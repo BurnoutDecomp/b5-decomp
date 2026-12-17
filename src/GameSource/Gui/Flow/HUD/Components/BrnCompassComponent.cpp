@@ -148,19 +148,10 @@ namespace BrnGui
         const Vector3 KV3_COMPASS_NORTH(0.0f, 0.0f, 1.0f);
         const Vector3 KV3_COMPASS_UP(0.0f, 1.0f, 0.0f);
 
-        const f32 KF_TWO_PI             = 6.2831855f;    // the acos sign flip
-        const f32 KF_RADIANS_TO_DEGREES = 57.29578f;
-        const f32 KF_DEGREES_PER_TURN   = 360.0f;
-        const f32 KF_DEGREES_HALF_TURN  = 180.0f;
-
-        // The two route-state thresholds, in degrees off the destination.
-        const f32 KF_ON_COURSE_LIMIT  = 22.5f;
-        const f32 KF_OFF_COURSE_LIMIT = 157.5f;
-
-        // The destination marker never leaves the visible strip: the relative bearing is
-        // clamped to +/-120 degrees before it is handed to SetMarkerPos (console fsel pair).
-        const f32 KF_MARKER_BEARING_MIN = -120.0f;
-        const f32 KF_MARKER_BEARING_MAX =  120.0f;
+        // The bearing math's scalars are LITERALS at their use sites: DWARF lists no file-scope KF_ constant for this
+        // file besides KF_CORRECT_BEARING_LEEWAY (a named const f32 is a data object in this compiler, not a pooled
+        // literal -- ARTIST pools them). ARTIST pool: 57.29578 @0x8204B608, 2*pi @0x8204B610, 180 @0x820025FC,
+        // 360 @0x82004928, -180 @0x820048B4, 22.5 @0x8204B89C, 157.5 @0x820514EC, -120 @0x820514E8, 120 @0x82004A28.
     }
 
     // @ 0x8241EBA8 -- when the player's on/off-route state changes, remember it and
@@ -268,38 +259,38 @@ namespace BrnGui
         // (crash parity FX-GATE: the console's own arc-cosine, not acosf).
         f32 lfAngle = XboxMath::XMVectorACos(lfDot);
         if (Dot(Cross(lv3North, lv3ToDestination), KV3_COMPASS_UP) < 0.0f)
-            lfAngle = KF_TWO_PI - lfAngle;
+            lfAngle = 6.2831855f - lfAngle;   // 6.2831855f @0x8204B610
 
-        f32 lfDestinationBearing = lfAngle * KF_RADIANS_TO_DEGREES + KF_DEGREES_HALF_TURN;
+        f32 lfDestinationBearing = lfAngle * 57.29578f + 180.0f;   // 57.29578f @0x8204B608, 180.0f @0x820025FC
         while (lfDestinationBearing < 0.0f)
-            lfDestinationBearing += KF_DEGREES_PER_TURN;
-        while (lfDestinationBearing > KF_DEGREES_PER_TURN)
-            lfDestinationBearing -= KF_DEGREES_PER_TURN;
+            lfDestinationBearing += 360.0f;   // 360.0f @0x82004928
+        while (lfDestinationBearing > 360.0f)   // 360.0f @0x82004928
+            lfDestinationBearing -= 360.0f;   // 360.0f @0x82004928
 
         f32 lfRelativeBearing = lfBearing - lfDestinationBearing;
-        while (lfRelativeBearing < -KF_DEGREES_HALF_TURN)
-            lfRelativeBearing += KF_DEGREES_PER_TURN;
-        while (lfRelativeBearing > KF_DEGREES_HALF_TURN)
-            lfRelativeBearing -= KF_DEGREES_PER_TURN;
+        while (lfRelativeBearing < -180.0f)   // -180.0f @0x820048B4
+            lfRelativeBearing += 360.0f;   // 360.0f @0x82004928
+        while (lfRelativeBearing > 180.0f)   // 180.0f @0x820025FC
+            lfRelativeBearing -= 360.0f;   // 360.0f @0x82004928
 
         // Within 22.5 degrees of the destination the player is on course; past 157.5 the
         // destination is behind them and they are off course; between the two the console
         // reports the middle state. The 157.5 test is the console's own greater-than, so a
         // NaN bearing lands in the middle state, not off course.
         EPlayerRouteState lePlayerOnTrack;
-        if (fabsf(lfRelativeBearing) < KF_ON_COURSE_LIMIT)
+        if (fabsf(lfRelativeBearing) < 22.5f)   // 22.5f @0x8204B89C
             lePlayerOnTrack = E_PLAYER_ROUTE_ON_COURSE;
-        else if (fabsf(lfRelativeBearing) > KF_OFF_COURSE_LIMIT)
+        else if (fabsf(lfRelativeBearing) > 157.5f)   // 157.5f @0x820514EC
             lePlayerOnTrack = E_PLAYER_ROUTE_OFF_COURSE;
         else
             lePlayerOnTrack = E_PLAYER_ROUTE_WITHIN_NORMAL_BOUNDS;
         UpdatePlayerMarkerState(lePlayerOnTrack);
 
         f32 lfMarkerBearing = lfRelativeBearing;
-        if (lfMarkerBearing < KF_MARKER_BEARING_MIN)
-            lfMarkerBearing = KF_MARKER_BEARING_MIN;
-        if (lfMarkerBearing > KF_MARKER_BEARING_MAX)
-            lfMarkerBearing = KF_MARKER_BEARING_MAX;
+        if (lfMarkerBearing < -120.0f)   // -120.0f @0x820514E8
+            lfMarkerBearing = -120.0f;   // -120.0f @0x820514E8
+        if (lfMarkerBearing > 120.0f)   // 120.0f @0x82004A28
+            lfMarkerBearing = 120.0f;   // 120.0f @0x82004A28
 
         SetMarkerPos(lfMarkerBearing, true);
     }
@@ -426,12 +417,12 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 274 /* ARTIST 0x8242E1A0 */);
 
-        f32 lfBearing = mpGuiCache->GetPlayerOrientation() * KF_RADIANS_TO_DEGREES
-                      + KF_DEGREES_HALF_TURN;
+        f32 lfBearing = mpGuiCache->GetPlayerOrientation() * 57.29578f   // 57.29578f @0x8204B608
+                      + 180.0f;   // 180.0f @0x820025FC
         while (lfBearing < 0.0f)
-            lfBearing += KF_DEGREES_PER_TURN;
-        while (lfBearing > KF_DEGREES_PER_TURN)
-            lfBearing -= KF_DEGREES_PER_TURN;
+            lfBearing += 360.0f;   // 360.0f @0x82004928
+        while (lfBearing > 360.0f)   // 360.0f @0x82004928
+            lfBearing -= 360.0f;   // 360.0f @0x82004928
 
         SetBearing(lfBearing);
 

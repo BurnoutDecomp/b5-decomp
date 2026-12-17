@@ -238,30 +238,37 @@ void FriendsListComponent::RemoveUnneededFriends()
 // @0x824147A8 --------------------------------------------------------------------
 int FriendsListComponent::BuddySortFunction(const void* lpA, const void* lpB)
 {
-    const SFriendRecord* lpRA = static_cast<const SFriendRecord*>(lpA);
-    const SFriendRecord* lpRB = static_cast<const SFriendRecord*>(lpB);
+    const SFriendRecord* lpBuddy1 = static_cast<const SFriendRecord*>(lpA);
+    const SFriendRecord* lpBuddy2 = static_cast<const SFriendRecord*>(lpB);
 
-    if (lpRA->mbIsFullBuddy != 0)
+    if (lpBuddy1->mbIsFullBuddy == 0)
+        return (lpBuddy2->mbIsFullBuddy != 0) ? 1 : 0;
+    if (lpBuddy2->mbIsFullBuddy == 0)
+        return -1;
+
+    if (lpBuddy1->miInviteStatus == 1)
     {
-        if (lpRB->mbIsFullBuddy == 0)
-            return -1;
+        if (lpBuddy2->miInviteStatus == 1)
+            return LobbyNameCmp(lpBuddy1->mPlayerName.macName, lpBuddy2->mPlayerName.macName);
+        return -1;
     }
-    else
-        return (lpRB->mbIsFullBuddy != 0) ? 1 : 0;
-
-    const s32 laType = static_cast<s32>(lpRA->miInviteStatus);
-    const s32 lbType = static_cast<s32>(lpRB->miInviteStatus);
-    if (laType == 1)
-        return (lbType == 1) ? LobbyNameCmp(lpRA->mPlayerName.macName, lpRB->mPlayerName.macName) : -1;
-    if (lbType == 1)
+    if (lpBuddy2->miInviteStatus == 1)
         return 1;
-    if (laType == 2)
-        return (lbType == 2) ? LobbyNameCmp(lpRA->mPlayerName.macName, lpRB->mPlayerName.macName) : -1;
-    if (lbType == 2)
+    if (lpBuddy1->miInviteStatus == 2)
+    {
+        if (lpBuddy2->miInviteStatus == 2)
+            return LobbyNameCmp(lpBuddy1->mPlayerName.macName, lpBuddy2->mPlayerName.macName);
+        return -1;
+    }
+    if (lpBuddy2->miInviteStatus == 2)
         return 1;
-    if (lpRA->mbIsOnline == 1)
-        return (lpRB->mbIsOnline == 1) ? LobbyNameCmp(lpRA->mPlayerName.macName, lpRB->mPlayerName.macName) : -1;
-    return (lpRB->mbIsOnline == 1) ? 1 : 0;
+    if (lpBuddy1->mbIsOnline == 1)
+    {
+        if (lpBuddy2->mbIsOnline == 1)
+            return LobbyNameCmp(lpBuddy1->mPlayerName.macName, lpBuddy2->mPlayerName.macName);
+        return -1;
+    }
+    return (lpBuddy2->mbIsOnline == 1) ? 1 : 0;
 }
 
 // @0x82414868 --------------------------------------------------------------------
@@ -613,46 +620,6 @@ namespace
     // X360 .rdata tables, all read out of image.bin (offset == VA - 0x82000000,
     // big-endian) rather than re-typed from the pseudocode.
 
-    // off_82F24D40[6] -- the panel-state timeline labels, indexed by the SNAPSHOT of
-    // meCurrentState (0 closed / 1 opening / 2 open / 5 dismissed). The run ends where the
-    // 4-entry scroll-arrow label table @0x82F24D58 begins, which pins the count at 6.
-    const char* const KAPC_PANEL_STATE_FRAMES[6] =
-    {
-        "invisible", "transIn", "idle", "nextPage", "prevPage", "transOut"
-    };
-
-    // off_82F24D68[13] -- the branch-state timeline labels, indexed by the SNAPSHOT of
-    // meBranchState. Exactly 13 entries, a clean 1:1 with EFriendListBranchState
-    // (E_FRIENDLISTBRANCH_COUNT == 13); the run ends at 0x82F24D9C where the
-    // "$FRIENDSLIST_*" shortcut-label table begins.
-    const char* const KAPC_BRANCH_STATE_FRAMES[13] =
-    {
-        "invisible",
-        "oneBranchIn",     "oneBranchOut",
-        "twoBranchIn",     "twoBranchOut",
-        "threeBranchIn",   "threeBranchOut",
-        "oneBranchFirst",
-        "twoBranchFirst",  "twoBranchSecond",
-        "threeBranchFirst", "threeBranchSecond", "threeBranchThird"
-    };
-
-    // off_82F24E0C[4] -- the list titles, indexed by the SNAPSHOT of meListType
-    // (0 none / 1 friends / 2 shortcuts / 3 challenges). Index 0 is unk_820046A7, the
-    // shared empty string (a lone NUL in .rdata). Index 3 is NOT a display string: it is
-    // the loc-string id the challenges arm formats the party player count into. The run
-    // ends at 0x82F24E1C where the "branch_mc_branchOption*_mc" component names begin.
-    const char* const KAPC_LIST_TITLES[4] =
-    {
-        "", "$HUD_FRIENDS", "$CN_TITLE_ONLINE", "EASY_DRIVE_CHALLENGES"
-    };
-
-    // off_82F256E0 -> 0x82051D64. The dynamic-string id the challenges arm publishes the
-    // formatted title under. The console passes the pointer PAST the leading '$' as the
-    // AddString key ("FRIEND_LIST_TITLE") and the pointer WITH it as the text to display,
-    // which is why the two spellings differ by exactly one byte on X360
-    // (`addi r28, r10, aFriendListTitl+1 - 0x82051D64`).
-    const char* const KPC_FRIEND_LIST_TITLE_ID = "$FRIEND_LIST_TITLE" + 1;   // console's `+1` past the '$'
-
     // flt_8204C0A0 / flt_82051D60 -- the branch clip's row pitch and origin:
     // Y = row * 27.0f - 75.4f (rows 0..4 -> -75.4 / -48.4 / -21.4 / 5.6 / 32.6).
 
@@ -707,6 +674,40 @@ void FriendsListComponent::AttemptStateRestore()
     sbRestoreDataAvailable = false;                                  // @0x82441E3C / @0x82441E5C / @0x82441E18
     seStoredListType  = E_LIST_TYPE_NONE;                            // @0x82441E40 / @0x82441E60 / @0x82441E1C
 }
+// DWARF BrnFriendsList.h:350/353/362: private static members of FriendsListComponent, arrays of `const char *` (non-const array
+// storage: ARTIST .data objects 0x82F24D40 / 0x82F24D68 / 0x82F24E0C, each addressed by its own lis/addi pair).
+// off_82F24D40[6] -- the panel-state timeline labels, indexed by the SNAPSHOT of
+// meCurrentState (0 closed / 1 opening / 2 open / 5 dismissed). The run ends where the
+// 4-entry scroll-arrow label table @0x82F24D58 begins, which pins the count at 6.
+const char* FriendsListComponent::KAC_STATE_NAMES[6] =   // @0x82F24D40
+{
+    "invisible", "transIn", "idle", "nextPage", "prevPage", "transOut"
+};
+// off_82F24D68[13] -- the branch-state timeline labels, indexed by the SNAPSHOT of
+// meBranchState. Exactly 13 entries, a clean 1:1 with EFriendListBranchState
+// (E_FRIENDLISTBRANCH_COUNT == 13); the run ends at 0x82F24D9C where the
+// "$FRIENDSLIST_*" shortcut-label table begins.
+const char* FriendsListComponent::KAC_BRANCH_STATE_NAMES[13] =   // @0x82F24D68
+    {
+        "invisible",
+        "oneBranchIn",     "oneBranchOut",
+        "twoBranchIn",     "twoBranchOut",
+        "threeBranchIn",   "threeBranchOut",
+        "oneBranchFirst",
+        "twoBranchFirst",  "twoBranchSecond",
+        "threeBranchFirst", "threeBranchSecond", "threeBranchThird"
+    };
+// off_82F24E0C[4] -- the list titles, indexed by the SNAPSHOT of meListType
+// (0 none / 1 friends / 2 shortcuts / 3 challenges). Index 0 is unk_820046A7, the
+// shared empty string (a lone NUL in .rdata). Index 3 is NOT a display string: it is
+// the loc-string id the challenges arm formats the party player count into. The run
+// ends at 0x82F24E1C where the "branch_mc_branchOption*_mc" component names begin.
+const char* FriendsListComponent::KPAC_LIST_TITLE_STRINGIDS[4] =   // @0x82F24E0C
+    {
+        "", "$HUD_FRIENDS", "$CN_TITLE_ONLINE", "EASY_DRIVE_CHALLENGES"
+    };
+
+
 // @0x82423558 UpdateAptVariables ---------------------------------------------------
 // Push the latched selection snapshot (raised by SetDirty) out to the apt movie: the
 // panel's own timeline label, the branch container's label + Y position, the two scroll
@@ -718,14 +719,20 @@ void FriendsListComponent::AttemptStateRestore()
 // members -- the snapshot is what SetDirty froze at the moment of the change.
 void FriendsListComponent::UpdateAptVariables()
 {
+    // off_82F256E0 -> 0x82051D64. The dynamic-string id the challenges arm publishes the
+    // formatted title under. The console passes the pointer PAST the leading '$' as the
+    // AddString key ("FRIEND_LIST_TITLE") and the pointer WITH it as the text to display,
+    // which is why the two spellings differ by exactly one byte on X360
+    // (`addi r28, r10, 1` @0x824235D4). DWARF local lkpcStringID: a function-local static pointer variable (.data 0x82F256E0 -> 0x82051D64, loaded by ARTIST @0x824235CC / @0x824235F8), not a folded constant.
+    static const char* lkpcStringID = "$FRIEND_LIST_TITLE";
+
     if (!mbDirty)                                                // +0x4118 @0x82423568
         return;
 
-    const s32 leListType = static_cast<s32>(meDirtyListType);        // +0x4110 @0x82423578
     mbDirty = 0;                                                 // @0x82423580
 
     const char* lpcStringIDToUse;
-    if (leListType == 3)                                         // challenges @0x8242357C
+    if (meDirtyListType == 3)                                    // challenges @0x8242357C (+0x4110 @0x82423578)
     {
         // The party player count goes into a "%d" scratch string, which is then printed
         // into the "EASY_DRIVE_CHALLENGES" loc-string's %1 marker and published as the
@@ -735,22 +742,21 @@ void FriendsListComponent::UpdateAptVariables()
                          mpGuiCache->GetOnlinePlayerCount());      // cache +0xAC74 @0x824235A8
         lacText[sizeof(lacText) - 1] = 0;                        // @0x824235AC
 
-        const char* const lkpcStringID = KAPC_LIST_TITLES[leListType];   // @0x824235D0
         mpStateInterface->GetLanguageManager()->FormatAndAddText(
-            KPC_FRIEND_LIST_TITLE_ID,
-            lkpcStringID,
+            lkpcStringID + 1,   // the console's `+1` past the '$' (0x824235D4)
+            KPAC_LIST_TITLE_STRINGIDS[meDirtyListType],   // @0x824235D0
             CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,    // r6 == 9
             1,                                                   // r7 == one positional parameter
             lacText,
             CgsLanguage::LanguageManager::E_FORMAT_INTEGER);     // r9 == 11
-        lpcStringIDToUse = "$FRIEND_LIST_TITLE";           // @0x824235F8
+        lpcStringIDToUse = lkpcStringID;           // @0x824235F8
     }
     else
     {
-        lpcStringIDToUse = KAPC_LIST_TITLES[leListType];         // @0x8242360C
+        lpcStringIDToUse = KPAC_LIST_TITLE_STRINGIDS[meDirtyListType];         // @0x8242360C
     }
 
-    mAptRef.GotoAndPlayLabel(KAPC_PANEL_STATE_FRAMES[meDirtyCurrentState]);          // @0x82423628
+    mAptRef.GotoAndPlayLabel(KAC_STATE_NAMES[meDirtyCurrentState]);          // @0x82423628
 
     // (s8)miDirtyCurrentlyHighlightedSlot is the snapshot of miCurrentlyHighlightedSlot; the X360 sign-extends
     // the byte, converts it to double, then does a single fmsubs against the two .rdata
@@ -759,17 +765,31 @@ void FriendsListComponent::UpdateAptVariables()
                          - 75.400002f;                             // @0x8242363C..0x82423664
     const VecFloat lvfPosition(lfPosition);
     mBranchRef.SetPositionY(lvfPosition);                                   // @0x82423670
-    mBranchRef.GotoAndPlayLabel(KAPC_BRANCH_STATE_FRAMES[meDirtyBranchState]);     // @0x8242368C
+    mBranchRef.GotoAndPlayLabel(KAC_BRANCH_STATE_NAMES[meDirtyBranchState]);     // @0x8242368C
 
     // The 0..3 scroll indicator SetDirty computed: bit 2 == an entry above the window,
     // bit 1 == an entry below it. Anything outside 1..3 hides both arrows.
-    const s32 liIndicator = static_cast<s32>(meDirtyArrowConfiguration);             // +0x4114 @0x82423690
-    const bool lbShowUp   = (liIndicator == KI_SCROLL_INDICATOR_UP_ONLY ||
-                             liIndicator == KI_SCROLL_INDICATOR_BOTH);
-    const bool lbShowDown = (liIndicator == KI_SCROLL_INDICATOR_DOWN_ONLY ||
-                             liIndicator == KI_SCROLL_INDICATOR_BOTH);
-    mUpArrowRef.SetVisible(lbShowUp);                                       // +0xBD0 @0x824236B4/CC/DC
-    mDownArrowRef.SetVisible(lbShowDown);                                   // +0xBD8 @0x824236E8
+    // ARTIST 0x82423694..0x824236E8 lays the indicator out as a four-way switch whose arms each set both arrows
+    // (1: down only, 2: up only, 3: both, anything else: neither), the tail calls shared.
+    switch (static_cast<s32>(meDirtyArrowConfiguration))                      // +0x4114 @0x82423690
+    {
+    case KI_SCROLL_INDICATOR_DOWN_ONLY:
+        mUpArrowRef.SetVisible(false);                                       // +0xBD0
+        mDownArrowRef.SetVisible(true);                                      // +0xBD8
+        break;
+    case KI_SCROLL_INDICATOR_UP_ONLY:
+        mUpArrowRef.SetVisible(true);
+        mDownArrowRef.SetVisible(false);
+        break;
+    case KI_SCROLL_INDICATOR_BOTH:
+        mUpArrowRef.SetVisible(true);
+        mDownArrowRef.SetVisible(true);
+        break;
+    default:
+        mUpArrowRef.SetVisible(false);
+        mDownArrowRef.SetVisible(false);
+        break;
+    }
 
     mListTitleTextfield.SetText(lpcStringIDToUse, false);                        // +0xBBC @0x824236F8
 }
@@ -1321,27 +1341,33 @@ void FriendsListComponent::HandleControllerInput(const CgsGui::GuiEventControlle
 // ARTIST 0x82442C78.
 void FriendsListComponent::Update()
 {
-    if (mbTriggerHideFriendsList)
+    if (mbTriggerHideFriendsList == true)
     {
         GuiEventFriendListShowing lFriendListShowingEvent;   // DWARF local (e.g. cpp:2069)
         lFriendListShowingEvent.mbNowShowing = false;
         mpStateInterface->OutputGuiEvent(lFriendListShowingEvent);
         mbTriggerHideFriendsList = false;
     }
-    for (s32 i = 0; i < KI_VISIBLE_ROWS; ++i) maEntries[i].Update();
-    const s32 count = mpGuiCache->GetOnlinePlayerCount();
-    if (count != static_cast<s32>(miPlayerCount))
+    for (u8 luEntryIndex = 0; luEntryIndex < KI_VISIBLE_ROWS; ++luEntryIndex) maEntries[luEntryIndex].Update();   // ARTIST 0x82442CDC..0x82442D04: u8 counter, mulli 0x98
+    const s32 liNewPlayerCount = mpGuiCache->GetOnlinePlayerCount();
+    if (liNewPlayerCount != static_cast<s32>(miPlayerCount))
     {
         if (meCurrentState != 0)
         {
-            if (meListType == E_LIST_TYPE_SHORTCUTS && (count <= 1 || miPlayerCount <= 1)) ShowShortcutList();
-            else if (meListType == E_LIST_TYPE_CHALLENGES)
+            switch (meListType)
             {
-                if (count > 1) ShowChallengesList();
-                else HandleDPadLeft();
+            case E_LIST_TYPE_SHORTCUTS:
+                if (liNewPlayerCount <= 1 || miPlayerCount <= 1) ShowShortcutList();
+                break;
+            case E_LIST_TYPE_CHALLENGES:
+                if (liNewPlayerCount <= 1) HandleDPadLeft();
+                else ShowChallengesList();
+                break;
+            default:
+                break;
             }
         }
-        miPlayerCount = count;
+        miPlayerCount = liNewPlayerCount;
     }
 }
 
@@ -2257,27 +2283,26 @@ void FriendsListComponent::UpdateAllChallengesEntryData()
 {
     BuildChallengeList();
     miCurrentlyActiveSlots = 0;
-    s32 first = miCurrentlyHighlightedOption - miCurrentlyHighlightedSlot;
+    s32 liStartChallenge = miCurrentlyHighlightedOption - miCurrentlyHighlightedSlot;
     if (miTotalOptions >= 5)
     {
-        const s32 excess = first - static_cast<s32>(miTotalOptions) + 5;
-        if (excess > 0) { first -= excess; miCurrentlyHighlightedOption -= static_cast<s8>(excess); }
+        const s32 liDifferenceToChange = liStartChallenge - static_cast<s32>(miTotalOptions) + 5;
+        if (liDifferenceToChange > 0) { liStartChallenge -= liDifferenceToChange; miCurrentlyHighlightedOption -= static_cast<s8>(liDifferenceToChange); }
     }
-    const BrnResource::ChallengeList* list = mpGuiCache->GetFreeburnChallengeList();
-    for (s32 i = 0; i < 5; ++i)
+    for (s32 liScreenEntryIndex = 0; liScreenEntryIndex < 5; ++liScreenEntryIndex)
     {
-        if (i >= static_cast<s32>(miTotalOptions)) maEntries[i].Invalidate();
-        else
+        if (liScreenEntryIndex < static_cast<s32>(miTotalOptions))
         {
             ++miCurrentlyActiveSlots;
-            const BrnResource::ChallengeListEntry* entry = list->GetChallengeData(maChallengesAvailable[first + i]);
-            const s32 index = list->GetChallengeIndex(entry->GetChallengeID());
-            const BrnGameState::GameStateModuleIO::CompletedFburnChallengesData::CompletedFburnChallenges* completed = mpGuiCache->GetFreeburnChallengeManager()->GetCompletedChallengesData()->GetLocalPlayerCompletionStatus();
-            const bool done = completed->IsBitSet(index);
-            SetEntryData(i, entry->GetTitleStringID(),
-                         done ? FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_DONE : FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_NOT_DONE, true);
-            maEntries[i].SetIndexText(first + i + 1);
+            const BrnResource::ChallengeListEntry* lpChallenge = mpGuiCache->GetFreeburnChallengeList()->GetChallengeData(maChallengesAvailable[liStartChallenge + liScreenEntryIndex]);
+            const s32 liChallengeIndex = mpGuiCache->GetFreeburnChallengeList()->GetChallengeIndex(lpChallenge->GetChallengeID());
+            const BrnGameState::GameStateModuleIO::CompletedFburnChallengesData::CompletedFburnChallenges* lpCompletedChallenges = mpGuiCache->GetFreeburnChallengeManager()->GetCompletedChallengesData()->GetLocalPlayerCompletionStatus();
+            const FriendsListEntry::EFriendListEntryState leEntryState = lpCompletedChallenges->IsBitSet(liChallengeIndex)
+                ? FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_DONE : FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_NOT_DONE;
+            SetEntryData(liScreenEntryIndex, lpChallenge->GetTitleStringID(), leEntryState, true);
+            maEntries[liScreenEntryIndex].SetIndexText(liStartChallenge + liScreenEntryIndex + 1);
         }
+        else maEntries[liScreenEntryIndex].Invalidate();
     }
     while (miCurrentlyHighlightedSlot >= miCurrentlyActiveSlots) { --miCurrentlyHighlightedSlot; --miCurrentlyHighlightedOption; }
     Highlight(miCurrentlyHighlightedSlot);

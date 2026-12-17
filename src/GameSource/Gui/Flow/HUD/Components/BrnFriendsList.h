@@ -306,6 +306,9 @@ namespace BrnGui
         static CgsID sStoredChallenge;                              // 0x82FB27E8
         static CgsNetwork::PlayerName sStoredFriend;                // 0x82FB00C0
         static EShortcutOptions seShortcutOption;                   // 0x82FB27F0
+        static const char* KAC_STATE_NAMES[];                       // DWARF h:350, ARTIST .data 0x82F24D40
+        static const char* KAC_BRANCH_STATE_NAMES[];                // DWARF h:353, ARTIST .data 0x82F24D68
+        static const char* KPAC_LIST_TITLE_STRINGIDS[];             // DWARF h:362, ARTIST .data 0x82F24E0C
     };
 
     // DWARF: defined in the header (listed without a line in the BrnGuiComponentUnity CU, as the

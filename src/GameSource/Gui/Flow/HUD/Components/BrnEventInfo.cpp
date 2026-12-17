@@ -1036,9 +1036,9 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         if (lpCache->GetCurrentOnlinePlayerTeam(lePlayerActiveRaceCarIndex) == KI_PLAYER_TEAM_BLUE)
         {
-            liEventState = (lpCache->GetTargetScoreInEvent() <= lpCache->GetCurrentScoreInEvent())
-                         ? KI_EVENT_STATE_YOUR_BLUE_LEADS
-                         : KI_EVENT_STATE_RIVAL_RED_LEADS;
+            liEventState = (lpCache->GetTargetScoreInEvent() > lpCache->GetCurrentScoreInEvent())
+                         ? KI_EVENT_STATE_RIVAL_RED_LEADS
+                         : KI_EVENT_STATE_YOUR_BLUE_LEADS;
         }
         else
         {

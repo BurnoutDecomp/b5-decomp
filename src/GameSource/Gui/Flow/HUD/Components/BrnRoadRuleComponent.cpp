@@ -781,10 +781,10 @@ void RoadRuleComponent::HandleRoadRuleEnd(const GuiEventRoadRuleEnd* lpEvent)
         case BrnStreetData::E_SCORE_TYPE_TIME:
             if (!mbInShowTime)
             {
-                if (mCurrentTimerField.IsTimeDangerous())
-                    AnimateCurrentTime(E_ANIMATION_STATE_UNSUCCESSFUL_TRANSOUT);
-                else
+                if (!mCurrentTimerField.IsTimeDangerous())
                     AnimateCurrentTime(E_ANIMATION_STATE_TRANSOUT);
+                else
+                    AnimateCurrentTime(E_ANIMATION_STATE_UNSUCCESSFUL_TRANSOUT);
 
                 if (lpEvent->mbScoreAttempt)
                 {
@@ -807,6 +807,9 @@ void RoadRuleComponent::HandleRoadRuleEnd(const GuiEventRoadRuleEnd* lpEvent)
             if (mbInShowTime)
                 AnimateCurrentCrash(E_ANIMATION_STATE_TRANSOUT);
             break;
+
+        default:
+            return;   // ARTIST 0x8243F198: a rule type other than TIME/CRASH skips the flag clears (bne -> 0x8243F2C4)
         }
 
         mabRuleActive[lpEvent->meRuleType]  = false;
@@ -1340,25 +1343,21 @@ bool RoadRuleComponent::IsSameAsCurrentRoad(GuiEventRoadRuleUpcomingRoads::ERoad
         && (lpEvent->maaeLeaderTypes[leSide][1] == mUpcomingRoadData.maaeLeaderTypes[leSide][1]);
 }
 
-// @ 0x82410568 -- BrnRoadRuleComponent.h:731. Should the road sign fall back to the
-// "in-event" (green) colouring? True only in the showtime-family game modes
-// (offline showtime / online showtime / free-burn lobby) AND while the cache's
-// in-event colouring gate byte is set.
+// @ 0x82410568 -- BrnRoadRuleComponent.h:731. Should the road sign use the in-event colouring? True while the cache's
+// in-event colouring gate byte is set AND the game mode is not in the free-burn / showtime family. ARTIST 0x82410608..0x82410628
+// loads the gate byte, returns 0 when it is clear, and with it set returns 1 only when lbIsInFreeburn is 0 (`beq` at 0x82410620
+// keeps r11 = 1 for lbIsInFreeburn == 0). The earlier `showtime && gate` reading was the inverse of that.
 bool RoadRuleComponent::ShouldUseInEventColouring()
 {
     CGS_ASSERT_AT(0 != mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 731);   // (non-gating)
 
-    // DWARF BrnRoadRuleComponent.h:733 leCurrentMode / :735 lbIsInFreeburn. ARTIST 0x824105B8..0x82410604 builds the free-burn
-    // bool first (lobby or online showtime), then ORs the offline / online showtime modes into the result.
-    const s32 leCurrentMode = mpGuiCache->GetGameMode();
-    const bool lbIsInFreeburn =
-        (leCurrentMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY) ||
-        (leCurrentMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
+    // DWARF BrnRoadRuleComponent.h:733 leCurrentMode / :735 lbIsInFreeburn. ARTIST 0x824105B8..0x82410604 materialises the two
+    // header-inline bools (GsmIO::IsOnlineFreeBurnLobby, then IsShowtimeGameMode when the first is false) into lbIsInFreeburn.
+    const BrnGameState::GameStateModuleIO::EGameModeType leCurrentMode = mpGuiCache->GetGameMode();
+    const bool lbIsInFreeburn = BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(leCurrentMode) ||
+                                BrnGameState::GameStateModuleIO::IsShowtimeGameMode(leCurrentMode);
 
-    return (lbIsInFreeburn ||
-            leCurrentMode == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-            leCurrentMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) &&
-           mpGuiCache->GetInEventColouringGate();
+    return mpGuiCache->GetInEventColouringGate() && !lbIsInFreeburn;
 }
 
 // SetCurrentSignState @0x82410640 is defined in BrnRoadRuleComponent.h (its asserts name
