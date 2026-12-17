@@ -33,23 +33,23 @@
 //         meStreamingMode = E_STREAM, mLoadedZones.Clear(), muNumberOfLoadedZones = 0,
 //         maRecentlyBrokenProps.Clear().  Falls straight through into [B].
 //
-//   [B] GenerateTargetList -> lTargetZones (see that function; in E_STREAM it is the
+//   [B] GenerateTargetList -> lTargetList (see that function; in E_STREAM it is the
 //       set of zone ids the world module said it NEEDS this frame).
 //
 //   [C] tripwire: every zone in mLoadedZones must really be loaded in the zone manager.
 //
-//   [D] lZonesToUnload = mLoadedZones \ lTargetZones.  If NON-EMPTY: unload exactly ONE
+//   [D] lUnload = mLoadedZones \ lTargetList.  If NON-EMPTY: unload exactly ONE
 //       zone (element [0]) inside the miUnloadingPM perf monitor and RETURN. Nothing
 //       loads on a frame that unloads -- at most one zone transition per frame.
 //
-//   [E] lZonesToLoad = lTargetZones \ mLoadedZones.
-//       mbStreamingSettled = ( lZonesToLoad is empty )   <-- the X360-only byte at
+//   [E] lLoad = lTargetList \ mLoadedZones.
+//       mbStreamingSettled = ( lUnload and lLoad are empty )   <-- the X360-only byte at
 //       +0xD3204 that PrepareForReplay / RestoreFromReplay gate on. This is the ONLY
 //       writer, which is what attests B1's descriptive name.
 //
-//   [F] if liZoneIndex is a real zone AND it is not loaded yet -> try to request THAT
+//   [F] if liPlayerZoneNumber is a real zone AND it is not loaded yet -> try to request THAT
 //       zone's instances (the player's own zone jumps the queue) and stop.
-//       Otherwise -> walk lZonesToLoad in order and request the FIRST zone that is
+//       Otherwise -> walk lLoad in order and request the FIRST zone that is
 //       ready, then stop. At most ONE GetPropInstances request is issued per frame.
 //
 //   A request is "ready" only when   !mabWaitingForInstances.IsBitSet( zone )
@@ -115,8 +115,7 @@ namespace BrnWorld
         // that declaration now names the real instantiation
         // (PropEntityModule::PropInstancesNeededForZoneQueue ==
         //  CgsModule::EventQueue<PropEntityIO::PropInstancesNeededForZoneEvent,30>), so the
-        // parameter arrives already typed and the reinterpret_cast is unnecessary. The two
-        // call sites below use lpNeeded directly.
+        // parameter arrives already typed and the reinterpret_cast is unnecessary.
 
         // The pre-scene output buffer models its interface members as opaque sized spans
         // (BrnPropEntityModuleIO.h owns that decision, and it is another group's file).
@@ -156,48 +155,6 @@ namespace BrnWorld
                       "the 0x1F4 bound every zone-index tripwire in this TU quotes");
         CGS_STATIC_ASSERT((KU_NUM_ZONE_SLOTS == KU_MAX_LOADED_ZONES),
                       "one prop-pool slot per simultaneously-loaded zone");
-
-        // ------------------------------------------------------------------
-        // The prop-instance request the X360 emits at BOTH ends of
-        // UpdateInstanceStreaming's load leg -- out of line at 0x82308BCC (the priority
-        // zone) and INLINED at 0x82309144 (the to-load scan). Identical instruction for
-        // instruction, so it is de-inlined here per the project convention.
-        //
-        // Returns true when the request was issued (the scan stops on the first one).
-        //
-        // FAITHFUL QUIRK: mabWaitingForInstances.SetBit( zone ) is emitted TWICE, once
-        // before the request and once after -- two complete inlined SetBit expansions,
-        // each with its own CgsBitArray.h:222 bounds tripwire
-        // (0x82308B20..0x82308BC8 + 0x82308BE4..0x82308C7C, and again
-        // 0x82309024..0x82309160 + 0x823091C4..0x823092E0). The operation is idempotent,
-        // so it is behaviour-neutral, but it is what the binary does and it is kept.
-        // ------------------------------------------------------------------
-        bool RequestPropInstancesForZone(PropEntityModule& lrModule,
-                                         u32 luZoneId,
-                                         PropEntityIO::OutputBuffer_PreScene* lpOutput)
-        {
-            if (lrModule.mabWaitingForInstances.IsBitSet(luZoneId))
-            {
-                return false;   // already asked for this zone; nothing to do
-            }
-
-            if (!lrModule.mabLoadedWorldGraphics.IsBitSet(luZoneId))
-            {
-                return false;   // the zone's world graphics are not resident yet
-            }
-
-            lrModule.mabWaitingForInstances.SetBit(luZoneId);
-
-            GetGameDataRequestInterface(lpOutput)->GetPropInstances(
-                &lrModule.mReceiverQueue,
-                KI_PROP_INSTANCES_EVENT_ID,
-                static_cast<s32>(luZoneId),
-                KI_PROP_INSTANCES_POOL_ID);
-
-            lrModule.mabWaitingForInstances.SetBit(luZoneId);   // see FAITHFUL QUIRK above
-
-            return true;
-        }
     }
 
     // ========================================================================
@@ -208,7 +165,7 @@ namespace BrnWorld
     //
     // Offset decode (console, provenance only): r3+0xD3200 == meStreamingMode (the
     // switch selector, a real 6-entry jump table at jpt_822DA774), r3+0xD320C ==
-    // muNumberOfLoadedZones, `stw 0, 0x20(r5)` == lrTargetZones.Clear() (Set<u16,15>'s
+    // muNumberOfLoadedZones, `stw 0, 0x20(r5)` == lOutTargetList.Clear() (Set<u16,15>'s
     // muLength sits past the 15 u16 elements + 2 bytes of pad), `lwz 8(r4)` ==
     // BaseEventQueue::miLength.
     //
@@ -218,21 +175,25 @@ namespace BrnWorld
     // frame in those states. That is deliberate, not a missing case.
     // ========================================================================
     void PropEntityModule::GenerateTargetList(
-            const PropInstancesNeededForZoneQueue* lpNeeded,
-            PropZonesSet& lrTargetZones )
+            const PropInstancesNeededForZoneQueue* lpTargetInstancesQueue,
+            PropZonesSet& lOutTargetList )
     {
-        lrTargetZones.Clear();
+        // DecFIGS BrnPropEntityModule.cpp:884 / :885 / :886.
+        const PropEntityIO::PropInstancesNeededForZoneEvent* lpTargetInstancesEvent;
+        s32 liNeededZones;
+        s32 liIndex;
+
+        lOutTargetList.Clear();
 
         switch ( meStreamingMode )
         {
         case E_STREAM:
-            {
-                const s32 liNumZonesNeeded = lpNeeded->GetLength();
+            liNeededZones = lpTargetInstancesQueue->GetLength();
 
-                for ( s32 liZone = 0; liZone < liNumZonesNeeded; ++liZone )
-                {
-                    lrTargetZones.Insert( lpNeeded->GetEvent( liZone ).GetZone() );
-                }
+            for ( liIndex = 0; liIndex < liNeededZones; ++liIndex )
+            {
+                lpTargetInstancesEvent = &lpTargetInstancesQueue->GetEvent( liIndex );
+                lOutTargetList.Insert( lpTargetInstancesEvent->GetZone() );
             }
             break;
 
@@ -380,10 +341,15 @@ namespace BrnWorld
     // it. The mbResetPropPosition READ is therefore the only surviving trace.
     // ========================================================================
     void PropEntityModule::UpdateInstanceStreaming(
-            const PropInstancesNeededForZoneQueue* lpNeeded,
-            s32 liZoneIndex,
+            const PropInstancesNeededForZoneQueue* lpTargetInstancesQueue,
+            s32 liPlayerZoneNumber,
             PropEntityIO::OutputBuffer_PreScene* lpOutput )
     {
+        // ARTIST stores the empty length into lTargetList on entry (0x82308360, before
+        // the meStreamingMode test at 0x82308364): the Construct.
+        PropZonesSet lTargetList;
+        lTargetList.Construct();
+
         // ---- [A] the hard reset ------------------------------------------------
         if ( meStreamingMode == E_RESET_UNLOADING )
         {
@@ -406,69 +372,100 @@ namespace BrnWorld
         }
 
         // ---- [B] what SHOULD be resident this frame ----------------------------
-        PropZonesSet lTargetZones;
-        GenerateTargetList( lpNeeded, lTargetZones );
-
-        // See the banner's OMITTED DEAD STORE note -- this read is all that is left of
-        // the console's dead `if ( mbResetPropPosition ) <local> = 0;`.
-        (void)mbResetPropPosition;
+        // Again after GenerateTargetList under mbResetPropPosition
+        // (0x82308418..0x8230842C: lbz 0xD3346 ; beq ; stw 0, 0x180(r1), the Clear).
+        GenerateTargetList( lpTargetInstancesQueue, lTargetList );
+        if ( mbResetPropPosition )
+        {
+            lTargetList.Clear();
+        }
 
         // ---- [C] tripwire: the loaded set and the zone manager must agree -------
-        for ( u32 luLoaded = 0; luLoaded < mLoadedZones.GetLength(); ++luLoaded )
+        // 0x823084B0..0x8230863C: signed `cmpw` against the length word, one streamed
+        // assert (cpp:807, 0x82308560..0x8230862C) whose message is the zone id alone.
+        s32 liIndex;
+        for ( liIndex = 0; liIndex < static_cast<s32>( mLoadedZones.GetLength() ); ++liIndex )
         {
-            CGS_ASSERT( mZoneManager.IsZoneLoaded( mLoadedZones[luLoaded] ),
-                        "mZoneManager.IsZoneLoaded( mLoadedZones[ i ] )" );   // cpp:807
+            CGS_ASSERT_STREAM_AT( mZoneManager.IsZoneLoaded( mLoadedZones[liIndex] ),
+                                  mLoadedZones[liIndex],
+                                  CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 807 );
         }
 
         // ---- [D] unload leg: at most ONE zone, then stop for the frame ----------
-        PropZonesSet lZonesToUnload;
-        lZonesToUnload.Clear();
-        lZonesToUnload.SetDifference( mLoadedZones, lTargetZones );
+        PropZonesSet lUnload;
+        lUnload.Construct();
+        lUnload.SetDifference( mLoadedZones, lTargetList );
 
-        if ( lZonesToUnload.GetLength() != 0 )
+        if ( lUnload.GetLength() > 0 )
         {
-            const u16 lu16UnloadZoneId = lZonesToUnload[0];
+            s32 liUnloadZoneId = lUnload[0];
 
-            CGS_ASSERT_AT( mZoneManager.IsZoneLoaded( lu16UnloadZoneId ),
+            CGS_ASSERT_AT( mZoneManager.IsZoneLoaded( liUnloadZoneId ),
                         "mZoneManager.IsZoneLoaded( liUnloadZoneId )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 822);              // cpp:822
-            CGS_ASSERT_AT( !mabWaitingForInstances.IsBitSet( lu16UnloadZoneId ),
+            CGS_ASSERT_AT( !mabWaitingForInstances.IsBitSet( liUnloadZoneId ),
                         "!mabWaitingForInstances.IsBitSet( liUnloadZoneId )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 823);        // cpp:823
 
             CgsDev::PerfMonCpu::StartMonitor( miUnloadingPM );
-            UnloadZone( lu16UnloadZoneId, lpOutput );
+            UnloadZone( liUnloadZoneId, lpOutput );
             CgsDev::PerfMonCpu::StopMonitor( miUnloadingPM );
             return;
         }
 
         // ---- [E] what is still missing -----------------------------------------
-        PropZonesSet lZonesToLoad;
-        lZonesToLoad.Clear();
-        lZonesToLoad.SetDifference( lTargetZones, mLoadedZones );
+        PropZonesSet lLoad;
+        lLoad.Construct();
+        lLoad.SetDifference( lTargetList, mLoadedZones );
 
-        // The ONLY writer of mbStreamingSettled: nothing left to unload (we returned
-        // above if there were) and nothing left to load.
-        mbStreamingSettled = ( lZonesToLoad.GetLength() == 0 );
+        // The ONLY writer of mbStreamingSettled: nothing left to unload and nothing
+        // left to load. ARTIST re-tests lUnload's length (0x823086A8 cmplwi r31,0 ; bne
+        // 0x82308908, settled = 0) before lLoad's 0xE3 tripwire (0x823086B0), and runs
+        // that tripwire again for liNumZonesToLoad at 0x82308910.
+        mbStreamingSettled = ( lUnload.GetLength() == 0 ) && ( lLoad.GetLength() == 0 );
+        s32 liNumZonesToLoad = lLoad.GetLength();
 
         // ---- [F] load leg: at most ONE request per frame ------------------------
-        if ( liZoneIndex != KI_NO_PRIORITY_ZONE
-             && !mZoneManager.IsZoneLoaded( static_cast<u16>( liZoneIndex ) ) )
+        // The player's own zone jumps the queue and the scan does not run at all this
+        // frame (0x82308938..0x82308C84; the scan starts at 0x82308C88). Each request is
+        // ARTIST's own inline expansion: the waiting/graphics IsBitSet tripwires
+        // (CgsBitArray.h:203), SetBit (:222), GetPropInstances, SetBit again (:222).
+        if ( liPlayerZoneNumber != KI_NO_PRIORITY_ZONE
+             && !mZoneManager.IsZoneLoaded( liPlayerZoneNumber ) )
         {
-            // The caller named a zone that has to come in NOW (PreSceneUpdate passes the
-            // player's own zone number). It jumps ahead of the to-load scan, and the scan
-            // does not run at all this frame.
-            RequestPropInstancesForZone( *this, static_cast<u32>( liZoneIndex ), lpOutput );
+            if ( !mabWaitingForInstances.IsBitSet( liPlayerZoneNumber )
+                 && mabLoadedWorldGraphics.IsBitSet( liPlayerZoneNumber ) )
+            {
+                mabWaitingForInstances.SetBit( liPlayerZoneNumber );
+
+                GetGameDataRequestInterface( lpOutput )->GetPropInstances(
+                    &mReceiverQueue,
+                    KI_PROP_INSTANCES_EVENT_ID,
+                    liPlayerZoneNumber,
+                    KI_PROP_INSTANCES_POOL_ID );
+
+                mabWaitingForInstances.SetBit( liPlayerZoneNumber );
+            }
             return;
         }
 
-        for ( u32 luToLoad = 0; luToLoad < lZonesToLoad.GetLength(); ++luToLoad )
+        for ( s32 liLoadIndex = 0; liLoadIndex < liNumZonesToLoad; ++liLoadIndex )
         {
-            const u16 lu16LoadZoneId = lZonesToLoad[luToLoad];
+            s32 liLoadZoneId = lLoad[liLoadIndex];
 
-            CGS_ASSERT_AT( !mZoneManager.IsZoneLoaded( lu16LoadZoneId ),
+            CGS_ASSERT_AT( !mZoneManager.IsZoneLoaded( liLoadZoneId ),
                         "!mZoneManager.IsZoneLoaded( liLoadZoneId )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 871);   // cpp:871
 
-            if ( RequestPropInstancesForZone( *this, lu16LoadZoneId, lpOutput ) )
+            if ( !mabWaitingForInstances.IsBitSet( liLoadZoneId )
+                 && mabLoadedWorldGraphics.IsBitSet( liLoadZoneId ) )
             {
+                mabWaitingForInstances.SetBit( liLoadZoneId );
+
+                GetGameDataRequestInterface( lpOutput )->GetPropInstances(
+                    &mReceiverQueue,
+                    KI_PROP_INSTANCES_EVENT_ID,
+                    liLoadZoneId,
+                    KI_PROP_INSTANCES_POOL_ID );
+
+                mabWaitingForInstances.SetBit( liLoadZoneId );
                 break;
             }
         }
