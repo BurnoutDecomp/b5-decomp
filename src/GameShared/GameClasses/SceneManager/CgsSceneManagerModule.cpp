@@ -48,7 +48,6 @@
 #define CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp"
 #define CGS_ARTIST_FILE_CGSSPATIALPARTITION_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h"
 #define CGS_ARTIST_FILE_CGSSPATIALPARTITION_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.cpp"
-#include <stdlib.h>   // getenv (BRN_PROP_DIAG, host-only bring-up diagnostic)
 
 // includes folded in from the CgsSceneManagerModule_w*.cpp partfiles (2026-09-15)
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"   // VolumeInstanceId (by-value param)
@@ -995,9 +994,6 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
             ProcessAddForCollisionEvent(lpScene->mAddForCollisionQueue.GetEvent(liEvent),
                                         lpOverlapGenerationInput);
         }
-
-        // [DIAG] NOT IN THE X360 BINARY -- the wave's own "did the middle come alive?"
-        // line. One-shot on the first event ever drained, then a per-100 running count.
     }
 
     // ---- leg 11: [lbPrepare] the triangle cache's slot CLAIMS + the static world -------

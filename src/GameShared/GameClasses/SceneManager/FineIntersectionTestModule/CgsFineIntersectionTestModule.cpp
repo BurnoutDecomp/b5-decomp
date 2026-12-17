@@ -762,10 +762,7 @@ namespace
                 {
                     const rw::collision::Volume* lpVolume = mpVolumeManager->GetRwVolume(liVolumeIndex);   // :628 var_6C
                     const Matrix44Affine*        lpMatrix = &lpVolumeInstance->mWorldSpaceTransform;       // :629 var_70
-                    const Vector3 lLineStart = lpQuery->mLineStart;
-                    const Vector3 lLineEnd = lpQuery->mLineEnd;
-
-                    mpVolumeLineQuery->InitQuery(&lpVolume, &lpMatrix, 1, lLineStart, lLineEnd, 0.0f);   // flt_82001CC0 (f29)
+                    mpVolumeLineQuery->InitQuery(&lpVolume, &lpMatrix, 1, lpQuery->mLineStart, lpQuery->mLineEnd, 0.0f);   // flt_82001CC0 (f29)
                     while (!mpVolumeLineQuery->Finished())
                     {
                         s32 liNearestResultIndex = -1;                                                         // r29
@@ -774,10 +771,11 @@ namespace
                             mpVolumeLineQuery->m_resBuffer;                                      // lwz 0x10 once
                         for (u32 liResult = 0; liResult < liNumResults; ++liResult)
                         {
-                            if (lpResultsBuffer[liResult].lineParam < lfNearestDepth)
+                            const rw::collision::VolumeLineSegIntersectResult* lpResult = &lpResultsBuffer[liResult];   // :672
+                            if (lpResult->lineParam < lfNearestDepth)
                             {
                                 liNearestResultIndex    = static_cast<s32>(liResult);
-                                lfNearestDepth = lpResultsBuffer[liResult].lineParam;
+                                lfNearestDepth = lpResult->lineParam;
                             }
                         }
                         if (liNearestResultIndex < 0)
@@ -785,18 +783,17 @@ namespace
                             continue;
                         }
 
-                        const rw::collision::VolumeLineSegIntersectResult& lrBest = lpResultsBuffer[liNearestResultIndex];
+                        const rw::collision::VolumeLineSegIntersectResult* lpResult = &lpResultsBuffer[liNearestResultIndex];   // :683
                         lpOutResult->mbIntersection        = true;               // stb 1, 0x3A
                         lpOutResult->mu16EntityIndex       = lu16EntityIndex;    // sth r20, 0x34
-                        lpOutResult->mfLineParam           = lrBest.lineParam;   // lfs 0x40 ; stfs 0x30
-                        lpOutResult->mPosition = lrBest.position;
+                        lpOutResult->mfLineParam           = lpResult->lineParam;   // lfs 0x40 ; stfs 0x30
+                        lpOutResult->mPosition = lpResult->position;
                         lpOutResult->muVolumeInstanceIndex = static_cast<u32>(liVolumeInstanceIndex);
-                        lpOutResult->mNormal = lrBest.normal;
-                        const rw::collision::Volume* lpHitVolume = lrBest.vRef.volume;
-                        if (lpHitVolume != 0)
+                        lpOutResult->mNormal = lpResult->normal;
+                        if (lpResult->vRef.volume != 0)
                         {
-                            lpOutResult->mu16MaterialTag = static_cast<u16>(lpHitVolume->muSurfaceID);   // +0x58
-                            lpOutResult->mu16GroupTag    = static_cast<u16>(lpHitVolume->muGroupID);     // +0x54
+                            lpOutResult->mu16MaterialTag = static_cast<u16>(lpResult->vRef.volume->muSurfaceID);   // +0x58
+                            lpOutResult->mu16GroupTag    = static_cast<u16>(lpResult->vRef.volume->muGroupID);     // +0x54
                         }
                         else
                         {

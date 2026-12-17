@@ -37,10 +37,6 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // CGS_ASSERT
 #include "GameShared/GameClasses/SceneManager/CgsOverlappingPair.h"  // CgsSceneManager::OverlappingPair (output element)
 
-// [DIAG] host-only, NOT in the X360 binary -- see the [Q5-sweep] block in OutputCollidingPairs.
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"  // CgsDev::Log::gpDebugPrint
-#include <stdlib.h>                                         // getenv (BRN_PROP_DIAG)
-
 #define CGS_ARTIST_ASSERT_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapGenerationModule.cpp"
 
@@ -451,27 +447,6 @@ void OverlapGenerationModule::OutputCollidingPairs(OverlapGenerationIO::OutputBu
         "lpOutputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 398 /* ARTIST 0x828C1F7C */);
 
     const s32 liNumCollidingPairs = static_cast<s32>(mSweeper.GetNumCollidingPairs());
-
-    // ---------------------------------------------------------------------------------
-    // [DIAG] NOT IN THE X360 BINARY. Wave-Q5 bring-up observable: this is the single point
-    // in the whole chain that can answer "does the broadphase see the car and the props?".
-    // Everything upstream (the drain, the sweeper) is silent, and everything downstream
-    // (culler, bridges, PropEntityModule) only reports once a pair already exists -- so a
-    // reader with no [Q5-sweep] line at all knows GenerateOverlaps is not being called,
-    // a reader with "0" knows the sweeper has no bodies -- i.e. the drain queued nothing
-    // (or the bridge's volume legs are still missing upstream); UpdateScene steps 3 and 6
-    // are both live, see the banner on Update above -- and a non-zero count is the first
-    // proof that a car box and a prop box overlapped.
-    // Two lines, deliberately: a ONE-SHOT the moment the count first goes non-zero (that
-    // frame is the interesting one and it scrolls past instantly), and a coarse periodic
-    // sample so a reader can watch the count move while driving. The period is a call
-    // counter, not a timer -- GenerateOverlaps runs once per scene update, so 60 is
-    // "about once a second" at 60 Hz and degrades gracefully if the frame rate does.
-    // The getenv latch is evaluated ONCE (a per-frame syscall is not acceptable here) and
-    // the shipped path pays one predictable branch when the probe is off.
-    // ---------------------------------------------------------------------------------
-    {
-    }
 
     for (s32 liPair = 0; liPair < liNumCollidingPairs; ++liPair)
     {

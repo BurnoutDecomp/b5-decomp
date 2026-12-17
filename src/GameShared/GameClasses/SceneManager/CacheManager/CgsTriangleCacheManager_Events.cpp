@@ -5,9 +5,7 @@
 
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h" // InSceneUpdateInterface (mAddToCacheQueue / mRemoveFromCacheQueue)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                             // CGS_ASSERT
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"                     // [DIAG] gpDebugPrint
-
-#include <stdlib.h> // [DIAG] getenv -- BRN_PROP_DIAG latch only
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                     // gpDebugPrint / gxMessageFilterFlags
 
 
 #define CGS_ARTIST_TRIANGLE_CACHE_MANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CacheManager/CgsTriangleCacheManager.cpp"
@@ -105,67 +103,6 @@
 
 namespace CgsSceneManager
 {
-    // ========================================================================
-    // [DIAG] NOT IN THE X360 BINARY -- wave Q6 round 2 slot-ownership probe.
-    //
-    // Everything in this block is file-static: the TriangleCacheManager's own layout is pinned by
-    // CgsTriangleCacheManager_embed_check.cpp and by the console offsets this TU decodes
-    // (mpaCachedObjectSlots at +4, mUsedCacheSlots at +8), so NOT ONE BYTE of diagnostic state may
-    // live on the class. The counters below therefore sit beside the code, not inside the object.
-    // There is one TriangleCacheManager in the process (SceneManagerModule::mTriangleCacheManager);
-    // if a second one is ever constructed these counters merge the two, which is stated here rather
-    // than defended, because a merged count still answers the only question they are asked.
-    //
-    // WHY THEY EXIST: the question "did the prop ADD leg ever seat a slot?" cannot be answered from
-    // the used bitmap at the moment the remove asserts -- by then the bit is gone either way. The
-    // seat/free tallies distinguish "never seated" (seated == 0) from "seated then freed already"
-    // (seated >= 1 && freed >= 1, i.e. a DOUBLE REMOVE upstream), which is exactly the fork the
-    // round-1 follow-up left open.
-    //
-    // The window labels are DIAGNOSTIC LABELS ONLY. GameShared must not depend on GameSource, so
-    // the two boundaries are spelled here as diag-local literals rather than by including the prop
-    // headers; their provenance is the DWARF (BrnTriangleCacheConstants.h:36 KI_PROP_CACHE_START_
-    // INDEX == 28, :37 KI_PROP_PART_CACHE_START_INDEX == 43) and the producers cited in the banner.
-    // If a future wave re-homes those constants, this label mapping is the thing to re-check -- a
-    // wrong label here would be a wrong comment, not just a cosmetic one.
-    // ========================================================================
-    namespace
-    {
-        const s32 KI_DIAG_PROP_WINDOW_FIRST = 28;   // DWARF BrnTriangleCacheConstants.h:36
-        const s32 KI_DIAG_PART_WINDOW_FIRST = 43;   // DWARF BrnTriangleCacheConstants.h:37
-
-        const char* DiagSlotOwner( s32 liCacheSlot )
-        {
-            if ( liCacheSlot >= KI_DIAG_PART_WINDOW_FIRST ) { return "part"; }
-            if ( liCacheSlot >= KI_DIAG_PROP_WINDOW_FIRST ) { return "prop"; }
-            return "vehicle/traffic";
-        }
-
-        // Per-slot lifetime tallies. u16 wraps after 65535 claims of one slot; the counters are only
-        // ever read as "zero / non-zero" plus a rough magnitude, so wrap is harmless and is not
-        // guarded (guarding it would put a branch on the diag arm for nothing).
-        u16 sauDiagSeatCount[KU_MAX_CACHED_OBJECTS] = { 0 };
-        u16 sauDiagFreeCount[KU_MAX_CACHED_OBJECTS] = { 0 };
-
-        // The console indexes its 48-byte slot array with an event field whose bounds check is a
-        // CGS_ASSERT -- i.e. a tripwire, not a guard. Diagnostics must not inherit that: an
-        // out-of-range slot would make this file WRITE out of bounds for no reason other than
-        // logging. These three keep the diag arm total, and are the only place in this TU where a
-        // bound is enforced rather than asserted.
-        bool DiagSlotInRange(s32 liCacheSlot)
-        {
-            return static_cast<u32>(liCacheSlot) < KU_MAX_CACHED_OBJECTS;
-        }
-        void DiagCount(u16* lpaCounters, s32 liCacheSlot)
-        {
-            if (DiagSlotInRange(liCacheSlot)) { ++lpaCounters[liCacheSlot]; }
-        }
-        s32 DiagRead(const u16* lpaCounters, s32 liCacheSlot)
-        {
-            return DiagSlotInRange(liCacheSlot) ? static_cast<s32>(lpaCounters[liCacheSlot]) : -1;
-        }
-    }
-
     // ------------------------------------------------------------------------
     // ARTIST 0x828BE660 and DecFIGS CgsTriangleCacheManager.cpp:69-88.
     // The inner sphere follows the object. If its bounds escape the cached sphere
