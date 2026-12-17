@@ -114,19 +114,6 @@ namespace BrnGui
                 : miBrightness(liBrightness), miContrast(liContrast) {}
             GuiBrightnessContrastEvent20() {}
         };
-
-        // ---- GuiCache boundary (X360 members past the committed layout tail; same
-        //      FLAG'd discipline as BrnBootProfile.cpp / BrnInGame.cpp) ----------------
-
-        bool CacheIsPerformInviteReceived(const GuiCache* lpCache)
-        {
-            return lpCache->IsPerformInviteReceived();
-        }
-
-        bool CacheIsStartingGameDueToPlayerJoin(const GuiCache* lpCache)
-        {
-            return lpCache->IsStartingGameDueToPlayerJoin();
-        }
     }
 
     // @ 0x820666FC (.rdata, read from the image): the two observed ids, in table order.
@@ -210,9 +197,9 @@ namespace BrnGui
         // stay set for this visit). ARTIST tests the cache pointer before each of the two reads (0x824DA808,
         // 0x824DA820).
         if (mpGuiCache != 0 && !mbInviteInProgress)
-            mbInviteInProgress = CacheIsPerformInviteReceived(mpGuiCache);
+            mbInviteInProgress = mpGuiCache->IsPerformInviteReceived();
         if (mpGuiCache != 0 && !mbStartingGameDueToPlayerJoin)
-            mbStartingGameDueToPlayerJoin = CacheIsStartingGameDueToPlayerJoin(mpGuiCache);
+            mbStartingGameDueToPlayerJoin = mpGuiCache->IsStartingGameDueToPlayerJoin();
 
         // ---- pass 2: the load-complete hand-off ---------------------------------------
         liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
@@ -227,14 +214,12 @@ namespace BrnGui
             {
                 ApplyOptionsDataProfileSettings();
 
-                const char* lpcStateEvent;
                 if (mbInviteInProgress)
-                    lpcStateEvent = "TO_ON_PLAY";
+                    SendStateEvent("TO_ON_PLAY");
                 else if (mbStartingGameDueToPlayerJoin)
-                    lpcStateEvent = "TO_GAME_ROOM";
+                    SendStateEvent("TO_GAME_ROOM");
                 else
-                    lpcStateEvent = "ENTER_GAME";
-                SendStateEvent(lpcStateEvent);
+                    SendStateEvent("ENTER_GAME");
                 break;
             }
 

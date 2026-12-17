@@ -1503,18 +1503,6 @@ namespace BrnGui
 
         // The AddEvent channel word (`li r5, 0x28`).
         const s32 KI_CHANNEL_GUI_EVENT_OUT = 40;
-
-        // The reference device rect OnEnter installs on the cursor (cursor +0xD0).
-        const f32 KF_CURSOR_RECT_LEFT   = 0.0f;      // flt_82001CC0
-        const f32 KF_CURSOR_RECT_TOP    = 0.0f;      // flt_82001CC0
-        const f32 KF_CURSOR_RECT_RIGHT  = 1280.0f;   // flt_82066040
-        const f32 KF_CURSOR_RECT_BOTTOM = 720.0f;    // flt_8201A7A4
-
-        // The cursor's construction parameters (f1/f2/f3 of GuiCursor::Construct).
-        const f32 KF_CURSOR_MOVEMENT_SCALAR = 1.0f;  // flt_82001C98, f30
-        const f32 KF_CURSOR_START_X         = 0.0f;  // flt_82001CC0, f31
-        const f32 KF_CURSOR_START_Y         = 0.0f;  // flt_82001CC0, f31
-
     }
     const char CrashNavMap::mCursorName[10] = "cursor_mc";
     const char CrashNavMap::macCrashNavPanelName[17] = "CrashNavPanel_mc";
@@ -1530,20 +1518,21 @@ namespace BrnGui
     // sound debouncer from the cursor's current world position.
     void CrashNavMap::OnEnter()
     {
-        // The X360 assembles this bundle in three stack quads at 0xF0+var_70 and passes
-        // its address in r5.
-        MainMapComponent::MainMapParameterBundle lParameters;
-        lParameters.mv4ViewRect.mV.x    = 0.0f;
-        lParameters.mv4ViewRect.mV.y    = 0.16972221f;
-        lParameters.mv4ViewRect.mV.z    = 1.0f;
-        lParameters.mv4ViewRect.mV.w    = 0.83888888f;
-        lParameters.mv4PaddingRect.mV.x = 0.4f;
-        lParameters.mv4PaddingRect.mV.y = 0.22805555f;
-        lParameters.mv4PaddingRect.mV.z = 0.9375f;
-        lParameters.mv4PaddingRect.mV.w = 0.78333336f;
-        lParameters.meMapType        = GuiEventRenderMainMap::E_MAPTYPE_MAINMAP;
+        // DWARF cpp:191 / :194 / :198 / :200. ARTIST 0x824CB188..0x824CB224 builds the three
+        // rects as stack quads (0x50 view, 0x60 padding, 0x70 cursor bounds) and copies the
+        // first two into the bundle (0x80 / 0x90, map type at 0xA0). The lane values are the
+        // pooled floats it loads: 0.0 0x82001CC0, 0.16972 0x82069E28, 1.0 0x82001C98, 0.83889
+        // 0x82069E24; 0.4 0x820662EC, 0.22806 0x82069E20, 0.9375 0x82058108, 0.78333 0x82069E1C;
+        // 1280.0 0x82066040, 720.0 0x8201A7A4.
+        Vector4 lv4ViewRect(0.0f, 0.16972221f, 1.0f, 0.83888888f);
+        Vector4 lv4PadRect(0.4f, 0.22805555f, 0.9375f, 0.78333336f);
+        Vector4 lv4CursorBoundsRect(0.0f, 0.0f, 1280.0f, 720.0f);
+        MainMapComponent::MainMapParameterBundle lMainMapData;
+        lMainMapData.mv4ViewRect    = lv4ViewRect;
+        lMainMapData.mv4PaddingRect = lv4PadRect;
+        lMainMapData.meMapType      = GuiEventRenderMainMap::E_MAPTYPE_MAINMAP;
 
-        mMainMapComponent.Construct(mpStateInterface, &lParameters);
+        mMainMapComponent.Construct(mpStateInterface, &lMainMapData);
         mMainMapComponent.Prepare();
         mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_MEDIUM, 0.0f, false);
         mMainMapComponent.SetStickMapToScreenEdges(false, false, false, false);
@@ -1557,7 +1546,7 @@ namespace BrnGui
 
         meCursorMode = E_CURSORMODE_NONE;
         mCursor.Construct(mCursorName, mpStateInterface,
-                          KF_CURSOR_MOVEMENT_SCALAR, KF_CURSOR_START_X, KF_CURSOR_START_Y, 0);
+                          1.0f, 0.0f, 0.0f, 0);   // f30 / f31: 0x82001C98 / 0x82001CC0
         // The X360 does not call a setter here: it INLINES GuiCursor::SetBounds as a single
         // 16-byte store into the cursor's mv4BoundsRect lane -- `li r11, 0x5F30;
         // lvx128 v0, r0, r10; stvx128 v0, r31, r11` @0x824CB2B8..0x824CB2C8, where
@@ -1565,9 +1554,7 @@ namespace BrnGui
         // 0x824CB198..0x824CB214 with {flt_82001CC0, flt_82001CC0, flt_82066040,
         // flt_8201A7A4} == {0, 0, 1280, 720}, i.e. {left, top, right, bottom}.
         // SetBounds is the DWARF's own name for that writer (BrnCursor.h:212).
-        const Vector4 lv4CursorBounds(KF_CURSOR_RECT_LEFT, KF_CURSOR_RECT_TOP,
-                                     KF_CURSOR_RECT_RIGHT, KF_CURSOR_RECT_BOTTOM);
-        mCursor.SetBounds(lv4CursorBounds);
+        mCursor.SetBounds(lv4CursorBoundsRect);
         mCursor.SetAlwaysSnap(true);
 
         // The four apt components, each through vtable slot 0 with a NULL parent name.
@@ -1602,7 +1589,7 @@ namespace BrnGui
         mpLockedIconName         = 0;
         muHoveredEventID         = 0;
         muInspectingEventID      = 0;
-        mLockedIconInfo.SetPositionLane(Vector4(__vspltisw(0)));                        // stvx128 zero, +0x6100
+        mLockedIconInfo.SetPositionLane(Vector3(0.0f, 0.0f, 0.0f));   // ARTIST 0x824CB360..0x824CB3A8: zero Vector3 quad at 0x70(r1), lvx128, stvx128 -> +0x6100
         mHoveredDriveThruID      = 0;
         mHoveringRivalId         = 0;
         mbLocalPlayerSelected    = false;
@@ -1948,14 +1935,6 @@ namespace BrnGui
         // @0x82025D48 -- the placeholder drawn for an absent friend / absent road ruler.
         const char* const KPC_NO_ENTRY = "-";
 
-        // f31, loaded once at 0x824B6E28 from flt_82013F90 (0x3A83126F). Road-rule TIME
-        // scores are stored in milliseconds and shown in seconds.
-        // FLAG consumer-named: the float is a bare rodata literal with no DWARF symbol.
-        const f32 KF_MILLISECONDS_TO_SECONDS = 0.001f;
-
-        // `li r4, 0x40` at every SPrintf call site in this function.
-        const s32 KI_SCORE_TEXT_LEN = 64;
-
         // KPC_ASSERT_FILE is already defined by the UpdateButtonPrompts block above --
         // this partfile concatenates two functions that each carried their own
         // file-local block; one definition per TU is enough.
@@ -1980,126 +1959,129 @@ namespace BrnGui
         const GuiEventRoadRuleData* const lpRoadRule =
             reinterpret_cast<const GuiEventRoadRuleData*>(lpEvent);
 
-        RoadPanelData lRoadPanelData;
-        lRoadPanelData.Construct();   // @0x824B6E08
+        RoadPanelData lPanelData;   // DWARF cpp:1710
+        lPanelData.Construct();   // @0x824B6E08
 
-        for (s32 liScoreType = 0; liScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreType)
+        // DWARF cpp:1713 / :1717. `cmpwi r28, 2` at 0x824B711C -- the loop really does run over the
+        // two score types, and mRules / KAI_ROAD_RULE_DISPLAY_POS are both sized by them.
+        for (s32 liRule = 0; liRule < BrnStreetData::E_SCORE_TYPE_COUNT; ++liRule)
         {
-            // `cmpwi r28, 2` at 0x824B711C -- the loop really does run over the two score
-            // types, and mRules / KAI_ROAD_RULE_DISPLAY_POS are both sized by them.
-            const GuiEventRoadRuleData::RoadRuleType& lRule = lpRoadRule->mRules[liScoreType];
+            const GuiEventRoadRuleData::RoadRuleType* lpRule = &lpRoadRule->mRules[liRule];
 
-            bool lbScore1Beaten = false;   // r24 -- the friend row
-            bool lbScore2Beaten = false;   // r25 -- the road-ruler row
-
-            char lacName1[KI_SCORE_TEXT_LEN];
-            char lacName2[KI_SCORE_TEXT_LEN];
-            char lacYourScore[KI_SCORE_TEXT_LEN];
-            char lacScore1[KI_SCORE_TEXT_LEN];
-            char lacScore2[KI_SCORE_TEXT_LEN];
-
-            s32 liScore1 = 0;   // r27 -- the friend's score, 0 when there is no friend row
-            s32 liScore2 = 0;   // r30 -- the road ruler's score, 0 when there is none
+            // DWARF cpp:1722..:1731. The X360 passes 64 (`li r4, 0x40`) to every SPrintf here.
+            const s32 KI_BUFFER_LENGTH = 64;
+            char lacPlayerScore[KI_BUFFER_LENGTH];
+            char lacFirstScore[KI_BUFFER_LENGTH];
+            char lacFirstName[KI_BUFFER_LENGTH];
+            char lacSecondScore[KI_BUFFER_LENGTH];
+            char lacSecondName[KI_BUFFER_LENGTH];
+            s32 liFirstScore = 0;     // r27 -- the friend's score, 0 when there is no friend row
+            s32 liSecondScore = 0;    // r30 -- the road ruler's score, 0 when there is none
+            bool lbBestOnline = false;    // r24 -- the friend row (the "1" pair of PanelBox::Construct)
+            bool lbBestOffline = false;   // r25 -- the road-ruler row (the "2" pair)
 
             // -------- row 1: the selected friend --------
-            if (lRule.maiScores[2] > 0)
+            if (lpRule->maiScores[2] > 0)
             {
                 // The name is passed to SPrintf as the FORMAT string, not as a "%s"
                 // argument -- exactly as the X360 does it (banner note above).
-                CgsCore::SPrintf(lacName1, KI_SCORE_TEXT_LEN, lRule.mFriendName.macName);
-                liScore1 = lRule.maiScores[2];
-                lacName1[KI_SCORE_TEXT_LEN - 1] = '\0';
+                CgsCore::SPrintf(lacFirstName, KI_BUFFER_LENGTH, lpRule->mFriendName.macName);
+                liFirstScore = lpRule->maiScores[2];
+                lacFirstName[KI_BUFFER_LENGTH - 1] = '\0';
 
-                if (lRule.maiScores[1] > 0 &&
+                if (lpRule->maiScores[1] > 0 &&
                     BrnStreetData::ChallengeData::CompareScores(
-                        static_cast<BrnStreetData::ScoreType>(liScoreType),
-                        lRule.maiScores[1], lRule.maiScores[2]) <= 0)
+                        static_cast<BrnStreetData::ScoreType>(liRule),
+                        lpRule->maiScores[1], lpRule->maiScores[2]) <= 0)
                 {
                     // CompareScores returns <= 0 when the first score is the better one
                     // (the polarity every committed caller uses), so the local player has
                     // matched or beaten the friend.
-                    lbScore1Beaten = true;
+                    lbBestOnline = true;
                 }
             }
             else
             {
                 // No friend score on record: any score of the player's own counts.
-                if (lRule.maiScores[1] > 0)
+                if (lpRule->maiScores[1] > 0)
                 {
-                    lbScore1Beaten = true;
+                    lbBestOnline = true;
                 }
 
-                CgsCore::SPrintf(lacName1, KI_SCORE_TEXT_LEN, KPC_NO_ENTRY);
-                liScore1 = 0;
-                lacName1[KI_SCORE_TEXT_LEN - 1] = '\0';
+                CgsCore::SPrintf(lacFirstName, KI_BUFFER_LENGTH, KPC_NO_ENTRY);
+                liFirstScore = 0;
+                lacFirstName[KI_BUFFER_LENGTH - 1] = '\0';
             }
 
             // -------- row 2: the current road ruler --------
-            if (lRule.mRivalId != 0)
+            if (lpRule->mRivalId != 0)
             {
-                CgsCore::SPrintf(lacName2, KI_SCORE_TEXT_LEN, KPC_ROAD_RULER_NAME_FORMAT, mpLockedIconName);
-                liScore2 = lRule.maiScores[0];
-                lacName2[KI_SCORE_TEXT_LEN - 1] = '\0';
+                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, KPC_ROAD_RULER_NAME_FORMAT, mpLockedIconName);
+                liSecondScore = lpRule->maiScores[0];
+                lacSecondName[KI_BUFFER_LENGTH - 1] = '\0';
 
-                if (lRule.maiScores[1] > 0 &&
+                if (lpRule->maiScores[1] > 0 &&
                     BrnStreetData::ChallengeData::CompareScores(
-                        static_cast<BrnStreetData::ScoreType>(liScoreType),
-                        lRule.maiScores[1], lRule.maiScores[0]) <= 0)
+                        static_cast<BrnStreetData::ScoreType>(liRule),
+                        lpRule->maiScores[1], lpRule->maiScores[0]) <= 0)
                 {
-                    lbScore2Beaten = true;
+                    lbBestOffline = true;
                 }
             }
             else
             {
-                if (lRule.maiScores[1] > 0)
+                if (lpRule->maiScores[1] > 0)
                 {
-                    lbScore2Beaten = true;
+                    lbBestOffline = true;
                 }
 
-                CgsCore::SPrintf(lacName2, KI_SCORE_TEXT_LEN, KPC_NO_ENTRY);
-                liScore2 = 0;
-                lacName2[KI_SCORE_TEXT_LEN - 1] = '\0';
+                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, KPC_NO_ENTRY);
+                liSecondScore = 0;
+                lacSecondName[KI_BUFFER_LENGTH - 1] = '\0';
             }
 
             // -------- the three score strings --------
-            if (liScoreType == BrnStreetData::E_SCORE_TYPE_TIME)
+            if (liRule == BrnStreetData::E_SCORE_TYPE_TIME)
             {
-                // Times are held in milliseconds; "%3.3f" of value/1000 renders seconds.
-                CgsCore::SPrintf(lacYourScore, KI_SCORE_TEXT_LEN, KPC_SCORE_FORMAT,
-                                 static_cast<f32>(lRule.maiScores[1]) * KF_MILLISECONDS_TO_SECONDS);
-                CgsCore::SPrintf(lacScore1, KI_SCORE_TEXT_LEN, KPC_SCORE_FORMAT,
-                                 static_cast<f32>(liScore1) * KF_MILLISECONDS_TO_SECONDS);
-                CgsCore::SPrintf(lacScore2, KI_SCORE_TEXT_LEN, KPC_SCORE_FORMAT,
-                                 static_cast<f32>(liScore2) * KF_MILLISECONDS_TO_SECONDS);
+                // Times are held in milliseconds; "%3.3f" of value/1000 renders seconds. 0.001f is the
+                // pooled literal f31, loaded once at 0x824B6E28 from 0x82013F90 (0x3A83126F).
+                s32 liPlayerScore = lpRule->maiScores[1];   // DWARF cpp:1803
+                CgsCore::SPrintf(lacPlayerScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                                 static_cast<f32>(liPlayerScore) * 0.001f);   // 0x82013F90
+                CgsCore::SPrintf(lacFirstScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                                 static_cast<f32>(liFirstScore) * 0.001f);   // 0x82013F90
+                CgsCore::SPrintf(lacSecondScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                                 static_cast<f32>(liSecondScore) * 0.001f);   // 0x82013F90
             }
             else
             {
                 // Same float format, no rescale (X360: the fcfid/frsp chain without the
                 // fmuls). Not an integer format -- see the banner.
-                CgsCore::SPrintf(lacYourScore, KI_SCORE_TEXT_LEN, KPC_SCORE_FORMAT,
-                                 static_cast<f32>(lRule.maiScores[1]));
-                CgsCore::SPrintf(lacScore1, KI_SCORE_TEXT_LEN, KPC_SCORE_FORMAT,
-                                 static_cast<f32>(liScore1));
-                CgsCore::SPrintf(lacScore2, KI_SCORE_TEXT_LEN, KPC_SCORE_FORMAT,
-                                 static_cast<f32>(liScore2));
+                s32 liPlayerScore = lpRule->maiScores[1];   // DWARF cpp:1813
+                CgsCore::SPrintf(lacPlayerScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                                 static_cast<f32>(liPlayerScore));
+                CgsCore::SPrintf(lacFirstScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                                 static_cast<f32>(liFirstScore));
+                CgsCore::SPrintf(lacSecondScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                                 static_cast<f32>(liSecondScore));
             }
 
-            lacScore2[KI_SCORE_TEXT_LEN - 1] = '\0';
-            lacScore1[KI_SCORE_TEXT_LEN - 1] = '\0';
+            lacSecondScore[KI_BUFFER_LENGTH - 1] = '\0';
+            lacFirstScore[KI_BUFFER_LENGTH - 1] = '\0';
 
             // The X360 opens the assert FIRST and streams into the global gpcMessageBuffer (li r5, 0x745).
-            CGS_ASSERT_STREAM_AT(lacName1[0] != '\0', "Name for the first player not set", KPC_ASSERT_FILE, 1861);
+            CGS_ASSERT_STREAM_AT(lacFirstName[0] != '\0', "Name for the first player not set", KPC_ASSERT_FILE, 1861);
 
-            lRoadPanelData.mPanels[KAI_ROAD_RULE_DISPLAY_POS[liScoreType]].Construct(
-                lacYourScore, lacName1, lacScore1, lacName2, lacScore2,
-                lbScore1Beaten, lbScore2Beaten);
+            lPanelData.mPanels[KAI_ROAD_RULE_DISPLAY_POS[liRule]].Construct(
+                lacPlayerScore, lacFirstName, lacFirstScore, lacSecondName, lacSecondScore,
+                lbBestOnline, lbBestOffline);
         }
 
         // The panel only takes the payload while a road sign is actually locked on and
         // this screen flavour draws road signs at all.
         if (mpLockedIconName != NULL && mbUseRoadSigns)
         {
-            mCrashNavPanel.SetRoadPanelData(mpLockedIconName, lRoadPanelData);
+            mCrashNavPanel.SetRoadPanelData(mpLockedIconName, lPanelData);
         }
     }
 }
@@ -2409,11 +2391,11 @@ namespace BrnGui
         const s32 KI_SNAP_LIST_SIZE = 289;
 
     }
-    const f32 CrashNavMap::KF_PAN_INPUT_FILTER_FACTOR = 0.40000001f;   // flt_820662EC
-    const f32 CrashNavMap::KF_PAN_Y_BORDER = 200.0f;   // flt_820662F0
-    const f32 CrashNavMap::FK_PAN_CURSOR_MOVEMENT_RADIUS = 60.0f;   // flt_820662F4
-    const f32 CrashNavMap::KF_PANNING_STOP_RESETTIME = 0.20000000f;   // flt_820662F8
-    const f32 CrashNavMap::KF_MAX_SNAP_SCREEN_DISTANCE = 2500.0f;   // flt_820662FC
+    const f32 CrashNavMap::KF_PAN_INPUT_FILTER_FACTOR = 0.40000001f;   // ARTIST 0x820662EC
+    const f32 CrashNavMap::KF_PAN_Y_BORDER = 200.0f;   // ARTIST 0x820662F0
+    const f32 CrashNavMap::FK_PAN_CURSOR_MOVEMENT_RADIUS = 60.0f;   // ARTIST 0x820662F4
+    const f32 CrashNavMap::KF_PANNING_STOP_RESETTIME = 0.20000000f;   // ARTIST 0x820662F8
+    const f32 CrashNavMap::KF_MAX_SNAP_SCREEN_DISTANCE = 2500.0f;   // ARTIST 0x820662FC
 
 
     // --------------------------------------------------------------- MoveCursor @0x824BF100
@@ -2443,66 +2425,56 @@ namespace BrnGui
         // though the code lives in the base -- kept verbatim.
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in CrashNavMapMain::MoveCursor", CGS_ARTIST_FILE, 1470);
 
-        // cpp:1432.
+        // cpp:1432. The queue hands the header-stripped payload as a CgsModule::Event cursor; ARTIST
+        // reads miAxis at 0(r26) (0x824BF1A0) and the two stick floats at 4/8(r26) (0x824BF1BC / 0x824BF1CC).
         const CgsGui::GuiEventControllerAxis* lpAxisData =
             reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);
 
         if (lpAxisData->miAxis == KI_AXIS_LEFT_STICK ||
             lpAxisData->miAxis == KI_AXIS_ALTERNATE_STICK)
         {
-            if (meCursorMode == E_CURSORMODE_PANNING)
-            {
-                // Any deflection on a non-pan stick drops panning immediately.
-                bool lbStopPanning = (lpAxisData->mfXAxis != 0.0f) ||
-                                     (lpAxisData->mfYAxis != 0.0f);
-
-                // Otherwise the pan stick has to have been idle for the reset time before the
-                // cursor is even allowed to look for something to snap back to.
-                if (!lbStopPanning &&
-                    mfMapPanningStopTime + KF_PANNING_STOP_RESETTIME < mpGuiCache->GetTime())
-                {
-                    // cpp:1452-1454.
-                    Vector2 lSnapList[KI_SNAP_LIST_SIZE];
-                    s32     liNumIcons = 0;
-                    mpIconManager->GetSatNavIconPositions(lSnapList, &liNumIcons);
-
-                    const u32 luNearestIcon =
-                        mCursor.FindClosestSnapIndex(lSnapList, static_cast<u32>(liNumIcons));
-
-                    // `vsubfp` of the winning snap location against the cursor lane, then the
-                    // 2-lane squared magnitude -- no square root is taken on either side, the
-                    // threshold is already squared (50 device units).
-                    //
-                    // FAITHFUL, and deliberately unguarded: `slwi r10, r3, 4` @0x824BF444
-                    // indexes the list with whatever FindClosestSnapIndex returned, with no
-                    // test against its KU_INVALID_SNAP_INDEX (0xFFFFFFFF) sentinel and no
-                    // test on liNumIcons. The X360 really does read lSnapList[-1] when the
-                    // list is empty; the surrounding reset-time gate is what keeps that from
-                    // being reachable in practice. Do not "fix" it without evidence.
-                    const Vector2 lv2CursorPos = mCursor.GetPosition();
-                    Vector2 lv2ToSnapLocation;
-                    lv2ToSnapLocation.mV = __vsubfp(lSnapList[luNearestIcon].mV, lv2CursorPos.mV);
-
-                    const rw::math::vpu::VecFloat lDistanceSquared =
-                        rw::math::vpu::Dot(lv2ToSnapLocation, lv2ToSnapLocation);
-                    const Vector4 lv4Limit(KF_MAX_SNAP_SCREEN_DISTANCE, 0.0f, 0.0f, 0.0f);
-                    unsigned int luComparison;
-                    __vcmpgtfpR(__vspltw(lv4Limit.mV, 0), lDistanceSquared.mV, &luComparison);
-                    lbStopPanning = (luComparison & 0x80) != 0;
-                }
-
-                if (lbStopPanning)
-                {
-                    meCursorMode = E_CURSORMODE_SELECTING_ICONS;
-                }
-            }
-            else
+            if (meCursorMode != E_CURSORMODE_PANNING)
             {
                 // Not panning: the stick just moves the cursor. See the banner for the PPC
                 // float-argument ABI note that recovers these three arguments.
+                // ARTIST 0x824BF3A0: the `beq` into the panning arm falls through to this call.
                 mCursor.SetDelta(lpAxisData->mfXAxis,
                                  lpAxisData->mfYAxis,
                                  mpGuiCache->GetTime());
+            }
+            else if (lpAxisData->mfXAxis != 0.0f || lpAxisData->mfYAxis != 0.0f)
+            {
+                // Any deflection on a non-pan stick drops panning immediately (0x824BF3DC /
+                // 0x824BF3E8 both branch to the 0x824BF498 store).
+                meCursorMode = E_CURSORMODE_SELECTING_ICONS;
+            }
+            else if (mfMapPanningStopTime + KF_PANNING_STOP_RESETTIME < mpGuiCache->GetTime())
+            {
+                // Otherwise the pan stick has to have been idle for the reset time before the
+                // cursor is even allowed to look for something to snap back to.
+                // cpp:1452-1454.
+                Vector2 lSnapList[KI_SNAP_LIST_SIZE];
+                s32     liNumIcons = 0;
+                mpIconManager->GetSatNavIconPositions(lSnapList, &liNumIcons);
+
+                const u32 luNearestIcon =
+                    mCursor.FindClosestSnapIndex(lSnapList, static_cast<u32>(liNumIcons));
+
+                // `vsubfp` of the winning snap location against the cursor lane, then the
+                // 2-lane squared magnitude -- no square root is taken on either side, the
+                // threshold is already squared (50 device units).
+                //
+                // FAITHFUL, and deliberately unguarded: `slwi r10, r3, 4` @0x824BF444
+                // indexes the list with whatever FindClosestSnapIndex returned, with no
+                // test against its KU_INVALID_SNAP_INDEX (0xFFFFFFFF) sentinel and no
+                // test on liNumIcons. The X360 really does read lSnapList[-1] when the
+                // list is empty; the surrounding reset-time gate is what keeps that from
+                // being reachable in practice. Do not "fix" it without evidence.
+                if (rw::math::vpu::MagnitudeSquared(lSnapList[luNearestIcon] - mCursor.GetPosition())
+                    < KF_MAX_SNAP_SCREEN_DISTANCE)
+                {
+                    meCursorMode = E_CURSORMODE_SELECTING_ICONS;
+                }
             }
         }
         else if (lpAxisData->miAxis == KI_AXIS_RIGHT_STICK)
@@ -2542,21 +2514,14 @@ namespace BrnGui
 
                 // cpp:1494. The Y axis is inverted (`fmuls f0, f13, -1.0f`) because device
                 // space grows downward.
-                Vector2 lv2ControllerOffset;
-                lv2ControllerOffset.mV.x = lpAxisData->mfXAxis;
-                lv2ControllerOffset.mV.y = lpAxisData->mfYAxis * -1.0f;
-                lv2ControllerOffset.mV.z = 0.0f;
-                lv2ControllerOffset.mV.w = 0.0f;
+                Vector2 lv2ControllerOffset(lpAxisData->mfXAxis, lpAxisData->mfYAxis * -1.0f);
 
-                // The original performs both interpolation steps on all four VMX lanes.
-                const Vector2 lv2CursorPos = mCursor.GetPosition();
-                const Vector4 lv4Radius(FK_PAN_CURSOR_MOVEMENT_RADIUS, 0.0f, 0.0f, 0.0f);
-                const Vector4 lv4Filter(KF_PAN_INPUT_FILTER_FACTOR, 0.0f, 0.0f, 0.0f);
-                const __vector4 lvTarget = __vmaddfp(lv2ControllerOffset.mV,
-                    __vspltw(lv4Radius.mV, 0), lv2MapCentre.mV);
-                Vector2 lv2CursorPosToMoveTo;
-                lv2CursorPosToMoveTo.mV = __vmaddfp(__vsubfp(lvTarget, lv2CursorPos.mV),
-                    __vspltw(lv4Filter.mV, 0), lv2CursorPos.mV);
+                // The cursor is moved a filtered step toward a point FK_PAN_CURSOR_MOVEMENT_RADIUS
+                // device units out from the map centre along the stick (vmaddfp / vsubfp /
+                // vmaddfp, 0x824BF2D4..0x824BF2E4; the two scalars are splatted, 0x824BF2B4).
+                Vector2 lv2CursorPosToMoveTo = mCursor.GetPosition() +
+                    (lv2MapCentre + lv2ControllerOffset * FK_PAN_CURSOR_MOVEMENT_RADIUS - mCursor.GetPosition()) *
+                    KF_PAN_INPUT_FILTER_FACTOR;
 
                 // cpp:1501/1502. Round-trip through world space so the cursor can be held
                 // inside the map's own bounds: x against the rect outright, z inset by
@@ -2568,20 +2533,12 @@ namespace BrnGui
                 // the moving/zoomed view and cannot bound a pan across the city.
                 const Vector4 lv4WorldRect = MapTransform::GetWorldRect();
 
-                // ARTIST824BF32C..36C uses single-precision add/sub then fsel.
-                const f32 lfLowerZ = lv4WorldRect.mV.y + KF_PAN_Y_BORDER;
-                const f32 lfUpperZ = lv4WorldRect.mV.w - KF_PAN_Y_BORDER;
-                const f32 lfXLowerTest = lv4WorldRect.mV.x - lv3CursorWorldPos.mV.x;
-                const f32 lfZLowerTest = lfLowerZ - lv3CursorWorldPos.mV.z;
-                f32 lfClampedX = static_cast<f32>(__fsel(lfXLowerTest, lv4WorldRect.mV.x, lv3CursorWorldPos.mV.x));
-                f32 lfClampedZ = static_cast<f32>(__fsel(lfZLowerTest, lfLowerZ, lv3CursorWorldPos.mV.z));
-                const f32 lfXUpperTest = lv4WorldRect.mV.z - lfClampedX;
-                const f32 lfZUpperTest = lfUpperZ - lfClampedZ;
-                lfClampedX = static_cast<f32>(__fsel(lfXUpperTest, lfClampedX, lv4WorldRect.mV.z));
-                lfClampedZ = static_cast<f32>(__fsel(lfZUpperTest, lfClampedZ, lfUpperZ));
-
-                lv3CursorWorldPos.mV.x = lfClampedX;
-                lv3CursorWorldPos.mV.z = lfClampedZ;
+                // ARTIST 0x824BF32C..0x824BF36C: single-precision add/sub then fsel pairs
+                // (DWARF rw::math::vpu::Clamp(const float&...) = Min(max, Max(min, v))).
+                lv3CursorWorldPos.SetX(rw::math::vpu::Clamp(static_cast<float>(lv3CursorWorldPos.X()), lv4WorldRect.X(), lv4WorldRect.Z()));
+                lv3CursorWorldPos.SetZ(rw::math::vpu::Clamp(static_cast<float>(lv3CursorWorldPos.Z()),
+                                                    lv4WorldRect.mV.y + KF_PAN_Y_BORDER,
+                                                    lv4WorldRect.mV.w - KF_PAN_Y_BORDER));
 
                 // `li r4, 0` -- second argument false; the vector goes in v1.
                 mCursor.SetPosition(MapTransform::WorldToDevice(lv3CursorWorldPos, false), false);
