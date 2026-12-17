@@ -166,26 +166,22 @@ namespace CgsResource
     {
         static const char* const lapResults[] = { "Success", "Fail - need defrag", "Fail - no room" };
         static const char* const lapTypes[] = { "MAIN", "PHYSICAL", "DUMMY" };
-        // ARTIST 0x828DA6B4..0x828DA820 tests the filter flag before each piece (0x828DA6C4, 0x828DA718,
-        // 0x828DA790, 0x828DA7F0 ...) and reloads gpDebugPrint each time: one guarded print per piece. Remaining
-        // difference (57.9; the single combined guard of the earlier form scored 60.9 but is not ARTIST's shape):
-        // the XDK hoists the gpDebugPrint load above each flag test, where ARTIST loads it inside the branch.
+        // ARTIST 0x828DA6B4..0x828DA820 tests the filter flag four times (0x828DA6C4, 0x828DA718, 0x828DA790, 0x828DA7F0),
+        // each guarding one chained statement on a single gpDebugPrint load: "Memory type " << type name (0x828DA6D8..0x828DA714,
+        // null name -> "<NULLSTRING>"), ", attempted allocations: " << count (0x828DA72C..0x828DA78C), ", result: " << result name
+        // (0x828DA7A4..0x828DA7EC) and "\n" (0x828DA804..0x828DA814). Measured 86.8 (the one-guard-per-piece form scored 57.9).
+        // Remaining difference: ARTIST addresses both tables from one base (r23 = 0x820F7018, r18 = r23 + 8, types at +0x14 with two
+        // other words between, 0x820F7024 / 0x820F7028), where ours materialises each table separately.
         for (s32 t = 0; t < 3; ++t)
         {
             if (mpAllocListSet->manAllocRequestCounts[t] > 0)
             {
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "Memory type ";
+                    *CgsDev::Log::gpDebugPrint << "Memory type " << lapTypes[t];
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << lapTypes[t];
+                    *CgsDev::Log::gpDebugPrint << ", attempted allocations: " << mpAllocListSet->manAllocRequestCounts[t];
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << ", attempted allocations: ";
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << mpAllocListSet->manAllocRequestCounts[t];
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << ", result: ";
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << lapResults[mpAllocListSet->maeAllocRequestResults[t]];
+                    *CgsDev::Log::gpDebugPrint << ", result: " << lapResults[mpAllocListSet->maeAllocRequestResults[t]];
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     *CgsDev::Log::gpDebugPrint << "\n";
             }

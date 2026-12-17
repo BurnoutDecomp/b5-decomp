@@ -35,16 +35,6 @@
 
 namespace CgsFileSystem
 {
-    namespace
-    {
-        // Asserts that embed a runtime value use the shared formatted assertion path.
-        void FireFormattedAssert(const char* lpcMessage)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lpcMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
-        }
-    }
     // Construct @ 0x828DCDA8 — record the owner FileSystem/FileLog, mark the stream closed with no
     // log slot, and back-point every block at its owning stream (used by ReadCallback to recover
     // the stream from the block context). Note the loop runs the full KI_MAX_STREAM_BLOCKS, not
@@ -959,39 +949,30 @@ namespace CgsFileSystem
 
 
 
-        CGS_ASSERT_STREAM(meStatus != E_STATUS_CLOSED, "Incorrect stream state\n");
-        CGS_ASSERT_STREAM(miPendingOperationCount > 0, "Received file event with 0 pending operations\n");
+        // ARTIST 0x829009EC..0x82900AE4: the three streamed asserts at CgsStreamDeviceDiskRead.cpp:983 / :984 / :985 (li r5,0x3D7 /
+        // 0x3D8 / 0x3D9 with this file's string 0x820FA498); the block index is ((context - this) - 0x158) >> 5 (srawi at 0x82900AD4).
+        CGS_ASSERT_STREAM_AT(meStatus != E_STATUS_CLOSED, "Incorrect stream state\n", CGS_ARTIST_FILE, 983);
+        CGS_ASSERT_STREAM_AT(miPendingOperationCount > 0, "Received file event with 0 pending operations\n", CGS_ARTIST_FILE, 984);
 
         s32 liBlockIndex = static_cast<s32>(lpBlock - maBlocks);
-        if (liBlockIndex < 0 || liBlockIndex >= KI_MAX_STREAM_BLOCKS)
-        {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-            lMessage << "Stream block " << liBlockIndex << " is out of range\n";
-            FireFormattedAssert(lacMessage);
-        }
+        CGS_ASSERT_STREAM_AT(liBlockIndex >= 0 && liBlockIndex < KI_MAX_STREAM_BLOCKS,
+                             "Stream block " << liBlockIndex << " is out of range\n", CGS_ARTIST_FILE, 985);
 
-        if (liResult == -2)
+        // ARTIST 0x82900B60..0x82900B78 tests -2, -1, 0 in turn and falls into the "Unhandled response" assert (a switch whose
+        // default arm is laid out first); the assert text is "mpFileSystem" with no newline (string 0x820FA500).
+        switch (liResult)
         {
+        case -2:
             meStatus = E_STATUS_ERROR;
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 *CgsDev::Log::gpDebugPrint << "Warning: read failed on: " << macFileName << "\n";
-        }
-        else if (liResult == -1)
-        {
+            break;
+        case -1:
             meStatus = E_STATUS_OPEN;
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 *CgsDev::Log::gpDebugPrint << "Warning: read cancelled on: " << macFileName << "\n";
-        }
-        else if (liResult != 0)
-        {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-            lMessage << "Unhandled response: " << liResult << "\n";
-            FireFormattedAssert(lacMessage);
-        }
-        else
-        {
+            break;
+        case 0:
             muLastOperationSize = luSize;
             lpBlock->miWritten  = static_cast<s32>(muLastOperationSize);
             lpBlock->muFlags    = KU_RSBFLAG_LOADED;
@@ -1005,11 +986,14 @@ namespace CgsFileSystem
 
             if (muCacheId != 0xFFFFFFFFu)
             {
-
-                CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem\n", CGS_ARTIST_FILE, 1030);
+                CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem", CGS_ARTIST_FILE, 1030);
                 // (X360 debug disk-cache-entry bookkeeping here compiled to dead loads with no
-                // observable store in ARTIST — nothing to reproduce.)
+                // observable store in ARTIST - nothing to reproduce.)
             }
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("Unhandled response: " << liResult << "\n", CGS_ARTIST_FILE, 1057);   // 0x82900B78
+            break;
         }
 
         --miPendingOperationCount;

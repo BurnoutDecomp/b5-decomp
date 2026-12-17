@@ -1246,201 +1246,50 @@ bool BundleLoaderModule::StreamClose(void* lpOutputBuffer) // 828FB260
     maStreams[miCurrentStream] = 0;
     return lbAdded;
 }
-bool BundleLoaderModule::CheckForUnloads(BundleLoaderIO::OutputBuffer* lpOutput) // 828FB308
+bool BundleLoaderModule::CheckForUnloads(BundleLoaderIO::OutputBuffer* lpOutputBuffer) // 828FB308
 {
+    // DWARF CgsBundleLoaderModule.cpp:1671..1739. The queue is drained with the inlined Pop (0x828FB3A0..0x828FB3F0),
+    // the name is StrnCpy'd (0x828FB42C, line 55) and upper-cased (0x828FB4B0), "Unloading <name>" is logged when the
+    // global message filter bit is set (0x828FB4B8), and the list id is GetBundleResourceListId (bit 63 set, 0x828FB52C..0x828FB534).
     if (mUnloadRequestQueue.GetLength() <= 0)
         return false;
-    Events::UnloadBundleRequest lRequest;
-    while (mUnloadRequestQueue.Pop(&lRequest)) {
-        ID lId;
-        lId.SetHash(static_cast<u32>(ID::HashString(reinterpret_cast<const u8*>(lRequest.macFileName)))
-                    | 0x8000000000000000ull);
-        s32 liSlot = 0;
-        while (liSlot < miMaxLoadedBundles) {
-            const LoadedBundleData& lrLoaded = mpLoadedBundles[liSlot];
-            if (lrLoaded.miPoolId == lRequest.miPoolId && lrLoaded.mResourceId == lId)
+    Events::UnloadBundleRequest lUnloadRequest;
+    while (mUnloadRequestQueue.Pop(&lUnloadRequest)) {
+        char lacFNameUppr[256];
+        CgsCore::StrnCpy(lacFNameUppr, lUnloadRequest.GetFileName(), sizeof(lacFNameUppr));
+        rw::core::stdc::StringToUpperCase(lacFNameUppr, lacFNameUppr);
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
+            *CgsDev::Log::gpDebugPrint << "Unloading " << lUnloadRequest.GetFileName() << "\n";   // 0x828FB4EC: the request's own name, not the upper-cased copy
+        ID lid;
+        lid.Construct(lacFNameUppr);
+        lid.SetHash(lid.GetHash() | 0x8000000000000000ull);
+        s32 liIndex = 0;
+        while (liIndex < miMaxLoadedBundles) {
+            if (mpLoadedBundles[liIndex].miPoolId == lUnloadRequest.GetPoolId() && mpLoadedBundles[liIndex].mResourceId == lid)
                 break;
-            ++liSlot;
+            ++liIndex;
         }
-        if (liSlot == miMaxLoadedBundles) {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-            CGS_FAIL_STREAM("Could not find bundle in pool to unload\n");
-            continue;
+        if (liIndex != miMaxLoadedBundles) {
+            if (mpLoadedBundles[liIndex].miRefCount == 1) {
+                Events::UnloadResourceListRequest lRequest;
+                lRequest.Construct(0, liIndex, lUnloadRequest.GetPoolId());
+                lRequest.mListId = lid;
+                // ARTIST 0x828FB5C4..0x828FB5D4: GetPool, then the three-argument AddEvent(event, 0x14, 0x18) called directly
+                // (the typed AddEvent<T> template would be emitted as its own function); the event is the Event-derived request.
+                lpOutputBuffer->GetPool()->AddEvent(
+                    reinterpret_cast<const CgsModule::Event*>(&lRequest), 20, sizeof(lRequest));
+                --miNumLoadedBundles;
+                mpLoadedBundles[liIndex].miPoolId = -1;
+            }
+            --mpLoadedBundles[liIndex].miRefCount;
+            Events::UnloadBundleResponse lResponse;
+            lResponse.Construct(lUnloadRequest.GetUser(), lUnloadRequest.GetEventId(), lUnloadRequest.GetFileName(),
+                                lUnloadRequest.GetPoolId(), false);
+            lpOutputBuffer->GetUnloadBundleResponseQueue()->AddEvent(lResponse);
+        } else {
+            CGS_FAIL_STREAM_AT("Could not find bundle " << lacFNameUppr << " in pool " << lUnloadRequest.GetPoolId() << " to unload\n",
+                               CGS_ARTIST_BUNDLE_LOADER_FILE, 1755);
         }
-        LoadedBundleData& lrLoaded = mpLoadedBundles[liSlot];
-        if (lrLoaded.miRefCount == 1) {
-            Events::UnloadResourceListRequest lUnload = Events::UnloadResourceListRequest();
-            lUnload.miEventId = liSlot;
-            lUnload.miPoolId = lRequest.miPoolId;
-            lUnload.mListId = lId;
-            lpOutput->GetPoolSendQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lUnload), 20, sizeof(lUnload));
-            --miNumLoadedBundles;
-            lrLoaded.miPoolId = -1;
-        }
-        --lrLoaded.miRefCount;
-        Events::UnloadBundleResponse lResponse = Events::UnloadBundleResponse();
-        lResponse.mpUser = lRequest.mpUser;
-        lResponse.miEventId = lRequest.miEventId;
-        lResponse.SetFileName(lRequest.macFileName);
-        lResponse.miPoolId = lRequest.miPoolId;
-        lResponse.mbLiveUpdateReplace = false;
-        lpOutput->GetUnloadBundleResponseQueue()->AddEvent(lResponse);
     }
     return true;
 }
@@ -1785,53 +1634,75 @@ bool BundleLoaderModule::MoveToFirstResource() // 828D7DA8
 
 bool BundleLoaderModule::MoveToNextResource() // 828D7CE0
 {
-    s32 liEntry = miCurrentResource;
-    s32 liMemoryType = miCurrentMemoryType;
+    // DWARF CgsBundleLoaderModule.cpp:1567..:1571 (lpEntries, lpNeeds, liCurrentResource, liCurrentMemoryType, liNumEntries) and
+    // :1601 (liResourceMemSize). ARTIST copies all five fields into registers on entry (0x828D7D00..0x828D7D10: 0x270, 0x274,
+    // 0x64c, 0x650, 0x648) and writes only the two cursor words and the position back on success (0x828D7D80..0x828D7D8C).
+    const BundleV2::ResourceEntry* lpEntries = mAllocationResponse.mpEntries;
+    const bool* lpNeeds = mAllocationResponse.mpNeeds;
+    s32 liCurrentResource = miCurrentResource;
+    s32 liCurrentMemoryType = miCurrentMemoryType;
+    s32 liNumEntries = mAllocationResponse.miNumEntries;
+    s32 liResourceMemSize;
     for (;;) {
-        if (++liEntry >= mAllocationResponse.miNumEntries) {
-            ++liMemoryType;
-            liEntry = 0;
-            if (liMemoryType >= static_cast<s32>(BundleV2::E_MEMTYPE_NUMTYPES))
+        ++liCurrentResource;
+        if (liCurrentResource >= liNumEntries) {
+            ++liCurrentMemoryType;
+            liCurrentResource = 0;
+            if (liCurrentMemoryType >= static_cast<s32>(BundleV2::E_MEMTYPE_NUMTYPES))
                 return false;
         }
-        if (mAllocationResponse.mpEntries[liEntry].GetDiskSize(liMemoryType)
-            && mAllocationResponse.mpNeeds[liEntry]) {
-            miCurrentResource = liEntry;
-            miCurrentMemoryType = liMemoryType;
+        liResourceMemSize = lpEntries[liCurrentResource].GetDiskSize(liCurrentMemoryType);
+        if (liResourceMemSize != 0 && lpNeeds[liCurrentResource]) {
+            miCurrentResource = liCurrentResource;
+            miCurrentMemoryType = liCurrentMemoryType;
             miCurrentResourcePosition = 0;
             return true;
         }
     }
 }
-
-
 bool BundleLoaderModule::StreamDataFunc(BundleLoaderIO::OutputBuffer* /*lpOutput*/) // 82904648
 {
-    CgsFileSystem::ReadStream& lrStream = maStreams[miCurrentStream];
-    while (lrStream.GetAmountOfDataInBuffer() > 0) {
-        const BundleV2::ResourceEntry& lrEntry = mAllocationResponse.mpEntries[miCurrentResource];
-        // 82904688-C8 is missing from the decompiler's expression tree:
-        // the desired offset is entry.diskOffset[type] + bundle.dataOffset[type].
-        const u32 luDiskOffset = lrEntry.mauDiskOffset[miCurrentMemoryType]
-                               + mCurrentBundle.mauResourceDataOffset[miCurrentMemoryType];
-        const u32 luPosition = static_cast<u32>(lrStream.Tell());
-        if (luDiskOffset > luPosition) {
-            lrStream.Read(luDiskOffset - luPosition, 0);
-            continue;
+    // DWARF CgsBundleLoaderModule.cpp:1136..:1160 (luOffset, luRemaining, lpData, liAvailableData, luRead, luToSkip, luSkipped).
+    // ARTIST re-fetches the current stream from maStreams for every call (0x82904658, 0x829046B4, 0x829046F4, 0x82904728,
+    // 0x829047D0) and compares the available byte count signed (cmpwi at 0x8290466C / 0x82904848).
+    u32 luOffset;
+    u32 luRemaining;
+    void* lpData;
+    s32 liAvailableData;
+    u32 luRead;
+    u32 luToSkip;
+    u32 luSkipped;
+    while ((liAvailableData = maStreams[miCurrentStream].GetAmountOfDataInBuffer()) > 0) {
+        // 0x82904688..0x829046C8: the wanted offset is the entry's disk offset plus the bundle's data offset for the memory type.
+        luOffset = mAllocationResponse.mpEntries[miCurrentResource].mauDiskOffset[miCurrentMemoryType]
+                 + mCurrentBundle.mauResourceDataOffset[miCurrentMemoryType];
+        if (luOffset > static_cast<u32>(maStreams[miCurrentStream].Tell())) {
+            luToSkip = luOffset - maStreams[miCurrentStream].Tell();
+            if (_miStreamDataCopy > -1)
+                CgsDev::PerfMonCpu::StartMonitor(_miStreamDataCopy);   // 82F33FE0, 0x82904720
+            luSkipped = maStreams[miCurrentStream].Read(luToSkip, 0);
+            if (_miStreamDataCopy > -1)
+                CgsDev::PerfMonCpu::StopMonitor(_miStreamDataCopy);    // 0x82904748
+        } else {
+            luRemaining = mAllocationResponse.mpEntries[miCurrentResource].GetDiskSize(miCurrentMemoryType)
+                        - miCurrentResourcePosition;
+            lpData = static_cast<u8*>(
+                mAllocationResponse.mpResources[miCurrentResource].m_baseResources[miCurrentMemoryType])
+                + miCurrentResourcePosition;
+            if (_miStreamDataCopy > -1)
+                CgsDev::PerfMonCpu::StartMonitor(_miStreamDataCopy);   // 0x829047CC
+            luRead = maStreams[miCurrentStream].Read(luRemaining, lpData);
+            if (_miStreamDataCopy > -1)
+                CgsDev::PerfMonCpu::StopMonitor(_miStreamDataCopy);    // 0x829047FC
+            if (luRead == luRemaining) {
+                if (!MoveToNextResource())
+                    return true;
+            } else
+                miCurrentResourcePosition += luRead;
         }
-        const u32 luRemaining = lrEntry.GetDiskSize(miCurrentMemoryType) - miCurrentResourcePosition;
-        u8* lpDestination = static_cast<u8*>(
-            mAllocationResponse.mpResources[miCurrentResource].m_baseResources[miCurrentMemoryType])
-            + miCurrentResourcePosition;
-        const u32 luRead = lrStream.Read(luRemaining, lpDestination);
-        if (luRead != luRemaining)
-            miCurrentResourcePosition += luRead;
-        else if (!MoveToNextResource())
-            return true;
     }
     return false;
 }
-
 
 // BundleLoaderModule::RecordPostUpdateEvents is header-inline (CgsResourceBundleLoaderModule.h).
 }

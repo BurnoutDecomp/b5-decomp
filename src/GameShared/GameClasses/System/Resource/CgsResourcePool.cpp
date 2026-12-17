@@ -72,18 +72,15 @@ namespace CgsResource
     s32 Pool::_miResolveAllTrace = -1;
     s32 Pool::_miFixupTrace = -1;
 
+    // DWARF CgsSmallResourcePS3.h:36 `const int32_t[3] CgsResource::kaiResourceToRWResourceMap` (the PS3 Pool code indexes it
+    // by name, DecFIGS 0xCE06F4). Its X360 home is the platform small-resource header, not in this tree yet (lead): ARTIST 820F7024
+    // holds exactly the two populated X360 mappings {0, 2} (820F702C is already the next table). The three users index it
+    // directly with no bounds check (0x828ED678..0x828ED688, 0x828ED94C.., 0x828FED28..).
+    const s32 kaiResourceToRWResourceMap[] = { 0, 2 };
+
     namespace
     {
         bool sabLoggedPoolFull[64] = { false };
-
-        // ARTIST 820F7024 contains exactly the two populated X360 mappings.
-        // The third small-resource lane is a dummy and has no RW counterpart.
-        s32 GetRelocationRWMemoryType(s32 liMemType)
-        {
-            CGS_ASSERT(liMemType >= 0 && liMemType < 2, "Invalid resource relocation memory type\n");
-            static const s32 saiMemoryTypes[] = { 0, 2 };
-            return saiMemoryTypes[liMemType];
-        }
 
         u32 GetManagementHashLength(u32 luMaxResources)
         {
@@ -1323,11 +1320,17 @@ namespace CgsResource
         lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lSource);
         lDest = lSource;
         lpEntry->mResourceDescriptor.ConvertToRWDescriptor(lDescriptor);
-        const s32 liRWMemType = GetRelocationRWMemoryType(miDefragMemType);
+        const s32 liRWMemType = kaiResourceToRWResourceMap[miDefragMemType];
         lDest.m_baseResources[liRWMemType] = lpScratch->mpTempLocation;
         lpEntry->mPtr.mResourceMemory.CreateFromRWResource(lDest);
         lpEntry->mPtr.Propogate();
+        // ARTIST 0x828ED718..0x828ED768 (and 0x828ED938..0x828ED988): the ReBase call is timed with _miPoolDefragMoveDestRebasePerfMon
+        // (0x82F340A4, "      Dest rebase", registered by ResourceModule::Construct at 0x82906254).
+        if (_miPoolDefragMoveDestRebasePerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(_miPoolDefragMoveDestRebasePerfMon);
         lpEntry->mpResourceType->ReBase(lDest.m_baseResources[0], lSource, lDest, lDescriptor, liRWMemType);
+        if (_miPoolDefragMoveDestRebasePerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(_miPoolDefragMoveDestRebasePerfMon);
         return true;
     }
 
@@ -1342,11 +1345,17 @@ namespace CgsResource
         lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lSource);
         lDest = lSource;
         lpEntry->mResourceDescriptor.ConvertToRWDescriptor(lDescriptor);
-        const s32 liRWMemType = GetRelocationRWMemoryType(miDefragMemType);
+        const s32 liRWMemType = kaiResourceToRWResourceMap[miDefragMemType];
         lDest.m_baseResources[liRWMemType] = lpScratch->mpDestLocation;
         lpEntry->mPtr.mResourceMemory.CreateFromRWResource(lDest);
         lpEntry->mPtr.Propogate();
+        // ARTIST 0x828ED718..0x828ED768 (and 0x828ED938..0x828ED988): the ReBase call is timed with _miPoolDefragMoveDestRebasePerfMon
+        // (0x82F340A4, "      Dest rebase", registered by ResourceModule::Construct at 0x82906254).
+        if (_miPoolDefragMoveDestRebasePerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(_miPoolDefragMoveDestRebasePerfMon);
         lpEntry->mpResourceType->ReBase(lDest.m_baseResources[0], lSource, lDest, lDescriptor, liRWMemType);
+        if (_miPoolDefragMoveDestRebasePerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(_miPoolDefragMoveDestRebasePerfMon);
         return true;
     }
 
@@ -1568,7 +1577,7 @@ namespace CgsResource
         }
         mpCurrentRelocator->Update(true, true);
         u8* lpBase = reinterpret_cast<u8*>(maHeaps[miDefragMemType].GetBaseAddress());
-        const s32 liRWMemType = GetRelocationRWMemoryType(miDefragMemType);
+        const s32 liRWMemType = kaiResourceToRWResourceMap[miDefragMemType];
         for (u32 lu = 0; lu < muNumRelocations; ++lu)
         {
             const s32 liEntryId = static_cast<s32>(reinterpret_cast<uintptr_t>(mpRelocateSources[lu].mpOwner));
@@ -1580,7 +1589,12 @@ namespace CgsResource
             lpEntry->mResourceDescriptor.ConvertToRWDescriptor(lDescriptor);
             void* lpDestination = lpBase + mpRelocateRequests[lu].muDestOffset;
             lDest.m_baseResources[liRWMemType] = lpDestination;
+            // ARTIST 0x828FEDB4..0x828FEDF8: the same Dest rebase monitor (0x82F340A4) times this ReBase call.
+            if (_miPoolDefragMoveDestRebasePerfMon > -1)
+                CgsDev::PerfMonCpu::StartMonitor(_miPoolDefragMoveDestRebasePerfMon);
             lpEntry->mpResourceType->ReBase(lDest.m_baseResources[0], lSource, lDest, lDescriptor, liRWMemType);
+            if (_miPoolDefragMoveDestRebasePerfMon > -1)
+                CgsDev::PerfMonCpu::StopMonitor(_miPoolDefragMoveDestRebasePerfMon);
             lpEntry->mPtr.mResourceMemory.CreateFromRWResource(lDest);
             lpEntry->mPtr.Propogate();
             lpEntry->mauHeapIndices[miDefragMemType] = mpRelocateRequests[lu].muNode;
