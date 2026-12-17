@@ -107,12 +107,12 @@ namespace QuantisedQuatPos
         CgsNetwork::BitStream lStream;
         lStream.Prepare(static_cast<u8*>(const_cast<void*>(lpSource12)), 0, 96, 96);
 
-        float lfPosX;
-        float lfPosY;
-        float lfPosZ;
         float lfQx;
         float lfQy;
         float lfQz;
+        float lfPosX;
+        float lfPosY;
+        float lfPosZ;
 
         u32 luBits;
         luBits = static_cast<u32>(lStream.GetBits(23));
@@ -128,10 +128,10 @@ namespace QuantisedQuatPos
         luBits = static_cast<u32>(lStream.GetBits(10));
         CgsNetwork::FloatQuantiser::UnPack(&lfQz, -1.0f, 1.0f, 10, luBits);
 
+        lpfDest[0] = lfQx;
         lpfDest[1] = lfQy;
         lpfDest[2] = lfQz;
-        lpfDest[0] = lfQx;
-        lpfDest[3] = std::sqrt(1.0f - ((lfQx * lfQx) + (lfQy * lfQy) + (lfQz * lfQz)));
+        lpfDest[3] = std::sqrt(1.0f - ((lfQy * lfQy) + (lfQz * lfQz) + (lfQx * lfQx)));
         lpfDest[4] = lfPosX;
         lpfDest[5] = lfPosY;
         lpfDest[6] = lfPosZ;

@@ -81,27 +81,22 @@ namespace BrnReplays
     // @ 0x8264D190
     void WriteStream::InvalidateFrunksAhead(s32 liStartFrunk)
     {
-        StreamHeader* lpHeader = mpStreamHeader;
-        StreamOffset* lpOffsets = lpHeader->mpFrameOffsets;
+        // ARTIST 0x8264D1B4..0x8264D22C re-reads mpStreamHeader and its offset table around every store into the
+        // table (the flag write may alias the header), so every access goes through the member.
+        s32 liIndex;
 
         // --- pass 1: void later frunks whose disk byte ranges are overwritten ---
-        if (lpOffsets[liStartFrunk].miFrunkSize != 0)
+        if (mpStreamHeader->mpFrameOffsets[liStartFrunk].miFrunkSize != 0)
         {
-            const s32 liDataMin = lpOffsets[liStartFrunk].miFileOffset;
-            const s32 liDataMax =
-                lpOffsets[liStartFrunk].miFrunkSize + liDataMin - 1;
+            const s32 liDataMin = mpStreamHeader->mpFrameOffsets[liStartFrunk].miFileOffset;
+            const s32 liDataMax = mpStreamHeader->mpFrameOffsets[liStartFrunk].miFrunkSize + liDataMin - 1;
 
-            for (s32 liIndex = liStartFrunk + 1;
-                 liIndex < lpHeader->miNumFrunks;
-                 ++liIndex)
+            for (liIndex = liStartFrunk + 1; liIndex < mpStreamHeader->miNumFrunks; ++liIndex)
             {
-                if (lpOffsets[liIndex].miFileOffset > liDataMax)
+                if (mpStreamHeader->mpFrameOffsets[liIndex].miFileOffset > liDataMax)
                     break;
 
-                lpOffsets[liIndex].mxFlags |= KU_FLAG_VOID;
-
-                // (re-read of mpStreamHeader each iteration in the X360 body is
-                // elided: lpHeader/lpOffsets are loop-invariant here.)
+                mpStreamHeader->mpFrameOffsets[liIndex].mxFlags |= KU_FLAG_VOID;
             }
         }
 
@@ -109,67 +104,58 @@ namespace BrnReplays
         // Walk the ring from the current first frunk, counting frunks that are either
         // voided or not a keyframe, and stop at the first live keyframe (a frame the
         // stream can be replayed from). Everything skipped is dropped from the count.
-        s32 liDropped = 0;
-        const s32 liNumFrunks = lpHeader->miNumFrunks;
-        if (liNumFrunks > 0)
+        for (liIndex = 0; liIndex < mpStreamHeader->miNumFrunks; ++liIndex)
         {
-            s32 liFrunkIndex = lpHeader->miFirstFrunk;
-            for (;; ++liFrunkIndex)
+            const s32 liFrunkIndex = (mpStreamHeader->miFirstFrunk + liIndex) % KI_MAX_FRUNKS;
+            const u16 luFlags = mpStreamHeader->mpFrameOffsets[liFrunkIndex].mxFlags;
+
+            if ((luFlags & KU_FLAG_VOID) == 0 && (luFlags & KU_FLAG_KEYFRAME) != 0)
             {
-                const u16 luFlags =
-                    lpOffsets[liFrunkIndex % KI_MAX_FRUNKS].mxFlags;
-
-                if ((luFlags & KU_FLAG_VOID) == 0 && (luFlags & KU_FLAG_KEYFRAME) != 0)
-                    break;
-
-                if (++liDropped >= liNumFrunks)
-                    return;
+                mpStreamHeader->miFirstFrunk = liFrunkIndex;
+                mpStreamHeader->miNumFrunks -= liIndex;
+                return;
             }
-
-            lpHeader->miFirstFrunk = liFrunkIndex % KI_MAX_FRUNKS;
-            lpHeader->miNumFrunks -= liDropped;
         }
     }
 
     // ARTIST 8264D2D0..8264D50C. The replay rate is 60.0f at 82004C6C.
     // 82F2A638 starts at one and prevents the original diagnostic recursion
     // from reporting the same invalid range twice.
-    void WriteStream::ResetStartFrame(f32 lfHistorySeconds)
+    void WriteStream::ResetStartFrame(f32 lfNumSecondsInPast)
     {
         static bool sbReportOutOfRange = true;
-        const s32 liHistoryFrunks = static_cast<s32>(lfHistorySeconds * 60.0f);
-        if (mpStreamHeader->miNumFrunks <= liHistoryFrunks)
+        const s32 liFramesInPast = static_cast<s32>(lfNumSecondsInPast * 60.0f);   // 60.0f @0x82004C6C (ARTIST 0x8264D2EC)
+        if (mpStreamHeader->miNumFrunks <= liFramesInPast)
             return;
 
         const s32 liFirst = mpStreamHeader->miFirstFrunk;
-        s32 liNewFirst = liFirst;
-        const s32 liDropCount = mpStreamHeader->miNumFrunks - liHistoryFrunks;
-        for (s32 liIndex = liFirst; liIndex < liFirst + liDropCount; ++liIndex)
+        s32 liNewStartFrunk = liFirst;
+        for (s32 liIndex = 0; liIndex < mpStreamHeader->miNumFrunks - liFramesInPast; ++liIndex)
         {
-            const s32 liSlot = liIndex % KI_MAX_FRUNKS;
-            const u16 luFlags = mpStreamHeader->mpFrameOffsets[liSlot].mxFlags;
-            if ((luFlags & KU_FLAG_KEYFRAME) != 0 && (luFlags & KU_FLAG_VOID) == 0)
-                liNewFirst = liSlot;
+            const s32 liFrunkIndex = (mpStreamHeader->miFirstFrunk + liIndex) % KI_MAX_FRUNKS;
+            const StreamOffset& lOffset = mpStreamHeader->mpFrameOffsets[liFrunkIndex];
+            if ((lOffset.mxFlags & KU_FLAG_KEYFRAME) != 0 && (lOffset.mxFlags & KU_FLAG_VOID) == 0)
+                liNewStartFrunk = liFrunkIndex;
         }
-        s32 liNewCount;
-        if (liNewFirst < liFirst)
-            liNewCount = mpStreamHeader->miNumFrunks + mpStreamHeader->miFirstFrunk - liNewFirst - KI_MAX_FRUNKS;
+        s32 liNewNumFrunks = mpStreamHeader->miFirstFrunk + mpStreamHeader->miNumFrunks;
+        if (liNewStartFrunk >= liFirst)
+            liNewNumFrunks = liNewNumFrunks - liNewStartFrunk;
         else
-            liNewCount = mpStreamHeader->miNumFrunks + mpStreamHeader->miFirstFrunk - liNewFirst;
-        if (liNewCount > KI_MAX_FRUNKS || liNewCount < 0)
+            liNewNumFrunks = liNewNumFrunks - liNewStartFrunk - KI_MAX_FRUNKS;
+        if (liNewNumFrunks > KI_MAX_FRUNKS || liNewNumFrunks < 0)
         {
             if (!sbReportOutOfRange)
                 return;
             if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
                 *CgsDev::Log::gpDebugPrint << "New num frunks gone out of range: "
-                                         << liNewCount << " - re-calling function\n";
+                                         << liNewNumFrunks << " - re-calling function\n";
             sbReportOutOfRange = false;
-            ResetStartFrame(lfHistorySeconds);
+            ResetStartFrame(lfNumSecondsInPast);
             sbReportOutOfRange = true;
-            CGS_FAIL_STREAM_AT("New num frunks is out of range: " << liNewCount << "\n", CGS_ARTIST_FILE, 447);
+            CGS_FAIL_STREAM_AT("New num frunks is out of range: " << liNewNumFrunks << "\n", CGS_ARTIST_FILE, 447);
         }
-        mpStreamHeader->miNumFrunks = liNewCount;
-        mpStreamHeader->miFirstFrunk = liNewFirst;
+        mpStreamHeader->miNumFrunks = liNewNumFrunks;
+        mpStreamHeader->miFirstFrunk = liNewStartFrunk;
     }
     // The original private Write is inlined in AddFrunk. Failure neither copies
     // partial bytes nor advances the cursor; the enclosing AddFrunk records the stall.

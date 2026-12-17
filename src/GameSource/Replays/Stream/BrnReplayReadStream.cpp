@@ -58,11 +58,16 @@ namespace BrnReplays
         miFilePosition = 0;
         mpStream = lpReadStream;
         miCurrentFrunk = mpStreamHeader->miFirstFrunk;
-        const StreamOffset& lrFirst = mpStreamHeader->mpFrameOffsets[miCurrentFrunk];
-        const StreamOffset& lrEnd = mpStreamHeader->mpFrameOffsets[
-            (mpStreamHeader->miFirstFrunk + mpStreamHeader->miNumFrunks) % KI_MAX_FRUNKS];
-        mpStream->SetRange(lrFirst.miFileOffset, lrEnd.miFileOffset + lrEnd.miFrunkSize);
-        return lrFirst.miFrameNumber;
+        // DWARF BrnReplayReadStream.cpp:109 / :110 liStartPos, liEndPos.
+        const s32 liStartPos = mpStreamHeader->mpFrameOffsets[miCurrentFrunk].miFileOffset;
+        const s32 liEndPos = mpStreamHeader->mpFrameOffsets[
+            (miCurrentFrunk + mpStreamHeader->miNumFrunks) % KI_MAX_FRUNKS].miFileOffset
+            + mpStreamHeader->mpFrameOffsets[
+            (miCurrentFrunk + mpStreamHeader->miNumFrunks) % KI_MAX_FRUNKS].miFrunkSize;
+        mpStream->SetRange(liStartPos, liEndPos);
+        // ARTIST 0x8265C284..0x8265C29C re-derives the first record from mpStreamHeader / miCurrentFrunk after
+        // SetRange (lwz 0(r31), lwz 4(r31), ldx): the callee may write the header, so no reference is held.
+        return mpStreamHeader->mpFrameOffsets[miCurrentFrunk].miFrameNumber;
     }
 
     // ARTIST 8265E7F0. The result's sizes enter as caller capacities and leave
@@ -108,10 +113,7 @@ namespace BrnReplays
     bool ReadStream::MoveToNextFrunk()
     {
         miCurrentFrunk = (miCurrentFrunk + 1) % KI_MAX_FRUNKS;
-        s32 liUnwrapped = miCurrentFrunk;
-        if (liUnwrapped < mpStreamHeader->miFirstFrunk)
-            liUnwrapped += KI_MAX_FRUNKS;
-        if (liUnwrapped >= mpStreamHeader->miFirstFrunk + mpStreamHeader->miNumFrunks)
+        if (!mpStreamHeader->IsFrunkInStream(miCurrentFrunk))   // DWARF BrnReplayReadStream.cpp:212 calls StreamHeader::IsFrunkInStream
             miCurrentFrunk = mpStreamHeader->miFirstFrunk;
         if (miCurrentFrunk == mpStreamHeader->miFirstFrunk)
         {
