@@ -39,6 +39,7 @@
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // rw::math::vpu::Min<float> / Max<float> (the fsel clamp, UpdateAlphaForFadeState)
 #include "GameSource/Gui/CustomRenderer/Renderers/BrnMainMapRenderer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/texture2d.h"   // renderengine::Texture2D (RecvEvent's lpTexture, DWARF cpp:304 / :322)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnMainMapRenderer.cpp"
 #include "GameSource/Gui/BrnGuiCache.h"                     // BrnGui::GuiCache (GetTime)
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"           // BrnGui::MapTransform
@@ -145,26 +146,6 @@ namespace
     const s32 KI_REQUESTTYPE_TEXTURE          = 11;
     const u32 KU_LOADID_BACKGROUND_MASK       = 203u;   // 0xCB
     const u32 KU_LOADID_PRERACE_MASK          = 202u;   // 0xCA
-
-    // Build one renderengine texture state over the given backing resource. The PC fold of
-    // the X360's `TextureState::GetResourceDescriptor -> allocator vtable +0x10 -> copy 5
-    // dwords -> TextureState::Initialize` sequence; the sampler words are the console's own
-    // (RecvEvent's stack descriptor @0x8244A048..0x8244A110: 2/2/0, 1/1/2, 0,0, aniso 13,
-    // 0, 1, lod 0.0/0.0, 0,0,0, then the byte flags 0,0,0,1,1). Byte-identical to
-    // BrnCrashNavIconRenderer.cpp's CreateIconTextureState and BrnSatNavRenderer.cpp's
-    // CreatePayloadTextureState -- the same shipped helper, inlined into three call sites.
-    renderengine::TextureState* CreateMaskTextureState(rw::IResourceAllocator* lpAllocator, rw::Resource* lpBacking, const void* lpTexture)
-    {
-        renderengine::TextureState::Parameters lParams;
-        lParams.muAddressU = 2;
-        lParams.muAddressV = 2;
-        lParams.muMagFilter = 1;
-        lParams.muMinFilter = 1;
-        lParams.mpTexture = static_cast<renderengine::Texture*>(const_cast<void*>(lpTexture));
-        rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(lParams);
-        *lpBacking = lpAllocator->DoAllocate(lDescriptor, 0);
-        return renderengine::TextureState::Initialize(*lpBacking, lParams);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -499,8 +480,7 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
             reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
 
         // `lwz r11,0(r22); lwz r11,0(r11)` -- the resource memory's first word IS the loaded object pointer.
-        const void* lpTexture = *reinterpret_cast<void* const*>(lpcNotification->mResourceHandle.mpResourceMemory);
-        CGS_ASSERT_STREAM_AT(lpTexture != 0,
+        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpcNotification->mResourceHandle.mpResourceMemory) != 0,
     "Invalid resource data sent MainMapRenderer::RecvEvent", CGS_ARTIST_FILE, 294);   // ARTIST 0x82449FAC
 
         if (static_cast<s32>(lpcNotification->meRequestType) != KI_REQUESTTYPE_TEXTURE)
@@ -508,16 +488,41 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
 
         switch (lpcNotification->muLoadRequestId)
         {
+        // DWARF cpp:304..:325: each mask arm carries its own lpTexture and lTextureStateParams; ARTIST reloads the texture from the
+        // event in each arm (0x8244A018 / 0x8244A118) and builds the state with Allocate + Initialize (0x8244A0BC..0x8244A10C). The
+        // sampler words are the console's own (stack descriptor @0x8244A048..0x8244A110: address U/V clamp, mag/min linear).
         case KU_LOADID_BACKGROUND_MASK:
+        {
+            renderengine::Texture2D* lpTexture =
+                *static_cast<renderengine::Texture2D* const*>(lpcNotification->mResourceHandle.mpResourceMemory);   // :304
             CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 305);   // ARTIST 0x8244A028
-            mpBackgroundMaskTextureState =
-                CreateMaskTextureState(mpHeapAllocator, &mBackgroundMaskTextureStateResource, lpTexture);
+            renderengine::TextureState::Parameters lTextureStateParams;                                      // :307
+            lTextureStateParams.SetTexture(lpTexture);
+            lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+            lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+            lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+            lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+            mBackgroundMaskTextureStateResource = mpHeapAllocator->Allocate(
+                renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+            mpBackgroundMaskTextureState = renderengine::TextureState::Initialize(mBackgroundMaskTextureStateResource, lTextureStateParams);
             break;
+        }
         case KU_LOADID_PRERACE_MASK:
+        {
+            renderengine::Texture2D* lpTexture =
+                *static_cast<renderengine::Texture2D* const*>(lpcNotification->mResourceHandle.mpResourceMemory);   // :322
             CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 323);   // ARTIST 0x8244A128
-            mpPreRaceMaskTextureState =
-                CreateMaskTextureState(mpHeapAllocator, &mPreRaceMaskTextureStateResource, lpTexture);
+            renderengine::TextureState::Parameters lTextureStateParams;                                      // :325
+            lTextureStateParams.SetTexture(lpTexture);
+            lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+            lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+            lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+            lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+            mPreRaceMaskTextureStateResource = mpHeapAllocator->Allocate(
+                renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+            mpPreRaceMaskTextureState = renderengine::TextureState::Initialize(mPreRaceMaskTextureStateResource, lTextureStateParams);
             break;
+        }
         default:
             break;
         }

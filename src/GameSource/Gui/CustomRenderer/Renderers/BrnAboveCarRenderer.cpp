@@ -317,8 +317,10 @@ void AboveCarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventTyp
         CgsResource::SafeResourceHandle<CgsResource::Font> lFont;
         lFont.mpResourceMemory = lpNotification->mResourceHandle.mpResourceMemory;
         lFont.mpSourceEntry = lpNotification->mResourceHandle.mpSourceEntry;
-        CGS_ASSERT(lFont.mpResourceMemory && *static_cast<void**>(lFont.mpResourceMemory),
-                   "Invalid resource data sent AboveCarRenderer::RecvEvent");
+        // DWARF cpp:331 lpLoadNotification / cpp:332 lStrStream; ARTIST 0x82454680..0x824546BC: the streamed assert (line 346) on the
+        // memory's first word, loaded straight through the event's first member (lwz r11,0(r29); lwz r11,0(r11)), no null guard.
+        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpNotification->mResourceHandle.mpResourceMemory),
+                             "Invalid resource data sent AboveCarRenderer::RecvEvent", CGS_ARTIST_FILE, 346);
         if (lpNotification->meRequestType == 16)
         {
             CGS_ASSERT_AT(!lFont.IsNull(), "lpFont != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 352);
@@ -343,9 +345,14 @@ void AboveCarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventTyp
         break;
     }
     case 64:
-        mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-        CGS_ASSERT(mpGuiCache, "Invalid GUI cache pointer");
+    {
+        // DWARF cpp:374 lpCacheEvent / cpp:375 lStrStream; ARTIST 0x82454624..0x8245466C: the streamed assert (line 389) tests the
+        // event's pointer before it is latched (lwz r11,0(r29) twice, the store at 0x8245466C).
+        const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer, "Invalid GUI cache pointer", CGS_ARTIST_FILE, 389);
+        mpGuiCache = lpCacheEvent->mpCachePointer;
         break;
+    }
     case 209:
     {
         const CgsContainers::Array<u16, 25>& lrRemoved = reinterpret_cast<const GuiRemovedTrafficEvent*>(lpEvent)->mRemovedTrafficArray;

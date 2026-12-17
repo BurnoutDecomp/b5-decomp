@@ -6,6 +6,7 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                          // GuiOptionsBrightnessContrastPostFxControl
 #include "GameShared/GameClasses/Gui/CgsGuiModuleIO.h"
 #include "GameSource/Resource/BrnGameDataModuleIO.h"                     // GameDataIO::InputBuffer / RequestInterface<32768>
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"  // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into Update)
 // BrnGui::ColourCalibrationScreen -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
 // Bodied here (4 ledger functions, DWARF primary file GameSource/Gui/
@@ -45,8 +46,8 @@
 //   PREPARED(3): state = PREPARED and publish
 //     GuiOptionsBrightnessContrastPostFxControl{handle, false} each frame.
 //   PREPARE_TO_HIDE(4): publish {NULLResourceHandle, true} and reset to CONSTRUCTED.
-//   default: assert "Unhandled state N in ColourCalibrationScreen::Prepare" (cpp:199;
-//     dynamic message folded static).
+//   default: streamed assert "Unhandled state N in ColourCalibrationScreen::Prepare" (cpp:199;
+//     N is meState, ARTIST 0x8246ADF8 `lwz r4,0(r29)`).
 
 namespace BrnGui
 {
@@ -206,9 +207,8 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
     }
 
     default:
-        // cpp:199 -- the X360 streams "Unhandled state <N> in ColourCalibrationScreen::
-        // Prepare"; folded static.
-        CGS_FAIL_AT("Unhandled state in ColourCalibrationScreen::Prepare", CGS_ARTIST_FILE, 199);
+        // cpp:199 -- the X360 streams "Unhandled state <meState> in ColourCalibrationScreen::Prepare".
+        CGS_FAIL_STREAM_AT("Unhandled state " << meState << " in ColourCalibrationScreen::Prepare", CGS_ARTIST_FILE, 199);   // ARTIST 0x8246AD94..0x8246AE20: operator<<(const char*), operator<<(int) of meState (lwz r4,0(r29)), operator<<(const char*)
         break;
     }
 }

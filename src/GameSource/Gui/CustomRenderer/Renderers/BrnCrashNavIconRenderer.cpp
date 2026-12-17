@@ -717,10 +717,9 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
     }
 
     case KI_EVENT_RENDER_MAIN_MAP:
-        // The console memcpy's 48 bytes into +0x60. On this host the record is
-        // native-width (it carries a pointer), so a literal 48-byte copy would truncate it
-        // -- typed assignment instead (the PlayAptMovie / SatNav-212 width precedent).
-        mRenderMainMapEvent = *reinterpret_cast<const GuiEventRenderMainMap*>(lpEvent);
+        // ARTIST 0x82456460..0x8245646C: memcpy(this + 0x60, event, 0x30) -- the same copy MainMapRenderer::RecvEvent
+        // (0x82449F58) makes; on the 32-bit native tree the 48-byte record has no widened pointer to truncate.
+        memcpy(&mRenderMainMapEvent, lpEvent, 0x30);
         break;
 
     case KI_EVENT_DRAW_EVENT_ICONS:
@@ -2443,18 +2442,10 @@ void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
 {
     CGS_ASSERT_AT(mePrepareStage == E_PREPARESTAGE_DONE,
                "mePrepareStage == E_PREPARESTAGE_DONE", CGS_ARTIST_FILE, 552);   // console line 552
-    CGS_ASSERT_AT(lpRendererSet != 0, "lpImRenderers", CGS_ARTIST_FILE, 556);       // console line 555
+    CGS_ASSERT_AT(lpRendererSet != 0, "lpImRenderers", CGS_ARTIST_FILE, 555);       // ARTIST 0x8246AE88: li r5,0x22b
 
     Im2dCommandBuffer* lpRenderBuffer = ResolveCrashNavBuffer(lpRendererSet);
     CGS_ASSERT_AT(lpRenderBuffer != 0, "lpImRenderers->mpIm2dRenderBuffer", CGS_ARTIST_FILE, 556);   // console line 556
-
-    if (mRenderMainMapEvent.mpActiveTextures == 0 ||
-        mpGuiCache                           == 0 ||
-        mpBackgroundMaskTextureState         == 0 ||
-        mpPreRaceMaskTextureState            == 0)
-    {
-        return;
-    }
 
     lpRenderBuffer->BeginRendering();                                   // X360 sub_824587B0
     lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);     // X360 dword_83010F3C
