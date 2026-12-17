@@ -10,11 +10,9 @@
 
 // BrnAI::AISection member bodies.
 //
-// BrnAI::AISection::IsUnsuitableForResetOnTrackLink @0x8276AC18
-//   (BrnAI::ResetOnTrackManager::UpdateResetOnTrackSectionUsingCurrentSection):
-//   reads mx8Flags @+23 (lbz r11, 0x17(r3)) and returns true if bit 0x01 is set
-//   (clrlwi r10,r11,31 -> &1) OR bit 0x40 is set (rlwinm r11,r11,0,25,25 -> &0x40),
-//   otherwise false. The result is masked to a byte before return (clrlwi r3,r11,24).
+// BrnAI::AISection::IsUnsuitableForResetOnTrackLink (@0x8276AC18) is header-inline in
+//   AISectionsResourceType.h (DWARF AISectionsData.h:374); its out-of-line copy is the world
+//   AI unity's.
 //
 // BrnAI::AISection::GetPortal     @0x8230F5D0
 // BrnAI::AISection::IsInside      @0x82677058
@@ -107,11 +105,6 @@ namespace BrnAI
         lMiddle.SetZ(lfSumZ * 0.25f);
         lMiddle.SetY(GetPortal(0)->GetPositionY());
         return lMiddle;
-    }
-
-    bool AISection::IsUnsuitableForResetOnTrackLink() const
-    {
-        return IsShortcut() || IsAIShortcut();
     }
 
     // 0x8230F5D0 -- return the luPortalIndex'th portal of this section.

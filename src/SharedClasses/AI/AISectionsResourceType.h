@@ -91,10 +91,13 @@ struct AISection
     void FixUp(const rw::Resource& lBaseResource);
     void FixDown(void* lpBaseData);
 
-    // True when this section must not be used as a reset-on-track link target. X360
-    // @0x8276AC18 (BrnAI::ResetOnTrackManager::UpdateResetOnTrackSectionUsingCurrentSection):
-    // reads mx8Flags @+23 and returns true if either bit 0x01 or bit 0x40 is set, false otherwise.
-    bool IsUnsuitableForResetOnTrackLink() const;
+    // True when this section must not be used as a reset-on-track link target (DWARF
+    // AISectionsData.h:374): reads mx8Flags @+23 and returns true if either bit 0x01 or bit 0x40
+    // is set. Header-inline: DecFIGS has no out-of-line body in AISectionsData.cpp (it is emitted
+    // in BrnWorldAIUnity's CU), ARTIST inlines it in BuildAISectionPointMap (0x8267A7E4) and in
+    // the first call of UpdateResetOnTrackSectionUsingCurrentSection (0x82786540), and keeps one
+    // out-of-line copy in the world AI unity's range, @0x8276AC18, for the second call (0x82786574).
+    bool IsUnsuitableForResetOnTrackLink() const { return IsShortcut() || IsAIShortcut(); }   // :374
 
     // Return the luPortalIndex'th portal of this section. X360 @0x8230F5D0: bounds-checks
     // luPortalIndex against mu8NumPortals (+20) firing a streamed dev-assert on overrun,
@@ -160,6 +163,11 @@ public:
     // `luDestinationSectionIndex < lpAISectionData->GetAISectionCount()` assert (RouteRequestManager
     // :290 / :436, ARTIST 0x82788FB0 / 0x82791500).
     u16              GetAISectionCount() const { return static_cast<u16>(muNumSections); }
+    // DWARF AISectionsData.h:601 / :604. The u16 return truncates the u32 member, as GetAISectionCount
+    // does (ResetOnTrackManager::UpdateResetOnTrackSectionUsingCurrentSection ARTIST 0x82786398:
+    // `lwz +0x34 ; clrlwi 16`); the indexed getter's assert is inlined at 0x827863CC (AISectionsData.h:1215).
+    const SectionResetPair* GetSectionResetPair(u32 luSectionResetPair) const;   // :601
+    u16              GetSectionResetPairCount() const { return static_cast<u16>(muNumSectionResetPairs); }   // :604
     Vector3          GetMiddle(u16 luSectionIndex) const;              // :613
 
     // Spatial-lookup pair (bodied in AISectionsData.cpp). BuildAISectionPointMap @0x8267A688
@@ -209,6 +217,18 @@ struct SectionResetPair
     u32 meResetSpeed;          // BrnAI::EResetSpeedType
     u16 muStartSectionIndex;
     u16 muResetSectionIndex;
+
+    // DWARF AISectionsData.h:510 / :513. IgnoreForSubsequentPairs is the four-way test
+    // UpdateResetOnTrackSectionUsingCurrentSection runs at ARTIST 0x82786428..0x82786454
+    // (cmplwi 0x10 / 0x11 / 0x12 / 0x13, in that order, materialised as a bool).
+    EResetSpeedType GetResetSpeed() const { return static_cast<EResetSpeedType>(meResetSpeed); }   // :510
+    bool IgnoreForSubsequentPairs() const                                                          // :513
+    {
+        return meResetSpeed == E_RESET_SPEED_TYPE_NONE_AND_IGNORE
+            || meResetSpeed == E_RESET_SPEED_TYPE_WEST_AND_IGNORE
+            || meResetSpeed == E_RESET_SPEED_TYPE_REVERSE_AND_IGNORE
+            || meResetSpeed == E_RESET_SPEED_TYPE_REVERSE_AND_IGNORE_SLOW;
+    }
 };
 
 // GetAISection is header-inline (its assert's file is AISectionsData.h, line 1201 at ARTIST
@@ -219,6 +239,16 @@ inline const AISection* AISectionsData::GetAISection(u32 luSectionIndex) const
                   CGS_ARTIST_AISECTIONSDATA_H_FILE, 1201);
 
     return &mpaSections[luSectionIndex];
+}
+
+// GetSectionResetPair is header-inline (its assert's file is AISectionsData.h, line 1215 at ARTIST
+// 0x827863CC, inlined in UpdateResetOnTrackSectionUsingCurrentSection).
+inline const SectionResetPair* AISectionsData::GetSectionResetPair(u32 luSectionResetPair) const
+{
+    CGS_ASSERT_AT(luSectionResetPair < muNumSectionResetPairs, "luSectionResetPair < muNumSectionResetPairs",
+                  CGS_ARTIST_AISECTIONSDATA_H_FILE, 1215);
+
+    return &mpaSectionResetPairs[luSectionResetPair];
 }
 
 // GetMiddle is header-inline too (assert at AISectionsData.h:683, ARTIST 0x82764450); the one

@@ -663,7 +663,7 @@ Vector3 ResetOnTrackManager::DeterminePositionBetweenNodes(Vector3 lPrevPortalPo
 bool ResetOnTrackManager::ConvertNodesToPositionAndDirection(const RouteNode* lpPrevNode,
                                                              const RouteNode* lpNextNode,
                                                              f32 lfRoadSide, f32 lfResetDistance,
-                                                             ResetOnTrackCoords* lpResetData)
+                                                             ResetData* lpResetData)
 {
     if (lpPrevNode == 0 || lpNextNode == 0)
     {
@@ -727,7 +727,7 @@ bool ResetOnTrackManager::ConvertNodesToPositionAndDirection(const RouteNode* lp
 //               (`vspltisw -1 ; vslw ; vxor` == flip every lane's sign bit)
 // =================================================================================================
 void ResetOnTrackManager::EnsureAIIsDrivingSameDirectionAsPlayer(const AICar* lpPlayerAICar,
-                                                                 ResetOnTrackCoords* lpResetData)
+                                                                 ResetData* lpResetData)
 {
     // No DWARF entry covers this function (ARTIST 0x82778088): the Dot stays a VecFloat and the test is the VMX record
     // compare against a splatted zero (`vcmpgtfp. v0,v0,v13` 0x827780E8), the sign flip the SDK's unary minus
@@ -759,7 +759,7 @@ void ResetOnTrackManager::EnsureAIIsDrivingSameDirectionAsPlayer(const AICar* lp
 // NOTE the portal positions here are the portals' OWN 3D positions (x,y,z at +0/+4/+8), not a
 // boundary-line interpolation: this arm has no road-side parameter to spend.
 // =================================================================================================
-bool ResetOnTrackManager::ResetNearRoutelessPlayer(ResetOnTrackCoords* lpResetData)
+bool ResetOnTrackManager::ResetNearRoutelessPlayer(ResetData* lpResetData)
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
 
@@ -876,7 +876,7 @@ bool ResetOnTrackManager::ResetNearRoutelessPlayer(ResetOnTrackCoords* lpResetDa
 // float convert. With 7,639 sections that changes nothing today, but it is the console's arithmetic
 // and a 70k-section map would wrap; reproduced rather than "fixed".
 // =================================================================================================
-bool ResetOnTrackManager::ResetAwayFromPlayer(ResetOnTrackCoords* lpResetData)
+bool ResetOnTrackManager::ResetAwayFromPlayer(ResetData* lpResetData)
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
     const Vector3 lPlayerPosition = lpPlayerAICar->GetPosition();
@@ -939,7 +939,7 @@ bool ResetOnTrackManager::ResetAwayFromPlayer(ResetOnTrackCoords* lpResetData)
 // lpNextNode->muSectionIndex here (0x827909C4 `lhz r31, 0xC(r30)`). Same value; kept because the
 // asm keeps it.
 // =================================================================================================
-bool ResetOnTrackManager::ResetFixedDistanceBehindPlayerAtStartOfRace(ResetOnTrackCoords* lpResetData,
+bool ResetOnTrackManager::ResetFixedDistanceBehindPlayerAtStartOfRace(ResetData* lpResetData,
                                                                       f32 lfResetDistance,
                                                                       EGlobalRaceCarIndex leCarIndex)
 {
@@ -988,7 +988,7 @@ bool ResetOnTrackManager::ResetFixedDistanceBehindPlayerAtStartOfRace(ResetOnTra
 //   * and it ends with EnsureAIIsDrivingSameDirectionAsPlayer, so a road-rage rival never spawns
 //     head-on. (@0x8279075C; the two dev-log lines around it print the pose.)
 // =================================================================================================
-bool ResetOnTrackManager::ResetFixedDistanceBehindPlayer(ResetOnTrackCoords* lpResetData,
+bool ResetOnTrackManager::ResetFixedDistanceBehindPlayer(ResetData* lpResetData,
                                                          f32 lfResetDistance)
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
@@ -1052,7 +1052,7 @@ bool ResetOnTrackManager::ResetFixedDistanceBehindPlayer(ResetOnTrackCoords* lpR
 // flipped, so the car reliably faces the player head-on instead of inheriting the road's own
 // arbitrary portal ordering.
 // =================================================================================================
-bool ResetOnTrackManager::ResetFixedDistanceAheadOfPlayer(ResetOnTrackCoords* lpResetData,
+bool ResetOnTrackManager::ResetFixedDistanceAheadOfPlayer(ResetData* lpResetData,
                                                           f32 lfResetDistance)
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
@@ -1207,7 +1207,7 @@ Vector3 ResetOnTrackManager::InterpolatePositionFromAngle(Vector2 lPlayerPositio
 //   0x82785D28  lDirection3D = entrance - exit, STORED to mDirection before the zero test;
 //               zero -> false; else mpAISection = the last side section, mDirection normalised
 // =================================================================================================
-bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetOnTrackCoords* lpResetData)
+bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
     const Route* lpRoute = lpPlayerAICar->GetRoute();
@@ -1469,7 +1469,7 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetOnTrackCoords* lpRes
 // The draw comes from the stream AICar::Construct/Reset re-seed (AICar::GetRandomNumber,
 // FX-AIDRV 1a611271), which ScanForwardsAndAlongJunction has already stepped once.
 // =================================================================================================
-bool ResetOnTrackManager::ResetAheadFromSideTurnings(ResetOnTrackCoords* lpResetData)
+bool ResetOnTrackManager::ResetAheadFromSideTurnings(ResetData* lpResetData)
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
 

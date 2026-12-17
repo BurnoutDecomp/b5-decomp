@@ -1698,8 +1698,8 @@ namespace BrnAI
                             f32 lfProgressionRankAsRatio)
     {
         CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 396);                                              // :396
-        CGS_ASSERT_AT(static_cast<u32>(liOpponentIndex) < 8u,
-                   "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 397); // :397 (cmplwi ,8)
+        CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < 8,
+                   "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 397); // :397 (ARTIST 0x8277BDB0..0x8277BDBC: cmpwi 0 / blt / cmpwi 8 / blt; 8 == KI_MAX_ACTIVE_RACE_CARS)
         // `fcmpu r,0.0 ; blt -> fire` 0x8277BDE8/0x8277BDF0 then `fcmpu r,1.0 ; ble -> skip`
         // 0x8277BDF4/0x8277BDF8: an unordered ratio skips the assert (FX-AINAN2).
         CGS_ASSERT_AT(!(lfProgressionRankAsRatio < 0.0f) && !(lfProgressionRankAsRatio > 1.0f),
@@ -1712,10 +1712,10 @@ namespace BrnAI
         mfWrongWayTime          = 0.0f;                                                     // 0x14F4
         mfBehaviourTimer        = 0.0f;                                                     // 0x14E0
         meRouteFindingStyle     = leRouteFindingStyle;                                      // 0x14C0
-        mbWantsAlternativeRoute = lbCanDeviateFromRoute ? 1 : 0;                            // 0x153F (== mbCanDeviateFromRoute)
+        mbWantsAlternativeRoute = lbCanDeviateFromRoute;                                    // 0x153F (stb r24 straight from the parameter, 0x8277BE4C) (== mbCanDeviateFromRoute)
         ++miRouteTimeStamp;                                                                 // 0x1528
         mfDistanceToCheckpoint  = BrnWorld::KF_INVALID_DISTANCE;                                        // 0x14F0 <- flt_82F302F4
-        mbUseAIShortcuts        = lbCanUseAIShortcuts ? 1 : 0;                              // 0x153E (== mbCanUseAIShortcuts)
+        mbUseAIShortcuts        = lbCanUseAIShortcuts;                                      // 0x153E (stb r23 straight from the parameter, 0x8277BE64) (== mbCanUseAIShortcuts)
         lpThisRoute->meStatus    = Route::E_STATUS_UNINITIALISED;                           // 0x1408
         lpThisRoute->miNodeCount = 0;                                                       // 0x1400
         mbIsInGameMode          = true;                                                     // 0x154B
@@ -1767,9 +1767,9 @@ namespace BrnAI
         else
         {
             // 0x8277BEE0  lvlx unk_820C4190[personality] / unk_820C4188[personality] ; lerp by rank
-            const f32 lfLo = KAF_MIN_AGGRESSION[mePersonalityType];
-            const f32 lfHi = KAF_MAX_AGGRESSION[mePersonalityType];
-            mAggressiveness.SetAggression((lfHi - lfLo) * lfProgressionRankAsRatio + lfLo);  // vmaddfp (hi-lo)*ratio + lo
+            // ARTIST 0x8277BF48..0x8277BF90: vpu::Lerp over three lvlx-splatted floats (ratio spilled at 0x11c(r1)), vsubfp/vmaddfp.
+            mAggressiveness.SetAggression(vpu::Lerp(KAF_MIN_AGGRESSION[mePersonalityType],
+                                                    KAF_MAX_AGGRESSION[mePersonalityType], lfProgressionRankAsRatio));
             mAggressiveness.SetProximityToSpeedMatch(KF_DEFAULT_SPEED_MATCH_TUNING);
             mAggressiveness.SetTimeForSpeedMatch(KF_DEFAULT_SPEED_MATCH_TUNING);
             lfRelativeSpeed = KF_DEFAULT_SPEED_MATCH_TUNING;

@@ -132,50 +132,76 @@ namespace BrnAI
 
     // ARTIST 82786338: reset pairs may redirect off-road/special sections;
     // ordinary sections need exactly two usable portals.
-    void ResetOnTrackManager::UpdateResetOnTrackSectionUsingCurrentSection(AICar* lpCar)
+    void ResetOnTrackManager::UpdateResetOnTrackSectionUsingCurrentSection(AICar* lpAICar)
     {
         using namespace rw::math::vpu;
-        u16 sectionIndex = lpCar->muBestSectionIndex;
-        if (sectionIndex == AICar::KI_INVALID_SECTION_INDEX) return;
-        const SectionResetPair* pair = 0;
-        bool foundPair = false, usePair = false;
-        for (u32 i = 0; i < mpAISectionData->muNumSectionResetPairs; ++i)
+        u16 luCurrentSectionIndex = lpAICar->muBestSectionIndex;
+        bool lbIsOverwrittenSection = false;
+        bool lbUseOverwrittenSection = false;
+        if (luCurrentSectionIndex == AICar::KI_INVALID_SECTION_INDEX) return;
+        const SectionResetPair* lpSectionResetPair = 0;
+        EResetSpeedType leResetSpeedType = static_cast<EResetSpeedType>(0);
+        s32 liNumGoodPortalsFound = 0;
+        u8 luFirstGoodPortalIndex = 0;
+        u8 luSecondGoodPortalIndex = 1;
+        for (s32 liJumpPairIndex = 0; liJumpPairIndex < mpAISectionData->GetSectionResetPairCount(); ++liJumpPairIndex)
         {
-            pair = &mpAISectionData->mpaSectionResetPairs[i];
-            if (pair->muStartSectionIndex != sectionIndex) continue;
-            if (!lpCar->mbIsInResetPairSection || (pair->meResetSpeed >= 16 && pair->meResetSpeed <= 19))
+            lpSectionResetPair = mpAISectionData->GetSectionResetPair(liJumpPairIndex);
+            if (luCurrentSectionIndex == lpSectionResetPair->muStartSectionIndex)
             {
-                usePair = true;
-                sectionIndex = pair->muResetSectionIndex;
-                lpCar->SetInResetPairSection(true);                                     // ARTIST 0x82786468
-            }
-            foundPair = true;
-            break;
-        }
-        lpCar->SetInResetPairSection(foundPair);                                         // ARTIST 0x82786478
-        const AISection* section = mpAISectionData->GetAISection(sectionIndex);
-        u8 first = 0, second = 1;
-        u32 count = 0;
-        if (!usePair)
-        {
-            for (u8 p = 0; p < section->mu8NumPortals; ++p)
-            {
-                const AISection* linked = mpAISectionData->GetAISection(section->GetPortal(p)->GetLinkSectionIndex());
-                if (!linked->IsUnsuitableForResetOnTrackLink() || section->IsUnsuitableForResetOnTrackLink() || lpCar->mbIsInShowtime)
+                if (!lpAICar->mbIsInResetPairSection || lpSectionResetPair->IgnoreForSubsequentPairs())
                 {
-                    if (count == 0) first = p; else second = p;
-                    ++count;
+                    lbUseOverwrittenSection = true;
+                    lpAICar->SetInResetPairSection(true);                                 // ARTIST 0x82786468
+                    luCurrentSectionIndex = lpSectionResetPair->muResetSectionIndex;
+                }
+                lbIsOverwrittenSection = true;
+                break;
+            }
+        }
+        lpAICar->SetInResetPairSection(lbIsOverwrittenSection);                          // ARTIST 0x82786478
+        const AISection* lpAISection = mpAISectionData->GetAISection(luCurrentSectionIndex);
+        if (!lbUseOverwrittenSection)
+        {
+            for (u8 luPortalIndex = 0; luPortalIndex < lpAISection->mu8NumPortals; ++luPortalIndex)
+            {
+                const Portal* lpPortal = lpAISection->GetPortal(luPortalIndex);
+                const AISection* lpLinkSection = mpAISectionData->GetAISection(lpPortal->GetLinkSectionIndex());
+                if (!lpLinkSection->IsUnsuitableForResetOnTrackLink() || lpAISection->IsUnsuitableForResetOnTrackLink() || lpAICar->mbIsInShowtime)
+                {
+                    if (liNumGoodPortalsFound == 0) luFirstGoodPortalIndex = luPortalIndex; else luSecondGoodPortalIndex = luPortalIndex;
+                    ++liNumGoodPortalsFound;
                 }
             }
         }
-        if (!usePair && !(count == 2 && (lpCar->mbIsInShowtime || !(section->mx8Flags & 6)))) return;
-        const ::Vector3 from = section->GetPortal(first)->GetPosition();
-        const ::Vector3 to = section->GetPortal(second)->GetPosition();
-        CGS_ASSERT_AT(first != second, "luFirstGoodPortalIndex != luSecondGoodPortalIndex", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 2514);
-        const ::Vector3 direction = usePair ? Normalize(lpCar->GetPosition() - section->GetMiddle()) : lpCar->GetVelocityDirection();
-        const EResetSpeedType resetSpeed = static_cast<EResetSpeedType>(usePair ? pair->meResetSpeed : 0);
-        if (Dot(to-from, direction) > 0.0f) lpCar->UpdateResetOnTrackSection(resetSpeed, sectionIndex, first, second);
-        else lpCar->UpdateResetOnTrackSection(resetSpeed, sectionIndex, second, first);
+        bool lbPortalsFound = (liNumGoodPortalsFound == 2);
+        if (!((lpAICar->mbIsInShowtime && lbPortalsFound) || lbUseOverwrittenSection
+              || (!lpAISection->IsInAir() && !(lpAISection->mx8Flags & 0x02) && lbPortalsFound)))   // ARTIST 0x827865C0..0x82786610; 0x02 = KX_SECTION_FLAG_NO_RESET (AISectionsData.h:60)
+            return;
+        const ::Vector3 lPosition0 = lpAISection->GetPortal(luFirstGoodPortalIndex)->GetPosition();
+        const ::Vector3 lPosition1 = lpAISection->GetPortal(luSecondGoodPortalIndex)->GetPosition();
+        CGS_ASSERT_AT(luFirstGoodPortalIndex != luSecondGoodPortalIndex, "luFirstGoodPortalIndex != luSecondGoodPortalIndex", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 2514);
+        ::Vector3 lCarDirection;
+        if (lbUseOverwrittenSection) lCarDirection = Normalize(lpAICar->GetPosition() - lpAISection->GetMiddle());
+        else lCarDirection = lpAICar->GetVelocityDirection();
+        if (lbUseOverwrittenSection)
+        {
+            CGS_ASSERT_AT(lpSectionResetPair, "lpSectionResetPair", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 2529);
+            leResetSpeedType = lpSectionResetPair->GetResetSpeed();
+        }
+        u8 luStartPortal;
+        u8 luEndPortal;
+        if (Dot(lPosition1 - lPosition0, lCarDirection) > 0.0f)
+        {
+            luStartPortal = luFirstGoodPortalIndex;
+            luEndPortal = luSecondGoodPortalIndex;
+        }
+        else
+        {
+            luStartPortal = luSecondGoodPortalIndex;
+            luEndPortal = luFirstGoodPortalIndex;
+        }
+        lpAICar->UpdateResetOnTrackSection(leResetSpeedType, luCurrentSectionIndex, luStartPortal, luEndPortal);
     }
     // File-scope static perf-mon handles (DWARF BrnResetOnTrackManager.h:349-351;
     // X360 dword_82F3026C / dword_82F30274 / dword_82F30270).
@@ -390,7 +416,7 @@ namespace BrnAI
 
     // ARTIST 82783DD8: project the last good position onto the stored recovery
     // section, apply its authored lateral bias, and reject distant stale sections.
-    bool ResetOnTrackManager::ComputeInitialCoordinatesStandard(ResetOnTrackCoords* lpOutCoords,
+    bool ResetOnTrackManager::ComputeInitialCoordinatesStandard(ResetData* lpOutCoords,
                                                                EGlobalRaceCarIndex leGlobalRaceCarIndex)
     {
         CGS_ASSERT(lpOutCoords != 0, "lpOutCoords != NULL");
@@ -465,7 +491,7 @@ namespace BrnAI
     // The original "ROT, Initial coordinates" monitor brackets the reset-type strategy
     // dispatch. Its registration and handle assignment are restored in Construct above.
     // ---------------------------------------------------------------------------------------------
-    bool ResetOnTrackManager::ComputeResetOnTrack(ResetOnTrackCoords* lpOutCoords,
+    bool ResetOnTrackManager::ComputeResetOnTrack(ResetData* lpOutCoords,
                                                   const AIModuleIO::ResetOnTrackRequest* lpRequest)
     {
         CGS_ASSERT_AT(lpRequest != 0, "lpRequest != NULL", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 383);   // BrnResetOnTrackManager.cpp:383
@@ -606,7 +632,7 @@ namespace BrnAI
                                                         AIModuleResultInterface* lpResultInterface,
                                                         f32 lfTime)
     {
-        ResetOnTrackCoords lResetData;
+        ResetData lResetData;
 
         if (ComputeResetOnTrack(&lResetData, lpRequest))
         {

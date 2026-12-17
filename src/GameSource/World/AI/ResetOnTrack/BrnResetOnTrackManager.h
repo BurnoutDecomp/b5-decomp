@@ -139,6 +139,22 @@ namespace BrnAI
         eExtrapolateType_RoadRage  = 1,
     };
 
+    // DWARF BrnResetOnTrackManager.h:43 -- BrnAI::ResetData, namespace scope.
+    // The 48-byte out-parameter every Compute*/Reset* placement strategy fills.
+    // ComputeInitialCoordinatesStandard @0x82783DD8 writes it as
+    //     `*out = lpAISection`                      (stw  r26)
+    //     `stvx128 v126, r26, 16`  -> the position
+    //     `stvx128 v127, r26, 32`  -> the direction
+    // and ComputeResetOnTrack passes the same 48-byte stack block to every strategy, so the
+    // shape is the strategies' shared contract rather than one function's local. The section
+    // pointer is opaque here (AISection's own home is the AI section-data TU, unmounted).
+    struct CGS_ALIGN(16) ResetData
+    {
+        const void* mpAISection;   // +0x00  (AISection*, opaque on this build)
+        Vector3     mPosition;     // +0x10
+        Vector3     mDirection;    // +0x20
+    };
+
     struct ResetOnTrackManager
     {
         friend struct ResetOnTrackDebugComponent;
@@ -150,21 +166,6 @@ namespace BrnAI
         {
             Vector3 mPosition; // +0x00
             f32     mfTime;    // +0x10
-        };
-
-        // The 48-byte out-parameter every Compute*/Reset* placement strategy fills.
-        // ComputeInitialCoordinatesStandard @0x82783DD8 writes it as
-        //     `*out = lpAISection`                      (stw  r26)
-        //     `stvx128 v126, r26, 16`  -> the position
-        //     `stvx128 v127, r26, 32`  -> the direction
-        // and ComputeResetOnTrack passes the same 48-byte stack block to every strategy, so the
-        // shape is the strategies' shared contract rather than one function's local. The section
-        // pointer is opaque here (AISection's own home is the AI section-data TU, unmounted).
-        struct CGS_ALIGN(16) ResetOnTrackCoords
-        {
-            const void* mpAISection;   // +0x00  (AISection*, opaque on this build)
-            Vector3     mPosition;     // +0x10
-            Vector3     mDirection;    // +0x20
         };
 
         // ---- public API -------------------------------------------------------------------
@@ -199,11 +200,11 @@ namespace BrnAI
 
         // @0x82797D78. Dispatch on the request's reset type to one of seven placement
         // strategies, then run AvoidObstacles. Returns false when no pose could be found.
-        bool ComputeResetOnTrack(ResetOnTrackCoords* lpOutCoords,
+        bool ComputeResetOnTrack(ResetData* lpOutCoords,
                                  const AIModuleIO::ResetOnTrackRequest* lpRequest);
 
         // @0x82783DD8. Reset type 1 (E_RESET_TYPE_STANDARD) -- the type the CRASH EXIT uses.
-        bool ComputeInitialCoordinatesStandard(ResetOnTrackCoords* lpOutCoords,
+        bool ComputeInitialCoordinatesStandard(ResetData* lpOutCoords,
                                                EGlobalRaceCarIndex leGlobalRaceCarIndex);
 
         // @0x82769E88. Append a reset-on-track request to mResetOnTrackRequestQueue
@@ -224,8 +225,8 @@ namespace BrnAI
         // BrnResetOnTrackManager_Strategies.cpp and BrnResetOnTrackManager_AvoidObstacles.cpp.
         // Every prototype below is the DecFIGS DWARF's own
         // (references/DecFIGS/.../BrnResetOnTrackManager.h:227-350), NOT inferred from a call
-        // site; the DWARF spells the out-parameter type `ResetData *`, which is this class's
-        // ResetOnTrackCoords (same three members, same order). Addresses from the ARTIST index.
+        // site; the DWARF spells the out-parameter type `ResetData *`, which is BrnAI::ResetData
+        // (same three members, same order). Addresses from the ARTIST index.
         //
         // THE PPC FLOAT-ARG GPR SKIP BITES TWICE HERE. ComputeResetOnTrack's case-6 arm
         // @0x82797EAC..0x82797EBC sets r4 (the out block), r6 (`lwz r6, 0(r25)` == the request's
@@ -239,28 +240,28 @@ namespace BrnAI
         // @0x827908F0 (DWARF :239). Reset type 6 (E_RESET_TYPE_BEHIND_PLAYER_RACE_START): walk the
         // road BEHIND the player until lfResetDistance metres of "aheadness" have been spent, then
         // place the car across that portal pair at a per-car side of the road.
-        bool ResetFixedDistanceBehindPlayerAtStartOfRace(ResetOnTrackCoords* lpResetData,
+        bool ResetFixedDistanceBehindPlayerAtStartOfRace(ResetData* lpResetData,
                                                         f32 lfResetDistance,
                                                         EGlobalRaceCarIndex leCarIndex);
 
         // @0x82790628 (DWARF :246). Reset types 2/3 -- the same backwards walk with the
         // road-centre interpolant and the player's driving direction enforced.
-        bool ResetFixedDistanceBehindPlayer(ResetOnTrackCoords* lpResetData, f32 lfResetDistance);
+        bool ResetFixedDistanceBehindPlayer(ResetData* lpResetData, f32 lfResetDistance);
 
         // @0x827907D8 (DWARF :320). Reset type 4 -- forwards, then the direction is NEGATED
         // (the car is placed on-coming).
-        bool ResetFixedDistanceAheadOfPlayer(ResetOnTrackCoords* lpResetData, f32 lfResetDistance);
+        bool ResetFixedDistanceAheadOfPlayer(ResetData* lpResetData, f32 lfResetDistance);
 
         // @0x827909F0 (DWARF :236). Reset type 5 (and type 3 while the player looks backwards):
         // join the player's route from a side turning ahead, else 160..200 m ahead on the route,
         // else 25 m behind it.
-        bool ResetAheadFromSideTurnings(ResetOnTrackCoords* lpResetData);
+        bool ResetAheadFromSideTurnings(ResetData* lpResetData);
 
         // @0x827852C0 (DWARF :282; an X360 EXPORT HOLE -- ppcdis 0x827852C0..0x82785DC8, PS3
         // witness 0xA164E4). Type 5's first try: the first junction >= 100 m up the player's route,
         // the side road that runs back into it, walked outwards until the join point leaves the
         // player's 20-degree cone.
-        bool ScanForwardsAndAlongJunction(ResetOnTrackCoords* lpResetData);
+        bool ScanForwardsAndAlongJunction(ResetData* lpResetData);
 
         // @0x82784FD8 (DWARF :365). The point on the entrance->exit portal segment whose bearing
         // from the player crosses lfAngleToJoin (a cosine), clamped to the segment's ends.
@@ -270,18 +271,18 @@ namespace BrnAI
 
         // @0x82784148 (DWARF :326). Reset type 7, and the fallback of the two fixed-distance
         // strategies: pick a random AI section more than 2 km away and face its middle.
-        bool ResetAwayFromPlayer(ResetOnTrackCoords* lpResetData);
+        bool ResetAwayFromPlayer(ResetData* lpResetData);
 
         // @0x827844D8 (DWARF :306). The fallback of the RACE-START strategy: place the car across
         // the player's own reset-on-track portal pair, forced BEHIND the player.
-        bool ResetNearRoutelessPlayer(ResetOnTrackCoords* lpResetData);
+        bool ResetNearRoutelessPlayer(ResetData* lpResetData);
 
         // @0x82778000. Dot(player AICar direction, mCamera's At row) < 0.0.
         bool PlayerIsLookingBackwards();
 
         // @0x82778088 (DWARF :230). Flip the computed direction when it opposes the player's.
         void EnsureAIIsDrivingSameDirectionAsPlayer(const AICar* lpPlayerAICar,
-                                                    ResetOnTrackCoords* lpResetData);
+                                                    ResetData* lpResetData);
 
         // @0x827847D0 / @0x82784C40 (DWARF :263 / :266). Walk the player's extrapolated route and
         // return the portal pair straddling lfResetDistance metres of signed along-heading
@@ -304,7 +305,7 @@ namespace BrnAI
         bool ConvertNodesToPositionAndDirection(const RouteNode* lpPrevNode,
                                                 const RouteNode* lpNextNode,
                                                 f32 lfRoadSide, f32 lfResetDistance,
-                                                ResetOnTrackCoords* lpResetData);
+                                                ResetData* lpResetData);
 
         // @0x82785DC8 (DWARF :330). Where between the two portals the requested along-heading
         // distance falls (clamped to the segment ends).
@@ -315,7 +316,7 @@ namespace BrnAI
         // @0x827941E0 (DWARF :227). Sweep the pose sideways until it clears the hard-no-go lines,
         // the recent resets and the nearby cars.
         bool AvoidObstacles(const AIModuleIO::ResetOnTrackRequest* lpRequest,
-                            ResetOnTrackCoords* lpResetData);
+                            ResetData* lpResetData);
 
         // @0x82785F90 / @0x82790BD8 / @0x82778130 (DWARF :344 / :341 / :350).
         bool TestSectionHNG(const AISection* lpAISection, Vector2 lStartPos, Vector2 lEndPos);

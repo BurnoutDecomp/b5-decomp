@@ -310,7 +310,7 @@ bool ResetOnTrackManager::TestCarHNG(const AISection* lpAISection,
 // from lpResetData (the pose just computed) and lfSpeed from the REQUEST, not from the car.
 // =================================================================================================
 bool ResetOnTrackManager::AvoidObstacles(const AIModuleIO::ResetOnTrackRequest* lpRequest,
-                                          ResetOnTrackCoords* lpResetData)
+                                          ResetData* lpResetData)
 {
     CGS_ASSERT_AT(lpRequest != 0, "lpRequest != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 549);   // :549
     if (lpRequest == 0 || lpResetData == 0)
