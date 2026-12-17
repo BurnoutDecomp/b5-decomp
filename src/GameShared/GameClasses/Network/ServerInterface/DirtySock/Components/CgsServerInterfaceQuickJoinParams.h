@@ -25,7 +25,7 @@
 // leaf `ServerInterfaceQuickJoinParams` resolves to). Its Prepare
 // (X360 @ 0x8287A4A8) clears the base list (count 0, all 16 slots -1, both flag
 // bytes 0) and additionally zeroes an 80-byte X360-only payload at +0x4C plus a
-// trailing word at +0x9C -- modelled below as maX360Payload[80] + muX360Field_9C
+// trailing word at +0x9C -- modelled below as maX360Payload[10] + muX360Field_9C
 // so every byte the asm writes is addressable by name. The vector-deleting
 // destructor for the base (X360 @ 0x82541550) is the compiler-emitted thunk for
 // the virtual dtor declared here.
@@ -85,7 +85,7 @@ namespace CgsNetwork
         // payload below starts at +0x4C without an explicit pad; the leaf is 0xA0 bytes (the
         // matchmaking quick-join action's stack frame places the next local 0xA0 on).
         // The X360-only payload the leaf Prepare zeroes (this+0x4C .. this+0x9B).
-        u8  maX360Payload[80];   // +0x4C  (XMemSet(this+0x4C, 0, 80))
+        struct Context { u32 muContextId; u32 muValue; } maX360Payload[10];   // +0x4C  (XMemSet(this+0x4C, 0, 80))
         u32 muX360Field_9C;      // +0x9C  (single stw 0)
     };
 

@@ -65,15 +65,15 @@ namespace CgsNetwork
         virtual void OnActivate();
 
         // @0x82893C88 -- the player-manager overlay (not yet verified).
-        virtual void RenderHUD(CgsDev::Debug2DImmediateRender* lpRender);
+        virtual void RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay);
 
         // @0x82893B50 -- build one message-type row + forward to DrawBar (not yet homed).
-        void DrawRow(s32 liIndex, s32 liMessageType, s32 liMaxBytes,
-                     NetworkPlayer* lpPlayer, CgsDev::Debug2DImmediateRender* lpRender);
+        void DrawRow(s32 liBarIndex, s32 liMessageType, s32 liBytesUsedForMessage,
+                     NetworkPlayer* lpNetworkPlayer, CgsDev::Debug2DImmediateRender* lpDisplay);
 
         // @0x8288BA28 -- draw one labelled bandwidth bar (not yet verified).
-        void DrawBar(s32 liIndex, const char* lpcName, f32 lfValue, f32 lfMax,
-                     f32 lfX, f32 lfMaxOnGraph, CgsDev::Debug2DImmediateRender* lpRender);
+        void DrawBar(s32 liBarIndex, const char* lpBarText, f32 lfMinValue, f32 lfTargetValue,
+                     f32 lfMaxValue, f32 lfActualValue, CgsDev::Debug2DImmediateRender* lpDisplay);
 
     private:
         // @0x8287F370 -- qsort comparator: order MessageTypeAndMax by miMaxBytes descending.

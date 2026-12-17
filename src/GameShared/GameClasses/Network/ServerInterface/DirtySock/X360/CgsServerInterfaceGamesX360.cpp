@@ -218,15 +218,13 @@ namespace CgsNetwork
         if (static_cast<s32>(lpParams->muX360Field_9C) > 0)
         {
             // Context {id,value} array begins at maX360Payload[0] (+0x4C); stride 8.
-            const u32* lpauContext = reinterpret_cast<const u32*>(&lpParams->maX360Payload[0]);
             for (s32 i = 0; i < static_cast<s32>(lpParams->muX360Field_9C); ++i)
             {
                 char lacKey[32];
                 CgsCore::SPrintf(lacKey, 32, "XNCONTEXTID%d", i);
-                TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpauContext[0]);
+                TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muContextId);
                 CgsCore::SPrintf(lacKey, 32, "XNCONTEXTVALUE%d", i);
-                TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpauContext[1]);
-                lpauContext += 2;
+                TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muValue);
             }
         }
 

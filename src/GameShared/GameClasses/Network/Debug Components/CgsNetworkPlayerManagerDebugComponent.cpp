@@ -35,11 +35,6 @@ namespace CgsNetwork
 
     namespace
     {
-        // Bandwidth -> kbps conversion factors (X360 float literals): a byte count is scaled by
-        // 8 bits/byte then by 1/1000 to give kilobits-per-second.
-        const f32 KF_BITS_PER_BYTE    = 8.0f;    // flt_82004C88
-        const f32 KF_BITS_TO_KILOBITS = 0.001f;  // flt_82013F90
-
         // Exact two-entry ARTIST table at 0x820E964C. The console data has no null-name terminator;
         // the registered range is 0..1. Keep the original table extent instead of appending a row.
         const CgsDev::DebugUI::StringList KA_AVERAGE_TYPES[2] =
@@ -144,36 +139,39 @@ namespace CgsNetwork
     // message-type 44 is the packet headers row, and everything else names its registered send
     // message via the message's vtable name slot.
     // ================================================================================================
-    void PlayerManagerDebugComponent::DrawRow(s32 liIndex, s32 liMessageType, s32 liMaxBytes,
-                                              NetworkPlayer* lpPlayer,
-                                              CgsDev::Debug2DImmediateRender* lpRender)
+    void PlayerManagerDebugComponent::DrawRow(s32 liBarIndex, s32 liMessageType, s32 liBytesUsedForMessage,
+                                              NetworkPlayer* lpNetworkPlayer,
+                                              CgsDev::Debug2DImmediateRender* lpDisplay)
     {
         char lacBuffer[128];
-        CgsDev::StrStream lStream(lacBuffer, sizeof(lacBuffer));
+        CgsDev::StrStream lStringStream(lacBuffer, sizeof(lacBuffer));
 
         if (liMessageType != 0)
         {
             if (liMessageType != 44)
             {
-                Message* lpMessage = lpPlayer->GetRegisteredSendMessage(liMessageType);
-                lStream << lpMessage->GetName();
+                lStringStream << lpNetworkPlayer->GetRegisteredSendMessage(liMessageType)->GetName();
             }
             else
             {
-                lStream << "HEADERS";
+                lStringStream << "HEADERS";
             }
         }
         else
         {
-            lStream << "ACK / NACKS";
+            lStringStream << "ACK / NACKS";
         }
 
-        lStream << " (kbps)\n";
+        lStringStream << " (kbps)\n";
 
-        const f32 lfBits = static_cast<f32>(liMaxBytes) * 8.0f;
+        // 8.0f 0x82004C88, 0.001f 0x82013F90 (ARTIST 0x82893C54..0x82893C74). The two locals are not DWARF's:
+        // a single expression moved the fmuls past the constant load and lost the exact (trial t6).
+        // Open question: x * 8.0f * 0.001f, a static_cast<f32> round of the product, and / 1000.0f all
+        // fold 8 * 0.001 into one 0.008f fmuls (95.4); only a named f32 keeps ARTIST's two fmuls.
+        const f32 lfBits = static_cast<f32>(liBytesUsedForMessage) * 8.0f;
         const f32 lfKilobits = lfBits * 0.001f;
-        DrawBar(liIndex, lacBuffer, 0.0f, mfMaxBandwidth, mfMaxBandwidthForGraph,
-                lfKilobits, lpRender);
+        DrawBar(liBarIndex, lacBuffer, 0.0f, mfMaxBandwidth, mfMaxBandwidthForGraph,
+                lfKilobits, lpDisplay);
     }
 
     // ================================================================================================
@@ -187,58 +185,63 @@ namespace CgsNetwork
     //
     // Bandwidth counts use the all-players row. The first remote player provides the message names.
     // ================================================================================================
-    void PlayerManagerDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
+    void PlayerManagerDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        s32 liIndex = 0;
+        s32 liBarIndex = 0;
+        s32 liMessageType;
+        s32 liAppUsed;
+
+        const CompressionAndEncryptionUtils::ESendRecvBandwidth meBandwidthType =
+            CompressionAndEncryptionUtils::E_SEND_BANDWIDTH;
+        const s32 miPlayerIndex = CompressionAndEncryptionUtils::KI_ALL_PLAYERS;
 
         if (mbDrawBandwidthUsage)
         {
             // Bar 0: the CompAndEnc application bandwidth = the "all message types" aggregate cell
             // (last-second average, send direction, all players, all message types).
-            const s32 liBytes = mCompressionUtils.GetBandwidthUsedInBytes(
-                CompressionAndEncryptionUtils::E_AVERAGE_OVER_SECOND,
-                CompressionAndEncryptionUtils::E_SEND_BANDWIDTH,
-                CompressionAndEncryptionUtils::KI_ALL_PLAYERS,
+            liAppUsed = mCompressionUtils.GetBandwidthUsedInBytes(
+                CompressionAndEncryptionUtils::E_AVERAGE_OVER_SECOND, meBandwidthType, miPlayerIndex,
                 CompressionAndEncryptionUtils::KE_ALL_MESSAGE_TYPES);
-            const f32 lfBits0 = static_cast<f32>(liBytes) * 8.0f;
+            // 8.0f 0x82004C88, 0.001f 0x82013F90 (ARTIST 0x82893D08 / 0x82893D14), as in DrawRow.
+            const f32 lfBits0 = static_cast<f32>(liAppUsed) * 8.0f;
             DrawBar(0, "CompAndEnc Application Bandwidth (kpbs)", 0.0f,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits0 * 0.001f, lpRender);
+                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits0 * 0.001f, lpDisplay);
 
-            const f32 lfBits1 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentToDirtySock())) * 8.0f;
+            const f32 lfBits1 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentToDirtySock())) * 8.0f;   // 8.0f 0x82004C88
             DrawBar(1, "DirtySock Application Bandwidth (kpbs)", 0.0f,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits1 * 0.001f, lpRender);
+                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits1 * 0.001f, lpDisplay);   // 0.001f 0x82013F90
 
-            const f32 lfBits2 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSent())) * 8.0f;
+            const f32 lfBits2 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSent())) * 8.0f;   // 8.0f 0x82004C88
             DrawBar(2, "DirtySock Actual Bandwidth (kbps)", 0.0f,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits2 * 0.001f, lpRender);
+                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits2 * 0.001f, lpDisplay);   // 0.001f 0x82013F90
 
-            const f32 lfBits3 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentWithOverhead())) * 8.0f;
+            const f32 lfBits3 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentWithOverhead())) * 8.0f;   // 8.0f 0x82004C88
             DrawBar(3, "DirtySock Estimated Bandwidth with estimated overhead (kbps)", 0.0f,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits3 * 0.001f, lpRender);
+                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits3 * 0.001f, lpDisplay);   // 0.001f 0x82013F90
 
-            liIndex = 4;
+            liBarIndex = 4;
         }
 
         if (mbShowUsedRegisteredMessages)
         {
-            NetworkPlayerID liPlayerID = -1;
-            if (mpPlayerManager->GetNextRemotePlayerID(&liPlayerID))
+            NetworkPlayerID lPlayerID = -1;
+            if (mpPlayerManager->GetNextRemotePlayerID(&lPlayerID))
             {
-                NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(liPlayerID);
+                NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
                 CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkPlayerManagerDebugComponent.cpp", 246);
 
                 if (miAverageType == CompressionAndEncryptionUtils::E_AVERAGE_OVER_SECOND)
                 {
                     // Instant view: draw each message type in order, skipping the empty ones.
-                    for (s32 liMessageType = 0; liMessageType <= 44; ++liMessageType)
+                    for (liMessageType = 0; liMessageType <= 44; ++liMessageType)
                     {
-                        const s32 liMaxBytes = mCompressionUtils.GetBandwidthUsedInBytes(
-                            static_cast<CompressionAndEncryptionUtils::EAverageType>(miAverageType), CompressionAndEncryptionUtils::E_SEND_BANDWIDTH,
-                            CompressionAndEncryptionUtils::KI_ALL_PLAYERS, liMessageType);
-                        if (liMaxBytes > 0)
+                        const s32 liBytesUsedForMessage = mCompressionUtils.GetBandwidthUsedInBytes(
+                            static_cast<CompressionAndEncryptionUtils::EAverageType>(miAverageType), meBandwidthType,
+                            miPlayerIndex, liMessageType);
+                        if (liBytesUsedForMessage > 0)
                         {
-                            DrawRow(liIndex, liMessageType, liMaxBytes, lpNetworkPlayer, lpRender);
-                            ++liIndex;
+                            DrawRow(liBarIndex, liMessageType, liBytesUsedForMessage, lpNetworkPlayer, lpDisplay);
+                            ++liBarIndex;
                         }
                     }
                 }
@@ -246,26 +249,26 @@ namespace CgsNetwork
                 {
                     // Running-average view: collect each message type's max byte count, sort them
                     // largest-first, then draw the non-empty rows in that order.
-                    MessageTypeAndMax laMessages[45];
-                    for (s32 liMessageType = 0; liMessageType <= 44; ++liMessageType)
+                    MessageTypeAndMax laTypeAndMax[45];
+                    for (liMessageType = 0; liMessageType <= 44; ++liMessageType)
                     {
-                        laMessages[liMessageType].meMessageType = liMessageType;
-                        laMessages[liMessageType].miMaxBytes = mCompressionUtils.GetBandwidthUsedInBytes(
-                            static_cast<CompressionAndEncryptionUtils::EAverageType>(miAverageType), CompressionAndEncryptionUtils::E_SEND_BANDWIDTH,
-                            CompressionAndEncryptionUtils::KI_ALL_PLAYERS, liMessageType);
+                        laTypeAndMax[liMessageType].meMessageType = liMessageType;
+                        laTypeAndMax[liMessageType].miMaxBytes = mCompressionUtils.GetBandwidthUsedInBytes(
+                            static_cast<CompressionAndEncryptionUtils::EAverageType>(miAverageType), meBandwidthType,
+                            miPlayerIndex, liMessageType);
                     }
 
-                    qsort(laMessages, 44, sizeof(MessageTypeAndMax), _QSortMessageAndMax);
+                    qsort(laTypeAndMax, 44, sizeof(MessageTypeAndMax), _QSortMessageAndMax);
 
-                    for (s32 liRow = 0; liRow <= 44; ++liRow)
+                    for (s32 liIndex = 0; liIndex <= 44; ++liIndex)
                     {
-                        if (laMessages[liRow].miMaxBytes <= 0)
+                        if (laTypeAndMax[liIndex].miMaxBytes <= 0)
                         {
                             break;
                         }
-                        DrawRow(liIndex, laMessages[liRow].meMessageType, laMessages[liRow].miMaxBytes,
-                                lpNetworkPlayer, lpRender);
-                        ++liIndex;
+                        DrawRow(liBarIndex, laTypeAndMax[liIndex].meMessageType, laTypeAndMax[liIndex].miMaxBytes,
+                                lpNetworkPlayer, lpDisplay);
+                        ++liBarIndex;
                     }
                 }
             }

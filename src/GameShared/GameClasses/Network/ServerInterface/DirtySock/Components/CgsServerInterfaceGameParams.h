@@ -130,10 +130,10 @@ namespace CgsNetwork
         // overrides it), so no base body can be recovered.
         virtual void SetRankedGame(bool lbRanked) = 0;
 
-        // Member-wise copy (asm @ 0x825504C8). Out-of-line: the X360 build emits a
-        // hand-rolled byte-copy of the four char buffers followed by the 11 scalar
-        // words, in that exact order.
-        ServerInterfaceGameParamsBase& operator=(const ServerInterfaceGameParamsBase& lrOther);
+        // operator= (asm @ 0x825504C8) is the compiler-generated memberwise copy: DWARF lists it with
+        // no source line (like the constructor and destructor), and ARTIST copies the four char
+        // buffers as byte loops, then the scalar words in field order, without the vptr. No user-declared
+        // operator= exists, so none is declared here.
 
     protected:
         char macName[KI_GAMEPARAMS_NAME_BUFFER_LENGTH];   // +4

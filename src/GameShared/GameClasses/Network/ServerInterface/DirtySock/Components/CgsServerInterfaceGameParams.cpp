@@ -12,7 +12,7 @@
 //   CgsNetwork::ServerInterfaceGameParamsBase::SetName       @ 0x825411E8
 //   CgsNetwork::ServerInterfaceGameParamsBase::SetPassword   @ 0x825809F0
 //   CgsNetwork::ServerInterfaceGameParamsBase::SetSession    @ 0x825412E8
-//   CgsNetwork::ServerInterfaceGameParamsBase::operator=     @ 0x825504C8
+//   CgsNetwork::ServerInterfaceGameParamsBase::operator=     @ 0x825504C8 (compiler-generated; see the header)
 //
 // ---------------------------------------------------------------------------
 // The three string setters share one shape (only the destination buffer, its
@@ -54,34 +54,6 @@ namespace CgsNetwork
             ? "RANKED MATCH" : "PLAYER MATCH";
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Server Interface thinks we are: " << lpcMatchType << "\n";
         return ((muGameFlags >> 10) & 1u) != 0u;
-    }
-
-    // operator= @ 0x825504C8 -- member-wise copy in the exact X360 store order:
-    // the four char buffers (as contiguous byte runs +4/36, +40/20, +60/16,
-    // +76/128) followed by the eleven scalar words (+204..+244). Reproduced here
-    // as named-member assignments preserving that order.
-    ServerInterfaceGameParamsBase&
-    ServerInterfaceGameParamsBase::operator=(const ServerInterfaceGameParamsBase& lrOther)
-    {
-        memcpy(macName, lrOther.macName, sizeof(macName));             // +4, 36
-        memcpy(macPassword, lrOther.macPassword, sizeof(macPassword)); // +40, 20
-        memcpy(macHostName, lrOther.macHostName, sizeof(macHostName)); // +60, 16
-        memcpy(macSession, lrOther.macSession, sizeof(macSession));    // +76, 128
-
-        // +204 .. +244 : the eleven scalar words, in order.
-        miGameID          = lrOther.miGameID;
-        miRoomID          = lrOther.miRoomID;
-        miMinNumPlayers   = lrOther.miMinNumPlayers;
-        miMaxNumPlayers   = lrOther.miMaxNumPlayers;
-        miNumPlayers      = lrOther.miNumPlayers;
-        miNumPublicSlots  = lrOther.miNumPublicSlots;
-        miNumPrivateSlots = lrOther.miNumPrivateSlots;
-        muCustomFlags     = lrOther.muCustomFlags;
-        muGameFlags       = lrOther.muGameFlags;
-        mbJoinUserset     = lrOther.mbJoinUserset;
-        muRandomSeed      = lrOther.muRandomSeed;
-
-        return *this;
     }
 
     // The lobby game-flag word conversion (home: the game-flags TU).
