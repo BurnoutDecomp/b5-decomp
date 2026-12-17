@@ -509,13 +509,13 @@ namespace CgsSceneManager
     // 0x828AA800 -- FlagBranchForUpdate: set NEEDS_UPDATE on the node and every ancestor.
     void LooseOctree::FlagBranchForUpdate(LooseOctreeNode* lpNode)
     {
-        lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
-
-        while (lpNode->HasParent())
+        do
         {
-            lpNode = mpNodes + lpNode->GetParentIndex();
             lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
-        }
+            if (!lpNode->HasParent())
+                break;
+            lpNode = &mpNodes[lpNode->GetParentIndex()];
+        } while (true);
     }
 
     // 0x828B0FC8 -- TestLineAgainstNodeBoundingBox (DWARF CgsLooseOctree.h:944; locals lHalfDimensions :944, lNodePosition :949,
@@ -708,23 +708,21 @@ namespace CgsSceneManager
 
     void LooseOctree::RemoveEntityInternal(u16 lu16EntityIndex)
     {
-        SpatialPartitionEntityNode& lpEntity = GetEntity(lu16EntityIndex);                                       // :479
-        SpatialPartitionEntityInfo* lpEntityInfo = GetEntityInfo(lu16EntityIndex);                               // :480
-        u16 luNodeIndex = GetNodeBySpatialPartitionId(lpEntityInfo->muSpatialPartitionNodeID);                   // :481
-        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];                                                         // :482
+        SpatialPartitionEntityNode* lpEntity = &GetEntity(lu16EntityIndex);
+        SpatialPartitionEntityInfo* lpEntityInfo = GetEntityInfo(lu16EntityIndex);
+        const u32 luNodeIndex = GetNodeBySpatialPartitionId(lpEntityInfo->muSpatialPartitionNodeID);
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];
 
-        lpNode->mEntityList.RemoveNode(&lpEntity);
+        lpNode->mEntityList.RemoveNode(lpEntity);
         lpEntityInfo->muSpatialPartitionNodeID = 0;
-
-        // Walk UP flagging + decrementing (the mirror of the add descent).
-        lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
-        --lpNode->muSubTreeEntityCount;
-        while (lpNode->HasParent())
+        do
         {
-            lpNode = &mpNodes[lpNode->GetParentIndex()];
             lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
             --lpNode->muSubTreeEntityCount;
-        }
+            if (!lpNode->HasParent())
+                break;
+            lpNode = &mpNodes[lpNode->GetParentIndex()];
+        } while (true);
     }
 
     // ===========================================================================
@@ -1256,22 +1254,18 @@ namespace CgsSceneManager
     // (the non-job entry point; same traversal, results straight into the caller's
     // CoarseQueryResultBuffer).
     // ===========================================================================
-    bool LooseOctree::FrustumTestVp(u32 lx32EntityTypeMask,
-                                    const CgsGeometric::Frustum& lrFrustum,
-                                    const Matrix44& /*lrViewProjection*/,
-                                    CoarseQueryResultBuffer<16384>* lpResultBuffer)
+    bool LooseOctree::FrustumTestVp(u32 lx32EntityTypeFlags,
+                                    const CgsGeometric::Frustum& lFrustum,
+                                    const Matrix44& lViewProjection,
+                                    CoarseQueryResultBuffer<16384>* lpResultBufferOut)
     {
-        FrustumTestParams lParams;
-        lParams.mpFrustum          = &lrFrustum;
-        lParams.mx32EntityTypeMask = lx32EntityTypeMask;
-        lParams.mpResultBuffer     = lpResultBuffer;
-        lParams.mpJobResultBuffer  = 0;
-        lParams.muNumNodesVisited  = 0;
-        lParams.CachePlanes();
-
+        SpatialPartition::FrustumTestVpRecursiveFuncParams lParams(lFrustum, lx32EntityTypeFlags, lViewProjection, lpResultBufferOut);
+        CgsDev::PerfMonCpu::StartMonitor(_miFrustumTestPerfMon);
         FrustumTestVpRecursive(0, &lParams);
-
-        return lpResultBuffer->GetNumResultsAttempted() > 0;
+        CgsDev::PerfMonCpu::StopMonitor(_miFrustumTestPerfMon);
+        if (lParams.mpResultBufferOut->GetNumResultsAttempted() > 0)
+            return true;
+        return false;
     }
 
     // ===========================================================================
@@ -1307,56 +1301,93 @@ namespace CgsSceneManager
     }
 
     // ===========================================================================
-    // FrustumTestVpRecursive @ 0x828BDC38 (== FrustumTestRecursive @0x828CA9D0's shape)
-    //
-    //   ++muNumNodesVisited
-    //   if (node->muSubTreeEntityCount >= 4 || node has children)
-    //       e = NodeInsideFrustum(node)
-    //       if (e == 1) { TrivialAcceptRecursive(node); return; }   // fully inside
-    //       if (e != 2) return;                                      // fully outside
-    //   test this node's own entities
-    //   for each of the FOUR children whose sub-tree type mask intersects the query
-    //       recurse
-    // (The node test is skipped for a tiny leaf: testing the box costs more than
-    // testing its three-or-fewer spheres.)
+    // ARTIST 0x828BDC38. Classify the node in clip space before checking its
+    // own entity spheres against the supplied six-plane frustum.
     // ===========================================================================
-    void LooseOctree::FrustumTestVpRecursive(u16 lu16NodeIndex, FrustumTestParams* lpParams)
+    void LooseOctree::FrustumTestVpRecursive(u16 luNodeIndex, SpatialPartition::FrustumTestVpRecursiveFuncParams* lpParams)
     {
-        ++lpParams->muNumNodesVisited;
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];
+        CoarseQueryResultBuffer<16384>* lpResultBufferOut = lpParams->mpResultBufferOut;
+        ++lpParams->muDebugInfo;
 
-        LooseOctreeNode& lrNode = mpNodes[lu16NodeIndex];
-
-        if (lrNode.muSubTreeEntityCount >= 4 || lrNode.muFirstChildIndex != KU_INVALID_NODE)
+        if (lpNode->muSubTreeEntityCount >= 4 || lpNode->HasChildren())
         {
-            const IntersectionResult leResult = NodeInsideFrustum(&lrNode, lpParams->mpFrustum);
+            const IntersectionResult leResult = NodeInsideFrustumVp(lpNode, lpParams->mViewProjection);
             if (leResult == E_INTERSECTIONRESULT_INSIDE)
             {
-                TrivialAcceptRecursive(lu16NodeIndex, lpParams->mx32EntityTypeMask, lpParams->mpResultBuffer);
+                TrivialAcceptRecursive(luNodeIndex, lpParams->mx32EntityTypeFlags, lpResultBufferOut);
                 return;
             }
-            if (leResult == E_INTERSECTIONRESULT_OUTSIDE)
-            {
+            if (leResult != E_INTERSECTIONRESULT_PARTIAL)
                 return;
-            }
         }
 
-        if (lrNode.mEntityList.CountElements() > 0)
+        if ((lpNode->mxNodeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
         {
-            TestNodeEntities(lrNode.mEntityList.GetHeadIndex(), lpParams);
-        }
-
-        if (lrNode.muFirstChildIndex != KU_INVALID_NODE)
-        {
-            for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+            SpatialPartitionEntityNode* lpListNode = lpNode->mEntityList.GetHead();
+            const CgsGeometric::Frustum& lFrustum = lpParams->mFrustum;
+            for (; lpListNode != NULL; lpListNode = lpNode->mEntityList.GetNext(lpListNode))
             {
-                const u16 lu16ChildIndex = static_cast<u16>(lrNode.muFirstChildIndex + luChild);
-                if ((lpParams->mx32EntityTypeMask &
-                     mpNodesEntityInfo[lu16ChildIndex].mxSubTreeEntityFlags) != 0)
+                SpatialPartitionEntity* lpEntity = lpListNode->GetData();
+                if ((lpEntity->mxTypeFlags & lpParams->mx32EntityTypeFlags) != 0)
                 {
-                    FrustumTestVpRecursive(lu16ChildIndex, lpParams);
+                    u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);
+                    const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16EntityIndex);
+                    if (lFrustum.IsSphereInFrustum(lEntityBoundingSphere))
+                        lpResultBufferOut->PushResult(lu16EntityIndex);
                 }
             }
         }
+
+        if (lpNode->HasChildren())
+        {
+            u16 luFirstChildIndex = lpNode->GetFirstChildIndex();
+            LooseOctreeNodeEntityInfo* lpChildren = &mpNodesEntityInfo[luFirstChildIndex];
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
+            {
+                if ((lpParams->mx32EntityTypeFlags & lpChildren[luI].mxSubTreeEntityFlags) != 0)
+                    FrustumTestVpRecursive(static_cast<u16>(luFirstChildIndex + luI), lpParams);
+            }
+        }
+    }
+
+    // ARTIST 0x828B19E8, the classifier called at 0x828BDCA4. The offsets are
+    // the support radii of the node box for the negative and positive clip planes.
+    IntersectionResult LooseOctree::NodeInsideFrustumVp(LooseOctreeNode* lpNode, const Matrix44& lViewProjection) const
+    {
+        using rw::math::vpu::GetVecFloat_One;
+        using rw::math::vpu::GetVector4_One;
+        using rw::math::vpu::GetVector4_Zero;
+        using rw::math::vpu::Mask4;
+
+        const VecFloat lDimsX = lpNode->GetHalfDimensions().GetX();
+        const VecFloat lDimsY = lpNode->GetHalfDimensions().GetY();
+        const VecFloat lDimsZ = lpNode->GetHalfDimensions().GetZ();
+        const Vector4 I = lViewProjection.GetRow(0) * lDimsX;
+        const Vector4 J = lViewProjection.GetRow(1) * lDimsY;
+        const Vector4 K = lViewProjection.GetRow(2) * lDimsZ;
+        const Vector4 T = Vector4(lpNode->GetPosition(), GetVecFloat_One()) * lViewProjection;
+        const VecFloat IW = I.GetW();
+        const VecFloat JW = J.GetW();
+        const VecFloat KW = K.GetW();
+        const VecFloat TW = T.GetW();
+
+        const Vector4 lOffsetForMinimum = Abs(I - IW) + Abs(J - JW) + Abs(K - KW);
+        const Vector4 lOffsetForMaximum = Abs(I + IW) + Abs(J + JW) + Abs(K + KW);
+        Mask4 lvIsAllOutsidePositive = CompGreaterThan(T - TW, lOffsetForMinimum);
+        Mask4 lvIsAllOutsideNegative = CompLessThan(T + TW, -lOffsetForMaximum);
+        Mask4 lvIsAllOutsideAny = Or(lvIsAllOutsidePositive, lvIsAllOutsideNegative);
+        Mask4 lvIsAnyOutsidePositive = CompGreaterThan(T - TW, -lOffsetForMinimum);
+        Mask4 lvIsAnyOutsideNegative = CompLessThan(T + TW, lOffsetForMaximum);
+        Mask4 lvIsAnyOutsideAny = Or(lvIsAnyOutsidePositive, lvIsAnyOutsideNegative);
+
+        Vector4 lvAllOutsideResult = Select(lvIsAllOutsideAny, GetVector4_One(), GetVector4_Zero());
+        Vector4 lvAnyOutsideResult = Select(lvIsAnyOutsideAny, GetVector4_One(), GetVector4_Zero());
+        bool lbAllOutside = lvAllOutsideResult == GetVector4_Zero();
+        bool lbAnyOutside = lvAnyOutsideResult == GetVector4_Zero();
+        if (!lbAllOutside)
+            return E_INTERSECTIONRESULT_OUTSIDE;
+        return lbAnyOutside ? E_INTERSECTIONRESULT_INSIDE : E_INTERSECTIONRESULT_PARTIAL;
     }
 
     // ===========================================================================

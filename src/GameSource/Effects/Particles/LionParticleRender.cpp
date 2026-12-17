@@ -106,21 +106,6 @@ namespace
     // with a clean compile, a clean link and nothing in any log. SetMaterial now goes through
     // shadow::Device::SetResource (DWARF's call, header-inline; ARTIST expands it at unit 0), i.e. the console's storage.
 
-    // Default render states BeginRendering binds after starting the immediate-mode batch
-    // (dword_83010F48 / dword_83010F3C): a default depth-stencil state and a default blend
-    // state the renderer resets to at the start of each rendering pass. They are configured by
-    // the renderer-construction path (out of this TU's scope); modelled as file-scope pointers.
-    renderengine::DepthStencilState* spBeginDepthStencilState = 0;   // dword_83010F48
-    // ⭐ CORRECTED 2026-09-05: dword_83010F3C IS A RASTERISER STATE, NOT A BLEND STATE, and the
-    // asm has always said so -- LionParticleRender::BeginRendering @0x82289568 word 18 calls
-    // sub_82276E48, whose lock byte is mbRasteriserStateLocked and whose cache slot is
-    // dword_83010A2C (the rasteriser third), NOT the blend wrapper @0x82276D08. This global was
-    // typed BlendState* and that mis-typing is what made the SetState pair look like a
-    // contradiction for two waves: they read a call LionParticleRender makes for ITSELF as if it
-    // came through LionBlendRenderer::SetState. It does not. See the header banner in
-    // BrnLionBlendRenderer.h.
-    const renderengine::RasterizerState* spBeginRasterizerState = 0;   // dword_83010F3C
-
     // =========================================================================================
     // THE PACKED BLEND WORD CreateInternalMaterial BUILDS -- Xenos RB_BLENDCONTROL.
     //
@@ -745,25 +730,20 @@ void LionParticleRender::Render(EffectsVertexBufferIterator& arIterator,
 
 // ----------------------------------------------------------------------------
 // LionParticleRender::BeginRendering (X360 0x82289568)
-// Start the bound renderer's immediate-mode batch with the stored view-projection matrix and
-// the fog / alpha-test parameters, then reset the renderer to the default depth-stencil and
-// blend states for the pass. The X360 build emits the begin call against mpRenderer's Im3dBlend
-// sub-object and then two SetState calls against its immediate-mode renderer.
-// ----------------------------------------------------------------------------
+// Begin the batch and bind its depth-stencil and rasterizer defaults.
 void LionParticleRender::BeginRendering(float32_t afNear, bool8_t abFogEnable,
                                         float32_t afFogNear, float32_t afFogFar,
                                         float32_t afD, float32_t afE, float32_t afF,
                                         renderengine::TextureState* apTextureState)
 {
-    mpRenderer->BeginRendering(mViewProjection, afNear, abFogEnable, afFogNear, afFogFar,
-                               afD, afE, afF, apTextureState);
-    mpRenderer->SetState(spBeginDepthStencilState);  // sub_82276DA8(mpRenderer+4, dword_83010F48)
+    // ARTIST 0x82289584 retains the Im3dBlend owner across the BeginRendering call.
+    BrnGraphics::Im3dBlend& lrRenderer = mpRenderer->mRenderer;
+    lrRenderer.BeginRendering(mViewProjection, afNear, abFogEnable, afFogNear, afFogFar,
+                              afD, afE, afF, apTextureState);
 
-    // sub_82276E48(mpRenderer+4, dword_83010F3C) -- the RASTERISER third, bound by this class
-    // directly on the renderer's ImRendererBase rather than through LionBlendRenderer (which the
-    // DWARF gives only the DepthStencilState and BlendState overloads). shadow::Device::SetState
-    // is what that wrapper's body is, minus the mgpActiveRenderer assert.
-    shadow::Device::SetState(spBeginRasterizerState);
+    // ARTIST 0x822895A8 and 0x822895B4 load StateLibrary offsets 0x28 and 0x1C.
+    lrRenderer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOn);
+    lrRenderer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
 }
 
 // ----------------------------------------------------------------------------
@@ -775,7 +755,7 @@ void LionParticleRender::BeginRendering(float32_t afNear, bool8_t abFogEnable,
 //   sub_82276DA8(mpRenderer+4, dword_82FAB590)   ; depth-stencil setter <- gpDepthStencilStates[4]
 //   LionBlendRenderer::EndRendering(mpRenderer)   (lwz r3,0x160(r31); bl ...)
 // dword_82FAB590 is gpDepthStencilStates[4] -- the always-on default depth-stencil state built by
-// Setup() and restored at batch end (NOT spBeginDepthStencilState / dword_83010F48, which is the
+// Setup() and restored at batch end (dword_83010F48 is the
 // per-pass begin state bound in BeginRendering). sub_82276DA8 is the depth-stencil setter, the
 // same routine BeginRendering routes through; LionBlendRenderer::SetState is the header-inline forward onto
 // mRenderer (the ImRendererBase at +4).

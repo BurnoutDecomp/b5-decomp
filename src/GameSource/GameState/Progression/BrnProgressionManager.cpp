@@ -509,7 +509,8 @@ void ProgressionManager::RepairUnlockedVehicle(CgsID lCarId)
 // ------------------------------------------------------------------------------------
 void ProgressionManager::SetRoadRuleChallengeData(const BrnStreetData::ChallengePlayerScoreEntry* lpaChallengeScores)
 {
-    CGS_ASSERT(lpaChallengeScores != 0, "lpaChallengeScores");
+    CGS_ASSERT_AT(lpaChallengeScores, "lpaChallengeScores",
+        "..\\..\\..\\GameSource\\GameState/Progression/BrnProgressionManager.h", 1212);
     mProfile.SetRoadRuleChallengeData(lpaChallengeScores);
 }
 
@@ -521,7 +522,8 @@ void ProgressionManager::SetRoadRuleChallengeData(const BrnStreetData::Challenge
 // ------------------------------------------------------------------------------------
 void ProgressionManager::SetRoadRuleNetworkHighScores(const BrnStreetData::ChallengeHighScoreEntry* lpaChallengeHighScores)
 {
-    CGS_ASSERT(lpaChallengeHighScores != 0, "lpaChallengeHighScores");
+    CGS_ASSERT_AT(lpaChallengeHighScores, "lpaChallengeHighScores",
+        "..\\..\\..\\GameSource\\GameState/Progression/BrnProgressionManager.h", 1195);
     mProfile.SetRoadRuleNetworkHighScores(lpaChallengeHighScores);
 }
 
@@ -905,36 +907,34 @@ f32 ProgressionManager::GetProgressionRankNormalised() const
 // principle observe a changed rank.
 // --------------------------------------------------------------------------------------------
 f32 ProgressionManager::GetProgressionRankForGameModeNormalised(
-        BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const
+    BrnGameState::GameStateModuleIO::EGameModeType leModeType) const
 {
-    const s32 liRankCount = static_cast<s32>(mpProgressionData->GetProgressionRankCount());
-    const f32 lfMaxRank   = static_cast<f32>(static_cast<s8>(liRankCount - 1));
-    const f32 lfModeRank  = static_cast<f32>(GetProgressionRankForGameMode(leGameModeType));
+    const s8 liLastRankForGameMode = static_cast<s8>(mpProgressionData->GetProgressionRankCount() - 1);
+    const f32 lfCurrentRank = static_cast<f32>(GetProgressionRankForGameMode(leModeType));
 
-    if (lfModeRank >= lfMaxRank)                                       // @0x8237BE80
+    if (lfCurrentRank < static_cast<f32>(liLastRankForGameMode) &&
+        static_cast<s32>(mi8ProgressionRank) != static_cast<s32>(mpProgressionData->GetProgressionRankCount()))
     {
-        return 1.0f;                                                   // flt_82001C98
-    }
-    if (static_cast<s32>(mi8ProgressionRank) == liRankCount)            // @0x8237BEA4
-    {
-        return 1.0f;
+        const f32 lfTotalNumberOfWinsForThisRank = static_cast<f32>(
+            GetRankThresholdForEvent(GetProgressionRankForGameMode(leModeType), leModeType));
+        const f32 lfTotalNumberOfWinsForNextRank = static_cast<f32>(
+            GetRankThresholdForEvent(GetProgressionRankForGameMode(leModeType) + 1, leModeType));
+        const f32 lfCurrentEventWins = static_cast<f32>(mProfile.GetNumRankWinsForGameMode(leModeType));
+
+        const f32 lfTotalNumberOfWinsWithinThisRank =
+            lfTotalNumberOfWinsForNextRank - lfTotalNumberOfWinsForThisRank;
+        const f32 lfDifficultyPerRankUp = 100.0f / static_cast<f32>(liLastRankForGameMode); // ARTIST 0x820049E0.
+        const f32 lfRatioForThisRank = lfDifficultyPerRankUp / lfTotalNumberOfWinsWithinThisRank;
+        f32 lfFinalDificulty = lfDifficultyPerRankUp * lfCurrentRank +
+            (lfCurrentEventWins - lfTotalNumberOfWinsForThisRank) * lfRatioForThisRank;
+        if (lfFinalDificulty > 0.0f)
+        {
+            lfFinalDificulty *= 0.01f; // ARTIST 0x82029F24.
+        }
+        return lfFinalDificulty;
     }
 
-    const f32 lfLowThreshold = static_cast<f32>(
-        GetRankThresholdForEvent(GetProgressionRankForGameMode(leGameModeType), leGameModeType));
-    const f32 lfPercentPerRank = 100.0f / lfMaxRank;                   // @0x8237BF10
-    const f32 lfHighThreshold = static_cast<f32>(
-        GetRankThresholdForEvent(GetProgressionRankForGameMode(leGameModeType) + 1, leGameModeType));
-    const f32 lfWins = static_cast<f32>(mProfile.GetNumRankWinsForGameMode(leGameModeType));
-
-    f32 lfPercent = (lfWins - lfLowThreshold) *
-                        (lfPercentPerRank / (lfHighThreshold - lfLowThreshold)) +
-                    (lfPercentPerRank * lfModeRank);
-    if (lfPercent > 0.0f)                                              // @0x8237BF60
-    {
-        lfPercent *= 0.01f;                                            // flt_82029F24
-    }
-    return lfPercent;
+    return 1.0f;
 }
 
 // ============================================================================================
@@ -1107,14 +1107,11 @@ s32 ProgressionManager::GetStuntRunScoreTarget(const BrnGameState::GameModeParam
 // ============================================================================================
 s8 ProgressionManager::GetProgressionRankForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const
 {
-    CGS_ASSERT_AT(leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE ||
-               leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE    ||
-               leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK ||
-               leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN,
-               "This game mode doesn't have separate difficulty scaling", CGS_ARTIST_FILE, 3779);
+    CGS_ASSERT_AT(DoesGameModeRankUpIndividually(leGameModeType),
+        "This game mode doesn't have separate difficulty scaling", CGS_ARTIST_FILE, 3779);
 
     // Profile::GetNumRankWinsForGameMode owns the range assert the console fires here.
-    const s32 liRankWins = mProfile.GetNumRankWinsForGameMode(leGameModeType);
+    const s32 liNumWinsForGameMode = mProfile.GetNumRankWinsForGameMode(leGameModeType);
 
     // `extsb r29, r11` -- the rank count is loaded as a word and then narrowed to a signed byte.
     const s32 liNumRanks =
@@ -1123,7 +1120,7 @@ s8 ProgressionManager::GetProgressionRankForGameMode(BrnGameState::GameStateModu
     s32 liProgressionRank = 1;
     while (liProgressionRank < liNumRanks)
     {
-        if (liRankWins < GetRankThresholdForEvent(liProgressionRank, leGameModeType))
+        if (liNumWinsForGameMode < GetRankThresholdForEvent(liProgressionRank, leGameModeType))
         {
             break;
         }
@@ -3847,13 +3844,13 @@ namespace
 s8 ProgressionManager::CalculateRankFromMedalTotal(u32 luMedalTotal) const
 {
     const s8 li8RankCount =
-        static_cast<s8>(static_cast<u8>(GetProgressionData()->GetProgressionRankCount()));
+        static_cast<s8>(static_cast<u8>(mpProgressionData->GetProgressionRankCount()));
 
     s8 li8TestRank;
     if (static_cast<s32>(mi8ProgressionRank) ==
-        static_cast<s32>(GetProgressionData()->GetProgressionRankCount()))
+        static_cast<s32>(mpProgressionData->GetProgressionRankCount()))
     {
-        li8TestRank = static_cast<s8>(GetProgressionData()->GetProgressionRankCount() - 1u);
+        li8TestRank = static_cast<s8>(mpProgressionData->GetProgressionRankCount() - 1u);
     }
     else
     {
@@ -3862,11 +3859,8 @@ s8 ProgressionManager::CalculateRankFromMedalTotal(u32 luMedalTotal) const
 
     while (static_cast<s32>(li8TestRank) < static_cast<s32>(li8RankCount))
     {
-        const ProgressionRankData* lpcRankData =
-            GetProgressionData()->GetProgressionRankData(static_cast<u32>(static_cast<s32>(li8TestRank)));
-
         // `cmplw cr6, r24, r11` -- an UNSIGNED compare of the medal total against the u16 threshold.
-        if (luMedalTotal < static_cast<u32>(lpcRankData->GetMedalThresholdToNextRank()))
+        if (luMedalTotal < static_cast<u32>(mpProgressionData->GetProgressionRankData(static_cast<u32>(li8TestRank))->GetMedalThresholdToNextRank()))
         {
             break;
         }
@@ -4077,51 +4071,32 @@ void ProgressionManager::FixGameModeRanks()
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::UpdatePlayerMedals(GsmIO::GameActionQueue* lpGameActionQueue)
 {
-    const s8 li8TopRankIndex =
-        static_cast<s8>(GetProgressionData()->GetProgressionRankCount() - 1u);
+    GsmIO::UpdatePlayerMedalsAction lSendPlayerMedalAction;
+    u32 luTotalWinsForCurrentRank;
+    u32 luRankWin;
+    u32 luNonRankWin;
+    u32 luSpecialEventsWonBefore;
+    s32 liWinsForNextRank;
+    s8 li8TestRank;
+    const s8 liTopRankIndex = static_cast<s8>(static_cast<s8>(mpProgressionData->GetProgressionRankCount()) - 1);
 
-    u32 luRankWin                = 0;
-    u32 luNonRankWin             = 0;
-    u32 luSpecialEventsWonBefore = 0;
     mProfile.GetTotalWinCount(luRankWin, luNonRankWin, luSpecialEventsWonBefore);
+    luTotalWinsForCurrentRank = mi8ProgressionRank == liTopRankIndex
+        ? luRankWin + luSpecialEventsWonBefore : luRankWin;
+    li8TestRank = static_cast<s32>(mi8ProgressionRank) == static_cast<s32>(mpProgressionData->GetProgressionRankCount())
+        ? mi8ProgressionRank : CalculateRankFromMedalTotal(luTotalWinsForCurrentRank);
 
-    u32 luTotalWinsForCurrentRank =
-        (static_cast<s32>(mi8ProgressionRank) == static_cast<s32>(li8TopRankIndex))
-            ? (luRankWin + luSpecialEventsWonBefore)
-            : luRankWin;
-
-    // The default is the cached byte itself (`lbz r4, 0(r30)` before the branch): a player whose
-    // rank has already run off the end of the table is not re-derived from medals.
-    s8 li8TestRank = mi8ProgressionRank;
-    if (static_cast<s32>(mi8ProgressionRank) !=
-        static_cast<s32>(GetProgressionData()->GetProgressionRankCount()))
+    if (li8TestRank > mi8ProgressionRank)
     {
-        li8TestRank = CalculateRankFromMedalTotal(luTotalWinsForCurrentRank);
-    }
-
-    if (static_cast<s32>(li8TestRank) > static_cast<s32>(mi8ProgressionRank))
-    {
-        bool lbProgressionAlreadyComplete =
-            (static_cast<s32>(mi8ProgressionRank) > static_cast<s32>(li8TopRankIndex));
-
-        if (!lbProgressionAlreadyComplete)
+        if (mi8ProgressionRank <= liTopRankIndex)
         {
             UnlockToProgressionRank(li8TestRank, lpGameActionQueue);
-
-            // The unlock ran ClearMedalsOnRankUp, so every tally below has to be re-counted.
             mProfile.GetTotalWinCount(luRankWin, luNonRankWin, luSpecialEventsWonBefore);
-            luTotalWinsForCurrentRank =
-                (static_cast<s32>(mi8ProgressionRank) == static_cast<s32>(li8TopRankIndex))
-                    ? (luRankWin + luSpecialEventsWonBefore)
-                    : luRankWin;
-
-            lbProgressionAlreadyComplete =
-                (static_cast<s32>(mi8ProgressionRank) > static_cast<s32>(li8TopRankIndex));
+            luTotalWinsForCurrentRank = mi8ProgressionRank == liTopRankIndex
+                ? luRankWin + luSpecialEventsWonBefore : luRankWin;
         }
 
-        if (lbProgressionAlreadyComplete &&
-            (CgsDev::Message::gxMessageFilterFlags & 1) != 0 &&
-            CgsDev::Log::gpDebugPrint != 0)
+        if (mi8ProgressionRank > liTopRankIndex && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint
                 << "***********************************!\n"
@@ -4132,43 +4107,28 @@ void ProgressionManager::UpdatePlayerMedals(GsmIO::GameActionQueue* lpGameAction
 
     OnTrophyUnlock(KI_TROPHY_TYPE_MEDAL_TOTAL);
 
-    // `cmplwi cr6, r11, 0x80 / blt` -- an UNSIGNED compare of the raw byte, i.e. "the signed byte
-    // is not negative". The console fires this AFTER the unlock above, which is exactly why it
-    // does not trip on the -2 boot seed.
-    if (static_cast<u8>(mi8ProgressionRank) >= 0x80u)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mi8CurrentProgressionRank >= 0", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 723));
-        CgsDev::Assert::EndAssert();
-    }
+    lSendPlayerMedalAction.mi16TotalWins = static_cast<s16>(luRankWin);
+    lSendPlayerMedalAction.mi16Field02 = static_cast<s16>(luNonRankWin);
+    lSendPlayerMedalAction.mi16Field04 = static_cast<s16>(luSpecialEventsWonBefore);
+    CGS_ASSERT_AT(mi8ProgressionRank >= 0, "mi8CurrentProgressionRank >= 0", KAC_PROGMGR_FILE, 723);
 
-    s16 li16WinsForNextRank;
-    if (static_cast<s32>(mi8ProgressionRank) ==
-        static_cast<s32>(GetProgressionData()->GetProgressionRankCount()))
+    if (static_cast<s32>(mi8ProgressionRank) != static_cast<s32>(mpProgressionData->GetProgressionRankCount()))
     {
-        li16WinsForNextRank = -1;                                       // `li r11, -1`
+        liWinsForNextRank = static_cast<s32>(GetTotalWinsForNextRank() - luTotalWinsForCurrentRank);
+        if (liWinsForNextRank < 0)
+        {
+            liWinsForNextRank = 0;
+        }
     }
     else
     {
-        const s32 liWinsForNextRank =
-            static_cast<s32>(GetTotalWinsForNextRank()) - static_cast<s32>(luTotalWinsForCurrentRank);
-        li16WinsForNextRank = static_cast<s16>((liWinsForNextRank < 0) ? 0 : liWinsForNextRank);
+        liWinsForNextRank = -1;
     }
-
-    GsmIO::UpdatePlayerMedalsAction lSendPlayerMedalAction;
-    lSendPlayerMedalAction.mi16TotalWins      = static_cast<s16>(luRankWin);                // +0x00
-    lSendPlayerMedalAction.mi16Field02        = static_cast<s16>(luNonRankWin);             // +0x02
-    lSendPlayerMedalAction.mi16Field04        = static_cast<s16>(luSpecialEventsWonBefore); // +0x04
-    lSendPlayerMedalAction.mi16WinsToNextRank = li16WinsForNextRank;                        // +0x06
-
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSendPlayerMedalAction),
-                                GsmIO::E_ACTION_UPDATE_PLAYER_MEDALS,
-                                static_cast<s32>(sizeof(lSendPlayerMedalAction)));   // li r5,0xC8 ; li r6,8
+    lSendPlayerMedalAction.mi16WinsToNextRank = static_cast<s16>(liWinsForNextRank);
+    lpGameActionQueue->AddGameAction(lSendPlayerMedalAction);
 
     CheckForSpecialCarUnlocks();
-
-    mbPlayerMedalsUpdateRequired = false;                               // stbx 0 -> +0x20973
-
+    mbPlayerMedalsUpdateRequired = false;
 }
 
 // --------------------------------------------------------------------------------------------

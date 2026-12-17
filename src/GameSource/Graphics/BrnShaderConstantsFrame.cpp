@@ -13,13 +13,6 @@ void BrnShaderConstantsFrame::Construct()
 {
     mViewProjection.SetIdentity();
     mViewPosition.SetZero();
-    mCameraTransform.SetIdentity();
-
-    for (s32 liCount = 0; liCount < BrnGraphics::E_FACE_NUM; ++liCount)
-    {
-        maEnvMapViewProjectionMatrices[liCount].SetIdentity();
-    }
-
     mEnvMapViewPosition.SetZero();
     mKeyLightDirection.SetZero();
     mKeyLightColour.SetZero();
@@ -30,18 +23,17 @@ void BrnShaderConstantsFrame::Construct()
     mCloudLayerDensity.SetZero();
     mCloudLayerInvFeather.SetZero();
     mCloudLayerOpacity.SetZero();
+
+    // DecFIGS :52 and ARTIST 0x823F7544–0x823F7618 initialise the six environment matrices.
+    for (s32 liCount = 0; liCount < BrnGraphics::E_FACE_NUM; ++liCount)
+    {
+        maEnvMapViewProjectionMatrices[liCount].SetIdentity();
+    }
+
     mTopColourDrk.SetZero();
     mHorColourPow.SetZero();
     mSunColourPow.SetZero();
     mHorBleedSclPow.SetZero();
-    mFogScattering.SetZero();
-    mUnbiasedKeyLightDirection.SetZero();
-
-    mfCloudDistanceCurve = 0.0f;
-    mGameTime = 0.0f;
-    // FLAG: ARTIST 0x823F7478 stores flt_82001C98 (== 1.0) to mfWhiteLevel (this+0x318),
-    // then 0 to mbLockedForWriting (this+0x31C). DecFIGS 0x352004 confirms *(this+792)=1.0.
-    // (Was 0.0f.) White level is a multiplier; 0.0f would black out everything.
     mfWhiteLevel = 1.0f;
     mbLockedForWriting = false;
 }

@@ -380,7 +380,8 @@ namespace CgsSceneManager
 
         // @ 0x828CA9D0 (DWARF CgsLooseOctree.cpp:1841) -- one node of the synchronous frustum walk.
         void FrustumTestRecursive(u16 luNodeIndex, SpatialPartition::FrustumTestRecursiveFuncParams* lpParams);
-        void FrustumTestVpRecursive(u16 lu16NodeIndex, FrustumTestParams* lpParams);   // @0x828BDC38
+        void FrustumTestVpRecursive(u16 luNodeIndex, SpatialPartition::FrustumTestVpRecursiveFuncParams* lpParams);   // @0x828BDC38
+        IntersectionResult NodeInsideFrustumVp(LooseOctreeNode* lpNode, const Matrix44& lViewProjection) const;  // 0x828B19E8
         void TrivialAcceptRecursive(u16 lu16NodeIndex, u32 lxEntityTypeFlags,
                                     CoarseQueryResultBuffer<16384>* lpResultBufferOut) const;   // @0x828B1B50 (DWARF cpp:2340)
         // The leaf accept loop over one node's entity chain. The console inlines it into

@@ -30,6 +30,7 @@
 #include "SDKs/XboxMath/XMVectorSinCos.h"  // XboxMath::XMVectorSinCos (inlined in SLerp @0x82216BB8), the arc
 #include "rw/math/vpu/types.h"             // rw::math::vpu::Matrix44Affine / Vector3
 #include "rw/math/vpu/vector3_operation.h" // Vector3 operator+/-, Mult, Lerp
+#include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"
 
 namespace rw
 {
@@ -1133,37 +1134,47 @@ namespace vpu
             lrOutAxis = QueryRotateDegenerateUnitAxis(lrMatrix);
         }
     }
-    // ARTIST 8223D7D0 and 8223F610: quaternion-to-affine SDK expansion.
-    inline Matrix44Affine Matrix44AffineFromQuaternion(const Quaternion& lrQuat)
+    // DecFIGS matrix44affine_operation_inline.h:535-541. ARTIST 8223D7D0, 8223F610
+    // and 822BB944 use gSqrt2s and the same three row permutation controls.
+    __forceinline Matrix44Affine Matrix44AffineFromQuaternion(const Quaternion& q)
     {
-        const float lfXX = lrQuat.mV.x * lrQuat.mV.x;
-        const float lfYY = lrQuat.mV.y * lrQuat.mV.y;
-        const float lfZZ = lrQuat.mV.z * lrQuat.mV.z;
-        const float lfXY = lrQuat.mV.x * lrQuat.mV.y;
-        const float lfXZ = lrQuat.mV.x * lrQuat.mV.z;
-        const float lfYZ = lrQuat.mV.y * lrQuat.mV.z;
-        const float lfWX = lrQuat.mV.w * lrQuat.mV.x;
-        const float lfWY = lrQuat.mV.w * lrQuat.mV.y;
-        const float lfWZ = lrQuat.mV.w * lrQuat.mV.z;
-
-        Matrix44Affine lResult;
-        const VectorIntrinsic lXAxisIntrinsic = { 1.0f - 2.0f * (lfYY + lfZZ),
-                                               2.0f * (lfXY + lfWZ),
-                                               2.0f * (lfXZ - lfWY), 0.0f }; const Vector3 lXAxis(lXAxisIntrinsic);
-        lResult.xAxis = lXAxis;
-        const VectorIntrinsic lYAxisIntrinsic = {        2.0f * (lfXY - lfWZ),
-                                        1.0f - 2.0f * (lfXX + lfZZ),
-                                               2.0f * (lfYZ + lfWX), 0.0f }; const Vector3 lYAxis(lYAxisIntrinsic);
-        lResult.yAxis = lYAxis;
-        const VectorIntrinsic lZAxisIntrinsic = {        2.0f * (lfXZ + lfWY),
-                                               2.0f * (lfYZ - lfWX),
-                                        1.0f - 2.0f * (lfXX + lfYY), 0.0f }; const Vector3 lZAxis(lZAxisIntrinsic);
-        lResult.zAxis = lZAxis;
-        // The SDK leaves the translation row ZERO (the console's `vspltisw 0`); ::Update
-        // overwrites it with the sampled take position before it composes.
-        const VectorIntrinsic lWAxisIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lWAxis(lWAxisIntrinsic);
-        lResult.wAxis = lWAxis;
-        return lResult;
+        // DWARF :537-539 declares the rows, then one :541 macro block whose three
+        // inner blocks each hold `result` (the vperm) and `permuteControl` (the lane insert;
+        // the Xenon insert is the vrlimi128, ARTIST 0x826535BC..0x826535D0).
+        VectorIntrinsic x;
+        VectorIntrinsic y;
+        VectorIntrinsic z;
+        {
+            const VectorIntrinsic sqrt2s = detail::gSqrt2s;
+            const VectorIntrinsic scaled_q = __vmulfp(sqrt2s, q.mV);
+            const VectorIntrinsic halves = __vcfsx(__vspltisw(1), 1);
+            const VectorIntrinsic neg_qq = __vnmsubfp(scaled_q, scaled_q, halves);
+            const VectorIntrinsic scaled_q_yzx = __vpermwi(scaled_q, 0x60);
+            const VectorIntrinsic xy_yz_zx = __vmulfp(scaled_q, scaled_q_yzx);
+            const VectorIntrinsic scaled_q_zxy = __vpermwi(scaled_q, 0x84);
+            const VectorIntrinsic scaled_q_w = __vspltw(scaled_q, 3);
+            const VectorIntrinsic wz_wx_wy = __vmulfp(scaled_q_w, scaled_q_zxy);
+            const VectorIntrinsic addVec = __vaddfp(xy_yz_zx, wz_wx_wy);
+            const VectorIntrinsic subVec = __vsubfp(xy_yz_zx, wz_wx_wy);
+            const VectorIntrinsic neg_yy_zz_xx = __vpermwi(neg_qq, 0x60);
+            const VectorIntrinsic diagonalValues = __vaddfp(neg_qq, neg_yy_zz_xx);
+            {
+                const VectorIntrinsic result = __vperm(diagonalValues, addVec,
+                    __lvx(detail::VectorPermuteConstant<1, 4, 0, 0>::value, 0));
+                x = __vrlimi(result, subVec, 2, 0);
+            }
+            {
+                const VectorIntrinsic result = __vperm(subVec, diagonalValues,
+                    __lvx(detail::VectorPermuteConstant<0, 6, 0, 0>::value, 0));
+                y = __vrlimi(result, addVec, 2, 3);
+            }
+            {
+                const VectorIntrinsic result = __vperm(addVec, subVec,
+                    __lvx(detail::VectorPermuteConstant<2, 5, 0, 0>::value, 0));
+                z = __vrlimi(result, diagonalValues, 2, 2);
+            }
+        }
+        return Matrix44Affine(x, y, z, __vspltisw(0));
     }
 
 }

@@ -78,38 +78,25 @@ namespace BrnVehicle
     CgsResource::ResourceDescriptor
     GraphicsSpecResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const GraphicsSpec* lpSpec = static_cast<const GraphicsSpec*>(lpResource);
+        const GraphicsSpec* lpData = static_cast<const GraphicsSpec*>(lpResource);
+        u32 luSize = AlignUp16(AlignUp16(sizeof(GraphicsSpec)) + sizeof(u32) * lpData->muPartsCount);
+        luSize = AlignUp16(luSize + sizeof(ShatteredGlassPart) * lpData->muShatteredGlassPartsCount);
+        luSize = AlignUp16(luSize + sizeof(rw::math::vpu::Matrix44Affine) * lpData->muPartsCount);
+        luSize = AlignUp16(luSize + sizeof(u8) * lpData->muPartsCount);
+        luSize = AlignUp16(luSize + sizeof(u8) * lpData->muPartsCount);
+        luSize = AlignUp16(luSize + sizeof(u32) * lpData->muPartsCount);
 
-        const u32 luCount = static_cast<u32>(lpSpec->muPartsCount);   // v3 (a3[1])
-
-        u32 luSize = (4u * luCount + 0x3Fu) & ~0xFu;             // (4*v3 + 63) & ~0xF
-        luSize = AlignUp16(luSize + 12u * lpSpec->muShatteredGlassPartsCount);     // + 12*a3[3]
-        luSize = AlignUp16(luSize + (luCount << 6));             // + (v3 << 6)
-        luSize = AlignUp16(luSize + luCount);                    // + v3
-        luSize = AlignUp16(luSize + luCount);                    // + v3
-        luSize = AlignUp16(luSize + 4u * luCount);               // + 4*v3
-
-        if (luCount != 0u)
+        for (u32 lBodypartIndex = 0; lBodypartIndex < lpData->muPartsCount; ++lBodypartIndex)
         {
-            const u8* lpBytes = PointerFromU32<u8>(lpSpec->mpNumRigidBodiesForPart);   // a3[7]
-            for (u32 luEntry = 0; luEntry < luCount; ++luEntry)
+            if (lpData->mpNumRigidBodiesForPart != 0 && lpData->GetNumRigidBodiesForPart()[lBodypartIndex] != 0)
             {
-                if (lpBytes != 0 && lpBytes[luEntry] != 0u)
-                    luSize += static_cast<u32>(lpBytes[luEntry]) << 6;  // byte << 6
+                luSize += sizeof(rw::math::vpu::Matrix44Affine)
+                    * lpData->GetNumRigidBodiesForPart()[lBodypartIndex];
             }
         }
 
-        luSize = AlignUp16(luSize);                              // final (s + 15) & ~0xF
-
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;  // entry0 size
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 0x10u;   // entry0 align
-        for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-        {
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-        }
-        return lDescriptor;
+        luSize = AlignUp16(luSize);
+        return CgsResource::ResourceDescriptor(luSize, 16);
     }
 
     // FixUp @ 0x8267E3E8. Validate version, then add the load-base delta to each

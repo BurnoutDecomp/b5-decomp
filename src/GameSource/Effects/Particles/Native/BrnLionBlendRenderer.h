@@ -94,6 +94,8 @@ namespace renderengine
     class TextureState;
 }
 
+namespace BrnParticle { class LionParticleRender; }
+
 namespace BrnGraphics
 {
     // ⭐⭐ SETTLED 2026-09-05, AND IT WAS NOT THE CONTRADICTION TWO WAVES PARKED IT AS.
@@ -240,6 +242,9 @@ namespace BrnGraphics
         rw::math::vpu::Matrix44       mViewProjection;    // console +0x1A0
 
         friend struct LionBlendRendererLayoutCheck;
+        // DecFIGS :140 keeps the renderer private. ARTIST 0x82289584–0x822895B8
+        // uses the retained member for BeginRendering and both ImRendererBase calls.
+        friend class BrnParticle::LionParticleRender;
     };
 
     // ---- LAYOUT WITNESS ---------------------------------------------------------------------

@@ -515,27 +515,19 @@ namespace BrnProgression
 
     // X360 0x8237E690. Rank indexes start at one and stop before rank-1; each missing authored
     // free car is added as a gift and receives the console's 0.85 unlock deformation.
-    void ProgressionDebugComponent::UnlockGiftCarsUpToRank(s32 liRank)
+    void ProgressionDebugComponent::UnlockGiftCarsUpToRank(s32 liTargetRank)
     {
-        const s32 liLastRankExclusive = liRank - 1;
-        if (liLastRankExclusive <= 1)
+        for (s32 liCurrentRank = 1; liCurrentRank < liTargetRank - 1; ++liCurrentRank)
         {
-            return;
-        }
+            const CgsID lCarUnlockID = mpProgressionManager->mpProgressionData
+                ->GetProgressionRankData(static_cast<u32>(liCurrentRank))->GetFreeCarForRankUpID();
 
-        for (s32 liRankIndex = 1; liRankIndex < liLastRankExclusive; ++liRankIndex)
-        {
-            const ProgressionData* lpProgressionData =
-                GetLoadedProgressionData(mpProgressionManager->mpProgressionData);
-            const ProgressionRankData* lpRankData =
-                lpProgressionData->GetProgressionRankData(static_cast<u32>(liRankIndex));
-            const CgsID lGiftCarId = lpRankData->GetFreeCarForRankUpID();
-
-            if (mpProgressionManager->mProfile.FindCar(lGiftCarId) == 0)
+            if (mpProgressionManager->mProfile.FindCar(lCarUnlockID) == NULL)
             {
                 CarData* lpCarData = mpProgressionManager->AddCar(
-                    lGiftCarId, CarData::E_UNLOCK_TYPE_GIFT);
-                lpCarData->SetUnlockDeformationAmount(0.85f);
+                    lCarUnlockID, CarData::E_UNLOCK_TYPE_GIFT);
+                lpCarData->SetUnlockDeformationAmount(
+                    ProgressionManager::KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT); // ARTIST 0x82029BB8.
             }
         }
     }

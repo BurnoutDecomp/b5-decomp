@@ -26,17 +26,8 @@ uint32_t GraphicsSpecResourceType::GetTypeID() const
 CgsResource::ResourceDescriptor
 GraphicsSpecResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
 {
-    (void)lpResource;
-
-    CgsResource::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size      = 0x0Cu;  // entry0 m_size @result+0 (back_chain+0 = 0xC)
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 0x10u;  // entry0 m_alignment @result+4 (back_chain+4 = 0x10)
-    for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-    {
-        lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-        lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-    }
-    return lDescriptor;
+    const u32 luSize = sizeof(GraphicsSpec); // ARTIST 0x8267D478.
+    return CgsResource::ResourceDescriptor(luSize, 16);
 }
 
 // FixUp @ 0x82678CF0. The X360 signature is FixUp(this, lpResource); the

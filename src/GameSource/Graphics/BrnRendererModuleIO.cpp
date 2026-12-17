@@ -30,25 +30,25 @@ namespace RendererIO
     {
         CgsModule::IOBuffer::Construct();
 
-        mpDispatchFrame                = 0;
-        mpIm2dRenderBuffer             = 0;
-        mpIm3dRenderBuffer             = 0;
-        mpIm3dRenderBufferUntex        = 0;
-        mpIm3dDebugRenderBuffer        = 0;   // X360 stores this + the Im2d debug ptr last
-        mpIm2dDebugRenderBuffer        = 0;
+        mpDispatchFrame = 0;
+        mpIm2dRenderBuffer = 0;
+        mpIm3dRenderBuffer = 0;
+        mpIm3dRenderBufferUntex = 0;
         mpIm3dRenderBufferRacePosition = 0;
-        mpIm3dRenderBufferMenusAndHud  = 0;
-        mpBaseEffectsFrame             = 0;
+        mpIm3dRenderBufferMenusAndHud = 0;
+        mpReusableLoadingScreenAllocator = 0;
+        mpBaseEffectsFrame = 0;
 
-        for (u32 lu = 0; lu < 4; ++lu)
-            mapWorldEffectsFrames[lu] = 0;
-        for (u32 lu = 0; lu < 2; ++lu)
-            mapFXEventsEffectsFrames[lu] = 0;
+        for (u8 lu8Slot = 0; lu8Slot < 4; ++lu8Slot)
+            mapWorldEffectsFrames[lu8Slot] = 0;
+        for (u8 lu8Slot = 0; lu8Slot < 2; ++lu8Slot)
+            mapFXEventsEffectsFrames[lu8Slot] = 0;
 
-        mpShaderConstantsFrame      = 0;
-        mpBlobbyShadowBuffer        = 0;
-        mpCoronaSubmissionInteface  = 0;
-        mpReusableLoadingScreenAllocator = 0;  // ARTIST 0x824001D0: this+0x1E4
+        mpBlobbyShadowBuffer = 0;
+        mpCoronaSubmissionInteface = 0;
+        mpShaderConstantsFrame = 0;
+        mpIm3dDebugRenderBuffer = 0;
+        mpIm2dDebugRenderBuffer = 0;
     }
 }
 

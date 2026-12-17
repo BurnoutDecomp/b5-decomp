@@ -143,6 +143,28 @@ namespace CgsSceneManager
         // +0x08, transform +0x0C) and VolumeTestRecursive @0x828BDE28 hands the octree's volume query the
         // block's own address as its one-entry input-volume array (`stw r28, 0(r11)`) and &mpTransform as
         // its one-entry matrix array (`addi r25, r28, 0xC`). Read by name only (pointers widen on the host).
+        // DecFIGS CgsSpatialPartition.h:161-167. ARTIST 0x828CA80C-0x828CA87C
+        // places the projection, flags, result pointer and frustum at +0x00, +0x40, +0x44 and +0x50.
+        struct CGS_ALIGN(16) FrustumTestVpRecursiveFuncParams
+        {
+            FrustumTestVpRecursiveFuncParams(const CgsGeometric::Frustum& lFrustum, u32 lx32EntityTypeFlags,
+                                             const Matrix44& lViewProjection,
+                                             CoarseQueryResultBuffer<16384>* lpResultBufferOut)
+                : mViewProjection(lViewProjection)
+            {
+                mpResultBufferOut = lpResultBufferOut;
+                mx32EntityTypeFlags = lx32EntityTypeFlags;
+                mFrustum = lFrustum;
+                muDebugInfo = 0;
+            }
+
+            Matrix44                        mViewProjection;
+            u32                             mx32EntityTypeFlags;
+            CoarseQueryResultBuffer<16384>* mpResultBufferOut;
+            CgsGeometric::Frustum           mFrustum;
+            u32                             muDebugInfo;
+        };
+
         struct VolumeTestRecursiveFuncParams
         {
             const rw::collision::Volume*           mpVolume;              // +0x00

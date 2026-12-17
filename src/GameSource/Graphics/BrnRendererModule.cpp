@@ -422,15 +422,20 @@ void BrnRendererModule::Construct(const BrnGame::BrnCpuMonitors& globalMonitors,
 // ARTIST823FBDE0: sample all five resource lanes before any conditional log output.
 void BrnRendererModule::MemoryUsage()
 {
-    const rw::Resource bases = mpGraphicsAllocator->GetLinearHeapBase();
-    const rw::ResourceDescriptor usage = mpGraphicsAllocator->GetCurrentUsage();
-    const rw::ResourceDescriptor capacity = mpGraphicsAllocator->GetCapacity();
-    const u32 mainStart = reinterpret_cast<u32>(bases.m_baseResources[0]);
-    const u32 physicalStart = reinterpret_cast<u32>(bases.m_baseResources[2]);
-    const u32 mainCapacity = capacity.m_baseResourceDescriptors[0].m_size;
-    const u32 physicalCapacity = capacity.m_baseResourceDescriptors[2].m_size;
-    const u32 mainUsage = usage.m_baseResourceDescriptors[0].m_size;
-    const u32 physicalUsage = usage.m_baseResourceDescriptors[2].m_size;
+    const rw::Resource lBase = mpGraphicsAllocator->GetLinearHeapBase();
+    const rw::ResourceDescriptor lUsage = mpGraphicsAllocator->GetCurrentUsage();
+    const rw::ResourceDescriptor lCapacity = mpGraphicsAllocator->GetCapacity();
+
+    // ARTIST 0x823FBE48 adds the capacity to the base pointer as an integer (add r27, r11, r28).
+    const u32 lu32MemoryAddressStart = reinterpret_cast<u32>(lBase.GetMemoryResource());
+    const u32 lu32MemoryAddressEnd = lu32MemoryAddressStart + lCapacity.GetSize();
+    const u32 lu32MemorySize = lu32MemoryAddressEnd - lu32MemoryAddressStart;
+    const u32 lu32MemoryUsage = lUsage.GetSize();
+    // ARTIST 0x823FBE54 does the same for the physical lane (add r20, r11, r21).
+    const u32 lu32LocalGraphicsStart = reinterpret_cast<u32>(lBase.GetPhysicalMemoryResource());
+    const u32 lu32LocalGraphicsEnd = lu32LocalGraphicsStart + lCapacity.m_baseResourceDescriptors[2].GetSize();
+    const u32 lu32LocalGraphicsSize = lu32LocalGraphicsEnd - lu32LocalGraphicsStart;
+    const u32 lu32LocalGraphicsUsage = lUsage.m_baseResourceDescriptors[2].GetSize();
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "===================================================\n";
@@ -439,45 +444,18 @@ void BrnRendererModule::MemoryUsage()
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "for XBox360\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
-    {
-        CgsDev::StrStreamBase* const stream = CgsDev::Log::gpDebugPrint;
-        *stream << "Main Memory start address ";
-        CgsDev::StrStreamBase* chain = &(*stream << mainStart);
-        *chain << " end address: ";
-        chain = &(*chain << (mainStart + mainCapacity));
-        *chain << "\n";
-    }
+        *CgsDev::Log::gpDebugPrint << "Main Memory start address " << lu32MemoryAddressStart
+            << " end address: " << lu32MemoryAddressEnd << "\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
-    {
-        CgsDev::StrStreamBase* const stream = CgsDev::Log::gpDebugPrint;
-        *stream << "Main Memory total usage ";
-        CgsDev::StrStreamBase* chain = &(*stream << mainUsage);
-        *chain << "b out of ";
-        chain = &(*chain << mainCapacity);
-        *chain << "b so ";
-        chain = &(*chain << (mainCapacity - mainUsage));
-        *chain << "b free\n";
-    }
+        *CgsDev::Log::gpDebugPrint << "Main Memory total usage " << lu32MemoryUsage
+            << "b out of " << lu32MemorySize << "b so " << lu32MemorySize - lu32MemoryUsage << "b free\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
-    {
-        CgsDev::StrStreamBase* const stream = CgsDev::Log::gpDebugPrint;
-        *stream << "Physical Memory start address ";
-        CgsDev::StrStreamBase* chain = &(*stream << physicalStart);
-        *chain << " end address: ";
-        chain = &(*chain << (physicalStart + physicalCapacity));
-        *chain << "\n";
-    }
+        *CgsDev::Log::gpDebugPrint << "Physical Memory start address " << lu32LocalGraphicsStart
+            << " end address: " << lu32LocalGraphicsEnd << "\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
-    {
-        CgsDev::StrStreamBase* const stream = CgsDev::Log::gpDebugPrint;
-        *stream << "Physical Memory total usage ";
-        CgsDev::StrStreamBase* chain = &(*stream << physicalUsage);
-        *chain << "b out of ";
-        chain = &(*chain << physicalCapacity);
-        *chain << "b so ";
-        chain = &(*chain << (physicalCapacity - physicalUsage));
-        *chain << "b free\n";
-    }
+        *CgsDev::Log::gpDebugPrint << "Physical Memory total usage " << lu32LocalGraphicsUsage
+            << "b out of " << lu32LocalGraphicsSize << "b so "
+            << lu32LocalGraphicsSize - lu32LocalGraphicsUsage << "b free\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "======================================================\n";
 }
@@ -1474,12 +1452,13 @@ void BrnRendererModule::RenderAssert(const CgsDev::Assert::AssertData* lpAssert)
 // ARTIST 0x823F6690: clear the texture, vertex-stream and index bindings.
 void BrnRendererModule::ClearGraphicsContext()
 {
-    D3DDevice* const device = gpD3DDevice;
-    for (u32 sampler = 0; sampler < 16; ++sampler)
-        D3DDevice_SetTexture(device, sampler, 0, 0x80000000ULL >> sampler);
-    for (u32 stream = 0; stream < 5; ++stream)
-        D3DDevice_SetStreamSource(device, stream, 0, 0, 0, 1ULL << (stream / 3));
-    D3DDevice_SetIndices(device, 0);
+    D3DDevice* const lpDevice = gpD3DDevice;
+    // ARTIST 0x823F66B0–0x823F6708 inlines the XDK's fetch-constant masks.
+    for (s32 liSampler = 0; liSampler < 16; ++liSampler)
+        lpDevice->SetTexture(liSampler, 0);
+    for (s32 liStream = 0; liStream < 5; ++liStream)
+        lpDevice->SetStreamSource(liStream, 0, 0, 0);
+    lpDevice->SetIndices(0);
 }
 
 // ARTIST 8240BFA8.

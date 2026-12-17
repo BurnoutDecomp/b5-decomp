@@ -413,8 +413,9 @@ void RaceCarStreamer::Destruct()
     {
         maGraphicsResources[liActiveRaceCar]      = CgsResource::NULLResourcePtr;
         maPhysicsResources[liActiveRaceCar]       = CgsResource::NULLResourcePtr;
-        mabAudioLoaded[liActiveRaceCar]           = false;
+        mabAttribsLoaded[liActiveRaceCar]         = false;
         maWheelGraphicsResources[liActiveRaceCar] = CgsResource::NULLResourcePtr;
+        mabAudioLoaded[liActiveRaceCar]           = false;
     }
 }
 

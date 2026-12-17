@@ -308,36 +308,19 @@ namespace
 // ---- Construct @0x824008C0 (DWARF BrnEffectsArbitrator.cpp:87) -----------------------
 void EffectsArbitrator::Construct(rw::IResourceAllocator* lpAllocator)
 {
-    for (u32 luLayer = 0; luLayer < E_EFLAYER_CNT; ++luLayer)
+    for (u8 lu8Layer = 0; lu8Layer < E_EFLAYER_CNT; ++lu8Layer)
     {
-        const u32 luSlots = kau8SlotsPerEffectsLayer[luLayer];
+        // DecFIGS :91 names the allocation wrapper. ARTIST 0x824008F0–0x8240094C
+        // inlines its five-lane descriptor and stores the lane-zero allocation.
+        mapaEffectsFrames[lu8Layer] = static_cast<EffectsFramePair*>(
+            lpAllocator->AllocateMemoryResource(sizeof(EffectsFramePair) *
+                                                kau8SlotsPerEffectsLayer[lu8Layer], 16, 0));
 
-        // Carve this layer's frame array (one pair per slot) from the resource
-        // allocator. The X360 built a five-entry descriptor whose first entry is
-        // {992*slots, align 16} (`mulli r11, r11, 0x3E0` @0x82400920, `li r11, 0x10`
-        // @0x824008CC) and whose remaining four were the inert {0, 1} (the eight
-        // `stw r25/r24` pairs @0x824008F8..0x8240092C); the PC DoAllocate is modelled on
-        // the four-entry rw::ResourceDescriptor (the trailing fifth X360 entry is inert),
-        // matching the CgsResource::Type::new path.
-        rw::ResourceDescriptor lDescriptor;
-        for (u32 luEntry = 0; luEntry < rw::KU_RESOURCE_LANE_COUNT; ++luEntry)
+        for (u8 lu8Slot = 0; lu8Slot < kau8SlotsPerEffectsLayer[lu8Layer]; ++lu8Slot)
         {
-            lDescriptor.m_baseResourceDescriptors[luEntry].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[luEntry].m_alignment = 1;
-        }
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = KU_PAIR_SIZE_BYTES * luSlots;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-
-        rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, 0);
-        mapaEffectsFrames[luLayer] = static_cast<EffectsFramePair*>(lResource.m_baseResources[0]);
-
-        // Construct both sub-frames of every slot in the carved array
-        // (@0x82400960-0x8240098C: BrnEffectsFrame::Construct on the pair base, then on
-        // base + 0x1F0).
-        for (u32 luSlot = 0; luSlot < luSlots; ++luSlot)
-        {
-            mapaEffectsFrames[luLayer][luSlot][0].Construct();
-            mapaEffectsFrames[luLayer][luSlot][1].Construct();
+            EffectsFramePair& lEffectFrames = mapaEffectsFrames[lu8Layer][lu8Slot];
+            lEffectFrames[0].Construct();
+            lEffectFrames[1].Construct();
         }
     }
 
@@ -379,18 +362,15 @@ void EffectsArbitrator::EndOfFrame()
     // becomes the new external (next frame's write target).
     // `lbz r11, 0xD(r30)` / `subfic r10, r10, 1` / `stb r11, 0xC(r30)` / `stb r10, 0xD(r30)`
     // @0x823F77DC-0x823F77F4.
-    const u8 lu8OldExternal = mu8EffectsFrameExternal;
-    mu8EffectsFrameInternal = lu8OldExternal;
-    mu8EffectsFrameExternal = static_cast<u8>(1 - lu8OldExternal);
+    mu8EffectsFrameInternal = mu8EffectsFrameExternal;
+    mu8EffectsFrameExternal = 1 - mu8EffectsFrameExternal;
 
-    // Reset every slot's new-external sub-frame ready for next frame's writes. The console
-    // re-reads mu8EffectsFrameExternal inside the loop (`lbz r9, 0xD(r30)` @0x823F780C).
-    for (u32 luLayer = 0; luLayer < E_EFLAYER_CNT; ++luLayer)
+    // ARTIST 0x823F780C and 0x823F782C reload the external index and slot count after each call.
+    for (u8 lu8Layer = 0; lu8Layer < E_EFLAYER_CNT; ++lu8Layer)
     {
-        const u32 luSlots = kau8SlotsPerEffectsLayer[luLayer];
-        for (u32 luSlot = 0; luSlot < luSlots; ++luSlot)
+        for (u8 lu8Slot = 0; lu8Slot < kau8SlotsPerEffectsLayer[lu8Layer]; ++lu8Slot)
         {
-            mapaEffectsFrames[luLayer][luSlot][mu8EffectsFrameExternal].Construct();
+            mapaEffectsFrames[lu8Layer][lu8Slot][mu8EffectsFrameExternal].Construct();
         }
     }
 }

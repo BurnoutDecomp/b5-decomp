@@ -61,41 +61,30 @@ void BurstAccumulator::Construct(f32 lfMinBurstSize, f32 lfMaxBurstSize, f32 lfB
 //     `static_cast<s32>` returned 0x80000000 and every caller would have spawned 2^31 sparks.
 //     The remainder subtracts that count as `lwz` left it, zero-extended into the `fcfid`.
 // The random draw is CgsNumeric::Random::RandomFloat() inlined (0x8227ECC4..0x8227ED24).
-u32 BurstAccumulator::Update(f32 lfBurstSize, f32 lfTime, CgsNumeric::Random& lrRandom)
+u32 BurstAccumulator::Update(f32 lfNumSparksToAdd, f32 lfCurrentTime, CgsNumeric::Random& lRandom)
 {
-    mfCurrentBurstSize = lfBurstSize + mfCurrentBurstSize;
-    if (!(lfTime < mfBurstTimeThreshold))
+    mfCurrentBurstSize = lfNumSparksToAdd + mfCurrentBurstSize;
+    if (!(lfCurrentTime < mfBurstTimeThreshold))
     {
         mfCurrentBurstSize = mfMaxBurstSize;
     }
 
-    if (mfCurrentBurstSize < mfBurstSizeThreshold)
+    if (!(mfCurrentBurstSize < mfBurstSizeThreshold))
     {
-        return 0u;
+        const f32 lfRandom = lRandom.RandomFloat();
+        mfBurstTimeThreshold = mfBurstTimeout + lfCurrentTime;
+
+        // ARTIST 0x8227ED44–0x8227ED4C uses the low word of the Xenon conversion.
+        u32 luBurstSize;
+        __stfiwx(__fctidz(mfCurrentBurstSize), 0, &luBurstSize);
+
+        mfBurstSizeThreshold = (mfMaxBurstSize - mfMinBurstSize) * lfRandom * lfRandom
+            + mfMinBurstSize;
+        mfCurrentBurstSize -= static_cast<f32>(luBurstSize);
+        return luBurstSize;
     }
 
-    const f32 lfRandom = lrRandom.RandomFloat();
-    const f32 lfRange  = mfMaxBurstSize - mfMinBurstSize;
-
-    mfBurstTimeThreshold = mfBurstTimeout + lfTime;
-
-    // fctidz: truncate toward zero into a doubleword, saturating; NaN -> 0x8000000000000000.
-    const f64 lfSize = static_cast<f64>(mfCurrentBurstSize);
-    s64 liTruncated;
-    if (lfSize != lfSize)
-        liTruncated = static_cast<s64>(0x8000000000000000ULL);
-    else if (lfSize >= 9223372036854775808.0)
-        liTruncated = static_cast<s64>(0x7FFFFFFFFFFFFFFFULL);
-    else if (lfSize < -9223372036854775808.0)
-        liTruncated = static_cast<s64>(0x8000000000000000ULL);
-    else
-        liTruncated = static_cast<s64>(lfSize);
-    const u32 luBurstCount = static_cast<u32>(static_cast<u64>(liTruncated));   // stfiwx: the low word
-
-    mfBurstSizeThreshold = BrnParticleMath::ScalarMultiplyAdd(lfRange * lfRandom, lfRandom, mfMinBurstSize);
-    mfCurrentBurstSize   = mfCurrentBurstSize - static_cast<f32>(static_cast<f64>(luBurstCount));
-
-    return luBurstCount;
+    return 0;
 }
 
 // =============================================================================

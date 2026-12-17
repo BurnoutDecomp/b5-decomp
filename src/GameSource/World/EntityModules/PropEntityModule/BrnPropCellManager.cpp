@@ -830,23 +830,14 @@ namespace BrnWorld
     // inside the prop-slot fetch, once inside the part-index fetch); reproduced in order.
     PropPartEntityInstance* PropCellManager::GetPart(PropEntityID lEntityId)
     {
-        CGS_ASSERT(lEntityId.GetOwner() == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");                     // BrnPropEntityID.h:278
-
-        const u32 luEntityIndex = lEntityId.GetEntityIndex();
-        CGS_ASSERT_AT(luEntityIndex < KU_MAX_LOADED_PROP_INSTANCES_PROPCELLMANAGER,
+        CGS_ASSERT_AT(lEntityId.GetEntityIndex() < KU_MAX_LOADED_PROP_INSTANCES_PROPCELLMANAGER,
                    "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 573); // :573
 
-        CGS_ASSERT(lEntityId.GetOwner() == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");                     // BrnPropEntityID.h:278
-
-        const u16 lu16FirstPart = mpaProps[luEntityIndex].mu16PartsIndex;           // prop slot field @72
-
-        CGS_ASSERT(lEntityId.GetOwner() == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");                     // BrnPropEntityID.h:278
-
-        const u16 lu16PartSlot = static_cast<u16>(lEntityId.GetPartIndex() + lu16FirstPart - 1);
-        return &mpaPropParts[lu16PartSlot];
+        const PropEntityInstance* lpParentProp = &mpaProps[lEntityId.GetEntityIndex()];
+        u16 luPartIndex = lpParentProp->mu16PartsIndex;
+        luPartIndex += lEntityId.GetPartIndex() - 1;
+        PropPartEntityInstance* lpPart = &mpaPropParts[luPartIndex];
+        return lpPart;
     }
 
     // @ 0x822A4130. Linear scan of the loaded-cell registry for lCellId.

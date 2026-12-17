@@ -44,7 +44,6 @@ namespace
     const f32 KF_MPH_TO_METRES_PER_SECOND_NEARMISSTAILGATE = 0.44704f;
 
     // An ordinary rodata zero: a crashing player loses the chain timeout outright.
-    const f32 KF_NEAR_MISS_TIMEOUT_WHEN_CRASHING = 0.0f;
 
 
 }
@@ -192,56 +191,33 @@ void RaceCarEntityModule::UpdateNearMisses(
         const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
-    CGS_ASSERT_AT( static_cast<u32>( mePlayerActiveRaceCarIndex ) < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID && mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                 "( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && "
                 "( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )" , CGS_ARTIST_UNITY_BRNRACECARENTITYMODULE_CPP_FILE, 4578);
 
-    ActiveRaceCar* lpPlayerCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
+    const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
+        maActiveRaceCars[mePlayerActiveRaceCarIndex].GetPhysicsState();
+    mNearMissManager.SetSpeed(lpRaceCarState->mfSpeedMPH * KF_MPH_TO_METRES_PER_SECOND_NEARMISSTAILGATE);
+    mNearMissManager.SetPlayerCrashing(lpRaceCarState->mbCrashing);
 
-    mNearMissManager.SetSpeed(
-            lpPlayerCar->GetPhysicsState()->mfSpeedMPH * KF_MPH_TO_METRES_PER_SECOND_NEARMISSTAILGATE );
-
-    const bool lbPlayerCrashing = lpPlayerCar->GetPhysicsState()->mbCrashing;
-    mNearMissManager.SetCrashing( lbPlayerCrashing );
-
-    if( lbPlayerCrashing )
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++)
     {
-        mNearMissManager.SetNearMissTimeout( KF_NEAR_MISS_TIMEOUT_WHEN_CRASHING );
-        mNearMissManager.SetFailedNearMissChain( true );
-    }
-
-    for( EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-         leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leIndex++ )
-    {
-        ActiveRaceCar* lpOtherCar = GetActiveRaceCar( leIndex );
-
-        // The console tests IsActive BEFORE the player-slot comparison here, the reverse of the
-        // tailgate loop's order. Both are side-effect free, but keep the order as written.
-        if( !lpOtherCar->IsActive() || leIndex == mePlayerActiveRaceCarIndex )
+        if (maActiveRaceCars[leActiveRaceCarIndex].IsActive()
+            && leActiveRaceCarIndex != mePlayerActiveRaceCarIndex
+            && maActiveRaceCars[leActiveRaceCarIndex].IsCrashing())
         {
-            continue;
-        }
-
-        if( lpOtherCar->IsCrashing() )
-        {
-            mNearMissManager.GetRaceCarNearMissData().AddCrashed(
-                    static_cast<u32>( leIndex ) );
+            mNearMissManager.GetRaceCarNearMissData().AddCrashed(static_cast<u32>(leActiveRaceCarIndex));
         }
     }
 
-    const BrnPhysics::Vehicle::VehicleManagerOutputInterface::FineTrafficCrashedEventQueue&
-            lrFineCrashedQueue =
-                lpInput->GetVehicleManagerOutputInterface()->GetFineTrafficCrashedEventQueue();
-
-    for( s32 liEvent = 0; liEvent < lrFineCrashedQueue.GetLength(); ++liEvent )
+    const BrnPhysics::Vehicle::VehicleManagerOutputInterface::FineTrafficCrashedEventQueue* lpNearbyCrashes =
+        &lpInput->GetVehicleManagerOutputInterface()->GetFineTrafficCrashedEventQueue();
+    for (s32 liIndex = 0; liIndex < lpNearbyCrashes->GetLength(); ++liIndex)
     {
-        // The console copies the whole 16-byte record before reading a field out of it.
-        const BrnPhysics::Vehicle::TrafficCrashedEvent loEvent =
-                lrFineCrashedQueue.GetEvent( liEvent );
-
-        mNearMissManager.GetTrafficNearMissData().AddCrashed(
-                loEvent.mTrafficVolumeInstanceID.GetEntityIDEntityIndex() );
+        const BrnPhysics::Vehicle::TrafficCrashedEvent lEvent = lpNearbyCrashes->GetEvent(liIndex);
+        mNearMissManager.GetTrafficNearMissData().AddCrashed(lEvent.mTrafficVolumeInstanceID.GetEntityIDEntityIndex());
     }
 
     mNearMissManager.Update( mfTimeStep, lpOutput->GetGameEventQueue(), &mBoostManager );

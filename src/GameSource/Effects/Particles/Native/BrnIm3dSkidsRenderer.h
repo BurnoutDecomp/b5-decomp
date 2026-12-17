@@ -56,7 +56,14 @@ namespace BrnGraphics
         // on the matching handle followed by the raw copy (64 bytes for the matrix,
         // 16 for a colour). The X360 inlines them into TrailRenderer::BeginRender
         // @0x82284468 (transform) and TrailRenderer::Render @0x82295930 (the colours).
-        void SetTransform(Matrix44::InParam lTransform);
+        void SetTransform(Matrix44::InParam lTransform)
+        {
+            // DecFIGS :99 names FloatShaderStateIterator::Write; ARTIST
+            // 0x82284494–0x822844C4 inlines the four matrix rows.
+            renderengine::FloatShaderStateIterator lShaderStateIterator;
+            renderengine::Device::BeginShaderStates(mWorldViewProjStateHandle, lShaderStateIterator);
+            lShaderStateIterator.Write(lTransform);
+        }
         void SetBlendStartColour(Vector4 lColour);
         void SetBlendEndColour(Vector4 lColour);
 

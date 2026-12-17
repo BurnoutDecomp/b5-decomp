@@ -478,20 +478,16 @@ void RaceCarEntityModuleDebugComponent::RenderSingleDebugCone(CgsDev::Debug3DImm
 
 // An arrow from the player's lowest point down by the module's reset-on-water height, and a
 // small sphere at the lowest point.
-void RaceCarEntityModuleDebugComponent::DrawResetOnWaterHeight(CgsDev::Debug3DImmediateRender* lpRender)
+void RaceCarEntityModuleDebugComponent::DrawResetOnWaterHeight(CgsDev::Debug3DImmediateRender* lpDisplay)
 {
-    const rw::RGBA lWhite(0xFF, 0xFF, 0xFF, 0xFF);
+    const ActiveRaceCar* lpPlayerActiveRaceCar = mpRaceCarEntityModule->GetPlayerActiveRaceCar();
+    Vector3 lLineStart = lpPlayerActiveRaceCar->GetPosition();
+    Vector3 lLineEnd = lLineStart;
+    lLineStart.GetY() = lpPlayerActiveRaceCar->mvfLowestPointWorldSpace;
+    lLineEnd.GetY() = lLineStart.GetY() - mpRaceCarEntityModule->mfResetOnWaterHeight;
 
-    ActiveRaceCar* lpPlayerCar =
-        mpRaceCarEntityModule->GetActiveRaceCar(mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex());
-
-    Vector3 lLowestPoint = lpPlayerCar->GetPosition();
-    Vector3 lWaterLine   = lLowestPoint;
-    lLowestPoint.SetY(lpPlayerCar->mvfLowestPointWorldSpace.GetFloat());
-    lWaterLine.SetY(lLowestPoint.GetY().GetFloat() - mpRaceCarEntityModule->mfResetOnWaterHeight);
-
-    lpRender->DrawArrow(lLowestPoint, lWaterLine, lWhite);
-    lpRender->DrawSphere(lLowestPoint, KF_WATER_HEIGHT_SPHERE_RADIUS, lWhite);
+    lpDisplay->DrawArrow(lLineStart, lLineEnd, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawSphere(lLineStart, KF_WATER_HEIGHT_SPHERE_RADIUS, rw::RGBA(255, 255, 255, 255));
 }
 
 // ================================================================================================

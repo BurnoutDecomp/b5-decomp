@@ -262,15 +262,20 @@ const ChallengeListEntry* ChallengeList::GetChallengeData( s32 liIndex ) const
 // required-pack-mask test followed by the matching +0x80/+0x81 enable-byte read.
 bool ChallengeList::IsChallengeContentBought( s32 liIndex ) const
 {
-    const u8 luType = GetChallengeData( liIndex )->GetContentBoughtType();
-
-    if ( luType == ChallengeListEntry::E_CONTENT_BOUGHT_DLC_A )
-        return g_DLCFeatureAvailability.IsFeatureEnabled( 0 );
-
-    if ( luType == ChallengeListEntry::E_CONTENT_BOUGHT_DLC_B )
-        return g_DLCFeatureAvailability.IsFeatureEnabled( 1 );
-
-    return true;
+    // ARTIST 0x8267BC1C-0x8267BC3C dispatches on the purchased content kind.
+    bool lbBought;
+    switch ( GetChallengeData( liIndex )->GetContentBoughtType() )
+    {
+    case ChallengeListEntry::E_CONTENT_BOUGHT_DLC_A:
+        lbBought = g_DLCFeatureAvailability.IsFeatureEnabled( 0 );
+        break;
+    case ChallengeListEntry::E_CONTENT_BOUGHT_DLC_B:
+        lbBought = g_DLCFeatureAvailability.IsFeatureEnabled( 1 );
+        break;
+    default:
+        return true;
+    }
+    return lbBought;
 }
 
 } // namespace BrnResource

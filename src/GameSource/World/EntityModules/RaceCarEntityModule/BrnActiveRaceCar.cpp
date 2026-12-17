@@ -2109,10 +2109,9 @@ void ActiveRaceCar::OnCrash(bool lbIsPrimaryCrash,
 // -------------------------------------------------------------------------------------------------
 bool ActiveRaceCar::IsDriveableAfterCrash() const
 {
-    CGS_ASSERT_AT( IsAttached(), "IsAttached()" , CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);   // BrnActiveRaceCar.h:1089
-
-    CGS_ASSERT_AT( mpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" , BRN_RACECAR_H_ASSERT_FILE, 577);
-    if( mpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER )
+    // DecFIGS DWARF calls RaceCar::IsPlayerDriven here; its h:577 assert and GetGlobalRaceCar's
+    // h:1089 IsAttached() assert are the two ARTIST makes, now from the inlined helpers.
+    if( !GetGlobalRaceCar()->IsPlayerDriven() )
     {
         return false;
     }
@@ -2125,23 +2124,18 @@ bool ActiveRaceCar::IsDriveableAfterCrash() const
     // 0x822D4978..0x822D49DC -- dot(the car's up axis, world up) must not be below zero.
     // The console builds the world-up constant on the stack as (0,1,0,0) and splats the 0.0f
     // comparand from the adjacent stack slot; both are read from the image, not assumed.
-    const Matrix44Affine lTransform = GetTransform();
-    const Vector3 lWorldUp(0.0f, 1.0f, 0.0f);
-    if( 0.0f > rw::math::vpu::Dot( lTransform.Up(), lWorldUp ) )
+    const Vector3 lUp(0.0f, 1.0f, 0.0f);
+    if( 0.0f > rw::math::vpu::Dot( GetTransform().Up(), lUp ) )
     {
         return false;
     }
 
-    // 0x822D49E0 / 0x822D49F0 -- two independent early-outs. See the banner.
-    if( !mPhysicsState.mbIsFrontRayOccluded )
+    if( mPhysicsState.mbIsFrontRayOccluded )
     {
-        return true;
+        if( mbIsInGameMode )
+            return false;
     }
-    if( !mbIsInGameMode )
-    {
-        return true;
-    }
-    return false;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------------------

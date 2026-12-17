@@ -90,11 +90,6 @@ namespace BrnGraphics
     //   BeginShaderStates(this+0x5C) + stvx128       (TrailRenderer::Render @0x822959C8)
     //   BeginShaderStates(this+0x60) + stvx128       (TrailRenderer::Render @0x822959F4)
     // =========================================================================================
-    void Im3dSkidsRenderer::SetTransform(Matrix44::InParam lTransform)
-    {
-        PushShaderConstant(mWorldViewProjStateHandle, &lTransform, sizeof(Matrix44));
-    }
-
     void Im3dSkidsRenderer::SetBlendStartColour(Vector4 lColour)
     {
         PushShaderConstant(mStartColourStateHandle, &lColour, sizeof(Vector4));

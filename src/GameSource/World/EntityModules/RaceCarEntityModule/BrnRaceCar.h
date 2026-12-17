@@ -30,6 +30,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // the accessors' ARTIST assert lines
 #include "GameSource/World/BrnWorldSharedConstants.h"                  // KI_MAX_RIVALS_IN_WORLD
 #include "BrnCommonTypes.h"                                        // Matrix44Affine, Vector3, CgsID
+#include "rw/math/vpu/matrix44affine_operation.h"
 #include "GameSource/BurnoutConstants.h"                          // EGlobalRaceCarIndex, EActiveRaceCarIndex
 #include "GameSource/World/AI/BrnAISharedConstants.h"             // BrnAI::EResetType
 #include "SharedClasses/World/BrnWorldRegion.h"                   // BrnWorld::WorldRegion, EDistrict, ECounty
@@ -106,7 +107,12 @@ public:
         CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 386);
         return mVelocity;
     }
-    Matrix44Affine GetTransform() const { return mTransform; }
+    Matrix44Affine GetTransform() const
+    {
+        CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", BRN_RACECAR_H_ASSERT_FILE, 393);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mTransform), "RwMath::IsValid( mTransform )", BRN_RACECAR_H_ASSERT_FILE, 394);
+        return mTransform;
+    }
 
     ActiveRaceCar* GetActiveRaceCar();                          // 0x822B3988
 

@@ -63,23 +63,13 @@ namespace EnvironmentSettings
     CgsResource::ResourceDescriptor
     DictionaryResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const Dictionary* lpDictionary = static_cast<const Dictionary*>(lpResource);
-
-        const u32 luSeasonCount   = lpDictionary->muSeasonCnt;      // *(a3 + 4)
-        const u32 luLocationCount = lpDictionary->muLocationCnt;    // *(a3 + 12) console / +0x10 host
-
-        const u32 luSize =
-            ((((luSeasonCount << 8) + 0x2F) & ~0xFu) + (luLocationCount << 6) + 0xF) & ~0xFu;
-
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-        for (u32 luIndex = 1; luIndex < 5; ++luIndex)
-        {
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
-        }
-        return lDescriptor;
+        const Dictionary* lpData = static_cast<const Dictionary*>(lpResource);
+        u32 luSize = rw::BaseResourceDescriptor::SizeAlign(sizeof(Dictionary), 16);
+        luSize += sizeof(Dictionary::SeasonData) * lpData->muSeasonCnt;
+        luSize = rw::BaseResourceDescriptor::SizeAlign(luSize, 16);
+        luSize += sizeof(Dictionary::LocationData) * lpData->muLocationCnt;
+        luSize = rw::BaseResourceDescriptor::SizeAlign(luSize, 16);
+        return CgsResource::ResourceDescriptor(luSize, 16);
     }
 
     // FixUp @ 0x8267E278. Validate version, then rebase the two array pointers. The

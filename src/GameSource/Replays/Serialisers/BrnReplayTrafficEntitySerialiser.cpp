@@ -29,6 +29,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Replays/Serialisers/BrnReplayTrafficEntitySerialiser.h"
 #include "GameSource/Replays/BrnReplayQuantisedQuatPos.h"
+#include "rw/math/vpu/matrix44affine_operation.h"
 #include "GameSource/Replays/Serialisers/BrnReplayTrafficEntitySerialiserFrame.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #include "vendor/renderware/physics/JointFrames.hpp" // QuaternionFromMatrix33
@@ -230,40 +231,23 @@ namespace BrnReplays
         }
     }
 
-    // @0x82658D98
-    // Read the packed quaternion and position, then reproduce the VMX matrix expansion.
+    // ARTIST 82658D98: use UnPack's returned working set and pass the
+    // complete quaternion through the same basis builder as sound replay.
     void TrafficEntitySerialiser::ReadAsQuatPos(void* lpTransform)
     {
         u8 lauPacked[12];
         BaseSerialiser::Read(lauPacked, 12);
 
-        CGS_ALIGN(16) float lafUnpacked[8];
-        QuantisedQuatPos::UnPack(lafUnpacked, lauPacked);
-
-        // ARTIST 0x82658E34..B0: sqrt(2) scaling, fused diagonal and the
-        // original three byte-permutation controls, including the row W lanes.
-        static const CGS_ALIGN(16) f32 kSqrt2[4] =
-            { 1.41421354f, 1.41421354f, 1.41421354f, 1.41421354f };
-        static const CGS_ALIGN(16) u32 kX[4] = { 0x04050607, 0x10111213, 0x00010203, 0x00010203 };
-        static const CGS_ALIGN(16) u32 kY[4] = { 0x00010203, 0x18191A1B, 0x00010203, 0x00010203 };
-        static const CGS_ALIGN(16) u32 kZ[4] = { 0x08090A0B, 0x14151617, 0x00010203, 0x00010203 };
-        const __vector4 s = __vmulfp(__lvx(lafUnpacked, 0), __lvx(kSqrt2, 0));
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        const __vector4 d = __vnmsubfp(s, s, half);
-        const __vector4 p = __vmulfp(s, __vpermwi(s, 0x60));
-        const __vector4 r = __vmulfp(__vspltw(s, 3), __vpermwi(s, 0x84));
-        const __vector4 diagonal = __vaddfp(d, __vpermwi(d, 0x60));
-        const __vector4 add = __vaddfp(p, r);
-        const __vector4 sub = __vsubfp(p, r);
-        const __vector4 x = __vrlimi(__vperm(diagonal, add, __lvx(kX, 0)), sub, 2, 0);
-        const __vector4 y = __vrlimi(__vperm(sub, diagonal, __lvx(kY, 0)), add, 2, 3);
-        const __vector4 z = __vrlimi(__vperm(add, sub, __lvx(kZ, 0)), diagonal, 2, 2);
-        const __vector4 position = { lafUnpacked[4], lafUnpacked[5], lafUnpacked[6], 0.0f };
-        Matrix44Affine* lpOut = static_cast<Matrix44Affine*>(lpTransform);
-        __stvx(position, &lpOut->wAxis, 0);
-        __stvx(x, &lpOut->xAxis, 0);
-        __stvx(y, &lpOut->yAxis, 0);
-        __stvx(z, &lpOut->zAxis, 0);
+        f32 lafUnpacked[8];
+        const f32* lpfQuatPos = QuantisedQuatPos::UnPack(lafUnpacked, lauPacked);
+        const rw::math::vpu::Quaternion lqRotation(lpfQuatPos[0], lpfQuatPos[1],
+            lpfQuatPos[2], lpfQuatPos[3]);
+        Matrix44Affine& lrTransform = *static_cast<Matrix44Affine*>(lpTransform);
+        const Matrix44Affine lRotation = Matrix44AffineFromQuaternion(lqRotation);
+        lrTransform.Pos() = Vector3(lpfQuatPos[4], lpfQuatPos[5], lpfQuatPos[6]);
+        lrTransform.Right() = lRotation.Right();
+        lrTransform.Up() = lRotation.Up();
+        lrTransform.At() = lRotation.At();
     }
 
     // @0x82658B50

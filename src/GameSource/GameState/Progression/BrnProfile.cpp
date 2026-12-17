@@ -10,6 +10,7 @@
 #include "BrnProfile.h"
 #include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfileDLC1.h"   // BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId (SplitArray DLC test)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/System/Timer/PS3/CgsDateAndTimePS3.h"
 #include "GameShared/GameClasses/Network/Texture/CgsNetworkTexture.h"
@@ -1844,7 +1845,8 @@ void Profile::SetChosenLiveryIdForBaseCar(CgsID lBaseCarId)
 // ------------------------------------------------------------------------------------
 void Profile::SetRoadRuleNetworkHighScores(const BrnStreetData::ChallengeHighScoreEntry* lpaChallengeHighScores)
 {
-    memcpy(maNetworkChallengeData, lpaChallengeHighScores, sizeof(maNetworkChallengeData));
+    CGS_ASSERT_AT(lpaChallengeHighScores, "lpaChallengeHighScores", CGS_ARTIST_FILE_BRNPROFILE, 2958);
+    CgsCore::MemCpy(maNetworkChallengeData, lpaChallengeHighScores, sizeof(maNetworkChallengeData));
 }
 
 // ------------------------------------------------------------------------------------
@@ -1854,7 +1856,8 @@ void Profile::SetRoadRuleNetworkHighScores(const BrnStreetData::ChallengeHighSco
 // ------------------------------------------------------------------------------------
 void Profile::SetRoadRuleChallengeData(const BrnStreetData::ChallengePlayerScoreEntry* lpaChallengeScores)
 {
-    memcpy(maChallengeData, lpaChallengeScores, sizeof(maChallengeData));
+    CGS_ASSERT_AT(lpaChallengeScores, "lpaChallengeScores", CGS_ARTIST_FILE_BRNPROFILE, 2976);
+    CgsCore::MemCpy(maChallengeData, lpaChallengeScores, sizeof(maChallengeData));
 }
 
 // ====================================================================================

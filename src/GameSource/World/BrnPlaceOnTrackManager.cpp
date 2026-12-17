@@ -190,15 +190,14 @@ const PlaceOnTrackCandidate* PlaceOnTrackManager::ComputeBestPlaceOnT(
 // Construct @ 0x822EA188.
 //
 // Construct @0x822EA188: store the module, then the two mRandom calls the DecFIGS call list
-// names -- CgsNumeric::Random::Construct (index 0, seed, slot 0 = 1.0, seven refills, bump)
-// and ONE RandomFloat to prime the stream (the pseudocode's trailing draw + `(idx + 1) & 7`).
+// names. CgsNumeric::Random::Construct seeds slot 0, advances through the other
+// seven slots and leaves the cursor set at 0x822EA374 before returning.
 // Landed 2026-09-18 with GetValuesForCarSelect, mRandom's only consumer.
 // ===========================================================================
 void PlaceOnTrackManager::Construct(RaceCarEntityModule* lpRaceCarEntityModule)
 {
     mpRaceCarEntityModule = lpRaceCarEntityModule;
     mRandom.Construct();
-    mRandom.RandomFloat();
 }
 
 // ---------------------------------------------------------------------------

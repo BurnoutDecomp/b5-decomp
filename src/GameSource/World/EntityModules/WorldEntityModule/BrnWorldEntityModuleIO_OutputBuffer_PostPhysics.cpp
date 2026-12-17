@@ -52,12 +52,12 @@ namespace WorldEntityIO
         return &mResourceRequestInterface;
     }
 
-    // Read-lock const twin (WorldModule::BridgeEntityModulesToOutput_PostPhysics
+    // X360 0x827A2DD0, the read-lock const twin (WorldModule::BridgeEntityModulesToOutput_PostPhysics
     // @0x827AEEB0 drains the streamer's staged requests through it).
     const ResourceRequestInterface*
     OutputBuffer_PostPhysics::GetResourceRequestInterface() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 245);
         return &mResourceRequestInterface;
     }
 
@@ -109,7 +109,7 @@ namespace WorldEntityIO
     const SceneInputInterface*
     OutputBuffer_PostPhysics::GetSceneInputInterface() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 251);
         return &mSceneInputInterface;
     }
 }

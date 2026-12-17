@@ -1017,25 +1017,22 @@ namespace BrnReplays
             return;
 
         CgsDev::DebugInterface lInterface;
-        CgsDev::DebugRender& lrRender = lInterface.Get2dRender();
-        const u8 luAlpha = static_cast<u8>(mfDebugHudAlpha * 255.0f);
+        CgsDev::DebugRender& lRender = lInterface.Get2dRender();
 
         if (mfEndTime > 0.0f)
         {
-            const f32 lfElapsed = mfCurrentTime - mfStartTime;
-            const f32 lfDuration = mfEndTime - mfStartTime;
-            const f32 lfPercentComplete = (lfElapsed * 100.0f) / lfDuration;
-            char lacText[256];
-            CgsCore::SPrintf(lacText, 0x100, "Recording: %.1f complete",
-                             static_cast<double>(lfPercentComplete));
-            const CgsDev::RGBA luColour(68, 255, 68, static_cast<u8>(luAlpha));
-            lrRender.Draw2DText(lacText, 300.0f, 50.0f, 16.0f, luColour);
+            char lacBuffer[256];
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Recording: %.1f complete",
+                ((mfCurrentTime - mfStartTime) * 100.0f) / (mfEndTime - mfStartTime)); // 100.0f @0x820049E0
+            // ARTIST 8264BA9C/8264BB0C passes the position as a Vector2.
+            lRender.Draw2DText(lacBuffer, Vector2(300.0f, 50.0f), 16.0f, // 0x8201A258 0x820138DC 0x82004000
+                CgsDev::RGBA(68, 255, 68, static_cast<u8>(mfDebugHudAlpha * 255.0f))); // 255.0f @0x82010C20
             mfDebugHudAlpha = 0.0f;
         }
         else
         {
-            const CgsDev::RGBA luColour(255, 68, 68, static_cast<u8>(luAlpha));
-            lrRender.Draw2DText("Can't record - no space", 300.0f, 50.0f, 16.0f, luColour);
+            lRender.Draw2DText("Can't record - no space", Vector2(300.0f, 50.0f), 16.0f, // 0x8201A258 0x820138DC 0x82004000
+                CgsDev::RGBA(255, 68, 68, static_cast<u8>(mfDebugHudAlpha * 255.0f))); // 255.0f @0x82010C20
             mfDebugHudAlpha -= 0.02f;
         }
     }

@@ -78,6 +78,14 @@ void RaceCarBaseComponentStreamer::Construct( s32 liPoolId, bool lbSlotPoolSyste
     }
 }
 
+// ARTIST inlines both bit-array clears in RaceCarStreamer::Destruct,
+// for example at 0x822EBCEC and 0x822EBCF0.
+void RaceCarBaseComponentStreamer::Destruct()
+{
+    mAddedEntries.UnSetAll();
+    mLoadedEntries.UnSetAll();
+}
+
 // @ 0x822B6D30. Record the desired asset for a race-car slot and forward the
 // request into the base streamer engine. Sets the per-car 'added' bit + desired-
 // asset table, then InternalBaseStreamer::AddEntry(lAssetId, lbIsSafe=false,

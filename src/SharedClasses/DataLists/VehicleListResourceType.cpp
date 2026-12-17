@@ -61,20 +61,10 @@ namespace BrnResource
     CgsResource::ResourceDescriptor
     VehicleListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const VehicleListResource* lpVehicleList =
-            static_cast<const VehicleListResource*>(lpResource);
-        const u32 luSize =
-            KU_VEHICLE_LIST_HEADER_SIZE + KU_VEHICLE_LIST_ENTRY_SIZE * lpVehicleList->GetNumVehicles();
-
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;
-        for (u32 luEntry = 1; luEntry < 5; ++luEntry)
-        {
-            lDescriptor.m_baseResourceDescriptors[luEntry].m_size      = 0u;
-            lDescriptor.m_baseResourceDescriptors[luEntry].m_alignment = 1u;
-        }
-        return lDescriptor;
+        const VehicleListResource* lpListResource = static_cast<const VehicleListResource*>(lpResource);
+        const u32 luSize = KU_VEHICLE_LIST_ENTRY_SIZE * lpListResource->GetNumVehicles()
+            + KU_VEHICLE_LIST_HEADER_SIZE;
+        return CgsResource::ResourceDescriptor(luSize, 16);
     }
 
     void VehicleListResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const

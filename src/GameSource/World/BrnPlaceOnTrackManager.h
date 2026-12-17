@@ -133,7 +133,7 @@ public:
 
     // ------------------------------------------------------------------------
     // Construct @ 0x822EA188 -- store the owning module, then seed mRandom
-    // (CgsNumeric::Random::Construct + one RandomFloat, per the DWARF call list).
+    // through CgsNumeric::Random::Construct.
     // ------------------------------------------------------------------------
     void Construct(RaceCarEntityModule* lpRaceCarEntityModule);
 
@@ -182,7 +182,7 @@ private:
 
     // BrnPlaceOnTrackManager.h:69 (DWARF) -- CgsNumeric::Random mRandom (X360 this+16, 48
     // bytes: the 8-float ring, the u64 seed, the cursor). Construct @0x822EA188 seeds it
-    // (Random::Construct + one RandomFloat); GetValuesForCarSelect draws from it.
+    // through Random::Construct; GetValuesForCarSelect draws from it.
     CgsNumeric::Random mRandom;
 };
 

@@ -65,9 +65,7 @@ void BrnBlobbyShadowManager::Construct()
 //   record.mvScaledRight_HeightOffGround    = matrix.xAxis * lfWidth, w lane = lfHeightOffGround
 //        lvx128 v0, r0, r4 / vmulfp128 v0, v0, v2 / vrlimi128 v0, v3, 1, 0
 //        -> stvx128 at this + 64*count + 0x30
-//        (the double read-modify-write at 0x823F76CC-0x823F76F0 is a compiler artifact of
-//         SetVector3() followed by SetPlus(); the FIRST vrlimi128 re-inserts the stale w lane
-//         that the second immediately overwrites, so it is dead and is collapsed here.)
+//        (0x823F76CC-0x823F76F0 expands SetVector3 followed by SetPlus.)
 //   record.mvFront_Rear_BackAxle_FrontAxle  = lvFwdLength_... stored VERBATIM, no arithmetic
 //        stvx128 v1, this, (count+1)<<6   ==  this + 64*count + 0x40  ==  record + 0x30
 //   ++*this ; return 1
@@ -111,21 +109,21 @@ bool BrnBlobbyShadowManager::BrnBlobbyShadowBuffer::AddShadow(
     rw::math::vpu::VecFloat lfWidth,
     rw::math::vpu::VecFloat lfHeightOffGround)
 {
-    if (miNumShadows >= KI_MAX_SHADOWS)
-        return false;
-    unsigned int luCompare;
-    __vcmpgtfpR(lfHeightOffGround.mV, kfAmbientShadowFadeDistance.mV, &luCompare);
-    if ((luCompare & 0x80u) != 0)
-        return true;
+    if (miNumShadows < KI_MAX_SHADOWS)
+    {
+        if (lfHeightOffGround > kfAmbientShadowFadeDistance)
+            return true;
 
-    ShadowStruct& lSlot = maShadowPos[miNumShadows];
-    lSlot.mvPos.mV = __vaddfp(lShadowTransform.wAxis.mV, kvShadowOffset.mV);
-    lSlot.mvAt.mV = lShadowTransform.zAxis.mV;
-    lSlot.mvScaledRight_HeightOffGround.mV = __vrlimi(
-        __vmulfp(lShadowTransform.xAxis.mV, lfWidth.mV), lfHeightOffGround.mV, 1, 0);
-    lSlot.mvFront_Rear_BackAxle_FrontAxle.mV = lvFwdLength_RearLength_BackAxle_FrontAxle.mV;
-    ++miNumShadows;
-    return true;
+        maShadowPos[miNumShadows].mvPos = lShadowTransform.Pos() + kvShadowOffset;
+        maShadowPos[miNumShadows].mvAt = lShadowTransform.At();
+        maShadowPos[miNumShadows].mvScaledRight_HeightOffGround.SetVector3(lShadowTransform.Right() * lfWidth);
+        maShadowPos[miNumShadows].mvScaledRight_HeightOffGround.SetPlus(lfHeightOffGround);
+        maShadowPos[miNumShadows].mvFront_Rear_BackAxle_FrontAxle = lvFwdLength_RearLength_BackAxle_FrontAxle;
+        ++miNumShadows;
+        return true;
+    }
+
+    return false;
 }
 
 // BrnBlobbyShadowManager::Render @ 0x824071B0

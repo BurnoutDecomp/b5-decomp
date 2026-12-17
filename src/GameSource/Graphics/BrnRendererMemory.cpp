@@ -1,4 +1,5 @@
 #include "GameSource/Graphics/BrnRendererMemory.h"
+#include <xgraphics.h>
 #include "GameShared/GameClasses/Graphics/CgsRenderTarget.h"
 #include "GameSource/Graphics/BrnAntiAliasTiling.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -340,7 +341,9 @@ void BrnRendererMemory::CreateDownSampleBuffer(rw::IResourceAllocator* lpAllocat
     lpDownSample->SetUseDepthStencilAsTexture(true);
     lpDownSample->SetDepthTargetInUse(true);
 
-    lpDownSample->SetMultisampleFormat(0);
+    const u32 luDepthTargetEDRAMBase = XGSurfaceSize(
+        mu32ScreenWidth, mu32ScreenHeight, D3DFMT_LIN_A8R8G8B8, D3DMULTISAMPLE_NONE);
+    lpDownSample->SetMultisampleFormat(D3DMULTISAMPLE_NONE);
 
     lpDownSample->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
     lpDownSample->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
@@ -349,7 +352,7 @@ void BrnRendererMemory::CreateDownSampleBuffer(rw::IResourceAllocator* lpAllocat
     lpDownSample->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
     lpDownSample->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
 
-    lpDownSample->SetDepthTargetBaseEDRAM(CountEDRAMTiles(mu32ScreenWidth, mu32ScreenHeight, KU_EDRAM_TILE_HEIGHT));
+    lpDownSample->SetDepthTargetBaseEDRAM(luDepthTargetEDRAMBase);
 
     lpDownSample->Construct(lpAllocator);
 

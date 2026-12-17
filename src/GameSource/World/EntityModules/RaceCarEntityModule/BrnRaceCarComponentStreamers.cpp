@@ -563,7 +563,9 @@ void RaceCarAudioStreamer::RemoveEntry( s32 liActiveRaceCar )
 // same shape as RaceCarGraphicsStreamer::Destruct below.
 void RaceCarAudioStreamer::Destruct()
 {
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 340);
     mpStreamer = 0;
+    mAudioCarLoadedDataQueue.Destruct();
 }
 
 // ===========================================================================
@@ -613,7 +615,9 @@ void RaceCarGraphicsStreamer::Construct( RaceCarStreamer* lpStreamer )
 
 void RaceCarGraphicsStreamer::Destruct()
 {
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 68);
     mpStreamer = 0;
+    RaceCarBaseComponentStreamer::Destruct();
 }
 
 void RaceCarPhysicsStreamer::Construct( RaceCarStreamer* lpStreamer )
@@ -625,7 +629,9 @@ void RaceCarPhysicsStreamer::Construct( RaceCarStreamer* lpStreamer )
 
 void RaceCarPhysicsStreamer::Destruct()
 {
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 132);
     mpStreamer = 0;
+    RaceCarBaseComponentStreamer::Destruct();
 }
 
 void RaceCarAttributeStreamer::Construct( RaceCarStreamer* lpStreamer )
@@ -637,7 +643,9 @@ void RaceCarAttributeStreamer::Construct( RaceCarStreamer* lpStreamer )
 
 void RaceCarAttributeStreamer::Destruct()
 {
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 200);
     mpStreamer = 0;
+    RaceCarBaseComponentStreamer::Destruct();
 }
 
 void RaceCarWheelGraphicsStreamer::Construct( RaceCarStreamer* lpStreamer )
@@ -649,7 +657,9 @@ void RaceCarWheelGraphicsStreamer::Construct( RaceCarStreamer* lpStreamer )
 
 void RaceCarWheelGraphicsStreamer::Destruct()
 {
+    CGS_ASSERT_AT(mpStreamer != 0, "mpStreamer != NULL", CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 261);
     mpStreamer = 0;
+    RaceCarBaseComponentStreamer::Destruct();
 }
 
 // The four leaves' notification hooks. Same shape as the audio pair above: forward to the

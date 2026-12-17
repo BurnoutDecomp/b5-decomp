@@ -94,7 +94,16 @@ namespace BrnWorld
         // compiler inlined the rest at the call site), so these exist purely so that producer
         // names each seat instead of re-deriving an offset.
         void SetSpeed(f32 lfSpeed)                     { mfSpeed = lfSpeed; }
-        void SetCrashing(bool lbCrashing)              { mbCrashing = lbCrashing; }
+        // DecFIGS :57. ARTIST 0x822FF43C–0x822FF454 updates all three seats for a crash.
+        void SetPlayerCrashing(bool lbCrashing)
+        {
+            mbCrashing = lbCrashing;
+            if (lbCrashing)
+            {
+                mfNearMissTimeout = 0.0f;
+                mbFailedNearMissChain = true;
+            }
+        }
         void SetNearMissTimeout(f32 lfTimeout)         { mfNearMissTimeout = lfTimeout; }
         void SetFailedNearMissChain(bool lbFailed)     { mbFailedNearMissChain = lbFailed; }
         TrafficNearMissData& GetTrafficNearMissData()  { return mTrafficNearMissData; }

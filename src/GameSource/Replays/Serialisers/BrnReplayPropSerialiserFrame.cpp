@@ -62,16 +62,19 @@
 // x64 host recomputes both from the type -- both records are pure fixed-width POD, so
 // sizeof stays 168 either way (pinned by PropLoadedZoneRecord::_AssertLayout).
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayPropEntitySerialiser.h"
+#define CGS_ARTIST_PROPS_CPP "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayPropEntitySerialiser.cpp"
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
 // containers\./CgsBitArray.h, e.g. PropSerialiserFrame::SetPropAddedToScene 0x822BBC28): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameSource/Replays/Serialisers/BrnReplayPropSerialiserFrame.h"
 
 // includes folded in from the BrnReplayPropSerialiserFrame_w*.cpp partfiles (2026-09-15)
 #include "BrnCommonTypes.h"
+#include "rw/math/vpu/matrix44affine_operation.h"
 #include "vendor/renderware/physics/JointFrames.hpp"   // rw::math::vpu::QuaternionFromMatrix33
 #include "GameSource/Replays/BrnReplayBaseSerialiser.h"
 #include "GameSource/Replays/BrnReplayQuantisedQuatPos.h"
@@ -316,44 +319,6 @@ namespace BrnReplays
 // =================================================================================================
 
 
-namespace
-{
-    typedef rw::math::vpu::Quaternion Quaternion;
-
-    // Expand a UNIT quaternion into the three rotation rows of lrTransform. Terms taken verbatim
-    // from rw::physics::Quaternion::UnitQuaternionToMatrix, whose instruction sequence this block
-    // reproduces exactly minus the normalise -- see the banner (which also says why that
-    // committed entry point is NOT called here: it normalises its argument in place).
-    // Writes only .x/.y/.z of the three basis rows; the Pos row and the three basis w lanes are
-    // left to the caller, which SetZero()s the whole matrix first -- see the ROW-W NOTE below.
-    void ExpandUnitQuaternionRows(const Quaternion& lrQuat, Matrix44Affine& lrTransform)
-    {
-        const f32 lfX = lrQuat.mV.x, lfY = lrQuat.mV.y, lfZ = lrQuat.mV.z, lfW = lrQuat.mV.w;
-
-        const f32 lfXY = 2.0f * lfX * lfY, lfYZ = 2.0f * lfY * lfZ, lfZX = 2.0f * lfZ * lfX;
-        const f32 lfWX = 2.0f * lfW * lfX, lfWY = 2.0f * lfW * lfY, lfWZ = 2.0f * lfW * lfZ;
-        const f32 lfXX = 2.0f * lfX * lfX, lfYY = 2.0f * lfY * lfY, lfZZ = 2.0f * lfZ * lfZ;
-
-        lrTransform.xAxis.SetX(1.0f - lfYY - lfZZ);
-        lrTransform.xAxis.SetY(lfXY + lfWZ);
-        lrTransform.xAxis.SetZ(lfZX - lfWY);
-
-        lrTransform.yAxis.SetX(lfXY - lfWZ);
-        lrTransform.yAxis.SetY(1.0f - lfXX - lfZZ);
-        lrTransform.yAxis.SetZ(lfYZ + lfWX);
-
-        lrTransform.zAxis.SetX(lfZX + lfWY);
-        lrTransform.zAxis.SetY(lfYZ - lfWX);
-        lrTransform.zAxis.SetZ(1.0f - lfXX - lfYY);
-    }
-
-    // [2026-08-18 round 3] The matrix->quaternion helper that used to live here has been DELETED.
-    // It was a second implementation of rw::math::vpu::QuaternionFromMatrix33 (JointFrames.hpp:64),
-    // which is recovered from the original rwmath source; Write{Prop,Part} now call it directly,
-    // building the rw::math::vpu::Matrix33 it takes from the transform's three basis rows exactly
-    // as the committed rw::physics::RigidBody::SetTransform does (RigidBody.cpp:255-260).
-}
-
 namespace BrnReplays
 {
     // ---- WriteProp @0x822BB528 -----------------------------------------------------------------
@@ -401,53 +366,22 @@ namespace BrnReplays
         maPartIds.PushBack(lu16PartId);
     }
 
-    // ---- GetPropTransform @0x822BB920 ----------------------------------------------------------
-    // asm: r3 = the hidden return-buffer pointer (r31), r4 = this (r30), r5 = the index
-    // (`clrlwi r29, r5, 24` -> u8); the epilogue returns that buffer (`mr r3, r31`). So the
-    // console really does return the Matrix44Affine by value.
-    //     addi r3, r30, 0x1600 ; bl <operator[]>   ; maPropOrientations[i]   (bounds-asserted)
-    //     stvx128 <zero>, r31+0x30                 ; the Pos row is cleared first...
-    //     <quaternion -> three rows, stored to r31+0/0x10/0x20>
-    //     addi r3, r30, 0x610 ; bl <operator[]>    ; maPropPositions[i]      (bounds-asserted)
-    //     stvx128 <element>, r31+0x30              ; ...and then overwritten in full
-    // The clear is kept because the console performs it; it is dead only because the position
-    // store that follows covers all 16 bytes.
-    //
-    // ROW-W NOTE (round-3, a real console-vs-host divergence, stated rather than hidden). The
-    // console's three basis stores are FULL 16-byte `stvx128` to r31+0/+0x10/+0x20, so each row's
-    // w lane receives a permute LEFTOVER rather than a computed value (the round-2 verifier
-    // decoded the vperm+vrlimi chain and read xAxis.w as a stale copy of the 1-2x^2-2y^2 term;
-    // that decode is not re-derived here because nothing depends on the value).
-    // ExpandUnitQuaternionRows writes only .x/.y/.z of each row, which would leave those three
-    // lanes INDETERMINATE and then copy them out through the by-value return. Reproducing the
-    // console's junk has no consumer (no Matrix44Affine user reads a basis row's w lane), and
-    // reading indeterminate storage is a genuine defect under /O2 -- so the whole matrix is
-    // SetZero()'d first. That subsumes the console's Pos-row clear above and makes the three
-    // basis w lanes a determinate 0. NOT byte-identical to the console in those three lanes,
-    // deliberately; every lane any consumer reads is identical.
+    // ARTIST 822BB920: the affine builder stores all three basis rows, then
+    // the checked position accessor supplies the fourth row.
     Matrix44Affine PropSerialiserFrame::GetPropTransform(u8 lu8Index) const
     {
-        const Quaternion& lrOrientation = maPropOrientations[lu8Index];
-
         Matrix44Affine lTransform;
-        lTransform.SetZero();   // subsumes the console's Pos-row clear -- see the ROW-W note above
-        ExpandUnitQuaternionRows(lrOrientation, lTransform);
+        lTransform = Matrix44AffineFromQuaternion(maPropOrientations[lu8Index]);
         lTransform.Pos() = maPropPositions[lu8Index];
-
         return lTransform;
     }
 
-    // ---- GetPartTransform @0x822BBA18 ----------------------------------------------------------
-    // Instruction-for-instruction GetPropTransform with the part arrays (0x3000 then 0x27F0).
+    // ARTIST 822BBA18: same expansion with the part arrays.
     Matrix44Affine PropSerialiserFrame::GetPartTransform(u8 lu8Index) const
     {
-        const Quaternion& lrOrientation = maPartOrientations[lu8Index];
-
         Matrix44Affine lTransform;
-        lTransform.SetZero();   // subsumes the console's Pos-row clear -- see the ROW-W note above
-        ExpandUnitQuaternionRows(lrOrientation, lTransform);
+        lTransform = Matrix44AffineFromQuaternion(maPartOrientations[lu8Index]);
         lTransform.Pos() = maPartPositions[lu8Index];
-
         return lTransform;
     }
 
@@ -565,46 +499,50 @@ namespace BrnReplays
         // The unpacked working set UnPack fills: 8 floats, quaternion in 0..3, position in 4..6.
         const s32 KI_QUATPOS_WORKING_FLOATS = 8;
 
-        // The per-element body both halves of KeyFrameRead run, split out because the console
-        // emits it twice with only the two destination arrays changed.
-        template <u8 N>
-        void ReadQuantisedPairs(BaseSerialiser*                     lpSerialiser,
-                                BrnReplayArray<Vector3, N>&         lrPositions,
-                                BrnReplayArray<rw::math::vpu::Quaternion, N>& lrOrientations)
-        {
-            u8 lu8Count = 0;
-            lpSerialiser->Read(lu8Count);
-
-            // Both lengths come from the one streamed count, and both are set BEFORE the loop.
-            lrPositions.muLength    = lu8Count;
-            lrOrientations.muLength = lu8Count;
-
-            for (u8 lu8Index = 0; lu8Index < lu8Count; ++lu8Index)
-            {
-                u8 lau8Packed[KI_QUANTISED_QUATPOS_BYTES];
-                lpSerialiser->Read(lau8Packed, KI_QUANTISED_QUATPOS_BYTES);
-
-                f32        lafWorking[KI_QUATPOS_WORKING_FLOATS];
-                const f32* lpfQuatPos = QuantisedQuatPos::UnPack(lafWorking, lau8Packed);
-
-                Vector3 lPosition(lpfQuatPos[4], lpfQuatPos[5], lpfQuatPos[6]);
-
-                rw::math::vpu::Quaternion lOrientation;
-                lOrientation.mV.x = lpfQuatPos[0];
-                lOrientation.mV.y = lpfQuatPos[1];
-                lOrientation.mV.z = lpfQuatPos[2];
-                lOrientation.mV.w = lpfQuatPos[3];
-
-                lrPositions[lu8Index]    = lPosition;
-                lrOrientations[lu8Index] = lOrientation;
-            }
-        }
     }
 
     void PropSerialiserFrame::KeyFrameRead(BaseSerialiser* lpSerialiser)
     {
-        ReadQuantisedPairs(lpSerialiser, maPropPositions, maPropOrientations);
-        ReadQuantisedPairs(lpSerialiser, maPartPositions, maPartOrientations);
+        u8 lu8Length;
+        u8 lau8Packed[KI_QUANTISED_QUATPOS_BYTES];
+        f32 lafWorking[KI_QUATPOS_WORKING_FLOATS];
+
+        // ARTIST 826586CC..82658874 reads one byte count for each position/orientation pair.
+        lpSerialiser->Read(lu8Length);
+        maPropPositions.muLength = lu8Length;
+        maPropOrientations.muLength = lu8Length;
+        for (s32 liIndex = 0; liIndex < lu8Length; ++liIndex)
+        {
+            lpSerialiser->Read(lau8Packed, KI_QUANTISED_QUATPOS_BYTES);
+            const f32* lpfQuatPos = QuantisedQuatPos::UnPack(lafWorking, lau8Packed);
+
+            const Vector3 lPosition(lpfQuatPos[4], lpfQuatPos[5], lpfQuatPos[6]);
+            const f32 lfQx = lpfQuatPos[0];
+            const f32 lfQy = lpfQuatPos[1];
+            const f32 lfQz = lpfQuatPos[2];
+            const f32 lfQw = lpfQuatPos[3];
+            maPropPositions[static_cast<u8>(liIndex)] = lPosition;
+            const rw::math::vpu::Quaternion lqOrientation(lfQx, lfQy, lfQz, lfQw);
+            maPropOrientations[static_cast<u8>(liIndex)] = lqOrientation.mV;
+        }
+
+        lpSerialiser->Read(lu8Length);
+        maPartPositions.muLength = lu8Length;
+        maPartOrientations.muLength = lu8Length;
+        for (s32 liIndex = 0; liIndex < lu8Length; ++liIndex)
+        {
+            lpSerialiser->Read(lau8Packed, KI_QUANTISED_QUATPOS_BYTES);
+            const f32* lpfQuatPos = QuantisedQuatPos::UnPack(lafWorking, lau8Packed);
+
+            const Vector3 lPosition(lpfQuatPos[4], lpfQuatPos[5], lpfQuatPos[6]);
+            const f32 lfQx = lpfQuatPos[0];
+            const f32 lfQy = lpfQuatPos[1];
+            const f32 lfQz = lpfQuatPos[2];
+            const f32 lfQw = lpfQuatPos[3];
+            maPartPositions[static_cast<u8>(liIndex)] = lPosition;
+            const rw::math::vpu::Quaternion lqOrientation(lfQx, lfQy, lfQz, lfQw);
+            maPartOrientations[static_cast<u8>(liIndex)] = lqOrientation.mV;
+        }
 
         maLoadedZones.Read(lpSerialiser);
         maTypes.Read(lpSerialiser);
@@ -612,14 +550,29 @@ namespace BrnReplays
         maPartIds.Read(lpSerialiser);
         maRecordedCells.Read(lpSerialiser);
 
-        // Each assert carries BOTH of its streamed literals, not just the shared leading one --
-        // with only "maPropPositions.GetLength(): " the two adjacent console sites are
-        // indistinguishable in the host log, which is a real loss of the console's own
-        // discrimination. The dropped part is the streamed VALUE between the two fragments.
-        CGS_ASSERT(maPropPositions.muLength == maTypes.muLength,
-                   "maPropPositions.GetLength():  maTypes.GetLength(): ");
-        CGS_ASSERT(maPropPositions.muLength == maPropOrientations.muLength,
-                   "maPropPositions.GetLength():  maPropOrientations.GetLength(): ");
+        // ARTIST 826588FC and 82658A24 stream both lengths on mismatch.
+        if (maPropPositions.muLength != maTypes.muLength)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            const u8 luOtherLength = maTypes.muLength;
+            const u8 luPositionLength = maPropPositions.muLength;
+            lStrStream << "maPropPositions.GetLength(): " << luPositionLength
+                << " maTypes.GetLength(): " << luOtherLength << "\n";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_PROPS_CPP, 420));
+            CgsDev::Assert::EndAssert();
+        }
+        if (maPropPositions.muLength != maPropOrientations.muLength)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            const u8 luOtherLength = maPropOrientations.muLength;
+            const u8 luPositionLength = maPropPositions.muLength;
+            lStrStream << "maPropPositions.GetLength(): " << luPositionLength
+                << " maPropOrientations.GetLength(): " << luOtherLength << "\n";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_PROPS_CPP, 421));
+            CgsDev::Assert::EndAssert();
+        }
     }
 }
 
@@ -648,10 +601,7 @@ namespace BrnReplays
 // ================================================================================================
 // All four entry points carry the same pair, built at two adjacent lines of the prop entity
 // serialiser: maPropPositions.GetLength() against maTypes.GetLength(), then against
-// maPropOrientations.GetLength(). Each streamed message is collapsed to one CGS_ASSERT carrying
-// BOTH of that site's literals -- with only the shared leading literal the two sites are
-// indistinguishable in the host log, which is a real loss of the console's own discrimination.
-// The dropped part is the streamed VALUE between the two fragments.
+// maPropOrientations.GetLength(). On mismatch the diagnostic prints both lengths.
 //
 // Read runs them AFTER its nine reads (it is checking what it just played back); Write and
 // KeyFrameWrite run them BEFORE recording anything (they are checking what the frame holds).
@@ -676,54 +626,6 @@ namespace BrnReplays
 
 namespace BrnReplays
 {
-    namespace
-    {
-        // One packed orientation+position record on the wire.
-        // KI_QUANTISED_QUATPOS_BYTES is declared above in this translation unit.
-        // The working set the quantiser reads: 8 floats, quaternion in 0..3, position in 4..6.
-        // KI_QUATPOS_WORKING_FLOATS is declared above in this translation unit.
-
-        // The recorder clamps the position's Y lane against a constant before quantising it.
-        // The constant is a 16-byte vector literal in the image and every lane of it reads
-        // ZERO, so the clamp is "never record a height below zero". Only the Y lane is
-        // clamped; X and Z are quantised as they stand.
-        const f32 KF_MIN_RECORDED_HEIGHT = 0.0f;
-
-        // The per-element body both halves of KeyFrameWrite run, split out because the console
-        // emits it twice with only the two source arrays changed. The mirror of the sibling
-        // partfile's ReadQuantisedPairs.
-        template <u8 N>
-        void WriteQuantisedPairs(BaseSerialiser*                                    lpSerialiser,
-                                 BrnReplayArray<Vector3, N>&                        lrPositions,
-                                 BrnReplayArray<rw::math::vpu::Quaternion, N>&      lrOrientations)
-        {
-            // ONE count byte covers both arrays -- the reader sets both lengths from it.
-            u8 lu8Count = lrPositions.muLength;
-            lpSerialiser->Write(lu8Count);
-
-            for (u8 lu8Index = 0; lu8Index < lu8Count; ++lu8Index)
-            {
-                const Vector3&                   lrPosition    = lrPositions[lu8Index];
-                const rw::math::vpu::Quaternion& lrOrientation = lrOrientations[lu8Index];
-
-                f32 lafWorking[KI_QUATPOS_WORKING_FLOATS];
-                lafWorking[0] = lrOrientation.mV.x;
-                lafWorking[1] = lrOrientation.mV.y;
-                lafWorking[2] = lrOrientation.mV.z;
-                lafWorking[3] = lrOrientation.mV.w;
-                lafWorking[4] = static_cast<float>(lrPosition.GetX());
-                lafWorking[5] = (static_cast<float>(lrPosition.GetY()) > KF_MIN_RECORDED_HEIGHT)
-                                    ? static_cast<float>(lrPosition.GetY())
-                                    : KF_MIN_RECORDED_HEIGHT;
-                lafWorking[6] = static_cast<float>(lrPosition.GetZ());
-
-                u8 lau8Packed[KI_QUANTISED_QUATPOS_BYTES];
-                QuantisedQuatPos::Pack(lau8Packed, lafWorking);
-                lpSerialiser->Write(lau8Packed, KI_QUANTISED_QUATPOS_BYTES);
-            }
-        }
-    }
-
     void PropSerialiserFrame::Read(BaseSerialiser* lpSerialiser)
     {
         maLoadedZones.Read(lpSerialiser);
@@ -736,19 +638,54 @@ namespace BrnReplays
         maPartIds.Read(lpSerialiser);
         maRecordedCells.Read(lpSerialiser);
 
-        CGS_ASSERT(maPropPositions.muLength == maTypes.muLength,
-                   "maPropPositions.GetLength():  maTypes.GetLength(): ");
-        CGS_ASSERT(maPropPositions.muLength == maPropOrientations.muLength,
-                   "maPropPositions.GetLength():  maPropOrientations.GetLength(): ");
+        // ARTIST 826531DC and 82653290.
+        if (maPropPositions.muLength != maTypes.muLength)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            // Both lengths are sampled under the assert lock before the first append.
+            const u8 luTypeLength = maTypes.muLength;
+            const u8 luPositionLength = maPropPositions.muLength;
+            lStrStream << "maPropPositions.GetLength(): " << luPositionLength << " maTypes.GetLength(): " << luTypeLength << "\n";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_PROPS_CPP, 253));
+            CgsDev::Assert::EndAssert();
+        }
+        if (maPropPositions.muLength != maPropOrientations.muLength)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            const u8 luOrientationLength = maPropOrientations.muLength;
+            const u8 luPositionLength = maPropPositions.muLength;
+            lStrStream << "maPropPositions.GetLength(): " << luPositionLength << " maPropOrientations.GetLength(): " << luOrientationLength << "\n";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_PROPS_CPP, 254));
+            CgsDev::Assert::EndAssert();
+        }
     }
 
     void PropSerialiserFrame::Write(BaseSerialiser* lpSerialiser,
                                     PropSerialiserFrame* lpStaticLayout)
     {
-        CGS_ASSERT(maPropPositions.muLength == maTypes.muLength,
-                   "maPropPositions.GetLength():  maTypes.GetLength(): ");
-        CGS_ASSERT(maPropPositions.muLength == maPropOrientations.muLength,
-                   "maPropPositions.GetLength():  maPropOrientations.GetLength(): ");
+        // ARTIST 8265803C and 826580F0.
+        if (maPropPositions.muLength != maTypes.muLength)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            const u8 luTypeLength = maTypes.muLength;
+            const u8 luPositionLength = maPropPositions.muLength;
+            lStrStream << "maPropPositions.GetLength(): " << luPositionLength << " maTypes.GetLength(): " << luTypeLength << "\n";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_PROPS_CPP, 185));
+            CgsDev::Assert::EndAssert();
+        }
+        if (maPropPositions.muLength != maPropOrientations.muLength)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            const u8 luOrientationLength = maPropOrientations.muLength;
+            const u8 luPositionLength = maPropPositions.muLength;
+            lStrStream << "maPropPositions.GetLength(): " << luPositionLength << " maPropOrientations.GetLength(): " << luOrientationLength << "\n";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_PROPS_CPP, 186));
+            CgsDev::Assert::EndAssert();
+        }
 
         maLoadedZones.Write(lpSerialiser,
                             lpStaticLayout->maLoadedZones.maElements,
@@ -779,16 +716,88 @@ namespace BrnReplays
                               lpStaticLayout->maRecordedCells.muLength);
     }
 
+    namespace
+    {
+        // The zero broadcast loaded at 82658458 and 8265856C occupies 82FFA6A0.
+        const VecFloat KVF_MIN_RECORDED_HEIGHT(0.0f);
+    }
+
     void PropSerialiserFrame::KeyFrameWrite(BaseSerialiser* lpSerialiser,
                                             PropSerialiserFrame* lpStaticLayout)
     {
-        CGS_ASSERT(maPropPositions.muLength == maTypes.muLength,
-                   "maPropPositions.GetLength():  maTypes.GetLength(): ");
-        CGS_ASSERT(maPropPositions.muLength == maPropOrientations.muLength,
-                   "maPropPositions.GetLength():  maPropOrientations.GetLength(): ");
+        // ARTIST 826582B4 and 82658368.
+        if (maPropPositions.muLength != maTypes.muLength)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            const u8 luOtherLength = maTypes.muLength;
+            const u8 luPositionLength = maPropPositions.muLength;
+            lStrStream << "maPropPositions.GetLength(): " << luPositionLength
+                << " maTypes.GetLength(): " << luOtherLength << "\n";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_PROPS_CPP, 266));
+            CgsDev::Assert::EndAssert();
+        }
+        if (maPropPositions.muLength != maPropOrientations.muLength)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            const u8 luOtherLength = maPropOrientations.muLength;
+            const u8 luPositionLength = maPropPositions.muLength;
+            lStrStream << "maPropPositions.GetLength(): " << luPositionLength
+                << " maPropOrientations.GetLength(): " << luOtherLength << "\n";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_PROPS_CPP, 267));
+            CgsDev::Assert::EndAssert();
+        }
 
-        WriteQuantisedPairs(lpSerialiser, maPropPositions, maPropOrientations);
-        WriteQuantisedPairs(lpSerialiser, maPartPositions, maPartOrientations);
+        u8 lu8Length;
+        u8 lau8Packed[KI_QUANTISED_QUATPOS_BYTES];
+        f32 lafWorking[KI_QUATPOS_WORKING_FLOATS];
+        // ARTIST 82658440..82658638 clamps the Y coordinate with vmaxfp before packing.
+        lu8Length = maPropPositions.muLength;
+        lpSerialiser->Write(lu8Length);
+        for (s32 liIndex = 0; liIndex < lu8Length; ++liIndex)
+        {
+            const u8 lu8Index = static_cast<u8>(liIndex);
+            const VecFloat lfY = Max(VecFloat(maPropPositions[lu8Index].Y()), KVF_MIN_RECORDED_HEIGHT);
+            const f32 lfZ = maPropPositions[lu8Index].Z();
+            const f32 lfX = maPropPositions[lu8Index].X();
+            const f32 lfQw = maPropOrientations[lu8Index].W();
+            const f32 lfQz = maPropOrientations[lu8Index].Z();
+            const f32 lfQy = maPropOrientations[lu8Index].Y();
+            const f32 lfQx = maPropOrientations[lu8Index].X();
+            lafWorking[0] = lfQx;
+            lafWorking[1] = lfQy;
+            lafWorking[2] = lfQz;
+            lafWorking[3] = lfQw;
+            lafWorking[4] = lfX;
+            lafWorking[5] = lfY.GetFloat();
+            lafWorking[6] = lfZ;
+            QuantisedQuatPos::Pack(lau8Packed, lafWorking);
+            lpSerialiser->Write(lau8Packed, KI_QUANTISED_QUATPOS_BYTES);
+        }
+
+        lu8Length = maPartPositions.muLength;
+        lpSerialiser->Write(lu8Length);
+        for (s32 liIndex = 0; liIndex < lu8Length; ++liIndex)
+        {
+            const u8 lu8Index = static_cast<u8>(liIndex);
+            const VecFloat lfY = Max(VecFloat(maPartPositions[lu8Index].Y()), KVF_MIN_RECORDED_HEIGHT);
+            const f32 lfZ = maPartPositions[lu8Index].Z();
+            const f32 lfX = maPartPositions[lu8Index].X();
+            const f32 lfQw = maPartOrientations[lu8Index].W();
+            const f32 lfQz = maPartOrientations[lu8Index].Z();
+            const f32 lfQy = maPartOrientations[lu8Index].Y();
+            const f32 lfQx = maPartOrientations[lu8Index].X();
+            lafWorking[0] = lfQx;
+            lafWorking[1] = lfQy;
+            lafWorking[2] = lfQz;
+            lafWorking[3] = lfQw;
+            lafWorking[4] = lfX;
+            lafWorking[5] = lfY.GetFloat();
+            lafWorking[6] = lfZ;
+            QuantisedQuatPos::Pack(lau8Packed, lafWorking);
+            lpSerialiser->Write(lau8Packed, KI_QUANTISED_QUATPOS_BYTES);
+        }
 
         // The four position/orientation arrays went out quantised above; the remaining five
         // still go through the array serialiser, which takes its own key-frame branch.
@@ -811,3 +820,4 @@ namespace BrnReplays
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_PROPS_CPP
