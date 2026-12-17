@@ -2298,12 +2298,12 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                 CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 1821);   // :1821
                 if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leActiveRaceCarIndex)
                 {
-                    const s32 liSkill =
-                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
-                    if (liSkill != KI_FREEBURN_SKILL_COUNT_X360 && !mabBankedSkillThisFrame[liSkill])
+                    const EFreeburnSkill leFreeburnSkill = static_cast<EFreeburnSkill>(
+                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()]);
+                    if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360 && !mabBankedSkillThisFrame[leFreeburnSkill])
                     {
                         lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
-                            mafActiveSkillValue[liSkill] +
+                            mafActiveSkillValue[leFreeburnSkill] +
                             maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
                     }
                     else
@@ -2330,12 +2330,12 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                     maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] !=
                         GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE)
                 {
-                    const s32 liSkill =
-                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
-                    if (liSkill != KI_FREEBURN_SKILL_COUNT_X360)
+                    const EFreeburnSkill leFreeburnSkill = static_cast<EFreeburnSkill>(
+                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()]);
+                    if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360)
                     {
                         lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
-                            mafActiveSkillValue[liSkill];
+                            mafActiveSkillValue[leFreeburnSkill];
                     }
                     else
                     {
@@ -2359,12 +2359,12 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                     maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] !=
                         GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE)
                 {
-                    const s32 liSkill =
-                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
-                    if (liSkill != KI_FREEBURN_SKILL_COUNT_X360)
+                    const EFreeburnSkill leFreeburnSkill = static_cast<EFreeburnSkill>(
+                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()]);
+                    if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360)
                     {
                         lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
-                            mafActiveSkillValue[liSkill] + mafBankedActionScores[liSkill];
+                            mafActiveSkillValue[leFreeburnSkill] + mafBankedActionScores[leFreeburnSkill];
                     }
                     else
                     {
@@ -2386,12 +2386,12 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                 CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 1929);   // :1929
                 if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leActiveRaceCarIndex)
                 {
-                    const s32 liSkill =
-                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
-                    if (liSkill != KI_FREEBURN_SKILL_COUNT_X360)
+                    const EFreeburnSkill leFreeburnSkill = static_cast<EFreeburnSkill>(
+                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()]);
+                    if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360)
                     {
                         lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
-                            mafActiveSkillValue[liSkill];
+                            mafActiveSkillValue[leFreeburnSkill];
                     }
                     else
                     {

@@ -1841,11 +1841,6 @@ static const s32 KI_FINISH_POSITION_FAILED = 4;
 // ModeManager::MarkedManLoaded, which posts id 31 size 8.
 // ---------------------------------------------------------------------------
 
-// The ETrainingType ShowModeResults requests after an ONLINE_RACE (X360 `li r11, 0x3E` == 62,
-// posted as the 4-byte payload of the already-enumerated E_ACTION_REQUEST_GAME_TRAINING (149)).
-// FLAG: the training-type enum is not homed; 62 is the asm-pinned literal.
-static const s32 KI_TRAINING_TYPE_AFTER_ONLINE_RACE = 62;
-
 // ============================================================================
 // ModeManager::GetCountdownTimeForMode -- X360 0x82327D10
 // ============================================================================
@@ -2676,9 +2671,11 @@ void ModeManager::ShowModeResults(
 
     if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_RACE)   // console `cmpwi r11, 0xA`
     {
-        s32 liTrainingType = KI_TRAINING_TYPE_AFTER_ONLINE_RACE;   // `li r11, 0x3E` == 62
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liTrainingType),
-                                    GameStateModuleIO::E_ACTION_REQUEST_GAME_TRAINING, 4);
+        // DWARF :3285 lRequestTraining, AddGameAction<RequestGameTrainingAction> (action 149, 4 bytes); `li r11, 0x3E` == 62
+        // == BrnProgression::E_TRAINING_TYPE_FINISH_ONLINE_RACE (BrnTrainingTypes.h:92).
+        GameStateModuleIO::RequestGameTrainingAction lRequestTraining;
+        lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_FINISH_ONLINE_RACE;
+        lpGameActionQueue->AddGameAction(lRequestTraining);
     }
 }
 
@@ -5969,28 +5966,10 @@ void ModeManager::TransmitAndIncrementFinishReached(GameStateModuleIO::GameActio
         lReachedFinishAction.meGlobalRaceCarIndex =
             lpGlobalRCOutputInterface->GetGlobalRaceCarIndex(leRaceCarIndex);
 
-        // ScoringSystem::GetCarData's inlined precondition (its out-of-line copy asserts the same
-        // thing at BrnScoringSystem.h:2793). Verbatim string is the strict-`<` variant at image
-        // 0x82015F90 -- the one the `cmpwi r28,-1 / ble` + `cmpwi r28,8 / blt` pair matches.
-        CGS_ASSERT_AT((leRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                          && (leRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                      "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
-                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2048);   // ARTIST 0x823425F4
-
-        // X360: `r11 = 8; if (carData) r11 = *(carData + 0x14)`. CarData embeds CarScoreData at
-        // +0, and CarScoreData +0x14 is miFinishPosition (BrnGameStateSharedIO.h) -- reached by
-        // its named accessor, never by the raw offset (hazards H9). The console's fallback
-        // immediate is a literal 8, i.e. last of the eight scoring slots, for a car the
-        // ScoringSystem has no record of.
-        CarData* lpCarData = mScoringSystem.GetCarData(leRaceCarIndex);
-        if (lpCarData != 0)
-        {
-            lReachedFinishAction.miFinishPosition = lpCarData->GetScoreData()->GetFinishPosition();
-        }
-        else
-        {
-            lReachedFinishAction.miFinishPosition = 8;   // X360 `li r11, 8`
-        }
+        // DWARF's call list: ScoringSystem::GetCarRaceFinishPosition (header inline, BrnScoringSystem.h:2048), then
+        // GetCarData. ARTIST 0x823425F4 carries the inline's own assert (line 2048), then calls GetCarData
+        // (0x8231DC18) and answers `r11 = 8` (E_ACTIVE_RACE_CAR_INDEX_COUNT) when the car has no record.
+        lReachedFinishAction.miFinishPosition = mScoringSystem.GetCarRaceFinishPosition(leRaceCarIndex);
 
         // A car with no global slot is simply not reported (the console jumps straight on to the
         // next bit -- no action, no assert).

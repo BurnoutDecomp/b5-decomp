@@ -517,9 +517,7 @@ void BurnoutSkillzManager::ProcessNewRoadScore(GameStateModuleIO::OutputBuffer* 
     mpScoringSystem->GetHighestLobbyRoadRuleScore(lChallengeIndex, leScoreType,
                                                   &liCurrentHighScore, &leCurrentHighScoreRaceCarIndex);
 
-    const s32 liNewScore = lChallegeScore.GetScore(leScoreType);
-
-    if (lChallegeScore.CompareScores(leScoreType, liNewScore, liCurrentHighScore) < 0)
+    if (lChallegeScore.CompareScores(leScoreType, lChallegeScore.GetScore(leScoreType), liCurrentHighScore) < 0)
     {
         if (leCurrentHighScoreRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
             leCurrentHighScoreRaceCarIndex != leLocalActiveRaceCarIndex)

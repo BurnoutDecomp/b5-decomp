@@ -339,40 +339,40 @@ namespace BrnGameState
     // no-match slots are left with meStuntType = E_STUNT_TYPE_INVALID (-1); the scan stops
     // early once a pass produces no score outside the +/- epsilon dead-band.
     // ------------------------------------------------------------------------
-    void StuntModeScoring::OutputStuntsToDisplay(s32 liCount, StuntToDisplay* lpStunts)
+    void StuntModeScoring::OutputStuntsToDisplay(s32 liMaxStunts, StuntToDisplay* maOutStunts)
     {
-        f32 lfBestThisPass = 0.0f;              // v6: running best (init 0.0 == flt_82001CC0)
+        f32 lfLowerScoreLimit = 0.0f;           // DWARF :554, the running best (init 0.0 == flt_82001CC0)
         // rwmath MAX_FLOAT, ARTIST 0x82020AFC = 0x7F7FFFFF (the unity's constant run, anchor r31 at 0x823211F8..0x82321214)
-        f32 lfCeiling = rw::math::fpu::MAX_FLOAT;             // v7: each pass must beat this strictly downward
+        f32 lfUpperScoreLimit = rw::math::fpu::MAX_FLOAT;             // v7: each pass must beat this strictly downward
 
-        for (s32 liOut = 0; liOut < liCount; ++liOut)
+        for (s32 liOutIndex = 0; liOutIndex < liMaxStunts; ++liOutIndex)
         {
             // No qualifying score found yet this pass -> default the slot to "invalid".
-            lpStunts[liOut].meStuntType = E_STUNT_TYPE_INVALID;   // *v3 = -1
+            maOutStunts[liOutIndex].meStuntType = E_STUNT_TYPE_INVALID;   // *v3 = -1
 
             for (s32 liType = 0; liType < KI_STUNT_TYPE_INFO_COUNT; ++liType)
             {
                 if (mStuntTypeInfo[liType].mbActive)              // *(v12+4)
                 {
                     const f32 lfScore = mStuntTypeInfo[liType].mfScore;   // *v12
-                    if (lfScore > lfBestThisPass && lfScore < lfCeiling)
+                    if (lfScore > lfLowerScoreLimit && lfScore < lfUpperScoreLimit)
                     {
-                        lfBestThisPass = TidyStuntScore(lfScore);
-                        lpStunts[liOut].meStuntType = (EStuntType)liType;
-                        lpStunts[liOut].miStuntScore = (s32)lfBestThisPass;  // fctiwz
+                        lfLowerScoreLimit = TidyStuntScore(lfScore);
+                        maOutStunts[liOutIndex].meStuntType = (EStuntType)liType;
+                        maOutStunts[liOutIndex].miStuntScore = (s32)lfLowerScoreLimit;  // fctiwz
                     }
                 }
             }
 
             // Stop once this pass produced no score outside the +/- epsilon dead-band.
             // rwmath's IsZero (tolerance EPSILON, ARTIST 0x82020B30; -EPSILON is the pooled 0x82002514).
-            if (rw::math::fpu::IsZero(lfBestThisPass))
+            if (rw::math::fpu::IsZero(lfLowerScoreLimit))
             {
                 break;
             }
 
-            lfCeiling = lfBestThisPass;   // next pass must be strictly smaller (v7 = v6)
-            lfBestThisPass = 0.0f;        // reset the running best (v6 = v5 == 0.0)
+            lfUpperScoreLimit = lfLowerScoreLimit;   // next pass must be strictly smaller (v7 = v6)
+            lfLowerScoreLimit = 0.0f;        // reset the running best (v6 = v5 == 0.0)
         }
     }
 

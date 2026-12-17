@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "SharedClasses/StreetData/BrnStreetData.h"       // BrnStreetData::StreetData / Road
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"       // rw::math::vpu::Min<int> (OnStartRule, DWARF call list)
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/RoadRules/BrnRoadRulesManager.cpp"
 #define CGS_ARTIST_RRM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\RoadRules/BrnRoadRulesManager.h"
 // BrnGameState::StreetManager (incl. its GetStreetData() accessor) now lives in its single
@@ -297,15 +298,14 @@ namespace BrnGameState
                         int32_t                liFriendScore;
 
                         lFriendScoreData.GetScore(BrnStreetData::E_SCORE_TYPE_TIME, &liFriendScore, &lPlayerName);
-                        // Min(liBestScore, liFriendScore)
-                        liBestScore               = (liBestScore < liFriendScore) ? liBestScore : liFriendScore;
+                        // DWARF's call list names rw::math::vpu::Min<int> (twice).
+                        liBestScore               = rw::math::vpu::Min<s32>(liBestScore, liFriendScore);
                         lbUsingDefaultOnlineScore = false;
                     }
                 }
                 else
                 {
-                    // Min(liParScore, liBestScore)
-                    liBestScore = (liParScore < liBestScore) ? liParScore : liBestScore;
+                    liBestScore = rw::math::vpu::Min<s32>(liParScore, liBestScore);
                 }
 
                 miNumWarningsDone = 0;

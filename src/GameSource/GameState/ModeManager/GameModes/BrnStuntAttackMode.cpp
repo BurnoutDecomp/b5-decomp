@@ -61,7 +61,7 @@ namespace
 
     // 0x8233229C `lfs f0, flt_82004A28` -> params+0x6C when the event has no authored rank time.
     // image.bin @0x4A28 == 42 F0 00 00 == 120.0f.
-    const f32 KF_DEFAULT_STUNT_TIME_LIMIT_SECONDS = 120.0f;
+    const f32 KF_STUNT_RACE_DEFAULT_TIME_LIMIT_SECONDS = 120.0f;   // DWARF BrnStuntAttackMode.cpp:30, data 42 F0 00 00
 
     // The zero test the console spells inline at 0x8233224C..0x82332268 as
     // `!(t > flt_82020B30) && (t >= flt_82002514)`. image.bin @0x20B30 == 34 00 00 00 ==
@@ -74,16 +74,16 @@ namespace
     // 0x82345168 `lfs f0, flt_82CDB884`. image.bin @0xCDB884 == 3D B2 B8 C2 == 0.0872664600610733f
     // == 5 degrees in radians (5 * pi / 180 == 0.0872664626). AUTHORED as a float constant in the
     // data segment, not computed.
-    const f32 KF_START_DIRECTION_TOLERANCE_RADIANS = 0.0872664600610733f;
+    const f32 KF_DEFAULT_EXIT_ANGLE = 0.0872664600610733f;   // DWARF BrnStuntAttackMode.cpp:32, data 3D B2 B8 C2
 
     // 0x823451A0 `lfs f0, flt_82022E34`. image.bin @0x22E34 == 41 A0 00 00 == 20.0f. Compared
     // against |RaceCarState::mfSpeedMPH|, so the unit is mph.
-    const f32 KF_MOVING_FAST_ENOUGH_MPH = 20.0f;
+    const f32 KF_MAX_DONUT_START_SPEED_MPH = 20.0f;   // DWARF BrnStuntAttackMode.cpp:27, data 41 A0 00 00
 
     // 0x823451B4 `lfs f0, flt_820211C8`. image.bin @0x211C8 == 40 C0 00 00 == 6.0f. The countdown
     // hold gives up after this many seconds no matter which way the player is pointing. (Same
     // VALUE as KF_INTRO_TIME_SECONDS but a DIFFERENT constant -- flt_82021240 vs flt_820211C8.)
-    const f32 KF_MAX_COUNTDOWN_HOLD_SECONDS = 6.0f;
+    const f32 KF_MAX_DONUT_START_TIME = 6.0f;   // DWARF BrnStuntAttackMode.cpp:33, data 40 C0 00 00
 
     // ---- action 170 --------------------------------------------------------------------------
     // [!] HEADER REQUEST (interim TU-local mirror, per the cross-seam audit's ruling that an
@@ -107,8 +107,6 @@ namespace
     const s32 KI_ACTION_SET_BOOST = 170;   // == DWARF E_ACTION_SET_BOOST(162) + the band's X360 +8
 
     const s32 KI_SET_BOOST_FLAG_AMOUNT = 2;   // DWARF SetBoostAction::KX_SET_BOOST_AMOUNT
-
-    const f32 KF_FULL_BOOST_AMOUNT = 1.0f;    // image.bin @0x1C98 == 3F 80 00 00 == 1.0f
 
     struct SetBoostActionRecord
     {
@@ -350,7 +348,7 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     }
     else
     {
-        lpGameModeParams->mfModeTimeLimit = KF_DEFAULT_STUNT_TIME_LIMIT_SECONDS;
+        lpGameModeParams->mfModeTimeLimit = KF_STUNT_RACE_DEFAULT_TIME_LIMIT_SECONDS;
     }
 
     // `stfs f31(0.0), 0xD0(r25)` on BOTH tails (0x8233228C and 0x823322A8).
@@ -394,7 +392,7 @@ void StuntAttackMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
         SetBoostActionRecord lSetBoostAction;
         lSetBoostAction.meRaceCarIndex = lpActiveRaceCars->GetPlayerActiveRaceCarIndex();
         lSetBoostAction.mxFlags        = KI_SET_BOOST_FLAG_AMOUNT;
-        lSetBoostAction.mfBoostAmount  = KF_FULL_BOOST_AMOUNT;
+        lSetBoostAction.mfBoostAmount  = 1.0f;   // flt_82001C98 (image.bin @0x1C98 == 3F 80 00 00): a literal; DWARF names no constant
         // miBoostSegments / mbInfiniteBoost are deliberately NOT written -- the console posts the
         // 20-byte record with those 8 bytes still holding stack residue (only three stores precede
         // its AddEvent), and mxFlags says only the amount is meaningful.
@@ -464,7 +462,7 @@ void StuntAttackMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
     // fall through to the speed test or the 6-second timeout. The asm is
     // `bge -> fallback ; ble(0.0) -> fallback ; dot <= 0 -> fallback` at 0x82345174..0x8234518C;
     // there is no absolute value anywhere in the sequence. Do not "fix" it.
-    const bool lbFacingStartDirection = (lfSignedAngleRadians < KF_START_DIRECTION_TOLERANCE_RADIANS) &&
+    const bool lbFacingStartDirection = (lfSignedAngleRadians < KF_DEFAULT_EXIT_ANGLE) &&
                                         (lfSignedAngleRadians > 0.0f) &&
                                         (lfDirectionDot > 0.0f);
 
@@ -475,8 +473,8 @@ void StuntAttackMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
 
     mbPlayerPointingInStartDirection =
         lbFacingStartDirection ||
-        (std::fabs(lfPlayerSpeedMPH) > KF_MOVING_FAST_ENOUGH_MPH) ||
-        (mfCountdownTimer > KF_MAX_COUNTDOWN_HOLD_SECONDS);
+        (std::fabs(lfPlayerSpeedMPH) > KF_MAX_DONUT_START_SPEED_MPH) ||
+        (mfCountdownTimer > KF_MAX_DONUT_START_TIME);
 }
 
 // ============================================================================================
