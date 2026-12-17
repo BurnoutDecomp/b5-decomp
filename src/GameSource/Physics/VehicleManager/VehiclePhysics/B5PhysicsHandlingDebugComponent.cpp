@@ -304,18 +304,20 @@ namespace Vehicle
     void DebugComponent::DrawLastWallTriangle(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
         CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1532);
-        static const f32 K_OFFSET = 0.04f; // splat at 82FB9FA0
-        const Vector3 lOffset = HandlingScale(mLastWallTriangle.mNormal, K_OFFSET);
-        const Vector3 lVertex0 = HandlingAdd(mLastWallTriangle.mVertex0, lOffset);
-        const Vector3 lVertex1 = HandlingAdd(mLastWallTriangle.mVertex1, lOffset);
-        const Vector3 lVertex2 = HandlingAdd(mLastWallTriangle.mVertex2, lOffset);
-        // 825B9370 loads one byte (0x40), then rotates it into alpha.
-        lpDisplay->DrawSolidTriangle(lVertex0, lVertex1, lVertex2, HandlingColour(0x400000FFu));
-        lpDisplay->DrawHollowTriangle(lVertex0, lVertex1, lVertex2, HandlingColour(0xFFFFFFFFu));
-        const f32 lfRadius = 0.07f; // flt_82F2A4E8
-        lpDisplay->DrawHollowSphere(lVertex0, lfRadius, HandlingColour(0xFFFFFFFFu));
-        lpDisplay->DrawHollowSphere(lVertex1, lfRadius, HandlingColour(0xFFFFFFFFu));
-        lpDisplay->DrawHollowSphere(lVertex2, lfRadius, HandlingColour(0xFFFFFFFFu));
+        // DWARF B5PhysicsHandlingDebugComponent.cpp:1535-1537. kvfLastWallTriDispl is a guarded VecFloat static
+        // (0x825B9300 tests its guard, 0x825B9324 loads 0.04f from 0x82009B88); the alpha byte and radius are
+        // .data statics: ku8LastWallTriAlpha at 0x82F2A4EC (0x40) and kfLastWallTriPointRadius at 0x82F2A4E8 (0.07f).
+        static VecFloat kvfLastWallTriDispl(0.04f);
+        static u8 ku8LastWallTriAlpha = 0x40;
+        static f32 kfLastWallTriPointRadius = 0.07f;
+        const Vector3 lDisplTriVertex0 = mLastWallTriangle.mVertex0 + mLastWallTriangle.mNormal * kvfLastWallTriDispl;
+        const Vector3 lDisplTriVertex1 = mLastWallTriangle.mVertex1 + mLastWallTriangle.mNormal * kvfLastWallTriDispl;
+        const Vector3 lDisplTriVertex2 = mLastWallTriangle.mVertex2 + mLastWallTriangle.mNormal * kvfLastWallTriDispl;
+        lpDisplay->DrawSolidTriangle(lDisplTriVertex0, lDisplTriVertex1, lDisplTriVertex2, rw::RGBA(255, 0, 0, ku8LastWallTriAlpha));
+        lpDisplay->DrawHollowTriangle(lDisplTriVertex0, lDisplTriVertex1, lDisplTriVertex2, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawHollowSphere(lDisplTriVertex0, kfLastWallTriPointRadius, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawHollowSphere(lDisplTriVertex1, kfLastWallTriPointRadius, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawHollowSphere(lDisplTriVertex2, kfLastWallTriPointRadius, rw::RGBA(255, 255, 255, 255));
     }
 
     // ARTIST 825DA6A8: only the producer's applied flag gates each wheel;
@@ -323,17 +325,18 @@ namespace Vehicle
     void DebugComponent::DrawSuspensionForces(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
         CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1369);
-        for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+        // DWARF :1371; 2000.0f is the .data word 0x82F2A504 (read at 0x825DA728).
+        static f32 KF_SUSPENSION_FORCE_DIVIDER = 2000.0f;
+        for (u8 lu8Wheel = 0; lu8Wheel < 4; ++lu8Wheel)
         {
-            if (mabSuspensionForceApplied[liWheel])
+            if (mabSuspensionForceApplied[lu8Wheel])
             {
-                const Vector3 lStart = mpRaceCarPhysics->GetWheelsWorldTransfrom(
-                    static_cast<EVehicleDrivenWheel>(liWheel), false).wAxis;
-                const f32 lfScale = HandlingReciprocal(2000.0f); // flt_82F2A504
-                const Vector3 lEnd = HandlingMultiplyAdd(maSuspensionForces[liWheel], lfScale, lStart);
-                lpDisplay->DrawArrow(lStart, lEnd, HandlingColour(0xFFFFFFFFu));
-                lpDisplay->DrawHollowSphere(lStart, mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheel)).mSlipVariables.GetVector().w,
-                                            HandlingColour(0xFFFFFFFFu));
+                const Vector3 lWheelPos = mpRaceCarPhysics->GetWheelsWorldTransfrom(
+                    static_cast<EVehicleDrivenWheel>(lu8Wheel), false).wAxis;
+                lpDisplay->DrawArrow(lWheelPos, lWheelPos + maSuspensionForces[lu8Wheel] / KF_SUSPENSION_FORCE_DIVIDER,
+                                     rw::RGBA(255, 255, 255, 255));
+                lpDisplay->DrawHollowSphere(lWheelPos, mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(lu8Wheel)).GetRadius(),
+                                            rw::RGBA(255, 255, 255, 255));
             }
         }
     }
@@ -736,26 +739,10 @@ namespace Vehicle
 
         // The last-wall-triangle record: four zero vectors, then the three edge cosines. The
         // console issues the vectors out of address order (the normal first); they are independent.
-        {
-            Vector3 lAggregateValue;
-            lAggregateValue.SetZero();
-            mLastWallTriangle.mVertex0 = lAggregateValue;
-        }
-        {
-            Vector3 lAggregateValue;
-            lAggregateValue.SetZero();
-            mLastWallTriangle.mVertex1 = lAggregateValue;
-        }
-        {
-            Vector3 lAggregateValue;
-            lAggregateValue.SetZero();
-            mLastWallTriangle.mVertex2 = lAggregateValue;
-        }
-        {
-            Vector3 lAggregateValue;
-            lAggregateValue.SetZero();
-            mLastWallTriangle.mNormal = lAggregateValue;
-        }
+        mLastWallTriangle.mVertex0.SetZero();
+        mLastWallTriangle.mVertex1.SetZero();
+        mLastWallTriangle.mVertex2.SetZero();
+        mLastWallTriangle.mNormal.SetZero();
         mLastWallTriangle.mfEdgeCosine0 = 0.0f;
         mLastWallTriangle.mfEdgeCosine1 = 0.0f;
         mLastWallTriangle.mfEdgeCosine2 = 0.0f;
@@ -778,7 +765,11 @@ namespace Vehicle
         mFrontWheelsGripCurveWindow.Construct();
         mRearWheelsGripCurveWindow.Construct();
 
-        ResetGearStats(this);   // inlined by the console at this point in the body
+        // DWARF places liGear (:54) and the GearStats::Reset call in Construct itself (ResetGearStats has its own luIndex :1165).
+        for (s32 liGear = 0; liGear < 6; ++liGear)
+        {
+            mGearStats[liGear].Reset();
+        }
 
         mfHackCrashExtraPitchVelocity  = 0.0f;
         mbDrawAngularVelocity          = false;
@@ -788,14 +779,10 @@ namespace Vehicle
         mfHackCrashExtraLinearVelocity = 0.0f;
 
         // One console loop, two cursors: the per-wheel suspension force and its applied flag.
-        for (u32 luWheel = 0; luWheel < eNumDrivenWheels; ++luWheel)
+        for (u8 lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)
         {
-            {
-                Vector3 lAggregateValue;
-                lAggregateValue.SetZero();
-                maSuspensionForces[luWheel] = lAggregateValue;
-            }
-            mabSuspensionForceApplied[luWheel] = false;
+            maSuspensionForces[lu8Wheel].SetZero();
+            mabSuspensionForceApplied[lu8Wheel] = false;
         }
 
         mfDownForceY = 0.0f;
@@ -913,14 +900,13 @@ namespace Vehicle
     //   current gear's stats row, mirrors the four wheels' road-contact results and the car's
     //   speed, and returns. Nothing here is conditional on a debug-menu toggle -- the toggles are
     //   read by the render/HUD side, which is the dev-UI pass's work.
-    void DebugComponent::Update(f32 lfTimeStep)
+    void DebugComponent::Update(f32 lfTime)
     {
         // (1) Gear stats. The row for the gear currently being sampled keeps adding the timestep
         //     until the gear-stat report closes it; a closed row is left alone.
-        GearStats& lrGearRow = mGearStats[miCurrentGear];
-        if (!lrGearRow.mbDoneUpdating)
+        if (!mGearStats[miCurrentGear].mbDoneUpdating)
         {
-            lrGearRow.mfTimeInGear = lfTimeStep + lrGearRow.mfTimeInGear;
+            mGearStats[miCurrentGear].mfTimeInGear = lfTime + mGearStats[miCurrentGear].mfTimeInGear;
         }
 
         // Construct stored this when VehicleManager::PrepareData built the per-car components.
@@ -929,6 +915,9 @@ namespace Vehicle
         // (2) Mirror each wheel's road-contact result. The console copies the leading 0x2C bytes of
         //     the wheel -- exactly Wheel::RoadContact -- and leaves the four pad bytes of each
         //     0x30-byte destination untouched.
+        //     DWARF names liWheel :213 / leWheel :218 and calls Wheel::RoadContact::operator=, but the
+        //     tree declares that operator without a body (Wheel.h:79), so the assignment form would be
+        //     an unresolved external in the strict XEX link (reviewFH). Kept field-wise until it is bodied.
         for (u32 luWheel = 0; luWheel < eNumDrivenWheels; ++luWheel)
         {
             const Wheel::RoadContact& lrSource =
