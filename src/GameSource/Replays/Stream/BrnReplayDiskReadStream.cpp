@@ -323,7 +323,7 @@ namespace BrnReplays
         if (lpData != 0)
         {
             char* lpcBuffer = static_cast<char*>(lpData);
-            for (s32 liIndex = 0; liIndex < liDataSize; liIndex += miBlockSize)
+            for (liIndex = 0; liIndex < liDataSize; liIndex += miBlockSize)
             {
                 void* lpBlockData;
                 s32   liBlockSize;

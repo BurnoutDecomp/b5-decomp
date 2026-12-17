@@ -576,13 +576,13 @@ namespace BrnReplays
     {
         if (mUnidentified6259)
         {
-            s32 liReel = 0;
-            for (; liReel < 6; ++liReel)
+            s32 liReelToUse = 0;
+            for (; liReelToUse < 6; ++liReelToUse)
             {
-                if (!maReels[liReel].mbUsed)
+                if (!maReels[liReelToUse].mbUsed)
                     break;
             }
-            if (liReel == 6)
+            if (liReelToUse == 6)
             {
                 mfDebugHudAlpha = 1.0f;
                 mUnidentified6259 = false;
@@ -694,8 +694,7 @@ namespace BrnReplays
             if (mHeaderFile.GetStatus() != CgsFileSystem::E_FILESTATE_OPEN)
                 return;
 
-            StreamHeader* lpHeader = reinterpret_cast<StreamHeader*>(mpcHeaderBuffer);
-            lpHeader->FixUp();
+            reinterpret_cast<StreamHeader*>(mpcHeaderBuffer)->FixUp();
             miCurrentFrame = mReadStream.StartNewStream(
                 mpcHeaderBuffer, 0x20000, &mPrimaryDiskReadStream);
             mbPlaybackDataReady = false;
@@ -708,10 +707,9 @@ namespace BrnReplays
         {
             if (!mbStreamDataReady)
             {
-                const StreamOffset& lrOffset =
-                    mReadStream.mpStreamHeader->mpFrameOffsets[mReadStream.miCurrentFrunk];
-                const s32 liReadSize = (lrOffset.miFrunkSize + 0xFFFF) & 0xFFFF0000;
-                if (!mReadStream.mpStream->ReadBlock(lrOffset.miFileOffset, 0, liReadSize))
+                if (!mReadStream.mpStream->ReadBlock(
+                        mReadStream.mpStreamHeader->mpFrameOffsets[mReadStream.miCurrentFrunk].miFileOffset, 0,
+                        (mReadStream.mpStreamHeader->mpFrameOffsets[mReadStream.miCurrentFrunk].miFrunkSize + 0xFFFF) & 0xFFFF0000))
                     return;
             }
 

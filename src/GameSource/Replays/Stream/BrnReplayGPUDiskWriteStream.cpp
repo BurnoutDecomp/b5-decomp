@@ -93,8 +93,7 @@ namespace BrnReplays
     // =====================================================================================
     bool GPUDiskWriteStream::AddBlock(s32 liFilePosition, const u8* lpData, s32 liDataSize)
     {
-        RTL_CRITICAL_SECTION* lpLock = &mLock.mCriticalSection;
-        RtlEnterCriticalSection(lpLock);
+        RtlEnterCriticalSection(&mLock.mCriticalSection);
 
         CGS_ASSERT_STREAM_AT((liDataSize % KI_BLOCK_SIZE) == 0, "Data size must be a multiple of " << KI_BLOCK_SIZE << "\n",
                              CGS_ARTIST_FILE, 207);
@@ -110,12 +109,12 @@ namespace BrnReplays
         // second jumps back to it (0x8265C4FC / 0x8265C500 / 0x8265C51C), as with two `if (...) return`s.
         if (liBlocksNeeded > liBlocksAvailable)
         {
-            RtlLeaveCriticalSection(lpLock);
+            RtlLeaveCriticalSection(&mLock.mCriticalSection);
             return false;
         }
         if (liBlocksNeeded > miGlobalBlocksFree)
         {
-            RtlLeaveCriticalSection(lpLock);
+            RtlLeaveCriticalSection(&mLock.mCriticalSection);
             return false;
         }
 
@@ -147,7 +146,7 @@ namespace BrnReplays
         }
 
         Service();
-        RtlLeaveCriticalSection(lpLock);
+        RtlLeaveCriticalSection(&mLock.mCriticalSection);
         return true;
     }
 

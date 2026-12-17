@@ -82,15 +82,10 @@ void DirectorBridgeSerialiser::SerialiseGameActionQueue()
     {
         WriteVariableQueue(&lpStaticLayout->mGameActionQueue);
     }
-    else if (IsPlaying())
+    else if (IsPlaying() && !IsStalled())
     {
-        const EMode leMode = GetMode();
-        const bool lbStalled = (leMode == E_MODE_RECORDING_STALLED || leMode == E_MODE_PLAYING_STALLED);
-        if (!lbStalled)
-        {
-            lpStaticLayout->mGameActionQueue.Construct();
-            ReadVariableQueue(&lpStaticLayout->mGameActionQueue);
-        }
+        lpStaticLayout->mGameActionQueue.Construct();
+        ReadVariableQueue(&lpStaticLayout->mGameActionQueue);
     }
 }
 
