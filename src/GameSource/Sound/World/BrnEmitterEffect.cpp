@@ -1,6 +1,7 @@
 #include "GameSource/Sound/World/BrnEmitterEffect.h"
 
 #include "GameSource/Sound/Module/LogicModule/BrnEmitter3dControl.h"
+#include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"   // K_ReverbSendName (0x83008170)
 #include "GameSource/Sound/Module/LogicModule/BrnEmitterState.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "SharedClasses/Sound/World/BrnStaticSoundMap.h"
@@ -8,6 +9,8 @@
 #include "GameSource/AttribSys/Generated/classes/worldemitterlist.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Sound/CgsSoundUtils.h"      // CgsSound::Utils::Curve (ProcessUpdate fall-off)
@@ -26,6 +29,11 @@ namespace Logic
 {
 namespace World
 {
+
+// DWARF BrnEmitterEffect.cpp:39, namespace World: this unit's copy of "Send01" (ARTIST .bss 0x8300A6EC, initialiser
+// 0x82C62CE8 hashing .rdata 0x820AF630 "Send01"), read by EmitterEffect::Attach at 0x826F58F4. (Its :40 sibling
+// K_ReverbSendName, 0x83008178, is never read: Attach reads BrnSound::Logic::K_ReverbSendName, 0x83008170.)
+static const CgsSound::Playback::Name K_DefaultSendName("Send01");
 
 // DWARF BrnEmitterEffect.cpp:42; ARTIST 82FFB8CB is a zero-initialized
 // debug-menu variable, read by EmitterEffect and EmitterStateManager.
@@ -120,8 +128,8 @@ bool EmitterEffect::Attach()
     // ARTIST 0x826F576C..0x826F57C0: the entity position is copied into mPos and handed to the
     // 3D control (`lwz r3,0x9C(r31)` ; vtable +0x34 ; `bctrl`) with no null test, then
     // "lpLogicModule" is asserted (l.231) and the body carries on regardless.
-    const BrnSound::World::StaticSoundEntity& lrEntity = GetSoundEntity();
-    mPos = lrEntity.GetPos();
+    const BrnSound::World::StaticSoundEntity& lEntity = GetSoundEntity();
+    mPos = lEntity.GetPos();
     mp3dControl->AttachEmitterPosition(&mPos);
 
     BrnSound::Module::SoundLogicModule* lpLogicModule =
@@ -134,109 +142,111 @@ bool EmitterEffect::Attach()
     // the array header's Num_mWorldEmitters -- see worldemitterlist.h. The assert is armed
     // only by the debug switch (`lbz r11,byte_82FFB8CB ; cmplwi ; beq`, 0x826F57EC..0x826F57FC);
     // the gate below it is unconditional.
-    Attrib::Gen::worldemitterlist lWorldEmitters(
-        lpLogicModule->GetGlobalData().WorldEmitterList());
-    const u32 luEmitter = lrEntity.GetType();
+    const Attrib::RefSpec& lWorldEmittersRefSpec = lpLogicModule->GetGlobalData().WorldEmitterList();
+    Attrib::Gen::worldemitterlist lWorldEmitters(lWorldEmittersRefSpec);
+    const u32 luEmitter = lEntity.GetType();
+    if (KB_DEBUG_WORLD_EMITTERS)
+    {
+        CGS_ASSERT_AT(luEmitter < static_cast<u32>(lWorldEmitters.mNumWorldEmitters()),
+                   "luEmitter < static_cast< uint32_t >( lWorldEmitters.mNumWorldEmitters() )", BRN_EMITTEREFFECT_CPP_FILE, 242);
+    }
 
     // [DIAG] NOT IN THE X360 BINARY (BRN_EMITTER_DIAG=1): FX-EMITTER live witness -- every
     // world emitter that attaches (capped) and every entity type the console gate refuses.
 
     mi16PitchOutput = 1;
-    if (luEmitter < static_cast<u32>(lWorldEmitters.mNumWorldEmitters()))
+    // ARTIST 0x826F5838..0x826F5840: the unconditional gate leaves with the list destroyed alone (0x826F59F8); DWARF
+    // declares lEmitter (BrnEmitterEffect.cpp:248) in the function body, so the gate is an early return.
+    if (!(luEmitter < static_cast<u32>(lWorldEmitters.mNumWorldEmitters())))
+        return true;
+
+    Attrib::Gen::worldemitter lEmitter;
+    lEmitter.ChangeWithDefault(lWorldEmitters.mWorldEmitters(luEmitter));
+    // ARTIST 0x826F586C..0x826F5890: a streamed emitter fires the assert (l.287) and skips
+    // the voice; any other emitter's EmitterName is hashed as it stands (no null test).
+    if (!lEmitter.IsStream())
     {
-        Attrib::Gen::worldemitter lEmitter;
-        lEmitter.ChangeWithDefault(lWorldEmitters.mWorldEmitters(luEmitter));
-        // ARTIST 0x826F586C..0x826F5890: a streamed emitter fires the assert (l.287) and skips
-        // the voice; any other emitter's EmitterName is hashed as it stands (no null test).
-        CGS_ASSERT(!lEmitter.IsStream(),
-                   "EmitterEffect : Emitter streams not yet supported.");
-        if (!lEmitter.IsStream())
-        {
-            if (lEmitter.AffectedByDoppler())
-                mi16PitchOutput = 2;
+        if (lEmitter.AffectedByDoppler())
+            mi16PitchOutput = 2;
 
-            CgsSound::Logic::VoiceWrapper::CreateParams lParams;
-            lParams.mpLogicModule = lpLogicModule;
-            lParams.mFactoryName = static_cast<u32>(
-                CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
-            lParams.mVoiceSpecName = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("PositionalVoiceSpec"));
-            lParams.mContentSpecName = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash(lEmitter.EmitterName()));
-            lParams.mSlotName = static_cast<u32>(
-                CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
-            lParams.mSendName = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("Send01"));
-            lParams.mSubMixVoiceID = 1;
-            lParams.mReverbSendName = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("ReverbSend"));
-            lParams.mReverbSubMixVoiceID = 2;
-            lParams.miSendIndex = 0;
-            mVoice.Create(lParams);
-            mVoice.Play(0);
+        // ARTIST 0x826F5890..0x826F5894: the content spec name is hashed first (DWARF lContentSpecName, :258).
+        const CgsSound::Playback::Name lContentSpecName(lEmitter.EmitterName());
 
-            const u32 luRadius = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("SimplePanningRadius"));
-            const u32 luCentre = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("SimplePanningCentreLevel"));
-            const u32 luMain = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("SimplePanningMainLevel"));
-            const u32 luLfe = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("SimplePanningLfeLevel"));
-            mVoice.SetParameter(2, 0.85f, &luRadius);
-            mVoice.SetParameter(3, 1.0f, &luCentre);
-            mVoice.SetParameter(4, 1.0f, &luMain);
-            mVoice.SetParameter(5, 0.0f, &luLfe);
-        }
+        CgsSound::Logic::VoiceWrapper::CreateParams lParams;   // :260
+        lParams.mpLogicModule = lpLogicModule;
+        lParams.mFactoryName = static_cast<u32>(
+            CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
+        lParams.mVoiceSpecName = static_cast<u32>(
+            CgsSound::Playback::Name::MakeHash("PositionalVoiceSpec"));
+        lParams.mContentSpecName = static_cast<u32>(lContentSpecName.GetValue());
+        lParams.miSendIndex = 0;
+        lParams.mSubMixVoiceID = 1;
+        lParams.mReverbSubMixVoiceID = 2;
+        lParams.mSlotName = static_cast<u32>(
+            CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
+        lParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());   // ARTIST 0x8300A6EC (this file's copy)
+        lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());   // 0x83008170
+        mVoice.Create(lParams);
+        mVoice.Play(0);
+
+        // The simple-panning names are elements 2..5 of PositionalVoiceSpec's parameter-name array (0x83008314, 0x826F5924).
+        using namespace ParameterIndexes::PositionalVoiceSpec;
+        mVoice.SetParameter(2, 0.85f, gaPositionalVoiceSpecParameterNames[2]);   // 0.85f: ARTIST 0x82013A78
+        mVoice.SetParameter(3, 1.0f, gaPositionalVoiceSpecParameterNames[3]);
+        mVoice.SetParameter(4, 1.0f, gaPositionalVoiceSpecParameterNames[4]);
+        mVoice.SetParameter(5, 0.0f, gaPositionalVoiceSpecParameterNames[5]);
     }
+    else
+    {
+        CGS_FAIL_AT("EmitterEffect : Emitter streams not yet supported.", BRN_EMITTEREFFECT_CPP_FILE, 287);
+    }
+
     return true;
 }
 
-// ARTIST @0x826E6BC8. "lpModule" is asserted (l.165) and the body carries on. The listener
-// (module +0x29E0, the frame's player position) is measured against the entity through the
-// entity radius (W & 0xFFFF: `and r10,r10,r12` with r12 = ...0000FFFF, `fcfid`, then
-// `fdivs f0,f31(1.0),f0` -- a reciprocal) and the vmsum3fp/vrsqrtefp length, clamped to
-// [0, 1] by the two `fsel`s. The volume is the mixer output scaled by the fall-off
-// Curve::GetOutput(1 - t, E_ONE_MINUS_EQPWR), inlined at 0x826E6D70..0x826E6DE4 (the
-// "( lfInput <= 1.0f ) && ( lfInput >= 0.0f )" assert of CgsSoundUtils.cpp:161, then
-// `fmsubs f0,f30,511,511 ; fctiwz ; slwi 2 ; subf` into the quarter-sine table at 0x82F2D920
-// and `fsubs f0,1.0,f0`) -- 1 - sin(t * pi/2), not the linear 1 - t this body used to carry.
+// ARTIST @0x826E6BC8. "lpModule" is asserted (l.165) and the body carries on. The listener is the camera
+// microphone's current position (module +0x29E0: `li r8,0x29E0 ; lvx128 v13,r30,r8`, 0x826E6C24/0x826E6C50),
+// DWARF lMicrophone (BrnEmitterEffect.cpp:168), not the frame's player transform. Its offset from the entity
+// is scaled by the reciprocal of the entity radius (W & 0xFFFF: `and r10,r10,r12` with r12 = ...0000FFFF,
+// `fcfid`, then `fdivs f0,f31(1.0),f0`), multiplied into the vmsum3fp/vrsqrtefp magnitude as a VecFloat
+// (`vspltw v6,v13,0 ; vmulfp128 v0,v6,v0`, 0x826E6CAC/0x826E6CDC) and clamped to [0, 1] by the two `fsel`s.
+// The volume is the mixer output scaled by the fall-off Curve::GetOutput(1 - t, E_ONE_MINUS_EQPWR), inlined at
+// 0x826E6D70..0x826E6DE4 (the "( lfInput <= 1.0f ) && ( lfInput >= 0.0f )" assert of CgsSoundUtils.cpp:161, then
+// `fmsubs f0,f30,511,511 ; fctiwz ; slwi 2 ; subf` into the quarter-sine table at 0x82F2D920 and `fsubs
+// f0,1.0,f0`, `fmuls f30,f0,f27`). The voice names are PositionalVoiceSpec's parameter and send name arrays
+// (0x83008314, 0x82FFBDA8: `lwz r11,4(r30) ; stw r11,0x50(r1)` before each SetParameter / SetGain).
 void EmitterEffect::ProcessUpdate()
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
+    CgsSound::Logic::Module* lpModule = GetLogicModule();
     CGS_ASSERT_AT(lpModule != 0, "lpModule", BRN_EMITTEREFFECT_CPP_FILE, 165);
 
-    const BrnSound::World::StaticSoundEntity& lrEntity = GetSoundEntity();
-    const rw::math::vpu::Vector3 lListener =
-        lpModule->GetFrameInformation().mPlayerTransform.Pos();
-    const f32 lfInvRadius = 1.0f / lrEntity.GetRadius();
-    const f32 lfDistance = rw::math::vpu::Length(lListener - lrEntity.GetPos());
-    // rw::math::fpu::Clamp: ARTIST fsel(0 - x) then fsel(1 - x') (0x826E6CFC..D04).
-    const f32 lfFraction = rw::math::fpu::Clamp(lfDistance * lfInvRadius, 0.0f, 1.0f);
+    const CgsSound::Logic::MicrophoneSystem::Microphone& lMicrophone =
+        *lpModule->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+            CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA, CgsSound::Logic::MicrophoneSystem::E_PLAYER_1);
 
-    const f32 lfVolume = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfReverb = GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfDistanceGain = CgsSound::Utils::Curve::GetOutput(
-        1.0f - lfFraction, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
+    const BrnSound::World::StaticSoundEntity& lEntity = GetSoundEntity();
+    const rw::math::vpu::Vector3 lEntityOffset = lMicrophone.GetCurPosition() - lEntity.GetPos();
+    // rw::math::fpu::Clamp: ARTIST fsel(0 - x) then fsel(1 - x') (0x826E6CFC..D04).
+    const f32 lfNormalisedDist = rw::math::fpu::Clamp(
+        static_cast<f32>(rw::math::vpu::VecFloat(1.0f / lEntity.GetRadius()) * rw::math::vpu::Magnitude(lEntityOffset)),
+        0.0f, 1.0f);
+
+    f32 lfVolume = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
+    const f32 lfReverbSend = GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL);
+    lfVolume *= CgsSound::Utils::Curve::GetOutput(
+        1.0f - lfNormalisedDist, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
 
     CGS_ASSERT_AT(mi16PitchOutput < E_WORLD_EMITTER_EFFECT_OUTPUT_AZIMUTH,
                "mi16PitchOutput < E_WORLD_EMITTER_EFFECT_OUTPUT_AZIMUTH", BRN_EMITTEREFFECT_CPP_FILE, 185);
     const f32 lfPitch = GetRWACMixerOutputValue(mi16PitchOutput, Nicotine::DMixIO::DMX_PITCH);
-    const f32 lfAzimuth = GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_AZIM);
+    const f32 lfPan = GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_AZIM);
 
-    const u32 luAzimuth = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("SimplePanningAzimuth"));
-    const u32 luPitch = static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-        "~GenericRwacPlayerVoice::SK_PLAYER_PARAMETER_PITCH~"));
-    const u32 luSend = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
-    const u32 luReverb = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("ReverbSend"));
-    mVoice.SetParameter(1, lfAzimuth, &luAzimuth);
-    mVoice.SetParameter(0, lfPitch, &luPitch);
-    mVoice.SetGain(0, lfDistanceGain * lfVolume, &luSend);
-    mVoice.SetGain(1, lfReverb, &luReverb);
+    using namespace ParameterIndexes::PositionalVoiceSpec;
+    using namespace SendIndexes::PositionalVoiceSpec;
+    mVoice.SetParameter(1, lfPan, gaPositionalVoiceSpecParameterNames[1]);
+    mVoice.SetParameter(0, lfPitch, gaPositionalVoiceSpecParameterNames[0]);
+    mVoice.SetGain(0, lfVolume, gaPositionalVoiceSpecSendNames[0]);
+    mVoice.SetGain(1, lfReverbSend, gaPositionalVoiceSpecSendNames[1]);
     mVoice.Update();
 }
 

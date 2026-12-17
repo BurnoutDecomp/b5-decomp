@@ -100,37 +100,33 @@ void AmbienceControl::AttachController(CgsSound::Logic::EffectBase* apController
 // off-map sample leaves the region alone. byte_82FFB8BF queues the original 2D map
 // coordinate and traffic-count overlay after the region state update.
 // ---------------------------------------------------------------------------
-void AmbienceControl::UpdateParams(f32 afTimeStep)
+void AmbienceControl::UpdateParams(f32 lf32TimeStep)
 {
-    const Vector3& lrListener =
-        mpLogicModule->GetEnvironment()
-            .GetMicrophoneSystem()
-            .GetMicrophone(CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA,
-                           CgsSound::Logic::MicrophoneSystem::E_PLAYER_1)
-            ->GetMicrophoneMatrix()
-            .GetCurrent().Pos();
-    const Vector2 lListener2d( lrListener.GetX().GetFloat(), lrListener.GetZ().GetFloat() );
-    const u8 lu8MapRegion = mMap2d.GetValue(lListener2d);
+    // ARTIST 0x826D0D50/0x826D0D64: `li r9,0x29E0 ; lvx128 v127,r10,r9`, the camera microphone's current position
+    // read straight off the module (GetMicrophone and GetCurPosition inlined; DWARF BrnAmbienceEffect.cpp:215/218).
+    const CgsSound::Logic::MicrophoneSystem::Microphone& lMicrophone =
+        *mpLogicModule->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+            CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA, CgsSound::Logic::MicrophoneSystem::E_PLAYER_1);
+    Vector3 lPosition = lMicrophone.GetCurPosition();
+    const u8 lu8Value = mMap2d.GetValue( Vector2( lPosition.GetX(), lPosition.GetZ() ) );   // ARTIST 0x826D0D6C: one vperm128 (control 0x82CDA450)
 
-    mfTimeSinceUpdate += afTimeStep;
-    u8 lu8SpecialAmbience = 0;
-    if (mfTimeSinceUpdate <= KF_AMBIENCE_UPDATE_TIME)
+    mfTimeSinceUpdate += lf32TimeStep;
+    u8 lu8SpecialValue = 0;
+    if (mfTimeSinceUpdate > KF_AMBIENCE_UPDATE_TIME)
     {
-        mRegion.Update(mRegion.GetCurrent());
+        mfTimeSinceUpdate = 0.0f;
+        if (SelectSpecialAmbience(lu8SpecialValue))
+            mRegion.Update(lu8SpecialValue);
+        else if (lu8Value != CgsWorld::KU_INVALID_WORLD_MAP_VALUE)
+            mRegion.Update(lu8Value);
     }
     else
     {
-        mfTimeSinceUpdate = 0.0f;
-        if (SelectSpecialAmbience(lu8SpecialAmbience))
-            mRegion.Update(lu8SpecialAmbience);
-        else if (lu8MapRegion != CgsWorld::KU_INVALID_WORLD_MAP_VALUE)
-            mRegion.Update(lu8MapRegion);
-
-        static s32 siDiagSelect = 0;
+        mRegion.Update(mRegion.GetCurrent());
     }
 
     if (KB_AMBIENCE_DRAW_REGION)
-        DrawDebug(lrListener);
+        DrawDebug(lPosition);
 }
 
 // ARTIST 0x8269B318 / DecFIGS BrnAmbienceEffect.h:190. The map point is converted

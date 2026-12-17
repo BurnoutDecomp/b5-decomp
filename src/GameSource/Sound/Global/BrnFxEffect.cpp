@@ -6,6 +6,8 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "GameSource/Sound/Collision/BrnCollisionStateManager.h" // Notify case 8: the collision splice bank
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"   // SplicerVoiceSpec parameter names (0x8300832C)
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"   // SplicerVoiceSpec send name (0x8300866C)
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 #define CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
@@ -224,27 +226,21 @@ bool FxEffect::Detach()
 // ---------------------------------------------------------------------------
 void FxEffect::ProcessUpdate()
 {
-    const u32 luSendName = static_cast<u32>(
-        CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C, 0x826E75B8
-    const u32 luSplicerPitchName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
-
-    for (s32 liVoice = 0; liVoice < KI_NUM_VOICES; ++liVoice)
+    // ARTIST 0x826E7540..0x826E760C (DWARF liCount :168, lfVolume :177): the alive test is VoiceWrapper::IsAlive
+    // (`cmpwi 7 ; beq ; cmpwi 0 ; li 1 ; bne` materialised, 0x826E754C..0x826E7568), the mixer output is the RWAC
+    // form (scaled by 1/32767 = 0x820AA8F8 in the dmix-present arm), and SetGain / SetParameter each test the voice
+    // object themselves (0x826E75B0 / 0x826E75D8). The names are SplicerVoiceSpec's send name (0x8300866C) and
+    // SplicerVoiceSpec's pitch parameter name (0x8300832C).
+    for (s32 liCount = 0; liCount < KI_NUM_VOICES; ++liCount)
     {
-        CgsSound::Logic::VoiceWrapper& lrVoice = mVoiceWrappers[liVoice];
-        lrVoice.Update();
+        mVoiceWrappers[liCount].Update();
 
-        const s32 liState = lrVoice.GetState();
-        if (liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_FINISHED ||
-            liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE)
-            continue;
-
-        const f32 lfGain = GetMixerOutputValue(mau8MixerOutputs[liVoice],
-                                               Nicotine::DMixIO::DMX_VOL) / 32767.0f;
-        if (lrVoice.HasLiveVoice())
+        if (mVoiceWrappers[liCount].IsAlive())
         {
-            lrVoice.SetGain(0, mafVolumes[liVoice] * lfGain, &luSendName);
-            lrVoice.SetParameter(0, 1.0f, &luSplicerPitchName);
+            const f32 lfVolume = GetRWACMixerOutputValue(mau8MixerOutputs[liCount], Nicotine::DMixIO::DMX_VOL);
+            mVoiceWrappers[liCount].SetGain(0, lfVolume * mafVolumes[liCount], SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+            mVoiceWrappers[liCount].SetParameter(
+                0, 1.0f, ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
         }
     }
 }

@@ -204,32 +204,32 @@ PresentationEffect::eMode PresentationEffect::GetMode(
 
 void PresentationEffect::PlayStream(CgsSound::Logic::Command::QueueElement auContentSpec)
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
+    // DWARF BrnPresentationEffect.cpp:698 lpStreamingStateMan, :712 lStopRequest, :713 lRequest: no lpModule local, the
+    // module is read again at 0x8269E460 for the create params.
     Streaming::StreamingStateManager* lpStreamingStateMan =
         static_cast<Streaming::StreamingStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(6));
+            GetLogicModule()->GetEnvironment().GetStateManager(6));
     CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_PRESENTATIONEFFECT_CPP_FILE, 700);
 
     // ARTIST 0x8269E418 initializes only the live fields in CreateParams, in this
     // order. Its constructor's cleared post-init/content/reverb fields remain intact.
-    mStreamParams.mpLogicModule = lpModule;
+    mStreamParams.mpLogicModule = GetLogicModule();
     mStreamParams.mFactoryName = static_cast<u32>(
         CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
     mStreamParams.mVoiceSpecName = static_cast<u32>(
         CgsSound::Playback::Name::MakeHash("MusicVoiceSpec"));
-    mStreamParams.mContentSpecName = auContentSpec;
     mStreamParams.mSlotName = static_cast<u32>(
         CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
-    mStreamParams.mSubMixVoiceID = 1;
-    mStreamParams.miSendIndex = 0;
+    mStreamParams.mContentSpecName = auContentSpec;
     mStreamParams.mSendName = static_cast<u32>(
-        CgsSound::Playback::K_DefaultSendName.GetValue());
+        CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300A6E0 (0x8269E4DC)
+    mStreamParams.miSendIndex = 0;
+    mStreamParams.mSubMixVoiceID = 1;
 
-    lpStreamingStateMan->PostStreamRequest(
-        Streaming::StreamStopRequest(this, 0.25f));
-    lpStreamingStateMan->PostStreamRequest(
-        Streaming::StreamRequest(this, 4, 0.1f));
+    Streaming::StreamStopRequest lStopRequest(this, 0.25f);   // 0.25f: ARTIST 0x82003F40 (0x8269E494)
+    Streaming::StreamRequest lRequest(this, 4, 0.1f);   // 0.1f: ARTIST 0x820ABB14 (0x8269E4D4)
+    lpStreamingStateMan->PostStreamRequest(lStopRequest);
+    lpStreamingStateMan->PostStreamRequest(lRequest);
 }
 
 bool PresentationEffect::Resolve(s32 aiAction, u64 auStringId, u64 auScreenId,
@@ -373,40 +373,41 @@ void PresentationEffect::UpdateParams(f32 lf32TimeStep)
 
 void PresentationEffect::ProcessUpdate()
 {
-    const u32 luSendName = static_cast<u32>(
-        CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C, 0x826E7A38
-    const u32 luRwacPitchName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-        "~GenericRwacPlayerVoice::SK_PLAYER_PARAMETER_PITCH~"));
-    const u32 luSplicerPitchName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
-
-    for (s32 liVoice = 0; liVoice < 4; ++liVoice)
+    // ARTIST 0x826E7994..0x826E7AE4 (DWARF i :121, lfVolume :130): the alive test is VoiceWrapper::IsAlive (materialised
+    // bool; a dead slot's age is cleared at 0x826E7AD4), the mixer output is the RWAC form, SetGain / SetParameter test
+    // the voice object themselves, and the names are SplicerVoiceSpec's send name (0x8300866C), StereoWavVoiceSpec's pitch
+    // name (0x830082D4, the wave arm) and SplicerVoiceSpec's (0x8300832C).
+    s32 i;   // DWARF :121, shared by both loops
+    for (i = 0; i < 4; ++i)
     {
-        AgingVoice& lrVoice = maVoices[liVoice];
-        lrVoice.mVoice.Update();
+        maVoices[i].mVoice.Update();
 
-        const s32 liState = lrVoice.mVoice.GetState();
-        if (liState == 7 || liState == 0)
+        if (maVoices[i].mVoice.IsAlive())
         {
-            lrVoice.mu16Age = 0;
-            continue;
+            CGS_ASSERT_AT(maVoices[i].mDataEntry.mu8MixerOutput <= 9,
+                       "maVoices[ i ].mDataEntry.mu8MixerOutput <= AttribSys::Enums::PresentationOutput::VolumeStream",
+                       CGS_ARTIST_BRNPRESENTATIONEFFECT_FILE, 129);
+            const f32 lfVolume = GetRWACMixerOutputValue(
+                maVoices[i].mDataEntry.mu8MixerOutput, Nicotine::DMixIO::DMX_VOL);
+            ++maVoices[i].mu16Age;
+            maVoices[i].mVoice.SetGain(0, lfVolume, SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+
+            if (maVoices[i].mDataEntry.mu16Splice == PresentationEntry::KU16_SPECIAL_SPLICE_WAVE)
+                maVoices[i].mVoice.SetParameter(
+                    0, 1.0f, ParameterIndexes::StereoWavVoiceSpec::gaStereoWavVoiceSpecParameterNames[0]);
+            else if (maVoices[i].mDataEntry.mu16Splice != PresentationEntry::KU16_SPECIAL_SPLICE_STREAM)
+                maVoices[i].mVoice.SetParameter(
+                    0, 1.0f, ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
         }
-
-        CGS_ASSERT_AT(lrVoice.mDataEntry.mu8MixerOutput <= 9,
-                   "lrVoice.mDataEntry.mu8MixerOutput <= 9", CGS_ARTIST_BRNPRESENTATIONEFFECT_FILE, 129);
-        const f32 lfGain = GetMixerOutputValue(
-            lrVoice.mDataEntry.mu8MixerOutput, Nicotine::DMixIO::DMX_VOL) / 32767.0f;
-        ++lrVoice.mu16Age;
-        lrVoice.mVoice.SetGain(0, lfGain, &luSendName);
-
-        if (lrVoice.mDataEntry.mu16Splice == PresentationEntry::KU16_SPECIAL_SPLICE_WAVE)
-            lrVoice.mVoice.SetParameter(0, 1.0f, &luRwacPitchName);
-        else if (lrVoice.mDataEntry.mu16Splice != PresentationEntry::KU16_SPECIAL_SPLICE_STREAM)
-            lrVoice.mVoice.SetParameter(0, 1.0f, &luSplicerPitchName);
+        else
+        {
+            maVoices[i].mu16Age = 0;
+        }
     }
 
-    for (s32 liInput = 0; liInput < 10; ++liInput)
-        SetMixerInputValue(liInput, 0);
+    // ARTIST 0x826E7B00: `cmpwi r31,9 ; ble` -- the last mixer input is PresentationOutput::VolumeStream (9).
+    for (i = 0; i <= 9; ++i)
+        SetMixerInputValue(i, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -566,11 +567,11 @@ bool PresentationEffect::Detach()
         maVoices[liVoice].mVoice.Stop();
 
     // 826F785C / 826F7860
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
+    // DWARF BrnPresentationEffect.cpp:232 lpStreamingStateMan (no lpModule local); the module is read through
+    // GetLogicModule().
     Streaming::StreamingStateManager* lpStreamingStateMan =
         static_cast<Streaming::StreamingStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(6));
+            GetLogicModule()->GetEnvironment().GetStateManager(6));
     // 826F786C..826F7888 -- the console's own expression string; NO guard follows it.
     CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_PRESENTATIONEFFECT_CPP_FILE, 234);
 

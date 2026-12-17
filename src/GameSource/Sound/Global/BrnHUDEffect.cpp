@@ -1,4 +1,6 @@
 #include "GameSource/Sound/Global/BrnHUDEffect.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"   // SplicerVoiceSpec parameter names (0x8300832C)
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"   // SplicerVoiceSpec send name (0x8300866C)
 #include "GameSource/Sound/BrnDebugComponent.h"
 #include "GameShared/GameClasses/Core/CgsID.h"
 // ---- the game-mode HUD audio lane's callees (2026-09-16) -------------------
@@ -853,56 +855,45 @@ void HUDEffect::UpdateGameModeHud(const Module::SoundLogicModule* lpLogicModule)
 // ---------------------------------------------------------------------------
 void HUDEffect::ProcessUpdate()
 {
-    const u32 luSendName = static_cast<u32>(
-        CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C, 0x826E7304 / 0x826E73E8
-    const u32 luSplicerPitchName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
-
-    for (s32 liVoice = 0; liVoice < E_NUM_VOICES; ++liVoice)
+    // ARTIST 0x826E7270..0x826E7328 / 0x826E7358..: the alive test is VoiceWrapper::IsAlive (materialised bool), the mixer
+    // output the RWAC form (1/32767 = 0x820AA8F8 scaled in the dmix-present arm), SetGain / SetParameter test the voice
+    // object themselves (0x826E72FC, 0x826E73E0), and the names are SplicerVoiceSpec's send name (0x8300866C) and
+    // SplicerVoiceSpec's pitch parameter name (0x8300832C).
+    s32 liVoice;   // DWARF :114, shared by both loops
+    for (liVoice = 0; liVoice < E_NUM_VOICES; ++liVoice)
     {
-        CgsSound::Logic::VoiceWrapper& lrVoice = maVoices[liVoice];
-        lrVoice.Update();
+        maVoices[liVoice].Update();
 
-        const s32 liState = lrVoice.GetState();
-        if (liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_FINISHED ||
-            liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE)
-            continue;
-
-        CGS_ASSERT_AT(mau8MixerOutputs[liVoice] <= 0x12,
-                   "mau8MixerOutputs[ liVoice ] <= AttribSys::Enums::HudOutput::KI_MAX_VALUE", CGS_ARTIST_BRNHUDEFFECT_FILE, 129);
-        const f32 lfGain = GetMixerOutputValue(mau8MixerOutputs[liVoice],
-                                               Nicotine::DMixIO::DMX_VOL) / 32767.0f;
-        if (lrVoice.HasLiveVoice())
-            lrVoice.SetGain(0, lfGain, &luSendName);
-
+        if (maVoices[liVoice].IsAlive())
+        {
+            CGS_ASSERT_AT(mau8MixerOutputs[liVoice] <= 0x12,
+                       "mau8MixerOutputs[ liVoice ] <= AttribSys::Enums::HudOutput::KI_MAX_VALUE", CGS_ARTIST_BRNHUDEFFECT_FILE, 129);
+            const f32 lfVolume = GetRWACMixerOutputValue(mau8MixerOutputs[liVoice], Nicotine::DMixIO::DMX_VOL);
+            maVoices[liVoice].SetGain(0, lfVolume, SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+        }
     }
 
-    for (s32 liVoice = 0; liVoice < E_NUM_GAME_MODE_VOICES; ++liVoice)
+    for (liVoice = 0; liVoice < E_NUM_GAME_MODE_VOICES; ++liVoice)
     {
-        CustomHudVoice& lrHudVoice = maGameModeVoices[liVoice];
-        lrHudVoice.mVoice.Update();
+        CustomHudVoice& lHudVoice = maGameModeVoices[liVoice];
+        lHudVoice.mVoice.Update();
 
-        const s32 liState = lrHudVoice.mVoice.GetState();
-        if (liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_FINISHED ||
-            liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE)
-            continue;
-
-        CGS_ASSERT_AT(lrHudVoice.mu8MixerOutput <= 0x12,
-                   "lHudVoice.mu8MixerOutput <= AttribSys::Enums::HudOutput::KI_MAX_VALUE", CGS_ARTIST_BRNHUDEFFECT_FILE, 143);
-        const f32 lfGain = GetMixerOutputValue(lrHudVoice.mu8MixerOutput,
-                                               Nicotine::DMixIO::DMX_VOL) / 32767.0f;
-        if (lrHudVoice.mVoice.HasLiveVoice())
+        if (lHudVoice.mVoice.IsAlive())
         {
-            lrHudVoice.mVoice.SetGain(0, lrHudVoice.mfClientVolume * lfGain, &luSendName);
-            lrHudVoice.mVoice.SetParameter(0, lrHudVoice.mfClientPitch, &luSplicerPitchName);
+            CGS_ASSERT_AT(lHudVoice.mu8MixerOutput <= 0x12,
+                       "lHudVoice.mu8MixerOutput <= AttribSys::Enums::HudOutput::KI_MAX_VALUE", CGS_ARTIST_BRNHUDEFFECT_FILE, 143);
+            const f32 lfMixerVolume = GetRWACMixerOutputValue(lHudVoice.mu8MixerOutput, Nicotine::DMixIO::DMX_VOL);
+            lHudVoice.mVoice.SetGain(0, lHudVoice.mfClientVolume * lfMixerVolume, SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+            lHudVoice.mVoice.SetParameter(
+                0, lHudVoice.mfClientPitch, ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
         }
     }
 
     SetMixerInputValue(0, 0);
 
     mMusicStream.SetVolume(
-        GetMixerOutputValue(mMusicStream.GetOutputSlot(),
-                            Nicotine::DMixIO::DMX_VOL) / 32767.0f);
+        GetRWACMixerOutputValue(mMusicStream.GetOutputSlot(),
+                                Nicotine::DMixIO::DMX_VOL));
     mMusicStream.SetHighPassFreq(0.0f);
     mMusicStream.SetLowPassFreq(96000.0f);
 }
