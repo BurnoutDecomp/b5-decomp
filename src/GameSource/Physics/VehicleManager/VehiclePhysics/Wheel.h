@@ -75,8 +75,20 @@ namespace Vehicle
             bool         mbIsCloseToGround;
             bool         mbLineTestIsValid;
 
-            // Owned by the Wheel TU -- declare only (no body) to avoid an ODR clash.
-            void operator=(const RoadContact&);
+            // DWARF Wheel.h:83: header-inline (no out-of-line copy in the PS3 image; the DWARF function entry has
+            // no locals and no calls). ARTIST DebugComponent::Update 0x825B8F08..0x825B8FFC copies the 0x30 bytes
+            // member by member: two vectors, the distance float, the 4-byte collision tag, four bytes.
+            void operator=(const RoadContact& lRhs)
+            {
+                mPosition               = lRhs.mPosition;
+                mNormal                 = lRhs.mNormal;
+                mfLineDistanceToRoad    = lRhs.mfLineDistanceToRoad;
+                mCollisionTag           = lRhs.mCollisionTag;
+                mbIsOnGround            = lRhs.mbIsOnGround;
+                mbWasOnGroundLastUpdate = lRhs.mbWasOnGroundLastUpdate;
+                mbIsCloseToGround       = lRhs.mbIsCloseToGround;
+                mbLineTestIsValid       = lRhs.mbLineTestIsValid;
+            }
         };
 
         // ----- ADDITIVE GROW (C04 group): the tire grip-curve model (DWARF Wheel.h:87 / :152) -----

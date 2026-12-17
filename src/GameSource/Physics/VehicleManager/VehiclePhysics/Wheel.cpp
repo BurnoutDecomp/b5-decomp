@@ -55,38 +55,25 @@ namespace Vehicle
     // i.e. exactly `g2 + (g3 - g2) * t` inside [g0, g1], `g2*|S|/g0` below g0, `g3` above g1.
     // The BPR twin's `_mm_add_ps(_mm_mul_ps(v11, v26), v27)` is the third witness. No change to
     // the code below was needed -- it was right; only the doubt was wrong.
-    VecFloat Wheel::TireGripCurve::GetCoefficient(VecFloat lvfSlip) const
+    // DWARF Wheel.cpp:344 (locals :346 lvfGripFactor, :347 lvfSlipRatioSign, :348 lvfAbsSlipRatio, :370 lvfLessThanPeakResult,
+    // :371 lvfLessThanFallResult, :372 lvfGreaterThanFallResult; calls GetPeakCoefficient / GetFloorSlipRatio / Sgn /
+    // GetPeakSlipRatio / GetFallCoefficient / operator- * + / CompLessThan / Select). ARTIST 0x825B82B0: vcmpgefp / vcmpgtfp
+    // build Sgn, |S| = S * sign, the reciprocals are vrefp + two Newton steps, the two selects are vcmpgefp + vnot then vsel.
+    VecFloat Wheel::TireGripCurve::GetCoefficient(VecFloat lvfSlipRatio) const
     {
-        const f32 lfS  = lvfSlip.mV.x;                 // the slip is splatted across all lanes on console
-        const f32 lfG0 = maGripVariables.mV.x;         // peakSlipRatio
-        const f32 lfG1 = maGripVariables.mV.y;         // floorSlipRatio
-        const f32 lfG2 = maGripVariables.mV.z;         // peakCoefficient
-        const f32 lfG3 = maGripVariables.mV.w;         // fallCoefficient
-
-        const f32 lfSign = (lfS >= 0.0f) ? 1.0f : -1.0f;   // vcmpgefp vs 0 -> +1 / -1 select
-        const f32 lfAbs  = std::fabs(lfS);
-
-        f32 lfCoeff;
-        if (lfAbs <= lfG0)
-        {
-            // rise toward the peak. Slope = g2/g0 (vrefp(g0)+Newton then *g2).
-            lfCoeff = (lfG0 != 0.0f) ? (lfG2 * (lfAbs / lfG0)) : lfG2;
-        }
-        else if (lfAbs <= lfG1)
-        {
-            // fall from peak toward the floor across [g0, g1].
-            const f32 lfSpan = lfG1 - lfG0;
-            const f32 lfT    = (lfSpan != 0.0f) ? ((lfAbs - lfG0) / lfSpan) : 0.0f;
-            lfCoeff = lfG2 + (lfG3 - lfG2) * lfT;
-        }
-        else
-        {
-            // plateau beyond the floor.
-            lfCoeff = lfG3;
-        }
-
-        const f32 lfResult = lfSign * lfCoeff;
-        { const VecFloat lResult(lfResult); return lResult; }
+        VecFloat lvfGripFactor;
+        VecFloat lvfSlipRatioSign = rw::math::vpu::Sgn(lvfSlipRatio);
+        VecFloat lvfAbsSlipRatio = lvfSlipRatio * lvfSlipRatioSign;
+        VecFloat lvfLessThanPeakResult = GetPeakCoefficient() * (lvfAbsSlipRatio / GetPeakSlipRatio());
+        VecFloat lvfLessThanFallResult = (GetFallCoefficient() - GetPeakCoefficient()) *
+                                         ((lvfAbsSlipRatio - GetPeakSlipRatio()) / (GetFloorSlipRatio() - GetPeakSlipRatio())) +
+                                         GetPeakCoefficient();
+        VecFloat lvfGreaterThanFallResult = GetFallCoefficient();
+        lvfGripFactor = rw::math::vpu::Select(rw::math::vpu::CompLessThan(lvfAbsSlipRatio, GetFloorSlipRatio()),
+                                              lvfLessThanFallResult, lvfGreaterThanFallResult);
+        lvfGripFactor = rw::math::vpu::Select(rw::math::vpu::CompLessThan(lvfAbsSlipRatio, GetPeakSlipRatio()),
+                                              lvfLessThanPeakResult, lvfGripFactor);
+        return lvfGripFactor * lvfSlipRatioSign;
     }
 
     // ===========================================================================================
