@@ -177,14 +177,14 @@ void MomentPlayerJumping::Construct()
     mIceCollection.Construct(0, this);
     mInterpolater.Construct();
     mInterpolaterParams.Construct();
-    mInterpolaterParams.meInterpolationMethod =
-        Camera::BehaviourInterpolate::E_METHOD_ROTATE_ABOUT_PLAYER_CAR;
+    mInterpolaterParams.meInterpolationMapping =
+        Camera::BehaviourInterpolate::E_MAPPING_EXPONENTIAL_OUT_X_CUBED;
     mfCooldownTimer = KF_COOLDOWN_TIME;
     meType          = E_INVALID_TYPE;
     mbPrepared      = false;
     mpParameters    = 0;
-    mInterpolaterParams.meInterpolationMapping =
-        Camera::BehaviourInterpolate::E_MAPPING_EXPONENTIAL_OUT_X_CUBED;
+    mInterpolaterParams.meInterpolationMethod =
+        Camera::BehaviourInterpolate::E_METHOD_ROTATE_ABOUT_PLAYER_CAR;
 }
 
 // ============================================================================

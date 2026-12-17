@@ -380,9 +380,9 @@ namespace BrnWorld
         //   atten = fabs( -(( |pos| - 0.75 ) * 4 - 1) )   (rodata 4.0, 1.0), clamped [0.1,1.0].
         f32 lfAttenuation = std::fabs(-(((std::fabs(lfNormalisedPos) - 0.75f) * 4.0f) - 1.0f));
         if (lfAttenuation < 0.1f)
-            return 0.1f;
-        if (lfAttenuation > 1.0f)
-            return 1.0f;
+            lfAttenuation = 0.1f;
+        else if (lfAttenuation > 1.0f)
+            lfAttenuation = 1.0f;
         return lfAttenuation;
     }
 

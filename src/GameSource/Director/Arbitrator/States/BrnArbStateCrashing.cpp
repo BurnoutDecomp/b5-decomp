@@ -83,8 +83,8 @@ namespace BrnDirector
         // candidates share one register (f31, loaded once from flt_82004014); the hard stop
         // gets 1.0 (flt_82001C98), i.e. it is the default crash camera and the other three are
         // long shots.
-        const f32 KF_LONG_SHOT_WEIGHTING = 0.1f;   // flt_82004014
-        const f32 KF_HARD_STOP_WEIGHTING = 1.0f;   // flt_82001C98
+        // KF_LONG_SHOT_WEIGHTING / KF_HARD_STOP_WEIGHTING: the literals 0.1f (flt_82004014) and 1.0f (flt_82001C98) at their uses: no DWARF name,
+        // and a named const made the XDK re-read the pool through its base register where ARTIST holds the 0.1 in f31.
 
         // How fast a moment's recency score decays between selections (flt_8200AE70). The same
         // value ArbStateTakedown::Construct @0x8225A318 uses.
@@ -202,16 +202,16 @@ namespace BrnDirector
 
         mMomentSelector.AddMoment(Moment::E_MOMENT_TUMBLING,
                                   MomentParameterBank::E_PARAM_TUMBLING_LEAD_CRASH_ONLY,
-                                  KF_LONG_SHOT_WEIGHTING, /*mbCanBeInhibited*/ true);
+                                  0.1f /*0x82004014*/, /*mbCanBeInhibited*/ true);
         mMomentSelector.AddMoment(Moment::E_MOMENT_TUMBLING,
                                   MomentParameterBank::E_PARAM_TUMBLING_TRUCKING_SIDE_CRASH_ONLY,
-                                  KF_LONG_SHOT_WEIGHTING, /*mbCanBeInhibited*/ true);
+                                  0.1f /*0x82004014*/, /*mbCanBeInhibited*/ true);
         mMomentSelector.AddMoment(Moment::E_MOMENT_HARD_STOP,
                                   MomentParameterBank::E_PARAM_HARD_STOP_DEFAULT,
-                                  KF_HARD_STOP_WEIGHTING, /*mbCanBeInhibited*/ false);
+                                  1.0f /*0x82001C98*/, /*mbCanBeInhibited*/ false);
         mMomentSelector.AddMoment(Moment::E_MOMENT_BYSTANDER_SEES_ACTION,
                                   MomentParameterBank::E_PARAM_BYSTANDER_FAR_CRASH_ONLY,
-                                  KF_LONG_SHOT_WEIGHTING, /*mbCanBeInhibited*/ false);
+                                  0.1f /*0x82004014*/, /*mbCanBeInhibited*/ false);
 
         mMomentSelector.SetRecencyFactor(0.995f);
 

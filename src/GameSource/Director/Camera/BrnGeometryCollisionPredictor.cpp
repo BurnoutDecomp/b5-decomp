@@ -65,7 +65,7 @@ void GeometryCollisionPredictor::GenerateSceneQueries(const Camera& lrCamera, f3
     const rw::math::vpu::Vector3 lEnd(__vmaddfp(mVelocity.mV, lvLookahead, lrStart.mV));
 
     lpRequestInterface->LineTestNearest(mLineTest, 2u, 0xFFu, lrStart, lEnd,
-                                        CgsSceneManager::EntityId(0xFFFFFFFFu),
+                                        CgsSceneManager::K_INVALID_ENTITY_ID,
                                         CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
 }
 

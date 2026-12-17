@@ -2432,10 +2432,10 @@ WorldEntityModule::DEBUG_RenderAdvertLineTest( f32 lfDistance, Vector3::InParam 
     CgsDev::DebugInterface lDebugInterface;
     CgsDev::DebugRender& lrRender = lDebugInterface.GetRender();
 
-    const CgsDev::RGBA lColour = ( lfDistance > mfMassiveImpressionDebugDistance )
-                               ? rw::RGBA(255, 0, 0, 255)
-                               : rw::RGBA(0, 0, 255, 255);
-    lrRender.DrawLine( lCameraPosition + lCameraDirection, lAdvertPosition, lColour );
+    lrRender.DrawLine( lCameraPosition + lCameraDirection, lAdvertPosition,
+                       ( lfDistance <= mfMassiveImpressionDebugDistance )
+                           ? rw::RGBA(0, 0, 255, 255)
+                           : rw::RGBA(255, 0, 0, 255) );
 }
 
 } // namespace BrnWorld

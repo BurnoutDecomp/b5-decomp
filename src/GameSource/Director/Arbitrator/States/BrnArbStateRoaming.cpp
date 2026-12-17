@@ -561,9 +561,8 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void ArbStateRoaming::ProcessPossiblePaybackEffects(ArbStateSharedInfo& lrSharedInfo)
     {
-        GameState&             lrGameState = *lrSharedInfo.mpGameState;
-        const EffectInterface& lrEffects   = *lrSharedInfo.mpEffectInterface;
-        Camera::Camera&        lrCamera    = GetNonConstCamera();
+        // Every access goes through lrSharedInfo: ARTIST re-reads mpGameState (+0x24) and mpEffectInterface (+0x30) at each use
+        // (0x82208BBC, 0x82208BD4, 0x82208C28, 0x82208C58, 0x82208C88, 0x82208C98); DWARF's only locals here are lSharedInfo and lePaybackType.
 
         // off_82001AC0 -- a 3-entry const char* table (it ends at 0x82001ACC, which is the loop
         // bound the console compares r30 against at 0x82208D54).
@@ -574,44 +573,37 @@ namespace BrnDirector
             "Boost_Steal"    // E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM (2)
         };
 
-        if (lrGameState.mbPaybackActive)                        // lbz +0xF0
+        if (lrSharedInfo.mpGameState->mbPaybackActive)                        // lbz +0xF0
         {
             // Request the payback hook unless it is ALREADY the live effect.
-            bool lbNeedsRequest = true;
-            if (lrEffects.HasCurrentEffectName())               // lbz +0xD37
-            {
-                const char* lpcWanted =
-                    KAPC_PAYBACK_EFFECT_NAMES[lrGameState.meActivePaybackType];   // lwz +0xF4
-                if (strcmp(lrEffects.GetCurrentEffectName(), lpcWanted) == 0)     // 0x82208BFC loop
-                {
-                    lbNeedsRequest = false;                    // 0x82208C24 -> the tail
-                }
-            }
-
-            if (lbNeedsRequest)
+            if (!(lrSharedInfo.mpEffectInterface->HasCurrentEffectName()       // lbz +0xD37
+                  && strcmp(lrSharedInfo.mpEffectInterface->GetCurrentEffectName(),
+                            KAPC_PAYBACK_EFFECT_NAMES[lrSharedInfo.mpGameState->meActivePaybackType]) == 0))   // lwz +0xF4, 0x82208BFC loop
             {
                 // :1094 -- the table only covers types 0..2; type 3 (E_PAYBACK_TYPE_COUNT, the 'none' value) has no
                 // camera effect. Non-gating in the console: it indexes the table either way.
-                CGS_ASSERT(lrGameState.meActivePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT,
-                           "lSharedInfo.mpGameState->meActivePayback");
-                lrCamera.GetEffects().SetStartHookNameString(KAPC_PAYBACK_EFFECT_NAMES[lrGameState.meActivePaybackType], 1.0f);
+                CGS_ASSERT_AT(lrSharedInfo.mpGameState->meActivePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT,
+                              "lSharedInfo.mpGameState->meActivePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT",
+                              "..\\..\\..\\GameSource\\Director/Arbitrator/States/BrnArbStateRoaming.cpp", 1094);
+                GetNonConstCamera().GetEffects().SetStartHookNameString(
+                    KAPC_PAYBACK_EFFECT_NAMES[lrSharedInfo.mpGameState->meActivePaybackType], 1.0f);
             }
         }
 
         // 0x82208C88 -- the complement: payback is NOT active but something IS playing. Walk
         // the three names and stop the effect on the first match.
-        if (!lrGameState.mbPaybackActive && lrEffects.HasCurrentEffectName())
+        if (!lrSharedInfo.mpGameState->mbPaybackActive && lrSharedInfo.mpEffectInterface->HasCurrentEffectName())
         {
             for (s32 liEnumIndex = 0; liEnumIndex < 3; ++liEnumIndex)
             {
                 // The console re-asserts this every iteration (EffectTrigger.h:112, the
                 // GetCurrentEffectName tripwire re-emitted inline at 0x82208CD4).
-                CGS_ASSERT_AT(lrEffects.HasCurrentEffectName(), "HasCurrentEffectName()", "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorEffectTrigger.h", 112);
+                CGS_ASSERT_AT(lrSharedInfo.mpEffectInterface->HasCurrentEffectName(), "HasCurrentEffectName()", "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorEffectTrigger.h", 112);
 
-                if (strcmp(lrEffects.GetCurrentEffectName(),
+                if (strcmp(lrSharedInfo.mpEffectInterface->GetCurrentEffectName(),
                            KAPC_PAYBACK_EFFECT_NAMES[liEnumIndex]) == 0)
                 {
-                    Camera::StopCurrentEffect(lrCamera, lrEffects);   // 0x82208D70
+                    Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);   // 0x82208D70
                     return;
                 }
 

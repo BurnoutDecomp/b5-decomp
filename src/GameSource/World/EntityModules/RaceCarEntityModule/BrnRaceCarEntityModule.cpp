@@ -1973,18 +1973,10 @@ void RaceCarEntityModule::RemoveRaceCar(
         RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput )
 {
     RaceCar* lpRaceCar = GetGlobalRaceCar( leGlobalRaceCarIndex );
-    CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                "muType < E_RACE_CAR_TYPE_COUNT" );                       // BrnRaceCar.h:547
+    // The BrnRaceCar.h:547 "muType < E_RACE_CAR_TYPE_COUNT" tripwire (0x82304470) is the inlined
+    // GetType() of IsInWorld(); the console never null-tests lpOutput (r27 is dereferenced
+    // unconditionally and RemoveFromWorld is always reached @0x82304574).
     CGS_ASSERT_AT(lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 2046);       // X360 :2046
-
-    // PC deviation (verify F3): the console never null-tests the buffer (r27 is dereferenced
-    // unconditionally and RemoveFromWorld is always reached @0x82304574). Assert first so a
-    // null here is loud, then early out rather than dereference.
-    CGS_ASSERT( lpOutput != 0, "lpOutput != NULL" );
-    if( lpOutput == 0 )
-    {
-        return;
-    }
 
     if( lpRaceCar->HasActiveRaceCar() )
     {
@@ -5091,12 +5083,6 @@ void RaceCarEntityModule::PreSceneUpdate(
 void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
         const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput )
 {
-    CGS_ASSERT( lpInput != 0, "lpInput != NULL" );
-    if( lpInput == 0 )
-    {
-        return;
-    }
-
     // The console's two buffer reads, in its own order: the deformation output first
     // (0x822E87E8, only to lift mpDeformationState out of it at +0x70), then the vehicle
     // output (0x822E87F8).
@@ -5111,83 +5097,32 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
     const BrnPhysics::Deformation::DeformationState* lpDeformationState =
         lpDeformationOutput->mpDeformationState;
 
-    const CgsContainers::BitArray<8u>& lrUsedRaceCars = lpVehicleOutput->GetUsedCarsBitArray();
-
-    bool lbSawActiveCarWithoutPhysicsSlot = false;
-
     // ---- L1 : the eight-slot car loop ---------------------------------------
     for( s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar )
     {
-        ActiveRaceCar* lpActiveRaceCar =
-            GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liCar ) );
+        ActiveRaceCar* lpActiveRaceCar = &maActiveRaceCars[liCar];
 
         if( lpActiveRaceCar->IsActive() )
         {
-            if( lrUsedRaceCars.IsBitSet( static_cast<u32>( liCar ) ) )
-            {
-                // ⭐ THE RETURN PATH. `bl ActiveRaceCar::UpdatePhysicsState` @0x822E8844,
-                // r4 = GetRaceCar(i), r5 = this + 0x18300 == &mWorldMap2D.
-                // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG, once per slot. Splits
-                // the mEntityId chain in half. MEASURED so far: the PHYSICS end is correct
-                // (`[racecar-id] slot 1 entityWord 0x01000400`), the SOUND end reads 0. This
-                // prints the value as it arrives on the POST-PHYSICS input buffer, i.e. after
-                // the module IO handoff -- so a 0 here puts the loss in the handoff, and a
-                // good value here puts it in the publish below.
-                {
-                    static bool sabHopSeen[E_ACTIVE_RACE_CAR_INDEX_COUNT] = { false };
-                }
-                lpActiveRaceCar->UpdatePhysicsState(
-                    lpVehicleOutput->GetRaceCarState( liCar ),
-                    &mWorldMap2D );
+            // THE RETURN PATH. `bl ActiveRaceCar::UpdatePhysicsState` @0x822E8844, r4 = the slot's
+            // RaceCarState, r5 = this + 0x18300 == &mWorldMap2D. The console tests no used-cars bit
+            // (0x822E8818..0x822E886C run straight from IsActive to the three legs).
+            lpActiveRaceCar->UpdatePhysicsState(
+                lpVehicleOutput->GetRaceCarState( liCar ),
+                &mWorldMap2D );
 
-                // ⭐⭐ UpdateRaceCarCollisionTagging @0x822D2280 LANDED 2026-08-26 (aicar_reset
-                // wave), at the CONSOLE'S OWN POSITION -- before the deformation leg, not after.
-                // ⚠️ THE GATE THAT USED TO SIT HERE SAID "it reaches the un-homed collision-group
-                // interior". That is true of the PLAYER-ONLY wrong-way / oncoming arm, which is
-                // still parked -- and false of the AI-SECTION store, which is the whole reason the
-                // reset-on-track ring can hold anything and which needs none of it. Body + park
-                // inventory in BrnRaceCarEntityModule_ResetOnTrack.cpp.
-                UpdateRaceCarCollisionTagging(
-                    liCar, lpVehicleOutput->GetRaceCarState( liCar ) );
+            // UpdateRaceCarCollisionTagging @0x822D2280 at the console's own position (0x822E8860),
+            // before the deformation leg.
+            UpdateRaceCarCollisionTagging(
+                liCar, lpVehicleOutput->GetRaceCarState( liCar ) );
 
-                // ⭐ UpdateDeformationState @0x822D4A58 LANDED 2026-08-24 (deform-land wave):
-                // the per-car deformation readback runs at the console's own position. The
-                // null guard is a PC bring-up divergence (the console's publish always ran
-                // before this point; on PC the pointer is null only if the physics update
-                // was skipped this frame).
-                if( lpDeformationState != 0 )
-                {
-                    lpActiveRaceCar->UpdateDeformationState( lpDeformationState );
-                }
-            }
-            else
-            {
-                lbSawActiveCarWithoutPhysicsSlot = true;
-            }
+            // UpdateDeformationState @0x822D4A58 (0x822E886C), unconditional in the console.
+            lpActiveRaceCar->UpdateDeformationState( lpDeformationState );
         }
 
         // L1b -- `stw r14, 0x1598(r30)`: UNCONDITIONAL for all eight slots (it sits after
         // the IsActive branch rejoins), and it is the queue L6 refills.
         lpActiveRaceCar->GetRenderParams()->GetDetachedPartQueue().Clear();
-    }
-
-    if( lbSawActiveCarWithoutPhysicsSlot )
-    {
-        static bool sbReportedNoPhysicsSlot = false;
-        if( !sbReportedNoPhysicsSlot )
-        {
-            sbReportedNoPhysicsSlot = true;
-            if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0
-                && CgsDev::Log::gpDebugPrint != 0 )
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[physics-readback] an ACTIVE race car has NO physics slot "
-                       "(VehicleOutputInterface::mUsedRaceCars bit clear) -- the readback is "
-                       "held back for it so the placement pose is not overwritten with zeros. "
-                       "DELETE WHEN VehicleManager::ProcessCreateEvents populates "
-                       "maRaceCarStates.\n";
-            }
-        }
     }
 
     // ---- L2 / L3 / L4 / L5 / L6 : the deformation-output half ----------------

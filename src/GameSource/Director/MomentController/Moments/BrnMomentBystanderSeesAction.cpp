@@ -102,17 +102,17 @@ void MomentBystanderSeesAction::Update(f32 /*lfTimeStep*/, Camera::BehaviourMana
                 ? lpBehaviourManager->GetBehaviourParameterBank().GetBystanderCamCloseMomentParams()
                 : lpBehaviourManager->GetBehaviourParameterBank().GetBystanderCamMomentParams();
 
-        const bool lbCrashCondition =
+        const bool lbCrashConditionsMet =                                             // :106
             (lrSharedInfo.mpGameState->mbCrashActive
              && mpParameters->mbCrashMoment
              && !lrSharedInfo.mpGameState->mbRoadRageTotalled
              && !lrSharedInfo.mpGameState->mbGoToCrashModeAfterIntro)
             || lrSharedInfo.mbForceCollisionPolicysToStart;
 
-        const bool lbTakedownCondition =
+        const bool lbTakedownConditionsMet =                                          // :110
             lrSharedInfo.mpGameState->mbTakedownActive && mpParameters->mbTakedownMoment;
 
-        if (lbCrashCondition)
+        if (lbCrashConditionsMet)
         {
             if (!IsInhibited())
             {
@@ -127,7 +127,7 @@ void MomentBystanderSeesAction::Update(f32 /*lfTimeStep*/, Camera::BehaviourMana
                 return;
             }
         }
-        else if (!lbTakedownCondition)
+        else if (!lbTakedownConditionsMet)
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
@@ -159,14 +159,14 @@ void MomentBystanderSeesAction::Update(f32 /*lfTimeStep*/, Camera::BehaviourMana
             Release();   // the live-vtable call (slot 4)
             return;
         }
-        if (!mBystander.Get()->CanSwitchToMeNow())
+        if (mBystander.Get()->CanSwitchToMeNow())
         {
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
-            return;
+            SetState(E_STATE_VALID);
+            break;   // fall into the shared valid tail
         }
-        SetState(E_STATE_VALID);
-        break;   // fall into the shared valid tail
+        SetCanSwitchToMeNow(false);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+        return;
 
     case E_STATE_VALID:
         break;   // the shared valid tail

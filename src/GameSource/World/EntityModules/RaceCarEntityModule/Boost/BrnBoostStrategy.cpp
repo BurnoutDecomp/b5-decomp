@@ -442,7 +442,7 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
         mfDriftingDistance = 0.0f;
     }
 
-    if (mfSpinAngle > FLT_EPSILON || mfSpinAngle < -FLT_EPSILON)
+    if (!rw::math::fpu::IsZero(mfSpinAngle))
     {
         const ScalarBoostEvent lEvent = { mfSpinAngle };
         AddBoostEvent(lpEventQueue, lEvent, 68);

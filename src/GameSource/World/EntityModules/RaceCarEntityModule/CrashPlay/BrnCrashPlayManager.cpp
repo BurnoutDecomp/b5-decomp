@@ -770,10 +770,8 @@ void CrashPlayManager::HandlePlayerToVehicleImpact(
         && lHitVehicleID.GetOwner() == 2
         && BrnTraffic::GetVehicleSpecies( lHitVehicleID.GetEntityIndex() ) != 1 )
     {
-        const Vector3& lrNormal = lpContact->mNormal;
-
-        if( ( lrNormal.GetY().GetFloat() * lrNormal.GetY().GetFloat() )
-            >= ( lrNormal.GetX().GetFloat() * lrNormal.GetX().GetFloat() ) + ( lrNormal.GetZ().GetFloat() * lrNormal.GetZ().GetFloat() ) )
+        if( ( lpContact->mNormal.GetY() * lpContact->mNormal.GetY() )
+            >= ( lpContact->mNormal.GetX() * lpContact->mNormal.GetX() ) + ( lpContact->mNormal.GetZ() * lpContact->mNormal.GetZ() ) )
         {
             mfTimeSinceLastTrafficStomp = 0.0f;
         }

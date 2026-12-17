@@ -299,7 +299,7 @@ void RaceCar::UpdatePositioningData(const Matrix44Affine& lTransform, CgsWorld::
     if (!rw::math::vpu::IsValid(lTransform))
     {
         // ARTIST 0x822D3A34 also inserts lTransform through the affine overload.
-        CGS_FAIL_STREAM_AT("Invalid transform for out-of-range racecar " << miGlobalRaceCarIndex << ": ",
+        CGS_FAIL_STREAM_AT("Invalid transform for out-of-range racecar " << miGlobalRaceCarIndex << ": " << lTransform,
                            CGS_ARTIST_FILE, 330);
     }
 

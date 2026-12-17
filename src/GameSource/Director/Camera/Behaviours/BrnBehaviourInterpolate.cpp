@@ -245,25 +245,16 @@ BehaviourInterpolate::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo
 
     const Camera lFrom(mFromCamera.GetCamera(lrInfo.mpBehaviourManager));
     const Camera lTo(mToCamera.GetCamera(lrInfo.mpBehaviourManager));
-    (void)lTo;
-
     if (!mbIsPrepared)
     {
         lrCamera     = lFrom;
         mbIsPrepared = true;
     }
 
-    // ⚠️ GATE: the console's tail is an inlined
-    //     mCollisionPolicy.SetTarget(lTo.mTransform, AABBox(0,0), *gTargetEntityId)
-    //   -- policy +0x0A = true, the four transform rows into policy +0x10..+0x40, a 32-byte
-    //   zero AABB into policy +0x50, and *dword_82CDA790 into policy +0x230
-    //   (0x82244A80..0x82244B10). VisibilityCollisionPolicy::SetTarget is declaration-only in
-    //   this tree and has no console export (it is inlined at every call site), and this TU is
-    //   not the policy's home.
-    //   CONSEQUENCE: NONE on any live path -- see Construct: mbUseCollisionPolicy is
-    //   false for the whole life of an interpolate behaviour, so GetCollisionPolicy() returns
-    //   NULL and no collision pass ever reads the target.
-    //   DELETE-WHEN: VisibilityCollisionPolicy::SetTarget is bodied.
+    // The console's tail is the inlined VisibilityCollisionPolicy::SetTarget (0x82244A80..0x82244B10): policy +0x0A = true, the four
+    // rows of lTo's transform (the Camera copy at stack +0x70) into policy +0x10..+0x40, a zeroed 32-byte AABB into +0x50 and
+    // dword_82CDA790 (0xFFFFFFFF, K_INVALID_ENTITY_ID) into +0x230.
+    mCollisionPolicy.SetTarget(lTo.mTransform, AABBox(), CgsSceneManager::K_INVALID_ENTITY_ID);
 
     return true;
 }

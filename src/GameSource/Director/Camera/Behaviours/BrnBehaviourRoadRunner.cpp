@@ -812,43 +812,30 @@ bool BehaviourRoadRunner::Prepare(const BehaviourSharedPrepareReleaseInfo& /*lrI
 {
     SetNotPrepared();                              // *(this+8) = 0 -- Update re-seeds the truck
 
-    // ⚠️ QUIET GATE (one call, not a branch): the console opens with
-    //     Utils::TransitionSmoother::Set(&mHeight, 4.0f, <3 more floats>)
-    //   Only the 4.0f survives the decompile as a named constant; the other three arguments
-    //   (the ideal lerp amount, its own lerp amount and the similarity tolerance scale) are
-    //   register garbage in the pseudocode and are NOT recoverable from this site alone.
-    //   Guessing them would silently set the camera-height smoothing rate. The one store the
-    //   asm DOES pin at that address (`*(this+640) = 4.0` == mHeight.mfTarget) is performed
-    //   through the smoother's own named setter, so the height TARGET is right and only the
-    //   smoothing RATE is left at whatever Construct left it.
-    //   CONSEQUENCE: the fly-by camera's height chases its 4.0 target with an unseeded lerp
-    //   amount. Cosmetic until Update's prepared leg runs.
-    //   DELETE-WHEN: TransitionSmoother::Set's three lerp arguments are read off a second call
-    //   site (the other callers of @0x821F22A0).
-    mHeight.SetTarget(4.0f);                       // *(this+640) = 4.0
+    // The console opens with Utils::TransitionSmoother::Set(&mHeight, ...) at 0x8220F7A4. Its four
+    // arguments are the pooled literals the function loads for it: 4.0f (0x82004EF4, f1: the value),
+    // 0.0099999998f (0x82002138, f2: the lerp amount), 0.1f (0x82004014, f3: its own lerp amount)
+    // and 100.0f (0x820049E0, f4: the similarity tolerance scale).
+    mHeight.Set(4.0f, 0.0099999998f, 0.1f, 100.0f);
 
-    mfFixationAmount              = 0.0f;          // *(this+608)
-    mfFixationBlendTimeReciprocal = 0.125f;        // *(this+612)
-    mfFixationStartDistance       = 100.0f;        // *(this+616)
-    mfFixationEndDistance         = 120.0f;        // *(this+620)
-
-    mfCurrentModeTime             = 0.0f;          // *(this+628)
-    mfCurrentModeDuration         = 30.0f;         // *(this+632)
-
-    mfDesiredSpeed                = mfDirection * 3.0f;   // *(this+660) = *(this+668) * 3.0
-    mfSpeedBlendAmount            = 0.0099999998f; // *(this+664)
-
-    mfDesiredBankingScale         = 0.0f;          // *(this+672)
-    mfBankingScale                = 0.15000001f;   // *(this+676)
-    mfBankingScaleBlendAmount     = 0.1f;          // *(this+680)
-
-    mfTimeSinceLastCollisionStarted = 0.0f;        // *(this+684)
-    mfTimeSinceLastCollision        = 0.0f;        // *(this+688)
-
+    mfSpeedBlendAmount            = 0.0099999998f; // *(this+664) 0x8220F7B0
     meMode              = E_MODE_LOW_SLOW;         // *(this+696) = 0
+    mHeight.SetTarget(4.0f);                       // *(this+640) = 4.0 (0x8220F7B8, the inlined one-store setter)
     mbHasFixation       = false;                   // *(this+702)
-    mbStartingFixation  = false;                   // *(this+703)
+    mfFixationStartDistance       = 100.0f;        // *(this+616)
     mbFixationIsValid   = false;                   // *(this+704)
+    mfBankingScaleBlendAmount     = 0.1f;          // *(this+680)
+    mbStartingFixation  = false;                   // *(this+703)
+    mfCurrentModeTime             = 0.0f;          // *(this+628)
+    mfFixationAmount              = 0.0f;          // *(this+608)
+    mfDesiredBankingScale         = 0.0f;          // *(this+672)
+    mfTimeSinceLastCollisionStarted = 0.0f;        // *(this+684)
+    mfCurrentModeDuration         = 30.0f;         // *(this+632)
+    mfTimeSinceLastCollision        = 0.0f;        // *(this+688)
+    mfDesiredSpeed                = mfDirection * 3.0f;   // *(this+660) = *(this+668) * 3.0
+    mfFixationBlendTimeReciprocal = 0.125f;        // *(this+612)
+    mfFixationEndDistance         = 120.0f;        // *(this+620)
+    mfBankingScale                = 0.15000001f;   // *(this+676)
 
     return true;                                   // li r3, 1 (unconditional)
 }

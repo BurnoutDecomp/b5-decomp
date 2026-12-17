@@ -58,7 +58,10 @@ namespace
     namespace vpu = rw::math::vpu;
 
     // ---- rodata, read out of the image at the addresses the bodies load ----------------------
-    const f32 KF_TWO_PI               = 6.28318548f;   // 0x40C90FDB
+    // DWARF: BrnWorld::KF_TWO_PI is a const float32_t (BrnRaceCarEntityModule.cpp:213). Initialised from another constant, not a
+    // literal, so the XDK keeps it as an initialised data word (0x82CDB634 = 0x40C90FDB) that RenderTrafficRelated loads
+    // (0x822D5818) instead of folding a pooled literal; UpdateRaceCarCollisionTagging reads the same word (0x822D236C).
+    const f32 KF_TWO_PI               = rw::math::fpu::TWO_PI;
     const f32 KF_RADIANS_TO_DEGREES   = 57.2957802f;   // 0x42652EE1
     const f32 KF_RADIANS_TO_QUADRANTS = 1.27323949f;   // 0x3FA2F983 (4 / pi)
 
@@ -443,7 +446,7 @@ void RaceCarEntityModuleDebugComponent::RenderSingleDebugCone(CgsDev::Debug3DImm
     const f32 lfRadius = lfLength * XboxMath::XMVectorTan(lvfHalfAngle.GetFloat());
     const VecFloat lvfRadius(lfRadius);
     const Vector3 lRadius(lvfRadius.GetVector());
-    const f32 lfStep   = KF_TWO_PI / static_cast<f32>(liNumSegments);
+    const f32 lfStep   = rw::math::fpu::TWO_PI / static_cast<f32>(liNumSegments);
 
     for (s32 liSegment = 0; liSegment < liNumSegments; ++liSegment)
     {
@@ -655,17 +658,17 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
         static_cast<f64>(lpRaceCarState->mTransform.zAxis.GetX().GetFloat())));
     if (lfPlayerAngle < 0.0f)
     {
-        lfPlayerAngle += KF_TWO_PI;
+        lfPlayerAngle = KF_TWO_PI + lfPlayerAngle;
     }
 
     lText << "Player Direction: " << lfPlayerAngle * KF_RADIANS_TO_DEGREES << "\n";
 
     f32 lfTrafficAngle;
     const TrafficDirection leTrafficDirection = lCollisionTag.GetTrafficInfo(&lfTrafficAngle);
+    const f32 lfTrafficAngleQuadrant = lfTrafficAngle * KF_RADIANS_TO_QUADRANTS;
 
     if (leTrafficDirection == E_TRAFFIC_DIRECTION_VALID)
     {
-        const f32 lfTrafficAngleQuadrant = lfTrafficAngle * KF_RADIANS_TO_QUADRANTS;
         lText << "Traffic Direction: " << lfTrafficAngle * KF_RADIANS_TO_DEGREES
               << " [Quadrant: " << lfTrafficAngleQuadrant << " ]\n";
     }

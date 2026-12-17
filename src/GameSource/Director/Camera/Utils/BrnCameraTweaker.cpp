@@ -24,9 +24,10 @@ namespace BrnDirector
             // ----------------------------------------------------------------
             // The two name tables Render prints. Recovered verbatim from the shipped
             // image's own tables (the original build fills them from a pointer table at
-            // start-up; a plain constant table is the same thing with less ceremony).
+            // start-up; a plain initialised table is the same thing with less ceremony; it stays NON-const because the console's tables are
+            // .data words (0x82FAAC90 / 0x82FAACE8, read through memory by Render at 0x8220BF98 `lwz r6, 0x14(r25)`)).
             // ----------------------------------------------------------------
-            extern const char* const KAAC_AXIS_NAMES[Tweaker::E_AXIS_COUNT] =
+            extern const char* KAAC_AXIS_NAMES[Tweaker::E_AXIS_COUNT] =
             {
                 "Left Stick Left/Right",   // E_AXIS_LEFT_STICK_X
                 "Left Stick Up/Down",      // E_AXIS_LEFT_STICK_Y
@@ -39,7 +40,7 @@ namespace BrnDirector
                 "Square/Circle or X/B",    // E_AXIS_BUTTONS_LEFT_RIGHT
             };
 
-            extern const char* const KAAC_CONTROL_NAMES[DebugController::E_CONTROL_COUNT] =
+            extern const char* KAAC_CONTROL_NAMES[DebugController::E_CONTROL_COUNT] =
             {
                 "DPad Up",              // E_CONTROL_UP_DPAD
                 "DPad Down",            // E_CONTROL_DOWN_DPAD
@@ -275,26 +276,24 @@ namespace BrnDirector
                 const s32 kiMessageLength = 256;
                 char      lacMessage[256];
 
-                for (s32 liMap = 0; liMap < E_MAP_COUNT; ++liMap)
+                for (u32 luMap = 0; luMap < E_MAP_COUNT; ++luMap)
                 {
-                    for (s32 liAxis = 0; liAxis < E_AXIS_COUNT; ++liAxis)
+                    for (u32 luAxis = 0; luAxis < E_AXIS_COUNT; ++luAxis)
                     {
-                        const AxisMapping& lrMapping = maAxisMapping[liMap][liAxis];
-                        if (lrMapping.mbUsed)
+                        if (maAxisMapping[luMap][luAxis].mbUsed)
                         {
                             CgsCore::SPrintf(lacMessage, kiMessageLength, lacFormat,
-                                             KAAC_AXIS_NAMES[liAxis], lrMapping.lpcName);
+                                             KAAC_AXIS_NAMES[luAxis], maAxisMapping[luMap][luAxis].lpcName);
                             lrDebugPrinter.Print(lacMessage);
                         }
                     }
 
-                    for (s32 liControl = 0; liControl < DebugController::E_CONTROL_COUNT; ++liControl)
+                    for (u32 luControl = 0; luControl < DebugController::E_CONTROL_COUNT; ++luControl)
                     {
-                        const ControlFunctionMapping& lrMapping = mJustPressedMapping[liMap][liControl];
-                        if (lrMapping.mbUsed)
+                        if (mJustPressedMapping[luMap][luControl].mbUsed)
                         {
                             CgsCore::SPrintf(lacMessage, kiMessageLength, lacFormat,
-                                             KAAC_CONTROL_NAMES[liControl], lrMapping.mpcName);
+                                             KAAC_CONTROL_NAMES[luControl], mJustPressedMapping[luMap][luControl].mpcName);
                             lrDebugPrinter.Print(lacMessage);
                         }
                     }

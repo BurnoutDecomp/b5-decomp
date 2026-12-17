@@ -48,12 +48,11 @@ namespace Camera
 namespace
 {
     // The camera-in-geometry sphere test (GenerateSceneQueries 0x822404C4..0x82240574):
-    //   the radius -- flt_82004014 == 0x3DCCCCCD, loaded once into f30 for both the :845 height
+    //   the radius -- the DWARF local lfSphereTestRadius = 0.1f (flt_82004014 == 0x3DCCCCCD), loaded once into f30 for both the :845 height
     //                 tripwire and SphereVolume::Initialize;
     //   the entity-type flags -- `li r5, 0x1E`, the same mask the visibility lines use;
     //   the volume block -- 0x80 bytes, the width of the query event's volume slot
     //                 (SceneQueryInterface::VolumeTestDeepest @0x822170B0 copies 0x80 bytes).
-    const f32 KF_SPHERE_TEST_RADIUS            = 0.1f;
     const u32 KU_SPHERE_TEST_ENTITY_TYPE_FLAGS = 0x1Eu;
     const u32 KU_SPHERE_TEST_VOLUME_BLOCK      = 0x80u;
 
@@ -183,8 +182,8 @@ void VisibilityCollisionPolicy::GenerateSceneQueries(const CollisionPolicyShared
 {
     CGS_ASSERT_AT(mbTargetSet, "mbTargetSet", CGS_ARTIST_FILE, 807);                                          // :807
 
-    mbDoingVisibilityTestThisTime      = (lrSharedInfo.mpRandom->RandomInt(0, 100) < 20) || mbFirstFrame;
-    mbDoingCollisionPredictionThisTime = (lrSharedInfo.mpRandom->RandomInt(0, 100) < 20) || mbFirstFrame;
+    mbDoingVisibilityTestThisTime      = (lrSharedInfo.mpRandom->RandomUInt(0, 100) < 20) || mbFirstFrame;
+    mbDoingCollisionPredictionThisTime = (lrSharedInfo.mpRandom->RandomUInt(0, 100) < 20) || mbFirstFrame;
 
     if (mbUseGroundConstraint)
     {
@@ -203,9 +202,11 @@ void VisibilityCollisionPolicy::GenerateSceneQueries(const CollisionPolicyShared
 
     if (mbCanFail)
     {
+        f32 lfSphereTestRadius = 0.1f;   // DWARF BrnCollisionPolicy.cpp:843 (flt_82004014, held in f30 @0x822404C8)
+
         // `lfs f0, 0x210 ; fcmpu f0, 0.1 ; bgt skip` -- the assert fires unless the height is above
         // the sphere test's radius (0.1, flt_82004014); NaN fires it too.
-        if (mbUseGroundConstraint && !(mGroundConstraint.GetDesiredHeight() > KF_SPHERE_TEST_RADIUS))
+        if (mbUseGroundConstraint && !(mGroundConstraint.GetDesiredHeight() > lfSphereTestRadius))
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
@@ -236,11 +237,11 @@ void VisibilityCollisionPolicy::GenerateSceneQueries(const CollisionPolicyShared
         rw::Resource lVolumeResource;                            // var_E0: zeroed, word 0 = the block
         lVolumeResource.m_baseResources[0] = laVolumeMemory;
         const rw::collision::SphereVolume* lpSphere =
-            rw::collision::SphereVolume::Initialize(lVolumeResource, KF_SPHERE_TEST_RADIUS);   // 0x82240550
+            rw::collision::SphereVolume::Initialize(lVolumeResource, lfSphereTestRadius);   // 0x82240550
 
         lrSharedInfo.mpRequestInterface->VolumeTestDeepest(
             mVolumeTest, KU_SPHERE_TEST_ENTITY_TYPE_FLAGS, 0xFFu, lpSphere, lrCamera.mTransform,
-            CgsSceneManager::EntityId(0xFFFFFFFFu), CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);   // 0x82240574
+            CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);   // 0x82240574 (dword_82CDA790)
     }
 
     mVisibilityTest.GenerateSceneQueries(lrCamera, lrSharedInfo.mTimestep.Get(Timestep::E_WORLD_NO_SLOMO),
@@ -365,7 +366,7 @@ void GroundConstraint::GenerateSceneQueries(const Camera& lrCamera, f32 lfTimest
     const rw::math::vpu::Vector3 lEnd(__vsubfp(lStart.mV, __vmulfp(lvUp.mV, lvBelow)));
 
     lpRequestInterface->LineTestNearest(mLineTest, 2u, 0xFFu, lStart, lEnd,
-                                        CgsSceneManager::EntityId(0xFFFFFFFFu),
+                                        CgsSceneManager::K_INVALID_ENTITY_ID,
                                         CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
 }
 
