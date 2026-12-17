@@ -418,31 +418,35 @@ namespace
     // artwork with the post shown, and is made visible.
     void RoadSignIconManager::SetupComponent()
     {
-        // The stage rect the apt positions are authored in: ARTIST stores 0.0f (0x82001CC0) into the first two
-        // lanes and 2048.0f (0x8207583C) into the last two (0x8250AEC0..0x8250AEE4), then loads the four as a
-        // vector (0x8250AF04). The tree held other values here and left the first lane unwritten.
-        Vector4 lv4StageRect(0.0f, 0.0f, 2048.0f, 2048.0f);
+        // DWARF cpp:602..607 locals lfStageSize / lv4StageSpace / leIconType / lbShowPost / liIcon; cpp:610..612
+        // lv2Position / lpController / liRoadId (sic: a CgsID). The stage rect the apt positions are authored in:
+        // ARTIST stores 0.0f (0x82001CC0) into the first two lanes and 2048.0f (0x8207583C) into the last two
+        // (0x8250AEC0..0x8250AEE4), then loads the four as a vector (0x8250AF04). The tree held other values here
+        // and left the first lane unwritten.
+        const f32 lfStageSize = 2048.0f;
+        Vector4 lv4StageSpace(0.0f, 0.0f, lfStageSize, lfStageSize);
+        RoadSignIcon::EIconType leIconType = RoadSignIcon::E_ICON_TYPE_A;
+        const bool lbShowPost = true;
 
-        for (s32 liIndex = 0; liIndex < GetNumIcons(); ++liIndex)
+        for (s32 liIcon = 0; liIcon < GetNumIcons(); ++liIcon)
         {
-            RoadSignIcon&             lrIcon       = mIcons[liIndex];
-            CgsGui::ObjectController* lpController = mapObjectController[liIndex];
-            const CgsID               lRoadId      = CgsIDCompress(lrIcon.GetName());
+            Vector2                   lv2Position;
+            CgsGui::ObjectController* lpController = mapObjectController[liIcon];
+            CgsID                     liRoadId     = CgsIDCompress(mIcons[liIcon].GetName());
 
-            Vector2 lv2WorldPos;
             if (!mbIconsTransformed)
             {
-                lv2WorldPos = MapTransform::Transform(lpController->GetPos(), lv4StageRect,
+                lv2Position = MapTransform::Transform(lpController->GetPos(), lv4StageSpace,
                                                       MapTransform::GetWorldRect());
             }
             else
             {
-                lv2WorldPos = lrIcon.mv2WorldPos;
+                lv2Position = mIcons[liIcon].mv2WorldPos;
             }
 
-            const ERoadIcon leIcon = static_cast<ERoadIcon>(liIndex);
-            lrIcon.SetIcon(leIcon, &lv2WorldPos, RoadSignIcon::E_ICON_TYPE_A, lRoadId);
-            lrIcon.DisplayRoad(leIcon, true);
+            const ERoadIcon leIcon = static_cast<ERoadIcon>(liIcon);
+            mIcons[liIcon].SetIcon(leIcon, &lv2Position, leIconType, liRoadId);
+            mIcons[liIcon].DisplayRoad(leIcon, lbShowPost);
             lpController->SetObjectVariableBoolean("_visible", true);
         }
 

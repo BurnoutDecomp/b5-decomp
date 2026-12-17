@@ -57,22 +57,25 @@ namespace BrnGui
         muColourCubeCount = 0;
         mpCurrent            = &mBlender1;
         mpOutgoing           = &mBlender2;
+        mpMenu               = &mMenuBlender;
         mpBackgroundCurrent  = &mBackgroundBlender1;
         mpBackgroundOutgoing = &mBackgroundBlender2;
-        mpMenu               = &mMenuBlender;
-        mBlender1.Construct();
-        mBlender2.Construct();
-        mMenuBlender.Construct();
-        mBackgroundBlender1.Construct();
-        mBackgroundBlender2.Construct();
+        mpCurrent->Construct();
+        mpOutgoing->Construct();
+        mpMenu->Construct();
+        mpBackgroundCurrent->Construct();
+        mpBackgroundOutgoing->Construct();
         mfLastTime         = 0.0f;
         mfForcedTime       = 0.0f;
         meHookState        = E_NORMAL;
         mfBackgroundWeight = 0.2f;
         mbForceTime        = false;
         miPfxHookIndex     = 0;
-        // The console leaves these to the zeroed carve it lives in; spelled so the PC object
-        // does not depend on its allocator.
+        // ARTIST 0x825175A0..0x8251765C stores none of the members below: on the console they keep the
+        // 0x7FFFFFFF fill BrnGameModule::DebugMemoryInit (0x823A8ED8: memset 0, then DebugSetMemoryToInt
+        // over the whole GuiModule, 0x18DCD0 bytes) leaves, and UpdateHooks reads meBackgroundHookState
+        // before any write. Kept zeroed here (review AF): the carve is not zero, so dropping the stores
+        // is not a proven no-op. This block is the 97.2 -> 59.6 gap of this function.
         meStateBeforeMenu           = E_NORMAL;
         meBackgroundHookState       = E_BACKGROUND_INACTIVE;
         mfMenuPhaseTimeExpired      = 0.0f;
@@ -186,36 +189,40 @@ namespace BrnGui
     // ------------------------------------------------------------------------------------
     void EffectsArbitrator::Acquire3dTints(CgsGui::ModelIO::InputBuffer* lpGuiModelInputBuffer)
     {
-        const PFXHookBundle* lpBundle = mpHookInfo.operator->();
-        for (s32 liGroup = 0; liGroup < lpBundle->miGroupCount; ++liGroup)
+        // DWARF cpp:466 liIndex (both loops), :469 lpGroup, :485 lLoadRequest, :503 lDebugInterface. ARTIST calls
+        // mpHookInfo.operator->() again for every access (0x82512AC8, 0x82512AF8, 0x82512BC4), so no bundle pointer
+        // is kept.
+        s32 liIndex;
+        for (liIndex = 0; liIndex < mpHookInfo->miGroupCount; ++liIndex)
         {
-            const PFXGroup* lpGroup = lpBundle->mpaGroups[liGroup];
+            const PFXGroup* lpGroup = mpHookInfo->mpaGroups[liIndex];
             if (lpGroup->mbUseTint3D && LookupColourCube(lpGroup->muTint3DResourceId) == 0)
             {
                 CGS_ASSERT_AT(muColourCubeCount < KU_MAX_NUM_COLOURCUBES,
                            "muColourCubeCount < KU_MAX_NUM_COLOURCUBES", CGS_ARTIST_FILE, 477);             // :477
-                CgsGui::GuiEventLoadRequest lRequest;
-                lRequest.meRequestType  = static_cast<CgsGui::ResourceRequestTypes>(KI_ARTIST_RESOURCETYPE_PFX_COLOURCUBE);
-                lRequest.meLoadUnload   = CgsGui::E_GUI_RESOURCEREQUEST_LOAD;
-                lRequest.mpacFileToLoad = 0;
+                CgsGui::GuiEventLoadRequest lLoadRequest;
+                lLoadRequest.meRequestType  = static_cast<CgsGui::ResourceRequestTypes>(KI_ARTIST_RESOURCETYPE_PFX_COLOURCUBE);
+                lLoadRequest.meLoadUnload   = CgsGui::E_GUI_RESOURCEREQUEST_LOAD;
+                lLoadRequest.mpacFileToLoad = 0;
                 maColourCubes[muColourCubeCount].muResourceId = lpGroup->muTint3DResourceId;
                 mauColourCubeRequestIds[muColourCubeCount]    = E_GUI_RESOURCEID_PFX_COLOURCUBE_1 + muColourCubeCount;
-                lRequest.muLoadRequestId = mauColourCubeRequestIds[muColourCubeCount];
-                lRequest.muResourceId    = lpGroup->muTint3DResourceId;
-                lpGuiModelInputBuffer->AddResourceRequests(lRequest);
+                lLoadRequest.muResourceId    = lpGroup->muTint3DResourceId;
+                lLoadRequest.muLoadRequestId = mauColourCubeRequestIds[muColourCubeCount];
+                lpGuiModelInputBuffer->AddResourceRequests(lLoadRequest);
                 ++muColourCubeCount;
             }
         }
 
-        // The debug menu's "Hook" option list: {index, name} per hook, capped at the list.
-        s32 liListed = 0;
-        for (s32 liHook = 0; liHook < lpBundle->miHookCount && liListed < 100; ++liHook, ++liListed)
-        {
-            maPfxHookList[liListed].miValue = liListed;
-            maPfxHookList[liListed].mpcName = lpBundle->mpaHooks[liHook]->macName;
-        }
+        // The debug menu's "Hook" option list: {index, name} per hook, built with the debug interface held (ARTIST
+        // 0x82512BD4..0x82512C1C enters the debug manager before the loop and SetRange runs inside it). The list
+        // is capped at its 100 slots (the console loop has no bound; never index past the array's end).
         CgsDev::DebugInterface lDebugInterface;
-        lDebugInterface.SetRange(&miPfxHookIndex, 0, lpBundle->miHookCount - 1);
+        for (liIndex = 0; liIndex < mpHookInfo->miHookCount && liIndex < 100; ++liIndex)
+        {
+            maPfxHookList[liIndex].miValue = liIndex;
+            maPfxHookList[liIndex].mpcName = mpHookInfo->mpaHooks[liIndex]->macName;
+        }
+        lDebugInterface.SetRange(&miPfxHookIndex, 0, mpHookInfo->miHookCount - 1);
     }
 
     // ------------------------------------------------------------------------------------

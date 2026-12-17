@@ -359,33 +359,30 @@ void BurnoutSkillsManager::SetSkillsData(EActiveRaceCarIndex leActiveRaceCar,
     }
 
     // The local player's active-race-car index (captured once, as the X360 does).
-    const EActiveRaceCarIndex leLocalPlayer =
+    const EActiveRaceCarIndex leLocalPlayerARCIndex =
         static_cast<EActiveRaceCarIndex>(mpCache->GetPlayerActiveRaceCarIndex());
 
-    for (BrnGameState::BurnoutSkillzData::EBurnoutSkillType leSkill
+    for (BrnGameState::BurnoutSkillzData::EBurnoutSkillType leSkillIter
              = BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_START;
          ;
          )
     {
-        CGS_ASSERT(leSkill >= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_START,
-                   "leSkillType >= E_BURNOUT_SKILL_START");
-        CGS_ASSERT(leSkill < BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT,
-                   "leSkillType < E_BURNOUT_SKILL_COUNT");
-
+        // ARTIST 0x825119A4..0x825119D8 carries only the accessor's own two range asserts (the inlined
+        // GetBurnoutSkill, lines 0x87 / 0x88): the loop adds none of its own.
         // Read the event's fresh score for this skill (public accessor; the X360 reads
         // the mafBurnoutSkilz[] field directly, semantically identical to GetBurnoutSkill).
-        const f32 lfNewScore = lpEvent->mSkillzData.GetBurnoutSkill(leSkill);
+        const f32 lfNewRecord = lpEvent->mSkillzData.GetBurnoutSkill(leSkillIter);
 
         // Skill index 11 is never folded in (the asm jumps straight to the increment).
-        if (leSkill != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_ROAD_RULE_CRASH)
+        if (leSkillIter != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_ROAD_RULE_CRASH)
         {
             EActiveRaceCarIndex* lpRecordHolder = 0;
             bool                 lbBeaten       = false;
 
-            if (leSkill == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12)
+            if (leSkillIter == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12)
             {
                 // Road-rule TIME: lowest-wins, and a stored time of 0 is "no run".
-                if (lfNewScore > 0.0f)
+                if (lfNewRecord > 0.0f)
                 {
                     lpRecordHolder = &maeCurrentRecordHolder[
                         BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12];
@@ -396,79 +393,79 @@ void BurnoutSkillsManager::SetSkillsData(EActiveRaceCarIndex leActiveRaceCar,
                         || (maSkillzData[leHolder].GetBurnoutSkill(
                                 BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12) == 0.0f)
                         || (maSkillzData[leHolder].GetBurnoutSkill(
-                                BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12) > lfNewScore);
+                                BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12) > lfNewRecord);
                 }
             }
-            else if (lfNewScore > 0.0f)
+            else if (lfNewRecord > 0.0f)
             {
                 // Every other skill: highest-wins.
-                lpRecordHolder = &maeCurrentRecordHolder[leSkill];
+                lpRecordHolder = &maeCurrentRecordHolder[leSkillIter];
                 const EActiveRaceCarIndex leHolder = *lpRecordHolder;
 
                 lbBeaten =
                     (leHolder == E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                    || (maSkillzData[leHolder].GetBurnoutSkill(leSkill) < lfNewScore);
+                    || (maSkillzData[leHolder].GetBurnoutSkill(leSkillIter) < lfNewRecord);
             }
 
             if (lbBeaten)
             {
                 // The local player just set this record -> flash the "you beat it" panel.
-                if (leActiveRaceCar == leLocalPlayer)
+                if (leActiveRaceCar == leLocalPlayerARCIndex)
                 {
-                    YouBeatSkill(leSkill);
+                    YouBeatSkill(leSkillIter);
                 }
 
                 // The two road-rule skills never emit a HUD-message flash.
-                if (leSkill != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12
-                    && leSkill != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13)
+                if (leSkillIter != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12
+                    && leSkillIter != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13)
                 {
                     CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE_BRNBURNOUTSKILLZDATA_H, 109);
 
                     if (lpEvent->mbUpdateHUDMessage
                         && mpCache->GetOnlinePlayerCount() > 1
-                        && lfNewScore >= KAF_MINIMUM_HUD_MESSAGE_SKILLS_LEVEL[leSkill])
+                        && lfNewRecord >= KAF_MINIMUM_HUD_MESSAGE_SKILLS_LEVEL[leSkillIter])
                     {
                         const EActiveRaceCarIndex lePreviousOwner = *lpRecordHolder;
 
-                        GuiNewBurnoutHudMessageEvent lMessage;
-                        lMessage.mRoadID  = 0;
-                        lMessage.meSkill  = leSkill;
+                        GuiNewBurnoutHudMessageEvent lHudMessageEvent;
+                        lHudMessageEvent.mRoadID  = 0;
+                        lHudMessageEvent.meSkill  = leSkillIter;
 
-                        if (leActiveRaceCar == leLocalPlayer)
+                        if (leActiveRaceCar == leLocalPlayerARCIndex)
                         {
                             // The local player took the record for themselves.
-                            lMessage.meMessageType =
+                            lHudMessageEvent.meMessageType =
                                 GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_YOU_GOT;
-                            lMessage.meNewOwner      = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-                            lMessage.mePreviousOwner = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                            lHudMessageEvent.meNewOwner      = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                            lHudMessageEvent.mePreviousOwner = E_ACTIVE_RACE_CAR_INDEX_INVALID;
                         }
                         else if (leActiveRaceCar == lePreviousOwner
                                  || lePreviousOwner == E_ACTIVE_RACE_CAR_INDEX_INVALID)
                         {
                             // A rival extended (or first-claimed) their own record.
-                            lMessage.meMessageType =
+                            lHudMessageEvent.meMessageType =
                                 GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_GOT;
-                            lMessage.meNewOwner      = leActiveRaceCar;
-                            lMessage.mePreviousOwner = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                            lHudMessageEvent.meNewOwner      = leActiveRaceCar;
+                            lHudMessageEvent.mePreviousOwner = E_ACTIVE_RACE_CAR_INDEX_INVALID;
                         }
-                        else if (lePreviousOwner == leLocalPlayer)
+                        else if (lePreviousOwner == leLocalPlayerARCIndex)
                         {
                             // A rival beat the local player's record.
-                            lMessage.meMessageType =
+                            lHudMessageEvent.meMessageType =
                                 GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_BEAT_YOUR;
-                            lMessage.meNewOwner      = leActiveRaceCar;
-                            lMessage.mePreviousOwner = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                            lHudMessageEvent.meNewOwner      = leActiveRaceCar;
+                            lHudMessageEvent.mePreviousOwner = E_ACTIVE_RACE_CAR_INDEX_INVALID;
                         }
                         else
                         {
                             // A rival beat another rival's record.
-                            lMessage.meMessageType =
+                            lHudMessageEvent.meMessageType =
                                 GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_BEAT_YS;
-                            lMessage.meNewOwner      = leActiveRaceCar;
-                            lMessage.mePreviousOwner = lePreviousOwner;
+                            lHudMessageEvent.meNewOwner      = leActiveRaceCar;
+                            lHudMessageEvent.mePreviousOwner = lePreviousOwner;
                         }
 
-                        lpOutput->AddGuiOutEvent(lMessage);
+                        lpOutput->AddGuiOutEvent(lHudMessageEvent);
                     }
                 }
 
@@ -477,11 +474,11 @@ void BurnoutSkillsManager::SetSkillsData(EActiveRaceCarIndex leActiveRaceCar,
             }
         }
 
-        leSkill++;
-        CGS_ASSERT_AT(static_cast<int>(leSkill)
+        leSkillIter++;
+        CGS_ASSERT_AT(static_cast<int>(leSkillIter)
                        <= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT,
                    "leEnumIndex <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT", CGS_ARTIST_FILE_BRNBURNOUTSKILLZDATA_H, 109);
-        if (leSkill >= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT)
+        if (leSkillIter >= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT)
         {
             break;
         }

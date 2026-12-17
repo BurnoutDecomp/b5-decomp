@@ -4153,9 +4153,10 @@ void HudMessageAnalyzer::TriggerChallengeEndedMessage()
 //   * effective CAR_WASH or PAINT_SHOP    -> a 1-in-KU_FREQUENCY_OF_DRIVETHROUGH_MAGIC_MESSAGES
 //                                            draw between the MAGIC table and the basic one.
 // The console's branch shape is `if (type != 0 && type != 2) { … } else { … }` with the
-// mbEffective test duplicated inside both arms (0x8251D66C..0x8251D6AC); it is re-expressed
-// here as the three cases above, which is the same predicate lattice with the duplication
-// removed. CAR_WASH(0) and PAINT_SHOP(2) are exactly the two types with a MAGIC entry.
+// mbEffective test inside both arms (0x8251D66C..0x8251D6AC); written that way here (five
+// Construct calls, as the DWARF lists; ARTIST merges the table loads of the first arm into the
+// one Construct call at 0x8251D7D0). CAR_WASH(0) and PAINT_SHOP(2) are exactly the two types
+// with a MAGIC entry.
 //
 // INLINING REVERSAL (the draw): the console inlines the whole thing --
 //     0x8251D6D8  ld    r11, 0x30(r22)     ; mRandom.muSeed, the OLD value
@@ -4195,15 +4196,12 @@ void HudMessageAnalyzer::HandleDriveThrough(const GuiDriveThroughEvent* lpEvent)
     if (lpEvent->meDriveThroughType != GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_CAR_WASH &&
         lpEvent->meDriveThroughType != GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_PAINT_SHOP)
     {
-        lMessage.Construct(lpEvent->mbEffective ?
-                           KAPC_DRIVE_THROUGH_MESSAGES[lpEvent->meDriveThroughType] :
-                           KPAC_DRIVE_THROUGH_INEFFECTIVE_MESSAGES[lpEvent->meDriveThroughType]);
+        if (lpEvent->mbEffective)
+            lMessage.Construct(KAPC_DRIVE_THROUGH_MESSAGES[lpEvent->meDriveThroughType]);
+        else
+            lMessage.Construct(KPAC_DRIVE_THROUGH_INEFFECTIVE_MESSAGES[lpEvent->meDriveThroughType]);
     }
-    else if (!lpEvent->mbEffective)
-    {
-        lMessage.Construct(KPAC_DRIVE_THROUGH_INEFFECTIVE_MESSAGES[lpEvent->meDriveThroughType]);
-    }
-    else
+    else if (lpEvent->mbEffective)
     {
         const s32 liRandomNumber =
             mRandom.RandomInt(0, static_cast<s32>(KU_FREQUENCY_OF_DRIVETHROUGH_MAGIC_MESSAGES) - 1);
@@ -4211,18 +4209,22 @@ void HudMessageAnalyzer::HandleDriveThrough(const GuiDriveThroughEvent* lpEvent)
         if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Drive through number : " << liRandomNumber << "\n";
 
-        if (liRandomNumber != 0)
-        {
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "Basic Drive Through\n";
-            lMessage.Construct(KAPC_DRIVE_THROUGH_MESSAGES[lpEvent->meDriveThroughType]);
-        }
-        else
+        if (liRandomNumber == 0)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "Special Drive Through\n";
             lMessage.Construct(KAPC_DRIVE_THROUGH_MAGIC_MESSAGES[lpEvent->meDriveThroughType]);
         }
+        else
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "Basic Drive Through\n";
+            lMessage.Construct(KAPC_DRIVE_THROUGH_MESSAGES[lpEvent->meDriveThroughType]);
+        }
+    }
+    else
+    {
+        lMessage.Construct(KPAC_DRIVE_THROUGH_INEFFECTIVE_MESSAGES[lpEvent->meDriveThroughType]);
     }
 
     TriggerMessage(&lMessage);

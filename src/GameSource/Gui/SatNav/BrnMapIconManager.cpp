@@ -466,9 +466,9 @@ void MapIconManager::Construct(GuiCache* lpGuiCache)
     mbShowOffLineRivalsOnSatNav = false; // +0xAA1D (the halfword-1 store's zero byte)
     mbIconsVisible       = true;       // +0xAA1E (the halfword-1 store's one byte)
     mbIsActive           = true;       // +0xAA22
-    for (s32 liIcon = 0; liIcon < KI_MAX_CRASHNAV_MAP_ICONS; ++liIcon)
+    for (s32 liIndex = 0; liIndex < KI_MAX_CRASHNAV_MAP_ICONS; ++liIndex)
     {
-        mCrashNavIcons[liIcon].SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);   // icon vtable slot 4
+        mCrashNavIcons[liIndex].SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);   // icon vtable slot 4
     }
     mbShowingOnlineRoute = false;      // +0xAA1F
     mbShowingCrashNavRoute = false;    // +0xAA21

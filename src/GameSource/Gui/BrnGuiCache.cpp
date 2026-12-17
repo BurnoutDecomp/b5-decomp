@@ -1350,13 +1350,22 @@ namespace BrnGui
         const s32 liIndex = lpVehicleList->GetVehicleIndex(lCarId);
         if (liIndex < 0)
             return lCarId;
-        const BrnResource::VehicleListEntry* lpEntry = lpVehicleList->GetVehicleData(liIndex);
-        if (lpEntry == 0 || lpEntry->GetParentId() == 0)
+        // DWARF cpp:3070..3096 locals lpVehicleList / lpVehicleListEntry / lParentCarId / lpParentVehicleListEntry /
+        // lParentOfParentCarId. ARTIST 0x8250636C reads the entry's parent id once (ld r30,8(r3)) and tests it.
+        const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(liIndex);
+        if (lpVehicleListEntry == 0)
             return lCarId;
-        const CgsID lParentId = lpEntry->GetParentId();
-        const BrnResource::VehicleListEntry* lpParent = lpVehicleList->GetVehicleData(lParentId);
-        CGS_ASSERT_AT(lpParent != 0, "lpParentVehicleListEntry != NULL", CGS_ARTIST_FILE, 3190);
-        return lpParent->GetParentId() != 0 ? lpParent->GetParentId() : lParentId;
+        const CgsID lParentCarId = lpVehicleListEntry->GetParentId();
+        if (lParentCarId == 0)
+            return lCarId;
+        const BrnResource::VehicleListEntry* lpParentVehicleListEntry = lpVehicleList->GetVehicleData(lParentCarId);
+        CGS_ASSERT_AT(lpParentVehicleListEntry != 0, "lpParentVehicleListEntry != NULL", CGS_ARTIST_FILE, 3190);
+        // ARTIST 0x825063AC..0x825063B8 loads the grandparent id straight into the return register and replaces it
+        // with the parent id when zero.
+        CgsID lParentOfParentCarId = lpParentVehicleListEntry->GetParentId();
+        if (lParentOfParentCarId == 0)
+            lParentOfParentCarId = lParentCarId;
+        return lParentOfParentCarId;
     }
 
     void GuiCache::RecEvent(const CgsModule::Event* lpEvent, s32 liEventId, s32 liEventSize)
@@ -2975,27 +2984,27 @@ namespace BrnGui
     // team (1..8 -> 2, 3, 1, 4, 5, 6, 7, 8); the other modes by its lobby colour index
     // (0..7 -> 1, 2, 3, 5, 4, 6, 7, 8). An out-of-range team reads as disconnected (11), an
     // out-of-range colour index as none (0).
-    s32 GuiCache::GetOnlinePlayerColourFromARCI(EActiveRaceCarIndex leActiveRaceCarIndex)
+    s32 GuiCache::GetOnlinePlayerColourFromARCI(EActiveRaceCarIndex leRequestedIndex)
     {
         const bool lbTeamMode =
             (meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE) ||
             (meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN);
 
-        if (IsActiveRaceCarDisconnected(leActiveRaceCarIndex) == true)
+        if (IsActiveRaceCarDisconnected(leRequestedIndex) == true)
             return 11;
-        if (IsOnlinePlayerEliminated(leActiveRaceCarIndex) == true)
+        if (IsOnlinePlayerEliminated(leRequestedIndex) == true)
             return 10;
 
-        for (s32 liRow = 0; liRow < mLobbyPlayerInfoList.miNumberOfPlayers; ++liRow)
+        for (s32 liPlayerIndex = 0; liPlayerIndex < mLobbyPlayerInfoList.miNumberOfPlayers; ++liPlayerIndex)
         {
-            const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData* lpLobbyRow =
-                &mLobbyPlayerInfoList.maPlayerLobbyInfo[liRow];
-            if (GetActiveRaceCarFromNetworkId(lpLobbyRow->mPlayerID) != leActiveRaceCarIndex)
+            const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData* lpLobbyData =
+                &mLobbyPlayerInfoList.maPlayerLobbyInfo[liPlayerIndex];
+            if (GetActiveRaceCarFromNetworkId(lpLobbyData->mPlayerID) != leRequestedIndex)
                 continue;
 
             if (lbTeamMode == false)
             {
-                switch (lpLobbyRow->miPlayerColourIndex)
+                switch (lpLobbyData->miPlayerColourIndex)
                 {
                 case 0: return 1;
                 case 1: return 2;
@@ -3006,16 +3015,19 @@ namespace BrnGui
                 case 6: return 7;
                 case 7: return 8;
                 default:
-                    CGS_FAIL_STREAM_AT("Colour index out of range: " << lpLobbyRow->miPlayerColourIndex << "\n", CGS_ARTIST_FILE, 4313);
+                    CGS_FAIL_STREAM_AT("Colour index out of range: " << lpLobbyData->miPlayerColourIndex << "\n", CGS_ARTIST_FILE, 4313);
                     return 0;
                 }
             }
             else
             {
-                switch (lpLobbyRow->mePlayerTeam)
+                switch (lpLobbyData->mePlayerTeam)
                 {
-                case 1: return 2;
+                // Case order matters to the XDK's merging of identical return blocks across the colour and team
+                // switches: with case 2 first, ARTIST's layout results (the `return 3` block after the team table,
+                // 0x824EEACC, shared with colour case 2; `return 2` kept in the colour arm, 0x824EE9D0).
                 case 2: return 3;
+                case 1: return 2;
                 case 3: return 1;
                 case 4: return 4;
                 case 5: return 5;
@@ -3023,7 +3035,7 @@ namespace BrnGui
                 case 7: return 7;
                 case 8: return 8;
                 default:
-                    CGS_FAIL_STREAM_AT("Team index out of range: " << lpLobbyRow->mePlayerTeam << "\n", CGS_ARTIST_FILE, 4333);
+                    CGS_FAIL_STREAM_AT("Team index out of range: " << lpLobbyData->mePlayerTeam << "\n", CGS_ARTIST_FILE, 4333);
                     return 11;
                 }
             }
@@ -4249,7 +4261,7 @@ namespace BrnGui
     //
     // Faithful details that look like inefficiencies and are NOT: the live count is
     // re-read (with its array-constructed assert) on every iteration; the record for an
-    // index is fetched TWICE, once for the count and once for the indexed landmark read;
+    // index is fetched TWICE, once for the count (kept for the last-landmark index) and once for the indexed landmark read;
     // and the inner scan re-fetches the earlier record twice per step as well. An event
     // with zero landmarks is skipped entirely and claims no bit.
     void GuiCache::HandleSpecificPreSetRacesEvent(
@@ -4268,10 +4280,9 @@ namespace BrnGui
 
         std::memcpy(&mEvents.mEvents, lpEvent, sizeof(mEvents.mEvents));
 
-        mEventsWithUniqueFinishPoints.SetBitField(0, 0);
-        mEventsWithUniqueFinishPoints.SetBitField(1, 0);
-        mEventsWithUniqueFinishPoints.SetBitField(2, 0);
-        mEventsWithUniqueFinishPoints.SetBitField(3, 0);
+        // ARTIST 0x824FEC7C..0x824FECAC: one pointer to the mask, four doubleword zero stores through it (the
+        // inlined 32-byte memset of CgsBitArray::UnSetAll), scheduled after the string-address setup.
+        mEventsWithUniqueFinishPoints.UnSetAll();
 
         // DWARF BrnGuiCache.cpp:3989..:3992 lists liIndex1 / liIndex2 / lLandmarkIndex only. The inner scan has
         // no zero-landmark skip of its own (ARTIST 0x824FED58 reads GetNumLandmarks() - 1 straight), so an
@@ -4283,10 +4294,12 @@ namespace BrnGui
         BrnGameState::LandmarkIndex lLandmarkIndex;
         for (liIndex1 = 0; liIndex1 < GetNumPresetEvents(); ++liIndex1)
         {
-            if (GetPresetEvent(liIndex1)->GetNumLandmarks() != 0)
+            // ARTIST 0x824FECF8..0x824FED10 reads the count once (cmpwi r11,0; then addi r31,r11,-1 from the same
+            // register, no second GetPresetEvent call); liIndex2 (r31, also the inner index) carries it.
+            liIndex2 = GetPresetEvent(liIndex1)->GetNumLandmarks();
+            if (liIndex2 != 0)
             {
-                lLandmarkIndex = GetPresetEvent(liIndex1)->GetLandmark(
-                    GetPresetEvent(liIndex1)->GetNumLandmarks() - 1);
+                lLandmarkIndex = GetPresetEvent(liIndex1)->GetLandmark(liIndex2 - 1);
 
                 for (liIndex2 = 0; liIndex2 < liIndex1; ++liIndex2)
                 {
