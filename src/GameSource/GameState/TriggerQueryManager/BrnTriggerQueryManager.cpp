@@ -686,68 +686,56 @@ void TriggerQueryManager::SubmitTriggerQueries(
     CGS_ASSERT_AT(lpActiveRaceCarInterface != NULL, "lpActiveRaceCarInterface != NULL", CGS_ARTIST_FILE, 796);
     GameStateModuleIO::TriggerQueryInputInterface* lpTriggerInterface = lpOutput->GetTriggerQueryInputInterface();
     CGS_ASSERT_AT(lpTriggerInterface != NULL, "lpTriggerInterface != NULL", CGS_ARTIST_FILE, 800);
-    for (s32 liCar = static_cast<s32>(lpActiveRaceCarInterface->maCarsInTheRace.GetLength()); liCar > 0; )
+    // ARTIST 0x82392754..0x823929B4: the count is tested against zero and the loop runs while the pre-decremented
+    // index is non-zero. The query owner 56 lives in lis r28,0x3800 across the whole loop (0x82392728).
+    BrnWorld::TriggerQueryId lTriggerQueryID;
+    lTriggerQueryID.Set(56, 0);
+    int32_t liCarInRaceIndex;
+    for (liCarInRaceIndex = static_cast<int32_t>(lpActiveRaceCarInterface->maCarsInTheRace.GetLength()); liCarInRaceIndex != 0; )
     {
-        const BrnWorld::RaceCarEntityModuleIO::CarsInTheRaceData& lrCar = lpActiveRaceCarInterface->maCarsInTheRace[--liCar];
+        --liCarInRaceIndex;
+        const BrnWorld::RaceCarEntityModuleIO::CarsInTheRaceData* lpCar = &lpActiveRaceCarInterface->maCarsInTheRace[liCarInRaceIndex];
         mbCarHasTeleported = true;
-        const __vector4 lvDelta = __vsubfp(__lvx(&lrCar.mPreviousPosition, 0), __lvx(&lrCar.mPosition, 0));
-        const f32 lfDistanceSquared = __vmsum3fp(lvDelta, lvDelta).x;
 
-        // vcmpgtfp(100, distanceSquared): unordered also skips the entire arm.
-        if (!(lfDistanceSquared < 100.0f)) continue;
-
-        PackedIndex lPackedCarIndexes;
-        lPackedCarIndexes.SetGlobalRaceCarIndex(lrCar.meGlobalRaceCarIndex);
-        lPackedCarIndexes.SetActiveRaceCarIndex(lrCar.meActiveRaceCarIndex);
-        BrnWorld::TriggerEntityModuleIO::InLineTestEvent lEvent;
-        lEvent.mQueryID.Set(56, lPackedCarIndexes.GetPackedRaceCarIndex());
-        lEvent.mTriggerTypeFlags = 4;
-        lEvent.mLineStart = lrCar.mPreviousPosition;
-        lEvent.mLineEnd = lrCar.mPosition;
-        lpTriggerInterface->AddEvent(lEvent, 3);
-
-        if (lrCar.mbIsPlayer)
+        // 0x823927C0..0x823927E8: vsubfp(previous, position), vmsum3fp, then vcmpgtfp(100.0f, distance) with
+        // 100.0f from 0x820049E0 (0x82392784); unordered also skips the whole arm.
+        if (rw::math::vpu::MagnitudeSquared(lpCar->mPreviousPosition - lpCar->mPosition) < 100.0f)
         {
-            const __vector4 lvLook = __vmulfp(__lvx(&lrCar.mDirection, 0), XMVectorReplicate(KF_SOUND_TRIGGER_LOOK_AHEAD_TIME));
-            const __vector4 lvLength = __vmsum3fp(lvLook, lvLook);
-            const f32 lfLengthSquared = lvLength.x;
-            __vector4 lvEstimate = __vrsqrtefp(lvLength);
-            const __vector4 lvHalf = XMVectorReplicate(0.5f);
-            const __vector4 lvOne = XMVectorReplicate(1.0f);
-            for (s32 i = 0; i < 2; ++i)
-            {
-                const __vector4 lvSquared = __vmulfp(lvEstimate, lvEstimate);
-                const __vector4 lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-                const __vector4 lvResidual = __vnmsubfp(lvLength, lvSquared, lvOne);
-                lvEstimate = __vmaddfp(lvHalfEstimate, lvResidual, lvEstimate);
-            }
-            Vector3 lLookAheadDist, lForward;
-            __stvx(lvLook, &lLookAheadDist, 0);
-            __stvx(__vmulfp(lvLook, lvEstimate), &lForward, 0);
+            PackedIndex lPackedCarIndexes;
+            lPackedCarIndexes.SetGlobalRaceCarIndex(lpCar->meGlobalRaceCarIndex);
+            lPackedCarIndexes.SetActiveRaceCarIndex(lpCar->meActiveRaceCarIndex);
+            lTriggerQueryID.SetIndex(lPackedCarIndexes.GetPackedRaceCarIndex());
+            BrnWorld::TriggerEntityModuleIO::InLineTestEvent lEvent;
+            lEvent.mQueryID = lTriggerQueryID;
+            lEvent.mTriggerTypeFlags = 4;
+            lEvent.mLineStart = lpCar->mPreviousPosition;
+            lEvent.mLineEnd = lpCar->mPosition;
+            lpTriggerInterface->AddEvent(lEvent, 3);
 
-            if (lfLengthSquared > KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST * KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST)
+            if (lpCar->mbIsPlayer)
+            {
+                // 0x8239286C: 0.25f @0x82003F40; 0x82392914: 15.0f @0x8202AEC4 (15.0f squared is the 225.0f @0x82018E3C
+                // compared at 0x823928CC); 0x82392954: 4.0f @0x8202AEAC.
+                Vector3 lfLookAheadDist = lpCar->mDirection * KF_SOUND_TRIGGER_LOOK_AHEAD_TIME;
+                lTriggerQueryID.SetIndex(999);
+                Vector3 lfForward = rw::math::vpu::Normalize(lfLookAheadDist);
+                if (rw::math::vpu::MagnitudeSquared(lfLookAheadDist) > KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST * KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST)
                 {
-                    const Vector3 lAggregateValue(
-                        __vmulfp(__lvx(&lForward, 0), XMVectorReplicate(KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST)));
-                    lLookAheadDist = lAggregateValue;
+                    lfLookAheadDist = lfForward * KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST;
                 }
-            {
-                const Vector3 lAggregateValue(
-                    __vaddfp(__lvx(&lrCar.mPosition, 0), __lvx(&lLookAheadDist, 0)));
-                mPlayerLookAheadPos = lAggregateValue;
+                mPlayerLookAheadPos = lpCar->mPosition + lfLookAheadDist;
+                if (mbDoSoundLookAheadThisFrame)
+                {
+                    lEvent.mQueryID = lTriggerQueryID;
+                    lEvent.mTriggerTypeFlags = 4;
+                    lEvent.mLineStart = mPlayerLookAheadPos;
+                    lEvent.mLineEnd = mPlayerLookAheadPos + lfForward * 4.0f;   // 4.0f @0x8202AEAC (ARTIST 0x82392954)
+                    lpTriggerInterface->AddEvent(lEvent, 3);
+                }
             }
-            if (mbDoSoundLookAheadThisFrame)
-            {
-                lEvent.mQueryID.SetIndex(999);
-                lEvent.mLineStart = mPlayerLookAheadPos;
-                __stvx(__vmaddfp(__lvx(&lForward, 0), XMVectorReplicate(4.0f),
-                                   __lvx(&mPlayerLookAheadPos, 0)), &lEvent.mLineEnd, 0);
-
-                lpTriggerInterface->AddEvent(lEvent, 3);
-            }
+            mbDoSoundLookAheadThisFrame = !mbDoSoundLookAheadThisFrame;
+            mbCarHasTeleported = false;
         }
-        mbDoSoundLookAheadThisFrame = !mbDoSoundLookAheadThisFrame;
-        mbCarHasTeleported = false;
     }
 }
 

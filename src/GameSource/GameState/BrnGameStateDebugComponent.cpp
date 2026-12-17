@@ -277,43 +277,61 @@ namespace
     // the 67th word is not a candidate. A miss selects the final display label at row 66.
     s32 GameStateDebugComponent::FindRoadNameIndexFromId(CgsID lRoadId)
     {
-        for (s32 liRoadNameIndex = 0; liRoadNameIndex < 66; ++liRoadNameIndex)
+        s32 liRoadIndex;   // DWARF BrnGameStateDebugComponent.cpp:677
+        for (liRoadIndex = 0; liRoadIndex < 66; ++liRoadIndex)
         {
-            if (KAA_DEBUG_ROAD_IDS[liRoadNameIndex] == lRoadId)
+            if (lRoadId == KAA_DEBUG_ROAD_IDS[liRoadIndex])
             {
-                return liRoadNameIndex;
+                break;
             }
         }
 
-        return 66;
+        return liRoadIndex;
     }
 
     // X360 0x8236C950. It draws the StreetManager's left and right road branches; invalid road
     // indices use CgsID zero, which resolves through FindRoadNameIndexFromId to the '_' row.
-    void GameStateDebugComponent::DrawUpcomingRoads(CgsDev::Debug2DImmediateRender* lpRender)
+    void GameStateDebugComponent::DrawUpcomingRoads(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        StreetManager* lpStreetManager = mpGameStateModule->GetStreetManager();
-        const BrnStreetData::RoadIndex liLeftRoadIndex = lpStreetManager->mLeftRoadIndex;
-        CgsID lLeftRoadId = 0;
-        if (liLeftRoadIndex != -1)
-        {
-            const BrnStreetData::StreetData* lpStreetData = lpStreetManager->GetStreetData();
-            lLeftRoadId = lpStreetData->GetRoad(liLeftRoadIndex)->GetId();
-        }
-        const s32 liLeftRoadNameIndex = FindRoadNameIndexFromId(lLeftRoadId);
-        lpRender->DrawText(KAA_DEBUG_ROAD_NAMES[liLeftRoadNameIndex],
-                           370.0f, 70.0f, 30.0f, rw::RGBA(20, 180, 20, 255));
+        // DWARF :570..:578. ARTIST guards the colour's one-time construction with a flag word (0x8236C974..0x8236C990,
+        // 0xFF14B414 stored to 0x82FAE270) and passes 370.0f (0x820298E0) / 870.0f (0x8202E80C) as x, 70.0f (0x820051BC)
+        // as y and 30.0f (0x82029F30) as the size.
+        static const rw::RGBA KU_INFO_TEXT_COLOUR(20, 180, 20, 255);
+        const f32 KF_TEXT_SIZE = 30.0f;
+        f32 lfTextXPos = 370.0f;
+        f32 lfTextYPos = 70.0f;      // 70.0f @0x820051BC (ARTIST 0x8236C9C4)
+        Vector2 lTextPos;
+        int32_t liRoadNameIndex;
 
-        const BrnStreetData::RoadIndex liRightRoadIndex = lpStreetManager->mRightRoadIndex;
-        CgsID lRightRoadId = 0;
-        if (liRightRoadIndex != -1)
+        // StreetManager::GetLeftPlayerRoadId is header-inline on the console (no out-of-line copy in ARTIST) and only
+        // declared here: its body, an invalid-index test against KI_INVALID_ROAD_INDEX (0x820A766C), GetRoad(i)->GetId(),
+        // is written out (0x8236C9D0..0x8236C9F4).
         {
-            const BrnStreetData::StreetData* lpStreetData = lpStreetManager->GetStreetData();
-            lRightRoadId = lpStreetData->GetRoad(liRightRoadIndex)->GetId();
+            StreetManager* lpStreetManager = mpGameStateModule->GetStreetManager();
+            const BrnStreetData::RoadIndex liRoadIndex = lpStreetManager->mLeftRoadIndex;
+            CgsID lRoadId = 0;
+            if (liRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX)
+            {
+                lRoadId = lpStreetManager->GetStreetData()->GetRoad(liRoadIndex)->GetId();
+            }
+            lTextPos.Set(lfTextXPos, lfTextYPos);
+            liRoadNameIndex = FindRoadNameIndexFromId(lRoadId);
         }
-        const s32 liRightRoadNameIndex = FindRoadNameIndexFromId(lRightRoadId);
-        lpRender->DrawText(KAA_DEBUG_ROAD_NAMES[liRightRoadNameIndex],
-                           870.0f, 70.0f, 30.0f, rw::RGBA(20, 180, 20, 255));
+        lpDisplay->DrawText(KAA_DEBUG_ROAD_NAMES[liRoadNameIndex], lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
+
+        lfTextXPos = 870.0f;   // 870.0f @0x8202E80C (ARTIST 0x8236CA40)
+        {
+            StreetManager* lpStreetManager = mpGameStateModule->GetStreetManager();
+            const BrnStreetData::RoadIndex liRoadIndex = lpStreetManager->mRightRoadIndex;
+            CgsID lRoadId = 0;
+            if (liRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX)
+            {
+                lRoadId = lpStreetManager->GetStreetData()->GetRoad(liRoadIndex)->GetId();
+            }
+            lTextPos.Set(lfTextXPos, lfTextYPos);
+            liRoadNameIndex = FindRoadNameIndexFromId(lRoadId);
+        }
+        lpDisplay->DrawText(KAA_DEBUG_ROAD_NAMES[liRoadNameIndex], lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
     }
 
     // X360 0x82357538. The profile's per-county counts are completed elements; the StuntManager

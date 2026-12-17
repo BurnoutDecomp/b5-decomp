@@ -13,6 +13,8 @@
 #include "GameShared/GameClasses/Containers/CgsArray.h"     // Array<u16,256> (active-trigger set; via TriggerQueryManager accessors)
 
 #include "GameSource/Math/BrnMathUtils.h"                   // BrnMath::IsPointInsideBox (additive grow; see header)
+#include "rw/math/fpu/scalar_operation.h"                   // fpu::Max (OnPropHit broadphase radius)
+#include "rw/math/vpu/vector3_operation.h"                  // vpu::operator- / MagnitudeSquared (OnPropHit broadphase)
 #include "GameSource/GameState/BrnGameActions.h"            // GameStateModuleIO::OnStuntElementCompleteAction / WorldStuntAction (action shapes)
 #include "GameSource/GameState/BrnGameStateModuleIO.h"      // GameStateModuleIO::OutputBuffer / GameActionQueue
 #include "GameSource/GameState/TriggerQueryManager/BrnTriggerQueryManager.h" // TriggerQueryManager::GetTriggerData / GetActiveTrigger* (additive grows)
@@ -514,20 +516,15 @@ void StuntManager::Update(GameStateModuleIO::GameActionQueue* lpActionQueue,
 // ----------------------------------------------------------------------------
 void StuntManager::OnPropHit(uint16_t luZoneId, uint16_t luPropId, Vector3 lPosition)
 {
-    // X360 flt_82001DA0 == 0.5 (the half-extent broadphase scale).
-    // [gateui] VALUE CONFIRMED 2026-08-20 by a direct read of the .i64: the 4 bytes at 0x82001DA0
-    // are 3F 00 00 00 == 0.5f big-endian. (flt_82004D0C, the KF_MIN_JUMP_SPEED_MPH immediate at the
-    // bottom of this file, reads 42 20 00 00 == 40.0f -- that FLAG can be retired too.)
-    const f32 KF_BROADPHASE_HALF_SCALE = 0.5f;
-
-    for (u32 i = 0; ; ++i)
+    for (s32 liTriggerIndex = 0; ; ++liTriggerIndex)
     {
         // GetLength() reproduces the X360 "Array used before Construct/Clear was called" assert
-        // (CgsArray.h) on the active-trigger count word.
-        if (i >= mpTriggerQueryManager->GetActiveTriggerCount())
+        // (CgsArray.h) on the active-trigger count word. DWARF :499 liTriggerIndex is an int32_t: ARTIST compares
+        // it signed (cmpw @0x8236EEAC).
+        if (liTriggerIndex >= static_cast<s32>(mpTriggerQueryManager->GetActiveTriggerCount()))
             break;
 
-        const u16 luTriggerIndex = mpTriggerQueryManager->GetActiveTrigger(i);
+        const u16 luTriggerIndex = mpTriggerQueryManager->GetActiveTrigger(liTriggerIndex);
         const BrnTrigger::TriggerData* lpTriggerData = mpTriggerQueryManager->GetTriggerData();
 
         if (luTriggerIndex >= lpTriggerData->GetRegionCount())
@@ -547,22 +544,23 @@ void StuntManager::OnPropHit(uint16_t luZoneId, uint16_t luPropId, Vector3 lPosi
         const BrnTrigger::GenericRegion* lpGenericRegion =
             static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion);
 
-        StuntElementType leStuntElementType = E_STUNT_ELEMENT_TYPE_JUMP; // v5; overwritten below
+        // DWARF :506. Uninitialised: ARTIST reads the stack slot it never wrote (lwz r26, 0x50(r1) @0x8236EE3C) and only the
+        // smash and billboard arms assign it (0x8236EF3C / 0x8236EF34).
+        StuntElementType leStuntElementType;
         bool lbIsSmashable;
-        const BrnTrigger::GenericRegion::Type leType = lpGenericRegion->GetType();
-        if (leType == BrnTrigger::GenericRegion::E_TYPE_SMASH)            // 8 -> SMASH
+        switch (lpGenericRegion->GetType())
         {
+        case BrnTrigger::GenericRegion::E_TYPE_SMASH:            // 8 -> SMASH
             leStuntElementType = E_STUNT_ELEMENT_TYPE_SMASH;
             lbIsSmashable = true;
-        }
-        else if (leType == BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_BOOST)  // 12 -> BILLBOARD
-        {
+            break;
+        case BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_BOOST:  // 12 -> BILLBOARD
             leStuntElementType = E_STUNT_ELEMENT_TYPE_BILLBOARD;
             lbIsSmashable = true;
-        }
-        else
-        {
+            break;
+        default:
             lbIsSmashable = false;
+            break;
         }
 
         if (!lbIsSmashable)
@@ -573,36 +571,37 @@ void StuntManager::OnPropHit(uint16_t luZoneId, uint16_t luPropId, Vector3 lPosi
         // Broadphase: 3D squared distance from the prop to the region box CENTRE vs a squared radius of
         // (0.5 * the LARGEST box dimension). The X360 builds the centre (x,y,z), subtracts the prop pos,
         // sums the squares over all three lanes (vmsum3fp128), and compares against (0.5*maxDim)^2.
-        const Vector3 lCentre = lpBoxRegion->GetPosition();
-        const __vector4 lDelta = __vsubfp(lCentre.mV, lPosition.mV);
-        const f32 lfDistSq = __vmsum3fp(lDelta, lDelta).v[0];
-
-        // X360 fsel chain == max(dimX, max(dimY, dimZ)).
-        const f32 lfDimX = lpBoxRegion->GetDimensionX();
-        const f32 lfDimY = lpBoxRegion->GetDimensionY();
-        const f32 lfDimZ = lpBoxRegion->GetDimensionZ();
-        f32 lfLargestExtent = (lfDimY >= lfDimZ) ? lfDimY : lfDimZ;
-        lfLargestExtent     = (lfDimX >= lfLargestExtent) ? lfDimX : lfLargestExtent;
-        const f32 lfRadius = lfLargestExtent * KF_BROADPHASE_HALF_SCALE;
-        const f32 lfRadiusSq = lfRadius * lfRadius;
-
-        if (!(lfRadiusSq > lfDistSq))   // X360 vcmpgtfp (radius^2 > dist^2)
+        // ARTIST 0x8236EF60..0x8236EFD8: vsubfp(position, prop), vmsum3fp, fsel Max(dimX, Max(dimY, dimZ)) * 0.5f,
+        // squared, then vcmpgtfp(radiusSq, distSq) (DWARF :517 lfRadius; call list operator-, MagnitudeSquared, Max, Max, operator<).
+        const f32 lfRadius = rw::math::fpu::Max(lpBoxRegion->GetDimensionX(),
+                                                rw::math::fpu::Max(lpBoxRegion->GetDimensionY(), lpBoxRegion->GetDimensionZ())) * 0.5f;   // 0.5f @0x82001DA0 (ARTIST 0x8236EE5C)
+        if (!(rw::math::vpu::MagnitudeSquared(lpBoxRegion->GetPosition() - lPosition) < lfRadius * lfRadius))
             continue;
 
         // Narrowphase: exact point-in-box test against the region's full box transform.
         // FLAG: BrnMath::IsPointInsideBox + BoxRegion::ComputeTransform are foreign TUs; the X360
         // passes the prop position + the region half-extents (dimensions) as the two SIMD args.
-        const Matrix44Affine lBoxTransform = lpBoxRegion->ComputeTransform();
-        const Vector3 lHalfExtents = lpBoxRegion->GetDimensions();
-        if (BrnMath::IsPointInsideBox(lBoxTransform, lPosition, lHalfExtents))
+        if (BrnMath::IsPointInsideBox(lpBoxRegion->ComputeTransform(), lPosition, lpBoxRegion->GetDimensions()))
         {
             muLastZoneId = luZoneId;   // +1540
             muLastPropId = luPropId;   // +1542
 
-            // leStuntElementType is always SMASH/BILLBOARD here (the jump branch is unreachable for a
-            // smashable region), so OnPropHit only ever latches the stunt/smash element.
-            mpLastStuntOrSmashElement = lpGenericRegion;       // +1532
-            meLastStuntElementType    = leStuntElementType;    // +1536
+            // ARTIST 0x8236F024..0x8236F04C: a jump element is latched only while no jump is active (+0x614); every
+            // other type latches the stunt/smash element. The smash and billboard arms above are the only ones that
+            // assign leStuntElementType, so only the else arm is reachable for a smashable region.
+            if (leStuntElementType == E_STUNT_ELEMENT_TYPE_JUMP)
+            {
+                if (!mbJumpActive)
+                {
+                    mpLastJumpElement = lpGenericRegion;           // +1544
+                }
+            }
+            else
+            {
+                // ARTIST stores the type only in this arm (stw r26,0x600 @0x8236F04C); the jump arm leaves it.
+                mpLastStuntOrSmashElement = lpGenericRegion;       // +1532
+                meLastStuntElementType = leStuntElementType;       // +1536
+            }
             break;
         }
     }
