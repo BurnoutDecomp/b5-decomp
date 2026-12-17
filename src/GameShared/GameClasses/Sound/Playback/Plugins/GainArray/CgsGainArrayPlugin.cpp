@@ -38,11 +38,9 @@ using rw::audio::core::Mixer;
 using rw::audio::core::SampleBuffer;
 using rw::audio::core::PlugInDescRunTime;
 
-// Fixed per-block ramp-step scale (flt_820ADC00, f31 in Process). RECOVERED 2026-08-25
-// from the decrypted XEX rodata (file_off 0x3000 + 0xADC00: BE bytes 3C 80 00 00) ==
-// 0.015625f == 1/64 -- the per-sample ramp fraction, i.e. GAIN_DECLICK_FRAME_SIZE. (An
-// earlier revision silently stubbed this to 0.0f, which made every gain ramp a no-op.)
-static const f32 KF_GAIN_RAMP_STEP = 0.015625f;   // flt_820ADC00 (1/64)
+// The per-block ramp-step scale is the literal 0.015625f at its use in Process (flt_820ADC00, f31 in
+// ARTIST: hoisted out of the channel loop, which a named static const does not give). RECOVERED
+// 2026-08-25 from the decrypted XEX rodata (file_off 0x3000 + 0xADC00: BE bytes 3C 80 00 00) == 1/64.
 static const f32 KF_UNITY = 1.0f;                 // flt_82001C98
 enum { KI_FRAME_SAMPLES = 256 };                  // MIXER_FRAME_SIZE (r7 at every kernel call)
 
@@ -127,7 +125,7 @@ int GainArray::Process(GainArray *self, Mixer *ctx, bool firstPass)
         if (firstPass)
             lrCurrent = lrTarget;
 
-        const f32 lfStep = (lrTarget - lrCurrent) * KF_GAIN_RAMP_STEP;
+        const f32 lfStep = (lrTarget - lrCurrent) * 0.015625f;   // 0x820ADC00 (1/64)
 
         rw::audio::core::CopyWithGainRamp(
             lpDst->mpSamples + lpDst->muStride * luChannel,   // r3 = destination
@@ -141,9 +139,9 @@ int GainArray::Process(GainArray *self, Mixer *ctx, bool firstPass)
     }
 
     // Ping-pong the slots so the freshly written destination is the published source.
-    SampleBuffer *lpTemp = ctx->mpSrcBuffer;
-    ctx->mpSrcBuffer = ctx->mpDstBuffer;
-    ctx->mpDstBuffer = lpTemp;
+    SampleBuffer *lpTemp = ctx->mpDstBuffer;
+    ctx->mpDstBuffer = ctx->mpSrcBuffer;
+    ctx->mpSrcBuffer = lpTemp;
     return 1;
 }
 

@@ -915,6 +915,17 @@ bool Module::DoServiceContentLoadRequest(u32 lu32Ident, EContentLoadMethod leMet
     return false;
 }
 
+// DWARF CgsSoundPlaybackModule.h:414 (StreamBuffer::AquireBuffer; ARTIST has no out-of-line copy, DoOpenStream inlines
+// it: 0x826FA1BC..0x826FA1CC): hand a free record out to a voice.
+void Module::StreamBuffer::AquireBuffer(Ident lVoiceId)
+{
+    mfGraceWaitTime  = 0.0f;
+    mReadStream.Construct(0);   // DWARF's AquireBuffer call list: ReadStream::Construct
+    mBufferStatus    = E_USING_BUFFER;
+    mVoiceId         = lVoiceId;
+    mbQueuedForClose = false;
+}
+
 // ---------------------------------------------------------------------------
 // Module::DoOpenStream  @ 0x826FA020  (the IStreamProvider override; bodied
 // phase B4 -- see the header note for the full contract)
@@ -927,16 +938,17 @@ CgsFileSystem::ReadStream* Module::DoOpenStream(IStreamProvider::StreamSpec& lrS
     EA::Thread::AutoMutex lAutoMutex(mStreamMutex);
 
     // First free record.
-    s32 liIndex = -1;
-    for (u32 lu = 0; lu < SKU_NUMBER_OF_STREAM_BUFFERS; ++lu)
+    s32 liBufferToUse = -1;
+    s32 liCount;
+    for (liCount = 0; liCount < static_cast<s32>(SKU_NUMBER_OF_STREAM_BUFFERS); ++liCount)
     {
-        if (maStreamBuffers[lu].GetStatus() == StreamBuffer::E_FREE_BUFFER)
+        if (maStreamBuffers[liCount].GetStatus() == StreamBuffer::E_FREE_BUFFER)
         {
-            liIndex = static_cast<s32>(lu);
+            liBufferToUse = liCount;
             break;
         }
     }
-    if (liIndex < 0)
+    if (liBufferToUse == -1)
     {
         CGS_FAIL_STREAM_AT("We've run out of Audio Stream Buffers.", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1219);
         return 0;
@@ -948,32 +960,21 @@ CgsFileSystem::ReadStream* Module::DoOpenStream(IStreamProvider::StreamSpec& lrS
     CGS_ASSERT_AT(lHandle.GetObject() != 0, "lHandle", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1227);
 
     // Seed the record and hand the carve buffer back through the spec.
-    StreamBuffer& lrBuffer = maStreamBuffers[liIndex];
-    lrBuffer.mfGraceWaitTime  = 0.0f;
-    lrBuffer.mReadStream      = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);
-    lrBuffer.mBufferStatus    = StreamBuffer::E_USING_BUFFER;
-    lrBuffer.mVoiceId         = lHandle.GetObject()->GetIdent();
-    lrBuffer.mbQueuedForClose = false;
-    *lrSpec.mppvBuffer = lrBuffer.mpBuffer;
+    maStreamBuffers[liBufferToUse].AquireBuffer(lHandle->GetIdent());
+    *lrSpec.mppvBuffer = maStreamBuffers[liBufferToUse].GetBuffer();
 
     // Build + post the open request (event type 16) into the deferred queue.
-    lRequest.Construct(&mResourceReceiverQueue, liIndex);
-    lRequest.SetFileName(lrSpec.mpFilename);
-    lRequest.SetBuffer(*lrSpec.mppvBuffer);
-    lRequest.SetBufferSize(muStreamBufferSize);
-    lRequest.SetNumBlocks(muStreamNumBlocks);
-    lRequest.SetNormalPriority(lrSpec.mi32PriorityLow);
-    lRequest.SetHighPriority(lrSpec.mi32PriorityHigh);
-    lRequest.SetUseHDCache(false);
+    lRequest.Construct(&mResourceReceiverQueue, liBufferToUse, lrSpec.mpFilename, *lrSpec.mppvBuffer,
+                       muStreamBufferSize, muStreamNumBlocks, lrSpec.mi32PriorityLow,
+                       lrSpec.mi32PriorityHigh, false);
 
-    if (!mDeferredResourceRequestQueue.AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRequest), 16, sizeof(lRequest)))
+    if (!mDeferredResourceRequestQueue.OpenReadStream(lRequest))
     {
         CGS_FAIL_AT("mDeferredResourceRequestQueue.OpenReadStream( lRequest )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1240);
     }
 
     // lHandle releases the voice, then lAutoMutex unlocks (ARTIST 0x826FA250..0x826FA2A8).
-    return &lrBuffer.mReadStream;
+    return &maStreamBuffers[liBufferToUse].GetReadStream();
 }
 
 // ---------------------------------------------------------------------------

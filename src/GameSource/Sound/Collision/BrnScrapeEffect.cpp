@@ -390,25 +390,20 @@ void ScrapeEffect::ProcessUpdate()
 {
     using namespace BrnSound::ParameterIndexes::AEMS_ScrapeGranulator;
     using namespace BrnSound::SendIndexes::AEMS_ScrapeGranulator;
-    if (mScrapeVoice.HasLiveVoice())
-    {
-        mScrapeVoice.SetParameter(0, mfParam_AEMS_pitch, gaAEMS_ScrapeGranulatorParameterNames[0]);
-        mScrapeVoice.SetParameter(1, mfParam_AEMS_volume, gaAEMS_ScrapeGranulatorParameterNames[1]);
-        mScrapeVoice.SetParameter(2, mfParam_AEMS_friction_stress, gaAEMS_ScrapeGranulatorParameterNames[2]);
-        mScrapeVoice.SetParameter(3, mfParam_AEMS_normal_stress, gaAEMS_ScrapeGranulatorParameterNames[3]);
-        mScrapeVoice.SetParameter(4, mfParam_AEMS_time_scraping, gaAEMS_ScrapeGranulatorParameterNames[4]);
-        mScrapeVoice.SetParameter(5, mfParam_AEMS_material_a, gaAEMS_ScrapeGranulatorParameterNames[5]);
-    }
-    const f32 lfAzimuth = GetMixerOutputValue(0, Nicotine::DMixIO::DMX_AZIM);
-    if (mScrapeVoice.HasLiveVoice())
-    {
-        mScrapeVoice.SetParameter(8, lfAzimuth, gaAEMS_ScrapeGranulatorParameterNames[8]);
-        mScrapeVoice.SetParameter(6,
-            miParam_AEMS_material_b == 2 ? 1.0f : static_cast<f32>(miParam_AEMS_material_b),
-            gaAEMS_ScrapeGranulatorParameterNames[6]);
-        mScrapeVoice.SetParameter(7, mfParam_AEMS_is_Crashing, gaAEMS_ScrapeGranulatorParameterNames[7]);
-        mScrapeVoice.SetGain(0, 1.0f, gaAEMS_ScrapeGranulatorSendNames[0]);
-    }
+    mScrapeVoice.SetParameter(0, mfParam_AEMS_pitch, gaAEMS_ScrapeGranulatorParameterNames[0]);
+    mScrapeVoice.SetParameter(1, mfParam_AEMS_volume, gaAEMS_ScrapeGranulatorParameterNames[1]);
+    mScrapeVoice.SetParameter(2, mfParam_AEMS_friction_stress, gaAEMS_ScrapeGranulatorParameterNames[2]);
+    mScrapeVoice.SetParameter(3, mfParam_AEMS_normal_stress, gaAEMS_ScrapeGranulatorParameterNames[3]);
+    mScrapeVoice.SetParameter(4, mfParam_AEMS_time_scraping, gaAEMS_ScrapeGranulatorParameterNames[4]);
+    mScrapeVoice.SetParameter(5, mfParam_AEMS_material_a, gaAEMS_ScrapeGranulatorParameterNames[5]);
+    mScrapeVoice.SetParameter(8, GetMixerOutputValue(0, Nicotine::DMixIO::DMX_AZIM),
+                              gaAEMS_ScrapeGranulatorParameterNames[8]);
+    int32_t liScrapeMaterial = miParam_AEMS_material_b;
+    if (liScrapeMaterial == 2)
+        liScrapeMaterial = 1;
+    mScrapeVoice.SetParameter(6, static_cast<f32>(liScrapeMaterial), gaAEMS_ScrapeGranulatorParameterNames[6]);
+    mScrapeVoice.SetParameter(7, mfParam_AEMS_is_Crashing, gaAEMS_ScrapeGranulatorParameterNames[7]);
+    mScrapeVoice.SetGain(0, 1.0f, gaAEMS_ScrapeGranulatorSendNames[0]);
     SetMixerInputValue(0, static_cast<s32>(mfParam_AEMS_friction_stress));
 }
 

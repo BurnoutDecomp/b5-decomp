@@ -535,48 +535,51 @@ CollisionStateManager::FindInScrapeHistory( const BrnSound::Logic::Collision::Sc
 // ---------------------------------------------------------------------------
 int CollisionStateManager::PlayCollision(OutputCollision* lpCollision)
 {
-    // ARTIST 0x82704028: no null test of the collision, no test of the sampled id after the pick.
-    if (lpCollision->miSampleID == -1)
-        return 1;
-
-    CollisionState* lpState = static_cast<CollisionState*>(GetFreeState(lpCollision));
-    if (lpState)
+    // ARTIST 0x82704028: no null test of the collision, no test of the sampled id after the pick; a collision
+    // already without a sample (-1) takes the shared success return (0x82704044 beq -> 0x82704140).
+    if (lpCollision->miSampleID != -1)
     {
-        switch (lpCollision->mePipeline)
+        CollisionState* lpState = static_cast<CollisionState*>(GetFreeState(lpCollision));
+        if (lpState)
         {
-        case InputCollision::E_REGULAR:
-            GetRandomSampleID<Attrib::Gen::crashbin>(*lpCollision);
-            break;
-        case InputCollision::E_PROP:
-            GetRandomSampleID<Attrib::Gen::propscrashbin>(*lpCollision);
-            break;
-        default:
-            CGS_FAIL_AT("Bad pipeline", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 714);   // 0x82704074..0x82704090
-            break;
-        }
+            switch (lpCollision->mePipeline)
+            {
+            case InputCollision::E_REGULAR:
+                GetRandomSampleID<Attrib::Gen::crashbin>(*lpCollision);
+                break;
+            case InputCollision::E_PROP:
+                GetRandomSampleID<Attrib::Gen::propscrashbin>(*lpCollision);
+                break;
+            default:
+                CGS_FAIL_AT("Bad pipeline", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 714);   // 0x82704074..0x82704090
+                break;
+            }
 
-        if (KI_DEBUG_CULL_AGAINST_PLAYING)
+            if (KI_DEBUG_CULL_AGAINST_PLAYING)
+            {
+                BrnSound::Debug::DebugComponent::mLogCombined << "Playing This : ";
+                lpCollision->DebugPrint(*this);
+            }
+            lpState->Attach(lpCollision);
+            lpState->SetLifetime(CollisionState::E_COLLISION);
+
+            // 0x8270410C..0x8270413C: the player manager's state of instance 0 latches the collision for
+            // PhysicsControl::UpdateParams (VehicleState byte +0x524, read and cleared there); no null test.
+            static_cast<BrnSound::Vehicles::VehicleState*>(
+                static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetEnvironment()
+                    .GetStateManager(1)->GetStateObj(0))->SetCollisionOccured(true);
+        }
+        else
         {
-            BrnSound::Debug::DebugComponent::mLogCombined << "Playing This : ";
-            lpCollision->DebugPrint(*this);
+            if (KI_DEBUG_CULL_AGAINST_PLAYING >= 1)
+            {
+                BrnSound::Debug::DebugComponent::mLogCombined << "Not High enough priority!";
+                lpCollision->DebugPrint(*this);
+            }
+            return 0;
         }
-        lpState->Attach(lpCollision);
-        lpState->SetLifetime(CollisionState::E_COLLISION);
-
-        // 0x8270410C..0x8270413C: the player manager's state of instance 0 latches the collision for
-        // PhysicsControl::UpdateParams (VehicleState byte +0x524, read and cleared there); no null test.
-        static_cast<BrnSound::Vehicles::VehicleState*>(
-            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetEnvironment()
-                .GetStateManager(1)->GetStateObj(0))->SetCollisionOccured(true);
-        return 1;
     }
-
-    if (KI_DEBUG_CULL_AGAINST_PLAYING >= 1)
-    {
-        BrnSound::Debug::DebugComponent::mLogCombined << "Not High enough priority!";
-        lpCollision->DebugPrint(*this);
-    }
-    return 0;
+    return 1;
 }
 
 void CollisionStateManager::SetCollisionBinList(
