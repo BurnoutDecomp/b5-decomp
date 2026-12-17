@@ -50,29 +50,15 @@ namespace BrnNetwork
         if (meServerType == CgsNetwork::E_SERVER_TYPE_DEV)
             meServerType = CgsNetwork::E_SERVER_TYPE_JUICE;
 
-        miServerPort = KI_SERVER_PORT;
-
+        // The port is stored in each arm (ARTIST 0x82582D18 is the shared li/stw tail; DEMO_2 stores its own
+        // at 0x82582CC0 and joins at 0x82582D1C). The arms sit in ARTIST's order (0x82582CB0 LOCAL, 0x82582CBC
+        // DEMO_2, 0x82582CCC JUICE, 0x82582CD8 ARTIST, 0x82582CE4 DEV) and the TEST and DEMO_1 table slots
+        // (0x82582C98..0x82582CA8) jump past the default arm's assert to its shared body at 0x82582D10.
         switch (meServerType)
         {
         case CgsNetwork::E_SERVER_TYPE_LOCAL:
             mpcServerIP = KPC_MY_PCS_IP;
-            break;
-
-        case CgsNetwork::E_SERVER_TYPE_DEV:
-            mpcServerIP = KPC_SDEV_SERVER_IP;
-            break;
-
-        case CgsNetwork::E_SERVER_TYPE_TEST:
-        case CgsNetwork::E_SERVER_TYPE_DEMO_1:
-            mpcServerIP = KPC_STEST_SERVER_IP;
-            break;
-
-        case CgsNetwork::E_SERVER_TYPE_JUICE:
-            mpcServerIP = KPC_JUICE_SERVER_IP;
-            break;
-
-        case CgsNetwork::E_SERVER_TYPE_ARTIST:
-            mpcServerIP = KPC_ARTIST_SERVER_IP;
+            miServerPort = KI_SERVER_PORT;
             break;
 
         case CgsNetwork::E_SERVER_TYPE_DEMO_2:
@@ -80,11 +66,30 @@ namespace BrnNetwork
             miServerPort = KI_DEMO_2_SERVER_PORT;
             break;
 
+        case CgsNetwork::E_SERVER_TYPE_JUICE:
+            mpcServerIP = KPC_JUICE_SERVER_IP;
+            miServerPort = KI_SERVER_PORT;
+            break;
+
+        case CgsNetwork::E_SERVER_TYPE_ARTIST:
+            mpcServerIP = KPC_ARTIST_SERVER_IP;
+            miServerPort = KI_SERVER_PORT;
+            break;
+
+        case CgsNetwork::E_SERVER_TYPE_DEV:
+            mpcServerIP = KPC_SDEV_SERVER_IP;
+            miServerPort = KI_SERVER_PORT;
+            break;
+
         default:
             CGS_FAIL_AT(
                 "Unknown server type",
                 CGS_ARTIST_FILE, 319 /* ARTIST 0x82582D08 */);
+            // Falls through: an unknown type takes the TEST address.
+        case CgsNetwork::E_SERVER_TYPE_TEST:
+        case CgsNetwork::E_SERVER_TYPE_DEMO_1:
             mpcServerIP = KPC_STEST_SERVER_IP;
+            miServerPort = KI_SERVER_PORT;
             break;
         }
     }

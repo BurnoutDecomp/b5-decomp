@@ -41,15 +41,16 @@ namespace BrnNetwork
                 case 4:
                 case 7:
                 {
-                    char lacTag[16];
-                    CgsCore::SPrintf(lacTag, 9, "STUNT%d", liIndex);
+                    // The tag buffer is 9 bytes: ARTIST passes li r4,9 as the SPrintf size (0x825846E4, 0x82584718).
+                    char lacTag[9];
+                    CgsCore::SPrintf(lacTag, sizeof(lacTag), "STUNT%d", liIndex);
                     TagFieldSetStructure(lpcRecord, liRecLen, lacTag, &mGameData.maStuntResults[liIndex], -1, "ll");
                     break;
                 }
                 case 0:
                 {
-                    char lacTag[16];
-                    CgsCore::SPrintf(lacTag, 9, "RACE%d", liIndex);
+                    char lacTag[9];
+                    CgsCore::SPrintf(lacTag, sizeof(lacTag), "RACE%d", liIndex);
                     TagFieldSetStructure(lpcRecord, liRecLen, lacTag, &mGameData.maRaceResults[liIndex], -1, "ll");
                     break;
                 }
