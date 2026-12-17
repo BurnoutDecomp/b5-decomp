@@ -106,6 +106,19 @@ public:
 private:
     static void AssertNativeLayout();
 
+    // DWARF CgsBundleLoaderModule.h:374 (locals lId :376, luHash :382; CgsSystemUnity's CU lists no out-of-line definition and ARTIST
+    // has no function of the name): header-inline. CheckForUnloads inlines it at 0x828FB518..0x828FB534 (HashString, then
+    // `li r12,1 / rldicr r12,r12,63,63 / or`: the name's hash with bit 63 set), ProcessBundleEntryList at 0x828FB100..0x828FB114.
+    ID GetBundleResourceListId(const char* lpcBundleName) const
+    {
+        ID lId;
+        lId.Construct(lpcBundleName);
+        u64 luHash = lId.GetHash();
+        luHash |= 0x8000000000000000ull;
+        lId.SetHash(luHash);
+        return lId;
+    }
+
     // Named ARTIST fields with DecFIGS declaration shape; pointers and embedded
     // events use the host ABI. Compression/job members follow their lifecycle.
     EStage mePrepareStage;

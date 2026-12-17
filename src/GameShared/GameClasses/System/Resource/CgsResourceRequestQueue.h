@@ -120,6 +120,14 @@ namespace CgsResource
                                       sizeof(lRequest));
             }
 
+            // DWARF CgsResourceRequestQueue.h:260. Inlined by BundleLoaderModule::CheckForLoads @0x828FBF88..0x828FBF98 (and
+            // by the sound Module::DoOpenStream): queue the record under EVENT_OPENREADSTREAM with its size.
+            bool OpenReadStream(const Events::OpenReadStreamRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_OPENREADSTREAM,
+                                      sizeof(lRequest));
+            }
+
             // DWARF CgsResourceRequestQueue.h:274. Inlined by BundleLoaderModule::StreamClose
             // @0x828FB2C4..0x828FB2D8: queue the record under EVENT_CLOSEREADSTREAM with its size.
             bool CloseReadStream(const Events::CloseReadStreamRequest& lRequest)

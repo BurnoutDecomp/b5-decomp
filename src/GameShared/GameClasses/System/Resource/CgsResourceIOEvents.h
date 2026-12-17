@@ -228,6 +228,23 @@ namespace Events
     // muNumBlocks +144, miNormalPriority +148, miHighPriority +152, mbUseHDCache +156.
     struct OpenStreamRequest : public FileEvent
     {
+        // DWARF CgsResourceIOEvents.h:972 (header-inline; CgsSystemUnity's CU lists FileEvent::Construct, SetFileName,
+        // SetBufferSize, SetNumBlocks, SetNormalPriority, SetHighPriority, SetBuffer, SetUseHDCache as its callees, in
+        // declaration order, and ARTIST has no out-of-line copy). The base's two-argument form stays callable.
+        using FileEvent::Construct;
+        void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, const char* lpcFileName, void* lpBuffer,
+                       u32 luBufferSize, u32 luNumBlocks, s32 liNormalPriority, s32 liHighPriority, bool lbUseHDCache)
+        {
+            FileEvent::Construct(lpUser, liEventId);
+            SetFileName(lpcFileName);
+            SetBufferSize(luBufferSize);
+            SetNumBlocks(luNumBlocks);
+            SetNormalPriority(liNormalPriority);
+            SetHighPriority(liHighPriority);
+            SetBuffer(lpBuffer);
+            SetUseHDCache(lbUseHDCache);
+        }
+
         // X360 0x82680278. Copy a NUL-terminated path into macFileName (bounded by the 128-byte
         // buffer); a null source clears the buffer.
         void SetFileName(const char* lpcFileName);   // :993
