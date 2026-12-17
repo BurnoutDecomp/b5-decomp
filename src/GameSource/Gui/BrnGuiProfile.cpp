@@ -76,61 +76,9 @@ namespace
     // ---- CgsGui::SaveLoadSystem boundary (un-reconstructed X360 entry points /
     //      private state; see the banner) -------------------------------------------
 
-    // SaveLoadSystem's signed-in-user word (X360 system+0x210; -1 == none), read inline by
-    // SigninStateChanged @0x827E2F40. It used to report a permanent "signed in" slot 0, which
-    // made every boot-up load and save the profile even when no controller (so no user) was
-    // bound -- not what the console does when the title is passed with A.
-    s32 SaveLoadSystem_GetSignedInUserIndex(const CgsGui::SaveLoadSystem& lrSystem)
-    {
-        return lrSystem.GetSignedInUserIndex();
-    }
-
-    // CgsGui::SaveLoadSystem::SetSignedInUserIndex (X360 0x8284C210), called by
-    // SigninStateChanged @0x827E2F40.
-    void SaveLoadSystem_SetSignedInUserIndex(CgsGui::SaveLoadSystem& lrSystem, s32 liUserIndex)
-    {
-        lrSystem.SetSignedInUserIndex(liUserIndex);
-    }
-
     // (CgsGui::SaveLoadSystem::Bootup -- the profile boot-up task -- is now reconstructed in
     // CgsSaveLoadPS3.cpp and shows the SAVELOAD_AUTOSAVE_WARNING prompt; SetCollisionWorldValid
     // below calls it directly, so the prior fabricated auto-complete leaf is retired.)
-
-    // (The 3-arg save task now has a real body -- CgsGui::SaveLoadSystem::Save in
-    // CgsSaveLoadPS3.cpp writes the PC profile container; the prior fabricated
-    // synchronous-SUCCESS leaf is retired. This shim only forwards.)
-    void SaveLoadSystem_Save(CgsGui::SaveLoadSystem& lrSystem,
-                             CgsGui::SaveLoadTaskResultHandler& lrHandler,
-                             const CgsGui::SaveLoadMetadata& lrMetadata,
-                             const CgsGui::SaveInfo& lrSaveInfo)
-    {
-        lrSystem.Save(&lrHandler, lrMetadata, lrSaveInfo);
-    }
-
-    // (The autosave task now has a real body -- CgsGui::SaveLoadSystem::Autosave in
-    // CgsSaveLoadPS3.cpp commits the image records and writes the PC profile container;
-    // the prior fabricated synchronous-SUCCESS leaf is retired. This shim only forwards.)
-    void SaveLoadSystem_Autosave(CgsGui::SaveLoadSystem& lrSystem,
-                                 CgsGui::SaveLoadTaskResultHandler& lrHandler,
-                                 const CgsGui::SaveLoadMetadata& lrMetadata,
-                                 const CgsGui::SaveInfo& lrSaveInfo,
-                                 s32 liNumberOfImageFiles,
-                                 const CgsGui::ImageFileInfo* laImageFileInfo)
-    {
-        lrSystem.Autosave(&lrHandler, lrMetadata, lrSaveInfo,
-                          liNumberOfImageFiles, laImageFileInfo);
-    }
-
-    // ---- BrnGui::GuiCache boundary (unnamed far bytes the X360 pokes) --------------
-
-    // The live DLC1 options block (X360 GuiCache+76776, right after the live
-    // OptionsDataProfile at +47224) is now a named GuiCache member with an accessor, so
-    // this boundary shim only forwards -- the prior null-returning leaf skipped
-    // the stored-segment refresh, leaving the segment's version word at 0.
-    const OptionsDataProfileDLC1* GuiCache_GetOptionsDataProfileDLC1(GuiCache* lpGuiCache)
-    {
-        return lpGuiCache->GetOptionsDataProfileDLC1();
-    }
 
     // ---- BrnProgression / BrnNetwork boundary (un-reconstructed profile codecs) -----
 
@@ -615,8 +563,7 @@ void ProfileManager::SigninStateChanged(CgsGui::SystemUserProfile::EUserSigninSt
 
     if (leState == CgsGui::SystemUserProfile::E_USERSIGNINSTATE_SIGNEDIN)
     {
-        SaveLoadSystem_SetSignedInUserIndex(
-            mSaveLoadSystem, static_cast<s32>(mpSystemUserProfile->GetUserIndex()));
+        mSaveLoadSystem.SetSignedInUserIndex(static_cast<s32>(mpSystemUserProfile->GetUserIndex()));
 
         if (mpGuiCache->IsAllowingSignInOutEvents())
         {
@@ -626,10 +573,10 @@ void ProfileManager::SigninStateChanged(CgsGui::SystemUserProfile::EUserSigninSt
             mEventQueue.AddGuiEvent(CgsGui::GuiEvent<87>());
         }
     }
-    else if (SaveLoadSystem_GetSignedInUserIndex(mSaveLoadSystem) >= 0)
+    else if (mSaveLoadSystem.GetSignedInUserIndex() >= 0)
     {
         mbAutosaveEnabled = false;
-        SaveLoadSystem_SetSignedInUserIndex(mSaveLoadSystem, -1);
+        mSaveLoadSystem.SetSignedInUserIndex(-1);
         // GUI event 86, the same bare one-byte event (0x827E3068).
         mEventQueue.AddGuiEvent(CgsGui::GuiEvent<86>());
         // ARTIST 0x827E3078: `lwz r3,0x2c(this); li r11,4; stw r11,0(r3); bl 0x82852440` (the header-inline
@@ -883,8 +830,7 @@ void ProfileManager::Autosave(ProfileTaskResultHandler* lpTaskResultHandler,
 
     StartTask(&ProfileManager::AutosaveResult, lpTaskResultHandler);
 
-    SaveLoadSystem_Autosave(mSaveLoadSystem, *this, mMetadata, mSaveInfo,
-                            miNumberOfImageFiles, maImageFileInfo);
+    mSaveLoadSystem.Autosave(this, mMetadata, mSaveInfo, miNumberOfImageFiles, maImageFileInfo);
 }
 
 // ---------------------------------------------------------------------------
@@ -931,7 +877,7 @@ void ProfileManager::Save(ProfileTaskResultHandler& lrTaskResultHandler)
     mMetadata.mStoredData = CgsGui::MakeOpaqueBuffer(mStoredData);
     StartTask(&ProfileManager::SaveResult, &lrTaskResultHandler);
 
-    SaveLoadSystem_Save(mSaveLoadSystem, *this, mMetadata, mSaveInfo);
+    mSaveLoadSystem.Save(this, mMetadata, mSaveInfo);
 }
 
 // ---------------------------------------------------------------------------
@@ -1355,9 +1301,8 @@ void ProfileManager::ReadProfileData()
                 KI_OPTIONSDATA_PROFILE_SIZE_BYTES);
 
     // The live DLC1 options block sits right after the live options in the cache
-    // (X360 cache+76776); reached through the boundary leaf until it is named there.
-    const OptionsDataProfileDLC1* lpOptionsDataProfileDLC1 =
-        GuiCache_GetOptionsDataProfileDLC1(mpGuiCache);
+    // (X360 cache+76776).
+    const OptionsDataProfileDLC1* lpOptionsDataProfileDLC1 = mpGuiCache->GetOptionsDataProfileDLC1();
     CGS_ASSERT_AT(lpOptionsDataProfile != 0, "lpOptionsDataProfile", CGS_ARTIST_FILE, 873);
     mStoredData.mOptionsDataProfileDLC1 = *lpOptionsDataProfileDLC1; // ARTIST 0x824FF3CC–0x824FF3F0
 }

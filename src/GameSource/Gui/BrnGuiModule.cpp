@@ -280,9 +280,6 @@ namespace BrnGui
                             BrnResource::GameDataIO::InputBuffer* lpGameDataInput,
                             const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutput)
     {
-        CgsMemory::LinearMalloc* lpMugshotLinearAlloc;              // DWARF BrnGuiModule.cpp:534
-        const CgsGui::sResourceTuple* lpFontResources;              // DWARF :567
-        u32 lNumFontResources;                                      // DWARF :568
         switch (mePrepareStage)
         {
         case E_PREPARE_START:
@@ -381,11 +378,14 @@ namespace BrnGui
             mbCollisionWorldInvalidateForNetworking = false;
             mbCollisionWorldValidateForNetworking = false;
         case E_PREPARE_PROFILE:
+        {
             mePrepareStage = E_PREPARE_PROFILE;
             meReleaseStage = E_RELEASE_PROFILE;
-            lpMugshotLinearAlloc = lpGameDataOutput->GetAllocatorList()->GetLinearAllocator(65);
+            CgsMemory::LinearMalloc* lpMugshotLinearAlloc =     // DWARF BrnGuiModule.cpp:534
+                lpGameDataOutput->GetAllocatorList()->GetLinearAllocator(65);
             if (!mProfileHost.GetProfileManager().Prepare(mGuiConfig.mpFSMAllocator, lpMugshotLinearAlloc))
                 return false;
+        }
         case E_PREPARE_SYSTEM_NOTIFICATIONS:
             mePrepareStage = E_PREPARE_SYSTEM_NOTIFICATIONS;
             meReleaseStage = E_RELEASE_SYSTEM_NOTIFICATIONS;
@@ -393,7 +393,10 @@ namespace BrnGui
             CGS_ASSERT_STREAM_AT(mhSysListenerHandle,
                 "Failed to create an X360 system listener", CGS_ARTIST_FILE, 557);
         case E_PREPARE_WF_RESOURCES:
+        {
             mePrepareStage = E_PREPARE_WF_RESOURCES;
+            const CgsGui::sResourceTuple* lpFontResources;              // DWARF :567
+            u32 lNumFontResources;                                      // DWARF :568
             // ARTIST 0x825193C8..0x82519444: the language word (+0xA7F8 of the cache) picks the font table, 16 is
             // Japanese; the basic table follows.
             if (mGuiCache.GetLanguage() == CgsLanguage::E_LANGUAGE_JAPANESE)
@@ -410,6 +413,7 @@ namespace BrnGui
                 return false;
             if (!mGuiCache.EnsureResourcesAreLoaded(maBasicResourcesToLoad, muBasicNumResourcesToLoad))
                 return false;
+        }
         case E_PREPARE_WORLD_DATA_CONTROLLER:
             mePrepareStage = E_PREPARE_WORLD_DATA_CONTROLLER;
             if (!mWorldDataController.Prepare(lpGameDataInput))
@@ -450,19 +454,15 @@ namespace BrnGui
         }
     }
 
-    void GuiModule::ReleaseNativeSystemNotifications()
+    bool GuiModule::Release()
     {
+        // ARTIST 0x824F917C..0x824F91B0: the listener handle is closed (assert line 681 = 0x2A9) before the stage switch.
         if (mhSysListenerHandle)
         {
             CGS_ASSERT_AT(CloseHandle(mhSysListenerHandle),
                 "CloseHandle( mhSysListenerHandle )", CGS_ARTIST_FILE, 681);
             mhSysListenerHandle = 0;
         }
-    }
-
-    bool GuiModule::Release()
-    {
-        ReleaseNativeSystemNotifications();
         mbCollisionWorldInvalidateForNetworking = false;
         mbCollisionWorldValidateForNetworking = false;
         switch (meReleaseStage)

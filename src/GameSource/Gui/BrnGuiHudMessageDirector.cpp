@@ -23,11 +23,6 @@ namespace BrnGui
             u8 maRecord[16];
         };
 
-        inline void QueueStopFlagEvent(CgsModule::VariableEventQueue<18432, 16>& lrQueue)
-        {
-            StopFlagEvent lEvent;
-            lrQueue.AddEvent(&lEvent, HudMessageDirector::KI_STOP_FLAG_EVENT_TYPE, 1);
-        }
     }
 
     // @ 0x8250C830 -- record the camera-sequence stop flag (stb arg, 0x54D0). When set, log
@@ -42,7 +37,8 @@ namespace BrnGui
                 *CgsDev::Log::gpDebugPrint
                     << "HUD MSGS - D: MSG FILTER SET : CAMERA SEQUENCE IS SHOWING \n\n";
             }
-            QueueStopFlagEvent(mHudMessageQueue);
+            StopFlagEvent lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.h:198 (the empty terminate record)
+            mHudMessageQueue.AddEvent(&lTerminateEvent, KI_STOP_FLAG_EVENT_TYPE, 1);
         }
     }
 
@@ -65,7 +61,8 @@ namespace BrnGui
             *CgsDev::Log::gpDebugPrint
                 << "HUD MSGS - D: MSG FILTER SET : AGGRESSOR SEQUENCE PLAYING \n\n";
         }
-        QueueStopFlagEvent(mHudMessageQueue);
+        StopFlagEvent lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.h:225 (the empty terminate record)
+        mHudMessageQueue.AddEvent(&lTerminateEvent, KI_STOP_FLAG_EVENT_TYPE, 1);
     }
 
     // @ 0x8250C920 -- begin the victim payback sequence (stw 2, 0x54D4). Log (gated) and
@@ -78,7 +75,8 @@ namespace BrnGui
             *CgsDev::Log::gpDebugPrint
                 << "HUD MSGS - D: MSG FILTER SET : VICTIM SEQUENCE PLAYING \n\n";
         }
-        QueueStopFlagEvent(mHudMessageQueue);
+        StopFlagEvent lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.h:245 (the empty terminate record)
+        mHudMessageQueue.AddEvent(&lTerminateEvent, KI_STOP_FLAG_EVENT_TYPE, 1);
     }
 }
 
