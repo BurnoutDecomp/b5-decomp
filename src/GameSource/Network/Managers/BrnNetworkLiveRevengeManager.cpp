@@ -1141,6 +1141,15 @@ namespace BrnNetwork
     // component is busy the upload stays pending; with nothing dirty the auto-login step is done.
     void LiveRevengeManager::SendLiveRevengeRivalsToServer()
     {
+        // DWARF BrnNetworkLiveRevengeManager.cpp:1510..:1514, in this order. The iterator is a
+        // default-constructed function-scope local that the loop assigns (ARTIST 0x825603EC..0x825604CC
+        // builds Begin() in a temporary and copies it, 0x90 -> 0x120).
+        CgsContainers::FastBitArray<KI_NUMBER_OF_RIVALS_TO_STORE_ON_SERVER>::Iterator mIterator;
+        LiveRevengeProfile*                                                            lpProfile;
+        ServerGeneratedTypes::RivalDataT laRivals[KI_NUMBER_OF_RIVALS_TO_STORE_ON_SERVER];
+        s32                              laiRivalIDs[KI_NUMBER_OF_RIVALS_TO_STORE_ON_SERVER];
+        s32                              liNumberOfChangeRecords;
+
         if (mpNetworkManager->GetServerInterface()->GetCustomCommandsComponent()->GetStatus()
             != CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE)
         {
@@ -1148,51 +1157,47 @@ namespace BrnNetwork
             return;
         }
 
-        LiveRevengeProfile* lpProfile = mpLiveRevengeProfile;
+        lpProfile = GetProfile();
         CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 1530);
 
         UpdateTopRivals();
 
-        ServerGeneratedTypes::RivalDataT laRivalData[KI_NUMBER_OF_RIVALS_TO_STORE_ON_SERVER];
-        s32                              laiRivalIDs[KI_NUMBER_OF_RIVALS_TO_STORE_ON_SERVER];
-        s32                              liNumberToUpload = 0;
+        liNumberOfChangeRecords = 0;
 
-        for (CgsContainers::FastBitArray<KI_NUMBER_OF_RIVALS_TO_STORE_ON_SERVER>::Iterator lIterator =
-                 maDirtyTopRivals.Begin();
-             lIterator != maDirtyTopRivals.End(); ++lIterator)
+        for (mIterator = maDirtyTopRivals.Begin(); mIterator != maDirtyTopRivals.End(); ++mIterator)
         {
-            const s32 liTopIndex = lIterator.GetIndex();
-            laiRivalIDs[liNumberToUpload] = liTopIndex;
+            LiveRevengeRelationship* lpRelationship;
+            s32                      liRivalIndex;
 
-            const LiveRevengeRelationship* lpRelationship =
-                &lpProfile->maRelationshipTable[static_cast<u32>(maTopIndexes[liTopIndex])];
-            const CommonRelationship*        lpStats     = lpRelationship->GetOverallStats();
-            ServerGeneratedTypes::RivalDataT* lpRivalData = &laRivalData[liNumberToUpload];
+            liRivalIndex = mIterator.GetIndex();
+            laiRivalIDs[liNumberOfChangeRecords] = liRivalIndex;
 
-            const char* lpcRivalName = lpRelationship->GetRivalName()->GetPlayerName();
+            lpRelationship = &lpProfile->maRelationshipTable[static_cast<u32>(maTopIndexes[liRivalIndex])];
+
             // ARTIST 0x82560358 fires CgsStringUtils.h:55 here (the header's StrnCpy, streamed "String too long: "),
             // not a plain assert at the call site.
-            CgsCore::StrnCpy(lpRivalData->macPers, lpcRivalName, sizeof(lpRivalData->macPers));
-            ++liNumberToUpload;
+            CgsCore::StrnCpy(laRivals[liNumberOfChangeRecords].macPers, lpRelationship->GetRivalName()->GetPlayerName(),
+                             sizeof(laRivals[liNumberOfChangeRecords].macPers));
 
-            lpRivalData->miRivalryStatus         = lpRelationship->GetCurrentScoreForLocalPlayer();
-            lpRivalData->miTimesBattled          = lpRelationship->GetTotalEvents();
-            lpRivalData->miTakedownsFor          = lpStats->mPlayerStats.miTakedowns;
-            lpRivalData->miTakedownsAgainst      = lpStats->mRivalStats.miTakedowns;
-            lpRivalData->miMugshotsFor           = lpStats->mPlayerStats.miScalps;
-            lpRivalData->miMugshotsAgainst       = lpStats->mRivalStats.miScalps;
-            lpRivalData->miMarksFor              = lpStats->mPlayerStats.miMarks;
-            lpRivalData->miMarksAgainst          = lpStats->mRivalStats.miMarks;
-            lpRivalData->miPaybacksDealtFor      = lpStats->mPlayerStats.miPaybacksDealt;
-            lpRivalData->miPaybacksDealtAgainst  = lpStats->mRivalStats.miPaybacksDealt;
-            lpRivalData->miPaybacksScoredFor     = lpStats->mPlayerStats.miPaybacksScored;
-            lpRivalData->miPaybacksScoredAgainst = lpStats->mRivalStats.miPaybacksScored;
+            laRivals[liNumberOfChangeRecords].miRivalryStatus         = lpRelationship->GetCurrentScoreForLocalPlayer();
+            laRivals[liNumberOfChangeRecords].miTimesBattled          = lpRelationship->GetTotalEvents();
+            laRivals[liNumberOfChangeRecords].miTakedownsFor          = lpRelationship->GetOverallStats()->mPlayerStats.miTakedowns;
+            laRivals[liNumberOfChangeRecords].miTakedownsAgainst      = lpRelationship->GetOverallStats()->mRivalStats.miTakedowns;
+            laRivals[liNumberOfChangeRecords].miMugshotsFor           = lpRelationship->GetOverallStats()->mPlayerStats.miScalps;
+            laRivals[liNumberOfChangeRecords].miMugshotsAgainst       = lpRelationship->GetOverallStats()->mRivalStats.miScalps;
+            laRivals[liNumberOfChangeRecords].miMarksFor              = lpRelationship->GetOverallStats()->mPlayerStats.miMarks;
+            laRivals[liNumberOfChangeRecords].miMarksAgainst          = lpRelationship->GetOverallStats()->mRivalStats.miMarks;
+            laRivals[liNumberOfChangeRecords].miPaybacksDealtFor      = lpRelationship->GetOverallStats()->mPlayerStats.miPaybacksDealt;
+            laRivals[liNumberOfChangeRecords].miPaybacksDealtAgainst  = lpRelationship->GetOverallStats()->mRivalStats.miPaybacksDealt;
+            laRivals[liNumberOfChangeRecords].miPaybacksScoredFor     = lpRelationship->GetOverallStats()->mPlayerStats.miPaybacksScored;
+            laRivals[liNumberOfChangeRecords].miPaybacksScoredAgainst = lpRelationship->GetOverallStats()->mRivalStats.miPaybacksScored;
+            ++liNumberOfChangeRecords;
         }
 
-        if (liNumberToUpload > 0)
+        if (liNumberOfChangeRecords > 0)
         {
             mpNetworkManager->GetServerInterface()->GetCustomCommandsComponent()->UploadLiveRevengeData(
-                laRivalData, laiRivalIDs, liNumberToUpload);
+                laRivals, laiRivalIDs, liNumberOfChangeRecords);
             maDirtyTopRivals.UnSetAll();
             meLiveRevengeUploadStatus = E_LIVE_REVENGE_UPLOAD_STATUS_IN_PROGRESS;
         }

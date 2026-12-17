@@ -1045,6 +1045,18 @@ namespace BrnNetwork
                 miCurrentVariation = KI_INVALID_HEADING;
                 break;
 
+            case BrnNetworkModuleIO::NetworkInSelectScoreboardEvent::E_TYPE_PAGE_UP:
+                OffsetScoreboard(-KI_MAX_SCOREBOARD_ROWS);
+                break;
+
+            case BrnNetworkModuleIO::NetworkInSelectScoreboardEvent::E_TYPE_PAGE_DOWN:
+                OffsetScoreboard(KI_MAX_SCOREBOARD_ROWS);
+                break;
+
+            default:
+                CGS_FAIL_STREAM_AT("Unknown scoreboard event", CGS_ARTIST_FILE, 734);
+                break;
+
             case BrnNetworkModuleIO::NetworkInSelectScoreboardEvent::E_TYPE_GET_SCOREBOARD:
             {
                 PlayerInfoData lPlayerInfo;
@@ -1060,47 +1072,40 @@ namespace BrnNetwork
                 const char* lapcUserListNames[KI_MAX_USER_LIST_NAMES];
                 s32         liUserListCount = 0;
                 const s32   liUserType      = mpRankings->GetUserType();
-                if (liUserType == KI_USER_TYPE_BUDDIES)
+                if (liUserType != 0)
                 {
-                    CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 686);
-                    CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0, "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 687);
-                    BuddyManagerX360* lpBuddyManager = mpNetworkModule->GetNetworkManager()->GetBuddyManager();
-                    CGS_ASSERT_AT(lpBuddyManager != 0, "lpBuddyManager", CGS_ARTIST_FILE, 690);
-                    liUserListCount = lpBuddyManager->GetAllBuddyNames(lapcUserListNames);
+                    if (liUserType != KI_USER_TYPE_BUDDIES)
+                    {
+                        CGS_FAIL_STREAM_AT("User type for C" << miCurrentCategory << " I" << miCurrentIndex
+                                           << " V" << miCurrentVariation << " is invalid :" << liUserType << "\n",
+                                           CGS_ARTIST_FILE, 704);
+                    }
+                    else
+                    {
+                        CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 686);
+                        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0, "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 687);
+                        BuddyManagerX360* lpBuddyManager = mpNetworkModule->GetNetworkManager()->GetBuddyManager();
+                        CGS_ASSERT_AT(lpBuddyManager != 0, "lpBuddyManager", CGS_ARTIST_FILE, 690);
+                        liUserListCount = lpBuddyManager->GetAllBuddyNames(lapcUserListNames);
 
-                    CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetServerInterface() != 0,
-                               "mpNetworkModule->GetNetworkManager()->GetServerInterface()", CGS_ARTIST_FILE, 695);
-                    CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent() != 0,
-                               "mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent()", CGS_ARTIST_FILE, 696);
-                    mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent()
-                        ->GetLocalPlayerInfo(&lPlayerInfo);
-                    lapcUserListNames[liUserListCount] = lPlayerInfo.GetName();
-                    ++liUserListCount;
-                }
-                else if (liUserType != 0)
-                {
-                    CGS_FAIL_STREAM_AT("User type for C" << miCurrentCategory << " I" << miCurrentIndex
-                                       << " V" << miCurrentVariation << " is invalid :" << liUserType << "\n",
-                                       CGS_ARTIST_FILE, 704);
+                        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetServerInterface() != 0,
+                                   "mpNetworkModule->GetNetworkManager()->GetServerInterface()", CGS_ARTIST_FILE, 695);
+                        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent() != 0,
+                                   "mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent()", CGS_ARTIST_FILE, 696);
+                        mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent()
+                            ->GetLocalPlayerInfo(&lPlayerInfo);
+                        lapcUserListNames[liUserListCount] = lPlayerInfo.GetName();
+                        ++liUserListCount;
+                    }
                 }
 
                 mpRankings->DownloadScoreboardData(lapcUserListNames, liUserListCount);
                 miCurrentViewOffset = KI_INVALID_HEADING;   // centre the first page on the local player
                 meCurrentState      = E_STATE_GETTING_SCOREBOARD;
-                break;
+                // ARTIST 0x82562E38..0x82562E48: the arm ends in the function epilogue, there is no
+                // loop test after it; the rest of the queue waits for the next call.
+                return;
             }
-
-            case BrnNetworkModuleIO::NetworkInSelectScoreboardEvent::E_TYPE_PAGE_UP:
-                OffsetScoreboard(-KI_MAX_SCOREBOARD_ROWS);
-                break;
-
-            case BrnNetworkModuleIO::NetworkInSelectScoreboardEvent::E_TYPE_PAGE_DOWN:
-                OffsetScoreboard(KI_MAX_SCOREBOARD_ROWS);
-                break;
-
-            default:
-                CGS_FAIL_STREAM_AT("Unknown scoreboard event", CGS_ARTIST_FILE, 734);
-                break;
             }
         }
     }

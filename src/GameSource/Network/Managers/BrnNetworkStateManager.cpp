@@ -2140,9 +2140,8 @@ namespace BrnNetwork
                 const CgsNetwork::NetworkTexture* lpTextureToDisplay          = 0;
                 if (mNetworkPlayerIDToOutput != CgsNetwork::K_INVALID_PLAYER_ID)
                 {
-                    CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
-                    if (lpPlayerManager->GetPlayerByID(mNetworkPlayerIDToOutput) != 0
-                        || lpPlayerManager->IsLocalPlayer(mNetworkPlayerIDToOutput))
+                    if (mpNetworkManager->GetPlayerManager()->GetPlayerByID(mNetworkPlayerIDToOutput) != 0
+                        || mpNetworkManager->GetPlayerManager()->IsLocalPlayer(mNetworkPlayerIDToOutput))
                     {
                         lpTextureToDisplay = mpNetworkManager->GetNetworkImageManager()->GetPhotoFinishImageByRoundWinner(
                             mNetworkPlayerIDToOutput, &lbAlreadyShowingPhotoFinish);
@@ -3735,9 +3734,6 @@ namespace BrnNetwork
         const s32 KI_GUI_EVENT_NETWORK_SPLASH                  = 269;
         const s32 KI_GUI_EVENT_NETWORK_CONNECT                 = 272;
 
-        // The channel the PC GUI module leaves wrapped records on (see ProcessGuiEvents).
-        const s32 KI_GUI_CHANNEL_OUT = 40;
-
         // The bare 4-byte GUI payloads carry one word.
 
 
@@ -4519,67 +4515,25 @@ namespace BrnNetwork
     //
     void StateManager::ProcessGuiEvents(const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue)
     {
-        const CgsModule::Event* lpEvent     = 0;
-        s32                     liEventSize = 0;
-        s32                     liEventId   = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        const CgsModule::Event* lpEvent;
+        s32                     liEventSize;
+        s32                     liEventId = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
         while (lpEvent != 0)
         {
-            const CgsModule::Event* lpRecord  = lpEvent;
-            const void*             lpPayload = lpEvent;
-            s32                     liCommand = liEventId;
-            const s32               liHeaderSize = static_cast<s32>(sizeof(CgsGui::GuiEvent<0>));
-            if (liEventId == KI_GUI_CHANNEL_OUT && liEventSize >= liHeaderSize)
+            // ARTIST 0x82577F5C..0x82578150: the switch is on the queue's event id itself (cmpwi r3,0xfc /
+            // 0xd.. jump tables) and every arm reads its record straight from lpEvent (r25); there is no
+            // channel-40 header unwrapping (the PC GUI module's wrapped records are absent from the image).
+            switch (liEventId)
             {
-                const u32* lpuRecord = reinterpret_cast<const u32*>(lpEvent);
-                liCommand = static_cast<s32>(lpuRecord[1]);
-                const u32 luOffset = lpuRecord[2];
-                if (luOffset >= static_cast<u32>(liHeaderSize) && static_cast<s32>(luOffset) < liEventSize)
-                {
-                    lpPayload = reinterpret_cast<const u8*>(lpEvent) + luOffset;
-                }
-            }
-
-            switch (liCommand)
-            {
-            case KI_GUI_EVENT_LOCALISED_TEXT_POINTER_REMOVED:
-            {
-                // The GUI dropped a downloaded text: free our copy of it.
-                const CgsGui::GuiEventLocalisedTextPointerRemoved* lpTextRemovedEvent =
-                    static_cast<const CgsGui::GuiEventLocalisedTextPointerRemoved*>(lpPayload);
-                CGS_ASSERT_AT(lpTextRemovedEvent, "lpTextRemovedEvent", CGS_ARTIST_FILE, 1582);
-
-                if (lpTextRemovedEvent->IsThisTheRemovedString("TOS_TEXT"))
-                {
-                    CgsNetwork::ServerInterfaceDirtySock::MemFree(mpTOS, 0, 0);
-                    mpTOS = 0;
-                }
-                else if (lpTextRemovedEvent->IsThisTheRemovedString("NEWS_TEXT"))
-                {
-                    CgsNetwork::ServerInterfaceDirtySock::MemFree(mpNews, 0, 0);
-                    mpNews = 0;
-                }
-                break;
-            }
-
-            case KI_GUI_EVENT_LOADING_SCREEN_STATE:
-            {
-                const CgsGui::GuiEventLoadingScreenState* lpLoadingScreenStateEvent =
-                    static_cast<const CgsGui::GuiEventLoadingScreenState*>(lpPayload);
-                CGS_ASSERT_AT(lpLoadingScreenStateEvent, "lpLoadingScreenStateEvent", CGS_ARTIST_FILE, 1498);
-
-                mbLoadingScreenVisible = lpLoadingScreenStateEvent->mbIsVisible;
-                break;
-            }
-
             case KI_GUI_EVENT_NETWORK_SUSPENSION:
             {
-                // ARTIST 0x82578510: the GUI router has unwrapped this event; r25
-                // points at its four-byte payload, and lwz reads the type at +0.
-                const CgsGui::GuiEventNetworkSuspension::ESuspensionType leSuspensionType =
-                    *static_cast<const CgsGui::GuiEventNetworkSuspension::ESuspensionType*>(lpPayload);
+                // DWARF BrnNetworkStateManager.cpp:917. ARTIST 0x82578510: r25 (lpEvent) points at the
+                // four-byte payload and lwz reads the suspension type at +0.
+                const CgsGui::GuiEventNetworkSuspension* lpSuspensionEvent =
+                    reinterpret_cast<const CgsGui::GuiEventNetworkSuspension*>(lpEvent);
 
-                switch (leSuspensionType)
+                switch (lpSuspensionEvent->meSuspensionType)
                 {
                 case CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND:
                     if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn()
@@ -4631,31 +4585,34 @@ namespace BrnNetwork
             case KI_GUI_EVENT_ANSWER_LOGIN_QUESTION:
             {
                 const CgsGui::GuiEventAnswerLoginQuestion* lpAnswerQuestionEvent =
-                    static_cast<const CgsGui::GuiEventAnswerLoginQuestion*>(lpPayload);
-                LoginManagerBase* lpLoginManager = mpNetworkManager->GetLoginManager();
+                    reinterpret_cast<const CgsGui::GuiEventAnswerLoginQuestion*>(lpEvent);
 
+                // ARTIST 0x82578728..0x82578830: every arm loads mpNetworkManager (0x84(r31)) again and
+                // passes &mLoginManager (+0x4db4) itself; arms sit in this order (0x82578768 create account,
+                // 0x825787A0 share, 0x825787C8 open US account, 0x825787DC TOS, 0x825787F0 no agreement,
+                // 0x82578804 sign in, 0x82578818 chat restriction).
                 switch (lpAnswerQuestionEvent->meLoginQuestion)
                 {
-                case CgsGui::E_LOGIN_QUESTION_TOS:
-                    lpLoginManager->AnswerAgreeTOS(lpAnswerQuestionEvent->mbAccept);
-                    break;
                 case CgsGui::E_LOGIN_QUESTION_CREATE_ACCOUNT:
-                    lpLoginManager->AnswerCreateAccount(lpAnswerQuestionEvent->mbAccept);
+                    mpNetworkManager->GetLoginManager()->AnswerCreateAccount(lpAnswerQuestionEvent->mbAccept);
                     break;
                 case CgsGui::E_LOGIN_QUESTION_SHARE:
-                    lpLoginManager->AnswerShareInfo(lpAnswerQuestionEvent->mbAccept, lpAnswerQuestionEvent->mbAccept2);
+                    mpNetworkManager->GetLoginManager()->AnswerShareInfo(lpAnswerQuestionEvent->mbAccept, lpAnswerQuestionEvent->mbAccept2);
                     break;
                 case CgsGui::E_LOGIN_QUESTION_OPEN_US_ACCOUNT:
-                    lpLoginManager->AnswerOpenUsAccount(lpAnswerQuestionEvent->mbAccept);
+                    mpNetworkManager->GetLoginManager()->AnswerOpenUsAccount(lpAnswerQuestionEvent->mbAccept);
+                    break;
+                case CgsGui::E_LOGIN_QUESTION_TOS:
+                    mpNetworkManager->GetLoginManager()->AnswerAgreeTOS(lpAnswerQuestionEvent->mbAccept);
                     break;
                 case CgsGui::E_LOGIN_QUESTION_NO_AGREEMENT:
-                    lpLoginManager->AnswerNoAgreement(lpAnswerQuestionEvent->mbAccept);
+                    mpNetworkManager->GetLoginManager()->AnswerNoAgreement(lpAnswerQuestionEvent->mbAccept);
                     break;
                 case CgsGui::E_LOGIN_QUESTION_SHOW_SIGN_IN:
-                    lpLoginManager->AnswerSignIn(lpAnswerQuestionEvent->mbAccept);
+                    mpNetworkManager->GetLoginManager()->AnswerSignIn(lpAnswerQuestionEvent->mbAccept);
                     break;
                 case CgsGui::E_LOGIN_QUESTION_CHAT_RESTRICTION:
-                    lpLoginManager->AnswerChatRestricted(lpAnswerQuestionEvent->mbAccept);
+                    mpNetworkManager->GetLoginManager()->AnswerChatRestricted(lpAnswerQuestionEvent->mbAccept);
                     break;
                 default:
                     CGS_FAIL_AT("Invalid login question", CGS_ARTIST_FILE, 1052);
@@ -4799,18 +4756,10 @@ namespace BrnNetwork
                 break;
             }
 
-            case KI_GUI_EVENT_AUTOSAVE_STARTED:
-                mbAreWeAutosaving = true;
-                break;
-
-            case KI_GUI_EVENT_AUTOSAVE_FINISHED:
-                mbAreWeAutosaving = false;
-                break;
-
             case KI_GUI_EVENT_NETWORK_SELECTED_PLAYER_OPTION:
             {
                 const BrnGui::GuiEventNetworkSelectedPlayerOption* lpSelectedPlayerOptionEvent =
-                    static_cast<const BrnGui::GuiEventNetworkSelectedPlayerOption*>(lpPayload);
+                    reinterpret_cast<const BrnGui::GuiEventNetworkSelectedPlayerOption*>(lpEvent);
 
                 if (!(meState == E_STATE_COUNT || meState == E_STATE_SYNC_TIME || meState == E_STATE_RACING
                       || meState == E_STATE_WAIT_GAME_MODE_START))
@@ -4956,7 +4905,7 @@ namespace BrnNetwork
             {
                 // Watch the highlighted player's camera and show their stats.
                 const BrnGui::GuiEventNetworkHighlightedPlayer* lpHighlightedPlayerEvent =
-                    static_cast<const BrnGui::GuiEventNetworkHighlightedPlayer*>(lpPayload);
+                    reinterpret_cast<const BrnGui::GuiEventNetworkHighlightedPlayer*>(lpEvent);
 
                 mpNetworkManager->GetCamera()->RequestFeed(lpHighlightedPlayerEvent->mPlayerID);
                 mpNetworkManager->OutputPlayerStatsToGui(lpHighlightedPlayerEvent->mPlayerID);
@@ -4976,7 +4925,7 @@ namespace BrnNetwork
             case KI_GUI_EVENT_NETWORK_QUICK_MATCH:
             {
                 const BrnGui::GuiEventNetworkQuickMatch* lpQuickMatchEvent =
-                    static_cast<const BrnGui::GuiEventNetworkQuickMatch*>(lpPayload);
+                    reinterpret_cast<const BrnGui::GuiEventNetworkQuickMatch*>(lpEvent);
 
                 mbForceStartFreeburnLobby = false;
                 mpNetworkManager->GetMatchMakingManager()->QuickJoinGame(
@@ -4985,11 +4934,49 @@ namespace BrnNetwork
                 break;
             }
 
+            case KI_GUI_EVENT_LOADING_SCREEN_STATE:
+            {
+                const CgsGui::GuiEventLoadingScreenState* lpLoadingScreenStateEvent =
+                    reinterpret_cast<const CgsGui::GuiEventLoadingScreenState*>(lpEvent);
+                CGS_ASSERT_AT(lpLoadingScreenStateEvent, "lpLoadingScreenStateEvent", CGS_ARTIST_FILE, 1498);
+
+                mbLoadingScreenVisible = lpLoadingScreenStateEvent->mbIsVisible;
+                break;
+            }
+
+            case KI_GUI_EVENT_LOCALISED_TEXT_POINTER_REMOVED:
+            {
+                // The GUI dropped a downloaded text: free our copy of it.
+                const CgsGui::GuiEventLocalisedTextPointerRemoved* lpTextRemovedEvent =
+                    reinterpret_cast<const CgsGui::GuiEventLocalisedTextPointerRemoved*>(lpEvent);
+                CGS_ASSERT_AT(lpTextRemovedEvent, "lpTextRemovedEvent", CGS_ARTIST_FILE, 1582);
+
+                if (lpTextRemovedEvent->IsThisTheRemovedString("TOS_TEXT"))
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::MemFree(mpTOS, 0, 0);
+                    mpTOS = 0;
+                }
+                else if (lpTextRemovedEvent->IsThisTheRemovedString("NEWS_TEXT"))
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::MemFree(mpNews, 0, 0);
+                    mpNews = 0;
+                }
+                break;
+            }
+
+            case KI_GUI_EVENT_AUTOSAVE_STARTED:
+                mbAreWeAutosaving = true;
+                break;
+
+            case KI_GUI_EVENT_AUTOSAVE_FINISHED:
+                mbAreWeAutosaving = false;
+                break;
+
             case KI_GUI_EVENT_NETWORK_CUSTOM_MATCH_SEARCH:
             {
                 // Search for games matching the GUI's filters at the local player's rank.
                 const BrnGui::GuiEventNetworkCustomMatchSearch* lpCustomMatchSearchEvent =
-                    static_cast<const BrnGui::GuiEventNetworkCustomMatchSearch*>(lpRecord);
+                    static_cast<const BrnGui::GuiEventNetworkCustomMatchSearch*>(lpEvent);
                 GameSearchParams lSearchParams;
                 PlayerParams     lPlayerParams;
                 PlayerInfoData   lPlayerInfo;
@@ -5011,39 +4998,8 @@ namespace BrnNetwork
                 break;
             }
 
-            case KI_GUI_EVENT_NETWORK_CANCEL_SEARCH:
-                if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
-                {
-                    mpNetworkManager->GetServerInterface()->GetGameComponent()->CancelSearchForGames();
-                }
-                break;
-
-            case KI_GUI_EVENT_NETWORK_CUSTOM_MATCH_JOIN:
-            {
-                // Join one of the games the last search found.
-                const BrnGui::GuiEventNetworkCustomMatchJoin* lpCustomMatchJoinEvent =
-                    static_cast<const BrnGui::GuiEventNetworkCustomMatchJoin*>(lpPayload);
-                GameParams lGameParams;
-
-                lGameParams.Prepare();
-                mpNetworkManager->GetServerInterface()->GetGameComponent()->GetFoundGame(
-                    lpCustomMatchJoinEvent->miGameIndex, &lGameParams);
-                mpNetworkManager->GetServerInterface()->GetGameComponent()->CancelSearchForGames();
-
-                mbForceStartFreeburnLobby = false;
-                mpNetworkManager->GetMatchMakingManager()->JoinGame(&lGameParams, false, JoinGameFinishedCallback, this);
-                meState = E_STATE_WAIT_MATCHMAKING;
-                break;
-            }
-
-            case KI_GUI_EVENT_NETWORK_CREATE_GAME:
-                CreateGame(static_cast<const BrnGui::GuiEventNetworkCreateGame*>(lpPayload), true);
-                break;
-
-            case KI_GUI_EVENT_NETWORK_GAME_PARAMS:
-                CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame(),
-                           "mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()", CGS_ARTIST_FILE, 1471);
-                ModifyGame(static_cast<const BrnGui::GuiEventNetworkGameParams*>(lpPayload));
+            case KI_GUI_EVENT_NETWORK_CONNECT:
+                HandleConnectEvent(static_cast<const BrnGui::GuiEventNetworkConnect*>(lpEvent));
                 break;
 
             case KI_GUI_EVENT_NETWORK_REQUEST_LOCAL_STATS:
@@ -5076,6 +5032,41 @@ namespace BrnNetwork
                 break;
             }
 
+            case KI_GUI_EVENT_NETWORK_CANCEL_SEARCH:
+                if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
+                {
+                    mpNetworkManager->GetServerInterface()->GetGameComponent()->CancelSearchForGames();
+                }
+                break;
+
+            case KI_GUI_EVENT_NETWORK_CUSTOM_MATCH_JOIN:
+            {
+                // Join one of the games the last search found.
+                const BrnGui::GuiEventNetworkCustomMatchJoin* lpCustomMatchJoinEvent =
+                    reinterpret_cast<const BrnGui::GuiEventNetworkCustomMatchJoin*>(lpEvent);
+                GameParams lGameParams;
+
+                lGameParams.Prepare();
+                mpNetworkManager->GetServerInterface()->GetGameComponent()->GetFoundGame(
+                    lpCustomMatchJoinEvent->miGameIndex, &lGameParams);
+                mpNetworkManager->GetServerInterface()->GetGameComponent()->CancelSearchForGames();
+
+                mbForceStartFreeburnLobby = false;
+                mpNetworkManager->GetMatchMakingManager()->JoinGame(&lGameParams, false, JoinGameFinishedCallback, this);
+                meState = E_STATE_WAIT_MATCHMAKING;
+                break;
+            }
+
+            case KI_GUI_EVENT_NETWORK_CREATE_GAME:
+                CreateGame(reinterpret_cast<const BrnGui::GuiEventNetworkCreateGame*>(lpEvent), true);
+                break;
+
+            case KI_GUI_EVENT_NETWORK_GAME_PARAMS:
+                CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame(),
+                           "mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()", CGS_ARTIST_FILE, 1471);
+                ModifyGame(reinterpret_cast<const BrnGui::GuiEventNetworkGameParams*>(lpEvent));
+                break;
+
             case KI_GUI_EVENT_NETWORK_REQUEST_GAME_PARAMS:
                 if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame())
                 {
@@ -5092,7 +5083,7 @@ namespace BrnNetwork
                 // Which picture to output (and for whom). The game camera and the mugshots
                 // take turns: outputting a picture turns the mugshots off.
                 const BrnGui::GuiEventNetworkOutputPlayerTexture* lpOutputPlayerTextureEvent =
-                    static_cast<const BrnGui::GuiEventNetworkOutputPlayerTexture*>(lpPayload);
+                    reinterpret_cast<const BrnGui::GuiEventNetworkOutputPlayerTexture*>(lpEvent);
 
                 meOutputPlayerTexture    = static_cast<s32>(lpOutputPlayerTextureEvent->meOutput);
                 mNetworkPlayerIDToOutput = lpOutputPlayerTextureEvent->mPlayerIDToOutput;
@@ -5146,7 +5137,7 @@ namespace BrnNetwork
             case KI_GUI_EVENT_NETWORK_NEWS_AND_TOS:
             {
                 const BrnGui::GuiEventNetworkNewsAndTOS* lpNewsAndTOSEvent =
-                    static_cast<const BrnGui::GuiEventNetworkNewsAndTOS*>(lpPayload);
+                    reinterpret_cast<const BrnGui::GuiEventNetworkNewsAndTOS*>(lpEvent);
                 CGS_ASSERT_AT(lpNewsAndTOSEvent, "lpNewsAndTOSEvent", CGS_ARTIST_FILE, 1560);
 
                 if (lpNewsAndTOSEvent->meEventType == BrnGui::GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_REQUEST_NEWS)
@@ -5168,7 +5159,7 @@ namespace BrnNetwork
             {
                 // The splash screen has finished: in a game the local player's marking is final.
                 const BrnGui::GuiEventNetworkSplashEvent* lpSplashEvent =
-                    static_cast<const BrnGui::GuiEventNetworkSplashEvent*>(lpPayload);
+                    reinterpret_cast<const BrnGui::GuiEventNetworkSplashEvent*>(lpEvent);
                 CGS_ASSERT_AT(lpSplashEvent, "lpSplashEvent", CGS_ARTIST_FILE, 1602);
 
                 if (lpSplashEvent->meSplashState == BrnGui::GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED)
@@ -5190,10 +5181,6 @@ namespace BrnNetwork
                 }
                 break;
             }
-
-            case KI_GUI_EVENT_NETWORK_CONNECT:
-                HandleConnectEvent(static_cast<const BrnGui::GuiEventNetworkConnect*>(lpRecord));
-                break;
 
             default:
                 break;

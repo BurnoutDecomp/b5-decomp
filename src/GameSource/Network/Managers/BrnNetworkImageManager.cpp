@@ -988,10 +988,9 @@ namespace BrnNetwork
     {
         CGS_ASSERT_AT(lpMugshotEvent, "lpMugshotEvent", CGS_ARTIST_FILE, 610);
 
-        const bool lbGameCameraEnabled =
+        mpNetworkModule->GetNetworkManager()->GetCamera()->SetGameEnabled(
             lpMugshotEvent->meMugshotResponse == BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_CAPTURE ||
-            lpMugshotEvent->meMugshotResponse == BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_TAKE;
-        mpNetworkModule->GetNetworkManager()->GetCamera()->SetGameEnabled(lbGameCameraEnabled);
+            lpMugshotEvent->meMugshotResponse == BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_TAKE);
 
         switch ( lpMugshotEvent->meMugshotResponse )
         {
