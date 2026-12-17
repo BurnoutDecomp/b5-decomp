@@ -55,22 +55,20 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
+// DWARF BrnPhysicalTrafficManager.cpp:2214 / :2215 (namespace BrnPhysics::Vehicle). unk_82FB9350 is
+// splat(flt_82009E10 == 1000.0f); its RECIP unk_82FB8B50 is built by the static-init thunk @0x82C5BCF0:
+// `lvx 82FB9350 ; lfs .x ; fdivs 1.0(flt_82001C98), x ; vspltw`. SetTrafficVehicleSlammed scales the
+// slam magnitude by the RECIP before clamping it to 1.
+const VecFloat KVF_SLAM_MAGNITUDE_FOR_MAX_SLAM_STEER(1000.0f);
+const VecFloat KVF_SLAM_MAGNITUDE_FOR_MAX_SLAM_STEER_RECIP(1.0f / KVF_SLAM_MAGNITUDE_FOR_MAX_SLAM_STEER);
+
 namespace
 {
 
-    // MPH -> m/s (unk_83017FE0, the same splat SimpleVehiclePhysics.h:422 already names).
-    const f32 KF_CRASHRESP_MPH_TO_MPS = 0.447039992f;
-
-    // unk_82FB8B50, recovered from the static-init thunk @0x82C5BCF0: splat(1.0f / unk_82FB9350),
-    // and unk_82FB9350 is splat(flt_82009E10 == 1000.0f). SetTrafficVehicleSlammed scales the
-    // slam magnitude by this before clamping it to 1.
-    const f32 KF_SLAM_MAGNITUDE_SCALE = 1.0f / 1000.0f;
-
     // flt_820047C4 -- the near-miss freak-out only fires on a traffic car that is itself moving.
-    const f32 KF_NEAR_MISS_MIN_TRAFFIC_SPEED_MPH = 15.0f;
+    const f32 KF_NEAR_MISS_MIN_TRAFFIC_SPEED_MPH = 15.0f;   // 0x820047C4 = 15.0
 
-    // flt_82002138's sibling in TestForNearMissFreakOut's first gate: the race car has to be
-    // doing at least this to make anything freak out (the `60.0 > speed` early-out).
+    // flt_82092BC4 (0x82637AE0) -- the race car has to be doing at least this (60.0 mph) to make anything freak out.
     const f32 KF_NEAR_MISS_MIN_RACECAR_SPEED_MPH = 60.0f;
 
     // EntityId in this tree is the packed word (BrnCommonTypes.h:28), not CgsSceneManager's
@@ -80,51 +78,6 @@ namespace
     inline u16 EntityIndexOf(CgsSceneManager::EntityId lEntityId)
     {
         return static_cast<u16>((static_cast<u32>(lEntityId) >> 10) & 0x3FFFu);
-    }
-
-    // The console's two spellings of the sign agree on every input, NaN included:
-    //   the CHECKED / SLAMMED arms (0x8262D908..0x8262D914, 0x825EFFD0..0x825EFFDC and the drive
-    //   lanes 0x8262D9C8..0x8262D9E4 / 0x825F0090..0x825F00A8) -- `vcmpgtfp x,0 ; vcmpgefp x,0 ;
-    //   vsel(0, 1, >) ; vsel(-1, that, >=)`;
-    //   the NEAR MISS (0x82637C30) -- rw::math::fpu::Sgn<VecFloat> @0x825BC920: `vcmpeqfp. 0` ->
-    //   0.0 (flt_82001CC0), `vcmpgefp. 0` -> 1.0 (flt_82001C98), else -1.0 (flt_820037C8).
-    // So: +1 above zero, 0 at either zero, and -1 below zero AND for a NaN, which fails both
-    // compares and takes the -1 select (FX-TRAFFIC5: this helper used to return 0 for a NaN).
-    // Never fold this to copysign (that would return +1 at 0).
-    inline f32 SignumLane(f32 lfValue)
-    {
-        if (lfValue > 0.0f)  return 1.0f;
-        if (lfValue >= 0.0f) return 0.0f;
-        return -1.0f;
-    }
-
-    // ARTIST uses vmsum3fp and full-register add/subtract for these operations.
-    inline f32 Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(const Vector3& lrA, const Vector3& lrB)
-    {
-        return __vmsum3fp(lrA.mV, lrB.mV).x;
-    }
-
-    inline Vector3 Sub3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(const Vector3& lrA, const Vector3& lrB)
-    {
-        return Vector3(__vsubfp(lrA.mV, lrB.mV));
-    }
-
-    inline Vector3 Add3(const Vector3& lrA, const Vector3& lrB)
-    {
-        return Vector3(__vaddfp(lrA.mV, lrB.mV));
-    }
-
-    // The "which side of the traffic car did the race car come from" scalar both the CHECKED and
-    // the SLAMMED arm compute, instruction-identical (0x8262D8C4..0x8262D918 /
-    // 0x825EFF60..0x825EFFC0): project (raceCarPos + raceCarForward - trafficPos) onto the
-    // traffic car's RIGHT axis and take its signum.
-    inline f32 SteeringSideSignum(const SimpleVehiclePhysics& lrRaceCarBody,
-                                  const SimpleVehiclePhysics& lrTrafficBody)
-    {
-        const Matrix44Affine lRaceCar = lrRaceCarBody.GetTransform();
-        const Matrix44Affine lTraffic = lrTrafficBody.GetTransform();
-        const Vector3 lvAhead = Add3(lRaceCar.wAxis, lRaceCar.zAxis);
-        return SignumLane(Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lTraffic.xAxis, Sub3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lvAhead, lTraffic.wAxis)));
     }
 }
 
@@ -300,30 +253,29 @@ void PhysicalTrafficManager::SetTrafficVehicleChecked(
     // crashing responses there is no state early-out in front of this call.
     if (lpVehicle->HasNonBrokenJoint())
     {
+        const s32 liJointIndex = lpVehicle->miJointIndex;   // DWARF :2340 / :2250
         const s32 liOtherHalfIndex = mArticulatedJointPool.GetIndexOfOtherHalf(
-            lpVehicle->miJointIndex, static_cast<s32>(lpVehicle->GetArticulatedVehicleType()));
+            liJointIndex, static_cast<s32>(lpVehicle->GetArticulatedVehicleType()));
         SetTrafficVehicleChecked(GetPhysicsEntityId(liOtherHalfIndex), lCrasherEntityID,
                                  lpRaceCarPhysics, lpManagerOutputInterface,
                                  lpVehicleOutputInterface, lpDeformationInterface,
                                  lContactPointOnTraffic);
     }
 
-    const TrafficPhysics* const lpFull = lpVehicle->GetFullTrafficPhysics();
-    const f32 lfSteeringSide = SteeringSideSignum(*lpRaceCarPhysics, *lpFull);
-
-    const CgsSceneManager::EntityId lGlobalTrafficID =
-        (EntityOwnerOf(lTrafficEntityID) == 2u) ? maTrafficEntityIDs[lu16TrafficIndex] : lTrafficEntityID;
-    const CgsSceneManager::EntityId lGlobalCrasherID =
-        (EntityOwnerOf(lCrasherEntityID) == 2u) ? maTrafficEntityIDs[EntityIndexOf(lCrasherEntityID)]
-                                            : lCrasherEntityID;
+    // DWARF BrnPhysicalTrafficManager.cpp:2358..2363 (block locals). The CHECKED arm reads the steering side as
+    // Sgn(Dot(traffic right axis, (raceCar.w + raceCar.z) - traffic.w)) (0x8262D8C4..0x8262D918).
+    const Matrix44Affine lTrafficMatrix = lpVehicle->GetFullTrafficPhysics()->GetTransform();
+    const Matrix44Affine lRaceCarMatrix = lpRaceCarPhysics->GetTransform();
+    const Vector3 lTrafficToRaceCar = (lRaceCarMatrix.wAxis + lRaceCarMatrix.zAxis) - lTrafficMatrix.wAxis;
+    const f32 lfSteerDirection = rw::math::vpu::Sgn(rw::math::vpu::Dot(lTrafficMatrix.xAxis, lTrafficToRaceCar));
+    const CgsSceneManager::EntityId lRemappedTrafficEntityID = GetGlobalEntityIDFromPhysicsEntityID(lTrafficEntityID);
+    const CgsSceneManager::EntityId lRemappedCrashedIntoEntityID = GetGlobalEntityIDFromPhysicsEntityID(lCrasherEntityID);
 
     // flt_82001DA0 == 0.5 on the steering lane; flt_82001C98 == 1.0 on the drive lane.
-    const f32 lfDriveDirection = SignumLane(lpRaceCarPhysics->GetSpeedMPH().GetFloat() * KF_CRASHRESP_MPH_TO_MPS) * 1.0f;
-
-    lpManagerOutputInterface->AddSlammedTrafficEvent(lGlobalTrafficID, lGlobalCrasherID,
+    lpManagerOutputInterface->AddSlammedTrafficEvent(lRemappedTrafficEntityID, lRemappedCrashedIntoEntityID,
                                                      eCrashTrafficType_Slammed,
-                                                     lfSteeringSide * 0.5f,
-                                                     lfDriveDirection);
+                                                     lfSteerDirection * 0.5f,
+                                                     rw::math::vpu::Sgn(lpRaceCarPhysics->GetSpeed()) * 1.0f);
 
 }
 
@@ -367,34 +319,31 @@ void PhysicalTrafficManager::SetTrafficVehicleSlammed(
     // first. The POTENTIAL early-out at the top ends the recursion when it comes back here.
     if (lpVehicle->HasNonBrokenJoint())
     {
+        const s32 liJointIndex = lpVehicle->miJointIndex;   // DWARF :2340 / :2250
         const s32 liOtherHalfIndex = mArticulatedJointPool.GetIndexOfOtherHalf(
-            lpVehicle->miJointIndex, static_cast<s32>(lpVehicle->GetArticulatedVehicleType()));
+            liJointIndex, static_cast<s32>(lpVehicle->GetArticulatedVehicleType()));
         SetTrafficVehicleSlammed(GetPhysicsEntityId(liOtherHalfIndex), lCrasherEntityID,
                                  lpRaceCarPhysics, lpManagerOutputInterface,
                                  lpVehicleOutputInterface, lpDeformationInterface,
                                  lContactPointOnTraffic, lvfSlamMagnitude);
     }
 
-    const TrafficPhysics* const lpFull = lpVehicle->GetFullTrafficPhysics();
-    const f32 lfSteeringSide = SteeringSideSignum(*lpRaceCarPhysics, *lpFull);
+    // DWARF BrnPhysicalTrafficManager.cpp:2269..2274 (block locals). The steering lane is the signed side of the
+    // traffic car's right axis (0x825EFF68..0x825EFFE0), scaled by the slam magnitude clamped to one
+    // (`vmulfp v8, v127, unk_82FB8B50 ; vminfp v8, v8, 1.0` @0x825EFF98 / 0x825EFFB8).
+    const Matrix44Affine lTrafficMatrix = lpVehicle->GetFullTrafficPhysics()->GetTransform();
+    const Matrix44Affine lRaceCarMatrix = lpRaceCarPhysics->GetTransform();
+    const Vector3 lTrafficToRaceCar = (lRaceCarMatrix.wAxis + lRaceCarMatrix.zAxis) - lTrafficMatrix.wAxis;
+    f32 lfSteerDirection = rw::math::vpu::Sgn(rw::math::vpu::Dot(lTrafficMatrix.xAxis, lTrafficToRaceCar));
+    lfSteerDirection *= rw::math::vpu::Min(lvfSlamMagnitude * KVF_SLAM_MAGNITUDE_FOR_MAX_SLAM_STEER_RECIP, rw::math::vpu::GetVecFloat_One());
+    const CgsSceneManager::EntityId lRemappedTrafficEntityID = GetGlobalEntityIDFromPhysicsEntityID(lTrafficEntityID);
+    const CgsSceneManager::EntityId lRemappedCrashedIntoEntityID = GetGlobalEntityIDFromPhysicsEntityID(lCrasherEntityID);
 
-    const __vector4 lvScale = Vector4(KF_SLAM_MAGNITUDE_SCALE, KF_SLAM_MAGNITUDE_SCALE,
-                                       KF_SLAM_MAGNITUDE_SCALE, KF_SLAM_MAGNITUDE_SCALE).mV;
-    const __vector4 lvOne = Vector4(1.0f, 1.0f, 1.0f, 1.0f).mV;
-    const f32 lfMagnitude = __vminfp(__vmulfp(lvfSlamMagnitude.mV, lvScale), lvOne).x;
-
-    const CgsSceneManager::EntityId lGlobalTrafficID =
-        (EntityOwnerOf(lTrafficEntityID) == 2u) ? maTrafficEntityIDs[lu16TrafficIndex] : lTrafficEntityID;
-    const CgsSceneManager::EntityId lGlobalCrasherID =
-        (EntityOwnerOf(lCrasherEntityID) == 2u) ? maTrafficEntityIDs[EntityIndexOf(lCrasherEntityID)]
-                                            : lCrasherEntityID;
-
-    const f32 lfDriveDirection = SignumLane(lpRaceCarPhysics->GetSpeedMPH().GetFloat() * KF_CRASHRESP_MPH_TO_MPS) * 0.5f;
-
-    lpManagerOutputInterface->AddSlammedTrafficEvent(lGlobalTrafficID, lGlobalCrasherID,
+    // flt_82001DA0 == 0.5 on the drive lane.
+    lpManagerOutputInterface->AddSlammedTrafficEvent(lRemappedTrafficEntityID, lRemappedCrashedIntoEntityID,
                                                      eCrashTrafficType_Slammed,
-                                                     lfSteeringSide * lfMagnitude,
-                                                     lfDriveDirection);
+                                                     lfSteerDirection,
+                                                     rw::math::vpu::Sgn(lpRaceCarPhysics->GetSpeed()) * 0.5f);
 
 }
 
@@ -426,31 +375,33 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
     CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityIDOwner() == 2u,
                "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 4102);
 
-    if (KF_NEAR_MISS_MIN_RACECAR_SPEED_MPH > lpRaceCarPhysics->GetSpeedMPH().GetFloat())
+    if (lpRaceCarPhysics->GetSpeedMPH() < VecFloat(KF_NEAR_MISS_MIN_RACECAR_SPEED_MPH))
         return;
 
-    PhysicalTrafficVehicle* const lpVehicle =
+    // DWARF BrnPhysicalTrafficManager.cpp:4110..4168 locals.
+    PhysicalTrafficVehicle* const lpTrafficVehicle =
         GetTrafficVehicle(static_cast<s32>(EntityIndexOf(lTrafficPhysicsEntityID)));
 
-    CGS_ASSERT_AT(lpVehicle->mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+    CGS_ASSERT_AT(lpTrafficVehicle->mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
                "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);
-    if (lpVehicle->mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_SIMPLE)
+    if (lpTrafficVehicle->mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_SIMPLE)
         return;
 
-    TrafficPhysics* const lpFull = lpVehicle->GetFullTrafficPhysics();
-    if (lpFull->IsCrashing())
+    TrafficPhysics* const lpTrafficPhysics = lpTrafficVehicle->GetFullTrafficPhysics();
+    if (lpTrafficPhysics->IsCrashing())
         return;
-    if (KF_NEAR_MISS_MIN_TRAFFIC_SPEED_MPH > lpFull->GetSpeedMPH().GetFloat())
+    if (lpTrafficPhysics->GetSpeedMPH() < VecFloat(KF_NEAR_MISS_MIN_TRAFFIC_SPEED_MPH))
         return;
 
-    const Matrix44Affine lTraffic = lpFull->GetTransform();
-    const Vector3 lvContactFromTraffic = Sub3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lContact.mPointOnB, lTraffic.wAxis);
+    const Matrix44Affine lTrafficTransform = lpTrafficPhysics->GetTransform();
+    const Vector3 lTrafficToContact = lContact.mPointOnB - lTrafficTransform.wAxis;
 
     // `lbz r8, 0x1352(r27)` == RaceCarPhysics::mu8DriftState. A drifting car skips the
     // in-front test entirely (a drift brushes past sideways).
     if (lpRaceCarPhysics->mu8DriftState == 0)
     {
-        if (Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lvContactFromTraffic, lTraffic.zAxis) < 0.0f)
+        const VecFloat lvfContactZOnTraffic = rw::math::vpu::Dot(lTrafficToContact, lTrafficTransform.zAxis);
+        if (lvfContactZOnTraffic < VecFloat(0.0f))
             return;
     }
 
@@ -458,13 +409,11 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
                               lpManagerOutputInterface, lpVehicleOutputInterface,
                               lpDeformationInterface);
 
-    // rw::math::fpu::Sgn on the lateral offset, then the SQUARED relative speed. Both land in
-    // the same stack slot on the console (`stvx128 v1 ; lfs f1` then `vmsum3fp ; stvx128 ; lfs f2`).
-    const f32 lfSide = SignumLane(Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lvContactFromTraffic, lTraffic.xAxis));
-    const Vector3 lvRelative = Sub3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lpFull->GetLinearVelocity(), lpRaceCarPhysics->GetLinearVelocity());
-    const f32 lfSeverity = Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lvRelative, lvRelative);
+    // rw::math::fpu::Sgn<VecFloat> on the lateral offset, then the SQUARED relative speed.
+    const f32 lfDirection = rw::math::fpu::Sgn<VecFloat>(rw::math::vpu::Dot(lTrafficToContact, lTrafficTransform.xAxis));
+    const f32 lfClosingSpeedSq = rw::math::vpu::MagnitudeSquared(lpTrafficPhysics->GetLinearVelocity() - lpRaceCarPhysics->GetLinearVelocity());
 
-    lpFull->SetFreakedOut(lfSide, lfSeverity);
+    lpTrafficPhysics->SetFreakedOut(lfDirection, lfClosingSpeedSq);
 
 }
 
