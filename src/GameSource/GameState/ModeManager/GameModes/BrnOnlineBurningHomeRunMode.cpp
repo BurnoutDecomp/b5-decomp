@@ -255,9 +255,7 @@ void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex 
         {
             GameStateModuleIO::PlayerInvulnerableAction lInvulnerableAction;
             lInvulnerableAction.mfInvulnerableTime = 1.0f;   // flt_82001C98 (ARTIST 0x82344B80)
-            lpOutputBuffer->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lInvulnerableAction),
-                                                           GameStateModuleIO::E_ACTION_PLAYER_INVULNERABLE,
-                                                           static_cast<s32>(sizeof(lInvulnerableAction)));
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction(lInvulnerableAction);
         }
 
         const CarData* lpCarData = mpModeManager->GetScoringSystem()->GetCarData(leNewRunnerRaceCarIndex);

@@ -1716,6 +1716,7 @@ void ModeManager::SetupCheckpointDistricts(GameModeParams* lpGameModeParams)
 #include "SharedClasses/Progression/BrnRaceEventData.h"                    // EventJunction::GetID / GetOfflineEvent
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoring.h"  // StuntModeScoring::GetCurrentScore / GetTargetScore
 #include "GameShared/GameClasses/System/Timer/CgsTime.h"                   // CgsSystem::Time::GetFloatVal
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"                        // rw::math::vpu::Min<float> (ShowModeResults, DWARF call list)
 #include "GameShared/GameClasses/System/Timer/CgsTimerRequestInterface.h"  // CgsSystem::TimerRequestInterface / TimerRequests
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"           // VariableEventQueue<13312,16>::AddEvent
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // gpDebugPrint ([evt-finish] diag)
@@ -1779,9 +1780,6 @@ static const f32 KAF_MODE_COUNTDOWN_TIME_SECONDS[ModeManager::KI_GAME_MODE_SLOTS
 static const f32 KF_ONLINE_ROAD_RAGE_BLUE_TEAM_HEADSTART        = 5.0f;   // 0x82020F98
 static const f32 KF_ONLINE_BURNING_HOME_RUN_BLUE_TEAM_HEADSTART = 3.0f;   // 0x82020F90
 
-// ShowModeResults' showtime score conversion: metres -> yards.
-// Image-dumped: flt_820DB5A8 == 0x3F8BFB85 == 1.0936132669448853f.
-static const f32 KF_METRES_TO_YARDS = 1.0936132669448853f;
 // The burning-route upload score is the finish time in MILLISECONDS.
 // Image-dumped: flt_820DB5C8 == 0x447A0000 == 1000.0f.
 // KF_SECONDS_TO_MILLISECONDS: the literal 1000.0f at its uses (no DWARF name in this file)
@@ -2300,17 +2298,17 @@ void ModeManager::ShowModeResults(
 
     CGS_ASSERT_AT(lpGameActionQueue != 0, "lpGameActionQueue != NULL", CGS_ARTIST_FILE, 3297);   // :3297
 
-    const ::EActiveRaceCarIndex lePlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-    CGS_ASSERT_AT(lePlayerRaceCarIndex >= 0,
+    const ::EActiveRaceCarIndex leLocalPlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+    CGS_ASSERT_AT(leLocalPlayerRaceCarIndex >= 0,
                "leLocalPlayerRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 3302);            // :3302
-    CGS_ASSERT_AT(lePlayerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(leLocalPlayerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leLocalPlayerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 3303);         // :3303
 
     // Console: `r24 = this + 0x8380` (== &mCurrentGameModeParams) and `addic.` sets the flag the
     // assert tests -- i.e. GetCurrentGameModeParams() != NULL, which for an embedded member is
     // always true. Kept as the console's own diagnostic.
-    GameModeParams* lpGameModeParams = &mCurrentGameModeParams;
-    CGS_ASSERT_AT(lpGameModeParams != 0, "GetCurrentGameModeParams()", CGS_ARTIST_FILE, 3304);           // :3304
+    const GameModeParams* lpGameModeParams = GetCurrentGameModeParams();   // DWARF local, header inline
+    CGS_ASSERT_AT(GetCurrentGameModeParams() != 0, "GetCurrentGameModeParams()", CGS_ARTIST_FILE, 3304);           // :3304
 
     // ------------------------------------------------------------------------------------------
     // The 232-byte results record.
@@ -2336,23 +2334,22 @@ void ModeManager::ShowModeResults(
     //  the showtime distance / stunt zero. The OFFSETS are right, so nothing here works around it;
     //  the comments are reported for correction.)
     // ------------------------------------------------------------------------------------------
-    GameStateModuleIO::ShowModeResultsAction lAction;
-    std::memset(&lAction, 0, sizeof(lAction));   // console `memset(v42, 0, 0xE8)`
+    GameStateModuleIO::ShowModeResultsAction lShowModeResultsAction;
+    std::memset(&lShowModeResultsAction, 0, sizeof(lShowModeResultsAction));   // console `memset(v42, 0, 0xE8)`
 
     // (The two `stw r11(-1), var_E8 / var_C0` stores at 0x823436E0..0x823436F4 -- record+0x98 and
     //  record+0xC0 -- precede that memset and are wiped by it. Dead on the console; not reproduced.)
 
-    lAction.meGameModeType = meCurrentGameModeType;                       // record+0x00
+    lShowModeResultsAction.meGameModeType = meCurrentGameModeType;                       // record+0x00
 
-    lAction.mbIsOnlinePostEvent = static_cast<u8>(IsOnlineGameMode() ? 1 : 0);    // record+0xE4  (mode+0xAC)
-    lAction.mbHasBlock58        = 0;                                      // record+0xDF
-    lAction.mu8FieldDB          = 0;                                      // record+0xDB
-    lAction.mu8FieldE2          = static_cast<u8>(mbHasCrashedOut ? 1 : 0);   // record+0xE2 (+0x94FE)
-    lAction.mu8FieldE3          = static_cast<u8>(mbHasBeenEliminated ? 1 : 0);           // record+0xE3 (+0x94FF)
-    lAction.mu8FieldE1          = static_cast<u8>(mbHasTimedOut ? 1 : 0);              // record+0xE1 (+0x94FD)
+    lShowModeResultsAction.mbIsOnlinePostEvent = IsOnlineGameMode();    // record+0xE4  (mode+0xAC, stored as the byte)
+    lShowModeResultsAction.mbHasBlock58        = 0;                                      // record+0xDF
+    lShowModeResultsAction.mu8FieldDB          = 0;                                      // record+0xDB
+    lShowModeResultsAction.mu8FieldE2          = mbHasCrashedOut;   // record+0xE2 (+0x94FE, `lbzx` / `stb`)
+    lShowModeResultsAction.mu8FieldE3          = mbHasBeenEliminated;           // record+0xE3 (+0x94FF)
+    lShowModeResultsAction.mu8FieldE1          = mbHasTimedOut;              // record+0xE1 (+0x94FD)
 
-    if ((meCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME) ||
-        (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME))
+    if (IsShowtimeGameMode())
     {
         // ---- the SHOWTIME score block ---------------------------------------------------------
         // Console offsets, all ScoringSystem-relative through the +0xDB0 embed:
@@ -2361,21 +2358,16 @@ void ModeManager::ShowModeResults(
         //   this+4312 == ss+0x328 == CrashModeScoring+0x308 == mfDistanceTravelled   (`lfs`, a f32)
         // (CrashModeScoring sits at ss+0x20, after the four 8-byte CgsSystem::Time members; the
         //  f32 load at ss+0x328 landing exactly on mfDistanceTravelled is what pins that.)
-        CrashModeScoring* lpCrashScorer = mScoringSystem.GetCrashScorer();
-
-        const f32 lfDistanceTravelled = lpCrashScorer->GetDistanceTravelled();
-        const s32 liBaseScore         = lpCrashScorer->miBaseScore;   // no GetRawScore body in the tree
-        const s32 liScoreMultiplier   = lpCrashScorer->GetScoreMultiplier();
-
-        lAction.mfField18 = lfDistanceTravelled;   // record+0x18
-        lAction.miField10 = liBaseScore;           // record+0x10
-        lAction.miField14 = liScoreMultiplier;     // record+0x14
+        lShowModeResultsAction.mfField18 = mScoringSystem.GetCrashScorer()->GetDistanceTravelled();   // record+0x18
+        lShowModeResultsAction.miField10 = mScoringSystem.GetCrashScorer()->miBaseScore;              // record+0x10 (no GetRawScore body in the tree)
+        lShowModeResultsAction.miField14 = mScoringSystem.GetCrashScorer()->GetScoreMultiplier();     // record+0x14
 
         // record+0x08 == ((s32)(distance * 1.0936133) * 100 + baseScore) * multiplier
         // (`fmuls` by flt_820DB5A8, `fctiwz`, `mulli 0x64`, `add`, `mullw`) -- metres converted to
-        // yards, a hundred points a yard, plus the damage score, all times the crash multiplier.
-        const s32 liYards = static_cast<s32>(lfDistanceTravelled * KF_METRES_TO_YARDS);
-        lAction.miField08 = (liYards * 100 + liBaseScore) * liScoreMultiplier;
+        // yards, a hundred points a yard, plus the damage score, all times the crash multiplier:
+        // CrashModeScoring::GetOverallScore (DWARF call list GetCrashScorer / GetOverallScore;
+        // ARTIST has no symbol of it, the body is open at 0x82343840..0x82343888).
+        lShowModeResultsAction.miField08 = mScoringSystem.GetCrashScorer()->GetOverallScore();
     }
     else
     {
@@ -2385,28 +2377,26 @@ void ModeManager::ShowModeResults(
                                                      : mScoringSystem.GetStuntScorer();
         const s32 liStuntScore = lpStuntScorer->GetCurrentScore();   // scorer+0x10
 
-        lAction.mfField18 = 0.0f;         // record+0x18 (flt_82001CC0)
-        lAction.miField10 = 0;               // record+0x10
-        lAction.miField14 = 1;               // record+0x14
-        lAction.miField08 = liStuntScore;    // record+0x08
+        lShowModeResultsAction.mfField18 = 0.0f;         // record+0x18 (flt_82001CC0)
+        lShowModeResultsAction.miField10 = 0;               // record+0x10
+        lShowModeResultsAction.miField14 = 1;               // record+0x14
+        lShowModeResultsAction.miField08 = liStuntScore;    // record+0x08
 
-        // [X] PARKED LEG (one store), header_request filed:
-        // Console: `r10 = mpProgressionManager + 0x170` (== Profile) then
+        // X360 0x823438BC..0x823438E8: `r10 = mpProgressionManager + 0x170` (== Profile), then
         //     if (liStuntScore > *(profile + 0x268)) *(profile + 0x268) = liStuntScore;
-        // Profile+0x268 == 616 == BrnProfile.h's `s32 miBestStuntRunScore` -- the member EXISTS at
-        // exactly that offset but is below BrnProfile.h:563's `private:` with no accessor pair.
-        // Requested:
-        //     s32  GetBestStuntRunScore() const;
-        //     void SetBestStuntRunScore(s32 liScore);
-        // Behavioural cost while parked: the profile's best-stunt-run high score never rises.
-        (void)mpProgressionManager->GetProfile();
+        // Profile+0x268 == 616 == miBestStuntRunScore (BrnProfile.h GetBestStuntRunScore /
+        // SetBestStuntRunScore, landed 2026-08-26).
+        if (liStuntScore > mpProgressionManager->GetProfile()->GetBestStuntRunScore())
+        {
+            mpProgressionManager->GetProfile()->SetBestStuntRunScore(liStuntScore);
+        }
     }
 
     // ---- "is this the player's FIRST win of this event?" ---------------------------------------
     if ((meCurrentGameModeType >= GameStateModuleIO::E_MODE_ONLINE_RACE) ||
         (meCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME))
     {
-        lAction.mu8FieldDA = 0;   // record+0xDA
+        lShowModeResultsAction.mu8FieldDA = 0;   // record+0xDA
     }
     else
     {
@@ -2417,46 +2407,33 @@ void ModeManager::ShowModeResults(
         // that accessor belongs to StartGameModeParams). The host GameModeParams is 480 bytes short
         // of the console's 2160 (see the header's WIRE-FORMAT DIVERGENCE banner), so the field is
         // reached BY NAME and never by the console's +0x44.
-        const u32 luEventId = lpGameModeParams->muEventJunctionID;
-
         const BrnProgression::ProgressionData* lpProgressionData =
             mpProgressionManager->GetProgressionData();
         CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData", CGS_ARTIST_FILE, 3341);   // :3341
 
-        // The console walks the event-junction table inline: count at ProgressionData+0x1C, base at
-        // +0x18, 16-byte stride, entry+0x00 == the id, entry+0x04 == the offline event pointer.
-        // Reached here through the named accessors ProgressionData already declares for exactly
-        // that table (GetEventJunctionCount / GetEventJunction).
-        const BrnProgression::RaceEventData* lpEventData = 0;
-        if (lpProgressionData != 0)
-        {
-            const u32 luJunctionCount = lpProgressionData->GetEventJunctionCount();
-            for (u32 luJunction = 0; luJunction < luJunctionCount; ++luJunction)
-            {
-                const BrnProgression::EventJunction* lpJunction =
-                    lpProgressionData->GetEventJunction(luJunction);
-                if (lpJunction->GetID() == luEventId)
-                {
-                    lpEventData = lpJunction->GetOfflineEvent();
-                    break;
-                }
-            }
-        }
+        // The console walks the event-junction table inline (ARTIST 0x82343958..0x82343998: count at
+        // ProgressionData+0x1C, base at +0x18, 16-byte stride, entry+0x00 == the id, entry+0x04 ==
+        // the offline event pointer, no null test of lpProgressionData after the assert): the
+        // header-inline ProgressionData::FindOfflineEvent (DWARF call list). The event id is the u32
+        // at mCurrentGameModeParams+0x44 (`lwz r5,0x44(r24)` / `lwzx r8,r31,0x83C4`), read at each use.
+        const BrnProgression::RaceEventData* lpEventData =
+            lpProgressionData->FindOfflineEvent(mCurrentGameModeParams.muEventJunctionID);
         CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 3343);   // :3343
 
         // record+0xDA == !HasEventBeenWonPreviously(eventId) -- i.e. "this is a first win".
-        lAction.mu8FieldDA =
-            static_cast<u8>(mpProgressionManager->HasEventBeenWonPreviously(luEventId) ? 0 : 1);
+        const bool lbEventHasBeenWonPreviously =
+            mpProgressionManager->HasEventBeenWonPreviously(mCurrentGameModeParams.muEventJunctionID);
+        lShowModeResultsAction.mu8FieldDA = !lbEventHasBeenWonPreviously;
     }
 
     // record+0xE5 == 1. This body writes 1 into it and re-reads it at the tail to decide whether
     // to post the 48-byte follow-on action; the director's own arm for this record reads the same
     // byte to decide whether to enter its post-event camera, which is what named the field.
-    lAction.mu8FieldE5 = 1;
+    lShowModeResultsAction.mu8FieldE5 = 1;
 
-    lAction.miFinishPosition = GetPlayersFinishPosition();                          // record+0x04
-    lAction.mu8FieldE0       = static_cast<u8>(HasPlayerWon() ? 1 : 0);             // record+0xE0
-    lAction.mu64FieldC8      = 0;                                                   // record+0xC8
+    lShowModeResultsAction.miFinishPosition = GetPlayersFinishPosition();                          // record+0x04
+    lShowModeResultsAction.mu8FieldE0       = HasPlayerWon();                                      // record+0xE0 (X360 0x823439FC `stb r3,0x140(r1)`)
+    lShowModeResultsAction.mu64FieldC8      = 0;                                                   // record+0xC8
 
     // ==============================================================================================
     // [DIAG] NOT IN THE X360 BINARY -- the `[evt-finish]` rung, RUNG 2 of 2. Same gate, same round.
@@ -2475,22 +2452,28 @@ void ModeManager::ShowModeResults(
     }
 
     // ---- the finish-time field (record+0x0C) ----------------------------------------------------
-    if (mbHasTimedOut)
+    f32 lfResultTime;   // DWARF BrnModeManager.cpp:3149 (stored into record+0x0C)
+    if (!mbHasTimedOut)
     {
-        lAction.mfField0C = 100000000.0f;   // 0x820282B4 == 1.0e8
-    }
-    else if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE)
-    {
-        lAction.mfField0C = 0.0f;                  // flt_82001CC0 == 0.0f (road rage has no time)
+        if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE)
+        {
+            lShowModeResultsAction.mfField0C = 0.0f;   // flt_82001CC0 == 0.0f (road rage has no time)
+        }
+        else
+        {
+            // Console: GetFinishTime returns a CgsSystem::Time by hidden pointer; the body then does
+            // `(f32)(s64)time.miSeconds + time.mfFraction` (extsw/std/lfd/fcfid/frsp/fadds) -- exactly
+            // Time::GetFloatVal(). The `fsel f0, f12, f0, f13` over `f12 = finish - mfModeTimeLimit`
+            // answers mfModeTimeLimit when the difference is >= 0, else the finish time itself.
+            lfResultTime = rw::math::vpu::Min<f32>(mScoringSystem.GetFinishTime(leLocalPlayerRaceCarIndex).GetFloatVal(),
+                                                   mfModeTimeLimit);
+            lShowModeResultsAction.mfField0C = lfResultTime;
+        }
     }
     else
     {
-        // Console: GetFinishTime returns a CgsSystem::Time by hidden pointer; the body then does
-        // `(f32)(s64)time.miSeconds + time.mfFraction` (extsw/std/lfd/fcfid/frsp/fadds) -- exactly
-        // Time::GetFloatVal(). The `fsel f0, f12, f0, f13` over `f12 = finish - mfModeTimeLimit`
-        // answers mfModeTimeLimit when the difference is >= 0, else the finish time itself.
-        const f32 lfFinishTime = mScoringSystem.GetFinishTime(lePlayerRaceCarIndex).GetFloatVal();
-        lAction.mfField0C = ((lfFinishTime - mfModeTimeLimit) >= 0.0f) ? mfModeTimeLimit : lfFinishTime;
+        lfResultTime = 100000000.0f;   // 0x820282B4 == 1.0e8
+        lShowModeResultsAction.mfField0C = lfResultTime;
     }
 
     CGS_ASSERT_AT(lpGameModeParams != 0, "lpGameModeParams", CGS_ARTIST_FILE, 3388);   // :3388
@@ -2498,7 +2481,7 @@ void ModeManager::ShowModeResults(
     // ---- THE PROGRESSION PAYOFF -----------------------------------------------------------------
     // Console gate: `if (!record[+0xE1] || meCurrentGameModeType == 3)` -- i.e. run the progression
     // update unless the run was aborted, with road rage exempt from the abort veto.
-    if ((lAction.mu8FieldE1 == 0) || (meCurrentGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE))
+    if ((lShowModeResultsAction.mu8FieldE1 == 0) || (meCurrentGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE))
     {
         switch (meCurrentGameModeType)
         {
@@ -2508,14 +2491,13 @@ void ModeManager::ShowModeResults(
             case GameStateModuleIO::E_MODE_STUNT_ATTACK:      // 7
             case GameStateModuleIO::E_MODE_MARKED_MAN:        // 8
             {
-                const u32 luEventId = lpGameModeParams->muEventJunctionID;
-
                 // Console `bl OnEventFinishUpdateProfile` with r3=mpProgressionManager, r4=queue,
-                // r5=eventId, r6=&record and r7 STILL LIVE from `lwz r7, 0xD94(r31)` two branches
+                // r5=eventId (`lwz r5,0x44(r24)`, the record's u32 at mCurrentGameModeParams+0x44, read at each
+                // use), r6=&record and r7 STILL LIVE from `lwz r7, 0xD94(r31)` two branches
                 // earlier -- i.e. the mode type. That is the DWARF's own 4-argument shape.
                 // (Body: agent 10, BrnProgressionManager.cpp.)
-                mpProgressionManager->OnEventFinishUpdateProfile(lpGameActionQueue, luEventId,
-                                                                &lAction, meCurrentGameModeType);
+                mpProgressionManager->OnEventFinishUpdateProfile(lpGameActionQueue, lpGameModeParams->muEventJunctionID,
+                                                                &lShowModeResultsAction, meCurrentGameModeType);
 
                 if (meCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_RACE)
                 {
@@ -2529,34 +2511,32 @@ void ModeManager::ShowModeResults(
                 if ((meCurrentGameModeType == GameStateModuleIO::E_MODE_BURNING_ROUTE) ||
                     (meCurrentGameModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK))
                 {
-                    const CgsID lEventId = static_cast<CgsID>(luEventId);   // console `std`s the
-                                                                            // zero-extended u32
-                    const GameStateModuleIO::EGameModeType leGameModeType = meCurrentGameModeType;
-
-                    // Burning route uploads the finish time in ms; stunt attack uploads the score.
-                    const s32 liScoreToUpload =
-                        (leGameModeType == GameStateModuleIO::E_MODE_BURNING_ROUTE)
-                            ? static_cast<s32>(lAction.mfField0C * 1000.0f)
-                            : lAction.miField08;
+                    // The 16-byte record the console builds on the stack (action 18,
+                    // ModeScoreLeaderboardAction): event id (`std r10,0x50(r1)`, the zero-extended u32) and mode
+                    // type (`stw r11,0x58(r1)`) first, then the score in each arm of the test below
+                    // (X360 0x82343B54..0x82343B90). Burning route uploads the finish time in ms
+                    // (fmuls by 1000.0f, flt 0x820DB5C8 -- lfs -0x4a38(0x820D0000)); stunt attack uploads the score.
+                    GameStateModuleIO::ModeScoreLeaderboardAction lModeScoreLeaderboardAction;
+                    lModeScoreLeaderboardAction.mEventID       = static_cast<CgsID>(lpGameModeParams->muEventJunctionID);
+                    lModeScoreLeaderboardAction.meGameModeType = meCurrentGameModeType;
+                    if (meCurrentGameModeType == GameStateModuleIO::E_MODE_BURNING_ROUTE)
+                    {
+                        lModeScoreLeaderboardAction.miScore = static_cast<s32>(lShowModeResultsAction.mfField0C * 1000.0f);   // 1000.0f: flt_820DB5C8 (0x82343B74)
+                    }
+                    else
+                    {
+                        lModeScoreLeaderboardAction.miScore = lShowModeResultsAction.miField08;
+                    }
 
                     CGS_ASSERT_AT(lpGameActionQueue != 0, "lpGameActionQueue", CGS_ARTIST_FILE, 3439);   // :3439
 
-                    // The 16-byte payload the console builds on the stack before the AddEvent.
-                    // FLAG: no homed record type for action 18 (see E_ACTION_EVENT_SCORE_TO_UPLOAD);
-                    // built as raw bytes at the asm-proven offsets, the established house pattern
-                    // (BrnCarSelectManager.cpp:1133-1153).
-                    u8 lacEventScoreToUpload[16];
-                    std::memset(lacEventScoreToUpload, 0, sizeof(lacEventScoreToUpload));
-                    std::memcpy(lacEventScoreToUpload + 0x00, &lEventId,        sizeof(lEventId));
-                    std::memcpy(lacEventScoreToUpload + 0x08, &leGameModeType,  sizeof(s32));
-                    std::memcpy(lacEventScoreToUpload + 0x0C, &liScoreToUpload, sizeof(s32));
-                    lpGameActionQueue->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(lacEventScoreToUpload),
-                        GameStateModuleIO::E_ACTION_EVENT_SCORE_TO_UPLOAD, 16);
+                    // Posted through AddGameAction (action 18, 16 bytes; X360 `li r6,0x10` / `li r5,0x12` @0x82343BB8).
+                    lpGameActionQueue->AddGameAction(lModeScoreLeaderboardAction);
 
                     CGS_ASSERT_AT(mpProgressionManager != 0, "mpProgressionManager", CGS_ARTIST_FILE, 3443);   // :3443
-                    mpProgressionManager->GetProfile()->SetEventScoreToUpload(lEventId, liScoreToUpload,
-                                                                             leGameModeType);
+                    mpProgressionManager->GetProfile()->SetEventScoreToUpload(
+                        lModeScoreLeaderboardAction.mEventID, lModeScoreLeaderboardAction.miScore,
+                        lModeScoreLeaderboardAction.meGameModeType);
                 }
 
                 CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 3449);            // :3449
@@ -2564,7 +2544,7 @@ void ModeManager::ShowModeResults(
                            "mpGameStateModule->GetDeveloperChallengeManager()", CGS_ARTIST_FILE, 3450);          // :3450
                 mpGameStateModule->GetDeveloperChallengeManager()->OnEventEnd(
                     static_cast<s32>(meCurrentGameModeType),
-                    (lAction.miFinishPosition == 1));
+                    (lShowModeResultsAction.miFinishPosition == 1));
                 break;
             }
 
@@ -2576,20 +2556,20 @@ void ModeManager::ShowModeResults(
     // ---- the loss tally --------------------------------------------------------------------------
     if (meCurrentGameModeType < GameStateModuleIO::E_MODE_ONLINE_RACE)   // console `cmpwi r4, 0xA; bge`
     {
-        BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-
         // Burning route counts a loss when the ABORT latch is set; every other offline mode counts
-        // a loss when the player did not win.
-        const bool lbAddLoss = (meCurrentGameModeType == GameStateModuleIO::E_MODE_BURNING_ROUTE)
-                                   ? (lAction.mu8FieldE1 != 0)
-                                   : (lAction.mu8FieldE0 == 0);
-        if (lbAddLoss)
+        // a loss when the player did not win. ARTIST 0x82343C8C..0x82343CC0 tests it as
+        // `mode == 5` -> E1 (0x141), else E0 (0x140) with the mode retested after a win.
+        if (((meCurrentGameModeType != GameStateModuleIO::E_MODE_BURNING_ROUTE) &&
+             (lShowModeResultsAction.mu8FieldE0 == 0)) ||
+            ((meCurrentGameModeType == GameStateModuleIO::E_MODE_BURNING_ROUTE) &&
+             (lShowModeResultsAction.mu8FieldE1 != 0)))
         {
-            lpProfile->AddLossForGameMode(meCurrentGameModeType);
+            mpProgressionManager->GetProfile()->AddLossForGameMode(meCurrentGameModeType);
         }
 
         // record+0xD4 == Profile::GetNumLossesForGameMode(mode).
-        lAction.miNumLossesForGameMode = lpProfile->GetNumLossesForGameMode(meCurrentGameModeType);
+        lShowModeResultsAction.miNumLossesForGameMode =
+            mpProgressionManager->GetProfile()->GetNumLossesForGameMode(meCurrentGameModeType);
     }
 
     // ---- the progression-rank block ----------------------------------------------------------------
@@ -2598,22 +2578,22 @@ void ModeManager::ShowModeResults(
     {
         // ARTIST 0x82343D00..94: preserve the free car written by event progression,
         // publish the previous/current ranks, then consume this notification once.
-        lAction.mu8FieldDC = 1;
-        lAction.mNewlyUnlockedCarID = mpProgressionManager->GetNewlyUnlockedCarID();
-        lAction.maPadDD[0] = lAction.mNewlyUnlockedCarID != 0;
-        lAction.mbHasField40 = lAction.mu64Field40 != 0;
+        lShowModeResultsAction.mu8FieldDC = 1;
+        lShowModeResultsAction.mNewlyUnlockedCarID = mpProgressionManager->GetNewlyUnlockedCarID();
+        lShowModeResultsAction.maPadDD[0] = lShowModeResultsAction.mNewlyUnlockedCarID != 0;
+        lShowModeResultsAction.mbHasField40 = lShowModeResultsAction.mu64Field40 != 0;
         if (mpProgressionManager->PlayerHasFinishedLastRank())
         {
-            lAction.mu8FieldDB = 1;
-            lAction.mu8FieldDA = 1;
-            lAction.miField48 = 5;
-            lAction.miField4C = -1;
+            lShowModeResultsAction.mu8FieldDB = 1;
+            lShowModeResultsAction.mu8FieldDA = 1;
+            lShowModeResultsAction.miField4C = -1;   // X360 0x82343D4C..0x82343D60: -1 is stored before the 5
+            lShowModeResultsAction.miField48 = 5;
         }
         else
         {
-            lAction.miField4C = static_cast<s32>(
+            lShowModeResultsAction.miField4C = static_cast<s32>(
                 static_cast<s8>(mpProgressionManager->GetProgressionRank()));
-            lAction.miField48 = lAction.miField4C - 1;
+            lShowModeResultsAction.miField48 = lShowModeResultsAction.miField4C - 1;
         }
         mpProgressionManager->ClearRankUpCache();
     }
@@ -2621,50 +2601,42 @@ void ModeManager::ShowModeResults(
     {
         if (mpProgressionManager->PlayerHasFinishedLastRank())
         {
-            lAction.mu8FieldDB = 1;    // record+0xDB
-            lAction.miField48  = 0;    // record+0x48
-            lAction.mu8FieldDA = 0;    // record+0xDA  (overwrites the first-win byte above)
+            lShowModeResultsAction.mu8FieldDB = 1;    // record+0xDB
+            lShowModeResultsAction.miField48  = 0;    // record+0x48
+            lShowModeResultsAction.mu8FieldDA = 0;    // record+0xDA  (overwrites the first-win byte above)
         }
         else
         {
             // Console `extsb r11, r3` -- the rank is sign-extended from a byte before the store.
-            lAction.miField48 = static_cast<s32>(
+            lShowModeResultsAction.miField48 = static_cast<s32>(
                 static_cast<s8>(mpProgressionManager->GetProgressionRank()));   // record+0x48
         }
 
-        lAction.mu8FieldDC   = 0;    // record+0xDC
-        lAction.mNewlyUnlockedCarID = 0;
-        lAction.maPadDD[0]   = 0;    // record+0xDD
-        lAction.mu64Field40  = 0;    // record+0x40
-        lAction.mbHasField40 = 0;    // record+0xDE
-        lAction.miField4C    = -1;   // record+0x4C
+        lShowModeResultsAction.mu8FieldDC   = 0;    // record+0xDC
+        lShowModeResultsAction.mNewlyUnlockedCarID = 0;
+        lShowModeResultsAction.maPadDD[0]   = 0;    // record+0xDD
+        lShowModeResultsAction.mu64Field40  = 0;    // record+0x40
+        lShowModeResultsAction.mbHasField40 = 0;    // record+0xDE
+        lShowModeResultsAction.miField4C    = -1;   // record+0x4C
     }
 
     // ---- post the record -----------------------------------------------------------------------------
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                GameStateModuleIO::E_ACTION_SHOW_MODE_RESULTS,
-                                static_cast<s32>(sizeof(GameStateModuleIO::ShowModeResultsAction)));
+    lpGameActionQueue->AddGameAction(lShowModeResultsAction);
 
     // ---- the two follow-on actions -------------------------------------------------------------------
-    if (lAction.mu8FieldE5 != 0)   // record+0xE5, raised above
+    if (lShowModeResultsAction.mu8FieldE5 != 0)   // record+0xE5, raised above
     {
         // Console re-reads the MODE TYPE out of the record (`lwz r11, var_180`) and skips this post
         // for the showtime pair.
-        const bool lbShowtime = (lAction.meGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME) ||
-                                (lAction.meGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
-        if (!lbShowtime)
+        if (!GameStateModuleIO::IsShowtimeGameMode(lShowModeResultsAction.meGameModeType))
         {
-            // 48 bytes, all zero except an s32 2 at +0x00 and an explicit zero byte at +0x2C. The
-            // tree posts the same id/size from the junkyard exit with 1 at +0x00
-            // (BrnCarSelectManager.cpp:1153) -- see E_ACTION_SET_PLAYER_CAR_DRIVER.
-            u8 lacSetPlayerCarDriver[48];
-            std::memset(lacSetPlayerCarDriver, 0, sizeof(lacSetPlayerCarDriver));
-            const s32 liDriverSelector = 2;
-            std::memcpy(lacSetPlayerCarDriver + 0x00, &liDriverSelector, sizeof(liDriverSelector));
-            lacSetPlayerCarDriver[0x2C] = 0;
-            lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(lacSetPlayerCarDriver),
-                GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER, 48);
+            // DWARF lSetPlayerCarDriverAction (BrnModeManager.cpp:3276), posted through AddGameAction
+            // (action 7, 48 bytes): the car control selector 2 at +0x00 and the drive-thru byte at
+            // +0x2C; the rest of the record is never written (ARTIST stores only those two).
+            GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
+            lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_AI_MODULE;   // `li r11,2` / `stw`
+            lSetPlayerCarDriverAction.mbIsDriveThru = false;
+            lpGameActionQueue->AddGameAction(lSetPlayerCarDriverAction);
         }
     }
 
@@ -2956,9 +2928,7 @@ void ModeManager::StartModeIntro(GameStateModuleIO::GameActionQueue* lpGameActio
         GameStateModuleIO::SetInModeStartRegionAction lStartRegionAction;
         lStartRegionAction.mbInModeStartRegion   = false;   // first (PS3 0x205958 and ARTIST store order)
         lStartRegionAction.mCurrentLandmarkIndex = K_INVALID_LANDMARK;
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStartRegionAction),
-                                    GameStateModuleIO::E_ACTION_SET_IN_MODE_START_REGION,
-                                    sizeof(lStartRegionAction));   // X360 li r5,0x2C; li r6,4
+        lpGameActionQueue->AddGameAction(lStartRegionAction);   // X360 li r5,0x2C; li r6,4
     }
 
     // ---- drive the mode state machine into the intro state ------------------------------------
@@ -3058,9 +3028,7 @@ void ModeManager::StartModeIntro(GameStateModuleIO::GameActionQueue* lpGameActio
     lIntroAction.mfDurationSeconds = mpCurrentGameMode->GetIntroDurationSeconds();
     lIntroAction.mbDoIntro         = (lIntroAction.mfDurationSeconds <= 0.0f) ? false : true;   // two stores, false first (0x823432C4/D0)
 
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lIntroAction),
-                                GameStateModuleIO::E_ACTION_START_MODE_INTRO,
-                                sizeof(lIntroAction));   // X360 li r5,0x1D (29); li r6,0x25C (604)
+    lpGameActionQueue->AddGameAction(lIntroAction);   // X360 li r5,0x1D (29); li r6,0x25C (604)
 
     // ---- the online-stunt-family training tip -------------------------------------------------
     // X360 @0x823432E8..0x82343330. Tested in THIS order: 14, then 12, then 17 -- the three slots
@@ -3077,9 +3045,7 @@ void ModeManager::StartModeIntro(GameStateModuleIO::GameActionQueue* lpGameActio
         GameStateModuleIO::RequestGameTrainingAction lTrainingAction;
         lTrainingAction.meTrainingType =
             static_cast<BrnProgression::ETrainingType>(77);
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTrainingAction),
-                                    GameStateModuleIO::E_ACTION_REQUEST_GAME_TRAINING,
-                                    sizeof(lTrainingAction));   // X360 li r5,0x95 (149); li r6,4
+        lpGameActionQueue->AddGameAction(lTrainingAction);   // X360 li r5,0x95 (149); li r6,4
     }
 }
 
@@ -3106,9 +3072,7 @@ void ModeManager::StopModeIntro(GameStateModuleIO::GameActionQueue* lpGameAction
     lAction.mbMovingBetweenLobbyModes =
         GameStateModuleIO::IsOnlineFreeBurnLobby(lAction.meGameMode) && mbFinishedOnlineLobbyMode;
 
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                GameStateModuleIO::E_ACTION_STOP_MODE_INTRO,
-                                sizeof(lAction));   // X360 li r5,0x1E (30); li r6,8
+    lpGameActionQueue->AddGameAction(lAction);   // X360 li r5,0x1E (30); li r6,8
 }
 
 // ============================================================================
@@ -3148,9 +3112,7 @@ void ModeManager::StartPlayingMode(GameStateModuleIO::GameActionQueue* lpGameAct
         lAction.mDestinationLandmarkID = maLandmarkCgsIDs[luNextPlayerLandmarkIndex];
     }
 
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                GameStateModuleIO::E_ACTION_START_PLAYING_MODE,
-                                sizeof(lAction));   // X360 li r5,0x22 (34); li r6,0x10 (16)
+    lpGameActionQueue->AddGameAction(lAction);   // X360 li r5,0x22 (34); li r6,0x10 (16)
 
     // X360 @0x82343410..0x8234342C, AFTER the post: `stbx r27(=0), r31, 0x950C` and
     // `stfsx flt_82001CC0, r31, 0x9514`. IMAGE-CITED: image.bin offset 0x1CC0 == 00 00 00 00,
@@ -5161,8 +5123,7 @@ void ModeManager::SendGameResultsToNetwork(GameStateModuleIO::GameActionQueue* l
     // ARTIST constructs the Time members before assigning the score results.
     GameStateModuleIO::OnlineGameResults lResults;
     lResults = mScoringSystem.mOnlineGameResults;
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResults),
-        GameStateModuleIO::E_ACTION_ONLINE_GAME_RESULT, static_cast<s32>(sizeof(lResults)));
+    lpGameActionQueue->AddGameAction(lResults);
 }
 
 // ================================================================================================
@@ -5595,22 +5556,7 @@ namespace
 // header types the moment header_request #2 lands.
 // ============================================================================================
 
-// DWARF BrnGameActions.h:2275 -- RaceCarReachedCheckpointAction. Field order + offsets
-// independently re-derived from the X360 stack frame at 0x823421D0..0x82342200:
-//   sp+0x80  stw  activeRaceCarIndex              -> +0   meActiveRaceCarIndex
-//   sp+0x84  stw  globalRaceCarIndex              -> +4   meGlobalRaceCarIndex
-//   sp+0x88  stw  mauNextLandmark[global]         -> +8   miCheckPointIndex
-//   sp+0x8C  sth  mauLandmarkSectionIndices[next] -> +12  muNextCheckpointAISectionIndex
-//   sp+0x8E  stb  (global == mePlayerGlobalRaceCarIndex) -> +14 mbIsLocalPlayer
-// posted as {ptr, type 113, size 16}.
-struct RaceCarReachedCheckpointActionRecord
-{
-    ::EActiveRaceCarIndex meActiveRaceCarIndex;             // +0
-    ::EGlobalRaceCarIndex meGlobalRaceCarIndex;             // +4
-    s32                   miCheckPointIndex;                // +8
-    u16                   muNextCheckpointAISectionIndex;   // +12
-    bool                  mbIsLocalPlayer;                  // +14
-};
+
 
 // DWARF BrnGameActions.h:2293 -- RaceCarReachedFinishAction. X360 frame at 0x823425E4 / 0x82342628:
 //   sp+0x60  stw  GetGlobalRaceCarIndex(active) -> +0  meGlobalRaceCarIndex
@@ -5624,8 +5570,7 @@ struct RaceCarReachedFinishActionRecord
 
 // The two wire sizes, pinned against the `li r6,<size>` immediates the console hands AddEvent.
 // These are the ONLY hard size facts in this partfile; everything else is by named member.
-CGS_STATIC_ASSERT((sizeof(RaceCarReachedCheckpointActionRecord) == 16),
-              "RaceCarReachedCheckpointAction wire size (X360 li r6,0x10 @0x823422AC)");
+
 CGS_STATIC_ASSERT((sizeof(RaceCarReachedFinishActionRecord) == 8),
               "RaceCarReachedFinishAction wire size (X360 li r6,8 @0x823426A4)");
 
@@ -5633,9 +5578,10 @@ CGS_STATIC_ASSERT((sizeof(RaceCarReachedFinishActionRecord) == 8),
 // (it carries no payload at all; the id IS the message). That is why the console posts it with
 // size 1 from a stack slot it never writes: `addi r4, r1, 0x130+var_E0` @0x823422E8 with NO
 // preceding store to sp+0x50. The single byte on the wire is empty-struct padding, not a value
-// -- reproduced below as an explicitly-zeroed one-byte local, the same way
+// -- reproduced below as a one-byte local that is likewise never written (no zeroing store:
+// the X360 has none between 0x823422D8 and the AddEvent at 0x823422F0), the same way
 // GameStateModule::RequestUnpause reproduces its own uninitialised 1-byte post
-// (BrnGameStateModule.cpp:1133). NOT a console bug, and NOT a placeholder zero.
+// (BrnGameStateModule.cpp:1133). NOT a placeholder zero.
 
 } // anonymous namespace
 
@@ -5724,7 +5670,7 @@ void ModeManager::TransmitAndIncrementCheckPointsReached(GameStateModuleIO::Game
         const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCarOutput =
             mpGameStateModule->GetLastGlobalRaceCarInterface();
 
-        RaceCarReachedCheckpointActionRecord lReachedCheckpointAction;
+        GameStateModuleIO::RaceCarReachedCheckpointAction lReachedCheckpointAction;
 
         // X360 `*(4 * (global + 525) + iface)` == the interface's maeActiveRaceCarIndices[global].
         // [!] HEADER FLAG REFUTED (BrnModeManager.h:374-377 says "the interface names only the
@@ -5770,10 +5716,7 @@ void ModeManager::TransmitAndIncrementCheckPointsReached(GameStateModuleIO::Game
             lReachedCheckpointAction.muNextCheckpointAISectionIndex = 0;   // X360 `sth r20(=0), var_A4`
         }
 
-        lpGameActionQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lReachedCheckpointAction),
-            GameStateModuleIO::E_ACTION_RACE_CAR_REACHED_CHECKPOINT,
-            static_cast<s32>(sizeof(RaceCarReachedCheckpointActionRecord)));
+        lpGameActionQueue->AddGameAction(lReachedCheckpointAction);
 
         // The player one checkpoint from the finish: the GUI's "last checkpoint" ping. The
         // console's payload is the EMPTY PlayerReachedPenultimateCheckpointAction -- see the
@@ -5782,9 +5725,12 @@ void ModeManager::TransmitAndIncrementCheckPointsReached(GameStateModuleIO::Game
         {
             if (CountCheckpointsRemaining(leGlobalRaceCarIndex) == 1)
             {
-                u8 lacPenultimateCheckpoint[1] = { 0 };
+                // Cast cited: DWARF's lPenultimateCheckpointAction (PlayerReachedPenultimateCheckpointAction, an empty
+                // action) is not declared by BrnGameActions.h (header lead), so the never-written byte is a u8 posted
+                // through the raw queue: ARTIST 0x823422E0..0x823422F0 `li r6,1 / li r5,0x73 / addi r4,r1,0x50`.
+                u8 lPenultimateCheckpointAction[1];
                 lpGameActionQueue->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(lacPenultimateCheckpoint),
+                    reinterpret_cast<const CgsModule::Event*>(lPenultimateCheckpointAction),
                     GameStateModuleIO::E_ACTION_PLAYER_REACHED_PENULTIMATE_CHECKPOINT,
                     1);
             }
@@ -7547,11 +7493,10 @@ ModeManager::PreWorldUpdate(GameStateModuleIO::OutputBuffer*              lpOutp
         // Latch 2: the TellGuiToShowOnlineFinalStandings latch (+0x94F8) posts action 38 --
         // E_ACTION_FINISHED_MODE_RESULTS, size 1 -- and clears itself. The console passes an
         // UNINITIALISED one-byte stack local (`addi r4, r1, var_B0`, no preceding store): the action
-        // carries no payload. Modelled as an explicit zero byte, the same shape
-        // BrnGameStateModule.cpp:1133 uses for KI_ACTION_UNPAUSE.
+        // carries no payload. Modelled as the same never-written byte (no zeroing store).
         if (mbOnlineFinalStandingsShown)
         {
-            u8 lacFinishedModeResults[1] = { 0 };
+            u8 lacFinishedModeResults[1];
             lpGameActionQueue->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(lacFinishedModeResults),
                 GameStateModuleIO::E_ACTION_FINISHED_MODE_RESULTS, 1);
