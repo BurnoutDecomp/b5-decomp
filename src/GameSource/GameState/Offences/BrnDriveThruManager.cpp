@@ -919,19 +919,18 @@ void DriveThruManager::SetPlayerCarDriver(GameStateModuleIO::GameActionQueue* lp
     // span as maDriveThruBoxRegion[36] (it does not include BrnRegion.h), so the copy goes through the box's real
     // type, the way ProgressionManager::OnEventFinishUpdateProfile reaches its DerivedCarArray member.
     GameStateModuleIO::SetPlayerCarDriverAction lDrivePlayerAction;
-    f32 lfTimestepMultiplier;
+    // Each arm stores its selector and calls SetTimestepMultiplier(1.0 / KF_DRIVE_THRU_SLO_MO) itself (no multiplier
+    // temporary); the XDK tail-merges the two calls into ARTIST's single bl @0x823867F0.
     if (lbPlayerDriving)
     {
-        lfTimestepMultiplier = 1.0f;
         lDrivePlayerAction.meCarControl = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
+        lpTimerRequestInterface->GetSimTimerRequests()->SetTimestepMultiplier(1.0f);
     }
     else
     {
-        lfTimestepMultiplier = KF_DRIVE_THRU_SLO_MO;
         lDrivePlayerAction.meCarControl = BrnWorld::E_CAR_CONTROL_AI_MODULE;
+        lpTimerRequestInterface->GetSimTimerRequests()->SetTimestepMultiplier(KF_DRIVE_THRU_SLO_MO);
     }
-
-    lpTimerRequestInterface->GetSimTimerRequests()->SetTimestepMultiplier(lfTimestepMultiplier);
 
     lDrivePlayerAction.mbIsDriveThru = true;
     // ARTIST 0x823867F8..0x82386818: the BoxRegion struct copy into the action's mDriveThruBoxRegion span.

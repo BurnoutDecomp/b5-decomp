@@ -476,27 +476,35 @@ s32 OnlineFlybyManager::GetNewRivalryStat(FlybyManager::RivalRating* lpRating,
         GetLiveRevengeRelationship(lpRating->mPlayerID);
     CGS_ASSERT_AT(lpRelationship, "lpRelationship", CGS_ARTIST_FILE, 1073);
 
-    // DWARF local lpCommonRelationship: the local player's block for the positive style, else the rival's
-    // (ARTIST 0x823584D4..0x823584E0 tests the style word directly).
-    const BrnNetwork::CommonRelationshipStats* lpCommonRelationship =
-        (leStyle == E_MESSAGE_STYLE_POSITIVE) ? &lpRelationship->GetOverallStats()->mPlayerStats
-                                              : &lpRelationship->GetOverallStats()->mRivalStats;
-
+    // ARTIST tests the stat type against 0 and 2 (0x823584C4..0x823584D0: the two arms that do not read
+    // lpCommonRelationship) before it selects lpCommonRelationship (0x823584D4..0x823584E0: the style word is tested
+    // directly), then tests 1 and 3 (0x823584E4..0x823584F0): two compare chains, never a jump table.
     switch (leStatType)
     {
     case E_NEW_RIVALRY_CURRENT_STATUS:
         return (leStyle == E_MESSAGE_STYLE_POSITIVE) ? lpRelationship->GetCurrentScoreForLocalPlayer()
                                                      : lpRelationship->GetCurrentScoreForRival();
-    case E_NEW_RIVALRY_SCORE_SETTLED:
-        return lpCommonRelationship->miScoresSettled;
     case E_NEW_RIVALRY_EVENTS:
         return lpRelationship->GetTotalEvents();
+    default:
+        break;
+    }
+
+    // DWARF local lpCommonRelationship: the local player's block for the positive style, else the rival's.
+    const BrnNetwork::CommonRelationshipStats* lpCommonRelationship =
+        (leStyle == E_MESSAGE_STYLE_POSITIVE) ? &lpRelationship->GetOverallStats()->mPlayerStats
+                                              : &lpRelationship->GetOverallStats()->mRivalStats;
+    switch (leStatType)
+    {
+    case E_NEW_RIVALRY_SCORE_SETTLED:
+        return lpCommonRelationship->miScoresSettled;
     case E_NEW_RIVALRY_LONGEST_STREAK:
         return lpCommonRelationship->miLongestStreak;
     default:
-        CGS_FAIL_AT("Unknow stat type", CGS_ARTIST_FILE, 1130);
-        return 0;
+        break;
     }
+    CGS_FAIL_AT("Unknow stat type", CGS_ARTIST_FILE, 1130);
+    return 0;
 }
 
 // ---------------------------------------------------------------------------

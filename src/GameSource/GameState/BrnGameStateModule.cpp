@@ -716,7 +716,7 @@ bool GameStateModule::Release(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
 {
     mbIsUpdating = true;
     lpOutputBuffer->LockForWrite();
-    bool lbReleased = false;
+    bool lbReturnValue = false;
     switch (meReleaseStage)
     {
     case E_RELEASESTAGE_START:
@@ -777,7 +777,7 @@ bool GameStateModule::Release(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
         if (!CgsModule::ModuleSingleBuffered::Release()) break;
         // fall through
     case E_RELEASESTAGE_DONE:
-        lbReleased = true;
+        lbReturnValue = true;
         mDriveThruManager.maDriveThroughClosed.UnSetAll();
         meReleaseStage = E_RELEASESTAGE_MANAGER;
         mePrepareStage = E_PREPARESTAGE_START;
@@ -790,7 +790,7 @@ bool GameStateModule::Release(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
     }
     lpOutputBuffer->UnlockForWrite();
     mbIsUpdating = false;
-    return lbReleased;
+    return lbReturnValue;
 }
 
 // ----------------------------------------------------------------------------
