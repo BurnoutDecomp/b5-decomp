@@ -1282,7 +1282,7 @@ void ProgressionManager::OnLoadProfile()
     const s8 li8SavedRank = mProfile.GetCurrentProgressionRank();
     mbPlayerMedalsUpdateRequired         = true;
     mbPlayerJustWonATrophyUpdateRequired = false;
-    mbUpdateRivalsRequested              = true;
+    RequestUpdateRivals();                                      // DWARF inline (BrnProgressionManager.h:407)
     mi8ProgressionRank                   = li8SavedRank;
     if (li8SavedRank < 0)
     {
@@ -1290,8 +1290,7 @@ void ProgressionManager::OnLoadProfile()
     }
 
     mbDriveThrusDirty   = true;
-    mbHasJustRankedUp   = false;
-    mNewlyUnlockedCarID = 0;
+    ClearRankUpCache();                                         // DWARF inline (BrnProgressionManager.h:586)
     miMaxCarCount       = mpVehicleList->GetSelectableVehicleCount()      // +0x3408
                             - mpVehicleList->GetSponsorVehicleCount();    // +0x340C
 

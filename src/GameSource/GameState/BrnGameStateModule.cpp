@@ -3414,167 +3414,112 @@ const f32 KF_SHOWTIME_INTRO_RETRY_SECONDS = 9.99999975e-06f;
 // meGameModeType, mi8MedalAchieved, mbEventUnlocked and mbSpecificCarEventValid and leaves
 // +0x1C alone -- so the console ships whatever was on its stack there, and the GUI's
 // GuiEventJunctionInfo::mi8Difficulty reads uninitialised memory on every junction arrival. The
-// record here is VALUE-INITIALISED, so this build sends a stable 0 instead of stack garbage.
-// That is a divergence and it is stated rather than hidden; it cannot be "fixed" into the right
-// value because the console never computed one.
+// record here is left uninitialised exactly as the console leaves it (no store to +0x1C on the event
+// post, and the departure post leaves +0x10, +0x20 and +0x21 alone too); it cannot be "fixed" into
+// the right value because the console never computed one.
 //
-// TWO ARMS ARE PARKED, both marked [PARKED] at their sites with the console's own body:
-//   * the DISCOVERY arm (0x823905C8..0x823907E8) -- ProfileEvent flag bit 0, action 55,
-//     Profile::AddGameModeTypeToDiscovered, CheckForAllEventsOfATypeFound /
-//     CheckForAllEventsBeingFound. Parked by the wave brief.
-//   * the TRAINING-TIP arm (0x82390B18..0x82390D5C) -- the three-way DISCOVERS_EVENT /
-//     CORRECT_CAR / WRONG_CAR tip choice.
-// Neither parked arm posts an action the mounted GUI consumes; the action-201 post, which does,
-// is complete.
+// ONE ARM IS PARKED, marked [PARKED] at its site with the console's own body:
+//   * the TRAINING-TIP arm (0x82390B18..0x82390D4C) -- the three-way DISCOVERS_EVENT (8) /
+//     CORRECT_CAR (0x18) / WRONG_CAR (0x19) tip choice through TrainingManager::RequestTip, gated by
+//     `lbJunctionChanged || TrainingManager+0x17` (the private mbVoiceoverFinishedLastFrame).
+// It posts no action the mounted GUI consumes; the action-201 post, which does, is complete. The
+// discovery arm (0x82390684..0x823907E8) is landed above.
+// ARTIST asserts and tests neither argument and falls through every assert (:6925, :6929, :6941,
+// :6944, :7002, :7005, :7048, :7051, :7054, :7127), so no [GUARD] early return is kept.
 // ============================================================================================
 void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         const GameStateModuleIO::PreWorldInputBuffer* lpInput,
         GameStateModuleIO::OutputBuffer*             lpOutput)
 {
-    if (lpInput == 0 || lpOutput == 0)
-    {
-        return;   // [GUARD] -- the console takes both non-null from PreWorldUpdate.
-    }
-
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface& lrInterface =
-        mLastActiveRaceCarInterface;
-
-    // @0x82390440-ish: the interface's own bounds assert, fired on ITS index word (+10328) with
-    // the interface header's file/line -- BrnRaceCarEntityModuleOutputInterface.h:967.
-    CGS_ASSERT_AT(lrInterface.GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 967);
-
-    // `v12 = (idx != -1) ? mbIsPlayerCarActive : 0; if (!v12) return;` -- the whole body is
-    // behind a live player car.
-    const bool lbPlayerCarActive =
-        (lrInterface.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-        lrInterface.IsPlayerCarActive();
-    if (!lbPlayerCarActive)
+    // ARTIST 0x82390418..0x82390490 asserts and tests nothing on either argument: no entry guard.
+    // The interface's own bounds assert (h:967) and the -1 sentinel test, then the live-car gate.
+    if (!mLastActiveRaceCarInterface.IsPlayerCarActive())
     {
         return;
     }
 
-    // `GetMemor(this + 43920, ...)` @0x8239055C -- 43920 == mTriggerQueryManager (this+42320)
+    // `GetMemor(this + 43920, ...)` @0x82390498 -- 43920 == mTriggerQueryManager (this+42320)
     // + 0x640, i.e. the inlined TriggerQueryManager::GetTrafficData().
     const BrnTraffic::TrafficData* lpTrafficData = mTriggerQueryManager.GetTrafficData();
     CGS_ASSERT_AT(lpTrafficData != 0, "lpTrafficData", CGS_ARTIST_FILE, 6925);                              // :6925
-    if (lpTrafficData == 0)
-    {
-        return;   // [GUARD] -- the console dereferences it below; see the file banner.
-    }
 
-    CGS_ASSERT_AT(lrInterface.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-               "Player car index hasn't been set", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 980);    // interface header :980
+    // 0x823904D0..0x82390530: the interface's index assert (h:980), the state lookup, and the :6929 assert;
+    // ARTIST falls through all three (no early exit).
     const BrnPhysics::Vehicle::RaceCarState* lpPlayerRaceCarState =
-        lrInterface.GetRaceCarState(lrInterface.GetPlayerActiveRaceCarIndex());
-    CGS_ASSERT(lpPlayerRaceCarState != 0, "lpPlayerRaceCarState");                // :6929
-    if (lpPlayerRaceCarState == 0)
-    {
-        return;   // [GUARD]
-    }
+        mLastActiveRaceCarInterface.GetRaceCarState(mLastActiveRaceCarInterface.GetPlayerActiveRaceCarIndex());
+    CGS_ASSERT_AT(lpPlayerRaceCarState != 0, "lpPlayerRaceCarState", CGS_ARTIST_FILE, 6929);                // :6929
 
-    // ---- 1) the "which event is this" pre-pass ---------------------------------------------
-    // mbSpecificCarEventValid: the junction's event demands a specific car AND the player is in
-    // it (`*&v22 = *(lpRaceEvent + 16)` == mSpecialEventCarId, compared against
-    // GetOriginalCarId(mCurrentCarId) -- @0x82390618-ish).
-    bool lbSpecificCarEventValid = false;
+    // 0x8239043C: the false is stored in the prologue; 0x82390680 stores the 0/1 it computes below.
+    bool lbPlayerIsInCorrectCarForSpecialEvent = false;
 
+    // ---- 1) the discovery pre-pass ------------------------------------------------------------
     if (mTriggerQueryManager.IsPlayerInTrafficLightRegion())
     {
         const LightTriggerId lLightTriggerId = mTriggerQueryManager.GetPlayerCurrentTrafficLightId();
         const BrnTraffic::JunctionLogicBox* lpJunctionLogicBox =
             lpTrafficData->GetJunctionLogicBoxForTrafficLight(lLightTriggerId);
-        CGS_ASSERT(lpJunctionLogicBox != 0, "lpJunctionLogicBox");                // :6941
+        CGS_ASSERT_AT(lpJunctionLogicBox != 0, "lpJunctionLogicBox", CGS_ARTIST_FILE, 6941);                // :6941
 
-        if (lpJunctionLogicBox != 0)   // [GUARD]
+        // 0x823905CC..0x82390630: the inlined junction scan (ProgressionData::FindOfflineEvent, DWARF call list)
+        // and the :6944 assert, which ARTIST falls through.
+        const BrnProgression::RaceEventData* lpRaceEvent =
+            mProgressionManager.GetProgressionData()->FindOfflineEvent(lpJunctionLogicBox->GetEventJunctionID());
+        CGS_ASSERT_AT(lpRaceEvent != 0, "lpRaceEvent", CGS_ARTIST_FILE, 6944);                              // :6944
+
+        // 0x8239064C..0x82390680: `ld r31, 0x10(r28)` then the original-car comparison.
+        const CgsID lSpecialEventCarID = lpRaceEvent->GetSpecialEventCarId();
+        lbPlayerIsInCorrectCarForSpecialEvent =
+            (lSpecialEventCarID != 0) &&
+            (GetOriginalCarId(mCurrentCarId) == lSpecialEventCarID);
+
+        // THE DISCOVERY ARM (0x82390684..0x823907E8). The gate is the console's:
+        // `!mbJunctionNewlyDiscovered && !mpCurrentGameMode && !IsOnlineGameMode()`.
+        // E_FLAG_DISCOVERED (bit 0) is what OnEventFinishUpdateProfile @0x823A0040 asserts on before it
+        // writes the win flags (BrnProgressionManager.cpp:1672).
+        if (!mbJunctionNewlyDiscovered &&
+            mModeManager.GetCurrentGameMode() == 0 &&
+            !IsOnlineGameMode())
         {
-            const u32 luEventJunctionID = lpJunctionLogicBox->GetEventJunctionID();
-            const BrnProgression::ProgressionData* lpProgressionData =
-                mProgressionManager.GetProgressionData();
-            const BrnProgression::EventJunction* lpEventJunction =
-                FindEventJunctionById(lpProgressionData, luEventJunctionID);
-            const BrnProgression::RaceEventData* lpRaceEvent =
-                (lpEventJunction != 0) ? lpEventJunction->GetOfflineEvent() : 0;
-            CGS_ASSERT(lpRaceEvent != 0, "lpRaceEvent");                          // :6944
+            // @0x823906B0..0x8239071C: the open-coded scan of maEvents for the junction id (Profile::FindEvent,
+            // DWARF BrnProfile.h:713), its id re-read from the box, then the ":6957 lpProfileEvent" assert.
+            BrnProgression::ProfileEvent* lpProfileEvent =
+                mProgressionManager.GetProfile()->FindEvent(lpJunctionLogicBox->GetEventJunctionID());
+            CGS_ASSERT_AT(lpProfileEvent != 0, "lpProfileEvent", CGS_ARTIST_FILE, 6957);                 // :6957
 
-            if (lpRaceEvent != 0)   // [GUARD]
-            {
-                const CgsID lSpecialEventCarId = lpRaceEvent->GetSpecialEventCarId();
-                lbSpecificCarEventValid =
-                    (lSpecialEventCarId != 0) &&
-                    (GetOriginalCarId(mCurrentCarId) == lSpecialEventCarId);
-            }
-
-            // ⭐ THE DISCOVERY ARM (0x823905C8..0x823907E8) -- LANDED 2026-08-27 (D1
-            // profile-event-list wave). It was parked on two things, and both are now gone: the
-            // ProfileEvent flag-bit mutator this tree did not model (ProfileEvent::EnableFlags,
-            // DWARF BrnProfile.h:328, now bodied in BrnProfile.cpp) and the fact that the profile
-            // held NO event records at all, so the ":6957 lpProfileEvent" assert would have fired
-            // on every single junction arrival. ProgressionManager::UnlockToProgressionRank
-            // @0x8239DDE8 now populates the table at boot, so the lookup below finds its record.
-            //
-            // WHY THIS ARM IS LOAD-BEARING AND NOT COSMETIC: E_FLAG_DISCOVERED (bit 0) is what
-            // ProgressionManager::OnEventFinishUpdateProfile @0x823A0040 asserts on before it
-            // writes the win flags ("lpEvent->IsFlagSet( ProfileEvent::E_FLAG_DISCOVERED )",
-            // BrnProgressionManager.cpp:1672). Standing at the junction is what sets it, and
-            // standing at the junction is exactly how the player starts the event they then win.
-            //
-            // The gate is the console's: `!mbJunctionNewlyDiscovered && !mpCurrentGameMode &&
-            // !IsOnlineGameMode()` (@0x82390684..0x823906AC).
-            // (`lpRaceEvent != 0` is this file's standing [GUARD] class, not a new one: the
-            // console asserts it at :6944 above and then dereferences it here regardless --
-            // see the file banner's "TWO CLASSES OF NULL GUARD" note.)
-            if (lpRaceEvent != 0 &&
-                !mbJunctionNewlyDiscovered &&
-                mModeManager.GetCurrentGameMode() == 0 &&
-                !IsOnlineGameMode())
+            // `lhz r11, 4(r30) / clrlwi 31 / bne` -- already discovered, nothing to do.
+            if (!lpProfileEvent->IsFlagSet(BrnProgression::ProfileEvent::E_FLAG_DISCOVERED))
             {
                 BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
+                CGS_ASSERT_AT(lpProfile != 0, "lpProfile", CGS_ARTIST_FILE, 6962);                       // :6962
 
-                // @0x823906B0..0x8239071C: the open-coded scan of maEvents for the junction id,
-                // then the ":6957 lpProfileEvent" assert on a miss. Routed through the named
-                // finder (Profile::FindEvent, DWARF BrnProfile.h:713).
-                BrnProgression::ProfileEvent* lpProfileEvent =
-                    (lpProfile != 0) ? lpProfile->FindEvent(luEventJunctionID) : 0;
-                CGS_ASSERT_AT(lpProfileEvent != 0, "lpProfileEvent", CGS_ARTIST_FILE, 6957);                 // :6957
+                // @0x82390750..0x82390760: `lhz / ori 1 / sth`.
+                lpProfileEvent->EnableFlags(
+                    static_cast<u16>(BrnProgression::ProfileEvent::E_FLAG_DISCOVERED));
 
-                // `lhz r11, 4(r30) / clrlwi 31 / bne` -- already discovered, nothing to do.
-                if (lpProfileEvent != 0 && !lpProfileEvent->IsFlagSet(
-                        BrnProgression::ProfileEvent::E_FLAG_DISCOVERED))
-                {
-                    CGS_ASSERT(lpProfile != 0, "lpProfile");                       // :6962
+                // @0x82390764..0x82390780: the data-mode -> runtime-mode hop, including the +180972 override
+                // word (see the FLAG in the arrival arm below).
+                lpProfile->AddGameModeTypeToDiscovered(
+                    static_cast<GameStateModuleIO::EGameModeType>(
+                        mProgressionManager.GetEvent(static_cast<s32>(lpRaceEvent->GetMode()))));
 
-                    // @0x82390750..0x82390760: `lhz / ori 1 / sth`.
-                    lpProfileEvent->EnableFlags(
-                        static_cast<u16>(BrnProgression::ProfileEvent::E_FLAG_DISCOVERED));
+                // @0x82390798: the latch the action-201 record reads as mbIsNewlyDiscovered.
+                mbJunctionNewlyDiscovered = true;
 
-                    // @0x82390764..0x82390780: the SAME data-mode -> runtime-mode hop the
-                    // action-201 arm below makes, including the +180972 override word whose
-                    // retail value is the 6 sentinel (see that arm's FLAG for the full cite).
-                    lpProfile->AddGameModeTypeToDiscovered(
-                        static_cast<GameStateModuleIO::EGameModeType>(
-                            mProgressionManager.GetEvent(static_cast<s32>(lpRaceEvent->GetMode()))));
+                // @0x8239079C..0x823907AC: `li r11,0 / stb / AddEvent(queue, &byte, 0x37, 1)`.
+                // NOTE the payload byte is ZERO here -- OnEventFinishUpdateProfile's copy of
+                // the same action posts 1. Reproduced as written.
+                const u8 lu8AutoSavePayload = 0;
+                lpOutput->GetGameActionQueue()->AddEvent(
+                    reinterpret_cast<const CgsModule::Event*>(&lu8AutoSavePayload),
+                    GameStateModuleIO::E_ACTION_REQUEST_AUTOSAVE,
+                    static_cast<s32>(sizeof(lu8AutoSavePayload)));
 
-                    // @0x82390798: the latch the action-201 record reads as mbIsNewlyDiscovered
-                    // (and which the post below clears again).
-                    mbJunctionNewlyDiscovered = true;
-
-                    // @0x8239079C..0x823907AC: `li r11,0 / stb / AddEvent(queue, &byte, 0x37, 1)`.
-                    // NOTE the payload byte is ZERO here -- OnEventFinishUpdateProfile's copy of
-                    // the same action posts 1. Reproduced as written.
-                    const u8 lu8AutoSavePayload = 0;
-                    lpOutput->GetGameActionQueue()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lu8AutoSavePayload),
-                        GameStateModuleIO::E_ACTION_REQUEST_AUTOSAVE,
-                        static_cast<s32>(sizeof(lu8AutoSavePayload)));
-
-                    // Every event of this mode type found? Then every event at all? Each post its
-                    // own reward action (203 / 202); the queue is re-fetched for each call.
-                    CheckForAllEventsOfATypeFound(
-                        lpProfile, lpOutput->GetGameActionQueue(),
-                        static_cast<BrnProgression::RaceEventData::EModeType>(lpRaceEvent->GetMode()));
-                    CheckForAllEventsBeingFound(lpProfile, lpOutput->GetGameActionQueue());
-                }
+                // Every event of this mode type found? Then every event at all? Each post its
+                // own reward action (203 / 202); the queue is re-fetched for each call.
+                CheckForAllEventsOfATypeFound(
+                    lpProfile, lpOutput->GetGameActionQueue(),
+                    static_cast<BrnProgression::RaceEventData::EModeType>(lpRaceEvent->GetMode()));
+                CheckForAllEventsBeingFound(lpProfile, lpOutput->GetGameActionQueue());
             }
         }
     }
@@ -3586,51 +3531,39 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
 
     // ---- 2) the post gate -------------------------------------------------------------------
     // @0x823907F0..0x8239086C, verbatim:
-    //     show = mbJunctionNewlyDiscovered
-    //         || !lpInput->GetControllerInput()->mbAcceleratePressed   (lbz 0x12(ctrl))
+    //     popup = mbJunctionNewlyDiscovered
+    //         || !lpInput->GetControllerInput()->mbAcceleratePressed   (lbz 0x12(ctrl), no null test)
     //         || playerState->mfSpeedMPH < 40.0f                       (flt_82004D0C, image-read)
-    //         || lbSpecificCarEventValid;
-    //     if (IsPlayerInTrafficLightRegion() && (show || mbAtJunctionWithEvent)) -> arrival post
+    //         || lbPlayerIsInCorrectCarForSpecialEvent;
+    //     if (IsPlayerInTrafficLightRegion() && (popup || mbAtJunctionWithEvent)) -> arrival post
     //     else                                                                   -> departure post
-    // i.e. the banner is SUPPRESSED only while the player blasts through a junction with the
-    // throttle down in a car the event does not care about -- and never once an arrival has
-    // already been posted for the junction they are still standing in.
-    const GameStateModuleIO::ControllerInput* lpControllerInput = lpInput->GetControllerInput();
-    const bool lbShowJunctionInfo =
+    const bool lbJunctionPopupConditions =
         mbJunctionNewlyDiscovered ||
-        (lpControllerInput == 0) || !lpControllerInput->mbAcceleratePressed ||
+        !lpInput->GetControllerInput()->mbAcceleratePressed ||
         (lpPlayerRaceCarState->mfSpeedMPH < 40.0f) ||
-        lbSpecificCarEventValid;
+        lbPlayerIsInCorrectCarForSpecialEvent;
 
     if (mTriggerQueryManager.IsPlayerInTrafficLightRegion() &&
-        (lbShowJunctionInfo || mbAtJunctionWithEvent))
+        (lbJunctionPopupConditions || mbAtJunctionWithEvent))
     {
         // ---- THE ARRIVAL POST (0x82390870..0x82390DDC) --------------------------------------
         const LightTriggerId lLightTriggerId = mTriggerQueryManager.GetPlayerCurrentTrafficLightId();
         const BrnTraffic::JunctionLogicBox* lpJunctionLogicBox =
             lpTrafficData->GetJunctionLogicBoxForTrafficLight(lLightTriggerId);
-        CGS_ASSERT(lpJunctionLogicBox != 0, "lpJunctionLogicBox");                // :7002
-        if (lpJunctionLogicBox == 0)
-        {
-            return;   // [GUARD]
-        }
+        CGS_ASSERT_AT(lpJunctionLogicBox != 0, "lpJunctionLogicBox", CGS_ARTIST_FILE, 7002);                // :7002
 
-        const BrnPhysics::Vehicle::RaceCarState* lpState =
-            lrInterface.GetRaceCarState(lrInterface.GetPlayerActiveRaceCarIndex());
-        CGS_ASSERT(lpState != 0, "lpPlayerRaceCarState");                         // :7005
-        if (lpState == 0)
-        {
-            return;   // [GUARD]
-        }
+        lpPlayerRaceCarState =
+            mLastActiveRaceCarInterface.GetRaceCarState(mLastActiveRaceCarInterface.GetPlayerActiveRaceCarIndex());
+        CGS_ASSERT_AT(lpPlayerRaceCarState != 0, "lpPlayerRaceCarState", CGS_ARTIST_FILE, 7005);            // :7005
 
-        bool lbCanEnterEvent = false;
+        bool lbPlayerAllowedToStartEvent = false;
         if (mModeManager.GetCurrentGameMode() == 0)
         {
-            lbCanEnterEvent = !mTrainingManager.IsVoiceoverPlaying() &&
-                              !(lpState->mfSpeedMPH > 30.0f);
+            lbPlayerAllowedToStartEvent = !mTrainingManager.IsVoiceoverPlaying() &&
+                                          !(lpPlayerRaceCarState->mfSpeedMPH > 30.0f);   // 30.0f @0x82029F30, ARTIST 0x82390938
         }
 
-        GameStateModuleIO::JunctionInfoAction lAction = GameStateModuleIO::JunctionInfoAction();
+        GameStateModuleIO::JunctionInfoAction lAction;
 
         // The console's store ORDER matters in exactly two places: mbIsNewlyDiscovered is read
         // (`lbz r11, 0(r17)` @0x82390964) BEFORE the post clears it, and the cached box id is
@@ -3638,25 +3571,20 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         lAction.mbIsNewlyDiscovered = mbJunctionNewlyDiscovered;
         mbAtJunctionWithEvent          = true;                                    // @0x8239096C
         mLightTriggerPlayerIsAt        = lLightTriggerId;                          // @0x82390974
-        mbCanEnterEventAtJunction      = lbCanEnterEvent;                          // @0x82390984
+        mbCanEnterEventAtJunction      = lbPlayerAllowedToStartEvent;              // @0x82390984
         lAction.mbOnEntry                 = true;                                  // @0x8239098C
         lAction.mbIsAutoUnlockedChallenge = false;                                 // @0x82390990
 
-        const u32 luPreviousJunctionLogicBoxId = muJunctionIDPlayerIsAt;           // @0x82390994
+        // "The junction under the car CHANGED this frame" (@0x82390994..0x823909BC); consumed only by the
+        // training-tip arm below.
+        const bool lbJunctionChanged =
+            (muJunctionIDPlayerIsAt != lpJunctionLogicBox->GetID());
         muJunctionIDPlayerIsAt                = lpJunctionLogicBox->GetID();       // @0x82390998
         lAction.muJunctionLogicBoxId          = muJunctionIDPlayerIsAt;            // @0x823909B0
         lAction.mTrafficLightTriggerId        = lLightTriggerId;                   // @0x82390954
-        const u32 luEventJunctionID           = lpJunctionLogicBox->GetEventJunctionID();
-        lAction.muEventJunctionID             = luEventJunctionID;                 // @0x823909B8
+        lAction.muEventJunctionID             = lpJunctionLogicBox->GetEventJunctionID();   // @0x823909B8
 
-        // "The junction under the car CHANGED this frame" (@0x823909A0..0x823909BC). Consumed
-        // only by the PARKED training-tip arm below; computed here because it is the console's,
-        // and so that landing that arm needs no re-derivation.
-        const bool lbJunctionChanged =
-            (muJunctionIDPlayerIsAt != luPreviousJunctionLogicBoxId);
-        (void)lbJunctionChanged;
-
-        if (static_cast<s32>(luEventJunctionID) <= 0)                              // @0x823909C0
+        if (static_cast<s32>(lAction.muEventJunctionID) <= 0)                      // @0x823909C0
         {
             // "This traffic light is not an event junction" (@0x82390DA8..0x82390DC0).
             lAction.mbEventUnlocked  = false;
@@ -3671,19 +3599,12 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
                 mProgressionManager.GetProgressionData();
             CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData", CGS_ARTIST_FILE, 7048);               // :7048
 
-            const BrnProgression::EventJunction* lpEventJunction =
-                FindEventJunctionById(lpProgressionData, luEventJunctionID);
             const BrnProgression::RaceEventData* lpRaceEvent =
-                (lpEventJunction != 0) ? lpEventJunction->GetOfflineEvent() : 0;
-            CGS_ASSERT(lpRaceEvent != 0, "lpRaceEvent");                           // :7051
+                lpProgressionData->FindOfflineEvent(lAction.muEventJunctionID);
+            CGS_ASSERT_AT(lpRaceEvent != 0, "lpRaceEvent", CGS_ARTIST_FILE, 7051);                           // :7051
 
             BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
-            CGS_ASSERT(lpProfile != 0, "lpProfile");                               // :7054
-
-            if (lpRaceEvent == 0 || lpProfile == 0)
-            {
-                return;   // [GUARD] -- the console falls straight into the deref here.
-            }
+            CGS_ASSERT_AT(lpProfile != 0, "lpProfile", CGS_ARTIST_FILE, 7054);                               // :7054
 
             // THE DATA MODE -> RUNTIME MODE HOP. The console reads a game-type word first and
             // only falls back to the event's own mode when it holds 6:
@@ -3702,45 +3623,39 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
             // Reproduced as the sentinel path taken unconditionally, with the console expression
             // written out above so the override can be restored the moment
             // ProgressionDebugComponent is reconstructed. DELETE-WHEN that happens.
-            const s32 liDataGameType = static_cast<s32>(lpRaceEvent->GetMode());
             lAction.meGameModeType   = static_cast<GameStateModuleIO::EGameModeType>(
-                                           mProgressionManager.GetEvent(liDataGameType));
+                                           mProgressionManager.GetEvent(static_cast<s32>(lpRaceEvent->GetMode())));
 
-            const CgsID lSpecialEventCarId  = lpRaceEvent->GetSpecialEventCarId();
-            lAction.mSpecialEventCarId      = lSpecialEventCarId;                  // std @0x82390AE4
+            lAction.mSpecialEventCarId      = lpRaceEvent->GetSpecialEventCarId();  // std @0x82390AE4
             lAction.mbSpecificCarEventValid = false;                               // @0x82390ADC
             lAction.mbEventUnlocked         = true;                                // @0x82390AE8
             lAction.mi8MedalAchieved        = static_cast<s8>(
-                lpProfile->GetMedalAchievedForEventWithID(static_cast<s32>(luEventJunctionID)));
+                lpProfile->GetMedalAchievedForEventWithID(static_cast<s32>(lAction.muEventJunctionID)));
 
-            // r28 is the console's "unlocked" flag; LABEL_118 gates on it as well as on the
-            // member, which is why it is a separate local from the record field.
-            bool lbEventUnlocked = true;
-            if (lSpecialEventCarId != 0)                                           // @0x82390AF0
+            if (lAction.mSpecialEventCarId != 0)                                   // @0x82390AF0
             {
-                if (lbSpecificCarEventValid)
+                if (lbPlayerIsInCorrectCarForSpecialEvent)
                 {
                     lAction.mbSpecificCarEventValid = true;                        // @0x82390B08
                 }
                 else
                 {
-                    lbEventUnlocked         = false;
                     lAction.mbEventUnlocked = false;                               // @0x82390B14
                 }
             }
 
-            bool lbActionCanEnterEvent = false;
-            if (mbCanEnterEventAtJunction && lbEventUnlocked)
-            {
-                lbActionCanEnterEvent = !mTrainingManager.IsVoiceoverPlaying();
-            }
-            lAction.mbCanEnterEvent = lbActionCanEnterEvent;
+            // PARKED, the TRAINING-TIP arm (0x82390B18..0x82390D4C). Its gate is
+            // `lbJunctionChanged || TrainingManager+0x17` (@0x82390B18..0x82390B34), and +0x17 is the private
+            // mbVoiceoverFinishedLastFrame; the arm needs BrnTrainingManager.h opened to this class. It posts no
+            // action: it latches TrainingManager::RequestTip(8 / 0x18 / 0x19) and sets the 0x19 bit on the profile.
+            (void)lbJunctionChanged;
+
+            lAction.mbCanEnterEvent = mbCanEnterEventAtJunction &&
+                                      lAction.mbEventUnlocked &&
+                                      !mTrainingManager.IsVoiceoverPlaying();
         }
 
-        lpOutput->GetGameActionQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lAction),
-            GameStateModuleIO::E_ACTION_EVENT_AT_JUNCTION_AVAILABLE,
-            static_cast<s32>(sizeof(GameStateModuleIO::JunctionInfoAction)));      // li r5,0xC9 / li r6,0x28
+        lpOutput->GetGameActionQueue()->AddGameAction(lAction);                    // li r5,0xC9 / li r6,0x28
 
         mbJunctionNewlyDiscovered = false;                                         // @0x82390DDC
 
@@ -3754,38 +3669,29 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         return;
     }
 
-    const BrnTraffic::JunctionLogicBox* lpCachedBox =
+    const BrnTraffic::JunctionLogicBox* lpJunctionLogicBox =
         lpTrafficData->GetJunctionLogicBoxForTrafficLight(mLightTriggerPlayerIsAt);
-    CGS_ASSERT(lpCachedBox != 0, "lpJunctionLogicBox");                            // :7127
-    if (lpCachedBox == 0)
-    {
-        return;   // [GUARD]
-    }
+    CGS_ASSERT_AT(lpJunctionLogicBox != 0, "lpJunctionLogicBox", CGS_ARTIST_FILE, 7127);                     // :7127
 
-    GameStateModuleIO::JunctionInfoAction lAction = GameStateModuleIO::JunctionInfoAction();
+    GameStateModuleIO::JunctionInfoAction lAction;
     lAction.mbOnEntry                 = false;                                     // @0x82390E6C
     lAction.mbIsNewlyDiscovered       = false;                                     // @0x82390E74
     lAction.mbIsAutoUnlockedChallenge = false;                                      // @0x82390E78
-    lAction.muEventJunctionID         = lpCachedBox->GetEventJunctionID();          // @0x82390E7C
+    lAction.muEventJunctionID         = lpJunctionLogicBox->GetEventJunctionID();   // @0x82390E7C
     lAction.mTrafficLightTriggerId    = mLightTriggerPlayerIsAt;                    // @0x82390E84
     lAction.meGameModeType            = GameStateModuleIO::E_MODE_OFFLINE_COUNT;    // @0x82390E8C
     lAction.mi8Difficulty             = -1;                                         // @0x82390E94
     lAction.mi8MedalAchieved          = -1;                                         // @0x82390E98
     lAction.muJunctionLogicBoxId      = muJunctionIDPlayerIsAt;                     // @0x82390EA0
     lAction.mbCanEnterEvent           = mbCanEnterEventAtJunction;                  // @0x82390EA8
-    // (mbEventUnlocked / mbSpecificCarEventValid are not stored on this path either -- the same
-    //  uninitialised-stack family as mi8Difficulty; value-initialised false here.)
+    // (mbEventUnlocked / mbSpecificCarEventValid / mSpecialEventCarId are not stored on this path either.)
 
-    lpOutput->GetGameActionQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lAction),
-        GameStateModuleIO::E_ACTION_EVENT_AT_JUNCTION_AVAILABLE,
-        static_cast<s32>(sizeof(GameStateModuleIO::JunctionInfoAction)));
+    lpOutput->GetGameActionQueue()->AddGameAction(lAction);
 
     mLightTriggerPlayerIsAt.SetInvalid();                                          // @0x82390EC4
     muJunctionIDPlayerIsAt         = 0xFFFFFFFFu;                                  // @0x82390EC8
     mbCanEnterEventAtJunction      = false;                                        // @0x82390ECC
     mbJunctionNewlyDiscovered      = false;                                        // @0x82390ED0
-
 }
 
 // ============================================================================================
@@ -4046,37 +3952,33 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     StartGameModeParams lStartGameModeParams;
 
     // `lwz r23, 0x38(r27); cmpwi r23, -1; beq -> return` @0x82396E9C.
-    const u32 luEventJunctionID = lpJunctionLogicBox->GetEventJunctionID();
-    if (luEventJunctionID == 0xFFFFFFFFu)
+    const s32 liEventJunctionID = static_cast<s32>(lpJunctionLogicBox->GetEventJunctionID());
+    if (liEventJunctionID == -1)
     {
         return;
     }
 
     // DWARF lpEventData through the header-inline ProgressionData::FindOfflineEvent (BrnProgressionData.h:427): the
     // junction scan sits open in ARTIST 0x82396EA8..0x82396EE0 (count +0x1C, base +0x18, 16-byte stride, `lwz 4(r11)`).
-    const BrnProgression::RaceEventData* lpEventData = lpProgressionData->FindOfflineEvent(luEventJunctionID);
+    const BrnProgression::RaceEventData* lpEventData = lpProgressionData->FindOfflineEvent(liEventJunctionID);
     CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 5405);                                   // :5405
 
     // Trap 1. The same +180972 override the junction check reads -- see the FLAG on it in
     // CheckIfPlayerIsAtJunctionWithAnEvent above; the sentinel path is taken here for the same
     // reason and carries the same DELETE-WHEN. (@0x82396F10..0x82396F20.)
-    const s32 liDataGameType = static_cast<s32>(lpEventData->GetMode());
-    const GameStateModuleIO::EGameModeType leGameModeType =
-        static_cast<GameStateModuleIO::EGameModeType>(mProgressionManager.GetEvent(liDataGameType));
+    const GameStateModuleIO::EGameModeType lEGameModeType =
+        static_cast<GameStateModuleIO::EGameModeType>(
+            mProgressionManager.GetEvent(static_cast<s32>(lpEventData->GetMode())));
 
     // ---- Trap 3: the special-event car gate (@0x82396F28..0x82396FAC) -----------------------
-    const CgsID lSpecialEventCarId = lpEventData->GetSpecialEventCarId();
-    if (lSpecialEventCarId != 0)
+    if (lpEventData->GetSpecialEventCarId() != 0)
     {
         const CgsID lCarId = GetOriginalCarId(mCurrentCarId);
-        if (lCarId != lSpecialEventCarId)
+        if (lpEventData->GetSpecialEventCarId() != lCarId)
         {
-            GameStateModuleIO::WrongCarForChallengeAction lWrongCar;
-            lWrongCar.mSpecialEventCarId = lSpecialEventCarId;
-            lpOutput->GetGameActionQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lWrongCar),
-                GameStateModuleIO::E_ACTION_WRONG_CAR_FOR_CHALLENGE,
-                static_cast<s32>(sizeof(GameStateModuleIO::WrongCarForChallengeAction)));
+            GameStateModuleIO::WrongCarForChallengeAction lWrongCarForChallengeAction;
+            lWrongCarForChallengeAction.mSpecialEventCarId = lpEventData->GetSpecialEventCarId();
+            lpOutput->GetGameActionQueue()->AddGameAction(lWrongCarForChallengeAction);   // li r5,0x110 / li r6,8 @0x82396F7C..0x82396F80
             return;
         }
 
@@ -4114,7 +4016,7 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     // `sub_823102F0(&frame, this + 235488)` is the inlined
     // RCEntityActiveRaceCarOutputInterface::GetPlayerPosition(); it rides v1 and consumes no GPR
     // slot, which is why Hex-Rays renders Construct with only two arguments.
-    lStartGameModeParams.Construct(leGameModeType,
+    lStartGameModeParams.Construct(lEGameModeType,
                                    mLastActiveRaceCarInterface.GetPlayerPosition(),
                                    E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
 
@@ -4122,32 +4024,29 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     lStartGameModeParams.SetBoostEarning(lpEventData->GetBoostEarning());          // lfs 0xC(event)
     lStartGameModeParams.SetTrafficLightTriggerId(
         mTriggerQueryManager.GetPlayerCurrentTrafficLightId());                    // @0x82397018
-    lStartGameModeParams.SetEventJunctionId(luEventJunctionID);                    // @0x82397024
+    lStartGameModeParams.SetEventJunctionId(liEventJunctionID);                    // @0x82397024
     lStartGameModeParams.SetEventData(lpEventData);                                // @0x82397020
     lStartGameModeParams.SetJunctionID(lpJunctionLogicBox->GetID());               // @0x82397038
 
     // `ldx r29, r25, 0x456D8` == mCurrentCarId (@0x82397034).
     const CgsID lPlayerCarID = mCurrentCarId;
-    CGS_ASSERT(lPlayerCarID != 0, "That Player Car CGSID is just wrong\n");         // :5471
+    CGS_ASSERT_STREAM_AT(lPlayerCarID != 0, "That Player Car CGSID is just wrong\n", CGS_ARTIST_FILE, 5471);   // :5471
 
     // `lwzx r3, r25, 0x456E8` == mpVehicleList, then sub_82233A28 == VehicleList::GetVehicleData
     // (CgsID) -- the committed body at SharedClasses/DataLists/VehicleList.cpp:309.
-    const BrnResource::VehicleListEntry* lpPlayerVehicleEntry =
-        (mpVehicleList != 0) ? mpVehicleList->GetVehicleData(lPlayerCarID) : 0;
-    CGS_ASSERT(lpPlayerVehicleEntry != 0, "Couldnt get the Player Car Vehicle List Entry\n");  // :5475
-    lStartGameModeParams.SetPlayerVehicleGamePlayData(lpPlayerVehicleEntry);
+    const BrnResource::VehicleListEntry* lpPlayerCarVehicleListEntry =
+        mpVehicleList->GetVehicleData(lPlayerCarID);
+    CGS_ASSERT_STREAM_AT(lpPlayerCarVehicleListEntry != 0, "Couldnt get the Player Car Vehicle List Entry\n", CGS_ARTIST_FILE, 5475);  // :5475
+    lStartGameModeParams.SetPlayerVehicleGamePlayData(lpPlayerCarVehicleListEntry);
 
     // ---- Trap 4: the rank fork (@0x823970E0..0x82397174) ------------------------------------
     f32 lfProgressionRankAsRatio;
-    s8  li8ProgressionRank;
-    if (leGameModeType == GameStateModuleIO::E_MODE_OFFLINE_RACE ||
-        leGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE    ||
-        leGameModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK ||
-        leGameModeType == GameStateModuleIO::E_MODE_MARKED_MAN)
+    s8  liProgressionRank;
+    if (mProgressionManager.DoesGameModeRankUpIndividually(lEGameModeType))
     {
         lfProgressionRankAsRatio =
-            mProgressionManager.GetProgressionRankForGameModeNormalised(leGameModeType);
-        li8ProgressionRank = mProgressionManager.GetProgressionRankForGameMode(leGameModeType);
+            mProgressionManager.GetProgressionRankForGameModeNormalised(lEGameModeType);
+        liProgressionRank = mProgressionManager.GetProgressionRankForGameMode(lEGameModeType);
     }
     else
     {
@@ -4156,44 +4055,39 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
         {
             // `sub_82369020(this + 181268)` == GetProgressionData(); `lwz r11, 0x14(r3)` ==
             // muProgressionRankCount; `addi -1 / extsb` (@0x82397150..0x82397164).
-            li8ProgressionRank = static_cast<s8>(
-                static_cast<s32>(lpProgressionData->GetProgressionRankCount()) - 1);
+            liProgressionRank = static_cast<s8>(
+                static_cast<s32>(mProgressionManager.GetProgressionData()->GetProgressionRankCount()) - 1);
         }
         else
         {
-            li8ProgressionRank = static_cast<s8>(mProgressionManager.GetProgressionRank());
+            liProgressionRank = static_cast<s8>(mProgressionManager.GetProgressionRank());
         }
     }
     lStartGameModeParams.SetProgressionRankAsRatio(lfProgressionRankAsRatio);
 
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint << "liProgressionRank: "
-                                   << static_cast<s32>(li8ProgressionRank) << "\n";
+                                   << static_cast<s32>(liProgressionRank) << "\n";
     }
 
     const BrnProgression::ProgressionRankData* lpProgressionRankData =
         lpProgressionData->GetProgressionRankData(
-            static_cast<u32>(static_cast<s32>(li8ProgressionRank)));
+            static_cast<u32>(static_cast<s32>(liProgressionRank)));
     CGS_ASSERT_AT(lpProgressionRankData != 0, "lpProgressionRankData != NULL", CGS_ARTIST_FILE, 5506);       // :5506
     lStartGameModeParams.SetProgressionRankData(lpProgressionRankData);
 
     // The SECOND EventJunction scan (@0x82397208..0x82397258) -- same key, different assert
     // string, and a different field taken off the record.
     const BrnProgression::EventJunction* lpEventJunction =
-        FindEventJunctionById(lpProgressionData, luEventJunctionID);
+        FindEventJunctionById(lpProgressionData, liEventJunctionID);
     CGS_ASSERT_AT(lpEventJunction != 0, "lpEventJunction != NULL", CGS_ARTIST_FILE, 5512);                   // :5512
-    lStartGameModeParams.SetShotGroup(
-        (lpEventJunction != 0) ? lpEventJunction->GetShotGroup() : 0);             // junction +0xC
+    lStartGameModeParams.SetShotGroup(lpEventJunction->GetShotGroup());            // junction +0xC (@0x82397258)
 
     // `addi r31, r25, 0x1020` == &mModeManager (this + 4128) -- the offset this campaign had to
     // arbitrate: it is 0x1020, NOT the old note's +46640 (which is the training manager).
-    const BrnTraffic::LightTriggerStartData* lpStartData =
-        mModeManager.GetStartDataForTrafficLight(lLightTriggerId);
-    if (lpStartData != 0)   // [GUARD] -- the console tail-calls straight into GetStartDirection
-    {
-        lStartGameModeParams.SetStartDirection(lpStartData->GetStartDirection(0));
-    }
+    lStartGameModeParams.SetStartDirection(
+        mModeManager.GetStartDataForTrafficLight(lLightTriggerId)->GetStartDirection(0));   // no null test: ARTIST 0x8239726C..0x8239727C
 
     lStartGameModeParams.SetPlayerBaseDeformation(
         lpProfile->GetPlayerBaseDeformAmount(lPlayerCarID));                       // @0x82397298
@@ -4224,8 +4118,8 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     // ✅ Leg (b) LANDED 2026-09-10: the two stores are DriveThruManager::maDriveThroughClosed (+0x8A0,
     // the std of zero) and mbDriveThroughsCloseWhenUsed (+0x94C, the stb of one) --
     // DriveThroughsCloseOnceActivatedUntilFurtherNotice(), whose inverse OnModeFinish / OnModeEnd run.
-    if (leGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE ||
-        leGameModeType == GameStateModuleIO::E_MODE_MARKED_MAN)
+    if (lEGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE ||
+        lEGameModeType == GameStateModuleIO::E_MODE_MARKED_MAN)
     {
         mDriveThruManager.DriveThroughsCloseOnceActivatedUntilFurtherNotice();
     }
