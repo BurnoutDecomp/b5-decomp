@@ -5,6 +5,7 @@
 #include "rw/math/fpu/scalar_operation.h"            // rw::math::fpu::Abs (GetSpeedRatio, DWARF)
 #include "rw/math/vpu/vector2_operation.h"
 #include "rw/math/fpu/trig.h"                        // rw::math::fpu::DegToRad (KF_STEER_AT_LOW_SPEED)
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"          // rw::math::vpu::Cos (Prepare, DWARF call list)
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h" // CgsCore::KF_MPH_TO_MPS (KF_GUESSED_MAX_SPEED)
 
 #include <cfloat>   // FLT_MAX (0x7F7FFFFF)
@@ -124,15 +125,15 @@ namespace BrnAI
 
         mbPointAheadKnown = false;                    // +2056
 
-        f32 lfT = 0.0f;
-        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+        f32 lfAngleInterp = 0.0f;
+        for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
         {
-            const f32 lfInterp = (lfT - 0.5f) * 2.0f;
-            const f32 lfAngle  = (lfInterp * lfInterp * lfInterp) * mfFanAngle;
-            const f32 lfCos    = std::cos(lfAngle);              // XMVectorCos, lane 0
-            // vcmpgefp cos >= 0 ? cos : cos ^ signbit  ==  |cos|
-            mTravelDirectionBias[liStep] = (lfCos >= 0.0f) ? lfCos : -lfCos;
-            lfT += mfReciprocalSteps;
+            f32 lfAngle = (lfAngleInterp - 0.5f) * 2.0f;
+            lfAngle = (lfAngle * lfAngle * lfAngle) * mfFanAngle;
+            // DWARF call list: VecFloat ctor, vpu::Cos (XMVectorCos @0x821F06B0), fpu::Abs<VecFloat>
+            // (vcmpgefp cos >= 0 ? cos : -cos @0x82779024..0x82779050).
+            mTravelDirectionBias[liFanIndex] = rw::math::fpu::Abs(rw::math::vpu::Cos(rw::math::vpu::VecFloat(lfAngle)));
+            lfAngleInterp += mfReciprocalSteps;
         }
     }
 

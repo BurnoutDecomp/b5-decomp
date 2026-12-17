@@ -1360,29 +1360,27 @@ namespace BrnAI
     // ==================================================================================
     bool AICar::IsExtrapolatedRouteGettingOld()
     {
-        const f32 lfDrift = vpu::Magnitude(mLastRoutePosition - mPosition);                 // lvx 0x1480 - lvx 0x1430
-        const f32 lfLimit = mbIsPlayer ? KF_RECALCULATE_ROUTE_SEPERATION_PLAYER : KF_RECALCULATE_ROUTE_SEPERATION_AI;
+        const f32 lfDistance = vpu::Magnitude(mLastRoutePosition - mPosition);                 // lvx 0x1480 - lvx 0x1430
+        const f32 lfMaxSeparation = mbIsPlayer ? KF_RECALCULATE_ROUTE_SEPERATION_PLAYER : KF_RECALCULATE_ROUTE_SEPERATION_AI;
         // `fcmpu f13, f0 ; ble 0x8276FE0C` @0x8276FDFC. ble is `bc 4,gt` -- taken whenever GT is
         // clear, which after fcmpu includes the UNORDERED result -- so only an ordered drift ABOVE
         // the limit falls through to `li r3, 1` ("old"); a NaN drift goes on to the route tests below,
-        // exactly as `lfDrift > lfLimit` reads it. (cccfeed8 had inverted this for NaN.)
-        if (lfDrift > lfLimit)
+        // exactly as `lfDistance > lfMaxSeparation` reads it. (cccfeed8 had inverted this for NaN.)
+        if (lfDistance > lfMaxSeparation)
             return true;
 
-        const Route* lpThisRoute = GetRoute();
         if (!HasRouteWithMoreThanOneNode())                                                 // 0x8276FE0C..0x8276FE64
             return true;
-        if (lpThisRoute->GetNodeCount() - miNextRouteNodeIndex < 1)                         // 0x8276FE74
+        if (GetRoute()->GetNodeCount() - miNextRouteNodeIndex < 1)                          // 0x8276FE74
             return true;
 
-        s32 liNode = miNextRouteNodeIndex + 1;                                              // 0x8276FE7C
-        if (liNode >= lpThisRoute->GetNodeCount())
-            liNode = lpThisRoute->GetNodeCount() - 1;
-        const RouteNode* lpNode = lpThisRoute->GetNode(liNode);
+        s32 liUpcomingNodeIndex = miNextRouteNodeIndex + 1;                                 // 0x8276FE7C
+        if (liUpcomingNodeIndex >= GetRoute()->GetNodeCount())
+            liUpcomingNodeIndex = GetRoute()->GetNodeCount() - 1;
+        const RouteNode* lpUpcomingNode = GetRoute()->GetNode(liUpcomingNodeIndex);
 
-        const Vector3 lNodePos(lpNode->GetX(), 0.0f, lpNode->GetY());
-        const Vector3 lToNode = lNodePos - GetPosition();                                   // vsubfp128 v0 = node - pos
-        return vpu::VecFloat(0.0f) > vpu::Dot(GetDirection(), lToNode);                    // vmsum3fp128, then vcmpgtfp. zero > dot @0x8276FF14
+        const Vector3 lDisplacement = lpUpcomingNode->GetPositionWithZeroY() - GetPosition();   // vsubfp128 v0 = node - pos
+        return vpu::Dot(GetDirection(), lDisplacement) < 0.0f;              // vmsum3fp128, then vcmpgtfp. zero > dot @0x8276FF14
     }
 
     // ==================================================================================

@@ -12,6 +12,7 @@
 #include "GameSource/World/AI/BrnAIPortal.h"
 #include "GameSource/World/AI/Route/BrnRoute.h"
 #include "GameSource/Math/BrnMathUtils.h"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (ARTIST .data 0x82F31928)
 #include "rw/math/vpu/vector3_operation.h"
 #include <cmath>
 
@@ -567,6 +568,13 @@ namespace BrnAI
         return AvoidObstacles(lpRequest, lpOutCoords);
     }
 
+    // DWARF BrnResetOnTrackManager.cpp:65/:66 (namespace BrnAI). ARTIST dynamic-initialised globals read by
+    // ProcessResetOnTrackRequest's switch: 60 and 140 mph in m/s,
+    // .data 0x8300D6EC (initialiser 0x82C692B0: lfs 0x82F31928 * lfs 0x820C4158 == 60.0f) and
+    // .data 0x8300D770 (initialiser 0x82C692D0: 0x82F31928 * lfs 0x82013FBC == 140.0f).
+    const f32 KF_JUMP_RESET_SPEED_SLOW = CgsCore::KF_MPH_TO_MPS * 60.0f;
+    const f32 KF_JUMP_RESET_SPEED_FAST = CgsCore::KF_MPH_TO_MPS * 140.0f;
+
     // ---------------------------------------------------------------------------------------------
     // ProcessResetOnTrackRequest @0x82799D38
     //
@@ -595,101 +603,82 @@ namespace BrnAI
     // with nothing to show for it -- the recovered car would be placed stationary.
     //
     void ResetOnTrackManager::ProcessResetOnTrackRequest(const AIModuleIO::ResetOnTrackRequest* lpRequest,
-                                                        AIModuleResultInterface* lpResults,
+                                                        AIModuleResultInterface* lpResultInterface,
                                                         f32 lfTime)
     {
-        CGS_ASSERT(lpRequest != 0, "lpRequest != NULL");
-        CGS_ASSERT(lpResults != 0, "lpResults != NULL");
-        if (lpRequest == 0 || lpResults == 0)
-        {
-            return;
-        }
+        ResetOnTrackCoords lResetData;
 
-        ResetOnTrackCoords lCoords;
-        lCoords.mpAISection = 0;
+        if (ComputeResetOnTrack(&lResetData, lpRequest))
         {
-            const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const ::Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lCoords.mPosition = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const ::Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lCoords.mDirection = lAggregateValue;
-        }
-
-        AIModuleIO::ResetOnTrackResult lResult;
-
-        if (ComputeResetOnTrack(&lCoords, lpRequest))
-        {
-            AICar* car = GetAICar(lpRequest->GetGlobalRaceCarIndex());
-            f32 speed = lpRequest->GetResetSpeed();
-            // ARTIST 82799D84 jump table; speed constants initialized at 82C692B0/D0.
-            const f32 slow = 60.0f * 0.44704f;
-            const f32 fast = 140.0f * 0.44704f;
-            const rw::math::vpu::VectorIntrinsic northIntrinsic = {0, 0, -1, 0}; const Vector3 north(northIntrinsic); const rw::math::vpu::VectorIntrinsic southIntrinsic = {0, 0, 1, 0}; const Vector3 south(southIntrinsic);
-            const rw::math::vpu::VectorIntrinsic eastIntrinsic = {-1, 0, 0, 0}; const Vector3 east(eastIntrinsic); const rw::math::vpu::VectorIntrinsic westIntrinsic = {1, 0, 0, 0}; const Vector3 west(westIntrinsic);
-            const rw::math::vpu::VectorIntrinsic northEastIntrinsic = {-0.707f, 0, 0.707f, 0}; const Vector3 northEast(northEastIntrinsic); const rw::math::vpu::VectorIntrinsic southWestIntrinsic = {0.707f, 0, -0.707f, 0}; const Vector3 southWest(southWestIntrinsic);
-            switch (car->meResetSpeedType)
+            AICar* lpCar = GetAICar(lpRequest->GetGlobalRaceCarIndex());
+            f32 lfResetSpeed;
+            // ARTIST 82799D84 jump table (cases 1..19, defaults to the request's own speed @0x82799E04..0x8279A098).
+            switch (lpCar->meResetSpeedType)
             {
-            case E_RESET_SPEED_TYPE_NONE: case E_RESET_SPEED_TYPE_NONE_AND_IGNORE: speed = 0; break;
-            case E_RESET_SPEED_TYPE_SLOW: speed = slow; break;
-            case E_RESET_SPEED_TYPE_FAST: speed = fast; break;
-            case E_RESET_SPEED_TYPE_SLOW_NORTH_FACE: speed = slow; lCoords.mDirection = north; break;
-            case E_RESET_SPEED_TYPE_SLOW_SOUTH_FACE: speed = slow; lCoords.mDirection = south; break;
-            case E_RESET_SPEED_TYPE_SLOW_EAST_FACE: speed = slow; lCoords.mDirection = east; break;
-            case E_RESET_SPEED_TYPE_SLOW_WEST_FACE: speed = slow; lCoords.mDirection = west; break;
+            case E_RESET_SPEED_TYPE_NONE: case E_RESET_SPEED_TYPE_NONE_AND_IGNORE: lfResetSpeed = 0; break;
+            case E_RESET_SPEED_TYPE_SLOW: lfResetSpeed = KF_JUMP_RESET_SPEED_SLOW; break;
+            case E_RESET_SPEED_TYPE_SLOW_NORTH_FACE:
+                { lfResetSpeed = KF_JUMP_RESET_SPEED_SLOW; lResetData.mDirection.Set(0.0f, 0.0f, -1.0f); } break;
+            case E_RESET_SPEED_TYPE_SLOW_SOUTH_FACE:
+                { lfResetSpeed = KF_JUMP_RESET_SPEED_SLOW; lResetData.mDirection.Set(0.0f, 0.0f, 1.0f); } break;
+            case E_RESET_SPEED_TYPE_SLOW_EAST_FACE:
+                { lfResetSpeed = KF_JUMP_RESET_SPEED_SLOW; lResetData.mDirection.Set(-1.0f, 0.0f, 0.0f); } break;
+            case E_RESET_SPEED_TYPE_SLOW_WEST_FACE:
+                { lfResetSpeed = KF_JUMP_RESET_SPEED_SLOW; lResetData.mDirection.Set(1.0f, 0.0f, 0.0f); } break;
+            case E_RESET_SPEED_TYPE_FAST: lfResetSpeed = KF_JUMP_RESET_SPEED_FAST; break;
             case E_RESET_SPEED_TYPE_SLOW_REVERSE: case E_RESET_SPEED_TYPE_REVERSE_AND_IGNORE_SLOW:
-                speed = slow; lCoords.mDirection = rw::math::vpu::Negate(lCoords.mDirection); break;
+                lfResetSpeed = KF_JUMP_RESET_SPEED_SLOW; lResetData.mDirection = -lResetData.mDirection; break;
             case E_RESET_SPEED_TYPE_STOP_REVERSE: case E_RESET_SPEED_TYPE_REVERSE_AND_IGNORE:
-                speed = 0; lCoords.mDirection = rw::math::vpu::Negate(lCoords.mDirection); break;
-            case E_RESET_SPEED_TYPE_STOP_NORTH_FACE: speed = 0; lCoords.mDirection = north; break;
-            case E_RESET_SPEED_TYPE_STOP_SOUTH_FACE: speed = 0; lCoords.mDirection = south; break;
-            case E_RESET_SPEED_TYPE_STOP_EAST_FACE: speed = 0; lCoords.mDirection = east; break;
+                lfResetSpeed = 0; lResetData.mDirection = -lResetData.mDirection; break;
+            case E_RESET_SPEED_TYPE_STOP_NORTH_FACE:
+                { lfResetSpeed = 0; lResetData.mDirection.Set(0.0f, 0.0f, -1.0f); } break;
+            case E_RESET_SPEED_TYPE_STOP_SOUTH_FACE:
+                { lfResetSpeed = 0; lResetData.mDirection.Set(0.0f, 0.0f, 1.0f); } break;
+            case E_RESET_SPEED_TYPE_STOP_EAST_FACE:
+                { lfResetSpeed = 0; lResetData.mDirection.Set(-1.0f, 0.0f, 0.0f); } break;
             case E_RESET_SPEED_TYPE_STOP_WEST_FACE: case E_RESET_SPEED_TYPE_WEST_AND_IGNORE:
-                speed = 0; lCoords.mDirection = west; break;
-            case E_RESET_SPEED_TYPE_STOP_NORTH_EAST_FACE: speed = 0; lCoords.mDirection = northEast; break;
-            case E_RESET_SPEED_TYPE_STOP_SOUTH_WEST_FACE: speed = 0; lCoords.mDirection = southWest; break;
-            default: break;
+                { lfResetSpeed = 0; lResetData.mDirection.Set(1.0f, 0.0f, 0.0f); } break;
+            case E_RESET_SPEED_TYPE_STOP_NORTH_EAST_FACE:
+                { lfResetSpeed = 0; lResetData.mDirection.Set(-0.707f, 0.0f, 0.707f); } break;   // x 0x820C8B2C, z 0x82011C14
+            case E_RESET_SPEED_TYPE_STOP_SOUTH_WEST_FACE:
+                { lfResetSpeed = 0; lResetData.mDirection.Set(0.707f, 0.0f, -0.707f); } break;   // x 0x82011C14, z 0x820C8B2C
+            default: lfResetSpeed = lpRequest->GetResetSpeed(); break;
             }
-            lResult.Construct(AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS,
-                              lpRequest->GetGlobalRaceCarIndex(),
-                              speed,
-                              lCoords.mPosition,
-                              lCoords.mDirection);
-            lpResults->GetResetOnTrackResultQueue()->AddEvent(lResult);
+            lpResultInterface->AddResetOnTrackResult(AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS,
+                                             lpRequest->GetGlobalRaceCarIndex(),
+                                             lfResetSpeed,
+                                             lResetData.mPosition,
+                                             lResetData.mDirection);
 
             if (lpRequest->GetResetType() != E_RESET_TYPE_STANDARD)
             {
-                car->mfWrongWayTime = 0.0f;
-                car->GetRoute()->meStatus = Route::E_STATUS_UNINITIALISED;
-                car->GetRoute()->miNodeCount = 0;
-                car->muBestSectionIndex = AICar::KI_INVALID_SECTION_INDEX;
-                car->muDefaultSectionIndex = AICar::KI_INVALID_SECTION_INDEX;
+                lpCar->mfWrongWayTime = 0.0f;
+                lpCar->GetRoute()->meStatus = Route::E_STATUS_UNINITIALISED;
+                lpCar->GetRoute()->miNodeCount = 0;
+                lpCar->muBestSectionIndex = AICar::KI_INVALID_SECTION_INDEX;
+                lpCar->muDefaultSectionIndex = AICar::KI_INVALID_SECTION_INDEX;
             }
 
-            RecentResetEntry lEntry;
-            lEntry.mPosition = lCoords.mPosition;
-            lEntry.mfTime    = lfTime;
-            mRecentResets.Push(&lEntry);
+            RecentResetEntry lRecentResetEntry;
+            lRecentResetEntry.mfTime    = lfTime;
+            lRecentResetEntry.mPosition = lResetData.mPosition;
+            mRecentResets.Push(&lRecentResetEntry);
         }
         else
         {
             // The console zeroes both vectors with a single `vspltisw v0, 0` and stores the
-            // request's OWN speed. The consumer reads neither vector on this arm (it calls
-            // ActiveRaceCar::GetResetCoords instead), but they are written because the console
-            // writes them -- an uninitialised 32 bytes on a queue is how a plausible-looking
-            // wrong pose gets read as data.
-            const rw::math::vpu::VectorIntrinsic zeroIntrinsic = {0.0f, 0.0f, 0.0f, 0.0f}; const Vector3 zero(zeroIntrinsic);
-            lResult.Construct(AIModuleIO::ResetOnTrackResult::E_STATE_FAILURE,
-                              lpRequest->GetGlobalRaceCarIndex(),
-                              lpRequest->GetResetSpeed(),
-                              zero, zero);
-            lpResults->GetResetOnTrackResultQueue()->AddEvent(lResult);
+            // request's OWN speed (0x82799FD0..0x8279A154).
+            lpResultInterface->AddResetOnTrackResult(AIModuleIO::ResetOnTrackResult::E_STATE_FAILURE,
+                                             lpRequest->GetGlobalRaceCarIndex(),
+                                             lpRequest->GetResetSpeed(),
+                                             rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVector3_Zero());
         }
 
         ++miResetCount;
 
-        mResetOnTrackDebugComponent.PushResetInfo(lpRequest, &lResult);
-
+        // 0x8279A164..0x8279A1C8: the first queued result (GetEvent(0): the two asserts of
+        // CgsBaseEventQueue.h:272/274 sit at 0x8279A178/0x8279A1A0).
+        mResetOnTrackDebugComponent.PushResetInfo(lpRequest, &lpResultInterface->GetResetOnTrackResultQueue()->GetEvent(0));
     }
 
     // ---------------------------------------------------------------------------------------------
