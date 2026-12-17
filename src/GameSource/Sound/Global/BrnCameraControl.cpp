@@ -1,5 +1,6 @@
 #include "GameSource/Sound/Global/BrnCameraControl.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"   // SoundLogicModule
+#include "GameSource/Sound/BrnDebugComponent.h"                        // DebugComponent::mLogCombined (the camera-state spew)
 #include "GameSource/Sound/Global/BrnFxEffect.h"                       // FxMessage_* records
 #include "GameSource/GameState/BrnGameActions.h"                       // EGameActionType (X360-pinned)
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"                // CgsSound::Io::Message<T>
@@ -163,15 +164,15 @@ void CameraControl::ProcessUpdate()
 // -----------------------------------------------------------------------------
 void CameraControl::ClearEventSnapshots()
 {
-    Nicotine::IDynamicMixer& lrMixer =
+    Nicotine::IDynamicMixer& lDynamicMixer =
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
             ->GetEnvironment().GetDynamicMixer();
 
-    lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_SHOW_TIME,  false);   // 82686D18 li r4,0xA
-    lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_IN_RACE,    false);   // 82686D2C li r4,0xB
-    lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_ROAD_RAGE,  false);   // 82686D3C li r4,0xC
-    lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_STUNT,      false);   // 82686D4C li r4,0xD
-    lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_MARKED_MAN, false);   // 82686D5C li r4,0xE
+    lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_SHOW_TIME,  false);   // 82686D18 li r4,0xA
+    lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_IN_RACE,    false);   // 82686D2C li r4,0xB
+    lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_ROAD_RAGE,  false);   // 82686D3C li r4,0xC
+    lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_STUNT,      false);   // 82686D4C li r4,0xD
+    lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_MARKED_MAN, false);   // 82686D5C li r4,0xE
 }
 
 // -----------------------------------------------------------------------------
@@ -293,7 +294,9 @@ void CameraControl::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
                "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_GAMEACTION || "
                "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_100PERCENT", CGS_ARTIST_BRNCAMERACONTROL_FILE, 285);
 
-    if (lpMessageHeader->GetEventId() == 3)            // 8269C5C4  E_SOUNDMESSAGE_GAMEACTION
+    switch (lpMessageHeader->GetEventId())
+    {
+    case 3:            // 8269C5C4  E_SOUNDMESSAGE_GAMEACTION
     {
         // 8269C62C `lwz r11, 0x10(r31)` + jump table jpt_8269C654 (base 0x1D, bound 0xA).
         // ⭐ THE IDS ARE X360-NUMBERED, NOT DWARF-NUMBERED. BrnGameActions.h carries both
@@ -302,7 +305,9 @@ void CameraControl::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
         // FINISHED_MODE_RESULTS / QUIT_MODE_OFFLINE / SET_IN_MODE_START_REGION -- an
         // incoherent set. Taken as X360 values they are two clean windows: intro opens and
         // the countdown closes input 6; finished opens and stop closes input 7.
-        switch (static_cast<const CgsSound::Io::Message<s32>*>(lpMessageHeader)->mData)
+        const CgsSound::Io::Message<EGameActionType>* lMessage =
+            static_cast<const CgsSound::Io::Message<EGameActionType>*>(lpMessageHeader);
+        switch (lMessage->mData)
         {
         case E_ACTION_START_MODE_INTRO:        // 29 (0x1D) -- open the mode-intro window
             SetMixerInputValue(6, KI_MIXER_INPUT_MAX);     // 8269C680
@@ -319,25 +324,29 @@ void CameraControl::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
         default:
             break;                                         // 8269C6D8
         }
+        break;
     }
-    else if (lpMessageHeader->GetEventId() == 44)      // 8269C5D4  E_SOUNDMESSAGE_100PERCENT
+    case 44:      // 8269C5D4  E_SOUNDMESSAGE_100PERCENT
     {
         // 8269C5DC `lbz r10, 0x10(r31)` -- a ONE-BYTE payload at MessageHeader +0x10.
         // [FLAG] no producer for message 44 exists in this tree yet, so nothing
         // corroborates the exact Message<T> instantiation from the other end; the asm
         // proves only that the payload is one byte.
-        mbLockedFor100Percent =
-            static_cast<const CgsSound::Io::Message<bool>*>(lpMessageHeader)->mData;  // 8269C5EC
+        const CgsSound::Io::Message<bool>* lMessage =
+            static_cast<const CgsSound::Io::Message<bool>*>(lpMessageHeader);
+        mbLockedFor100Percent = lMessage->mData;  // 8269C5EC
 
-        Nicotine::IDynamicMixer& lrMixer =
+        Nicotine::IDynamicMixer& lDynamicMixer =
             static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
                 ->GetEnvironment().GetDynamicMixer();      // 8269C5E4 / 8269C5E8
 
         ClearEventSnapshots();                                                     // 8269C5F0
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_START, false);         // 8269C5F8
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_ONLINE_JOIN, false);         // 8269C60C
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_END,
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_START, false);         // 8269C5F8
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_ONLINE_JOIN, false);         // 8269C60C
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_END,
                             mbLockedFor100Percent);                                // 8269C614
+        break;
+    }
     }
 }
 
@@ -371,14 +380,13 @@ void CameraControl::UpdateParams(f32 /*af32DeltaTime*/)
     {
         if (KB_DEBUG_CAMERA_STATE)                                  // 826F65F4 lbz byte_82FFB8D1
         {
-            // [FLAG] 826F6604..826F661C streams the .rdata literal "Camera State Change.
-            // Idx: " and then the mode ordinal, through
-            // CgsDev::StrStreamBase::operator<<(const char*) @0x821F01A8 and
-            // ::operator<<(s32) @0x821F0E50. THE STREAM OBJECT HAS NO NAME: it is the
-            // global at .data 0x82F2F9BC (vptr 0x82000D00, a StrStreamBase-family table)
-            // and it appears in neither identity.json, the DWARF, nor the image's symbol
-            // pool. The statement is left unwritten rather than given an invented name.
+            // 826F6604..826F661C streams the .rdata literal "Camera State Change. Idx: " (0x820B7744) and then the mode
+            // ordinal, through CgsDev::StrStreamBase::operator<<(const char*) @0x821F01A8 and ::operator<<(s32)
+            // @0x821F0E50. The stream is DebugComponent::mLogCombined: its address 0x82F2F9BC (`lis -0x7d0d ; addi -0x644`)
+            // is the one CollisionStateManager::GetFreeState streams to at 0x826BDA24..0x826BDA2C.
             // The arm is inert in the shipped build (KB_DEBUG_CAMERA_STATE == false).
+            BrnSound::Debug::DebugComponent::mLogCombined << "Camera State Change. Idx: "
+                                                          << mCameraMode.GetCurrent();
         }
         // 826F6620 / 826F6628 / 826F662C
         lpLogicModule->GetEnvironment().GetDynamicMixer().SetCameraState(
