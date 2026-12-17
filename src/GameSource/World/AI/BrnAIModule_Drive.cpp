@@ -424,16 +424,17 @@ void AIModule::UpdateOneProximityIndex()
 // =================================================================================================
 void AIModule::DoRoundRobins()
 {
-    const s32 liHNGWork = RoundRobinDrivers(KI_ROUND_ROBIN_HNG_WORK, E_ROUND_ROBIN_HNG);
+    const s32 liHNGTotal = RoundRobinDrivers(KI_ROUND_ROBIN_HNG_WORK, E_ROUND_ROBIN_HNG);
 
-    f32 lfT = static_cast<f32>(liHNGWork) * KF_ROUND_ROBIN_WORK_SCALE;
-    lfT = (-lfT >= 0.0f) ? KF_ZERO : lfT;            // fsel f0, f12(-t), f13(0), f0(t)
-    lfT = ((KF_ONE - lfT) >= 0.0f) ? lfT : KF_ONE;    // fsel f0, f12(1-t), f0(t), f13(1)
+    const f32 lfHNGTotal = static_cast<f32>(liHNGTotal);
 
-    const f32 lfFanWork = KF_ROUND_ROBIN_FAN_WORK_B
-                        + (KF_ROUND_ROBIN_FAN_WORK_A - KF_ROUND_ROBIN_FAN_WORK_B) * lfT;
+    // ARTIST 0x827985B4..0x827985D8: total * flt_82046E00 (0.0625f), fsel clamp into [0, 1]; 0x827985AC/0x827985EC:
+    // vsubfp + vmaddfp over two VecFloat copies of flt_820C41C0.
+    const s32 liNumberOfFanProcesses = static_cast<s32>(
+        rw::math::vpu::Lerp(KF_ROUND_ROBIN_FAN_WORK_A, KF_ROUND_ROBIN_FAN_WORK_B,
+                            rw::math::vpu::Clamp(lfHNGTotal * KF_ROUND_ROBIN_WORK_SCALE, KF_ZERO, KF_ONE)));
 
-    RoundRobinDrivers(static_cast<s32>(lfFanWork), E_ROUND_ROBIN_FAN);
+    RoundRobinDrivers(liNumberOfFanProcesses, E_ROUND_ROBIN_FAN);
 }
 
 // =================================================================================================
@@ -514,12 +515,12 @@ s32 AIModule::RoundRobinDrivers(s32 liRoundRobinsPerFrame, ERoundRobinType liRou
 // slot (tools/re/findinit.py).  It is at 0x82C68578 and computes 60 mph * 0.44703999 = 26.8223991
 // m/s.  At 0.0 a stationary AI car was "suitable for aggression"; the console requires 60 mph.
 // =================================================================================================
-void AIModule::SetSuitabilityForAggression(EActiveRaceCarIndex leActiveRaceCarIndex,
+void AIModule::SetSuitabilityForAggression(EActiveRaceCarIndex leDriverActiveRaceCarIndex,
                                            const AIModuleIO::RaceCarAIInterface* lpCarInterface)
 {
     (void)lpCarInterface;   // console r5 -- unused by the body
 
-    AIDriver* lpDriver = GetAIDriver(leActiveRaceCarIndex);
+    AIDriver* lpDriver = GetAIDriver(leDriverActiveRaceCarIndex);
     CGS_ASSERT_AT(lpDriver != 0, "Missing Driver in aggression check\n", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 1251);   // BrnAIModule.cpp:1251
 
     AICar* lpCar = lpDriver->GetCar();
@@ -549,7 +550,7 @@ void AIModule::SetSuitabilityForAggression(EActiveRaceCarIndex leActiveRaceCarIn
         lbSuitable = !mbIsInOnlineGameMode
                   && lpDriver->mbIsActive != 0
                   && mbDoAggressiveDriving
-                  && mePlayerActiveRaceCarIndex != leActiveRaceCarIndex
+                  && mePlayerActiveRaceCarIndex != leDriverActiveRaceCarIndex
                   && !(lpCar->GetSpeed() < KF_MIN_SPEED_FOR_AGGRESSION)
                   && (lpCar->GetRouteFindingStyle() == static_cast<ERouteFindingStyle>(0)
                       || !(lpCar->mfRaceTimer < 10.0f));
@@ -597,8 +598,8 @@ void AIModule::SetSuitabilityForAggression(EActiveRaceCarIndex leActiveRaceCarIn
 // =================================================================================================
 void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
                              AIModuleIO::OutputBuffer* lpOutputBuffer,
-                             Vector3 lPlayerCarPosition,
-                             f32 lfTimeStep)
+                             Vector3 lPlayerPos,
+                             f32 lfSimTimeStep)
 {
     CgsDev::PerfMonCpu::StartMonitor(miUpdateDriversPM);   // ARTIST 0x8279B194
     AICar* lpPlayerCar = 0;                                // ARTIST 0x8279B198 li r17,0 ; 0x8279B1A0 mr r24,r17
@@ -617,29 +618,31 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
 
     DoRoundRobins();
 
-    EActiveRaceCarIndex leFirst;
-    EActiveRaceCarIndex leLast;
+    EActiveRaceCarIndex leDriverFirstActiveRaceCarIndex;
+    EActiveRaceCarIndex leDriverLastActiveRaceCarIndex;
     if (mbIsInOnlineGameMode)
     {
-        leFirst = mePlayerActiveRaceCarIndex;
-        leLast  = mePlayerActiveRaceCarIndex;
-        leLast++;   // asserts <= E_ACTIVE_RACE_CAR_INDEX_COUNT (:39)
+        leDriverFirstActiveRaceCarIndex = mePlayerActiveRaceCarIndex;
+        leDriverLastActiveRaceCarIndex  = mePlayerActiveRaceCarIndex;
+        leDriverLastActiveRaceCarIndex++;   // asserts <= E_ACTIVE_RACE_CAR_INDEX_COUNT (:39)
     }
     else
     {
-        leFirst = E_ACTIVE_RACE_CAR_INDEX_0;
-        leLast  = E_ACTIVE_RACE_CAR_INDEX_COUNT;
+        leDriverFirstActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+        leDriverLastActiveRaceCarIndex  = E_ACTIVE_RACE_CAR_INDEX_COUNT;
     }
 
-    for (EActiveRaceCarIndex leSlot = leFirst; leSlot < leLast; leSlot++)
+    for (EActiveRaceCarIndex leDriverActiveRaceCarIndex = leDriverFirstActiveRaceCarIndex;
+         leDriverActiveRaceCarIndex < leDriverLastActiveRaceCarIndex;
+         leDriverActiveRaceCarIndex++)
     {
-        AIDriver* lpDriver = GetAIDriver(leSlot);
+        AIDriver* lpDriver = GetAIDriver(leDriverActiveRaceCarIndex);
         if (lpDriver == 0)
         {
             continue;
         }
 
-        SetSuitabilityForAggression(leSlot, lpCarInterface);
+        SetSuitabilityForAggression(leDriverActiveRaceCarIndex, lpCarInterface);
 
         if (lpPlayerCar != 0)
         {
@@ -649,9 +652,9 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
 
 
         CgsDev::PerfMonCpu::StartMonitor(miUpdateDriverPM);   // ARTIST 0x8279B308
-        lpDriver->Update(lfTimeStep,
-                         leSlot == static_cast<EActiveRaceCarIndex>(miLineUpdateTokenCounter),
-                         lPlayerCarPosition,
+        lpDriver->Update(lfSimTimeStep,
+                         leDriverActiveRaceCarIndex == static_cast<EActiveRaceCarIndex>(miLineUpdateTokenCounter),
+                         lPlayerPos,
                          lpPlayerCar,
                          mbDoInRangeCatchup,
                          &mRandom);
@@ -665,21 +668,21 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
         Vector3 lResetDirection;
         lResetPosition.SetZero();
         lResetDirection.SetZero();
-        AICar* lpCar = lpDriver->GetCar();
-        if (lpCar != 0)
+        if (lpDriver->GetCar() != 0)
         {
-            if (lpCar->mbPlaceOnTrackRequested)
+            if (lpDriver->GetCar()->mbPlaceOnTrackRequested)
             {
-                lfResetSpeed     = lpCar->mfPlaceOnTrackSpeed;
-                lResetPosition   = lpCar->mPlaceOnTrackPosition;
-                lResetDirection  = lpCar->mPlaceOnTrackDirection;
-                lpCar->mbPlaceOnTrackRequested = false;
+                lfResetSpeed     = lpDriver->GetCar()->mfPlaceOnTrackSpeed;
+                lResetPosition   = lpDriver->GetCar()->mPlaceOnTrackPosition;
+                lResetDirection  = lpDriver->GetCar()->mPlaceOnTrackDirection;
+                lpDriver->GetCar()->mbPlaceOnTrackRequested = false;
 
                 AIModuleIO::AIModuleResultInterface* lpAIModuleResultInterface =
                     lpOutputBuffer->GetAIModuleResultInterface();
-                const AIDriver* lpDriverAgain = GetAIDriver(leSlot);
+                const EGlobalRaceCarIndex leGlobalRaceCarIndex =
+                    static_cast<EGlobalRaceCarIndex>(GetAIDriver(leDriverActiveRaceCarIndex)->GetCar()->GetRaceCarIndex());
                 AIModuleIO::PlaceOnTrackRequest lRequest;
-                lRequest.Construct(static_cast<EGlobalRaceCarIndex>(lpDriverAgain->GetCar()->GetRaceCarIndex()),
+                lRequest.Construct(leGlobalRaceCarIndex,
                                    lfResetSpeed, lResetPosition, lResetDirection);
                 lpAIModuleResultInterface->GetPlaceOnTrackRequestQueue()->AddEvent(lRequest);
             }
@@ -688,7 +691,7 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
         // ARTIST 0x8279B3DC..0x8279B3E8: the controls are fetched per slot, no null test (mbReset +0x37).
         if (lpInputBuffer->GetPlayerVehicleControls()->mbReset)
         {
-            GetAIDriver(leSlot)->ResetAttribSysValues();
+            GetAIDriver(leDriverActiveRaceCarIndex)->ResetAttribSysValues();
         }
     }
 
@@ -838,47 +841,58 @@ void AIModule::StoreDrivenCarData(const AIModuleIO::InputBuffer* lpInputBuffer)
 // =================================================================================================
 void AIModule::SortTrafficIntoAICars(const AIModuleIO::InputBuffer* lpInputBuffer)
 {
-    for (EActiveRaceCarIndex leSlot = E_ACTIVE_RACE_CAR_INDEX_0; leSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; leSlot++)
-    {
-        GetAIDriver(leSlot)->ClearNearbyVehicles();
-    }
-
     // The AIModuleIO InputBuffer seat is already typed (BrnAIModuleIO.h:75 typedefs
     // BrnTraffic::BrnTrafficIO::TrafficAIInterface inside the class), so no cast is needed.
-    const BrnTraffic::BrnTrafficIO::TrafficAIInterface* lpTrafficAI = lpInputBuffer->GetTrafficAI();
-    const u16 luEntityCount = lpTrafficAI->GetTrafficEntityCount();
-    CGS_ASSERT_AT(luEntityCount <= 256u, "mu16EntityCount <= KI_MAX_TRAFFIC_NEAR_RACECARS", CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H, 282);   // :282
+    // ARTIST 0x8278A97C..0x8278A9C0 reads the interface and its count BEFORE the clearing loop.
+    const BrnTraffic::BrnTrafficIO::TrafficAIInterface* lpTrafficAIInterface = lpInputBuffer->GetTrafficAIInterface();
+    CGS_ASSERT_AT(lpTrafficAIInterface->GetTrafficEntityCount() <= 256u, "mu16EntityCount <= KI_MAX_TRAFFIC_NEAR_RACECARS", CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H, 282);   // :282
+    const s32 liNumTraffic = lpTrafficAIInterface->GetTrafficEntityCount();
 
-    for (u16 luEntity = 0; luEntity < luEntityCount; ++luEntity)
+    for (EActiveRaceCarIndex leDriverActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leDriverActiveRaceCarIndex++)
     {
-        const BrnTraffic::BrnTrafficIO::TrafficAIEntity* lpTraffic = lpTrafficAI->GetTrafficEntity(luEntity);
+        GetAIDriver(leDriverActiveRaceCarIndex)->ClearNearbyVehicles();
+    }
+
+    for (s32 liTrafficIndex = 0; liTrafficIndex < liNumTraffic; ++liTrafficIndex)
+    {
+        const BrnTraffic::BrnTrafficIO::TrafficAIEntity* lpTraffic = lpTrafficAIInterface->GetTrafficEntity(liTrafficIndex);
         CGS_ASSERT_AT(lpTraffic != 0, "lpTraffic", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2337);   // BrnAIModule.cpp:2337
-        AIDriver* lpDriver = GetAIDriver(lpTraffic->meNearbyRaceCarIndex);
-        if (lpDriver->mbIsActive)
+        const EActiveRaceCarIndex leActiveRaceCarIndex = lpTraffic->meNearbyRaceCarIndex;
+        AIDriver* lpOwnerDriver = GetAIDriver(leActiveRaceCarIndex);
+        if (lpOwnerDriver->mbIsActive)
         {
-            lpDriver->AddNearbyTrafficToAvoidance(lpTraffic);
+            lpOwnerDriver->AddNearbyTrafficToAvoidance(lpTraffic);
         }
     }
 
 
 
-    for (EActiveRaceCarIndex leSlot = E_ACTIVE_RACE_CAR_INDEX_0; leSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; leSlot++)
+    for (EActiveRaceCarIndex leDriverActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leDriverActiveRaceCarIndex++)
     {
-        AIDriver* lpDriver = GetAIDriver(leSlot);
-        if (!lpDriver->mbIsActive)
+        AIDriver* lpOwnerDriver = GetAIDriver(leDriverActiveRaceCarIndex);
+        if (!lpOwnerDriver->mbIsActive)
         {
             continue;
         }
-        for (EActiveRaceCarIndex leOther = E_ACTIVE_RACE_CAR_INDEX_0; leOther < E_ACTIVE_RACE_CAR_INDEX_COUNT; leOther++)
+        for (EActiveRaceCarIndex leNearbyRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leNearbyRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             leNearbyRaceCarIndex++)
         {
-            if (leOther == leSlot)
+            if (leNearbyRaceCarIndex == leDriverActiveRaceCarIndex)
             {
                 continue;
             }
-            AIDriver* lpOther = GetAIDriver(leOther);
-            if (lpOther->mbIsActive && lpOther->GetCar() != 0)
+            if (GetAIDriver(leNearbyRaceCarIndex)->mbIsActive)
             {
-                lpDriver->AddNearbyAIToAvoidance(lpOther->GetCar());
+                AICar* lpNearbyCar = GetAIDriver(leNearbyRaceCarIndex)->GetCar();
+                if (lpNearbyCar != 0)
+                {
+                    lpOwnerDriver->AddNearbyAIToAvoidance(lpNearbyCar);
+                }
             }
         }
     }
@@ -937,72 +951,72 @@ void AIModule::ProcessAIVehicleInputs(AIModuleIO::OutputBuffer* lpOutputBuffer)
     VehicleDriverInputInterface::UpdateDriverEventQueue* lpQueue = lpDriverInputInterface->GetUpdateDriverQueue();
 
 
-    for (EActiveRaceCarIndex leSlot = E_ACTIVE_RACE_CAR_INDEX_0;
-         leSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leSlot++)
+    for (EActiveRaceCarIndex leDriverActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leDriverActiveRaceCarIndex++)
     {
-        AIDriver* lpDriver = GetAIDriver(leSlot);
+        AIDriver* lpDriver = GetAIDriver(leDriverActiveRaceCarIndex);
 
-        AIDriverControlsRecord lControls;   // meDriverType = E_DRIVER_TYPE_AI (+0x44) from the ctor
-        lControls.miVehicleID               = -1;
-        lControls.mfGas                     = KF_ZERO;
-        lControls.mfBrake                   = KF_ZERO;
-        lControls.mfHandBrake               = KF_ZERO;
-        lControls.mfSteering                = KF_ZERO;
-        lControls.mfForwardSteering         = KF_ZERO;
-        lControls.mfSpin                    = KF_ZERO;
-        lControls.mfRequestedGas            = KF_ZERO;
-        lControls.mfAftertouchLevel         = KF_ZERO;
-        lControls.mfXSensor                 = KF_ZERO;
-        lControls.mfYSensor                 = KF_ZERO;
-        lControls.mfZSensor                 = KF_ZERO;
-        lControls.mfGSensor                 = KF_ZERO;
-        lControls.mfBoostMaxSpeedScale      = KF_ONE;
-        lControls.miVehicleIDToMerge        = -1;
-        lControls.mbReset                   = false;
-        lControls.mbBoost                   = false;
-        lControls.mbIsInvulnerableToVehicles = false;
-        lControls.mbIsInvulnerableToWorld   = false;
-        lControls.mbForceDrift              = false;
-        lControls.mbBoostBounce             = false;
-        lControls.mbIsOnStartLine           = false;
-        lControls.mbIsSteeringWheel         = false;
-        lControls.mbHorn                    = false;
-        lControls.mfSpeedMatchSpeed         = KF_ZERO;
-        lControls.mbDoSpeedMatch            = false;
-        lControls.mbForceComeOutOfDrift     = false;
-        lControls.mbSlamPlayer              = false;
+        AIDriverControlsRecord lDriverControls;   // meDriverType = E_DRIVER_TYPE_AI (+0x44) from the ctor
+        lDriverControls.miVehicleID               = -1;
+        lDriverControls.mfGas                     = KF_ZERO;
+        lDriverControls.mfBrake                   = KF_ZERO;
+        lDriverControls.mfHandBrake               = KF_ZERO;
+        lDriverControls.mfSteering                = KF_ZERO;
+        lDriverControls.mfForwardSteering         = KF_ZERO;
+        lDriverControls.mfSpin                    = KF_ZERO;
+        lDriverControls.mfRequestedGas            = KF_ZERO;
+        lDriverControls.mfAftertouchLevel         = KF_ZERO;
+        lDriverControls.mfXSensor                 = KF_ZERO;
+        lDriverControls.mfYSensor                 = KF_ZERO;
+        lDriverControls.mfZSensor                 = KF_ZERO;
+        lDriverControls.mfGSensor                 = KF_ZERO;
+        lDriverControls.mfBoostMaxSpeedScale      = KF_ONE;
+        lDriverControls.miVehicleIDToMerge        = -1;
+        lDriverControls.mbReset                   = false;
+        lDriverControls.mbBoost                   = false;
+        lDriverControls.mbIsInvulnerableToVehicles = false;
+        lDriverControls.mbIsInvulnerableToWorld   = false;
+        lDriverControls.mbForceDrift              = false;
+        lDriverControls.mbBoostBounce             = false;
+        lDriverControls.mbIsOnStartLine           = false;
+        lDriverControls.mbIsSteeringWheel         = false;
+        lDriverControls.mbHorn                    = false;
+        lDriverControls.mfSpeedMatchSpeed         = KF_ZERO;
+        lDriverControls.mbDoSpeedMatch            = false;
+        lDriverControls.mbForceComeOutOfDrift     = false;
+        lDriverControls.mbSlamPlayer              = false;
 
         if (lpDriver->mbIsActive)
         {
             const AICar* lpCar      = lpDriver->GetCar();
             const bool   lbIsPlayer = lpCar->IsPlayerCar();
 
-            lControls.miVehicleID   = static_cast<s32>(leSlot);
-            lControls.mfGas         = lpDriver->mfAccelerator;
-            lControls.mfBrake       = lpDriver->mfBrake;
-            lControls.mfHandBrake   = lpDriver->mfHandBrake;
-            lControls.mfSteering    = lpDriver->mfSteeringAngle;
-            lControls.mbBoost       = lpDriver->mbBoosting != 0;
+            lDriverControls.miVehicleID   = static_cast<s32>(leDriverActiveRaceCarIndex);
+            lDriverControls.mfGas         = lpDriver->mfAccelerator;
+            lDriverControls.mfBrake       = lpDriver->mfBrake;
+            lDriverControls.mfHandBrake   = lpDriver->mfHandBrake;
+            lDriverControls.mfSteering    = lpDriver->mfSteeringAngle;
+            lDriverControls.mbBoost       = lpDriver->mbBoosting != 0;
 
             const bool lbPlayerInvulnerable = lbIsPlayer && mbAIPlayerInvulnerable;
-            lControls.mbIsInvulnerableToVehicles = lpDriver->IsInvulnerable() || lbPlayerInvulnerable;
-            lControls.mbIsInvulnerableToWorld    = lbPlayerInvulnerable;
+            lDriverControls.mbIsInvulnerableToVehicles = lpDriver->IsInvulnerable() || lbPlayerInvulnerable;
+            lDriverControls.mbIsInvulnerableToWorld    = lbPlayerInvulnerable;
 
-            lControls.mbForceDrift          = lpDriver->mbWantToEnterDrift != 0;
-            lControls.mfSpeedMatchSpeed     = lpDriver->mfForcedSpeed;
-            lControls.mbDoSpeedMatch        = lpDriver->mbUseForcedSpeed != 0;
-            lControls.mbForceComeOutOfDrift = lpDriver->mbWantToExitDrift != 0;
-            lControls.mbIsOnStartLine       = lpDriver->IsOnStartLine();
-            lControls.mbIsSteeringWheel     = true;
-            lControls.mbSlamPlayer          = false;
+            lDriverControls.mbForceDrift          = lpDriver->mbWantToEnterDrift != 0;
+            lDriverControls.mfSpeedMatchSpeed     = lpDriver->mfForcedSpeed;
+            lDriverControls.mbDoSpeedMatch        = lpDriver->mbUseForcedSpeed != 0;
+            lDriverControls.mbForceComeOutOfDrift = lpDriver->mbWantToExitDrift != 0;
+            lDriverControls.mbIsOnStartLine       = lpDriver->IsOnStartLine();
+            lDriverControls.mbIsSteeringWheel     = true;
+            lDriverControls.mbSlamPlayer          = false;
 
 
 
 
         }
 
-        lpQueue->AddEvent<BrnAIDriverControls>(lControls, BrnPhysics::Vehicle::E_DRIVER_TYPE_AI);
+        lpQueue->AddEvent<BrnAIDriverControls>(lDriverControls, BrnPhysics::Vehicle::E_DRIVER_TYPE_AI);
     }
 
 }
@@ -1097,7 +1111,7 @@ void AIModule::ExportCarData(AIModuleIO::OutputBuffer* lpOutputBuffer)
 {
     CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2270);   // X360 :2270
 
-    const AICar* lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
+    AICar* lpPlayerCar = GetPlayerCar();
     if (lpPlayerCar == 0)
     {
         return;
@@ -1107,17 +1121,15 @@ void AIModule::ExportCarData(AIModuleIO::OutputBuffer* lpOutputBuffer)
         lpOutputBuffer->GetAICarOutputInterface();
     CGS_ASSERT_AT(lpCarOutputInterface != 0, "lpCarOutputInterface != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2279);   // X360 :2279
 
-    for (EGlobalRaceCarIndex leCar = E_GLOBAL_RACE_CAR_INDEX_0;
-         leCar < E_GLOBAL_RACE_CAR_INDEX_COUNT;
-         leCar++)
+    for (s32 liIndex = 0; liIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; liIndex++)   // ARTIST 0x8276EC48 cmpwi 0x23 ; blt (no enum ++ assert)
     {
-        const AICar* lpCar = GetAICar(leCar);
-        if (lpCar->GetRouteFindingStyle() != static_cast<ERouteFindingStyle>(0))
+        const AICar* lpAICar = GetAICar(static_cast<EGlobalRaceCarIndex>(liIndex));
+        if (lpAICar->GetRouteFindingStyle() != static_cast<ERouteFindingStyle>(0))
         {
-            lpCarOutputInterface->SetAICarDistanceToCheckpoint(static_cast<s32>(leCar), lpCar->mfDistanceToCheckpoint);
+            lpCarOutputInterface->SetAICarDistanceToCheckpoint(liIndex, lpAICar->mfDistanceToCheckpoint);
         }
         // The bounds assert (BrnAICarOutputInterface.h:245) lives inside SetAISectionIndex.
-        lpCarOutputInterface->SetAISectionIndex(static_cast<s32>(leCar), lpCar->GetBestSectionIndex());
+        lpCarOutputInterface->SetAISectionIndex(liIndex, lpAICar->GetBestSectionIndex());
     }
 
     // [FLAG cross-home cast] the AICarOutputInterface models its embedded Route as the opaque
@@ -1129,13 +1141,11 @@ void AIModule::ExportCarData(AIModuleIO::OutputBuffer* lpOutputBuffer)
         lpPlayerCar->miNextRouteNodeIndex);
     lpCarOutputInterface->SetPlayerInShortcut(lpPlayerCar->mbIsInShortcut);
 
-    // HasValidRoute(): `lwz 0x1408 != 0 && lwz 0x1400 > 0` on the car's embedded route.
-    const Route* lpPlayerRoute = lpPlayerCar->GetRoute();
-    if (lpPlayerRoute->GetStatus() != Route::E_STATUS_UNINITIALISED && lpPlayerRoute->GetNodeCount() > 0)
+    // HasValidRoute(): `lwz 0x1408 != 0 && lwz 0x1400 > 0` on the car's embedded route
+    // (ARTIST 0x8276EC70..0x8276EC94 materialises its bool).
+    if (lpPlayerCar->HasValidRoute())
     {
-        AIModuleIO::AIRaceCarInterface* lpAIRaceCarInterface =
-            lpOutputBuffer->GetAIRaceCarInterface();
-        lpAIRaceCarInterface->SetPlayerRouteNodePositions(lpPlayerCar);
+        lpOutputBuffer->GetAIRaceCarInterface()->SetPlayerRouteNodePositions(lpPlayerCar);
     }
 }
 

@@ -1007,14 +1007,14 @@ void RouteMapDebugComponent::DrawDeadEndsInMap(CgsDev::Debug2DImmediateRender* l
         if (!lbDrawSection)
             continue;
 
-        CgsDev::SimpleStrStream lStream;
-        static_cast<CgsDev::StrStreamBase&>(lStream) << luSectionIndex << "-" << lpSection->mId;
+        CgsDev::SimpleStrStream lStrStream;
+        static_cast<CgsDev::StrStreamBase&>(lStrStream) << luSectionIndex << "-" << lpSection->mId;
 
         const Vector2 lv2MapPosition = ToMapCoords(lpSection->GetMiddle());
         DrawX(lpDisplay, lv2MapPosition, 5.0f, lColour);
 
         if (mbHighDetailMap)
-            lpDisplay->DrawText(lStream.GetBuffer(), lv2MapPosition.mV.x, lv2MapPosition.mV.y,
+            lpDisplay->DrawText(lStrStream.GetBuffer(), lv2MapPosition.mV.x, lv2MapPosition.mV.y,
                           12.0f, rw::RGBA(255, 255, 255, 255));
     }
 }

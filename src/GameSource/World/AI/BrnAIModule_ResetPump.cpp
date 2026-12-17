@@ -147,7 +147,7 @@ void AIModule::ProcessRequestInterface(const AIModuleIO::InputBuffer* lpInputBuf
 
 // ARTIST 8279ABB0: process resets, refresh aggression state for in-range
 // cars, and apply each successful placement to the AI model as well as physics.
-void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lpResults,
+void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lpResultInterface,
                                          f32 lfTime)
 {
     CgsDev::PerfMonCpu::StartMonitor(miResetOnTrackPM);                      // ARTIST 0x8279ABE0 (dword_82F30168)
@@ -155,7 +155,7 @@ void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lp
     if (GetPlayerCar() != 0)
     {
         mResetOnTrackManager.Update(
-            lpResults,
+            lpResultInterface,
             GetPlayerCar()->GetGlobalRaceCarIndex(),   // 0x8279AC1C
             lfTime,
             mCamera);
@@ -163,7 +163,7 @@ void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lp
         // ARTIST 0x8279AC40..0x8279AE90. Keep the AI model in step with the
         // world/physics reset. In-range cars also discard their pre-reset aggression
         // target, even when the reset request failed.
-        const AIModuleIO::AIModuleResultInterface::ResetOnTrackResultQueue* lpResetOnTrackResultQueue = lpResults->GetResetOnTrackResultQueue();
+        const AIModuleIO::AIModuleResultInterface::ResetOnTrackResultQueue* lpResetOnTrackResultQueue = lpResultInterface->GetResetOnTrackResultQueue();
         for (s32 liResultIndex = 0; liResultIndex < lpResetOnTrackResultQueue->GetLength(); ++liResultIndex)
         {
             const AIModuleIO::ResetOnTrackResult* lpResult = &lpResetOnTrackResultQueue->GetEvent(liResultIndex);
@@ -186,7 +186,7 @@ void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lp
                 *CgsDev::Log::gpDebugPrint << "<AI> Transform NOT set\n";          // ARTIST 0x8279AD88..0x8279ADAC (0x820C8BAC)
             }
         }
-        const AIModuleIO::AIModuleResultInterface::PlaceOnTrackRequestQueue* lpPlaceOnTrackRequestQueue = lpResults->GetPlaceOnTrackRequestQueue();
+        const AIModuleIO::AIModuleResultInterface::PlaceOnTrackRequestQueue* lpPlaceOnTrackRequestQueue = lpResultInterface->GetPlaceOnTrackRequestQueue();
         for (s32 liRequestIndex = 0; liRequestIndex < lpPlaceOnTrackRequestQueue->GetLength(); ++liRequestIndex)
         {
             const AIModuleIO::PlaceOnTrackRequest* lpRequest = &lpPlaceOnTrackRequestQueue->GetEvent(liRequestIndex);
@@ -430,38 +430,36 @@ void AIModule::PausedUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
     CGS_ASSERT_AT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 770);        // X360 :770 (0x302)
 
 
-    CgsModule::IOHelper<RouteMapModuleIO::InputBuffer> lRouteIn(lpInputBufferStack, "Route");   // 0x8279A2B4
-    RouteMapModuleIO::InputBuffer* lpRouteIn = lRouteIn;
+    CgsModule::IOHelper<RouteMapModuleIO::InputBuffer> lpRouteInputBuffer(lpInputBufferStack, "Route");   // 0x8279A2B4
 
     lpInputBuffer->LockForRead();                                    // 0x8279A2F0
     lpOutputBuffer->LockForWrite();                                  // 0x8279A2F8
 
-    lpRouteIn->LockForWrite();                                       // 0x8279A334
-    HandleGameActions(lpInputBuffer, lpOutputBuffer, lpRouteIn);     // 0x8279A348
-    lpRouteIn->UnlockForWrite();                                     // 0x8279A370
+    lpRouteInputBuffer->LockForWrite();                                       // 0x8279A334
+    HandleGameActions(lpInputBuffer, lpOutputBuffer, lpRouteInputBuffer);     // 0x8279A348
+    lpRouteInputBuffer->UnlockForWrite();                                     // 0x8279A370
 
     HandleManagementEvents(lpInputBuffer);                           // 0x8279A37C
 
     {
-        CgsModule::IOHelper<RouteMapModuleIO::OutputBuffer> lRouteOut(lpOutputBufferStack, "Route");   // 0x8279A390
-        RouteMapModuleIO::OutputBuffer* lpRouteOut = lRouteOut;
+        CgsModule::IOHelper<RouteMapModuleIO::OutputBuffer> lpRouteOutputBuffer(lpOutputBufferStack, "Route");   // 0x8279A390
 
-        lpRouteIn->LockForWrite();                                               // 0x8279A3DC
-        AIModuleRoutes::AppendRaceRouteRequests(lpRouteIn, lpInputBuffer);      // 0x8279A3FC
-        lpRouteIn->UnlockForWrite();                                             // 0x8279A424
+        lpRouteInputBuffer->LockForWrite();                                               // 0x8279A3DC
+        AIModuleRoutes::AppendRaceRouteRequests(lpRouteInputBuffer, lpInputBuffer);      // 0x8279A3FC
+        lpRouteInputBuffer->UnlockForWrite();                                             // 0x8279A424
 
-        mRouteMapModule.Update(lpInputBufferStack, lpOutputBufferStack, lpRouteIn, lpRouteOut);   // 0x8279A450
+        mRouteMapModule.Update(lpInputBufferStack, lpOutputBufferStack, lpRouteInputBuffer, lpRouteOutputBuffer);   // 0x8279A450
 
-        lpRouteOut->LockForRead();                                               // 0x8279A458
-        AIModuleRoutes::AppendRouteResponses(lpOutputBuffer, lpRouteOut);        // 0x8279A474
-        lpRouteOut->UnlockForRead();                                             // 0x8279A47C
-    }   // ~lRouteOut -- 0x8279A488
+        lpRouteOutputBuffer->LockForRead();                                               // 0x8279A458
+        AIModuleRoutes::AppendRouteResponses(lpOutputBuffer, lpRouteOutputBuffer);        // 0x8279A474
+        lpRouteOutputBuffer->UnlockForRead();                                             // 0x8279A47C
+    }   // ~lpRouteOutputBuffer -- 0x8279A488
 
     ProcessRequestInterface(lpInputBuffer, lpOutputBuffer, lUpdateSet);         // 0x8279A4C8
 
     lpInputBuffer->UnlockForRead();                                  // 0x8279A4D0
     lpOutputBuffer->UnlockForWrite();                                // 0x8279A4D8
-}   // ~lRouteIn -- 0x8279A4E4
+}   // ~lpRouteInputBuffer -- 0x8279A4E4
 
 }   // namespace BrnAI
 

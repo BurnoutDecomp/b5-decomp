@@ -466,8 +466,8 @@ bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
             }
 
             const CgsModule::Event* lpEvent = 0;
-            s32                     liSize  = 0;
-            mResourceReceiverQueue.GetFirstEvent( &lpEvent, &liSize );
+            s32                     liEventSize  = 0;
+            mResourceReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
 
             while ( lpEvent != 0 )
             {
@@ -489,7 +489,7 @@ bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
                 }
 
                 const CgsModule::Event* lpNextEvent = 0;
-                mResourceReceiverQueue.GetNextEvent( lpEvent, &lpNextEvent, &liSize );
+                mResourceReceiverQueue.GetNextEvent( lpEvent, &lpNextEvent, &liEventSize );
                 lpEvent = lpNextEvent;
             }
 
@@ -1397,7 +1397,7 @@ void AIModule::OnModeStartRacing(bool lbSkipPlayerCar)
 // NOTE the console's gate at 0x8277B9AC is `mbIsPlayer` (car+0x1549), NOT mbIsInGameMode --
 // the outer arm runs for every ACTIVE car, the inner one only for the player's.
 // =================================================================================================
-void AIModule::OnModeFinished(const BrnGameState::GameStateModuleIO::FinishedModeNotifyAction* lpAction)
+void AIModule::OnModeFinished(const BrnGameState::GameStateModuleIO::FinishedModeNotifyAction* lpFinishedModeAction)
 {
     for (EGlobalRaceCarIndex leIndex = E_GLOBAL_RACE_CAR_INDEX_0;
          leIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
@@ -1417,10 +1417,10 @@ void AIModule::OnModeFinished(const BrnGameState::GameStateModuleIO::FinishedMod
             continue;
         }
 
-        // ARTIST 0x8277B9E8 reads lpAction->mbPlayerWon (lbz 0(r26)) with no null test of the
+        // ARTIST 0x8277B9E8 reads lpFinishedModeAction->mbPlayerWon (lbz 0(r26)) with no null test of the
         // action, and 0x8277BA14..0x8277BA20 stores 9 (WIN, r24) or 10 (LOSE, r25) after one
         // shared previous-behaviour copy: two arms of the inline SetBehaviour.
-        if (lpAction->mbPlayerWon)
+        if (lpFinishedModeAction->mbPlayerWon)
             SetBehaviourInline(lpAICar, E_AI_BEHAVIOUR_POST_RACE_WIN);
         else
             SetBehaviourInline(lpAICar, E_AI_BEHAVIOUR_POST_RACE_LOSE);
@@ -1514,10 +1514,10 @@ void AIModule::OnModeStart(const BrnGameState::GameModeParams* lpGameModeParams)
     // `addi r4, cp, 8` is GetBlockSectionIds(); then the inlined SetBlockSections (:101 assert,
     // `stw 0, 0x20(slot)`, AppendArray<8> @0x8278A108). GenerateStandardRouteRequest @0x82791490 reads
     // the slots for every RACE-style route (AICar::OnModeStart sets car+0x153D for RACE).
-    for (s32 liCheckpoint = 0; liCheckpoint < lpGameModeParams->GetCheckpointCount(); ++liCheckpoint)
+    for (s32 liCheckpointIndex = 0; liCheckpointIndex < lpGameModeParams->GetCheckpointCount(); ++liCheckpointIndex)
     {
         mRouteRequestManager.SetBlockSections(
-            liCheckpoint, lpGameModeParams->GetCheckpointData(liCheckpoint)->GetBlockSectionIds());
+            liCheckpointIndex, lpGameModeParams->GetCheckpointData(liCheckpointIndex)->GetBlockSectionIds());
     }
 
     muNumAggressiveCars              = static_cast<u8>(lpGameModeParams->GetAIAggressiveCarCount());  // 0x82791F38 (lbz 0x84C)

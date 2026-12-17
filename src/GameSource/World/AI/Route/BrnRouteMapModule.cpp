@@ -209,9 +209,9 @@ void RouteMapModule::ProcessRaceRoute(const RouteMapModuleIO::RaceRouteRequest* 
                        lpRouteRequest->UseAIShortcuts());
 
         const s32 liBlockSectionCount = lpRouteRequest->GetBlockSectionIdCount();
-        for (s32 liBlock = 0; liBlock < liBlockSectionCount; ++liBlock)
+        for (s32 liBlockSectionIndex = 0; liBlockSectionIndex < liBlockSectionCount; ++liBlockSectionIndex)
         {
-            mAStar.AddBlockSectionId(lpRouteRequest->GetBlockSectionId(liBlock));
+            mAStar.AddBlockSectionId(lpRouteRequest->GetBlockSectionId(liBlockSectionIndex));
         }
     }
 

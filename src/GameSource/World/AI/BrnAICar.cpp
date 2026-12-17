@@ -857,7 +857,7 @@ namespace BrnAI
     // prefixed "<AI> Player -> " / "<AI> AI -> " depending on mbIsPlayer @+0x1549, then either
     // "In junkyard\n" or "Exit junkyard\n".
     // ==================================================================================
-    void AICar::SetIsInJunkyard(bool lbInJunkyard)
+    void AICar::SetIsInJunkyard(bool lbIsInJunkYard)
     {
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
@@ -866,13 +866,13 @@ namespace BrnAI
             else
                 *CgsDev::Log::gpDebugPrint << "<AI> AI -> ";
 
-            if (lbInJunkyard)
+            if (lbIsInJunkYard)
                 *CgsDev::Log::gpDebugPrint << "<AI> In junkyard\n";
             else
                 *CgsDev::Log::gpDebugPrint << "<AI> Exit junkyard\n";
         }
 
-        mbIsInJunkYard = lbInJunkyard;
+        mbIsInJunkYard = lbIsInJunkYard;
     }
 
 }
