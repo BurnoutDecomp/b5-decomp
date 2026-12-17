@@ -12,6 +12,7 @@
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"            // MapTransform::WorldToDevice
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnRoadSignIconManager.cpp"
 #include <cstdlib>   // getenv (BRN_MAPICON_DIAG)
+#include <cstring>   // memset (Construct)
 
 // BrnGui::RoadSignIcon / BrnGui::RoadSignIconManager (the asserts name the original home,
 // GameSource/Gui/SatNav/BrnRoadSignIconManager.cpp). Every body follows the console asm; the
@@ -72,10 +73,7 @@ namespace
         CGS_ASSERT_AT(leIcon >= 0 && leIcon < E_ROADICON_COUNT,
                    "leIcon >= 0 && leIcon < E_ROADICON_COUNT", CGS_ARTIST_FILE, 182);   // assert line 182
 
-        mv2WorldPos.mV.x = lpv2WorldPos->mV.x;
-        mv2WorldPos.mV.y = lpv2WorldPos->mV.y;
-        mv2WorldPos.mV.z = lpv2WorldPos->mV.z;
-        mv2WorldPos.mV.w = lpv2WorldPos->mV.w;
+        mv2WorldPos = *lpv2WorldPos;
         meIconType         = leIconType;
         mRoadId            = lRoadId;
     }
@@ -207,10 +205,8 @@ namespace
     // mbComponentVisible is left alone, as the console leaves it.
     void RoadSignIconManager::Construct()
     {
-        for (u32 luIcon = 0; luIcon < KU_NUM_SIGN_ICONS; ++luIcon)
-        {
-            mapObjectController[luIcon] = 0;
-        }
+        // ARTIST 0x824FA2F4..0x824FA2F8: one memset of the 64-pointer controller table (li r5,0x100).
+        std::memset(mapObjectController, 0, sizeof(mapObjectController));
         mpGuiCache         = 0;
         mbIconsTransformed = false;
         mpStateInterface   = 0;
@@ -434,17 +430,14 @@ namespace
             const CgsID               lRoadId      = CgsIDCompress(lrIcon.GetName());
 
             Vector2 lv2WorldPos;
-            if (mbIconsTransformed)
-            {
-                lv2WorldPos.mV.x = lrIcon.mv2WorldPos.mV.x;
-                lv2WorldPos.mV.y = lrIcon.mv2WorldPos.mV.y;
-                lv2WorldPos.mV.z = lrIcon.mv2WorldPos.mV.z;
-                lv2WorldPos.mV.w = lrIcon.mv2WorldPos.mV.w;
-            }
-            else
+            if (!mbIconsTransformed)
             {
                 lv2WorldPos = MapTransform::Transform(lpController->GetPos(), lv4StageRect,
                                                       MapTransform::GetWorldRect());
+            }
+            else
+            {
+                lv2WorldPos = lrIcon.mv2WorldPos;
             }
 
             const ERoadIcon leIcon = static_cast<ERoadIcon>(liIndex);

@@ -36,7 +36,8 @@ namespace BrnGui
             "mpGuiModule != NULL", CGS_ARTIST_FILE, 80);
         mpGuiModule = 0;
         mInputQueue.Destruct();
-        // The original following base call is folded to empty8284CB38.
+        // The base teardown is the out-of-line empty CgsDev::DebugComponent::Destruct (0x8284CB38), called at ARTIST 0x825077A4.
+        CgsDev::DebugComponent::Destruct();
     }
 
     // ARTIST 0x824ED358; vtable 0x820CE850 slot 3.

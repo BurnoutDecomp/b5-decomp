@@ -251,6 +251,9 @@ void GuiDebugComponent::Destruct()
         "mpGuiModule != NULL", CGS_ARTIST_FILE, 169);
     mpGuiModule = 0;
     mInputQueue.Destruct();
+    // ARTIST 0x825076F8..0x82507710: the base teardown is the out-of-line empty CgsDev::DebugComponent::Destruct
+    // (0x8284CB38, a bare blr; DecFIGS 0xB178D0).
+    CgsDev::DebugComponent::Destruct();
 }
 
 // ARTIST8250CBC8. This helper has a native typed-input caller in GuiModule::Update, but that

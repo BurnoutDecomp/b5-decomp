@@ -193,13 +193,12 @@ namespace BrnParticle
                                      f32 lfSpawnTime,
                                      f32 lfAlpha)
     {
-        Native::BrnSimpleParticleArray& lrArray = maSimpleParticles[leParticleType];
-        const Native::CB4ParticleArrayStandardParams* const lpParams = lrArray.mpStandardParams;
-        const f32 lfRotationalVelocity =
-            mRandom.RandomFloat(lpParams->mrRotationSpeedMin, lpParams->mrRotationSpeedMax);
+        const f32 lfRandomRotationalSpeed =
+            mRandom.RandomFloat(maSimpleParticles[leParticleType].mpStandardParams->mrRotationSpeedMin,
+                                maSimpleParticles[leParticleType].mpStandardParams->mrRotationSpeedMax);
 
-        lrArray.SpawnParticle(lvPosition, lvVelocity, lfSpawnTime, lfSizeScale,
-                              lfRotationalVelocity, false, lfAlpha);
+        maSimpleParticles[leParticleType].SpawnParticle(lvPosition, lvVelocity, lfSpawnTime, lfSizeScale,
+                              lfRandomRotationalSpeed, false, lfAlpha);
     }
 
     // =========================================================================
@@ -223,16 +222,18 @@ namespace BrnParticle
                                          f32 lfAngularVelocityScale,
                                          bool lbReverseRotation)
     {
-        Native::BrnSimpleParticleArray& lrArray = maSimpleParticles[leParticleType];
-        const Native::CB4ParticleArrayStandardParams* const lpParams = lrArray.mpStandardParams;
-        f32 lfRotationalVelocity =
-            mRandom.RandomFloat(lpParams->mrRotationSpeedMin, lpParams->mrRotationSpeedMax) * lfAngularVelocityScale;
+        // DWARF ParticleModule.cpp:2110 names the one local, lfRandomRotationalSpeed; ARTIST forms the type's
+        // array address only at the call (0x82281BB0 / 0x82281BBC), after the inlined RandomFloat.
+        f32 lfRandomRotationalSpeed =
+            mRandom.RandomFloat(maSimpleParticles[leParticleType].mpStandardParams->mrRotationSpeedMin,
+                                maSimpleParticles[leParticleType].mpStandardParams->mrRotationSpeedMax) *
+            lfAngularVelocityScale;
 
         if (lbReverseRotation)
-            lfRotationalVelocity = -lfRotationalVelocity;
+            lfRandomRotationalSpeed = -lfRandomRotationalSpeed;
 
-        lrArray.SpawnParticle(lvPosition, lvVelocity, lfSpawnTime, lfSizeScale,
-                              lfRotationalVelocity, false, 1.0f);
+        maSimpleParticles[leParticleType].SpawnParticle(lvPosition, lvVelocity, lfSpawnTime, lfSizeScale,
+                              lfRandomRotationalSpeed, false, 1.0f);
     }
 
     // =========================================================================
@@ -392,9 +393,9 @@ namespace BrnParticle
     //   *(this+0x9000) |= 0x40` (mbIsRenderingAtFullFrameRate -> eRenderDataFlagReducedFrameRate);
     //   `++*(this+0x8E04)` (muCurrentFrame); `memcpy(GetParticleRenderData(a3), this+0x8E00, 528)`.
     //
-    //   x64 NOTE: the console's 528-byte memcpy is the whole ParticleRenderData record. On
-    //   the host the record is wider (two pointers widen), so it is published as a typed
-    //   struct assignment -- same meaning, correct size, per the x64-gate rule.
+    //   The console's call is the real memcpy (0x82281CC8, r5 = 0x210) into DWARF's lpDestRenderData
+    //   (ParticleModule.cpp:2846), not a typed struct assignment: the record is the whole 528-byte
+    //   ParticleRenderData.
     // =========================================================================
     void ParticleModule::GenerateRenderRequests(const ParticleIO::DispatchInputBuffer* lpDispatchInput,
                                                 BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInput)
@@ -416,7 +417,8 @@ namespace BrnParticle
         ++mRenderData.muCurrentFrame;
 
    // [DIAG] BRN_TSTEP_DIAG, default off
-        *lpDispatchThreadInput->GetParticleRenderData() = mRenderData;
+        ParticleRenderData* const lpDestRenderData = lpDispatchThreadInput->GetParticleRenderData();
+        memcpy(lpDestRenderData, &mRenderData, sizeof(ParticleRenderData));
     }
 
     // =========================================================================

@@ -33,7 +33,8 @@ namespace BrnGui
             "mpGuiModule != NULL", "..\\..\\..\\GameSource\\Gui/BrnGuiSatNavDebugComponent.cpp", 84);
         mpGuiModule = 0;
         mInputQueue.Destruct();
-        // The original following base call is folded to empty8284CB38.
+        // The base teardown is the out-of-line empty CgsDev::DebugComponent::Destruct (0x8284CB38), called at ARTIST 0x82507760.
+        CgsDev::DebugComponent::Destruct();
     }
 
     // BrnSatNav.cpp:36..40 (DecFIGS); these are the actual shared tuning

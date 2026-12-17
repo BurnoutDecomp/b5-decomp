@@ -288,12 +288,25 @@ namespace BrnGui
     // ------------------------------------------------------------------------------------
     void EffectsArbitrator::StartHook(const GuiPFXHookEvent* lpGuiPFXHookEvent)
     {
-        const PFXHook* lpHook = ResolveHook(lpGuiPFXHookEvent->muGuid, lpGuiPFXHookEvent->macName, "StartHook");
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache != NULL", CGS_ARTIST_FILE, 598);                         // :598
+        // ARTIST 0x8250B62C..0x8250B74C: id lookup, name lookup, then the "2dflash" fallback with the filtered log
+        // line and the streamed line-596 assert (0x8250B6E0..0x8250B74C), inline in the original.
+        const PFXHook* lpHook = GetHookFromGUID(lpGuiPFXHookEvent->muGuid);
         if (lpHook == 0)
         {
-            return;
+            lpHook = GetHookFromName(lpGuiPFXHookEvent->macName);
+            if (lpHook == 0)
+            {
+                lpHook = GetHookFromName("2dflash");
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "EffectsArbitrator::StartHook: Effect name: \""
+                                               << lpGuiPFXHookEvent->macName << "\" or ID \"" << lpGuiPFXHookEvent->muGuid
+                                               << "\" not found in bundle\n";
+                }
+                CGS_ASSERT_STREAM_AT(lpHook != 0, "2dflash effect is missing!", CGS_ARTIST_FILE, 596);   // :596
+            }
         }
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache != NULL", CGS_ARTIST_FILE, 598);                         // :598
         PFXHookNodeBlender* lpCurrent  = mpCurrent;
         const bool          lbActive   = lpCurrent->IsActive();
 
@@ -416,23 +429,30 @@ namespace BrnGui
     // ------------------------------------------------------------------------------------
     void EffectsArbitrator::StartBackgroundHook(const GuiPFXStartBackgroundHookEvent* lpEvent)
     {
-        const PFXHook* lpHook = ResolveHook(lpEvent->muGuid, lpEvent->macName, 0);
-        CGS_ASSERT_AT(lpHook != 0, "EffectsArbitrator::EventUpdate: Effect name not found in bundle", CGS_ARTIST_FILE, 392);   // :392
+        // ARTIST 0x8250B208..0x8250B238: id lookup, then name lookup, no fallback arm. The miss is the streamed
+        // line-392 message (0x8250B23C..0x8250B318) and the body continues at 0x8250B31C with no null return.
+        const PFXHook* lpHook = GetHookFromGUID(lpEvent->muGuid);
         if (lpHook == 0)
         {
-            return;
+            lpHook = GetHookFromName(lpEvent->macName);
         }
+        CGS_ASSERT_STREAM_AT(lpHook != 0, "EffectsArbitrator::EventUpdate: Effect name: \"" << lpEvent->macName <<
+            "\" or ID \"" << lpEvent->muGuid << "\" not found in bundle\n", CGS_ARTIST_FILE, 392);   // :392
         PFXHookNodeBlender*  lpCurrent = mpBackgroundCurrent;
         if (lpCurrent->IsActive())
         {
-            mpBackgroundOutgoing = lpCurrent;
-            mpBackgroundCurrent  = (lpCurrent == &mBackgroundBlender1) ? &mBackgroundBlender2 : &mBackgroundBlender1;
+            // ARTIST 0x8250B36C..0x8250B374 swaps the two blender pointers (+0x3890 read first, then the
+            // current pointer stored into +0x3890 and the old +0x3890 into +0x388C).
+            // DWARF local lpTemp (BrnGuiEffectsArbitrator.cpp, StartBackgroundHook).
+            PFXHookNodeBlender* lpTemp = mpBackgroundCurrent;
+            mpBackgroundCurrent  = mpBackgroundOutgoing;
+            mpBackgroundOutgoing = lpTemp;
             if (lpHook->meTransitionMode == 1)
             {
                 f32 lfTime = lpHook->mfTransitionTime;
                 if (lfTime < 0.0099999998f && lfTime > -0.0099999998f)
                 {
-                    CGS_ASSERT_AT(lpHook->mpaNodes[0], "lpHook->mpaNodes[0]", CGS_ARTIST_FILE, 405);     // :404
+                    CGS_ASSERT_AT(lpHook->mpaNodes[0], "lpHook->mpaNodes[0]", CGS_ARTIST_FILE, 404);     // :404 (ARTIST 0x8250B3C0 li r5,0x194)
                     CGS_ASSERT_AT(lpHook->mpaNodes[0]->mpGroup, "lpHook->mpaNodes[0]->mpGroup", CGS_ARTIST_FILE, 405);       // :405
                     lfTime = lpHook->mpaNodes[0]->mpGroup->GetFadeIn();
                 }
@@ -452,8 +472,16 @@ namespace BrnGui
 
     void EffectsArbitrator::StopBackgroundHook(const GuiPFXStopBackgroundHookEvent* lpEvent)
     {
-        const PFXHook* lpHook = ResolveHook(lpEvent->muGuid, lpEvent->macName, 0);
-        CGS_ASSERT_AT(lpHook != 0, "EffectsArbitrator::EventUpdate: Effect name not found in bundle", CGS_ARTIST_FILE, 443);   // :443
+        // ARTIST 0x8250B490..0x8250B4B4: the id lookup, then the name lookup; no fallback arm (a miss is the assert).
+        const PFXHook* lpHook = GetHookFromGUID(lpEvent->muGuid);
+        if (lpHook == 0)
+        {
+            lpHook = GetHookFromName(lpEvent->macName);
+        }
+        // ARTIST 0x8250B4BC..0x8250B59C: a streamed message with the event's name (macName, 0x8250B4A0) and id
+        // (0x8250B568) -- literals at 0x82075898, 0x8207588C and 0x82075874.
+        CGS_ASSERT_STREAM_AT(lpHook != 0, "EffectsArbitrator::EventUpdate: Effect name: \"" << lpEvent->macName <<
+            "\" or ID \"" << lpEvent->muGuid << "\" not found in bundle\n", CGS_ARTIST_FILE, 443);   // :443
         if (mpBackgroundCurrent->IsActive() && mpBackgroundCurrent->GetHook() == lpHook)
         {
             mpBackgroundCurrent->StartFadeOut(0.0f);

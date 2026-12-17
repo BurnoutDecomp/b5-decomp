@@ -71,8 +71,8 @@ namespace
     // gets a backward velocity that fades to zero at the cutoff. The scale is exactly
     // 1 / cutoff (Hex-Rays: `-((6.7041669 - wheelSpeed) * 0.14916097)`, rodata
     // flt_82013278 / flt_82013274).
-    const f32 KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED = 6.7041669f;
-    const f32 KF_WHEEL_REVERSE_THRUST_SCALE        = 0.14916097f;
+    const f32 KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED = 6.7041669f;   // ARTIST 0x82013278 (flt_82013278); the ramp divides by it, the
+                                                                   // compiler folds 1 / 6.7041669 = 0.14916097 (ARTIST 0x82013274)
 
     // The visualfxsurface attribute-data byte offsets the two skid-smoke layers read
     // (attested by the WheelStateMachine::Update HandleSmokeLayer arg loads). Layer 0
@@ -198,8 +198,9 @@ void WheelStateMachine::Update(CarState& lCarState,
 
     // No smoke while the car is crashing: `lwz r10, 4(r30) ; lhz r10, 0x130(r10) ; srwi ; clrlwi ; bne`
     // (0x82293F28..0x82293F3C) tests ActiveRaceCarData::mFlags (DWARF ActiveRaceCarData.h:230) bit 1,
-    // eARDFlagIsCrashing. Read BY NAME: on x64 mFlags sits at +0x138, and +0x130 is the low half of mID.
-    if ((lEffectHelper.ActiveRaceCar()->GetFlags() & ActiveRaceCarData::eARDFlagIsCrashing) != 0)
+    // eARDFlagIsCrashing, through the inline IsCrashing() (same srwi/clrlwi test as ActiveRaceCarData::Tick,
+    // 0x82287EFC). Read BY NAME: on x64 mFlags sits at +0x138, and +0x130 is the low half of mID.
+    if (lEffectHelper.ActiveRaceCar()->IsCrashing())
     {
         // [DIAG] BRN_WHEEL_SMOKE_DIAG -- NOT IN THE X360 BINARY, default OFF, 8 lines + the tally. DELETE-WHEN-STABLE.
         return;
@@ -231,17 +232,17 @@ void WheelStateMachine::Update(CarState& lCarState,
     const BrnPhysics::Vehicle::RaceCarState* lpCarState = lCarState.mpCarState;
     // 0x82294058 fsel(-x, 0.0, x) = Max(0, x) -- zero first: a NaN ramp stays NaN, -0 becomes +0.
     const f32 lfReverseThrustScale = rw::math::fpu::Max(
-        0.0f, (KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED - lfWheelRoadSpeed) * KF_WHEEL_REVERSE_THRUST_SCALE);
+        0.0f, (KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED - lfWheelRoadSpeed) / KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED);
     const Vector3 lWheelReverseThrustVelocity =
         lpCarState->mTransform.zAxis * -(lfReverseThrustScale * lfWheelEdgeSpeed);
 
     // Resolve the contact surface's visual-FX attributes: index the module's surfacelist
     // by the road-contact surface id, wrap the resolved element in a surface instance,
     // then follow the visualfxsurface REF embedded in that surface's layout (16 bytes in).
-    const u32 luSurfaceID = lWheel.mRoadContact.mCollisionTag.GetSurfaceId();
+    const u8 lSurfaceID = lWheel.mRoadContact.mCollisionTag.GetSurfaceId();
 
     Attrib::Gen::surfacelist& lSurfaceList = lEffectHelper.GetEffectsModule()->SurfaceList();
-    void* lpSurfaceRef = lSurfaceList.Surfaces(luSurfaceID);
+    void* lpSurfaceRef = lSurfaceList.Surfaces(lSurfaceID);
     if (!lpSurfaceRef)
     {
         lpSurfaceRef = Attrib::DefaultDataArea(0x18u);
@@ -250,34 +251,36 @@ void WheelStateMachine::Update(CarState& lCarState,
     // sub_8227FB58 is the surface ctor's RefSpec overload -- Surfaces() hands back an
     // Attrib::RefSpec element of the "Surfaces" array, never a collection.
     Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), NULL);
-    Attrib::Gen::visualfxsurface lVfxSurface(lSurface.VisualFXSurface(), NULL);
+    Attrib::Gen::visualfxsurface lVFXSurface(lSurface.VisualFXSurface(), NULL);
 
-    const u8* lpVfx = reinterpret_cast<const u8*>(lVfxSurface.GetAttributeData());
 
+    // DWARF lists the inlined visualfxsurface::IsSkidSmokeEffectEnabled / IsSkidSmokeEffect2Enabled accessors
+    // (absent from the reconstructed header); ARTIST re-loads the layout pointer at each use
+    // (0xa4(r1), 0x822940BC / 0x8229410C), so each read goes through the instance.
     // Layer 0: the wheel's straight-line skid smoke.
-    if (lpVfx[KU_VFX_SKID_SMOKE_ENABLED])
+    if (static_cast<const u8*>(lVFXSurface.GetAttributeData())[KU_VFX_SKID_SMOKE_ENABLED])
     {
         HandleSmokeLayer(0, lCarState, lEffectHelper,
                          lWheelPos, lWheelVelocity, lWheelReverseThrustVelocity,
                          lfLongitudalSkidFactor, lfMaxWheelTravel,
-                         ReadF32(lpVfx, KU_VFX_LAYER0_SKID_START_THRESHOLD),
-                         ReadF32(lpVfx, KU_VFX_LAYER0_PARTICLES_PER_METRE),
-                         ReadF32(lpVfx, KU_VFX_LAYER0_BACKWARD_EMISSION),
-                         ReadF32(lpVfx, KU_VFX_LAYER0_ANGULAR_VEL_SCALE),
-                         ReadU32(lpVfx, KU_VFX_LAYER0_PARTICLE_TYPE));
+                         ReadF32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER0_SKID_START_THRESHOLD),
+                         ReadF32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER0_PARTICLES_PER_METRE),
+                         ReadF32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER0_BACKWARD_EMISSION),
+                         ReadF32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER0_ANGULAR_VEL_SCALE),
+                         ReadU32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER0_PARTICLE_TYPE));
     }
 
     // Layer 1: the lateral-scrub skid smoke.
-    if (lpVfx[KU_VFX_SKID_SMOKE_2_ENABLED])
+    if (static_cast<const u8*>(lVFXSurface.GetAttributeData())[KU_VFX_SKID_SMOKE_2_ENABLED])
     {
         HandleSmokeLayer(1, lCarState, lEffectHelper,
                          lWheelPos, lWheelVelocity, lWheelReverseThrustVelocity,
                          lfLatitudalSkidFactor, lfMaxWheelTravel,
-                         ReadF32(lpVfx, KU_VFX_LAYER1_SKID_START_THRESHOLD),
-                         ReadF32(lpVfx, KU_VFX_LAYER1_PARTICLES_PER_METRE),
-                         ReadF32(lpVfx, KU_VFX_LAYER1_BACKWARD_EMISSION),
-                         ReadF32(lpVfx, KU_VFX_LAYER1_ANGULAR_VEL_SCALE),
-                         ReadU32(lpVfx, KU_VFX_LAYER1_PARTICLE_TYPE));
+                         ReadF32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER1_SKID_START_THRESHOLD),
+                         ReadF32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER1_PARTICLES_PER_METRE),
+                         ReadF32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER1_BACKWARD_EMISSION),
+                         ReadF32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER1_ANGULAR_VEL_SCALE),
+                         ReadU32(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_LAYER1_PARTICLE_TYPE));
     }
 }
 

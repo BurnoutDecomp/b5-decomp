@@ -960,6 +960,11 @@ namespace BrnGui
 
 void GuiModule::Destruct()
     {
+        // ARTIST 0x825076C4..0x825076CC: three byte clears (stbx 0 at +0x18D83B, +0x18D83C, +0x18D83A) before the
+        // member teardown; the Construct stores at 0x82518B44..0x82518B58 name the same bytes.
+        mbCollisionWorldInvalidateForNetworking = false;
+        mbCollisionWorldValidateForNetworking = false;
+        mbStartLobbyDueToPlayerJoin = false;
         mMovieManager.Destruct();
         mDebugComponent.Destruct();
         mHudMessageDebugComponent.Destruct();
@@ -967,6 +972,8 @@ void GuiModule::Destruct()
         mGuiCacheDebugComponent.Destruct();
         mKeyboardHost.Destruct();
         mGuiKeyboard.Destruct();
+        // ARTIST 0x825077CC..0x825077D8: the host's embedded manager drops its 4096-byte out queue.
+        mProfileHost.GetProfileManager().GetOutEventQueue().Destruct();
         mColourCalibrationScreen.Destruct();
         CgsGui::GuiModule::Destruct();
     }
@@ -1784,19 +1791,11 @@ void GuiModule::Destruct()
         CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miGuiModuleRender);
         CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 3113);
         CGS_ASSERT_AT(lpRenderOutput != 0, "lpRenderOutput", CGS_ARTIST_FILE, 3114);
-        if (IsPrepared() && mDebugComponent.IsGuiRenderingEnabled())
+        // ARTIST 0x82514730..0x82514740 tests only the debug component's render byte (+0xE7BD8); the base
+        // render is the out-of-line CgsGui::GuiModule::Render (0x8285AF38, 0x82514750).
+        if (mDebugComponent.IsGuiRenderingEnabled())
         {
-            CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miGuiRender);
-            CGS_ASSERT(lpViewInput != 0, "lpInputBuffer");
-            CGS_ASSERT(lpInput != 0, "lpOutputBuffer0");
-            CgsModule::LockBuffersForIO(lpViewInput, lpInput);
-            lpViewInput->SetImRenderers(lpInput->GetImRenderers());
-            CGS_ASSERT(lpViewInput != 0, "lpInputBuffer");
-            CGS_ASSERT(lpInput != 0, "lpOutputBuffer0");
-            CgsModule::UnlockBuffersForIO(lpViewInput, lpInput);
-            mViewModule.Render(lpViewInput);
-            CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miGuiRender);
-
+            CgsGui::GuiModule::Render(lpViewInput, lpInput);
             UpdateAndRenderMovieManager(lpViewInput);
             mEffectsArbitrator.GenerateEffectFrameEvents(lpRenderOutput);
         }

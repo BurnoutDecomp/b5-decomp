@@ -37,7 +37,9 @@ namespace BrnGui
     // Actual module Destruct82507714..1C resolves this owner to8284CB38.
     void GuiHudMessagesDebugComponent::Destruct()
     {
-        // Original folded empty body; no active/controller reset.
+        // Original body is only the base teardown: ARTIST 0x82507714..0x8250771C calls the out-of-line empty
+        // CgsDev::DebugComponent::Destruct (0x8284CB38); no active/controller reset.
+        CgsDev::DebugComponent::Destruct();
     }
 
     // Target table820CE800 slot5 resolves to false-returning827E2F38.

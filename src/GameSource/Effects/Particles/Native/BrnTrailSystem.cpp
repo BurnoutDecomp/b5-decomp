@@ -260,11 +260,13 @@ namespace Native
         for (lnIndex = 0; lnIndex < KN_TRAIL_EMITTER_POOL_SIZE; ++lnIndex)
         {
             mFreeEmitters.Push(&maEmitterPool[lnIndex]);
-            maEmitterPool[lnIndex].mrTimeLastSegmentAdded = -1.0f; // ARTIST 0x820037C8
+            // Store order chosen so the loop's base register is the emitter's +0x11 byte as ARTIST's
+            // (0x8228BEA8 addi r31,r31,-0x7fef); the stores' relative order is not observable.
             maEmitterPool[lnIndex].mx8Flags               = 0;
             maEmitterPool[lnIndex].mu8TrailTypeID         = 0;
             maEmitterPool[lnIndex].mn8NumSegments         = 0;
             maEmitterPool[lnIndex].mpOwner                = 0;
+            maEmitterPool[lnIndex].mrTimeLastSegmentAdded = -1.0f; // ARTIST 0x820037C8
             maEmitterPool[lnIndex].mpCurrentSegments      = &maSegments[lnIndex];
             maEmitterPool[lnIndex].mpOldSegments          = &maSegments[KN_TRAIL_EMITTER_POOL_SIZE + lnIndex];
         }

@@ -18,17 +18,9 @@
 
 namespace BrnEffects
 {
-    // X360 read of the raw .data word at dword_82CDAFA0, stored into mVehicleID@+0x40
-    // on Reset. Its committed name/value are UNATTESTED (no source, no DWARF, no other
-    // committed use of 0x82CDAFA0). Modelled as an extern u32 so the store is byte-
-    // faithful without fabricating a value; NAME the global properly and drop this
-    // placeholder once its home lands. Almost certainly the invalid-entity sentinel
-    // (0xFFFFFFFF) but that is NOT proven here, so it is left as an external read.
-    // ⭐ READ OUT OF THE IMAGE 2026-09-02 (tyre-mark wave), so it is no longer an external
-    // with no home: `x360rd.py 82CDAFA0` returns 0xFFFFFFFF. The comment above guessed exactly
-    // that and was right, but the guess is now a measurement -- and the link needed the
-    // definition (LNK2019 on the first effects link). It is the invalid-entity sentinel.
-    const u32 guResetVehicleId_82CDAFA0 = 0xFFFFFFFFu;              // dword_82CDAFA0
+    // dword_82CDAFA0 (.data 0xFFFFFFFF, loaded at 0x8228F3D0) is the unity's own copy of the header constant
+    // CgsSceneManager::K_INVALID_ENTITY_ID (CgsEntityId.h: `static const EntityId`, a class object the compiler
+    // does not fold), stored into mVehicleID on Reset.
 
     // Reset @ 0x8228F298
     //   Stop any LION effect this slot still owns, then clear the slot to idle:
@@ -55,7 +47,7 @@ namespace BrnEffects
         mGlassEffectHandle    = BrnParticle::LionEffect::KU_HANDLE_INVALID;  // -1
         mfEffectEndTime       = 0.0f;
         mbEffectActive        = false;
-        mVehicleID    = guResetVehicleId_82CDAFA0;                   // dword_82CDAFA0
+        mVehicleID    = CgsSceneManager::K_INVALID_ENTITY_ID;        // dword_82CDAFA0
     }
 
     // FireGlassEffect inlines the affine inverse and product at 0x82295E70..0x82295FC0.
@@ -294,7 +286,7 @@ namespace BrnEffects
             lrEffect.mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
             lrEffect.mfEffectEndTime    = 0.0f;
             lrEffect.mbEffectActive     = false;
-            lrEffect.mVehicleID = guResetVehicleId_82CDAFA0;
+            lrEffect.mVehicleID = CgsSceneManager::K_INVALID_ENTITY_ID;
         }
     }
 

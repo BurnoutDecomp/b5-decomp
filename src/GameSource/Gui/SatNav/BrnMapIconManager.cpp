@@ -50,6 +50,8 @@
 #include "rw/math/vpu/vector2_operation.h"
 #include "GameSource/Gui/SatNav/BrnMapIconManager.h"
 #include "GameSource/Gui/BrnGuiCache.h"               // BrnGui::GuiCache accessors (drive-throughs / team / mode)
+#include "GameSource/Gui/BrnGuiPerfmons.h"             // GuiPerfmons::miMapIconMgrUpdate2 (ShouldDisplayLandmark)
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"  // CgsDev::PerfMonCpu::StartMonitor / StopMonitor
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // BrnGameState::GameStateModuleIO::EGameModeType
 #include "GameSource/BurnoutConstants.h"               // EActiveRaceCarIndex
 #include "GameShared/GameClasses/Core/CgsID.h"               // native CgsIDConvertToString
@@ -510,8 +512,8 @@ void MapIconManager::Construct(GuiCache* lpGuiCache)
     mbIsDisplayingEventInfo = false;   // +0xAA18
     meIconFilterMode     = E_ICONFILTER_ALL;
     mbRivalFovFreeburn   = false;      // +0xAA19
+    mbUseTrajectory      = false;      // +0xAA1B (ARTIST stores it before +0xAA1A: 0x824FA1E0 then 0x824FA1E8)
     mbRivalFovRace       = false;      // +0xAA1A
-    mbUseTrajectory      = false;      // +0xAA1B
     mbRotateSatNav       = false;      // +0xAA1C
     mbShowOffLineRivalsOnSatNav = false; // +0xAA1D (the halfword-1 store's zero byte)
     mbIconsVisible       = true;       // +0xAA1E (the halfword-1 store's one byte)
@@ -1264,14 +1266,23 @@ bool MapIconManager::IsActiveLandmark(const SatNavIconInfo* lpIcon)
 // ARTIST 0x8250AD40: tracked and next checkpoints remain visible outside the map bounds.
 bool MapIconManager::ShouldDisplayLandmark(const SatNavIconInfo* lpIcon)
 {
-    if (!IsActiveLandmark(lpIcon))
-        return false;
-    if (IsTrackedIcon(lpIcon) || IsPendingRaceLandmark(lpIcon))
-        return true;
-    const Vector4& lrBounds = MapTransform::GetZoomedWorldRect();
-    const Vector4& lrPos = lpIcon->GetPositionLane();
-    return lrPos.mV.x >= lrBounds.mV.x && lrPos.mV.x <= lrBounds.mV.z &&
-        lrPos.mV.z <= lrBounds.mV.y && lrPos.mV.z >= lrBounds.mV.w;
+    // ARTIST 0x8250AD60..0x8250AD64 / 0x8250AE70..0x8250AE74: the whole test runs inside the monitor stored at
+    // 0x82F2764C (GuiPerfmons::miMapIconMgrUpdate2: Initialise stores AddMonitor("MapIconMgr Upd 2", 0x82070F34) there at 0x824EF288; PlayerPosTbl is 0x82F27650, 0x824EF2B0), and the active-landmark result is
+    // the value returned unless the bounds test (0x8250AE6C) clears it.
+    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miMapIconMgrUpdate2);
+    bool lbShouldDisplay = IsActiveLandmark(lpIcon);
+    if (lbShouldDisplay == true)
+    {
+        if (!IsTrackedIcon(lpIcon) && !IsPendingRaceLandmark(lpIcon))
+        {
+            const Vector4& lrBounds = MapTransform::GetZoomedWorldRect();
+            const Vector4& lrPos = lpIcon->GetPositionLane();
+            lbShouldDisplay = lrPos.mV.x >= lrBounds.mV.x && lrPos.mV.x <= lrBounds.mV.z &&
+                lrPos.mV.z <= lrBounds.mV.y && lrPos.mV.z >= lrBounds.mV.w;
+        }
+    }
+    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miMapIconMgrUpdate2);
+    return lbShouldDisplay;
 }
 
 // @ 0x82511C88 -- refresh the world-derived icons into the used set.
