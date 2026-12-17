@@ -12,28 +12,6 @@
 
 namespace CgsResource
 {
-    namespace
-    {
-        // The two inlined CgsStringUtils.h:65 copies in ARTIST828D9958.
-        template<size_t N> void CopyHeapName(char (&destination)[N], const char* source)
-        {
-            const s32 length = static_cast<s32>(std::strlen(source));
-            if (length >= static_cast<s32>(N))
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::SimpleStrStream message;
-                message << "String " << source
-                        << " is too long. Buffer size = " << static_cast<s32>(N)
-                        << ", string length = " << length << "\n";
-                CgsDev::Assert::FireAssert(message.GetBuffer(),
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 65));
-                CgsDev::Assert::EndAssert();
-            }
-            std::strcpy(destination, source);
-        }
-
-    }
-
     void DebugPoolWindow::Reset(const Pool* lpPool)
     {
         mpPool = lpPool;
@@ -45,24 +23,24 @@ namespace CgsResource
         SetSize(800.0f, 150.0f);
     }
 
-    // ARTIST828D9958. Both named heaps are retained even when they are empty.
+    // ARTIST828D9958. Both named heaps are retained even when they are empty. DWARF CgsDebugPoolWindow.cpp:61: the
+    // streamed assert :63 (li r5,0x3f), lHeapInfo :65 (maHeaps[miNumHeaps], the count bumped :66), muScroll :68,
+    // mpHeap :69, the segment size :71..77, then the two CgsCore::StrCpy copies :84 / :85 (CgsStringUtils.h:65).
     void DebugPoolWindow::AddHeap(const Heap* lpHeap, const char* lpcName, const char* lpcShortName)
     {
-        if (miNumHeaps >= 6)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Too many heaps in pool window\n",
-                CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsDebugPoolWindow.cpp", 63));
-            CgsDev::Assert::EndAssert();
-        }
-        HeapDisplayInfo& lrInfo = maHeaps[miNumHeaps++];
-        lrInfo.muScroll = 0;
-        lrInfo.mpHeap = const_cast<Heap*>(lpHeap); //DecFIGS declares the stored pointer non-const
-        const u32 luTotalSize = lpHeap->GetTotalSizeBytes();
-        lrInfo.muBytesPerSegment = luTotalSize < 0x2000000u
-            ? (luTotalSize < 0x100000u ? 1024u : 0x8000u) : 0x100000u;
-        CopyHeapName(lrInfo.macName, lpcName);
-        CopyHeapName(lrInfo.macShortName, lpcShortName);
+        CGS_ASSERT_STREAM_AT(miNumHeaps < 6, "Too many heaps in pool window\n",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsDebugPoolWindow.cpp", 63);
+        HeapDisplayInfo& lHeapInfo = maHeaps[miNumHeaps++];
+        lHeapInfo.muScroll = 0;
+        lHeapInfo.mpHeap = const_cast<Heap*>(lpHeap); //DecFIGS declares the stored pointer non-const
+        if (lpHeap->GetTotalSizeBytes() >= 0x2000000u)
+            lHeapInfo.muBytesPerSegment = 0x100000u;
+        else if (lpHeap->GetTotalSizeBytes() >= 0x100000u)
+            lHeapInfo.muBytesPerSegment = 0x8000u;
+        else
+            lHeapInfo.muBytesPerSegment = 1024u;
+        CgsCore::StrCpy(lHeapInfo.macName, sizeof(lHeapInfo.macName), lpcName);
+        CgsCore::StrCpy(lHeapInfo.macShortName, sizeof(lHeapInfo.macShortName), lpcShortName);
     }
 
     // ARTIST 0x828D9D10. DWARF CgsDebugPoolWindow.cpp:151 (_compile/CgsSystemUnity.cpp:2886: the call list

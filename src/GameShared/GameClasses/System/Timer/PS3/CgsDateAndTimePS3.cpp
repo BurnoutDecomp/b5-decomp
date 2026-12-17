@@ -1,5 +1,7 @@
 #include "GameShared/GameClasses/System/Timer/PS3/CgsDateAndTimePS3.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -182,26 +184,32 @@ namespace CgsSystem
 
     // 0x828E12E0 - difference in whole seconds between two times.
     //
-    // The X360 body asserts both operands are initialised (high and low both non-zero),
-    // then computes the signed 64-bit FILETIME delta and divides by 10,000,000 (0x989680,
-    // the number of 100-ns ticks per second). The lengthy debug-stream path in the asm
-    // (the `Difference is :` / `Hex:` formatting via the StrStream operator<< at
-    // sub_828E0518 / sub_821F0E50) only runs inside an overflow assert and contributes
-    // nothing to the return value, so it is intentionally omitted. The overflow check
-    // itself (result == 0x7FFFFFFF) is preserved as an assert.
+    // The X360 body asserts both operands are initialised (high and low both non-zero; streamed
+    // "Time not initalised\n" at lines 143 / 144, li r5,0x8f / 0x90 at 0x828E1378 / 0x828E13E4),
+    // then computes the signed 64-bit raw-time delta and divides by 10,000,000 (0x989680, divd at
+    // 0x828E142C). The result must stay below 0x7FFFFFFF (cmpd / blt at 0x828E1430..0x828E1434);
+    // otherwise line 161 (li r5,0xa1) streams "Difference is : " <delta> " Hex: " <delta in hex> " high low: "
+    // <+4> " " <+8> " as hex : " <+4 hex> " " <+8 hex> "\n" (0x828E1438..0x828E1578; the PrintMode
+    // store `stw 2, 4(r31)` is E_PRINTMODE_HEXONCE, the 64-bit insertions are the unity's own copy
+    // of operator<<(u64) at 0x828E0518, the 32-bit ones the s32 overload 0x821F0E50).
     s32 DateAndTime::GetDifferenceInSeconds(const DateAndTime& lDateAndTime) const
     {
-        CGS_ASSERT(mFileTime.muHighDateTime != 0 && mFileTime.muLowDateTime != 0,
-                   "Time not initalised\n");
-        CGS_ASSERT(lDateAndTime.mFileTime.muHighDateTime != 0
-                       && lDateAndTime.mFileTime.muLowDateTime != 0,
-                   "Time not initalised\n");
+        CGS_ASSERT_STREAM_AT(mFileTime.muHighDateTime != 0 && mFileTime.muLowDateTime != 0,
+                             "Time not initalised\n", CGS_ARTIST_DATEANDTIME_X360_FILE, 143);
+        CGS_ASSERT_STREAM_AT(lDateAndTime.mFileTime.muHighDateTime != 0 && lDateAndTime.mFileTime.muLowDateTime != 0,
+                             "Time not initalised\n", CGS_ARTIST_DATEANDTIME_X360_FILE, 144);
 
-        const s64 lThisTicks  = static_cast<s64>(GetRawTimeValue());
-        const s64 lOtherTicks = static_cast<s64>(lDateAndTime.GetRawTimeValue());
-        const s64 lDifference = (lThisTicks - lOtherTicks) / 10000000;
+        const s64 lDifference = static_cast<s64>(GetRawTimeValue() - lDateAndTime.GetRawTimeValue()) / 10000000;
 
-        CGS_ASSERT(lDifference != 0x7FFFFFFF, "Difference overflow\n");
+        CGS_ASSERT_STREAM_AT(lDifference < 0x7FFFFFFF,
+                             "Difference is : " << static_cast<u64>(lDifference)
+                             << " Hex: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u64>(lDifference)
+                             << " high low: " << static_cast<s32>(mFileTime.muLowDateTime)
+                             << " " << static_cast<s32>(mFileTime.muHighDateTime)
+                             << " as hex : " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<s32>(mFileTime.muLowDateTime)
+                             << " " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<s32>(mFileTime.muHighDateTime)
+                             << "\n",
+                             CGS_ARTIST_DATEANDTIME_X360_FILE, 161);
 
         return static_cast<s32>(lDifference);
     }

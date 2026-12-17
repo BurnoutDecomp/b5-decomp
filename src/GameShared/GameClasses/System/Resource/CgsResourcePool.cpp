@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePerformanceUtils.h"
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"   // overhead / per-pool allocators (InitPool)
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"           // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"                     // CgsCore::StrCpy (InitPool name copy)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint (the null-type boot gate)
 #include "GameShared/Jobs/Relocator/CgsRelocator.h"          // Relocator / RelocationParams / RelocateOp
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
@@ -77,6 +78,11 @@ namespace CgsResource
     // holds exactly the two populated X360 mappings {0, 2} (820F702C is already the next table). The three users index it
     // directly with no bounds check (0x828ED678..0x828ED688, 0x828ED94C.., 0x828FED28..).
     const s32 kaiResourceToRWResourceMap[] = { 0, 2 };
+
+    // DWARF CgsSmallResourcePS3.h:60 `const char* const[3] CgsResource::SMALL_RESOURCE_TYPE_NAMES`: ARTIST 820F702C holds
+    // {0x82001718 "MAIN", 0x8200170C "PHYSICAL", 0x82001704 "DUMMY"}, read by AllocateMemoryForResource (0x828FDD50) and
+    // DebugPrintAllocListSet (0x828DA6D8..).
+    const char* const SMALL_RESOURCE_TYPE_NAMES[3] = { "MAIN", "PHYSICAL", "DUMMY" };
 
     namespace
     {
@@ -262,10 +268,8 @@ namespace CgsResource
     // arrays, the dependency table, the hash entries, the defrag stage and the relocation state are not touched.
     void Pool::Construct()
     {
-        // Stores in the order of ARTIST 0x828ED068..0x828ED0A8.
+        // Statement order of the PS3 line table (CgsResourcePool.cpp:102..122, DecFIGS 0xCC5F90).
         miId                    = -1;   // X360 -1 sentinel: no id until InitPool assigns one
-        miBankId                = -1;   // X360 -1 sentinel: no bank until InitPool assigns one
-        meReleaseStage          = E_RELEASESTAGE_DONE;    // X360/PS3 +308 = 1 (DONE), per PS3 Pool::Construct
         miRefCountThreshold     = 0;
         macName[0]              = 0;
         mpnBatchIndices         = 0;
@@ -273,7 +277,9 @@ namespace CgsResource
         muMaxResources          = 0;
         muNumFreeResources      = 0;
         mePrepareStage          = E_PREPARESTAGE_START;   // X360/PS3 +304 = 0 (START)
+        meReleaseStage          = E_RELEASESTAGE_DONE;    // X360/PS3 +308 = 1 (DONE), per PS3 Pool::Construct
         mbAllowDefragmentation  = false;
+        miBankId                = -1;   // X360 -1 sentinel: no bank until InitPool assigns one
         mbIsValid               = false;
         mpHash                  = 0;
         mpTracker               = 0;
@@ -380,39 +386,43 @@ namespace CgsResource
     // types (Type::GetCachedCanDefrag) allocate from the top of the heap, others from the
     // bottom. On any Malloc failure the already-allocated pools are freed and false is
     // returned (the X360 also fires a formatted "heap out of space" assert).
-    bool Pool::AllocateMemoryForResource(Entry* lpEntry, const char* lpcDebugName, void* lpOwner, const Type* lpResourceType)
+    bool Pool::AllocateMemoryForResource(Entry* lpEntry, const char* lpcName, void* lpOwner, const Type* lpResourceType)
     {
         CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 573);   // CgsResourcePool.cpp:573
 
-        const bool lbAllocateFromTop =
-            (lpResourceType != 0) ? lpResourceType->GetCachedCanDefrag() : false;   // Type+4 flag
+        const bool lbAllocTop = lpResourceType->GetCachedCanDefrag() != 0;   // Type+4 flag, read without a null test (0x828FDB70)
 
-        for (u32 luMemType = 0; luMemType < BasePool::KI_NUM_TYPES; ++luMemType)
+        for (u32 luType = 0; luType < BasePool::KI_NUM_TYPES; ++luType)
         {
-            const u32 luSize = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[luMemType].m_size;
-            if (luSize == 0)
+            const rw::BaseResourceDescriptor* lpBaseDescriptor = &lpEntry->mResourceDescriptor.m_baseResourceDescriptors[luType];
+            if (lpBaseDescriptor->m_size != 0)
+            {
+                u16 luStartIndex = CgsContainers::IndexedLinkedList<HeapEntry, u16>::KI_LIST_INVALID;
+                lpEntry->mPtr.mResourceMemory.m_baseResources[luType] =
+                    maHeaps[luType].Malloc(lpBaseDescriptor->m_size, lpcName, lpOwner,
+                                              0xFFFF, &luStartIndex, false, lbAllocTop, 0);
+                lpEntry->mauHeapIndices[luType] = luStartIndex;
+
+                // ARTIST re-reads the stored pointer for the test (0x828FDBE0).
+                if (lpEntry->mPtr.mResourceMemory.m_baseResources[luType] == 0)
+                {
+                    // Out of space: hand back the pools allocated so far for this resource.
+                    for (u32 luFreeType = 0; luFreeType < luType; ++luFreeType)
+                    {
+                        if (lpEntry->mPtr.mResourceMemory.m_baseResources[luFreeType] != 0)
+                            maHeaps[luFreeType].Free(lpEntry->mPtr.mResourceMemory.m_baseResources[luFreeType]);
+                    }
+                    // ARTIST 0x828FDC28..0x828FDDA4 (li r5,0x276 = line 630): the unconditional streamed assert.
+                    CGS_FAIL_STREAM_AT("Heap in pool [" << miId << "," << macName << "] has run out of space for memory type "
+                                       << SMALL_RESOURCE_TYPE_NAMES[luType] << ". Specify a larger size when creating the pool\n",
+                                       CGS_ARTIST_POOL_FILE, 630);
+                    return false;
+                }
+            }
+            else
             {
                 // Nothing in this pool for this resource.
-                lpEntry->mPtr.mResourceMemory.m_baseResources[luMemType] = 0;
-                continue;
-            }
-
-            u16   luFoundIndex = CgsContainers::IndexedLinkedList<HeapEntry, u16>::KI_LIST_INVALID;
-            void* lpMemory = maHeaps[luMemType].Malloc(luSize, lpcDebugName,
-                                                       lpOwner,
-                                                       0xFFFF, &luFoundIndex, false, lbAllocateFromTop, 0);
-            lpEntry->mPtr.mResourceMemory.m_baseResources[luMemType] = lpMemory;
-            lpEntry->mauHeapIndices[luMemType]            = luFoundIndex;
-
-            if (lpMemory == 0)
-            {
-                // Out of space: hand back the pools allocated so far for this resource.
-                for (u32 luFreeType = 0; luFreeType < luMemType; ++luFreeType)
-                {
-                    if (lpEntry->mPtr.mResourceMemory.m_baseResources[luFreeType] != 0)
-                        maHeaps[luFreeType].Free(lpEntry->mPtr.mResourceMemory.m_baseResources[luFreeType]);
-                }
-                return false;
+                lpEntry->mPtr.mResourceMemory.m_baseResources[luType] = 0;
             }
         }
         return true;
@@ -654,78 +664,80 @@ namespace CgsResource
     // and this carver share one ordered layout calculation. The original console diagnostic is
     // recovered above but is not called here: its estimate uses console sizes, not host types;
     // the original per-heap formatted-name lifetime remains unresolved.
-    void Pool::InitPool(const InitOptions* lpOptions)
+    void Pool::InitPool(const InitOptions* lpInitOptions)
     {
-        miId = lpOptions->miId;
+        miId = lpInitOptions->miId;
 
         // One allocator per memory pool, over the caller-supplied backing memory; the heap's
         // managed region is carved from it.
-        CgsMemory::LinearMalloc laPoolAllocators[KI_NUM_TYPES];
-        void* lapHeapMemory[KI_NUM_TYPES] = { 0, 0, 0 };
-        for (u32 luMemType = 0; luMemType < KI_NUM_TYPES; ++luMemType)
+        CgsMemory::LinearMalloc lAllocators[KI_NUM_TYPES];
+        void* lapHeapAddresses[KI_NUM_TYPES] = { 0, 0, 0 };
+        // ARTIST 0x82901C48..0x82901DFC: the memory-type counter is signed (cmpwi r26,3) and both asserts are streamed
+        // (lines 270 / 281 = li r5,0x10e / 0x119, the type read through the s32 insertion: inline at 0x82901CBC, call
+        // 0x821F0E50 at 0x82901DB4).
+        for (s32 liIndex = 0; liIndex < static_cast<s32>(KI_NUM_TYPES); ++liIndex)
         {
-            const u32 luPoolSize = lpOptions->mDescriptor.m_baseResourceDescriptors[luMemType].m_size;
+            const u32 luPoolSize = lpInitOptions->mDescriptor.m_baseResourceDescriptors[liIndex].m_size;
             if (luPoolSize == 0)
                 continue;
 
-            CGS_ASSERT(lpOptions->mResource.m_baseResources[luMemType] != 0, "Memory not allocated for memory type");   // :270
-            laPoolAllocators[luMemType].Construct();
-            laPoolAllocators[luMemType].Create(lpOptions->mResource.m_baseResources[luMemType], luPoolSize);
-            laPoolAllocators[luMemType].SetAlignment(4);
+            CGS_ASSERT_STREAM_AT(lpInitOptions->mResource.m_baseResources[liIndex] != 0,
+                                 "Memory not allocated for memory type " << liIndex
+                                 << " - probably ran out of memory when allocating for pool\n", CGS_ARTIST_POOL_FILE, 270);
+            lAllocators[liIndex].Construct();
+            lAllocators[liIndex].Create(lpInitOptions->mResource.m_baseResources[liIndex], luPoolSize);
+            lAllocators[liIndex].SetAlignment(4);
 
-            const u32 luHeapMemorySize = lpOptions->maHeapInfo[luMemType].muHeapMemorySize;
+            const u32 luHeapMemorySize = lpInitOptions->maHeapInfo[liIndex].muHeapMemorySize;
             if (luHeapMemorySize != 0)
             {
-                lapHeapMemory[luMemType] = laPoolAllocators[luMemType].Malloc(luHeapMemorySize);
-                CGS_ASSERT(lapHeapMemory[luMemType] != 0, "Failed to allocate for memory type");   // :281
+                lapHeapAddresses[liIndex] = lAllocators[liIndex].Malloc(luHeapMemorySize);
+                CGS_ASSERT_STREAM_AT(lapHeapAddresses[liIndex] != 0,
+                                     "Failed to allocate for memory type " << liIndex
+                                     << " - this is system bug as it should have been picked up earlier\n", CGS_ARTIST_POOL_FILE, 281);
             }
         }
 
-        const u32 luMax = lpOptions->muMaxResources;
+        const u32 luMax = lpInitOptions->muMaxResources;
 
         const u32 luHashLength = GetManagementHashLength(luMax);
-        const PoolManagementStorageLayout lStorageLayout = CalculatePoolManagementStorageLayout(*lpOptions);
+        const PoolManagementStorageLayout lStorageLayout = CalculatePoolManagementStorageLayout(*lpInitOptions);
         const size_t luOverheadSize = lStorageLayout.mSize;
 
         // The heap starts at the caller's descriptor-aligned base. Align the following management
         // block to the same maximum type alignment used by the shared requirement calculator.
-        laPoolAllocators[E_MEMTYPE_MAINMEMORY].SetAlignment(lStorageLayout.mAlignment);
-        void* lpOverheadBlock = laPoolAllocators[E_MEMTYPE_MAINMEMORY].Malloc(luOverheadSize);
-        CGS_ASSERT_STREAM_AT(lpOverheadBlock != 0, "Failed to allocate overhead memory for pool\n", CGS_ARTIST_POOL_FILE, 289);   // :289
+        lAllocators[E_MEMTYPE_MAINMEMORY].SetAlignment(lStorageLayout.mAlignment);
+        void* lpOverhead = lAllocators[E_MEMTYPE_MAINMEMORY].Malloc(luOverheadSize);
+        CGS_ASSERT_STREAM_AT(lpOverhead != 0, "Failed to allocate overhead memory for pool\n", CGS_ARTIST_POOL_FILE, 289);   // :289
 
-        // copy the pool name (X360 asserts < 32 chars and uses CgsStringUtils; a bounded copy here)
-        {
-            const char* lpcSrc = lpOptions->mpcName;
-            u32 luChar = 0;
-            for (; luChar < 31 && lpcSrc != 0 && lpcSrc[luChar] != 0; ++luChar)
-                macName[luChar] = lpcSrc[luChar];
-            macName[luChar] = 0;
-        }
+        // ARTIST 0x82901EF0..0x829020C4: CgsCore::StrCpy (CgsStringUtils.h:65, its strlen test against 0x20 at 0x82901F18 and the
+        // streamed "String ... is too long" assert at 0x82901F20) into the pool name.
+        CgsCore::StrCpy(macName, sizeof(macName), lpInitOptions->mpcName);
 
-        CgsMemory::LinearMalloc lOverheadAllocator;
-        lOverheadAllocator.Construct();
-        lOverheadAllocator.Create(lpOverheadBlock, luOverheadSize);
-        lOverheadAllocator.SetAlignment(lStorageLayout.mAlignment);
+        CgsMemory::LinearMalloc lOverheadAlloc;
+        lOverheadAlloc.Construct();
+        lOverheadAlloc.Create(lpOverhead, luOverheadSize);
+        lOverheadAlloc.SetAlignment(lStorageLayout.mAlignment);
 
-        lOverheadAllocator.SetAlignment(__alignof(s16));
-        mpnBatchIndices         = static_cast<s16*>(lOverheadAllocator.Malloc(sizeof(s16) * luMax));
-        lOverheadAllocator.SetAlignment(__alignof(Entry));
-        mpResourceEntries       = static_cast<Entry*>(lOverheadAllocator.Malloc(sizeof(Entry) * luMax));
-        lOverheadAllocator.SetAlignment(__alignof(u8));
-        mpx8ResourceStatuses    = static_cast<u8*>(lOverheadAllocator.Malloc(sizeof(u8) * luMax));
-        lOverheadAllocator.SetAlignment(__alignof(s16));
-        mpiResourceRefCounts    = static_cast<s16*>(lOverheadAllocator.Malloc(sizeof(s16) * luMax));
-        lOverheadAllocator.SetAlignment(__alignof(s32));
-        mpiResourceImportCounts = static_cast<s32*>(lOverheadAllocator.Malloc(sizeof(s32) * luMax));
-        lOverheadAllocator.SetAlignment(__alignof(HashTable::HashEntry));
+        lOverheadAlloc.SetAlignment(__alignof(s16));
+        mpnBatchIndices         = static_cast<s16*>(lOverheadAlloc.Malloc(sizeof(s16) * luMax));
+        lOverheadAlloc.SetAlignment(__alignof(Entry));
+        mpResourceEntries       = static_cast<Entry*>(lOverheadAlloc.Malloc(sizeof(Entry) * luMax));
+        lOverheadAlloc.SetAlignment(__alignof(u8));
+        mpx8ResourceStatuses    = static_cast<u8*>(lOverheadAlloc.Malloc(sizeof(u8) * luMax));
+        lOverheadAlloc.SetAlignment(__alignof(s16));
+        mpiResourceRefCounts    = static_cast<s16*>(lOverheadAlloc.Malloc(sizeof(s16) * luMax));
+        lOverheadAlloc.SetAlignment(__alignof(s32));
+        mpiResourceImportCounts = static_cast<s32*>(lOverheadAlloc.Malloc(sizeof(s32) * luMax));
+        lOverheadAlloc.SetAlignment(__alignof(HashTable::HashEntry));
         mpHashEntries           = static_cast<HashTable::HashEntry*>(
-            lOverheadAllocator.Malloc(sizeof(HashTable::HashEntry) * luHashLength));
+            lOverheadAlloc.Malloc(sizeof(HashTable::HashEntry) * luHashLength));
 
         muMaxResources         = static_cast<u16>(luMax);
         muNumFreeResources     = static_cast<u16>(luMax);
-        miRefCountThreshold    = lpOptions->miRefCountThreshold;
-        miBankId               = lpOptions->miBankId;
-        mbAllowDefragmentation = lpOptions->mbAllowDefragmentation;
+        miRefCountThreshold    = lpInitOptions->miRefCountThreshold;
+        miBankId               = lpInitOptions->miBankId;
+        mbAllowDefragmentation = lpInitOptions->mbAllowDefragmentation;
         miDefragFrame          = -1; // ARTIST 82902204: no relocation in progress
         mpCurrentScratchPool   = 0; // ARTIST 8290220C
         meDefragStage          = DEFRAGSTAGE_IDLE;   // (defrag-state init; the full machinery is deferred.
@@ -734,24 +746,24 @@ namespace CgsResource
                                                      //  renderengine::WorldGeometry_OnResourceMemoryFreed for
                                                      //  the OLD range -- see WorldGeometry.h.)
 
-        mResource   = lpOptions->mResource;
-        mDescriptor = lpOptions->mDescriptor;
+        mResource   = lpInitOptions->mResource;
+        mDescriptor = lpInitOptions->mDescriptor;
 
         // prepare each heap over its carved memory region (heap name = pool name; X360 SPrintf'd "%sH%d")
         for (u32 luMemType = 0; luMemType < KI_NUM_TYPES; ++luMemType)
         {
-            const HeapInfo& lrHeapInfo = lpOptions->maHeapInfo[luMemType];
-            if (lrHeapInfo.muHeapMemorySize == 0)
+            const HeapInfo& lHeapInfo = lpInitOptions->maHeapInfo[luMemType];
+            if (lHeapInfo.muHeapMemorySize == 0)
                 continue;
-            CGS_ASSERT_STREAM_AT(lrHeapInfo.muHeapAlignment >= 16, "For performance reasons heaps must have a minimum alignment of 16 bytes!\n", CGS_ARTIST_POOL_FILE, 353);   // :353
-            lOverheadAllocator.SetAlignment(__alignof(Heap::HeapEntryNode));
-            maHeaps[luMemType].Prepare(lrHeapInfo.muMaxNodes, &lOverheadAllocator, lapHeapMemory[luMemType],
-                                       lrHeapInfo.muHeapMemorySize, lrHeapInfo.muHeapAlignment, macName);
+            CGS_ASSERT_STREAM_AT(lHeapInfo.muHeapAlignment >= 16, "For performance reasons heaps must have a minimum alignment of 16 bytes!\n", CGS_ARTIST_POOL_FILE, 353);   // :353
+            lOverheadAlloc.SetAlignment(__alignof(Heap::HeapEntryNode));
+            maHeaps[luMemType].Prepare(lHeapInfo.muMaxNodes, &lOverheadAlloc, lapHeapAddresses[luMemType],
+                                       lHeapInfo.muHeapMemorySize, lHeapInfo.muHeapAlignment, macName);
         }
 
-        miNumDependencies = lpOptions->miNumDependencies;
+        miNumDependencies = lpInitOptions->miNumDependencies;
         for (s32 liDep = 0; liDep < miNumDependencies; ++liDep)
-            mapDependencies[liDep] = lpOptions->mapDependencies[liDep];
+            mapDependencies[liDep] = lpInitOptions->mapDependencies[liDep];
 
         InitManagementData();
         mbIsValid = true;
