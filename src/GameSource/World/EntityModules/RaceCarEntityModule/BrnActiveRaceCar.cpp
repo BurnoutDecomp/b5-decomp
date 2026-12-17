@@ -683,16 +683,17 @@ void ActiveRaceCar::Update_PreScene( CgsSceneManager::SceneManagerIO::InSceneUpd
         if( mbCarSelectOnlineStateChanged )                                 // lbz 0x79B
         {
             // `lbz r11, 0xA4(GetGlobalRaceCar()) ; cmplwi 2` -- the raw type byte, no range assert.
-            CGS_ASSERT( GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_NETWORK,
-                        "Trying to update a non-network car car select state" );   // :490
-            if( !mbIsInCarSelectOnline )                                    // lbz 0x79A
+            // ARTIST 0x822EAF94..0x822EAFD4: a STREAMED assert (StrStream ctor + operator<<) on line 0x1EA = 490
+            // (string 0x82019E18, file 0x820166E8), no trailing newline in the message.
+            CGS_ASSERT_STREAM_AT( GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_NETWORK,
+                                  "Trying to update a non-network car car select state", CGS_ARTIST_FILE, 490 );
+            // 0x822EAFD8..0x822EB02C: the lbz 0x79A / lbz 0x78B tests are re-read per conjunct (the
+            // `bne -> 0x822EB008 ; cmplwi r11 ; beq` re-test of the select flag on the added path).
+            if( !mbIsInCarSelectOnline && !mbAddedForCollision )
             {
-                if( !mbAddedForCollision )                                  // lbz 0x78B
-                {
-                    AddToCollision( lpSceneInterface, lpVehicleInterface );
-                }
+                AddToCollision( lpSceneInterface, lpVehicleInterface );
             }
-            else if( mbAddedForCollision )
+            else if( mbIsInCarSelectOnline && mbAddedForCollision )
             {
                 RemoveFromCollision( lpSceneInterface, lpVehicleInterface );
             }
@@ -722,17 +723,17 @@ void ActiveRaceCar::Update_PreScene( CgsSceneManager::SceneManagerIO::InSceneUpd
         {
             // The lost-contact flash: drawn for 30 frames, hidden for the next 30.
             ++miFlashFrequency;                                             // lwz/addi/stw 0x794
-            if( miFlashFrequency <= 30 )                                    // cmpwi 0x1E ; ble
-            {
-                mbRenderThisFrame = true;
-            }
-            else
+            if( miFlashFrequency > 30 )                                     // cmpwi 0x1E ; ble
             {
                 mbRenderThisFrame = false;                                  // stb r27, 0x79D
                 if( miFlashFrequency > 60 )                                 // cmpwi 0x3C ; ble
                 {
                     miFlashFrequency = 0;
                 }
+            }
+            else
+            {
+                mbRenderThisFrame = true;
             }
         }
         break;

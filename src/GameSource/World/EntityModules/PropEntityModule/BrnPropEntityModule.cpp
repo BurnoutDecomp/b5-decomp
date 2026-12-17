@@ -647,14 +647,12 @@ namespace BrnWorld
                 continue;   // zone not loaded -- the 12-byte sentinel compare
             }
 
-            const PropGraphicsList* lpGraphicsList = mapGraphicsLists[luZone].GetMemoryResource();
-
-            // The asm re-reads the element count every iteration (it calls the accessor
-            // twice per pass), so the bound is re-evaluated, not hoisted.
-            for (u32 luGraphics = 0; luGraphics < lpGraphicsList->muNumberOfPropModels; ++luGraphics)
+            // DecFIGS locals luZone / luPropTypeIndex only: ARTIST calls ResourcePtr::operator-> (0x822CA460, the
+            // streamed assert) for the count (0x822DBFC4 / 0x822DBFE4 + the 8(r3) getter 0x821F0E48) and for the
+            // element, every pass.
+            for (u32 luPropTypeIndex = 0; luPropTypeIndex < mapGraphicsLists[luZone]->muNumberOfPropModels; ++luPropTypeIndex)
             {
-                mPropGraphicsManager.Register(
-                    const_cast<PropGraphicsList*>(lpGraphicsList)->GetPropGraphics(luGraphics));
+                mPropGraphicsManager.Register(mapGraphicsLists[luZone]->GetPropGraphics(luPropTypeIndex));
             }
         }
     }

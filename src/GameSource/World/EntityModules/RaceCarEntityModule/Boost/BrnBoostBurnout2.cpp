@@ -20,6 +20,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout2.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT (the X360 Begin/Fire/EndAssert triple)
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Clamp (scalar.h Clamp: the fsel pairs)
 #include "GameSource/AttribSys/Generated/classes/boostparamsasset.h"              // Attrib::Gen::boostparamsasset
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h" // Attrib::StringToKey
 #include "rw/core/stdc/stdc.h"                                                    // rw::core::stdc::ConvertI64ToA
@@ -931,15 +932,8 @@ BoostBurnout2::OnWrecked(bool /* lbIsInOnlineGameMode -- unused; r4 never read *
 
     RemoveBoost(mfOnWrecked);
 
-    // Shared [0, mfMaxBoost] clamp (see the note above).
-    if (mfBoostAmount < 0.0f)
-    {
-        mfBoostAmount = 0.0f;
-    }
-    if (!(mfBoostAmount <= mfMaxBoost))
-    {
-        mfBoostAmount = mfMaxBoost;
-    }
+    // Shared [0, mfMaxBoost] clamp (see the note above): 0x822C1628..0x822C1638, DWARF calls Clamp<float>.
+    mfBoostAmount = rw::math::fpu::Clamp(mfBoostAmount, 0.0f, mfMaxBoost);
 }
 
 } // namespace BrnWorld
@@ -1174,38 +1168,16 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
             if (mfTotalDistanceTraveled < KF_MIN_DISTANCE_TILL_DROP_OFF)
             {
                 // 0x822C11CC..0x822C11F8: accumulate, then clamp into
-                // [0, KF_MIN_TIME_TILL_DROP_OFF] with two fsels. (The asm stores
-                // to +0x98 twice, unclamped then clamped; nothing reads it in
-                // between, so one store of the final value is equivalent.)
-                f32 lfCheatTime = mfTimeSpentCheating + lfTimeStep;   // 0x822C11D4 fadds
-                lfCheatTime = (-lfCheatTime >= 0.0f)                  // 0x822C11E4 fsel f13,f13,f29,f0
-                                  ? 0.0f
-                                  : lfCheatTime;
-                lfCheatTime = ((KF_MIN_TIME_TILL_DROP_OFF - lfCheatTime) >= 0.0f) // 0x822C11F4 fsel f13,f11,f13,f0
-                                  ? lfCheatTime
-                                  : KF_MIN_TIME_TILL_DROP_OFF;
-                mfTimeSpentCheating = lfCheatTime;                   // 0x822C11F8 stfs 0x98
+                // [0, KF_MIN_TIME_TILL_DROP_OFF] (DecFIGS BrnBoostBurnout2.cpp:151/152, scalar.h
+                // Clamp = the two fsels). The asm stores +0x98 twice (unclamped, then clamped).
+                mfTimeSpentCheating += lfTimeStep;                   // 0x822C11D4 fadds + 0x822C11D8 stfs +0x98 (DecFIGS :151)
+                mfTimeSpentCheating = rw::math::fpu::Clamp(mfTimeSpentCheating, 0.0f, KF_MIN_TIME_TILL_DROP_OFF);   // :152
 
-                // 0x822C11FC..0x822C1218: (20 - t) * 0.05, clamped to [0, 1].
-                // flt_8201497C is a SEPARATE image constant (0.050000001f), not
-                // a compiler-folded reciprocal of the 20.0f above -- the asm
-                // loads both -- so it is kept as its own constant, while being
-                // numerically exactly 1 / KF_MIN_TIME_TILL_DROP_OFF.
-                // Name not recovered (the DWARF attests only the three .cpp
-                // constants above); the VALUE is the asm's.
-                const f32 KF_DROP_OFF_RATE = 0.05f;                  // flt_8201497C
-
-                f32 lfDropOff = (KF_MIN_TIME_TILL_DROP_OFF - lfCheatTime) * KF_DROP_OFF_RATE;
-                lfDropOff = (-lfDropOff >= 0.0f)                     // 0x822C120C fsel f0,f13,f29,f0
-                                ? 0.0f
-                                : lfDropOff;
-                lfDropOff = ((1.0f - lfDropOff) >= 0.0f)             // 0x822C1218 fsel f0,f11,f0,f13
-                                ? lfDropOff
-                                : 1.0f;                              // flt_82001C98
-
-                // 0x822C121C fmuls f0, f0, f12 (mfDriftEarning), then the shared
-                // 0x822C1230 fmadds f30, f0, f31, f30. Grouping preserved.
-                lfBoostIncrease += lfDropOff * mfDriftEarning * lfTimeStep;
+                // DecFIGS :154 lfTimeScale, :155 lfTimeDriftScaler, :156 lfNewDriftEarning.
+                f32 lfTimeScale = (KF_MIN_TIME_TILL_DROP_OFF - mfTimeSpentCheating) / KF_MIN_TIME_TILL_DROP_OFF;
+                f32 lfTimeDriftScaler = rw::math::fpu::Clamp(lfTimeScale, 0.0f, 1.0f);
+                f32 lfNewDriftEarning = mfDriftEarning * lfTimeDriftScaler;
+                lfBoostIncrease += lfNewDriftEarning * lfTimeStep;
             }
             else
             {
@@ -1248,15 +1220,10 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
     // it attests are header-scope and belong to the near-miss / crash-escape
     // paths, not here), so these are local names over the asm's VALUES, which
     // Hex-Rays renders directly as `if ( *(a1 + 180) > 100.0 ) ... (a2 * 1.1)`.
+    if (mfSpeed > 100.0f)                                           // flt_82014808 (DecFIGS :187)
     {
-        const f32 KF_HIGH_SPEED_THRESHOLD = 100.0f;   // flt_82014808
-        const f32 KF_HIGH_SPEED_EARNING   = 1.1f;     // flt_82004A1C
-
-        if (mfSpeed > KF_HIGH_SPEED_THRESHOLD)
-        {
-            // 0x822C12B0 fmadds f30, f31, f0, f30 -- operand order preserved.
-            lfBoostIncrease += lfTimeStep * KF_HIGH_SPEED_EARNING;
-        }
+        // 0x822C12B0 fmadds f30, f31, f0, f30 -- operand order preserved.
+        lfBoostIncrease += lfTimeStep * 1.1f;                       // flt_82004A1C (:190)
     }
 
     // -- continuous-boosting bonus -----------------------------------------
@@ -1266,7 +1233,7 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
     // `cmplwi r10,1`+`bne` here and `cmplwi r10,0`+`beq` at 0x822C12F4. For the
     // `bool` member the DWARF declares, those are the same test.)
     {
-        const f32 KF_CONTINUOUS_BOOST_REFERENCE_TIME = 60.0f;   // flt_82004C6C
+        const f32 KF_SECONDS_TO_MAX_BOOSTING_BONUS = 60.0f;   // flt_82004C6C (DecFIGS :194)
 
         if (mbBoosting)
         {
@@ -1276,11 +1243,11 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
             // the FALL-THROUGH edge, which is taken for LT, EQ *and unordered*.
             // Spelled `<=` this would skip the divide on NaN; the negated
             // ordered form reproduces the hardware.
-            if (!(mfContinuousBoostingTimeAdd > KF_CONTINUOUS_BOOST_REFERENCE_TIME))
+            if (!(mfContinuousBoostingTimeAdd > KF_SECONDS_TO_MAX_BOOSTING_BONUS))
             {
                 // 0x822C12DC fdivs f0, f13, f0 -- reference / elapsed.
                 mfTimeBasedBoostingBonus =
-                    KF_CONTINUOUS_BOOST_REFERENCE_TIME / mfContinuousBoostingTimeAdd;
+                    KF_SECONDS_TO_MAX_BOOSTING_BONUS / mfContinuousBoostingTimeAdd;
             }
         }
         else
@@ -1310,94 +1277,95 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
     // 0x822C1328 reloads mbBoosting into r9 (the AddBoost call above forced the
     // reload; AddBoost does not write it, so the value is unchanged).
     //
-    // lbBoostRunYoung: 0x822C1338 lfs 0x148 / 0x822C1340 lfs flt_820147F8 /
-    // fcmpu / `blt` KEEPS r11 = 1, otherwise loc_822C134C sets r11 = 0. `blt` is
-    // taken only on an ordered LT, so plain `<` is exact (an unordered compare
-    // falls to the r11 = 0 arm, exactly as C++ `<` yields false on NaN).
-    // Name not recovered; the value is Hex-Rays' rendering of flt_820147F8.
-    const f32 KF_BOOST_RUN_GRACE_TIME = 1.25f;                  // flt_820147F8
-    const bool lbBoostRunYoung = mbBoosting && (mfTimeBoosting < KF_BOOST_RUN_GRACE_TIME);
+    // lbNeedToHoldBoost (DecFIGS BrnBoostBurnout2.cpp:136, assigned at :227): 0x822C1338 lfs
+    // 0x148 / 0x822C1340 lfs flt_820147F8 (1.25f) / fcmpu / `blt` KEEPS r11 = 1, otherwise
+    // loc_822C134C sets r11 = 0. `blt` is taken only on an ordered LT, so plain `<` is exact.
+    bool lbNeedToHoldBoost = mbBoosting && (mfTimeBoosting < 1.25f);   // flt_820147F8
 
-    // 0x822C1350 lfs 0xA0 / 0x822C1358 lfs 0xA4 / fcmpu / `beq` keeps r11 = 1 --
-    // an exact ordered equality against the maximum is what marks "a fresh full
-    // bar", and it is published to mbIsBoostFull (0x822C1378 stb 0xC3) BEFORE
-    // the gate runs.
-    const bool lbBoostFull = (mfBoostAmount == mfMaxBoost);
-    mbIsBoostFull = lbBoostFull;
+    // 0x822C1350 lfs 0xA0 / 0x822C1358 lfs 0xA4 / fcmpu / `beq` keeps r11 = 1: an exact
+    // ordered equality against the maximum, published to mbIsBoostFull (0x822C1378 stb 0xC3).
+    mbIsBoostFull = (mfBoostAmount == mfMaxBoost);
 
-    // 0x822C1370..0x822C13A4, three conjuncts:
-    //   (mbBoostRequested || lbBoostRunYoung)  -- 0x822C1370 lbz 0xC7 / bne, then
-    //       the saved lbBoostRunYoung byte / beq. The grace term is what lets a
-    //       chain re-ignite for 1.25 s after the player releases the button;
-    //   mfBoostAmount > 0.0f                   -- 0x822C138C fcmpu f13,f29 /
-    //       `ble` skips to the else arm, so this is an ordered GT;
-    //   (mbBoosting || lbBoostFull)            -- 0x822C1394 / 0x822C139C. A NEW
-    //       run may only start off a completely full bar (the Burnout-2 rule);
-    //       an existing run continues regardless.
-    if ((mbBoostRequested || lbBoostRunYoung)
-        && mfBoostAmount > 0.0f
-        && (mbBoosting || lbBoostFull))
+    // 0x822C1370..0x822C13A4, three conjuncts (`ble` on mfBoostAmount skips to the else arm,
+    // so that one is an ordered GT).
+    if (mbBoostRequested || lbNeedToHoldBoost)
     {
-        mbInChainMode = true;                                   // 0x822C13B8 stb 0xC9
-
-        if (lbBoostFull)
+        if (mfBoostAmount > 0.0f)
         {
-            // 0x822C13C4..0x822C13D0 -- start of a fresh run off a full bar,
-            // in emitted order.
-            mfHiddenBoost      = 0.0f;                          // 0x822C13C4
-            mbBoosting         = true;                          // 0x822C13C8
-            mfTimeBoosting     = 0.0f;                          // 0x822C13CC
-            mbBoostInterrupted = false;                         // 0x822C13D0
-        }
-
-        mfTimeBoosting += lfTimeStep;                           // 0x822C13DC/0x822C13E0
-
-        // 0x822C13D8 lfs 0xF0 / 0x822C13E4 fcmpu f29 / `bne` skips the fallback
-        // load at 0x822C13EC: the per-car boost loss level overrides the tuned
-        // burn rate whenever it is non-zero. `== 0.0f` is exact -- `bne` is taken
-        // for an unordered compare too, and C++ `==` is likewise false on NaN.
-        f32 lfBurnRate = mfCurrentCarBoostLossLevel;
-        if (lfBurnRate == 0.0f)
-        {
-            lfBurnRate = mfBurnRateBoost;
-        }
-
-        // 0x822C13F0 fnmsubs f0, f0, f31, f13 (== mfBoostAmount - rate*dt; f13
-        // still holds the +0xA0 value loaded at 0x822C1350, and nothing has
-        // written the member since) + 0x822C13F4 stfs 0xA0 + 0x822C13F8 fcmpu /
-        // `bge` / 0x822C1400 stfs 0.0. That subtract-then-clamp-at-zero pair IS
-        // BoostStrategy::RemoveBoost (DecFIGS BrnBoostStrategy.cpp:168; no
-        // standalone X360 symbol -- inlined at every call site, exactly as in
-        // OnCrash @0x822A6370 and OnWrecked @0x822C1608). Reversing the inline
-        // restores the call, matching the landed sibling partfile 05.
-        RemoveBoost(lfBurnRate * lfTimeStep);
-
-        // 0x822C1404 reloads 0xA0 / 0x822C1408 fcmpu f29 / 0x822C140C `bgt`
-        // jumps past the run-ended arm. The arm is therefore the FALL-THROUGH,
-        // taken for LT, EQ *and unordered* -- so the negated ordered predicate,
-        // not `<= 0.0f`.
-        if (!(mfBoostAmount > 0.0f))
-        {
-            mbBoosting = false;                                 // 0x822C1414 stb 0xC5
-
-            // 0x822C1410 lbz 0x138 / 0x822C141C bne skips the payout: a run that
-            // was interrupted pays NO chain bonus and does NOT advance the chain
-            // counter. OnCrash @0x822A639C sets the flag to 1 precisely to
-            // suppress this path.
-            if (!mbBoostInterrupted)
+            if (mbBoosting || mbIsBoostFull)
             {
-                // 0x822C1430 fadds f1, 0x134, 0x90 then 0x822C143C bctrl slot 49.
-                AddBoost(mfHiddenBoost + mfBoostChainBonus);
-                mbChainNotifyPending = true;                    // 0x822C1444 stb 0xCB
-                ++miChainSize;                                  // 0x822C1448/0x822C144C
+                mbInChainMode = true;                                   // 0x822C13B8 stb 0xC9
+
+                if (mbIsBoostFull)
+                {
+                    // 0x822C13C4..0x822C13D0 -- start of a fresh run off a full bar,
+                    // in emitted order.
+                    mfHiddenBoost      = 0.0f;                          // 0x822C13C4
+                    mbBoosting         = true;                          // 0x822C13C8
+                    mfTimeBoosting     = 0.0f;                          // 0x822C13CC
+                    mbBoostInterrupted = false;                         // 0x822C13D0
+                }
+
+                mfTimeBoosting += lfTimeStep;                           // 0x822C13DC/0x822C13E0
+
+                // 0x822C13D8 lfs 0xF0 / 0x822C13E4 fcmpu f29 / `bne` skips the fallback
+                // load at 0x822C13EC: the per-car boost loss level overrides the tuned
+                // burn rate whenever it is non-zero. `== 0.0f` is exact -- `bne` is taken
+                // for an unordered compare too, and C++ `==` is likewise false on NaN.
+                // 0x822C13F0 fnmsubs f0, f0, f31, f13 (== mfBoostAmount - rate*dt; f13
+                // still holds the +0xA0 value loaded at 0x822C1350, and nothing has
+                // written the member since) + 0x822C13F4 stfs 0xA0 + 0x822C13F8 fcmpu /
+                // `bge` / 0x822C1400 stfs 0.0. That subtract-then-clamp-at-zero pair IS
+                // BoostStrategy::RemoveBoost (DecFIGS BrnBoostStrategy.cpp:168; no
+                // standalone X360 symbol -- inlined at every call site, exactly as in
+                // OnCrash @0x822A6370 and OnWrecked @0x822C1608). Reversing the inline
+                // restores the call, matching the landed sibling partfile 05.
+                if (mfCurrentCarBoostLossLevel == 0.0f)
+                {
+                    RemoveBoost(mfBurnRateBoost * lfTimeStep);              // DecFIGS :255
+                }
+                else
+                {
+                    RemoveBoost(mfCurrentCarBoostLossLevel * lfTimeStep);   // :260
+                }
+
+                // 0x822C1404 reloads 0xA0 / 0x822C1408 fcmpu f29 / 0x822C140C `bgt`
+                // jumps past the run-ended arm. The arm is therefore the FALL-THROUGH,
+                // taken for LT, EQ *and unordered* -- so the negated ordered predicate,
+                // not `<= 0.0f`.
+                if (!(mfBoostAmount > 0.0f))
+                {
+                    mbBoosting = false;                                 // 0x822C1414 stb 0xC5
+
+                    // 0x822C1410 lbz 0x138 / 0x822C141C bne skips the payout: a run that
+                    // was interrupted pays NO chain bonus and does NOT advance the chain
+                    // counter. OnCrash @0x822A639C sets the flag to 1 precisely to
+                    // suppress this path.
+                    if (!mbBoostInterrupted)
+                    {
+                        // 0x822C1430 fadds f1, 0x134, 0x90 then 0x822C143C bctrl slot 49.
+                        AddBoost(mfHiddenBoost + mfBoostChainBonus);
+                        mbChainNotifyPending = true;                    // 0x822C1444 stb 0xCB
+                        ++miChainSize;                                  // 0x822C1448/0x822C144C
+                    }
+                }
             }
+            else
+            {
+                mbBoosting  = false;
+                miChainSize = 0;
+            }
+        }
+        else
+        {
+            mbBoosting  = false;
+            miChainSize = 0;
         }
     }
     else
     {
-        // loc_822C13A8 -- the run is over and the chain is broken.
-        mbBoosting  = false;                                    // 0x822C13A8 stb 0xC5
-        miChainSize = 0;                                        // 0x822C13AC stw 0x13C
+        mbBoosting  = false;
+        miChainSize = 0;
     }
 
     // -- the per-frame tuning re-read (0x822C1450..0x822C15BC) --------------

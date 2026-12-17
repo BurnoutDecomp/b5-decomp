@@ -18,7 +18,7 @@
 //
 // The X360 build inlines several trivial helpers that this reconstruction restores as
 // real calls/members:
-//   * "mTransform = RwMath::GetMatrix44Affine_Identity()" -> mTransform.SetIdentity()
+//   * "mTransform = RwMath::GetMatrix44Affine_Identity()" -> rw::math::vpu::GetMatrix44Affine_Identity()
 //     (the asm loads the identity rows from rw::math::vpu::detail::gIVector + zero wAxis).
 //   * RwMath::IsValid(lTransform) -> rw::math::vpu::IsValid(...) (the per-lane
 //     vcmpeqfp self-equality NaN cascade over the four matrix rows).
@@ -50,7 +50,7 @@ static const CgsID KU_CGSID_NULL_RACECAR = 0;
 // ----------------------------------------------------------------------------
 void RaceCar::Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex)
 {
-    mTransform.SetIdentity();
+    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();   // 0x822A4B48..: the three axis rows from 0x82181500/10/20 + a vspltisw 0 row
     mPreviousPosition.SetZero();
 
     mRivalId = KU_CGSID_NULL_RACECAR;
@@ -81,7 +81,7 @@ void RaceCar::Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex)
 // ----------------------------------------------------------------------------
 bool RaceCar::Prepare()
 {
-    mTransform.SetIdentity();
+    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();   // 0x822A4C00..: the three axis rows from 0x82181500/10/20 + a vspltisw 0 row
     mPreviousPosition.SetZero();
 
     mRivalId = KU_CGSID_NULL_RACECAR;
@@ -95,20 +95,21 @@ bool RaceCar::Prepare()
     miRivalIndex                 = -1;
     miRivalDistrict              = -1;
 
-    miColourIndex      = -1;
-    miColourPalette    = -1;
+    mbToBeResetOnTrack  = false;
+    meResetOnTrackType  = BrnAI::E_RESET_TYPE_INVALID;
+    mfResetOnTrackSpeed = 0.0f;
+
+    mbIsDispersing = false;
+
     miOpponentIndex    = -1;
     mfPersistentDamage = 0.0f;
 
-    mfResetOnTrackSpeed = 0.0f;
-    meResetOnTrackType  = BrnAI::E_RESET_TYPE_INVALID;
-    mbToBeResetOnTrack  = false;
+    miColourIndex      = -1;
+    miColourPalette    = -1;
 
     ClearActiveRaceCar();
     ClearActiveRaceCarIndex();
     SetAllowedInRoadRage(false);
-
-    mbIsDispersing = false;
 
     return true;
 }

@@ -687,19 +687,19 @@ void PlaceOnTrackManager::GetValuesForCarSelect(
 //             RandomFloat(-range.z, +range.z)); the negated bounds are the `vslw`/`vxor` sign
 // flips of the range's three splats. The console draws the Z lane FIRST, then Y, then X
 // (PPC right-to-left evaluation of the three constructor arguments: the ring reads at
-// 0x822BE3D8 / 0x822BE430 / 0x822BE47C feed `fmadds` into z, y, x respectively). Written out
-// in that order so the ring advances identically on every compiler.
+// 0x822BE3D8 / 0x822BE430 / 0x822BE47C feed `fmadds` into z, y, x respectively). DWARF builds
+// it through Vector3::Set, whose argument order the XDK evaluates right to left as ARTIST does.
 // ===========================================================================
-void GetRandomVector( CgsNumeric::Random& lrRandom, Vector3& lrOut,
-                      const Vector3& lrIn, const Vector3& lrRange )
+void GetRandomVector( CgsNumeric::Random& lRandom, Vector3& lResult,
+                      const Vector3& lSource, const Vector3& lBias )
 {
-    const f32 lfZ = lrRandom.RandomFloat( -lrRange.mV.z, lrRange.mV.z );
-    const f32 lfY = lrRandom.RandomFloat( -lrRange.mV.y, lrRange.mV.y );
-    const f32 lfX = lrRandom.RandomFloat( -lrRange.mV.x, lrRange.mV.x );
-    {
-        const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { lrIn.mV.x + lfX, lrIn.mV.y + lfY, lrIn.mV.z + lfZ, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-        lrOut = lAggregateValue;
-    }
+    // DecFIGS BrnPlaceOnTrackManager.cpp:418..: lRandomVec (:420) built through Vector3::Set from the three
+    // RandomFloat(-bias, +bias) draws (VecFloatRef operator- on each axis), then lResult = lSource + lRandomVec.
+    Vector3 lRandomVec;
+    lRandomVec.Set( lRandom.RandomFloat( -lBias.X(), lBias.X() ),
+                    lRandom.RandomFloat( -lBias.Y(), lBias.Y() ),
+                    lRandom.RandomFloat( -lBias.Z(), lBias.Z() ) );
+    lResult = lSource + lRandomVec;
 }
 
 } // namespace BrnWorld

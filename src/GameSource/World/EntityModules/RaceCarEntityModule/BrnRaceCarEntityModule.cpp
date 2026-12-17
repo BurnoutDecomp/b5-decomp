@@ -766,46 +766,46 @@ void RaceCarEntityModule::UpdateStreaming(
     // -- which puts it at the JUNKYARD spawn location (maSpawnLocations[1]) instead of slot 0 of
     // the freeburn-lobby grid.
 
+    bool lbAllReady = true;                                                 // DecFIGS lbAllReady; 0x822FF034 li r24,1 sits before the first streamer Update
+
     mRaceCarStreamer.Update( lpInput, lpOutput, mfTimeStep );
 
-    bool lbAllLoaded = true;
-
-    for( s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar )
+    for( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++ )                                           // BurnoutConstants.h:39 assert, 0x822FF150
     {
-        const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>( liCar );
-        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leCar );
-
-        if( !lpActiveRaceCar->IsWaitingForLoad() )
+        // ARTIST 0x822FF09C..0x822FF0B8 calls GetActiveRaceCar once for the IsWaitingForLoad byte test and
+        // again for the lpActiveRaceCar the body keeps.
+        if( GetActiveRaceCar( leActiveRaceCarIndex )->IsWaitingForLoad() )
         {
-            continue;
-        }
+            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
 
-        if( !mRaceCarStreamer.IsRaceCarLoaded( liCar ) ||
-            ( !lpActiveRaceCar->IsPlayer() &&
-              lpActiveRaceCar->IsOnRaceStartState( ActiveRaceCar::E_RACE_START_STATE_ON_START_LINE ) ) )
-        {
-            lbAllLoaded = false;
-            continue;
+            if( !mRaceCarStreamer.IsRaceCarLoaded( leActiveRaceCarIndex ) ||
+                ( !lpActiveRaceCar->IsPlayer() &&
+                  lpActiveRaceCar->IsOnRaceStartState( ActiveRaceCar::E_RACE_START_STATE_ON_START_LINE ) ) )
+            {
+                lbAllReady = false;
+            }
+            else
+            {
+                // Arguments evaluate right to left: scene input, race car AI, vehicle input (0x822FF108..0x822FF120).
+                OnRaceCarResourcesLoaded( leActiveRaceCarIndex,
+                                          lpOutput->GetVehicleInputInterface(),
+                                          lpOutput->GetRaceCarAIInterface(),
+                                          lpOutput->GetSceneInputInterface() );
+            }
         }
-
-        RaceCarEntityModuleIO::OutputBuffer_PreScene::SceneInputInterface* const lpSceneInput =
-            lpOutput->GetSceneInputInterface();
-        RaceCarEntityModuleIO::OutputBuffer_PreScene::RaceCarAIInterface* const lpRaceCarAI =
-            lpOutput->GetRaceCarAIInterface();
-        RaceCarEntityModuleIO::OutputBuffer_PreScene::VehicleInputInterface* const lpVehicleInput =
-            lpOutput->GetVehicleInputInterface();
-        OnRaceCarResourcesLoaded( leCar, lpVehicleInput, lpRaceCarAI, lpSceneInput );
     }
     // ARTIST UpdateStreaming: required junkyard prefetch slots participate in the
     // same completion edge as active cars; audio-only waits remain in their own lane.
     if (mbInCarSelectScreen)
     {
-        for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
+        for (s32 liCarSelectIndex = 0; liCarSelectIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCarSelectIndex)   // DecFIGS liCarSelectIndex
         {
-            if (mabCarSelectWaitForStreaming[liCar])
+            if (mabCarSelectWaitForStreaming[liCarSelectIndex])
             {
-                mabCarSelectWaitForStreaming[liCar] = !mRaceCarStreamer.IsDesiredRaceCarLoadedForCarSelect(liCar);
-                if (mabCarSelectWaitForStreaming[liCar]) lbAllLoaded = false;
+                mabCarSelectWaitForStreaming[liCarSelectIndex] = !mRaceCarStreamer.IsDesiredRaceCarLoadedForCarSelect(liCarSelectIndex);
+                if (mabCarSelectWaitForStreaming[liCarSelectIndex]) lbAllReady = false;
             }
         }
     }
@@ -818,7 +818,7 @@ void RaceCarEntityModule::UpdateStreaming(
     {
         if (mRaceCarStreamer.HACK_IsWaitingForAudioAfterCarSelect())
         {
-            lbAllLoaded = false;
+            lbAllReady = false;
         }
         else
         {
@@ -836,21 +836,13 @@ void RaceCarEntityModule::UpdateStreaming(
     // HUDMessageLogic::GenerateLeaderMessages @0x82394110 (`lbz r11, 0x2861(r28)`): the race-leader
     // HUD messages wait until every active car is ready. It was never written on PC, so the flag
     // read 0 for ever.
-    lpOutput->GetActiveRaceCarOutputInterface()->SetAllActiveCarsReady( lbAllLoaded );
-
-    // [DIAG] BRN_CARS_READY_DIAG -- NOT IN THE X360 BINARY. One capped line per change of the
-    // published value, so a run proves the publish is DISPATCHED and shows its 0 -> 1 edges.
-    {
-        static s32 siLastPublished = -1;
-        static u32 suCarsReadyLines = 0u;
-        const s32 liPublished = lbAllLoaded ? 1 : 0;
-    }
+    lpOutput->GetActiveRaceCarOutputInterface()->SetAllActiveCarsReady( lbAllReady );
 
     // ARTIST 0x822FF214..0x822FF240 publishes one completion per wait.
-    if (lbAllLoaded && mbWaitingForStreaming)
+    if (lbAllReady && mbWaitingForStreaming)
     {
-        mbWaitingForStreaming = false;
         mbSendStreamingComplete = true;
+        mbWaitingForStreaming = false;
     }
 }
 
@@ -874,17 +866,18 @@ void RaceCarEntityModule::UpdateStreaming(
 //   car->mbComingInRange = false; car->mbIsJoiningGameMode = false     (+1909/+1910)
 //
 void RaceCarEntityModule::OnRaceCarResourcesLoaded(
-        EActiveRaceCarIndex leActiveRaceCarIndex,
+        EActiveRaceCarIndex leActiveRaceCar,
         BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInputInterface,
-        BrnAI::AIModuleIO::RaceCarAIInterface*,
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* )
+        BrnAI::AIModuleIO::RaceCarAIInterface* /* lpRaceCarAIInterface: DecFIGS name; r6 never read */,
+        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* /* lpSceneInputInterface: DecFIGS name; r7 never read */ )
 {
-    ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
+    ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCar );
 
     CGS_ASSERT_AT( lpActiveRaceCar->IsWaitingForLoad(),
                 "lpActiveRaceCar->IsWaitingForLoad()", CGS_ARTIST_FILE, 2201);                       // X360 :2201
-    CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );               // BrnActiveRaceCar.h:1089
 
+    // ARTIST 0x822FEC54..0x822FEC80 has ONE IsAttached assert (BrnActiveRaceCar.h:1089, 0x441): the one inside
+    // GetGlobalRaceCar below; the explicit :0x376 copy this body used to carry is not in the binary.
     RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
     CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar", CGS_ARTIST_FILE, 2204);                                 // X360 :2204
 
@@ -895,25 +888,20 @@ void RaceCarEntityModule::OnRaceCarResourcesLoaded(
         mpVehicleList->GetVehicleData( liModelIndex );
     CGS_ASSERT_AT(lpListEntry != 0, "lpListEntry != NULL", CGS_ARTIST_FILE, 2217);                     // X360 :2217
 
-    const u64 luCarAssetAttribKey = lpListEntry->GetAttribCollectionKeyHash();
-    Vector3 lInitialVelocity;
-    lInitialVelocity.SetZero();
+    const u64 lAttribKey = lpListEntry->GetAttribCollectionKeyHash();
+    Vector3 lInitialLinearVelocity;
+    lInitialLinearVelocity.SetZero();
     if( lpRaceCar == DEBUG_mpDebugRaceCar )
-        lInitialVelocity = rw::math::vpu::Mult( DEBUG_mDebugRaceCarDirection, DEBUG_mfDebugRaceCarVelocity );
-
-    const RaceCarStreamer::GraphicsResourcePtr& lrGraphicsResource =
-        mRaceCarStreamer.GetGraphicsResource( static_cast<s32>( leActiveRaceCarIndex ) );
-    const RaceCarStreamer::PhysicsResourcePtr& lrPhysicsResource =
-        mRaceCarStreamer.GetPhysicsResource( static_cast<s32>( leActiveRaceCarIndex ) );
+        lInitialLinearVelocity = rw::math::vpu::Mult( DEBUG_mDebugRaceCarDirection, DEBUG_mfDebugRaceCarVelocity );
 
     lpActiveRaceCar->OnResourcesLoaded(
-        lrPhysicsResource,
-        lrGraphicsResource,
+        mRaceCarStreamer.GetPhysicsResource( static_cast<s32>( leActiveRaceCar ) ),
+        mRaceCarStreamer.GetGraphicsResource( static_cast<s32>( leActiveRaceCar ) ),
         lpVehicleInputInterface,
-        luCarAssetAttribKey,
-        lInitialVelocity );
+        lAttribKey,
+        lInitialLinearVelocity );
 
-    SetupCarColour( leActiveRaceCarIndex );              // bl @0x822FEDD0
+    SetupCarColour( leActiveRaceCar );                   // bl @0x822FEDD0
 
     PlaceRaceCarOnLoad( lpRaceCar );
 
@@ -7330,26 +7318,17 @@ void RaceCarEntityModule::TransmitCarsInRaceToQueryManager(
         RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface )
 {
     lpActiveCarInterface->maCarsInTheRace.Clear();
-    for( s32 liCar = 0; liCar < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liCar )
+    for( EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+         leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
+         leGlobalRaceCarIndex++ )
     {
-        const EGlobalRaceCarIndex leIndex = static_cast<EGlobalRaceCarIndex>(liCar);
-        RaceCar* lpCar = GetGlobalRaceCar(leIndex);
-        CGS_ASSERT(lpCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                   "muType < E_RACE_CAR_TYPE_COUNT");
-        if( lpCar->GetType() != E_RACE_CAR_TYPE_INACTIVE )
+        RaceCar* lpRaceCar = GetGlobalRaceCar(leGlobalRaceCarIndex);
+        // ARTIST 0x822BD810 / 0x822BD848: IsInWorld (h:547) and IsPlayerDriven (h:577) expand inline; the
+        // mode flag is read straight (lbz 0xA6, 0x822BD834) with no call and no h:668 assert.
+        if( lpRaceCar->IsInWorld() && ( lpRaceCar->IsInCurrentGameMode() || lpRaceCar->IsPlayerDriven() ) )
         {
-            bool lbInRace = lpCar->IsInCurrentGameMode();
-            if( !lbInRace )
-            {
-                CGS_ASSERT(lpCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                           "muType < E_RACE_CAR_TYPE_COUNT");
-                lbInRace = lpCar->GetType() == E_RACE_CAR_TYPE_PLAYER;
-            }
-            if( lbInRace )
-                lpActiveCarInterface->AddCarToRace(lpCar, leIndex);
+            lpActiveCarInterface->AddCarToRace(lpRaceCar, leGlobalRaceCarIndex);
         }
-        CGS_ASSERT_AT(liCar + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                   "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 84);
     }
 }
 
@@ -7841,6 +7820,10 @@ void RaceCarEntityModule::PostSceneUpdate(
     RaceCarEntityModuleIO::OutputBuffer_PostScene* lpOutput,
     BrnUpdateSet lUpdateSet )
 {
+    CgsDev::PerfMonCpu::StartMonitor( miPostSceneUpdatePM );                      // 0x822FE418 (index at +0x187E8)
+
+    const bool lbSimPaused = ( lUpdateSet & 1 ) != 0;                             // DecFIGS lbSimPaused; 0x822FE424 clrlwi r27,r29,31
+
     CGS_ASSERT_AT( lpInput  != 0, "lpInput != NULL" , CGS_ARTIST_FILE, 1179);    // BrnRaceCarEntityModule.cpp:1179
     CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL" , CGS_ARTIST_FILE, 1180);   // BrnRaceCarEntityModule.cpp:1180
 
@@ -7851,7 +7834,7 @@ void RaceCarEntityModule::PostSceneUpdate(
     // 2026-09-11). It is the only writer of the near-miss manager's two near lists, so the
     // near-miss tick that PostPhysicsUpdate runs could not fire without it. Bit 0 of the update
     // set is the network-catchup skip every module's update carries.
-    if( ( lUpdateSet & 1 ) == 0 )
+    if( !lbSimPaused )
     {
         UpdateTrafficAndRaceCarNearMisses( lpInput );
     }
@@ -7871,12 +7854,10 @@ void RaceCarEntityModule::PostSceneUpdate(
     // gates the Showtime on-ground traffic and scales the Showtime spawn density. Until this landed
     // the flag was never set and the scale sat at RaceCarToTrafficInterface::Construct's 1.0f.
     {
-        RaceCarEntityModuleIO::RaceCarToTrafficInterface* lpRaceCarToTraffic =
-            lpOutput->GetRaceCarToTrafficInterface();
-        lpRaceCarToTraffic->SetFlag(
+        lpOutput->GetRaceCarToTrafficInterface()->SetFlag(
             RaceCarEntityModuleIO::RaceCarToTrafficInterface::E_FLAG_PLAYER_IS_IN_SHOWTIME_ON_GROUND,
             mCrashPlayManager.IsPlayerInShowtimeOnGround() );
-        lpRaceCarToTraffic->SetShowtimeTrafficDensityScale(
+        lpOutput->GetRaceCarToTrafficInterface()->SetShowtimeTrafficDensityScale(
             mCrashPlayManager.GetShowtimeTrafficDensityScale() );
 
 
@@ -7916,12 +7897,10 @@ void RaceCarEntityModule::PostSceneUpdate(
     // condition it tests is on the ActiveRaceCar / RaceCarState the module already owns.
     CheckForResetOnTrackConditions();
 
-    {
-        static bool sbLoggedPostScenePark = false;
-    }
-
     lpInput->UnlockForRead();
     lpOutput->UnlockForWrite();
+
+    CgsDev::PerfMonCpu::StopMonitor( miPostSceneUpdatePM );                       // 0x822FE5C4
 }
 
 // =================================================================================================
@@ -8614,7 +8593,7 @@ void RaceCarEntityModule::UpdateReplayStreaming(const RaceCarEntityModuleIO::Inp
                     leActiveRaceCarIndex,
                     mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex],
                     mReplaySerialiser.GetStaticLayout()->mLiveFrame.maWheelModelIds[leActiveRaceCarIndex],
-                    leActiveRaceCarIndex == lpStaticData->mActiveRaceCars.GetPlayerActiveRaceCarIndex());
+                    lpStaticData->mActiveRaceCars.GetPlayerActiveRaceCarIndex() == leActiveRaceCarIndex);
             }
         }
     }
