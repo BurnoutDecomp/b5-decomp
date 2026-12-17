@@ -28,9 +28,9 @@ namespace BrnWorld
             CgsDev::Assert::EndAssert();
         }
         mpRaceCarEntityModule = 0;
-        // ARTIST822F3E18 calls the empty ICF body8284CB38. The current
-        // generic DebugComponent::Destruct also clears mbActive, which this
-        // original Boost destruction path does not store.
+        // ARTIST 0x822F3E18 (inlined into RaceCarEntityModule::Destruct) calls the empty ICF body
+        // 0x8284CB38, which is the base DebugComponent::Destruct (an empty blr).
+        CgsDev::DebugComponent::Destruct();
     }
 
     const char* BoostDebugComponent::GetName() const

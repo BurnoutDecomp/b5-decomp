@@ -152,12 +152,14 @@ namespace BrnWorld
         return true;
     }
 
-    // RaceCarEntityModule::Destruct makes the same four stores on the same seat.
+    // RaceCarEntityModule::Destruct makes the same four stores on the same seat, in the PS3 line
+    // order (BrnAirTimeManager.cpp:100 total, :101 previous, :102 time-since, :104 state) =
+    // ARTIST 0x822F3F84..0x822F3F9C stores +0xC, +8, +4, then meState (+0).
     void AirTimeManager::Destruct()
     {
-        meState            = E_AIR_STATE_NONE;
-        mfTimeSinceLastAir = 0.0f;
-        mfPreviousAirTime  = 0.0f;
         mfTotalAirTime     = 0.0f;
+        mfPreviousAirTime  = 0.0f;
+        mfTimeSinceLastAir = 0.0f;
+        meState            = E_AIR_STATE_NONE;
     }
 }

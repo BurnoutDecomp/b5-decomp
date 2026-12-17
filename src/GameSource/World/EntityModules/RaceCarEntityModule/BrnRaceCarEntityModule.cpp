@@ -1974,15 +1974,9 @@ void RaceCarEntityModule::RemoveRaceCar(
             mePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
         }
 
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInputInterface =
-            lpOutput->GetSceneInputInterface();
-        BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface =
-            lpOutput->GetRaceCarAIInterface();
-        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInputInterface =
-            lpOutput->GetVehicleInputInterface();
-
-        DetachActiveRaceCar( lpRaceCar, lpVehicleInputInterface,
-                             lpRaceCarAIInterface, lpSceneInputInterface );
+        DetachActiveRaceCar( lpRaceCar, lpOutput->GetVehicleInputInterface(),
+                             lpOutput->GetRaceCarAIInterface(),
+                             lpOutput->GetSceneInputInterface() );
     }
 
     lpOutput->GetRaceCarAIInterface()->DetachAIControl( leGlobalRaceCarIndex );
@@ -3869,10 +3863,7 @@ void RaceCarEntityModule::HandleSetupNetworkCarAction(
 
     Matrix44Affine lTransform;
     lTransform.zAxis = rw::math::vpu::Normalize( lpSNCAction->mAt );
-    {
-        const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 1.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-        lTransform.yAxis = lAggregateValue;
-    }
+    lTransform.yAxis = rw::math::vpu::GetVector3_YAxis();                   // ARTIST 0x82305734 lvx128 from 0x82181510
     lTransform.xAxis = rw::math::vpu::Cross( lTransform.yAxis, lTransform.zAxis );
     lTransform.wAxis = lpSNCAction->mWorldSpacePosition;
 
@@ -5419,8 +5410,9 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5175);    // X360 :5175
 
     // The console's two accessor hops, in its own order -- the first result is discarded.
-    lpInput->GetVehicleOutputInterface();
-    const BrnPhysics::Vehicle::VehicleManagerOutputInterface* lpVehicleManagerOutput =
+    const RaceCarEntityModuleIO::InputBuffer_PostPhysics::VehicleOutputInterface* lpVehicleInterface =
+        lpInput->GetVehicleOutputInterface();
+    const BrnPhysics::Vehicle::VehicleManagerOutputInterface* lpVehicleManagerOutputInterface =
         lpInput->GetVehicleManagerOutputInterface();
 
     // ⭐ UNPARKED 2026-08-18 (wave Q5 finisher). The queue is reached through the DWARF's own
@@ -5431,44 +5423,44 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
     // miLength/GetEvent pair (`lwz r11, 8(r30)` @0x822FF6A8 and @0x822FF8DC -- the console
     // RE-READS the length every iteration, so the loop condition is re-evaluated here too).
     const BrnPhysics::Vehicle::VehicleManagerOutputInterface::CreateVehicleResultQueue*
-        lpCreateVehicleResults = lpVehicleManagerOutput->GetCreateVehicleResults();
+        lpCreateVehicleResults = lpVehicleManagerOutputInterface->GetCreateVehicleResults();
 
-    for( s32 liResult = 0; liResult < lpCreateVehicleResults->GetLength(); ++liResult )
+    for( s32 liIndex = 0; liIndex < lpCreateVehicleResults->GetLength(); ++liIndex )
     {
-        const BrnPhysics::Vehicle::CreateVehicleResult& lrResult =
-            lpCreateVehicleResults->GetEvent( liResult );
+        const BrnPhysics::Vehicle::CreateVehicleResult& lResult =
+            lpCreateVehicleResults->GetEvent( liIndex );
 
         // `ld r11,0(r3) ; srdi r11,r11,32 ; clrlwi r29,r11,0` then `srwi r11,r29,24 ;
         // cmplwi 1 ; bne next` -- the embedded entity word's OWNER byte. Anything that is not
         // a race car is skipped without touching the rest of the body.
-        const CgsSceneManager::VolumeInstanceId lBrnInstanceId = lrResult.mVolumeInstanceID;   // DWARF :5095
+        const CgsSceneManager::VolumeInstanceId lBrnInstanceId = lResult.mVolumeInstanceID;   // DWARF :5095
         if( lBrnInstanceId.GetEntityIDOwner() !=
             static_cast<u8>( E_ENTITYTYPE_RACECAR ) )
         {
             continue;
         }
 
-        CGS_ASSERT_STREAM_AT( lrResult.mbSuccess, "Add vehicle failed\n", CGS_ARTIST_FILE, 5202 );   // X360 0x822FF744 :5202
+        CGS_ASSERT_STREAM_AT( lResult.mbSuccess, "Add vehicle failed\n", CGS_ARTIST_FILE, 5202 );   // X360 0x822FF744 :5202
 
         // `extrwi r31, r29, 14, 8` -- bits [10..23] of the entity word == the slot index.
-        const s32 liActiveRaceCarIndex =
-            static_cast<s32>( lBrnInstanceId.GetEntityIDEntityIndex() );
+        EActiveRaceCarIndex leActiveRaceCarIndex =
+            static_cast<EActiveRaceCarIndex>( lBrnInstanceId.GetEntityIDEntityIndex() );
 
-        CGS_ASSERT_AT( liActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+        CGS_ASSERT_AT( leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5206);  // X360 :5206
-        CGS_ASSERT_AT( liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                     "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5207); // X360 :5207
 
         ActiveRaceCar* lpActiveRaceCar =
-            GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex ) );
+            GetActiveRaceCar( leActiveRaceCarIndex );
 
         // `lwz r3, 0x6F0(r30)` == mpRaceCar: GetGlobalRaceCar() carries the console's own tripwire
         // between the slot fetch and the model read (0x822FF7F0 `bl IsAttached` -> 0x822FF804
         // `li r5, 0x441` == BrnActiveRaceCar.h:1089), then GetModelId, then the vehicle list read
         // through module+0x18434 == mpVehicleList, dereferenced unconditionally (`lwz r3, 0(r29)`
         // @0x822FF828).
-        const s32 liModelIndex =
-            mpVehicleList->GetVehicleIndex( lpActiveRaceCar->GetGlobalRaceCar()->GetModelId() );
+        CgsID lModelId = lpActiveRaceCar->GetGlobalRaceCar()->GetModelId();
+        s32 liModelIndex = mpVehicleList->GetVehicleIndex( lModelId );
 
         CGS_ASSERT_AT(liModelIndex >= 0, "liModelIndex >= 0", CGS_ARTIST_FILE, 5211);               // X360 :5211
 
@@ -7749,8 +7741,8 @@ void RaceCarEntityModule::ProcessPowerParking(
     const RaceCarEntityModuleIO::InputBuffer_PostScene* lpInput,
     RaceCarEntityModuleIO::OutputBuffer_PostScene* lpOutput )
 {
-    u32 luNearbyParkedPlayerCount = 0;
     u32 luNearbyParkedCarCount;
+    u32 luNearbyParkedPlayerCount = 0;
     f32 lfClosestDistanceSq;
     f32 lfSecondClosestDistanceSq;
     f32 lfClosestAngleDiff;
@@ -7764,18 +7756,16 @@ void RaceCarEntityModule::ProcessPowerParking(
          leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
          leGlobalRaceCarIndex++ )
     {
-        RaceCar* lpRaceCar = GetGlobalRaceCar( leGlobalRaceCarIndex );
+        RaceCar* lpGlobalRaceCar = GetGlobalRaceCar( leGlobalRaceCarIndex );
 
-        if( lpRaceCar->IsInWorld() && lpRaceCar->IsNetworkDriven() )        // :547 / :590
+        if( lpGlobalRaceCar->IsInWorld() && lpGlobalRaceCar->IsNetworkDriven() )        // :547 / :590
         {
-            const ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();
-
-            if( !lpActiveRaceCar->IsCrashing() )                            // :1418 ; lbz +0x52A
+            if( !lpGlobalRaceCar->GetActiveRaceCar()->IsCrashing() )                            // :1418 ; lbz +0x52A
             {
-                if( CheckVehicleForPowerPark( GetActiveRaceCar( mePlayerActiveRaceCarIndex )->GetPosition(),
-                                              GetActiveRaceCar( mePlayerActiveRaceCarIndex )->GetDirection(),
-                                              lpRaceCar->GetPosition(),
-                                              lpRaceCar->GetDirection(),
+                if( CheckVehicleForPowerPark( GetPlayerActiveRaceCar()->GetPosition(),
+                                              GetPlayerActiveRaceCar()->GetDirection(),
+                                              lpGlobalRaceCar->GetPosition(),
+                                              lpGlobalRaceCar->GetDirection(),
                                               lfClosestDistanceSq, lfSecondClosestDistanceSq,
                                               lfClosestAngleDiff, lfClosestPerpendicularDist ) )
                 {
@@ -7930,54 +7920,58 @@ void RaceCarEntityModule::ProcessRaceCarCrashEvents_PostPhysics(
     const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
     RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
-    typedef BrnPhysics::Vehicle::VehicleManagerOutputInterface::RaceCarCrashEventQueue CrashQueue;
+    const BrnPhysics::Vehicle::VehicleManagerOutputInterface::RaceCarCrashEventQueue* lpRaceCarCrashEventQueue =
+        lpInput->GetVehicleManagerOutputInterface()->GetRaceCarCrashEventQueue();
 
-    const CrashQueue* lpQueue = lpInput->GetVehicleManagerOutputInterface()->GetRaceCarCrashEventQueue();
-
-    for( s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent )
+    for( s32 liIndex = 0; liIndex < lpRaceCarCrashEventQueue->GetLength(); ++liIndex )
     {
-        const BrnPhysics::Vehicle::RaceCarCrashEvent& lrEvent = lpQueue->GetEvent( liEvent );
+        const BrnPhysics::Vehicle::RaceCarCrashEvent& lRaceCarCrashEvent = lpRaceCarCrashEventQueue->GetEvent( liIndex );
 
-        const u32 luEntityWord = static_cast<u32>( lrEvent.mRaceCarVolumeInstanceID.muId >> 32 );
-        const s32 liActiveRaceCarIndex = static_cast<s32>( ( luEntityWord >> 10 ) & 0x3FFFu );
+        EActiveRaceCarIndex leActiveRaceCarIndex =
+            static_cast<EActiveRaceCarIndex>( lRaceCarCrashEvent.mRaceCarVolumeInstanceID.GetEntityIDEntityIndex() );
 
-        CGS_ASSERT_AT( liActiveRaceCarIndex >= 0,
+        CGS_ASSERT_AT( leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5251);                  // :5251
-        CGS_ASSERT_AT( liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                     "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5252);               // :5252
         CGS_ASSERT_AT( static_cast<s32>( mePlayerActiveRaceCarIndex ) >= 0,
                     "mePlayerActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 5255);                                    // :5255
 
-        if( static_cast<s32>( mePlayerActiveRaceCarIndex ) == liActiveRaceCarIndex )
+        if( mePlayerActiveRaceCarIndex == leActiveRaceCarIndex )
         {
-            ActiveRaceCar* lpPlayerCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
-            CGS_ASSERT( lpPlayerCar->IsAttached(), "IsAttached()" );                       // BrnActiveRaceCar.h:1418
-
-            if( !lpPlayerCar->GetPhysicsState()->mbCrashing )                              // lbz 0x52A
+            // ARTIST 0x822BD9C4..0x822BD9FC indexes maActiveRaceCars directly (mulli 0x1CD0, no
+            // GetActiveRaceCar call) for the IsCrashing test, whose inline body carries the
+            // BrnActiveRaceCar.h:1418 IsAttached tripwire (li r5,0x58a).
+            if( !maActiveRaceCars[leActiveRaceCarIndex].IsCrashing() )                     // lbz 0x52A
             {
+                // 0x822BDA10: the player's car is fetched through GetActiveRaceCar and the result
+                // dropped (DWARF GetPlayerActiveRaceCar).
+                GetPlayerActiveRaceCar();
+
                 // The crash-play manager's player id -- the value its Update was starving on.
-                mCrashPlayManager.mPlayerCarVolumeInstanceID = lrEvent.mRaceCarVolumeInstanceID;   // stdx -> +0x18108
+                mCrashPlayManager.mPlayerCarVolumeInstanceID = lRaceCarCrashEvent.mRaceCarVolumeInstanceID;   // stdx -> +0x18108
 
                 if( meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE
                     || static_cast<s32>( meGameModeType ) == 8
                     || static_cast<s32>( meGameModeType ) == 10 )
                 {
-                    if( lrEvent.mbIsPrimaryCrash )                                         // lbz 0x38(event)
+                    if( lRaceCarCrashEvent.mbIsPrimaryCrash )                              // lbz 0x38(event)
                     {
-                        // The console's bare `stb r14(1), 0x782(player)`; there is no setter in
-                        // the export set, so the module writes the member by name (friend grant
-                        // in BrnActiveRaceCar.h, reasoned there).
-                        lpPlayerCar->mbIsWrecked = true;
+                        // The console's bare `stb r14(1), 0x782(player)` behind a second
+                        // GetActiveRaceCar call (0x822BDA4C); there is no SetWrecked in the
+                        // export set, so the module writes the member by name (friend grant in
+                        // BrnActiveRaceCar.h, reasoned there).
+                        GetPlayerActiveRaceCar()->mbIsWrecked = true;
                     }
                 }
             }
         }
 
-        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex ) );
-        lpActiveRaceCar->OnCrash( lrEvent.mbIsPrimaryCrash,
-                                  lrEvent,
+        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
+        lpActiveRaceCar->OnCrash( lRaceCarCrashEvent.mbIsPrimaryCrash,
+                                  lRaceCarCrashEvent,
                                   lpOutput->GetSceneInputInterface(),
-                                  lrEvent.mbRemoveHandlingVolumeFromScene,
+                                  lRaceCarCrashEvent.mbRemoveHandlingVolumeFromScene,
                                   mfSimTime );
     }
 }
@@ -9028,6 +9022,10 @@ namespace BrnWorld
     {
         CgsModule::ModuleSingleBuffered::Destruct();
 
+        // ARTIST 0x822F3DD4..0x822F3E18: the boost debug component's teardown (+0x17E50, the
+        // BrnBoostDebugComponent.cpp:68 assert) comes first.
+        mBoostDebugComponent.Destruct();
+
         // The race-car diagnostic owner is real; teardown is inlined at 822F3E1C..822F3E54.
         mRCEntityModuleDebugComponent.Destruct();
 
@@ -9049,8 +9047,8 @@ namespace BrnWorld
         DEBUG_mbSpawnDebugRaceCarThisFrame = false;
         DEBUG_mbCleanDebugRaceCarThisFrame = false;
         DEBUG_mbDebugRaceCarIsActive       = false;
-        DEBUG_mDebugRaceCarPosition.SetZero();
-        DEBUG_mDebugRaceCarDirection.SetZero();
+        DEBUG_mDebugRaceCarPosition  = Vector3( 0.0f, 0.0f, 0.0f );   // ARTIST 0x822F3F20..0x822F3F60 builds it on the stack (DWARF call Vector3::Vector3)
+        DEBUG_mDebugRaceCarDirection = Vector3( 0.0f, 0.0f, 0.0f );
         DEBUG_mfDebugRaceCarVelocity       = 0.0f;
         DEBUG_mpDebugRaceCar               = 0;
     }

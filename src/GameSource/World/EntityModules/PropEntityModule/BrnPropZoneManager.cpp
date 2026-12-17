@@ -679,22 +679,16 @@ namespace BrnWorld
     // a cross-check assert (the OTHER set must be clear).
     BrnPhysics::Props::eRespawnType PropZoneManager::GetRespawnType(PropEntityID lId) const
     {
-        CGS_ASSERT(lId.GetOwner() == E_ENTITYTYPE_PROP, "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
-        const u32 luEntityIndex = lId.GetEntityIndex();
-
-        if (maDontRespawnProps.IsBitSet(luEntityIndex))
+        if (maDontRespawnProps.IsBitSet(lId.GetEntityIndex()))
         {
-            CGS_ASSERT(lId.GetOwner() == E_ENTITYTYPE_PROP, "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
-            CGS_ASSERT_AT(!maRespawnDifferentProps.IsBitSet(luEntityIndex),
+            CGS_ASSERT_AT(!maRespawnDifferentProps.IsBitSet(lId.GetEntityIndex()),
                        "!maRespawnDifferentProps.IsBitSet(lId.GetEntityIndex())", CGS_ARTIST_FILE, 670);
             return BrnPhysics::Props::E_DONT_RESPAWN;
         }
 
-        CGS_ASSERT(lId.GetOwner() == E_ENTITYTYPE_PROP, "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
-        if (maRespawnDifferentProps.IsBitSet(luEntityIndex))
+        if (maRespawnDifferentProps.IsBitSet(lId.GetEntityIndex()))
         {
-            const u32 luRespawnEntityIndex = lId.GetEntityIndex();
-            CGS_ASSERT_AT(!maDontRespawnProps.IsBitSet(luRespawnEntityIndex),
+            CGS_ASSERT_AT(!maDontRespawnProps.IsBitSet(lId.GetEntityIndex()),
                        "!maDontRespawnProps.IsBitSet(lId.GetEntityIndex())", CGS_ARTIST_FILE, 676);
             return BrnPhysics::Props::E_RESPAWN_CHANGED;
         }

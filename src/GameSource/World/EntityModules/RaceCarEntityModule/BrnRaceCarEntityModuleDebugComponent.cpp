@@ -165,7 +165,7 @@ void RaceCarEntityModuleDebugComponent::Construct(RaceCarEntityModule* lpRaceCar
 // ARTIST RaceCarEntityModule::Destruct 822F3E1C..822F3E54 inlines this teardown.
 void RaceCarEntityModuleDebugComponent::Destruct()
 {
-    CGS_ASSERT(mpRaceCarEntityModule != 0, "mpRaceCarEntityModule != NULL");
+    CGS_ASSERT_AT(mpRaceCarEntityModule != 0, "mpRaceCarEntityModule != NULL", CGS_ARTIST_FILE, 103);   // ARTIST 0x822F3E30 li r5,0x67, file 0x820171B8
     mpRaceCarEntityModule = 0;
     DebugComponent::Destruct();
 }

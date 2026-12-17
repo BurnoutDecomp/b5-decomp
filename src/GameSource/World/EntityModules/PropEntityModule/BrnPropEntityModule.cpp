@@ -3546,13 +3546,10 @@ namespace BrnWorld
         // and that one is the luType/KU_MAX_PROP_TYPES assert de-inlined below.  The console's
         // index extraction here is a bare branch-free `extrwi` with no compare and no call,
         // whereas the tree's PropEntityID::GetEntityIndex (BrnPropEntityID.cpp:35-39) opens
-        // with AssertIsProp().  That tripwire is therefore an ACCEPTED TREE-CONVENTION
-        // ADDITION, not a console firing -- the same convention as the committed sites
-        // BrnPropZoneManager.cpp:426/:630 and BrnPropCellManager.cpp:823, and it cannot fire
-        // spuriously on this path because the sole caller, GenerateDispatchLists @0x822FB4F0,
-        // iterates prop entities (owner byte always 3).  If exact firing parity is ever
-        // wanted, read the field without the tripwire instead of changing the console shape.
-        const u32 luPropIndex = lPropEntityId.GetEntityIndex();
+        // with AssertIsProp().  The field is therefore read straight off the packed word
+        // (EntityId::GetEntityIndex, the bare extrwi at 0x822EF9AC), without the tripwire
+        // the console does not have here.
+        const u32 luPropIndex = lPropEntityId.mEntityId.GetEntityIndex();
 
         // 0x822EF9B0..0x822EF9CC.  The recorded type, out of the LIVE frame's type table.
         // The index is truncated to a byte on the way in (0x822EF9B8 `clrlwi r4,r30,24`) --
@@ -3776,6 +3773,8 @@ namespace BrnWorld
         (void)lpInputBufferStack;
         (void)lpOutputBufferStack;
 
+        bool lbSimPaused = ( lUpdateSet & 1 ) != 0;                         // DWARF :1703; 0x823031F4 clrlwi r29,r8,31
+
         lpOutput->LockForWrite();
         lpInput->LockForRead();
 
@@ -3791,7 +3790,7 @@ namespace BrnWorld
         // MEASURED: bit 0 of the update set, not bit 8 (`clrlwi r29, r8, 31` at 0x823031F4,
         // then `bne -> skip` at 0x82303238). The heavy half of the tick is skipped on the
         // update sets that do not carry a physics result.
-        if ( ( lUpdateSet & 1 ) == 0 )
+        if ( !lbSimPaused )
         {
             CgsDev::PerfMonCpu::StartMonitor( miProcessContactsPM );
             ProcessContacts( lpInput, lpOutput );

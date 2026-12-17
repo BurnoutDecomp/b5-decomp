@@ -648,37 +648,39 @@ void TriggerEntityModule::ProcessRemoveTriggerEvents(
 
     // The console's loop counter is a plain int re-compared against the queue's live length
     // on every iteration (the length is not cached).
-    for (s32 liEvent = 0; liEvent < lrQueue.GetLength(); ++liEvent)
+    for (s32 liIndex = 0; liIndex < lrQueue.GetLength(); ++liIndex)
     {
-        const TriggerEntityModuleIO::InRemoveTriggerEvent& lrEvent = lrQueue.GetEvent(liEvent);
+        const TriggerEntityModuleIO::InRemoveTriggerEvent* lpEvent = &lrQueue.GetEvent(liIndex);     // DWARF :447
 
         // Lowest USED slot, then keep stepping to the next used slot until the handles match.
-        s32 liTriggerIndex = mUsedTriggerList.GetFirstNonZeroBit();
-        while (liTriggerIndex != CgsContainers::BitArray<KU_MAX_TRIGGERS>::KI_INVALID_BITINDEX
-               && mTriggers[liTriggerIndex].GetHandle() != lrEvent.mTriggerID)
+        // ARTIST 0x822D9CFC..0x822D9ED4: a for-loop over the used slots whose match arm (0x822D9D14 beq ->
+        // 0x822D9ED8) removes the trigger and leaves the loop; exhausting the slots jumps straight to the
+        // assert (0x822D9F54) while the match arm re-tests the index (0x822D9F3C cmpwi -1).
+        s32 liTrigger;
+        for (liTrigger = mUsedTriggerList.GetFirstNonZeroBit();
+             liTrigger != CgsContainers::BitArray<KU_MAX_TRIGGERS>::KI_INVALID_BITINDEX;
+             liTrigger = mUsedTriggerList.GetNextNonZeroBit(liTrigger))
         {
-            liTriggerIndex = mUsedTriggerList.GetNextNonZeroBit(liTriggerIndex);
+            if (lpEvent->mTriggerID == mTriggers[liTrigger].GetHandle())
+            {
+                // ARTIST reloads the 64-bit id from the trigger record for each of the three calls
+                // (ld r4,0x230(r30) at 0x822D9EE8 / 0x822D9EF0 / 0x822D9F0C); RemoveVolume takes it as a
+                // VolumeId (DWARF lVolumeId :462, via VolumeInstanceId::operator u64).
+                lpOutSceneInputInterface->RemoveVolumeInstance(mTriggers[liTrigger].mVolumeInstanceID);
+                lpOutSceneInputInterface->RemoveEntity(mTriggers[liTrigger].mVolumeInstanceID.GetEntityId(), 0);
+                const CgsSceneManager::VolumeId lVolumeId = mTriggers[liTrigger].mVolumeInstanceID;
+                lpOutSceneInputInterface->RemoveVolume(lVolumeId);
+
+                mUsedTriggerList.UnSetBit(static_cast<u32>(liTrigger));
+                break;
+            }
         }
 
-        if (liTriggerIndex == CgsContainers::BitArray<KU_MAX_TRIGGERS>::KI_INVALID_BITINDEX)
-        {
-            // The console appends the unfound handle to the message buffer here; the project
-            // convention drops the formatting and keeps the literal prefix.
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Failed to find trigger to remove: ", CGS_ASSERT_LOCATION(KAC_FILE, 471));
-            CgsDev::Assert::EndAssert();
-            continue;
-        }
-
-        const CgsSceneManager::VolumeInstanceId lVolumeInstanceId = mTriggers[liTriggerIndex].mVolumeInstanceID;
-        const u64 lu64SceneId = lVolumeInstanceId.muId;
-        const CgsSceneManager::EntityId lEntityId(static_cast<u32>(lu64SceneId >> 32));
-
-        lpOutSceneInputInterface->RemoveVolumeInstance(lVolumeInstanceId);
-        lpOutSceneInputInterface->RemoveEntity(lEntityId, 0);
-        lpOutSceneInputInterface->RemoveVolume(CgsSceneManager::VolumeId(lu64SceneId));
-
-        mUsedTriggerList.UnSetBit(static_cast<u32>(liTriggerIndex));
+        // ARTIST 0x822D9F54..0x822D9FD0: the streamed "not found" assert (li r5,0x1D7 = :471); the handle is
+        // streamed in hex-once mode (li r11,2 stored as the print mode, AppendFormat KAC_HEX, then the mode reset).
+        CGS_ASSERT_STREAM_AT(liTrigger != CgsContainers::BitArray<KU_MAX_TRIGGERS>::KI_INVALID_BITINDEX,
+                             "Failed to find trigger to remove: " << CgsDev::E_PRINTMODE_HEXONCE << lpEvent->mTriggerID,
+                             KAC_FILE, 471);
     }
 }
 
