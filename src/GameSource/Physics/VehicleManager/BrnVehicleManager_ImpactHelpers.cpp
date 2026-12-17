@@ -144,29 +144,26 @@ namespace Vehicle
     {
         const f32 KF_MIN_GRIND_SPEED = 4.0f;   // flt_8208FA0C
 
-        RaceCarPhysics* lpPlayerCar;
-        RaceCarPhysics* lpOtherCar;
-        s32             liOtherIndex;
+        // DWARF BrnVehicleManager.cpp:5647..:5649: liOtherIndex, lbPlayerContactingWall, lbOtherContactingWall (no pointer locals).
+        s32  liOtherIndex;
+        bool lbPlayerContactingWall;
+        bool lbOtherContactingWall;
         if (lpInfo->mbRaceCarAIsPlayer)              // +0x52
         {
-            lpPlayerCar  = lpInfo->mpRaceCarA;               // +0x24
-            lpOtherCar   = lpInfo->mpRaceCarB;               // +0x28
+            lbPlayerContactingWall = lpInfo->mpRaceCarA->mbContactingWall;   // +0x24, lbz +0x1362
+            lbOtherContactingWall  = lpInfo->mpRaceCarB->mbContactingWall;   // +0x28
             liOtherIndex = static_cast<s32>(lpInfo->meActiveRaceCarIndexB);   // +0x20
         }
         else if (lpInfo->mbRaceCarBIsPlayer)         // +0x53
         {
-            lpPlayerCar  = lpInfo->mpRaceCarB;
-            lpOtherCar   = lpInfo->mpRaceCarA;
+            lbPlayerContactingWall = lpInfo->mpRaceCarB->mbContactingWall;
+            lbOtherContactingWall  = lpInfo->mpRaceCarA->mbContactingWall;
             liOtherIndex = static_cast<s32>(lpInfo->meActiveRaceCarIndexA);   // +0x1C
         }
         else
         {
             return false;   // neither car is the player
         }
-
-        // DWARF BrnVehicleManager.cpp:5648 / :5649 name the two latches lbPlayerContactingWall / lbOtherContactingWall.
-        const bool lbPlayerContactingWall = lpPlayerCar->mbContactingWall;   // lbz +0x1362
-        const bool lbOtherContactingWall  = lpOtherCar->mbContactingWall;
 
         if (lbPlayerContactingWall && lbOtherContactingWall)
             return false;   // both against the wall -- no grind classification

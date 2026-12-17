@@ -258,10 +258,10 @@ namespace Vehicle
     //
     //   0x8261E444  bl GetFullTraffic                 ; r3 = this (the full TrafficPhysics)
     //   0x8261E448  bl VehiclePhysics::SetCrashing    ; the NON-virtual base call (a direct bl)
-    //   0x8261E44C  vspltisw v0,1 ; vcfsx v0,v0,1     ; 0.5 (folded into the caller's argument here)
+    //   0x8261E44C  vspltisw v0,1 ; vcfsx v0,v0,1     ; GetVecFloat_Half (the body multiplies the passed speed by it)
     //   0x8261E450  addi r11, r3, 0x50                ; &mLinearVelocity
     //   0x8261E458  lvx128 v12, [r11]                 ; v   = mLinearVelocity
-    //   0x8261E45C  vmulfp128 v13, v126, v0           ; min = speed.w * 0.5   (the VecFloat arg)
+    //   0x8261E45C  vmulfp128 v13, v126, v0           ; min = speed.w * 0.5   (passed speed * Half)
     //   0x8261E464  vmsum3fp128 v0, v127, v0          ; d   = dot3(dir, v)
     //   0x8261E468  vmulfp128 v11, v127, v0           ; dir * d
     //   0x8261E46C  vmaxfp v0, v0, v13                ; a   = max(d, min)
@@ -271,19 +271,19 @@ namespace Vehicle
     //   0x8261E47C  stvx128 v13, [r11]
     //
     // i.e. the checked car goes CRASHING and its velocity component along the checker's heading is
-    // floored at the caller's minimum (half the checker's speed). v126/v127 are the caller's
+    // floored at half the checker's speed. v126/v127 are the caller's
     // splat(w) / xyz of RaceCarPhysics::mNormLinearVelocityMag (+0x1340).
     // ---------------------------------------------------------------------------------------------
-    void TrafficPhysics::SetCrashingFromCheck(Vector3 lDirection, VecFloat lvfMinSpeedAlong)
+    void TrafficPhysics::SetCrashingFromCheck(Vector3 lRaceCarDirection, VecFloat lvfRaceCarSpeed)
     {
         VehiclePhysics::SetCrashing();                                     // 0x8261E448
 
-        const __vector4 lvAlong = __vmsum3fp(lDirection.mV, mLinearVelocity.mV);
-        const __vector4 lvPerpendicular = __vsubfp(mLinearVelocity.mV, __vmulfp(lDirection.mV, lvAlong));
-        mLinearVelocity.mV = lvPerpendicular;                              // 0x8261E474
-
-        const __vector4 lvFloored = __vmaxfp(lvAlong, lvfMinSpeedAlong.mV);
-        mLinearVelocity.mV = __vmaddfp(lDirection.mV, lvFloored, lvPerpendicular); // 0x8261E478
+        // DWARF TrafficPhysics.cpp:386 `VecFloat lvfSpeedInRaceCarDirection`; call order Dot, GetVecFloat_Half,
+        // -=, *, *, Max<VecFloat>, *, += (three statements: 0x8261E464..0x8261E47C).
+        VecFloat lvfSpeedInRaceCarDirection = rw::math::vpu::Dot(lRaceCarDirection, mLinearVelocity);
+        mLinearVelocity -= lRaceCarDirection * lvfSpeedInRaceCarDirection;
+        lvfSpeedInRaceCarDirection = rw::math::vpu::Max(lvfSpeedInRaceCarDirection, lvfRaceCarSpeed * rw::math::vpu::GetVecFloat_Half());
+        mLinearVelocity += lRaceCarDirection * lvfSpeedInRaceCarDirection;
     }
 
     void TrafficPhysics::SetFreakedOut(f32 lfDirection, f32 lfSeveritySpeedSquared)

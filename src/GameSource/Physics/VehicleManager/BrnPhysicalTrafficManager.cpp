@@ -690,15 +690,15 @@ void PhysicalTrafficVehicle::OnChecked(EActiveRaceCarIndex leOwner,
             //   0x8261E440  vmr128 v127, v0                       ; xyz == its unit direction
             //   0x8261E444  bl GetFullTraffic
             //   0x8261E448  bl VehiclePhysics::SetCrashing        ; }
-            //   0x8261E44C  vspltisw v0,1 ; vcfsx v0,v0,1 (0.5)   ; } SetCrashingFromCheck(dir,
-            //   0x8261E45C  vmulfp128 v13, v126, v0               ; }   splat(w) * 0.5)
-            //   ...        the dot / max / fold into +0x50       ; }   (TrafficPhysics_Construct.cpp)
+            //   0x8261E44C  vspltisw v0,1 ; vcfsx v0,v0,1 (0.5)   ; } inside SetCrashingFromCheck: the body
+            //   0x8261E45C  vmulfp128 v13, v126, v0               ; }   multiplies the passed speed by
+            //                                                     ; }   GetVecFloat_Half (TrafficPhysics.cpp)
+            // The caller passes the checker's heading and its splatted w (GetPlus) straight from the
+            // accessor: ARTIST loads once (`lvx128 v0`), splats v126 = w and copies v127 = v0.
             // lContactPointOnTraffic (v3 on entry) is NOT read by the body -- the fold is along the
             // checker's heading, not through the contact point.
-            const Vector3Plus lCheckerVelocity = lpRaceCarPhysics->GetNormLinearVelocityMag();
-            const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
-            const VecFloat lvHalfCheckerSpeed(__vmulfp(__vspltw(lCheckerVelocity.mV, 3), lvHalf));
-            GetFullTrafficPhysics()->SetCrashingFromCheck(lCheckerVelocity.GetVector3(), lvHalfCheckerSpeed);
+            GetFullTrafficPhysics()->SetCrashingFromCheck(lpRaceCarPhysics->GetNormLinearVelocityMag().GetVector3(),
+                                                          lpRaceCarPhysics->GetNormLinearVelocityMag().GetPlus());
             (void)lContactPointOnTraffic;
         }
     }

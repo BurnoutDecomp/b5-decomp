@@ -1966,8 +1966,10 @@ namespace Deformation
         CgsGeometric::Box lCarBox;
         mpaModels[liModelIndex].GetAlignedDeformedBoundingBox(&lCarBox);
 
-        // The streamed value tail is lowered to the static prefix per the standing project rule.
-        CGS_ASSERT_AT(lpWheel->GetPoolIndex() == static_cast<u8>(lu16WheelSlot), "Bad Pool Index: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2324);  // :2324
+        // Streamed: 0x8209897C "Bad Pool Index: " << the wheel's pool byte (`ld 0x70(r31)` ; `clrlwi r4,r28,24` @0x82605DA0/DB8,
+        // operator<<(s32) 0x821F0E50) << 0x82001CC4 "\n"; li r5,0x914 (:2324).
+        // The compare is the u8 pool byte against the u16 slot: 0x82605D70 clrlwi r10,r29,16 ; cmplw.
+        CGS_ASSERT_STREAM_AT(lpWheel->GetPoolIndex() == lu16WheelSlot, "Bad Pool Index: " << lpWheel->GetPoolIndex() << "\n", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2324);  // :2324
 
         lpBuilder->AddPrimitivePair(&lWheelCylinder, &lCarBox, KF_WHEEL_VS_CAR_CONTACT_PADDING,
                                     lpWheel->GetPoolIndex(), static_cast<u16>(liModelIndex));
