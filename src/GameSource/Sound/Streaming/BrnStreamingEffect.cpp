@@ -150,12 +150,8 @@ bool StreamingEffect::Attach()
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    const StreamRequest& lrRequest = GetRequest();
-    CGS_ASSERT_AT(lrRequest.mpAttachment != 0, "GetRequest().mpAttachment", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 128);
-    if (!lrRequest.mpAttachment)
-        return false;
-
-    mCreateParams = lrRequest.mpAttachment->GetCreateParams();
+    CGS_ASSERT_AT(GetRequest().mpAttachment != 0, "GetRequest().mpAttachment", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 128);
+    mCreateParams = GetRequest().mpAttachment->GetCreateParams();
     mVoice.Create(mCreateParams);
     mVoice.Play(0);
 
@@ -274,13 +270,13 @@ bool StreamingEffect::Detach()
     {
         mfElapsedTime += mfDeltaTime;
         mfTimeThroughFade += mfDeltaTime;
-        const f32 lfFadeOut = GetFadeOut();                                          // 0x826EEB14
-        const f32 lfFraction = rw::math::fpu::Clamp(mfTimeThroughFade / lfFadeOut, 0.0f, 1.0f);
-        const f32 lfGain = CgsSound::Utils::Curve::GetOutput(
-                               1.0f - lfFraction, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR) *
-                           mfGainPreFade;
+        // GetFadeOut() at 0x826EEB14
+        const f32 lfNormalisedFadeTime = rw::math::fpu::Clamp(mfTimeThroughFade / GetFadeOut(), 0.0f, 1.0f);
+        const f32 lfVolume = CgsSound::Utils::Curve::GetOutput(
+                                 1.0f - lfNormalisedFadeTime, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR) *
+                             mfGainPreFade;
         const u32 luSendName = mCreateParams.mSendName;
-        mVoice.SetGain(static_cast<u32>(mCreateParams.miSendIndex), lfGain, &luSendName);
+        mVoice.SetGain(static_cast<u32>(mCreateParams.miSendIndex), lfVolume, &luSendName);
 
         // [DIAG] NOT IN THE X360 BINARY (BRN_STREAM_DIAG=1): each fading frame's position and the gain
         // written to the send, so a live run can re-derive the console's curve from f and the pre-fade
@@ -299,10 +295,13 @@ bool StreamingEffect::Detach()
         meDetachState = E_DETACH_STATE_FINISHED;
         // fall through
     case E_DETACH_STATE_FINISHED:
-        return BrnEffectObject::Detach();
+        if (BrnEffectObject::Detach())
+            return true;
+        break;
     default:
-        return false;
+        break;
     }
+    return false;
 }
 
 void StreamingEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)

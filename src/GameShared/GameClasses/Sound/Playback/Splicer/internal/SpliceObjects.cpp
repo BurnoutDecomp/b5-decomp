@@ -398,15 +398,13 @@ Splice::Splice( SPLICE_Data* apData, rw::audio::core::PlugIn* apSubMix )
 // destructor for both sample classes, returns each block, and clears the slot.
 Splice::~Splice()
 {
-    if ( !mpData )
-        return;
-    for ( u32 lu = 0; lu < mpData->Num_SampleRefs && lu < 15; ++lu )
+    for ( s32 n = 0; n < mpData->Num_SampleRefs; ++n )
     {
-        if ( mSampleRefs[lu] )
+        if ( mSampleRefs[n] )
         {
-            mSampleRefs[lu]->SpliceSample::~SpliceSample();
-            gpSpliceManager->Free( mSampleRefs[lu] );
-            mSampleRefs[lu] = 0;
+            mSampleRefs[n]->SpliceSample::~SpliceSample();
+            gpSpliceManager->Free( mSampleRefs[n] );
+            mSampleRefs[n] = 0;
         }
     }
 }

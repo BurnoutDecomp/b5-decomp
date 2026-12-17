@@ -553,20 +553,18 @@ namespace BrnAI
         // mRoute.meStatus @+0x1408 == E_STATUS_BLOCKED(3) is the pursuit/extrapolated case.
         const Route* lpRoute = GetRoute();
         if (lpRoute->GetStatus() != Route::E_STATUS_BLOCKED)
-            return mbRouteRequested;
+            return mbRouteRequested != false;
 
         // Distance-squared between where the route was built (mLastRoutePosition @+0x1480)
         // and the car now (mPosition @+0x1430): when the car has NOT moved far enough the route
         // is still good -> do not re-ask. (Named members since the Update wave, 2026-09-03.)
         const Vector3 lDelta = mLastRoutePosition - mPosition;
-        const f32 lfDistSq = vpu::Dot(lDelta, lDelta);
-
-        // vcmpgtfp.: branch taken when the retry distance squared (10000, the folded __real
-        // 0x82005D9C) > lfDistSq (still close).
-        if (KF_BLOCKED_ROUTE_RETRY_DISTANCE * KF_BLOCKED_ROUTE_RETRY_DISTANCE > lfDistSq)
+        // vcmpgtfp. (0x82766004): branch taken when the retry distance squared (10000, the folded
+        // __real 0x82005D9C, splatted through the stack at 0x82765FE0) > the dot product.
+        if (vpu::VecFloat(KF_BLOCKED_ROUTE_RETRY_DISTANCE * KF_BLOCKED_ROUTE_RETRY_DISTANCE) > vpu::Dot(lDelta, lDelta))
             return false;
 
-        return mbRouteRequested;
+        return mbRouteRequested != false;
     }
 
     // ==================================================================================
@@ -958,18 +956,10 @@ namespace BrnAI
         return GetDirection();
     }
 
-    // vpu::IsZero(v, tolerance) as the console inlines it at UpdatePositionOutOfRange 0x8276F194
-    // and UpdateOutOfRangeData 0x8276F550: vandc (|v|), vrlimi128 (w := x), vcmpgtfp. |v| >
-    // splat(tolerance), then the CR6 "all false" bit (extrwi r11,r11,1,26). "No lane above the
-    // tolerance" is what counts as zero -- and a NaN lane is never above it. The shared
-    // vpu::IsZero tests |lane| <= tolerance and calls a NaN lane non-zero, so these two sites
-    // spell the console form locally (crash parity FX-AINAN2).
-    static inline bool IsZeroVmx(const Vector3& lrVector, f32 lfTolerance)
-    {
-        return !(std::fabs(lrVector.X().GetFloat()) > lfTolerance) &&
-               !(std::fabs(lrVector.Y().GetFloat()) > lfTolerance) &&
-               !(std::fabs(lrVector.Z().GetFloat()) > lfTolerance);
-    }
+    // vpu::IsZero(v, tolerance) is what UpdatePositionOutOfRange 0x8276F194 and UpdateOutOfRangeData
+    // 0x8276F550 inline: vandc (|v|), vrlimi128 (w := x), vcmpgtfp. |v| > splat(tolerance), then the
+    // CR6 "all false" bit (extrwi r11,r11,1,26) -- the SDK's own rw::math::vpu::IsZero(Vector3,
+    // VecFloat), whose "no lane above the tolerance" test calls a NaN lane zero (crash parity FX-AINAN2).
 
     // ===== the BrnAICar.cpp file-scope RNG (.data 0x8300D5D0) ==============================
     // IDENTIFIED 2026-09-04 (this lane), replacing the opaque "11-word block" twin that stood
@@ -1336,7 +1326,7 @@ namespace BrnAI
 
         const Vector3 lDelta = lTarget - mPosition;                                         // vsubfp (target - mPosition)
         bool lbAdvance = true;
-        if (!IsZeroVmx(lDelta, FLT_EPSILON))                                     // 0x8276F194 vcmpgtfp. |delta| > eps
+        if (!vpu::IsZero(lDelta, vpu::VecFloat(FLT_EPSILON)))                    // 0x8276F194 vcmpgtfp. |delta| > eps
         {
             const f32 lfDistanceSq = vpu::Dot(lDelta, lDelta);                              // vmsum3fp128 v127
             const Vector3 lStep = mDirection * (mfSpeedOutOfRange * lfTimeStep);            // OLD facing (lvx 0x1440 before the call) * desired speed * dt
@@ -1393,8 +1383,7 @@ namespace BrnAI
 
         const Vector3 lNodePos(lpNode->GetX(), 0.0f, lpNode->GetY());
         const Vector3 lToNode = lNodePos - GetPosition();                                   // vsubfp128 v0 = node - pos
-        const f32 lfAhead = vpu::Dot(GetDirection(), lToNode);                              // vmsum3fp128
-        return 0.0f > lfAhead;                                                              // vcmpgtfp. zero > dot
+        return vpu::VecFloat(0.0f) > vpu::Dot(GetDirection(), lToNode);                    // vmsum3fp128, then vcmpgtfp. zero > dot @0x8276FF14
     }
 
     // ==================================================================================
@@ -1645,7 +1634,7 @@ namespace BrnAI
         // operands around vmulfp/vnmsubfp), degenerate -> gKVector, else Normalize.
         const Vector3 lCross = vpu::Cross(vpu::GetVector3_YAxis(), lAtVector);
         Vector3 lRight;
-        if (IsZeroVmx(lCross, FLT_EPSILON))                                      // 0x8276F550 vcmpgtfp., all false
+        if (vpu::IsZero(lCross, vpu::VecFloat(FLT_EPSILON)))                     // 0x8276F550 vcmpgtfp., all false
             lRight = vpu::GetVector3_ZAxis();                                               // lvx128 unk_82181520
         else
             lRight = vpu::Normalize(lCross);

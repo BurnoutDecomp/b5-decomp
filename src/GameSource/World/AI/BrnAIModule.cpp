@@ -1454,14 +1454,18 @@ void AIModule::OnRaceCarReachedFinish(
 
     if (lpCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)                                  // 0x8277B920
     {
-        const bool lbPlayerStillRacing =
-            (lpPlayerCar != 0 && lpPlayerCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE);  // 0x8277B92C
         lpCar->mfWrongWayTime = 0.0f;                                                        // 0x8277B93C
         InvalidateRouteInline(lpCar);                                                        // 0x8277B940/4C
         ++lpCar->miRouteTimeStamp;                                                           // 0x8277B950
-        lpCar->meRouteFindingStyle =
-            lbPlayerStillRacing ? E_ROUTE_FINDING_AVOID_PLAYER      // `li r8, 4`
-                                : E_ROUTE_FINDING_ALWAYS_STRAIGHT;  // `li r8, 5`
+        // ARTIST 0x8277B934 reads lpPlayerCar's style with no null test (cf. 0x8276E594).
+        if (lpPlayerCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)                        // 0x8277B944
+        {
+            lpCar->meRouteFindingStyle = E_ROUTE_FINDING_AVOID_PLAYER;                       // `li r9, 4`
+        }
+        else
+        {
+            lpCar->meRouteFindingStyle = E_ROUTE_FINDING_ALWAYS_STRAIGHT;                    // `li r9, 5`
+        }
     }
     lpCar->meSpeedSelectionMethod = E_AI_SPEED_SELECTION_METHOD_FREE_ROAM;                    // 0x8277B95C
 }

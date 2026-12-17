@@ -114,28 +114,24 @@ namespace
     }
 
     // Serialized-blob readers. The blob is byte-swapped IN PLACE to native order the first
-    // time it is bound (see AdjustEndianness), so after that these are native reads.
+    // time it is bound (see AdjustEndianness), so after that these are native reads: ARTIST
+    // loads the header fields with plain lfs / lwz / lhz (0x8268B350, 0x8268B360, 0x8268B424..)
+    // and never copies them a byte at a time.
     inline s32 ReadNativeI32(const u8 *apBytes)
     {
-        s32 lValue;
-        std::memcpy(&lValue, apBytes, sizeof(lValue));
-        return lValue;
+        return *reinterpret_cast<const s32 *>(apBytes);   // lwz 0x8268B360 / 0x8268B440
     }
     inline f32 ReadNativeF32(const u8 *apBytes)
     {
-        f32 lValue;
-        std::memcpy(&lValue, apBytes, sizeof(lValue));
-        return lValue;
+        return *reinterpret_cast<const f32 *>(apBytes);   // lfs 0x8268B424 / 0x8268B434
     }
     inline u16 ReadNativeU16(const u8 *apBytes)
     {
-        u16 lValue;
-        std::memcpy(&lValue, apBytes, sizeof(lValue));
-        return lValue;
+        return *reinterpret_cast<const u16 *>(apBytes);   // lhz 0x8268B350
     }
     inline void WriteNativeU16(u8 *apBytes, u16 auValue)
     {
-        std::memcpy(apBytes, &auValue, sizeof(auValue));
+        *reinterpret_cast<u16 *>(apBytes) = auValue;   // sth in AdjustEndianness 0x8268B1D0
     }
     inline void ReverseFourBytes(u8 *apBytes)
     {
@@ -159,10 +155,6 @@ namespace
         return apGinFile;
     }
 
-    bool HasGinsuMagic(const u8 *apBytes)
-    {
-        return std::memcmp(apBytes, "Gnsu2", 5) == 0;
-    }
 }
 
 // =====================================================================================
@@ -176,7 +168,8 @@ namespace
 u32 GinsuPlayer::GinsuSynthData::GetTotalTableSize(void *apGinFile)
 {
     u8 *lpBytes = static_cast<u8 *>(apGinFile);
-    if (!HasGinsuMagic(lpBytes))
+    if (!(lpBytes[0] == 'G' && lpBytes[1] == 'n' && lpBytes[2] == 's' && lpBytes[3] == 'u' &&
+          lpBytes[4] == '2'))   // ARTIST 0x8268B314..0x8268B34C: five byte compares, 'Gnsu2'
         return 0;
     if (ReadNativeU16(lpBytes + 6) == 0)
         lpBytes = static_cast<u8 *>(AdjustEndianness(lpBytes));
@@ -200,7 +193,8 @@ bool GinsuPlayer::GinsuSynthData::BindToData(void *apGinFile, void *apTableStora
     mSampleRate = 0;
 
     u8 *lpBytes = static_cast<u8 *>(apGinFile);
-    if (!HasGinsuMagic(lpBytes))
+    if (!(lpBytes[0] == 'G' && lpBytes[1] == 'n' && lpBytes[2] == 's' && lpBytes[3] == 'u' &&
+          lpBytes[4] == '2'))   // ARTIST 0x8268B314..0x8268B34C: five byte compares, 'Gnsu2'
         return false;
     if (ReadNativeU16(lpBytes + 6) == 0)
         lpBytes = static_cast<u8 *>(AdjustEndianness(lpBytes));
@@ -617,16 +611,14 @@ int GinsuPlayer::PreProcess(GinsuPlayer *self, Mixer * /*ctx*/, bool /*discontin
 void GinsuPlayer::EventEvent(int aiEventId, void *apParam)
 {
     System *lpSystem = mpSystemUseGetSystemAccessor;
-    const u32 luCursor = lpSystem->muDeferredRingCursor;
 
     if (aiEventId == EVENT_PLAY)
     {
         PlayCommand *lpCommand =
-            reinterpret_cast<PlayCommand *>(lpSystem->mpDeferredRingBase + luCursor);
+            reinterpret_cast<PlayCommand *>(lpSystem->mpDeferredRingBase + lpSystem->muDeferredRingCursor);   // ring slot 0x826C34DC..0x826C34E4
         // RECORD STRIDE (X360-literal trap): console 12, host sizeof -- and PlayHandler
         // returns the same host sizeof, or the ring replay desynchronises.
-        lpSystem->muDeferredRingCursor =
-            luCursor + static_cast<u32>(sizeof(PlayCommand));
+        lpSystem->muDeferredRingCursor += static_cast<u32>(sizeof(PlayCommand));
         lpCommand->handler = &GinsuPlayer::PlayHandler;
         lpCommand->pObject = this;
         lpCommand->mpGinFile = static_cast<PlayParams *>(apParam)->pGinFile;
@@ -634,9 +626,8 @@ void GinsuPlayer::EventEvent(int aiEventId, void *apParam)
     else
     {
         Command *lpCommand =
-            reinterpret_cast<Command *>(lpSystem->mpDeferredRingBase + luCursor);
-        lpSystem->muDeferredRingCursor =
-            luCursor + static_cast<u32>(sizeof(Command));   // console 8
+            reinterpret_cast<Command *>(lpSystem->mpDeferredRingBase + lpSystem->muDeferredRingCursor);   // ring slot 0x826C34A4..0x826C34B8
+        lpSystem->muDeferredRingCursor += static_cast<u32>(sizeof(Command));   // console 8
         lpCommand->handler = &GinsuPlayer::StopHandler;
         lpCommand->pObject = this;
     }

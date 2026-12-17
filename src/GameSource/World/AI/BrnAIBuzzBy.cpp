@@ -21,7 +21,7 @@
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (the mph tunables)
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::Dot / MagnitudeSquared / Magnitude / Normalize / operator-
 #include <cfloat>                             // FLT_EPSILON (the __real 0x820C3B70 MaintainAheadOrBehind loads)
-#include <cmath>                             // std::fabs (MaintainAheadOrBehind's console IsZero)
+#include <cmath>
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                          // CgsDev::SimpleStrStream (DrawBuzzTimer)
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"     // DebugRender::Draw2DText
@@ -120,29 +120,18 @@ namespace BrnAI
             return false;
         }
 
-        const Vector3 lAIPosition      = lpAICar->GetPosition();
-        const Vector3 lPlayerPosition  = lpPlayerCar->GetPosition();
-        const Vector3 lPlayerDirection = lpPlayerCar->GetDirection();
-
         // dot(playerPos - aiPos, playerDir): negative once the AI car is behind the player's
         // facing. The buzz "occured" when that projection drops below flt_8200D5FC (-0.7f).
-        const Vector3 lRelativePosition = rw::math::vpu::operator-(lPlayerPosition, lAIPosition);
-        const f32 lfProjection = rw::math::vpu::Dot(lRelativePosition, lPlayerDirection);
-
-        return -0.7f > lfProjection;
+        // vcmpgtfp. splat(-0.7) > dot (0x82771C60): the SDK's VecFloat compare, constant built through the stack.
+        const Vector3 lRelativePosition =
+            rw::math::vpu::operator-(lpPlayerCar->GetPosition(), lpAICar->GetPosition());
+        return rw::math::vpu::VecFloat(-0.7f)
+             > rw::math::vpu::Dot(lRelativePosition, lpPlayerCar->GetDirection());
     }
 
-    // vpu::IsZero(v, FLT_EPSILON) as MaintainAheadOrBehind inlines it (0x82766C44..0x82766C84):
-    // `vandc` (|v|), `vrlimi128 v11, v13, 1, 1` (w <- x), `vcmpgtfp.` against splat(flt_820C3B70),
-    // then the CR6 "all false" bit (`extrwi r10, r10, 1, 26`). "No lane above the tolerance" is
-    // zero, and a NaN lane is never above it -- the shared vpu::IsZero calls a NaN lane non-zero,
-    // so the console form is spelled here (the BrnAICar_Update.cpp IsZeroVmx precedent).
-    static inline bool IsZeroVmx(const Vector3& lrVector)
-    {
-        return !(std::fabs(static_cast<float>(lrVector.GetX())) > FLT_EPSILON) &&
-               !(std::fabs(static_cast<float>(lrVector.GetY())) > FLT_EPSILON) &&
-               !(std::fabs(static_cast<float>(lrVector.GetZ())) > FLT_EPSILON);
-    }
+    // MaintainAheadOrBehind inlines vpu::IsZero(v, FLT_EPSILON) (0x82766C44..0x82766C84): `vandc` (|v|),
+    // `vrlimi128 v11, v13, 1, 1` (w <- x), `vcmpgtfp.` against splat(flt_820C3B70), then the CR6 "all
+    // false" bit (`extrwi r10, r10, 1, 26`) -- exactly the SDK rw::math::vpu::IsZero(Vector3, VecFloat).
 
     // ------------------------------------------------------------------------
     // MaintainAheadOrBehind @0x82766C40  (static -- see the header; DWARF BrnAIBuzzBy.cpp:124)
@@ -178,7 +167,7 @@ namespace BrnAI
         const Vector3 lRelativePosition = rw::math::vpu::operator-(lPosition, lPlayerPosition);
 
         Vector3 lRelativeDirection = lRelativePosition;
-        if (!IsZeroVmx(lRelativePosition))
+        if (!rw::math::vpu::IsZero(lRelativePosition, rw::math::vpu::VecFloat(FLT_EPSILON)))
         {
             lRelativeDirection = rw::math::vpu::Normalize(lRelativePosition);
         }
@@ -187,10 +176,10 @@ namespace BrnAI
         f32        lfResetSpeed;
         f32        lfResetDistance;
 
-        if (rw::math::vpu::Dot(lRelativeDirection, lPlayerDirection) > 0.0f)
+        if (rw::math::vpu::Dot(lRelativeDirection, lPlayerDirection) > rw::math::vpu::VecFloat(0.0f))
         {
             // In front of the player: keep it there, facing whichever way it already faces.
-            luResetFlags    = (rw::math::vpu::Dot(lDirection, lPlayerDirection) > 0.0f)
+            luResetFlags    = (rw::math::vpu::Dot(lDirection, lPlayerDirection) > rw::math::vpu::VecFloat(0.0f))
                                   ? E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE        // 4 | 1
                                   : E_RESET_TYPE_AHEAD_PLAYER_ON_COMING;        // 4 | 0
             lfResetSpeed    = KF_ON_COMING_RESET_SPEED;                         // flt_8300DBEC
@@ -309,12 +298,11 @@ namespace BrnAI
 
             if (lbEligible && !lpCar->mbIsPlayer)
             {
-                const Vector3 lCarPosition = lpCar->GetPosition();
-                const Vector3 lRelativePosition =
-                    rw::math::vpu::operator-(lPlayerPosition, lCarPosition);
-                const f32 lfDistanceSq = rw::math::vpu::MagnitudeSquared(lRelativePosition);
-
-                if (40000.0f > lfDistanceSq)
+                // ARTIST 0x82771B08..B50 re-reads both positions here (player first, then the car),
+                // subtracts car - player and compares with vcmpgtfp. against splat(40000).
+                if (rw::math::vpu::VecFloat(40000.0f) >
+                    rw::math::vpu::MagnitudeSquared(
+                        rw::math::vpu::operator-(lpCar->GetPosition(), lpPlayerCar->GetPosition())))
                 {
                     ++liNearbyBuzzCars;
                 }

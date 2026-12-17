@@ -19,6 +19,7 @@
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
+#include "GameSource/Sound/Vehicles/BrnVehicleState.h"   // VehicleState::SetCollisionOccured (PlayCollision)
 #include "GameSource/World/BrnEntityTypes.h"   // BrnWorld::E_ENTITYTYPE_* (the car-part contact builder)
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficStateManager.h"   // Traffic::TrafficStateManager::TrafficClassToSize
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"
@@ -124,25 +125,19 @@ const char* CollisionStateManager::Debug_GetMaterialName(
     return lpName;
 }
 
-// ARTIST 0x826887F0. Preserve its 32-bit slw/sign-extension inside the u64
-// mask walk; high material bits do not acquire invented valid display names.
+// ARTIST 0x826887F0. DWARF BrnCollisionStateManager.cpp:879 declares only `i`; the console shifts
+// the 32-bit `1` by i (a bare slw, no range test), sign-extends it to the u64 mask argument,
+// and builds the list through the two inlined CgsCore::StrCat asserts (CgsStringUtils.h:75).
 void CollisionStateManager::Debug_GetMaterialBitfieldNames(
-    u64 lxMaterial, InputCollision::EPipeline lePipeline, char* lpBuffer, u32 luBufferLength) const
+    u64 lx64MaterialBitfield, InputCollision::EPipeline lePipeline, char* lpcBuffer, u32 luBufferSize) const
 {
-    *lpBuffer = '\0';
-    for (u32 luBit = 0; lxMaterial; ++luBit, lxMaterial >>= 1)
+    *lpcBuffer = '\0';
+    for (u32 i = 0; lx64MaterialBitfield; ++i, lx64MaterialBitfield >>= 1)
     {
-        if ((lxMaterial & 1) == 0)
+        if ((lx64MaterialBitfield & 1) == 0)
             continue;
-        const u32 luWord = luBit < 32 ? (1u << luBit) : 0;
-        const u64 lxWord = static_cast<u64>(static_cast<s64>(static_cast<s32>(luWord)));
-        const char* lpcName = Debug_GetMaterialName(lxWord, lePipeline);
-        CGS_ASSERT_AT(std::strlen(lpcName) + std::strlen(lpBuffer) < luBufferLength - 1,
-                   "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 75);
-        std::strcat(lpBuffer, lpcName);
-        CGS_ASSERT_AT(std::strlen(lpBuffer) + 1 < luBufferLength - 1,
-                   "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 75);
-        std::strcat(lpBuffer, "|");
+        CgsCore::StrCat(lpcBuffer, luBufferSize, Debug_GetMaterialName(1 << i, lePipeline));
+        CgsCore::StrCat(lpcBuffer, luBufferSize, "|");
     }
 }
 
@@ -543,47 +538,48 @@ CollisionStateManager::FindInScrapeHistory( const BrnSound::Logic::Collision::Sc
 // ---------------------------------------------------------------------------
 int CollisionStateManager::PlayCollision(OutputCollision* lpCollision)
 {
-    if (!lpCollision || lpCollision->miSampleID == -1)
+    // ARTIST 0x82704028: no null test of the collision, no test of the sampled id after the pick.
+    if (lpCollision->miSampleID == -1)
         return 1;
 
     CollisionState* lpState = static_cast<CollisionState*>(GetFreeState(lpCollision));
-    if (!lpState)
+    if (lpState)
     {
-        if (KI_DEBUG_CULL_AGAINST_PLAYING >= 1)
+        switch (lpCollision->mePipeline)
         {
-            BrnSound::Debug::DebugComponent::mLogCombined << "Not High enough priority!";
+        case InputCollision::E_REGULAR:
+            GetRandomSampleID<Attrib::Gen::crashbin>(*lpCollision);
+            break;
+        case InputCollision::E_PROP:
+            GetRandomSampleID<Attrib::Gen::propscrashbin>(*lpCollision);
+            break;
+        default:
+            CGS_FAIL_AT("Bad pipeline", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 714);   // 0x82704074..0x82704090
+            break;
+        }
+
+        if (KI_DEBUG_CULL_AGAINST_PLAYING)
+        {
+            BrnSound::Debug::DebugComponent::mLogCombined << "Playing This : ";
             lpCollision->DebugPrint(*this);
         }
-        return 0;
-    }
+        lpState->Attach(lpCollision);
+        lpState->SetLifetime(CollisionState::E_COLLISION);
 
-    switch (lpCollision->mePipeline)
-    {
-    case InputCollision::E_REGULAR:
-        GetRandomSampleID<Attrib::Gen::crashbin>(*lpCollision);
-        break;
-    case InputCollision::E_PROP:
-        GetRandomSampleID<Attrib::Gen::propscrashbin>(*lpCollision);
-        break;
-    default:
-        return 0;
-    }
-
-    if (lpCollision->miSampleID < 0)
-    {
-        // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): a bin was chosen but its
-        // sample pick came back empty (the state stays free).
+        // 0x8270410C..0x8270413C: the player manager's state of instance 0 latches the collision for
+        // PhysicsControl::UpdateParams (VehicleState byte +0x524, read and cleared there); no null test.
+        static_cast<BrnSound::Vehicles::VehicleState*>(
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetEnvironment()
+                .GetStateManager(1)->GetStateObj(0))->SetCollisionOccured(true);
         return 1;
     }
 
-    if (KI_DEBUG_CULL_AGAINST_PLAYING)
+    if (KI_DEBUG_CULL_AGAINST_PLAYING >= 1)
     {
-        BrnSound::Debug::DebugComponent::mLogCombined << "Playing This : ";
+        BrnSound::Debug::DebugComponent::mLogCombined << "Not High enough priority!";
         lpCollision->DebugPrint(*this);
     }
-    lpState->Attach(lpCollision);
-    lpState->SetLifetime(CollisionState::E_COLLISION);
-    return 1;
+    return 0;
 }
 
 void CollisionStateManager::SetCollisionBinList(
@@ -1983,24 +1979,23 @@ InputCollision::InputCollision(CollisionStateManager& lMgr,
 // knows -- looked up only when it differs from the last vehicle seen (`cmpw` with the cached id,
 // -1 at first; one GenericEntity local for the whole walk) -- becomes a glass InputCollision.
 // ---------------------------------------------------------------------------
-void CollisionStateManager::UpdateGlass(const BrnPhysics::Deformation::DeformationOutputInterface& lrDeformation)
+void CollisionStateManager::UpdateGlass(const BrnPhysics::Deformation::DeformationOutputInterface& lDeformationInterface)
 {
     const BrnPhysics::Deformation::DeformationOutputInterface::GlassSmashOrCrackQueue* lpQueue =
-        &lrDeformation.mGlassSmashOrCrackQueue;
+        &lDeformationInterface.mGlassSmashOrCrackQueue;
     CGS_ASSERT_AT(lpQueue != 0, "lpQueue", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3569);
-    const u32 lu32Count = static_cast<u32>(lpQueue->GetLength());
-    u32 lu32LastVehicle = 0xFFFFFFFFu;
-    GenericEntity lEntity;
-    for (u32 lu32Index = 0; lu32Index < lu32Count; ++lu32Index)
+    CgsSceneManager::EntityId lCachedID = CgsSceneManager::K_INVALID_ENTITY_ID;
+    GenericEntity lCachedEntity;
+    const u32 luLength = static_cast<u32>(lpQueue->GetLength());
+    for (u32 i = 0; i < luLength; ++i)
     {
-        const BrnPhysics::Deformation::GlassSmashOrCrackEvent& lrEvent =
-            lpQueue->GetEvent(static_cast<s32>(lu32Index));
-        if (lu32LastVehicle == static_cast<u32>(lrEvent.mVehicleEntityId) ||
-            FindEntity(lrEvent.mVehicleEntityId, lEntity))
+        const BrnPhysics::Deformation::GlassSmashOrCrackEvent& lEvent = lpQueue->GetEvent(static_cast<s32>(i));
+        if (lCachedID == lEvent.mVehicleEntityId ||
+            FindEntity(lEvent.mVehicleEntityId, lCachedEntity))
         {
-            lu32LastVehicle = static_cast<u32>(lrEvent.mVehicleEntityId);
-            InputCollision lCollision(*this, lrEvent, lEntity);
-            AddInputCollision(lCollision);
+            lCachedID = lEvent.mVehicleEntityId;
+            InputCollision lInput(*this, lEvent, lCachedEntity);
+            AddInputCollision(lInput);
         }
     }
 }

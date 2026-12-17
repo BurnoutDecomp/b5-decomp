@@ -487,12 +487,12 @@ f32 HardNoGoMap::GetEstimatedRoadWidth(f32 lfHeightInterp)
 // the top. MapData is int32_t (DWARF BrnHardNoGoMap.h:24) precisely for this.
 bool HardNoGoMap::DistanceToHardNoGoEdge(Vector2 lPos, f32& lfDistance)
 {
-    f32 lfInterpX = 0.0f;
-    f32 lfInterpY = 0.0f;
+    f32 lfInterpX;   // out of GetHNGInterpXY: ARTIST 0x82777D70..78 stores no initial value
+    f32 lfInterpY;
     GetHNGInterpXY(lPos, lfInterpX, lfInterpY);
 
-    s32 liWidth  = 0;
-    s32 liHeight = 0;
+    s32 liWidth;     // out of ConvertInterpToIndex: ARTIST 0x82777D7C..8C stores no initial value
+    s32 liHeight;
     ConvertInterpToIndex(lfInterpX, lfInterpY, liWidth, liHeight);
 
     const MapData lMapBit  = static_cast<MapData>(1u << liWidth);   // li 1 ; slw

@@ -26,8 +26,9 @@ namespace BrnAI
     Vector3 ResetOnTrackManager::ComputeNearestPositionInSegment(Vector3 lPosition, Vector3 lStart, Vector3 lEnd)
     {
         using namespace rw::math::vpu;
+        // tolerance 2^-16 = flt_820C3B40 (0x37800000), splatted at 0x82768944..60
+        CGS_ASSERT_AT(!IsSimilar(lStart, lEnd, rw::math::vpu::VecFloat(1.5258789e-5f)), "!RwMath::IsSimilar( lLineStart, lLineEnd )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 666);
         const ::Vector3 segment = lEnd - lStart;
-        CGS_ASSERT_AT(!IsZero(segment, 1.5258789e-5f), "!RwMath::IsSimilar( lLineStart, lLineEnd )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 666);
         const ::Vector3 direction = Normalize(segment);
         const f32 distance = Dot(direction, lPosition - lStart);
         // NaN polarity (FX-AINAN2): `fcmpu distance, 0.0 ; ble -> return lStart` @0x82768A08/

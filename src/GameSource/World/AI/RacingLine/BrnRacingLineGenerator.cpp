@@ -872,11 +872,8 @@ f32 RacingLineGenerator::GetHalfRoadWidthHere(RacingLine* lpRacingLine, Vector2 
     const s32 liSection = GetLocalSectionID(lpRacingLine, lPosition,
                                             lpRacingLine->miLastKnownSectionID);
 
-    if (liSection == BrnWorld::KI_INVALID_SECTION_INDEX)
-    {
-        return KF_HALF_ROAD_WIDTH_FALLBACK;
-    }
-    if ((liSection - 1) < lpRacingLine->mFirstSectionInCache)
+    if (liSection == BrnWorld::KI_INVALID_SECTION_INDEX
+        || (liSection - 1) < lpRacingLine->mFirstSectionInCache)
     {
         return KF_HALF_ROAD_WIDTH_FALLBACK;
     }

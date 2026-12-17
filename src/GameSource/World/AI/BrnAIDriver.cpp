@@ -496,7 +496,7 @@ namespace BrnAI
 
                     CalculateCarControls(lfTimeStep, lPlayerCarPosition, lbDoInRangeCatchup, lpRandom);
 
-                    CGS_ASSERT_AT(IsFinite(mfSteeringAngle), "RwMath::IsValid( mfSteeringAngle )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 823);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(mfSteeringAngle)), "RwMath::IsValid( mfSteeringAngle )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 823);
                 }
             }
         }
@@ -715,7 +715,7 @@ namespace BrnAI
 
             // 3. signed planar angle heading -> steering target.
             lfAngleToTarget = FindSignedAngleBetween2DVectors(lHeading, mSteeringTargetVector);
-            CGS_ASSERT_AT(IsFinite(lfAngleToTarget), "RwMath::IsValid( lfAngleToTarget )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2127);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(lfAngleToTarget)), "RwMath::IsValid( lfAngleToTarget )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2127);
         }
         mfCalculatedSteeringAngle = lfAngleToTarget;             // 0x1D50
 
@@ -822,7 +822,7 @@ namespace BrnAI
                 break;
         }
 
-        CGS_ASSERT_AT(IsFinite(mfSteeringAngle), "RwMath::IsValid( mfSteeringAngle )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2022);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(mfSteeringAngle)), "RwMath::IsValid( mfSteeringAngle )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2022);
     }
 
     // ====================================================================================

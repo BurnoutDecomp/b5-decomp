@@ -179,34 +179,46 @@ void ConsoleChangeCallback(void* lpValue, void* lpUserData)
 
 // ARTIST 0x826893B0. Its enum argument is unused in this build; the live
 // registered member is read at 0x82689470, including when invoked by callback.
-void DebugComponent::InstallConsole(EConsole)
+void DebugComponent::InstallConsole(EConsole leConsole)
 {
-    static bool sbConsoleRegistered = false; // byte_8300C6A4, process lifetime
-    if (!sbConsoleRegistered)
+    // DWARF locals KAPC_CONSOLE_NAMES / gbRegistered / i. The name table is writable .data at
+    // 0x82F2FCF0 ({0x820AD39C, 0x820AD3A8, 0x820AD3B4, 0}), copied into maConsoleNames; the flag is
+    // byte_8300C6A4, process lifetime.
+    static const char* KAPC_CONSOLE_NAMES[4] = {"Audio Only", "Game Only", "Audio AND Game", 0};
+    static bool gbRegistered = false;
+    if (!gbRegistered)
     {
         RegisterVariable(&meOutput, "Console");
         SetRange(&meOutput, 0, 2);
-        maConsoleNames[0].miValue = E_AUDIO; // table 0x82F2FCF0
-        maConsoleNames[0].mpcName = "Audio Only";
-        maConsoleNames[1].miValue = E_GAME; // 0x82F2FCF4
-        maConsoleNames[1].mpcName = "Game Only";
-        maConsoleNames[2].miValue = E_AUDIO_AND_GAME; // 0x82F2FCF8
-        maConsoleNames[2].mpcName = "Audio AND Game";
-        maConsoleNames[3].miValue = E_MAX_CONSOLES; // 0x82F2FCFC
-        maConsoleNames[3].mpcName = 0;
+        for (u32 i = 0; i < 4; ++i)   // DWARF BrnDebugComponent.cpp:902 uint32_t i
+        {
+            maConsoleNames[i].miValue = i;
+            maConsoleNames[i].mpcName = KAPC_CONSOLE_NAMES[i];
+        }
         SetOptions(&meOutput, maConsoleNames);
         SetChangeCallback(&meOutput, &ConsoleChangeCallback, this);
-        sbConsoleRegistered = true;
+        gbRegistered = true;
     }
 
-    CgsDev::Log::gpDebugPrint = meOutput == E_GAME || meOutput == E_AUDIO_AND_GAME
-        ? static_cast<CgsDev::StrStreamBase*>(&mLogTty)
-        : static_cast<CgsDev::StrStreamBase*>(&mLogNull);
-    mLogCombined.RemoveAllStreams();
-    if (meOutput != E_GAME)
+    // ARTIST 0x82689470..0x82689528: the live member, three arms (the enum argument is unused).
+    switch (meOutput)
     {
+    case E_GAME:
+        CgsDev::Log::gpDebugPrint = &mLogTty;
+        mLogCombined.RemoveAllStreams();
+        break;
+    case E_AUDIO_AND_GAME:
+        CgsDev::Log::gpDebugPrint = &mLogTty;
+        mLogCombined.RemoveAllStreams();
         mLogCombined.AddStream(&mLogTty);
         mLogCombined.AddStream(&GetUI().GetConsole().mLog);
+        break;
+    default:
+        CgsDev::Log::gpDebugPrint = &mLogNull;
+        mLogCombined.RemoveAllStreams();
+        mLogCombined.AddStream(&mLogTty);
+        mLogCombined.AddStream(&GetUI().GetConsole().mLog);
+        break;
     }
 }
 
