@@ -1347,6 +1347,11 @@ WorldEntityModule::ValidateCollision(
     switch ( meValidationStage )
     {
         case E_COLWORLDVALIDATIONSTAGE_START:
+        {
+            meValidationStage = E_COLWORLDVALIDATIONSTAGE_START;         // 0x82306A9C stw r29(0), 0x7210(r31)
+        }
+        // fall through
+
         case E_COLWORLDVALIDATIONSTAGE_VALIDATE_WORLD:
         {
             meValidationStage = E_COLWORLDVALIDATIONSTAGE_VALIDATE_WORLD;
@@ -1390,7 +1395,7 @@ WorldEntityModule::ValidateCollision(
 
         default:
         {
-            CGS_FAIL_AT( "Invalid validation state\n" , CGS_ARTIST_FILE, 2479);
+            CGS_FAIL_STREAM_AT( "Invalid validation state\n" , CGS_ARTIST_FILE, 2479);
         }
         break;
     }
@@ -1409,6 +1414,11 @@ WorldEntityModule::InvalidateCollision(
     switch ( meInvalidationStage )
     {
         case E_COLWORLDINVALIDATIONSTAGE_START:
+        {
+            meInvalidationStage = E_COLWORLDINVALIDATIONSTAGE_START;     // 0x822F9DC8 stw r29(0), 0x7214(r31)
+        }
+        // fall through
+
         case E_COLWORLDINVALIDATIONSTAGE_REMOVE_FROM_SCENE:
         {
             meInvalidationStage = E_COLWORLDINVALIDATIONSTAGE_REMOVE_FROM_SCENE;
@@ -1450,7 +1460,7 @@ WorldEntityModule::InvalidateCollision(
 
         default:
         {
-            CGS_FAIL_AT( "Invalid invalidation state\n" , CGS_ARTIST_FILE, 2546);
+            CGS_FAIL_STREAM_AT( "Invalid invalidation state\n" , CGS_ARTIST_FILE, 2546);
         }
         break;
     }

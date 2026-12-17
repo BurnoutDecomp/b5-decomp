@@ -286,19 +286,22 @@ void RaceCarEntityModule::UpdateTrafficAndRaceCarNearMisses(
 
     CGS_ASSERT_AT( lpNearMissTrafficCollection != 0, "lpNearMissTrafficCollection != NULL" , CGS_ARTIST_UNITY_BRNRACECARENTITYMODULE_CPP_FILE, 4538);
 
-    const bool lbCountForPowerParking =
-            !mbIsInGameMode ||
-            meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY;
+    const bool lbAllowPowerParking =                                                              // :4465
+            mbIsInGameMode ?
+            meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY : true;
 
-    for( u32 luIndex = 0; luIndex < lpNearMissTrafficCollection->GetLength(); ++luIndex )
+    for( u32 luCurrentTrafficCar = 0; luCurrentTrafficCar < lpNearMissTrafficCollection->GetLength(); ++luCurrentTrafficCar )   // :4467
     {
-        mNearMissManager.AddNearTraffic( ( *lpNearMissTrafficCollection )[ luIndex ].muCarId );
+        // DWARF :4470 lNearMissData: ARTIST copies the 8-byte record through the stack (0x822F5980
+        // ld / std 0x50(r1) / lwz r4,0x50(r1)) and calls GetItem once per record.
+        const BrnTraffic::BrnTrafficIO::NearMissData lNearMissData = ( *lpNearMissTrafficCollection )[ luCurrentTrafficCar ];
+        mNearMissManager.AddNearTraffic( lNearMissData.muCarId );
 
-        if( lbCountForPowerParking )
+        if( lbAllowPowerParking )
         {
             // The inlined PowerParkingManager::AddNearTraffic (+0x68 on module + 0x18250); PS3
             // 0x13E7AC passes it the same car id NearMissManager::AddNearTraffic just got.
-            mPowerParkingManager.AddNearTraffic( ( *lpNearMissTrafficCollection )[ luIndex ].muCarId );
+            mPowerParkingManager.AddNearTraffic( lNearMissData.muCarId );
         }
     }
 
@@ -307,9 +310,10 @@ void RaceCarEntityModule::UpdateTrafficAndRaceCarNearMisses(
 
     CGS_ASSERT_AT( lpNearMissRaceCarCollection != 0, "lpNearMissRaceCarCollection != NULL" , CGS_ARTIST_UNITY_BRNRACECARENTITYMODULE_CPP_FILE, 4556);
 
-    for( u32 luIndex = 0; luIndex < lpNearMissRaceCarCollection->GetLength(); ++luIndex )
+    for( u32 luCurrentRaceCar = 0; luCurrentRaceCar < lpNearMissRaceCarCollection->GetLength(); ++luCurrentRaceCar )   // :4483
     {
-        mNearMissManager.AddNearRaceCar( ( *lpNearMissRaceCarCollection )[ luIndex ].muCarId );
+        const BrnTraffic::BrnTrafficIO::NearMissData lNearMissData = ( *lpNearMissRaceCarCollection )[ luCurrentRaceCar ];   // :4486
+        mNearMissManager.AddNearRaceCar( lNearMissData.muCarId );
     }
 
     // [T9-nm] DIAG. NOT IN THE ORIGINAL BINARY. DELETE-WHEN-STABLE. The bridge witness: the two

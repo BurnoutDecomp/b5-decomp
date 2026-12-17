@@ -4730,7 +4730,7 @@ void RaceCarEntityModule::UpdateRaceCars_PreScene( RaceCarEntityModuleIO::Output
 //   0x822F56A8  lbz 0x78A ; beq -> next          mbAddedToScene
 //   0x822F56B4  lbz 0x535 ; beq -> next          mPhysicsState.mbDeformedThisFrame (+0xE0 + 1109)
 //   0x822F56C0  ld r11, 0xD0 ; std r11, 0x50(r1) mHandlingBodyVolumeId -- ALL 64 BITS
-//   0x822F56D0  bl GetPropCollisionBox(car, r4 = r1 + 0x60)   the 128-byte stack block
+//   0x822F56D0  bl GetPropCollisionBox(car, r4 = r1 + 0x60)   the 256-byte stack block
 //   0x822F56E0  bl ReplaceDynamicVolume(scene, r4 = ld 0(r30) the copied id, r5 = the volume)
 //   0x822F56E4..0x822F570C  the range-guarded slot increment (BurnoutConstants.h:39)
 // The key is the whole handle, the one AddToScene's AddDynamicVolume registered the car's volume
@@ -4739,26 +4739,23 @@ void RaceCarEntityModule::UpdateRaceCars_PreScene( RaceCarEntityModuleIO::Output
 // ============================================================================
 void RaceCarEntityModule::UpdatePropBoundingBoxes_PreScene( RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput )
 {
-    for( s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot )
+    for( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;                      // :2853
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         ++leActiveRaceCarIndex )
     {
         RaceCarEntityModuleIO::OutputBuffer_PreScene::SceneInputInterface* lpSceneInterface =
             lpOutput->GetSceneInputInterface();
-        ActiveRaceCar* lpCar = GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liSlot ) );
+        ActiveRaceCar* lpCar = GetActiveRaceCar( leActiveRaceCarIndex );
 
         if( lpCar->mbAddedToScene && lpCar->mPhysicsState.mbDeformedThisFrame )
         {
-            const CgsSceneManager::VolumeId lVolumeId( lpCar->mHandlingBodyVolumeId.muId );   // ld 0xD0 ; std
-            CGS_ALIGN( 16 ) u8 laVolumeBuffer[128];                                             // r1 + 0x60
-            const rw::collision::BoxVolume* lpVolume = lpCar->GetPropCollisionBox( laVolumeBuffer );
-            lpSceneInterface->ReplaceDynamicVolume( lVolumeId, lpVolume );
-
-            // [DIAG] BRN_PROP_BOX_DIAG -- NOT IN THE X360 BINARY. Capped proof the replace is
-            // DISPATCHED, with its whole key and the deformed box it carries.
-            static u32 suPropBoxDiagLines = 0u;
+            // The inlined ActiveRaceCar::UpdateBoundingBox's scratch block: DWARF BrnActiveRaceCar.cpp:597
+            // `uint8_t lauScratch[256]`; the frame is 0x1A0 (0x822F5670) with the block at r1+0x60
+            // (0x822F56C4) and the id temp at r1+0x50.
+            CGS_ALIGN( 16 ) u8 lauScratch[256];
+            lpSceneInterface->ReplaceDynamicVolume( lpCar->mHandlingBodyVolumeId.muId,
+                                                    lpCar->GetPropCollisionBox( lauScratch ) );
         }
-
-        CGS_ASSERT_AT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);   // BurnoutConstants.h:39
     }
 }
 
@@ -5891,19 +5888,19 @@ void RaceCarEntityModule::ProcessPropContactQueue(
         const BrnPhysics::ContactSpy::PropContact* lpPropContact =
                 &lpPropContactQueue->GetEvent( liContact );
         CGS_ASSERT_AT(lpPropContact != 0, "lpPropContact != NULL", CGS_ARTIST_FILE, 6005);              // :6005
-        const BrnPhysics::ContactSpy::PropContact& lrPropContact = *lpPropContact;
-
-        const CgsSceneManager::EntityId lContactIdA( static_cast<u32>(lrPropContact.mEntityIdA) );
-        const CgsSceneManager::EntityId lContactIdB( static_cast<u32>(lrPropContact.mEntityIdB) );
-
-        if( lrPropContact.muBeganMoving == 1
-            && ( lContactIdA.GetOwner() == KU_CONTACT_OWNER_RACECAR
-                 || lContactIdB.GetOwner() == KU_CONTACT_OWNER_RACECAR )
-            && static_cast<s32>( lContactIdB.GetEntityIndex() )
-                   == static_cast<s32>( mePlayerActiveRaceCarIndex ) )
+        if( lpPropContact->muBeganMoving == 1
+            && ( lpPropContact->mEntityIdA.GetOwner() == KU_CONTACT_OWNER_RACECAR
+                 || lpPropContact->mEntityIdB.GetOwner() == KU_CONTACT_OWNER_RACECAR ) )
         {
-            mBoostManager.OnPropHit();
-
+            const EActiveRaceCarIndex leActiveRaceCarIndex =                                          // :5910
+                    static_cast<EActiveRaceCarIndex>( lpPropContact->mEntityIdB.GetEntityIndex() );
+            if( leActiveRaceCarIndex == mePlayerActiveRaceCarIndex )
+            {
+                // ARTIST addresses the strategy as ONE displacement, this + 0x17CE0 (0x822D26B8 ori r28,r11,0x7ce0;
+                // 0x822D2784 lwzx r3,r26,r28), so the manager hop is the GetBoostStrategy() accessor, not the
+                // header's mpBoostStrategy forwarder (which adds this + 0x17890 and then loads +0x450: 77.2%).
+                mBoostManager.GetBoostStrategy()->OnPropHit();
+            }
         }
     }
 }
