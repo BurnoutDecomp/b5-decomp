@@ -35,6 +35,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                  // CgsModule::VariableEventQueue<>
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"                       // BrnNetwork::PlayerName, RoadRulesRecvData, RoadRulesMessageData
 
+#include "rw/math/fpu/constants.h"                                                // rw::math::fpu::RADIANS_TO_DEGREES (fpu/constants.h:59)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                       // [skillz] the road-score witness rung
 
 #include <cstring>  // memcpy
@@ -57,71 +58,6 @@ typedef CgsModule::VariableEventQueue<13312, 16> GameActionQueueImpl;
 // KI_MAX_CHALLENGES (the road-rule challenge table width, 64 entries) now comes from
 // the frozen BrnGameStateStreetManager.h, its home header; the former file-local
 // duplicate was removed with the wave-B StreetManager freeze.
-
-// ----------------------------------------------------------------------------
-// Event payload views.
-//
-// These per-event-type structs are the byte layouts the console reads off each
-// VariableEventQueue record payload (no declared home exists for them in this slice).
-// Fields are named by the console access (offset -> name); each event is read back through
-// a typed pointer view of the queued payload so the bodies stay member-by-name.
-// ----------------------------------------------------------------------------
-struct InAirEventView                 { f32 mfTimeInAir; };                 // case 'E' (69): *v12 -> mfCurrentTimeInAir
-struct OncomingCompletedEventView     { f32 mfOncomingDistance; };          // case 'G' (71): *v12
-struct TrafficCheckingChainEventView  { s32 miChainLength; };               // case 'J' (74): *v12 -> miCurrentTrafficChain
-struct NearMissChainCompleteEventView { s32 miChainLength; bool mbValid; }; // case 'B' (66): *v12 (count) + +4 (valid)
-struct PowerParkResultEventView       { s32 miResult; s32 miNumCars; };     // case '6' (54): *v12 (==1) + +4 (cars)
-
-// CompletedStuntEvent (case 'w' (119)). The console reads flag word @+0x00, drift @+0x50,
-// spin @+0x5C (deg = *0x5C * 57.29578), barrel-roll @+0x68 (flag bit 0x40), air-distance
-// @+0x70 (flag bit 0x200).
-struct CompletedStuntEventView
-{
-    u32 muFlags;        // +0x00
-    u8  maPad04[0x50 - 0x04];
-    f32 mfDriftScore;   // +0x50
-    u8  maPad54[0x5C - 0x54];
-    f32 mfSpinRadians;  // +0x5C
-    u8  maPad60[0x68 - 0x60];
-    f32 mfBarrelRoll;   // +0x68
-    u8  maPad6C[0x70 - 0x6C];
-    f32 mfAirDistance;  // +0x70
-};
-
-// BurnoutSkillzEvent payload (PreWorld case 139). Player id @+0x00, a 56-byte skillz
-// payload @+0x04, validity byte @+0x3C.
-struct BurnoutSkillzEventView
-{
-    s32 mPlayerID;          // +0x00
-    u8  maSkillzPayload[56];// +0x04 (56 bytes)
-    bool mbHasData;         // +0x3C
-};
-
-// PlayerFinalisedEvent payload (PreWorld case 128). Just the network player id @+0x00.
-struct PlayerFinalisedEventView { s32 mPlayerID; };
-
-// The burnout-skillz network event the manager (re)broadcasts: a 68-byte (0x44) record of
-// action type 168 (0xA8). The three producer sites all build it the same way: memcpy the
-// source record's 56-byte skill payload over the leading fourteen floats, then overwrite the
-// last two of those with the road-rule time/crash scores (so a slot keeps the copied skill
-// value only when the player has no recorded score of that type), then fill the three
-// trailing words.
-struct UpdatePlayerSkillsNetEvent
-{
-    // +0x00 .. +0x37: the 56-byte skill payload.
-    f32 mafSkillzData[14];
-    s32 miAccuracyOrFlag;   // +0x38
-    s32 miPlayerId;         // +0x3C
-    s32 miRaceCarIndex;     // +0x40
-
-    // The two payload slots the producers overwrite with the road-rule scores.
-    static const s32 KI_ROAD_RULE_TIME_SLOT  = 12;
-    static const s32 KI_ROAD_RULE_CRASH_SLOT = 13;
-};
-
-// The action type + payload size the three producer sites queue the record with.
-static const s32 KI_ACTION_UPDATE_PLAYER_SKILLS      = 168;
-static const s32 KI_ACTION_UPDATE_PLAYER_SKILLS_SIZE = 68;
 
 // ARTIST action169 is 24 bytes: ID at0, message selector at8, skill at12, owner at16.
 // ProcessNewRoadScore (823454BC..82345554) and ProcessNetworkRoadRulePB
@@ -384,84 +320,94 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePostWorld(
 
     const GameEventQueueImpl* lpQueueImpl = reinterpret_cast<const GameEventQueueImpl*>(lpQueue);
 
-    bool lbInAirReceived = false;
+    // DWARF :806..:810.
     const CgsModule::Event* lpEvent;
     s32 liEventSize;
-    s32 liEventType = lpQueueImpl->GetFirstEvent(&lpEvent, &liEventSize);
+    s32 liEventType;
+    bool lbInAirReceived;
+    bool lbTrafficChainRecieved;
+    liEventType = lpQueueImpl->GetFirstEvent(&lpEvent, &liEventSize);
+    lbInAirReceived = false;
+    lbTrafficChainRecieved = false;
     while (lpEvent)
     {
+        // The arms follow the PS3 line order (DWARF blocks :831, :873, :889, :909, :922, :936), which is
+        // ARTIST's layout (0x82332B0C stunt, 0x82332BBC oncoming, 0x82332BE8 near miss, ...).
         switch (liEventType)
         {
-        case '6': // PowerParkResultEvent (54)
+        case GameStateModuleIO::E_EVENT_COMPLETED_STUNT:
         {
-            const PowerParkResultEventView* lpPowerParkEvent =
-                reinterpret_cast<const PowerParkResultEventView*>(lpEvent);
-            CGS_ASSERT_AT(lpPowerParkEvent, "lpPowerParkEvent", CGS_ARTIST_FILE, 975);
-            if (lpPowerParkEvent->miResult == 1)
-            {
-                SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING, lpSkillzData,
-                                     leLocalPlayerActiveRaceCarIndex,
-                                     static_cast<f32>(lpPowerParkEvent->miNumCars));
-            }
-            break;
-        }
-        case 'B': // NearMissChainCompleteEvent (66)
-        {
-            const NearMissChainCompleteEventView* lpNearMissEvent =
-                reinterpret_cast<const NearMissChainCompleteEventView*>(lpEvent);
-            CGS_ASSERT_AT(lpNearMissEvent, "lpNearMissEvent", CGS_ARTIST_FILE, 931);
-            if (lpNearMissEvent->mbValid)
-            {
-                SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_NEAR_MISSES, lpSkillzData,
-                                     leLocalPlayerActiveRaceCarIndex,
-                                     static_cast<f32>(lpNearMissEvent->miChainLength));
-            }
-            break;
-        }
-        case 'E': // InAirEvent (69)
-        {
-            const InAirEventView* lpInAirEvent = reinterpret_cast<const InAirEventView*>(lpEvent);
-            CGS_ASSERT_AT(lpInAirEvent, "lpInAirEvent", CGS_ARTIST_FILE, 951);
-            lbInAirReceived = true;
-            mfCurrentTimeInAir = lpInAirEvent->mfTimeInAir;
-            break;
-        }
-        case 'G': // OncomingCompletedEvent (71)
-        {
-            const OncomingCompletedEventView* lpOncomingEvent =
-                reinterpret_cast<const OncomingCompletedEventView*>(lpEvent);
-            CGS_ASSERT_AT(lpOncomingEvent, "lpOncomingEvent", CGS_ARTIST_FILE, 914);
-            SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_ONCOMING, lpSkillzData,
-                                 leLocalPlayerActiveRaceCarIndex, lpOncomingEvent->mfOncomingDistance);
-            break;
-        }
-        case 'J': // TrafficCheckingChainEvent (74)
-        {
-            const TrafficCheckingChainEventView* lpTrafficCheckEvent =
-                reinterpret_cast<const TrafficCheckingChainEventView*>(lpEvent);
-            CGS_ASSERT_AT(lpTrafficCheckEvent, "lpEvent", CGS_ARTIST_FILE, 964);
-            miCurrentTrafficChain = lpTrafficCheckEvent->miChainLength;
-            break;
-        }
-        case 'w': // CompletedStuntEvent (119)
-        {
-            const CompletedStuntEventView* lpCompletedStuntEvent =
-                reinterpret_cast<const CompletedStuntEventView*>(lpEvent);
+            const GameStateModuleIO::CompletedStuntEvent* lpCompletedStuntEvent =
+                reinterpret_cast<const GameStateModuleIO::CompletedStuntEvent*>(lpEvent);
             CGS_ASSERT_AT(lpCompletedStuntEvent, "lpCompletedStuntEvent", CGS_ARTIST_FILE, 872);
             SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_SPIN, lpSkillzData,
                                  leLocalPlayerActiveRaceCarIndex,
-                                 lpCompletedStuntEvent->mfSpinRadians * 57.29578f);
+                                 lpCompletedStuntEvent->mfCompletedAirSpinAngle * rw::math::fpu::RADIANS_TO_DEGREES);   // 0x82020B08 = 0x42652EE1
             SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_BARREL_ROLL, lpSkillzData,
-                                 leLocalPlayerActiveRaceCarIndex, lpCompletedStuntEvent->mfDriftScore);
-            if ((lpCompletedStuntEvent->muFlags & 0x40) == 0x40)
+                                 leLocalPlayerActiveRaceCarIndex,
+                                 static_cast<f32>(lpCompletedStuntEvent->miCompletedBarrelRolls));
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x40) == 0x40)
             {
                 SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_DRIFT, lpSkillzData,
-                                     leLocalPlayerActiveRaceCarIndex, lpCompletedStuntEvent->mfBarrelRoll);
+                                     leLocalPlayerActiveRaceCarIndex, lpCompletedStuntEvent->mfCompletedDriftDistance);
             }
-            if ((lpCompletedStuntEvent->muFlags & 0x200) == 0x200)
+            if ((lpCompletedStuntEvent->muStuntActionComplete & 0x200) == 0x200)
             {
                 SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_AIR_DISTANCE, lpSkillzData,
-                                     leLocalPlayerActiveRaceCarIndex, lpCompletedStuntEvent->mfAirDistance);
+                                     leLocalPlayerActiveRaceCarIndex, lpCompletedStuntEvent->mfCompletedAirDistance);
+            }
+            break;
+        }
+        case GameStateModuleIO::E_EVENT_ONCOMING_COMPLETED:
+        {
+            const GameStateModuleIO::OncomingCompletedEvent* lpOncomingEvent =
+                reinterpret_cast<const GameStateModuleIO::OncomingCompletedEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpOncomingEvent, "lpOncomingEvent", CGS_ARTIST_FILE, 914);
+            SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_ONCOMING, lpSkillzData,
+                                 leLocalPlayerActiveRaceCarIndex, lpOncomingEvent->mfDistance);
+            break;
+        }
+        case GameStateModuleIO::E_EVENT_NEAR_MISS_CHAIN_COMPLETED:
+        {
+            const GameStateModuleIO::NearMissChainCompleteEvent* lpNearMissEvent =
+                reinterpret_cast<const GameStateModuleIO::NearMissChainCompleteEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpNearMissEvent, "lpNearMissEvent", CGS_ARTIST_FILE, 931);
+            if (lpNearMissEvent->mbCompletedSuccessfully)
+            {
+                SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_NEAR_MISSES, lpSkillzData,
+                                     leLocalPlayerActiveRaceCarIndex,
+                                     static_cast<f32>(lpNearMissEvent->miCount));
+            }
+            break;
+        }
+        case GameStateModuleIO::E_EVENT_IN_AIR:
+        {
+            const GameStateModuleIO::InAirEvent* lpInAirEvent =
+                reinterpret_cast<const GameStateModuleIO::InAirEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpInAirEvent, "lpInAirEvent", CGS_ARTIST_FILE, 951);
+            lbInAirReceived = true;
+            mfCurrentTimeInAir = lpInAirEvent->mfCumulativeAirTime;
+            break;
+        }
+        case GameStateModuleIO::E_EVENT_TRAFFIC_CHECKING_CHAIN:
+        {
+            const GameStateModuleIO::TrafficCheckingChainEvent* lpTrafficCheckEvent =
+                reinterpret_cast<const GameStateModuleIO::TrafficCheckingChainEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpTrafficCheckEvent, "lpEvent", CGS_ARTIST_FILE, 964);
+            lbTrafficChainRecieved = true;
+            miCurrentTrafficChain = lpTrafficCheckEvent->miChainSize;
+            break;
+        }
+        case GameStateModuleIO::E_EVENT_POWER_PARK_RESULT:
+        {
+            const GameStateModuleIO::PowerParkResultEvent* lpPowerParkEvent =
+                reinterpret_cast<const GameStateModuleIO::PowerParkResultEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpPowerParkEvent, "lpPowerParkEvent", CGS_ARTIST_FILE, 975);
+            if (lpPowerParkEvent->meOutcome == 1)
+            {
+                SetNewSkillIfGreater(BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING, lpSkillzData,
+                                     leLocalPlayerActiveRaceCarIndex,
+                                     static_cast<f32>(lpPowerParkEvent->miOverallRating));
             }
             break;
         }
@@ -475,8 +421,9 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePostWorld(
     // While the player is crashing, or the car's transform was reset, drop any pending in-air
     // time. The console reads element +0x44A (mbCrashing) first and only then +0x44E
     // (mbResetCarTransform) -- re-fetching the state for the second arm, i.e. short-circuit.
-    const RaceCarState* lpRaceCarState = lpActiveCarInterface->GetPlayerRaceCarState();
-    if (lpRaceCarState->mbCrashing || lpRaceCarState->mbResetCarTransform)
+    // ARTIST 0x82332D00 / 0x82332D20 calls GetPlayerRaceCarState once per arm (DWARF's call list holds two).
+    if (lpActiveCarInterface->GetPlayerRaceCarState()->mbCrashing ||
+        lpActiveCarInterface->GetPlayerRaceCarState()->mbResetCarTransform)
     {
         mfCurrentTimeInAir = 0.0f;
     }
@@ -715,7 +662,6 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld(
                "leLocalPlayersActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1052);
 
     const GameEventQueueImpl* lpEventQueueImpl = reinterpret_cast<const GameEventQueueImpl*>(lpEventQueue);
-    GameActionQueueImpl*      lpActionQueueImpl = reinterpret_cast<GameActionQueueImpl*>(lpActionQueue);
 
     const CgsModule::Event* lpEvent;
     s32 liEventSize;
@@ -724,19 +670,19 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld(
     {
         switch (liEventType)
         {
-        case 124: // clear-all
+        case GameStateModuleIO::E_EVENT_LOCAL_PLAYER_LEFT_LOBBY: // clear-all
             ClearAllBurnoutSkillzData();
             break;
 
-        case 128: // player finalised
+        case GameStateModuleIO::E_EVENT_ONLINE_PLAYER_FINALISED:
         {
-            const PlayerFinalisedEventView* lpPlayerFinalisedEvent =
-                reinterpret_cast<const PlayerFinalisedEventView*>(lpEvent);
+            const GameStateModuleIO::OnlinePlayerFinalisedEvent* lpPlayerFinalisedEvent =
+                reinterpret_cast<const GameStateModuleIO::OnlinePlayerFinalisedEvent*>(lpEvent);
             CGS_ASSERT_AT(lpPlayerFinalisedEvent, "lpPlayerFinalisedEvent", CGS_ARTIST_FILE, 1076);
 
-            CarData* lpCarData = mpScoringSystem->GetCarData(lpPlayerFinalisedEvent->mPlayerID);
-            CGS_ASSERT_STREAM_AT(mpScoringSystem->GetBurnoutSkillzData(lpPlayerFinalisedEvent->mPlayerID),
-                                 "Can't find player " << lpPlayerFinalisedEvent->mPlayerID << " in burnout skills data",
+            CarData* lpCarData = mpScoringSystem->GetCarData(lpPlayerFinalisedEvent->mNetworkPlayerID);
+            CGS_ASSERT_STREAM_AT(mpScoringSystem->GetBurnoutSkillzData(lpPlayerFinalisedEvent->mNetworkPlayerID),
+                                 "Can't find player " << lpPlayerFinalisedEvent->mNetworkPlayerID << " in burnout skills data",
                                  CGS_ARTIST_FILE, 1081);   // ARTIST 0x82345CC4
             lpCarData->ResetRoadRulesScores();
 
@@ -747,30 +693,29 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld(
             CGS_ASSERT_AT(lpLocalCarData, "lpCarData", CGS_ARTIST_FILE, 1089);
             if (lpLocalCarData && lpSkillzData)
             {
-                // Rebroadcast the local player's skillz totals (action 168 / 68 bytes).
-                UpdatePlayerSkillsNetEvent lNetEvent;
-                lNetEvent.miPlayerId = lpPlayerFinalisedEvent->mPlayerID;
-                lNetEvent.miRaceCarIndex = leLocalPlayersActiveRaceCarIndex;
-                std::memcpy(lNetEvent.mafSkillzData, lpSkillzData, sizeof(lNetEvent.mafSkillzData));
-                lNetEvent.miAccuracyOrFlag = 1;
-                lpActionQueueImpl->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lNetEvent),
-                                            KI_ACTION_UPDATE_PLAYER_SKILLS,
-                                            KI_ACTION_UPDATE_PLAYER_SKILLS_SIZE);
+                // Rebroadcast the local player's skillz totals (DWARF :1055 lAction, AddGameAction<BurnoutSkillzAction>;
+                // action 168 / 68 bytes, ARTIST 0x82345DDC..0x82345DEC li r6,0x44 / li r5,0xA8).
+                GameStateModuleIO::BurnoutSkillzAction lAction;
+                lAction.mNetworkPlayerID = lpPlayerFinalisedEvent->mNetworkPlayerID;
+                lAction.meActiveRaceCarIndex = leLocalPlayersActiveRaceCarIndex;
+                lAction.mBurnoutSkillzData = *lpSkillzData;
+                lAction.miActionFlags = GameStateModuleIO::BurnoutSkillzAction::KI_ACTION_TYPE_SEND_TO_SINGLE_PLAYER;
+                lpActionQueue->AddGameAction(lAction);
             }
             break;
         }
 
-        case 130: // online road-rule personal best
+        case GameStateModuleIO::E_EVENT_ONLINE_ROAD_RULES_PB_RECV:
             ProcessNetworkRoadRulePB(
                 lpActionQueue,
                 reinterpret_cast<const GameStateModuleIO::OnlineRoadRulesPersonalBestRecvEvent*>(lpEvent),
                 leLocalPlayersActiveRaceCarIndex);
             break;
 
-        case 139: // burnout-skillz event
+        case GameStateModuleIO::E_EVENT_ONLINE_NEW_BURNOUT_SKILLZ:
         {
-            const BurnoutSkillzEventView* lpBurnoutSkillzEvent =
-                reinterpret_cast<const BurnoutSkillzEventView*>(lpEvent);
+            const GameStateModuleIO::NewRemoteBurnoutSkillzEvent* lpBurnoutSkillzEvent =
+                reinterpret_cast<const GameStateModuleIO::NewRemoteBurnoutSkillzEvent*>(lpEvent);
             CGS_ASSERT_AT(lpBurnoutSkillzEvent, "lpBurnoutSkillzEvent", CGS_ARTIST_FILE, 1122);
 
             ::EActiveRaceCarIndex leNetworkPlayerActiveRaceCarIndex =
@@ -780,40 +725,35 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld(
                 CGS_ASSERT_AT(leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT,
                               "leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1128);
 
-                if (lpBurnoutSkillzEvent->mbHasData)
+                if (lpBurnoutSkillzEvent->mbInitialData)
                 {
-                    UpdatePlayerSkillsNetEvent lNetEvent;
-                    lNetEvent.miPlayerId = lpBurnoutSkillzEvent->mPlayerID;
-                    lNetEvent.miRaceCarIndex = leNetworkPlayerActiveRaceCarIndex;
-                    std::memcpy(lNetEvent.mafSkillzData, lpBurnoutSkillzEvent->maSkillzPayload,
-                                sizeof(lNetEvent.mafSkillzData));
-                    lNetEvent.miAccuracyOrFlag = 4;
-
+                    // DWARF :1096..:1099. ARTIST 0x82345E70..0x82345F8C: the road-rule time/crash records go
+                    // through the inlined BurnoutSkillzData::SetBurnoutSkill (slots 12/13, accuracy loaded from
+                    // KF_NETWORK_DISTANCE_ACCURACY 0x82020B48 at 0x82345EE8 / 0x82345F54).
+                    GameStateModuleIO::BurnoutSkillzAction lBurnoutSkillzAction;
                     BrnStreetData::ChallengeHighScoreEntry lHighScoreEntry;
+                    CgsNetwork::PlayerName  lPlayerName;
+                    s32                     liScore;
+
+                    lBurnoutSkillzAction.mNetworkPlayerID = lpBurnoutSkillzEvent->mPlayerID;
+                    lBurnoutSkillzAction.meActiveRaceCarIndex = leNetworkPlayerActiveRaceCarIndex;
+                    lBurnoutSkillzAction.mBurnoutSkillzData = lpBurnoutSkillzEvent->mNewSkillzData;
+                    lBurnoutSkillzAction.miActionFlags = GameStateModuleIO::BurnoutSkillzAction::KI_ACTION_TYPE_UPDATED_VALUE;
+
                     GetRoadRuleHighScore(lpBurnoutSkillzEvent->mPlayerID, miCurrentRoadIndex, &lHighScoreEntry);
                     if (lHighScoreEntry.ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
                     {
-                        s32 liScore = 0;
-                        CgsNetwork::PlayerName lName;
-                        lHighScoreEntry.GetScore(BrnStreetData::E_SCORE_TYPE_TIME, &liScore, &lName);
-                        f32 lfRoundedTime = static_cast<f32>(liScore) * 0.001f;
-                        BrnNetwork::NetworkRounder::RoundFloatToAccuracy(&lfRoundedTime, 0.005f);
-                        lNetEvent.mafSkillzData[UpdatePlayerSkillsNetEvent::KI_ROAD_RULE_TIME_SLOT] =
-                            lfRoundedTime;
+                        lHighScoreEntry.GetScore(BrnStreetData::E_SCORE_TYPE_TIME, &liScore, &lPlayerName);
+                        f32 lfTime = static_cast<f32>(liScore) * 0.001f;   // 0x82013F90 (ARTIST 0x82345F00 fmuls)
+                        lBurnoutSkillzAction.mBurnoutSkillzData.SetBurnoutSkill(BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12, lfTime);
                     }
                     if (lHighScoreEntry.ContainsData(BrnStreetData::E_SCORE_TYPE_CRASH))
                     {
-                        s32 liScore = 0;
-                        CgsNetwork::PlayerName lName;
-                        lHighScoreEntry.GetScore(BrnStreetData::E_SCORE_TYPE_CRASH, &liScore, &lName);
-                        f32 lfRoundedCrash = static_cast<f32>(liScore);
-                        BrnNetwork::NetworkRounder::RoundFloatToAccuracy(&lfRoundedCrash, 0.005f);
-                        lNetEvent.mafSkillzData[UpdatePlayerSkillsNetEvent::KI_ROAD_RULE_CRASH_SLOT] =
-                            lfRoundedCrash;
+                        lHighScoreEntry.GetScore(BrnStreetData::E_SCORE_TYPE_CRASH, &liScore, &lPlayerName);
+                        lBurnoutSkillzAction.mBurnoutSkillzData.SetBurnoutSkill(BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13,
+                                                                                 static_cast<f32>(liScore));
                     }
-                    lpActionQueueImpl->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lNetEvent),
-                                                KI_ACTION_UPDATE_PLAYER_SKILLS,
-                                                KI_ACTION_UPDATE_PLAYER_SKILLS_SIZE);
+                    lpActionQueue->AddGameAction(lBurnoutSkillzAction);
                 }
                 else
                 {
@@ -840,59 +780,55 @@ void BurnoutSkillzManager::UpdateLobbyRoadRulesScores(
 {
     CGS_ASSERT_AT(lpRoadRulesRecvQueue, "lpRoadRulesRecvQueue", CGS_ARTIST_FILE, 581);
 
-    // The received road-rules queue sits at +0x0 of the network interface; the console tests its
-    // length (+0x8 of the queue header) and takes a whole-record copy of each entry.
-    for (s32 liEntry = 0; liEntry < lpRoadRulesRecvQueue->GetLength(); ++liEntry)
+    // DWARF :541 liIndex; the queue length is re-read each pass (ARTIST 0x8233A9A0 lwz 8(r30)).
+    for (s32 liIndex = 0; liIndex < lpRoadRulesRecvQueue->GetLength(); ++liIndex)
     {
-        const BrnNetwork::RoadRulesRecvData lRecvData = lpRoadRulesRecvQueue->GetEvent(liEntry);
+        // DWARF :552: a by-value copy of the record (ARTIST 0x8233A734 memcpy 0x108 bytes).
+        const BrnNetwork::RoadRulesRecvData lRecvDataEvent = lpRoadRulesRecvQueue->GetEvent(liIndex);
 
-        if (lRecvData.miNumRoadRulesScoresRecv > 0)
+        // DWARF :551 liRecvScoreIndex, :557 lCurrentHighScoreEntry, :558 lNewHighScoreEntry,
+        // :559 lChallengeIndex, :560 leScoreType, :561 leNetworkPlayerActiveRaceCarIndex.
+        for (s32 liRecvScoreIndex = 0; liRecvScoreIndex < lRecvDataEvent.miNumRoadRulesScoresRecv; ++liRecvScoreIndex)
         {
-            const BrnNetwork::NetworkPlayerID lPlayerID = lRecvData.mPlayerID;
-            CgsNetwork::PlayerName lPlayerName;
-            std::memcpy(&lPlayerName, &lRecvData.mPlayerName, sizeof(lPlayerName));
+            BrnStreetData::ChallengeHighScoreEntry lCurrentHighScoreEntry;
+            BrnStreetData::ChallengeHighScoreEntry lNewHighScoreEntry;
+            CgsNetwork::PlayerName lPlayerName = lRecvDataEvent.mPlayerName;
 
-            for (s32 liScoreEntry = 0; liScoreEntry < lRecvData.miNumRoadRulesScoresRecv; ++liScoreEntry)
+            BrnNetwork::Road::ChallengeIndex lChallengeIndex = lRecvDataEvent.maRoadRulesData[liRecvScoreIndex].mChallengeIndex;
+            // ARTIST 0x8233A760..0x8233A80C: the streamed form (li r5,0x25A) printing the index.
+            CGS_ASSERT_STREAM_AT(lChallengeIndex < KI_MAX_CHALLENGES && lChallengeIndex >= 0,
+                                 "Invalid Road Index: " << lChallengeIndex, CGS_ARTIST_FILE, 602);
+
+            // Build a high-score entry from the received per-type scores.
+            lNewHighScoreEntry.Construct();
+            for (BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+                 leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++)
             {
-                const BrnNetwork::RoadRulesMessageData& lMessage = lRecvData.maRoadRulesData[liScoreEntry];
-                const u32 luChallengeIndex = static_cast<u32>(lMessage.mChallengeIndex);
-                CGS_ASSERT(luChallengeIndex < static_cast<u32>(KI_MAX_CHALLENGES), "Invalid Road Index");
-
-                // Build a high-score entry from the received per-type scores.
-                BrnStreetData::ChallengeHighScoreEntry lReceivedEntry;
-                lReceivedEntry.Construct();
-                for (s32 liScoreType = BrnStreetData::E_SCORE_TYPE_START;
-                     liScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreType)
+                if (lRecvDataEvent.maRoadRulesData[liRecvScoreIndex].maScores[leScoreType])
                 {
-                    const BrnStreetData::ScoreType leScoreType =
-                        static_cast<BrnStreetData::ScoreType>(liScoreType);
-                    if (lMessage.maScores[liScoreType])
-                    {
-                        lReceivedEntry.SetScore(leScoreType, lMessage.maScores[liScoreType], &lPlayerName);
-                    }
+                    lNewHighScoreEntry.SetScore(leScoreType, lRecvDataEvent.maRoadRulesData[liRecvScoreIndex].maScores[leScoreType], &lPlayerName);
                 }
+            }
 
-                BrnStreetData::ChallengeHighScoreEntry lStoredEntry;
-                lStoredEntry.Construct();
-                if (GetRoadRuleHighScore(lPlayerID, static_cast<BrnNetwork::Road::ChallengeIndex>(luChallengeIndex), &lStoredEntry))
-                {
-                    lStoredEntry.UpdateEntry(&lReceivedEntry, 0);
-                    SetRoadRuleHighScore(lPlayerID, static_cast<BrnNetwork::Road::ChallengeIndex>(luChallengeIndex), &lStoredEntry);
-                }
+            lCurrentHighScoreEntry.Construct();
+            if (GetRoadRuleHighScore(lRecvDataEvent.mPlayerID, lChallengeIndex, &lCurrentHighScoreEntry))
+            {
+                lCurrentHighScoreEntry.UpdateEntry(&lNewHighScoreEntry, 0);
+                SetRoadRuleHighScore(lRecvDataEvent.mPlayerID, lChallengeIndex, &lCurrentHighScoreEntry);
+            }
 
-                if (luChallengeIndex == static_cast<u32>(miCurrentRoadIndex))
+            if (lChallengeIndex == miCurrentRoadIndex)
+            {
+                CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 1221);
+                CarData* lpCarData = mpScoringSystem->GetCarData(lRecvDataEvent.mPlayerID);
+                if (lpCarData)
                 {
-                    CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 1221);
-                    CarData* lpCarData = mpScoringSystem->GetCarData(lPlayerID);
-                    if (lpCarData)
+                    ::EActiveRaceCarIndex leNetworkPlayerActiveRaceCarIndex = lpCarData->GetActiveRaceCarIndex();
+                    if (leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                     {
-                        ::EActiveRaceCarIndex leRaceCarIndex = lpCarData->GetActiveRaceCarIndex();
-                        if (leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                        {
-                            CGS_ASSERT_AT(leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                                       "leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 638);
-                            SendUpdatePlayerSkillsEvent(leRaceCarIndex, false);
-                        }
+                        CGS_ASSERT_AT(leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                                   "leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 638);
+                        SendUpdatePlayerSkillsEvent(leNetworkPlayerActiveRaceCarIndex, false);
                     }
                 }
             }
@@ -998,6 +934,18 @@ void BurnoutSkillzManager::UpdateBurnoutSkillzTotals(::EActiveRaceCarIndex leLoc
 }
 
 // ----------------------------------------------------------------------------
+// AreAllCarWheelsOnTheGround (DWARF BrnBurnoutSkillzManager.h:112; ARTIST inlines it into PreWorldUpdate
+// 0x8234D684..0x8234D6B8, testing the wheel records at +0x98, +0x178, +0x28, +0x108 in that order).
+// ----------------------------------------------------------------------------
+inline bool BurnoutSkillzManager::AreAllCarWheelsOnTheGround(const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState)
+{
+    return lpRaceCarState->maWheels[1].mRoadContact.mbIsOnGround &&
+           lpRaceCarState->maWheels[3].mRoadContact.mbIsOnGround &&
+           lpRaceCarState->maWheels[0].mRoadContact.mbIsOnGround &&
+           lpRaceCarState->maWheels[2].mRoadContact.mbIsOnGround;
+}
+
+// ----------------------------------------------------------------------------
 // PreWorldUpdate. The per-frame pre-world entry point: drain the input
 // queues, flush any buffered road score, run boost-chain / skillz-total updates while the
 // player is alive and grounded, and finally broadcast every dirty car's skillz update.
@@ -1008,14 +956,12 @@ void BurnoutSkillzManager::PreWorldUpdate(
     GameStateModuleIO::OutputBuffer* lpOutput,
     bool lbExitingFreeburnLobby)
 {
-    CGS_ASSERT(lpActiveCarInterface, "lpActiveCarInterface");
+    CGS_ASSERT_AT(lpActiveCarInterface, "lpActiveCarInterface", CGS_ARTIST_FILE, 159);
     CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 160);
-    CGS_ASSERT(lpActiveCarInterface, "lpActiveCarInterface");
+    CGS_ASSERT_AT(lpActiveCarInterface, "lpActiveCarInterface", CGS_ARTIST_FILE, 163);
 
     ::EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex =
-        lpActiveCarInterface->GetPlayerActiveRaceCarIndex();
-    CGS_ASSERT_AT(leLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-               "Player car index hasn't been set", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 980);
+        lpActiveCarInterface->GetPlayerActiveRaceCarIndex();   // its own :980 assert is inlined once (ARTIST 0x8234D4B8)
     CGS_ASSERT_AT(leLocalPlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
                leLocalPlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "( leLocalPlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leLocalPlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 165);
@@ -1025,7 +971,7 @@ void BurnoutSkillzManager::PreWorldUpdate(
     UpdateLobbyRoadRulesScores(lpInput->GetNetworkToGameStateInterface()->GetRoadRulesReceivedQueue());
 
     // Flush a buffered road score (unless we are leaving the lobby).
-    if (!lbExitingFreeburnLobby && mBufferedScoreChallengeIndex != -1)
+    if (!lbExitingFreeburnLobby && mBufferedScoreChallengeIndex != BrnStreetData::KI_INVALID_ROAD_INDEX)
     {
         CGS_ASSERT_AT(meBufferedScoreType != BrnStreetData::E_SCORE_TYPE_COUNT,
                    "meBufferedScoreType != BrnStreetData::E_SCORE_TYPE_COUNT", CGS_ARTIST_FILE, 182);
@@ -1034,11 +980,12 @@ void BurnoutSkillzManager::PreWorldUpdate(
         ProcessNewRoadScore(lpOutput, mBufferedChallengeScore, meBufferedScoreType,
                             mBufferedScoreChallengeIndex, leLocalPlayerActiveRaceCarIndex);
         mBufferedChallengeScore.Construct();
-        mBufferedScoreChallengeIndex = -1;
+        mBufferedScoreChallengeIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;   // ARTIST 0x8234D5FC loads 0x820A766C
         meBufferedScoreType = BrnStreetData::E_SCORE_TYPE_COUNT;
     }
 
-    const RaceCarState* lpRaceCarState = lpActiveCarInterface->GetPlayerRaceCarState();
+    // DWARF :156 lpRaceCarState; ARTIST 0x8234D610..0x8234D614 calls GetRaceCarState(leLocalPlayerActiveRaceCarIndex).
+    const RaceCarState* lpRaceCarState = lpActiveCarInterface->GetRaceCarState(leLocalPlayerActiveRaceCarIndex);
     CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 198);
 
     // The single byte the console tests here is element +0x44A, mbCrashing -- not the reset flag.
@@ -1053,22 +1000,19 @@ void BurnoutSkillzManager::PreWorldUpdate(
 
     if (mbIsInCrashedState)
     {
-        // Wait until all four wheels are back on the ground before resuming skill earning.
-        const bool lbAllWheelsOnGround = lpRaceCarState->maWheels[0].mRoadContact.mbIsOnGround &&
-                                         lpRaceCarState->maWheels[1].mRoadContact.mbIsOnGround &&
-                                         lpRaceCarState->maWheels[2].mRoadContact.mbIsOnGround &&
-                                         lpRaceCarState->maWheels[3].mRoadContact.mbIsOnGround;
-        if (!lbAllWheelsOnGround)
+        // Wait until all four wheels are back on the ground before resuming skill earning
+        // (DWARF's call list for PreWorldUpdate names AreAllCarWheelsOnTheGround).
+        if (!AreAllCarWheelsOnTheGround(lpRaceCarState))
         {
             return;
         }
         mbIsInCrashedState = false;
     }
 
-    BurnoutSkillzData* lpLocalSkillzData = mpScoringSystem->GetBurnoutSkillzData(leLocalPlayerActiveRaceCarIndex);
-    if (lpLocalSkillzData)
+    BurnoutSkillzData* lpSkillzData = mpScoringSystem->GetBurnoutSkillzData(leLocalPlayerActiveRaceCarIndex);
+    if (lpSkillzData)
     {
-        UpdateBoostChains(lpLocalSkillzData, lpActiveCarInterface, leLocalPlayerActiveRaceCarIndex);
+        UpdateBoostChains(lpSkillzData, lpActiveCarInterface, leLocalPlayerActiveRaceCarIndex);
     }
 
     // If any car is dirty (the +0x90 bit set, not the per-car flag words), recompute the
@@ -1078,58 +1022,51 @@ void BurnoutSkillzManager::PreWorldUpdate(
         UpdateBurnoutSkillzTotals(leLocalPlayerActiveRaceCarIndex);
     }
 
-    // Broadcast every dirty car's skillz update (event type 68 / 168 bytes), clearing its bit.
-    for (s32 liDirtyCar = mabDirtyFlags.GetFirstBitSet();
-         liDirtyCar != CgsContainers::FastBitArray<E_ACTIVE_RACE_CAR_INDEX_COUNT>::KI_INVALID_BIT_INDEX;
-         liDirtyCar = mabDirtyFlags.GetNextBitSet(liDirtyCar))
+    // Broadcast every dirty car's skillz update (action 168 / 68 bytes), clearing its bit. DWARF :155
+    // lDirtyFlagIterator; ARTIST expands Begin / != / ++ / GetIndex / UnSetBit with the header's own asserts.
+    CgsContainers::FastBitArray<E_ACTIVE_RACE_CAR_INDEX_COUNT>::Iterator lDirtyFlagIterator;
+    for (lDirtyFlagIterator = mabDirtyFlags.Begin();
+         lDirtyFlagIterator != mabDirtyFlags.End();
+         ++lDirtyFlagIterator)
     {
-        const CarData* lpCarData =
-            mpScoringSystem->GetCarData(static_cast<::EActiveRaceCarIndex>(liDirtyCar));
+        // DWARF :240 / :241.
+        ::EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<::EActiveRaceCarIndex>(lDirtyFlagIterator.GetIndex());
+        CarData* lpCarData = mpScoringSystem->GetCarData(leActiveRaceCarIndex);
         if (lpCarData)
         {
-            BurnoutSkillzData* lpSkillzData =
-                mpScoringSystem->GetBurnoutSkillzData(static_cast<::EActiveRaceCarIndex>(liDirtyCar));
-            if (lpSkillzData)
+            // DWARF :251.
+            const BurnoutSkillzData* lpBurnoutSkillzData = mpScoringSystem->GetBurnoutSkillzData(leActiveRaceCarIndex);
+            if (lpBurnoutSkillzData)
             {
-                const BrnNetwork::NetworkPlayerID lPlayerID = lpCarData->GetNetworkPlayerID();
-
-                UpdatePlayerSkillsNetEvent lNetEvent;
-                lNetEvent.miPlayerId = lPlayerID;
-                lNetEvent.miRaceCarIndex = liDirtyCar;
-                std::memcpy(lNetEvent.mafSkillzData, lpSkillzData, sizeof(lNetEvent.mafSkillzData));
-                lNetEvent.miAccuracyOrFlag = maiBurnoutSkillsUpdatedFlags[liDirtyCar];
-
+                // DWARF :258..:261. ARTIST 0x8234D928..0x8234DB24: the post is the inlined AddGameAction
+                // (li r6,0x44 / li r5,0xA8) and GetRoadRuleHighScore's result is not tested.
+                GameStateModuleIO::BurnoutSkillzAction lBurnoutSkillzAction;
                 BrnStreetData::ChallengeHighScoreEntry lHighScoreEntry;
-                if (GetRoadRuleHighScore(lPlayerID, miCurrentRoadIndex, &lHighScoreEntry))
+                CgsNetwork::PlayerName                 lPlayerName;
+                s32                                    liScore;
+
+                lBurnoutSkillzAction.meActiveRaceCarIndex = leActiveRaceCarIndex;
+                lBurnoutSkillzAction.mNetworkPlayerID = lpCarData->GetNetworkPlayerID();
+                lBurnoutSkillzAction.mBurnoutSkillzData = *lpBurnoutSkillzData;
+                lBurnoutSkillzAction.miActionFlags = maiBurnoutSkillsUpdatedFlags[leActiveRaceCarIndex];
+
+                GetRoadRuleHighScore(lBurnoutSkillzAction.mNetworkPlayerID, miCurrentRoadIndex, &lHighScoreEntry);
+                if (lHighScoreEntry.ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
                 {
-                    if (lHighScoreEntry.ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
-                    {
-                        s32 liScore = 0;
-                        CgsNetwork::PlayerName lName;
-                        lHighScoreEntry.GetScore(BrnStreetData::E_SCORE_TYPE_TIME, &liScore, &lName);
-                        f32 lfRoundedTime = static_cast<f32>(liScore) * 0.001f;
-                        BrnNetwork::NetworkRounder::RoundFloatToAccuracy(&lfRoundedTime, 0.005f);
-                        lNetEvent.mafSkillzData[UpdatePlayerSkillsNetEvent::KI_ROAD_RULE_TIME_SLOT] =
-                            lfRoundedTime;
-                    }
-                    if (lHighScoreEntry.ContainsData(BrnStreetData::E_SCORE_TYPE_CRASH))
-                    {
-                        s32 liScore = 0;
-                        CgsNetwork::PlayerName lName;
-                        lHighScoreEntry.GetScore(BrnStreetData::E_SCORE_TYPE_CRASH, &liScore, &lName);
-                        f32 lfRoundedCrash = static_cast<f32>(liScore);
-                        BrnNetwork::NetworkRounder::RoundFloatToAccuracy(&lfRoundedCrash, 0.005f);
-                        lNetEvent.mafSkillzData[UpdatePlayerSkillsNetEvent::KI_ROAD_RULE_CRASH_SLOT] =
-                            lfRoundedCrash;
-                    }
+                    lHighScoreEntry.GetScore(BrnStreetData::E_SCORE_TYPE_TIME, &liScore, &lPlayerName);
+                    f32 lfTime = static_cast<f32>(liScore) * 0.001f;   // ARTIST 0x8234D9C0 fmuls by 0x82013F90
+                    lBurnoutSkillzAction.mBurnoutSkillzData.SetBurnoutSkill(BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12, lfTime);
+                }
+                if (lHighScoreEntry.ContainsData(BrnStreetData::E_SCORE_TYPE_CRASH))
+                {
+                    lHighScoreEntry.GetScore(BrnStreetData::E_SCORE_TYPE_CRASH, &liScore, &lPlayerName);
+                    lBurnoutSkillzAction.mBurnoutSkillzData.SetBurnoutSkill(BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13,
+                                                                             static_cast<f32>(liScore));
                 }
 
-                maiBurnoutSkillsUpdatedFlags[liDirtyCar] = 0;
-                mabDirtyFlags.UnSetBit(static_cast<u32>(liDirtyCar));
-                reinterpret_cast<GameActionQueueImpl*>(lpOutput->GetGameActionQueue())
-                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lNetEvent),
-                               KI_ACTION_UPDATE_PLAYER_SKILLS,
-                               KI_ACTION_UPDATE_PLAYER_SKILLS_SIZE);
+                maiBurnoutSkillsUpdatedFlags[leActiveRaceCarIndex] = 0;
+                mabDirtyFlags.UnSetBit(leActiveRaceCarIndex);   // ARTIST 0x8234DA4C: the int overload (assert h:452)
+                lpOutput->GetGameActionQueue()->AddGameAction(lBurnoutSkillzAction);
             }
         }
     }

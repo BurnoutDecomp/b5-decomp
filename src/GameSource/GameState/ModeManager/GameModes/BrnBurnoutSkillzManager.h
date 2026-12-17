@@ -188,7 +188,7 @@ private:
                               EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex,
                               f32 lfNewValue);
 
-    // BrnBurnoutSkillzManager.h:219 (body in another TU)
+    // BrnBurnoutSkillzManager.h:219 (inline body in BrnBurnoutSkillzManager.cpp; ARTIST inlines it into PreWorldUpdate)
     bool AreAllCarWheelsOnTheGround(const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState);
 
     // BrnBurnoutSkillzManager.h:224 / X360 0x82322B18
