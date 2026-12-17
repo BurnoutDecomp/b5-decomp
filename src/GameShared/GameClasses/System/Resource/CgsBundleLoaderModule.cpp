@@ -323,18 +323,28 @@ void BundleLoaderModule::ProcessBundleEntryList(void* lpOutputBuffer) // 828FAF5
     CgsCore::StrnCpy(lacFNameUppr, mLoadRequest.GetFileName(), sizeof(lacFNameUppr));
     rw::core::stdc::StringToUpperCase(lacFNameUppr, lacFNameUppr);
     mAllocationRequest.Construct(0, mLoadRequest.miEventId, mLoadRequest.miPoolId);   // PoolEvent::Construct: ARTIST 0x828FB098..0x828FB0A0
-    mAllocationRequest.mpEntries = lpEntries;
-    mAllocationRequest.mpcDebugData = mpcDebugDataBuffer;
     mAllocationRequest.miNumEntries = mCurrentBundle.muResourceEntriesCount;
+    mAllocationRequest.mpEntries = lpEntries;
     mAllocationRequest.mpNeeds = mpNeeds;
     mAllocationRequest.mpResources = mpResources;
-    mAllocationRequest.mbLiveUpdateReplace = mLoadRequest.mbLiveUpdateReplace;
     mAllocationRequest.mbAllowFailiure = mLoadRequest.mbAllowFailiure;
     mAllocationRequest.mbCompressedBundle = mCurrentBundle.IsCompressed();
-    const char* lpcListName = mLoadRequest.mbLiveUpdateReplace ? "__LIVE_UPDATE_LIST__" : lacFNameUppr;
-    // HashString already returns the zero-extended CRC (CgsResourceID.h:33); ARTIST has no clrldi at 0x828FB114.
-    mAllocationRequest.mListId.SetHash(
-        ID::HashString(reinterpret_cast<const u8*>(lpcListName)) | 0x8000000000000000ull);
+    mAllocationRequest.mpcDebugData = mpcDebugDataBuffer;
+    // ARTIST 0x828FB0E4..0x828FB100: each arm stores its own constant into mbLiveUpdateReplace (stb r29 / stb r28 at 0x62C)
+    // and selects the HashString argument; HashString already returns the zero-extended CRC (CgsResourceID.h:33), no clrldi
+    // at 0x828FB114. The reinterpret_cast only adapts char* to the tree's ID::HashString(const u8*) (CgsResourceID.h:33; DecFIGS takes const RwChar*), as ID::Construct does (CgsResourceID.h:28).
+    if (!mLoadRequest.mbLiveUpdateReplace)
+    {
+        mAllocationRequest.mbLiveUpdateReplace = false;
+        mAllocationRequest.mListId.SetHash(
+            ID::HashString(reinterpret_cast<const u8*>(lacFNameUppr)) | 0x8000000000000000ull);   // cast: CgsResourceID.h:33 HashString(const u8*); ARTIST 0x828FB100
+    }
+    else
+    {
+        mAllocationRequest.mbLiveUpdateReplace = true;
+        mAllocationRequest.mListId.SetHash(
+            ID::HashString(reinterpret_cast<const u8*>("__LIVE_UPDATE_LIST__")) | 0x8000000000000000ull);   // cast: CgsResourceID.h:33 HashString(const u8*); ARTIST 0x828FB100
+    }
     mCurrentLoad.miRefCount = 1;
     mCurrentLoad.mbIsLiveUpdate = mAllocationRequest.mbLiveUpdateReplace;
     mCurrentLoad.miPoolId = mLoadRequest.miPoolId;
