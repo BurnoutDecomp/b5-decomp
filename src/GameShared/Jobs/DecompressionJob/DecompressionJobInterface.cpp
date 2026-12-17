@@ -73,8 +73,7 @@ bool DecompressionJobInterface::RunFlushJobs()
         mJobData.mpHeapMalloc = &mHeap;
 
         // A final entry without a source buffer is still being filled.
-        const CompressedData& lLastEntry = mpEntries[muNumEntries - 1];
-        if (lLastEntry.mpSourceBuffer != 0)
+        if (mpEntries[muNumEntries - 1].mpSourceBuffer != 0)
         {
             mJobData.muNumEntries = muNumEntries;
         }
@@ -87,6 +86,8 @@ bool DecompressionJobInterface::RunFlushJobs()
         {
             meStage = E_DJS_FLUSHING;
             mJob.Clear();
+            // The cast adapts the entry function to EntryPoint::SetCode(JobEnvironment, const void*, int) (SDK eajobs entry_point.h:70):
+            // ARTIST 0x828DB2C0 calls that three-argument form with the local environment, the entry's address and size 0.
             mJob.SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
                          reinterpret_cast<const void*>(&DecompressionJobEntry), 0);
             mJob.SetData(&mJobData, sizeof(mJobData));

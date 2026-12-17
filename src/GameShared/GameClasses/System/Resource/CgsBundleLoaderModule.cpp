@@ -1261,47 +1261,48 @@ bool BundleLoaderModule::CheckForUnloads(BundleLoaderIO::OutputBuffer* lpOutputB
     // DWARF CgsBundleLoaderModule.cpp:1671..1739. The queue is drained with the inlined Pop (0x828FB3A0..0x828FB3F0),
     // the name is StrnCpy'd (0x828FB42C, line 55) and upper-cased (0x828FB4B0), "Unloading <name>" is logged when the
     // global message filter bit is set (0x828FB4B8), and the list id is GetBundleResourceListId (bit 63 set, 0x828FB52C..0x828FB534).
-    if (mUnloadRequestQueue.GetLength() <= 0)
-        return false;
-    Events::UnloadBundleRequest lUnloadRequest;
-    while (mUnloadRequestQueue.Pop(&lUnloadRequest)) {
-        char lacFNameUppr[256];
-        CgsCore::StrnCpy(lacFNameUppr, lUnloadRequest.GetFileName(), sizeof(lacFNameUppr));
-        rw::core::stdc::StringToUpperCase(lacFNameUppr, lacFNameUppr);
-        if (CgsDev::Message::gxMessageFilterFlags & 1)
-            *CgsDev::Log::gpDebugPrint << "Unloading " << lUnloadRequest.GetFileName() << "\n";   // 0x828FB4EC: the request's own name, not the upper-cased copy
-        ID lid;
-        lid.Construct(lacFNameUppr);
-        lid.SetHash(lid.GetHash() | 0x8000000000000000ull);
-        s32 liIndex = 0;
-        while (liIndex < miMaxLoadedBundles) {
-            if (mpLoadedBundles[liIndex].miPoolId == lUnloadRequest.GetPoolId() && mpLoadedBundles[liIndex].mResourceId == lid)
-                break;
-            ++liIndex;
-        }
-        if (liIndex != miMaxLoadedBundles) {
-            if (mpLoadedBundles[liIndex].miRefCount == 1) {
-                Events::UnloadResourceListRequest lRequest;
-                lRequest.Construct(0, liIndex, lUnloadRequest.GetPoolId());
-                lRequest.mListId = lid;
-                // ARTIST 0x828FB5C4..0x828FB5D4: GetPool, then the three-argument AddEvent(event, 0x14, 0x18) called directly
-                // (the typed AddEvent<T> template would be emitted as its own function); the event is the Event-derived request.
-                lpOutputBuffer->GetPool()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lRequest), 20, sizeof(lRequest));
-                --miNumLoadedBundles;
-                mpLoadedBundles[liIndex].miPoolId = -1;
+    if (mUnloadRequestQueue.GetLength() > 0) {
+        Events::UnloadBundleRequest lUnloadRequest;
+        while (mUnloadRequestQueue.Pop(&lUnloadRequest)) {
+            char lacFNameUppr[256];
+            CgsCore::StrnCpy(lacFNameUppr, lUnloadRequest.GetFileName(), sizeof(lacFNameUppr));
+            rw::core::stdc::StringToUpperCase(lacFNameUppr, lacFNameUppr);
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "Unloading " << lUnloadRequest.GetFileName() << "\n";   // 0x828FB4EC: the request's own name, not the upper-cased copy
+            ID lid;
+            lid.Construct(lacFNameUppr);
+            lid.SetHash(lid.GetHash() | 0x8000000000000000ull);
+            s32 liIndex = 0;
+            while (liIndex < miMaxLoadedBundles) {
+                if (mpLoadedBundles[liIndex].miPoolId == lUnloadRequest.GetPoolId() && mpLoadedBundles[liIndex].mResourceId == lid)
+                    break;
+                ++liIndex;
             }
-            --mpLoadedBundles[liIndex].miRefCount;
-            Events::UnloadBundleResponse lResponse;
-            lResponse.Construct(lUnloadRequest.GetUser(), lUnloadRequest.GetEventId(), lUnloadRequest.GetFileName(),
-                                lUnloadRequest.GetPoolId(), false);
-            lpOutputBuffer->GetUnloadBundleResponseQueue()->AddEvent(lResponse);
-        } else {
-            CGS_FAIL_STREAM_AT("Could not find bundle " << lacFNameUppr << " in pool " << lUnloadRequest.GetPoolId() << " to unload\n",
-                               CGS_ARTIST_BUNDLE_LOADER_FILE, 1755);
+            if (liIndex != miMaxLoadedBundles) {
+                if (mpLoadedBundles[liIndex].miRefCount == 1) {
+                    Events::UnloadResourceListRequest lRequest;
+                    lRequest.Construct(0, liIndex, lUnloadRequest.GetPoolId());
+                    lRequest.mListId = lid;
+                    // ARTIST 0x828FB5C4..0x828FB5D4: GetPool, then the three-argument AddEvent(event, 0x14, 0x18) called directly
+                    // (the typed AddEvent<T> template would be emitted as its own function); the event is the Event-derived request.
+                    lpOutputBuffer->GetPool()->AddEvent(
+                        reinterpret_cast<const CgsModule::Event*>(&lRequest), 20, sizeof(lRequest));
+                    --miNumLoadedBundles;
+                    mpLoadedBundles[liIndex].miPoolId = -1;
+                }
+                --mpLoadedBundles[liIndex].miRefCount;
+                Events::UnloadBundleResponse lResponse;
+                lResponse.Construct(lUnloadRequest.GetUser(), lUnloadRequest.GetEventId(), lUnloadRequest.GetFileName(),
+                                    lUnloadRequest.GetPoolId(), false);
+                lpOutputBuffer->GetUnloadBundleResponseQueue()->AddEvent(lResponse);
+            } else {
+                CGS_FAIL_STREAM_AT("Could not find bundle " << lacFNameUppr << " in pool " << lUnloadRequest.GetPoolId() << " to unload\n",
+                                   CGS_ARTIST_BUNDLE_LOADER_FILE, 1755);
+            }
         }
+        return true;
     }
-    return true;
+    return false;
 }
 void BundleLoaderModule::SendPartialFixupRequest(BundleLoaderIO::OutputBuffer* lpOutputBuffer) // 828FBFC0
 {
@@ -1561,72 +1562,116 @@ void BundleLoaderModule::ProcessBundleLoadRequests(
 
 
 
-bool BundleLoaderModule::CheckForLoads(BundleLoaderIO::OutputBuffer* lpOutput) // 828FB758
+bool BundleLoaderModule::CheckForLoads(BundleLoaderIO::OutputBuffer* lpOutputBuffer) // 828FB758
 {
-    const s32 liNextStream = 1 - miCurrentStream;
-    if (mabStreamBuffersUsed[liNextStream] || mLoadRequestQueue.GetLength() <= 0)
-        return false;
-    Events::LoadBundleRequest lRequest;
-    while (mLoadRequestQueue.Peek(&lRequest)) {
-        // ARTIST828FB8F8..934: uppercase the lookup text, then compare the
-        // full resident ID against the untagged, zero-extended32-bit CRC.
-        // The native fast path has no live-update or stream-stage exclusion.
-        char lacLookupName[256];
-        std::strncpy(lacLookupName, lRequest.macFileName, sizeof(lacLookupName));
-        rw::core::stdc::StringToUpperCase(lacLookupName, lacLookupName);
-        ID lId;
-        lId.SetHash(static_cast<u32>(ID::HashString(reinterpret_cast<const u8*>(lacLookupName))));
-        s32 liLoaded = 0;
-        while (liLoaded < miMaxLoadedBundles) {
-            const LoadedBundleData& lrLoaded = mpLoadedBundles[liLoaded];
-            if (lrLoaded.miPoolId == lRequest.miPoolId && lrLoaded.mResourceId == lId)
-                break;
-            ++liLoaded;
+    // DWARF CgsBundleLoaderModule.cpp:1751..1925; ARTIST 0x828FB758..0x828FBFB8. The body is the console's own: the next
+    // stream's busy flag and the queue length gate the whole pass (0x828FB770..0x828FB788, both to the shared `return false`
+    // at 0x828FBAFC), already-loaded bundles get their reference count raised (0x828FB96C..0x828FBAF8), the first bundle that
+    // is not resident is opened on the next stream (0x828FBB08..0x828FBFA4).
+    if (!mabStreamBuffersUsed[1 - miCurrentStream] && mLoadRequestQueue.GetLength() > 0)
+    {
+        Events::LoadBundleRequest lNextLoadRequest;
+        Events::OpenReadStreamRequest lRequest;
+        while (mLoadRequestQueue.GetLength() > 0)
+        {
+            char lacFNameUppr[256];
+            ID lid;
+            s32 liIndex;
+            mLoadRequestQueue.Peek(&lNextLoadRequest);
+            CgsCore::StrnCpy(lacFNameUppr, lNextLoadRequest.GetFileName(), sizeof(lacFNameUppr));
+            rw::core::stdc::StringToUpperCase(lacFNameUppr, lacFNameUppr);
+            lid.Construct(lacFNameUppr);   // plain HashString result, no bit 63 (ARTIST 0x828FB908: r3 compared with cmpld at 0x828FB934)
+            for (liIndex = 0; liIndex < miMaxLoadedBundles; ++liIndex)
+            {
+                if (mpLoadedBundles[liIndex].miPoolId == lNextLoadRequest.GetPoolId() && mpLoadedBundles[liIndex].mResourceId == lid)
+                    break;
+            }
+            if (liIndex < miMaxLoadedBundles)
+            {
+                if (CgsDev::Message::gxMessageFilterFlags & 1)   // 0x828FB96C
+                    *CgsDev::Log::gpDebugPrint << "Increasing ref count on bundle " << lNextLoadRequest.GetFileName()
+                                               << " in slot " << liIndex << "\n";   // strings 0x820FBA28 / 0x820FBA48 / 0x82001CC4
+                ++mpLoadedBundles[liIndex].miRefCount;
+                PostLoadFinishedEvent(lpOutputBuffer, &lNextLoadRequest, Events::LoadBundleResponse::E_RESULT_SUCCESS);
+                mLoadRequestQueue.Pop(&lNextLoadRequest);
+            }
+            else
+            {
+                u32 luNumBufferSlots = miStreamBufferSize / 0x100000;   // srawi 20 / addze 0x828FBB14..B18
+                if (!mbForceUpperCaseFileNames)
+                {
+                    lRequest.Construct(&mReceiverQueue, 1 - miCurrentStream);
+                    lRequest.SetFileName(lNextLoadRequest.GetFileName());
+                    lRequest.SetBufferSize(miStreamBufferSize);
+                    lRequest.SetBuffer(mapcStreamBuffers[1 - miCurrentStream]);
+                    lRequest.SetUseHDCache(lNextLoadRequest.GetUseHDCache());
+                    lRequest.SetNumBlocks(luNumBufferSlots);
+                    lRequest.SetHighPriority(25);
+                    lRequest.SetNormalPriority(25);
+                }
+                else
+                {
+                    CgsCore::StrnCpy(lacFNameUppr, lNextLoadRequest.GetFileName(), sizeof(lacFNameUppr));
+                    s32 liIndex = 0;
+                    char* lpcDriveEnd = 0;
+                    while (lacFNameUppr[liIndex] != 0)
+                    {
+                        if (lacFNameUppr[liIndex] == ':')
+                        {
+                            lpcDriveEnd = &lacFNameUppr[liIndex];
+                            break;
+                        }
+                        ++liIndex;
+                    }
+                    if (lpcDriveEnd == 0)
+                        lpcDriveEnd = lacFNameUppr;
+                    while (*lpcDriveEnd != 0)
+                    {
+                        if (*lpcDriveEnd >= 'a' && *lpcDriveEnd <= 'z')
+                            *lpcDriveEnd -= 0x20;
+                        ++lpcDriveEnd;
+                    }
+                    lRequest.Construct(&mReceiverQueue, 1 - miCurrentStream);
+                    lRequest.SetFileName(lacFNameUppr);
+                    lRequest.SetBufferSize(miStreamBufferSize);
+                    lRequest.SetBuffer(mapcStreamBuffers[1 - miCurrentStream]);
+                    lRequest.SetUseHDCache(lNextLoadRequest.GetUseHDCache());
+                    lRequest.SetNumBlocks(luNumBufferSlots);
+                    lRequest.SetHighPriority(25);
+                    lRequest.SetNormalPriority(25);
+                }
+                if (meStreamStage == STREAMSTAGE_IDLE)
+                {
+                    if (CgsDev::Message::gxMessageFilterFlags & 1)   // 0x828FBCF0
+                        *CgsDev::Log::gpDebugPrint << "Opening bundle " << lNextLoadRequest.GetFileName() << " on stream " << miCurrentStream << "\n";
+                    mLoadRequestQueue.Pop(&lNextLoadRequest);
+                    mLoadRequest = lNextLoadRequest;
+                }
+                else
+                {
+                    if (rw::core::stdc::StringNoCaseCompare(lNextLoadRequest.GetFileName(), mLoadRequest.GetFileName()) == 0)
+                        return false;
+                    if (CgsDev::Message::gxMessageFilterFlags & 1)   // 0x828FBE24
+                        *CgsDev::Log::gpDebugPrint << "Opening bundle in advance " << lNextLoadRequest.GetFileName() << " on stream " << miCurrentStream << "\n";
+                    RunningLoad lRunningLoad;
+                    mLoadRequestQueue.Pop(&lNextLoadRequest);
+                    lRunningLoad.mLoadRequest = lNextLoadRequest;
+                    mQueuedLoads.Push(&lRunningLoad);
+                }
+                CGS_ASSERT_STREAM_AT(!mabStreamBuffersUsed[1 - miCurrentStream], "Attempting to open stream with buffer that's already in use\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 1922);
+                mabStreamBuffersUsed[1 - miCurrentStream] = true;
+                // ResourceRequestQueue<256>::OpenReadStream (DWARF CgsResourceRequestQueue.h:262; the tree's header lacks the builder):
+                // ARTIST 0x828FBF88..0x828FBF98 queues the request under EVENT_OPENREADSTREAM (16) with size 0xA0; the cast is the
+                // builder's own Event view of the request, as CloseReadStream does in CgsResourceRequestQueue.h:127.
+                lpOutputBuffer->GetStreamRequestQueue()->AddEvent(
+                    reinterpret_cast<const CgsModule::Event*>(&lRequest), ResourceIO::EVENT_OPENREADSTREAM, sizeof(lRequest));
+                miHeaderPos = 0;
+                maStreams[1 - miCurrentStream] = 0;
+                return true;
+            }
         }
-        if (liLoaded >= miMaxLoadedBundles)
-            break;
-        ++mpLoadedBundles[liLoaded].miRefCount;
-        PostLoadFinishedEvent(lpOutput, &lRequest, Events::LoadBundleResponse::E_RESULT_SUCCESS);
-        mLoadRequestQueue.Pop(&lRequest);
-        if (mLoadRequestQueue.GetLength() <= 0)
-            return false;
     }
-    Events::OpenReadStreamRequest lOpen = Events::OpenReadStreamRequest();
-    lOpen.Construct(&mReceiverQueue, liNextStream);
-    char lacName[256];
-    std::strncpy(lacName, lRequest.macFileName, sizeof(lacName));
-    if (mbForceUpperCaseFileNames) {
-        char* lpBegin = std::strchr(lacName, ':');
-        if (!lpBegin) lpBegin = lacName;
-        for (char* lp = lpBegin; *lp; ++lp)
-            if (*lp >= 'a' && *lp <= 'z') *lp -= 'a' - 'A';
-    }
-    lOpen.SetFileName(lacName);
-    lOpen.SetBuffer(mapcStreamBuffers[liNextStream]);
-    lOpen.SetBufferSize(miStreamBufferSize);
-    lOpen.SetNumBlocks(miStreamBufferSize / 0x100000);
-    lOpen.SetNormalPriority(25);
-    lOpen.SetHighPriority(25);
-    lOpen.SetUseHDCache(lRequest.mbUseHDCache);
-    // ARTIST828FBE10: only the nonresident open path suppresses a request
-    // whose name matches the active bundle, preserving the queued request.
-    if (meStreamStage != STREAMSTAGE_IDLE &&
-        rw::core::stdc::StringNoCaseCompare(lRequest.macFileName, mLoadRequest.macFileName) == 0)
-        return false;
-    mLoadRequestQueue.Pop(&lRequest);
-    if (meStreamStage == STREAMSTAGE_IDLE)
-        mLoadRequest = lRequest;
-    else {
-        RunningLoad lRunning = {lRequest};
-        mQueuedLoads.Push(&lRunning);
-    }
-    CGS_ASSERT_STREAM_AT(!mabStreamBuffersUsed[liNextStream], "Attempting to open stream with buffer that's already in use\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 1922);
-    mabStreamBuffersUsed[liNextStream] = true;
-    lpOutput->GetStreamRequestQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lOpen), 16, sizeof(lOpen));
-    miHeaderPos = 0;
-    maStreams[liNextStream] = 0;
-    return true;
+    return false;
 }
 
 

@@ -734,8 +734,10 @@ namespace CgsResource
         // count at 0x828FAEEC and, with a positive count, ANDs every ResolveImportForEntry result into lbSuccess
         // (0x828FAF10..0x828FAF38: the call is made first, then lbSuccess is tested).
         bool lbSuccess = true;
-        BundleV2::ImportEntry* lpImports = GetEntryImportCount(liEntryIndex) > 0 ? GetResourceEntryImports(liEntryIndex) : 0;
-        const s32 liNumImports = GetEntryImportCount(liEntryIndex);
+        // The cast: ARTIST 0x828FAEB0 truncates the index to u16 (clrlwi r11,r4,16) once and uses that register for this count read
+        // (0x828FAEB8..0x828FAEC4) and for the entry address (mulli at 0x828FAED0), while the count read at 0x828FAEEC takes the raw s32.
+        BundleV2::ImportEntry* lpImports = GetEntryImportCount(static_cast<u16>(liEntryIndex)) > 0 ? GetResourceEntryImports(liEntryIndex) : 0;
+        s32 liNumImports = GetEntryImportCount(liEntryIndex);
         if (liNumImports > 0)
         {
             for (s32 liImportIndex = 0; liImportIndex < liNumImports; ++liImportIndex, ++lpImports)
