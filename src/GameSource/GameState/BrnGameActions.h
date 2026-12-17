@@ -1088,6 +1088,9 @@ enum EGameActionType
     //   112 band +5 (between 111 and 113): the bridge copies the 8-byte WorldRegion into event 43.
     E_ACTION_WORLD_REGION_CHANGE                         = 112,
     E_ACTION_BURNOUT_SKILLZ                              = 168,
+    //   169 band +8 (DWARF 161 E_ACTION_ROAD_RULES_SKILLZ): ProcessNewRoadScore / ProcessNetworkRoadRulePB
+    //   post a 24-byte BurnoutRoadRulesSkillzAction (`li r5,0xA9`, `li r6,0x18`).
+    E_ACTION_ROAD_RULES_SKILLZ                           = 169,
     //   209 band +8: the achievement manager's WriteAchievements posts it.
     E_ACTION_ACHIEVEMENTS_EARNED                         = 209,
     //   211..217 band +8 (DWARF 203..209): the PaybackManager posts 211 (HandleAwardingPayback
@@ -1233,6 +1236,55 @@ struct ShowtimeModeSwitchAction : public GameAction<E_ACTION_SHOWTIME_MODE_SWITC
     u8                          maPad[3];               // +0x0D..0x0F -- the console never writes
                                                         //   these three; posted size is 16.
 };
+
+// DecFIGS BrnGameActions.h:1232 / :1243 / :1257 / :1273 / :1302: the mode-end family
+// SendModeStopMessages @0x8234BEC0 posts. Every size is the `li r6,<n>` of its AddEvent.
+//   StopModeOfflineAction  id 25, size 1: an empty-record typedef (`li r5,0x19` @0x8234C690; the
+//                          console posts the stack byte var_130 without writing it).
+//   QuitModeOfflineAction  id 40, size 1: `stb NetworkRoundManager+0x130, sp+0x50` @0x8234C670.
+//   QuitModeOnlineAction   id 41, size 8: `li r5,0x29` @0x8234C584 / @0x8234C5CC. X360 ORDER: the
+//                          game mode word is at +0x00 (`stw r9, 0x58(r1)`) and the two bytes at +4 / +5
+//                          (`stb mbShowHUD, 0x5C(r1)` / `stb mbInAJunkyard, 0x5D(r1)`); the DWARF lists
+//                          the two bools ahead of the mode.
+//   FinishModeOnlineAction id 26, size 8: mode at +0 (`stw r11, 0x58(r1)`), new mode at +4
+//                          (`stw r14, 0x5C(r1)`) @0x8234C640 / @0x8234C648.
+//   FinishModeFinalOnlineAction id 27, size 4: mode at +0 (`stw r10, 0x58(r1)`) @0x8234C624.
+typedef GameAction<E_ACTION_STOP_MODE_OFFLINE> StopModeOfflineAction;                      // :1232
+
+struct QuitModeOfflineAction : public GameAction<E_ACTION_QUIT_MODE_OFFLINE>
+{
+    bool mbStartingFreeburnLobbyDueToPlayerJoin;   // +0x00 (:1245)
+};
+CGS_STATIC_ASSERT((sizeof(QuitModeOfflineAction) == 1), "X360 SendModeStopMessages posts action 40 with size 1");
+
+struct QuitModeOnlineAction : public GameAction<E_ACTION_QUIT_MODE_ONLINE>
+{
+    EGameModeType meGameMode;      // +0x00 (:1261)
+    bool          mbShowHUD;       // +0x04 (:1259)
+    bool          mbInAJunkyard;   // +0x05 (:1260)
+};
+CGS_STATIC_ASSERT((sizeof(QuitModeOnlineAction) == 8 &&
+              offsetof(QuitModeOnlineAction, mbShowHUD) == 4 &&
+              offsetof(QuitModeOnlineAction, mbInAJunkyard) == 5),
+              "X360 SendModeStopMessages posts action 41 with size 8; flags at +4 / +5");
+
+struct FinishModeOnlineAction : public GameAction<E_ACTION_FINISH_MODE_ONLINE>
+{
+    EGameModeType meGameMode;      // +0x00 (:1275)
+    EGameModeType meNewGameMode;   // +0x04 (:1276)
+};
+CGS_STATIC_ASSERT((sizeof(FinishModeOnlineAction) == 8), "X360 SendModeStopMessages posts action 26 with size 8");
+
+struct FinishModeFinalOnlineAction : public GameAction<E_ACTION_FINISH_MODE_FINAL_ONLINE>
+{
+    EGameModeType meGameMode;      // +0x00 (:1305)
+};
+CGS_STATIC_ASSERT((sizeof(FinishModeFinalOnlineAction) == 4), "X360 SendModeStopMessages posts action 27 with size 4");
+
+// DecFIGS BrnGameActions.h:2308: an EMPTY record (the id is the message). TransmitAndIncrementCheck-
+// PointsReached @0x823422E0 posts it with `li r6,1` from a stack byte it never writes.
+struct PlayerReachedPenultimateCheckpointAction : public GameAction<E_ACTION_PLAYER_REACHED_PENULTIMATE_CHECKPOINT> {};
+CGS_STATIC_ASSERT((sizeof(PlayerReachedPenultimateCheckpointAction) == 1), "X360 posts action 115 with size 1");
 
 // DecFIGS BrnGameActions.h:3977.  ARTIST case 70 reads the payload with one
 // `lbz 0(r27)` before forwarding it to BoostManager.
@@ -2935,6 +2987,15 @@ struct FburnChallengeStatusAction : public GameAction<E_ACTION_FREEBURN_CHALLENG
     BrnNetwork::NetworkPlayerID                            mPlayerID;            // 0x100 (:5566)
 }; // sizeof == 0x108 (4B tail pad)
 
+// The "every player" freeburn completion-status action (id 157). DWARF BrnGameActions.h:5577
+// (one member, :5579). X360 size attested: OutputFreeburnChallengeEveryPlayerStatusEvent
+// 0x82348080 posts it with AddEvent(..., 157, 0x838) (`li r6,0x838; li r5,0x9D` @0x82348104).
+struct FburnChallengeEveryPlayerStatusAction : public GameAction<E_ACTION_FREEBURN_CHALLENGE_EVERY_PLAYER_COMPLETION_STATUS>
+{
+    FburnChallengeEveryPlayerStatusData mStatus; // 0x000 (:5579)
+}; // sizeof == 0x838
+CGS_STATIC_ASSERT((sizeof(FburnChallengeEveryPlayerStatusAction) == 0x838), "FburnChallengeEveryPlayerStatusAction must be 0x838 bytes (AddEvent size)");
+
 // The "show the challenge selector" GUI action (id 160). DWARF BrnGameActions.h:5619.
 // X360 size attested: NetworkPlayerRemoved 0x8234E420 (posts it ZEROED -- std r0 -> mChallengeID
 // == 0), Disconnected-family and UpdateArbitration / UpdateArbitrationSuccess post
@@ -4060,7 +4121,8 @@ CGS_STATIC_ASSERT((sizeof(FinishedModeNotifyAction) == 1), "X360 posts action 35
 struct RaceCarReachedFinishAction : public GameAction<E_ACTION_RACE_CAR_REACHED_FINISH>
 {
     ::EGlobalRaceCarIndex meGlobalRaceCarIndex;   // +0x00
-    u8                    maPad04[4];             // +0x04  unread by the AI consumer
+    s32                   miFinishPosition;       // +0x04  DWARF BrnGameActions.h:2296; TransmitAndIncrementFinishReached
+                                                  //        stores it (`stw r?, 0x64(r1)` @0x82342628); unread by the AI consumer
 };
 CGS_STATIC_ASSERT((sizeof(RaceCarReachedFinishAction) == 8), "X360 posts action 114 with size 8");
 
@@ -4187,6 +4249,31 @@ struct BurnoutSkillzAction : public GameAction<E_ACTION_BURNOUT_SKILLZ>
 CGS_STATIC_ASSERT((offsetof(BurnoutSkillzAction, miActionFlags) == 0x38 &&
               offsetof(BurnoutSkillzAction, mNetworkPlayerID) == 0x3C),
               "BurnoutSkillzAction flag / player-id offsets");
+
+// 169 -- DWARF BrnGameActions.h:5460 (members :5472..:5475; the update-type enum :5463). X360 size and
+// offsets attested by the producers BurnoutSkillzManager::ProcessNewRoadScore (823454BC..82345554)
+// and ProcessNetworkRoadRulePB (823458EC..82345968): road id +0, update type +8, skill +12, new
+// owner +16, posted with size 24.
+struct BurnoutRoadRulesSkillzAction : public GameAction<E_ACTION_ROAD_RULES_SKILLZ>
+{
+    enum EBurnoutSkillzUpdateType
+    {
+        E_BURNOUT_SKILLZ_UPDATE_TYPE_X_BEAT_YOUR = 0,
+        E_BURNOUT_SKILLZ_UPDATE_TYPE_X_GOT       = 1,
+        E_BURNOUT_SKILLZ_UPDATE_TYPE_YOU_GOT     = 2,
+        E_BURNOUT_SKILLZ_UPDATE_TYPE_COUNT       = 3
+    };
+
+    CgsID                               mRoadID;        // +0x00 (:5472)
+    EBurnoutSkillzUpdateType            meUpdateType;   // +0x08 (:5473)
+    BurnoutSkillzData::EBurnoutSkillType meSkill;       // +0x0C (:5474)
+    ::EActiveRaceCarIndex               meNewOwner;     // +0x10 (:5475)
+};
+CGS_STATIC_ASSERT((sizeof(BurnoutRoadRulesSkillzAction) == 24 &&
+              offsetof(BurnoutRoadRulesSkillzAction, meUpdateType) == 8 &&
+              offsetof(BurnoutRoadRulesSkillzAction, meSkill) == 12 &&
+              offsetof(BurnoutRoadRulesSkillzAction, meNewOwner) == 16),
+              "X360 posts action 169 with size 24");
 
 // 213 -- the payback-mugshot step (32 bytes). The console puts the road id FIRST (the reference
 // member list has it after the four enums); the MugshotManager's producers and the bridge's loads

@@ -48,31 +48,14 @@ namespace BrnGameState
 typedef BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo BoostOutputInfo;
 typedef BrnPhysics::Vehicle::RaceCarState                RaceCarState;
 
-// The two GameStateModuleIO event queues are the concrete VariableEventQueue
-// instantiations the console dispatches to (GameEventQueue == <1536,16>,
-// GameActionQueue == <13312,16>); alias them so the bodies read the events / push the
-// actions through their real templated API by name.
+// The GameStateModuleIO event queue is the concrete VariableEventQueue instantiation the
+// console dispatches to (GameEventQueue == <1536,16>); alias it so the bodies read the
+// events through its real templated API by name.
 typedef CgsModule::VariableEventQueue<1536, 16>  GameEventQueueImpl;
-typedef CgsModule::VariableEventQueue<13312, 16> GameActionQueueImpl;
 
 // KI_MAX_CHALLENGES (the road-rule challenge table width, 64 entries) now comes from
 // the frozen BrnGameStateStreetManager.h, its home header; the former file-local
 // duplicate was removed with the wave-B StreetManager freeze.
-
-// ARTIST action169 is 24 bytes: ID at0, message selector at8, skill at12, owner at16.
-// ProcessNewRoadScore (823454BC..82345554) and ProcessNetworkRoadRulePB
-// (823458EC..82345968) write every named field; only alignment tail bytes are unwritten.
-struct RoadRuleBeatenNetEvent
-{
-    u64 mu64RoadID;
-    s32 miActionValue;
-    BurnoutSkillzData::EBurnoutSkillType meSkill;
-    EActiveRaceCarIndex meNewOwner;
-};
-CGS_STATIC_ASSERT((offsetof(RoadRuleBeatenNetEvent, miActionValue) == 8 &&
-              offsetof(RoadRuleBeatenNetEvent, meSkill) == 12 &&
-              offsetof(RoadRuleBeatenNetEvent, meNewOwner) == 16 &&
-              sizeof(RoadRuleBeatenNetEvent) == 24), "ARTIST action169 producer layout");
 
 // ----------------------------------------------------------------------------
 // Construct.
@@ -479,23 +462,20 @@ void BurnoutSkillzManager::ProcessNewRoadScore(GameStateModuleIO::OutputBuffer* 
 
         CGS_ASSERT_AT(mpStreetManager, "mpStreetManager", CGS_ARTIST_FILE, 386);
 
-        // Original action169 selector2 announces the local record; skill0 maps to12,
+        // Action 169 (DWARF :363 lSkillzAction): update type YOU_GOT announces the local record; skill0 maps to12,
         // all other score types to13. Store the owner before the road lookup as in ARTIST.
-        RoadRuleBeatenNetEvent lSkillzAction;
+        GameStateModuleIO::BurnoutRoadRulesSkillzAction lSkillzAction;
         lSkillzAction.meNewOwner = leLocalActiveRaceCarIndex;
-        lSkillzAction.miActionValue = 2;
+        lSkillzAction.meUpdateType = GameStateModuleIO::BurnoutRoadRulesSkillzAction::E_BURNOUT_SKILLZ_UPDATE_TYPE_YOU_GOT;
         lSkillzAction.meSkill = static_cast<BurnoutSkillzData::EBurnoutSkillType>(
             leScoreType == BrnStreetData::E_SCORE_TYPE_TIME ? 12 : 13);
         const BrnStreetData::Road* lpRoad =
             mpStreetManager->GetStreetData()->GetRoad(lChallengeIndex);
-        lSkillzAction.mu64RoadID = lpRoad->GetId();
+        lSkillzAction.mRoadID = lpRoad->GetId();
         CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 400);
         CGS_ASSERT_AT(lpOutputBuffer->GetGameActionQueue(), "lpOutputBuffer->GetGameActionQueue()", CGS_ARTIST_FILE, 401);
-        // Cast cited: DWARF :363 types this local BurnoutRoadRulesSkillzAction (AddGameAction<>), which BrnGameActions.h
-        // does not declare (header lead); RoadRuleBeatenNetEvent is the static-asserted 24-byte mirror of action 169
-        // (ARTIST 0x82345548..0x82345554: li r6,0x18 / li r5,0xA9), so the record goes through the raw queue.
-        reinterpret_cast<GameActionQueueImpl*>(lpOutputBuffer->GetGameActionQueue())
-            ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSkillzAction), 169, 24);
+        // ARTIST 0x82345548..0x82345554: li r6,0x18 / li r5,0xA9.
+        lpOutputBuffer->GetGameActionQueue()->AddGameAction(lSkillzAction);
 
         // DWARF :393 lTrainingRequest, AddGameAction<RequestGameTrainingAction> (action 149, 4 bytes; ARTIST
         // 0x82345554..0x82345574 posts the training type 44 = E_TRAINING_TYPE_WON_ROAD_RULE_ONLINE).
@@ -549,8 +529,6 @@ void BurnoutSkillzManager::ProcessNetworkRoadRulePB(
 {
     CGS_ASSERT_AT(lpPersonalBestEvent, "lpPersonalBestEvent", CGS_ARTIST_FILE, 668);
 
-    GameActionQueueImpl* lpActionQueueImpl = reinterpret_cast<GameActionQueueImpl*>(lpActionQueue);
-
     // The leading 56 bytes are the event's ChallengeHighScoreEntry (ARTIST copies seven doublewords).
     BrnStreetData::ChallengeHighScoreEntry lPersonalBestScore = lpPersonalBestEvent->mPersonalBestScore;
 
@@ -586,12 +564,12 @@ void BurnoutSkillzManager::ProcessNetworkRoadRulePB(
 
                     // ARTIST writes the skill before choosing selector0/1. If the local car
                     // was the previous holder, notification149 precedes the action169 post.
-                    RoadRuleBeatenNetEvent lSkillzAction;
+                    GameStateModuleIO::BurnoutRoadRulesSkillzAction lSkillzAction;
                     lSkillzAction.meSkill = static_cast<BurnoutSkillzData::EBurnoutSkillType>(
                         leScoreType == BrnStreetData::E_SCORE_TYPE_TIME ? 12 : 13);
                     if (leLocalActiveRaceCarIndex == leCurrentHighScoreRaceCarIndex)
                     {
-                        lSkillzAction.miActionValue = 0;
+                        lSkillzAction.meUpdateType = GameStateModuleIO::BurnoutRoadRulesSkillzAction::E_BURNOUT_SKILLZ_UPDATE_TYPE_X_BEAT_YOUR;
                         // DWARF :682 lTrainingRequest, AddGameAction<RequestGameTrainingAction>: training type 45 =
                         // E_TRAINING_TYPE_LOST_ROAD_RULE_ONLINE (ARTIST 0x82345900 stw r22 = 0x2D = 45).
                         GameStateModuleIO::RequestGameTrainingAction lTrainingRequest;
@@ -600,18 +578,16 @@ void BurnoutSkillzManager::ProcessNetworkRoadRulePB(
                     }
                     else
                     {
-                        lSkillzAction.miActionValue = 1;
+                        lSkillzAction.meUpdateType = GameStateModuleIO::BurnoutRoadRulesSkillzAction::E_BURNOUT_SKILLZ_UPDATE_TYPE_X_GOT;
                     }
                     lSkillzAction.meNewOwner = leNewOwnerActiveRaceCarIndex;
 
                     const BrnStreetData::Road* lpRoad =
                         mpStreetManager->GetStreetData()->GetRoad(lChallengeIndex);
-                    lSkillzAction.mu64RoadID = lpRoad->GetId();
+                    lSkillzAction.mRoadID = lpRoad->GetId();
                     CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 732);
-                    // Cast cited as in ProcessNewRoadScore (BurnoutRoadRulesSkillzAction, DWARF :663, is undeclared):
-                    // ARTIST 0x82345958..0x82345968 li r6,0x18 / li r5,0xA9.
-                    lpActionQueueImpl->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lSkillzAction), 169, 24);
+                    // DWARF :663 lSkillzAction; ARTIST 0x82345958..0x82345968 li r6,0x18 / li r5,0xA9.
+                    lpActionQueue->AddGameAction(lSkillzAction);
                 }
             }
         }

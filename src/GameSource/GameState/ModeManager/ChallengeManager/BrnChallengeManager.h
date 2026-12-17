@@ -274,9 +274,10 @@ namespace BrnGameState
                              const CgsSystem::TimerStatusInterface* lpTimerStatusInterface);
 
         // ---------------- begin / trigger / end (DWARF :150-:185) ----------------
-        // The "GameActionQueue" every one of these posts to is the GameStateModuleIO output
-        // buffer's CgsModule::VariableEventQueue<13312,16> (committed instantiation TU).
-        typedef CgsModule::VariableEventQueue<13312, 16> TGameActionQueue;
+        // The "GameActionQueue" every one of these posts to is DWARF's InputBuffer::GameActionQueue,
+        // the GameStateModuleIO typed queue BaseGameActionQueue<13312> (BrnGameActions.h:492; its
+        // AddGameAction<T> member posts a record with its own type tag and size).
+        typedef GameStateModuleIO::GameActionQueue TGameActionQueue;
 
         // X360 0x823505B8.
         void BeginChallenge(CgsID lChallengeID, TGameActionQueue* lpActionQueue,

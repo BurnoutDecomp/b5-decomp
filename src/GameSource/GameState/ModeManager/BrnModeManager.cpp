@@ -4750,8 +4750,6 @@ void ModeManager::PrepareForMode(GameStateModuleIO::GameActionQueue* lpGameActio
 
 namespace BrnGameState
 {
-namespace
-{
 
 // ============================================================================
 // [x] TU-LOCAL ACTION IDS RETIRED 2026-08-26 (stuntrace waveB CLOSURE round).
@@ -4771,83 +4769,6 @@ namespace
 // GameStateModule::SendSetUpAllDriveThrusMessage posts `li r5,0x2D` (45) + `li r6,0x458` (1112)
 // @0x82381CC0, the producer symbol naming the enumerator and 1112 being the DriveThruInfo[46]
 // table's own size. 40 is this file's one-byte offline quit.
-
-// ============================================================================
-// TU-LOCAL ACTION PAYLOAD RECORDS.
-// Each is the exact byte image the console builds on the stack, sized to the literal
-// `li r6, <size>` at its AddEvent. FLAG: PROVISIONAL local mirrors -- header_request filed to
-// home them in BrnGameActions.h next to StopModeAction (which this file DOES use by name).
-// ============================================================================
-
-// [x] StopModeIntroActionRecord DELETED 2026-08-26 (stuntrace waveB CLOSURE round). It was a
-// byte-identical second copy of GameStateModuleIO::StopModeIntroAction (BrnGameActions.h), which
-// ModeManager::StopModeIntro already posts -- this file's own banner said "it must end up shared,
-// not duplicated". ExitCurrentMode @0x823501C8/@0x8234020C posts the same 8-byte image
-// (word 0 = meCurrentGameModeType, byte 4 = IsOnlineModeWithInstantIntro()), so the shared record
-// is used by name at the call site below; its members are meGameMode / mbMovingBetweenLobbyModes.
-
-// 1 byte. `stb <NRM+0x130>, var_130` @0x8234C670.
-struct QuitModeOfflineActionRecord
-{
-    u8 mbStartingGameDueToPlayerJoin;   // +0x00
-};
-
-// 8 bytes, ONLINE arm. word 0 = meCurrentGameModeType, byte 4 = "quit because the mode timed
-// out", byte 5 = "the player is sitting in a junkyard" (gsm+0x2CDC0 != kCGSID_NULL).
-struct QuitModeOnlineActionRecord
-{
-    BrnGameState::GameStateModuleIO::EGameModeType meGameModeType;  // +0x00
-    u8                                            mbQuitByTimeout;  // +0x04
-    u8                                            mbInJunkyard;     // +0x05
-    u8                                            maPad06[2];       // +0x06
-};
-
-// 8 bytes, ONLINE arm. @0x8234C634: word 0 = meCurrentGameModeType, word 4 = leNextGameModeType.
-struct FinishModeOnlineActionRecord
-{
-    BrnGameState::GameStateModuleIO::EGameModeType meGameModeType;      // +0x00
-    BrnGameState::GameStateModuleIO::EGameModeType meNextGameModeType;  // +0x04
-};
-
-// 4 bytes, ONLINE arm. @0x8234C624: word 0 = meCurrentGameModeType.
-struct FinishModeFinalOnlineActionRecord
-{
-    BrnGameState::GameStateModuleIO::EGameModeType meGameModeType;      // +0x00
-};
-
-// 1 byte, posted last. The console reuses the SAME 1-byte stack slot the offline quit arm used
-// (var_130), so when that arm did not run the byte is stack residue.
-struct ImpactTimeEndActionRecord
-{
-    u8 mu8Payload;        // +0x00
-};
-
-// ---- the action sizes the console literally posts (`li r6, <n>`) ------------------------
-// Kept as static_asserts rather than magic numbers at the call sites: these are WIRE FORMAT
-// (the records cross into the shared 13312-byte VariableEventQueue, hazards H5).
-// Note StopModeAction already carries its own == 24 assert in BrnGameActions.h.
-// (Placed at namespace scope, not in a function, so they are checked even if a leg is parked.)
-// ----------------------------------------------------------------------------------------
-// X360 0x82350214  `li r6,8`   -- ExitCurrentMode's action-30 post. The record is now the
-// shared GameStateModuleIO::StopModeIntroAction, which carries its own == 8 assert in
-// BrnGameActions.h; asserting it a second time here would just duplicate that pin.
-// X360 0x8234C654  `li r6,1`   -- the offline quit post
-CGS_STATIC_ASSERT((sizeof(QuitModeOfflineActionRecord) == 1),
-              "X360 SendModeStopMessages posts action 40 with size 1");
-// X360 0x8234C57C  `li r6,8`   -- the online quit post (parked arm)
-CGS_STATIC_ASSERT((sizeof(QuitModeOnlineActionRecord) == 8),
-              "X360 SendModeStopMessages posts action 41 with size 8");
-// X360 0x8234C638  `li r6,8`   -- the online finish post (parked arm)
-CGS_STATIC_ASSERT((sizeof(FinishModeOnlineActionRecord) == 8),
-              "X360 SendModeStopMessages posts action 26 with size 8");
-// X360 0x8234C620  `li r6,4`   -- the online final-round finish post (parked arm)
-CGS_STATIC_ASSERT((sizeof(FinishModeFinalOnlineActionRecord) == 4),
-              "X360 SendModeStopMessages posts action 27 with size 4");
-// X360 0x8234C714  `li r6,1`   -- the final 1-byte post
-CGS_STATIC_ASSERT((sizeof(ImpactTimeEndActionRecord) == 1),
-              "X360 SendModeStopMessages posts actions 25 and 43 with size 1");
-
-}  // anonymous namespace
 
 // ================================================================================================
 // ModeManager::StartGameMode -- X360 0x8234FCE8
@@ -5321,55 +5242,50 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
         // posts action 27; everything else posts action 26 with the next mode. The world treats
         // 27 and 41 as "remove every network car". The two bytes past the action-41 flags are
         // posted unwritten on the console; zeroed here.
-        if (lbHasAborted || lbModeStartedFromRegion)
+        // Two separate quit posts, DWARF's two QuitModeOnlineAction locals (ARTIST 0x8234C584 for
+        // an abort, 0x8234C5CC for a region start): +4 mbShowHUD is 1 for the abort, 0 for the region.
+        if (lbHasAborted)
         {
-            QuitModeOnlineActionRecord lQuitModeOnlineAction;
-            lQuitModeOnlineAction.meGameModeType  = meCurrentGameModeType;
-            lQuitModeOnlineAction.mbQuitByTimeout = lbHasAborted ? 1u : 0u;
-            lQuitModeOnlineAction.mbInJunkyard    =
-                (mpGameStateModule->GetCarSelectManager()->GetJunkyardId() != 0) ? 1u : 0u;
-
-            lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lQuitModeOnlineAction),
-                GameStateModuleIO::E_ACTION_QUIT_MODE_ONLINE,
-                static_cast<s32>(sizeof(QuitModeOnlineActionRecord)));
+            GameStateModuleIO::QuitModeOnlineAction lQuitModeOnlineAction;
+            lQuitModeOnlineAction.mbShowHUD     = true;
+            lQuitModeOnlineAction.meGameMode    = meCurrentGameModeType;
+            lQuitModeOnlineAction.mbInAJunkyard =
+                mpGameStateModule->GetCarSelectManager()->GetJunkyardId() != 0;
+            lpGameActionQueue->AddGameAction(lQuitModeOnlineAction);
+        }
+        else if (lbModeStartedFromRegion)
+        {
+            GameStateModuleIO::QuitModeOnlineAction lQuitModeOnlineAction;
+            lQuitModeOnlineAction.mbShowHUD     = false;
+            lQuitModeOnlineAction.meGameMode    = meCurrentGameModeType;
+            lQuitModeOnlineAction.mbInAJunkyard =
+                mpGameStateModule->GetCarSelectManager()->GetJunkyardId() != 0;
+            lpGameActionQueue->AddGameAction(lQuitModeOnlineAction);
         }
         else if (!lbLobbyToLobby &&
                  mpNetworkRoundManager->GetRoundsRemaining() == 0 &&
                  !IsShowtimeGameMode())
         {
-            FinishModeFinalOnlineActionRecord lFinishModeFinalOnlineAction;
-            lFinishModeFinalOnlineAction.meGameModeType = meCurrentGameModeType;
-
-            lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lFinishModeFinalOnlineAction),
-                GameStateModuleIO::E_ACTION_FINISH_MODE_FINAL_ONLINE,
-                static_cast<s32>(sizeof(FinishModeFinalOnlineActionRecord)));
+            GameStateModuleIO::FinishModeFinalOnlineAction lFinishModeFinalOnlineAction;
+            lFinishModeFinalOnlineAction.meGameMode = meCurrentGameModeType;
+            lpGameActionQueue->AddGameAction(lFinishModeFinalOnlineAction);
         }
         else
         {
-            FinishModeOnlineActionRecord lFinishModeOnlineAction;
-            lFinishModeOnlineAction.meGameModeType     = meCurrentGameModeType;
-            lFinishModeOnlineAction.meNextGameModeType = leNewGameMode;
-
-            lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lFinishModeOnlineAction),
-                GameStateModuleIO::E_ACTION_FINISH_MODE_ONLINE,
-                static_cast<s32>(sizeof(FinishModeOnlineActionRecord)));
+            GameStateModuleIO::FinishModeOnlineAction lFinishModeOnlineAction;
+            lFinishModeOnlineAction.meGameMode    = meCurrentGameModeType;
+            lFinishModeOnlineAction.meNewGameMode = leNewGameMode;
+            lpGameActionQueue->AddGameAction(lFinishModeOnlineAction);
         }
     }
     else
     {
         if (lbHasAborted)
         {
-            QuitModeOfflineActionRecord lQuitModeOfflineAction;
-            lQuitModeOfflineAction.mbStartingGameDueToPlayerJoin =
-                mpNetworkRoundManager->GetStartingFreeburnLobbyDueToPlayerJoin() ? 1u : 0u;
-
-            lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lQuitModeOfflineAction),
-                GameStateModuleIO::E_ACTION_QUIT_MODE_OFFLINE,
-                static_cast<s32>(sizeof(QuitModeOfflineActionRecord)));
+            GameStateModuleIO::QuitModeOfflineAction lQuitModeOfflineAction;
+            lQuitModeOfflineAction.mbStartingFreeburnLobbyDueToPlayerJoin =
+                mpNetworkRoundManager->GetStartingFreeburnLobbyDueToPlayerJoin();
+            lpGameActionQueue->AddGameAction(lQuitModeOfflineAction);
 
             // `li r11, 0x2F` == 47 == BrnProgression::E_TRAINING_TYPE_QUITS_EVENT -- the tip that
             // fires when the player bails out of an event. (That the literal lands exactly on the
@@ -5386,12 +5302,8 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
             // stack. Posting indeterminate bytes into the shared 13312-byte queue is not
             // reproducible on the host, so the byte is zeroed. No consumer of action 25 reads it
             // (the record's size is 1 and TranslateGameActionsToGuiEvents' arm takes no payload).
-            ImpactTimeEndActionRecord lStopModeOfflineAction;   // never written (0x8234C654 posts the var_130 slot as is)
-
-            lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lStopModeOfflineAction),
-                GameStateModuleIO::E_ACTION_STOP_MODE_OFFLINE,
-                static_cast<s32>(sizeof(ImpactTimeEndActionRecord)));
+            GameStateModuleIO::StopModeOfflineAction lStopModeOfflineAction;   // never written (0x8234C654 posts the var_130 slot as is)
+            lpGameActionQueue->AddGameAction(lStopModeOfflineAction);
         }
     }
 
@@ -5543,37 +5455,6 @@ namespace BrnGameState
 // above travelled into the header with them; the TU-local enum is deleted.
 // ============================================================================================
 
-namespace
-{
-// ============================================================================================
-// THE THREE ACTION RECORDS THIS PARTFILE POSTS.
-//
-// [header_request #2] These are GameStateModuleIO action records and their real home is
-// BrnGameActions.h (DWARF BrnGameActions.h:2275 / :2293 / :2308 / :3288, quoted verbatim in
-// each banner). They are TU-LOCAL (unnamed namespace) here only because that header is out of
-// this agent's lane; the layouts below ARE the wire format, and the static_asserts pin the
-// exact console byte sizes the AddEvent immediates demand. Delete this block and switch to the
-// header types the moment header_request #2 lands.
-// ============================================================================================
-
-
-
-// DWARF BrnGameActions.h:2293 -- RaceCarReachedFinishAction. X360 frame at 0x823425E4 / 0x82342628:
-//   sp+0x60  stw  GetGlobalRaceCarIndex(active) -> +0  meGlobalRaceCarIndex
-//   sp+0x64  stw  finish position               -> +4  miFinishPosition
-// posted as {ptr, type 114, size 8}.
-struct RaceCarReachedFinishActionRecord
-{
-    ::EGlobalRaceCarIndex meGlobalRaceCarIndex;   // +0
-    s32                   miFinishPosition;       // +4
-};
-
-// The two wire sizes, pinned against the `li r6,<size>` immediates the console hands AddEvent.
-// These are the ONLY hard size facts in this partfile; everything else is by named member.
-
-CGS_STATIC_ASSERT((sizeof(RaceCarReachedFinishActionRecord) == 8),
-              "RaceCarReachedFinishAction wire size (X360 li r6,8 @0x823426A4)");
-
 // DWARF BrnGameActions.h:2308 -- PlayerReachedPenultimateCheckpointAction is an EMPTY struct
 // (it carries no payload at all; the id IS the message). That is why the console posts it with
 // size 1 from a stack slot it never writes: `addi r4, r1, 0x130+var_E0` @0x823422E8 with NO
@@ -5582,8 +5463,6 @@ CGS_STATIC_ASSERT((sizeof(RaceCarReachedFinishActionRecord) == 8),
 // the X360 has none between 0x823422D8 and the AddEvent at 0x823422F0), the same way
 // GameStateModule::RequestUnpause reproduces its own uninitialised 1-byte post
 // (BrnGameStateModule.cpp:1133). NOT a placeholder zero.
-
-} // anonymous namespace
 
 // ============================================================================================
 // TransmitCheckPointDistancesToFinishLine  --  X360 0x82341FF8  (DWARF BrnModeManager.h:874)
@@ -5725,14 +5604,10 @@ void ModeManager::TransmitAndIncrementCheckPointsReached(GameStateModuleIO::Game
         {
             if (CountCheckpointsRemaining(leGlobalRaceCarIndex) == 1)
             {
-                // Cast cited: DWARF's lPenultimateCheckpointAction (PlayerReachedPenultimateCheckpointAction, an empty
-                // action) is not declared by BrnGameActions.h (header lead), so the never-written byte is a u8 posted
-                // through the raw queue: ARTIST 0x823422E0..0x823422F0 `li r6,1 / li r5,0x73 / addi r4,r1,0x50`.
-                u8 lPenultimateCheckpointAction[1];
-                lpGameActionQueue->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(lPenultimateCheckpointAction),
-                    GameStateModuleIO::E_ACTION_PLAYER_REACHED_PENULTIMATE_CHECKPOINT,
-                    1);
+                // DWARF's lPenultimateCheckpointAction: the empty record, posted with size 1 from a stack byte
+                // that is never written (ARTIST 0x823422E0..0x823422F0 `li r6,1 / li r5,0x73 / addi r4,r1,0x50`).
+                GameStateModuleIO::PlayerReachedPenultimateCheckpointAction lPenultimateCheckpointAction;
+                lpGameActionQueue->AddGameAction(lPenultimateCheckpointAction);
             }
         }
     }
@@ -5778,7 +5653,7 @@ void ModeManager::TransmitAndIncrementFinishReached(GameStateModuleIO::GameActio
          leRaceCarIndex = static_cast< ::EActiveRaceCarIndex>(mRaceCarReachedFinish.GetNextNonZeroBit(leRaceCarIndex)))
     {
 
-        RaceCarReachedFinishActionRecord lReachedFinishAction;
+        GameStateModuleIO::RaceCarReachedFinishAction lReachedFinishAction;
 
         // active -> global (the interface's own table scan). The console calls it BEFORE the
         // range assert below; order preserved.
@@ -5805,10 +5680,7 @@ void ModeManager::TransmitAndIncrementFinishReached(GameStateModuleIO::GameActio
                              "Invalid AI car index: " << static_cast<s32>(lReachedFinishAction.meGlobalRaceCarIndex),
                              CGS_ARTIST_FILE, 538);   // ARTIST 0x82342644
 
-        lpGameActionQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lReachedFinishAction),
-            GameStateModuleIO::E_ACTION_RACE_CAR_REACHED_FINISH,
-            static_cast<s32>(sizeof(RaceCarReachedFinishActionRecord)));
+        lpGameActionQueue->AddGameAction(lReachedFinishAction);
     }
 
     mRaceCarReachedFinish.UnSetAll();   // X360 `std r22, 0(r15)` @0x82342888

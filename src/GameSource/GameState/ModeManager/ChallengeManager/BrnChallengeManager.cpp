@@ -1551,10 +1551,8 @@ void ChallengeManager::CancelFreeburnChallenge(TGameActionQueue* lpActionQueue)
         CGS_ASSERT_AT(lpActionQueue != 0, "lpOutput", CGS_ARTIST_FILE, 2213);   // X360 cmplwi r30,0; assert @ ...2213
 
         // Empty end-not-active action (no payload): X360 posts &stack, size 1, id 154.
-        GameStateModuleIO::GameAction<GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_END_NOT_ACTIVE>
-            lEndNotActiveAction;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEndNotActiveAction),
-                                GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_END_NOT_ACTIVE, 1);  // X360 li r5,0x9A; li r6,1
+        GameStateModuleIO::FburnChallengeEndNotActiveAction lChallengeEndNotActiveAction;
+        lpActionQueue->AddGameAction(lChallengeEndNotActiveAction);  // X360 li r5,0x9A; li r6,1
 
         ClearPlayerSuccessData();   // X360 bl ClearPlayerSuccessData
     }
@@ -1636,10 +1634,8 @@ void ChallengeManager::RemoteEndChallenge(TGameActionQueue* lpActionQueue, EChal
     }
 
     // Empty end-not-active action (no payload): X360 posts &stack byte, size 1, id 154.
-    GameStateModuleIO::FburnChallengeEndNotActiveAction lEndNotActiveAction;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEndNotActiveAction),
-                            GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_END_NOT_ACTIVE,
-                            sizeof(lEndNotActiveAction));  // X360 li r5,0x9A; li r6,1
+    GameStateModuleIO::FburnChallengeEndNotActiveAction lChallengeEndNotActiveAction;
+    lpActionQueue->AddGameAction(lChallengeEndNotActiveAction);  // X360 li r5,0x9A; li r6,1
 
     ClearPlayerSuccessData();   // X360 bl ClearPlayerSuccessData
 }
@@ -2630,9 +2626,7 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
             GameStateModuleIO::FburnChallengeSuccessUpdateAction lSuccessUpdate;
             lSuccessUpdate.mChallengeSuccessUpdate = mLastSecondSuccessStatus;
             lSuccessUpdate.miActionIndex           = liActionIndex;
-            lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSuccessUpdate),
-                                    GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_SUCCESS_UPDATE,
-                                    sizeof(lSuccessUpdate));   // X360 li r5,0x9E; li r6,0x10
+            lpActionQueue->AddGameAction(lSuccessUpdate);   // X360 li r5,0x9E; li r6,0x10
             break;
         }
 
@@ -3512,9 +3506,7 @@ void ChallengeManager::BeginChallenge(
         lAction.mbIsHost                      = lbIsHost;   // stb r26 (r7), +0x1C
         lAction.mbAbortingToStartNewChallenge = false;
 
-        lpActionQueue->AddEvent(&lAction,
-                                GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE,
-                                sizeof(GameStateModuleIO::FreeburnChallengeAction));
+        lpActionQueue->AddGameAction(lAction);
     }
 
     mpCurrentChallenge         = lpChallenge;                            // stw +0xE0C
@@ -3592,9 +3584,7 @@ void ChallengeManager::TriggerFreeburnChallenge(CgsID lChallengeID, TGameActionQ
     lAction.mbIsHost                      = lbRemote;   // stb r24 (r6), +0x1C
     lAction.mbAbortingToStartNewChallenge = false;
 
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                            GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE,
-                            sizeof(GameStateModuleIO::FreeburnChallengeAction));
+    lpActionQueue->AddGameAction(lAction);
 
     CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 2137);   // :2137
 
@@ -3649,9 +3639,7 @@ void ChallengeManager::UpdateResults(f32 lfTimeStep, TGameActionQueue* lpActionQ
     lAction.miTotalNumChallenges          = -1;
 
     CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 884);   // :884
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                            GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE,
-                            sizeof(GameStateModuleIO::FreeburnChallengeAction));
+    lpActionQueue->AddGameAction(lAction);
 
     meChallengeManagerStatus  = E_CHALLENGE_MANAGER_STATUS_NONE;   // stw 0, +0xE08
     mpCurrentChallenge        = 0;                                 // stw 0, +0xE0C
@@ -3761,12 +3749,10 @@ void ChallengeManager::EndChallenge(EChallengeStatus leChallengeStatus,
             OutputFreeburnChallengeEveryPlayerStatusEvent(lpActionQueue);
         }
 
-        // X360 posts a single ZEROED byte under the RAW action id 55. No committed
-        // EGameActionType enumerator carries that value, so the raw s32 id is kept here
-        // (AddEvent's type parameter is a plain s32).
-        const u8 luChallengeCompleteActionPayload = 0;   // stb 0, sp+var_B0
-        lpActionQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&luChallengeCompleteActionPayload), 55, 1);
+        // X360 posts a single ZEROED byte under action id 55 (E_ACTION_REQUEST_AUTOSAVE, size 1,
+        // `stb 0, sp+var_B0`): DWARF's RequestAutoSaveAction constructor (mbForceAutosave = false)
+        // followed by AddGameAction<RequestAutoSaveAction>.
+        lpActionQueue->AddGameAction(GameStateModuleIO::RequestAutoSaveAction());
 
         // Every player that took part finishes DONE on both action slots (stw 3, +0x00/+0x04
         // over the 8-byte per-player stride of maaePlayersSuccessStatus).
@@ -3794,9 +3780,7 @@ void ChallengeManager::EndChallenge(EChallengeStatus leChallengeStatus,
     lChallengeAction.meEventType                   = 5;                      // stw sp+var_88
     lChallengeAction.miNumChallengesComplete       = CountCompletedChallenges();               // stw sp+var_7C
     lChallengeAction.miTotalNumChallenges          = mpFreeburnChallengeList->GetChallengeCount(); // lwz +0x32E0; stw sp+var_78
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lChallengeAction),
-                            GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE,
-                            sizeof(GameStateModuleIO::FreeburnChallengeAction));   // li r5,0x99; li r6,0x20
+    lpActionQueue->AddGameAction(lChallengeAction);   // li r5,0x99; li r6,0x20
 
     mbChallengeTimerRunning     = false;                                   // stb 0, +0xE1C
     meChallengeManagerStatus    = E_CHALLENGE_MANAGER_STATUS_RESULTS;      // stw 3, +0xE08
@@ -3839,9 +3823,7 @@ void ChallengeManager::UpdateArbitration(
         // Time is up: bounce the player back to the challenge selector and fail the challenge.
         GameStateModuleIO::FburnChallengeShowSelectorAction lShowSelectorAction;
         lShowSelectorAction.mChallengeID = mpCurrentChallenge->GetChallengeID();   // lwz +0xE0C; ld +0xC0
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShowSelectorAction),
-                                GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_SHOW_SELECTOR,
-                                sizeof(GameStateModuleIO::FburnChallengeShowSelectorAction));  // li r5,0xA0; li r6,8
+        lpActionQueue->AddGameAction(lShowSelectorAction);  // li r5,0xA0; li r6,8
         EndChallenge(E_CHALLENGE_STATUS_FAILURE, lpActionQueue, false);            // li r4,6; li r6,0
         return;
     }
@@ -3873,9 +3855,7 @@ void ChallengeManager::UpdateArbitration(
         miCurrentChallengeAction = miCurrentArbitrationIndex;   // stw +0xE10 (before the post)
 
         CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 1349);   // :1349
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetAction),
-                                GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE,
-                                sizeof(GameStateModuleIO::FreeburnChallengeAction));   // li r5,0x99; li r6,0x20
+        lpActionQueue->AddGameAction(lResetAction);   // li r5,0x99; li r6,0x20
 
         mbConvoyTimerRunning = false;                          // stb 0, +0xE24
         ResetCurrentChallengeData(miCurrentChallengeAction);   // lwz +0xE10
@@ -4146,9 +4126,7 @@ bool ChallengeManager::UpdateArbitrationSuccess(s32 liActionIndex, TGameActionQu
     {
         GameStateModuleIO::FburnChallengeShowSelectorAction lShowSelectorAction;
         lShowSelectorAction.mChallengeID = mpCurrentChallenge->GetChallengeID();   // ld +0xC0
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShowSelectorAction),
-                                GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_SHOW_SELECTOR,
-                                sizeof(GameStateModuleIO::FburnChallengeShowSelectorAction));  // li r5,0xA0; li r6,8
+        lpActionQueue->AddGameAction(lShowSelectorAction);  // li r5,0xA0; li r6,8
         EndChallenge(E_CHALLENGE_STATUS_SUCCESS, lpActionQueue, false);            // li r4,1; li r6,0
         return true;
     }
@@ -4166,9 +4144,7 @@ bool ChallengeManager::UpdateArbitrationSuccess(s32 liActionIndex, TGameActionQu
         lSuccessAction.mbAbortingToStartNewChallenge = false;                        // stb 0, sp+var_83
 
         CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 1670);   // :1670
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSuccessAction),
-                                GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE,
-                                sizeof(GameStateModuleIO::FreeburnChallengeAction));   // li r5,0x99; li r6,0x20
+        lpActionQueue->AddGameAction(lSuccessAction);   // li r5,0x99; li r6,0x20
 
         if (lpAction->GetCombineAction() != BrnResource::ChallengeListEntryAction::E_COMBINE_ACTION_COUNT)  // lbz +0x03 == 5
         {
@@ -4259,9 +4235,7 @@ void ChallengeManager::NetworkPlayerFinalised(BrnNetwork::NetworkPlayerID lPlaye
     lStatusAction.mPlayerID = lPlayerID;    // X360 stw r29, sp+0x180 (action+0x100)
 
     CGS_ASSERT_AT(lpActionQueue != 0, "lpActionQueue", CGS_ARTIST_FILE, 4964);   // X360 :4964
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStatusAction),
-                            GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_COMPLETION_STATUS,
-                            sizeof(GameStateModuleIO::FburnChallengeStatusAction));   // X360 li r5,0x9C; li r6,0x108
+    lpActionQueue->AddGameAction(lStatusAction);   // X360 li r5,0x9C; li r6,0x108
 
     if (lbIsOnline)
     {
@@ -4292,9 +4266,7 @@ void ChallengeManager::NetworkPlayerFinalised(BrnNetwork::NetworkPlayerID lPlaye
                 }
             }
 
-            lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lActiveChallengeAction),
-                                    GameStateModuleIO::E_ACTION_ACTIVE_FREEBURN_CHALLENGE,
-                                    sizeof(GameStateModuleIO::ActiveFburnChallengeAction));   // X360 li r5,0xA1; li r6,0x30
+            lpActionQueue->AddGameAction(lActiveChallengeAction);   // X360 li r5,0xA1; li r6,0x30
         }
     }
 }
@@ -4342,9 +4314,7 @@ void ChallengeManager::NetworkPlayerRemoved(BrnNetwork::NetworkPlayerID lPlayerI
                 // "no challenge" -> the GUI falls back to the selector.
                 GameStateModuleIO::FburnChallengeShowSelectorAction lShowSelectorAction;
                 lShowSelectorAction.mChallengeID = 0;
-                lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShowSelectorAction),
-                                        GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_SHOW_SELECTOR,
-                                        sizeof(GameStateModuleIO::FburnChallengeShowSelectorAction));   // X360 li r5,0xA0; li r6,8
+                lpActionQueue->AddGameAction(lShowSelectorAction);   // X360 li r5,0xA0; li r6,8
             }
 
             EndChallenge(E_CHALLENGE_STATUS_ABORTED_DUE_TO_PLAYER_LEAVE, lpActionQueue, false);   // X360 li r4,3; li r6,0
@@ -4425,19 +4395,19 @@ namespace BrnGameState
 // (keystone pitfall F3 / wave-B pitfall 8).
 void ChallengeManager::OutputFreeburnChallengeEveryPlayerStatusEvent(TGameActionQueue* lpActionQueue)
 {
-    GameStateModuleIO::FburnChallengeEveryPlayerStatusData lStatusData;
-    lStatusData.Construct();
+    GameStateModuleIO::FburnChallengeEveryPlayerStatusAction lEveryPlayerStatusEvent;
+    lEveryPlayerStatusEvent.mStatus.Construct();
 
-    lStatusData.AddLocalPlayerCompletionStatus(&mLocalChallengeCompletionData);
+    lEveryPlayerStatusEvent.mStatus.AddLocalPlayerCompletionStatus(&mLocalChallengeCompletionData);
 
     // X360: r31 = this + 0x6C8 (== &maChallengeCompletionData[0].mNetworkPlayerID), 7 iterations,
     // stride 0x108; the status block address passed is r31 - 0x100 (the slot's bit store).
-    for (s32 liSlot = 0; liSlot < KI_MAX_REMOTE_PLAYERS; ++liSlot)
+    for (s32 liIndex = 0; liIndex < KI_MAX_REMOTE_PLAYERS; ++liIndex)
     {
-        if (maChallengeCompletionData[liSlot].mNetworkPlayerID != -1)
+        if (maChallengeCompletionData[liIndex].mNetworkPlayerID != -1)
         {
-            lStatusData.AddCompletionStatus(&maChallengeCompletionData[liSlot].mCompletedChallenges,
-                                            maChallengeCompletionData[liSlot].mNetworkPlayerID);
+            lEveryPlayerStatusEvent.mStatus.AddCompletionStatus(&maChallengeCompletionData[liIndex].mCompletedChallenges,
+                                                                maChallengeCompletionData[liIndex].mNetworkPlayerID);
         }
     }
 
@@ -4447,9 +4417,7 @@ void ChallengeManager::OutputFreeburnChallengeEveryPlayerStatusEvent(TGameAction
             "../GameState/ModeManager/ChallengeManager/BrnChallengeManager.cpp", 5113 /* ARTIST 0x823480EC */);   // BrnChallengeManager.cpp:5113
 
 
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStatusData),
-                            GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_EVERY_PLAYER_COMPLETION_STATUS,
-                            sizeof(lStatusData));   // X360 li r5,0x9D; li r6,0x838 (2104)
+    lpActionQueue->AddGameAction(lEveryPlayerStatusEvent);   // X360 li r5,0x9D; li r6,0x838 (2104)
 }
 
 // ----------------------------------------------------------------------------
@@ -5948,8 +5916,7 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
                     ResetCurrentChallengeData(0);
 
                     CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 4431);   // :4431
-                    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetAction),
-                                            GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE, 0x20);
+                    lpActionQueue->AddGameAction(lResetAction);
 
                     if (miLastChallengeResetFrame < miFramesSinceNetworkStart)
                     {
@@ -5989,8 +5956,7 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
                 }
 
                 CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 4469);   // :4469
-                lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetAction),
-                                        GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE, 0x20);
+                lpActionQueue->AddGameAction(lResetAction);
 
                 if (miLastChallengeResetFrame < miFramesSinceNetworkStart)
                 {
@@ -6037,8 +6003,7 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
         }
 
         CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 4523);   // :4523
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSuccessAction),
-                                GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_SUCCESS, 0xC);
+        lpActionQueue->AddGameAction(lSuccessAction);
     }
 }
 
