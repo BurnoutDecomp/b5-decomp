@@ -204,23 +204,11 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
 
                 // The blend OUT: FROM the gameplay helper slot TO the loose attachment
                 // (argument direction console-attested: the gameplay slot is the FROM
-                // helper, the loose attachment's helper index is the TO helper).
-                //
-                // ⚠️ SHAPE FALLBACK (behaviour-neutral): the console calls the COMBINED
-                // overload Setup(f32, BehaviourHelperIndex, BehaviourHelperIndex,
-                // BehaviourManager&), which is NOT declared in the committed
-                // BrnBehaviourInterpolate.h. This wave may not edit that header, so the
-                // decomposed named-setup shape (the ArbStateOnlineRaceIntro precedent) is
-                // used: it reaches an identical end state and fires no assert (mbSetup is
-                // still false while the references are written); it only evaluates asserts
-                // the console path skips. Swap to the combined call once the overload is
-                // declared -- see the shared-header request in the wave spec.
-                mInterpolaterA.Get()->SetupDuration(1.0f);
-                mInterpolaterA.Get()->SetupCameraAFromHelper(
-                    Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT), *lpBehaviourManager);
-                mInterpolaterA.Get()->SetupCameraBFromHelper(
-                    mLooseAttachment.GetBehaviourHelperIndex(), *lpBehaviourManager);
-                mInterpolaterA.Get()->Setup();
+                // helper, the loose attachment's helper index is the TO helper). The console calls the
+                // combined Setup overload out of line (ARTIST 0x82266E08, BrnBehaviourInterpolate.h).
+                mInterpolaterA.Get()->Setup(1.0f,
+                    Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT),
+                    mLooseAttachment.GetBehaviourHelperIndex(), lpBehaviourManager);
 
                 SetCanSwitchToMeNow(false);
                 GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
@@ -305,14 +293,11 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
 
             // The blend BACK: FROM the loose attachment TO the gameplay helper slot
             // (direction console-attested: the loose attachment's helper index is the
-            // FROM helper, the gameplay slot is the TO helper). Same combined-overload shape
-            // fallback as the outward blend above.
-            mInterpolaterB.Get()->SetupDuration(1.0f);
-            mInterpolaterB.Get()->SetupCameraAFromHelper(
-                mLooseAttachment.GetBehaviourHelperIndex(), *lpBehaviourManager);
-            mInterpolaterB.Get()->SetupCameraBFromHelper(
-                Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT), *lpBehaviourManager);
-            mInterpolaterB.Get()->Setup();
+            // FROM helper, the gameplay slot is the TO helper); the same combined Setup overload as
+            // the outward blend above.
+            mInterpolaterB.Get()->Setup(1.0f,
+                mLooseAttachment.GetBehaviourHelperIndex(),
+                Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT), lpBehaviourManager);
         }
         // Hold interpolater A's output until B takes over.
         SetCamera(mInterpolaterA.GetCamera());

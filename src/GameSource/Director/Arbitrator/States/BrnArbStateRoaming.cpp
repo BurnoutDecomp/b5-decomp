@@ -596,10 +596,9 @@ namespace BrnDirector
         {
             for (s32 liEnumIndex = 0; liEnumIndex < 3; ++liEnumIndex)
             {
-                // The console re-asserts this every iteration (EffectTrigger.h:112, the
-                // GetCurrentEffectName tripwire re-emitted inline at 0x82208CD4).
-                CGS_ASSERT_AT(lrSharedInfo.mpEffectInterface->HasCurrentEffectName(), "HasCurrentEffectName()", "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorEffectTrigger.h", 112);
-
+                // The EffectTrigger.h:112 tripwire the console fires every iteration (0x82208CD4, the only assert there) is
+                // the inlined assert of GetCurrentEffectName below (BrnDirectorEffectTrigger.h:123), so no explicit copy is written:
+                //   CGS_ASSERT_AT(mbHasCurrentEffectName, "HasCurrentEffectName()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 112);
                 if (strcmp(lrSharedInfo.mpEffectInterface->GetCurrentEffectName(),
                            KAPC_PAYBACK_EFFECT_NAMES[liEnumIndex]) == 0)
                 {

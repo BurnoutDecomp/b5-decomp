@@ -40,7 +40,6 @@
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorState.h"  // ArbStateSharedInfo
 #include "GameSource/Director/Camera/BrnBehaviourManager.h"             // BehaviourManager / BehaviourHandle
 #include "GameSource/Director/Camera/BrnBehaviourParameterBank.h"       // Camera::BehaviourParameterBank
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"              // [diag] CgsDev::Log::gpDebugPrint
 
 namespace BrnDirector
 {
@@ -54,67 +53,31 @@ namespace BrnDirector
         mbLookbackOverride    = false;
     }
 
-    // @0x82263D50.
-    void SharedCameraContainer::Prepare(ArbStateSharedInfo& lrSharedInfo)
+    // @0x82263D50. DWARF BrnDirectorArbitratorSharedCameraContainer.cpp:45 (the parameter is lSharedInfo; its only
+    // local is lrBehaviourParameterBank, :47).
+    void SharedCameraContainer::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
-        Camera::BehaviourManager* lpBehaviourManager = lrSharedInfo.mpBehaviourManager;
+        const Camera::BehaviourParameterBank& lrBehaviourParameterBank =
+            lSharedInfo.mpBehaviourManager->GetBehaviourParameterBank();
 
         // The in-car bumper cam: allocate (no owning state, args 0/4), then bind its
         // parameter block out of the bank (SetParameters asserts the block's type tag and
         // caches the block pointer + its name word).
-        lpBehaviourManager->NewBehaviour<Camera::BehaviourGameplayBumper>(
+        lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGameplayBumper>(
             mGameplayBumper, NULL, 0, 4);
 
         // The external chase cam: same allocate + parameter bind.
-        lpBehaviourManager->NewBehaviour<Camera::BehaviourGameplayExternal>(
+        lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGameplayExternal>(
             mGameplayExternal, NULL, 0, 4);
 
-        // ⭐⭐ THE TWO SetParameters BINDS -- RESTORED 2026-08-02 (camera parameter-chain wave),
-        // verbatim, after having been gated since this TU was written.
-        //
-        // WHAT THE GATE SAID, AND WHAT ACTUALLY UNBLOCKED IT. The note here read: the bank is
-        // an "OPAQUE embedded sub-object ... all three accessors return REFERENCES to objects
-        // that do not exist here", so a bind could only latch a fabrication. That was true and
-        // it is now fixed at the root: BehaviourParameterBank carries its two gameplay-camera
-        // Parameters blocks and the latched car key as REAL members, pinned off
-        // BehaviourManager == MainDirector + 0x1CB10 (see BrnBehaviourParameterBank.h), and
-        // BehaviourManager::Construct runs the bank's own Construct. So the references below
-        // resolve to the same storage the console's inlined displacements reach.
-        //
-        // ⚠️ AND THE SECOND HALF OF THE GATE WAS THE REAL ONE: a homed bank is NECESSARY BUT
-        // NOT SUFFICIENT, because BehaviourParameterBank::Construct @0x8223DC90 deliberately
-        // leaves both blocks' mbIsValid FALSE (`stb r30(=0), 0xAC(r11)`), and only
-        // Parameters::Set raises it. That is why this wave landed the whole producer chain --
-        // world new-vehicle publish -> BridgeWorldToDirector step 6 ->
-        // MainDirector::ProcessNewVehicleEvents -> Parameters::Set -- rather than just the
-        // layout. Binding without it would hand both cameras a valid POINTER to an INVALID
-        // block, which is exactly the state their Update already handles (it no-ops).
-        const Camera::BehaviourParameterBank& lrBank =            // X360 manager + 0x12530
-            lpBehaviourManager->GetBehaviourParameterBank();
-        mGameplayBumper  .Get()->SetParameters(&lrBank.GetGameplayBumperCameraParamsForCar());
-        mGameplayExternal.Get()->SetParameters(&lrBank.GetGameplayExternalCameraParamsForCar());
-
-        // [diag, one-shot -- NOT console code] the bind is a POINTER bind, so it legitimately
-        // runs BEFORE any car exists and both blocks are still invalid here; the seed
-        // (MainDirector::ProcessNewVehicleEvents) then lands in the SAME storage and the
-        // cameras see it. This line exists so the two halves can be matched up in one log:
-        // pair it with the "[newveh] MainDirector::ProcessNewVehicleEvents: seeded ..." line.
-        // Remove when BehaviourGameplayExternal::Update lands and the camera is the evidence.
-        {
-            static bool sbReported = false;
-            if (!sbReported && (CgsDev::Message::gxMessageFilterFlags & 1) &&
-                CgsDev::Log::gpDebugPrint != 0)
-            {
-                sbReported = true;
-                *CgsDev::Log::gpDebugPrint
-                    << "[newveh] SharedCameraContainer::Prepare: both gameplay cameras bound to"
-                       " the bank (external valid "
-                    << (lrBank.GetGameplayExternalCameraParamsForCar().mbIsValid ? 1 : 0)
-                    << ", bumper valid "
-                    << (lrBank.GetGameplayBumperCameraParamsForCar().mbIsValid ? 1 : 0)
-                    << " at bind time)\n";
-            }
-        }
+        // The two SetParameters binds (see the walk above): BehaviourParameterBank carries the two gameplay-camera
+        // Parameters blocks as real members (BrnBehaviourParameterBank.h, X360 manager + 0x12530), and
+        // BehaviourParameterBank::Construct @0x8223DC90 leaves both blocks' mbIsValid FALSE until Parameters::Set
+        // raises it, so the bind is a POINTER bind that legitimately runs before any car exists. The PC-era
+        // one-shot "[newveh]" log that sat here is not in ARTIST (the console's body is the two binds and the two
+        // SetUpdatesDuringPause calls only).
+        mGameplayBumper  .Get()->SetParameters(&lrBehaviourParameterBank.GetGameplayBumperCameraParamsForCar());
+        mGameplayExternal.Get()->SetParameters(&lrBehaviourParameterBank.GetGameplayExternalCameraParamsForCar());
 
         // Both shared gameplay cameras keep updating while the game is paused (asserts each
         // handle is allocated -- BrnBehaviourManager.h:676).
