@@ -192,9 +192,9 @@ void AchievementManagerBase::OnTakedown()
 //   Dispatch on the won mode type. RACE win, MARKED_MAN car-challenge wins,
 //   STUNT_ATTACK millionaire, and FACE_OFF win-without-takedown-against checks.
 // ----------------------------------------------------------------------------
-void AchievementManagerBase::OnEventWin(GameStateModuleIO::EGameModeType leGameMode)
+void AchievementManagerBase::OnEventWin(GameStateModuleIO::EGameModeType leModeType)
 {
-    switch (leGameMode)
+    switch (leModeType)
     {
     case GameStateModuleIO::E_MODE_OFFLINE_RACE:
         if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_WIN_FIRST_RACE))
@@ -203,8 +203,29 @@ void AchievementManagerBase::OnEventWin(GameStateModuleIO::EGameModeType leGameM
         }
         break;
 
-    case GameStateModuleIO::E_MODE_ROAD_RAGE:
-        // (X360 case 3 falls straight through to the function exit -- no achievement.)
+    case GameStateModuleIO::E_MODE_MARKED_MAN:
+        // X360 case 8: win marked-man with zero takedowns against the player.
+        if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_WIN_MARKED_MAN_NO_TAKEDOWN))
+        {
+            if (mpScoringSystem->GetNumberOfTakedownsAgainst(mpGameStateModule->GetPlayerActiveRaceCarIndex()) == 0)
+            {
+                AchievementEarnt(E_X360_ACHIEVEMENT_WIN_MARKED_MAN_NO_TAKEDOWN);
+            }
+        }
+        break;
+
+    case GameStateModuleIO::E_MODE_STUNT_ATTACK:
+        // X360 case 7: millionaires-club -- player score >= 1,000,000 (online or offline block).
+        if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_MILLIONAIRES_CLUB))
+        {
+            CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 356);
+            CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 357);
+
+            if ((mpGameStateModule->IsOnlineGameMode() ? mpScoringSystem->GetOnlineStuntScorer() : mpScoringSystem->GetStuntScorer())->GetCurrentScore() >= KI_MILLIONAIRE_SCORE)
+            {
+                AchievementEarnt(E_X360_ACHIEVEMENT_MILLIONAIRES_CLUB);
+            }
+        }
         break;
 
     case GameStateModuleIO::E_MODE_BURNING_ROUTE:
@@ -221,31 +242,8 @@ void AchievementManagerBase::OnEventWin(GameStateModuleIO::EGameModeType leGameM
         }
         break;
 
-    case GameStateModuleIO::E_MODE_STUNT_ATTACK:
-        // X360 case 7: millionaires-club -- player score >= 1,000,000 (online or offline block).
-        if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_MILLIONAIRES_CLUB))
-        {
-            CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 356);
-            CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 357);
-
-            const bool lbOnline = mpGameStateModule->IsOnlineGameMode();
-            if (mpScoringSystem->GetPlayerScore(lbOnline) >= KI_MILLIONAIRE_SCORE)
-            {
-                AchievementEarnt(E_X360_ACHIEVEMENT_MILLIONAIRES_CLUB);
-            }
-        }
-        break;
-
-    case GameStateModuleIO::E_MODE_MARKED_MAN:
-        // X360 case 8: win marked-man with zero takedowns against the player.
-        if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_WIN_MARKED_MAN_NO_TAKEDOWN))
-        {
-            const EActiveRaceCarIndex lePlayerCar = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-            if (mpScoringSystem->GetNumberOfTakedownsAgainst(lePlayerCar) == 0)
-            {
-                AchievementEarnt(E_X360_ACHIEVEMENT_WIN_MARKED_MAN_NO_TAKEDOWN);
-            }
-        }
+    case GameStateModuleIO::E_MODE_ROAD_RAGE:
+        // (X360 case 3 falls straight through to the function exit -- no achievement.)
         break;
 
     default:

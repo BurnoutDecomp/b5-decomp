@@ -160,18 +160,9 @@ bool DeveloperChallengeManager::CheckCarID(CgsID lCarId, CgsID lTargetCarId)
         }
 
         const BrnResource::VehicleList* lpVehicleList = mpGameStateModule->GetVehicleList();
-        const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lCurrentId);
-        // asm 0x8237F820: a negative index sets the entry null and shares the SAME null-entry
-        // assert path as GetVehicleData()==null (no early-return-false before the assert).
-        const BrnResource::VehicleListEntry* lpVehicleListEntry;
-        if (liVehicleIndex >= 0)
-        {
-            lpVehicleListEntry = lpVehicleList->GetVehicleData(liVehicleIndex);
-        }
-        else
-        {
-            lpVehicleListEntry = 0;
-        }
+        // The CgsID overload of GetVehicleData is header-inline (VehicleList.h:109): a negative index
+        // gives NULL and shares the SAME null-entry assert path as a missing entry (asm 0x8237F820).
+        const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(lCurrentId);
         CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 726);
 
         // Walk up to the parent car (0 == no parent -> chain ends).

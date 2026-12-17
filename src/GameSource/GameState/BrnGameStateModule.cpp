@@ -1629,33 +1629,25 @@ void GameStateModule::ApplyCarStats(CgsID lCarModelId, GameStateModuleIO::GameAc
 // --------------------------------------------------------------------------------------------
 CgsID GameStateModule::GetOriginalCarId(CgsID lCarId)
 {
-    const BrnResource::VehicleList* lpVehicleList = mpVehicleList;
+    // The CgsID overload of GetVehicleData is header-inline (VehicleList.h:109): GetVehicleIndex
+    // 0x822188C8, then GetVehicleData 0x822187E0 when the index is not negative, else NULL. The console
+    // re-reads mpVehicleList (+0x456E8) for every lookup (lwz 0(r30) at 0x82375900 / 0x82375948 /
+    // 0x8237598C), asserts only the first lookup (0x823758F4..0x82375944, line 0x15A9) and dereferences
+    // the entries without a null test (ld 8(r3) at 0x82375974 / 0x823759B8).
+    CGS_ASSERT_AT(mpVehicleList->GetVehicleData(lCarId) != 0, "NULL != mpVehicleList->GetVehicleData(lCarId)", KAC_GSM_FILE, 5545);
 
-    {
-        const s32 liIndex = lpVehicleList->GetVehicleIndex(lCarId);
-        if (liIndex < 0 || lpVehicleList->GetVehicleData(liIndex) == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("NULL != mpVehicleList->GetVehicleData(lCarId)", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 5545));
-            CgsDev::Assert::EndAssert();
-            return lCarId;   // the X360 falls through into a null deref; bail instead of faulting
-        }
-    }
-
-    const s32 liCarIndex = lpVehicleList->GetVehicleIndex(lCarId);
-    const BrnResource::VehicleListEntry* lpCarEntry =
-        (liCarIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liCarIndex);
-    const CgsID lParentId = lpCarEntry->GetParentId();
-    if (lParentId == 0)
+    CgsID lParentCarId = mpVehicleList->GetVehicleData(lCarId)->GetParentId();
+    if (lParentCarId == 0)
     {
         return lCarId;
     }
 
-    const s32 liParentIndex = lpVehicleList->GetVehicleIndex(lParentId);
-    const BrnResource::VehicleListEntry* lpParentEntry =
-        (liParentIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liParentIndex);
-    const CgsID lGrandParentId = (lpParentEntry != 0) ? lpParentEntry->GetParentId() : 0;
-    return (lGrandParentId != 0) ? lGrandParentId : lParentId;
+    CgsID lParentOfParentCarId = mpVehicleList->GetVehicleData(lParentCarId)->GetParentId();
+    if (lParentOfParentCarId != 0)
+    {
+        return lParentOfParentCarId;
+    }
+    return lParentCarId;
 }
 
 // --------------------------------------------------------------------------------------------
@@ -3282,26 +3274,17 @@ void GameStateModule::ProcessTakedownEvents(
         }
 
         // ---- BOTH ARMS: the "you were taken down" Marked Man tip -----------------------------
-        // 0x82390004..0x823900C0. gsm+0xB630 (46640) is the training manager: +0 meTrainingState
-        // (== INACTIVE), +0x14 mbInPictureParadise, +8 mpProgressionManager (+0x170 == Profile,
-        // asserted "lpProfile" at BrnTrainingManager.cpp:382), +0x18 mfLastMessageFinishedTime;
-        // Profile+0x6C is mfInCarTimePlayed. The whole gauntlet is the inlined tip-request guard
-        // the tree already names on TrainingManager (IsTipPending / IsInPictureParadise /
-        // GetProfile / GetTimeSinceLastTip / RequestTip -- the BrnDriveThruManager.cpp idiom).
+        // 0x82390004..0x823900C0. TrainingManager::RequestTraining(56), which the console's unity
+        // inlines with the tip type folded: gsm+0xB630 (46640) is the training manager (+0
+        // meTrainingState == INACTIVE, +0x14 mbInPictureParadise, +8 mpProgressionManager -> +0x170
+        // Profile asserted "lpProfile" at BrnTrainingManager.cpp:382, +0x18 mfLastMessageFinishedTime;
+        // IsTipAllowedInGameMode, HasPlayerSeenTrainingType, 5.0f at 0x823900AC).
         if (static_cast<s32>(lrEvent.meVictimIndex) == static_cast<s32>(GetPlayerActiveRaceCarIndex()) &&
-            GetCurrentGameModeType() == GameStateModuleIO::E_MODE_MARKED_MAN &&
-            !mTrainingManager.IsTipPending() &&
-            !mTrainingManager.IsInPictureParadise() &&
-            mTrainingManager.IsTipAllowedInGameMode(BrnProgression::E_TRAINING_TYPE_TAKEN_DOWN_IN_MARKED_MAN))
+            GetCurrentGameModeType() == GameStateModuleIO::E_MODE_MARKED_MAN)
         {
-            BrnProgression::Profile* lpProfile = mTrainingManager.GetProfile();
-            CGS_ASSERT_AT(lpProfile != 0, "lpProfile", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/TrainingManager/BrnTrainingManager.cpp", 382);   // BrnTrainingManager.cpp:382
-            if (lpProfile != 0 &&
-                !lpProfile->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_TAKEN_DOWN_IN_MARKED_MAN) &&
-                mTrainingManager.GetTimeSinceLastTip() >= 5.0f)   // fcmpu/blt @0x823900AC
-            {
-                mTrainingManager.RequestTip(BrnProgression::E_TRAINING_TYPE_TAKEN_DOWN_IN_MARKED_MAN);
-            }
+            // The tip request's own `lpProfile` assert -- CGS_ASSERT_AT(lpProfile, "lpProfile", ..., 382);
+            // (BrnTrainingManager.cpp:382, ARTIST 0x8239006C) -- is emitted by RequestTraining's inline expansion.
+            mTrainingManager.RequestTraining(BrnProgression::E_TRAINING_TYPE_TAKEN_DOWN_IN_MARKED_MAN);
         }
     }
 }

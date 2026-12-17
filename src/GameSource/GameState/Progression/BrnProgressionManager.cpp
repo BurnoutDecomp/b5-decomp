@@ -3792,17 +3792,6 @@ namespace
     // unconditional here).
     const s32 KI_TROPHY_TYPE_MEDAL_TOTAL = 22;
 
-    // The per-mode legs FixGameModeRanks fixes up, in the console's own order
-    // (@0x82395CEC mode 0, @0x82395D6C mode 3, then the two INLINED legs for 7 and 8 --
-    // see the banner on the body).
-    const GsmIO::EGameModeType KAE_DIFFICULTY_SCALED_MODES[4] =
-    {
-        GsmIO::E_MODE_OFFLINE_RACE,   // 0 -> maiRankWinsPerOfflineGameMode[0], rank record +0x60
-        GsmIO::E_MODE_ROAD_RAGE,      // 3 -> [3],                              rank record +0x62
-        GsmIO::E_MODE_STUNT_ATTACK,   // 7 -> [7],                              rank record +0x61
-        GsmIO::E_MODE_MARKED_MAN      // 8 -> [8],                              rank record +0x63
-    };
-
     // One-shot park reporter (campaign house rule: a park must be visible, not silent).
 
 
@@ -4005,24 +3994,50 @@ void ProgressionManager::UnlockDefaultPlayerCars()
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::FixGameModeRanks()
 {
-    s8 lai8ModeRanks[4] = { 0, 0, 0, 0 };
-
-    for (s32 liLeg = 0; liLeg < 4; ++liLeg)
+    // The four legs are written out in the console's order (0x82395CEC mode 0, 0x82395D6C mode 3,
+    // 0x82395DD0 mode 7, 0x82395EE4 mode 8). The rank read (lbz 0x1E0 -> addi -2) lands in one
+    // register that lives across the threshold read's asserts (r31 at 0x82395D00..0x82395D54), so each
+    // leg holds its mode rank and the target rank once.
+    // DecFIGS has no locals for this function (BrnProgressionManager.cpp:1784 is an empty hint stub and
+    // the BrnGameStateUnity compile unit has no entry), so the two names are placeholders. Measured
+    // alternatives: a loop over a mode table 3.4 (not unrolled; legs 3/4 open-code
+    // GetProgressionRankForGameMode while legs 1/2 call it, so there were four call sites), no locals
+    // 75.4 (the rank byte is read before the call), function-scope locals 99.0.
     {
-        const GsmIO::EGameModeType leGameModeType = KAE_DIFFICULTY_SCALED_MODES[liLeg];
-
-        const s8  li8ModeRank   = GetProgressionRankForGameMode(leGameModeType);
-        const s32 liTargetRank  = static_cast<s32>(mProfile.GetCurrentProgressionRank()) - 2;
-
-        lai8ModeRanks[liLeg] = li8ModeRank;
-
-        if (static_cast<s32>(li8ModeRank) < liTargetRank)
+        const s8 li8ModeRank = GetProgressionRankForGameMode(GsmIO::E_MODE_OFFLINE_RACE);
+        const s32 liTargetRank = static_cast<s32>(mProfile.GetCurrentProgressionRank()) - 2;
+        if (li8ModeRank < liTargetRank)
         {
-            mProfile.SetNumRankWinsForGameMode(GetRankThresholdForEvent(liTargetRank, leGameModeType),
-                                               leGameModeType);
+            mProfile.SetNumRankWinsForGameMode(GetRankThresholdForEvent(liTargetRank, GsmIO::E_MODE_OFFLINE_RACE), GsmIO::E_MODE_OFFLINE_RACE);
         }
     }
 
+    {
+        const s8 li8ModeRank = GetProgressionRankForGameMode(GsmIO::E_MODE_ROAD_RAGE);
+        const s32 liTargetRank = static_cast<s32>(mProfile.GetCurrentProgressionRank()) - 2;
+        if (li8ModeRank < liTargetRank)
+        {
+            mProfile.SetNumRankWinsForGameMode(GetRankThresholdForEvent(liTargetRank, GsmIO::E_MODE_ROAD_RAGE), GsmIO::E_MODE_ROAD_RAGE);
+        }
+    }
+
+    {
+        const s8 li8ModeRank = GetProgressionRankForGameMode(GsmIO::E_MODE_STUNT_ATTACK);
+        const s32 liTargetRank = static_cast<s32>(mProfile.GetCurrentProgressionRank()) - 2;
+        if (li8ModeRank < liTargetRank)
+        {
+            mProfile.SetNumRankWinsForGameMode(GetRankThresholdForEvent(liTargetRank, GsmIO::E_MODE_STUNT_ATTACK), GsmIO::E_MODE_STUNT_ATTACK);
+        }
+    }
+
+    {
+        const s8 li8ModeRank = GetProgressionRankForGameMode(GsmIO::E_MODE_MARKED_MAN);
+        const s32 liTargetRank = static_cast<s32>(mProfile.GetCurrentProgressionRank()) - 2;
+        if (li8ModeRank < liTargetRank)
+        {
+            mProfile.SetNumRankWinsForGameMode(GetRankThresholdForEvent(liTargetRank, GsmIO::E_MODE_MARKED_MAN), GsmIO::E_MODE_MARKED_MAN);
+        }
+    }
 }
 
 // --------------------------------------------------------------------------------------------

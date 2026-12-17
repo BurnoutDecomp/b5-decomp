@@ -104,17 +104,6 @@ enum EGameAction
     KI_ACTION_SET_PLAYER_CAR_DRIVER   = 7,    // size 48 (0x30)
 };
 
-// X360 BrnProgression training-type ids passed to IsTipAllowedInGameMode / HasPlayerSeenTrainingType
-// (the `li r4,<n>` immediates). Cast to ETrainingType at the call (the enum's concrete enumerator
-// names are not in this TU's exports; the numeric ids are X360-attested).
-static const s32 KI_TRAIN_JUNKYARD   = 4;
-static const s32 KI_TRAIN_GAS        = 10;
-static const s32 KI_TRAIN_CAR_PARK   = 34;  // 0x22
-static const s32 KI_TRAIN_PAINT      = 46;  // 0x2E
-// [drive-thru wave 2026-08-27] PlayAutoRepairTraining's two ids (`li r4,0x37` / `li r4,0xB`).
-static const s32 KI_TRAIN_AUTO_REPAIR = 55; // 0x37
-static const s32 KI_TRAIN_BODY_SHOP   = 11; // 0x0B
-
 // Reinterpret the forward-declared queue handle the callers hold (an GameStateModuleIO::GameActionQueue*,
 // X360 == OutputBuffer this+4) to the real CgsModule::VariableEventQueue<13312,16>. (Established
 // precedent: BrnTriggerQueryManager.cpp.)
@@ -200,27 +189,6 @@ static void PostShopAction(GameActionQueueImpl* lpQueue, const BrnTrigger::BoxRe
     }
 
     lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacPayload), liActionType, 144);
-}
-
-// The shop-tip guard the X360 inlines before each training tip: the manager's pending-tip slot is
-// empty, the tip is allowed in this game mode, the player hasn't already seen it, and >=5s have
-// elapsed since the last region change. Reconstructed as a helper; per-call training-type id passed.
-// FLAG: TrainingManager pending-slot/profile accessors are recovered from the asm offsets, not the
-// exports (see `shared_header_grows`).
-static void TryPlayTrainingTip(TrainingManager* lpTrainingManager, s32 liTrainingTypeId)
-{
-    const BrnProgression::ETrainingType leType =
-        static_cast<BrnProgression::ETrainingType>(liTrainingTypeId);
-    if (lpTrainingManager->IsTipPending())
-        return;
-    if (!lpTrainingManager->IsTipAllowedInGameMode(leType))
-        return;
-    BrnProgression::Profile* lpProfile = lpTrainingManager->GetProfile();
-    if (lpProfile->HasPlayerSeenTrainingType(leType))
-        return;
-    if (lpTrainingManager->GetTimeSinceLastTip() < 5.0f)
-        return;
-    lpTrainingManager->RequestTip(leType);
 }
 
 // ----------------------------------------------------------------------------
@@ -390,18 +358,6 @@ bool DriveThruManager::Prepare(const BrnTrigger::TriggerData* lpTriggerData,
 
     // The X360 then emits a "Num drive thrus = <n>" debug print gated on the message filter;
     // omitted (pure logging, no game-state effect).
-
-    // [DIAG] NOT IN THE X360 BINARY. One-shot dump of every GAS STATION region's world position,
-    // so a test run can be teleported onto a pump (flow_run.ps1 -Teleport "x,y,z,heading") instead
-    // of being driven across Paradise City hoping to find one. Env-gated; delete with the rest of
-    // the bring-up diagnostics.
-    // ⭐ [gas-station wave 2026-08-28] WIDENED, and the widening is the point. The dump used to
-    // filter to GAS_STATION/BODY_SHOP and print the POSITION ONLY. That is precisely the shape that
-    // cannot answer the question a drive-thru investigation actually asks -- "is the car inside this
-    // box" -- and it hid the junkyard, which is the region that turned out to be firing wrongly
-    // (see the authored-extent banner in BrnTriggerQueryManager.cpp). Every drive-thru type is
-    // dumped now, with its authored box DIMENSIONS next to its centre, so a log alone is enough to
-    // decide inside/outside for any recorded car position.
 
     mRepairedCarID = static_cast<CgsID>(-1);   // *(this+2360)
     mbIsClosed     = false;                     // *(this+2336)
@@ -612,7 +568,7 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
         {
             // Hand the cached junkyard id to the car-select junkyard flow.
             mpCarSelectManager->EnterJunkyard(lpActionQueue, mIdCache);
-            TryPlayTrainingTip(mpTrainingManager, KI_TRAIN_JUNKYARD);
+            mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_ENTERS_JUNKYARD);
             *lpbIsInJunkyard = true;
             break;
         }
@@ -620,18 +576,9 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
         {
             PostShopAction(lpQueue, mBoxRegionCache, KI_ACTION_GAS_STATION_DRIVE_THRU, lbIsOnline,
                            0u, 0, 0);   // action 100 carries no scalars past the offline flag
-            // [DIAG] NOT IN THE X360 BINARY. The PRODUCER rung: game action 100 is now on the
-            // queue. Its consumer is RaceCarEntityModule::HandleGameActions @0x8230BE08, which
-            // calls the boost strategy's vtable slot 46 (OnDriveThru -> UpdateMaxBoost(true)).
-            // Separate from the ENTER rung, so a posted-but-unconsumed action is distinguishable
-            // from a region that never fired.
-            if (CgsDev::Log::gpDebugPrint != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "[drivethru] POST gas action=100\n";
-            }
             if (!lbIsOnline)
                 SetPlayerCarDriver(lpActionQueue, lpTimerRequestInterface, &mBoxRegionCache, false, 0.0f);
-            TryPlayTrainingTip(mpTrainingManager, KI_TRAIN_GAS);
+            mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_GAS_STATION);
             break;
         }
         case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:   // case 2 (auto-repair)
@@ -654,15 +601,6 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
                     (lpPlayerState != 0) ? static_cast<u32>(lpPlayerState->mEntityId) : 0u;
                 PostShopAction(lpQueue, mBoxRegionCache, KI_ACTION_BODY_SHOP_DRIVE_THRU, lbIsOnline,
                                luPlayerEntityId, 0, 0);
-                // [DIAG] NOT IN THE X360 BINARY. Producer rung for the repair half; the entity id
-                // is printed because a zero here is the difference between "repair did nothing"
-                // and "repair reset the wrong car".
-                if (CgsDev::Log::gpDebugPrint != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "[drivethru] POST bodyshop action=97 entityId=" << luPlayerEntityId << "\n";
-                }
-
                 mpProgressionManager->GetAchievementManager()->OnBodyShop(mpModeManager->GetCurrentGameModeType());
                 mpModeManager->GetScoringSystem()->ResetRoadRageCrashesForPlayer();
 
@@ -708,15 +646,6 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
                 PostShopAction(lpQueue, mBoxRegionCache, KI_ACTION_PAINT_SHOP_DRIVE_THRU, lbIsOnline,
                                0u, liColourIndex, liPaletteIndex);
 
-                // [diag] the gas / body-shop arms' POST witness, for the paint arm (not in the X360
-                // binary): the palette read above is what used to assert + fault here.
-                if (CgsDev::Log::gpDebugPrint != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "[drivethru] POST paint action=98 colour=" << liColourIndex
-                        << " palette=" << liPaletteIndex << " (palette colours " << luNumColours << ")\n";
-                }
-
                 lpCarData->SetColourIndex(liColourIndex);
                 lpCarData->SetPaletteIndex(liPaletteIndex);
 
@@ -726,13 +655,13 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
                 if (!lbIsOnline)
                     SetPlayerCarDriver(lpActionQueue, lpTimerRequestInterface, &mBoxRegionCache, false, 0.0f);
 
-                TryPlayTrainingTip(mpTrainingManager, KI_TRAIN_PAINT);
+                mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_PAINT_SHOP);
             }
             break;
         }
         case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:    // case 4
         {
-            TryPlayTrainingTip(mpTrainingManager, KI_TRAIN_CAR_PARK);
+            mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_FINDS_CAR_PARK);
             break;
         }
         default:
@@ -794,40 +723,14 @@ void DriveThruManager::Update(GameStateModuleIO::GameActionQueue*  lpActionQueue
     //     v46 = !(v44 || v45)
     // The `mi8Gear != 0` term was DROPPED by the previous reconstruction; it is restored here.
     // (element +1908/+1914 == RaceCarState mi8Gear @1092 / mbCrashing @1098, BrnVehicleEvents.h.)
-    const bool lbPlayerCrashing = lpRcOutputInterface->IsPlayerCarCrashing();
-    const bool lbPlayerInGear   = (lpRcOutputInterface->GetPlayerGear() != 0);
-    const bool lbCanUseBase     = (!lbIsShowtiming) && (!lbPlayerCrashing) && lbPlayerInGear;
-    mbPlayerCanUseDriveThrus = lbCanUseBase;                          // *(this+2378)
+    // 0x8239EF84..0x8239EFEC: IsPlayerCarCrashing (+0x77A), then the in-gear byte (+0x774, `extsb ; cntlzw`)
+    // == IsPlayerInReverseGear() (header inline, DWARF call list), then the plain showtiming flag ANDed in.
+    mbPlayerCanUseDriveThrus = !lpRcOutputInterface->IsPlayerCarCrashing() &&
+                               !lpRcOutputInterface->IsPlayerInReverseGear() &&
+                               !lbIsShowtiming;                       // *(this+2378)
     mbPlayerCanUseJunkyards =                                         // *(this+2379)
-        lbCanUseBase && lbIsFreeburn && (!lbIsShowtiming) && (!lbInviteInProgress) &&
+        mbPlayerCanUseDriveThrus && lbIsFreeburn && (!lbIsShowtiming) && (!lbInviteInProgress) &&
         ((!lbIsAnythingPaused) || (!lbIsOnline));
-
-    // [DIAG] NOT IN THE X360 BINARY. The GATE rung, printed only when the gate is CLOSED and only
-    // on transitions, so it is silent in the normal case. Each term is reported separately: a
-    // closed gate and a missed trigger volume are indistinguishable from the outside, and this
-    // rung answers only "was the player allowed to use a drive-thru at all"
-    // [[diagnostics-that-lie]]. Delete with the rest of the bring-up diagnostics.
-    // ⚠️ [gas-station wave 2026-08-28] IT NOW REPORTS BOTH EDGES, and the missing one was a
-    // diagnostic that lies by omission. This rung only ever printed the transition TO closed, so a
-    // log carrying exactly one "GATE CLOSED ... gear=0" line is EQUALLY consistent with "the gate
-    // shut at boot and re-opened a second later" (harmless, the normal case) and with "the gate
-    // shut at boot and stayed shut for the whole run" (the feature is dead). Both were observed on
-    // 2026-08-28 -- runs gas_r1_probe and gas_r2_pump each printed that one line, and in BOTH the
-    // gate never re-opened because the player's engine was never started -- and the single line
-    // could not tell them apart [[diagnostics-that-lie]]. The OPEN edge costs one line per run.
-    {
-        static bool sbLastCanUse = true;
-        if (mbPlayerCanUseDriveThrus != sbLastCanUse && CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[drivethru] GATE " << (mbPlayerCanUseDriveThrus ? "OPEN" : "CLOSED")
-                << ": showtiming=" << (lbIsShowtiming ? 1 : 0)
-                << " crashing=" << (lbPlayerCrashing ? 1 : 0)
-                << " gear=" << static_cast<s32>(lpRcOutputInterface->GetPlayerGear())
-                << " junkyards=" << (mbPlayerCanUseJunkyards ? 1 : 0) << "\n";
-        }
-        sbLastCanUse = mbPlayerCanUseDriveThrus;
-    }
 
     // ---- run any cached drive-thru ----------------------------------------
     if (meDriveThruCache != BrnTrigger::GenericRegion::E_TYPE_COUNT)  // *(this+2324) != 32
@@ -923,9 +826,9 @@ void DriveThruManager::Update(GameStateModuleIO::GameActionQueue*  lpActionQueue
 
         switch (meDiscoveredDriveThruType)
         {
-            case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION: TryPlayTrainingTip(mpTrainingManager, KI_TRAIN_GAS); break;
+            case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION: mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_GAS_STATION); break;
             case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:   PlayAutoRepairTraining(lpRcOutputInterface, lpVehicleList); break;
-            case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:  TryPlayTrainingTip(mpTrainingManager, KI_TRAIN_PAINT); break;
+            case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:  mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_PAINT_SHOP); break;
             default: break;
         }
 
@@ -1047,8 +950,8 @@ void DriveThruManager::SetPlayerCarDriver(GameStateModuleIO::GameActionQueue* lp
 // It requests at most two training tips and has no other effect:
 //   * tip 55, only when the player's car currently carries damage AND the car's livery type is 0;
 //   * tip 11, unconditionally.
-// Both go through the same four-part guard the rest of this TU already funnels through
-// TryPlayTrainingTip (not pending / allowed in this mode / not already seen / >= 5 s settle).
+// Both go through TrainingManager::RequestTraining, which the console's unity inlines here with the
+// constant tip type folded (0x82378950 IsTipAllowedInGameMode, 0x82378990 HasPlayerSeenTrainingType, 0x823789AC 5.0f).
 // ============================================================================
 void DriveThruManager::PlayAutoRepairTraining(
         const RCEntityActiveRaceCarOutputInterface* lpRcOutputInterface,
@@ -1059,9 +962,9 @@ void DriveThruManager::PlayAutoRepairTraining(
     const ::EActiveRaceCarIndex leCarIndex = lpRcOutputInterface->GetPlayerActiveRaceCarIndex();
     const CgsID lPlayerCarID = lpRcOutputInterface->GetCarModelId(leCarIndex);
 
-    const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lPlayerCarID);
-    const BrnResource::VehicleListEntry* lpVehicleData =
-        (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
+    // The CgsID overload (VehicleList.h:109, header-inline: GetVehicleIndex 0x822188C8, then GetVehicleData
+    // 0x822187E0 for a non-negative index, else NULL: 0x823788AC..0x823788B8, 0x82378A64).
+    const BrnResource::VehicleListEntry* lpVehicleData = lpVehicleList->GetVehicleData(lPlayerCarID);
     if (lpVehicleData == 0)
     {
         CgsDev::Assert::BeginAssert();
@@ -1079,10 +982,10 @@ void DriveThruManager::PlayAutoRepairTraining(
     if (lpProfile->GetPlayerBaseDeformAmount(lPlayerCarID) > 0.0f &&
         lpVehicleData->GetLiveryType() == 0)
     {
-        TryPlayTrainingTip(mpTrainingManager, KI_TRAIN_AUTO_REPAIR);
+        mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_2ND_WRECK_THROUGH_AUTOREPAIR);
     }
 
-    TryPlayTrainingTip(mpTrainingManager, KI_TRAIN_BODY_SHOP);
+    mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_BODY_SHOP);
 }
 
 // ============================================================================
