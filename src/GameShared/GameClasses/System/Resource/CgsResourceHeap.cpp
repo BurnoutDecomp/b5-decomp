@@ -54,9 +54,23 @@ namespace CgsResource
     // Reset to an unprepared, empty state (the X360 Construct Init's both index-lists).
     void Heap::Construct()
     {
+        // ARTIST inlines this into Pool::Construct's three-heap loop (0x828ED0AC..0x828ED10C): every field of the
+        // 0x40-byte heap is stored, the two lists' head/tail slots as 0xFFFF.
         mUnusedNodes.Init(0, 0);
         mUsedNodes.Init(0, 0);
+        mpNodes = 0;
         mbPrepared = false;
+        miNumNodes = 0;
+        mpcDebugName = 0;
+        muTotalSize = 0;
+        mbTracingEnabled = false;
+        miAllocationNumber = 0;
+        mbUpdated = false;
+        muAmountFree = 0;
+        muLargestFree = 0;
+        mbNeedToRecalcLargestFree = false;
+        muHeapAlignment = 0;
+        mpcAddress = 0;
     }
 
 

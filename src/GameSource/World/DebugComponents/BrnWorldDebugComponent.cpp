@@ -12,16 +12,21 @@
 
 namespace BrnWorld
 {
+// DWARF cpp:31-41: the class-static constants, emitted by ARTIST in this order at 0x820CA5D8..0x820CA5F8.
+const f32 WorldDebugComponent::KF_MPS_TO_MPH = 2.2369363f;   // object 0x820CA5D8 (0x400F29F7)
+const f32 WorldDebugComponent::KF_MPH_TO_MPS = 0.44703999f;   // object 0x820CA5DC (FireGun 0x827B1C34)
+
+const f32 WorldDebugComponent::KF_TEXT_POSITION_SCREEN_X = 30.0f;   // object 0x820CA5E0
+const f32 WorldDebugComponent::KF_TEXT_POSITION_SCREEN_Y = 30.0f;   // object 0x820CA5E4
+const f32 WorldDebugComponent::KF_TEXT_HEIGHT = 10.0f;   // object 0x820CA5E8
+const f32 WorldDebugComponent::KF_TEXT_LINE_HEIGHT = 20.0f;   // object 0x820CA5EC
+
+const f32 WorldDebugComponent::KF_VELOCITY_MIN = 0.0f;   // object 0x820CA5F0
+const f32 WorldDebugComponent::KF_VELOCITY_MAX = 500.0f;   // object 0x820CA5F4
+const f32 WorldDebugComponent::KF_VELOCITY_STEP = 10.0f;   // object 0x820CA5F8
+
 namespace
 {
-    const f32 KF_MPH_TO_MPS = 0.44703999f;
-    const f32 KF_TEXT_POSITION_SCREEN_X = 30.0f;
-    const f32 KF_TEXT_POSITION_SCREEN_Y = 30.0f;
-    const f32 KF_TEXT_HEIGHT = 10.0f;
-    const f32 KF_TEXT_LINE_HEIGHT = 20.0f;
-    const f32 KF_VELOCITY_MIN = 0.0f;
-    const f32 KF_VELOCITY_MAX = 500.0f;
-    const f32 KF_VELOCITY_STEP = 10.0f;
     // KU_WHITE retired (no DWARF name): its 2 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
     const char KAC_INACTIVE_TEXT[2][255] =
@@ -184,16 +189,21 @@ void WorldDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
 // @0x827B18C0.
 void WorldDebugComponent::DrawVehicleGun(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    const Vector3 lStep = mVehicleDirection * (mfVehicleVelocity / 100.0f);
-    for (u32 luIndex = 0; luIndex <= 10; ++luIndex)
+    // ARTIST 0x827B1968..0x827B1998 / 0x827B1A58..0x827B1A7C: splat(velocity) * direction, then the
+    // SDK Vector3 / float reciprocal (vrefp + two Newton steps), i.e. (direction * velocity) / n.
+    u32 luCount;
+    Vector3 lCirclePosition;
+    const Vector3 lCirclePositionIncremement = mVehicleDirection * mfVehicleVelocity / 100.0f;
+    f32 lCircleRadius;
+    for (luCount = 0; luCount <= 10; ++luCount)
     {
-        const Vector3 lCentre = mVehiclePosition + lStep * static_cast<f32>(luIndex);
-        const f32 lfRadius = 0.1f - static_cast<f32>(luIndex) * 0.0080000004f;
-        lpDisplay->DrawHollowSphere(lCentre, lfRadius, rw::RGBA(255, 255, 255, 255));
+        lCirclePosition = mVehiclePosition + lCirclePositionIncremement * static_cast<f32>(luCount);
+        lCircleRadius = 0.1f - static_cast<f32>(luCount) * 0.0080000004f;   // 0.1f 0x82004014, 0.008f 0x82057448
+        lpDisplay->DrawHollowSphere(lCirclePosition, lCircleRadius, rw::RGBA(255, 255, 255, 255));
     }
 
-    const Vector3 lEnd = mVehiclePosition + mVehicleDirection * (mfVehicleVelocity / 10.0f);
-    lpDisplay->DrawLine(mVehiclePosition, lEnd, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawLine(mVehiclePosition, mVehiclePosition + mVehicleDirection * mfVehicleVelocity / 10.0f,   // 10.0f 0x82004A20
+                        rw::RGBA(255, 255, 255, 255));
 }
 
 void WorldDebugComponent::DrawTarget(CgsDev::Debug3DImmediateRender* lpDisplay) const
@@ -206,12 +216,13 @@ void WorldDebugComponent::DrawTarget(CgsDev::Debug3DImmediateRender* lpDisplay) 
 // @0x827B1AA8.
 void WorldDebugComponent::DrawInactiveMessage(CgsDev::Debug2DImmediateRender* lpDisplay) const
 {
-    f32 lfY = KF_TEXT_POSITION_SCREEN_Y;
-    for (u32 luLine = 0; luLine < 2; ++luLine)
+    u8  luCount;
+    f32 lfScreenY = KF_TEXT_POSITION_SCREEN_Y;
+    for (luCount = 0; luCount < 2; ++luCount)
     {
-        lpDisplay->DrawText(KAC_INACTIVE_TEXT[luLine], KF_TEXT_POSITION_SCREEN_X,
-                            lfY, KF_TEXT_HEIGHT, rw::RGBA(255, 255, 255, 255));
-        lfY += KF_TEXT_LINE_HEIGHT;
+        lpDisplay->DrawText(KAC_INACTIVE_TEXT[luCount], KF_TEXT_POSITION_SCREEN_X,
+                            lfScreenY, KF_TEXT_HEIGHT, rw::RGBA(255, 255, 255, 255));
+        lfScreenY += KF_TEXT_LINE_HEIGHT;
     }
 }
 
@@ -219,12 +230,15 @@ void WorldDebugComponent::DrawInactiveMessage(CgsDev::Debug2DImmediateRender* lp
 void WorldDebugComponent::DrawActiveMessage(CgsDev::Debug2DImmediateRender* lpDisplay) const
 {
     CgsCore::SPrintf(KAC_ACTIVE_TEXT[3], 255, "Velocity: %.1f", mfVehicleVelocity);
-    f32 lfY = 70.0f;
-    for (u32 luLine = 0; luLine < 5; ++luLine)
+    // DWARF :381-382 locals; ARTIST pools the text constants as literals (30.0f 0x820CA5E4,
+    // 10.0f 0x82004A20, 20.0f 0x820CA5A8, 70.0f 0x820051BC) instead of reading the KF_ objects.
+    u8  luCount;
+    f32 lfScreenY = 70.0f;
+    for (luCount = 0; luCount < 5; ++luCount)
     {
-        lpDisplay->DrawText(KAC_ACTIVE_TEXT[luLine], KF_TEXT_POSITION_SCREEN_X,
-                            lfY, KF_TEXT_HEIGHT, rw::RGBA(255, 255, 255, 255));
-        lfY += KF_TEXT_LINE_HEIGHT;
+        lpDisplay->DrawText(KAC_ACTIVE_TEXT[luCount], KF_TEXT_POSITION_SCREEN_X,
+                            lfScreenY, KF_TEXT_HEIGHT, rw::RGBA(255, 255, 255, 255));
+        lfScreenY += KF_TEXT_LINE_HEIGHT;
     }
 }
 
@@ -235,8 +249,8 @@ void WorldDebugComponent::PrimeGun()
     // loads both rows before updating the two vehicle vectors.
     rw::math::vpu::Matrix44Affine lCameraToWorldTransform;
     lCameraToWorldTransform = mpWorldModule->mLastCameraInput.GetTransform();
-    mVehiclePosition = lCameraToWorldTransform.Pos();
     mVehicleDirection = lCameraToWorldTransform.At();
+    mVehiclePosition = lCameraToWorldTransform.Pos();
 }
 
 void WorldDebugComponent::UnPrimeGun()

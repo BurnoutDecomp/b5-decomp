@@ -258,43 +258,30 @@ namespace CgsResource
     // Construct thus arms the pool to its "released" baseline (the matching Prepare flips
     // releaseStage back to START); reproduced below. mResource/mDescriptor/mHashTable are built by
     // InitPool (the X360 Construct only zeroes them, which static-init already guarantees).
+    // ARTIST 0x828ED058 (188 bytes) stores only: mbIsValid +0xE4, mpResourceEntries +0xE8, mpHash +0xF8, mpTracker +0xFC,
+    // mpnBatchIndices +0x100, muMaxResources/muNumFreeResources +0x104/+0x106, miRefCountThreshold +0x108, miId +0x10C (-1),
+    // macName[0] +0x110, mePrepareStage +0x130, meReleaseStage +0x134 (1), miBankId +0x1A0 (-1) and
+    // mbAllowDefragmentation +0x1C4, after (here: around) the three-heap loop. The status/refcount/import-count
+    // arrays, the dependency table, the hash entries, the defrag stage and the relocation state are not touched.
     void Pool::Construct()
     {
-        for (s32 li = 0; li < 3; ++li)
-            maHeaps[li].Construct();
-
-        mbIsValid               = false;
-        mpResourceEntries       = 0;
-        mpx8ResourceStatuses    = 0;
-        mpiResourceRefCounts    = 0;
-        mpiResourceImportCounts = 0;
-        mpHash                  = 0;
-        mpTracker               = 0;
+        // Stores in the order of ARTIST 0x828ED068..0x828ED0A8.
+        miId                    = -1;   // X360 -1 sentinel: no id until InitPool assigns one
+        miBankId                = -1;   // X360 -1 sentinel: no bank until InitPool assigns one
+        meReleaseStage          = E_RELEASESTAGE_DONE;    // X360/PS3 +308 = 1 (DONE), per PS3 Pool::Construct
+        miRefCountThreshold     = 0;
+        macName[0]              = 0;
         mpnBatchIndices         = 0;
+        mpResourceEntries       = 0;
         muMaxResources          = 0;
         muNumFreeResources      = 0;
-        miRefCountThreshold     = 0;
-        miId                    = -1;   // X360 -1 sentinel: no id until InitPool assigns one
-        macName[0]              = 0;
         mePrepareStage          = E_PREPARESTAGE_START;   // X360/PS3 +304 = 0 (START)
-        meReleaseStage          = E_RELEASESTAGE_DONE;    // X360/PS3 +308 = 1 (DONE), per PS3 Pool::Construct
-        meDefragStage           = DEFRAGSTAGE_IDLE;
-        miNumDependencies       = 0;
-        for (s32 li = 0; li < 16; ++li)   // mapDependencies[16]
-            mapDependencies[li] = 0;
-        mpHashEntries           = 0;
-        miBankId                = -1;   // X360 -1 sentinel: no bank until InitPool assigns one
-        mpCurrentRelocator      = 0;
-        mpCurrentScratchPool    = 0;
-        muNumRelocations        = 0;
-        muNextRelocation        = 0;
-        mpRelocateRequests      = 0;
-        mpRelocateSources       = 0;
-        miDefragFrame           = 0;
-        miDefragMemType         = 0;
         mbAllowDefragmentation  = false;
-        mbDefragHitEndResource  = false;
-        miNumResourcesInPurgatory = 0;
+        mbIsValid               = false;
+        mpHash                  = 0;
+        mpTracker               = 0;
+        for (s32 li = 0; li < 3; ++li)
+            maHeaps[li].Construct();
     }
 
     // @ 0x828D8580 - one-shot prepare stage flip (asserts the stage is start/done, then

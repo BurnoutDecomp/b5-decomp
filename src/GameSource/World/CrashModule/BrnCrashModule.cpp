@@ -113,15 +113,17 @@ namespace BrnWorld
         CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1740);
         while (mRaceCarCrashes.GetLength() > 0)
             ResetRaceCarFromCrashIndex(lpOutput, 0, false);
-        for (u32 luCrash = 0; luCrash < mTrafficCrashes.GetLength(); ++luCrash)
+        u32 luTrafficCrash;   // DWARF :1751
+        for (luTrafficCrash = 0; luTrafficCrash < mTrafficCrashes.GetLength(); ++luTrafficCrash)
         {
-            const TrafficCrash& lrCrash = mTrafficCrashes.GetItem(luCrash);
-            const u32 luVehicle = lrCrash.GetVehicleIndex();
+            // ARTIST 0x827CDE10 / 0x827CDE24 calls GetItem separately for the vehicle index and the owner.
+            const u32 luVehicle = mTrafficCrashes.GetItem(luTrafficCrash).GetVehicleIndex();   // DWARF :1754
+            const EActiveRaceCarIndex leOwner = mTrafficCrashes.GetItem(luTrafficCrash).GetOwner();   // DWARF :1755
             CGS_ASSERT_AT(luVehicle < 0x4000u, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 160);
             CrashIO::CleanupTrafficEvent lEvent;
             lEvent.mVolumeInstanceId.muId = static_cast<u64>(0x02000000u | (luVehicle << 10)) << 32;
             lpOutput->GetTrafficOutputInterface()->GetCleanupTrafficEventQueue().AddEvent(lEvent);
-            OnTrafficCarRemovedFromCrash(luVehicle, lrCrash.GetOwner());
+            OnTrafficCarRemovedFromCrash(luVehicle, leOwner);
         }
         mTrafficCrashes.Clear();
     }
@@ -130,16 +132,21 @@ namespace BrnWorld
     void CrashModule::OnNetworkPlayerDisconnected(EActiveRaceCarIndex lePlayer,
                                                   CrashIO::OutputBuffer_PreScene* lpOutput)
     {
-        for (u32 luCrash = 0; luCrash < mRaceCarCrashes.GetLength();)
+        u32 luRaceCarCrash;   // DWARF :1501
+        for (luRaceCarCrash = 0; luRaceCarCrash < mRaceCarCrashes.GetLength(); ++luRaceCarCrash)
         {
-            if (mRaceCarCrashes.GetItem(luCrash).GetOwner() == lePlayer)
-                ResetRaceCarFromCrashIndex(lpOutput, luCrash, true);
-            else
-                ++luCrash;
+            if (mRaceCarCrashes.GetItem(luRaceCarCrash).GetOwner() == lePlayer)
+            {
+                ResetRaceCarFromCrashIndex(lpOutput, luRaceCarCrash, true);
+                // ARTIST 0x827CCFC0 `addi r31, r31, -1` before the shared increment: EraseFast moved
+                // another record into this slot, so it is examined again.
+                --luRaceCarCrash;
+            }
         }
-        for (u32 luCrash = 0; luCrash < mTrafficCrashes.GetLength(); ++luCrash)
-            if (mTrafficCrashes.GetItem(luCrash).GetOwner() == lePlayer)
-                mTrafficCrashes.GetItem(luCrash).OnOwnerDisconnected();
+        u32 luTrafficCrash;   // DWARF :1511
+        for (luTrafficCrash = 0; luTrafficCrash < mTrafficCrashes.GetLength(); ++luTrafficCrash)
+            if (mTrafficCrashes.GetItem(luTrafficCrash).GetOwner() == lePlayer)
+                mTrafficCrashes.GetItem(luTrafficCrash).OnOwnerDisconnected();
     }
 
     // ARTIST 0x827C67E0: remove the vehicle from both bitsets and the owner's set.
@@ -839,26 +846,17 @@ void CrashModule::ResetRaceCarFromCrashIndex( CrashIO::OutputBuffer_PreScene* lp
     CGS_ASSERT_AT( luCrashIndex < mRaceCarCrashes.GetLength(),
                 "luCrashIndex < mRaceCarCrashes.GetLength()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2084);                  // :2084
 
-    const RaceCarCrash& lrCrash = mRaceCarCrashes.GetItem( luCrashIndex );
+    RaceCarCrash* lpCrash = &mRaceCarCrashes.GetItem( luCrashIndex );   // DWARF :2086
 
     CrashIO::RaceCarCrashCompleteEvent lEvent;
-    lEvent.mRaceCarVolumeInstanceId = lrCrash.GetVolumeInstanceId();
+    lEvent.mRaceCarVolumeInstanceId = lpCrash->GetVolumeInstanceId();
     lEvent.mbRemoveRaceCar          = lbRemoveRaceCar;
 
     lpOutput->GetRaceCarOutputInterface()->GetRaceCarCrashCompleteEventQueue()->AddEvent( lEvent );
 
-    const u32 luOwnerIndex = lEvent.mRaceCarVolumeInstanceId.GetEntityIDEntityIndex();
-    CGS_ASSERT_AT( luOwnerIndex < static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ),
-                "mRaceCarVolumeInstanceId.GetEntityIDEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 174);
-
-    if( CgsDev::Log::gpDebugPrint != 0 )
-    {
-        *CgsDev::Log::gpDebugPrint << "[crash-exit] CRASH COMPLETE posted for active race car "
-                                   << static_cast<s32>( luOwnerIndex )
-                                   << " remove=" << ( lbRemoveRaceCar ? 1 : 0 ) << "\n";
-    }
-
-    mCrashingRaceCars.UnSetBit( luOwnerIndex );
+    // ARTIST 0x827C6D0C..0x827C6D4C re-reads the owner from the crash record (GetOwner, its :174 assert) and
+    // goes straight to UnSetBit: the PC-only "[crash-exit] CRASH COMPLETE" gpDebugPrint block is not in the console.
+    mCrashingRaceCars.UnSetBit( lpCrash->GetOwner() );
     mRaceCarCrashes.EraseFast( luCrashIndex );
 }
 

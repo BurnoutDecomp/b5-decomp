@@ -72,5 +72,18 @@ namespace BrnWorld
         Vector3 mVehicleDirection;
         f32 mfVehicleVelocity;
         bool mbAIDrivesPlayer;
+
+        // DWARF h:112-122: private class-static constants, defined in the .cpp (cpp:31-41).
+        static const f32 KF_MPS_TO_MPH;
+        static const f32 KF_MPH_TO_MPS;
+
+        static const f32 KF_TEXT_POSITION_SCREEN_X;
+        static const f32 KF_TEXT_POSITION_SCREEN_Y;
+        static const f32 KF_TEXT_HEIGHT;
+        static const f32 KF_TEXT_LINE_HEIGHT;
+
+        static const f32 KF_VELOCITY_MIN;
+        static const f32 KF_VELOCITY_MAX;
+        static const f32 KF_VELOCITY_STEP;
     };
 }

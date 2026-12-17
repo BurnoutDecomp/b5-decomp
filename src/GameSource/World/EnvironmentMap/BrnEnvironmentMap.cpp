@@ -88,8 +88,11 @@ namespace BrnGraphics
     // ------------------------------------------------------------------------
     const f32 KF_ENVMAP_NEAR_CLIP_PLANE = 0.1f;    // RECOVERED (flt_82004014)
     const f32 KF_ENVMAP_FAR_CLIP_PLANE  = 75.0f;   // RECOVERED (flt_820CA818)
-    const f32 KF_ENVMAP_FOV_HORIZONTAL  = 1.5707964f;  // INFERRED (flt_82F30E1C un-dumped)
-    const f32 KF_ENVMAP_ASPECT_RATIO    = 1.0f;        // INFERRED (flt_82F30E20 un-dumped)
+    // FOV / ASPECT are writable .data words on the console (x360rd 0x82F30E1C = 0x3FC90FDB == 1.5707964f, 0x82F30E20 = 0x3F800000
+    // == 1.0f, read from the image; Prepare loads each with an address-based lfs at 0x827B41F4 / 0x827B41B8), so they are NOT const:
+    // a const f32 is folded to its literal and the loads and register pairing no longer match.
+    f32 KF_ENVMAP_FOV_HORIZONTAL  = 1.5707964f;  // 0x82F30E1C, image-read
+    f32 KF_ENVMAP_ASPECT_RATIO    = 1.0f;        // 0x82F30E20, image-read
 
     void EnvironmentMap::Construct()
     {

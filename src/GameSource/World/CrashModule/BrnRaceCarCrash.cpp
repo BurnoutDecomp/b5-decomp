@@ -184,11 +184,9 @@ namespace BrnWorld
                 // order is mLinearVelocity (@816) then mAngularVelocity (@832). This body used to
                 // read mLinearVelocity, so a wreck that was still rolling or rocking with little
                 // centre-of-mass speed counted as stationary here.
-                const BrnPhysics::Vehicle::RaceCarState* lpState =
-                    lpActiveRaceCarInterface->GetRaceCarState(leOwner);
-
-                const f32     lfSpeedMPH       = lpState->mfSpeedMPH;
-                const Vector3 lAngularVelocity = lpState->mAngularVelocity;   // 0x827BF20C (+0x340)
+                // ARTIST calls GetRaceCarState twice: 0x827BF1D0 for the speed, 0x827BF1E4 for the spin.
+                const f32     lfSpeedMPH       = lpActiveRaceCarInterface->GetRaceCarState(leOwner)->mfSpeedMPH;
+                const Vector3 lAngularVelocity = lpActiveRaceCarInterface->GetRaceCarState(leOwner)->mAngularVelocity;   // 0x827BF20C (+0x340)
 
                 // 0x827BF1F4..0x827BF228 -- both accumulate unconditionally, BEFORE the test.
                 mfTimeStationary += lfTimeStep;

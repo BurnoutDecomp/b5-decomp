@@ -181,35 +181,39 @@ namespace BrnWorld
     void CrashModule::HandleCleanedUpTrafficEvents(const CrashIO::InputBuffer_PostPhysics* lpInput)
     {
         CGS_ASSERT_AT(lpInput, "lpInput != NULL", CGS_ARTIST_FILE, 1291);
-        const CrashIO::TrafficInputInterface* traffic = lpInput->GetTrafficInputInterface();
-        const CrashIO::TrafficInputInterface::RemoveCrashedTrafficEventQueue* events = traffic->GetRemoveCrashedTrafficEventQueue();
-        for (s32 i = 0; i < events->GetLength(); ++i)
+        // ARTIST calls GetTrafficInputInterface separately for the queue (0x827CCBA0) and the physical bits (0x827CCC6C).
+        const CrashIO::TrafficInputInterface::RemoveCrashedTrafficEventQueue* lpCleanedUpTrafficQueue =
+            lpInput->GetTrafficInputInterface()->GetRemoveCrashedTrafficEventQueue();   // DWARF :1294
+        s32 liEvent;   // DWARF :1297
+        for (liEvent = 0; liEvent < lpCleanedUpTrafficQueue->GetLength(); ++liEvent)
         {
-            const u32 vehicle = events->GetEvent(i).muVehicleId;
-            CGS_ASSERT_AT(vehicle < 600, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE, 1302);
-            const u32 index = FindCrashForTrafficVehicle(vehicle);
-            EActiveRaceCarIndex owner = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-            if (index != KU_INVALID_CRASH)
+            const u32 luVehicle = lpCleanedUpTrafficQueue->GetEvent(liEvent).muVehicleId;   // DWARF :1300
+            CGS_ASSERT_AT(luVehicle < 600, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE, 1302);
+            const u32 luTrafficCrash = FindCrashForTrafficVehicle(luVehicle);   // DWARF :1305
+            if (luTrafficCrash == KU_INVALID_CRASH)
+                OnTrafficCarRemovedFromCrash(luVehicle, E_ACTIVE_RACE_CAR_INDEX_INVALID);   // ARTIST 0x827CCC08 li r5, -1
+            else
             {
-                owner = mTrafficCrashes.GetItem(index).GetOwner();
-                mTrafficCrashes.EraseFast(index);
+                const EActiveRaceCarIndex leOwner = mTrafficCrashes.GetItem(luTrafficCrash).GetOwner();   // DWARF :1319
+                mTrafficCrashes.EraseFast(luTrafficCrash);
+                OnTrafficCarRemovedFromCrash(luVehicle, leOwner);
             }
-            OnTrafficCarRemovedFromCrash(vehicle, owner);
         }
-        const CrashIO::TrafficInputInterface::TrafficVehicleBits* physical = traffic->GetPhysicalBits();
-        CGS_ASSERT(physical, "lpPhysicalBits != NULL");
-        for (u32 i = 0; i < mTrafficCrashes.GetLength();)
+        const CrashIO::TrafficInputInterface::TrafficVehicleBits* lpPhysicalBits =
+            lpInput->GetTrafficInputInterface()->GetPhysicalBits();   // DWARF :1326
+        CGS_ASSERT_AT(lpPhysicalBits, "lpPhysicalBits", CGS_ARTIST_FILE, 1327);
+        u32 luTrafficCrash;   // DWARF :1328
+        for (luTrafficCrash = 0; luTrafficCrash < mTrafficCrashes.GetLength();)
         {
-            const TrafficCrash& crash = mTrafficCrashes.GetItem(i);
-            const u32 vehicle = crash.GetVehicleIndex();
-            CGS_ASSERT(vehicle < 600, "Index is out of range (max bits: 600)");
-            if (!physical->IsBitSet(vehicle))
+            const u32 luVehicle = mTrafficCrashes.GetItem(luTrafficCrash).GetVehicleIndex();   // DWARF :1331
+            if (!lpPhysicalBits->IsBitSet(luVehicle))
             {
-                const EActiveRaceCarIndex owner = crash.GetOwner();
-                mTrafficCrashes.EraseFast(i);
-                OnTrafficCarRemovedFromCrash(vehicle, owner);
+                const EActiveRaceCarIndex leOwner = mTrafficCrashes.GetItem(luTrafficCrash).GetOwner();   // DWARF :1336
+                mTrafficCrashes.EraseFast(luTrafficCrash);
+                OnTrafficCarRemovedFromCrash(luVehicle, leOwner);
             }
-            else ++i;
+            else
+                ++luTrafficCrash;
         }
     }
 

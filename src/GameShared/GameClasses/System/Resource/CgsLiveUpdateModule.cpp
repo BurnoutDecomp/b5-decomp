@@ -155,7 +155,6 @@ namespace CgsResource
                 (s32)sizeof(Events::LoadBundleRequest));
             CGS_ASSERT_AT(lbQueued, "lpRequestQueue->LoadBundle(lBundleLoadRequest)", CGS_ARTIST_CGSLIVEUPDATEMODULE_FILE, 204);
 
-            miUpdateState = 3;
             // fall through into the await-response check
             // fall through
         }
@@ -172,15 +171,15 @@ namespace CgsResource
                 // first event payload (the BundleLoaderEvent base's miPoolId slot, which the
                 // response repurposes as the result code): >= 0 means the replace succeeded.
                 const char* lpcResult = "failed";
-                const CgsModule::Event* lpResponse = 0;
-                s32 liSize = 0;
-                if (mReceiverQueue.GetFirstEvent(&lpResponse, &liSize) >= 0 && lpResponse != 0)
-                {
-                    const Events::BundleLoaderEvent* lpLoaderResponse =
-                        reinterpret_cast<const Events::BundleLoaderEvent*>(lpResponse);
-                    if (lpLoaderResponse->miPoolId >= 0)
-                        lpcResult = "success";
-                }
+                const CgsModule::Event* lpResponse;
+                s32 liSize;
+                mReceiverQueue.GetFirstEvent(&lpResponse, &liSize);
+                // ARTIST 0x82903258..0x82903274: the inlined GetFirstEvent's out-pointer is read unconditionally
+                // (no result or null test; the empty path leaves it 0).
+                const Events::BundleLoaderEvent* lpLoaderResponse =
+                    reinterpret_cast<const Events::BundleLoaderEvent*>(lpResponse);
+                if (lpLoaderResponse->miPoolId >= 0)
+                    lpcResult = "success";
 
                 mReceiverQueue.Clear();
                 miUpdateState = 0;
