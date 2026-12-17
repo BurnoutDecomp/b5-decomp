@@ -383,10 +383,11 @@ public:
     bool Soften(s32 liChannel, s32 liInterval, s32 liElement);
     // Copy this take's current-interval element into a destination take (sizes the
     // destination channel to one interval, then copies the bracket-key value).
-    bool CopyElement(ICETake* lpDest, s32 liChannel, s16 li16Offset, s32 liElement);
+    bool CopyElement(ICETake* lpDest, s32 liChannel, s32 liOffset, s32 liElement);
     // Paste a source take's element (its key 0) into this take at the current
-    // interval's bracket key (offset by li16Offset).
-    bool PasteElement(ICETake* lpSrc, s32 liChannel, s16 li16Offset, s32 liElement);
+    // interval's bracket key (offset by liOffset). The offset is an int, not s16: ARTIST adds the incoming
+    // register to the bracket key with no extension (0x82530394 / 0x8253DCC4), which an s16 or bool parameter does not give.
+    bool PasteElement(ICETake* lpSrc, s32 liChannel, s32 liOffset, s32 liElement);
 
 private:
     // --- DECLARE-ONLY (private machinery; bodies elsewhere) ---

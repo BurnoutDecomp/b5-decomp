@@ -98,7 +98,13 @@ void ICEChannel::EnforceSpacing(u16 lu16Interval, f32 lfMinSpacing)
 // overloads are DWARF-declared (ICEDataEnums.hpp:402 and :403); this is the :402
 // no-argument one. The interval-argument sibling has no X360 body and no caller in
 // the tree, so it stays declaration-only.
-f32 ICEChannel::GetIntervalStart() const
+//
+// `inline`: DecFIGS lists this accessor with the header-defined ICEChannel/ICEValue accessors (SetKeyData,
+// SetNumKeys, GetLength, operator=) at the tail of its BrnICEUnity.cpp (_compile line 1682), declared at
+// ICEDataEnums.hpp:402, so ARTIST's 0x82531810 is the out-of-line copy of a header-inline function. Its caller
+// 0x82534118 keeps mpSubTakeData in r30 across the call at 0x825341F8, i.e. it does not use this body's
+// register footprint, which is what the XDK does for an inline-declared callee.
+inline f32 ICEChannel::GetIntervalStart() const
 {
     const u16 lu16Current = mu16CurrentInterval;
     if (lu16Current < 1)

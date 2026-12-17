@@ -233,15 +233,13 @@ void ICEAuthor::AdjustZoomRange()
 
     if (lfParameter < lpfWindow[0])
     {
-        const f32 lfWidth = lpfWindow[0] - lfParameter;
+        lpfWindow[1] -= lpfWindow[0] - lfParameter;
         lpfWindow[0] = lfParameter;
-        lpfWindow[1] -= lfWidth;
     }
     else if (lfParameter > lpfWindow[1])
     {
-        const f32 lfWidth = lfParameter - lpfWindow[1];
+        lpfWindow[0] += lfParameter - lpfWindow[1];
         lpfWindow[1] = lfParameter;
-        lpfWindow[0] += lfWidth;
     }
 }
 

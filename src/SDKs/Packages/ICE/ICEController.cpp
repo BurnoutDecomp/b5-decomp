@@ -124,12 +124,12 @@ void ICEController::BarFlipping(bool lbForward)
         // Latch the flip so a held push only advances one channel.
         miBarFlipLatch = 1;
 
-        s32 liChannel = miCurrentChannel;
         if (JoyVelocity(32) > 0.3f)
         {
             // Downward push: step the channel backward, wrapping past the reserved slots.
             if (lbForward)
             {
+                s32 liChannel = miCurrentChannel;
                 do
                 {
                     while (liChannel <= 0)
@@ -145,6 +145,7 @@ void ICEController::BarFlipping(bool lbForward)
             // Upward push: step the channel forward, skipping the reserved slots.
             if (lbForward)
             {
+                s32 liChannel = miCurrentChannel;
                 while (liChannel < 11)
                 {
                     if (++liChannel == 11)

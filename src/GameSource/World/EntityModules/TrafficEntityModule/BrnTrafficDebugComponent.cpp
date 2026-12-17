@@ -943,21 +943,24 @@ void DebugComponent::DrawStopLines(CgsDev::Debug3DImmediateRender* lpDisplay) co
 }
 
 // ARTIST export hole 0x827595A0. r4=hull, r5=section, r6=local stop index.
-void DebugComponent::GetStopLinePosition(u16 luHull, u8 luSection, u8 luStopLine,
-                                       Vector3& lrStart, Vector3& lrEnd) const
+// Locals are DWARF BrnTrafficDebugComponent.cpp:1477..1484. The fraction is the float lane of a VecFloat floor
+// (__vrfim, 0x827596B4..0x827596D4), and it reaches the two interpolations through a VecFloat -> float round
+// trip (0x827596DC..0x827596FC: stvx / lfs / stfs), each then re-splatted from memory (lvewx + vspltw).
+void DebugComponent::GetStopLinePosition(u16 luHullId, u8 luSectionId, u8 luStopLineId,
+                                       Vector3& lSide1, Vector3& lSide2) const
 {
-    const Hull* lpHull = mpModule->GetHull(luHull);
-    const Section* lpSection = &lpHull->mpaSections[luSection];
-    const StopLine* lpStop = lpHull->GetStopLine(lpSection->muStopLineOffset + luStopLine);
-    const f32 lfParam = StopLine::ConvertToFloat(lpStop->GetParameterAlongSection());
-    const u32 luRung = static_cast<u32>(lfParam);
-    CGS_ASSERT_AT(luRung + 1 < lpSection->muNumRungs, "( luSegment + 1 ) < lpSection->muNumRungs", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1493);
-    const f32 lfFraction = lfParam - std::floor(lfParam);
-    const VecFloat lFraction(lfFraction);
-    const LaneRung& lrA = lpHull->mpaRungs[lpSection->muRungOffset + luRung];
-    const LaneRung& lrB = lpHull->mpaRungs[lpSection->muRungOffset + luRung + 1];
-    lrStart = TrafficMultAdd(lrB.maPoints[0] - lrA.maPoints[0], lFraction, lrA.maPoints[0]);
-    lrEnd = TrafficMultAdd(lrB.maPoints[1] - lrA.maPoints[1], lFraction, lrA.maPoints[1]);
+    const Hull* lpHull = mpModule->GetHull(luHullId);
+    const Section* lpSection = &lpHull->mpaSections[luSectionId];
+    const StopLine* lpStopLine = lpHull->GetStopLine(lpSection->muStopLineOffset + luStopLineId);
+    const f32 lfParameter = StopLine::ConvertToFloat(lpStopLine->GetParameterAlongSection());
+    const u32 luSegment = static_cast<u32>(lfParameter);
+    CGS_ASSERT_AT(luSegment + 1 < lpSection->muNumRungs, "( luSegment + 1 ) < lpSection->muNumRungs", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1493);
+    f32 lfSegmentParameter = lfParameter - static_cast<f32>(VecFloat(__vrfim(VecFloat(lfParameter).mV)));
+    const LaneRung* lpStartRung = &lpHull->mpaRungs[lpSection->muRungOffset + luSegment];
+    const LaneRung* lpEndRung = &lpHull->mpaRungs[lpSection->muRungOffset + luSegment + 1];
+    lfSegmentParameter = static_cast<f32>(VecFloat(lfSegmentParameter));
+    lSide1 = TrafficMultAdd(lpEndRung->maPoints[0] - lpStartRung->maPoints[0], VecFloat(lfSegmentParameter), lpStartRung->maPoints[0]);
+    lSide2 = TrafficMultAdd(lpEndRung->maPoints[1] - lpStartRung->maPoints[1], VecFloat(lfSegmentParameter), lpStartRung->maPoints[1]);
 }
 
 // ARTIST 0x827592B0. This also ignores the inspected-hull selector.

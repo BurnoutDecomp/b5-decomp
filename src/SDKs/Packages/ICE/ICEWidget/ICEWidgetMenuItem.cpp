@@ -18,23 +18,21 @@
 //     return is an incidental artifact of the wrapper, not a logical result, so
 //     Prepare returns void (a lifecycle setter).
 //
-// FLAG: the default label text is an unrecoverable read-only constant -- its exact
-//       characters are not recoverable, so it is modelled as a file-local
-//       placeholder (KPC_ICE_MENU_DEFAULT_ITEM_TEXT) and seeded into each active
-//       entry. Replace with the real label if it is recovered.
+// The default label is the single-space string at ARTIST 0x8207ACCC (read from the image;
+// KPC_ICE_MENU_DEFAULT_ITEM_TEXT), seeded into each active entry. The clamp is ICEMath::Clamp.
 // FLAG: Prepare's void return type is DERIVED -- a leftover pointer arises only
 //       because the string-copy wrapper returns its destination; no caller is
 //       known to consume it.
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenuItem.hpp"
+#include "SDKs/Packages/ICE/ICEMath.hpp"   // ICEMath::Clamp (Prepare's count clamp)
 #include "rw/core/stdc/stdc.h"   // rw::core::stdc::StringCopy (strcpy wrapper)
 
 namespace ICE
 {
-    // The default entry label seeded into each active menu entry. PLACEHOLDER: the
-    // default string's exact text is not recoverable.
-    static const char* const KPC_ICE_MENU_DEFAULT_ITEM_TEXT = "";   // FLAG: placeholder text
+    // The default entry label seeded into each active menu entry.
+    static const char* const KPC_ICE_MENU_DEFAULT_ITEM_TEXT = " ";   // ARTIST 0x8207ACCC: one space (20 00), loaded at 0x82530F38
 
     // ------------------------------------------------------------------------
     // ICEWidgetMenuItem::Prepare
@@ -42,17 +40,7 @@ namespace ICE
     void ICEWidgetMenuItem::Prepare(s32 liItemCount)
     {
         // Clamp the requested count into the buffer capacity [0,4].
-        s32 liClampedCount = liItemCount;
-        if (liClampedCount < 0)
-        {
-            liClampedCount = 0;
-        }
-        else if (liClampedCount > KI_ICE_MENU_MAX_ITEMS)
-        {
-            liClampedCount = KI_ICE_MENU_MAX_ITEMS;
-        }
-
-        miItemCount = liClampedCount;
+        miItemCount = ICEMath::Clamp(liItemCount, 0, KI_ICE_MENU_MAX_ITEMS);
 
         // Seed each active entry's text buffer with the default label.
         for (s32 liIndex = 0; liIndex < miItemCount; ++liIndex)

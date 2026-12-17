@@ -673,16 +673,16 @@ namespace ICE
 
         ICEChannel& lrChannel = mChannels[liChannel];
 
-        if (lrChannel.GetNumIntervals() <= 0 || lrChannel.GetCurrentInterval() == 0)
+        const bool lbHasIntervals = lrChannel.GetNumIntervals() > 0;
+        if (!lbHasIntervals)
             return false;
 
-        const u16 lu16Current = (u16)lrChannel.GetCurrentInterval();
+        const u16 lu16Current = lrChannel.GetCurrentInterval();
+        if (lu16Current == 0)
+            return false;
 
-        s16 li16KeyAt;
-        if (lu16Current + 1 < (u16)lrChannel.GetNumIntervals())
-            li16KeyAt = (s16)lrChannel.GetKeyData()[lu16Current - 1];
-        else
-            li16KeyAt = (s16)(lrChannel.GetNumKeys() - 2);
+        // The inlined ICEChannel::GetKeyIndex (its interval-0 arm survives in ARTIST, 0x8253C7A0..0x8253C7AC).
+        const s16 li16KeyAt = lrChannel.GetKeyIndex(lu16Current);
 
         const bool lbHardCut = lrChannel.IsHardCut(lu16Current, 0);
         const s32  liKeyDelta = (lbHardCut ? 0 : 1) - 2;   // -2 (hard cut) or -1 (soft)
@@ -702,12 +702,20 @@ namespace ICE
 
         const u16 lu16Count = (u16)mChannels[10].GetNumKeys();
 
-        if ((u16)liFirst < lu16Count && lu16Last < lu16Count && (s32)(lu16Last - liFirst) > 1)
+        bool lbChanged = false;
+        const u16 lu16First = (u16)liFirst;
+
+        if (lu16First < lu16Count && lu16Last < lu16Count)
         {
-            const s32 liDelta = 1 - (s32)(lu16Last - liFirst);
-            return ChangeSize(10, liDelta, liFirst + 1, liDelta, liFirst, 0, 0);
+            const s32 liSpan = lu16Last - lu16First;
+            if (liSpan > 1)
+            {
+                const s32 liDelta = 1 - liSpan;
+                const s32 liKeyAt = (u16)(lu16First + 1);
+                lbChanged = ChangeSize(10, liDelta, liKeyAt, liDelta, liFirst, 0, 0);
+            }
         }
-        return false;
+        return lbChanged;
     }
 
     // ------------------------------------------------------------------------
@@ -722,7 +730,11 @@ namespace ICE
 
         const ICEChannel& lrChannel = mChannels[liChannel];
 
-        if (lrChannel.GetNumIntervals() <= 0 || lrChannel.IsHardCut((u16)liInterval, liElement))
+        const bool lbHasIntervals = lrChannel.GetNumIntervals() > 0;
+        if (!lbHasIntervals)
+            return false;
+
+        if (lrChannel.IsHardCut((u16)liInterval, liElement))
             return false;
 
         const u16 lu16BracketKey = GetIntervalKey(liChannel, (u16)liInterval);
@@ -777,42 +789,54 @@ namespace ICE
     // destination take. No-op (false) when this channel has no intervals or no
     // current interval, or the destination resize is rejected. Sizes the destination
     // channel to one 2-key/1-interval span, then copies this take's bracket-key
-    // (offset by li16Offset) element value into destination key 0. Direction: this
+    // (offset by liOffset) element value into destination key 0. Direction: this
     // (source) -> lpDest.
     // ------------------------------------------------------------------------
-    bool ICETake::CopyElement(ICETake* lpDest, s32 liChannel, s16 li16Offset, s32 liElement)
+    bool ICETake::CopyElement(ICETake* lpDest, s32 liChannel, s32 liOffset, s32 liElement)
     {
         const ICEChannel& lrChannel = mChannels[liChannel];
 
+        const bool lbHasIntervals = lrChannel.GetNumIntervals() > 0;
+        if (!lbHasIntervals)
+            return false;
+
         const u16 lu16Interval = (u16)lrChannel.GetCurrentInterval();
-        if (lrChannel.GetNumIntervals() <= 0 || lu16Interval == ICE_INVALID_INTERVAL)
+        if (lu16Interval == ICE_INVALID_INTERVAL)
             return false;
 
         if (!lpDest->SetSize(liChannel, 2, 1))
             return false;
 
-        const u16 lu16SrcKey = (u16)(GetIntervalKey(liChannel, lu16Interval) + (u16)li16Offset);
+        const u16 lu16SrcKey = (u16)(GetIntervalKey(liChannel, lu16Interval) + liOffset);
         lpDest->CopyKeyElement(liChannel, 0, liElement, this, lu16SrcKey);
         return true;
     }
 
     // ------------------------------------------------------------------------
     // ICETake::PasteElement -- paste a source take's element (its key 0) into this
-    // take at the current interval's bracket key (offset by li16Offset). No-op
+    // take at the current interval's bracket key (offset by liOffset). No-op
     // (false) when this channel has no intervals or no current interval, or the
     // source channel has no keys / intervals. Direction: lpSrc (source) -> this.
     // ------------------------------------------------------------------------
-    bool ICETake::PasteElement(ICETake* lpSrc, s32 liChannel, s16 li16Offset, s32 liElement)
+    bool ICETake::PasteElement(ICETake* lpSrc, s32 liChannel, s32 liOffset, s32 liElement)
     {
-        const ICEChannel& lrChannel    = mChannels[liChannel];
-        const ICEChannel& lrSrcChannel = lpSrc->mChannels[liChannel];
+        const ICEChannel& lrChannel = mChannels[liChannel];
 
-        const u16 lu16Interval = (u16)lrChannel.GetCurrentInterval();
-        if (lrChannel.GetNumIntervals() <= 0 || lu16Interval == ICE_INVALID_INTERVAL
-            || lrSrcChannel.GetNumKeys() == 0 || lrSrcChannel.GetNumIntervals() == 0)
+        const bool lbHasIntervals = lrChannel.GetNumIntervals() > 0;
+        if (!lbHasIntervals)
             return false;
 
-        const u16 lu16DestKey = (u16)(GetIntervalKey(liChannel, lu16Interval) + (u16)li16Offset);
+        const u16 lu16Interval = (u16)lrChannel.GetCurrentInterval();
+        if (lu16Interval == ICE_INVALID_INTERVAL)
+            return false;
+
+        if (lpSrc->GetNumKeys(liChannel) < 1)
+            return false;
+
+        if (lpSrc->GetNumIntervals(liChannel) < 1)
+            return false;
+
+        const u16 lu16DestKey = (u16)(GetIntervalKey(liChannel, lu16Interval) + liOffset);
         CopyKeyElement(liChannel, lu16DestKey, liElement, lpSrc, 0);
         return true;
     }

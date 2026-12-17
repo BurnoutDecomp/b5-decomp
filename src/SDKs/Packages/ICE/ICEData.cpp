@@ -2206,16 +2206,16 @@ bool ICETake::SetParameter(f32 lfParameter, bool lbForce, bool lbWrap)
 
     // The channel-10 result: the return value AND mbNewSubTakeThisFrame. Stays
     // false on the all-channels path and on the unchanged-parameter early-out.
-    bool lbSubTakeChanged = false;
+    bool assemChnlNewInterval = false;
 
     if (lbForce || mfParameter != lfClamped)
     {
-        const s16 li16AssemblyIntervals =
-            mChannels[KI_ICE_ASSEMBLY_CHANNEL].GetNumIntervals();
-
         mfParameter = lfClamped;
 
-        if (li16AssemblyIntervals <= 0 || lbWrap)
+        const bool lbHasAssembly =
+            mChannels[KI_ICE_ASSEMBLY_CHANNEL].GetNumIntervals() > 0;
+
+        if (!lbHasAssembly || lbWrap)
         {
             // No assembly track (or the caller asked for the flat drive): every
             // channel runs on the take's own parameter.
@@ -2226,7 +2226,7 @@ bool ICETake::SetParameter(f32 lfParameter, bool lbForce, bool lbWrap)
         }
         else
         {
-            lbSubTakeChanged = SetParameter(KI_ICE_ASSEMBLY_CHANNEL, lfClamped, lbForce);
+            assemChnlNewInterval = SetParameter(KI_ICE_ASSEMBLY_CHANNEL, lfClamped, lbForce);
 
             if (mValues[KI_ICE_ELEMENT_CONTAINS_SUBTAKE].GetSignedInt() != 0)
             {
@@ -2234,18 +2234,22 @@ bool ICETake::SetParameter(f32 lfParameter, bool lbForce, bool lbWrap)
                 // this is the per-frame follow, not a seek).
                 SetSubTake(mValues[KI_ICE_ELEMENT_TAKE_NUMBER].GetSignedInt(), false);
 
-                f32 lfSubParameter = lfClamped;
+                f32 sub_param;
                 if (mpSubTakeData != 0)
                 {
-                    const f32 lfTakeStart = mValues[KI_ICE_ELEMENT_TAKE_START].GetFloat();
+                    const ICEValue sub_start = mValues[KI_ICE_ELEMENT_TAKE_START];
                     const f32 lfSegmentStart =
                         mChannels[KI_ICE_ASSEMBLY_CHANNEL].GetIntervalStart();
                     const f32 lfTimeScale =
                         mpTakeData->GetLength() / mpSubTakeData->GetLength();
 
-                    lfSubParameter = (lfClamped - lfSegmentStart) * lfTimeScale + lfTakeStart;
+                    sub_param = (lfClamped - lfSegmentStart) * lfTimeScale + sub_start.GetFloat();
                 }
-                mfSubParameter = ICEMath::Clamp(lfSubParameter, 0.0f, 1.0f);
+                else
+                {
+                    sub_param = lfClamped;
+                }
+                mfSubParameter = ICEMath::Clamp(sub_param, 0.0f, 1.0f);
 
                 for (s32 liChannel = 0; liChannel < eICE_NUM_CHANNELS; ++liChannel)
                 {
@@ -2255,7 +2259,7 @@ bool ICETake::SetParameter(f32 lfParameter, bool lbForce, bool lbWrap)
                     if ((mxSubTakeChannels & (1 << liChannel)) != 0)
                     {
                         SetParameter(liChannel, mfSubParameter,
-                                     lbSubTakeChanged || lbForce);
+                                     assemChnlNewInterval || lbForce);
                     }
                     else
                     {
@@ -2272,8 +2276,8 @@ bool ICETake::SetParameter(f32 lfParameter, bool lbForce, bool lbWrap)
         }
     }
 
-    mbNewSubTakeThisFrame = lbSubTakeChanged;
-    return lbSubTakeChanged;
+    mbNewSubTakeThisFrame = assemChnlNewInterval;
+    return assemChnlNewInterval;
 }
 
 } // namespace ICE

@@ -31,7 +31,7 @@ namespace ICE
     // The empty-cell sentinel (extern-declared in the header). PLACEHOLDER: the
     // exact characters are not recoverable; its only observable role is "compares
     // equal to a freshly cleared cell". Modelled as the empty string.
-    const char* const KPC_ICE_MENU_EMPTY_CELL = "";   // FLAG: placeholder text
+    const char* const KPC_ICE_MENU_EMPTY_CELL = " ";   // ARTIST 0x8207ACCC: one space (20 00), loaded at 0x8252D208
 
     namespace
     {

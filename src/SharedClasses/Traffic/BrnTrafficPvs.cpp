@@ -20,33 +20,36 @@ namespace BrnTraffic
 // X360 @ 0x82208090. The point arrives in a VMX register; the grid offset is a
 // vector subtract and a componentwise multiply by the reciprocal cell size, then
 // the X and Z lanes are truncated to int (fctiwz) and clamped into the grid.
-// Written as scalar float math for host parity: only .x and .z are consumed.
+// Only the X and Z lanes are consumed.
 u32 Pvs::GetHullIndexForPoint(Vector3 lPoint) const
 {
-    const f32 lfScaledX = (lPoint.mV.x - mGridMin.mV.x) * mRecipCellSize.mV.x;
-    const f32 lfScaledZ = (lPoint.mV.z - mGridMin.mV.z) * mRecipCellSize.mV.z;
+    // DWARF BrnTrafficPvs.h:128..132 locals. ARTIST converts both lanes (fctiwz/stfiwx at 0x822080C8..0x822080D8)
+    // before either clamp (0x822080E0..0x82208120).
+    const Vector3 lGridSpace = lPoint - mGridMin;
+    const Vector3 lScaled = rw::math::vpu::Mult(lGridSpace, mRecipCellSize);
 
-    s32 liX = static_cast<s32>(lfScaledX);
-    if (liX <= 0)
-    {
-        liX = 0;
-    }
-    if (liX >= static_cast<s32>(muNumCells_X) - 1)
-    {
-        liX = static_cast<s32>(muNumCells_X) - 1;
-    }
+    s32 liIndexX = static_cast<s32>(lScaled.mV.x);
+    s32 liIndexZ = static_cast<s32>(lScaled.mV.z);
 
-    s32 liZ = static_cast<s32>(lfScaledZ);
-    if (liZ <= 0)
+    if (liIndexX <= 0)
     {
-        liZ = 0;
+        liIndexX = 0;
     }
-    if (liZ >= static_cast<s32>(muNumCells_Z) - 1)
+    if (liIndexX >= static_cast<s32>(muNumCells_X) - 1)
     {
-        liZ = static_cast<s32>(muNumCells_Z) - 1;
+        liIndexX = static_cast<s32>(muNumCells_X) - 1;
     }
 
-    const u32 luIndex = muNumCells_X * static_cast<u32>(liZ) + static_cast<u32>(liX);
+    if (liIndexZ <= 0)
+    {
+        liIndexZ = 0;
+    }
+    if (liIndexZ >= static_cast<s32>(muNumCells_Z) - 1)
+    {
+        liIndexZ = static_cast<s32>(muNumCells_Z) - 1;
+    }
+
+    const u32 luIndex = muNumCells_X * static_cast<u32>(liIndexZ) + static_cast<u32>(liIndexX);
 
     CGS_ASSERT_AT(luIndex < muNumCells, "luIndex < muNumCells", CGS_ARTIST_FILE_BRNTRAFFICPVS_H, 141);
 

@@ -24,16 +24,16 @@ namespace BrnDirector
 
 namespace
 {
-    // ARTIST 0x82F28718
-    const ICE::EControlToICEAction maPressConverter[] =
+    // ARTIST 0x82F28718 (.data: writable, so non-const; addressed through its own base register)
+    ICE::EControlToICEAction maPressConverter[] =
     {
         {13}, {11}, {15}, {17}, {5}, {3}, {7}, {9},
         {23}, {25}, {19}, {21}, {32}, {31}, {29}, {30},
         {36}, {35}, {33}, {34}, {26}, {27}
     };
 
-    // ARTIST 0x82F28770
-    const ICE::EControlToICEAction maPadConverter[] =
+    // ARTIST 0x82F28770 (.data, likewise non-const)
+    ICE::EControlToICEAction maPadConverter[] =
     {
         {12}, {10}, {14}, {16}, {4}, {2}, {6}, {8},
         {22}, {24}, {18}, {20}, {32}, {31}, {29}, {30},
@@ -45,7 +45,6 @@ namespace
     const s32 KI_NUM_INPUT_CONTROLS    = 22;
     const s32 KI_RELEASE_CONTROL       = 21;
     const s32 KI_RELEASE_ACTION_ID     = 28;
-    const f32 KF_RELEASE_ACTION_DATA   = 1.0f;
 
 }
 
@@ -109,7 +108,7 @@ void ICEWrapper::UpdateAction(const Camera::Utils::DebugController& lrController
         {
             ICE::ActionRef lAction;
             lAction.SetID(KI_RELEASE_ACTION_ID);
-            lAction.SetData(KF_RELEASE_ACTION_DATA);
+            lAction.SetData(1.0f);   // 1.0f literal, ARTIST 0x82001C98 (loaded at 0x82533948)
             if (!mActionQueue.IsFull())
                 mActionQueue.Push(lAction);
         }
@@ -138,8 +137,9 @@ namespace BrnDirector
 
 ICEWrapper::ICEWrapper()
 {
-    // The action stack starts unconstructed: any use before Construct/Clear asserts.
-    mActionQueue.miLength = CgsContainers::KI_STACK_UNCONSTRUCTED;
+    // The action stack starts unconstructed (any use before Construct/Clear asserts): that is CgsContainers::Stack's own
+    // constructor (CgsStack.h:36), run once by the member initialisation. ARTIST 0x827E2684 stores 0x7FFFFFFF to +0x11BC8
+    // once, before the ICECameraMover constructor, and nothing after it.
 }
 
 } // namespace BrnDirector
@@ -187,10 +187,9 @@ void ICEWrapper::Construct()
     mVehicleRef.Construct();
 
     // VehicleRef::Set(E_PLAYER_CAR, ..) inlined -- the ref is bound to the player car.
-    mVehicleRef.meType         = VehicleRef::E_PLAYER_CAR;
-    mVehicleRef.mbSet          = true;
-    mVehicleRef.muRef          = 0;
-    mVehicleRef.miRaceCarIndex = -1;
+    // The four stores of VehicleRef::SetToPlayer (BrnVehicleRef.h) go through the member's own address in ARTIST:
+    // 0x82533B0C stb 0xC(r30), 0x82533B10 stw 8(r30), 0x82533B18 stw 4(r30), r30 = &mVehicleRef.
+    mVehicleRef.SetToPlayer();
 
     // Make the dev-tools action queue usable (off the unconstructed sentinel the
     // constructor seeds).

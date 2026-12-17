@@ -129,7 +129,9 @@ void ICEManager::Update()
 
         f32 lfParameter = mPlaybackTake.GetParameter();
         const f32 lfIncrement = (1.0f / lfPlaybackLength) * mpTimer->GetTimestep();
-        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfIncrement), "ICE movie is too long to playback", CGS_ARTIST_ICEMANAGER_FILE, 327);
+        // ARTIST multiplies the increment twice (fmuls f12 at 0x825400F0 feeds the IsZero test, fmuls f29 at 0x825400F4 is
+        // lfIncrement): the assert condition is the expression itself, not the local.
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero((1.0f / lfPlaybackLength) * mpTimer->GetTimestep()), "ICE movie is too long to playback", CGS_ARTIST_ICEMANAGER_FILE, 327);
 
         lfParameter += lfIncrement;
         if (lfParameter >= 1.0f)
@@ -175,6 +177,8 @@ bool ICEManager::IsPlaybackDataSet()
 
 f32 ICEManager::GetCurrentTakeParameter()
 {
+    // ARTIST 0x82530EA4 (inlined into ICEWrapper::GetCurrentMovie): assert on the playback flag, ICEManager.cpp line 543.
+    CGS_ASSERT_AT(mbPlaybackDataSet, "mbPlaybackDataSet", CGS_ARTIST_ICEMANAGER_FILE, 543);
     return mPlaybackTake.GetParameter();
 }
 
