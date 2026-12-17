@@ -217,77 +217,6 @@ namespace BrnWorld
 //     override that matrix -> bind it as shader constant 0 -> BeginPacket ->
 //     DrawRenderable::AddToBin -> DispatchList::Submit.
 // ============================================================================
-static __vector4 RaceCarPack3(__vector4 a, __vector4 b, __vector4 c)
-{
-    static const __declspec(align(16)) unsigned char mask[16] =
-        {0,1,2,3,20,21,22,23,0,1,2,3,0,1,2,3};
-    return __vrlimi(__vperm(a, b, __lvx(mask, 0)), c, 2, 0);
-}
-
-static bool RaceCarMagnitudeExceeds(__vector4 v, float tolerance)
-{
-    const __vector4 allOnes = __vspltisw(-1);
-    const __vector4 sign = __vslw(allOnes, allOnes);
-    const __vector4 magnitude = __vandc(__vmsum3fp(v, v), sign);
-    const __vector4 threshold = __vspltw(__lvlx(&tolerance, 0), 0);
-    unsigned int cr;
-    __vcmpgtfpR(magnitude, threshold, &cr);
-    return (cr & 0x80u) != 0;
-}
-
-static bool RaceCarIsNormal(const Matrix44Affine& m)
-{
-    const __vector4 one = __vcfsx(__vspltisw(1), 0);
-    return !RaceCarMagnitudeExceeds(RaceCarPack3(
-        __vsubfp(__vmsum3fp(m.xAxis.mV, m.xAxis.mV), one),
-        __vsubfp(__vmsum3fp(m.yAxis.mV, m.yAxis.mV), one),
-        __vsubfp(__vmsum3fp(m.zAxis.mV, m.zAxis.mV), one)), 0.01f);
-}
-
-static bool RaceCarIsOrthogonal(const Matrix44Affine& m, float tolerance)
-{
-    const __vector4 x = m.xAxis.mV, y = m.yAxis.mV, z = m.zAxis.mV;
-    const __vector4 t0 = __vmrghw(x, z), t1 = __vmrghw(y, y);
-    const __vector4 t2 = __vmrglw(x, z), t3 = __vmrglw(y, y);
-    const __vector4 c0 = __vmrghw(t0, t1), c1 = __vmrglw(t0, t1), c2 = __vmrghw(t2, t3);
-    const Vector4 ix(1.0f,0.0f,0.0f,0.0f);
-    const Vector4 iy(0.0f,1.0f,0.0f,0.0f);
-    const Vector4 iz(0.0f,0.0f,1.0f,0.0f);
-    __vector4 a = __vmaddfp(c1, __vspltw(x,1), __vmulfp(c0, __vspltw(x,0)));
-    __vector4 b = __vmaddfp(c1, __vspltw(y,1), __vmulfp(c0, __vspltw(y,0)));
-    __vector4 c = __vmaddfp(c1, __vspltw(z,1), __vmulfp(c0, __vspltw(z,0)));
-    a = __vsubfp(__vmaddfp(c2, __vspltw(x,2), a), ix.mV);
-    b = __vsubfp(__vmaddfp(c2, __vspltw(y,2), b), iy.mV);
-    c = __vsubfp(__vmaddfp(c2, __vspltw(z,2), c), iz.mV);
-    return !RaceCarMagnitudeExceeds(RaceCarPack3(__vmsum3fp(a,a), __vmsum3fp(b,b), __vmsum3fp(c,c)), tolerance);
-}
-
-static bool RaceCarWheelRowValid(__vector4 row)
-{
-    unsigned int cr;
-    __vector4 lane = __vspltw(row, 0); __vcmpeqfpR(lane, lane, &cr);
-    if (!(cr & 0x80u)) return false;
-    lane = __vspltw(row, 1); __vcmpeqfpR(lane, lane, &cr);
-    if (!(cr & 0x80u)) return false;
-    lane = __vspltw(row, 2); __vcmpeqfpR(lane, lane, &cr);
-    return (cr & 0x80u) != 0;
-}
-
-static void RaceCarMatrixAssert(const char* message, const Matrix44Affine& m, int line)
-{
-    CgsDev::Assert::BeginAssert();
-    CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-    stream << message;
-    stream.AppendFormat("\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n",
-        m.xAxis.mV.x,m.xAxis.mV.y,m.xAxis.mV.z,m.xAxis.mV.w,
-        m.yAxis.mV.x,m.yAxis.mV.y,m.yAxis.mV.z,m.yAxis.mV.w,
-        m.zAxis.mV.x,m.zAxis.mV.y,m.zAxis.mV.z,m.zAxis.mV.w,
-        m.wAxis.mV.x,m.wAxis.mV.y,m.wAxis.mV.z,m.wAxis.mV.w);
-    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, line));
-    CgsDev::Assert::EndAssert();
-}
-
 void
 RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                                     rw::math::vpu::VecFloat lCameraDistance,
@@ -310,10 +239,15 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
     // r5 (the RenderParams) before anything else -- the matrix at offset 0 IS
     // mBodyTransform.
     const Matrix44Affine lBodyTransform = lpRenderParams->GetBodyTransform();
-    if (!mbInReplay && !RaceCarIsNormal(lBodyTransform))
-        RaceCarMatrixAssert("Non-normal racecar body transform: ", lBodyTransform, 3457);
-    if (!mbInReplay && !RaceCarIsOrthogonal(lBodyTransform, 0.1f))
-        RaceCarMatrixAssert("Body transform is not orthogonal ", lBodyTransform, 3458);
+    // DWARF lists rw::math::vpu::IsNormal3x3 / IsOrthogonal3x3 (SDK, always_inline: matrix44affine_operation.h) and the
+    // streamed matrix printer StrStreamBase::operator<<(Matrix44Affine) (0x821F0FC0, called at 0x822CF8A8 / 0x822CFA48).
+    // Tolerances: 0.01f @0x82002138 (0x822CF7D8) and 0.1f @0x820147E0 (0x822CF8EC).
+    if (!mbInReplay)
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lBodyTransform, rw::math::vpu::VecFloat(0.01f)),
+                             "Non-normal racecar body transform: " << lBodyTransform, CGS_ARTIST_FILE, 3457);
+    if (!mbInReplay)
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lBodyTransform, rw::math::vpu::VecFloat(0.1f)),   // 0x820147E0
+                             "Body transform is not orthogonal " << lBodyTransform, CGS_ARTIST_FILE, 3458);
 
     // `if (!*(rp + 5131))` -- mbIsHidden gates the ENTIRE function body.
     if ( lpRenderParams->IsRaceCarHidden() )
@@ -602,21 +536,11 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
             const CgsGraphics::Model::State leLOD = lpRenderParams->GetLOD();
             if (!lpPartModel->DoesStateExist(leLOD)) continue;
             const Matrix44Affine& lrNormalLocator = lrCarGraphics->GetPartLocators()[luPart];
-            if (!RaceCarIsNormal(lrNormalLocator))
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("IsNormal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], 0.01f )",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 3583));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lrNormalLocator, rw::math::vpu::VecFloat(0.01f)),   // 0x82002138 (f30, 0x822CF7D8)
+                          "IsNormal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], 0.01f )", CGS_ARTIST_FILE, 3583);
             const Matrix44Affine& lrOrthogonalLocator = lrCarGraphics->GetPartLocators()[luPart];
-            if (!RaceCarIsOrthogonal(lrOrthogonalLocator, 1.1920928955078125e-7f))
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("IsOrthogonal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ] )",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 3584));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lrOrthogonalLocator, rw::math::vpu::VecFloat(::rw::math::fpu::EPSILON)),
+                          "IsOrthogonal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ] )", CGS_ARTIST_FILE, 3584);
             const Matrix44Affine& lrLocator = lrCarGraphics->GetPartLocators()[luPart];
             Matrix44Affine lPart;
             __vector4 lvRow = lrLocator.xAxis.mV;
@@ -662,10 +586,13 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                 CgsGraphics::mShaderConstantTable.SetShaderConstantData(24, lvZero);
                 lbSelfIlluminationArmed = false;
             }
-            if (!mbInReplay && !RaceCarIsNormal(lPart))
-                RaceCarMatrixAssert("Part matrix is not normal", lPart, 3627);
-            if (!mbInReplay && !RaceCarIsOrthogonal(lPart, 1.1920928955078125e-7f))
-                RaceCarMatrixAssert("Part matrix is not orthogonal", lPart, 3628);
+            // 0x822D03B4 / 0x822D0514: the same SDK predicates; the orthogonal tolerance is EPSILON (IsZero's default, 0x82014460).
+            if (!mbInReplay)
+                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lPart, rw::math::vpu::VecFloat(0.01f)),
+                                     "Part matrix is not normal" << lPart, CGS_ARTIST_FILE, 3627);
+            if (!mbInReplay)
+                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lPart, rw::math::vpu::VecFloat(::rw::math::fpu::EPSILON)),
+                                     "Part matrix is not orthogonal" << lPart, CGS_ARTIST_FILE, 3628);
             const u8 lu8Technique = (lbDamaged || DEBUG_mbOverrideDamage)
                 ? (lbShadowPass ? 3u : 0u) : (lbShadowPass ? 2u : 1u);
             const CgsGraphics::Model::State leDrawLOD = lpRenderParams->GetLOD();
@@ -814,17 +741,7 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                             __vcmpgtfpR(gvWheelBlurConstants.mV, lvAngularVelocity, &luCompare);
                             if (luCompare & 0x80u) lu8Technique = 1;
                             if (lbShadowPass) lu8Technique = 2;
-                            const bool lbXValid = RaceCarWheelRowValid(lWheel.xAxis.mV);
-                            const bool lbYValid = RaceCarWheelRowValid(lWheel.yAxis.mV);
-                            const bool lbZValid = RaceCarWheelRowValid(lWheel.zAxis.mV);
-                            const bool lbWValid = RaceCarWheelRowValid(lWheel.wAxis.mV);
-                            if (!(lbXValid && lbYValid && lbZValid && lbWValid))
-                            {
-                                CgsDev::Assert::BeginAssert();
-                                CgsDev::Assert::FireAssert("rw::math::IsValid(lWheelMatrix)",
-                                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 3856));
-                                CgsDev::Assert::EndAssert();
-                            }
+                            CGS_ASSERT_AT(rw::math::vpu::IsValid(lWheel), "rw::math::IsValid(lWheelMatrix)", CGS_ARTIST_FILE, 3856);
                             luWheelCount = static_cast<u32>(giWheelsToRender);
                             lWheelStack.maMatrices[liCount] = lWheel;
                             lWheelStack.maConstants[liCount] = lWheelConstants;

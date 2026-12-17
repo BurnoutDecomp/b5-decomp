@@ -281,77 +281,49 @@ void RaceCarEntityModule::ProcessResetOnTrackResultQueue(
         RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput )
 {
     CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 1539);   // X360 :1539
-    if( lpInput == 0 || lpOutput == 0 )
-    {
-        return;
-    }
 
-    const BrnAI::AIModuleIO::AIModuleResultInterface* lpResults =
-        lpInput->GetAIModuleResultInterface();
-    if( lpResults == 0 )
-    {
-        return;
-    }
+    // ---- ring 1: reset-on-track results ----------------------------------------------------- DWARF :1512
+    // ARTIST calls GetAIModuleResultInterface (0x822B5800) at 0x822F45CC for this ring and again at 0x822F4738 for
+    // ring 2: the interface is not held in a local (DWARF names only the two queues). No null test of the
+    // interface or of lpOutput exists in the console body (0x822F45C8..0x822F4730).
+    const BrnAI::AIModuleIO::AIModuleResultInterface::ResetOnTrackResultQueue* lpResetOnTrackResultQueue =
+        lpInput->GetAIModuleResultInterface()->GetResetOnTrackResultQueue();
 
-    // ---- ring 1: reset-on-track results -----------------------------------------------------
+    for( s32 liEventIndex = 0; liEventIndex < lpResetOnTrackResultQueue->GetLength(); ++liEventIndex )   // :1513
     {
-        const BrnAI::AIModuleIO::AIModuleResultInterface::ResetOnTrackResultQueue* lpQueue =
-            lpResults->GetResetOnTrackResultQueue();
+        const BrnAI::AIModuleIO::ResetOnTrackResult* lpResult = &lpResetOnTrackResultQueue->GetEvent( liEventIndex );   // :1517
 
-        for( s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent )
+        RaceCar* lpRaceCar = GetGlobalRaceCar( lpResult->GetGlobalRaceCarIndex() );   // :1518
+
+        // The console clears the pending flag FIRST and unconditionally (stb 0x90, 0x822F4634): the
+        // request has been answered whether or not the car can be placed.
+        lpRaceCar->ClearResetOnTrack();
+
+        // 0x822F4630..0x822F4684: the IsActive muType tripwire (BrnRaceCar.h:482) and the muType / mpActiveRaceCar test.
+        if( lpRaceCar->HasActiveRaceCar() )
         {
-            const BrnAI::AIModuleIO::ResetOnTrackResult& lrResult = lpQueue->GetEvent( liEvent );
+            ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();   // :1528 (0x822F468C, a call)
 
-            RaceCar* lpRaceCar = GetGlobalRaceCar( lrResult.GetGlobalRaceCarIndex() );
-
-            // The console clears the pending flag FIRST and unconditionally: the request has
-            // been answered whether or not the car can be placed.
-            lpRaceCar->ClearResetOnTrack();
-
-            CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                        "muType < E_RACE_CAR_TYPE_COUNT" );   // BrnRaceCar.h:482
-
-            if( !lpRaceCar->IsInWorld() || !lpRaceCar->HasActiveRaceCar() )
+            if( lpResult->GetState() == BrnAI::AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS )
             {
-                continue;
-            }
-
-            ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();
-            if( lpActiveRaceCar == 0 )
-            {
-                continue;
-            }
-
-            // The pose that is actually handed to RequestPlaceOnTrack, latched so the witness
-            // below can print IT rather than re-deriving something adjacent to it.
-            Vector3 lAppliedPosition;
-            Vector3 lAppliedDirection;
-            f32     lfAppliedSpeed;
-
-            if( lrResult.GetState() == BrnAI::AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS )
-            {
-                lAppliedPosition  = lrResult.GetResetPosition();
-                lAppliedDirection = lrResult.GetResetDirection();
-                lfAppliedSpeed    = lrResult.GetResetSpeed();
-
-                lpActiveRaceCar->RequestPlaceOnTrack( lAppliedPosition,
-                                                      lAppliedDirection,
-                                                      lfAppliedSpeed );
+                lpActiveRaceCar->RequestPlaceOnTrack( lpResult->GetResetPosition(),
+                                                      lpResult->GetResetDirection(),
+                                                      lpResult->GetResetSpeed() );
             }
             else
             {
-                lpActiveRaceCar->GetResetCoords( &lAppliedPosition, &lAppliedDirection );
-
-                lfAppliedSpeed = ( lrResult.GetResetSpeed() >= KF_FAILURE_RESET_SPEED_CAP )
-                                     ? KF_FAILURE_RESET_SPEED_CAP
-                                     : lrResult.GetResetSpeed();
-
-                lpActiveRaceCar->RequestPlaceOnTrack( lAppliedPosition, lAppliedDirection,
-                                                      lfAppliedSpeed );
+                // ⭐ THE ARGUMENT ORDER OF GetResetCoords IS LOAD-BEARING AND THE ASM IS THE ONLY WITNESS:
+                // `addi r5, r1, 0x60 ; addi r4, r1, 0x70` -- r4 (0x70) is the POSITION out-parameter and r5
+                // (0x60) the DIRECTION, and the RequestPlaceOnTrack that follows loads v1 from 0x70 and v2
+                // from 0x60. The speed is rw::math::fpu::Min<float> (`fsubs ; fsel`, 0x822F46C8..0x822F46DC).
+                Vector3 lPosition;    // :1540
+                Vector3 lDirection;   // :1541
+                lpActiveRaceCar->GetResetCoords( &lPosition, &lDirection );
+                lpActiveRaceCar->RequestPlaceOnTrack( lPosition, lDirection,
+                    rw::math::fpu::Min<f32>( lpResult->GetResetSpeed(), KF_FAILURE_RESET_SPEED_CAP ) );
             }
 
-            if( mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                lpActiveRaceCar == GetActiveRaceCar( mePlayerActiveRaceCarIndex ) )
+            if( lpActiveRaceCar == GetPlayerActiveRaceCar() )
             {
                 // The console's payload-less game event: `li r5, 0x25 ; li r6, 1` on a stack
                 // slot it never writes (an empty CgsModule::Event derivative is one byte). A
@@ -369,43 +341,30 @@ void RaceCarEntityModule::ProcessResetOnTrackResultQueue(
         }
     }
 
-    // ---- ring 2: place-on-track requests -----------------------------------------------------
+    // ---- ring 2: place-on-track requests ---------------------------------------------------- DWARF :1558
+    const BrnAI::AIModuleIO::AIModuleResultInterface::PlaceOnTrackRequestQueue* lpPlaceOnTrackRequestQueue =
+        lpInput->GetAIModuleResultInterface()->GetPlaceOnTrackRequestQueue();
+
+    for( s32 liEventIndex = 0; liEventIndex < lpPlaceOnTrackRequestQueue->GetLength(); ++liEventIndex )
     {
-        const BrnAI::AIModuleIO::AIModuleResultInterface::PlaceOnTrackRequestQueue* lpQueue =
-            lpResults->GetPlaceOnTrackRequestQueue();
+        const BrnAI::AIModuleIO::PlaceOnTrackRequest* lpRequest = &lpPlaceOnTrackRequestQueue->GetEvent( liEventIndex );   // :1562
 
-        for( s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent )
+        RaceCar* lpRaceCar = GetGlobalRaceCar( lpRequest->GetGlobalRaceCarIndex() );   // :1563
+
+        // The console inlines HasActiveRaceCar (assert h:482) and GetActiveRaceCar (IsInWorld's own assert h:547, then the
+        // "IsInWorld()" assert h:401) here: 0x822F4788..0x822F4820.
+        if( lpRaceCar->HasActiveRaceCar() )
         {
-            const BrnAI::AIModuleIO::PlaceOnTrackRequest& lrRequest = lpQueue->GetEvent( liEvent );
-
-            RaceCar* lpRaceCar = GetGlobalRaceCar( lrRequest.GetGlobalRaceCarIndex() );
-
-            CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                        "muType < E_RACE_CAR_TYPE_COUNT" );   // BrnRaceCar.h:482
-
-            if( !lpRaceCar->IsInWorld() || !lpRaceCar->HasActiveRaceCar() )
-            {
-                continue;
-            }
-
-            CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                        "muType < E_RACE_CAR_TYPE_COUNT" );   // BrnRaceCar.h:547
-            CGS_ASSERT_AT( lpRaceCar->IsInWorld(), "IsInWorld()" , CGS_ARTIST_FILE_BRNRACECAR_H, 401);   // BrnRaceCar.h:401
-
-            ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();
-            if( lpActiveRaceCar == 0 )
-            {
-                continue;
-            }
+            ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();   // :1568
 
             if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )   // 0x822F4820..0x822F482C
             {
                 *CgsDev::Log::gpDebugPrint << "Calling RequestPlaceOnTrack\n";
             }
 
-            lpActiveRaceCar->RequestPlaceOnTrack( lrRequest.GetResetPosition(),
-                                                  lrRequest.GetResetDirection(),
-                                                  lrRequest.GetResetSpeed() );
+            lpActiveRaceCar->RequestPlaceOnTrack( lpRequest->GetResetPosition(),
+                                                  lpRequest->GetResetDirection(),
+                                                  lpRequest->GetResetSpeed() );
         }
     }
 }
@@ -488,13 +447,9 @@ namespace
     // null-element area for one RefSpec (attribinstance.h:171 records the same 24 bytes).
     const u32 KU_REF_SPEC_DATA_AREA_BYTES = 0x18u;
 
-    const f32 KF_FELL_OUT_OF_WORLD_HEIGHT   = -100.0f;                     // flt_82014898
-    const f32 KF_MAX_TIME_IN_AIR            = 10.0f;                       // flt_820149B0
-    const f32 KF_SURFACE_LIST_MIN_MAGNITUDE = 1.1920928955078125e-07f;     // flt_82014460
-    const f32 KF_MAX_TIME_IN_WATER          = 1.0f;                        // flt_82001C98
-    const f32 KF_ZERO_RESETPUMP             = 0.0f;                        // flt_82001CC0
+    const f32 KF_FELL_OUT_OF_WORLD_HEIGHT   = -100.0f;                     // 0x82014898 (flt_82014898)
+    const f32 KF_MAX_TIME_IN_AIR            = 10.0f;                       // 0x820149B0 (flt_820149B0)
 
-    inline f32 AbsF( f32 lfValue ) { return ( lfValue < 0.0f ) ? -lfValue : lfValue; }
 }
 
 void RaceCarEntityModule::CheckForResetOnTrackConditions()
@@ -512,21 +467,17 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
         }
 
         Attrib::RefSpec* lpRefSpec = static_cast<Attrib::RefSpec*>( lpEntry );
-        Attrib::Gen::surface lSurface(
+        Attrib::Gen::surface lSampleSurface(
             const_cast<Attrib::Collection*>( lpRefSpec->GetCollection() ), 0 );
 
-        // `vandc` against splat(0x80000000) is a componentwise fabs; the `vcmpgtfp.` verdict is
-        // taken from CR6 bit 2 (== NONE of the four lanes greater), so the assert fires when the
-        // whole leading quad is within FLT_EPSILON of zero.
-        const Vector4& lrLeading =
-            *static_cast<const Vector4*>( lSurface.GetAttributeData() );
-        const bool lbSurfaceListLooksSane =
-               ( AbsF( lrLeading.GetX().GetFloat() ) > KF_SURFACE_LIST_MIN_MAGNITUDE )
-            || ( AbsF( lrLeading.GetY().GetFloat() ) > KF_SURFACE_LIST_MIN_MAGNITUDE )
-            || ( AbsF( lrLeading.GetZ().GetFloat() ) > KF_SURFACE_LIST_MIN_MAGNITUDE )
-            || ( AbsF( lrLeading.GetW().GetFloat() ) > KF_SURFACE_LIST_MIN_MAGNITUDE );
-
-        CGS_ASSERT( lbSurfaceListLooksSane, "Surface list appears to be corrupt" );  // :2516
+        // DWARF :2470 lSampleColour (Vector4). ARTIST 0x822CEA70..0x822CEAA8: `vspltisw -1 ; vslw` sign mask,
+        // `vandc` of the sample's four floats (lvx128 from the surface's data), `vcmpgtfp.` against the splat of
+        // flt_82014460 (EPSILON, IsZero's default tolerance), CR6 "all false" read back -> rw::math::vpu::IsZero(Vector4).
+        // The failure is a stream assert (0x822CEAC0..0x822CEB2C: gpcMessageBuffer + the string at 0x82012D20),
+        // line 0x9d4 == 2516.
+        Vector4 lSampleColour = lSampleSurface.DebugRenderColor();
+        CGS_ASSERT_STREAM_AT( !rw::math::vpu::IsZero( lSampleColour ),
+                    "Surface list appears to be corrupt", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 2516 );  // :2516
     }
 
     // ---- the per-car walk (0x822CEB94..0x822CEE94) ------------------------------------------
@@ -537,117 +488,103 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
          leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
          leActiveRaceCarIndex++ )
     {
-        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
+        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );   // DWARF :2476
 
-        bool lbNeedsReset = false;
+        bool lbResetRequired = false;                                               // DWARF :2478
 
         if( !lpActiveRaceCar->IsActive() )
         {
             continue;
         }
 
-        CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );   // BrnActiveRaceCar.h:1096
-        CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );   // BrnActiveRaceCar.h:1089
+        const BrnPhysics::Vehicle::RaceCarState* lpPhysicsState = lpActiveRaceCar->GetPhysicsState();   // DWARF :2484 (BrnActiveRaceCar.h:1096)
+        RaceCar* lpGlobalRaceCar = lpActiveRaceCar->GetGlobalRaceCar();                              // DWARF :2485 (BrnActiveRaceCar.h:1089)
 
-        const BrnPhysics::Vehicle::RaceCarState* lpState = lpActiveRaceCar->GetPhysicsState();
-        RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
+        // (1) THE SURFACE THE CAR IS STANDING ON. DWARF :2489 lAboveGroundTest is a COPY of the physics state's
+        // AboveGroundTestResult (ARTIST 0x822CEC14..0x822CEC74: a 16-byte vector load/store of +0x1C0 and four
+        // ld/std pairs over +0x1D0..+0x1EF into the stack). The console splats mfResetOnWaterHeight, subtracts it
+        // from the whole mvfLowestPointWorldSpace and compares the intersection point's .y against every lane
+        // (vcmpgefp. read on CR6 bit 0 == ALL), 0x822CEC78..0x822CEC9C.
+        BrnPhysics::Vehicle::AboveGroundTestResult lAboveGroundTest = lpPhysicsState->mAboveGroundTestResult;
 
-        // (1) THE SURFACE THE CAR IS STANDING ON. The console splats mfResetOnWaterHeight,
-        // subtracts it from the whole mvfLowestPointWorldSpace splat and compares the
-        // intersection point's .y against every lane (vcmpgefp. read on CR6 bit 0 == ALL); both
-        // operands are splats of one scalar each, so the four-lane test IS the scalar one.
-        const BrnPhysics::Vehicle::AboveGroundTestResult& lrGround =
-            lpState->mAboveGroundTestResult;
-        const f32 lfLowestPointY = lpActiveRaceCar->mvfLowestPointWorldSpace.GetFloat();
-
-        if( lrGround.mIntersectionPosition.GetY().GetFloat() >= ( lfLowestPointY - mfResetOnWaterHeight ) )
+        if( lAboveGroundTest.mIntersectionPosition.GetY() >=
+            ( lpActiveRaceCar->mvfLowestPointWorldSpace - rw::math::vpu::VecFloat( mfResetOnWaterHeight ) ) )
         {
-            // ⚠️ mCollisionTag here is the GLOBAL stand-in `struct CollisionTag { u32 muValue; }`
-            // (BrnCommonTypes.h:29), NOT BrnWorld::CollisionTag -- two different types with the
-            // same name, and only the stand-in is what AboveGroundTestResult holds. So the two
-            // fields are extracted from the word by mask, exactly as the tree's own precedent
-            // does for the same packing (VehiclePhysics::UpdateInWaterBehaviour,
-            // VehiclePhysics.cpp:1597: `byte_82FB7DF4[(mWaterContactTag.muValue >> 4) & 0x3F]`),
-            // and the masks are BrnWorld's committed constants:
-            //   KU_COLLISION_MASK_SURFACE_ID   == 1008 == bits 4..9   (asm srwi 4 ; clrlwi 26)
-            //   KU_COLLISION_FLAG_SUPERFATAL   == 4096 == bit 12      (asm srwi 12 ; clrlwi 31)
-            const u16 lu16MaterialTag = lrGround.mCollisionTag.GetMaterialTag();
-            const u8  lu8SurfaceId    = static_cast<u8>(
-                ( lu16MaterialTag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID ) >> 4 );
-            const bool lbIsSuperFatal =
-                ( lu16MaterialTag & BrnWorld::KU_COLLISION_FLAG_SUPERFATAL ) != 0;
+            // DWARF :2497 lCollisionTag / :2498 lu8SurfaceId. mCollisionTag is a BrnWorld::CollisionTag
+            // (BrnSimpleVehiclePhysics.h:57), so the surface id and the super-fatal flag come from its own
+            // accessors: GetSurfaceId == `srwi 4 ; clrlwi 26` (0x822CECA8/0x822CECB0), IsSuperFatal ==
+            // `srwi 12 ; clrlwi 31` on the copy stored at 0x50(r1) (0x822CED50..0x822CED58).
+            BrnWorld::CollisionTag lCollisionTag = lAboveGroundTest.mCollisionTag;
+            const u8 lu8SurfaceId = lCollisionTag.GetSurfaceId();
 
             CGS_ASSERT_AT( BrnPhysics::Vehicle::gbReadSurfaceProperties,
                         "BrnPhysics::Vehicle::gbReadSurfaceProperties" , CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 2551);   // :2551
 
-            // The console indexes byte_82FB7DF4 with the raw 6-bit id; the committed table is
-            // KI_MAX_NUM_SURFACES long, so guard the index exactly as
-            // BrnVehicleManager_CrashState.cpp:709 already does for the same table.
-            const bool lbIsWater =
-                ( static_cast<s32>( lu8SurfaceId ) < BrnPhysics::Vehicle::KI_MAX_NUM_SURFACES )
-                && BrnPhysics::Vehicle::KAB_SURFACE_IS_WATER[lu8SurfaceId];
-
-            if( lbIsWater )
+            // The console indexes byte_82FB7DF4 with the raw 6-bit id and no range test
+            // (0x822CECD8..0x822CECDC: `clrlwi r11,r30,0x18 ; lbzx r11,r11,r16`, straight into the compare).
+            if( BrnPhysics::Vehicle::KAB_SURFACE_IS_WATER[lu8SurfaceId] )
             {
-                CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" ); // BrnActiveRaceCar.h:1418
-
                 // The latches are written BARE, as the console writes them -- see the friend
                 // grant at the top of BrnActiveRaceCar.h, whose note already cites this
                 // function's two stores at 0x822CED44 / 0x822CED64.
-                if( lpState->mbCrashing )
+                // IsCrashing(): the inlined header accessor with its IsAttached() assert (BrnActiveRaceCar.h:1418,
+                // 0x822CECE8..0x822CED10), then the byte at +0x52A (0x822CED14).
+                if( lpActiveRaceCar->IsCrashing() )
                 {
                     lpActiveRaceCar->mbCrashedIntoWater = true;             // stb 1, 0x783
-                    lbNeedsReset = true;
+                    lbResetRequired = true;
                 }
                 else
                 {
-                    if( lpActiveRaceCar->mfTimeInWater > KF_MAX_TIME_IN_WATER )
+                    // DWARF :2511 kfTimeInWaterBeforeReset, flt_82001C98 (0x822CED28..0x822CED34).
+                    const f32 kfTimeInWaterBeforeReset = 1.0f;
+                    if( lpActiveRaceCar->mfTimeInWater > kfTimeInWaterBeforeReset )
                     {
-                        lpActiveRaceCar->mfTimeInWater = KF_ZERO_RESETPUMP;           // stfs f31, 0x784
+                        lpActiveRaceCar->mfTimeInWater = 0.0f;           // stfs f31, 0x784, flt_82001CC0
                         lpActiveRaceCar->mbIsWrecked   = true;              // stb 1, 0x782
-                        lbNeedsReset = true;
+                        lbResetRequired = true;
                     }
                     lpActiveRaceCar->mbCrashedIntoWater = true;             // stb 1, 0x783
                 }
             }
-            else if( lbIsSuperFatal )
+            else if( lCollisionTag.IsSuperFatal() )
             {
                 lpActiveRaceCar->mbIsWrecked = true;                        // stb 1, 0x782
-                lbNeedsReset = true;
+                lbResetRequired = true;
             }
         }
 
         // (2) wedged, and not already being handled as a crash.
-        if( lpState->mbIsWedgedInWorld && !lpState->mbCrashing )
+        if( lpPhysicsState->mbIsWedgedInWorld && !lpPhysicsState->mbCrashing )
         {
-            lbNeedsReset = true;
+            lbResetRequired = true;
         }
 
         // (3) the physics side asked for it outright.
-        if( lpState->mbForceReset )
+        if( lpPhysicsState->mbForceReset )
         {
-            lbNeedsReset = true;
+            lbResetRequired = true;
         }
 
-        // (4) fell out of the world.
-        const Vector3 lPosition = lpActiveRaceCar->GetPosition();
-        if( KF_FELL_OUT_OF_WORLD_HEIGHT > lPosition.GetY().GetFloat() )
+        // (4) fell out of the world: `vcmpgtfp.` of the splat of flt_82014898 against the Y splat of the
+        // returned position (0x822CEDA0..0x822CEDE8), all lanes -> operator< on the Y lane.
+        if( lpActiveRaceCar->GetPosition().GetY() < KF_FELL_OUT_OF_WORLD_HEIGHT )
         {
-            lbNeedsReset = true;
+            lbResetRequired = true;
         }
 
-        // (5) hung in the air. ⚠️ ASSIGNS lbNeedsReset -- see the banner. The showtime term is
+        // (5) hung in the air. ⚠️ ASSIGNS lbResetRequired -- see the banner. The showtime term is
         // `lbzx r11, r21, 0x1823D` @0x822CEE18..0x822CEE20 with r21 == this: module +0x1823D is
         // mCrashPlayManager (+0x180F0) . mbIsInShowtime (+0x14D).
-        if( lpState->mfTimeInAir > KF_MAX_TIME_IN_AIR && !mPlayerVehicleControls.mbReset )
+        if( lpPhysicsState->mfTimeInAir > KF_MAX_TIME_IN_AIR && !mPlayerVehicleControls.mbReset )
         {
-            lbNeedsReset = ( !mCrashPlayManager.IsInShowtime()
+            lbResetRequired = ( !mCrashPlayManager.IsInShowtime()
                           && BrnPhysics::KI_HOLD_CAR_SPINING_IN_AIR == 0 );
         }
 
-        if( lbNeedsReset )
+        if( lbResetRequired )
         {
-            lpRaceCar->RequestResetOnTrack( KF_ZERO_RESETPUMP, BrnAI::E_RESET_TYPE_STANDARD, KF_ZERO_RESETPUMP );
+            lpGlobalRaceCar->RequestResetOnTrack( 0.0f, BrnAI::E_RESET_TYPE_STANDARD, 0.0f );   // flt_82001CC0 (f31)
         }
     }
 }
