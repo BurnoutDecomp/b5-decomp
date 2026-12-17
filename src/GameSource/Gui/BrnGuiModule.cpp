@@ -228,31 +228,6 @@ namespace BrnGui
         mCustomRendererManager.SetFlaptRenderer(&mViewModule.GetFlaptManager()->mRenderer);
     }
 
-    void GuiModule::PopulateNativeGuiConfig(
-        const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutput)
-    {
-        CGS_ASSERT_STREAM_AT(lpGameDataOutput->GetAllocatorList(),
-            "Invalid allocator list passed into BrnGui::GuiModule::Prepare", CGS_ARTIST_FILE, 367);
-        mGuiConfig.miAptPersistentBunldePoolId = 8;
-        mGuiConfig.miAptStreamedbundlePoolId = 9;
-        mGuiConfig.miFontBundlePoolId = 0;
-        mGuiConfig.miGlobalTexturePoolId = 10;
-        mGuiConfig.miFSMBunldePoolId = 11;
-        mGuiConfig.miLanguageBundlePoolId = 11;
-        mGuiConfig.miTexturesBundlePoolId = 12;
-        mGuiConfig.mpAptAllocator = lpGameDataOutput->GetAllocatorList()->GetHeapAllocator(32);
-        mGuiConfig.mpFSMAllocator = lpGameDataOutput->GetAllocatorList()->GetHeapAllocator(38);
-        mGuiConfig.mpRendererAllocator =
-            lpGameDataOutput->GetAllocatorList()->GetRWGeneralResourceAllocator(31);
-        mGuiConfig.mpLanguageAllocator = lpGameDataOutput->GetAllocatorList()->GetHeapAllocator(38);
-        mGuiConfig.mpGuiStateAllocator = lpGameDataOutput->GetAllocatorList()->GetLinearAllocator(44);
-        mGuiConfig.mpTextureAllocator =
-            lpGameDataOutput->GetAllocatorList()->GetRWLinearResourceAllocator(42);
-        mGuiConfig.mpFlaptAllocator = lpGameDataOutput->GetAllocatorList()->GetLinearAllocator(66);
-        mGuiConfig.mpGuiStateAllocator->SetAlignment(16);
-        mGuiConfig.mpFlaptAllocator->SetAlignment(16);
-    }
-
     // DWARF BrnGuiModule.cpp:62..:91, read out of the image (0x82F276C0 .. 0x82F27700, see the header).
     CgsGui::sResourceTuple GuiModule::maBasicResourcesToLoad[2] =
     {
@@ -273,25 +248,6 @@ namespace BrnGui
         { 21u, static_cast<CgsGui::ResourceRequestTypes>(16) },
     };
     u32 GuiModule::muJapaneseFontNumResourcesToLoad = 2;
-
-    bool GuiModule::EnsureNativeGuiResources()
-    {
-        const CgsGui::sResourceTuple* lpFonts;
-        u32 luFontCount;
-        if (mGuiCache.GetLanguage() == CgsLanguage::E_LANGUAGE_JAPANESE)
-        {
-            lpFonts = maJapaneseFontResourcesToLoad;
-            luFontCount = muJapaneseFontNumResourcesToLoad;
-        }
-        else
-        {
-            lpFonts = maEuropeanFontResourcesToLoad;
-            luFontCount = muEuropeanFontNumResourcesToLoad;
-        }
-        if (!mGuiCache.EnsureResourcesAreLoaded(lpFonts, luFontCount))
-            return false;
-        return mGuiCache.EnsureResourcesAreLoaded(maBasicResourcesToLoad, muBasicNumResourcesToLoad);
-    }
 
     void GuiModule::GameTalkMsgHandler(EA::GameTalk::GameTalkMessage* lpMessage)
     {
@@ -324,22 +280,46 @@ namespace BrnGui
                             BrnResource::GameDataIO::InputBuffer* lpGameDataInput,
                             const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutput)
     {
+        CgsMemory::LinearMalloc* lpMugshotLinearAlloc;              // DWARF BrnGuiModule.cpp:534
+        const CgsGui::sResourceTuple* lpFontResources;              // DWARF :567
+        u32 lNumFontResources;                                      // DWARF :568
         switch (mePrepareStage)
         {
         case E_PREPARE_START:
         {
             EA::GameTalk::GameTalkManager::RegisterMessageHandler(
                 EA::GameTalk::GameTalkManager::GetInstance(), GameTalkMsgHandler, "Tool.GUI");
+            CgsModule::LockBuffersForIO(lpOutput);   // ARTIST 0x82518E78 (823B6F30)
             GuiReplayRegisterSerialiser lRegistration;
             lRegistration.mpSerialiser = &mGuiModuleSerialiser;
-            lpOutput->LockForWrite();
             lpOutput->AddGuiOutEvent(lRegistration);
-            lpOutput->UnlockForWrite();
+            CgsModule::UnlockBuffersForIO(lpOutput); // ARTIST 0x82518E94 (823B6F88)
         }
         case E_PREPARE_MEMORY:
             mePrepareStage = E_PREPARE_MEMORY;
             meReleaseStage = E_RELEASE_MEMORY;
-            PopulateNativeGuiConfig(lpGameDataOutput);
+            // ARTIST 0x82518EA8..0x82519038 (the allocator-list assert is line 367, the pool ids and allocators are
+            // stored in ARTIST's order).
+            CGS_ASSERT_STREAM_AT(lpGameDataOutput->GetAllocatorList(),
+                "Invalid allocator list passed into BrnGui::GuiModule::Prepare", CGS_ARTIST_FILE, 367);
+            mGuiConfig.miAptPersistentBunldePoolId = 8;
+            mGuiConfig.miAptStreamedbundlePoolId = 9;
+            mGuiConfig.miFontBundlePoolId = 0;
+            mGuiConfig.miFSMBunldePoolId = 11;
+            mGuiConfig.miLanguageBundlePoolId = 11;
+            mGuiConfig.miTexturesBundlePoolId = 12;
+            mGuiConfig.miGlobalTexturePoolId = 10;
+            mGuiConfig.mpAptAllocator = lpGameDataOutput->GetAllocatorList()->GetHeapAllocator(32);
+            mGuiConfig.mpFSMAllocator = lpGameDataOutput->GetAllocatorList()->GetHeapAllocator(38);
+            mGuiConfig.mpRendererAllocator =
+                lpGameDataOutput->GetAllocatorList()->GetRWGeneralResourceAllocator(31);
+            mGuiConfig.mpLanguageAllocator = lpGameDataOutput->GetAllocatorList()->GetHeapAllocator(38);
+            mGuiConfig.mpGuiStateAllocator = lpGameDataOutput->GetAllocatorList()->GetLinearAllocator(44);
+            mGuiConfig.mpTextureAllocator =
+                lpGameDataOutput->GetAllocatorList()->GetRWLinearResourceAllocator(42);
+            mGuiConfig.mpFlaptAllocator = lpGameDataOutput->GetAllocatorList()->GetLinearAllocator(66);
+            mGuiConfig.mpGuiStateAllocator->SetAlignment(16);
+            mGuiConfig.mpFlaptAllocator->SetAlignment(16);
         case E_PREPARE_PARENT:
             mePrepareStage = E_PREPARE_PARENT;
             meReleaseStage = E_RELEASE_PARENT;
@@ -390,7 +370,11 @@ namespace BrnGui
         case E_PREPARE_GUI_DEBUG_COMPONENT:
             mePrepareStage = E_PREPARE_GUI_DEBUG_COMPONENT;
             meReleaseStage = E_RELEASE_GUI_DEBUG_COMPONENT;
-            PrepareNativeDebugComponents();
+            mDebugComponent.Register();             // ARTIST 0x82518FC4..0x825191E0
+            mHudMessageDebugComponent.Register();
+            mSatNavDebugComponent.Register();
+            mGuiCacheDebugComponent.Register();
+            mEventReceiverQueue.Clear();
             CGS_ASSERT_AT(mSystemUserProfile.Prepare(), "mSystemUserProfile.Prepare()", CGS_ARTIST_FILE, 519);
             CGS_ASSERT_AT(mGuiKeyboard.Prepare(&mSystemUserProfile), "mGuiKeyboard.Prepare(&mSystemUserProfile )", CGS_ARTIST_FILE, 523);
             CGS_ASSERT_AT(mKeyboardHost.Prepare(&mGuiKeyboard), "mKeyboardHost.Prepare(&mGuiKeyboard)", CGS_ARTIST_FILE, 525);
@@ -399,16 +383,32 @@ namespace BrnGui
         case E_PREPARE_PROFILE:
             mePrepareStage = E_PREPARE_PROFILE;
             meReleaseStage = E_RELEASE_PROFILE;
-            if (!mProfileHost.GetProfileManager().Prepare(mGuiConfig.mpFSMAllocator,
-                lpGameDataOutput->GetAllocatorList()->GetLinearAllocator(65)))
+            lpMugshotLinearAlloc = lpGameDataOutput->GetAllocatorList()->GetLinearAllocator(65);
+            if (!mProfileHost.GetProfileManager().Prepare(mGuiConfig.mpFSMAllocator, lpMugshotLinearAlloc))
                 return false;
         case E_PREPARE_SYSTEM_NOTIFICATIONS:
             mePrepareStage = E_PREPARE_SYSTEM_NOTIFICATIONS;
             meReleaseStage = E_RELEASE_SYSTEM_NOTIFICATIONS;
-            PrepareNativeSystemNotifications();
+            mhSysListenerHandle = XNotifyCreateListener(1);
+            CGS_ASSERT_STREAM_AT(mhSysListenerHandle,
+                "Failed to create an X360 system listener", CGS_ARTIST_FILE, 557);
         case E_PREPARE_WF_RESOURCES:
             mePrepareStage = E_PREPARE_WF_RESOURCES;
-            if (!EnsureNativeGuiResources())
+            // ARTIST 0x825193C8..0x82519444: the language word (+0xA7F8 of the cache) picks the font table, 16 is
+            // Japanese; the basic table follows.
+            if (mGuiCache.GetLanguage() == CgsLanguage::E_LANGUAGE_JAPANESE)
+            {
+                lpFontResources = maJapaneseFontResourcesToLoad;
+                lNumFontResources = muJapaneseFontNumResourcesToLoad;
+            }
+            else
+            {
+                lpFontResources = maEuropeanFontResourcesToLoad;
+                lNumFontResources = muEuropeanFontNumResourcesToLoad;
+            }
+            if (!mGuiCache.EnsureResourcesAreLoaded(lpFontResources, lNumFontResources))
+                return false;
+            if (!mGuiCache.EnsureResourcesAreLoaded(maBasicResourcesToLoad, muBasicNumResourcesToLoad))
                 return false;
         case E_PREPARE_WORLD_DATA_CONTROLLER:
             mePrepareStage = E_PREPARE_WORLD_DATA_CONTROLLER;
@@ -448,13 +448,6 @@ namespace BrnGui
             CGS_FAIL_AT("Invalid prepare state", CGS_ARTIST_FILE, 658);
             return false;
         }
-    }
-
-    void GuiModule::PrepareNativeSystemNotifications()
-    {
-        mhSysListenerHandle = XNotifyCreateListener(1);
-        CGS_ASSERT_STREAM_AT(mhSysListenerHandle,
-            "Failed to create an X360 system listener", CGS_ARTIST_FILE, 557);
     }
 
     void GuiModule::ReleaseNativeSystemNotifications()
@@ -882,15 +875,6 @@ namespace BrnGui
             CGS_FAIL_AT("Unhandled state", CGS_ARTIST_FILE, 1039);
             break;
         }
-    }
-
-    void GuiModule::PrepareNativeDebugComponents()
-    {
-        mDebugComponent.Register();
-        mHudMessageDebugComponent.Register();
-        mSatNavDebugComponent.Register();
-        mGuiCacheDebugComponent.Register();
-        mEventReceiverQueue.Clear();
     }
 
 void GuiModule::Destruct()

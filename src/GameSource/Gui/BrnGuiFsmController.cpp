@@ -51,20 +51,20 @@ void GuiFsmController::Construct()
 bool GuiFsmController::Prepare(CgsGui::ModelModule* lpGuiModelModule,
                                CgsMemory::HeapMalloc* lpFSMAllocator)
 {
-    if (mePrepareStage < E_PREPARESTAGE_START)
-        return true;
-
-    if (mePrepareStage <= E_PREPARESTAGE_SETPOINTERS)
+    // ARTIST inlines this into GuiModule::Prepare at 0x8251913C..0x8251917C: a stage switch whose arms fall
+    // through (0 stores the stage, 1 stores the stage and the two pointers, 2 stores the stage).
+    switch (mePrepareStage)
     {
+    case E_PREPARESTAGE_START:
+        mePrepareStage = E_PREPARESTAGE_START;
+    case E_PREPARESTAGE_SETPOINTERS:
+        mePrepareStage = E_PREPARESTAGE_SETPOINTERS;
         mpGuiModelModule = lpGuiModelModule;
         mpFSMAllocator = lpFSMAllocator;
-        mePrepareStage = E_PREPARESTAGE_SETPOINTERS;
+    case E_PREPARESTAGE_DONE:
         mePrepareStage = E_PREPARESTAGE_DONE;
-        return true;
+        break;
     }
-
-    if (mePrepareStage == E_PREPARESTAGE_DONE)
-        mePrepareStage = E_PREPARESTAGE_DONE;
 
     return true;
 }

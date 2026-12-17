@@ -9,6 +9,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceTypeIds.h"           // E_RESOURCETYPE_VIDEODATA
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                                // CGS_ASSERT (VideoDefinition::Copy)
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"                                  // CgsCore::StrCpy / StrCat (QueueNextMovie)
 #include "GameSource/Sound/Global/BrnMusicEffect.h"                                // MusicEffect::IsCustomSoundtrackActive (Update @0x82507A98)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiMovieManager.cpp"
 #define CGS_ARTIST_MOVIEMANAGER_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiMovieManager.h"
@@ -21,35 +22,6 @@
 namespace BrnGui
 {
     MovieManager* gpActiveMovieManager = 0;
-
-    namespace
-    {
-        // X360 QueueNextMovie: StrCpy "VIDEOS\\" then StrCat the VideoFile name. The player opens this path.
-        void BuildMoviePath(char* lpacBuffer, u32 luBufferSize, const char* lpcName)
-        {
-            const char* lpcDir = "VIDEOS\\";
-            char* lpcDest = lpacBuffer;
-            do
-            {
-                const char lc = *lpcDir++;
-                *lpcDest++ = lc;
-            } while (lpcDest[-1] != 0);
-
-            const u32 luSourceLength = static_cast<u32>(std::strlen(lpcName));
-            const u32 luDestLength = static_cast<u32>(std::strlen(lpacBuffer));
-            const u32 luBytes = luBufferSize;
-            CGS_ASSERT_AT(luSourceLength + luDestLength < luBytes - 1u,
-                "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1", "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 75);
-
-            lpcDest = lpacBuffer + luDestLength;
-            do
-            {
-                const char lc = *lpcName++;
-                *lpcDest++ = lc;
-            } while (lpcDest[-1] != 0);
-        }
-
-    }
 
     // ---- VideoDefinition -----------------------------------------------------------------------------
     void MovieManager::VideoDefinition::Construct() { Prepare(); }
@@ -373,59 +345,58 @@ namespace BrnGui
 
         // The original .data pointers resolve to these exact code strings. The language table below
         // controls the video selection; the per-file sound flag controls whether that code replaces EN.
+        // ARTIST 0x824FFA38..0x824FFC5C: the language selects one arm; every arm fetches its own VideoFile,
+        // asserts it (lines 786 / 798 / 810 / 822 / 834 / 846) and replaces the English code with its own when the
+        // file carries localised sound. The code words are the .data pointers 0x82F30F74 .. 0x82F30FC8.
+        CgsResource::VideoDataResource::VideoFile* lpVideoFile;
         mpcLanguageCode = "EN";
-        const char* lpcLocalizedLanguageCode = mpcLanguageCode;
-        CgsResource::VideoDataResource::EVideoLanguage leVideoLanguage =
-            CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ENGLISH;
-        int liVideoFileAssertLine = 786;
         switch (static_cast<CgsLanguage::ELanguage>(meLanguage))
         {
             case CgsLanguage::E_LANGUAGE_FRENCH:
-                leVideoLanguage = CgsResource::VideoDataResource::E_VIDEOLANGUAGE_FRENCH;
-                lpcLocalizedLanguageCode = "FR";
-                liVideoFileAssertLine = 798;
+                lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_FRENCH);
+                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 798);
+                if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_FRENCH))
+                    mpcLanguageCode = "FR";
                 break;
             case CgsLanguage::E_LANGUAGE_GERMAN:
-                leVideoLanguage = CgsResource::VideoDataResource::E_VIDEOLANGUAGE_GERMAN;
-                lpcLocalizedLanguageCode = "GE";
-                liVideoFileAssertLine = 810;
+                lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_GERMAN);
+                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 810);
+                if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_GERMAN))
+                    mpcLanguageCode = "GE";
                 break;
             case CgsLanguage::E_LANGUAGE_ITALIAN:
-                leVideoLanguage = CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ITALIAN;
-                lpcLocalizedLanguageCode = "IT";
-                liVideoFileAssertLine = 822;
+                lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ITALIAN);
+                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 822);
+                if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ITALIAN))
+                    mpcLanguageCode = "IT";
                 break;
             case CgsLanguage::E_LANGUAGE_JAPANESE:
-                leVideoLanguage = CgsResource::VideoDataResource::E_VIDEOLANGUAGE_JAPANESE;
-                lpcLocalizedLanguageCode = "JA";
-                liVideoFileAssertLine = 834;
+                lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_JAPANESE);
+                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 834);
+                if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_JAPANESE))
+                    mpcLanguageCode = "JA";
                 break;
             case CgsLanguage::E_LANGUAGE_SPANISH:
-                leVideoLanguage = CgsResource::VideoDataResource::E_VIDEOLANGUAGE_SPANISH;
-                lpcLocalizedLanguageCode = "SP";
-                liVideoFileAssertLine = 846;
+                lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_SPANISH);
+                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 846);
+                if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_SPANISH))
+                    mpcLanguageCode = "SP";
+                break;
+            default:
+                lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ENGLISH);
+                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 786);
+                if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ENGLISH))
+                    mpcLanguageCode = "EN";
                 break;
         }
-
-        CgsResource::VideoDataResource::VideoFile* lpVideoFile =
-            mpVideoDataResource->GetVideoFile(leVideoLanguage);
-        if (lpVideoFile == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "lpVideoFile",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                liVideoFileAssertLine));
-            CgsDev::Assert::EndAssert();
-        }
-
-        if (lpVideoFile->IsLocalisedSoundAvailable(leVideoLanguage))
-            mpcLanguageCode = lpcLocalizedLanguageCode;
 
         CGS_ASSERT_AT(mpcLanguageCode != 0,
             "mpcLanguageCode", CGS_ARTIST_FILE, 856);
 
-        BuildMoviePath(macMovieNameBuffer, sizeof(macMovieNameBuffer), lpVideoFile->GetName());
+        // ARTIST QueueNextMovie: StrCpy of "VIDEOS\\" then StrCat of the file name (the StrCat assert is
+        // CgsStringUtils.h:75).
+        CgsCore::StrCpy(macMovieNameBuffer, sizeof(macMovieNameBuffer), "VIDEOS\\");
+        CgsCore::StrCat(macMovieNameBuffer, sizeof(macMovieNameBuffer), lpVideoFile->GetName());
         return true;
     }
 
