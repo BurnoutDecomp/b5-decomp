@@ -1198,11 +1198,10 @@ void HudMessageAnalyzer::HandleRoadRuleFailed(const GuiEventRoadRuleFail* lpEven
     // Non-gating tripwire (cpp:4855; streamed on the X360, folded static).
     CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4855);
 
-    char lacRoadNumber[16];
-    CgsCore::SPrintf(lacRoadNumber, 12, "%llu", lpEvent->mRoadID);
-    lacRoadNumber[12] = 0;
-
-    GuiHudMessage lMessage;
+    GuiHudMessage lMessage;   // DWARF :4717 (declared before the road-name buffer)
+    char lacRoadName[13];     // DWARF :4718 `char lacRoadName[13]`
+    CgsCore::SPrintf(lacRoadName, 12, "%llu", lpEvent->mRoadID);
+    lacRoadName[12] = 0;
 
     if (lpEvent->meRuleType == 0)
     {
@@ -1221,7 +1220,7 @@ void HudMessageAnalyzer::HandleRoadRuleFailed(const GuiEventRoadRuleFail* lpEven
                 lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
                                   lpEvent->macCurrentRulerName);
             }
-            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadNumber);
+            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadName);
             TriggerMessage(&lMessage);
             return;
         }
@@ -1262,7 +1261,7 @@ void HudMessageAnalyzer::HandleRoadRuleFailed(const GuiEventRoadRuleFail* lpEven
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
                           lpEvent->macCurrentRulerName);
     }
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadNumber);
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadName);
     TriggerMessage(&lMessage);
 }
 

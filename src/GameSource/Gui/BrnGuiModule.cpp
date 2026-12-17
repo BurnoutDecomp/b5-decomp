@@ -11,7 +11,6 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiModule.cpp"
 #include <cstdio>                                                         // std::snprintf (log formatting)
 #include <xtl.h>                                                      // [gate] GetEnvironmentVariableA (BRN_FLAPT_AFTER_DISPATCH)
-#include <cstddef>  // offsetof for the native event-22 payload
 #include <cstring>  // std::strcmp (ARTIST GUI-audio action-name table)
 #define CGS_ARTIST_FILE_CGSMODULEUTILS "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
 #include "GameShared/GameClasses/Core/CgsID.h"                            // CgsIDCompress
@@ -51,17 +50,6 @@ extern bool gbLogGuiAudioTriggers; // X360 byte_82FB5098; defined by CgsAptCommu
 
 namespace
 {
-    struct GuiEventSoundTriggerPayload22
-    {
-        char macTypeName[32];
-        char macActionName[32];
-        char macLabel[32];
-        s32 miLayer;
-    };
-    CGS_STATIC_ASSERT((sizeof(GuiEventSoundTriggerPayload22) == 100 &&
-                  offsetof(GuiEventSoundTriggerPayload22, miLayer) == 96),
-                  "ARTIST event-22 payload reads its layer at byte 96");
-
     char gacGuiToolHookName[32] = {};
     bool gbGuiToolStartHookRequested = false;
     bool gbGuiToolStopHookRequested = false;
@@ -446,28 +434,6 @@ namespace BrnGui
         mhSysListenerHandle = XNotifyCreateListener(1);
         CGS_ASSERT_STREAM_AT(mhSysListenerHandle,
             "Failed to create an X360 system listener", CGS_ARTIST_FILE, 557);
-    }
-
-    void GuiModule::UpdateNativeSystemNotifications(
-        CgsGui::ModelIO::InputBuffer* lpInputBuffer)
-    {
-        unsigned long luNotificationId;
-        unsigned long luNotificationParam;
-        if (mhSysListenerHandle &&
-            XNotifyGetNext(mhSysListenerHandle, 9, &luNotificationId, &luNotificationParam))
-        {
-            CGS_ASSERT_STREAM_AT(luNotificationId != 0x02000002,
-                "Invite notification processed by GuiModule. This could break cross game invites\n", CGS_ARTIST_FILE, 2918);
-            const u32 luUiVisible = luNotificationParam != 1;
-            CGS_ASSERT_AT(lpInputBuffer,
-                "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 238);
-            lpInputBuffer->LockForWrite();
-            lpInputBuffer->GetEventQueueNonConst()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&luUiVisible), 516, sizeof(luUiVisible));
-            CGS_ASSERT_AT(lpInputBuffer,
-                "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 248);
-            lpInputBuffer->UnlockForWrite();
-        }
     }
 
     void GuiModule::ReleaseNativeSystemNotifications()
@@ -1044,318 +1010,6 @@ void GuiModule::Destruct()
         }
     }
 
-    // Keep the event switch separate from the incoming queue traversal.
-    void GuiModule::ProcessIncomingEvent(
-        const CgsModule::Event* lpEvent, s32 liId, s32 liSize,
-        CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput,
-        CgsGui::ModelIO::OutputBuffer* lpModelOutputBuffer,
-        CgsGui::ViewIO::InputBuffer* lpViewInputBuffer,
-        bool& lbForceAutosave, bool& lbHasSaveImage, CgsGui::ImageFileInfo& lSaveImageInfo)
-    {
-            const u32* lpWords = reinterpret_cast<const u32*>(lpEvent);
-            const u8* lpBytes = reinterpret_cast<const u8*>(lpEvent);
-            switch (liId)
-            {
-            case 1:
-            {
-                GuiAudioTriggerEvent lAudio;
-                lAudio.Construct(reinterpret_cast<const char*>(lpEvent),
-                    mViewModule.GetMovieNameByLevel(0));
-                lpOutput->AddGuiOutEvent(lAudio);
-                break;
-            }
-            case 6:
-                HandleControllerPressed(lpEvent);
-                break;
-            case 7:
-                CGS_ASSERT(lpEvent != NULL, "lpEvent");
-                break;
-            case 14:
-            case 16:
-            case 481:
-                if (liId == 481)
-                    mFsmController.HandleHudStateLoadComplete();
-                CgsModule::LockBuffersForIO(lpModelOutputBuffer);
-                lpModelOutputBuffer->GetLoadNotificationsNonConst()->AddEvent(lpEvent, liId, liSize);
-                CgsModule::UnlockBuffersForIO(lpModelOutputBuffer);
-                break;
-            case 22:
-            {
-                const GuiEventSoundTriggerPayload22* lpSound =
-                    reinterpret_cast<const GuiEventSoundTriggerPayload22*>(lpEvent);
-                GuiAudioTriggerEvent lAudio;
-                lAudio.Construct(lpSound->macTypeName, lpSound->macActionName,
-                    lpSound->macLabel, mViewModule.GetMovieNameByLevel(lpSound->miLayer));
-                lpOutput->AddGuiOutEvent(lAudio);
-                break;
-            }
-            case 28:
-                mSku.SetLanguage(static_cast<CgsLanguage::ELanguage>(lpWords[0]));
-                mViewModule.GetLanguageManager()->UnloadStringTable();
-                break;
-            case 30:
-            {
-                CGS_ASSERT(lpEvent != NULL, "NULL != lpEvent");
-                CGS_ASSERT(mGuiCache.mLanguage != CgsLanguage::E_LANGUAGE_INVALID,
-                    "Language NOT set yet.Test later in exectution");
-                CgsGui::GuiEventGetLanguage lLanguage;
-                lLanguage.mLanguage = mGuiCache.mLanguage;
-                lpOutput->AddGuiOutEvent(lLanguage);
-                break;
-            }
-            case 43:
-                CGS_ASSERT(lpEvent != NULL, "lpConnectedEvent");
-                if (lpBytes[1] && !mGuiCache.mbRoadRuleFriendScoresAvailable)
-                {
-                    mGuiCache.GetMenuOptionsData()->SetUnreadNews(true);
-                    mbProfileAutosavePending = true;
-                }
-                mGuiCache.mbRoadRuleFriendScoresAvailable = true;
-                break;
-            case 51:
-            {
-                CGS_ASSERT(lpEvent != NULL, "lpInGameFailedEvent");
-                GuiOverlayWaitFinishRequest lWait;
-                lWait.Construct("CNOnlEntGame");
-                lpOutput->AddGuiOutEvent(lWait);
-                const char* lpcOverlay;
-                switch (lpWords[0])
-                {
-                case 0: lpcOverlay = "CNGameFull"; break;
-                case 1: lpcOverlay = "CNGameStrted"; break;
-                case 2: lpcOverlay = "OnJoinNoGame"; break;
-                case 3: lpcOverlay = "CNInvGmFail"; break;
-                default: lpcOverlay = "OnJoinFail"; break;
-                }
-                GuiOverlayRequest lRequest;
-                lRequest.Construct(lpcOverlay);
-                lpOutput->AddGuiOutEvent(lRequest);
-                break;
-            }
-            case 93:
-                if (lpWords[3] == 15 && mGuiCache.meActiveRoadRule != 3 &&
-                    mGuiCache.meActiveRoadRule != 4)
-                    mBurnoutSkillsManager.ResetSkillsData();
-                mGuiTracker.GenerateRouteData();
-                break;
-            case 95:
-                if (mFsmController.IsTransitionPending(E_GUIFLOW_HUD))
-                    mGuiCache.SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_NONE);
-                break;
-            case 109:
-                mbStartLobbyDueToPlayerJoin = true;
-                break;
-            case 128:
-                CGS_ASSERT(lpEvent != NULL, "lpInviteEvent != NULL");
-                mbPerformingInvite = false;
-                mbInviteRequiresLogin = lpBytes[0] != 0;
-                break;
-            case 133:
-            {
-                CGS_ASSERT(lpEvent != NULL, "lpInviteFailedEvent");
-                if (lpWords[0] == 3 || lpWords[0] == 4)
-                {
-                    GuiOverlayRequest lRequest;
-                    lRequest.Construct(lpWords[0] == 3 ? "OnJoinNoGame" : "OnReqHDD");
-                    lpOutput->AddGuiOutEvent(lRequest);
-                }
-                break;
-            }
-            case 141:
-            {
-                GuiEventKeyboardResponse lResponse;
-                lResponse.lpKeyboard = &mGuiKeyboard;
-                lpOutput->AddGuiOutEvent(lResponse);
-                break;
-            }
-            case 143:
-                mSystemUserProfile.SetUserIndex(lpWords[0]);
-                break;
-            case 144:
-                mFsmController.RunFsm(reinterpret_cast<const GuiEventRunFsm*>(lpEvent));
-                break;
-            case 177:
-                mHudMessageDirector.StartPaybackAggressor();
-                break;
-            case 179:
-            case 370:
-                if (mHudMessageDirector.meStopFlagPaybackSequence == HudMessageDirector::E_PAYBACK_AGGRESSOR)
-                    mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
-                break;
-            case 221:
-                mHudMessageDirector.SetBlackBarSize(*reinterpret_cast<const f32*>(lpEvent));
-                break;
-            case 267:
-                mBurnoutSkillsManager.ResetPlayerData(static_cast<EActiveRaceCarIndex>(lpWords[0]));
-                break;
-            case 275:
-            {
-                GuiOverlayWaitFinishRequest lWait;
-                lWait.Construct("CNOnlLvgGame");
-                lpOutput->AddGuiOutEvent(lWait);
-                break;
-            }
-            case 291:
-            case 320:
-                mGuiCache.GetInGameMessagesQueue()->ClearWaiting();   // DWARF InGameMessagesQueue::ClearWaiting (h:99)
-                break;
-            case 325:
-                switch (lpWords[2])
-                {
-                case 0: case 1: case 2: case 3:
-                    mHudMessageDirector.SetCameraSequenceFilter(true);
-                    break;
-                case 4: case 5:
-                    mHudMessageDirector.SetCameraSequenceFilter(false);
-                    mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
-                    break;
-                }
-                break;
-            case 343:
-                mBurnoutSkillsManager.SetRoadRuleMode(static_cast<BrnGameState::EActiveRoadRule>(lpWords[0]));
-                break;
-            case 350:
-            {
-                const GuiEventProgressionProfileData* lpProfile =
-                    reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent);
-                mProfileHost.GetProfileManager().SetProgressionProfile(lpProfile->mpProfile,
-                    lpProfile->mpProgressionData);
-                break;
-            }
-            case 351:
-                mProfileHost.GetProfileManager().SetLiveRevengeProfile(
-                    reinterpret_cast<const GuiEventLiveRevengeProfileData*>(lpEvent)->mpLiveRevengeProfile);
-                break;
-            case 356:
-                lbForceAutosave = lbForceAutosave || lpBytes[0] != 0;
-                mbProfileAutosavePending = true;
-                break;
-            case 358:
-                std::memcpy(&lSaveImageInfo, lpEvent, sizeof(lSaveImageInfo));
-                lbForceAutosave = true;
-                lbHasSaveImage = true;
-                mbProfileAutosavePending = true;
-                break;
-            case 359:
-                mProfileHost.GetProfileManager().LoadImageFiles(&mProfileHost,
-                    reinterpret_cast<const CgsGui::ImageFileInfo*>(lpEvent));
-                break;
-            case 363:
-            {
-                const GuiTakedownEvent* lpTakedown = reinterpret_cast<const GuiTakedownEvent*>(lpEvent);
-                const EActiveRaceCarIndex leLocal = mGuiCache.GetPlayerInfo()->mePlayerActiveRaceCarIndex;
-                if (leLocal == lpTakedown->meAggressorIndex)
-                {
-                    if (lpTakedown->mbMarkedManTakeDown)
-                        mHudMessageDirector.StartPaybackAggressor();
-                }
-                else if (leLocal == lpTakedown->meVictimIndex)
-                {
-                    if (lpTakedown->mbMarkedManTakeDown)
-                        mHudMessageDirector.StartPaybackVictim();
-                    else if (mHudMessageDirector.meStopFlagPaybackSequence == HudMessageDirector::E_PAYBACK_AGGRESSOR)
-                        mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
-                }
-                if ((leLocal == lpTakedown->meAggressorIndex || leLocal == lpTakedown->meVictimIndex) &&
-                    mGuiCache.mbOnlineStartInProgress)
-                {
-                    GuiEventRequestTraining lTraining;
-                    lTraining.meTrainingType = mGuiCache.GetCamStatus() == 0 ? 69 : 60;
-                    lpOutput->AddGuiOutEvent(lTraining);
-                }
-                break;
-            }
-            case 377:
-                if (lpWords[0] == 0 &&
-                    mHudMessageDirector.meStopFlagPaybackSequence == HudMessageDirector::E_PAYBACK_AGGRESSOR)
-                    mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
-                break;
-            case 475:
-                CGS_ASSERT(lpEvent != NULL, "lpEvent != NULL");
-                mGuiCache.GetMenuOptionsData()->SetDefaultGameCamera(lpWords[0] != 0);
-                break;
-            case 493:
-                if (lpWords[0] == 2) mbCollisionWorldInvalid = true;
-                else if (lpWords[0] == 3) mbCollisionWorldInvalid = false;
-                break;
-            case 504: case 508: case 513:
-                mMovieManager.RecvEvent(lpEvent, liId);
-                break;
-            case 505:
-                CGS_ASSERT(lpEvent != NULL, "lpPausedEvent");
-                if (lpBytes[4] && mbProfileAutosavePending)
-                    lbForceAutosave = true;
-                break;
-            case 507:
-                CgsModule::LockBuffersForIO(lpViewInputBuffer);
-                CGS_ASSERT(&lpViewInputBuffer->GetViewStateQueue() != NULL,
-                    "lpViewInputBuffer->GetViewStateQueue()");
-                UpdatePlayerName(&lpViewInputBuffer->GetViewStateQueue());
-                CgsModule::UnlockBuffersForIO(lpViewInputBuffer);
-                break;
-            case 512:
-                if (lpBytes[0])
-                {
-                    CGS_ASSERT(!mbTrafficPoolEmptied, "!mbTrafficPoolEmptied");
-                    mbTrafficPoolEmptied = true;
-                }
-                else
-                {
-                    CGS_ASSERT(mbTrafficPoolEmptied, "mbTrafficPoolEmptied");
-                    mbTrafficPoolEmptied = false;
-                }
-                break;
-            case 541:
-                mBurnoutSkillsManager.SetSkillsData(
-                    reinterpret_cast<const GuiNewBurnoutSkillzEvent*>(lpEvent)->meActiveRaceCarIndex,
-                    reinterpret_cast<const GuiNewBurnoutSkillzEvent*>(lpEvent), lpOutput);
-                break;
-            case 543: mBurnoutSkillsManager.SelectNext(); break;
-            case 544: mFreeburnChallengeManager.SelectNext(); break;
-            case 574:
-                mFreeburnChallengeManager.StartChallenge(reinterpret_cast<const GuiChallengeStartEvent*>(lpEvent));
-                break;
-            case 576:
-                mFreeburnChallengeManager.TriggerChallenge(reinterpret_cast<const GuiChallengeTriggerResponse*>(lpEvent));
-                break;
-            case 577:
-                mFreeburnChallengeManager.HandleNewData(reinterpret_cast<const GuiChallengeUpdateEvent*>(lpEvent));
-                break;
-            case 578: mFreeburnChallengeManager.StartResults(); break;
-            case 579: mFreeburnChallengeManager.FinishChallenge(); break;
-            case 581:
-                mFreeburnChallengeManager.HandleCompletionStatus(
-                    reinterpret_cast<const GuiEventFburnChallengeEveryPlayerStatus*>(lpEvent));
-                break;
-            case 583:
-                mFreeburnChallengeManager.StartNotActiveChallenge(
-                    reinterpret_cast<const GuiChallengeNotActiveStartEvent*>(lpEvent));
-                break;
-            case 584: mFreeburnChallengeManager.EndNotActiveChallenge(); break;
-            case 593:
-            {
-                GuiResponseTimeDateString lResponse;
-                lResponse.muRequestId = lpWords[0];
-                CgsSystem::DateAndTime lDateTime;
-                lDateTime.SetLocal(true);
-                lDateTime.Update();
-                char lacDate[32];
-                char lacTime[32];
-                mViewModule.GetLanguageManager()->FormatDateString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacDate),
-                    lDateTime.GetDay(), lDateTime.GetMonth(), lDateTime.GetYear(), 32);
-                mViewModule.GetLanguageManager()->FormatHoursAndMinutesAndSecondsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacTime),
-                    lDateTime.GetHour(), lDateTime.GetMinute(), lDateTime.GetSecond(), 32);
-                CGS_ASSERT(CgsUnicode::IsSingleByteOnlyUtf8String(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacDate)),
-                    "CgsUnicode::IsSingleByteOnlyUtf8String( lacDate )");
-                CGS_ASSERT(CgsUnicode::IsSingleByteOnlyUtf8String(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacTime)),
-                    "CgsUnicode::IsSingleByteOnlyUtf8String( lacTime )");
-                CgsCore::SnPrintf(lResponse.macTimeDate, 32, "%s %s", lacDate, lacTime);
-                lpOutput->AddGuiOutEvent(lResponse);
-                break;
-            }
-            }
-    }
-
     void GuiModule::Update(BrnUpdateSet luUpdateSet,
         CgsModule::IOBufferStack* lpInputBufferStack,
         CgsModule::IOBufferStack* lpOutputBufferStack,
@@ -1369,12 +1023,12 @@ void GuiModule::Destruct()
     {
         CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 1801);
         CGS_ASSERT_AT(lpOutput != NULL, "lpOutput != NULL", CGS_ARTIST_FILE, 1802);
-        CGS_ASSERT_AT(lpInputBufferStack != NULL, "lpInputBufferStack != NULL", CGS_ARTIST_FILE, 1804);
+        CGS_ASSERT_AT(lpInputBufferStack != NULL, "lpInputBufferStack != NULL", CGS_ARTIST_FILE, 1803);
         CGS_ASSERT_AT(lpOutputBufferStack != NULL, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE, 1804);
         bool lbForceAutosave = false;
-        bool lbHasSaveImage = false;
-        CgsGui::ImageFileInfo lSaveImageInfo;
-        lSaveImageInfo.Construct();
+        bool lbAutosaveImageFile = false;
+        CgsGui::ImageFileInfo lSaveImageFileInfo;
+        lSaveImageFileInfo.Construct();
 
         lpInput->LockForWrite();
         lpOutput->LockForWrite();
@@ -1409,7 +1063,7 @@ void GuiModule::Destruct()
         if (mGDMReceiverQueue.GetLength() > 0)
             mGDMReceiverQueue.Clear();
 
-        if (gbGuiToolStartHookRequested)
+        if (gbGuiToolStartHookRequested == true)   // ARTIST 0x82527DA0 cmplwi 1
         {
             GuiPFXHookEvent lHook;
             lHook.mfMaximumBloomWeight = 1.0f;
@@ -1422,45 +1076,437 @@ void GuiModule::Destruct()
             lpEventQueue->AddEvent(&lHook, 495, sizeof(lHook));
             gbGuiToolStartHookRequested = false;
         }
-        else if (gbGuiToolStopHookRequested)
+        else if (gbGuiToolStopHookRequested == true)   // ARTIST 0x82527EC8 cmplwi 1
         {
-            if (gacGuiToolHookName[0])
+            if (!gacGuiToolHookName[0])
+            {
+                CgsGui::GuiEvent<497> lStop;
+                lpEventQueue->AddEvent(&lStop, 497, sizeof(lStop));
+            }
+            else
             {
                 GuiPFXHookStopEvent lStop;
                 CgsCore::StrnCpy(lStop.macName, gacGuiToolHookName, 32);
                 lpEventQueue->AddEvent(&lStop, 496, sizeof(lStop));
-            }
-            else
-            {
-                CgsGui::GuiEvent<497> lStop;
-                lpEventQueue->AddEvent(&lStop, 497, sizeof(lStop));
             }
             gbGuiToolStopHookRequested = false;
         }
         mDebugComponent.UpdateWorstCaseHUD(lpInput);
 
         const CgsModule::Event* lpEvent = NULL;
-        s32 liSize = 0;
-        s32 liId = lpEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize = 0;
+        s32 liEventType = lpEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent)
         {
-            ProcessIncomingEvent(lpEvent, liId, liSize, lpOutput, lpModelOutputBuffer,
-                lpViewInputBuffer, lbForceAutosave, lbHasSaveImage, lSaveImageInfo);
-            mGuiCache.RecEvent(lpEvent, liId, liSize);
-            if (liId == 232 || liId == 165 || liId == 211 || liId == 64 || liId == 233)
-                mGuiTracker.RecEvent(lpEvent, liId, liSize);
-            liId = lpEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            switch (liEventType)
+            {
+            case 1:
+            {
+                GuiAudioTriggerEvent lEvent;
+                lEvent.Construct(reinterpret_cast<const char*>(lpEvent),   // ARTIST 0x8252835C: the record is the state-change name (DWARF lpStateChange)
+                    mViewModule.GetMovieNameByLevel(3));   // ARTIST 0x82528358: this+0x2E3C0 == mViewModule + 32*(3+1783)
+                lpOutput->AddGuiOutEvent(lEvent);
+                break;
+            }
+            case 6:
+                HandleControllerPressed(lpEvent);
+                break;
+            case 7:
+                CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 3399);
+                break;
+            case 481:
+                mFsmController.HandleHudStateLoadComplete();
+            case 14:
+            case 16:
+            {
+                const CgsGui::GuiEventLoadNotification* lpLoadNotification =
+                    static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
+                CgsModule::LockBuffersForIO(lpModelOutputBuffer);
+                lpModelOutputBuffer->GetLoadNotificationsNonConst()->AddEvent(lpLoadNotification, liEventType, liEventSize);
+                CgsModule::UnlockBuffersForIO(lpModelOutputBuffer);
+                break;
+            }
+            case 144:
+                mFsmController.RunFsm(reinterpret_cast<const GuiEventRunFsm*>(lpEvent));
+                break;
+            case 350:
+            {
+                const GuiEventProgressionProfileData* lpProgressionProfileEvent =
+                    reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent);
+                mProfileHost.GetProfileManager().SetProgressionProfile(lpProgressionProfileEvent->mpProfile,
+                    lpProgressionProfileEvent->mpProgressionData);
+                break;
+            }
+            case 351:
+            {
+                const GuiEventLiveRevengeProfileData* lpLiveRevengeProfileEvent =
+                    reinterpret_cast<const GuiEventLiveRevengeProfileData*>(lpEvent);   // DWARF lpLiveRevengeProfileEvent: the queue record is the payload (ARTIST reads it at +0)
+                mProfileHost.GetProfileManager().SetLiveRevengeProfile(lpLiveRevengeProfileEvent->mpLiveRevengeProfile);
+                break;
+            }
+            case 356:
+            {
+                const GuiAutosaveRequestEvent* lpAutosaveEvent =
+                    reinterpret_cast<const GuiAutosaveRequestEvent*>(lpEvent);   // DWARF lpAutosaveEvent: the queue record is the payload (ARTIST reads it at +0)
+                lbForceAutosave |= lpAutosaveEvent->mbForceAutosave;
+                mbProfileAutosavePending = true;
+                break;
+            }
+            case 358:
+            {
+                const GuiEventSaveImageFileAndAutosave* lpSaveImageFileEvent =
+                    reinterpret_cast<const GuiEventSaveImageFileAndAutosave*>(lpEvent);   // DWARF lpSaveImageFileEvent: the queue record is the payload (ARTIST reads it at +0)
+                lSaveImageFileInfo = lpSaveImageFileEvent->mImageFileInfo;
+                lbForceAutosave = true;
+                lbAutosaveImageFile = true;
+                mbProfileAutosavePending = true;
+                break;
+            }
+            case 359:
+            {
+                const GuiEventLoadImageFiles* lpLoadImageFilesEvent =
+                    reinterpret_cast<const GuiEventLoadImageFiles*>(lpEvent);   // DWARF lpLoadImageFilesEvent: the queue record is the payload (ARTIST reads it at +0)
+                mProfileHost.GetProfileManager().LoadImageFiles(&mProfileHost,
+                    lpLoadImageFilesEvent->maImageFileInfo);
+                break;
+            }
+            case 141:
+            {
+                GuiEventKeyboardResponse lKeyboardResponse;
+                lKeyboardResponse.lpKeyboard = &mGuiKeyboard;
+                lpOutput->AddGuiOutEvent(lKeyboardResponse);
+                break;
+            }
+            case 143:
+                mSystemUserProfile.SetUserIndex(*reinterpret_cast<const u32*>(lpEvent));   // ARTIST 0x82528AF8: payload word at record +0 (id 143)
+                break;
+            case 128:
+            {
+                const GuiEventPrepareForInvite* lpInviteEvent =
+                    reinterpret_cast<const GuiEventPrepareForInvite*>(lpEvent);   // DWARF lpInviteEvent: the queue record is the payload (ARTIST reads it at +0)
+                CGS_ASSERT_AT(lpInviteEvent != NULL, "lpInviteEvent != NULL", CGS_ARTIST_FILE, 2136);
+                mbPerformingInvite = false;
+                mbInviteRequiresLogin = *reinterpret_cast<const bool*>(lpInviteEvent->maData);   // ARTIST 0x825283E8 lbz/stbx: the byte is copied without a != 0 test
+                break;
+            }
+            case 493:
+            {
+                const GuiEventRequestCollisionWorldEvent* lpCollisionWorldEvent =
+                    reinterpret_cast<const GuiEventRequestCollisionWorldEvent*>(lpEvent);   // DWARF lpCollisionWorldEvent: the queue record is the payload (ARTIST reads it at +0)
+                switch (lpCollisionWorldEvent->meEventType)
+                {
+                case GuiEventRequestCollisionWorldEvent::E_COLLISON_WORLD_INVALIDATED:
+                    mbCollisionWorldInvalid = true;
+                    break;
+                case GuiEventRequestCollisionWorldEvent::E_COLLISON_WORLD_VALIDATED:
+                    mbCollisionWorldInvalid = false;
+                    break;
+                }
+                break;
+            }
+            case 93:
+            {
+                const GuiEventPrepareForModeStart* lpModeStartEvent =
+                    reinterpret_cast<const GuiEventPrepareForModeStart*>(lpEvent);   // DWARF lpModeStartEvent: the queue record is the payload (ARTIST reads it at +0)
+                if (lpModeStartEvent->meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
+                    mGuiCache.meActiveRoadRule != BrnGameState::E_ACTIVE_ROAD_RULE_OFFLINE_CRASH &&
+                    mGuiCache.meActiveRoadRule != BrnGameState::E_ACTIVE_ROAD_RULE_ONLINE_CRASH)
+                    mBurnoutSkillsManager.ResetSkillsData();
+                mGuiTracker.GenerateRouteData();
+                break;
+            }
+            case 343:
+            {
+                const GuiEventRoadRuleChangeMode* lpRRChangeMode =
+                    reinterpret_cast<const GuiEventRoadRuleChangeMode*>(lpEvent);   // DWARF lpRRChangeMode: the queue record is the payload (ARTIST reads it at +0)
+                mBurnoutSkillsManager.SetRoadRuleMode(lpRRChangeMode->meScoreType);
+                break;
+            }
+            case 267:
+                mBurnoutSkillsManager.ResetPlayerData(*reinterpret_cast<const EActiveRaceCarIndex*>(lpEvent));   // ARTIST 0x82528B20: payload word at record +0 (id 267)
+                break;
+            case 22:
+            {
+                const CgsGui::GuiEventSoundTrigger* lpSoundTrigger =
+                    reinterpret_cast<const CgsGui::GuiEventSoundTrigger*>(lpEvent);   // DWARF lpSoundTrigger: the queue record is the payload (ARTIST reads it at +0)
+                GuiAudioTriggerEvent lEvent;
+                lEvent.Construct(lpSoundTrigger->macTypeName, lpSoundTrigger->macActionName,
+                    lpSoundTrigger->macLabel, mViewModule.GetMovieNameByLevel(lpSoundTrigger->miLayer));
+                lpOutput->AddGuiOutEvent(lEvent);
+                break;
+            }
+            case 51:
+            {
+                const CgsGui::GuiEventNetworkInGameFailed* lpInGameFailedEvent =
+                    reinterpret_cast<const CgsGui::GuiEventNetworkInGameFailed*>(lpEvent);   // DWARF lpInGameFailedEvent: the queue record is the payload (ARTIST reads it at +0)
+                CGS_ASSERT_AT(lpInGameFailedEvent != NULL, "lpInGameFailedEvent", CGS_ARTIST_FILE, 2238);
+                GuiOverlayWaitFinishRequest lOverlayFinishRequest;
+                lOverlayFinishRequest.Construct("CNOnlEntGame");
+                lpOutput->AddGuiOutEvent(lOverlayFinishRequest);
+                GuiOverlayRequest lGameJoinFailedOverlayRequest;
+                switch (*reinterpret_cast<const s32*>(lpInGameFailedEvent->maData))   // ARTIST 0x825284AC: lwz of the raw payload word at record +0
+                {
+                case 0:
+                    lGameJoinFailedOverlayRequest.Construct("CNGameFull");
+                    lpOutput->AddGuiOutEvent(lGameJoinFailedOverlayRequest);
+                    break;
+                case 1:
+                    lGameJoinFailedOverlayRequest.Construct("CNGameStrted");
+                    lpOutput->AddGuiOutEvent(lGameJoinFailedOverlayRequest);
+                    break;
+                case 2:
+                    lGameJoinFailedOverlayRequest.Construct("OnJoinNoGame");
+                    lpOutput->AddGuiOutEvent(lGameJoinFailedOverlayRequest);
+                    break;
+                case 3:
+                    lGameJoinFailedOverlayRequest.Construct("CNInvGmFail");
+                    lpOutput->AddGuiOutEvent(lGameJoinFailedOverlayRequest);
+                    break;
+                default:
+                    lGameJoinFailedOverlayRequest.Construct("OnJoinFail");
+                    lpOutput->AddGuiOutEvent(lGameJoinFailedOverlayRequest);
+                    break;
+                }
+                break;
+            }
+            case 133:
+            {
+                GuiOverlayRequest lGameJoinFailedOverlayRequest;
+                const GuiEventInviteFailed* lpInviteFailedEvent =
+                    reinterpret_cast<const GuiEventInviteFailed*>(lpEvent);   // DWARF lpInviteFailedEvent: the queue record is the payload (ARTIST reads it at +0)
+                CGS_ASSERT_AT(lpInviteFailedEvent != NULL, "lpInviteFailedEvent", CGS_ARTIST_FILE, 2297);
+                if (*reinterpret_cast<const s32*>(lpInviteFailedEvent->maData) == 3)   // ARTIST 0x825286E8: lwz of the raw payload word at record +0
+                {
+                    lGameJoinFailedOverlayRequest.Construct("OnJoinNoGame");
+                    lpOutput->AddGuiOutEvent(lGameJoinFailedOverlayRequest);
+                }
+                else if (*reinterpret_cast<const s32*>(lpInviteFailedEvent->maData) == 4)   // ARTIST 0x82528710: cmpwi 4 of the raw payload word at record +0
+                {
+                    lGameJoinFailedOverlayRequest.Construct("OnReqHDD");
+                    lpOutput->AddGuiOutEvent(lGameJoinFailedOverlayRequest);
+                }
+                break;
+            }
+            case 512:
+            {
+                const GuiEventTrafficPoolEmptied* lpTrafficPoolEmptiedEvent =
+                    reinterpret_cast<const GuiEventTrafficPoolEmptied*>(lpEvent);   // DWARF lpTrafficPoolEmptiedEvent: the queue record is the payload (ARTIST reads it at +0)
+                if (lpTrafficPoolEmptiedEvent->mbTrafficPoolEmpty)
+                {
+                    CGS_ASSERT_AT(!mbTrafficPoolEmptied, "!mbTrafficPoolEmptied", CGS_ARTIST_FILE, 2322);
+                    mbTrafficPoolEmptied = true;
+                }
+                else
+                {
+                    CGS_ASSERT_AT(mbTrafficPoolEmptied, "mbTrafficPoolEmptied", CGS_ARTIST_FILE, 2328);
+                    mbTrafficPoolEmptied = false;
+                }
+                break;
+            }
+            case 504: case 508: case 513:
+                mMovieManager.RecvEvent(lpEvent, liEventType);
+                break;
+
+            case 507:
+                CgsModule::LockBuffersForIO(lpViewInputBuffer);
+                CGS_ASSERT_AT(&lpViewInputBuffer->GetViewStateQueue() != NULL,
+                    "lpViewInputBuffer->GetViewStateQueue()", CGS_ARTIST_FILE, 2348);
+                UpdatePlayerName(&lpViewInputBuffer->GetViewStateQueue());
+                CgsModule::UnlockBuffersForIO(lpViewInputBuffer);
+                break;
+            case 543: mBurnoutSkillsManager.SelectNext(); break;
+            case 544: mFreeburnChallengeManager.SelectNext(); break;
+            case 583:
+                mFreeburnChallengeManager.StartNotActiveChallenge(
+                    reinterpret_cast<const GuiChallengeNotActiveStartEvent*>(lpEvent));
+                break;
+            case 584: mFreeburnChallengeManager.EndNotActiveChallenge(); break;
+            case 581:
+                mFreeburnChallengeManager.HandleCompletionStatus(
+                    reinterpret_cast<const GuiEventFburnChallengeEveryPlayerStatus*>(lpEvent));
+                break;
+            case 541:
+            {
+                const GuiNewBurnoutSkillzEvent* lpSkillsEvent =
+                    reinterpret_cast<const GuiNewBurnoutSkillzEvent*>(lpEvent);   // DWARF lpSkillsEvent: the queue record is the payload (ARTIST reads it at +0)
+                mBurnoutSkillsManager.SetSkillsData(lpSkillsEvent->meActiveRaceCarIndex, lpSkillsEvent, lpOutput);
+                break;
+            }
+            case 574:
+                mFreeburnChallengeManager.StartChallenge(reinterpret_cast<const GuiChallengeStartEvent*>(lpEvent));
+                break;
+            case 576:
+                mFreeburnChallengeManager.TriggerChallenge(reinterpret_cast<const GuiChallengeTriggerResponse*>(lpEvent));
+                break;
+            case 577:
+                mFreeburnChallengeManager.HandleNewData(reinterpret_cast<const GuiChallengeUpdateEvent*>(lpEvent));
+                break;
+            case 578: mFreeburnChallengeManager.StartResults(); break;
+            case 579: mFreeburnChallengeManager.FinishChallenge(); break;
+            case 221:
+            {
+                const GuiEventSetBlackBars* lpBlackBarSize =
+                    reinterpret_cast<const GuiEventSetBlackBars*>(lpEvent);   // DWARF lpBlackBarSize: the queue record is the payload (ARTIST reads it at +0)
+                mHudMessageDirector.SetBlackBarSize(lpBlackBarSize->lfSingleBarSize);
+                break;
+            }
+            case 325:
+            {
+                const GuiMugshotControlEvent* lpMugShotEvent =
+                    reinterpret_cast<const GuiMugshotControlEvent*>(lpEvent);   // DWARF lpMugShotEvent: the queue record is the payload (ARTIST reads it at +0)
+                switch (lpMugShotEvent->meResponse)
+                {
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_PREPARE_CAPTURE:
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_CAPTURE:
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_TAKE:
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_SHOW:
+                    mHudMessageDirector.SetCameraSequenceFilter(true);
+                    break;
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT:
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT:
+                    mHudMessageDirector.SetCameraSequenceFilter(false);
+                    mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
+                    break;
+                }
+                break;
+            }
+            case 177:
+                mHudMessageDirector.StartPaybackAggressor();
+                break;
+            case 179:
+            case 370:
+                if (mHudMessageDirector.meStopFlagPaybackSequence == HudMessageDirector::E_PAYBACK_AGGRESSOR)
+                    mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
+                break;
+            case 291:
+            case 320:
+                mGuiCache.GetInGameMessagesQueue()->ClearWaiting();   // DWARF InGameMessagesQueue::ClearWaiting (h:99)
+                break;
+            case 377:
+                if (*reinterpret_cast<const u32*>(lpEvent) == 0 &&
+                    mHudMessageDirector.meStopFlagPaybackSequence == HudMessageDirector::E_PAYBACK_AGGRESSOR)
+                    mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
+                break;
+            case 363:
+            {
+                const GuiTakedownEvent* lpTakedown = reinterpret_cast<const GuiTakedownEvent*>(lpEvent);
+                const EActiveRaceCarIndex leLocal = mGuiCache.GetPlayerInfo()->mePlayerActiveRaceCarIndex;
+                if (leLocal == lpTakedown->meAggressorIndex)
+                {
+                    if (lpTakedown->mbMarkedManTakeDown)
+                        mHudMessageDirector.StartPaybackAggressor();
+                }
+                else if (leLocal == lpTakedown->meVictimIndex)
+                {
+                    if (lpTakedown->mbMarkedManTakeDown)
+                        mHudMessageDirector.StartPaybackVictim();
+                    else if (mHudMessageDirector.meStopFlagPaybackSequence == HudMessageDirector::E_PAYBACK_AGGRESSOR)
+                        mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
+                }
+                if ((leLocal == lpTakedown->meAggressorIndex || leLocal == lpTakedown->meVictimIndex) &&
+                    mGuiCache.mbOnlineStartInProgress)
+                {
+                    GuiEventRequestTraining lRequestTraining;
+                    lRequestTraining.meTrainingType = mGuiCache.GetCamStatus() == 0 ? 69 : 60;
+                    lpOutput->AddGuiOutEvent(lRequestTraining);
+                }
+                break;
+            }
+            case 43:
+            {
+                const CgsGui::GuiEventNetworkConnected* lpConnectedEvent =
+                    reinterpret_cast<const CgsGui::GuiEventNetworkConnected*>(lpEvent);   // DWARF lpConnectedEvent: the queue record is the payload (ARTIST reads it at +0)
+                CGS_ASSERT_AT(lpConnectedEvent != NULL, "lpConnectedEvent", CGS_ARTIST_FILE, 2549);
+                if (lpConnectedEvent->maData[1] && !mGuiCache.mbRoadRuleFriendScoresAvailable)
+                {
+                    mGuiCache.GetMenuOptionsData()->SetUnreadNews(true);
+                    mbProfileAutosavePending = true;
+                }
+                mGuiCache.mbRoadRuleFriendScoresAvailable = true;
+                break;
+            }
+            case 95:
+                if (mFsmController.IsTransitionPending(E_GUIFLOW_HUD))
+                    mGuiCache.SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_NONE);
+                break;
+            case 30:
+            {
+                CGS_ASSERT_AT(lpEvent != NULL, "NULL != lpEvent", CGS_ARTIST_FILE, 2592);
+                CGS_ASSERT_STREAM_AT(mGuiCache.mLanguage != CgsLanguage::E_LANGUAGE_INVALID,
+                    "Language NOT set yet.Test later in exectution", CGS_ARTIST_FILE, 2593);
+                CgsGui::GuiEventGetLanguage lLanguageEvent;
+                lLanguageEvent.mLanguage = mGuiCache.mLanguage;
+                lpOutput->AddGuiOutEvent(lLanguageEvent);
+                break;
+            }
+            case 109:
+                mbStartLobbyDueToPlayerJoin = true;
+                break;
+
+            case 475:
+                CGS_ASSERT_AT(lpEvent != NULL, "lpEvent != NULL", CGS_ARTIST_FILE, 2584);
+                mGuiCache.GetMenuOptionsData()->SetDefaultGameCamera(*reinterpret_cast<const u32*>(lpEvent) != 0);   // ARTIST 0x825293D8: payload word at record +0 (id 475)
+                break;
+            case 505:
+            {
+                const GuiGamePausedEvent* lpPausedEvent = reinterpret_cast<const GuiGamePausedEvent*>(lpEvent);   // DWARF lpPausedEvent: the queue record is the payload (ARTIST reads it at +0)
+                CGS_ASSERT_AT(lpPausedEvent != NULL, "lpPausedEvent", CGS_ARTIST_FILE, 2607);
+                if (lpPausedEvent->maData[4] && mbProfileAutosavePending)
+                    lbForceAutosave = true;
+                break;
+            }
+            case 275:
+            {
+                GuiOverlayWaitFinishRequest lLeaveGameFinishEvent;
+                lLeaveGameFinishEvent.Construct("CNOnlLvgGame");
+                lpOutput->AddGuiOutEvent(lLeaveGameFinishEvent);
+                break;
+            }
+            case 28:
+            {
+                const CgsGui::GuiEventSetLanguage* lpSetLanguageEvent =
+                    reinterpret_cast<const CgsGui::GuiEventSetLanguage*>(lpEvent);   // DWARF lpSetLanguageEvent: the queue record is the payload (ARTIST reads it at +0)
+                mSku.SetLanguage(lpSetLanguageEvent->meLanguage);
+                mViewModule.GetLanguageManager()->UnloadStringTable();
+                break;
+            }
+            case 593:
+            {
+                GuiResponseTimeDateString lResponse;
+                lResponse.muRequestId = *reinterpret_cast<const u32*>(lpEvent);   // ARTIST 0x82529428: payload word at record +0 (id 593)
+                CgsSystem::DateAndTime lDateTime;
+                lDateTime.SetLocal(true);
+                lDateTime.Update();
+                char lacDate[32];
+                char lacTime[32];
+                mViewModule.GetLanguageManager()->FormatDateString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacDate),
+                    lDateTime.GetDay(), lDateTime.GetMonth(), lDateTime.GetYear(), 32);
+                mViewModule.GetLanguageManager()->FormatHoursAndMinutesAndSecondsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacTime),
+                    lDateTime.GetHour(), lDateTime.GetMinute(), lDateTime.GetSecond(), 32);
+                CGS_ASSERT_AT(CgsUnicode::IsSingleByteOnlyUtf8String(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacDate)),   // ARTIST 0x82529480 / 0x825294BC: CgsUtf8 view of the char buffer
+                    "CgsUnicode::IsSingleByteOnlyUtf8String( lacDate )", CGS_ARTIST_FILE, 2660);
+                CGS_ASSERT_AT(CgsUnicode::IsSingleByteOnlyUtf8String(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacTime)),   // ARTIST 0x82529480 / 0x825294BC: CgsUtf8 view of the char buffer
+                    "CgsUnicode::IsSingleByteOnlyUtf8String( lacTime )", CGS_ARTIST_FILE, 2661);
+                CgsCore::SnPrintf(lResponse.macTimeDate, 32, "%s %s", lacDate, lacTime);
+                lpOutput->AddGuiOutEvent(lResponse);
+                break;
+            }
+            }
+            mGuiCache.RecEvent(lpEvent, liEventType, liEventSize);
+            if (liEventType == 232 || liEventType == 165 || liEventType == 211 || liEventType == 64 || liEventType == 233)
+                mGuiTracker.RecEvent(lpEvent, liEventType, liEventSize);
+            liEventType = lpEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
         CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miGuiModuleEventPump);
 
-        if (mbProfileAutosavePending)
+        if (mbProfileAutosavePending == true)   // ARTIST 0x825295D0 cmplwi 1
         {
-            const bool lbTimedSave = !mGuiCache.mbIsGamePaused &&
+            const bool lbDoSave = !mGuiCache.mbIsGamePaused &&
                 mGuiCache.GetTime() > mfLastProfileAutosaveTime + 60.0f;
-            if (lbForceAutosave || lbTimedSave)
+            if ((lbForceAutosave | lbDoSave) == true)   // ARTIST 0x82529628: or, then cmplwi 1
             {
-                if (lbHasSaveImage)
-                    AutosaveProfile(&lSaveImageInfo);
+                if (lbAutosaveImageFile == true)
+                    AutosaveProfile(&lSaveImageFileInfo);
                 else if (mSystemUserProfile.miState == 1 && mProfileHost.GetProfileManager().AutosaveIsEnabled())
                 {
                     mProfileHost.GetProfileManager().Autosave(&mProfileHost, 0, NULL);
@@ -1469,32 +1515,33 @@ void GuiModule::Destruct()
                 }
             }
         }
-        else if (mGuiCache.mpProfile && mGuiCache.mpProfile->AreGoldCarsUnlocked() &&
+        else if (mGuiCache.mpProfile && mGuiCache.mpProfile->AreGoldCarsUnlocked() == true &&   // ARTIST 0x825296C8 cmplwi 1
             mGuiCache.GetTime() > mfLastProfileAutosaveTime + 300.0f)
             mbProfileAutosavePending = true;
 
-        CgsGui::State* lpScreenState = mScreenFlow.GetStateMachine().GetCurrentState();
-        if (lpScreenState && !mGuiCache.mbImageExportInProgress &&
+        if (mScreenFlow.GetStateMachine().GetCurrentState() && !mGuiCache.mbImageExportInProgress &&
             meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE &&
             mbStartLobbyDueToPlayerJoin)
         {
-            CGS_ASSERT(lpScreenState != NULL, "mScreenFlow.GetStateMachine().GetCurrentState()");
-            if (lpScreenState->GetId() != CgsIDCompress("ON_GAME_ROOM"))
+            CGS_ASSERT_AT(mScreenFlow.GetStateMachine().GetCurrentState() != NULL,
+                "mScreenFlow.GetStateMachine().GetCurrentState()", CGS_ARTIST_FILE, 2737);
+            if (mScreenFlow.GetStateMachine().GetCurrentState()->GetId() != CgsIDCompress("ON_GAME_ROOM"))
             {
-                GuiEventRunFsm lFsm;
-                lFsm.mFsmId = CgsIDCompress("BrnScreenFsm");
-                lFsm.mInitialStateId = CgsIDCompress("LOADING");
-                lFsm.meFlowToUse = E_GUIFLOW_SCREEN;
-                mStoredGuiEvents.AddEvent(&lFsm, 144, sizeof(lFsm));
-                lFsm.mFsmId = CgsIDCompress("BRNEVENTFSM");
-                lFsm.mInitialStateId = 0;
-                lFsm.meFlowToUse = E_GUIFLOW_HUD;
-                mStoredGuiEvents.AddEvent(&lFsm, 144, sizeof(lFsm));
+                GuiEventRunFsm lGuiRunFsm;
+                lGuiRunFsm.mFsmId = CgsIDCompress("BrnScreenFsm");
+                lGuiRunFsm.mInitialStateId = CgsIDCompress("LOADING");
+                lGuiRunFsm.meFlowToUse = E_GUIFLOW_SCREEN;
+                mStoredGuiEvents.AddEvent(&lGuiRunFsm, 144, sizeof(lGuiRunFsm));
+                lGuiRunFsm.mFsmId = CgsIDCompress("BRNEVENTFSM");
+                lGuiRunFsm.mInitialStateId = 0;
+                lGuiRunFsm.meFlowToUse = E_GUIFLOW_HUD;
+                mStoredGuiEvents.AddEvent(&lGuiRunFsm, 144, sizeof(lGuiRunFsm));
             }
             mbStartLobbyDueToPlayerJoin = false;
         }
-        GuiCache* lpCache = &mGuiCache;
-        lpEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lpCache), 64, sizeof(lpCache));
+        GuiEventCache lCacheMessage;
+        lCacheMessage.mpCachePointer = &mGuiCache;
+        lpEventQueue->AddEvent(&lCacheMessage, 64, sizeof(lCacheMessage));
         if (mGuiCache.GetHudMessageController())
         {
             if (!mHudMessageDebugComponent.ControllerIsValid())
@@ -1505,38 +1552,27 @@ void GuiModule::Destruct()
         if (mGuiModuleSerialiser.IsRecording())
         {
             BrnReplays::GuiModuleStaticLayout* lpLayout = mGuiModuleSerialiser.GetStaticLayout();
-            for (s32 liCar = 0; liCar < 8; ++liCar)
+            for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
             {
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayer = NULL;
-                for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
-                {
-                    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpCandidate =
-                        mGuiCache.GetOnlinePlayerInfoByIndex(liPlayer);
-                    if (lpCandidate->meActiveRaceCarIndex == liCar)
-                    {
-                        lpPlayer = lpCandidate;
-                        break;
-                    }
-                }
+                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayer =
+                    mGuiCache.GetOnlinePlayerInfo(leCar);
                 if (lpPlayer)
                 {
                     CgsNetwork::PlayerName* lpName = reinterpret_cast<CgsNetwork::PlayerName*>(
-                        lpLayout->mbFrameParity ? lpLayout->maCarFlagsBuffer1[liCar] : lpLayout->maCarFlagsBuffer0[liCar]);
+                        lpLayout->mbFrameParity ? lpLayout->maCarFlagsBuffer1[leCar] : lpLayout->maCarFlagsBuffer0[leCar]);
                     lpName->Construct(lpPlayer->mPlayerName.GetPlayerName());
                 }
-                CGS_ASSERT(liCar + 1 <= 8, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
             }
         }
         else if (mGuiModuleSerialiser.IsPlaying())
         {
             BrnReplays::GuiModuleStaticLayout* lpLayout = mGuiModuleSerialiser.GetStaticLayout();
-            for (s32 liCar = 0; liCar < 8; ++liCar)
+            for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
             {
-                if (mGuiCache.IsReplayARCRendered(static_cast<EActiveRaceCarIndex>(liCar)))
+                if (mGuiCache.IsReplayARCRendered(leCar))
                     mGuiCache.IncrementReplayPlayerActive(reinterpret_cast<const char*>(
-                        lpLayout->mbFrameParity ? lpLayout->maCarFlagsBuffer1[liCar] : lpLayout->maCarFlagsBuffer0[liCar]),
-                        lpLayout->mauCarRecordsC[liCar]); // ARTIST 0x82529A48 loads all 64 bits
-                CGS_ASSERT(liCar + 1 <= 8, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
+                        lpLayout->mbFrameParity ? lpLayout->maCarFlagsBuffer1[leCar] : lpLayout->maCarFlagsBuffer0[leCar]),
+                        lpLayout->mauCarRecordsC[leCar]); // ARTIST 0x82529A48 loads all 64 bits
             }
         }
 
@@ -1545,13 +1581,11 @@ void GuiModule::Destruct()
         mColourCalibrationScreen.Update(lpGameDataInput, lpGameDataOutput, lpOutput,
             mGuiConfig.mpTextureAllocator);
         mGuiTracker.Update(lpOutput);
-        CGS_ASSERT(lpViewInputBuffer != NULL, "lpInputBuffer");
-        lpViewInputBuffer->LockForWrite();
-        CGS_ASSERT(&lpViewInputBuffer->GetViewStateQueue() != NULL,
-            "lpViewInputBuffer->GetViewStateQueue()");
+        CgsModule::LockBuffersForIO(lpViewInputBuffer);
+        CGS_ASSERT_AT(&lpViewInputBuffer->GetViewStateQueue() != NULL,
+            "lpViewInputBuffer->GetViewStateQueue()", CGS_ARTIST_FILE, 2885);
         mHudMessageAnalyzer.Update(lpInput->GetGuiEvents(), &lpViewInputBuffer->GetViewStateQueue());
-        CGS_ASSERT(lpViewInputBuffer != NULL, "lpInputBuffer");
-        lpViewInputBuffer->UnlockForWrite();
+        CgsModule::UnlockBuffersForIO(lpViewInputBuffer);
         mOverlaysDirector.Update(lpInput);
         lpInput->UnlockForWrite();
         mHudMessageDirector.Update(lpModelInputBuffer);
@@ -1560,55 +1594,57 @@ void GuiModule::Destruct()
         mGuiCacheDebugComponent.Update(lpInput);
         mScreenFlow.SetStreamingMode(mDebugComponent.GetScreenFlowStreamingMode());
         mOverlaysDirector.BridgeOutEvents(lpModelInputBuffer);
-        CGS_ASSERT(lpModelInputBuffer != NULL, "lpInputBuffer");
-        lpModelInputBuffer->LockForWrite();
+        CgsModule::LockBuffersForIO(lpModelInputBuffer);
         mGuiCache.Update(lpModelInputBuffer);
-        CGS_ASSERT(lpModelInputBuffer != NULL, "lpInputBuffer");
-        lpModelInputBuffer->UnlockForWrite();
-        UpdateNativeSystemNotifications(lpModelInputBuffer);
-        if (gbGuiForceSystemUIClosed || gbGuiForceSystemUIOpen)
+        CgsModule::UnlockBuffersForIO(lpModelInputBuffer);
+        unsigned long luNotificationId;
+        unsigned long luNotificationParam;
+        if (mhSysListenerHandle &&
+            XNotifyGetNext(mhSysListenerHandle, 9, &luNotificationId, &luNotificationParam))
         {
-            const u32 luUiVisible = !gbGuiForceSystemUIClosed;
-            CGS_ASSERT(lpModelInputBuffer != NULL, "lpInputBuffer");
-            lpModelInputBuffer->LockForWrite();
+            CGS_ASSERT_STREAM_AT(luNotificationId != 0x02000002,
+                "Invite notification processed by GuiModule. This could break cross game invites\n", CGS_ARTIST_FILE, 2918);
+            const u32 luUiVisible = luNotificationParam != 1;
+            CgsModule::LockBuffersForIO(lpModelInputBuffer);
             lpModelInputBuffer->GetEventQueueNonConst()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&luUiVisible), 516, sizeof(luUiVisible));
-            CGS_ASSERT(lpModelInputBuffer != NULL, "lpInputBuffer");
-            lpModelInputBuffer->UnlockForWrite();
+            CgsModule::UnlockBuffersForIO(lpModelInputBuffer);
+        }
+        if (gbGuiForceSystemUIClosed || gbGuiForceSystemUIOpen)
+        {
+            u32 luUiVisible;
+            if (gbGuiForceSystemUIClosed)
+                luUiVisible = 0;
+            else if (gbGuiForceSystemUIOpen)
+                luUiVisible = 1;
+            CgsModule::LockBuffersForIO(lpModelInputBuffer);
+            lpModelInputBuffer->GetEventQueueNonConst()->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&luUiVisible), 516, sizeof(luUiVisible));
+            CgsModule::UnlockBuffersForIO(lpModelInputBuffer);
             gbGuiForceSystemUIClosed = false;
             gbGuiForceSystemUIOpen = false;
         }
 
-        CGS_ASSERT(lpModelInputBuffer != NULL, "lpInputBuffer");
-        CGS_ASSERT(lpModelOutputBuffer != NULL, "lpOutputBuffer0");
         CgsModule::LockBuffersForIO(lpModelInputBuffer, lpModelOutputBuffer);
         mFsmController.Update(lpModelInputBuffer, lpModelOutputBuffer);
-        CGS_ASSERT(lpModelInputBuffer != NULL, "lpInputBuffer");
-        CGS_ASSERT(lpModelOutputBuffer != NULL, "lpOutputBuffer0");
         CgsModule::UnlockBuffersForIO(lpModelInputBuffer, lpModelOutputBuffer);
-        CGS_ASSERT(lpModelInputBuffer != NULL, "lpInputBuffer");
-        CGS_ASSERT(lpModelOutputBuffer != NULL, "lpOutputBuffer0");
         CgsModule::LockBuffersForIO(lpModelInputBuffer, lpModelOutputBuffer);
         mEffectsArbitrator.ResourceUpdate(lpModelInputBuffer, lpModelOutputBuffer);
-        CGS_ASSERT(lpModelInputBuffer != NULL, "lpInputBuffer");
-        CGS_ASSERT(lpModelOutputBuffer != NULL, "lpOutputBuffer0");
         CgsModule::UnlockBuffersForIO(lpModelInputBuffer, lpModelOutputBuffer);
         lpInput->LockForRead();
         mEffectsArbitrator.EventUpdate(luUpdateSet, lpInput, lpOutput);
         lpInput->UnlockForRead();
-        CGS_ASSERT(lpModelOutputBuffer != NULL, "lpInputBuffer");
-        lpModelOutputBuffer->LockForWrite();
+        CgsModule::LockBuffersForIO(lpModelOutputBuffer);
         lpModelOutputBuffer->GetLoadNotificationsNonConst()->Clear();
-        CGS_ASSERT(lpModelOutputBuffer != NULL, "lpInputBuffer");
-        lpModelOutputBuffer->UnlockForWrite();
+        CgsModule::UnlockBuffersForIO(lpModelOutputBuffer);
         mSystemUserProfile.Update();
         mGuiKeyboard.Update();
         mProfileHost.GetProfileManager().Update();
-        CgsGui::GuiEventQueueSmall& lrProfileEvents = mProfileHost.GetProfileManager().GetOutEventQueue();
-        if (lrProfileEvents.GetLength())
+        CgsGui::GuiEventQueueSmall& lProfileEventQueue = mProfileHost.GetProfileManager().GetOutEventQueue();
+        if (lProfileEventQueue.GetLength())
         {
-            lpOutput->AddGuiOutEvents(&lrProfileEvents);
-            lrProfileEvents.Clear();
+            lpOutput->AddGuiOutEvents(&lProfileEventQueue);
+            lProfileEventQueue.Clear();
         }
         GuiReplayRegisterSerialiser lRegister;
         lRegister.mpSerialiser = &mGuiModuleSerialiser;
@@ -1621,35 +1657,35 @@ void GuiModule::Destruct()
                 mGuiModuleSerialiser.GetMode() == BrnReplays::BaseSerialiser::E_MODE_RECORDING_PREPARING)
                 mGuiModuleSerialiser.SetDataReady(true);
         }
-        MovieManager::VideoDefinition lVideo;
+        MovieManager::VideoDefinition lVideoDefinition;
         if (mMovieManager.GetState() == MovieManager::E_MOVIEMANAGERSTATE_REPORTING_FINISHED)
         {
-            lVideo.Copy(&mMovieManager.GetPlayingMovieDefinition());
+            lVideoDefinition.Copy(&mMovieManager.GetPlayingMovieDefinition());
             mMovieManager.SetState(MovieManager::E_MOVIEMANAGERSTATE_IDLE);
-            MovieManager::VideoDefinition lFinished;
-            lFinished.Prepare();
-            lFinished.Copy(&lVideo);
+            MovieManager::VideoDefinition lVideoFinishedEvent;
+            lVideoFinishedEvent.Prepare();
+            lVideoFinishedEvent.Copy(&lVideoDefinition);
             lpModelInputBuffer->LockForRead();
-            const CgsGui::ModelIO::InputBuffer::GuiEventInputQueue* lpModelEvents =
-                lpModelInputBuffer->GetEventQueue();
+            CgsGui::ModelIO::InputBuffer::GuiEventInputQueue* lpNonConstEventQueue =
+                const_cast<CgsGui::ModelIO::InputBuffer::GuiEventInputQueue*>(lpModelInputBuffer->GetEventQueue());   // DWARF BrnGuiModule.cpp:2845 lpNonConstEventQueue
             lpModelInputBuffer->UnlockForRead();
-            CgsGui::GuiEventPlayMusicOnMenuStream lMusic;
-            lMusic.mName = CgsSound::Playback::K_NULL_NAME;
-            lMusic.mbRewardsScreenCredits = false;
-            lMusic.mbOverrideCustomSoundtracks = false;
-            lpOutput->AddGuiOutEvent(lMusic);
-            const_cast<CgsGui::ModelIO::InputBuffer::GuiEventInputQueue*>(lpModelEvents)->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lFinished), 510, sizeof(lFinished));
+            CgsGui::GuiEventPlayMusicOnMenuStream lVideoSoundEvent;
+            lVideoSoundEvent.mName = CgsSound::Playback::K_NULL_NAME;
+            lVideoSoundEvent.mbRewardsScreenCredits = false;
+            lVideoSoundEvent.mbOverrideCustomSoundtracks = false;
+            lpOutput->AddGuiOutEvent(lVideoSoundEvent);
+            lpNonConstEventQueue->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lVideoFinishedEvent), 510, sizeof(lVideoFinishedEvent));   // ARTIST 0x8252A1FC AddEvent(.., 510, 48): GuiEventFinishedVideo (DWARF lVideoFinishedEvent) has no header
         }
         if (mMovieManager.GetState() == MovieManager::E_MOVIEMANAGERSTATE_REQUESTING_AUDIO)
         {
-            lVideo.Copy(&mMovieManager.GetPlayingMovieDefinition());
+            lVideoDefinition.Copy(&mMovieManager.GetPlayingMovieDefinition());
             mMovieManager.SetState(MovieManager::E_MOVIEMANAGERSTATE_WAITING_FOR_AUDIO);
-            CgsGui::GuiEventPlayMusicOnMenuStream lMusic;
-            lMusic.mName = lVideo.mSoundStreamName;
-            lMusic.mbRewardsScreenCredits = false;
-            lMusic.mbOverrideCustomSoundtracks = lVideo.mbDisableCustomSoundtracks;
-            lpOutput->AddGuiOutEvent(lMusic);
+            CgsGui::GuiEventPlayMusicOnMenuStream lVideoSoundEvent;
+            lVideoSoundEvent.mName = lVideoDefinition.mSoundStreamName;
+            lVideoSoundEvent.mbRewardsScreenCredits = false;
+            lVideoSoundEvent.mbOverrideCustomSoundtracks = lVideoDefinition.mbDisableCustomSoundtracks;
+            lpOutput->AddGuiOutEvent(lVideoSoundEvent);
         }
         if (mAlwaysAvailableComponentsManager.Prepare(&mGuiAccessPointers))
             mAlwaysAvailableComponentsManager.UpdateTimedComponents();
