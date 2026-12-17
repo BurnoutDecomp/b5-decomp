@@ -4558,11 +4558,17 @@ void GameStateModule::CacheTakedownManagerPostWorldInputData(
 {
     CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 6258);
 
+    // ARTIST 0x82375EB4 / 0x82375F7C: the body is bracketed by the "Copying and resetting" monitor (miCopyingAndResettingPM, +0x475FC).
+    CgsDev::PerfMonCpu::StartMonitor(miCopyingAndResettingPM);
     mRaceCarCrashEventQueue.Clear();
     mContactSpyInterface.Construct();
     mContactSpyInterface = *lpInput->GetContactSpyInterface();
     mRaceCarCrashEventQueue.Append(*lpInput->GetRaceCarCrashEventQueue());
+    // The console inlines VehicleOutputInterface::Clear() + Append(ptr) here (0x82375EE4..0x82375F78; BrnVehicleOutputInterface.h:61).
+    // That form (inlined Clear() plus Append(), 90.9 when tried) stops emitting the implicit operator= 0x823C89C8,
+    // which the standalone object and the unity hold exact, so the committed operator= copy stays until the gate is waived.
     mVehicleOutputInterface = *lpInput->GetVehicleOutputInterface();
+    CgsDev::PerfMonCpu::StopMonitor(miCopyingAndResettingPM);
 }
 
 // ProcessGameEvents @0x823A0A18 case 27 (POST_EVENT_LEAVE) ends with `TakedownManager::

@@ -108,8 +108,7 @@ bool TriggerQueryManager::Prepare(GameStateModuleIO::OutputBuffer* lpOutput,
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("lpOutput", CGS_ASSERT_LOCATION(KAC_TQM_FILE, 137));
         CgsDev::Assert::EndAssert();
-        return false;
-    }
+    }   // ARTIST 0x82398234..0x82398258: the assert does not return; the switch below runs on.
 
     switch (meTriggerLoadStage)
     {
@@ -147,8 +146,8 @@ bool TriggerQueryManager::Prepare(GameStateModuleIO::OutputBuffer* lpOutput,
             return false;
 
         const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        lpReceiverQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32                     liEventSize = 0;
+        lpReceiverQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
         // The X360 asserts the drained event pointer (the loop is entered only when it is
         // non-null, and the assert is re-fired at the top of every iteration).
@@ -164,13 +163,15 @@ bool TriggerQueryManager::Prepare(GameStateModuleIO::OutputBuffer* lpOutput,
             // reinterpret_cast, not static_cast: CgsResource::Events::Event and
             // CgsModule::Event are unrelated roots and the receiver queue hands out the module
             // one. Same idiom as BrnDirectorWorldMap.cpp:183 / BrnGameDataModule.cpp:417.
-            const CgsResource::Events::AcquireResourceResponse* lpResponse =
+            const CgsResource::Events::AcquireResourceResponse* lpAcquire =
                 reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
 
             // X360 `ld r11, 0x18(r29)` -- the response's {mpResourceMemory, mpSourceEntry}
             // PAIR *is* a ResourceHandle. Read BY MEMBER, never at the console's literal
             // offset: the host handle is 16 bytes where the console's is 8.
-            mpTriggerData = lpResponse->GetHandle();   // ResourcePtr::operator=(handle) -> CreateFromHandle (DWARF CgsResourceIOEvents.h:816)
+            // ARTIST 0x823983A4..0x823983B0 copies the handle into a stack temporary (DWARF cpp:181 lResourceHandle) first.
+            CgsResource::ResourceHandle lResourceHandle = lpAcquire->GetHandle();
+            mpTriggerData = lResourceHandle;   // ResourcePtr::operator=(handle) -> CreateFromHandle (DWARF CgsResourceIOEvents.h:816)
 
             // X360 0x823983C0/0x823983C8: after binding the loaded TriggerData, construct the
             // manager's first-member debug component with this owner, then link it into the
@@ -185,9 +186,8 @@ bool TriggerQueryManager::Prepare(GameStateModuleIO::OutputBuffer* lpOutput,
             mPlayerSuperJumpGroupID   = 0;
             mPlayerRoadLimitGroupID   = 0;
 
-            const CgsModule::Event* lpNext = 0;
-            lpReceiverQueue->GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+            // ARTIST 0x823983CC..0x823983E8: GetNextEvent advances lpEvent in place (r5 = &lpEvent, r6 = &liEventSize).
+            lpReceiverQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         lpReceiverQueue->Clear();
@@ -203,94 +203,94 @@ bool TriggerQueryManager::Prepare(GameStateModuleIO::OutputBuffer* lpOutput,
 
     case E_TRIGGER_WFLOAD_TRAFFIC:
     {
-        // The console tests `count == 1` and, when the count is > 1, fires
-        // "lpReceiverQueue->GetLength() < 1" (line 243) before returning false; a count of 0
-        // just returns false.
-        if (lpReceiverQueue->GetCount() != 1)
+        // The console tests `count == 1` (0x82398438); any other count asserts
+        // "lpReceiverQueue->GetLength() < 1" (line 243, 0x823984C8 `blt` skips it for an empty queue)
+        // and returns false.
+        if (lpReceiverQueue->GetCount() == 1)
         {
-            if (lpReceiverQueue->GetCount() > 1)
+            const CgsModule::Event* lpEvent = 0;
+            s32                     liEventSize = 0;
+            s32 liEventType = lpReceiverQueue->GetFirstEvent(&lpEvent, &liEventSize);
+
+            if (liEventType != KI_RESPONSE_GET_TRAFFIC_LANES)
             {
                 CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpReceiverQueue->GetLength() < 1", CGS_ASSERT_LOCATION(KAC_TQM_FILE, 243));
+                CgsDev::Assert::FireAssert(
+                    "TriggerQueryManager::Prepare has received a resource with an ID that wasn't requested",
+                    CGS_ASSERT_LOCATION(KAC_TQM_FILE, 233));
                 CgsDev::Assert::EndAssert();
             }
-            return false;
-        }
 
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        const s32 liType = lpReceiverQueue->GetFirstEvent(&lpEvent, &liSize);
+            const BrnResource::GameDataIO::GetGameDataEvent* lpAcquire =
+                static_cast<const BrnResource::GameDataIO::GetGameDataEvent*>(lpEvent);
 
-        if (liType != KI_RESPONSE_GET_TRAFFIC_LANES)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "TriggerQueryManager::Prepare has received a resource with an ID that wasn't requested",
-                CGS_ASSERT_LOCATION(KAC_TQM_FILE, 233));
-            CgsDev::Assert::EndAssert();
-        }
-
-        const BrnResource::GameDataIO::GetGameDataEvent* lpAcquire =
-            static_cast<const BrnResource::GameDataIO::GetGameDataEvent*>(lpEvent);
-
-        if (lpAcquire->miEventId != KI_TRAFFIC_EVENT_ID)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpAcquire->GetEventId() == 2", CGS_ASSERT_LOCATION(KAC_TQM_FILE, 237));
-            CgsDev::Assert::EndAssert();
-        }
-
-        // X360 `addi r4, r29, 0x20` -- the GameData reply's ResourceHandle. By member.
-        mpTrafficData = reinterpret_cast<const BrnResource::GameDataIO::GetTrafficLaneDataResponse*>(lpAcquire)->GetTrafficLaneHandle();
-
-        lpReceiverQueue->Clear();
-        meTriggerLoadStage = E_TRIGGER_LOAD_DONE;
-
-        // [diagnostic, one-shot] the same shape as WorldMap::LoadData's LOADED line, plus a
-        // census of the record the junkyard flow actually consumes. RESIDENT IS NOT USABLE:
-        // the counts below are what prove the platform-4 port + FixUp landed, and the
-        // per-junkyard spawn-location tally is exactly what CarSelectManager::
-        // SetupSpawnLocations walks (it needs one type-1/2/3 and two type-0 per junkyard, or
-        // its "all five slots filled" assert fires and maSpawnLocations[1] is null).
-        // Delete with the rest of the lane bring-up diagnostics.
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[TriggerQueryManager] LOADED -- trigger="
-                << (mpTriggerData.HasMemoryResource() ? 1 : 0)
-                << " traffic=" << (mpTrafficData.HasMemoryResource() ? 1 : 0) << "\n";
-
-            if (mpTriggerData.HasMemoryResource())
+            if (lpAcquire->miEventId != KI_TRAFFIC_EVENT_ID)
             {
-                const BrnTrigger::TriggerData* lpData = mpTriggerData.operator->();
-                *CgsDev::Log::gpDebugPrint
-                    << "[TriggerQueryManager] TriggerData v" << lpData->GetSize()
-                    << " landmarks=" << lpData->GetLandmarkCount()
-                    << " regions="   << lpData->GetRegionCount()
-                    << " generic="   << lpData->GetGenericRegionCount()
-                    << " roaming="   << lpData->GetRoamingLocationCount()
-                    << " spawn="     << lpData->GetSpawnLocationCount() << "\n";
-
-                // Per-type tally over the whole spawn table (the junkyard-id split is the
-                // caller's business; this only has to prove the records decode).
-                s32 laiByType[5] = { 0, 0, 0, 0, 0 };
-                const s32 liSpawnCount = lpData->GetSpawnLocationCount();
-                for (s32 li = 0; li < liSpawnCount; ++li)
-                {
-                    const BrnTrigger::SpawnLocation* lpLoc = lpData->GetSpawnLocation(li);
-                    if (lpLoc == 0)
-                        continue;
-                    const u32 luType = static_cast<u32>(lpLoc->GetType());
-                    laiByType[(luType < 4u) ? luType : 4u] += 1;
-                }
-                *CgsDev::Log::gpDebugPrint
-                    << "[TriggerQueryManager] spawn types: player=" << laiByType[0]
-                    << " selectL=" << laiByType[1] << " selectR=" << laiByType[2]
-                    << " unlock="  << laiByType[3] << " BAD=" << laiByType[4] << "\n";
-
+                CgsDev::Assert::BeginAssert();
+                CgsDev::Assert::FireAssert("lpAcquire->GetEventId() == 2", CGS_ASSERT_LOCATION(KAC_TQM_FILE, 237));
+                CgsDev::Assert::EndAssert();
             }
+
+            // X360 `addi r4, r29, 0x20` -- the GameData reply's ResourceHandle. By member.
+            mpTrafficData = reinterpret_cast<const BrnResource::GameDataIO::GetTrafficLaneDataResponse*>(lpAcquire)->GetTrafficLaneHandle();
+
+            lpReceiverQueue->Clear();
+            meTriggerLoadStage = E_TRIGGER_LOAD_DONE;
+
+            // [diagnostic, one-shot] the same shape as WorldMap::LoadData's LOADED line, plus a
+            // census of the record the junkyard flow actually consumes. RESIDENT IS NOT USABLE:
+            // the counts below are what prove the platform-4 port + FixUp landed, and the
+            // per-junkyard spawn-location tally is exactly what CarSelectManager::
+            // SetupSpawnLocations walks (it needs one type-1/2/3 and two type-0 per junkyard, or
+            // its "all five slots filled" assert fires and maSpawnLocations[1] is null).
+            // Delete with the rest of the lane bring-up diagnostics.
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
+            {
+                *CgsDev::Log::gpDebugPrint
+                    << "[TriggerQueryManager] LOADED -- trigger="
+                    << (mpTriggerData.HasMemoryResource() ? 1 : 0)
+                    << " traffic=" << (mpTrafficData.HasMemoryResource() ? 1 : 0) << "\n";
+
+                if (mpTriggerData.HasMemoryResource())
+                {
+                    const BrnTrigger::TriggerData* lpData = mpTriggerData.operator->();
+                    *CgsDev::Log::gpDebugPrint
+                        << "[TriggerQueryManager] TriggerData v" << lpData->GetSize()
+                        << " landmarks=" << lpData->GetLandmarkCount()
+                        << " regions="   << lpData->GetRegionCount()
+                        << " generic="   << lpData->GetGenericRegionCount()
+                        << " roaming="   << lpData->GetRoamingLocationCount()
+                        << " spawn="     << lpData->GetSpawnLocationCount() << "\n";
+
+                    // Per-type tally over the whole spawn table (the junkyard-id split is the
+                    // caller's business; this only has to prove the records decode).
+                    s32 laiByType[5] = { 0, 0, 0, 0, 0 };
+                    const s32 liSpawnCount = lpData->GetSpawnLocationCount();
+                    for (s32 li = 0; li < liSpawnCount; ++li)
+                    {
+                        const BrnTrigger::SpawnLocation* lpLoc = lpData->GetSpawnLocation(li);
+                        if (lpLoc == 0)
+                            continue;
+                        const u32 luType = static_cast<u32>(lpLoc->GetType());
+                        laiByType[(luType < 4u) ? luType : 4u] += 1;
+                    }
+                    *CgsDev::Log::gpDebugPrint
+                        << "[TriggerQueryManager] spawn types: player=" << laiByType[0]
+                        << " selectL=" << laiByType[1] << " selectR=" << laiByType[2]
+                        << " unlock="  << laiByType[3] << " BAD=" << laiByType[4] << "\n";
+
+                }
+            }
+            return true;
         }
-        return true;
+
+        if (lpReceiverQueue->GetCount() >= 1)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpReceiverQueue->GetLength() < 1", CGS_ASSERT_LOCATION(KAC_TQM_FILE, 243));
+            CgsDev::Assert::EndAssert();
+        }
+        return false;
     }
 
     case E_TRIGGER_LOAD_DONE:

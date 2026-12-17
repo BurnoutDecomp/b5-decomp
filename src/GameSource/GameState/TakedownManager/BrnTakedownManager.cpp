@@ -282,32 +282,32 @@ namespace BrnGameState
     // X360 0x823660C0 (caller Update @0x8239FAC0). Per slot: advance both takedown clocks
     // (mfTimeSinceLastTakenDown saturates at FLT_MAX -- `if (t < FLT_MAX - dt) t += dt`
     // @0x8236618C), time the chain and the double out, and a crashing car loses its chain.
-    void TakedownManager::UpdateTakedownTimes(RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface, f32 lfDeltaTime)
+    void TakedownManager::UpdateTakedownTimes(RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface, f32 lfSimTimeStep)
     {
-        for (s32 li = 0; li < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++li)
+        // The index is an EActiveRaceCarIndex stepped by its bounds-checked prefix operator++
+        // (BurnoutConstants.h:39, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT"; ARTIST 0x82366254).
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex)
         {
-            const EActiveRaceCarIndex leIndex    = static_cast<EActiveRaceCarIndex>(li);
-            RaceCarData*              lpRaceCarData = GetRaceCarData(leIndex);
+            RaceCarData*              lpRaceCarData = GetRaceCarData(leActiveRaceCarIndex);
 
-            lpRaceCarData->mfTimeSinceLastTakedown += lfDeltaTime;
-            if (lpRaceCarData->mfTimeSinceLastTakenDown < FLT_MAX - lfDeltaTime)   // FLT_MAX guard (flt_82029B70)
+            lpRaceCarData->mfTimeSinceLastTakedown += lfSimTimeStep;
+            if (lpRaceCarData->mfTimeSinceLastTakenDown < FLT_MAX - lfSimTimeStep)   // FLT_MAX guard (flt_82029B70)
             {
-                lpRaceCarData->mfTimeSinceLastTakenDown += lfDeltaTime;
+                lpRaceCarData->mfTimeSinceLastTakenDown += lfSimTimeStep;
             }
 
-            const f32 lfTimeSinceLastTakedown = lpRaceCarData->mfTimeSinceLastTakedown;
-            if (lfTimeSinceLastTakedown == KF_INVALID_TIME || lfTimeSinceLastTakedown > KF_TAKEDOWN_CHAIN_TIMEOUT_SECONDS)
+            if (lpRaceCarData->mfTimeSinceLastTakedown == KF_INVALID_TIME || lpRaceCarData->mfTimeSinceLastTakedown > KF_TAKEDOWN_CHAIN_TIMEOUT_SECONDS)
             {
                 lpRaceCarData->miTakedownChainLength = 0;
             }
-            if (lfTimeSinceLastTakedown == KF_INVALID_TIME || lfTimeSinceLastTakedown > KF_DOUBLE_TAKEDOWN_TIME_LIMIT)
+            if (lpRaceCarData->mfTimeSinceLastTakedown == KF_INVALID_TIME || lpRaceCarData->mfTimeSinceLastTakedown > 1.0f)   // flt_82001C98: KF_DOUBLE_TAKEDOWN_TIME_LIMIT's value (DWARF h:204). Kept literal: ARTIST hoists it into f29 (0x823660F8) like FLT_MAX, while the named statics reload per use (0x8236619C/0x823661B8); the named form reloads too (79.5)
             {
                 lpRaceCarData->miMultipleTakedownLength = 0;
             }
 
             // @0x82366210: the inlined IsRaceCarActive (`maxRaceCarFlags[i] & 1`) then GetRaceCarState(i)->mbCrashing
-            if (lpActiveCarInterface->IsRaceCarActive(static_cast<::EActiveRaceCarIndex>(leIndex)) &&
-                lpActiveCarInterface->GetRaceCarState(static_cast<::EActiveRaceCarIndex>(leIndex))->mbCrashing)
+            if (lpActiveCarInterface->IsRaceCarActive(static_cast<::EActiveRaceCarIndex>(leActiveRaceCarIndex)) &&
+                lpActiveCarInterface->GetRaceCarState(static_cast<::EActiveRaceCarIndex>(leActiveRaceCarIndex))->mbCrashing)
             {
                 lpRaceCarData->miTakedownChainLength = 0;
             }
@@ -932,9 +932,9 @@ namespace BrnGameState
                                                  RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
                                                  GameStateModuleIO::OutputBuffer* lpOutput, f32 lfSimTimestep)
     {
-        for (s32 liRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; liRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liRaceCarIndex)
+        // EActiveRaceCarIndex stepped by its bounds-checked prefix operator++ (BurnoutConstants.h:39; ARTIST 0x82399C44..58).
+        for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leRaceCarIndex)
         {
-            const EActiveRaceCarIndex leRaceCarIndex = static_cast<EActiveRaceCarIndex>(liRaceCarIndex);
             RaceCarData* lpRaceCarData = GetRaceCarData(leRaceCarIndex);
             if (!lpRaceCarData->mbWaitingOnTakedown)
             {

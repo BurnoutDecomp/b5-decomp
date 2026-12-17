@@ -653,31 +653,30 @@ void CollisionStateManager::BuildPropToMaterialTable()
 }
 
 bool CollisionStateManager::MapPropTypeToMaterial(
-    u16 luPropType, u64& lruMaterial) const
+    u16 luPropTypeFromSpy, u64& luMaterial) const
 {
-    if (luPropType >= 500u)
+    if (luPropTypeFromSpy >= 500u)
         return false;
 
+    // ARTIST 0x826BEE2C..0x826BEEFC: the ResourcePtr (DWARF lpPhysics :3283, built from the prop data handle at
+    // this+0x8268, 0x826BEE48) lives only inside the spew test; the assert is :3389, GetType's result is DWARF
+    // lpPropType :3288 and the spew flag (0x82FFB914) is read again before the print.
     if (KI_DEBUG_SPEW_PROP_LOOKUP_FAULTS)
     {
-        const BrnPhysics::Props::PropPhysicsDataHeader* lpPhysics =
-            *static_cast<BrnPhysics::Props::PropPhysicsDataHeader* const*>(mPropDataResourceHandle.mpResourceMemory);
-        CGS_ASSERT_AT(luPropType < lpPhysics->GetNumberOfPropTypes(),
+        CgsResource::ResourcePtr<BrnPhysics::Props::PropPhysicsDataHeader> lpPhysics(mPropDataResourceHandle);
+        CGS_ASSERT_AT(luPropTypeFromSpy < lpPhysics->GetNumberOfPropTypes(),
                    "luPropTypeFromSpy < lpPhysics->GetNumberOfPropTypes()", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3389);
-        const BrnPhysics::Props::PropTypeData* lpType = lpPhysics->GetType(luPropType);
-        if (lpType && KI_DEBUG_SPEW_PROP_LOOKUP_FAULTS)
+        const BrnPhysics::Props::PropTypeData* lpPropType = lpPhysics->GetType(luPropTypeFromSpy);
+        if (lpPropType && KI_DEBUG_SPEW_PROP_LOOKUP_FAULTS)
         {
-            CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-            lrLog << "[PropSpew] PropID: " << lpType->GetResourceId() << "\n";
+            BrnSound::Debug::DebugComponent::mLogCombined << "[PropSpew] PropID: " << lpPropType->GetResourceId() << "\n";
         }
     }
-    if (!maPropToMaterialMappings[luPropType].mbValid)
-        return false;
 
-    const u16 luMaterialIndex =
-        maPropToMaterialMappings[luPropType].muMaterialIndex;
-    lruMaterial = 1ull << luMaterialIndex;
-    return true;
+    // ARTIST 0x826BEF00..0x826BEF20: the material word is stored whether or not the mapping is valid (sld of 1 by
+    // the u16 at +0x1670, std to the out-parameter), and the result is the valid byte at +0x1672.
+    luMaterial = 1ull << maPropToMaterialMappings[luPropTypeFromSpy].muMaterialIndex;
+    return maPropToMaterialMappings[luPropTypeFromSpy].mbValid;
 }
 
 // ---------------------------------------------------------------------------
@@ -1252,6 +1251,11 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
 // KF_SCRAPE_IDLE_TIME (DWARF cpp:77) -- unk_82FFBF40 = splat(0.2f), written by the CRT thunk
 // 0x82C63250 from 0x82004744 (0x3E4CCCCD): a history scrape not refreshed for this long is dropped.
 VecFloat KF_SCRAPE_IDLE_TIME(XMVectorSet( 0.2f, 0.2f, 0.2f, 0.2f ));
+
+// KF_EARLY_CULL_DISTANCE_SQUARED (DWARF cpp:85) -- unk_830085A0 = splat(4900.0f) (70 m squared), written by the CRT thunk
+// 0x82C632B8 immediately before KF_CULLING_DISTANCE_SQUARED's: AddInputCollision (0x826D3D9C..0x826D3DB0) drops an input
+// farther than this from the camera.
+const VecFloat KF_EARLY_CULL_DISTANCE_SQUARED(XMVectorSet( 4900.0f, 4900.0f, 4900.0f, 4900.0f ));
 
 // KF_CULLING_DISTANCE_SQUARED (DWARF cpp:86) -- unk_82FFBF50 = splat(2500.0f), CRT 0x82C632E0 from
 // 0x8200D510 (0x451C4000): only scrapes within 50 m of the player are tracked. Named by the CRT
@@ -2093,25 +2097,29 @@ void CollisionStateManager::UpdateHingingBodyParts(
 void CollisionStateManager::AddInputCollision(const InputCollision& lrCollision)
 {
     // ARTIST 0x826D3CF0: prop inputs filter only material B; regular inputs
-    // accept either material. The action selection is exact equality.
+    // accept either material (the pipeline word at +0x94 is tested first, 0x826D3D20..0x826D3D58).
+    // The action selection is exact equality.
     if (KI_DEBUG_FILTER_MATERIAL)
     {
         const u64 lxMaterial = u64(1) << KI_DEBUG_FILTER_MATERIAL;
-        if ((lrCollision.maMaterial[1] & lxMaterial) == 0 &&
-            (lrCollision.mePipeline != InputCollision::E_REGULAR ||
-             (lrCollision.maMaterial[0] & lxMaterial) == 0))
+        if (lrCollision.mePipeline != InputCollision::E_REGULAR)
+        {
+            if ((lrCollision.maMaterial[1] & lxMaterial) == 0)
+                return;
+        }
+        else if ((lrCollision.maMaterial[0] & lxMaterial) == 0 &&
+                 (lrCollision.maMaterial[1] & lxMaterial) == 0)
             return;
     }
     if (KI_DEBUG_FILTER_ACTION > 0 &&
-        static_cast<u32>(lrCollision.meAction) != (1u << (KI_DEBUG_FILTER_ACTION - 1)))
+        lrCollision.meAction != (1 << (KI_DEBUG_FILTER_ACTION - 1)))
         return;
 
-    // The distance splat at 0x830085A0 is 4900 (CRT 0x82C632B8).
-    const Vector3& lrCamera = mCameraInfo.mTransform.Pos();
-    const f32 lfX = lrCollision.mPosition.GetVector().x - lrCamera.GetVector().x;
-    const f32 lfY = lrCollision.mPosition.GetVector().y - lrCamera.GetVector().y;
-    const f32 lfZ = lrCollision.mPosition.GetVector().z - lrCamera.GetVector().z;
-    if (lfX * lfX + lfY * lfY + lfZ * lfZ > 4900.0f)
+    // DWARF lPosition :1859, lDistanceSquared :1860, mvbTooFarAway :1862; the splat is KF_EARLY_CULL_DISTANCE_SQUARED.
+    const Vector3 lPosition = lrCollision.mPosition - mCameraInfo.mTransform.Pos();
+    const VecFloat lDistanceSquared = MagnitudeSquared(lPosition);
+    const rw::math::vpu::MaskScalar mvbTooFarAway = CompGreaterThan(lDistanceSquared, KF_EARLY_CULL_DISTANCE_SQUARED);
+    if (mvbTooFarAway.GetBool())
     {
         if (KI_DEBUG_CULL_AGAINST_PLAYING >= 4)
         {

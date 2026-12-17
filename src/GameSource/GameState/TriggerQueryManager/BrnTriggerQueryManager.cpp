@@ -785,17 +785,17 @@ bool TriggerQueryManager::IsSoundActionPresent(CgsSceneManager::EntityId lEntity
 void TriggerQueryManager::CheckSoundActions(const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface)
 {
     using GameStateModuleIO::SoundTriggerAction;
-    for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
+    // EActiveRaceCarIndex stepped by its bounds-checked prefix operator++ (BurnoutConstants.h:39; ARTIST 0x82379818..2C).
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex)
     {
-        const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>(liCar);
-        if (lpActiveRaceCarInterface->IsRaceCarActive(leCar))
+        if (lpActiveRaceCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
         {
-            const CgsSceneManager::EntityId lEntity = lpActiveRaceCarInterface->GetRaceCarState(leCar)->mEntityId;
-            if (!IsSoundActionPresent(lEntity, SoundTriggerAction::E_TYPE_AT_ENTITY))
+            const CgsSceneManager::EntityId lEntityId = lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mEntityId;
+            if (!IsSoundActionPresent(lEntityId, SoundTriggerAction::E_TYPE_AT_ENTITY))
             {
                 SoundTriggerAction lAction;
-                lAction.mQueryPos = maActiveRaceCarPosLastFrame[liCar];
-                lAction.mEntityId = lEntity;
+                lAction.mQueryPos = maActiveRaceCarPosLastFrame[leActiveRaceCarIndex];
+                lAction.mEntityId = lEntityId;
                 lAction.meResultType = SoundTriggerAction::E_TYPE_AT_ENTITY;
                 lAction.muActiveTriggers = 0;
                 maSoundActions.Append(lAction);
@@ -804,12 +804,14 @@ void TriggerQueryManager::CheckSoundActions(const RCEntityActiveRaceCarOutputInt
     }
     if (lpActiveRaceCarInterface->IsPlayerCarActive())
     {
-        const CgsSceneManager::EntityId lEntity = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mEntityId;
-        if (!IsSoundActionPresent(lEntity, SoundTriggerAction::E_TYPE_AHEAD_OF_ENTITY))
+        // ARTIST 0x82379880..0x823798AC: the inlined GetPlayerActiveRaceCarIndex() (h:980 assert, `lwz r4,0x2858`)
+        // feeds GetRaceCarState; GetPlayerRaceCarState (0x82310240) is not called.
+        const CgsSceneManager::EntityId lEntityId = lpActiveRaceCarInterface->GetRaceCarState(lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex())->mEntityId;
+        if (!IsSoundActionPresent(lEntityId, SoundTriggerAction::E_TYPE_AHEAD_OF_ENTITY))
         {
             SoundTriggerAction lAction;
             lAction.mQueryPos = mPlayerLookAheadPos;
-            lAction.mEntityId = lEntity;
+            lAction.mEntityId = lEntityId;
             lAction.meResultType = SoundTriggerAction::E_TYPE_AHEAD_OF_ENTITY;
             lAction.muActiveTriggers = 0;
             maSoundActions.Append(lAction);
