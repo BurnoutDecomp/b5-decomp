@@ -423,63 +423,62 @@ namespace BrnGui
 // mRoadRuleHighScoreData, the two online name slots) are NOT touched here.
 void HudMessageAnalyzer::Construct(HudMessageDirector* lpHudMessageDirector)
 {
+    // Statement order follows the ARTIST store sequence (0x8250906C..0x82509334): the inlined
+    // Random::Construct sits after the 0x4B8 store, the 0x454.. group after it.
     mpHudMessageDirector = lpHudMessageDirector;
-
-    mpGuiCache         = NULL;
-    mpViewOutputQueue  = NULL;
-
-    mbCrashBoundaryMessagePending           = false;
     meCrashEntryState                       = -1;     // E_CRASHBARSTATE_INVALID
-    mbShowDrivableMessage                   = true;
-    mbDelayedForAfterCrashHudMessagePending = false;
-
-    mePlayersCurrentlyWreckState = E_WRECKED_STATE_NOT_WRECKED;
     mfCurrentWreckDuration       = 0.0f;
+    mpViewOutputQueue  = NULL;
+    mpGuiCache         = NULL;
+    mbCrashBoundaryMessagePending           = false;
+    mePlayersCurrentlyWreckState = E_WRECKED_STATE_NOT_WRECKED;
     mbTakedownMessagePending     = false;
-    mPendingTakedownEvent        = GuiTakedownEvent();   // 40-byte record zeroed
-
-    mShutdownPending                     = 0;
-    mbTimeExtMsgPending                  = false;
-    mbRoadOneMoreCrashToTotalledPending  = false;
-    mbRoadRageTargetReached              = false;
-    meDirtyTrickPending                  = static_cast<BrnNetwork::EPaybackType>(3); // X360 'none' sentinel
+    std::memset(&mPendingTakedownEvent, 0, sizeof(GuiTakedownEvent));   // ARTIST 0x825090D4..0x825090E4: five zero std
 
     meCurrentBoostStatus    = E_BOOST_EARNING_STATUS_OFF;
     mfBoostDuration         = 0.0f;
     meCurrentOncomingStatus = E_BOOST_EARNING_STATUS_OFF;
+    mfRoadRageAchievedMessageDelayTime = 0.0f;
     meCurrentAirStatus      = E_BOOST_EARNING_STATUS_OFF;
     meCurrentDriftStatus    = E_BOOST_EARNING_STATUS_OFF;
     meCurrentSpinStatus     = E_BOOST_EARNING_STATUS_OFF;
     meCurrentCheckingStatus = E_BOOST_EARNING_STATUS_OFF;
+
+    meDirtyTrickPending                  = static_cast<BrnNetwork::EPaybackType>(3); // X360 'none' sentinel
+    mShutdownPending                     = 0;
+    mbTimeExtMsgPending                  = false;
+    mbRoadOneMoreCrashToTotalledPending  = false;
+    mbRoadRageTargetReached              = false;
+    mbDelayedForAfterCrashHudMessagePending = false;
 
     miPlayerStatBoost    = 0;
     miPlayerStatSpeed    = 0;
     miPlayerStatControl  = 0;
     miPlayerStatStrength = 0;
 
-    mbShowChangeCarMessage        = true;
-    mbTickerIsActive              = false;
-    mbBoostOkMessageJustTriggered = false;
-    mbChallengeTriggered          = false;
-    mbChallengeEnded              = false;
+    mbOnlineWinnerWaiting              = false;
+    mpProfile                          = NULL;
+
+    mRandom.Construct();
 
     mfRoadRulesMessageTimeout          = 0.0f;
+    mbShowChangeCarMessage        = true;
+    mbChallengeEnded              = false;
+    mbChallengeTriggered          = false;
     mbNewRoadRulesHighScores           = false;
-    mfRoadRageAchievedMessageDelayTime = 0.0f;
-    mpProfile                          = NULL;
-    mbOnlineWinnerWaiting              = false;
+    mbTickerIsActive              = false;
+    mbBoostOkMessageJustTriggered = false;
 
-    mfTimeUntilGameCompletedHudMessage = 0.0f;
-    mbGameCompletedHudMessagePending   = false;
     mbTrophyCarUnlockPending           = false;
-    mTrophyCarUnlockedEvent            = GuiEventTrophyCarUnlock();  // 16-byte record zeroed
+    std::memset(&mTrophyCarUnlockedEvent, 0, sizeof(GuiEventTrophyCarUnlock));   // ARTIST 0x82509314..0x82509318: two zero std
+    mfTimeUntilGameCompletedHudMessage = 0.0f;
+    mbShowDrivableMessage                   = true;
     mbOnlinePlayerLeft                 = false;
+    mbGameCompletedHudMessagePending   = false;
 
     // X360-only developer-challenge tail (stb/std of the same zero register @0x8250932C/30).
     mbDEBUGDeveloperChallengeComplete = false;   // X360 0x4F9
     mCompletedDeveloperChallenges.Construct();   // X360 0x500 (zeroes the one u64 field)
-
-    mRandom.Construct();
 }
 
 // @ 0x824F3500

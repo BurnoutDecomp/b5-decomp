@@ -24,6 +24,8 @@
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // CgsGui::GuiEventLoadNotification / GuiEventLoadRequest
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                          // BrnGui::GuiAudioTriggerEvent
 #include "GameSource/GameState/Progression/BrnProfile.h"                   // BrnProgression::Profile::Construct (the PC progression block seed)
+#include "GameSource/Gui/Flow/Shared/Components/BrnTable.h"                // Table / TableDataSet / TableRow / TableRowDataSet / TableCell (the console's size prints)
+#include "GameSource/Gui/Events/BrnGuiEventOnlinePostEvent.h"            // GuiEventOnlinePostEvent (size print)
 #include "GameSource/Gui/BrnGuiAlwaysAvailableComponentsManager.h"        // AlwaysAvailableComponentsManager + free accessor (bodied below)
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                      // CgsGui::GuiAccessPointers (flow interface wiring)
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptAux.h"       // CgsGui::AptAuxPointer (the AptAux singleton)
@@ -89,86 +91,46 @@ namespace BrnGui
     {
         GuiPerfmons().Initialise();
 
-        CGS_ASSERT_AT(lpHudMessageController != 0, "lpHudMessageController", CGS_ARTIST_FILE, 229);   // BrnGuiModule.cpp:229
-        CGS_ASSERT_AT(lpPopupController != 0, "lpPopupController", CGS_ARTIST_FILE, 230);
+        // ARTIST 0x82518054..0x82518490: thirteen gated "Size of" prints (strings 0x82077658.. , the
+        // size constants are the console's: 1629392 / 169376 / 111064 / 66180 / 66184 / 66368 / 568 /
+        // 12992 / 68 / 776 / 1104 / 12 / 64). The filter flag is reloaded before each gate.
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Gui Module Size: " << sizeof(GuiModule) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Gui Brn View Size: " << sizeof(ViewModule) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Gui Model Size: " << sizeof(CgsGui::ModelModule) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Gui HUD Flow: " << sizeof(BrnHudFlow) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Gui Overlay Flow: " << sizeof(BrnOverlayFlow) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Gui Screen Flow: " << sizeof(BrnScreenFlow) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Online post event: " << sizeof(GuiEventOnlinePostEvent) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Table: " << sizeof(Table) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Table data set: " << sizeof(TableDataSet) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Table row: " << sizeof(TableRow) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Table row data set: " << sizeof(TableRowDataSet) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Table cell: " << sizeof(TableCell) << "\n";
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Table cell data set: " << sizeof(TableRowDataSet::CellData) << "\n";
+
+        mpOutputBuffer = 0;
 
         mViewModule.Construct(this, NULL, 7, lfAspectRatio,
                               KA_ALTERNATE_TEXT_COLOURS, 8);
         CgsGui::GuiModule::Construct(&mViewModule, lbHighDef);
-        mViewModule.GetFlaptManager()->SetSoundTriggerHandler(
-            &GuiModule::FlaptSoundTriggerCallback, this);
-        mfAspectRatio = lfAspectRatio;
-        mEffectsArbitrator.Construct();
-        mMovieManager.Construct();
-        mbBootMovieMode = true;
-        mePrepareStage = E_PREPARE_START;
-        muPrepare2State = 0;
-        meReleaseStage = E_RELEASE_DONE;
-        mColourCalibrationScreen.Construct();
-        meCollisionWorldStateValidationState = E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE;
-        mbCollisionWorldInvalid = false;
-        meCarPoolStateValidationState = E_CARPOOLSTATEVALIDATIONSTATE_IDLE;
-        mbCollisionWorldInvalidateForNetworking = false;
-        mbCollisionWorldValidateForNetworking = false;
 
-        mfLastProfileAutosaveTime = 0.0f;
-        mbProfileAutosavePending  = false;
-        mbPerformingInvite = false;
-        mbInviteRequiresLogin = false;
-        mbStartLobbyDueToPlayerJoin = false;
-        mbTrafficPoolEmptied = false;
-        mbHasSeenNeedUpdatePopup = false;
-
-        mAlwaysAvailableComponentsManager.Construct();
-
-        mEventReceiverQueue.Construct();
-        mCollisonPoolValidationReceiverQueue.Construct();
-        mGDMReceiverQueue.Construct();
-        gbGuiToolStartHookRequested = false; // ARTIST82518C38..82518C44
-        mhSysListenerHandle = 0; // ARTIST82518C48, before serialiser Construct
-        mGuiModuleSerialiser.Construct(); // ARTIST82518C4C, before manager Construct
-        mCustomRendererManager.Construct();
-
-        mCustomRendererManager.SetFlaptRenderer(&mViewModule.GetFlaptManager()->mRenderer);
-
-        mpOutputBuffer = 0;
-
-        mGuiTracker.Construct();
-
-        mGuiCache.Construct(&mGuiTracker, &mSystemUserProfile);
-
-        mWorldDataController.Construct();
-        mGuiCache.SetWorldDataController(&mWorldDataController);
-
-        mMapIconManager.Construct(&mGuiCache);
-        mGuiCache.SetMapIconManager(&mMapIconManager);
-        mGuiCache.SetIsHighDefinition(lbHighDef);
-
-        MapTransform::SetSatNavRect(lbHighDef ? MapTransform::GetSatNavViewRectHD()
-                                              : MapTransform::GetSatNavViewRectSD());
-        SetMaskAspectCorrectionMatrix(&mGuiCache);
-
-        mBurnoutSkillsManager.Construct(&mGuiCache);
-        mGuiCache.SetSkillsManager(&mBurnoutSkillsManager);
-        mFreeburnChallengeManager.Construct(&mGuiCache);
-        mGuiCache.SetChallengeManager(&mFreeburnChallengeManager);
-
-        mGuiAccessPointers.Construct();
-        mGuiAccessPointers.mpAptAux = mViewModule.GetAptAux();  // ARTIST 0x82518C9C
-        mGuiAccessPointers.mpLanguageManager = mViewModule.GetLanguageManager();
-        mGuiAccessPointers.SetFlaptManager(mViewModule.GetFlaptManager());
-        mGuiAccessPointers.SetGuiCache(&mGuiCache);
-        mGuiAccessPointers.SetGDMReceiverQueue(&mGDMReceiverQueue);
-        mGuiAccessPointers.SetSerialiser(&mGuiModuleSerialiser);
-
-        mSystemUserProfile.Construct();
-        mProfileHost.GetProfileManager().Construct(mGuiCache, mSystemUserProfile,
-                                  mViewModule.GetLanguageManager());
-        mGuiKeyboard.Construct();
-        mKeyboardHost.Construct();
         mScreenFlow.Construct(&mGuiCache);
         mHudFlow.Construct(&mGuiCache);
         mOverlayFlow.Construct(&mGuiCache);
+        mAlwaysAvailableComponentsManager.Construct();
         mGuiModel.AddGuiEventObserver(&mHudFlow, 0);
         mGuiModel.AddGuiEventObserver(&mScreenFlow, 0);
         mGuiModel.AddGuiEventObserver(&mOverlayFlow, 0);
@@ -182,28 +144,88 @@ namespace BrnGui
         mHudMessageAnalyzer.Construct(&mHudMessageDirector);
         mOverlaysDirector.Construct(&mGuiModel);
 
+        mSystemUserProfile.Construct();
+        mProfileHost.GetProfileManager().Construct(mGuiCache, mSystemUserProfile,
+                                  mViewModule.GetLanguageManager());
+        mGuiKeyboard.Construct();
+        mKeyboardHost.Construct();
+
         mDebugComponent.Construct(this);
         mHudMessageDebugComponent.Construct(&mHudMessageDirector);
         mSatNavDebugComponent.Construct(this);
         mGuiCacheDebugComponent.Construct(this);
 
-        CGS_ASSERT(lpHudMessageController != 0,
-                   "lpHudMessageController (GuiCache::mpHudMessageController would stay null "
-                   "and every HUD message would die at FilterAndSendOffMessage's mpController "
-                   "assert)");
-        mGuiCache.SetHudMessageController(lpHudMessageController);
+        mePrepareStage = E_PREPARE_START;
+        muPrepare2State = 0;
+        meReleaseStage = E_RELEASE_DONE;
 
+        mGuiTracker.Construct();
+        mWorldDataController.Construct();
+
+        CGS_ASSERT_AT(lpHudMessageController != 0, "lpHudMessageController", CGS_ARTIST_FILE, 229);   // BrnGuiModule.cpp:229
+        CGS_ASSERT_AT(lpPopupController != 0, "lpPopupController", CGS_ARTIST_FILE, 230);
+
+        mGuiCache.Construct(&mGuiTracker, &mSystemUserProfile);
+        mMapIconManager.Construct(&mGuiCache);
+        mGuiCache.SetWorldDataController(&mWorldDataController);
+        mGuiCache.SetHudMessageController(lpHudMessageController);
         mGuiCache.SetHudMessageDirector(&mHudMessageDirector);
         mGuiCache.SetPopupController(lpPopupController);
+        mGuiCache.SetMapIconManager(&mMapIconManager);
+        mGuiCache.SetIsHighDefinition(lbHighDef);
+
+        MapTransform::SetSatNavRect(lbHighDef ? MapTransform::GetSatNavViewRectHD()
+                                              : MapTransform::GetSatNavViewRectSD());
+        SetMaskAspectCorrectionMatrix(&mGuiCache);
+
+        mBurnoutSkillsManager.Construct(&mGuiCache);
+        mGuiCache.SetSkillsManager(&mBurnoutSkillsManager);
+        mFreeburnChallengeManager.Construct(&mGuiCache);
+        mGuiCache.SetChallengeManager(&mFreeburnChallengeManager);
+
+        mEffectsArbitrator.Construct();
+        mMovieManager.Construct();
+        mColourCalibrationScreen.Construct();
+
+        mbPerformingInvite = false;
+        mbInviteRequiresLogin = false;
+        mbStartLobbyDueToPlayerJoin = false;
+        mbCollisionWorldInvalidateForNetworking = false;
+        mbCollisionWorldValidateForNetworking = false;
+        mbCollisionWorldInvalid = false;
+        mbBootMovieMode = true;
+        mfLastProfileAutosaveTime = 0.0f;
+        mfAspectRatio = lfAspectRatio;
+        mbProfileAutosavePending  = false;
+        meCollisionWorldStateValidationState = E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE;
+        meCarPoolStateValidationState = E_CARPOOLSTATEVALIDATIONSTATE_IDLE;
+
+        mEventReceiverQueue.Construct();
+        mCollisonPoolValidationReceiverQueue.Construct();
+        mGDMReceiverQueue.Construct();
 
         {
-            GuiEventCachePointer lCacheMessage;
+            GuiEventCache lCacheMessage;
             lCacheMessage.mpCachePointer = &mGuiCache;
-            mGuiTracker.RecEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lCacheMessage), 64,
-                static_cast<s32>(sizeof(lCacheMessage)));
+            mGuiTracker.RecEvent(&lCacheMessage, 64, static_cast<s32>(sizeof(lCacheMessage)));
         }
 
+        gbGuiToolStartHookRequested = false; // ARTIST82518C38..82518C44
+        mhSysListenerHandle = 0; // ARTIST82518C48, before serialiser Construct
+        mGuiModuleSerialiser.Construct(); // ARTIST82518C4C, before manager Construct
+
+        mGuiAccessPointers.Construct();
+        mGuiAccessPointers.mpAptAux = mViewModule.GetAptAux();  // ARTIST 0x82518C9C
+        mGuiAccessPointers.mpLanguageManager = mViewModule.GetLanguageManager();
+        mGuiAccessPointers.SetFlaptManager(mViewModule.GetFlaptManager());
+        mGuiAccessPointers.SetGuiCache(&mGuiCache);
+        mGuiAccessPointers.SetGDMReceiverQueue(&mGDMReceiverQueue);
+        mGuiAccessPointers.SetSerialiser(&mGuiModuleSerialiser);
+
+        mViewModule.GetFlaptManager()->SetSoundTriggerHandler(
+            &GuiModule::FlaptSoundTriggerCallback, this);
+        mCustomRendererManager.Construct();
+        mCustomRendererManager.SetFlaptRenderer(&mViewModule.GetFlaptManager()->mRenderer);
     }
 
     void GuiModule::PopulateNativeGuiConfig(

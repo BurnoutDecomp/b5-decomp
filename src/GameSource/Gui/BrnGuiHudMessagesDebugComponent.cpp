@@ -28,6 +28,9 @@ namespace BrnGui
     // supplies its named declaration/body. The folded base call is empty.
     void GuiHudMessagesDebugComponent::Construct(HudMessageDirector* lpMessageDirector)
     {
+        // ARTIST 0x825187E8 calls the empty base Construct (folded at 0x8284CB38, the same alias
+        // GuiDebugComponent::Construct calls at 0x82505528) ahead of the four field stores.
+        CgsDev::DebugComponent::Construct();
         mpMessageController = 0;
         mpMessageDirector = lpMessageDirector;
         miMessageId = 0;

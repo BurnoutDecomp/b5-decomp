@@ -42,12 +42,12 @@ void GuiOverlaysDirector::Construct(CgsGui::ModelModule* lpModelModule)
 {
     mpController     = NULL;
     mpGuiInputBuffer = NULL;
-    mpModelModule    = lpModelModule;
 
     mbInOverlay                  = false;
     mbIsWaitRequestValid         = false;
     mWaitEndRequestId            = 0;
     miFramesToShowEnteringOnline = -1;
+    mpModelModule                = lpModelModule;   // ARTIST 0x82518760, after the -1 store
 
     mOutputQueue.Construct();
     mOutputQueue.Clear();

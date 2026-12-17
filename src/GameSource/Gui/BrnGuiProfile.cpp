@@ -365,13 +365,13 @@ void ProfileManager::Construct(GuiCache& lrGuiCache, CgsGui::SystemUserProfile& 
     mpSystemUserProfile  = &lrSystemUserProfile;                // X360 +56
     mpTaskResultHandler  = 0;                                   // X360 +267308
     mbAutosaveEnabled    = false;                               // X360 +267288
-    mpTaskResultFunc     = 0;                                   // X360 +64
     mpOptionFunc         = 0;                                   // X360 +72
     mbSilentMode         = false;                               // X360 +267296
     mpHeapMalloc         = 0;                                   // X360 +4192
+    mpTaskResultFunc     = 0;                                   // X360 +64
     mpMessageDisplay     = 0;                                   // X360 +267304
-    muOptionCount        = 0;                                   // X360 +4792
     mpOptionHandler      = 0;                                   // X360 +4796
+    muOptionCount        = 0;                                   // X360 +4792
 
     // The save/load system: this manager IS its MessageDisplay (X360 passes the +4
     // sub-object). The 4th argument carries the X360 content title id through the
@@ -384,14 +384,14 @@ void ProfileManager::Construct(GuiCache& lrGuiCache, CgsGui::SystemUserProfile& 
 
     // ARTIST 0x824FF19C..0x824FF1F8 expands all three as the inline byte loops of strcpy (copy up to and
     // including the NUL, no padding to the array size).
-    std::strcpy(mMetadata.macTypename, "Burnout Paradise"); // X360 +266944
-    std::strcpy(mMetadata.macFilename, "Profile");          // X360 +266976
-    std::strcpy(mSaveInfo.macTitle, "Burnout Paradise");    // X360 +267000
+    CgsCore::StrCpy(mMetadata.macTypename, sizeof(mMetadata.macTypename), "Burnout Paradise"); // X360 +266944
+    CgsCore::StrCpy(mMetadata.macFilename, sizeof(mMetadata.macFilename), "Profile");          // X360 +266976
+    CgsCore::StrCpy(mSaveInfo.macTitle, sizeof(mSaveInfo.macTitle), "Burnout Paradise");       // X360 +267000
 
     meProfileUpgradeLoadStage      = 0;                          // X360 +16
     mpProgressionProfile           = 0;                          // X360 +267312
-    mpProgressionData              = 0;                          // X360 +267316
     mpLiveRevengeProfile           = 0;                          // X360 +267320
+    mpProgressionData              = 0;                          // X360 +267316
     meCollisionWorldState          = E_COLLISIONWORLDSTATE_VALID; // X360 +267300
     miNextMugshotInCircularBuffer  = 0;                          // X360 +267380
     meBufferedOperation            = E_PROFILEOPERATION_NONE;    // X360 +267384
