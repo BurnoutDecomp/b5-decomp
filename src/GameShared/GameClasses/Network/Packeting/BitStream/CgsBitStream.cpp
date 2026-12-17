@@ -46,6 +46,8 @@ namespace CgsNetwork
         }
         else
         {
+            // A write that starts on a word boundary has liBitsInFirstWord == 64: the PowerPC sld
+            // returns 0 for a 64-bit shift, as ARTIST relies on at 0x828713E8. X360-only form (x64 shl differs).
             luMask = (1ull << liBitsInFirstWord) - (1ull << (liBitsInFirstWord - liNumBits));
             mpuBuffer[liWordNum] &= ~luMask;
             mpuBuffer[liWordNum] |= luValue << (liBitsInFirstWord - liNumBits);

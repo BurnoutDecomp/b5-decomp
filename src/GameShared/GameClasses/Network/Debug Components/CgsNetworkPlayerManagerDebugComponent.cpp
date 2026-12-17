@@ -9,6 +9,7 @@
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"            // CgsNetwork::Message
 #include "GameShared/GameClasses/Network/Packeting/CgsCompressionAndEncryptionUtils.h" // bandwidth ledger lookup
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h" // CgsDev::Debug2DImmediateRender (DrawBar: DrawLine + GetVirtualScreenSize + RGBA/Vector2)
+#include "rw/math/vpu/vector2_operation.h"                                              // vpu::operator- / operator* (DrawBar)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsNetwork::PlayerManagerDebugComponent::_QSortMessageAndMax  @ 0x8287F370
@@ -274,57 +275,56 @@ namespace CgsNetwork
     // ================================================================================================
     // DrawBar  @ 0x8288BA28
     // ------------------------------------------------------------------------------------------------
-    // Draw one labelled bandwidth bar for HUD row liIndex: the row label (top line), a filled bar whose
+    // Draw one labelled bandwidth bar for HUD row liBarIndex: the row label (top line), a filled bar whose
     // length is the value's fraction of the graph's full scale, the numeric value beneath the label,
-    // and a vertical marker line at the max-bandwidth threshold.
+    // and a vertical marker line at the target threshold.
     //
-    // Rows are 30px tall (label on the row's top line at y=index*30+50, the value + bar on the line
-    // 15px below at y=index*30+65..80). The plot area is the virtual-screen width less a 100px inset;
-    // a value of lfMaxOnGraph maps to (screenWidth-100) * (lfMaxOnGraph / lfX) pixels from the 50px left
-    // margin. The bar is green while under lfMax and red once the value meets/exceeds it. The threshold
-    // marker line is placed at lfMax's scaled position (X360: no left-margin offset on the line's x).
+    // Names and locals are DWARF's (CgsNetworkPlayerManagerDebugComponent.cpp:317-366). Rows are 30px
+    // tall: the label sits at y = index*15*2 + 50 (ARTIST 0x8288BB84..0x8288BB88), the value and the bar
+    // on the line 15px below. The bar spans (screen - 100) * (actual / max) from the 50px left margin
+    // (0x8288BA74..0x8288BB04); it is red once actual >= target and green below (0x8288BB14..0x8288BB48).
+    // The marker line is at (screen - 100) * (target / max) (0x8288BC24..0x8288BC84), start (x, row y),
+    // end (x, bottom y) (DrawLine's v1 / v2 at 0x8288BCB8 / 0x8288BCC0). lfMinValue is never read.
     //
-    // lfValue (the X360's first float arg) is never read by the body -- it is the callers' baseline
-    // constant, kept only for the call surface.
+    // UNRESOLVED 39.8: ARTIST subtracts the 100.0 inset as a splatted lane (DWARF operator-<VectorAxisX>,
+    // 0x8288BAB8..0x8288BAF0: stfs 100 + three zero words, lvx128, vspltw); the SDK has no such Vector2
+    // operator here, so the inset is a Vector2(100, 100) (the same value in x, the only lane read).
+    // ARTIST also stores each line vector's y lane before the x is known (0x8288BC6C stfs 0x64).
     // ================================================================================================
-    void PlayerManagerDebugComponent::DrawBar(s32 liIndex, const char* lpcName, f32 /*lfValue*/,
-                                              f32 lfMax, f32 lfX, f32 lfMaxOnGraph,
-                                              CgsDev::Debug2DImmediateRender* lpRender)
+    void PlayerManagerDebugComponent::DrawBar(s32 liBarIndex, const char* lpBarText, f32 lfMinValue,
+                                              f32 lfTargetValue, f32 lfMaxValue, f32 lfActualValue,
+                                              CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        const CgsDev::RGBA KU_TEXT_COLOUR(255, 255, 255, 255);   // white (X360 r26 = -1)
+        // DWARF CgsNetworkPlayerManagerDebugComponent.cpp:317-319; values read from the image:
+        // 50.0f 0x820138DC, 100.0f 0x820049E0, 15.0f 0x820EEA40.
+        const f32 KI_MIN_OFFSET = 50.0f;
+        const f32 KI_BAR_WIDTH  = 100.0f;
+        const f32 KI_TEXT_WIDTH = 15.0f;
 
-        // Bar fill: green under the max-bandwidth threshold, red once value >= lfMax.
-        // (X360: 0xFF000000 | (lfMaxOnGraph >= lfMax ? 0x0000FF : 0x008000).)
-        const CgsDev::RGBA lBarColour = (lfMaxOnGraph >= lfMax) ? rw::RGBA(255, 0, 0, 255) : rw::RGBA(0, 128, 0, 255);
+        f32 lfBandwidthAsFractionOfMax = lfActualValue / lfMaxValue;
+        Vector2 lfScreenSize = lpDisplay->GetVirtualScreenSize();
+        f32 lfUpperBarPosition =
+            ((lfScreenSize - Vector2(KI_BAR_WIDTH, KI_BAR_WIDTH)) * lfBandwidthAsFractionOfMax).mV.x;
+        char lacBuffer[128];
+        CgsDev::StrStream lStringStream(lacBuffer, sizeof(lacBuffer));
+        CgsDev::RGBA lColour = (lfActualValue >= lfTargetValue) ? rw::RGBA(255, 0, 0, 255) : rw::RGBA(0, 128, 0, 255);
+        CgsDev::RGBA lWhite(255, 255, 255, 255);
 
-        // Horizontal scale: 1 / graph-full-scale; the plot area is the virtual screen width less a
-        // 100px inset. (X360 reads mfVirtualScreenWidth @0x34 directly; reached here by name.)
-        const f32 lfInvMaxGraph = 1.0f / lfX;
-        const f32 lfPlotWidth   = lpRender->GetVirtualScreenSize().mV.x - 100.0f;
-        const f32 lfBarLength   = lfPlotWidth * (lfMaxOnGraph * lfInvMaxGraph);
+        lpDisplay->DrawText(lpBarText, KI_MIN_OFFSET, liBarIndex * KI_TEXT_WIDTH * 2.0f + KI_MIN_OFFSET,
+                            KI_TEXT_WIDTH, lWhite);
+        lpDisplay->DrawBox(KI_MIN_OFFSET, (liBarIndex + 1) * KI_TEXT_WIDTH + liBarIndex * KI_TEXT_WIDTH + KI_MIN_OFFSET,
+                           lfUpperBarPosition + KI_MIN_OFFSET, (liBarIndex + 1) * KI_TEXT_WIDTH * 2.0f + KI_MIN_OFFSET,
+                           lColour);
+        lStringStream << lfActualValue << "\n";
+        lpDisplay->DrawText(lacBuffer, KI_MIN_OFFSET,
+                            (liBarIndex + 1) * KI_TEXT_WIDTH + liBarIndex * KI_TEXT_WIDTH + KI_MIN_OFFSET,
+                            KI_TEXT_WIDTH, lWhite);
 
-        // Row geometry.
-        const f32 lfIndex   = static_cast<f32>(liIndex);
-        const f32 lfLabelY  = (lfIndex * 15.0f) * 2.0f + 50.0f;                        // index*30 + 50
-        const f32 lfRowY    = ((lfIndex + 1.0f) * 15.0f + lfIndex * 15.0f) + 50.0f;    // index*30 + 65
-        const f32 lfBottomY = ((lfIndex + 1.0f) * 15.0f) * 2.0f + 50.0f;              // index*30 + 80
-
-        // 1) The row label, top line.
-        lpRender->DrawText(lpcName, 50.0f, lfLabelY, 15.0f, KU_TEXT_COLOUR);
-
-        // 2) The filled bandwidth bar, from the 50px left margin to the scaled length.
-        lpRender->DrawBox(50.0f, lfRowY, lfBarLength + 50.0f, lfBottomY, lBarColour);
-
-        // 3) The numeric value (kbps), streamed and drawn under the label.
-        char              lacValue[128];
-        CgsDev::StrStream lValueStream(lacValue, sizeof(lacValue));
-        lValueStream << lfMaxOnGraph << "\n";
-        lpRender->DrawText(lValueStream.GetBuffer(), 50.0f, lfRowY, 15.0f, KU_TEXT_COLOUR);
-
-        // 4) The max-bandwidth threshold marker: a vertical line at lfMax's scaled position (no +50).
-        const f32     lfMaxLength   = lfPlotWidth * (lfMax * lfInvMaxGraph);
-        const Vector2 lv2LineTop(lfMaxLength, lfBottomY);
-        const Vector2 lv2LineBottom(lfMaxLength, lfRowY);
-        lpRender->DrawLine(lv2LineTop, lv2LineBottom, rw::RGBA(0, 0, 255, 255));
+        f32 lfTargetLineXPosScreenSpace =
+            ((lfScreenSize - Vector2(KI_BAR_WIDTH, KI_BAR_WIDTH)) * (lfTargetValue / lfMaxValue)).mV.x;
+        Vector2 lLineStart(lfTargetLineXPosScreenSpace,
+                           (liBarIndex + 1) * KI_TEXT_WIDTH + liBarIndex * KI_TEXT_WIDTH + KI_MIN_OFFSET);
+        Vector2 lLineFinish(lfTargetLineXPosScreenSpace, (liBarIndex + 1) * KI_TEXT_WIDTH * 2.0f + KI_MIN_OFFSET);
+        lpDisplay->DrawLine(lLineStart, lLineFinish, rw::RGBA(0, 0, 255, 255));
     }
 }

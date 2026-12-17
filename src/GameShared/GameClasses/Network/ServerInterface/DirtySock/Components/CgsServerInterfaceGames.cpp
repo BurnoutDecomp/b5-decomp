@@ -1104,7 +1104,7 @@ namespace CgsNetwork
         }
     }
 
-    inline void ServerInterfaceGames::GetLocalPlayerUserData(LobbyApiUserT* lpUser) const
+    void ServerInterfaceGames::GetLocalPlayerUserData(LobbyApiUserT* lpUser) const
     {
         LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), KI_SELECT_USERINFO, lpUser, sizeof(*lpUser));
     }

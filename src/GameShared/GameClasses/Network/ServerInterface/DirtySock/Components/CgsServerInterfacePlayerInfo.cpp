@@ -715,29 +715,29 @@ namespace CgsNetwork
     // -----------------------------------------------------------------------------------
     // EventStatusCallback (static)
     //   A lobby 'user' event about someone other than the local user: tell the component
-    //   the player stats changed. The local user record ('self') carries its ident at +0
-    //   and its name at +0x28.
+    //   the player stats changed. The local user record ('self') is a LobbyApiUserT: its
+    //   ident (+0) and its stat string (+0x28).
     // -----------------------------------------------------------------------------------
     void ServerInterfacePlayerInfo::EventStatusCallback(LobbyApiRefT* /*lpRef*/, LobbyApiMsgT* lpMsg,
                                                         void* lpData)
     {
-        ServerInterfacePlayerInfo* lpComponent = static_cast<ServerInterfacePlayerInfo*>(lpData);
+        ServerInterfacePlayerInfo* lpPlayerInfoComponent = static_cast<ServerInterfacePlayerInfo*>(lpData);
         if (lpMsg->kind != 0x75736572)   // 'user'
         {
             return;
         }
 
-        u32 lauSelf[0x234 / sizeof(u32)];
-        LobbyApiStatus(lpComponent->mpServerInterface->GetLobbyAPIRef(), 0x73656C66 /* 'self' */,
-                       lauSelf, sizeof(lauSelf));
+        char lacStatData[260];
+        LobbyApiUserT lUser;
+        LobbyApiStatus(lpPlayerInfoComponent->mpServerInterface->GetLobbyAPIRef(), 0x73656C66 /* 'self' */,
+                       &lUser, sizeof(lUser));
 
-        char lacName[260];
-        TagFieldGetString(TagFieldFind(lpMsg->pData, "S"), lacName, sizeof(lacName), "");
+        TagFieldGetString(TagFieldFind(lpMsg->pData, "S"), lacStatData, sizeof(lacStatData), "");
 
-        if (static_cast<s32>(lauSelf[0]) > 0
-            && _strnicmp(lacName, reinterpret_cast<const char*>(lauSelf) + 0x28, sizeof(lacName)) != 0)
+        if (lUser.ident > 0
+            && _strnicmp(lacStatData, lUser.stat, sizeof(lacStatData)) != 0)
         {
-            lpComponent->OnEvent(E_SERVER_INTERFACE_PLAYER_INFO_EVENT_STATS_CHANGED, 0);
+            lpPlayerInfoComponent->OnEvent(E_SERVER_INTERFACE_PLAYER_INFO_EVENT_STATS_CHANGED, 0);
         }
     }
 }

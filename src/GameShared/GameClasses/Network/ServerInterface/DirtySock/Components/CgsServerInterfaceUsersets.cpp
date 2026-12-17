@@ -35,14 +35,7 @@ namespace CgsNetwork
         // The lobby list type holding the members of the local player's userset.
         const s32 KI_LOBBY_LIST_USERSET_USERS = 10;
 
-        // LobbyApiStatus 'self' record.
-        // (selector 'self' written as a four-character code at the calls)
-        const s32 KI_SELF_STATUS_BUFFER_SIZE = 564;
-        const s32 KI_SELF_NAME_OFFSET        = 0x08;         // local persona name
-        const s32 KI_SELF_USERSET_OFFSET     = 0x1C4;        // ident of the userset we are in
-
-        // Userset record: the host persona name.
-        const s32 KI_USERSET_HOST_NAME_OFFSET = 0x10;
+        // (selector 'self' is written as a four-character code at the calls; its record is LobbyApiUserT)
 
         // A userset display-list entry: the member's persona id, then the persona name.
         const s32 KI_MEMBER_NAME_OFFSET = 4;
@@ -231,15 +224,14 @@ namespace CgsNetwork
 
     const LobbyApiUserSetT* ServerInterfaceUsersets::GetUserSet() const
     {
-        char lacSelf[KI_SELF_STATUS_BUFFER_SIZE];
-        LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), 'self', lacSelf, KI_SELF_STATUS_BUFFER_SIZE);
+        LobbyApiUserT lLobbyUser;
+        LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), 'self', &lLobbyUser, sizeof(lLobbyUser));
 
-        const s32 liUsersetIdent = *reinterpret_cast<const s32*>(lacSelf + KI_SELF_USERSET_OFFSET);
-        if (liUsersetIdent == 0)
+        if (lLobbyUser.iUserSetIdent == 0)
         {
             return 0;
         }
-        return LobbyApiGetUserSetInfoByIdent(mpServerInterface->GetLobbyAPIRef(), liUsersetIdent);
+        return LobbyApiGetUserSetInfoByIdent(mpServerInterface->GetLobbyAPIRef(), lLobbyUser.iUserSetIdent);
     }
 
     bool ServerInterfaceUsersets::GetUserSetParams(ServerInterfaceUsersetParamsBase* lpParams) const
@@ -297,17 +289,16 @@ namespace CgsNetwork
 
     bool ServerInterfaceUsersets::IsLocalPlayerHost() const
     {
-        const LobbyApiUserSetT* lpUserSet = GetUserSet();
-        if (lpUserSet == 0)
+        const LobbyApiUserSetT* lpSet = GetUserSet();
+        if (lpSet == 0)
         {
             return false;
         }
 
-        char lacSelf[KI_SELF_STATUS_BUFFER_SIZE];
-        LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), 'self', lacSelf, KI_SELF_STATUS_BUFFER_SIZE);
+        LobbyApiUserT lLobbyUser;
+        LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), 'self', &lLobbyUser, sizeof(lLobbyUser));
 
-        return LobbyNameCmp(reinterpret_cast<const char*>(lpUserSet) + KI_USERSET_HOST_NAME_OFFSET,
-                            lacSelf + KI_SELF_NAME_OFFSET) == 0;
+        return LobbyNameCmp(lpSet->strOwner, lLobbyUser.name) == 0;
     }
 
     void ServerInterfaceUsersets::StartAction(EAction leAction)
