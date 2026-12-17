@@ -5,7 +5,6 @@
 #include "BrnCommonTypes.h"                                           // Vector3
 #include "GameSource/BurnoutConstants.h"                              // EActiveRaceCarIndex
 #include "GameSource/Director/Camera/Camera.h"                        // Camera::Camera (SetCamera / operator=)
-#include "GameSource/Director/Camera/Utils/BrnConsoleVpu.h"           // ConsoleVpu:: the SDK inlines, rounded as the console
 #include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"  // GameState::mbTakedownActive / meTakedownVictimID
 #include "GameSource/Director/MomentController/BrnMomentSharedInfo.h" // MomentSharedInfo (read by name)
 #include "rw/math/vpu/vector3_operation.h"                            // Vector3 operator-
@@ -27,9 +26,9 @@
 //     mbUseShake = true (`stb 1, 0x2A9` == block +0x119);
 //   * the rig is aimed with the header inline BehaviourRig::StartLookingAtRaceCar(1, true) -- race car ONE, a
 //     literal in the console (`stw 1, 0x454`), not the victim's index;
-//   * the geometry reads the DWARF locals (BrnMomentTakedownLookback.cpp:87..:99 / :130..:142) and rounds as the
-//     console does (the campaign rounding rule): three vmsum3fp128 dots (rule 1), NormalizeFast's vrsqrtefp + one
-//     Newton step and the VecFloat divide's vrefp + two (rule 5, with their fused vnmsubfp / vmaddfp, rule 3).
+//   * the geometry is the DWARF locals (BrnMomentTakedownLookback.cpp:87..:99 / :130..:142) through the SDK's own
+//     rw::math::vpu::NormalizeFast / Dot / VecFloat operators (the file-local ConsoleVpu spelling is retired): three
+//     vmsum3fp128 dots, NormalizeFast's vrsqrtefp + one Newton step and the VecFloat divide's vrefp + two.
 // ============================================================================
 
 namespace BrnDirector
@@ -39,7 +38,7 @@ namespace
 {
     // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0; one name could not be defined in several unity members)
     // KF_ONE: the pooled literal 1.0f at its uses (ARTIST __real 0x82001C98; one name could not be defined in several unity members)
-    const f32 KF_MAX_DISTANCE_TO_VICTIM   = 60.0f;   // flt_82004C6C == 0x42700000 (the PS3 splats 0x42700000 too)
+    const f32 KF_MAX_DISTANCE_TO_VICTIM   = 60.0f;   // 0x82004C6C (flt_82004C6C == 0x42700000; the PS3 splats 0x42700000 too)
 
     // The moment camera's head bits (the family's shared vocabulary; `oris r11, r11, 4` / `oris r11, r11, 0x80` on
     // the camera state's head word at moment +0x148).
@@ -114,44 +113,47 @@ bool MomentTakedownLookback::Release()
 //     held while the victim is behind and within 60 m: the moment's camera = the rig's produced camera
 //     (Camera::operator=, 0x82266480); otherwise back to SEARCHING (`stw 1, 0x174`, nothing else).
 // ============================================================================
-void MomentTakedownLookback::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrBehaviourController, const MomentSharedInfo& lrSharedInfo)
+void MomentTakedownLookback::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lBehaviourManager, const MomentSharedInfo& lSharedInfo)
 {
-    namespace ConsoleVpu = Camera::Utils::ConsoleVpu;
-
-    Camera::BehaviourManager& lrBehaviourManager = lrBehaviourController;
-
     CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 74);   // :74
 
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
     {
-        if (lrSharedInfo.mpGameState->mbTakedownActive)
+        if (!lSharedInfo.mpGameState->mbTakedownActive)
         {
-            mVictim.SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+            SetConditionsNotMet();
+            SetCanSwitchToMeNow(false);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            break;
+        }
 
-            const Vector3 lPlayerZ   = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis;             // :87
-            const Vector3 lVictimPos = mVictim.GetVehicle(lrSharedInfo).mRaceCarState.mTransform.wAxis;     // :88
-            const Vector3 lPlayerPos = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis;             // :89
-            const Vector3 lVictimVel = mVictim.GetVehicle(lrSharedInfo).mRaceCarState.mLinearVelocity;      // :90
-            const Vector3 lPlayerVel = lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity;              // :91
+        {
+            mVictim.SetToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
 
-            const Vector3 lToVictim           = lVictimPos - lPlayerPos;                                    // :93
-            const Vector3 lToVictimNormalized = ConsoleVpu::NormalizeFast(lToVictim);                       // :94
-            const f32     lfDistanceToVictim  = ConsoleVpu::Dot3(lToVictimNormalized, lToVictim);           // :95
-            const f32     lfZDistanceToVictim = ConsoleVpu::Dot3(lPlayerZ, lToVictim);                      // :96
+            const Vector3 lPlayerZ   = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis;             // :87
+            const Vector3 lVictimPos = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mTransform.wAxis;     // :88
+            const Vector3 lPlayerPos = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis;             // :89
+            const Vector3 lVictimVel = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mLinearVelocity;      // :90
+            const Vector3 lPlayerVel = lSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity;              // :91
 
-            const Vector3 lNetVictimVel = lVictimVel - lPlayerVel;                                          // :98
-            const f32     lfTimeToVictimOvertakingUs =                                                      // :99
-                ConsoleVpu::Divide(-lfZDistanceToVictim, ConsoleVpu::Dot3(lPlayerZ, lNetVictimVel));
+            const Vector3 lToVictim           = lVictimPos - lPlayerPos;                                   // :93
+            const Vector3 lToVictimNormalized = rw::math::vpu::NormalizeFast(lToVictim);                   // :94
+            const VecFloat lDistanceToVictim  = rw::math::vpu::Dot(lToVictimNormalized, lToVictim);        // :95
+            const VecFloat lZDistanceToVictim = rw::math::vpu::Dot(lPlayerZ, lToVictim);                   // :96
 
-            if (((0.0f > lfTimeToVictimOvertakingUs) || (lfTimeToVictimOvertakingUs > 1.0f))
-                && (0.0f > lfZDistanceToVictim)
-                && (KF_MAX_DISTANCE_TO_VICTIM > lfDistanceToVictim))
+            const Vector3 lNetVictimVel = lVictimVel - lPlayerVel;                                         // :98
+            const VecFloat lTimeToVictimOvertakingUs =                                                     // :99
+                -lZDistanceToVictim / rw::math::vpu::Dot(lPlayerZ, lNetVictimVel);
+
+            if (((0.0f > lTimeToVictimOvertakingUs) || (lTimeToVictimOvertakingUs > 1.0f))
+                && (0.0f > lZDistanceToVictim)
+                && (KF_MAX_DISTANCE_TO_VICTIM > lDistanceToVictim))
             {
                 if (!IsInhibited())
                 {
-                    lrBehaviourManager.NewBehaviour<Camera::BehaviourRig>(mRigCameraHandle, 0, this, 1);
+                    lBehaviourManager.NewBehaviour<Camera::BehaviourRig>(mRigCameraHandle, 0, this, 1);
 
                     mLookbackRigParams.mRigParams  = Camera::Utils::CameraRig::ParamsBonnetLow;
                     mLookbackRigParams.mbUseShake  = true;
@@ -177,19 +179,20 @@ void MomentTakedownLookback::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager
 
     case E_STATE_VALID:
     {
-        const Vector3 lPlayerZ   = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis;                 // :130
-        const Vector3 lVictimPos = mVictim.GetVehicle(lrSharedInfo).mRaceCarState.mTransform.wAxis;         // :131
-        const Vector3 lPlayerPos = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis;                 // :132
-        // :133 lVictimVel -- the victim is resolved a second time (0x822663B4) and the lane is never read: the
-        // console keeps the call (its tripwires) and drops the load.
-        mVictim.GetVehicle(lrSharedInfo);
+        const Vector3 lPlayerZ   = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis;                 // :130
+        const Vector3 lVictimPos = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mTransform.wAxis;         // :131
+        const Vector3 lPlayerPos = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis;                 // :132
+        // :133 / :134 lVictimVel / lPlayerVel are never read: the victim is still resolved a second time
+        // (0x822663B4, the call keeps its tripwires) and both lane loads are dropped.
+        const Vector3 lVictimVel = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mLinearVelocity;
+        const Vector3 lPlayerVel = lSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity;
 
-        const Vector3 lToVictim           = lVictimPos - lPlayerPos;                                        // :136
-        const Vector3 lToVictimNormalized = ConsoleVpu::NormalizeFast(lToVictim);                           // :137
-        const f32     lfDistanceToVictim  = ConsoleVpu::Dot3(lToVictimNormalized, lToVictim);               // :138
-        const f32     lfZDistanceToVictim = ConsoleVpu::Dot3(lPlayerZ, lToVictim);                          // :139
+        const Vector3 lToVictim           = lVictimPos - lPlayerPos;                                       // :136
+        const Vector3 lToVictimNormalized = rw::math::vpu::NormalizeFast(lToVictim);                       // :137
+        const VecFloat lDistanceToVictim  = rw::math::vpu::Dot(lToVictimNormalized, lToVictim);            // :138
+        const VecFloat lZDistanceToVictim = rw::math::vpu::Dot(lPlayerZ, lToVictim);                       // :139
 
-        if ((0.0f > lfZDistanceToVictim) && (KF_MAX_DISTANCE_TO_VICTIM > lfDistanceToVictim))
+        if ((0.0f > lZDistanceToVictim) && (KF_MAX_DISTANCE_TO_VICTIM > lDistanceToVictim))
         {
             SetCamera(mRigCameraHandle.GetCamera());
         }

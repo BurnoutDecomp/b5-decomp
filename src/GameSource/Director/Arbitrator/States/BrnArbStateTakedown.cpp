@@ -111,16 +111,10 @@ namespace BrnDirector
         // FLT_EPSILON rodata word, not the vector helper's 1e-6f default.
         const f32 KF_IS_ZERO_TOLERANCE = 1.1920929e-7f;
 
-        // The destruction-path look-at's two rodata scalars (its eye position is built from
-        // the world-up selector, these two, and the player car's normalized linear velocity).
-        const f32 KF_DESTRUCTION_PATH_EYE_SCALE  = 5.0f;
-        const f32 KF_DESTRUCTION_PATH_EYE_OFFSET = 10.0f;
 
         // The selector must have been active for at least this many frames before a zero
         // valid-moment count is allowed to block Prepare (the same gate ArbStateCrashing has).
         const s32 KI_MIN_FRAMES_BEFORE_MOMENT_CHECK = 2;
-        // The slow-mo the state holds outside road rage with no revenge/shutdown takedown running.
-        const f32 KF_NON_TAKEDOWN_SIM_SCALE = 0.6666667f;
 
         // The NewBehaviour<> trailing debug ref-count limit. The gyro / loose-attachment sites
         // pass 2 where the interpolate sites pass 1; the owner argument before it is always null.
@@ -130,13 +124,6 @@ namespace BrnDirector
         // The one-shot camera flash hook the shutdown player's three zoom beats request.
         const char* const KPC_FLASH_HOOK = "2dFlash";
 
-        // clamp(x, 0, 1) as the console spells it: an fsel pair for the low end and another
-        // for the high end -- the same shape BehaviourInterpolate::GetParametricTime uses.
-        f32 ClampUnit(f32 lfValue)
-        {
-            const f32 lfClampedLow = (-lfValue >= 0.0f) ? 0.0f : lfValue;
-            return (1.0f - lfClampedLow >= 0.0f) ? lfClampedLow : 1.0f;
-        }
     }
 
     // ------------------------------------------------------------------------
@@ -852,28 +839,28 @@ namespace BrnDirector
         if (!mInterpolaterA.IsAllocated())
         {
             // The blend's "from" camera is BUILT here rather than taken from a helper: a look-at
-            // whose target is the player car's world position and whose eye is the player's
-            // normalized linear velocity scaled by the world-up-selected pair {5, y + 5, 5} and
-            // offset by 10. Reproduced lane-for-lane from the console's VMX block -- the
-            // per-lane asymmetry (the up selector only reaches the y lane) is the binary's, and
-            // is why it is written out rather than folded into a tidier vector expression.
-            const rw::math::vpu::Matrix44Affine& lrPlayerTransform =
-                *lrSharedInfo.mpPlayerCarTransform;
-            const rw::math::vpu::Vector3 lPlayerPosition = lrPlayerTransform.wAxis;
+            // whose target is the player car's world position and whose eye is that position
+            // lifted by sfHeight along world up and pulled back sfDistance along the player
+            // car's normalized linear velocity. DWARF BrnArbStateTakedown.cpp:277-279 declares
+            // the three tuning scalars as function-local statics (the `s` prefix); ARTIST reads
+            // them from .data, no guard: 0x82CDAD94 = 1.0f, 0x82CDAD98 = 10.0f, 0x82CDAD9C = 5.0f.
+            static f32 sfInterpolationATime = 1.0f;
+            static f32 sfDistance           = 10.0f;
+            static f32 sfHeight             = 5.0f;
 
-            const rw::math::vpu::Vector3 lPlayerDirection =
+            const rw::math::vpu::Vector3 lCarDir =
                 rw::math::vpu::Normalize(lrSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity);
-
-            const rw::math::vpu::Vector3 lUp(0.0f, 1.0f, 0.0f);
-            const rw::math::vpu::VecFloat lScale(KF_DESTRUCTION_PATH_EYE_SCALE);
-            const rw::math::vpu::VecFloat lOffset(KF_DESTRUCTION_PATH_EYE_OFFSET);
-            const rw::math::vpu::Vector3 lEyeScale(__vmaddfp(lUp.mV, lPlayerPosition.mV, lScale.mV));
-            const rw::math::vpu::Vector3 lEyePosition(__vmaddfp(lPlayerDirection.mV, lEyeScale.mV, lOffset.mV));
-
-            Camera::Camera lFromCamera;
-            lFromCamera.Construct();
-            lFromCamera.mTransform = Camera::Utils::CreateLookAt(lEyePosition, lPlayerPosition);
-            lFromCamera.ValidateTransformWithDebugInfo();
+            Camera::Camera lInitialCamera;
+            lInitialCamera.Construct();
+            // World up is the SDK constant ARTIST loads from 0x82181510 (GetVector3_YAxis, DWARF).
+            // vmaddfp raw fields (0x8226CBFC D=0 A=0 B=13 C=11, 0x8226CC18 D=1 A=12 B=0 C=10):
+            // eye = lCarDir * sfDistance + (up * sfHeight + position).
+            lInitialCamera.SetTransform(Camera::Utils::CreateLookAt(
+                lCarDir * sfDistance +
+                    (rw::math::vpu::GetVector3_YAxis() * sfHeight +
+                     lrSharedInfo.mpPlayerCarTransform->wAxis),
+                lrSharedInfo.mpPlayerCarTransform->wAxis));
+            lInitialCamera.ValidateTransformWithDebugInfo();
 
             lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
                 mInterpolaterA, const_cast<ArbitratorState*>(lpCallingState),
@@ -882,9 +869,10 @@ namespace BrnDirector
             mInterpolaterA.Get()->SetParameters(&mInterpolateParams);
             mInterpolaterA.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
 
-            // The camera-taking Setup overload: FROM the synthesised look-at TO the first rig.
-            mInterpolaterA.Get()->SetupDuration(0.5f);
-            mInterpolaterA.Get()->SetupCameraAFromCamera(lFromCamera);
+            // The camera-taking Setup overload: FROM the synthesised look-at TO the first rig
+            // (ARTIST 0x8224EEE0).
+            mInterpolaterA.Get()->SetupDuration(sfInterpolationATime);
+            mInterpolaterA.Get()->SetupCameraAFromCamera(lInitialCamera);
             mInterpolaterA.Get()->SetupCameraBFromHelper(
                 mGyroCamA.GetBehaviourHelperIndex(), *lrSharedInfo.mpBehaviourManager);
             mInterpolaterA.Get()->Setup();
@@ -1477,15 +1465,9 @@ namespace BrnDirector
             mMomentSelector.Update(lrSharedInfo.mfTimestep);
         }
 
-        // Set once an arm has produced this frame's camera; the effect / shake tail below only
-        // runs on those arms (INACTIVE and a failed PREPARING fall straight through to the
-        // debug-camera tail, exactly as the console's jump table does).
-        bool lbCameraProduced = false;
-        // ...and whether that arm is the one with the "Car_Reset" one-shot. TAKEDOWN_PLAYING
-        // does NOT have it: when the takedown ends there it leaves for roaming immediately,
-        // where ROAD_RAGE_TAKEDOWN_PLAYING first asks for the reset effect once.
-        bool lbHasResetEffectArm = false;
-
+        // Every arm below ends in its own copy of the takedown tail (ARTIST 0x8225A7E4 /
+        // 0x8225A800 / 0x8225AA5C: the XDK merges the identical copies, and the
+        // E_STATE_CHANGING_TO_ROAMING case label lands on the merged ChangeToState block).
         switch (meState)
         {
         case E_STATE_INACTIVE:
@@ -1516,7 +1498,33 @@ namespace BrnDirector
 
         case E_STATE_TAKEDOWN_PLAYING:
             GetNonConstCamera() = mpCurrentTakedown->Update(this, lrSharedInfo);
-            lbCameraProduced = true;
+
+            if (!lrSharedInfo.mpGameState->mbTakedownActive)
+            {
+                // The takedown is over: leave for roaming immediately (no reset-effect step).
+                ArbUtils::ChangeToState<EState>(this, lrSharedInfo,
+                                                ArbitratorStateContainer::E_STATE_ROAMING,
+                                                meState, E_STATE_CHANGING_TO_ROAMING);
+            }
+            else
+            {
+                // Anchor the impact shake on the victim's car.
+                VehicleRef lVehicleRef;
+                lVehicleRef.mbSet = false;
+                lVehicleRef.SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+
+                // The shake only runs while that reference resolves to a LIVE race car.
+                if (lVehicleRef.IsValid(*lrSharedInfo.mpAllVehicleData))
+                {
+                    mImpactShakeController.Update(GetNonConstCamera(),
+                                                  lrSharedInfo.mfSimTimestep,
+                                                  *lrSharedInfo.mpAllVehicleData,
+                                                  *lrSharedInfo.mpPlayerTracker,
+                                                  *lrSharedInfo.mpRandom,
+                                                  *lrSharedInfo.mpDebugPrinter,
+                                                  lVehicleRef);
+                }
+            }
             break;
 
         case E_STATE_ROAD_RAGE_TAKEDOWN_PLAYING:
@@ -1524,12 +1532,13 @@ namespace BrnDirector
             {
                 GetNonConstCamera() = mInterpolator.GetCamera();
 
-                const f32 lfBlurAmount =
-                    ClampUnit(sinf(mInterpolator.Get()->GetParametricTime() * rw::math::fpu::PI));
-                const f32 lfEaseAmount =
-                    ClampUnit(sinf(mInterpolator.Get()->GetParametricTime() * rw::math::fpu::HALF_PI));
+                // DWARF BrnArbStateTakedown.cpp:1231 / :1232; MotionBlurData::Set clamps both to [0, 1].
+                const f32 lfCarsBlendAmount =
+                    rw::math::fpu::Sin(mInterpolator.Get()->GetParametricTime() * rw::math::fpu::PI);
+                const f32 lfWorldBlendAmount =
+                    rw::math::fpu::Sin(mInterpolator.Get()->GetParametricTime() * rw::math::fpu::HALF_PI);
 
-                GetNonConstCamera().RequestMotionBlur(lfBlurAmount, lfEaseAmount);
+                GetNonConstCamera().RequestMotionBlur(lfCarsBlendAmount, lfWorldBlendAmount);
                 GetNonConstCamera().GetEffects().SetSimTimeScale(
                     Camera::Utils::SineLerp(Camera::KF_SUPER_SLO_MO_FACTOR, 1.0f, mfActiveTime));
                 GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
@@ -1547,7 +1556,7 @@ namespace BrnDirector
                     !(mfFailsafeTimer < KF_MIN_FAILSAFE_TIME) &&
                     miRoadRageRDCutCount < KI_MAX_ROADRAGE_CUTS)
                 {
-                    mMomentSelector.SelectBestMoment(*reinterpret_cast<CgsNumeric::Random*>(lrSharedInfo.mpRandom));
+                    mMomentSelector.SelectBestMoment(*lrSharedInfo.mpRandom);
                 }
 
                 // A selected-but-not-yet-valid moment is dropped and re-picked, and that spends
@@ -1555,7 +1564,7 @@ namespace BrnDirector
                 if (mMomentSelector.HasSelectedMoment() && !mMomentSelector.GetSelectedMoment()->IsValid())
                 {
                     mMomentSelector.CancelSelection();
-                    mMomentSelector.SelectBestMoment(*reinterpret_cast<CgsNumeric::Random*>(lrSharedInfo.mpRandom));
+                    mMomentSelector.SelectBestMoment(*lrSharedInfo.mpRandom);
                     ++miRoadRageRDCutCount;
                 }
 
@@ -1578,8 +1587,41 @@ namespace BrnDirector
                     GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
                 }
             }
-            lbCameraProduced     = true;
-            lbHasResetEffectArm  = true;
+
+            if (!lrSharedInfo.mpGameState->mbTakedownActive)
+            {
+                if (!mbHasTriggeredFlash)
+                {
+                    // The one-shot "Car_Reset" effect the first frame after the takedown ends.
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
+                                                  *lrSharedInfo.mpEffectInterface,
+                                                  "Car_Reset", 1.0f);
+                    mbHasTriggeredFlash = true;
+                }
+                else
+                {
+                    ArbUtils::ChangeToState<EState>(this, lrSharedInfo,
+                                                    ArbitratorStateContainer::E_STATE_ROAMING,
+                                                    meState, E_STATE_CHANGING_TO_ROAMING);
+                }
+            }
+            else
+            {
+                VehicleRef lVehicleRef;
+                lVehicleRef.mbSet = false;
+                lVehicleRef.SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+
+                if (lVehicleRef.IsValid(*lrSharedInfo.mpAllVehicleData))
+                {
+                    mImpactShakeController.Update(GetNonConstCamera(),
+                                                  lrSharedInfo.mfSimTimestep,
+                                                  *lrSharedInfo.mpAllVehicleData,
+                                                  *lrSharedInfo.mpPlayerTracker,
+                                                  *lrSharedInfo.mpRandom,
+                                                  *lrSharedInfo.mpDebugPrinter,
+                                                  lVehicleRef);
+                }
+            }
             break;
 
         case E_STATE_CHANGING_TO_ROAMING:
@@ -1597,69 +1639,24 @@ namespace BrnDirector
             break;
         }
 
-        if (lbCameraProduced)
-        {
-            if (lrSharedInfo.mpGameState->mbTakedownActive)
-            {
-                // Anchor the impact shake on the victim's car.
-                VehicleRef lVictimRef;
-                lVictimRef.mbSet = false;
-                lVictimRef.SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
-
-                // The shake only runs while that reference resolves to a LIVE race car.
-                if (lVictimRef.IsValid(*lrSharedInfo.mpAllVehicleData))
-                {
-                    mImpactShakeController.Update(GetNonConstCamera(),
-                                                  lrSharedInfo.mfSimTimestep,
-                                                  *lrSharedInfo.mpAllVehicleData,
-                                                  *lrSharedInfo.mpPlayerTracker,
-                                                  *reinterpret_cast<CgsNumeric::Random*>(lrSharedInfo.mpRandom),
-                                                  *lrSharedInfo.mpDebugPrinter,
-                                                  lVictimRef);
-                }
-            }
-            else if (!lbHasResetEffectArm || mbHasTriggeredFlash)
-            {
-                // The takedown is over -- and either this arm has no reset-effect step at all,
-                // or it has already run once. Leave for roaming.
-                ArbUtils::ChangeToState<EState>(this, lrSharedInfo,
-                                                ArbitratorStateContainer::E_STATE_ROAMING,
-                                                meState, E_STATE_CHANGING_TO_ROAMING);
-            }
-            else
-            {
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                              *lrSharedInfo.mpEffectInterface,
-                                              "Car_Reset", 1.0f);
-                mbHasTriggeredFlash = true;
-            }
-        }
-
         mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
 
         // The debug takedown camera: when armed AND allocated AND the victim's race-car slot is
         // live, publish the aftertouch-crash camera and shift it by the player-to-victim offset.
         if (mbUseTakedownDebugCam && mTakedownDebugCam.IsAllocated())
         {
-            const s32 liVictimRaceCarIndex =
-                static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID);
-
             if (lrSharedInfo.mpAllVehicleData->GetUsedRaceCarsBitArray().IsBitSet(
-                    static_cast<u32>(liVictimRaceCarIndex)))
+                    lrSharedInfo.mpGameState->meTakedownVictimID))
             {
                 GetNonConstCamera() = mTakedownDebugCam.GetCamera();
 
-                const rw::math::vpu::Matrix44Affine& lrPlayerTransform =
-                    *lrSharedInfo.mpPlayerCarTransform;
-
-                const rw::math::vpu::Vector3 lPlayerToVictim =
-                    lrSharedInfo.mpAllVehicleData->GetRaceCar(
-                        static_cast<EActiveRaceCarIndex>(liVictimRaceCarIndex))
-                            .mRaceCarState.mTransform.wAxis -
-                    lrPlayerTransform.wAxis;
+                const rw::math::vpu::Vector3 lPlayerCar = lrSharedInfo.mpPlayerCarTransform->wAxis;
+                const rw::math::vpu::Vector3 lTDCar =
+                    lrSharedInfo.mpAllVehicleData->GetRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID)
+                        .mRaceCarState.mTransform.wAxis;
 
                 GetNonConstCamera().mTransform.wAxis =
-                    GetNonConstCamera().mTransform.wAxis + lPlayerToVictim;
+                    GetNonConstCamera().mTransform.wAxis + (lTDCar - lPlayerCar);
             }
         }
 
@@ -1668,8 +1665,7 @@ namespace BrnDirector
 
         // Event-type housekeeping: road rage (3) and one other mode (8) clear the two hook
         // latches and the requested post-FX id outright...
-        const s32 liEventType = lrSharedInfo.mpGameState->meEventType;
-        if (liEventType == 3 || liEventType == 8)
+        if (lrSharedInfo.mpGameState->meEventType == 3 || lrSharedInfo.mpGameState->meEventType == 8)
         {
             GetNonConstCamera().mEffects.mbHasStartHookNameString = false;
             GetNonConstCamera().mEffects.mbHasStopHookNameString  = false;
@@ -1682,7 +1678,7 @@ namespace BrnDirector
             !lrSharedInfo.mpGameState->mbIsRevengeTD &&
             !lrSharedInfo.mpGameState->mbIsShutdown)
         {
-            GetNonConstCamera().GetEffects().SetSimTimeScale(KF_NON_TAKEDOWN_SIM_SCALE);
+            GetNonConstCamera().GetEffects().SetSimTimeScale(0.6666667f);   // 0x8200AECC: the 2/3 pooled literal (no DWARF name)
         }
     }
 }

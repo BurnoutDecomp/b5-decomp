@@ -73,7 +73,6 @@
 #include "GameSource/Director/Utils/BrnDirectorWorldMap.h"         // WorldMap::GetTrafficData
 #include "SharedClasses/Traffic/BrnTrafficDataResourceType.h"      // GetJunctionLogicBoxForTrafficLight
 #include "SharedClasses/Traffic/Junctions/BrnJunctionLogicBox.h"   // JunctionLogicBox::GetNumLights / GetLight (CalcTrafficLightSpace)
-#include "GameSource/Director/Camera/Utils/BrnConsoleVpu.h"         // ConsoleVpu::Dot3 -- vmsum3fp128, rule 1 (CalcTrafficLightSpace)
 
 #include <cmath>
 #include <cfloat>
@@ -1218,7 +1217,7 @@ namespace BrnDirector
     //               lTrafficLightCollection.CalcArbitraryAmberCoronaTransform(mauTrafficLightIds[liLoop2])  0x82757478
     // Both compares are vector compares over splatted lanes whose all-true bit is read (mfocrf ; extrwi 1,24): an
     // unordered lane is false, so a NaN distance or dot never wins -- as the scalar < / > below. The first of two
-    // equally near lights wins (strict <). vmsum3fp128 is the one-rounding f64 sum (ConsoleVpu::Dot3). FLAG (model):
+    // equally near lights wins (strict <). vmsum3fp128 is the SDK's MagnitudeSquared / Dot (DWARF BrnDirectorModule.cpp:1865..1874). FLAG (model):
     // its f32-overflow-to-QNaN is not modelled (a light 1.8e19 m away), nor the VMX denormal flush (ROUNDING_RULE 6):
     // the differences of world positions and a unit forward cannot reach the denormal range.
     // ------------------------------------------------------------------------
@@ -1237,14 +1236,13 @@ namespace BrnDirector
         }
 
         const s32 liNumLightControllers = maGameState.mpEventJLBox->GetNumLights();
-        f32 lfClosestLight = KF_TRAFFIC_LIGHT_SPACE_NO_LIGHT_YET;
+        VecFloat lClosestLight(KF_TRAFFIC_LIGHT_SPACE_NO_LIGHT_YET);
 
         const Vector3 lPlayerPos = mAllVehicleData.GetPlayer().mRaceCarState.mTransform.wAxis;
         const Vector3 lPlayerZ   = mAllVehicleData.GetPlayer().mRaceCarState.mTransform.zAxis;
 
         const BrnTraffic::TrafficLightCollection& lTrafficLightCollection =
             lpIO->mpWorldMap->GetTrafficData()->mTrafficLights;
-
 
         for (s32 liLoop = 0; liLoop < liNumLightControllers; ++liLoop)
         {
@@ -1253,21 +1251,20 @@ namespace BrnDirector
 
             for (s32 liLoop2 = 0; liLoop2 < liNumLights; ++liLoop2)
             {
-                const u32 luInstance =
-                    maGameState.mpEventJLBox->GetLight(static_cast<u32>(liLoop))->mauTrafficLightIds[liLoop2];
                 const Vector3 lLightPos =
-                    lpIO->mpWorldMap->GetTrafficData()->mTrafficLights.GetInstancePos(luInstance);
+                    lpIO->mpWorldMap->GetTrafficData()->mTrafficLights.GetInstancePos(
+                        maGameState.mpEventJLBox->GetLight(static_cast<u32>(liLoop))->mauTrafficLightIds[liLoop2]);
 
                 // vsubfp128: every lane (the w lane carries the instance's Y rotation minus the player's w; the
                 // two vmsum3fp128 below never read it).
                 const Vector3 lPlayerToLight = lLightPos - lPlayerPos;
-                const f32 lfCurrentDistance = Camera::Utils::ConsoleVpu::Dot3(lPlayerToLight, lPlayerToLight);
+                const VecFloat lCurrentDistance = rw::math::vpu::MagnitudeSquared(lPlayerToLight);
 
-                if (lfCurrentDistance < lfClosestLight)
+                if (lCurrentDistance < lClosestLight)
                 {
-                    if (Camera::Utils::ConsoleVpu::Dot3(lPlayerToLight, lPlayerZ) > 0.0f)
+                    if (rw::math::vpu::Dot(lPlayerToLight, lPlayerZ) > rw::math::vpu::GetVecFloat_Zero())
                     {
-                        lfClosestLight = lfCurrentDistance;
+                        lClosestLight = lCurrentDistance;
                         maGameState.mTrafficLightSpace = lTrafficLightCollection.CalcArbitraryAmberCoronaTransform(
                             maGameState.mpEventJLBox->GetLight(static_cast<u32>(liLoop))->mauTrafficLightIds[liLoop2]);
                     }
