@@ -1479,7 +1479,7 @@ static f32 KFA_RANK_PERCENTAGES[6]   =
 // an entry that only exists to carry a rank-up gift car is not something you can beat,
 // so it is excluded.
 // ===================================================================================
-s32 ProgressionManager::GetTrueNumberOfRivals()
+s32 ProgressionManager::GetTrueNumberOfRivals() const
 {
     // ARTIST 0x8236FB10..0x8236FBC0 reaches the table through ResourcePtr::operator-> on every evaluation
     // (0x8236FB30, 0x8236FB58, 0x8236FBA8) and re-fires GetRival's :460 assert each iteration; there is no
@@ -1507,7 +1507,7 @@ s32 ProgressionManager::GetTrueNumberOfRivals()
 // second lookup's miss path is unreachable (the first lookup proved the record exists); it
 // is reproduced as the console has it.
 // ===================================================================================
-s32 ProgressionManager::GetNumberOfBeatenRivals()
+s32 ProgressionManager::GetNumberOfBeatenRivals() const
 {
     // ARTIST 0x8236FBC8..0x8236FD88: for every real rival the profile record is looked up TWICE with the same
     // key, each time through a fresh GetRival (its :460 assert at 0x8236FC28 / 0x8236FC6C / 0x8236FCF0) and the
@@ -1548,7 +1548,7 @@ s32 ProgressionManager::GetNumberOfBeatenRivals()
 // 0 divides by zero on both console and host. Reproduced (the shipped table's six
 // thresholds are 2/7/15/26/40/120, none of them zero).
 // ===================================================================================
-f32 ProgressionManager::GetPercentageOfEventsCompleted()
+f32 ProgressionManager::GetPercentageOfEventsCompleted() const
 {
     // DWARF BrnProgressionManager.cpp:3056..:3081 (locals in declaration order); the loop walks the rank table
     // unbounded, the rank and the loop variable are signed bytes (ARTIST 0x8237B3BC / 0x8237B3E0 `extsb`), and the
@@ -1604,7 +1604,7 @@ f32 ProgressionManager::GetPercentageOfEventsCompleted()
 // if any one of them is low. That is unusual enough to be worth stating; it is what the
 // binary does.
 // ===================================================================================
-f32 ProgressionManager::ComputeCompletionPercentage()
+f32 ProgressionManager::ComputeCompletionPercentage() const
 {
     // DWARF BrnProgressionManager.cpp:2941..:3035: lfFinalPercentage (:2943) and one fraction per term. ARTIST
     // reaches the weights through one anchor on the .data block 0x82CDB948.. (the DWARF statics above) and the
@@ -2635,7 +2635,7 @@ namespace
 // ⚠️ The rank index is the RAW sign-extended cached byte (`extsb`), not the clamped
 // GetProgressionRank() -- exactly like PlayerHasFinishedLastRank.
 // ===================================================================================
-u32 ProgressionManager::GetTotalWinsForNextRank()
+u32 ProgressionManager::GetTotalWinsForNextRank() const
 {
     // `cmplwi r11, 0x80 / blt` -- an UNSIGNED compare of the raw byte against 0x80, i.e. "the
     // signed byte is not negative".
@@ -2671,7 +2671,7 @@ u32 ProgressionManager::GetTotalWinsForNextRank()
 //
 void ProgressionManager::GetGameStats(GsmIO::GameStats*                 lpGameStats,
                                       const BrnGameState::StuntManager* lpStuntManager,
-                                      s32                               liNumChallengesCompleted)
+                                      s32                               liNumChallengesCompleted) const
 {
     CGS_ASSERT(lpGameStats != 0, "lpGameStats");
     if (lpGameStats == 0)

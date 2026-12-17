@@ -157,9 +157,12 @@ struct ProgressionData
         CGS_ASSERT_AT(liIndex < miRivalCount, "liIndex < miRivalCount", BRN_PROGRESSION_ARTIST_HEADER, 460);
         return &GetRivals()[liIndex];
     }
+    // The non-const overload's own assert is BrnProgressionData.h:468 (`li r5,0x1D4`): UpdateRivals 0x82396298,
+    // UnlockRivals 0x8236F658, DefeatRivalAndUnlockCar 0x8237B1D0, OnPursuitWon 0x82389F40, RenderHUD 0x8238B340.
+    // The const callers (0x1CC) stay on :460 above.
     Rival* GetRival(s32 liIndex)
     {
-        CGS_ASSERT_AT(liIndex < miRivalCount, "liIndex < miRivalCount", BRN_PROGRESSION_ARTIST_HEADER, 460);
+        CGS_ASSERT_AT(liIndex < miRivalCount, "liIndex < miRivalCount", BRN_PROGRESSION_ARTIST_HEADER, 468);
         return &GetRivals()[liIndex];
     }
 

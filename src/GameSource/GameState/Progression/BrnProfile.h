@@ -287,7 +287,8 @@ public:
 
     CarData*       FindCar(CgsID lCarId);
     const CarData* FindCar(CgsID lCarId) const;   // DWARF h:898 (cpp:314): the same loop, ARTIST folds both onto 0x82359BF8
-    RivalData*     FindRival(CgsID lCarId);
+    RivalData*     FindRival(CgsID lRivalId);
+    const RivalData* FindRival(CgsID lRivalId) const;   // DWARF h:913 (cpp:355): the same loop, ARTIST folds both onto 0x82359C48
     LiveryData*    GetChosenLiveryDataForBaseCar(CgsID lBaseCarId);
     void           SetChosenLiveryIdForBaseCar(CgsID lBaseCarId, CgsID lChosenLiveryId);
     CgsID          GetChosenLiveryIdForBaseCar(CgsID lBaseCarId) const;

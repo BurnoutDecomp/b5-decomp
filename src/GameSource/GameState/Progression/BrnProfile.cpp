@@ -417,6 +417,18 @@ RivalData* Profile::FindRival(CgsID lRivalId)
     return 0;
 }
 
+// DWARF BrnProfile.h:913 / BrnProfile.cpp:355: the const overload, the same loop. ARTIST holds one body
+// (0x82359C48) for both, folded.
+const RivalData* Profile::FindRival(CgsID lRivalId) const
+{
+    for (s32 liRivalIndex = 0; liRivalIndex < miRivalCount; ++liRivalIndex)   // DWARF :357
+    {
+        if (maRivals[liRivalIndex].mRivalId == lRivalId)
+            return &maRivals[liRivalIndex];
+    }
+    return 0;
+}
+
 // ====================================================================================
 // Profile::GetChosenLiveryDataForBaseCar  @ 0x82359DC8
 // The livery record keyed on lBaseCarId, or NULL.

@@ -104,7 +104,7 @@ s32 ProgressionData::FindRivalIndexFromId(CgsID lRivalId) const
 // The count word is re-read from the object on every evaluation in both sites (never hoisted),
 // so it is read through the member here rather than cached by the caller. Table access is
 // through the serialised-slot helper GetRivals(), so no console byte offset is transcribed.
-// ProgressionData::GetRival (both overloads) is header-inline now (BrnProgressionData.h, DWARF :111/:114, assert :460).
+// ProgressionData::GetRival (both overloads) is header-inline now (BrnProgressionData.h, DWARF :111/:114; the const overload asserts :460, the non-const :468).
 
 // X360 0x82676AC8. Same scan as FindRivalIndexFromId, but returns the matching Rival pointer (or
 // null when the scan runs off the end without a match).

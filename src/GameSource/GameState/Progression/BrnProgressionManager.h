@@ -337,18 +337,18 @@ public:
     // correctly: 9 (time road rules) + 9 (crash road rules) + 11 (rivals beaten) + 11 (the three
     // stunt-element fractions MULTIPLIED) + 2.5 (drive-thrus) + 2.5 (events found) == 45, and
     // GetPercentageOfEventsCompleted contributes the other 55.
-    f32 ComputeCompletionPercentage();
+    f32 ComputeCompletionPercentage() const;   // DWARF BrnProgressionManager.h:694
 
     // X360 0x8237B390. The progression-rank half of the completion sum: the sum of the authored
     // per-rank contributions for every rank already earned, plus the next rank's contribution
     // scaled by progress toward its medal threshold, normalised to a 0..55 range.
-    f32 GetPercentageOfEventsCompleted();
+    f32 GetPercentageOfEventsCompleted() const;   // DWARF BrnProgressionManager.h:707; ARTIST calls the const ResourcePtr::operator-> (0x82369020)
 
     // X360 0x8236FBC8 / 0x8236FB10. The rivals term's numerator and denominator. "True" rivals
     // are the ones NOT flagged Rival::mbIsUsedForRankUpGiftCar (+0x17) -- the gift-car entries
     // are not opponents you can beat.
-    s32 GetNumberOfBeatenRivals();
-    s32 GetTrueNumberOfRivals();
+    s32 GetNumberOfBeatenRivals() const;   // DWARF BrnProgressionManager.h:681
+    s32 GetTrueNumberOfRivals() const;     // DWARF BrnProgressionManager.h:644
 
     // ⭐⭐ [pause-stats wave 2026-08-29] X360 0x8238A6A0 (566 instructions) -- THE PAUSE
     // SCREEN'S STAT PANEL. Fills a GameStats record from this manager, its embedded Profile,
@@ -365,21 +365,18 @@ public:
     // maIntValues[32] (`stw r10, 0x98(r28)` @0x8238AF68) -- the extra int enumerator the X360
     // GameStats has and the PS3 one does not. Same merge-window delta, seen from both ends.
     //
-    // ⚠️ CONSTNESS: the DWARF says `const`, and the console body really does only read. It is
-    // declared NON-const here because ComputeCompletionPercentage() -- which it calls, and whose
-    // f32 return goes straight into maFloatValues[E_FLOAT_VALUE_PERCENTAGE_COMPLETE] -- is
-    // non-const in this tree (the DWARF has that one const too). One deviation, named, rather
-    // than a const_cast or a same-wave re-qualification of a function four other TUs call.
+    // CONSTNESS: `const`, as DWARF BrnProgressionManager.h:454 (the console body only reads).
+    // ComputeCompletionPercentage(), which it calls, is const too (DWARF :694).
     void GetGameStats(BrnGameState::GameStateModuleIO::GameStats* lpGameStats,
                       const BrnGameState::StuntManager*           lpStuntManager,
-                      s32                                         liNumChallengesCompleted);
+                      s32                                         liNumChallengesCompleted) const;
 
     // X360 0x82370510 (50 instructions). The medal threshold of the player's CURRENT rank --
     // i.e. how many wins the next rank costs in total. Asserts the cached rank byte is
     // non-negative and in range, then returns the rank record's mu16MedalThresholdToNextRank
     // (`lhz r3, 0x4C(r31)` -- UNSIGNED, no extsh). DWARF BrnProgressionManager.h return type is
     // uint32_t. Body: BrnProgressionManager_GameStats.cpp (its only caller lives there).
-    u32 GetTotalWinsForNextRank();
+    u32 GetTotalWinsForNextRank() const;   // DWARF BrnProgressionManager.h:589; ARTIST 0x82370510 calls the const ResourcePtr::operator-> (0x82369020)
 
     // X360 0x82396058. Re-evaluates whether any special car should unlock after a stunt-element
     // milestone; CheckForTrophyUnlocks calls it unconditionally after the trophy path.
