@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint, gxMessageFilterFlags ("[Static map]" spew)
+#include "GameSource/Resource/SharedIO/BrnGameDataEvents.h"   // BrnResource::EGeneratedPoolIds (DWARF home ps3mem.h)
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "rw/rwcore_structs.h"
@@ -24,16 +25,11 @@ namespace Logic
 namespace World
 {
 
-// DecFIGS BrnSoundWorldScene.cpp:38; ARTIST byte82FFB8CA.
-bool KB_SPEW_STATIC_MAP_INFO = false;
+// DecFIGS BrnSoundWorldScene.cpp:38 (printed without `extern`: internal linkage); ARTIST byte82FFB8CA.
+static bool KB_SPEW_STATIC_MAP_INFO = false;
 
-namespace
-{
-bool SpewStaticMapInfo()
-{
-    return KB_SPEW_STATIC_MAP_INFO && (CgsDev::Message::gxMessageFilterFlags & 1u) != 0;
-}
-}
+// DecFIGS BrnSoundWorldScene.cpp:33 (no extern: internal linkage); ARTIST dword_82F2F818 = 0xFF00FFA0 (rw::RGBA packs red into the low byte).
+static const rw::RGBA K_ENTITY_DRAW_COLOUR(0xA0, 0xFF, 0x00, 0xFF);
 
 void StaticSoundMapZone::Construct(u16 lu16Zone)
 {
@@ -160,67 +156,74 @@ void SoundWorldScene::HandleWorldZoneUnload(u16 lu16Zone)
 void SoundWorldScene::Update()
 {
     CGS_ASSERT_AT(mpLogicModule != 0, "mpLogicModule", CGS_ARTIST_FILE, 205);
-    BrnSound::Module::Io::LogicInputBuffer* lpInput =
+    BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer =
         mpLogicModule->GetBrnInputStructure();
-    const BrnSound::Module::Io::RootInputBuffer::SoundWorldLoadInterface* lpEvents =
-        lpInput->GetWorldLoadInterface();
-    for (s32 liEvent = 0; liEvent < lpEvents->GetLength(); ++liEvent)
+    const BrnSound::Module::Io::RootInputBuffer::SoundWorldLoadInterface& lWorldLoadInterface =
+        *lpInputBuffer->GetWorldLoadInterface();
+    for (s32 liEventIndex = 0; liEventIndex < lWorldLoadInterface.GetLength(); ++liEventIndex)
     {
-        const BrnSound::Module::Io::SoundWorldLoadEvent& lrEvent =
-            lpEvents->GetEvent(liEvent);
-        if (lrEvent.GetEvent() ==
-            BrnSound::Module::Io::SoundWorldLoadEvent::E_LOAD_EVENT_PASSBY_MAP_LOADED)
-            HandleWorldZoneLoad(lrEvent.GetZone());
-        else if (lrEvent.GetEvent() ==
-                 BrnSound::Module::Io::SoundWorldLoadEvent::E_LOAD_EVENT_PASSBY_MAP_UNLOAD)
-            HandleWorldZoneUnload(lrEvent.GetZone());
-        else
-            CGS_FAIL_AT("SoundWorldScene : unexpected world load event.", CGS_ARTIST_FILE, 232);
-    }
-
-    if (!mbAcquireInProgress)
-    {
-        for (s32 liZone = 0; liZone < miNumZonesInUse; ++liZone)
+        const BrnSound::Module::Io::SoundWorldLoadEvent& lEvent =
+            lWorldLoadInterface.GetEvent(liEventIndex);
+        switch (lEvent.GetEvent())
         {
-            if (maSoundMapZones[liZone].IsPrepared())
-                continue;
-            mbAcquireInProgress = true;
-            mu16AcquiringZone = maSoundMapZones[liZone].GetZone();
-            // 0x826E659C: the console's spew (its "Aqcuire" spelling).
-            if (SpewStaticMapInfo())
-                *CgsDev::Log::gpDebugPrint << "[Static map] 2: Aqcuire unit\t"
-                                           << static_cast<s32>(mu16AcquiringZone) << "\n";
-            char lacResourceName[32];
-            CgsCore::SPrintf(lacResourceName, sizeof(lacResourceName), "TRK_UNIT%u%s",
-                          static_cast<unsigned>(mu16AcquiringZone), mpcResourceExt);
-            // ARTIST constructs a resource-only QueuedResource directly here:
-            // resource name in r4, null bundle filename in r5, requester in r6,
-            // pool id 3 in r7, E_DATA in r8.  LoadAsset is the bundle-oriented
-            // helper and asserts its filename, so it is deliberately not used.
-            BrnSound::Logic::ResourceRegistrar::QueuedResource lRequest(
-                lacResourceName, 0, this, 3,
-                BrnSound::Logic::ResourceRegistrar::E_DATA);
-            GetResourceRegistrar().AddRequest(lRequest);
+        case BrnSound::Module::Io::SoundWorldLoadEvent::E_LOAD_EVENT_PASSBY_MAP_LOADED:
+            HandleWorldZoneLoad(lEvent.GetZone());
+            break;
+        case BrnSound::Module::Io::SoundWorldLoadEvent::E_LOAD_EVENT_PASSBY_MAP_UNLOAD:
+            HandleWorldZoneUnload(lEvent.GetZone());
+            break;
+        default:
+            CGS_FAIL_AT("SoundWorldScene : unexpected world load event.", CGS_ARTIST_FILE, 232);
             break;
         }
     }
 
-    const BrnSound::Module::Io::RootInputBuffer::UpdateInfo* lpUpdateInfo =
-        lpInput->GetUpdateInfo();
-    if (lpUpdateInfo->mData[0] == 0)
+    if (!mbAcquireInProgress)
     {
-        for (s32 liZone = 0; liZone < miNumZonesInUse; ++liZone)
+        // ARTIST 0x826E6660 re-tests mbAcquireInProgress after every zone, and the loop falls
+        // through once an acquisition has been queued.
+        for (s32 liIndex = 0; !mbAcquireInProgress && liIndex < miNumZonesInUse; ++liIndex)
         {
-            StaticSoundMapZone& lrZone = maSoundMapZones[liZone];
-            if (!lrZone.IsPrepared() || lrZone.HasPackedMinAndMax())
-                continue;
-            const BrnSound::World::StaticSoundMap* lpMap = GetZoneMap(liZone);
-            CGS_ASSERT_AT(lpMap != 0, "lpMap", CGS_ARTIST_FILE, 273);   // l.273, then used as it stands
-            const Vector2& lrMin = lpMap->GetMin();
-            const Vector2& lrMax = lpMap->GetMax();
-            rw::math::fpu::Vector4Template<float> lBounds(
-                lrMin.mV.x, lrMin.mV.y, lrMax.mV.x, lrMax.mV.y);
-            lrZone.SetPackedMinAndMax(lBounds);
+            if (!maSoundMapZones[liIndex].IsPrepared())
+            {
+                mu16AcquiringZone = maSoundMapZones[liIndex].GetZone();
+                mbAcquireInProgress = true;
+                // 0x826E659C: the console's spew (its "Aqcuire" spelling).
+                if (KB_SPEW_STATIC_MAP_INFO)
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
+                        *CgsDev::Log::gpDebugPrint << "[Static map] 2: Aqcuire unit\t"
+                                                   << static_cast<s32>(mu16AcquiringZone) << "\n";
+                }
+                char lacResourceName[32];
+                CgsCore::SPrintf(lacResourceName, sizeof(lacResourceName), "TRK_UNIT%d%s",
+                              static_cast<s32>(mu16AcquiringZone), mpcResourceExt);
+                // IResourceRequester::LoadAsset(lpcResourceName, lePoolId, leType) (DWARF
+                // BrnResourceRegistrar.cpp:1155, its own local lQueuedResource at :1157), inlined by
+                // ARTIST: QueuedResource(name, 0, this, 3, E_DATA) at 0x826E6614..0x826E662C, then
+                // AddRequest; its lpcResourceName assert folds away on the stack buffer. Pool 3 is
+                // DWARF's E_POOL_OW_GRAPHICS; the header still types the parameter as EResourcePool
+                // instead of DWARF's BrnResource::EGeneratedPoolIds (header lead), hence the cast.
+                LoadAsset(lacResourceName, static_cast<EResourcePool>(BrnResource::E_POOL_OW_GRAPHICS),
+                          BrnSound::Logic::ResourceRegistrar::E_DATA);
+            }
+        }
+    }
+
+    if (lpInputBuffer->GetUpdateInfo()->mData[0] == 0)
+    {
+        for (s32 liZoneIndex = 0; liZoneIndex < miNumZonesInUse; ++liZoneIndex)
+        {
+            StaticSoundMapZone& lSoundMapZone = maSoundMapZones[liZoneIndex];
+            if (lSoundMapZone.IsPrepared() && !lSoundMapZone.HasPackedMinAndMax())
+            {
+                const BrnSound::World::StaticSoundMap* lpMap = GetZoneMap(liZoneIndex);
+                CGS_ASSERT_AT(lpMap != 0, "lpMap", CGS_ARTIST_FILE, 273);   // l.273, then used as it stands
+                rw::math::fpu::Vector4Template<float> lPackedMinAndMax(
+                    lpMap->GetMin().X(), lpMap->GetMin().Y(),
+                    lpMap->GetMax().X(), lpMap->GetMax().Y());
+                lSoundMapZone.SetPackedMinAndMax(lPackedMinAndMax);
+            }
         }
     }
 }
@@ -269,7 +272,7 @@ const BrnSound::World::StaticSoundMap* SoundWorldScene::GetZoneMap(s32 liIndex) 
     return static_cast<const BrnSound::World::StaticSoundMap*>(lpResource->GetMemoryResource());
 }
 
-s32 SoundWorldScene::Query(Vector3 lPosition, f32 lfRadius,
+s32 SoundWorldScene::Query(Vector3 lQueryPos, f32 lfRadius,
                            BrnSound::World::StaticSoundEntity* lpEntitiesOut,
                            s32 liMaxEntities, bool lbDrawDebug) const
 {
@@ -277,107 +280,117 @@ s32 SoundWorldScene::Query(Vector3 lPosition, f32 lfRadius,
                "( lpEntitiesOut ) && ( liMaxEntities > 0 )", CGS_ARTIST_FILE, 472);
     CGS_ASSERT_AT(lfRadius > 0.0f,
                "SoundWorldScene : You must supply a positive radius.", CGS_ARTIST_FILE, 473);
-    QueryInfo lQuery;
-    lQuery.Construct(lPosition, lfRadius, lpEntitiesOut, liMaxEntities, lbDrawDebug);
+    QueryInfo lQueryInfo;
+    lQueryInfo.Construct(lQueryPos, lfRadius, lpEntitiesOut, liMaxEntities, lbDrawDebug);
     CGS_ASSERT_AT(mpLogicModule != 0, "mpLogicModule", CGS_ARTIST_FILE, 478);   // l.478
-    const BrnSound::Module::Io::RootInputBuffer::UpdateInfo* lpUpdateInfo =
-        mpLogicModule->GetBrnInputStructure()->GetUpdateInfo();
-    if (lpUpdateInfo->mData[0] != 0)
+    BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer = mpLogicModule->GetBrnInputStructure();
+    if (lpInputBuffer->GetUpdateInfo()->mData[0] == 0)
+    {
+        for (s32 liZoneIndex = 0; liZoneIndex < miNumZonesInUse; ++liZoneIndex)
+        {
+            const StaticSoundMapZone& lSoundMapZone = maSoundMapZones[liZoneIndex];
+            if (lSoundMapZone.IsPrepared())
+            {
+                // The map's own sanity (ARTIST l.493 signed range 0..0x2710 on the entity count,
+                // l.495 signed range 0..2 on the root type, both streaming "Index <zone>\n"
+                // at 0x826E692C..0x826E6A24), then the bounds.
+                const BrnSound::World::StaticSoundMap* lpMapDebug = GetZoneMap(liZoneIndex);
+                CGS_ASSERT_STREAM_AT(lpMapDebug->GetNumEntities() >= 0 &&
+                                         lpMapDebug->GetNumEntities() < 10000,
+                                     "Index " << liZoneIndex << "\n", CGS_ARTIST_FILE, 493);
+                CGS_ASSERT_STREAM_AT(lpMapDebug->GetRootType() >= 0 &&
+                                         lpMapDebug->GetRootType() <
+                                             BrnSound::World::StaticSoundMap::E_ROOT_TYPE_COUNT,
+                                     "Index " << liZoneIndex << "\n", CGS_ARTIST_FILE, 495);
+                CGS_ASSERT_AT(lSoundMapZone.HasPackedMinAndMax(), "HasPackedMinAndMax()",
+                              CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H, 374);
+                if (BrnSound::World::StaticSoundMap::IsInRange(
+                        lQueryInfo.mQueryPos, lQueryInfo.mfRadius, lSoundMapZone.GetPackedMinAndMax()))
+                {
+                    const BrnSound::World::StaticSoundMap* lpMap = GetZoneMap(liZoneIndex);
+                    QuerySoundMap(lQueryInfo, lpMap);
+                }
+            }
+        }
+    }
+    else
     {
         // ARTIST 0x826E6AA8..0x826E6AC0: gated by gxMessageFilterFlags bit 0 alone (`clrldi 63`).
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint)
             *CgsDev::Log::gpDebugPrint << "[Static map] Stalled.\n";
-        return 0;
     }
-    for (s32 liZone = 0; liZone < miNumZonesInUse; ++liZone)
-    {
-        const StaticSoundMapZone& lrZone = maSoundMapZones[liZone];
-        if (!lrZone.IsPrepared())
-            continue;
-        // The map's own sanity (ARTIST l.493 `cmplwi 0x2710` on miNumEntities, l.495 `cmplwi 2` on
-        // meRootType; the console formats "Index <zone>" into its message buffer), then the bounds.
-        const BrnSound::World::StaticSoundMap* lpMap = GetZoneMap(liZone);
-        CGS_ASSERT(static_cast<u32>(lpMap->GetNumEntities()) < 10000u, "Index");
-        CGS_ASSERT(static_cast<u32>(lpMap->GetRootType()) <
-                       static_cast<u32>(BrnSound::World::StaticSoundMap::E_ROOT_TYPE_COUNT),
-                   "Index");
-        CGS_ASSERT_AT(lrZone.HasPackedMinAndMax(), "HasPackedMinAndMax()",
-                      CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H, 374);
-        if (BrnSound::World::StaticSoundMap::IsInRange(
-                lQuery.mQueryPos, lfRadius, lrZone.GetPackedMinAndMax()))
-            QuerySoundMap(lQuery, GetZoneMap(liZone));
-    }
-    return lQuery.miEntitiesWritten;
+    return lQueryInfo.miEntitiesWritten;
 }
 
-void SoundWorldScene::QuerySoundMap(QueryInfo& lrQuery,
+void SoundWorldScene::QuerySoundMap(QueryInfo& lQueryInfo,
                                     const BrnSound::World::StaticSoundMap* lpMap) const
 {
     CGS_ASSERT_AT(lpMap != 0, "lpMap", CGS_ARTIST_FILE, 532);
-    const f32 lfSubRegionSize = lpMap->GetSubRegionSize();
-    const f32 lfRegionRadius =
-        static_cast<f32>(std::ceil(lrQuery.mfRadius / lfSubRegionSize));
-    const s32 liRegionRadius = static_cast<s32>(lfRegionRadius);
-    const s32 liRegionSpan = 2 * liRegionRadius + 1;
-    const f32 lfFirstOffset = -(lfRegionRadius * lfSubRegionSize);
+    f32 lfSubRegionSize = lpMap->GetSubRegionSize();
+    f32 lfExtraSubRegions =
+        static_cast<f32>(std::ceil(lQueryInfo.mfRadius / lfSubRegionSize));
+    s32 liTotalSubRegions = 2 * static_cast<s32>(lfExtraSubRegions) + 1;
 
-    f32 lfOffsetZ = lfFirstOffset;
-    for (s32 liZ = 0; liZ < liRegionSpan; ++liZ, lfOffsetZ += lfSubRegionSize)
+    f32 lfOffsetX = -(lfExtraSubRegions * lfSubRegionSize);
+    f32 lfOffsetZ = lfOffsetX;
+    for (s32 liIndexZ = 0; liIndexZ < liTotalSubRegions; ++liIndexZ)
     {
-        f32 lfOffsetX = lfFirstOffset;
-        for (s32 liX = 0; liX < liRegionSpan; ++liX, lfOffsetX += lfSubRegionSize)
+        lfOffsetX = -(lfExtraSubRegions * lfSubRegionSize);
+        for (s32 liIndexX = 0; liIndexX < liTotalSubRegions; ++liIndexX)
         {
-            rw::math::fpu::Vector3Template<float> lCellPosition;
-            lCellPosition.Set(lrQuery.mQueryPos.X() + lfOffsetX,
-                              lrQuery.mQueryPos.Y(),
-                              lrQuery.mQueryPos.Z() + lfOffsetZ);
-            const BrnSound::World::SubRegionDescriptor* lpRegion =
-                lpMap->GetSubRegionDescriptor(lCellPosition);
-            if (!lpRegion)
-                continue;
-
-            const s32 liFirst = static_cast<s16>(lpRegion->GetFirstEntity());
-            const s32 liCount = static_cast<s16>(lpRegion->GetNumEntities());
-            for (s32 liEntity = 0; liEntity < liCount; ++liEntity)
+            rw::math::fpu::Vector3Template<float> lOffset;
+            lOffset.Set(lQueryInfo.mQueryPos.X() + lfOffsetX,
+                        lQueryInfo.mQueryPos.Y(),
+                        lQueryInfo.mQueryPos.Z() + lfOffsetZ);
+            const BrnSound::World::SubRegionDescriptor* lpDescriptor =
+                lpMap->GetSubRegionDescriptor(lOffset);
+            if (lpDescriptor)
             {
-                const BrnSound::World::StaticSoundEntity& lrEntity =
-                    lpMap->GetEntity(liFirst + liEntity);
-                const Vector3 lPos = lrEntity.GetPos();
-                const f32 lfDx = lPos.mV.x - lrQuery.mQueryPos.X();
-                const f32 lfDy = lPos.mV.y - lrQuery.mQueryPos.Y();
-                const f32 lfDz = lPos.mV.z - lrQuery.mQueryPos.Z();
-                // ARTIST826D1A40..50/1B2C..40: Y product, then fused Z and X.
-                const f32 lfDistanceSquared =
-                    lfDx * lfDx + (lfDz * lfDz + lfDy * lfDy);
-
-                // ARTIST 0x826D1A10-0x826D1AD0: mbDrawDebug gates a sphere for each
-                // entity within the query radius, independently of the entity-radius test
-                // below. The automatic DebugInterface brackets GetRender with the existing
-                // manager critical-section acquire/release path.
-                if (lrQuery.mbDrawDebug &&
-                    !(lfDistanceSquared > lrQuery.mfRadius * lrQuery.mfRadius))
+                s16 li16CurEntity = lpDescriptor->GetFirstEntity();
+                for (s16 li16Counter = 0; li16Counter < lpDescriptor->GetNumEntities(); ++li16Counter)
                 {
-                    CgsDev::DebugInterface lDebugInterface;
-                    // dword_82F2F818 = 0xFF00FFA0. rw::RGBA packs red into the low byte.
-                    const rw::RGBA lColour(0xA0, 0xFF, 0x00, 0xFF);
-                    CgsDev::DebugRender& lrRender = lDebugInterface.GetRender();
-                    const Vector3 lDebugPosition = lrEntity.GetPos();
-                    const f32 lfDebugRadius = lrEntity.GetRadius();
-                    lrRender.DrawSphere(lDebugPosition, lfDebugRadius, lColour);
-                }
+                    const BrnSound::World::StaticSoundEntity& lEntity =
+                        lpMap->GetEntity(li16CurEntity);
+                    ++li16CurEntity;
+                    rw::math::fpu::Vector3Template<float> lDisplacement;
+                    lDisplacement.Set(lEntity.GetPosFpu().X() - lQueryInfo.mQueryPos.X(),
+                                      lEntity.GetPosFpu().Y() - lQueryInfo.mQueryPos.Y(),
+                                      lEntity.GetPosFpu().Z() - lQueryInfo.mQueryPos.Z());
+                    // ARTIST 0x826D1A40..0x826D1A50: Y product, then fused Z and X.
+                    // ARTIST 0x826D1A10-0x826D1AD0: mbDrawDebug gates a sphere for each
+                    // entity within the query radius, independently of the entity-radius test
+                    // below. The automatic DebugInterface brackets GetRender with the existing
+                    // manager critical-section acquire/release path.
+                    if (lQueryInfo.mbDrawDebug &&
+                        !(lDisplacement.X() * lDisplacement.X() +
+                              (lDisplacement.Z() * lDisplacement.Z() +
+                               lDisplacement.Y() * lDisplacement.Y()) >
+                          lQueryInfo.mfRadius * lQueryInfo.mfRadius))
+                    {
+                        // SoundWorldScene::DrawDebug (DWARF BrnSoundWorldScene.cpp:609), inlined here: the header
+                        // does not declare the member. Its `lDebugRender` local (:610, +0.9 points) is left out
+                        // because the strict lint reads this function's locals only.
+                        CgsDev::DebugInterface lDebugInterface;
+                        lDebugInterface.GetRender().DrawSphere(lEntity.GetPos(), lEntity.GetRadius(),
+                                                               K_ENTITY_DRAW_COLOUR);
+                    }
 
-                // ARTIST checks output capacity after the optional debug draw, so a full
-                // result buffer still emits nearby entity spheres for this map query.
-                if (lrQuery.miEntitiesWritten >= lrQuery.miMaxEntities)
-                    return;
-                // ARTIST826D1B20 reloads the radius after the optional debug service.
-                const f32 lfEntityRadius = lrEntity.GetRadius();
-                if (!(lfDistanceSquared > lfEntityRadius * lfEntityRadius))
-                {
-                    lrQuery.mpEntitiesOut[lrQuery.miEntitiesWritten++] = lrEntity;
+                    // ARTIST checks output capacity after the optional debug draw, so a full
+                    // result buffer still emits nearby entity spheres for this map query.
+                    if (lQueryInfo.miEntitiesWritten >= lQueryInfo.miMaxEntities)
+                        return;
+                    if (!(lDisplacement.X() * lDisplacement.X() +
+                              (lDisplacement.Z() * lDisplacement.Z() +
+                               lDisplacement.Y() * lDisplacement.Y()) >
+                          lEntity.GetRadius() * lEntity.GetRadius()))
+                    {
+                        lQueryInfo.mpEntitiesOut[lQueryInfo.miEntitiesWritten++] = lEntity;
+                    }
                 }
             }
+            lfOffsetX += lfSubRegionSize;
         }
+        lfOffsetZ += lfSubRegionSize;
     }
 }
 

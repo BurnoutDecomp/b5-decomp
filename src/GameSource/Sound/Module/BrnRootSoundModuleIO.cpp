@@ -281,8 +281,11 @@ const AudioCarLoadedDataQueue* RootInputBuffer::GetAudioCarDataLoadedQueueForRea
     return &mAudioCarDataLoadedQueue;
 }
 
+// X360 0x82694FD0 (unnamed in the ledger; DWARF RootInputBuffer::GetWorldLoadInterface) -- the same
+// read-lock accessor as GetUpdateInfo: streamed assert at BrnRootSoundModuleIo.h line 0x1F7 (0x82694FF0..0x82695064).
 const RootInputBuffer::SoundWorldLoadInterface* RootInputBuffer::GetWorldLoadInterface() const
 {
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 503);
     return &mWorldLoadInterface;
 }
 

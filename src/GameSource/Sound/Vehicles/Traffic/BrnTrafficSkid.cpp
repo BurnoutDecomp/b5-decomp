@@ -124,8 +124,8 @@ void TrafficSkid::AttachController( CgsSound::Logic::EffectBase* lpController )
 // manager's Skids.abi.
 bool TrafficSkid::Attach()
 {
-    mSkidFunctionPointer.Construct( this, &TrafficSkid::OnPostInitVoice );
     CgsSound::Logic::EffectBase::Attach();
+    mSkidFunctionPointer.Construct( this, &TrafficSkid::OnPostInitVoice );
     mfDriftFactor = 0.0f;
     mfTimeAsPhysical = 0.0f;
 
