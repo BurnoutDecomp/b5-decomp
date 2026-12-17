@@ -50,12 +50,12 @@ namespace BrnGraphics
         const void* lapPixelProgramBinary[CgsGraphics::KI8_MAX_PROGRAMS];
         u32 lauPixelProgramSize[CgsGraphics::KI8_MAX_PROGRAMS];
         lapVertexProgramBinary[0] = BrnParticlePrograms::gaSmokeZFadeVertex;
-        lapVertexProgramBinary[1] = BrnParticlePrograms::gaSmokeSansZFadeVertex;
         lauVertexProgramSize[0] = sizeof(BrnParticlePrograms::gaSmokeZFadeVertex);
-        lauVertexProgramSize[1] = sizeof(BrnParticlePrograms::gaSmokeSansZFadeVertex);
         lapPixelProgramBinary[0] = BrnParticlePrograms::gaSmokeZFadePixel;
-        lapPixelProgramBinary[1] = BrnParticlePrograms::gaSmokeSansZFadePixel;
         lauPixelProgramSize[0] = sizeof(BrnParticlePrograms::gaSmokeZFadePixel);
+        lapVertexProgramBinary[1] = BrnParticlePrograms::gaSmokeSansZFadeVertex;
+        lauVertexProgramSize[1] = sizeof(BrnParticlePrograms::gaSmokeSansZFadeVertex);
+        lapPixelProgramBinary[1] = BrnParticlePrograms::gaSmokeSansZFadePixel;
         lauPixelProgramSize[1] = sizeof(BrnParticlePrograms::gaSmokeSansZFadePixel);
         const s32 liNumShaderPrograms = 2;
         CgsGraphics::ImRenderer<CgsGraphics::BasicColouredTexturedVertex>::Construct(

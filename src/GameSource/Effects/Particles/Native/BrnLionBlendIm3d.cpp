@@ -52,29 +52,6 @@ namespace CgsGraphics
 {
 namespace
 {
-    // The rw resource allocator's Create slot the X360 immediate-mode builder dispatches through
-    // (vtable +0x10): given the sized descriptor it carves the program/descriptor resource handles
-    // the matching renderengine *::Initialize then turns into the live object. Modelled by name here,
-    // mirroring CgsIm3dSkyDome.cpp -- the immediate-mode layer only ever reaches the allocator through
-    // this one virtual. The X360 call is (*(*a2 + 16))(handlesOut, a2, descriptor, 0).
-    class ResourceAllocator
-    {
-    public:
-        // NOT a vtable slot. Declaring this `virtual` put it at slot 0, which on the
-        // rw::IResourceAllocator actually behind the reinterpret_cast is the VIRTUAL
-        // DESTRUCTOR -- so the call allocated nothing and left the allocator's vptr
-        // downgraded to the inert base for the rest of the run. Call the interface by
-        // NAME instead; see CgsResourceAllocatorCreate.h.
-        void* Create(
-            void* lpResourceHandlesOut,
-            ResourceAllocator* /*lpAllocator*/,
-            const void* lpDescriptor,
-            int /*liFlags*/)
-        {
-            return CgsGraphics::ResourceAllocatorCreate(this, lpResourceHandlesOut, lpDescriptor);
-        }
-    };
-
     // The three vertex-descriptor element type-words the X360 Construct stores (the inlined
     // LionBlendVertex descriptor fill). element[0] and element[2] share the same type-word (the asm
     // reuses r11 = 0x1A23A6 for both, li/ori r11,0x1A,0x23A6); element[1] carries 0x14C86
@@ -238,30 +215,28 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
     // ImmediateMode.cpp records for the post-fx composite quad ("drew NOTHING with
     // hr == S_OK"), and the working sibling (BrnSkidVertex.cpp's ImRenderer<SkidVertex>::
     // Construct) writes only the four attested lanes. Do not re-add them.
-    renderengine::VertexDescriptor::Parameters lParameters;
-    lParameters.maElements[0].mu16Stream    = 0;
-    lParameters.maElements[0].mu16Pad0      = 0;                                  // in-stream offset 0
-    lParameters.maElements[0].miOffset      = static_cast<s32>(KU_ELEMENT_WORD_A);
-    lParameters.maElements[0].mu8UsageIndex = 1;                                  // element type 1 -> POSITION0
+    renderengine::VertexDescriptor::Parameters lVertexDescriptorParameters;
+    lVertexDescriptorParameters.maElements[0].mu16Stream    = 0;
+    lVertexDescriptorParameters.maElements[0].mu16Pad0      = 0;                                  // in-stream offset 0
+    lVertexDescriptorParameters.maElements[0].miOffset      = static_cast<s32>(KU_ELEMENT_WORD_A);
+    lVertexDescriptorParameters.maElements[0].mu8UsageIndex = 1;                                  // element type 1 -> POSITION0
 
-    lParameters.maElements[1].mu16Stream    = 0;
-    lParameters.maElements[1].mu16Pad0      = KU_ELEMENT1_OFFSET;
-    lParameters.maElements[1].miOffset      = static_cast<s32>(KU_ELEMENT_WORD_B);
-    lParameters.maElements[1].mu8UsageIndex = 4;                                  // element type 4 -> COLOR0
+    lVertexDescriptorParameters.maElements[1].mu16Stream    = 0;
+    lVertexDescriptorParameters.maElements[1].mu16Pad0      = KU_ELEMENT1_OFFSET;
+    lVertexDescriptorParameters.maElements[1].miOffset      = static_cast<s32>(KU_ELEMENT_WORD_B);
+    lVertexDescriptorParameters.maElements[1].mu8UsageIndex = 4;                                  // element type 4 -> COLOR0
 
-    lParameters.maElements[2].mu16Stream    = 0;
-    lParameters.maElements[2].mu16Pad0      = KU_ELEMENT2_OFFSET;
-    lParameters.maElements[2].miOffset      = static_cast<s32>(KU_ELEMENT_WORD_A);
-    lParameters.maElements[2].mu8UsageIndex = 6;                                  // element type 6 -> TEXCOORD0
+    lVertexDescriptorParameters.maElements[2].mu16Stream    = 0;
+    lVertexDescriptorParameters.maElements[2].mu16Pad0      = KU_ELEMENT2_OFFSET;
+    lVertexDescriptorParameters.maElements[2].miOffset      = static_cast<s32>(KU_ELEMENT_WORD_A);
+    lVertexDescriptorParameters.maElements[2].mu8UsageIndex = 6;                                  // element type 6 -> TEXCOORD0
 
-    const rw::BaseResourceDescriptors<5> lVertexDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
+    const rw::ResourceDescriptor lVertexDescriptorResourceDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lVertexDescriptorParameters);
 
-    ResourceAllocator* lpAllocatorIf = reinterpret_cast<ResourceAllocator*>(lpAllocator);
-    rw::Resource lDescriptorResource;
-    lpAllocatorIf->Create(&lDescriptorResource, lpAllocatorIf, &lVertexDescriptor, 0);
+    rw::Resource lVertexDescriptorResource = lpAllocator->Allocate(lVertexDescriptorResourceDescriptor, 0);
     mpVertexDescriptor =
         reinterpret_cast<renderengine::VertexDescriptor*>(
-            renderengine::VertexDescriptor::Initialize(&lDescriptorResource, &lParameters));
+            renderengine::VertexDescriptor::Initialize(&lVertexDescriptorResource, &lVertexDescriptorParameters));
 
     CGS_ASSERT_AT(li8NumberPrograms <= KI8_MAX_PROGRAMS, "li8NumberPrograms<=KI8_MAX_PROGRAMS", CGS_ARTIST_FILE_CGSIMRENDERER_H, 439);
 
@@ -280,7 +255,7 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
                    "lapVertexProgramBinary[ li8ProgramIndex ] != NULL", CGS_ARTIST_FILE_CGSIMRENDERER_H, 451);
         CGS_ASSERT_AT(lapPixelProgramBinary[liProgram] != 0,
                    "lapPixelProgramBinary[ li8ProgramIndex ] != NULL", CGS_ARTIST_FILE_CGSIMRENDERER_H, 452);
-        if (lauVertexProgramSize[liProgram] == 0)
+        if (lauVertexProgramSize[liProgram] <= 0)
         {
             CGS_ASSERT_AT(lauVertexProgramSize[liProgram] > 0,
                           "lauVertexProgramSize[ li8ProgramIndex ] > 0", CGS_ARTIST_FILE_CGSIMRENDERER_H, 453);
@@ -444,26 +419,18 @@ void Im3dBlend::Construct(rw::IResourceAllocator* lpAllocator)
 {
     mCurrentTransform.SetIdentity();
 
-    const void* lapVertexProgramBinary[8] =
-    {
-        BrnParticlePrograms::gaLionBlendVertex,
-        BrnParticlePrograms::gaLionBlendZFadeVertex,
-    };
-    u32 lauVertexProgramSize[8] =
-    {
-        sizeof(BrnParticlePrograms::gaLionBlendVertex),
-        sizeof(BrnParticlePrograms::gaLionBlendZFadeVertex),
-    };
-    const void* lapPixelProgramBinary[8] =
-    {
-        BrnParticlePrograms::gaLionBlendPixel,
-        BrnParticlePrograms::gaLionBlendZFadePixel,
-    };
-    u32 lauPixelProgramSize[8] =
-    {
-        sizeof(BrnParticlePrograms::gaLionBlendPixel),
-        sizeof(BrnParticlePrograms::gaLionBlendZFadePixel),
-    };
+    const void* lapVertexProgramBinary[8];
+    u32 lauVertexProgramSize[8];
+    const void* lapPixelProgramBinary[8];
+    u32 lauPixelProgramSize[8];
+    lapVertexProgramBinary[0] = BrnParticlePrograms::gaLionBlendVertex;
+    lauVertexProgramSize[0] = sizeof(BrnParticlePrograms::gaLionBlendVertex);
+    lapPixelProgramBinary[0] = BrnParticlePrograms::gaLionBlendPixel;
+    lauPixelProgramSize[0] = sizeof(BrnParticlePrograms::gaLionBlendPixel);
+    lapVertexProgramBinary[1] = BrnParticlePrograms::gaLionBlendZFadeVertex;
+    lauVertexProgramSize[1] = sizeof(BrnParticlePrograms::gaLionBlendZFadeVertex);
+    lapPixelProgramBinary[1] = BrnParticlePrograms::gaLionBlendZFadePixel;
+    lauPixelProgramSize[1] = sizeof(BrnParticlePrograms::gaLionBlendZFadePixel);
 
     CgsGraphics::ImRenderer<LionBlendVertex>::Construct(
         lpAllocator, lapVertexProgramBinary, lauVertexProgramSize,

@@ -1209,16 +1209,24 @@ namespace BrnParticle
     }
 
     // =========================================================================
-    // EndSimulateDebris  @0x8227A1F0 (50 instr, render thread) -- the count check (UNSIGNED: an
-    // unpaired -1 fails it, as on the console), EA::Jobs::Job::WaitOn per started job -- nothing to
-    // wait on here, the jobs finished inside BeginSimulateDebris -- and the count back to -1.
-    // The perf-monitor bracket (the crash / race set by the 0x40 bit) is not reproduced, for this
-    // file's standing reason (RenderFullResParticles' banner).
+    // EndSimulateDebris  @0x8227A1F0 (50 instr, render thread) -- the monitor set chosen by the render data's
+    // reduced-frame-rate bit (0x8227A1FC `lhz 0x200(r4)`, `rlwinm 0x19,0x19`), StartMonitor on the set's +0x28
+    // monitor (WaitOnDebrisUpdateJob, 0x8227A224), the count check (UNSIGNED: an unpaired -1 fails it, as on
+    // the console), EA::Jobs::Job::WaitOn per started job (0x8227A288: r4 = r5 = 0, r6 = -1; jobs at this + 0x26400,
+    // stride 0x350), StopMonitor, and the count back to -1.
     // =========================================================================
-    void ParticleModule::EndSimulateDebris(const ParticleRenderData& /*lrRenderData*/)
+    void ParticleModule::EndSimulateDebris(const ParticleRenderData& lRenderData)
     {
+        const ParticleCpuMonitors& lCpuMonitors = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate)
+            ? gaCpuMonitors[1] : gaCpuMonitors[0];
+        CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miWaitOnDebrisUpdateJob);
         CGS_ASSERT_AT(static_cast<u32>(miNumDebrisUpdateJobsToWaitOn) <= static_cast<u32>(KI_NUM_DEBRIS_UPDATE_JOBS),
                    "muNumDebrisUpdateJobsToWaitOn <= KU_DEBRISUPDATE_NUMJOBS", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1068);
+        for (u32 luDebrisUpdateJob = 0; luDebrisUpdateJob < static_cast<u32>(miNumDebrisUpdateJobsToWaitOn); ++luDebrisUpdateJob)
+        {
+            maDebrisUpdateJob[luDebrisUpdateJob].WaitOn(0, 0, -1);
+        }
+        CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miWaitOnDebrisUpdateJob);
         miNumDebrisUpdateJobsToWaitOn = -1;
     }
 
