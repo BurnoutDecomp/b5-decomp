@@ -1207,26 +1207,26 @@ void HudMessageAnalyzer::HandleRoadRuleFailed(const GuiEventRoadRuleFail* lpEven
     if (lpEvent->meRuleType == 0)
     {
         // Time rule.
-        if (lpEvent->mbRoadRuledByLocalPlayer)
+        if (!lpEvent->mbRoadRuledByLocalPlayer)
         {
-            lMessage.Construct("RRFailTimeU");
+            if (lpEvent->mbRoadRuledByAI)
+            {
+                lMessage.Construct("RRFailTimeAI");
+                lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1,
+                                  lpEvent->macCurrentRulerName);
+            }
+            else
+            {
+                lMessage.Construct("RRFailTime");
+                lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
+                                  lpEvent->macCurrentRulerName);
+            }
+            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadNumber);
             TriggerMessage(&lMessage);
             return;
         }
 
-        if (lpEvent->mbRoadRuledByAI)
-        {
-            lMessage.Construct("RRFailTimeAI");
-            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1,
-                              lpEvent->macCurrentRulerName);
-        }
-        else
-        {
-            lMessage.Construct("RRFailTime");
-            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
-                              lpEvent->macCurrentRulerName);
-        }
-        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadNumber);
+        lMessage.Construct("RRFailTimeU");
         TriggerMessage(&lMessage);
         return;
     }
@@ -1250,18 +1250,18 @@ void HudMessageAnalyzer::HandleRoadRuleFailed(const GuiEventRoadRuleFail* lpEven
         return;
     }
 
-    CgsGui::HudMessageParamTypes leNameParamType;
     if (lpEvent->mbRoadRuledByAI)
     {
         lMessage.Construct("RRFailTimeAI");
-        leNameParamType = CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID;
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1,
+                          lpEvent->macCurrentRulerName);
     }
     else
     {
         lMessage.Construct("RRFailTime");
-        leNameParamType = CgsGui::E_HUDMESSAGEPARAMTYPES_STRING;
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
+                          lpEvent->macCurrentRulerName);
     }
-    lMessage.AddParam(leNameParamType, 1, lpEvent->macCurrentRulerName);
     lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadNumber);
     TriggerMessage(&lMessage);
 }

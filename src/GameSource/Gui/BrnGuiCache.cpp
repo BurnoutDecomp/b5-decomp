@@ -4129,7 +4129,7 @@ namespace BrnGui
         // BitArray<256u>); ARTIST expands them in place (the SWAR popcount at 0x82506998..), and has no null
         // return for the event or the landmark and no trigger-data guard.
         s32 liSetBit;
-        s32 liCurrentIndex;
+        s32 liCurrentIndex = liIndexIn;
         const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpEventWithUniqueFinish;
         const BrnTrigger::Landmark* lpLandmark;
 
@@ -4143,7 +4143,7 @@ namespace BrnGui
                    "liSetBit != CgsContainers::BitArray<KI_MAX_FINISH_POINTS>"
                    "::KI_INVALID_BITINDEX", CGS_ARTIST_FILE, 3699);                                   // cpp:3699
 
-        for (liCurrentIndex = liIndexIn; liCurrentIndex > 0; --liCurrentIndex)
+        for (; liCurrentIndex > 0; --liCurrentIndex)
         {
             liSetBit = mEventsWithUniqueFinishPoints.GetNextNonZeroBit(liSetBit);
             CGS_ASSERT_AT(liSetBit != CgsContainers::BitArray<256>::KI_INVALID_BITINDEX,
