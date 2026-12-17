@@ -423,8 +423,26 @@ namespace BrnGameState
         void UnlockUpcomingRoadSigns() { mbLockRightSign = false; mbLockLeftSign = false; }
         BrnStreetData::RoadIndex GetCurrentPlayerRoadIndex();            // :456
         ::CgsID GetForwardPlayerRoadId();                                // :459
-        ::CgsID GetLeftPlayerRoadId();                                   // :462
-        ::CgsID GetRightPlayerRoadId();                                  // :465
+        // :462 / :465. Header-inline (DWARF: no locals; GameStateDebugComponent::DrawUpcomingRoads inlines both, ARTIST has no
+        // out-of-line copy): an invalid-index test against KI_INVALID_ROAD_INDEX (0x820A766C at 0x8236C9D0 / 0x8236CA50),
+        // 0 for an invalid index (`li r4,0` 0x8236C9DC), else mpStreetData->GetRoad(index)->GetId() (0x8236C9E4..0x8236C9F4):
+        // ResourcePtr::operator-> (0x82324E60), StreetData::GetRoad, Road::GetId, as DWARF's call list (no GetStreetData call).
+        ::CgsID GetLeftPlayerRoadId()                                    // :462
+        {
+            if ( mLeftRoadIndex == BrnStreetData::KI_INVALID_ROAD_INDEX )
+            {
+                return 0;
+            }
+            return mpStreetData->GetRoad( mLeftRoadIndex )->GetId();
+        }
+        ::CgsID GetRightPlayerRoadId()                                   // :465
+        {
+            if ( mRightRoadIndex == BrnStreetData::KI_INVALID_ROAD_INDEX )
+            {
+                return 0;
+            }
+            return mpStreetData->GetRoad( mRightRoadIndex )->GetId();
+        }
         const CgsResource::ResourceHandle* GetDistrictMapResourceHandle() const;   // :468
 
         // @ 0x8233F350 / 0x8233F230 / 0x8233F2C0. Tally the player's ruled roads and

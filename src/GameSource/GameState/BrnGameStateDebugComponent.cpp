@@ -297,40 +297,24 @@ namespace
         // 0xFF14B414 stored to 0x82FAE270) and passes 370.0f (0x820298E0) / 870.0f (0x8202E80C) as x, 70.0f (0x820051BC)
         // as y and 30.0f (0x82029F30) as the size.
         static const rw::RGBA KU_INFO_TEXT_COLOUR(20, 180, 20, 255);
-        const f32 KF_TEXT_SIZE = 30.0f;
+        // DWARF says only const; static follows the colour above and LegacySrc's function-scope constants. ARTIST loads the
+        // unity's shared 30.0f literal (0x82029F30) at 0x8236CA0C / 0x8236CA80.
+        static const f32 KF_TEXT_SIZE = 30.0f;
         f32 lfTextXPos = 370.0f;
         f32 lfTextYPos = 70.0f;      // 70.0f @0x820051BC (ARTIST 0x8236C9C4)
         Vector2 lTextPos;
         int32_t liRoadNameIndex;
 
-        // StreetManager::GetLeftPlayerRoadId is header-inline on the console (no out-of-line copy in ARTIST) and only
-        // declared here: its body, an invalid-index test against KI_INVALID_ROAD_INDEX (0x820A766C), GetRoad(i)->GetId(),
-        // is written out (0x8236C9D0..0x8236C9F4).
-        {
-            StreetManager* lpStreetManager = mpGameStateModule->GetStreetManager();
-            const BrnStreetData::RoadIndex liRoadIndex = lpStreetManager->mLeftRoadIndex;
-            CgsID lRoadId = 0;
-            if (liRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX)
-            {
-                lRoadId = lpStreetManager->GetStreetData()->GetRoad(liRoadIndex)->GetId();
-            }
-            lTextPos.Set(lfTextXPos, lfTextYPos);
-            liRoadNameIndex = FindRoadNameIndexFromId(lRoadId);
-        }
+        // StreetManager::GetLeftPlayerRoadId / GetRightPlayerRoadId are header-inline (BrnGameStateStreetManager.h:462 / :465),
+        // inlined here at 0x8236C9D0..0x8236C9F4 / 0x8236CA50..0x8236CA78; the module's StreetManager is re-read per block
+        // (`lwz r9,0xC(r28)` at 0x8236C998 / 0x8236CA34).
+        lTextPos.Set(lfTextXPos, lfTextYPos);
+        liRoadNameIndex = FindRoadNameIndexFromId(mpGameStateModule->GetStreetManager()->GetLeftPlayerRoadId());
         lpDisplay->DrawText(KAA_DEBUG_ROAD_NAMES[liRoadNameIndex], lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
 
         lfTextXPos = 870.0f;   // 870.0f @0x8202E80C (ARTIST 0x8236CA40)
-        {
-            StreetManager* lpStreetManager = mpGameStateModule->GetStreetManager();
-            const BrnStreetData::RoadIndex liRoadIndex = lpStreetManager->mRightRoadIndex;
-            CgsID lRoadId = 0;
-            if (liRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX)
-            {
-                lRoadId = lpStreetManager->GetStreetData()->GetRoad(liRoadIndex)->GetId();
-            }
-            lTextPos.Set(lfTextXPos, lfTextYPos);
-            liRoadNameIndex = FindRoadNameIndexFromId(lRoadId);
-        }
+        lTextPos.Set(lfTextXPos, lfTextYPos);
+        liRoadNameIndex = FindRoadNameIndexFromId(mpGameStateModule->GetStreetManager()->GetRightPlayerRoadId());
         lpDisplay->DrawText(KAA_DEBUG_ROAD_NAMES[liRoadNameIndex], lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
     }
 

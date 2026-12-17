@@ -56,18 +56,8 @@ namespace BrnGameState
 
             for (s32 liRegionIndex = 0; liRegionIndex < liRegionCount; ++liRegionIndex)
             {
-                if (liRegionIndex >= mpTriggerData->GetRegionCount())
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "liRegionIndex < miRegionCount",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                        624));
-                    CgsDev::Assert::EndAssert();
-                }
-
                 const BrnTrigger::TriggerRegion* lpRegion =
-                    mpTriggerData->GetRegionUnchecked(liRegionIndex);
+                    mpTriggerData->GetRegion(liRegionIndex);
                 const BrnTrigger::BoxRegion* lpBox = lpRegion->GetBoxRegion();
                 const BrnTrigger::TriggerRegion::Type leRegionType = lpRegion->GetType();
                 const rw::math::vpu::Vector3 lPosition = lpBox->GetPosition();
@@ -299,18 +289,8 @@ namespace BrnGameState
             const s32 liRegionCount = mpTriggerData->GetRegionCount();
             for (s32 liRegionIndex = 0; liRegionIndex < liRegionCount; ++liRegionIndex)
             {
-                if (liRegionIndex >= mpTriggerData->GetRegionCount())
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "liRegionIndex < miRegionCount",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                        624));
-                    CgsDev::Assert::EndAssert();
-                }
-
                 const BrnTrigger::TriggerRegion* lpRegion =
-                    mpTriggerData->GetRegionUnchecked(liRegionIndex);
+                    mpTriggerData->GetRegion(liRegionIndex);
                 const BrnTrigger::BoxRegion* lpBox = lpRegion->GetBoxRegion();
                 if (!(DistanceSquared(lpBox->GetPosition(), lpRender->GetCameraPosition()) < lfClipDistanceSquared))
                     continue;

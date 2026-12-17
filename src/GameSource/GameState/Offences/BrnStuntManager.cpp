@@ -525,17 +525,9 @@ void StuntManager::OnPropHit(uint16_t luZoneId, uint16_t luPropId, Vector3 lPosi
             break;
 
         const u16 luTriggerIndex = mpTriggerQueryManager->GetActiveTrigger(liTriggerIndex);
-        const BrnTrigger::TriggerData* lpTriggerData = mpTriggerQueryManager->GetTriggerData();
-
-        if (luTriggerIndex >= lpTriggerData->GetRegionCount())
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("liRegionIndex < miRegionCount",
-                                       CGS_ASSERT_LOCATION("..\\..\\..\\SharedClasses\\Trigger/BrnTriggerData.h", 624));
-            CgsDev::Assert::EndAssert();
-        }
-
-        const BrnTrigger::TriggerRegion* lpTriggerRegion = lpTriggerData->GetRegion(luTriggerIndex);
+        // DWARF :505. GetRegion is header-inline (BrnTriggerData.h:195 / assert :624): ARTIST inlines it with its single
+        // assert at 0x8236EEE4..0x8236EF08 (GetTriggerData then GetRegion, no TriggerData local in DWARF).
+        const BrnTrigger::TriggerRegion* lpTriggerRegion = mpTriggerQueryManager->GetTriggerData()->GetRegion(luTriggerIndex);
 
         // Only generic regions are smashable.
         if (lpTriggerRegion->GetType() != BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
@@ -566,43 +558,46 @@ void StuntManager::OnPropHit(uint16_t luZoneId, uint16_t luPropId, Vector3 lPosi
         if (!lbIsSmashable)
             continue;
 
-        const BrnTrigger::BoxRegion* lpBoxRegion = lpGenericRegion->GetBoxRegion();
-
-        // Broadphase: 3D squared distance from the prop to the region box CENTRE vs a squared radius of
-        // (0.5 * the LARGEST box dimension). The X360 builds the centre (x,y,z), subtracts the prop pos,
-        // sums the squares over all three lanes (vmsum3fp128), and compares against (0.5*maxDim)^2.
-        // ARTIST 0x8236EF60..0x8236EFD8: vsubfp(position, prop), vmsum3fp, fsel Max(dimX, Max(dimY, dimZ)) * 0.5f,
-        // squared, then vcmpgtfp(radiusSq, distSq) (DWARF :517 lfRadius; call list operator-, MagnitudeSquared, Max, Max, operator<).
-        const f32 lfRadius = rw::math::fpu::Max(lpBoxRegion->GetDimensionX(),
-                                                rw::math::fpu::Max(lpBoxRegion->GetDimensionY(), lpBoxRegion->GetDimensionZ())) * 0.5f;   // 0.5f @0x82001DA0 (ARTIST 0x8236EE5C)
-        if (!(rw::math::vpu::MagnitudeSquared(lpBoxRegion->GetPosition() - lPosition) < lfRadius * lfRadius))
-            continue;
-
-        // Narrowphase: exact point-in-box test against the region's full box transform.
-        // FLAG: BrnMath::IsPointInsideBox + BoxRegion::ComputeTransform are foreign TUs; the X360
-        // passes the prop position + the region half-extents (dimensions) as the two SIMD args.
-        if (BrnMath::IsPointInsideBox(lpBoxRegion->ComputeTransform(), lPosition, lpBoxRegion->GetDimensions()))
+        // DWARF :512 names the BoxRegion `lpTriggerRegion` too: it shadows the TriggerRegion above in its own block.
         {
-            muLastZoneId = luZoneId;   // +1540
-            muLastPropId = luPropId;   // +1542
+            const BrnTrigger::BoxRegion* lpTriggerRegion = lpGenericRegion->GetBoxRegion();
 
-            // ARTIST 0x8236F024..0x8236F04C: a jump element is latched only while no jump is active (+0x614); every
-            // other type latches the stunt/smash element. The smash and billboard arms above are the only ones that
-            // assign leStuntElementType, so only the else arm is reachable for a smashable region.
-            if (leStuntElementType == E_STUNT_ELEMENT_TYPE_JUMP)
+            // Broadphase: 3D squared distance from the prop to the region box CENTRE vs a squared radius of
+            // (0.5 * the LARGEST box dimension). The X360 builds the centre (x,y,z), subtracts the prop pos,
+            // sums the squares over all three lanes (vmsum3fp128), and compares against (0.5*maxDim)^2.
+            // ARTIST 0x8236EF60..0x8236EFD8: vsubfp(position, prop), vmsum3fp, fsel Max(dimX, Max(dimY, dimZ)) * 0.5f,
+            // squared, then vcmpgtfp(radiusSq, distSq) (DWARF :517 lfRadius; call list operator-, MagnitudeSquared, Max, Max, operator<).
+            const f32 lfRadius = rw::math::fpu::Max(lpTriggerRegion->GetDimensionX(),
+                                                    rw::math::fpu::Max(lpTriggerRegion->GetDimensionY(), lpTriggerRegion->GetDimensionZ())) * 0.5f;   // 0.5f @0x82001DA0 (ARTIST 0x8236EE5C)
+            if (!(rw::math::vpu::MagnitudeSquared(lpTriggerRegion->GetPosition() - lPosition) < lfRadius * lfRadius))
+                continue;
+
+            // Narrowphase: exact point-in-box test against the region's full box transform.
+            // FLAG: BrnMath::IsPointInsideBox + BoxRegion::ComputeTransform are foreign TUs; the X360
+            // passes the prop position + the region half-extents (dimensions) as the two SIMD args.
+            if (BrnMath::IsPointInsideBox(lpTriggerRegion->ComputeTransform(), lPosition, lpTriggerRegion->GetDimensions()))
             {
-                if (!mbJumpActive)
+                muLastZoneId = luZoneId;   // +1540
+                muLastPropId = luPropId;   // +1542
+
+                // ARTIST 0x8236F024..0x8236F04C: a jump element is latched only while no jump is active (+0x614); every
+                // other type latches the stunt/smash element. The smash and billboard arms above are the only ones that
+                // assign leStuntElementType, so only the else arm is reachable for a smashable region.
+                if (leStuntElementType == E_STUNT_ELEMENT_TYPE_JUMP)
                 {
-                    mpLastJumpElement = lpGenericRegion;           // +1544
+                    if (!mbJumpActive)
+                    {
+                        mpLastJumpElement = lpGenericRegion;           // +1544
+                    }
                 }
+                else
+                {
+                    // ARTIST stores the type only in this arm (stw r26,0x600 @0x8236F04C); the jump arm leaves it.
+                    mpLastStuntOrSmashElement = lpGenericRegion;       // +1532
+                    meLastStuntElementType = leStuntElementType;       // +1536
+                }
+                break;
             }
-            else
-            {
-                // ARTIST stores the type only in this arm (stw r26,0x600 @0x8236F04C); the jump arm leaves it.
-                mpLastStuntOrSmashElement = lpGenericRegion;       // +1532
-                meLastStuntElementType = leStuntElementType;       // +1536
-            }
-            break;
         }
     }
 

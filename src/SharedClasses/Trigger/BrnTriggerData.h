@@ -83,13 +83,8 @@ struct TriggerData
     // --- Region table accessors owned by the BrnTriggerData TU -------------------------------
     int GetRegionCount() const { return miRegionCount; }
 
-    // X360 0x8230E490. The liRegionIndex'th entry of the region table. Body in the BrnTriggerData TU.
+    // X360 0x8230E490. The liRegionIndex'th entry of the region table. Header-inline (defined below).
     const TriggerRegion* GetRegion(int liRegionIndex) const;
-
-    // Inlined region-table read used by TriggerQueryManagerDebugComponent::RenderWorld. That
-    // caller owns the original `liRegionIndex < miRegionCount` assertion and its source location
-    // (BrnTriggerData.h:624), so this named read deliberately performs no second range assertion.
-    const TriggerRegion* GetRegionUnchecked(int liIndex) const { return mppRegions[liIndex]; }
 
     // X360 0x8231B648. Maps a region-table index back to its owning Landmark (asserts the type).
     const Landmark* GetLandmarkFromRegionIndex(int liRegionIndex) const;
@@ -251,6 +246,16 @@ inline const Landmark* TriggerData::GetLandmark(int liIndex) const
     CGS_ASSERT_AT(liIndex < miLandmarkCount, "liLandmarkIndex < miLandmarkCount",
                   CGS_TRIGGER_DATA_ARTIST_FILE, 390);
     return &mpLandmarks[liIndex];
+}
+
+// BrnTriggerData.h:624 (DWARF :195 declares it; the unity CUs define it with no locals, so it is header-inline). ARTIST
+// inlines it with this single assert in StuntManager::OnPropHit (0x8236EF00..0x8236EF08) and keeps one out-of-line copy
+// at 0x8230E490.
+inline const TriggerRegion* TriggerData::GetRegion(int liRegionIndex) const
+{
+    CGS_ASSERT_AT(liRegionIndex < miRegionCount, "liRegionIndex < miRegionCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 624);
+    return mppRegions[liRegionIndex];
 }
 #undef CGS_TRIGGER_DATA_ARTIST_FILE
 
