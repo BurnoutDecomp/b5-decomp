@@ -582,8 +582,28 @@ namespace BrnPhysics
                                              BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue,
                                              f32 lfTimeStep)
     {
-        (void)lpGameEventQueue;
-        if (lpRaceCarPhysics->IsCrashing())
+        if (!lpRaceCarPhysics->IsCrashing())
+        {
+            mfTimeDriftingLastFrame = 0.0f;   // 0x82613844 (stfs of flt_82001CC0 = 0.0f)
+            // 0x82613848..0x82613864: lvx128 +0x1010, vspltw lane 2 (GetTimeDrifting), vmaxfp against vspltisw 0.
+            if (vpu::Max(lpRaceCarPhysics->GetTimeDrifting(), vpu::GetVecFloat_Zero()) > 0.0f)
+            {
+                mbWasDriftingLastFrame = true;
+                muStuntActionInProgress |= (E_STUNT_ACTION_IN_PROGRESS_DRIFT | E_STUNT_ACTION_IN_PROGRESS_DRIFT_DISTANCE);   // 0x18
+                // +0xB4, then +0x1BC, then +0x194 (the store order of 0x826138E0..0x826138E8)
+                mfCompletedDriftTime = mfInProgressDriftTime = mfTimeDriftingLastFrame =
+                    vpu::Max(lpRaceCarPhysics->GetTimeDrifting(), vpu::GetVecFloat_Zero());
+                mfCompletedDriftDistance += lpRaceCarPhysics->GetSpeed() * lfTimeStep;   // +0x198 (0x82613900 vmulfp, 0x8261390C fadds)
+                mfInProgressDriftDistance = mfCompletedDriftDistance;  // +0x1C0 mirrors +0x198
+            }
+            else if (mbWasDriftingLastFrame)
+            {
+                // drift ENDED cleanly this frame -> flag DRIFT + DRIFT_DISTANCE complete.
+                mbWasDriftingLastFrame = false;
+                muStuntActionComplete |= (E_STUNT_ACTION_COMPLETE_DRIFT | E_STUNT_ACTION_COMPLETE_DRIFT_DISTANCE);   // 0x60
+            }
+        }
+        else
         {
             // crashing aborts a live drift (mark FAILED_DRIFT).
             if (mbWasDriftingLastFrame)
@@ -591,35 +611,6 @@ namespace BrnPhysics
                 mbWasDriftingLastFrame = false;
                 muStuntActionComplete |= E_STUNT_ACTION_COMPLETE_FAILED_DRIFT;   // 0x80
             }
-            return;
-        }
-
-        // DecFIGS names +0x1010 lane 2 GetTimeDrifting; Breaker splats that lane and
-        // clamps it to >= 0 (vmaxfp). This is a genuine VecFloat accessor, not an xyz vector.
-        const f32 lfDriftZSpeedRaw = lpRaceCarPhysics->GetTimeDrifting().GetFloat();
-        const f32 lfDriftZSpeed = (lfDriftZSpeedRaw > 0.0f) ? lfDriftZSpeedRaw : 0.0f;
-        mfTimeDriftingLastFrame = 0.0f;
-
-        if (lfDriftZSpeed > 0.0f)
-        {
-            // DRIFTING. The time members (+0xB4/+0x194/+0x1BC) all receive GetTimeDrifting.
-            // The distance increment is GetSpeed() (MPH converted to m/s) times this frame's
-            // timestep; Breaker @0x826138EC..0x82613904 performs both multiplies as scalar splats.
-            // (+0x198) and mirrors into mfInProgressDriftDistance (+0x1C0).
-            mbWasDriftingLastFrame = true;
-            muStuntActionInProgress |= (E_STUNT_ACTION_IN_PROGRESS_DRIFT | E_STUNT_ACTION_IN_PROGRESS_DRIFT_DISTANCE);   // 0x18
-            mfTimeDriftingLastFrame = lfDriftZSpeed;   // +0xB4  (asm stfs v24[0] @0xB4)
-            mfInProgressDriftTime   = lfDriftZSpeed;   // +0x1BC (asm stfs v24[0] @0x1BC)
-            mfCompletedDriftTime    = lfDriftZSpeed;   // +0x194 (asm stfs v24[0] @0x194)
-            const f32 lfDistInc = lpRaceCarPhysics->GetSpeed().GetFloat() * lfTimeStep;
-            mfCompletedDriftDistance += lfDistInc;                 // +0x198 accumulator
-            mfInProgressDriftDistance = mfCompletedDriftDistance;  // +0x1C0 mirrors +0x198
-        }
-        else if (mbWasDriftingLastFrame)
-        {
-            // drift ENDED cleanly this frame -> flag DRIFT + DRIFT_DISTANCE complete.
-            mbWasDriftingLastFrame = false;
-            muStuntActionComplete |= (E_STUNT_ACTION_COMPLETE_DRIFT | E_STUNT_ACTION_COMPLETE_DRIFT_DISTANCE);   // 0x60
         }
     }
 

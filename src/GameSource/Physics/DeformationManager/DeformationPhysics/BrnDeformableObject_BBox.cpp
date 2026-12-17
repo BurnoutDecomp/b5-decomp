@@ -134,8 +134,8 @@ namespace Deformation
 	void DeformableObject::GetBoundingBox(CgsGeometric::Box* lpBoxOut)
     {
         Matrix44Affine lTransform = mVehicleBody.GetVehiclePhysics()->GetTransform();
-        lTransform.wAxis.mV = __vaddfp(lTransform.wAxis.mV, mpDeformationSpec->mCurrentCOMOffset.mV);
-        lpBoxOut->Set(lTransform, mpDeformationSpec->mHandlingBodyDimensions, VecFloat(XMVectorZero()));
+        lTransform.wAxis += mpDeformationSpec->mCurrentCOMOffset;   // 0x825E8688 vaddfp row3 + COM offset (spec+0x660)
+        lpBoxOut->Set(lTransform, mpDeformationSpec->mHandlingBodyDimensions, VecFloat(0.0f));   // 0x825E8668..0x825E867C: stfs 0.0f (flt_82001CC0), lvlx, vspltw 0
     }
 
 

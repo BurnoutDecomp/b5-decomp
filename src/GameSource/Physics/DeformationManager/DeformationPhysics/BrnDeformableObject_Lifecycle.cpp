@@ -104,7 +104,7 @@ namespace Deformation
     // `vrefp` + two Newton-Raphson steps over unk_82FB9770 (0.2), i.e. 1/0.2 = 5.0. A static-init
     // scan that only recognises the splat idiom cannot resolve it, which is why it stayed flagged.
     static const Vector3 KVF_INITIAL_DAMAGE_BBOX_SCALE(__vcfsx(__vspltisw(5), 0)); // unk_82FB9B80 = 1/unk_82FB9770
-    static const f32     KF_EXTREME_CRASH_SPEED_MARGIN = 5.0f;                        // unk_82FB9AB0 @82C5D8B8 <- flt_8200426C; PS3 KVF_SPEED_BELOW_MAX_FOR_EXTREME_DEFORMATION
+    static const VecFloat KVF_SPEED_BELOW_MAX_FOR_EXTREME_DEFORMATION(5.0f);                        // unk_82FB9AB0 @82C5D8B8 <- 0x8200426C (flt_8200426C = 5.0f); PS3 KVF_SPEED_BELOW_MAX_FOR_EXTREME_DEFORMATION
 
     // ⭐ RECOVERED 2026-08-14 (deformation-mount wave): the three compression/scratch ratio vectors
     // GetInitialCompressionScalesAndLimits selects between (PS3 names them verbatim:
@@ -1350,57 +1350,50 @@ namespace Deformation
     //   not absorb, the rigid body keeps. The old banner also misread +4308 as an "in a damaging
     //   crash" flag -- VehiclePhysics_layout_check.cpp pins 0x10D4 to mPreviousControls.meDriverType,
     //   and +1808 (0x710) is mbCrashing. The margin was already recovered as
-    //   KF_EXTREME_CRASH_SPEED_MARGIN (5.0, dyn-init @82C5D8B8); the PS3 twin confirms its role.
+    //   KVF_SPEED_BELOW_MAX_FOR_EXTREME_DEFORMATION (5.0, dyn-init @82C5D8B8); the PS3 twin confirms its role.
     // =================================================================================================
     void DeformableObject::UpdateAbsorptionSet(s32 liGameMode)
     {
         const BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();   // lwz 0x194C
 
-        if (lpVehicle->GetPreviousControls()->GetType() != BrnPhysics::Vehicle::E_DRIVER_TYPE_PLAYER)   // lwz 0x10D4 ; bne
+        // Player-driven car first (0x825DF9AC bne -> the AI arm at 0x825DFA44).
+        if (lpVehicle->GetPreviousControls()->GetType() == BrnPhysics::Vehicle::E_DRIVER_TYPE_PLAYER)   // lwz 0x10D4
+        {
+            // The post-reset cooldown (INVINCIBLE) holds until its timer runs out.
+            if (meAbsorptionSet == E_ABSORPTIONSET_INVINCIBLE)   // lwz 0x675C ; cmpwi 4
+            {
+                if (mfNoDamageTimer < 0.0f)                      // lfs 0x671C ; fcmpu vs flt_82001CC0 (0.0) ; bge
+                    meAbsorptionSet = E_ABSORPTIONSET_NORMAL;    // +26460 = 0
+            }
+            // Crashing player: the EXTREME profile when the crash began within the margin of the car's
+            // top speed (lane 0 of +0xEF0 against lane 2 of mpAttribs+0x70, less unk_82FB9AB0).
+            // DWARF BrnDeformableObject.cpp:285 calls VehiclePhysics::GetMaxNonBoostSpeedMPH() (VehiclePhysics.h:689, lane z
+            // of mpAttribs+0x70) and GetSpeedMPHOnLastCrash() (:681, lane x of +0xEF0), VecFloat operator- and operator>.
+            else if (lpVehicle->IsCrashing() &&                  // lbz 0x710 ; beq
+                     lpVehicle->mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetX() >
+                     VecFloat(lpVehicle->GetAttribs()->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetZ())
+                         - KVF_SPEED_BELOW_MAX_FOR_EXTREME_DEFORMATION)
+                meAbsorptionSet = E_ABSORPTIONSET_PLAYER_EXTREME_CRASH;   // +26460 = 2
+            else
+                meAbsorptionSet = E_ABSORPTIONSET_NORMAL;                 // +26460 = 0
+        }
+        else
         {
             // 0x825DFA44: only a crashing RACE CAR gets a crash profile; anything else is NORMAL.
             if (GetHandlingBodyIdHighByte() != 1u || !lpVehicle->IsCrashing())   // HIBYTE(+26384) ; lbz 0x710
             {
                 meAbsorptionSet = E_ABSORPTIONSET_NORMAL;   // +26460 = 0
-                return;
             }
-            if (liGameMode == -1)   // cmpwi r4, -1 == E_MODE_NONE: a rival shut down in free burn
+            else if (liGameMode != -1)   // cmpwi r4, -1 ; beq (0x825DFA68) == E_MODE_NONE: a rival shut down in free burn
+            {
+                meAbsorptionSet = E_ABSORPTIONSET_AI_CRASHING;   // +26460 = 1
+            }
+            else
             {
                 meAbsorptionSet           = E_ABSORPTIONSET_SHUTDOWN;   // +26460 = 3
                 mi8NumPartsToForceHinging = 10;                         // +26417 = 10
             }
-            else
-            {
-                meAbsorptionSet = E_ABSORPTIONSET_AI_CRASHING;   // +26460 = 1
-            }
-            return;
         }
-
-        // Player-driven car. The post-reset cooldown (INVINCIBLE) holds until its timer runs out.
-        if (meAbsorptionSet == E_ABSORPTIONSET_INVINCIBLE)   // lwz 0x675C ; cmpwi 4
-        {
-            if (mfNoDamageTimer >= 0.0f)                     // lfs 0x671C ; fcmpu vs flt_82001CC0 (0.0)
-                return;
-            meAbsorptionSet = E_ABSORPTIONSET_NORMAL;        // +26460 = 0
-            return;
-        }
-
-        if (!lpVehicle->IsCrashing())                        // lbz 0x710 ; beq
-        {
-            meAbsorptionSet = E_ABSORPTIONSET_NORMAL;        // +26460 = 0
-            return;
-        }
-
-        // Crashing player: the EXTREME profile when the crash began within the margin of the car's
-        // top speed (lane 0 of +0xEF0 against lane 2 of mpAttribs+0x70, less unk_82FB9AB0).
-        const f32 lfSpeedOnLastCrashMPH =
-            lpVehicle->mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.x;
-        const f32 lfMaxSpeed =
-            lpVehicle->GetAttribs()->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.z;
-        if (lfSpeedOnLastCrashMPH > lfMaxSpeed - KF_EXTREME_CRASH_SPEED_MARGIN)   // vsubfp ; vcmpgtfp.
-            meAbsorptionSet = E_ABSORPTIONSET_PLAYER_EXTREME_CRASH;   // +26460 = 2
-        else
-            meAbsorptionSet = E_ABSORPTIONSET_NORMAL;                 // +26460 = 0
     }
     // ==============================================================================================
     // ConstructUpdatePerformanceMonitors @0x825B99A0, ConstructUpdateIKAndLocatorsPerformanceMonitors

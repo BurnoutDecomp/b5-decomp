@@ -207,17 +207,22 @@ namespace Deformation
     // 6-case jump table: the even (POS_*) cases read the min corner (this+0), the odd (NEG_*) cases read
     // the max corner (this+16); the lane (x/y/z) follows the axis pair. The default returns zero.
     // =============================================================================================
+    // ARTIST copies the corner through the stack first (0x825DEC88..0x825DEC94: lvx128 this+0 / this+0x10, stvx128,
+    // lfs of the lane), i.e. the by-value Vector3 AxisAlignedBox::GetMin() / GetMax() (DWARF CgsAxisAlignedBox.h:52/:55,
+    // CgsGeometric::AxisAlignedBox) that DeformationAxisAlignedBox inherits; the copy is spelt Vector3(mMin) / Vector3(mMax)
+    // while this struct still declares its own mMin / mMax (header lead: derive from CgsGeometric::AxisAlignedBox).
+    // The default is GetVecFloat_Zero() through VecFloat::operator float (0x825DED0C vspltisw 0; stvx128; lfs).
     f32 DeformationAxisAlignedBox::GetExtent(ENextSensorDirection leAxis) const
     {
         switch ( leAxis )
         {
-            case E_NSD_POS_XAXIS: return mMin.mV.x;
-            case E_NSD_NEG_XAXIS: return mMax.mV.x;
-            case E_NSD_POS_YAXIS: return mMin.mV.y;
-            case E_NSD_NEG_YAXIS: return mMax.mV.y;
-            case E_NSD_POS_ZAXIS: return mMin.mV.z;
-            case E_NSD_NEG_ZAXIS: return mMax.mV.z;
-            default:              return 0.0f;
+            case E_NSD_POS_XAXIS: return Vector3(mMin).GetX().GetFloat();
+            case E_NSD_NEG_XAXIS: return Vector3(mMax).GetX().GetFloat();
+            case E_NSD_POS_YAXIS: return Vector3(mMin).GetY().GetFloat();
+            case E_NSD_NEG_YAXIS: return Vector3(mMax).GetY().GetFloat();
+            case E_NSD_POS_ZAXIS: return Vector3(mMin).GetZ().GetFloat();
+            case E_NSD_NEG_ZAXIS: return Vector3(mMax).GetZ().GetFloat();
+            default:              return rw::math::vpu::GetVecFloat_Zero();
         }
     }
 

@@ -108,12 +108,9 @@ namespace Deformation
         // compare is against a SQUARED displacement, exactly as the block comment claims.
         // ⚠️ The zeros were the opposite of inert: a strict-greater compare against 0 fired on ANY
         // positive displacement, so glass went straight to cracked/smashed on the first contact.
-        static const Vector4 KVF_GLASS_SMASH_THRESHOLD(0.00250000018f, 0.00250000018f, 0.00250000018f, 0.00250000018f); // unk_82FB9BC0 = unk_82FB9650^2
-        static const Vector4 KVF_GLASS_CRACK_THRESHOLD(1.00000011e-06f, 1.00000011e-06f, 1.00000011e-06f, 1.00000011e-06f); // unk_82FB9AD0 = unk_82FB9DF0^2
+        static const VecFloat KVF_GLASS_SMASH_THRESHOLD(0.00250000018f); // 0x82FB9BC0 (unk_82FB9BC0, init 0x82C5DA38) = (flt_82FB9650 = 0.05f)^2
+        static const VecFloat KVF_GLASS_CRACK_THRESHOLD(1.00000011e-06f); // 0x82FB9AD0 (unk_82FB9AD0, init 0x82C5DA80) = (flt_82FB9DF0 = 0.001f)^2
 #define CGS_ARTIST_BRNDEFORMATIONOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"
-        // The asm-visible displacement pre-scale: vspltisw v0,2 ; vcfsx v0,v0,0 -> 2.0 ; the
-        // threshold vec4 is then vmulfp128'd by (2.0 * 2.0) == 4.0 before the compare.
-        static const f32 KF_GLASS_DISPLACEMENT_SCALE = 4.0f;   // asm-visible (= 2.0 * 2.0)
 #define CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPart.h"
         // ⭐ THE REMAP IS TRANSCRIBED (2026-09-06). It was carried as an honest zero for two waves
         // because the CODE, not the numbers, was missing. Decoded operand by operand out of
@@ -260,93 +257,58 @@ namespace Deformation
     // ASM CONTROL FLOW (faithful): the asm first tests the SMASH band (if state==2 it skips straight
     // to the cracked-band test via LABEL_23). The structure below preserves that exact branch order.
     // ===========================================================================================
-    bool DeformableObject::UpdateGlassSmashedState(s32 liPaneIndex, VecFloat /*lvfTimeStep*/)
+    bool DeformableObject::UpdateGlassSmashedState(s32 liGlassPaneState, VecFloat lvfThresholdMultiplier)
     {
-        // v5 = GetGlassPaneSpec(paneIndex) (the empty-named RECOVERED StreamedDeformationSpec callee).
-        const GlassPaneSpec* lpPaneSpec = mpDeformationSpec->GetGlassPaneSpec(liPaneIndex);
+        // DWARF BrnDeformableObject.cpp:2915 / :2917 / :2918: lpGlassSpec, lfAverageDeformationSquared (VecFloat, seeded
+        // with GetVecFloat_Zero) and liCornerLoop. The threshold multiplier is the parameter UpdateGlass passes in v1
+        // (kept in v127 across the body, 0x825B9DD8 vmr128 v127,v1; applied by the vmulfp128 at 0x825B9F78 / 0x825B9FB8).
+        const GlassPaneSpec* lpGlassSpec = mpDeformationSpec->GetGlassPaneSpec(liGlassPaneState);
 
-        // The threshold vec4s are pre-scaled by the asm-visible 4.0 (vspltisw 2 -> vcfsx -> 2.0;
-        // vmulfp128 v127,v0,v0 -> 4.0). Lane 0 is the live compare lane.
-        const f32 lfSmashThreshold = KVF_GLASS_SMASH_THRESHOLD.mV.v[0] * KF_GLASS_DISPLACEMENT_SCALE;
-        const f32 lfCrackThreshold = KVF_GLASS_CRACK_THRESHOLD.mV.v[0] * KF_GLASS_DISPLACEMENT_SCALE;
+        const char* lpcPaneSpec    = reinterpret_cast<const char*>(lpGlassSpec);   // GlassPaneSpec is still opaque in BrnStreamedDeformationSpec.h: ARTIST reads spec+0x50 (lhz, 0x825B9DF8) and spec+0x58 (lbz, 0x825B9DE8)
 
-        const char* lpcPaneSpec    = reinterpret_cast<const char*>(lpPaneSpec);
-
-        // Accumulate the four control points' squared rest-to-live displacement (vaddfp of the four
-        // vmsum3fp128 dots).
-        f32 lfDisplacementSumSq = 0.0f;
-        for (s32 liPoint = 0; liPoint < 4; ++liPoint)
+        // Accumulate the four control points' squared rest-to-live displacement (vsubfp + vmsum3fp128 + vaddfp).
+        VecFloat lfAverageDeformationSquared = vpu::GetVecFloat_Zero();
+        for (s32 liCornerLoop = 0; liCornerLoop < 4; ++liCornerLoop)
         {
-            // maiPointIndex[liPoint] (s16) + mabSkinToControlPoint[liPoint] (bool).
-            const s16 li16PointIndex = *reinterpret_cast<const s16*>(
-                lpcPaneSpec + KU_GLASS_POINT_INDEX_0 + 2 * liPoint);
-            const u8 lu8SkinFlag = *reinterpret_cast<const u8*>(
-                lpcPaneSpec + KU_GLASS_SKIN_FLAG_0 + liPoint);
-
-            // Live world position + its rest/control position, selected by the skin flag.
-            // ⭐⭐ BY NAME as of 2026-09-06 (glass wave) -- SEE THE X64-WIDENING BANNER AT
-            // KU_TAG_POINT_ARRAY_OFFSET. This was `this + 15120 + 32*index` / `this + 19232 +
-            // 48*index`: CONSOLE seats and CONSOLE strides applied to a WIDENED host object, so
-            // neither the base nor the stride landed on a point. The tag-point read then took
-            // *(element+16) -- a field of whatever member actually sits at +15120 -- as a
-            // TagPointSpec pointer and dereferenced it. Same defect class, same file, as the
-            // `*(this + 6476)` vehicle read fixed in the deform-land wave 12 lines below.
-            Vector3 lLivePosition;
-            Vector3 lRestPosition;
-            if (lu8SkinFlag)
+            // mabSkinToControlPoint[liCornerLoop] (bool, spec+0x58) is tested before maiPointIndex[liCornerLoop] (s16, spec+0x50) is
+            // widened (0x825B9DE8 lbz ; 0x825B9DF4 cmplwi ; 0x825B9DF8 lhz ; extsh).
+            // The skin flag selects the point table (0x825B9E00: beq -> maDrivenPoints; else maTagPoints, stride 32 at
+            // this+0x3b10 / stride 48 at this+0x4b20). Both offsets are live position minus rest position.
+            if (*reinterpret_cast<const u8*>(lpcPaneSpec + KU_GLASS_SKIN_FLAG_0 + liCornerLoop))
             {
-                // Skinned: the TagPoint table. element = maTagPoints[index]; live = element.mPos
-                // (element +0); rest = *(element.mpSpec + 32) == TagPointSpec::GetInitialPosition.
-                const TagPoint& lrTagPoint = maTagPoints[li16PointIndex];
-                lLivePosition = lrTagPoint.GetPosition();
-                lRestPosition = lrTagPoint.GetInitialPosition();
+                lfAverageDeformationSquared += vpu::MagnitudeSquared(
+                    maTagPoints[*reinterpret_cast<const s16*>(lpcPaneSpec + KU_GLASS_POINT_INDEX_0 + 2 * liCornerLoop)]   /* 0x825B9DF8 lhz spec+0x50+2i */.GetOffsetFromInitialPosition());
             }
             else
             {
-                // Driven: the IKDrivenPoint table. element = maDrivenPoints[index]; live = element +0;
-                // rest = *(*(element + 32)) -- console +0x20 is mpSpec and its leading vector is
-                // IKDrivenPointSpec::mInitialPos (asm: _R10 = *(_R11+32); lvx128 v12, r0, r10).
-                const IKDrivenPoint& lrDrivenPoint = maDrivenPoints[li16PointIndex];
-                lLivePosition = lrDrivenPoint.GetPosition();
-                lRestPosition = lrDrivenPoint.GetOriginalPosition();
+                lfAverageDeformationSquared += vpu::MagnitudeSquared(
+                    maDrivenPoints[*reinterpret_cast<const s16*>(lpcPaneSpec + KU_GLASS_POINT_INDEX_0 + 2 * liCornerLoop)]   /* 0x825B9E48 lhz spec+0x50+2i */.GetOffsetFromInitialPosition());
             }
-
-            // (live - rest), squared magnitude (vsubfp then vmsum3fp128), summed.
-            const Vector3 lDisplacement = vpu::Subtract(lLivePosition, lRestPosition);
-            lfDisplacementSumSq += vpu::MagnitudeSquared(lDisplacement);
         }
 
         // v25 = current pane state.
-        EGlassState& lreState = maGlassPaneStates[liPaneIndex];
-        bool lbChanged;
+        EGlassState& lreState = maGlassPaneStates[liGlassPaneState];
 
         // The asm tests the SMASH band first ONLY when not already smashed (state != 2). When
         // state == 2 it jumps past the smash test (LABEL_23) into the crack test.
         if (lreState != E_GLASS_STATE_SMASHED &&
-            lfDisplacementSumSq > lfSmashThreshold)   // vcmpgtfp. v0 > threshold (smash band)
+            lfAverageDeformationSquared > KVF_GLASS_SMASH_THRESHOLD * lvfThresholdMultiplier)   // vcmpgtfp. (smash band)
         {
-            lreState  = E_GLASS_STATE_SMASHED;
-            lbChanged = true;
-        }
-        else
-        {
-            // LABEL_23: the crack-band test. If the pane is intact (state == 0) and over the crack
-            // band -> CRACKED. Otherwise the result is "did the pane reach the CRACKED state" (the
-            // asm's `result = (v25 == 1)` at LABEL_19) -- i.e. a pane already CRACKED reports no
-            // change here (it changed on a previous frame), a SMASHED/INTACT pane reports false.
-            if (lreState == E_GLASS_STATE_INTACT &&
-                lfDisplacementSumSq > lfCrackThreshold)   // vcmpgtfp. v0 > threshold (crack band)
-            {
-                lreState  = E_GLASS_STATE_CRACKED;
-                lbChanged = true;
-            }
-            else
-            {
-                lbChanged = (lreState == E_GLASS_STATE_CRACKED);
-            }
+            lreState = E_GLASS_STATE_SMASHED;
+            return true;
         }
 
-        return lbChanged;
+        // LABEL_23: the crack-band test. If the pane is intact (state == 0) and over the crack
+        // band -> CRACKED. Otherwise the result is "did the pane reach the CRACKED state" (the
+        // asm's `result = (v25 == 1)` at LABEL_19) -- i.e. a pane already CRACKED reports no
+        // change here (it changed on a previous frame), a SMASHED/INTACT pane reports false.
+        if (lreState == E_GLASS_STATE_INTACT &&
+            lfAverageDeformationSquared > KVF_GLASS_CRACK_THRESHOLD * lvfThresholdMultiplier)   // vcmpgtfp. (crack band)
+        {
+            lreState = E_GLASS_STATE_CRACKED;
+            return true;
+        }
+        return lreState == E_GLASS_STATE_CRACKED;
     }
 
     // ===========================================================================================
@@ -529,18 +491,19 @@ namespace Deformation
     void DeformableObject::UpdateGlass(f32 lfTimeStep, DeformationOutputInterface* lpOut,
                                        DeformationOutputInterfaceForEntityModules* lpOutEM)
     {
-        // miNumGlassPanes lives at spec +32; the asm reads *(*(this+6368)+32). BY NAME as of
-        // 2026-09-06 -- the record's members are public (it IS the on-disc image) and the header
-        // static_asserts miNumGlassPanes @ +32, so the two spellings are the same read.
-        const s32 liNumPanes = mpDeformationSpec->miNumGlassPanes;
+        // DWARF BrnDeformableObject.cpp:2977/:2978/:2985: locals lbSendUpdate, lvfThresholdMultiplierSq (= GetVecFloat_Two() *
+        // GetVecFloat_Two(), 0x82626670..0x82626698: vspltisw 2 / vcfsx 0 -> 2.0, vmulfp128 -> v127) and liGlassLoop.
+        bool lbSendUpdate;
+        VecFloat lvfThresholdMultiplierSq = rw::math::vpu::GetVecFloat_Two() * rw::math::vpu::GetVecFloat_Two();
 
-        for (s32 liPane = 0; liPane < liNumPanes; ++liPane)
+        // The bound is re-read every iteration through StreamedDeformationSpec::GetNumGlassPanes() (DWARF h:186, uint8_t):
+        // lwz 0x18E0(this) ; lwz 0x20(spec) ; clrlwi 24 at 0x82626688..0x82626690 and 0x826266D0..0x826266E0.
+        for (s32 liGlassLoop = 0; liGlassLoop < static_cast<u8>(mpDeformationSpec->miNumGlassPanes); ++liGlassLoop)
         {
-            // The 4.0 pre-scale (asm v127) is passed as the time-step-position vfloat arg.
-            const VecFloat lvfScale(KF_GLASS_DISPLACEMENT_SCALE);
-            if (UpdateGlassSmashedState(liPane, lvfScale))
+            lbSendUpdate = UpdateGlassSmashedState(liGlassLoop, lvfThresholdMultiplierSq);
+            if (lbSendUpdate)
             {
-                SendGlassUpdateEvents(liPane, lpOut, lpOutEM);
+                SendGlassUpdateEvents(liGlassLoop, lpOut, lpOutEM);
             }
         }
 
@@ -548,7 +511,7 @@ namespace Deformation
         // onto mbDontPlayGlassPaneEffects (no separately-named DWARF member for this byte).
         mbDontPlayGlassPaneEffects = false;
 
-        (void)lfTimeStep;   // the asm consumes lfTimeStep only as the SIMD-scale seed, folded above.
+        (void)lfTimeStep;   // unused: the asm never reads it (DWARF :2975 keeps it as a parameter).
     }
 
     // ===========================================================================================

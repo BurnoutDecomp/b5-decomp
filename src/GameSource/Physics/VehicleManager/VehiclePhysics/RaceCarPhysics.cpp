@@ -774,21 +774,24 @@ namespace Vehicle
     //     0x825FFB90      maWheels[leWheel].mRoadContact.mbIsOnGround (+0x158 rel this) = 1
     //   i.e. after the beached/launch window, a merely CLOSE wheel is promoted to grounded.
     // ---------------------------------------------------------------------------------------
+    // DWARF RaceCarPhysics.cpp:361 `const VecFloat KVF_BEACHED_TIME_TO_FORCE_TRACTION`: the file-scope splat the
+    // console fills at startup (static-init @0x82C5D030, global unk_82FB9180 <- flt_82001DA0 = 0.5f).
+    const VecFloat KVF_BEACHED_TIME_TO_FORCE_TRACTION(0.5f);
+
     void RaceCarPhysics::AddTractionPoint(EVehicleDrivenWheel leWheel, Vector3 lvPosition,
                                           Vector3 lvNormal, u32 lu32CollisionTag)
     {
-        static const f32 KF_TRACTION_PUSH_THRESHOLD = 0.5f;   // unk_82FB9180 (attested)
-
         SimpleVehiclePhysics::AddTractionPoint(leWheel, lvPosition, lvNormal, lu32CollisionTag);
 
-        // asm: lfs f0, 0x1408(r31) ; vcmpgefp. against the 0.5 splat.
-        if (mfBeachedTime >= KF_TRACTION_PUSH_THRESHOLD)
+        // DWARF calls: operator>= (const float& against the VecFloat: 0x825FFB0C..0x825FFB50, stfs + three zero words,
+        // lvx128, vspltw, vcmpgefp.), Wheel::GetRoadContact (by value: the 48-byte ld/std copy at 0x825FFB5C..0x825FFB7C,
+        // read at +0x2A = mbIsCloseToGround, 0x825FFB80), Wheel::SetIsOnGround (stb 1, 0x158 rel this, 0x825FFB90).
+        if (mfBeachedTime >= KVF_BEACHED_TIME_TO_FORCE_TRACTION)
         {
-            // the 6x8-byte stack snapshot reads RoadContact::mbIsCloseToGround (+0x2A of the
-            // copied record) and promotes the on-ground flag.
-            Wheel& lrWheel = maWheels[leWheel];
-            if (lrWheel.mRoadContact.mbIsCloseToGround)
-                lrWheel.mRoadContact.mbIsOnGround = true;   // stb 1, 0x158(r8)
+            // Wheel::GetRoadContact() returns the RoadContact by value in the DWARF; Wheel.h still returns a const
+            // reference (header lead), so the by-value copy is spelt out.
+            if (Wheel::RoadContact(maWheels[leWheel].GetRoadContact()).mbIsCloseToGround)
+                maWheels[leWheel].mRoadContact.mbIsOnGround = true;   // Wheel::SetIsOnGround(true)
         }
     }
 
