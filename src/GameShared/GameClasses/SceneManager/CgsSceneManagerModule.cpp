@@ -2946,7 +2946,8 @@ namespace CgsSceneManager
         // The PS3 line table puts both the world result's null test (0xC9A9E4) and the scene result's (0xC9ABA0) on :1259, the
         // empty answer on :1263 and lbTakeWorldResult's declaration on :1268 in the else; ARTIST's w == NULL branch (0x828D3BF8)
         // reaches the scene test (0x828D3CA0) and a w == NULL / scene != NULL arrival is the zero that flows into the world test
-        // (0x828D3D0C), which is this shape: 89.6 here against 80.5 for the scene test alone, 71..82 for the other orders tried.
+        // (0x828D3D0C: `mr r11, r17 ; b 0x828D3C38`). That arm is the `? false :` of lbTakeWorldResult's initialiser below: the raw
+        // compare bit then feeds the bool without the 0/1 renormalisation an `&&` adds (ARTIST 0x828D3C34..0x828D3C38).
         if (lpWorldTestResult == 0 && lpSceneTestResult == 0)                                        // :1259
         {
             // The empty answer: zero position and normal, invalid ids, line parameter 0.0f (ARTIST 0x82001CC0), no tags, no hit.
@@ -2956,8 +2957,8 @@ namespace CgsSceneManager
         }
         else
         {
-            const bool lbTakeWorldResult =
-                lpWorldTestResult != 0 && lpWorldTestResult->mParam < lpSceneTestResult->mfLineParam;     // :1268 / :1279
+            const bool lbTakeWorldResult = lpWorldTestResult == 0 ? false
+                : lpWorldTestResult->mParam < lpSceneTestResult->mfLineParam;     // :1268 / :1279
             if (lbTakeWorldResult)                                                                   // :1283
             {
                 VolumeInstanceId lVolID = K_INVALID_VOLUME_INSTANCE_ID;                              // :1285 (qword_82F33F70)

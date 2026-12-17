@@ -47,7 +47,7 @@ namespace CgsSceneManager
             lBoxMinCorner.Set(lpMinInterval->mfXInterval, lpMinInterval->mfYMinInterval, lpMinInterval->mfZMinInterval);
 
             if (!(rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lBoxMinCorner) <
-                  rw::math::vpu::VecFloat(mfDrawDistance * mfDrawDistance)))
+                  (mfDrawDistance * mfDrawDistance)))   // operator<(VecFloat, const float&): stfs + zero words + lvx/vspltw, ARTIST 0x828AC33C..0x828AC35C
                 continue;
 
             const s32 liObjectIndex = lpMinInterval->mu16ObjectIndex;   // DWARF :105

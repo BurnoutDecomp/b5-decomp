@@ -252,25 +252,24 @@ namespace CgsSceneManager
     // @ X360 0x828C2B80. Both radii come from the packed 16-byte sphere lanes in each used slot.
     // The target explicitly passes 0xFFFF0000 and 0xFF00FF00; the RGBA constructor's packed
     // representation preserves those exact words.
-    void SceneManagerDebugComponent::DrawCachedObjectSpheres(CgsDev::Debug3DImmediateRender* lpRender)
+    void SceneManagerDebugComponent::DrawCachedObjectSpheres(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        const TriangleCacheManager& lrCache = mpSceneManagerModule->mTriangleCacheManager;
-        const rw::RGBA lCachedSphereColour(0x00u, 0x00u, 0xFFu, 0xFFu); // r5 = 0xFFFF0000
-        const rw::RGBA lInnerSphereColour(0x00u, 0xFFu, 0x00u, 0xFFu); // r5 = 0xFF00FF00
+        const TriangleCacheManager* lpTriCacheManager = &mpSceneManagerModule->mTriangleCacheManager;   // :432
+        s32 liUsedSlot;                                                                                   // :435
+        CacheSlot* lpCacheSlot;                                                                           // :442
 
-        for (s32 liSlot = 0; liSlot < static_cast<s32>(KU_MAX_CACHED_OBJECTS); ++liSlot)
+        for (liUsedSlot = lpTriCacheManager->mUsedCacheSlots.GetFirstNonZeroBit();
+             liUsedSlot >= 0;
+             liUsedSlot = lpTriCacheManager->mUsedCacheSlots.GetNextNonZeroBit(liUsedSlot))
         {
-            if (!lrCache.mUsedCacheSlots.IsBitSet(static_cast<u32>(liSlot)))
-                continue;
-
-            const CacheSlot& lrSlot = lrCache.mpaCachedObjectSlots[liSlot];
-            const CgsGeometric::Sphere& lrCachedSphere = lrSlot.mLastCachedSphere;
-            const Vector3 lvCachedCentre(lrCachedSphere.mData.mV);
-            lpRender->DrawHollowSphere(lvCachedCentre, lrCachedSphere.mData.mV.v[3], lCachedSphereColour);
-
-            const Vector3Plus& lrInnerSphere = lrSlot.mInnerSpherePositionAndRadius;
-            const Vector3 lvInnerCentre(lrInnerSphere.mV);
-            lpRender->DrawHollowSphere(lvInnerCentre, lrInnerSphere.mV.v[3], lInnerSphereColour);
+            lpCacheSlot = &lpTriCacheManager->mpaCachedObjectSlots[liUsedSlot];
+            // colours: 0xFFFF0000 (0x828C2C58 r5 from lis r14,-1) and 0xFF00FF00 (0x828C2C84/0x828C2C94 lis -0x100, ori 0xFF00)
+            lpDisplay->DrawHollowSphere(lpCacheSlot->mLastCachedSphere.GetPosition(),
+                                        lpCacheSlot->mLastCachedSphere.GetRadius(),
+                                        rw::RGBA(0x00u, 0x00u, 0xFFu, 0xFFu));
+            lpDisplay->DrawHollowSphere(Vector3(lpCacheSlot->mInnerSpherePositionAndRadius.mV),
+                                        lpCacheSlot->mInnerSpherePositionAndRadius.GetPlus(),
+                                        rw::RGBA(0x00u, 0xFFu, 0x00u, 0xFFu));
         }
     }
 

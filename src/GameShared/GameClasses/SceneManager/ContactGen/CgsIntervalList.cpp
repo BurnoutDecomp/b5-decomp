@@ -99,9 +99,8 @@ namespace CgsSceneManager
         mpaIntervals[luNewObjectMin] = lrMin;
         mpaIntervals[luNewObjectMax] = lrMax;
 
-        ObjectToIntervalMap& lrMap = mpaObjectToIntervalMap[luObjectIndex];
-        lrMap.SetIntervalIndex(KI_MIN_INDEX, static_cast<u16>(luNewObjectMin));
-        lrMap.SetIntervalIndex(KI_MAX_INDEX, static_cast<u16>(luNewObjectMax));
+        mpaObjectToIntervalMap[luObjectIndex].SetIntervalIndex(KI_MIN_INDEX, static_cast<u16>(luNewObjectMin));
+        mpaObjectToIntervalMap[luObjectIndex].SetIntervalIndex(KI_MAX_INDEX, static_cast<u16>(luNewObjectMax));
     }
 
     // CgsIntervalList.cpp:240 @ 0x828AB088
