@@ -261,36 +261,6 @@ namespace BrnGui
         return NULL;
     }
 
-    // The three-step lookup the console inlines at StartHook (:596), EventUpdate's 496 arm
-    // (:313) and the background pair (:392 / :443): by GUID, then by name, then the "2dflash"
-    // fallback with a filtered log line. The background pair has NO fallback -- a miss there
-    // is the assert -- so it passes a null fallback caller and asserts itself.
-    const PFXHook* EffectsArbitrator::ResolveHook(u32 luGuid, const char* lpcName, const char* lpcCaller)
-    {
-        const PFXHook* lpHook = GetHookFromGUID(luGuid);
-        if (lpHook != 0)
-        {
-            return lpHook;
-        }
-        lpHook = GetHookFromName(lpcName);
-        if (lpHook != 0)
-        {
-            return lpHook;
-        }
-        if (lpcCaller == 0)
-        {
-            return 0;
-        }
-        lpHook = GetHookFromName("2dflash");
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "EffectsArbitrator::" << lpcCaller << ": Effect name: \""
-                                       << lpcName << "\" or ID \"" << luGuid << "\" not found in bundle\n";
-        }
-        CGS_ASSERT(lpHook != 0, "2dflash effect is missing!");                    // :596 / :313
-        return lpHook;
-    }
-
     // ------------------------------------------------------------------------------------
     // StartHook @0x8250B618 (BrnGuiEffectsArbitrator.cpp:592)
     // ------------------------------------------------------------------------------------
@@ -587,12 +557,12 @@ namespace BrnGui
         const CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue = lpGuiInputBuffer->GetGuiEvents();
         CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue != NULL", CGS_ARTIST_FILE, 265);                      // :265
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liId = lpEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId = lpEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
         {
-            switch (liId)
+            switch (liEventId)
             {
             case 64:
                 // GuiEventCache: the GuiCache pointer, latched once.
@@ -609,18 +579,37 @@ namespace BrnGui
             case 496:
             {
                 CGS_ASSERT_AT(lpEvent != 0, "lpGuiPFXHookEvent != NULL", CGS_ARTIST_FILE, 297);              // :297
-                const GuiPFXHookStopEvent* lpStop = static_cast<const GuiPFXHookStopEvent*>(lpEvent);
-                const PFXHook* lpHook = ResolveHook(lpStop->muGuid, lpStop->macName, "EventUpdate");
-                if (lpHook != 0)
+                // DWARF cpp:296 lpGuiPFXHookEvent / :298 lpHook. ARTIST 0x8251272C..0x82512810: id lookup, name
+                // lookup, "2dflash" fallback with the filtered log line and the streamed line-313 assert, inline.
+                const GuiPFXHookStopEvent* lpGuiPFXHookEvent = static_cast<const GuiPFXHookStopEvent*>(lpEvent);
+                const PFXHook* lpHook = GetHookFromGUID(lpGuiPFXHookEvent->muGuid);
+                if (lpHook == 0)
                 {
-                    if (!lpHook->IsMenu())
+                    lpHook = GetHookFromName(lpGuiPFXHookEvent->macName);
+                    if (lpHook == 0)
                     {
-                        StopHook(lpHook);
+                        lpHook = GetHookFromName("2dflash");
+                        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                        {
+                            *CgsDev::Log::gpDebugPrint << "EffectsArbitrator::EventUpdate: Effect name: \""
+                                                       << lpGuiPFXHookEvent->macName << "\" or ID \""
+                                                       << lpGuiPFXHookEvent->muGuid << "\" not found in bundle\n";
+                        }
+                        CGS_ASSERT_STREAM_AT(lpHook != 0, "2dflash effect is missing!", CGS_ARTIST_FILE, 313);   // :313
                     }
+                }
+                // ARTIST 0x82512810..0x8251283C: a menu hook runs StopMenuHook here and falls into the shared
+                // StopMenuHook of case 497 (0x82512824); any other hook is StopHook then StopMenuHook.
+                if (lpHook->IsMenu())
+                {
                     StopMenuHook();
                 }
-                break;
+                else
+                {
+                    StopHook(lpHook);
+                }
             }
+            // fall through: both arms end in the case 497 StopMenuHook (ARTIST 0x82512824, the 497 dispatch target).
             case 497:
                 StopMenuHook();
                 break;
@@ -634,24 +623,25 @@ namespace BrnGui
                 break;
             case 500:
             {
-                GuiPFXHookEnumeration lEnumeration;
-                lEnumeration.miHookNameCount = -1;
+                // DWARF cpp:351 lPFXEnumeration / :357 liIndex. ARTIST 0x82512904..0x82512970 calls
+                // ResourcePtr<PFXHookBundle>::operator-> for every use (no cached bundle pointer).
+                GuiPFXHookEnumeration lPFXEnumeration;
+                lPFXEnumeration.miHookNameCount = -1;
                 if (mpHookInfo != CgsResource::NULLResourcePtr)
                 {
-                    const PFXHookBundle* lpBundle = mpHookInfo.operator->();
-                    lEnumeration.miHookNameCount = lpBundle->miHookCount;
-                    for (s32 liHook = 0; liHook < lpBundle->miHookCount && liHook < 100; ++liHook)
+                    lPFXEnumeration.miHookNameCount = mpHookInfo->miHookCount;
+                    for (s32 liIndex = 0; liIndex < mpHookInfo->miHookCount && liIndex < 100; ++liIndex)
                     {
-                        lEnumeration.mapHookNames[liHook] = lpBundle->mpaHooks[liHook]->macName;
+                        lPFXEnumeration.mapHookNames[liIndex] = mpHookInfo->mpaHooks[liIndex]->macName;
                     }
                 }
-                lpGuiOutputBuffer->AddGuiOutEvent(lEnumeration);   // AddGuiOutEvent<GuiPFXHookEnumeration>
+                lpGuiOutputBuffer->AddGuiOutEvent(lPFXEnumeration);   // AddGuiOutEvent<GuiPFXHookEnumeration>
                 break;
             }
             default:
                 break;
             }
-            liId = lpEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = lpEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         if (mpGuiCache != 0 && (leUpdateSet & 8) != 0)

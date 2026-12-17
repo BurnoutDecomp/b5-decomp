@@ -46,6 +46,7 @@
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include <cstring>
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"                   // CgsCore::StrCpy (header-inline)
 #include "GameSource/Gui/BrnGuiCache.h"                                  // BrnGui::GuiCache (event 64 connect)
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"              // CgsGui::GuiEventTimeInfo (event 26)
 #include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"                   // GuiEATraxNewTrackEvent (event 502)
@@ -183,256 +184,250 @@ namespace BrnGui
     {
     }
 
-    // ARTIST82509B40..CC0: assert on overflow, then copy through NUL.
-    static void CopyClassicalTextId(char* lpDestination, const char* lpSource)
-    {
-        const u32 luLength = static_cast<u32>(std::strlen(lpSource));
-        CGS_ASSERT_STREAM_AT(luLength < 48,
-            "String " << lpSource << " is too long. Buffer size = " << 48 << ", string length = " << luLength << "\n", "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 65);
-        while ((*lpDestination++ = *lpSource++) != '\0') {}
-    }
-
-    // @0x82509338 -- per-frame event pump for the always-available overlays.
+    // @0x82509338 -- per-frame event pump for the always-available overlays. DWARF cpp:364 lpEvent /
+    // :365 liEventSize / :366 liEventType; ARTIST has no separate per-event function: the switch is inline.
     void AlwaysAvailableComponentsManager::Update()
     {
         // The console gates the whole pump on the flapt being bound (this+65988): with no
         // clips bound there is nothing to drive.
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventType = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         if (!mbFlaptPrepared)
             return;
-        for (;
-             lpEvent != 0;
-             liId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        while (lpEvent != 0)
         {
-            ProcessIncomingEvent(lpEvent, liId);
-        }
-    }
-
-    void AlwaysAvailableComponentsManager::ProcessIncomingEvent(
-        const CgsModule::Event* lpEvent, s32 liId)
-    {
-        switch (liId)
-        {
-        case 64:   // connect: latch the GuiCache (the far members the in-game cases read)
-            if (!mpGuiCache)
+            switch (liEventType)
             {
-                GuiCache* lpCache = static_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                CGS_ASSERT(lpCache != 0, "Invalid cache in AlwaysAvailableComponentsManager::Update");
-                mpGuiCache = lpCache;
-            }
-            break;
-
-        case 26:   // per-frame time-step: stamp the timed (in-game) overlays
-            // ⭐ RESTORED 2026-09-16. The old FLAG said GuiEventTimeInfo::GetTime()
-            // "is not committed to the link". Its body was in the tree all along
-            // (CgsGuiEventTypeDefs.cpp:14) -- the TU simply was not MOUNTED, so the
-            // flag was stale rather than true. Mounted, and the console's two stamps
-            // restored. Without them mfCurrentGameTime_Seconds never advances, so the
-            // EATrax chyron's anim-out timer can never expire and the overlay could
-            // never hide itself even once something showed it.
-            //   82509840  stbx r10, r28, 0x101B9   ; mbGameLoadStateCompleted = true
-            //   82509844  bl 0x8240E328            ; GuiEventTimeInfo::GetTime
-            //   82509848  add r3, r28, r27         ; r27 == 0x10020, the EATrax chyron
-            //   8250984C  bl 0x82415C18            ; EATraxInGameComponent::SetTime
-            //   82509854  bl 0x8240E328            ; GetTime again (the console re-reads)
-            //   82509858  add r3, r28, r31         ; r31 == 0x10060, the achievement popup
-            //   8250985C  bl 0x82415D60            ; AchievementPopupComponent::SetTime
-            mbGameLoadStateCompleted = true;
-            {
-                // GuiEventTimeInfo is a PLAIN 8-byte payload, not GuiEvent<N>-derived,
-                // so the queue pointer IS the record -- the console passes r25 straight
-                // to GetTime. Same reinterpret the tree already uses at
-                // BrnGuiModule.cpp:1936 and BrnOnlineScoreboards_wI_06.cpp:328.
-                const CgsGui::GuiEventTimeInfo* lpTimeInfo =
-                    reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
-                // The console calls GetTime once per consumer (826E: two separate bl's);
-                // it is a pure accessor, so the two reads are the same value.
-                mEATraxInGameComponent.SetTime(
-                    static_cast<f32>(lpTimeInfo->GetTime()));
-                mAchievementPopupComponent.SetTime(
-                    static_cast<f32>(lpTimeInfo->GetTime()));
-            }
-            break;
-
-        case 44:   // buddy notification cleared
-            mbShowNewsNotification = false;
-            break;
-
-        case 72:   // external resource dependencies loaded
-            mbExternalResourcesDependenciesLoaded = true;
-            break;
-
-        case 355:  // autosave icon: show (payload==1) / hide the top-left save spinner
-            if (*reinterpret_cast<const u8*>(lpEvent) == 1)
-                mSaveIconComponent.ShowSaveIcon();
-            else
-                mSaveIconComponent.HideSaveIcon();
-            break;
-
-        case 392:  // showtime banner: show / hide
-            if (*reinterpret_cast<const u8*>(lpEvent) == 1)
-                mShowtimeMessageComponent.Show();
-            else
-                mShowtimeMessageComponent.Hide(true);
-            break;
-
-        case 191:  // showtime hide (immediate) when the payload flag is clear
-            if (*reinterpret_cast<const u8*>(lpEvent) == 0)
-                mShowtimeMessageComponent.Hide(true);
-            break;
-
-        case 9:    // fall-through hide: only once fully prepared
-        case 516:
-            if (mePrepareStage == E_PREPARE_DONE)
-                mShowtimeMessageComponent.Hide(true);
-            break;
-
-        case 586:  // new achievement unlocked
-            mAchievementPopupComponent.DisplayNewAchievementNotification(
-                reinterpret_cast<const AchievementPopupComponent::AchievementsBitArray*>(lpEvent));
-            break;
-
-        // ⭐ RESTORED 2026-09-16 -- the EATrax "now playing" chyron. The old FLAG said
-        // BrnSound::Module::Io::EaTraxHelper had "no committed type home"; that was true
-        // when it was written and is not any more (the EA Trax wave gave it a home at
-        // BrnPreUpdateSharedIo.h:80, with all three getters bodied and the TU mounted).
-        // The stale flag was the only thing keeping the chyron off the screen.
-        //
-        // Console @0x82509908 (the 0x1F6 arm of the id dispatch at 0x82509884):
-        //   82509910  bl 0x826B0420   ; EaTraxHelper::GetAlbumName (event->miSong)
-        //   82509920  bl 0x826B0380   ; EaTraxHelper::GetSongName
-        //   82509930  bl 0x826B03D0   ; EaTraxHelper::GetArtistName
-        //   82509934  lbzx r11, r28, r23   ; r23 == 0x101BA, mbContainerMovieClipPlaying
-        //   82509940  beq  -> 0x82509958   ; ...the chyron only shows while it is set
-        //   82509944  li r7, 0             ; lbLocalised = false (raw metadata strings)
-        //   82509950  add r3, r28, r27     ; r27 == 0x10020, mEATraxInGameComponent
-        //   82509954  bl 0x82439F08        ; DisplayNewTrackNotification(artist,song,album)
-        // Argument order is settled by the register assignment: r4 artist, r5 song,
-        // r6 album -- note the GETTERS are called album/song/artist, the reverse.
-        // The producer is already in the tree: MusicEffect posts this record as event
-        // 502, 24 bytes, with miSong at +0x10 and the set flag at +0x14
-        // (BrnMusicEffect.cpp:699-713), and 502 is already in this manager's
-        // RegisterForEvents list above.
-        case 502:
-        {
-            const GuiEATraxNewTrackEvent* lpNewTrack =
-                reinterpret_cast<const GuiEATraxNewTrackEvent*>(lpEvent);
-            const BrnSound::Module::Io::EaTraxHelper lHelper;   // stateless (static key)
-            const char* lpcAlbum  = lHelper.GetAlbumName(lpNewTrack->miSongIndex);
-            const char* lpcSong   = lHelper.GetSongName(lpNewTrack->miSongIndex);
-            const char* lpcArtist = lHelper.GetArtistName(lpNewTrack->miSongIndex);
-            if (mbContainerMovieClipPlaying)
-                mEATraxInGameComponent.DisplayNewTrackNotification(
-                    lpcArtist, lpcSong, lpcAlbum, false);
-
-            // [DIAG] NOT IN THE X360 BINARY (BRN_MUSIC_DIAG=1). The producer's own
-            // witness only proves the event was POSTED; this one proves it arrived,
-            // survived the sound->GUI append, and that the chyron was actually asked to
-            // draw with real metadata. Rare by construction (one per track change).
-
-            // 82509958..82509960 -- an AUDITION stops here; only a real track change
-            // persists to the profile.
-            if (lpNewTrack->mbPreview != 0)
+            case 72:   // external resource dependencies loaded
+                mbExternalResourcesDependenciesLoaded = true;
                 break;
 
-            // 8250996C..825099CC -- the profile tail. This was FLAG'd too, on the same
-            // stale "OptionsDataProfile has no committed type home" claim; it has a home
-            // (BrnGuiOptionsDataProfile.h) and GetOptionsDataProfile/SetTraxRemaining are
-            // both bodied. The console reaches the profile as a GuiCache FAR member --
-            // `addi r31, r31, -0x4788` on cache+0x10000 is cache+0xB878, which is exactly
-            // where GetOptionsDataProfile() points (BrnGuiCache.h:1001/:2116).
-            CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");                       // cpp:486
-            OptionsDataProfile* lpOptionsDataProfile =
-                mpGuiCache->GetMenuOptionsData();
-            CGS_ASSERT(lpOptionsDataProfile != 0, "lpOptionsDataProfile");   // cpp:489
-            // 825099C8  stw r11, 0x7344(r31) -- the setter, inlined by the console.
-            lpOptionsDataProfile->SetLastPlayedSongIndex(lpNewTrack->miSongIndex);
-            // 825099CC  bl 0x824F0180
-            lpOptionsDataProfile->SetTraxRemaining(&lpNewTrack->mRemainingSongs);
-            break;
-        }
-
-        case 175:   // host-start notification
-            if (mbContainerMovieClipPlaying)
-                mOnlineNotificationMessageComponent.ShowMessage(
-                    gacOnlineInviteArgument820046A7,
-                    OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_HOST_START_EVENT);
-            break;
-
-        case 43:    // network-connected/news notification
-        {
-            CGS_ASSERT(lpEvent != 0, "lpConnectedEvent");
-            CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
-            const CgsGui::GuiEventNetworkConnected* lpConnectedEvent =
-                reinterpret_cast<const CgsGui::GuiEventNetworkConnected*>(lpEvent);
-            if (lpConnectedEvent->maData[1] != 0 && !mbShowNewsNotification)
-            {
-                mbShowNewsNotification = true;
-                if (mbContainerMovieClipPlaying)
-                    mOnlineNotificationMessageComponent.ShowMessage(
-                        gacOnlineInviteArgument820046A7,
-                        OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_NEW_NEWS);
-            }
-            break;
-        }
-
-        case 105:    // invite, buddy-online or online-buddy-count notification
-        {
-            const GuiEventBuddyNotification* lpBuddyNotification =
-                reinterpret_cast<const GuiEventBuddyNotification*>(lpEvent);
-            const s32 liNotification =
-                static_cast<s32>(lpBuddyNotification->meBuddyNotification);
-            if (liNotification == 0)
-            {
-                if (mbContainerMovieClipPlaying)
-                    mOnlineNotificationMessageComponent.ShowMessage(
-                        lpBuddyNotification->mBuddyName.GetPlayerName(),
-                        OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_INVITE_RECEIVED);
-            }
-            else if (static_cast<u32>(liNotification) < 3u)
-            {
-                if (mbContainerMovieClipPlaying)
+            case 64:   // connect: latch the GuiCache (the far members the in-game cases read)
+                if (!mpGuiCache)
                 {
-                    if (liNotification == 1)
-                        mOnlineNotificationMessageComponent.ShowMessage(
-                            lpBuddyNotification->mBuddyName.GetPlayerName(),
-                            OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_BUDDY_ONLINE);
-                    else
+                    // DWARF cpp:387 lpCacheEvent, the stream assert :388 (ARTIST 0x825097xx, tests the pointer it latches).
+                    const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
+                        "Invalid cache in AlwaysAvailableComponentsManager::Update", CGS_ARTIST_FILE, 388);
+                    mpGuiCache = lpCacheEvent->mpCachePointer;
+                }
+                break;
+
+            case 105:    // invite, buddy-online or online-buddy-count notification
+            {
+                const GuiEventBuddyNotification* lpBuddyNotification =
+                    reinterpret_cast<const GuiEventBuddyNotification*>(lpEvent);
+                const u32 liNotification =
+                    static_cast<u32>(lpBuddyNotification->meBuddyNotification);
+                // DWARF EBuddyNotification: 0 INVITE, 1 BUDDY_ONLINE, 2 NUM_ONLINE_BUDDIES; ARTIST 0x825096B0..0x82509778
+                // (cmplwi 1 / blt / beq, cmplwi 3 / blt) lays the arms out 2, 1, 0 behind the failure arm.
+                switch (liNotification)
+                {
+                case 2:
+                    if (mbContainerMovieClipPlaying)
                         mOnlineNotificationMessageComponent.ShowMessage(
                             lpBuddyNotification->miNumBuddies,
                             OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_NUM_BUDDIES_ONLINE);
+                    break;
+                case 1:
+                    if (mbContainerMovieClipPlaying)
+                        mOnlineNotificationMessageComponent.ShowMessage(
+                            lpBuddyNotification->mBuddyName.GetPlayerName(),
+                            OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_BUDDY_ONLINE);
+                    break;
+                case 0:
+                    if (mbContainerMovieClipPlaying)
+                        mOnlineNotificationMessageComponent.ShowMessage(
+                            lpBuddyNotification->mBuddyName.GetPlayerName(),
+                            OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_INVITE_RECEIVED);
+                    break;
+                default:
+                    CGS_FAIL_STREAM_AT("Invalid buddy notification type : " << static_cast<s32>(liNotification) << "\n", CGS_ARTIST_FILE, 426);
+                    if (mbContainerMovieClipPlaying)
+                        mOnlineNotificationMessageComponent.ShowMessage(
+                            "Invalid Buddy Name",
+                            OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_INVITE_RECEIVED);
+                    break;
                 }
+                break;
             }
-            else
+
+            case 43:    // network-connected/news notification
             {
-                CGS_FAIL_STREAM_AT("Invalid buddy notification type : " << liNotification << "\n", CGS_ARTIST_FILE, 426);
+                CGS_ASSERT_AT(lpEvent != 0, "lpConnectedEvent", CGS_ARTIST_FILE, 447);   // ARTIST 0x825097xx li r5,0x1bf
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 449);      // li r5,0x1c1
+                const CgsGui::GuiEventNetworkConnected* lpConnectedEvent =
+                    reinterpret_cast<const CgsGui::GuiEventNetworkConnected*>(lpEvent);
+                if (lpConnectedEvent->maData[1] != 0 && !mbShowNewsNotification)
+                {
+                    mbShowNewsNotification = true;
+                    if (mbContainerMovieClipPlaying)
+                        mOnlineNotificationMessageComponent.ShowMessage(
+                            gacOnlineInviteArgument820046A7,
+                            OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_NEW_NEWS);
+                }
+                break;
+            }
+
+            case 44:   // buddy notification cleared
+                mbShowNewsNotification = false;
+                break;
+
+            case 26:   // per-frame time-step: stamp the timed (in-game) overlays
+                // ⭐ RESTORED 2026-09-16. The old FLAG said GuiEventTimeInfo::GetTime()
+                // "is not committed to the link". Its body was in the tree all along
+                // (CgsGuiEventTypeDefs.cpp:14) -- the TU simply was not MOUNTED, so the
+                // flag was stale rather than true. Mounted, and the console's two stamps
+                // restored. Without them mfCurrentGameTime_Seconds never advances, so the
+                // EATrax chyron's anim-out timer can never expire and the overlay could
+                // never hide itself even once something showed it.
+                //   82509840  stbx r10, r28, 0x101B9   ; mbGameLoadStateCompleted = true
+                //   82509844  bl 0x8240E328            ; GuiEventTimeInfo::GetTime
+                //   82509848  add r3, r28, r27         ; r27 == 0x10020, the EATrax chyron
+                //   8250984C  bl 0x82415C18            ; EATraxInGameComponent::SetTime
+                //   82509854  bl 0x8240E328            ; GetTime again (the console re-reads)
+                //   82509858  add r3, r28, r31         ; r31 == 0x10060, the achievement popup
+                //   8250985C  bl 0x82415D60            ; AchievementPopupComponent::SetTime
+                mbGameLoadStateCompleted = true;
+                {
+                    // GuiEventTimeInfo is a PLAIN 8-byte payload, not GuiEvent<N>-derived,
+                    // so the queue pointer IS the record -- the console passes r25 straight
+                    // to GetTime. Same reinterpret the tree already uses at
+                    // BrnGuiModule.cpp:1936 and BrnOnlineScoreboards_wI_06.cpp:328.
+                    const CgsGui::GuiEventTimeInfo* lpTimeInfo =
+                        reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
+                    // The console calls GetTime once per consumer (826E: two separate bl's);
+                    // it is a pure accessor, so the two reads are the same value.
+                    mEATraxInGameComponent.SetTime(
+                        static_cast<f32>(lpTimeInfo->GetTime()));
+                    mAchievementPopupComponent.SetTime(
+                        static_cast<f32>(lpTimeInfo->GetTime()));
+                }
+                break;
+
+            case 175:   // host-start notification
                 if (mbContainerMovieClipPlaying)
                     mOnlineNotificationMessageComponent.ShowMessage(
-                        "Invalid Buddy Name",
-                        OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_INVITE_RECEIVED);
+                        gacOnlineInviteArgument820046A7,
+                        OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_HOST_START_EVENT);
+                break;
+
+            case 392:  // showtime banner: show / hide
+                if (*reinterpret_cast<const u8*>(lpEvent) == 1)
+                    mShowtimeMessageComponent.Show();
+                else
+                    mShowtimeMessageComponent.Hide(true);
+                break;
+
+            case 355:  // autosave icon: show (payload==1) / hide the top-left save spinner
+                if (*reinterpret_cast<const u8*>(lpEvent) == 1)
+                    mSaveIconComponent.ShowSaveIcon();
+                else
+                    mSaveIconComponent.HideSaveIcon();
+                break;
+
+            case 191:  // showtime hide (immediate) when the payload flag is clear
+            {
+                // DWARF cpp:614 lpActivateCrashNav (GuiEvent<191>): ARTIST 0x825098EC reads the payload WORD (lwz / cmpwi 0).
+                const GuiEventActivateCrashNav* lpActivateCrashNav = reinterpret_cast<const GuiEventActivateCrashNav*>(lpEvent);
+                if (lpActivateCrashNav->muActivate == 0)
+                    mShowtimeMessageComponent.Hide(true);
+                break;
             }
-            break;
-        }
 
-        case 503:
-        {
-            const GuiClassicalChyronEvent* lpClassical = reinterpret_cast<const GuiClassicalChyronEvent*>(lpEvent);
-            CopyClassicalTextId(macComposerTextId, lpClassical->macComposerTextId);
-            CopyClassicalTextId(macWorkTextId, lpClassical->macWorkTextId);
-            if (mbContainerMovieClipPlaying)
-                mEATraxInGameComponent.DisplayNewTrackNotification(macComposerTextId, macWorkTextId,
-                    gacOnlineInviteArgument820046A7, true);
-            CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
-            mpGuiCache->GetMenuOptionsData()->SetLastPlayedPictureParadiseMusicIndex(lpClassical->miPieceIndex);
-            break;
-        }
+            // ⭐ RESTORED 2026-09-16 -- the EATrax "now playing" chyron. The old FLAG said
+            // BrnSound::Module::Io::EaTraxHelper had "no committed type home"; that was true
+            // when it was written and is not any more (the EA Trax wave gave it a home at
+            // BrnPreUpdateSharedIo.h:80, with all three getters bodied and the TU mounted).
+            // The stale flag was the only thing keeping the chyron off the screen.
+            //
+            // Console @0x82509908 (the 0x1F6 arm of the id dispatch at 0x82509884):
+            //   82509910  bl 0x826B0420   ; EaTraxHelper::GetAlbumName (event->miSong)
+            //   82509920  bl 0x826B0380   ; EaTraxHelper::GetSongName
+            //   82509930  bl 0x826B03D0   ; EaTraxHelper::GetArtistName
+            //   82509934  lbzx r11, r28, r23   ; r23 == 0x101BA, mbContainerMovieClipPlaying
+            //   82509940  beq  -> 0x82509958   ; ...the chyron only shows while it is set
+            //   82509944  li r7, 0             ; lbLocalised = false (raw metadata strings)
+            //   82509950  add r3, r28, r27     ; r27 == 0x10020, mEATraxInGameComponent
+            //   82509954  bl 0x82439F08        ; DisplayNewTrackNotification(artist,song,album)
+            // Argument order is settled by the register assignment: r4 artist, r5 song,
+            // r6 album -- note the GETTERS are called album/song/artist, the reverse.
+            // The producer is already in the tree: MusicEffect posts this record as event
+            // 502, 24 bytes, with miSong at +0x10 and the set flag at +0x14
+            // (BrnMusicEffect.cpp:699-713), and 502 is already in this manager's
+            // RegisterForEvents list above.
+            case 502:
+            {
+                const GuiEATraxNewTrackEvent* lpNewTrack =
+                    reinterpret_cast<const GuiEATraxNewTrackEvent*>(lpEvent);
+                const BrnSound::Module::Io::EaTraxHelper lHelper;   // stateless (static key)
+                const char* lpcAlbum  = lHelper.GetAlbumName(lpNewTrack->miSongIndex);
+                const char* lpcSong   = lHelper.GetSongName(lpNewTrack->miSongIndex);
+                const char* lpcArtist = lHelper.GetArtistName(lpNewTrack->miSongIndex);
+                if (mbContainerMovieClipPlaying)
+                    mEATraxInGameComponent.DisplayNewTrackNotification(
+                        lpcArtist, lpcSong, lpcAlbum, false);
 
-        default:
-            break;
+                // [DIAG] NOT IN THE X360 BINARY (BRN_MUSIC_DIAG=1). The producer's own
+                // witness only proves the event was POSTED; this one proves it arrived,
+                // survived the sound->GUI append, and that the chyron was actually asked to
+                // draw with real metadata. Rare by construction (one per track change).
+
+                // 82509958..82509960 -- an AUDITION stops here; only a real track change
+                // persists to the profile.
+                if (lpNewTrack->mbPreview != 0)
+                    break;
+
+                // 8250996C..825099CC -- the profile tail. This was FLAG'd too, on the same
+                // stale "OptionsDataProfile has no committed type home" claim; it has a home
+                // (BrnGuiOptionsDataProfile.h) and GetOptionsDataProfile/SetTraxRemaining are
+                // both bodied. The console reaches the profile as a GuiCache FAR member --
+                // `addi r31, r31, -0x4788` on cache+0x10000 is cache+0xB878, which is exactly
+                // where GetOptionsDataProfile() points (BrnGuiCache.h:1001/:2116).
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 486);   // cpp:486 (ARTIST li r5,0x1e6)
+                OptionsDataProfile* lpOptionsDataProfile =
+                    mpGuiCache->GetMenuOptionsData();
+                CGS_ASSERT_AT(lpOptionsDataProfile != 0, "lpOptionsDataProfile", CGS_ARTIST_FILE, 489);   // cpp:489 (li r5,0x1e9)
+                // 825099C8  stw r11, 0x7344(r31) -- the setter, inlined by the console.
+                lpOptionsDataProfile->SetLastPlayedSongIndex(lpNewTrack->miSongIndex);
+                // 825099CC  bl 0x824F0180
+                lpOptionsDataProfile->SetTraxRemaining(&lpNewTrack->mRemainingSongs);
+                break;
+            }
+
+            case 586:  // new achievement unlocked
+                mAchievementPopupComponent.DisplayNewAchievementNotification(
+                    reinterpret_cast<const AchievementPopupComponent::AchievementsBitArray*>(lpEvent));
+                break;
+
+            case 9:    // fall-through hide: only once fully prepared
+            case 516:
+                if (mePrepareStage == E_PREPARE_DONE)
+                    mShowtimeMessageComponent.Hide(true);
+                break;
+
+            case 503:
+            {
+                const GuiClassicalChyronEvent* lpClassical = reinterpret_cast<const GuiClassicalChyronEvent*>(lpEvent);
+                CgsCore::StrCpy(macComposerTextId, 48, lpClassical->macComposerTextId);   // DWARF cpp:499 StrCpy x2
+                CgsCore::StrCpy(macWorkTextId, 48, lpClassical->macWorkTextId);
+                if (mbContainerMovieClipPlaying)
+                    mEATraxInGameComponent.DisplayNewTrackNotification(macComposerTextId, macWorkTextId,
+                        gacOnlineInviteArgument820046A7, true);
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 517);   // ARTIST li r5,0x205
+                mpGuiCache->GetMenuOptionsData()->SetLastPlayedPictureParadiseMusicIndex(lpClassical->miPieceIndex);
+                break;
+            }
+
+            default:
+                break;
+            }
+
+            liEventType = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
+
 
     // =======================================================================================
     // AlwaysAvailableComponentsManager::UpdateTimedComponents  -- GuiModule::Update's own

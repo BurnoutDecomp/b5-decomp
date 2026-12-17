@@ -86,8 +86,6 @@ namespace BrnGui
         void UpdateTimedComponents();
 
     private:
-        void ProcessIncomingEvent(const CgsModule::Event* lpEvent, s32 liId);
-
         // The five always-available GUI components, embedded by value. Guest offsets
         // (relative to `this`) are noted for provenance only.
         EATraxInGameComponent         mEATraxInGameComponent;          // +0x10020

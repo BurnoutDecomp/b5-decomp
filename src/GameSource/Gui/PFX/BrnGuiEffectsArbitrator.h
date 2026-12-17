@@ -102,11 +102,6 @@ namespace BrnGui
         static void Debug_StopHook(void* lpThis);                     // @0x824FB330
         static void Debug_StopBackgroundHook(void* lpThis);           // @0x824FB2C8
 
-        // The hook the console resolves an event's GUID / name / "2dflash" fallback to --
-        // the same three-step lookup StartHook, EventUpdate(496) and the background pair
-        // share (inlined at each on the console).
-        const PFXHook* ResolveHook(u32 luGuid, const char* lpcName, const char* lpcCaller);
-
         ColourCubeInfo                          maColourCubes[KU_MAX_NUM_COLOURCUBES];      // :128  +0x000
         u32                                     mauColourCubeRequestIds[KU_MAX_NUM_COLOURCUBES]; // :129  +0x0F0
         u32                                     muColourCubeCount;                          // :131  +0x108

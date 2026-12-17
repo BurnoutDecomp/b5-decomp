@@ -166,7 +166,7 @@ void OptionsDataProfile::SetTraxRemaining(const EATraxArrayType* lpTraxRemaining
 // ---------------------------------------------------------------------------
 void OptionsDataProfile::SetLastPlayedSongIndex(s32 liIndex)
 {
-    CGS_ASSERT(false == mbIsLocked, "false == mbIsLocked");
+    // ARTIST 0x825099C8 inlines this as the bare store (no mbIsLocked test precedes it).
     miLastPlayedSongIndex = liIndex;
 }
 

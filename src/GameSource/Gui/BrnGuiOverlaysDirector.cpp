@@ -34,33 +34,6 @@ namespace
 {
     // How long the entering-online splash stays up (frames).
     const s32 KI_FRAMES_TO_SHOW_ENTERING_FREEBURN = 120;
-
-    // The four entering/returning-online overlay names the director special-cases, in the
-    // order the console compares and waves them.
-    const char* const KPC_ONLINE_OVERLAYS[4] =
-    {
-        "OnHReturnOn", "OnCReturnOn", "OnHEnterOn", "OnCEnterOn"
-    };
-
-    // True when the id names one of the four online transition overlays (the console emits
-    // the four CgsIDCompress compares inline at each site).
-    bool IsOnlineTransitionOverlay(CgsID lOverlayId)
-    {
-        return lOverlayId == CgsIDCompress(KPC_ONLINE_OVERLAYS[0]) ||
-               lOverlayId == CgsIDCompress(KPC_ONLINE_OVERLAYS[1]) ||
-               lOverlayId == CgsIDCompress(KPC_ONLINE_OVERLAYS[2]) ||
-               lOverlayId == CgsIDCompress(KPC_ONLINE_OVERLAYS[3]);
-    }
-
-    // Post one 8-byte wait-finish record (188) for the named overlay.
-    void PostWaitFinish(CgsModule::VariableEventQueue<18432, 16>& lrQueue, const char* lpcOverlayName)
-    {
-        GuiOverlayWaitFinishRequest lOverlayFinishRequest;
-        lOverlayFinishRequest.Construct(lpcOverlayName);
-        lrQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
-                         lOverlayFinishRequest.GetEventType(),
-                         static_cast<s32>(sizeof(lOverlayFinishRequest)));
-    }
 }
 
 // Inlined by the console into GuiModule::Construct. The GuiCache pointer is not set here:
@@ -285,97 +258,102 @@ void GuiOverlaysDirector::HandleShowFreeBurnIntroRequest(const GuiEventNetworkSh
     }
 }
 
-// Keep overlay dispatch separate from queue traversal for the native emulator build.
-void GuiOverlaysDirector::DispatchOverlayEvent(const CgsModule::Event* lpEvent,
-                                                                   s32 liEventType)
-{
-    switch (liEventType)
-    {
-    case 64:   // the GuiCache is ready (payload = GuiCache*)
-        CGS_ASSERT(lpEvent != NULL, "lpCacheEvent");
-        mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-        break;
-
-    case 184:
-        HandleOverlayRequest(reinterpret_cast<const GuiOverlayRequest*>(lpEvent));
-        break;
-
-    case 186:
-        HandleOverlayFullInfoRequest();
-        break;
-
-    case 188:
-        HandleWaitFinishRequest(reinterpret_cast<const GuiOverlayWaitFinishRequest*>(lpEvent));
-        break;
-
-    case 189:  // the overlay state left: the record leads with the overlay id
-    {
-        const GuiOverlayHiddenNotification* lpCompleteEvent =
-            reinterpret_cast<const GuiOverlayHiddenNotification*>(lpEvent);
-        if (lpCompleteEvent->mOverlayId == mCurrentOverlay.mNameId)
-        {
-            mbInOverlay          = false;
-            mbIsWaitRequestValid = false;
-
-            if (mBufferedOverlay.mNameId != 0)
-            {
-                // Promote the buffered overlay; an online transition overlay also arms
-                // the entering-online splash countdown.
-                if (IsOnlineTransitionOverlay(mBufferedOverlay.mNameId))
-                    miFramesToShowEnteringOnline = KI_FRAMES_TO_SHOW_ENTERING_FREEBURN;
-
-                std::memcpy(&mCurrentOverlay, &mBufferedOverlay,
-                            sizeof(GuiOverlayFullInfoResponse));
-                mBufferedOverlay.mNameId = 0;
-                StartCurrentOverlay();
-            }
-        }
-        break;
-    }
-
-    case 190:
-        HandleOverlayShowingNotification(
-            reinterpret_cast<const GuiOverlayShowingNotification*>(lpEvent));
-        break;
-
-    case 279:
-        HandleShowFreeBurnIntroRequest(
-            reinterpret_cast<const GuiEventNetworkShowFreeBurnIntro*>(lpEvent));
-        break;
-
-    case 322:  // a mode stopped: drop a buffered online-transition overlay
-        if (mBufferedOverlay.mNameId != 0 &&
-            IsOnlineTransitionOverlay(mBufferedOverlay.mNameId))
-        {
-            mBufferedOverlay.mNameId = 0;
-        }
-        break;
-
-    default:
-        break;
-    }
-}
-
+// DWARF cpp:70. ARTIST 0x82520668..0x82520C3C is one function: the event switch (arms 64 / 184 / 186 / 188 / 189 /
+// 190 / 279 / 322) sits inside the queue loop, no separate dispatcher.
 void GuiOverlaysDirector::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInputBuffer)
 {
     // The whole update is gated on a bound controller.
     if (mpController == NULL)
         return;
 
-    CGS_ASSERT_AT(lpGuiInputBuffer != NULL,
-               "Input buffer is not valid. Is it definately locked for reading?", CGS_ARTIST_FILE, 82);
+    CGS_ASSERT_STREAM_AT(lpGuiInputBuffer != NULL,
+               "Input buffer is not valid. Is it definately locked for reading?", CGS_ARTIST_FILE, 78);
     mpGuiInputBuffer = lpGuiInputBuffer;
 
-    CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue =
+    const CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue =
         lpGuiInputBuffer->GetGuiEvents();
     CGS_ASSERT_AT(lpEventQueue != NULL, "lpEventQueue != NULL", CGS_ARTIST_FILE, 82);
 
-    const CgsModule::Event* lpEvent = NULL;
-    s32 liEventSize = 0;
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
     s32 liEventType = lpEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
     while (lpEvent != NULL)
     {
-        DispatchOverlayEvent(lpEvent, liEventType);
+        switch (liEventType)
+        {
+        case 64:   // the GuiCache is ready (payload = GuiCache*)
+        {
+            const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+            CGS_ASSERT_AT(lpCacheEvent != NULL, "lpCacheEvent", CGS_ARTIST_FILE, 95);
+            mpGuiCache = lpCacheEvent->mpCachePointer;
+            break;
+        }
+
+        case 184:
+            HandleOverlayRequest(reinterpret_cast<const GuiOverlayRequest*>(lpEvent));
+            break;
+
+        case 188:
+            HandleWaitFinishRequest(reinterpret_cast<const GuiOverlayWaitFinishRequest*>(lpEvent));
+            break;
+
+        case 186:
+            HandleOverlayFullInfoRequest();
+            break;
+
+        case 189:  // the overlay state left: the record leads with the overlay id
+        {
+            const GuiOverlayHiddenNotification* lpCompleteEvent =
+                reinterpret_cast<const GuiOverlayHiddenNotification*>(lpEvent);
+            if (lpCompleteEvent->mOverlayId == mCurrentOverlay.mNameId)
+            {
+                mbInOverlay          = false;
+                mbIsWaitRequestValid = false;
+
+                if (mBufferedOverlay.mNameId != 0)
+                {
+                    // Promote the buffered overlay; an online transition overlay also arms
+                    // the entering-online splash countdown.
+                    if (mBufferedOverlay.mNameId == CgsIDCompress("OnHReturnOn") ||
+                        mBufferedOverlay.mNameId == CgsIDCompress("OnCReturnOn") ||
+                        mBufferedOverlay.mNameId == CgsIDCompress("OnHEnterOn") ||
+                        mBufferedOverlay.mNameId == CgsIDCompress("OnCEnterOn"))
+                        miFramesToShowEnteringOnline = KI_FRAMES_TO_SHOW_ENTERING_FREEBURN;
+
+                    std::memcpy(&mCurrentOverlay, &mBufferedOverlay,
+                                sizeof(GuiOverlayFullInfoResponse));
+                    mBufferedOverlay.mNameId = 0;
+                    StartCurrentOverlay();
+                }
+            }
+            break;
+        }
+
+        case 190:
+            HandleOverlayShowingNotification(
+                reinterpret_cast<const GuiOverlayShowingNotification*>(lpEvent));
+            break;
+
+        case 279:
+            HandleShowFreeBurnIntroRequest(
+                reinterpret_cast<const GuiEventNetworkShowFreeBurnIntro*>(lpEvent));
+            break;
+
+        case 322:  // a mode stopped: drop a buffered online-transition overlay
+            if (mBufferedOverlay.mNameId != 0 &&
+                (mBufferedOverlay.mNameId == CgsIDCompress("OnHReturnOn") ||
+                 mBufferedOverlay.mNameId == CgsIDCompress("OnCReturnOn") ||
+                 mBufferedOverlay.mNameId == CgsIDCompress("OnHEnterOn") ||
+                 mBufferedOverlay.mNameId == CgsIDCompress("OnCEnterOn")))
+            {
+                mBufferedOverlay.mNameId = 0;
+            }
+            break;
+
+        default:
+            break;
+        }
+
         liEventType = lpEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 
@@ -386,8 +364,25 @@ void GuiOverlaysDirector::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput
         if (--miFramesToShowEnteringOnline < 0)
         {
             miFramesToShowEnteringOnline = -1;
-            for (s32 li = 0; li < 4; ++li)
-                PostWaitFinish(mOutputQueue, KPC_ONLINE_OVERLAYS[li]);
+
+            // DWARF cpp:192 lOverlayFinishRequest: one local, the four names written out (as HandleWaitFinishRequest).
+            GuiOverlayWaitFinishRequest lOverlayFinishRequest;
+            lOverlayFinishRequest.Construct("OnHReturnOn");
+            mOutputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
+                                  lOverlayFinishRequest.GetEventType(),
+                                  static_cast<s32>(sizeof(lOverlayFinishRequest)));
+            lOverlayFinishRequest.Construct("OnCReturnOn");
+            mOutputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
+                                  lOverlayFinishRequest.GetEventType(),
+                                  static_cast<s32>(sizeof(lOverlayFinishRequest)));
+            lOverlayFinishRequest.Construct("OnHEnterOn");
+            mOutputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
+                                  lOverlayFinishRequest.GetEventType(),
+                                  static_cast<s32>(sizeof(lOverlayFinishRequest)));
+            lOverlayFinishRequest.Construct("OnCEnterOn");
+            mOutputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
+                                  lOverlayFinishRequest.GetEventType(),
+                                  static_cast<s32>(sizeof(lOverlayFinishRequest)));
         }
     }
 
