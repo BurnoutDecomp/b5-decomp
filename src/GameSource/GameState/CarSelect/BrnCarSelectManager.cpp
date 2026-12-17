@@ -1139,7 +1139,7 @@ void CarSelectManager::ReallyEnterJunkyardAtStartOfGame(GameStateModuleIO::GameA
         BrnProgression::CarData* lpCarData = mpProgressionManager->GetProfile()->FindCar(mStartCarId);
         CGS_ASSERT_AT(lpCarData, "lpCarData", KAC_CSM_FILE, 1646);
         lGameAction.mbNewProfile = true;
-        lpCarData->SetUnlockDeformationAmount(0.85f);
+        lpCarData->SetUnlockDeformationAmount(KF_LIVERYSELECT_DELAY_BEFORE_CHANGE_CAR);
     }
     else
     {
@@ -1833,6 +1833,14 @@ void CarSelectManager::SetupSpawnLocations()
 void CarSelectManager::DEBUG_UnlockCarsForTesting()
 {
     BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
+    // DWARF :1676..:1678 (luIndex, luUnlockCount, lbUnlockShutdown). lbUnlockShutdown is ARTIST's single byte v4
+    // (0x82387F38..0x82387F40, `cntlzw/rlwinm r27`): it starts as (mbDEBUG_UnlockTrophyCarsForTesting == 0) and is both
+    // the pass selector and the AddCar-type selector: false == trophy pass (AddCar type 0), true == shutdown pass
+    // (AddCar type 3 + deform).
+    u32  luIndex;
+    u32  luUnlockCount    = 0;
+    bool lbUnlockShutdown = (mbDEBUG_UnlockTrophyCarsForTesting == 0);
+
     if (lpProfile == 0)
     {
         CgsDev::Assert::BeginAssert();
@@ -1848,57 +1856,51 @@ void CarSelectManager::DEBUG_UnlockCarsForTesting()
         CgsDev::Assert::EndAssert();
     }
 
-    // X360 v4: 0 == trophy pass (AddCar type 0), non-zero == shutdown pass (AddCar type 3 + deform).
-    u8  lucPass = (mbDEBUG_UnlockTrophyCarsForTesting == 0) ? 1 : 0;
-    u32 luAddedThisPass = 0;
-
-    const s32 liVehicleCount = mpVehicleList->GetVehicleCount();
-    for (s32 liVehicle = 0; liVehicle < liVehicleCount; ++liVehicle)
+    // The loop bound is re-read from the list each pass (0x82388090..0x82388098).
+    for (luIndex = 0; luIndex < static_cast<u32>(mpVehicleList->GetVehicleCount()); ++luIndex)
     {
-        const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(liVehicle);
-        const CgsID lCarId = lpVehicleData->GetId();   // X360 *(VehicleData) (the leading car id)
+        // DWARF :1686 / :1687 / :1688. FindCar is ARTIST's open-coded scan (0x82387FC0..0x82387FF4, 0x82388034).
+        const BrnResource::VehicleListEntry* lpVehicleEntry = mpVehicleList->GetVehicleData(static_cast<s32>(luIndex));
+        const BrnResource::VehicleListEntryGamePlayData* lpGamePlayEntry = lpVehicleEntry->GetGamePlayData();
+        BrnProgression::CarData* lpCarData = lpProfile->FindCar(lpVehicleEntry->GetId());
 
-        // Does the profile already own this car?
-        const BrnProgression::CarData* lpOwned = 0;
-        const s32 liCarCount = lpProfile->GetCarCount();
-        for (s32 li = 0; li < liCarCount; ++li)
+        // Only trophy/special cars are eligible (the +0x94 bit0 flag, 0x82387FF8..0x82388004).
+        if (lpGamePlayEntry->IsRaceVehicle())
         {
-            const BrnProgression::CarData* lpCandidate = lpProfile->GetCarData(li);
-            if (lpCandidate->GetId() == lCarId)
+            if (lpCarData == 0)
             {
-                lpOwned = lpCandidate;
-                break;
+                // Not owned -> add it. The pass selector chooses the unlock type + deform stamp.
+                if (lbUnlockShutdown)
+                {
+                    lpCarData = mpProgressionManager->AddCar(lpVehicleEntry->GetId(), 3);
+                    lpCarData->SetUnlockDeformationAmount(KF_LIVERYSELECT_DELAY_BEFORE_CHANGE_CAR);   // 0x82029BB8 (0x82388028), CarData +0x0C
+                }
+                else
+                {
+                    mpProgressionManager->AddCar(lpVehicleEntry->GetId(), 0);
+                }
+                ++luUnlockCount;
             }
-        }
-
-        // Only trophy/special cars are eligible (the +0x94 bit0 flag).
-        if (lpVehicleData->IsTrophyCar())
-        {
-            if (lpOwned == 0)
-            {
-                // Not owned -> add it. Pass selector chooses the unlock type + deform stamp.
-                const s32 leUnlockType = (lucPass != 0) ? 3 : 0;
-                BrnProgression::CarData* lpNewCar = mpProgressionManager->AddCar(lCarId, leUnlockType);
-                if (lucPass != 0)
-                    lpNewCar->SetUnlockDeformationAmount(0.85f);   // CarData +0x0C = 0.85
-                ++luAddedThisPass;
-            }
-            else if (!lpOwned->WasUnlockSequenceAlreadyShown())   // X360 *(lpOwned + 0x0A) == 0 (not hidden)
+            else if (!lpCarData->WasUnlockSequenceAlreadyShown())   // X360 *(lpCarData + 0x0A) == 0 (not hidden)
             {
                 // Already owned and visible -> still counts toward the cap, no re-add.
-                ++luAddedThisPass;
+                ++luUnlockCount;
             }
         }
 
         // Cap each pass at 3. When the trophy pass tops out, switch to the shutdown pass iff armed.
-        if (luAddedThisPass >= 3)
+        if (luUnlockCount >= 3)
         {
-            if (lucPass != 0)
+            if (lbUnlockShutdown)
+            {
                 return;   // shutdown pass done
-            lucPass         = (mbDEBUG_UnlockShutdownCarsForTesting != 0) ? 1 : 0;
-            luAddedThisPass = 0;
-            if (lucPass == 0)
+            }
+            lbUnlockShutdown = mbDEBUG_UnlockShutdownCarsForTesting;
+            luUnlockCount    = 0;
+            if (!lbUnlockShutdown)
+            {
                 return;   // no shutdown pass requested
+            }
         }
     }
 }

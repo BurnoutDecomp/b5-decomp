@@ -1331,18 +1331,9 @@ void ProgressionManager::OnLoadProfile()
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::GetCarColourAndPalette(CgsID lCarID, u32& luOutCarColourIndex, u32& luOutCarPaletteIndex) const
 {
-    // X360: a linear walk of mProfile.maCars[0 .. miCarCount) comparing the record's id.
-    const CarData* lpCarData = 0;
-    const s32 liCarCount = mProfile.GetCarCount();
-    for (s32 liCar = 0; liCar < liCarCount; ++liCar)
-    {
-        const CarData* lpCandidate = mProfile.GetCarData(liCar);
-        if (lpCandidate != 0 && lpCandidate->GetId() == lCarID)
-        {
-            lpCarData = lpCandidate;
-            break;
-        }
-    }
+    // DWARF :4376. The car scan is Profile::FindCar (0x82359BF8), which ARTIST open-codes at 0x8237C0E4..0x8237C124
+    // (count at profile+0x26C, records at profile+0x280, 0x18 apart) with no assert and no null test.
+    const CarData* lpCarData = mProfile.FindCar(lCarID);
 
     luOutCarColourIndex  = 255;
     luOutCarPaletteIndex = 255;
@@ -1357,26 +1348,31 @@ void ProgressionManager::GetCarColourAndPalette(CgsID lCarID, u32& luOutCarColou
         return;
     }
 
+    // DWARF :4393. ARTIST 0x8237C168..0x8237C1B0 calls GetVehicleIndex on the list without a null test; a negative
+    // index leaves the entry null, the assert fires, and the code falls through into the dereference (0x8237C1E4).
+    const BrnResource::VehicleListEntry* lpVehicleListEntry;
     const BrnResource::VehicleList* lpVehicleList = mpVehicleList;
-    const s32 liVehicleIndex = (lpVehicleList != 0) ? lpVehicleList->GetVehicleIndex(lCarID) : -1;
-    const BrnResource::VehicleListEntry* lpVehicleListEntry =
-        (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
+    const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lCarID);
+    if (liVehicleIndex >= 0)
+    {
+        lpVehicleListEntry = lpVehicleList->GetVehicleData(liVehicleIndex);
+    }
+    else
+    {
+        lpVehicleListEntry = 0;
+    }
 
     if (lpVehicleListEntry == 0)
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("lpVehicleListEntry", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 4500));
         CgsDev::Assert::EndAssert();
-        return;   // the X360 falls through into a null deref; bail instead of faulting
     }
 
-    // ⚠️ FLAG: the authored default colour/palette are the two bytes at entry+0xEE / +0xEF, inside
-    // VehicleListEntry's trailing maPad224 span (X360 `lbz r11,0xEE` -> colour out,
-    // `lbz r11,0xEF` -> palette out). Not named fields yet -- DELETE-WHEN the VehicleListEntry
-    // gameplay tail is homed.
-    const u8* lpcEntryBytes = reinterpret_cast<const u8*>(lpVehicleListEntry);
-    luOutCarColourIndex  = lpcEntryBytes[0xEE];
-    luOutCarPaletteIndex = lpcEntryBytes[0xEF];
+    // The authored default colour / palette: DWARF VehicleListEntry.h:442 / :445 GetColourIndex / GetColourPaletteIndex
+    // (entry+0xEE / +0xEF, `lbz r11,0xEE(r31)` 0x8237C1B4 and `lbz r11,0xEF(r31)` 0x8237C1BC).
+    luOutCarColourIndex  = lpVehicleListEntry->GetColourIndex();
+    luOutCarPaletteIndex = lpVehicleListEntry->GetColourPaletteIndex();
 }
 
 // The two one-byte request flags CarSelectManager::UpdateExitState sets on junkyard exit

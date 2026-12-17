@@ -2321,48 +2321,25 @@ void GameStateModule::ProcessContacts(
 // HUD-message consumer really does ignore a zero id. Reproduced exactly; not "tidied" into a
 // skip, because the action id and its count are observable.
 //
-// The tables are built on first use rather than at static-init time for the reason this project
-// records for every recovered dyn-init constant: a namespace-scope initialiser here would run in
-// an order the console never had. One-shot, single-threaded build.
+// They are namespace-scope arrays with dynamic initialisers, as the console has them: the win
+// table (:94) is initialised before the lose table (:106), as sub_82C4D590 runs before sub_82C4D620.
 // =================================================================================================
-namespace
+// The AGGRESSOR table, ARTIST .bss 0x82FAE228 (nine u64 slots, 0x82FAE228..0x82FAE270), filled by the CRT
+// dynamic initialiser sub_82C4D590 (slots 1/3/4, string ids "GameTPaint" / "GameGdSlam" / "GameGdShunt"; the
+// other slots are stored as zero). SendVehicleImpactMessages posts it with action 53 (0x82381A48..0x82381A50).
+// DWARF: BrnGameState::K_IMPACT_WIN_MESSAGE_IDS, BrnGameStateModule.cpp:94 (the player won the impact).
+CgsID K_IMPACT_WIN_MESSAGE_IDS[BrnPhysics::Vehicle::E_IMPACT_COUNT] =
 {
-    struct VehicleImpactMessageTables
-    {
-        CgsID maAggressorMessages[BrnPhysics::Vehicle::E_IMPACT_COUNT];
-        CgsID maVictimMessages[BrnPhysics::Vehicle::E_IMPACT_COUNT];
+    0, CgsIDCompress("GameTPaint"), 0, CgsIDCompress("GameGdSlam"), CgsIDCompress("GameGdShunt"), 0, 0, 0, 0
+};
 
-        VehicleImpactMessageTables()
-        {
-            for (s32 liImpact = 0; liImpact < BrnPhysics::Vehicle::E_IMPACT_COUNT; ++liImpact)
-            {
-                maAggressorMessages[liImpact] = 0;
-                maVictimMessages[liImpact]    = 0;
-            }
-            // sub_82C4D590 -- the table SendVehicleImpactMessages picks when the aggressor is
-            // the local player (and posts alongside action 53).
-            maAggressorMessages[BrnPhysics::Vehicle::E_IMPACT_TRADING_PAINT] =
-                CgsIDCompress("GameTPaint");                      // std -> 0x82FAE230
-            maAggressorMessages[BrnPhysics::Vehicle::E_IMPACT_SLAM] =
-                CgsIDCompress("GameGdSlam");                      // std -> 0x82FAE240
-            maAggressorMessages[BrnPhysics::Vehicle::E_IMPACT_SHUNT] =
-                CgsIDCompress("GameGdShunt");                     // std -> 0x82FAE248
-            // sub_82C4D620 -- the table for every other aggressor (posted alongside action 54).
-            maVictimMessages[BrnPhysics::Vehicle::E_IMPACT_TRADING_PAINT] =
-                CgsIDCompress("GameTPaint");                      // std -> 0x82FAE1E8
-            maVictimMessages[BrnPhysics::Vehicle::E_IMPACT_SLAM] =
-                CgsIDCompress("GameBdSlam");                      // std -> 0x82FAE1F8
-            maVictimMessages[BrnPhysics::Vehicle::E_IMPACT_SHUNT] =
-                CgsIDCompress("GameBdShunt");                     // std -> 0x82FAE200
-        }
-    };
-
-    const VehicleImpactMessageTables& GetVehicleImpactMessageTables()
-    {
-        static VehicleImpactMessageTables lTables;
-        return lTables;
-    }
-}
+// The VICTIM table, ARTIST .bss 0x82FAE1E0 (0x82FAE1E0..0x82FAE228), filled by sub_82C4D620 (slots 1/3/4,
+// "GameTPaint" / "GameBdSlam" / "GameBdShunt"); posted with action 54 (0x82381A58..0x82381A60).
+// DWARF: BrnGameState::K_IMPACT_LOSE_MESSAGE_IDS, BrnGameStateModule.cpp:106 (the player lost the impact).
+CgsID K_IMPACT_LOSE_MESSAGE_IDS[BrnPhysics::Vehicle::E_IMPACT_COUNT] =
+{
+    0, CgsIDCompress("GameTPaint"), 0, CgsIDCompress("GameBdSlam"), CgsIDCompress("GameBdShunt"), 0, 0, 0, 0
+};
 
 // =================================================================================================
 // SendVehicleImpactMessages  @0x82381A00  -- TRADING PAINT / NUDGE / SLAM / SHUNT, THE SOURCE.
@@ -2397,46 +2374,35 @@ void GameStateModule::SendVehicleImpactMessages(
         const GameStateModuleIO::VehicleImpactEvent* lpImpactEvent,
         GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
-    CGS_ASSERT(lpImpactEvent != 0, "lpVehicleImpactEvent != NULL");
-    CGS_ASSERT_AT(lpActionQueue != 0, "lpActionQueue != NULL", CGS_ARTIST_FILE, 1149);
-    if (lpImpactEvent == 0 || lpActionQueue == 0)
+    // DWARF BrnGameStateModule.cpp:5308 / :5315 / :5325: one ShowHudMessageAction and one impact record per arm
+    // (PlayerHitRivalAction / RivalHitPlayerAction, both named lImpactAction). ARTIST 0x82381A00..0x82381A88 has
+    // no assert and no null test; the aggressor index is loaded before GetPlayerActiveRaceCarIndex (0x82381A14).
+    GameStateModuleIO::ShowHudMessageAction lHudMessageAction;
+    if (lpImpactEvent->meAggressorActiveRaceCarIndex == static_cast<s32>(GetPlayerActiveRaceCarIndex()))
     {
-        return;
+        GameStateModuleIO::PlayerHitRivalAction lImpactAction;
+        lImpactAction.meImpactType =
+            static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType);
+        lImpactAction.meAggressorActiveRaceCarIndex =
+            static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meAggressorActiveRaceCarIndex);
+        lImpactAction.meVictimActiveRaceCarIndex =
+            static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meVictimActiveRaceCarIndex);
+        lHudMessageAction.mMessageId = K_IMPACT_WIN_MESSAGE_IDS[lpImpactEvent->meImpactType];
+        lpActionQueue->AddGameAction(lImpactAction);
     }
-
-    // The console builds the 12-byte record on the stack from three straight `lwz`/`stw` pairs.
-    // PlayerHitRivalAction and RivalHitPlayerAction are the same three fields (DWARF :3733-:3735
-    // and :3750-:3752), so one record serves both arms -- which is what the console does too:
-    // it fills var_38 once, before it knows which id it will post.
-    GameStateModuleIO::PlayerHitRivalAction lAction;
-    lAction.meImpactType =
-        static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType);
-    lAction.meAggressorActiveRaceCarIndex =
-        static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meAggressorActiveRaceCarIndex);
-    lAction.meVictimActiveRaceCarIndex =
-        static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meVictimActiveRaceCarIndex);
-
-    const bool lbPlayerIsAggressor =
-        (lpImpactEvent->meAggressorActiveRaceCarIndex
-            == static_cast<s32>(GetPlayerActiveRaceCarIndex()));
-
-    const VehicleImpactMessageTables& lrTables = GetVehicleImpactMessageTables();
-
-    const s32   liActionId = lbPlayerIsAggressor
-                                 ? static_cast<s32>(GameStateModuleIO::E_ACTION_PLAYER_HIT_RIVAL)
-                                 : static_cast<s32>(GameStateModuleIO::E_ACTION_RIVAL_HIT_PLAYER);
-    const CgsID lMessageId = lbPlayerIsAggressor
-                                 ? lrTables.maAggressorMessages[lpImpactEvent->meImpactType]
-                                 : lrTables.maVictimMessages[lpImpactEvent->meImpactType];
-
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                            liActionId, sizeof(lAction));
-
-    GameStateModuleIO::ShowHudMessageAction lMessageAction;
-    lMessageAction.mMessageId = lMessageId;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lMessageAction),
-                            static_cast<s32>(GameStateModuleIO::E_ACTION_SHOW_HUD_MESSAGE),
-                            sizeof(lMessageAction));
+    else
+    {
+        GameStateModuleIO::RivalHitPlayerAction lImpactAction;
+        lImpactAction.meImpactType =
+            static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType);
+        lImpactAction.meAggressorActiveRaceCarIndex =
+            static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meAggressorActiveRaceCarIndex);
+        lImpactAction.meVictimActiveRaceCarIndex =
+            static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meVictimActiveRaceCarIndex);
+        lHudMessageAction.mMessageId = K_IMPACT_LOSE_MESSAGE_IDS[lpImpactEvent->meImpactType];
+        lpActionQueue->AddGameAction(lImpactAction);
+    }
+    lpActionQueue->AddGameAction(lHudMessageAction);
 }
 
 // ============================================================================================
