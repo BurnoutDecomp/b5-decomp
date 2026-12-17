@@ -102,13 +102,7 @@ void MicrophoneSystem::Microphone::SetMicrophoneMatrix(const rw::math::vpu::Matr
 // ---------------------------------------------------------------------------
 const CgsSound::Utils::DataPoint<rw::math::vpu::Matrix44Affine>& MicrophoneSystem::Microphone::GetMicrophoneMatrix() const
 {
-    const rw::math::vpu::Matrix44Affine& lrCurrent = mMicrophoneMatrix.GetCurrent();
-
-    const bool lbValid = rw::math::vpu::IsValid(lrCurrent.xAxis)
-                      && rw::math::vpu::IsValid(lrCurrent.yAxis)
-                      && rw::math::vpu::IsValid(lrCurrent.zAxis)
-                      && rw::math::vpu::IsValid(lrCurrent.wAxis);
-    CGS_ASSERT(lbValid, "rw::math::IsValid( mMicrophoneMatrix )");
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::Matrix44Affine(mMicrophoneMatrix.GetCurrent())), "rw::math::IsValid( mMicrophoneMatrix )", CGS_ARTIST_CGSMICROPHONE_H_FILE, 155);
 
     return mMicrophoneMatrix;
 }

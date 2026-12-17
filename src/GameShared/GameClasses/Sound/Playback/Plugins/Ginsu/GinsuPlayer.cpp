@@ -95,9 +95,14 @@ namespace
     // non-integral input.
     int FloorToInt(f32 afValue)
     {
-        const int liTrunc = TruncToInt(afValue);
-        return (afValue < KF_ZERO && static_cast<f32>(liTrunc) != afValue) ? liTrunc - 1
-                                                                           : liTrunc;
+        if (afValue < KF_ZERO)
+        {
+            const int liTrunc = TruncToInt(afValue);
+            if (static_cast<f32>(liTrunc) != afValue)
+                return liTrunc - 1;
+            return liTrunc;
+        }
+        return TruncToInt(afValue);
     }
 
     int CeilToInt(f32 afValue)
@@ -344,8 +349,7 @@ int GinsuPlayer::GinsuSynthData::CycleToSample(f32 afCycle) const
 // -------------------------------------------------------------------------------------
 f32 GinsuPlayer::GinsuSynthData::CyclePeriod(f32 afCycle) const
 {
-    const int liCount = mCycleCount;
-    if (liCount < 1)
+    if (mCycleCount < 1)
         return KF_ZERO;
 
     const s32 *lpTable = CycleTable();
@@ -361,11 +365,11 @@ f32 GinsuPlayer::GinsuSynthData::CyclePeriod(f32 afCycle) const
         lfLeft = lfP0;
         lfRight = KF_HALF * (lfP0 + lfP1);
     }
-    else if (liIndex >= liCount - 1)
+    else if (liIndex >= mCycleCount - 1)
     {
-        if (liIndex >= liCount) { liIndex = liCount - 1; afCycle = static_cast<f32>(liCount); }
-        const f32 lfPrev = static_cast<f32>(lpTable[liCount - 1] - lpTable[liCount - 2]);
-        const f32 lfLast = static_cast<f32>(lpTable[liCount] - lpTable[liCount - 1]);
+        if (liIndex >= mCycleCount) { liIndex = mCycleCount - 1; afCycle = static_cast<f32>(mCycleCount); }
+        const f32 lfPrev = static_cast<f32>(lpTable[mCycleCount - 1] - lpTable[mCycleCount - 2]);
+        const f32 lfLast = static_cast<f32>(lpTable[mCycleCount] - lpTable[mCycleCount - 1]);
         lfLeft = KF_HALF * (lfPrev + lfLast);
         lfRight = lfLast;
     }
@@ -406,9 +410,9 @@ f32 GinsuPlayer::GinsuSynthData::SampleToCycle(int aiSample) const
     for (;;)
     {
         const int liSpan = liHigh - liLow;
-        const f32 lfEstimate = static_cast<f32>(aiSample - lpTable[liLow])
-                             * static_cast<f32>(liSpan)
-                             / static_cast<f32>(lpTable[liHigh] - lpTable[liLow]);
+        const f32 lfEstimate = (static_cast<f32>(aiSample - lpTable[liLow])
+                             / static_cast<f32>(lpTable[liHigh] - lpTable[liLow]))
+                             * static_cast<f32>(liSpan);   // fdivs / fmuls 0x8268BCC0 / 0x8268BCC4
         const int liIndex = liLow + FloorToInt(lfEstimate);
 
         if (aiSample < lpTable[liIndex])
@@ -853,37 +857,6 @@ int GinsuPlayer::Process(GinsuPlayer *self, Mixer *ctx, bool /*isLastInput*/)
         const f32 lfPeriod = self->mSynthData.CyclePeriod(lfCycle);
         const f32 lfSamplesPerCycle = (self->mSampleRate * KF_CYCLES_PER_MINUTE)
             / self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32;
-
-        // [DIAG] NOT IN THE X360 BINARY -- BRN_GINSU_DIAG=1.
-        {
-            static int siGinsuDiag = -1;
-            if (siGinsuDiag < 0)
-            {
-            }
-            if (siGinsuDiag == 1 && CgsDev::Log::gpDebugPrint != 0)
-            {
-                static unsigned suGinsuCalls = 0u;
-                if ((suGinsuCalls++ % 400u) == 0u)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "[ginsu] plug " << static_cast<s32>(
-                               reinterpret_cast<intptr_t>(self) & 0xFFFFFF)
-                        << " freq="
-                        << self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32
-                        << " rate=" << self->mSampleRate
-                        << " minF=" << self->mSynthData.mMinFrequency
-                        << " maxF=" << self->mSynthData.mMaxFrequency
-                        << " cycle=" << lfCycle
-                        << " period=" << lfPeriod
-                        << " samplesPerCycle=" << lfSamplesPerCycle
-                        << " pitchRatio=" << (lfSamplesPerCycle > 0.0f
-                                                  ? lfPeriod / lfSamplesPerCycle
-                                                  : 0.0f)
-                        << " pos=" << static_cast<s32>(self->mPlaybackPos)
-                        << "\n";
-                }
-            }
-        }
 
         int liInCount =
             TruncToInt((static_cast<f32>(liOutCount) / lfSamplesPerCycle) * lfPeriod);

@@ -352,9 +352,6 @@ void CameraControl::UpdateParams(f32 /*af32DeltaTime*/)
     using BrnDirector::Camera::CameraState;
     using namespace BrnGameState::GameStateModuleIO;
 
-    // [DIAG] NOT IN THE X360 BINARY -- the update count the [fx-sting-post] witness stamps.
-    static u32 suCameraControlUpdatesDiag = 0;
-
     // 826F6550 lwz 0x28(this) == mpLogicModule ; 826F6554 lwz 0x4C94 + the
     // BrnSoundLogicModule.h:432 assert == GetBrnInputStructure() inlined.
     BrnSound::Module::SoundLogicModule* lpLogicModule =
@@ -402,12 +399,6 @@ void CameraControl::UpdateParams(f32 /*af32DeltaTime*/)
     }
     SetMixerInputValue(0, liExternalCamera);                        // 826F6690 / 826F66A8
     SetMixerInputValue(1, liInternalCamera);                        // 826F66B8
-
-    // [DIAG] NOT IN THE X360 BINARY (BRN_DMIX_DIAG=1). Says whether this control is
-    // actually ticking and what it is telling the mixer the player is looking through.
-    // Placed here because these two inputs are written on EVERY path, so the line is
-    // meaningful on every call, and it precedes the snapshot/FX work below.
-    // Rate limited: the first three calls, then every 600th.
 
     // ---- the race-end effect level, rate-limited ------------------------------
     const BrnDirector::Camera::Camera* lpCamera = lpInputBuffer->GetDirectorCamera();  // 826F66C0
@@ -494,12 +485,6 @@ void CameraControl::UpdateParams(f32 /*af32DeltaTime*/)
         lMessage.Construct(4, 0, 0, KU_FX_EFFECT_SEAT,
                            CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
         lpLogicModule->PostMessage(lMessage);                       // 826F6ABC
-
-        // [DIAG] NOT IN THE X360 BINARY (BRN_HUD_SOUND_DIAG=1): one line per reset-on-track
-        // POST, stamped with this control's update count. FxEffect's [fx-sound-msg] only
-        // reports the posts a free voice accepted, so it cannot count a flood; this line can
-        // (one per real gameplay-camera entry, never on consecutive updates).
-        static u32 suResetOnTrackPostDiag = 0;
 
     }
 

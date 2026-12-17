@@ -1172,7 +1172,6 @@ void SoundLogicModule::ProcessCameraFlags(const Io::RootInputBuffer::DirectorCam
     typedef CgsSound::Io::MessageHeader MH;
     typedef BrnDirector::Camera::CameraState CameraState;
 
-    static s32 siDiagCameraLines = 0;
     const CameraState& lrState = arCamera.mState;
 
     if (lrState.IsFlagSet(CameraState::E_FLAG_JY_FLASH) &&
