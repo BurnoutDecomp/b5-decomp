@@ -2,7 +2,6 @@
 #include "GameSource/World/AI/SharedIO/BrnAICarOutputInterface.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed distance assert
-#include <cstring>   // memcpy (SetPlayerRoute's Route::Construct copy)
 
 #include <cfloat>   // FLT_MAX (Construct's per-car distance seed)
 
@@ -54,16 +53,6 @@ namespace AIModuleIO
     }
 
     // Construct is header-inline (DWARF BrnAICarOutputInterface.h:53; see the header).
-    // SetPlayerRoute (DWARF BrnAICarOutputInterface.h; inlined in AIModule::ExportCarData @0x8276EB28):
-    // `Route::Construct(&mPlayerRoute, *lpPlayerRoute)` is the copy-construct of the whole route record
-    // (the slice models it as the console's 5132 bytes), then the node index. Conductor, 2026-09-03.
-    void AICarOutputInterface::SetPlayerRoute(const AICarOutputInterfaceRouteSlice* lpPlayerRoute, s32 liPlayerRouteNodeIndex)
-    {
-        if (lpPlayerRoute != 0)
-        {
-            std::memcpy(&mPlayerRoute, lpPlayerRoute, sizeof(mPlayerRoute));
-        }
-        miPlayerRouteNodeIndex = liPlayerRouteNodeIndex;
-    }
+    // SetPlayerRoute is header-inline (DWARF BrnAICarOutputInterface.h:82; see the header).
 }
 }

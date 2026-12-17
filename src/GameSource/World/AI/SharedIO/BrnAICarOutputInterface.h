@@ -32,6 +32,7 @@
 #include "types.hpp" // s32/u16/u8/f32
 #include <cfloat>    // FLT_MAX (Construct's per-car distance seed)
 #include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT
+#include "GameSource/World/AI/Route/BrnRoute.h"      // BrnAI::Route (mPlayerRoute, DWARF BrnAICarOutputInterface.h:92)
 #define CGS_ARTIST_FILE_BRNAICAROUTPUTINTERFACE_H "..\\..\\..\\GameSource\\World/AI/SharedIO/BrnAICarOutputInterface.h"
 
 namespace BrnWorld
@@ -46,17 +47,6 @@ namespace BrnAI
 {
 namespace AIModuleIO
 {
-    // ------------------------------------------------------------------------
-    // Minimal complete slice of BrnAI::Route (DWARF BrnRoute.h:141). Real home
-    // GameSource/World/AI/Route/BrnRoute.h (not yet reconstructed). Byte-exact at
-    // 5132 so the by-value member below pins the AICar arrays to their X360
-    // offsets; AICarOutputInterface only returns &mPlayerRoute by pointer.
-    // ------------------------------------------------------------------------
-    struct AICarOutputInterfaceRouteSlice
-    {
-        u8 maOpaque[5132]; // NOMINAL contents -- exact size; full layout grown by BrnRoute.h's own TU
-    };
-
     // ========================================================================
     // BrnAI::AIModuleIO::AICarOutputInterface  (DWARF BrnAICarOutputInterface.h:47)
     // ========================================================================
@@ -106,18 +96,24 @@ namespace AIModuleIO
         }
 
         // Player-route accessors (DWARF BrnAICarOutputInterface.h:74-89). Return the
-        // embedded route by pointer; the Route slice is opaque-but-complete here.
-        const AICarOutputInterfaceRouteSlice* GetPlayerRoute() const { return &mPlayerRoute; }
+        // embedded route by pointer.
+        const Route* GetPlayerRoute() const { return &mPlayerRoute; }
         s32  GetPlayerRouteNodeIndex() const { return miPlayerRouteNodeIndex; }
         void SetPlayerInShortcut(bool lbInShortcut) { mbPlayerIsInShortcut = lbInShortcut; }
         bool IsPlayerInShortcut() const { return mbPlayerIsInShortcut; }
 
-        // ---- DECLARE-ONLY (bodies live in this type's own TU, not self-contained) ----
-        void SetPlayerRoute(const AICarOutputInterfaceRouteSlice* lpPlayerRoute, s32 liPlayerRouteNodeIndex);
+        // DWARF BrnAICarOutputInterface.h:82, header-inline: ARTIST keeps no out-of-line copy. AIModule::
+        // ExportCarData inlines it as the out-of-line Route::Construct call (0x8276EC5C, 0x82767B28) on the
+        // embedded route, then `stw r5, 0x14E0(r28)` (miPlayerRouteNodeIndex).
+        void SetPlayerRoute(const Route* lpPlayerRoute, s32 liPlayerRouteNodeIndex)
+        {
+            mPlayerRoute.Construct(lpPlayerRoute);
+            miPlayerRouteNodeIndex = liPlayerRouteNodeIndex;
+        }
 
     private:
         // --- data members at the DWARF-attested order; offsets X360-verified -----
-        AICarOutputInterfaceRouteSlice mPlayerRoute;                                  // +0x0000 (5132B)
+        Route                          mPlayerRoute;                                  // +0x0000 (5132B)
         f32                            mafDistanceToCheckpoint[BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS]; // +5132 (35*4)
         u16                            mauAISections[BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS];          // +5272 (35*2)
         s32                            miPlayerRouteNodeIndex;                                // +5344

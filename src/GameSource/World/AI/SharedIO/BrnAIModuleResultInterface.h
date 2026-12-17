@@ -44,11 +44,20 @@ namespace BrnAI
                 E_STATE_FAILURE = 1,
             };
 
+            // Header-inline: ARTIST keeps no out-of-line copy (ResetOnTrackManager::ProcessResetOnTrackRequest
+            // 0x82799F5C / 0x82799FD0 stores the five fields on its stack).
             void Construct(State leState,
                            EGlobalRaceCarIndex leGlobalRaceCarIndex,
                            f32 lfResetSpeed,
                            Vector3 lResetPosition,
-                           Vector3 lResetDirection);
+                           Vector3 lResetDirection)
+            {
+                mResetPosition       = lResetPosition;
+                mResetDirection      = lResetDirection;
+                meState              = leState;
+                meGlobalRaceCarIndex = leGlobalRaceCarIndex;
+                mfResetSpeed         = lfResetSpeed;
+            }
 
             State               GetState() const               { return meState; }
             EGlobalRaceCarIndex GetGlobalRaceCarIndex() const   { return meGlobalRaceCarIndex; }
@@ -71,10 +80,18 @@ namespace BrnAI
         class CGS_ALIGN(16) PlaceOnTrackRequest
         {
         public:
+            // Header-inline: ARTIST keeps no out-of-line copy (AIModule::UpdateDrivers 0x8279B3AC..0x8279B3D0
+            // builds the request on its stack: vectors, speed, index).
             void Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex,
                            f32 lfResetSpeed,
                            Vector3 lResetPosition,
-                           Vector3 lResetDirection);
+                           Vector3 lResetDirection)
+            {
+                mfResetSpeed         = lfResetSpeed;
+                mResetPosition       = lResetPosition;
+                mResetDirection      = lResetDirection;
+                meGlobalRaceCarIndex = leGlobalRaceCarIndex;
+            }
 
             EGlobalRaceCarIndex GetGlobalRaceCarIndex() const   { return meGlobalRaceCarIndex; }
             f32                 GetResetSpeed() const           { return mfResetSpeed; }
@@ -105,8 +122,15 @@ namespace BrnAI
                 mResetPosResultEventQueue.Construct();
                 mPlaceOnTrackRequestQueue.Construct();
             }
-            void AddResetOnTrackResult(ResetOnTrackResult::State, EGlobalRaceCarIndex, f32,
-                                       Vector3, Vector3);
+            // DWARF BrnAIModuleResultInterface.h:132, header-inline (the sibling of AddPlaceOnTrackRequest, h:142):
+            // build the result, then the queue's AddEvent. ProcessResetOnTrackRequest (0x82799F5C / 0x82799FD0) is its caller.
+            void AddResetOnTrackResult(ResetOnTrackResult::State leState, EGlobalRaceCarIndex leGlobalRaceCarIndex,
+                                       f32 lfResetSpeed, Vector3 lResetPosition, Vector3 lResetDirection)
+            {
+                ResetOnTrackResult lResult;
+                lResult.Construct(leState, leGlobalRaceCarIndex, lfResetSpeed, lResetPosition, lResetDirection);
+                mResetPosResultEventQueue.AddEvent(lResult);
+            }
             const ResetOnTrackResultQueue* GetResetOnTrackResultQueue() const
             {
                 return &mResetPosResultEventQueue;
@@ -118,7 +142,15 @@ namespace BrnAI
             {
                 return &mResetPosResultEventQueue;
             }
-            void AddPlaceOnTrackRequest(EGlobalRaceCarIndex, f32, Vector3, Vector3);
+            // DWARF BrnAIModuleResultInterface.h:142, header-inline (local lRequest :322): AIModule::UpdateDrivers
+            // inlines it at 0x8279B3A4..0x8279B3D4 (request on the stack, then the queue's AddEvent).
+            void AddPlaceOnTrackRequest(EGlobalRaceCarIndex leGlobalRaceCarIndex, f32 lfResetSpeed,
+                                        Vector3 lResetPosition, Vector3 lResetDirection)
+            {
+                PlaceOnTrackRequest lRequest;
+                lRequest.Construct(leGlobalRaceCarIndex, lfResetSpeed, lResetPosition, lResetDirection);
+                mPlaceOnTrackRequestQueue.AddEvent(lRequest);
+            }
             const PlaceOnTrackRequestQueue* GetPlaceOnTrackRequestQueue() const
             {
                 return &mPlaceOnTrackRequestQueue;

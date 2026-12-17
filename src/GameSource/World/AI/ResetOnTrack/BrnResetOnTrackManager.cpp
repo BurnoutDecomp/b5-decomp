@@ -116,12 +116,12 @@ namespace BrnAI
         const RouteNode* lpNextNode = lpAICar->GetRoute()->GetNode(luRouteNodeIndex);
         const u16 luSectionIndex = lpNextNode->muSectionIndex;
         const AISection* lpAISection = mpAISectionData->GetAISection(luSectionIndex);
-        if (lpAISection->mu8NumPortals < 2 || (lpAISection->mx8Flags & 6)) return false;
+        if (lpAISection->mu8NumPortals < 2 || lpAISection->IsInAir() || (lpAISection->mx8Flags & 0x02)) return false;   // DWARF call list: IsInAir only; 0x02 = KX_SECTION_FLAG_NO_RESET (AISectionsData.h:60)
         const u8 luEndPortal = lpNextNode->muPortalIndex;
         u8 luStartPortal = 255;
         for (s32 liPortalIndex = 0; liPortalIndex < lpAISection->mu8NumPortals; ++liPortalIndex)
             if (lpAISection->GetPortal(liPortalIndex)->GetLinkSectionIndex() == lpPrevNode->muSectionIndex) { luStartPortal = static_cast<u8>(liPortalIndex); break; }
-        if (luStartPortal == 255 || luStartPortal == luEndPortal) return false;
+        if (luStartPortal == 255 || luEndPortal == luStartPortal) return false;
         const ::Vector3 lPosition0 = lpAISection->GetPortal(luStartPortal)->GetPosition();
         const ::Vector3 lPosition1 = lpAISection->GetPortal(luEndPortal)->GetPosition();
         if (lpAICar->mbIsPlayer && !(Dot(lPosition1-lPosition0, lpAICar->GetVelocityDirection()) > -std::cos(1.919862151145935f))) return false;
@@ -146,11 +146,12 @@ namespace BrnAI
             {
                 usePair = true;
                 sectionIndex = pair->muResetSectionIndex;
+                lpCar->SetInResetPairSection(true);                                     // ARTIST 0x82786468
             }
             foundPair = true;
             break;
         }
-        lpCar->mbIsInResetPairSection = foundPair;
+        lpCar->SetInResetPairSection(foundPair);                                         // ARTIST 0x82786478
         const AISection* section = mpAISectionData->GetAISection(sectionIndex);
         u8 first = 0, second = 1;
         u32 count = 0;

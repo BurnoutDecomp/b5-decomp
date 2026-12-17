@@ -1370,7 +1370,7 @@ namespace BrnAI
             return true;
 
         const Route* lpThisRoute = GetRoute();
-        if (!(HasValidRoute() && lpThisRoute->GetNodeCount() > 1))                          // 0x8276FE0C..0x8276FE64
+        if (!HasRouteWithMoreThanOneNode())                                                 // 0x8276FE0C..0x8276FE64
             return true;
         if (lpThisRoute->GetNodeCount() - miNextRouteNodeIndex < 1)                         // 0x8276FE74
             return true;
@@ -1396,7 +1396,7 @@ namespace BrnAI
     {
         if (!mbIsCrashing)
         {
-            if (!(HasValidRoute() && GetRoute()->GetNodeCount() > 1))
+            if (!HasRouteWithMoreThanOneNode())
                 return true;
 
             const s32 liFinalNodeIndex = GetRoute()->GetNodeCount() - 1;
@@ -1644,8 +1644,7 @@ namespace BrnAI
         // the DWARF parameter luNumberOfMedalsToUnlock over :129
         // KF_MAX_MEDALS_TO_UNLOCK_A_CAR (PS3 0x9C5BE4 divides by 130; the XDK multiplies by the
         // folded reciprocal, the 1/130 at 0x820C5E94).
-        const f32 lfRatio = static_cast<f32>(luNumberOfMedalsToUnlock) / KF_MAX_MEDALS_TO_UNLOCK_A_CAR;
-        mfBuzzFrequencyRatio = (lfRatio - 1.0f >= 0.0f) ? 1.0f : lfRatio;                   // stfs 0x1510
+        SetBuzzFrequencyRatio(rw::math::vpu::Min(static_cast<f32>(luNumberOfMedalsToUnlock) / KF_MAX_MEDALS_TO_UNLOCK_A_CAR, 1.0f));   // stfs 0x1510
     }
 
     // ==================================================================================
@@ -1886,7 +1885,7 @@ namespace BrnAI
         miCurrentCheckpoint             = 0;                                     // 0x827927DC stw r30,0x1520
         mfScheduleOffset1               = 0.0f;                                  // 0x827927E0 0x151C
         mbRouteRequested                = false;                                 // 0x827927E4 0x154D
-        mfBuzzFrequencyRatio            = 0.0f;                                  // 0x827927E8 0x1510
+        SetBuzzFrequencyRatio(0.0f);                                             // 0x827927E8 stfs 0x1510
 
         SetIsInJunkyard(false);                                                  // 0x827927EC bl 0x82764EC0 (r4 = 0)
     }

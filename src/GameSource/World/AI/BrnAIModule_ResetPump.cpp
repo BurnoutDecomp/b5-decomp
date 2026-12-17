@@ -172,8 +172,7 @@ void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lp
                 lpAICar->GetDriver()->GetAggression()->Prepare(lpAICar);
             if (lpResult->GetState() == AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS)
             {
-                lpAICar->mPosition = lpResult->GetResetPosition();
-                lpAICar->SetDirection(lpResult->GetResetDirection());
+                lpAICar->SetTransform(lpResult->GetResetPosition(), lpResult->GetResetDirection());
                 // ARTIST 0x8279AD14..0x8279AD84: the debug print (flag word 0x82F31908, stream
                 // 0x82F31904, strings 0x820C8BC4 and 0x82001CC4).
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
@@ -191,8 +190,7 @@ void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lp
         {
             const AIModuleIO::PlaceOnTrackRequest* lpRequest = &lpPlaceOnTrackRequestQueue->GetEvent(liRequestIndex);
             AICar* lpAICar = GetAICar(lpRequest->GetGlobalRaceCarIndex());
-            lpAICar->mPosition = lpRequest->GetResetPosition();
-            lpAICar->SetDirection(lpRequest->GetResetDirection());
+            lpAICar->SetTransform(lpRequest->GetResetPosition(), lpRequest->GetResetDirection());
             if (CgsDev::Message::gxMessageFilterFlags & 1)                   // ARTIST 0x8279AE00..0x8279AE7C
                 *CgsDev::Log::gpDebugPrint << "<AI> Transfrom dir set to " << lpRequest->GetResetDirection() << "\n";
             // [PC HARNESS, NOT X360] BRN_AI_PAD_PLAYER=pursuit re-targets a re-seated target (BrnAIHarnessPad.h).

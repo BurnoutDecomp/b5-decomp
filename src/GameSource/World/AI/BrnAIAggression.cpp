@@ -287,10 +287,7 @@ f32 AIAggression::CalcSpeedMatchSpeed(f32 lfTimeStep, f32 lfTargetSpeed)
     const f32 lfDesiredSpeed = GetSpeedMatchSpeed(lfTargetSpeed);
 
     f32 lfMaxAccel;
-    const ERouteFindingStyle leStyle = mpCar->meRouteFindingStyle;
-    const bool lbAggressiveStyle = leStyle == E_ROUTE_FINDING_ROAD_RAGE ||
-                                   leStyle == E_ROUTE_FINDING_MARKED_MAN;
-    if (lbAggressiveStyle)
+    if (mpCar->IsInAggressiveGameMode())
     {
         lfMaxAccel = 20.0f;
     }
@@ -489,11 +486,7 @@ bool AIAggression::FindTarget(const AICar* lpCandidateTarget)
         return false;
     }
 
-    const ERouteFindingStyle leStyle = mpCar->meRouteFindingStyle;
-    const bool lbAggressiveStyle = (leStyle == E_ROUTE_FINDING_ROAD_RAGE ||
-                                    leStyle == E_ROUTE_FINDING_MARKED_MAN);
-
-    if (!lbAggressiveStyle && CarIsTooSlow(lpCandidateTarget))
+    if (!IsInAggressiveMode() && CarIsTooSlow(lpCandidateTarget))
     {
         return false;
     }
@@ -1146,12 +1139,12 @@ void BrnAI::AIAggression::SetState(EAIAggressionState leState, f32 lfStateTime)
 
 // ===== IsInAggressiveMode =====
 // DWARF BrnAIAggression.cpp:1774; PS3 out-of-line body 0x9B8C80 forwards to
-// AICar::IsInAggressiveGameMode (0x9B8C30: IsInRoadRage() || IsInMarkedMan()), which BrnAICar.h
-// does not declare yet, so its test is spelled here. ARTIST has no out-of-line copy: it is the
-// materialised style bool at 0x827939E0..0x827939F8 (cmpwi 2 / cmpwi 6, li 1 / li 0, clrlwi).
+// AICar::IsInAggressiveGameMode (0x9B8C30: IsInRoadRage() || IsInMarkedMan(), DWARF BrnAICar.h:525).
+// ARTIST has no out-of-line copy: it is the materialised style bool at 0x827939E0..0x827939F8
+// (cmpwi 2 / cmpwi 6, li 1 / li 0, clrlwi).
 bool BrnAI::AIAggression::IsInAggressiveMode()
 {
-    return mpCar->meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE || mpCar->IsInMarkedMan();
+    return mpCar->IsInAggressiveGameMode();
 }
 
 // ===== SetSpeedMatch =====
@@ -1463,10 +1456,7 @@ void BrnAI::AIAggression::UpdateAggressionStateFallPast(const AICar* lpTargetCar
     // State timed out?
     if (StateHasTimedOut())
     {
-        const ERouteFindingStyle leStyle = mpCar->meRouteFindingStyle;
-        const bool lbAggressiveStyle = (leStyle == E_ROUTE_FINDING_ROAD_RAGE) ||   // 2
-                                       (leStyle == E_ROUTE_FINDING_MARKED_MAN);    // 6
-        if (lbAggressiveStyle)
+        if (IsInAggressiveMode())
         {
             // Re-roll a short spurt-forward duration from the shared random generator.
             // X360 inlines mRandom's [1,2) ring draw; the (((r-1)+1)*0.5) folds to r*0.5,
@@ -1505,10 +1495,7 @@ void BrnAI::AIAggression::UpdateAggressionStateFallPast(const AICar* lpTargetCar
         SetState(E_AI_AGGRESSION_STATE_BE_FODDER, lfFodderTime);   // 8 (stw @0x827937A8)
     }
 
-    const ERouteFindingStyle leStyle2 = mpCar->meRouteFindingStyle;
-    const bool lbAggressive2 = (leStyle2 == E_ROUTE_FINDING_ROAD_RAGE) ||
-                               (leStyle2 == E_ROUTE_FINDING_MARKED_MAN);
-    if (lbAggressive2 &&
+    if (mpCar->IsInAggressiveGameMode() &&
         mpCar->miProximityIndex < 0 &&
         mpCar->meRelativeLocation == E_RELATIVE_INFRONT_SEPARATING)   // ==3
     {
@@ -1558,7 +1545,7 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
     mbTargetPosValid  = false;
     meSpeedMatchType  = ESpeedMatch_Disabled;
 
-    if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
+    if (mpCar->IsInMarkedMan())
     {
         if (mpPlayerCar != 0 && mpPlayerCar->mbIsCrashing)
         {
@@ -1567,12 +1554,11 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
         }
     }
 
-    if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE && mpCar->miProximityIndex < 0)
+    if (mpCar->IsInRoadRage() && mpCar->miProximityIndex < 0)
     {
         // (In the X360 this re-tests style == E_ROUTE_FINDING_ROAD_RAGE || E_ROUTE_FINDING_MARKED_MAN; inside this branch
         // it is always E_ROUTE_FINDING_ROAD_RAGE, so the guard is always taken.)
-        if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE ||
-            mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
+        if (mpCar->IsInAggressiveGameMode())
         {
             // `fcmpu aheadness, flt_820C4890 (20.0) ; bge -> 0x827966CC` @0x827966AC/0x827966B0:
             // a NaN aheadness takes the far-ahead arm (FX-AINAN2; `>= 20` sent it to PASSIVE).

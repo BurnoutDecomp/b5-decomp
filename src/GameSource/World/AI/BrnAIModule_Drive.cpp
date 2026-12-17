@@ -653,7 +653,7 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
 
         CgsDev::PerfMonCpu::StartMonitor(miUpdateDriverPM);   // ARTIST 0x8279B308
         lpDriver->Update(lfSimTimeStep,
-                         leDriverActiveRaceCarIndex == static_cast<EActiveRaceCarIndex>(miLineUpdateTokenCounter),
+                         static_cast<EActiveRaceCarIndex>(miLineUpdateTokenCounter) == leDriverActiveRaceCarIndex,
                          lPlayerPos,
                          lpPlayerCar,
                          mbDoInRangeCatchup,
@@ -670,21 +670,14 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
         lResetDirection.SetZero();
         if (lpDriver->GetCar() != 0)
         {
-            if (lpDriver->GetCar()->mbPlaceOnTrackRequested)
+            if (lpDriver->GetCar()->PlaceOnTrackRequested(&lfResetSpeed, lResetPosition, lResetDirection))
             {
-                lfResetSpeed     = lpDriver->GetCar()->mfPlaceOnTrackSpeed;
-                lResetPosition   = lpDriver->GetCar()->mPlaceOnTrackPosition;
-                lResetDirection  = lpDriver->GetCar()->mPlaceOnTrackDirection;
-                lpDriver->GetCar()->mbPlaceOnTrackRequested = false;
-
                 AIModuleIO::AIModuleResultInterface* lpAIModuleResultInterface =
                     lpOutputBuffer->GetAIModuleResultInterface();
                 const EGlobalRaceCarIndex leGlobalRaceCarIndex =
                     static_cast<EGlobalRaceCarIndex>(GetAIDriver(leDriverActiveRaceCarIndex)->GetCar()->GetRaceCarIndex());
-                AIModuleIO::PlaceOnTrackRequest lRequest;
-                lRequest.Construct(leGlobalRaceCarIndex,
-                                   lfResetSpeed, lResetPosition, lResetDirection);
-                lpAIModuleResultInterface->GetPlaceOnTrackRequestQueue()->AddEvent(lRequest);
+                lpAIModuleResultInterface->AddPlaceOnTrackRequest(leGlobalRaceCarIndex,
+                                                                  lfResetSpeed, lResetPosition, lResetDirection);
             }
         }
 
@@ -1126,20 +1119,14 @@ void AIModule::ExportCarData(AIModuleIO::OutputBuffer* lpOutputBuffer)
         const AICar* lpAICar = GetAICar(static_cast<EGlobalRaceCarIndex>(liIndex));
         if (lpAICar->GetRouteFindingStyle() != static_cast<ERouteFindingStyle>(0))
         {
-            lpCarOutputInterface->SetAICarDistanceToCheckpoint(liIndex, lpAICar->mfDistanceToCheckpoint);
+            lpCarOutputInterface->SetAICarDistanceToCheckpoint(liIndex, lpAICar->GetDistanceToCheckpoint());
         }
         // The bounds assert (BrnAICarOutputInterface.h:245) lives inside SetAISectionIndex.
         lpCarOutputInterface->SetAISectionIndex(liIndex, lpAICar->GetBestSectionIndex());
     }
 
-    // [FLAG cross-home cast] the AICarOutputInterface models its embedded Route as the opaque
-    // 5132-byte AICarOutputInterfaceRouteSlice (its header's own minimal slice); the console
-    // passes the AICar's Route (car + 0) straight into Route::Construct. Same bytes, two names.
-    // DELETE-WHEN BrnAICarOutputInterface.h adopts BrnRoute.h's Route.
-    lpCarOutputInterface->SetPlayerRoute(
-        reinterpret_cast<const AIModuleIO::AICarOutputInterfaceRouteSlice*>(lpPlayerCar->GetRoute()),
-        lpPlayerCar->miNextRouteNodeIndex);
-    lpCarOutputInterface->SetPlayerInShortcut(lpPlayerCar->mbIsInShortcut);
+    lpCarOutputInterface->SetPlayerRoute(lpPlayerCar->GetRoute(), lpPlayerCar->GetNextRouteNodeIndex());
+    lpCarOutputInterface->SetPlayerInShortcut(lpPlayerCar->IsInShortCut());
 
     // HasValidRoute(): `lwz 0x1408 != 0 && lwz 0x1400 > 0` on the car's embedded route
     // (ARTIST 0x8276EC70..0x8276EC94 materialises its bool).

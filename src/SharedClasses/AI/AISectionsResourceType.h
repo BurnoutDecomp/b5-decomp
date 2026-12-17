@@ -119,6 +119,11 @@ struct AISection
     // exactly IsShortcut() || IsAIShortcut(). Inline so no other TU has to grow.
     bool IsShortcut() const   { return (mx8Flags & 0x01) != 0; }   // :377
     bool IsAIShortcut() const { return (mx8Flags & 0x40) != 0; }   // :380
+    // DWARF AISectionsData.h:383 / :386 over KX_SECTION_FLAG_NO_RESET = 2 (:60) / KX_SECTION_FLAG_IN_AIR = 4 (:61),
+    // header-inline. ResetOnTrackManager::UpdateResetOnTrackSectionUsingRoute calls IsInAir (0x82786100: `rlwinm r9,r10,0,29,29`
+    // bit 0x4) and then tests bit 0x2 without IsNoReset (DWARF call list); RouteMapDebugComponent::DrawDeadEndsInMap calls IsNoReset.
+    bool IsNoReset() const    { return (mx8Flags & 0x02) != 0; }   // :383
+    bool IsInAir() const      { return (mx8Flags & 0x04) != 0; }   // :386
     // ADDITIVE (crash parity G07-D2, 2026-09-22): DWARF AISectionsData.h:290 over
     // KX_SECTION_FLAG_JUNCTION = 16 (:69). ResetOnTrackManager::ScanForwardsAndAlongJunction
     // tests it inline at 0x82785488..0x82785494 (`lbz 0x17 ; rlwinm r11,r11,0,27,27`).

@@ -19,46 +19,7 @@ namespace BrnAI
 {
 namespace AIModuleIO
 {
-    // ---------------------------------------------------------------------------------------------
-    // ResetOnTrackResult::Construct -- inlined by the X360 at ProcessResetOnTrackRequest
-    // @0x82799F5C (SUCCESS) and @0x82799FD0 (FAILURE). The store set at both sites is the same
-    // five fields in the same order:
-    //     [sp+50h] = position   (stvx128, 16B)      -> mResetPosition   @+0x00
-    //     [sp+60h] = direction  (stvx128, 16B)      -> mResetDirection  @+0x10
-    //     [sp+70h] = state      (stw, 0 or 1)       -> meState          @+0x20
-    //     [sp+74h] = index      (stw)               -> meGlobalRaceCarIndex @+0x24
-    //     [sp+78h] = speed      (stfs)              -> mfResetSpeed     @+0x28
-    // ---------------------------------------------------------------------------------------------
-    void ResetOnTrackResult::Construct(State leState,
-                                       EGlobalRaceCarIndex leGlobalRaceCarIndex,
-                                       f32 lfResetSpeed,
-                                       Vector3 lResetPosition,
-                                       Vector3 lResetDirection)
-    {
-        mResetPosition       = lResetPosition;
-        mResetDirection      = lResetDirection;
-        meState              = leState;
-        meGlobalRaceCarIndex = leGlobalRaceCarIndex;
-        mfResetSpeed         = lfResetSpeed;
-    }
-
-    // ---------------------------------------------------------------------------------------------
-    // PlaceOnTrackRequest::Construct -- the sibling element of the second queue this interface
-    // holds. Same shape minus the state word (the queue itself IS the "place this car" claim).
-    // Its producer (BrnAI::AIModule's place-on-track publish) is not reconstructed on this build;
-    // the constructor lands with its sibling so the element type is complete rather than half
-    // declared -- and so the consumer side (RaceCarEntityModule::ProcessResetOnTrackResultQueue's
-    // second loop, which IS landed) reads a type whose fields have a written home.
-    // ---------------------------------------------------------------------------------------------
-    void PlaceOnTrackRequest::Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex,
-                                        f32 lfResetSpeed,
-                                        Vector3 lResetPosition,
-                                        Vector3 lResetDirection)
-    {
-        mResetPosition       = lResetPosition;
-        mResetDirection      = lResetDirection;
-        meGlobalRaceCarIndex = leGlobalRaceCarIndex;
-        mfResetSpeed         = lfResetSpeed;
-    }
+    // ResetOnTrackResult::Construct is header-inline (DWARF BrnAIModuleResultInterface.h:38 element; see the header).
+    // PlaceOnTrackRequest::Construct is header-inline (DWARF BrnAIModuleResultInterface.h:81 element; see the header).
 }
 }

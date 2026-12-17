@@ -181,6 +181,12 @@ namespace BrnAI
             return GetRoute()->GetStatus() != Route::E_STATUS_UNINITIALISED &&
                    GetRoute()->GetNodeCount() > 0;
         }
+        // DWARF BrnAICar.h:265, header-inline (no ARTIST copy): IsFreeRoamingCarsRouteOld 0x8276FBF0..0x8276FC38 reads
+        // HasValidRoute()'s two words and then miNodeCount > 1 (materialised bool, `cmpwi 1 ; bgt`).
+        bool             HasRouteWithMoreThanOneNode() const
+        {
+            return HasValidRoute() && GetRoute()->GetNodeCount() > 1;
+        }
         // DWARF BrnAICar.h:170/:173/:176, header-inline (no out-of-line copy in ARTIST or DecFIGS):
         // AIDebugComponent::DrawResetOnTrackAISection 0x827671F8 re-zero-extends the u16 return
         // (`clrlwi r4, r11, 16`) before GetAISection(uint32_t).
@@ -195,8 +201,14 @@ namespace BrnAI
         // DWARF BrnAICar.h:272, no ARTIST copy (AIDriver::SetAICar stores +0x14C8 in line, 0x8279643C).
         void             SetState(EAICarState leState) { meCarState = leState; }
         EAICarState      GetState() const { return meCarState; }                         // DWARF BrnAICar.h:275 (== meCarState @+0x14C8)
+        f32              GetDistanceToCheckpoint() const { return mfDistanceToCheckpoint; }   // DWARF BrnAICar.h:346, header-inline (== mfDistanceToCheckpoint @+0x14F0; ExportCarData 0x8276EBF8 lfs)
+        bool             IsInShortCut() const { return mbIsInShortcut; }                 // DWARF BrnAICar.h:128, header-inline (== mbIsInShortcut @+0x154C; ExportCarData 0x8276EC64 lbz)
         bool             IsPlayerCar() const { return mbIsPlayer; }                      // DWARF BrnAICar.h:326 (== mbIsPlayer @+0x1549)
         f32              GetBuzzFrequencyRatio() const { return mfBuzzFrequencyRatio; }   // mfBuzzFrequencyRatio @+0x1510 (DWARF :696); BuzzBy::ResetActiveList @0x82771C90 reads it (`lfs 0x1510(car)`)
+        // DWARF BrnAICar.h:607, header-inline (no ARTIST copy): UpdateResetOnTrackSectionUsingCurrentSection stores +0x1551 in line
+        // at 0x82786468 and 0x82786478.
+        void             SetInResetPairSection(bool lbIsInResetPairSection) { mbIsInResetPairSection = lbIsInResetPairSection; }
+        void             SetBuzzFrequencyRatio(f32 lfBuzzFrequencyRatio) { mfBuzzFrequencyRatio = lfBuzzFrequencyRatio; }   // DWARF BrnAICar.h:594, header-inline (no ARTIST copy; stfs 0x1510)
 
         // ---- the checkpoint hand-off AIModule::OnRaceCarReachedCheckpoint @0x8278A658 makes ----
         // (crash parity CC-10.) No X360 symbol for any of the three: the console inlines them
@@ -326,6 +338,14 @@ namespace BrnAI
         // DWARF BrnAICar.h:510; header-inline (ARTIST has no copy: GetMaxOvertakeSpeed
         // 0x8277162C inlines `cmpwi meRouteFindingStyle, 6`; PS3 body 0x9B8BE0 is the == test).
         bool               IsInMarkedMan() const        { return meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN; }
+        // DWARF BrnAICar.h:513 / :516 / :519 / :522 / :525, header-inline (ARTIST has no copy; PS3 0x9B8C30 is
+        // IsInAggressiveGameMode == IsInRoadRage() || IsInMarkedMan()). Callers test the style through a
+        // materialised bool, e.g. UpdateAggressionStateFallPast 0x827939E0..0x827939F8 (cmpwi 2 / cmpwi 6, li 1 / li 0, clrlwi).
+        bool               IsInRoadRage() const         { return meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE; }
+        bool               IsInPursuit() const          { return meRouteFindingStyle == E_ROUTE_FINDING_PURSUIT; }
+        bool               IsInRace() const             { return meRouteFindingStyle == E_ROUTE_FINDING_RACE; }
+        bool               IsInFreeRoam() const         { return meRouteFindingStyle == E_ROUTE_FINDING_FREE_ROAM; }
+        bool               IsInAggressiveGameMode() const { return IsInRoadRage() || IsInMarkedMan(); }
         bool               IsDrivenByPlayer() const     { return mbIsDrivenByPlayer; }     // +0x154A
         s32                GetCurrentCheckpoint() const  { return miCurrentCheckpoint; }    // +0x1520
 
@@ -392,6 +412,13 @@ namespace BrnAI
                                  CGS_ARTIST_BRNAICAR_H_FILE, 848);
             mDirection = lDirection;
         }
+        // DWARF BrnAICar.h:245 `void SetTransform(Vector3, Vector3)`, header-inline: UpdateResetOnTrackManager
+        // (0x8279AD14..0x8279AD84, 0x8279ADF0..) loads both vectors before the mPosition store.
+        void SetTransform(Vector3 lPosition, Vector3 lDirection)
+        {
+            mPosition = lPosition;
+            SetDirection(lDirection);
+        }
         f32  GetCurrentNodeY(AISectionsData* lpAISectionsData);                             // @0x8276EFD8 (DWARF :379)
         void OnModeStart(EAISpeedSelectionMethod leSpeedSelectionMethod, s32 liOpponentIndex,
                          ERouteFindingStyle leRouteFindingStyle, bool lbCanDeviateFromRoute,
@@ -405,6 +432,21 @@ namespace BrnAI
         bool IsInShowtime() const { return mbIsInShowtime; }                                // DWARF :305
         f32  GetDesiredSpeed() const { return mfSpeedOutOfRange; }                          // DWARF :284 (== mfDesiredSpeed @+0x14E8)
         f32  GetDistanceToPlayer() const { return mfBuzzDistanceToPlayer; }                 // DWARF :290 (== mfDistanceToPlayer @+0x1508)
+        // DWARF BrnAICar.h:427 `bool PlaceOnTrackRequested(float32_t*, Vector3&, Vector3&)`, header-inline: ARTIST has no
+        // copy. AIModule::UpdateDrivers inlines it at 0x8279B35C..0x8279B38C: test mbPlaceOnTrackRequested (+0x153C), then
+        // read the speed (+0x150C) and the two vectors (+0x1490 / +0x14A0), clear the flag, and materialise the bool.
+        bool PlaceOnTrackRequested(f32* lpfResetSpeed, Vector3& lResetPosition, Vector3& lResetDirection)
+        {
+            if (mbPlaceOnTrackRequested)
+            {
+                *lpfResetSpeed   = mfPlaceOnTrackSpeed;
+                lResetPosition   = mPlaceOnTrackPosition;
+                lResetDirection  = mPlaceOnTrackDirection;
+                mbPlaceOnTrackRequested = false;
+                return true;
+            }
+            return false;
+        }
 
         // ---- storage (declaration order == layout order; pinned by _AssertLayout below) -----
         Route mRoute;                   // DecFIGS :653; ARTIST +0 .. +0x140B
