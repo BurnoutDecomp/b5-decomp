@@ -243,7 +243,7 @@ namespace vpu
             Vector3(sp3)
             );
     }
-    inline Matrix44Affine operator*(Matrix44Affine::InParam a, Matrix44Affine::InParam b)
+    __forceinline Matrix44Affine operator*(Matrix44Affine::InParam a, Matrix44Affine::InParam b)
     {
         return Mult(a, b);
     }
