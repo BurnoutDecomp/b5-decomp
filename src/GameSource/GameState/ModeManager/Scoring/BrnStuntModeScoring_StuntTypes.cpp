@@ -73,6 +73,7 @@
 // player's linear velocity / position / direction / in-air rotations into the scalar gates
 // the spin/roll/air ratings need.
 #include "rw/math/vpu/vector3_operation.h"
+#include "rw/math/fpu/scalar_operation.h"   // fpu::IsZero (UpdateDriftStunts, DWARF call list)
 
 #include <cmath>    // std::fabs (abs-spin / abs-roll magnitudes)
 
@@ -356,12 +357,12 @@ namespace BrnGameState
         // The drift clock is RaceCarState::mfTimeDrifting (+0x400 of the state the getter returns),
         // the physics' own drifting timer -- NOT mfInProgressDriftTime (+0x428), the
         // stunt-offence copy the event record carries.
-        const f32 lfDriftTime = lpPlayerRC->mfTimeDrifting;
-
+        // DWARF's call list names rw::math::fpu::IsZero (the scalar form, EPSILON tolerance: ARTIST
+        // 0x8232CB48 / 0x8232CB58 compare against +-1.1920929e-07 at 0x82020B30 / 0x82002514).
         if (mbInitialDriftOngoing)
         {
             // While a drift is still running (drift value not yet back to ~0), hold off.
-            if (!rw::math::vpu::IsZero(Vector3(lfDriftTime, 0.0f, 0.0f)))
+            if (!rw::math::fpu::IsZero(lpPlayerRC->mfTimeDrifting))
             {
                 return false;
             }

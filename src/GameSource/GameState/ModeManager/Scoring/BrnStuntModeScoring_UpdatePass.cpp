@@ -56,6 +56,7 @@
 // the spin (Y, VMX lane 1) and barrel-roll (Z, VMX lane 2) lanes of mStuntRollInProgress and zeroes
 // the whole accumulator on bank. Matches the sibling Update* bodies (BrnStuntModeScoring_StuntTypes.cpp).
 #include "rw/math/vpu/vector3_operation.h"
+#include "rw/math/fpu/scalar_operation.h"                 // fpu::Max<float> (UpdateScore, DWARF call list)
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [stunt] the per-award witness rung
@@ -79,13 +80,12 @@ namespace BrnGameState
     extern f32 KF_STUNT_TYPE_BOOST_REPETITION_SCORE_FALLOFF;
     extern f32 KF_STUNT_TYPE_MINIMUM_LEVEL;
 
-    // The literal-pool and shared constants UpdateBufferedScore / UpdateScore read (flt_82001CC0,
-    // flt_82001C98, flt_82001DA0, flt_8202616C, flt_82004920).
+    // The literal-pool and shared constants UpdateBufferedScore / UpdateScore read (flt_82001CC0 and
+    // flt_82001C98 are the plain literals 0.0f / 1.0f at their uses: file-local named copies (the former
+    // KF_ZERO / KF_ONE, which DWARF does not list) kept the XDK from pooling them like ARTIST, which holds 0.0
+    // in a float register across UpdateScore's asserts; flt_82001DA0, flt_8202616C, flt_82004920).
     namespace
     {
-        const f32 KF_ZERO                                  = 0.0f;  // flt_82001CC0 (the fsel/compare 0.0 sentinel)
-        const f32 KF_ONE                                   = 1.0f;  // flt_82001C98 (the [0,1] clamp ceiling)
-
         // UpdateBufferedScore flat-spin / barrel-roll banking constants.
         // (the floor-rounding bias 0.5, flt_82001DA0, is a plain literal at its two uses: DWARF lists no such constant)
         const f32 KF_FLAT_SPIN_DEGREES_PER_SPIN            = 0.0055555557f; // flt_8202616C == 1/180 : spins = degrees/180
@@ -130,7 +130,7 @@ namespace BrnGameState
         UpdateScores(lpRaceCar, lfDelta);   // reconciled sig now carries the interface (player-active gate)
 
         // Tick down the end-of-mode delay; a crashing player car collapses it to zero immediately.
-        if (mfTimeDelayBeforeModeEnd > KF_ZERO)
+        if (mfTimeDelayBeforeModeEnd > 0.0f)
         {
             // The countdown is the fall-through arm (ARTIST 0x82340BEC bne -> the zero store).
             if (!mbPlayerCarCrashing)
@@ -139,7 +139,7 @@ namespace BrnGameState
             }
             else
             {
-                mfTimeDelayBeforeModeEnd = KF_ZERO;
+                mfTimeDelayBeforeModeEnd = 0.0f;
             }
         }
 
@@ -221,7 +221,7 @@ namespace BrnGameState
     //   * maStuntTypeScoreCount[type]   @ this+0x1B0+4*type     <- ++ (deps-grown array)
     //   * muStuntTypesInProgress        @ this+0x50             |= (1<<type)
     //   * mfPendingGuaranteedScore (+0x1C) or mfPendingNonGuaranteedScore (+0x18) += score, fsel >= 0.
-    void StuntModeScoring::UpdateScore(f32 lfScore, EStuntType leStuntType, bool lbAwesome)
+    void StuntModeScoring::UpdateScore(f32 lfScoreAward, EStuntType leStuntType, bool lbAwardInstantly)
     {
         // Range bound is the X360 literal 18 (cmpwi r30, 0x12). The committed EStuntType enum spells
         // E_STUNT_TYPE_COUNT == 15, but the original build's count (and mStuntTypeInfo[18] /
@@ -232,7 +232,7 @@ namespace BrnGameState
 
         if (!mbStuntInProgress)
         {
-            CGS_ASSERT_AT(HasAnyPendingScore() && mfPendingScoreTimer <= KF_ZERO,
+            CGS_ASSERT_AT(HasAnyPendingScore() && mfPendingScoreTimer <= 0.0f,
                        "mbStuntInProgress || (HasAnyPendingScore() && mfPendingScoreTimer<=0.0f)", CGS_ARTIST_FILE, 1048);
         }
         CGS_ASSERT_AT(mbComboInProgress, "mbComboInProgress", CGS_ARTIST_FILE, 1049);
@@ -243,19 +243,19 @@ namespace BrnGameState
         // a per-category falloff of (1 - mfTimeActive*rate), floored at KF_STUNT_TYPE_MINIMUM_LEVEL.
         if (((1 << liType) & 0x20308) != 0)
         {
-            const f32 lfRate = (liType == 8) ? KF_STUNT_TYPE_BOOST_REPETITION_SCORE_FALLOFF
-                                             : KF_STUNT_TYPE_REPETITION_SCORE_FALLOFF;
-            // f0 = 1.0 - mfTimeActive*rate  (fnmsubs f13,f0,f12); fsel floors it at the falloff floor.
-            const f32 lfRaw = KF_ONE - (mStuntTypeInfo[liType].mfTimeActive * lfRate);
-            const f32 lfScoreScale =
-                ((lfRaw - KF_STUNT_TYPE_MINIMUM_LEVEL) >= KF_ZERO) ? lfRaw : KF_STUNT_TYPE_MINIMUM_LEVEL;
-            CGS_ASSERT_AT(lfScoreScale >= KF_ZERO && lfScoreScale <= KF_ONE,
+            // DWARF's block locals lfScorePenalty (:850) and lfScoreScale (:852), with fpu::Max<float> in its call list.
+            // f0 = 1.0 - penalty (fnmsubs f13,f0,f12); fsel floors it at the falloff floor (Max(raw, min)).
+            f32 lfScorePenalty = mStuntTypeInfo[liType].mfTimeActive *
+                                 ((liType == 8) ? KF_STUNT_TYPE_BOOST_REPETITION_SCORE_FALLOFF
+                                                : KF_STUNT_TYPE_REPETITION_SCORE_FALLOFF);
+            f32 lfScoreScale = rw::math::fpu::Max(1.0f - lfScorePenalty, KF_STUNT_TYPE_MINIMUM_LEVEL);
+            CGS_ASSERT_AT(lfScoreScale >= 0.0f && lfScoreScale <= 1.0f,
                        "lfScoreScale >= 0.0f && lfScoreScale <= 1.0f", CGS_ARTIST_FILE, 1058);
-            lfScore = lfScoreScale * lfScore;
+            lfScoreAward = lfScoreScale * lfScoreAward;
         }
 
         // Fold the (scaled) award into the category running score + mark the category active.
-        mStuntTypeInfo[liType].mfScore  += lfScore;
+        mStuntTypeInfo[liType].mfScore  += lfScoreAward;
         mStuntTypeInfo[liType].mbActive  = true;
 
         // Bump the per-stunt-type hit counter (deps-grown maStuntTypeScoreCount[18] @ this+0x1B0).
@@ -265,15 +265,13 @@ namespace BrnGameState
         muStuntTypesInProgress |= (1u << liType);
 
         // Add the award into the guaranteed / non-guaranteed pending pot (fsel: clamp >= 0).
-        if (lbAwesome)
+        if (lbAwardInstantly)
         {
-            const f32 lfSum = mfPendingGuaranteedScore + lfScore;
-            mfPendingGuaranteedScore = (lfSum >= KF_ZERO) ? lfSum : KF_ZERO;
+            mfPendingGuaranteedScore = rw::math::fpu::Max(mfPendingGuaranteedScore + lfScoreAward, 0.0f);
         }
         else
         {
-            const f32 lfSum = mfPendingNonGuaranteedScore + lfScore;
-            mfPendingNonGuaranteedScore = (lfSum >= KF_ZERO) ? lfSum : KF_ZERO;
+            mfPendingNonGuaranteedScore = rw::math::fpu::Max(mfPendingNonGuaranteedScore + lfScoreAward, 0.0f);
         }
 
     }
@@ -322,7 +320,7 @@ namespace BrnGameState
                 const f32 lfTimerAfter = mfPendingScoreTimer - lfDelta;
                 mfPendingScoreTimer = lfTimerAfter;
 
-                if (lfTimerAfter <= KF_ZERO)
+                if (lfTimerAfter <= 0.0f)
                 {
                     // The pending window has elapsed: commit the buffered combo into mRecentStunt.
                     // ARTIST re-seeds the record word by word, including its opaque trailing
@@ -341,7 +339,7 @@ namespace BrnGameState
                     // REVERSE_TAKEOFF bit (bit 14) of muStuntTypesInProgress is set.
                     const bool lbReverseTakeoff = ((muStuntTypesInProgress >> 14) & 1u) != 0;
                     const f32  lfTakeoffMult =
-                        lbReverseTakeoff ? KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER : KF_ONE;
+                        lbReverseTakeoff ? KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER : 1.0f;
 
                     if (mbValidStunt)
                     {
@@ -421,8 +419,8 @@ namespace BrnGameState
 
                     muStuntTypesInProgress        = 0;
                     muAwesomeStuntTypesInProgress = 0;
-                    mfPendingGuaranteedScore      = KF_ZERO;
-                    mfPendingNonGuaranteedScore   = KF_ZERO;
+                    mfPendingGuaranteedScore      = 0.0f;
+                    mfPendingNonGuaranteedScore   = 0.0f;
                     mfPendingScoreTimer           = KF_PENDING_SCORE_TIMER_NOT_STARTED;
                     mStuntRollInProgress.SetZero();   // stvx128 v0(zero), this+0x40
                 }
@@ -436,7 +434,7 @@ namespace BrnGameState
             muAwesomeStuntTypesInProgress = 0;
             for (s32 liType = 0; liType < 18; ++liType)
             {
-                mStuntTypeInfo[liType].mfScore = KF_ZERO;   // asm: 18-wide stride-16 zero of .mfScore (+8)
+                mStuntTypeInfo[liType].mfScore = 0.0f;   // asm: 18-wide stride-16 zero of .mfScore (+8)
             }
         }
     }
