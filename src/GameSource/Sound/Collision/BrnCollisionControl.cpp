@@ -131,9 +131,8 @@ bool CollisionControl::Attach()
 {
     CgsSound::Logic::EffectBase::Attach();
     mpCollisionState = static_cast<CollisionState*>(GetStateBase());
-    if (!mpCollisionState || !mpCollision3DControl)
-        return false;
-
+    // ARTIST 0x826BD5A8..0x826BD5F8 dereferences the state (+0x54) and the 3D control (vcalls at 0x826BD5E8/0x826BD604)
+    // without a null test.
     mbCollisionFinished =
         mpCollisionState->GetLifetime().GetCurrent() == CollisionState::E_SCRAPE;
 
@@ -154,22 +153,18 @@ bool CollisionControl::Attach()
 // has not been refreshed for half a second.
 void CollisionControl::UpdateParams(f32 /*afDeltaTime*/)
 {
-    if (!mpCollisionState)
-        return;
+    mScrapeInfo.Update(mpCollisionState->GetOutputCollision().mScrapeInfo);
 
-    const ScrapeInfo& lrScrape =
-        mpCollisionState->GetOutputCollision().mScrapeInfo;
-    mScrapeInfo.Update(lrScrape);
-
+    // ARTIST 0x826F846C..0x826F84D0: the age is the base state's clock (+0x4C) minus the stored scrape stamp (+0x54, this's own
+    // copy), computed before the finished test, and the release goes through the base State's virtual Detach (slot +0x18 on
+    // the pointer at +8), not CollisionState's.
+    const f32 lfAge = mpCollisionState->GetCurrentTime() - mScrapeInfo.GetCurrent().mfTimeStamp;
     const CollisionState::ELifetime leLifetime =
         mpCollisionState->GetLifetime().GetCurrent();
     if (mbCollisionFinished &&
-        (leLifetime != CollisionState::E_SCRAPE ||
-         mpCollisionState->GetCurrentTime() - lrScrape.mfTimeStamp > 0.5f))
+        (leLifetime != CollisionState::E_SCRAPE || lfAge > 0.5f))
     {
-        // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): a finished collision gives its
-        // state back to the pool (lifetime 1 = an impact whose voice ended, 2 = a stale scrape).
-        mpCollisionState->Detach();
+        GetStateBase()->Detach();
     }
 
     if (KI_DEBUG_RENDER_COLLISIONS)

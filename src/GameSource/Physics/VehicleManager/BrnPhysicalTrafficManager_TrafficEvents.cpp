@@ -296,7 +296,7 @@ void PhysicalTrafficManager::ClearSnappedNetworkTrafficContacts(
     Deformation::DeformationManager* lpDeformationManager)
 {
     for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-         liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
+         liVehicle >= 0;
          liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
     {
         CGS_ASSERT_AT(liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
@@ -305,12 +305,9 @@ void PhysicalTrafficManager::ClearSnappedNetworkTrafficContacts(
         if (!mpaTrafficDrivers[liVehicle].SnappedThisFrame())                         // 0x825F3920 lbz +0xD5
             continue;
 
-        const s32 liModelIndex =
-            lpDeformationManager->FindModelIndexByEntityID(GetPhysicsEntityId(liVehicle));   // 0x825F3948
-        CGS_ASSERT_AT(liModelIndex != -1, "liModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 878);                         // BrnDeformationManager.h:878
-
-        lpDeformationManager->GetDeformableObject(liModelIndex)->ClearStoredContacts();   // 0x825F3984
-
+        // DeformationManager::ClearModelStoredContacts is header-inline (BrnDeformationManager.h:323, tripwire :878):
+        // 0x825F3948 FindModelIndexByEntityID, the assert, then the inline mpaModels[] ClearStoredContacts 0x825F3984.
+        lpDeformationManager->ClearModelStoredContacts(GetPhysicsEntityId(liVehicle));
     }
 }
 

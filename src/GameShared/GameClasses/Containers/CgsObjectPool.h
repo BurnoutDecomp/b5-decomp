@@ -135,33 +135,24 @@ public:
         return mObjectsAllocated.IsBitSet(static_cast<u32>(liIndex));
     }
 
-    // Find the first allocated slot whose object compares equal to lrTarget (via T::operator==)
-    // and return its slot index, or -1 when no allocated slot matches. Only instantiated for
-    // element types that define operator== (it is not instantiated unless this method is named).
-    //
-    // FLAG (behaviour-faithful reconstruction, not instruction-identical): the recovered body
-    // walks ONLY the allocated slots by stepping through the occupancy BitArray's set bits with a
-    // lowest-set-bit scan, then compares each allocated object's fields against the target. This
-    // linear walk over allocated slots is value-equivalent: GetFirstNonZeroBit / GetNextNonZeroBit
-    // enumerate exactly the same set bits in the same ascending order, and the field-by-field
-    // compare is precisely what T::operator== performs. Empty (unallocated) slots are skipped in
-    // both forms, so the returned index is identical.
-    TIndex FindObject(const T& lrTarget) const
+    // Index of the first allocated slot whose object compares equal to lObject (T::operator==),
+    // or -1. DWARF CgsObjectPool.h:276 `int32_t FindObject(const T& lObject) const`, one local
+    // `int32_t liIndex` (:278), calls GetFirstNonZeroBit / GetNextNonZeroBit / T::operator==.
+    // ARTIST <DebugMenuRemoveData,20,int> 0x8222E198 (exact with this form): the only range test
+    // is GetFirstNonZeroBit's own (cmpwi 0x14, 0x8222E208); the back-edge (0x8222E464) tests the
+    // index against 0 only, and the slot is read without operator[]'s asserts.
+    int32_t FindObject(const T& lObject) const
     {
-        for (s32 liIndex = mObjectsAllocated.GetFirstNonZeroBit();
+        for (int32_t liIndex = mObjectsAllocated.GetFirstNonZeroBit();
              liIndex >= 0;
              liIndex = mObjectsAllocated.GetNextNonZeroBit(liIndex))
         {
-            if (static_cast<s32>(liIndex) >= KI_CAPACITY)
+            if (maObjectPool[liIndex] == lObject)
             {
-                break;
-            }
-            if (maObjectPool[static_cast<s32>(liIndex)] == lrTarget)
-            {
-                return static_cast<TIndex>(liIndex);
+                return liIndex;
             }
         }
-        return static_cast<TIndex>(-1);
+        return -1;
     }
 
     void FreeObject(TIndex liIndex)

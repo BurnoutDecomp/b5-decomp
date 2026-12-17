@@ -192,17 +192,16 @@ void TrafficLaneTruck::PickSplitToTake(const BrnTraffic::Section& lrSection,
     CGS_ASSERT_AT(lpOutHull != 0, "lpOutHull", CGS_ARTIST_FILE, 163);
     CGS_ASSERT_AT(lpOutDirection != 0, "lpOutDirection", CGS_ARTIST_FILE, 164);
 
-    u32 luDirection = static_cast<u32>(lePreferredDirection);
-    if (lrSection.mauForwardSections[luDirection] == 0xFF)
+    if (lrSection.mauForwardSections[lePreferredDirection] == 0xFF)
     {
-        luDirection = BrnTraffic::E_DIR_LEFT;
-        if (lrSection.mauForwardSections[luDirection] == 0xFF)
+        lePreferredDirection = BrnTraffic::E_DIR_LEFT;
+        if (lrSection.mauForwardSections[lePreferredDirection] == 0xFF)
         {
-            luDirection = BrnTraffic::E_DIR_RIGHT;
-            if (lrSection.mauForwardSections[luDirection] == 0xFF)
+            lePreferredDirection = BrnTraffic::E_DIR_RIGHT;
+            if (lrSection.mauForwardSections[lePreferredDirection] == 0xFF)
             {
-                luDirection = BrnTraffic::E_DIR_STRAIGHT_ON;
-                if (lrSection.mauForwardSections[luDirection] == 0xFF)
+                lePreferredDirection = BrnTraffic::E_DIR_STRAIGHT_ON;
+                if (lrSection.mauForwardSections[lePreferredDirection] == 0xFF)
                 {
                     *lpOutSection = 0xFF;
                     *lpOutHull    = 0xFFFF;
@@ -212,9 +211,9 @@ void TrafficLaneTruck::PickSplitToTake(const BrnTraffic::Section& lrSection,
         }
     }
 
-    *lpOutSection   = lrSection.mauForwardSections[luDirection];
-    *lpOutHull      = lrSection.mauForwardHulls[luDirection];
-    *lpOutDirection = static_cast<u8>(luDirection);
+    *lpOutSection   = lrSection.mauForwardSections[lePreferredDirection];
+    *lpOutHull      = lrSection.mauForwardHulls[lePreferredDirection];
+    *lpOutDirection = static_cast<u8>(lePreferredDirection);
 }
 
 // ----------------------------------------------------------------------------
@@ -233,17 +232,16 @@ void TrafficLaneTruck::PickSplitToTakeBackwards(const BrnTraffic::Section& lrSec
     CGS_ASSERT_AT(lpOutHull != 0, "lpOutHull", CGS_ARTIST_FILE, 209);
     CGS_ASSERT_AT(lpOutDirection != 0, "lpOutDirection", CGS_ARTIST_FILE, 210);
 
-    u32 luDirection = static_cast<u32>(lePreferredDirection);
-    if (lrSection.mauBackwardSections[luDirection] == 0xFF)
+    if (lrSection.mauBackwardSections[lePreferredDirection] == 0xFF)
     {
-        luDirection = BrnTraffic::E_DIR_LEFT;
-        if (lrSection.mauBackwardSections[luDirection] == 0xFF)
+        lePreferredDirection = BrnTraffic::E_DIR_LEFT;
+        if (lrSection.mauBackwardSections[lePreferredDirection] == 0xFF)
         {
-            luDirection = BrnTraffic::E_DIR_RIGHT;
-            if (lrSection.mauBackwardSections[luDirection] == 0xFF)
+            lePreferredDirection = BrnTraffic::E_DIR_RIGHT;
+            if (lrSection.mauBackwardSections[lePreferredDirection] == 0xFF)
             {
-                luDirection = BrnTraffic::E_DIR_STRAIGHT_ON;
-                if (lrSection.mauBackwardSections[luDirection] == 0xFF)
+                lePreferredDirection = BrnTraffic::E_DIR_STRAIGHT_ON;
+                if (lrSection.mauBackwardSections[lePreferredDirection] == 0xFF)
                 {
                     *lpOutSection = 0xFF;
                     *lpOutHull    = 0xFFFF;
@@ -253,9 +251,9 @@ void TrafficLaneTruck::PickSplitToTakeBackwards(const BrnTraffic::Section& lrSec
         }
     }
 
-    *lpOutSection   = lrSection.mauBackwardSections[luDirection];
-    *lpOutHull      = lrSection.mauBackwardHulls[luDirection];
-    *lpOutDirection = static_cast<u8>(luDirection);
+    *lpOutSection   = lrSection.mauBackwardSections[lePreferredDirection];
+    *lpOutHull      = lrSection.mauBackwardHulls[lePreferredDirection];
+    *lpOutDirection = static_cast<u8>(lePreferredDirection);
 }
 
 namespace

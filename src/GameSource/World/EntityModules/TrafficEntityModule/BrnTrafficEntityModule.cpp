@@ -10941,36 +10941,35 @@ namespace
 // STALE: 0x82708C10 has a per-function export, 77 asm lines, and every member it reads was
 // already homed. The header's `void f(u32, void*)` declaration was wrong too -- see there.
 // ----------------------------------------------------------------------------
-bool TrafficEntityModule::GetSympCrashingTargetPos(CgsSceneManager::EntityId lTargetEntityId,
-                                                   Vector3* lpOutPos) const
+bool TrafficEntityModule::GetSympCrashingTargetPos(CgsSceneManager::EntityId lTargetId,
+                                                   Vector3* lOutTargetPos) const
 {
-    // `srwi r11, r28, 24` then `extrwi r30, r28, 14, 8` -- the same 8/14/10 split
-    // MakeTrafficEntityId packs.
-    const u32 luOwner = static_cast<u32>(lTargetEntityId) >> 24;
-    const u32 luIndex = EntityIdToEntityIndex(lTargetEntityId);
-
-    if (luOwner == KU_ENTITY_OWNER_TRAFFIC)
+    if (lTargetId.GetOwner() == KU_ENTITY_OWNER_TRAFFIC)
     {
-        if (!GetVehicle(luIndex)->IsAlive())   // `lbz r11, 5(vehicle)` bit 0
+        const Vehicle* lpTargetVehicle = GetVehicle(lTargetId.GetEntityIndex());
+        if (!lpTargetVehicle->IsAlive())
         {
             return false;
         }
-        *lpOutPos = GetVehicleTransform(luIndex).Pos();   // transform +0x30
+        *lOutTargetPos = GetVehicleTransform(lTargetId.GetEntityIndex()).Pos();
         return true;
     }
 
-    if (luOwner == KU_ENTITY_OWNER_RACE_CAR)
+    if (lTargetId.GetOwner() == KU_ENTITY_OWNER_RACE_CAR)
     {
-        if (!mRaceCarState.mabRaceCarActive[luIndex])              // +0x716C0 + index
+        const EActiveRaceCarIndex leActiveRaceCarIndex =
+            static_cast<EActiveRaceCarIndex>(lTargetId.GetEntityIndex());
+        if (!mRaceCarState.mabRaceCarActive[leActiveRaceCarIndex])
         {
             return false;
         }
-        *lpOutPos = mRaceCarState.maActiveRaceCarPositions[luIndex];// +0x716D0 + 16*index
+        *lOutTargetPos = mRaceCarState.maActiveRaceCarPositions[leActiveRaceCarIndex];
         return true;
     }
 
-    CGS_FAIL("Unknown type of symp. crash target. Entity id=");   // .cpp 16518
-    lpOutPos->SetZero();
+    CGS_FAIL_STREAM_AT("Unknown type of symp. crash target. Entity id=" << CgsDev::E_PRINTMODE_HEXONCE
+                       << static_cast<u32>(lTargetId), CGS_ARTIST_FILE, 16518);
+    lOutTargetPos->SetZero();
     return false;
 }
 
@@ -15389,25 +15388,16 @@ void TrafficEntityModule::ProcessContactPoint(const BrnPhysics::ContactSpy::Traf
         return;
     }
 
-    TrafficPhysicsInfo::EContactSideFlag leSide = TrafficPhysicsInfo::E_CONTACT_SIDE_NONE;
     if (lfDirDot >= lVehicleHalfSize.GetZ() * KF_CONTACT_FRONT_BACK)
     {
-        leSide = TrafficPhysicsInfo::E_CONTACT_SIDE_FRONT;
+        lpPhysInfo->mfStuckTimerDebounce = KF_CONTACT_SIDE_DEBOUNCE_TIMER;
+        lpPhysInfo->muContactSideFlags |= TrafficPhysicsInfo::E_CONTACT_SIDE_FRONT;
     }
     else if (lfDirDot <= lVehicleHalfSize.GetZ() * -KF_CONTACT_FRONT_BACK)
     {
-        leSide = TrafficPhysicsInfo::E_CONTACT_SIDE_BACK;
+        lpPhysInfo->mfStuckTimerDebounce = KF_CONTACT_SIDE_DEBOUNCE_TIMER;
+        lpPhysInfo->muContactSideFlags |= TrafficPhysicsInfo::E_CONTACT_SIDE_BACK;
     }
-    else
-    {
-        return;
-    }
-
-    lpPhysInfo->mfStuckTimerDebounce = KF_CONTACT_SIDE_DEBOUNCE_TIMER;
-    lpPhysInfo->muContactSideFlags   = static_cast<u8>(lpPhysInfo->muContactSideFlags | leSide);
-
-    // [DIAG] NOT IN THE X360 BINARY -- see KI_CONTACT_SIDE_DIAG_CAP.
-
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -18357,7 +18347,7 @@ void TrafficEntityModule::FireKillZone(u64 luId)
     const KillZoneRegion* lpRegion = mpData->GetKillZoneRegions(lpKillZone->muOffset);
     for (u32 luRegion = 0; luRegion < lpKillZone->muCount; ++luRegion, ++lpRegion)
     {
-        if (!mActiveHulls.Contains(lpRegion->muHull))
+        if (!IsHullActive(lpRegion->muHull))
         {
             continue;
         }

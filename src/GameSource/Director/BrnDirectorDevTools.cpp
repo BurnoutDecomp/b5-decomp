@@ -214,17 +214,24 @@ namespace BrnDirector
     // -----------------------------------------------------------------------
     void DirectorDevTools::LiveCamUpdate(const Camera::Camera& lrCamera)
     {
-        if (muLiveCamRequest == E_LIVECAMREQUEST_NONE)
-            return;
-
-        if (muLiveCamRequest == E_LIVECAMREQUEST_SEND_CAMERA)
+        // ARTIST 0x82239C9C..0x82239CAC: cmplwi 1 / blt / beq / cmplwi 3 / bge, the compare tree of a switch over
+        // the latch values 0 (nothing), 1 (send) and 2 (fly).
+        switch (muLiveCamRequest)
+        {
+        case E_LIVECAMREQUEST_NONE:
+            break;
+        case E_LIVECAMREQUEST_SEND_CAMERA:
         {
             const rw::math::vpu::Matrix44Affine& lrTransform = lrCamera.GetTransform();
 
             char lacCameraPos[256];   // X360 sp+0x90 message text
+            // ARTIST copies the position (0x82239D00..0x82239D10) and the at-axis (0x82239D08..0x82239D2C) into
+            // stack vectors before reading their lanes.
+            const rw::math::vpu::Vector3 lPosition = lrTransform.Pos();
+            const rw::math::vpu::Vector3 lAt       = lrTransform.At();
             CgsCore::SPrintf(lacCameraPos, 256, "%4.4f,%4.4f,%4.4f,%4.4f,%4.4f,%4.4f",
-                             static_cast<f32>(lrTransform.wAxis.GetX()), static_cast<f32>(lrTransform.wAxis.GetY()), static_cast<f32>(lrTransform.wAxis.GetZ()),
-                             static_cast<f32>(lrTransform.zAxis.GetX()), static_cast<f32>(lrTransform.zAxis.GetY()), static_cast<f32>(lrTransform.zAxis.GetZ()));
+                             static_cast<f32>(lPosition.GetX()), static_cast<f32>(lPosition.GetY()), static_cast<f32>(lPosition.GetZ()),
+                             static_cast<f32>(lAt.GetX()), static_cast<f32>(lAt.GetY()), static_cast<f32>(lAt.GetZ()));
 
             EA::GameTalk::GameTalkMessage lMessage("Camera");
 
@@ -241,12 +248,13 @@ namespace BrnDirector
             EA::GameTalk::GameTalkManager::SendMessage("Tool.CanEdit", lMessage);
 
             muLiveCamRequest = E_LIVECAMREQUEST_NONE;
+            break;
         }
-        else if (muLiveCamRequest < 3u)
-        {
+        case E_LIVECAMREQUEST_FLY_CAMERA:
             mpDirectorModule->GetArbitrator().DebugCameraFlyWorldLookAt(mFlyCamPosition,
                                                                         mFlyCamTarget);
             muLiveCamRequest = E_LIVECAMREQUEST_NONE;
+            break;
         }
     }
 }

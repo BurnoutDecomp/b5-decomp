@@ -813,3 +813,26 @@ namespace Deformation
     }
 }
 }
+
+// ==========================================================================================
+// DeformationManager::ClearModelStoredContacts -- header-inline: DWARF lists the member under
+// BrnDeformationManager.h:323 with local liModelIndex at :876 and ARTIST bakes its
+// `liModelIndex != -1` tripwire at :878 into every caller (ClearSnappedNetworkTrafficContacts
+// 0x825F37F0, ClearSnappedNetworkCarContacts 0x8261A8D0): the FindModelIndexByEntityID call, the
+// assert, then the inline mpaModels[liModelIndex] indexing (lis 1 / ori 0x2900 / mulli 0x6780 /
+// lwzx / add) and ClearStoredContacts. DeformableObject must be complete here.
+// ==========================================================================================
+#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
+
+namespace BrnPhysics
+{
+namespace Deformation
+{
+    inline void DeformationManager::ClearModelStoredContacts(CgsSceneManager::EntityId lModelPhysicsId)
+    {
+        const s32 liModelIndex = FindModelIndexByEntityID(lModelPhysicsId);
+        CGS_ASSERT_AT(liModelIndex != -1, "liModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 878);
+        mpaModels[liModelIndex].ClearStoredContacts();
+    }
+}
+}

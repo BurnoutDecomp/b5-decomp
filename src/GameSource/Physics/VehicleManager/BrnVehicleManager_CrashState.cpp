@@ -228,14 +228,9 @@ namespace Vehicle
             CGS_ASSERT_AT(maeRaceCarTypes[liRaceCar] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
                        "maeRaceCarTypes[liRaceCar] == BrnWorld::E_RACE_CAR_TYPE_NETWORK", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9942);   // :9942
 
-            const s32 liModelIndex =
-                lpDeformationManager->FindModelIndexByEntityID(maRaceCarEntityIDs[liRaceCar]);   // 0x8261A960
-            CGS_ASSERT_AT(liModelIndex != -1, "liModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 878);                    // BrnDeformationManager.h:878
-
-            // [GUARD] the console indexes mpaModels[-1] on a failed lookup; on the host that is a
-            // wild pointer, so the (asserted) miss is skipped. DELETE-WHEN the assert is fatal.
-            if (liModelIndex != -1)
-                lpDeformationManager->GetDeformableObject(liModelIndex)->ClearStoredContacts();   // 0x8261A990
+            // 0x8261A960 FindModelIndexByEntityID, the :878 assert, 0x8261A990 ClearStoredContacts: all
+            // header-inline DeformationManager::ClearModelStoredContacts (BrnDeformationManager.h:323).
+            lpDeformationManager->ClearModelStoredContacts(maRaceCarEntityIDs[liRaceCar]);
         }
 
         // Every exit of the walk above lands here (0x8261AC1C): `addis r3,r31,1 ; lwz r4,arg ;

@@ -73,9 +73,10 @@ static const f32 KF_TURNS_TO_RADIANS = 6.2831855f;
 // flt_82001748. Radians -> degrees (the camera FOV is in degrees).
 // KF_RADIANS_TO_DEGREES: rwmath's RADIANS_TO_DEGREES (fpu/constants.h:59; the unity's copy 0x82001748)
 
-// flt_82002138. Several ICE elements are authored as percentages (0..100) and consumed as
-// unit scalars.
-static const f32 KF_PERCENT_TO_UNIT = 0.01f;
+// flt_82002138 (0.01f). Several ICE elements are authored as percentages (0..100) and consumed as
+// unit scalars: UpdateCameraFromICE multiplies by the literal at each use. A named file-scope
+// constant made the XDK reload it from a shared base at every use, where ARTIST holds the value
+// in f31 across the GetValue* calls (0x8221E684..0x8221E768); the literal reproduces that.
 
 // The two camera-state flags UpdateCameraFromICE / UpdateTransformationMatrix drive. The
 // console ORs/ANDs the raw bit into the current-flag qword at camera +0x140; the indices are
@@ -136,27 +137,6 @@ bool KeyAnimController::Prepare(const DirectorResourceManager& lrResourceManager
 
     CGS_ASSERT_AT(lpTakeData != 0, "lpTakeData != NULL", CGS_ARTIST_FILE, 68);                       // cpp:68
 
-    // [DIAG BRN_ICE_TRACE] BRING-UP SCAFFOLDING, NOT CONSOLE CODE. Which take guid the shot
-    // reference decoded to, and what the ICE list handed back for it. Remove with the
-    // bring-up path.
-
-    // [DIAG -- BRING-UP SCAFFOLDING, NOT CONSOLE CODE, capped at 8 lines.] Names the take
-    // whose SetParameter below trips the ICEData.cpp:1851 key-bounds assert (12 of the 15
-    // whole-run asserts as of 2026-08-02). Paired with the [ice-bounds] line in
-    // ICETake::GetValue, this identifies the take AND the offending element/channel in one
-    // run. Remove with the ICE-camera campaign.
-    {
-        static s32 s_iPrepareReports = 0;
-        if (s_iPrepareReports < 8 && CgsDev::Log::gpDebugPrint != 0)
-        {
-            ++s_iPrepareReports;
-            *CgsDev::Log::gpDebugPrint
-                << "[ice-prepare] guid " << liAnimGuid
-                << " takeData " << (lpTakeData != 0 ? 1 : 0)
-                << " len " << (lpTakeData != 0 ? lpTakeData->GetLength() : 0.0f) << "\n";
-        }
-    }
-
     mPlaybackTake.SetDataPointers(lpTakeData, false);
 
     // Rewind to the start of the take, forcing the seek and taking the simple all-channel
@@ -166,17 +146,17 @@ bool KeyAnimController::Prepare(const DirectorResourceManager& lrResourceManager
     mEyeSpace  = static_cast<ICE::eICESpace>(mPlaybackTake.GetValueInt(E_ICE_SPACE_EYE));
     mLookSpace = static_cast<ICE::eICESpace>(mPlaybackTake.GetValueInt(E_ICE_SPACE_LOOK));
 
-    mbPrepared = true;
-
     // ⚠️ REPRODUCED AS-IS: Prepare seeds mLookPos from the EYE elements (0/1/2), where Update
     // fills it from the LOOK elements (3/4/5). That reads like a copy-paste in the original,
     // but it is what the X360 does (the three GetValueFloat calls at 0x821F7EE8/0x821F7EF8/
     // 0x821F7F08 pass 2, 1 and 0). It is harmless in practice -- the first Update overwrites
     // it before anything reads it. Do not "fix" it.
-    mLookPos.mV.v[0] = mPlaybackTake.GetValueFloat(E_ICE_EYE_X);
-    mLookPos.mV.v[1] = mPlaybackTake.GetValueFloat(E_ICE_EYE_Y);
-    mLookPos.mV.v[2] = mPlaybackTake.GetValueFloat(E_ICE_EYE_Z);
-    mLookPos.mV.v[3] = 0.0f;
+    // The Vector3 constructor's arguments are evaluated last to first, hence 2, 1, 0.
+    mLookPos = rw::math::vpu::Vector3(mPlaybackTake.GetValueFloat(E_ICE_EYE_X),
+                                      mPlaybackTake.GetValueFloat(E_ICE_EYE_Y),
+                                      mPlaybackTake.GetValueFloat(E_ICE_EYE_Z));
+
+    mbPrepared = true;   // 0x821F7F34: stored after the three reads
 
     return true;
 }
@@ -303,7 +283,7 @@ void KeyAnimController::UpdateCameraFromICE(const ICE::ICETake& lrTake,
     // branches on mDataType and converts with fcfid. Fixed there; measured here:
     //     [ice-timescale] raw TIME_SCALE=100.000000 -> mfSimTimeScale=1.000000
     // and the director's publish in BrnMainDirector.cpp is now UNGATED and runs at 1.0.
-    lrEffects.mfSimTimeScale = lrTake.GetValueFloat(E_ICE_TIME_SCALE) * KF_PERCENT_TO_UNIT;
+    lrEffects.mfSimTimeScale = lrTake.GetValueFloat(E_ICE_TIME_SCALE) * 0.01f;   // 0x82002138
 
     // The shake request triple.
     lrEffects.mu8ShakeType     = static_cast<u8>(lrTake.GetValueInt(E_ICE_SHAKE_TYPE));
@@ -322,10 +302,10 @@ void KeyAnimController::UpdateCameraFromICE(const ICE::ICETake& lrTake,
 
     // The game-camera blend / lag request pair (both authored as percentages) and the two
     // blend-shape selectors that go with them.
-    lrEffects.mfGameCameraBlend  = lrTake.GetValueFloat(E_ICE_CAMERA_BLEND_AMOUNT) * KF_PERCENT_TO_UNIT;
+    lrEffects.mfGameCameraBlend  = lrTake.GetValueFloat(E_ICE_CAMERA_BLEND_AMOUNT) * 0.01f;   // 0x82002138
     lrEffects.mu8BlendCurve      = static_cast<u8>(lrTake.GetValueInt(E_ICE_BLEND_CURVE));
     lrEffects.mu8InterpolateType = static_cast<u8>(lrTake.GetValueInt(E_ICE_INTERPOLATE_TYPE));
-    lrEffects.mfCameraLag        = lrTake.GetValueFloat(E_ICE_CAMERA_LAG_AMOUNT) * KF_PERCENT_TO_UNIT;
+    lrEffects.mfCameraLag        = lrTake.GetValueFloat(E_ICE_CAMERA_LAG_AMOUNT) * 0.01f;   // 0x82002138
 
     // The authored post-FX hook id.
     lrEffects.muRequestedPostFxId = static_cast<u32>(lrTake.GetValueInt(E_ICE_POSTFX_HOOK));

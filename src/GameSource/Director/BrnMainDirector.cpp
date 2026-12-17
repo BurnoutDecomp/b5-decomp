@@ -38,6 +38,7 @@
 // ============================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/BrnMainDirector.cpp"
 #include "GameSource/Director/BrnMainDirector.h"
+#include "SDKs/EA/GameTalk/GameTalk.h"                              // EA::GameTalk::GameTalkManager (Prepare stage 0)
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
@@ -443,10 +444,11 @@ namespace BrnDirector
         {
         case 0:
             lpAsCollisionGenerator(&mCgsCamera)->Destruct();
-            // ⚠️ GATE: EA::GameTalk::GameTalkManager::GetInstance()->RegisterMessageHandler(
-            //              BrnDirector::DirectorDevTools::GameTalkMsgHandler, "Camera" );
-            //   -- un-homed GameTalk API (see the banner). The `*this = 0` dev-tools head
-            //   store that follows it belongs to the same un-homed object.
+            // 0x8224FBB0..0x8224FBCC: the dev-tools GameTalk handler on the "Camera" channel (0x82004154).
+            EA::GameTalk::GameTalkManager::RegisterMessageHandler(
+                EA::GameTalk::GameTalkManager::GetInstance(), &DirectorDevTools::GameTalkMsgHandler, "Camera");
+            // FLAG: ARTIST then stores 0 to the dev-tools latch (`stw r28, 0(r31)` 0x8224FBD0, the head word of
+            // mDirectorDevTools); muLiveCamRequest is private to DirectorDevTools and needs a header grant.
             // fall through
         case 1:
             miPrepareStage = 1;

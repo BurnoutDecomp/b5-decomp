@@ -320,9 +320,9 @@ void StreamingEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 
 bool StreamingEffect::IsBusy() const
 {
-    const CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE leStage = mVoice.GetUpdateStage();
-    return leStage >= CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_CREATE &&
-           leStage <= CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_START;
+    // ARTIST has no function of this name: StreamingState::Detach 0x826C9C88..0x826C9CD0 inlines the two voice-stage tests,
+    // 7/0 (IsAlive: not FINISHED, not IDLE) then 6 (IsPlaying), at the voice wrapper's +0x48 stage.
+    return mVoice.IsAlive() && !mVoice.IsPlaying();
 }
 
 f32 StreamingEffect::FindStreamSettings(const Attrib::Gen::streamsettings& arSettings,

@@ -1035,6 +1035,9 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // DWARF :2270 / :2274 spell both accessors const; the ship needs the mutable pair too.
         const HullRuntime* GetHullRuntime(u32 luHull) const;
         const HullRuntime* GetHullRuntimeSafe(u32 luHull) const;
+        // DecFIGS h:2411. ARTIST FireKillZone passes the narrowed u16 key to Set::Contains (the
+        // temporary is spilled to 0x50(r1) before Set::Find at 0x827344D0).
+        bool IsHullActive(u32 luHull) const { return mActiveHulls.Contains(static_cast<u16>(luHull)); }
 
         // @ 0x827142B8 -- validity-asserts the affine and stores it into maVehicleTransforms.
         void SetVehicleTransform(u32 luIndex, const Matrix44Affine& lTransform);

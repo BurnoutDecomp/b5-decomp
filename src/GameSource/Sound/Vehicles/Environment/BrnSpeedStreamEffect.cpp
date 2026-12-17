@@ -138,35 +138,35 @@ bool SpeedStreamControl::Attach()
 
 void SpeedStreamControl::UpdateParams(f32 afTimeStep)
 {
-    if (!mpPhysicsControl)
-        return;
-
-    const BrnSound::Vehicles::Engines::PhysicsControl::PhysicsData& lrPhysics =
+    // DWARF BrnSpeedStreamEffect.cpp:147 lPhysicsData / :149 lbBoostStreamOn / :166 lbSpeedStreamOn. ARTIST 0x826BA2A0..0x826BA2B4
+    // reads the physics control with no null test and re-reads IsCrashing at each use (0x826BA2C8, 0x826BA320).
+    const BrnSound::Vehicles::Engines::PhysicsControl::PhysicsData& lPhysicsData =
         mpPhysicsControl->GetPhysicsData();
-    const bool lbCrashing = lrPhysics.IsCrashing.GetCurrent();
 
-    bool lbBoostStream = false;
-    if (!lrPhysics.IsBoosting.GetCurrent() || lbCrashing)
+    bool lbBoostStreamOn = false;
+    if (!lPhysicsData.IsBoosting.GetCurrent() || lPhysicsData.IsCrashing.GetCurrent())
         mfBoostHighTime = 0.0f;
     else
     {
         mfBoostHighTime += afTimeStep;
-        lbBoostStream = mfBoostHighTime > 0.5f;
+        if (mfBoostHighTime > 0.5f)
+            lbBoostStreamOn = true;
     }
 
-    bool lbSpeedStream = false;
+    bool lbSpeedStreamOn = false;
     // ARTIST826BA310..314: fnmsubs(width,0.75,threshold), rounded once.
     const f32 lfOnset = -(KF_SPEED_STREAM_CROSSFADE_WIDTH * 0.75f - KF_SPEED_STREAM_THRESHOLD_MPH);
-    if (!(lrPhysics.mSpeedMPH.GetCurrent() > lfOnset) || lbCrashing)
+    if (!(lPhysicsData.mSpeedMPH.GetCurrent() > lfOnset) || lPhysicsData.IsCrashing.GetCurrent())
         mfSpeedHighTime = 0.0f;
     else
     {
         mfSpeedHighTime += afTimeStep;
-        lbSpeedStream = mfSpeedHighTime > 0.5f;
+        if (mfSpeedHighTime > 0.5f)
+            lbSpeedStreamOn = true;
     }
 
-    mSpeedStreamOn.Update(lbSpeedStream);
-    mBoostStreamOn.Update(lbBoostStream);
+    mSpeedStreamOn.Update(lbSpeedStreamOn);
+    mBoostStreamOn.Update(lbBoostStreamOn);
     UpdateDuckers();
 }
 

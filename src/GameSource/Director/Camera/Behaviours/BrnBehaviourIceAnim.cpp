@@ -554,9 +554,7 @@ bool BehaviourIceAnim::Prepare(const BehaviourSharedPrepareReleaseInfo& lrInfo)
     }
 
     const ICE::ICETakeData* lpTakeData =                                                      // DWARF :84
-        lrInfo.mpDirectorResourceManager->GetICEAuthor().FindEditedTakeFromGuid(miAnimGuid);
-    if (!lpTakeData)
-        lpTakeData = lrInfo.mpDirectorResourceManager->GetICEList().GetICETakeDataFromGuid(miAnimGuid);
+        lrInfo.mpDirectorResourceManager->GetKeyAnimFromGuid(miAnimGuid);   // 0x821FAC78..0x821FACA0 inlines 0x821F69A8
 
     if (!lpTakeData)
     {

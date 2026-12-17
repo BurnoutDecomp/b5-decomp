@@ -34,6 +34,13 @@ namespace BrnGameState
         mbShowChainableStunts = false;
     }
 
+    void ScoringSystemDebugComponent::Destruct()
+    {
+        mpScoringSystem = 0;
+        mbShowChainableStunts = false;
+        CgsDev::DebugComponent::Destruct();
+    }
+
     typedef GameStateModuleIO::CarScoreData                         CarScoreData;
     typedef GameStateModuleIO::ChainableMultiplierInfo                   ChainableMultiplierInfo;
     typedef BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface ActiveCarOutput;

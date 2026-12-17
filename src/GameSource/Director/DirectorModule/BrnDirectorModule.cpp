@@ -52,6 +52,7 @@ void DirectorModule::Construct(f32 lfTime)
     meReleaseStage = static_cast<EReleaseStage>(4);         // this+0x38B14 = 4 (asm literal; see FLAG above)
 
     mDebugComponent.Construct(this);
+    mMainDirector.SetDebugComponent(&mDebugComponent);   // 0x8225C5E0: stw r28, 0xB40(r31)
 
     // The console inlines DirectorResourceManager::Construct here (its own
     // EventReceiverQueue<512,16> init, the prepare stage, the list pointers); the call is
@@ -76,6 +77,7 @@ void DirectorModule::Construct(f32 lfTime)
     mVolumeTestFinePostOffice.Construct();
     mVolumeTestDeepestPostOffice.Construct();
 
+    mReplayDirector.mbStartedThisFrame = false;   // 0x8225C664: stb 0, 0x29D4 of the replay director
     mReplayDirector.mLastCamera.Construct();
 
     mMainDirector.Construct(&mDirectorResourceManager, lfTime);
@@ -88,6 +90,8 @@ void DirectorModule::Construct(f32 lfTime)
         /* lpcName            */ "DirectorModule",
         /* lbSkipModuleSerialise */ false);
     mDirectorSerialiser.mbStaticCameraConstructed = false; // ARTIST 8225C6AC
+    mbIsReplaying     = false;   // 0x8225C6C4: stbx 0, +0x38B00
+    mbReplayRestoring = false;   // 0x8225C6E0: stbx 0, +0x38B01
 
     // Budget literals are the X360 rodata floats flt_82004014 (Pre SQ / Post Gui) and
     // flt_82001C98 (Main) -- both cross-confirmed elsewhere in this codebase as 0.1f and

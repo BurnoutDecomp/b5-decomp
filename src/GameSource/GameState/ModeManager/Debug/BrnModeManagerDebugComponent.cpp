@@ -31,6 +31,14 @@ namespace BrnGameState
         miFinishPosition = 1;
     }
 
+    // DWARF BrnModeManagerDebugComponent.cpp:217. ARTIST has no out-of-line copy: ModeManager::Destruct
+    // (0x823406E0) holds the store at +0xC (0x82340708) and the base teardown call (0x8234070C).
+    void ModeManagerDebugComponent::Destruct()
+    {
+        mpModeManager = 0;
+        CgsDev::DebugComponent::Destruct();
+    }
+
     const char* ModeManagerDebugComponent::GetName() const
     {
         return "Mode Manager";

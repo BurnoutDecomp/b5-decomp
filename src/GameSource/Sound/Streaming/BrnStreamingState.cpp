@@ -83,12 +83,13 @@ void StreamingState::Attach(void* lpvAttachment)
 
 bool StreamingState::Detach()
 {
-    if (mpHeadEffectObject)
+    // DWARF BrnStreamingState.cpp:117 lpStreamingEffect. ARTIST 0x826C9C68..0x826C9C74 tests the head effect twice: the
+    // base-adjusting cast is null-guarded (addi -4), and the adjusted pointer is then compared with zero.
+    const StreamingEffect* lpStreamingEffect = static_cast<const StreamingEffect*>(mpHeadEffectObject);
+    if (lpStreamingEffect != 0)
     {
-        StreamingEffect* lpEffect = static_cast<StreamingEffect*>(mpHeadEffectObject);
-        if (lpEffect->GetElapsedTime() < 0.25f)
-            return false;
-        if (lpEffect->IsBusy())
+        // 0.25f = flt_82003F40 (0x82003F40, `lfs f0, 0x3f40(r10)` at 0x826C9C80).
+        if (lpStreamingEffect->GetElapsedTime() < 0.25f || lpStreamingEffect->IsBusy())
             return false;
     }
     return CgsSound::Logic::State::Detach();

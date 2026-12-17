@@ -103,12 +103,16 @@ void EntityTriggerInfo::Update(const BrnGameState::GameStateModuleIO::SoundTrigg
 BrnTrigger::GenericRegion::Type EntityTriggerInfo::GetChangeType() const
 {
     CGS_ASSERT_AT(HasChanged(), "EntityTriggerInfo : Has not changed.", BRN_ENCLOSURECONTROL_CPP_FILE, 100);
-    s32 liFound = 19;
-    const u32 luChanged = muActiveTriggers ^ muPrevTriggers;
-    for (s32 liType = 19; liType < 31; ++liType)
-        if (luChanged & (1u << (liType - 19)))
-            liFound = liType;
-    return static_cast<BrnTrigger::GenericRegion::Type>(liFound);
+    BrnTrigger::GenericRegion::Type leFoundType = static_cast<BrnTrigger::GenericRegion::Type>(19);
+    // ARTIST 0x82685DE4..: per type the active and the previous mask bits are each reduced to a flag (cntlzw/xori) and
+    // compared, rather than testing one xor of the masks.
+    for (s32 liTypeIndex = 19; liTypeIndex < 31; ++liTypeIndex)
+    {
+        if (static_cast<u32>(((1u << (liTypeIndex - 19)) & muPrevTriggers) != 0) !=
+            static_cast<u32>(((1u << (liTypeIndex - 19)) & muActiveTriggers) != 0))
+            leFoundType = static_cast<BrnTrigger::GenericRegion::Type>(liTypeIndex);
+    }
+    return leFoundType;
 }
 
 // Original debug byte 82FFB8C8 (initially false), shared with StaticPassbyControl.
@@ -196,13 +200,10 @@ void EnclosureControl::ProcessTriggerAction(
     }
 }
 
-// ARTIST 8269B1B0; labels are the twelve pointers at 820A3A64..820A3A90.
+// ARTIST 8269B1B0; the labels are GenericRegion's name table at 0x820A3A18 (KAPC_GENERIC_REGION_TYPE_STRINGS, DWARF
+// BrnGenericRegion.h:99), read from index 19 (0x8269B1FC/0x8269B204: base + 0x4C) up to the pointer 0x820A3A94 (index 31).
 void EnclosureControl::DrawDebug() const
 {
-    static const char* const kaNames[] = {
-        "Tunnel", "Overpass", "Bridge", "Warehouse", "LargeOverheadobject", "NarrowAlley",
-        "Pass Tunnel", "Pass Overpass", "Pass Bridge", "Pass Warehouse", "Pass LargeOverheadobject", "Pass NarrowAlley"
-    };
     // DWARF BrnEnclosureControl.cpp:433..:440 (PS3 line table :433 .. :445): the five locals are DWARF's, and the draw position
     // is a Vector2 handed to the Vector2 overload of Draw2DText (ARTIST 0x8269B260, position in v2) and stepped with
     // SetY(Y() + 30).
@@ -211,12 +212,12 @@ void EnclosureControl::DrawDebug() const
     const EntityTriggerInfo& lTriggers = GetTriggerInfo(E_TRIGGER_POSITION_AT_ENTITY);
     // The literals are ARTIST's pooled words: 900.0 at 0x8200D5F8, 50.0 at 0x820AA504, 25.0 at 0x820AA53C, 30.0 at 0x82004F5C.
     rw::math::vpu::Vector2 lDrawPos(900.0f, 50.0f);
-    for (s32 liTypeIndex = 19; liTypeIndex != 31; ++liTypeIndex)
+    for (s32 liTypeIndex = 19; liTypeIndex < 31; ++liTypeIndex)
     {
         if (lTriggers.IsTypeActive(static_cast<BrnTrigger::GenericRegion::Type>(liTypeIndex)))
         {
             // 25.0f: ARTIST 0x820AA53C (`lfs f31,0(r11)` at 0x8269B220).
-            lDebugRender.Draw2DText(kaNames[liTypeIndex - 19], lDrawPos, 25.0f, rw::RGBA(255, 255, 255, 255));
+            lDebugRender.Draw2DText(BrnTrigger::GenericRegion::KAPC_GENERIC_REGION_TYPE_STRINGS[liTypeIndex], lDrawPos, 25.0f, rw::RGBA(255, 255, 255, 255));
             // 30.0f: ARTIST 0x82004F5C (`lfs f30,0x4f5c(r10)` at 0x8269B234).
             lDrawPos.SetY(lDrawPos.Y() + 30.0f);
         }

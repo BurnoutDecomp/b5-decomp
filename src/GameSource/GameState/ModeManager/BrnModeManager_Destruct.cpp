@@ -2,12 +2,11 @@
 
 namespace BrnGameState
 {
-// ARTIST 0x823406E0. The debug base teardown is an empty ICF-folded leaf.
+// ARTIST 0x823406E0. Both debug components' Destruct() are inlined here (stores through the component pointer, then the empty ICF-folded base teardown).
 void ModeManager::Destruct()
 {
-    mScoringSystemDebugComponent.mpScoringSystem = 0;
-    mScoringSystemDebugComponent.mbShowChainableStunts = false;
-    mModeManagerDebugComponent.mpModeManager = 0;
+    mScoringSystemDebugComponent.Destruct();
+    mModeManagerDebugComponent.Destruct();
     mChallengeManager.Destruct();
     mHUDMessageLogic.Destruct();
     for (s32 i = 0; i < KI_GAME_MODE_SLOTS; ++i)

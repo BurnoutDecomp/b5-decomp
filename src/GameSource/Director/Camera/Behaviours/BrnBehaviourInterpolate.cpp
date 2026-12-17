@@ -158,7 +158,7 @@ BehaviourInterpolate::Setup(f32 lfDuration,
 //   0x82256024..0x82256040  mFromCamera / mToCamera: meType = E_TYPE_INVALID, Camera::Construct
 //                           on the embedded camera, mpIceWrapper = 0, mbBehaviourLocked = false
 //                           -- i.e. CameraReference::Construct() inlined, twice
-//   0x8225604C..0x822560D8  the VisibilityCollisionPolicy::Construct() block on this+0x20 (GATED)
+//   0x8225604C..0x822560D8  the VisibilityCollisionPolicy::Construct() block on this+0x20
 //   0x822560DC..0x822560EC  mfDuration = 0, mfRunningTime = 0, mbHasFinished = false,
 //                           mbUseCollisionPolicy = false, mbSetup = false
 //
@@ -178,16 +178,9 @@ BehaviourInterpolate::Construct()
     mFromCamera.Construct();
     mToCamera.Construct();
 
-    // ⚠️ GATE: VisibilityCollisionPolicy::Construct(mCollisionPolicy) -- the console's
-    //   0x8225604C..0x822560D8 block (~25 stores across the policy's interior, including the
-    //   see-through triple at +0x1A0..+0x1A2 and the two 1.5f / 0.5f leaf magnitudes).
-    //   VisibilityCollisionPolicy::Construct is declaration-only in this tree and this TU is
-    //   not its home, so the policy is left as the pool allocation left it.
-    //   CONSEQUENCE: NONE on any live path -- mbUseCollisionPolicy is false below and
-    //   GetCollisionPolicy() (the ONLY way anything reaches this sub-object) therefore returns
-    //   NULL for the whole life of the behaviour. Nothing in the image sets that flag on an
-    //   interpolate behaviour.
-    //   DELETE-WHEN: VisibilityCollisionPolicy::Construct is bodied.
+    // The inlined VisibilityCollisionPolicy::Construct over this+0x20 (0x8225604C..0x822560D8: ~25 stores across the
+    // policy's interior, including the see-through triple at +0x1A0..+0x1A2 and the 1.5f / 0.5f leaf magnitudes).
+    mCollisionPolicy.Construct();
 
     mfDuration           = 0.0f;
     mfRunningTime        = 0.0f;
@@ -267,7 +260,7 @@ BehaviourInterpolate::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo
     //   (0x82244A80..0x82244B10). VisibilityCollisionPolicy::SetTarget is declaration-only in
     //   this tree and has no console export (it is inlined at every call site), and this TU is
     //   not the policy's home.
-    //   CONSEQUENCE: NONE on any live path -- see the Construct GATE: mbUseCollisionPolicy is
+    //   CONSEQUENCE: NONE on any live path -- see Construct: mbUseCollisionPolicy is
     //   false for the whole life of an interpolate behaviour, so GetCollisionPolicy() returns
     //   NULL and no collision pass ever reads the target.
     //   DELETE-WHEN: VisibilityCollisionPolicy::SetTarget is bodied.

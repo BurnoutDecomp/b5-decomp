@@ -38,6 +38,10 @@ namespace BrnGameState
         // file, line 99): the unity inlines it into ModeManager::Construct.
         void Construct(ScoringSystem* lpScoringSystem);
 
+        // No DecFIGS entry. ARTIST has no out-of-line copy: ModeManager::Destruct (0x823406E0) stores both members
+        // through the component pointer (0x823406F8, 0x823406FC) and calls the base teardown (0x82340700).
+        void Destruct();
+
         // @ 0x82337C38 - draw the live chainable-stunt multiplier table for the current mode. Asserts
         // mpScoringSystem is wired; only renders when mbShowChainableStunts is set AND the mode has at
         // least one car (ScoringSystem::muCarsInCurrentMode > 0). Acquires a stack DebugInterface,

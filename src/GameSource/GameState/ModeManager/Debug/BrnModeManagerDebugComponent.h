@@ -30,6 +30,7 @@ namespace BrnGameState
     public:
     public:
         void Construct(ModeManager* lpModeManager);   // @ BrnModeManagerDebugComponent.cpp:200
+        void Destruct();                              // @ BrnModeManagerDebugComponent.cpp:217 (DWARF)
 
     protected:
         const char* GetName() const ;          // @ BrnModeManagerDebugComponent.cpp:231

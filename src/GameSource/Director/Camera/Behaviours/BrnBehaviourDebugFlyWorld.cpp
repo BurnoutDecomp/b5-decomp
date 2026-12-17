@@ -178,19 +178,21 @@ void BehaviourDebugFlyWorld::ToggleSloMo(void* lpData)
 
 // ----------------------------------------------------------------------------
 // BehaviourDebugFlyWorld::WarpToLookAt
-// Snap the rig to lEye looking at lLookAt: build the look-at frame, read back its ZXY Euler
+// Snap the rig to lLookFromPos looking at lLookAtPos: build the look-at frame, read back its ZXY Euler
 // angles (near-vertical epsilon 0.0099999998), store the eye as the rig position, and split
 // the angles across pitch/yaw/roll (the original build: angles[0]->mfPitch@+0x44, angles[1]->mfYaw@+0x40,
 // angles[2]->mfRoll@+0x48).
+// DWARF BrnBehaviourDebugFlyWorld.cpp:270/:271 declares lAngles then lLookAt, assigned afterwards: ARTIST builds
+// CreateLookAt's result in a temporary (0x8222CB34) and copies it into lLookAt (0x8222CB5C..0x8222CB88).
 // ----------------------------------------------------------------------------
-void BehaviourDebugFlyWorld::WarpToLookAt(Vector3 lEye, Vector3 lLookAt)
+void BehaviourDebugFlyWorld::WarpToLookAt(Vector3 lLookFromPos, Vector3 lLookAtPos)
 {
-    const Matrix44Affine lLookAtFrame = Utils::CreateLookAt(lEye, lLookAt);
+    Vector3        lAngles;
+    Matrix44Affine lLookAt;
+    lLookAt = Utils::CreateLookAt(lLookFromPos, lLookAtPos);
+    lAngles = Utils::EulerAnglesZXYFromMatrix44Affine(lLookAt, 0, 0.0099999998f);   // 0.0099999998f: 0x82002138 (0x8222CB60)
 
-    const Vector3 lAngles =
-        Utils::EulerAnglesZXYFromMatrix44Affine(lLookAtFrame, 0, 0.0099999998f);
-
-    mPosition = lEye;
+    mPosition = lLookFromPos;
 
     mfPitch = lAngles.GetX().GetFloat();
     mfYaw   = lAngles.GetY().GetFloat();

@@ -729,27 +729,37 @@ const u32 KU_ENTITY_OWNER_PROP     = 3;
 EeMaterialType MapEntityIdToMaterial(CgsSceneManager::EntityId lEntityId, s32 liPlayerIndex,
                                      const LogicInputBuffer& lInput)
 {
-    const u32 luOwner = GetEntityOwner(lEntityId);
-    if (luOwner < KU_ENTITY_OWNER_RACE_CAR)
-        return AttribSys::Enums::eMaterialType::World;
-    if (luOwner == KU_ENTITY_OWNER_RACE_CAR)
-        return static_cast<s32>(GetEntityIndex(lEntityId)) == liPlayerIndex
-                   ? AttribSys::Enums::eMaterialType::PlayerCar
-                   : AttribSys::Enums::eMaterialType::AiCar;
-    if (luOwner > KU_ENTITY_OWNER_TRAFFIC)
-        return AttribSys::Enums::eMaterialType::Nothing;
-
-    Traffic::ETrafficSize leSize = Traffic::E_SMALL;
-    const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpEntity =
-        lInput.GetTrafficOutputInterface().GetTrafficEntityIndex(
-            static_cast<u16>(GetEntityIndex(lEntityId)));
-    if (lpEntity)
+    // DWARF BrnCollisionStateManager.cpp:3597 local leId (BrnWorld::EEntityTypeID): the owner byte selects the arm. KEPT despite the
+    // D20 lint (evidence): references/DecFIGS/dwarfdump/_compile/BrnSoundUnity.cpp:22198-22214 lists leId (:3597), leSize (:3620),
+    // lInterface (:3622) and lpTrafficEntity (:3623); the per-file dump holds only an empty `extern` stub for this function, which
+    // is all the lint reads. The 54.7 -> 96.2 measure was taken with this form.
+    const BrnWorld::EEntityTypeID leId = static_cast<BrnWorld::EEntityTypeID>(GetEntityOwner(lEntityId));
+    switch (leId)
     {
-        leSize = Traffic::TrafficStateManager::TrafficClassToSize(lpEntity->muVehicleClass);
-        CGS_ASSERT_AT(leSize < Traffic::E_MAX_SIZES,
-                   "leSize < BrnSound::Logic::Traffic::E_MAX_SIZES", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3735);
+    case BrnWorld::E_ENTITYTYPE_WORLD:
+        return AttribSys::Enums::eMaterialType::World;
+    case BrnWorld::E_ENTITYTYPE_RACECAR:
+        if (static_cast<s32>(GetEntityIndex(lEntityId)) == liPlayerIndex)
+            return AttribSys::Enums::eMaterialType::PlayerCar;
+        return AttribSys::Enums::eMaterialType::AiCar;
+    case BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE:
+    {
+        Traffic::ETrafficSize leSize = Traffic::E_SMALL;
+        // DWARF :3622 lInterface / :3623 lpTrafficEntity: the interface is fetched before the entity index is formed.
+        const BrnSound::Module::Io::RootInputBuffer::TrafficSoundOutputInterface& lInterface = lInput.GetTrafficOutputInterface();
+        const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpTrafficEntity =
+            lInterface.GetTrafficEntityIndex(static_cast<u16>(GetEntityIndex(lEntityId)));
+        if (lpTrafficEntity)
+        {
+            leSize = Traffic::TrafficStateManager::TrafficClassToSize(lpTrafficEntity->muVehicleClass);
+            CGS_ASSERT_AT(leSize < Traffic::E_MAX_SIZES,
+                       "leSize < BrnSound::Logic::Traffic::E_MAX_SIZES", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3735);
+        }
+        return KAE_TRAFFIC_CAR_SIZE_TO_MATERIAL_TABLE[leSize];
     }
-    return KAE_TRAFFIC_CAR_SIZE_TO_MATERIAL_TABLE[leSize];
+    default:
+        return AttribSys::Enums::eMaterialType::Nothing;
+    }
 }
 
 // ---------------------------------------------------------------------------

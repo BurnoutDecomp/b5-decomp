@@ -53,12 +53,10 @@ ICE::ICEAuthor& DirectorResourceManager::GetICEAuthor() const
 ICE::ICETakeData* DirectorResourceManager::GetKeyAnimFromGuid(s32 liGuid) const
 {
     ICE::ICETakeData* lpTakeData = mpICEWrapper->GetAuthor().FindEditedTakeFromGuid(liGuid);
-    if (lpTakeData == 0)
-    {
-        lpTakeData = const_cast<ICE::ICETakeData*>(
-            mpICEDictionaryList->GetICETakeDataFromGuid(liGuid));
-    }
-    return lpTakeData;
+    // A conditional expression: the callers' inlined copies (0x8220F710, 0x821F7E64, 0x821FAC8C) join both results
+    // before the null assert, where an if-assignment lets the XDK thread the non-null path past it.
+    return lpTakeData != 0 ? lpTakeData
+                           : const_cast<ICE::ICETakeData*>(mpICEDictionaryList->GetICETakeDataFromGuid(liGuid));
 }
 
 // Resolve a take resource id to its take data -- the mirror of GetKeyAnimFromGuid one

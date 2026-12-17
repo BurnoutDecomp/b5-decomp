@@ -931,35 +931,34 @@ void HUDEffect::ProcessUpdate()
 //   assert( lpAudioEvent );                                  ; cpp:371
 //   lfSince = mfTimeSinceLastTrigger;
 //   if ( lpAudioEvent->miComponentType == 1 )
-//       return lfSince < 0.5 && lpAudioEvent->mHudMessageId.low
-//                                 == mLastPlayedEvent.mHudMessageId.low;
+//       return lfSince < 0.5 && lpAudioEvent->mHudMessageId == mLastPlayedEvent.mHudMessageId;
 //   return lfSince < 0.5
 //       && lpAudioEvent->miComponentType         == mLastPlayedEvent.miComponentType
 //       && lpAudioEvent->miAction                == mLastPlayedEvent.miAction
 //       && lpAudioEvent->miAdditionalInformation == mLastPlayedEvent.miAdditionalInformation;
 //
-// The X360 compares only the LOW word of the CgsID in the type-1 arm
-// (`a2[5] == *(a1 + 1220)`, i.e. the second word of each 8-byte id). Kept.
+// The type-1 arm compares the whole 64-bit CgsID (ARTIST ld/ld/cmpld 0x82686900..0x82686904), and the function returns the
+// lbResult flag (DWARF :355) set only when every test passes.
 // ---------------------------------------------------------------------------
 bool HUDEffect::IsReTrigger(const GuiAudioEventRecord* apAudioEvent) const
 {
+    // DWARF BrnHUDEffect.cpp:355 lbResult. ARTIST 0x82686858: no null return after the assert; the type-1 arm compares the
+    // whole 64-bit id (`ld` 0x10(event) / 0x4C0(this), `cmpld` at 0x82686904), not its low word.
     CGS_ASSERT_AT(apAudioEvent != 0, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 371);
-    if (!apAudioEvent)
-        return false;
-
-    if (mfTimeSinceLastTrigger >= 0.5f)
-        return false;
-
-    if (apAudioEvent->miComponentType == 1)
+    bool lbResult = false;
+    if (apAudioEvent->miComponentType != 1)
     {
-        return static_cast<u32>(apAudioEvent->mHudMessageId) ==
-               static_cast<u32>(mLastPlayedEvent.mHudMessageId);
+        if (mfTimeSinceLastTrigger < 0.5f &&
+            apAudioEvent->miComponentType == mLastPlayedEvent.miComponentType &&
+            apAudioEvent->miAction == mLastPlayedEvent.miAction &&
+            apAudioEvent->miAdditionalInformation == mLastPlayedEvent.miAdditionalInformation)
+            lbResult = true;
     }
-
-    return apAudioEvent->miComponentType == mLastPlayedEvent.miComponentType &&
-           apAudioEvent->miAction == mLastPlayedEvent.miAction &&
-           apAudioEvent->miAdditionalInformation ==
-               mLastPlayedEvent.miAdditionalInformation;
+    else if (mfTimeSinceLastTrigger < 0.5f && apAudioEvent->mHudMessageId == mLastPlayedEvent.mHudMessageId)
+    {
+        lbResult = true;
+    }
+    return lbResult;
 }
 
 // ---------------------------------------------------------------------------

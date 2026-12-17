@@ -54,11 +54,8 @@ TurboEffect::TurboEffect()
     : BrnSound::Logic::BrnEffectObject()
     , mTurboVoice()
     , mTurboState(E_TURBO_NONE)
-    , mfTurboVolume(0.0f)
-    , mfTurboSpool(0.0f)
-    , mfTurboSpoolScale(0.0f)
-    , mu8TurboBlowoff(0)
-    , mfTimeAtPeak(0.0f)
+    // ARTIST 0x826CF040..0x826CF0CC stores only the voice, mTurboState (+0x88/+0x8C) and the two control
+    // pointers (+0xA4/+0xA8); +0x90..+0xA0 (volume, spool, spool scale, blowoff, time at peak) are not written.
     , mpEngineControl(0)
     , mpHybridControl(0)
 {

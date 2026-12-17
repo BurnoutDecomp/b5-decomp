@@ -398,33 +398,30 @@ bool CollisionEffect::Attach()
     if (mpCollisionControl->GetCollisionFinished())
         return true;
 
-    CGS_ASSERT_AT(mCrashVoice.GetVoiceObject() != 0, "mCrashVoice.IsCreated()", BRN_COLLISIONEFFECT_CPP_FILE, 383);
-    CollisionState* lpState = static_cast<CollisionState*>(GetStateBase());
-    const OutputCollision& lrCollision = lpState->GetOutputCollision();
-    switch (lrCollision.mePipeline)
+    CGS_ASSERT_AT(mCrashVoice.IsCreated(), "mCrashVoice.IsCreated()", BRN_COLLISIONEFFECT_CPP_FILE, 383);
+    CollisionState* lpCollisionState = static_cast<CollisionState*>(GetStateBase());
+    const OutputCollision& lOutputCollision = lpCollisionState->GetOutputCollision();
+    switch (lOutputCollision.mePipeline)
     {
     case InputCollision::E_REGULAR:
-        InitWork<Attrib::Gen::crashbin>(lpState, lrCollision);
+        InitWork<Attrib::Gen::crashbin>(lpCollisionState, lOutputCollision);
         break;
     case InputCollision::E_PROP:
-        InitWork<Attrib::Gen::propscrashbin>(lpState, lrCollision);
+        InitWork<Attrib::Gen::propscrashbin>(lpCollisionState, lOutputCollision);
         break;
     default:
         CGS_FAIL_AT("Bad pipeline", BRN_COLLISIONEFFECT_CPP_FILE, 390);
-        InitWork<Attrib::Gen::crashbin>(lpState, lrCollision);
+        InitWork<Attrib::Gen::crashbin>(lpCollisionState, lOutputCollision);
         break;
     }
 
-    // fneg / fsel: a negative intensity takes 0 (a NaN keeps its value).
-    f32 lfIntensity = CalculateIntensity(lrCollision) * KF_INTENSITY_TO_MIXER;
-    if (-lfIntensity >= 0.0f)
-        lfIntensity = 0.0f;
+    // ARTIST 0x826F82EC..0x826F8330: fpu::Max(0, intensity) (`fneg`, `fsel`: a negative intensity takes 0, a NaN keeps its value),
+    // then fpu::Min(32767, intensity) (`fsubs`, `fsel`; fctiwz truncates toward zero).
+    const f32 lIntensity = rw::math::fpu::Max(0.0f, CalculateIntensity(lOutputCollision) * KF_INTENSITY_TO_MIXER);
     SetMixerInputValue(0, 0x7FFF);
-    // fsubs / fsel: above 32767 takes 32767; fctiwz truncates toward zero.
-    const f32 lfDucking = (KF_MIXER_INPUT_MAX - lfIntensity >= 0.0f) ? lfIntensity : KF_MIXER_INPUT_MAX;
-    SetMixerInputValue(1, static_cast<s32>(lfDucking));
+    SetMixerInputValue(1, static_cast<s32>(rw::math::fpu::Min(KF_MIXER_INPUT_MAX, lIntensity)));
 
-    if (lrCollision.meFatality == E_FATAL_START)
+    if (lOutputCollision.meFatality == E_FATAL_START)
         mbUseAzimuth = false;
     mbFirstUpdate = true;
 

@@ -13,6 +13,7 @@
 #include "GameSource/Sound/Collision/BrnCollisionStateManager.h"
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
+#include "GameSource/World/BrnEntityTypes.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [DIAG] gpDebugPrint
 
 #include <algorithm>
@@ -226,28 +227,37 @@ f32 ScrapeEffect::GetIntensity(CollisionState* apState, const ScrapeInfo& arScra
 
 u8 ScrapeEffect::MapScrapeToMaterial(const ScrapeInfo& arScrapeInfo) const
 {
+    // DWARF BrnScrapeEffect.cpp:167 leIndex / :170 leA. ARTIST 0x8269EC34..0x8269EC64: the input-buffer accessor's own assert
+    // (line 0x1B0) is the only null test, and the player index is compared as a signed int against each entity's index.
     const BrnSound::Module::Io::LogicInputBuffer* lpInput =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
             ->GetBrnInputStructure();
-    if (!lpInput)
-        return 0;
-
-    const u16 luPlayerIndex = static_cast<u16>(
-        lpInput->GetPlayerActiveRaceCarIndex());
+    const ::EActiveRaceCarIndex leIndex =
+        lpInput->GetPlayerActiveRaceCarIndex();
     const CgsSceneManager::EntityId lEntityA(static_cast<u32>(arScrapeInfo.mEntityIdA));
     const CgsSceneManager::EntityId lEntityB(static_cast<u32>(arScrapeInfo.mEntityIdB));
 
-    u8 luOtherOwner = 0;
-    if (lEntityA.GetOwner() == 1 && lEntityA.GetEntityIndex() == luPlayerIndex)
-        luOtherOwner = lEntityB.GetOwner();
-    else if (lEntityB.GetOwner() == 1 && lEntityB.GetEntityIndex() == luPlayerIndex)
-        luOtherOwner = lEntityA.GetOwner();
+    // DWARF BrnScrapeEffect.cpp:170 leA / :171 leB / :173 leScrapeMaterial (all BrnWorld::EEntityTypeID, an int enum): the
+    // owners are compared as signed ints (cmpwi at 0x8269EC7C / 0x8269EC98).
+    const BrnWorld::EEntityTypeID leA = static_cast<BrnWorld::EEntityTypeID>(lEntityA.GetOwner());
+    const BrnWorld::EEntityTypeID leB = static_cast<BrnWorld::EEntityTypeID>(lEntityB.GetOwner());
+    BrnWorld::EEntityTypeID leScrapeMaterial = BrnWorld::E_ENTITYTYPE_WORLD;
+    if (leA == BrnWorld::E_ENTITYTYPE_RACECAR && leIndex == static_cast<s32>(lEntityA.GetEntityIndex()))
+        leScrapeMaterial = leB;
+    else if (leB == BrnWorld::E_ENTITYTYPE_RACECAR && leIndex == static_cast<s32>(lEntityB.GetEntityIndex()))
+        leScrapeMaterial = leA;
 
-    if (luOtherOwner == 1)
+    switch (leScrapeMaterial)
+    {
+    case 0:
+        return 0;
+    case 1:
         return 1;
-    if (luOtherOwner == 2)
+    case 2:
         return 2;
-    return 0;
+    default:
+        return 0;
+    }
 }
 
 // ---------------------------------------------------------------------------

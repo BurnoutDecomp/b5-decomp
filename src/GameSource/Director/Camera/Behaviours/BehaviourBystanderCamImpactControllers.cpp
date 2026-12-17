@@ -70,11 +70,10 @@ namespace
     const f32 KF_MIN_VELOCITY_SQUARED_MPS = 179.860275f;
 
     // ---- ImpactShakeController constants ------------------------------------------------
-    const f32 KF_IMPACT_FORCE_SCALE  = 8.0e-08f;  // flt_82CDAD7C (7.99999995e-08) impact -> strength
-    const f32 KF_SPEED_RANGE_MPH     = 30.0f;     // flt_82CDAD78  low-speed dampening range
-    const f32 KF_FADE_NEAR_SQ        = 25.0f;     // flt_82CDAD74  distance-fade near radius^2
-    const f32 KF_FADE_FAR_SQ         = 6400.0f;   // flt_82CDAD70  distance-fade far radius^2
-    const f32 KF_MAX_IMPACT_STRENGTH = 0.5f;      // flt_82001DA0  first clamp's upper bound
+    // ImpactShakeController::Update's five tunables are function locals in DWARF (BehaviourBystanderCam.cpp
+    // :144 kfScale, :145 kfMaxImpactOutput, :146 kfImpactDampeningSpeedRange, :157 sfMinDistanceSq, :158
+    // sfMaxDistanceSq); they live inside Update below. The four non-const ones are .data words in ARTIST
+    // (0x82CDAD7C / 78 / 74 / 70), read through memory: the division by (far - near) stays a real fdivs.
     // KF_UNIT: the pooled literal 1.0f at its uses (ARTIST __real 0x82001C98; one name could not be defined in several unity members)
     // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0; one name could not be defined in several unity members)
 }
@@ -216,45 +215,49 @@ void ImpactShakeController::Update(Camera& lrCamera, f32 lfTimestep,
                                    const VehicleRef& lrVehicleRef)
 {
     // The console re-resolves the reference for each probe (three VehicleRef::Get calls).
-    f32 lfStrength =
-        KF_IMPACT_FORCE_SCALE * lrVehicleRef.Get(&lrVehicles)->mfHardestImpact;   // veh +0x4E0
+    f32        lfImpactForce               = lrVehicleRef.Get(&lrVehicles)->mfHardestImpact;   // :143  veh +0x4E0
+    static f32 kfScale                     = 8.0e-08f;   // :144  0x82CDAD7C (7.99999995e-08), impact -> strength
+    const f32  kfMaxImpactOutput           = 0.5f;       // :145  flt_82001DA0, first clamp's upper bound
+    static f32 kfImpactDampeningSpeedRange = 30.0f;      // :146  0x82CDAD78, low-speed dampening range
+
+    f32 lfStrength = kfScale * lfImpactForce;
 
     const f32 lfAbsSpeed =
         std::fabs(lrVehicleRef.Get(&lrVehicles)->mRaceCarState.mfSpeedMPH);       // veh +0x3CC
-    if (lfAbsSpeed < KF_SPEED_RANGE_MPH)
+    if (lfAbsSpeed < kfImpactDampeningSpeedRange)
     {
-        lfStrength = (lfAbsSpeed / KF_SPEED_RANGE_MPH) * lfStrength;
+        lfStrength = (lfAbsSpeed / kfImpactDampeningSpeedRange) * lfStrength;
     }
 
     // clamp(strength, 0.0, 0.5) -- the console's fneg/fsel lower bound then fsub/fsel upper.
-    if (lfStrength < 0.0f)                { lfStrength = 0.0f; }
-    if (lfStrength > KF_MAX_IMPACT_STRENGTH) { lfStrength = KF_MAX_IMPACT_STRENGTH; }
+    lfStrength = rw::math::fpu::Clamp(lfStrength, 0.0f, kfMaxImpactOutput);
 
     // Distance fade. asm: lvx camera+0x30 and (vehicle + 0x1F0) + 0x30 -- the position row of
     // the camera's transform and of the car's published RaceCarState::mTransform.
     const rw::math::vpu::Vector3 lCameraToCar =
         lrCamera.mTransform.Pos() - lrVehicleRef.Get(&lrVehicles)->mRaceCarState.mTransform.Pos();
     const f32 lfDistSq = rw::math::vpu::MagnitudeSquared(lCameraToCar);
-    if (lfDistSq > KF_FADE_NEAR_SQ)
+    static f32 sfMinDistanceSq = 25.0f;     // :157  0x82CDAD74, distance-fade near radius^2
+    static f32 sfMaxDistanceSq = 6400.0f;   // :158  0x82CDAD70, distance-fade far radius^2
+    if (lfDistSq > sfMinDistanceSq)
     {
-        const f32 lfClamped = (lfDistSq < KF_FADE_FAR_SQ) ? lfDistSq : KF_FADE_FAR_SQ;
+        const f32 lfClamped = rw::math::fpu::Clamp(lfDistSq, sfMinDistanceSq, sfMaxDistanceSq);
         const f32 lfFade    = 1.0f -
-                              ((lfClamped - KF_FADE_NEAR_SQ) / (KF_FADE_FAR_SQ - KF_FADE_NEAR_SQ));
+                              ((lfClamped - sfMinDistanceSq) / (sfMaxDistanceSq - sfMinDistanceSq));
         lfStrength = lfFade * lfStrength;
     }
 
     // clamp(strength, 0.0, 1.0).
-    if (lfStrength < 0.0f) { lfStrength = 0.0f; }
-    if (lfStrength > 1.0f) { lfStrength = 1.0f; }
+    lfStrength = rw::math::fpu::Clamp(lfStrength, 0.0f, 1.0f);
 
     mImpactEffect.RegisterImpact(lfStrength / Utils::GetZoomFromFOVDegs(lrCamera.mfFOV));
 
     // The impact-effect tunings the console builds on the stack for this one call.
     Utils::CameraImpactEffect::Parameters lParameters;
     lParameters.mShakeParams.Construct();          // 0.06 / 0.0 / 1.15 / 0.11 (the seed defaults)
-    lParameters.mfShakeDecayFactor    = 0.05f;     // flt_820047C8
-    lParameters.mfShakeMagnitude      = 15.0f;     // flt_820047C4
-    lParameters.mfShakeFrequencyScale = 5.0f;      // flt_8200426C
+    lParameters.mfShakeDecayFactor    = 0.05f;     // 0x820047C8
+    lParameters.mfShakeMagnitude      = 15.0f;     // 0x820047C4
+    lParameters.mfShakeFrequencyScale = 5.0f;      // 0x8200426C
 
     const f32 lfImpactFactor = mImpactEffect.GetImpactFactor();   // lfs 0(this), read BEFORE the shake
 

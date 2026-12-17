@@ -221,8 +221,11 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);
 
     lpGameModeParams->SetTrafficDensityScale(KF_STUNT_RUN_TRAFFIC_DENSITY);  // *(a3+48) = 0.40000001
-    // *(a3+0x840)=0 / *(a3+0x844)=0 are deep GameModeParams fields already cleared by Construct;
-    // not re-emitted as raw pokes.
+    // `stw r30(0),0x840` / `stw r30(0),0x844` @0x82339EE4 / 0x82339EE8: the default player / AI route-finding style,
+    // stored explicitly although Construct already zeroes both (the member is still the ERouteFindingStyle_Stub
+    // placeholder, so the enumerator has no name here).
+    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(0));
+    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(0));
     lpGameModeParams->mbInfiniteBoost = false;                              // *(a3+316) = 0
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);                      // *(a3+4) = 0.0 (flt_82001CC0)
     lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS); // *(a3+60) = 2
@@ -237,9 +240,8 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // The online start flag is added when this mode reports a loading screen and the START PARAMS
     // event type is the online-fugitive mode (12), or unconditionally for the mode-end id (17). The
     // gate reads StartGameModeParams::GetGameModeType() (X360 `lwz r11, 0x2D0(r25)`), NOT the event.
-    const GameStateModuleIO::EGameModeType leGameModeType = lpStartGameModeParams->GetGameModeType();
-    if ((HasLoadingScreen() && leGameModeType == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE)
-        || leGameModeType == GameStateModuleIO::E_MODE_ONLINE_MODE_END)
+    if ((HasLoadingScreen() && lpStartGameModeParams->GetGameModeType() == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE)
+        || lpStartGameModeParams->GetGameModeType() == GameStateModuleIO::E_MODE_ONLINE_MODE_END)
     {
         lpGameModeParams->SetFlag(KU_FLAG_ONLINE_STUNT_RUN_START);
     }
