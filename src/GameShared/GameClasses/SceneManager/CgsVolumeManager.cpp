@@ -183,21 +183,15 @@ s32 VolumeManager::AddDynamicVolume(VolumeId lVolumeId,
 
     lpVolume->GetBBox(&lMatrix, 1, *reinterpret_cast<rw::collision::AABBox*>(&lAabb));
 
-    const f32 lfMinX = lAabb.mMin.GetX();
-    const f32 lfMaxX = lAabb.mMax.GetX();
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfMaxX - lfMinX),
-               "Bounding box with zero width for volume instance id ", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 144);
-    const f32 lfMinY = lAabb.mMin.GetY();
-    const f32 lfMaxY = lAabb.mMax.GetY();
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfMaxY - lfMinY),
-               "Bounding box with zero height for volume instance id ", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 145);
-    const f32 lfMinZ = lAabb.mMin.GetZ();
-    const f32 lfMaxZ = lAabb.mMax.GetZ();
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfMaxZ - lfMinZ),
-               "Bounding box with zero depth for volume instance id ", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 146);
-    CGS_ASSERT_AT(lfMinX <= lfMaxX, "Inside out bounding box for volume instance id ", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 147);
-    CGS_ASSERT_AT(lfMinZ <= lfMaxZ, "Inside out bounding box for volume instance id ", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 148);
-    CGS_ASSERT_AT(lfMinY <= lfMaxY, "Inside out bounding box for volume instance id ", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 149);
+    // DWARF CgsVolumeManager.cpp:144..:149: six streamed tripwires, the volume id in hex after each message (ARTIST 0x828D1888..
+    // 0x828D1C60: `stw 1, 4(stream)` then the 64-bit operator<< 0x82203EE8); the extents go through the VecFloat forms
+    // (operator-<VectorAxisX..Z> and rw::math::vpu::IsZero), the inside-out tests through the lane compares (X, Z, Y).
+    CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAabb.mMax.X() - lAabb.mMin.X()), "Bounding box with zero width for volume instance id " << CgsDev::E_PRINTMODE_HEX << lVolumeId, CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 144);
+    CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAabb.mMax.Y() - lAabb.mMin.Y()), "Bounding box with zero height for volume instance id " << CgsDev::E_PRINTMODE_HEX << lVolumeId, CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 145);
+    CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAabb.mMax.Z() - lAabb.mMin.Z()), "Bounding box with zero depth for volume instance id " << CgsDev::E_PRINTMODE_HEX << lVolumeId, CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 146);
+    CGS_ASSERT_STREAM_AT(lAabb.mMin.X() <= lAabb.mMax.X(), "Inside out bounding box for volume instance id " << CgsDev::E_PRINTMODE_HEX << lVolumeId, CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 147);
+    CGS_ASSERT_STREAM_AT(lAabb.mMin.Z() <= lAabb.mMax.Z(), "Inside out bounding box for volume instance id " << CgsDev::E_PRINTMODE_HEX << lVolumeId, CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 148);
+    CGS_ASSERT_STREAM_AT(lAabb.mMin.Y() <= lAabb.mMax.Y(), "Inside out bounding box for volume instance id " << CgsDev::E_PRINTMODE_HEX << lVolumeId, CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 149);
 
     const s32 liIndex = mVolumePool.AllocateObject();          // DWARF liIndex (:153)
     CGS_ASSERT_STREAM_AT(liIndex != KI_INVALID_VOLUME_INDEX, "Exceeded Scene Manager Volume allocation", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 154);

@@ -77,26 +77,23 @@ namespace CgsSceneManager
     // IsZero test of the axis-diff vector).
     void IntervalList::AddObject(u16 luObjectIndex, const Interval& lrMin, const Interval& lrMax)
     {
-        const u32 luNewObjectMin = muNumIntervals;
-        muNumIntervals = luNewObjectMin + 1;
+        const u32 luNewObjectMin = muNumIntervals++;
         CGS_ASSERT_AT(luNewObjectMin < muMaxNumIntervals, "luNewObjectMin < muMaxNumIntervals", CGS_ARTIST_ASSERT_FILE, 162);
 
-        const u32 luNewObjectMax = muNumIntervals;
-        muNumIntervals = luNewObjectMax + 1;
+        const u32 luNewObjectMax = muNumIntervals++;
         CGS_ASSERT_AT(luNewObjectMax < muMaxNumIntervals, "luNewObjectMax < muMaxNumIntervals", CGS_ARTIST_ASSERT_FILE, 164);
 
         // Per-axis extent = |min-endpoint bound - max-endpoint bound|; asserted non-degenerate.
         //   width  =  lrMin.mfXInterval        - lrMax.mfXInterval
         //   height = -lrMax.mfMinusYMaxInterval - lrMin.mfYMinInterval
         //   depth  = -lrMax.mfMinusZMaxInterval - lrMin.mfZMinInterval
-        const f32 lfWidth  =  lrMin.mfXInterval        - lrMax.mfXInterval;
-        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfWidth), "Bounding box added with zero width", CGS_ARTIST_ASSERT_FILE, 167);
+        // ARTIST 0x828B4780..0x828B48F0: each extent is a float subtraction (fsubs) splatted into a VecFloat
+        // (the VecFloat(float) constructor DWARF lists, through the stack) and tested with rw::math::vpu::IsZero.
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(rw::math::vpu::VecFloat(lrMin.mfXInterval - lrMax.mfXInterval)), "Bounding box added with zero width", CGS_ARTIST_ASSERT_FILE, 167);
 
-        const f32 lfHeight = -lrMax.mfMinusYMaxInterval - lrMin.mfYMinInterval;
-        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfHeight), "Bounding box added with zero height", CGS_ARTIST_ASSERT_FILE, 168);
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(rw::math::vpu::VecFloat(-lrMax.mfMinusYMaxInterval - lrMin.mfYMinInterval)), "Bounding box added with zero height", CGS_ARTIST_ASSERT_FILE, 168);
 
-        const f32 lfDepth  = -lrMax.mfMinusZMaxInterval - lrMin.mfZMinInterval;
-        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfDepth), "Bounding box added with zero depth", CGS_ARTIST_ASSERT_FILE, 169);
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(rw::math::vpu::VecFloat(-lrMax.mfMinusZMaxInterval - lrMin.mfZMinInterval)), "Bounding box added with zero depth", CGS_ARTIST_ASSERT_FILE, 169);
 
         // Copy the two 24-byte Interval records into their slots (the X360 6-dword copy loops).
         mpaIntervals[luNewObjectMin] = lrMin;

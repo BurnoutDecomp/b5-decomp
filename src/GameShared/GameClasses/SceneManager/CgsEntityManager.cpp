@@ -269,24 +269,28 @@ u16 EntityManager::AddEntity(EntityId lEntityId)
 {
     const s32 liIndex = mEntityPool.AllocateObject();
 
-    CGS_ASSERT_AT(liIndex < KI_MAX_NUM_ENTITIES,
-               "Out of bounds index coming back from EntityPool.AllocateObject: ", CGS_ARTIST_FILE, 133);
+    // ARTIST 0x828C60D8 (line 133): the streamed form, index then the public id (0x821F0E50 s32, 0x821F0EC8 u32).
+    CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_NUM_ENTITIES, "Out of bounds index coming back from EntityPool.AllocateObject: " << liIndex << " (for entity " << lEntityId << ")", CGS_ARTIST_FILE, 133);
 
-    if (liIndex == -1)
+    if (liIndex != -1)
     {
-        CGS_FAIL_AT("Failed to allocate entity ", CGS_ARTIST_FILE, 146);
-        return KU16_INVALID_ENTITY_INDEX;
+        SceneManagerEntity* lpEntity = &mEntityPool[liIndex];
+        lpEntity->mUserID                = lEntityId;
+        lpEntity->mu16NumVolumeInstances = 0;
+        lpEntity->miFirstVolumeInstance  = KI_INVALID_VOLUME_INSTANCE_INDEX;
+
+        maEntityIdHashElements[liIndex].Set(lEntityId, static_cast<u16>(liIndex));
+        mEntityIdToIndex.Insert(&maEntityIdHashElements[liIndex]);
+    }
+    else
+    {
+        // ARTIST 0x828C61DC (line 146): out of line after the success path. The id prints through the print-mode store
+        // (0x828C6238 `stw 2, 4(stream)`, E_PRINTMODE_HEXONCE) and the count is the pool's used slots (0x828C61F4..0x828C6220:
+        // `lwzx +0x27100 ; subfic 0x2710`, N less the free counter).
+        CGS_FAIL_STREAM_AT("Failed to allocate entity " << CgsDev::E_PRINTMODE_HEXONCE << "0x" << lEntityId << " Num entities in system =" << (KI_MAX_NUM_ENTITIES - mEntityPool.GetNumFreeObjects()) << "\n", CGS_ARTIST_FILE, 146);
     }
 
-    SceneManagerEntity& lrEntity = mEntityPool[liIndex];
-    lrEntity.mUserID                = lEntityId;
-    lrEntity.mu16NumVolumeInstances = 0;
-    lrEntity.miFirstVolumeInstance  = KI_INVALID_VOLUME_INSTANCE_INDEX;
-
-    maEntityIdHashElements[liIndex].Set(lEntityId, static_cast<u16>(liIndex));
-    mEntityIdToIndex.Insert(&maEntityIdHashElements[liIndex]);
-
-    return static_cast<u16>(liIndex);
+    return static_cast<u16>(liIndex);   // 0x828C61D0 / 0x828C62B4 `clrlwi r3, r31, 16` on both exits (0xFFFF when the pool is exhausted)
 }
 
 // ===========================================================================

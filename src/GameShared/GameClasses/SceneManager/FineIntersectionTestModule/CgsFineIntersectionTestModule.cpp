@@ -906,8 +906,8 @@ namespace
                         const f32 lfDepth = -lpResult->distance;
                         if (lfDepth > lfDeepestDepth && lpResult->numPoints > 0)
                         {
-                            lfDeepestDepth       = lfDepth;
                             liNearestResultIndex = static_cast<s32>(liResult);
+                            lfDeepestDepth       = lfDepth;
                         }
                     }
                     if (liNearestResultIndex >= 0)                                           // :809

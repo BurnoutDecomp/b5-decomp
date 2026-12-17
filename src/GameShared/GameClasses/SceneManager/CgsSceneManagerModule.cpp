@@ -1642,49 +1642,53 @@ void SceneManagerModule::ProcessAddForCollisionEvent(
     const SceneManagerIO::InEventAddForCollision& lrEvent,
     OverlapGenerationIO::InputBuffer* lpOverlapGenerationInput)
 {
-    CGS_ASSERT_AT(lpOverlapGenerationInput != NULL, "lpOverlapGenerationInputBuffer != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 939);  // :939
+    CGS_ASSERT_AT(lpOverlapGenerationInput != NULL, "lpOverlapGenerationInputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 939);  // :939
 
-    const s32 liVolumeInstanceIndex =
-        mEntityManager.GetVolumeInstanceIndexByID(lrEvent.mVolumeInstanceId);
-    if (liVolumeInstanceIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
+    // DWARF CgsSceneManagerModule.cpp:941 liBodyIndex, :946 lAabb, :947 lpVolInst, :948 lpVolume, and the eight streamed asserts
+    // (:955..:961, :977; ARTIST 0x828CEB14..0x828CEF54 and 0x828CEF98). Every message streams the event's volume instance id in hex
+    // (`stw 1, 4(stream)` after the string, then the 64-bit operator<< 0x82203EE8); the not-found arm is the out-of-line tail
+    // (0x828CEF98).
+    const s32 liBodyIndex =
+        mEntityManager.GetVolumeInstanceIndexByID(lrEvent.mVolumeInstanceId);                      // :941
+    if (liBodyIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
     {
-        CGS_FAIL_AT("Volume instance not found for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 955);             // :977
-        return;
+        mEntityManager.SetVolumeForCollision(lrEvent.mVolumeInstanceId, true);
+
+        const VolumeInstance* lpVolInst = mEntityManager.GetVolumeInstance(liBodyIndex);           // :947
+        const rw::collision::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolInst->miVolumeIndex);   // :948
+
+        // Evidence for the casts (here and at AddBody): DWARF types lAabb (:946) as rw::collision::AABBox, whose byte image is two 16-byte
+        // rows (sizeof 32, mMin +0x00, mMax +0x10; ARTIST 0x828CE938 passes its stack address to GetBBox), pinned by the layout oracle
+        // PropManager_wQ4_03_embed_check.cpp; see the include note at the top of this TU.
+        OverlapGenerationIO::AABBoxRows lAabb;                                                      // :946
+        lpVolume->GetBBox(
+            &lpVolInst->mWorldSpaceTransform, 1,
+            *reinterpret_cast<rw::collision::AABBox*>(&lAabb));
+
+        // The SDK's rw::math::vpu::IsValid(Matrix44Affine) (matrix44affine_operation.h): four row tests, each a
+        // `vcmpeqfp.` self-equality (a NaN never equals itself).
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpVolInst->mWorldSpaceTransform), "Invalid transform for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 955);                        // :955
+
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAabb.mMax.X() - lAabb.mMin.X()), "Bounding box with zero width for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 956);                        // :956
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAabb.mMax.Y() - lAabb.mMin.Y()), "Bounding box with zero height for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 957);                        // :957
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAabb.mMax.Z() - lAabb.mMin.Z()), "Bounding box with zero depth for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 958);                        // :958
+        CGS_ASSERT_STREAM_AT(lAabb.mMin.X() <= lAabb.mMax.X(), "Inside out bounding box for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 959);                        // :959
+        CGS_ASSERT_STREAM_AT(lAabb.mMin.Z() <= lAabb.mMax.Z(), "Inside out bounding box for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 960);                        // :960
+        CGS_ASSERT_STREAM_AT(lAabb.mMin.Y() <= lAabb.mMax.Y(), "Inside out bounding box for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 961);                        // :961
+
+        AddBody(lpOverlapGenerationInput,
+                static_cast<u32>(liBodyIndex),
+                reinterpret_cast<const rw::collision::AABBox*>(&lAabb),
+                lrEvent.mCullGroup,
+                lrEvent.GetBodyState(),
+                lrEvent.mVolumeInstanceId);
+
+        mEntityManager.SetVolumePadding(liBodyIndex, lrEvent.mPadding);
     }
-
-    mEntityManager.SetVolumeForCollision(lrEvent.mVolumeInstanceId, true);
-
-    VolumeInstance* lpVolumeInstance = mEntityManager.GetVolumeInstance(liVolumeInstanceIndex);
-    const rw::collision::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolumeInstance->miVolumeIndex);
-
-    // The box is the AABBox byte image (see the include note at the top of this TU).
-    OverlapGenerationIO::AABBoxRows lBox;
-    lpVolume->GetBBox(
-        &lpVolumeInstance->mWorldSpaceTransform, 1,
-        *reinterpret_cast<rw::collision::AABBox*>(&lBox));
-
-    // The SDK's rw::math::vpu::IsValid(Matrix44Affine) (matrix44affine_operation.h): four row tests, each a
-    // `vcmpeqfp.` self-equality (a NaN never equals itself).
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpVolumeInstance->mWorldSpaceTransform), "Invalid transform for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 956);               // :955
-
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lBox.mMax.mV.x - lBox.mMin.mV.x),
-               "Bounding box with zero width for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 957);                      // :956
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lBox.mMax.mV.y - lBox.mMin.mV.y),
-               "Bounding box with zero height for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 958);                     // :957
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lBox.mMax.mV.z - lBox.mMin.mV.z),
-               "Bounding box with zero depth for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 959);                      // :958
-    CGS_ASSERT_AT(lBox.mMin.mV.x <= lBox.mMax.mV.x, "Inside out bounding box for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 960);// :959
-    CGS_ASSERT_AT(lBox.mMin.mV.z <= lBox.mMax.mV.z, "Inside out bounding box for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 961);// :960
-    CGS_ASSERT_AT(lBox.mMin.mV.y <= lBox.mMax.mV.y, "Inside out bounding box for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 977);// :961
-
-    AddBody(lpOverlapGenerationInput,
-            static_cast<u32>(liVolumeInstanceIndex),
-            reinterpret_cast<const rw::collision::AABBox*>(&lBox),
-            lrEvent.mCullGroup,
-            lrEvent.GetBodyState(),
-            lrEvent.mVolumeInstanceId);
-
-    mEntityManager.SetVolumePadding(liVolumeInstanceIndex, lrEvent.mPadding);
+    else
+    {
+        CGS_FAIL_STREAM_AT("Volume instance not found for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 977);                          // :977
+    }
 }
 
 // ===========================================================================
@@ -1713,41 +1717,42 @@ void SceneManagerModule::ProcessAddForCollisionEvent(
 void SceneManagerModule::ProcessAddVolumeInstanceForCachingEvent(
     const SceneManagerIO::InEventAddVolumeInstanceForCaching& lrEvent)
 {
-    const s32 liVolumeInstanceIndex =
-        mEntityManager.GetVolumeInstanceIndexByID(lrEvent.mVolumeInstanceId);
-    if (liVolumeInstanceIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
+    // DWARF CgsSceneManagerModule.cpp:997 liBodyIndex, :1002 lAabb, :1003 lpVolInst, :1004 lpVolume and the streamed asserts
+    // :1010 / :1013..:1019 / :1026 (ARTIST 0x828CF0E0.. / 0x828CF2F8..0x828CF788). As in the sibling above, each message
+    // streams the event's volume instance id after the text (hex, `stw 1, 4(stream)`; the collidable message uses hex-once,
+    // `stw 2`, and appends " to cache manager when it isn't collidable"), and the not-found arm (:1026) shares the tail
+    // FireAssert / EndAssert with the last plain assert (:1022).
+    const s32 liBodyIndex =
+        mEntityManager.GetVolumeInstanceIndexByID(lrEvent.mVolumeInstanceId);                      // :997
+    if (liBodyIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
     {
-        CGS_FAIL("Volume instance not found for volume instance id ");
-        return;
+        const VolumeInstance* lpVolInst = mEntityManager.GetVolumeInstance(liBodyIndex);           // :1003
+        const rw::collision::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolInst->miVolumeIndex);   // :1004
+
+        // Evidence for the cast: DWARF types lAabb (:1002) as rw::collision::AABBox; the same byte image as above (ARTIST 0x828CF0B0).
+        OverlapGenerationIO::AABBoxRows lAabb;                                                      // :1002
+        lpVolume->GetBBox(
+            &lpVolInst->mWorldSpaceTransform, 1,
+            *reinterpret_cast<rw::collision::AABBox*>(&lAabb));
+
+        CGS_ASSERT_STREAM_AT(lpVolInst->IsCollidable(), "Trying to add volume instance " << CgsDev::E_PRINTMODE_HEXONCE << lrEvent.mVolumeInstanceId << " to cache manager when it isn't collidable", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1010);                          // :1010
+
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpVolInst->mWorldSpaceTransform), "Invalid transform for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1013);                          // :1013
+
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAabb.mMax.X() - lAabb.mMin.X()), "Bounding box with zero width for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1014);                          // :1014
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAabb.mMax.Y() - lAabb.mMin.Y()), "Bounding box with zero height for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1015);                          // :1015
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAabb.mMax.Z() - lAabb.mMin.Z()), "Bounding box with zero depth for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1016);                          // :1016
+        CGS_ASSERT_STREAM_AT(lAabb.mMin.X() <= lAabb.mMax.X(), "Inside out bounding box for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1017);                          // :1017
+        CGS_ASSERT_STREAM_AT(lAabb.mMin.Z() <= lAabb.mMax.Z(), "Inside out bounding box for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1018);                          // :1018
+        CGS_ASSERT_STREAM_AT(lAabb.mMin.Y() <= lAabb.mMax.Y(), "Inside out bounding box for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1019);                          // :1019
+
+        CGS_ASSERT_AT(lrEvent.meCacheOptions < SceneManagerIO::E_NUM_CACHE_OPTIONS, "lEvent.meCacheOptions < SceneManagerIO::E_NUM_CACHE_OPTIONS", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1021);
+        CGS_ASSERT_AT(lrEvent.meCacheOptions != SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER, "lEvent.meCacheOptions != SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1022);
     }
-
-    VolumeInstance* lpVolumeInstance = mEntityManager.GetVolumeInstance(liVolumeInstanceIndex);
-    const rw::collision::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolumeInstance->miVolumeIndex);
-
-    OverlapGenerationIO::AABBoxRows lBox;
-    lpVolume->GetBBox(
-        &lpVolumeInstance->mWorldSpaceTransform, 1,
-        *reinterpret_cast<rw::collision::AABBox*>(&lBox));
-
-    CGS_ASSERT(lpVolumeInstance->IsCollidable(),
-               "Trying to add volume instance ");
-
-    CGS_ASSERT(rw::math::vpu::IsValid(lpVolumeInstance->mWorldSpaceTransform), "Invalid transform for volume instance id ");
-
-    CGS_ASSERT(!rw::math::fpu::IsZero(lBox.mMax.mV.x - lBox.mMin.mV.x),
-               "Bounding box with zero width for volume instance id ");
-    CGS_ASSERT(!rw::math::fpu::IsZero(lBox.mMax.mV.y - lBox.mMin.mV.y),
-               "Bounding box with zero height for volume instance id ");
-    CGS_ASSERT(!rw::math::fpu::IsZero(lBox.mMax.mV.z - lBox.mMin.mV.z),
-               "Bounding box with zero depth for volume instance id ");
-    CGS_ASSERT(lBox.mMin.mV.x <= lBox.mMax.mV.x, "Inside out bounding box for volume instance id ");
-    CGS_ASSERT(lBox.mMin.mV.z <= lBox.mMax.mV.z, "Inside out bounding box for volume instance id ");
-    CGS_ASSERT(lBox.mMin.mV.y <= lBox.mMax.mV.y, "Inside out bounding box for volume instance id ");
-
-    CGS_ASSERT_AT(lrEvent.meCacheOptions < SceneManagerIO::E_NUM_CACHE_OPTIONS,
-               "lEvent.meCacheOptions < SceneManagerIO::E_NUM_CACHE_OPTIONS", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1021);
-    CGS_ASSERT(lrEvent.meCacheOptions != SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER,
-               "lEvent.meCacheOptions != SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER");
+    else
+    {
+        CGS_FAIL_STREAM_AT("Volume instance not found for volume instance id " << CgsDev::E_PRINTMODE_HEX << lrEvent.mVolumeInstanceId, CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1026);                            // :1026
+    }
 }
 
 // ===========================================================================

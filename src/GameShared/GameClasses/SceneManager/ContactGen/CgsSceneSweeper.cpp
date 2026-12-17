@@ -569,8 +569,8 @@ namespace
     //   flt_82004014 == +0.1f  (0x828B6364)  -- likewise (0x82715A18, 0x828ABF48).
     // Semantics: the box is inflated by AT LEAST 0.1 in every direction, and by more where the
     // caller's padding asks for more.
-    const f32 KF_MIN_PADDING = -0.1f;
-    const f32 KF_MAX_PADDING =  0.1f;
+    // (UpdateObject spells them as literals: the const f32 locals the first reconstruction used put the limits behind a
+    // base register, where ARTIST loads them directly from 0x8200D530 / 0x82004014.)
 }
 
 // ================================================================================
@@ -619,27 +619,21 @@ namespace
 void SceneSweeper::UpdateObject(u32 luObjectIndex, const rw::collision::AABBox* lpBox,
                                 Vector3 lPadding, VolumeInstanceId lVolumeInstanceID)
 {
-    CGS_ASSERT_AT(luObjectIndex < KU_MAX_NUM_OBJECTS, "Object index is invalid: ", CGS_ARTIST_ASSERT_FILE, 392);   // :392
+    CGS_ASSERT_STREAM_AT(luObjectIndex < KU_MAX_NUM_OBJECTS, "Object index is invalid: " << luObjectIndex << "\n", CGS_ARTIST_ASSERT_FILE, 392);   // :392 (ARTIST 0x828B61BC..0x828B6230: the index through 0x821F0EC8, then the newline 0x82001CC4)
     CGS_ASSERT_AT(mCollidingBodies.IsBitSet(luObjectIndex),
                "mCollidingBodies.IsBitSet( luObjectIndex )", CGS_ARTIST_ASSERT_FILE, 393);                      // :393
-
-    (void)lVolumeInstanceID;   // console: streamed into the :403 assert message only
-
-    // The two literal clamp vectors, lane 3 zero exactly as the console builds them
-    // (DWARF: the two rw::math::vpu::Vector3::Vector3 constructions).
-    const Vector3 lMinPaddingLimit(KF_MIN_PADDING, KF_MIN_PADDING, KF_MIN_PADDING);
-    const Vector3 lMaxPaddingLimit(KF_MAX_PADDING, KF_MAX_PADDING, KF_MAX_PADDING);
 
     // vminfp128 v13,v13,v127 / vmaxfp128 v11,v11,v127 -- ARGUMENT ORDER PRESERVED: the clamp
     // vector is the first operand, so an unordered (NaN) padding lane yields the padding lane,
     // which is what `(a < b) ? a : b` gives for a == the limit. Then vaddfp against the box.
-    // DWARF :388/:389 read the box through AABBox's Min()/Max() (no box local).
-    const Vector3 lPaddedMin = lpBox->mMin + rw::math::vpu::Min(lMinPaddingLimit, lPadding);
-    const Vector3 lPaddedMax = lpBox->mMax + rw::math::vpu::Max(lMaxPaddingLimit, lPadding);
+    // DWARF :388/:389 read the box through AABBox's Min()/Max() (no box local). The clamp limits are literals in ARTIST:
+    // -0.1f at 0x8200D530 (0xBDCCCCCD, 0x828B6348) and 0.1f at 0x82004014 (0x3DCCCCCD, 0x828B6364).
+    const Vector3 lPaddedMin = lpBox->mMin + rw::math::vpu::Min(Vector3(-0.1f, -0.1f, -0.1f), lPadding);   // -0.1f: 0x8200D530
+    const Vector3 lPaddedMax = lpBox->mMax + rw::math::vpu::Max(Vector3(0.1f, 0.1f, 0.1f), lPadding);   // 0.1f: 0x82004014
 
-    CGS_ASSERT_AT(lPaddedMin.GetX().GetFloat() < lPaddedMax.GetX().GetFloat()
-               || lPaddedMin.GetY().GetFloat() < lPaddedMax.GetY().GetFloat()
-               || lPaddedMin.GetZ().GetFloat() < lPaddedMax.GetZ().GetFloat(), "\n Bad AABBox \n", CGS_ARTIST_ASSERT_FILE, 403);                // :403
+    // ARTIST 0x828B6404..0x828B6558: the message is the RAW padding and box, not the padded values just tested (floats through
+    // 0x821F0F40, text through 0x821F01A8; the id in hex through 0x82203EE8 after `stw 1, 4(stream)`).
+    CGS_ASSERT_STREAM_AT(lPaddedMin.X() < lPaddedMax.X() || lPaddedMin.Y() < lPaddedMax.Y() || lPaddedMin.Z() < lPaddedMax.Z(), "\n Bad AABBox \n" << " Padding: [" << lPadding.GetX().GetFloat() << ", " << lPadding.GetY().GetFloat() << ", " << lPadding.GetZ().GetFloat() << "] \n " << " Min: [" << lpBox->mMin.GetX().GetFloat() << ", " << lpBox->mMin.GetY().GetFloat() << ", " << lpBox->mMin.GetZ().GetFloat() << "] \n" << " Max: [" << lpBox->mMax.GetX().GetFloat() << ", " << lpBox->mMax.GetY().GetFloat() << ", " << lpBox->mMax.GetZ().GetFloat() << "] \n" << " ID: " << CgsDev::E_PRINTMODE_HEX << lVolumeInstanceID << "\n", CGS_ARTIST_ASSERT_FILE, 403);   // :403
 
     const eObjectBodyState leBodyState =
         static_cast<eObjectBodyState>(maObjectData[luObjectIndex].mu8BodyState);
@@ -927,8 +921,10 @@ namespace CgsSceneManager
     //     two indices and mu16ObjectB the MAX. Downstream consumers rely on that canonical
     //     order to de-duplicate.
     //
-    // NOT reproduced: `dcbt r11, r30` (0x828C226C), a data-cache prefetch of the queue
-    // element 128 bytes ahead. Pure PPC performance hint, no architectural effect.
+    // PREFETCH: `dcbt r11, r30` (0x828C226C), r30 = &mOverlappingPairQueue (this+0x18),
+    // r11 = 128 + 4 * pair. DWARF's `uintptr_t luAddress` (CgsSceneSweeper.cpp:534, in the
+    // pair scope) is that prefetch's address; reproduced with the XDK __dcbt(offset, base)
+    // intrinsic as in ZoneList_GetFirstZoneForPoint.cpp. No architectural effect.
     void SceneSweeper::BuildCollidingPairs(const EntityManager* lpEntityManager)
     {
         CGS_ASSERT_AT(lpEntityManager != NULL, "lpEntityManager != NULL",
@@ -944,6 +940,7 @@ namespace CgsSceneManager
         for (s32 liPair = 0; liPair < liNumOverlappingPairs; ++liPair)
         {
             const OverlappingIntervalPair& lrOverlap = mOverlappingPairQueue.GetEvent(liPair);
+            __dcbt(128 + liPair * 4, &mOverlappingPairQueue);   // ARTIST 0x828C226C `dcbt r11, r30`: r30 the queue, r11 = 128 + 4 * pair
             const u16 lu16ObjectA = lrOverlap.muObjectIndexA;
             const u16 lu16ObjectB = lrOverlap.muObjectIndexB;
 
@@ -956,18 +953,18 @@ namespace CgsSceneManager
             const VolumeInstance* lpVolumeInstanceA = lpEntityManager->GetVolumeInstance(lu16ObjectA);
             const VolumeInstance* lpVolumeInstanceB = lpEntityManager->GetVolumeInstance(lu16ObjectB);
 
-            CGS_ASSERT(lpVolumeInstanceA != NULL, "Bad volume instance with index ");  // :561
-            CGS_ASSERT(lpVolumeInstanceB != NULL, "Bad volume instance with index ");  // :562
+            CGS_ASSERT_STREAM_AT(lpVolumeInstanceA != NULL, "Bad volume instance with index " << lu16ObjectA, CGS_ARTIST_ASSERT_FILE, 561);  // :561 (ARTIST 0x828C2338: the index streamed in decimal, the s32 operator<< inlined)
+            CGS_ASSERT_STREAM_AT(lpVolumeInstanceB != NULL, "Bad volume instance with index " << lu16ObjectB, CGS_ARTIST_ASSERT_FILE, 562);  // :562
 
             // vsubfp + vmsum3fp128: the squared length of the two padding lanes' difference,
             // over the x/y/z components (vmsum3 sums three products and splats; the console
             // then reads lane 0 back with `lfs`).
-            const Vector3 lvPaddingA = lpVolumeInstanceA->mPadding;
-            const Vector3 lvPaddingB = lpVolumeInstanceB->mPadding;
-            const f32 lfDeltaX = lvPaddingA.GetX().GetFloat() - lvPaddingB.GetX().GetFloat();
-            const f32 lfDeltaY = lvPaddingA.GetY().GetFloat() - lvPaddingB.GetY().GetFloat();
-            const f32 lfDeltaZ = lvPaddingA.GetZ().GetFloat() - lvPaddingB.GetZ().GetFloat();
-            const f32 lfPadding = (lfDeltaX * lfDeltaX) + (lfDeltaY * lfDeltaY) + (lfDeltaZ * lfDeltaZ);
+            // DWARF CgsSceneSweeper.cpp:552 lPadA / lPadB / lRelativePad, :538 lfPadding; calls operator-, Dot and
+            // VecFloat::operator float (no MagnitudeSquared).
+            const Vector3 lPadA = lpVolumeInstanceA->mPadding;
+            const Vector3 lPadB = lpVolumeInstanceB->mPadding;
+            const Vector3 lRelativePad = lPadA - lPadB;
+            const f32 lfPadding = rw::math::vpu::Dot(lRelativePad, lRelativePad);
 
             if (muNumCollidingPairs + 1 >= KU_MAX_NUM_COLLIDING_PAIRS)
             {
