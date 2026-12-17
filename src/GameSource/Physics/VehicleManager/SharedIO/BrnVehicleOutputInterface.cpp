@@ -327,14 +327,9 @@ static const u8 KU8_ADDTRAFFICSTATE_WHEEL_STATE_DETACHED = 2;
 void VehicleOutputInterface::AddTrafficState(CgsSceneManager::EntityId lEntityID,
                                              const PhysicalTrafficVehicle* lpPhysicalTrafficVehicle)
 {
-    // DIVERGENCE (named): the console has no null guards -- WriteOutVehicleStats only calls this
-    // for a bit set in mUsedTrafficVehicles, whose body pointer is always seated. Kept as a
-    // bring-up guard, same as the race-car twin above.
-    if (lpPhysicalTrafficVehicle == 0 || lpPhysicalTrafficVehicle->mpVehicleBody == 0)
-    {
-        return;
-    }
-
+    // No null test on either pointer: ARTIST's prologue 0x825EC390..0x825EC3B0 compares nothing and loads
+    // `lwz r31,0x1c(r31)` (mpVehicleBody) at once; WriteOutVehicleStats only calls this for a set bit of
+    // mUsedTrafficVehicles.
     const SimpleVehiclePhysics& lrPhysics = *lpPhysicalTrafficVehicle->mpVehicleBody;
     PhysicalTrafficState* const lpState = mTrafficStateQueue.AllocateEvent();
 

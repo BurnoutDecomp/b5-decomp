@@ -154,13 +154,17 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
          liRaceCar >= 0;
          liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
     {
+        Matrix44Affine lRaceCarTransform;
         RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[liRaceCar];
 
+        // GetTransform here is DWARF's ExternallySimulatedBody::GetTransform, BY VALUE (DWARF ExternallySimulatedBody.h:91):
+        // ARTIST copies the 64-byte transform to the stack at 0x8263F628..0x8263F654 (frame 0x1E0) before streaming it.
+        // VehiclePhysics.h:479's PC const& GetTransform hides it, hence the qualified call (HEADER LEAD).
         // 0x8263F5CC..0x8263F6A8 (BrnVehicleManager.cpp:7269): the streamed tripwire for a stuck player car;
         // the strings are 0x8209C948 (typo "suck" is the console's), 0x82098464 and 0x82001CC4.
         CGS_ASSERT_STREAM_AT(!(liRaceCar == static_cast<s32>(mePlayerActiveRaceCarIndex) && mbPlayerCarStuckInCollision),
                              "Player car stuck in world. Resetting. If you weren't suck in the world, please let the physics team know\n"
-                             << "Car transform: " << lpRaceCar->GetTransform() << "\n",
+                             << "Car transform: " << lpRaceCar->ExternallySimulatedBody::GetTransform() << "\n",
                              CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 7269);
 
         // 0x8263F6B0..0x8263F6FC: the beached test first, then the player-stuck test, the player index
@@ -210,11 +214,11 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
         // @0x822B8738), a leg parked at L3 of ReadUpdatedActiveRaceCarDataFromPhysics.
         for (u32 luWheel = 0; luWheel < 4; ++luWheel)
         {
+            lRaceCarTransform = lpRaceCar->GetWheelsWorldTransfrom(
+                static_cast<EVehicleDrivenWheel>(luWheel),
+                /*lbHackDontReverseRightWheels*/ false);
             lpOutputInterface->SetWheelTransform(
-                static_cast<u8>(liRaceCar), static_cast<u8>(luWheel),
-                lpRaceCar->GetWheelsWorldTransfrom(
-                    static_cast<EVehicleDrivenWheel>(luWheel),
-                    /*lbHackDontReverseRightWheels*/ false));
+                static_cast<u8>(liRaceCar), static_cast<u8>(luWheel), lRaceCarTransform);
         }
     }
 
@@ -362,7 +366,7 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
 // =================================================================================================
 void VehicleManager::ProcessResetEvents(
         const VehicleInputInterface* lpInputInterface,
-        BrnPhysics::Vehicle::VehicleOutputRequestInterface* /*lpRequestOutputInterface*/,
+        BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
         VehicleManagerOutputInterface* lpManagerOutputInterface,
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
@@ -439,17 +443,16 @@ void VehicleManager::ProcessResetEvents(
             }
         }
 
-        if (lEvent.mbResetDeformation)
-        {
-            // 0x82617DDC -- the same three-field event ProcessRemoveEvents posts, with THIS
-            // event's damage amount and reset type instead of the remove drain's 0.0f/-1.
-            Deformation::DeactivateDeformationModelEvent lDeactivate;
-            lDeactivate.mHandlingBodyID        =
-                CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[leRaceCar]);
-            lDeactivate.mfInitialDamageAmount  = lEvent.mfRoadRageHowCloseToWrecked;
-            lDeactivate.meDeformationResetType = lEvent.meDeformationResetType;
-            lpDeformationInterface->GetDeactivateDeformationModelQueue().AddEvent(lDeactivate);
-        }
+        // 0x82617DA8..0x82617DE0: the unity inlines VehicleManager::PhysicallyUncrashRaceCar (u16 index:
+        // `clrlwi r11,r28,0x10 ; addi 0x155C ; slwi 3 ; ldx` == maRaceCarHandlingBodyIDs[idx]; the
+        // damage amount and reset type come from THIS event, and the callee posts the deactivate event
+        // only when lbResetDeformation, `cmplwi r27,0 ; beq`).
+        PhysicallyUncrashRaceCar(leRaceCar,
+                                 lpRequestOutputInterface,
+                                 lpDeformationInterface,
+                                 lEvent.mfRoadRageHowCloseToWrecked,
+                                 lEvent.mbResetDeformation,
+                                 lEvent.meDeformationResetType);
 
         if (lEvent.mbResetTransform)
         {
