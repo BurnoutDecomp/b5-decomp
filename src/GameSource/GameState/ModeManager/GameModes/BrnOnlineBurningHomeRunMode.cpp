@@ -89,11 +89,13 @@ void OnlineBurningHomeRunMode::Start(const StartGameModeParams* lpStartGameModeP
     lpGameModeParams->Construct(GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN);
 
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);
-    lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_BURNING_HOME_RUN_TRAFFIC_DENSITY);
-    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
-    lpGameModeParams->SetProgressionRankAsRatio(0.0f);
-    lpGameModeParams->mbIsOnline = true;
+    // PS3 DecFIGS BrnOnlineBurningHomeRunMode.cpp:62..:67 (OnlineBurningHomeRunMode::Start 0x1EB8D4): light trigger,
+    // start mechanism, mbIsOnline, traffic density, progression ratio, boost strategy.
     lpGameModeParams->SetTrafficLightTriggerId(lpStartNetworkRoundEvent->mLightTriggerID);
+    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
+    lpGameModeParams->mbIsOnline = true;
+    lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_BURNING_HOME_RUN_TRAFFIC_DENSITY);
+    lpGameModeParams->SetProgressionRankAsRatio(0.0f);
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkGameEvent->GetBoostType());
     lpGameModeParams->SetOnlineTimeLimit(lpStartNetworkGameEvent->GetTimeLimit());
 

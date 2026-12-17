@@ -1064,12 +1064,13 @@ namespace BrnGameState
         memset( maChallengeData, 0, sizeof( maChallengeData ) );
         memset( maNetworkChallengeData, 0, sizeof( maNetworkChallengeData ) );
 
+        // PS3 DecFIGS BrnGameStateStreetManager.cpp:167..:173 (StreetManager::Construct 0x1D71D4).
         mNewHighScoreBuffer.Clear();
-        mbTooManyHighScoresToBuffer = false;
-        miNumScoresLost             = 0;
-        mfUnbufferTimer             = 0.0f;
         meActiveRoadRuleType        = BrnStreetData::E_SCORE_TYPE_COUNT;
+        mbTooManyHighScoresToBuffer = false;
         mbFirstDownload             = true;
+        mfUnbufferTimer             = 0.0f;
+        miNumScoresLost             = 0;
 
         for ( BrnStreetData::ScoreType leEnumIndex = BrnStreetData::E_SCORE_TYPE_START;
               leEnumIndex < BrnStreetData::E_SCORE_TYPE_COUNT;

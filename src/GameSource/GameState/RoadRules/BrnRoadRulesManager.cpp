@@ -557,20 +557,22 @@ void RoadRulesManager::Construct(StreetManager* lpStreetManager, ModeManager* lp
     mpModeManager     = lpModeManager;
     mpTrainingManager = lpTrainingManager;
 
-    miNumWarningsDone = 0;
-    mLastLimitId      = 0;
-
+    // PS3 DecFIGS BrnRoadRulesManager.cpp:90..:100 (RoadRulesManager::Construct 0x1CF1F4): the four timers, the
+    // warning count, the stunt time, the last limit id, the last road index, the road timeout, the exit-allowed
+    // flag and the exit time.
     mfTime             = 0.0f;
     mfTimeScoreTimeout = 0.0f;
     mfTimeTarget       = 0.0f;
     mfNextWarningTime  = 0.0f;
+    miNumWarningsDone  = 0;
     mfStuntTime        = 0.0f;
+    mLastLimitId       = 0;
+    miLastRoadIndex    = BrnStreetData::KI_INVALID_ROAD_INDEX;
     mfInRoadTimeout    = 0.0f;
 
     mbAllowExitRoadRulesAfterTimeout = true;
     mfExitRoadRulesTime              = 0.0f;
 
-    miLastRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
     for (s32 liChallengeIndex = 0; liChallengeIndex < BrnStreetData::E_SCORE_TYPE_COUNT; ++liChallengeIndex)
     {
         maiChallengeRoadIndex[liChallengeIndex] = BrnStreetData::KI_INVALID_ROAD_INDEX;

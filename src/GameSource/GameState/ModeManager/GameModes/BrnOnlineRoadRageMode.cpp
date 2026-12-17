@@ -59,11 +59,13 @@ void OnlineRoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_USES_NAVIGATION);
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_HAS_ROUTE | GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);   // `oris 0x2000 / ori 0x2800`
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ONLINE_ROAD_RAGE_ROUTE_FINDING_STYLE));
+    // PS3 DecFIGS BrnOnlineRoadRageMode.cpp:68..:73 (OnlineRoadRageMode::Start 0x1EBC30): light trigger, start
+    // mechanism, mbIsOnline, traffic density, progression ratio, boost strategy.
+    lpGameModeParams->SetTrafficLightTriggerId(lpStartNetworkRoundEvent->mLightTriggerID);
+    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
+    lpGameModeParams->mbIsOnline = true;
     lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_ROAD_RAGE_TRAFFIC_DENSITY);
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);
-    lpGameModeParams->mbIsOnline = true;
-    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
-    lpGameModeParams->SetTrafficLightTriggerId(lpStartNetworkRoundEvent->mLightTriggerID);
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkGameEvent->GetBoostType());
 
     if (!lpStartNetworkGameEvent->GetTrafficOn())

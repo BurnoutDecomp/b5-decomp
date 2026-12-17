@@ -96,14 +96,16 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     lpGameModeParams->Construct(lpStartGameModeParams->GetGameModeType());
 
+    // PS3 DecFIGS BrnFaceOffMode.cpp:85..:108 (FaceOffMode::Start 0x1E706C): junction id :85, network players :86,
+    // event junction id :89, rivals :90, traffic density :93, start mechanism :105, pursued car :108.
     lpGameModeParams->muJunctionID        = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;
     lpGameModeParams->SetFlag(KU_FACE_OFF_MODE_FLAGS);
-    lpGameModeParams->SetTrafficDensityScale(0.75f);
+    lpGameModeParams->muEventJunctionID   = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->SetNumRivals(KI_NUM_RIVALS_IN_FACE_OFF);
+    lpGameModeParams->SetTrafficDensityScale(0.75f);
     lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(KI_FACE_OFF_AI_SPEED_SELECTION_METHOD));
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_FACE_OFF_PLAYER_ROUTE_FINDING_STYLE));
-    lpGameModeParams->muEventJunctionID   = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_FACE_OFF_AI_ROUTE_FINDING_STYLE));
     lpGameModeParams->SetAIAggresiveCarCount(KI_FACE_OFF_AI_AGGRESSIVE_CAR_COUNT);
     lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());

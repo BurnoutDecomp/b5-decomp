@@ -136,15 +136,15 @@ void StuntModeScoring::Activate(s32 liTargetScore)
 // Reset every per-category rating record to its empty state: no time accumulated, no time
 // since last, no score, inactive. Spans the full mStuntTypeInfo extent (X360 loop count 18:
 // the 15 real EStuntType categories plus the 3 rating pseudo-slots). The store order inside
-// each 16-byte record matches the X360 ClearData inline (mfScore @+8, mfTimeActive @+0,
-// mbActive @+12, mfTimeSinceLast @+4).
+// each 16-byte record is the PS3 line order of DecFIGS ClearStuntTypeInfo (1CD2D8): :1314 mfScore @+8, :1315
+// mfTimeActive @+0, :1316 mfTimeSinceLast @+4, :1317 mbActive @+12.
 void StuntModeScoring::ClearStuntTypeInfo()
 {
     for (s32 liIndex = 0; liIndex < 18; ++liIndex)
     {
+        mStuntTypeInfo[liIndex].mfScore         = 0.0f;
         mStuntTypeInfo[liIndex].mfTimeActive    = 0.0f;
         mStuntTypeInfo[liIndex].mfTimeSinceLast = 0.0f;
-        mStuntTypeInfo[liIndex].mfScore         = 0.0f;
         mStuntTypeInfo[liIndex].mbActive        = false;
     }
 }
@@ -161,36 +161,42 @@ void StuntModeScoring::ClearStuntTypeInfo()
 // mfRecentComboTime is intentionally NOT touched here (only EndCombo writes it).
 void StuntModeScoring::ClearData()
 {
-    miCurrentScore               = 0;       // X360 *(result+16)   stw 0, 0x10
-    miTargetScore                = 0;       // X360 *(result+20)   stw 0, 0x14
-    mfPendingNonGuaranteedScore  = 0.0f;    // X360 *(result+24)   stfs 0, 0x18
-    mfPendingGuaranteedScore     = 0.0f;    // X360 *(result+28)   stfs 0, 0x1C
-    mfComboScore                 = 0.0f;    // X360 *(result+32)   stfs 0, 0x20
-    miComboMultiplier            = 1;       // X360 *(result+36)   stw 1, 0x24
-
-    mbStuntModeActive            = false;   // X360 *(result+40)   stb 0, 0x28
-    mbStuntInProgress            = false;   // X360 *(result+41)   stb 0, 0x29
-    mbComboInProgress            = false;   // X360 *(result+42)   stb 0, 0x2A
-    mbValidStunt                 = true;    // X360 *(result+43)   stb 1, 0x2B
-    mbWasInAirLastFrame          = false;   // X360 *(result+44)   stb 0, 0x2C
-    mbInitialDriftOngoing        = false;   // X360 *(result+45)   stb 0, 0x2D
-    mbTimeLimitExpired           = false;   // X360 *(result+46)   stb 0, 0x2E
-    mbTimeUpMessageSent          = false;   // X360 *(result+47)   stb 0, 0x2F
-    mbPlayerCarCrashing          = false;   // X360 *(result+48)   stb 0, 0x30
-
+    // Statement order = the PS3 line table of DecFIGS BrnStuntModeScoring.cpp:517..:543 (ps3_lineinfo ClearData
+    // 0x1D3850): the scalar stores :517..:524, the vector SetZero, the flags :527..:537, the two masks :538/:539, the
+    // three RingBuffer/Set Clear calls :540..:542 and ClearStuntTypeInfo :543 last. The X360-only counter loop and
+    // mbStuntInfoEventPending have no PS3 line; they follow the neighbours ARTIST stores them beside.
+    miTargetScore                = 0;       // X360 *(result+20)   stw 0, 0x14   :517
+    miCurrentScore               = 0;       // X360 *(result+16)   stw 0, 0x10   :518
+    mfComboScore                 = 0.0f;    // X360 *(result+32)   stfs 0, 0x20  :519
+    miComboMultiplier            = 1;       // X360 *(result+36)   stw 1, 0x24   :520
+    mfPendingGuaranteedScore     = 0.0f;    // X360 *(result+28)   stfs 0, 0x1C  :521
+    mfPendingNonGuaranteedScore  = 0.0f;    // X360 *(result+24)   stfs 0, 0x18  :522
+    mfPendingScoreTimer          = KF_PENDING_SCORE_TIMER_NOT_STARTED;  // X360 *(result+140) stfs flt_82CDB784, 0x8C  :523
+    // X360 *(result+96) stfs 0, 0x60 (+0x60, NOT +0x58; +0x58 is not cleared by ClearData)
+    mfTimeDelayBeforeModeEnd     = 0.0f;
     mStuntRollInProgress.SetZero();         // X360 stvx128 v0(=0), r3+0x40 (16-byte zero @0x40)
-    muStuntTypesInProgress        = 0;      // X360 *(result+80)   stw 0, 0x50
-    muAwesomeStuntTypesInProgress = 0;      // X360 *(result+84)   stw 0, 0x54
 
-    mfTimeDelayBeforeModeEnd      = 0.0f;   // X360 *(result+96)   stfs 0, 0x60 (+0x60, NOT +0x58; +0x58 is not cleared by ClearData)
-
-    mbRecentStunt                 = false;  // X360 *(result+100)  stb 0, 0x64
-    mbRecentCombo                 = false;  // X360 *(result+128)  stb 0, 0x80
-    mfPendingScoreTimer           = KF_PENDING_SCORE_TIMER_NOT_STARTED;  // X360 *(result+140) stfs flt_82CDB784, 0x8C
+    mbStuntModeActive            = false;   // X360 *(result+40)   stb 0, 0x28   :527
+    mbStuntInProgress            = false;   // X360 *(result+41)   stb 0, 0x29   :528
+    mbComboInProgress            = false;   // X360 *(result+42)   stb 0, 0x2A   :529
+    mbWasInAirLastFrame          = false;   // X360 *(result+44)   stb 0, 0x2C   :530
+    mbInitialDriftOngoing        = false;   // X360 *(result+45)   stb 0, 0x2D   :531
+    mbTimeLimitExpired           = false;   // X360 *(result+46)   stb 0, 0x2E   :532
+    mbTimeUpMessageSent          = false;   // X360 *(result+47)   stb 0, 0x2F   :533
+    mbPlayerCarCrashing          = false;   // X360 *(result+48)   stb 0, 0x30   :534
+    mbValidStunt                 = true;    // X360 *(result+43)   stb 1, 0x2B   :535
+    mbRecentStunt                = false;   // X360 *(result+100)  stb 0, 0x64   :536
+    mbRecentCombo                = false;   // X360 *(result+128)  stb 0, 0x80   :537
 
     mbStuntInfoEventPending       = false;  // X360 *(result+8893) stb 0, 0x22BD
+    muStuntTypesInProgress        = 0;      // X360 *(result+80)   stw 0, 0x50   :538
+    muAwesomeStuntTypesInProgress = 0;      // X360 *(result+84)   stw 0, 0x54   :539
 
-    ClearStuntTypeInfo();                   // X360 first per-entry loop: v4=result+144(0x90), 18 iters, stride 16
+    mRecentJumpSet.Clear();                 // X360 *(result+520/524/528) = 0  (ring base +0x200 Clear)  :540
+    mRecentPropSet.Clear();                 // X360 *(result+8752/8756/8760) = 0 (ring base +0x2228 Clear)  :541
+    mRecentStuntElementSet.Clear();         // X360 *(result+8736) = 0  (Set muLength = 0 @0x2220, Clear)  :542
+
+    ClearStuntTypeInfo();                   // :543, X360 first per-entry loop: v4=result+144(0x90), 18 iters, stride 16
 
     // X360 second loop: v5=result+432(0x1B0), v6=18, do { *v5++ = 0; } while(--v6) -- zero the
     // per-stunt-type hit-counter array (18 words at this+0x1B0, immediately after mStuntTypeInfo[18]).
@@ -198,10 +204,6 @@ void StuntModeScoring::ClearData()
     {
         maStuntTypeScoreCount[liIndex] = 0;
     }
-
-    mRecentJumpSet.Clear();                 // X360 *(result+520/524/528) = 0  (ring base +0x200 Clear)
-    mRecentPropSet.Clear();                 // X360 *(result+8752/8756/8760) = 0 (ring base +0x2228 Clear)
-    mRecentStuntElementSet.Clear();         // X360 *(result+8736) = 0  (Set muLength = 0 @0x2220, Clear)
 }
 
 } // namespace BrnGameState
