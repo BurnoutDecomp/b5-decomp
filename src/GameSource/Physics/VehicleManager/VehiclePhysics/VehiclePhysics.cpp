@@ -225,39 +225,26 @@ namespace Vehicle
     }
 
     // @0x825D0840  BrnPhysics::Vehicle::VehiclePhysics::GetDownForce
-    //   The textbook aerodynamic quadratic: F = 0.5 * rho * CdA * |mLinearVelocity|^2 * coeff.
-    //   asm: |v|^2 via vmsum3fp128 of mLinearVelocity(+0x50); coeff = mpAttribs(+0x720)->mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo
-    //        (+0xB0) lane .w (vspltw v11,v11,3); 0.5 from vcfsx(1, scale 1); rho/CdA lazily cached
-    //        (g_AeroConstInitMask) into g_vAero_Rho / g_vAero_CdA from the .rdata seeds
-    //        kAero_Rho_Scalar / kAero_CdA_Scalar. The product order in the asm is
-    //        ((0.5*CdA)*|v|^2)*coeff*rho; multiplication is commutative so the grouping is free.
-    //
-    //   The two seed scalars are RECOVERED from the .rdata (they were never reachable from the
-    //   static-init map: this is a LAZY FIRST-CALL cache, so the literals live inside GetDownForce's
-    //   own asm behind the g_AeroConstInitMask bit tests, which is why five static-init sweeps
-    //   missed them). The `lfs` at 0x825D085C-68 reads kAero_Rho_Scalar @0x820948D4 = 0x40C33333
-    //   = 6.1 into g_vAero_Rho; the `lfs` at 0x825D08D4-E0 reads kAero_CdA_Scalar @0x820948D0 =
-    //   0x3F9CCCCD = 1.225 into g_vAero_CdA. Seated below against those exact symbols.
-    //   NOTE ON THE LABELS: 1.225 is sea-level air density to four digits, so the two IDA symbol
-    //   names may well be transposed relative to their physical meaning. It does not matter here --
-    //   both factors enter the SAME product (0.5*rho*CdA = 3.73625 either way), and seating each
-    //   value against the symbol the asm actually loads into that cache keeps this file's
-    //   address->name mapping honest. Do not "fix" the ordering without new evidence.
-    //   (The X360 also caches an unrelated third aero constant flt_8200D57C = 0.24 -> unk_82FBA0B0;
-    //   that slot has ld=0/st=1 across the whole image -- its consumer is not in this build -- so it
-    //   does not enter this product and is not modelled here.)
+    //   The aerodynamic quadratic: F = lift * (0.5 * density * |mLinearVelocity|^2) * frontal area, in VecFloats.
+    //   DWARF VehiclePhysics.cpp:2220..:2225 names the three lazily initialised function-local statics
+    //   (KVF_FRONTAL_AREA 6.1, KVF_LIFT_COEFFICIENT 0.24, KVF_AIR_MASS_DENSITY 1.225) and the locals
+    //   lvfSpeedMPSSq / lvfDynamicPressure; the calls are Dot, GetVecFloat_Half, VehicleBaseAttribs::GetDownForceLiftCo
+    //   and operator*. (The two seed scalars were first recovered here as kAero_Rho / kAero_CdA; DWARF's order of the
+    //   statics and ARTIST's init-mask bits give 6.1 to the frontal area and 1.225 to the air mass density.)
     VecFloat VehiclePhysics::GetDownForce()
     {
-        static const f32 KF_AERO_RHO = 6.1f;     // kAero_Rho_Scalar @0x820948D4 (0x40C33333) -> g_vAero_Rho
-        static const f32 KF_AERO_CDA = 1.225f;   // kAero_CdA_Scalar @0x820948D0 (0x3F9CCCCD) -> g_vAero_CdA
-        static const f32 KF_HALF     = 0.5f;   // vcfsx v0=1, scale 1 -> 0.5
+        // DWARF VehiclePhysics.cpp:2220..:2225. The three function-local static VecFloats are the lazily initialised
+        // constants behind ARTIST's init mask at 0x82FBA0D0 (bits 0/1/2 in declaration order, 0x825D0848 / 0x825D0888 /
+        // 0x825D08C0); each lands in its own 16-byte slot, highest address first.
+        static VecFloat KVF_FRONTAL_AREA(6.1f);              // :2220  0x82FBA0C0 <- 0x820948D4 (0x40C33333)
+        static VecFloat KVF_LIFT_COEFFICIENT(0.24f);         // :2221  0x82FBA0B0 <- 0x8200D57C (0x3E75C28F); stored, never read
+        static VecFloat KVF_AIR_MASS_DENSITY(1.225f);        // :2222  0x82FBA0A0 <- 0x820948D0 (0x3F9CCCCD)
 
-        const f32 lfSpeedSquared = vpu::MagnitudeSquared(mLinearVelocity);
-        const f32 lfCoeff        = mpAttribs->mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.mV.w;   // .w lane of the aero params register
-
-        const f32 lfDownForce = KF_HALF * KF_AERO_RHO * KF_AERO_CDA * lfSpeedSquared * lfCoeff;
-
-        { const VecFloat lResult(lfDownForce); return lResult; }
+        // ARTIST: vmsum3fp128 of mLinearVelocity (+0x50) with itself, (0.5 * density) * that, then the attribute lane .w
+        // (GetDownForceLiftCo, +0x720 -> +0xB0) times it, then the frontal area (0x825D0910..0x825D0930).
+        const VecFloat lvfSpeedMPSSq = vpu::Dot(mLinearVelocity, mLinearVelocity);
+        const VecFloat lvfDynamicPressure = vpu::GetVecFloat_Half() * KVF_AIR_MASS_DENSITY * lvfSpeedMPSSq;
+        return mpAttribs->mBaseAttribs.GetDownForceLiftCo() * lvfDynamicPressure * KVF_FRONTAL_AREA;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -2782,7 +2769,7 @@ namespace Vehicle
     //   mask and `vmaxfp`s against the negation -- a symmetric +/-45 degree clamp. At 0.0f the drift
     //   steering angle was left entirely unclamped (+/-pi instead of +/-pi/4).
     static const f32  KF_STEER_ANGLE_CLAMP         = 0.785398185f;    // unk_82FB9020 = 45deg in rad
-    static const f32  KF_WHEEL_STEER_BLEND         = 0.05f;           // unk_82FB9370 <- flt_820047C8 (splat)
+    static const VecFloat KVF_COUNTER_STEER_DAMPENING_WITH_STEERING_WHEEL(0.05f);   // unk_82FB9370 <- flt_820047C8 0x820047C8 (0.05f, splat); DWARF VehiclePhysics.cpp:838 const VecFloat
     // THREE OF THE "un-homed" PLACEHOLDERS ABOVE ARE NOW RECOVERED (2026-08-03). All three read
     //    ZERO in the X360 image because they are .data slots filled at static-init time -- exactly the
     //    trap the gravity constant fell into -- so a literal scan of the export set could never find
@@ -2928,20 +2915,19 @@ namespace Vehicle
     void VehiclePhysics::ModifyControlsForSteeringWheelInput(BrnPlayerDriverControls* lpControls)
     {
         BrnPlayerDriverControls& lrControls = *lpControls;
-        const f32 lfS = lrControls.mfSteering;   // lfs f0,0x10(r4)
-        const f32 lfSign = (lfS > 0.0f) ? 1.0f : ((lfS < 0.0f) ? -1.0f : 0.0f);
-        const f32 lfS2 = lfS * lfS;
-        const f32 lfS4 = lfS2 * lfS2;
-        f32 lfSteering = lfSign * lfS4 * KF_QUARTIC_STIFFEN;
-        if (lfSteering < -1.0f) lfSteering = -1.0f;   // fsel @0x825CFBFC
-        if (lfSteering >  1.0f) lfSteering =  1.0f;   // fsel @0x825CFC04
+        // DWARF VehiclePhysics.cpp:844 / :845; the calls are fpu::Sgn<float> (0x825CFB88..0x825CFB9C) and fpu::Clamp<float>
+        // (the two fsel pairs 0x825CFBF8..0x825CFC04).
+        f32 lfSteering = lrControls.mfSteering;   // lfs f0,0x10(r4)
+        const f32 lfSign = rw::math::fpu::Sgn(lfSteering);
+        lfSteering = rw::math::fpu::Clamp(lfSign * (lfSteering * lfSteering) * (lfSteering * lfSteering) * KF_QUARTIC_STIFFEN,
+                                          -1.0f, 1.0f);
 
-        const Vector3& lvUp = mTransform.yAxis;       // lvx128 this+0x20
-        const f32 lfYawRate = vpu::Dot(lvUp, mAngularVelocity);
-        if (lfYawRate * lfSteering > 0.0f)             // 0x825CFC24..0x825CFC38
+        // DWARF :855 lvfYaw; the calls are Matrix44Affine::YAxis, Dot, VecFloat operator* and operator> (vcmpgtfp. + mfocrf,
+        // 0x825CFC28..0x825CFC38). The 0.05 blend is the splat vector unk_82FB9370 (loaded by `lvx128` at 0x825CFC4C).
+        const VecFloat lvfYaw = vpu::Dot(mTransform.yAxis, mAngularVelocity);   // lvx128 this+0x20 / this+0x60
+        if (lvfYaw * lfSteering > 0.0f)
         {
-            mAngularVelocity = mAngularVelocity
-                - lvUp * (lfYawRate * KF_WHEEL_STEER_BLEND);        // unk_82FB9370 = 0.05
+            mAngularVelocity = mAngularVelocity - mTransform.yAxis * lvfYaw * KVF_COUNTER_STEER_DAMPENING_WITH_STEERING_WHEEL;
         }
 
         lrControls.mfSteering = lfSteering;             // stfs f0,0x10(r4) @0x825CFC5C
@@ -6371,19 +6357,29 @@ namespace Vehicle
     // unk_82FBA0E0 <- flt_82004014 == 0.1, guard bit 1).
     void VehiclePhysics::LimitDifferential(EVehicleDrivenWheel leWheelA, EVehicleDrivenWheel leWheelB)
     {
-        static const f32 KF_HALF = 0.5f;   // unk_82FBA0F0 <- flt_82001DA0
-        static const f32 KF_BAND = 0.1f;   // unk_82FBA0E0 <- flt_82004014
+        // DWARF VehiclePhysics.cpp:2250..:2260: the four VecFloat locals, then the two function-local statics in
+        // declaration order (guard bits 0 and 1 of 0x82FBA100, 0x825D0948 / 0x825D0988..0x825D09A0).
+        VecFloat lfAverageWheelVel;
+        VecFloat lfAllowedVariance;
+        VecFloat lfMaxVel;
+        VecFloat lfMinVel;
 
-        f32& lrfSpinA = maWheels[leWheelA].mIntegrationVariables.mV.x;
-        f32& lrfSpinB = maWheels[leWheelB].mIntegrationVariables.mV.x;
+        static const VecFloat KF_NUM_WHEELS_RECIP(0.5f);   // :2255  0x82001DA0 (0.5f) -> slot 0x82FBA0F0
+        lfAverageWheelVel = (maWheels[leWheelA].mIntegrationVariables.X() + maWheels[leWheelB].mIntegrationVariables.X())
+                          * KF_NUM_WHEELS_RECIP;
 
-        const f32 lfAverage = (lrfSpinA + lrfSpinB) * KF_HALF;
-        const f32 lfBandHalf = std::fabs(lfAverage) * KF_BAND;   // vandc sign mask == fabs
-        const f32 lfLo = lfAverage - lfBandHalf;
-        const f32 lfHi = lfAverage + lfBandHalf;
+        static const VecFloat KF_ALLOWED_VARIANCE(0.1f);   // :2260  0x82004014 (0.1f) -> slot 0x82FBA0E0
+        lfAllowedVariance = vpu::Abs(lfAverageWheelVel) * KF_ALLOWED_VARIANCE;   // vandc sign mask == Abs
 
-        lrfSpinA = (lrfSpinA < lfLo) ? lfLo : ((lrfSpinA > lfHi) ? lfHi : lrfSpinA);   // vmaxfp/vminfp
-        lrfSpinB = (lrfSpinB < lfLo) ? lfLo : ((lrfSpinB > lfHi) ? lfHi : lrfSpinB);
+        lfMaxVel = lfAverageWheelVel + lfAllowedVariance;
+        lfMinVel = lfAverageWheelVel - lfAllowedVariance;
+
+        // Wheel::GetAngularVelocity / SetAngularVelocity are the spin-rate lane (x) of mIntegrationVariables; the clamp is
+        // vmaxfp then vminfp (0x825D0A1C..0x825D0A20, 0x825D0A38..0x825D0A3C).
+        maWheels[leWheelA].mIntegrationVariables.GetX() =
+            vpu::Clamp(maWheels[leWheelA].mIntegrationVariables.X(), lfMinVel, lfMaxVel);
+        maWheels[leWheelB].mIntegrationVariables.GetX() =
+            vpu::Clamp(maWheels[leWheelB].mIntegrationVariables.X(), lfMinVel, lfMaxVel);
     }
 
     // ---- [wheel-bpv] PC bring-up instrument -- NOT IN THE X360 BINARY -----------------------------

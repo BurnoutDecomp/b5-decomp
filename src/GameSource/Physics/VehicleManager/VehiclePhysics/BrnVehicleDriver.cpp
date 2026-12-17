@@ -39,24 +39,31 @@ namespace Vehicle
     // are not.
     void VehicleDriver::Construct()
     {
-        // int 0 at +0x00, then 0.0f at +0x04 .. +0x1C (seven floats).
-        mControls.miVehicleID       = 0;
-        mControls.mfGas             = 0.0f;   // +0x04
+        // The seven cleared flag bytes, then the seven floats, then the int 0 at +0x00: the order of
+        // ARTIST's stores (0x825B8454..0x825B84B8 interleave the byte list with the float list in this
+        // order: 0x3B 0x39 0x3E 0x3F 0x3C 0x3D 0x41 / +0x08 +0x0C +0x14 +0x18 +0x1C +0x04 +0x10, id last),
+        // which is also the PS3 line order (BrnVehicleDriver.cpp:46..52 flags, :53..59 floats, :60 id).
+        mControls.mbBoost                    = false;   // +0x3B
+        mControls.mbReset                    = false;   // +0x39
+        mControls.mbForceDrift               = false;   // +0x3E
+        mControls.mbBoostBounce              = false;   // +0x3F
+        mControls.mbIsInvulnerableToVehicles = false;   // +0x3C
+        mControls.mbIsInvulnerableToWorld    = false;   // +0x3D
+        mControls.mbIsSteeringWheel          = false;   // +0x41
+
         mControls.mfBrake           = 0.0f;   // +0x08
         mControls.mfHandBrake       = 0.0f;   // +0x0C
-        mControls.mfSteering        = 0.0f;   // +0x10
         mControls.mfForwardSteering = 0.0f;   // +0x14
         mControls.mfSpin            = 0.0f;   // +0x18
         mControls.mfRequestedGas    = 0.0f;   // +0x1C
+        mControls.mfGas             = 0.0f;   // +0x04
+        mControls.mfSteering        = 0.0f;   // +0x10
+        mControls.miVehicleID       = 0;      // +0x00
 
-        // The seven cleared flag bytes: 0x39, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x41.
-        mControls.mbReset                    = false;   // +0x39
-        mControls.mbBoost                    = false;   // +0x3B
-        mControls.mbIsInvulnerableToVehicles = false;   // +0x3C
-        mControls.mbIsInvulnerableToWorld    = false;   // +0x3D
-        mControls.mbForceDrift               = false;   // +0x3E
-        mControls.mbBoostBounce              = false;   // +0x3F
-        mControls.mbIsSteeringWheel          = false;   // +0x41
+        // `stw r28, 0xD0(r3)` with r28 == 4. Four is E_NUM_E_DRIVER_TYPE_EVENTS -- the count, one
+        // past E_DRIVER_TYPE_TRAFFIC -- i.e. the driver starts with NO valid type. Transcribed as
+        // the literal enumerator rather than as a fabricated "E_DRIVER_TYPE_NONE".
+        meDriverType        = E_NUM_E_DRIVER_TYPE_EVENTS;   // +0xD0
 
         // Both interpolation transforms are the identity affine. The X360 builds the four rows on
         // the stack out of flt_82001C98 (1.0f) and flt_82001CC0 (0.0f) and stores them with eight
@@ -66,10 +73,6 @@ namespace Vehicle
         mCatchupTargetTransform.SetIdentity();          // +0x50
         mSlerpTransform.SetIdentity();                  // +0x90
 
-        // `stw r28, 0xD0(r3)` with r28 == 4. Four is E_NUM_E_DRIVER_TYPE_EVENTS -- the count, one
-        // past E_DRIVER_TYPE_TRAFFIC -- i.e. the driver starts with NO valid type. Transcribed as
-        // the literal enumerator rather than as a fabricated "E_DRIVER_TYPE_NONE".
-        meDriverType        = E_NUM_E_DRIVER_TYPE_EVENTS;   // +0xD0
         mi8NumOfInterpSteps = 0;                            // +0xD4
         mbSnappedThisFrame  = false;                        // +0xD5
     }
@@ -89,27 +92,29 @@ namespace Vehicle
     // PhysicalTrafficManager::Prepare @0x8262CA48 (x20).
     bool VehicleDriver::Prepare()
     {
-        mControls.miVehicleID       = 0;
-        mControls.mfGas             = 0.0f;
+        // The same store order as Construct (ARTIST 0x825B8680 .. 0x825B8800).
+        mControls.mbBoost                    = false;
+        mControls.mbReset                    = false;
+        mControls.mbForceDrift               = false;
+        mControls.mbBoostBounce              = false;
+        mControls.mbIsInvulnerableToVehicles = false;
+        mControls.mbIsInvulnerableToWorld    = false;
+        mControls.mbIsSteeringWheel          = false;
+
         mControls.mfBrake           = 0.0f;
         mControls.mfHandBrake       = 0.0f;
-        mControls.mfSteering        = 0.0f;
         mControls.mfForwardSteering = 0.0f;
         mControls.mfSpin            = 0.0f;
         mControls.mfRequestedGas    = 0.0f;
+        mControls.mfGas             = 0.0f;
+        mControls.mfSteering        = 0.0f;
+        mControls.miVehicleID       = 0;
 
-        mControls.mbReset                    = false;
-        mControls.mbBoost                    = false;
-        mControls.mbIsInvulnerableToVehicles = false;
-        mControls.mbIsInvulnerableToWorld    = false;
-        mControls.mbForceDrift               = false;
-        mControls.mbBoostBounce              = false;
-        mControls.mbIsSteeringWheel          = false;
+        meDriverType        = E_NUM_E_DRIVER_TYPE_EVENTS;
 
         mCatchupTargetTransform.SetIdentity();
         mSlerpTransform.SetIdentity();
 
-        meDriverType        = E_NUM_E_DRIVER_TYPE_EVENTS;
         mi8NumOfInterpSteps = 0;
         mbSnappedThisFrame  = false;
         return true;
