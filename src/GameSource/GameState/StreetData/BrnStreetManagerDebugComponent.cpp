@@ -4,12 +4,10 @@
 #include "SharedClasses/StreetData/BrnStreetData.h"                     // BrnStreetData::StreetData::GetRoadCount (Win* road-count bound)
 #include "SharedClasses/StreetData/BrnChallengeData.h"                  // ChallengePlayerScoreEntry (Construct / SetScore / SetCarID), ScoreType, ScoreList::KAI_*_SCORES
 #include "GameSource/GameState/Progression/BrnProgressionManager.h"     // BrnProgression::ProgressionManager (OnTrophyUnlock / CheckForSpecialCarUnlocks / GetAchievementManager)
-#include "GameSource/GameState/AchievementManager/BrnGameStateAchievementManagerBase.h"  // AchievementManagerBase::OnSetAllRoadRules
 #include "GameShared/GameClasses/Core/CgsID.h"                          // CgsID, CgsIDCompress
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                   // CgsNumeric::Random (PopulateUserChallengeScores' generator)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CgsDev::Assert
 #include "GameShared/GameClasses/System/Timer/CgsTimeUtils.h"
-#define CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER "..\\..\\..\\GameSource\\Gamestate/StreetData/BrnGameStateStreetManager.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. The in-game debug menu for the road-rules
 // StreetManager. Seven of this TU's eight X360-attested functions are bodied here:
 //   * GetName                     (0x823175F0) -- the menu label.
@@ -21,11 +19,9 @@
 //   * WinSpecificNumberOfTimeRoadRules  (0x823418B8) -- best-time the first N roads, then award.
 //   * WinSpecificNumberOfCrashRoadRules (0x82341AC0) -- best-crash the first N roads, then award.
 //
-// The three Win* actions share an inlined "award road-rule trophies" tail that the X360 folds in
-// from BrnGameStateStreetManager.cpp; its two range asserts retain that file's original lines 2807
-// and 2808. The tail is represented once here through the X360-attested StreetManager accessors
-// (GetNumberOf*RuledByLocalPlayer / UpdateTrophyUnlockOnRoadRuleWin / GetProgressionManager, declared
-// on BrnGameStateStreetManager.h) and the now-committed ProgressionManager / AchievementManagerBase.
+// The three Win* actions post UpdateTrophyUnlockOnRoadRuleWin (BrnGameStateStreetManager.cpp, 0x82341780) for the TIME
+// score type and then for CRASH; the X360 compiler inlines the CRASH call (its two range asserts keep that file's lines
+// 2807 / 2808) and leaves the TIME call out of line.
 //
 // The eighth, Update @ 0x8234A7E0, is BODIED in BrnStreetManagerDebugComponent_wO_01.cpp (wave O).
 // The old park was stale: Profile+0x1CD1C and Profile+0x1CD30 are the two halves the X360 lwzx/
@@ -141,83 +137,10 @@ void StreetManagerDebugComponent::PopulateUserChallengeScores( void* lpData )
     }
 }
 
-// -----------------------------------------------------------------------------------------------
-// Shared "award road-rule trophies" tail (X360: inlined into all three Win* actions from
-// BrnGameStateStreetManager.cpp -- the two range asserts below carry that file's line numbers
-// (2807 / 2808); the baked file/line are dropped per project convention, only the verbatim message
-// strings are kept -- note the original "TimeTrail" spelling). Written once here as a file-local
-// helper so the three de-inlined callers stay readable; the X360 emitted one folded copy per action.
-// It touches no StreetManagerDebugComponent member, only the passed-in StreetManager.
-// -----------------------------------------------------------------------------------------------
-namespace
-{
-    void AwardRoadRuleWinTrophies( StreetManager* lpStreetManager )
-    {
-        // Wave-B header freeze firmed the param up from the old `int32_t
-        // liUpdateHighScores` model to its real type (BrnStreetData::ScoreType --
-        // UpdateTrophyUnlockOnRoadRuleWin @ 0x82341780 branches on 0==TIME / 1==CRASH).
-        // MEASURED (unblock pass, all three inlined tails): every Win* action passes 0
-        // (`li r4, 0` at 0x82341E44 / 0x823419C8 / 0x82341BDC), so E_SCORE_TYPE_TIME is
-        // correct for ALL callers of this helper -- the earlier "re-verify per-action"
-        // FLAG is resolved.
-        lpStreetManager->UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::E_SCORE_TYPE_TIME );
-
-        const int32_t liNumberOfShowTimeRoadsRuled =
-            lpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer();
-        const int32_t liNumberOfTimeTrialRoadsRuled =
-            lpStreetManager->GetNumberOfParTimeTrialRoadsRuledByLocalPlayer();
-        const int32_t liNumberOfCompleteRoadsRuled =
-            lpStreetManager->GetNumberOfCompleteRoadsRuledByLocalPlayer();
-        const int32_t liTotalNumberOfRoads = lpStreetManager->GetStreetData()->GetRoadCount();
-
-        if ( liNumberOfShowTimeRoadsRuled > liTotalNumberOfRoads )
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "liNumberOfShowTimeRoadsRuled <= liTotalNumberOfRoads",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER,
-                2807));
-            CgsDev::Assert::EndAssert();
-        }
-        if ( liNumberOfTimeTrialRoadsRuled > liTotalNumberOfRoads )
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "liNumberOfTimeTrailRoadsRuled <= liTotalNumberOfRoads",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER,
-                2808));
-            CgsDev::Assert::EndAssert();
-        }
-
-        BrnProgression::ProgressionManager* lpProgressionManager =
-            lpStreetManager->GetProgressionManager();
-
-        // Trophy ids are the bare X360 li-immediates the call site passes (7/25/8/23); no
-        // achievement-id enum is recovered, so they stay literal (matching ProgressionManager::
-        // OnTrophyUnlock's own s32 single-id model).
-        if ( liNumberOfShowTimeRoadsRuled == liTotalNumberOfRoads )
-        {
-            lpProgressionManager->OnTrophyUnlock( 7 );
-            // X360 passes score-type 1 (== E_SCORE_TYPE_CRASH) to OnSetAllRoadRules.
-            lpProgressionManager->GetAchievementManager()->OnSetAllRoadRules(
-                BrnStreetData::E_SCORE_TYPE_CRASH );
-        }
-
-        lpProgressionManager->OnTrophyUnlock( 25 );
-
-        if ( liNumberOfCompleteRoadsRuled == liTotalNumberOfRoads )
-        {
-            lpProgressionManager->OnTrophyUnlock( 8 );
-        }
-
-        lpProgressionManager->OnTrophyUnlock( 23 );
-        lpProgressionManager->CheckForSpecialCarUnlocks();
-    }
-}
-
 // @ 0x82341CD8
 void StreetManagerDebugComponent::WinAllRoadRules( void* lpData )
 {
+    int32_t liRoadIndicesToSet;
     StreetManagerDebugComponent* lpStreetManagerDebugCmpt =
         static_cast<StreetManagerDebugComponent*>( lpData );
 
@@ -246,35 +169,35 @@ void StreetManagerDebugComponent::WinAllRoadRules( void* lpData )
         CgsDev::Assert::EndAssert();
     }
 
-    StreetManager* lpStreetManager = lpStreetManagerDebugCmpt->mpStreetManager;
-
     // "...bar one": every road except the last gets a best-possible score.
-    for ( int32_t liRoad = 0;
-          liRoad < lpStreetManager->GetStreetData()->GetRoadCount() - 1;
-          ++liRoad )
+    for ( liRoadIndicesToSet = 0;
+          liRoadIndicesToSet < lpStreetManagerDebugCmpt->mpStreetManager->GetRoadCount() - 1;
+          ++liRoadIndicesToSet )
     {
-        BrnStreetData::ChallengePlayerScoreEntry lEntry;
-        lEntry.Construct();
+        BrnStreetData::ChallengePlayerScoreEntry lChallengeDataToSet;
+        lChallengeDataToSet.Construct();
 
         // Best-possible crash score == the score table's per-type maximum; best-possible time
         // score == the table minimum + 1 (SetScore range-checks each against those same tables).
-        lEntry.SetScore( BrnStreetData::E_SCORE_TYPE_CRASH,
+        lChallengeDataToSet.SetScore( BrnStreetData::E_SCORE_TYPE_CRASH,
                          BrnStreetData::ScoreList::KAI_MAX_SCORES[ BrnStreetData::E_SCORE_TYPE_CRASH ] );
-        lEntry.SetCarID( BrnStreetData::E_SCORE_TYPE_CRASH, CgsIDCompress( "PUSSC01" ) );
+        lChallengeDataToSet.SetCarID( BrnStreetData::E_SCORE_TYPE_CRASH, CgsIDCompress( "PUSSC01" ) );
 
-        lEntry.SetScore( BrnStreetData::E_SCORE_TYPE_TIME,
+        lChallengeDataToSet.SetScore( BrnStreetData::E_SCORE_TYPE_TIME,
                          BrnStreetData::ScoreList::KAI_MIN_SCORES[ BrnStreetData::E_SCORE_TYPE_TIME ] + 1 );
-        lEntry.SetCarID( BrnStreetData::E_SCORE_TYPE_TIME, CgsIDCompress( "PUSSC01" ) );
+        lChallengeDataToSet.SetCarID( BrnStreetData::E_SCORE_TYPE_TIME, CgsIDCompress( "PUSSC01" ) );
 
-        lpStreetManager->SetChallengeUserScore( liRoad, &lEntry, true );
+        lpStreetManagerDebugCmpt->mpStreetManager->SetChallengeUserScore( liRoadIndicesToSet, &lChallengeDataToSet, true );
     }
 
-    AwardRoadRuleWinTrophies( lpStreetManager );
+    lpStreetManagerDebugCmpt->mpStreetManager->UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::E_SCORE_TYPE_TIME );
+    lpStreetManagerDebugCmpt->mpStreetManager->UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::E_SCORE_TYPE_CRASH );
 }
 
 // @ 0x823418B8
 void StreetManagerDebugComponent::WinSpecificNumberOfTimeRoadRules( void* lpData )
 {
+    int32_t liRoadIndicesToSet;
     StreetManagerDebugComponent* lpStreetManagerDebugCmpt =
         static_cast<StreetManagerDebugComponent*>( lpData );
 
@@ -303,28 +226,28 @@ void StreetManagerDebugComponent::WinSpecificNumberOfTimeRoadRules( void* lpData
         CgsDev::Assert::EndAssert();
     }
 
-    StreetManager* lpStreetManager = lpStreetManagerDebugCmpt->mpStreetManager;
-
-    for ( int32_t liRoad = 0;
-          liRoad < lpStreetManagerDebugCmpt->miNumberOfRoadRulesToWin;
-          ++liRoad )
+    for ( liRoadIndicesToSet = 0;
+          liRoadIndicesToSet < lpStreetManagerDebugCmpt->miNumberOfRoadRulesToWin;
+          ++liRoadIndicesToSet )
     {
-        BrnStreetData::ChallengePlayerScoreEntry lEntry;
-        lEntry.Construct();
+        BrnStreetData::ChallengePlayerScoreEntry lChallengeDataToSet;
+        lChallengeDataToSet.Construct();
 
         // Best-possible time score == 0.
-        lEntry.SetScore( BrnStreetData::E_SCORE_TYPE_TIME, 0 );
-        lEntry.SetCarID( BrnStreetData::E_SCORE_TYPE_TIME, CgsIDCompress( "PUSSC01" ) );
+        lChallengeDataToSet.SetScore( BrnStreetData::E_SCORE_TYPE_TIME, 0 );
+        lChallengeDataToSet.SetCarID( BrnStreetData::E_SCORE_TYPE_TIME, CgsIDCompress( "PUSSC01" ) );
 
-        lpStreetManager->SetChallengeUserScore( liRoad, &lEntry, false );
+        lpStreetManagerDebugCmpt->mpStreetManager->SetChallengeUserScore( liRoadIndicesToSet, &lChallengeDataToSet, false );
     }
 
-    AwardRoadRuleWinTrophies( lpStreetManager );
+    lpStreetManagerDebugCmpt->mpStreetManager->UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::E_SCORE_TYPE_TIME );
+    lpStreetManagerDebugCmpt->mpStreetManager->UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::E_SCORE_TYPE_CRASH );
 }
 
 // @ 0x82341AC0
 void StreetManagerDebugComponent::WinSpecificNumberOfCrashRoadRules( void* lpData )
 {
+    int32_t liRoadIndicesToSet;
     StreetManagerDebugComponent* lpStreetManagerDebugCmpt =
         static_cast<StreetManagerDebugComponent*>( lpData );
 
@@ -353,23 +276,22 @@ void StreetManagerDebugComponent::WinSpecificNumberOfCrashRoadRules( void* lpDat
         CgsDev::Assert::EndAssert();
     }
 
-    StreetManager* lpStreetManager = lpStreetManagerDebugCmpt->mpStreetManager;
-
-    for ( int32_t liRoad = 0;
-          liRoad < lpStreetManagerDebugCmpt->miNumberOfRoadRulesToWin;
-          ++liRoad )
+    for ( liRoadIndicesToSet = 0;
+          liRoadIndicesToSet < lpStreetManagerDebugCmpt->miNumberOfRoadRulesToWin;
+          ++liRoadIndicesToSet )
     {
-        BrnStreetData::ChallengePlayerScoreEntry lEntry;
-        lEntry.Construct();
+        BrnStreetData::ChallengePlayerScoreEntry lChallengeDataToSet;
+        lChallengeDataToSet.Construct();
 
         // Best-possible crash score == INT32_MAX (the X360 stores 0x7FFFFFFF directly).
-        lEntry.SetScore( BrnStreetData::E_SCORE_TYPE_CRASH, 0x7FFFFFFF );
-        lEntry.SetCarID( BrnStreetData::E_SCORE_TYPE_CRASH, CgsIDCompress( "PUSSC01" ) );
+        lChallengeDataToSet.SetScore( BrnStreetData::E_SCORE_TYPE_CRASH, 0x7FFFFFFF );
+        lChallengeDataToSet.SetCarID( BrnStreetData::E_SCORE_TYPE_CRASH, CgsIDCompress( "PUSSC01" ) );
 
-        lpStreetManager->SetChallengeUserScore( liRoad, &lEntry, false );
+        lpStreetManagerDebugCmpt->mpStreetManager->SetChallengeUserScore( liRoadIndicesToSet, &lChallengeDataToSet, false );
     }
 
-    AwardRoadRuleWinTrophies( lpStreetManager );
+    lpStreetManagerDebugCmpt->mpStreetManager->UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::E_SCORE_TYPE_TIME );
+    lpStreetManagerDebugCmpt->mpStreetManager->UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::E_SCORE_TYPE_CRASH );
 }
 
 } // namespace BrnGameState
@@ -459,4 +381,3 @@ namespace BrnGameState
 }
 
 #undef CGS_ARTIST_FILE
-#undef CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER

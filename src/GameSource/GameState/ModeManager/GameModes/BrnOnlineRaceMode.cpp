@@ -35,19 +35,6 @@ static const f32 KF_ONLINE_RACE_TIME_LIMIT_SECONDS = 7200.0f;
 #endif
 namespace
 {
-    // Grace window granted to the field after the winner finishes (PreWorldUpdate) / the maximum the
-    // local player may finish behind the winner before the diagnostic assert fires (GetOutroTimeout).
-    // X360 flt_82022E34 == 20.0 (the `+ 20.0` literal the pseudocode decodes, reused for the
-    // `difference > 20.0` test).
-    const f32 KF_OUTRO_GRACE_SECONDS = 20.0f;
-
-    // Original ARTIST XEX: 0x82004FD8, BE 41c80000 = 25.0f. The finished-player
-    // hold subtracts the player's finish-time delta from this base (GetOutroTimeout 82330FD0).
-    const f32 KF_OUTRO_BASE_SECONDS = 25.0f;
-
-    // Original ARTIST XEX: 0x82020F98, BE 40a00000 = 5.0f.
-    const f32 KF_OUTRO_NOT_FINISHED_SECONDS = 5.0f;
-
     // flt_82021210 == 0.40000001f, the exact single-precision value Start stores.
     const f32 KF_ONLINE_RACE_TRAFFIC_DENSITY = 0.40000001f;
 
@@ -139,10 +126,10 @@ void OnlineRaceMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
 //   - reads the local player's own finish time;
 //   - when the local player has finished (non-zero time), asserts the player did not finish before
 //     the winner and that they finished within the grace window, then returns
-//     (KF_OUTRO_BASE_SECONDS - (localPlayersTime - winnersTime)) -- i.e. the closer the player
+//     (25.0 - (localPlayersTime - winnersTime)) -- i.e. the closer the player
 //     finished to the winner, the longer the outro hold;
 //   - when the local player has not finished, returns the fixed not-finished outro
-//     (KF_OUTRO_NOT_FINISHED_SECONDS).
+//     5.0.
 //
 // The X360 pseudocode renders the return as `float*` (the sret/this artifact threaded through the
 // chained Time / assert calls); the actual result is the f32 timeout.

@@ -6206,10 +6206,6 @@ static const f32 KF_ONLINE_ROAD_RAGE_SECONDS_PER_KM = 120.0f;
 // bool, and its enumerator name is FLAGGED in the header for the same reason this banner gave --
 // no DWARF entry fits a one-byte payload at a monotone shift.
 
-// The wire size of the cached PrepareForModeAction repost. See the divergence note at the post.
-// Console: `li r6, 0x8E0` == 2272.
-static const s32 KI_CONSOLE_PFM_ACTION_WIRE_SIZE = 2272;
-
 // The "there is no next mode" sentinel UpdateCurrentMode hands ExitCurrentMode (`li r6, 0x12`).
 // It is one PAST the last dispatchable slot, i.e. exactly ModeManager::KI_GAME_MODE_SLOTS (18) --
 // which is why hazards H3 insists the slot count is 18 and not the enum's 17.
@@ -6385,7 +6381,7 @@ void ModeManager::UpdateCurrentMode(GameStateModuleIO::OutputBuffer*            
             // that the HOST record measures 1792 (a 480-byte hole in BrnGameModeParams.h), so
             // posting the console literal would over-read mPFMActionCache by 480 bytes into
             // mfPFMSecondPhaseTimer and everything after it. The size is therefore taken from the
-            // object. RESTORE THE 2272 LITERAL (KI_CONSOLE_PFM_ACTION_WIRE_SIZE) the moment
+            // object. RESTORE THE 2272 LITERAL (`li r6, 0x8E0`) the moment
             // BrnGameModeParams.h closes the hole -- and note that AGENT 3's PrepareForMode must
             // make the SAME choice for the FIRST post or producer and consumer disagree.
             lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&mPFMActionCache),

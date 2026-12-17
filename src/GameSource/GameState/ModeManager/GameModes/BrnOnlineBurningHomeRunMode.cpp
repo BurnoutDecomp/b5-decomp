@@ -1,5 +1,7 @@
 #include "GameSource/GameState/ModeManager/GameModes/BrnOnlineBurningHomeRunMode.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/GameModes/BrnOnlineBurningHomeRunMode.cpp"
+// The file string of the mpGameStateModule tripwire ARTIST inlines from BrnModeManager.cpp:5700 (string at 0x82022AD8).
+#define CGS_ARTIST_FILE_BRNMODEMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp"
 namespace BrnGameState
 {
 // X360: BrnGameState::OnlineBurningHomeRunMode::GetName. Trivial virtual override of GameMode::GetName;
@@ -54,16 +56,6 @@ const s32 KI_UNLIMITED_NUMBER_OF_RUNNER_CRASHES = 6;
 
 namespace
 {
-    // Rodata 1.0f: the minimum time between two runner switches, and the new local runner's
-    // invulnerability time.
-    const f32 KF_RUNNER_SWITCH_MIN_SECONDS        = 1.0f;
-    const f32 KF_NEW_RUNNER_INVULNERABLE_SECONDS  = 1.0f;
-    // Rodata 100.0f / 0.0f and the two segment counts the two boost records carry.
-    const f32 KF_OLD_RUNNER_BOOST_AMOUNT          = 100.0f;
-    const f32 KF_NEW_RUNNER_BOOST_AMOUNT          = 0.0f;
-    const s32 KI_OLD_RUNNER_BOOST_SEGMENTS        = 5;
-    const s32 KI_NEW_RUNNER_BOOST_SEGMENTS        = 1;
-
     // flt_82001DA0 == 0.5f.
     const f32 KF_ONLINE_BURNING_HOME_RUN_TRAFFIC_DENSITY = 0.5f;
 }
@@ -231,59 +223,55 @@ void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex 
     CGS_ASSERT_AT(mpModeManager->GetScoringSystem() != NULL, "mpModeManager->GetScoringSystem()", CGS_ARTIST_FILE, 249);
     CGS_ASSERT_AT(mpModeManager->GetHUDMessageLogic() != NULL, "mpModeManager->GetHUDMessageLogic()", CGS_ARTIST_FILE, 250);
 
-    if (mfTimeSinceRunnerSwitch < KF_RUNNER_SWITCH_MIN_SECONDS)
+    if (mfTimeSinceRunnerSwitch >= 1.0f)   // flt_82001C98: the minimum time between two runner switches (ARTIST 0x82344A70)
     {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        mpModeManager->GetScoringSystem()->SetPlayerTeam(leOldRunnerRaceCarIndex, GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM);
+        mpModeManager->GetScoringSystem()->SetPlayerTeam(leNewRunnerRaceCarIndex, GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM);
+        mpModeManager->GetHUDMessageLogic()->OnlineTeamChange(leOldRunnerRaceCarIndex);
+        mpModeManager->GetHUDMessageLogic()->OnlineTeamChange(leNewRunnerRaceCarIndex);
+
+        const s32 lxAllBoostFlags = GameStateModuleIO::SetBoostAction::KX_SET_INFINITE_BOOST_FLAG |
+                                    GameStateModuleIO::SetBoostAction::KX_SET_BOOST_AMOUNT |
+                                    GameStateModuleIO::SetBoostAction::KX_SET_BOOST_SEGMENTS;
+
+        GameStateModuleIO::SetBoostAction lSetBoostAction;
+        lSetBoostAction.meRaceCarIndex  = leOldRunnerRaceCarIndex;
+        lSetBoostAction.mxFlags         = lxAllBoostFlags;
+        lSetBoostAction.mbInfiniteBoost = true;
+        lSetBoostAction.mfBoostAmount   = 100.0f;   // flt_820049E0 (ARTIST 0x82344AD8)
+        lSetBoostAction.miBoostSegments = 5;   // ARTIST 0x82344ADC li r11,5
+        lpOutputBuffer->GetGameActionQueue()->AddGameAction(lSetBoostAction);   // DWARF call list: AddGameAction<SetBoostAction>
+
+        lSetBoostAction.meRaceCarIndex  = leNewRunnerRaceCarIndex;
+        lSetBoostAction.mxFlags         = lxAllBoostFlags;
+        lSetBoostAction.mbInfiniteBoost = false;
+        lSetBoostAction.mfBoostAmount   = 0.0f;   // flt_82001CC0 (ARTIST 0x82344B1C)
+        lSetBoostAction.miBoostSegments = 1;   // ARTIST 0x82344B18 stw r30(=1),0x6c
+        lpOutputBuffer->GetGameActionQueue()->AddGameAction(lSetBoostAction);   // DWARF call list: AddGameAction<SetBoostAction>
+
+        // ARTIST 0x82344B3C..0x82344B68: the player-index read carries BrnModeManager.cpp:5700's null tripwire.
+        CGS_ASSERT_AT(mpModeManager->GetGameStateModule() != 0, "mpGameStateModule", CGS_ARTIST_FILE_BRNMODEMANAGER_CPP, 5700);
+        if (leNewRunnerRaceCarIndex == mpModeManager->GetGameStateModule()->GetPlayerActiveRaceCarIndex())
         {
-            *CgsDev::Log::gpDebugPrint << "INFO: Ignored switch runner event\n";
+            GameStateModuleIO::PlayerInvulnerableAction lInvulnerableAction;
+            lInvulnerableAction.mfInvulnerableTime = 1.0f;   // flt_82001C98 (ARTIST 0x82344B80)
+            lpOutputBuffer->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lInvulnerableAction),
+                                                           GameStateModuleIO::E_ACTION_PLAYER_INVULNERABLE,
+                                                           static_cast<s32>(sizeof(lInvulnerableAction)));
         }
-        return;
+
+        const CarData* lpCarData = mpModeManager->GetScoringSystem()->GetCarData(leNewRunnerRaceCarIndex);
+        CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 312);
+        CGS_ASSERT_AT(lpCarData->GetScoreData(), "lpCarData->GetScoreData()", CGS_ARTIST_FILE, 313);
+
+        miNumCrashesWhenPlayerBecameRunner = lpCarData->GetScoreData()->GetMarkedManTakedownsFor();
+        miNumCrashesAsRunner               = 0;
+        mfTimeSinceRunnerSwitch            = 0.0f;
     }
-
-    mpModeManager->GetScoringSystem()->SetPlayerTeam(leOldRunnerRaceCarIndex, GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM);
-    mpModeManager->GetScoringSystem()->SetPlayerTeam(leNewRunnerRaceCarIndex, GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM);
-    mpModeManager->GetHUDMessageLogic()->OnlineTeamChange(leOldRunnerRaceCarIndex);
-    mpModeManager->GetHUDMessageLogic()->OnlineTeamChange(leNewRunnerRaceCarIndex);
-
-    const s32 lxAllBoostFlags = GameStateModuleIO::SetBoostAction::KX_SET_INFINITE_BOOST_FLAG |
-                                GameStateModuleIO::SetBoostAction::KX_SET_BOOST_AMOUNT |
-                                GameStateModuleIO::SetBoostAction::KX_SET_BOOST_SEGMENTS;
-
-    GameStateModuleIO::SetBoostAction lSetBoostAction;
-    lSetBoostAction.meRaceCarIndex  = leOldRunnerRaceCarIndex;
-    lSetBoostAction.mxFlags         = lxAllBoostFlags;
-    lSetBoostAction.mfBoostAmount   = KF_OLD_RUNNER_BOOST_AMOUNT;
-    lSetBoostAction.miBoostSegments = KI_OLD_RUNNER_BOOST_SEGMENTS;
-    lSetBoostAction.mbInfiniteBoost = true;
-    lpOutputBuffer->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetBoostAction),
-                                                   GameStateModuleIO::E_ACTION_SET_BOOST,
-                                                   static_cast<s32>(sizeof(lSetBoostAction)));
-
-    lSetBoostAction.meRaceCarIndex  = leNewRunnerRaceCarIndex;
-    lSetBoostAction.mxFlags         = lxAllBoostFlags;
-    lSetBoostAction.mfBoostAmount   = KF_NEW_RUNNER_BOOST_AMOUNT;
-    lSetBoostAction.miBoostSegments = KI_NEW_RUNNER_BOOST_SEGMENTS;
-    lSetBoostAction.mbInfiniteBoost = false;
-    lpOutputBuffer->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetBoostAction),
-                                                   GameStateModuleIO::E_ACTION_SET_BOOST,
-                                                   static_cast<s32>(sizeof(lSetBoostAction)));
-
-    if (leNewRunnerRaceCarIndex == mpModeManager->GetGameStateModule()->GetPlayerActiveRaceCarIndex())
+    else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        GameStateModuleIO::PlayerInvulnerableAction lInvulnerableAction;
-        lInvulnerableAction.mfInvulnerableTime = KF_NEW_RUNNER_INVULNERABLE_SECONDS;
-        lpOutputBuffer->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lInvulnerableAction),
-                                                       GameStateModuleIO::E_ACTION_PLAYER_INVULNERABLE,
-                                                       static_cast<s32>(sizeof(lInvulnerableAction)));
+        *CgsDev::Log::gpDebugPrint << "INFO: Ignored switch runner event\n";
     }
-
-    const CarData* lpCarData = mpModeManager->GetScoringSystem()->GetCarData(leNewRunnerRaceCarIndex);
-    CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 312);
-    CGS_ASSERT_AT(lpCarData->GetScoreData(), "lpCarData->GetScoreData()", CGS_ARTIST_FILE, 313);
-
-    miNumCrashesWhenPlayerBecameRunner = lpCarData->GetScoreData()->GetMarkedManTakedownsFor();
-    miNumCrashesAsRunner               = 0;
-    mfTimeSinceRunnerSwitch            = 0.0f;
 }
 
 }
@@ -388,4 +376,5 @@ void OnlineBurningHomeRunMode::PickNewBurningHomeRunRunner(
 
 }  // namespace BrnGameState
 
+#undef CGS_ARTIST_FILE_BRNMODEMANAGER_CPP
 #undef CGS_ARTIST_FILE

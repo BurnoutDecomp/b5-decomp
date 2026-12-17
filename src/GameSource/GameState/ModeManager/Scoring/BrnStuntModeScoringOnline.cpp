@@ -31,9 +31,6 @@ namespace
     const EStuntType KE_STUNT_TYPE_TAKEDOWN = static_cast<EStuntType>(15);  // DealWithTakedown
     const EStuntType KE_STUNT_TYPE_CAR_LEAP = static_cast<EStuntType>(16);  // UpdateCarLeapStunts
 
-    // EActiveRaceCarIndex count -- 8 active race-car slots.
-    const s32 KI_ACTIVE_RACE_CAR_COUNT = 8;
-
     // The leap-proximity thresholds the X360 vector math compares against (flt_82021138 = 0.25,
     // flt_820049E0 = 100.0). Kept as named constants for the reconstructed scalar math.
     const f32 KF_LEAP_MIN_HEIGHT      = 0.25f;     // flt_82021138

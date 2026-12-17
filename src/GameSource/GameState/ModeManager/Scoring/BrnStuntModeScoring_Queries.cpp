@@ -145,11 +145,6 @@ namespace BrnGameState
         // committed. Verbatim from the X360 ShouldBankScore body (lis 1; ori ...,0x1EF7).
         // A signed int: ARTIST tests `(1 << i) & mask` with `cmpwi` (0x82313224), `cmplwi` for the unsigned form.
         const s32 KI_BANKABLE_STUNT_TYPE_MASK = 0x11EF7;
-
-        // The decompiler's symmetric "is ~zero" tolerance (2^-23). The X360 pending-
-        // score / display-score sign tests treat |x| <= this as zero (flt_82020B30 is
-        // +eps, flt_82002514 is -eps).
-        const f32 KF_SCORE_EPSILON = 1.1920929e-7f;
     }
 
     // ------------------------------------------------------------------------

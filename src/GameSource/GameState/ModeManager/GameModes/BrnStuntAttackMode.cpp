@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"              // CgsDev::Log::gpDebugPrint (the filtered density print)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"        // GameActionQueue::AddEvent, CgsModule::Event
+#include "GameSource/GameState/BrnGameActions.h"                        // SetBoostAction (action 170)
 #include "GameSource/GameState/BrnGameStateModuleIO.h"                  // OutputBuffer::GetGameActionQueue / PreWorldInputBuffer::GetTimerStatusInterface
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"            // ModeManager::SetStartingGrid / GetProgressionManager
 #include "GameSource/GameState/ModeManager/GameModes/BrnGameModeParams.h" // GameModeParams / StartGameModeParams / ProgressionRankData
@@ -48,27 +49,9 @@ namespace
         GameModeParams::KU_FLAG_DISABLE_CRASH_EXTENSIONS            |
         GameModeParams::KU_FLAG_DONUT_START;
 
-    // 0x82332170..0x823321F8 `lis r9,6 / ori r9,r9,0x7508 / lwz r10,0x48(r31) / cmplw`.
-    // 0x00067508 == 423176 -- ONE hard-coded junction id (GameModeParams::muJunctionID) whose
-    // stunt-race start direction is authored in the code rather than in the trigger data.
-    const u32 KU_HARDCODED_START_DIRECTION_JUNCTION_ID = 423176u;
-
-    // 0x823321FC..0x82332218: x <- flt_82026CDC, y <- 0, z <- flt_82026CD8, w <- 0.
-    // image.bin @0x26CDC == 3F 53 49 38 ==  0.8253359794616699f
-    // image.bin @0x26CD8 == BF 10 8C 61 == -0.5646420121192932f
-    const f32 KF_HARDCODED_START_DIRECTION_X =  0.8253359794616699f;
-    const f32 KF_HARDCODED_START_DIRECTION_Z = -0.5646420121192932f;
-
     // 0x8233229C `lfs f0, flt_82004A28` -> params+0x6C when the event has no authored rank time.
     // image.bin @0x4A28 == 42 F0 00 00 == 120.0f.
     const f32 KF_STUNT_RACE_DEFAULT_TIME_LIMIT_SECONDS = 120.0f;   // DWARF BrnStuntAttackMode.cpp:30, data 42 F0 00 00
-
-    // The zero test the console spells inline at 0x8233224C..0x82332268 as
-    // `!(t > flt_82020B30) && (t >= flt_82002514)`. image.bin @0x20B30 == 34 00 00 00 ==
-    // 1.1920928955078125e-07f and @0x2514 == B4 00 00 00 == its negation -- i.e. the project's
-    // float epsilon, used as "GetRankTime() answered zero". Kept as the same two-sided compare
-    // rather than `== 0.0f`, because that is what the binary does.
-    const f32 KF_ZERO_EPSILON = 1.1920928955078125e-07f;
 
     // ---- PreWorldUpdate @0x82344EE0 ---------------------------------------------------------
     // 0x82345168 `lfs f0, flt_82CDB884`. image.bin @0xCDB884 == 3D B2 B8 C2 == 0.0872664600610733f
@@ -84,41 +67,9 @@ namespace
     // hold gives up after this many seconds no matter which way the player is pointing. (Same
     // VALUE as KF_INTRO_TIME_SECONDS but a DIFFERENT constant -- flt_82021240 vs flt_820211C8.)
     const f32 KF_MAX_DONUT_START_TIME = 6.0f;   // DWARF BrnStuntAttackMode.cpp:33, data 40 C0 00 00
-
-    // ---- action 170 --------------------------------------------------------------------------
-    // [!] HEADER REQUEST (interim TU-local mirror, per the cross-seam audit's ruling that an
-    // asm-cited TU-local KI_ACTION_* is the correct interim carrier until BrnGameActions.h grows
-    // the enumerator). X360 0x82344FD4/0x82344FD0 `li r5,0xAA / li r6,0x14` == id 170, size 20.
-    //   * The DWARF enumerator is `E_ACTION_SET_BOOST = 162` (dwarfdump .../BrnGameActions.h),
-    //     and this band of the enum carries the SAME +8 X360 shift BrnGameActions.h:227-233
-    //     already records for E_ACTION_FREEBURN_CHALLENGE (DWARF 145 -> X360 153). 162 + 8 == 170.
-    //   * The DWARF record (dwarfdump BrnGameActions.h:1490) is
-    //     `SetBoostAction : GameAction<E_ACTION_SET_BOOST>` with members
-    //     {EActiveRaceCarIndex meRaceCarIndex, s32 mxFlags, bool mbInfiniteBoost,
-    //      f32 mfBoostAmount, s32 miBoostSegments} and the flag constants
-    //     KX_SET_INFINITE_BOOST_FLAG=1, KX_SET_BOOST_AMOUNT=2, KX_SET_BOOST_SEGMENTS=4.
-    //   * [!] MEMBER ORDER: the X360 writes `stw idx -> +0x00`, `stw 2 -> +0x04`,
-    //     `stfs 1.0 -> +0x08` (flt_82001C98 == 1.0f, image.bin @0x1C98). Since +0x04 is
-    //     mxFlags == KX_SET_BOOST_AMOUNT, the float at +0x08 can only be mfBoostAmount -- so on
-    //     X360 mfBoostAmount sits at +0x08 and the PS3 DWARF's mbInfiniteBoost/miBoostSegments
-    //     follow it in the remaining 8 bytes of the 20-byte record. Modelled that way below.
-    //   * The console leaves the last 8 bytes UNINITIALISED on the wire (only three stores
-    //     precede its AddEvent); reproduced -- do not "helpfully" zero them.
-    const s32 KI_ACTION_SET_BOOST = 170;   // == DWARF E_ACTION_SET_BOOST(162) + the band's X360 +8
-
-    const s32 KI_SET_BOOST_FLAG_AMOUNT = 2;   // DWARF SetBoostAction::KX_SET_BOOST_AMOUNT
-
-    struct SetBoostActionRecord
-    {
-        ::EActiveRaceCarIndex meRaceCarIndex; // +0x00
-        s32                 mxFlags;          // +0x04
-        f32                 mfBoostAmount;    // +0x08
-        s32                 miBoostSegments;  // +0x0C  (not written by this producer)
-        s32                 mbInfiniteBoost;  // +0x10  (not written by this producer)
-    };
 }
 
-const f32 StuntAttackMode::KF_INTRO_TIME_SECONDS = 6.0f;
+const f32 StuntAttackMode::KF_INTRO_TIME_SECONDS = 6.0f;   // 0x82021240 (40 C0 00 00)
 
 // X360: 0x827E2528.
 const char* StuntAttackMode::GetName() const
@@ -327,9 +278,10 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     mStartDir   = rw::math::vpu::Normalize(mStartDir);
 
     // 0x823321F0..0x82332228 -- ONE authored junction overrides the trigger-data direction.
-    if (lpGameModeParams->muJunctionID == KU_HARDCODED_START_DIRECTION_JUNCTION_ID)
+    if (lpGameModeParams->muJunctionID == 423176u)   // 0x00067508: ARTIST 0x82332170..0x823321F8 lis r9,6 / ori r9,r9,0x7508 (the one junction whose start direction is authored in code)
     {
-        mStartDir.Set(KF_HARDCODED_START_DIRECTION_X, 0.0f, KF_HARDCODED_START_DIRECTION_Z);   // DWARF call list: Vector3::Set
+        // DWARF call list: Vector3::Set; ARTIST 0x823321FC..0x82332218: x <- flt_82026CDC (3F 53 49 38), y <- 0, z <- flt_82026CD8 (BF 10 8C 61)
+        mStartDir.Set(0.8253359794616699f, 0.0f, -0.5646420121192932f);
     }
 
     // 0x8233222C..0x82332230 -- arm the one-shot "fill the player's boost" post that
@@ -374,9 +326,9 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
 // ============================================================================================
 void StuntAttackMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
                                      const GameStateModuleIO::PreWorldInputBuffer* lpInput,
-                                     const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCars,
-                                     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCars,
-                                     bool lbPaused,
+                                     const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalCarInterface,
+                                     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
+                                     bool lbTakedownCamActive,
                                      const ScoringSystem* lpScoringSystem)
 {
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 161);   // :161
@@ -389,25 +341,22 @@ void StuntAttackMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
         // (BrnRaceCarEntityModuleOutputInterface.h:980) because it inlined the accessor; calling
         // the accessor reproduces it (its committed body carries the same diagnostic), so it is
         // NOT restated at this call site.
-        SetBoostActionRecord lSetBoostAction;
-        lSetBoostAction.meRaceCarIndex = lpActiveRaceCars->GetPlayerActiveRaceCarIndex();
-        lSetBoostAction.mxFlags        = KI_SET_BOOST_FLAG_AMOUNT;
+        // X360 0x82344FD4/0x82344FD0 `li r5,0xAA / li r6,0x14`: action 170 (DWARF E_ACTION_SET_BOOST), 20 bytes. The
+        // console writes only meRaceCarIndex, mxFlags (KX_SET_BOOST_AMOUNT) and mfBoostAmount before the post; the other
+        // two members keep stack residue on the wire.
+        GameStateModuleIO::SetBoostAction lSetBoostAction;
+        lSetBoostAction.meRaceCarIndex = lpActiveCarInterface->GetPlayerActiveRaceCarIndex();
+        lSetBoostAction.mxFlags        = GameStateModuleIO::SetBoostAction::KX_SET_BOOST_AMOUNT;
         lSetBoostAction.mfBoostAmount  = 1.0f;   // flt_82001C98 (image.bin @0x1C98 == 3F 80 00 00): a literal; DWARF names no constant
-        // miBoostSegments / mbInfiniteBoost are deliberately NOT written -- the console posts the
-        // 20-byte record with those 8 bytes still holding stack residue (only three stores precede
-        // its AddEvent), and mxFlags says only the amount is meaningful.
 
-        lpOutput->GetGameActionQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lSetBoostAction),
-            KI_ACTION_SET_BOOST,
-            static_cast<s32>(sizeof(lSetBoostAction)));   // X360 li r5,0xAA; li r6,0x14
+        lpOutput->GetGameActionQueue()->AddGameAction(lSetBoostAction);
 
         mbNeedToFillBoost = false;
     }
 
     // ---- 0x82344FE8..0x82345004 : the base, all six arguments forwarded ---------------------
-    GameMode::PreWorldUpdate(lpOutput, lpInput, lpGlobalRaceCars, lpActiveRaceCars,
-                             lbPaused, lpScoringSystem);
+    GameMode::PreWorldUpdate(lpOutput, lpInput, lpGlobalCarInterface, lpActiveCarInterface,
+                             lbTakedownCamActive, lpScoringSystem);
 
     // ---- 0x82345008..0x823451CC : countdown-only ---------------------------------------------
     // `lwz r11, 0x28(r31) ; cmpwi 0 ; bne -> skip` -- GameMode::meCurrentState (+40) == 0 ==
@@ -421,38 +370,19 @@ void StuntAttackMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
     // and reads the SIM timer status (the second 0x18-byte block): the words at +0x20 and +0x1C are
     // its mfTimeStepMultiplier and mfBaseTimeStep (0x1C == 0x18 + 0x04, 0x20 == 0x18 + 0x08),
     // multiplied and added to the countdown in one fused step.
-    const GameStateModuleIO::TimerStatusInterface* lpTimerStatus = lpInput->GetTimerStatusInterface();
-    mfCountdownTimer += lpTimerStatus->GetSimTimerStatus()->GetCurrentTimeStep();
+    mfCountdownTimer += lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
 
     // 0x8234503C..0x823450C4 (first GetPlayerDirection + normalise + dot).
     // The console flattens the car's forward vector onto the XZ plane, normalises it, and dots it
     // with mStartDir (which Start already normalised).
-    Vector3 lFlattenedPlayerDirection = lpActiveRaceCars->GetPlayerDirection();
-    lFlattenedPlayerDirection.SetY(0.0f);
-    const f32 lfDirectionDot =
-        rw::math::vpu::Dot(rw::math::vpu::Normalize(lFlattenedPlayerDirection), mStartDir);
+    Vector3 lPlayerDirNoY = lpActiveCarInterface->GetPlayerDirection();
+    lPlayerDirNoY.SetY(0.0f);
+    const f32 lfDotToStart = rw::math::vpu::Dot(rw::math::vpu::Normalize(lPlayerDirNoY), mStartDir);
 
     // 0x823450C8..0x82345164 (second GetPlayerDirection -- the RAW one, pitch included -- then
-    // the cross product, the signed magnitude and XMVectorASin).
-    // The console computes `Cross(playerDirection, mStartDir)` with the two-permute/vnmsubfp
-    // form, takes its magnitude, applies the SIGN OF THE CROSS PRODUCT'S Y LANE via two vsel
-    // (`+1` when y > 0, `0` when y == 0, `-1` when y < 0), and feeds that signed magnitude to
-    // asin. For near-unit inputs |cross| == |sin(angle)|, so this is the signed angle between the
-    // two directions about the world up axis.
-    const Vector3 lCrossProduct = rw::math::vpu::Cross(lpActiveRaceCars->GetPlayerDirection(), mStartDir);
-
-    f32 lfSign = 0.0f;
-    if (lCrossProduct.mV.y > 0.0f)
-    {
-        lfSign = 1.0f;
-    }
-    else if (!(lCrossProduct.mV.y >= 0.0f))
-    {
-        lfSign = -1.0f;
-    }
-
-    const f32 lfSignedAngleRadians =
-        static_cast<f32>(std::asin(static_cast<double>(lfSign * rw::math::vpu::Magnitude(lCrossProduct))));
+    // the cross product, its magnitude signed by the Y lane (Sgn) and XMVectorASin).
+    const Vector3 lStartCrossProduct = rw::math::vpu::Cross(lpActiveCarInterface->GetPlayerDirection(), mStartDir);
+    const f32 lfAngleToStart = static_cast<f32>(std::asin(static_cast<double>(rw::math::vpu::Magnitude(lStartCrossProduct) * rw::math::vpu::Sgn(lStartCrossProduct.GetY()))));
 
     // 0x82345168..0x823451CC -- the three-way OR the console builds with two fall-through
     // branches into `li r11,1`.
@@ -462,18 +392,13 @@ void StuntAttackMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
     // fall through to the speed test or the 6-second timeout. The asm is
     // `bge -> fallback ; ble(0.0) -> fallback ; dot <= 0 -> fallback` at 0x82345174..0x8234518C;
     // there is no absolute value anywhere in the sequence. Do not "fix" it.
-    const bool lbFacingStartDirection = (lfSignedAngleRadians < KF_DEFAULT_EXIT_ANGLE) &&
-                                        (lfSignedAngleRadians > 0.0f) &&
-                                        (lfDirectionDot > 0.0f);
-
+    //
     // 0x82345190..0x823451AC. sub_82310240 == GetPlayerRaceCarState (see the identification
     // banner in BrnRCEntityActiveRaceCarOutputInterface.cpp); +0x3CC off the returned element is
     // RaceCarState::mfSpeedMPH. Already moving fast enough -> stop holding the player.
-    const f32 lfPlayerSpeedMPH = lpActiveRaceCars->GetPlayerRaceCarState()->mfSpeedMPH;
-
     mbPlayerPointingInStartDirection =
-        lbFacingStartDirection ||
-        (std::fabs(lfPlayerSpeedMPH) > KF_MAX_DONUT_START_SPEED_MPH) ||
+        ((lfAngleToStart < KF_DEFAULT_EXIT_ANGLE) && (lfAngleToStart > 0.0f) && (lfDotToStart > 0.0f)) ||
+        (rw::math::vpu::Abs<float>(lpActiveCarInterface->GetPlayerRaceCarState()->mfSpeedMPH) > KF_MAX_DONUT_START_SPEED_MPH) ||
         (mfCountdownTimer > KF_MAX_DONUT_START_TIME);
 }
 
@@ -514,14 +439,11 @@ void StuntAttackMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
 // ============================================================================================
 bool StuntAttackMode::ShouldFinish(ScoringSystem* lpScoringSystem)
 {
-    const f32 KF_MAX_NO_INPUT_TIME_FOR_MODE_FINISH   = 4.0f;   // image.bin @0x211D4
-    const f32 KF_MAX_STATIONARY_TIME_FOR_MODE_FINISH = 3.0f;   // image.bin @0x20F90
-
     // ARTIST 0x823162C0 branches away on a combo in progress: the idle test is the fall-through arm.
     if (!lpScoringSystem->GetStuntScorer()->IsComboInProgress())
     {
-        return (lpScoringSystem->GetPlayerNoInputTime()    > KF_MAX_NO_INPUT_TIME_FOR_MODE_FINISH) &&
-               (lpScoringSystem->GetPlayerStationaryTime() > KF_MAX_STATIONARY_TIME_FOR_MODE_FINISH);
+        return (lpScoringSystem->GetPlayerNoInputTime()    > 4.0f) &&    // 0x820211D4 (4.0f)
+               (lpScoringSystem->GetPlayerStationaryTime() > 3.0f);      // 0x82020F90 (3.0f)
     }
 
     // `stfs f0(0.0), 0x5CF4(r4)` then `stfs f0, 0x5CF0(r4)` -- order preserved.
