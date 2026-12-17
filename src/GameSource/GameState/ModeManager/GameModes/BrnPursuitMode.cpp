@@ -58,18 +58,19 @@ void PursuitMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(3));
     lpGameModeParams->SetAIAggresiveCarCount(1);
 
-    // 0x823221E4..0x82322200: the 64-bit flag word ORs in 0x00042002 (REMOVE_RIVALS_FROM_WORLD | HAS_ROUTE |
-    // RAPID_CRASHES, BrnGameModeParams.h's KU_FLAG_* table).
-    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD |
-                              GameModeParams::KU_FLAG_HAS_ROUTE |
-                              GameModeParams::KU_FLAG_RAPID_CRASHES);
-
     // 0x823221E0..0x82322204: params +0x50 / +0x54 / +0x58 take the start params' +0x300 / +0x304 / +0x308
     // (the takedown target, the pursued car's global index and its id), as the PS3 line table's three
     // consecutive statements (BrnPursuitMode.cpp:72 / :75 / :78) show.
     lpGameModeParams->miPursuitRivalTotalDamage = lpStartGameModeParams->GetTakedownTarget();
     lpGameModeParams->mePursuedCarGlobalIndex   = lpStartGameModeParams->GetPursuedCarGlobalIndex();
     lpGameModeParams->mPursuedCarID             = lpStartGameModeParams->GetPursuedCarID();
+
+    // 0x823221E4..0x82322200: the 64-bit flag word ORs in 0x00042002 (REMOVE_RIVALS_FROM_WORLD | HAS_ROUTE |
+    // RAPID_CRASHES, BrnGameModeParams.h's KU_FLAG_* table). Last statement: ARTIST's `std r10, 0x860(r31)` (0x82322200)
+    // follows the `ld r11, 0x308(r29)` read of the pursued car id, which it cannot cross.
+    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD |
+                              GameModeParams::KU_FLAG_HAS_ROUTE |
+                              GameModeParams::KU_FLAG_RAPID_CRASHES);
 }
 
 // X360 vtable slot 13 (vtbl+52), folded leaf 0x827E2F38 == `li r3,0; blr` at slot 13 of

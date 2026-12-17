@@ -930,7 +930,6 @@ void RoadRulesManager::OnRoadLimit(CgsID lRoadLimitId, bool lbEntryDirection,
         return;   // no road owns this limit id
     }
 
-    bool lbAllowScoring;
     if (lOtherRoadLimitId == mLastLimitId && IsTimeRuleActive())
     {
         // An attempt that finishes within 2.5 s of starting should be impossible. Written as
@@ -944,14 +943,12 @@ void RoadRulesManager::OnRoadLimit(CgsID lRoadLimitId, bool lbEntryDirection,
                                  << " Other road limit ID = " << lOtherRoadLimitId
                                  << "\n",
                              CGS_ARTIST_FILE, 831);
-        lbAllowScoring = true;
+        OnEndRule(lpOutputBuffer, BrnStreetData::E_SCORE_TYPE_TIME, true);
     }
     else
     {
-        lbAllowScoring = false;
+        OnEndRule(lpOutputBuffer, BrnStreetData::E_SCORE_TYPE_TIME, false);
     }
-
-    OnEndRule(lpOutputBuffer, BrnStreetData::E_SCORE_TYPE_TIME, lbAllowScoring);
 
     if (lbEntryDirection)
     {

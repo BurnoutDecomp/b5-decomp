@@ -1033,7 +1033,25 @@ namespace BrnGameState
     // ARTIST's constructor, recursive walk and junction reset drop the visited-section count.
     inline void StreetManager::ClearSectionWalkingData()
     {
+        miNewestForwardPlayerRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
+        miNewestLeftPlayerRoadIndex    = BrnStreetData::KI_INVALID_ROAD_INDEX;
+        miNewestRightPlayerRoadIndex   = BrnStreetData::KI_INVALID_ROAD_INDEX;
         miNextFreeSectionSlot = 0;
+    }
+
+    inline void StreetManager::ClearUpcomingRoadStickiness()
+    {
+        mLeftRoadIndex                = BrnStreetData::KI_INVALID_ROAD_INDEX;
+        mRightRoadIndex               = BrnStreetData::KI_INVALID_ROAD_INDEX;
+        miOriginalInterStateRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
+        mbRightRoadHighlighted        = false;
+        mbLeftRoadHighlighted         = false;
+    }
+
+    inline void StreetManager::ClearUpcomingRoadIds()
+    {
+        mfHopefulRoadTimer          = 0.0f;
+        mbNeedToUpdateUpcomingRoads = true;
     }
 
     // -----------------------------------------------------------------------
@@ -1085,21 +1103,13 @@ namespace BrnGameState
         miOriginalInterStateRoadIndex  = BrnStreetData::KI_INVALID_ROAD_INDEX;
         mCurrentPlayerSectionExitRight.SetZero();
         mFirstJunctionPosition.SetZero();
-        miNewestForwardPlayerRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
-        miNewestLeftPlayerRoadIndex    = BrnStreetData::KI_INVALID_ROAD_INDEX;
         ClearSectionWalkingData();
-        miNewestRightPlayerRoadIndex   = BrnStreetData::KI_INVALID_ROAD_INDEX;
-        mLeftRoadIndex                 = BrnStreetData::KI_INVALID_ROAD_INDEX;
-        mRightRoadIndex                = BrnStreetData::KI_INVALID_ROAD_INDEX;
-        mfHopefulRoadTimer             = 0.0f;
+        ClearUpcomingRoadStickiness();
+        ClearUpcomingRoadIds();
         mfGuidanceLockTime             = 0.0f;
-        mbRightRoadHighlighted         = false;
         mfTimeInJunction               = 0.0f;
-        mbLeftRoadHighlighted          = false;
         mfTotalTimeGoinTheWrongWay     = 0.0f;
-        mbNeedToUpdateUpcomingRoads    = true;
         mbWrongWay                     = false;
-        miOriginalInterStateRoadIndex  = BrnStreetData::KI_INVALID_ROAD_INDEX;
         miHopefulForwardPlayerRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
         miHopefulLeftPlayerRoadIndex   = BrnStreetData::KI_INVALID_ROAD_INDEX;
         miHopefulRightPlayerRoadIndex  = BrnStreetData::KI_INVALID_ROAD_INDEX;
@@ -1572,10 +1582,7 @@ namespace BrnGameState
         f32 lfBestPortalY = 0.0f;
         f32 lfBestPortalZ = 0.0f;
 
-        miNewestForwardPlayerRoadIndex = -1;
-        miNewestLeftPlayerRoadIndex = -1;
         ClearSectionWalkingData();
-        miNewestRightPlayerRoadIndex = -1;
 
         PushSectionIndex( luSectionIndex );
 
@@ -1914,18 +1921,10 @@ namespace BrnGameState
                 // Junction path: invalidate the upcoming/hopeful roads and age the junction timer.
                 const f32 lfNewTimeInJunction = mfTimeInJunction + lfSimTimeStep;
 
-                miNewestForwardPlayerRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
-                miNewestLeftPlayerRoadIndex    = BrnStreetData::KI_INVALID_ROAD_INDEX;
                 ClearSectionWalkingData();
-                miNewestRightPlayerRoadIndex   = BrnStreetData::KI_INVALID_ROAD_INDEX;
-                mLeftRoadIndex                 = BrnStreetData::KI_INVALID_ROAD_INDEX;
-                mRightRoadIndex                = BrnStreetData::KI_INVALID_ROAD_INDEX;
-                mfHopefulRoadTimer             = 0.0f;
+                ClearUpcomingRoadStickiness();
+                ClearUpcomingRoadIds();
                 mfTimeInJunction               = lfNewTimeInJunction;
-                mbRightRoadHighlighted         = false;
-                mbLeftRoadHighlighted          = false;
-                mbNeedToUpdateUpcomingRoads    = true;
-                miOriginalInterStateRoadIndex  = BrnStreetData::KI_INVALID_ROAD_INDEX;
 
                 if ( lfNewTimeInJunction > KF_TIME_IN_JUNCTION_TO_KILL_UPCOMING )
                 {

@@ -3404,18 +3404,18 @@ void ModeManager::Construct(GameStateModule*                      lpGameStateMod
     // [!] THE -1s ARE LOAD-BEARING: meCurrentGameModeType idling at 0 instead of -1 is
     // E_MODE_OFFLINE_RACE, which is the tut-ticker bug (hazards H3).
     // ------------------------------------------------------------------------
-    miNumUnsucessfulGameModeAttempts = 0;                                // +3496
-    mpCurrentGameMode                = 0;                          // +3480
-    mbFinishedOnlineEvent            = false;                            // +38151
-    mbFinishedOnlineLobbyMode             = false;                            // +38152
     meCurrentGameModeType            = GameStateModuleIO::E_MODE_NONE;   // +3476  = -1
     mePreviousGameModeType           = GameStateModuleIO::E_MODE_NONE;   // +3484  = -1
     meLastAttemptedGameModeType      = GameStateModuleIO::E_MODE_NONE;   // +3492  = -1
+    miNumUnsucessfulGameModeAttempts = 0;                                // +3496
+    mbFinishedOnlineEvent            = false;                            // +38151
+    mbFinishedOnlineLobbyMode        = false;                            // +38152
     mePreviousGameModeState          = GameStateModuleIO::E_GMS_INVALID; // +3488  = -1
-    mbPersuitModeStartNextFrame              = false;                            // +38153
+    mpCurrentGameMode                = 0;                                // +3480
+    mbPersuitModeStartNextFrame      = false;                            // +38153
     miFramesUntilModeSwitchSend      = 0;                                // +38160
-    mbEventJustFinished              = false;                            // +38155
     mbPlayerCrashedLastFrame         = false;                            // +38154
+    mbEventJustFinished              = false;                            // +38155
     mbIsInTimeUpOutro                = false;                            // +38156
     mfTimeUpStateTimer               = 0.0f;                             // +38164
 
@@ -3453,24 +3453,24 @@ void ModeManager::Construct(GameStateModule*                      lpGameStateMod
 
     ClearLandmarkAndFinishLineData();
 
+    mfPFMSecondPhaseTimer              = 0.0f;                           // +38128
+    mbIsWaitingForSecondPFM            = false;                          // +38132
     mfPlayerTotalledTime               = 0.0f;                           // +32808
     mbWinIfSecond                      = false;                          // +38137
-    mfPFMSecondPhaseTimer              = 0.0f;                           // +38128
-    mbHasPlayerFinished                = false;                          // +38145
-    mbModeDataIsLoading                   = false;                          // +38147
-    mbIsWaitingForSecondPFM            = false;                          // +38132
-    mbHasAbortedDueToDisconnect       = false;                          // +38144
-    mbStuntChallengeActive             = false;                          // +38157
     mbInModeStartRegion                = false;                          // +38133
     mbLastInModeStartRegion            = false;                          // +38134
-    mbAbortedDuringIntro                    = false;                          // +38140
-    mbHasTimedOut                   = false;                          // +38141
-    mbReadyForModeIntro  = false;                          // +38148
-    mbIsModePrepared                 = false;                          // +38149
-    mbModeStartFromRegionEnabled                = false;                          // +38146
-    mbHasAborted                      = false;                          // +38139
+    mbHasPlayerFinished                = false;                          // +38145
+    mbModeDataIsLoading                = false;                          // +38147
+    mbReadyForModeIntro                = false;                          // +38148
+    mbIsModePrepared                   = false;                          // +38149
+    mbHasAbortedDueToDisconnect        = false;                          // +38144
+    mbStuntChallengeActive             = false;                          // +38157
+    mbModeStartFromRegionEnabled       = false;                          // +38146
+    mbHasAborted                       = false;                          // +38139
+    mbAbortedDuringIntro               = false;                          // +38140
+    mbHasTimedOut                      = false;                          // +38141
     mbHasBeenEliminated                = false;                          // +38143
-    mbHasCrashedOut        = false;                          // +38142
+    mbHasCrashedOut                    = false;                          // +38142
 
     // Console: `std r30, 0(this+0x8BF0)` / `std r30, 0(this+0x8BF8)` with r30 == 0 -- two 8-byte
     // zero stores. (Hex-Rays shows `*(a1+35824) = v29` with a bogus 64-bit v29 whose high half it
