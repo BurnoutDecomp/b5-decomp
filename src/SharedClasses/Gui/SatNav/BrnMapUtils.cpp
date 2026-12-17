@@ -101,25 +101,22 @@ Matrix33 MapTransform::smm33ZoomedViewportScreenTransform = MapTransform::MakeCo
 
 // @ 0x82450460 — build the coord-space matrix that maps the unit square onto lv4Rect
 // (lv4Rect = minX, minY, maxX, maxY). Scale = (maxX-minX, maxY-minY), translate = (minX, minY).
+// DWARF BrnMapUtils.h:460..:462 locals lv2Origin / lv2XAxis / lv2YAxis; the rows are built through MakeCoordSpaceFromAxes (declared
+// in the header, DWARF call list MakeCoordSpaceFromAxes + Matrix33::Matrix33 + Vector3::Vector3): ARTIST 0x82450460 vsplats the rect lanes,
+// builds each Vector2 with the <X,Y> vperm (0x82CDA350) and sets the third lane to 0 / 0 / 1.0f (vrlimi128 with vspltisw 0 / vcfsx 1).
 Matrix33 MapTransform::MakeCoordSpaceFromRect( Vector4 lv4Rect )
 {
-    // ARTIST82450460..E0 retains the otherwise-unused fourth row lanes.
-    static const CGS_ALIGN(16) u32 lauXYXX[4] = {0x00010203, 0x14151617, 0x00010203, 0x00010203};
-    const __vector4 lvGather = __lvx(lauXYXX, 0);
-    const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-    const __vector4 lvZero = __vspltisw(0);
-    const __vector4 lvWidth = __vsubfp(__vspltw(lv4Rect.mV, 2), __vspltw(lv4Rect.mV, 0));
-    const __vector4 lvHeight = __vsubfp(__vspltw(lv4Rect.mV, 3), __vspltw(lv4Rect.mV, 1));
-    __vector4 lvOrigin = __vperm(lv4Rect.mV, lv4Rect.mV, lvGather);
-    lvOrigin = __vperm(__vspltw(lvOrigin, 0), __vspltw(lvOrigin, 1), lvGather);
-    lvOrigin = __vrlimi(lvOrigin, lvOne, 2, 0);
-    __vector4 lvX = __vperm(lvWidth, lvZero, lvGather);
-    __vector4 lvY = __vperm(lvZero, lvHeight, lvGather);
-    lvX = __vperm(__vspltw(lvX, 0), __vspltw(lvX, 1), lvGather);
-    lvY = __vperm(__vspltw(lvY, 0), __vspltw(lvY, 1), lvGather);
-    lvX = __vrlimi(lvX, lvZero, 2, 0);
-    lvY = __vrlimi(lvY, lvZero, 2, 0);
-    return Matrix33(lvX, lvY, lvOrigin);
+    Vector2 lv2Origin( lv4Rect.X(), lv4Rect.Y() );
+    Vector2 lv2XAxis( lv4Rect.Z() - lv4Rect.X(), rw::math::vpu::GetVecFloat_Zero() );
+    Vector2 lv2YAxis( rw::math::vpu::GetVecFloat_Zero(), lv4Rect.W() - lv4Rect.Y() );
+    return MakeCoordSpaceFromAxes( lv2XAxis, lv2YAxis, lv2Origin );
+}
+
+Matrix33 MapTransform::MakeCoordSpaceFromAxes( Vector2 lv2X, Vector2 lv2Y, Vector2 lv2Origin )
+{
+    return Matrix33( Vector3( lv2X.X(), lv2X.Y(), rw::math::vpu::GetVecFloat_Zero() ),
+                     Vector3( lv2Y.X(), lv2Y.Y(), rw::math::vpu::GetVecFloat_Zero() ),
+                     Vector3( lv2Origin.X(), lv2Origin.Y(), rw::math::vpu::GetVecFloat_One() ) );
 }
 
 // (X360 inlines this; the layout is attested by SetZoomedWorldRect @0x824504E8 and

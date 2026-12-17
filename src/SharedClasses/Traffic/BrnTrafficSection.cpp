@@ -3,6 +3,8 @@
 #include <cmath>                                          // std::floor (CalcPositionAtParameter)
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"      // CGS_ASSERT
+#include "rw/math/fpu/scalar_operation.h"                   // fpu::Floor<float>
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
 #include "SharedClasses/Traffic/BrnTrafficHull.h"     // Hull::GetNeighbours (FindNeighbourForRung)
 #include "rw/math/vpu/vector3_operation.h"               // operator-, IsZero, Normalize, MultAdd
 #define CGS_ARTIST_FILE_BRNTRAFFICSECTION_H "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h"
@@ -42,23 +44,24 @@ namespace BrnTraffic
                                           u32 luSegment, Vector3& lrResult) const
     {
         CGS_ASSERT_AT(lpaGlobalRungs != NULL, "lpaGlobalRungs != NULL", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 595);
-        CGS_ASSERT(muNumRungs > 0, "muNumRungs > 0");
         CGS_ASSERT_AT(luSegment < GetNumSegments(), "luSegment < GetNumSegments()",
                       CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 596);
 
         // fctidz -> truncate the parameter's first lane toward zero; the segment index must
         // equal that whole part.
         const f32 lfParamScalar = lfParam.GetFloat();
-        CGS_ASSERT(luSegment == static_cast<u32>(static_cast<s32>(lfParamScalar)),
-                   "Mismatched segment & param values: seg=");
+        CGS_ASSERT_STREAM_AT(luSegment == static_cast<u32>(lfParamScalar),
+                             "Mismatched segment & param values: seg=" << luSegment << ", parm=" << lfParamScalar,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 597);
 
-        // Section-local fraction = param - floor(param)  (vrfim128 = round toward -inf).
-        const Vector3 lvFrac(__vsubfp(lfParam.mV, __vrfim(lfParam.mV)));
+        // DWARF BrnTrafficSection.h:599..603 locals: luRungId, lRung0Pt, lRung1Pt, lfSegmentParam.
+        const u32 luRungId = muRungOffset + luSegment;
+        const VecFloat lfSegmentParam(__vsubfp(lfParam.mV, __vrfim(lfParam.mV)));   // vrfim128 = round toward -inf
         const Vector3 lvHalf(__vcfsx(__vspltisw(1), 1));
 
         // The rung pair straddling this segment (32-byte LaneRung stride).
-        const LaneRung& lrRungA = lpaGlobalRungs[muRungOffset + luSegment];
-        const LaneRung& lrRungB = lpaGlobalRungs[muRungOffset + luSegment + 1];
+        const LaneRung& lrRungA = lpaGlobalRungs[luRungId];
+        const LaneRung& lrRungB = lpaGlobalRungs[luRungId + 1];
 
         const Vector3 lvSpanA = lrRungA.maPoints[1] - lrRungA.maPoints[0];  // vsubfp v10
         const Vector3 lvSpanB = lrRungB.maPoints[1] - lrRungB.maPoints[0];  // vsubfp v9
@@ -80,12 +83,12 @@ namespace BrnTraffic
         //     result   = (midB - midA) * frac + midA    (vmaddfp: A=delta, C=frac, B=midA)
         // Both are the standard midpoint + lerp the lane sampler must produce, and MultAdd's
         // committed contract is MultAdd(a,b,c) == a*b + c.
-        const Vector3 lvA = rw::math::vpu::MultAdd(lvSpanA, lvHalf, lrRungA.maPoints[0]);
-        const Vector3 lvB = rw::math::vpu::MultAdd(lvSpanB, lvHalf, lrRungB.maPoints[0]);
+        const Vector3 lRung0Pt = rw::math::vpu::MultAdd(lvSpanA, lvHalf, lrRungA.maPoints[0]);
+        const Vector3 lRung1Pt = rw::math::vpu::MultAdd(lvSpanB, lvHalf, lrRungB.maPoints[0]);
 
         // vsubfp v0 = B - A ; vmaddfp -> A + frac*(B - A) ; stvx128 -> lResult
-        const Vector3 lvDelta = lvB - lvA;
-        lrResult = rw::math::vpu::MultAdd(lvDelta, lvFrac, lvA);
+        const Vector3 lvDelta = lRung1Pt - lRung0Pt;
+        lrResult = rw::math::vpu::MultAdd(lvDelta, Vector3(lfSegmentParam.mV), lRung0Pt);
     }
 
     // -------------------------------------------------------------------------
@@ -130,11 +133,12 @@ namespace BrnTraffic
                                            u32 luSegment, Vector3& lrDirection) const
     {
         CGS_ASSERT_AT(lpaGlobalRungs != NULL, "lpaGlobalRungs != NULL", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 623);
-        CGS_ASSERT(muNumRungs > 0, "muNumRungs > 0");
         CGS_ASSERT_AT(luSegment < GetNumSegments(), "luSegment < GetNumSegments()",
                       CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 624);
-        CGS_ASSERT(luSegment == static_cast<u32>(static_cast<s32>(lfParam.GetFloat())),
-                   "Mismatched segment & param values: seg=");
+        const f32 lfParamScalar = lfParam.GetFloat();
+        CGS_ASSERT_STREAM_AT(luSegment == static_cast<u32>(lfParamScalar),
+                             "Mismatched segment & param values: seg=" << luSegment << ", parm=" << lfParamScalar,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 625);
 
         const Vector3 lvHalf(__vcfsx(__vspltisw(1), 1));
 
@@ -145,14 +149,13 @@ namespace BrnTraffic
         const Vector3 lvSpanB = lrRungB.maPoints[1] - lrRungB.maPoints[0];   // vsubfp128 v124
 
         // vmaddcfp128: vD = vD*vA + vB  -> the two rung midpoints.
-        const Vector3 lvMidA = rw::math::vpu::MultAdd(lvSpanA, lvHalf, lrRungA.maPoints[0]);
-        const Vector3 lvMidB = rw::math::vpu::MultAdd(lvSpanB, lvHalf, lrRungB.maPoints[0]);
+        const Vector3 lRung0Pt = rw::math::vpu::MultAdd(lvSpanA, lvHalf, lrRungA.maPoints[0]);
+        const Vector3 lRung1Pt = rw::math::vpu::MultAdd(lvSpanB, lvHalf, lrRungB.maPoints[0]);
 
-        const Vector3 lvDelta = lvMidB - lvMidA;                             // vsubfp128 v13
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lRung0Pt - lRung1Pt), "Zero length rung " << luSegment,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 632);
 
-        CGS_ASSERT(!rw::math::vpu::IsZero(lvMidA - lvMidB), "Zero length rung ");
-
-        lrDirection = rw::math::vpu::Normalize(lvDelta);
+        lrDirection = rw::math::vpu::Normalize(lRung1Pt - lRung0Pt);
     }
 
     // -------------------------------------------------------------------------
@@ -238,17 +241,20 @@ namespace BrnTraffic
     // the resulting rung id must not run past this section's last rung.
     s32 Section::GetGlobalRungForSegment(VecFloat lfParam, u32 luSegment) const
     {
-        const s32 liParam = static_cast<s32>(lfParam.GetFloat());   // fctidz: truncate toward zero
-        CGS_ASSERT(luSegment == static_cast<u32>(liParam),
-                   "Mismatched segment & param values: seg=");
+        // ARTIST 0x821F50C8 / 0x821F5190 (lines 648 / 649): both stream the parameter's float lane (f31, fctidz
+        // for the compare) and the second streams the inlined GetNumSegments() (0x821F51F0, muNumRungs - 1).
+        const f32 lfParamScalar = lfParam.GetFloat();
+        CGS_ASSERT_STREAM_AT(luSegment == static_cast<u32>(lfParamScalar),
+                             "Mismatched segment & param values: seg=" << luSegment << ", parm=" << lfParamScalar,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 648);
 
-        CGS_ASSERT(muNumRungs > 0, "muNumRungs > 0");
-        CGS_ASSERT(luSegment < GetNumSegments(),
-                   "Out-of-range segment index: luSegment=");
+        CGS_ASSERT_STREAM_AT(luSegment < GetNumSegments(),
+                             "Out-of-range segment index: luSegment=" << luSegment << ", num segs=" << GetNumSegments()
+                                 << ", param=" << lfParamScalar,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 649);
 
         const s32 liRungId = static_cast<s32>(muRungOffset + luSegment);
 
-        CGS_ASSERT(muNumRungs > 0, "muNumRungs > 0");
         CGS_ASSERT_AT(liRungId <= (static_cast<s32>(GetNumSegments() + muRungOffset) - 1),
                    "liRungId <= ( (int32_t)( GetNumSegments() + muRungOffset ) - 1 )",
                    CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 653);
@@ -277,20 +283,26 @@ namespace BrnTraffic
     f32 Section::CalcDistanceAlongSection(f32 lfParam, u32 luSegment,
                                           const f32* lpafRungLengths) const
     {
-        CGS_ASSERT(lfParam >= 0.0f && lfParam <= static_cast<f32>(GetNumSegments()),
-                   "Out-of-range param");
+        // Locals are DWARF BrnTrafficSection.h:391..395 (luRung, lfLength, lfSegmentLength, lfLocalParam).
+        // ARTIST 0x827059A4 / 0x82705A6C stream the failing values; the muNumRungs > 0 assert (:368) is the
+        // header-inline GetNumSegments()'s own, hit at 0x82705968 and 0x82705B04.
+        CGS_ASSERT_STREAM_AT(lfParam >= 0.0f && lfParam <= static_cast<f32>(GetNumSegments()),
+                             "Out-of-range param: " << lfParam << ". Num rungs: " << muNumRungs,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 386);
         CGS_ASSERT_AT(lpafRungLengths != NULL, "lpafCumulativeLengths != NULL",
                       CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 387);
-        CGS_ASSERT(luSegment == static_cast<u32>(lfParam), "Mismatched segment & param");
+        CGS_ASSERT_STREAM_AT(luSegment == static_cast<u32>(lfParam),
+                             "Mismatched segment & param: s=" << luSegment << ", p=" << lfParam,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 388);
 
         // 0x82705B1C..0x82705B34: the shipped table's last entry must be the section length.
-        CGS_ASSERT_AT(muNumRungs > 0, "muNumRungs > 0", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 368);
-        CGS_ASSERT(lpafRungLengths[muNumRungs - 1] == mfLength,
-                   "lpafCumulativeLengths[muNumRungs - 1] == mfLength");
+        CGS_ASSERT_AT(lpafRungLengths[GetNumSegments()] == mfLength,
+                      "lpafCumulativeLengths[GetNumSegments()] == mfLength", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 389);
 
         const f32 lfLength        = lpafRungLengths[luSegment];
         const f32 lfSegmentLength = lpafRungLengths[luSegment + 1] - lfLength;
-        const f32 lfLocalParam    = lfParam - std::floor(lfParam);
+        // DWARF calls rw::math::fpu::Floor<float> (the double-precision fsel floor, 0x82705B74..0x82705BA4).
+        const f32 lfLocalParam    = lfParam - rw::math::fpu::Floor(lfParam);
 
         return lfLocalParam * lfSegmentLength + lfLength;   // 0x82705BAC fmadds
     }
@@ -306,14 +318,18 @@ namespace BrnTraffic
     f32 Section::CalcParamFromStartParamAndDistanceAlongSection(
             f32 lfStartParam, f32 lfDistanceForward, const f32* lpafCumulativeLengths) const
     {
-        CGS_ASSERT(lfStartParam >= 0.0f && lfStartParam < static_cast<f32>(GetNumSegments()),
-                   "Out-of-range param");
+        // Locals are DWARF BrnTrafficSection.h:430..445 / :483. Every failure path streams its values, as ARTIST
+        // does at 0x82710000 (434), 0x82710204 (459), 0x8271032C (472), 0x8271042C (478), 0x82710528 (498) and
+        // 0x82710650 (511); the muNumRungs > 0 asserts (:368) belong to the header-inline GetNumSegments().
+        CGS_ASSERT_STREAM_AT(lfStartParam >= 0.0f && lfStartParam < static_cast<f32>(GetNumSegments()),
+                             "Out-of-range param: " << lfStartParam << ". Num rungs: " << muNumRungs,
+                             CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 434);
         CGS_ASSERT_AT(lpafCumulativeLengths != NULL, "lpafCumulativeLengths != NULL",
                       CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 435);
 
         // 0x827100BC fctidz + the double-precision Floor idiom at 0x827100E0..0x82710118.
         const u32 luStartRung  = static_cast<u32>(lfStartParam);
-        const f32 lfLocalStart = lfStartParam - std::floor(lfStartParam);
+        f32 lfLocalParam = lfStartParam - rw::math::fpu::Floor(lfStartParam);
 
         f32 lfSegmentLength = lpafCumulativeLengths[luStartRung + 1] - lpafCumulativeLengths[luStartRung];
         f32 lfReturnParam;
@@ -321,7 +337,7 @@ namespace BrnTraffic
         if (lfDistanceForward > 0.0f)
         {
             u32 luRung   = luStartRung + 1;
-            f32 lfLength = (1.0f - lfLocalStart) * lfSegmentLength;
+            f32 lfLength = (1.0f - lfLocalParam) * lfSegmentLength;
 
             while (lfLength < lfDistanceForward)
             {
@@ -335,31 +351,40 @@ namespace BrnTraffic
             }
 
             lfReturnParam = static_cast<f32>(luRung);
-            CGS_ASSERT(lfReturnParam <= static_cast<f32>(GetNumSegments()), "Estimation off the end (F)");
-            CGS_ASSERT(lfReturnParam >= 0.0f, "lfReturnParam >= 0.0f");
+            CGS_ASSERT_STREAM_AT(lfReturnParam <= static_cast<f32>(GetNumSegments()),
+                                 "Estimation off the end (F): " << lfReturnParam << " vs " << GetNumSegments(),
+                                 CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 459);
+            CGS_ASSERT_AT(lfReturnParam >= 0.0f, "lfReturnParam >= 0.0f", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 460);
 
             if (lfLength > lfDistanceForward)
             {
-                f32 lfLocalParam = (lfLength - lfDistanceForward) / lfSegmentLength;
-                CGS_ASSERT(lfLocalParam >= -0.001f && lfLocalParam <= 1.001f,
-                           "lfLocalParam >= -0.001f && lfLocalParam <= 1.001f");
+                lfLocalParam = (lfLength - lfDistanceForward) / lfSegmentLength;
+                // -0.001f = 0x820BBDD0, 1.001f = 0x820BBDCC (the window ARTIST compares at 0x827102AC / 0x827102BC).
+                CGS_ASSERT_AT(lfLocalParam >= -0.001f && lfLocalParam <= 1.001f,
+                              "lfLocalParam >= -0.001f && lfLocalParam <= 1.001f",
+                              CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 466);
 
-                lfLocalParam = (lfLocalParam < KF_LOCAL_PARAM_MIN) ? KF_LOCAL_PARAM_MIN : lfLocalParam;
-                lfLocalParam = (lfLocalParam > KF_LOCAL_PARAM_MAX) ? KF_LOCAL_PARAM_MAX : lfLocalParam;
+                lfLocalParam = rw::math::fpu::Clamp(lfLocalParam, KF_LOCAL_PARAM_MIN, KF_LOCAL_PARAM_MAX);
 
                 lfReturnParam -= lfLocalParam;
-                CGS_ASSERT(lfReturnParam < static_cast<f32>(GetNumSegments()), "Estimation off the end (FNL)");
+                CGS_ASSERT_STREAM_AT(lfReturnParam < static_cast<f32>(GetNumSegments()),
+                                     "Estimation off the end (FNL): " << lfReturnParam << " vs " << GetNumSegments()
+                                         << ", luStartRung=" << luStartRung << ", lfDistanceForward=" << lfDistanceForward
+                                         << ", lfLength=" << lfLength << ", lfLocalParam=" << lfLocalParam,
+                                     CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 472);
             }
             else
             {
                 lfReturnParam -= KF_LOCAL_PARAM_MIN;
-                CGS_ASSERT(lfReturnParam < static_cast<f32>(GetNumSegments()), "Estimation off the end (FL)");
+                CGS_ASSERT_STREAM_AT(lfReturnParam < static_cast<f32>(GetNumSegments()),
+                                     "Estimation off the end (FL): " << lfReturnParam << " vs " << GetNumSegments(),
+                                     CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 478);
             }
         }
         else
         {
             s32 liRung        = static_cast<s32>(luStartRung) - 1;
-            f32 lfLength      = lfLocalStart * lfSegmentLength;
+            f32 lfLength      = lfLocalParam * lfSegmentLength;
             const f32 lfBack  = -lfDistanceForward;
 
             while (lfLength < lfBack)
@@ -374,20 +399,25 @@ namespace BrnTraffic
             }
 
             lfReturnParam = static_cast<f32>(static_cast<u32>(liRung + 1));
-            CGS_ASSERT(lfReturnParam < static_cast<f32>(GetNumSegments()), "Estimation off the end (B)");
-            CGS_ASSERT(lfReturnParam >= 0.0f, "lfReturnParam >= 0.0f");
+            CGS_ASSERT_STREAM_AT(lfReturnParam < static_cast<f32>(GetNumSegments()),
+                                 "Estimation off the end (B): " << lfReturnParam << " vs " << GetNumSegments(),
+                                 CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 498);
+            CGS_ASSERT_AT(lfReturnParam >= 0.0f, "lfReturnParam >= 0.0f", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 499);
 
             if (lfLength > lfBack)
             {
-                f32 lfLocalParam = (lfLength + lfDistanceForward) / lfSegmentLength;
-                CGS_ASSERT(lfLocalParam >= -0.001f && lfLocalParam <= 1.001f,
-                           "lfLocalParam >= -0.001f && lfLocalParam <= 1.001f");
+                lfLocalParam = (lfLength + lfDistanceForward) / lfSegmentLength;
+                // -0.001f = 0x820BBDD0, 1.001f = 0x820BBDCC (the window ARTIST compares at 0x827102AC / 0x827102BC).
+                CGS_ASSERT_AT(lfLocalParam >= -0.001f && lfLocalParam <= 1.001f,
+                              "lfLocalParam >= -0.001f && lfLocalParam <= 1.001f",
+                              CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 505);
 
-                lfLocalParam = (lfLocalParam < KF_LOCAL_PARAM_MIN) ? KF_LOCAL_PARAM_MIN : lfLocalParam;
-                lfLocalParam = (lfLocalParam > KF_LOCAL_PARAM_MAX) ? KF_LOCAL_PARAM_MAX : lfLocalParam;
+                lfLocalParam = rw::math::fpu::Clamp(lfLocalParam, KF_LOCAL_PARAM_MIN, KF_LOCAL_PARAM_MAX);
 
                 lfReturnParam += lfLocalParam;
-                CGS_ASSERT(lfReturnParam < static_cast<f32>(GetNumSegments()), "Estimation off the end (BL)");
+                CGS_ASSERT_STREAM_AT(lfReturnParam < static_cast<f32>(GetNumSegments()),
+                                     "Estimation off the end (BL): " << lfReturnParam << " vs " << GetNumSegments(),
+                                     CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 511);
             }
         }
 

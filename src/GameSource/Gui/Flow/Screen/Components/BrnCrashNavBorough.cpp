@@ -50,8 +50,8 @@ namespace BrnGui
         for (s32 liBorough = 0; liBorough < KI_NUM_BOROUGHS; ++liBorough)
         {
             BoroughPositions& lrBorough = maBoroughPositions[liBorough];
-            lrBorough.mv2CenterPosition.mV.x = 0.5f * lrBorough.mv2WidthHeight.mV.x + lrBorough.mv2Position.mV.x;
-            lrBorough.mv2CenterPosition.mV.y = 0.5f * lrBorough.mv2WidthHeight.mV.y + lrBorough.mv2Position.mV.y;
+            lrBorough.mv2CenterPosition.X() = lrBorough.mv2Position.X() + lrBorough.mv2WidthHeight.X() * 0.5f;
+            lrBorough.mv2CenterPosition.Y() = lrBorough.mv2Position.Y() + lrBorough.mv2WidthHeight.Y() * 0.5f;
         }
     }
 

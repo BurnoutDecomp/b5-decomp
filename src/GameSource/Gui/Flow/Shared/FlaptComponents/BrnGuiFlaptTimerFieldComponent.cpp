@@ -14,11 +14,10 @@
 // the header). The X360 Begin/StrStream/Fire/End dev-assert sequences fold into
 // CGS_ASSERT(cond,"msg") per the module house style (file/line via __FILE__/__LINE__).
 //
-// CalculateColour de-optimisation: the X360 emitted the colour update as raw VMX
-// (lvx/stvx/vmaddfp) plus an fsel-pair clamp. Semantically it computes a per-lane
-// linear interpolation of mv4CurrentColour between the danger and safe colours by a
-// time ratio clamped to [0,1]; reconstructed here as that clamped lerp over the named
-// Vector4 lanes (semantic parity, not byte parity).
+// CalculateColour: the clamped interpolation factor is rwmath's fpu::Clamp, splatted into a VecFloat
+// (VecFloat::operator=(float)), with the complement 1.0f - factor; the colour is the VMX
+// factor * colour + complement * colour (ARTIST 0x8241C998..0x8241CB4C), matching the DWARF locals
+// lfInterpolateValue / lvfInterpolateValue / lvfInterpolateValueComplement.
 // ===================================================================================
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptTimerFieldComponent.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptTimerFieldComponent.cpp"
@@ -26,6 +25,7 @@
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h"   // MovieClipInstance::ResetTimeline
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponentUtils.h" // AttachToTextFieldComponent
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT
+#include "rw/math/fpu/scalar_operation.h"                     // fpu::Clamp (the select is __fsel)
 
 namespace BrnGui
 {
@@ -111,32 +111,30 @@ namespace BrnGui
             CGS_ASSERT_AT(mfOneOverBoundaryDifference != 0.0f,
                        "mfOneOverBoundaryDifference != 0.0f", CGS_ARTIST_FILE, 145);
 
-            // t = 1 at the safe boundary, 0 at the danger boundary.
-            f32 lfRatio = (mfCurrentTime - mfDangerColourBoundary)
-                        * mfOneOverBoundaryDifference;
-            if (lfRatio < 0.0f) { lfRatio = 0.0f; }
-            if (lfRatio > 1.0f) { lfRatio = 1.0f; }
-
-            mv4CurrentColour.mV.x = mv4DangerColour.mV.x + (mv4SafeColour.mV.x - mv4DangerColour.mV.x) * lfRatio;
-            mv4CurrentColour.mV.y = mv4DangerColour.mV.y + (mv4SafeColour.mV.y - mv4DangerColour.mV.y) * lfRatio;
-            mv4CurrentColour.mV.z = mv4DangerColour.mV.z + (mv4SafeColour.mV.z - mv4DangerColour.mV.z) * lfRatio;
-            mv4CurrentColour.mV.w = mv4DangerColour.mV.w + (mv4SafeColour.mV.w - mv4DangerColour.mV.w) * lfRatio;
+            // t = 1 at the safe boundary, 0 at the danger boundary. DWARF locals lfInterpolateValue,
+            // lvfInterpolateValue and lvfInterpolateValueComplement; the clamp is rwmath's fpu::Clamp (fsel pair,
+            // ARTIST 0x8241CA38..0x8241CA44) and the splat is VecFloat::operator=(float) (0x8241CA48..0x8241CA60).
+            const f32 lfInterpolateValue = rw::math::fpu::Clamp(
+                (mfCurrentTime - mfDangerColourBoundary) * mfOneOverBoundaryDifference, 0.0f, 1.0f);
+            VecFloat lvfInterpolateValue;
+            lvfInterpolateValue = lfInterpolateValue;
+            const VecFloat lvfInterpolateValueComplement = VecFloat(1.0f) - lvfInterpolateValue;
+            mv4CurrentColour.mV = __vmaddfp(mv4SafeColour.mV, lvfInterpolateValue.mV,
+                                            __vmulfp(mv4DangerColour.mV, lvfInterpolateValueComplement.mV));
         }
         else if (meCountingMode == E_TIMER_MODE_COUNTING_UP)
         {
             CGS_ASSERT_AT(mfOneOverBoundaryDifference != 0.0f,
                        "mfOneOverBoundaryDifference != 0.0f", CGS_ARTIST_FILE, 155);
 
-            // t = 1 at the danger boundary, 0 at the safe boundary.
-            f32 lfRatio = (mfCurrentTime - mfSafeColourBoundary)
-                        * mfOneOverBoundaryDifference;
-            if (lfRatio < 0.0f) { lfRatio = 0.0f; }
-            if (lfRatio > 1.0f) { lfRatio = 1.0f; }
-
-            mv4CurrentColour.mV.x = mv4SafeColour.mV.x + (mv4DangerColour.mV.x - mv4SafeColour.mV.x) * lfRatio;
-            mv4CurrentColour.mV.y = mv4SafeColour.mV.y + (mv4DangerColour.mV.y - mv4SafeColour.mV.y) * lfRatio;
-            mv4CurrentColour.mV.z = mv4SafeColour.mV.z + (mv4DangerColour.mV.z - mv4SafeColour.mV.z) * lfRatio;
-            mv4CurrentColour.mV.w = mv4SafeColour.mV.w + (mv4DangerColour.mV.w - mv4SafeColour.mV.w) * lfRatio;
+            // t = 1 at the danger boundary, 0 at the safe boundary (ARTIST 0x8241CAB4..0x8241CB34).
+            const f32 lfInterpolateValue = rw::math::fpu::Clamp(
+                (mfCurrentTime - mfSafeColourBoundary) * mfOneOverBoundaryDifference, 0.0f, 1.0f);
+            VecFloat lvfInterpolateValue;
+            lvfInterpolateValue = lfInterpolateValue;
+            const VecFloat lvfInterpolateValueComplement = VecFloat(1.0f) - lvfInterpolateValue;
+            mv4CurrentColour.mV = __vmaddfp(mv4DangerColour.mV, lvfInterpolateValue.mV,
+                                            __vmulfp(mv4SafeColour.mV, lvfInterpolateValueComplement.mV));
         }
         else
         {
