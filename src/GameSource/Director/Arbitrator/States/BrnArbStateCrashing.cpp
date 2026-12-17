@@ -349,30 +349,35 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void ArbStateCrashing::ApplySlomoAndShake(ArbStateSharedInfo& lrSharedInfo)
     {
-        const GameState& lrGameState = *lrSharedInfo.mpGameState;
-
-        const bool lbHardStopMoment =
+        // DWARF locals lbIsNormalHardStopMoment :668, lbIsNonNormalHardStopMoment :672,
+        // lbIsHighEnergyHardStopMoment :676, lbIsLowEnergyCrash :680. The hard-stop test is repeated in each
+        // (ARTIST calls GetSelectedMoment at 0x8224F904, 0x8224F940 and 0x8224F97C).
+        const bool lbIsNormalHardStopMoment =
             mMomentSelector.HasSelectedMoment() &&
-            mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP;
-
-        const bool lbDontSetRealTime =
-            lbHardStopMoment &&
+            mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP &&
             lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_NORMAL;       // 0x8224F918
-        const bool lbSuppressSlomo =
-            lbHardStopMoment &&
+        const bool lbIsNonNormalHardStopMoment =
+            mMomentSelector.HasSelectedMoment() &&
+            mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP &&
             lrSharedInfo.mpPlayerTracker->GetCrashType() != VehicleTracker::E_CRASH_NORMAL;       // 0x8224F954
-        const bool lbSuppressShake =
-            lbHardStopMoment &&
+        const bool lbIsHighEnergyHardStopMoment =
+            mMomentSelector.HasSelectedMoment() &&
+            mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP &&
             lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_HIGH_ENERGY;  // 0x8224F990
+        const bool lbIsLowEnergyCrash =
+            lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_LOW_ENERGY;   // 0x8224F9C0
+
+        // DWARF lbDontSetRealTime :693 is at function scope (depth 1), not inside the slomo arm.
+        const bool lbDontSetRealTime = lbIsNormalHardStopMoment;
 
         // A low-energy crash never slows down; neither does one during an event mode that owns
         // its own timing (meEventType 0 or 3), nor while the impact-time effect already holds
         // the sim clock.
-        if (lbSuppressSlomo ||
-            lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_LOW_ENERGY ||  // 0x8224F9C0
-            lrGameState.meEventType == 3 ||
-            lrGameState.meEventType == 0 ||
-            lrGameState.mbImpactTimeActive)
+        if (lbIsNonNormalHardStopMoment ||
+            lbIsLowEnergyCrash ||
+            lrSharedInfo.mpGameState->meEventType == 3 ||
+            lrSharedInfo.mpGameState->meEventType == 0 ||
+            lrSharedInfo.mpGameState->mbImpactTimeActive)
         {
             mImpactSlomoController.Construct();
         }
@@ -394,7 +399,7 @@ namespace BrnDirector
             // Edge-triggered on the requested scale, so a steady real-time frame costs nothing.
         }
 
-        if (lbSuppressShake)
+        if (lbIsHighEnergyHardStopMoment)
         {
             mImpactShakeController.Construct();
         }
@@ -403,11 +408,8 @@ namespace BrnDirector
             // The 7th argument is a 16-byte VehicleRef the console builds on the stack at
             // 0x8224FA78..0x8224FA88: { E_PLAYER_CAR, -1, 0, mbSet = true } -- a default
             // player-car reference, so the shake is always measured against the player's car.
-            VehicleRef lPlayerRef;
-            lPlayerRef.meType         = VehicleRef::E_PLAYER_CAR;   // stw 0,  var_50
-            lPlayerRef.miRaceCarIndex = -1;                         // stw -1, var_4C
-            lPlayerRef.muRef          = 0;                          // stw 0,  var_48
-            lPlayerRef.mbSet          = true;                       // stb 1,  var_44
+            VehicleRef lVehicleRef;
+            lVehicleRef.SetToPlayer();   // DWARF call; stw 0 / -1 / 0, stb 1 at var_50..var_44
 
             // ⚠️ Same argument-list caveat (@0x8224FA54..0x8224FA8C):
             //   r3 = &mImpactShakeController   r4 = &mCamera          f1 = sharedInfo +0x5C
@@ -419,7 +421,7 @@ namespace BrnDirector
                                           *lrSharedInfo.mpPlayerTracker,
                                           *reinterpret_cast<CgsNumeric::Random*>(lrSharedInfo.mpRandom),
                                           *lrSharedInfo.mpDebugPrinter,
-                                          lPlayerRef);
+                                          lVehicleRef);
         }
     }
 

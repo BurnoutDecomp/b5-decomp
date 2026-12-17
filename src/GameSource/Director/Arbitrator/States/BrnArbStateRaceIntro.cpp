@@ -197,10 +197,7 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void ArbStateRaceIntro::Update(ArbStateSharedInfo& lrSharedInfo)
     {
-        Camera::Camera& lrCamera    = GetNonConstCamera();
-        GameState&      lrGameState = *lrSharedInfo.mpGameState;
-
-        lrCamera.Construct();   // the base camera at +0x10, at entry
+        GetNonConstCamera().Construct();   // the base camera at +0x10, at entry
 
         switch (meState)
         {
@@ -222,20 +219,15 @@ namespace BrnDirector
         case E_STATE_ACTIVE_PRE_COUNTDOWN:
         {
             // Drive the state camera from the behaviour and mark it behaviour-driven.
-            lrCamera = mRaceIntroBehaviourHandle.GetCamera();
-            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+            GetNonConstCamera() = mRaceIntroBehaviourHandle.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             // Once the event reaches the countdown, either resume the single-shot take and
             // advance, or (for multi-shot groups) re-allocate the behaviour for the countdown
             // take before advancing.
-            if (lrGameState.mEventState.GetCurrent() == GameState::E_EVENT_STATE_COUNTDOWN)
+            if (lrSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_COUNTDOWN)
             {
-                if (mpRaceStartShotGroup->Num_ShotList() <= 1)
-                {
-                    mRaceIntroBehaviourHandle.Get()->SetTakePaused(false);   // +0xDE6 = 0
-                    meState = E_STATE_ACTIVE_COUNTDOWN;   // +0x194 = 3
-                }
-                else
+                if (mpRaceStartShotGroup->Num_ShotList() > 1)
                 {
                     lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                         mRaceIntroBehaviourHandle, this, 0, 1);
@@ -245,13 +237,17 @@ namespace BrnDirector
                     if (!lpShotData)
                         lpShotData = Attrib::DefaultDataArea(0x18u);
 
-                    Camera::BehaviourIceAnim* lpBehaviour = mRaceIntroBehaviourHandle.Get();
-                    lpBehaviour->SetParameters(
+                    mRaceIntroBehaviourHandle.Get()->SetParameters(
                         static_cast<Camera::BehaviourIceAnim::ShotReference*>(
                             const_cast<void*>(lpShotData)));
-                    lpBehaviour->SetUseCollisionPolicy(true);       // +0xE28
+                    mRaceIntroBehaviourHandle.Get()->SetUseCollisionPolicy(true);       // +0xE28
                     mRaceIntroBehaviourHandle.Get()->ClearBaseFirstFrameGate(); // base +0x28 = 0
                     mRaceIntroBehaviourHandle.Get()->SetForceLooseHeadingSpace(true); // +0xE2A
+                    meState = E_STATE_ACTIVE_COUNTDOWN;   // +0x194 = 3
+                }
+                else
+                {
+                    mRaceIntroBehaviourHandle.Get()->SetTakePaused(false);   // +0xDE6 = 0
                     meState = E_STATE_ACTIVE_COUNTDOWN;   // +0x194 = 3
                 }
             }
@@ -260,14 +256,14 @@ namespace BrnDirector
 
         case E_STATE_ACTIVE_COUNTDOWN:
         {
-            lrCamera = mRaceIntroBehaviourHandle.GetCamera();
-            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+            GetNonConstCamera() = mRaceIntroBehaviourHandle.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
-            if (lrGameState.meEventType == KI_EVENT_TYPE_CAR_RESET)
+            if (lrSharedInfo.mpGameState->meEventType == KI_EVENT_TYPE_CAR_RESET)
             {
-                if (lrGameState.mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE)
+                if (lrSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE)
                 {
-                    Camera::EnsureEffectIsPlaying(lrCamera, *lrSharedInfo.mpEffectInterface,
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
                                                   "Car_Reset", 1.0f);
                 }
                 // Force the live gameplay camera to finish so the intro keeps control.
@@ -289,7 +285,7 @@ namespace BrnDirector
         case E_STATE_CHANGING_TO_ROAMING:
         {
             // Latch the currently-selected gameplay camera, then hand control back to roaming.
-            lrCamera = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+            GetNonConstCamera() = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
 
             ArbUtils::ChangeToState<EState>(
                 this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
@@ -305,7 +301,7 @@ namespace BrnDirector
         // After any state work: if we are not INACTIVE and the player just joined freeburn,
         // abort the intro back to roaming.
         if (meState != E_STATE_INACTIVE &&
-            lrGameState.mbStartingFreeburnDueToPlayerJoinThisFrame)
+            lrSharedInfo.mpGameState->mbStartingFreeburnDueToPlayerJoinThisFrame)
         {
             ArbUtils::ChangeToState<EState>(
                 this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,

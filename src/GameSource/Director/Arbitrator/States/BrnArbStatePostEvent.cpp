@@ -256,9 +256,6 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void ArbStatePostEvent::Update(ArbStateSharedInfo& lrSharedInfo)
     {
-        Camera::Camera& lrCamera    = GetNonConstCamera();
-        GameState&      lrGameState = *lrSharedInfo.mpGameState;
-
         switch (meState)
         {
         case E_STATE_INACTIVE:
@@ -282,56 +279,50 @@ namespace BrnDirector
         case E_STATE_ACTIVE:
         {
             // Drive the state camera from the behaviour and mark it behaviour-driven.
-            lrCamera = mPostEventCam.GetCamera();
-            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+            GetNonConstCamera() = mPostEventCam.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             // Rank-up reveal: when a rank-up message was received this frame and the new rank
             // is past 4, swap the post-event take to the rank-up completion movie. FLAG: the
             // two field identities (mbRankUpMessageReceivedThisFrame / miRankUpNewRank) are
             // inferred from the member order for that named region, not offset-pinned; the
             // VALUE test (byte != 0 && s32 > 4) is attested.
-            if (lrGameState.mbRankUpMessageReceivedThisFrame &&
-                lrGameState.miRankUpNewRank > KI_RANK_UP_REVEAL_MIN_RANK)
+            if (lrSharedInfo.mpGameState->mbRankUpMessageReceivedThisFrame &&
+                lrSharedInfo.mpGameState->miRankUpNewRank > KI_RANK_UP_REVEAL_MIN_RANK)
             {
-                const DirectorResourceManager& lrResourceManager =
-                    *lrSharedInfo.mpDirectorResourceManager;
-
                 // Resource-manager byte 1288 is mBurnoutLicense, whose accessor is
                 // GetBurnoutLicense(); the site is an INLINED EXPRESSION over that group --
                 // resolve its ShotList element 0 -- that had once been mistaken for a single
                 // "GetPostEventMovieData" accessor. Spelled out here; the retired
                 // DirectorResourceManager fork in BrnBehaviourIceAnim.h records the same
                 // finding.
-                const void* lpShotData = lrResourceManager.GetBurnoutLicense().GetShotListData(0);
-                if (lpShotData == 0)
-                    lpShotData = Attrib::DefaultDataArea(0x18u);
+                const void* lpShotData = lrSharedInfo.mpDirectorResourceManager->GetBurnoutLicense().GetShotListData(0);
 
-                Camera::BehaviourIceAnim::ShotReference* lpMovieBlock =
+                mPostEventCam.Get()->ChangeMovie(
                     reinterpret_cast<Camera::BehaviourIceAnim::ShotReference*>(
-                        const_cast<void*>(lpShotData));
-
-                mPostEventCam.Get()->ChangeMovie(lpMovieBlock, lrResourceManager);
+                        const_cast<void*>(lpShotData != 0 ? lpShotData : Attrib::DefaultDataArea(0x18u))),
+                    *lrSharedInfo.mpDirectorResourceManager);
             }
 
             // Once the event leaves the POST_EVENT phase, hand control back to roaming.
-            if (lrGameState.GetCurrentEventState() != GameState::E_EVENT_STATE_POST_EVENT)
+            if (lrSharedInfo.mpGameState->mEventState.GetCurrent() != GameState::E_EVENT_STATE_POST_EVENT)
             {
-                if (mbPlayedFlash)
+                if (!mbPlayedFlash)
+                {
+                    // First time: play the one-shot "Car_Reset" flash, force the gameplay
+                    // camera to finish, and latch the flash gate.
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
+                                                  "Car_Reset", 1.0f);
+                    lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+                    mbPlayedFlash = true;   // +0x184 = 1
+                }
+                else
                 {
                     // Already flashed: force the gameplay camera to finish and hand back.
                     lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
                     ArbUtils::ChangeToState<EState>(
                         this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                         meState, E_STATE_CHANGING_TO_ROAMING);
-                }
-                else
-                {
-                    // First time: play the one-shot "Car_Reset" flash, force the gameplay
-                    // camera to finish, and latch the flash gate.
-                    Camera::EnsureEffectIsPlaying(lrCamera, *lrSharedInfo.mpEffectInterface,
-                                                  "Car_Reset", 1.0f);
-                    lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
-                    mbPlayedFlash = true;   // +0x184 = 1
                 }
             }
             break;
@@ -340,8 +331,8 @@ namespace BrnDirector
         case E_STATE_CHANGING_TO_ROAMING:
             // Drive the state camera from the behaviour one last frame, then hand control back
             // to roaming.
-            lrCamera = mPostEventCam.GetCamera();
-            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+            GetNonConstCamera() = mPostEventCam.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
             ArbUtils::ChangeToState<EState>(
                 this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                 meState, E_STATE_CHANGING_TO_ROAMING);

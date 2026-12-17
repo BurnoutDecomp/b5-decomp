@@ -119,60 +119,60 @@ const char* MomentTumbling::GetName() const
 // The TRUCKING_SIDE arm is the only one with state: it alternates left / right block
 // across allocations and latches which side this crash settled on, so a crash that
 // re-allocates the rig keeps the side it started with rather than flip-flopping.
-//   - already latched left            -> the left block, no state change
-//   - already latched right           -> the right block, no state change
-//   - neither latched: mbTryLeft picks the block, that side's latch goes up, and
+//   - neither side latched: mbTryLeft picks the block, that side's latch goes up, and
 //     mbTryLeft flips so the NEXT crash starts on the other side
-// The alternation is deliberately not collapsed into the two latch tests: the console
-// re-reads mbUseLeftForThisCrash inside the right-latched arm, and the flip is a
-// separate statement that runs on the un-latched path only.
+//   - a side already latched: the left block when mbUseLeftForThisCrash is set, else the right block
+//     (ARTIST 0x8220A1C8..0x8220A1EC re-tests mbUseLeftForThisCrash), no state change
 void MomentTumbling::SetGyroCamParameters(const MomentSharedInfo& lrSharedInfo)
 {
-    const NamedParameters& lrNamed = *lrSharedInfo.mpNamedBehaviourParams;
-
+    // No reference local (DWARF lists only lSharedInfo): ARTIST reloads the shared record's named-parameter
+    // pointer (+0x530) inside every arm (0x8220A168, 0x8220A1D0, 0x8220A1EC, 0x8220A208 ..).
     switch (mpParameters->meSubType)
     {
     case Parameters::E_SUBTYPE_TRUCKING_SIDE:
-        if (!mbUseLeftForThisCrash)
+        if (!mbUseLeftForThisCrash && !mbUseRightForThisCrash)
         {
-            if (mbUseRightForThisCrash)
+            if (mbTryLeft)
             {
                 mGyroCam.Get()->SetParameters(
-                    &lrNamed.mGyroCamDefaultSideTruckingRightParams);
-                return;
-            }
-            if (!mbTryLeft)
-            {
-                mGyroCam.Get()->SetParameters(
-                    &lrNamed.mGyroCamDefaultSideTruckingRightParams);
-                mbUseRightForThisCrash = true;
+                    &lrSharedInfo.mpNamedBehaviourParams->mGyroCamDefaultSideTruckingLeftParams);
+                mbUseLeftForThisCrash = true;
             }
             else
             {
                 mGyroCam.Get()->SetParameters(
-                    &lrNamed.mGyroCamDefaultSideTruckingLeftParams);
-                mbUseLeftForThisCrash = true;
+                    &lrSharedInfo.mpNamedBehaviourParams->mGyroCamDefaultSideTruckingRightParams);
+                mbUseRightForThisCrash = true;
             }
             mbTryLeft = !mbTryLeft;
             return;
         }
-        mGyroCam.Get()->SetParameters(&lrNamed.mGyroCamDefaultSideTruckingLeftParams);
+        if (mbUseLeftForThisCrash)
+        {
+            mGyroCam.Get()->SetParameters(
+                &lrSharedInfo.mpNamedBehaviourParams->mGyroCamDefaultSideTruckingLeftParams);
+        }
+        else
+        {
+            mGyroCam.Get()->SetParameters(
+                &lrSharedInfo.mpNamedBehaviourParams->mGyroCamDefaultSideTruckingRightParams);
+        }
         return;
 
     case Parameters::E_SUBTYPE_TRUCKING_FRONT:
-        mGyroCam.Get()->SetParameters(&lrNamed.mGyroCamTruckFront);
+        mGyroCam.Get()->SetParameters(&lrSharedInfo.mpNamedBehaviourParams->mGyroCamTruckFront);
         return;
 
     case Parameters::E_SUBTYPE_FOLLOW:
-        mGyroCam.Get()->SetParameters(&lrNamed.mGyroCamFollow);
+        mGyroCam.Get()->SetParameters(&lrSharedInfo.mpNamedBehaviourParams->mGyroCamFollow);
         return;
 
     case Parameters::E_SUBTYPE_LEAD:
-        mGyroCam.Get()->SetParameters(&lrNamed.mGyroCamDefaultParams);
+        mGyroCam.Get()->SetParameters(&lrSharedInfo.mpNamedBehaviourParams->mGyroCamDefaultParams);
         return;
 
     case Parameters::E_SUBTYPE_SIDE:
-        mGyroCam.Get()->SetParameters(&lrNamed.mGyroCamLeft);
+        mGyroCam.Get()->SetParameters(&lrSharedInfo.mpNamedBehaviourParams->mGyroCamLeft);
         return;
 
     default:

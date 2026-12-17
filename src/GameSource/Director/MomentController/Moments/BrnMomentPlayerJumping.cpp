@@ -165,8 +165,9 @@ bool BehaviourCollection<TBehaviour, TParameters, N>::CanSwitchToMeNow()
 //   the four collections' Constructs with no arbitrator-state owner and this moment as owner (rig-6, bystander,
 //   rig-4, ice); the interpolate handle's five words zeroed (+0x37C..+0x38C); the interpolate parameters' inlined
 //   Construct {8, no name, slerp, sinusoidal} with the method overwritten to rotate-about-player-car (`stw 1,
-//   0x374`); the cooldown seed (+0x394), meType -1 (+0x39C), mbPrepared 0 (+0x398), mpParameters 0 (+0x180); and
-//   LAST the mapping override (`stw 3, 0x378`, exponential-out-x-cubed).
+//   0x374`); the mapping override (`stw 3, 0x378`, exponential-out-x-cubed; the scheduler sinks it behind the
+//   remaining stores, 0x8225F2F0); the cooldown seed (+0x394), meType -1 (+0x39C), mbPrepared 0 (+0x398),
+//   mpParameters 0 (+0x180).
 // ============================================================================
 void MomentPlayerJumping::Construct()
 {
@@ -177,14 +178,14 @@ void MomentPlayerJumping::Construct()
     mIceCollection.Construct(0, this);
     mInterpolater.Construct();
     mInterpolaterParams.Construct();
+    mInterpolaterParams.meInterpolationMethod =
+        Camera::BehaviourInterpolate::E_METHOD_ROTATE_ABOUT_PLAYER_CAR;
     mInterpolaterParams.meInterpolationMapping =
         Camera::BehaviourInterpolate::E_MAPPING_EXPONENTIAL_OUT_X_CUBED;
     mfCooldownTimer = KF_COOLDOWN_TIME;
     meType          = E_INVALID_TYPE;
     mbPrepared      = false;
     mpParameters    = 0;
-    mInterpolaterParams.meInterpolationMethod =
-        Camera::BehaviourInterpolate::E_METHOD_ROTATE_ABOUT_PLAYER_CAR;
 }
 
 // ============================================================================

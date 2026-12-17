@@ -166,78 +166,61 @@ namespace BrnDirector
 
         case E_STATE_ACTIVE:
         {
-            Camera::Camera& lrCamera = GetNonConstCamera();
-
             // Drive the state camera from the behaviour's produced camera and mark it dirty.
-            lrCamera = mIceCam.Get()->GetProducedCamera();
-            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
-
-            GameState& lrGameState = *lrSharedInfo.mpGameState;
+            GetNonConstCamera() = mIceCam.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             // While the game is cycling rivals this frame, advance to the next rival's take.
-            if (lrGameState.IsNewRankUpRivalThisFrame())   // byte +0x1D6
+            if (lrSharedInfo.mpGameState->IsNewRankUpRivalThisFrame())   // byte +0x1D6
             {
                 ++miRival;   // +0x194
 
-                Camera::BehaviourIceAnim* lpBehaviour = mIceCam.Get();
-
                 // Re-anchor the take to this rival's car (GameState rival race-car index).
-                lpBehaviour->SetPrimaryVehicleRefToRaceCar(
-                    lrGameState.GetRankUpRivalRaceCarIndex());   // word +0x1D8
+                mIceCam.Get()->SetPrimaryVehicleRefToRaceCar(
+                    lrSharedInfo.mpGameState->GetRankUpRivalRaceCarIndex());   // word +0x1D8
 
                 // Swap the take to this rival's shot (index = rival % shot count).
                 const Attrib::Gen::shotgroup& lrRankUpShots =
                     lrSharedInfo.mpDirectorResourceManager->GetRankUp();
-                const u32 luShotCount = lrRankUpShots.Num_ShotList();   // trap-checked divide
-                const s32 liShotIndex = static_cast<s32>(static_cast<u32>(miRival) % luShotCount);
+                // trap-checked divide
+                const void* lpShotData = lrRankUpShots.GetShotListData(
+                    static_cast<s32>(static_cast<u32>(miRival) % lrRankUpShots.Num_ShotList()));
 
-                const void* lpShotData = lrRankUpShots.GetShotListData(liShotIndex);
-                if (!lpShotData)
-                    lpShotData = Attrib::DefaultDataArea(0x18u);
-
-                lpBehaviour->ChangeMovie(
+                mIceCam.Get()->ChangeMovie(
                     static_cast<Camera::BehaviourIceAnim::ShotReference*>(
-                        const_cast<void*>(lpShotData)),
+                        const_cast<void*>(lpShotData != 0 ? lpShotData : Attrib::DefaultDataArea(0x18u))),
                     *lrSharedInfo.mpDirectorResourceManager);
 
                 // Rewind the freshly-swapped take to its start.
-                lpBehaviour->SetControllerParametricTime0To1(0.0f);
+                mIceCam.Get()->SetControllerParametricTime0To1(0.0f);
             }
 
             // Once the rank-up is no longer actively driving (the "rank-up intro running" gate
             // is clear), check whether the take has finished and either request the end-of-take
             // "Checkpoint" effect or hand control back to roaming.
-            if (!lrGameState.IsRankUpIntroRunning())   // byte +0x1D4
+            if (!lrSharedInfo.mpGameState->IsRankUpIntroRunning())   // byte +0x1D4
             {
                 if (mIceCam.Get()->HasFinishedOrFailed())
                 {
                     // Is the "Checkpoint" effect already the live camera effect?
-                    const EffectInterface& lrEffects = *lrSharedInfo.mpEffectInterface;
-                    bool lbCheckpointAlreadyLive = false;
-                    if (lrEffects.HasCurrentEffectName())   // byte +0xD37
-                    {
-                        lbCheckpointAlreadyLive =
-                            std::strcmp(lrEffects.GetCurrentEffectName(), KPC_CHECKPOINT_HOOK) == 0;
-                    }
-
-                    if (!lbCheckpointAlreadyLive)
-                    {
-                        // Not playing "Checkpoint" yet: request the end-of-take hook on our camera.
-                        lrCamera.GetEffects().SetStartHookNameString(KPC_CHECKPOINT_HOOK, KF_CHECKPOINT_BLEND);
-                    }
-                    else
+                    if (lrSharedInfo.mpEffectInterface->HasCurrentEffectName() &&   // byte +0xD37
+                        std::strcmp(lrSharedInfo.mpEffectInterface->GetCurrentEffectName(), KPC_CHECKPOINT_HOOK) == 0)
                     {
                         // "Checkpoint" is live: hand the frame back to the roaming state.
-                        ArbitratorStateContainer& lrContainer = *lrSharedInfo.mpStateContainer;
-                        if (lrContainer.mArbStateRoaming.Prepare(lrSharedInfo))
+                        if (lrSharedInfo.mpStateContainer->mArbStateRoaming.Prepare(lrSharedInfo))
                         {
-                            lrContainer.ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
+                            lrSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                             Release(lrSharedInfo);   // this->Release (vtable slot 3)
                         }
                         else
                         {
                             meState = E_STATE_CHANGING_TO_ROAMING;   // +0x198 = 3
                         }
+                    }
+                    else
+                    {
+                        // Not playing "Checkpoint" yet: request the end-of-take hook on our camera.
+                        GetNonConstCamera().GetEffects().SetStartHookNameString(KPC_CHECKPOINT_HOOK, KF_CHECKPOINT_BLEND);
                     }
                 }
             }
@@ -246,11 +229,9 @@ namespace BrnDirector
 
         case E_STATE_CHANGING_TO_ROAMING:
         {
-            Camera::Camera& lrCamera = GetNonConstCamera();
-
             // Keep driving the state camera from the behaviour while the hand-off completes.
-            lrCamera = mIceCam.Get()->GetProducedCamera();
-            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+            GetNonConstCamera() = mIceCam.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             ArbitratorStateContainer& lrContainer = *lrSharedInfo.mpStateContainer;
             if (lrContainer.mArbStateRoaming.Prepare(lrSharedInfo))
