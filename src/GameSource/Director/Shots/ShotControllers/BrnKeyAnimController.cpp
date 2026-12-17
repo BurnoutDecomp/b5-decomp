@@ -46,9 +46,6 @@
 namespace BrnDirector
 {
 
-// [DIAG BRN_ICE_TRACE] BRING-UP SCAFFOLDING, NOT CONSOLE CODE. Remove with the bring-up path.
-bool KeyAnimController::sbIceTrace = false;
-
 // ----------------------------------------------------------------------------
 // File-scope constants.
 // ----------------------------------------------------------------------------
@@ -174,10 +171,8 @@ void KeyAnimController::Update(const ShotContext& lrContext, Camera::Camera* lpC
     {
         // The take plays on GAME time (the slow-mo-scaled flavour): the console reads
         // mafTimestep[2] off the context's Timestep, which is E_GAME.
-        const f32 lfTimeStep = lrContext.mpTimestep->Get(Timestep::E_GAME);
-
-        mfPlaybackTimer = mbReversed ? (mfPlaybackTimer - lfTimeStep)
-                                     : (lfTimeStep + mfPlaybackTimer);
+        mfPlaybackTimer = mbReversed ? (mfPlaybackTimer - lrContext.mpTimestep->Get(Timestep::E_GAME))
+                                     : (lrContext.mpTimestep->Get(Timestep::E_GAME) + mfPlaybackTimer);
 
         if (mbIsLooping)
         {
@@ -202,42 +197,10 @@ void KeyAnimController::Update(const ShotContext& lrContext, Camera::Camera* lpC
     // Not the fsel Min: 0x8223D190 `fcmpu played, 1.0` (flt_82001C98) ; 0x8223D194 `bge` keeps the
     // 1.0, so only an ordered played < 1 passes through -- a NaN fraction (0 / 0 on a zero-length
     // take) seeks to 1.0.
-    const f32 lfPlayed    = mfPlaybackTimer / GetLength();
-    const f32 lfParameter = (lfPlayed < 1.0f) ? lfPlayed : 1.0f;
+    f32 lfParameter = mfPlaybackTimer / GetLength();
+    if (!(lfParameter < 1.0f))
+        lfParameter = 1.0f;
     mPlaybackTake.SetParameter(lfParameter, false, false);
-
-    // [DIAG BRN_ICE_TRACE] BRING-UP SCAFFOLDING, NOT CONSOLE CODE. One line per sampled frame
-    // per take, keyed by the take LENGTH (the three game-intro movies are 40.02 / 6.38 / 1.36 s,
-    // so the length identifies which behaviour is speaking). The whole point is the pair
-    // (dtGame, timer): if the GAME timestep is zero the take can never advance and every
-    // element stays at whatever the seek in Prepare left it, which looks exactly like "the take
-    // evaluates to nothing".
-    {
-        // ⚠️ THE SAMPLE WINDOW IS A BURST, NOT A STRIDE. This counter counts CALLS, and there
-        // are N live ICE behaviours per frame, so `% 60` samples call 0, 60, 120 ... -- with
-        // N == 2 or 3 that is ALWAYS THE SAME BEHAVIOUR and the other takes are invisible.
-        // (That aliasing cost this wave a whole build/boot cycle: the 40 s game-intro take
-        // looked as if it never ran.) A short burst catches every live behaviour in one frame.
-        static s32 siTraceFrame = 0;
-        if (sbIceTrace && CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[ice] f" << siTraceFrame
-                << " len " << GetLength()
-                << " dtGame " << lrContext.mpTimestep->Get(Timestep::E_GAME)
-                << " timer " << mfPlaybackTimer
-                << " param " << lfParameter
-                << " asmIntervals " << static_cast<s32>(mPlaybackTake.GetNumIntervals(10))
-                << " ch0Intervals " << static_cast<s32>(mPlaybackTake.GetNumIntervals(0))
-                << " ch0Keys " << static_cast<s32>(mPlaybackTake.GetNumKeys(0))
-                // elements 47 CONTAINS_SUBTAKE / 46 TAKE_NUMBER -- the assembly track's own
-                // sub-take gate and guid (see ICEData.cpp's public SetParameter).
-                << " hasSub " << mPlaybackTake.GetValueInt(47)
-                << " subGuid " << mPlaybackTake.GetValueInt(46)
-                << " subParam " << mPlaybackTake.GetSubParameter() << "\n";
-        }
-        ++siTraceFrame;
-    }
 
     // Evaluate the whole camera out of the take.
     UpdateCameraFromICE(mPlaybackTake, *lrContext.mpCameraSpaceHandler, lpCamera);
@@ -247,10 +210,12 @@ void KeyAnimController::Update(const ShotContext& lrContext, Camera::Camera* lpC
     mEyeSpace  = static_cast<ICE::eICESpace>(mPlaybackTake.GetValueInt(E_ICE_SPACE_EYE));
     mLookSpace = static_cast<ICE::eICESpace>(mPlaybackTake.GetValueInt(E_ICE_SPACE_LOOK));
 
-    mLookPos.mV.v[0] = mPlaybackTake.GetValueFloat(E_ICE_LOOK_X);
-    mLookPos.mV.v[1] = mPlaybackTake.GetValueFloat(E_ICE_LOOK_Y);
-    mLookPos.mV.v[2] = mPlaybackTake.GetValueFloat(E_ICE_LOOK_Z);
-    mLookPos.mV.v[3] = 0.0f;
+    // ARTIST 0x8223D1D4..0x8223D228: the Vector3 constructor's arguments are evaluated last to
+    // first (elements 5, 4, 3), then one vector store into mLookPos (+0x10) with w = 0 (the
+    // stw of r10 = 0 at 0x8223D21C), as in Prepare.
+    mLookPos = rw::math::vpu::Vector3(mPlaybackTake.GetValueFloat(E_ICE_LOOK_X),
+                                      mPlaybackTake.GetValueFloat(E_ICE_LOOK_Y),
+                                      mPlaybackTake.GetValueFloat(E_ICE_LOOK_Z));
 }
 
 // ============================================================================
@@ -344,8 +309,6 @@ void KeyAnimController::UpdateTransformationMatrix(const ICE::ICETake& lrTake,
     const rw::math::vpu::Vector3 lWorldLookPosition =
         lrSpaces.TransformToWorld(lLookPosition, leLookSpace);
 
-   // [DIAG] NOT X360
-
     // A shot authored against the SCENE space is a world-anchored shot.
     lpCamera->GetState().SetFlag(Camera::CameraState::E_FLAG_DONT_UPDATE_SCENESPACE,
                                  leEyeSpace == ICE::eICE_SCENE_SPACE
@@ -380,26 +343,6 @@ void KeyAnimController::UpdateTransformationMatrix(const ICE::ICETake& lrTake,
     // The take's look point IS the camera's subject.
     lpCamera->mbHasSubject = true;
     lpCamera->mSubject = lWorldLookPosition;
-
-    // [DIAG BRN_ICE_TRACE] BRING-UP SCAFFOLDING, NOT CONSOLE CODE. What the authored take
-    // actually asks for, and what the reference-space projection makes of it. This is the
-    // measurement that separates "the take evaluates to nothing" from "the space it is
-    // authored against projects to nothing". Off unless the env var is set; remove with the
-    // bring-up path.
-    if (KeyAnimController::sbIceTrace && CgsDev::Log::gpDebugPrint != 0)
-    {
-        *CgsDev::Log::gpDebugPrint
-            << "  eyeSpace " << static_cast<s32>(leEyeSpace)
-            << " lookSpace " << static_cast<s32>(leLookSpace)
-            << " rawEye (" << lEyePosition.mV.v[0] << ", " << lEyePosition.mV.v[1]
-            << ", " << lEyePosition.mV.v[2] << ")"
-            << " -> world (" << lWorldEyePosition.mV.v[0] << ", " << lWorldEyePosition.mV.v[1]
-            << ", " << lWorldEyePosition.mV.v[2] << ")"
-            << " rawLook (" << lLookPosition.mV.v[0] << ", " << lLookPosition.mV.v[1]
-            << ", " << lLookPosition.mV.v[2] << ")"
-            << " -> world (" << lWorldLookPosition.mV.v[0] << ", " << lWorldLookPosition.mV.v[1]
-            << ", " << lWorldLookPosition.mV.v[2] << ")\n";
-    }
 }
 
 // ============================================================================
