@@ -34,17 +34,10 @@ namespace Props
     CgsResource::ResourceDescriptor
     PropInstanceDataResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const PropZoneData* lpZone = static_cast<const PropZoneData*>(lpResource);
-        const u32 luSize = lpZone->muSizeInBytes + static_cast<u32>(sizeof(PropZoneData));
+        const PropZoneData* lpPropZoneData = static_cast<const PropZoneData*>(lpResource);
+        const u32 luSizeInBytes = lpPropZoneData->muSizeInBytes;
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;   // entry0 size
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;      // entry0 align
-        for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-        {
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-        }
+        CgsResource::ResourceDescriptor lDescriptor(luSizeInBytes + static_cast<u32>(sizeof(PropZoneData)), 16u);   // entry0 {size, 16}; entry1..4 {0,1}
         return lDescriptor;
     }
 

@@ -46,17 +46,9 @@ namespace BrnParticle
     ParticleDescriptionCollectionResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
         const u32* lpSrc  = reinterpret_cast<const u32*>(lpResource);
-        u32        luCount = lpSrc[1];
-        u32        luTableBytes = ((4u * luCount + 15u) & 0xFFFFFFF0u) + 16u;
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luTableBytes;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;
-        for (uint32_t luIndex = 1; luIndex < 5; ++luIndex)
-        {
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_size      = 0u;
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1u;
-        }
+        CgsResource::ResourceDescriptor lDescriptor(
+            rw::BaseResourceDescriptor::SizeAlign(4u * lpSrc[1], 16u) + 16u, 16u);
         return lDescriptor;
     }
 

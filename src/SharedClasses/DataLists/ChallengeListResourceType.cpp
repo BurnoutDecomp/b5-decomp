@@ -38,9 +38,7 @@ namespace BrnResource
         const ChallengeListResource* lpListResource = static_cast<const ChallengeListResource*>(lpResource);
         const u32 luSize = KU_CHALLENGE_LIST_ENTRY_SIZE * lpListResource->muNumChallenges + KU_CHALLENGE_LIST_HEADER_SIZE;
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.GetBaseResourceDescriptor(0) = rw::BaseResourceDescriptor(luSize, 16); // ARTIST 0x8267BD0C.
-        return lDescriptor;
+        return CgsResource::ResourceDescriptor(luSize, 16); // ARTIST 0x8267BD0C.
     }
 
     // ARTIST FixDown 0x8267DDE8 and FixUp 0x8267DE80 store a 32-bit offset

@@ -601,6 +601,8 @@ void SceneManagerModule::UpdateContactGeneration(CgsModule::IOBufferStack* lpInp
                                                  const SceneManagerIO::InputBuffer_Update*  lpSceneInputBuffer,
                                                  SceneManagerIO::OutputBuffer*  lpSceneOutputBuffer)
 {
+    // DWARF CgsSceneManagerModule.cpp:466 _liPerf (the outer helper); ARTIST re-reads each inner region's monitor index at its stop
+    // (e.g. 0x828D5DD0, 0x828D5E0C), so the inner regions are explicit Start/Stop pairs, not cached scopes.
     ScopedPerfMon lUpdate(siContactGen_UpdatePerfMon);
 
     CGS_ASSERT_AT(lpInputBufferStack != NULL,  "lpInputBufferStack != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 468);
@@ -616,74 +618,97 @@ void SceneManagerModule::UpdateContactGeneration(CgsModule::IOBufferStack* lpInp
     OverlapCullingIO::OutputBuffer*    lpCullOutput  = 0;
     OverlapGenerationIO::OutputBuffer* lpGenOutput   = 0;
     {
-        ScopedPerfMon lIoBuffers(siContactGen_IOBuffersPerfMon);
+        if (siContactGen_IOBuffersPerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(siContactGen_IOBuffersPerfMon);
         lpInStack->CreateIOBuffer(&lpCullInput,  "OverlapCulling");
         lpOutStack->CreateIOBuffer(&lpCullOutput, "OverlapCulling");
         lpOutStack->CreateIOBuffer(&lpGenOutput,  "OverlapGeneration");
+        if (siContactGen_IOBuffersPerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(siContactGen_IOBuffersPerfMon);
     }
 
     // --- generate overlap pairs ---
     {
-        ScopedPerfMon lGenerate(siContactGen_GenerateOverlapsPerfMon);
+        if (siContactGen_GenerateOverlapsPerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(siContactGen_GenerateOverlapsPerfMon);
         mOverlapGenerator.GenerateOverlaps(lpGenOutput, &mEntityManager);
+        if (siContactGen_GenerateOverlapsPerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(siContactGen_GenerateOverlapsPerfMon);
     }
 
     // --- bridge generation -> culling input ---
     {
-        ScopedPerfMon lBridges(siContactGen_BridgesPerfMon);
+        if (siContactGen_BridgesPerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(siContactGen_BridgesPerfMon);
         // ⭐ CASTS RETIRED 2026-08-19 (wave Q5 / E1a, following cluster F1's header retype of
         // the three BridgeOverlap* declarations): the parameters are now the console's real
         // buffer types, so the pointers go through unmodified. The three reinterpret_casts
         // that stood here were the price of the old `(OutputBuffer*, OutputBuffer*)` fitting.
-        // The console's 2-buffer lock helper pair around the bridge (sub_823B6FE0 @0x828D5E3C:
-        // LockForWrite(cullIn) + LockForRead(genOut); sub_823B7060 @0x828D5E58 unlocks in
-        // reverse). Every accessor the bridge calls carries the console's own lock tripwire
+        // The console's 2-buffer lock helper pair around the bridge (CgsModule::LockBuffersForIO 823B6FE0 called at 0x828D5E3C:
+        // LockForWrite(cullIn) + LockForRead(genOut); UnlockBuffersForIO 823B7060 at 0x828D5E58 unlocks in
+        // reverse; DWARF calls both). Every accessor the bridge calls carries the console's own lock tripwire
         // ('Not locked for reading/writing'), so these brackets are load-bearing, not tidy.
         // (wave Q5 round-3 integration, 2026-08-19; registers resolved in f1.owner.md section 8)
-        lpCullInput->LockForWrite();
-        lpGenOutput->LockForRead();
+        CgsModule::LockBuffersForIO(lpCullInput, lpGenOutput);
         BridgeOverlapGenerationToOverlapCulling(lpCullInput, lpGenOutput);
-        lpGenOutput->UnlockForRead();
-        lpCullInput->UnlockForWrite();
+        CgsModule::UnlockBuffersForIO(lpCullInput, lpGenOutput);
+        if (siContactGen_BridgesPerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(siContactGen_BridgesPerfMon);
     }
 
     // --- the query accumulator the culler writes alongside its output ---
     ContactGenerator::QueryAccumulator* lpQueryAccumulator = 0;
     {
-        ScopedPerfMon lIoBuffers(siContactGen_IOBuffersPerfMon);
+        if (siContactGen_IOBuffersPerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(siContactGen_IOBuffersPerfMon);
         lpInStack->CreateIOBuffer(&lpQueryAccumulator, "QueryAccumulator");
+        if (siContactGen_IOBuffersPerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(siContactGen_IOBuffersPerfMon);
     }
 
     // --- cull the overlaps ---
     {
-        ScopedPerfMon lCull(siContactGen_CullOverlapsPerfMon);
+        if (siContactGen_CullOverlapsPerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(siContactGen_CullOverlapsPerfMon);
         mOverlapCuller.CullOverlaps(lpCullInput, lpCullOutput);
+        if (siContactGen_CullOverlapsPerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(siContactGen_CullOverlapsPerfMon);
     }
 
     // --- bridge culler + generation results to the scene output buffer ---
     {
-        ScopedPerfMon lBridges(siContactGen_BridgesPerfMon);
+        if (siContactGen_BridgesPerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(siContactGen_BridgesPerfMon);
         // The console's 3-buffer lock helper pair (sub_823B70E0 @0x828D5F20: LockForWrite(sceneOut)
         // + LockForRead(cullOut) + LockForRead(genOut); sub_823B7190 @0x828D5FB0 unlocks in
         // reverse). Between them the console also prints the debug-only 'Contact count from
         // culler: N' line (0x828D5F48, gated on byte_83085B30 && gxMessageFilterFlags&1).
-        lpSceneOutputBuffer->LockForWrite();
-        lpCullOutput->LockForRead();
-        lpGenOutput->LockForRead();
+        CgsModule::LockBuffersForIO(lpSceneOutputBuffer, lpCullOutput, lpGenOutput);
+        // ARTIST 0x828D5F24..0x828D5F80: byte 0x83085B30 (DWARF CgsSceneManagerModule.cpp:528 _lbPrintContactCount, a function static,
+        // zero in the image) gating the debug print of the culler contact count (string 0x820F6E78, newline 0x82001CC4).
+        static bool _lbPrintContactCount = false;
+        if (_lbPrintContactCount)
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "Contact count from culler: " << lpCullOutput->GetContactQueue()->GetLength() << "\n";
+        }
         BridgeOverlapCullerToOutputBuffer(lpSceneOutputBuffer, lpCullOutput);
         BridgeOverlapGenerationToOutputBuffer(lpSceneOutputBuffer, lpGenOutput);
-        lpGenOutput->UnlockForRead();
-        lpCullOutput->UnlockForRead();
-        lpSceneOutputBuffer->UnlockForWrite();
+        CgsModule::UnlockBuffersForIO(lpSceneOutputBuffer, lpCullOutput, lpGenOutput);
+        if (siContactGen_BridgesPerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(siContactGen_BridgesPerfMon);
     }
 
     // --- tear down the pipeline IO buffers (reverse order) ---
     {
-        ScopedPerfMon lIoBuffers(siContactGen_IOBuffersPerfMon);
+        if (siContactGen_IOBuffersPerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(siContactGen_IOBuffersPerfMon);
         lpInStack->DestroyIOBuffer(&lpQueryAccumulator);
         lpInStack->DestroyIOBuffer(&lpCullInput);
         lpOutStack->DestroyIOBuffer(&lpGenOutput);
         lpOutStack->DestroyIOBuffer(&lpCullOutput);
+        if (siContactGen_IOBuffersPerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(siContactGen_IOBuffersPerfMon);
     }
 
     (void)lpSceneInputBuffer;

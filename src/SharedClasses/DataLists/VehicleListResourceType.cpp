@@ -75,12 +75,10 @@ namespace BrnResource
 
     void VehicleListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        VehicleListResource* lpVehicleList = static_cast<VehicleListResource*>(lpResource);
-        lpVehicleList->muEntriesOffset += CgsResource::GetLoadBase(lrResource);
+        VehicleListResource* lpListResource = static_cast<VehicleListResource*>(lpResource);
+        lpListResource->muEntriesOffset += CgsResource::GetLoadBase(lrResource);
 
-        VehicleListEntry* lpEntries =
-            PointerFromU32<VehicleListEntry>(lpVehicleList->muEntriesOffset);
-        for (u32 luVehicle = 0; luVehicle < lpVehicleList->GetNumVehicles(); ++luVehicle)
-            lpEntries[luVehicle].FixUp();
+        for (u32 liIndex = 0; liIndex < lpListResource->GetNumVehicles(); ++liIndex)
+            PointerFromU32<VehicleListEntry>(lpListResource->muEntriesOffset)[liIndex].FixUp();
     }
 }

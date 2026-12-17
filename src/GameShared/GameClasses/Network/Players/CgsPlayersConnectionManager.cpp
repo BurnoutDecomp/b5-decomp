@@ -73,6 +73,10 @@ EConnectionStatus PlayersConnectionManager::GetConnectionStatus(NetworkPlayerID 
 bool PlayersConnectionManager::HavePlayersFailedToConnect(NetworkPlayerID lPlayerID1,
                                                           NetworkPlayerID lPlayerID2) const
 {
+    // DWARF (CgsPlayersConnectionManager.cpp:730) declares one function-scope `i` that all four
+    // searches share; the found entry is re-read through it after each loop.
+    s32 i;
+
     CGS_ASSERT_AT(lPlayerID1 != K_INVALID_PLAYER_ID,
         "lPlayerID1 != K_INVALID_PLAYER_ID",
         CGS_ARTIST_FILE, 732 /* ARTIST 0x82884B4C */);
@@ -86,12 +90,11 @@ bool PlayersConnectionManager::HavePlayersFailedToConnect(NetworkPlayerID lPlaye
     // Player 1's view of player 2.
     if (lPlayerID1 == lLocalPlayerID)
     {
-        for (s32 liIndex = 0; liIndex < KI_MAX_CONNECTION_ENTRIES; ++liIndex)
+        for (i = 0; i < KI_MAX_CONNECTION_ENTRIES; ++i)
         {
-            const PlayerConnectionData& lData = maConnectionDataEntry[liIndex].mPlayerConnectionData;
-            if (lData.mPlayerID == lPlayerID2)
+            if (maConnectionDataEntry[i].mPlayerConnectionData.mPlayerID == lPlayerID2)
             {
-                if (lData.meConnectionStatus == E_CONNECTION_FAILURE)
+                if (maConnectionDataEntry[i].mPlayerConnectionData.meConnectionStatus == E_CONNECTION_FAILURE)
                 {
                     return true;
                 }
@@ -105,12 +108,11 @@ bool PlayersConnectionManager::HavePlayersFailedToConnect(NetworkPlayerID lPlaye
         CGS_ASSERT_AT(lpPlayer1Entry,
             "lpPlayer1Entry",
             CGS_ARTIST_FILE, 758 /* ARTIST 0x82884C0C */);
-        for (s32 liIndex = 0; liIndex < KI_CONNECTION_STATUS_PLAYER_COUNT; ++liIndex)
+        for (i = 0; i < KI_CONNECTION_STATUS_PLAYER_COUNT; ++i)
         {
-            const PlayerConnectionData& lData = lpPlayer1Entry->maLastFinaliseStateRecvd[liIndex];
-            if (lData.mPlayerID == lPlayerID2)
+            if (lpPlayer1Entry->maLastFinaliseStateRecvd[i].mPlayerID == lPlayerID2)
             {
-                if (lData.meConnectionStatus == E_CONNECTION_FAILURE)
+                if (lpPlayer1Entry->maLastFinaliseStateRecvd[i].meConnectionStatus == E_CONNECTION_FAILURE)
                 {
                     return true;
                 }
@@ -122,27 +124,34 @@ bool PlayersConnectionManager::HavePlayersFailedToConnect(NetworkPlayerID lPlaye
     // Player 2's view of player 1.
     if (lPlayerID2 == lLocalPlayerID)
     {
-        for (s32 liIndex = 0; liIndex < KI_MAX_CONNECTION_ENTRIES; ++liIndex)
+        for (i = 0; i < KI_MAX_CONNECTION_ENTRIES; ++i)
         {
-            const PlayerConnectionData& lData = maConnectionDataEntry[liIndex].mPlayerConnectionData;
-            if (lData.mPlayerID == lPlayerID1)
+            if (maConnectionDataEntry[i].mPlayerConnectionData.mPlayerID == lPlayerID1)
             {
-                return lData.meConnectionStatus == E_CONNECTION_FAILURE;
+                if (maConnectionDataEntry[i].mPlayerConnectionData.meConnectionStatus == E_CONNECTION_FAILURE)
+                {
+                    return true;
+                }
+                break;
             }
         }
-        return false;
     }
-
-    const ConnectionDataEntry* lpPlayer2Entry = GetEntry(lPlayerID2);
-    CGS_ASSERT_AT(lpPlayer2Entry,
-        "lpPlayer2Entry",
-        CGS_ARTIST_FILE, 795 /* ARTIST 0x82884CD4 */);
-    for (s32 liIndex = 0; liIndex < KI_CONNECTION_STATUS_PLAYER_COUNT; ++liIndex)
+    else
     {
-        const PlayerConnectionData& lData = lpPlayer2Entry->maLastFinaliseStateRecvd[liIndex];
-        if (lData.mPlayerID == lPlayerID1)
+        const ConnectionDataEntry* lpPlayer2Entry = GetEntry(lPlayerID2);
+        CGS_ASSERT_AT(lpPlayer2Entry,
+            "lpPlayer2Entry",
+            CGS_ARTIST_FILE, 795 /* ARTIST 0x82884CD4 */);
+        for (i = 0; i < KI_CONNECTION_STATUS_PLAYER_COUNT; ++i)
         {
-            return lData.meConnectionStatus == E_CONNECTION_FAILURE;
+            if (lpPlayer2Entry->maLastFinaliseStateRecvd[i].mPlayerID == lPlayerID1)
+            {
+                if (lpPlayer2Entry->maLastFinaliseStateRecvd[i].meConnectionStatus == E_CONNECTION_FAILURE)
+                {
+                    return true;
+                }
+                break;
+            }
         }
     }
     return false;

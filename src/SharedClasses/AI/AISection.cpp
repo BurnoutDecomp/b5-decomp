@@ -40,9 +40,6 @@ namespace BrnAI
     // crash parity G07-D5.)
     static const f32 KF_INTERSECTION_EPSILON = 1.1920928955078125e-07f;
 
-    // GetMiddle averages the four corners: 1 / KI_AI_SECTION_EDGES.
-    static const f32 KF_CORNER_MEAN_SCALE = 0.25f;
-
     // DecFIGS AISectionsData.cpp:291/:340 declares the resource reference on FixUp
     // and the memory base on FixDown. ARTIST 0x8267D8C8 and 0x8267D978 guard
     // the portal and boundary arrays and always rebase the corner pointer.
@@ -104,11 +101,11 @@ namespace BrnAI
         const f32 lfSumZ = mpaCorners[0].y + mpaCorners[1].y
                          + mpaCorners[2].y + mpaCorners[3].y;
 
+        // The pooled literal 0.25f (ARTIST 0x82003F40) averages the four corners; w is left unwritten.
         Vector3 lMiddle;
-        lMiddle.mV.x = lfSumX * KF_CORNER_MEAN_SCALE;
-        lMiddle.mV.y = GetPortal(0)->GetPositionY();
-        lMiddle.mV.z = lfSumZ * KF_CORNER_MEAN_SCALE;
-        lMiddle.mV.w = 0.0f;
+        lMiddle.SetX(lfSumX * 0.25f);
+        lMiddle.SetZ(lfSumZ * 0.25f);
+        lMiddle.SetY(GetPortal(0)->GetPositionY());
         return lMiddle;
     }
 

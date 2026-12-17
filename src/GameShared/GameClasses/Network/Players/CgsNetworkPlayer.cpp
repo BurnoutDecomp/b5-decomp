@@ -284,11 +284,10 @@ void NetworkPlayer::UnRegisterMessageType(s32 leType)
             if (miNumberMessagesRegistered > 1)
             {
                 // Move the last live entry into the freed slot (send & recv), then clear the tail.
-                const s32 liLast = miNumberMessagesRegistered - 1;
-                maSendMessageData[i] = maSendMessageData[liLast];
-                maRecvMessageData[i] = maRecvMessageData[liLast];
-                maSendMessageData[liLast].Construct();
-                maRecvMessageData[liLast].Construct();
+                maSendMessageData[i] = maSendMessageData[miNumberMessagesRegistered - 1];
+                maRecvMessageData[i] = maRecvMessageData[miNumberMessagesRegistered - 1];
+                maSendMessageData[miNumberMessagesRegistered - 1].Construct();
+                maRecvMessageData[miNumberMessagesRegistered - 1].Construct();
             }
             else
             {

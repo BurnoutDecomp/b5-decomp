@@ -315,19 +315,16 @@ namespace CgsNetwork
             s32 liIndex = 0;
             if (lpClientList->iNumClients > 0)
             {
-                while (LobbyNameCmp(lpcName,
-                                    lpClientList->Clients[liIndex].UserInfo.strName) != 0)
+                for (; liIndex < lpClientList->iNumClients; ++liIndex)
                 {
-                    ++liIndex;
-                    if (liIndex >= lpClientList->iNumClients)
+                    if (LobbyNameCmp(lpcName,
+                                     lpClientList->Clients[liIndex].UserInfo.strName) == 0)
+                    {
+                        // 'skil' == 0x736B696C: post the record's id for this client.
+                        ConnApiControl(GetServerInterface()->GetConnAPIRef(), KI_CONN_CTRL_SKILL,
+                                       liIndex, liPlayerID, 0);
                         break;
-                }
-
-                if (liIndex < lpClientList->iNumClients)
-                {
-                    // 'skil' == 0x736B696C: post the record's id for this client.
-                    ConnApiControl(GetServerInterface()->GetConnAPIRef(), KI_CONN_CTRL_SKILL,
-                                   liIndex, liPlayerID, 0);
+                    }
                 }
             }
 

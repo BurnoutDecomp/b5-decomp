@@ -117,14 +117,16 @@ namespace CgsSceneManager
     {
         CGS_ASSERT_AT(luIntervalIndex < muNumIntervals, "luIntervalIndex < muNumIntervals", CGS_ARTIST_ASSERT_FILE, 242);
 
-        const u32 luLastInterval = muNumIntervals - 1;
-        if (luIntervalIndex != luLastInterval)
+        const u32 luIntervalToMove = muNumIntervals - 1;
+        if (luIntervalIndex != luIntervalToMove)
         {
-            Interval& lrMoved = mpaIntervals[luIntervalIndex];
-            lrMoved = mpaIntervals[luLastInterval];
+            // DWARF locals luIntervalToMove / luMinMaxIndex. ARTIST 0x828AB0DC..0x828AB104 derives the source as
+            // &mpaIntervals[muNumIntervals] - 1 (count * 24 + base, then -0x18) and 0x828AB120 re-reads the base and the moved
+            // slot for its flags and object index.
+            mpaIntervals[luIntervalIndex] = *(mpaIntervals + muNumIntervals - 1);
 
-            const u8 luMinMax = (lrMoved.mu16Flags == 1) ? KI_MAX_INDEX : KI_MIN_INDEX;
-            mpaObjectToIntervalMap[lrMoved.mu16ObjectIndex].SetIntervalIndex(luMinMax, luIntervalIndex);
+            const u8 luMinMaxIndex = (mpaIntervals[luIntervalIndex].mu16Flags == 1) ? KI_MAX_INDEX : KI_MIN_INDEX;
+            mpaObjectToIntervalMap[mpaIntervals[luIntervalIndex].mu16ObjectIndex].SetIntervalIndex(luMinMaxIndex, luIntervalIndex);
         }
         muNumIntervals = muNumIntervals - 1;
     }

@@ -35,21 +35,15 @@ StaticSoundMapResourceType::GetSerialisedResourceDescriptor(const void* lpResour
 {
     const StaticSoundMap* lpMap = static_cast<const StaticSoundMap*>(lpResource);
 
-    const u32 luGridCells  = static_cast<u32>(lpMap->miNumSubRegionsX)
-                           * static_cast<u32>(lpMap->miNumSubRegionsZ);
-    const u32 luSize       = static_cast<u32>(sizeof(StaticSoundMap))      // X360: 0x40
-                           + (static_cast<u32>(lpMap->miNumEntities) << 4) // 16-byte entities
-                           + (luGridCells << 2);                           // 4-byte grid cells
+    const s32 liNumEntities = lpMap->miNumEntities;
+    const s32 liNumSubRegionsX = lpMap->miNumSubRegionsX;
+    const s32 liNumSubRegionsZ = lpMap->miNumSubRegionsZ;
 
-    CgsResource::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;  // entry0 size
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 0x10u;   // entry0 align
-    for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-    {
-        lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-        lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-    }
-    return lDescriptor;
+    // X360: 0x40 header + 16-byte entities + 4-byte grid cells.
+    CgsResource::ResourceDescriptor lSerialHierarchyDescriptor(
+        sizeof(StaticSoundMap) + sizeof(StaticSoundEntity) * liNumEntities
+            + sizeof(SubRegionDescriptor) * (liNumSubRegionsX * liNumSubRegionsZ), 0x10u);   // entry0 {size, 16}; entry1..4 {0,1}
+    return lSerialHierarchyDescriptor;
 }
 
 // ARTIST826775C8 adds resource segment0 to both stored offsets, then validates entities.

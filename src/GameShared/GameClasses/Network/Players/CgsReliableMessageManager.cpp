@@ -124,6 +124,8 @@ void ReliableMessageManager::Update()
 // IsReliable / OldMessagesAreValid -- reproduced through the committed plain-method idiom.)
 bool ReliableMessageManager::MessageIsDuplicate(Message* lpMessage)
 {
+    // DWARF CgsReliableMessageManager.cpp:615-618: lpReliableMsg, lSendingPlayerID, i, liSameTypeAndPlayerIndex.
+    s32 i;
     s32 liSameTypeAndPlayerIndex = -1;
 
     // vtable slot 0: only reliable messages participate in dup rejection.
@@ -132,20 +134,16 @@ bool ReliableMessageManager::MessageIsDuplicate(Message* lpMessage)
 
     const NetworkPlayerID liSendingPlayerID =
         static_cast<MessageWithPlayerIDs*>(lpMessage)->GetSendingPlayerID();
-    const s32 liType  = lpMessage->GetType();      // (s8)mi8Type sign-extended
-    const s32 liFrame = lpMessage->mu16Frame;      // u16 widened (>= 0)
 
-    for (s32 liIndex = 0; liIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER; ++liIndex)
+    for (i = 0; i < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER; ++i)
     {
-        const StoredRcvdMessageData& lReliableMessageRcvdData = maReliableMessagesRcvdData[liIndex];
-
         // Exact duplicate: same player, same frame, same type.
-        if (lReliableMessageRcvdData.mPlayerID == liSendingPlayerID
-            && lReliableMessageRcvdData.mu16FrameSent == lpMessage->mu16Frame
-            && lReliableMessageRcvdData.miType == liType)
+        if (maReliableMessagesRcvdData[i].mPlayerID == liSendingPlayerID
+            && maReliableMessagesRcvdData[i].mu16FrameSent == lpMessage->mu16Frame
+            && maReliableMessagesRcvdData[i].miType == lpMessage->GetType())
         {
-            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Dup reliable message frame " << liFrame
-                                       << " type " << liType << "\n";
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Dup reliable message frame " << lpMessage->mu16Frame
+                                       << " type " << lpMessage->GetType() << "\n";
             return true;
         }
 
@@ -153,26 +151,40 @@ bool ReliableMessageManager::MessageIsDuplicate(Message* lpMessage)
         // holding a newer frame means this arrival is out-of-date.
         if (!lpMessage->OldMessagesAreValid())
         {
-            if (lReliableMessageRcvdData.mPlayerID == liSendingPlayerID
-                && lReliableMessageRcvdData.miType == liType
-                && UInt16IsLargerWrapped(lReliableMessageRcvdData.mu16FrameSent, lpMessage->mu16Frame))
+            if (maReliableMessagesRcvdData[i].mPlayerID == liSendingPlayerID
+                && maReliableMessagesRcvdData[i].miType == lpMessage->GetType()
+                && UInt16IsLargerWrapped(maReliableMessagesRcvdData[i].mu16FrameSent, lpMessage->mu16Frame))
             {
-                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Old reliable message frame " << liFrame
-                                           << " type " << liType << "\n";
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Old reliable message frame " << lpMessage->mu16Frame
+                                           << " type " << lpMessage->GetType() << "\n";
                 return true;
             }
         }
 
         // Remember the (single) existing slot holding this (player, type).
-        if (lReliableMessageRcvdData.mPlayerID == liSendingPlayerID
-            && lReliableMessageRcvdData.miType == liType)
+        if (maReliableMessagesRcvdData[i].mPlayerID == liSendingPlayerID
+            && maReliableMessagesRcvdData[i].miType == lpMessage->GetType())
         {
             CGS_ASSERT_AT(liSameTypeAndPlayerIndex == -1, "liSameTypeAndPlayerIndex == -1", CGS_ARTIST_FILE, 652);
-            liSameTypeAndPlayerIndex = liIndex;
+            liSameTypeAndPlayerIndex = i;
         }
     }
 
-    if (liSameTypeAndPlayerIndex == -1)
+    if (liSameTypeAndPlayerIndex != -1)
+    {
+        // A slot for this (player, type) already exists: refresh it in place.
+        CGS_ASSERT_AT(liSameTypeAndPlayerIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER,
+                   "liSameTypeAndPlayerIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER", CGS_ARTIST_FILE, 666);
+        CGS_ASSERT_AT(liSameTypeAndPlayerIndex >= 0, "liSameTypeAndPlayerIndex >= 0", CGS_ARTIST_FILE, 667);
+
+        StoredRcvdMessageData& lReliableMessageRcvdData =
+            maReliableMessagesRcvdData[liSameTypeAndPlayerIndex];
+        lReliableMessageRcvdData.mPlayerID       = liSendingPlayerID;
+        lReliableMessageRcvdData.mu16FrameSent   = lpMessage->mu16Frame;
+        lReliableMessageRcvdData.miType          = lpMessage->GetType();
+        lReliableMessageRcvdData.miValidCountdown = KI_FRAMES_TO_DISCARD_RELIABLE_MESSAGE_RECEIVED_DATA;
+    }
+    else
     {
         // First message of this (player, type): append at the ring cursor.
         CGS_ASSERT_AT(miReliableMessagesRecvdBufferIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER,
@@ -184,25 +196,12 @@ bool ReliableMessageManager::MessageIsDuplicate(Message* lpMessage)
             maReliableMessagesRcvdData[miReliableMessagesRecvdBufferIndex];
         lReliableMessageRcvdData.mPlayerID       = liSendingPlayerID;
         lReliableMessageRcvdData.mu16FrameSent   = lpMessage->mu16Frame;
-        lReliableMessageRcvdData.miType          = liType;
+        lReliableMessageRcvdData.miType          = lpMessage->GetType();
         lReliableMessageRcvdData.miValidCountdown = KI_FRAMES_TO_DISCARD_RELIABLE_MESSAGE_RECEIVED_DATA;
 
         if (++miReliableMessagesRecvdBufferIndex >= KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER)
             miReliableMessagesRecvdBufferIndex = 0;
-        return false;
     }
-
-    // A slot for this (player, type) already exists: refresh it in place.
-    CGS_ASSERT_AT(liSameTypeAndPlayerIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER,
-               "liSameTypeAndPlayerIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER", CGS_ARTIST_FILE, 666);
-    CGS_ASSERT_AT(liSameTypeAndPlayerIndex >= 0, "liSameTypeAndPlayerIndex >= 0", CGS_ARTIST_FILE, 667);
-
-    StoredRcvdMessageData& lReliableMessageRcvdData =
-        maReliableMessagesRcvdData[liSameTypeAndPlayerIndex];
-    lReliableMessageRcvdData.mPlayerID       = liSendingPlayerID;
-    lReliableMessageRcvdData.mu16FrameSent   = lpMessage->mu16Frame;
-    lReliableMessageRcvdData.miType          = liType;
-    lReliableMessageRcvdData.miValidCountdown = KI_FRAMES_TO_DISCARD_RELIABLE_MESSAGE_RECEIVED_DATA;
     return false;
 }
 
