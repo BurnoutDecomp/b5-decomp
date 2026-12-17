@@ -575,14 +575,13 @@ namespace BrnReplays
     {
         if (mUnidentified6259)
         {
-            s32 liUsedReels = 0;
-            for (s32 liReel = 0; liReel < 6; ++liReel)
+            s32 liReel = 0;
+            for (; liReel < 6; ++liReel)
             {
                 if (!maReels[liReel].mbUsed)
                     break;
-                ++liUsedReels;
             }
-            if (liUsedReels == 6)
+            if (liReel == 6)
             {
                 mfDebugHudAlpha = 1.0f;
                 mUnidentified6259 = false;
@@ -653,10 +652,8 @@ namespace BrnReplays
 
         case E_STREAM_STAGE_CLOSING:
             ClearSerialisers(BaseSerialiser::E_MODE_IDLE, true);
-            if (mGpuWriteStream.GetStatus() != GPUDiskWriteStream::KI_STATE_OPEN &&
-                mGameDataReceiverQueue.GetLength() >= 1)
+            if (WaitForCloseReplayFiles())
             {
-                mGameDataReceiverQueue.Clear();
                 meState = E_STREAM_STATE_IDLE;
                 meStreamStage = E_STREAM_STAGE_CLOSED;
             }
@@ -674,6 +671,7 @@ namespace BrnReplays
             ReplayIO::OutputBuffer_PreSim* lpOutputBuffer,
             BrnUpdateSet lUpdateSet)
     {
+        s32 liIndex;
         mfDebugHudAlpha = 0.0f;
 
         switch (meStreamStage)
@@ -712,47 +710,83 @@ namespace BrnReplays
                 const StreamOffset& lrOffset =
                     mReadStream.mpStreamHeader->mpFrameOffsets[mReadStream.miCurrentFrunk];
                 const s32 liReadSize = (lrOffset.miFrunkSize + 0xFFFF) & 0xFFFF0000;
-                if (!mPrimaryDiskReadStream.ReadBlock(lrOffset.miFileOffset, 0, liReadSize))
+                if (!mReadStream.mpStream->ReadBlock(lrOffset.miFileOffset, 0, liReadSize))
                     return;
             }
 
             mbStreamDataReady = true;
             mbReadyToPlay = true;
             FrunkReadResult lReadResult;
-            lReadResult.mfTime = 0.0f;
-            lReadResult.mxFlags = 0;
-            for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
+            for (liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
             {
-                BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-                if (lpSerialiser != 0)
+                if (mapSerialisers[liIndex] != 0)
                 {
-                    lReadResult.mapBuffers[liId] = lpSerialiser->mpBuffer;
-                    lReadResult.maiSizes[liId] = lpSerialiser->miBufferSize;
+                    lReadResult.mapBuffers[liIndex] = mapSerialisers[liIndex]->mpBuffer;
+                    lReadResult.maiSizes[liIndex] = mapSerialisers[liIndex]->miBufferSize;
                 }
             }
 
-            if (mbPlaybackDataReady)
+            if (!mbPlaybackDataReady)
             {
-                if (mUnidentified5C3C != 0)
+                if (miHeaderStreamPos == 10)
                 {
-                    for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
+                    CGS_ASSERT_AT(mReadStream.ReadCurrentFrunk(&lReadResult), "mReadStream.ReadCurrentFrunk( &lReadResult )", CGS_ARTIST_FILE, 1226);
+                    CGS_ASSERT_STREAM_AT((lReadResult.mxFlags & KU_FLAG_VOID) == 0, "First frame should never be VOID\n",
+                                         CGS_ARTIST_FILE, 1229);
+                    CGS_ASSERT_STREAM_AT((lReadResult.mxFlags & KU_FLAG_KEYFRAME) != 0,
+                                         "First frame should always be key frame\n", CGS_ARTIST_FILE, 1230);
+
+                    ClearSerialisers(BaseSerialiser::E_MODE_PLAYING, true);
+                    for (liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
                     {
-                        BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-                        if (lpSerialiser != 0)
-                            lpSerialiser->miBufferRead = 0;
+                        if (mapSerialisers[liIndex] != 0)
+                        {
+                            mapSerialisers[liIndex]->ClearBuffer();
+                            mapSerialisers[liIndex]->miBufferRead = 0;
+                            mapSerialisers[liIndex]->miBufferUsed = lReadResult.maiSizes[liIndex];
+                            mapSerialisers[liIndex]->SetDataReady(false);
+                        }
+                    }
+                    ++miCurrentFrame;
+                    --miHeaderStreamPos;
+                    if (mReadStream.MoveToNextFrunk())
+                    {
+                        mUnidentified5C3D = true;
+                        mUnidentified5C3C = 1;
                     }
                 }
                 else
                 {
-                    const bool lbReadCurrentFrunk = mReadStream.ReadCurrentFrunk(&lReadResult);
-                    if (!lbReadCurrentFrunk || (lReadResult.mxFlags & KU_FLAG_VOID) != 0)
+                    for (liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
+                    {
+                        if (mapSerialisers[liIndex] != 0)
+                        {
+                            mapSerialisers[liIndex]->miBufferRead = 0;
+                            mapSerialisers[liIndex]->SetDataReady(false);
+                        }
+                    }
+                    --miHeaderStreamPos;
+                }
+            }
+            else
+            {
+                if (mUnidentified5C3C != 0)
+                {
+                    for (liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
+                    {
+                        if (mapSerialisers[liIndex] != 0)
+                            mapSerialisers[liIndex]->miBufferRead = 0;
+                    }
+                }
+                else
+                {
+                    if (!mReadStream.ReadCurrentFrunk(&lReadResult) || (lReadResult.mxFlags & KU_FLAG_VOID) != 0)
                     {
                         ClearSerialisers(BaseSerialiser::E_MODE_PLAYING_STALLED, true);
-                        for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
+                        for (liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
                         {
-                            BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-                            if (lpSerialiser != 0)
-                                lpSerialiser->miBufferRead = 0;
+                            if (mapSerialisers[liIndex] != 0)
+                                mapSerialisers[liIndex]->miBufferRead = 0;
                         }
                         ++miCurrentFrame;
                         if (mReadStream.MoveToNextFrunk())
@@ -764,14 +798,12 @@ namespace BrnReplays
                     else
                     {
                         ClearSerialisers(BaseSerialiser::E_MODE_PLAYING, true);
-                        for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
+                        for (liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
                         {
-                            BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-                            if (lpSerialiser != 0)
+                            if (mapSerialisers[liIndex] != 0)
                             {
-                                lpSerialiser->miBufferRead = 0;
-                                lpSerialiser->miBufferUsed = lReadResult.maiSizes[liId];
-                                lpSerialiser->SetDataReady(false);
+                                mapSerialisers[liIndex]->miBufferRead = 0;
+                                mapSerialisers[liIndex]->miBufferUsed = lReadResult.maiSizes[liIndex];
                             }
                         }
                         ++miCurrentFrame;
@@ -788,49 +820,6 @@ namespace BrnReplays
                         }
                     }
                 }
-            }
-            else if (miHeaderStreamPos == 10)
-            {
-                const bool lbReadCurrentFrunk = mReadStream.ReadCurrentFrunk(&lReadResult);
-                CGS_ASSERT_AT(lbReadCurrentFrunk, "mReadStream.ReadCurrentFrunk( &lReadResult )", CGS_ARTIST_FILE, 1226);
-                CGS_ASSERT_STREAM_AT((lReadResult.mxFlags & KU_FLAG_VOID) == 0, "First frame should never be VOID\n",
-                                     CGS_ARTIST_FILE, 1229);
-                CGS_ASSERT_STREAM_AT((lReadResult.mxFlags & KU_FLAG_KEYFRAME) != 0,
-                                     "First frame should always be key frame\n", CGS_ARTIST_FILE, 1230);
-
-                ClearSerialisers(BaseSerialiser::E_MODE_PLAYING, true);
-                for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
-                {
-                    BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-                    if (lpSerialiser != 0)
-                    {
-                        lpSerialiser->miBufferRead = 0;
-                        lpSerialiser->miBufferUsed = 0;
-                        lpSerialiser->miBufferRead = 0;
-                        lpSerialiser->miBufferUsed = lReadResult.maiSizes[liId];
-                        lpSerialiser->SetDataReady(false);
-                    }
-                }
-                ++miCurrentFrame;
-                --miHeaderStreamPos;
-                if (mReadStream.MoveToNextFrunk())
-                {
-                    mUnidentified5C3D = true;
-                    mUnidentified5C3C = 1;
-                }
-            }
-            else
-            {
-                for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
-                {
-                    BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-                    if (lpSerialiser != 0)
-                    {
-                        lpSerialiser->miBufferRead = 0;
-                        lpSerialiser->SetDataReady(false);
-                    }
-                }
-                --miHeaderStreamPos;
             }
 
             if (mbStopPlayingRequestReceived)

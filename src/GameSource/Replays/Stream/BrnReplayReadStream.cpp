@@ -17,10 +17,10 @@ namespace BrnReplays
     // header magic are retained; only these header fields and arrays are reset.
     FrunkReadResult::FrunkReadResult()
     {
-        mHeader.miFrameNumber = 0;
-        mHeader.mxFlags = 0;
         mHeader.mfFrameTime = 0.0f;
+        mHeader.miFrameNumber = 0;
         mHeader.miNumSerialisers = 0;
+        mHeader.mxFlags = 0;
         for (s32 liSerialiser = 0; liSerialiser < E_ID_COUNT; ++liSerialiser)
         {
             maiSizes[liSerialiser] = 0;

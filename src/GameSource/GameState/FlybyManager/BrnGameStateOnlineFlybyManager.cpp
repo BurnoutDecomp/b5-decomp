@@ -476,22 +476,23 @@ s32 OnlineFlybyManager::GetNewRivalryStat(FlybyManager::RivalRating* lpRating,
         GetLiveRevengeRelationship(lpRating->mPlayerID);
     CGS_ASSERT_AT(lpRelationship, "lpRelationship", CGS_ARTIST_FILE, 1073);
 
-    const bool lbRivalSide = (leStyle != E_MESSAGE_STYLE_POSITIVE);
-    const BrnNetwork::CommonRelationshipStats* lpSideStats =
-        lbRivalSide ? &lpRelationship->GetOverallStats()->mRivalStats
-                    : &lpRelationship->GetOverallStats()->mPlayerStats;
+    // DWARF local lpCommonRelationship: the local player's block for the positive style, else the rival's
+    // (ARTIST 0x823584D4..0x823584E0 tests the style word directly).
+    const BrnNetwork::CommonRelationshipStats* lpCommonRelationship =
+        (leStyle == E_MESSAGE_STYLE_POSITIVE) ? &lpRelationship->GetOverallStats()->mPlayerStats
+                                              : &lpRelationship->GetOverallStats()->mRivalStats;
 
     switch (leStatType)
     {
     case E_NEW_RIVALRY_CURRENT_STATUS:
-        return lbRivalSide ? lpRelationship->GetCurrentScoreForRival()
-                           : lpRelationship->GetCurrentScoreForLocalPlayer();
+        return (leStyle == E_MESSAGE_STYLE_POSITIVE) ? lpRelationship->GetCurrentScoreForLocalPlayer()
+                                                     : lpRelationship->GetCurrentScoreForRival();
     case E_NEW_RIVALRY_SCORE_SETTLED:
-        return lpSideStats->miScoresSettled;
+        return lpCommonRelationship->miScoresSettled;
     case E_NEW_RIVALRY_EVENTS:
         return lpRelationship->GetTotalEvents();
     case E_NEW_RIVALRY_LONGEST_STREAK:
-        return lpSideStats->miLongestStreak;
+        return lpCommonRelationship->miLongestStreak;
     default:
         CGS_FAIL_AT("Unknow stat type", CGS_ARTIST_FILE, 1130);
         return 0;
@@ -808,46 +809,48 @@ void OnlineFlybyManager::AddNewRivalryMessage(FlybyManager::RivalRating* lpRatin
         GetLiveRevengeRelationship(lpRating->mPlayerID);
     CGS_ASSERT_AT(lpRelationship, "lpRelationship", CGS_ARTIST_FILE, 841);
 
-    ENewRivalryCompare leStatType = E_NEW_RIVALRY_START;
+    ENewRivalryCompare leCompareIndex = E_NEW_RIVALRY_START;
     if (lpRelationship->IsCurrentRelationshipEqual())
     {
         CgsContainers::Array<ENewRivalryCompare, E_NEW_RIVALRY_COUNT> laAvaiableMessageIndex;
         laAvaiableMessageIndex.Construct();
-        for (ENewRivalryCompare leStat = E_NEW_RIVALRY_START; leStat < E_NEW_RIVALRY_COUNT; leStat++)
+        // ARTIST 0x8236DD6C..0x8236DD94: the loop test is `!= COUNT` (re-compare after the operator++ range assert).
+        for (leCompareIndex = E_NEW_RIVALRY_START; leCompareIndex != E_NEW_RIVALRY_COUNT; leCompareIndex++)
         {
-            if (GetNewRivalryStat(lpRating, leStat, E_MESSAGE_STYLE_POSITIVE) > 0 ||
-                GetNewRivalryStat(lpRating, leStat, E_MESSAGE_STYLE_NEGATIVE) > 0)
+            if (GetNewRivalryStat(lpRating, leCompareIndex, E_MESSAGE_STYLE_POSITIVE) > 0 ||
+                GetNewRivalryStat(lpRating, leCompareIndex, E_MESSAGE_STYLE_NEGATIVE) > 0)
             {
-                laAvaiableMessageIndex.Append(leStat);
+                laAvaiableMessageIndex.Append(leCompareIndex);
             }
         }
 
         CGS_ASSERT_AT(laAvaiableMessageIndex.GetLength() > 0, "laAvaiableMessageIndex.GetLength() > 0", CGS_ARTIST_FILE, 869);
-        leStatType = laAvaiableMessageIndex[static_cast<u32>(
+        leCompareIndex = laAvaiableMessageIndex[static_cast<u32>(
             mRandom.RandomInt(0, static_cast<s32>(laAvaiableMessageIndex.GetLength()) - 1))];
     }
 
-    const s32 liPositiveStat = GetNewRivalryStat(lpRating, leStatType, E_MESSAGE_STYLE_POSITIVE);
-    const s32 liNegativeStat = GetNewRivalryStat(lpRating, leStatType, E_MESSAGE_STYLE_NEGATIVE);
-    EMessageStyle leStyle;
-    s32           liStat;
-    if (liPositiveStat > liNegativeStat)
+    // The positive style is the local player's block, the negative the rival's (GetNewRivalryStat).
+    const s32 liLocalPlayersStat  = GetNewRivalryStat(lpRating, leCompareIndex, E_MESSAGE_STYLE_POSITIVE);
+    const s32 liRemotePlayersStat = GetNewRivalryStat(lpRating, leCompareIndex, E_MESSAGE_STYLE_NEGATIVE);
+    EMessageStyle leMessageStyle;
+    s32           liBestStat;
+    if (liLocalPlayersStat > liRemotePlayersStat)
     {
-        leStyle = E_MESSAGE_STYLE_POSITIVE;
-        liStat  = liPositiveStat;
+        leMessageStyle = E_MESSAGE_STYLE_POSITIVE;
+        liBestStat     = liLocalPlayersStat;
     }
     else
     {
-        leStyle = E_MESSAGE_STYLE_NEGATIVE;
-        liStat  = liNegativeStat;
+        leMessageStyle = E_MESSAGE_STYLE_NEGATIVE;
+        liBestStat     = liRemotePlayersStat;
     }
 
-    const s32 liMessage = mRandom.RandomInt(0, CountAvailableNewRivalryMessages(leStatType, leStyle) - 1);
-    const CombinedStringID& lrMessage = KA_NEW_RIVALRY_MESSAGES[leStatType][leStyle][liMessage];
+    const s32 liRandomMessage = mRandom.RandomInt(0, CountAvailableNewRivalryMessages(leCompareIndex, leMessageStyle) - 1);
+    const CombinedStringID& lrMessage = KA_NEW_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage];
 
     char lacParameter[16];
     const char* lpcMessage;
-    if (liStat == 1)
+    if (liBestStat == 1)
     {
         lpcMessage = lrMessage.mpcSingularStringID;
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", 1);
@@ -855,7 +858,7 @@ void OnlineFlybyManager::AddNewRivalryMessage(FlybyManager::RivalRating* lpRatin
     else
     {
         lpcMessage = lrMessage.mpcPluralStringID;
-        CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liStat);
+        CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liBestStat);
     }
     GetFlybyData()->AddMessage(lpcMessage, lacParameter);
 }
@@ -868,41 +871,42 @@ void OnlineFlybyManager::AddNewRivalryMessage(FlybyManager::RivalRating* lpRatin
 // ---------------------------------------------------------------------------
 void OnlineFlybyManager::AddOngoingRivalryMessage(FlybyManager::RivalRating* lpRating)
 {
-    CgsContainers::Array<EOngoingRivalryCompare, E_ONGOING_RIVALRY_COUNT> laAvaiableMessageIndex;
-    laAvaiableMessageIndex.Construct();
-    for (EOngoingRivalryCompare leStat = E_ONGOING_RIVALRY_START; leStat < E_ONGOING_RIVALRY_COUNT; leStat++)
+    CgsContainers::Array<EOngoingRivalryCompare, E_ONGOING_RIVALRY_COUNT> laAvailableMessages;
+    laAvailableMessages.Construct();
+    EOngoingRivalryCompare leCompareIndex;
+    for (leCompareIndex = E_ONGOING_RIVALRY_START; leCompareIndex < E_ONGOING_RIVALRY_COUNT; leCompareIndex++)
     {
-        if (GetOngoingStat(lpRating, leStat, E_MESSAGE_STYLE_POSITIVE) > 0 ||
-            GetOngoingStat(lpRating, leStat, E_MESSAGE_STYLE_NEGATIVE) > 0)
+        if (GetOngoingStat(lpRating, leCompareIndex, E_MESSAGE_STYLE_POSITIVE) > 0 ||
+            GetOngoingStat(lpRating, leCompareIndex, E_MESSAGE_STYLE_NEGATIVE) > 0)
         {
-            laAvaiableMessageIndex.Append(leStat);
+            laAvailableMessages.Append(leCompareIndex);
         }
     }
 
-    const EOngoingRivalryCompare leStatType = laAvaiableMessageIndex[static_cast<u32>(
-        mRandom.RandomInt(0, static_cast<s32>(laAvaiableMessageIndex.GetLength()) - 1))];
+    leCompareIndex = laAvailableMessages[static_cast<u32>(
+        mRandom.RandomInt(0, static_cast<s32>(laAvailableMessages.GetLength()) - 1))];
 
-    const s32 liPositiveStat = GetOngoingStat(lpRating, leStatType, E_MESSAGE_STYLE_POSITIVE);
-    const s32 liNegativeStat = GetOngoingStat(lpRating, leStatType, E_MESSAGE_STYLE_NEGATIVE);
-    EMessageStyle leStyle;
-    s32           liStat;
-    if (liPositiveStat > liNegativeStat)
+    const s32 liLocalPlayersStat = GetOngoingStat(lpRating, leCompareIndex, E_MESSAGE_STYLE_POSITIVE);
+    const s32 liRemotePlayersStat = GetOngoingStat(lpRating, leCompareIndex, E_MESSAGE_STYLE_NEGATIVE);
+    EMessageStyle leMessageStyle;
+    s32           liBestStat;
+    if (liLocalPlayersStat > liRemotePlayersStat)
     {
-        leStyle = E_MESSAGE_STYLE_POSITIVE;
-        liStat  = liPositiveStat;
+        leMessageStyle = E_MESSAGE_STYLE_POSITIVE;
+        liBestStat  = liLocalPlayersStat;
     }
     else
     {
-        leStyle = E_MESSAGE_STYLE_NEGATIVE;
-        liStat  = liNegativeStat;
+        leMessageStyle = E_MESSAGE_STYLE_NEGATIVE;
+        liBestStat  = liRemotePlayersStat;
     }
 
-    const s32 liMessage = mRandom.RandomInt(0, CountAvailableOngoingRivalryMessages(leStatType, leStyle) - 1);
-    const CombinedStringID& lrMessage = KA_ONGOING_RIVALRY_MESSAGES[leStatType][leStyle][liMessage];
+    const s32 liRandomMessage = mRandom.RandomInt(0, CountAvailableOngoingRivalryMessages(leCompareIndex, leMessageStyle) - 1);
+    const CombinedStringID& lrMessage = KA_ONGOING_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage];
 
     char lacParameter[16];
     const char* lpcMessage;
-    if (liStat == 1)
+    if (liBestStat == 1)
     {
         lpcMessage = lrMessage.mpcSingularStringID;
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", 1);
@@ -910,7 +914,7 @@ void OnlineFlybyManager::AddOngoingRivalryMessage(FlybyManager::RivalRating* lpR
     else
     {
         lpcMessage = lrMessage.mpcPluralStringID;
-        CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liStat);
+        CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liBestStat);
     }
     GetFlybyData()->AddMessage(lpcMessage, lacParameter);
 }

@@ -13,6 +13,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"      // CgsDev::StrStream (the streamed asserts)
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // CgsDev::PerfMonCpu::AddMonitor
 #include "GameSource/GameState/BrnGameStateModule.h"                  // GameStateModule::GetPlayerActiveRaceCarIndex
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"          // ModeManager::GetScoringSystem
@@ -267,8 +268,10 @@ void RichPresenceManagerBase::Update(const GameStateModuleIO::PreWorldInputBuffe
     CgsDev::PerfMonCpu::StartMonitor(miUpdatePM);
 
     // The console streams the user id after the text.
-    CGS_ASSERT(miUserID >= 0, "UserID is: ");
-    CGS_ASSERT(miUserID <= KI_MAX_USER_ID, "UserID is: ");
+    // ARTIST 0x8237F220..0x8237F274 / 0x8237F288..0x8237F2E0: StrStream over the assert buffer,
+    // "UserID is: " (0x8202FD5C) << miUserID << "\n" (0x82001CC4); FireAssert lines 0x17E / 0x17F.
+    CGS_ASSERT_STREAM_AT(miUserID >= 0, "UserID is: " << miUserID << "\n", CGS_ARTIST_FILE, 382);
+    CGS_ASSERT_STREAM_AT(miUserID <= KI_MAX_USER_ID, "UserID is: " << miUserID << "\n", CGS_ARTIST_FILE, 383);
 
     SetNumberPlayers(lpInput->GetPlayerStatusInterface()->GetNumPlayers());
 
@@ -280,15 +283,16 @@ void RichPresenceManagerBase::Update(const GameStateModuleIO::PreWorldInputBuffe
     }
     else if (leState == E_PRESENCE_STATE_ONLINE_FREE_BURN)
     {
-        if (meLobbyType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY)
-        {
-            leState = (mpModeManager->GetCurrentFreeburnChallengeID() != 0) ? E_PRESENCE_STATE_ONLINE_FREE_BURN_CHALLENGE
-                                                                           : E_PRESENCE_STATE_ONLINE_FREE_BURN;
-        }
-        else
+        // ARTIST 0x8237F364: `beq` on the free-burn lobby type jumps out of line to the challenge test.
+        if (meLobbyType != GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY)
         {
             leState = E_PRESENCE_STATE_ONLINE_EVENT_PENDING;
             SetLobbyType(EGameModeTypeToERichPresenceState(meLobbyType));
+        }
+        else
+        {
+            leState = (mpModeManager->GetCurrentFreeburnChallengeID() != 0) ? E_PRESENCE_STATE_ONLINE_FREE_BURN_CHALLENGE
+                                                                           : E_PRESENCE_STATE_ONLINE_FREE_BURN;
         }
         SetRankedParameter();
         meSetLobbyType = meLobbyType;

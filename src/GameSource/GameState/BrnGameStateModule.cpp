@@ -1881,11 +1881,10 @@ void GameStateModule::OnProfileLoaded(GameStateModuleIO::OutputBuffer* lpOutput,
     mProgressionManager.OnLoadProfile();
 
     const CgsID lJunkyardId = FindNearestJunkyardID(lpProfile->GetCarPosition());
-    const CgsID lSpawnCarId = GetSpawnCar(lpProfile);
-    const GameStateModuleIO::EPlayerScoringIndex leScoringIndex =
-        mModeManager.GetScoringSystem()->GetPlayerScoringIndex(GetPlayerActiveRaceCarIndex());
-    mCarSelectManager.EnterJunkyardAtStartOfGame(lpOutputActionQueue, lJunkyardId, lSpawnCarId, 0,
-                                                 leScoringIndex, &mCachedCarSelectChangedAction);
+    const CgsID lCarId = GetSpawnCar(lpProfile);   // DWARF local lCarId (cpp:6323); evaluated before the call's other arguments (0x823973E4)
+    mCarSelectManager.EnterJunkyardAtStartOfGame(lpOutputActionQueue, lJunkyardId, lCarId, 0,
+                                                 mModeManager.GetScoringSystem()->GetPlayerScoringIndex(GetPlayerActiveRaceCarIndex()),
+                                                 &mCachedCarSelectChangedAction);
 
     // `ld r11, 0x50(r30) ; ld r25, 0x58(r30)` -- both ids are read before the inlined accessor's assert,
     // and the car id is re-read after it (`ld r4, 0x50(r30)`).
@@ -1927,7 +1926,7 @@ void GameStateModule::OnProfileLoaded(GameStateModuleIO::OutputBuffer* lpOutput,
     // 4-byte address this+0x29188). The host record is one host pointer, read back at pointer width by
     // the bridge's E_ACTION_NON_UPLOADED_MODE_SCORES arm (GameBridgeGameStateToX_wN1_01.cpp).
     GameStateModuleIO::NonUploadedModeScoresAction lNonUploadedModeScores;
-    lNonUploadedModeScores.mpNonUploadedScores = lpProfile->GetEventScoresToUpload();
+    lNonUploadedModeScores.mpNonUploadedScores = mProgressionManager.GetProfile()->GetEventScoresToUpload();
     if (lpOutputActionQueue == 0)
     {
         CgsDev::Assert::BeginAssert();
