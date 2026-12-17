@@ -369,7 +369,7 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
             const EActiveRaceCarIndex leActiveRaceCarIndex =
                 static_cast<EActiveRaceCarIndex>( lpLineTestResult->mQueryId.GetIndex() );
 
-            const ActiveRaceCar* lpActiveRaceCar =
+            ActiveRaceCar* lpActiveRaceCar =
                 mpRaceCarEntityModule->GetActiveRaceCar( leActiveRaceCarIndex );
 
             // `v9 = *(module + 100041) == 0` -- the console's lbIgnoreFatal is
@@ -411,16 +411,175 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
             const PlaceOnTrackCandidate* lpBestIntersection = ComputeBestPlaceOnT(
                 *lpLineTestResult, lQuery, lbIgnoreFatal );
 
-            // The console's "    Selected intersection " << index << " as place on track destination\n"
-            // (index = (best - &list.maCandidates[0]), `subf ; srawi 6`), printed before the car-select arm.
-            if( lpBestIntersection != 0 && ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+            Vector3 lResetPosition;
+            Vector3 lResetNormal;
+            Vector3 lResetDirection;
+
+            if( lpBestIntersection != 0 )
             {
-                *CgsDev::Log::gpDebugPrint << "    Selected intersection "
-                                           << static_cast<s32>( lpBestIntersection - lpLineTestResult->maCandidates )
-                                           << " as place on track destination\n";
+                // The console's "    Selected intersection " << index << " as place on track destination\n"
+                // (index = (best - &list.maCandidates[0]), `subf ; srawi 6`), 0x822F7130..0x822F71C0, inside this arm.
+                if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                {
+                    *CgsDev::Log::gpDebugPrint << "    Selected intersection "
+                                               << static_cast<s32>( lpBestIntersection - lpLineTestResult->maCandidates )
+                                               << " as place on track destination\n";
+                }
+
+                // asm: intersection+0x00 -> position, intersection+0x10 -> normal.
+                {
+                    const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { lpBestIntersection->mPosition.mV.x, lpBestIntersection->mPosition.mV.y,
+                                          lpBestIntersection->mPosition.mV.z, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
+                    lResetPosition = lAggregateValue;
+                }
+                {
+                    const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { lpBestIntersection->mNormal.mV.x, lpBestIntersection->mNormal.mV.y,
+                                          lpBestIntersection->mNormal.mV.z, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
+                    lResetNormal = lAggregateValue;
+                }
+                lResetDirection = lpActiveRaceCar->GetPlaceOnTrackDirection();   // 0x822F71F4..0x822F7200 (lvx128 0x7B0)
+
+                // X360 0x822F7250..0x822F7274: `if (mbInCarSelectScreen)` the three vectors go
+                // through GetValuesForCarSelect @0x822D3470 -- the junkyard DROP pose (the reset
+                // position becomes the authored anchor above the yard floor and the car falls onto
+                // its suspension). Landed 2026-09-18; until then every car swap seated the new car
+                // on the ground intersection and it "appeared out of nowhere".
+                if( mpRaceCarEntityModule->IsInCarSelectScreen() )
+                {
+                    GetValuesForCarSelect( lpBestIntersection, lpActiveRaceCar,
+                                           &lResetPosition, &lResetNormal, &lResetDirection );
+                    // 0x822F7224..0x822F7248 (gxMessageFilterFlags & 1), string 0x8201E9E8.
+                    if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                        *CgsDev::Log::gpDebugPrint << "    Selecting special values for car select\n";
+                }
+            }
+            else
+            {
+                // 0x822F7384..0x822F73B8 -- the console's "found nothing usable" arm: the print
+                // (gxMessageFilterFlags & 1, string 0x8201EA18), then ActiveRaceCar::GetResetCoords
+                // @0x822BF2D0 (r4 = &lResetPosition sp+0xC0, r5 = &lResetDirection sp+0xB0) -- the OLDEST
+                // live ring transform, or the car's live transform on an empty ring (0x822BF318 `bgt` /
+                // 0x822BF384 +0x300 / +0x2F0) -- and the world Y axis as the normal (`lwz r11, 0x5C(r1)`
+                // == &unk_82181510, the stack copy set at 0x822F6E68; read 2026-09-24: (0, 1, 0, 0)).
+                //
+                // ⭐ RETIRED 2026-09-24 (crash parity FX-GEOMETRIC): the PC park that stood here -- the
+                // REQUESTED pose (GetPlaceOnTrackPosition / GetPlaceOnTrackDirection) instead of the
+                // console's ring pose. Its DELETE-WHEN, "the ring fills on a booted drive AND the scene
+                // fine-query round trip produces real results", is met and measured on
+                // scratch/bugtest/runs/fxgeometric/20260924_160935: `[rot-ring] player depth=4 ...
+                // inSystem=1`, and 57 of 57 requests answered by PostSceneUpdate's round trip. The reason
+                // it gave for staying (a just-attached car's physics state is unseeded) is the console's
+                // own exposure too -- the console reads the same state through the same call.
+                // The practical difference: a reset whose only candidates are unusable (ComputeBestPlaceOnT
+                // returns none -- e.g. every surface under the request is fatal) now reverts to the last
+                // recorded road pose, as on the console, instead of seating the car on the request.
+                if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                {
+                    *CgsDev::Log::gpDebugPrint
+                        << "    Failed to find valid place on track location - reverting to ring buffer\n";
+                }
+                lpActiveRaceCar->GetResetCoords( &lResetPosition, &lResetDirection );   // 0x822F73B0
+                {
+                    const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 1.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
+                    lResetNormal = lAggregateValue;
+                }                        // unk_82181510
             }
 
-            PlaceCarOnTrack( leActiveRaceCarIndex, lpBestIntersection, lpOutput );
+            // 0x822F725C..0x822F7380 -- the console's "Selected reset data" line, printed for BOTH arms
+            // (the no-intersection arm joins at 0x822F7250): strings 0x8201EA68 / 0x8201EA94 / 0x8201EAA4,
+            // each vector through AppendFormat("(%f, %f, %f)"), then "\n" (0x82001CC4). CORRECTED
+            // 2026-09-24 (FX-GEOMETRIC): it printed only with an intersection, without the direction and
+            // with three PC fields appended; those now go on their own tagged line below.
+            if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+            {
+                *CgsDev::Log::gpDebugPrint << "    Selected reset data: lResetPosition=";
+                CgsDev::Log::gpDebugPrint->AppendFormat( "(%f, %f, %f)", lResetPosition.mV.x, lResetPosition.mV.y,
+                                                         lResetPosition.mV.z );
+                *CgsDev::Log::gpDebugPrint << ", lResetNormal=";
+                CgsDev::Log::gpDebugPrint->AppendFormat( "(%f, %f, %f)", lResetNormal.mV.x, lResetNormal.mV.y,
+                                                         lResetNormal.mV.z );
+                *CgsDev::Log::gpDebugPrint << ", lResetDirection=";
+                CgsDev::Log::gpDebugPrint->AppendFormat( "(%f, %f, %f)", lResetDirection.mV.x, lResetDirection.mV.y,
+                                                         lResetDirection.mV.z );
+                *CgsDev::Log::gpDebugPrint << "\n";
+            }
+
+            CGS_ASSERT( BrnMath::IsNormal( lResetNormal ), "BrnMath::IsNormal( lResetNormal )" );  // :221
+            CGS_ASSERT( BrnMath::IsNormal( lpActiveRaceCar->GetPlaceOnTrackDirection() ),
+                        "BrnMath::IsNormal( lpActiveRaceCar->GetPlaceOnTrackDirection() )" );      // :222
+
+            // The two ARTIST-only degeneracy guards (asm 0x822F72F0..0x822F73A8): if the normal and
+            // the reset direction are within KF_SIMILAR of each other the normal is replaced by the
+            // world Y axis; if they are STILL too similar the direction is replaced by the world X
+            // axis. The console compares the per-lane absolute difference against flt_82014430.
+            if( AreVectorsSimilar( lResetNormal, lResetDirection ) )
+            {
+                if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7458..0x822F7464
+                    *CgsDev::Log::gpDebugPrint
+                        << "    Normal and reset direction are too similar - setting normal to y axis\n";
+                {
+                    const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 1.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
+                    lResetNormal = lAggregateValue;
+                }
+
+                if( AreVectorsSimilar( lResetNormal, lResetDirection ) )
+                {
+                    if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7480, 0x822F74C0..0x822F74C8
+                        *CgsDev::Log::gpDebugPrint
+                            << "    Normal and reset direction are still too similar - setting "
+                               "direction to x axis\n";
+                    {
+                        const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { 1.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
+                        lResetDirection = lAggregateValue;
+                    }
+                }
+            }
+
+            // The result is indirect in r3; lPosition/lAt/lUp use v1/v2/v3 in that order.
+            Matrix44Affine lTransform = BrnMath::BuildTransform( lResetPosition, lResetDirection, lResetNormal );
+
+            // 0x822F7508..0x822F7550 (gxMessageFilterFlags & 1): string 0x8201EBCC, the transform through the
+            // Matrix44 operator<< (0x821F0FC0, the transform copied row by row to the stack), then "\n" (0x82001CC4).
+            if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+            {
+                *CgsDev::Log::gpDebugPrint << "    Computed reseet transform: lTransform=" << lTransform << "\n";
+            }
+
+            CGS_ASSERT( rw::math::vpu::IsValid( lTransform ), "RwMath::IsValid( lTransform )" );   // :240
+            CGS_ASSERT( AreVectorsSimilar( lTransform.wAxis, lResetPosition ),
+                        "RwMath::IsSimilar( lTransform.GetW(), lResetPosition )" );                // :241
+            CGS_ASSERT( lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f,
+                        "lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f" );                       // :242
+
+            const f32 lfSpeed = lpActiveRaceCar->GetPlaceOnTrackSpeed();
+            lpActiveRaceCar->ClearPlaceOnTrack();                                       // +0x7C4 = 0
+
+            // X360 0x822F7808..0x822F7838: for the PLAYER's car (`index == GetActiveRaceCar(
+            // mePlayerActiveRaceCarIndex)->meActiveRaceCarIndex`) the console posts game event 13
+            // -- one byte, mbInCarSelectScreen -- into the output buffer's game-event queue (+149312,
+            // the "Not locked for writing" accessor @0x822B5EA0). Posted since 2026-09-18.
+            // [FLAG] no PC consumer names id 13 yet (GameStateModule::ProcessGameEvents has no arm).
+            {
+                const ActiveRaceCar* lpPlayerCar = mpRaceCarEntityModule->GetActiveRaceCar(
+                    mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex() );
+                if( lpPlayerCar != 0 && lpPlayerCar->GetActiveRaceCarIndex() == leActiveRaceCarIndex )
+                {
+                    const u8 lbInCarSelectScreen = mpRaceCarEntityModule->IsInCarSelectScreen() ? 1 : 0;
+                    lpOutput->GetGameEventQueue()->AddEvent(
+                        reinterpret_cast<const CgsModule::Event*>( &lbInCarSelectScreen ), 13, 1 );
+                }
+            }
+
+            // asm: v1 = lResetDirection * splat(mfPlaceOnTrackSpeed).
+            const rw::math::vpu::VectorIntrinsic lVelocityIntrinsic = { lResetDirection.mV.x * lfSpeed,
+                                               lResetDirection.mV.y * lfSpeed,
+                                               lResetDirection.mV.z * lfSpeed, 0.0f }; const Vector3 lVelocity(lVelocityIntrinsic);
+
+            mpRaceCarEntityModule->ResetActiveRaceCar( leActiveRaceCarIndex, lTransform, lVelocity,
+                                                       lpOutput->GetVehicleInputInterface() );
+
+            if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7854..0x822F7860
+                *CgsDev::Log::gpDebugPrint << "[PLACEONTRACK] Place on track request complete\n";
         }
 
         liType = lpSceneResultQueue->GetNextEvent( lpEvent, &lpEvent, &liSize );
@@ -432,174 +591,6 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
     // console has no such tail: PostSceneUpdate @0x822D3168 is the producer (landed in the same
     // change) and this walk the only consumer. Keeping both would place a car TWICE (the walk does
     // not re-test mbToBePlacedOnTrack -- 0x822F6F6C..0x822F6F84 test only the type and the owner).
-}
-
-// ===========================================================================
-// The per-result tail of PrePhysicsUpdate, factored out (asm 0x822F711C..0x822F7898).
-// `lpBestIntersection == 0` is the console's own "the line test found nothing usable"
-// arm (0x822F712C `beq` -> 0x822F7384) -- it logs "Failed to find valid place on track
-// location - reverting to ring buffer" and takes ActiveRaceCar::GetResetCoords.
-// ===========================================================================
-void PlaceOnTrackManager::PlaceCarOnTrack(
-        EActiveRaceCarIndex leActiveRaceCarIndex,
-        const PlaceOnTrackCandidate* lpBestIntersection,
-        RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput )
-{
-    ActiveRaceCar* lpActiveRaceCar =
-        mpRaceCarEntityModule->GetActiveRaceCar( leActiveRaceCarIndex );
-
-    Vector3 lResetPosition;
-    Vector3 lResetNormal;
-    Vector3 lResetDirection = lpActiveRaceCar->GetPlaceOnTrackDirection();
-
-    if( lpBestIntersection != 0 )
-    {
-        // asm: intersection+0x00 -> position, intersection+0x10 -> normal.
-        {
-            const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { lpBestIntersection->mPosition.mV.x, lpBestIntersection->mPosition.mV.y,
-                                  lpBestIntersection->mPosition.mV.z, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lResetPosition = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { lpBestIntersection->mNormal.mV.x, lpBestIntersection->mNormal.mV.y,
-                                  lpBestIntersection->mNormal.mV.z, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lResetNormal = lAggregateValue;
-        }
-
-        // X360 0x822F7250..0x822F7274: `if (mbInCarSelectScreen)` the three vectors go
-        // through GetValuesForCarSelect @0x822D3470 -- the junkyard DROP pose (the reset
-        // position becomes the authored anchor above the yard floor and the car falls onto
-        // its suspension). Landed 2026-09-18; until then every car swap seated the new car
-        // on the ground intersection and it "appeared out of nowhere".
-        if( mpRaceCarEntityModule->IsInCarSelectScreen() )
-        {
-            GetValuesForCarSelect( lpBestIntersection, lpActiveRaceCar,
-                                   &lResetPosition, &lResetNormal, &lResetDirection );
-            // 0x822F7224..0x822F7248 (gxMessageFilterFlags & 1), string 0x8201E9E8.
-            if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-                *CgsDev::Log::gpDebugPrint << "    Selecting special values for car select\n";
-        }
-    }
-    else
-    {
-        // 0x822F7384..0x822F73B8 -- the console's "found nothing usable" arm: the print
-        // (gxMessageFilterFlags & 1, string 0x8201EA18), then ActiveRaceCar::GetResetCoords
-        // @0x822BF2D0 (r4 = &lResetPosition sp+0xC0, r5 = &lResetDirection sp+0xB0) -- the OLDEST
-        // live ring transform, or the car's live transform on an empty ring (0x822BF318 `bgt` /
-        // 0x822BF384 +0x300 / +0x2F0) -- and the world Y axis as the normal (`lwz r11, 0x5C(r1)`
-        // == &unk_82181510, the stack copy set at 0x822F6E68; read 2026-09-24: (0, 1, 0, 0)).
-        //
-        // ⭐ RETIRED 2026-09-24 (crash parity FX-GEOMETRIC): the PC park that stood here -- the
-        // REQUESTED pose (GetPlaceOnTrackPosition / GetPlaceOnTrackDirection) instead of the
-        // console's ring pose. Its DELETE-WHEN, "the ring fills on a booted drive AND the scene
-        // fine-query round trip produces real results", is met and measured on
-        // scratch/bugtest/runs/fxgeometric/20260924_160935: `[rot-ring] player depth=4 ...
-        // inSystem=1`, and 57 of 57 requests answered by PostSceneUpdate's round trip. The reason
-        // it gave for staying (a just-attached car's physics state is unseeded) is the console's
-        // own exposure too -- the console reads the same state through the same call.
-        // The practical difference: a reset whose only candidates are unusable (ComputeBestPlaceOnT
-        // returns none -- e.g. every surface under the request is fatal) now reverts to the last
-        // recorded road pose, as on the console, instead of seating the car on the request.
-        if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "    Failed to find valid place on track location - reverting to ring buffer\n";
-        }
-        lpActiveRaceCar->GetResetCoords( &lResetPosition, &lResetDirection );   // 0x822F73B0
-        {
-            const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 1.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lResetNormal = lAggregateValue;
-        }                        // unk_82181510
-    }
-
-    // 0x822F725C..0x822F7380 -- the console's "Selected reset data" line, printed for BOTH arms
-    // (the no-intersection arm joins at 0x822F7250): strings 0x8201EA68 / 0x8201EA94 / 0x8201EAA4,
-    // each vector through AppendFormat("(%f, %f, %f)"), then "\n" (0x82001CC4). CORRECTED
-    // 2026-09-24 (FX-GEOMETRIC): it printed only with an intersection, without the direction and
-    // with three PC fields appended; those now go on their own tagged line below.
-    if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-    {
-        *CgsDev::Log::gpDebugPrint << "    Selected reset data: lResetPosition=";
-        CgsDev::Log::gpDebugPrint->AppendFormat( "(%f, %f, %f)", lResetPosition.mV.x, lResetPosition.mV.y,
-                                                 lResetPosition.mV.z );
-        *CgsDev::Log::gpDebugPrint << ", lResetNormal=";
-        CgsDev::Log::gpDebugPrint->AppendFormat( "(%f, %f, %f)", lResetNormal.mV.x, lResetNormal.mV.y,
-                                                 lResetNormal.mV.z );
-        *CgsDev::Log::gpDebugPrint << ", lResetDirection=";
-        CgsDev::Log::gpDebugPrint->AppendFormat( "(%f, %f, %f)", lResetDirection.mV.x, lResetDirection.mV.y,
-                                                 lResetDirection.mV.z );
-        *CgsDev::Log::gpDebugPrint << "\n";
-    }
-
-    CGS_ASSERT( BrnMath::IsNormal( lResetNormal ), "BrnMath::IsNormal( lResetNormal )" );  // :221
-    CGS_ASSERT( BrnMath::IsNormal( lpActiveRaceCar->GetPlaceOnTrackDirection() ),
-                "BrnMath::IsNormal( lpActiveRaceCar->GetPlaceOnTrackDirection() )" );      // :222
-
-    // The two ARTIST-only degeneracy guards (asm 0x822F72F0..0x822F73A8): if the normal and
-    // the reset direction are within KF_SIMILAR of each other the normal is replaced by the
-    // world Y axis; if they are STILL too similar the direction is replaced by the world X
-    // axis. The console compares the per-lane absolute difference against flt_82014430.
-    if( AreVectorsSimilar( lResetNormal, lResetDirection ) )
-    {
-        if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7458..0x822F7464
-            *CgsDev::Log::gpDebugPrint
-                << "    Normal and reset direction are too similar - setting normal to y axis\n";
-        {
-            const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { 0.0f, 1.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lResetNormal = lAggregateValue;
-        }
-
-        if( AreVectorsSimilar( lResetNormal, lResetDirection ) )
-        {
-            if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7480, 0x822F74C0..0x822F74C8
-                *CgsDev::Log::gpDebugPrint
-                    << "    Normal and reset direction are still too similar - setting "
-                       "direction to x axis\n";
-            {
-                const rw::math::vpu::VectorIntrinsic lAggregateValueIntrinsic = { 1.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-                lResetDirection = lAggregateValue;
-            }
-        }
-    }
-
-    // The result is indirect in r3; lPosition/lAt/lUp use v1/v2/v3 in that order.
-    Matrix44Affine lTransform = BrnMath::BuildTransform( lResetPosition, lResetDirection, lResetNormal );
-
-    CGS_ASSERT( rw::math::vpu::IsValid( lTransform ), "RwMath::IsValid( lTransform )" );   // :240
-    CGS_ASSERT( AreVectorsSimilar( lTransform.wAxis, lResetPosition ),
-                "RwMath::IsSimilar( lTransform.GetW(), lResetPosition )" );                // :241
-    CGS_ASSERT( lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f,
-                "lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f" );                       // :242
-
-    const f32 lfSpeed = lpActiveRaceCar->GetPlaceOnTrackSpeed();
-    lpActiveRaceCar->ClearPlaceOnTrack();                                       // +0x7C4 = 0
-
-    // X360 0x822F7808..0x822F7838: for the PLAYER's car (`index == GetActiveRaceCar(
-    // mePlayerActiveRaceCarIndex)->meActiveRaceCarIndex`) the console posts game event 13
-    // -- one byte, mbInCarSelectScreen -- into the output buffer's game-event queue (+149312,
-    // the "Not locked for writing" accessor @0x822B5EA0). Posted since 2026-09-18.
-    // [FLAG] no PC consumer names id 13 yet (GameStateModule::ProcessGameEvents has no arm).
-    {
-        const ActiveRaceCar* lpPlayerCar = mpRaceCarEntityModule->GetActiveRaceCar(
-            mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex() );
-        if( lpPlayerCar != 0 && lpPlayerCar->GetActiveRaceCarIndex() == leActiveRaceCarIndex )
-        {
-            const u8 lbInCarSelectScreen = mpRaceCarEntityModule->IsInCarSelectScreen() ? 1 : 0;
-            lpOutput->GetGameEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>( &lbInCarSelectScreen ), 13, 1 );
-        }
-    }
-
-    // asm: v1 = lResetDirection * splat(mfPlaceOnTrackSpeed).
-    const rw::math::vpu::VectorIntrinsic lVelocityIntrinsic = { lResetDirection.mV.x * lfSpeed,
-                                       lResetDirection.mV.y * lfSpeed,
-                                       lResetDirection.mV.z * lfSpeed, 0.0f }; const Vector3 lVelocity(lVelocityIntrinsic);
-
-    mpRaceCarEntityModule->ResetActiveRaceCar( leActiveRaceCarIndex, lTransform, lVelocity,
-                                               lpOutput->GetVehicleInputInterface() );
-
-    if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7854..0x822F7860
-        *CgsDev::Log::gpDebugPrint << "[PLACEONTRACK] Place on track request complete\n";
 }
 
 // ===========================================================================

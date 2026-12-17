@@ -66,7 +66,20 @@ namespace BrnAI
             // GetResetOnTrackRequestQueue()/&member, so declarations suffice for the gate.
             void Append(const AIModuleRequestInterface*);
             void Clear();
-            void RequestResetOnTrack(EGlobalRaceCarIndex, f32, f32, BrnAI::EResetType);
+            // DWARF BrnAIModuleRequestInterface.h:103 (local lRequest :213), header-inline: ARTIST has
+            // no out-of-line copy and expands it in RaceCarEntityModule::SendResetOnTrackRequests at
+            // 0x822CE208..0x822CE224 (ResetOnTrackRequest::Construct, then the queue's AddEvent).
+            void RequestResetOnTrack(EGlobalRaceCarIndex leGlobalRaceCarIndex,
+                                     f32 lfResetSpeed,
+                                     f32 lfResetDistance,
+                                     BrnAI::EResetType leResetType)
+            {
+                ResetOnTrackRequest lRequest;
+
+                lRequest.Construct(leGlobalRaceCarIndex, lfResetSpeed, lfResetDistance, leResetType);
+
+                mResetOnTrackRequestQueue.AddEvent(lRequest);
+            }
             const ResetOnTrackRequestQueue* GetResetOnTrackRequestQueue() const
             {
                 return &mResetOnTrackRequestQueue;

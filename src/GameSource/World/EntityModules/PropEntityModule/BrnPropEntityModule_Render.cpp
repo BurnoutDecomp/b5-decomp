@@ -137,6 +137,16 @@ namespace BrnWorld
 static bool sbDrawPropCircles = true;
 static f32 sfPropCircleDrawDistance = 2000.0f;
 
+// DWARF BrnPropEntityModule.cpp:50..:54, file scope. The three vectors are .bss, filled by dynamic
+// initialisers in declaration order (0x82C4C1A0: vspltw of the float at 0x82014698 = 10000.0 into
+// 0x82FAD730; 0x82C4C1C8: (0, 3, 0) from 0x82001CC0 / 0x82004270 into 0x82FAD740; 0x82C4C208:
+// (0, 5, 0) from 0x82001CC0 / 0x820149B4 into 0x82FAD900). The rescore at 0x822FC098..0x822FC0A4
+// adds 0x82FAD900 for a billboard and 0x82FAD740 otherwise. The frequency is `li r11, 0x3C` at 0x822FC0C4.
+const int32_t KI_UPDATE_VISIBLE_SIGNS_FREQUENCY = 60;                                                      // :50
+const rw::math::vpu::VecFloat KVF_VISIBLE_SIGN_INFO_RADIUS_SQUARED( 10000.0f );                           // :52 0x82014698 (.bss 0x82FAD730)
+const rw::math::vpu::Vector3 KVF_DISPLACEMENT_FOR_OVERHEAD_SIGN_SCORES( 0.0f, 3.0f, 0.0f );                // :53 0x82004270 (.bss 0x82FAD740)
+const rw::math::vpu::Vector3 KVF_DISPLACEMENT_FOR_BILLBOARD_SCORES( 0.0f, 5.0f, 0.0f );                    // :54 0x820149B4 (.bss 0x82FAD900)
+
 // =============================================================================
 // Layout tripwires for the ONE structural assumption this TU makes (never called).
 // It is a file-scope static, not a PropEntityModule member: the class already has an
@@ -521,7 +531,7 @@ PropEntityModule::RenderPropAndCoronas(
 void
 PropEntityModule::GenerateDispatchLists(
     PropEntityIO::InputBuffer_Dispatch*                    lpInput,
-    const CgsContainers::Array<CgsSceneManager::EntityId, 5400u>&         lrVisibleEntities,
+    const CgsContainers::Array<CgsSceneManager::EntityId, 5400u>&         laVisiblePropEntityArray,
     Matrix44::InParam                                      lCameraViewProjection,
     Vector3::InParam                                       lCameraPosition,
     f32                                                    lfMainCameraZoomFactor,
@@ -534,55 +544,29 @@ PropEntityModule::GenerateDispatchLists(
 {
     lpInput->LockForRead();
 
+    // DWARF BrnPropEntityModule.cpp:2135..2152 (the function-level locals).
+    bool lbUseZOnlyRendering;
+    CgsResource::ResourcePtr< Renderable > lResourcePointer;
     DispatchFrame* lpDispatchFrame = lpInput->GetDispatchFrame();
     ShadowMap*     lpShadowMap     = lpInput->GetShadowMap();
     BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface = lpInput->GetCoronaSubmissionInterface();   // DWARF :2140
 
     // @0x822FB59C / @0x822FB5D4 (cpp:2551 / 2554). The console fires two NON-GATING asserts
     // here and falls through either way: "Invalid (NULL) Corona Submission Interface" at
-    // BrnPropEntityModule.cpp:2551 (0x9F7) and "lpShadowMap" at :2554 (0x9FA). There is no
-    // console assert on the dispatch frame.
-    //
-    // ⭐ DEGRADED TO A LOG-ONCE GATE 2026-08-12 (conductor); PREMISE CORRECTED 2026-09-07.
-    // The corona seat really is NULL on every frame this build renders props, but NOT for the
-    // reason this note used to give. WorldModule::BridgeWorldModuleToEntityModules_Render is
-    // BODIED (World/Bridges/WorldBridgeToEntityModules.cpp:273) and MOUNTED, and it does seed
-    // all three prop-buffer seats -- dispatch frame, shadow map, corona interface -- at :299-302.
-    // What it does not have is a LIVE CALLER: both of its call sites (BrnWorldModule.cpp:4093
-    // and :4447) sit inside WorldModule::GenerateDispatchLists @0x827D1CE8
-    // (BrnWorldModule.cpp:3871), which nothing on this build calls -- BrnGameModule::DoDispatch
-    // drives the PC-local WorldModule::GenerateDispatchListsBringUp (BrnWorldModule.cpp:5319)
-    // instead. That bring-up producer seeds this buffer ITSELF, inline, and seeds only two of
-    // the three seats (SetDispatchFrame + SetShadowMap at :7203-7206 for the main view and
-    // :7453-7456 per env-map face). It never touches SetCoronaSubmissionInterface.
-    //
-    // ⛔ SO THE RESTORE CONDITION IS THE CALLER, NOT THE BRIDGE: restore the console's hard
-    // assert when the real WorldModule::GenerateDispatchLists becomes the live producer (or
-    // when the bring-up producer starts seeding the corona seat) -- at that point a NULL here
-    // really is a bug worth stopping for. Merely bodying/mounting the bridge, which has already
-    // happened, changes nothing on the live path.
-    //
-    // MEASURED: as a hard assert it fired 281 times in a single ~2-minute run -- the single
-    // largest source in the log -- halting the game each time and making the build unplayable.
-    // That is not a faithful console diagnostic doing its job; it is a known PC gap screaming
-    // once per frame. Same treatment the project already gave DebugComponent::Update and the
-    // contact-generation liIndex tripwire when they began firing per-entity-per-frame.
-    //
-    // (This log-once gate was the PC-only degraded form; the console's assert is restored below,
-    // as in ARTIST 0x822FB5B4..0x822FB5CC.)
+    // BrnPropEntityModule.cpp:2551 (0x9F7) and "lpShadowMap" at :2554 (0x9FA).
     CGS_ASSERT_AT( lpCoronaSubmissionInterface != 0, "Invalid (NULL) Corona Submission Interface" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2551);   // 0x822FB5B4..0x822FB5CC (li r5,0x9F7)
     CGS_ASSERT_AT( lpShadowMap != 0, "lpShadowMap" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2554);
 
-    // @0x822FB5F8: the shadow map's two bytes, ANDed.
-    const bool lbUseZOnlyRendering = lpShadowMap != 0 &&
-                                     lpShadowMap->IsRenderingShadowMap() &&
-                                     lpShadowMap->IsUsingZOnlyRenderingPath();
+    // @0x822FB5F8..0x822FB618: the shadow map's two bytes, ANDed. ARTIST loads both through the
+    // pointer straight after the non-gating assert, with no null test in between.
+    lbUseZOnlyRendering = lpShadowMap->IsRenderingShadowMap() &&
+                          lpShadowMap->IsUsingZOnlyRenderingPath();
 
     // @0x822FB618: 1.0f / (zoom * zoom). Every callee multiplies a SQUARED distance by it.
-    const f32 lfLodDistanceZoomScale =
-        1.0f / ( lfMainCameraZoomFactor * lfMainCameraZoomFactor );
+    const f32 lfMainCameraZoomFactorSquared = lfMainCameraZoomFactor * lfMainCameraZoomFactor;
+    const f32 lfLodDistanceZoomScale = 1.0f / lfMainCameraZoomFactorSquared;
 
-    const u32 luNumEntities = lrVisibleEntities.GetLength();
+    s32 liNumVisibleEntities = laVisiblePropEntityArray.GetLength();
 
     CgsGraphics::ModelInstanceCollector::BeginInstanceCollection(
         lpDispatchFrame, &lCameraViewProjection,
@@ -594,76 +578,147 @@ PropEntityModule::GenerateDispatchLists(
     // bounds check): DWARF's lpaProps.
     const BrnParticle::VFXProp* const lpaProps = mVFXPropCollection->GetTable();
 
+    s32 liInstanceCount;
+    s32 liZoneIndex;
+    s32 liLoop;
+    Matrix44Affine lMatrix;
 
-    for ( u32 luEntity = 0; luEntity < luNumEntities; ++luEntity )
+    for ( liLoop = 0; liLoop < liNumVisibleEntities; ++liLoop )
     {
-        const CgsSceneManager::EntityId lEntityId = lrVisibleEntities.GetItem( luEntity );
-        const u8 lu8Owner = lEntityId.GetOwner();
-
         // @0x822FB794 (cpp:2584).
-        CGS_ASSERT_AT( lu8Owner == BrnWorld::E_ENTITYTYPE_PROP ||
-                    lu8Owner == KU8_ENTITYTYPE_REPLAY_PROP,
-                    "PropEntityModule is trying to render something that isn't a prop" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2584);
+        CGS_ASSERT_AT( laVisiblePropEntityArray[ liLoop ].GetOwner() == BrnWorld::E_ENTITYTYPE_PROP ||
+                       laVisiblePropEntityArray[ liLoop ].GetOwner() == KU8_ENTITYTYPE_REPLAY_PROP,
+                       "PropEntityModule is trying to render something that isn't a prop" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2584);
 
         // @0x822FB7E0: replay ids are only ever looked at while the replay is running.
-        if ( !mbInReplay && lu8Owner == KU8_ENTITYTYPE_REPLAY_PROP )
+        if ( !mbInReplay && laVisiblePropEntityArray[ liLoop ].GetOwner() == KU8_ENTITYTYPE_REPLAY_PROP )
         {
             continue;
         }
 
-        if ( mbInReplay || lu8Owner == KU8_ENTITYTYPE_REPLAY_PROP )
+        const CgsSceneManager::EntityId lEntityId = laVisiblePropEntityArray[ liLoop ];
+
+        if ( lEntityId.GetPartIndex() == 0 )
         {
-            // -----------------------------------------------------------------
-            // PARKED (see banner item 1). The four replay arms the X360 has here:
-            //   * owner 34, part index 0   -> RenderReplayProp( lEntityId, ... )
-            //     @0x822FBA0C: 14 arguments, forwarding the same frame / viewProj /
-            //     cameraPos / zoom / three list ids / envMap / shaderLod / renderCoronas /
-            //     VFX table / zOnly / corona interface this function received.
-            //   * owner 34, part index != 0 -> the recorded-part arm @0x822FBB20: the part's
-            //     prop type and part id come out of two Array<u16,N> tables at
-            //     PropEntitySerialiser::GetStaticLayout() + 0x3A20 + 0x3810 / + 0x3912, and
-            //     its transform from PropSerialiserFrame::GetPartTransform.
-            //   * a LIVE prop while mbInReplay -> skipped when
-            //     PropSerialiserFrame::IsCellActive( GetCellId( pos.x, pos.z ) ), and again
-            //     when !IsPropAddedToScene( zone, entityIndex - mauStartIndexOfZone[zone] ).
-            //   * a LIVE part while mbInReplay -> skipped outright (@0x822FBA7C).
-            // None of RenderReplayProp / IsCellActive / IsPropAddedToScene /
-            // GetPartTransform is declared in the tree, and mauStartIndexOfZone is private
-            // to PropZoneManager with no accessor. Skipping is the only non-inventing
-            // behaviour: during a replay no props are drawn, and the log says so once.
-            // -----------------------------------------------------------------
-            continue;
+            if ( lEntityId.GetOwner() != KU8_ENTITYTYPE_REPLAY_PROP )
+            {
+                // ---- a whole, unsmashed prop (@0x822FB82C..0x822FBA04) -----------
+                PropEntityID lEntityID( lEntityId );
+
+                PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityID );
+
+                const u32 luTypeId = lpProp->GetTypeId();
+                liZoneIndex = lpProp->GetZone();
+
+                // @0x822FB870 (cpp:2605).
+                CGS_ASSERT_AT( liZoneIndex > -1, "liZoneIndex > -1" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2605);
+
+                // @0x822FB890..0x822FB8EC: during a replay a prop whose cell the recording covers is skipped.
+                if ( mbInReplay )
+                {
+                    const BrnPhysics::Props::PropCellId lCellId =
+                        BrnPhysics::Props::PropZoneData::GetCellId( lpProp->GetWorldTransform().Pos().GetX().GetFloat(),
+                                                                    lpProp->GetWorldTransform().Pos().GetZ().GetFloat() );
+                    if ( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.IsCellActive(
+                             ( static_cast< u32 >( lCellId.GetX() ) << 16 ) | static_cast< u32 >( lCellId.GetZ() ) ) )
+                    {
+                        continue;
+                    }
+                }
+
+                // @0x822FB8F0..0x822FB908: the prop's index within its zone.
+                liInstanceCount = lEntityId.GetEntityIndex() - mZoneManager.GetStartIndexOfZone( static_cast< u16 >( liZoneIndex ) );
+
+                const BrnPhysics::Props::PropGraphics* lpPropGraphics =
+                    mPropGraphicsManager.GetPropGraphics( luTypeId );
+                if ( lpPropGraphics == 0 )
+                {
+                    continue;
+                }
+
+                // @0x822FB944..0x822FB97C: and a prop the recording did not add to the scene.
+                if ( mbInReplay )
+                {
+                    if ( !mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.IsPropAddedToScene( liZoneIndex, liInstanceCount ) )
+                    {
+                        continue;
+                    }
+                }
+
+                // @0x822FB97C (cpp:2638).
+                CGS_ASSERT_AT( !lpProp->IsSmashed(), "!lpProp->IsSmashed()" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2638);
+
+                RenderPropAndCoronas( lpPropGraphics, &lpProp->GetWorldTransform(), luTypeId,
+                                      lpDispatchFrame, lCameraViewProjection, lCameraPosition,
+                                      lfLodDistanceZoomScale,
+                                      liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                      lbRenderingEnvironmentMap, lpShaderLodInfo, lbRenderCoronas,
+                                      lpaProps, lbUseZOnlyRendering,
+                                      lpCoronaSubmissionInterface );
+            }
+            else
+            {
+                // ---- a recorded replay prop (@0x822FBA0C..0x822FBA70) ------
+                // The console hands the visible entity's packed word straight through (0x822FBA50
+                // `lwz r4, 0(r11)` after a second operator[]): no PropEntityID constructor, so no owner
+                // tripwire (the owner here is the replay prop owner, 34). lEntityID is DWARF's :2175 local
+                // (a scope with operator[] and no constructor). RenderReplayProp is X360-only (no DWARF);
+                // its first parameter could be the raw EntityId instead (header lead).
+                PropEntityID lEntityID;
+                lEntityID.mEntityId = laVisiblePropEntityArray[ liLoop ];
+                RenderReplayProp( lEntityID, lpDispatchFrame,
+                                  lCameraViewProjection, lCameraPosition, lfLodDistanceZoomScale,
+                                  liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                  lbRenderingEnvironmentMap, lpShaderLodInfo, lbRenderCoronas,
+                                  lpaProps, lbUseZOnlyRendering, lpCoronaSubmissionInterface );
+            }
         }
-
-        if ( lEntityId.GetPartIndex() != 0 )
+        else
         {
-            // ---- a part of a smashed prop (@0x822FBA88..0x822FBB1C) ----------
-            CGS_ASSERT( lu8Owner == BrnWorld::E_ENTITYTYPE_PROP,
-                        "mEntityId.GetOwner() == E_ENTITYTYPE_PROP" );
+            // ---- a part of a smashed prop (@0x822FBA74..0x822FBDF0) ----------
+            u32 luTypeId;
+            u32 luPartId;
 
-            PropPartEntityInstance* lpPart =
-                mZoneManager.GetPart( PropEntityID( lEntityId ) );
-            CGS_ASSERT( lpPart != 0, "lpPart != NULL" );
+            if ( lEntityId.GetOwner() != KU8_ENTITYTYPE_REPLAY_PROP )
+            {
+                if ( mbInReplay )
+                {
+                    continue;
+                }
 
-            // The X360 copies the four transform rows onto its own stack before the call
-            // (0x822FBAE0..0x822FBB18); a reference into the instance is the same thing.
-            const Matrix44Affine& lrTransform = lpPart->mWorldTransform;
-            const u32 luPropTypeId = lpPart->muTypeId;
-            const u32 luPartId     = lpPart->muPartId;
+                PropEntityID lEntityID( lEntityId );
+
+                PropPartEntityInstance* lpPart = mZoneManager.GetPart( lEntityID );
+                CGS_ASSERT_AT( lpPart != 0, "lpPart != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2693);
+
+                lMatrix = lpPart->mWorldTransform;
+                luTypeId = lpPart->muTypeId;
+                luPartId = lpPart->muPartId;
+            }
+            else
+            {
+                // @0x822FBB20..0x822FBCD0: a recorded replay part.
+                CGS_ASSERT_STREAM_AT( lEntityId.GetEntityIndex() < mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength,
+                                      "Part index: " << lEntityId.GetEntityIndex() << " Entity id: " << CgsDev::E_PRINTMODE_HEXONCE
+                                      << static_cast< u32 >( lEntityId )
+                                      << " Num recorded parts: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength
+                                      << " Num Parts in scene: " << muReplayPartsInScene << "\n",
+                                      CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2707 );
+                luTypeId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartTypes[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
+                luPartId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartIds[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
+                lMatrix = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartTransform( static_cast< u8 >( lEntityId.GetEntityIndex() ) );
+            }
 
             // ---- shared part tail (@0x822FBCD4..0x822FBDF0) ------------------
-            CGS_ASSERT( luPropTypeId < BrnPhysics::Props::KU_MAX_PROP_TYPES,
-                        "luType < BrnPhysics::Props::KU_MAX_PROP_TYPES" );
-
             const BrnPhysics::Props::PropGraphics* lpPropGraphics =
-                mPropGraphicsManager.GetPropGraphics( luPropTypeId );
+                mPropGraphicsManager.GetPropGraphics( luTypeId );
             if ( lpPropGraphics == 0 )
             {
                 continue;
             }
 
             CGS_ASSERT_AT( luPartId <
-                            GetPropPhysicsDataHeader()->GetType( luPropTypeId )->GetNumberOfParts(),
+                            GetPropPhysicsDataHeader()->GetType( luTypeId )->GetNumberOfParts(),
                         "liPartTypeId < mpPropPhysicsDataHeader->GetType( liPropTypeId )->muNumberOfParts" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2721);
 
             const BrnPhysics::Props::PropPartGraphics* lpPartGraphics =
@@ -671,50 +726,63 @@ PropEntityModule::GenerateDispatchLists(
             CGS_ASSERT_AT( lpPartGraphics != 0, "lpPartGraphics != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2724);
             CGS_ASSERT_AT( lpPartGraphics->mpPropModel != 0, "lpPartGraphics->mpPropModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2725);
 
-            RenderModel( lpPartGraphics->mpPropModel, &lrTransform, lpDispatchFrame,
+            RenderModel( lpPartGraphics->mpPropModel, &lMatrix, lpDispatchFrame,
                          lCameraViewProjection, lCameraPosition, lfLodDistanceZoomScale,
                          liModelOnlyDisplayList, liOpaqueList, liTransparentList,
                          lbRenderingEnvironmentMap, lbUseZOnlyRendering, lpShaderLodInfo );
-        }
-        else
-        {
-            // ---- a whole, unsmashed prop (@0x822FB82C..0x822FBA04) -----------
-            CGS_ASSERT( lu8Owner == BrnWorld::E_ENTITYTYPE_PROP,
-                        "mEntityId.GetOwner() == E_ENTITYTYPE_PROP" );
-
-            PropEntityInstance* lpProp = mZoneManager.GetProp( PropEntityID( lEntityId ) );
-
-            const u16 lu16ZoneIndex = lpProp->GetZone();
-            const u32 luPropTypeId  = lpProp->GetTypeId();
-
-            // @0x822FB870 (cpp:2621): a SIGNED compare against -1 on the u16 zone.
-            CGS_ASSERT_AT( static_cast< s16 >( lu16ZoneIndex ) > -1, "liZoneIndex > -1" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2605);
-
-            CGS_ASSERT( luPropTypeId < BrnPhysics::Props::KU_MAX_PROP_TYPES,
-                        "luType < BrnPhysics::Props::KU_MAX_PROP_TYPES" );
-
-            const BrnPhysics::Props::PropGraphics* lpPropGraphics =
-                mPropGraphicsManager.GetPropGraphics( luPropTypeId );
-            if ( lpPropGraphics == 0 )
-            {
-                continue;
-            }
-
-            // @0x822FB97C (cpp:2638).
-            CGS_ASSERT_AT( !lpProp->IsSmashed(), "!lpProp->IsSmashed()" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2638);
-
-            RenderPropAndCoronas( lpPropGraphics, &lpProp->GetWorldTransform(), luPropTypeId,
-                                  lpDispatchFrame, lCameraViewProjection, lCameraPosition,
-                                  lfLodDistanceZoomScale,
-                                  liModelOnlyDisplayList, liOpaqueList, liTransparentList,
-                                  lbRenderingEnvironmentMap, lpShaderLodInfo, lbRenderCoronas,
-                                  lpaProps, lbUseZOnlyRendering,
-                                  lpCoronaSubmissionInterface );
         }
     }
 
     CgsGraphics::ModelInstanceCollector::EndInstanceCollection();
     lpInput->UnlockForRead();
+
+    // @0x822FBE20..0x822FC0C4: every 60th frame rescore the overhead signs and billboards near the player
+    // (the main view only: the env-map face passes lbRenderCoronas = false).
+    if ( lbRenderCoronas )
+    {
+        if ( --miFramesUntilUpdateVisibleSigns <= 0 )
+        {
+            mVisibleOverheadSigns.Clear();
+
+            for ( liLoop = 0; liLoop < liNumVisibleEntities; ++liLoop )
+            {
+                if ( laVisiblePropEntityArray[ liLoop ].GetOwner() == KU8_ENTITYTYPE_REPLAY_PROP )
+                {
+                    continue;
+                }
+
+                PropEntityID lEntityID( laVisiblePropEntityArray[ liLoop ] );
+                if ( lEntityID.IsPart() )
+                {
+                    continue;
+                }
+
+                const PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityID );
+                const BrnPhysics::Props::PropTypeData* lpType = GetPropPhysicsDataHeader()->GetType( lpProp->GetTypeId() );
+
+                // @0x822FBF94..0x822FBFA8: `lbz 0x4A(prop) ; rlwinm 26,26 ; bne` skips a prop with KU_MOVED_BIT set.
+                if ( ( lpProp->mu8Flags & KU_MOVED_BIT ) == 0 && ( lpType->IsOverheadSign() || lpType->IsBillboard() ) )
+                {
+                    if ( mVisibleOverheadSigns.IsFull() )
+                    {
+                        continue;
+                    }
+
+                    const rw::math::vpu::VecFloat lvfDistanceSquared =
+                        rw::math::vpu::MagnitudeSquared( mPlayerPosition - lpProp->GetWorldTransform().Pos() );
+                    if ( lvfDistanceSquared <= KVF_VISIBLE_SIGN_INFO_RADIUS_SQUARED )
+                    {
+                        BrnGui::OverheadSignScore* lpSignScore = mVisibleOverheadSigns.Grow();
+                        lpSignScore->mWorldSpacePosition = lpProp->GetWorldTransform().Pos();
+                        lpSignScore->muEntityIndex = lEntityID.GetEntityIndex();
+                        lpSignScore->mWorldSpacePosition = lpSignScore->mWorldSpacePosition + ( lpType->IsBillboard() ? KVF_DISPLACEMENT_FOR_BILLBOARD_SCORES : KVF_DISPLACEMENT_FOR_OVERHEAD_SIGN_SCORES );
+                    }
+                }
+            }
+
+            miFramesUntilUpdateVisibleSigns = KI_UPDATE_VISIBLE_SIGNS_FREQUENCY;
+        }
+    }
 }
 
 } // namespace BrnWorld

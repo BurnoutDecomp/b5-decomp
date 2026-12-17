@@ -157,14 +157,6 @@ public:
                           RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput);
 
 private:
-    // The tail of PrePhysicsUpdate's per-result body (asm 0x822F7274..0x822F7898), factored
-    // out of the walk. (It was factored so a PC bring-up leg could share it; that leg,
-    // ApplyPendingRequestsWithoutSceneQueryBringUp, is RETIRED 2026-09-24 with PostSceneUpdate's
-    // landing -- the walk is its only caller again.)
-    void PlaceCarOnTrack(EActiveRaceCarIndex leActiveRaceCarIndex,
-                         const PlaceOnTrackCandidate* lpBestIntersection,
-                         RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput);
-
     // BrnPlaceOnTrackManager.h:67 (DWARF). Set by Construct.
     RaceCarEntityModule* mpRaceCarEntityModule;
 

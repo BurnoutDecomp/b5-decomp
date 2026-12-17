@@ -214,35 +214,24 @@ void RaceCarEntityModule::WriteUpdatedAIData( RaceCarEntityModuleIO::OutputBuffe
 void RaceCarEntityModule::SendResetOnTrackRequests(
         RaceCarEntityModuleIO::OutputBuffer_PostScene* lpOutput )
 {
-    CGS_ASSERT( lpOutput != 0, "lpOutput != NULL" );
-    if( lpOutput == 0 )
-    {
-        return;
-    }
-
-    BrnAI::AIModuleIO::AIModuleRequestInterface* lpRequests =
+    // 0x822CE188..0x822CE18C: the console calls GetAIModuleRequestInterface on lpOutput with no null test.
+    BrnAI::AIModuleIO::AIModuleRequestInterface* lpAIResquestInterface =
         lpOutput->GetAIModuleRequestInterface();
 
-    for( s32 liCar = 0; liCar < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liCar )
+    for( EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+         leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
+         ++leGlobalRaceCarIndex )
     {
-        const EGlobalRaceCarIndex leCar = static_cast<EGlobalRaceCarIndex>( liCar );
-        RaceCar* lpRaceCar = GetGlobalRaceCar( leCar );
+        RaceCar* lpRaceCar = GetGlobalRaceCar( leGlobalRaceCarIndex );
 
-        CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                    "muType < E_RACE_CAR_TYPE_COUNT" );   // BrnRaceCar.h:482
-
-        if( !lpRaceCar->IsInWorld() || !lpRaceCar->ToBeResetOnTrack() )
+        // 0x822CE1C8..0x822CE1F4: IsActive's own muType tripwire (BrnRaceCar.h:482), then muType != INACTIVE.
+        if( lpRaceCar->IsActive() && lpRaceCar->ToBeResetOnTrack() )
         {
-            continue;
+            lpAIResquestInterface->RequestResetOnTrack( leGlobalRaceCarIndex,
+                                                        lpRaceCar->GetResetOnTrackSpeed(),
+                                                        lpRaceCar->GetResetOnTrackDist(),
+                                                        lpRaceCar->GetResetOnTrackType() );
         }
-
-        BrnAI::AIModuleIO::ResetOnTrackRequest lRequest;
-        lRequest.Construct( leCar,
-                            lpRaceCar->GetResetOnTrackSpeed(),
-                            lpRaceCar->GetResetOnTrackDist(),
-                            lpRaceCar->GetResetOnTrackType() );
-        lpRequests->GetResetOnTrackRequestQueue()->AddEvent( lRequest );
-
     }
 }
 
