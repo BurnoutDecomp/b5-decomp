@@ -187,9 +187,6 @@ namespace BrnGameState
     {
         bool lbReturn = false;
 
-        const EActiveRaceCarIndex lePlayerIndex =
-            lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
-
         // IsPlayerInAir() is the whole first gate (player index set and air time > 0); the
         // player's RaceCarState is only fetched once it holds, so a car without a player index
         // never reaches the asserting getter.
@@ -271,7 +268,8 @@ namespace BrnGameState
             mbWasInAirLastFrame = false;
         }
 
-        CGS_ASSERT_AT(lePlayerIndex != -1, "Player car index hasn't been set", "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h", 980);
+        // The accessor's own h:980 assert, inlined once (ARTIST 0x8232C6.. holds a single "Player car index" assert).
+        const EActiveRaceCarIndex lePlayerIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
 
         // --- landing pass: rate accumulated spin / barrel-roll ---
         // GetCurrentInAirRotations -> a Vector3 of per-axis rotation; the X360 takes the

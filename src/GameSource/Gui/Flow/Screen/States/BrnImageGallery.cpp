@@ -169,14 +169,6 @@ namespace BrnGui
             lpStateInterface->OutputGuiEvent(lrPayload);
         }
 
-        // OutputGuiEvent takes the event by non-const reference: box a copy (channel 40).
-        template <class TRecord>
-        void PostRecord(CgsGui::StateInterface* lpStateInterface, const TRecord& lrRecord)
-        {
-            TRecord lRecord = lrRecord;
-            lpStateInterface->OutputGuiEvent(lRecord);
-        }
-
         void PostImageGalleryRequest(CgsGui::StateInterface* lpStateInterface, s32 liImageIndex,
                                      s32 liSlotIndex, GameStateModuleIO::EImageGalleryRequest leRequest,
                                      GameStateModuleIO::EImageGalleryType leType)
@@ -196,13 +188,6 @@ namespace BrnGui
             ImageGalleryTypePayload<N> lRequest;
             lRequest.meImageGalleryImageType = leType;
             PostWrapped(lpStateInterface, lRequest);
-        }
-
-        void PostOverlayRequest(CgsGui::StateInterface* lpStateInterface, const char* lpcOverlayId)
-        {
-            GuiOverlayRequest lWire;
-            lWire.Construct(lpcOverlayId);
-            PostRecord(lpStateInterface, lWire);
         }
 
         // "%d" of liValue through the integer formatter into lrField.
@@ -444,10 +429,9 @@ namespace BrnGui
 
                 case KI_EVENT_IMAGE_LOAD_DONE:
                     miRequestsLeftPending = 0;
-                    for (s32 liItem = 0; liItem < 3; ++liItem)
-                    {
-                        maCarouselItems[liItem].HideLoading();
-                    }
+                    maCarouselItems[0].HideLoading();
+                    maCarouselItems[1].HideLoading();
+                    maCarouselItems[2].HideLoading();
                     break;
 
                 default:
@@ -465,12 +449,14 @@ namespace BrnGui
             {
                 mbPendingSnapShotRequest = false;
 
-                ImageExportRequestedPayload lExport;
-                lExport.mbVignette  = (GetCurrentCategory() == E_GUI_IMAGE_CATEGORIES_PHOTO_FINISH);
-                lExport.mPlayerName = mSelectedPlayerName;
-                PostWrapped(mpStateInterface, lExport);
+                ImageExportRequestedPayload lImageRequest;   // DWARF cpp:492 (GuiSaveLoadImageExportRequested)
+                lImageRequest.mbVignette  = (GetCurrentCategory() == E_GUI_IMAGE_CATEGORIES_PHOTO_FINISH);
+                lImageRequest.mPlayerName = mSelectedPlayerName;
+                mpStateInterface->OutputGuiEvent(lImageRequest);
 
-                PostOverlayRequest(mpStateInterface, "LineUpExport");
+                GuiOverlayRequest lExportingPopupRequest;   // DWARF cpp:498
+                lExportingPopupRequest.Construct("LineUpExport");
+                mpStateInterface->OutputGuiEvent(lExportingPopupRequest);
             }
         }
     }
@@ -923,24 +909,35 @@ namespace BrnGui
         SetIntegerText(mCurrentImageText, miCurrentlySelectedCarouselItem + 1);
 
         const GameStateModuleIO::EImageGalleryType leType = GetGsmIOCategoryFromGuiEnum(GetCurrentCategory());
+        // DWARF cpp:1121 lImageRequest: one record, its request and type set once (0x8249635C / 0x82496370), the
+        // index and slot rewritten per post (0x82496394 / 0x824963AC / 0x824963E0).
+        GuiImageGalleryRequestEvent lImageRequest;
+        lImageRequest.meImageGalleryRequest   = leRequest;
+        lImageRequest.meImageGalleryImageType = leType;
         if (leRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_NEW_IMAGES)
         {
-            PostImageGalleryRequest(mpStateInterface, miCurrentlySelectedCarouselItem - 1, 0, leRequest, leType);
-            PostImageGalleryRequest(mpStateInterface, miCurrentlySelectedCarouselItem, 1, leRequest, leType);
-            const s32 liNext = (miCurrentlySelectedCarouselItem < KI_MAX_IMAGES - 1)
-                                   ? miCurrentlySelectedCarouselItem + 1
-                                   : -1;
-            PostImageGalleryRequest(mpStateInterface, liNext, 2, leRequest, leType);
+            lImageRequest.miImageIndex = miCurrentlySelectedCarouselItem - 1;
+            lImageRequest.miSlotIndex  = 0;
+            mpStateInterface->OutputGuiEvent(lImageRequest);
+            lImageRequest.miImageIndex = miCurrentlySelectedCarouselItem;
+            lImageRequest.miSlotIndex  = 1;
+            mpStateInterface->OutputGuiEvent(lImageRequest);
+            lImageRequest.miSlotIndex  = 2;
+            lImageRequest.miImageIndex = (miCurrentlySelectedCarouselItem < KI_MAX_IMAGES - 1)
+                                             ? miCurrentlySelectedCarouselItem + 1
+                                             : -1;
+            mpStateInterface->OutputGuiEvent(lImageRequest);
         }
         else
         {
-            PostImageGalleryRequest(mpStateInterface, miCurrentlySelectedCarouselItem, 1, leRequest, leType);
+            lImageRequest.miSlotIndex  = 1;
+            lImageRequest.miImageIndex = miCurrentlySelectedCarouselItem;
+            mpStateInterface->OutputGuiEvent(lImageRequest);
         }
 
-        for (s32 liItem = 0; liItem < 3; ++liItem)
-        {
-            maCarouselItems[liItem].SetGamertag(KPC_EMPTY);
-        }
+        maCarouselItems[0].SetGamertag(KPC_EMPTY);
+        maCarouselItems[1].SetGamertag(KPC_EMPTY);
+        maCarouselItems[2].SetGamertag(KPC_EMPTY);
 
         mWhoText.ClearText();
         mWhereText.ClearText();

@@ -718,11 +718,6 @@ namespace
     const s32 KI_ICON_STATE_RIVALS  = 4;   // 0x8248BCB8
     const s32 KI_ICON_STATE_EMPTY   = 5;   // 0x8248BC94 / 0x8248BCD0
 
-    // The SPrintf scratch capacity and format. The 7 is the `li r4, 7` the call passes
-    // (0x8248BBD8 / 0x8248BC04 here, 0x8248E7E8 in ShowFoundGames); FillInTable's two twin
-    // buffers provably sit 7 bytes apart on the console frame (var_80 / var_79).
-    const u32  KU_NUMBER_BUFFER_SIZE = 7;
-
     // The apt view the animation components are driven through, and the
     // KAPC_ANIMATION_STATES slots ShowFoundGames drives them to (@0x82F266B0 ==
     // { "Visible", "Invisible", "Refresh" }; the asm reaches the three slots as
@@ -743,78 +738,77 @@ namespace BrnGui
     // ================================================================================
     void OnlineCustomMatch::FillInTable()
     {
+        // DWARF cpp:1190..:1198 (depth-1 locals): the two constants, the number buffers, the language-manager
+        // parameter arrays, the clamped row count and the loop index.
+        const s32 KI_MAX_BUFFER_SIZE    = 7;
+        const s32 KI_MAX_NUM_PARAMETERS = 2;
+        char lacBuffer[KI_MAX_NUM_PARAMETERS][KI_MAX_BUFFER_SIZE];
+        const char* lpcParameterText[KI_MAX_NUM_PARAMETERS];
+        CgsLanguage::LanguageManager::ParameterFormatType laeParameterType[KI_MAX_NUM_PARAMETERS];
+
         // The visible row count is the result count clamped to the table height.
-        s32 liVisibleRows = mSearchResults.miNumGames;
-        if (liVisibleRows >= KI_NUM_TABLE_ROWS)
-        {
-            liVisibleRows = KI_NUM_TABLE_ROWS;
-        }
+        const s32 liMin = rw::core::stdc::Min(mSearchResults.miNumGames, KI_NUM_TABLE_ROWS);
 
-        for (s32 liRow = 0; liRow < liVisibleRows; ++liRow)
+        for (s32 liButtonIndex = 0; liButtonIndex < liMin; ++liButtonIndex)
         {
-            // The result this screen row shows. The X360 re-reads the miFirstRow byte for
-            // every single use inside the iteration; nothing writes it here, so one read
-            // per iteration is equivalent.
-            const s32 liGame = miFirstRow + liRow;
-
             // Table::GetSelectable hands back the TableRow; slot 0 of its component vtable
             // is Selectable::SetActive (ocm_rodata.txt:169), called with 1.
-            mTable.GetSelectable(liRow)->SetActive(true);
+            mTable.GetSelectable(liButtonIndex)->SetActive(true);
 
+            // The X360 re-reads the miFirstRow byte for every use (0x8248BB24, 0x8248BB54, 0x8248BB88, 0x8248BBD4,
+            // 0x8248BBFC, 0x8248BC60, 0x8248BC9C): the result index is written out at each use.
             // Column 1 -- the host's game name, straight out of the 36-byte name row.
-            mTable.SetText(liRow, KI_COLUMN_GAME_NAME, mSearchResults.maacGameNames[liGame]);
+            mTable.SetText(liButtonIndex, KI_COLUMN_GAME_NAME,
+                           mSearchResults.maacGameNames[miFirstRow + liButtonIndex]);
 
             // Column 2 -- the current game mode. NOTE there is deliberately NO range check
             // here, unlike column 4 below: the X360 indexes KAPC_GAME_MODE_STRING_IDS with
             // (mode - 10) unguarded (0x8248BB6C..0x8248BB80).
-            mTable.SetText(liRow, KI_COLUMN_GAME_MODE,
-                           KAPC_GAME_MODE_STRING_IDS[mSearchResults.maeGameMode[liGame]
+            mTable.SetText(liButtonIndex, KI_COLUMN_GAME_MODE,
+                           KAPC_GAME_MODE_STRING_IDS[mSearchResults.maeGameMode[miFirstRow + liButtonIndex]
                                                      - KI_GAME_MODE_FIRST]);
 
             // Column 4 -- the mode the host played PREVIOUSLY, this one range-checked;
             // anything outside 10..17 renders the "no previous mode" string.
-            const s32   liPreviousMode = mSearchResults.maePreviousGameMode[liGame];
             const char* lpacPreviousMode;
-            if (liPreviousMode < KI_GAME_MODE_FIRST || liPreviousMode >= KI_GAME_MODE_END)
+            if (mSearchResults.maePreviousGameMode[miFirstRow + liButtonIndex] < KI_GAME_MODE_FIRST ||
+                mSearchResults.maePreviousGameMode[miFirstRow + liButtonIndex] >= KI_GAME_MODE_END)
             {
                 lpacPreviousMode = KAC_NO_PREVIOUS_GAME_MODE_STRING_ID;
             }
             else
             {
-                lpacPreviousMode = KAPC_GAME_MODE_STRING_IDS[liPreviousMode - KI_GAME_MODE_FIRST];
+                lpacPreviousMode = KAPC_GAME_MODE_STRING_IDS[
+                    mSearchResults.maePreviousGameMode[miFirstRow + liButtonIndex] - KI_GAME_MODE_FIRST];
             }
-            mTable.SetText(liRow, KI_COLUMN_PREV_MODE, lpacPreviousMode);
+            mTable.SetText(liButtonIndex, KI_COLUMN_PREV_MODE, lpacPreviousMode);
 
             // Column 3 -- "<current>/<max> players", both counts handed to the language
             // manager as INTEGER parameters of one localised string.
-            char lacCurrentPlayers[KU_NUMBER_BUFFER_SIZE];
-            char lacMaxPlayers[KU_NUMBER_BUFFER_SIZE];
-            CgsCore::SPrintf(lacCurrentPlayers, KU_NUMBER_BUFFER_SIZE, "%d",
-                             mSearchResults.maiNumPlayers[liGame]);
-            CgsCore::SPrintf(lacMaxPlayers, KU_NUMBER_BUFFER_SIZE, "%d",
-                             mSearchResults.maiMaxNumPlayers[liGame]);
-
-            const char* lapacParams[2];
-            CgsLanguage::LanguageManager::ParameterFormatType laeParamFormats[2];
-            lapacParams[0]     = lacCurrentPlayers;
-            laeParamFormats[0] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
-            lapacParams[1]     = lacMaxPlayers;
-            laeParamFormats[1] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
-            mTable.SetLocalisedText(liRow, KI_COLUMN_NUM_PLAYERS, KAC_NUM_PLAYERS_STRING_ID,
+            CgsCore::SPrintf(lacBuffer[0], KI_MAX_BUFFER_SIZE, "%d",
+                             mSearchResults.maiNumPlayers[miFirstRow + liButtonIndex]);
+            lpcParameterText[0]  = lacBuffer[0];
+            laeParameterType[0]  = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
+            CgsCore::SPrintf(lacBuffer[1], KI_MAX_BUFFER_SIZE, "%d",
+                             mSearchResults.maiMaxNumPlayers[miFirstRow + liButtonIndex]);
+            lpcParameterText[1]  = lacBuffer[1];
+            laeParameterType[1]  = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
+            mTable.SetLocalisedText(liButtonIndex, KI_COLUMN_NUM_PLAYERS, KAC_NUM_PLAYERS_STRING_ID,
                                     CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                    2, lapacParams, laeParamFormats);
+                                    2, lpcParameterText, laeParameterType);
 
             // Columns 5 and 6 -- the friends / rivals badges, or the empty icon. The X360
             // re-loads the same flags word for each of the two tests, and masks it with the
             // record's own KI_HAS_FRIENDS / KI_HAS_RIVALS bits (`rlwinm r11, r11, 0,30,30`
             // == &2 at 0x8248BC88, `rlwinm r11, r11, 0,29,29` == &4 at 0x8248BCC4).
-            const s32 liFlags = mSearchResults.maiGameFlags[liGame];
-            mTable.SetIconState(liRow, KI_COLUMN_FRIENDS_ICON,
-                                ((liFlags & GuiEventNetworkCustomMatchResults::KI_HAS_FRIENDS)
+            mTable.SetIconState(liButtonIndex, KI_COLUMN_FRIENDS_ICON,
+                                ((mSearchResults.maiGameFlags[miFirstRow + liButtonIndex] &
+                                  GuiEventNetworkCustomMatchResults::KI_HAS_FRIENDS)
                                      == GuiEventNetworkCustomMatchResults::KI_HAS_FRIENDS)
                                     ? KI_ICON_STATE_FRIENDS : KI_ICON_STATE_EMPTY);
-            mTable.SetIconState(liRow, KI_COLUMN_RIVALS_ICON,
-                                ((liFlags & GuiEventNetworkCustomMatchResults::KI_HAS_RIVALS)
+            mTable.SetIconState(liButtonIndex, KI_COLUMN_RIVALS_ICON,
+                                ((mSearchResults.maiGameFlags[miFirstRow + liButtonIndex] &
+                                  GuiEventNetworkCustomMatchResults::KI_HAS_RIVALS)
                                      == GuiEventNetworkCustomMatchResults::KI_HAS_RIVALS)
                                     ? KI_ICON_STATE_RIVALS : KI_ICON_STATE_EMPTY);
         }
@@ -829,20 +823,13 @@ namespace BrnGui
         {
             liScrollIconState = KI_ICON_STATE_TOP;
         }
-        else if (liAbsoluteRow == mSearchResults.miNumGames)
-        {
-            // MEASURED at 0x8248BD04..0x8248BD14: the console really compares against
-            // miNumGames itself, not miNumGames - 1 (`lwz r10, 0(r19)` / `cmpw r11, r10`).
-            // Kept EXACTLY as shipped. INFERENCE, not measurement: given the scroll-window
-            // invariants ShowFoundGames maintains (miFirstRow <= miNumGames - 5 and the
-            // highlight <= 4), the sum tops out at miNumGames - 1, so this "Middle" arm
-            // looks unreachable and every row below the first draws "Bottom". That reading
-            // is not proven here -- only the comparison is.
-            liScrollIconState = KI_ICON_STATE_MIDDLE;
-        }
         else
         {
-            liScrollIconState = KI_ICON_STATE_BOTTOM;
+            liScrollIconState = KI_ICON_STATE_MIDDLE;
+            if (liAbsoluteRow != mSearchResults.miNumGames)
+            {
+                liScrollIconState = KI_ICON_STATE_BOTTOM;
+            }
         }
         mTable.SetIconState(liHighlighted, KI_COLUMN_SCROLL_ICON, liScrollIconState);
 

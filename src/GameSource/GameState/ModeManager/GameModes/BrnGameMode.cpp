@@ -155,21 +155,15 @@ void GameMode::Construct(ModeManager* lpModeManager)
     // is a count store plus eight indexed writes, which is idempotent by construction). Resetting
     // the count to zero here makes the eight Appends idempotent the same way. Appending onto a
     // surviving count would overflow the eight-slot array on the second pass.
-    maGameModeStates.Construct();
-    maGameModeStates.Append(&mCountdownState);       // i=0 -> +0x2C  E_GMS_COUNTDOWN
-    maGameModeStates.Append(&mIntroState);           // i=1 -> +0x40  E_GMS_INTRO
-    maGameModeStates.Append(&mInProgressState);      // i=2 -> +0x54  E_GMS_IN_PROGRESS
-    maGameModeStates.Append(&mOutroState);           // i=3 -> +0x60  E_GMS_OUTRO
-    maGameModeStates.Append(&mResultsState);         // i=4 -> +0x70  E_GMS_RESULTS
-    maGameModeStates.Append(&mQuitState);            // i=5 -> +0x7C  E_GMS_QUIT
-    maGameModeStates.Append(&mOnlineLoadingState);   // i=6 -> +0x88  E_GMS_ONLINE_LOADING
-    maGameModeStates.Append(&mOnlineSplashState);    // i=7 -> +0x94  E_GMS_ONLINE_SPLASH
-
-    // The console's `stw 8, 0x24(r31)` restated as a post-condition. This is the tripwire for the
-    // exact defect this round closed: if the publish leg is ever short again, the array's own bounds
-    // assert would only fire later, from inside whichever state transition happened to be first.
-    CGS_ASSERT(maGameModeStates.GetCount() == GameStateModuleIO::E_GMS_COUNT,
-               "maGameModeStates.GetCount() == GameStateModuleIO::E_GMS_COUNT");
+    maGameModeStates.SetFullCount();                    // 0x8232FA70 `stw 8, 0x24(r31)`: idempotent over repeated Construct
+    maGameModeStates.GetItem(0) = &mCountdownState;     // i=0 -> +0x2C  E_GMS_COUNTDOWN
+    maGameModeStates.GetItem(1) = &mIntroState;         // i=1 -> +0x40  E_GMS_INTRO
+    maGameModeStates.GetItem(2) = &mInProgressState;    // i=2 -> +0x54  E_GMS_IN_PROGRESS
+    maGameModeStates.GetItem(3) = &mOutroState;         // i=3 -> +0x60  E_GMS_OUTRO
+    maGameModeStates.GetItem(4) = &mResultsState;       // i=4 -> +0x70  E_GMS_RESULTS
+    maGameModeStates.GetItem(5) = &mQuitState;          // i=5 -> +0x7C  E_GMS_QUIT
+    maGameModeStates.GetItem(6) = &mOnlineLoadingState; // i=6 -> +0x88  E_GMS_ONLINE_LOADING
+    maGameModeStates.GetItem(7) = &mOnlineSplashState;  // i=7 -> +0x94  E_GMS_ONLINE_SPLASH
 
     mbVisibleCars  = false;   // console 0x8232FB0C `stb r21,0xB3(r31)`
     meCurrentState = -1;      // console 0x8232FB10 `stw r11(-1),0x28(r31)`

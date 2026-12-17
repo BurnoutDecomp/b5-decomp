@@ -1495,7 +1495,7 @@ namespace BrnGui
     // shows, and rebuilds the toggle rows for it), then that list's rows.
     void OnlineGameOptions::HighlightCreateGameOptions()
     {
-        const s32 liGameModeRow = mCreateGameToggles.GetIndexFromId(
+        const s32 liOptionIndex = mCreateGameToggles.GetIndexFromId(
             static_cast<u64>(CreateMatchOptions::E_OPTION_GAME_MODE));
 
         const CreateMatchOptions::EOption* lpeGameModeOptions;
@@ -1507,10 +1507,10 @@ namespace BrnGui
         switch (mGameOptions.meGameMode)
         {
             case 10:                                    // E_MODE_ONLINE_RACE
-                if (liGameModeRow > -1)
+                if (liOptionIndex > -1)
                 {
                     mCreateGameToggles.HighlightItem(
-                        liGameModeRow,
+                        liOptionIndex,
                         GetOptionIndex(CreateMatchOptions::E_OPTION_GAME_MODE_RACE));
                 }
                 SetupGameModeOptions();
@@ -1518,67 +1518,67 @@ namespace BrnGui
                 break;
 
             case 11:                                    // E_MODE_ONLINE_ROAD_RAGE
-                if (liGameModeRow > -1)
+                if (liOptionIndex > -1)
                 {
                     mCreateGameToggles.HighlightItem(
-                        liGameModeRow, GetOptionIndex(KE_OPTION_GAME_MODE_ROAD_RAGE));
+                        liOptionIndex, GetOptionIndex(KE_OPTION_GAME_MODE_ROAD_RAGE));
                 }
                 SetupGameModeOptions();
                 lpeGameModeOptions = KAE_ROAD_RAGE_MODE_OPTIONS;
                 break;
 
-            case 12:                                    // E_MODE_ONLINE_FUGITIVE
-                if (liGameModeRow > -1)
+            case 13:                                    // E_MODE_ONLINE_BURNING_HOME_RUN
+                if (liOptionIndex > -1)
                 {
                     mCreateGameToggles.HighlightItem(
-                        liGameModeRow,
+                        liOptionIndex, GetOptionIndex(KE_OPTION_GAME_MODE_BURNING_HOME_RUN));
+                }
+                SetupGameModeOptions();
+                lpeGameModeOptions = KAE_BURNING_HOME_RUN_MODE_OPTIONS;
+                break;
+
+            case 12:                                    // E_MODE_ONLINE_FUGITIVE
+                if (liOptionIndex > -1)
+                {
+                    mCreateGameToggles.HighlightItem(
+                        liOptionIndex,
                         GetOptionIndex(CreateMatchOptions::E_OPTION_GAME_MODE_STUNT));
                 }
                 SetupGameModeOptions();
                 lpeGameModeOptions = KAE_DEFAULT_MODE_OPTIONS;
                 break;
 
-            case 13:                                    // E_MODE_ONLINE_BURNING_HOME_RUN
-                if (liGameModeRow > -1)
-                {
-                    mCreateGameToggles.HighlightItem(
-                        liGameModeRow, GetOptionIndex(KE_OPTION_GAME_MODE_BURNING_HOME_RUN));
-                }
-                SetupGameModeOptions();
-                lpeGameModeOptions = KAE_BURNING_HOME_RUN_MODE_OPTIONS;
-                break;
-
             case 14:                                    // E_MODE_ONLINE_FREE_BURN
-                if (liGameModeRow > -1)
+                if (liOptionIndex > -1)
                 {
                     mCreateGameToggles.HighlightItem(
-                        liGameModeRow,
+                        liOptionIndex,
                         GetOptionIndex(CreateMatchOptions::E_OPTION_GAME_MODE_STUNT_FREE_FOR_ALL));
                 }
                 SetupGameModeOptions();
                 lpeGameModeOptions = KAE_DEFAULT_MODE_OPTIONS;
                 break;
 
-            case 15:                                    // E_MODE_ONLINE_FREE_BURN_LOBBY
-                if (liGameModeRow > -1)
-                {
-                    mCreateGameToggles.HighlightItem(
-                        liGameModeRow,
-                        GetOptionIndex(CreateMatchOptions::E_OPTION_GAME_MODE_RACE));
-                }
-                SetupGameModeOptions();
-                lpeGameModeOptions = KAE_RACE_MODE_OPTIONS;
-                break;
-
             case 17:                                    // FLAG: DWARF E_MODE_ONLINE_MODE_END
-                if (liGameModeRow > -1)
+                if (liOptionIndex > -1)
                 {
                     mCreateGameToggles.HighlightItem(
-                        liGameModeRow,
+                        liOptionIndex,
                         GetOptionIndex(CreateMatchOptions::E_OPTION_GAME_MODE_STUNT_COOP));
                 }
                 SetupGameModeOptions();
                 lpeGameModeOptions = KAE_DEFAULT_MODE_OPTIONS;
+                break;
+
+            case 15:                                    // E_MODE_ONLINE_FREE_BURN_LOBBY
+                if (liOptionIndex > -1)
+                {
+                    mCreateGameToggles.HighlightItem(
+                        liOptionIndex,
+                        GetOptionIndex(CreateMatchOptions::E_OPTION_GAME_MODE_RACE));
+                }
+                SetupGameModeOptions();
+                lpeGameModeOptions = KAE_RACE_MODE_OPTIONS;
                 break;
 
             default:                                    // 16 E_MODE_ONLINE_SHOWTIME, ...
@@ -1593,40 +1593,39 @@ namespace BrnGui
         // Post-tested walk: the first entry is always processed (see the banner).
         do
         {
-            const CreateMatchOptions::EOption leOption = *lpeGameModeOptions;
-            const s32 liRow = mCreateGameToggles.GetIndexFromId(static_cast<u64>(leOption));
+            const s32 liToggleIndex = mCreateGameToggles.GetIndexFromId(static_cast<u64>(*lpeGameModeOptions));   // DWARF cpp:1530
 
-            if (liRow != -1)
+            if (liToggleIndex != -1)
             {
-                switch (leOption)
+                switch (*lpeGameModeOptions)
                 {
-                    case CreateMatchOptions::E_OPTION_VEHICLE_CHOICE:            // 8
-                        mCreateGameToggles.HighlightItem(liRow, mGameOptions.meVehicleChoice);
-                        break;
-
-                    case CreateMatchOptions::E_OPTION_VEHICLE_CLASS:             // 11
-                        mCreateGameToggles.HighlightItem(liRow, mGameOptions.miVehicleClass);
-                        break;
-
                     case CreateMatchOptions::E_OPTION_ROUNDS:                    // 22
-                        mCreateGameToggles.HighlightItem(liRow, mGameOptions.miNumRounds - 1);
+                        mCreateGameToggles.HighlightItem(liToggleIndex, mGameOptions.miNumRounds - 1);
                         break;
 
                     case CreateMatchOptions::E_OPTION_ROUNDS_EVEN:               // 23
-                        mCreateGameToggles.HighlightItem(liRow, mGameOptions.miNumRounds / 2 - 1);
+                        mCreateGameToggles.HighlightItem(liToggleIndex, mGameOptions.miNumRounds / 2 - 1);
                         break;
 
                     case CreateMatchOptions::E_OPTION_INFINITE_BOOST:            // 34
                         mCreateGameToggles.HighlightItem(
-                            liRow,
+                            liToggleIndex,
                             GetOptionIndex(mGameOptions.mbInfiniteBoost
                                                ? CreateMatchOptions::E_OPTION_INFINITE_BOOST_ON
                                                : CreateMatchOptions::E_OPTION_INFINITE_BOOST_OFF));
                         break;
 
+                    case CreateMatchOptions::E_OPTION_VEHICLE_CHOICE:            // 8
+                        mCreateGameToggles.HighlightItem(liToggleIndex, mGameOptions.meVehicleChoice);
+                        break;
+
+                    case CreateMatchOptions::E_OPTION_VEHICLE_CLASS:             // 11
+                        mCreateGameToggles.HighlightItem(liToggleIndex, mGameOptions.miVehicleClass);
+                        break;
+
                     case CreateMatchOptions::E_OPTION_TRAFFIC:                   // 37
                         mCreateGameToggles.HighlightItem(
-                            liRow,
+                            liToggleIndex,
                             GetOptionIndex(mGameOptions.mbTrafficOn
                                                ? CreateMatchOptions::E_OPTION_TRAFFIC_ON
                                                : CreateMatchOptions::E_OPTION_TRAFFIC_OFF));
@@ -1634,23 +1633,23 @@ namespace BrnGui
 
                     case CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING:          // 40
                         mCreateGameToggles.HighlightItem(
-                            liRow,
+                            liToggleIndex,
                             GetOptionIndex(mGameOptions.mbTrafficCheckingOn
                                                ? CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING_ON
                                                : CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING_OFF));
                         break;
 
                     case CreateMatchOptions::E_OPTION_BOOST_TYPE:                // 43
-                        mCreateGameToggles.HighlightItem(liRow, mGameOptions.meBoostType);
+                        mCreateGameToggles.HighlightItem(liToggleIndex, mGameOptions.meBoostType);
                         break;
 
                     case CreateMatchOptions::E_OPTION_RUNNER_CRASH_LIMIT:        // 49
-                        mCreateGameToggles.HighlightItem(liRow,
+                        mCreateGameToggles.HighlightItem(liToggleIndex,
                                                          mGameOptions.miNumRunnerCrashes - 1);
                         break;
 
                     case CreateMatchOptions::E_OPTION_TIME_LIMIT:                // 56
-                        mCreateGameToggles.HighlightItem(liRow, mGameOptions.miTimeLimit);
+                        mCreateGameToggles.HighlightItem(liToggleIndex, mGameOptions.miTimeLimit);
                         break;
 
                     default:
@@ -2510,90 +2509,78 @@ namespace BrnGui
         typedef CreateMatchOptions O;
 
         // The console clears the table and appends the two game-mode rows twice.
-        for (s32 liPass = 0; liPass < 2; ++liPass)
-        {
-            maOptions.Clear();
-            const CreateMatchOptions lMode     = { "$ONLINE_GAME_OPTION_MODE",      O::E_OPTION_GAME_MODE };
-            const CreateMatchOptions lModeRace = { "$ONLINE_GAME_OPTION_MODE_RACE", O::E_OPTION_GAME_MODE_RACE };
-            maOptions.Append(lMode);
-            maOptions.Append(lModeRace);
-        }
+        maOptions.Clear();
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE", O::E_OPTION_GAME_MODE }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_RACE", O::E_OPTION_GAME_MODE_RACE }; maOptions.Append(lOption); }
+        maOptions.Clear();
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE", O::E_OPTION_GAME_MODE }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_RACE", O::E_OPTION_GAME_MODE_RACE }; maOptions.Append(lOption); }
 
         if (BrnResource::g_DLCFeatureAvailability.IsFeatureEnabled(KI_DLC_FEATURE_ONLINE_STUNT_MODES))
         {
-            const CreateMatchOptions laStuntModes[] =
-            {
-                { "$ONLINE_GAME_OPTION_MODE_STUNT",              O::E_OPTION_GAME_MODE_STUNT },
-                { "$ONLINE_GAME_OPTION_MODE_STUNT_FREE_FOR_ALL", O::E_OPTION_GAME_MODE_STUNT_FREE_FOR_ALL },
-                { "$ONLINE_GAME_OPTION_MODE_STUNT_COOP",         O::E_OPTION_GAME_MODE_STUNT_COOP },
-            };
-            for (u32 luRow = 0; luRow < sizeof(laStuntModes) / sizeof(laStuntModes[0]); ++luRow)
-                maOptions.Append(laStuntModes[luRow]);
+            { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_STUNT", O::E_OPTION_GAME_MODE_STUNT }; maOptions.Append(lOption); }
+            { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_STUNT_FREE_FOR_ALL", O::E_OPTION_GAME_MODE_STUNT_FREE_FOR_ALL }; maOptions.Append(lOption); }
+            { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_STUNT_COOP", O::E_OPTION_GAME_MODE_STUNT_COOP }; maOptions.Append(lOption); }
         }
 
-        const CreateMatchOptions laOptions[] =
-        {
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CHOICE",      O::E_OPTION_VEHICLE_CHOICE },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CHOICE_FREE", O::E_OPTION_VEHICLE_CHOICE_FREE },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CHOICE_HOST", O::E_OPTION_VEHICLE_CHOICE_HOST },
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CLASS",   O::E_OPTION_VEHICLE_CLASS },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_1", O::E_OPTION_VEHICLE_CLASS_1 },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_5", O::E_OPTION_VEHICLE_CLASS_2 },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_4", O::E_OPTION_VEHICLE_CLASS_3 },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_3", O::E_OPTION_VEHICLE_CLASS_4 },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_2", O::E_OPTION_VEHICLE_CLASS_5 },
-            { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_6", O::E_OPTION_VEHICLE_CLASS_6 },
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_ROUNDS", O::E_OPTION_ROUNDS },
-            { "1", O::E_OPTION_ROUNDS_1 },
-            { "2", O::E_OPTION_ROUNDS_2 },
-            { "3", O::E_OPTION_ROUNDS_3 },
-            { "4", O::E_OPTION_ROUNDS_4 },
-            { "5", O::E_OPTION_ROUNDS_5 },
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_ROUNDS", O::E_OPTION_ROUNDS_EVEN },
-            { "2",  O::E_OPTION_ROUNDS_2 },
-            { "4",  O::E_OPTION_ROUNDS_4 },
-            { "6",  O::E_OPTION_ROUNDS_6 },
-            { "8",  O::E_OPTION_ROUNDS_8 },
-            { "10", O::E_OPTION_ROUNDS_10 },
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_RED_TEAM",       O::E_OPTION_INFINITE_BOOST },
-            { "$ONLINE_GAME_OPTION_INFINITE_BOOST", O::E_OPTION_INFINITE_BOOST_ON },
-            { "$ONLINE_GAME_OPTION_NORMAL_BOOST",   O::E_OPTION_INFINITE_BOOST_OFF },
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_TRAFFIC", O::E_OPTION_TRAFFIC },
-            { "$GENERAL_OPTION_ON",          O::E_OPTION_TRAFFIC_ON },
-            { "$GENERAL_OPTION_OFF",         O::E_OPTION_TRAFFIC_OFF },
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_TRAF_CHK", O::E_OPTION_TRAFFIC_CHECKING },
-            { "$GENERAL_OPTION_ON",           O::E_OPTION_TRAFFIC_CHECKING_ON },
-            { "$GENERAL_OPTION_OFF",          O::E_OPTION_TRAFFIC_CHECKING_OFF },
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_BOOST",    O::E_OPTION_BOOST_TYPE },
-            { "$ONLINE_GAME_OPTION_BOOST_B1", O::E_OPTION_BOOST_TYPE_NORMAL },
-            { "$ONLINE_GAME_OPTION_BOOST_B2", O::E_OPTION_BOOST_TYPE_DANAGER },
-            { "$ONLINE_GAME_OPTION_BOOST_B3", O::E_OPTION_BOOST_TYPE_AGGRESSION },
-            { "$ONLINE_GAME_OPTION_BOOST_B4", O::E_OPTION_BOOST_TYPE_STUNT },
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_CR_LIMIT",   O::E_OPTION_RUNNER_CRASH_LIMIT },
-            { "$ONLINE_GAME_OPTION_CR_LIMIT_1", O::E_OPTION_RUNNER_CRASH_LIMIT_1 },
-            { "$ONLINE_GAME_OPTION_CR_LIMIT_2", O::E_OPTION_RUNNER_CRASH_LIMIT_2 },
-            { "$ONLINE_GAME_OPTION_CR_LIMIT_3", O::E_OPTION_RUNNER_CRASH_LIMIT_3 },
-            { "$ONLINE_GAME_OPTION_CR_LIMIT_4", O::E_OPTION_RUNNER_CRASH_LIMIT_4 },
-            { "$ONLINE_GAME_OPTION_CR_LIMIT_5", O::E_OPTION_RUNNER_CRASH_LIMIT_5 },
-            { "$ONLINE_GAME_OPTION_CR_LIMIT_N", O::E_OPTION_RUNNER_CRASH_LIMIT_NEVER },
-            { "", O::E_OPTION_TERMINATOR },
-            { "$ONLINE_GAME_OPTION_TIME_LIMIT",    O::E_OPTION_TIME_LIMIT },
-            { "$ONLINE_GAME_OPTION_TIME_LIMIT_10", O::E_OPTION_TIME_LIMIT_10 },
-            { "$ONLINE_GAME_OPTION_TIME_LIMIT_20", O::E_OPTION_TIME_LIMIT_20 },
-            { "$ONLINE_GAME_OPTION_TIME_LIMIT_30", O::E_OPTION_TIME_LIMIT_30 },
-            { "", O::E_OPTION_TERMINATOR },
-        };
-        for (u32 luRow = 0; luRow < sizeof(laOptions) / sizeof(laOptions[0]); ++luRow)
-            maOptions.Append(laOptions[luRow]);
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CHOICE", O::E_OPTION_VEHICLE_CHOICE }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CHOICE_FREE", O::E_OPTION_VEHICLE_CHOICE_FREE }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CHOICE_HOST", O::E_OPTION_VEHICLE_CHOICE_HOST }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS", O::E_OPTION_VEHICLE_CLASS }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_1", O::E_OPTION_VEHICLE_CLASS_1 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_5", O::E_OPTION_VEHICLE_CLASS_2 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_4", O::E_OPTION_VEHICLE_CLASS_3 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_3", O::E_OPTION_VEHICLE_CLASS_4 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_2", O::E_OPTION_VEHICLE_CLASS_5 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_6", O::E_OPTION_VEHICLE_CLASS_6 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_ROUNDS", O::E_OPTION_ROUNDS }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "1", O::E_OPTION_ROUNDS_1 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "2", O::E_OPTION_ROUNDS_2 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "3", O::E_OPTION_ROUNDS_3 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "4", O::E_OPTION_ROUNDS_4 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "5", O::E_OPTION_ROUNDS_5 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_ROUNDS", O::E_OPTION_ROUNDS_EVEN }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "2", O::E_OPTION_ROUNDS_2 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "4", O::E_OPTION_ROUNDS_4 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "6", O::E_OPTION_ROUNDS_6 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "8", O::E_OPTION_ROUNDS_8 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "10", O::E_OPTION_ROUNDS_10 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_RED_TEAM", O::E_OPTION_INFINITE_BOOST }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_INFINITE_BOOST", O::E_OPTION_INFINITE_BOOST_ON }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_NORMAL_BOOST", O::E_OPTION_INFINITE_BOOST_OFF }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TRAFFIC", O::E_OPTION_TRAFFIC }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$GENERAL_OPTION_ON", O::E_OPTION_TRAFFIC_ON }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$GENERAL_OPTION_OFF", O::E_OPTION_TRAFFIC_OFF }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TRAF_CHK", O::E_OPTION_TRAFFIC_CHECKING }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$GENERAL_OPTION_ON", O::E_OPTION_TRAFFIC_CHECKING_ON }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$GENERAL_OPTION_OFF", O::E_OPTION_TRAFFIC_CHECKING_OFF }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST", O::E_OPTION_BOOST_TYPE }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST_B1", O::E_OPTION_BOOST_TYPE_NORMAL }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST_B2", O::E_OPTION_BOOST_TYPE_DANAGER }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST_B3", O::E_OPTION_BOOST_TYPE_AGGRESSION }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST_B4", O::E_OPTION_BOOST_TYPE_STUNT }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT", O::E_OPTION_RUNNER_CRASH_LIMIT }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_1", O::E_OPTION_RUNNER_CRASH_LIMIT_1 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_2", O::E_OPTION_RUNNER_CRASH_LIMIT_2 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_3", O::E_OPTION_RUNNER_CRASH_LIMIT_3 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_4", O::E_OPTION_RUNNER_CRASH_LIMIT_4 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_5", O::E_OPTION_RUNNER_CRASH_LIMIT_5 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_N", O::E_OPTION_RUNNER_CRASH_LIMIT_NEVER }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TIME_LIMIT", O::E_OPTION_TIME_LIMIT }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TIME_LIMIT_10", O::E_OPTION_TIME_LIMIT_10 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TIME_LIMIT_20", O::E_OPTION_TIME_LIMIT_20 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TIME_LIMIT_30", O::E_OPTION_TIME_LIMIT_30 }; maOptions.Append(lOption); }
+        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
     }
 
     // ================================================================================
@@ -2645,35 +2632,44 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptions::HandleCarInfoResponseEvent(const CgsModule::Event* lpEvent)
     {
+        s32 leSavedSecurity;   // DWARF cpp:2351 (BrnNetwork::EBrnGameSecurity), read after the loop (ARTIST 0x824911E8)
+
         CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 2349);
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2350);
 
-        CGS_ASSERT(mpGuiCache->GetWorldDataController() != 0, "mpWorldDataController");
+        // ARTIST has one world-data-controller assert (the inlined GetWorldDataController, BrnGuiCache.h:2324,
+        // 0x82490E70) and a single read of the pointer (0x82490E94).
         const BrnResource::VehicleList* lpVehicleList =
-            mpGuiCache->GetWorldDataController()->GetVehicleList();
+            mpGuiCache->GetWorldDataController()->GetVehicleList();   // DWARF cpp:2352
         CGS_ASSERT_STREAM_AT(lpVehicleList != 0, "No vehicle list\n", CGS_ARTIST_FILE, 2354);
 
         const GuiEventCarInfoResponsePayload* lpResponse =
             static_cast<const GuiEventCarInfoResponsePayload*>(lpEvent);
 
-        s32 liHighestRank = 0;
-        for (u32 luCar = 0; luCar < lpResponse->maCarIds.GetLength(); ++luCar)
+        s32 liMaxVehicleClass = 0;   // DWARF cpp:2353
+        for (u32 luCar = 0; luCar < lpResponse->maCarIds.GetLength(); ++luCar)   // DWARF cpp:2361
         {
-            const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lpResponse->maCarIds.GetItem(luCar));
-            const BrnResource::VehicleListEntry* lpVehicleData =
-                (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
-            // The console streams the car id after both texts.
-            CGS_ASSERT(lpVehicleData != 0, "No vehicle data for ");
+            u8 luVehicleStat;   // DWARF cpp:2364
+            const BrnResource::VehicleListEntry* lpVehicleEntry =
+                lpVehicleList->GetVehicleData(lpResponse->maCarIds.GetItem(luCar));   // DWARF cpp:2365
+            // ARTIST 0x82490FBC..0x824910B4: the car id is streamed again (a second GetItem) between the two texts.
+            CGS_ASSERT_STREAM_AT(lpVehicleEntry != 0,
+                "No vehicle data for " << lpResponse->maCarIds.GetItem(luCar) << ".\n", CGS_ARTIST_FILE, 2365);
 
-            const s32 liRank = lpVehicleData->GetUnlockRank();
-            if (!(liHighestRank > liRank))
-                liHighestRank = liRank;
+            const BrnResource::VehicleListEntryGamePlayData* lpVehicleGameplayData =
+                lpVehicleEntry->GetGamePlayData();   // DWARF cpp:2366
+            CGS_ASSERT_STREAM_AT(lpVehicleGameplayData != 0,
+                "No gameplay data for vehicle: " << lpResponse->maCarIds.GetItem(luCar) << ".\n", CGS_ARTIST_FILE, 2368);
+
+            // ARTIST 0x824911B8: byte +9 of the gameplay block (muStats[1], the speed stat, GetUnlockRank's byte).
+            luVehicleStat = lpVehicleGameplayData->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_SPEED);
+            liMaxVehicleClass = rw::core::stdc::Max(liMaxVehicleClass, static_cast<s32>(luVehicleStat));
         }
 
-        const s32 leSecurity = mGameOptions.meSecurity;
+        leSavedSecurity = mGameOptions.meSecurity;
         mGameOptions.Construct();
-        mGameOptions.meSecurity     = leSecurity;
-        mGameOptions.miVehicleClass = liHighestRank;
+        mGameOptions.meSecurity     = leSavedSecurity;
+        mGameOptions.miVehicleClass = liMaxVehicleClass;
     }
 
     // ================================================================================

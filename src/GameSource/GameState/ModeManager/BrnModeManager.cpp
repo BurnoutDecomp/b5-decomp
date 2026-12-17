@@ -3604,9 +3604,9 @@ void ModeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventType,
     // this+4352  == mScoringSystem(+3504) + 0x350  == the OFFLINE stunt scorer.
     StuntModeScoring* lpStuntModeScoring =
         lbOnlineMode ? mScoringSystem.GetOnlineStuntScorer() : mScoringSystem.GetStuntScorer();
-    CGS_ASSERT(lpStuntModeScoring != 0, "lpStuntModeScoring");
 
-    CGS_ASSERT(mpGameStateModule != 0, "mpGameStateModule");
+    // ARTIST 0x82340AB8..0x82340B3C (136 B) has neither null test: the scorer pointer and mpGameStateModule
+    // (r3 = lwz 0x6D58(this), 0x82340B18) are used unchecked.
     const s32 liPlayerActiveRaceCarIndex =
         static_cast<s32>(mpGameStateModule->GetPlayerActiveRaceCarIndex());
 
@@ -4187,10 +4187,10 @@ void ModeManager::SetupGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
 
     // The console fires the SAME message twice, at BrnModeManager.cpp:1162 AND :1163 (asm
     // 0x8234B1B4 and 0x8234B1D4 -- two Begin/Fire/End sequences sharing r30). Reproduced verbatim.
-    CGS_ASSERT(lpGameModeParams != NULL, "lpGameModeParams != NULL");
-    CGS_ASSERT(lpGameModeParams != NULL, "lpGameModeParams != NULL");
+    CGS_ASSERT_AT(lpGameModeParams != NULL, "lpGameModeParams != NULL", CGS_ARTIST_FILE, 1162);
+    CGS_ASSERT_AT(lpGameModeParams != NULL, "lpGameModeParams != NULL", CGS_ARTIST_FILE, 1163);
     CGS_ASSERT_AT(lpStartGameModeParams != NULL, "lpStartGameModeParams != NULL", CGS_ARTIST_FILE, 1164);
-    CGS_ASSERT(lpTriggerData != NULL, "lpTriggerData != NULL");
+    CGS_ASSERT_AT(lpTriggerData != NULL, "lpTriggerData != NULL", CGS_ARTIST_FILE, 1165);
     CGS_ASSERT_AT(!mpCurrentGameMode->IsOnline()
                    || (liCurrentRound >= 0
                        && static_cast<u32>(liCurrentRound) < KU_MAX_ONLINE_ROUNDS_IN_MODE),
@@ -4275,10 +4275,10 @@ void ModeManager::SetupGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
 
         if (mpCurrentGameMode->HasLoadingScreen())   // vtbl+96 == slot 24
         {
-            CGS_ASSERT(lpOutputBuffer->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()");
+            CGS_ASSERT_AT(lpOutputBuffer->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1224);
             GameStateModuleIO::CheckForLoadingScreenAction lLoadingScreenAction;
             // the console leaves the one-byte slot unwritten
-            lpOutputBuffer->GetGameActionQueue()->AddEvent(lLoadingScreenAction, GameStateModuleIO::E_ACTION_CHECK_FOR_LOADING_SCREEN);
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction(lLoadingScreenAction);
         }
         else
         {
@@ -4423,7 +4423,7 @@ void ModeManager::SetupGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
 
     // The console re-asserts the SAME lpTriggerData it captured at entry (BrnModeManager.cpp:1285 --
     // the string/file registers are reloaded off the stack for it).
-    CGS_ASSERT(lpTriggerData != NULL, "lpTriggerData != NULL");
+    CGS_ASSERT_AT(lpTriggerData != NULL, "lpTriggerData != NULL", CGS_ARTIST_FILE, 1285);
 
     // ---- shared tail (second copy; identical to the road-rage one above) -----------------------
     memcpy(&mStartGameModeParams, lpStartGameModeParams, sizeof(mStartGameModeParams));
@@ -4431,10 +4431,10 @@ void ModeManager::SetupGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
 
     if (mpCurrentGameMode->HasLoadingScreen())   // vtbl+96 == slot 24
     {
-        CGS_ASSERT(lpOutputBuffer->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()");
+        CGS_ASSERT_AT(lpOutputBuffer->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1296);
         GameStateModuleIO::CheckForLoadingScreenAction lLoadingScreenAction;
         // the console leaves the one-byte slot unwritten
-        lpOutputBuffer->GetGameActionQueue()->AddEvent(lLoadingScreenAction, GameStateModuleIO::E_ACTION_CHECK_FOR_LOADING_SCREEN);
+        lpOutputBuffer->GetGameActionQueue()->AddGameAction(lLoadingScreenAction);
     }
     else
     {
@@ -4666,7 +4666,7 @@ void ModeManager::PrepareForMode(GameStateModuleIO::GameActionQueue* lpGameActio
         mfPFMSecondPhaseTimer   = 0.0f;    // +0x94F0  (flt_82001CC0, image-dumped == 0.0f)
     }
 
-    lpGameActionQueue->AddEvent(lAction, GameStateModuleIO::E_ACTION_PREPARE_FOR_MODE);
+    lpGameActionQueue->AddGameAction(lAction);
 
     // `std r20(=0), this+0x8C00` -- a 64-bit ZERO. The Hex-Rays `*(a1 + 35840) = v5` is the H9
     // register-pair artefact (v5's high word still holds a string pointer from the loop above); the
@@ -4690,7 +4690,7 @@ void ModeManager::PrepareForMode(GameStateModuleIO::GameActionQueue* lpGameActio
         lFinishLinesAction.mBoxRegion    = *lpLandmark->GetBoxRegion();   // the 9-dword copy
         lFinishLinesAction.mFinishLineID = lpLandmark->GetId();           // lwz 0x24 / extsw / std +40
 
-        lpGameActionQueue->AddEvent(lFinishLinesAction, GameStateModuleIO::E_ACTION_BROADCAST_MODE_FINISH_LINES);
+        lpGameActionQueue->AddGameAction(lFinishLinesAction);
     }
 
     // Showtime (offline 2 / online 16) delays its mode-switch action by thirty frames; the countdown
@@ -7120,19 +7120,18 @@ void ModeManager::HandleOnlineTeamTakedowns(const BrnNetwork::BrnNetworkModuleIO
             continue;
         }
 
-        if (leVictimTeam == leAggressorTeam &&
-            (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN ||
-             meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE  ||
-             meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_MODE_END))
+        if (leVictimTeam == leAggressorTeam && GameStateModuleIO::IsOnlineStuntRun(meCurrentGameModeType))
         {
             GameStateModuleIO::TraitorousTakedownAction lTraitorousAction;
             lTraitorousAction.meAggrActiveRaceCarIndex = leAggressorIndex;
-            lpActionQueue->AddEvent(lTraitorousAction, GameStateModuleIO::E_ACTION_TRAITOROUS_TAKEDOWN);
+            lpActionQueue->AddGameAction(lTraitorousAction);
         }
         else if (leAggressorTeam == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM &&
                  leVictimTeam == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
         {
-            if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+            switch (meCurrentGameModeType)
+            {
+            case GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
             {
                 --liNumBlueTeamPlayersLeft;
                 lpScoringSystem->SetPlayerEliminated(leVictimIndex, leAggressorIndex);
@@ -7141,14 +7140,19 @@ void ModeManager::HandleOnlineTeamTakedowns(const BrnNetwork::BrnNetworkModuleIO
                 lEliminatedAction.meActiveRaceCarIndex    = leVictimIndex;
                 lEliminatedAction.mbLastBlueTeamMember    = (liNumBlueTeamPlayersLeft == 1);
                 lEliminatedAction.mbLocalPlayerEliminated =
-                    (leVictimIndex == mpGameStateModule->GetPlayerActiveRaceCarIndex());
-                lpActionQueue->AddEvent(lEliminatedAction, GameStateModuleIO::E_ACTION_PLAYER_ELIMINATED);
+                    (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leVictimIndex);
+                lpActionQueue->AddGameAction(lEliminatedAction);
+                break;
             }
-            else if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
+            case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
             {
                 GameStateModuleIO::SwitchBurningHomeRunRunnerAction lSwitchAction;
                 lSwitchAction.mNewRunnerPlayerID = mpGameStateModule->GetNetworkPlayerID(leAggressorIndex);
-                lpActionQueue->AddEvent(lSwitchAction, GameStateModuleIO::E_ACTION_SWITCH_BURNING_HOME_RUN_RUNNER);
+                lpActionQueue->AddGameAction(lSwitchAction);
+                break;
+            }
+            default:
+                break;
             }
         }
 
