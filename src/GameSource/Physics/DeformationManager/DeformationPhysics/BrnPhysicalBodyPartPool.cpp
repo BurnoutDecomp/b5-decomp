@@ -556,19 +556,18 @@ namespace Deformation
         {
             const PhysicalBodyPart& lrPart = maParts[liSlot];
             const Matrix44Affine lTransform = lrPart.GetEventRenderTransform();
-            const IKBodyPart* lpIKPart = lrPart.GetIKPart();
 
             Deformation::DetachedPartRenderEvent lRenderEvent;
             lRenderEvent.mTransform       = lTransform;
             lRenderEvent.mVehicleEntityId = lrPart.GetGlobalEntityId();
-            lRenderEvent.miPartIndex      = lpIKPart->GetMeshId();          // spec+0x1C8
+            lRenderEvent.miPartIndex      = lrPart.GetIKPart()->GetMeshId();          // spec+0x1C8
             lRenderEvent.mbIsAttached     = lrPart.IsJoinedToVehicle();
             lpOutputForEntityModules->GetDetachedPartRenderQueue().AddEvent(lRenderEvent);
 
             Deformation::DetachedPartCurrentPositionEvent lPositionEvent;
             lPositionEvent.mTransform       = lTransform;
             lPositionEvent.mVehicleEntityId = lrPart.GetGlobalEntityId();
-            lPositionEvent.meType           = lpIKPart->GetPartType();      // spec+0x1DC
+            lPositionEvent.meType           = lrPart.GetIKPart()->GetPartType();      // spec+0x1DC
             lpOutput->AddDetachedPartPosition(lPositionEvent);                // 0x8260DDAC -> AddEventSafe
 
 

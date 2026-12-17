@@ -462,25 +462,29 @@ namespace Vehicle
         CGS_ASSERT_AT(lu8TrafficEntityNum < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
                    "lu8TrafficEntityNum < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 736);                   // :736
 
-        const u8 lu8Type      = lpVehicle->mu8PhysicalType;
-        const u8 lu8PoolIndex = lpVehicle->mu8PhysicsPoolIndex;
-        CGS_ASSERT_AT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                                // h:382
-
-        // The console streams the slot/pool indices into these two messages ("Trying to remove
-        // traffic <id> using TrafficPhysics object <pool>, which isn't in use"); collapsed to the
-        // static text, the committed precedent for streamed asserts.
-        if (lu8Type == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL)
+        // DWARF BrnPhysicalTrafficManager.cpp:740 liPhysicsPoolIndex (int32_t); IsFullyPhysical's own h:382 tripwire.
+        const s32 liPhysicsPoolIndex = lpVehicle->mu8PhysicsPoolIndex;
+        // ARTIST 0x8261D100..0x8261D18C / 0x8261D264..0x8261D2F0: the messages are streamed -- 0x8209A3D0
+        // "Trying to remove traffic ", the traffic entity id in hex (print mode 2 stored at +4), then
+        // 0x8209A398 " using TrafficPhysics object " / 0x8209A374 " using SimpleVehiclePhysics object ",
+        // the pool index, and 0x8209A3B8 ", which isn't in use".
+        if (lpVehicle->IsFullyPhysical())
         {
-            CGS_ASSERT_AT(mUsedFullTrafficPhysics.IsBitSet(lu8PoolIndex),
-                       "Trying to remove traffic using TrafficPhysics object which isn't in use", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 744); // :744
-            mUsedFullTrafficPhysics.UnSetBit(lu8PoolIndex);
+            CGS_ASSERT_STREAM_AT(mUsedFullTrafficPhysics.IsBitSet(liPhysicsPoolIndex),
+                       "Trying to remove traffic " << CgsDev::E_PRINTMODE_HEXONCE
+                       << static_cast<u32>(maTrafficEntityIDs[lu8TrafficEntityNum])
+                       << " using TrafficPhysics object " << liPhysicsPoolIndex << ", which isn't in use",
+                       CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 744); // :744
+            mUsedFullTrafficPhysics.UnSetBit(liPhysicsPoolIndex);
         }
         else
         {
-            CGS_ASSERT_AT(mUsedSimpleVehiclePhysics.IsBitSet(lu8PoolIndex),
-                       "Trying to remove traffic using SimpleVehiclePhysics object which isn't in use", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 749); // :749
-            mUsedSimpleVehiclePhysics.UnSetBit(lu8PoolIndex);
+            CGS_ASSERT_STREAM_AT(mUsedSimpleVehiclePhysics.IsBitSet(liPhysicsPoolIndex),
+                       "Trying to remove traffic " << CgsDev::E_PRINTMODE_HEXONCE
+                       << static_cast<u32>(maTrafficEntityIDs[lu8TrafficEntityNum])
+                       << " using SimpleVehiclePhysics object " << liPhysicsPoolIndex << ", which isn't in use",
+                       CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 749); // :749
+            mUsedSimpleVehiclePhysics.UnSetBit(liPhysicsPoolIndex);
         }
 
         // The inlined VehicleDriver::ClearControls over mpaTrafficDrivers[num] -- byte for byte the
@@ -492,7 +496,7 @@ namespace Vehicle
         const u32 luEntityIndex =
             (static_cast<u32>(maTrafficEntityIDs[lu8TrafficEntityNum]) >> 10) & 0x3FFFu;
         mu8GlobalToPhysicalEntityIndexMap[luEntityIndex] = KU8_INVALID_MAP;
-        maTrafficEntityIDs[lu8TrafficEntityNum]  = 0xFFFFFFFFu;
+        maTrafficEntityIDs[lu8TrafficEntityNum]  = CgsSceneManager::K_INVALID_ENTITY_ID;
 
         mUsedTrafficVehicles.UnSetBit(lu8TrafficEntityNum);
         mPotentialTrafficVehicles.UnSetBit(lu8TrafficEntityNum);
@@ -646,10 +650,8 @@ namespace Vehicle
                            | (lu64PhysicsBodyId & 0xFFFFFFFFull);
             lpOutputRequestInterface->GetRequiredRigidBodiesQueue()->AddEvent(lAddBody);
 
-            const u8 lu8Type = lpVehicle->mu8PhysicalType;
-            CGS_ASSERT_AT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                       "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);
-            if (lu8Type == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL)
+            // IsFullyPhysical() carries the h:382 range assert (ARTIST 0x825F2CC0..0x825F2CE8).
+            if (lpVehicle->IsFullyPhysical())
             {
                 // The second `lbz +0x32` + "IsFullyPhysical()" assert pair IS the inlined
                 // PhysicalTrafficVehicle::GetFullTrafficPhysics @0x825C0148.

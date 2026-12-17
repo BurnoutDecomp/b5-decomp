@@ -1028,7 +1028,7 @@ void PhysicalTrafficManager::UpdateTriangleCache(
         lpSceneInputBuffer_Update->GetInSceneUpdateInterface();
 
     for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-         liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
+         liVehicle >= 0;
          liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
     {
         CGS_ASSERT_AT(liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
@@ -1073,24 +1073,16 @@ void PhysicalTrafficManager::UpdateTrafficPhysicsPostSimulation(
     const CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpSimModuleOutputBuffer,
     f32 lfTimeStep)
 {
-    const VecFloat lvfTimeStep(lfTimeStep);
-
-    for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-         liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
-         liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+    for (s32 liTrafficCar = mUsedTrafficVehicles.GetFirstNonZeroBit();
+         liTrafficCar >= 0;
+         liTrafficCar = mUsedTrafficVehicles.GetNextNonZeroBit(liTrafficCar))
     {
-        CGS_ASSERT_AT(liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);
-
-        PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
-
+        PhysicalTrafficVehicle& lrVehicle = *GetTrafficVehicle(liTrafficCar);
 
         if (lrVehicle.IsFullyPhysical())
-            lrVehicle.GetFullTrafficPhysics()->UpdatePostSimulation(lvfTimeStep);
+            lrVehicle.GetFullTrafficPhysics()->UpdatePostSimulation(VecFloat(lfTimeStep));
 
-        CGS_ASSERT_AT(liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 752);
-        mpaTrafficDrivers[liVehicle].ClearSnappedThisFrame();
+        GetTrafficDriver(liTrafficCar)->ClearSnappedThisFrame();
     }
 
     ResolveArticulatedJoints();
@@ -1369,7 +1361,7 @@ namespace Vehicle
     {
         // The squared pass-by radius (a plain float literal in the console's constant pool,
         // shared with several other bodies that also splat it into a vector lane).
-        const f32 KF_NEARBY_CRASHING_TRAFFIC_RANGE_SQUARED = 60.0f;
+        const f32 KF_NEARBY_CRASHING_TRAFFIC_RANGE_SQUARED = 60.0f;   // 0x82092BC4 (lfs f31 at 0x825EEC48)
 
     }
 
@@ -1378,32 +1370,27 @@ namespace Vehicle
     void PhysicalTrafficManager::PassNearbyCrashingTrafficIdsToRaceCarModule(
         VehicleManagerOutputInterface* lpVehicleManagerOutputInterface, Vector3 lPlayerPosition)
     {
-        // DIAG only. Counts what this frame actually forwarded.
-        s32 liDiagPosted = 0;
+        // DWARF BrnPhysicalTrafficManager.cpp:1729 lpFineCrashQueue, :1731 liUsedVehicle, :1737 lTrafficPos.
+        VehicleManagerOutputInterface::FineTrafficCrashedEventQueue* lpFineCrashQueue =
+            &lpVehicleManagerOutputInterface->GetFineTrafficCrashedEventQueue();
 
-        for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-             liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
-             liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+        for (s32 liUsedVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
+             liUsedVehicle >= 0;     // ARTIST 0x825EEC08 cmpwi r11,0 ; blt
+             liUsedVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liUsedVehicle))
         {
-            // Unconditional, and BEFORE the crashing test -- see the faithfulness notes.
-            const Vector3 lvTrafficPosition =
-                GetTrafficVehicle(liVehicle)->mpVehicleBody->GetPosition();
+            // Unconditional, and BEFORE the crashing test (ARTIST 0x825EECBC lvx128 v127).
+            const Vector3 lTrafficPos = GetTrafficVehicle(liUsedVehicle)->mpVehicleBody->GetPosition();
 
-            // The console narrows the slot index here before the second accessor call.
-            const u16 lu16Vehicle = static_cast<u16>(liVehicle);
-            if (GetTrafficVehicle(static_cast<s32>(lu16Vehicle))->mePhysicalTrafficState
-                    != E_TRAFFIC_TYPE_CRASHING)
+            // The const accessor (h:729/730, ARTIST 0x825EECC8/0x825EECE8) through the u16 member.
+            if (!IsTrafficVehicleCrashed(liUsedVehicle))
             {
                 continue;
             }
 
-            const Vector3 lvDelta =
-                rw::math::vpu::Subtract(lPlayerPosition, lvTrafficPosition);
-            const f32 lfSquareDist = rw::math::vpu::Dot(lvDelta, lvDelta);
-
-            // Written as a negated `<` so a NaN distance is skipped, as the console's compare
-            // does; do not rewrite this as `>=`.
-            if (!(lfSquareDist < KF_NEARBY_CRASHING_TRAFFIC_RANGE_SQUARED))
+            // ARTIST 0x825EED14..0x825EED40: vsubfp, vmsum3fp, then vcmpgtfp(60.0f splat, dot); the
+            // 60.0f is the literal at 0x82092BC4.
+            if (!(rw::math::vpu::MagnitudeSquared(rw::math::vpu::Subtract(lPlayerPosition, lTrafficPos))
+                      < KF_NEARBY_CRASHING_TRAFFIC_RANGE_SQUARED))
             {
                 continue;
             }
@@ -1412,20 +1399,14 @@ namespace Vehicle
             // read straight out of the id table (no accessor -- see the notes).
             TrafficCrashedEvent lEvent;
             lEvent.mTrafficVolumeInstanceID.muId = 0;
-            lEvent.mCrasherEntityID              = maTrafficEntityIDs[liVehicle];
-
-            VehicleManagerOutputInterface::FineTrafficCrashedEventQueue& lrQueue =
-                lpVehicleManagerOutputInterface->GetFineTrafficCrashedEventQueue();
+            lEvent.mCrasherEntityID              = maTrafficEntityIDs[liUsedVehicle];
 
             // Caller-side capacity gate: a full queue drops the id, it does not assert.
-            if (lrQueue.GetMaxLength() > lrQueue.GetLength())
+            if (lpFineCrashQueue->GetMaxLength() > lpFineCrashQueue->GetLength())
             {
-                lrQueue.AddEvent(lEvent);
-                ++liDiagPosted;
+                lpFineCrashQueue->AddEvent(lEvent);
             }
         }
-
-        // [T-pass] DIAG, not in the shipped binary. DELETE-WHEN-STABLE.
     }
 }   // namespace Vehicle
 }   // namespace BrnPhysics
@@ -1698,7 +1679,7 @@ namespace Vehicle
                                  >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
 
             for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-                 liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
+                 liVehicle >= 0;     // ARTIST 0x826480F8 cmpwi r31,0 ; blt
                  liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
             {
                 CGS_ASSERT_AT(static_cast<u32>(maTrafficEntityIDs[liVehicle]) != luGlobalEntityId,
@@ -1763,20 +1744,19 @@ namespace Vehicle
                    "RwMath::IsValid( lCreateTrafficEvent.mAngularVelocity )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1099);           // :1099
         CGS_ASSERT_AT(lpDoNotRecycleBitArray != 0, "lpDoNotRecycleBitArray != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1100);       // :1100
 
-        // `srdi r10,r10,32 ; clrlwi r10,r10,0` -- the global entity word.
-        const u32 luGlobalEntityId =
-            static_cast<u32>(lrCreateTrafficEvent.mVolumeInstanceID.muId
-                             >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
-
-        for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-             liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
-             liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+        // DWARF BrnPhysicalTrafficManager.cpp:1104 liTrafficVehicle, :1109 lStrStream (streamed message). ARTIST
+        // 0x826472D8..0x826472E8 re-reads the event's entity word (`ld ; rldicl 32,32 ; slwi 0`) on every pass
+        // and compares it with the slot's id; the message (0x8209D2D8 "Tried to add traffic vehicle ", the
+        // entity index, 0x8209D2F8 " to physics module twice\n") is streamed at 0x82647300..0x82647394.
+        for (s32 liTrafficVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
+             liTrafficVehicle >= 0;     // ARTIST 0x8264729C cmpwi r11,0 ; blt
+             liTrafficVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liTrafficVehicle))
         {
-            // The console streams the message ("Tried to add traffic <index> to physics module
-            // twice\n"); collapsed to the static text, which is the committed precedent for
-            // streamed asserts whose only variable part is the index the caller already has.
-            CGS_ASSERT_AT(static_cast<u32>(maTrafficEntityIDs[liVehicle]) != luGlobalEntityId,
-                       "Tried to add traffic vehicle to physics module twice", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 1110);          // :1110
+            CGS_ASSERT_STREAM_AT(static_cast<u32>(maTrafficEntityIDs[liTrafficVehicle])
+                                     != static_cast<u32>(lrCreateTrafficEvent.mVolumeInstanceID.muId
+                                                         >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX),
+                       "Tried to add traffic vehicle " << lrCreateTrafficEvent.mVolumeInstanceID.GetEntityIDEntityIndex()
+                       << " to physics module twice\n", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 1110);          // :1110
         }
 
         const s32 liFreeVehicleIndex = GetFreeTrafficVehicleWithPhysics(
@@ -1791,17 +1771,15 @@ namespace Vehicle
 
         PreparePhysicsForNewTrafficVehicle(lrCreateTrafficEvent, liFreeVehicleIndex);
 
-        // `extrwi r11,r11,14,8` -- the 14-bit entity index inside the entity word.
-        const u32 luEntityIndex =
-            lrCreateTrafficEvent.mVolumeInstanceID.GetEntityIDEntityIndex();
-
-        CGS_ASSERT_AT(mu8GlobalToPhysicalEntityIndexMap[luEntityIndex] == KU8_INVALID_MAP,
+        // `extrwi r11,r11,14,8` -- the 14-bit entity index inside the entity word, re-read from the event
+        // at each use (ARTIST 0x8264788C / 0x826478F8: `ld ; rldicl 32,32 ; rlwinm 22,18,31` twice).
+        CGS_ASSERT_AT(mu8GlobalToPhysicalEntityIndexMap[lrCreateTrafficEvent.mVolumeInstanceID.GetEntityIDEntityIndex()] == KU8_INVALID_MAP,
                    "mu8GlobalToPhysicalEntityIndexMap[lCreateTrafficEvent.mVolumeInstanceID."
-                   "GetEntityId().GetEntityIndex()] == KU8_INVALID_MAP", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 1139);                // :1139
+                   "GetEntityIDEntityIndex()] == KU8_INVALID_MAP", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 1139);                // :1139
         CGS_ASSERT_AT(liFreeVehicleIndex >= 0 && liFreeVehicleIndex < KU8_INVALID_MAP,
-                   "liFreeVehicleIndex >= 0 && liFreeVehicleIndex < KU8_INVALID_MAP", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 1140);   // :1140
+                   "liFreeVehicleIndex >= 0 && liFreeVehicleIndex < 127", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 1140);   // :1140
 
-        mu8GlobalToPhysicalEntityIndexMap[luEntityIndex] = static_cast<u8>(liFreeVehicleIndex);
+        mu8GlobalToPhysicalEntityIndexMap[lrCreateTrafficEvent.mVolumeInstanceID.GetEntityIDEntityIndex()] = static_cast<u8>(liFreeVehicleIndex);
         mAddedTrafficVehicles.SetBit(static_cast<u32>(liFreeVehicleIndex));
 
         return liFreeVehicleIndex;
@@ -1884,48 +1862,53 @@ namespace Vehicle
         CGS_ASSERT_AT(lpUsedRaceCars         != 0, "lpUsedRaceCars != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3347);               // :3347
         CGS_ASSERT_AT(lpDoNotRecycleBitArray != 0, "lpDoNotRecycleBitArray != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3348);       // :3348
 
-        f32 lfLeastInterest              = 0.0f;                              // flt_82001CC0
-        s32 liLeastInterestingVehicle    = -1;
-        s32 liNumRecyclable              = 0;
+        // DWARF BrnPhysicalTrafficManager.cpp:3350 liUsedVehicle, :3351 liNumRecyclableVehiclesFound,
+        // :3352 lfMinTrafficInterest, :3353 liLeastInterestingTrafficIndex.
+        s32 liNumRecyclableVehiclesFound = 0;
+        f32 lfMinTrafficInterest         = 0.0f;                              // flt_82001CC0
+        s32 liLeastInterestingTrafficIndex = -1;
 
         CGS_ASSERT_AT(mUsedFullTrafficPhysics.GetFirstZeroBit()
                        == FullyPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
                    "mUsedFullTrafficPhysics.GetFirstZeroBit() == -1", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3356);                   // :3356
 
-        for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-             liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
-             liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+        for (s32 liUsedVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
+             liUsedVehicle >= 0;     // ARTIST 0x825F1F98 cmpwi r29,0 ; bge (back edge)
+             liUsedVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liUsedVehicle))
         {
-            const PhysicalTrafficVehicle* lpVehicle = GetTrafficVehicle(liVehicle);
-
-
+            const PhysicalTrafficVehicle* lpVehicle = GetTrafficVehicle(liUsedVehicle);
 
             if (!lpVehicle->IsFullyPhysical())
             {
                 continue;
             }
 
-            const f32 lfInterest = GetTrafficInterest(lpVehicle, lpaRaceCarVehicles,
-                                                      lpaRaceCarDrivers, lpUsedRaceCars);
-            if (lpDoNotRecycleBitArray->IsBitSet(static_cast<u32>(liVehicle)))
+            const f32 lfCurrentTrafficInterest = GetTrafficInterest(lpVehicle, lpaRaceCarVehicles,
+                                                                    lpaRaceCarDrivers, lpUsedRaceCars);
+            if (lpDoNotRecycleBitArray->IsBitSet(static_cast<u32>(liUsedVehicle)))
             {
                 continue;
             }
 
-            if (liNumRecyclable == 0 || lfInterest < lfLeastInterest)
+            // DWARF :3376 lbVehicleCanBeRecycled, :3381 lbIsFirstRecyclableVehicle (ARTIST 0x825F1D9C cntlzw/extrwi),
+            // :3382 lbIsLeastInterestingSoFar (0x825F1D98 fcmpu ; blt -> bool).
+            const bool lbIsFirstRecyclableVehicle = liNumRecyclableVehiclesFound == 0;
+            const bool lbIsLeastInterestingSoFar  = lfCurrentTrafficInterest < lfMinTrafficInterest;
+            if (lbIsFirstRecyclableVehicle || lbIsLeastInterestingSoFar)
             {
-                lfLeastInterest           = lfInterest;
-                liLeastInterestingVehicle = liVehicle;
+                lfMinTrafficInterest           = lfCurrentTrafficInterest;
+                liLeastInterestingTrafficIndex = liUsedVehicle;
             }
-            ++liNumRecyclable;
+            ++liNumRecyclableVehiclesFound;
         }
 
-        // Streamed on the console ("Failed to recycle fully-physical traffic ... <n> recyclable
-        // vehicles"); collapsed to the static text.
-        CGS_ASSERT_AT(liLeastInterestingVehicle >= 0,
-                   "Failed to recycle fully-physical traffic vehicle", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 3400);                  // :3400
+        // ARTIST 0x825F1FA0..0x825F2070: streamed, 0x82097854 "Failed to recycle fully-physical traffic from ",
+        // the recyclable count, 0x8209783C " recyclable vehicles"; li r5,0xD48 (:3400).
+        CGS_ASSERT_STREAM_AT(liLeastInterestingTrafficIndex >= 0,
+                   "Failed to recycle fully-physical traffic from " << liNumRecyclableVehiclesFound
+                   << " recyclable vehicles", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 3400);                  // :3400
 
-        return liLeastInterestingVehicle;
+        return liLeastInterestingTrafficIndex;
     }
 
     // =============================================================================================
