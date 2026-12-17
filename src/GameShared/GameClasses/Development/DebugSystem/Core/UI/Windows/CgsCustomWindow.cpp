@@ -70,28 +70,41 @@ namespace CgsDev
                 Register(lpcMenuPath);
         }
 
-        // X360 0x82830FD0 (DWARF local lpMenu :110). STUCK 54.7: ARTIST tests the event once (2, then 3) and keeps no copy of it
-        // across the calls (no saved register for it), its CLOSE arm sits first and the BACK arm's pinned case joins the
-        // CLOSE arm's modal tail at 0x82831030; every spelling tried here (the original early return, if / else-if arms,
-        // a switch with either case order) keeps leEvent in r29 or duplicates the tail.
+        // X360 0x82830FD0 (DWARF local lpMenu :110). ARTIST tests the event once (2, then 3: the jump order of a two-case
+        // switch) and keeps no copy of it across the calls. The CLOSE arm is laid out first and the BACK arm's pinned case
+        // joins the CLOSE arm's modal tail at 0x82831030, so each arm carries its own pinned / modal test and only BACK
+        // opens the menu (0x82831064..0x828310A0).
         void CustomWindow::Update(f32 /*lfTimeStep*/, InputEvent leEvent)
         {
-            if (leEvent != E_INPUTEVENT_BACK && leEvent != E_INPUTEVENT_CLOSE)
-                return;
-
-            if (IsPinned())
+            switch (leEvent)
             {
-                if (!IsModal())
-                    GetUI().SetActiveWindow(GetUI().GetNextActiveWindow(this));
-                return;
-            }
-
-            GetUI().RemoveWindow(this);
-            if (leEvent == E_INPUTEVENT_BACK)
-            {
-                Menu* lpMenu = GetUI().GetMenuManager().FindMenu(&mMenuItem);
-                if (lpMenu)
-                    GetUI().GetMenuManager().Open(lpMenu);
+            case E_INPUTEVENT_CLOSE:
+                if (IsPinned())
+                {
+                    if (!IsModal())
+                        GetUI().SetActiveWindow(GetUI().GetNextActiveWindow(this));
+                }
+                else
+                {
+                    GetUI().RemoveWindow(this);
+                }
+                break;
+            case E_INPUTEVENT_BACK:
+                if (IsPinned())
+                {
+                    if (!IsModal())
+                        GetUI().SetActiveWindow(GetUI().GetNextActiveWindow(this));
+                }
+                else
+                {
+                    GetUI().RemoveWindow(this);
+                    Menu* lpMenu = GetUI().GetMenuManager().FindMenu(&mMenuItem);
+                    if (lpMenu)
+                        GetUI().GetMenuManager().Open(lpMenu);
+                }
+                break;
+            default:
+                break;
             }
         }
 

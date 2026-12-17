@@ -66,5 +66,8 @@ namespace CgsDev
         bool mbVisible;         // +0x0C  (registered "Draw GPU monitors")
         bool mbDisplayAsGraph;  // +0x0D  (registered "Draw As Graph")
         f32  mfMaxGpu;          // +0x10  (graph %-budget auto-scale, clamped [floor,200])
+
+        // Height of the graph's colour bars (DWARF CgsDebugComponentPerfMonGpu.h:92, defined at cpp:34).
+        static const f32 KF_COLORBARHEIGHT;
     };
 }

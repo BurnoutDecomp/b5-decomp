@@ -48,21 +48,24 @@ namespace CgsDev
 
         Menu* MenuWindow::GetMenu() const { return mpMenu; }
 
-        // X360 0x82830C68. Handle menu navigation, recompute the visible row layout, then update the
-        // selected row last with the real event (all other rows receive NONE).
+        // X360 0x82830C68 (DWARF CgsMenuWindow.cpp:100 leMenuItemEvent, :116 lpParent, :180-182 lfBorder / lfWidth /
+        // lfHeight, :193 / :225 lpMenuItem, :212 lfCaptionWidth; calls Menu::IsEmpty, DebugLinkedList GetFirst / GetNext,
+        // rw::math::vpu::Max<float> x2, Window::GetWidth, Menu::GetParent). ARTIST switches on (event - 1) through a seven
+        // entry jump table (0x82830CB0): BACK and CLOSE close or hand over the window, CURSORUP / CURSORDOWN move the
+        // selection, and only SELECT / CURSORLEFT / CURSORRIGHT reach the selected row (r28 = the event, 0x82830DD4);
+        // every other event reaches it as NONE. The layout then recomputes the window size and updates the rows.
         void MenuWindow::Update(f32 lfTimeStep, InputEvent leEvent)
         {
+            InputEvent leMenuItemEvent = E_INPUTEVENT_NONE;
+
             switch (leEvent)
             {
             case E_INPUTEVENT_BACK:
+                // 0x82830CCC..0x82830D60: the window is never laid out again after BACK.
                 if (IsPinned())
                 {
                     if (!IsModal())
-                    {
-                        Window* lpNext = GetUI().GetNextActiveWindow(this);
-                        if (lpNext)
-                            GetUI().SetActiveWindow(lpNext);
-                    }
+                        GetUI().SetActiveWindow(GetUI().GetNextActiveWindow(this));
                 }
                 else
                 {
@@ -74,19 +77,15 @@ namespace CgsDev
                 return;
 
             case E_INPUTEVENT_CLOSE:
+                // 0x82830D64..0x82830DB8: CLOSE falls through to the layout.
                 if (IsPinned())
                 {
                     if (!IsModal())
-                    {
-                        Window* lpNext = GetUI().GetNextActiveWindow(this);
-                        if (lpNext)
-                            GetUI().SetActiveWindow(lpNext);
-                    }
+                        GetUI().SetActiveWindow(GetUI().GetNextActiveWindow(this));
                 }
                 else
                 {
                     GetUI().GetMenuManager().Close(mpMenu);
-                    return;
                 }
                 break;
 
@@ -96,54 +95,60 @@ namespace CgsDev
             case E_INPUTEVENT_CURSORDOWN:
                 mpMenu->SelectNextMenuItem();
                 break;
+            case E_INPUTEVENT_SELECT:
+            case E_INPUTEVENT_CURSORLEFT:
+            case E_INPUTEVENT_CURSORRIGHT:
+                leMenuItemEvent = leEvent;
+                break;
             default:
                 break;
             }
 
-            const Metrics& lrMetrics = GetMetrics();
-            const f32 lfBorderWidth = lrMetrics.mfWindowBorderSize * 2.0f;
-            f32 lfWidth = 0.0f;
-            f32 lfHeight = 0.0f;
-            bool lbHasItems = false;
+            // The border is read once (0x82830DF8 / 0x82830DFC, 2.0f at 0x82001D9C); the metrics are re-read through
+            // the debug UI at each later use, as the DWARF lists no metrics local.
+            const f32 lfBorder = GetMetrics().mfWindowBorderSize * 2.0f;
+            f32 lfWidth;
+            f32 lfHeight;
 
-            for (MenuItem* lpItem = mpMenu->mMenuItems.GetFirst(); lpItem;
-                 lpItem = mpMenu->mMenuItems.GetNext(lpItem))
+            if (mpMenu->IsEmpty())
             {
-                if (!lpItem->IsVisible())
-                    continue;
-                lbHasItems = true;
-                lpItem->ComputeSize();
-                lfHeight += lpItem->GetHeight();
-                const f32 lfItemWidth = lpItem->GetWidth() + lfBorderWidth;
-                if (lfWidth < lfItemWidth)
-                    lfWidth = lfItemWidth;
+                lfWidth = Get2DRenderer()->CalcTextWidth(KPC_EMPTYMENU, GetMetrics().mfTextSize) + lfBorder;
+                lfHeight = GetMetrics().mfTextSize;
             }
-
-            if (!lbHasItems)
+            else
             {
-                lfWidth = Get2DRenderer()->CalcTextWidth("(empty)", lrMetrics.mfTextSize) + lfBorderWidth;
-                lfHeight = lrMetrics.mfTextSize;
+                lfWidth = 0.0f;
+                lfHeight = 0.0f;
+                for (MenuItem* lpMenuItem = mpMenu->mMenuItems.GetFirst(); lpMenuItem;
+                     lpMenuItem = mpMenu->mMenuItems.GetNext(lpMenuItem))
+                {
+                    if (lpMenuItem->IsVisible())
+                    {
+                        lpMenuItem->ComputeSize();
+                        lfHeight = lpMenuItem->GetHeight() + lfHeight;
+                        lfWidth = rw::math::vpu::Max(lfWidth, lpMenuItem->GetWidth() + lfBorder);
+                    }
+                }
             }
 
             if (GetCaption() && (GetFlags() & KX_FLAGNOCAPTION) == 0)
             {
-                const f32 lfCaptionWidth = Get2DRenderer()->CalcTextWidth(GetCaption(), lrMetrics.mfTextSize)
-                                         + lfBorderWidth;
-                if (lfWidth < lfCaptionWidth)
-                    lfWidth = lfCaptionWidth;
+                const f32 lfCaptionWidth =
+                    Get2DRenderer()->CalcTextWidth(GetCaption(), GetMetrics().mfTextSize) + lfBorder;
+                lfWidth = rw::math::vpu::Max(lfCaptionWidth, lfWidth);
             }
 
             if (lfWidth < GetWidth() && GetWidth() - lfWidth < 8.0f)
                 lfWidth = GetWidth();
-            SetSize(lfWidth, lfHeight + lfBorderWidth);
+            SetSize(lfWidth, lfHeight + lfBorder);
 
-            for (MenuItem* lpItem = mpMenu->mMenuItems.GetFirst(); lpItem;
-                 lpItem = mpMenu->mMenuItems.GetNext(lpItem))
-                if (lpItem != mpMenu->mpCurrentMenuItem)
-                    lpItem->Update(lfTimeStep, E_INPUTEVENT_NONE);
+            for (MenuItem* lpMenuItem = mpMenu->mMenuItems.GetFirst(); lpMenuItem;
+                 lpMenuItem = mpMenu->mMenuItems.GetNext(lpMenuItem))
+                if (lpMenuItem != mpMenu->mpCurrentMenuItem)
+                    lpMenuItem->Update(lfTimeStep, E_INPUTEVENT_NONE);
 
             if (mpMenu->mpCurrentMenuItem)
-                mpMenu->mpCurrentMenuItem->Update(lfTimeStep, leEvent);
+                mpMenu->mpCurrentMenuItem->Update(lfTimeStep, leMenuItemEvent);
         }
 
         // X360 0x828297F0. Window chrome first, followed by each visible menu row at the client inset.

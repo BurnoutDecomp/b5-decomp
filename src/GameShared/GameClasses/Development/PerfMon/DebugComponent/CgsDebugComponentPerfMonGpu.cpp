@@ -24,7 +24,6 @@ namespace CgsDev
         // against the loads/stores in 0x8282CEA0 and 0x8281F250. The two scales differ by one ULP.
         // KF_GRAPHSEGMENTSCALE retired (no DWARF name): its uses spell 2.8800001f, 0x820DC614, word 0x403851EC
         // KF_GRAPHREFERENCEBARSCALE retired (no DWARF name): its uses spell 2.8799999f, 0x820DD6F4, word 0x403851EB
-        // KF_GRAPHBARHEIGHT retired (no DWARF name): its uses spell 4.0f, 0x82004EF4
 
         // KF_GRAPHORIGINX retired (no DWARF name): its uses spell 32.0f, 0x82013FA8
         // KF_GRAPHORIGINY retired (no DWARF name): its uses spell 416.0f, 0x820DDC58
@@ -55,6 +54,10 @@ namespace CgsDev
         // KC_GRAPHSCALEBAR retired (no DWARF name): its 1 uses spell rw::RGBA(37, 37, 37, 128), the immediate the u32 constant gave
 
     }
+
+    // DWARF DebugComponentPerfMonGpu::KF_COLORBARHEIGHT (CgsDebugComponentPerfMonGpu.h:92, defined at cpp:34).
+    // ARTIST RenderPerformanceGraph loads 4.0f (0x82004EF4) at 0x8282CF40 and 0x8282D15C.
+    const f32 DebugComponentPerfMonGpu::KF_COLORBARHEIGHT = 4.0f;
 
     // PS3 DecFIGS @0xB213B0; the X360 inlines the identical body into DebugManager::Construct
     // (@0x828333C8-E4: +0x10 <- 0.0 [flt_82001CC0], +0xD <- 0, +0xC <- 1, then
@@ -142,7 +145,8 @@ namespace CgsDev
         for ( u32 liIndex = 0; liIndex < 5u; ++liIndex )
         {
             f32 lfPosX = lCallbackParam.mfDrawX + liIndex * lfWidth;
-            lp2dRender->DrawBox( lfPosX - 5.0f, lCallbackParam.mfDrawY + 4.0f,
+            // 5.0f 0x8200426C, 7.0f 0x820054D0, both hoisted out of the loop (0x8282CF24 / 0x8282CF2C).
+            lp2dRender->DrawBox( lfPosX - 5.0f, lCallbackParam.mfDrawY + KF_COLORBARHEIGHT,
                                  lfPosX + 5.0f, lCallbackParam.mfDrawY + 7.0f,
                                  rw::RGBA(255, 255, 255, 255) );
         }
@@ -167,7 +171,7 @@ namespace CgsDev
         // The translucent reference bar showing the current vertical scale (mfMaxGpu).
         lp2dRender->DrawBox( lCallbackParam.mfDrawX, lCallbackParam.mfDrawY,
                              lCallbackParam.mfDrawX + mfMaxGpu * 2.8799999f,
-                             lCallbackParam.mfDrawY + 4.0f, rw::RGBA(37, 37, 37, 128) );
+                             lCallbackParam.mfDrawY + KF_COLORBARHEIGHT, rw::RGBA(37, 37, 37, 128) );
 
         // Draw every monitor's segment (report-total suppressed: last arg false).
         PerfMonGpu::ReportMonitors( &DebugComponentPerfMonGpu::RenderGraphCallback, &lCallbackParam, false );

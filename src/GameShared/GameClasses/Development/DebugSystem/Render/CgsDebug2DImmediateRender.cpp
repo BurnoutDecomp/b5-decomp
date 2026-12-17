@@ -466,28 +466,27 @@ namespace CgsDev
     // the console draws it).
     void Debug2DImmediateRender::DrawCircle(const Vector2 lCentre, f32 lrRadius, s32 liNumDivisions, RGBA lColourRGBA)
     {
+        {
+            const Vector2 lBBoxMin(lCentre.GetX() - lrRadius, lCentre.GetY() - lrRadius);
+            const Vector2 lBBoxDims(lrRadius * 2.0f, lrRadius * 2.0f);
+            if (!Is2DBoxOnScreen(lBBoxMin, lBBoxDims))
+                return;
+        }
+
         f32 lrAngleInRadians;
         f32 lrAngleDeltaInRadians;
-        Vector2 lPosition1;
-        Vector2 lPosition2;
-
-        const Vector2 lBBoxMin(lCentre.GetX() - lrRadius, lCentre.GetY() - lrRadius);
-        const Vector2 lBBoxDims(lrRadius * 2.0f, lrRadius * 2.0f);
-        if (Is2DBoxOnScreen(lBBoxMin, lBBoxDims))
+        // 0x8281C7E4 / 0x8281C7EC: the division result is copied into the angle (fdivs f29 ; fmr f30,f29).
+        lrAngleInRadians = lrAngleDeltaInRadians = rw::math::fpu::TWO_PI / static_cast<f32>(liNumDivisions);
+        Vector2 lPosition1 = Vector2(lCentre.GetX() + lrRadius, lCentre.GetY());
+        Vector2 lPosition2 = Vector2(lCentre.GetX() + rw::math::fpu::Cos(lrAngleInRadians) * lrRadius,
+                                     lCentre.GetY() + rw::math::fpu::Sin(lrAngleInRadians) * lrRadius);
+        while (lrAngleInRadians <= rw::math::fpu::TWO_PI + lrAngleDeltaInRadians * 2.0f)
         {
-            lrAngleDeltaInRadians = rw::math::fpu::TWO_PI / static_cast<f32>(liNumDivisions);
-            lrAngleInRadians = lrAngleDeltaInRadians;
-            lPosition1 = Vector2(lCentre.GetX() + lrRadius, lCentre.GetY());
+            DrawLine(lPosition1, lPosition2, lColourRGBA);
+            lPosition1 = lPosition2;
             lPosition2 = Vector2(lCentre.GetX() + rw::math::fpu::Cos(lrAngleInRadians) * lrRadius,
                                  lCentre.GetY() + rw::math::fpu::Sin(lrAngleInRadians) * lrRadius);
-            while (lrAngleInRadians <= rw::math::fpu::TWO_PI + lrAngleDeltaInRadians * 2.0f)
-            {
-                DrawLine(lPosition1, lPosition2, lColourRGBA);
-                lPosition1 = lPosition2;
-                lPosition2 = Vector2(lCentre.GetX() + rw::math::fpu::Cos(lrAngleInRadians) * lrRadius,
-                                     lCentre.GetY() + rw::math::fpu::Sin(lrAngleInRadians) * lrRadius);
-                lrAngleInRadians += lrAngleDeltaInRadians;
-            }
+            lrAngleInRadians += lrAngleDeltaInRadians;
         }
     }
 

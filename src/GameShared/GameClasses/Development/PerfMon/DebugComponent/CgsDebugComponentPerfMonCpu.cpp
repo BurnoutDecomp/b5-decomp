@@ -24,9 +24,10 @@
 
 namespace CgsDev
 {
-    // Per-monitor row height in the overlay (pixels). The exact X360 value is data-section TBD; a
-    // 12px row stacks the ~38 game monitors within the loading-screen height.
-    const f32 DebugComponentPerfMonCpu::KF_COLORBARHEIGHT = 12.0f;
+    // Height of the graph's colour bar (pixels): ARTIST RenderPerformanceGraph loads 4.0f (0x82004EF4) from
+    // memory at 0x828268B8 and 0x828269C8 through one shared address register, as it does for a named
+    // static const (DWARF CgsDebugComponentPerfMonCpu.h:92).
+    const f32 DebugComponentPerfMonCpu::KF_COLORBARHEIGHT = 4.0f;
 
     namespace
     {
@@ -216,37 +217,36 @@ namespace CgsDev
         if (miCurrentPage == -1)
             return;
 
-        f32 lfTotal = 0.0f;
-        f32 lfX = 32.0f;
+        f32 lfTotalCpu = 0.0f;
+        f32 lfDrawPositionX = 32.0f;   // 32.0f 0x82013FA8
         lpDebug2DRender->DrawFrame(32.0f, 408.0f, 608.0f, 412.0f,
                                    rw::RGBA(0, 0, 0, 255), 2.0f);
         // ARTIST 0x828268B4-0x828268E8 and 0x828269E4-0x82826A00 inline the corner-based DrawBox:
-        // size.x = (x0 + width) - x0 (fmadds / fadds then fsubs), size.y = the folded 4.0f (0x82004EF4).
-        lpDebug2DRender->DrawBox(32.0f, 408.0f, 32.0f + mfMaxCpu * 2.8799999f, 412.0f,
+        // size.x = (x0 + width) - x0 (fmadds / fadds then fsubs), size.y = KF_COLORBARHEIGHT loaded from memory (0x82004EF4).
+        lpDebug2DRender->DrawBox(32.0f, 408.0f, 32.0f + mfMaxCpu * 2.8799999f, 408.0f + KF_COLORBARHEIGHT,
                                  rw::RGBA(37, 37, 37, 255));
 
-        const s32 liCount = PerfMonCpu::GetMonitorCount();
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        for (s32 liMonitorId = 0; liMonitorId < PerfMonCpu::GetMonitorCount(); ++liMonitorId)
         {
-            if (PerfMonCpu::GetMonitorPage(liIndex) != miCurrentPage)
+            if (PerfMonCpu::GetMonitorPage(liMonitorId) != miCurrentPage)
                 continue;
 
-            PerfMonCpuMonitorData lData;
-            PerfMonCpu::GetMonitorData(liIndex, &lData);
-            if (std::strcmp(lData.mpcName, "Update cost") != 0 &&
-                std::strcmp(lData.mpcName, "Render cost") != 0)
+            PerfMonCpuMonitorData lMonitorData;
+            PerfMonCpu::GetMonitorData(liMonitorId, &lMonitorData);
+            if (std::strcmp(lMonitorData.mpcName, "Update cost") != 0 &&
+                std::strcmp(lMonitorData.mpcName, "Render cost") != 0)
                 continue;
 
-            const f32 lfWidth = lData.mfCurrentValue * 2.8800001f;
-            lpDebug2DRender->DrawBox(lfX, 408.0f, lfX + lfWidth, 412.0f, rw::RGBA(204, 89, 204, 255));   // 408.0f 0x820DD6F8, 412.0f 0x820DD700
-            lfX += lfWidth;
-            lfTotal += lData.mfCurrentValue;
+            const f32 lfScaledValue = lMonitorData.mfCurrentValue * 2.8800001f;   // 0x820DC614
+            lpDebug2DRender->DrawBox(lfDrawPositionX, 408.0f, lfDrawPositionX + lfScaledValue, 408.0f + KF_COLORBARHEIGHT, rw::RGBA(204, 89, 204, 255));   // 408.0f 0x820DD6F8, 412.0f 0x820DD700
+            lfDrawPositionX += lfScaledValue;
+            lfTotalCpu += lMonitorData.mfCurrentValue;
         }
 
-        if (lfTotal > mfMaxCpu)
+        if (mfMaxCpu < lfTotalCpu)
         {
-            mfMaxCpu = lfTotal;
-            if (lfTotal > 200.0f)   // 200.0f 0x8201A1F0
+            mfMaxCpu = lfTotalCpu;
+            if (lfTotalCpu > 200.0f)   // 200.0f 0x8201A1F0
                 mfMaxCpu = 200.0f;   // 0x8201A1F0
         }
     }
