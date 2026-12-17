@@ -1985,8 +1985,8 @@ namespace BrnGui
             {
                 // The name is passed to SPrintf as the FORMAT string, not as a "%s"
                 // argument -- exactly as the X360 does it (banner note above).
-                CgsCore::SPrintf(lacFirstName, KI_BUFFER_LENGTH, lpRule->mFriendName.macName);
                 liFirstScore = lpRule->maiScores[2];
+                CgsCore::SPrintf(lacFirstName, KI_BUFFER_LENGTH, lpRule->mFriendName.macName);
                 lacFirstName[KI_BUFFER_LENGTH - 1] = '\0';
 
                 if (lpRule->maiScores[1] > 0 &&
@@ -2008,16 +2008,16 @@ namespace BrnGui
                     lbBestOnline = true;
                 }
 
-                CgsCore::SPrintf(lacFirstName, KI_BUFFER_LENGTH, KPC_NO_ENTRY);
                 liFirstScore = 0;
+                CgsCore::SPrintf(lacFirstName, KI_BUFFER_LENGTH, KPC_NO_ENTRY);
                 lacFirstName[KI_BUFFER_LENGTH - 1] = '\0';
             }
 
             // -------- row 2: the current road ruler --------
             if (lpRule->mRivalId != 0)
             {
-                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, KPC_ROAD_RULER_NAME_FORMAT, mpLockedIconName);
                 liSecondScore = lpRule->maiScores[0];
+                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, KPC_ROAD_RULER_NAME_FORMAT, mpLockedIconName);
                 lacSecondName[KI_BUFFER_LENGTH - 1] = '\0';
 
                 if (lpRule->maiScores[1] > 0 &&
@@ -2035,8 +2035,8 @@ namespace BrnGui
                     lbBestOffline = true;
                 }
 
-                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, KPC_NO_ENTRY);
                 liSecondScore = 0;
+                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, KPC_NO_ENTRY);
                 lacSecondName[KI_BUFFER_LENGTH - 1] = '\0';
             }
 
@@ -2079,7 +2079,7 @@ namespace BrnGui
 
         // The panel only takes the payload while a road sign is actually locked on and
         // this screen flavour draws road signs at all.
-        if (mpLockedIconName != NULL && mbUseRoadSigns)
+        if (mpLockedIconName != NULL && mbUseRoadSigns == true)
         {
             mCrashNavPanel.SetRoadPanelData(mpLockedIconName, lPanelData);
         }
@@ -2595,19 +2595,20 @@ namespace BrnGui
             // cpp:618 / cpp:621. The cursor lives in device space; the map centre lives in
             // the (x,z) world plane, so the cursor is projected through DeviceToWorld and
             // flattened before the two can be subtracted.
+            rw::math::vpu::VecFloat lMagnitude;   // cpp:616
+            rw::math::vpu::VecFloat lClampedMagnitude;   // cpp:617
             const Vector2 lv2CursorPos = mCursor.GetPosition();
             Vector2 lv2MapCentreToCursorWorld =   // DWARF cpp:621
                 MapTransform::Flatten(MapTransform::DeviceToWorld(lv2CursorPos)) - mv2WorldCentrePoint;
-            rw::math::vpu::VecFloat lMagnitude = rw::math::vpu::Magnitude(lv2MapCentreToCursorWorld);   // cpp:616
-            rw::math::vpu::VecFloat lClampedMagnitude;   // cpp:617
+            lMagnitude = rw::math::vpu::Magnitude(lv2MapCentreToCursorWorld);
 
             // vcmpgtfp. 0x824D8D84 against KF_MAP_SCROLL_TOLERANCE (the 10.0f stored at 0x60(r1), 0x824D8D1C).
             if (lMagnitude > KF_MAP_SCROLL_TOLERANCE)
             {
-                mv2MapScrollVelocity = mv2MapScrollVelocity + lv2MapCentreToCursorWorld * KF_MAP_SCROLL_ACCEL;   // vmaddfp 0x824D8DF0
+                mv2MapScrollVelocity += lv2MapCentreToCursorWorld * KF_MAP_SCROLL_ACCEL;   // vmaddfp 0x824D8DF0 (DWARF operator+=)
                 lMagnitude = rw::math::vpu::Magnitude(mv2MapScrollVelocity);
                 lClampedMagnitude = rw::math::vpu::Clamp(lMagnitude, rw::math::vpu::VecFloat(-KF_MAX_SCROLL_SPEED), rw::math::vpu::VecFloat(KF_MAX_SCROLL_SPEED));   // vmaxfp / vminfp 0x824D8E44 / 0x824D8E48
-                mv2MapScrollVelocity = mv2MapScrollVelocity * lClampedMagnitude;
+                mv2MapScrollVelocity *= lClampedMagnitude;   // DWARF operator*=
                 mMainMapComponent.SetDesiredWorldCentre(mv2WorldCentrePoint + mv2MapScrollVelocity);
 
                 lbMapIsScrolling = true;
@@ -2641,17 +2642,17 @@ namespace BrnGui
             if (meEventIconDisplayType == GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT ||
                 mpGuiCache == 0)
             {
-                // Each of the three flags is `lbz` + `cmplwi ..., 1`, i.e. compared against
-                // exactly 1; the members are bool, so the plain test is equivalent.
-                if (mbSelectDriveThrus)
+                // Each of the three flags is `lbz` + `cmplwi ..., 1` (ARTIST 0x824D8EF0 / 0x824D8F08 /
+                // 0x824D8F20), i.e. compared against exactly 1.
+                if (mbSelectDriveThrus == true)
                 {
                     UpdateDrivethru();
                 }
-                else if (mbSelectRivals)
+                else if (mbSelectRivals == true)
                 {
                     UpdateRival();
                 }
-                else if (mbUseRoadSigns &&
+                else if (mbUseRoadSigns == true &&
                          mpLockedIconName == 0 &&
                          mLockedIconInfo.GetIconType() ==
                              GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR)
@@ -2970,7 +2971,7 @@ namespace BrnGui
             // EVERY event -- handled or not -- is also offered to the map component and
             // to the panel. A panel that answers true has changed its icon filter.
             mMainMapComponent.RecvEvent(lpEvent, liEventId);
-            if (mCrashNavPanel.RecEvent(lpEvent, liEventId, liEventSize))
+            if (mCrashNavPanel.RecEvent(lpEvent, liEventId, liEventSize) == true)   // cmplwi r11,1 at 0x824DDAAC
                 SetFilterFromPanel();
 
             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
@@ -2978,7 +2979,7 @@ namespace BrnGui
 
         // `lbz r11, 0x44(r31)` / `cmplwi cr6, r11, 1` -- an explicit compare against 1,
         // not a plain zero test.
-        if (mbIsScreenLoaded)
+        if (mbIsScreenLoaded == true)
             UpdateMainMap();
 
         CheckForLoadComplete();

@@ -784,8 +784,10 @@ namespace BrnGui
                 if (mpGuiCache->GetInEventColouringGate())
                     break;
                 ShutDownHudComponents();
-                SendStateEvent(mpGuiCache->IsJunkyardCarUnlockPending() ? "TO_CUNLOCK"
-                                                                   : "TO_CSELECT");
+                if (mpGuiCache->IsJunkyardCarUnlockPending() == true)   // cmplwi r11,1 at 0x824E1580
+                    SendStateEvent("TO_CUNLOCK");                       // 0x824E158C
+                else
+                    SendStateEvent("TO_CSELECT");                       // 0x824E189C
                 break;
 
             case 134:  // loading-screen handshake -> command 135
@@ -866,11 +868,10 @@ namespace BrnGui
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 461);                        // cpp:461
                 CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 444);   // cpp:462
                 mpGuiCache->GetGuiTracker()->ClearTracker();
-                const s32 liGameModeType = mpGuiCache->GetGameMode();
-                const bool lbShowtime =
-                    liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-                    liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
-                SendStateEvent(lbShowtime ? "TO_ST_POST" : "TO_OFF_POST");
+                if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))   // DWARF call
+                    SendStateEvent("TO_ST_POST");
+                else
+                    SendStateEvent("TO_OFF_POST");
 
                 break;
             }
@@ -928,11 +929,10 @@ namespace BrnGui
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 568);                        // cpp:443
                 CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 462);   // cpp:444
                 mpGuiCache->GetGuiTracker()->ClearTracker();
-                const s32 liGameModeType = mpGuiCache->GetGameMode();
-                const bool lbShowtime =
-                    liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-                    liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
-                SendStateEvent(lbShowtime ? "TO_ST_POST" : "TO_ON_POST");
+                if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))   // DWARF call
+                    SendStateEvent("TO_ST_POST");
+                else
+                    SendStateEvent("TO_ON_POST");
                 break;
             }
 
