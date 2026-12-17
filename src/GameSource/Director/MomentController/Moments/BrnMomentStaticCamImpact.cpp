@@ -35,24 +35,21 @@ void MomentStaticCamImpact::Construct()
 
 // the per-frame static-cam state machine. The timestep/shared-info
 // args are untouched by the console build body (only the behaviour manager is read).
-void MomentStaticCamImpact::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviourController,
-                                   const MomentSharedInfo& lrSharedInfo)
+void MomentStaticCamImpact::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
+                                   const MomentSharedInfo& lSharedInfo)
 {
     (void)lfTimeStep;
-    (void)lrSharedInfo;
-
-    Camera::BehaviourManager* lpBehaviourManager =
-        &lrBehaviourController;
+    (void)lSharedInfo;
 
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
         if (!IsInhibited())
         {
-            lpBehaviourManager->NewBehaviour<Camera::BehaviourFixedCam>(
+            lBehaviourManager.NewBehaviour<Camera::BehaviourFixedCam>(
                 mFixedCam, 0, this, 1);
             mFixedCam.Get()->SetParameters(
-                &lpBehaviourManager->GetBehaviourParameterBank().GetStaticCamImpactCamParams());
+                &lBehaviourManager.GetBehaviourParameterBank().GetStaticCamImpactCamParams());
             SetState(E_STATE_VALID);
         }
         else

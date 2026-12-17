@@ -8,7 +8,8 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/math/vpu/vector3_operation.h"                            // rw::math::vpu::Dot
-#include "GameSource/AttribSys/Generated/classes/shotgroup.h"         // Attrib::Gen::shotgroup (Num_ShotList / GetShotListData)
+#include "GameSource/AttribSys/Generated/classes/shotgroup.h"         // Attrib::Gen::shotgroup (Num_ShotList / ShotList)
+#include "GameSource/AttribSys/Generated/classes/iceanim.h"           // Attrib::Gen::iceanim (GetAnimGuid)
 // NOTE: the DirectorResourceManager reached below is BrnBehaviourIceAnim.h's
 // minimal slice (grown with the crash banks + GetKeyAnimFromGuid) -- the real
 // BrnDirectorResourceManager.h home is MUTUALLY EXCLUSIVE with that slice.
@@ -33,26 +34,6 @@ namespace
     // Camera-state head bits (the moment family's shared vocabulary):
 }
 
-namespace detail
-{
-    // ---- MomentSharedInfo reaches (un-homed record; the Moment base type-erases
-    // it to const void*). DECLARATION-ONLY named helpers per the moment-family
-    // precedent; console shared-info offsets in comments; role names FLAG-inferred. ----
-
-    // Vehicle-dynamics block (+1292) vector lanes (each a 16-byte Vector3 the console build
-    // lvx128s straight into the two vmsum3fp128 dot products):
-
-    // The ICE take's play length (take data +0x2C f32; the console build compares it, less
-    // 0.1s, against the time already spent crashing). DECLARATION-ONLY (the
-    // ICETakeData field surface is owned by the ICE data TUs).
-    f32 ICETakeData_GetDuration(const ICE::ICETakeData* lpTakeData);
-
-    // The Gen::iceanim take guid carried in a raw ShotList data block (data +0xC;
-    // the console build wraps the block in a stack Gen::iceanim and reads its
-    // mpAttributeData +0xC). DECLARATION-ONLY.
-    s32 IceAnimShotData_GetAnimGuid(const void* lpShotData);
-}
-using namespace detail;
 
 // The inlined base Moment::Construct, the handle clear,
 // and the take/rotation/tumbling/parameters resets (mfTimeCrashing is NOT touched
@@ -102,19 +83,16 @@ const char* MomentStationaryCrash::GetName() const
 //                    BODY THE SAME FRAME (the console build falls through).
 //   VALID            mirror the produced camera; drop back to SEARCHING when the
 //                    keep gate clears or the take finishes/fails.
-void MomentStationaryCrash::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrBehaviourController,
-                                   const MomentSharedInfo& lrSharedInfo)
+void MomentStationaryCrash::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
+                                   const MomentSharedInfo& lSharedInfo)
 {
-    Camera::BehaviourManager* lpBehaviourManager =
-        &lrBehaviourController;
-
     // ---- the per-frame rotation integrator (before the state machine) ----
-    const f32 lfRotationRate = rw::math::vpu::Dot(
-        lrSharedInfo.mpPlayerCar->mRaceCarState.mAngularVelocity,
-        lrSharedInfo.mpPlayerCar->mRaceCarState.mTransform.zAxis);
-    if (lrSharedInfo.mpGameState->mbCrashActive)
+    const f32 lfZAngVel = rw::math::vpu::Dot(
+        lSharedInfo.mpPlayerCar->mRaceCarState.mAngularVelocity,
+        lSharedInfo.mpPlayerCar->mRaceCarState.mTransform.zAxis);
+    if (lSharedInfo.mpGameState->mbCrashActive)
     {
-        mfRotationAngle += lrSharedInfo.mfSimTimestep * lfRotationRate;
+        mfRotationAngle += lSharedInfo.mfSimTimestep * lfZAngVel;
         if (fabsf(mfRotationAngle) > KF_TWO_PI)
             mbIsTumblingCrash = true;
     }
@@ -128,34 +106,28 @@ void MomentStationaryCrash::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager&
     {
     case E_STATE_INVALID_SEARCHING:
     {
-        const rw::math::vpu::Vector3& lv3Velocity =
-            lrSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity;
-        if (KF_MAX_SPEED_SQ > rw::math::vpu::Dot(lv3Velocity, lv3Velocity)
-            && lfRotationRate < rw::math::fpu::HALF_PI)
+        if (KF_MAX_SPEED_SQ > rw::math::vpu::Dot(lSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity,
+                                                 lSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity)
+            && lfZAngVel < rw::math::fpu::HALF_PI)
         {
-            const DirectorResourceManager* lpResourceManager =
-                lpBehaviourManager->GetDirectorResourceManager();
-            const Attrib::Gen::shotgroup& lrShotGroup = mbIsTumblingCrash
-                ? lpResourceManager->GetAfterCrash()      // rm +1448
-                : lpResourceManager->GetAfterCrashSafe();   // rm +1464
+            const Attrib::Gen::shotgroup* lpShotGroup = mbIsTumblingCrash
+                ? &lBehaviourManager.GetDirectorResourceManager()->GetAfterCrash()      // rm +1448
+                : &lBehaviourManager.GetDirectorResourceManager()->GetAfterCrashSafe();   // rm +1464
 
-            CGS_ASSERT_AT(lrShotGroup.Num_ShotList() > 0,
+            CGS_ASSERT_AT(lpShotGroup->Num_ShotList() > 0,
                        "lpShotGroup->Num_ShotList() > 0", CGS_ARTIST_FILE, 110);   //  (non-gating)
 
-            // The group's first ShotList block (the console build builds a stack
-            // Gen::iceanim over it; the 24-byte null-element fallback is the
-            // caller's here).
-            const void* lpShotData = lrShotGroup.GetShotListData(0);
-            if (lpShotData == 0)
-                lpShotData = Attrib::DefaultDataArea(0x18u);
+            // The group's first ShotList element (DWARF lpShot / lIceAnim: the iceanim view of it
+            // carries the take guid; the 24-byte null-element fallback is ShotList()'s own).
+            const Attrib::RefSpec* lpShot = &lpShotGroup->ShotList(0);
+            const Attrib::Gen::iceanim lIceAnim(*lpShot, 0);
 
             const ICE::ICETakeData* lpTakeData =
-                lrSharedInfo.mpDirectorResourceManager
-                    ->GetKeyAnimFromGuid(IceAnimShotData_GetAnimGuid(lpShotData));
+                lSharedInfo.mpDirectorResourceManager->GetKeyAnimFromGuid(lIceAnim.GetAnimGuid());
             CGS_ASSERT_AT(lpTakeData != 0, "lpTakeData != NULL", CGS_ARTIST_FILE, 114);   //  (non-gating)
 
-            if (ICETakeData_GetDuration(lpTakeData) - 0.1f
-                < lrSharedInfo.mpGameState->mfCrashTimeRemaining)
+            if (lpTakeData->GetLength() - 0.1f   // 0.1f = 0x82004014
+                < lSharedInfo.mpGameState->mfCrashTimeRemaining)
             {
                 // Too far into the crash for the take to fit.
                 SetConditionsNotMet();
@@ -169,11 +141,9 @@ void MomentStationaryCrash::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager&
             }
             else
             {
-                lpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+                lBehaviourManager.NewBehaviour<Camera::BehaviourIceAnim>(
                     mIceCameraHandle, 0, this, 1);
-                mIceCameraHandle.Get()->SetParameters(
-                    reinterpret_cast<Camera::BehaviourIceAnim::ShotReference*>(
-                        const_cast<void*>(lpShotData)));
+                mIceCameraHandle.Get()->SetParameters(lpShot);
                 mIceCameraHandle.Get()->SetUseCollisionPolicy(true);   // +0xE28
                 SetCanSwitchToMeNow(false);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);

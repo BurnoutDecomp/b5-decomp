@@ -166,41 +166,37 @@ Moment::EType MomentPlayerStunt::GetInstanceType()
 //                    drops, or the abort trio fires (latching mbHasCrashed);
 //                    and swap to the newly staged take mid-flight when the
 //                    stunt chain continues (bits 1/0/5 of the stunt flags).
-void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrBehaviourController,
-                               const MomentSharedInfo& lrSharedInfo)
+void MomentPlayerStunt::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
+                               const MomentSharedInfo& lSharedInfo)
 {
-    Camera::BehaviourManager* lpBehaviourManager =
-        &lrBehaviourController;
-
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
     {
         const bool lbAbort =
-            lrSharedInfo.mpPlayerCar->mRaceCarState.mbCrashing
-            || lrSharedInfo.mpPlayerCrashInfo->mbHitWater
-            || lrSharedInfo.mpGameState->mShowTimeInfo.mbInIntro;
-        const u32 luStuntFlags   = static_cast<u32>(lrSharedInfo.mpGameState->miThisFramesActionFlags);
-        const bool lbFirstFrame  = (luStuntFlags & 2) != 0;
+            lSharedInfo.mpPlayerCar->mRaceCarState.mbCrashing
+            || lSharedInfo.mpPlayerCrashInfo->mbHitWater
+            || lSharedInfo.mpGameState->mShowTimeInfo.mbInIntro;
+        const bool lbFirstTimeStunt  = (lSharedInfo.mpGameState->miThisFramesActionFlags & 2) != 0;
 
         // Not-met only when aborting or NEITHER stunt bit is up (the console code proceeds
         // to the take gates on bit 0 OR bit 1).
-        if (lbAbort || ((luStuntFlags & 1) != 1 && !lbFirstFrame))
+        if (lbAbort || ((lSharedInfo.mpGameState->miThisFramesActionFlags & 1) != 1 && !lbFirstTimeStunt))
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
-        else if (lrSharedInfo.mpGameState->miActionRequestedCamera > 0
-                 && lrSharedInfo.mbAllowStuntMoment
-                 && lrSharedInfo.mpGameState->mbCanUseSlomo)
+        else if (lSharedInfo.mpGameState->miActionRequestedCamera > 0
+                 && lSharedInfo.mbAllowStuntMoment
+                 && lSharedInfo.mpGameState->mbCanUseSlomo)
         {
             if (!IsInhibited())
             {
                 Attrib::RefSpec lShotRef;
-                MomentPlayerStunt_StageTakeReference(lrSharedInfo, lShotRef, 90);
+                MomentPlayerStunt_StageTakeReference(lSharedInfo, lShotRef, 90);
 
-                lpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+                lBehaviourManager.NewBehaviour<Camera::BehaviourIceAnim>(
                     mIceCam, 0, this, 1);
                 mIceCam.Get()->SetParameters(
                     reinterpret_cast<Camera::BehaviourIceAnim::ShotReference*>(&lShotRef));
@@ -208,7 +204,7 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
                 mIceCam.Get()->ClearBaseFirstFrameGate();     // base +0x28 = 0
 
                 mbHasCrashed            = false;
-                mbFirstTimeForThisStunt = lbFirstFrame;
+                mbFirstTimeForThisStunt = lbFirstTimeStunt;
                 mfTimeInState           = 0.0f;
                 mfLandTime              = 0.0f;
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
@@ -268,7 +264,7 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
     if (!mbFirstTimeForThisStunt && lb2dFlashRequested)
     {
         Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                      *lrSharedInfo.mpEffectInterface,
+                                      *lSharedInfo.mpEffectInterface,
                                       "2dFlash", 1.0f);
     }
     if (mfTimeInState < KF_FRESH_STUNT_WINDOW && mbFirstTimeForThisStunt)
@@ -281,8 +277,8 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
     }
 
     // The land timer: integrate while grounded, reset while airborne.
-    if (lrSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir == 0.0f)
-        mfLandTime += lrSharedInfo.mfTimestep;
+    if (lSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir == 0.0f)
+        mfLandTime += lSharedInfo.mfTimestep;
     else
         mfLandTime = 0.0f;
 
@@ -290,18 +286,18 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
     const bool lbReleaseCondition =
         mIceCam.Get()->CanSwitchFromMeNow()
         || mfLandTime > KF_LANDED_RELEASE_TIME
-        || !lrSharedInfo.mpGameState->mbCanUseSlomo;
+        || !lSharedInfo.mpGameState->mbCanUseSlomo;
     const bool lbAbort =
-        lrSharedInfo.mpPlayerCar->mRaceCarState.mbCrashing
-        || lrSharedInfo.mpPlayerCrashInfo->mbHitWater
-        || lrSharedInfo.mpGameState->mShowTimeInfo.mbInIntro;
+        lSharedInfo.mpPlayerCar->mRaceCarState.mbCrashing
+        || lSharedInfo.mpPlayerCrashInfo->mbHitWater
+        || lSharedInfo.mpGameState->mShowTimeInfo.mbInIntro;
     if (!mbHasCrashed && lbAbort)
         mbHasCrashed = true;
 
     if (lbReleaseCondition || lbAbort)
     {
         Camera::StopCurrentEffect(GetNonConstCamera(),
-                                  *lrSharedInfo.mpEffectInterface);
+                                  *lSharedInfo.mpEffectInterface);
         if (mbStoppedEffect)
         {
             mIceCam.Release();
@@ -320,11 +316,10 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
     // staged -- drop the manager hold, stage the new reference (the console build's
     // resolve pins the take collection; the behaviour object itself stays live
     // in its pool slot), and re-raise the collision/first-frame gates.
-    const u32 luStuntFlags = static_cast<u32>(lrSharedInfo.mpGameState->miThisFramesActionFlags);
-    if ((luStuntFlags & 2) != 0 || (luStuntFlags & 1) == 1 || (luStuntFlags & 0x20) != 0)
+    if ((lSharedInfo.mpGameState->miThisFramesActionFlags & 2) != 0 || (lSharedInfo.mpGameState->miThisFramesActionFlags & 1) == 1 || (lSharedInfo.mpGameState->miThisFramesActionFlags & 0x20) != 0)
     {
-        mbFirstTimeForThisStunt = (luStuntFlags & 2) != 0;
-        if (lrSharedInfo.mpGameState->miActionRequestedCamera > 0)
+        mbFirstTimeForThisStunt = (lSharedInfo.mpGameState->miThisFramesActionFlags & 2) != 0;
+        if (lSharedInfo.mpGameState->miActionRequestedCamera > 0)
         {
             // The console releases the handle FIRST, then re-resolves the (still
             // live) pool slot through the kept allocation key to poke it; the
@@ -333,7 +328,7 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
             mIceCam.Release();
 
             Attrib::RefSpec lShotRef;
-            MomentPlayerStunt_StageTakeReference(lrSharedInfo, lShotRef, 248);
+            MomentPlayerStunt_StageTakeReference(lSharedInfo, lShotRef, 248);
 
             lpBehaviour->SetUseCollisionPolicy(true);   // +0xE28
             lpBehaviour->ClearBaseFirstFrameGate();     // base +0x28 = 0
@@ -345,7 +340,7 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
         }
     }
 
-    mfTimeInState += lrSharedInfo.mfTimestep;
+    mfTimeInState += lSharedInfo.mfTimestep;
 }
 
 }

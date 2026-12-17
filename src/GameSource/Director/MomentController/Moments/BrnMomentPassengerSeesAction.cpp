@@ -97,9 +97,9 @@ Moment::EType MomentPassengerSeesAction::GetInstanceType()
 //                    shared bit-20 hold; once the crash ends, the virtual
 //                    Release + back to SEARCHING.
 void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
-                                       const MomentSharedInfo& lrSharedInfo)
+                                       const MomentSharedInfo& lSharedInfo)
 {
-    mfTimeCrashing = lrSharedInfo.mpGameState->mbCrashActive
+    mfTimeCrashing = lSharedInfo.mpGameState->mbCrashActive
                          ? lfTimeStep + mfTimeCrashing
                          : 0.0f;
 
@@ -107,22 +107,20 @@ void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
     {
     case E_STATE_INVALID_SEARCHING:
     {
-        if (lrSharedInfo.mpGameState->mbCrashActive
+        if (lSharedInfo.mpGameState->mbCrashActive
             && mfTimeCrashing < KF_PASSENGER_CRASH_WINDOW)
         {
-            const EActiveRaceCarIndex leIncidentRaceCarIndex = lrSharedInfo.mePlayerActiveRaceCarIndex;
+            const EActiveRaceCarIndex leIncidentRaceCarIndex = lSharedInfo.mePlayerActiveRaceCarIndex;
 
-            // Seed the incident ref to the raw invalid record then resolve it
-            // (the console build issues the resolve twice, back to back -- kept), and
+            // Seed the incident ref to the player (DWARF VehicleRef::SetToPlayer, header-inline: ARTIST
+            // 0x8225F040..0x8225F04C stores +0xC = 1, +0 = 0, +8 = 0, +4 = -1 through this = &mIncident)
+            // then resolve it (the console build issues the resolve twice, back to back -- kept), and
             // require the crash vehicle unchanged across the resolve.
-            mIncident.mbSet          = 1;
-            mIncident.meType         = VehicleRef::EType(0);
-            mIncident.muRef          = 0;
-            mIncident.miRaceCarIndex = -1;
-            mIncident.Get(lrSharedInfo.mpAllVehicleData);
-            mIncident.Get(lrSharedInfo.mpAllVehicleData);
+            mIncident.SetToPlayer();
+            mIncident.Get(lSharedInfo.mpAllVehicleData);
+            mIncident.Get(lSharedInfo.mpAllVehicleData);
 
-            if (leIncidentRaceCarIndex == lrSharedInfo.mePlayerActiveRaceCarIndex)
+            if (leIncidentRaceCarIndex == lSharedInfo.mePlayerActiveRaceCarIndex)
             {
                 if (!IsInhibited())
                 {
@@ -185,7 +183,7 @@ void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
         GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
         return;
     }
-    if (!lrSharedInfo.mpGameState->mbCrashActive)
+    if (!lSharedInfo.mpGameState->mbCrashActive)
     {
         Release();   // the live-vtable call (slot 4)
         SetState(E_STATE_INVALID_SEARCHING);

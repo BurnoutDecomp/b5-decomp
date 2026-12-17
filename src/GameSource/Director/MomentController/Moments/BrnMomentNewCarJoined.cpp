@@ -91,10 +91,6 @@ namespace
     // KF_BLEND_DURATION: the literal at its uses: no DWARF name, ARTIST loads the value from the shared literal pool, and one name could not be defined in several unity members (0x82001C98)
 
 
-    // The slow-mo the join camera requests (0.2857143f == 2/7 --
-    // the same scale ArbStateTakedown writes).
-    const f32 KF_JOIN_SLOWMO_TIME_SCALE = 0.2857143f;
-
     // The window (from entering VALID) during which the "Rival_Join" start hook is
     // (re-)registered every frame (0.1f).
     const f32 KF_START_HOOK_WINDOW = 0.1f;
@@ -173,29 +169,26 @@ bool MomentNewCarJoined::Release()
 // an integer slot, so the next two arguments follow it): the moment integrates the shared
 // info's own +1308 frame timestep instead. Then the BehaviourManager, then the
 // MomentSharedInfo (type-erased to const void* by the family Update signature).
-void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
-                                Camera::BehaviourManager& lrBehaviourController,
-                                const MomentSharedInfo& lrSharedInfo)
+void MomentNewCarJoined::Update(f32 lfTimeStep /* dead arg, see the banner */,
+                                Camera::BehaviourManager& lBehaviourManager,
+                                const MomentSharedInfo& lSharedInfo)
 {
-    Camera::BehaviourManager* lpBehaviourManager =
-        &lrBehaviourController;
-
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
-        if (lrSharedInfo.mpGameState->mbNewCarAdded)
+        if (lSharedInfo.mpGameState->mbNewCarAdded)
         {
             if (!IsInhibited())
             {
-                lpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
+                lBehaviourManager.NewBehaviour<Camera::BehaviourLooseAttachment>(
                     mLooseAttachment, 0, this, 2);
                 mLooseAttachment.Get()->SetParameters(&mLooseAttachmentParameters);
                 mLooseAttachment.Get()->AttachTo(
-                    lrSharedInfo.mePlayerActiveRaceCarIndex);
+                    lSharedInfo.mePlayerActiveRaceCarIndex);
                 mLooseAttachment.Get()->SetTarget(
-                    lrSharedInfo.mpGameState->meAddedCarID);
+                    lSharedInfo.mpGameState->meAddedCarID);
 
-                lpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
+                lBehaviourManager.NewBehaviour<Camera::BehaviourInterpolate>(
                     mInterpolaterA, 0, this, 1);
                 mInterpolaterA.Get()->SetParameters(&mInterpolateParams);
                 // The moment itself runs at 2/7 slow-mo (see the tail); its blend
@@ -208,7 +201,7 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
                 // combined Setup overload out of line (ARTIST 0x82266E08, BrnBehaviourInterpolate.h).
                 mInterpolaterA.Get()->Setup(1.0f,
                     Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT),
-                    mLooseAttachment.GetBehaviourHelperIndex(), lpBehaviourManager);
+                    mLooseAttachment.GetBehaviourHelperIndex(), &lBehaviourManager);
 
                 SetCanSwitchToMeNow(false);
                 GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
@@ -273,13 +266,13 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
     }
     else
     {
-        if (!lrSharedInfo.mpGameState->mbNewCarAdded)
+        if (!lSharedInfo.mpGameState->mbNewCarAdded)
         {
             // FAITHFUL ODDITY -- KEEP: if B is allocated but not yet switchable and
             // the join flag has cleared, the console RE-ALLOCATES B every frame
             // (NewBehaviour on a live handle re-Prepares it, releasing the old hold
             // first). Do not "fix" this into a one-shot.
-            lpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
+            lBehaviourManager.NewBehaviour<Camera::BehaviourInterpolate>(
                 mInterpolaterB, 0, this, 1);
 
             // The console writes 1 into the loose behaviour's +0x32E byte here, pinning the
@@ -297,7 +290,7 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
             // the outward blend above.
             mInterpolaterB.Get()->Setup(1.0f,
                 mLooseAttachment.GetBehaviourHelperIndex(),
-                Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT), lpBehaviourManager);
+                Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT), &lBehaviourManager);
         }
         // Hold interpolater A's output until B takes over.
         SetCamera(mInterpolaterA.GetCamera());
@@ -305,7 +298,7 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
 
     // the common tail (runs on the release frame too -- the console build falls through) ----
     GetNonConstCamera().GetEffects().SetShowBlackBars(true);      // mEffects +0xA8 = CameraEffects::KF_BLACK_BAR_SIZE
-    GetNonConstCamera().SetRequestedTimeDilation(KF_JOIN_SLOWMO_TIME_SCALE);    // mEffects +0x9C
+    GetNonConstCamera().GetEffects().SetUsingNormalSloMo();       // +0x9C = KF_SLO_MO_FACTOR (0x8200177C), DWARF CameraEffects::SetUsingNormalSloMo
     // The single float compare in this function skips the hook when the value is
     // greater-or-equal or unordered, i.e. the hook runs on strictly-less-than -- which
     // is exactly C++ `<` (false for NaN). No polarity correction needed.
@@ -313,7 +306,7 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
     {
         GetNonConstCamera().GetEffects().SetStartHookNameString("Rival_Join", 1.0f);
     }
-    mfTimeInState += lrSharedInfo.mfTimestep;
+    mfTimeInState += lSharedInfo.mfTimestep;
 }
 
 }

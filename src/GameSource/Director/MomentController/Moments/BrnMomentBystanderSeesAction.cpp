@@ -84,43 +84,43 @@ const char* MomentBystanderSeesAction::GetName() const
 //   VALID            (the shared switch tail) mirror the produced camera, force
 //                    the bystander motion blur, and drop the moment when the
 //                    conditions/keep gate lapse.
-void MomentBystanderSeesAction::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrBehaviourController,
-                                       const MomentSharedInfo& lrSharedInfo)
+void MomentBystanderSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
+                                       const MomentSharedInfo& lSharedInfo)
 {
-    Camera::BehaviourManager* lpBehaviourManager =
-        &lrBehaviourController;
-
     CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 87);   //  (non-gating)
 
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
     {
-        // The close/far parameter block (manager bank +0xEEC / +0x1024).
-        const Camera::BehaviourBystanderCam::Parameters& lrCamParams =
+        // The close/far parameter block (DWARF lpNamedParameters / lpBystanderParams; the bank's named record at manager
+        // +0x12540, the close block at +0xEDC and the far block at +0x1014 inside it, ARTIST 0x822668E0..0x822668F8).
+        const NamedParameters* lpNamedParameters =
+            &lBehaviourManager.GetBehaviourParameterBank().GetNamedParameters();
+        const Camera::BehaviourBystanderCam::Parameters* lpBystanderParams =
             mpParameters->mbCloseCamera
-                ? lpBehaviourManager->GetBehaviourParameterBank().GetBystanderCamCloseMomentParams()
-                : lpBehaviourManager->GetBehaviourParameterBank().GetBystanderCamMomentParams();
+                ? &lpNamedParameters->mBystanderCloseParameters
+                : &lpNamedParameters->mBystanderFarParameters;
 
-        const bool lbCrashConditionsMet =                                             // :106
-            (lrSharedInfo.mpGameState->mbCrashActive
+        bool lbCrashConditionsMet =                                                   // :106
+            (lSharedInfo.mpGameState->mbCrashActive
              && mpParameters->mbCrashMoment
-             && !lrSharedInfo.mpGameState->mbRoadRageTotalled
-             && !lrSharedInfo.mpGameState->mbGoToCrashModeAfterIntro)
-            || lrSharedInfo.mbForceCollisionPolicysToStart;
+             && !lSharedInfo.mpGameState->mbRoadRageTotalled
+             && !lSharedInfo.mpGameState->mbGoToCrashModeAfterIntro);
 
         const bool lbTakedownConditionsMet =                                          // :110
-            lrSharedInfo.mpGameState->mbTakedownActive && mpParameters->mbTakedownMoment;
+            lSharedInfo.mpGameState->mbTakedownActive && mpParameters->mbTakedownMoment;
 
+        lbCrashConditionsMet = lbCrashConditionsMet || lSharedInfo.mbForceCollisionPolicysToStart;
         if (lbCrashConditionsMet)
         {
             if (!IsInhibited())
             {
-                lpBehaviourManager->NewBehaviour<Camera::BehaviourBystanderCam>(
+                lBehaviourManager.NewBehaviour<Camera::BehaviourBystanderCam>(
                     mBystander, 0, this, 1);
-                mBystander.Get()->SetParameters(&lrCamParams);
+                mBystander.Get()->SetParameters(lpBystanderParams);
                 mBystander.Get()->SetTarget(
-                    static_cast<EActiveRaceCarIndex>(lrSharedInfo.mePlayerActiveRaceCarIndex));
+                    static_cast<EActiveRaceCarIndex>(lSharedInfo.mePlayerActiveRaceCarIndex));
                 SetCanSwitchToMeNow(false);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
                 GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
@@ -136,11 +136,11 @@ void MomentBystanderSeesAction::Update(f32 /*lfTimeStep*/, Camera::BehaviourMana
         }
         else if (!IsInhibited())
         {
-            lpBehaviourManager->NewBehaviour<Camera::BehaviourBystanderCam>(
+            lBehaviourManager.NewBehaviour<Camera::BehaviourBystanderCam>(
                 mBystander, 0, this, 1);
-            mBystander.Get()->SetParameters(&lrCamParams);
+            mBystander.Get()->SetParameters(lpBystanderParams);
             mBystander.Get()->SetTarget(
-                static_cast<EActiveRaceCarIndex>(lrSharedInfo.mpGameState->meTakedownVictimID));
+                static_cast<EActiveRaceCarIndex>(lSharedInfo.mpGameState->meTakedownVictimID));
             SetCanSwitchToMeNow(false);
             SetState(E_STATE_INVALID_FOUND_PREPARING);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
@@ -179,23 +179,19 @@ void MomentBystanderSeesAction::Update(f32 /*lfTimeStep*/, Camera::BehaviourMana
     // ---- the shared VALID tail (runs the frame the behaviour becomes switchable
     // and every valid frame after) ----
     SetCamera(mBystander.GetCamera());
-    {
-        Camera::MotionBlurData& lrBlur =
-            GetNonConstCamera().GetEffects().mMotionBlurData;
-        lrBlur.mfCarsBlurAmount        = KF_BYSTANDER_CARS_BLUR_AMOUNT;
-        lrBlur.mfWorldBlurAmount       = KF_BYSTANDER_WORLD_BLUR_AMOUNT;
-        lrBlur.mbIsActive              = true;
-        lrBlur.mbIsExpensiveMotionBlur = true;
-    }
+    GetNonConstCamera().GetEffects().mMotionBlurData.mfCarsBlurAmount        = KF_BYSTANDER_CARS_BLUR_AMOUNT;
+    GetNonConstCamera().GetEffects().mMotionBlurData.mfWorldBlurAmount       = KF_BYSTANDER_WORLD_BLUR_AMOUNT;
+    GetNonConstCamera().GetEffects().mMotionBlurData.mbIsActive              = true;
+    GetNonConstCamera().GetEffects().mMotionBlurData.mbIsExpensiveMotionBlur = true;
     if (!mBystander.Get()->CanSwitchToMeNow())
     {
         SetCanSwitchToMeNow(false);
         GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_BEHAVIOUR_NOCUTTO);
     }
 
-    if ((!lrSharedInfo.mpGameState->mbCrashActive
-         && !lrSharedInfo.mpGameState->mbTakedownActive)
-        || lrSharedInfo.mpGameState->mbGoToCrashModeAfterIntro
+    if ((!lSharedInfo.mpGameState->mbCrashActive
+         && !lSharedInfo.mpGameState->mbTakedownActive)
+        || lSharedInfo.mpGameState->mbGoToCrashModeAfterIntro
         || !mBystander.GetCamera().mState.IsFlagSet(Camera::CameraState::E_FLAG_VALID))
     {
         Release();   // the live-vtable call (slot 4)

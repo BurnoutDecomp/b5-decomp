@@ -62,21 +62,19 @@ namespace BrnDirector
 
         // The in-car bumper cam: allocate (no owning state, args 0/4), then bind its
         // parameter block out of the bank (SetParameters asserts the block's type tag and
-        // caches the block pointer + its name word).
+        // caches the block pointer + its name word). ARTIST interleaves the two cameras
+        // (0x82263D84 NewBehaviour<Bumper>, 0x82263DC4 bind, 0x82263E20 NewBehaviour<External>,
+        // 0x82263E50 bind); the PC-era one-shot "[newveh]" log is not in ARTIST.
         lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGameplayBumper>(
             mGameplayBumper, NULL, 0, 4);
+        mGameplayBumper.Get()->SetParameters(&lrBehaviourParameterBank.GetGameplayBumperCameraParamsForCar());
 
-        // The external chase cam: same allocate + parameter bind.
+        // The external chase cam: same allocate + parameter bind. BehaviourParameterBank carries the two
+        // gameplay-camera Parameters blocks as real members (BrnBehaviourParameterBank.h, X360 manager + 0x12530),
+        // and BehaviourParameterBank::Construct @0x8223DC90 leaves both blocks' mbIsValid FALSE until
+        // Parameters::Set raises it, so the bind is a POINTER bind that legitimately runs before any car exists.
         lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGameplayExternal>(
             mGameplayExternal, NULL, 0, 4);
-
-        // The two SetParameters binds (see the walk above): BehaviourParameterBank carries the two gameplay-camera
-        // Parameters blocks as real members (BrnBehaviourParameterBank.h, X360 manager + 0x12530), and
-        // BehaviourParameterBank::Construct @0x8223DC90 leaves both blocks' mbIsValid FALSE until Parameters::Set
-        // raises it, so the bind is a POINTER bind that legitimately runs before any car exists. The PC-era
-        // one-shot "[newveh]" log that sat here is not in ARTIST (the console's body is the two binds and the two
-        // SetUpdatesDuringPause calls only).
-        mGameplayBumper  .Get()->SetParameters(&lrBehaviourParameterBank.GetGameplayBumperCameraParamsForCar());
         mGameplayExternal.Get()->SetParameters(&lrBehaviourParameterBank.GetGameplayExternalCameraParamsForCar());
 
         // Both shared gameplay cameras keep updating while the game is paused (asserts each

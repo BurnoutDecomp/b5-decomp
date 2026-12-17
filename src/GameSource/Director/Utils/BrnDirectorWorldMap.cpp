@@ -531,8 +531,6 @@ namespace BrnDirector
         const BrnTraffic::Hull* lpHull =
             mpTrafficData.operator->()->mpapHulls[lNearest.muHullIndex];
 
-        Vector3 lResult;
-
         if (lNearest.mbValid)
         {
             Vector3 lDirection;
@@ -586,14 +584,13 @@ namespace BrnDirector
             lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
                                                 lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
-            lResult = lNearest.mPosition - lRight * 2.25f   /* ARTIST flt_82009A74: the drop below the lane (DWARF names no constant) */;
+            lOut = lNearest.mPosition - lRight * 2.25f   /* ARTIST flt_82009A74: the drop below the lane (DWARF names no constant) */;
         }
         else
         {
-            lResult = lNearest.mPosition;
+            lOut = lNearest.mPosition;
         }
 
-        lOut = lResult;
         return lNearest.mbValid;
     }
 }

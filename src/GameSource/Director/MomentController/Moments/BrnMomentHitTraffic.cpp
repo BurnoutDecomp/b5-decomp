@@ -57,24 +57,21 @@ void MomentHitTraffic::Construct()
 // The per-frame hit-traffic state machine (declared locals
 // lrParameterBank; call set: SetCantSwitchToMeNow/SetBit/GetCamera/SetCamera/Release/
 // SetState/SetConditionsNotMet/Get/GetBehaviourParameterBank/SetParameters).
-void MomentHitTraffic::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviourController,
-                              const MomentSharedInfo& lrSharedInfo)
+void MomentHitTraffic::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
+                              const MomentSharedInfo& lSharedInfo)
 {
-    Camera::BehaviourManager* lpBehaviourManager =
-        &lrBehaviourController;
-
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
-        if (lrSharedInfo.mPlayerInfo.mRaceCarState.mbCrashing)
+        if (lSharedInfo.mPlayerInfo.mRaceCarState.mbCrashing)
         {
             if (!IsInhibited())   // ARTIST falls through into the allocation (0x82271E78 bne -> inhibited)
             {
                 mfRunningTime = 0.0f;
-                lpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
+                lBehaviourManager.NewBehaviour<Camera::BehaviourGyroCam>(
                     mHeliCamHandle, 0, this, 1);
                 const Camera::BehaviourParameterBank& lrParameterBank =
-                    lpBehaviourManager->GetBehaviourParameterBank();
+                    lBehaviourManager.GetBehaviourParameterBank();
                 mHeliCamHandle.Get()->SetParameters(
                     &lrParameterBank.GetGyroCamMomentParams());
                 SetCanSwitchToMeNow(false);
@@ -97,7 +94,7 @@ void MomentHitTraffic::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehavi
 
     case E_STATE_VALID:
         SetCamera(mHeliCamHandle.GetCamera());
-        if (!lrSharedInfo.mPlayerInfo.mRaceCarState.mbCrashing)
+        if (!lSharedInfo.mPlayerInfo.mRaceCarState.mbCrashing)
             mfRunningTime += lfTimeStep;
         if (mfRunningTime > KF_HIT_TRAFFIC_MAX_RUNNING_TIME
             || mHeliCamHandle.Get()->HasFailed())

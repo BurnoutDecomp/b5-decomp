@@ -53,17 +53,14 @@ void PerlinShakeController::Update(Camera::Camera* lpCamera, f32 lfTime,
     if (lfShakeAmount > 0.0f)
     {
         // Three decorrelated 1-D noise channels, phased by the camera's shake frequency.
-        // (The asm reloads the frequency before each call; a hoisted local is semantically
-        // identical for the pure member read.)
-        const f32 lfShakeFrequency = lpCamera->GetEffects().GetShakeFrequency();
-
+        // (The asm reloads the frequency before each call -- the member read is repeated below.)
         const f32 lfRollAmount = static_cast<f32>(CgsNumeric::PerlinNoise::Noise(
-                                     lfShakeFrequency * lfTime * lfRollFreqScale)) * lfShakeAmount;
+                                     lpCamera->GetEffects().GetShakeFrequency() * lfTime * lfRollFreqScale)) * lfShakeAmount;
         const f32 lfPitchAmount = static_cast<f32>(CgsNumeric::PerlinNoise::Noise(
-                                      lfShakeFrequency * lfTime * lfPitchFreqScale
+                                      lpCamera->GetEffects().GetShakeFrequency() * lfTime * lfPitchFreqScale
                                       + KF_PITCH_NOISE_PHASE_OFFSET)) * lfShakeAmount;
         const f32 lfYawAmount = static_cast<f32>(CgsNumeric::PerlinNoise::Noise(
-                                    lfShakeFrequency * lfTime * lfYawFreqScale
+                                    lpCamera->GetEffects().GetShakeFrequency() * lfTime * lfYawFreqScale
                                     + KF_YAW_NOISE_PHASE_OFFSET)) * lfShakeAmount;
 
         // The Euler-angle vector, exactly as the asm packs it (x <- the yaw channel,
