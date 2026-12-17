@@ -195,63 +195,58 @@ namespace BrnDirector
     }
 
     // ------------------------------------------------------------------------
-    // SetupRivalMovie -- allocate + configure the rival "show" ICE-anim behaviour at
-    // the current rival-movie cursor (muRivalMovieOffset) for rival luRivalIndex.
+    // SetupRivalMovie -- allocate + configure the rival "show" ICE-anim behaviour in the
+    // handle of rival luRival.
     //
     // Picks the rival's shot from the online-race-start shot group (indexing
-    // muCurrentRival % luNumRivalMovies into the ShotList, after the two leading non-rival
+    // muRivalMovieOffset % luNumRivalMovies into the ShotList, after the two leading non-rival
     // shots), feeds its data block to a fresh ICE-anim behaviour, and configures the behaviour's
     // primary/secondary anchor vehicle references to the rival's tracked vehicle. Advances the
-    // cursor afterward.
+    // movie offset afterward.
     // ------------------------------------------------------------------------
-    void ArbStateOnlineRaceIntro::SetupRivalMovie(ArbStateSharedInfo& lrSharedInfo, u32 luRivalIndex)
+    void ArbStateOnlineRaceIntro::SetupRivalMovie(ArbStateSharedInfo& lSharedInfo, u32 luRival)
     {
-        const Attrib::Gen::shotgroup& lrOnlineRaceStartShotGroup =
-            lrSharedInfo.mpDirectorResourceManager->GetOnlineRaceStart();
+        const Attrib::Gen::shotgroup& lOnlineRaceStartShotGroup =
+            lSharedInfo.mpDirectorResourceManager->GetOnlineRaceStart();
 
         // The number of RIVAL movies is the ShotList length minus the two leading non-rival
         // shots (the player + lights takes).
-        const u32 luNumRivalMovies = lrOnlineRaceStartShotGroup.Num_ShotList() - 2;
+        const u32 luNumRivalMovies = lOnlineRaceStartShotGroup.Num_ShotList() - 2;
         CGS_ASSERT_AT(luNumRivalMovies > 0, "luNumRivalMovies > 0", CGS_ARTIST_FILE, 480);
 
-        // The shot index for this rival: wrap the rival counter into the rival range, then skip
-        // the two leading non-rival shots.
-        const u32 luShotIndex = muCurrentRival % luNumRivalMovies + 2;
+        // The shot index for this rival: wrap the movie offset (+0x21C, ARTIST 0x8226ECA4 divwu on
+        // [r31+0x21C]) into the rival range, then skip the two leading non-rival shots; the handle
+        // slot is the current rival (+0x218, 0x8226EF38).
+        const u32 luRivalMovieToPlay = muRivalMovieOffset % luNumRivalMovies;
+        const u32 luMovieToPlay = luRivalMovieToPlay + 2;
 
-        // Allocate the rival "show" behaviour into the handle at the current cursor.
-        lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
-            maRivalBehaviourHandle[muRivalMovieOffset], this,
+        // Allocate the rival "show" behaviour into the handle of rival luRival (ARTIST 0x8226EC98..CC:
+        // r4 = this + 0x1A4 + luRival * 0x14 off the parameter; both callers pass muCurrentRival).
+        lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+            maRivalBehaviourHandle[luRival], this,
             NULL, 1);
 
-        maRivalBehaviourHandle[muRivalMovieOffset].Get()
+        maRivalBehaviourHandle[muCurrentRival].Get()
             ->SetForceMotionBlurEverything(true);   // +0xE2B = 1
 
-        const void* lpShotData = const_cast<Attrib::Gen::shotgroup&>(lrOnlineRaceStartShotGroup)
-                                     .GetShotListData(static_cast<s32>(luShotIndex));
-        if (!lpShotData)
-            lpShotData = Attrib::DefaultDataArea(0x18u);
-
-        Camera::BehaviourIceAnim* lpBehaviour = maRivalBehaviourHandle[muRivalMovieOffset].Get();
-        lpBehaviour->SetParameters(
-            static_cast<Camera::BehaviourIceAnim::ShotReference*>(const_cast<void*>(lpShotData)));
+        maRivalBehaviourHandle[muCurrentRival].Get()->SetParameters(
+            &lOnlineRaceStartShotGroup.ShotList(luMovieToPlay));
 
         // Anchor the take's eye + look vehicle references to this rival's intro race car (the
-        // console reads the rival's race-car index from the GameState's per-intro-car id table and
-        // writes the same race-car ref into both mPrimaryVehicleRef @+0xDF0 and
-        // mSecondaryVehicleRef @+0xE00, asserting the index < ku8MaxNumRaceCars inside each
-        // setter).
-        const s32 liRivalRaceCar =
-            static_cast<s32>(lrSharedInfo.mpGameState->maeIntroCarID[luRivalIndex]);
-
-        lpBehaviour->SetPrimaryVehicleRefToRaceCarIndex(liRivalRaceCar);     // +0xDF0 block
-        maRivalBehaviourHandle[muRivalMovieOffset].Get()
-            ->SetSecondaryVehicleRefToRaceCarIndex(liRivalRaceCar);          // +0xE00 block
+        // console reads the rival's race-car index from the GameState's per-intro-car id table
+        // afresh for each reference and writes the same race-car ref into both mPrimaryVehicleRef
+        // @+0xDF0 and mSecondaryVehicleRef @+0xE00; each VehicleRef::SetToRaceCar asserts the index
+        // < ku8MaxNumRaceCars, BrnVehicleRef.h:222).
+        maRivalBehaviourHandle[muCurrentRival].Get()->GetPrimaryVehicleRef()->SetToRaceCar(
+            lSharedInfo.mpGameState->maeIntroCarID[luRival]);                 // +0xDF0 block
+        maRivalBehaviourHandle[muCurrentRival].Get()->GetSecondaryVehicleRef()->SetToRaceCar(
+            lSharedInfo.mpGameState->maeIntroCarID[luRival]);                 // +0xE00 block
 
         // Enable the take's collision policy (behaviour +0xE28).
-        maRivalBehaviourHandle[muRivalMovieOffset].Get()->SetUseCollisionPolicy(true);
+        maRivalBehaviourHandle[muCurrentRival].Get()->SetUseCollisionPolicy(true);
 
         // Clear the base first-frame gate (behaviour +0x28 = 0).
-        maRivalBehaviourHandle[muRivalMovieOffset].Get()->ClearBaseFirstFrameGate();
+        maRivalBehaviourHandle[muCurrentRival].Get()->SetCollisionPolicyCanFail(false);
 
         ++muRivalMovieOffset;
     }
@@ -430,7 +425,7 @@ namespace BrnDirector
                 // the rival + player handles and latches Setup over them; expressed
                 // here through the BehaviourInterpolate named-setup API.)
                 SetupInterpolator(lrSharedInfo,
-                    maRivalBehaviourHandle[muRivalMovieOffset - 1].GetCamera(),
+                    maRivalBehaviourHandle[muCurrentRival].GetCamera(),
                     mPlayerBehaviourHandle.GetCamera());
 
                 mfTimeInState = 0.0f;   // +0x214 = 0
@@ -457,7 +452,7 @@ namespace BrnDirector
             }
             else
             {
-                lrCamera = maRivalBehaviourHandle[muRivalMovieOffset - 1].GetCamera();
+                lrCamera = maRivalBehaviourHandle[muCurrentRival].GetCamera();
             }
 
             if (lbInterpolatorActive || mfTimeInState < mfTimeToSpendLookingAtRival)
@@ -492,10 +487,10 @@ namespace BrnDirector
                 // Blend from the player "show" back over the last rival "show".
                 SetupInterpolator(lrSharedInfo,
                     mPlayerBehaviourHandle.GetCamera(),
-                    maRivalBehaviourHandle[muRivalMovieOffset - 1].GetCamera());
+                    maRivalBehaviourHandle[muCurrentRival].GetCamera());
 
                 // Release the rival behaviour.
-                maRivalBehaviourHandle[muRivalMovieOffset - 1].Release();
+                maRivalBehaviourHandle[muCurrentRival].Release();
                 meState = E_STATE_MOVING_TO_PLAYER;   // +0x220 = 6
             }
             else
@@ -507,11 +502,11 @@ namespace BrnDirector
 
                 // Blend from the newly-set-up rival "show" over the previous one.
                 SetupInterpolator(lrSharedInfo,
-                    maRivalBehaviourHandle[muRivalMovieOffset - 1].GetCamera(),
-                    maRivalBehaviourHandle[muRivalMovieOffset - 2].GetCamera());
+                    maRivalBehaviourHandle[muCurrentRival].GetCamera(),
+                    maRivalBehaviourHandle[muCurrentRival - 1].GetCamera());
 
                 // Release the previous rival behaviour.
-                maRivalBehaviourHandle[muRivalMovieOffset - 2].Release();
+                maRivalBehaviourHandle[muCurrentRival - 1].Release();
             }
 
             lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO, true);

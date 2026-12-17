@@ -280,9 +280,9 @@ const char* BehaviourLooseAttachment::GetName() const
 // ----------------------------------------------------------------------------
 void BehaviourLooseAttachment::AttachTo(s32 leRaceCarIndex)
 {
-    mAttachment.miRaceCarIndex = leRaceCarIndex;            // stw r4, +0x318
     mAttachment.mbSet          = true;                      // stb 1,  +0x320
     mAttachment.meType         = BrnDirector::VehicleRef::E_RACE_CAR;   // stw 1, +0x314
+    mAttachment.miRaceCarIndex = leRaceCarIndex;            // stw r4, +0x318
     mAttachment.muRef          = 0;                         // stw 0,  +0x31C
 
     CGS_ASSERT_AT(leRaceCarIndex < KU_MAX_NUM_RACE_CARS,
@@ -301,9 +301,9 @@ void BehaviourLooseAttachment::AttachTo(s32 leRaceCarIndex)
 // ----------------------------------------------------------------------------
 void BehaviourLooseAttachment::SetTarget(s32 leRaceCarIndex)
 {
-    mTarget.miRaceCarIndex = leRaceCarIndex;                // stw r4, +0x308
     mTarget.mbSet          = true;                          // stb 1,  +0x310
     mTarget.meType         = BrnDirector::VehicleRef::E_RACE_CAR;       // stw 1, +0x304
+    mTarget.miRaceCarIndex = leRaceCarIndex;                // stw r4, +0x308
     mTarget.muRef          = 0;                             // stw 0,  +0x30C
 
     CGS_ASSERT_AT(leRaceCarIndex < KU_MAX_NUM_RACE_CARS,

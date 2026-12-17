@@ -96,26 +96,21 @@ Moment::EType MomentPassengerSeesAction::GetInstanceType()
 //   VALID            mirror the produced camera; past the 0.5s window take the
 //                    shared bit-20 hold; once the crash ends, the virtual
 //                    Release + back to SEARCHING.
-void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviourController,
+void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
                                        const MomentSharedInfo& lrSharedInfo)
 {
-    Camera::BehaviourManager* lpBehaviourManager =
-        &lrBehaviourController;
-
     mfTimeCrashing = lrSharedInfo.mpGameState->mbCrashActive
-                         ? mfTimeCrashing + lfTimeStep
+                         ? lfTimeStep + mfTimeCrashing
                          : 0.0f;
 
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
     {
-        bool lbStart = false;
         if (lrSharedInfo.mpGameState->mbCrashActive
             && mfTimeCrashing < KF_PASSENGER_CRASH_WINDOW)
         {
-            const s32 liCrashVehicle = lrSharedInfo.mePlayerActiveRaceCarIndex;
-            const AllVehicleData* lpAllVehicles = lrSharedInfo.mpAllVehicleData;
+            const EActiveRaceCarIndex leIncidentRaceCarIndex = lrSharedInfo.mePlayerActiveRaceCarIndex;
 
             // Seed the incident ref to the raw invalid record then resolve it
             // (the console build issues the resolve twice, back to back -- kept), and
@@ -124,27 +119,29 @@ void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
             mIncident.meType         = VehicleRef::EType(0);
             mIncident.muRef          = 0;
             mIncident.miRaceCarIndex = -1;
-            mIncident.Get(lpAllVehicles);
-            mIncident.Get(lpAllVehicles);
-            lbStart = liCrashVehicle == lrSharedInfo.mePlayerActiveRaceCarIndex;
+            mIncident.Get(lrSharedInfo.mpAllVehicleData);
+            mIncident.Get(lrSharedInfo.mpAllVehicleData);
 
-            if (lbStart)
+            if (leIncidentRaceCarIndex == lrSharedInfo.mePlayerActiveRaceCarIndex)
             {
-                if (IsInhibited())
+                if (!IsInhibited())
+                {
+                    mWitness.SetToRaceCar(leIncidentRaceCarIndex);
+                    lBehaviourManager.NewBehaviour<Camera::BehaviourPassengerCam>(
+                        mPassengerCam, 0, this, 1);
+                    mPassengerCam.Get()->SetParameters(
+                        &lBehaviourManager.GetBehaviourParameterBank().GetPassengerCamMomentParams());
+                    SetCanSwitchToMeNow(false);
+                    SetState(E_STATE_INVALID_FOUND_PREPARING);
+                    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                    return;
+                }
+                else
                 {
                     SetCanSwitchToMeNow(false);
                     GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
                     return;
                 }
-                mWitness.SetToRaceCar(EActiveRaceCarIndex(liCrashVehicle));
-                lpBehaviourManager->NewBehaviour<Camera::BehaviourPassengerCam>(
-                    mPassengerCam, 0, this, 1);
-                mPassengerCam.Get()->SetParameters(
-                    &lpBehaviourManager->GetBehaviourParameterBank().GetPassengerCamMomentParams());
-                SetCanSwitchToMeNow(false);
-                SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
-                return;
             }
         }
 
@@ -160,13 +157,16 @@ void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
             Release();   // the live-vtable call (slot 4)
             return;
         }
-        if (!mPassengerCam.Get()->CanSwitchToMeNow())
+        if (mPassengerCam.Get()->CanSwitchToMeNow())
+        {
+            SetState(E_STATE_VALID);
+        }
+        else
         {
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             return;
         }
-        SetState(E_STATE_VALID);
         break;   // fall into the valid body this frame
 
     case E_STATE_VALID:

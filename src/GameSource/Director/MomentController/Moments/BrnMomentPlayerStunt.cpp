@@ -231,14 +231,17 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
             Release();   // the live-vtable call (slot 4)
             return;
         }
-        if (!mIceCam.Get()->CanSwitchToMeNow())
+        if (mIceCam.Get()->CanSwitchToMeNow())
+        {
+            SetState(E_STATE_VALID);
+            mbStoppedEffect = false;
+        }
+        else
         {
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             return;
         }
-        SetState(E_STATE_VALID);
-        mbStoppedEffect = false;
         break;   // fall into the valid body this frame
 
     case E_STATE_VALID:

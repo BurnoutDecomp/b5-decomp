@@ -185,12 +185,7 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
     case E_STATE_INVALID_SEARCHING:
         if (lrSharedInfo.mpGameState->mbNewCarAdded)
         {
-            if (IsInhibited())
-            {
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
-            }
-            else
+            if (!IsInhibited())
             {
                 lpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
                     mLooseAttachment, 0, this, 2);
@@ -231,6 +226,11 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
                 GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
             }
+            else
+            {
+                SetCanSwitchToMeNow(false);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+            }
         }
         else
         {
@@ -247,14 +247,17 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
             SetState(E_STATE_INVALID_SEARCHING);
             return;
         }
-        if (!mInterpolaterA.Get()->CanSwitchToMeNow())
+        if (mInterpolaterA.Get()->CanSwitchToMeNow())
+        {
+            mfTimeInState = 0.0f;
+            SetState(E_STATE_VALID);
+        }
+        else
         {
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             return;
         }
-        mfTimeInState = 0.0f;
-        SetState(E_STATE_VALID);
         // fall through -- the console build runs the VALID body the same frame
 
     case E_STATE_VALID:

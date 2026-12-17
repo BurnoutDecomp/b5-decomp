@@ -137,25 +137,6 @@ namespace BrnDirector
             const f32 lfClampedLow = (-lfValue >= 0.0f) ? 0.0f : lfValue;
             return (1.0f - lfClampedLow >= 0.0f) ? lfClampedLow : 1.0f;
         }
-
-        // The world-space normalized "victim car -> player car" vector the gyro rigs are
-        // seeded from. Three players build it identically (the same subtract, the same
-        // !IsZero tripwire, the same normalize), so it is outlined here per the project's
-        // inlining-reversal rule rather than written out three times.
-        rw::math::vpu::Vector3 NormalizedVectorToPlayer(const ArbStateSharedInfo& lrSharedInfo,
-                                                        s32 liRaceCarIndex)
-        {
-            const rw::math::vpu::Matrix44Affine& lrPlayerTransform =
-                *lrSharedInfo.mpPlayerCarTransform;
-
-            const rw::math::vpu::Vector3 lToPlayer =
-                lrPlayerTransform.wAxis -
-                lrSharedInfo.mpRaceCars[liRaceCarIndex].mRaceCarState.mTransform.wAxis;
-
-            CGS_ASSERT(!rw::math::vpu::IsZero(lToPlayer, KF_IS_ZERO_TOLERANCE), "!IsZero(lToPlayer)");
-
-            return rw::math::vpu::Normalize(lToPlayer);
-        }
     }
 
     // ------------------------------------------------------------------------
@@ -552,7 +533,7 @@ namespace BrnDirector
     {
         (void)lpCallingState;
 
-        if (meState < E_STATE_ACTIVE)
+        if (meState == E_STATE_INACTIVE || meState == E_STATE_PREPARING)
         {
             meState = E_STATE_PREPARING;
 
@@ -561,23 +542,20 @@ namespace BrnDirector
                 lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                     mIceCam, const_cast<ArbitratorState*>(lpCallingState), 0, 1);
 
-                Camera::BehaviourIceAnim* lpIceAnim = mIceCam.Get();
-                lpIceAnim->SetParameters(mpIceAnim);
+                mIceCam.Get()->SetParameters(mpIceAnim);
 
-                // X360: both refs read the SAME GameState::meTakedownVictimID
-                // (mpGameState+0xE0, BrnDirectorGameState.h:27) and each asserts it is a valid
-                // race-car index before storing (BrnVehicleRef.h:222).
-                const s32 liVictimRaceCarIndex = static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID);
-                CGS_ASSERT(liVictimRaceCarIndex < 8, "meRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars");
-
-                lpIceAnim->SetSecondaryVehicleRefToRaceCarIndex(liVictimRaceCarIndex);
-                lpIceAnim->SetBystanderRefToRaceCarIndex(liVictimRaceCarIndex);
-                lpIceAnim->SetUseCollisionPolicy(true);
-                lpIceAnim->ClearBaseFirstFrameGate();
+                // X360: both refs read GameState::meTakedownVictimID (mpGameState+0xE0,
+                // BrnDirectorGameState.h:27) afresh (0x8226CFB8 / 0x8226D00C) and each asserts it is a
+                // valid race-car index before storing (BrnVehicleRef.h:222, 0x8226CFEC / 0x8226D02C).
+                mIceCam.Get()->GetSecondaryVehicleRef()->SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+                mIceCam.Get()->GetBystanderVehicleRef()->SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+                mIceCam.Get()->SetUseCollisionPolicy(true);
+                mIceCam.Get()->SetCollisionPolicyCanFail(false);
             }
 
-            CGS_ASSERT_AT(mIceCam.IsAllocated(), "mbIsAllocated", "..\\..\\..\\GameSource\\Director/Camera/BrnBehaviourManager.h", 517);
-            return mIceCam.IsBehaviourPrepared();
+            // The BrnBehaviourManager.h:517 "mbIsAllocated" assert (ARTIST 0x8226D06C) is made by the
+            // inlined BehaviourHandle::IsBehaviourWaitingToPrepare itself, not restated here.
+            return !mIceCam.IsBehaviourWaitingToPrepare();
         }
 
         return true;
@@ -666,12 +644,11 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     bool B3ClassicTakedownPlayer::Prepare(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
     {
-        if (meState >= E_STATE_FLYBACK)
+        if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
             return true;
         }
 
-        bool lbReady = true;
         meState = E_STATE_PREPARING;
 
         if (!mGyroCam.IsAllocated())
@@ -685,14 +662,14 @@ namespace BrnDirector
 
             mGyroCam.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
 
+            mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);   // ARTIST 0x8226C710..0x8226C718, before the vector block
+
             // DWARF BrnArbStateTakedown.cpp:69 / :70 (the victim re-read through meTakedownVictimID at
             // 0x8226C724..0x8226C74C, the player's wAxis at +0x30 of mpPlayerCarTransform).
             const rw::math::vpu::Vector3 lTakendownVehicle =
                 lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
             const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
             CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer, KF_IS_ZERO_TOLERANCE), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 72);
-
-            mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);
 
             mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
         }
@@ -716,12 +693,7 @@ namespace BrnDirector
 
         // Ready only once neither behaviour is still queued for its own first Prepare (each
         // handle's IsBehaviourWaitingToPrepare carries the console's own "mbIsAllocated" tripwire).
-        if (mGyroCam.IsBehaviourWaitingToPrepare() || mInterpolaterA.IsBehaviourWaitingToPrepare())
-        {
-            lbReady = false;
-        }
-
-        return lbReady;
+        return !(mGyroCam.IsBehaviourWaitingToPrepare() || mInterpolaterA.IsBehaviourWaitingToPrepare());
     }
 
     // ------------------------------------------------------------------------
@@ -733,8 +705,8 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     Camera::Camera B3ClassicTakedownPlayer::Update(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
     {
-        Camera::Camera lOutCamera;
-        lOutCamera.Construct();
+        Camera::Camera lCamera;
+        lCamera.Construct();
 
         switch (meState)
         {
@@ -754,20 +726,21 @@ namespace BrnDirector
             // FALLTHROUGH
         case E_STATE_FLYBACK:
         {
-            lOutCamera = mInterpolaterA.GetCamera();
+            lCamera = mInterpolaterA.GetCamera();
 
             if (mfActiveTime == 0.0f)
             {
-                lOutCamera.GetEffects().SetStartHookNameString("Takedown", 1.0f);
+                lCamera.GetEffects().SetStartHookNameString("Takedown", 1.0f);
             }
 
-            const f32 lfBlurAmount =
-                ClampUnit(sinf(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::PI));
-            const f32 lfEaseAmount =
-                sinf(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::HALF_PI);
+            // DWARF BrnArbStateTakedown.cpp:137 / :138; MotionBlurData::Set clamps both to [0, 1].
+            const f32 lfCarsBlendAmount =
+                rw::math::fpu::Sin(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::PI);
+            const f32 lfWorldBlendAmount =
+                rw::math::fpu::Sin(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::HALF_PI);
 
-            lOutCamera.RequestMotionBlur(lfBlurAmount, ClampUnit(lfEaseAmount));
-            lOutCamera.GetEffects().SetSimTimeScale(1.0f - lfEaseAmount * KF_SLOMO_RAMP);
+            lCamera.RequestMotionBlur(lfCarsBlendAmount, lfWorldBlendAmount);
+            lCamera.GetEffects().SetSimTimeScale(1.0f - lfWorldBlendAmount * KF_SLOMO_RAMP);
 
             if (mInterpolaterA.Get()->HasFinished() && mfActiveTime > KF_B3CLASSIC_HANDOFF_TIME)
             {
@@ -792,20 +765,21 @@ namespace BrnDirector
 
         case E_STATE_INTERPOLATING_TO_GAMEPLAY:
         {
-            lOutCamera = mInterpolaterB.GetCamera();
+            lCamera = mInterpolaterB.GetCamera();
 
             // The hold value the eased term immediately overwrites; the console stores it first
             // all the same, so it is kept.
-            lOutCamera.GetEffects().SetUsingNormalSloMo();
+            lCamera.GetEffects().SetUsingNormalSloMo();
 
-            const f32 lfBlurAmount =
-                ClampUnit(sinf(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::PI));
-            // The blend-out runs the ease in REVERSE (1 - sin), so the slow-mo returns to normal.
-            const f32 lfEaseAmount =
-                1.0f - sinf(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::HALF_PI);
+            // DWARF BrnArbStateTakedown.cpp:167 / :168. The blend-out runs the ease in REVERSE
+            // (1 - sin), so the slow-mo returns to normal.
+            const f32 lfCarsBlendAmount =
+                rw::math::fpu::Sin(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::PI);
+            const f32 lfWorldBlendAmount =
+                1.0f - rw::math::fpu::Sin(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::HALF_PI);
 
-            lOutCamera.RequestMotionBlur(lfBlurAmount, ClampUnit(lfEaseAmount));
-            lOutCamera.GetEffects().SetSimTimeScale(1.0f - lfEaseAmount * KF_SLOMO_RAMP);
+            lCamera.RequestMotionBlur(lfCarsBlendAmount, lfWorldBlendAmount);
+            lCamera.GetEffects().SetSimTimeScale(1.0f - lfWorldBlendAmount * KF_SLOMO_RAMP);
 
             if (mInterpolaterB.Get()->HasFinished())
             {
@@ -815,7 +789,7 @@ namespace BrnDirector
         }
 
         case E_STATE_FINISHED:
-            lOutCamera = mInterpolaterB.GetCamera();
+            lCamera = mInterpolaterB.GetCamera();
             break;
 
         default:
@@ -823,9 +797,9 @@ namespace BrnDirector
             break;
         }
 
-        lOutCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+        lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
         mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
-        return lOutCamera;
+        return lCamera;
     }
 
     // ------------------------------------------------------------------------
@@ -837,14 +811,11 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     bool DestructionPathTakedownPlayer::Prepare(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
     {
-        if (meState >= E_STATE_FLYBACK1)
+        if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
             return true;
         }
 
-        // NOTE the inverted shape: this player starts NOT ready and is raised at the tail once
-        // all three behaviours have stopped waiting, where its siblings start ready and clear.
-        bool lbReady = false;
         meState = E_STATE_PREPARING;
 
         if (!mGyroCamA.IsAllocated())
@@ -919,14 +890,9 @@ namespace BrnDirector
             mInterpolaterA.Get()->Setup();
         }
 
-        if (!mGyroCamA.IsBehaviourWaitingToPrepare() &&
-            !mGyroCamB.IsBehaviourWaitingToPrepare() &&
-            !mInterpolaterA.IsBehaviourWaitingToPrepare())
-        {
-            lbReady = true;
-        }
-
-        return lbReady;
+        return !mGyroCamA.IsBehaviourWaitingToPrepare() &&
+               !mGyroCamB.IsBehaviourWaitingToPrepare() &&
+               !mInterpolaterA.IsBehaviourWaitingToPrepare();
     }
 
     // ------------------------------------------------------------------------
@@ -987,11 +953,12 @@ namespace BrnDirector
                 mInterpolaterB.Get()->SetParameters(&mInterpolateParams);
                 mInterpolaterB.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
 
-                // FROM the second rig TO the first (the console's own argument order).
+                // FROM the first rig TO the second: ARTIST 0x82265BD8..0x82265C28 evaluates the last
+                // argument (mGyroCamB, +0x18) first and passes r5 = mGyroCamA's index, r6 = mGyroCamB's.
                 mInterpolaterB.Get()->Setup(
                     sfInterpolationBTime,
-                    mGyroCamB.GetBehaviourHelperIndex(),
                     mGyroCamA.GetBehaviourHelperIndex(),
+                    mGyroCamB.GetBehaviourHelperIndex(),
                     lrSharedInfo.mpBehaviourManager);
 
                 meState = E_STATE_FLYBACK2;
@@ -1034,12 +1001,11 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     bool DriveByTakedownPlayer::Prepare(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
     {
-        if (meState >= E_STATE_DRIVEBY)
+        if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
             return true;
         }
 
-        bool lbReady = true;
         meState = E_STATE_PREPARING;
 
         if (!mGyroCamDriveByL.IsAllocated())
@@ -1064,12 +1030,7 @@ namespace BrnDirector
             mGyroCamDriveByR.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
         }
 
-        if (mGyroCamDriveByL.IsBehaviourWaitingToPrepare() || mGyroCamDriveByR.IsBehaviourWaitingToPrepare())
-        {
-            lbReady = false;
-        }
-
-        return lbReady;
+        return !(mGyroCamDriveByL.IsBehaviourWaitingToPrepare() || mGyroCamDriveByR.IsBehaviourWaitingToPrepare());
     }
 
     // ------------------------------------------------------------------------
@@ -1080,12 +1041,11 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     bool ShutdownTakedownPlayer::Prepare(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
     {
-        if (meState >= E_STATE_LOOKBACK)
+        if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
             return true;
         }
 
-        bool lbReady = true;
         meState = E_STATE_PREPARING;
 
         if (!mLooseAttachment.IsAllocated())
@@ -1124,12 +1084,7 @@ namespace BrnDirector
                 lrSharedInfo.mpBehaviourManager);
         }
 
-        if (mInterpolaterA.IsBehaviourWaitingToPrepare() || mLooseAttachment.IsBehaviourWaitingToPrepare())
-        {
-            lbReady = false;
-        }
-
-        return lbReady;
+        return !(mInterpolaterA.IsBehaviourWaitingToPrepare() || mLooseAttachment.IsBehaviourWaitingToPrepare());
     }
 
     // ------------------------------------------------------------------------
@@ -1191,26 +1146,31 @@ namespace BrnDirector
 
             if (mfActiveTime > KF_SHUTDOWN_GYRO_TIME && !mGyroCam.IsAllocated())
             {
+                // DWARF BrnArbStateTakedown.cpp:820. The console forms this address off the
+                // behaviour manager (shared-info +0x18; addis 1 / addi 0x2540 at 0x8226D25C..68, i.e.
+                // manager +0x12540) before the allocation; the bank's NamedParameters record
+                // is the SAME storage the director hands over as mpNamedParameters.
+                const NamedParameters* lpNamedParams =
+                    &lrSharedInfo.mpBehaviourManager->GetBehaviourParameterBank().GetNamedParameters();
+
                 lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
                     mGyroCam, const_cast<ArbitratorState*>(lpCallingState),
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
-                // ATTESTATION: unlike the sibling sites, the console forms this block's address
-                // off the behaviour manager (shared-info +0x18) rather than off the named
-                // parameter pointer (shared-info +0x1C) -- manager +0x12540, then the same
-                // +0x840 the by-name sites use. The two spellings are the SAME storage: the
-                // manager embeds the parameter bank at +0x12530 and the bank's NamedParameters
-                // payload starts at bank +0x10, so manager +0x12540 is exactly the record the
-                // director hands over as mpNamedParameters. Spelled by name here.
-                mGyroCam.Get()->SetParameters(
-                    &lrSharedInfo.mpNamedParameters->mGyroCamTakedownParams);
+                mGyroCam.Get()->SetParameters(&lpNamedParams->mGyroCamTakedownParams);
 
                 mGyroCam.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
 
-                mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);
+                mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);   // 0x8226D2A0..0x8226D2A4, before the vector block
 
-                mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(
-                    NormalizedVectorToPlayer(lrSharedInfo, lrSharedInfo.mpGameState->meTakedownVictimID));
+                // DWARF BrnArbStateTakedown.cpp:829 / :830 (victim wAxis through meTakedownVictimID, the
+                // player's wAxis at +0x30 of mpPlayerCarTransform).
+                const rw::math::vpu::Vector3 lTakendownVehicle =
+                    lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
+                const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
+                CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer, KF_IS_ZERO_TOLERANCE), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 832);
+
+                mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
             }
 
             // The frame's camera is the LOOKBACK blend's, whichever of the two arms above ran.
@@ -1367,12 +1327,12 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     bool ArbStateTakedown::Prepare(ArbStateSharedInfo& lrSharedInfo)
     {
-        if (meState >= E_STATE_TAKEDOWN_PLAYING)
+        if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
             return true;
         }
 
-        bool lbReady = true;
+        bool lbPrepared = true;
 
         if (meState == E_STATE_INACTIVE)
         {
@@ -1446,8 +1406,13 @@ namespace BrnDirector
 
             mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);
 
-            mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(
-                NormalizedVectorToPlayer(lrSharedInfo, lrSharedInfo.mpGameState->meTakedownVictimID));
+            // DWARF BrnArbStateTakedown.cpp:1091 / :1092; assert ARTIST 0x8226DAF8 (line 0x445).
+            const rw::math::vpu::Vector3 lTakendownVehicle =
+                lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
+            const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
+            CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer, KF_IS_ZERO_TOLERANCE), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 1093);
+
+            mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
         }
 
         if (!mInterpolator.IsAllocated())
@@ -1475,15 +1440,15 @@ namespace BrnDirector
             (mMomentSelector.GetFramesActive() < KI_MIN_FRAMES_BEFORE_MOMENT_CHECK &&
              mMomentSelector.SnoopNumValidMoments() == 0))
         {
-            lbReady = false;
+            lbPrepared = false;
         }
 
         if (!mpCurrentTakedown->Prepare(this, lrSharedInfo))
         {
-            lbReady = false;
+            lbPrepared = false;
         }
 
-        return lbReady;
+        return lbPrepared;
     }
 
     // ------------------------------------------------------------------------

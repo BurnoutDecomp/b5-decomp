@@ -178,10 +178,7 @@ rw::math::vpu::Matrix44Affine* Camera::ValidateTransformWithDebugInfo()
 // ----------------------------------------------------------------------------
 void Camera::RequestMotionBlur(f32 lfBlurAmountA, f32 lfBlurAmountB)
 {
-    mEffects.mMotionBlurData.mfCarsBlurAmount        = lfBlurAmountA;   // mEffects +0x44
-    mEffects.mMotionBlurData.mfWorldBlurAmount       = lfBlurAmountB;   // mEffects +0x48
-    mEffects.mMotionBlurData.mbIsActive              = true;            // mEffects +0x4C
-    mEffects.mMotionBlurData.mbIsExpensiveMotionBlur = true;            // mEffects +0x4D
+    mEffects.mMotionBlurData.Set(true, true, lfBlurAmountA, lfBlurAmountB);
 }
 
 // ============================================================================

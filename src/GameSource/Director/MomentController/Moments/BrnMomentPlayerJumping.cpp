@@ -448,20 +448,23 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBeh
             && lrGameState.mbCanUseSlomo
             && lrSharedInfo.mbAllowJumpMoment)
         {
-            if (IsInhibited())
+            if (!IsInhibited())
+            {
+                meType = E_TYPE_ATTACHED_RIG_SHOT;
+                const bool lbPrepared = PrepareCameras(lrBehaviourManager);
+                CGS_ASSERT_AT(lbPrepared, "PrepareCameras(lBehaviourManager)", CGS_ARTIST_FILE, 285);   // :285
+                mfJumpTimer = 0.0f;
+                SetCanSwitchToMeNow(false);
+                SetState(E_STATE_INVALID_FOUND_PREPARING);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+                return;
+            }
+            else
             {
                 SetCanSwitchToMeNow(false);
                 GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
                 return;
             }
-            meType = E_TYPE_ATTACHED_RIG_SHOT;
-            const bool lbPrepared = PrepareCameras(lrBehaviourManager);
-            CGS_ASSERT_AT(lbPrepared, "PrepareCameras(lBehaviourManager)", CGS_ARTIST_FILE, 285);   // :285
-            mfJumpTimer = 0.0f;
-            SetCanSwitchToMeNow(false);
-            SetState(E_STATE_INVALID_FOUND_PREPARING);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
-            return;
         }
         SetConditionsNotMet();
         SetCanSwitchToMeNow(false);
@@ -471,28 +474,30 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBeh
 
     case E_STATE_INVALID_FOUND_PREPARING:
     {
-        const EStatus leStatus = GetCameraStatus();
-        if (leStatus == E_STATUS_WAITING)
+        const EStatus lStatus = GetCameraStatus();
+        switch (lStatus)
         {
+        case E_STATUS_WAITING:
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             return;
-        }
-        if (leStatus == E_STATUS_READY)
-        {
+
+        case E_STATUS_READY:
             SetState(E_STATE_VALID);
             break;
-        }
-        if (leStatus == E_STATUS_FAILED)
-        {
+
+        case E_STATUS_FAILED:
             Release();
             SetState(E_STATE_INVALID_SEARCHING);
             return;
-        }
-        CGS_FAIL_AT("Unhandled status", CGS_ARTIST_FILE, 332);   // :332
-        if (leStatus == E_STATUS_FAILED || leStatus == E_STATUS_WAITING)
-        {
-            return;
+
+        default:
+            CGS_FAIL_AT("Unhandled status", CGS_ARTIST_FILE, 332);   // :332
+            if (lStatus == E_STATUS_FAILED || lStatus == E_STATUS_WAITING)
+            {
+                return;
+            }
+            break;
         }
         break;
     }

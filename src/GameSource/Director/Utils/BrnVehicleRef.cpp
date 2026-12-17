@@ -65,9 +65,9 @@ namespace BrnDirector
     {
         const s32 KI_MAX_NUM_RACE_CARS = 8;   // BrnPhysics::Vehicle::ku8MaxNumRaceCars (`cmpwi cr6, r4, 8`)
 
-        miRaceCarIndex = static_cast<s32>(leRaceCar);
         mbSet          = true;
         meType         = E_RACE_CAR;
+        miRaceCarIndex = static_cast<s32>(leRaceCar);
         muRef          = 0;
         CGS_ASSERT_AT(static_cast<s32>(leRaceCar) < KI_MAX_NUM_RACE_CARS,
             "meRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars",

@@ -196,13 +196,16 @@ void MomentStationaryCrash::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager&
             SetState(E_STATE_INVALID_SEARCHING);
             break;
         }
-        if (!mIceCameraHandle.Get()->CanSwitchToMeNow())
+        if (mIceCameraHandle.Get()->CanSwitchToMeNow())
+        {
+            SetState(E_STATE_VALID);
+        }
+        else
         {
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             break;
         }
-        SetState(E_STATE_VALID);
         // fall through -- the console build runs the VALID body the same frame
 
     case E_STATE_VALID:
