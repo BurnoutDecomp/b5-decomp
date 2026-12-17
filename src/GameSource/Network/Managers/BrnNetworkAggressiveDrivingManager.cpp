@@ -559,12 +559,17 @@ namespace BrnNetwork
         NetworkPlayerID                   lNetworkPlayerID;
         ::EActiveRaceCarIndex             leAggressorActiveRaceCarIndex;
         ::EActiveRaceCarIndex             leVictimActiveRaceCarIndex;
-        s32                               liLocalPlayerLiveRevengeScore;
         NetworkPlayerID                   lAggressorNetworkPlayerID;
         NetworkPlayerID                   lVictimNetworkPlayerID;
+        s32                               liIndex;
+        s32                               liLocalPlayerLiveRevengeScore;
         bool                              lbScoreSettled = false;
         bool                              lbAggressor    = false;
         bool                              lbVictim       = false;
+        AggressiveDrivingData*            lpEntry;
+        const LiveRevengeRelationship*    lpLiveRevengeRelationship;
+        s32                               liNumberOfNetworkPlayers;
+        AggressiveMoveData                lNewMove;
 
         if (mpPlayerManager->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED) == 0)
         {
@@ -617,7 +622,7 @@ namespace BrnNetwork
             CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetLiveRevengeManager() != 0,
                        "mpNetworkModule->GetNetworkManager()->GetLiveRevengeManager()", CGS_ARTIST_FILE, 587);
 
-            const LiveRevengeRelationship* lpLiveRevengeRelationship =
+            lpLiveRevengeRelationship =
                 mpNetworkModule->GetNetworkManager()->GetLiveRevengeManager()->GetNonConstRevengeRelation(lNetworkPlayerID);
             CGS_ASSERT_AT(lpLiveRevengeRelationship != 0, "lpLiveRevengeRelationship", CGS_ARTIST_FILE, 590);
 
@@ -635,13 +640,12 @@ namespace BrnNetwork
         // Buffer the takedown move against every tracked player.
         // ARTIST 0x82570CC0..0x82570CE4: the count is read once into a local that nothing uses, and
         // the loop test asks the player manager again on every iteration.
-        const s32 liNumberOfNetworkPlayers = mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
-        (void)liNumberOfNetworkPlayers;
-        for (s32 liIndex = 0; liIndex < mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED); ++liIndex)
+        liNumberOfNetworkPlayers = mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
+        for (liIndex = 0; liIndex < mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED); ++liIndex)
         {
-            AggressiveDrivingData* lpEntry = &maAggressiveDrivingData[liIndex];
-            CGS_ASSERT_AT(lpEntry->mPlayerID != lLocalPlayerID,
+            CGS_ASSERT_AT(maAggressiveDrivingData[liIndex].mPlayerID != lLocalPlayerID,
                        "maAggressiveDrivingData[liIndex].mPlayerID != lLocalPlayerID", CGS_ARTIST_FILE, 604);
+            lpEntry = &maAggressiveDrivingData[liIndex];
             CGS_ASSERT_AT(lpEntry != 0, "lpEntry", CGS_ARTIST_FILE, 606);
 
             if (lpEntry->mPlayerID != -1)
@@ -657,7 +661,6 @@ namespace BrnNetwork
                 CGS_ASSERT_AT(leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex,
                            "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex", CGS_ARTIST_FILE, 618);
 
-                AggressiveMoveData lNewMove;
                 lAggressorNetworkPlayerID =
                     mpNetworkModule->GetNetworkPlayerID(static_cast<EActiveRaceCarIndex>(leAggressorActiveRaceCarIndex));
                 lNewMove.Clear();

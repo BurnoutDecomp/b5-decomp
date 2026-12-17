@@ -115,6 +115,8 @@ namespace BrnNetwork
         void StartInvite(BrnNetworkModuleIO::InviteOrJoinParams lInviteOrJoinParams);
 
     private:
+        // DWARF BrnNetworkBuddyManagerBase.h:109 (.cpp:765).
+        void CountBuddies(BrnNetworkModuleIO::NetworkEventQueue* lpEventQueue);
         void SendEmptyBuddyInformation(BrnNetworkModuleIO::NetworkEventQueue* lpEventQueue);
         void SendBuddyInformation(BrnNetworkModuleIO::NetworkEventQueue* lpEventQueue);
         void GetServerFriends();

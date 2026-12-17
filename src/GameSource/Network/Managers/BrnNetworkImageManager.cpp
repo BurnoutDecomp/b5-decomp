@@ -1740,7 +1740,7 @@ namespace BrnNetwork
     // ----------------------------------------------------------------------------------
     NetworkImageManager::EMugshotPrivilege NetworkImageManager::CheckMugshotPrivilege()
     {
-        EMugshotPrivilege lePrivilege = E_MUGSHOT_PRIVILEGE_ANYONE;
+        EMugshotPrivilege leMugshotPrivilege = E_MUGSHOT_PRIVILEGE_ANYONE;
 
         CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1542 /* ARTIST 0x8254A9FC */);
         CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()",
@@ -1763,7 +1763,7 @@ namespace BrnNetwork
         {
             if ( lbPrivilegeResult == 1 )
             {
-                lePrivilege = E_MUGSHOT_PRIVILEGE_ANYONE;
+                leMugshotPrivilege = E_MUGSHOT_PRIVILEGE_ANYONE;
             }
             else if ( XUserCheckPrivilege(liActiveUserIndex, static_cast<XPRIVILEGE_TYPE>(KU_XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY), &lbPrivilegeResult) == 0 )
             {
@@ -1775,20 +1775,22 @@ namespace BrnNetwork
         CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()",
                       CGS_ARTIST_FILE, 1581 /* ARTIST 0x8254AAF4 */);
 
-        CameraX360* lpCamera = mpNetworkModule->GetNetworkManager()->GetCamera();
-        CGS_ASSERT_AT(lpCamera, "lpCamera", CGS_ARTIST_FILE, 1586 /* ARTIST 0x8254AB28 */);
-
-        // The camera's user setting decides: friends-only restricts mugshots to friends.
-        // Remaining difference (98.3): ARTIST forms the result as `li r3,1` before the compare and
-        // `mr r3,r26` on the other arm (0x8254AB3C..0x8254AB54); the XDK assigns lePrivilege itself
-        // (`li r26,1`). No DWARF covers this function; the ternary and early-return forms fold the
-        // constant and were 66.4.
-        if ( lpCamera->GetUserSetting() == KI_CAMERA_USER_FRIENDS_ONLY )
         {
-            lePrivilege = E_MUGSHOT_PRIVILEGE_FRIENDS;
+            CameraX360* lpCamera = mpNetworkModule->GetNetworkManager()->GetCamera();
+            CGS_ASSERT_AT(lpCamera, "lpCamera", CGS_ARTIST_FILE, 1586 /* ARTIST 0x8254AB28 */);
+
+            // The camera's user setting decides: friends-only restricts mugshots to friends.
+            // Remaining difference (98.3): ARTIST forms the result as `li r3,1` before the compare and
+            // `mr r3,r26` on the other arm (0x8254AB3C..0x8254AB54); the XDK assigns leMugshotPrivilege itself
+            // (`li r26,1`). DWARF (CheckMugshotPrivileges :1532 / :1578) lists leMugshotPrivilege and the nested
+            // lpCamera; the ternary and early-return forms fold the constant and were 66.4.
+            if ( lpCamera->GetUserSetting() == KI_CAMERA_USER_FRIENDS_ONLY )
+            {
+                leMugshotPrivilege = E_MUGSHOT_PRIVILEGE_FRIENDS;
+            }
         }
 
-        return lePrivilege;
+        return leMugshotPrivilege;
     }
 
     // Build the unique id (name + XUID) of lNetworkPlayerID from its lobby player parameters.

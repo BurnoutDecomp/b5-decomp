@@ -70,7 +70,11 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------
     void PostRoundManager::InitialiseActionArray()
     {
-        for (s32 liActionIndex = 0; liActionIndex < E_ACTION_COUNT; ++liActionIndex)
+        // DWARF BrnNetworkPostRoundManager.cpp:103 / :104: both loop counters are function-scope locals.
+        s32 liProcessIndex;
+        s32 liActionIndex;
+
+        for (liActionIndex = 0; liActionIndex < E_ACTION_COUNT; ++liActionIndex)
         {
             maActionFunctions[liActionIndex] = 0;
         }
@@ -83,7 +87,7 @@ namespace BrnNetwork
         maActionFunctions[E_ACTION_CHANGE_PLAYER_PARMS] = &PostRoundManager::ActionChangePlayerParams;
         maActionFunctions[E_ACTION_CHANGE_GAME_PARMS]   = &PostRoundManager::ActionChangeGameParams;
 
-        for (s32 liActionIndex = 0; liActionIndex < E_ACTION_COUNT; ++liActionIndex)
+        for (liActionIndex = 0; liActionIndex < E_ACTION_COUNT; ++liActionIndex)
         {
             CGS_ASSERT_AT(maActionFunctions[liActionIndex] != 0,
                 "No update function supplied for this substate",
@@ -91,9 +95,9 @@ namespace BrnNetwork
         }
 
         // Every process action slot defaults to "no action" (E_ACTION_COUNT).
-        for (s32 liProcessIndex = 0; liProcessIndex < E_PROCESS_COUNT; ++liProcessIndex)
+        for (liProcessIndex = 0; liProcessIndex < E_PROCESS_COUNT; ++liProcessIndex)
         {
-            for (s32 liActionIndex = 0; liActionIndex < ProcessActions::KI_MAX_ACTIONS; ++liActionIndex)
+            for (liActionIndex = 0; liActionIndex < ProcessActions::KI_MAX_ACTIONS; ++liActionIndex)
             {
                 maProcessActions[liProcessIndex].maeAction[liActionIndex] = E_ACTION_COUNT;
             }
@@ -135,7 +139,7 @@ namespace BrnNetwork
         maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[3] = E_ACTION_WAIT_UNSTART_GAME;
         maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[4] = E_ACTION_LEAVE_GAME;
 
-        for (s32 liProcessIndex = 0; liProcessIndex < E_PROCESS_COUNT; ++liProcessIndex)
+        for (liProcessIndex = 0; liProcessIndex < E_PROCESS_COUNT; ++liProcessIndex)
         {
             if (liProcessIndex != E_PROCESS_END_ROUND)
             {

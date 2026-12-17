@@ -46,20 +46,6 @@ namespace BrnNetwork
         // offline. X360 BuddyListHasChanged stores 210.0 (0x43520000) into the timer
         // when it currently reads the -1.0 sentinel.
         const f32 KF_RETRY_GET_SERVER_BUDDIES = 210.0f;
-
-        // ---- network IN-event payloads posted to the module event queue -----
-        // These are the buddy IN-events the network module dispatches. Each one is
-        // posted through NetworkEventQueue::AddEvent(event, type, byteSize); the
-        // (type, byteSize) pairs are X360-authoritative immediates. Only the fields
-        // the asm stores are named; unknown spans are reserved as pads so the byte
-        // size posted to the queue stays exact.
-
-        // type 1, size 4 -- buddy-count reply (debug GetBuddyCount).
-        struct BuddyCountEvent
-        {
-            s32 miNumBuddies;                            // +0x00
-        };
-
     }
 
     // -- the server interface, viewed as the concrete game-side aggregate (the
@@ -639,6 +625,18 @@ namespace BrnNetwork
     }
 
     // =======================================================================
+    // CountBuddies (DWARF BrnNetworkBuddyManagerBase.cpp:765, local lEvent :767) -- no
+    // out-of-line ARTIST body: ProcessEvent's type-1 arm inlines it (ARTIST 0x8256B72C..
+    // 0x8256B75C: queue first, then GetNumBuddies into the 4-byte event, AddEvent type 1).
+    // =======================================================================
+    void BuddyManagerBase::CountBuddies(BrnNetworkModuleIO::NetworkEventQueue* lpEventQueue)
+    {
+        BrnNetworkModuleIO::NetworkOutBuddyCount lEvent;
+        lEvent.miBuddyCount = GetNumBuddies();
+        lpEventQueue->AddEvent(lEvent);
+    }
+
+    // =======================================================================
     // SendEmptyBuddyInformation @ 0x825637E0
     // =======================================================================
     void BuddyManagerBase::SendEmptyBuddyInformation(BrnNetworkModuleIO::NetworkEventQueue* lpEventQueue)
@@ -727,12 +725,8 @@ namespace BrnNetwork
         switch (liEventType)
         {
             case 1:
-            {
-                BuddyCountEvent lEvent;
-                lEvent.miNumBuddies = GetNumBuddies();
-                mpNetworkModule->GetNetworkEventQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent), 1, 4);
+                CountBuddies(GetNetworkModule()->GetNetworkEventQueue());
                 break;
-            }
             case 2:
             {
                 miNextBuddyToSend = 0;

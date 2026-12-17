@@ -2012,9 +2012,9 @@ namespace BrnNetwork
         lEvent.miNumRounds                = 1;
         lEvent.SetGameData(false, true, false, true, 0, 3, 0.0f);
 
-        NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-        mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID);
-        if (lLocalNetworkPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
+        NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
+        if (lLocalPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
         {
             // ARTIST 0x8256A104..0x8256A3CC (DWARF :4400..:4421, lDEBUGPlayerID): without a local player
             // id the game component and player manager state go to the network log channel.
@@ -2034,12 +2034,12 @@ namespace BrnNetwork
             NetworkPlayerID lDEBUGPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
             while (mpNetworkManager->GetPlayerManager()->GetNextPlayerID(&lDEBUGPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
             {
-                PlayerMenuData* lpDebugMenuData =
+                PlayerMenuData* lpMenuData =
                     static_cast<PlayerMenuData*>(mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lDEBUGPlayerID));
-                if (lpDebugMenuData)
+                if (lpMenuData)
                 {
                     CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
-                        << "Player: \"" << lpDebugMenuData->macName << "\" ID: " << lDEBUGPlayerID << "\n";
+                        << "Player: \"" << lpMenuData->macName << "\" ID: " << lDEBUGPlayerID << "\n";
                 }
                 else
                 {
@@ -2048,7 +2048,7 @@ namespace BrnNetwork
                 }
             }
         }
-        lEvent.SetLocalNetworkPlayerID(lLocalNetworkPlayerID);
+        lEvent.SetLocalNetworkPlayerID(lLocalPlayerID);
 
         s32             liGridPosition = 0;
         NetworkPlayerID lPlayerID      = CgsNetwork::K_INVALID_PLAYER_ID;
@@ -2071,9 +2071,9 @@ namespace BrnNetwork
             ++liGridPosition;
         }
 
-        CgsNetwork::ServerInterfaceGames* lpGames = mpNetworkManager->GetServerInterface()->GetGameComponent();
         lEvent.mbIsStartingGameAfterPlayerJoin =
-            lpGames->IsLocalPlayerInGame() && lpGames->IsLocalPlayerHost() && lbStartingAfterJoin;
+            mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
+            && mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerHost() && lbStartingAfterJoin;
         lEvent.mbIsStartingFreeburnLobbyAfterOnlineEvent = lbStartingAfterOnlineEvent;
         mpNetworkModule->GetGameEventQueue()->AddGameEvent(lEvent);
 
