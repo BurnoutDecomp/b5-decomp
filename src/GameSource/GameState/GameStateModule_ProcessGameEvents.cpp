@@ -458,7 +458,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
 
         char lacCarName[KI_CGSID_STRING_LEN];
         CgsIDUnCompress(lpChangeNetworkCarEvent->mCarModelId, lacCarName);
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)   // no gpDebugPrint null test: ARTIST 0x823A181C..0x823A1840
         {
             *CgsDev::Log::gpDebugPrint << "NWCC: Network car in slot " << static_cast<s32>(leActiveRaceCarIndex)
                                        << " changed to " << static_cast<u64>(lpChangeNetworkCarEvent->mCarModelId)
@@ -686,13 +686,6 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
     }
 
     case GameStateModuleIO::E_GUI_HAS_STARTED_GAME:
-        // [DIAG] harness witness, not console code: the returning-player case orders the junkyard
-        // entry against it.
-        if (CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "[jyentry] game event 78 (GUI has started game) received; waiting="
-                                       << (mbWaitingToPutPlayerInJunkyard ? 1 : 0) << "\n";
-        }
         if (mbWaitingToPutPlayerInJunkyard)
         {
             mCarSelectManager.ReallyEnterJunkyardAtStartOfGame(lpActionQueue);

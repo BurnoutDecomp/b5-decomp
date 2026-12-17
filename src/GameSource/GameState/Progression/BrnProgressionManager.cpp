@@ -368,9 +368,6 @@ void ProgressionManager::UnlockToProgressionRank(s8 li8Rank,
         // the starting body shop is drive-thru region id 444205 == 0x6C72D at (3345.78, 2.19,
         // -1712.68), which is the same CgsID the asm builds, confirmed against the live region
         // dump. Land it with that drive behind it. [[gates-are-stale-not-dead]]
-        if (CgsDev::Log::gpDebugPrint != 0)
-        {
-        }
     }
     else
     {
@@ -1275,15 +1272,16 @@ void ProgressionManager::OnPlayerCarChange(CgsID lCarId, CgsID lWheelId, bool lb
 // WHY IT MATTERS. Without it the loaded profile's sponsor cars (and CARBEAGT) never grew
 // miMaxCarCount -- the "CARS OWNED x/Y" denominator -- after a reboot, and the rank cache kept
 // Construct's -2 until a PC stand-in in PreWorldUpdate restored it (retired with this body).
-// The two log lines are the console's, behind the console's own `gxMessageFilterFlags & 1` gate.
+// The two log lines are the console's, behind the console's own `gxMessageFilterFlags & 1` gate (no gpDebugPrint
+// null test: ARTIST 0x823894F0..0x82389504 loads gpDebugPrint and calls through it).
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::OnLoadProfile()
 {
     UnlockDefaultPlayerCars();
 
     const s8 li8SavedRank = mProfile.GetCurrentProgressionRank();
-    mbPlayerJustWonATrophyUpdateRequired = false;
     mbPlayerMedalsUpdateRequired         = true;
+    mbPlayerJustWonATrophyUpdateRequired = false;
     mbUpdateRivalsRequested              = true;
     mi8ProgressionRank                   = li8SavedRank;
     if (li8SavedRank < 0)
@@ -1302,7 +1300,7 @@ void ProgressionManager::OnLoadProfile()
         if (mProfile.GetCarData(liCarIndex)->GetUnlockType() == CarData::E_UNLOCK_TYPE_SPONSOR)
         {
             ++miMaxCarCount;
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint << "Profile: increasing max car count cos of sponsor cars! ("
                                            << miMaxCarCount << ")\n";
@@ -1311,7 +1309,7 @@ void ProgressionManager::OnLoadProfile()
         if (mProfile.GetCarData(liCarIndex)->GetId() == CgsIDCompress("CARBEAGT"))
         {
             ++miMaxCarCount;
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint
                     << "Profile: increasing max car count cos LAST MINUTE ONLINE CHALLENGE TROPY HACK!!!!! ("
@@ -2738,8 +2736,7 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*                 lpGameSt
             {
                 CgsDev::Assert::BeginAssert();
                 CgsDev::Assert::FireAssert("lpCarData", CGS_ASSERT_LOCATION(KAC_PROGRESSION_MANAGER_CPP, 3475));
-                CgsDev::Assert::EndAssert();
-                continue;   // [marked deviation] the console reads on through the null
+                CgsDev::Assert::EndAssert();   // falls through: ARTIST 0x8238A7A0 bne over the assert, then 0x8238A7BC `ld r4, 0(r30)`
             }
 
             const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex(lpCarData->GetId());
@@ -2749,8 +2746,7 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*                 lpGameSt
             {
                 CgsDev::Assert::BeginAssert();
                 CgsDev::Assert::FireAssert("lpVehicleData", CGS_ASSERT_LOCATION(KAC_PROGRESSION_MANAGER_CPP, 3478));
-                CgsDev::Assert::EndAssert();
-                continue;   // [marked deviation] the console reads on through the null
+                CgsDev::Assert::EndAssert();   // falls through: ARTIST 0x8238A7E8 bne over the assert, then 0x8238A804 reads through r31
             }
 
             if (lpCarData->GetUnlockType() == CarData::E_UNLOCK_TYPE_SPONSOR)
@@ -2767,11 +2763,6 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*                 lpGameSt
                 ++liCarsCollected;
             }
         }
-    }
-    else if (CgsDev::Log::gpDebugPrint != 0)
-    {
-        *CgsDev::Log::gpDebugPrint
-            << "[stats] mpVehicleList is NULL -- CARS_COLLECTED reported as 0 (PC bring-up)\n";
     }
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_CARS_COLLECTED, liCarsCollected);
 
@@ -2837,15 +2828,7 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*                 lpGameSt
     //       ProgressionManager::Prepare2 (the same hole this class's own header FLAGs).
     // Reaching +0x18 through a cast off the base pointer would be exactly the offset-hack this
     // project's faithfulness gate exists to stop. The field therefore keeps Construct()'s zero
-    // and logs why -- a zero on screen that is attributable, not mysterious.
-    if (CgsDev::Log::gpDebugPrint != 0)
-    {
-        *CgsDev::Log::gpDebugPrint
-            << "[stats] ACHIEVEMENTS reported as 0 -- mpAchievementManager "
-            << ((mpAchievementManager != 0) ? "present but AchievementManagerX360 is unreconstructed"
-                                            : "is NULL (PC bring-up)")
-            << "\n";
-    }
+    // (the PC-era "[stats] ACHIEVEMENTS reported as 0" log that stood here is not in the X360 binary).
 
     // ---- 6) the two 3x5 stunt-element district grids -------------------------------------
     // MAX comes from the StuntManager's authored world grid (+0x5CA, s16); CURRENT comes from
@@ -2919,16 +2902,6 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*                 lpGameSt
         if (lpStreetData != 0)
         {
             lpGameStats->SetTotalRoads(lpStreetData->GetRoadCount());
-        }
-    }
-    else
-    {
-
-        if (CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[stats] mpStreetManager is NULL -- roads-ruled reported as 0 and total-roads"
-                   " FORCED to 0 (Construct does not zero it; PC bring-up)\n";
         }
     }
 
@@ -3148,19 +3121,6 @@ namespace
     // on a miss -- the committed body and the console's both -- so the null test in
     // HACK_SetupRaceWithLandMarks never trips and each of the five races is built from landmark
     // [0] twice. Reproduced exactly rather than "fixed": the console does this too, on this data.
-    // ---- one-shot park reporters (campaign house rule: a park is visible, never silent) ------
-    void ParkOnce(bool& lrbAlreadySaid, const char* lpcMessage)
-    {
-        if (lrbAlreadySaid)
-        {
-            return;
-        }
-        lrbAlreadySaid = true;
-        if (CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << lpcMessage;
-        }
-    }
 
 }
 

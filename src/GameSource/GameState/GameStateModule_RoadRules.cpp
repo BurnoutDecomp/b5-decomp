@@ -194,20 +194,6 @@ void GameStateModule::UpdateRoadRulesManager(GameStateModuleIO::OutputBuffer*   
                 reinterpret_cast<const CgsModule::Event*>(&lRecord),
                 GameStateModuleIO::E_ACTION_IMPACT_TIME_START,
                 static_cast<s32>(sizeof(ImpactTimeStartActionRecord)));
-
-            // [DIAG] NOT IN THE CONSOLE BINARY. One line per showtime entry (the post is edge-gated).
-            if (CgsDev::Log::gpDebugPrint != 0)
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[bounce] POSTED game action 42 IMPACT_TIME_START: modeType "
-                    << static_cast<s32>(leGameModeType)
-                    << " online "        << static_cast<s32>(IsOnlineGameMode() ? 1 : 0)
-                    << " duration "      << lRecord.mfImpactTimeDuration
-                    << " additive "      << static_cast<s32>(lRecord.mu8ForceAdditiveAftertouch)
-                    << " field05 "       << static_cast<s32>(lRecord.mu8Field05)
-                    << " size "          << static_cast<s32>(sizeof(ImpactTimeStartActionRecord))
-                    << "\n";
-            }
         }
     }
 
