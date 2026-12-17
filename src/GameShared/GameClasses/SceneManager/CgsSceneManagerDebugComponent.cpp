@@ -54,36 +54,6 @@ namespace CgsSceneManager
         {
             return Vector3(lrPoint.mV);
         }
-
-        void DrawContactAxes(CgsDev::Debug3DImmediateRender* lpRender, const Vector3& lrPosition)
-        {
-            const Vector3 laAxes[3] = {
-                Vector3(1.0f, 0.0f, 0.0f),
-                Vector3(0.0f, 1.0f, 0.0f),
-                Vector3(0.0f, 0.0f, 1.0f),
-            };
-            const rw::RGBA lWhite(0xFFu, 0xFFu, 0xFFu, 0xFFu);
-            const f32 lfHalfLength = 0.1f;
-
-            for (s32 liAxis = 0; liAxis < 3; ++liAxis)
-            {
-                Vector3 lvStart = lrPosition;
-                Vector3 lvEnd = lrPosition;
-                lvStart.SetX(static_cast<f32>(lrPosition.GetX()) -
-                    static_cast<f32>(laAxes[liAxis].GetX()) * lfHalfLength);
-                lvStart.SetY(static_cast<f32>(lrPosition.GetY()) -
-                    static_cast<f32>(laAxes[liAxis].GetY()) * lfHalfLength);
-                lvStart.SetZ(static_cast<f32>(lrPosition.GetZ()) -
-                    static_cast<f32>(laAxes[liAxis].GetZ()) * lfHalfLength);
-                lvEnd.SetX(static_cast<f32>(lrPosition.GetX()) +
-                    static_cast<f32>(laAxes[liAxis].GetX()) * lfHalfLength);
-                lvEnd.SetY(static_cast<f32>(lrPosition.GetY()) +
-                    static_cast<f32>(laAxes[liAxis].GetY()) * lfHalfLength);
-                lvEnd.SetZ(static_cast<f32>(lrPosition.GetZ()) +
-                    static_cast<f32>(laAxes[liAxis].GetZ()) * lfHalfLength);
-                lpRender->DrawLine(lvStart, lvEnd, lWhite);
-            }
-        }
     }
 
     const char* SceneManagerDebugComponent::GetName() const
@@ -332,35 +302,52 @@ namespace CgsSceneManager
         lpDisplay->DrawSolidTriangle(laDisplTriPoints[0], laDisplTriPoints[1], laDisplTriPoints[2], lColour);
     }
 
-    // @ X360 0x828ABF48. Translate the three triangle corners by lTranslation. A miss draws a
+    // @ X360 0x828ABF48. Translate the three triangle corners by lViewOffset. A miss draws a
     // blue filled outline; a hit draws white and marks both contact points with the target's
-    // three 0.1-unit axis ticks.
-    void SceneManagerDebugComponent::DrawTriangle(CgsDev::Debug3DImmediateRender* lpRender,
-                                                    Vector3 lTranslation, Vector3 lVertex0,
-                                                    Vector3 lVertex1, Vector3 lVertex2,
-                                                    rw::math::vpu::MaskScalar lHitMask,
-                                                    Vector3 lSphereContactPoint,
-                                                    Vector3 lTriangleContactPoint)
+    // three 0.1-unit axis ticks. DWARF declares every Vector3/MaskScalar parameter const and no
+    // locals, so the offsets are argument expressions; ARTIST hoists the three vertex adds of both
+    // arms above the branch (0x828ABF94..0x828ABFA8) and computes each contact sum once
+    // (0x828ABFC8, 0x828AC10C).
+    void SceneManagerDebugComponent::DrawTriangle(CgsDev::Debug3DImmediateRender* lpDisplay,
+                                                    const Vector3 lViewOffset, const Vector3 lV0,
+                                                    const Vector3 lV1, const Vector3 lV2,
+                                                    const rw::math::vpu::MaskScalar lIntersect,
+                                                    const Vector3 lSphereContact,
+                                                    const Vector3 lTriangleContact)
     {
-        lVertex0.mV = __vaddfp(lVertex0.mV, lTranslation.mV);
-        lVertex1.mV = __vaddfp(lVertex1.mV, lTranslation.mV);
-        lVertex2.mV = __vaddfp(lVertex2.mV, lTranslation.mV);
-
-        if (!lHitMask.GetBool())
+        if (lIntersect.GetBool())
         {
-            // The ARTIST immediate is 0xFFFF0000; RGBA packs (a<<24)|(b<<16)|(g<<8)|r.
-            lpRender->DrawQuad(lVertex0, lVertex0, lVertex1, lVertex2,
-                rw::RGBA(0x00u, 0x00u, 0xFFu, 0xFFu));
-            return;
+            lpDisplay->DrawQuad(lV0 + lViewOffset, lV0 + lViewOffset, lV1 + lViewOffset, lV2 + lViewOffset,
+                                rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu));
+
+            // Six white 0.1-unit axis ticks (0.1f = 0x82004014; axes 0x82181500/10/20), sphere contact
+            // first (0x828ABFC8 adds the offset after the quad), then the triangle contact (0x828AC10C).
+            lpDisplay->DrawLine((lSphereContact + lViewOffset) - rw::math::vpu::GetVector3_XAxis() * 0.1f,   // 0.1f: 0x82004014
+                                (lSphereContact + lViewOffset) + rw::math::vpu::GetVector3_XAxis() * 0.1f,   // 0.1f: 0x82004014
+                                rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu));
+            lpDisplay->DrawLine((lSphereContact + lViewOffset) - rw::math::vpu::GetVector3_YAxis() * 0.1f,   // 0.1f: 0x82004014
+                                (lSphereContact + lViewOffset) + rw::math::vpu::GetVector3_YAxis() * 0.1f,   // 0.1f: 0x82004014
+                                rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu));
+            lpDisplay->DrawLine((lSphereContact + lViewOffset) - rw::math::vpu::GetVector3_ZAxis() * 0.1f,   // 0.1f: 0x82004014
+                                (lSphereContact + lViewOffset) + rw::math::vpu::GetVector3_ZAxis() * 0.1f,   // 0.1f: 0x82004014
+                                rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu));
+
+            lpDisplay->DrawLine((lTriangleContact + lViewOffset) - rw::math::vpu::GetVector3_XAxis() * 0.1f,   // 0.1f: 0x82004014
+                                (lTriangleContact + lViewOffset) + rw::math::vpu::GetVector3_XAxis() * 0.1f,   // 0.1f: 0x82004014
+                                rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu));
+            lpDisplay->DrawLine((lTriangleContact + lViewOffset) - rw::math::vpu::GetVector3_YAxis() * 0.1f,   // 0.1f: 0x82004014
+                                (lTriangleContact + lViewOffset) + rw::math::vpu::GetVector3_YAxis() * 0.1f,   // 0.1f: 0x82004014
+                                rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu));
+            lpDisplay->DrawLine((lTriangleContact + lViewOffset) - rw::math::vpu::GetVector3_ZAxis() * 0.1f,   // 0.1f: 0x82004014
+                                (lTriangleContact + lViewOffset) + rw::math::vpu::GetVector3_ZAxis() * 0.1f,   // 0.1f: 0x82004014
+                                rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu));
         }
-
-        const rw::RGBA lWhite(0xFFu, 0xFFu, 0xFFu, 0xFFu);
-        lpRender->DrawQuad(lVertex0, lVertex0, lVertex1, lVertex2, lWhite);
-
-        lSphereContactPoint.mV = __vaddfp(lSphereContactPoint.mV, lTranslation.mV);
-        lTriangleContactPoint.mV = __vaddfp(lTriangleContactPoint.mV, lTranslation.mV);
-        DrawContactAxes(lpRender, lSphereContactPoint);
-        DrawContactAxes(lpRender, lTriangleContactPoint);
+        else
+        {
+            // The ARTIST immediate is 0xFFFF0000 (0x828AC214 lis r4,-1); RGBA packs (a<<24)|(b<<16)|(g<<8)|r.
+            lpDisplay->DrawQuad(lV0 + lViewOffset, lV0 + lViewOffset, lV1 + lViewOffset, lV2 + lViewOffset,
+                                rw::RGBA(0x00u, 0x00u, 0xFFu, 0xFFu));
+        }
     }
 
     // The scene-query statistics OnActivate binds: DWARF CgsSceneManagerModule.cpp:64..:75 (`extern int32_t`, namespace

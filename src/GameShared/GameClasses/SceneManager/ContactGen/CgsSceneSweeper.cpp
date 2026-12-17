@@ -933,28 +933,28 @@ namespace CgsSceneManager
         // The queue length is read ONCE, before the loop (0x828C21DC `lwz r25,0x20(r26)`,
         // cached in var_DC and only ever re-loaded from there) -- nothing inside the loop
         // appends to the queue, but the fixed bound is the console's shape.
-        const s32 liNumOverlappingPairs = mOverlappingPairQueue.GetLength();
+        const s32 liNumPairs = mOverlappingPairQueue.GetLength();
 
         muNumCollidingPairs = 0;                                         // 0x828C21F4
 
-        for (s32 liPair = 0; liPair < liNumOverlappingPairs; ++liPair)
+        for (s32 liXIndex = 0; liXIndex < liNumPairs; ++liXIndex)
         {
-            const OverlappingIntervalPair& lrOverlap = mOverlappingPairQueue.GetEvent(liPair);
-            __dcbt(128 + liPair * 4, &mOverlappingPairQueue);   // ARTIST 0x828C226C `dcbt r11, r30`: r30 the queue, r11 = 128 + 4 * pair
-            const u16 lu16ObjectA = lrOverlap.muObjectIndexA;
-            const u16 lu16ObjectB = lrOverlap.muObjectIndexB;
-
-            // Neither body moved this frame -> the pair was already reported; skip it.
-            if (!mabMovedThisFrame[lu16ObjectA] && !mabMovedThisFrame[lu16ObjectB])
+            const OverlappingIntervalPair& lCurrentXPair = mOverlappingPairQueue.GetEvent(liXIndex);
+            __dcbt(128 + liXIndex * 4, &mOverlappingPairQueue);   // ARTIST 0x828C226C `dcbt r11, r30`: r30 the queue, r11 = 128 + 4 * pair
+            // Neither body moved this frame -> the pair was already reported; skip it
+            // (0x828C2278..0x828C2290: lbzx/lbzx/or).
+            if (!(mabMovedThisFrame[lCurrentXPair.muObjectIndexB] | mabMovedThisFrame[lCurrentXPair.muObjectIndexA]))
             {
                 continue;
             }
 
-            const VolumeInstance* lpVolumeInstanceA = lpEntityManager->GetVolumeInstance(lu16ObjectA);
-            const VolumeInstance* lpVolumeInstanceB = lpEntityManager->GetVolumeInstance(lu16ObjectB);
+            const s32 liVolumeInstIndexA = lCurrentXPair.muObjectIndexA;   // DWARF :555
+            const s32 liVolumeInstIndexB = lCurrentXPair.muObjectIndexB;   // DWARF :556
+            const VolumeInstance* lpVolumeInstanceA = lpEntityManager->GetVolumeInstance(liVolumeInstIndexA);   // :558
+            const VolumeInstance* lpVolumeInstanceB = lpEntityManager->GetVolumeInstance(liVolumeInstIndexB);   // :559
 
-            CGS_ASSERT_STREAM_AT(lpVolumeInstanceA != NULL, "Bad volume instance with index " << lu16ObjectA, CGS_ARTIST_ASSERT_FILE, 561);  // :561 (ARTIST 0x828C2338: the index streamed in decimal, the s32 operator<< inlined)
-            CGS_ASSERT_STREAM_AT(lpVolumeInstanceB != NULL, "Bad volume instance with index " << lu16ObjectB, CGS_ARTIST_ASSERT_FILE, 562);  // :562
+            CGS_ASSERT_STREAM_AT(lpVolumeInstanceA != NULL, "Bad volume instance with index " << liVolumeInstIndexA, CGS_ARTIST_ASSERT_FILE, 561);  // :561 (ARTIST 0x828C2338: the index streamed in decimal, the s32 operator<< inlined)
+            CGS_ASSERT_STREAM_AT(lpVolumeInstanceB != NULL, "Bad volume instance with index " << liVolumeInstIndexB, CGS_ARTIST_ASSERT_FILE, 562);  // :562
 
             // vsubfp + vmsum3fp128: the squared length of the two padding lanes' difference,
             // over the x/y/z components (vmsum3 sums three products and splats; the console
@@ -979,19 +979,20 @@ namespace CgsSceneManager
             const u32 luPairSlot = muNumCollidingPairs;
             ++muNumCollidingPairs;                                       // 0x828C2454
 
-            // Culling-table lookup. Both group bytes are read with the RAW A/B indices, i.e.
-            // BEFORE the min/max canonicalisation below -- so the table is addressed
-            // [groupOf(A)][groupOf(B)] in queue order, not in sorted-index order.
-            const u32 luCullingGroupA = mpaVolumeInstanceCullingGroup[lu16ObjectA];
-            const u32 luCullingGroupB = mpaVolumeInstanceCullingGroup[lu16ObjectB];
-            const u32 luCullingBit    = (mpCullingTable->muHeight * luCullingGroupA) + luCullingGroupB;
-            const bool lbCull =
-                (mpCullingTable->maBits[luCullingBit >> 5] & (1u << (luCullingBit & 31))) != 0;
-
-            const u16 lu16MinObject = (lu16ObjectA < lu16ObjectB) ? lu16ObjectA : lu16ObjectB;
-            const u16 lu16MaxObject = (lu16ObjectA > lu16ObjectB) ? lu16ObjectA : lu16ObjectB;
-
-            maCollidingPairs[luPairSlot].Set(lu16MinObject, lu16MaxObject, lfPadding, lbCull);
+            // Culling-table lookup (SceneSweeper::ShouldBeCulled, DWARF CgsSceneSweeper.h:273, inlined by ARTIST at
+            // 0x828C245C..0x828C24F8 into the Set argument list). Both group bytes are read with the RAW A/B indices,
+            // i.e. before the min/max canonicalisation; bit = muHeight * groupA + groupB, word maBits[bit >> 5].
+            // ARTIST re-loads both indices from the pair (0x828C2460/0x828C2468 lhz 2/0(r31)) although r28/r27 still
+            // hold them, so the lookup takes lCurrentXPair's fields. Lead: give ShouldBeCulled its header-inline body
+            // (rw::BitTable::GetBit(row = group[A], column = group[B]), PS3 0xC84888) and call it here.
+            maCollidingPairs[luPairSlot].Set(
+                rw::math::fpu::Min<u16>(lCurrentXPair.muObjectIndexA, lCurrentXPair.muObjectIndexB),
+                rw::math::fpu::Max<u16>(lCurrentXPair.muObjectIndexA, lCurrentXPair.muObjectIndexB),
+                lfPadding,
+                (mpCullingTable->maBits[((mpCullingTable->muHeight * mpaVolumeInstanceCullingGroup[lCurrentXPair.muObjectIndexA]) +
+                                         mpaVolumeInstanceCullingGroup[lCurrentXPair.muObjectIndexB]) >> 5] &
+                 (1u << (((mpCullingTable->muHeight * mpaVolumeInstanceCullingGroup[lCurrentXPair.muObjectIndexA]) +
+                          mpaVolumeInstanceCullingGroup[lCurrentXPair.muObjectIndexB]) & 31))) != 0);
         }
     }
 

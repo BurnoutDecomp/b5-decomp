@@ -31,40 +31,36 @@ namespace CgsSceneManager
         const IntervalList* lpIntervalList,
         rw::RGBA lColour)
     {
-        const Vector3 lCameraPosition = lpDisplay->GetCameraPosition();
-        const f32 lfMaxDistanceSquared = mfDrawDistance * mfDrawDistance;
-
-        for (u32 luIndex = 0; luIndex < lpIntervalList->GetNumIntervals(); ++luIndex)
+        // DWARF locals :99..:114. ARTIST 0x828AC2C4: the interval count is read once; the draw-distance
+        // square (0x828AC334 lfs 0x10(r25); fmuls) and the camera (0x828AC330 lvx [display+0x7DB0]) are
+        // rebuilt per interval, and the test is MagnitudeSquared (vmsum3fp128) against a VecFloat (vcmpgtfp).
+        Vector3 lBoxMinCorner;   // DWARF :99
+        Vector3 lBoxMaxCorner;   // DWARF :100
+        const s32 liNumIntervals = lpIntervalList->GetNumIntervals();
+        for (s32 liCurrentInterval = 0; liCurrentInterval < liNumIntervals; ++liCurrentInterval)
         {
-            const Interval* lpMinInterval = lpIntervalList->GetInterval(luIndex);
-            if (lpMinInterval->mu16Flags != IntervalList::KI_MIN_INDEX)
+            const Interval* lpCurrentInterval = lpIntervalList->GetInterval(liCurrentInterval);
+            if (lpCurrentInterval->mu16Flags != IntervalList::KI_MIN_INDEX)
                 continue;
 
-            // The native float3 constructor writes XYZ and zeroes W, as the original
-            // four-component initializer intended for these box corners.
-            const Vector3 lMin(
-                lpMinInterval->mfXInterval,
-                lpMinInterval->mfYMinInterval,
-                lpMinInterval->mfZMinInterval);
+            const Interval* lpMinInterval = lpCurrentInterval;
+            lBoxMinCorner.Set(lpMinInterval->mfXInterval, lpMinInterval->mfYMinInterval, lpMinInterval->mfZMinInterval);
 
-            const f32 lfDeltaX = lCameraPosition.GetX() - lMin.GetX();
-            const f32 lfDeltaY = lCameraPosition.GetY() - lMin.GetY();
-            const f32 lfDeltaZ = lCameraPosition.GetZ() - lMin.GetZ();
-            const f32 lfDistanceSquared =
-                lfDeltaX * lfDeltaX + lfDeltaY * lfDeltaY + lfDeltaZ * lfDeltaZ;
-            if (lfDistanceSquared >= lfMaxDistanceSquared)
+            if (!(rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lBoxMinCorner) <
+                  rw::math::vpu::VecFloat(mfDrawDistance * mfDrawDistance)))
                 continue;
 
+            const s32 liObjectIndex = lpMinInterval->mu16ObjectIndex;   // DWARF :105
             const Interval* lpMaxInterval = lpIntervalList->GetObjectInterval(
-                lpMinInterval->mu16ObjectIndex, IntervalList::KI_MAX_INDEX);
+                liObjectIndex, IntervalList::KI_MAX_INDEX);
             CGS_ASSERT_AT(lpMaxInterval->mu16ObjectIndex == lpMinInterval->mu16ObjectIndex,
                        "lpMaxInterval->GetObjectIndex() == lpMinInterval->GetObjectIndex()", CGS_ARTIST_CGSSCENESWEEPERDEBUGCOMPONENT_FILE, 133);
 
-            const Vector3 lMax(
-                lpMaxInterval->mfXInterval,
-                -lpMinInterval->mfMinusYMaxInterval,
-                -lpMinInterval->mfMinusZMaxInterval);
-            lpDisplay->DrawBox(lMin, lMax, lColour);
+            const f32 lfMaxX = lpMaxInterval->mfXInterval;   // DWARF :103
+            lBoxMaxCorner = Vector3(lfMaxX,
+                                    -lpMinInterval->mfMinusYMaxInterval,
+                                    -lpMinInterval->mfMinusZMaxInterval);
+            lpDisplay->DrawBox(lBoxMinCorner, lBoxMaxCorner, lColour);
         }
     }
 

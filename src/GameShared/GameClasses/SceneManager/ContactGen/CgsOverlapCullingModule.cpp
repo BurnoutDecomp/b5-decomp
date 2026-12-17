@@ -102,60 +102,6 @@ namespace
     CGS_STATIC_ASSERT((offsetof(Contact::SourceResult, muNumPoints) == offsetof(RwPairResult, numPoints)),
                   "Contact::SourceResult::muNumPoints is PrimitivePairIntersectResult::numPoints");
 
-    // -----------------------------------------------------------------------
-    // The per-result contact emission block.
-    //
-    // The X360 emits this block TWICE, inline and instruction-identical, once per
-    // DoPairQuery arm -- 0x828C1B0C..0x828C1B80 (prim x prim) and
-    // 0x828C1C68..0x828C1CFC (prim x aggregate). The ONLY difference between the two
-    // copies is which statistics counter the tail increments (muNumPrimPrimContacts
-    // @+0x6C290 vs muNumPrimAggContacts @+0x6C294), so it is de-inlined into one
-    // helper per the AGENTS "inlining reversal" rule with that counter passed by
-    // reference. Store for store, per contact point:
-    //
-    //   Contact::Construct(&lContact, lpResult, luPoint)   ; 0x828C1B18 / 0x828C1C74
-    //   lContact.muVolumeInstanceA = <arg r6>              ; stw r17, +0x30
-    //   lContact.muVolumeInstanceB = <arg r9>              ; stw r16, +0x34
-    //   queue = lpOutputBuffer->GetContactQueue()          ; 0x828C1B2C / 0x828C1C88
-    //   if (!queue->AddEventSafe(lContact) && (gxMessageFilterFlags & 1))
-    //       *gpDebugPrint << "CgsSceneManager::OverlapCullingModule::DoPairQuery"
-    //                     << ": Failed to add contact event - queue is full\n";
-    //   ++<counter>
-    //
-    // NOTE the two stamps happen AFTER Construct (which does not touch +0x30/+0x34)
-    // and BEFORE the push -- and that the counter is bumped whether or not the push
-    // succeeded, which is the console's own behaviour, not an oversight.
-    // NOTE the queue handle is re-fetched from the buffer on EVERY point (the console
-    // re-calls the write-locked accessor inside the loop); reproduced, because that
-    // accessor carries the "Not locked for writing" tripwire.
-    // -----------------------------------------------------------------------
-    void EmitContactPoints(OverlapCullingIO::OutputBuffer* lpOutputBuffer,
-                           const RwPairResult&             lrResult,
-                           u32                             luVolumeInstanceIndexA,
-                           u32                             luVolumeInstanceIndexB,
-                           u32&                            lruContactCounter)
-    {
-        for (u32 luPoint = 0; luPoint < lrResult.numPoints; ++luPoint)
-        {
-            Contact lContact;
-            lContact.Construct(reinterpret_cast<const Contact::SourceResult*>(&lrResult), luPoint);
-
-            lContact.muVolumeInstanceA = luVolumeInstanceIndexA;
-            lContact.muVolumeInstanceB = luVolumeInstanceIndexB;
-
-            const bool lbAdded = lpOutputBuffer->GetContactQueue()->AddEventSafe(lContact);
-            if (!lbAdded)
-            {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "CgsSceneManager::OverlapCullingModule::DoPairQuery"
-                        << ": Failed to add contact event - queue is full\n";
-                }
-            }
-            ++lruContactCounter;
-        }
-    }
 }  // namespace
 
 
@@ -654,21 +600,19 @@ void OverlapCullingModule::ProcessOverlap(OverlappingPair& lrOverlappingPair,
 // called last. DWARF agrees.
 // ---------------------------------------------------------------------------
 void OverlapCullingModule::DoPairQuery(OverlapCullingIO::OutputBuffer* lpOutputBuffer,
-                                       const VolumeInstance* lpVolumeInstanceA, u32 luVolumeInstanceIndexA,
-                                       const rw::collision::Volume* lpVolumeA,
-                                       const VolumeInstance* lpVolumeInstanceB, u32 luVolumeInstanceIndexB,
-                                       const rw::collision::Volume* lpVolumeB, f32 lfPadding)
+                                       const VolumeInstance* lpInstA, u32 luVolInstIndexA,
+                                       const rw::collision::Volume* lpVolA,
+                                       const VolumeInstance* lpInstB, u32 luVolInstIndexB,
+                                       const rw::collision::Volume* lpVolB, f32 mfPadding)
 {
-    const bool lbIsAggregateA =
-        (lpVolumeA->GetType() == rw::collision::VOLUMETYPEAGGREGATE);
-    const bool lbIsAggregateB =
-        (lpVolumeB->GetType() == rw::collision::VOLUMETYPEAGGREGATE);
-
-    if (!lbIsAggregateA && !lbIsAggregateB)
+    // 0x828C1A3C..0x828C1A9C: each condition re-reads the two volume types.
+    if (lpVolA->GetType() != rw::collision::VOLUMETYPEAGGREGATE &&
+        lpVolB->GetType() != rw::collision::VOLUMETYPEAGGREGATE)
     {
         ++muNumPrimPrimPairs;
     }
-    else if (lbIsAggregateA && !lbIsAggregateB)
+    else if (lpVolA->GetType() == rw::collision::VOLUMETYPEAGGREGATE &&
+             lpVolB->GetType() != rw::collision::VOLUMETYPEAGGREGATE)
     {
         ++muNumPrimAggPairs;
     }
@@ -677,45 +621,54 @@ void OverlapCullingModule::DoPairQuery(OverlapCullingIO::OutputBuffer* lpOutputB
         ++muNumOtherPairs;
     }
 
-    if (!lbIsAggregateA && !lbIsAggregateB)
+    if (lpVolA->GetType() != rw::collision::VOLUMETYPEAGGREGATE &&
+        lpVolB->GetType() != rw::collision::VOLUMETYPEAGGREGATE)
     {
-        // ---- primitive x primitive -------------------------------------------------
+        // ---- primitive x primitive (DWARF :507) ------------------------------------
         RwPairResult lResult;
 
-        const rw::collision::RwBool lbIntersects = rw::collision::PrimitivePairIntersect(
-            lResult,
-            lpVolumeA, &lpVolumeInstanceA->mWorldSpaceTransform,
-            lpVolumeB, &lpVolumeInstanceB->mWorldSpaceTransform,
-            lfPadding, 0);
-
-        if (lbIntersects != 0 && lResult.numPoints != 0)
+        // RwBool is RwUInt32 in the SDK (DWARF native/ps3/rw/core/base/detail/hosttype.h:5); ARTIST tests the
+        // result unsigned (0x828C1AD4 cmplwi cr6,r3,0), the tree's vendor typedef is s32. Lead: retype RwBool
+        // (src/vendor/renderware/collision/AggregateVolume.hpp:22, FeatureEdge.hpp:62) as u32, then drop this cast.
+        if (static_cast<u32>(rw::collision::PrimitivePairIntersect(
+                lResult,
+                lpVolA, &lpInstA->mWorldSpaceTransform,
+                lpVolB, &lpInstB->mWorldSpaceTransform,
+                mfPadding, 0)) != 0)
         {
-            EmitContactPoints(lpOutputBuffer, lResult,
-                              luVolumeInstanceIndexA, luVolumeInstanceIndexB,
-                              muNumPrimPrimContacts);
+            for (u32 luPoint = 0; luPoint < lResult.numPoints; ++luPoint)   // DWARF :513
+            {
+                Contact lContact;   // DWARF :518
+                lContact.Construct(reinterpret_cast<const Contact::SourceResult*>(&lResult), luPoint);
+
+                lContact.muVolumeInstanceA = luVolInstIndexA;   // stw r17, +0x30 (0x828C1B20)
+                lContact.muVolumeInstanceB = luVolInstIndexB;   // stw r16, +0x34 (0x828C1B28)
+
+                if (!lpOutputBuffer->GetContactQueue()->AddEventSafe(lContact))
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint
+                            << "CgsSceneManager::OverlapCullingModule::DoPairQuery"
+                            << ": Failed to add contact event - queue is full\n";
+                    }
+                }
+                ++muNumPrimPrimContacts;   // this+0x6C290 (0x828C1B68)
+            }
         }
     }
     else
     {
         // ---- primitive x aggregate (the 1xN VolumeVolumeQuery) ---------------------
-        const rw::collision::Volume*  lapInputVolumes[1]  = { lpVolumeA };
-        const Matrix44Affine*         lapInputMatrices[1] =
-            { &lpVolumeInstanceA->mWorldSpaceTransform };
+        const Matrix44Affine* lpMat = &lpInstA->mWorldSpaceTransform;   // DWARF :537
 
-        rw::collision::VolumeVolumeQuery* lpQuery = mpVolVolQuery;
-
-        lpQuery->m_padding         = lfPadding;                                  // +0x14
-        lpQuery->m_currInput       = 0;                                          // +0x0C
-        lpQuery->m_inputVols       = lapInputVolumes;                            // +0x00
-        lpQuery->m_inputMats       = lapInputMatrices;                           // +0x04
-        lpQuery->m_numInputs       = 1;                                          // +0x08
-        lpQuery->m_volRefPairCount = 0;                                          // +0x1C
-        lpQuery->m_queryVol        = lpVolumeB;                                // +0x38
-        lpQuery->m_queryMtx        = &lpVolumeInstanceB->mWorldSpaceTransform;   // +0x3C
-        lpQuery->m_cullTable       = 0;                                    // +0x10
+        // The input arrays are the parameter and local themselves: ARTIST spills lpVolA to its
+        // home slot (0x828C1A38 stw r4,0x8b4(r1)) and lpMat to sp+0x50 (0x828C1B98).
+        mpVolVolQuery->InitQuery(&lpVolA, &lpMat, 1,
+                                 lpVolB, &lpInstB->mWorldSpaceTransform, 0, mfPadding);
 
         const u32 luNumIntersections =
-            static_cast<u32>(mpVolVolQuery->GetPrimitiveIntersections());
+            static_cast<u32>(mpVolVolQuery->GetPrimitiveIntersections());   // DWARF :544
 
         CGS_ASSERT_AT(luNumIntersections <= 100, "luNumIntersections <= 100", CGS_ARTIST_ASSERT_FILE, 547);   // :547
 
@@ -726,20 +679,32 @@ void OverlapCullingModule::DoPairQuery(OverlapCullingIO::OutputBuffer* lpOutputB
 
         ++muNumInstanceQueries;
 
-        for (u32 luResult = 0; luResult < luNumIntersections; ++luResult)
+        for (u32 luIntersectionLoop = 0; luIntersectionLoop < luNumIntersections; ++luIntersectionLoop)   // DWARF :555
         {
             // Re-read through the query handle every iteration, as the console does.
-            const RwPairResult& lrResult = mpVolVolQuery->m_intersectionBuffer[luResult];
+            const RwPairResult* lpResult = &mpVolVolQuery->m_intersectionBuffer[luIntersectionLoop];   // DWARF :562
 
-            if (lrResult.numPoints != 0)
+            for (u32 luPoint = 0; luPoint < lpResult->numPoints; ++luPoint)   // DWARF :561
             {
-                EmitContactPoints(lpOutputBuffer, lrResult,
-                                  luVolumeInstanceIndexA, luVolumeInstanceIndexB,
-                                  muNumPrimAggContacts);
+                Contact lContact;   // DWARF :565
+                lContact.Construct(reinterpret_cast<const Contact::SourceResult*>(lpResult), luPoint);
+
+                lContact.muVolumeInstanceA = luVolInstIndexA;
+                lContact.muVolumeInstanceB = luVolInstIndexB;
+
+                if (!lpOutputBuffer->GetContactQueue()->AddEventSafe(lContact))
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint
+                            << "CgsSceneManager::OverlapCullingModule::DoPairQuery"
+                            << ": Failed to add contact event - queue is full\n";
+                    }
+                }
+                ++muNumPrimAggContacts;   // this+0x6C294
             }
         }
     }
-
 }
 
 // ---------------------------------------------------------------------------
