@@ -1821,29 +1821,6 @@ namespace Deformation
     }
 
     // =============================================================================================
-    // [ik-cadence] NOT IN THE X360 BINARY -- FX-WITNESS, 2026-09-24. Opt-in: BRN_IK_CADENCE_DIAG=1.
-    //
-    // WHY. A hinged part's joint is only ever TESTED for breaking from CheckForDetachment, which only
-    // UpdateIKAndLocators calls, and DeformationManager::Update @0x82649B40 only calls that for a model
-    // whose Update returned mbIKUpdateRequired -- the player every such step, the others round-robin
-    // under KI_MAX_NUM_OF_IK_AND_LOCATOR_UPDATES. A hinge whose state says "break" on a step its car
-    // was not IK'd is simply not asked. Nothing printed that per step, per car.
-    //
-    // WHAT. One mark per model per deformation step (guDiagDeformationStep, the stamp [jb-exit] and
-    // [joint-int] carry), 60 marks to a line:
-    //   I  UpdateIKAndLocators ran and CheckForDetachment's outer gate was OPEN (hinges were tested)
-    //   G  UpdateIKAndLocators ran but the outer gate was CLOSED (nPhys >= 20, absorption set
-    //      INVINCIBLE, or no IK parts -- the three reads at 0x8263ABE4..0x8263AC08), so nothing tested
-    //   w  Update returned mbIKUpdateRequired but the IK budget skipped the model this step
-    //   .  Update returned false (nothing deformed, nothing pending): no IK, no test
-    //   f  the vehicle was frozen: Update's early-out
-    // plus the counts of each and the most hinged parts seen in the window. A line prints only for a
-    // window in which the car had at least one hinged part. Every read is a member value the
-    // functions already hold; the gate's three members are re-read, not recomputed. Hard cap 30000.
-    // DELETE-WHEN the hinge verdict (HINGE_FINAL.md) is banked.
-    // =============================================================================================
-
-    // =============================================================================================
     // UpdateIKAndLocators @0x82642230 (117; PS3 0x765220, 740) -- the IK/locator/wheel/glass pass
     // the manager budgets per frame. X360 flow, call for call:
     //   assert mbActive (:1801); assert mbIKUpdateRequired || gboEnableDeformationDebug (:1806);
@@ -1873,9 +1850,6 @@ namespace Deformation
         // ARTIST 0x82642298..0x826422B0 also permits the selected debug rig.
         CGS_ASSERT_AT(mbIKUpdateRequired || kbAllowDeformationDebug,
                    "mbIKUpdateRequired || gboEnableDeformationDebug", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 1806);   // :1806
-
-        // [ik-cadence] (DIAG, BRN_IK_CADENCE_DIAG): this step's model was IK'd. The outer-gate reads
-        // are the three members CheckForDetachment tests at 0x8263ABE4..0x8263AC08 (cmpwi 20 / 4 / 0).
 
         CheckForDetachment(lpInput, lpOutput, lpPartMgr, lvfTimeStep.mV.x);
 

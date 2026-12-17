@@ -8,10 +8,6 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"          // CgsDev::Assert::MessageAt (ARTIST file/line)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h"   // InSceneUpdateInterface::UpdateCachedObjectPosition (the real tri-cache producer)
 #include "rw/math/vpu/vector3_operation.h"                         // rw::math::vpu::MagnitudeSquared (transform validation tripwires)
-#include "GameShared/GameClasses/Geometric/Primitives/CgsBox.h"   // CgsGeometric::Box -- [part-rest] resting-orientation read
-#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"   // IKBodyPart::GetPartType -- [part-rest] type join, DIAG only
-#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"   // GetSensorDebug / GetIKPartDebug -- [jb-exit] indices, DIAG only
-#include "SharedClasses/Physics/Deformation/BrnDeformationJointSpec.h"                     // DeformationJointSpec::GetMaxStress -- [jb-exit], DIAG only
 #define CGS_ARTIST_BRNDETACHEDPARTMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDetachedPartManager.cpp"
 
 // ============================================================================
@@ -102,11 +98,6 @@ namespace Deformation
     // Transform-validation epsilon (asm: v60[0] = 0.0099999998f, the vcmpgtfp threshold the two
     // MakePartPhysical orthonormal tripwires compare the squared deviation against).
     static const f32 KF_ORTHONORMAL_EPSILON = 0.0099999998f;
-
-    // [DIAG] NOT IN THE X360 BINARY. The [part-rest] witness' latch -- the same BRN_DEFORM_TRACE
-    // env var BrnDeformableObject_Detach.cpp / BrnPhysicalBodyPart.cpp already gate their detach
-    // probes on, read as a sampling PERIOD in frames. DELETE-WHEN the detached-part collision
-    // question is closed and banked.
 
     // ------------------------------------------------------------------------------------------
     // MakePartPhysical (X360 "MakePar") @ 0x82626E30
@@ -360,16 +351,6 @@ namespace Deformation
         const f32 KF_TRIANGLE_CACHE_PADDING = 0.1f;
         // `addi r10, r10, 0x49` -- the body part's cache-slot base (the wheel's is 123).
         const u32 KU_PART_TRIANGLE_CACHE_SLOT_BASE = 0x49u;   // 73
-
-        // -----------------------------------------------------------------------------------------
-        // [part-rest] NOT IN THE X360 BINARY -- a host-side witness, opt-in on the existing
-        // BRN_DEFORM_TRACE latch (value = a sampling PERIOD in frames). It walks the pool's whole
-        // CAPACITY, not the console's live-count bound, and prints every used slot REGARDLESS of the
-        // scene/joined filter below, so a run made before AddToScene existed and a run made after it
-        // are directly comparable. Prints world Y and vertical velocity: a part that is colliding
-        // with the road settles to a constant Y with vy -> 0; a part that is passing through it
-        // shows Y falling without bound. DELETE-WHEN the detached-part collision question is banked.
-        // -----------------------------------------------------------------------------------------
 
         const s32 liNumDetachedParts = static_cast<s32>(mPartPool.GetNumDetachedParts());
         for ( s32 liPart = 0; liPart < liNumDetachedParts; ++liPart )

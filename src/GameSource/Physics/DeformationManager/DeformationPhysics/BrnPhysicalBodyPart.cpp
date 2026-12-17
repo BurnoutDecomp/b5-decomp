@@ -175,7 +175,7 @@ namespace Deformation
     // disk because it is a runtime VMX splat, and its block is at 0x82C5DBA8..0x82C5DBDC --
     //   lfs f0, flt_82004744 ; three stfs into -16(r1) ; stw 0 into the w lane ; lvx ; stvx 0x82FB95B0
     // with flt_82004744 = 0.2f. ⭐ CALIBRATION: flt_8200473C (= 0.4, kfJointForceMultiplier) and
-    // flt_82004740 (= 0.30000001, KF_ROTATION_PROPORTION_GATE) sit in the SAME rodata run and both
+    // flt_82004740 (= 0.30000001, KVF_MIN_ROTATION_FOR_DETACHMENT) sit in the SAME rodata run and both
     // match values this tree already carries; the very next initialiser block in the image
     // (0x82C5DBE0) materialises flt_820047C8 = 0.05, which FatBoxInertia.cpp already carries
     // byte-verified as KF_FivePct. Three independent controls on one reader.
@@ -259,7 +259,7 @@ namespace Deformation
         //     0x82C5DDA0  lfs f0, flt_8200473C (0.4f) -> vspltw -> stvx 0x82FB96F0   <- FORCE
         //     0x82C5DD78  lfs f0, flt_820945DC (1.5f) -> vspltw -> stvx 0x82FB95D0   <- PENETRATION
         // CALIBRATION CONTROL, same method, on a value this file ALREADY had:
-        //     0x82C5DDC8  lfs f0, flt_82004740 (0.30000001) -> stvx 0x82FB9E00 == KF_ROTATION_PROPORTION_GATE.
+        //     0x82C5DDC8  lfs f0, flt_82004740 (0.30000001) -> stvx 0x82FB9E00 == KVF_MIN_ROTATION_FOR_DETACHMENT.
         // WHICH-IS-WHICH is proven at the two USE sites, not assumed: the force arm materialises
         // 0x82FB96F0 at 0x8260C3D8-E4 (right after the vmsum3fp128 of the assembled joint force at
         // 0x8260C3D4), and the penetration arm materialises 0x82FB95D0 at 0x8260C438-48 (right beside
@@ -292,12 +292,10 @@ namespace Deformation
         const f32 KF_JOINT_ANCHOR_VELOCITY_CLAMP  = 0.5f;          // vcfsx(vspltisw 1, 1) @0x8260B358
         const f32 KF_JOINT_LIMIT_STRESS_SCALE     = 2.0f;          // vcfsx(vspltisw 2, 0) @0x8260B4F4
         const f32 KF_JOINT_RELAX                  = 0.97500002f;   // recovered (v58[0]) -- flt_82057F5C
-        const f32 KF_ROTATION_PROPORTION_GATE     = 0.300000012f;   // unk_82FB9E00 @82C5DDC8 <- flt_82004740
-
-        // The active-joint default-direction "always detaches when bent past -0.9" early gate the
-        // TestJointForBreaking asm checks: GetActiveJointSpec()+52 (mfJointDetachThreshold reinterpreted
-        // by the asm at +52 in the streamed record) <= -0.89999998 -> skip the break test.
-        const f32 KF_JOINT_DETACH_DISABLED_THRESHOLD = -0.89999998f;   // recovered (the -0.9 compare)
+        // DWARF BrnPhysicalBodyPart.cpp:921 `const VecFloat KVF_MIN_ROTATION_FOR_DETACHMENT`: a file-scope VecFloat
+        // whose dynamic initialiser (0x82C5DDC8, lfs flt_82004740 -> vspltw -> stvx) fills 0x82FB9E00; TestJointForBreaking
+        // lvx128s it (0x8260C19C) and compares with vcmpgtfp128 (0x8260C1A8).
+        const VecFloat KVF_MIN_ROTATION_FOR_DETACHMENT(0.300000012f);
 
         // The active-joint-spec word the asm reaches at +0x14 / +0x20 inside the streamed joint record
         // (the rotation-axis lane source for the joint force vector). Reached through the
@@ -1653,34 +1651,24 @@ namespace Deformation
     // ⇒ the arm's old magnitude (`mWorldPenetrationPlusCollisionMagnitude.GetPlus()`, the +432 w lane)
     // is retired: that scalar's VECTOR half turns out to be the gate's input, not the magnitude.
     // =========================================================================================
+    // DWARF BrnIKBodyPartSpec.h:119 `bool IsBreakable() const`, header-inline in the original (ARTIST has no
+    // function of the name; its inlined copy is the branchless bool of TestJointForBreaking 0x8260C160..0x8260C17C:
+    // lfs spec+0x34 (GetMaxStress), `lfs f0, 0x8200D5A4` == -0.89999998f, fcmpu, li 1 / mr 0). The header
+    // (BrnDeformationJointSpec.h:119) only declares it, so the body is supplied here until the header can carry it.
+    inline bool DeformationJointSpec::IsBreakable() const { return GetMaxStress() > -0.89999998f; }
+
     bool PhysicalBodyPart::TestJointForBreaking(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
                                                 BrnPhysics::PhysicsModuleIO::OutputBuffer* lpOutput)
     {
         // (1) tripwire: IKBodyPart::GetActiveJointSpec() below carries ARTIST's one assert (BrnIKBodyPart.h:566).
-        const DeformationJointSpec* lpActiveJoint = mpIKPart->GetActiveJointSpec();
-
-        // (2) early "never breaks": detach threshold (asm reads spec+52 == mfJointDetachThreshold)
-        // <= -0.9 -> return false. The asm dereferences spec+52 UNCONDITIONALLY (no null guard), so the
-        // 'lpActiveJoint &&' guard is removed to match.
-        if ( lpActiveJoint->GetMaxStress() <= KF_JOINT_DETACH_DISABLED_THRESHOLD )
-        {
-            return false;   // LABEL_20: _restvmx_121(0)
-        }
-
-        // (3) early "no break" gates.
+        // (2) early "never breaks": detach threshold (asm reads spec+52 == GetMaxStress) <= -0.9 -> return false.
+        // The asm dereferences spec+52 UNCONDITIONALLY (no null guard).
+        // (3) early "no break" gates, one condition chain: every test branches to the same return-false
+        // (0x8260C184, 0x8260C1B8, 0x8260C1CC, 0x8260C1F4 all -> 0x8260C52C).
         //   a. rotation proportion < gate (STRICT). The asm is vcmpgtfp128(gate, proportion) -> the
         //      early-out fires when gate > proportion, i.e. proportion < gate.
-        const VecFloat lJointRotationProportion = GetJointRotationProportion();
-        if ( lJointRotationProportion.mV.x < KF_ROTATION_PROPORTION_GATE )   // vcmpgtfp gate,proportion
-        {
-            return false;
-        }
         //   b. part-type word == 3 (the *(*(mpIKPart->GetSpec())+476) == 3 test). GetPartType() reads
         //      the same word.
-        if ( mpIKPart->GetPartType() == 3 )
-        {
-            return false;
-        }
         //   c. sensor-force detachment gate.
         // ⭐⭐ FLAG RETIRED 2026-09-07 (part-rest wave). The banner here said "the bool arg (false) is
         // a GUESS -- the X360 Hex-Rays dropped the arg list". The PSEUDOCODE dropped it; the ASSEMBLY
@@ -1702,10 +1690,13 @@ namespace Deformation
         // ⚠️ OBSERVATIONALLY INERT ON EVERY MEASUREMENT THIS TREE HAS: a player car's parts carry
         // owner 6, so the expression is `false`, exactly what the guess supplied. It differs only for
         // TRAFFIC body parts, where the hardcoded false was wrong.
-        if ( !mpIKPart->CheckSensorForcesForJointDetachment(
-                 mRigidBodyId.GetOwner() == BurnoutBodyPartID::KU_OWNER_TRAFFIC_BODY_PART) )
+        if ( !mpIKPart->GetActiveJointSpec()->IsBreakable()
+             || GetJointRotationProportion() < KVF_MIN_ROTATION_FOR_DETACHMENT   // vcmpgtfp128 gate,proportion
+             || mpIKPart->GetPartType() == 3
+             || !mpIKPart->CheckSensorForcesForJointDetachment(
+                    mRigidBodyId.GetOwner() == BurnoutBodyPartID::KU_OWNER_TRAFFIC_BODY_PART) )
         {
-            return false;
+            return false;   // LABEL_20: _restvmx_121(0)
         }
 
         // ARTIST8260C1F8..8260C290 seeds detachment from the owning vehicle's
@@ -1714,21 +1705,17 @@ namespace Deformation
         const ExternalPhysicsBody& lrVehicleBody = mpDeformableObject->GetVehicleBody();
         const Matrix44Affine lVehicleTransform = lrVehicleBody.GetTransform();
         const Vector3 lPartPosition = mRwBody.GetTransform().wAxis;
-        const Vector3 lVehicleAngularVelocity = lrVehicleBody.GetAngularVelocity();
+        const Vector3 lAngularVelocity = lrVehicleBody.GetAngularVelocity();
         // ARTIST 8260C22C..290: part offset and angular cross product,
         // with the original VMX fused negative multiply/subtract.
         const Vector3 lVehicleLinearVelocity = lrVehicleBody.GetLinearVelocity();
-        const __vector4 vPartPos = lPartPosition.mV;
-        const __vector4 vVehiclePos = lVehicleTransform.wAxis.mV;
-        const __vector4 vAngular = lVehicleAngularVelocity.mV;
-        const __vector4 vLinear = lVehicleLinearVelocity.mV;
-        const __vector4 vOffset = __vsubfp(vPartPos, vVehiclePos);
-        const __vector4 vAngularPermuted = __vpermwi(vAngular, 0x63);
-        const __vector4 vOffsetPermuted = __vpermwi(vOffset, 0x63);
-        const __vector4 vCrossPart = __vmulfp(vAngular, vOffsetPermuted);
-        const __vector4 vCross = __vpermwi(__vnmsubfp(vAngularPermuted, vOffset, vCrossPart), 0x63);
-        const __vector4 vDetach = __vaddfp(vCross, vLinear);
-        const Vector3 lDetachVelocity(vDetach);
+        // (lPartPosition - lVehicleTransform.wAxis) is the lever; omega x lever through the two vpermwi 0x63 rotations.
+        const Vector3 lPointVelocity(__vaddfp(
+            __vpermwi(__vnmsubfp(__vpermwi(lAngularVelocity.mV, 0x63),
+                                 __vsubfp(lPartPosition.mV, lVehicleTransform.wAxis.mV),
+                                 __vmulfp(lAngularVelocity.mV,
+                                          __vpermwi(__vsubfp(lPartPosition.mV, lVehicleTransform.wAxis.mV), 0x63))), 0x63),
+            lVehicleLinearVelocity.mV));
 
         // These tripwires precede both stress tests at8260C294..8260C304.
         CGS_ASSERT_AT(mbJoinedToVehicle, "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 949);
@@ -1740,63 +1727,43 @@ namespace Deformation
         // force-along-axis magnitude and the accumulated penetration magnitude (+400 w lane,
         // mLocalInitialJointPositionPlusLimitStress packing, reached as the joint penetration) are each
         // scaled by their multiplier and compared against GetMaxStress().
-        const f32 lfMaxStress = lpActiveJoint->GetMaxStress();
-
-        bool lbBreak = false;   // v34
+        bool lbBreakJoint = false;   // v34 (DWARF lbBreakJoint, :956)
 
         // (4a) joint force along axis -- FAITHFUL as of 2026-08-27; see the banner for the decode.
+        // ARTIST 0x8260C308..0x8260C360: the part's rw-body basis applied to the joint's rotation axis
+        // (spec+0x10; DWARF lWorldRotationAxis = TransformVector(GetTransform(), GetRotationAxis())),
+        // GetActiveJointSpec() called out of line each time (0x8260C2E0, 0x8260C318, 0x8260C3D0, 0x8260C434).
+        const Vector3 lWorldRotationAxis = rw::math::vpu::TransformVector(
+            mpIKPart->GetActiveJointSpec()->GetRotationAxis(), mRwBody.GetTransform());
+        const Vector3 lWorldPenetration = mWorldPenetrationPlusCollisionMagnitude.GetVector3();   // this+0x1B0 (0x8260C338)
+        // 0x8260C364..0x8260C388: |axis * dot(axis, penetration)| against the IsZero tolerance (0x8208F620).
+        if ( !rw::math::vpu::IsZero(lWorldRotationAxis * rw::math::vpu::Dot(lWorldRotationAxis, lWorldPenetration)) )
         {
-            // The joint's rotation axis, rotated out of the part's own frame by its rw-body basis
-            // (0x8260C354..0x8260C360: xAxis*s.x + yAxis*s.y + zAxis*s.z, each lane splatted from
-            // the spec's mJointAxis at spec+0x10).
-            const Vector3 lLocalAxis = lpActiveJoint->GetRotationAxis();
-            const Matrix44Affine lPartTransform = mRwBody.GetTransform();
-            const __vector4 vAxis = lLocalAxis.mV;
-            const __vector4 vRowX = lPartTransform.xAxis.mV;
-            const __vector4 vRowY = lPartTransform.yAxis.mV;
-            const __vector4 vRowZ = lPartTransform.zAxis.mV;
-            __vector4 vWorldAxis = __vmulfp(vRowX, __vspltw(vAxis, 0));
-            vWorldAxis = __vmaddfp(vRowY, __vspltw(vAxis, 1), vWorldAxis);
-            vWorldAxis = __vmaddfp(vRowZ, __vspltw(vAxis, 2), vWorldAxis);
-            const Vector3 lWorldPenetration = mWorldPenetrationPlusCollisionMagnitude.GetVector3();
-            const __vector4 vPenetration = lWorldPenetration.mV;
-            const __vector4 vOnes = __vspltisw(-1);
-            const __vector4 vSign = __vslw(vOnes, vOnes);
-            const __vector4 vDot = __vmsum3fp(vWorldAxis, vPenetration);
-            __vector4 vProjected = __vandc(__vmulfp(vWorldAxis, vDot), vSign);
-            vProjected = __vrlimi(vProjected, vProjected, 1, 1);
-            unsigned int luAxisCR = 0;
-            __vcmpgtfpR(vProjected, XMVectorReplicate(KF_INERTIA_DEGENERATE_EPSILON), &luAxisCR);
-            const bool lbAxisEngaged = XMComparisonAnyTrue(luAxisCR);
-            if (lbAxisEngaged)
+            // 0x8260C3D4..0x8260C47C: |dot(v124, axis)| * K(0x82FB96F0) > VecFloat(GetMaxStress()).
+            if ( rw::math::vpu::Abs(rw::math::vpu::Dot(lPointVelocity, lWorldRotationAxis)) * kfJointForceMultiplier
+                 > mpIKPart->GetActiveJointSpec()->GetMaxStress() )
             {
-                const __vector4 vForce = __vmsum3fp(vDetach, vWorldAxis);
-                const __vector4 vScaledForce = __vmulfp(__vandc(vForce, vSign), kfJointForceMultiplier.mV);
-                unsigned int luForceCR = 0;
-                __vcmpgtfpR(vScaledForce, XMVectorReplicate(lfMaxStress), &luForceCR);
-                if (XMComparisonAllTrue(luForceCR))
-                    lbBreak = true;
+                lbBreakJoint = true;
             }
         }
 
         // (4b) joint penetration. The asm reads the joint penetration scalar (this+400 w lane) and
         // scales by kfJointPenetrationMultiplier.
+        // ARTIST 0x8260C430..0x8260C490: GetActiveJointSpec() out of line, GetMaxStress, then
+        // (this+0x190 .w) * K(0x82FB95D0) > VecFloat(maxStress).
+        if ( mLocalInitialJointPositionPlusLimitStress.GetPlus() * kfJointPenetrationMultiplier
+             > mpIKPart->GetActiveJointSpec()->GetMaxStress() )
         {
-            const f32 lfPenetration = mLocalInitialJointPositionPlusLimitStress.GetPlus();   // +400 w
-            const f32 lfScaledPenetration = lfPenetration * kfJointPenetrationMultiplier.GetFloat();
-            if ( lfScaledPenetration > lfMaxStress )
-            {
-                lbBreak = true;   // v34 = 1
-            }
+            lbBreakJoint = true;   // v34 = 1
         }
 
-        if ( !lbBreak )
+        if ( !lbBreakJoint )
         {
             return false;   // LABEL_20: _restvmx_121(0)
         }
 
         //8260C4A0..8260C4B4 passes v124/v121, not the part's cached velocities.
-        AddToSim(lpSimInput, lVehicleTransform, lDetachVelocity, lVehicleAngularVelocity);
+        AddToSim(lpSimInput, lVehicleTransform, lPointVelocity, lAngularVelocity);
 
         // *(this+484) = 0 (no longer joined).
         mbJoinedToVehicle = false;
