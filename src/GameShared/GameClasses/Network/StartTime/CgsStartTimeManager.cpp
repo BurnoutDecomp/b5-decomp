@@ -175,32 +175,30 @@ void StartTimeManager::Update(const CgsSystem::TimerStatus* lpTimerStatus)
         s32 liPlayerIndex;
         for (liPlayerIndex = 0; liPlayerIndex < KI_MAX_MESSAGE_DATA; ++liPlayerIndex)
         {
-            MessageData& lMessageData = maMsgData[liPlayerIndex];
-            if (lMessageData.mPlayerID != -1 && lMessageData.mPlayerID == lHostID)
+            if (maMsgData[liPlayerIndex].mPlayerID != -1 && maMsgData[liPlayerIndex].mPlayerID == lHostID)
             {
-                lMessageData.mReadyMessageSend.PrepareForSend(mpTimeManager->GetU16FrameCount());
+                maMsgData[liPlayerIndex].mReadyMessageSend.PrepareForSend(mpTimeManager->GetU16FrameCount());
                 break;
             }
         }
 
-        // ARTIST 0x8289877C..0x82898824 (DWARF :338, liIndex): no slot holds the host, so the slot ids are
-        // listed on the network log channel (the print mode is set to hex-once before each id).
+        // ARTIST 0x8289877C..0x82898824 (DWARF :338, liIndex): no slot holds the host, so the ids are logged hex-once. The CONSOLE'S OWN
+        // over-read: each line prints maMsgData[liPlayerIndex] with liPlayerIndex == 7, one past the array: ARTIST 0x82898794..0x8289879C r23 = this + (r30 << 8) once, 0x82898800 lwz r4,0xf8(r23) = this+0x7F8 (PS3 0xC1ED34 the same, v15 not v20); 0x90 past this 0x768-byte object, inside NetworkManager::mTimeManager; failure-print path only.
         if (liPlayerIndex >= KI_MAX_MESSAGE_DATA)
         {
             ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "ERROR: Couldn't find Host. Player IDs are:\n";
             for (s32 liIndex = 0; liIndex < KI_MAX_MESSAGE_DATA; ++liIndex)
             {
                 ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "maMsgData[" << liIndex << "].mPlayerID = 0x"
-                    << CgsDev::E_PRINTMODE_HEXONCE << maMsgData[liIndex].mPlayerID << "\n";
+                    << CgsDev::E_PRINTMODE_HEXONCE << maMsgData[liPlayerIndex].mPlayerID << "\n";
             }
-        }
 
-        // ARTIST 0x82898828: the streamed message carries the host id and the address of maMsgData in hex
-        // (E_PRINTMODE_HEXONCE then the u32 value; maMsgData is the object's first member).
-        CGS_ASSERT_STREAM_AT(liPlayerIndex < KI_MAX_MESSAGE_DATA,
-                             "lHostID=" << lHostID << " maMsgData=0x" << CgsDev::E_PRINTMODE_HEXONCE
-                                        << reinterpret_cast<u32>(maMsgData),
-                             CGS_ARTIST_FILE, 370);
+            // ARTIST 0x82898828: the streamed message carries the host id and the address of maMsgData (the object's first member):
+            // E_PRINTMODE_HEX (li r11,1 @0x828988B0), the u32 value, then E_PRINTMODE_HEXONCE (stw r27=2 @0x828988C8); PS3 the same.
+            CGS_FAIL_STREAM_AT("lHostID=" << lHostID << " maMsgData=0x" << CgsDev::E_PRINTMODE_HEX
+                                          << reinterpret_cast<u32>(maMsgData) << CgsDev::E_PRINTMODE_HEXONCE,
+                               CGS_ARTIST_FILE, 370);
+        }
 
         SetStatus(lpTimerStatus->GetTime(), E_CLIENT_WAIT_START_TIME_ARRIVE);
         break;

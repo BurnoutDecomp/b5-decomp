@@ -165,21 +165,20 @@ namespace CgsNetwork
             return;
         }
 
-        SyncTimeMessage* lpMessage = 0;
+        SyncTimeMessage* lpMessage;
         if (mpSyncTimeMessageManager->GetNextRecievedMessage(&lpMessage))
         {
-            CGS_ASSERT_AT(lpMessage != 0, "lpMessage", CGS_ARTIST_FILE, 161);
-
-            NetworkPlayerID lMessageClietPlayerID = KI_INVALID_PLAYER_ID;
-            NetworkPlayerID lMessageHostPlayerID  = KI_INVALID_PLAYER_ID;
+            NetworkPlayerID lMessageClietPlayerID;
+            NetworkPlayerID lMessageHostPlayerID;
             CgsSystem::Time lMessageClientTime;
             CgsSystem::Time lMessageHostTime;
 
-            bool lbRetrieved = lpMessage->Retrieve(&lMessageClietPlayerID,
-                                                   &lMessageClientTime,
-                                                   &lMessageHostPlayerID,
-                                                   &lMessageHostTime);
-            CGS_ASSERT_AT(lbRetrieved,
+            CGS_ASSERT_AT(lpMessage != 0, "lpMessage", CGS_ARTIST_FILE, 161);
+
+            CGS_ASSERT_AT(lpMessage->Retrieve(&lMessageClietPlayerID,
+                                              &lMessageClientTime,
+                                              &lMessageHostPlayerID,
+                                              &lMessageHostTime),
                        "lpMessage->Retrieve( &lMessageClietPlayerID, &lMessageClientTime, "
                        "&lMessageHostPlayerID, &lMessageHostTime )", CGS_ARTIST_FILE, 162);
 
@@ -188,15 +187,13 @@ namespace CgsNetwork
             {
                 // Round-trip delay = (now) - (the time we originally stamped on the request).
                 // ARTIST 0x828924F8..0x828925C8 streams the times and ids that name the failing round trip.
-                CGS_ASSERT_STREAM_AT(*lpGlobalTime >= lMessageClientTime,
+                CGS_ASSERT_STREAM_AT((*lpGlobalTime - lMessageClientTime) >= CgsSystem::Time(0.0f),
                     "Current Time is " << lpGlobalTime->GetFloatVal()
                     << " and message was sent at time " << lMessageClientTime.GetFloatVal()
                     << " client is " << lMessageClietPlayerID << " host is " << mHostPlayerID,
                     CGS_ARTIST_FILE, 169);
 
-                CgsSystem::Time lDelay = *lpGlobalTime - lMessageClientTime;
-
-                mafDelays[mu8DelayHead] = lDelay.GetFloatVal();
+                mafDelays[mu8DelayHead] = (*lpGlobalTime - lMessageClientTime).GetFloatVal();
                 mu8DelayHead = static_cast<u8>((mu8DelayHead + 1) % KI_NUM_DELAYS_STORE);
                 if (mu8NumTimePacketsStored < KI_NUM_DELAYS_STORE)
                 {
@@ -205,22 +202,19 @@ namespace CgsNetwork
                 ++miNumTimePackets;
 
                 // One-way delay estimate = half the averaged round trip.
-                f32 lfDelaySum = 0.0f;
+                f32 lfAverageDelay = 0.0f;
                 for (u8 lu8Index = 0; lu8Index < mu8NumTimePacketsStored; ++lu8Index)
                 {
                     CGS_ASSERT_AT(mafDelays[lu8Index] >= 0.0f, "mafDelays[lu8Index] >= 0.0f", CGS_ARTIST_FILE, 182);
-                    lfDelaySum += mafDelays[lu8Index];
+                    lfAverageDelay += mafDelays[lu8Index];
                 }
-                f32 lfAverageDelay = (lfDelaySum / static_cast<f32>(mu8NumTimePacketsStored)) * 0.5f;
-                CgsSystem::Time lAverageDelay(lfAverageDelay);
+                lfAverageDelay = (lfAverageDelay / static_cast<f32>(mu8NumTimePacketsStored)) * 0.5f;
 
                 // Time difference = incoming network time - (host stamp + one-way delay).
                 // asm 0x828926F4: operator-(this=lpNetworkTime, rhs=lEstimatedHostNow), read
                 // BEFORE the SetFloatVal publish below overwrites *lpNetworkTime.
-                CgsSystem::Time lEstimatedHostNow = lMessageHostTime + lAverageDelay;
-                CgsSystem::Time lTimeDiff         = *lpNetworkTime - lEstimatedHostNow;
-
-                mafTimeDifference[mu8TimeDifferenceHead] = lTimeDiff.GetFloatVal();
+                mafTimeDifference[mu8TimeDifferenceHead] =
+                    (*lpNetworkTime - (lMessageHostTime + CgsSystem::Time(lfAverageDelay))).GetFloatVal();
                 mu8TimeDifferenceHead = static_cast<u8>((mu8TimeDifferenceHead + 1) % KI_NUM_TIME_DIFFS_STORE);
                 if (mu8NumTimeDifferenceStored < KI_NUM_TIME_DIFFS_STORE)
                 {
@@ -237,8 +231,7 @@ namespace CgsNetwork
             }
 
             // Exactly one sync-time message is expected to be pending per frame.
-            SyncTimeMessage* lpExtraMessage = 0;
-            CGS_ASSERT_AT(!mpSyncTimeMessageManager->GetNextRecievedMessage(&lpExtraMessage),
+            CGS_ASSERT_AT(!mpSyncTimeMessageManager->GetNextRecievedMessage(&lpMessage),
                        "!mpSyncTimeMessageManager->GetNextRecievedMessage( &lpMessage )", CGS_ARTIST_FILE, 235);
         }
 

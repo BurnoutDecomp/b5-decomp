@@ -625,8 +625,8 @@ namespace CgsNetwork
     {
         if (leComponent == E_COMPONENTS_COUNT)
         {
-            const s32 liError = GetLastError(E_COMPONENTS_COUNT);
-            ClearLastError(E_COMPONENTS_COUNT);
+            const s32 liError = GetLastError(leComponent);
+            ClearLastError(leComponent);
             return liError;
         }
         CGS_ASSERT_AT(GetComponent(leComponent), "GetComponent( leComponent )", CGS_ARTIST_FILE, 1120);
