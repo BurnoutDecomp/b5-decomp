@@ -1529,18 +1529,18 @@ namespace BrnGui
     {
 
         const CgsModule::Event* lpEvent;
-        s32 liSize;
+        s32 liEventSize;
 
-        for (s32 liEventType = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventType = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             // The X360 re-reads meCurrentState at the top of every iteration and stops
             // dispatching once the state has been invalidated (OnLeave ran).
             if (meCurrentState == E_RESULTS_STATE_INVALID)
                 break;
 
-            switch (liEventType)
+            switch (liEventId)
             {
             case KI_EVENT_GUI_CACHE:
                 // Latched ONCE: the X360 guards the whole arm on `if (!mpGuiCache)`.
@@ -1562,6 +1562,34 @@ namespace BrnGui
                     mResults = mpGuiCache->GetOfflinePostEventData();
 
                     SelectSubstates();
+
+                    // The console's debug dump of the result record, one globally-filtered stream per field (ARTIST
+                    // 0x824DBC28.., each re-tests gxMessageFilterFlags; strings read from the image).
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "OFFLINE INSTANT RESULTS RECEIVED FOR GAME MODE = "
+                                                   << mResults.meFinishedGameModeType << "\n";
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Results.Beaten Rival = " << mResults.mBeatenRival << "\n";
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Results.Player Finish Position = "
+                                                   << static_cast<s32>(mResults.miPlayerFinishPosition) << "\n";
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Results.Cars To Unlock Count = "
+                                                   << mResults.maCarsToUnlockFromSpecialEvent.GetLength() << "\n";
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Results.Rank Up (Old -> New) = " << mResults.mbHasRankedUp
+                                                   << " ( old = " << mResults.miPlayerOldRank
+                                                   << ", new = " << mResults.miPlayerNewRank << ")\n";
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Results.Cars Revealed = " << mResults.miCarsRevealed << "\n";
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Results.Events Unlocked = " << mResults.miEventsUnlocked << "\n";
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Results.Completed Last Rank = "
+                                                   << mResults.mbCompletedLastRank << "\n";
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Results.Unlocked Free Car = "
+                                                   << mResults.mbHasUnlockedFreeCar << "\n";
                 }
                 break;
 
@@ -1599,12 +1627,16 @@ namespace BrnGui
                     "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 901);
                 CGS_ASSERT_AT(meNewRivalsPresentationStage == E_NEW_RIVALS_PRESENTATION_WAITING,
                     "E_NEW_RIVALS_PRESENTATION_WAITING == meNewRivalsPresentationStage", CGS_ARTIST_FILE, 902);
+                if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                    *CgsDev::Log::gpDebugPrint << "\n\n\n**********Told to start looking at new rivals\n\n\n";
                 meNewRivalsPresentationStage = E_NEW_RIVALS_PRESENTATION_INTRO_SET_UP;
                 break;
 
             case 300: // The next rival's full-width CgsID.
                 CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS,
                     "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 913);
+                if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                    *CgsDev::Log::gpDebugPrint << "\n\n\n**********Told to look at new rival\n\n\n";
                 mPendingRivalId = *reinterpret_cast<const CgsID*>(lpEvent);
                 mNewRivalsIcon.SetState(meNewRivalsPresentationStage == E_NEW_RIVALS_PRESENTATION_INTRO
                     ? 1u : 3u);
@@ -1615,6 +1647,8 @@ namespace BrnGui
                     "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 938);
                 if (meNewRivalsPresentationStage != E_NEW_RIVALS_PRESENTATION_SHOWING_RIVAL)
                     meNewRivalsPresentationStage = E_NEW_RIVALS_PRESENTATION_OUTRO_ENDING;
+                if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                    *CgsDev::Log::gpDebugPrint << "\n\n\n**********Told to end rival unlocking sequence\n\n\n";
                 mNewRivalsIcon.SetState(3u);
                 break;
 
@@ -1627,12 +1661,13 @@ namespace BrnGui
 
             case KI_EVENT_PROGRESSION_PROFILE:
             {
-                BrnProgression::Profile* lpProfile =
-                    *reinterpret_cast<BrnProgression::Profile* const*>(lpEvent);
-                CGS_ASSERT_AT(lpProfile, "lpProfileEvent->mpProgressionProfile", CGS_ARTIST_FILE, 957);   // cpp:957
-                mLicense.SetProfilePointer(lpProfile);
-                CGS_ASSERT_AT(lpProfile, "NULL != lpProfile", CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 280);   // BrnPhotoBoothComponent.h:280
-                mPhotoBoothComponent.SetProfilePointer(lpProfile);
+                // DWARF local lpProfileEvent; ARTIST re-reads its pointer for each use (0x824DC0D8..0x824DC120).
+                const GuiEventProgressionProfileData* lpProfileEvent =
+                    reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent);
+                CGS_ASSERT_AT(lpProfileEvent->mpProfile, "lpProfileEvent->mpProgressionProfile", CGS_ARTIST_FILE, 957);   // cpp:957
+                mLicense.SetProfilePointer(lpProfileEvent->mpProfile);
+                CGS_ASSERT_AT(lpProfileEvent->mpProfile, "NULL != lpProfile", CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 280);   // BrnPhotoBoothComponent.h:280
+                mPhotoBoothComponent.SetProfilePointer(lpProfileEvent->mpProfile);
                 break;
             }
 
@@ -2109,7 +2144,7 @@ namespace BrnGui
             const bool lbFound = IsXSCarInUnlockedArray(
                 miCurrentCarUnlockIndex, &miCurrentCarUnlockIndex, &mCarUnlockId);
             CGS_ASSERT_AT(lbFound, "IsXSCarInUnlockedArray( miCurrentCarUnlockIndex, &miCurrentCarUnlockIndex, &mCarUnlockId )", CGS_ARTIST_FILE, 2327);
-            CGS_ASSERT_AT(mCarUnlockId != 0, "Couldn't find an XS (pattern livery) car in the unlocked car list!", CGS_ARTIST_FILE, 2330);
+            CGS_ASSERT_AT(mCarUnlockId != 0, "Couldn't find an XS (pattern livery) car in the unlocked car list!\n", CGS_ARTIST_FILE, 2330);   // ARTIST 0x824C4DF4: the literal @0x82069340 ends in LF
             mUnlockedXSCarComponent.SetCarInfo(mCarUnlockId, E_GUI_RESOURCEID_APT_COMPONENT_LARGE_XS_CAR_ICON);
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2341);
             const BrnResource::VehicleList* lpVehicles = mpGuiCache->GetWorldDataController()->GetVehicleList();
@@ -2120,17 +2155,17 @@ namespace BrnGui
             GuiEventAudioGenericSequence lAudio;
             lAudio.mStreamName = lpVehicle->mRivalUnlockName;
             mpStateInterface->OutputGuiEvent(lAudio);
-            if (mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_LIVERY_WIN))
-            {
-                GuiEventPostEventFreeCarSequenceStart lSequence;
-                lSequence.mVoiceOver = lpVehicle->GetWonCarVoiceOverKey().GetHashKey();
-                mpStateInterface->OutputGuiEvent(lSequence);
-            }
-            else
+            if (!mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_LIVERY_WIN))
             {
                 GuiEventRequestTraining lTraining;
                 lTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_LIVERY_WIN;
                 mpStateInterface->OutputGuiEvent(lTraining);
+            }
+            else
+            {
+                GuiEventPostEventFreeCarSequenceStart lSequence;
+                lSequence.mVoiceOver = lpVehicle->GetWonCarVoiceOverKey().GetHashKey();
+                mpStateInterface->OutputGuiEvent(lSequence);
             }
             meSubStateState = E_SUBSTATE_RUNNING;
             break;
@@ -2552,15 +2587,15 @@ namespace BrnGui
             mResultsIcon.SetState("Invisible");
             mPendingRivalId = mResults.mNewlyUnlockedRivalID;
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2910);
-            const BrnResource::VehicleList* vehicles = mpGuiCache->GetWorldDataController()->GetVehicleList();
-            CGS_ASSERT_AT(vehicles != 0, "lpVehicleList", CGS_ARTIST_FILE, 2912);
-            const s32 index = vehicles->GetVehicleIndex(mPendingRivalId);
-            const BrnResource::VehicleListEntry* entry = index < 0 ? 0 : vehicles->GetVehicleData(index);
-            CGS_ASSERT_AT(entry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2914);
-            GuiEventPostEventNewRivalSequenceStart sequence;
-            sequence.mRivalUnlockName = entry->mRivalUnlockName;
-            sequence.mVoiceOver = entry->GetRivalReleasedVoiceOverKey().GetHashKey();
-            mpStateInterface->OutputGuiEvent(sequence);
+            const BrnResource::VehicleList* lpVehicleList = mpGuiCache->GetWorldDataController()->GetVehicleList();   // DWARF local
+            CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList", CGS_ARTIST_FILE, 2912);
+            const s32 index = lpVehicleList->GetVehicleIndex(mPendingRivalId);
+            const BrnResource::VehicleListEntry* lpVehicleListEntry = index < 0 ? 0 : lpVehicleList->GetVehicleData(index);   // DWARF local
+            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2914);
+            GuiEventPostEventNewRivalSequenceStart lCommencingRivalUnlock;   // DWARF local
+            lCommencingRivalUnlock.mRivalUnlockName = lpVehicleListEntry->mRivalUnlockName;
+            lCommencingRivalUnlock.mVoiceOver = lpVehicleListEntry->GetRivalReleasedVoiceOverKey().GetHashKey();
+            mpStateInterface->OutputGuiEvent(lCommencingRivalUnlock);
             mUnlockedRivalCarComponent.SetCarInfo(mPendingRivalId, E_GUI_RESOURCEID_APT_COMPONENT_LARGE_RIVAL_CAR_ICON);
             meSubStateState = E_SUBSTATE_RUNNING;
             break;

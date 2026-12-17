@@ -113,54 +113,30 @@ u32 ShaderConstantsExternal::FixUp(const renderengine::ProgramBuffer* lpVertexPr
     for (u32 luConstant = 0; luConstant < muNumConstantsInstances; ++luConstant)
     {
         bool lbBound = false;
-        const char* const lpcOwnName = mppacNames[luConstant];
+        u32 luIndex = 0;
 
         if (lrTable.mu8NumUsedConstants != 0)
         {
-            u32  luIndex   = 0;
-            bool lbMatched = false;
-            while (luIndex < lrTable.mu8NumUsedConstants)
+            // ARTIST 0x827ED970..0x827ED9EC: the name is reloaded from the block each pass; the table's
+            // name accessor (CgsShaderConstants.h:578/:580, inlined) asserts luIndex < mu8NumUsedConstants
+            // before every name read (0x827ED988, 0x827ED9FC).
+            for (; luIndex < lrTable.mu8NumUsedConstants; ++luIndex)
             {
-                if (lpcOwnName != 0)
+                if (mppacNames[luConstant] == 0)
+                    continue;
+
+                if (luIndex >= lrTable.mu8NumUsedConstants)
                 {
-                    // Inline strcmp, X360 order: walk the TABLE name and stop on its terminator.
-                    const char* lpcTableName = lrTable.mapConstantNames[luIndex];
-                    const char* lpcOwn       = lpcOwnName;
-                    int liDiff;
-                    do
-                    {
-                        liDiff = static_cast<u8>(*lpcTableName) - static_cast<u8>(*lpcOwn);
-                        if (*lpcTableName == 0)
-                        {
-                            break;
-                        }
-                        ++lpcTableName;
-                        ++lpcOwn;
-                    }
-                    while (liDiff == 0);
-
-                    if (liDiff == 0)
-                    {
-                        lbMatched = true;
-                        break;
-                    }
+                    CgsDev::Assert::BeginAssert();
+                    CgsDev::Assert::FireAssert(
+                        "luIndex < mu8NumUsedConstants",
+                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
+                        0x244));
+                    CgsDev::Assert::EndAssert();
                 }
-                ++luIndex;
-            }
+                if (std::strcmp(lrTable.mapConstantNames[luIndex], mppacNames[luConstant]) != 0)
+                    continue;
 
-            // The console asserts only after the full table scan runs past its used count.
-            if (luIndex >= lrTable.mu8NumUsedConstants)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(
-                    "luIndex < mu8NumUsedConstants",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                    0x244));
-                CgsDev::Assert::EndAssert();
-            }
-
-            if (lbMatched)
-            {
                 if (luIndex >= lrTable.mu8NumUsedConstants)
                 {
                     CgsDev::Assert::BeginAssert();
@@ -190,6 +166,7 @@ u32 ShaderConstantsExternal::FixUp(const renderengine::ProgramBuffer* lpVertexPr
                     mppaConstantsInstanceData[luConstant] = luIndex;
                     luNumRegisters += luRegisterCount;
                 }
+                break;
             }
         }
 
@@ -199,7 +176,7 @@ u32 ShaderConstantsExternal::FixUp(const renderengine::ProgramBuffer* lpVertexPr
             CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
                                       CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
             lStream << "Missing shader constant from table "
-                    << lpcOwnName << "\n";
+                    << mppacNames[luConstant] << "\n";
             CgsDev::Assert::FireAssert(
                 lStream.GetBuffer(),
                 CGS_ASSERT_LOCATION(CGS_ARTIST_CGSSHADERCONSTANTS_FILE,
@@ -209,6 +186,8 @@ u32 ShaderConstantsExternal::FixUp(const renderengine::ProgramBuffer* lpVertexPr
     }
 
     // ---- pass 2: compact out the null-named instances ---------------------------------------
+    // ARTIST 0x827EDB68..0x827EDC7C tests the name twice (0x827EDB70, then again at 0x827EDC14 after the
+    // assert path's calls): the NULL-name assert is its own statement, the compaction a separate `if`.
     u32 luWrite = 0;
     for (u32 luConstant = 0; luConstant < muNumConstantsInstances; ++luConstant)
     {
@@ -223,13 +202,15 @@ u32 ShaderConstantsExternal::FixUp(const renderengine::ProgramBuffer* lpVertexPr
                 CGS_ASSERT_LOCATION(CGS_ARTIST_CGSSHADERCONSTANTS_FILE,
                 0x40C));
             CgsDev::Assert::EndAssert();
-            continue;
         }
 
-        mppacNames[luWrite]                  = mppacNames[luConstant];
-        mppaConstantsInstanceData[luWrite]   = mppaConstantsInstanceData[luConstant];
-        mpaProgramStateHandles[luWrite]      = mpaProgramStateHandles[luConstant];
-        ++luWrite;
+        if (mppacNames[luConstant] != 0)
+        {
+            mppacNames[luWrite]                  = mppacNames[luConstant];
+            mppaConstantsInstanceData[luWrite]   = mppaConstantsInstanceData[luConstant];
+            mpaProgramStateHandles[luWrite]      = mpaProgramStateHandles[luConstant];
+            ++luWrite;
+        }
     }
     muNumConstantsInstances = luWrite;
 

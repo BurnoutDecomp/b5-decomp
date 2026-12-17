@@ -525,12 +525,13 @@ void DrawRenderableMesh::InterpretOcclusionQuery(DispatchCommand* lpCommand, f32
     }
 
     // The command's technique, clamped to the last technique the mesh and its assembly share.
+    // ARTIST 0x827EE5DC reads the command's technique before the last-technique decrement.
+    s32 liTechnique = static_cast<s32>(lpWords[1]);
     const MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
     s32 liLastTechnique = lpAssembly->GetLength();
     if (lpMesh->mu8NumVertexDescriptors < liLastTechnique)
         liLastTechnique = lpMesh->mu8NumVertexDescriptors;
     --liLastTechnique;
-    s32 liTechnique = static_cast<s32>(lpWords[1]);
     if (liLastTechnique < liTechnique)
         liTechnique = liLastTechnique;
 

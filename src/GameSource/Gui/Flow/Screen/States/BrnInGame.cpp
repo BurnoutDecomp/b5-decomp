@@ -565,16 +565,14 @@ namespace BrnGui
             return false;
         }
 
-        // Walk the three flow layers (the X360 drives the GuiFlow post-increment helper
-        // @0x824B2E98 over SCREEN/HUD/OVERLAY).
-        GuiFlow leFlow = E_GUIFLOW_FIRST;
-        while (mpGuiCache->AreAllAptComponentsInitialised(leFlow))
+        // Walk the three flow layers: DWARF local leFlow stepped by the GuiFlow post-increment operator++ (ARTIST
+        // calls the out-of-line copy @0x824B2E98, 0x824B8EB4) over SCREEN/HUD/OVERLAY.
+        for (GuiFlow leFlow = E_GUIFLOW_FIRST; leFlow < E_GUIFLOW_COUNT; leFlow++)
         {
-            leFlow = static_cast<GuiFlow>(leFlow + 1);
-            if (leFlow >= E_GUIFLOW_COUNT)
-                return true;
+            if (!mpGuiCache->AreAllAptComponentsInitialised(leFlow))
+                return false;
         }
-        return false;
+        return true;
     }
 
     // @ 0x824DA610 -- shut the HUD components down (the {1,148,12,0} internal command)

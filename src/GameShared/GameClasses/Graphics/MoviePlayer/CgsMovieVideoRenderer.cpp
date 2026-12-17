@@ -196,47 +196,52 @@ namespace CgsGraphics
     {
         CGS_ASSERT_AT(lpRenderable, "lpNewVideoRenderable", CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 395);
 
-        TextureInfoType& lrTexture = maTextureInfoTypes[muTextureIndex];
+        TextureInfoType* lpTextureInfoType = &maTextureInfoTypes[muTextureIndex];
         if (lbStep)
             muTextureIndex = (muTextureIndex + 1) & (KU_NUM_TEXTURES - 1);
 
-        const u32 luWidth = lrTexture.mpTexture->GetWidth();
-        EncodeYuvOntoRgbaTexture(lpRenderable, lrTexture.mpPixelData + luWidth * liStartRow);
+        EncodeYuvOntoRgbaTexture(lpRenderable, lpTextureInfoType->mpPixelData + lpTextureInfoType->mpTexture->GetWidth() * liStartRow);
 
         CGS_ASSERT_AT(mpParentMoviePlayer->mpIm2dRenderBuffer, "mpParentMoviePlayer->mpIm2dRenderBuffer", CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 463);
-        Im2dRenderBuffer* lpBuffer = mpParentMoviePlayer->mpIm2dRenderBuffer;
         const ImRendererBase::StateLibrary& lrStateLibrary = ImRendererBase::GetStateLibrary();
-        lpBuffer->BeginRendering();
-        lpBuffer->SetState(lrStateLibrary.mpBlendState_Standard);
-        lpBuffer->SetState(lrStateLibrary.mpRasterizerState_CullNone);
+        mpParentMoviePlayer->mpIm2dRenderBuffer->BeginRendering();
+        mpParentMoviePlayer->mpIm2dRenderBuffer->SetState(lrStateLibrary.mpBlendState_Standard);
+        mpParentMoviePlayer->mpIm2dRenderBuffer->SetState(lrStateLibrary.mpRasterizerState_CullNone);
 
-        const s32 liFrame = lpRenderable->GetFrameNumber();
-        f32 lfFadeIn = 1.0f;
-        if (liFrame < mpParentMoviePlayer->miCrossfadeInFrames)
-            lfFadeIn = static_cast<f32>(liFrame) / static_cast<f32>(mpParentMoviePlayer->miCrossfadeInFrames);
-        f32 lfFadeOut = 1.0f;
-        if (-liFrame < mpParentMoviePlayer->miCrossfadeOutFrames)
-            lfFadeOut = static_cast<f32>(-liFrame) / static_cast<f32>(mpParentMoviePlayer->miCrossfadeOutFrames);
-        const f32 lfFade = lfFadeIn < lfFadeOut ? lfFadeIn : lfFadeOut;
-        const u8 luAlpha = static_cast<u8>(static_cast<s64>(255.0f * lfFade));
+        // ARTIST 0x827FB170..0x827FB1CC: the four vertices' positions and UVs are stored before the crossfade is
+        // evaluated; the colour word is stored last (0x827FB2A0..0x827FB2AC).
+        Basic2dColouredTexturedVertex lVertexList[4];
+        lVertexList[0].mv2Pos.Set(mpParentMoviePlayer->mfRectLeft, mpParentMoviePlayer->mfRectTop);
+        lVertexList[0].mv2Tex0UV.Set(0.0f, 1.0f);
+        lVertexList[1].mv2Pos.Set(mpParentMoviePlayer->mfRectLeft, mpParentMoviePlayer->mfRectBottom);
+        lVertexList[1].mv2Tex0UV.Set(0.0f, 0.0f);
+        lVertexList[2].mv2Pos.Set(mpParentMoviePlayer->mfRectRight, mpParentMoviePlayer->mfRectTop);
+        lVertexList[2].mv2Tex0UV.Set(1.0f, 1.0f);
+        lVertexList[3].mv2Pos.Set(mpParentMoviePlayer->mfRectRight, mpParentMoviePlayer->mfRectBottom);
+        lVertexList[3].mv2Tex0UV.Set(1.0f, 0.0f);
 
-        const f32 lfLeft = mpParentMoviePlayer->mfRectLeft;
-        const f32 lfTop = mpParentMoviePlayer->mfRectTop;
-        const f32 lfRight = mpParentMoviePlayer->mfRectRight;
-        const f32 lfBottom = mpParentMoviePlayer->mfRectBottom;
-        const Basic2dColouredTexturedVertex laVertices[4] = {
-            { Basic2dColouredVertex::Vector2(lfLeft, lfTop),       renderengine::RGBA8(255, 255, 255, luAlpha), Basic2dColouredVertex::Vector2(0.0f, 1.0f) },
-            { Basic2dColouredVertex::Vector2(lfLeft, lfBottom),    renderengine::RGBA8(255, 255, 255, luAlpha), Basic2dColouredVertex::Vector2(0.0f, 0.0f) },
-            { Basic2dColouredVertex::Vector2(lfRight, lfTop),      renderengine::RGBA8(255, 255, 255, luAlpha), Basic2dColouredVertex::Vector2(1.0f, 1.0f) },
-            { Basic2dColouredVertex::Vector2(lfRight, lfBottom),   renderengine::RGBA8(255, 255, 255, luAlpha), Basic2dColouredVertex::Vector2(1.0f, 0.0f) }
-        };
+        const s32 liFrameNumber = lpRenderable->GetFrameNumber();
+        f32 lfCrossfadeInAlpha = 1.0f;
+        if (liFrameNumber < mpParentMoviePlayer->miCrossfadeInFrames)
+            lfCrossfadeInAlpha = static_cast<f32>(liFrameNumber) / static_cast<f32>(mpParentMoviePlayer->miCrossfadeInFrames);
+        f32 lfCrossfadeOutAlpha = 1.0f;
+        const s32 liReverseFrameNumber = -liFrameNumber;
+        if (liReverseFrameNumber < mpParentMoviePlayer->miCrossfadeOutFrames)
+            lfCrossfadeOutAlpha = static_cast<f32>(liReverseFrameNumber) / static_cast<f32>(mpParentMoviePlayer->miCrossfadeOutFrames);
+        const f32 lfCrossfadeAlpha = rw::math::vpu::Min(lfCrossfadeInAlpha, lfCrossfadeOutAlpha);
+        // 255.0f is the float at ARTIST 0x82010C20 (0x827FB254).
+        const rw::RGBA lVertexColour(255, 255, 255, static_cast<u8>(255.0f * lfCrossfadeAlpha));
+        lVertexList[0].mv4Colour = renderengine::RGBA8(lVertexColour);
+        lVertexList[1].mv4Colour = renderengine::RGBA8(lVertexColour);
+        lVertexList[2].mv4Colour = renderengine::RGBA8(lVertexColour);
+        lVertexList[3].mv4Colour = renderengine::RGBA8(lVertexColour);
 
-        lpBuffer->SetState(lrTexture.mpTextureState);
-        lpBuffer->SetTransform(Im2dTransform::GetAspectCorrected());
-        lpBuffer->SetProgram(2);
-        lpBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
-        lpBuffer->SetProgram(0);
-        lpBuffer->EndRendering();
+        mpParentMoviePlayer->mpIm2dRenderBuffer->SetState(lpTextureInfoType->mpTextureState);
+        mpParentMoviePlayer->mpIm2dRenderBuffer->SetTransform(Im2dTransform::GetAspectCorrected());
+        mpParentMoviePlayer->mpIm2dRenderBuffer->SetProgram(2);
+        mpParentMoviePlayer->mpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
+        mpParentMoviePlayer->mpIm2dRenderBuffer->SetProgram(0);
+        mpParentMoviePlayer->mpIm2dRenderBuffer->EndRendering();
 
         if (mpReleaseFunc)
             mpReleaseFunc(lpRenderable, mpReleaseFuncContext);

@@ -1307,10 +1307,10 @@ namespace BrnGui
     // (cpp:1082, ARTIST 0x824C9C48 / 0x43A) and no entry guard: ARTIST dereferences lpVehicleData after the assert.
     void CarSelectVehicle::SetTicker(const CgsID lCarId)
     {
-        CgsID lParentCarId = lCarId;   // DWARF :1063; ARTIST copies the parameter before the lookup (0x824C9C18)
-
         // cpp:1074 -- the console's assert, RESTORED 2026-08-02 (LIST guard retired).
         CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 1074);   // cpp:1074
+
+        CgsID lParentCarId = lCarId;   // DWARF :1063; ARTIST copies the parameter after the assert, before the lookup (0x824C9C18)
 
         const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(lCarId);
         CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 1082);   // cpp:1082

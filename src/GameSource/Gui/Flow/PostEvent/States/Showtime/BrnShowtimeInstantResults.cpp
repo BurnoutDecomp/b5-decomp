@@ -67,9 +67,9 @@ namespace BrnGui
     // their X360 form (non-const as on PS3, or a const from an expression) is left open.
     int32_t   KI_NUM_CRASH_EXTENSIONS_ALLOWED   = 3;      // 0x82F26BA0
     const f32 KF_CRASH_EXTENSION                = 2.0f;   // 0x82F26BA4
-    const f32 KF_TIME_FOR_DISTANCE_DOLLARS      = 8.0f;   // 0x82F26BA8
-    const f32 KF_TIME_FOR_DISTANCE_BANKING      = 6.0f;   // 0x82F26BAC
-    const f32 KF_TIME_FOR_MULTIPLIER_BANKING    = 3.0f;   // 0x82F26BB0
+    f32       KF_TIME_FOR_DISTANCE_DOLLARS      = 8.0f;   // 0x82F26BA8
+    f32       KF_TIME_FOR_DISTANCE_BANKING      = 6.0f;   // 0x82F26BAC
+    f32       KF_TIME_FOR_MULTIPLIER_BANKING    = 3.0f;   // 0x82F26BB0
     int32_t   KI_SCORE_MULTIPLIER_BANKING_SPEED = 120;    // 0x82F26BB4
 
     namespace
@@ -583,10 +583,17 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     void ShowtimeInstantResultsState::UpdateScoreTotalling()
     {
+        s32 liScoreToBank;   // DWARF local
+
         switch (meTotallingStage)
         {
         case E_TOTALLING_SUBSTATE_SHOWING_DISTANCE_METRES:
-            if (mfTimeRemaining > KF_TIME_FOR_DISTANCE_DOLLARS)
+            if (mfTimeRemaining <= KF_TIME_FOR_DISTANCE_DOLLARS)
+            {
+                mResultsIcon.SetState("DistToDollars");
+                meTotallingStage = E_TOTALLING_SUBSTATE_SHOWING_DISTANCE_DOLLARS;
+            }
+            else
             {
                 mTotalScoreText.SetLocalisedText(
                     KAC_SHOWTIME_DISTANCE_IN_METRES,
@@ -594,45 +601,42 @@ namespace BrnGui
                     mResults.mfDistanceTravelled,
                     CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
             }
-            else
-            {
-                mResultsIcon.SetState("DistToDollars");
-                meTotallingStage = E_TOTALLING_SUBSTATE_SHOWING_DISTANCE_DOLLARS;
-            }
             break;
 
         case E_TOTALLING_SUBSTATE_SHOWING_DISTANCE_DOLLARS:
-            if (mfTimeRemaining > KF_TIME_FOR_DISTANCE_BANKING)
+            if (mfTimeRemaining <= KF_TIME_FOR_DISTANCE_BANKING)
+            {
+                meTotallingStage = E_TOTALLING_SUBSTATE_BANKING_DISTANCE;
+            }
+            else
             {
                 mTotalScoreText.SetLocalisedText(
                     miBankingDistanceDollars,
                     CgsLanguage::LanguageManager::E_FORMAT_MONEY);
             }
-            else
-            {
-                meTotallingStage = E_TOTALLING_SUBSTATE_BANKING_DISTANCE;
-            }
             break;
 
         case E_TOTALLING_SUBSTATE_BANKING_DISTANCE:
-            if (mfTimeRemaining > KF_TIME_FOR_MULTIPLIER_BANKING)
+            if (mfTimeRemaining <= KF_TIME_FOR_MULTIPLIER_BANKING)
             {
-                // The distance pot is banked in ONE go, not drained.
-                if (miBankingDistanceDollars > 0)
-                {
-                    miBankingDollarTotal    += miBankingDistanceDollars;
-                    miBankingDistanceDollars = 0;
-                    mResultsIcon.SetState("BankDist");
-                }
-                CGS_ASSERT(miBankingDistanceDollars >= 0,
-                           "miBankingDistanceDollars >= 0");            // cpp:812
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(KI_AUDIO_ACTION, "", "ShowtimeCountStart");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                meTotallingStage = E_TOTALLING_SUBSTATE_SHOWING_MULTIPLICATION;
             }
             else
             {
-                GuiAudioTriggerEvent lCountStart;
-                lCountStart.Construct(KI_AUDIO_ACTION, "", "ShowtimeCountStart");
-                mpStateInterface->OutputGuiEvent(lCountStart);
-                meTotallingStage = E_TOTALLING_SUBSTATE_SHOWING_MULTIPLICATION;
+                // The distance pot is banked in ONE go, not drained. DWARF local liScoreToBank; ARTIST subtracts it from the
+                // pot it was just read from (0x824C61F0 `subf r9, r11, r11`).
+                liScoreToBank = miBankingDistanceDollars;
+                if (liScoreToBank > 0)
+                {
+                    miBankingDollarTotal    += liScoreToBank;
+                    miBankingDistanceDollars -= liScoreToBank;
+                    mResultsIcon.SetState("BankDist");
+                }
+                CGS_ASSERT_AT(miBankingDistanceDollars >= 0,
+                              "miBankingDistanceDollars >= 0", CGS_ARTIST_FILE, 812);   // cpp:812
             }
             break;
 
@@ -640,41 +644,42 @@ namespace BrnGui
             CGS_ASSERT_AT(mResults.miScoreMultiplier > 0,
                        "mResults.miScoreMultiplier > 0", CGS_ARTIST_FILE, 819);                // cpp:819
 
-            if (miBankingScoreMultiplier > 0)
+            if (miBankingScoreMultiplier <= 0)
+            {
+                mResultsIcon.SetState("BankAll");
+
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(KI_AUDIO_ACTION, "", "ShowtimeCountEnd");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+
+                meTotallingStage = E_TOTALLING_SUBSTATE_BANKING_SCORE;
+            }
+            else
             {
                 // Drain the multiplier pot at a fixed rate, but never past what is left:
                 // the console's `v12 & ~((v9-v12)>>31) | ((v9-v12)>>31) & v9` is a branchless
                 // min() of the per-frame step and the remaining balance.
-                const s32 liStep = miScoreMultiplierDollars / KI_SCORE_MULTIPLIER_BANKING_SPEED;
-                const s32 liBanked =
-                    (liStep < miBankingScoreMultiplier) ? liStep : miBankingScoreMultiplier;
+                // ARTIST 0x824C62C8..0x824C62F0: divw, then the mask min `a & ~m | b & m` with m = (b - a) >> 31.
+                liScoreToBank = miScoreMultiplierDollars / KI_SCORE_MULTIPLIER_BANKING_SPEED;
+                liScoreToBank = (liScoreToBank & ~((miBankingScoreMultiplier - liScoreToBank) >> 31))
+                              | (((miBankingScoreMultiplier - liScoreToBank) >> 31) & miBankingScoreMultiplier);
 
-                if (liBanked > 0)
+                if (liScoreToBank > 0)
                 {
-                    miBankingScoreMultiplier -= liBanked;
-                    miBankingDollarTotal     += liBanked;
+                    miBankingScoreMultiplier -= liScoreToBank;
+                    miBankingDollarTotal     += liScoreToBank;
                 }
 
                 CGS_ASSERT_AT(miBankingScoreMultiplier >= 0,
                            "miBankingScoreMultiplier >= 0", CGS_ARTIST_FILE, 843);             // cpp:843
 
-                const s32 liMultiplier = CalculateMultiplier();
-                if (liMultiplier != miCurrentMultiplier)
+                const s32 liNewMultiplier = CalculateMultiplier();   // DWARF local
+                if (liNewMultiplier != miCurrentMultiplier)
                 {
-                    miCurrentMultiplier = liMultiplier;
+                    miCurrentMultiplier = liNewMultiplier;
                     SetMultiplierText();
                     mResultsIcon.SetState("PulseMultiplier");
                 }
-            }
-            else
-            {
-                mResultsIcon.SetState("BankAll");
-
-                GuiAudioTriggerEvent lCountEnd;
-                lCountEnd.Construct(KI_AUDIO_ACTION, "", "ShowtimeCountEnd");
-                mpStateInterface->OutputGuiEvent(lCountEnd);
-
-                meTotallingStage = E_TOTALLING_SUBSTATE_BANKING_SCORE;
             }
             break;
 

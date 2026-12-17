@@ -803,25 +803,20 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
 
     switch (liAction)
     {
-    case E_GAMEINPUTACTIONS_GUI_UP:
-        // Menu vtable +0x38 == MenuComponent::HighlightPrevious (@0x824E4DE8, which tail-
-        // calls SelectableGroup::HighlightPrevious with lbQuiet false). Verified against
-        // the vtable at off_82074068, NOT against slot order.
-        if (!mPhotoBoothComponent.IsActive())
-        {
-            mMenuComponent.HighlightPrevious();
-            mbRefreshTakePhotoPrompt = true;
-            UpdateStatsPanel();
-        }
+    case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
+        SendStateEvent("TOGGLE_LEFT");
         break;
 
-    case E_GAMEINPUTACTIONS_GUI_DOWN:
-        // Menu vtable +0x34 == HighlightNext (@0x824E4DE0).
-        if (!mPhotoBoothComponent.IsActive())
+    case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
+        SendStateEvent("TOGGLE_RIGHT");
+        break;
+
+    case E_GAMEINPUTACTIONS_GUI_SELECT:
+        if (mPhotoBoothComponent.IsActive()
+            && mLicenseComponent.IsFirstResourceLoaded()
+            && mPhotoBoothComponent.Select())
         {
-            mMenuComponent.HighlightNext();
-            mbRefreshTakePhotoPrompt = true;
-            UpdateStatsPanel();
+            mbShowLicense = true;
         }
         break;
 
@@ -859,12 +854,25 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
         }
         break;
 
-    case E_GAMEINPUTACTIONS_GUI_SELECT:
-        if (mPhotoBoothComponent.IsActive()
-            && mLicenseComponent.IsFirstResourceLoaded()
-            && mPhotoBoothComponent.Select())
+    case E_GAMEINPUTACTIONS_GUI_UP:
+        // Menu vtable +0x38 == MenuComponent::HighlightPrevious (@0x824E4DE8, which tail-
+        // calls SelectableGroup::HighlightPrevious with lbQuiet false). Verified against
+        // the vtable at off_82074068, NOT against slot order.
+        if (!mPhotoBoothComponent.IsActive())
         {
-            mbShowLicense = true;
+            mMenuComponent.HighlightPrevious();
+            mbRefreshTakePhotoPrompt = true;
+            UpdateStatsPanel();
+        }
+        break;
+
+    case E_GAMEINPUTACTIONS_GUI_DOWN:
+        // Menu vtable +0x34 == HighlightNext (@0x824E4DE0).
+        if (!mPhotoBoothComponent.IsActive())
+        {
+            mMenuComponent.HighlightNext();
+            mbRefreshTakePhotoPrompt = true;
+            UpdateStatsPanel();
         }
         break;
 
@@ -876,14 +884,6 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
             mbShowLicense = false;
             mPhotoBoothComponent.ShowComponent(false);
         }
-        break;
-
-    case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
-        SendStateEvent("TOGGLE_LEFT");
-        break;
-
-    case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
-        SendStateEvent("TOGGLE_RIGHT");
         break;
 
     default:

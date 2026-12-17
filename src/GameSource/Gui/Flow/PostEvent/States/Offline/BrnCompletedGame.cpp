@@ -46,6 +46,7 @@
 #include "GameSource/GameState/Progression/BrnProfile.h"                  // BrnProgression::Profile
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // the four raw payload events
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiEventProgressionProfileData
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Gui/BrnGuiWorldDataController.h"                     // GetProgressionData
 #include "SharedClasses/Progression/BrnProgressionData.h"                 // GetProgressionRankCount
@@ -875,21 +876,24 @@ void CompletedGame::HandleIncomingEvents()
 {
 
     const CgsModule::Event* lpEvent;
-    s32 liSize;
+    s32 liEventSize;
 
-    for (s32 liEventType = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
          lpEvent != 0;
-         liEventType = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
-        switch (liEventType)
+        switch (liEventId)
         {
         case KI_EVENT_PROGRESSION_PROFILE:
             if (mpProfile == 0)
             {
-                mpProfile = *reinterpret_cast<BrnProgression::Profile* const*>(lpEvent);
-                mLicense.SetProfilePointer(mpProfile);
-                CGS_ASSERT(mpProfile != 0, "NULL != lpProfile");   // the inlined photo-booth setter
-                mPhotoBoothComponent.SetProfilePointer(mpProfile);
+                // DWARF local lpProfileEvent: ARTIST re-reads the event's pointer for each use (0x824D2E90..0x824D2EA8);
+                // the photo-booth setter's assert (BrnPhotoBoothComponent.h:280) is the header inline's own.
+                const GuiEventProgressionProfileData* lpProfileEvent =
+                    reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent);
+                mpProfile = lpProfileEvent->mpProfile;
+                mLicense.SetProfilePointer(lpProfileEvent->mpProfile);
+                mPhotoBoothComponent.SetProfilePointer(lpProfileEvent->mpProfile);
             }
             break;
 
@@ -956,7 +960,7 @@ void CompletedGame::HandleIncomingEvents()
             break;
 
         default:
-            CGS_FAIL_STREAM_AT("Unhandled event " << liEventType << " in CompletedGame::Update()\n",
+            CGS_FAIL_STREAM_AT("Unhandled event " << liEventId << " in CompletedGame::Update()\n",
                 CGS_ARTIST_FILE, 1104);
             break;
         }

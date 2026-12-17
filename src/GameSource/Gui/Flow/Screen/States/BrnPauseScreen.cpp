@@ -154,31 +154,29 @@ void PauseScreen::Update()
 {
 
     const CgsModule::Event* lpEvent;
-    s32 liSize;
+    s32 liEventSize;
 
-    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
          lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
-        if (liEventId == KI_EVENT_CONTROLLER_INPUT_PRESSED)
+        switch (liEventId)
         {
-            HandleControllerInput(lpEvent);
-        }
-        else if (liEventId == KI_EVENT_GUI_CACHE)
+        case KI_EVENT_GUI_CACHE:
         {
             const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
             CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_BRNPAUSESCREEN_FILE, 132);   // cpp:132
-            GuiCache* lpCache = lpCacheEvent->mpCachePointer;
+            // No cache local (DWARF lists lpCacheEvent only): ARTIST reloads mpCachePointer at each use (0x824DA204.. lwz r3,0(r27)).
 
             switch (meSubState)
             {
             case E_SUBSTATE_LOADING:
                 // Pin the pause apt + the menu-item flapt; once resident, watch the menu
                 // row's apt component, start the pause movie and move the ladder on.
-                if (lpCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
+                if (lpCacheEvent->mpCachePointer->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
                 {
-                    lpCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
-                    lpCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, "Option_0");
+                    lpCacheEvent->mpCachePointer->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+                    lpCacheEvent->mpCachePointer->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, "Option_0");
                     // The X360 reads the movie name out of the GUI resource-name table
                     // (off_82F27B44 == entry 153, "BrnGeneralPause").
                     mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_GENERAL_PAUSE], 3);
@@ -189,7 +187,7 @@ void PauseScreen::Update()
             case E_SUBSTATE_INITIALISING:
                 // Wait for the menu row's apt component, then bring the one-option menu
                 // up ("continue") and open the prompt.
-                if (lpCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
+                if (lpCacheEvent->mpCachePointer->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
                 {
                     mPauseOptions.SetupMenu(1, false);
                     mPauseOptions.SetText(0, KAPC_PAUSE_OPTION_STRING_IDS[0]);
@@ -205,14 +203,23 @@ void PauseScreen::Update()
                 break;
             }
         }
-        else if (CgsDev::Message::gxMessageFilterFlags & 1)
-        {
-            // The X360 streams the diagnostic through the debug print (cpp:187).
-            *CgsDev::Log::gpDebugPrint
-                << "Unexpected event received : " << liEventId
-                << " in "
-                << "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnPauseScreen.cpp"
-                << " at line " << 187 << "\n";
+        break;
+
+        case KI_EVENT_CONTROLLER_INPUT_PRESSED:
+            HandleControllerInput(lpEvent);
+            break;
+
+        default:
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                // The X360 streams the diagnostic through the debug print (cpp:187).
+                *CgsDev::Log::gpDebugPrint
+                    << "Unexpected event received : " << liEventId
+                    << " in "
+                    << "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnPauseScreen.cpp"
+                    << " at line " << 187 << "\n";
+            }
+            break;
         }
     }
 
