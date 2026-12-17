@@ -751,40 +751,36 @@ f32 GetSmallestDifferenceBetweenDegsAngles(f32 lfFromDegs, f32 lfToDegs)
 // ⚠️ THE TWO ASSERTS ARE NOT THE SAME TEST (same trap as the degs sibling): the first is
 // STRICT on both ends, the second INCLUSIVE. Reproduced exactly. Both non-gating.
 // ----------------------------------------------------------------------------
-f32 GetSmallestDifferenceBetweenRadAngles(f32 lfFromRads, f32 lfToRads)
+f32 GetSmallestDifferenceBetweenRadAngles(f32 lrFrom, f32 lrTo)
 {
-    const f32 KF_FULL_TURN_RADS     =  6.2831855f;    // flt_82001C94 == 2*PI
-    const f32 KF_NEG_FULL_TURN_RADS = -6.2831855f;    // flt_82004980
-    const f32 KF_RECIP_FULL_TURN    =  0.15915494f;   // flt_82001C90 == 1/(2*PI)
-    const f32 KF_PI                 =  3.1415927f;    // flt_8200174C == rw::math::PI
-    const f32 KF_NEG_PI             = -3.1415927f;    // flt_82004964
+    // DWARF locals of this function: lrAngle (the assert text names it), lStrStream (the :578 stream).
+    f32 lrAngle = lrTo - lrFrom;
 
-    f32 lfAngle = lfToRads - lfFromRads;
-
-    if (lfAngle >= KF_FULL_TURN_RADS || lfAngle <= KF_NEG_FULL_TURN_RADS)
+    if (lrAngle >= 6.2831855f /* 0x82001C94 */ || lrAngle <= -6.2831855f /* 0x82004980 */)
     {
         // `fctiwz` truncates toward zero, so this is the sign-preserving remainder.
-        const f32 lfTurns = static_cast<f32>(static_cast<s32>(lfAngle * KF_RECIP_FULL_TURN));
-        lfAngle -= lfTurns * KF_FULL_TURN_RADS;
+        lrAngle -= static_cast<f32>(static_cast<s32>(lrAngle * 0.15915494f /* 0x82001C90 */)) * 6.2831855f /* 0x82001C94 */;
     }
 
-    // .cpp:578 -- streamed message, strict band. Non-gating (the console's next instruction
-    // reads lfAngle regardless).
-    CGS_ASSERT(lfAngle < KF_FULL_TURN_RADS && lfAngle > KF_NEG_FULL_TURN_RADS, "Angle");
+    // .cpp:578 -- streamed message, strict band (ARTIST 0x821F8A04: the lower bound is tested first).
+    // Non-gating (the console's next instruction reads lrAngle regardless).
+    CGS_ASSERT_STREAM_AT(lrAngle > -6.2831855f /* 0x82004980 */ && lrAngle < 6.2831855f /* 0x82001C94 */,
+                         "Angle: " << lrAngle << " From: " << lrFrom << " To: " << lrTo << "\n",
+                         CGS_ARTIST_FILE, 578);
 
-    if (lfAngle > KF_PI)
+    if (lrAngle > 3.1415927f /* 0x8200174C == rw::math::PI */)
     {
-        lfAngle -= KF_FULL_TURN_RADS;
+        lrAngle -= 6.2831855f /* 0x82001C94 */;
     }
-    else if (lfAngle < KF_NEG_PI)
+    else if (lrAngle < -3.1415927f /* 0x82004964 */)
     {
-        lfAngle += KF_FULL_TURN_RADS;
+        lrAngle += 6.2831855f /* 0x82001C94 */;
     }
 
-    CGS_ASSERT_AT(lfAngle <= KF_PI && lfAngle >= KF_NEG_PI,
+    CGS_ASSERT_AT(lrAngle <= 3.1415927f /* 0x8200174C */ && lrAngle >= -3.1415927f /* 0x82004964 */,
                "(lrAngle <= rw::math::PI) && (lrAngle >= -rw::math::PI)", CGS_ARTIST_FILE, 589);   // .cpp:589
 
-    return lfAngle;
+    return lrAngle;
 }
 
 // ----------------------------------------------------------------------------

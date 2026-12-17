@@ -25,6 +25,10 @@
 #include "rw/math/vpu/vector3_operation.h"          // rw::math::vpu::IsValid / Abs (Vector3)
 #include "rw/math/vpu/matrix44affine_operation.h"   // rw::math::vpu::IsValid (Matrix44Affine)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // CGS_ASSERT (gpcMessageBuffer substitute)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (the streamed asserts)
+#include "GameSource/Director/Camera/Behaviours/Behaviour.h"   // Behaviour::GetName (the originating behaviour's name)
+
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Camera/Camera.cpp"   // ARTIST 0x82006918
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"   // Utils::GetZoomFromFOVDegs (GetLodZoomFactor)
 #include "rw/math/fpu/scalar_operation.h"           // rw::math::fpu::Min (the select is __fsel)
 #include <cstddef>                                  // offsetof
@@ -125,18 +129,26 @@ void Camera::Construct()
 rw::math::vpu::Matrix44Affine* Camera::ValidateTransformWithDebugInfo()
 {
     // 1. No NaN/Inf in any transform row.
-    CGS_ASSERT(rw::math::vpu::IsValid(mTransform),
-               "Camera has invalid transform, originated from: ");
+    // ARTIST 0x8220AA38..0x8220AB04: the message is streamed (StrStream over gpcMessageBuffer): the fixed text, the
+    // originating behaviour's name (virtual slot 7 at 0x8220AA74, "Camera name unknown" 0x82006904 when no behaviour
+    // is recorded; operator<<(const char*) would print a null as "<NULLSTRING>" 0x82000D10), " Transform: ", then the
+    // matrix (StrStreamBase::operator<<(Matrix44Affine) 0x821F0FC0, r4 = this). File 0x82006918, line 0x51.
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(mTransform),
+                         "Camera has invalid transform, originated from: "
+                             << (mpDebugInfoBehaviour != 0 ? mpDebugInfoBehaviour->GetName() : "Camera name unknown")
+                             << " Transform: " << mTransform,
+                         CGS_ARTIST_FILE, 81);
 
     // 2. Position within +/- 1,000,000 on every axis. One-time-initialised broadcast
     //    bound (the X360 dword_82FAAD20 & 1 cache guard).
-    static const rw::math::vpu::VectorIntrinsic sOneMillionLanes = { 1000000.0f, 1000000.0f, 1000000.0f, 1000000.0f };
-    static const rw::math::vpu::Vector3 sOneMillion(sOneMillionLanes);
-    const rw::math::vpu::Vector3 lAbsPosition = rw::math::vpu::Abs(mTransform.Pos());
-    CGS_ASSERT(lAbsPosition.mV.x < sOneMillion.mV.x
-            && lAbsPosition.mV.y < sOneMillion.mV.y
-            && lAbsPosition.mV.z < sOneMillion.mV.z,
-               "Camera has unreasonable position, originated from: ");
+    static const rw::math::vpu::Vector3 sOneMillion(rw::math::vpu::VecFloat(1000000.0f).mV);   // ARTIST 0x8220AB30: lfs 1e6 (0x820068C0); lvlx; vspltw
+    // ARTIST 0x8220AB98..0x8220AC3C: the same streamed form, the name only; line 0x58.
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::Abs(mTransform.Pos()).mV.x < sOneMillion.mV.x
+                             && rw::math::vpu::Abs(mTransform.Pos()).mV.y < sOneMillion.mV.y
+                             && rw::math::vpu::Abs(mTransform.Pos()).mV.z < sOneMillion.mV.z,
+                         "Camera has unreasonable position, originated from: "
+                             << (mpDebugInfoBehaviour != 0 ? mpDebugInfoBehaviour->GetName() : "Camera name unknown"),
+                         CGS_ARTIST_FILE, 88);
 
     return &mTransform;
 }
@@ -657,3 +669,5 @@ f32 Camera::GetLodZoomFactor() const
 
 } // namespace Camera
 } // namespace BrnDirector
+
+#undef CGS_ARTIST_FILE

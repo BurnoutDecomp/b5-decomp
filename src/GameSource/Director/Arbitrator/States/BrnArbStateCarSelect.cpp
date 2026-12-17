@@ -175,47 +175,6 @@ namespace BrnDirector
 #define CGS_ARTIST_FILE \
             "..\\..\\..\\GameSource\\Director/Arbitrator/States/BrnArbStateCarSelect.cpp"
 
-        // The five junkyards' world positions, in the order their shot-group pairs are staged
-        // in the DirectorResourceManager (+1064.. -- MotorCity, WestAcres, SouthBay,
-        // Heartbreak, LowerPeaks). Values dumped from the ARTIST .rdata
-        // (flt_82003F70 .. flt_82003FA8).
-        const s32 KI_NUM_JUNKYARDS = 5;
-
-        const f32 KAAF_JUNKYARD_POSITIONS[KI_NUM_JUNKYARDS][3] =
-        {
-            {  2978.0f,  -2.7f, -2014.4f },   // Motor City
-            {  1316.8f,  14.5f,  -464.5f },   // West Acres
-            {  -356.9f,  10.1f,   903.2f },   // South Bay
-            { -1046.2f, 113.0f, -1785.5f },   // Heartbreak Hills
-            { -2239.6f, 102.1f,   438.9f }    // Lower Peaks
-        };
-
-        // One junkyard's staged record (the X360 builds these five on the stack).
-        struct JunkyardShotGroups
-        {
-            f32                           mafPosition[3];
-            const Attrib::Gen::shotgroup* mpCarSelectShots;
-            const Attrib::Gen::shotgroup* mpRivalUnlockShots;
-        };
-
-        void FireAssert(const char* lpcText, s32 liLine)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lpcText, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, liLine));
-            CgsDev::Assert::EndAssert();
-        }
-
-        // "<text><value>" into the shared assert buffer, the X360's StrStream idiom.
-        void FireValueAssert(const char* lpcText, s32 liValue, s32 liLine)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << lpcText << liValue;
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, liLine));
-            CgsDev::Assert::EndAssert();
-        }
-
         // The ShotList element accessor every junkyard / intro shot resolve goes through
         // (Attrib::Instance::GetAttributePointer(group, 0x15246B49, index), falling back to
         // Attrib::DefaultDataArea(0x18) when the element is absent -- the generated shotgroup
@@ -374,54 +333,59 @@ namespace BrnDirector
     const Attrib::Gen::shotgroup*
     ArbStateCarSelect::SetupJunkyardShotgroup(ArbStateSharedInfo& lrSharedInfo)
     {
-        const DirectorResourceManager& lrResources = *lrSharedInfo.mpDirectorResourceManager;
-
-        JunkyardShotGroups laJunkyards[KI_NUM_JUNKYARDS];
-
-        laJunkyards[0].mpCarSelectShots   = &lrResources.GetCarSelect_MotorCity();
-        laJunkyards[0].mpRivalUnlockShots = &lrResources.GetCarSelect_MotorCity_RivalUnlock();
-        laJunkyards[1].mpCarSelectShots   = &lrResources.GetCarSelect_WestAcres();
-        laJunkyards[1].mpRivalUnlockShots = &lrResources.GetCarSelect_WestAcres_RivalUnlock();
-        laJunkyards[2].mpCarSelectShots   = &lrResources.GetCarSelect_SouthBay();
-        laJunkyards[2].mpRivalUnlockShots = &lrResources.GetCarSelect_SouthBay_RivalUnlock();
-        laJunkyards[3].mpCarSelectShots   = &lrResources.GetCarSelect_Heartbreak();
-        laJunkyards[3].mpRivalUnlockShots = &lrResources.GetCarSelect_Heartbreak_RivalUnlock();
-        laJunkyards[4].mpCarSelectShots   = &lrResources.GetCarSelect_LowerPeaks();
-        laJunkyards[4].mpRivalUnlockShots = &lrResources.GetCarSelect_LowerPeaks_RivalUnlock();
-
-        for (s32 liJunkyard = 0; liJunkyard < KI_NUM_JUNKYARDS; ++liJunkyard)
+        // DWARF BrnArbStateCarSelect.cpp:1060..:1064 (the function-local record), :1068 luJYArraySize,
+        // :1069 laJunkyard, :1108 luLoop, :1109 luNearest, :1110 lPlayerPos. The five records are staged on
+        // the stack (ARTIST 0x821F6510..0x821F6680): the two shot-group pointers (+0x00/+0x04), the position
+        // (+0x10, from the pool floats 0x82003F70..0x82003FA8) and a zeroed distance (+0x20).
+        struct Junkyard
         {
-            laJunkyards[liJunkyard].mafPosition[0] = KAAF_JUNKYARD_POSITIONS[liJunkyard][0];
-            laJunkyards[liJunkyard].mafPosition[1] = KAAF_JUNKYARD_POSITIONS[liJunkyard][1];
-            laJunkyards[liJunkyard].mafPosition[2] = KAAF_JUNKYARD_POSITIONS[liJunkyard][2];
-        }
+            const Attrib::Gen::shotgroup* mpShotGroup;
+            const Attrib::Gen::shotgroup* mpRivalUnlockShotGroup;
+            const rw::math::vpu::Vector3  mPos;
+            VecFloat                      mDistance;
+        };
 
-        // The player car's world position -- the transform's translation row (X360
+        u32      luJYArraySize = 5;   // DWARF :1068 uint32_t (not const)
+        Junkyard laJunkyard[5] =
+        {
+            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_MotorCity(),
+              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_MotorCity_RivalUnlock(),
+              rw::math::vpu::Vector3(2978.0f /* 0x82003FA8 */, -2.7f /* 0x82003FA4 */, -2014.4f /* 0x82003F9C */),
+              rw::math::vpu::GetVecFloat_Zero() },     // Motor City
+            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_WestAcres(),
+              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_WestAcres_RivalUnlock(),
+              rw::math::vpu::Vector3(1316.8f /* 0x82003F98 */, 14.5f /* 0x82003F94 */, -464.5f /* 0x82003F90 */),
+              rw::math::vpu::GetVecFloat_Zero() },      // West Acres
+            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_SouthBay(),
+              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_SouthBay_RivalUnlock(),
+              rw::math::vpu::Vector3(-356.9f /* 0x82003F8C */, 10.1f /* 0x82003F88 */, 903.2f /* 0x82003F84 */),
+              rw::math::vpu::GetVecFloat_Zero() },       // South Bay
+            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_Heartbreak(),
+              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_Heartbreak_RivalUnlock(),
+              rw::math::vpu::Vector3(-1046.2f /* 0x82003F80 */, 113.0f /* 0x82003F7C */, -1785.5f /* 0x82003F78 */),
+              rw::math::vpu::GetVecFloat_Zero() },   // Heartbreak Hills
+            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_LowerPeaks(),
+              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_LowerPeaks_RivalUnlock(),
+              rw::math::vpu::Vector3(-2239.6f /* 0x82003F74 */, 102.1f /* 0x82003FA0 */, 438.9f /* 0x82003F70 */),
+              rw::math::vpu::GetVecFloat_Zero() }     // Lower Peaks
+        };
+
+        // The player car's world position -- the transform's translation row (ARTIST 0x821F64D8
         // `lvx128 v13, playerCarTransform, 0x30`).
-        const rw::math::vpu::Matrix44Affine& lrPlayerTransform =
-            *lrSharedInfo.mpPlayerCarTransform;
-        const rw::math::vpu::Vector3& lrPlayerPosition = lrPlayerTransform.Pos();
+        rw::math::vpu::Vector3 lPlayerPos = lrSharedInfo.mpPlayerCarTransform->Pos();
 
-        s32 liNearestJunkyard   = 0;
-        f32 lfNearestSqDistance = 0.0f;
-        for (s32 liJunkyard = 0; liJunkyard < KI_NUM_JUNKYARDS; ++liJunkyard)
+        u32 luNearest = 0;
+        for (u32 luLoop = 0; luLoop < luJYArraySize; ++luLoop)
         {
-            const f32 lfDx = laJunkyards[liJunkyard].mafPosition[0] - lrPlayerPosition.GetX().GetFloat();
-            const f32 lfDy = laJunkyards[liJunkyard].mafPosition[1] - lrPlayerPosition.GetY().GetFloat();
-            const f32 lfDz = laJunkyards[liJunkyard].mafPosition[2] - lrPlayerPosition.GetZ().GetFloat();
-            const f32 lfSqDistance = (lfDx * lfDx) + (lfDy * lfDy) + (lfDz * lfDz);
-
-            // The X360 seeds the running minimum from the first record's own slot, so the
-            // first iteration always wins.
-            if (liJunkyard == 0 || lfSqDistance < lfNearestSqDistance)
+            laJunkyard[luLoop].mDistance = rw::math::vpu::MagnitudeSquared(laJunkyard[luLoop].mPos - lPlayerPos);
+            if (laJunkyard[luLoop].mDistance < laJunkyard[luNearest].mDistance)
             {
-                lfNearestSqDistance = lfSqDistance;
-                liNearestJunkyard   = liJunkyard;
+                luNearest = luLoop;
             }
         }
 
-        mpRivalUnlockShotGroup = laJunkyards[liNearestJunkyard].mpRivalUnlockShots;
-        return laJunkyards[liNearestJunkyard].mpCarSelectShots;
+        mpRivalUnlockShotGroup = laJunkyard[luNearest].mpRivalUnlockShotGroup;
+        return laJunkyard[luNearest].mpShotGroup;
     }
 
     // ------------------------------------------------------------------------
@@ -442,13 +406,11 @@ namespace BrnDirector
         const bool lbTransitionCamAllocated = mTransitionCam.IsAllocated();
         meState = E_STATE_PREPARING;
 
-        const DirectorResourceManager& lrResources = *lrSharedInfo.mpDirectorResourceManager;
-
         if (!lbTransitionCamAllocated)
         {
             const Attrib::Gen::shotgroup& lrJunkyardShots = *SetupJunkyardShotgroup(lrSharedInfo);
-            if (lrJunkyardShots.Num_ShotList() < KU_MIN_JUNKYARD_SHOTS)
-                FireAssert("Not enough ice movies in junk yard shot group", 111);
+            CGS_ASSERT_AT(lrJunkyardShots.Num_ShotList() >= KU_MIN_JUNKYARD_SHOTS,
+                          "Not enough ice movies in junk yard shot group", CGS_ARTIST_FILE, 111);
 
             mpShotIntroNoNewCars = GetShot(lrJunkyardShots, KU_JUNKYARD_SHOT_INTRO_NO_NEW_CARS);
             mpLeftToRight        = GetShot(lrJunkyardShots, KU_JUNKYARD_SHOT_LEFT_TO_RIGHT);
@@ -458,18 +420,17 @@ namespace BrnDirector
                 mTransitionCam, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
             mTransitionCam.Get()->ClearBaseFirstFrameGate();
 
-            if (static_cast<u32>(lrSharedInfo.mpGameState->miJunkyardPosIndex) > 2u)
-            {
-                FireValueAssert("Invalid junkyard pos: ",
-                                lrSharedInfo.mpGameState->miJunkyardPosIndex, 119);
-            }
+            CGS_ASSERT_STREAM_AT(lrSharedInfo.mpGameState->miJunkyardPosIndex >= 0 &&
+                                     lrSharedInfo.mpGameState->miJunkyardPosIndex <= 2,
+                                 "Invalid junkyard pos: " << lrSharedInfo.mpGameState->miJunkyardPosIndex,
+                                 CGS_ARTIST_FILE, 119);
 
             // The junkyard opens on the right-to-left browse movie.
             mTransitionCam.Get()->SetParameters(mpRightToLeft);
             mbIsLeft = true;
         }
 
-        mpIdle = GetShot(lrResources.GetCarSelect_Idle(), 0u);
+        mpIdle = GetShot(lrSharedInfo.mpDirectorResourceManager->GetCarSelect_Idle(), 0u);
 
         if (!mIntroNoNewCars.IsAllocated())
         {
@@ -482,12 +443,12 @@ namespace BrnDirector
         if (!mIntroNewCars.IsAllocated())
         {
             const Attrib::Gen::shotgroup& lrJunkyardShots = *SetupJunkyardShotgroup(lrSharedInfo);
-            if (lrJunkyardShots.Num_ShotList() < KU_MIN_JUNKYARD_SHOTS)
-                FireAssert("Not enough ice movies in junk yard shot group", 140);
+            CGS_ASSERT_AT(lrJunkyardShots.Num_ShotList() >= KU_MIN_JUNKYARD_SHOTS,
+                          "Not enough ice movies in junk yard shot group", CGS_ARTIST_FILE, 140);
 
             mpIntroNewCarsShot = GetShot(lrJunkyardShots, KU_JUNKYARD_SHOT_INTRO_NEW_CARS);
             mpOutroShot        = GetShot(lrJunkyardShots, KU_JUNKYARD_SHOT_OUTRO);
-            mpWaitForAudioShot = GetShot(lrResources.GetCarSelect_Outro(), 0u);
+            mpWaitForAudioShot = GetShot(lrSharedInfo.mpDirectorResourceManager->GetCarSelect_Outro(), 0u);
 
             lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                 mIntroNewCars, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
@@ -503,15 +464,15 @@ namespace BrnDirector
                 &lrSharedInfo.mpNamedParameters->GetLookAroundCarCamParameters());
         }
 
-        if (mTransitionCam.IsBehaviourWaitingToPrepare())
+        if (!mTransitionCam.IsBehaviourWaitingToPrepare())
         {
-            // Still queued: hold the live gameplay camera and drop its "follow" bit.
-            GetNonConstCamera() = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
-            GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
+            GetNonConstCamera() = mTransitionCam.GetCamera();
             return true;
         }
 
-        GetNonConstCamera() = mTransitionCam.GetCamera();
+        // Still queued: hold the live gameplay camera and drop its "follow" bit.
+        GetNonConstCamera() = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+        GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
         return true;
     }
 
@@ -627,8 +588,8 @@ namespace BrnDirector
         mLookAroundCarCam.Get()->BecomeSimilarTo(GetNonConstCamera(),
                                                          *lrSharedInfo.mpAllVehicleData);
 
-        if (lrGameState.mbGameIntroFlybyActive)
-            FireAssert("!lSharedInfo.mpGameState->mbGameIntroFlybyActive", 381);
+        CGS_ASSERT_AT(!lrGameState.mbGameIntroFlybyActive,
+                      "!lSharedInfo.mpGameState->mbGameIntroFlybyActive", CGS_ARTIST_FILE, 381);
 
         if (lrGameState.meJunkyardState == GameState::E_JY_INTRO_NO_CARS ||
             lrGameState.meJunkyardState == GameState::E_JY_INTRO_UNLOCKING_CARS)
@@ -655,8 +616,7 @@ namespace BrnDirector
 
         if (lrGameState.meJunkyardState == GameState::E_JY_CAR_UNLOCK)
         {
-            if (!mbHasCarsToUnlock)
-                FireAssert("mbHasCarsToUnlock", 407);
+            CGS_ASSERT_AT(mbHasCarsToUnlock, "mbHasCarsToUnlock", CGS_ARTIST_FILE, 407);
             mToCarSelectInterpolater.Release();
             mToGameplayInterpolater.Release();
             mIntroNewCars.Release();
@@ -675,8 +635,8 @@ namespace BrnDirector
             }
             else if (lrGameState.meJunkyardState != GameState::E_JY_CAR_SELECT)
             {
-                FireValueAssert("Unhandled state: ",
-                                static_cast<s32>(lrGameState.meJunkyardState), 435);
+                CGS_FAIL_STREAM_AT("Unhandled state: " << static_cast<s32>(lrGameState.meJunkyardState),
+                                   CGS_ARTIST_FILE, 435);
             }
         }
         else
@@ -787,8 +747,8 @@ namespace BrnDirector
                 // intro" shot group (looping -- the 40 s ambient shot behind the GUI intro)
                 // and start the sequence.
                 const Attrib::Gen::shotgroup& lrGameIntroShots = lrResources.GetGameIntro();
-                if (lrGameIntroShots.Num_ShotList() == 0u)
-                    FireAssert("Not enough ice movies in game intro group", 299);
+                CGS_ASSERT_AT(lrGameIntroShots.Num_ShotList() != 0u,
+                              "Not enough ice movies in game intro group", CGS_ARTIST_FILE, 299);
 
                 Camera::BehaviourIceAnim::ShotReference* lpShot =
                     GetShot(lrGameIntroShots, KU_GAME_INTRO_SHOT_PART_ONE);
@@ -826,8 +786,8 @@ namespace BrnDirector
                 meState = E_STATE_ACTIVE;
                 break;
             default:
-                FireValueAssert("Unhandled state: ",
-                                static_cast<s32>(lrGameState.meJunkyardState), 348);
+                CGS_FAIL_STREAM_AT("Unhandled state: " << static_cast<s32>(lrGameState.meJunkyardState),
+                                   CGS_ARTIST_FILE, 348);
                 meState = E_STATE_ACTIVE;
                 break;
             }
@@ -846,8 +806,8 @@ namespace BrnDirector
             if (lrGameState.mbGameIntroFlybyActive)
             {
                 const Attrib::Gen::shotgroup& lrGameIntroShots = lrResources.GetGameIntro();
-                if (lrGameIntroShots.Num_ShotList() < KU_MIN_GAME_INTRO_CHANGE_SHOTS)
-                    FireAssert("Not enough ice movies in game intro group", 451);
+                CGS_ASSERT_AT(lrGameIntroShots.Num_ShotList() >= KU_MIN_GAME_INTRO_CHANGE_SHOTS,
+                              "Not enough ice movies in game intro group", CGS_ARTIST_FILE, 451);
 
                 mGameIntro.Get()->ChangeMovie(
                     GetShot(lrGameIntroShots, KU_GAME_INTRO_SHOT_PART_TWO), lrResources);
@@ -864,8 +824,8 @@ namespace BrnDirector
             if (mGameIntro.Get()->HasFinishedOrFailed())
             {
                 const Attrib::Gen::shotgroup& lrGameIntroShots = lrResources.GetGameIntro();
-                if (lrGameIntroShots.Num_ShotList() < KU_MIN_GAME_INTRO_CHANGE_SHOTS)
-                    FireAssert("Not enough ice movies in game intro group", 469);
+                CGS_ASSERT_AT(lrGameIntroShots.Num_ShotList() >= KU_MIN_GAME_INTRO_CHANGE_SHOTS,
+                              "Not enough ice movies in game intro group", CGS_ARTIST_FILE, 469);
 
                 mGameIntro.Get()->ChangeMovie(
                     GetShot(lrGameIntroShots, KU_GAME_INTRO_SHOT_PART_THREE), lrResources);
@@ -1324,7 +1284,7 @@ namespace BrnDirector
             break;
 
         default:
-            FireAssert("unhandled state", 965);
+            CGS_FAIL_AT("unhandled state", CGS_ARTIST_FILE, 965);
             break;
         }
 
