@@ -235,13 +235,13 @@ void VehicleAxles::SetFromVehicleTransform(Matrix44Affine::InParam lTransform,
                                            const VehicleTypeRuntime* lpVehicleTypeRuntime,
                                            const VehicleTypeUpdateData* lpVehicleTypeUpdate)
 {
-    const Vector3 lAt = lTransform.At();
-    const Vector3 lPos = lTransform.Pos();
+    const Vector3 lFrontAxlePos =
+        lTransform.Pos() + lTransform.At() * lpVehicleTypeRuntime->GetForwardAxleOffset();
+    const Vector3 lBackAxlePos =
+        lTransform.Pos() + lTransform.At() * lpVehicleTypeRuntime->GetBackAxleOffset();
 
-    mFrontAxle.mPosAndWheelRadius.SetVector3(
-        lPos + lAt * lpVehicleTypeRuntime->GetForwardAxleOffset());
-    mBackAxle.mPosAndWheelRadius.SetVector3(
-        lPos + lAt * lpVehicleTypeRuntime->GetBackAxleOffset());
+    mFrontAxle.mPosAndWheelRadius.SetVector3(lFrontAxlePos);
+    mBackAxle.mPosAndWheelRadius.SetVector3(lBackAxlePos);
 
     mFrontAxle.mPosAndWheelRadius.SetPlus(lpVehicleTypeUpdate->mfWheelRadius);
     mBackAxle.mPosAndWheelRadius.SetPlus(lpVehicleTypeUpdate->mfWheelRadius);
@@ -313,16 +313,16 @@ void Vehicle::InitialiseAsStandard(
     mxFlags = E_FLAG_ALIVE;
     lVehicleSoaData.mAliveVehicles.SetBit(luVehicle);
 
+    mfRandomVal   = lfRandomVal;
+    muSpecies     = E_SPECIES_STANDARD;
+    muVehicleType = static_cast<u8>(luVehicleType);
+
     const Vector3 lFrontAxlePos =
         lParamPos - lParamDirection * KF_VEHICLE_START_DISTANCE_FROM_TARGET;
     const Vector3 lBackAxlePos =
         lFrontAxlePos
         - lParamDirection * (lpVehicleTypeRuntime->GetForwardAxleOffset()
                              - lpVehicleTypeRuntime->GetBackAxleOffset());
-
-    mfRandomVal   = lfRandomVal;
-    muSpecies     = E_SPECIES_STANDARD;
-    muVehicleType = static_cast<u8>(luVehicleType);
 
     lpAxles->mFrontAxle.mPosAndWheelRadius.SetVector3(lFrontAxlePos);
     lpAxles->mBackAxle.mPosAndWheelRadius.SetVector3(lBackAxlePos);
@@ -341,11 +341,11 @@ void Vehicle::InitialiseAsStandard(
                  rw::math::vpu::GetVector3_YAxis());
 
     mxEffectState           = 0;
-    miBrakelightState       = 0;
-    miPhysicalReason        = -1;
     muHeadlightWarmth       = 0xFF;
     muHeadlightFlashPattern = PatternGenerator::E_HEADLIGHTFLASH_COUNT;
     muHeadlightFlashState   = 0xFF;
+    miBrakelightState       = 0;
+    miPhysicalReason        = -1;
 
     mPitch_Roll_Steering_WheelRot.SetZero();
     {
@@ -353,10 +353,10 @@ void Vehicle::InitialiseAsStandard(
         mSpeed_DistAcrossLane_SwerveAmount_W = lAggregateValue;
     }
 
+    mLinearVelocity  = lOutMatrix.At() * mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
     miManoeuvre      = E_MANOEUVRE_NONE;
     mfSwerveTime     = 0.0f;
     muOtherHalfIndex = luTrailerIndex;
-    mLinearVelocity  = lOutMatrix.At() * mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
 
     if (luTrailerIndex != KU_INVALID_VEHICLE)
     {
@@ -416,12 +416,12 @@ void Vehicle::InitialiseAsStatic(
     mPitch_Roll_Steering_WheelRot.SetZero();
     mSpeed_DistAcrossLane_SwerveAmount_W.SetZero();
 
+    mLinearVelocity = lTransform.At() * mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
+
     miManoeuvre = E_MANOEUVRE_NONE;
     mfSwerveTime = 0.0f;
     muOtherHalfIndex = static_cast<u16>(KU_INVALID_VEHICLE);
     muCrashTrafficType = static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
-
-    mLinearVelocity = lTransform.At() * mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
     mSympCrashTarget = 0xFFFFFFFF;
 }
 
@@ -501,10 +501,10 @@ void Vehicle::InitialiseAsTrailer(
     muHeadlightFlashPattern = 3;
     miPhysicalReason = -1;
     SetSpeed(lpCabVehicle->GetSpeed());
+    mLinearVelocity = lOutMatrix.At() * mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
     miManoeuvre = E_MANOEUVRE_NONE;
     muOtherHalfIndex = luCabIndex;
     mfSwerveTime = 0.0f;
-    mLinearVelocity = lOutMatrix.At() * mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
 
     lVehicleSoaData.mArticulatedVehicles.SetBit(luVehicle);
     muCrashTrafficType = static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);

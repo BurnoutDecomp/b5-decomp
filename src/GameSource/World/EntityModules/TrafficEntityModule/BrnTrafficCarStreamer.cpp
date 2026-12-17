@@ -30,8 +30,9 @@
 // CgsResource::BaseResourcePtr::BaseResourcePtr() @0x82204E20 applied to maGraphicsStubs[64].
 // An explicit constructor would add a symbol the original does not have.
 //
-// The X360 assert messages that streamed an index or name into the message buffer are
-// reproduced with the house CGS_ASSERT carrying the static text, per project convention.
+// The X360 asserts that stream an asset index and a state into the message buffer
+// (OnLoadBegin / OnUnloadBegin / OnLoadComplete / OnUnloadComplete) are written with
+// CGS_ASSERT_STREAM_AT; the message pieces and baked lines are read from ARTIST's strings.
 // =============================================================================
 
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficCarStreamer.h"
@@ -220,17 +221,7 @@ void TrafficCarStreamer::Update( const u8* lpauOverrideBonusAssets, u32 luNumBon
 
     ClearTargetList();
 
-    if( lpauOverrideBonusAssets != 0 )
-    {
-        for( u32 luAsset = 0; luAsset < luNumBonusAssets; luAsset++ )
-        {
-            CGS_ASSERT_AT( lpauOverrideBonusAssets[luAsset] < muNumAssets,
-                        "lpauOverrideBonusAssets[luAsset] < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 234);
-
-            maxLoadFlags[lpauOverrideBonusAssets[luAsset]] |= E_LOADFLAG_BONUS;
-        }
-    }
-    else
+    if( lpauOverrideBonusAssets == 0 )
     {
         u32 luBonusAssetsUsed = 0;
 
@@ -253,6 +244,16 @@ void TrafficCarStreamer::Update( const u8* lpauOverrideBonusAssets, u32 luNumBon
                     luBonusAssetsUsed++;
                 }
             }
+        }
+    }
+    else
+    {
+        for( u32 luAsset = 0; luAsset < luNumBonusAssets; luAsset++ )
+        {
+            CGS_ASSERT_AT( lpauOverrideBonusAssets[luAsset] < muNumAssets,
+                        "lpauOverrideBonusAssets[luAsset] < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 234);
+
+            maxLoadFlags[lpauOverrideBonusAssets[luAsset]] |= E_LOADFLAG_BONUS;
         }
     }
 
@@ -359,10 +360,11 @@ void TrafficCarStreamer::OnLoadBegin( s32 liListIndex )
     const u64 luAsset = GetUserId( liListIndex );
     CGS_ASSERT_AT( luAsset < muNumAssets, "luAsset < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 331);
 
-    CGS_ASSERT( mauLoadStates[luAsset] == E_LOADSTATE_NOT_LOADED,
-                "Traffic asset was in the wrong state when starting loading" );
-    CGS_ASSERT( maGraphicsStubs[luAsset] == CgsResource::NULLResourcePtr,
-                "Loading a traffic asset which already has a resource" );
+    CGS_ASSERT_STREAM_AT( mauLoadStates[luAsset] == E_LOADSTATE_NOT_LOADED,
+                "Traffic asset " << luAsset << " was in the wrong state when starting loading: " << mauLoadStates[luAsset],
+                CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 333);
+    CGS_ASSERT_STREAM_AT( maGraphicsStubs[luAsset] == CgsResource::NULLResourcePtr,
+                "Loading asset " << luAsset << ", which already has a resource", CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 334);
 
     mauLoadStates[luAsset] = E_LOADSTATE_LOAD_STARTED;
 }
@@ -381,12 +383,13 @@ void TrafficCarStreamer::OnUnloadBegin( s32 liListIndex )
     const u64 luAsset = GetUserId( liListIndex );
     CGS_ASSERT_AT( luAsset < muNumAssets, "luAsset < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 353);
 
-    CGS_ASSERT( mauLoadStates[luAsset] == E_LOADSTATE_LOADED,
-                "Traffic asset was in the wrong state when starting unloading" );
-    CGS_ASSERT( ( maxLoadFlags[luAsset] & E_LOADFLAG_SHOULD_BE_LOADED ) == 0,
-                "Unloading a traffic asset which is currently requested" );
-    CGS_ASSERT( maGraphicsStubs[luAsset] != CgsResource::NULLResourcePtr,
-                "Unloading a traffic asset which has no resource" );
+    CGS_ASSERT_STREAM_AT( mauLoadStates[luAsset] == E_LOADSTATE_LOADED,
+                "Traffic asset " << luAsset << " was in the wrong state when starting unloading: " << mauLoadStates[luAsset],
+                CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 355);
+    CGS_ASSERT_STREAM_AT( ( maxLoadFlags[luAsset] & E_LOADFLAG_SHOULD_BE_LOADED ) == 0,
+                "Unloading traffic asset " << luAsset << ", which is currently requested", CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 356);
+    CGS_ASSERT_STREAM_AT( maGraphicsStubs[luAsset] != CgsResource::NULLResourcePtr,
+                "Unloading asset " << luAsset << ", which has no resource", CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 357);
 
     mauLoadStates[luAsset] = E_LOADSTATE_UNLOAD_STARTED;
 
@@ -409,15 +412,16 @@ void TrafficCarStreamer::OnUnloadBegin( s32 liListIndex )
 void TrafficCarStreamer::OnLoadComplete( const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent,
                                          s32 liListIndex )
 {
-    CGS_ASSERT_AT( lpEvent != 0, "lpEvent" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 353);
+    CGS_ASSERT_AT( lpEvent != 0, "lpEvent" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 382);
 
     const u64 luAsset = GetUserId( liListIndex );
     CGS_ASSERT_AT( luAsset < muNumAssets, "luAsset < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 385);
 
-    CGS_ASSERT_AT( mauLoadStates[luAsset] == E_LOADSTATE_LOAD_STARTED,
-                "Traffic asset was in the wrong state when finished loading" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 387);
-    CGS_ASSERT_AT( maGraphicsStubs[luAsset] == CgsResource::NULLResourcePtr,
-                "Loading a traffic asset which already has a resource" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 388);
+    CGS_ASSERT_STREAM_AT( mauLoadStates[luAsset] == E_LOADSTATE_LOAD_STARTED,
+                "Traffic asset " << luAsset << " was in the wrong state when finished loading: " << mauLoadStates[luAsset],
+                CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 387);
+    CGS_ASSERT_STREAM_AT( maGraphicsStubs[luAsset] == CgsResource::NULLResourcePtr,
+                "Loading asset " << luAsset << ", which already has a resource", CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 388);
 
     mauLoadStates[luAsset] = E_LOADSTATE_LOADED;
 
@@ -425,8 +429,8 @@ void TrafficCarStreamer::OnLoadComplete( const BrnResource::GameDataIO::GameData
         static_cast< const BrnResource::GameDataIO::GetTrafficVehicleGraphicsResponse* >( lpEvent );
     maGraphicsStubs[luAsset] = lpResponse->GetTrafficVehicleGraphicsObjectHandle();
 
-    CGS_ASSERT_AT( maGraphicsStubs[luAsset] != CgsResource::NULLResourcePtr,
-                "Didn't get a resource back after loading a traffic asset" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 395);
+    CGS_ASSERT_STREAM_AT( maGraphicsStubs[luAsset] != CgsResource::NULLResourcePtr,
+                "Didn't get a resource back after loading traffic asset " << luAsset, CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 395);
 }
 
 
@@ -442,8 +446,9 @@ void TrafficCarStreamer::OnUnloadComplete( const BrnResource::GameDataIO::Unload
     const u64 luAsset = GetUserId( liListIndex );
     CGS_ASSERT_AT( luAsset < muNumAssets, "luAsset < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 413);
 
-    CGS_ASSERT_AT( mauLoadStates[luAsset] == E_LOADSTATE_UNLOAD_STARTED,
-                "Traffic asset was in the wrong state when finished unloading" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 415);
+    CGS_ASSERT_STREAM_AT( mauLoadStates[luAsset] == E_LOADSTATE_UNLOAD_STARTED,
+                "Traffic asset " << luAsset << " was in the wrong state when finished unloading: " << mauLoadStates[luAsset],
+                CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 415);
 
     mauLoadStates[luAsset] = E_LOADSTATE_NOT_LOADED;
 }

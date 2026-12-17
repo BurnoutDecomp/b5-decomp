@@ -718,27 +718,24 @@ namespace
     void FineIntersectionTestModule::ComputeLineTestNearest(const InEventLineTestNearest* lpQuery,
                                                             OutEventLineTestNearestResult* lpOutResult)
     {
-        // flt_82001CC0 (0.0f): the fatness InitQuery is handed (f29).
-        static const f32 KF_LINE_TEST_NEAREST_FATNESS = 0.0f;
         // The exclude-index sentinel query+0x2A is compared with (`cmplwi cr6, r11, 0xFFFF` @0x828C8D10).
         static const u16 KU16_NO_EXCLUDE_ENTITY_INDEX = 0xFFFF;
-        // flt_820F259C: 0x7F7FFFFF, the largest finite f32 -- the starting "nearest" (f31).
-        static const f32 KF_LINE_TEST_NEAREST_START = 3.40282346638528859812e+38f;
-
-        f32 lfNearest = KF_LINE_TEST_NEAREST_START;   // f31
-
-        u32 lx32Mask;      // var_54
-        u32 lx32Exclude;   // var_58
+        // lfNearestDepth :570 starts at flt_820F259C (0x7F7FFFFF, the largest finite f32; f31).
+        f32 lfNearestDepth = 3.40282346638528859812e+38f;   // :570
+        s32 liNumEntities = lpQuery->mu16NumEntities;        // :571
+        s32 liI;                                              // :572
+        u32 lxComparisonMask;                                 // :574 var_54
+        u32 lxExcludeEntityBits;                              // :575 var_58
         if (lpQuery->mu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX)
         {
-            const EntityId lExcludeEntityId = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
-            lx32Mask    = lpQuery->mbExcludeParts ? lExcludeEntityId.GetPartComparisonMask() : ~0u;
-            lx32Exclude = lx32Mask & static_cast<u32>(lExcludeEntityId);
+            const EntityId lExcludeEntityID = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
+            lxComparisonMask    = lpQuery->mbExcludeParts ? lExcludeEntityID.GetPartComparisonMask() : ~0u;
+            lxExcludeEntityBits = lxComparisonMask & static_cast<u32>(lExcludeEntityID);
         }
         else
         {
-            lx32Exclude = static_cast<u32>(K_INVALID_ENTITY_ID);   // dword_82F33F64
-            lx32Mask    = ~0u;                                     // li r11, -1
+            lxExcludeEntityBits = static_cast<u32>(K_INVALID_ENTITY_ID);   // dword_82F33F64
+            lxComparisonMask    = ~0u;                                     // li r11, -1
         }
 
         lpOutResult->mbIntersection  = false;              // stb 0, 0x3A(r30)
@@ -746,57 +743,54 @@ namespace
         lpOutResult->mu16GroupTag    = 0;                  // sth 0, 0x38(r30)
         lpOutResult->mQueryId        = lpQuery->mQueryId;  // lwz 0x20(r21) ; stw 0(r30)
 
-        for (u16 lu16Candidate = 0; lu16Candidate < lpQuery->mu16NumEntities; ++lu16Candidate)
+        for (liI = 0; liI < liNumEntities; ++liI)
         {
-            const u16 lu16EntityIndex = lpQuery->mpau16EntityIndices[lu16Candidate];
-            const u32 lx32EntityId    = static_cast<u32>(mpEntityManager->GetEntityIdByIndex(lu16EntityIndex));
-            if ((lx32EntityId & lx32Mask) == lx32Exclude)
+            const u16 lu16EntityIndex = lpQuery->mpau16EntityIndices[liI];   // :606
+            const u32 luEntityID    = static_cast<u32>(mpEntityManager->GetEntityIdByIndex(lu16EntityIndex));
+            if ((luEntityID & lxComparisonMask) == lxExcludeEntityBits)
             {
                 continue;
             }
 
-            s32 liVolumeInstance = 0;   // var_5C, then r22
+            s32 liVolumeInstanceIndex;   // :608 var_5C, then r22 (written by the call; ARTIST stores nothing to it)
             const VolumeInstance* lpVolumeInstance =
-                mpEntityManager->GetFirstEntityVolumeInstance(lu16EntityIndex, &liVolumeInstance);
+                mpEntityManager->GetFirstEntityVolumeInstance(lu16EntityIndex, &liVolumeInstanceIndex);
             while (lpVolumeInstance != 0)
             {
-                const s32 liVolumeIndex = lpVolumeInstance->miVolumeIndex;
+                const s32 liVolumeIndex = lpVolumeInstance->miVolumeIndex;   // :621
                 if ((mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex) & lpQuery->mxVolumeTypeFlags) != 0)
                 {
-                    const rw::collision::Volume* lapInputVolumes[1] =                          // var_6C
-                        { mpVolumeManager->GetRwVolume(liVolumeIndex) };
-                    const Matrix44Affine* lapInputMatrices[1] =                                // var_70
-                        { &lpVolumeInstance->mWorldSpaceTransform };
+                    const rw::collision::Volume* lpVolume = mpVolumeManager->GetRwVolume(liVolumeIndex);   // :628 var_6C
+                    const Matrix44Affine*        lpMatrix = &lpVolumeInstance->mWorldSpaceTransform;       // :629 var_70
                     const Vector3 lLineStart = lpQuery->mLineStart;
                     const Vector3 lLineEnd = lpQuery->mLineEnd;
 
-                    mpVolumeLineQuery->InitQuery(lapInputVolumes, lapInputMatrices, 1, lLineStart, lLineEnd,
-                                                 KF_LINE_TEST_NEAREST_FATNESS);
+                    mpVolumeLineQuery->InitQuery(&lpVolume, &lpMatrix, 1, lLineStart, lLineEnd, 0.0f);   // flt_82001CC0 (f29)
                     while (!mpVolumeLineQuery->Finished())
                     {
-                        s32 liBest = -1;                                                         // r29
-                        const u32 luNumResults = mpVolumeLineQuery->GetAllIntersections();
-                        const rw::collision::VolumeLineSegIntersectResult* lpaResults =
+                        s32 liNearestResultIndex = -1;                                                         // r29
+                        const u32 liNumResults = mpVolumeLineQuery->GetAllIntersections();
+                        const rw::collision::VolumeLineSegIntersectResult* lpResultsBuffer =
                             mpVolumeLineQuery->m_resBuffer;                                      // lwz 0x10 once
-                        for (u32 luResult = 0; luResult < luNumResults; ++luResult)
+                        for (u32 liResult = 0; liResult < liNumResults; ++liResult)
                         {
-                            if (lpaResults[luResult].lineParam < lfNearest)
+                            if (lpResultsBuffer[liResult].lineParam < lfNearestDepth)
                             {
-                                liBest    = static_cast<s32>(luResult);
-                                lfNearest = lpaResults[luResult].lineParam;
+                                liNearestResultIndex    = static_cast<s32>(liResult);
+                                lfNearestDepth = lpResultsBuffer[liResult].lineParam;
                             }
                         }
-                        if (liBest < 0)
+                        if (liNearestResultIndex < 0)
                         {
                             continue;
                         }
 
-                        const rw::collision::VolumeLineSegIntersectResult& lrBest = lpaResults[liBest];
+                        const rw::collision::VolumeLineSegIntersectResult& lrBest = lpResultsBuffer[liNearestResultIndex];
                         lpOutResult->mbIntersection        = true;               // stb 1, 0x3A
                         lpOutResult->mu16EntityIndex       = lu16EntityIndex;    // sth r20, 0x34
                         lpOutResult->mfLineParam           = lrBest.lineParam;   // lfs 0x40 ; stfs 0x30
                         lpOutResult->mPosition = lrBest.position;
-                        lpOutResult->muVolumeInstanceIndex = static_cast<u32>(liVolumeInstance);
+                        lpOutResult->muVolumeInstanceIndex = static_cast<u32>(liVolumeInstanceIndex);
                         lpOutResult->mNormal = lrBest.normal;
                         const rw::collision::Volume* lpHitVolume = lrBest.vRef.volume;
                         if (lpHitVolume != 0)
@@ -812,8 +806,8 @@ namespace
                     }
                 }
                 // 0x828C9074: the next instance through the CONST overload (0x828B9F28), its index kept (r22).
-                liVolumeInstance = lpVolumeInstance->miNextEntityVolumeInstance;
-                lpVolumeInstance = static_cast<const EntityManager*>(mpEntityManager)->GetVolumeInstance(liVolumeInstance);
+                liVolumeInstanceIndex = lpVolumeInstance->miNextEntityVolumeInstance;
+                lpVolumeInstance = static_cast<const EntityManager*>(mpEntityManager)->GetVolumeInstance(liVolumeInstanceIndex);
             }
         }
     }
@@ -856,11 +850,10 @@ namespace
         // lpMatrix :782, liNearestResultIndex :787, liNumResults :788, liResult :789, lpResultsBuffer :791) and the PS3 line table.
         // flt_82001CC0 (0.0f): the starting "deepest" (only a penetration, -distance > 0, can beat it) and the
         // query padding -- one register, f30, feeds both.
-        static const f32 KF_VOLUME_TEST_DEEPEST_ZERO = 0.0f;
         // The exclude-index sentinel query+0xCA is compared with (`cmplwi r11, 0xFFFF` @0x828C9120).
         static const u16 KU16_NO_EXCLUDE_ENTITY_INDEX = 0xFFFF;
 
-        f32 lfDeepestDepth = KF_VOLUME_TEST_DEEPEST_ZERO;                                  // :725 (f31)
+        f32 lfDeepestDepth = 0.0f;                                                         // :725 (f31, flt_82001CC0)
         s32 liNumEntities  = lpQuery->mu16NumEntities;                                    // :726
 
         u32 lxExcludeEntityBits;                                                          // :730 (r14)
@@ -888,7 +881,7 @@ namespace
                 continue;
             }
 
-            s32 liVolumeInstanceIndex = 0;   // :761 written by the call, never read
+            s32 liVolumeInstanceIndex;   // :761 written by the call, never read (ARTIST stores nothing to it)
             const VolumeInstance* lpVolumeInstance =
                 mpEntityManager->GetFirstEntityVolumeInstance(lu16EntityIndex, &liVolumeInstanceIndex);   // :770
             while (lpVolumeInstance != 0)
@@ -899,26 +892,19 @@ namespace
                     const rw::collision::Volume* lpVolume = mpVolumeManager->GetRwVolume(liVolumeIndex);   // :781
                     const Matrix44Affine*        lpMatrix = &lpVolumeInstance->mWorldSpaceTransform;       // :782
 
-                    rw::collision::VolumeVolumeQuery* lpQueryObject = mpVolumeVolumeQuery;
-                    lpQueryObject->m_padding         = KF_VOLUME_TEST_DEEPEST_ZERO;          // +0x14
-                    lpQueryObject->m_inputVols       = &lpVolume;                            // +0x00 (the address of the local)
-                    lpQueryObject->m_inputMats       = &lpMatrix;                            // +0x04
-                    lpQueryObject->m_numInputs       = 1;                                    // +0x08
-                    lpQueryObject->m_currInput       = 0;                                    // +0x0C
-                    lpQueryObject->m_volRefPairCount = 0;                                    // +0x1C
-                    lpQueryObject->m_queryVol        =                                       // +0x38
-                        reinterpret_cast<const rw::collision::Volume*>(&lpQuery->mVolumeBuffer);
-                    lpQueryObject->m_queryMtx        = &lpQuery->mTransform;                 // +0x3C
-                    lpQueryObject->m_cullTable       = 0;                                    // +0x10
+                    mpVolumeVolumeQuery->InitQuery(&lpVolume, &lpMatrix, 1,
+                                                   reinterpret_cast<const rw::collision::Volume*>(&lpQuery->mVolumeBuffer),
+                                                   &lpQuery->mTransform, 0, 0.0f);   // header inline (DWARF volumevolumequery.h:168); stores 0x828C92FC..0x828C931C, 0.0f = flt_82001CC0
 
                     s32 liNearestResultIndex = -1;                                           // :787
                     u32 liNumResults = static_cast<u32>(mpVolumeVolumeQuery->GetPrimitiveIntersections());   // :788
-                    const rw::collision::PrimitivePairIntersectResult* lpResultsBuffer =
+                    rw::collision::PrimitivePairIntersectResult* lpResultsBuffer =
                         mpVolumeVolumeQuery->m_intersectionBuffer;                           // :791 (lwz 0x30 once)
-                    for (u32 liResult = 0; liResult < liNumResults; ++liResult)              // :789 / :794
+                    for (u32 liResult = 0; liResult < liNumResults; ++liResult)
                     {
-                        const f32 lfDepth = -lpResultsBuffer[liResult].distance;             // :798 (fneg)
-                        if (lfDepth > lfDeepestDepth && lpResultsBuffer[liResult].numPoints > 0)   // :800
+                        rw::collision::PrimitivePairIntersectResult* lpResult = &lpResultsBuffer[liResult];
+                        const f32 lfDepth = -lpResult->distance;
+                        if (lfDepth > lfDeepestDepth && lpResult->numPoints > 0)
                         {
                             lfDeepestDepth       = lfDepth;
                             liNearestResultIndex = static_cast<s32>(liResult);
@@ -958,70 +944,60 @@ namespace
                                                            OutEventVolumeTestFineResult* lpOutResult,
                                                            void* lpEntityBuffer)
     {
-        // The query padding (the image's 0.0f constant).
-        static const f32 KF_VOLUME_TEST_FINE_PADDING = 0.0f;
         // The exclude-index sentinel query+0xCA is compared with.
         static const u16 KU16_NO_EXCLUDE_ENTITY_INDEX = 0xFFFF;
 
         FineIntersectionTestIO::OutputBuffer::EntityBuffer* lpEntities =
             static_cast<FineIntersectionTestIO::OutputBuffer::EntityBuffer*>(lpEntityBuffer);
 
-        u32 lx32Mask;
-        u32 lx32Exclude;
+        s32 liNumEntities = lpQuery->mu16NumEntities;   // :837
+        s32 liI;                                         // :838
+        s32 liOutEntityCount = 0;                        // :840
+        u32 lxComparisonMask;                            // :842
+        u32 lxExcludeEntityBits;                         // :843
         if (lpQuery->mu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX)
         {
-            const EntityId lExcludeEntityId = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
-            lx32Mask    = lpQuery->mbExcludeParts ? lExcludeEntityId.GetPartComparisonMask() : ~0u;
-            lx32Exclude = lx32Mask & static_cast<u32>(lExcludeEntityId);
+            const EntityId lExcludeEntityID = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
+            lxComparisonMask    = lpQuery->mbExcludeParts ? lExcludeEntityID.GetPartComparisonMask() : ~0u;
+            lxExcludeEntityBits = lxComparisonMask & static_cast<u32>(lExcludeEntityID);
         }
         else
         {
-            lx32Exclude = static_cast<u32>(K_INVALID_ENTITY_ID);
-            lx32Mask    = ~0u;
+            lxExcludeEntityBits = static_cast<u32>(K_INVALID_ENTITY_ID);
+            lxComparisonMask    = ~0u;
         }
 
         lpOutResult->mQueryId = lpQuery->mQueryId;
 
-        s32 liNumEntities = 0;
-        for (u16 lu16Candidate = 0; lu16Candidate < lpQuery->mu16NumEntities; ++lu16Candidate)
+        for (liI = 0; liI < liNumEntities; ++liI)
         {
-            const u16 lu16EntityIndex = lpQuery->mpau16EntityIndices[lu16Candidate];
-            const u32 lx32EntityId    = static_cast<u32>(mpEntityManager->GetEntityIdByIndex(lu16EntityIndex));
-            if ((lx32EntityId & lx32Mask) == lx32Exclude)
+            u16 lu16EntityIndex = lpQuery->mpau16EntityIndices[liI];   // :873
+            const u32 luEntityID    = static_cast<u32>(mpEntityManager->GetEntityIdByIndex(lu16EntityIndex));
+            if ((luEntityID & lxComparisonMask) == lxExcludeEntityBits)
             {
                 continue;
             }
 
-            s32 liFirstVolumeInstance = 0;   // written by the call, never read
+            s32 liVolumeInstanceIndex;   // :875 written by the call, never read (ARTIST stores nothing to it)
             const VolumeInstance* lpVolumeInstance =
-                mpEntityManager->GetFirstEntityVolumeInstance(lu16EntityIndex, &liFirstVolumeInstance);
+                mpEntityManager->GetFirstEntityVolumeInstance(lu16EntityIndex, &liVolumeInstanceIndex);
             while (lpVolumeInstance != 0)
             {
-                const s32 liVolumeIndex = lpVolumeInstance->miVolumeIndex;
+                const s32 liVolumeIndex = lpVolumeInstance->miVolumeIndex;   // :889
                 if ((mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex) & lpQuery->mxVolumeTypeFlags) != 0 &&
                     static_cast<u16>(lu16EntityIndex & lpQuery->mxVolumeTypeFlags) != 0)
                 {
-                    const rw::collision::Volume* lapInputVolumes[1] =
-                        { mpVolumeManager->GetRwVolume(liVolumeIndex) };
-                    const Matrix44Affine* lapInputMatrices[1] =
-                        { &lpVolumeInstance->mWorldSpaceTransform };
+                    const rw::collision::Volume* lpVolume = mpVolumeManager->GetRwVolume(liVolumeIndex);   // :903
+                    const Matrix44Affine*        lpMatrix = &lpVolumeInstance->mWorldSpaceTransform;       // :904
 
-                    rw::collision::VolumeVolumeQuery* lpQueryObject = mpVolumeVolumeQuery;
-                    lpQueryObject->m_padding         = KF_VOLUME_TEST_FINE_PADDING;
-                    lpQueryObject->m_inputVols       = lapInputVolumes;
-                    lpQueryObject->m_inputMats       = lapInputMatrices;
-                    lpQueryObject->m_numInputs       = 1;
-                    lpQueryObject->m_currInput       = 0;
-                    lpQueryObject->m_volRefPairCount = 0;
-                    lpQueryObject->m_queryVol        =
-                        reinterpret_cast<const rw::collision::Volume*>(&lpQuery->mVolumeBuffer);
-                    lpQueryObject->m_queryMtx        = &lpQuery->mTransform;
-                    lpQueryObject->m_cullTable       = 0;
-
-                    if (mpVolumeVolumeQuery->GetPrimitiveIntersections() != 0)
+                    mpVolumeVolumeQuery->InitQuery(&lpVolume, &lpMatrix, 1,
+                                                   reinterpret_cast<const rw::collision::Volume*>(&lpQuery->mVolumeBuffer),
+                                                   &lpQuery->mTransform, 0, 0.0f);   // header inline (DWARF volumevolumequery.h:168); stores 0x828C9618..0x828C9638, 0.0f = flt_82001CC0
+                    const u32 liNumResults = static_cast<u32>(mpVolumeVolumeQuery->GetPrimitiveIntersections());   // :909
+                    if (liNumResults != 0)
                     {
                         lpEntities->Append(lu16EntityIndex);
-                        ++liNumEntities;
+                        ++liOutEntityCount;
                     }
                 }
                 lpVolumeInstance = static_cast<const EntityManager*>(mpEntityManager)
@@ -1029,10 +1005,10 @@ namespace
             }
         }
 
-        lpOutResult->miNumEntities = liNumEntities;
-        if (liNumEntities > 0)
+        lpOutResult->miNumEntities = liOutEntityCount;
+        if (liOutEntityCount > 0)
         {
-            lpOutResult->mpuResults = &(*lpEntities)[lpEntities->GetLength() - static_cast<u32>(liNumEntities)];
+            lpOutResult->mpuResults = &(*lpEntities)[lpEntities->GetLength() - static_cast<u32>(liOutEntityCount)];
         }
         else
         {
