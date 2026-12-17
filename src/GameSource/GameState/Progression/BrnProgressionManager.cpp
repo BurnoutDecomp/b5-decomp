@@ -3899,8 +3899,10 @@ s8 ProgressionManager::CalculateRankFromMedalTotal(u32 luMedalTotal) const
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::ClearMedalsOnRankUp()
 {
+    // ARTIST 0x823705F0 / 0x823706A8 call ResourcePtr<ProgressionData>::operator-> directly (no
+    // HasMemoryResource test), as every other reader of the resource does.
     if (static_cast<s32>(mi8ProgressionRank) ==
-        static_cast<s32>(GetProgressionData()->GetProgressionRankCount()))
+        static_cast<s32>(mpProgressionData->GetProgressionRankCount()))
     {
         return;
     }
@@ -3909,34 +3911,26 @@ void ProgressionManager::ClearMedalsOnRankUp()
 
     for (u32 luIndex = 0; luIndex < luEventCount; ++luIndex)
     {
-        const ProfileEvent* lpcProfileEvent = mProfile.GetEvent(luIndex);
-        if (lpcProfileEvent == 0)
+        const ProfileEvent* lpProfileEvent = mProfile.GetEvent(luIndex);
+        if (lpProfileEvent == 0)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("lpProfileEvent", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 4369));
             CgsDev::Assert::EndAssert();
-            continue;   // [PC GUARD] the console reads through the null; GetEvent cannot return
-                        // one on the host, so the guard is unreachable rather than divergent.
         }
 
-        const RaceEventData* lpcEventData =
-            GetProgressionData()->FindOfflineEvent(lpcProfileEvent->GetID());
-        if (lpcEventData == 0)
+        const RaceEventData* lpEventData =
+            mpProgressionData->FindOfflineEvent(lpProfileEvent->GetID());
+        if (lpEventData == 0)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("lpEventData", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 4372));
             CgsDev::Assert::EndAssert();
         }
 
-        // [PC GUARD] the console loads `0x10(lpEventData)` UNGUARDED right after that assert, so
-        // a null there is an access violation on the console too. It cannot happen: the profile's
-        // event records are minted by UnlockToProgressionRank from the junctions that HAVE an
-        // offline event, so every id in the list resolves. A null is treated as "not a special
-        // event" (mask 0x21) rather than dereferenced. DELETE-WHEN nothing else can add a
-        // ProfileEvent whose id has no junction.
-        const bool lbIsSpecialEvent = (lpcEventData != 0) && (lpcEventData->GetSpecialEventCarId() != 0);
-
-        mProfile.ResetEventMedals(luIndex, lbIsSpecialEvent);
+        // Both asserts fall through into the loads, as ARTIST's do (0x823706A4 `lwz r31,0(r31)`,
+        // 0x82370708 `ld r11,0x10(r31)`: no null guard).
+        mProfile.ResetEventMedals(luIndex, lpEventData->GetSpecialEventCarId() != 0);
     }
 }
 
@@ -4675,59 +4669,49 @@ void ProgressionManager::CheckForAllRivalsUnlocked()
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::DefeatRivalAndUnlockCar(s32 liRivalIndex, EUnlockSequenceType leUnlockSequenceType)
 {
-    const ProgressionData* lpProgressionData = GetProgressionData();
-
+    // DWARF cpp:2360 / :2361 / :2362 locals; the resource is reached through operator-> at each use
+    // (0x8237B1F4 / 0x8237B23C), not through the HasMemoryResource GetProgressionData() inline.
     // GetRival carries the console's :468 assert; callers do not duplicate it.
-    const Rival* lpRival = lpProgressionData->GetRival(liRivalIndex);
+    const Rival* lpRival = mpProgressionData->GetRival(liRivalIndex);
+    const CgsID lCarId = lpRival->GetCarId();   // 0x8237B238 `ld r26, 8(r29)`: read before the re-test
 
-    // 0x8237B23C..0x8237B248: the silent re-test -- the console reads the (out-of-range) record's
-    // car id first and then skips the whole body; the read is moved under the test so a bad index
-    // never dereferences. Same observable behaviour.
-    if (liRivalIndex >= lpProgressionData->GetRivalCount())
+    // 0x8237B23C..0x8237B248: the silent re-test of the bound.
+    if (liRivalIndex >= mpProgressionData->GetRivalCount())
     {
         return;
     }
-    const CgsID lRivalId = lpRival->GetId();
-    const CgsID lCarId   = lpRival->GetCarId();
 
-    RivalData* lpSavedRival = mProfile.FindRival(lRivalId);
+    RivalData* lpSavedRival = mProfile.FindRival(lpRival->GetId());
     if (leUnlockSequenceType == E_UNLOCK_SEQUENCE_TYPE_NONE)
     {
         if (lpSavedRival == 0)
         {
-            lpSavedRival = mProfile.AddRival(lRivalId, lCarId);
+            lpSavedRival = mProfile.AddRival(lpRival->GetId(), lpRival->GetCarId());   // 0x8237B29C `ld r5, 8(r29)`
         }
     }
     CGS_ASSERT_AT(lpSavedRival != 0, "lpSavedRival", CGS_ARTIST_FILE, 2465);   // BrnProgressionManager.cpp:2465
 
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
     {
         // The console streams the id through sub_82203EE8 (the StrStream CgsID formatter, not in
         // the tree); the raw 64-bit value is printed here.
-        *CgsDev::Log::gpDebugPrint << "Moving rival to beaten state: " << static_cast<u64>(lRivalId) << "\n";
+        *CgsDev::Log::gpDebugPrint << "Moving rival to beaten state: " << static_cast<u64>(lpRival->GetId()) << "\n";
     }
 
-    // [GUARD] the console stores through lpSavedRival unconditionally (`stw r11, 0x10(r28)`) and
-    // would fault on null; the assert above is the console's, the null test is the host's.
-    if (lpSavedRival != 0)
-    {
-        lpSavedRival->meState = RivalData::E_STATE_BEATEN;
-    }
+    // 0x8237B314..0x8237B320: the console stores through lpSavedRival unconditionally.
+    lpSavedRival->meState = RivalData::E_STATE_BEATEN;
 
     if (mProfile.FindCar(lCarId) == 0)
     {
-        CarData* lpCarData = AddCar(lCarId, CarData::E_UNLOCK_TYPE_SHUTDOWN_RIVAL);
-        // [GUARD] the console writes CarData+0xC / +0xA through AddCar's result without a test.
-        if (lpCarData != 0)
+        // DWARF cpp:2390; the console writes CarData+0xC / +0xA through AddCar's result without a test.
+        CarData* lpNewCar = AddCar(lCarId, CarData::E_UNLOCK_TYPE_SHUTDOWN_RIVAL);
+        if (leUnlockSequenceType == E_UNLOCK_SEQUENCE_TYPE_DEFAULT)
         {
-            if (leUnlockSequenceType == E_UNLOCK_SEQUENCE_TYPE_DEFAULT)
-            {
-                lpCarData->SetUnlockDeformationAmount(0.85f);          // flt_82029BB8
-            }
-            else if (leUnlockSequenceType == E_UNLOCK_SEQUENCE_TYPE_NONE)
-            {
-                lpCarData->SetUnlockSequenceAlreadyShown();
-            }
+            lpNewCar->SetUnlockDeformationAmount(0.85f);          // ARTIST 0x82029BB8 = 0x3F59999A (lfs at 0x8237B348)
+        }
+        else if (leUnlockSequenceType == E_UNLOCK_SEQUENCE_TYPE_NONE)
+        {
+            lpNewCar->SetUnlockSequenceAlreadyShown();
         }
         CheckForAllRivalsUnlocked();
     }
@@ -4791,10 +4775,10 @@ void ProgressionManager::OnPursuitWon(CgsID lRivalId, BrnGameState::GameStateMod
                                 BrnGameState::GameStateModuleIO::E_ACTION_RIVAL_STATE_CHANGED,
                                 static_cast<s32>(sizeof(lStateChangeAction)));
 
-    const u8 luForcedAutosave = 1;
-    // ARTIST 0x8238A170..0x8238A188: AddEvent(&byte 1 @ 0x50(r1), 0x37, 1).
-    lpOutputGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&luForcedAutosave),
-                                BrnGameState::GameStateModuleIO::E_ACTION_REQUEST_AUTOSAVE, 1);
+    // DWARF cpp:2343 lRequestAutosaveAction; ARTIST 0x8238A170..0x8238A188: AddEvent(&byte 1 @ 0x50(r1), 0x37, 1).
+    BrnGameState::GameStateModuleIO::RequestAutoSaveAction lRequestAutosaveAction;
+    lRequestAutosaveAction.mbForceAutosave = true;
+    lpOutputGameActionQueue->AddGameAction(lRequestAutosaveAction);
 }
 
 //
@@ -4821,34 +4805,6 @@ namespace
     // The console's own baked assert location (BeginAssert/FireAssert/EndAssert called directly
     // so the file/line stay the binary's -- the _PreWorldUpdate / _GameStats treatment).
     #define KAC_PROGRESSION_MANAGER_CPP_R "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp"
-
-    // One-shot park reporter (campaign house rule: a park must be visible, not silent).
-    void ParkOnceRivals(bool& lrbAlreadySaid, const char* lpcMessage)
-    {
-        if (lrbAlreadySaid)
-        {
-            return;
-        }
-        lrbAlreadySaid = true;
-        if (CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << lpcMessage;
-        }
-    }
-    bool gbSaidNoTrainingManager = false;
-    bool gbSaidNoProgressionData = false;
-    bool gbSaidNoAchievementFwd  = false;
-    // ---- [progression wave 2026-09-06, lane rivals2] ----
-    bool gbSaidNoAISectionData   = false;
-
-    // Drain-scoped counters for the witness (one UpdateRivals "drain" spans as many frames as
-    // ProgressionData has rivals -- the console advances miLastUpdatedRival by at most one
-    // world-add per call).
-    s32 giDrainPosted    = 0;
-    s32 giDrainLines     = 0;
-    s32 giUnlockLines    = 0;
-    s32 giTakedownLines  = 0;
-    s32 giAddLines       = 0;   // [rivals2] AddRivalToWorld's own witness
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -4882,26 +4838,16 @@ CgsID ProgressionManager::UnlockRivals(BrnGameState::GameStateModuleIO::GameActi
     // world side is UpdateRivals' job, reached through mbUpdateRivals).
     (void)lpGameActionQueue;
 
-    const ProgressionData* lpProgressionData = GetProgressionData();
-    if (lpProgressionData == 0)
-    {
-        // [PC GUARD] the console reaches the resource through ResourcePtr::operator-> (whose own
-        // assert fires); GetProgressionData answers 0 before the load completes on PC.
-        return 0;
-    }
+    // DWARF cpp:1068 / :1069 / :1071 locals. The resource is reached through ResourcePtr::operator->
+    // at every use (0x8236F684 / 0x8236F6C0 / 0x8236F79C), the loop bound re-read each pass.
+    const u32 luWinsFromTheStart = mProfile.GetMedalCountFromTheStart();   // Profile+42512 (0x8236F680)
 
-    const u8 lu8MedalCount = static_cast<u8>(mProfile.GetMedalCountFromTheStart());   // Profile+42512
-
-    for (s32 liIndex = 0; liIndex < lpProgressionData->GetRivalCount(); ++liIndex)
+    for (s32 liRival = 0; liRival < mpProgressionData->GetRivalCount(); ++liRival)
     {
-        const Rival* lpRival = lpProgressionData->GetRival(liIndex);   // carries the :468 assert
+        const Rival* lpRival = mpProgressionData->GetRival(liRival);   // carries the :468 assert
         CGS_ASSERT_AT(lpRival != 0, "lpRival", CGS_ARTIST_FILE, 1096);                          // :1096
-        if (lpRival == 0)
-        {
-            continue;   // [GUARD] the console reads through it regardless
-        }
 
-        if (lpRival->GetNumMedalsToUnlock() > lu8MedalCount)          // Rival+0x16
+        if (lpRival->GetNumMedalsToUnlock() > static_cast<u8>(luWinsFromTheStart))   // Rival+0x16; 0x8236F6A4 `clrlwi r20, r31, 24` narrows the count to a byte
         {
             continue;
         }
@@ -4910,21 +4856,18 @@ CgsID ProgressionManager::UnlockRivals(BrnGameState::GameStateModuleIO::GameActi
             continue;
         }
 
+        // DWARF cpp:1082.
         RivalData* lpSavedRival = mProfile.FindRival(lpRival->GetId());
         if (lpSavedRival == 0)
         {
             lpSavedRival = mProfile.AddRival(lpRival->GetId(), lpRival->GetCarId());
         }
-        if (lpSavedRival == 0)
-        {
-            continue;   // [GUARD] a full maRivals table; the console would fault on `lwz 0x10`
-        }
-        if (lpSavedRival->meState != RivalData::E_STATE_LOCKED)
+        if (lpSavedRival->meState != RivalData::E_STATE_LOCKED)       // 0x8236F784 lwz 0x10(saved): no null test
         {
             continue;
         }
 
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
             // The console streams the id through sub_82203EE8 (the StrStream CgsID formatter,
             // not in the tree); the raw 64-bit value is printed here -- OnPursuitWon's precedent.
@@ -4962,46 +4905,34 @@ void ProgressionManager::UpdateRivals(BrnGameState::GameStateModuleIO::GameActio
 {
     if (miLastUpdatedRival == 0)
     {
-        // `li r6,1 ; li r5,0xC3 ; addi r4, r1, var_60` -- ONE byte the console never stores to.
-        // RemoveAllRivalsFromWorld ignores the payload; zeroed for a reproducible one.
-        u8 lacRemoveAllRivals[1] = { 0 };
+        // `li r6,1 ; li r5,0xC3 ; addi r4, r1, 0x50` -- ONE byte the console never stores to
+        // (0x823962C0..0x823962D0: no stb). RemoveAllRivalsFromWorld ignores the payload.
+        u8 lacRemoveAllRivals[1];
         lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacRemoveAllRivals),
                                     BrnGameState::GameStateModuleIO::E_ACTION_REMOVE_ALL_RIVALS, 1);
-        giDrainPosted = 0;
     }
 
-    const ProgressionData* lpProgressionData = GetProgressionData();
-    if (lpProgressionData == 0)
+    // DWARF cpp:2806 / :2807 locals. The resource is reached through operator-> at every use
+    // (0x823962E0 / 0x82396314 / 0x823963BC / 0x823963F4), the bound re-read each pass; no null tests.
+    while (miLastUpdatedRival < mpProgressionData->GetRivalCount())
     {
-        // [PC GUARD] see UnlockRivals. The request byte stays set so the drain resumes when the
-        // resource is bound, exactly as an unfinished console drain would.
-        return;
-    }
-
-    while (miLastUpdatedRival < lpProgressionData->GetRivalCount())
-    {
-        const s32    liIndex = miLastUpdatedRival;
-        const Rival* lpRival = lpProgressionData->GetRival(liIndex);   // carries the :468 assert
-
-        const RivalData* lpSavedRival = (lpRival != 0) ? mProfile.FindRival(lpRival->GetId()) : 0;
+        const Rival* lpRival = mpProgressionData->GetRival(miLastUpdatedRival);   // carries the :468 assert
+        const RivalData* lpSavedRival = mProfile.FindRival(lpRival->GetId());
         if (lpSavedRival != 0 &&
             lpSavedRival->meState != RivalData::E_STATE_LOCKED &&      // `cmpwi 0 ; beq -> next`
-            lpSavedRival->meState != RivalData::E_STATE_BEATEN)        // `cmpwi 3 ; beq -> next`
+            lpSavedRival->meState != RivalData::E_STATE_BEATEN)        // `cmpwi 3 ; bne -> AddRivalToWorld`
         {
-            AddRivalToWorld(lpRival, liIndex, lpGameActionQueue);
+            AddRivalToWorld(lpRival, miLastUpdatedRival, lpGameActionQueue);
             ++miLastUpdatedRival;
-            ++giDrainPosted;
             break;                                                     // one add per call
         }
         ++miLastUpdatedRival;
     }
 
-    if (miLastUpdatedRival == lpProgressionData->GetRivalCount())
+    if (miLastUpdatedRival == mpProgressionData->GetRivalCount())
     {
         miLastUpdatedRival      = 0;
         mbUpdateRivalsRequested = false;                               // stbx 0 -> this+0x20971
-
-        giDrainPosted = 0;
     }
 }
 
@@ -5084,8 +5015,10 @@ s16 Rival::GetPersonalityIndex() const
 void ProgressionManager::AddRivalToWorld(const Rival* lpRival, s32 liRivalIndex,
                                          BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue)
 {
-    const RivalData* lpRivalSavedData = (lpRival != 0) ? mProfile.FindRival(lpRival->GetId()) : 0;
-    const s32 leRivalDistrict = (lpRival != 0) ? static_cast<s32>(lpRival->GetDistrict()) : 0;
+    // DWARF cpp:3566 / :3567. ARTIST reads through lpRival and the saved record without a null test
+    // (0x8238B0CC `ld r7, 0(r31)`, 0x8238B100 `lbz r11, 0x14(r31)`); the asserts below fall through.
+    const RivalData* lpRivalSavedData = mProfile.FindRival(lpRival->GetId());
+    const s32 leRivalDistrict = static_cast<s32>(lpRival->GetDistrict());
 
     if (lpRivalSavedData == 0)
     {
@@ -5101,48 +5034,26 @@ void ProgressionManager::AddRivalToWorld(const Rival* lpRival, s32 liRivalIndex,
         CgsDev::Assert::EndAssert();
     }
 
-    // [PC GUARD] the console reads through both pointers and indexes maRoamingSections with the
-    // district unconditionally; the two asserts above have already fired, so the post is skipped
-    // rather than faulting (the OnPursuitWon precedent above).
-    if (lpRival == 0 || lpRivalSavedData == 0 ||
-        leRivalDistrict < 0 || leRivalDistrict >= KI_DISTRICT_COUNT)
-    {
-        return;
-    }
+    // DWARF cpp:3573. The console leaves the record's 13 tail pad bytes as stack residue (no memset
+    // anywhere in 0x8238B0A8..0x8238B330).
+    AddRivalCarAction lAddRivalAction;
 
-    const ProgressionData* lpProgressionData = GetProgressionData();
-    if (lpProgressionData == 0)
-    {
-        // [PC GUARD] see UnlockRivals: the console reaches the resource through
-        // ResourcePtr::operator-> (whose own assert fires); GetProgressionData answers 0 before
-        // the load completes on PC. UpdateRivals cannot reach here with a null today.
-        return;
-    }
-
-    AddRivalCarAction lAction;
-    // The console leaves the record's 13 tail pad bytes as stack residue; zeroed here for a
-    // reproducible payload (the RivalStateChangeAction precedent above).
-    std::memset(&lAction, 0, sizeof(lAction));
-
-    lAction.mRival = *lpRival;                                     // 7x ld/std  -> record +0x20
+    lAddRivalAction.mRival = *lpRival;                                     // 7x ld/std  -> record +0x20
 
     // `lhz 0x10(lpRival) ; extsh` then GetPersonality, whose OWN :497 assert
     // ("luIndex < muPersonalityCount", BrnProgressionData.h) fires inside it -- not restated here.
-    lAction.mPersonality = *lpProgressionData->GetPersonality(
-        static_cast<u32>(lpRival->GetPersonalityIndex()));          // 4x lwz/stw -> record +0x58
+    lAddRivalAction.mPersonality = *mpProgressionData->GetPersonality(
+        static_cast<u32>(lpRival->GetPersonalityIndex()));                 // 4x lwz/stw -> record +0x58
 
-    lAction.mRivalSavedData = *lpRivalSavedData;                    // 7x ld/std  -> record +0x68
-    lAction.mu8RivalIndex   = static_cast<u8>(liRivalIndex);        // stb r26    -> record +0xA2
+    lAddRivalAction.mRivalSavedData = *lpRivalSavedData;                   // 7x ld/std  -> record +0x68
+    lAddRivalAction.mu8RivalIndex   = static_cast<u8>(liRivalIndex);       // stb r26    -> record +0xA2
 
     // `slwi r11, r28, 2 ; add r11, r28, r11 ; slwi r11, r11, 2 ; add r31, r11, r27`
     // == this + 20 * district == &maRoamingSections[district] (the 20-byte Array<u16,8> stride).
-    const RoamingSections& lrDistrictSections = maRoamingSections[leRivalDistrict];
-
     // GetLength() carries CgsArray's own "Array used before Construct/Clear was called" assert
     // (CgsArray.h:336) -- exactly the console's inlined `lwz 0x10(r31) ; cmpwi -1` pair at
-    // 0x8238B228. The console calls GetLength() TWICE (again at 0x8238B284, for the modulo), so
-    // both reads are spelled out here rather than cached.
-    if (!(lrDistrictSections.GetLength() > 0))
+    // 0x8238B228 and again at 0x8238B288 (DWARF's two GetLength calls).
+    if (!(maRoamingSections[leRivalDistrict].GetLength() > 0))
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("maRoamingSections[leRivalDistrict].GetLength() > 0",
@@ -5150,53 +5061,27 @@ void ProgressionManager::AddRivalToWorld(const Rival* lpRival, s32 liRivalIndex,
         CgsDev::Assert::EndAssert();
     }
 
-    // [PC GUARD] an empty (or never-Construct'ed) district array: the console guards its `divwu`
-    // by that length only with `twllei r11, 0`, i.e. it TRAPS -- there is no console behaviour to
-    // reproduce past the assert above. Districts with no authored RoamingLocation are real
-    // (SetupRoamingSections fills 139 sections across the 18 districts, not 18 x 8).
-    if (lrDistrictSections.GetCount() <= 0)
-    {
-        return;
-    }
-
     // `divwu / mullw / subf` == the UNSIGNED modulo of the rival index by the district's section
-    // count; GetItem returns the u16 the console loads with `lhz 0(r11)`.
-    const u32 luSectionSlot = static_cast<u32>(liRivalIndex) % lrDistrictSections.GetLength();
-    const u16 lu16AISection = lrDistrictSections.GetItem(luSectionSlot);
-    lAction.mi16AISectionIndex = static_cast<s16>(lu16AISection);   // sth r31 -> record +0xA0
+    // count (DWARF cpp:3584); operator[] is the u16 the console loads with `lhz 0(r11)`.
+    const u16 luDistrictSectionIndex =
+        maRoamingSections[leRivalDistrict][static_cast<u32>(liRivalIndex) % maRoamingSections[leRivalDistrict].GetLength()];
 
-    // [PC GUARD] LoadAIData @0x8239A0D0 binds mpAISectionData before Prepare2's tail runs
-    // SetupRoamingSections, so a FILLED roaming array implies a bound resource; the console
-    // dereferences it unconditionally (`addis r3, r27, 2 ; addi r3, r3, 0x904`).
-    if (!mpAISectionData.HasMemoryResource())
-    {
-        return;
-    }
+    // DWARF cpp:3585; the console dereferences the resource unconditionally
+    // (`addis r3, r27, 2 ; addi r3, r3, 0x904`).
+    const BrnAI::AISection* lpAISection = mpAISectionData->GetAISection(static_cast<u32>(luDistrictSectionIndex));
 
-    const BrnAI::AISectionsData* const lpAISectionsData = mpAISectionData.operator->();
-    const BrnAI::AISection* const      lpAISection      =
-        lpAISectionsData->GetAISection(static_cast<u32>(lu16AISection));
-
-    // [PC GUARD] GetAISection carries its own bounds assert; a null here would fault in GetMiddle.
-    if (lpAISection == 0)
-    {
-        return;
-    }
-
-    lAction.mSpawnPosition = lpAISection->GetMiddle();              // stvx -> record +0x00
+    lAddRivalAction.mi16AISectionIndex = static_cast<s16>(luDistrictSectionIndex);   // sth r31 -> record +0xA0 (0x8238B2E8, after the lookup)
+    lAddRivalAction.mSpawnPosition = lpAISection->GetMiddle();             // stvx -> record +0x00
     // unk_82181520, read out of the image at file offset 0x181520:
     //   00000000 00000000 3F800000 00000000 == (0.0f, 0.0f, 1.0f, 0.0f)
     // i.e. +Z -- the spawn heading every rival is dropped into the world with.
-    // The native three-float constructor sets all four lanes, including w = 0.
-    {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 1.0f);
-        lAction.mSpawnHeading = lAggregateValue;
-    }      // stvx -> record +0x10
+    // rw::math::vpu::GetVector3_ZAxis() reads that row of the image (gKVector).
+    lAddRivalAction.mSpawnHeading = rw::math::vpu::GetVector3_ZAxis();      // lvx128/stvx -> record +0x10
 
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
+    // ARTIST 0x8238B324: AddEvent(queue, &record @ 0x60(r1), 0xC4, 0xB0).
+    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAddRivalAction),
                                 BrnGameState::GameStateModuleIO::E_ACTION_ADD_RIVAL,
-                                static_cast<s32>(sizeof(lAction)));  // li r5, 0xC4 ; li r6, 0xB0
-
+                                static_cast<s32>(sizeof(lAddRivalAction)));  // li r5, 0xC4 ; li r6, 0xB0
 }
 
 // ----------------------------------------------------------------------------------------------

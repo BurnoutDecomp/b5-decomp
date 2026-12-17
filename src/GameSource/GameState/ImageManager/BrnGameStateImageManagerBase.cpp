@@ -404,7 +404,7 @@ void GameStateImageManagerBase::HandleImageFilesLoadedEvent(const ImageFilesLoad
 // ---------------------------------------------------------------------------
 void GameStateImageManagerBase::HandleImageSaveEvent(const ImageToSaveEvent* lpImageSaveEvent,
                                                      GameStateModuleIO::OutputBuffer* lpOutput,
-                                                     bool lbIsAutomaticCapture)
+                                                     bool lbIsInPostEvent)
 {
     // The X360 bails early if the next save slot is already locked (maiImagesLockedForSave >= 0).
     if (maiImagesLockedForSave[miMugshotToSaveIndex] >= 0)
@@ -428,7 +428,7 @@ void GameStateImageManagerBase::HandleImageSaveEvent(const ImageToSaveEvent* lpI
 
     // Victory mugshots (and non-automatic captures) are always persisted; automatic captures of
     // other types are persisted only when not a duplicate (X360 `!a4 || v8 == 3`).
-    if (!lbIsAutomaticCapture || leImageTypeToSave == GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT)
+    if (!lbIsInPostEvent || leImageTypeToSave == GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT)
     {
         CgsSystem::DateAndTime lCaptureDate;
         lCaptureDate.SetLocal(true);
@@ -442,21 +442,19 @@ void GameStateImageManagerBase::HandleImageSaveEvent(const ImageToSaveEvent* lpI
                 ? meCurrentWorldRegion
                 : meWorldRegionAtLastTakedown;
 
-        BrnProgression::Profile* lpProfile = mpProgression->GetProfile();
-
-        const s32 liNewMugshotIndex = lpProfile->AddMugshot(
+        // DWARF cpp:471 liImageFileID; ARTIST reads mpProgression once (0x82391BF0 `lwz r31, 0xb8(r27)`).
+        const s32 liImageFileID = mpProgression->GetProfile()->AddMugshot(
             leImageTypeToSave, lpImageSaveEvent->mUniquePlayerID,
             lCaptureDate, leWorldRegionForCapture);
 
         mpProgression->OnTrophyUnlock(34); // X360 li r4, 0x22
 
-        const s32 liNumAllMugshots = lpProfile->GetNumAllMugshots();
-        mpProgression->GetAchievementManager()->OnMugshotAdded(static_cast<u32>(liNumAllMugshots));
+        mpProgression->GetAchievementManager()->OnMugshotAdded(static_cast<u32>(mpProgression->GetProfile()->GetNumAllMugshots()));
 
-        if (liNewMugshotIndex >= 0)
+        if (liImageFileID >= 0)
         {
             CGS_ASSERT_AT(lpImageSaveEvent->mpTexture != 0, "lpImageSaveEvent->mpTexture", CGS_ARTIST_FILE, 543);
-            RequestImageSave(liNewMugshotIndex, lpImageSaveEvent->mpTexture, lpOutput);
+            RequestImageSave(liImageFileID, lpImageSaveEvent->mpTexture, lpOutput);
         }
     }
 }

@@ -625,16 +625,8 @@ const BrnProgression::CarData* OnlineCarSelectManager::GetProfileCarData(CgsID& 
     BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
     CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 682);
 
-    const s32 liCarCount = lpProfile->GetCarCount();
-    for (s32 liCar = 0; liCar < liCarCount; ++liCar)
-    {
-        const BrnProgression::CarData* lpCarData = lpProfile->GetCarData(liCar);
-        if (lpCarData->GetId() == lrCarID)
-        {
-            return lpCarData;
-        }
-    }
-    return 0;
+    // ARTIST 0x82365940..0x82365980 walks the car array in line (Profile::FindCar; no GetCarData index assert).
+    return lpProfile->FindCar(lrCarID);
 }
 
 // Pin lCarId as the chosen livery of its base car on the profile: a livery variant (livery type

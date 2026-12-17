@@ -1274,18 +1274,9 @@ const BrnProgression::CarData* CarSelectManager::GetProfileCarData(CgsID& lrCarI
         CgsDev::Assert::EndAssert();
     }
 
-    const BrnProgression::CarData* lpCarData = 0;
-    const s32 liCarCount = lpProfile->GetCarCount();
-    for (s32 li = 0; li < liCarCount; ++li)
-    {
-        const BrnProgression::CarData* lpCandidate = lpProfile->GetCarData(li);
-        if (lpCandidate->GetId() == lrCarID)
-        {
-            lpCarData = lpCandidate;
-            break;
-        }
-    }
-
+    // DWARF cpp:1343 / :1344. ARTIST 0x823657D0..0x82365820 walks the car array in line (Profile::FindCar,
+    // the loop carries no GetCarData index assert) and asserts the result (0x82365828).
+    const BrnProgression::CarData* lpCarData = lpProfile->FindCar(lrCarID);
     if (lpCarData == 0)
     {
         CgsDev::Assert::BeginAssert();
@@ -1315,47 +1306,47 @@ const BrnProgression::CarData* CarSelectManager::GetProfileCarData(CgsID& lrCarI
 // ============================================================================
 bool CarSelectManager::IsThisCarInCurrentUnlockSequence(const BrnProgression::CarData* lpProfileCar) const
 {
-    if (lpProfileCar->WasUnlockSequenceAlreadyShown())   // X360 *(lpProfileCar + 0x0A) -- FLAG: CarData +0x0A bool
-        return false;
-
-    const s32 leUnlockType = lpProfileCar->GetUnlockType();   // X360 *(lpProfileCar + 0x10) -- FLAG: CarData +0x10 s32
-
-    if (mbShutdownUnlockSequence)   // X360 *(this + 0x74) == mbShutdownUnlockSequence (the +0x70 select)
-        return leUnlockType == 3;
-
-    if (leUnlockType == 5)
+    // ARTIST 0x82379A00: an already-shown car branches to the one shared `return false`
+    // (0x82379AC8), the same block the failed rank test and the shutdown-only type 3 reach.
+    if (!lpProfileCar->WasUnlockSequenceAlreadyShown())   // X360 *(lpProfileCar + 0x0A) -- FLAG: CarData +0x0A bool
     {
-        // Rank-gated unlock: in iff the player's progression rank has reached the car's requirement.
-        const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex(lpProfileCar->GetId());
-        const BrnResource::VehicleListEntry* lpEntry =
-            (liVehicleIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liVehicleIndex);
-        if (lpEntry == 0)
+        // The unlock type is X360 *(lpProfileCar + 0x10), loaded once (0x823799F4..0x82379A0C) and tested
+        // against 3 / 5; DWARF declares no local for it (CarData::IsUnlockType is the reader).
+        if (mbShutdownUnlockSequence)   // X360 *(this + 0x74) == mbShutdownUnlockSequence (the +0x70 select)
+            return lpProfileCar->GetUnlockType() == 3;
+
+        if (lpProfileCar->GetUnlockType() == 5)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpVehicleListEntry != NULL", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1169));
-            CgsDev::Assert::EndAssert();
+            // Rank-gated unlock: in iff the player's progression rank has reached the car's requirement.
+            // DWARF cpp:1168 / :1171 locals; ARTIST 0x82379A38 calls GetVehicleData(CgsID) and tests the
+            // entry, then its gameplay block (entry + 0x90), before reading the byte at +0x09 of the block
+            // (E_PLAYERSTATS_SPEED, 0x82379A94 lbz 9(r31)).
+            const BrnResource::VehicleListEntry* lpVehicleListEntry = mpVehicleList->GetVehicleData(lpProfileCar->GetId());
+            if (lpVehicleListEntry == 0)
+            {
+                CgsDev::Assert::BeginAssert();
+                CgsDev::Assert::FireAssert("lpVehicleListEntry != NULL", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1169));
+                CgsDev::Assert::EndAssert();
+            }
+            const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData = lpVehicleListEntry->GetGamePlayData();
+            if (lpVehicleListEntryGamePlayData == 0)
+            {
+                CgsDev::Assert::BeginAssert();
+                CgsDev::Assert::FireAssert("lpVehicleListEntryGamePlayData != NULL", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1172));
+                CgsDev::Assert::EndAssert();
+            }
+            if (mpProgressionManager->GetProgressionRank() >=
+                lpVehicleListEntryGamePlayData->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_SPEED))
+                return true;
         }
-        // X360 takes &entry->mGamePlayData (entry + 0x90) and asserts it non-NULL (it never is for a
-        // by-value sub-object, but the baked assert is reproduced for fidelity), then reads the
-        // required-rank byte at +0x09 of that sub-object.
-        if (lpEntry == 0)
+        else
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpVehicleListEntryGamePlayData != NULL", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1172));
-            CgsDev::Assert::EndAssert();
+            // Every non-rank-gated unlock is in the normal list -- except the shutdown-only type 3.
+            if (lpProfileCar->GetUnlockType() != 3)
+                return true;
         }
-        const s32 liRequiredRank = lpEntry->GetUnlockRank();   // X360 *(entry + 0x90 + 0x09) -- FLAG
-        if (mpProgressionManager->GetProgressionRank() >= liRequiredRank)
-            return true;
-        return false;
     }
-    else
-    {
-        // Every non-rank-gated unlock is in the normal list -- except the shutdown-only type 3.
-        if (leUnlockType != 3)
-            return true;
-        return false;
-    }
+    return false;
 }
 
 // ============================================================================
@@ -1465,6 +1456,11 @@ void CarSelectManager::SetupShutdownUnlockList()
 // ============================================================================
 CgsID CarSelectManager::GetNextUnlockCarID(CgsID lCurrentID)
 {
+    // DWARF cpp:1367 / :1368 / :1369 locals. The two scans share liProfileIndex; each loop re-reads
+    // the car count (ARTIST 0x82379DE0 / 0x82379EAC lwz 0x26c) and GetCarData is header-inline,
+    // carrying the BrnProfile.h:1923 index assert (ARTIST 0x82379DB0 / 0x82379E50).
+    s32 liProfileIndex;
+    s32 liCurrentIndex = -1;
     BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
     if (lpProfile == 0)
     {
@@ -1473,32 +1469,16 @@ CgsID CarSelectManager::GetNextUnlockCarID(CgsID lCurrentID)
         CgsDev::Assert::EndAssert();
     }
 
-    s32 liCurrentIndex = -1;
-
     if (lCurrentID != 0)
     {
-        s32 liCarCount = lpProfile->GetCarCount();
-        s32 liCarIndex = 0;
-        if (liCarCount > 0)
+        for (liProfileIndex = 0; liProfileIndex < lpProfile->GetCarCount(); ++liProfileIndex)
         {
-            for (;;)
+            // DWARF cpp:1379.
+            const BrnProgression::CarData* lpProfileCar = lpProfile->GetCarData(liProfileIndex);
+            if (lpProfileCar->GetId() == lCurrentID)
             {
-                if (liCarIndex < 0 || liCarIndex >= liCarCount)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "liCarIndex >= 0 && liCarIndex < miCarCount", CGS_ASSERT_LOCATION(KAC_BRNPROFILE_FILE, 1923));
-                    CgsDev::Assert::EndAssert();
-                }
-                if (lpProfile->GetCarData(liCarIndex)->GetId() == lCurrentID)
-                {
-                    liCurrentIndex = liCarIndex;
-                    break;
-                }
-                liCarCount = lpProfile->GetCarCount();
-                ++liCarIndex;
-                if (liCarIndex >= liCarCount)
-                    break;
+                liCurrentIndex = liProfileIndex;
+                break;
             }
         }
         if (liCurrentIndex < 0)
@@ -1509,26 +1489,10 @@ CgsID CarSelectManager::GetNextUnlockCarID(CgsID lCurrentID)
         }
     }
 
-    s32 liCarCount = lpProfile->GetCarCount();
-    s32 liNextIndex = liCurrentIndex + 1;
-    if (liNextIndex >= liCarCount)
+    for (liProfileIndex = liCurrentIndex + 1; liProfileIndex < lpProfile->GetCarCount(); ++liProfileIndex)
     {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("Can't find next unlock!\n", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1401));
-        CgsDev::Assert::EndAssert();
-        return 0;
-    }
-
-    for (;;)
-    {
-        if (liNextIndex < 0 || liNextIndex >= liCarCount)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "liCarIndex >= 0 && liCarIndex < miCarCount", CGS_ASSERT_LOCATION(KAC_BRNPROFILE_FILE, 1923));
-            CgsDev::Assert::EndAssert();
-        }
-        const BrnProgression::CarData* lpProfileCar = lpProfile->GetCarData(liNextIndex);
+        // DWARF cpp:1392.
+        const BrnProgression::CarData* lpProfileCar = lpProfile->GetCarData(liProfileIndex);
         if (lpProfileCar == 0)
         {
             CgsDev::Assert::BeginAssert();
@@ -1537,17 +1501,14 @@ CgsID CarSelectManager::GetNextUnlockCarID(CgsID lCurrentID)
         }
         if (IsThisCarInCurrentUnlockSequence(lpProfileCar))
             return lpProfileCar->GetId();
-
-        liCarCount = lpProfile->GetCarCount();
-        ++liNextIndex;
-        if (liNextIndex >= liCarCount)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Can't find next unlock!\n", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1401));
-            CgsDev::Assert::EndAssert();
-            return 0;
-        }
     }
+
+    // ARTIST 0x82379EB4 is the single "Can't find next unlock!" site, reached from the loop's
+    // exit and from the entry test alike.
+    CgsDev::Assert::BeginAssert();
+    CgsDev::Assert::FireAssert("Can't find next unlock!\n", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1401));
+    CgsDev::Assert::EndAssert();
+    return 0;
 }
 
 // ============================================================================
