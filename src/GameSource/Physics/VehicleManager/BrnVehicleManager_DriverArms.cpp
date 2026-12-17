@@ -72,11 +72,13 @@
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                // CgsDev::StrStream (CGS_ASSERT_STREAM_AT)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                  // gpDebugPrint / gxMessageFilterFlags
 #include "GameSource/GameState/BrnTakedownType.h"                           // BrnGameState::ETakedownType
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarType.h" // BrnWorld::ERaceCarType
 #include "GameSource/BurnoutConstants.h"                                    // EActiveRaceCarIndex
 #include "rw/math/vpu/vector3_operation.h"                                  // Subtract / Magnitude
+#include "rw/math/fpu/scalar_operation.h"                                   // rw::math::fpu::Max / Clamp (UpdatePlayerDriver's merge)
 #define CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 namespace BrnPhysics
 {
@@ -158,19 +160,21 @@ namespace Vehicle
     void VehicleManager::UpdatePlayerDriver(const BrnPlayerDriverControls* lpControls,
                                             CgsContainers::BitArray<8u>& lrUpdatedCars)
     {
-        const s32 liVehicleID = lpControls->miVehicleID;
+        // DWARF BrnVehicleManager.cpp:3680 declares no scalar local here: ARTIST re-reads
+        // lpControls->miVehicleID from memory (`lwz r11,0(r28)` 0x825E9F54, 0x825E9F88, 0x825EA0F8).
 
         // 0x825E9F54..0x825E9F80 -- BrnVehicleManager.cpp:3687 (0xE67).
-        CGS_ASSERT_AT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
+        CGS_ASSERT_AT(lpControls->miVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
                    "lpControls->miVehicleID < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3687);
 
-        // 0x825EA048..0x825EA0F4 -- BrnVehicleManager.cpp:3688 (0xE68). Console streams the id
-        // ("Race car " << id << " has had multiple controller updates this frame").
-        CGS_ASSERT_AT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
-                   "Race car has had multiple controller updates this frame", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3688);
+        // 0x825EA07C..0x825EA0F4 -- BrnVehicleManager.cpp:3688 (0xE68), streamed:
+        // "Race car " (0x82093D90) << id << " has had multiple controller updates this frame" (0x82093D60).
+        CGS_ASSERT_STREAM_AT(!lrUpdatedCars.IsBitSet(static_cast<u32>(lpControls->miVehicleID)),
+                   "Race car " << lpControls->miVehicleID << " has had multiple controller updates this frame",
+                   CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3688);
 
         // 0x825EA190..0x825EA1AC -- claim the bit for this frame.
-        lrUpdatedCars.SetBit(static_cast<u32>(liVehicleID));
+        lrUpdatedCars.SetBit(static_cast<u32>(lpControls->miVehicleID));
 
         // 0x825EA1B0..0x825EA1D4 -- first player record of the frame only.
         if (!mbUpdatedPlayerDriver)
@@ -179,72 +183,63 @@ namespace Vehicle
             mfPlayerRecentSteering += lpControls->mfSteering;
         }
 
-        VehicleDriver& lrDriver = maRaceCarDrivers[liVehicleID];
-
-        if (lpControls->miVehicleIDToMerge == KI8_NO_VEHICLE_TO_MERGE)
-        {
-            // ---- 0x825EA2E4..0x825EA310: the ordinary single-driver path, verbatim record copy.
-            lrDriver.meDriverType = E_DRIVER_TYPE_PLAYER;                 // stw 0, 0xD0(r31)
-            static_cast<BrnPlayerDriverControls&>(lrDriver.mControls) = *lpControls;  // memcpy 0x48
-            lrDriver.mControls.mfSpeedMatchSpeed = 0.0f;                  // stfs 0.0f, 0x48(r31)
-        }
-        else
+        if (lpControls->miVehicleIDToMerge != KI8_NO_VEHICLE_TO_MERGE)
         {
             // ---- 0x825EA1E8..0x825EA2DC: TWO drivers on one car. The other driver's already
             //      installed record is the second input; the two are blended per channel.
-            const VehicleDriver* const lpRemoteDriverControls =
-                &maRaceCarDrivers[lpControls->miVehicleIDToMerge];
+            // DWARF :3697 lpRemoteDriverControls (const BrnPlayerDriverControls*, from VehicleDriver::GetControls)
+            // and :3698 lPlayerDriverControls (the working copy).
+            const BrnPlayerDriverControls* lpRemoteDriverControls =
+                maRaceCarDrivers[lpControls->miVehicleIDToMerge].GetControls();
 
             // 0x825EA1F4..0x825EA214 -- BrnVehicleManager.cpp:3706 (0xE7A). The console really does
             // null-check the element pointer it just computed off `this`; kept as the tripwire it is.
             CGS_ASSERT_AT(lpRemoteDriverControls != 0, "lpRemoteDriverControls", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3706);
 
-            const BrnPlayerDriverControls& lrRemoteControls = lpRemoteDriverControls->mControls;
-
             // 0x825EA218 -- the working copy the merge mutates (memcpy 0x48 to the stack).
-            BrnPlayerDriverControls lMergedControls = *lpControls;
+            BrnPlayerDriverControls lPlayerDriverControls = *lpControls;
 
             // 0x825EA238 -- the merged record NEVER brakes.
-            lMergedControls.mfBrake = 0.0f;
+            lPlayerDriverControls.mfBrake = 0.0f;
 
             // 0x825EA22C..0x825EA268 -- either driver holding boost boosts the car.
-            lMergedControls.mbBoost = (lrRemoteControls.mbBoost || lMergedControls.mbBoost);
+            lPlayerDriverControls.mbBoost = (lpRemoteDriverControls->mbBoost || lPlayerDriverControls.mbBoost);
 
-            // 0x825EA258..0x825EA274 -- local steering plus HALF the remote's.
-            f32 lfMergedSteering = lrRemoteControls.mfSteering * KF_MERGED_STEERING_REMOTE_SCALE
-                                 + lMergedControls.mfSteering;
+            // 0x825EA258..0x825EA274 -- local steering plus HALF the remote's, then the two fsel clamps
+            // (DWARF calls rw::math::fpu::Clamp<float>, rw::math::fpu::Max<float> x3).
+            lPlayerDriverControls.mfSteering = rw::math::fpu::Clamp<f32>(
+                lpRemoteDriverControls->mfSteering * KF_MERGED_STEERING_REMOTE_SCALE + lPlayerDriverControls.mfSteering,
+                KF_MERGED_STEERING_MIN, KF_MERGED_STEERING_MAX);
 
-            lrDriver.meDriverType = E_DRIVER_TYPE_PLAYER;                 // stw 0, 0xD0(r31)
+            maRaceCarDrivers[lpControls->miVehicleID].meDriverType = E_DRIVER_TYPE_PLAYER;   // stw 0, 0xD0(r31)
 
             // 0x825EA2B8 / 0x825EA2C0 -- `fsel(remote - local, remote, local)` on both pedals: the
             // car obeys whichever driver is asking for MORE.
-            lMergedControls.mfHandBrake = (lrRemoteControls.mfHandBrake >= lMergedControls.mfHandBrake)
-                                        ? lrRemoteControls.mfHandBrake : lMergedControls.mfHandBrake;
-            lMergedControls.mfGas       = (lrRemoteControls.mfGas >= lMergedControls.mfGas)
-                                        ? lrRemoteControls.mfGas : lMergedControls.mfGas;
+            lPlayerDriverControls.mfHandBrake = rw::math::fpu::Max<f32>(lpRemoteDriverControls->mfHandBrake, lPlayerDriverControls.mfHandBrake);
+            lPlayerDriverControls.mfGas       = rw::math::fpu::Max<f32>(lpRemoteDriverControls->mfGas, lPlayerDriverControls.mfGas);
 
-            // 0x825EA2A0 / 0x825EA2D0 -- the two fsel clamps, low bound first (matching the asm's
-            // order; the result is the same closed clamp either way).
-            if (lfMergedSteering < KF_MERGED_STEERING_MIN)
-                lfMergedSteering = KF_MERGED_STEERING_MIN;
-            if (lfMergedSteering > KF_MERGED_STEERING_MAX)
-                lfMergedSteering = KF_MERGED_STEERING_MAX;
-            lMergedControls.mfSteering = lfMergedSteering;
-
-            static_cast<BrnPlayerDriverControls&>(lrDriver.mControls) = lMergedControls; // memcpy 0x48
-            lrDriver.mControls.mfSpeedMatchSpeed = 0.0f;                  // stfs 0.0f, 0x48(r31)
+            static_cast<BrnPlayerDriverControls&>(maRaceCarDrivers[lpControls->miVehicleID].mControls) = lPlayerDriverControls; // memcpy 0x48
+            maRaceCarDrivers[lpControls->miVehicleID].mControls.mfSpeedMatchSpeed = 0.0f;   // stfs 0.0f, 0x48(r31)
+        }
+        else
+        {
+            // ---- 0x825EA2E4..0x825EA310: the ordinary single-driver path, verbatim record copy.
+            maRaceCarDrivers[lpControls->miVehicleID].meDriverType = E_DRIVER_TYPE_PLAYER;                 // stw 0, 0xD0(r31)
+            static_cast<BrnPlayerDriverControls&>(maRaceCarDrivers[lpControls->miVehicleID].mControls) = *lpControls;  // memcpy 0x48
+            maRaceCarDrivers[lpControls->miVehicleID].mControls.mfSpeedMatchSpeed = 0.0f;                  // stfs 0.0f, 0x48(r31)
         }
 
         // ---- 0x825EA318: common tail of both branches (`stb 0, 0x4D(r31)`). A player record never
         //      carries the AI payload, so the AI tail's drift override is cleared with it.
-        lrDriver.mControls.mbForceComeOutOfDrift = false;
+        maRaceCarDrivers[lpControls->miVehicleID].mControls.mbForceComeOutOfDrift = false;
 
-        // ---- 0x825EA314..0x825EA56C: drop every live car's one-frame slam latch.
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+        // ---- 0x825EA314..0x825EA56C: drop every live car's one-frame slam latch (DWARF :3722 `i`).
+        // The loop test is `cmpwi r11,0 ; blt` (0x825EA37C / 0x825EA568): i >= 0.
+        for (s32 i = mUsedRaceCars.GetFirstNonZeroBit();
+             i >= 0;
+             i = mUsedRaceCars.GetNextNonZeroBit(i))
         {
-            maRaceCarVehicles[liCar].mbJustBeenSlammed = false;
+            maRaceCarVehicles[i].mbJustBeenSlammed = false;
         }
     }
 
@@ -269,30 +264,32 @@ namespace Vehicle
     void VehicleManager::UpdateAIDriver(const BrnAIDriverControls* lpControls,
                                         CgsContainers::BitArray<8u>& lrUpdatedCars)
     {
-        const s32 liVehicleID = lpControls->miVehicleID;
-        const bool lbIsPlayersCar = (liVehicleID == static_cast<s32>(mePlayerActiveRaceCarIndex));
-
+        // DWARF BrnVehicleManager.cpp (UpdateAIDriver) declares no scalar local: ARTIST re-reads
+        // lpControls->miVehicleID from memory at each use (`lwz r11,0(r23)` at 0x825C5134, 0x825C5164,
+        // 0x825C51B8, 0x825C531C) and tests it against mePlayerActiveRaceCarIndex twice (0x825C513C,
+        // 0x825C516C).
         // 0x825C5140..0x825C5160 (`stw 1, this+172176` == mPlayerAiDriver.meDriverType, then the
         // 80-byte copy, then the valid flag).
-        if (lbIsPlayersCar)
+        if (lpControls->miVehicleID == mePlayerActiveRaceCarIndex)
         {
             mPlayerAiDriver.meDriverType = E_DRIVER_TYPE_AI;
             mPlayerAiDriver.mControls    = *lpControls;
             mbPlayerAiDriverValid        = true;
         }
 
-        if (!lbIsPlayersCar || !mbUpdatedPlayerDriver)
+        if (lpControls->miVehicleID != mePlayerActiveRaceCarIndex || !mbUpdatedPlayerDriver)
         {
             // BrnVehicleManager.cpp:3803 (0xEDB).
-            CGS_ASSERT_AT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
+            CGS_ASSERT_AT(lpControls->miVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
                        "lpControls->miVehicleID < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3803);
-            // BrnVehicleManager.cpp:3804 (0xEDC) -- streamed with the car index.
-            CGS_ASSERT_AT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
-                       "Race car has had multiple controller updates this frame", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3804);
+            // BrnVehicleManager.cpp:3804 (0xEDC), streamed: 0x825C52A0..0x825C5320 ("Race car " << id << " has had multiple ...").
+            CGS_ASSERT_STREAM_AT(!lrUpdatedCars.IsBitSet(static_cast<u32>(lpControls->miVehicleID)),
+                       "Race car " << lpControls->miVehicleID << " has had multiple controller updates this frame",
+                       CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3804);
 
-            lrUpdatedCars.SetBit(static_cast<u32>(liVehicleID));
+            lrUpdatedCars.SetBit(static_cast<u32>(lpControls->miVehicleID));
 
-            VehicleDriver& lrDriver = maRaceCarDrivers[liVehicleID];
+            VehicleDriver& lrDriver = maRaceCarDrivers[lpControls->miVehicleID];
             lrDriver.meDriverType = E_DRIVER_TYPE_AI;      // stw 1, 224*id + this + 272
             lrDriver.mControls    = *lpControls;           // memcpy 0x50 -- the FULL AI record
         }
@@ -328,30 +325,35 @@ namespace Vehicle
     void VehicleManager::UpdateNetworkDriver(const BrnNetworkDriverControls* lpControls,
                                              CgsContainers::BitArray<8u>& lrUpdatedCars)
     {
-        const s32 liVehicleID = lpControls->miVehicleID;
+        // DWARF BrnVehicleManager.cpp (UpdateNetworkDriver) declares only the four StrStream locals of
+        // its streamed asserts, no scalar local: ARTIST re-reads lpControls->miVehicleID (`lwz r11,0(r25)`
+        // 0x825C4D28, 0x825C4DB8, 0x825C4E24, 0x825C4E7C, 0x825C4EC0, 0x825C4FE0, 0x825C5010) and
+        // maeRaceCarTypes[id] (0x825C4E30, 0x825C4E8C, 0x825C4ECC) at each use.
 
-        // BrnVehicleManager.cpp:3749 (0xEA5) / :3750 (0xEA6). Both stream "lpControls->miVehicleID="
-        // followed by the value; the two bounds are separate asserts on the console.
-        CGS_ASSERT_AT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "lpControls->miVehicleID=", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3749);
-        CGS_ASSERT_AT(liVehicleID >= 0, "lpControls->miVehicleID=", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3750);
+        // BrnVehicleManager.cpp:3749 (0xEA5) / :3750 (0xEA6). Both stream the string at 0x82093DC0
+        // "lpControls->miVehicleID=" followed by the value (0x825C4D58..0x825C4DB4, 0x825C4DC4..0x825C4E20);
+        // the two bounds are separate asserts on the console.
+        CGS_ASSERT_STREAM_AT(lpControls->miVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                   "lpControls->miVehicleID=" << lpControls->miVehicleID, CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3749);
+        CGS_ASSERT_STREAM_AT(lpControls->miVehicleID >= 0, "lpControls->miVehicleID=" << lpControls->miVehicleID, CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3750);
 
-        const BrnWorld::ERaceCarType leRaceCarType = maeRaceCarTypes[liVehicleID];
+        // BrnVehicleManager.cpp:3756 (0xEAC) -- streams "VehicleID=" (0x82093DB4) << id << " maeRaceCarTypes[ID]="
+        // (0x82093D9C) << type (0x825C4E44..0x825C4EBC). INACTIVE is tolerated (the record is simply
+        // dropped); anything else is a bug.
+        CGS_ASSERT_STREAM_AT(maeRaceCarTypes[lpControls->miVehicleID] == BrnWorld::E_RACE_CAR_TYPE_INACTIVE ||
+                   maeRaceCarTypes[lpControls->miVehicleID] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
+                   "VehicleID=" << lpControls->miVehicleID << " maeRaceCarTypes[ID]=" << maeRaceCarTypes[lpControls->miVehicleID],
+                   CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3756);
 
-        // BrnVehicleManager.cpp:3756 (0xEAC) -- streams "VehicleID=" << id << " maeRaceCarTypes[ID]="
-        // << type. INACTIVE is tolerated (the record is simply dropped); anything else is a bug.
-        CGS_ASSERT_AT(leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_INACTIVE ||
-                   leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
-                   "VehicleID= maeRaceCarTypes[ID]=", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3756);
-
-        if (leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
+        if (maeRaceCarTypes[lpControls->miVehicleID] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
         {
-            // BrnVehicleManager.cpp:3761 (0xEB1) -- streamed with the car index.
-            CGS_ASSERT_AT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
-                       "Race car has had multiple controller updates this frame", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3761);
-            lrUpdatedCars.SetBit(static_cast<u32>(liVehicleID));
+            // BrnVehicleManager.cpp:3761 (0xEB1), streamed 0x825C4FA8..0x825C500C ("Race car " << id << " has had multiple ...").
+            CGS_ASSERT_STREAM_AT(!lrUpdatedCars.IsBitSet(static_cast<u32>(lpControls->miVehicleID)),
+                       "Race car " << lpControls->miVehicleID << " has had multiple controller updates this frame",
+                       CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3761);
+            lrUpdatedCars.SetBit(static_cast<u32>(lpControls->miVehicleID));
 
-            VehicleDriver& lrDriver = maRaceCarDrivers[liVehicleID];
+            VehicleDriver& lrDriver = maRaceCarDrivers[lpControls->miVehicleID];
             lrDriver.meDriverType = E_DRIVER_TYPE_NETWORK;                // stw 2, +0xD0
             static_cast<BrnPlayerDriverControls&>(lrDriver.mControls) = *lpControls;  // memcpy 0x48
             lrDriver.mControls.mbForceComeOutOfDrift = false;             // stb 0, +0x4D

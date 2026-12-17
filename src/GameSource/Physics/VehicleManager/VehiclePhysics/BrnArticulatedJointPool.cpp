@@ -426,24 +426,28 @@ void ArticulatedJointPool::SendCreateRemoveJointEvents(
     CGS_ASSERT_AT(lpRequestInterface != 0, "lpRequestInterface != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 431);        // :431
     CGS_ASSERT_AT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 432);    // :432
 
-    const ArticulatedJointCreateBuffer::CreatedJointBitArray* lpCreatedJoints =
+    // DWARF :434 / :435 declare both bit-array pointers together, ahead of the two loops (ARTIST computes
+    // the removed array's address, 0x82601428 `addi r8,r24,0x7e8`, before the first loop); :437 / :438
+    // liCreatedJoint / liRemovedJoint; :452 / :464 the event references.
+    const ArticulatedJointCreateBuffer::CreatedJointBitArray* lpCreatedJointBitArray =
         lpJointWorkingBuffer->GetCreatedJointBitArray();
-
-    for (s32 liJointIndex = lpCreatedJoints->GetFirstNonZeroBit();
-         liJointIndex >= 0;
-         liJointIndex = lpCreatedJoints->GetNextNonZeroBit(liJointIndex))
-    {
-        lpRequestInterface->AddJoint(lpJointWorkingBuffer->GetCreateJointEvent(liJointIndex));
-    }
-
-    const ArticulatedJointCreateBuffer::RemovedJointBitArray* lpRemovedJoints =
+    const ArticulatedJointCreateBuffer::RemovedJointBitArray* lpRemovedJointBitArray =
         lpJointWorkingBuffer->GetRemovedJointBitArray();
 
-    for (s32 liJointIndex = lpRemovedJoints->GetFirstNonZeroBit();
-         liJointIndex >= 0;
-         liJointIndex = lpRemovedJoints->GetNextNonZeroBit(liJointIndex))
+    for (s32 liCreatedJoint = lpCreatedJointBitArray->GetFirstNonZeroBit();
+         liCreatedJoint >= 0;
+         liCreatedJoint = lpCreatedJointBitArray->GetNextNonZeroBit(liCreatedJoint))
     {
-        lpRequestInterface->RemoveJoint(lpJointWorkingBuffer->GetRemoveJointEvent(liJointIndex));
+        const CgsPhysics::PhysicsSimulationIO::InAddJoint& lAddJointEvent = lpJointWorkingBuffer->GetCreateJointEvent(liCreatedJoint);
+        lpRequestInterface->AddJoint(lAddJointEvent);
+    }
+
+    for (s32 liRemovedJoint = lpRemovedJointBitArray->GetFirstNonZeroBit();
+         liRemovedJoint >= 0;
+         liRemovedJoint = lpRemovedJointBitArray->GetNextNonZeroBit(liRemovedJoint))
+    {
+        const CgsPhysics::PhysicsSimulationIO::InRemoveJoint& lRemoveJointEvent = lpJointWorkingBuffer->GetRemoveJointEvent(liRemovedJoint);
+        lpRequestInterface->RemoveJoint(lRemoveJointEvent);
     }
 }
 
@@ -467,8 +471,10 @@ void ArticulatedJointPool::RemoveJoint(ArticulatedJointCreateBuffer* lpJointWork
     CGS_ASSERT_AT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 322);          // :322
     CGS_ASSERT_AT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS,
                "liJointIndex >= 0 && liJointIndex < kiMaxArticulatedTrafficVehicles", KAC_ARTICULATED_JOINT_POOL_FILE, 323);    // :323
-    CGS_ASSERT_AT(mUsedJoints.IsBitSet(static_cast<u32>(liJointIndex)),
-               "Trying to remove articulated joint ", CGS_ARTIST_FILE, 324);   // :324, streamed "<i> that isn't in use"
+    // :324, streamed: ARTIST 0x825D83A8..0x825D8420 (operator<<(const char*), operator<<(s32), operator<<(const char*)).
+    CGS_ASSERT_STREAM_AT(mUsedJoints.IsBitSet(static_cast<u32>(liJointIndex)),
+                         "Trying to remove articulated joint " << liJointIndex << " that isn't in use",
+                         KAC_ARTICULATED_JOINT_POOL_FILE, 324);
 
     ArticulatedJointCreateBuffer::InRemoveJoint lRemoveJointEvent;
     lRemoveJointEvent.mu64Id = GetJoint(liJointIndex)->GetJointId().mu64RawId;   // ld 0x40 / std
@@ -491,21 +497,16 @@ void ArticulatedJointPool::RemoveBrokenJointsFromSimulation(ArticulatedJointCrea
 {
     CGS_ASSERT_AT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 393);
 
-    for (s32 liJointIndex = mJointsBrokenThisFrame.GetFirstNonZeroBit();
-         liJointIndex >= 0;
-         liJointIndex = mJointsBrokenThisFrame.GetNextNonZeroBit(liJointIndex))
+    // DWARF :395 liUsedJoint; the streamed assert at :402 uses the macro's own lStrStream (DWARF :402)
+    // over the global assert message buffer (ARTIST 0x826011C8 `li r5,0x192`), not a stack buffer.
+    for (s32 liUsedJoint = mJointsBrokenThisFrame.GetFirstNonZeroBit();
+         liUsedJoint >= 0;
+         liUsedJoint = mJointsBrokenThisFrame.GetNextNonZeroBit(liUsedJoint))
     {
-        if (!IsJointInUse(liJointIndex))
-        {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Trying to remove a broken joint that isn't in use, index: " << liJointIndex;
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessage,
-                CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/BrnArticulatedJointPool.cpp", 402));
-            CgsDev::Assert::EndAssert();
-        }
-        RemoveJoint(lpJointWorkingBuffer, liJointIndex);
+        CGS_ASSERT_STREAM_AT(IsJointInUse(liUsedJoint),
+                             "Trying to remove a broken joint that isn't in use, index: " << liUsedJoint,
+                             KAC_ARTICULATED_JOINT_POOL_FILE, 402);
+        RemoveJoint(lpJointWorkingBuffer, liUsedJoint);
     }
 
     mJointsBrokenThisFrame.UnSetAll();

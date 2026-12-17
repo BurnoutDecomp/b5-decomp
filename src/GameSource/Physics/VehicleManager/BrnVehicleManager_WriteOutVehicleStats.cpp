@@ -105,7 +105,7 @@ namespace Vehicle
 //   0x825C2EE8  the BitArray<8u> bounds assert (CgsBitArray.h:203) -- the container's own, hoisted
 //               to the call site here exactly as ReadUpdatedBodies/CrashingRaceCarInterface do
 //               (the committed BitArray header is deliberately assert-free).
-//   0x825C2F9C  lbHidden = mHiddenRaceCars.IsBitSet(liRaceCarIndex)
+//   0x825C2F9C  lbIsHidden = mHiddenRaceCars.IsBitSet(liRaceCarIndex)
 //               (`srwi r11,r28,6 ; addi r11,r11,0x15D4 ; slwi r11,r11,3 ; ldx` == this + 44704)
 //   0x825C2FD4  when hidden, two consistency asserts: the car must be a NETWORK car
 //               (maeRaceCarTypes[i] == 2 == E_RACE_CAR_TYPE_NETWORK, `4*(i+0x2B28)` == +44192)
@@ -123,11 +123,11 @@ bool VehicleManager::IsRaceCarHidden(s32 liRaceCarIndex)
 
 
 
-    const bool lbHidden = mHiddenRaceCars.IsBitSet(static_cast<u32>(liRaceCarIndex));
+    const bool lbIsHidden = mHiddenRaceCars.IsBitSet(static_cast<u32>(liRaceCarIndex));
 
 
 
-    if (lbHidden)
+    if (lbIsHidden)
     {
         CGS_ASSERT_AT(maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
                       "maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK",
@@ -136,7 +136,7 @@ bool VehicleManager::IsRaceCarHidden(s32 liRaceCarIndex)
                       "leRaceCarIndex != mePlayerActiveRaceCarIndex", KAC_BRNVEHICLEMANAGER_H, 1949);
     }
 
-    return lbHidden;
+    return lbIsHidden;
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -367,7 +367,7 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
 void VehicleManager::ProcessResetEvents(
         const VehicleInputInterface* lpInputInterface,
         BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
-        VehicleManagerOutputInterface* lpManagerOutputInterface,
+        VehicleManagerOutputInterface* lpVehicleManagerOutputInterface,
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
     ResetVehicleEvent lEvent;
@@ -485,7 +485,7 @@ void VehicleManager::ProcessResetEvents(
         lResult.meActiveRaceCarIndex  = leRaceCar;
         lResult.mbResettingAfterWreck = lEvent.mbResettingAfterWreck;
         lResult.mResetPosition        = lEvent.mInitialTransform.wAxis;
-        lpManagerOutputInterface->AddRaceCarResetEvent(lResult);
+        lpVehicleManagerOutputInterface->AddRaceCarResetEvent(lResult);
 
         // 0x82617E2C..0x82617EEC -- THE PLAYER-RESET NETWORK HIDE (G44-D1, 2026-09-23; retires
         // park (P4)). `lwz r11,0(r19)` (r19 = this+0x2A0AC == mePlayerActiveRaceCarIndex) ;
