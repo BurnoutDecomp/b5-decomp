@@ -545,8 +545,10 @@ void ModeManager::RaceCarTriggersLandmark(
     EGlobalRaceCarIndex leGlobalRaceCarIndex, EActiveRaceCarIndex leActiveRaceCarIndex,
     LandmarkIndex lLandmarkIndex, bool lbIsPlayer)
 {
-    CGS_ASSERT(static_cast<u32>(leActiveRaceCarIndex) < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Invalid active race car index");
-    CGS_ASSERT(static_cast<u32>(leGlobalRaceCarIndex) < E_GLOBAL_RACE_CAR_INDEX_COUNT, "Invalid global race car index");
+    CGS_ASSERT_AT((leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+        "( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 2573);
+    CGS_ASSERT_AT((leGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID) && (leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT),
+        "( leGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID ) && ( leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 2574);
     if (CountCheckpointsRemaining(leGlobalRaceCarIndex) == 0)
         return;
     const s32 liState = mpCurrentGameMode ? mpCurrentGameMode->GetCurrentState() : -1;
@@ -595,23 +597,33 @@ void ModeManager::RaceCarTriggersLandmark(
 void ModeManager::RaceCarFinishes(EGlobalRaceCarIndex leGlobalRaceCarIndex,
     EActiveRaceCarIndex leActiveRaceCarIndex, bool lbIsPlayer)
 {
-    CGS_ASSERT(static_cast<u32>(leActiveRaceCarIndex) < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Invalid active race car index");
-    CGS_ASSERT(static_cast<u32>(leGlobalRaceCarIndex) < E_GLOBAL_RACE_CAR_INDEX_COUNT, "Invalid global race car index");
-    if (meCurrentGameModeType == GameStateModuleIO::E_MODE_BURNING_ROUTE && mbIsInTimeUpOutro)
+    CGS_ASSERT_AT((leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+        "( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 2690);
+    CGS_ASSERT_AT((leGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID) && (leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT),
+        "( leGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID ) && ( leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 2691);
+    // ARTIST 0x82327E78..0x82327EA0: jump table over meCurrentGameModeType - 5 (cases 5/0xB/0xD/0xF, the rest fall to
+    // 0x82327F50); case bodies 0xB @0x82327ED0, 5 @0x82327F00, 0xF @0x82327F18, 0xD shares the return @0x823280CC.
+    switch (meCurrentGameModeType)
+    {
+    case GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+        if (mScoringSystem.GetPlayerTeam(leActiveRaceCarIndex) == 1)
+            return;
+        if (mScoringSystem.GetRaceCarEliminatorIndex(leActiveRaceCarIndex) != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            return;
+        break;
+    case GameStateModuleIO::E_MODE_BURNING_ROUTE:
+        if (mbIsInTimeUpOutro)
+            return;
+        break;
+    case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
         return;
-    if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
-        return;
-    if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
-        (mScoringSystem.GetPlayerTeam(leActiveRaceCarIndex) == 1 ||
-         mScoringSystem.GetRaceCarEliminatorIndex(leActiveRaceCarIndex) != E_ACTIVE_RACE_CAR_INDEX_INVALID))
-        return;
-    CGS_ASSERT(meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY,
-        "Race car finishing in freeburn lobby, Tell Alex V please!");
+    case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
+        CGS_FAIL_STREAM_AT("Race car finishing in freeburn lobby, Tell Alex V please!", CGS_ARTIST_FILE, 2732);
+        break;
+    }
     const CgsSystem::Time lTime = mTimerStatusInterface.GetSimTimerStatus()->GetTime();
-    mScoringSystem.RegisterFinishForCar(mpCurrentGameMode && mpCurrentGameMode->IsOnline(), leActiveRaceCarIndex, lTime);
-    if (mScoringSystem.GetRaceCarNumCompletedLaps(leActiveRaceCarIndex) < mScoringSystem.GetTotalLaps())
-        ResetCheckpointDataForNextLap(leGlobalRaceCarIndex);
-    else
+    mScoringSystem.RegisterFinishForCar(mpCurrentGameMode ? mpCurrentGameMode->IsOnline() : false, leActiveRaceCarIndex, lTime);
+    if (mScoringSystem.HasRaceCarFinished(leActiveRaceCarIndex))
     {
         mRaceCarReachedFinish.SetBit(static_cast<u32>(leActiveRaceCarIndex));
         if (lbIsPlayer)
@@ -626,6 +638,8 @@ void ModeManager::RaceCarFinishes(EGlobalRaceCarIndex leGlobalRaceCarIndex,
             mHUDMessageLogic.miFinishPosition = liPosition;
         }
     }
+    else
+        ResetCheckpointDataForNextLap(leGlobalRaceCarIndex);
 }
 
 // ARTIST 0x82311A68.
@@ -3466,8 +3480,8 @@ void ModeManager::Construct(GameStateModule*                      lpGameStateMod
     mbHasAbortedDueToDisconnect        = false;                          // +38144
     mbStuntChallengeActive             = false;                          // +38157
     mbModeStartFromRegionEnabled       = false;                          // +38146
-    mbHasAborted                       = false;                          // +38139
-    mbAbortedDuringIntro               = false;                          // +38140
+    SetAborted(false);                                                   // +38139 (DWARF Construct call list)
+    SetAbortedDuringIntro(false);                                        // +38140 (DWARF Construct call list)
     mbHasTimedOut                      = false;                          // +38141
     mbHasBeenEliminated                = false;                          // +38143
     mbHasCrashedOut                    = false;                          // +38142
@@ -5830,19 +5844,15 @@ void ModeManager::TransmitAndIncrementCheckPointsReached(GameStateModuleIO::Game
 {
     typedef CgsContainers::BitArray< ::E_GLOBAL_RACE_CAR_INDEX_COUNT > KRaceCarBitSet;
 
-    for (s32 liBit = mRaceCarReachedCheckpoint.GetFirstNonZeroBit();
-         liBit != KRaceCarBitSet::KI_INVALID_BITINDEX;
-         liBit = mRaceCarReachedCheckpoint.GetNextNonZeroBit(liBit))
+    for (::EGlobalRaceCarIndex leGlobalRaceCarIndex = static_cast< ::EGlobalRaceCarIndex>(mRaceCarReachedCheckpoint.GetFirstNonZeroBit());
+         leGlobalRaceCarIndex >= ::E_GLOBAL_RACE_CAR_INDEX_0;
+         leGlobalRaceCarIndex = static_cast< ::EGlobalRaceCarIndex>(mRaceCarReachedCheckpoint.GetNextNonZeroBit(leGlobalRaceCarIndex)))
     {
-        const ::EGlobalRaceCarIndex leGlobalRaceCarIndex = static_cast< ::EGlobalRaceCarIndex>(liBit);
 
         // X360 `lwz r11, 0x6D58(r15)` (mpGameStateModule) + 0x3C0D0 -- accessor grow (1). The
         // console re-fetches it inside the loop; kept inside the loop for parity.
         const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCarOutput =
-            GetGlobalRaceCarOutputInterface();
-
-        CGS_ASSERT(leGlobalRaceCarIndex < ::E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                   "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");   // BrnRaceCarEntityModuleOutputInterface.h:1513
+            mpGameStateModule->GetLastGlobalRaceCarInterface();
 
         RaceCarReachedCheckpointActionRecord lReachedCheckpointAction;
 
@@ -5876,8 +5886,8 @@ void ModeManager::TransmitAndIncrementCheckPointsReached(GameStateModuleIO::Game
         // CountCheckpointsRemaining body (hazards H2 -- never re-implemented here).
         if (CountCheckpointsRemaining(leGlobalRaceCarIndex) > 0)
         {
-            CGS_ASSERT(leGlobalRaceCarIndex < ::E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");   // BrnModeManager.cpp:5484
+            CGS_ASSERT_AT(leGlobalRaceCarIndex < ::E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                          "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5484);   // ARTIST 0x82342264
             const s32 liNextCheckpoint =
                 maCarCheckpointData[leGlobalRaceCarIndex].GetNextCheckpointIndex();
             // X360 `lhzx r11, ((u8)next + 0x3F60) * 2, r15` -- mauLandmarkSectionIndices[next] (+32448).
@@ -5944,35 +5954,35 @@ void ModeManager::TransmitAndIncrementFinishReached(GameStateModuleIO::GameActio
 
     // X360 `mpGameStateModule + 0x3C0D0`, hoisted out of the loop by the console this time
     // (`stw r11, 0x130+var_E0(r1)` @0x82342508) -- accessor grow (1).
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCarOutput =
-        GetGlobalRaceCarOutputInterface();
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRCOutputInterface =
+        mpGameStateModule->GetLastGlobalRaceCarInterface();
 
-    for (s32 liBit = mRaceCarReachedFinish.GetFirstNonZeroBit();
-         liBit != KRaceCarBitSet::KI_INVALID_BITINDEX;
-         liBit = mRaceCarReachedFinish.GetNextNonZeroBit(liBit))
+    for (::EActiveRaceCarIndex leRaceCarIndex = static_cast< ::EActiveRaceCarIndex>(mRaceCarReachedFinish.GetFirstNonZeroBit());
+         leRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0;
+         leRaceCarIndex = static_cast< ::EActiveRaceCarIndex>(mRaceCarReachedFinish.GetNextNonZeroBit(leRaceCarIndex)))
     {
-        const ::EActiveRaceCarIndex leActiveRaceCarIndex = static_cast< ::EActiveRaceCarIndex>(liBit);
 
         RaceCarReachedFinishActionRecord lReachedFinishAction;
 
         // active -> global (the interface's own table scan). The console calls it BEFORE the
         // range assert below; order preserved.
         lReachedFinishAction.meGlobalRaceCarIndex =
-            lpGlobalRaceCarOutput->GetGlobalRaceCarIndex(leActiveRaceCarIndex);
+            lpGlobalRCOutputInterface->GetGlobalRaceCarIndex(leRaceCarIndex);
 
         // ScoringSystem::GetCarData's inlined precondition (its out-of-line copy asserts the same
         // thing at BrnScoringSystem.h:2793). Verbatim string is the strict-`<` variant at image
         // 0x82015F90 -- the one the `cmpwi r28,-1 / ble` + `cmpwi r28,8 / blt` pair matches.
-        CGS_ASSERT((leActiveRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                       && (leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+        CGS_ASSERT_AT((leRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                          && (leRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2048);   // ARTIST 0x823425F4
 
         // X360: `r11 = 8; if (carData) r11 = *(carData + 0x14)`. CarData embeds CarScoreData at
         // +0, and CarScoreData +0x14 is miFinishPosition (BrnGameStateSharedIO.h) -- reached by
         // its named accessor, never by the raw offset (hazards H9). The console's fallback
         // immediate is a literal 8, i.e. last of the eight scoring slots, for a car the
         // ScoringSystem has no record of.
-        CarData* lpCarData = mScoringSystem.GetCarData(leActiveRaceCarIndex);
+        CarData* lpCarData = mScoringSystem.GetCarData(leRaceCarIndex);
         if (lpCarData != 0)
         {
             lReachedFinishAction.miFinishPosition = lpCarData->GetScoreData()->GetFinishPosition();
@@ -5992,9 +6002,10 @@ void ModeManager::TransmitAndIncrementFinishReached(GameStateModuleIO::GameActio
         // The X360 streams the offending index into the message ("Invalid AI car index: " then the
         // value, through CgsDev::StrStreamBase); CGS_ASSERT takes the static prefix, matching the
         // house treatment of the other streamed asserts in this class.
-        CGS_ASSERT((lReachedFinishAction.meGlobalRaceCarIndex >= ::E_GLOBAL_RACE_CAR_INDEX_0)
-                       && (lReachedFinishAction.meGlobalRaceCarIndex < ::E_GLOBAL_RACE_CAR_INDEX_COUNT),
-                   "Invalid AI car index: ");   // BrnModeManager.cpp:538
+        CGS_ASSERT_STREAM_AT((lReachedFinishAction.meGlobalRaceCarIndex >= ::E_GLOBAL_RACE_CAR_INDEX_0)
+                                 && (lReachedFinishAction.meGlobalRaceCarIndex < ::E_GLOBAL_RACE_CAR_INDEX_COUNT),
+                             "Invalid AI car index: " << static_cast<s32>(lReachedFinishAction.meGlobalRaceCarIndex),
+                             CGS_ARTIST_FILE, 538);   // ARTIST 0x82342644
 
         lpGameActionQueue->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lReachedFinishAction),

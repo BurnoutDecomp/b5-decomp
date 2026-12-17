@@ -500,9 +500,9 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePostWorld(
 // local player) mark the car dirty.
 // ----------------------------------------------------------------------------
 void BurnoutSkillzManager::ProcessNewRoadScore(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
-                                               BrnStreetData::ChallengePlayerScoreEntry lChallengeScore,
+                                               BrnStreetData::ChallengePlayerScoreEntry lChallegeScore,
                                                BrnStreetData::ScoreType leScoreType,
-                                               BrnNetwork::Road::ChallengeIndex liChallengeIndex,
+                                               BrnNetwork::Road::ChallengeIndex lChallengeIndex,
                                                ::EActiveRaceCarIndex leLocalActiveRaceCarIndex)
 {
     CGS_ASSERT_AT(leLocalActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
@@ -510,23 +510,23 @@ void BurnoutSkillzManager::ProcessNewRoadScore(GameStateModuleIO::OutputBuffer* 
                "( leLocalActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leLocalActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 365);
     CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 368);
 
-    s32                   liPreviousHolderScore = 0;
-    ::EActiveRaceCarIndex lePreviousHolderRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    mpScoringSystem->GetHighestLobbyRoadRuleScore(liChallengeIndex, leScoreType,
-                                                  &liPreviousHolderScore, &lePreviousHolderRaceCarIndex);
+    s32                   liCurrentHighScore = 0;
+    ::EActiveRaceCarIndex leCurrentHighScoreRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
+    mpScoringSystem->GetHighestLobbyRoadRuleScore(lChallengeIndex, leScoreType,
+                                                  &liCurrentHighScore, &leCurrentHighScoreRaceCarIndex);
 
-    const s32 liNewScore = lChallengeScore.GetScore(leScoreType);
+    const s32 liNewScore = lChallegeScore.GetScore(leScoreType);
 
-    if (lChallengeScore.CompareScores(leScoreType, liNewScore, liPreviousHolderScore) < 0)
+    if (lChallegeScore.CompareScores(leScoreType, liNewScore, liCurrentHighScore) < 0)
     {
-        if (lePreviousHolderRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-            lePreviousHolderRaceCarIndex != leLocalActiveRaceCarIndex)
+        if (leCurrentHighScoreRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
+            leCurrentHighScoreRaceCarIndex != leLocalActiveRaceCarIndex)
         {
             CGS_ASSERT_AT(mpMugshotManager, "mpMugshotManager", CGS_ARTIST_FILE, 381);
             const BrnStreetData::Road* lpRoad =
-                mpStreetManager->GetStreetData()->GetRoad(liChallengeIndex);
+                mpStreetManager->GetStreetData()->GetRoad(lChallengeIndex);
             mpMugshotManager->ProcessBeatenRoadRuleEvent(
-                lpOutputBuffer, lePreviousHolderRaceCarIndex,
+                lpOutputBuffer, leCurrentHighScoreRaceCarIndex,
                 lpRoad->GetId(), leScoreType);
         }
 
@@ -540,9 +540,9 @@ void BurnoutSkillzManager::ProcessNewRoadScore(GameStateModuleIO::OutputBuffer* 
         lBeatenEvent.meSkill = static_cast<BurnoutSkillzData::EBurnoutSkillType>(
             leScoreType == BrnStreetData::E_SCORE_TYPE_TIME ? 12 : 13);
         const BrnStreetData::Road* lpRoad =
-            mpStreetManager->GetStreetData()->GetRoad(liChallengeIndex);
+            mpStreetManager->GetStreetData()->GetRoad(lChallengeIndex);
         lBeatenEvent.mu64RoadID = lpRoad->GetId();
-        CGS_ASSERT(lpOutputBuffer, "lpOutputBuffer");
+        CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 400);
         CGS_ASSERT_AT(lpOutputBuffer->GetGameActionQueue(), "lpOutputBuffer->GetGameActionQueue()", CGS_ARTIST_FILE, 401);
         reinterpret_cast<GameActionQueueImpl*>(lpOutputBuffer->GetGameActionQueue())
             ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lBeatenEvent), 169, 24);
@@ -554,27 +554,29 @@ void BurnoutSkillzManager::ProcessNewRoadScore(GameStateModuleIO::OutputBuffer* 
     }
 
     // Build a high-score entry from the buffered score and merge it into the car record.
-    BrnStreetData::ChallengeHighScoreEntry lHighScoreEntry;
-    lHighScoreEntry.Construct(&lChallengeScore);
+    BrnStreetData::ChallengeHighScoreEntry lNewScoreAsHighScore;
+    lNewScoreAsHighScore.Construct(&lChallegeScore);
 
-    CarData* lpCarData = mpScoringSystem->GetCarData(leLocalActiveRaceCarIndex);
-    if (lpCarData)
+    CarData* lpLocalCarData = mpScoringSystem->GetCarData(leLocalActiveRaceCarIndex);
+    if (lpLocalCarData)
     {
-        BrnStreetData::ChallengeHighScoreEntry lExistingEntry;
-        lpCarData->GetRoadRulesScores(liChallengeIndex, &lExistingEntry);
-        const bool lbUpdated = lExistingEntry.UpdateEntry(&lHighScoreEntry, 0);
-        lpCarData->SetRoadRulesScores(liChallengeIndex, &lExistingEntry);
+        BrnStreetData::ChallengeHighScoreEntry lCurrentLocalHighScore;
+        lpLocalCarData->GetRoadRulesScores(lChallengeIndex, &lCurrentLocalHighScore);
+        const bool lbPlayerSetNewPersonalBest = lCurrentLocalHighScore.UpdateEntry(&lNewScoreAsHighScore, 0);
+        lpLocalCarData->SetRoadRulesScores(lChallengeIndex, &lCurrentLocalHighScore);
 
-        if (lbUpdated)
+        if (lbPlayerSetNewPersonalBest)
         {
-            // Broadcast the new player score (event type 233 / 0x30 bytes).
-            BrnStreetData::ChallengePlayerScoreEntry lBroadcastScore;
-            lBroadcastScore.Copy(&lChallengeScore);
-            CGS_ASSERT(lpOutputBuffer, "lpOutputBuffer");
-            reinterpret_cast<GameActionQueueImpl*>(lpOutputBuffer->GetGameActionQueue())
-                ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lBroadcastScore), 233, 48);
+            // Broadcast the new player score (DWARF lNewPBScoreAction, action 233 / 0x30 bytes).
+            // ARTIST 0x823455DC..0x823455F0: the score copy, then +0x28 index, +0x2C lobby flag = 1.
+            GameStateModuleIO::RoadRulesPersonalBestAction lNewPBScoreAction;
+            lNewPBScoreAction.mPersonalBestScore.Copy(&lChallegeScore);
+            lNewPBScoreAction.mChallengeIndex = lChallengeIndex;
+            lNewPBScoreAction.mbLobbyPersonalBest = true;
+            CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 436);
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction(lNewPBScoreAction);
 
-            if (liChallengeIndex == miCurrentRoadIndex)
+            if (lChallengeIndex == miCurrentRoadIndex)
             {
                 mabDirtyFlags.SetBit(static_cast<u32>(leLocalActiveRaceCarIndex));
                 maiBurnoutSkillsUpdatedFlags[leLocalActiveRaceCarIndex] |= 4u;
@@ -722,8 +724,9 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld(
             CGS_ASSERT_AT(lpPlayerFinalisedEvent, "lpPlayerFinalisedEvent", CGS_ARTIST_FILE, 1076);
 
             CarData* lpCarData = mpScoringSystem->GetCarData(lpPlayerFinalisedEvent->mPlayerID);
-            CGS_ASSERT(mpScoringSystem->GetBurnoutSkillzData(lpPlayerFinalisedEvent->mPlayerID),
-                       "Can't find player in burnout skills data");
+            CGS_ASSERT_STREAM_AT(mpScoringSystem->GetBurnoutSkillzData(lpPlayerFinalisedEvent->mPlayerID),
+                                 "Can't find player " << lpPlayerFinalisedEvent->mPlayerID << " in burnout skills data",
+                                 CGS_ARTIST_FILE, 1081);   // ARTIST 0x82345CC4
             lpCarData->ResetRoadRulesScores();
 
             BurnoutSkillzData* lpSkillzData =
@@ -763,8 +766,8 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld(
                 GetActiveRaceCarIndex(lpBurnoutSkillzEvent->mPlayerID);
             if (leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
-                CGS_ASSERT(leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT");
+                CGS_ASSERT_AT(leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                              "leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1128);
 
                 if (lpBurnoutSkillzEvent->mbHasData)
                 {

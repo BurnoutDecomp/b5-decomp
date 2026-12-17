@@ -1566,15 +1566,15 @@ namespace BrnGameState
     {
         const BrnAI::AISection* lpSection = mpAISectionData.operator->()->GetAISection( luSectionIndex );
 
-        const Vector3 lPlayerDirection = lpActiveRaceCarInterface->GetPlayerDirection();
-        const f32 lfPlayerDirX = lPlayerDirection.mV.x;
-        const f32 lfPlayerDirY = lPlayerDirection.mV.y;
-        const f32 lfPlayerDirZ = lPlayerDirection.mV.z;
+        const Vector3 lPlayerAt = lpActiveRaceCarInterface->GetPlayerDirection();
+        const f32 lfPlayerDirX = lPlayerAt.mV.x;
+        const f32 lfPlayerDirY = lPlayerAt.mV.y;
+        const f32 lfPlayerDirZ = lPlayerAt.mV.z;
 
-        const Vector3 lPlayerPosition = lpActiveRaceCarInterface->GetPlayerPosition();
-        const f32 lfPlayerPosX = lPlayerPosition.mV.x;
-        const f32 lfPlayerPosY = lPlayerPosition.mV.y;
-        const f32 lfPlayerPosZ = lPlayerPosition.mV.z;
+        const Vector3 lPlayerPos = lpActiveRaceCarInterface->GetPlayerPosition();
+        const f32 lfPlayerPosX = lPlayerPos.mV.x;
+        const f32 lfPlayerPosY = lPlayerPos.mV.y;
+        const f32 lfPlayerPosZ = lPlayerPos.mV.z;
 
         u16 luBestPortalSectionIndex = 0x7FFF;
         f32 lfBestPortalDot = 0.0f;
@@ -1594,7 +1594,8 @@ namespace BrnGameState
                 const u16 luLinkSectionIndex = lpPortal->GetLinkSectionIndex();
 
                 const BrnAI::AISectionsData* lpSectionsData = mpAISectionData.operator->();
-                CGS_ASSERT( luLinkSectionIndex < lpSectionsData->muNumSections, "luSectionIndex < muNumSections" );
+                CGS_ASSERT_AT( luLinkSectionIndex < lpSectionsData->muNumSections, "luSectionIndex < muNumSections",
+                               "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 1201 /* ARTIST 0x8234EA0C */ );
 
                 const u8 lu8LinkFlags = lpSectionsData->mpaSections[luLinkSectionIndex].mx8Flags;
                 bool lbSkipPortal = false;
@@ -1632,7 +1633,8 @@ namespace BrnGameState
         if ( luBestPortalSectionIndex != 0x7FFF )
         {
             const BrnAI::AISectionsData* lpSectionsData = mpAISectionData.operator->();
-            CGS_ASSERT( luBestPortalSectionIndex < lpSectionsData->muNumSections, "luSectionIndex < muNumSections" );
+            CGS_ASSERT_AT( luBestPortalSectionIndex < lpSectionsData->muNumSections, "luSectionIndex < muNumSections",
+                           "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 1201 /* ARTIST 0x8234EB4C */ );
             const BrnAI::AISection* lpBestSection = &lpSectionsData->mpaSections[luBestPortalSectionIndex];
 
             // Find the section edge best aligned toward the chosen portal.
@@ -1644,11 +1646,13 @@ namespace BrnGameState
 
             for ( s32 liCornerIndex = 0; liCornerIndex < BrnAI::KI_AI_SECTION_EDGES; ++liCornerIndex )
             {
-                CGS_ASSERT( liCornerIndex >= 0 && liCornerIndex < BrnAI::KI_AI_SECTION_EDGES,
-                            "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES" );
+                CGS_ASSERT_AT( liCornerIndex >= 0 && liCornerIndex < BrnAI::KI_AI_SECTION_EDGES,
+                               "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES",
+                               "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 1093 /* ARTIST 0x8234EBAC */ );
                 const s32 liNextCorner = ( liCornerIndex + 1 ) % BrnAI::KI_AI_SECTION_EDGES;
-                CGS_ASSERT( liNextCorner >= 0 && liNextCorner < BrnAI::KI_AI_SECTION_EDGES,
-                            "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES" );
+                CGS_ASSERT_AT( liNextCorner >= 0 && liNextCorner < BrnAI::KI_AI_SECTION_EDGES,
+                               "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES",
+                               "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 1093 /* ARTIST 0x8234EC08 */ );
 
                 const f32 lfCornerX = lpBestSection->mpaCorners[liCornerIndex].x;
                 const f32 lfCornerY = lpBestSection->mpaCorners[liCornerIndex].y;
@@ -1737,10 +1741,9 @@ namespace BrnGameState
             else
             {
                 miHopefulForwardPlayerRoadIndex = liNewestForward;
-                mfHopefulRoadTimer = 0.0f;
-                mbNeedToUpdateUpcomingRoads = true;
                 miHopefulLeftPlayerRoadIndex = miNewestLeftPlayerRoadIndex;
                 miHopefulRightPlayerRoadIndex = miNewestRightPlayerRoadIndex;
+                ClearUpcomingRoadIds();
             }
 
             const f32 lfStickyThreshold = lbInRace ? KF_UPCOMING_ROADS_STICKY_TIME_RACE
@@ -1749,17 +1752,11 @@ namespace BrnGameState
             {
                 if ( mbNeedToUpdateUpcomingRoads )
                 {
-                    const BrnStreetData::RoadIndex liHopefulLeft = miHopefulLeftPlayerRoadIndex;
-                    mLeftRoadIndex = -1;
-                    mRightRoadIndex = -1;
-                    mbRightRoadHighlighted = false;
-                    mbLeftRoadHighlighted = false;
-                    miOriginalInterStateRoadIndex = -1;
-                    if ( liHopefulLeft != -1 )
-                        mLeftRoadIndex = liHopefulLeft;
-                    const BrnStreetData::RoadIndex liHopefulRight = miHopefulRightPlayerRoadIndex;
-                    if ( liHopefulRight != -1 )
-                        mRightRoadIndex = liHopefulRight;
+                    ClearUpcomingRoadStickiness();
+                    if ( miHopefulLeftPlayerRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
+                        mLeftRoadIndex = miHopefulLeftPlayerRoadIndex;
+                    if ( miHopefulRightPlayerRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
+                        mRightRoadIndex = miHopefulRightPlayerRoadIndex;
 
                     if ( lbInRace )
                         SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, false, lpActiveRaceCarInterface );
@@ -3423,7 +3420,7 @@ namespace BrnGameState
     void StreetManager::UpdateFriendHighScores( const void* lpDownloadedQueue,
                                                 GameStateModuleIO::OutputBuffer* lpOutput )
     {
-        CGS_ASSERT( lpOutput, "lpOutput" );
+        CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 1988 );   // ARTIST 0x82348CB4
 
         // X360 builds an empty scratch player name up front (Construct("") then a
         // redundant macName[0] = 0). It is unreferenced past construction -- kept for
@@ -3507,7 +3504,7 @@ namespace BrnGameState
                         GetChallengeFriendHighScore( liRoadIndex, &lAction.mFriendScores, false );
                         lAction.mRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liRoadIndex];
 
-                        CGS_ASSERT( lpOutput, "lpOutput" );
+                        CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 2067 );   // ARTIST 0x82348F44
                         CGS_ASSERT_AT( lpOutput->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 2068 );
 
                         lpOutput->GetGuiOutputQueue()->AddEvent(

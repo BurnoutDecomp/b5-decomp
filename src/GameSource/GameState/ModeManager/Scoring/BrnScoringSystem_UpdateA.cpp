@@ -662,15 +662,18 @@ namespace BrnGameState
     void ScoringSystem::UpdatePaybackTakedowns(const GameStateToNetworkInterface::DirtyTrickQueue* lpQueueA,
                                                const GameStateToNetworkInterface::DirtyTrickQueue* lpQueueB)
     {
+        CarData* lpAggressorCarData;
+        CarData* lpVictimCarData;
         GameStateToNetworkInterface::DirtyTrickQueue lPaybackEventQueue;
         lPaybackEventQueue.Construct();
+        lPaybackEventQueue.Clear();
         lPaybackEventQueue.Append(*lpQueueA);
         lPaybackEventQueue.Append(*lpQueueB);
 
-        for (s32 liEvent = 0; liEvent < lPaybackEventQueue.GetLength(); ++liEvent)
+        for (s32 liPaybackQueueIndex = 0; liPaybackQueueIndex < lPaybackEventQueue.GetLength(); ++liPaybackQueueIndex)
         {
-            const BrnNetwork::BrnNetworkModuleIO::DirtyTrickEvent& lEvent =
-                lPaybackEventQueue.GetEvent(liEvent);
+            const BrnNetwork::BrnNetworkModuleIO::DirtyTrickEvent lEvent =
+                lPaybackEventQueue.GetEvent(liPaybackQueueIndex);
 
             const ::EActiveRaceCarIndex leAggressor =
                 static_cast< ::EActiveRaceCarIndex>(static_cast<s32>(lEvent.meAggressorActiveRaceCarIndex)); // word0
@@ -680,10 +683,10 @@ namespace BrnGameState
 
             if (liStatus == 4)
             {
-                CarData* lpAggressorCarData = GetCarData(leAggressor);
-                CarData* lpVictimCarData    = GetCarData(leVictim);
-                CGS_ASSERT(lpAggressorCarData != NULL, "lpAggressorCarData");
-                CGS_ASSERT(lpVictimCarData    != NULL, "lpVictimCarData");
+                lpAggressorCarData = GetCarData(leAggressor);
+                lpVictimCarData    = GetCarData(leVictim);
+                CGS_ASSERT_AT(lpAggressorCarData != NULL, "lpAggressorCarData", CGS_ARTIST_FILE, 1072);
+                CGS_ASSERT_AT(lpVictimCarData    != NULL, "lpVictimCarData", CGS_ARTIST_FILE, 1073);
 
                 GameStateModuleIO::CarScoreData* lpAggressorScore = lpAggressorCarData->GetScoreData();
                 GameStateModuleIO::CarScoreData* lpVictimScore    = lpVictimCarData->GetScoreData();
@@ -697,10 +700,10 @@ namespace BrnGameState
             }
             else if (liStatus == 2)
             {
-                CarData* lpAggressorCarData = GetCarData(leAggressor);
-                CarData* lpVictimCarData    = GetCarData(leVictim);
-                CGS_ASSERT(lpAggressorCarData != NULL, "lpAggressorCarData");
-                CGS_ASSERT(lpVictimCarData    != NULL, "lpVictimCarData");
+                lpAggressorCarData = GetCarData(leAggressor);
+                lpVictimCarData    = GetCarData(leVictim);
+                CGS_ASSERT_AT(lpAggressorCarData != NULL, "lpAggressorCarData", CGS_ARTIST_FILE, 1087);
+                CGS_ASSERT_AT(lpVictimCarData    != NULL, "lpVictimCarData", CGS_ARTIST_FILE, 1088);
 
                 GameStateModuleIO::CarScoreData* lpAggressorScore = lpAggressorCarData->GetScoreData();
                 GameStateModuleIO::CarScoreData* lpVictimScore    = lpVictimCarData->GetScoreData();
