@@ -41,6 +41,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "rw/math/vpu/matrix44affine_operation.h"    // rw::math::vpu::Mult
 #include "rw/math/vpu/vector3_operation.h"        // rw::math::vpu::TransformVector's operands (operator+ / operator*)
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // rw::math::vpu::Min<int> / Max<int32_t> (SetBraking's counter clamps; DWARF BrnEntityModuleUnity)
 #include "GameSource/Math/BrnMathUtils.h"                // BrnMath::IsNormal
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleInputInterface.h" // VehicleInputInterface::CreateRaceCar / RemoveRaceCar
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h"   // InSceneUpdateInterface (the Detach chain's four Remove* posts)
@@ -562,7 +563,7 @@ void ActiveRaceCar::RemoveFromScene( CgsSceneManager::SceneManagerIO::InSceneUpd
     CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1307);   // :1307
 
     lpSceneInterface->RemoveVolumeInstance(mHandlingBodyVolumeId);
-    lpSceneInterface->RemoveVolume(CgsSceneManager::VolumeId(mHandlingBodyVolumeId));
+    lpSceneInterface->RemoveVolume(static_cast<u64>(mHandlingBodyVolumeId));
 
     if ((meOnlineState != E_ONLINE_STATE_CONNECTING && meOnlineState != E_ONLINE_STATE_DISCONNECTED)
         || mbAddedForCollision)
@@ -600,8 +601,7 @@ void ActiveRaceCar::RemoveFromScene( CgsSceneManager::SceneManagerIO::InSceneUpd
 //           "Trying to add/remove race car more than " << miMaxLength << " times in a frame"
 //       post { mHandlingBodyVolumeId, mbAdded = false } onto this car's own
 //           mAddRemoveNetworkCarForCollisionQueue (the AddEvent runs on `this`)
-// CGS_ASSERT takes a plain literal, so the streamed count is dropped from the message; the
-// predicate is the console's.
+// The tripwire is the streamed form (CGS_ASSERT_STREAM_AT, ARTIST 0x822BF778), count included.
 // ----------------------------------------------------------------------------
 void ActiveRaceCar::RemoveFromCollision( CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
                                          BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
@@ -616,13 +616,10 @@ void ActiveRaceCar::RemoveFromCollision( CgsSceneManager::SceneManagerIO::InScen
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint << "Removing for collision: "
-                                   << mHandlingBodyVolumeId.muId << "\n";
+                                   << static_cast<u64>(mHandlingBodyVolumeId) << "\n";
     }
 
-    if (lpSceneInterface != 0)
-    {
-        lpSceneInterface->RemoveForCollision(mHandlingBodyVolumeId);
-    }
+    lpSceneInterface->RemoveForCollision(static_cast<u64>(mHandlingBodyVolumeId));
 
     mCurrentCullingGroup = 0xFFFF;        // 0x7D0
 
@@ -630,9 +627,12 @@ void ActiveRaceCar::RemoveFromCollision( CgsSceneManager::SceneManagerIO::InScen
 
     if (mpRaceCar->GetType() == E_RACE_CAR_TYPE_NETWORK)
     {
-        CGS_ASSERT_AT(mAddRemoveNetworkCarForCollisionQueue.GetLength() <
-                       mAddRemoveNetworkCarForCollisionQueue.GetMaxLength(),
-                   "Trying to add/remove race car more than ", CGS_ARTIST_FILE, 1516);
+        CGS_ASSERT_STREAM_AT(mAddRemoveNetworkCarForCollisionQueue.GetLength() <
+                                 mAddRemoveNetworkCarForCollisionQueue.GetMaxLength(),
+                             "Trying to add/remove race car more than "
+                                 << mAddRemoveNetworkCarForCollisionQueue.GetMaxLength()
+                                 << " times in a frame",
+                             CGS_ARTIST_FILE, 1516);   // ARTIST 0x822BF778; the streamed tripwire
 
         BrnPhysics::Vehicle::VehicleAddedForCollisionEvent lEvent;
         lEvent.mRaceCarVolumeInstanceId = mHandlingBodyVolumeId;
@@ -1027,40 +1027,30 @@ bool ActiveRaceCar::IsWrecked() const
         return true;
     }
 
-    CGS_ASSERT(IsAttached(), "IsAttached()");                        // BrnActiveRaceCar.h:1089
-
+    // GetGlobalRaceCar() carries the IsAttached() assert (BrnActiveRaceCar.h:1089, 0x822BFDDC).
     if( !GetGlobalRaceCar()->IsPlayerDriven() )
     {
         return true;
     }
 
-    if( !IsAttached() )
+    if( IsAttached() )
     {
-        return false;
+        if( !GetPhysicsState()->mbIsDriveable )
+        {
+            return true;
+        }
+
+        if( GetPhysicsState()->mAboveGroundTestResult.mbValid && !IsInAir() && IsCrashing() )
+        {
+            const CollisionTag lCollisionTag = GetPhysicsState()->mAboveGroundTestResult.mCollisionTag;   // 0x822BFEA0..0x822BFEA8: whole-word copy
+            if( lCollisionTag.IsFatal() )                            // BrnCollisionTag.h:149 inline
+            {
+                return true;
+            }
+        }
     }
 
-    if( !GetPhysicsState()->mbIsDriveable )
-    {
-        return true;
-    }
-
-    if( !GetPhysicsState()->mAboveGroundTestResult.mbValid )
-    {
-        return false;
-    }
-
-    if( GetPhysicsState()->mfTimeInAir > 0.0f )
-    {
-        return false;
-    }
-
-    if( !IsCrashing() )
-    {
-        return false;
-    }
-
-    return ( GetPhysicsState()->mAboveGroundTestResult.mCollisionTag.GetMaterialTag()
-             & BrnWorld::KU_COLLISION_FLAG_FATAL ) != 0;
+    return false;
 }
 
 // ============================================================================
@@ -1347,29 +1337,24 @@ bool ActiveRaceCar::IsInAnyRaceStartState() const
 // ----------------------------------------------------------------------------
 void ActiveRaceCar::SetBraking(bool lbBraking)
 {
-    CGS_ASSERT_AT(GetGlobalRaceCar() != 0, "mpRaceCar != NULL", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1526);
-    CGS_ASSERT(IsAttached(), "IsAttached()");
+    // ARTIST 0x822B8638 reads the member directly (line 1526); GetGlobalRaceCar() then carries the
+    // IsAttached() assert (BrnActiveRaceCar.h:1089, 0x822B8668) and IsAIDriven() the muType one
+    // (BrnRaceCar.h:603, 0x822B8694).
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1526);
 
     RaceCar* lpGlobalRaceCar = GetGlobalRaceCar();
-    CGS_ASSERT_AT(lpGlobalRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", CGS_ARTIST_FILE_BRNRACECAR_H, 603);
 
-    if (lpGlobalRaceCar->GetType() == E_RACE_CAR_TYPE_AI)
+    if (lpGlobalRaceCar->IsAIDriven())
     {
         if (lbBraking)
         {
             miBrakeChangeCounter = miBrakeChangeCounter + 1;
-            if (miBrakeChangeCounter >= KI_MAX_BRAKE_COUNTER)
-            {
-                miBrakeChangeCounter = KI_MAX_BRAKE_COUNTER;
-            }
+            miBrakeChangeCounter = rw::math::vpu::Min(miBrakeChangeCounter, KI_MAX_BRAKE_COUNTER);
         }
         else
         {
             miBrakeChangeCounter = miBrakeChangeCounter - 2;
-            if (miBrakeChangeCounter <= -KI_MAX_BRAKE_COUNTER)
-            {
-                miBrakeChangeCounter = -KI_MAX_BRAKE_COUNTER;
-            }
+            miBrakeChangeCounter = rw::math::vpu::Max(miBrakeChangeCounter, -KI_MAX_BRAKE_COUNTER);
         }
 
         mRenderParams.SetBraking(miBrakeChangeCounter > 0);
@@ -2611,6 +2596,16 @@ void ActiveRaceCar::UpdateIndicators(f32 lfTimeStep)
 // the culling group and its per-frame republish.
 // ============================================================================
 
+// CgsSceneManager::K_DEFAULT_PADDING (DWARF SceneManagerConstants.h:73; LegacySrc SceneManagerConstants.h:48
+// `static const rw::math::Vector3 K_DEFAULT_PADDING = rw::math::Vector3(0.0f, 0.0f, 0.0f);`), the padding the PS3
+// AddToCollision passes (`&CgsSceneManager::K_DEFAULT_PADDING`). ARTIST 0x822D4314 `lvx128 v1, [unk_82FAD5E0]` reads
+// this TU's copy, set by its dynamic initialiser (0x82C4B030..0x82C4B064: 0.0f = flt_82001CC0 in x/y/z, integer 0 in w).
+// Its home is SceneManagerConstants.h, which this tree does not have yet (header lead); defined here until then.
+namespace CgsSceneManager
+{
+    static const rw::math::vpu::Vector3 K_DEFAULT_PADDING = rw::math::vpu::Vector3(0.0f, 0.0f, 0.0f);
+}
+
 namespace BrnWorld
 {
 namespace
@@ -3067,8 +3062,6 @@ void ActiveRaceCar::AddToCollision(
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
         BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
 {
-    const Vector3 lZeroVelocity(0.0f, 0.0f, 0.0f);
-
     CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1387);                                // X360 :1387
     CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1388);       // X360 :1388
     CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInput != NULL", CGS_ARTIST_FILE, 1389);       // X360 :1389
@@ -3080,25 +3073,20 @@ void ActiveRaceCar::AddToCollision(
     {
         return;
     }
-    if (lpSceneInterface == 0)   // PC-safety guard, as in AddToScene above
-    {
-        return;
-    }
-
     UpdateCullingGroup(lpSceneInterface);
 
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint << "Adding for collision: "
-                                   << mHandlingBodyVolumeId.muId << "\n";
+                                   << static_cast<u64>(mHandlingBodyVolumeId) << "\n";
     }
 
     lpSceneInterface->AddForCollision(
-        mHandlingBodyVolumeId,
+        static_cast<u64>(mHandlingBodyVolumeId),
         static_cast<CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup>(
             mCurrentCullingGroup),                                       // lwz 0x7D0
         rw::physics::ACTIVE_BODY,                                        // li r6, 4
-        lZeroVelocity,                               // lvx [unk_82FAD5E0]
+        CgsSceneManager::K_DEFAULT_PADDING,          // lvx [unk_82FAD5E0]
         CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER); // li r7, 2
 
     CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);                            // BrnActiveRaceCar.h:1089
@@ -3109,13 +3097,16 @@ void ActiveRaceCar::AddToCollision(
     //           "Trying to add/remove race car more than " << miMaxLength << " times in a frame"
     //       post { mHandlingBodyVolumeId, mbAdded = TRUE } onto this car's own
     //           mAddRemoveNetworkCarForCollisionQueue (the AddEvent runs on `this`).
-    // The ADD post sets mbAdded TRUE where RemoveFromCollision's sets it FALSE. CGS_ASSERT takes
-    // a plain literal, so the streamed count is dropped from the message.
+    // The ADD post sets mbAdded TRUE where RemoveFromCollision's sets it FALSE. The streamed
+    // tripwire is CGS_ASSERT_STREAM_AT (ARTIST 0x822D4390, line 1411).
     if (mpRaceCar->GetType() == E_RACE_CAR_TYPE_NETWORK)
     {
-        CGS_ASSERT(mAddRemoveNetworkCarForCollisionQueue.GetLength() <
-                       mAddRemoveNetworkCarForCollisionQueue.GetMaxLength(),
-                   "Trying to add/remove race car more than ");
+        CGS_ASSERT_STREAM_AT(mAddRemoveNetworkCarForCollisionQueue.GetLength() <
+                                 mAddRemoveNetworkCarForCollisionQueue.GetMaxLength(),
+                             "Trying to add/remove race car more than "
+                                 << mAddRemoveNetworkCarForCollisionQueue.GetMaxLength()
+                                 << " times in a frame",
+                             CGS_ARTIST_FILE, 1411);   // ARTIST 0x822D4390, DWARF lStrStream :1411
 
         BrnPhysics::Vehicle::VehicleAddedForCollisionEvent lEvent;
         lEvent.mRaceCarVolumeInstanceId = mHandlingBodyVolumeId;
@@ -3203,16 +3194,14 @@ void ActiveRaceCar::UpdateCullingGroup(
         return;
     }
 
-    const bool lbWasAddedForCollision = mbAddedForCollision;          // read at 0x822BF620
-
     mCurrentCullingGroup    = static_cast<s32>(lCullingGroup);        // 0x7D0
-    mCullingGrouptoChangeTo = static_cast<s32>(lCullingGroup);        // 0x790
     mbChangeCullingGroup    = true;                                   // 0x78F
+    mCullingGrouptoChangeTo = static_cast<s32>(lCullingGroup);        // 0x790
 
     // The console's test is the mbAddedForCollision byte alone (no PC null guard).
-    if (lbWasAddedForCollision)
+    if (mbAddedForCollision)
     {
-        lpSceneInterface->SetVolumeInstanceCullingGroup(mHandlingBodyVolumeId,
+        lpSceneInterface->SetVolumeInstanceCullingGroup(static_cast<u64>(mHandlingBodyVolumeId),
                                                         static_cast<s32>(lCullingGroup));
     }
 }
@@ -3238,27 +3227,17 @@ void ActiveRaceCar::UpdateCullingGroup(
 BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup
 ActiveRaceCar::DetermineCullingGroup()
 {
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);                        // BrnActiveRaceCar.h:1089
-
-    const RaceCar* lpRaceCar = GetGlobalRaceCar();
-    if (lpRaceCar == 0)
-    {
-        // PC-SAFETY GUARD, not console behaviour: the console asserts IsAttached() (which IS
-        // `mpRaceCar != NULL`) and then dereferences mpRaceCar unguarded. Unreachable whenever
-        // the assert holds; the "other car" bucket is the arm a detached slot would fall into
-        // anyway, and returning it keeps UpdateCullingGroup's compare well-defined.
-        return KU_CULLING_GROUP_OTHER_CAR;
-    }
-
-    if (lpRaceCar->GetType() == E_RACE_CAR_TYPE_PLAYER)
+    // Two inlined GetGlobalRaceCar() reads, each with its IsAttached() assert (BrnActiveRaceCar.h:1089:
+    // ARTIST 0x822BF4E8 and 0x822BF56C), the first followed by IsPlayerDriven()'s muType tripwire
+    // (BrnRaceCar.h:577, 0x822BF52C..0x822BF54C), the second by IsAIDriven()'s. The console
+    // dereferences mpRaceCar unguarded (0x822BF520 lwz r30,0x6F0(r31); lbz 0xA4(r30)).
+    if (GetGlobalRaceCar()->IsPlayerDriven())
     {
         return KU_CULLING_GROUP_PLAYER_CAR;
     }
 
-    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);                        // BrnActiveRaceCar.h:1089
-
-    return lpRaceCar->IsAIDriven() ? KU_CULLING_GROUP_AI_CAR
-                                   : KU_CULLING_GROUP_OTHER_CAR;
+    return GetGlobalRaceCar()->IsAIDriven() ? KU_CULLING_GROUP_AI_CAR
+                                            : KU_CULLING_GROUP_OTHER_CAR;
 }
 
 }

@@ -108,7 +108,7 @@ void AmbienceControl::UpdateParams(f32 afTimeStep)
             .GetMicrophone(CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA,
                            CgsSound::Logic::MicrophoneSystem::E_PLAYER_1)
             ->GetMicrophoneMatrix()
-            .Pos();
+            .GetCurrent().Pos();
     const Vector2 lListener2d( lrListener.GetX().GetFloat(), lrListener.GetZ().GetFloat() );
     const u8 lu8MapRegion = mMap2d.GetValue(lListener2d);
 

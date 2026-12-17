@@ -75,6 +75,15 @@ namespace
     // read-only float literal, 0x3A83126F).
     const CgsID KU_DEV_CHALLENGE_ROAD_RULE_TIME_ROAD_ID = 0x60421u;
     const f32   KF_MILLISECONDS_TO_SECONDS              = 0.001f;
+    // X360-only game action 298 (E_ACTION_DEVELOPER_CHALLENGES_COMPLETED): the PS3 DWARF has no developer
+    // challenges, so BrnGameActions.h has no record for it. ARTIST 0x8238D804..0x8238D81C posts it through the
+    // inlined BaseGameActionQueue::AddGameAction (queue getter, then li r6,8 / li r5,298 / addi r4,&action:
+    // BrnBaseGameActionQueue.h's note), and GameBridgeGameStateToX.cpp reads the same 8-byte payload.
+    // File-local until the conductor moves it into BrnGameActions.h.
+    struct DeveloperChallengesCompletedAction : public GameStateModuleIO::GameAction<GameStateModuleIO::E_ACTION_DEVELOPER_CHALLENGES_COMPLETED>
+    {
+        CgsContainers::FastBitArray<15> mCompleted;
+    };
 }
 
 // ----------------------------------------------------------------------------
@@ -601,16 +610,13 @@ void DeveloperChallengeManager::PreWorldUpdate(const GameStateModuleIO::PreWorld
 
             // GameStateModuleIO::GameActionQueue is the real VariableEventQueue<13312,16> typedef now
             // and GetGameActionQueue() is bodied + mounted (BrnGameStateModuleIO.cpp).
-            CgsContainers::FastBitArray<15> lCompletedChallenges = maCompletedChallenges;
+            DeveloperChallengesCompletedAction lCompletedChallenges;
+            lCompletedChallenges.mCompleted = maCompletedChallenges;
             CGS_STATIC_ASSERT((sizeof(lCompletedChallenges) == 8), "FastBitArray<15> is the single u64 the console posts (li r6, 8 @0x8238D810)");
-            lpOutput->GetGameActionQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lCompletedChallenges),
-                GameStateModuleIO::E_ACTION_DEVELOPER_CHALLENGES_COMPLETED, 8);
-            const u8 luUnforcedAutosave = 0;
-            // AddEvent's payload parameter is the queue's base CgsModule::Event (BrnGameStateModule.cpp posts raw payloads
-            // the same way); ARTIST passes the one-byte payload's stack address with size 1 (0x8238D82C..0x8238D838).
-            lpOutput->GetGameActionQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&luUnforcedAutosave), 55, 1);
+            lpOutput->GetGameActionQueue()->AddGameAction(lCompletedChallenges);
+            GameStateModuleIO::RequestAutoSaveAction lAutosaveAction;
+            lAutosaveAction.mbForceAutosave = false;
+            lpOutput->GetGameActionQueue()->AddGameAction(lAutosaveAction);
         }
 
         // Clear the pending-publish set, then age out the buffered takedowns + billboards.

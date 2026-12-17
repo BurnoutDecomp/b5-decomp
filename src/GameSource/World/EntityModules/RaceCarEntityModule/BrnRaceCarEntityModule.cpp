@@ -5498,20 +5498,10 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
     CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 5174);      // X360 :5174
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5175);    // X360 :5175
 
-    if( lpInput == 0 || lpOutput == 0 )
-    {
-        return;
-    }
-
     // The console's two accessor hops, in its own order -- the first result is discarded.
     lpInput->GetVehicleOutputInterface();
     const BrnPhysics::Vehicle::VehicleManagerOutputInterface* lpVehicleManagerOutput =
         lpInput->GetVehicleManagerOutputInterface();
-
-    if( lpVehicleManagerOutput == 0 )
-    {
-        return;
-    }
 
     // ⭐ UNPARKED 2026-08-18 (wave Q5 finisher). The queue is reached through the DWARF's own
     // accessor, which now exists (BrnVehicleOutputInterface.h:148 -- dumpfile :232 --
@@ -5531,17 +5521,18 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
         // `ld r11,0(r3) ; srdi r11,r11,32 ; clrlwi r29,r11,0` then `srwi r11,r29,24 ;
         // cmplwi 1 ; bne next` -- the embedded entity word's OWNER byte. Anything that is not
         // a race car is skipped without touching the rest of the body.
-        if( lrResult.mVolumeInstanceID.GetEntityIDOwner() !=
+        const CgsSceneManager::VolumeInstanceId lBrnInstanceId = lrResult.mVolumeInstanceID;   // DWARF :5095
+        if( lBrnInstanceId.GetEntityIDOwner() !=
             static_cast<u8>( E_ENTITYTYPE_RACECAR ) )
         {
             continue;
         }
 
-        CGS_ASSERT( lrResult.mbSuccess, "Add vehicle failed\n" );          // X360 :5202
+        CGS_ASSERT_STREAM_AT( lrResult.mbSuccess, "Add vehicle failed\n", CGS_ARTIST_FILE, 5202 );   // X360 0x822FF744 :5202
 
         // `extrwi r31, r29, 14, 8` -- bits [10..23] of the entity word == the slot index.
         const s32 liActiveRaceCarIndex =
-            static_cast<s32>( lrResult.mVolumeInstanceID.GetEntityIDEntityIndex() );
+            static_cast<s32>( lBrnInstanceId.GetEntityIDEntityIndex() );
 
         CGS_ASSERT_AT( liActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5206);  // X360 :5206
@@ -5551,24 +5542,13 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
         ActiveRaceCar* lpActiveRaceCar =
             GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex ) );
 
-        // The console's own tripwire between the slot fetch and the model read
-        // (0x822FF7F0 `bl IsAttached` -> 0x822FF804 `li r5, 0x441` == BrnActiveRaceCar.h:1089).
-        CGS_ASSERT_AT( lpActiveRaceCar->IsAttached(), "IsAttached()" , CGS_ARTIST_FILE_BRNACTIVERACECAR_H, 1089);        // BrnActiveRaceCar.h:1089
-
-        // `lwz r3, 0x6F0(r30)` == mpRaceCar (GetGlobalRaceCar), then GetModelId, then the
-        // vehicle list read through module+0x18434 == mpVehicleList.
-        //
-        // PC-SAFETY GUARD (not console behaviour, stated so): the console dereferences
-        // mpVehicleList unconditionally (`lwz r3, 0(r29)` @0x822FF828). It is non-NULL by
-        // construction here on this build too -- RaceCarStreamer::Prepare takes the list before
-        // any car can be created -- but the guard is preferred to a null deref, and it covers
-        // ONLY the model-index legs: OnHandlingModelAdded below runs either way, so a missing
-        // list can never cost the car its SCENE REGISTRATION, which is the whole point of this
-        // leg. A missing list still reports itself through the console's own :5211 assert.
+        // `lwz r3, 0x6F0(r30)` == mpRaceCar: GetGlobalRaceCar() carries the console's own tripwire
+        // between the slot fetch and the model read (0x822FF7F0 `bl IsAttached` -> 0x822FF804
+        // `li r5, 0x441` == BrnActiveRaceCar.h:1089), then GetModelId, then the vehicle list read
+        // through module+0x18434 == mpVehicleList, dereferenced unconditionally (`lwz r3, 0(r29)`
+        // @0x822FF828).
         const s32 liModelIndex =
-            ( mpVehicleList != 0 )
-                ? mpVehicleList->GetVehicleIndex( lpActiveRaceCar->GetGlobalRaceCar()->GetModelId() )
-                : -1;
+            mpVehicleList->GetVehicleIndex( lpActiveRaceCar->GetGlobalRaceCar()->GetModelId() );
 
         CGS_ASSERT_AT(liModelIndex >= 0, "liModelIndex >= 0", CGS_ARTIST_FILE, 5211);               // X360 :5211
 
@@ -5588,42 +5568,11 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
             // AttribSysCollectionKey::GetHashKey -> GetDirectorVehicleInputInterface() ->
             // NewVehicle(key, liModelIndex).
             //
-            // The NULL test on the entry is NOT an added guard: VehicleList::GetVehicleData
-            // (VehicleList.cpp:260) already carries its own marked deviation returning 0 for an
-            // out-of-range index or an unregistered slot, where the console log-and-continues
-            // and indexes anyway. Honouring that contract is required, not optional.
-            const BrnResource::VehicleListEntry* lpVehicleData =
-                ( mpVehicleList != 0 ) ? mpVehicleList->GetVehicleData( liModelIndex ) : 0;
-
-            if( lpVehicleData == 0 )
-            {
-                continue;
-            }
-
-            const u64 lxAttribsKey = lpVehicleData->GetAttribCollectionKeyHash();
-
-            lpOutput->GetDirectorVehicleInputInterface()->NewVehicle( lxAttribsKey, liModelIndex );
-
-            // [diag, one-shot -- NOT console code] the retired stand-in
-            // (PublishNewVehicleToDirectorWithoutPhysicsBringUp) printed this exact line, and
-            // it is the head of the chain that ends in the two shared gameplay cameras'
-            // Parameters::mbIsValid. Kept, in the leg that now owns the publish, so a boot
-            // check for "[newveh] RaceCarEntityModule" still proves the key leaves this module
-            // -- i.e. so retiring the stand-in is falsifiable rather than assumed.
-            static bool sbLoggedFirstNewVehiclePublish = false;
-            if( !sbLoggedFirstNewVehiclePublish
-                && ( CgsDev::Message::gxMessageFilterFlags & 1 )
-                && CgsDev::Log::gpDebugPrint != 0 )
-            {
-                sbLoggedFirstNewVehiclePublish = true;
-                *CgsDev::Log::gpDebugPrint
-                    << "[newveh] RaceCarEntityModule::ProcessCreateVehicleEvents: published "
-                       "NewVehicle( key hi "
-                    << static_cast<s32>( lxAttribsKey >> 32 ) << " lo "
-                    << static_cast<s32>( lxAttribsKey & 0xFFFFFFFFu ) << ", modelIndex "
-                    << liModelIndex << " ) for active race car slot "
-                    << liActiveRaceCarIndex << "\n";
-            }
+            // The console indexes the entry unconditionally (no null test between 0x822FF8A0 and
+            // 0x822FF8A4).
+            lpOutput->GetDirectorVehicleInputInterface()->NewVehicle(
+                mpVehicleList->GetVehicleData( liModelIndex )->GetAttribCollectionKeyHash(),
+                liModelIndex );
         }
     }
 }
@@ -9099,8 +9048,8 @@ namespace BrnWorld
     // START). Like PropEntityModule::Release, both exit paths store MANAGER, never DONE.
     //
     //   START, MANAGER  stage = MANAGER; if (!ModuleSingleBuffered::Release()) return false
-    //   DONE            (nothing)
-    //   then            stage = MANAGER; mePrepareStage = START (+0x22C);
+    //   DONE            (falls in from MANAGER, or is jumped to directly: 0x822BD3EC)
+    //                   stage = MANAGER; mePrepareStage = START (+0x22C);
     //                   mfRandomBoostTime = -1.0f (+0x184C4); mbRandomBoostOn = false (+0x184C8);
     //                   mePlayerActiveRaceCarIndex = INVALID (+0x182F8);
     //                   the inlined mAirTimeManager.Release() (+0x180D8: 3, 0.0f, 0.0f, 0.0f) and
@@ -9111,39 +9060,43 @@ namespace BrnWorld
     {
         switch( miPrepareCarIndex )
         {
-            case 0:     // E_RELEASESTAGE_START
+            case 0:     // E_RELEASESTAGE_START: no work of its own. The separate label gives ARTIST's
+            {           // dispatch (0x822BD390: <1, ==1 -> MANAGER, <3 -> DONE).
+            }
+            // fall through
+
             case 1:     // E_RELEASESTAGE_MANAGER
             {
                 miPrepareCarIndex = 1;
                 if( !CgsModule::ModuleSingleBuffered::Release() )
-                    return false;
-                break;
+                {
+                    break;
+                }
             }
+            // fall through
 
             case 2:     // E_RELEASESTAGE_DONE
             {
-                break;
+                miPrepareCarIndex  = 1;     // E_RELEASESTAGE_MANAGER
+                mePrepareStage     = 0;     // E_PREPARESTAGE_START
+
+                mfRandomBoostTime  = -1.0f;
+                mbRandomBoostOn    = false;
+
+                mePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+
+                mAirTimeManager.Release();
+                mTrafficCheckManager.Release();
+
+                return true;
             }
 
             default:
             {
                 CGS_FAIL_AT( "Invalid Stage\n" , CGS_ARTIST_FILE, 836);
-                return false;
             }
         }
-
-        miPrepareCarIndex  = 1;     // E_RELEASESTAGE_MANAGER
-        mePrepareStage     = 0;     // E_PREPARESTAGE_START
-
-        mfRandomBoostTime  = -1.0f;
-        mbRandomBoostOn    = false;
-
-        mePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-
-        mAirTimeManager.Release();
-        mTrafficCheckManager.Release();
-
-        return true;
+        return false;
     }
 
     // ========================================================================

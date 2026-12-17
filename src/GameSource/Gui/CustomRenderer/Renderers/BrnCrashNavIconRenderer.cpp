@@ -1201,29 +1201,25 @@ void CrashNavIconRenderer::RenderQuad(Im2dCommandBuffer* lpRenderBuffer,
                                       const renderengine::BlendState* lpBlendState,
                                       const Basic4dVector4& lrv4UvRect)
 {
-    const CgsGraphics::RGBA8 lColour = PackVertexColour(lv4Colour);
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // DWARF cpp:2710
 
-    CgsGraphics::Basic2dColouredTexturedVertex laVertices[4];
-
-    laVertices[0].mv2Pos    = lrv2TopLeft;
-    laVertices[0].mv4Colour = lColour;
-    laVertices[0].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.X(), lrv4UvRect.Y());
-
-    laVertices[1].mv2Pos    = lrv2BottomLeft;
-    laVertices[1].mv4Colour = lColour;
-    laVertices[1].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.X(), lrv4UvRect.W());
-
-    laVertices[2].mv2Pos    = lrv2TopRight;
-    laVertices[2].mv4Colour = lColour;
-    laVertices[2].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.Z(), lrv4UvRect.Y());
-
-    laVertices[3].mv2Pos    = lrv2BottomRight;
-    laVertices[3].mv4Colour = lColour;
-    laVertices[3].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.Z(), lrv4UvRect.W());
+    // DWARF call list: eight Vector2Template::Set (a position and a UV per corner), then ParticleSystem2d::GetRGBA /
+    // rw::RGBA::RGBA / RGBA8::RGBA8 once each -- the colour is one chained assignment of that one conversion (ARTIST
+    // 0x8245DC58..0x8245DCE4 packs it once and stores the word into the four vertices).
+    lVertexList[0].mv2Pos.Set(lrv2TopLeft.x, lrv2TopLeft.y);
+    lVertexList[0].mv2Tex0UV.Set(lrv4UvRect.X(), lrv4UvRect.Y());
+    lVertexList[1].mv2Pos.Set(lrv2BottomLeft.x, lrv2BottomLeft.y);
+    lVertexList[1].mv2Tex0UV.Set(lrv4UvRect.X(), lrv4UvRect.W());
+    lVertexList[2].mv2Pos.Set(lrv2TopRight.x, lrv2TopRight.y);
+    lVertexList[2].mv2Tex0UV.Set(lrv4UvRect.Z(), lrv4UvRect.Y());
+    lVertexList[3].mv2Pos.Set(lrv2BottomRight.x, lrv2BottomRight.y);
+    lVertexList[3].mv2Tex0UV.Set(lrv4UvRect.Z(), lrv4UvRect.W());
+    lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour =
+        renderengine::RGBA8(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
     lpRenderBuffer->SetState(lpTextureState);   // X360 Basic2dColouredTexturedVertex_::SetState
     lpRenderBuffer->SetState(lpBlendState);     // X360 sub_82458EC0
-    lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
+    lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
 }
 
 // ---------------------------------------------------------------------------

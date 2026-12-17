@@ -208,6 +208,21 @@ namespace BrnGui
         return SatNavTile::E_STATE_FULL;
     }
 
+    // TRIAL: header-inline getters (BrnSatNavTile.h:224 / :242 per ARTIST 0x82448648 / 0x824486A8).
+    inline const SatNavTile::sRect& SatNavTile::GetBoundingBox(uint32_t luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE, "luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE",
+                      "..\\..\\..\\SharedClasses\\Gui/SatNav/BrnSatNavTile.h", 224);
+        return mBB[luIndex];
+    }
+
+    inline const SatNavTile::sRect& SatNavTile::GetWorldBoundingBox(uint32_t luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE, "luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE",
+                      "..\\..\\..\\SharedClasses\\Gui/SatNav/BrnSatNavTile.h", 242);
+        return mBBWorld[luIndex];
+    }
+
     // @0x82448540 -- rebuild mActiveTextures from the low-res texture plus every LOADED
     // requested tile whose world bounding box overlaps the current world rect, then sort the
     // dynamic entries (everything after index 0) largest-world-area first.
@@ -239,20 +254,11 @@ namespace BrnGui
                 continue;
             }
 
-            const SatNavTile* lpTile = lTile.mpTile;
-            for (uint32_t luIndex = 0; luIndex < lpTile->muTextureCount; ++luIndex)
+            for (uint32_t luIndex = 0; luIndex < lTile.mpTile->muTextureCount; ++luIndex)
             {
-                SatNavTile::sTexture& lTexture = mActiveTextures.maTextures[mActiveTextures.muTextureCount];
-
-                lTexture.mpTextureState = lTile.mapTextureStates[luIndex];
-
-                CGS_ASSERT(luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE,
-                           "luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE");
-                lTexture.mBB = lpTile->mBB[luIndex];
-
-                CGS_ASSERT(luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE,
-                           "luIndex < KU_MAX_NUMBER_OF_TEXTURES_PER_TILE");
-                lTexture.mBBWorld = lpTile->mBBWorld[luIndex];
+                mActiveTextures.maTextures[mActiveTextures.muTextureCount].mpTextureState = lTile.mapTextureStates[luIndex];
+                mActiveTextures.maTextures[mActiveTextures.muTextureCount].mBB = lTile.mpTile->GetBoundingBox(luIndex);
+                mActiveTextures.maTextures[mActiveTextures.muTextureCount].mBBWorld = lTile.mpTile->GetWorldBoundingBox(luIndex);
 
                 ++mActiveTextures.muTextureCount;
             }
@@ -444,9 +450,8 @@ namespace BrnGui
                 continue;
             }
 
-            CGS_ASSERT_AT(lTile.mpTile != NULL, "lpTile != NULL", CGS_ARTIST_FILE, 979);
-            CGS_ASSERT_AT(GetTileState(lTile.mpTile->muID) == SatNavTile::E_STATE_LOADED,
-                       "GetTileState( lpTile->muID) == SatNavTile::E_STATE_LOADED", CGS_ARTIST_FILE, 980);
+            // The inlined RemoveTileFromSet: both of its pre-condition asserts (lines 979 / 980) survive.
+            RemoveTileFromSet(lTile.mpTile);
         }
     }
 }

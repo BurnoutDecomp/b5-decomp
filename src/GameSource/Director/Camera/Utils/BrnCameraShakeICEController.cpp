@@ -229,7 +229,7 @@ void CameraShakeICEController::Update(const BrnDirector::DirectorResourceManager
     if (mu8ActiveShake != lu8ShakeType)
     {
         const Attrib::Gen::iceanim anim(ref, 0);
-        mShakeTake.SetDataPointers(lpDirectorResourceManager->GetKeyAnimFromGuid(anim.GetAnimGuid()), false);
+        mShakeTake.SetDataPointers(const_cast<ICE::ICETakeData*>(lpDirectorResourceManager->GetKeyAnimFromGuid(anim.GetAnimGuid())), false);
     }
     const f32 frame = lfShakeFrequency * mfShotRunningTime * 30.0f;
     const s32 wholeFrame = static_cast<s32>(frame);

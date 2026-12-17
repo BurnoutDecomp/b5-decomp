@@ -480,18 +480,15 @@ void MainMapRenderer::UpdateAlphaForFadeState()
 // ---------------------------------------------------------------------------
 void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
 {
-    CGS_ASSERT_AT(lpEvent != 0, " null event passed ", CGS_ARTIST_FILE, 284);   // console line 270
-    if (lpEvent == 0)
-        return;
+    // ARTIST 0x82449EDC: the streamed form (message " null event passed "), line 270; it does not return.
+    CGS_ASSERT_STREAM_AT(lpEvent != 0, " null event passed ", CGS_ARTIST_FILE, 270);
 
     switch (liEventType)
     {
     case KI_EVENT_GUI_CACHE:
     {
-        // The payload carries a NATIVE-WIDTH cache pointer on this host; a word-0 read
-        // would truncate it to 32 bits (the SatNavRenderer H3b boot-AV lesson). Typed read.
         GuiCache* const* lppCache = reinterpret_cast<GuiCache* const*>(lpEvent);
-        CGS_ASSERT_AT(*lppCache != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 284);   // console line 284
+        CGS_ASSERT_AT(*lppCache != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 284);   // ARTIST 0x82449F70
         mpGuiCache = *lppCache;   // stw r11, 0x40
         break;
     }
@@ -501,42 +498,34 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
         const CgsGui::GuiEventLoadNotification* lpcNotification =
             reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
 
-        // `lwz r11,0(r22); lwz r11,0(r11)` -- the resource memory's first word IS the
-        // loaded object pointer (the identical indirection BrnGuiCache.cpp:362 performs on
-        // the same notification before storing maResources[id].mpResource).
-        const void* lpTexture = 0;
-        if (lpcNotification->mResourceHandle.mpResourceMemory != 0)
-        {
-            lpTexture = *reinterpret_cast<void* const*>(
-                lpcNotification->mResourceHandle.mpResourceMemory);
-        }
+        // `lwz r11,0(r22); lwz r11,0(r11)` -- the resource memory's first word IS the loaded object pointer.
+        const void* lpTexture = *reinterpret_cast<void* const*>(lpcNotification->mResourceHandle.mpResourceMemory);
         CGS_ASSERT_STREAM_AT(lpTexture != 0,
-    "Invalid resource data sent MainMapRenderer::RecvEvent", CGS_ARTIST_FILE, 294);   // console line 294
+    "Invalid resource data sent MainMapRenderer::RecvEvent", CGS_ARTIST_FILE, 294);   // ARTIST 0x82449FAC
 
         if (static_cast<s32>(lpcNotification->meRequestType) != KI_REQUESTTYPE_TEXTURE)
             break;   // `lwz r11,8(r22); cmpwi 0xB; bne default`
 
-        if (lpcNotification->muLoadRequestId == KU_LOADID_BACKGROUND_MASK)
+        switch (lpcNotification->muLoadRequestId)
         {
-            CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 323);   // console line 305
-            if (lpTexture == 0)
-                break;
+        case KU_LOADID_BACKGROUND_MASK:
+            CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 305);   // ARTIST 0x8244A028
             mpBackgroundMaskTextureState =
                 CreateMaskTextureState(mpHeapAllocator, &mBackgroundMaskTextureStateResource, lpTexture);
-        }
-        else if (lpcNotification->muLoadRequestId == KU_LOADID_PRERACE_MASK)
-        {
-            CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 323);   // console line 323
-            if (lpTexture == 0)
-                break;
+            break;
+        case KU_LOADID_PRERACE_MASK:
+            CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 323);   // ARTIST 0x8244A128
             mpPreRaceMaskTextureState =
                 CreateMaskTextureState(mpHeapAllocator, &mPreRaceMaskTextureStateResource, lpTexture);
+            break;
+        default:
+            break;
         }
         break;
     }
 
     case KI_EVENT_RENDER_MAIN_MAP:
-        mRenderMainMapEvent = *reinterpret_cast<const GuiEventRenderMainMap*>(lpEvent);
+        memcpy(&mRenderMainMapEvent, lpEvent, 0x30);   // ARTIST 0x82449F58: memcpy(this + 16, event, 48)
         break;
 
     default:

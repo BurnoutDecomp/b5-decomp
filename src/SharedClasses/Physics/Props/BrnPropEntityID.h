@@ -258,8 +258,9 @@ namespace BrnWorld
         // 0x822B8058 — return the embedded PropEntityID (high-dword word).
         PropEntityID GetPropEntityID();
 
-        // 0x822B7F30 — embedded PropEntityID::GetEntityIndex().
-        u32 GetEntityIndex() const;
+        // 0x822B7F30 — embedded PropEntityID::GetEntityIndex(). DWARF BrnPropEntityID.h:153 returns uint16_t
+        // (callers narrow it: PropZoneManager::AddPropPartsToScene 0x822F06E4 `clrlwi r11,r3,16`).
+        u16 GetEntityIndex() const;
 
         // 0x822B7D70 — splice PropEntityID::SetEntityIndex back into the entity word.
         void SetEntityIndex(u16 luEntityIndex);

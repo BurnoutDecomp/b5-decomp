@@ -75,10 +75,38 @@ namespace BrnWorld
         TrafficDirection GetTrafficInfo(f32* lpfTrafficAngle) const;
 
         u16 GetAISectionIndex() const { return mu16GroupTag & 0x7fff; } // :137; ARTIST 822D8DD8
-        u8 GetSurfaceId() const { return static_cast<u8>((mu16MaterialTag >> 4) & 0x3f); } // :140; 822D8CC4
-        bool IsDrivable() const { return (mu16MaterialTag & KU_COLLISION_FLAG_DRIVEABLE) != 0; } // :146; 822D8E7C
-        bool IsFatal() const;                          // :149 (own slice)
-        bool IsSuperFatal() const;                     // :152 (own slice)
+        // :140; 822D8CC4. Kept in the shift-then-mask form: LegacySrc's body (mask, shift through a u16
+        // local, narrow) makes GetPolyColour 0x822D8C48 exact but costs WheelControl::UpdateWheelStatus
+        // 0x826B75F0 (ARTIST 0x826B76BC `srwi 4; clrlwi 26` with no fused rlwinm).
+        u8 GetSurfaceId() const { return static_cast<u8>((mu16MaterialTag >> 4) & 0x3f); }
+        // :146; 822D8E7C. LegacySrc body.
+        bool IsDrivable() const
+        {
+            if (mu16MaterialTag & KU_COLLISION_FLAG_DRIVEABLE)
+            {
+                return true;
+            }
+            return false;
+        }
+        // :149. Header-inline (ARTIST has no out-of-line copy); LegacySrc body.
+        bool IsFatal() const
+        {
+            if (mu16MaterialTag & KU_COLLISION_FLAG_FATAL)
+            {
+                return true;
+            }
+            return false;
+        }
+        // :152. Header-inline (ARTIST has no out-of-line copy); the IsFatal body shape
+        // (GetFlagsRenderColour 0x822A8DB0 `rlwinm r10,r11,0x14,0x1f,0x1f` extracts bit 12).
+        bool IsSuperFatal() const
+        {
+            if (mu16MaterialTag & KU_COLLISION_FLAG_SUPERFATAL)
+            {
+                return true;
+            }
+            return false;
+        }
         bool IsInvisible() const;                      // :155 (own slice)
 
     private:

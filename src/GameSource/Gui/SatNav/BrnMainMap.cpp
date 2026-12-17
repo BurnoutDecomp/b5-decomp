@@ -88,7 +88,7 @@ namespace BrnGui
         // flt_82F25AD4 = 0x3FE38E39 = 1.7777778f, the 16:9 aspect SetZoom folds into the
         // world rect's z lane (and that Update passes to ApplyZoom as its scale argument).
         // Read from the image, not invented -- see SetZoom's banner.
-        const f32 KF_WORLD_RECT_ASPECT = 1.7777778f;
+        f32 KF_WORLD_RECT_ASPECT = 1.7777778f;   // 0x82F25AD4 (.data, non-const: ARTIST reads it from memory)
         // The GuiAudioTriggerEvent action enum every menu/map cue in the family uses
         // (X360 `li r4, 7` at every Construct call site).
 
@@ -377,13 +377,13 @@ namespace BrnGui
         {
             // DWARF (BrnGuiCustomRendererUnity) names one lAudioTrigger per arm (cpp:438 and
             // cpp:444): two Construct/OutputGuiEvent pairs, which the XDK merges into one call.
-            if (lfZoomLevelForCustom < mfZoomScalFactors[leZoomFactor])
+            if (lfZoomLevelForCustom < mfZoomScalFactors[meCurrentZoomFactor])
             {
                 GuiAudioTriggerEvent lAudioTrigger;
                 lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "CodeMapZoomIn", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }
-            else if (lfZoomLevelForCustom > mfZoomScalFactors[leZoomFactor])
+            else if (lfZoomLevelForCustom > mfZoomScalFactors[meCurrentZoomFactor])
             {
                 GuiAudioTriggerEvent lAudioTrigger;
                 lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "CodeMapZoomOut", "");

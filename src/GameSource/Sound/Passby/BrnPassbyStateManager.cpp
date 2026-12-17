@@ -574,7 +574,7 @@ void PassbyStateManager::UpdateDynamicPropBys( f32 /*lfTimeStep*/ )
     const CgsSound::Logic::MicrophoneSystem::Microphone* lpListener =
         lpModule->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
             CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA, CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 );
-    const Vector3 lListenerPosition = lpListener->GetMicrophoneMatrix().Pos();
+    const Vector3 lListenerPosition = lpListener->GetMicrophoneMatrix().GetCurrent().Pos();
     const Vector3 lListenerVelocity = lpListener->GetVelocity();
 
     // The input buffer's attested-width queue storage, viewed through the world's typed queue

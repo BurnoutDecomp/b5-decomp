@@ -149,7 +149,7 @@ void MomentStationaryCrash::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager&
             if (lpShotData == 0)
                 lpShotData = Attrib::DefaultDataArea(0x18u);
 
-            ICE::ICETakeData* lpTakeData =
+            const ICE::ICETakeData* lpTakeData =
                 lrSharedInfo.mpDirectorResourceManager
                     ->GetKeyAnimFromGuid(IceAnimShotData_GetAnimGuid(lpShotData));
             CGS_ASSERT_AT(lpTakeData != 0, "lpTakeData != NULL", CGS_ARTIST_FILE, 114);   //  (non-gating)

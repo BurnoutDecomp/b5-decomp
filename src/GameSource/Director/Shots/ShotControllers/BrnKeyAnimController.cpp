@@ -133,11 +133,11 @@ bool KeyAnimController::Prepare(const DirectorResourceManager& lrResourceManager
     // inside the ICE WRAPPER at rm+560, falling back to
     // `ICEList::GetICETakeDataFromGuid(*(rm+544), guid)`); that pair IS
     // DirectorResourceManager::GetKeyAnimFromGuid @0x821F69A8, called by name here.
-    ICE::ICETakeData* lpTakeData = lrResourceManager.GetKeyAnimFromGuid(liAnimGuid);
+    const ICE::ICETakeData* lpTakeData = lrResourceManager.GetKeyAnimFromGuid(liAnimGuid);
 
     CGS_ASSERT_AT(lpTakeData != 0, "lpTakeData != NULL", CGS_ARTIST_FILE, 68);                       // cpp:68
 
-    mPlaybackTake.SetDataPointers(lpTakeData, false);
+    mPlaybackTake.SetDataPointers(const_cast<ICE::ICETakeData*>(lpTakeData), false);   // DWARF :66 const local; ICEData.hpp:216 takes non-const
 
     // Rewind to the start of the take, forcing the seek and taking the simple all-channel
     // path (no sub-take blend on the first frame).

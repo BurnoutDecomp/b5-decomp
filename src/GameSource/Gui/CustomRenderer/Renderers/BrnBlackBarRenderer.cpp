@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBufferTemplate.h"
 #include "GameSource/Gui/Events/BrnGuiEventSetBlackBars.h"
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h"
 
 namespace BrnGui
 {
@@ -53,34 +54,40 @@ namespace BrnGui
         if (!mbStartedGame)
             return;
 
-        CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>*
-            lpIm2dRenderBuffer = lpRendererSet->mpIm2dRenderBuffer;
+        CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = lpRendererSet->mpIm2dRenderBuffer;   // DWARF cpp:159
+        CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                               // DWARF cpp:160
+
+        // One colour word through RGBA8(const RGBA &), opaque black, stored into the four vertices. ARTIST reads it from
+        // the .data colour 0x82F25BAC (0xFF000000; lwz/lhz/lbz at 0x8245CAB0..0x8245CAD0), whose name neither the DWARF
+        // nor LegacySrc gives: an unnamed temporary until the name is found (review bmFull17 C reverted an invented global)
+        // (the stores at ARTIST 0x8245CB0C..0x8245CB18). The strip is (0,0) (0,h) (1,0) (1,h) with
+        // the matching 0/1 UVs (0x8245CAD4..0x8245CB00 and 0x8245CBA4..0x8245CBC4).
+        lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+        lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+        lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+        lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+        lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour = rw::RGBA(0, 0, 0, 255);
+
         CGS_ASSERT_AT(lpIm2dRenderBuffer != 0, "lpIm2dRenderBuffer", CGS_ARTIST_FILE, 179);
 
-        CgsGraphics::Basic2dColouredTexturedVertex laVertices[4] = {};
-        const f32 lafUv[4][2] = { { 0.0f, 0.0f }, { 0.0f, 1.0f },
-                                 { 1.0f, 0.0f }, { 1.0f, 1.0f } };
-        const CgsGraphics::RGBA8 lBlackColour = CgsGraphics::RGBA8(0, 0, 0, 255);
-        for (u32 luVertex = 0; luVertex < 4; ++luVertex)
-        {
-            laVertices[luVertex].mv2Pos.x = lafUv[luVertex][0];
-            laVertices[luVertex].mv2Pos.y = lafUv[luVertex][1] * mfBarHeight;
-            laVertices[luVertex].mv4Colour = lBlackColour;
-            laVertices[luVertex].mv2Tex0UV.x = lafUv[luVertex][0];
-            laVertices[luVertex].mv2Tex0UV.y = lafUv[luVertex][1];
-        }
-
         lpIm2dRenderBuffer->BeginRendering();
+        lpIm2dRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetDefault());   // ARTIST 0x8245CB58, mgDefault 0x830112D0
         lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
         lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
         lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
-        lpIm2dRenderBuffer->SetTexture(0);
-        lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
+        lpIm2dRenderBuffer->SetTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White);   // +0x38
+        lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
+        lVertexList[1].mv2Pos.Set(0.0f, mfBarHeight);
+        lVertexList[2].mv2Pos.Set(1.0f, 0.0f);
+        lVertexList[3].mv2Pos.Set(1.0f, mfBarHeight);
+        lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
 
-        for (u32 luVertex = 0; luVertex < 4; ++luVertex)
-            laVertices[luVertex].mv2Pos.y = lafUv[luVertex][1] > 0.0f
-                ? 1.0f : 1.0f - mfBarHeight;
-        lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
+        // The bottom bar: the same strip moved to (0,1-h) (0,1) (1,1-h) (1,1) (ARTIST 0x8245CBD8..0x8245CC00).
+        lVertexList[0].mv2Pos.Set(0.0f, 1.0f - mfBarHeight);
+        lVertexList[1].mv2Pos.Set(0.0f, 1.0f);
+        lVertexList[2].mv2Pos.Set(1.0f, 1.0f - mfBarHeight);
+        lVertexList[3].mv2Pos.Set(1.0f, 1.0f);
+        lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
         lpIm2dRenderBuffer->EndRendering();
     }
 }

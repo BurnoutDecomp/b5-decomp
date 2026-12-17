@@ -235,7 +235,7 @@ void Cgs3dEffectControl::UpdateDoppler(f32 afDeltaTime, s32 aiPlayer)
             lrMicSystem.GetMicrophone(
                 MicrophoneSystem::E_MIC_PLAYER,
                 static_cast<MicrophoneSystem::EPlayer>(aiPlayer))
-                ->GetMicrophoneMatrix().wAxis;
+                ->GetMicrophoneMatrix().GetCurrent().wAxis;
         const f32 lfDistance = rw::math::vpu::Length(*mpEmitterPosition - lrMicPos);
         const f32 lfPrevious = mfDistanceToMic[liMic].GetCurrent();
         mfDistanceToMic[liMic].Update(lfDistance);
@@ -330,7 +330,7 @@ void Cgs3dEffectControl::Generate3DParams(s32 /*aiUnused*/)
             const rw::math::vpu::Vector3& lrMic0Pos =
                 lrMicSystem.GetMicrophone(MicrophoneSystem::E_MIC_CAMERA,
                                           MicrophoneSystem::E_PLAYER_1)
-                    ->GetMicrophoneMatrix().wAxis;
+                    ->GetMicrophoneMatrix().GetCurrent().wAxis;
             f32 lfDist0 = rw::math::vpu::Length(lrMic0Pos - lrEmitterPos) * 100.0f;
             SetMixerInputValueUnbound(1, static_cast<s32>(lfDist0));
 
@@ -342,7 +342,7 @@ void Cgs3dEffectControl::Generate3DParams(s32 /*aiUnused*/)
             const rw::math::vpu::Vector3& lrMic1Pos =
                 lrMicSystem.GetMicrophone(MicrophoneSystem::E_MIC_PLAYER,
                                           MicrophoneSystem::E_PLAYER_1)
-                    ->GetMicrophoneMatrix().wAxis;
+                    ->GetMicrophoneMatrix().GetCurrent().wAxis;
             f32 lfDist1 = rw::math::vpu::Length(lrMic1Pos - lrEmitterPos) * 100.0f;
             SetMixerInputValueUnbound(0, static_cast<s32>(lfDist1));
         }

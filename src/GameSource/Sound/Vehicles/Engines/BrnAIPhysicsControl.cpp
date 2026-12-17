@@ -419,7 +419,7 @@ void AIPhysicsControl::UpdateAIPassbys( f32 afTimeStep )
 
     const CgsSound::Logic::MicrophoneSystem::Microphone* lpListener = AIListenerMicrophone( GetLogicModule() );
     const Vector3& lrListenerVelocity = lpListener->GetVelocity();
-    const Vector3& lrListenerPosition = lpListener->GetMicrophoneMatrix().Pos();
+    const Vector3& lrListenerPosition = lpListener->GetMicrophoneMatrix().GetCurrent().Pos();
     const Vector3& lrVelocity = mProcessedPhysicsData.mVelocity3d.GetCurrent();
     const Vector3& lrPosition = mProcessedPhysicsData.mTransform.GetCurrent().Pos();
 

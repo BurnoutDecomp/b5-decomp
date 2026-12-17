@@ -124,24 +124,23 @@ rw::RGBA CollisionDebugComponent::GetSurfaceRenderColour(u8 luSurfaceId)
 
 rw::RGBA CollisionDebugComponent::GetFlagsRenderColour(CollisionTag lCollisionTag)
 {
-    // DWARF :558 uint8_t luAlpha; IsDrivable() is the one CollisionTag call it lists, so the fatal flags
-    // are read off the tag directly (CollisionTag befriends this class; ARTIST 0x822A8D44 `lhz r11, 2(tag)`
-    // and a shift-extract for each flag, where IsDrivable's bool goes through cntlzw). Five rw::RGBA
-    // constructions (ARTIST 0x822A8D40..0x822A8E08).
+    // DWARF :558 uint8_t luAlpha. ARTIST 0x822A8D44 `lhz r11, 2(tag)`, then the header-inline
+    // IsDrivable (cntlzw of the masked bit) and IsFatal / IsSuperFatal (shift-extracts of bits 14 / 12,
+    // 0x822A8D64 / 0x822A8DB0). Five rw::RGBA constructions (ARTIST 0x822A8D40..0x822A8E08).
     const u8 luAlpha = 128;
-    if (lCollisionTag.IsDrivable() && !(lCollisionTag.mu16MaterialTag & KU_COLLISION_FLAG_FATAL))
+    if (lCollisionTag.IsDrivable() && !lCollisionTag.IsFatal())
     {
         return rw::RGBA(255, 255, 255, luAlpha);
     }
-    if (!lCollisionTag.IsDrivable() && !(lCollisionTag.mu16MaterialTag & KU_COLLISION_FLAG_FATAL))
+    if (!lCollisionTag.IsDrivable() && !lCollisionTag.IsFatal())
     {
         return rw::RGBA(0, 0, 0, luAlpha);
     }
-    if (lCollisionTag.mu16MaterialTag & KU_COLLISION_FLAG_SUPERFATAL)
+    if (lCollisionTag.IsSuperFatal())
     {
         return rw::RGBA(255, 255, 0, 255);
     }
-    if (!lCollisionTag.IsDrivable() && (lCollisionTag.mu16MaterialTag & KU_COLLISION_FLAG_FATAL))
+    if (!lCollisionTag.IsDrivable() && lCollisionTag.IsFatal())
     {
         return rw::RGBA(255, 0, 0, luAlpha);
     }
@@ -165,12 +164,12 @@ rw::RGBA CollisionDebugComponent::GetPolyColour(CollisionTag lCollisionTag,
     {
     case E_DRAWMODE_SURFACES:
     {
-        // DecFIGS BrnCollisionDebugComponent.cpp:329 declares this u8 local.
-        // ARTIST 0x822D8CE0-0x822D8CF8 still emits separate surface-ID extractions for the test and argument.
+        // DecFIGS BrnCollisionDebugComponent.cpp:329 declares this u8 local; LegacySrc tests it and
+        // passes a second GetSurfaceId() (ARTIST 0x822D8CE0-0x822D8CF8: two extractions).
         const u8 luSurfaceId = lCollisionTag.GetSurfaceId();
         if (luSurfaceId != 0)
         {
-            lPolyColour = GetSurfaceRenderColour(luSurfaceId);
+            lPolyColour = GetSurfaceRenderColour(lCollisionTag.GetSurfaceId());
         }
         break;
     }

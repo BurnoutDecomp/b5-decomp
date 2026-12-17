@@ -146,8 +146,8 @@ namespace BrnDirector
             mpInstance->miCurrentTakeGuid = rw::core::stdc::ConvertAToI(
                 static_cast<const char*>(lpMessage->GetKeyContent("ICEEdit")));
 
-            ICE::ICETakeData* lpTakeData = mpInstance->mpDirectorResourceManager
-                                               ->GetKeyAnimFromGuid(mpInstance->miCurrentTakeGuid);
+            ICE::ICETakeData* lpTakeData = const_cast<ICE::ICETakeData*>(mpInstance->mpDirectorResourceManager
+                                               ->GetKeyAnimFromGuid(mpInstance->miCurrentTakeGuid));
             if (lpTakeData == 0)
             {
                 lpTakeData = mpInstance->mpDirectorModule->GetICEWrapper().GetAuthor()
@@ -165,8 +165,8 @@ namespace BrnDirector
             mpInstance->miCurrentTakeGuid = rw::core::stdc::ConvertAToI(
                 static_cast<const char*>(lpMessage->GetKeyContent("ICEAssemblyEdit")));
 
-            ICE::ICETakeData* lpTakeData = mpInstance->mpDirectorResourceManager
-                                               ->GetKeyAnimFromGuid(mpInstance->miCurrentTakeGuid);
+            ICE::ICETakeData* lpTakeData = const_cast<ICE::ICETakeData*>(mpInstance->mpDirectorResourceManager
+                                               ->GetKeyAnimFromGuid(mpInstance->miCurrentTakeGuid));
             if (lpTakeData == 0)
             {
                 lpTakeData = mpInstance->mpDirectorModule->GetICEWrapper().GetAuthor()

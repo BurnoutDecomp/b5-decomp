@@ -197,16 +197,17 @@ namespace BrnGameState
     // selected model and wheel with camera-reset and keep-reset-section enabled.
     void ResetPlayerDebugComponent::ChangeCar()
     {
-        if (mpGameStateModule->GetModeManager()->GetCurrentGameMode() != 0)
-            return;
-        GameStateModuleIO::ChangePlayerCarEvent lEvent;
-        lEvent.mCarModelId = maCarVersionIds[miCurrentCarVersionIndex];
-        lEvent.mWheelModelId = mpGameStateModule->GetWheelList()->GetWheelData(miCurrentWheelIndex)->mID;
-        lEvent.mbResetPlayerCamera = true;
-        lEvent.mbKeepResetSection = true;
-        mpGameStateModule->GetDebugGameEventQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lEvent),
-            GameStateModuleIO::E_EVENT_CHANGE_PLAYER_CAR, sizeof(lEvent));
+        if (!mpGameStateModule->GetModeManager()->IsInGameMode())
+        {
+            GameStateModuleIO::ChangePlayerCarEvent lEvent;
+            lEvent.mCarModelId = maCarVersionIds[miCurrentCarVersionIndex];
+            lEvent.mbResetPlayerCamera = true;
+            lEvent.mWheelModelId = mpGameStateModule->GetWheelList()->GetWheelData(miCurrentWheelIndex)->mID;
+            lEvent.mbKeepResetSection = true;
+            mpGameStateModule->GetDebugGameEventQueue()->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lEvent),
+                GameStateModuleIO::E_EVENT_CHANGE_PLAYER_CAR, sizeof(lEvent));
+        }
     }
 
     // ------------------------------------------------------------------------------------------------

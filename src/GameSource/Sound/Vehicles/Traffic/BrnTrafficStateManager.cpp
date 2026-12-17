@@ -212,7 +212,7 @@ void TrafficStateManager::UpdateParams( f32 /*lfTimeStep*/ )
     const Vector3 lListenerPosition =
         lpModule->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
             CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA,
-            CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetMicrophoneMatrix().Pos();
+            CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetMicrophoneMatrix().GetCurrent().Pos();
 
     SortResult laSortedEntities[BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface::KU_MAX_ENTITIES];
     SortEntitiesDistanceFromPosition( lListenerPosition, lrTraffic, laSortedEntities );

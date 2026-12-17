@@ -138,10 +138,12 @@ bool CollisionControl::Attach()
 
     CgsSound::Logic::MicrophoneSystem& lrMicrophones =
         GetLogicModule()->GetEnvironment().GetMicrophoneSystem();
+    // ARTIST 0x826BD5CC..0x826BD5D4: the out-of-line GetMicrophoneMatrix() returns the DataPoint (DWARF
+    // CgsMicrophone.h:153) and the attached address is that + 0x40, its previous-frame half.
     const Matrix44Affine& lrCameraTransform =
         lrMicrophones.GetMicrophone(CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA,
                                     CgsSound::Logic::MicrophoneSystem::E_PLAYER_1)
-            ->GetMicrophoneMatrix();
+            ->GetMicrophoneMatrix().GetPrevious();
     mpCollision3DControl->AttachTransform(&lrCameraTransform);
     mpCollision3DControl->AttachEmitterPosition(
         &mpCollisionState->GetOutputCollision().mPosition);

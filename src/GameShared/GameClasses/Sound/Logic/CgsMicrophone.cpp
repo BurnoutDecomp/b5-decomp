@@ -100,7 +100,7 @@ void MicrophoneSystem::Microphone::SetMicrophoneMatrix(const rw::math::vpu::Matr
 //   returns r3 == this unchanged: the current matrix half lives at this+0x00, so the
 //   returned reference is &mMicrophoneMatrix.GetCurrent().
 // ---------------------------------------------------------------------------
-const rw::math::vpu::Matrix44Affine& MicrophoneSystem::Microphone::GetMicrophoneMatrix() const
+const CgsSound::Utils::DataPoint<rw::math::vpu::Matrix44Affine>& MicrophoneSystem::Microphone::GetMicrophoneMatrix() const
 {
     const rw::math::vpu::Matrix44Affine& lrCurrent = mMicrophoneMatrix.GetCurrent();
 
@@ -110,7 +110,7 @@ const rw::math::vpu::Matrix44Affine& MicrophoneSystem::Microphone::GetMicrophone
                       && rw::math::vpu::IsValid(lrCurrent.wAxis);
     CGS_ASSERT(lbValid, "rw::math::IsValid( mMicrophoneMatrix )");
 
-    return lrCurrent;
+    return mMicrophoneMatrix;
 }
 
 } // namespace Logic

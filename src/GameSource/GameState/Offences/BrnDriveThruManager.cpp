@@ -1008,41 +1008,33 @@ void DriveThruManager::SetPlayerCarDriver(GameStateModuleIO::GameActionQueue* lp
                                           const BrnTrigger::BoxRegion* lpBoxRegion,
                                           bool lbPlayerDriving, f32 lfMaxSpeed)
 {
-    GameActionQueueImpl* lpQueue = AsActionQueue(lpActionQueue);
-
-    s32 liDriverSelector;
+    // The post is the typed SetPlayerCarDriverAction through the inlined AddGameAction (ARTIST 0x82386820..0x82386830:
+    // li r6,0x30 / li r5,7 / addi r4,&action; DWARF BrnGameActions.h:1645 SetPlayerCarDriverAction). The driver
+    // selector (+0x00) is stored in each arm with the multiplier (0x823867D4 / 0x823867EC), the drive-thru flag
+    // (+0x2C, ARTIST stb r31,0x7c(r1) @0x823867F4, the same register as selector 1) after the SetTimestepMultiplier
+    // call, and the region box is the 9-dword struct-copy loop @0x823867F8..0x82386818. BrnGameActions.h keeps that
+    // span as maDriveThruBoxRegion[36] (it does not include BrnRegion.h), so the copy goes through the box's real
+    // type, the way ProgressionManager::OnEventFinishUpdateProfile reaches its DerivedCarArray member.
+    GameStateModuleIO::SetPlayerCarDriverAction lDrivePlayerAction;
     f32 lfTimestepMultiplier;
     if (lbPlayerDriving)
     {
-        liDriverSelector     = 1;
         lfTimestepMultiplier = 1.0f;
+        lDrivePlayerAction.meCarControl = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
     }
     else
     {
-        liDriverSelector     = 2;
         lfTimestepMultiplier = KF_DRIVE_THRU_SLO_MO;
+        lDrivePlayerAction.meCarControl = BrnWorld::E_CAR_CONTROL_AI_MODULE;
     }
 
-    // X360 `SetTimestepMultiplier((a4 + 8), v9)`. The `+ 8` is the inlined GetSimTimerRequests()
-    // accessor (CgsTimerRequestInterface.h; the same `addi r3, r3, 8` ModeManager::FinishCurrentMode
-    // emits), so this is the SIM timer, not the game timer.
     lpTimerRequestInterface->GetSimTimerRequests()->SetTimestepMultiplier(lfTimestepMultiplier);
 
-    // The 48-byte action-7 record, laid out from the console's stack stores:
-    //   +0x00 s32 driver selector   (var_60 == the `1`/`2` above)
-    //   +0x04 36B  the region box   (the 9-dword copy loop `*v10 = *v11++` @0x823867F8)
-    //   +0x28 f32 max speed         (var_38 = a1)
-    //   +0x2C u8  constant 1        (var_34 = 1)
-    // Kept TU-local, exactly like BrnModeManager_Prepare.cpp's ModeLandmarkAction does for the
-    // other size-48 9-dword-copy action (id 24) -- BrnGameActions.h does not include BrnRegion.h.
-    u8 lacPayload[48];
-    std::memcpy(lacPayload + 0x00, &liDriverSelector, sizeof(liDriverSelector));
-    std::memcpy(lacPayload + 0x04, lpBoxRegion, 36);   // 9 dwords, the console's own copy count
-    std::memcpy(lacPayload + 0x28, &lfMaxSpeed, sizeof(lfMaxSpeed));
-    lacPayload[0x2C] = 1;
-
-    lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacPayload),
-                      KI_ACTION_SET_PLAYER_CAR_DRIVER, 48);
+    lDrivePlayerAction.mbIsDriveThru = true;
+    // ARTIST 0x823867F8..0x82386818: the BoxRegion struct copy into the action's mDriveThruBoxRegion span.
+    *reinterpret_cast<BrnTrigger::BoxRegion*>(lDrivePlayerAction.maDriveThruBoxRegion) = *lpBoxRegion;
+    lDrivePlayerAction.mfMaxResetSpeed = lfMaxSpeed;
+    lpActionQueue->AddGameAction(lDrivePlayerAction);
 }
 
 // ============================================================================

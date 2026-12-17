@@ -141,13 +141,14 @@ void AirTimeManager::Update(const BrnPhysics::Vehicle::RaceCarState* lpRaceCarSt
 namespace BrnWorld
 {
     // The four stores RaceCarEntityModule::Release makes on the manager's seat (module +0x180D8):
-    // meState = NONE (3), then the three timers to 0.0f.
+    // meState = NONE (3), then the three timers to 0.0f. ARTIST 0x822BD450..0x822BD464 stores +0xC,
+    // +8, meState (+0), +4: the source order that makes the XDK schedule the stores that way.
     bool AirTimeManager::Release()
     {
+        mfTotalAirTime     = 0.0f;
+        mfPreviousAirTime  = 0.0f;
         meState            = E_AIR_STATE_NONE;
         mfTimeSinceLastAir = 0.0f;
-        mfPreviousAirTime  = 0.0f;
-        mfTotalAirTime     = 0.0f;
         return true;
     }
 

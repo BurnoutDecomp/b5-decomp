@@ -4646,12 +4646,10 @@ void GameStateModule::OnModeEnd(bool lbResetState)
 
     ClearTakedownRaceCarData();
 
-    const GameStateModuleIO::EGameModeType leGameModeType = GetCurrentGameModeType();
-    if (leGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-        leGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+    if (mModeManager.IsShowtimeGameMode())
     {
-        mShowtimePendingTrafficIndexStack.Clear();
         mfTimeSinceLastCrashMode        = 2.0f;
+        mShowtimePendingTrafficIndexStack.Clear();
         muShowtimeRequestedTrafficIndex = 0xFFFFu;
     }
 

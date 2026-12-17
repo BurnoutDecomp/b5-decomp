@@ -435,7 +435,7 @@ public:
     // DECLARATION-ONLY; the body lands with this manager's own TU. Both members it
     // reaches are now DECLARED below, so the body is a mechanical two-liner once that
     // TU exists.
-    ICE::ICETakeData* GetKeyAnimFromGuid(s32 liGuid) const;
+    const ICE::ICETakeData* GetKeyAnimFromGuid(s32 liGuid) const;
 
     const ICE::IResourceManager* GetIceResourceManager() const
     {

@@ -76,61 +76,59 @@ void SatNavComponent::Construct(CgsGui::StateInterface* lpStateInterface,
 
     CgsGui::GuiComponent::Construct("SatNav", lpStateInterface, lpacParentName);
 
-    // The render payload's texture/zoom slots + the rotate/trajectory pair (the X360
-    // zero run @+0x118..+0x127 and the 0/1 byte pair @+0x128/+0x129).
-    mRenderSatNavEvent.miZoomLevel           = 0;
-    mRenderSatNavEvent.mpMapTexture          = 0;
-    mRenderSatNavEvent.mpMaskTexture         = 0;
-    mRenderSatNavEvent.mpRouteSegmentTexture = 0;
-    mRenderSatNavEvent.mbRotateMap           = false;
-    mRenderSatNavEvent.mbUseTrajectory       = true;
+    // GuiEventRenderSatNav::Construct (DWARF BrnSatNav.h:74, header-inline): the textures, the rotate/trajectory pair and
+    // the X360 zoom word, in the order of ARTIST 0x82447338..0x82447350.
+    mRenderSatNavEvent.Construct();
 
-    mNorthIndicatorComponent.Construct("SatNav_mc", lpStateInterface, 0);
-    mStatic.Construct("static_mc", lpStateInterface, 0);
+    mNorthIndicatorComponent.Construct("SatNav_mc", mpStateInterface, 0);
+    mStatic.Construct("static_mc", mpStateInterface, 0);
 
-    // The cache + icon manager, reached through the state interface's access pointers
-    // (the same triple-assert chain the X360 emits).
-    CgsGui::GuiAccessPointers* lpAccessPointers = lpStateInterface->GetAccessPointers();
-    CGS_ASSERT(lpAccessPointers != 0, "mpAccessPointers != NULL");        // CgsGuiStateInterface.h:344 (non-gating)
-    GuiCache* lpGuiCache = static_cast<GuiCache*>(lpAccessPointers->GetGuiCache());
-    CGS_ASSERT(lpGuiCache != 0, "mpGuiCache");                            // CgsGuiShared.h:201 (non-gating)
-    mpGuiCache = lpGuiCache;
+    // The cache + icon manager, reached through the state interface's access pointers; the two checks the console emits
+    // here are the header-inline ones (StateInterface::GetAccessPointers, CgsGuiShared.h:201 GetGuiCache; ARTIST
+    // 0x82447398 and 0x824473C8).
+    mpGuiCache = static_cast<GuiCache*>(lpStateInterface->GetAccessPointers()->GetGuiCache());
     CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 84);                    // :84 (non-gating)
 
     mpIconManager = mpGuiCache->GetMapIconManager();                      // cache +0x4060
     CGS_ASSERT_AT(mpIconManager != 0, "NULL != mpIconManager", CGS_ARTIST_FILE, 88);              // :88 (non-gating)
 
+    ClearIconInfo();   // header-inline (BrnSatNav.h:303): the player-info unbind and the guarded icon-manager clear, ARTIST 0x82447448..0x82447454
     mpPlayerInfo = 0;
-    if (mpIconManager != 0)
-        mpIconManager->miNumUsedIcons = 0;   // X360 stw 0, iconmgr+0x990 (friend grant below)
     mIconManagerId = MapIconManager::E_OWNERID_INVALID;
 
     // The 16 icon-name hashes: "<parent>_SatNavIcon<i>" (or bare "SatNavIcon<i>"
     // with no parent), through the shared name hasher.
-    char lacIconName[32];
-    for (s32 liIcon = 0; liIcon < KI_SATNAV_NUMBEROFICONS; ++liIcon)
-    {
-        if (lpacParentName != 0)
-            CgsCore::SPrintf(lacIconName, 31, "%s_%s%d", lpacParentName, "SatNavIcon", liIcon);
-        else
-            CgsCore::SPrintf(lacIconName, 31, "%s%d", "SatNavIcon", liIcon);
-        sauHashedSatNavIconNames[liIcon] =
-            CgsContainers::CgsHash::CalculateHash(lacIconName,
-                                                  static_cast<u32>(std::strlen(lacIconName)));
-    }
+    s32 liIndex;          // DWARF BrnSatNav.cpp:89
+    char lacText[32];     // DWARF BrnSatNav.cpp:90
     if (lpacParentName != 0)
-        CgsCore::SPrintf(macSatNavIconParentNameBase, KI_MAX_PARENT_NAME_LENGTH - 1,
-                         "%s_", lpacParentName);
+    {
+        for (liIndex = 0; liIndex < KI_SATNAV_NUMBEROFICONS; ++liIndex)
+        {
+            CgsCore::SPrintf(lacText, 31, "%s_%s%d", lpacParentName, "SatNavIcon", liIndex);
+            sauHashedSatNavIconNames[liIndex] =
+                CgsContainers::CgsHash::CalculateHash(lacText, static_cast<u32>(std::strlen(lacText)));
+        }
+        CgsCore::SPrintf(macSatNavIconParentNameBase, KI_MAX_PARENT_NAME_LENGTH - 1, "%s_", lpacParentName);
+    }
     else
+    {
+        for (liIndex = 0; liIndex < KI_SATNAV_NUMBEROFICONS; ++liIndex)
+        {
+            CgsCore::SPrintf(lacText, 31, "%s%d", "SatNavIcon", liIndex);
+            sauHashedSatNavIconNames[liIndex] =
+                CgsContainers::CgsHash::CalculateHash(lacText, static_cast<u32>(std::strlen(lacText)));
+        }
         std::memset(macSatNavIconParentNameBase, 0, KI_MAX_PARENT_NAME_LENGTH);
+    }
 
     mbRotateMap          = false;   // X360 stb 0 @+0x260
     mbUseTrajectory      = true;    // X360 stb 1 @+0x261
     mbUseNorthIndicator  = false;   // X360 stb 0 @+0x134
     meMode               = leMode;
-    meRoamingState       = (leMode == E_SAT_NAV_MODE_FREE_ROAMING)
-                               ? E_ROAMING_STATE_PENDING_DATA
-                               : E_ROAMING_STATE_INVALID;
+    if (leMode == E_SAT_NAV_MODE_FREE_ROAMING)
+        meRoamingState = E_ROAMING_STATE_PENDING_DATA;
+    else
+        meRoamingState = E_ROAMING_STATE_INVALID;
     mfRoamTime           = -1.0f;
     mfRoamTimeElapsed    = 0.0f;
 }

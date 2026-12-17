@@ -23,7 +23,7 @@ namespace CgsSceneManager
         static const u64 KU_OWNER_MASK = 0x0000000000FF0000ull; // bits [16..23]
 
         VolumeId() {}                              // CgsVolumeId.h:63 (trivial)
-        explicit VolumeId(u64 lu64Id) : mId(lu64Id) {} // CgsVolumeId.h:64
+        VolumeId(u64 lu64Id) { mId = lu64Id; }     // CgsVolumeId.h:64 (LegacySrc: not explicit)
 
         // CgsVolumeId.h:54 `void Set(uint8_t, uint16_t)`, body at h:79 in the PS3 line table (inlined into
         // PhysicalBodyPart::AddToScene, 0x75DFE0..0x75E01C): the owner moves to bits 16..23, the index fills

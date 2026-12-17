@@ -382,7 +382,7 @@ void GameStateImageManagerBase::HandleImageFilesLoadedEvent(const ImageFilesLoad
             CGS_ASSERT_AT(lDestTexture.GetTextureSize() == lrFileInfo.miSize,
                        "maImageGalleryMugshots[liSlotIndex].GetTextureSize() == lpImageFileInfo->miSize", CGS_ARTIST_FILE, 608);
 
-            std::memcpy(lDestTexture.GetTexture(), lrFileInfo.mpBuffer, static_cast<size_t>(lrFileInfo.miSize));
+            CgsCore::MemCpy(lDestTexture.GetTexture(), lrFileInfo.mpBuffer, static_cast<size_t>(lrFileInfo.miSize));
 
             mImagesToRenderBitArray.SetBit(static_cast<u32>(liDestSlot));
         }

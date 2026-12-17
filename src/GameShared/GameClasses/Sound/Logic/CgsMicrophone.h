@@ -109,9 +109,10 @@ public:
         // every row of the current matrix is finite (per-row rw::math::vpu::IsValid: each
         // row's x/y/z lanes self-compare equal -- the vcmpeqfp NaN test), asserting
         // rw::math::IsValid( mMicrophoneMatrix ) (DWARF cites CgsMicrophone.h:155), then
-        // returns the current matrix by const reference. The X360 body returns `this`
-        // unchanged (the current matrix half lives at this+0x00, so &GetCurrent() == this).
-        const rw::math::vpu::Matrix44Affine& GetMicrophoneMatrix() const;
+        // returns the two-frame DataPoint by const reference (DWARF CgsMicrophone.h:153
+        // `const DataPoint<Matrix44Affine>& GetMicrophoneMatrix() const`). The X360 body returns
+        // `this` unchanged (mMicrophoneMatrix is the first member).
+        const CgsSound::Utils::DataPoint<rw::math::vpu::Matrix44Affine>& GetMicrophoneMatrix() const;
 
         // Inlined native accessors used by GetPanningAngle (CgsMicrophone.h:94/108).
         rw::math::vpu::Vector3 GetCurPosition() const { return mMicrophoneMatrix.GetCurrent().wAxis; }

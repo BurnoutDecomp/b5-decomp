@@ -315,13 +315,13 @@ void KeyAnimShakeController::Update(f32 lfTimeStep, Camera::Camera* lpCamera)
         if (static_cast<u32>(mu8ActiveShake) != luShakeType)
         {
             const Attrib::Gen::iceanim lShakeAnim(lShotRef, 0);                 // .cpp:98
-            ICE::ICETakeData* const    lpShakeTake =                            // .cpp:99
+            const ICE::ICETakeData* const lpShakeTake =                         // .cpp:99 (DWARF :47 const)
                 mpDirectorResourceManager->GetKeyAnimFromGuid(lShakeAnim.GetAnimGuid());
 
             // The console passes the resolved take straight through with lbEdit == 0; a null
             // resolve is passed through too (SetDataPointers' own unbind path), exactly as
             // `mr r4, r3` at 0x8223D5C4 does with no test.
-            mShakeTake.SetDataPointers(lpShakeTake, false);
+            mShakeTake.SetDataPointers(const_cast<ICE::ICETakeData*>(lpShakeTake), false);   // ICEData.hpp:216 takes non-const
 
         }
 

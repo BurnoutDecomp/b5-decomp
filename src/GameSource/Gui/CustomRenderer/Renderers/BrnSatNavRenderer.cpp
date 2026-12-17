@@ -920,10 +920,12 @@ void SatNavRenderer::RenderSatNavIcon(f32 lfEventStartX, f32 lfThisIconHalfWidth
     // one chained assignment: the PS3 line table gives one statement for the colour (:1361, a single reference to
     // mMapQuadColour) and ARTIST swizzles the colour ONCE and stores the word into the four vertices (0x8245A4B8..
     // 0x8245A4C8, vertex 0 first), where four separate statements make the XDK expand the swizzle four times (75.6).
-    // REMAINING DIFFERENCE (89.0, 580 B against 588 B): ARTIST builds that one word from the colour's top byte
-    // loaded separately (lbz 8(r31), or-ed in last) and masks the word's alpha byte before it, the SetAlpha-shaped
-    // sequence of 0x8245A47C..0x8245A4B4, where our RGBA8 constructor extracts the four channels from one word load.
-    lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour = mMapQuadColour;
+    // The word ARTIST stores is the RGBA8(const RGBA &) swizzle with the alpha byte then re-applied from the colour's
+    // top byte (SetAlpha shape: lbz 8(r31) at 0x8245A450, the low byte cleared by rlwinm ...,0,0,23 at 0x8245A4AC and
+    // or-ed back at 0x8245A4B4). The re-applied value is the colour's own alpha, so the stored word is unchanged.
+    lVertexList[0].mv4Colour = mMapQuadColour;
+    lVertexList[0].mv4Colour.SetAlpha(mMapQuadColour.GetAlpha());
+    lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour;
 
     lVertexList[0].mv2Pos.x = lfEventStartX - lfThisIconHalfWidth;
     lVertexList[0].mv2Pos.y = lfEventStartY - lfThisIconHalfHeight;

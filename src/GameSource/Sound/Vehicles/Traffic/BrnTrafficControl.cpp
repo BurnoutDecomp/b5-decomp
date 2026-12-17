@@ -131,7 +131,7 @@ void TrafficControl::UpdateParams( f32 /*lfTimeStep*/ )
         return;
 
     const f32 lfDistance = rw::math::vpu::Magnitude(
-        mpTrafficEntity->mLocalTransform.Pos() - lpMicrophone->GetMicrophoneMatrix().Pos() );
+        mpTrafficEntity->mLocalTransform.Pos() - lpMicrophone->GetMicrophoneMatrix().GetCurrent().Pos() );
     s32 liSpewPassCulls = KI_SPEW_TRAFFIC_PASS_CULLS;
     if ( KI_SPEW_TRAFFIC_PASS_CULLS )
     {

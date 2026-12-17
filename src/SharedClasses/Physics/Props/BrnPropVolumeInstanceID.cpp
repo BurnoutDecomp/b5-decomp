@@ -58,7 +58,7 @@ namespace BrnWorld
 
     // ARTIST 0x822B7F78-0x822B7FCC inlines both the returned ID's constructor
     // and its GetEntityIndex assertion before extracting the index at 0x822B7FD0.
-    u32 PropVolumeInstanceID::GetEntityIndex() const
+    u16 PropVolumeInstanceID::GetEntityIndex() const
     {
         AssertIsProp();
         return PropEntityID(mVolumeInstanceId.GetEntityId()).GetEntityIndex();
