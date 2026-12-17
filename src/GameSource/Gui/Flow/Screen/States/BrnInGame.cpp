@@ -35,8 +35,8 @@ namespace BrnGui
 {
     // DWARF BrnInGame.cpp:85/86 -- namespace-scope float globals (they live in .data on
     // the console builds). Values read from the X360 image: both 3.5 seconds.
-    f32 KF_TIME_UNTIL_TROPHY_CAR_UNLOCK_SEQUENCE = 3.5f;   // @ 0x82F272D8
-    f32 KF_TIME_UNTIL_COMPLETION_SEQUENCE        = 3.5f;   // @ 0x82F272DC
+    static f32 KF_TIME_UNTIL_TROPHY_CAR_UNLOCK_SEQUENCE = 3.5f;   // @ 0x82F272D8
+    static f32 KF_TIME_UNTIL_COMPLETION_SEQUENCE        = 3.5f;   // @ 0x82F272DC
 
     namespace
     {

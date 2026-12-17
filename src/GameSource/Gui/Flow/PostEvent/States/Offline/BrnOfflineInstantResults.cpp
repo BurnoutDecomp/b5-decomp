@@ -923,7 +923,7 @@ namespace BrnGui
     //
     // Original per-mode result text and animation selection. Race (0), Marked Man (8)
     // and Burning Route (5) now use the producer-pinned win/crashed-out/timed-out bytes.
-    // Road Rage (3) displays takedowns against its target. Pursuit (4) and mode 6 remain.
+    // Road Rage (3) displays takedowns against its target. Pursuit (4) and mode 6 are recovered.
     // -----------------------------------------------------------------------------------
     void InstantResultsState::SetupComponents()
     {
@@ -941,69 +941,119 @@ namespace BrnGui
 
         CGS_ASSERT_STREAM_AT(mResults.meFinishedGameModeType >= 0, "Invalid finish position", CGS_ARTIST_FILE, 1312);  // cpp:1312
 
-        const s32 liGameMode            = mResults.meFinishedGameModeType;
-        const s32 liFinishPositionIndex = mResults.miPlayerFinishPosition - 1;
+        // DWARF cpp:1315 / :1318: one signed-byte index and ONE 1024-byte text buffer shared by every arm
+        // (ARTIST's frame holds a single buffer at sp+0xA0..0x49F, its last byte cleared after each SPrintf).
+        s8 liFinishPositionIndex = mResults.miPlayerFinishPosition - 1;
+        char lacResultText[1024];
 
         // The X360 seeds PLAIN_LOSS before the switch; every arm below only overrides it.
         meWinState = E_RESULTS_PLAIN_LOSS;
 
-        switch (liGameMode)
+        // The arms follow ARTIST's layout (jump table 0x824B410C, arms ascending): 0, 4, 1, 6, 7/9, 3, 8, 5, default.
+        switch (mResults.meFinishedGameModeType)
         {
         case 0: // Race, ARTIST 0x824B4134..0x824B41E0.
-            CGS_ASSERT(liFinishPositionIndex >= 0, "liFinishPositionIndex >= 0");
+            CGS_ASSERT_AT(liFinishPositionIndex >= 0, "liFinishPositionIndex >= 0", CGS_ARTIST_FILE, 1324);   // cpp:1324
             CGS_ASSERT_AT(liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS,
                        "liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS", CGS_ARTIST_FILE, 1325);
-            mFinishedText.SetLocalisedText(KAC_FINISH_POS_STRINGIDS[liFinishPositionIndex],
-                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-            meWinState = (mResults.mbPlayerWon && !mResults.mbTimedOut)
-                ? E_RESULTS_DETAILED_WIN : E_RESULTS_DETAILED_LOSS;
+            // ARTIST tests the win byte (+0xB1) and the timeout byte (+0xB3) BEFORE the call and carries the
+            // call in both arms (0x824B4180..0x824B41E0).
+            if (mResults.mbPlayerWon && !mResults.mbTimedOut)
+            {
+                mFinishedText.SetLocalisedText(KAC_FINISH_POS_STRINGIDS[liFinishPositionIndex],
+                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                meWinState = E_RESULTS_DETAILED_WIN;
+            }
+            else
+            {
+                mFinishedText.SetLocalisedText(KAC_FINISH_POS_STRINGIDS[liFinishPositionIndex],
+                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                meWinState = E_RESULTS_DETAILED_LOSS;
+            }
+            break;
+
+        case 4: // Pursuit, ARTIST 0x824B41E4..0x824B4220: `lbz 0x232B` (mbTimedOut), no asserts.
+            if (!mResults.mbTimedOut)
+            {
+                mFinishedText.SetLocalisedText("POSTRACE_FINISH_PURSUIT_WIN",
+                                               CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                meWinState = E_RESULTS_PLAIN_WIN;
+            }
+            else
+            {
+                mFinishedText.SetLocalisedText("POSTRACE_FINISH_PURSUIT_LOSE",
+                                               CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                meWinState = E_RESULTS_PLAIN_LOSS;
+            }
             break;
 
         case 1:
             CGS_ASSERT_AT(liFinishPositionIndex >= 0, "liFinishPositionIndex >= 0", CGS_ARTIST_FILE, 1359);          // cpp:1359
             CGS_ASSERT_AT(liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS,
                        "liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS", CGS_ARTIST_FILE, 1360);               // cpp:1360
-            if (mResults.miPlayerFinishPosition != 0)
+            if (mResults.miPlayerFinishPosition == 0)
+            {
+                mFinishedText.SetLocalisedText("POSTRACE_EVENT_WON",
+                                               CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                meWinState = E_RESULTS_PLAIN_WIN;
+            }
+            else
             {
                 mFinishedText.SetLocalisedText("POSTRACE_EVENT_LOST",
                                                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
                 meWinState = E_RESULTS_PLAIN_LOSS;
             }
-            else
+            break;
+
+        case 6: // ARTIST 0x824B42B0..0x824B4348: asserts 1378 / 1379, then the elimination byte (+0xB4, `lbz 0x232C`)
+                // or a non-first finish picks LOST.
+            CGS_ASSERT_AT(liFinishPositionIndex >= 0, "liFinishPositionIndex >= 0", CGS_ARTIST_FILE, 1378);          // cpp:1378
+            CGS_ASSERT_AT(liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS,
+                       "liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS", CGS_ARTIST_FILE, 1379);               // cpp:1379
+            if (!mResults.mbEliminated && liFinishPositionIndex == 0)
             {
                 mFinishedText.SetLocalisedText("POSTRACE_EVENT_WON",
                                                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
                 meWinState = E_RESULTS_PLAIN_WIN;
+            }
+            else
+            {
+                mFinishedText.SetLocalisedText("POSTRACE_EVENT_LOST",
+                                               CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                meWinState = E_RESULTS_PLAIN_LOSS;
             }
             break;
 
         case 7:
         case 9:
         {
-            CGS_ASSERT(liFinishPositionIndex >= 0, "liFinishPositionIndex >= 0");          // cpp:1398
-            CGS_ASSERT(liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS,
-                       "liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS");               // cpp:1399
+            CGS_ASSERT_AT(liFinishPositionIndex >= 0, "liFinishPositionIndex >= 0", CGS_ARTIST_FILE, 1398);          // cpp:1398
+            CGS_ASSERT_AT(liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS,
+                       "liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS", CGS_ARTIST_FILE, 1399);               // cpp:1399
 
-            const CgsLanguage::LanguageManager::ParameterFormatType laeFormats[1] =
-                { CgsLanguage::LanguageManager::E_FORMAT_INTEGER };
+            char* lpcParameterText[1];                                              // DWARF cpp:1407
+            CgsLanguage::LanguageManager::ParameterFormatType leParamType;         // DWARF cpp:1409
 
-            char lacPlayerScore[1024];
-            CgsCore::SPrintf(lacPlayerScore, sizeof(lacPlayerScore), "%d", mResults.miModeScore);
-            const char* lapacPlayerParams[1] = { lacPlayerScore };
+            CgsCore::SPrintf(lacResultText, 1024, "%d", mResults.miModeScore);
+            lacResultText[1023] = 0;
+            lpcParameterText[0] = lacResultText;
+            leParamType = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
             mFinishedText.SetLocalisedText("POSTRACE_FINISH_YOUR_SCORE_POINTS",
                                            CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                           1, lapacPlayerParams, laeFormats);
+                                           1, lpcParameterText, &leParamType);
 
-            char lacTargetScore[1024];
-            CgsCore::SPrintf(lacTargetScore, sizeof(lacTargetScore), "%d",
-                             mpGuiCache->GetTargetScoreInEvent());
-            const char* lapacTargetParams[1] = { lacTargetScore };
+            CgsCore::SPrintf(lacResultText, 1024, "%d", mpGuiCache->GetTargetScoreInEvent());
+            lacResultText[1023] = 0;
+            lpcParameterText[0] = lacResultText;
+            leParamType = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
             mTargetResultText.SetLocalisedText("POSTRACE_FINISH_TARGET_SCORE_POINTS",
                                                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                               1, lapacTargetParams, laeFormats);
+                                               1, lpcParameterText, &leParamType);
 
-            meWinState = (liFinishPositionIndex != 0) ? E_RESULTS_LOSS_WITH_TARGETS
-                                                      : E_RESULTS_WIN_WITH_TARGETS;
+            if (liFinishPositionIndex == 0)
+                meWinState = E_RESULTS_WIN_WITH_TARGETS;
+            else
+                meWinState = E_RESULTS_LOSS_WITH_TARGETS;
             break;
         }
 
@@ -1012,46 +1062,30 @@ namespace BrnGui
             CGS_ASSERT_AT(liFinishPositionIndex >= 0, "liFinishPositionIndex >= 0", CGS_ARTIST_FILE, 1457);
             CGS_ASSERT_AT(liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS,
                        "liFinishPositionIndex < KI_NUM_FINISH_POS_STRINGS", CGS_ARTIST_FILE, 1458);
-            char lacTakedowns[1024];
-            CgsCore::SPrintf(lacTakedowns, 1023, "%d", mpGuiCache->GetCurrentTakedownsInEvent());
-            lacTakedowns[1023] = 0;
-            const char* lapacParams[] = { lacTakedowns };
-            const CgsLanguage::LanguageManager::ParameterFormatType laeFormats[] =
-                { CgsLanguage::LanguageManager::E_FORMAT_INTEGER };
+
+            char* lpcParameterText[1];                                              // DWARF cpp:1466
+            CgsLanguage::LanguageManager::ParameterFormatType leParamType;         // DWARF cpp:1468
+
+            CgsCore::SPrintf(lacResultText, 1023, "%d", mpGuiCache->GetCurrentTakedownsInEvent());
+            lacResultText[1023] = 0;
+            lpcParameterText[0] = lacResultText;
+            leParamType = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
             mFinishedText.SetLocalisedText("POSTRACE_FINISH_YOUR_SCORE_TDS",
-                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lapacParams, laeFormats);
-            CgsCore::SPrintf(lacTakedowns, 1023, "%d", mpGuiCache->GetTargetTakedownsInEvent());
-            lacTakedowns[1023] = 0;
+                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lpcParameterText, &leParamType);
+
+            CgsCore::SPrintf(lacResultText, 1023, "%d", mpGuiCache->GetTargetTakedownsInEvent());
+            lacResultText[1023] = 0;
+            lpcParameterText[0] = lacResultText;
+            leParamType = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
             mTargetResultText.SetLocalisedText("POSTRACE_FINISH_TARGET_SCORE_TDS",
-                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lapacParams, laeFormats);
-            meWinState = liFinishPositionIndex != 0 ? E_RESULTS_LOSS_WITH_TARGETS : E_RESULTS_WIN_WITH_TARGETS;
+                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lpcParameterText, &leParamType);
+
+            if (liFinishPositionIndex == 0)
+                meWinState = E_RESULTS_WIN_WITH_TARGETS;
+            else
+                meWinState = E_RESULTS_LOSS_WITH_TARGETS;
             break;
         }
-
-        case 5: // Burning Route, ARTIST 0x824B4634..0x824B4724.
-            if (mResults.mbTimedOut)
-            {
-                mFinishedText.SetLocalisedText("POSTRACE_OUTOFTIME",
-                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-            }
-            else
-            {
-                char lacTime[1024];
-                CgsCore::SPrintf(lacTime, 1023, "%4.2f", static_cast<double>(mResults.mfTime));
-                lacTime[1023] = 0;
-                const char* lapacParams[] = { lacTime };
-                const CgsLanguage::LanguageManager::ParameterFormatType laeFormats[] =
-                    { CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS };
-                mFinishedText.SetLocalisedText("POSTRACE_FINISH_YOUR_TIME",
-                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lapacParams, laeFormats);
-                CgsCore::SPrintf(lacTime, 1023, "%d", static_cast<s32>(mpGuiCache->GetTargetTimeInEvent()));
-                lacTime[1023] = 0;
-                mTargetResultText.SetLocalisedText("POSTRACE_FINISH_TARGET_TIME",
-                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lapacParams, laeFormats);
-            }
-            meWinState = (mResults.mbTimedOut || mResults.mbCrashedOut)
-                ? E_RESULTS_DETAILED_LOSS : E_RESULTS_DETAILED_WIN;
-            break;
 
         case 8: // Marked Man, ARTIST 0x824B4550..0x824B4628.
             if (mResults.mbCrashedOut)
@@ -1062,35 +1096,67 @@ namespace BrnGui
             }
             else
             {
-                CGS_ASSERT_AT(mpGuiCache->GetEventDestinationLandmarkIndex() != BrnGameState::LandmarkIndex(-1),
+                CGS_ASSERT_AT(BrnGameState::K_INVALID_LANDMARK != mpGuiCache->GetEventDestinationLandmarkIndex(),
                     "BrnGameState::K_INVALID_LANDMARK != mpGuiCache->GetEventDestinationLandmarkIndex()", CGS_ARTIST_FILE, 1521);
-                GuiEventUpdateSatNav::SatNavIconInfo lLandmark;
-                mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetEventDestinationLandmarkIndex(), &lLandmark);
-                char lacDestination[1024];
-                CgsCore::SPrintf(lacDestination, 1023, "LM_%llu", lLandmark.GetCgsId());
-                lacDestination[1023] = 0;
-                const char* lapacParams[] = { lacDestination };
-                const CgsLanguage::LanguageManager::ParameterFormatType laeFormats[] =
-                    { CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP };
+                GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;                 // DWARF cpp:1524
+                mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetEventDestinationLandmarkIndex(), &lLandmarkInfo);
+
+                char* lpcParameterText[1];                                          // DWARF cpp:1532
+                CgsLanguage::LanguageManager::ParameterFormatType leParamType;     // DWARF cpp:1534
+
+                CgsCore::SPrintf(lacResultText, 1023, "LM_%llu", lLandmarkInfo.GetCgsId());
+                lacResultText[1023] = 0;
+                lpcParameterText[0] = lacResultText;
+                leParamType = CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP;
                 mFinishedText.SetLocalisedText("POSTRACE_FINISH_REACHED_DESTINATION",
-                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lapacParams, laeFormats);
+                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lpcParameterText, &leParamType);
                 meWinState = E_RESULTS_DETAILED_WIN;
             }
             break;
 
+        case 5: // Burning Route, ARTIST 0x824B4634..0x824B4724.
+            if (mResults.mbTimedOut)
+            {
+                mFinishedText.SetLocalisedText("POSTRACE_OUTOFTIME",
+                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+            }
+            else
+            {
+                char* lpcParameterText[1];                                          // DWARF cpp:1560
+                CgsLanguage::LanguageManager::ParameterFormatType leParamType;     // DWARF cpp:1562
+
+                CgsCore::SPrintf(lacResultText, 1023, "%4.2f", static_cast<double>(mResults.mfTime));
+                lacResultText[1023] = 0;
+                lpcParameterText[0] = lacResultText;
+                leParamType = CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS;
+                mFinishedText.SetLocalisedText("POSTRACE_FINISH_YOUR_TIME",
+                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lpcParameterText, &leParamType);
+
+                CgsCore::SPrintf(lacResultText, 1023, "%d", static_cast<s32>(mpGuiCache->GetTargetTimeInEvent()));
+                lacResultText[1023] = 0;
+                lpcParameterText[0] = lacResultText;
+                leParamType = CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS;
+                mTargetResultText.SetLocalisedText("POSTRACE_FINISH_TARGET_TIME",
+                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lpcParameterText, &leParamType);
+            }
+            if (mResults.mbTimedOut || mResults.mbCrashedOut)
+                meWinState = E_RESULTS_DETAILED_LOSS;
+            else
+                meWinState = E_RESULTS_DETAILED_WIN;
+            break;
+
         default:
-            // ⛔ Arms 4 / 6 are NOT reconstructed -- see the banner. The X360's
-            // own default arm also lands here and prints exactly this line.
+            // The X360's default arm prints exactly this line (arms 2 and every unknown mode land here).
             if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
             {
-                *CgsDev::Log::gpDebugPrint << "Unhandled game mode! (" << liGameMode << ")\n\n";
+                *CgsDev::Log::gpDebugPrint << "Unhandled game mode! (" << mResults.meFinishedGameModeType << ")\n\n";
             }
             break;
         }
 
         // ---- the reveal ------------------------------------------------------------------
         mResultsIcon.SetState(static_cast<u32>(meWinState));
-        if (meWinState <= E_RESULTS_PLAIN_WIN)          // 0/1/2 == the three WIN animations
+        if (IsWinSequence() == true)                            // 0/1/2 == the three WIN animations (ARTIST 0x824B4778..0x824B47A0)
         {
             mLargeEventIcon.SetState("transIn");
         }

@@ -59,18 +59,18 @@
 namespace BrnGui
 {
     // The tuning globals (DWARF BrnShowtimeInstantResults.cpp:37..43, namespace BrnGui; the dump
-    // marks every const `extern const` and these carry none). ARTIST keeps all six in writable
-    // .data 0x82F26BA0..0x82F26BB4. The two ints are plain globals: ARTIST loads them
+    // marks every const `extern const` and these six carry neither `const` nor `extern`, i.e.
+    // internal linkage, hence `static`). ARTIST keeps all six in writable .data
+    // 0x82F26BA0..0x82F26BB4. The two ints are plain globals: ARTIST loads them
     // (HandleIncomingEvents 0x824D5CF8 `lwz`, UpdateScoreTotalling 0x824C62C4 `lwz` + `divw`).
-    // The floats stay const: TickSubstateAndEndIfDone 0x824B4C40 is exact only when the
-    // KF_CRASH_EXTENSION load is free to move (the non-const form reorders its decrement), so
-    // their X360 form (non-const as on PS3, or a const from an expression) is left open.
-    int32_t   KI_NUM_CRASH_EXTENSIONS_ALLOWED   = 3;      // 0x82F26BA0
-    const f32 KF_CRASH_EXTENSION                = 2.0f;   // 0x82F26BA4
-    f32       KF_TIME_FOR_DISTANCE_DOLLARS      = 8.0f;   // 0x82F26BA8
-    f32       KF_TIME_FOR_DISTANCE_BANKING      = 6.0f;   // 0x82F26BAC
-    f32       KF_TIME_FOR_MULTIPLIER_BANKING    = 3.0f;   // 0x82F26BB0
-    int32_t   KI_SCORE_MULTIPLIER_BANKING_SPEED = 120;    // 0x82F26BB4
+    // Internal linkage is what lets the compiler address the three floats off the last int in
+    // UpdateScoreTotalling (ARTIST 0x824C610C..0x824C6198 `addi r11,r11,0x6bb4 ; lfs -0xc/-8/-4(r11)`).
+    static int32_t   KI_NUM_CRASH_EXTENSIONS_ALLOWED   = 3;      // 0x82F26BA0
+    static f32       KF_CRASH_EXTENSION                = 2.0f;   // 0x82F26BA4
+    static f32       KF_TIME_FOR_DISTANCE_DOLLARS      = 8.0f;   // 0x82F26BA8
+    static f32       KF_TIME_FOR_DISTANCE_BANKING      = 6.0f;   // 0x82F26BAC
+    static f32       KF_TIME_FOR_MULTIPLIER_BANKING    = 3.0f;   // 0x82F26BB0
+    static int32_t   KI_SCORE_MULTIPLIER_BANKING_SPEED = 120;    // 0x82F26BB4
 
     namespace
     {
