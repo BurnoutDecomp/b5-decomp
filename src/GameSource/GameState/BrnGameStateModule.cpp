@@ -2163,34 +2163,7 @@ void GameStateModule::ProcessContacts(
 {
     // 0x8236BC80..0x8236BC8C -- the inlined ContactSpyInterface::IsValid() (mpData != NULL).
     // NOT IsEmpty(): see the accessor's banner in BrnContactSpyInterface.h.
-    CGS_ASSERT(lpContactSpyInterface != 0, "lpContactSpyInterface != NULL");   // [PC GUARD]
-
-    // [DIAG] NOT IN THE X360 BINARY -- the ENTRY witness. It sits BEFORE every gate on purpose,
-    // for two reasons:
-    //   (a) a run that produces no [showtime-crash] line must still say WHICH precondition
-    //       failed -- "the spy is unbound", "the mode is not showtime", "the mode is not
-    //       IN_PROGRESS" and "there were no contacts" are four completely different defects;
-    //   (b) ⚠️⚠️ the CONTACT COUNTERS MUST ACCUMULATE OVER EVERY FRAME, NOT SAMPLE ONE.
-    //       A contact queue is a PER-FRAME queue -- the physics clears it at the top of each
-    //       PhysicsModule::Update -- so it is non-empty only on the frames where a contact
-    //       actually happened. A 1-in-60 sample of GetLength() reads 0 on ~99% of frames even
-    //       while contacts stream through, and the first version of this probe did exactly that
-    //       and printed "traffic=0" six times running. [[diagnostics-that-lie]]: sample period
-    //       vs event lifetime. And they must accumulate OUTSIDE the mode gates, because on this
-    //       build the showtime mode reaches E_GMS_IN_PROGRESS for only ~5 s of a 190 s run
-    //       (measured: 152 samples in E_GMS_RESULTS, 5 in IN_PROGRESS) -- so counting only past
-    //       the gates would measure the gate, not the physics.
-    {
-        static s32        siEntryFrame    = 0;
-        static s32        siMaxProps      = 0;
-        static s32        siMaxTraffic    = 0;
-        static s32        siPropFrames    = 0;
-        static s32        siTrafficFrames = 0;
-        static s32        siTotalTraffic  = 0;
-
-    }
-
-    if (lpContactSpyInterface == 0 || !lpContactSpyInterface->IsValid())
+    if (!lpContactSpyInterface->IsValid())
     {
         return;
     }
@@ -2220,22 +2193,6 @@ void GameStateModule::ProcessContacts(
         lpContactSpyInterface->GetPropContacts();
     const BrnPhysics::ContactSpy::ContactSpyData::TrafficContactQueue* const lpTrafficContacts =
         lpContactSpyInterface->GetTrafficContacts();
-
-    // [DIAG] NOT IN THE X360 BINARY. The gate witness: which of this function's four
-    // preconditions is the one that stops it, and how much traffic the spy is actually
-    // carrying. Every gate above returns silently, so without this a run that produces no
-    // [showtime-crash] line cannot distinguish "the spy is unbound" from "the mode is not
-    // IN_PROGRESS" from "there were no traffic contacts" -- three completely different defects.
-    // Once per second at 60 Hz, only past the gates, only under BRN_SHOWTIME_WATCH.
-    // [[diagnostics-that-lie]] -- a probe that only fires on success proves nothing on failure.
-    //
-    // ⓘ THE ACCUMULATING HALF LIVES IN THE ENTRY PROBE, NOT HERE -- see its banner for why
-    // (per-frame queues cannot be sampled, and the mode gates above are open for only ~5 s of a
-    // 190 s run). This one only reports how many frames actually reached the console's own
-    // scoring gates, which is the other half of the answer.
-    {
-        static s32        siFrame = 0;
-    }
 
     // 0x8236BD10..0x8236BD30 -- the two scorers. r24 = ScoringSystem+0x20 (the crash scorer);
     // r26 = ScoringSystem + 0x2620 when IsOnlineGameMode(), else ScoringSystem + 0x350 -- i.e.
@@ -2338,15 +2295,6 @@ void GameStateModule::ProcessContacts(
                                                  &luVictimTrafficIndex))
         {
             mShowtimePendingTrafficIndexStack.Push(luVictimTrafficIndex);
-
-            // [DIAG] NOT IN THE X360 BINARY. The bounded witness for this leg: one line per
-            // detected victim (the push). Its consumer, UpdateShowtimeMode, prints the matching
-            // `[showtime-score] pop` / `answer` lines under the same BRN_SHOWTIME_WATCH opt-in, so
-            // a run can count pushes against pops and scores. Capped, so a long showtime cannot
-            // flood the log.
-            {
-                static s32        siPushLinesLeft = 160;
-            }
 
             if (mShowtimePendingTrafficIndexStack.IsFull())
             {
@@ -2493,13 +2441,6 @@ void GameStateModule::SendVehicleImpactMessages(
     lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lMessageAction),
                             static_cast<s32>(GameStateModuleIO::E_ACTION_SHOW_HUD_MESSAGE),
                             sizeof(lMessageAction));
-
-    // [DIAG] BRN_BOOST_TICKER_DIAG -- NOT IN THE X360 BINARY. The rung that separates "the
-    // physics never reported an impact" from "it reported one and nothing paid out". Budgeted.
-    // DELETE-WHEN-STABLE.
-    {
-        static s32        siImpactLines = 0;
-    }
 }
 
 // ============================================================================================
@@ -4059,8 +4000,8 @@ void GameStateModule::DetectModeStarts(const GameStateModuleIO::PreWorldInputBuf
 //  2. THE START MECHANISM IS A DISCRIMINANT, NOT A FLAG. `cmpwi r31, 2 / bne` @0x82396D64.
 //  3. THE SPECIAL-EVENT CAR GATE ABORTS THE START. On a mismatch the console posts action 272
 //     (8 bytes, the demanded CgsID) and RETURNS -- it does not start anything. On a boot-drive
-//     in an arbitrary car this WILL fire on Burning Route junctions; the one-shot log below is
-//     what makes that visible instead of looking like a dead chain.
+//     in an arbitrary car this WILL fire on Burning Route junctions (the console posts the action only; the PC-era
+//     one-shot log that used to follow it is not in ARTIST and is gone).
 //  4. THE RANK FORK. Modes {0, 3, 7, 8} (stunt IS 7) take the PER-MODE rank pair; everything
 //     else takes the global one, with a further PlayerHasFinishedLastRank branch. Getting it
 //     wrong changes the target score and the time limit rather than crashing.
@@ -4073,10 +4014,6 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
 {
     CGS_ASSERT_AT(lpInput != 0,  "lpInput != NULL", CGS_ARTIST_FILE, 5365);                                  // :5365
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5366);                                 // :5366
-    if (lpOutput == 0)
-    {
-        return;   // [GUARD]
-    }
     (void)lpInput;   // the console asserts it and never dereferences it in this body.
 
     // @0x82396D64. Trap 2.
@@ -4089,34 +4026,18 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     // TriggerQueryManager::GetTrafficData().
     const BrnTraffic::TrafficData* lpTrafficData = mTriggerQueryManager.GetTrafficData();
     CGS_ASSERT_AT(lpTrafficData != 0, "lpTrafficData", CGS_ARTIST_FILE, 5384);                               // :5384
-    if (lpTrafficData == 0)
-    {
-        return;   // [GUARD]
-    }
 
     const BrnProgression::ProgressionData* lpProgressionData =
         mProgressionManager.GetProgressionData();
     CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData", CGS_ARTIST_FILE, 5387);                       // :5387
-    if (lpProgressionData == 0)
-    {
-        return;   // [GUARD]
-    }
 
     const LightTriggerId lLightTriggerId = mTriggerQueryManager.GetPlayerCurrentTrafficLightId();
     const BrnTraffic::JunctionLogicBox* lpJunctionLogicBox =
         lpTrafficData->GetJunctionLogicBoxForTrafficLight(lLightTriggerId);
     CGS_ASSERT_AT(lpJunctionLogicBox != 0, "lpJunctionLogicBox", CGS_ARTIST_FILE, 5391);                     // :5391
-    if (lpJunctionLogicBox == 0)
-    {
-        return;   // [GUARD]
-    }
 
     BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
     CGS_ASSERT_AT(lpProfile != 0, "lpProfile", CGS_ARTIST_FILE, 5394);                                       // :5394
-    if (lpProfile == 0)
-    {
-        return;   // [GUARD]
-    }
 
     // The console's `v15 = 15; do { *v16 = -1; v16 += 44; } while (v15-- >= 0); v58 = -1;`
     // (@0x82396E30-ish) is Array<CheckpointData,16>'s own default construction, inlined -- the
@@ -4131,15 +4052,10 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
         return;
     }
 
-    const BrnProgression::EventJunction* lpEventJunctionForEvent =
-        FindEventJunctionById(lpProgressionData, luEventJunctionID);
-    const BrnProgression::RaceEventData* lpEventData =
-        (lpEventJunctionForEvent != 0) ? lpEventJunctionForEvent->GetOfflineEvent() : 0;
+    // DWARF lpEventData through the header-inline ProgressionData::FindOfflineEvent (BrnProgressionData.h:427): the
+    // junction scan sits open in ARTIST 0x82396EA8..0x82396EE0 (count +0x1C, base +0x18, 16-byte stride, `lwz 4(r11)`).
+    const BrnProgression::RaceEventData* lpEventData = lpProgressionData->FindOfflineEvent(luEventJunctionID);
     CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 5405);                                   // :5405
-    if (lpEventData == 0)
-    {
-        return;   // [GUARD] -- the console falls into the deref here; see the file banner.
-    }
 
     // Trap 1. The same +180972 override the junction check reads -- see the FLAG on it in
     // CheckIfPlayerIsAtJunctionWithAnEvent above; the sentinel path is taken here for the same
@@ -4161,19 +4077,6 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
                 reinterpret_cast<const CgsModule::Event*>(&lWrongCar),
                 GameStateModuleIO::E_ACTION_WRONG_CAR_FOR_CHALLENGE,
                 static_cast<s32>(sizeof(GameStateModuleIO::WrongCarForChallengeAction)));
-
-            // [DIAG] NOT IN THE X360 BINARY. One-shot, and deliberately NOT behind the
-            // BRN_PROP_DIAG env guard the other rungs use: a wrong-car abort looks exactly like
-            // a broken chain from the outside (the gesture completes, nothing happens), and this
-            // is the one line that tells the two apart. Emitted at most once per process.
-            static bool sbWrongCarLogged = false;
-            if (!sbWrongCarLogged && CgsDev::Log::gpDebugPrint != 0)
-            {
-                sbWrongCarLogged = true;
-                *CgsDev::Log::gpDebugPrint
-                    << "[snap] START ABORTED -- this event needs a specific car (event junction "
-                    << luEventJunctionID << "); posted action 272.\n";
-            }
             return;
         }
 
@@ -4634,8 +4537,6 @@ void GameStateModule::OnModeEnd(bool lbResetState)
     mMugshotManager.OnRoundEnd(lbResetState);
     mPaybackManager.OnRoundEnd(lbResetState);
 
-    // [diag] BRN_MODEMGR_DIAG -- NOT IN THE X360 BINARY: the round-end hand-off.
-
     ClearTakedownRaceCarData();
 
     if (mModeManager.IsShowtimeGameMode())
@@ -4672,11 +4573,6 @@ void GameStateModule::CopyInputDataToPaybackManager(
     mPaybackManager.SetTimerInterface(lpPreWorldInputBuffer->GetTimerStatusInterface());
     mPaybackManager.SetDirtyTrickButtonState(
         lpPreWorldInputBuffer->GetControllerInput()->mbDirtyTrickPressed);
-
-    // (A PC [diag] witness that re-read the timer interface stood here; ARTIST 0x8239AB58 returns
-    // straight after the inlined SetDirtyTrickButtonState.)
-
-
 
 }
 
@@ -5547,205 +5443,135 @@ namespace
 
     // FindEventJunctionById: the same helper as the one defined above CheckIfPlayerIsAtJunctionWithAnEvent.
 
-    // ========================================================================
-    // The per-junction record build. Written once because the shipped code emits it once --
-    // both the offline and the online arm fall into the same tail; inlining it twice would be
-    // a transcription of the branch layout, not of the code. A file-static free helper rather
-    // than a member, because the shipped image publishes no symbol for it.
-    // ========================================================================
-    void AddPreSetRaceEvent(GameStateModuleIO::SpecificGameModeEventInterface& lrEvents,
-                            const BrnProgression::RaceEventData&               lrRaceEvent,
-                            const BrnTrigger::TriggerData&                     lrTriggerData,
-                            s32                                                liEventJunctionID,
-                            LightTriggerId                                     lTriggerId)
-    {
-        // The record's landmark array is 16 wide, and this is the assert that says so.
-        const s32 liNumCheckpoints = lrRaceEvent.GetCheckpointCount();
-        if (liNumCheckpoints > GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("liNumCheckpoints<=KI_MAX_LANDMARKS_IN_MODE",
-                                       CGS_ASSERT_LOCATION(KAC_GAMESTATEMODULE_CPP, 6040));
-            CgsDev::Assert::EndAssert();
-        }
-
-        s32 liCount = liNumCheckpoints;
-        if (liCount > GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE)
-        {
-            liCount = GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE;
-        }
-
-        // The 32-byte landmark scratch: 16 LandmarkIndex, filled front to back.
-        LandmarkIndex laLandmarkIndices[GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE];
-
-        // ZERO CHECKPOINTS IS NOT A REJECTION -- see the banner. The loop is skipped
-        // and the record is still added, with an empty landmark set.
-        for (s32 liCheckpoint = 0; liCheckpoint < liCount; ++liCheckpoint)
-        {
-            // The bound assert GetCheckpointData owns, baked at BrnRaceEventData.h:953. The
-            // shipped code open-codes it at this site and then reads the table directly, so it
-            // is restated here rather than delegated.
-            if (liCheckpoint < 0 || liCheckpoint >= lrRaceEvent.GetCheckpointCount())
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(
-                    "liCheckpointIndex >= 0 && liCheckpointIndex < miCheckpointCount",
-                    CGS_ASSERT_LOCATION(KAC_RACE_EVENT_DATA_H, 953));
-                CgsDev::Assert::EndAssert();
-            }
-
-            const BrnProgression::CheckpointData* const lpCheckpoint =
-                lrRaceEvent.GetCheckpointData(liCheckpoint);
-
-            const BrnTrigger::Landmark* const lpLandmark =
-                (lpCheckpoint != 0)
-                    ? lrTriggerData.FindLandmark(static_cast<CgsID>(lpCheckpoint->GetLandmarkId()))
-                    : 0;
-            CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 6045);   // DWARF :6045
-
-        }
-
-        // The record: the event junction id, the packed light-trigger id, the scratch array
-        // and the landmark count.
-        lrEvents.AddEvent(liEventJunctionID, lTriggerId, laLandmarkIndices, liCount);
-    }
+    // The per-junction record build (AddPreSetRaceEvent, a helper this image never had) is gone: ARTIST open-codes the
+    // landmark gather inside SendSpecificPreSetRacesModesAction (0x8236B990..0x8236BA60).
 }
 
+
 // ============================================================================
-// SendSpecificPreSetRacesModesAction. See the file banner.
+// SendSpecificPreSetRacesModesAction (X360 0x8236B6C0). See the file banner.
 // ============================================================================
 void GameStateModule::SendSpecificPreSetRacesModesAction(
-        s32                              liEventType,
+        s32                              leRequiredGameMode,
         GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    // The three resource fetches, in the shipped order.
+    // The three resource fetches, in the shipped order (ARTIST 0x8236B6EC..0x8236B744).
     const BrnProgression::ProgressionData* const lpProgressionData =
         mProgressionManager.GetProgressionData();
     const BrnTraffic::TrafficData* const lpTrafficData  = mTriggerQueryManager.GetTrafficData();
     const BrnTrigger::TriggerData* const lpTriggerData  = mTriggerQueryManager.GetTriggerData();
 
+    // Non-gating asserts: ARTIST falls through every one (0x8236B758..0x8236B7B8), so the body below has no null guards.
     CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData", CGS_ARTIST_FILE, 5992);   // :5992
     CGS_ASSERT_AT(lpTrafficData     != 0, "lpTrafficData", CGS_ARTIST_FILE, 5993);       // :5993
     CGS_ASSERT_AT(lpTriggerData     != 0, "lpTriggerData", CGS_ARTIST_FILE, 5994);       // :5994
 
-    if (lpOutput == 0 || lpProgressionData == 0 || lpTrafficData == 0 || lpTriggerData == 0)
-    {
-        static bool sbNoResourcesLogged = false;
-        if (!sbNoResourcesLogged && CgsDev::Log::gpDebugPrint != 0)
-        {
-            sbNoResourcesLogged = true;
-            *CgsDev::Log::gpDebugPrint
-                << "[preset-races] SKIPPED: SendSpecificPreSetRacesModesAction is missing a "
-                   "resource (progression/traffic/trigger); the GUI preset-event table stays "
-                   "empty this request.\n";
-        }
-        return;
-    }
-
     // The stack-local interface: the Array's unconstructed sentinel is stamped at entry and
-    // cleared to a live length of zero once the three asserts are past. Both lines below.
-    GameStateModuleIO::SpecificGameModeEventInterface lEvents;
-    lEvents.Construct();
+    // cleared to a live length of zero once the three asserts are past.
+    GameStateModuleIO::SpecificGameModeEventInterface lSpecificGameModeEvents;
+    lSpecificGameModeEvents.Construct();
 
-    const u32 luNumHulls = lpTrafficData->muNumHulls;   // +0x02
-    for (u32 luHull = 0; luHull < luNumHulls; ++luHull)
+    const u32 luHullCount = lpTrafficData->muNumHulls;   // lhz 2(r30) @0x8236B7C4
+    for (u32 luHullIndex = 0; luHullIndex < luHullCount; ++luHullIndex)
     {
-        const BrnTraffic::Hull* const lpHull = lpTrafficData->GetHull(luHull);
-        if (lpHull == 0)
-        {
-            continue;   // [GUARD] GetHull carries the shipped bounds assert
-        }
+        const BrnTraffic::Hull* const lpHull = lpTrafficData->GetHull(luHullIndex);
 
-        const u32 luNumLightTriggers = lpHull->muNumLightTriggers;   // +0x0E
-        for (u32 luTrigger = 0; luTrigger < luNumLightTriggers; ++luTrigger)
+        const u32 luLightTriggerCount = lpHull->muNumLightTriggers;   // lbz 0xE(hull) @0x8236B844
+        for (u32 luLightTriggerIndex = 0; luLightTriggerIndex < luLightTriggerCount; ++luLightTriggerIndex)
         {
-            // DWARF lTriggerId (BrnGameStateModule.cpp:5695): BrnTraffic::LightTriggerId::Set(luHull, luTrigger),
+            // DWARF lTriggerId (BrnGameStateModule.cpp:5695): BrnTraffic::LightTriggerId::Set(luHullIndex, luLightTriggerIndex),
             // inlined. Its :211 / :212 bound asserts (BrnTrafficLightTrigger.h) fire here when the
             // shipped lane graph changes shape; the packed handle is `(hull << 8) | 0x39000000 | index`.
             LightTriggerId lTriggerId;
-            lTriggerId.Set(luHull, luTrigger);
+            lTriggerId.Set(luHullIndex, luLightTriggerIndex);
 
             const BrnTraffic::JunctionLogicBox* const lpJunctionLogicBox =
                 lpTrafficData->GetJunctionLogicBoxForTrafficLight(lTriggerId);
             CGS_ASSERT_AT(lpJunctionLogicBox != 0, "lpJunctionLogicBox", CGS_ARTIST_FILE, 6011);   // DWARF :6011
-            if (lpJunctionLogicBox == 0)
-            {
-                continue;   // [GUARD] -- the shipped code reads +0x38 right after its assert
-            }
 
-            // The +0x38 compare is SIGNED, so the -1 "this junction has no event" sentinel and
-            // any other negative word both drop out.
-            const s32 liEventJunctionID = static_cast<s32>(lpJunctionLogicBox->GetEventJunctionID());
-            if (liEventJunctionID <= -1)
+            // The +0x38 compare is SIGNED (`cmpwi r25, -1 / ble` @0x8236B8D4), so the -1 "this junction has no
+            // event" sentinel and any other negative word both drop out.
+            const s32 liEventID = static_cast<s32>(lpJunctionLogicBox->GetEventJunctionID());
+            if (liEventID <= -1)
             {
                 continue;
             }
 
-            const BrnProgression::EventJunction* const lpEventJunction =
-                FindEventJunctionById(lpProgressionData, static_cast<u32>(liEventJunctionID));
-            if (lpEventJunction == 0)
+            // The offline / online slot choice (`cmpwi r29, 10 / bge` @0x8236B8E0), and the mode -> event-id map on
+            // each side. FindOfflineEvent / FindOnlineEvent are the header-inline junction scans (DWARF call list).
+            const BrnProgression::RaceEventData* lpEventData;
+            s32 leGameMode;
+            if (leRequiredGameMode < KI_FIRST_ONLINE_EVENT_TYPE)
             {
-                continue;   // the shipped scan simply falls out of the loop
-            }
-
-            // The offline / online slot choice, and the mode -> event-id map on each side.
-            s32 liMappedEventType = -1;
-            if (liEventType >= KI_FIRST_ONLINE_EVENT_TYPE)
-            {
-                const BrnProgression::RaceEventData* const lpRaceEvent =
-                    lpEventJunction->GetOnlineEvent();                    // +0x08
-                if (lpRaceEvent == 0)
+                lpEventData = lpProgressionData->FindOfflineEvent(static_cast<u32>(liEventID));
+                if (lpEventData == 0)
                 {
                     continue;
                 }
-                liMappedEventType = mProgressionManager.GetOnlineEventModeTypeFromRaceEventData(
-                    static_cast<u32>(lpRaceEvent->GetOnlineMode()));      // +0xED
-                if (liMappedEventType != liEventType)
-                {
-                    continue;
-                }
-                AddPreSetRaceEvent(lEvents, *lpRaceEvent, *lpTriggerData,
-                                   liEventJunctionID, lTriggerId);
+                // THE OVERRIDE WORD -- see the banner. ARTIST 0x8236B924..0x8236B93C reads the word at
+                // mProgressionManager + 133052 and falls back to the event's own mode byte (+0xEC) when it holds 6, the
+                // retail sentinel; the word has no member in this tree, so the sentinel path is the one written.
+                leGameMode = mProgressionManager.GetEvent(static_cast<s32>(lpEventData->GetMode()));
             }
             else
             {
-                const BrnProgression::RaceEventData* const lpRaceEvent =
-                    lpEventJunction->GetOfflineEvent();                   // +0x04
-                if (lpRaceEvent == 0)
+                lpEventData = lpProgressionData->FindOnlineEvent(static_cast<u32>(liEventID));
+                if (lpEventData == 0)
                 {
                     continue;
                 }
-                // THE OVERRIDE WORD -- see the banner. 6 is the retail sentinel, so the
-                // fallback (the event's own mode byte) is the path taken.
-                const s32 liDataGameType = static_cast<s32>(lpRaceEvent->GetMode());
-                liMappedEventType        = mProgressionManager.GetEvent(liDataGameType);
-                if (liMappedEventType != liEventType)
-                {
-                    continue;
-                }
-                AddPreSetRaceEvent(lEvents, *lpRaceEvent, *lpTriggerData,
-                                   liEventJunctionID, lTriggerId);
+                leGameMode = mProgressionManager.GetOnlineEventModeTypeFromRaceEventData(
+                    static_cast<u32>(lpEventData->GetOnlineMode()));      // lbz 0xED(event) @0x8236B980
             }
+            if (leGameMode != leRequiredGameMode)
+            {
+                continue;
+            }
+
+            // The record's landmark array is 16 wide, and this is the assert that says so; ARTIST falls through it
+            // (0x8236B99C..0x8236B9B0) and passes the unclamped count to AddEvent (r7 = r26 @0x8236BA4C); the gather loop is bounded by the count alone (`cmpw r29, r26` @0x8236BA34) and AddEvent / Event::Construct (0x82361500 / 0x82354340, `cmpwi r30, 0x10` assert @0x82354360 only) never clamp either; shipped X360 PROGRESSION.DAT tops out at 13 checkpoints per event (BTTPROGRESSION.DAT 1), so the overrun is never reached.
+            const s32 liNumCheckpoints = lpEventData->GetCheckpointCount();
+            CGS_ASSERT_AT(liNumCheckpoints <= GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE,
+                          "liNumCheckpoints<=KI_MAX_LANDMARKS_IN_MODE", CGS_ARTIST_FILE, 6040);
+
+            // The landmark scratch: 16 LandmarkIndex (0x80(r1)), filled front to back; 32 bytes below lSpecificGameModeEvents (0xA0(r1)).
+            LandmarkIndex laLandmarkIndices[GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE];
+
+            // ZERO CHECKPOINTS IS NOT A REJECTION: the loop is skipped and the record is still added, with an empty landmark set.
+            for (s32 liCheckpointIndex = 0; liCheckpointIndex < liNumCheckpoints; ++liCheckpointIndex)
+            {
+                // The bound assert GetCheckpointData owns, baked at BrnRaceEventData.h:953 (0x8236B9DC).
+                if (liCheckpointIndex < 0 || liCheckpointIndex >= lpEventData->GetCheckpointCount())
+                {
+                    CgsDev::Assert::BeginAssert();
+                    CgsDev::Assert::FireAssert(
+                        "liCheckpointIndex >= 0 && liCheckpointIndex < miCheckpointCount",
+                        CGS_ASSERT_LOCATION(KAC_RACE_EVENT_DATA_H, 953));
+                    CgsDev::Assert::EndAssert();
+                }
+
+                const BrnTrigger::Landmark* const lpLandmark =
+                    lpTriggerData->FindLandmark(
+                        static_cast<CgsID>(lpEventData->GetCheckpointData(liCheckpointIndex)->GetLandmarkId()));
+                CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 6045);   // DWARF :6045
+
+                // `lhz r11, 0x28(r31) ; sth r11, 0(r28)` @0x8236BA28/0x8236BA38: the landmark's region index.
+                laLandmarkIndices[liCheckpointIndex] = LandmarkIndex(lpLandmark->GetRegionIndex());
+            }
+
+            // The record: the event junction id, the packed light-trigger id, the scratch array
+            // and the landmark count.
+            lSpecificGameModeEvents.AddEvent(liEventID, lTriggerId, laLandmarkIndices, liNumCheckpoints);
         }
     }
 
     // The publish copy, spelled as the assignment of the named member it lands on (the
     // interface is a pointer-free POD; its _AssertLayout pins the 0x1E18 width that both the
     // producer's copy and the bridge's use).
-    lpOutput->GetSpecificGameModeEventInterface() = lEvents;
+    lpOutput->GetSpecificGameModeEventInterface() = lSpecificGameModeEvents;
 
     // And the flag the GameState->Gui bridge polls.
     lpOutput->SetSpecificGameModeEventInterfaceIsValid(true);
-
-    // [DIAG] NOT IN THE SHIPPED BUILD -- the one line that proves the table filled, once per
-    // request. DELETE-WHEN the preset-races path has a regression test behind it.
-    if (CgsDev::Log::gpDebugPrint != 0)
-    {
-        *CgsDev::Log::gpDebugPrint
-            << "[preset-races] published " << static_cast<s32>(lEvents.GetNumEvents())
-            << " preset events for event type " << liEventType
-            << " from " << static_cast<s32>(luNumHulls) << " hulls\n";
-    }
 }
 
 // ARTIST82381CD8; DecFIGS BrnGameStateModule.h:766. All original asserts are non-gating.

@@ -308,41 +308,50 @@ namespace BrnGameState
     // ------------------------------------------------------------------------------------------------
     // ARTIST 0x82376F80: select the default wheel, collect the parent and its
     // variants, then select the first variant. Compare full 64-bit IDs.
+    // DWARF BrnResetPlayerDebugComponent.cpp:471..:499: liWheelIndex / liCarCount / liCarIndex, lpVehicleList / lpWheelList,
+    // then lpVehicleData / lParentCarId / lStrStream / lacCarIdString inside the variant loop.
     void ResetPlayerDebugComponent::OnChangeCarSelection()
     {
         const BrnResource::VehicleList* lpVehicleList = mpGameStateModule->GetVehicleList();
         const BrnResource::WheelList* lpWheelList = mpGameStateModule->GetWheelList();
-        const CgsID lCarId = maCarIds[miCurrentCarIndex];
-        const s32 liCarIndex = lpVehicleList->GetVehicleIndex(lCarId);
-        const BrnResource::VehicleListEntry* lpCar = lpVehicleList->GetVehicleData(liCarIndex);
-        for (s32 liWheel = 0; liWheel < lpWheelList->GetWheelCount(); ++liWheel)
+
+        // The wheel scan re-evaluates the selected car's entry on every pass (ARTIST 0x82376FC4..0x82377004: the
+        // header-inline GetVehicleData(CgsID), GetVehicleIndex then the entry or NULL below 0, sits inside the loop).
+        for (s32 liWheelIndex = 0; liWheelIndex < lpWheelList->GetWheelCount(); ++liWheelIndex)
         {
-            if (::_stricmp(lpWheelList->GetWheelData(liWheel)->macName, lpCar->GetDefaultWheelName()) == 0)
+            if (::_stricmp(lpWheelList->GetWheelData(liWheelIndex)->macName,
+                           lpVehicleList->GetVehicleData(maCarIds[miCurrentCarIndex])->GetDefaultWheelName()) == 0)
             {
-                miCurrentWheelIndex = liWheel;
+                miCurrentWheelIndex = liWheelIndex;
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     *CgsDev::Log::gpDebugPrint << "Wheel index = " << miCurrentWheelIndex << "\n";
                 break;
             }
         }
 
-        s32 liVersionCount = 0;
-        for (s32 liVehicle = 0; liVehicle < lpVehicleList->GetVehicleCount() &&
-             liVersionCount < KI_MAX_CAR_VERSION_NAME_COUNT; ++liVehicle)
+        s32 liCarCount = 0;
+        for (s32 liCarIndex = 0; liCarIndex < lpVehicleList->GetVehicleCount(); ++liCarIndex)
         {
-            const BrnResource::VehicleListEntry* lpEntry = lpVehicleList->GetVehicleData(liVehicle);
-            if (lpEntry->GetId() != lCarId && lpEntry->GetParentId() != lCarId)
+            if (liCarCount >= KI_MAX_CAR_VERSION_NAME_COUNT)
+            {
+                break;
+            }
+
+            const BrnResource::VehicleListEntry* lpVehicleData = lpVehicleList->GetVehicleData(liCarIndex);
+            const CgsID lParentCarId = maCarIds[miCurrentCarIndex];
+            if (lpVehicleData->GetParentId() != lParentCarId && lpVehicleData->GetId() != lParentCarId)
                 continue;
-            char lacId[KI_CGSID_STRING_LEN];
-            CgsIDUnCompress(lpEntry->GetId(), lacId);
-            CgsDev::StrStream lLabel(maCarVersionStrings[liVersionCount], KI_CAR_TEXT_LENGTH);
-            lLabel << (lpEntry->GetVehicleName() ? lpEntry->GetVehicleName() : "<NULLSTRING>") << " - " << lacId;
-            maCarVersionNames[liVersionCount].miValue = liVersionCount;
-            maCarVersionNames[liVersionCount].mpcName = maCarVersionStrings[liVersionCount];
-            maCarVersionIds[liVersionCount] = lpEntry->GetId();
-            ++liVersionCount;
+
+            char lacCarIdString[KI_CGSID_STRING_LEN];
+            CgsIDUnCompress(lpVehicleData->GetId(), lacCarIdString);
+            CgsDev::StrStream lStrStream(maCarVersionStrings[liCarCount], KI_CAR_TEXT_LENGTH);
+            lStrStream << lpVehicleData->GetVehicleName() << " - " << lacCarIdString;
+            maCarVersionNames[liCarCount].miValue = liCarCount;
+            maCarVersionNames[liCarCount].mpcName = lStrStream.GetBuffer();
+            maCarVersionIds[liCarCount] = lpVehicleData->GetId();
+            ++liCarCount;
         }
-        SetRange(&miCurrentCarVersionIndex, 0, liVersionCount - 1);
+        SetRange(&miCurrentCarVersionIndex, 0, rw::math::vpu::Min(liCarCount - 1, KI_MAX_CAR_VERSION_NAME_COUNT - 1));   // `addi r6, r21, -1 ; cmpwi r6, 0xF ; blt ; li r6, 0xF` @0x82377204..0x82377210 (15 = KI_MAX_CAR_VERSION_NAME_COUNT 16 - 1)
         miCurrentCarVersionIndex = 0;
     }
 
