@@ -126,28 +126,31 @@ void MomentStationaryCrash::Update(f32 lfTimeStep, Camera::BehaviourManager& lBe
                 lSharedInfo.mpDirectorResourceManager->GetKeyAnimFromGuid(lIceAnim.GetAnimGuid());
             CGS_ASSERT_AT(lpTakeData != 0, "lpTakeData != NULL", CGS_ARTIST_FILE, 114);   //  (non-gating)
 
-            if (lpTakeData->GetLength() - 0.1f   // 0.1f = 0x82004014
-                < lSharedInfo.mpGameState->mfCrashTimeRemaining)
+            if (!(lpTakeData->GetLength() - 0.1f   // 0.1f = 0x82004014
+                  < lSharedInfo.mpGameState->mfCrashTimeRemaining))
+            {
+                if (!IsInhibited())
+                {
+                    lBehaviourManager.NewBehaviour<Camera::BehaviourIceAnim>(
+                        mIceCameraHandle, 0, this, 1);
+                    mIceCameraHandle.Get()->SetParameters(lpShot);
+                    mIceCameraHandle.Get()->SetUseCollisionPolicy(true);   // +0xE28
+                    SetCanSwitchToMeNow(false);
+                    SetState(E_STATE_INVALID_FOUND_PREPARING);
+                    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                }
+                else
+                {
+                    SetCanSwitchToMeNow(false);
+                    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                }
+            }
+            else
             {
                 // Too far into the crash for the take to fit.
                 SetConditionsNotMet();
                 SetCanSwitchToMeNow(false);
                 GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
-            }
-            else if (IsInhibited())
-            {
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
-            }
-            else
-            {
-                lBehaviourManager.NewBehaviour<Camera::BehaviourIceAnim>(
-                    mIceCameraHandle, 0, this, 1);
-                mIceCameraHandle.Get()->SetParameters(lpShot);
-                mIceCameraHandle.Get()->SetUseCollisionPolicy(true);   // +0xE28
-                SetCanSwitchToMeNow(false);
-                SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             }
         }
         else

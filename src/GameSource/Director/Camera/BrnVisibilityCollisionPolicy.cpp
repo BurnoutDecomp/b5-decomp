@@ -40,11 +40,6 @@ namespace BrnDirector
 namespace Camera
 {
 
-// ----------------------------------------------------------------------------
-// [diag, NOT X360] The live witness for the scene-query closure: every failure reason a collision
-// policy raises, one line each, capped. Gated by BRN_CRASHCAM_DIAG (the crash-camera diag family --
-// the HardStop PREPARING lines read the same accounts).
-// ----------------------------------------------------------------------------
 namespace
 {
     // The camera-in-geometry sphere test (GenerateSceneQueries 0x822404C4..0x82240574):
@@ -52,21 +47,6 @@ namespace
     //                 tripwire and SphereVolume::Initialize;
     //   the entity-type flags -- `li r5, 0x1E`, the same mask the visibility lines use;
     const u32 KU_SPHERE_TEST_ENTITY_TYPE_FLAGS = 0x1Eu;
-
-    const s32 KI_FAIL_DIAG_LINES = 400;
-
-    // The ValidityAccount EFailedFlag names (DWARF BrnCameraValidityAccount.h:8..:24).
-    const char* FailedFlagName(s32 leFlag)
-    {
-        static const char* const sapcNames[14] =
-        {
-            "COLLISION", "VISIBILITY", "STARTED_OFF_SCREEN", "COULDNT_FIND_GROUND",
-            "STARTED_IN_GEOMETRY", "COLLISION_POLICY", "COULDNT_FIND_ROADSIDE",
-            "POSITION_TOO_FAR_FROM_SUBJECT", "ICE_MOVIE_COMPLETE", "STARTED_TOO_NEAR_GEOMETRY",
-            "STARTED_TOO_NEAR_VEHICLE", "INVALID_VEHICLE_REF", "SUBJECT_LEFT_FRAME", "SUBJECT_OCCLUDED",
-        };
-        return (leFlag >= 0 && leFlag < 14) ? sapcNames[leFlag] : "?";
-    }
 }
 
 // ----------------------------------------------------------------------------

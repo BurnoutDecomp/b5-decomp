@@ -86,30 +86,6 @@ void TrafficLaneTruck::CalcTransformFromLanePosition(const BrnDirector::WorldMap
     // of CreateLookAt's sret are copied into this+0x20..0x50.
     mTransform = Utils::CreateLookAt(mLanePosition.mPosition,
                                      rw::math::vpu::Add(mLanePosition.mPosition, lDirection));
-
-    // [diagnostic, one-shot] the lane sample is REAL and is the end-to-end proof that the
-    // ported lane graph walks: hull -> section -> rung table -> a lane tangent -> a frame.
-    {
-        static bool sbLogged = false;
-        if (!sbLogged)
-        {
-            sbLogged = true;
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[RoadRunner] lane seated: hull=" << (s32)mLanePosition.muHullIndex
-                    << " section=" << (s32)mLanePosition.muSection
-                    << " rung=" << (s32)mLanePosition.muRung
-                    << " pos=(" << mLanePosition.mPosition.mV.x << "," << mLanePosition.mPosition.mV.y
-                    << "," << mLanePosition.mPosition.mV.z << ")"
-                    << " dir=(" << lDirection.mV.x << "," << lDirection.mV.y << "," << lDirection.mV.z << ")"
-                    << " frameX=(" << mTransform.xAxis.mV.x << "," << mTransform.xAxis.mV.y
-                    << "," << mTransform.xAxis.mV.z << ")"
-                    << " frameY=(" << mTransform.yAxis.mV.x << "," << mTransform.yAxis.mV.y
-                    << "," << mTransform.yAxis.mV.z << ")\n";
-            }
-        }
-    }
 }
 
 // ----------------------------------------------------------------------------
@@ -1054,27 +1030,6 @@ bool BehaviourRoadRunner::Update(Camera& lrCamera, const BehaviourSharedInfo& lr
         lBank.wAxis = lWAxis;
 
         lrCamera.SetTransform(rw::math::vpu::Mult(lBank, lrCamera.GetTransform()));
-    }
-
-    // [diagnostic] where the fly-by camera actually IS, once a second. This is the measurement
-    // the whole campaign is for -- it must CHANGE frame to frame.
-    {
-        static s32 siFlybyFrame = 0;
-        if ((siFlybyFrame % 15) == 0 && (CgsDev::Message::gxMessageFilterFlags & 1)
-            && CgsDev::Log::gpDebugPrint != 0)
-        {
-            const rw::math::vpu::Matrix44Affine& lrX = lrCamera.GetTransform();
-            const rw::math::vpu::Vector3 lAngVel = mTrafficLaneTruck.GetLocalAngularVelocity();
-            *CgsDev::Log::gpDebugPrint
-                << "[flyby] f" << siFlybyFrame << " dt " << lfTimestep
-                << " speed " << mTrafficLaneTruck.GetSpeed()
-                << " eye (" << lrX.wAxis.mV.x << ", " << lrX.wAxis.mV.y << ", " << lrX.wAxis.mV.z << ")"
-                << " at (" << lrX.zAxis.mV.x << ", " << lrX.zAxis.mV.y << ", " << lrX.zAxis.mV.z << ")"
-                << " up (" << lrX.yAxis.mV.x << ", " << lrX.yAxis.mV.y << ", " << lrX.yAxis.mV.z << ")"
-                << " angvel (" << lAngVel.mV.x << ", " << lAngVel.mV.y << ", " << lAngVel.mV.z << ")"
-                << " bank " << (-lAngVel.mV.y * mfBankingScale) << "\n";
-        }
-        ++siFlybyFrame;
     }
 
     // 0x8224844C: mfCurrentModeTime += <the raw frame dt at lrInfo+0x580>; on expiry the mode

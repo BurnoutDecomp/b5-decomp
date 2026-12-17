@@ -235,14 +235,10 @@ namespace BrnDirector
 
             EA::GameTalk::GameTalkMessage lMessage("Camera");
 
-            // The X360 rolls its own NUL scan for the content length.
-            // ARTIST 0x82239D7C..0x82239D94 scans post-increment (lbz / addi 1 / cmplwi / bne) and takes the end
-            // pointer back by one for the length.
-            const char* lpcEnd = lacCameraPos;
-            while (*lpcEnd++)
-                ;
+            // ARTIST 0x82239D78..0x82239DA0 is the XDK's inline expansion of strlen: a post-increment NUL scan
+            // from a copy of the buffer pointer, the end pointer taken back by one for the length.
             lMessage.AddKeyContent("CameraPos", 0, lacCameraPos,
-                                   static_cast<s32>(lpcEnd - lacCameraPos - 1));
+                                   static_cast<s32>(strlen(lacCameraPos)));
 
             // GetInstance() is evaluated for its side effect; SendMessage is the
             // static endpoint form (the ICEFile FileClose idiom, GameTalk.h).

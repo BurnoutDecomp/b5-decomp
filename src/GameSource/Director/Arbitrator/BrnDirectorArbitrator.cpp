@@ -375,14 +375,6 @@ namespace BrnDirector
                                               "BlackFade_Water");
             }
 
-            // [diag] BRN_DIRECTOR_ACTION_DIAG -- NOT IN THE X360 BINARY. One line per EDGE of the
-            // water flag the branch above keys on, with what the published camera now asks for.
-            {
-                static bool sbLastHitWater = false;
-                const bool  lbHitWater     = lrSharedInfo.mpPlayerCrashInfo->mbHitWater;
-                sbLastHitWater = lbHitWater;
-            }
-
             // ⚠️ GATE: `if ( lbPaused && GetCurrentState() == mStateContainer.GetState(
             //               E_STATE_ROAMING) ) lrCameraInOut = mSharedCameraContainer.
             //               GetSelectedGameplayCamera();`
