@@ -868,7 +868,7 @@ WorldEntityModule::OnWorldGraphicsLoadComplete( const BrnResource::GameDataIO::G
         // Sphere centre = the renderable centre through the instance transform;
         // radius scaled by the transform's maximum axis scale.
         Vector3 lCentre = rw::math::vpu::TransformPoint(
-            lpInstance->mTransform, lpRenderable->mBoundingSphere.GetVector3() );
+            lpRenderable->mBoundingSphere.GetVector3(), lpInstance->mTransform );
         const f32 lfRadius =
             lpRenderable->mBoundingSphere.GetPlus() * GetMaximumScale( lpInstance->mTransform );
 
@@ -1477,7 +1477,7 @@ WorldEntityModule::AddBackdropEntity( CgsGraphics::Instance* lpInstance, s32 liL
     CGS_ASSERT_AT( lpRenderable, "lpRenderable" , CGS_ARTIST_FILE, 2581);
 
     Vector3 lCentre = rw::math::vpu::TransformPoint(
-        lpInstance->mTransform, lpRenderable->mBoundingSphere.GetVector3() );
+        lpRenderable->mBoundingSphere.GetVector3(), lpInstance->mTransform );
     const f32 lfRadius = lpRenderable->mBoundingSphere.GetPlus();
 
     CgsSceneManager::EntityId lEntityId;
@@ -1753,7 +1753,7 @@ WorldEntityModule::RenderInstance(
                     lpModel->GetRenderable( static_cast<CgsGraphics::Model::State>( luLodState ) );
 
                 Vector3 lCentre = rw::math::vpu::TransformPoint(
-                    lpInstance->mTransform, lpLodRenderable->mBoundingSphere.GetVector3() );
+                    lpLodRenderable->mBoundingSphere.GetVector3(), lpInstance->mTransform );
                 const f32 lfRadius =
                     lpLodRenderable->mBoundingSphere.GetPlus() * GetMaximumScale( lpInstance->mTransform );
 
@@ -2371,7 +2371,7 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
     }
 
     // Facing term: how directly the advert's At axis points at the camera, clamped to [0, 1].
-    const Vector3 lWorldCentre = rw::math::vpu::TransformPoint( lTransform, lCentre );
+    const Vector3 lWorldCentre = rw::math::vpu::TransformPoint( lCentre, lTransform );
     const Vector3 lToCamera = lCameraPosition - lWorldCentre;
     const Vector3 lAt = lTransform.At();
     const Vector3 lAtDirection = lAt * ( 1.0f / std::sqrt( rw::math::vpu::MagnitudeSquared( lAt ) ) );

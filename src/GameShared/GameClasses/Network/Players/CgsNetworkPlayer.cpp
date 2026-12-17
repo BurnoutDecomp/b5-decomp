@@ -363,9 +363,6 @@ bool NetworkPlayer::Prepare(NetworkAdapter* lpNetworkAdapter,
                "leRemoteConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ || "
                "leRemoteConsoleFrameRate == CgsSystem::E_FRAMERATE_60HZ", CGS_ARTIST_FILE, 216);
 
-    // Reset identity / connection state (same sentinel set Construct writes).
-    mPlayerID        = KI_INVALID_PLAYER_ID;
-    mpNetworkAdapter = 0;
     mConnectionData.Clear();
 
     // CgsCore::StrnCpy (CgsStringUtils.h:55; ARTIST 0x82883C18 asserts at that line).

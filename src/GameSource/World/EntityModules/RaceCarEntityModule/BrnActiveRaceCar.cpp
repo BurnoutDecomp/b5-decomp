@@ -95,33 +95,6 @@ namespace BrnWorld
 // paraphrased.
 // ============================================================================
 
-namespace
-{
-    // The identity Matrix44Affine the console builds on the stack from
-    // flt_82001C98 (1.0f) / flt_82001CC0 (0.0f) in Construct, Prepare and Attach.
-    inline Matrix44Affine MakeIdentityTransform()
-    {
-        Matrix44Affine lIdentity;
-        {
-            const Vector3 lAggregateValue(1.0f, 0.0f, 0.0f);
-            lIdentity.xAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 1.0f, 0.0f);
-            lIdentity.yAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 1.0f);
-            lIdentity.zAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            lIdentity.wAxis = lAggregateValue;
-        }
-        return lIdentity;
-    }
-}
-
 // ----------------------------------------------------------------------------
 // Construct @ 0x822EA9C0. Every store in the console body, in asm order, by name.
 //
@@ -152,14 +125,9 @@ void ActiveRaceCar::Construct(EActiveRaceCarIndex leActiveRaceCarIndex)
     mbIsTouchingAnotherRaceCar   = false;                         // 0x772
     mbIsTouchingPlayer           = false;                         // 0x773
     mbIsTouchingWorld            = false;                         // 0x774
-    {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-        mDeferredResetPosition = lAggregateValue;
-    }  // 0x700
-    {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-        mDeferredResetDirection = lAggregateValue;
-    }  // 0x710
+    // 0x710 / 0x700 / 0x750: the one shared zero register (ARTIST 0x822EAA3C vspltisw128 v127,0; stvx128 at 0x822EAA88 / 0x822EAAB4 / 0x822EAC08).
+    mDeferredResetDirection = rw::math::vpu::GetVector3_Zero();    // 0x710
+    mDeferredResetPosition = rw::math::vpu::GetVector3_Zero();     // 0x700
     muPrevAISection              = 0x7FFF;                        // 0x73C
     muCurrAISection              = 0x7FFF;                        // 0x73E
     mbNotSendingNetworkUpdates      = false;                      // 0x798
@@ -167,10 +135,6 @@ void ActiveRaceCar::Construct(EActiveRaceCarIndex leActiveRaceCarIndex)
     mbIsInCarSelectOnline           = false;                      // 0x79A
     mbCarSelectOnlineStateChanged   = false;                      // 0x79B
     mbReceivedNetworkDriverControls = false;                      // 0x79C
-    {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-        mCurrentInAirRotations = lAggregateValue;
-    }  // 0x750
     mbRenderThisFrame            = true;                          // 0x79D
     mbIsInGameMode               = false;                         // 0x777
     miFlashFrequency             = 0;                             // 0x794
@@ -186,7 +150,9 @@ void ActiveRaceCar::Construct(EActiveRaceCarIndex leActiveRaceCarIndex)
     mPhysicsState.Clear();                                        // 0xE0
 
     mfInvulnerablityTime         = -1.0f;                         // 0x724
-    mCentreOfMassTransform       = MakeIdentityTransform();       // 0x90
+    // 0x90: Matrix44Affine::SetIdentity() (SDK always_inline; ARTIST 0x822EAAE8..0x822EAB94 builds the twelve-float Set in a stack
+    // temp from flt_82001C98 / flt_82001CC0 and copies the four rows into mCentreOfMassTransform).
+    mCentreOfMassTransform.SetIdentity();
 
     // 0x590: the console stores mpData = this+0x5B0, miMaxLength = 4 and zeroes the three
     // positions -- FixedRingBuffer<Matrix44Affine,4>::Construct(). (The 0x20 gap between
@@ -218,10 +184,7 @@ void ActiveRaceCar::Construct(EActiveRaceCarIndex leActiveRaceCarIndex)
     mRenderParams.Reset();                                        // 0x7E0
     mfTimeSinceLastStable        = 0.0f;                          // 0x760
     mbCurrentlyRotating          = false;                         // 0x764
-    {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-        mCurrentInAirRotations = lAggregateValue;
-    }  // 0x750 (again, asm order)
+    mCurrentInAirRotations = rw::math::vpu::GetVector3_Zero();     // 0x750
 }
 
 // ----------------------------------------------------------------------------
@@ -240,7 +203,8 @@ bool ActiveRaceCar::Prepare()
     // 0x90: the four identity rows the console assembles on the stack and stores as
     // mCentreOfMassTransform. OnResourcesLoaded is what replaces it with the authored
     // body-to-chassis offset out of the vehicle's physics def.
-    mCentreOfMassTransform = MakeIdentityTransform();
+    // (ARTIST 0x822EAC38..0x822EAD1C: the same SetIdentity() expansion, stack temp then four row copies.)
+    mCentreOfMassTransform.SetIdentity();
 
     mPrevTransforms.Clear();                                       // 0x598/0x59C/0x5A0
     mbUncrashedThisFrame     = false;                              // 0x77A
@@ -257,10 +221,7 @@ bool ActiveRaceCar::Prepare()
 
     mRenderParams.Reset();                                         // 0x7E0
 
-    {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-        mCurrentInAirRotations = lAggregateValue;
-    }  // 0x750
+    mCurrentInAirRotations = rw::math::vpu::GetVector3_Zero();     // 0x750
     mfPlaceOnTrackSpeed      = 0.0f;                               // 0x7C0
     mfTimeDriveableInCrash   = 0.0f;                               // 0x72C
     mbToBePlacedOnTrack      = false;                              // 0x7C4
@@ -308,6 +269,7 @@ bool ActiveRaceCar::Prepare()
 //
 void ActiveRaceCar::Attach(RaceCar* lpRaceCar, bool lbCarSelectDontStreamAudio)
 {
+    mHandlingBodyVolumeId.muId = 0;                                // ARTIST 0x822BEF04 `std r30, 0xD0(r31)` (r30 = 0): one 64-bit seed store
     mHandlingBodyVolumeId.SetEntityIDOwner(static_cast<u8>(BrnWorld::E_ENTITYTYPE_RACECAR));
     mHandlingBodyVolumeId.SetEntityIDEntityIndex(static_cast<u32>(meActiveRaceCarIndex));
 
@@ -330,7 +292,7 @@ void ActiveRaceCar::Attach(RaceCar* lpRaceCar, bool lbCarSelectDontStreamAudio)
     mPhysicsState.Clear();                                         // 0xE0
 
     // ⭐ 0x2D0 == mPhysicsState + 496 == RaceCarState::mTransform.
-    mPhysicsState.mTransform = mpRaceCar->GetTransform();
+    mPhysicsState.mTransform = lpRaceCar->GetTransform();   // ARTIST 0x822BF08C `mr r4, r26`: the parameter, not a reload of mpRaceCar
 
     // 0x430 == mPhysicsState + 848 == RaceCarState::mHalfExtent. The console's default
     // car box until the physics module publishes a real one.
@@ -346,14 +308,16 @@ void ActiveRaceCar::Attach(RaceCar* lpRaceCar, bool lbCarSelectDontStreamAudio)
     muPrevAISection      = 0x7FFF;                                 // 0x73C
     muCurrAISection      = 0x7FFF;                                 // 0x73E
 
-    CGS_ASSERT_AT(mpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
-    if (mpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER)
+    CGS_ASSERT_AT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
+    if (lpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER)
     {
         mPrevTransforms.Clear();                                   // 0x598/0x59C/0x5A0
     }
 
-    mCentreOfMassTransform = MakeIdentityTransform();              // 0x90
     meRaceStartState       = E_RACE_START_STATE_RACING;            // 0x77C = 2
+    // ARTIST 0x822BF184..0x822BF218: SetIdentity() expanded into a stack temp, then the four row copies; its 0x77C store
+    // is scheduled ahead of the first row copy, so the state store is written before it.
+    mCentreOfMassTransform.SetIdentity();                          // 0x90
 
     mbUncrashedThisFrame          = false;                         // 0x77A
     mbAddedForCollision           = false;                         // 0x78B
@@ -369,8 +333,8 @@ void ActiveRaceCar::Attach(RaceCar* lpRaceCar, bool lbCarSelectDontStreamAudio)
     // 0x1580 / 0x1588: both mBodyPartVisibility words to all-ones.
     mRenderParams.MakeAllPartsVisible();
 
-    CGS_ASSERT_AT(mpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
-    if (mpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER
+    CGS_ASSERT_AT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", BRN_RACECAR_H_ASSERT_FILE, 577);
+    if (lpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER
         || !mbEnableEngineSwitchOff
         || (mbIsInGameMode && !lbCarSelectDontStreamAudio))
     {
@@ -919,7 +883,7 @@ void ActiveRaceCar::UpdatePhysicsState(const BrnPhysics::Vehicle::RaceCarState* 
     mRenderParams.SetRaceCarHidden(lpState->mbIsHidden);         // this+0x1BEB
 
     // The brake / reverse / engine-off tail. `flt_82001CC0` is this file's own 0.0f
-    // (the same constant MakeIdentityTransform's off-diagonal uses).
+    // (the same constant Matrix44Affine::SetIdentity's off-diagonal uses).
     if (meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING
         || meEngineState == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING)
     {
@@ -1750,12 +1714,8 @@ void ActiveRaceCar::UpdateInAirRotations(f32 lfTimeStep)
         s32 liWheelIndex = 0;
         for( ; liWheelIndex < KI_ROAD_WHEEL_COUNT; ++liWheelIndex )
         {
-            CGS_ASSERT( IsAttached(), "IsAttached()" );      // BrnActiveRaceCar.h
-
             if( GetPhysicsState()->mabWheelExists[liWheelIndex] )
             {
-                CGS_ASSERT( IsAttached(), "IsAttached()" );  // BrnActiveRaceCar.h
-
                 if( !GetPhysicsState()->maWheels[liWheelIndex].mbAttached )
                 {
                     break;
@@ -1779,22 +1739,17 @@ void ActiveRaceCar::UpdateInAirRotations(f32 lfTimeStep)
         if( !( mfTimeSinceLastStable < KF_STABLE_TIME_TO_STOP_ROTATING ) )
         {
             mbCurrentlyRotating    = false;
-            {
-                const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-                mCurrentInAirRotations = lAggregateValue;
-            }  // +0x750, a full 16-byte clear
+            mCurrentInAirRotations = rw::math::vpu::GetVector3_Zero();   // +0x750, a full 16-byte clear
         }
     }
 
     if( mbCurrentlyRotating )
     {
-        CGS_ASSERT( IsAttached(), "IsAttached()" );          // BrnActiveRaceCar.h
         Matrix44Affine lInverseCarTransform =
             rw::math::vpu::InverseOfMatrixWithOrthonormal3x3( GetPhysicsState()->mTransform );
 
-        CGS_ASSERT( IsAttached(), "IsAttached()" );          // BrnActiveRaceCar.h
         Vector3 lAngularVelocityInCarSpace =
-            rw::math::vpu::TransformVector( lInverseCarTransform, GetPhysicsState()->mAngularVelocity );
+            rw::math::vpu::TransformVector( GetPhysicsState()->mAngularVelocity, lInverseCarTransform );
 
         mCurrentInAirRotations = mCurrentInAirRotations + lAngularVelocityInCarSpace * lfTimeStep;
     }
