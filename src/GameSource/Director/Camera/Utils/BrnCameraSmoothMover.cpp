@@ -57,7 +57,8 @@ namespace
 {
     namespace fpu = rw::math::fpu;
 
-    const f32 KF_SANITY_LIMIT = 10000.0f;   // flt_82005D9C / flt_82006C48 (+/-)
+    // The tripwire limits in both Update bodies are literals, not a named constant: ARTIST loads
+    // 10000.0f once from 0x82005D9C and -10000.0f from 0x82006C48.
 }
 
 // @ 0x82223800
@@ -105,55 +106,53 @@ void SmoothMover::UpdateWithLimitsNoCentering(f32 lfTimestep, f32 lfForceApplied
     f32 lfNewSpeed;
     if (fpu::Abs(lfForceAppliedMinusOneToOne) > lParameters.mfDeadZoneHalfSize)
     {
+        f32 lfAdjustedSpeed = lParameters.mfMaxSpeed;
+
         if (mfCurrentValue > lParameters.mfMaxValue - lParameters.mfDampeningRange &&
             lfForceAppliedMinusOneToOne > 0.0f)
         {
             // Pushing up into the max-limit dampening band: scale the drive speed down
             // linearly with the remaining distance and brake-lag toward it.
-            const f32 lfAdjustedSpeed = (1.0f - fpu::Abs(lParameters.mfMaxValue - mfCurrentValue)
-                                                    / lParameters.mfDampeningRange)
-                                            * -lParameters.mfMaxSpeed
-                                        + lParameters.mfMaxSpeed;
-            lfNewSpeed = (lfAdjustedSpeed * lfForceAppliedMinusOneToOne - mfCurrentSpeed) * lParameters.mfBrakingLag
-                         + mfCurrentSpeed;
+            lfAdjustedSpeed = fpu::Lerp(lParameters.mfMaxSpeed, 0.0f,
+                1.0f - fpu::Abs(lParameters.mfMaxValue - mfCurrentValue) / lParameters.mfDampeningRange);
+            lfNewSpeed = fpu::Lerp(mfCurrentSpeed, lfAdjustedSpeed * lfForceAppliedMinusOneToOne,
+                                    lParameters.mfBrakingLag);
         }
         else if (mfCurrentValue < lParameters.mfMinValue + lParameters.mfDampeningRange &&
                  lfForceAppliedMinusOneToOne < 0.0f)
         {
-            const f32 lfAdjustedSpeed = (1.0f - fpu::Abs(lParameters.mfMinValue - mfCurrentValue)
-                                                    / lParameters.mfDampeningRange)
-                                            * -lParameters.mfMaxSpeed
-                                        + lParameters.mfMaxSpeed;
-            lfNewSpeed = (lfAdjustedSpeed * lfForceAppliedMinusOneToOne - mfCurrentSpeed) * lParameters.mfBrakingLag
-                         + mfCurrentSpeed;
+            lfAdjustedSpeed = fpu::Lerp(lParameters.mfMaxSpeed, 0.0f,
+                1.0f - fpu::Abs(lParameters.mfMinValue - mfCurrentValue) / lParameters.mfDampeningRange);
+            lfNewSpeed = fpu::Lerp(mfCurrentSpeed, lfAdjustedSpeed * lfForceAppliedMinusOneToOne,
+                                    lParameters.mfBrakingLag);
         }
         else
         {
-            lfNewSpeed = (lParameters.mfMaxSpeed * lfForceAppliedMinusOneToOne - mfCurrentSpeed) * lParameters.mfNormalLag
-                         + mfCurrentSpeed;
+            lfNewSpeed = fpu::Lerp(mfCurrentSpeed, lfAdjustedSpeed * lfForceAppliedMinusOneToOne,
+                                    lParameters.mfNormalLag);
         }
     }
     else
     {
         // No meaningful input: brake the speed toward zero at the normal lag (ARTIST 0x8220D988, out of line).
-        lfNewSpeed = mfCurrentSpeed + lParameters.mfNormalLag * -mfCurrentSpeed;
+        lfNewSpeed = fpu::Lerp(mfCurrentSpeed, 0.0f, lParameters.mfNormalLag);
     }
 
     mfCurrentSpeed  = lfNewSpeed;
     mfCenteringRate = 0.0f;
-    mfCurrentValue  = fpu::Clamp(mfCurrentValue + lfNewSpeed * lfTimestep,
-                                 lParameters.mfMinValue, lParameters.mfMaxValue);
+    mfCurrentValue += mfCurrentSpeed * lfTimestep;
+    mfCurrentValue  = fpu::Clamp(mfCurrentValue, lParameters.mfMinValue, lParameters.mfMaxValue);
 
-    CGS_ASSERT_AT(mfCurrentSpeed < KF_SANITY_LIMIT,  "mfCurrentSpeed < 10000.0f", CGS_ARTIST_FILE, 187);
+    CGS_ASSERT_AT(mfCurrentSpeed < 10000.0f,  "mfCurrentSpeed < 10000.0f", CGS_ARTIST_FILE, 187);   // 0x82005D9C
     // cpp:188 -- ARTIST 0x8220DA00..0x8220DADC streams value, speed, the parameters' address in hex-once mode
     // (stw 2, 4(stream) at 0x8220DA94 then operator<<(u32) 0x821F0EC8) and the force.
-    CGS_ASSERT_STREAM_AT(mfCurrentValue < KF_SANITY_LIMIT,
+    CGS_ASSERT_STREAM_AT(mfCurrentValue < 10000.0f,   // 0x82005D9C
                          "mfCurrentValue: " << mfCurrentValue << " mfCurrentSpeed: " << mfCurrentSpeed
                          << " lParameters: " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(&lParameters)
                          << " lfForceAppliedMinusOneToOne: " << lfForceAppliedMinusOneToOne,
                          CGS_ARTIST_FILE, 188);
-    CGS_ASSERT_AT(mfCurrentSpeed > -KF_SANITY_LIMIT, "mfCurrentSpeed > -10000.0f", CGS_ARTIST_FILE, 189);
-    CGS_ASSERT_AT(mfCurrentValue > -KF_SANITY_LIMIT, "mfCurrentValue > -10000.0f", CGS_ARTIST_FILE, 190);
+    CGS_ASSERT_AT(mfCurrentSpeed > -10000.0f, "mfCurrentSpeed > -10000.0f", CGS_ARTIST_FILE, 189);   // 0x82006C48
+    CGS_ASSERT_AT(mfCurrentValue > -10000.0f, "mfCurrentValue > -10000.0f", CGS_ARTIST_FILE, 190);   // 0x82006C48
     CGS_ASSERT_AT(fpu::IsValid(mfCurrentSpeed), "RwMathFPU::IsValid(mfCurrentSpeed)", CGS_ARTIST_FILE, 192);
     CGS_ASSERT_AT(fpu::IsValid(mfCurrentValue), "RwMathFPU::IsValid(mfCurrentValue)", CGS_ARTIST_FILE, 193);
 }
@@ -163,8 +162,8 @@ void SmoothMover::UpdateWithLimitsWithCentering(f32 lfTimestep, f32 lfForceAppli
                                                 const Parameters& lParameters)
 {
     // Blend the live centering rate toward the requested one.
-    mfCenteringRate += (lParameters.mfCenteringRate - mfCenteringRate)
-                       * lParameters.mfCenteringRateBlend;
+    mfCenteringRate = fpu::Lerp(mfCenteringRate, lParameters.mfCenteringRate,
+                                lParameters.mfCenteringRateBlend);
 
     if (fpu::Abs(lfForceAppliedMinusOneToOne) > lParameters.mfDeadZoneHalfSize)
     {
@@ -172,34 +171,30 @@ void SmoothMover::UpdateWithLimitsWithCentering(f32 lfTimestep, f32 lfForceAppli
 
         if (mfCurrentValue > lParameters.mfMaxValue - lParameters.mfDampeningRange)
         {
-            lfAdjustedSpeed = (1.0f - fpu::Abs(lParameters.mfMaxValue - mfCurrentValue)
-                                          / lParameters.mfDampeningRange)
-                                  * -lParameters.mfMaxSpeed
-                              + lParameters.mfMaxSpeed;
+            lfAdjustedSpeed = fpu::Lerp(lParameters.mfMaxSpeed, 0.0f,
+                1.0f - fpu::Abs(lParameters.mfMaxValue - mfCurrentValue) / lParameters.mfDampeningRange);
         }
         else if (mfCurrentValue < lParameters.mfMinValue + lParameters.mfDampeningRange)
         {
-            lfAdjustedSpeed = (1.0f - fpu::Abs(lParameters.mfMinValue - mfCurrentValue)
-                                          / lParameters.mfDampeningRange)
-                                  * -lParameters.mfMaxSpeed
-                              + lParameters.mfMaxSpeed;
+            lfAdjustedSpeed = fpu::Lerp(lParameters.mfMaxSpeed, 0.0f,
+                1.0f - fpu::Abs(lParameters.mfMinValue - mfCurrentValue) / lParameters.mfDampeningRange);
         }
 
         // Direct drive (no lag blend in the centering variant), integrate and clamp.
         mfCurrentSpeed = lfAdjustedSpeed * lfForceAppliedMinusOneToOne;
-        mfCurrentValue = fpu::Clamp(mfCurrentValue + mfCurrentSpeed * lfTimestep,
-                                    lParameters.mfMinValue, lParameters.mfMaxValue);
+        mfCurrentValue += mfCurrentSpeed * lfTimestep;
+        mfCurrentValue = fpu::Clamp(mfCurrentValue, lParameters.mfMinValue, lParameters.mfMaxValue);
     }
     else
     {
         // No meaningful input: recentre the value directly (the speed is left alone; ARTIST 0x8220D6C4, out of line).
-        mfCurrentValue += mfCenteringRate * -mfCurrentValue;
+        mfCurrentValue = fpu::Lerp(mfCurrentValue, 0.0f, mfCenteringRate);
     }
 
-    CGS_ASSERT_AT(mfCurrentSpeed < KF_SANITY_LIMIT,  "mfCurrentSpeed < 10000.0f", CGS_ARTIST_FILE, 135);
-    CGS_ASSERT_AT(mfCurrentValue < KF_SANITY_LIMIT,  "mfCurrentValue < 10000.0f", CGS_ARTIST_FILE, 136);
-    CGS_ASSERT_AT(mfCurrentSpeed > -KF_SANITY_LIMIT, "mfCurrentSpeed > -10000.0f", CGS_ARTIST_FILE, 137);
-    CGS_ASSERT_AT(mfCurrentValue > -KF_SANITY_LIMIT, "mfCurrentValue > -10000.0f", CGS_ARTIST_FILE, 138);
+    CGS_ASSERT_AT(mfCurrentSpeed < 10000.0f,  "mfCurrentSpeed < 10000.0f", CGS_ARTIST_FILE, 135);   // 0x82005D9C
+    CGS_ASSERT_AT(mfCurrentValue < 10000.0f,  "mfCurrentValue < 10000.0f", CGS_ARTIST_FILE, 136);   // 0x82005D9C
+    CGS_ASSERT_AT(mfCurrentSpeed > -10000.0f, "mfCurrentSpeed > -10000.0f", CGS_ARTIST_FILE, 137);   // 0x82006C48
+    CGS_ASSERT_AT(mfCurrentValue > -10000.0f, "mfCurrentValue > -10000.0f", CGS_ARTIST_FILE, 138);   // 0x82006C48
     CGS_ASSERT_AT(fpu::IsValid(mfCurrentSpeed), "RwMathFPU::IsValid(mfCurrentSpeed)", CGS_ARTIST_FILE, 140);
     CGS_ASSERT_AT(fpu::IsValid(mfCurrentValue), "RwMathFPU::IsValid(mfCurrentValue)", CGS_ARTIST_FILE, 141);
 }
