@@ -879,10 +879,9 @@ namespace BrnGui
                     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 819);   // cpp:819
 
                     // The online modes have no fly-by: any pre-race message ends it.
-                    const s32 liGameMode = mpGuiCache->GetGameMode();
-                    if (liGameMode >= GSM::E_MODE_ONLINE_MODE_START
-                        && (liGameMode <= GSM::E_MODE_ONLINE_ROAD_RAGE
-                            || liGameMode == GSM::E_MODE_ONLINE_BURNING_HOME_RUN))
+                    if (mpGuiCache->GetGameMode() >= GSM::E_MODE_ONLINE_MODE_START
+                        && (mpGuiCache->GetGameMode() <= GSM::E_MODE_ONLINE_ROAD_RAGE
+                            || mpGuiCache->GetGameMode() == GSM::E_MODE_ONLINE_BURNING_HOME_RUN))
                     {
                         TriggerExitState();
                     }
@@ -1391,11 +1390,11 @@ void PreRaceFlyByState::Update()
                     // GuiEventShowHideSatNav::Construct. The map-type enumerator is that
                     // type's own MapType, not MainMapComponent's EMapType (both spell the
                     // main map as 0, which is the value the X360 stores here).
-                    GuiEventShowHideSatNav lShowSatNav;
-                    lShowSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true,
+                    GuiEventShowHideSatNav lShowHideSatNav;
+                    lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true,
                                           0.5f);
-                    mpStateInterface->OutputViewState(lShowSatNav);
-                    mpStateInterface->OutputInternalState(lShowSatNav);
+                    mpStateInterface->OutputViewState(lShowHideSatNav);
+                    mpStateInterface->OutputInternalState(lShowHideSatNav);
 
                     // PPC float ABI: the zoom rides in f1 and skips r5 -- r4 is the zoom
                     // mode (3 == E_ZOOMFACTOR_CUSTOM) and r6 the apply-now flag.
@@ -1413,10 +1412,7 @@ void PreRaceFlyByState::Update()
             // fcmpu + bge-skip: `<` is the ordered predicate that matches the console's
             // unordered (NaN) behaviour -- both fall through to the title bars only when
             // the comparison is ordered and true.
-            const f32 lfIconAnimationEndTime =
-                KAF_ICON_ANIMATION_DELAY[mpGuiCache->GetGameMode()] + mfIconAnimationStartTime;
-
-            if (lfIconAnimationEndTime < mpGuiCache->GetTime())
+            if (KAF_ICON_ANIMATION_DELAY[mpGuiCache->GetGameMode()] + mfIconAnimationStartTime < mpGuiCache->GetTime())
             {
                 mfIconAnimationStartTime = mpGuiCache->GetTime();
                 meCurrentState = E_PRERACE_ACTIVE_EVENT_TITLES;
@@ -1818,8 +1814,8 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     maEventDescriptionText[3].SetLocalisedText("PRE_BURNINGROUTE_PART4", LM::E_FORMAT_ID_LOOKUP);
 
     // ---- the alternate-livery car this route pays out ----
-    CGS_ASSERT_AT(mpGuiCache->GetWorldDataController() != 0, "lpWorldDataController", CGS_ARTIST_FILE, 1521);   // cpp:1521
     const WorldDataController* lpWorldDataController = mpGuiCache->GetWorldDataController();
+    CGS_ASSERT_AT(lpWorldDataController != 0, "lpWorldDataController", CGS_ARTIST_FILE, 1521);   // cpp:1521
 
     const BrnProgression::RaceEventData* lpEventData =
         lpWorldDataController->GetEventInfoFromEventId(mpGuiCache->GetEventID());
@@ -1830,8 +1826,8 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     // and asserts it again at cpp:1526, so both asserts are kept, in source order.
     // (No kCGSID_NULL constant is committed anywhere in the tree yet; the literal 0 the
     // X360 compares against stands in for it.)
-    CGS_ASSERT_AT(lpEventData->GetEventInstanceId() != 0, "lpEventData->IsSpecialEvent()", CGS_ARTIST_FILE, 1524);
-    const CgsID lPlayersCarId = lpEventData->GetEventInstanceId();
+    CGS_ASSERT_AT(lpEventData->IsSpecialEvent(), "lpEventData->IsSpecialEvent()", CGS_ARTIST_FILE, 1524);
+    CgsID lPlayersCarId = lpEventData->GetSpecialEventCarId();   // BrnRaceEventData.h DWARF mSpecialEventCarId, +0x10
     CGS_ASSERT_AT(lPlayersCarId != 0, "kCGSID_NULL != lPlayersCarId", CGS_ARTIST_FILE, 1526);                  // cpp:1526
     CGS_ASSERT_AT(lpWorldDataController->GetVehicleList() != 0,
                "lpWorldDataController->GetVehicleList()", CGS_ARTIST_FILE, 1529);                           // cpp:1529
@@ -1843,17 +1839,18 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     // compares the index against the live count SIGNED (`cmpw`), hence the cast; and it
     // adds no end-of-array guard -- if every entry matches, the indexed accessor's own
     // bounds assert is what fires.
-    s32 liVariant = 0;
-    while (liVariant < static_cast<s32>(lCarVariants.GetLength())
-           && lCarVariants.GetItem(liVariant) == lPlayersCarId)
+    s32 liNewCarIndex = 0;   // DWARF cpp:1529
+    while (liNewCarIndex < static_cast<s32>(lCarVariants.GetLength())
+           && lPlayersCarId == lCarVariants.GetItem(liNewCarIndex))
     {
-        ++liVariant;
+        ++liNewCarIndex;
     }
-    CGS_ASSERT_AT(lPlayersCarId != lCarVariants.GetItem(liVariant),
-               "lPlayersCarId != lCarVariants.GetItem(liVariant)", CGS_ARTIST_FILE, 1538);                  // cpp:1538
+    CGS_ASSERT_AT(lPlayersCarId != lCarVariants.GetItem(liNewCarIndex),
+               "lPlayersCarId != lCarVariants.GetItem(liNewCarIndex)", CGS_ARTIST_FILE, 1538);              // cpp:1538 (0x820699D4)
 
+    CgsID lRewardCarId = lCarVariants.GetItem(liNewCarIndex);   // DWARF cpp:1536
     char lacCarId[KI_CGSID_STRING_LEN];
-    CgsIDConvertToString(lCarVariants.GetItem(liVariant), lacCarId);
+    CgsIDConvertToString(lRewardCarId, lacCarId);
     lacCarId[KI_CGSID_STRING_LEN - 1] = 0;
     CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "CAR_CAPS_%s", lacCarId);
     lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;

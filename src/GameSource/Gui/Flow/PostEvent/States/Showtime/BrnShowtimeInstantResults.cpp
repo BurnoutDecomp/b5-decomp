@@ -936,12 +936,7 @@ namespace BrnGui
                         != BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME)
                     break;
 
-                SendStateEvent("ADVANCE");
-
-                {
-                    GuiEventLeavePostEvent lGuiEventLeavePostEvent;
-                    mpStateInterface->OutputGuiEvent(lGuiEventLeavePostEvent);
-                }
+                TriggerExitResults();
                 break;
             }
 

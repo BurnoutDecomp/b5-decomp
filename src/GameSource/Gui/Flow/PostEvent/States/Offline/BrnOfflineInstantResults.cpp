@@ -2656,8 +2656,7 @@ namespace BrnGui
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2910);
             const BrnResource::VehicleList* lpVehicleList = mpGuiCache->GetWorldDataController()->GetVehicleList();   // DWARF local
             CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList", CGS_ARTIST_FILE, 2912);
-            const s32 index = lpVehicleList->GetVehicleIndex(mPendingRivalId);
-            const BrnResource::VehicleListEntry* lpVehicleListEntry = index < 0 ? 0 : lpVehicleList->GetVehicleData(index);   // DWARF local
+            const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(mPendingRivalId);   // DWARF local
             CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2914);
             GuiEventPostEventNewRivalSequenceStart lCommencingRivalUnlock;   // DWARF local
             lCommencingRivalUnlock.mRivalUnlockName = lpVehicleListEntry->mRivalUnlockName;
