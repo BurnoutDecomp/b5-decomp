@@ -76,6 +76,8 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h"                   // GSM::EGameModeType
 #include "GameSource/GameState/ModeManager/Scoring/BrnScoringSystem.h"   // BrnGameState::ECurrentMedalTargetTime
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "rw/math/vpu/vector2_operation.h"                                 // Min / Max / operator+ / operator/= (CalculateZoomFactor)
+#include "rw/math/vpu/vector3_operation.h"                                 // AngleBetweenVectors / operator- / GetVector3_YAxis (FindEventDirection)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/PreEvent/States/BrnPreRaceFlyBy.cpp"
 // ============================================================================
 // FOLDED FROM BrnPreRaceFlyBy_wJ_01.cpp (wave J) on 2026-09-15 by tools/work/fold_partfiles.py.
@@ -1512,58 +1514,6 @@ namespace GSM = BrnGameState::GameStateModuleIO;
 namespace BrnGui
 {
 
-namespace
-{
-    // The reference direction FindEventDirection measures every event bearing against.
-    // The X360 stack-builds it lane by lane from three rodata literals
-    // (flt_82067490 / flt_82001CC0 / flt_820037C8) -- there is no rodata vector and no
-    // class static for it, so it is reproduced here as a file-local constant.
-    // 0.41421399 == tan(22.5 degrees): rotating the -Z map "north" by half a 45-degree
-    // sector is what makes the later floor(degrees / 45) land each bearing in the middle
-    // of its compass sector instead of on the boundary.
-    // FLAG: the CONSTANT NAME is ours (consumer-derived); the three VALUES are image reads.
-
-    // rodata scalars the bearing math loads (all image reads; names ours).
-    const f32 KF_TWO_PI              = 6.2831853f;   // unk_820652B0 lane 0
-
-    // flt_82F27384 -- the 16:9 base aspect the shared map-zoom solver is called
-    // against. IMAGE READ, not inferred: headless IDA dumped it as 1.7777777910232544
-    // (scratchpad/waveJ/dump_g05_consts.py -> scratchpad/waveJ/g05_consts.txt).
-
-    // ---- the three 3-lane vector ops the X360 emits as VMX128 ----
-    //
-    // The console does all of this in registers: vmsum3fp128 for the dot products,
-    // vrsqrtefp + one Newton-Raphson step (vmulfp/vnmsubfp/vmaddfp) for the reciprocal
-    // square root, and a vpermwi128 0x63 (the yzx lane rotate) pair for the cross
-    // product. None of that has a portable PC equivalent and the refinement step only
-    // exists to recover precision the estimate instruction throws away, so -- exactly as
-    // rw/math/vpu/types.h and BrnMapUtils.h already state for this codebase -- these are
-    // reconstructed at the SEMANTIC level with scalar math, not transliterated.
-    // (Reconstruction-local helpers: the X360 has no out-of-line calls for them.)
-
-    f32 Dot3(const Vector3& lv3A, const Vector3& lv3B)
-    {
-        return (lv3A.mV.x * lv3B.mV.x) + (lv3A.mV.y * lv3B.mV.y) + (lv3A.mV.z * lv3B.mV.z);
-    }
-
-    Vector3 Cross3(const Vector3& lv3A, const Vector3& lv3B)
-    {
-        const Vector3 lv3Result((lv3A.mV.y * lv3B.mV.z) - (lv3A.mV.z * lv3B.mV.y),
-                                (lv3A.mV.z * lv3B.mV.x) - (lv3A.mV.x * lv3B.mV.z),
-                                (lv3A.mV.x * lv3B.mV.y) - (lv3A.mV.y * lv3B.mV.x));
-        return lv3Result;
-    }
-
-    Vector3 Normalise3(const Vector3& lv3In)
-    {
-        const f32 lfInverseLength = 1.0f / std::sqrt(Dot3(lv3In, lv3In));
-        const Vector3 lv3Result(lv3In.mV.x * lfInverseLength,
-                                lv3In.mV.y * lfInverseLength,
-                                lv3In.mV.z * lfInverseLength);
-        return lv3Result;
-    }
-}
-
 // -------------------------------------------------------------------------------------
 // FindEventDirection @ 0x824B4EC8 (DWARF cpp:1596) -- which of the eight compass sectors
 // the event's destination landmark lies in, as seen from the current world camera.
@@ -1584,7 +1534,7 @@ namespace
 //    ANGLE by 57.29578 at 0x824B50A8 and reloads lane 0 at 0x824B50B4.)
 //  * CLAMP POLARITY: `vmaxfp v0, v0, -1` then `vminfp v1, v0, 1` are select-style ops
 //    (max(a,b) == a > b ? a : b), so a NaN dot falls through to the OTHER operand. The
-//    ternaries below reproduce that exactly; `if (x < -1.0f) x = -1.0f;` would NOT.
+//    SDK AngleBetweenVectors clamp reproduces that; `if (x < -1.0f) x = -1.0f;` would NOT.
 //  * NaN POLARITY on the two wrap loops: the console guards them with `bge` (0x824B50C0)
 //    and `ble` (0x824B50D4), both of which are TAKEN when unordered, i.e. a NaN skips
 //    both loops. `while (deg < 0)` and `while (deg > 360)` are the matching ordered
@@ -1593,6 +1543,8 @@ namespace
 //    leaves the angle alone. `crossY < 0.0f` matches.
     ECompassPoints PreRaceFlyByState::FindEventDirection()
     {
+        ECompassPoints leEventDirection;   // DWARF cpp:1603
+
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1601);   // cpp:1601
 
         CGS_ASSERT_AT((mpGuiCache->GetGameMode() == GSM::E_MODE_OFFLINE_RACE)
@@ -1602,60 +1554,48 @@ namespace
                    "(mpGuiCache->GetGameMode() == GsmIO::E_MODE_BURNING_ROUTE) || "
                    "(mpGuiCache->GetGameMode() == GsmIO::E_MODE_MARKED_MAN)", CGS_ARTIST_FILE, 1604);   // cpp:1604
 
-        const Vector3& lv4CameraPosition = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
+        // DWARF cpp:1605..:1610. ARTIST 0x824B4F78..0x824B4F9C stores the reference direction (0.41421399, 0, -1)
+        // to the stack and 0x824B4F84 loads the start position from the cache before the landmark lookup.
+        const Vector3 lv3NorthNorthEast(0.41421399f, 0.0f, (-1.0f));
+        const Vector3 lv3StartPosition = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
+        Vector3 lv3EndPosition;
+        Vector3 lv3EventDir;
+        f32 lfDestinationBearing;
 
-        const Vector3 lv3Reference(0.41421399f,
-                                    0.0f,
-                                    (-1.0f));
-
-        GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-        mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetEventDestinationLandmarkIndex(),
-                                             &lLandmarkInfo);
+        BrnGameState::LandmarkIndex lEndIndex = mpGuiCache->GetEventDestinationLandmarkIndex();   // DWARF cpp:1619
+        GuiEventUpdateSatNav::SatNavIconInfo lEndIconInfo;                                       // cpp:1620
+        mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lEndIconInfo);
 
         // The icon record's leading 16-byte lane is the landmark's world position -- the
         // `lvx128 v13, r0, <info>` at 0x824B4FC0.
-        const Vector4& lv4LandmarkPosition = lLandmarkInfo.GetPositionLane();
-        const Vector3 lv3ToLandmark(lv4LandmarkPosition.mV.x - lv4CameraPosition.mV.x,
-                                    lv4LandmarkPosition.mV.y - lv4CameraPosition.mV.y,
-                                    lv4LandmarkPosition.mV.z - lv4CameraPosition.mV.z);
+        lv3EndPosition = Vector3(lEndIconInfo.GetPositionLane().GetVector());
+        lv3EventDir = lv3EndPosition - lv3StartPosition;   // vsubfp128 0x824B4FC8
 
-        const Vector3 lv3ReferenceDirection = Normalise3(lv3Reference);
-        const Vector3 lv3LandmarkDirection  = Normalise3(lv3ToLandmark);
+        // The wind-axis AngleBetweenVectors (rw vector3_operation_inline.h:444), inlined: both inputs normalised
+        // (0x824B4FDC..0x824B5014), vmaxfp / vminfp clamp (0x824B501C / 0x824B5020), XMVectorACos (0x824B5024), the
+        // cross product probed against the +Y axis (unk_82181510) and TWO_PI - angle when it is negative (0x824B5058..
+        // 0x824B507C). The degrees conversion is the 57.29578 at 0x820652A8.
+        lfDestinationBearing = rw::math::vpu::AngleBetweenVectors(lv3NorthNorthEast, lv3EventDir,
+                                                                  rw::math::vpu::GetVector3_YAxis())
+                               * rw::math::fpu::RADIANS_TO_DEGREES;
 
-        f32 lfCosAngle = Dot3(lv3ReferenceDirection, lv3LandmarkDirection);
-        // vmaxfp 0x824B501C / vminfp 0x824B5020 keep a NaN (XMVectorACos then returns NaN); the old ternaries
-        // `(x > -1) ? x : -1` turned it into -1.0.
-        if (lfCosAngle < -1.0f)
-            lfCosAngle = -1.0f;                                    // vmaxfp
-        if (lfCosAngle > 1.0f)
-            lfCosAngle = 1.0f;                                     // vminfp
-
-        f32 lfAngle = XboxMath::XMVectorACos(lfCosAngle);         // bl XMVectorACos @0x824B5024 (FX-GATE)
-
-        // acos only ever returns [0, pi], so the half-turn the bearing actually lies in is
-        // recovered from the sign of the cross product's Y component -- the console dots
-        // the cross with unk_82181510 == the +Y axis and tests it against zero.
-        const Vector3 lv3Cross = Cross3(lv3ReferenceDirection, lv3LandmarkDirection);
-        if (lv3Cross.mV.y < 0.0f)
-            lfAngle = KF_TWO_PI - lfAngle;
-
-        f32 lfDegrees = lfAngle * 57.29578f;
-        while (lfDegrees < 0.0f)
-            lfDegrees += 360.0f;
-        while (lfDegrees > 360.0f)
-            lfDegrees -= 360.0f;
+        // The console guards the two wrap loops with `bge` (0x824B50C0) and `ble` (0x824B50D4), both TAKEN when
+        // unordered, i.e. a NaN skips both loops.
+        while (lfDestinationBearing < 0.0f)
+            lfDestinationBearing += 360.0f;   // 0x82004928 (0x824B50BC)
+        while (lfDestinationBearing > 360.0f)   // 0x82004928
+            lfDestinationBearing -= 360.0f;     // 0x82004928
 
         // 360 degrees / 8 compass points == one 45-degree sector per point.
-        const s32 liEventDirection =
-            static_cast<s32>(std::floor(lfDegrees * 0.022222223f));
+        const s32 liDirectionsInArc =
+            static_cast<s32>(std::floor(lfDestinationBearing * 0.022222223f));   // 0x8206748C (0x824B50E8)
+        leEventDirection = static_cast<ECompassPoints>(liDirectionsInArc);
 
-        // cpp:1648 -- `cmpwi cr6, r31, 8` / `blt`. The 8 is ECompassPoints'
-        // E_COMPASS_POINTS_COUNT, which BrnGuiShared.h now defines, so the enumerator is
-        // named rather than the measured literal spelled out.
-        CGS_ASSERT_AT(liEventDirection < E_COMPASS_POINTS_COUNT,
+        // cpp:1648 -- `cmpwi cr6, r31, 8` / `blt`.
+        CGS_ASSERT_AT(liDirectionsInArc < E_COMPASS_POINTS_COUNT,
                    "E_COMPASS_POINTS_COUNT > leEventDirection", CGS_ARTIST_FILE, 1648);
 
-        return static_cast<ECompassPoints>(liEventDirection);
+        return leEventDirection;
     }
 
 // -------------------------------------------------------------------------------------
@@ -1708,52 +1648,49 @@ namespace
 // -------------------------------------------------------------------------------------
     f32 PreRaceFlyByState::CalculateZoomFactor()
     {
-        const u32 luEventId = mpGuiCache->GetEventID();
-
+        // DWARF cpp:1765..:1786. ARTIST keeps the running bounds in two stack vectors (stvx128 0x60 / 0x70,
+        // 0x824BE9D0 / 0x824BE9D8) and folds every checkpoint with vminfp / vmaxfp (0x824BEA5C / 0x824BEA68).
+        s32 liLandmarkIndex;
+        s32 liNumCheckpoints;
+        Vector2 lv2Pos1;
+        Vector2 lv2Pos2;
+        Vector2 lBBPos1;
+        Vector2 lBBPos2;
+        const u32 luEventID = mpGuiCache->GetEventID();
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* const lpEventStart =
-            mpGuiCache->GetEventStartInfoFromEventID(luEventId);
-
+            mpGuiCache->GetEventStartInfoFromEventID(luEventID);
         const BrnProgression::RaceEventData* const lpRaceEventData =
-            mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(luEventId);
+            mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(luEventID);
 
         CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 1781);           // cpp:1781
         CGS_ASSERT_AT(lpRaceEventData != 0, "lpRaceEventData", CGS_ARTIST_FILE, 1782);     // cpp:1782
 
-        // Seed the bounding rectangle with the event's start position, flattened onto the
-        // map plane ({x, z}).
-        Vector2 lv2Min(lpEventStart->GetPosition().mV.x, lpEventStart->GetPosition().mV.z);
-        Vector2 lv2Max = lv2Min;
+        Vector2 lv2FlattenedStartPos = MapTransform::Flatten(lpEventStart->GetPosition());
+        lBBPos1 = lv2FlattenedStartPos;
+        lBBPos2 = lv2FlattenedStartPos;
 
-        for (s32 liCheckpointIndex = 0;
-             liCheckpointIndex < lpRaceEventData->GetCheckpointCount();
-             ++liCheckpointIndex)
+        liNumCheckpoints = lpRaceEventData->GetCheckpointCount();
+        for (liLandmarkIndex = 0; liLandmarkIndex < liNumCheckpoints; ++liLandmarkIndex)
         {
             GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
             mpGuiCache->GetLandmarkInfoFromID(
-                lpRaceEventData->GetCheckpointData(liCheckpointIndex)->GetLandmarkId(),
-                &lLandmarkInfo);
-
-            const Vector4& lv4Position = lLandmarkInfo.GetPositionLane();
-            const Vector2 lv2Point(lv4Position.mV.x, lv4Position.mV.z);
-
-            lv2Min.mV.x = (lv2Min.mV.x < lv2Point.mV.x) ? lv2Min.mV.x : lv2Point.mV.x;   // vminfp
-            lv2Min.mV.y = (lv2Min.mV.y < lv2Point.mV.y) ? lv2Min.mV.y : lv2Point.mV.y;
-            lv2Max.mV.x = (lv2Max.mV.x > lv2Point.mV.x) ? lv2Max.mV.x : lv2Point.mV.x;   // vmaxfp
-            lv2Max.mV.y = (lv2Max.mV.y > lv2Point.mV.y) ? lv2Max.mV.y : lv2Point.mV.y;
+                lpRaceEventData->GetCheckpointData(liLandmarkIndex)->GetLandmarkId(), &lLandmarkInfo);
+            lv2Pos1 = MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector()));
+            lBBPos1 = rw::math::vpu::Min(lBBPos1, lv2Pos1);
+            lBBPos2 = rw::math::vpu::Max(lBBPos2, lv2Pos1);
         }
 
-        const f32 lfWidth  = lv2Max.mV.x - lv2Min.mV.x;
-        const f32 lfHeight = lv2Max.mV.y - lv2Min.mV.y;
+        lv2Pos1 = lBBPos2 + lBBPos1;
+        lv2Pos1 /= 2.0f;
+        mMainMapComponent.SetDesiredWorldCentre(lv2Pos1);
 
-        const Vector2 lv2Centre((lv2Max.mV.x + lv2Min.mV.x) * 0.5f,
-                                (lv2Max.mV.y + lv2Min.mV.y) * 0.5f);
-        mMainMapComponent.SetDesiredWorldCentre(lv2Centre);
-
-        const Vector2& lv2DisplayRect = (lfHeight > lfWidth) ? K_PRERACE_TALL_DISPLAY_RECT
-                                                             : K_PRERACE_LONG_DISPLAY_RECT;
-
-        return MapTransform::CalculateZoomFactor(lv2Min, lv2Max, lv2DisplayRect,
-                                                 1.7777778f);
+        // The display rect is chosen by `height > width` (vcmpgtfp. 0x824BEAD0, branch 0x824BEB0C); 1.7777778f is
+        // flt_82F27384 (0x824BEB2C).
+        return MapTransform::CalculateZoomFactor(lBBPos1, lBBPos2,
+                                                 (lBBPos2.Y() - lBBPos1.Y() > lBBPos2.X() - lBBPos1.X())
+                                                     ? K_PRERACE_TALL_DISPLAY_RECT
+                                                     : K_PRERACE_LONG_DISPLAY_RECT,
+                                                 1.7777778f);   // 0x82F27384
     }
 }
 

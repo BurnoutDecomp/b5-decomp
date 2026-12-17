@@ -374,8 +374,8 @@ namespace BrnGui
             // and GuiCache exposes as GetPlayerInfo()->mv3PlayerCarPosition; the two other lanes this body
             // reads are the local car id (+0x4AF0) and the active-race-car index (+0x4B00),
             // both of which have their own committed accessors.
-            const Vector3& lrv4PlayerWorldPos = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
-            CGS_ASSERT_AT(&lrv4PlayerWorldPos != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 2183);   // cpp:2183 (non-fatal)
+            const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();   // DWARF cpp:2143
+            CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 2183);   // cpp:2183 (non-fatal)
 
             // -----------------------------------------------------------------
             // World -> device, then onto the cursor.
@@ -406,60 +406,25 @@ namespace BrnGui
             // header-inline on the console and body-less here, and which member each reads
             // is not attested (BrnMainMap.h says so at their declarations).
             // -----------------------------------------------------------------
-            Vector2 lv2PlayerMapPoint;
-            lv2PlayerMapPoint.mV = __vpermwi(lrv4PlayerWorldPos.mV, VPERMWI_CONST(0, 2, 0, 0));
+            const Vector2 lv2PlayersPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2147
+                MapTransform::Flatten(lpPlayerInfo->mv3PlayerCarPosition),
+                MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
+                MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
 
-            // ARTIST824BF744..908 constructs the two coordinate spaces in VMX,
-            // composes the view rows with device space, then makes one Transform call.
-            const __vector4 lvZero = __vspltisw(0);
-            const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-            const __vector4 lvWorldRect = mMainMapComponent.mv4WorldRect.mV;
-            const __vector4 lvViewRect = mMainMapComponent.mv4ViewRect.mV;
-            const __vector4 lvWorldWidth = __vsubfp(__vspltw(lvWorldRect, 2), __vspltw(lvWorldRect, 0));
-            const __vector4 lvWorldHeight = __vsubfp(__vspltw(lvWorldRect, 3), __vspltw(lvWorldRect, 1));
-            Matrix33 lm33MapSpace;
-            lm33MapSpace.xAxis.mV = __vrlimi(lvWorldWidth, lvZero, 6, 0);
-            lm33MapSpace.yAxis.mV = __vrlimi(lvZero, lvWorldHeight, 4, 0);
-            lm33MapSpace.zAxis.mV = __vrlimi(__vpermwi(lvWorldRect, VPERMWI_CONST(0, 1, 0, 0)), lvOne, 2, 0);
-
-            const __vector4 lvViewWidth = __vsubfp(__vspltw(lvViewRect, 2), __vspltw(lvViewRect, 0));
-            const __vector4 lvViewHeight = __vsubfp(__vspltw(lvViewRect, 3), __vspltw(lvViewRect, 1));
-            const __vector4 lavViewRows[3] = {
-                __vrlimi(lvViewWidth, lvZero, 6, 0),
-                __vrlimi(lvZero, lvViewHeight, 4, 0),
-                __vrlimi(__vpermwi(lvViewRect, VPERMWI_CONST(0, 1, 0, 0)), lvOne, 2, 0)
-            };
-            const Matrix33& lrDevice = MapTransform::GetDeviceSpace();
-            Matrix33 lm33To;
-            __vector4 lavToRows[3];
-            for (s32 liRow = 0; liRow < 3; ++liRow)
-            {
-                __vector4 lvRow = __vmulfp(lrDevice.xAxis.mV, __vspltw(lavViewRows[liRow], 0));
-                lvRow = __vmaddfp(lrDevice.yAxis.mV, __vspltw(lavViewRows[liRow], 1), lvRow);
-                lavToRows[liRow] = __vmaddfp(lrDevice.zAxis.mV, __vspltw(lavViewRows[liRow], 2), lvRow);
-            }
-            lm33To.xAxis.mV = lavToRows[0];
-            lm33To.yAxis.mV = lavToRows[1];
-            lm33To.zAxis.mV = lavToRows[2];
-            const Vector2 lv2DevicePoint = MapTransform::Transform(lv2PlayerMapPoint, lm33MapSpace, lm33To);
-
-            mCursor.SetPosition(lv2DevicePoint, true);
+            mCursor.SetPosition(lv2PlayersPosInScreenSpace, true);
 
             // The player's icon becomes the locked icon, and the sound debouncer's previous
             // position is re-seeded from the same lane so the snap does not read as a scroll
             // next frame (`lvx128 v0, r0, r28` twice, into +0x6100 and +0x6130).
             mLockedIconInfo.SetIconType(
                 GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR);
-            mLockedIconInfo.SetPositionLane(Vector4(lrv4PlayerWorldPos.mV));
-            {
-                const Vector3 lAggregateValue(lrv4PlayerWorldPos.mV);
-                mSoundData.mPrevCurPos = lAggregateValue;
-            }
+            mLockedIconInfo.SetPositionLane(Vector4(lpPlayerInfo->mv3PlayerCarPosition.mV));
+            mSoundData.mPrevCurPos = lpPlayerInfo->mv3PlayerCarPosition;
 
             lbPlacedOnPlayer = true;
 
             // `cmplwi r9, 1` on mbSelectRivals -- an explicit compare against 1.
-            if (mbSelectRivals)
+            if (mbSelectRivals == true)
             {
                 mbLocalPlayerSelected = true;
 
@@ -471,25 +436,24 @@ namespace BrnGui
                 // active-race-car index. "Changed" means: the roster row's name differs from
                 // the one already latched, or -- on the no-row path -- a non-empty latched
                 // name is being cleared.
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpRosterRow =
-                    mpGuiCache->GetOnlinePlayerInfo(
-                         static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex()));
+                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatus =   // DWARF cpp:2165
+                    mpGuiCache->GetOnlinePlayerInfo(lpPlayerInfo->mePlayerActiveRaceCarIndex);
 
-                bool lbPlayerNameChanged = false;
-                if (lpRosterRow != 0)
+                bool lbNewPlayer = false;   // DWARF cpp:2164
+                if (lpPlayerStatus != 0)
                 {
-                    lbPlayerNameChanged =
+                    lbNewPlayer =
                         (LobbyNameCmp(mPlayerName.macName,
-                                      lpRosterRow->mPlayerName.macName) != 0);
-                    mPlayerName.Construct(lpRosterRow->mPlayerName.macName);
+                                      lpPlayerStatus->mPlayerName.macName) != 0);
+                    mPlayerName.Construct(lpPlayerStatus->mPlayerName.macName);
                 }
                 else
                 {
-                    lbPlayerNameChanged  = (mPlayerName.macName[0] != '\0');
+                    lbNewPlayer  = (mPlayerName.macName[0] != '\0');
                     mPlayerName.macName[0] = '\0';   // X360 `stb r27, 0x60C8`
                 }
 
-                if (lbPlayerNameChanged)
+                if (lbNewPlayer)
                 {
                     // INLINING REVERSED, exactly as wJ_05's UpdateButtonPrompts documents:
                     // the X360 emits AddOutputAptViewState("apt_Transition", <name>, false)
@@ -500,19 +464,24 @@ namespace BrnGui
                     // meNavigationButtonsState here; it only runs the transition.
                     //
                     // The offline screen type falls through with no transition at all.
-                    if (meScreenType == E_SCREEN_TYPE_ONLINE)
+                    switch (meScreenType)
                     {
-                        mButtonPromptsAnimation.Run("FreeburnLobbyRival");
-                    }
-                    else if (meScreenType == E_SCREEN_TYPE_ONLINE_FROM_PAUSE)
-                    {
-                        mButtonPromptsAnimation.Run("FreeburnLobbyPauseRival");
+                    case E_SCREEN_TYPE_ONLINE:
+                        mButtonPromptsAnimation.Run(
+                            KAPC_BUTTON_PROMPT_ANIMATION_STATES[E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_RIVAL]);   // 0x82F26EC8[6]
+                        break;
+                    case E_SCREEN_TYPE_ONLINE_FROM_PAUSE:
+                        mButtonPromptsAnimation.Run(
+                            KAPC_BUTTON_PROMPT_ANIMATION_STATES[E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_PAUSE_RIVAL]);   // 0x82F26EC8[7]
+                        break;
+                    default:
+                        break;
                     }
                 }
 
                 // `ld r11, 0x10(r28)` / `std r11, 0x60B8(r31)` -- the whole 8-byte CgsID.
                 // Reached on BOTH the named and the un-named paths.
-                mHoveringRivalId = mpGuiCache->GetLocalPlayerCarId();
+                mHoveringRivalId = lpPlayerInfo->mSelectedCarId;
             }
         }
 
@@ -2203,6 +2172,14 @@ namespace BrnGui
     // ================================================================================
     f32 CrashNavMap::CalculateEventZoomFactor()
     {
+        // DWARF cpp:2070..:2091. ARTIST keeps the running bounds in two stack vectors and folds every checkpoint
+        // with vminfp / vmaxfp, the world -> map-plane swizzle being MapTransform::Flatten's vperm.
+        s32 liLandmarkIndex;
+        s32 liNumCheckpoints;
+        Vector2 lv2Pos1;
+        Vector2 lv2Pos2;
+        Vector2 lBBPos1;
+        Vector2 lBBPos2;
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
             mpGuiCache->GetEventStartInfoFromEventID(muInspectingEventID);
 
@@ -2211,56 +2188,38 @@ namespace BrnGui
         const BrnProgression::RaceEventData* lpRaceEventData =
             mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(muInspectingEventID);
 
-        // cpp:2120 / cpp:2121 -- both non-fatal on the console; both pointers are used
-        // regardless, exactly as below.
+        // cpp:2120 / cpp:2121 -- both non-fatal on the console; both pointers are used regardless.
         CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 2120);
         CGS_ASSERT_AT(lpRaceEventData, "lpRaceEventData", CGS_ARTIST_FILE, 2121);
 
-        // Seed the bounding box with the event start marker. The console does the
-        // world -> map-plane swizzle with one vperm (see the mask note in the banner);
-        // lanes 2/3 are the redundant copy of lane 0 that mask produces.
-        Vector2 lv2Min;
-        lv2Min.mV = __vpermwi(lpEventStart->GetPosition().mV, VPERMWI_CONST(0, 2, 0, 0));
-        Vector2 lv2Max = lv2Min;
+        Vector2 lv2FlattenedStartPos = MapTransform::Flatten(lpEventStart->GetPosition());
+        lBBPos1 = lv2FlattenedStartPos;
+        lBBPos2 = lv2FlattenedStartPos;
 
-        // The count is re-read every pass on the console; GetCheckpointCount() in the
-        // condition keeps that. GetCheckpointData carries the inlined bounds assert.
-        for (s32 liCheckpointIndex = 0;
-             liCheckpointIndex < lpRaceEventData->GetCheckpointCount();
-             ++liCheckpointIndex)
+        // The console re-reads the count every pass (`lwz r11, 0x1c(r29)` at 0x824BF62C), which the hoisted
+        // DWARF local liNumCheckpoints does not reproduce; the condition form scored lower while GetCheckpointData is out of line.
+        liNumCheckpoints = lpRaceEventData->GetCheckpointCount();
+        for (liLandmarkIndex = 0; liLandmarkIndex < liNumCheckpoints; ++liLandmarkIndex)
         {
-            GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
+            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
             mpGuiCache->GetLandmarkInfoFromID(
-                lpRaceEventData->GetCheckpointData(liCheckpointIndex)->GetLandmarkId(),
-                &lIconInfo);
-
-            const Vector4& lrv4IconPosition = lIconInfo.GetPositionLane();
-
-            Vector2 lv2Point;
-            lv2Point.mV = __vpermwi(lrv4IconPosition.mV, VPERMWI_CONST(0, 2, 0, 0));
-            lv2Min.mV = __vminfp(lv2Min.mV, lv2Point.mV);
-            lv2Max.mV = __vmaxfp(lv2Max.mV, lv2Point.mV);
+                lpRaceEventData->GetCheckpointData(liLandmarkIndex)->GetLandmarkId(), &lLandmarkInfo);
+            lv2Pos1 = MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector()));
+            lBBPos1 = rw::math::vpu::Min(lBBPos1, lv2Pos1);
+            lBBPos2 = rw::math::vpu::Max(lBBPos2, lv2Pos1);
         }
 
-        // (max + min) * 0.5 -- see the vrefp note in the banner.
-        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lTwo = __vcfsx(__vspltisw(2), 0);
-        __vector4 lHalf = __vrefp(lTwo);
-        lHalf = __vmaddfp(lHalf, __vnmsubfp(lHalf, lTwo, lOne), lHalf);
-        lHalf = __vmaddfp(lHalf, __vnmsubfp(lHalf, lTwo, lOne), lHalf);
-        Vector2 lv2Centre;
-        lv2Centre.mV = __vmulfp(__vaddfp(lv2Max.mV, lv2Min.mV), lHalf);
-        mMainMapComponent.SetDesiredWorldCentre(lv2Centre);
+        lv2Pos1 = lBBPos2 + lBBPos1;
+        lv2Pos1 /= 2.0f;
+        mMainMapComponent.SetDesiredWorldCentre(lv2Pos1);
 
-        // A box that is taller than it is wide gets framed against the tall rect.
-        const f32 lfWidth  = lv2Max.mV.x - lv2Min.mV.x;
-        const f32 lfHeight = lv2Max.mV.y - lv2Min.mV.y;
-        const Vector2 lv2DisplayRect = (lfHeight > lfWidth) ? K_CRASHNAV_TALL_DISPLAY_RECT
-                                                            : K_CRASHNAV_LONG_DISPLAY_RECT;
-
-        // X360 flt_82F27384 == 1.7777778, the 16:9 display aspect (a shared rodata scalar).
-        return MapTransform::CalculateZoomFactor(lv2Min, lv2Max, lv2DisplayRect,
-                                                 16.0f / 9.0f);
+        // A box that is taller than it is wide gets framed against the tall rect. 16.0f / 9.0f is the 16:9 display
+        // aspect flt_82F27384 (0x82F27384 == 1.7777778).
+        return MapTransform::CalculateZoomFactor(lBBPos1, lBBPos2,
+                                                 (lBBPos2.Y() - lBBPos1.Y() > lBBPos2.X() - lBBPos1.X())
+                                                     ? K_CRASHNAV_TALL_DISPLAY_RECT
+                                                     : K_CRASHNAV_LONG_DISPLAY_RECT,
+                                                 1.7777778f);   // 0x82F27384
     }
 }
 
@@ -2680,29 +2639,19 @@ namespace BrnGui
             // the (x,z) world plane, so the cursor is projected through DeviceToWorld and
             // flattened before the two can be subtracted.
             const Vector2 lv2CursorPos = mCursor.GetPosition();
-            const Vector2 lv2CursorWorld = MapTransform::Flatten(MapTransform::DeviceToWorld(lv2CursorPos));
+            Vector2 lv2MapCentreToCursorWorld =   // DWARF cpp:621
+                MapTransform::Flatten(MapTransform::DeviceToWorld(lv2CursorPos)) - mv2WorldCentrePoint;
+            rw::math::vpu::VecFloat lMagnitude = rw::math::vpu::Magnitude(lv2MapCentreToCursorWorld);   // cpp:616
+            rw::math::vpu::VecFloat lClampedMagnitude;   // cpp:617
 
-            Vector2 lv2MapCentreToCursorWorld;
-            lv2MapCentreToCursorWorld.mV = __vsubfp(lv2CursorWorld.mV, mv2WorldCentrePoint.mV);
-            const rw::math::vpu::VecFloat lMagnitude = rw::math::vpu::Magnitude(lv2MapCentreToCursorWorld);
-            const Vector4 lv4Tolerance(KF_MAP_SCROLL_TOLERANCE, 0.0f, 0.0f, 0.0f);
-            unsigned int luComparison;
-            __vcmpgtfpR(lMagnitude.mV, __vspltw(lv4Tolerance.mV, 0), &luComparison);
-
-            if ((luComparison & 0x80) != 0)
+            // vcmpgtfp. 0x824D8D84 against KF_MAP_SCROLL_TOLERANCE (the 10.0f stored at 0x60(r1), 0x824D8D1C).
+            if (lMagnitude > KF_MAP_SCROLL_TOLERANCE)
             {
-                const Vector4 lv4Accel(KF_MAP_SCROLL_ACCEL, 0.0f, 0.0f, 0.0f);
-                mv2MapScrollVelocity.mV = __vmaddfp(lv2MapCentreToCursorWorld.mV,
-                    __vspltw(lv4Accel.mV, 0), mv2MapScrollVelocity.mV);
-                const rw::math::vpu::VecFloat lVelocityMagnitude = rw::math::vpu::Magnitude(mv2MapScrollVelocity);
-                const Vector4 lv4Min(-KF_MAX_SCROLL_SPEED, 0.0f, 0.0f, 0.0f);
-                const Vector4 lv4Max(KF_MAX_SCROLL_SPEED, 0.0f, 0.0f, 0.0f);
-                const __vector4 lvClamped = __vminfp(__vspltw(lv4Max.mV, 0),
-                    __vmaxfp(__vspltw(lv4Min.mV, 0), lVelocityMagnitude.mV));
-                mv2MapScrollVelocity.mV = __vmulfp(mv2MapScrollVelocity.mV, lvClamped);
-                Vector2 lv2DesiredCentre;
-                lv2DesiredCentre.mV = __vaddfp(mv2WorldCentrePoint.mV, mv2MapScrollVelocity.mV);
-                mMainMapComponent.SetDesiredWorldCentre(lv2DesiredCentre);
+                mv2MapScrollVelocity = mv2MapScrollVelocity + lv2MapCentreToCursorWorld * KF_MAP_SCROLL_ACCEL;   // vmaddfp 0x824D8DF0
+                lMagnitude = rw::math::vpu::Magnitude(mv2MapScrollVelocity);
+                lClampedMagnitude = rw::math::vpu::Clamp(lMagnitude, rw::math::vpu::VecFloat(-KF_MAX_SCROLL_SPEED), rw::math::vpu::VecFloat(KF_MAX_SCROLL_SPEED));   // vmaxfp / vminfp 0x824D8E44 / 0x824D8E48
+                mv2MapScrollVelocity = mv2MapScrollVelocity * lClampedMagnitude;
+                mMainMapComponent.SetDesiredWorldCentre(mv2WorldCentrePoint + mv2MapScrollVelocity);
 
                 lbMapIsScrolling = true;
             }
