@@ -643,14 +643,14 @@ void TriggerEntityModule::ProcessRemoveTriggerEvents(
         CgsDev::Assert::EndAssert();
     }
 
-    const TriggerEntityModuleIO::TriggerManagementInputInterface::RemoveTriggerQueue& lrQueue =
-        lpInputInterface->GetRemoveTriggerEventQueue();
+    const TriggerEntityModuleIO::TriggerManagementInputInterface::RemoveTriggerQueue* lRemoveTriggerEventQueue =
+        &lpInputInterface->GetRemoveTriggerEventQueue();                                      // DWARF :439
 
     // The console's loop counter is a plain int re-compared against the queue's live length
     // on every iteration (the length is not cached).
-    for (s32 liIndex = 0; liIndex < lrQueue.GetLength(); ++liIndex)
+    for (s32 liIndex = 0; liIndex < lRemoveTriggerEventQueue->GetLength(); ++liIndex)
     {
-        const TriggerEntityModuleIO::InRemoveTriggerEvent* lpEvent = &lrQueue.GetEvent(liIndex);     // DWARF :447
+        const TriggerEntityModuleIO::InRemoveTriggerEvent* lpEvent = &lRemoveTriggerEventQueue->GetEvent(liIndex);     // DWARF :447
 
         // Lowest USED slot, then keep stepping to the next used slot until the handles match.
         // ARTIST 0x822D9CFC..0x822D9ED4: a for-loop over the used slots whose match arm (0x822D9D14 beq ->

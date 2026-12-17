@@ -8799,7 +8799,7 @@ namespace
 void RaceCarEntityModule::HandleStopModeAction(const BrnGameState::GameStateModuleIO::StopModeAction* lpAction,
                                                RaceCarEntityModuleIO::OutputBuffer_PreScene*         lpOutput)
 {
-    bool lbShowtimeEndedHere = false;                                                  // r26
+    bool lbWasInShowtime = false;                                                  // r26
 
     SetAllCarsOnStartLine(ActiveRaceCar::E_RACE_START_STATE_RACING, true);
     ClearAllActiveRaceCarToPlayerScoringMappings();
@@ -8815,12 +8815,10 @@ void RaceCarEntityModule::HandleStopModeAction(const BrnGameState::GameStateModu
         miPlayerBaseDeformationTypeMirror = miPlayerBaseDeformationTypeSaved;
     }
 
-    BoostStrategy* lpBoostStrategy = mBoostManager.GetBoostStrategy();               // +0x450
-    lpBoostStrategy->SetInfiniteBoost(false);                                          // vtbl+128
+    mBoostManager.GetBoostStrategy()->SetInfiniteBoost(false);                         // vtbl+128
 
     ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
     CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 8511);                 // :8511
-    CGS_ASSERT(lpPlayerActiveRaceCar->IsAttached(), "IsAttached()");                 // BrnActiveRaceCar.h:1089
     lpPlayerActiveRaceCar->GetGlobalRaceCar()->SetInCurrentGameMode(false, true);
     lpPlayerActiveRaceCar->SetInGameMode(false);                                       // stb 0, 0x777
 
@@ -8834,8 +8832,8 @@ void RaceCarEntityModule::HandleStopModeAction(const BrnGameState::GameStateModu
         if (mCrashPlayManager.IsInShowtime())
         {
             mCrashPlayManager.SetInShowtime(false);
-            lpBoostStrategy->OnEndCrashPlay();                                          // vtbl+56
-            lbShowtimeEndedHere = true;
+            mBoostManager.GetBoostStrategy()->OnEndCrashPlay();                                          // vtbl+56
+            lbWasInShowtime = true;
         }
     }
 
@@ -8844,7 +8842,7 @@ void RaceCarEntityModule::HandleStopModeAction(const BrnGameState::GameStateModu
         RemoveRivals(lpOutput, false);
     }
 
-    lpBoostStrategy->ResetBoostEventModeModifier();                                    // +0xAC <- +0xB0
+    mBoostManager.GetBoostStrategy()->ResetBoostEventModeModifier();                                    // +0xAC <- +0xB0
     lpPlayerActiveRaceCar->SetIndicatorState(false, false);
 
     mxGameModeFlags              = 0;                                                  // std r30, +0x18358
@@ -8862,7 +8860,7 @@ void RaceCarEntityModule::HandleStopModeAction(const BrnGameState::GameStateModu
     {
         const s32 liStoppedGameModeType = static_cast<s32>(lpAction->meGameModeType);   // lwz 0(action)
 
-        if (lbShowtimeEndedHere || liStoppedGameModeType < 10)
+        if (lbWasInShowtime || liStoppedGameModeType < 10)
         {
             lpPlayerActiveRaceCar->GetGlobalRaceCar()->RequestResetOnTrack(
                 KF_POST_MODE_RESET_SPEED, BrnAI::E_RESET_TYPE_STANDARD, 0.0f);

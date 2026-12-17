@@ -287,8 +287,8 @@ void RaceCarEntityModule::UpdateTrafficAndRaceCarNearMisses(
     CGS_ASSERT_AT( lpNearMissTrafficCollection != 0, "lpNearMissTrafficCollection != NULL" , CGS_ARTIST_UNITY_BRNRACECARENTITYMODULE_CPP_FILE, 4538);
 
     const bool lbAllowPowerParking =                                                              // :4465
-            mbIsInGameMode ?
-            meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY : true;
+            ( !mbIsInGameMode ||
+              meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ) ? 1 : 0;
 
     for( u32 luCurrentTrafficCar = 0; luCurrentTrafficCar < lpNearMissTrafficCollection->GetLength(); ++luCurrentTrafficCar )   // :4467
     {

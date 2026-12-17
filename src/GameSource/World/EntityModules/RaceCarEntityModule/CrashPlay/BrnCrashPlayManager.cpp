@@ -979,12 +979,15 @@ bool CrashPlayManager::IsPlayerInShowtimeOnGround() const
 // ----------------------------------------------------------------------------
 void CrashPlayManager::Deactivate()
 {
-    mfBoostPercentage   = 0.0f;
-    mbIsCrashPlayActive = false;
-
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    if (mbIsCrashPlayActive)                                  // ARTIST 0x82307B90 lbz 0x14c(r11)
     {
-        *CgsDev::Log::gpDebugPrint << "SHOWTIME! CrashPlayManager::Deactivate called.\n";
+        mfBoostPercentage   = 0.0f;
+        mbIsCrashPlayActive = false;
+
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "SHOWTIME! CrashPlayManager::Deactivate called.\n";
+        }
     }
 }
 
