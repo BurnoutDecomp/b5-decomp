@@ -1266,11 +1266,10 @@ bool BundleLoaderModule::CheckForUnloads(BundleLoaderIO::OutputBuffer* lpOutputB
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "Unloading " << lUnloadRequest.GetFileName() << "\n";   // 0x828FB4EC: the request's own name, not the upper-cased copy
             ID lid = GetBundleResourceListId(lacFNameUppr);
-            s32 liIndex = 0;
-            while (liIndex < miMaxLoadedBundles) {
+            s32 liIndex;
+            for (liIndex = 0; liIndex < miMaxLoadedBundles; ++liIndex) {
                 if (mpLoadedBundles[liIndex].miPoolId == lUnloadRequest.GetPoolId() && mpLoadedBundles[liIndex].mResourceId == lid)
                     break;
-                ++liIndex;
             }
             if (liIndex != miMaxLoadedBundles) {
                 if (mpLoadedBundles[liIndex].miRefCount == 1) {
@@ -1288,10 +1287,10 @@ bool BundleLoaderModule::CheckForUnloads(BundleLoaderIO::OutputBuffer* lpOutputB
                 lResponse.Construct(lUnloadRequest.GetUser(), lUnloadRequest.GetEventId(), lUnloadRequest.GetFileName(),
                                     lUnloadRequest.GetPoolId(), false);
                 lpOutputBuffer->GetUnloadBundleResponseQueue()->AddEvent(lResponse);
-            } else {
-                CGS_FAIL_STREAM_AT("Could not find bundle " << lacFNameUppr << " in pool " << lUnloadRequest.GetPoolId() << " to unload\n",
-                                   CGS_ARTIST_BUNDLE_LOADER_FILE, 1755);
             }
+            CGS_ASSERT_STREAM_AT(liIndex != miMaxLoadedBundles,
+                                 "Could not find bundle " << lacFNameUppr << " in pool " << lUnloadRequest.GetPoolId() << " to unload\n",
+                                 CGS_ARTIST_BUNDLE_LOADER_FILE, 1755);
         }
         return true;
     }
