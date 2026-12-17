@@ -49,6 +49,7 @@
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityModuleIO.h" // OutputBuffer_PreScene / _PostPhysics / _PrePhysics
 #include "GameSource/World/EntityModules/PropEntityModule/SharedIO/BrnPropToTrafficInterface.h" // PropToTrafficInterface (SendTrafficLightRestoreEvents)
 #include <vectorintrinsics.h>
+#include "rw/math/vpu/matrix44affine_operation.h"   // rw::math::vpu::IsValid(Matrix44Affine), the RwMath::IsValid asserts
 #define CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropZoneManager.cpp"
 #define CGS_ARTIST_FILE_CGSENTITYID_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityId.h"
 
@@ -152,29 +153,6 @@ namespace BrnWorld
     // 0.5 m/s, not the 0.01 the pre-round-2 placeholder assumed. No DWARF name is attested
     // for the constant, so it keeps this file's descriptive one.
     static const f32 KF_FIRST_MOVE_THRESHOLD = 0.5f;   // MEASURED: flt_820147FC via 0x82C4C2B8
-
-    // RwMath::IsValid(matrix) -- the X360 inlines this as a per-lane vcmpeqfp self-compare
-    // (a finite float equals itself; a NaN does not). Restored here as a finite check over
-    // every translation/basis lane of the affine transform.
-    static bool IsValid_PROPZONEMANAGER(const Matrix44Affine& lTransform)
-    {
-        const Vector3& lR = lTransform.Right();
-        const Vector3& lU = lTransform.Up();
-        const Vector3& lA = lTransform.At();
-        const Vector3& lP = lTransform.Pos();
-        return (lR.GetX().GetFloat() == lR.GetX().GetFloat())
-            && (lR.GetY().GetFloat() == lR.GetY().GetFloat())
-            && (lR.GetZ().GetFloat() == lR.GetZ().GetFloat())
-            && (lU.GetX().GetFloat() == lU.GetX().GetFloat())
-            && (lU.GetY().GetFloat() == lU.GetY().GetFloat())
-            && (lU.GetZ().GetFloat() == lU.GetZ().GetFloat())
-            && (lA.GetX().GetFloat() == lA.GetX().GetFloat())
-            && (lA.GetY().GetFloat() == lA.GetY().GetFloat())
-            && (lA.GetZ().GetFloat() == lA.GetZ().GetFloat())
-            && (lP.GetX().GetFloat() == lP.GetX().GetFloat())
-            && (lP.GetY().GetFloat() == lP.GetY().GetFloat())
-            && (lP.GetZ().GetFloat() == lP.GetZ().GetFloat());
-    }
 
     // ========================================================================
     // PropGraphicsManager::Register @ 0x822A9DE8
@@ -1440,7 +1418,7 @@ namespace BrnWorld
         // 0x822F0948). lLinearVelocity IS read -- by the first-move gate below.
         (void)lAngularVelocity;
 
-        CGS_ASSERT_AT(IsValid_PROPZONEMANAGER(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 722);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 722);
 
         // "Below world floor" predicate (X360 v108 @ 0x822F0B80-0x822F0BA4):
         //   vcmpgtfp v0, [unk_82FAD840], splat(lTransform.Pos().y)
@@ -1555,7 +1533,7 @@ namespace BrnWorld
         {
             // --- updating the whole (non-smashed) prop ---
             CGS_ASSERT_AT(!lpProp->IsSmashed(), "!lpProp->IsSmashed()", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 741);
-            CGS_ASSERT_AT(IsValid_PROPZONEMANAGER(lTransform), "IsValid(lTransform)", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 746);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "IsValid(lTransform)", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 746);
 
             // "Fell out of the world" / sanity bounds: each position axis must be within
             // +/-KF_MAX_VALID_POSITION_ALONG_AXIS. Restored from the per-axis vcmpgtfp

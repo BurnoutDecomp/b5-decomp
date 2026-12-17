@@ -71,15 +71,6 @@ namespace BrnWorld
         CGS_ALIGN(16) f32 gaInertiaScaleVector[4];
         CGS_STATIC_ASSERT((sizeof(gaInertiaScaleVector) == 16), "ARTIST inertia scale is one VMX vector");
 
-        // --- de-inlined rwmath helpers (the RwMath:: free functions the X360 folded in) ---
-
-        // RwMath::MagnitudeSquared(a - b): the squared distance between two world points.
-        inline f32 MagnitudeSquared(const Vector3& lrA, const Vector3& lrB)
-        {
-            const __vector4 lDelta = __vsubfp(lrA.mV, lrB.mV);
-            return VecFloat(__vmsum3fp(lDelta, lDelta)).GetFloat();
-        }
-
         // RwMath::IsValid(transform): every lane of all four rows is finite (the X360
         // per-row, per-lane vcmpeqfp self-compare == "not NaN", ANDed over the four rows).
         // Used only to fire a debug assert; resolved by ADL to rw::math::vpu::IsValid
@@ -89,13 +80,6 @@ namespace BrnWorld
         inline Vector3 MakeVector3(f32 lfX, f32 lfY, f32 lfZ)
         {
             return Vector3(lfX, lfY, lfZ);
-        }
-
-        // Broadcast a scalar into all four lanes (the VecFloat the inertia helper takes; the
-        // X360 splats the volume radius across the register before the call).
-        inline VecFloat lBroadcast(f32 lfValue)
-        {
-            return VecFloat(lfValue);
         }
 
     }
@@ -273,7 +257,7 @@ namespace BrnWorld
                 PropEntityInstance* lpProp = lrZoneManager.GetProp(lu16ZoneId, luPropIndex);
 
                 const Matrix44Affine& lrTransform = lpProp->GetWorldTransform();
-                if (MagnitudeSquared(lrCamera, lrTransform.Pos()) > lfMaxDistSq)
+                if (rw::math::vpu::MagnitudeSquared(lrCamera - lrTransform.Pos()) > lfMaxDistSq)
                 {
                     continue;
                 }
@@ -392,7 +376,7 @@ namespace BrnWorld
                 }
 
                 const Matrix44Affine& lrTransform = lpProp->GetWorldTransform();
-                if (MagnitudeSquared(lrCamera, lrTransform.Pos()) > lfMaxDistSq)
+                if (rw::math::vpu::MagnitudeSquared(lrCamera - lrTransform.Pos()) > lfMaxDistSq)
                 {
                     continue;
                 }
@@ -488,7 +472,7 @@ namespace BrnWorld
                 PropEntityInstance* lpProp = mpPropEntityModule->mZoneManager.GetProp(lu16ZoneId, luPropIndex);
 
                 const Matrix44Affine& lrTransform = lpProp->GetWorldTransform();
-                if (MagnitudeSquared(lrCamera, lrTransform.Pos()) > lfMaxDistSq)
+                if (rw::math::vpu::MagnitudeSquared(lrCamera - lrTransform.Pos()) > lfMaxDistSq)
                 {
                     continue;
                 }
@@ -513,13 +497,13 @@ namespace BrnWorld
 
                         const BrnPhysics::Props::PropPartVolumeGroup& lrPart = lpType->GetPartVolumeGroups()[luPartIndex];
                         RenderInertiaBox(lpDisplay, lpPart->mWorldTransform,
-                                         lrPart.GetInertia(), lBroadcast(lrPart.GetMass()));
+                                         lrPart.GetInertia(), VecFloat(lrPart.GetMass()));
                     }
                 }
                 else
                 {
                     RenderInertiaBox(lpDisplay, lrTransform,
-                                     lpType->GetInertia(), lBroadcast(lpType->GetMass()));
+                                     lpType->GetInertia(), VecFloat(lpType->GetMass()));
                 }
             }
         }
@@ -619,7 +603,7 @@ namespace BrnWorld
                 }
 
                 const Matrix44Affine& lrTransform = lpProp->GetWorldTransform();
-                if (MagnitudeSquared(lrCamera, lrTransform.Pos()) > lfMaxDistSq)
+                if (rw::math::vpu::MagnitudeSquared(lrCamera - lrTransform.Pos()) > lfMaxDistSq)
                 {
                     continue;
                 }

@@ -19,6 +19,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostStrategy.h"
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (KF_ONCOMING_MINSPEED)
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // EGameModeType
+#include "GameSource/GameState/BrnGameEvents.h"   // GameEventQueue::AddGameEvent and the boost world events (DWARF BrnBoostStrategy.cpp:248..:341)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleIOQueues.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/math/fpu/scalar_operation.h"
@@ -43,31 +44,6 @@ namespace BrnWorld
     // times 33.5f at 0x82020A8C, stored to 0x82FAD618), so SetOncomingState reads it from storage.
     // The slot is .bss in the image, which is why it was once read as 0.0f.
     const f32 BoostStrategy::KF_ONCOMING_MINSPEED = CgsCore::KF_MPH_TO_MPS * 33.5f;
-
-    namespace
-    {
-        template <typename Payload>
-        void AddBoostEvent(RaceCarEntityModuleIO::GameEventQueue* lpQueue,
-                           const Payload& lrPayload, s32 liEventId)
-        {
-            lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lrPayload),
-                              liEventId, static_cast<s32>(sizeof(Payload)));
-        }
-
-        struct ScalarBoostEvent
-        {
-            f32 mfValue;
-        };
-
-        struct TailgatingBoostEvent
-        {
-            f32                 mfDistance;
-            EActiveRaceCarIndex meCarIndex;
-        };
-
-        CGS_STATIC_ASSERT((sizeof(ScalarBoostEvent) == 4), "Breaker scalar boost events are 4 bytes");
-        CGS_STATIC_ASSERT((sizeof(TailgatingBoostEvent) == 8), "Breaker tailgating event is 8 bytes");
-    }
 
 // Prepare @0x822A5C48.  The apparent VMX stores in Breaker are the compiler's
 // implementation of Vector3::SetZero and scalar zero stores; only
@@ -410,9 +386,10 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
     {
         if (mfCurrentBoostingTime != 0.0f)
         {
-            const ScalarBoostEvent lEvent = { mfCurrentBoostingTime };
+            BrnGameState::GameStateModuleIO::BoostTimeCompleteEvent lBoostTimeCompleteEvent;
+            lBoostTimeCompleteEvent.mfTimeSpentBoosting = mfCurrentBoostingTime;
             CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue", CGS_ARTIST_UNITY_BRNBOOSTSTRATEGY_CPP_FILE, 253);
-            AddBoostEvent(lpEventQueue, lEvent, 55);
+            lpEventQueue->AddGameEvent(lBoostTimeCompleteEvent);
         }
         mfCurrentBoostingTime = 0.0f;
     }
@@ -424,8 +401,9 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
             AreWeAllowedToBoost() &&
             mfBoostAmount > mfMaxBoost * 0.5f)
         {
-            const s32 liTrainingType = 50;
-            AddBoostEvent(lpEventQueue, liTrainingType, 113);
+            BrnGameState::GameStateModuleIO::RequestGameTrainingEvent lRequestTraining;
+            lRequestTraining.meTrainingType = 50;
+            lpEventQueue->AddGameEvent(lRequestTraining);
         }
     }
 
@@ -434,8 +412,9 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
     if (mbDrifting)
     {
         mfDriftingDistance += lfDistance;
-        const ScalarBoostEvent lEvent = { mfDriftingDistance };
-        AddBoostEvent(lpEventQueue, lEvent, 67);
+        BrnGameState::GameStateModuleIO::DriftingEvent lEvent;
+        lEvent.mfDistance = mfDriftingDistance;
+        lpEventQueue->AddGameEvent(lEvent);
     }
     else
     {
@@ -444,8 +423,9 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
 
     if (!rw::math::fpu::IsZero(mfSpinAngle))
     {
-        const ScalarBoostEvent lEvent = { mfSpinAngle };
-        AddBoostEvent(lpEventQueue, lEvent, 68);
+        BrnGameState::GameStateModuleIO::SpinningEvent lEvent;
+        lEvent.mfSpinAngle = mfSpinAngle;
+        lpEventQueue->AddGameEvent(lEvent);
     }
 
     if (mbCrashing)
@@ -459,15 +439,17 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
     if (mbOncoming)
     {
         mfOncomingDistance += lfDistance;
-        const ScalarBoostEvent lEvent = { mfOncomingDistance };
-        AddBoostEvent(lpEventQueue, lEvent, 70);
+        BrnGameState::GameStateModuleIO::OncomingEvent lEvent;
+        lEvent.mfDistance = mfOncomingDistance;
+        lpEventQueue->AddGameEvent(lEvent);
     }
     else
     {
         if (mfOncomingDistance > 0.0f)
         {
-            const ScalarBoostEvent lEvent = { mfOncomingDistance };
-            AddBoostEvent(lpEventQueue, lEvent, 71);
+            BrnGameState::GameStateModuleIO::OncomingCompletedEvent lEvent;
+            lEvent.mfDistance = mfOncomingDistance;
+            lpEventQueue->AddGameEvent(lEvent);
         }
         mfOncomingDistance = 0.0f;
     }
@@ -475,12 +457,10 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
     if (mbIsTailgating)
     {
         mfTailgatingDistance += lfDistance;
-        const TailgatingBoostEvent lEvent =
-        {
-            mfTailgatingDistance,
-            meTailgatedCarIndex
-        };
-        AddBoostEvent(lpEventQueue, lEvent, 72);
+        BrnGameState::GameStateModuleIO::TailgatingEvent lEvent;
+        lEvent.mfDistance = mfTailgatingDistance;
+        lEvent.meTailgatedCarIndex = meTailgatedCarIndex;
+        lpEventQueue->AddGameEvent(lEvent);
     }
     else
     {

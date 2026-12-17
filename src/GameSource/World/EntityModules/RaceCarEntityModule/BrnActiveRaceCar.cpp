@@ -2562,15 +2562,6 @@ namespace
     const u32 KU_CULLING_GROUP_PLAYER_CAR = 6u;
     const u32 KU_CULLING_GROUP_AI_CAR     = 5u;
     const u32 KU_CULLING_GROUP_OTHER_CAR  = 1u;
-
-    // dot3 + sqrt, the console's `vmsum3fp128` followed by `vrsqrtefp` and two
-    // Newton-Raphson refinements (0x822EB864..0x822EB8A4). The refined reciprocal square
-    // root times the input is the square root; `vsel ... vcmpeqfp128 v9, v127, v0` returns
-    // 0 for a zero input, which sqrtf(0) also does.
-    f32 Length3(const Vector3& lrV)
-    {
-        return sqrtf(lrV.GetX().GetFloat() * lrV.GetX().GetFloat() + lrV.GetY().GetFloat() * lrV.GetY().GetFloat() + lrV.GetZ().GetFloat() * lrV.GetZ().GetFloat());
-    }
 }
 
 // ============================================================================
@@ -2720,7 +2711,6 @@ void ActiveRaceCar::AddToScene(
     Vector3 lHalfExtents = lrHandlingBodyDimensions;
     lHalfExtents.SetY( lrHandlingBodyDimensions.GetY().GetFloat() + lfHalfDelta );   // vrlimi128 v9, v0, 4, 0
 
-    const f32 lfBoundingRadius = Length3(lHalfExtents);          // vmsum3fp128 + rsqrt refine
 
     // ---- 2. the scene entity --------------------------------------------------------
     CGS_ASSERT(IsAttached(), "IsAttached()");                    // BrnActiveRaceCar.h:1089
@@ -2733,7 +2723,7 @@ void ActiveRaceCar::AddToScene(
     lpSceneInterface->AddEntity(lEntityId,
                                 KU_RACECAR_SCENE_ENTITY_TYPE_FLAG,
                                 GetGlobalRaceCar()->GetPosition(),
-                                lfBoundingRadius);
+                                rw::math::vpu::Magnitude(lHalfExtents));   // 0x822EB864..0x822EB8A4: vmsum3fp128 + rsqrt refine (the SDK Magnitude)
 
     // ---- 3. the collision volume ----------------------------------------------------
     // REWRITTEN 2026-08-18 (wave Q5 finisher) against the REAL rw::collision::BoxVolume,
@@ -2794,9 +2784,9 @@ void ActiveRaceCar::AddToScene(
     // {-halfExtents, +halfExtents}: both tripwires reduce to the same magnitude test, which is
     // why the console emits the identical VMX block twice. (The transform tweak below happens
     // AFTER GetBBox, so it does not enter either test.)
-    CGS_ASSERT(KF_MAX_VALID_HANDLING_BODY_EXTENT > lfBoundingRadius,
+    CGS_ASSERT(KF_MAX_VALID_HANDLING_BODY_EXTENT > rw::math::vpu::Magnitude(lHalfExtents),
                "Invalid handling body on race car");             // X360 :1274 (bbox.Min())
-    CGS_ASSERT(KF_MAX_VALID_HANDLING_BODY_EXTENT > lfBoundingRadius,
+    CGS_ASSERT(KF_MAX_VALID_HANDLING_BODY_EXTENT > rw::math::vpu::Magnitude(lHalfExtents),
                "Invalid handling body on race car");             // X360 :1275 (bbox.Max())
 
     // `cmplwi cr6, r21, 0 ; bne` @0x822EBBB0 -- the console's own null test on Initialize's

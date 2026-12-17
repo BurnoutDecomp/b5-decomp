@@ -40,23 +40,13 @@ namespace BrnWorld
 static const s32 KI_OUT_EVENT_LINE_TEST_FINE_RESULT = 1;
 
 // ---------------------------------------------------------------------------
-// The console's own per-lane "are these two vectors the same" test, inlined at three
-// points of PrePhysicsUpdate (asm `vsubfp128` + `vandc` against the sign mask +
-// `vcmpgtfp.` against flt_82014430, then the >>5 &1 read of CR6 == "no lane exceeded the
-// tolerance"). flt_82014430 READ from the image 2026-09-18 (tools/re/x360rd.py): 0x37800000
-// == 2^-16 == 1.52587890625e-05, not the 1e-4 rw convention this file carried until then.
+// The tolerance of the SDK's rw::math::vpu::IsSimilar(Vector3, Vector3, VecFloat) (_asmIsSimilarV3) as
+// PrePhysicsUpdate inlines it at three points (asm `vsubfp128` + `vandc` against the sign mask +
+// `vcmpgtfp.` against flt_82014430, then the >>5 &1 read of CR6 == "no lane exceeded the tolerance").
+// flt_82014430 READ from the image 2026-09-18 (tools/re/x360rd.py): 0x37800000 == 2^-16 ==
+// 1.52587890625e-05, not the 1e-4 rw convention this file carried until then.
 // ---------------------------------------------------------------------------
 static const f32 KF_PLACE_ON_TRACK_SIMILAR_EPSILON = 1.52587890625e-05f;
-
-static bool AreVectorsSimilar(const Vector3& lrA, const Vector3& lrB)
-{
-    const f32 lfDx = lrA.mV.x - lrB.mV.x;
-    const f32 lfDy = lrA.mV.y - lrB.mV.y;
-    const f32 lfDz = lrA.mV.z - lrB.mV.z;
-    return ((lfDx < 0.0f ? -lfDx : lfDx) <= KF_PLACE_ON_TRACK_SIMILAR_EPSILON)
-        && ((lfDy < 0.0f ? -lfDy : lfDy) <= KF_PLACE_ON_TRACK_SIMILAR_EPSILON)
-        && ((lfDz < 0.0f ? -lfDz : lfDz) <= KF_PLACE_ON_TRACK_SIMILAR_EPSILON);
-}
 
 // ---------------------------------------------------------------------------
 // The car-select drop tables -- DWARF BrnPlaceOnTrackManager.cpp:32/:34/:41/:48 (names from
@@ -512,7 +502,7 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
             // the reset direction are within KF_SIMILAR of each other the normal is replaced by the
             // world Y axis; if they are STILL too similar the direction is replaced by the world X
             // axis. The console compares the per-lane absolute difference against flt_82014430.
-            if( AreVectorsSimilar( lResetNormal, lResetDirection ) )
+            if( rw::math::vpu::IsSimilar( lResetNormal, lResetDirection, rw::math::vpu::VecFloat( KF_PLACE_ON_TRACK_SIMILAR_EPSILON ) ) )
             {
                 if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7458..0x822F7464
                     *CgsDev::Log::gpDebugPrint
@@ -522,7 +512,7 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
                     lResetNormal = lAggregateValue;
                 }
 
-                if( AreVectorsSimilar( lResetNormal, lResetDirection ) )
+                if( rw::math::vpu::IsSimilar( lResetNormal, lResetDirection, rw::math::vpu::VecFloat( KF_PLACE_ON_TRACK_SIMILAR_EPSILON ) ) )
                 {
                     if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7480, 0x822F74C0..0x822F74C8
                         *CgsDev::Log::gpDebugPrint
@@ -546,7 +536,7 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
             }
 
             CGS_ASSERT( rw::math::vpu::IsValid( lTransform ), "RwMath::IsValid( lTransform )" );   // :240
-            CGS_ASSERT( AreVectorsSimilar( lTransform.wAxis, lResetPosition ),
+            CGS_ASSERT( rw::math::vpu::IsSimilar( lTransform.wAxis, lResetPosition, rw::math::vpu::VecFloat( KF_PLACE_ON_TRACK_SIMILAR_EPSILON ) ),
                         "RwMath::IsSimilar( lTransform.GetW(), lResetPosition )" );                // :241
             CGS_ASSERT( lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f,
                         "lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f" );                       // :242

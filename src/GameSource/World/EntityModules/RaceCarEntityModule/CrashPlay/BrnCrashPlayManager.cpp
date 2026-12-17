@@ -61,7 +61,7 @@
 #include "rw/math/vpu/vector3_operation.h"
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "rw/math/fpu/scalar_operation.h"
-#include <cmath>     // std::fabs (IsZeroVmx)
+#include <cmath>
 #include <cfloat>    // FLT_MAX, original Construct debounce initial value
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayManager.cpp"
 
@@ -369,18 +369,6 @@ void CrashPlayManager::Update( const Matrix44Affine& lCameraTransform,
     mCrashPlayDebugComponent.Update();
 }
 
-// vpu::IsZero(v, FLT_EPSILON) as UpdateMomentum inlines it (0x82302108..0x8230214C): `vandc` (|v|),
-// `vrlimi128 v11, v0, 1, 1` (w <- x), `vcmpgtfp.` against splat(flt_82014460 == FLT_EPSILON), then the
-// CR6 "all false" bit (`extrwi r11, r11, 1, 26`). A lane is zero when it is NOT above the tolerance, so
-// a NaN lane counts as zero; the shared vpu::IsZero (vector3_operation.h) tests `|c| <= 1e-6` and calls
-// a NaN lane non-zero. Spelled locally, as BrnAICar_Update.cpp / BrnAIBuzzBy.cpp do (crash parity).
-static inline bool IsZeroVmx( const Vector3& lrVector )
-{
-    return !( std::fabs( lrVector.GetX().GetFloat() ) > rw::math::fpu::KF_IS_ZERO_TOLERANCE ) &&
-           !( std::fabs( lrVector.GetY().GetFloat() ) > rw::math::fpu::KF_IS_ZERO_TOLERANCE ) &&
-           !( std::fabs( lrVector.GetZ().GetFloat() ) > rw::math::fpu::KF_IS_ZERO_TOLERANCE );
-}
-
 // =================================================================================================
 // UpdateMomentum  @ 0x823020D0  -- ⭐⭐⭐ THE ONLY THING THAT SPENDS SHOWTIME BOOST WITHOUT INPUT.
 //
@@ -399,12 +387,10 @@ void CrashPlayManager::UpdateMomentum( f32 lfSimTimerTimeStep,
     // The very first frame after Activate has mLastPlayerPos still zeroed, and the console skips
     // the distance award on exactly that frame (`vcmpgtfp` of |mLastPlayerPos| against a splatted
     // FLT_EPSILON, with the sign bit cleared by `vandc`, then the `vrlimi128` that folds the X and
-    // Z lanes together). Reconstructed as the vector IsZero the DWARF names -- in the CONSOLE's form
-    // (0x82302128..0x82302160): splat(flt_82014460) = FLT_EPSILON, `vcmpgtfp.` and the CR6 "all false"
-    // bit, so a lane is zero when it is NOT above the tolerance and a NaN lane counts as zero.
-    // [FX-AIBUZZ 2026-09-24: was the shared vpu::IsZero -- `|c| <= 1e-6`, NaN non-zero -- so a NaN
-    //  last position ran the award (0 * NaN) and poisoned the meter, where the console skips it]
-    if( !IsZeroVmx( mLastPlayerPos ) )
+    // Z lanes together). The vector IsZero the DWARF names, the SDK's own rw::math::vpu::IsZero(Vector3,
+    // VecFloat tolerance = EPSILON) (_asmIsZeroV3): it compiles to the console's form (0x82302128..0x82302160:
+    // splat(flt_82014460) = FLT_EPSILON, `vcmpgtfp.` and the CR6 "all false" bit, so a NaN lane counts as zero).
+    if( !rw::math::vpu::IsZero( mLastPlayerPos ) )
     {
         const f32 lfDistanceTravelledLastFrame =
                 BrnMath::Magnitude2D( rw::math::vpu::Subtract( lPlayerPosition, mLastPlayerPos ) );
@@ -846,8 +832,8 @@ void CrashPlayManager::OnEnterRoad(
     {
         mfBoostPercentage += KF_BOOST_FOR_NEW_ROAD;
         ClampBoostLevel();
-        mbSendNewRoadMessage = true;
         miLastStreetEntered  = lpRRAction->mRoadId;
+        mbSendNewRoadMessage = true;
     }
 }
 
@@ -865,8 +851,8 @@ void CrashPlayManager::OnEnterJunction(
     {
         mfBoostPercentage += KF_BOOST_FOR_NEW_JUNCTION;
         ClampBoostLevel();
-        mbSendNewJunctionMessage = true;
         muLastJunctionEnteredID  = lpJAction->muJunctionID;
+        mbSendNewJunctionMessage = true;
     }
 }
 

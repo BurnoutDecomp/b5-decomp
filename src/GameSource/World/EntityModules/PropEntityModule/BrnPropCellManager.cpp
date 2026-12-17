@@ -45,6 +45,7 @@
 #include "GameSource/Replays/Serialisers/BrnReplayPropEntitySerialiser.h"           // PropEntitySerialiser
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"  // gpDebugPrint / gxMessageFilterFlags
+#include "rw/math/vpu/matrix44affine_operation.h"   // rw::math::vpu::IsValid(Matrix44Affine), AddPropToScene's IsValid(lTransform) assert
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"  // PropPhysicsDataHeader::GetType, PropTypeData accessors
 #include "rw/math/vpu/vector3_operation.h"                          // operator-, MagnitudeSquared (sphere test)
 #include <math.h>                                                   // floorf (vrfim -- round toward -inf)
@@ -70,31 +71,6 @@ namespace BrnWorld
 
     namespace
     {
-        // OUTLINED from AddPropToScene @0x822E0128, which inlines it twelve `vcmpeqfp.`
-        // lanes deep (three lanes for each of the four transform columns). The function's
-        // NAME is baked into the assert literal it guards ("IsValid(lTransform)"), so this
-        // is the compiler-folded rw math helper restored to a call, not a new predicate:
-        // `vcmpeqfp v,v,v` is the standard self-compare NaN test, and the four per-column
-        // results are ANDed together.
-        bool IsValid_PROPCELLMANAGER(const Matrix44Affine& lrTransform)
-        {
-            const Vector3* lpaColumns[4] =
-            {
-                &lrTransform.Right(), &lrTransform.Up(), &lrTransform.At(), &lrTransform.Pos()
-            };
-            for (s32 liColumn = 0; liColumn < 4; ++liColumn)
-            {
-                const Vector3& lrColumn = *lpaColumns[liColumn];
-                if (!(lrColumn.GetX().GetFloat() == lrColumn.GetX().GetFloat()) ||
-                    !(lrColumn.GetY().GetFloat() == lrColumn.GetY().GetFloat()) ||
-                    !(lrColumn.GetZ().GetFloat() == lrColumn.GetZ().GetFloat()))
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         // The write-locked scene interface the prop output buffer carries. The buffer models
         // it as an opaque sized span (BrnPropEntityModuleIO.h owns that decision), so the
         // handle is re-typed here exactly the way PropZoneManager re-types the prop-input
@@ -542,7 +518,7 @@ namespace BrnWorld
             lpSerialiser->SetPropAddedToScene(lu16ZoneId, static_cast<u32>(liPropIndexInZone), 1);
         }
 
-        CGS_ASSERT_AT(IsValid_PROPCELLMANAGER(lTransform), "IsValid(lTransform)", CGS_ARTIST_FILE, 753);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "IsValid(lTransform)", CGS_ARTIST_FILE, 753);
         CGS_ASSERT_AT(lTransform.Pos().GetX().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                    "lTransform.Pos().GetX() < KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 754);
         CGS_ASSERT_AT(lTransform.Pos().GetY().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,

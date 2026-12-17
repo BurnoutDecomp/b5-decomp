@@ -86,29 +86,6 @@ static const u32 KU_ENTITY_OWNER_WORLD = 5;
 // as a full 64-bit collection key and loaded by PrepareSurfaceList @0x822F9C58.
 static const u64 gs_uSurfaceListKey = Attrib::StringToKey("340654");
 
-// ARTIST822D6588/65B0 first take the componentwise maximum of the
-// three basis vectors, then its magnitude (two rsqrt refinements and zero select).
-static f32 GetMaximumScale( const Matrix44Affine& lrTransform )
-{
-    const XMVECTOR right = __lvx(&lrTransform.xAxis, 0);
-    const XMVECTOR up = __lvx(&lrTransform.yAxis, 0);
-    const XMVECTOR at = __lvx(&lrTransform.zAxis, 0);
-    const XMVECTOR maximum = __vmaxfp(__vmaxfp(right, up), at);
-    const XMVECTOR square = __vmsum3fp(maximum, maximum);
-    const XMVECTOR zero = XMVectorZero();
-    const XMVECTOR one = XMVectorReplicate(1.0f);
-    const XMVECTOR half = XMVectorReplicate(0.5f);
-    XMVECTOR estimate = __vrsqrtefp(square);
-    for (s32 i = 0; i < 2; ++i)
-    {
-        const XMVECTOR squaredEstimate = __vmulfp(estimate, estimate);
-        const XMVECTOR scaledEstimate = __vmulfp(estimate, half);
-        const XMVECTOR residual = __vnmsubfp(square, squaredEstimate, one);
-        estimate = __vmaddfp(scaledEstimate, residual, estimate);
-    }
-    return __vsel(__vmulfp(square, estimate), zero, __vcmpeqfp(square, zero)).x;
-}
-
 // ARTIST822BB150; DecFIGS BrnWorldEntityModule.h:632. The Surfaces element
 // is a 24-byte RefSpec; ld8 reads its full collection key, not the low word.
 void WorldEntityModule::GetSurface(u8 luSurfaceId, Attrib::Gen::surface* lpOutSurface) const
@@ -867,16 +844,22 @@ WorldEntityModule::OnWorldGraphicsLoadComplete( const BrnResource::GameDataIO::G
 
         // Sphere centre = the renderable centre through the instance transform;
         // radius scaled by the transform's maximum axis scale.
-        Vector3 lCentre = rw::math::vpu::TransformPoint(
+        Vector3 lSpherePosition = rw::math::vpu::TransformPoint(
             lpRenderable->mBoundingSphere.GetVector3(), lpInstance->mTransform );
-        const f32 lfRadius =
-            lpRenderable->mBoundingSphere.GetPlus() * GetMaximumScale( lpInstance->mTransform );
+        // DWARF :1719 lfSphereScale: Magnitude x3 and one rw::math::vpu::Max<VecFloat> pair; ARTIST
+        // 0x822D7AB4..0x822D7B44 runs vmsum3fp + vrsqrtefp per basis row (not a componentwise max).
+        const f32 lfSphereScale = rw::math::vpu::Max<rw::math::vpu::VecFloat>(
+            rw::math::vpu::Max<rw::math::vpu::VecFloat>(
+                rw::math::vpu::Magnitude( lpInstance->mTransform.xAxis ),
+                rw::math::vpu::Magnitude( lpInstance->mTransform.yAxis ) ),
+            rw::math::vpu::Magnitude( lpInstance->mTransform.zAxis ) );
+        const f32 lrSphereRadius = lpRenderable->mBoundingSphere.GetPlus() * lfSphereScale;
 
         CgsSceneManager::EntityId lEntityId;
         lEntityId.Set( KU_ENTITY_OWNER_WORLD, liIndex, liInstanceCount );
 
         mpTempCachePreSceneOutput->GetSceneInputInterface()->AddEntity(
-            lEntityId, 9408u, lCentre, lfRadius );
+            lEntityId, 9408u, lSpherePosition, lrSphereRadius );
     }
 
     CGS_ASSERT_AT( muNumZonesLoadedThisFrame < 32, "muNumZonesLoadedThisFrame < 32" , CGS_ARTIST_FILE, 1754);
@@ -1765,7 +1748,9 @@ WorldEntityModule::RenderInstance(
                 Vector3 lCentre = rw::math::vpu::TransformPoint(
                     lpLodRenderable->mBoundingSphere.GetVector3(), lpInstance->mTransform );
                 const f32 lfRadius =
-                    lpLodRenderable->mBoundingSphere.GetPlus() * GetMaximumScale( lpInstance->mTransform );
+                    lpLodRenderable->mBoundingSphere.GetPlus()
+                    * rw::math::vpu::Magnitude( rw::math::vpu::Max( rw::math::vpu::Max( lpInstance->mTransform.xAxis, lpInstance->mTransform.yAxis ),
+                                                                   lpInstance->mTransform.zAxis ) );   // ARTIST 0x822D6588 / 0x822D65B0 vmaxfp x2, then Magnitude
 
             }
         }

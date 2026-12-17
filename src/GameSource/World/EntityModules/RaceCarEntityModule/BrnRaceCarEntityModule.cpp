@@ -6648,38 +6648,6 @@ void RaceCarEntityModule::UpdateBoost(
 //   flt_8201F7F8 0.1    flt_82005450 0.9
 //
 
-// [FLAG] NOT an X360 symbol. The tilt("sixaxis")-steering remap ProcessPlayerVehicleInput emits
-// inline at 0x823001BC..0x8230025C, outlined here for legibility per the project's
-// undo-inlining rule. Transcribed instruction for instruction:
-//     f0  = mfXSensor * 4.5f                              (fmuls, flt_820148D0)
-//     v0  = (mfXSensor >= 0) ? ((mfXSensor > 0) ? 1.0f : 0.0f) : -1.0f
-//                                                         (vcmpgefp/vcmpgtfp + two vsel)
-//     f13 = |f0| - 0.55f                                  (fabs/fsubs, flt_820148D4)
-//     f13 = (-(f13) >= 0) ? 0.0f : f13                    (fsel f13, -f13, 0.0f, f13)
-//                                                         i.e. clamp the excess at zero
-//     result = v0 * f13 + f0                              (vmulfp128 then fadds)
-// -- i.e. a signed, deadzone-widened AMPLIFICATION of the scaled tilt, not a subtraction. The
-// VMX splats are the compiler broadcasting a scalar through a vector register; only lane 0 is
-// ever read back (`lfs f30, var_120`), so the scalar form below is exact.
-static f32 RemapTiltSteering( f32 lfTiltSensor )
-{
-    const f32 lfScaled = lfTiltSensor * 4.5f;
-
-    f32 lfSign = -1.0f;
-    if( lfTiltSensor >= 0.0f )
-    {
-        lfSign = ( lfTiltSensor > 0.0f ) ? 1.0f : 0.0f;
-    }
-
-    f32 lfExcess = ( lfScaled < 0.0f ? -lfScaled : lfScaled ) - 0.55f;
-    if( lfExcess <= 0.0f )
-    {
-        lfExcess = 0.0f;
-    }
-
-    return lfSign * lfExcess + lfScaled;
-}
-
 void RaceCarEntityModule::ProcessPlayerVehicleInput(
         f32 lfTimeStep,
         const RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpInput,
@@ -6820,7 +6788,20 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
         else
         {
             lControls.mbIsSteeringWheel = true;
-            lfSteering                  = RemapTiltSteering( mPlayerVehicleControls.mfXSensor );
+
+            // The tilt ("sixaxis") steering remap, inline at 0x823001BC..0x8230025C (DWARF :6045..:6047 locals):
+            //     lfScaledSensor  = mfXSensor * 4.5f                        (fmuls, flt_820148D0)
+            //     lfSensorAbs     = Abs(lfScaledSensor)                     (fabs)
+            //     lfExtraSteering = Max(0.0f, lfSensorAbs - 0.55f)          (fsubs flt_820148D4 ; fneg ; fsel f13, -x, 0, x:
+            //                       the SDK Max<float>(a, b) = fsel(a - b, a, b) with a = 0)
+            //     lfSteering      = Sgn(mfXSensor) * lfExtraSteering + lfScaledSensor   (vmulfp128 ; fadds)
+            // i.e. a signed, deadzone-widened amplification of the scaled tilt, not a subtraction.
+            const f32 lfScaledSensor = mPlayerVehicleControls.mfXSensor * 4.5f;
+            const f32 lfSensorAbs = rw::math::vpu::Abs<float>( lfScaledSensor );
+            const f32 lfExtraSteering = rw::math::vpu::Max<float>( 0.0f, lfSensorAbs - 0.55f );
+            lfSteering = ( rw::math::vpu::Sgn( rw::math::vpu::VecFloat( mPlayerVehicleControls.mfXSensor ) ) *
+                           rw::math::vpu::VecFloat( lfExtraSteering ) +
+                           rw::math::vpu::VecFloat( lfScaledSensor ) ).GetFloat();
         }
 
         lControls.mfSteering    = lfSteering;
