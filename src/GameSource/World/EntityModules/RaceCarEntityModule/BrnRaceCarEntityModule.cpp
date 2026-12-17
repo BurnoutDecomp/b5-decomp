@@ -823,10 +823,6 @@ void RaceCarEntityModule::UpdateStreaming(
         else
         {
             mbHACK_ExitingCarSelectWaitForAudio = false;
-
-            // [DIAG] BRN_RCEM_ACTION_DIAG -- NOT IN THE X360 BINARY. The junkyard-exit audio wait
-            // (armed by action 74) has released: a live run that shows the arm line but never this
-            // one is a streaming-complete edge held forever.
         }
     }
     // 0x822FF204..0x822FF210 -- THE READINESS PUBLISH (crash parity FX-RCEM4 2026-09-24, reviewer C):
@@ -1040,12 +1036,6 @@ namespace
     // player; flt_8201BC80 (0xC1C80000) @0x822CE970 -- -25.0f, every other mode's.
     const f32 KF_GRID_BASE_DISTANCE_ROAD_RAGE = -45.0f;
     const f32 KF_GRID_BASE_DISTANCE           = -25.0f;
-
-    // [DIAG] NOT IN THE X360 BINARY (BRN_BUZZBY_PLACE_DIAG=1, default OFF, first 16 lines).
-    // Crash parity FX-AIBUZZ: proves ARM A1 DISPATCHED BuzzBy::MaintainAheadOrBehind for a free-roam
-    // rival that streamed in within 250 m of the player, and prints what the console's leaf answered
-    // (the request the car is then reset with) next to the inputs that decide it: the player-relative
-    // position, its projection on the player's heading (> 0 == ahead) and the two headings' dot.
 }
 
 // ============================================================================
@@ -1439,14 +1429,6 @@ void RaceCarEntityModule::ResetActiveRaceCar(
         bool lbCrashResettingAfterWreck = false;
         bool lbIsCrashingReset          = false;
 
-        // ---- [crash-verdict] BOTH SIDES OF THE DRIVE-AWAY / WRECK DECISION ----------------------
-        // DIAG. NOT IN THE X360 BINARY. Opt-in (BRN_CRASH_VERDICT_DIAG=1). Prints every input the
-        // console's classification below reads, for a crashing car, so a run can say WHICH arm
-        // kept returning "drive away": the mbIsWrecked latch, the physics snapshot's mbIsDriveable
-        // (deformation beyond drive limits / a wheel off), mbFullyDrivableFromCrash, the fatal
-        // collision tag, time in air, the up-vector dot, the front-ray occlusion and the game-mode
-        // gate. One line per crash-completion, not per frame. DELETE-WHEN-STABLE.
-
         if( lpActiveRaceCar->IsCrashing() )
         {
             lbIsCrashingReset = true;
@@ -1588,11 +1570,6 @@ void RaceCarEntityModule::ResetActiveRaceCar(
                         "lfHowCloseToTotalled >= 0.0f && lfHowCloseToTotalled < 1.0f" , CGS_ARTIST_FILE, 1896);
         }
 
-        // ---- [reset-mirror] DIAG. NOT IN THE X360 BINARY. Opt-in (BRN_CRASH_RESPONSE_DIAG=1). ---
-        // Prints BOTH halves of the arm above on every live-car reset, so a run can say whether the
-        // console's queued type was 1 (which re-arms the 1.5 s invincibility downstream) or -1
-        // (which does not) -- instead of that being inferred from a dent that did not happen.
-
         // 0x822F4B0C `vspltisw v2, 0` -- the ANGULAR velocity argument is a hard zero; only the
         // linear velocity this call was handed travels through.
         const rw::math::vpu::VectorIntrinsic lZeroAngularVelocityIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lZeroAngularVelocity(lZeroAngularVelocityIntrinsic);
@@ -1604,19 +1581,6 @@ void RaceCarEntityModule::ResetActiveRaceCar(
             lbResetTransform, lbResetDeformation,
             lfHowCloseToTotalled, lbResettingAfterWreck,
             leDeformationResetType );
-
-        if( CgsDev::Log::gpDebugPrint != 0 )
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[teleport] ResetActiveRaceCar RE-RESET car "
-                << static_cast<s32>( leActiveRaceCarIndex ) << " -> road ("
-                << lrTransform.wAxis.mV.x << ", " << lrTransform.wAxis.mV.y << ", "
-                << lrTransform.wAxis.mV.z << ") vel (" << lrVelocity.mV.x << ", " << lrVelocity.mV.y
-                << ", " << lrVelocity.mV.z << ") resetDeform="
-                << ( lbResetDeformation ? 1 : 0 )
-                << " resetType=" << static_cast<s32>( leDeformationResetType )
-                << " amount=" << lfHowCloseToTotalled << "\n";
-        }
 
         // ---- 0x822F4B30..0x822F4C10 -- THIS SLOT WAS RESET THIS FRAME (G67-D4) ------------
         //   addis r26, r30, 1 ; addi r26, r26, 0xE0     -- this + 0x100E0 == mabResetThisFrame
@@ -1712,14 +1676,6 @@ void RaceCarEntityModule::ResetActiveRaceCar(
     lpActiveRaceCar->AddHandlingModel( lpVehicleInputInterface, luCarAssetAttribKey,
                                        lrTransform, lrVelocity,
                                        lbResettingPhysicsState, lu8CarStrengthStat );
-
-    if( CgsDev::Log::gpDebugPrint != 0 )
-    {
-        *CgsDev::Log::gpDebugPrint
-            << "[PLACEONTRACK] race car " << static_cast<s32>( leActiveRaceCarIndex )
-            << " -> E_STATE_ACTIVE at (" << lrTransform.wAxis.mV.x << ", "
-            << lrTransform.wAxis.mV.y << ", " << lrTransform.wAxis.mV.z << ")\n";
-    }
 }
 
 // ============================================================================
@@ -1791,22 +1747,6 @@ EActiveRaceCarIndex RaceCarEntityModule::AttachActiveRaceCar(
     // attach, cranked by the throttle, switched off after 15 s standing idle.
     const bool lbInGameMode = mbIsInGameMode;
     lpActiveRaceCar->SetInGameMode( lbInGameMode );            // this[99140] -> car+0x777
-
-    // [DIAG] NOT IN THE X360 BINARY. The IGNITION-SEED rung: every input the two engine
-    // decisions above and in UpdateEngineState read, at the instant they are read. One line per
-    // attach (there are at most three in a boot), because "the engine never started" is
-    // otherwise indistinguishable from "the engine started and was switched off"
-    // [[diagnostics-that-lie]]. Delete with the rest of the bring-up diagnostics.
-    if( CgsDev::Log::gpDebugPrint != 0 )
-    {
-        *CgsDev::Log::gpDebugPrint
-            << "[ignition] attach slot " << static_cast<s32>( leSlot )
-            << " type=" << static_cast<s32>( lpRaceCar->GetType() )
-            << " moduleInGameMode=" << ( mbIsInGameMode ? 1 : 0 )
-            << " inCarSelect=" << ( mbInCarSelectScreen ? 1 : 0 )
-            << " dontStreamAudio=" << ( mbCarSelectDontStreamAudio ? 1 : 0 )
-            << " -> carInGameMode=" << ( lbInGameMode ? 1 : 0 ) << "\n";
-    }
     lpActiveRaceCar->Attach( lpRaceCar, mbCarSelectDontStreamAudio );
 
     // The streamer's "stream this car's audio" flag: true only for the PLAYER's car, and
@@ -2323,14 +2263,6 @@ void RaceCarEntityModule::HandleResetPlayerCarAction(
 
         mfPlayerBaseDeformAmountMirror     = lpAction->mfDeformationAmount;
         miPlayerBaseDeformationTypeMirror  = lpAction->miBaseDeformationType;
-
-        if( CgsDev::Log::gpDebugPrint != 0 )
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[deform-preset] HandleResetPlayerCarAction: base deform amount "
-                << lpAction->mfDeformationAmount << " type "
-                << lpAction->miBaseDeformationType << " stored for player car\n";
-        }
     }
 
     // ---- 5. the player scoring slot -----------------------------------------------------
@@ -2671,8 +2603,6 @@ void RaceCarEntityModule::HandleGameActions(
     s32 liType = lpQueue->GetFirstEvent( &lpEvent, &liSize );
     while( lpEvent != 0 )
     {
-        // [DIAG] BRN_RCEM_ACTION_DIAG -- see GameActionDiagEnabled. NOT IN THE X360 BINARY.
-
         switch( liType )
         {
         case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECTION_REQUEST_STREAMING:
@@ -2856,9 +2786,6 @@ void RaceCarEntityModule::HandleGameActions(
                 mfIntroTimer = reinterpret_cast<
                     const BrnGameState::GameStateModuleIO::StartModeIntroAction*>(lpEvent)
                         ->mfDurationSeconds - 1.4f;                               // flt_820148A0
-
-                // [DIAG] BRN_INTRO_TIMER_DIAG -- NOT IN THE X360 BINARY -- one line per armed intro
-                // (once per mode start).
             }
             break;
 
@@ -2987,8 +2914,6 @@ void RaceCarEntityModule::HandleGameActions(
             {
                 mBoostManager.OnPlayerAttacksRival(lpHitRival->meImpactType);
 
-                // [DIAG] BRN_BOOST_TICKER_DIAG -- NOT IN THE X360 BINARY. DELETE-WHEN-STABLE.
-                static s32        siImpactLines = 0;
             }
             break;
         }
@@ -3068,19 +2993,6 @@ void RaceCarEntityModule::HandleGameActions(
             if (lpActiveRaceCar != 0)   // [PC GUARD] the console indexes unconditionally
             {
                 lpActiveRaceCar->SetInShowtime(lpModeSwitch->mbEnteringShowtime);
-
-                // [DIAG] NOT IN THE X360 BINARY. One line per switch, and there are at most two
-                // per session (enter + leave), so it cannot flood. Unconditional for the same
-                // reason the producer's witness is: this store is the arming edge of the whole
-                // showtime session, and its silence IS the defect.
-                if (CgsDev::Log::gpDebugPrint != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "[showtime-switch] ActiveRaceCar "
-                        << static_cast<s32>(lpModeSwitch->meActiveRaceCarIndex)
-                        << " mbIsInShowtime <- " << (lpModeSwitch->mbEnteringShowtime ? 1 : 0)
-                        << "\n";
-                }
             }
             break;
         }
@@ -3112,21 +3024,7 @@ void RaceCarEntityModule::HandleGameActions(
             {
                 break;
             }
-            // [DIAG] NOT IN THE X360 BINARY. THE HEADLINE MEASUREMENT: the boost value either
-            // side of the refill, read through the manager's own accessor. It is deliberately
-            // ONE line carrying BOTH numbers so a "before" can never be paired with the wrong
-            // "after", and it is deliberately independent of the [drivethru] ENTER rung -- a
-            // missed trigger volume on a frame-starved box and an ineffective action produce the
-            // same silence otherwise [[diagnostics-that-lie]].
-            const f32 lfBoostBefore = mBoostManager.GetBoostAmount();
             lpBoostStrategy->OnDriveThru();
-            const f32 lfBoostAfter = mBoostManager.GetBoostAmount();
-            if (CgsDev::Log::gpDebugPrint != 0)
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[drivethru] GAS REFILL boost " << lfBoostBefore
-                    << " -> " << lfBoostAfter << "\n";
-            }
             break;
         }
 
@@ -3817,8 +3715,6 @@ void RaceCarEntityModule::HandleGameActions(
         default:
             break;           }
 
-        // [DIAG] BRN_RCEM_ACTION_DIAG -- the outcome of two arms. NOT IN THE X360 BINARY.
-
         liType = lpQueue->GetNextEvent( lpEvent, &lpEvent, &liSize );
     }
 }
@@ -4164,17 +4060,6 @@ void RaceCarEntityModule::ChangePlayerCarColour( u32 luPaletteIndex, u32 luColou
 
     lpPlayerCar->SetColourPalette( static_cast<s32>( luPaletteIndex ) );      // RaceCar +152
     lpPlayerCar->SetColourIndex( static_cast<s32>( luColourIndex ) );         // RaceCar +148
-
-    // [PC diagnostic] the paired print at the far end of this transfer is the
-    // "[racecar-paint]" line in UpdateActiveRaceCarColours -- print BOTH ends.
-    if( CgsDev::Log::gpDebugPrint != 0 )
-    {
-        *CgsDev::Log::gpDebugPrint
-            << "[racecar-paint] ChangePlayerCarColour: player slot "
-            << static_cast<s32>( mePlayerActiveRaceCarIndex )
-            << " -> palette " << static_cast<s32>( luPaletteIndex )
-            << " colour " << static_cast<s32>( luColourIndex ) << "\n";
-    }
 }
 
 // ============================================================================
@@ -4380,41 +4265,6 @@ void RaceCarEntityModule::UpdateOutputInterfaces(
 
         const Vector4 lPaintColour = lpActiveRaceCar->GetRenderParams()->GetPaintColour();
 
-        // [motion] opt-in harness probe (BRN_MOTION_PROBE=1, flow_run.ps1 -MotionProbe): the player
-        // slot's pose/heading/velocity every 30 presents. Off by default; not console code.
-        {
-            static s32 siMotionProbe = -1;
-            if( siMotionProbe < 0 )
-            {
-            }
-            if( siMotionProbe == 1 && leSlot == mePlayerActiveRaceCarIndex )
-            {
-                static u32 suMotionCount = 0;
-                ++suMotionCount;
-                if( ( suMotionCount % 30u ) == 0u && CgsDev::Log::gpDebugPrint != 0 )
-                {
-                    const BrnPhysics::Vehicle::RaceCarState* lpS =
-                        lpActiveRaceCar->GetPhysicsState();
-                    const Vector3& lP = lpS->mTransform.Pos();
-                    const Vector3& lA = lpS->mTransform.At();
-                    const Vector3& lV = lpS->mLinearVelocity;
-                    const f32 lfSpeed = sqrtf( lV.mV.x * lV.mV.x + lV.mV.y * lV.mV.y + lV.mV.z * lV.mV.z );
-                    *CgsDev::Log::gpDebugPrint
-                        << "[motion] n " << static_cast<s32>( suMotionCount )
-                        << " pos " << lP.mV.x << " " << lP.mV.y << " " << lP.mV.z
-                        << " at "  << lA.mV.x << " " << lA.mV.y << " " << lA.mV.z
-                        << " vel " << lV.mV.x << " " << lV.mV.y << " " << lV.mV.z
-                        << " |v| " << lfSpeed
-                        << " mph " << lpS->mfSpeedMPH
-                        << " gear " << static_cast<s32>( lpS->mi8Gear )
-                        << " rpm " << lpS->mfRPM
-                        << " gas " << lpS->mfGas
-                        << " steer " << lpS->mfSteering
-                        << " engine " << static_cast<s32>( lpActiveRaceCar->GetEngineState() )
-                        << "\n";
-                }
-            }
-        }
 
         lpActiveCarInterface->SetRaceCarState(
             leSlot,
@@ -4594,26 +4444,6 @@ void RaceCarEntityModule::UpdateOutputBoostInfo(
             lInfo.mbJustLostBoostChunk = lpStrategy->HasJustLostBoostChunk();
             lInfo.mbBoostIsFull        = lpStrategy->IsBoostFull();
 
-            // [DIAG] NOT IN THE X360 BINARY. DELETE-WHEN the showtime idle ladder is proven to
-            // fire. THE CONTROL FOR THE BOOST BUTTON, and the reason it exists is the whole
-            // lesson of this cluster: 290 boost presses were delivered during a 150 s showtime
-            // session on 2026-08-29 and mfPlayerBoostPercentage did not move by one bit. That
-            // reads IDENTICALLY to "the harness channel is dead", and nothing measured so far
-            // could tell the two apart. [[diagnostics-that-lie]] -- and the brief's own rule:
-            // prove the stimulus before you report a zero.
-            // ⭐ mbHoldingBoostButton is the console's OWN copy of PlayerVehicleControls::mbBoost,
-            // i.e. the far end of the ordinary pad path, so printing it beside the strategy's
-            // mbBoosting and the raw amount/max separates FOUR different answers:
-            //   button 0 -> the press never arrived (harness/channel problem, not the game)
-            //   button 1, boosting 0 -> the strategy refuses to boost (AreWeAllowedToBoost /
-            //                           the crash-play gate) -- a real game answer
-            //   button 1, boosting 1, amount flat -> the burn is not wired
-            //   button 1, boosting 1, amount falling -> it works; something else ends the mode
-            // Once every 120 frames at 60 Hz, behind BRN_SHOWTIME_WATCH, player slot only.
-            {
-                static s32        siCall  = 0;
-            }
-
             // Both showtime modes hide the boosting flame.
             if ( meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
                  meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME )
@@ -4692,9 +4522,6 @@ void RaceCarEntityModule::UpdateRaceCars_PreScene( RaceCarEntityModuleIO::Output
             mfIntroTimer = -1.0f;                                       // flt_820037C8
             SetAllCarsOnStartLine( ActiveRaceCar::E_RACE_START_STATE_ROLLING_START, false );
 
-            // [DIAG] BRN_INTRO_TIMER_DIAG -- NOT IN THE X360 BINARY. One line per armed intro (at
-            // most once per mode start); with the latch set, its silence in a drive-by-start mode
-            // IS the defect.
         }
     }
 }
@@ -4910,9 +4737,6 @@ void RaceCarEntityModule::PreSceneUpdate(
             lpOutput->GetRaceCarAIInterface()->ActivateRaceCar(
                 lpActivateCar->GetGlobalRaceCar()->GetGlobalRaceCarIndex(), leActivateSlot);
             lpActivateCar->mbAIToBeActivated = false;
-            if (CgsDev::Log::gpDebugPrint != 0)
-            {
-            }
         }
 
         // The pass's LAST leg (crash parity G60-D6, 2026-09-24), 0x8230E118..0x8230E170: a slot whose
@@ -5743,17 +5567,6 @@ void RaceCarEntityModule::UpdateRaceCarContacts(
         CGS_ASSERT( lbSurfaceListLooksSane, "Surface list appears to be corrupt" );   // :4654
     }
 
-    // [DIAG] BRN_BOOST_TICKER_DIAG -- NOT IN THE X360 BINARY. The rung that separates "no contact
-    // ever reached this pass" from "it reached it and the near-miss list still paid out".
-    // ⚠️ THE BUDGET IS PER B-SIDE OWNER, and it has to be: on the first measured run a SHARED
-    // budget of 24 lines was eaten entirely by owner-3 contacts (the player's car scraping a
-    // static world entity over and over), so the run could say nothing at all about the owner-1
-    // and owner-2 contacts it was taken to measure. [[diagnostics-that-lie]] -- a witness that
-    // starves reports an absence it never observed.
-    const s32         KI_CONTACT_DIAG_OWNERS   = 16;
-    const s32         KI_CONTACT_DIAG_PER_OWNER = 8;
-    static s32        saiContactLines[KI_CONTACT_DIAG_OWNERS] = { 0 };
-
     for( s32 liContact = 0; liContact < lpContacts->GetLength(); ++liContact )
     {
         const BrnPhysics::ContactSpy::RaceCarContact& lrContact = lpContacts->GetEvent( liContact );
@@ -5811,8 +5624,6 @@ void RaceCarEntityModule::UpdateRaceCarContacts(
                         ->SetTouchingPlayer( true );                     // stb 1, 0x773(r3)
             }
         }
-
-        const s32 liDiagSlot = static_cast<s32>( lucOwnerB ) & ( KI_CONTACT_DIAG_OWNERS - 1 );
     }
 }
 
@@ -5858,9 +5669,6 @@ void RaceCarEntityModule::ProcessPropContactQueue(
     const BrnPhysics::ContactSpy::ContactSpyData::PropContactQueue* lpPropContactQueue =
             lpInput->GetContactSpyInterface()->GetPropContacts();
     CGS_ASSERT_AT(lpPropContactQueue != 0, "lpPropContactQueue != NULL", CGS_ARTIST_FILE, 5999);        // :5999
-
-    // [DIAG] BRN_BOOST_TICKER_DIAG -- NOT IN THE X360 BINARY. Budgeted. DELETE-WHEN-STABLE.
-    static s32        siPropLines = 0;
 
     for( s32 liContact = 0; liContact < lpPropContactQueue->GetLength(); ++liContact )
     {
@@ -6761,9 +6569,6 @@ void RaceCarEntityModule::UpdateBoost(
         || mAggressiveDrivingFlags.mbPlayerLostGrindingThisFrame )
     {
         mBoostManager.OnSlammed();
-
-        // [DIAG] BRN_BOOST_TICKER_DIAG -- NOT IN THE X360 BINARY. Budgeted. DELETE-WHEN-STABLE.
-        static s32        siSlamLines = 0;
     }
 
     const BrnGameState::GameStateModuleIO::CarScoreData& lrPlayerScore =
@@ -7196,14 +7001,6 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
     // interface's first member, which is why the console passes the interface pointer straight
     // to VariableEventQueue<5040,16>::AddEvent<BrnPlayerDriverControls>.
 
-    // [DIAG] NOT IN THE X360 BINARY. BRN_STARTLINE_DIAG=1 only. The PUBLISH half of the
-    // start-line witness: what this module actually puts in the record the physics side reads,
-    // next to the slot state it was derived from. Pairs with "[startline]" in
-    // VehiclePhysics::Update, so a flag that is true here and false there is a transport
-    // defect and a flag that is false in both is a state-machine defect.
-    {
-    }
-
     lpOutput->GetVehicleDriverInterface()->GetUpdateDriverQueue()->AddEvent( lControls, 0 );
 }
 
@@ -7610,9 +7407,6 @@ void RaceCarEntityModule::ProcessRaceCarCrashCompleteEvents(
                                         .GetNumColours(),
                                 "Invalid Colour Index: " );
                 }
-
-                // [DIAG] BRN_CRASH_EXIT_DIAG -- NOT IN THE X360 BINARY -- one line per credited AI
-                // takedown in a persistent-damage mode: what the rival will carry into its respawn.
             }
         }
 
@@ -7661,10 +7455,6 @@ void RaceCarEntityModule::ProcessRaceCarCrashCompleteEvents(
         }
 
         lpRaceCar->RequestResetOnTrack( lfResetSpeed, leResetType, lfResetDistance );
-
-        // [DIAG] BRN_CRASH_EXIT_DIAG -- NOT IN THE X360 BINARY -- one line per crash-exit reset
-        // request (the CRASH COMPLETE line above is the same cadence), carrying the engine state
-        // that picked the speed.
     }
 }
 
@@ -7785,8 +7575,6 @@ void RaceCarEntityModule::ProcessPowerParking(
     lpOutput->GetRaceCarToTrafficInterface()->SetFlag(
         RaceCarEntityModuleIO::RaceCarToTrafficInterface::E_FLAG_PLAYER_IS_POWER_PARKING,
         mPowerParkingManager.IsPowerParking() );
-
-    // [DIAG] BRN_POWER_PARK_DIAG -- NOT IN THE X360 BINARY (see PowerParkPublishDiag).
 }
 
 // =================================================================================================

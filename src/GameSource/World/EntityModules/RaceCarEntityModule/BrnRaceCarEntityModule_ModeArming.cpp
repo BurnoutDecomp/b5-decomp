@@ -206,10 +206,6 @@ void RaceCarEntityModule::HandlePrepareForModeAction(
     CGS_ASSERT_AT(lpGameModeParams->mbIsOnline || lpGameModeParams->miNumNetworkPlayers == 0,
                "lpGameModeParams->mbIsOnline || (lpGameModeParams->miNumNetworkPlayers == 0 )", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 8212);
 
-    if (CgsDev::Log::gpDebugPrint != 0)
-    {
-    }
-
     // ========================================================================================
     // ARTIST 0x823098D8..0x82309958 -- THE CRASH-PLAY ARM, immediately before OnModeStart.
     // (crash-play wave 2026-08-29, landing with BrnCrashPlayManager.cpp.)
@@ -413,23 +409,6 @@ void RaceCarEntityModule::HandlePrepareForModeAction(
     else if (!lbMovingBetweenLobbyModes)
     {
         SetupOpponents(lpGameModeParams, lpOutput);
-
-        // [DIAG] NOT IN THE X360 BINARY -- one line per prepare-for-mode, the proof rung for
-        // the three-leg chain above. Pairs with the "[scoring-bind]" rung in
-        // GameStateModule::PostWorldUpdate: this one says what the world module
-        // mapped, that one says what the scoring system bound.
-        if (CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[scoring-map] prepare-for-mode: player scoring slot "
-                << static_cast<s32>(lpGameModeParams->miNumRivals)
-                << " -> active race car " << static_cast<s32>(mePlayerActiveRaceCarIndex)
-                << " (mode " << static_cast<s32>(meGameModeType)
-                << ", start-grid flag "
-                << static_cast<s32>(GetGameModeFlag(
-                       BrnGameState::GameModeParams::KU_FLAG_SET_CARS_TO_START_GRID))
-                << ")\n";
-        }
     }
 
     SetAllActiveCarsInGameMode(mbCarSelectAllowedInGameMode);
@@ -725,15 +704,6 @@ void RaceCarEntityModule::SetUpPlayerCarForMode(
         // inlines alongside it, so that one is NOT restated; this string's trailing newline is
         // part of the console's streamed message.
         CGS_ASSERT(lbHasStartGrid, "Missing Starting grid for mode\n");    // X360 :8614
-
-        if (CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[start-grid] REFUSED: mode " << static_cast<s32>(meGameModeType)
-                << " asked for the start grid but GameModeParams carries ZERO start locations "
-                   "-- ModeManager::SetStartingGrid seated nothing (invalid LightTriggerId, or "
-                   "no LightTriggerStartData for this junction). The player car is NOT moved.\n";
-        }
     }
 
     if (lbSetCarsToStartGrid && lbHasStartGrid)
@@ -803,22 +773,6 @@ void RaceCarEntityModule::SetUpPlayerCarForMode(
             // `lbzx r11, r28, 0x18344 ; stb r11, 0x777(r26)` -- the module's mbIsInGameMode
             // into the slot's own copy, by name at both ends.
             lpPlayerActiveRaceCar->SetInGameMode(mbIsInGameMode);
-
-            // [DIAG] NOT IN THE X360 BINARY -- the proof rung for this wave. It names the pose
-            // the console's own chain was asked for; the "[teleport] ResetActiveRaceCar" line
-            // that follows a frame or two later is the place-on-track chain answering it.
-            if (CgsDev::Log::gpDebugPrint != 0)
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[start-grid] SetUpPlayerCarForMode: player car "
-                    << static_cast<s32>(leGlobalRaceCarIndex)
-                    << " -> RequestPlaceOnTrack pos (" << lStartPosition.mV.x << ", "
-                    << lStartPosition.mV.y << ", " << lStartPosition.mV.z << ") dir ("
-                    << lStartDirection.mV.x << ", " << lStartDirection.mV.y << ", "
-                    << lStartDirection.mV.z << ") from (" << lSeatPosition.mV.x << ", "
-                    << lSeatPosition.mV.y << ", " << lSeatPosition.mV.z << "); grid slots "
-                    << lpGameModeParams->GetStartLocationCount() << "\n";
-            }
         }
 
         // ---- 0x82305C30..0x82305D4C : re-read the (possibly NEW) slot and carry the colour --

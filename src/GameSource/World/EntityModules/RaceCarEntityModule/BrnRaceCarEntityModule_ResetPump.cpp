@@ -176,15 +176,6 @@ void RaceCarEntityModule::WriteUpdatedAIData( RaceCarEntityModuleIO::OutputBuffe
         const bool lbIsInShowtime =
             ( leCar == mePlayerActiveRaceCarIndex ) && mCrashPlayManager.IsInShowtime();
 
-        // [DIAG] BRN_SHOWTIME_WATCH -- NOT IN THE X360 BINARY. One line per EDGE of the showtime
-        // bit the player's slot publishes to the AI (AICar::mbIsInShowtime downstream), so a
-        // Showtime run proves the read reaches the manager's byte. Bounded: two edges per session.
-        if( leCar == mePlayerActiveRaceCarIndex )
-        {
-            static bool       sbLastPublished = false;
-            sbLastPublished = lbIsInShowtime;
-        }
-
         lpAI->UpdateActiveRaceCarData(
             leCar,
             lpPhysicsState->mTransform,                                  // phys +0x1F0
@@ -252,19 +243,6 @@ void RaceCarEntityModule::SendResetOnTrackRequests(
                             lpRaceCar->GetResetOnTrackType() );
         lpRequests->GetResetOnTrackRequestQueue()->AddEvent( lRequest );
 
-        {
-            // [DIAG resetpump] NOT IN THE X360 BINARY. The witness that separates "the crash
-            // exit raised the flag" from "a request left the race-car module", which are
-            // different claims and the whole reason this wave exists. One line per request.
-            if( CgsDev::Log::gpDebugPrint != 0 )
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[resetpump] request SENT: global car " << liCar
-                    << " type " << static_cast<s32>( lpRaceCar->GetResetOnTrackType() )
-                    << " speed " << lpRaceCar->GetResetOnTrackSpeed()
-                    << " dist " << lpRaceCar->GetResetOnTrackDist() << "\n";
-            }
-        }
     }
 }
 
@@ -431,7 +409,7 @@ void RaceCarEntityModule::ProcessResetOnTrackResultQueue(
                 continue;
             }
 
-            if( CgsDev::Log::gpDebugPrint != 0 )
+            if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )   // 0x822F4820..0x822F482C
             {
                 *CgsDev::Log::gpDebugPrint << "Calling RequestPlaceOnTrack\n";
             }

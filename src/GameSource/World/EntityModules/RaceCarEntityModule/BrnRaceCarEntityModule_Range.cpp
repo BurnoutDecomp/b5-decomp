@@ -276,8 +276,9 @@ void RaceCarEntityModule::SetHiddenDelay(RaceCar* lpRaceCar)
 
     lrRecord.mfHiddenTime += lfSeparationFactor * KF_HIDE_TIME_PER_FACTOR;
 
-    // 0x822D2BC8 -- the console's own gxMessageFilterFlags-gated trace, kept as a debug print.
-    if (CgsDev::Log::gpDebugPrint != 0)
+    // 0x822D2BB8..0x822D2BC4 -- the console's own gxMessageFilterFlags-gated trace
+    // (`ld 0x82F31908 ; clrldi 63 ; beq`), streamed through gpDebugPrint (0x82F31904).
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint
             << "Extra time from separation = " << (lfSeparationFactor * KF_HIDE_TIME_PER_FACTOR)

@@ -341,17 +341,6 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
         const RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpInput,
         RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput )
 {
-    // [teleport] the harness teleport, armed here. Its request is answered by the console's own
-    // round trip: the NEXT frame's PostSceneUpdate posts the line test, the scene answers it and
-    // that frame's walk below places the car (one frame later than the retired bring-up did).
-    // See the block at the bottom of this file.
-
-    // [win-teleport] the harness guaranteed-win teleport's consumer, answered by the same round
-    // trip. Inert unless BRN_WIN_TELEPORT is set. See the block at the bottom of this file.
-
-    // [sweep] the deterministic crash sweep, armed on the same frame and answered the same way.
-    // See the block at the bottom of this file. Inert unless BRN_CRASH_SWEEP is set.
-
     const RaceCarEntityModuleIO::SceneResultQueue* lpSceneResultQueue =
         lpInput->GetSceneResultQueue();
 
@@ -541,14 +530,6 @@ void PlaceOnTrackManager::PlaceCarOnTrack(
                                                  lResetDirection.mV.z );
         *CgsDev::Log::gpDebugPrint << "\n";
     }
-    // [DIAG] NOT AN X360 PRINT (car-select drop wave 2026-09-18): the chosen intersection's own
-    // height beside the reset pose, so a log shows a car-select DROP height at a glance.
-    if( lpBestIntersection != 0 )
-    {
-        *CgsDev::Log::gpDebugPrint << "    [pc-diag] intersection.y=" << lpBestIntersection->mPosition.mV.y
-            << " carSelect=" << ( mpRaceCarEntityModule->IsInCarSelectScreen() ? 1 : 0 )
-            << " resetType=" << mpRaceCarEntityModule->GetCarSelectResetType() << "\n";
-    }
 
     CGS_ASSERT( BrnMath::IsNormal( lResetNormal ), "BrnMath::IsNormal( lResetNormal )" );  // :221
     CGS_ASSERT( BrnMath::IsNormal( lpActiveRaceCar->GetPlaceOnTrackDirection() ),
@@ -560,7 +541,7 @@ void PlaceOnTrackManager::PlaceCarOnTrack(
     // axis. The console compares the per-lane absolute difference against flt_82014430.
     if( AreVectorsSimilar( lResetNormal, lResetDirection ) )
     {
-        if( CgsDev::Log::gpDebugPrint != 0 )
+        if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7458..0x822F7464
             *CgsDev::Log::gpDebugPrint
                 << "    Normal and reset direction are too similar - setting normal to y axis\n";
         {
@@ -570,7 +551,7 @@ void PlaceOnTrackManager::PlaceCarOnTrack(
 
         if( AreVectorsSimilar( lResetNormal, lResetDirection ) )
         {
-            if( CgsDev::Log::gpDebugPrint != 0 )
+            if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7480, 0x822F74C0..0x822F74C8
                 *CgsDev::Log::gpDebugPrint
                     << "    Normal and reset direction are still too similar - setting "
                        "direction to x axis\n";
@@ -617,7 +598,7 @@ void PlaceOnTrackManager::PlaceCarOnTrack(
     mpRaceCarEntityModule->ResetActiveRaceCar( leActiveRaceCarIndex, lTransform, lVelocity,
                                                lpOutput->GetVehicleInputInterface() );
 
-    if( CgsDev::Log::gpDebugPrint != 0 )
+    if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7854..0x822F7860
         *CgsDev::Log::gpDebugPrint << "[PLACEONTRACK] Place on track request complete\n";
 }
 

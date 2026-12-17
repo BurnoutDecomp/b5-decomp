@@ -536,6 +536,7 @@ PropEntityModule::GenerateDispatchLists(
 
     DispatchFrame* lpDispatchFrame = lpInput->GetDispatchFrame();
     ShadowMap*     lpShadowMap     = lpInput->GetShadowMap();
+    BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface = lpInput->GetCoronaSubmissionInterface();   // DWARF :2140
 
     // @0x822FB59C / @0x822FB5D4 (cpp:2551 / 2554). The console fires two NON-GATING asserts
     // here and falls through either way: "Invalid (NULL) Corona Submission Interface" at
@@ -567,16 +568,9 @@ PropEntityModule::GenerateDispatchLists(
     // once per frame. Same treatment the project already gave DebugComponent::Update and the
     // contact-generation liIndex tripwire when they began firing per-entity-per-frame.
     //
-    if ( lpInput->GetCoronaSubmissionInterface() == 0 )
-    {
-        // (gpDebugPrint guard added: every other log site in this file checks it, and this
-        // one runs on the first prop dispatch frame, before the log is guaranteed up.)
-        static bool s_bLoggedNullCorona = false;
-        if ( !s_bLoggedNullCorona && CgsDev::Log::gpDebugPrint != 0 )
-        {
-            s_bLoggedNullCorona = true;
-        }
-    }
+    // (This log-once gate was the PC-only degraded form; the console's assert is restored below,
+    // as in ARTIST 0x822FB5B4..0x822FB5CC.)
+    CGS_ASSERT_AT( lpCoronaSubmissionInterface != 0, "Invalid (NULL) Corona Submission Interface" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2551);   // 0x822FB5B4..0x822FB5CC (li r5,0x9F7)
     CGS_ASSERT_AT( lpShadowMap != 0, "lpShadowMap" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2554);
 
     // @0x822FB5F8: the shadow map's two bytes, ANDed.
@@ -590,13 +584,6 @@ PropEntityModule::GenerateDispatchLists(
 
     const u32 luNumEntities = lrVisibleEntities.GetLength();
 
-    // [DIAG prop-render wave] the object-list depth BEFORE this module contributes --
-    // `submitted` only counts RenderPropAndCoronas/RenderModel CALLS, and RenderModel can
-    // still return false on the LOD-distance cull, so the honest "did props become draw
-    // commands" measure is the delta on the display list itself.
-    const s32 liListCountBefore =
-        static_cast< s32 >( lpDispatchFrame->GetList( liModelOnlyDisplayList )->GetCount() );
-
     CgsGraphics::ModelInstanceCollector::BeginInstanceCollection(
         lpDispatchFrame, &lCameraViewProjection,
         liModelOnlyDisplayList, liOpaqueList, liTransparentList,
@@ -607,52 +594,6 @@ PropEntityModule::GenerateDispatchLists(
     // bounds check): DWARF's lpaProps.
     const BrnParticle::VFXProp* const lpaProps = mVFXPropCollection->GetTable();
 
-    s32 liSubmitted = 0;
-
-    // ---- [DIAG prop-render wave 2026-08-12] DROP BISECTION -------------------
-    // ⛔ DELETE-WHEN submitted > 0. Every path out of this loop that is NOT a
-    // submission is silent (no assert fires on any of them), so the witness below
-    // cannot tell "the ids are not props" from "the ids are props with no graphics
-    // record". These counters split them.
-    s32 liOwnerWholeProp   = 0;   // owner 3
-    s32 liOwnerReplayProp  = 0;   // owner 34
-    s32 liOwnerOther       = 0;   // anything FilterFrustumTestResults should not have passed
-    s32 liDropReplay       = 0;   // the !mbInReplay && owner==34 silent skip
-    s32 liDropPartNoGfx    = 0;   // part arm, GetPropGraphics() == 0
-    s32 liDropWholeNoGfx   = 0;   // whole arm, GetPropGraphics() == 0
-    u32 lauSampleTypeId[ 8 ] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-    s32 laiSampleZone[ 8 ]   = { -1, -1, -1, -1, -1, -1, -1, -1 };
-    s32 liSamples            = 0;
-
-    // The registration-table census, printed once and BEFORE the loop (the loop
-    // dereferences whatever the table holds, so this has to survive a bad record):
-    // how many of the 500 type slots CachePropGraphicsLists populated, which ids they
-    // are, and how many of those records still carry a null body Model -- i.e. an
-    // unresolved bundle import, which RenderModel would walk straight into.
-    static bool sbLoggedRegistry = false;
-    if ( !sbLoggedRegistry && CgsDev::Log::gpDebugPrint != 0 )
-    {
-        sbLoggedRegistry = true;
-        s32 liRegistered  = 0;
-        s32 liNullModels  = 0;
-        *CgsDev::Log::gpDebugPrint << "[props-gdl] registry: types";
-        for ( u32 luType = 0; luType < BrnPhysics::Props::KU_MAX_PROP_TYPES; ++luType )
-        {
-            const BrnPhysics::Props::PropGraphics* lpRegistered =
-                mPropGraphicsManager.GetPropGraphics( luType );
-            if ( lpRegistered != 0 )
-            {
-                ++liRegistered;
-                if ( lpRegistered->mpPropModel == 0 ) { ++liNullModels; }
-                if ( liRegistered <= 32 )
-                {
-                    *CgsDev::Log::gpDebugPrint << " " << static_cast< s32 >( luType );
-                }
-            }
-        }
-        *CgsDev::Log::gpDebugPrint << " | registered=" << liRegistered
-                                   << " nullModel=" << liNullModels << "\n";
-    }
 
     for ( u32 luEntity = 0; luEntity < luNumEntities; ++luEntity )
     {
@@ -664,15 +605,9 @@ PropEntityModule::GenerateDispatchLists(
                     lu8Owner == KU8_ENTITYTYPE_REPLAY_PROP,
                     "PropEntityModule is trying to render something that isn't a prop" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2584);
 
-        // [DIAG prop-render wave] owner census -- see the block above the loop.
-        if ( lu8Owner == BrnWorld::E_ENTITYTYPE_PROP )            { ++liOwnerWholeProp; }
-        else if ( lu8Owner == KU8_ENTITYTYPE_REPLAY_PROP )        { ++liOwnerReplayProp; }
-        else                                                      { ++liOwnerOther; }
-
         // @0x822FB7E0: replay ids are only ever looked at while the replay is running.
         if ( !mbInReplay && lu8Owner == KU8_ENTITYTYPE_REPLAY_PROP )
         {
-            ++liDropReplay;   // [DIAG prop-render wave]
             continue;
         }
 
@@ -697,15 +632,6 @@ PropEntityModule::GenerateDispatchLists(
             // to PropZoneManager with no accessor. Skipping is the only non-inventing
             // behaviour: during a replay no props are drawn, and the log says so once.
             // -----------------------------------------------------------------
-            static bool sbLoggedReplayPark = false;
-            if ( !sbLoggedReplayPark && CgsDev::Log::gpDebugPrint != 0 )
-            {
-                sbLoggedReplayPark = true;
-                *CgsDev::Log::gpDebugPrint
-                    << "[props-gdl] PARKED: replay prop dispatch not reconstructed "
-                       "(RenderReplayProp / PropSerialiserFrame); props are not drawn "
-                       "while mbInReplay\n";
-            }
             continue;
         }
 
@@ -725,33 +651,6 @@ PropEntityModule::GenerateDispatchLists(
             const u32 luPropTypeId = lpPart->muTypeId;
             const u32 luPartId     = lpPart->muPartId;
 
-            // ---- [DIAG] NOT IN THE X360 BINARY -- wave Q6 last-link witness --------------
-            // ⛔ DELETE-WHEN smashed parts are confirmed moving on screen. Set BRN_PROP_DIAG.
-            // This read of lpPart->mWorldTransform is the ONLY consumer of what
-            // PropZoneManager::UpdateInstance's part arm writes, so "the parts visibly move"
-            // is, precisely, "this hash CHANGES between lines". A constant hash while
-            // [Q6-move] prints a non-zero dy means the writer and the reader are looking at
-            // different part slots; NO line at all means no part entity ever survived
-            // FilterFrustumTestResults, i.e. the break never reached the scene.
-            //
-            // Deliberately placed AT THE READ, i.e. BEFORE the GetPropGraphics()==0 drop
-            // below: a part whose type has no graphics record still prints here, which is
-            // what separates "the pose is stale" (a frozen hash) from "the model is missing"
-            // (a moving hash with liDropPartNoGfx counting up). The two failures look
-            // identical on screen and this is the only place that tells them apart.
-            //
-            // ONE tracked part (the first one this function ever sees, latched) and one line
-            // per 60 sightings. A visible part is seen exactly once per Render call, so 60
-            // sightings is ~1 s at 60 Hz -- a call counter is used rather than a clock
-            // because this TU has no timestep of its own.
-            //
-            // The hash is built arithmetically from the twelve basis+translation components
-            // (fixed-point at 1/1024, then FNV-1a) rather than from the float bit patterns:
-            // a bit-level fold would need a raw reinterpret_cast, which is the exact shape
-            // the faithfulness lint rejects.
-            {
-            }
-
             // ---- shared part tail (@0x822FBCD4..0x822FBDF0) ------------------
             CGS_ASSERT( luPropTypeId < BrnPhysics::Props::KU_MAX_PROP_TYPES,
                         "luType < BrnPhysics::Props::KU_MAX_PROP_TYPES" );
@@ -760,14 +659,6 @@ PropEntityModule::GenerateDispatchLists(
                 mPropGraphicsManager.GetPropGraphics( luPropTypeId );
             if ( lpPropGraphics == 0 )
             {
-                // [DIAG prop-render wave]
-                ++liDropPartNoGfx;
-                if ( liSamples < 8 )
-                {
-                    lauSampleTypeId[ liSamples ] = luPropTypeId;
-                    laiSampleZone[ liSamples ]   = -2;   // -2 == "a part, zone not read here"
-                    ++liSamples;
-                }
                 continue;
             }
 
@@ -784,7 +675,6 @@ PropEntityModule::GenerateDispatchLists(
                          lCameraViewProjection, lCameraPosition, lfLodDistanceZoomScale,
                          liModelOnlyDisplayList, liOpaqueList, liTransparentList,
                          lbRenderingEnvironmentMap, lbUseZOnlyRendering, lpShaderLodInfo );
-            ++liSubmitted;
         }
         else
         {
@@ -807,14 +697,6 @@ PropEntityModule::GenerateDispatchLists(
                 mPropGraphicsManager.GetPropGraphics( luPropTypeId );
             if ( lpPropGraphics == 0 )
             {
-                // [DIAG prop-render wave]
-                ++liDropWholeNoGfx;
-                if ( liSamples < 8 )
-                {
-                    lauSampleTypeId[ liSamples ] = luPropTypeId;
-                    laiSampleZone[ liSamples ]   = static_cast< s32 >( lu16ZoneIndex );
-                    ++liSamples;
-                }
                 continue;
             }
 
@@ -827,87 +709,12 @@ PropEntityModule::GenerateDispatchLists(
                                   liModelOnlyDisplayList, liOpaqueList, liTransparentList,
                                   lbRenderingEnvironmentMap, lpShaderLodInfo, lbRenderCoronas,
                                   lpaProps, lbUseZOnlyRendering,
-                                  lpInput->GetCoronaSubmissionInterface() );
-            ++liSubmitted;
+                                  lpCoronaSubmissionInterface );
         }
     }
 
     CgsGraphics::ModelInstanceCollector::EndInstanceCollection();
     lpInput->UnlockForRead();
-
-    // ---- [DIAG prop-render wave 2026-08-12] THE SUBMISSION WITNESS -----------
-    // ⛔ DELETE-WHEN props are confirmed on screen.
-    // Answers the one question boot verification needs: did anything reach GDL object list
-    // 11 at all, and if not, was the visible-id array empty or was every prop dropped for
-    // want of a graphics record? Latched on the (visible, submitted) pair, not on a
-    // "printed once" bool, so the line reprints whenever the picture changes.
-    // Reflections step 1: this now runs SEVEN times a frame (main view + six env-map faces),
-    // and a (visible, submitted) latch shared across all seven reprinted on nearly every call
-    // (63k lines in one 200 s boot). The main view keeps its change-latched witness; each
-    // env-map list gets ONE line, the first time it submits anything -- which is the fact a boot
-    // needs ("props reach the face lists"), without a per-frame log.
-    if ( CgsDev::Log::gpDebugPrint != 0 )
-    {
-        static s32  siLastVisible   = -1;
-        static s32  siLastSubmitted = -1;
-        static bool sabEnvMapListWitnessed[ 32 ] = {};
-        const s32   liVisible       = static_cast< s32 >( luNumEntities );
-        bool lbPrint;
-        if ( lbRenderingEnvironmentMap )
-        {
-            const bool lbKnownList = ( liModelOnlyDisplayList >= 0 && liModelOnlyDisplayList < 32 );
-            lbPrint = lbKnownList && liSubmitted > 0 && !sabEnvMapListWitnessed[ liModelOnlyDisplayList ];
-            if ( lbPrint )
-            {
-                sabEnvMapListWitnessed[ liModelOnlyDisplayList ] = true;
-            }
-        }
-        else
-        {
-            lbPrint = ( liVisible != siLastVisible || liSubmitted != siLastSubmitted );
-        }
-        if ( lbPrint )
-        {
-            if ( !lbRenderingEnvironmentMap )
-            {
-                siLastVisible   = liVisible;
-                siLastSubmitted = liSubmitted;
-            }
-            *CgsDev::Log::gpDebugPrint
-                << "[props-gdl] visible=" << liVisible
-                << " submitted=" << liSubmitted
-                << " objectList=" << liModelOnlyDisplayList
-                << " opaque=" << liOpaqueList
-                << " transparent=" << liTransparentList
-                << " zOnly=" << ( lbUseZOnlyRendering ? 1 : 0 )
-                << " envMap=" << ( lbRenderingEnvironmentMap ? 1 : 0 )
-                << " | owner3=" << liOwnerWholeProp
-                << " owner34=" << liOwnerReplayProp
-                << " ownerOther=" << liOwnerOther
-                << " | dropReplay=" << liDropReplay
-                << " dropWholeNoGfx=" << liDropWholeNoGfx
-                << " dropPartNoGfx=" << liDropPartNoGfx
-                << " inReplay=" << ( mbInReplay ? 1 : 0 )
-                << " | list" << liModelOnlyDisplayList << " "
-                << liListCountBefore << "->"
-                << static_cast< s32 >(
-                       lpDispatchFrame->GetList( liModelOnlyDisplayList )->GetCount() )
-                << "\n";
-
-            if ( liSamples > 0 )
-            {
-                *CgsDev::Log::gpDebugPrint << "[props-gdl]   dropped samples (typeId/zone):";
-                for ( s32 liSample = 0; liSample < liSamples; ++liSample )
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << " " << static_cast< s32 >( lauSampleTypeId[ liSample ] )
-                        << "/" << laiSampleZone[ liSample ];
-                }
-                *CgsDev::Log::gpDebugPrint << "\n";
-            }
-        }
-
-    }
 }
 
 } // namespace BrnWorld

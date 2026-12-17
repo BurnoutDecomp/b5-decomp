@@ -86,10 +86,6 @@ void RaceCarAudioStreamer::Construct( RaceCarStreamer* lpStreamer )
     }
 }
 
-// [DIAG] NOT IN THE X360 BINARY -- BRN_ENGINE_DIAG: the car-audio streaming slot machine's
-// witness (owner report 2026-09-15: the engine note stays at idle on every car but the first;
-// the swapped car's ENGINES bundles were never re-streamed).
-
 // ---------------------------------------------------------------------------
 // @ 0x822A5730. Register the desired streaming-sound asset luAssetID for car luUserId.
 // Asserts the slot is currently free and the id decodes to a "VEH_..." name. When the car
@@ -370,7 +366,6 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
     for( s32 liActiveRaceCar = 0; liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS; ++liActiveRaceCar )
     {
         RaceCarStreamingSound& lEntry = maEntries[liActiveRaceCar];
-        const s32 liDiagPrevState = static_cast<s32>( lEntry.meState );
 
         switch( lEntry.meState )
         {
@@ -465,7 +460,6 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
             CGS_FAIL_AT( "Bad state" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 636);
             break;
         }
-
     }
 
     // ---- 4. flush this frame's outgoing (un)load requests onto the output buffer -------

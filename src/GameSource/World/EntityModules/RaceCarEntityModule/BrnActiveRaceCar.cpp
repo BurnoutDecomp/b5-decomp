@@ -1419,14 +1419,6 @@ void ActiveRaceCar::UpdateWheelPhysicsState(const void* lpPhysicsWheelData)
     const PhysicsWheelSnapshot* lpSnapshot =
         static_cast<const PhysicsWheelSnapshot*>(lpPhysicsWheelData);
 
-    // [DIAG wheel-blank regression, 2026-08-25] NOT IN THE X360 BINARY. Env-gated
-    // (BRN_WHEEL_DIAG=1) witness of what the deformation L3 slot DELIVERS before it
-    // overwrites the vehicle-stats wheel pose: one line per call every 60th call.
-    // DELETE-WHEN the wheel regression is pinned and fixed.
-    {
-        static s32 siL3Frame = 0;
-    }
-
     const u32 KU_ROAD_WHEEL_COUNT = 4;
     for (u32 luWheel = 0; luWheel < KU_ROAD_WHEEL_COUNT; ++luWheel)
     {
@@ -1493,31 +1485,6 @@ void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
     const bool lbEngineDemanded = ( lfAcceleration > KF_CONTROL_DEAD_BAND )
                                || ( lfBraking      > KF_CONTROL_DEAD_BAND )
                                || lbIsInOnlineGameMode;
-
-    // [DIAG] NOT IN THE X360 BINARY. The IGNITION-TICK rung, paired with the [ignition] attach
-    // line in BrnRaceCarEntityModule.cpp. It reports the state machine's own inputs on the FIRST
-    // tick and on every state change thereafter, so a car whose engine never leaves OFF names the
-    // arm that held it there instead of leaving it to be inferred from a missing event
-    // [[diagnostics-that-lie]]. Delete with the rest of the bring-up diagnostics.
-    {
-        static s32 siLastReported = -1;
-        static s32 siTicks        = 0;
-        const s32  liState        = static_cast<s32>( meEngineState );
-        if( ( liState != siLastReported || siTicks < 3 ) && CgsDev::Log::gpDebugPrint != 0 )
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[ignition] tick state=" << liState
-                << " active=" << ( IsActive() ? 1 : 0 )
-                << " enableSwitchOff=" << ( mbEnableEngineSwitchOff ? 1 : 0 )
-                << " carInGameMode=" << ( mbIsInGameMode ? 1 : 0 )
-                << " inCarSelect=" << ( lbInCarSelectScreen ? 1 : 0 )
-                << " crashing=" << ( IsCrashing() ? 1 : 0 )
-                << " accel=" << lfAcceleration
-                << " brake=" << lfBraking << "\n";
-        }
-        siLastReported = liState;
-        ++siTicks;
-    }
 
     if( !IsActive() )
     {
@@ -1886,7 +1853,6 @@ void ActiveRaceCar::Update(f32 lfTimeStep,
     // (flt_82013A78) + 0.25 (flt_82003F40) rounded once. Every start-line frame then runs the
     // countdown down by dt (0x822F7D0C..0x822F7D14, f31 == lfTimeStep). Its reader is
     // UpdateOutputBoostInfo: the grid cars' pulsing boost flames before the start.
-    const bool lbWasDoingStartLineBoost = mbIsDoingStartLineBoost;   // [DIAG] input only (below)
     if( IsOnRaceStartState( E_RACE_START_STATE_ON_START_LINE ) )
     {
         if( mfTimeToStartLineBoostChange < 0.0f )
@@ -1895,11 +1861,6 @@ void ActiveRaceCar::Update(f32 lfTimeStep,
             mfTimeToStartLineBoostChange = ( lpRandom->RandomFloat() * 0.85f + 0.25f );
         }
         mfTimeToStartLineBoostChange -= lfTimeStep;
-    }
-    // [DIAG] BRN_START_LINE_BOOST_DIAG -- NOT IN THE X360 BINARY. Capped proof the flip above is
-    // DISPATCHED on PC: one line per flip, with the re-armed countdown (after this frame's tick).
-    {
-        static u32 suStartLineBoostDiagLines = 0u;
     }
 
     // 0x822F7DF4..0x822F7E48. ⭐ THE GATE AND THE CALL. Only a PLAYER-typed global slot gets an
@@ -2177,13 +2138,6 @@ void ActiveRaceCar::ResetAfterCrash( bool lbKeepVerletOffsets )
     mbCrashedIntoWater     = false;
     mbIsInShowtime         = false;
 }
-
-// =================================================================================================
-// [DIAG] NOT IN THE X360 BINARY -- see the banner on the declaration in BrnActiveRaceCar.h.
-// Opt in with BRN_WRECK_LATCH_DIAG=1. One line per STORE to mbIsWrecked, naming the console
-// address of the store it stands beside. Prints nothing when the variable is unset, which is the
-// control. DELETE-WHEN-STABLE.
-// =================================================================================================
 
 // =================================================================================================
 // THE RESET-ON-TRACK RING  (aicar_reset wave 2026-08-26)

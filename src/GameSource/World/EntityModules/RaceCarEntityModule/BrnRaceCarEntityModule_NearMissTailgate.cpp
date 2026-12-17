@@ -315,10 +315,6 @@ void RaceCarEntityModule::UpdateTrafficAndRaceCarNearMisses(
         const BrnTraffic::BrnTrafficIO::NearMissData lNearMissData = ( *lpNearMissRaceCarCollection )[ luCurrentRaceCar ];   // :4486
         mNearMissManager.AddNearRaceCar( lNearMissData.muCarId );
     }
-
-    // [T9-nm] DIAG. NOT IN THE ORIGINAL BINARY. DELETE-WHEN-STABLE. The bridge witness: the two
-    // published collection lengths for this drain. Both GetLength() reads sit INSIDE the gate,
-    // so an unset BRN_TRAFFIC_DIAG costs one static bool test and nothing else.
 }
 
 }   // namespace BrnWorld

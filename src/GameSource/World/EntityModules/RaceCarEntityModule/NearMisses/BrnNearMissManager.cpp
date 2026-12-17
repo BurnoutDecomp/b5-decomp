@@ -1,9 +1,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissManager.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (the not-already-contained tripwire)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"  // gpDebugPrint (the BRN_TRAFFIC_DIAG witness)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostManager.h" // BoostManager::OnNearMiss
-#include <cstdlib>                                   // getenv (BRN_TRAFFIC_DIAG)
 
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissManager.cpp"
 
@@ -37,13 +35,6 @@ namespace
         s32  miCount;           // +0x0
         bool mbChainSucceeded;  // +0x4
     };
-
-    // [T9-nm] DIAG. NOT IN THE ORIGINAL BINARY. DELETE-WHEN-STABLE. The 64-event line is budgeted
-    // (a chain can fire several times in a drive and each one is worth seeing); the 65 and 66
-    // lines are one-shot latches because 65 is posted on EVERY frame a chain is alive.
-    s32  s_iNearMissEventBudget    = 24;
-    bool s_bChainInProgressPrinted = false;
-    bool s_bChainCompletePrinted   = false;
 }
 
 // console rodata float (the earlier revision names it NearMissManager::KF_NEAR_MISS_CHAIN_TIME = 5.0f).
@@ -124,11 +115,6 @@ void BrnWorld::NearMissManager::NearMissEvent(ENearMissType leNearMissType, u32 
     loEvent.miCount        = miNearMissCount;
     loEvent.meNearMissType = leNearMissType;
     lpEventQueue->AddEvent(&loEvent, 64, 8);
-
-    // [T9-nm] DIAG. NOT IN THE ORIGINAL BINARY. DELETE-WHEN-STABLE. THE PAYOFF LINE: if this never
-    // prints, no near miss fired in the run, whatever the drain witness reported. category is
-    // ENearMissType (normal / crash-escape, traffic / other race car); id is the vehicle the
-    // player passed -- the console's own body never reads it, this line does.
 }
 
 // BrnWorld::NearMissManager::Update @ 0x822F8928. One chain-tracking frame. First age the chain
@@ -150,9 +136,6 @@ void BrnWorld::NearMissManager::Update(f32 lfTimeStep, GameEventQueue* lpEventQu
             NearMissChainInProgressEvent loEvent;
             loEvent.miCount = miNearMissCount;
             lpEventQueue->AddEvent(&loEvent, 65, 4);
-
-            // [T9-nm] DIAG. NOT IN THE ORIGINAL BINARY. DELETE-WHEN-STABLE. One-shot: 65 is posted
-            // on every frame a chain is alive.
         }
         mfNearMissTimeout -= lfTimeStep;
     }
@@ -165,9 +148,6 @@ void BrnWorld::NearMissManager::Update(f32 lfTimeStep, GameEventQueue* lpEventQu
             loEvent.mbChainSucceeded = !mbFailedNearMissChain;
             CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue", CGS_ARTIST_FILE, 304);
             lpEventQueue->AddEvent(&loEvent, 66, 8);
-
-            // [T9-nm] DIAG. NOT IN THE ORIGINAL BINARY. DELETE-WHEN-STABLE. One-shot: the first
-            // chain to time out is the one worth seeing.
         }
         miNearMissCount       = 0;
         mbFailedNearMissChain = false;

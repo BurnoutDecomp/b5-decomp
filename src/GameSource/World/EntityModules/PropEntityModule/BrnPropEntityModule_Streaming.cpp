@@ -188,19 +188,6 @@ namespace BrnWorld
 
             lrModule.mabWaitingForInstances.SetBit(luZoneId);
 
-            // DIAGNOSTIC (prop-spawn wave 2026-08-12) -- NOT in the X360 binary. One-shot
-            // proof that the streaming state machine got as far as asking for real prop
-            // data. Boot-log grep: "PROPS-BOOT first instance request".
-            {
-                static bool sbLoggedFirstRequest = false;
-                if (!sbLoggedFirstRequest && CgsDev::Log::gpDebugPrint != 0)
-                {
-                    sbLoggedFirstRequest = true;
-                    *CgsDev::Log::gpDebugPrint
-                        << "PROPS-BOOT first instance request: zone " << luZoneId << "\n";
-                }
-            }
-
             GetGameDataRequestInterface(lpOutput)->GetPropInstances(
                 &lrModule.mReceiverQueue,
                 KI_PROP_INSTANCES_EVENT_ID,
@@ -314,22 +301,6 @@ namespace BrnWorld
         {
             *CgsDev::Log::gpDebugPrint
                 << "PROPS Loading zone: " << static_cast<u32>( lpZoneData->GetZoneId() ) << "\n";
-        }
-
-        // DIAGNOSTIC (prop-spawn wave 2026-08-12) -- NOT in the X360 binary. The line
-        // above is gated on the debug message filter, which is off in a default PC boot;
-        // this one-shot is not, so a boot log always shows whether ANY zone ever loaded.
-        // Boot-log grep: "PROPS-BOOT first zone load".
-        {
-            static bool sbLoggedFirstZoneLoad = false;
-            if ( !sbLoggedFirstZoneLoad && CgsDev::Log::gpDebugPrint != 0 )
-            {
-                sbLoggedFirstZoneLoad = true;
-                *CgsDev::Log::gpDebugPrint
-                    << "PROPS-BOOT first zone load: zone " << static_cast<u32>( lpZoneData->GetZoneId() )
-                    << " props " << lpZoneData->GetNumberOfProps()
-                    << " instances " << lpZoneData->GetNumberOfInstances() << "\n";
-            }
         }
 
         mZoneManager.LoadZone( lpZoneData,
