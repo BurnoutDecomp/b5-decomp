@@ -1972,33 +1972,26 @@ namespace BrnAI
     // ================================================================================
     void AIDriver::Determine180Turn()
     {
-        Vector2 lRouteDirection;
-        if (!ComputeRouteDirection(lRouteDirection))
+        Vector2 lDirection;   // DWARF :1168 -- the route direction
+        if (!ComputeRouteDirection(lDirection))
             return;
 
-        const Vector2 lFacing = To2DU(mpCar->GetDirection());       // GetDirection + Flatten
-        const f32 lfDot = Dot2D(lRouteDirection, lFacing);
-
-        // vcmpgtfp v13(-KF_TRIGGER_TURN), v0(dot) -> -K > dot
-        if (!(-KF_TRIGGER_TURN > lfDot))                                // flt_8300D74C == cos(60 deg)
+        // DWARF lists no local for the flattened facing: 0x8277C7A0 GetDirection, 0x8277C7A8 bl Flatten (out of
+        // line), then 0x8277C7EC vcmpgtfp. splat(-KF_TRIGGER_TURN), dot -- SDK operator<(VecFloat, const float&)
+        // with the {-K,0,0,0} stack splat of 0x8277C7C0..D0.
+        if (!(rw::math::vpu::Dot(lDirection, BrnMath::Flatten(mpCar->GetDirection())) < -KF_TRIGGER_TURN))   // flt_8300D74C == cos(60 deg)
             return;
 
-        AICar* lpCar = mpCar;
-        s32 liNewBehaviour;
-        if (lpCar->GetSpeed() >= KF_QUICKTURN_SLOWNESS_DROPIN)          // flt_8300D960 == 30 mph
+        // 0x8277C810 fcmpu ; bge: the slow arm (6) is the fall-through, so a NaN speed takes the quick-turn arm.
+        if (GetCar()->GetSpeed() < KF_QUICKTURN_SLOWNESS_DROPIN)        // flt_8300D960 == 30 mph
         {
-            mQuickTurnSteeringLock = GetQuickTurnSteering(lRouteDirection);   // stfs 0x1CF8
-            liNewBehaviour = 5;
+            GetCar()->SetBehaviour(static_cast<EAIBehaviour>(6));        // 0x8277C818
         }
         else
         {
-            liNewBehaviour = 6;
+            mQuickTurnSteeringLock = GetQuickTurnSteering(lDirection);   // stfs 0x1CF8
+            GetCar()->SetBehaviour(static_cast<EAIBehaviour>(5));        // 0x8277C830 / 0x8277C838..4C
         }
-
-        const s32 liOldBehaviour = static_cast<s32>(lpCar->meBehaviour);
-        lpCar->mePreviousBehaviour = lpCar->meBehaviour;                // stw 0x14B8
-        lpCar->meBehaviour         = static_cast<EAIBehaviour>(liNewBehaviour);   // stw 0x14B4
-        lpCar->mfBehaviourTimer    = 0.0f;                              // stfs 0x14E0
     }
 
     // ================================================================================
@@ -2084,26 +2077,25 @@ namespace BrnAI
     // ================================================================================
     void AIDriver::DoSlowTurnBehaviour()
     {
-        Vector2 lRouteDirection;
-        if (!ComputeRouteDirection(lRouteDirection))
+        Vector2 lDirection;   // DWARF :1857 -- the route direction
+        if (!ComputeRouteDirection(lDirection))
             return;
 
-        AICar* lpCar = mpCar;
-        const Vector2 lFacing = To2DU(lpCar->GetDirection());          // GetDirection + Flatten
-        const f32 lfDot = Dot2D(lRouteDirection, lFacing);
+        AICar* lpAICar = mpCar;   // DWARF :1862
 
-        // vcmpgtfp v0(dot), v13(KF_SLOW_TURN_DROP_OUT)
-        if (!(lfDot > KF_SLOW_TURN_DROP_OUT))                          // flt_8300D710 == cos(20 deg)
+        // DWARF lists no local for the flattened facing: 0x8277C998 GetDirection, 0x8277C9A0 bl Flatten (out of
+        // line), then 0x8277C9EC vcmpgtfp. dot, splat(KF_SLOW_TURN_DROP_OUT) (the {K,0,0,0} stack splat of
+        // SDK operator>(VecFloat, const float&) 0x8277C9AC..E8).
+        if (!(rw::math::vpu::Dot(lDirection, BrnMath::Flatten(lpAICar->GetDirection())) > KF_SLOW_TURN_DROP_OUT))   // flt_8300D710 == cos(20 deg)
             return;
 
         CGS_ASSERT_STREAM_AT(mpCar->mePreviousBehaviour != E_AI_BEHAVIOUR_SLOW_TURN,
                              "Nested slow turns!\n", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1866);
 
-        const s32 liOldBehaviour = static_cast<s32>(lpCar->meBehaviour);
-        lpCar->mePreviousBehaviour = lpCar->meBehaviour;               // stw 0x14B8
-        lpCar->mfBehaviourTimer    = 0.0f;                             // stfs 0x14E0
-        lpCar->meBehaviour         = static_cast<EAIBehaviour>(3);     // stw 0x14B4, 3
-        mfStuckTime                = 0.0f;                             // stfs 0x1D04
+        lpAICar->mePreviousBehaviour = lpAICar->meBehaviour;           // stw 0x14B8
+        lpAICar->mfBehaviourTimer    = 0.0f;                           // stfs 0x14E0
+        lpAICar->meBehaviour         = static_cast<EAIBehaviour>(3);   // stw 0x14B4, 3
+        mfStuckTime                  = 0.0f;                           // stfs 0x1D04
         UpdateSteeringAngle(0.0f);
     }
 
@@ -2131,30 +2123,30 @@ namespace BrnAI
         AICar* lpCar = mpCar;
 
         Vector2 lRouteDirection;
-        if (!ComputeRouteDirection(lRouteDirection))
+        if (ComputeRouteDirection(lRouteDirection))
         {
-            UpdateSteeringAngle(0.0f);                                 // 0x8277CBC4
-            return;
-        }
+            // DWARF DoSlowTurn lists no local for the flattened right vector: 0x8277CAC8 GetRight, 0x8277CAD0 bl Flatten,
+            // 0x8277CAF4 bl SgnNonZero<VecFloat> (0x8276A360), then the vxor with the 0x80000000 sign mask == negate.
+            UpdateSteeringAngle(-rw::math::fpu::SgnNonZero(
+                rw::math::vpu::Dot(lRouteDirection, BrnMath::Flatten(lpCar->GetRight()))));
 
-        const Vector2 lRight = To2DU(lpCar->GetRight());               // GetRight + Flatten
-        const f32 lfDot = Dot2D(lRouteDirection, lRight);
-        // rw::math::fpu::SgnNonZero -> +-1, then vxor with the 0x80000000 sign mask == negate.
-        const f32 lfSteer = -((lfDot >= 0.0f) ? 1.0f : -1.0f);
-        UpdateSteeringAngle(lfSteer);
-
-        // PS3 0x9E9F04 divides by 3.0 (:136 KF_SLOW_TURN_DIRECTION_CHANGE_TIME); the XDK multiplies by
-        // the folded reciprocal.
-        const s32 liPhase = static_cast<s32>(lpCar->mfBehaviourTimer / KF_SLOW_TURN_DIRECTION_CHANGE_TIME);
-        if ((liPhase % 2) == 0)
-        {
-            const f32 lfT = SaturateU(lpCar->GetSpeed() / KF_SLOW_TURN_SPEED);      // flt_8300D718
-            mfAccelerator = KF_MAX_SLOW_TURN_ACCELERATION - lfT;                    // stfs 0x1D28
+            // PS3 0x9E9F04 divides by 3.0 (:136 KF_SLOW_TURN_DIRECTION_CHANGE_TIME); the XDK multiplies by
+            // the folded reciprocal.
+            const s32 liPhase = static_cast<s32>(lpCar->mfBehaviourTimer / KF_SLOW_TURN_DIRECTION_CHANGE_TIME);
+            if ((liPhase % 2) == 0)
+            {
+                const f32 lfT = SaturateU(lpCar->GetSpeed() / KF_SLOW_TURN_SPEED);      // flt_8300D718
+                mfAccelerator = KF_MAX_SLOW_TURN_ACCELERATION - lfT;                    // stfs 0x1D28
+            }
+            else
+            {
+                const f32 lfT = SaturateU(-(lpCar->GetSpeed() / KF_SLOW_TURN_SPEED));   // the console's fneg
+                mfBrake = KF_MAX_SLOW_TURN_ACCELERATION - lfT;                          // stfs 0x1D2C
+            }
         }
         else
         {
-            const f32 lfT = SaturateU(-(lpCar->GetSpeed() / KF_SLOW_TURN_SPEED));   // the console's fneg
-            mfBrake = KF_MAX_SLOW_TURN_ACCELERATION - lfT;                          // stfs 0x1D2C
+            UpdateSteeringAngle(0.0f);                                 // 0x8277CBC4 (the no-route arm sits after the main body)
         }
     }
 

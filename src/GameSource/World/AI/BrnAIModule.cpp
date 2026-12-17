@@ -1403,28 +1403,32 @@ void AIModule::OnModeFinished(const BrnGameState::GameStateModuleIO::FinishedMod
          leIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
          leIndex++)
     {
-        AICar* const lpCar = GetAICar(leIndex);
-        if (!lpCar->IsActive())                                                             // 0x8277B994..0x8277B9A8
+        AICar* const lpAICar = GetAICar(leIndex);
+        if (!lpAICar->IsActive())                                                             // 0x8277B994..0x8277B9A8
         {
             continue;
         }
 
-        lpCar->mfWrongWayTime = 0.0f;                                                       // 0x8277B9C8
-        InvalidateRouteInline(lpCar);                                                       // 0x8277B9CC/D0
+        lpAICar->mfWrongWayTime = 0.0f;                                                       // 0x8277B9C8
+        InvalidateRouteInline(lpAICar);                                                       // 0x8277B9CC/D0
 
-        if (!lpCar->mbIsPlayer)                                                             // 0x8277B9AC
+        if (!lpAICar->mbIsPlayer)                                                             // 0x8277B9AC
         {
             continue;
         }
 
-        SetBehaviourInline(lpCar,
-                           (lpAction != 0 && lpAction->mbPlayerWon) ? E_AI_BEHAVIOUR_POST_RACE_WIN
-                                                                   : E_AI_BEHAVIOUR_POST_RACE_LOSE);
-        lpCar->mfWrongWayTime = 0.0f;                                                       // 0x8277BA00
-        InvalidateRouteInline(lpCar);                                                       // 0x8277BA04/08
-        lpCar->meRouteFindingStyle    = E_ROUTE_FINDING_FREE_ROAM;                           // 0x8277BA0C (stw 0, 0x14C0)
-        lpCar->meSpeedSelectionMethod = E_AI_SPEED_SELECTION_METHOD_FREE_ROAM;               // 0x8277BA10 (stw 0, 0x14BC)
-        ++lpCar->miRouteTimeStamp;                                                           // 0x8277BA18
+        // ARTIST 0x8277B9E8 reads lpAction->mbPlayerWon (lbz 0(r26)) with no null test of the
+        // action, and 0x8277BA14..0x8277BA20 stores 9 (WIN, r24) or 10 (LOSE, r25) after one
+        // shared previous-behaviour copy: two arms of the inline SetBehaviour.
+        if (lpAction->mbPlayerWon)
+            SetBehaviourInline(lpAICar, E_AI_BEHAVIOUR_POST_RACE_WIN);
+        else
+            SetBehaviourInline(lpAICar, E_AI_BEHAVIOUR_POST_RACE_LOSE);
+        lpAICar->mfWrongWayTime = 0.0f;                                                       // 0x8277BA00
+        InvalidateRouteInline(lpAICar);                                                       // 0x8277BA04/08
+        lpAICar->meRouteFindingStyle    = E_ROUTE_FINDING_FREE_ROAM;                           // 0x8277BA0C (stw 0, 0x14C0)
+        lpAICar->meSpeedSelectionMethod = E_AI_SPEED_SELECTION_METHOD_FREE_ROAM;               // 0x8277BA10 (stw 0, 0x14BC)
+        ++lpAICar->miRouteTimeStamp;                                                           // 0x8277BA18
     }
 }
 

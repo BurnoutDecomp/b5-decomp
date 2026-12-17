@@ -1021,11 +1021,10 @@ namespace BrnAI
         mfBehaviourTimer = mfBehaviourTimer + lfTimeStep;
 
         // 0x82798FFC..0x82799068  mfDistanceToPlayer = |mPosition - playerPos| (zero-guarded rsqrt)
-        const Vector3 lPlayerPos = lpPlayerCar->GetPosition();
-        mfBuzzDistanceToPlayer = vpu::Magnitude(mPosition - lPlayerPos);
+        mfBuzzDistanceToPlayer = vpu::Magnitude(mPosition - lpPlayerCar->GetPosition());
 
         // 0x8279906C  the console tests lane X only (vspltw v0,v0,0 ; vcmpeqfp.)
-        CGS_ASSERT_AT(mPosition.X().GetFloat() == mPosition.X().GetFloat(), "AI car with nonsense position", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 871);            // :871
+        CGS_ASSERT_AT(!vpu::IsNaN(mPosition.X()), "AI car with nonsense position", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 871);            // :871
 
         // 0x827990A4  race timer: held at 0 while starting, else accumulates (not in free roam)
         if (meRouteFindingStyle != E_ROUTE_FINDING_FREE_ROAM)
@@ -1047,12 +1046,12 @@ namespace BrnAI
             CGS_ASSERT_AT(!(lfDesiredSpeed < 0.0f), "mfDesiredSpeed >= 0.0f", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 897);                 // :897
 
             // 0x82799138  opponents only (miOpponentIndex != -1 && !mbIsPlayer)
-            if (miOpponentIndex != -1 && !mbIsPlayer)
+            if (IsOpponent())
                 lpRaceBalancingManager->CalculateScheduleOffset(this, &mfScheduleOffset0);  // &mafScheduleOffsets[0] (+0x1518)
         }
 
         const EAICarState leCarState = meCarState;                                          // 0x82799174 (read BEFORE the store below)
-        mbUseChosenDistanceFunction = lbIsOnline ? 1 : 0;   // == DWARF mbIsOnline @+0x1550 (stb r30,0x1550)
+        mbUseChosenDistanceFunction = lbIsOnline;   // == DWARF mbIsOnline @+0x1550 (stb r30,0x1550)
 
         if (leCarState == E_AI_CAR_STATE_OUT_OF_RANGE)
         {

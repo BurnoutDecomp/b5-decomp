@@ -137,7 +137,7 @@ bool RaceBalancingRoute::Prepare(Vector3 lPosition,
                                  const RaceBalancingGraph* lpRaceBalancingGraph,
                                  const Route* lpRoute, s32 liCheckpointCount)
 {
-    CGS_ASSERT_AT(lpRoute->GetNodeCount() > 0 && lpRoute->GetDistance() != 0.0f,
+    CGS_ASSERT_AT(lpRoute->GetDistance() != 0.0f,
                "lpRoute->GetDistance() != 0.0f", CGS_ARTIST_UNITY_BRNRACEBALANCINGROUTE_CPP_FILE, 58);
 
     // Seed the running totals: continue from the previous tables' last entry when
@@ -152,7 +152,7 @@ bool RaceBalancingRoute::Prepare(Vector3 lPosition,
     }
 
     // Cache the whole-route distance (0 for an empty route) and (re)set the count.
-    mfDistance = (lpRoute->GetNodeCount() > 0) ? lpRoute->GetDistance() : 0.0f;
+    mfDistance = lpRoute->GetDistance();
     miTimeCount = lpRoute->GetNodeCount();
 
     // The running reference position for the first segment is the racer position FLATTENED to
