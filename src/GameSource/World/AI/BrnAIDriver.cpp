@@ -511,7 +511,7 @@ namespace BrnAI
                 // lbz 0x1C60(this) == mAggression.mbIsSuitableForAggression (AIAggression +0x60).
                 // The X360 spells the test `(_cntlzw(byte) & 0x20) == 0`, which for a byte load
                 // is exactly "the byte is non-zero".
-                if (GetAggression()->IsSuitableForAggressionFlag())
+                if (GetAggression()->IsSuitableForAggression())
                 {
                     lpThisCar->mfBehaviourTimer    = 0.0f;                     // stfs 0x14E0
                     lpThisCar->mePreviousBehaviour = E_AI_BEHAVIOUR_CRUISING;   // stw 0x14B8, 3
@@ -523,7 +523,7 @@ namespace BrnAI
                 break;
 
             case 4:
-                if (!GetAggression()->IsSuitableForAggressionFlag())
+                if (!GetAggression()->IsSuitableForAggression())
                 {
                     lpThisCar->mfBehaviourTimer    = 0.0f;
                     lpThisCar->mePreviousBehaviour = E_AI_BEHAVIOUR_FIGHTING;   // stw 0x14B8, 4
@@ -1509,7 +1509,7 @@ namespace BrnAI
     {
         // DWARF :1529 (no locals; GetCar, rw::math::vpu::Max<float>). PS3 0xA04874 / ARTIST: the flag is
         // stored on both paths and returned from the member.
-        if (GetCar()->meSpeedSelectionMethod != 0 && mAggression.IsSpeedMatchingType())
+        if (GetCar()->meSpeedSelectionMethod != 0 && mAggression.IsSpeedMatching())
         {
             mfForcedSpeed = rw::math::vpu::Max(GetCar()->GetDecentSpeed(),
                                                mAggression.CalcSpeedMatchSpeed(mfDesiredSpeed, lfTimeStep));

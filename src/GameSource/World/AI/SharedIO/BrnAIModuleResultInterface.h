@@ -45,18 +45,19 @@ namespace BrnAI
             };
 
             // Header-inline: ARTIST keeps no out-of-line copy (ResetOnTrackManager::ProcessResetOnTrackRequest
-            // 0x82799F5C / 0x82799FD0 stores the five fields on its stack).
+            // 0x8279A0A0 / 0x8279A130 builds it on its stack; the scheduler puts the speed store first).
+            // Assignment order as LegacySrc BrnAIModuleResultInterface.h:170-174 (same bytes as speed-first).
             void Construct(State leState,
                            EGlobalRaceCarIndex leGlobalRaceCarIndex,
                            f32 lfResetSpeed,
                            Vector3 lResetPosition,
                            Vector3 lResetDirection)
             {
-                mResetPosition       = lResetPosition;
-                mResetDirection      = lResetDirection;
                 meState              = leState;
                 meGlobalRaceCarIndex = leGlobalRaceCarIndex;
                 mfResetSpeed         = lfResetSpeed;
+                mResetPosition       = lResetPosition;
+                mResetDirection      = lResetDirection;
             }
 
             State               GetState() const               { return meState; }
@@ -135,13 +136,6 @@ namespace BrnAI
             {
                 return &mResetPosResultEventQueue;
             }
-            // Non-const overloads: RaceCarEntityModuleIO::InputBuffer_PrePhysics::
-            // SetAIModuleResultInterface (X360 0x827ACAF8) empties both member rings
-            // (Clear()) and Appends the source rings, i.e. it mutates the queues in place.
-            ResetOnTrackResultQueue* GetResetOnTrackResultQueue()
-            {
-                return &mResetPosResultEventQueue;
-            }
             // DWARF BrnAIModuleResultInterface.h:142, header-inline (local lRequest :322): AIModule::UpdateDrivers
             // inlines it at 0x8279B3A4..0x8279B3D4 (request on the stack, then the queue's AddEvent).
             void AddPlaceOnTrackRequest(EGlobalRaceCarIndex leGlobalRaceCarIndex, f32 lfResetSpeed,
@@ -152,10 +146,6 @@ namespace BrnAI
                 mPlaceOnTrackRequestQueue.AddEvent(lRequest);
             }
             const PlaceOnTrackRequestQueue* GetPlaceOnTrackRequestQueue() const
-            {
-                return &mPlaceOnTrackRequestQueue;
-            }
-            PlaceOnTrackRequestQueue* GetPlaceOnTrackRequestQueue()
             {
                 return &mPlaceOnTrackRequestQueue;
             }

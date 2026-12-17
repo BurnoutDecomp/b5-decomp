@@ -109,7 +109,7 @@ namespace BrnAI
 
         // Aggression suitability / mode queries.
         bool    NotSuitableForAggression();
-        bool    IsSuitableForAggression();
+        bool    IsSuitableForAggression() { return mbIsSuitableForAggression; }   // DWARF h:151; PS3 defines it in BrnAIAggression.cpp:168 (no ARTIST copy; 0x8279A784 reads +0x60), inline here as SetSuitabilityForAggression
         // The console has NO out-of-line AIAggression::SetSuitabilityForAggression (names.tsv
         // carries only AIModule::SetSuitabilityForAggression @0x8276E7C0, whose body ends in a
         // plain `stb` to driver+0x1C60 == this+0x60). Restored inline here so the module body
@@ -153,7 +153,7 @@ namespace BrnAI
         // Speed matching / overtaking.
         f32     GetSpeedMatchSpeed(f32 lfTimeStep);
         f32     CalcSpeedMatchSpeed(f32 lfTimeStep, f32 lfTargetSpeed);
-        bool    IsSpeedMatching();
+        bool    IsSpeedMatching() { return meSpeedMatchType != ESpeedMatch_Disabled; }   // DWARF :125, inline (no ARTIST copy; 0x82793048 reads +0x58)
         void    SetSpeedMatch(ESpeedMatch leSpeedMatch);
         bool    OutOfSpeedMatchRange(const AICar* lpCarA, const AICar* lpCarB);
         bool    CarIsTooSlow(const AICar* lpCar);
@@ -191,16 +191,6 @@ namespace BrnAI
         //   GenerateRacingLine read mbTargetPosValid (driver+0x1C44 == this+0x44).
         EAIAggressionState GetAggressionState() const { return meAggressionState; }
         bool               IsTargetPosValid() const   { return mbTargetPosValid; }
-
-        // Two more the X360 AIDriver bodies read INLINE rather than by calling the same-named
-        // members (which exist at their own addresses but are not reconstructed yet):
-        //   AIDriver::UpdateBehaviour @0x8279A728 / @0x8279A784 does `lbz r11, 0x1C60(driver)`
-        //     == mbIsSuitableForAggression (this+0x60) -- NOT a `bl IsSuitableForAggression`;
-        //   AIDriver::CheckForSpeedMatch @0x82793048 does `lwz r11, 0x1C58(driver)` and tests it
-        //     against 0 == meSpeedMatchType != ESpeedMatch_Disabled (this+0x58).
-        // Spelt as named reads here so those bodies never poke a raw offset.
-        bool IsSuitableForAggressionFlag() const { return mbIsSuitableForAggression; }
-        bool IsSpeedMatchingType() const         { return meSpeedMatchType != ESpeedMatch_Disabled; }
 
         friend class AIDebugComponent;   // the AI debug overlay reads the attack pair / speed match
 

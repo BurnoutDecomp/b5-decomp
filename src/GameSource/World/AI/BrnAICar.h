@@ -185,7 +185,11 @@ namespace BrnAI
         // HasValidRoute()'s two words and then miNodeCount > 1 (materialised bool, `cmpwi 1 ; bgt`).
         bool             HasRouteWithMoreThanOneNode() const
         {
-            return HasValidRoute() && GetRoute()->GetNodeCount() > 1;
+            if (!HasValidRoute())
+            {
+                return false;
+            }
+            return GetRoute()->GetNodeCount() > 1;
         }
         // DWARF BrnAICar.h:170/:173/:176, header-inline (no out-of-line copy in ARTIST or DecFIGS):
         // AIDebugComponent::DrawResetOnTrackAISection 0x827671F8 re-zero-extends the u16 return
