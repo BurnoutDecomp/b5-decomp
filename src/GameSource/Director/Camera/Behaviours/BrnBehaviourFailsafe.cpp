@@ -9,10 +9,10 @@
 // lagged copy of the car's frame and spins it slowly about the car's vertical axis (10 degrees a
 // second), keeping the take's own dutch roll. The arbitrator testbed is what allocates it.
 //
-// Every vector operation below is rounded the way the console rounds it (the campaign rounding
-// rule): the rotations' sine and cosine are the XDK's XMVectorSinCos, the arc-cosine is
-// XMVectorACos, the dots are vmsum3fp128 (Utils::ConsoleVpu::Dot3) and the matrix products and
-// point/vector transforms are the fused vmaddfp cascades of Utils::ConsoleVpu.
+// Every vector operation below is the SDK's (rw::math::vpu): the rotations' sine and cosine are
+// the XDK's XMVectorSinCos, the arc-cosine is XMVectorACos, the dot is rw::math::vpu::Dot and the
+// matrix products and point/vector transforms are the SDK's inline Mult / TransformPoint /
+// TransformVector.
 // ============================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourFailsafe.cpp"
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourFailsafe.h"
@@ -22,7 +22,6 @@
 #include "GameSource/Director/Camera/BrnCameraState.h"             // CameraState::E_FLAG_VALID
 #include "GameSource/Director/Camera/Utils/BrnCameraTweaker.h"     // Utils::Tweaker::Construct
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"          // Utils::CreateLookAt
-#include "GameSource/Director/Camera/Utils/BrnConsoleVpu.h"        // Utils::ConsoleVpu (the fused VMX forms)
 #include "GameSource/Director/BrnDirectorResourceManager.h"        // GetFailsafe / GetKeyAnimFromGuid
 #include "GameSource/Director/Shots/BrnShotController.h"           // ShotContext
 #include "GameSource/AttribSys/Generated/classes/shotgroup.h"      // Attrib::Gen::shotgroup::ShotList
@@ -111,11 +110,9 @@ bool BehaviourFailsafe::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSh
 
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
-    const rw::math::vpu::Matrix44Affine& lrCarToWorld = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform;
-
     ICE::CameraSpaceHandler lSpaceHandler(*lrSharedInfo.GetCameraSpaceHandler());
-    lSpaceHandler.SetCarToWorld(lrCarToWorld);
-    lSpaceHandler.SetCar2ToWorld(lrCarToWorld);
+    lSpaceHandler.SetCarToWorld(lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform);
+    lSpaceHandler.SetCar2ToWorld(lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform);
 
     ShotContext lShotContext;
     lShotContext.mpAllVehicleData     = lrSharedInfo.GetWorld();
@@ -124,44 +121,45 @@ bool BehaviourFailsafe::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSh
     mKeyAnimController.Update(lShotContext, &lrCamera);
 
     const rw::math::vpu::Matrix44Affine lTransform  = lrCamera.GetTransform();
-    const rw::math::vpu::Matrix44Affine lWorldToCar = Utils::ConsoleVpu::InverseOfMatrixWithOrthonormal3x3(lrCarToWorld);
+    const rw::math::vpu::Matrix44Affine lCarToWorld = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform;   // DWARF :121, read after the take (ARTIST 0x8222975C)
+    const rw::math::vpu::Matrix44Affine lWorldToCar = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lCarToWorld);
 
     // The take's dutch.
     const rw::math::vpu::Matrix44Affine lUprightCamera = Utils::CreateLookAt(lTransform.wAxis, lTransform.wAxis + lTransform.zAxis);
-    const f32 lfUpDot = Utils::ConsoleVpu::Dot3(lUprightCamera.yAxis, lTransform.yAxis);
     // ARTIST 0x822297E0/0x822297E4: vmaxfp(zero, dot) then vminfp(one, ..), rwmath's VecFloat Max / Min, straight
     // into rwmath's VecFloat ACos (`bl XMVectorACos` with the vector in v1, 0x822297E8), kept as a VecFloat and
     // negated in the register (vxor with the sign mask, 0x82229814). DWARF local `VecFloat lDutch` (:126).
     rw::math::vpu::VecFloat lDutch = rw::math::vpu::ACos(
-        rw::math::vpu::Min(rw::math::vpu::VecFloat(1.0f),
-                           rw::math::vpu::Max(rw::math::vpu::VecFloat(0.0f), rw::math::vpu::VecFloat(lfUpDot))));
-    if (0.0f > lfUpDot)
+        rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(),
+                           rw::math::vpu::Max(rw::math::vpu::GetVecFloat_Zero(),
+                                              rw::math::vpu::Dot(lUprightCamera.yAxis, lTransform.yAxis))));
+    if (rw::math::vpu::Dot(lUprightCamera.yAxis, lTransform.yAxis) < rw::math::vpu::GetVecFloat_Zero())
     {
         lDutch = -lDutch;
     }
     const f32 lfDutch = lDutch.GetFloat();
 
     // The car's frame stood upright, then lagged.
-    const rw::math::vpu::Matrix44Affine lUprightCarToWorld = Utils::CreateLookAt(lrCarToWorld.wAxis, lrCarToWorld.wAxis + lrCarToWorld.zAxis);
+    const rw::math::vpu::Matrix44Affine lUprightCarToWorld = Utils::CreateLookAt(lCarToWorld.wAxis, lCarToWorld.wAxis + lCarToWorld.zAxis);
     const f32 lfTimestep = lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
     mOrientationLag.Update(lfTimestep, lUprightCarToWorld);
     const rw::math::vpu::Matrix44Affine lLaggedCarToWorld = mOrientationLag.GetTransform();
 
     // The take's eye and view direction in the car's frame.
-    const ::Vector3 lLocalEye       = Utils::ConsoleVpu::TransformPoint(lWorldToCar, lTransform.wAxis);
-    const ::Vector3 lLocalDirection = Utils::ConsoleVpu::TransformVector(lWorldToCar, lTransform.zAxis);
+    const ::Vector3 lLocalEye       = rw::math::vpu::TransformPoint(lTransform.wAxis, lWorldToCar);
+    const ::Vector3 lLocalDirection = rw::math::vpu::TransformVector(lTransform.zAxis, lWorldToCar);
 
     // The spin.
-    mfRotationOffset = Utils::ConsoleVpu::MultiplyAdd(lfTimestep, sfRotationRate, mfRotationOffset);
+    mfRotationOffset = lfTimestep * sfRotationRate + mfRotationOffset;
     const rw::math::vpu::Matrix44Affine lSpin = rw::math::vpu::MakeRotationY(mfRotationOffset * rw::math::fpu::DEGREES_TO_RADIANS);
 
-    const ::Vector3 lEye = Utils::ConsoleVpu::TransformPoint(
-        lLaggedCarToWorld, Utils::ConsoleVpu::TransformPoint(lSpin, lLocalEye));
-    const ::Vector3 lDirection = Utils::ConsoleVpu::TransformVector(
-        lLaggedCarToWorld, Utils::ConsoleVpu::TransformVector(lSpin, lLocalDirection));
+    const ::Vector3 lEye = rw::math::vpu::TransformPoint(
+        rw::math::vpu::TransformPoint(lLocalEye, lSpin), lLaggedCarToWorld);
+    const ::Vector3 lDirection = rw::math::vpu::TransformVector(
+        rw::math::vpu::TransformVector(lLocalDirection, lSpin), lLaggedCarToWorld);
     const rw::math::vpu::Matrix44Affine lUprightTransform = Utils::CreateLookAt(lEye, lEye + lDirection);
 
-    lrCamera.SetTransform(Utils::ConsoleVpu::Mult(rw::math::vpu::MakeRotationZ(lfDutch), lUprightTransform));
+    lrCamera.SetTransform(rw::math::vpu::Mult(rw::math::vpu::MakeRotationZ(lfDutch), lUprightTransform));
     lrCamera.ValidateTransformWithDebugInfo();
 
     return true;

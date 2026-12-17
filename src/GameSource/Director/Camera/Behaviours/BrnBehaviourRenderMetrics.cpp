@@ -9,7 +9,6 @@
 #include "GameSource/Director/Camera/BrnCameraState.h"             // CameraState::E_FLAG_*
 #include "GameSource/Director/Camera/Utils/BrnCameraTweaker.h"     // Utils::Tweaker::Construct
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"          // Utils::CreateLookAt
-#include "GameSource/Director/Camera/Utils/BrnConsoleVpu.h"        // Utils::ConsoleVpu (the fused VMX forms)
 #include "GameSource/Director/Utils/BrnSceneQueryInterface.h"      // SceneQueryInterface::LineTestNearest
 
 // BrnDirector::Camera::BehaviourRenderMetrics -- the render-metrics probe camera: its Behaviour
@@ -31,15 +30,6 @@ namespace
     const u32 KU_GROUND_ENTITY_TYPE_FLAGS   = 2u;       // the entity types the ground probe hits
     const u8  KU_ALL_VOLUME_TYPES           = 0xFFu;
 
-    // The original cross product permutes (y,z,x,w), then uses VMX multiply and
-    // negative multiply-subtract before the final permutation.
-    Vector3 CrossConsole(const Vector3& lLhs, const Vector3& lRhs)
-    {
-        const __vector4 lvLhsPermuted = __vpermwi(lLhs.mV, 0x63);
-        const __vector4 lvRhsPermuted = __vpermwi(lRhs.mV, 0x63);
-        const __vector4 lvProduct = __vmulfp(lLhs.mV, lvRhsPermuted);
-        return Vector3(__vpermwi(__vnmsubfp(lvLhsPermuted, lRhs.mV, lvProduct), 0x63));
-    }
 }
 
 namespace BrnDirector
@@ -209,12 +199,9 @@ bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo&
 
             if (lrResult.mbIntersection && lrResult.mPosition.mV.y > 0.0f)
             {
-                {
-                    const Vector3 lAggregateValue(lrResult.mPosition.mV.x,
-                                                  lrResult.mPosition.mV.y + KF_CAMERA_HEIGHT_ABOVE_GROUND,
-                                                  lrResult.mPosition.mV.z);
-                    mCamPosition = lAggregateValue;
-                }
+                mCamPosition.Set(lrResult.mPosition.mV.x,
+                                 lrResult.mPosition.mV.y + KF_CAMERA_HEIGHT_ABOVE_GROUND,
+                                 lrResult.mPosition.mV.z);
                 mbWaitingForLineTest = false;
                 mfYOffset            = 0.0f;
                 mLineTest.Clear();
@@ -225,8 +212,7 @@ bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo&
                 mfYOffset += KF_Y_OFFSET_STEP;
                 mLineTest.Clear();
                 RequestPosition(lrSharedInfo,
-                                Utils::ConsoleVpu::MultiplyAdd(rw::math::vpu::GetVector3_YAxis(),
-                                                               mfYOffset, mInitialPosition));
+                                rw::math::vpu::GetVector3_YAxis() * mfYOffset + mInitialPosition);
             }
             else
             {
@@ -234,17 +220,14 @@ bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo&
                 mLineTest.Clear();
                 mbWaitingForLineTest = false;
                 mCamPosition  = mInitialPosition;
-                {
-                    const Vector3 lAggregateValue(0.0f, 1.0f, 0.0f);
-                    mGroundNormal = lAggregateValue;
-                }
+                mGroundNormal.Set(0.0f, 1.0f, 0.0f);
             }
         }
         else
         {
-            const Vector3 lLookDirection =
-                CrossConsole(mGroundNormal, saAngles[(muAnglesChecked + 2) % KU_NUM_ANGLES]);
-            lrCamera.mTransform = Utils::CreateLookAt(mCamPosition, mCamPosition + lLookDirection);
+            const Vector3 lCross =
+                rw::math::vpu::Cross(mGroundNormal, saAngles[(muAnglesChecked + 2) % KU_NUM_ANGLES]);
+            lrCamera.mTransform = Utils::CreateLookAt(mCamPosition, mCamPosition + lCross);
             lrCamera.ValidateTransformWithDebugInfo();
 
             if (lrSharedInfo.mbAllStreamed)

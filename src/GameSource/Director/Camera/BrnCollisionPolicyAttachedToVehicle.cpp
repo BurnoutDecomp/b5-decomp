@@ -96,14 +96,6 @@ namespace
     // 0x82F3192C == 0x3FC90FDB (GetHeightAboveTraffic 0x821F90E4).
     // KF_HALF_PI: rwmath's HALF_PI (fpu/constants.h:71; the unity's copy 0x82001754)
 
-    // The SmoothMover parameters UpdateMinElevation builds on its stack (0x822405F4..0x82240660), field by field.
-    const f32 KF_MIN_ELEVATION_MAX       = 70.0f;         // flt_820051BC == 0x428C0000  +0x00 mfMaxValue
-    const f32 KF_MIN_ELEVATION_MIN       = -70.0f;        // flt_82009D54 == 0xC28C0000  +0x04 mfMinValue
-    const f32 KF_MIN_ELEVATION_DAMPENING = 35.0f;         // flt_82009D58 == 0x420C0000  +0x08 mfDampeningRange
-    const f32 KF_MIN_ELEVATION_MAX_SPEED = 180.0f;        // flt_820025FC == 0x43340000  +0x0C mfMaxSpeed
-    const f32 KF_MIN_ELEVATION_DEAD_ZONE = 0.0f;          // flt_82001CC0                +0x10 mfDeadZoneHalfSize
-    const f32 KF_MIN_ELEVATION_LAG       = 0.5f;          // flt_82001DA0 == 0x3F000000  +0x14 / +0x18 braking / normal lag
-    const f32 KF_MIN_ELEVATION_CENTERING = 0.05f;         // flt_820047C8 == 0x3D4CCCCD  +0x1C / +0x20 rate / blend
 
     // A VMX result in the denormal range reads as zero (the console's non-Java mode flushes denormal VMX operands and
     // results, sign kept -- ROUNDING_RULE 6).
@@ -297,21 +289,21 @@ void CollisionPolicyAttachedToVehicle::GenerateSceneQueries(const CollisionPolic
     if (mbAutoElevate)
     {
         const Vector3 lVehiclePosition = AttachedVehiclePosition(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData));
-        const f32 lfPitch        = Utils::GetPitchAboutPointRads(lVehiclePosition, lrCamera.mTransform.wAxis);
-        const f32 lfMinimumPitch = mPitchMover.mfCurrentValue * rw::math::fpu::DEGREES_TO_RADIANS;
-        if (lfMinimumPitch > lfPitch)
-            Utils::ApplyPitchAboutPointRads(lrCamera.mTransform, lVehiclePosition, VecFloat(lfMinimumPitch - lfPitch));
+        const VecFloat lElevation    = Utils::GetPitchAboutPointRads(lVehiclePosition, lrCamera.mTransform.wAxis);   // DWARF :83
+        const VecFloat lMinElevation = VecFloat(mPitchMover.mfCurrentValue * rw::math::fpu::DEGREES_TO_RADIANS);        // :86
+        if (lMinElevation > lElevation)
+            Utils::ApplyPitchAboutPointRads(lrCamera.mTransform, lVehiclePosition, lMinElevation - lElevation);
     }
 
-    const VehicleInfo* lpVehicle       = mAttachedTo.Get(lrSharedInfo.mpAllVehicleData);
-    const Vector3      lCameraPosition  = lrCamera.mTransform.wAxis;
-    const Vector3      lVehiclePosition = AttachedVehiclePosition(lpVehicle);
+    const VehicleInfo* lpVehicle = mAttachedTo.Get(lrSharedInfo.mpAllVehicleData);
+    const Vector3      lEnd      = lrCamera.mTransform.wAxis;                    // DWARF :94 (the camera)
+    const Vector3      lStart    = AttachedVehiclePosition(lpVehicle);           // DWARF :93 (the vehicle)
 
     if (mbUseGroundConstraint)
         mGroundConstraint.GenerateSceneQueries(lrCamera, lrSharedInfo.mTimestep.Get(Timestep::E_WORLD),
                                                lrSharedInfo.mpRequestInterface);
 
-    const u32 lx32EntityTypeFlags = mbTestAgainstWorldOnly ? 2u : 0x1Eu;
+    const u32 lTestAgainst = mbTestAgainstWorldOnly ? 2u : 0x1Eu;                  // DWARF :107
 
     if (mbUseFrustrumResolver)
     {
@@ -322,24 +314,25 @@ void CollisionPolicyAttachedToVehicle::GenerateSceneQueries(const CollisionPolic
         }
         else
         {
-            const f32 lfResolution = mfTrafficCollisionResolution;
-            if (mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mfSpeedMPH
-                < kfSpeedLimitForTrafficCollision)
-                mfTrafficCollisionResolution = Utils::ConsoleVpu::MultiplyAdd(
-                    KF_FULL_TRAFFIC_RESOLUTION - lfResolution, kfTrafficCollisionRampUp, lfResolution);
+            const f32 lfRaceCarSpeed = mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mfSpeedMPH;   // DWARF :127
+            if (lfRaceCarSpeed < kfSpeedLimitForTrafficCollision)
+                mfTrafficCollisionResolution =
+                    (KF_FULL_TRAFFIC_RESOLUTION - mfTrafficCollisionResolution) * kfTrafficCollisionRampUp
+                    + mfTrafficCollisionResolution;   // fmadds 0x822527FC
             else
-                mfTrafficCollisionResolution = Utils::ConsoleVpu::MultiplyAdd(-lfResolution, kfTrafficCollisionRampDown,
-                                                                              lfResolution);
+                mfTrafficCollisionResolution =
+                    (KF_NO_TRAFFIC_RESOLUTION - mfTrafficCollisionResolution) * kfTrafficCollisionRampDown
+                    + mfTrafficCollisionResolution;   // fneg+fmadds 0x822527F4
         }
 
-        mFrustrumCollisionResolver.GenerateSceneQueries(lrSharedInfo, lrCamera, lVehiclePosition,
+        mFrustrumCollisionResolver.GenerateSceneQueries(lrSharedInfo, lrCamera, lStart,
                                                         VecFloat(mfTrafficCollisionResolution),
                                                         VecFloat(mfDesiredNearClip), mbDoVehicleCollision != 0);
         return;
     }
 
     lrSharedInfo.mpRequestInterface->LineTestNearest(
-        mCarToCamera, lx32EntityTypeFlags, 0xFFu, lVehiclePosition, lCameraPosition,
+        mCarToCamera, lTestAgainst, 0xFFu, lStart, lEnd,
         CgsSceneManager::EntityId(static_cast<u32>(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mEntityId)),
         CgsSceneManager::SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
 }
@@ -357,21 +350,22 @@ void CollisionPolicyAttachedToVehicle::GenerateSceneQueries(const CollisionPolic
 void CollisionPolicyAttachedToVehicle::ProcessSceneQueryResults(const CollisionPolicySharedInfo& lrSharedInfo,
                                                                 Camera& lrCamera)
 {
-    const Vector3 lCameraBefore    = lrCamera.mTransform.wAxis;
-    const Vector3 lVehiclePosition = AttachedVehiclePosition(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData));
+    const Vector3 lCameraPreResolve = lrCamera.mTransform.GetW();                                          // DWARF :155
+    const Vector3 lCarPos           = AttachedVehiclePosition(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData));   // :156
 
-    ResolveCollisions(lrSharedInfo, lrCamera, lVehiclePosition);
+    ResolveCollisions(lrSharedInfo, lrCamera, lCarPos);
 
     if (mbAutoElevate || mbSmoothRadiusChanges)
     {
-        const f32 lfOldRadius = ConsoleLength(LaneSubtract(lVehiclePosition, lCameraBefore));
-        const f32 lfNewRadius = ConsoleLength(LaneSubtract(lVehiclePosition, lrCamera.mTransform.wAxis));
+        const Vector3& lCameraPostResolve = lrCamera.mTransform.GetW();                                    // :162
+        const f32 lfOriginalDistance = rw::math::vpu::Magnitude(lCarPos - lCameraPreResolve);              // :164
+        const f32 lfAdjustedDistance = rw::math::vpu::Magnitude(lCarPos - lCameraPostResolve);             // :165
 
         if (mbAutoElevate)
-            UpdateMinElevation(lrSharedInfo, lfOldRadius, lfNewRadius, lrCamera);
+            UpdateMinElevation(lrSharedInfo, lfOriginalDistance, lfAdjustedDistance, lrCamera);
 
         if (mbSmoothRadiusChanges)
-            UpdateRadius(lrCamera, lfOldRadius, lfNewRadius, LaneSubtract(lrCamera.mTransform.wAxis, lVehiclePosition));
+            UpdateRadius(lrCamera, lfOriginalDistance, lfAdjustedDistance, lCameraPostResolve - lCarPos);
     }
 }
 
@@ -442,7 +436,7 @@ void CollisionPolicyAttachedToVehicle::UpdateRadius(Camera& lCamera, f32 lfOrigi
 // ----------------------------------------------------------------------------
 // UpdateMinElevation @0x822405B8 (DWARF .cpp:251). r31 = this, r4 = lrSharedInfo, f1 = lfOldRadius (f30),
 // f2 = lfNewRadius (f31), r7 = lrCamera (r30); f28 = info +0x68 (the E_GAME step).
-//   0x822405F4..0x82240660  the SmoothMover parameters on the stack (the KF_MIN_ELEVATION_* block above), f2 = 0
+//   0x822405F4..0x82240660  the SmoothMover parameters on the stack (literals, DWARF lPitchMoverParams :253), f2 = 0
 //   0x82240618  fcmpu new + 0.01, old ; bge 0x822406C8 (TAKEN unordered): no pull-in -> Update with force 0
 //   0x82240684  pulled in: pitch = GetPitchAboutPointRads(vehicle position, camera position) ; pitch *= 57.29578
 //   0x822406B8  fsel(pitch - value, pitch, value) -> mPitchMover.mfCurrentValue (+0x238): the minimum elevation
@@ -456,41 +450,43 @@ void CollisionPolicyAttachedToVehicle::UpdateMinElevation(const CollisionPolicyS
                                                           f32 lfOldRadius, f32 lfNewRadius, Camera& lrCamera)
 {
     Utils::SmoothMover::Parameters lParameters;
-    lParameters.mfMaxValue           = KF_MIN_ELEVATION_MAX;
-    lParameters.mfMinValue           = KF_MIN_ELEVATION_MIN;
-    lParameters.mfDampeningRange     = KF_MIN_ELEVATION_DAMPENING;
-    lParameters.mfMaxSpeed           = KF_MIN_ELEVATION_MAX_SPEED;
-    lParameters.mfDeadZoneHalfSize   = KF_MIN_ELEVATION_DEAD_ZONE;
-    lParameters.mfBrakingLag         = KF_MIN_ELEVATION_LAG;
-    lParameters.mfNormalLag          = KF_MIN_ELEVATION_LAG;
-    lParameters.mfCenteringRate      = KF_MIN_ELEVATION_CENTERING;
-    lParameters.mfCenteringRateBlend = KF_MIN_ELEVATION_CENTERING;
+    lParameters.mfMaxValue           = 70.0f;      // flt_820051BC, lfs 0x82240644
+    lParameters.mfMinValue           = -70.0f;     // flt_82009D54, lfs 0x82240638
+    lParameters.mfDampeningRange     = 35.0f;      // flt_82009D58, lfs 0x8224062C
+    lParameters.mfMaxSpeed           = 180.0f;     // flt_820025FC, lfs 0x82240650
+    lParameters.mfDeadZoneHalfSize   = 0.0f;       // flt_82001CC0, lfs 0x8224065C
+    lParameters.mfBrakingLag         = 0.5f;       // flt_82001DA0, lfs 0x82240600
+    lParameters.mfNormalLag          = 0.5f;
+    lParameters.mfCenteringRate      = 0.05f;      // flt_820047C8, lfs 0x8224061C
+    lParameters.mfCenteringRateBlend = 0.05f;      // flt_820047C8, lfs 0x8224061C
     lParameters.mbUseCentering       = false;                  // stb 0, var_3C
     lParameters.mbUseLimits          = true;                   // stb 1, var_3B
 
+    const f32 kfMinAllowedDistance = KF_ELEVATION_FULL_RADIUS;                              // DWARF :267
+    const f32 lfTimestep           = lrSharedInfo.mTimestep.Get(Timestep::E_GAME);         // DWARF :268 (f28, 0x822405E0)
+    const f32 lfAllPurposeEpsilon  = KF_RADIUS_TOLERANCE;                                   // DWARF :269 (f29, 0x822405EC)
+
     f32 lfForce = KF_NO_FORCE;
-    if (lfNewRadius + KF_RADIUS_TOLERANCE < lfOldRadius)
+    if (lfNewRadius + lfAllPurposeEpsilon < lfOldRadius)
     {
         const Vector3 lVehiclePosition = AttachedVehiclePosition(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData));
-        const f32 lfPitchDegrees =
-            Utils::GetPitchAboutPointRads(lVehiclePosition, lrCamera.mTransform.wAxis) * rw::math::fpu::RADIANS_TO_DEGREES;
-        mPitchMover.mfCurrentValue = ((lfPitchDegrees - mPitchMover.mfCurrentValue) >= 0.0f)
-                                         ? lfPitchDegrees : mPitchMover.mfCurrentValue;
+        const VecFloat lElevation = Utils::GetPitchAboutPointRads(lVehiclePosition, lrCamera.mTransform.wAxis);   // DWARF :275
+        mPitchMover.mfCurrentValue =
+            ((lElevation.GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES - mPitchMover.mfCurrentValue) >= 0.0f)
+                ? lElevation.GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES : mPitchMover.mfCurrentValue;
 
-        if (lfNewRadius < KF_ELEVATION_FULL_RADIUS)
+        if (lfNewRadius < kfMinAllowedDistance)
         {
             lfForce = KF_FULL_FORCE;
         }
         else
         {
-            const f32 lfOldAbove = lfOldRadius - KF_ELEVATION_FULL_RADIUS;
-            if (lfOldAbove > KF_RADIUS_TOLERANCE)
+            const f32 lfMovementRange = lfOldRadius - kfMinAllowedDistance;                          // DWARF :291
+            if (lfMovementRange > lfAllPurposeEpsilon)
             {
-                const f32 lfT        = (lfNewRadius - KF_ELEVATION_FULL_RADIUS) / lfOldAbove;
-                const f32 lfOneMinus = KF_FULL_FORCE - lfT;
-                const f32 lfSquared  = lfOneMinus * lfOneMinus;
-                const f32 lfFourth   = lfSquared * lfSquared;
-                lfForce = lfFourth * lfSquared;
+                const f32 lfIncreaseForce   = KF_FULL_FORCE - (lfNewRadius - kfMinAllowedDistance) / lfMovementRange;   // :294
+                const f32 lfIncreaseForceSq = lfIncreaseForce * lfIncreaseForce;                                       // :295
+                lfForce = lfIncreaseForceSq * lfIncreaseForceSq * lfIncreaseForceSq;
             }
             else
             {
@@ -499,7 +495,7 @@ void CollisionPolicyAttachedToVehicle::UpdateMinElevation(const CollisionPolicyS
         }
     }
 
-    mPitchMover.Update(lrSharedInfo.mTimestep.Get(Timestep::E_GAME), lfForce, lParameters);
+    mPitchMover.Update(lfTimestep, lfForce, lParameters);
 }
 
 // ============================================================================
