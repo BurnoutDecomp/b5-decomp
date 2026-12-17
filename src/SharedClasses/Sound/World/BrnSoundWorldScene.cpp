@@ -316,7 +316,7 @@ s32 SoundWorldScene::Query(Vector3 lQueryPos, f32 lfRadius,
     else
     {
         // ARTIST 0x826E6AA8..0x826E6AC0: gated by gxMessageFilterFlags bit 0 alone (`clrldi 63`).
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "[Static map] Stalled.\n";
     }
     return lQueryInfo.miEntitiesWritten;

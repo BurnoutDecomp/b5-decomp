@@ -425,9 +425,6 @@ bool CollisionEffect::Attach()
         mbUseAzimuth = false;
     mbFirstUpdate = true;
 
-    // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): the voice start -- the inputs
-    // CalculateIntensity reads (pipeline, action, the two owner bytes, the impulse) and what it
-    // sends the mixer (duck = input 1), so a log line alone re-derives the console's value.
     return true;
 }
 
@@ -481,9 +478,6 @@ void CollisionEffect::ProcessUpdate()
 
     if (!mCrashVoice.IsPlaying())
     {
-        // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): the crash voice ended (its
-        // splice ran every sample to the end of its envelope) -- the control releases the state
-        // on its next UpdateParams. pitch / gain are this frame's GetPitch() / GetGain().
         mpCollisionControl->SetCollisionFinished(true);
         return;
     }

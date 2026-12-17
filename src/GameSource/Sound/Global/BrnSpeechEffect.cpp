@@ -16,14 +16,12 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Language/CgsSku.h"             // CgsLanguage::ELanguage (GetLanguage's cases)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"          // CgsCore::SPrintf (the event-intro name builder)
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"       // [DIAG] the BRN_SPEECH_DIAG witness only
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"           // the two intro cursors' seed draw
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h" // Attrib::FindCollection (cases 25/35)
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"  // BrnSound::GameModeLostResults
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
 
-#include <cstdlib>   // getenv -- [DIAG] only
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
 #define CGS_ARTIST_CGSRANDOM_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Numeric/CgsRandom.h"
 // ARTIST's assert path for this unity member (__FILE__ inside BrnSoundUnity).
@@ -95,24 +93,6 @@ struct GuiAudioEventIntrosData
     u8 GetU8At(u32 luOffset) const { return maData[luOffset]; }
 };
 
-// ---------------------------------------------------------------------------------
-// [DIAG] NOT IN THE X360 BINARY. Off unless BRN_SPEECH_DIAG is set. It reports, per
-// speech message, the three quantities that decide whether a line is heard:
-//   the message id + its payload, the ContentSpec the mapping/collection resolved to
-//   (0 == resolved to nothing), and the PlayStream outcome (requested / queued /
-//   dropped). A `[speech]` line with cs=0 is a data miss; no `[speech] notify` line at
-//   all is a producer/dispatch miss. Bounded so an event storm cannot run the log away.
-// DELETE-WHEN: the Atomika free-burn VOs are audible on a plain -Drive run.
-// ---------------------------------------------------------------------------------
-bool SpeechDiagBudget()
-{
-    static const s32 KI_MAX_LINES = 2000;
-    static s32 siLines = 0;
-    if (siLines >= KI_MAX_LINES)
-        return false;
-    ++siLines;
-    return CgsDev::Log::gpDebugPrint != 0;
-}
 }
 
 // DWARF BrnSpeechEffect.h:273. ARTIST 0x826BB4E8 writes only what the bases and the two class-typed members construct

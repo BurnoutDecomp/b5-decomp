@@ -240,18 +240,6 @@ f64 HUDEffect::GetSlipstreamAmount(Vector3 lPlayerPosition,
 // original convoy slipstream stream and game-mode score cues.
 // =============================================================================
 
-namespace
-{
-    // [DIAG] NOT IN THE X360 BINARY -- per-family line budgets.
-    u32 guHudDiagAttach = 0;
-    u32 guHudDiagMessages = 0;
-    u32 guHudDiagPlays = 0;
-    u32 guHudDiagVoices = 0;
-    u32 guHudDiagModes = 0;
-    u32 guHudDiagCues = 0;
-    s32 giHudDiagLastMode = -2;   // -2: nothing seen yet (-1 is E_MODE_NONE)
-}
-
 // ---------------------------------------------------------------------------
 // HUDEffect::Attach()  @ 0x8269C3C8
 //
@@ -516,8 +504,6 @@ void HUDEffect::PlaySound(ePresentationSampleTags aeTag, u8 au8MixerOutput)
 
     if (lbResolved)
     {
-        // [DIAG] NOT IN THE X360 BINARY -- the cue witness (BRN_HUD_SOUND_DIAG=1).
-
         PlaySound(lTag, au8MixerOutput);
     }
 }
@@ -801,10 +787,6 @@ void HUDEffect::UpdateGameModeHud(const Module::SoundLogicModule* lpLogicModule)
     {
         mGameModeData.Reset();
     }
-
-    // [DIAG] NOT IN THE X360 BINARY -- opt-in witness (BRN_HUD_SOUND_DIAG=1) that this
-    // lane is being reached AND which mode it dispatched to. It fires on CHANGE only, so
-    // a whole event costs one line.
 
     switch (lpGameModeInterface->GetCurrentState()->GetGameModeType())
     {

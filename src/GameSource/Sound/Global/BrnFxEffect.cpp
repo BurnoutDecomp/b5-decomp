@@ -145,9 +145,6 @@ FxEffect::~FxEffect()
 
 namespace
 {
-    // [DIAG] NOT IN THE X360 BINARY -- witness budget.
-    u32 guFxDiagMessages = 0;
-
     // The X360 keeps ONE round-robin counter per FxType in .data
     // (dword_8300C784 .. dword_8300C7A4, post-incremented at each use) and hands
     // it to GetSampleTag as the selection value. Same lifetime (module globals),

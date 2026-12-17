@@ -117,25 +117,6 @@ namespace
         "00Race_End_RANK_03", "00Race_End_RANK_04", "00Race_End_RANK_05"
     };
 
-    u32 guMusicDiagMessages = 0;
-    const u32 KU_MUSIC_DIAG_MESSAGE_CAP = 400;
-
-    // [DIAG] NOT IN THE X360 BINARY -- POSITIVE CONTROL for the music chain
-    // (BRN_MUSIC_FORCE_TYPE=<n>, default OFF/-1). It overrides ONLY the value
-    // GetMusicType computes from the game-mode interface, so the rest of the chain
-    // (playlist masks -> SelectSong -> songlist/song attrib -> MusicStream::Queue ->
-    // StreamingStateManager) runs for real. It exists because the game side never
-    // publishes the GameModeOutputInterface (GameStateModuleIO::OutputBuffer's
-    // mGameModeOutputInterfaceStorage @ console +176344 has NO writer in this tree --
-    // ModeManager::PreWorldUpdate's publish is PARKED at
-    // BrnModeManager_WorldTick.cpp:719), so the interface reads mode 0 / state 0 for
-    // the whole run and the music type can never leave 2. Named for what it does: it
-    // forces the TYPE, and nothing else.
-
-    // [DIAG] NOT IN THE X360 BINARY. std::printf does NOT reach BrnGame.log on this
-    // build; CgsDev::Log::WriteToLog is the sink the harness reads (the same one the
-    // committed [lionfx] witness uses).
-
 }
 
 // ---------------------------------------------------------------------------------

@@ -119,10 +119,6 @@ void MixerControl::UpdateParams(f32)
     SetMixerInputValue(2, (lrFrame.maPaused.IsZero() || lrFrame.mbInReplay) ? 0 : 0x7FFF);
     SetMixerInputValue(3, 0x7FFF * mCachedSettings.miMusicVolume / 11);
     SetMixerInputValue(4, 0x7FFF * mCachedSettings.miSFXVolume / 11);
-
-    // [DIAG] NOT IN THE X360 BINARY (BRN_DMIX_DIAG=1). The five inputs this control
-    // publishes, as computed above, once a second: the cached profile volumes are the
-    // two the sting / EA Trax channels are scaled by (map: SFXCTL st0 sfx0 slots 3/4).
 }
 
 // DWARF BrnMixerControl.cpp:156; the assert (cpp:163) names the parameter lpMessageHeader and is a

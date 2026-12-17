@@ -332,9 +332,9 @@ void HybridExhaustControl::UpdateRotationVolume(f32& arfVolume)
         return;
 
     // DWARF locals (BrnHybridEngineControl.cpp:842 / :843 / :851 / :853 / :859): the mixes are inverted for
-    // effect id 6; lfRotation is PhysicsData::mfRotation (ARTIST 0x210, the float before mDrifting). Left: ARTIST
-    // multiplies the mix scale in before it evaluates the volume Lerp (0x82699AD4) and stores once; the XDK
-    // reassociates this product whatever the spelling (three forms tried).
+    // effect id 6; lfRotation is PhysicsData::mfRotation (ARTIST 0x210, the float before mDrifting). ARTIST
+    // multiplies the mix scale into the volume before it evaluates the volume Lerp (0x82699AD4): the two scales
+    // are applied by two compound assignments (one product expression is reassociated differently).
     f32 lfRotationMixFront = mMasterVehicleEngineComponentAttributes.RotationMixFront();
     f32 lfRotationMixRear = mMasterVehicleEngineComponentAttributes.RotationMixRear();
     if (GetEffectID() == 6)
@@ -348,7 +348,8 @@ void HybridExhaustControl::UpdateRotationVolume(f32& arfVolume)
         mMasterVehicleEngineComponentAttributes.RotationVolRear(),
         mMasterVehicleEngineComponentAttributes.RotationVolFront(),
         lfRotation);
-    arfVolume *= lfRotationMixScale * lfrotationVolScale;
+    arfVolume *= lfRotationMixScale;
+    arfVolume *= lfrotationVolScale;
 }
 
 void HybridExhaustControl::UpdateMix(f32 lfDeltaTime)

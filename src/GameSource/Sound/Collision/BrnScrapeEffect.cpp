@@ -334,7 +334,6 @@ void ScrapeEffect::UpdateParams(f32 /*afDeltaTime*/)
                 CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
                 lrLog << "[SCRAPE][" << ((GetId() >> 11) & 0x1F) << "]:Start \n";
             }
-            // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): the scrape voice starts.
             mbPlaying = true;
             mfScrapeStartTimeStamp = lpState->GetCurrentTime();
         }
