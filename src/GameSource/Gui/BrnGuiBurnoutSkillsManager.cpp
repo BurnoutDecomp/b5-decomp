@@ -148,43 +148,41 @@ void BurnoutSkillsManager::ResetPlayerData(EActiveRaceCarIndex leActiveRaceCar)
             continue;
         }
 
-        const bool lbLowestWins = (leSkillIter == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12);
+        EActiveRaceCarIndex leCurrentPossibleHighest = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        f32                 lfCurrentBest = (leSkillIter == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12) ? KF_FLT_MAX : 0.0f;
 
-        EActiveRaceCarIndex leNewHolder = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        f32                 lfCurrentBest = lbLowestWins ? KF_FLT_MAX : 0.0f;
-
-        for (EActiveRaceCarIndex leCarIter = E_ACTIVE_RACE_CAR_INDEX_0;
-             leCarIter < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-             leCarIter++)
+        for (EActiveRaceCarIndex leCarItter = E_ACTIVE_RACE_CAR_INDEX_0;
+             leCarItter < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             leCarItter++)
         {
             // Skip the departing player and any unoccupied slot.
-            if (leCarIter == leActiveRaceCar || maNetworkIds[leCarIter] == -1)
+            if (leCarItter == leActiveRaceCar || maNetworkIds[leCarItter] == -1)
             {
                 continue;
             }
 
-            if (lbLowestWins)
+            if (leSkillIter == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12)
             {
                 // Road-rule TIME: a stored time of 0 means "no run", so it is ignored;
                 // otherwise the smallest time takes the record.
-                if (maSkillzData[leCarIter].GetBurnoutSkill(BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12) != 0.0f
-                    && maSkillzData[leCarIter].GetBurnoutSkill(leSkillIter) < lfCurrentBest)
+                if (maSkillzData[leCarItter].GetBurnoutSkill(BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12) != 0.0f
+                    && maSkillzData[leCarItter].GetBurnoutSkill(leSkillIter) < lfCurrentBest)
                 {
-                    leNewHolder   = leCarIter;
-                    lfCurrentBest = maSkillzData[leCarIter].GetBurnoutSkill(leSkillIter);
+                    lfCurrentBest = maSkillzData[leCarItter].GetBurnoutSkill(leSkillIter);
+                    leCurrentPossibleHighest   = leCarItter;
                 }
             }
             else
             {
-                if (maSkillzData[leCarIter].GetBurnoutSkill(leSkillIter) > lfCurrentBest)
+                if (maSkillzData[leCarItter].GetBurnoutSkill(leSkillIter) > lfCurrentBest)
                 {
-                    leNewHolder   = leCarIter;
-                    lfCurrentBest = maSkillzData[leCarIter].GetBurnoutSkill(leSkillIter);
+                    lfCurrentBest = maSkillzData[leCarItter].GetBurnoutSkill(leSkillIter);
+                    leCurrentPossibleHighest   = leCarItter;
                 }
             }
         }
 
-        maeCurrentRecordHolder[leSkillIter] = leNewHolder;
+        maeCurrentRecordHolder[leSkillIter] = leCurrentPossibleHighest;
     }
 
     maNetworkIds[leActiveRaceCar] = -1;

@@ -68,20 +68,6 @@ namespace
     bool gbGuiForceSystemUIOpen = false;
     bool gbGuiForceSystemUIClosed = false;
 
-    void CopyGuiToolHookName(const char* lpcContent, s32 liOriginalLine)
-    {
-        if (!lpcContent)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpcContent != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, liOriginalLine));
-            CgsDev::Assert::EndAssert();
-        }
-        CGS_ASSERT_STREAM_AT(std::strlen(lpcContent) < 32,
-            "String too long: " << (lpcContent ? lpcContent : "<NULLSTRING>"), "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 55);
-        std::strncpy(gacGuiToolHookName, lpcContent, 32);
-    }
-
 }
 
 #include "GameShared/GameClasses/Module/CgsModuleUtils.h"
@@ -303,12 +289,19 @@ namespace BrnGui
         const char* lpcKey = lpMessage->GetKey(0);
         if (_strnicmp(lpcKey, "StartHook", 9) == 0)
         {
-            CopyGuiToolHookName(lpMessage->GetKeyContent("StartHook"), 3554);
+            // ARTIST 0x824F1118..0x824F1228: the content pointer is asserted (line 3554) and copied
+            // through the inlined CgsCore::StrnCpy.
+            const char* lpcContent = lpMessage->GetKeyContent("StartHook");
+            CGS_ASSERT_AT(lpcContent != NULL, "lpcContent != NULL", CGS_ARTIST_FILE, 3554);
+            CgsCore::StrnCpy(gacGuiToolHookName, lpcContent, 32);
             gbGuiToolStartHookRequested = true;
         }
         else if (_strnicmp(lpcKey, "StopHook", 8) == 0)
         {
-            CopyGuiToolHookName(lpMessage->GetKeyContent("StopHook"), 3564);
+            // ARTIST 0x824F1268..0x824F13A0 (assert line 3564).
+            const char* lpcContent = lpMessage->GetKeyContent("StopHook");
+            CGS_ASSERT_AT(lpcContent != NULL, "lpcContent != NULL", CGS_ARTIST_FILE, 3564);
+            CgsCore::StrnCpy(gacGuiToolHookName, lpcContent, 32);
             gbGuiToolStopHookRequested = true;
         }
         else if (_strnicmp(lpcKey, "StopMenuHook", 12) == 0)
@@ -996,36 +989,37 @@ void GuiModule::Destruct()
 
     namespace
     {
-        const char* const KAPC_UPN_PLAYER_NAME_ID        = "PLAYER_NAME_STRING_ID";      // @0x8206E7DC
-        const char* const KAPC_UPN_PLAYER_NAME_QUOTED_ID = "PLAYER_NAME_STRING_ID_Q";    // @0x8206E7C4
-        const char* const KAPC_UPN_DEFAULT_NAME_ID       = "DEFAULTPLAYERNAME";          // off_82F278B4
-        const char* const KAPC_UPN_DEFAULT_QUOTED_ID     = "DEFAULTPLAYERNAMEQUOTED";    // off_82F278B8
+        const char*       KAPC_UPN_PLAYER_NAME_ID        = "PLAYER_NAME_STRING_ID";      // @0x8206E7DC
+        const char*       KAPC_UPN_PLAYER_NAME_QUOTED_ID = "PLAYER_NAME_STRING_ID_Q";    // @0x8206E7C4
+        const char*       KAPC_UPN_DEFAULT_NAME_ID       = "DEFAULTPLAYERNAME";          // off_82F278B4
+        const char*       KAPC_UPN_DEFAULT_QUOTED_ID     = "DEFAULTPLAYERNAMEQUOTED";    // off_82F278B8
     }
 
     void GuiModule::UpdatePlayerName(CgsGui::GuiStackEventQueue::GuiEventQueueLarge*)
     {
-        char lacName[28];
-        char lacQuoted[32];
-        CgsLanguage::LanguageManager* lpLanguageManager = mGuiAccessPointers.mpLanguageManager;
-        if (XUserGetName(mSystemUserProfile.GetUserIndex(), lacName, 16) != ERROR_SUCCESS)
+        // DWARF BrnGuiModule.cpp:1044/:1045 locals; ARTIST 0x824F0D30 lays the signed-in arm out first and
+        // inlines CgsCore::StrnCpy (the "String too long: " asserts) in the default-name arm.
+        char lacCurrentUsername[28];
+        char lacCurrentUsernameQuoted[32];
+        if (XUserGetName(mSystemUserProfile.GetUserIndex(), lacCurrentUsername, 16) == ERROR_SUCCESS)
         {
-            const u8* lpcDefaultName = lpLanguageManager->FindString(KAPC_UPN_DEFAULT_NAME_ID);
-            CGS_ASSERT_AT(lpcDefaultName != NULL, "Couldn't find default player name in string database.", CGS_ARTIST_FILE, 1216);
-            CGS_ASSERT(std::strlen(reinterpret_cast<const char*>(lpcDefaultName)) < 27, "String too long: ");
-            std::strncpy(lacName, reinterpret_cast<const char*>(lpcDefaultName), 27);
-            lpLanguageManager->AddString(KAPC_UPN_PLAYER_NAME_ID, reinterpret_cast<const u8*>(lacName));
-            const u8* lpcDefaultQuoted = lpLanguageManager->FindString(KAPC_UPN_DEFAULT_QUOTED_ID);
-            CGS_ASSERT_AT(lpcDefaultQuoted != NULL, "Couldn't find default player name quoted in string database.", CGS_ARTIST_FILE, 1222);
-            CGS_ASSERT(std::strlen(reinterpret_cast<const char*>(lpcDefaultQuoted)) < 31, "String too long: ");
-            std::strncpy(lacQuoted, reinterpret_cast<const char*>(lpcDefaultQuoted), 31);
+            mGuiAccessPointers.mpLanguageManager->AddString(KAPC_UPN_PLAYER_NAME_ID, reinterpret_cast<const u8*>(lacCurrentUsername));
+            CgsCore::SPrintf(lacCurrentUsernameQuoted, 32, "''%s''", lacCurrentUsername);
+            lacCurrentUsernameQuoted[31] = 0;
+            mGuiAccessPointers.mpLanguageManager->AddString(KAPC_UPN_PLAYER_NAME_QUOTED_ID, reinterpret_cast<const u8*>(lacCurrentUsernameQuoted));
         }
         else
         {
-            lpLanguageManager->AddString(KAPC_UPN_PLAYER_NAME_ID, reinterpret_cast<const u8*>(lacName));
-            CgsCore::SPrintf(lacQuoted, 32, "''%s''", lacName);
+            const u8* lpcDefaultPlayerName = mGuiAccessPointers.mpLanguageManager->FindString(KAPC_UPN_DEFAULT_NAME_ID);
+            CGS_ASSERT_AT(lpcDefaultPlayerName != NULL, "Couldn't find default player name in string database.", CGS_ARTIST_FILE, 1216);
+            CgsCore::StrnCpy(lacCurrentUsername, reinterpret_cast<const char*>(lpcDefaultPlayerName), 27);
+            mGuiAccessPointers.mpLanguageManager->AddString(KAPC_UPN_PLAYER_NAME_ID, reinterpret_cast<const u8*>(lacCurrentUsername));
+            const u8* lpcDefaultPlayerNameQuoted = mGuiAccessPointers.mpLanguageManager->FindString(KAPC_UPN_DEFAULT_QUOTED_ID);
+            CGS_ASSERT_AT(lpcDefaultPlayerNameQuoted != NULL, "Couldn't find default player name quoted in string database.", CGS_ARTIST_FILE, 1222);
+            CgsCore::StrnCpy(lacCurrentUsernameQuoted, reinterpret_cast<const char*>(lpcDefaultPlayerNameQuoted), 31);
+            lacCurrentUsernameQuoted[31] = 0;
+            mGuiAccessPointers.mpLanguageManager->AddString(KAPC_UPN_PLAYER_NAME_QUOTED_ID, reinterpret_cast<const u8*>(lacCurrentUsernameQuoted));
         }
-        lacQuoted[31] = 0;
-        lpLanguageManager->AddString(KAPC_UPN_PLAYER_NAME_QUOTED_ID, reinterpret_cast<const u8*>(lacQuoted));
     }
 
     void GuiModule::AutosaveProfile(const CgsGui::ImageFileInfo* lpImageFileInfo)
@@ -1469,8 +1463,7 @@ void GuiModule::Destruct()
             lHook.mfMaximumDepthOfFieldWeight = 1.0f;
             lHook.mfMaximum2DTintWeight = 1.0f;
             lHook.mfMaximum3DTintWeight = 1.0f;
-            CGS_ASSERT(std::strlen(gacGuiToolHookName) < 32, "String too long: ");
-            std::strncpy(lHook.macName, gacGuiToolHookName, 32);
+            CgsCore::StrnCpy(lHook.macName, gacGuiToolHookName, 32);
             lpEventQueue->AddEvent(&lHook, 495, sizeof(lHook));
             gbGuiToolStartHookRequested = false;
         }
@@ -1479,8 +1472,7 @@ void GuiModule::Destruct()
             if (gacGuiToolHookName[0])
             {
                 GuiPFXHookStopEvent lStop;
-                CGS_ASSERT(std::strlen(gacGuiToolHookName) < 32, "String too long: ");
-                std::strncpy(lStop.macName, gacGuiToolHookName, 32);
+                CgsCore::StrnCpy(lStop.macName, gacGuiToolHookName, 32);
                 lpEventQueue->AddEvent(&lStop, 496, sizeof(lStop));
             }
             else

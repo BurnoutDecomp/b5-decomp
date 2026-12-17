@@ -227,45 +227,50 @@ const CgsID HudMessageDirector::KA_BLACK_BAR_EXEMPT_MSGS[HudMessageDirector::KI_
     CgsIDCompress("SuperJump"),
 };
 
-namespace
-{
-    // Both stop-flag scans are the same linear "is this id exempt?" search; the X360
-    // emitted the 14-entry one unrolled by two (checking table[2n] and table[2n+1] per
-    // iteration) and the 7-entry one straight, but both fall out of the loop with the
-    // index == the table length when the id is absent, which is what the callers test.
-    bool IsIdInTable(const CgsID* lpTable, s32 liCount, CgsID lId)
-    {
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
-        {
-            if (lpTable[liIndex] == lId)
-                return true;
-        }
-        return false;
-    }
-}
-
 // @ 0x824F2D30
 // Three stop flags, in the console's order. NOTE the black-bar arm is an ALLOW-LIST test,
 // not a block test: while the bar is up everything EXCEPT the fourteen exempt messages is
 // suppressed (`if (index == 14) return false`), and likewise for the payback arm.
-bool HudMessageDirector::IsMessageAllowed(CgsID lMessageId) const
+bool HudMessageDirector::IsMessageAllowed(CgsID lMessageID) const
 {
     // Non-gating tripwire (cpp:384).
-    CGS_ASSERT_AT(lMessageId != static_cast<CgsID>(0), "kCGSID_NULL != lMessageID", CGS_ARTIST_FILE, 384);
+    CGS_ASSERT_AT(lMessageID != static_cast<CgsID>(0), "kCGSID_NULL != lMessageID", CGS_ARTIST_FILE, 384);
 
-    if (mbStopFlagBlackBar)
+    // The X360 scans each exempt list linearly and tests the index it stopped at (ARTIST
+    // 0x824F2D88-0x824F2DC4 for the 14 black-bar ids, 0x824F2DF4-0x824F2E1C for the 7 payback ids).
+    // DecFIGS gives each scan its own block with liExemptionIndex / lExemptID (cpp:388-389, :432-433).
+    if (mbStopFlagBlackBar == true)
     {
-        if (!IsIdInTable(KA_BLACK_BAR_EXEMPT_MSGS, KI_NUM_BLACK_BAR_EXEMPT_MSGS, lMessageId))
+        s32 liExemptionIndex;
+        CgsID lExemptID;
+        for (liExemptionIndex = 0; liExemptionIndex < KI_NUM_BLACK_BAR_EXEMPT_MSGS; ++liExemptionIndex)
+        {
+            lExemptID = KA_BLACK_BAR_EXEMPT_MSGS[liExemptionIndex];
+            if (lExemptID == lMessageID)
+                break;
+        }
+        if (liExemptionIndex == KI_NUM_BLACK_BAR_EXEMPT_MSGS)
             return false;
     }
 
-    if (mbStopFlagCamera)
+    if (mbStopFlagCamera == true)
         return false;
 
-    if (meStopFlagPaybackSequence == E_PAYBACK_NONE)
-        return true;
+    if (meStopFlagPaybackSequence != E_PAYBACK_NONE)
+    {
+        s32 liExemptionIndex;
+        CgsID lExemptID;
+        for (liExemptionIndex = 0; liExemptionIndex < KI_NUM_PAYBACK_EXEMPT_MSGS; ++liExemptionIndex)
+        {
+            lExemptID = KA_PAYBACK_EXEMPT_MSGS[liExemptionIndex];
+            if (lExemptID == lMessageID)
+                break;
+        }
+        if (liExemptionIndex == KI_NUM_PAYBACK_EXEMPT_MSGS)
+            return false;
+    }
 
-    return IsIdInTable(KA_PAYBACK_EXEMPT_MSGS, KI_NUM_PAYBACK_EXEMPT_MSGS, lMessageId);
+    return true;
 }
 
 // @ 0x824F2B28

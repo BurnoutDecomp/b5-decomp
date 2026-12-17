@@ -15,12 +15,21 @@ static const u32 MATERIAL_VERTEX_SHADER_CONSTANT_NAME_HASH =
     CgsContainers::CgsHash::CalculateHash("AnimPrivate", sizeof("AnimPrivate") - 1);
 
 // The original function is inlined in FixupAnimatedMaterial @827FBB10..30.
-ICPUShader* MaterialAnimationFactory::Create(f32 lfPeriod, f32 lfStepsU, f32 lfStepsV)
+ICPUShader* MaterialAnimationFactory::Create(f32 lAnimationPeriod, f32 lStepsU, f32 lStepsV)
 {
-    if (lfPeriod == 0.0f) return 0;
-    if (lfStepsU == 0.0f) return &mSmoothLoopShader;
-    if (lfStepsV == 0.0f) return &mSteppedLoopShader;
-    return &mSteppedGridLoopShader;
+    ICPUShader* pShader = 0;
+    if (lAnimationPeriod != 0.0f)
+    {
+        // ARTIST 0x827FBB1C-0x827FBB30: r3 starts at the smooth shader and advances by 4 per non-zero step count.
+        pShader = &mSmoothLoopShader;
+        if (lStepsU != 0.0f)
+        {
+            pShader = &mSteppedLoopShader;
+            if (lStepsV != 0.0f)
+                pShader = &mSteppedGridLoopShader;
+        }
+    }
+    return pShader;
 }
 
 MaterialAnimationFactory& MaterialAnimationFactory::Instance()

@@ -1993,9 +1993,7 @@ namespace BrnGui
             }
 
             mbIsOnlineHost = lpNetworkPlayerStatus->mbLocalPlayerIsHost;   // +0xB864 <- +0x9E8
-            CGS_ASSERT(std::strlen(lpNetworkPlayerStatus->macGameName) < sizeof(macOnlineGameName),
-                       "String too long: ");
-            std::strncpy(macOnlineGameName, lpNetworkPlayerStatus->macGameName, sizeof(macOnlineGameName));
+            CgsCore::StrnCpy(macOnlineGameName, lpNetworkPlayerStatus->macGameName, sizeof(macOnlineGameName));   // ARTIST 0x8250F8E4 (inlined StrnCpy assert, CgsStringUtils.h:55)
             break;
         }
 
@@ -2983,9 +2981,9 @@ namespace BrnGui
             (meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE) ||
             (meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN);
 
-        if (IsActiveRaceCarDisconnected(leActiveRaceCarIndex))
+        if (IsActiveRaceCarDisconnected(leActiveRaceCarIndex) == true)
             return 11;
-        if (IsOnlinePlayerEliminated(leActiveRaceCarIndex))
+        if (IsOnlinePlayerEliminated(leActiveRaceCarIndex) == true)
             return 10;
 
         for (s32 liRow = 0; liRow < mLobbyPlayerInfoList.miNumberOfPlayers; ++liRow)
@@ -2995,7 +2993,24 @@ namespace BrnGui
             if (GetActiveRaceCarFromNetworkId(lpLobbyRow->mPlayerID) != leActiveRaceCarIndex)
                 continue;
 
-            if (lbTeamMode)
+            if (lbTeamMode == false)
+            {
+                switch (lpLobbyRow->miPlayerColourIndex)
+                {
+                case 0: return 1;
+                case 1: return 2;
+                case 2: return 3;
+                case 3: return 5;
+                case 4: return 4;
+                case 5: return 6;
+                case 6: return 7;
+                case 7: return 8;
+                default:
+                    CGS_FAIL_STREAM_AT("Colour index out of range: " << lpLobbyRow->miPlayerColourIndex << "\n", CGS_ARTIST_FILE, 4313);
+                    return 0;
+                }
+            }
+            else
             {
                 switch (lpLobbyRow->mePlayerTeam)
                 {
@@ -3011,21 +3026,6 @@ namespace BrnGui
                     CGS_FAIL_STREAM_AT("Team index out of range: " << lpLobbyRow->mePlayerTeam << "\n", CGS_ARTIST_FILE, 4333);
                     return 11;
                 }
-            }
-
-            switch (lpLobbyRow->miPlayerColourIndex)
-            {
-            case 0: return 1;
-            case 1: return 2;
-            case 2: return 3;
-            case 3: return 5;
-            case 4: return 4;
-            case 5: return 6;
-            case 6: return 7;
-            case 7: return 8;
-            default:
-                CGS_FAIL_STREAM_AT("Colour index out of range: " << lpLobbyRow->miPlayerColourIndex << "\n", CGS_ARTIST_FILE, 4313);
-                return 0;
             }
         }
         return 0;
@@ -3374,7 +3374,9 @@ GuiCache::GetEventStartInfoFromEventID(s32 liEventID) const
 // junkyard icon list the map selection walks.
 const GuiEventUpdateSatNav::SatNavIconInfo* GuiCache::GetDriveThrough(s32 liIndex) const
 {
-    CGS_ASSERT(liIndex < miNumDriveThroughs, "liIndex < miNumDriveThroughs");   // BrnGuiCache.h:5164 (non-gating)
+    // ARTIST inlines this accessor from BrnGuiCache.h with its own assert (0x824F4934 li r5,0x142c = 5164).
+    CGS_ASSERT_AT(liIndex < miNumDriveThroughs, "liIndex < miNumDriveThroughs",
+        CGS_ARTIST_BRNGUICACHE_FILE, 5164);   // non-gating
     return &maDriveThroughInfo[liIndex];
 }
 

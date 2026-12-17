@@ -35,18 +35,28 @@ namespace CgsGraphics
     // every technique animated, and attach it to the serialized CPU block.
     void MaterialAssembly::FixupAnimatedMaterial()
     {
-        if (!mpCPUShaderConstants.Get()) return;
+        const ShaderConstantsCPU* lpCPUParams = GetCPUShaderConstants();   // DWARF CgsMaterialAssembly.cpp:143 type
+        if (!lpCPUParams) return;
 
+        // ARTIST 0x827FBA38-0x827FBA40 seeds the three scalars with 0.0f before the lookups; each
+        // GetValue hit copies lane 0 through the vector temporary (0x827FBA54-0x827FBA64).
+        // Local names are DecFIGS CgsMaterialAssembly.cpp's.
         Vector4 lValue;
-        const f32 lfDuration = mpCPUShaderConstants->GetValue("AnimDuration", lValue) ? lValue.mV.x : 0.0f;
-        const f32 lfStepsU = mpCPUShaderConstants->GetValue("AnimNumberOfFramesU", lValue) ? lValue.mV.x : 0.0f;
-        const f32 lfStepsV = mpCPUShaderConstants->GetValue("AnimNumberOfFramesV", lValue) ? lValue.mV.x : 0.0f;
-        ICPUShader* lpShader = MaterialAnimationFactory::Instance().Create(lfDuration, lfStepsU, lfStepsV);
-        if (!lpShader) return;
+        f32 lAnimationLength = 0.0f;
+        f32 lAnimationStepsU = 0.0f;
+        f32 lAnimationStepsV = 0.0f;
+        bool lConstantFound = lpCPUParams->GetValue(MATERIAL_ANIMATION_LENGTH, lValue);
+        if (lConstantFound) lAnimationLength = lValue[0];
+        lConstantFound = lpCPUParams->GetValue(MATERIAL_ANIMATION_STEPS_U, lValue);
+        if (lConstantFound) lAnimationStepsU = lValue[0];
+        lConstantFound = lpCPUParams->GetValue(MATERIAL_ANIMATION_STEPS_V, lValue);
+        if (lConstantFound) lAnimationStepsV = lValue[0];
+        ICPUShader* pShader = MaterialAnimationFactory::Instance().Create(lAnimationLength, lAnimationStepsU, lAnimationStepsV);
+        if (!pShader) return;
 
         for (u32 luIndex = 0; luIndex < mu8NumMaterials; ++luIndex)
             mappMaterials[luIndex]->mu16StateFlags |= 6u;
-        mpCPUShaderConstants->SetCPUShader(lpShader, this);
+        mpCPUShaderConstants->SetCPUShader(pShader, this);   // ARTIST 0x827FBB70 reloads +0x18 after the loop's stores
 
         // Passive load-time witness; does not change authored animation values.
     }

@@ -465,13 +465,7 @@ u32 ShaderConstantsCPU::GetSizeOf(u32 luCurrentSize) const
         u32 luRemaining = luNum;
         do
         {
-            const char* lpName = *lppName;
-            const char* lpWalk = lpName;
-            while (*lpWalk++ != 0)
-            {
-            }
-
-            const u32 luNameLen = static_cast<u32>(lpWalk - lpName - 1);
+            const u32 luNameLen = static_cast<u32>(std::strlen(*lppName));
             luTotalSize += (luNameLen + 4) & 0xFFFFFFFCu;
 
             --luRemaining;

@@ -20,6 +20,7 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2d.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelbuffer.h"
 #include <ppcintrinsics.h>
+#include <cstring>
 
 namespace CgsGraphics
 {
@@ -125,11 +126,14 @@ namespace CgsGraphics
         }
     }
 
-    // ARTIST8244FF30 emits the same opcode-16/80-byte record as the
-    // generic buffer writer, on the base subobject at this+4.
-    void Im2dRenderBuffer::SetTransform(const Im2dTransform& transform)
+    // ARTIST 0x8244FF30 (DecFIGS CgsIm2dRenderBuffer.h:161, local lpCommand): the opcode-16 /
+    // 80-byte record is allocated inline on the base subobject at this+4.
+    void Im2dRenderBuffer::SetTransform(const Im2dTransform& lTransform)
     {
-        Im2dColouredTexturedRenderBuffer::SetTransform(transform);
+        ImCommandSetTransform* lpCommand =
+            static_cast<ImCommandSetTransform*>(AllocateCommand(IM_CMD_SET_TRANSFORM, sizeof(ImCommandSetTransform)));
+        if (lpCommand)
+            lpCommand->mTransform = lTransform;
     }
 
     // ARTIST824501C8: the command buffer is the base subobject at this+4.
@@ -159,63 +163,29 @@ namespace CgsGraphics
         }
     }
 
-    // ARTIST8246F638: append the command before reserving two vertices.
+    // ARTIST 0x8246F638 (DecFIGS CgsIm2dRenderBuffer.h:195-200): the command is appended first, then
+    // two vertices are carved from the vertex stream; both must exist before anything is stored.
     void Im2dRenderBuffer::PushMask(renderengine::Texture* lpTexture,
-        const Basic2dColouredTexturedVertex* lpaLogicalCorners)
+        const Basic2dColouredTexturedVertex* lpVertices)
     {
-        const char* lpFile = "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBuffer.h";
-        if (!mbInRenderBlock)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Command called outside of a BeginRendering/EndRendering block", CGS_ASSERT_LOCATION(lpFile, 1216));
-            CgsDev::Assert::EndAssert();
-        }
-        __dcbz128(static_cast<int>(mpWriteBuffer->muCommandBufferWritePos + 128u),
-                  mpWriteBuffer->mpu8CommandBuffer);
-        const u32 luCommandPos = mpWriteBuffer->muCommandBufferWritePos;
-        const u32 luCommandNext = luCommandPos + 16u;
-        u32* lpCommand = 0;
-        if (luCommandNext <= muCommandBufferSize)
-        {
-            lpCommand = reinterpret_cast<u32*>(mpWriteBuffer->mpu8CommandBuffer + luCommandPos);
-            lpCommand[1] = 16;
-            lpCommand[0] = 18;
-            mpWriteBuffer->muCommandBufferWritePos = luCommandNext;
-        }
-        else
-        {
-            SetBufferFullRewindToLastEndRender();
-            if (!mbFailGracefully)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("ImRenderBuffer command buffer is full", CGS_ASSERT_LOCATION(lpFile, 1254));
-                CgsDev::Assert::EndAssert();
-            }
-        }
-        const u32 luVertexNext = mpWriteBuffer->muVertexBufferWritePos + 40u;
-        Basic2dColouredTexturedVertex* lpVertices = 0;
-        if (luVertexNext <= muVertexBufferSize)
-        {
-            __dcbz128(128, mpWriteBuffer->mpu8VertexBuffer + mpWriteBuffer->muVertexBufferWritePos);
-            lpVertices = reinterpret_cast<Basic2dColouredTexturedVertex*>(
-                mpWriteBuffer->mpu8VertexBuffer + mpWriteBuffer->muVertexBufferWritePos);
-            mpWriteBuffer->muVertexBufferWritePos = luVertexNext;
-        }
-        if (!lpVertices)
+        ImCommandPushMaskTexture<Basic2dColouredTexturedVertex>* lpCommand =
+            static_cast<ImCommandPushMaskTexture<Basic2dColouredTexturedVertex>*>(
+                AllocateCommand(IM_CMD_PUSH_MASK_GEOMETRY,
+                    ImCommandRecord<ImCommandPushMaskTexture<Basic2dColouredTexturedVertex> >::KU_BYTES));
+        Basic2dColouredTexturedVertex* lpDestVertices = AllocVertices(2);
+        if (!lpDestVertices)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("Im2dRenderBuffer: Push Mask, we have run out of vertex buffer space...",
                 CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsIm2dRenderBuffer.h", 200));
             CgsDev::Assert::EndAssert();
         }
-        if (lpCommand && lpVertices)
+        if (lpCommand && lpDestVertices)
         {
-            lpCommand[2] = static_cast<u32>(reinterpret_cast<uintptr_t>(lpTexture));
-            lpCommand[3] = static_cast<u32>(reinterpret_cast<uintptr_t>(lpVertices));
-            const u32* lpSource = reinterpret_cast<const u32*>(lpaLogicalCorners);
-            u32* lpDestination = reinterpret_cast<u32*>(lpVertices);
-            for (u32 i = 0; i < 10; ++i)
-                lpDestination[i] = lpSource[i];
+            lpCommand->mpTexture = lpTexture;
+            lpCommand->mpVertices = lpDestVertices;
+            // ARTIST 0x8246F79C-0x8246F7C4 copies the two 20-byte vertices as one ten-word counted loop.
+            std::memcpy(lpDestVertices, lpVertices, 2 * sizeof(Basic2dColouredTexturedVertex));
         }
     }
 

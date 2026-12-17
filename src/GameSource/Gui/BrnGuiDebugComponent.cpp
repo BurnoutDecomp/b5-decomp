@@ -902,15 +902,14 @@ void GuiDebugComponent::ShowKeyboardCallback(void* lpUserData)
 
 // Post event 495 for the hook picked in the debug menu: every maximum weight 1.0 and the hook's
 // name (asserted to fit the event's 32-character name field, then strncpy'd). Nothing is posted
-// while no hook is selected (index -1). The console never writes the GUID word; it is zeroed here
-// so the arbitrator resolves the hook by its name.
+// while no hook is selected (index -1). The console never writes the GUID word (ARTIST 0x8250D2FC..0x8250D324
+// stores only the six weights), so it stays unwritten here too.
 void GuiDebugComponent::TriggerPFX()
 {
     if (miCurrentPFXHookIndex == -1)
         return;
 
     GuiPFXHookEvent lEvent;
-    lEvent.muGuid                      = 0;
     lEvent.mfMaximumBloomWeight        = 1.0f;
     lEvent.mfMaximumVignetteWeight     = 1.0f;
     lEvent.mfMaximumBlurWeight         = 1.0f;
@@ -918,13 +917,13 @@ void GuiDebugComponent::TriggerPFX()
     lEvent.mfMaximum2DTintWeight       = 1.0f;
     lEvent.mfMaximum3DTintWeight       = 1.0f;
 
-    const char* lpcHookName = mPFXHookEnumeration.mapHookNames[miCurrentPFXHookIndex];
-    CGS_ASSERT(std::strlen(lpcHookName) < static_cast<size_t>(KI_MAX_PFX_ID_LENGTH), "String too long: ");
-    std::strncpy(lEvent.macName, lpcHookName, KI_MAX_PFX_ID_LENGTH);
+    // DWARF calls: CgsCore::StrnCpy (its "String too long: " assert is inlined, ARTIST 0x8250D354..0x8250D3F4)
+    // and AddGuiEvent<GuiPFXHookEvent>.
+    CgsCore::StrnCpy(lEvent.macName, mPFXHookEnumeration.mapHookNames[miCurrentPFXHookIndex], KI_MAX_PFX_ID_LENGTH);
 
     // ARTIST8250D408..18 posts this complete64-byte payload.
     CGS_STATIC_ASSERT((sizeof(GuiPFXHookEvent) == 64), "event495 payload is64 bytes");
-    mInputQueue.AddEvent(&lEvent, 495, sizeof(lEvent));
+    mInputQueue.AddGuiEvent(lEvent);
 }
 
 // Post the payload-less event 291, then a made-up offline post-event result (event 289) to the
