@@ -11,6 +11,8 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
 #include "GameSource/Sound/Global/BrnGlobalStateManager.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"        // MusicVoiceSpec send names (UpdateVoiceParams)
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"   // MusicVoiceSpec parameter names (UpdateVoiceParams)
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/Sound/Streaming/BrnStreamingStateManager.h"
 #include <cstring>
@@ -161,11 +163,20 @@ PresentationEffect::GetCreateParams() const
     return mStreamParams;
 }
 
-void PresentationEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
-                                           f32 afGain, f32)
+// DWARF BrnPresentationEffect.cpp (params lVoice / lfStreamGain / lfElapsedTime, local lfMixerVolume). ARTIST 0x826BC4E0: assert
+// mu8StreamOutput <= VolumeStream (cmplwi 9, line 334, 0x826BC50C..0x826BC534); the mixer volume is the stream output's DMixIO Q15 volume
+// (0x826BC554, scale 0x820AA8F8), 0.0 without a mixer; then the voice's PauseControl parameter is zeroed and its Send01 gain set, both
+// through the MusicVoiceSpec name arrays (0x83008434 / 0x83006064), like SpeechEffect::UpdateVoiceParams (0x826BCB60).
+void PresentationEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& lVoice,
+                                           f32 lfStreamGain, f32 lfElapsedTime)
 {
-    const u32 luSend = mStreamParams.mSendName;
-    arVoice.SetGain(static_cast<u32>(mStreamParams.miSendIndex), afGain, &luSend);
+    CGS_ASSERT_AT(mu8StreamOutput <= 9, "mu8StreamOutput <= AttribSys::Enums::PresentationOutput::VolumeStream",
+                  BRN_PRESENTATIONEFFECT_CPP_FILE, 334);
+    const f32 lfMixerVolume = GetRWACMixerOutputValue(mu8StreamOutput, Nicotine::DMixIO::DMX_VOL);
+
+    lVoice.SetParameter(BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl, 0.0f,
+        BrnSound::ParameterIndexes::MusicVoiceSpec::gaMusicVoiceSpecParameterNames[BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl]);
+    lVoice.SetGain(0, lfMixerVolume * lfStreamGain, BrnSound::SendIndexes::MusicVoiceSpec::gaMusicVoiceSpecSendNames[0]);
 }
 
 void PresentationEffect::StreamStopped()

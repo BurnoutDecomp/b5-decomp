@@ -441,18 +441,15 @@ void CollisionStateManager::ResourcesAreReady()
     }
     mbResourcesAreLoaded = true;
 
-    // [NOTE] the prop branch below keeps two host guards the console lacks (the handle must be
-    // NULL to re-fetch, and a NULL fetch skips the table build); see the FX-CRASHSND log.
-    if (mbBoundToProps &&
-        mPropDataResourceHandle == CgsResource::NULLResourceHandle)
+    // ARTIST 0x826D37E4..0x826D3834: no handle-null guards. The asset is fetched on every call once bound to props (the name buffer is
+    // not cleared, 0x826D3808 CgsIDUnCompress straight into the stack buffer), the result is stored as one doubleword
+    // (`ld r10,0x50(r1)` / `stdx`, 0x826D3824..0x826D3830) and BuildPropToMaterialTable follows unconditionally.
+    if (mbBoundToProps)
     {
-        char lacResourceName[KI_CGSID_STRING_LEN] = {};
+        char lacResourceName[KI_CGSID_STRING_LEN];   // not a DWARF local (the list is empty): the 0x58(r1) buffer of ARTIST's inlined id-to-name helper
         CgsIDUnCompress(0xA773D7113DF454BFull, lacResourceName);
         mPropDataResourceHandle = GetAsset(0, lacResourceName);
-        if (mPropDataResourceHandle != CgsResource::NULLResourceHandle)
-        {
-            BuildPropToMaterialTable();
-        }
+        BuildPropToMaterialTable();
     }
 }
 
@@ -2629,15 +2626,20 @@ bool CollisionStateManager::ProcessCollision(
 
 void CollisionStateManager::ProcessCollisions()
 {
-    mu32OutputCollisionCount = 0;
-    for (u32 luIndex = 0;
-         luIndex < mu32InputCollisionCount && mu32OutputCollisionCount < 64u;
-         ++luIndex)
+    // DWARF locals lbContinueProcessing and lu32I. ARTIST 0x826D3EA8: assert mu32InputCollisionCount <= 64 (cmplwi 0x40, line 2402,
+    // 0x826D3EC4..0x826D3EE8); output i pairs with input i (0x826D3F14..0x826D3F20, strides 0xE0 / 0xA0). Each pass tests the previous
+    // result first (0x826D3F08..0x826D3F10, r3 = 1 on entry) and the index is incremented after the call, so a rejected collision still
+    // counts and the next pass stops; the final index is stored at +0x8194 (0x826D3F44).
+    CGS_ASSERT_AT(mu32InputCollisionCount <= 64, "mu32InputCollisionCount <= E_MAX_COLLISION", CGS_ARTIST_FILE, 2402);
+    bool lbContinueProcessing = true;
+    u32 lu32I;
+    for (lu32I = 0; lu32I < mu32InputCollisionCount; ++lu32I)
     {
-        if (ProcessCollision(maOutputCollision[mu32OutputCollisionCount],
-                             maInputCollision[luIndex]))
-            ++mu32OutputCollisionCount;
+        if (!lbContinueProcessing)
+            break;
+        lbContinueProcessing = ProcessCollision(maOutputCollision[lu32I], maInputCollision[lu32I]);
     }
+    mu32OutputCollisionCount = lu32I;
 }
 
 // DWARF: a namespace-scope function (PS3 0x8E991C, ARTIST 0x82688778), the sort predicate of UpdateParams.

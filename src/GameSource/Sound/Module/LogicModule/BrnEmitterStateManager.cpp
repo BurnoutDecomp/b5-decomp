@@ -247,26 +247,25 @@ BrnSound::Logic::ResourceRegistrar& EmitterStateManager::GetResourceRegistrar()
 // frame's player position (module +0x29E0) as the camera, query 8 entities within 100 m -- with
 // KB_DEBUG_WORLD_EMITTERS as lbDrawDebug (`lbz byte_82FFB8CB`, 0x826E6FEC) -- and give every
 // entity no state holds yet (StateManager::GetStateObj) a free state (GetFreeState, vtable +0x14).
-void EmitterStateManager::UpdateParams(f32 lfDeltaTime)
+void EmitterStateManager::UpdateParams(f32 lfTimeStep)
 {
+    PerfMonHelper lMonitor(GetCpuMonitor());   // ARTIST 0x826E6F70..0x826E6F78 StartMonitor, 0x826E7068 StopMonitor
     mSoundScene.Update();
-    BrnSound::Logic::BrnStateManager::UpdateParams(lfDeltaTime);
+    BrnSound::Logic::BrnStateManager::UpdateParams(lfTimeStep);
 
-    BrnSound::Module::SoundLogicModule* lpLogicModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT_AT(lpLogicModule != 0, "GetLogicModule()", BRN_EMITTERSTATEMANAGER_CPP_FILE, 140);
-    mCameraPos = lpLogicModule->GetFrameInformation().mPlayerTransform.Pos();
+    CGS_ASSERT_AT(GetLogicModule(), "GetLogicModule()", BRN_EMITTERSTATEMANAGER_CPP_FILE, 140);
+    mCameraPos = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetFrameInformation().mPlayerTransform.Pos();
 
     BrnSound::World::StaticSoundEntity laEntities[8];
-    const s32 liEntities =
+    const s32 liNumEntities =
         mSoundScene.Query(mCameraPos, 100.0f, laEntities, 8, KB_DEBUG_WORLD_EMITTERS);
-    for (s32 liEntity = 0; liEntity < liEntities; ++liEntity)
+    for (s16 liEntityIndex = 0; liEntityIndex < liNumEntities; ++liEntityIndex)
     {
-        if (!GetStateObj(&laEntities[liEntity]))
+        if (!GetStateObj(&laEntities[liEntityIndex]))
         {
-            CgsSound::Logic::State* lpState = GetFreeState(&laEntities[liEntity]);
+            CgsSound::Logic::State* lpState = GetFreeState(&laEntities[liEntityIndex]);
             if (lpState)
-                lpState->Attach(&laEntities[liEntity]);
+                lpState->Attach(&laEntities[liEntityIndex]);
         }
     }
 }

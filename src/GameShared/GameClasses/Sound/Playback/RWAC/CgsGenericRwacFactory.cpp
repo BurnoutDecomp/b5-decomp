@@ -722,11 +722,8 @@ const Name GenericRwacFactory::SK_NAME("~GenericRwacFactory::SK_NAME~");
 } // namespace Playback
 } // namespace CgsSound
 
-namespace
-{
-    // CgsGenericRwacFactory.cpp:86. The submix plug-in slot the Snd9 system initialises onto.
-    rw::audio::core::PlugIn** sppSnd9InitSubmix = 0;
-}
+// CgsGenericRwacFactory.cpp:86. The submix plug-in slot the Snd9 system initialises onto.
+static rw::audio::core::PlugIn** sppSnd9InitSubmix = 0;
 
 void HACK_SetSnd9InitSubmix(CgsSound::Playback::Handle<CgsSound::Playback::SubmixVoice> ahSubmix)
 {

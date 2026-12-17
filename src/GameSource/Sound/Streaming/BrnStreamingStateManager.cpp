@@ -361,17 +361,17 @@ void StreamingStateManager::RemoveRequestsForUser(const StreamStopRequest& arReq
     }
 }
 
-void StreamingStateManager::CheckForDuplicates(u32 auSourceIndex) const
+// DWARF locals lStrStream and luIndex. ARTIST 0x82698140: the assert (line 478) does not return; the duplicate report streams
+// "[Stream] User " << the requesting attachment << " made multiple requests\n" (0x820AEE28 / 0x820AEE38, line 487).
+void StreamingStateManager::CheckForDuplicates(u32 luSourceIndex) const
 {
-    CGS_ASSERT_AT(auSourceIndex < muPlayRequestCount,
+    CGS_ASSERT_AT(luSourceIndex < muPlayRequestCount,
                "luSourceIndex < muPlayRequestCount", KAC_STREAMING_STATE_MANAGER_FILE, 478);
-    if (auSourceIndex >= muPlayRequestCount)
-        return;
     for (u32 luIndex = 0; luIndex < muPlayRequestCount; ++luIndex)
     {
-        if (luIndex != auSourceIndex && !maPlayRequests[luIndex].mbDirty &&
-            maPlayRequests[luIndex].mpAttachment == maPlayRequests[auSourceIndex].mpAttachment)
-            CGS_FAIL_AT("[Stream] User made multiple requests", CGS_ARTIST_FILE, 487);
+        if (luIndex != luSourceIndex && !maPlayRequests[luIndex].mbDirty &&
+            maPlayRequests[luIndex].mpAttachment == maPlayRequests[luSourceIndex].mpAttachment)
+            CGS_FAIL_STREAM_AT("[Stream] User " << maPlayRequests[luSourceIndex].mpAttachment << " made multiple requests\n", KAC_STREAMING_STATE_MANAGER_FILE, 487);
     }
 }
 
