@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #define CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Traffic/BrnTrafficStateManager.cpp"
+#define CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\SharedIO/BrnTrafficSoundInterfaces.h"   // ARTIST 0x820AB468
 // =============================================================================
 // BrnSound::Logic::Traffic::TrafficStateManager -- out-of-line bodies.
 //
@@ -35,11 +36,12 @@ namespace Traffic
 
 s32 KI_SPEW_TRAFFIC_MANAGEMENT = 0; // ARTIST dword_82FFB84C
 
+// DWARF BrnTrafficStateManager.cpp:34. An entity more than this far above or below the camera microphone is not
+// attached. ARTIST .bss 0x83006090, filled by the CRT thunk 0x82C61E18 from the float 99.0 at 0x820AFF04.
+static VecFloat K_TRAFFIC_IGNORE_HEIGHT = VecFloat( 99.0f );   // DWARF :34 has no DW_AT_external (dossier: static)
+
 namespace
 {
-// An entity more than this far above or below the camera microphone is not attached
-// (a splat constant the CRT fills from 99.0f).
-const f32 K_TRAFFIC_IGNORE_HEIGHT = 99.0f;
 
 VecFloat SplatDistance(f32 lfValue)
 {
@@ -197,96 +199,143 @@ void TrafficStateManager::ExitGamePlay()
 // culling the farthest attached entity for the first one that finds no free state and
 // stopping after that attach.
 // ---------------------------------------------------------------------------
-void TrafficStateManager::UpdateParams( f32 /*lfTimeStep*/ )
+void TrafficStateManager::UpdateParams( f32 lfTimeStep )
 {
-    CgsDev::PerfMonCpu::StartMonitor( miCpuMonitor );
+    PerfMonHelper lMonitor( GetCpuMonitor() );   // :201, ARTIST 0x82702EF0..0x82702EF8 StartMonitor, 0x827037C4 StopMonitor
     CgsSound::Logic::StateManager::UpdateParams( mfTimeStepSimulation );
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    const BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
+    BrnSound::Module::Io::LogicInputBuffer* lpInput =
+        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetBrnInputStructure();
     CGS_ASSERT_AT( lpInput != 0, "lpInput", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 207);
-    const BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface& lrTraffic =
-        lpInput->GetTrafficOutputInterface();
+    // X360 only (the PS3 DWARF has no sound serialiser): ARTIST 0x82702F68..0x82702F74 forms the serialiser
+    // address (module + 0x13600) once and keeps it in r17 for every replay test below.
+    BrnReplays::SoundSerialiser& lrSerialiser =
+        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetSoundSerialiser();
+    const BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface& lTraffic = lpInput->GetTrafficOutputInterface();
+    // ARTIST 0x82702F80/0x82702F94: `li r10,0x29E0 ; lvx128 v1,module,r10`, the camera microphone's position read
+    // straight off the module (GetMicrophone and GetCurPosition inlined).
+    const CgsSound::Logic::MicrophoneSystem::Microphone& lMicrophone =
+        *static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+            CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA, CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 );
+    Vector3 lCamPosition = lMicrophone.GetCurPosition();
 
-    const Vector3 lListenerPosition =
-        lpModule->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
-            CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA,
-            CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetMicrophoneMatrix().GetCurrent().Pos();
+    SortResult laResults[BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface::KU_MAX_ENTITIES];
+    SortEntitiesDistanceFromPosition( lCamPosition, lTraffic, laResults );
 
-    SortResult laSortedEntities[BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface::KU_MAX_ENTITIES];
-    SortEntitiesDistanceFromPosition( lListenerPosition, lrTraffic, laSortedEntities );
+    // ARTIST 0x82702FA4..0x82703084: while the serialiser records (modes 1..3) the six nearest entities are
+    // mirrored into its current frame, the count cleared first (stw 0xC58).
+    if ( lrSerialiser.IsRecording() )
+    {
+        lrSerialiser.GetStaticLayout()->mCurrentFrame.miNumTrafficEntities = 0;
+        for ( s32 liEntity = 0;
+              liEntity < BrnReplays::SoundSerialiserFrame::KI_MAX_TRAFFIC_ENTITIES
+                  && liEntity < lTraffic.GetTrafficEntityCount();
+              ++liEntity )
+        {
+            const u16 lu16Index = laResults[liEntity].muIndex;
+            CGS_ASSERT_AT( lu16Index < lTraffic.mu16EntityCount, "lu16Index < mu16EntityCount", CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE, 217);
+            lrSerialiser.AddTrafficEntity( lTraffic.maActiveEntityList[lu16Index] );
+        }
+    }
 
-    u16 lau16EntityMatched[KU_NUM_SLOTS] = { 0 };
-    const u16 lu16EntityCount = lrTraffic.GetTrafficEntityCount();
+    u16 laInputMatchCount[BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface::KU_MAX_ENTITIES] = { 0 };
+    // ARTIST 0x827030A0..0x82703108: modes 4..6 take the recorded count, otherwise the live list's.
+    const u16 lu16InputCount = lrSerialiser.IsPlaying() ? lrSerialiser.GetNumTrafficEntities()
+                                                        : lTraffic.GetTrafficEntityCount();
 
     for ( u16 luActiveIndex = 0; luActiveIndex < KU_NUM_SLOTS; ++luActiveIndex )
     {
-        Slot& lrActiveSlot = maSlots[luActiveIndex];
-        if ( !lrActiveSlot.mbActive )
+        if ( !maSlots[luActiveIndex].mbActive )
             continue;
 
-        CGS_ASSERT_AT( lrActiveSlot.mpAttachedState != 0 && lrActiveSlot.mpAttachedState->IsAttached(),
+        CGS_ASSERT_AT( maSlots[luActiveIndex].mpAttachedState != 0 && maSlots[luActiveIndex].mpAttachedState->IsAttached(),
                     "( maSlots[ luActiveIndex ].mpAttachedState ) && ( maSlots[ luActiveIndex ].mpAttachedState->IsAttached() )", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 251);
 
-        u16 lu16Matches = 0;
-        for ( u16 luEntry = 0; luEntry < lu16EntityCount; ++luEntry )
+        u16 luMatchCount = 0;
+        if ( lrSerialiser.IsPlaying() )
+        {
+            for ( u16 luInputListIndex = 0; luInputListIndex < lu16InputCount; ++luInputListIndex )
+            {
+                const Slot::TrafficSoundEntity& lTrafficEntity =
+                    lrSerialiser.GetStaticLayout()->mCurrentFrame.maTrafficEntities[luInputListIndex];
+                if ( lTrafficEntity.mu16EntityIndex == maSlots[luActiveIndex].mEntity.mu16EntityIndex )
+                {
+                    maSlots[luActiveIndex].mEntity = lTrafficEntity;
+                    ++laInputMatchCount[luInputListIndex];
+                    ++luMatchCount;
+                }
+            }
+        }
+        else
+        {
+            for ( u16 luInputListIndex = 0; luInputListIndex < lu16InputCount; ++luInputListIndex )
+            {
+                // TrafficSoundOutputInterface::GetTrafficEntity, inlined.
+                const u16 lu16Index = laResults[luInputListIndex].muIndex;
+                CGS_ASSERT_AT( lu16Index < lTraffic.mu16EntityCount, "lu16Index < mu16EntityCount", CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE, 217);
+                const Slot::TrafficSoundEntity& lTrafficEntity = lTraffic.maActiveEntityList[lu16Index];
+                if ( lTrafficEntity.mu16EntityIndex == maSlots[luActiveIndex].mEntity.mu16EntityIndex )
+                {
+                    maSlots[luActiveIndex].mEntity = lTrafficEntity;
+                    ++laInputMatchCount[luInputListIndex];
+                    ++luMatchCount;
+                }
+            }
+        }
+
+        CGS_ASSERT_AT( luMatchCount <= 1, "More than one item in list with same ID!", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 305);
+        if ( luMatchCount == 0 )
+        {
+            DetachEntity( maSlots[luActiveIndex] );
+        }
+    }
+
+    for ( u16 i = 0; i < lu16InputCount; ++i )
+    {
+        const Slot::TrafficSoundEntity* lpTrafficEntity;
+        if ( lrSerialiser.IsPlaying() )
+        {
+            lpTrafficEntity = &lrSerialiser.GetStaticLayout()->mCurrentFrame.maTrafficEntities[i];
+        }
+        else
         {
             // TrafficSoundOutputInterface::GetTrafficEntity, inlined.
-            const u16 lu16Index = laSortedEntities[luEntry].muIndex;
-            CGS_ASSERT( lu16Index < lrTraffic.mu16EntityCount, "lu16Index < mu16EntityCount" );
-            const Slot::TrafficSoundEntity& lrEntity = lrTraffic.maActiveEntityList[lu16Index];
+            const u16 lu16Index = laResults[i].muIndex;
+            CGS_ASSERT_AT( lu16Index < lTraffic.mu16EntityCount, "lu16Index < mu16EntityCount", CGS_ARTIST_BRNTRAFFICSOUNDINTERFACES_H_FILE, 217);
+            lpTrafficEntity = &lTraffic.maActiveEntityList[lu16Index];
+        }
+        const Slot::TrafficSoundEntity& lTrafficEntity = *lpTrafficEntity;
 
-            if ( lrEntity.mu16EntityIndex == lrActiveSlot.mEntity.mu16EntityIndex )
+        if ( laInputMatchCount[i] == 0 )
+        {
+            const VecFloat lHeightDiff = rw::math::vpu::Abs( lCamPosition.GetY() - lTrafficEntity.mLocalTransform.Pos().GetY() );
+            if ( lHeightDiff < K_TRAFFIC_IGNORE_HEIGHT )
             {
-                lrActiveSlot.mEntity = lrEntity;
-                ++lau16EntityMatched[luEntry];
-                ++lu16Matches;
+                if ( !AttachEntity( lTrafficEntity ) )
+                {
+                    if ( CullIfFurtherThan( laResults[i].mfDistance, lCamPosition ) )
+                    {
+                        if ( AttachEntity( lTrafficEntity ) )
+                        {
+                            i = lTraffic.GetTrafficEntityCount();
+                        }
+                        if ( KI_SPEW_TRAFFIC_MANAGEMENT )
+                            BrnSound::Debug::DebugComponent::mLogCombined << "[Traffic] Successfully Culled. \n";
+                    }
+                    else
+                    {
+                        if ( KI_SPEW_TRAFFIC_MANAGEMENT )
+                        {
+                            BrnSound::Debug::DebugComponent::mLogCombined
+                                << "[Traffic] Failed to Cull for item @ distance of "
+                                << rw::math::vpu::Sqrt( laResults[i].mfDistance ).GetFloat() << "\n";
+                        }
+                        break;
+                    }
+                }
             }
         }
-
-        CGS_ASSERT_AT( lu16Matches <= 1, "More than one item in list with same ID!", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 305);
-        if ( lu16Matches == 0 )
-        {
-            DetachEntity( lrActiveSlot );
-        }
     }
-
-    for ( u16 luEntry = 0; luEntry < lu16EntityCount; ++luEntry )
-    {
-        const u16 lu16Index = laSortedEntities[luEntry].muIndex;
-        CGS_ASSERT( lu16Index < lrTraffic.mu16EntityCount, "lu16Index < mu16EntityCount" );
-        const Slot::TrafficSoundEntity& lrEntity = lrTraffic.maActiveEntityList[lu16Index];
-
-        if ( lau16EntityMatched[luEntry] != 0 )
-            continue;
-
-        const f32 lfHeight = std::fabs( lListenerPosition.GetY().GetFloat() - lrEntity.mLocalTransform.Pos().GetY().GetFloat() );
-        if ( !( K_TRAFFIC_IGNORE_HEIGHT > lfHeight ) )
-            continue;
-
-        if ( AttachEntity( lrEntity ) )
-            continue;
-
-        if ( !CullIfFurtherThan( laSortedEntities[luEntry].mfDistance, lListenerPosition ) )
-        {
-            if ( KI_SPEW_TRAFFIC_MANAGEMENT )
-            {
-                BrnSound::Debug::DebugComponent::mLogCombined
-                    << "[Traffic] Failed to Cull for item @ distance of "
-                    << std::sqrt( laSortedEntities[luEntry].mfDistance.GetFloat() ) << "\n";
-            }
-            break;
-        }
-
-        const bool lbAttached = AttachEntity( lrEntity );
-        if ( KI_SPEW_TRAFFIC_MANAGEMENT )
-            BrnSound::Debug::DebugComponent::mLogCombined << "[Traffic] Successfully Culled. \n";
-        if ( lbAttached )
-            break;
-    }
-
-    CgsDev::PerfMonCpu::StopMonitor( miCpuMonitor );
 }
 
 // The first inactive slot takes a copy of the entity and a free state; a slot whose

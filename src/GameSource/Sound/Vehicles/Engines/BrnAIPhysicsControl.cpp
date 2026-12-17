@@ -459,33 +459,31 @@ void AIPhysicsControl::UpdateAIPassbys( f32 afTimeStep )
 //   if (passbys->PostPassby(p))                                             ; (count+1) < 8
 //       nearMiss ? mfNearMissPassby = 2.0 : mfPassbyTriggered = 2.0;        ; KF_TIME_BETWEEN_AI_PASSBYS
 // ---------------------------------------------------------------------------
-void AIPhysicsControl::PlayPassBy( f32 afRelativeVelocityMagnitude, bool abNearMiss )
+void AIPhysicsControl::PlayPassBy( f32 lfRelativeVelocity, bool lbNearMiss )
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    CGS_ASSERT_AT( lpModule != 0, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 366);
-    BrnSound::Logic::Passby::PassbyStateManager* lpPassbyStateManager =
+    BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
+    CGS_ASSERT_AT( lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 366);
+    // No null test on the manager: ARTIST 0x8269A518 loads module +0x2964 and posts through it unconditionally.
+    BrnSound::Logic::Passby::PassbyStateManager* lpPassbyStateMgr =
         static_cast<BrnSound::Logic::Passby::PassbyStateManager*>(
-            lpModule->GetEnvironment().GetStateManager( 4 ) );
+            lpLogicModule->GetEnvironment().GetStateManager( 4 ) );
 
-    const BrnSound::Logic::Passby::PassbyStateManager::Passby lPassby(
+    const BrnSound::Logic::Passby::PassbyStateManager::Passby::EePassbyTypes lPassbyTypeToPlay =
+        lbNearMiss ? AttribSys::Enums::ePassbyTypes::TrafficSmall
+                   : AttribSys::Enums::ePassbyTypes::TrafficLarge;
+    const BrnSound::Logic::Passby::PassbyStateManager::Passby lPassBy(
         static_cast<const CgsSound::Logic::Cgs3dEffectControl*>( mp3dCarControl ),
-        afRelativeVelocityMagnitude,
-        abNearMiss ? AttribSys::Enums::ePassbyTypes::TrafficSmall
-                   : AttribSys::Enums::ePassbyTypes::TrafficLarge,
+        lfRelativeVelocity,
+        lPassbyTypeToPlay,
         true,
         KF_VOLUME_MODIFIER );
-    const bool lbPosted = lpPassbyStateManager != 0 && lpPassbyStateManager->PostPassby( lPassby );
-    if ( lbPosted )
+    if ( lpPassbyStateMgr->PostPassby( lPassBy ) )
     {
-        if ( abNearMiss )
-            mfNearMissPassby = KF_TIME_BETWEEN_AI_PASSBYS;
-        else
+        if ( !lbNearMiss )
             mfPassbyTriggered = KF_TIME_BETWEEN_AI_PASSBYS;
+        else
+            mfNearMissPassby = KF_TIME_BETWEEN_AI_PASSBYS;
     }
-
-    // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG (capped at 64 lines).
-
 }
 
 // ---------------------------------------------------------------------------

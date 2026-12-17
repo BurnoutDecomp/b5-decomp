@@ -255,19 +255,21 @@ f32 StreamingEffect::GetFadeOut() const
 // ---------------------------------------------------------------------------
 bool StreamingEffect::Detach()
 {
+    // Each case opens with its own state store (ARTIST 0x826EEAD0 / 0x826EEB10 / 0x826EEBF8 / 0x826EEC08).
     switch (meDetachState)
     {
     case E_DETACH_STATE_NONE:
     {
+        meDetachState = E_DETACH_STATE_NONE;
         mfTimeThroughFade = 0.0f;
         const s32 liSendName = static_cast<s32>(
             CgsSound::Playback::K_DefaultSendName.GetValue());
         mfGainPreFade = mVoice.GetGain(&liSendName);
-        meDetachState = E_DETACH_STATE_BEGIN;
         // fall through
     }
     case E_DETACH_STATE_BEGIN:
     {
+        meDetachState = E_DETACH_STATE_BEGIN;
         mfElapsedTime += mfDeltaTime;
         mfTimeThroughFade += mfDeltaTime;
         // GetFadeOut() at 0x826EEB14
@@ -275,26 +277,21 @@ bool StreamingEffect::Detach()
         const f32 lfVolume = CgsSound::Utils::Curve::GetOutput(
                                  1.0f - lfNormalisedFadeTime, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR) *
                              mfGainPreFade;
-        const u32 luSendName = mCreateParams.mSendName;
-        mVoice.SetGain(static_cast<u32>(mCreateParams.miSendIndex), lfVolume, &luSendName);
-
-        // [DIAG] NOT IN THE X360 BINARY (BRN_STREAM_DIAG=1): each fading frame's position and the gain
-        // written to the send, so a live run can re-derive the console's curve from f and the pre-fade
-        // gain. Capped at 96 lines per run.
-        static u32 su32FadeLines = 0;
+        mVoice.SetGain(static_cast<u32>(mCreateParams.miSendIndex), lfVolume,
+                       CgsSound::Playback::Name(static_cast<uintptr_t>(mCreateParams.mSendName)));
 
         if (mfTimeThroughFade < GetFadeOut())                                        // 0x826EEBD4
             return false;
         mVoice.Release();
-        meDetachState = E_DETACH_STATE_UPDATING;
         // fall through
     }
     case E_DETACH_STATE_UPDATING:
+        meDetachState = E_DETACH_STATE_UPDATING;
         if (!mbBufferReleased)
             return false;
-        meDetachState = E_DETACH_STATE_FINISHED;
         // fall through
     case E_DETACH_STATE_FINISHED:
+        meDetachState = E_DETACH_STATE_FINISHED;
         if (BrnEffectObject::Detach())
             return true;
         break;

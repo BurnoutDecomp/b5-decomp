@@ -31,6 +31,10 @@ namespace BrnSound
 namespace Module
 {
 
+// DWARF BrnSoundLogicModule.cpp:120 `extern VecFloat KVF_CAR_MIC_OFFSET`. ARTIST .bss 0x830060B0, filled by the CRT thunk
+// 0x82C61BA8 from the float 2.5 at 0x82005548 (vspltw, stvx128).
+rw::math::vpu::VecFloat KVF_CAR_MIC_OFFSET = rw::math::vpu::VecFloat(2.5f);
+
 namespace
 {
     struct GuiEventWireHeader
@@ -1240,44 +1244,34 @@ void SoundLogicModule::DetachBuffers()
 
 // ARTIST 0x826C9860. Camera microphone 0 receives the director camera matrix.
 // When the player car is active, player microphone 0 uses the same orientation
-// at the player-car position. The original KVF_CAR_MIC_OFFSET at 0x830060B0 is
-// a zero broadcast in ARTIST, so the flattened/normalised camera-at offset term
-// evaluates to zero while retaining the source operation's structure here.
-void SoundLogicModule::UpdateMicrophones(const Io::LogicInputBuffer* apLogicInputBuffer)
+// at the player-car position pulled back along the flattened, normalised camera-at
+// by KVF_CAR_MIC_OFFSET (ARTIST 0x826C99EC: vmulfp by the vector at 0x830060B0, then
+// vsubfp from the car position).
+void SoundLogicModule::UpdateMicrophones(const Io::LogicInputBuffer* lpLogicInputBuffer)
 {
-    const Io::RootInputBuffer::DirectorCamera* lpCamera =
-        apLogicInputBuffer->GetDirectorCamera();
-    CgsSound::Logic::MicrophoneSystem& lrMicrophones =
-        GetEnvironment().GetMicrophoneSystem();
-
-    const rw::math::vpu::Matrix44Affine lCameraTransform = lpCamera->GetTransform();
-    lrMicrophones.GetMicrophone(CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA,
-                               CgsSound::Logic::MicrophoneSystem::E_PLAYER_1)
+    const rw::math::vpu::Matrix44Affine lCameraTransform = lpLogicInputBuffer->GetDirectorCamera()->GetTransform();
+    GetEnvironment().GetMicrophoneSystem().GetMicrophone(CgsSound::Logic::MicrophoneSystem::E_MIC_CAMERA,
+                                                         CgsSound::Logic::MicrophoneSystem::E_PLAYER_1)
         ->SetMicrophoneMatrix(lCameraTransform);
 
-    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface&
-        lrVehicles = apLogicInputBuffer->GetVehicleInterface();
-    if (lrVehicles.IsPlayerCarActive())
+    if (lpLogicInputBuffer->GetVehicleInterface().IsPlayerCarActive())
     {
-        const EActiveRaceCarIndex lePlayerIndex =
-            apLogicInputBuffer->GetPlayerActiveRaceCarIndex();
         const BrnPhysics::Vehicle::RaceCarState* lpPlayerVehicle =
-            lrVehicles.GetRaceCarState(lePlayerIndex);
+            lpLogicInputBuffer->GetVehicleInterface().GetRaceCarState(lpLogicInputBuffer->GetPlayerActiveRaceCarIndex());
 
         rw::math::vpu::Vector3 lvCameraAt = lCameraTransform.At();
         lvCameraAt.SetY(0.0f);
         lvCameraAt = rw::math::vpu::Normalize(lvCameraAt);
 
-        const rw::math::vpu::Vector3 lvNewCarPos =
-            lpPlayerVehicle->mTransform.Pos() - (lvCameraAt * 0.0f);
+        const rw::math::vpu::Vector3 lvNewCarPos = lpPlayerVehicle->mTransform.Pos() - (lvCameraAt * KVF_CAR_MIC_OFFSET);
         rw::math::vpu::Matrix44Affine lCarTransform = lCameraTransform;
         lCarTransform.Pos() = lvNewCarPos;
-        lrMicrophones.GetMicrophone(CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
-                                   CgsSound::Logic::MicrophoneSystem::E_PLAYER_1)
+        GetEnvironment().GetMicrophoneSystem().GetMicrophone(CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
+                                                             CgsSound::Logic::MicrophoneSystem::E_PLAYER_1)
             ->SetMicrophoneMatrix(lCarTransform);
     }
 
-    lrMicrophones.SetNumberOfPlayers(1);
+    GetEnvironment().GetMicrophoneSystem().SetNumberOfPlayers(1);
 }
 
 // ARTIST 0x826B0040. Build the per-frame player/camera snapshot consumed by

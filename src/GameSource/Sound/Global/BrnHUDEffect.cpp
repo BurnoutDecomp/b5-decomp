@@ -280,11 +280,12 @@ bool HUDEffect::Attach()
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
+    // DWARF BrnHUDEffect.cpp:173 declares one function-scope liIndex for both loops, and no module local.
+    s32 liIndex;
     // No null test: ARTIST loads the module (+0x28) and its global data and calls
     // ChangeWithDefault unconditionally (0x8269C400..0x8269C40C), as the PS3 body does.
-    mHudMessageData.ChangeWithDefault(lpModule->GetGlobalData().HudMessages());
+    mHudMessageData.ChangeWithDefault(
+        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetGlobalData().HudMessages());
 
     // The "nothing has been played yet" sentinel the X360 seeds: component type 3
     // and action 7 are outside the 1/2 range Notify handles, so the first real
@@ -296,16 +297,16 @@ bool HUDEffect::Attach()
     mfTimeSinceLastTrigger                   = 0.5f;
     mLastReceivedHudMessage                  = 0;
 
-    for (s32 liVoice = 0; liVoice < E_NUM_GAME_MODE_VOICES; ++liVoice)
+    for (liIndex = 0; liIndex < E_NUM_GAME_MODE_VOICES; ++liIndex)
     {
-        maGameModeVoices[liVoice].mfClientVolume = 1.0f;
-        maGameModeVoices[liVoice].mfClientPitch  = 1.0f;
-        maGameModeVoices[liVoice].mu8MixerOutput = 3;
+        maGameModeVoices[liIndex].mfClientVolume = 1.0f;
+        maGameModeVoices[liIndex].mfClientPitch  = 1.0f;
+        maGameModeVoices[liIndex].mu8MixerOutput = 3;
     }
-    for (s32 liVoice = 0; liVoice < E_NUM_VOICES; ++liVoice)
+    for (liIndex = 0; liIndex < E_NUM_VOICES; ++liIndex)
     {
-        mau8MixerOutputs[liVoice] = 3;
-        mau8ChokeGroups[liVoice]  = 0;
+        mau8MixerOutputs[liIndex] = 3;
+        mau8ChokeGroups[liIndex]  = 0;
     }
 
     // ARTIST writes the MusicStream fields directly, without changing its CreateParams: the header-inline
