@@ -1756,9 +1756,8 @@ namespace BrnAI
         f32 lfAcceleration;
         if (meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)                              // 0x8277BE84
         {
-            const f32 lfLo = KF_MARKED_MAN_MIN_AGGRESSION;
-            const f32 lfHi = KF_MARKED_MAN_MAX_AGGRESSION;
-            mAggressiveness.SetAggression((lfHi - lfLo) * lfProgressionRankAsRatio + lfLo);
+            mAggressiveness.SetAggression(KF_MARKED_MAN_MIN_AGGRESSION + (KF_MARKED_MAN_MAX_AGGRESSION
+                                          - KF_MARKED_MAN_MIN_AGGRESSION) * lfProgressionRankAsRatio);
             mAggressiveness.SetProximityToSpeedMatch(1.0f);
             mAggressiveness.SetTimeForSpeedMatch(1.0f);
             lfRelativeSpeed = 0.5f;
@@ -1768,8 +1767,7 @@ namespace BrnAI
         {
             // 0x8277BEE0  lvlx unk_820C4190[personality] / unk_820C4188[personality] ; lerp by rank
             // ARTIST 0x8277BF48..0x8277BF90: vpu::Lerp over three lvlx-splatted floats (ratio spilled at 0x11c(r1)), vsubfp/vmaddfp.
-            mAggressiveness.SetAggression(vpu::Lerp(KAF_MIN_AGGRESSION[mePersonalityType],
-                                                    KAF_MAX_AGGRESSION[mePersonalityType], lfProgressionRankAsRatio));
+            mAggressiveness.SetAggression(GetRankAggression(mePersonalityType, lfProgressionRankAsRatio));
             mAggressiveness.SetProximityToSpeedMatch(KF_DEFAULT_SPEED_MATCH_TUNING);
             mAggressiveness.SetTimeForSpeedMatch(KF_DEFAULT_SPEED_MATCH_TUNING);
             lfRelativeSpeed = KF_DEFAULT_SPEED_MATCH_TUNING;
@@ -1777,6 +1775,19 @@ namespace BrnAI
         }
         mAggressiveness.SetRelativeSpeedForMatch(lfRelativeSpeed);                          // stfs 0x141C
         mAggressiveness.SetAcclerationRateForSpeedMatch(lfAcceleration);
+    }
+
+    // ==================================================================================
+    // GetRankAggression (DWARF BrnAICar.h:589, BrnAICar.cpp:2404; no out-of-line copy in ARTIST)
+    //
+    // The per-personality aggression band for a progression rank: vpu::Lerp(KAF_MIN, KAF_MAX, ratio),
+    // inlined into OnModeStart's non-marked arm (ARTIST 0x8277BF48..0x8277BF90: lvlx-splat of the
+    // two table entries and the ratio, vsubfp / vmaddfp).
+    // ==================================================================================
+    f32 AICar::GetRankAggression(EPersonalityType lePersonalityType, f32 lfProgressionRankAsRatio) const
+    {
+        return vpu::Lerp(KAF_MIN_AGGRESSION[lePersonalityType], KAF_MAX_AGGRESSION[lePersonalityType],
+                         lfProgressionRankAsRatio);
     }
 
     // ==================================================================================

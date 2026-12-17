@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"         // AcquireResourceResponse
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO_OutputBuffer.h"            // AIModuleIO::OutputBuffer
 #include "SharedClasses/AI/AISectionsResourceType.h"                            // BrnAI::AISectionsData
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"          // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into LoadMapData)
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIModule.cpp"
 
 // =================================================================================================
@@ -409,16 +410,11 @@ bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
 
             BrnResource::GameDataIO::RequestInterface<4096>* lpResourceRequestInterface =
                 lpOutputBuffer->GetAIResourceRequestInterface();
-            CGS_ASSERT( lpResourceRequestInterface != 0, "lpResourceRequestInterface != NULL" );
+            CGS_ASSERT_AT( lpResourceRequestInterface != 0, "lpResourceRequestInterface != NULL", CGS_ARTIST_FILE, 386);   // ARTIST 0x827953F8..0C (li r5,0x182)
 
             lpResourceRequestInterface->LoadBundle( &mResourceReceiverQueue, 1, 5, "AI.dat", false );
 
             lpOutputBuffer->UnlockForWrite();
-
-            if ( CgsDev::Message::gxMessageFilterFlags & 1 )
-            {
-                *CgsDev::Log::gpDebugPrint << "[ai] LoadMapData: requested bundle AI.dat (pool 5)\n";
-            }
 
             meLoadMapDataStage = E_LOADMAPDATA_AWAIT_BUNDLE;
         }
@@ -441,18 +437,12 @@ bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
 
             BrnResource::GameDataIO::RequestInterface<4096>* lpResourceRequestInterface =
                 lpOutputBuffer->GetAIResourceRequestInterface();
-            CGS_ASSERT( lpResourceRequestInterface != 0, "lpResourceRequestInterface != NULL" );
+            CGS_ASSERT_AT( lpResourceRequestInterface != 0, "lpResourceRequestInterface != NULL", CGS_ARTIST_FILE, 418);   // ARTIST 0x82795480..94 (li r5,0x1a2)
 
             lpResourceRequestInterface->AcquireResource( &mResourceReceiverQueue, 1, 5,
                                                          "WorldMapData" );
 
             lpOutputBuffer->UnlockForWrite();
-
-            if ( CgsDev::Message::gxMessageFilterFlags & 1 )
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[ai] LoadMapData: AI.dat bundle landed; acquiring WorldMapData\n";
-            }
 
             meLoadMapDataStage = E_LOADMAPDATA_AWAIT_MAPDATA;
         }
@@ -474,31 +464,22 @@ bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
                 // reinterpret_cast, not static_cast: CgsResource::Events::Event and
                 // CgsModule::Event are unrelated roots and the receiver queue hands out the
                 // module one.
-                const CgsResource::Events::AcquireResourceResponse* lpResponse =
+                const CgsResource::Events::AcquireResourceResponse* lpAcquire =
                     reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
+                CGS_ASSERT_AT( lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 445);   // ARTIST 0x82795540..54 (li r5,0x1bd; string 0x8200BFDC)
 
-                if ( lpResponse->miEventId == 1 )
-                {
-                    mMapDataHandle = lpResponse->GetHandle();
-                    // DWARF CgsResourceIOEvents.h:816 GetHandle()
-                }
-                else
+                if ( lpAcquire->miEventId != 1 )   // ARTIST 0x82795560 beq -> the copy; the failure falls through first
                 {
                     CGS_FAIL_AT(
                         "AIModule::LoadMapData, have received a resource with an ID that wasn't requested" , CGS_ARTIST_FILE, 469);
                 }
+                else
+                {
+                    mMapDataHandle = lpAcquire->GetHandle();
+                    // DWARF CgsResourceIOEvents.h:816 GetHandle()
+                }
 
-                const CgsModule::Event* lpNextEvent = 0;
-                mResourceReceiverQueue.GetNextEvent( lpEvent, &lpNextEvent, &liEventSize );
-                lpEvent = lpNextEvent;
-            }
-
-            if ( CgsDev::Message::gxMessageFilterFlags & 1 )
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[ai] LoadMapData: WorldMapData handle "
-                    << ( ( mMapDataHandle.mpResourceMemory != 0 ) ? "RESOLVED" : "NULL" )
-                    << "\n";
+                mResourceReceiverQueue.GetNextEvent( lpEvent, &lpEvent, &liEventSize );
             }
 
             return true;

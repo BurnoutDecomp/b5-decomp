@@ -1638,8 +1638,7 @@ namespace BrnAI
                 if (!mpCar->mbIsDrifting)
                     SetDriftState(E_DRIFT_STATE_NORMAL_DRIVING);
 
-                if (std::fabs(DetermineDriftSteeringAngle(E_DRIFT_DIRECTION_SELECTION_CAR_MOVING))
-                    < KF_MAX_DRIFT_UNNECESSARY_ANGLE)                                    // 0x8300D7AC
+                if (ExitDriftIfAlligned())                        // bool temp r30 @0x827997D0..D4
                     SetDriftState(E_DRIFT_STATE_EXIT_DRIFTING);
                 break;
             }
@@ -1663,6 +1662,19 @@ namespace BrnAI
                                    CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1817);
                 break;
         }
+    }
+
+    // ================================================================================
+    // ExitDriftIfAlligned (DWARF BrnAIDriver.cpp:1833; no out-of-line copy in ARTIST)
+    //
+    // Inlined into DoDrivingBehaviour's DRIFTING arm: ARTIST 0x827997B0..D4 measures the moving
+    // drift steering angle (li r4,0 = CAR_MOVING), takes fabs and compares it against
+    // KF_MAX_DRIFT_UNNECESSARY_ANGLE (lfs 0x8300D7AC), leaving the result in a bool.
+    // ================================================================================
+    bool AIDriver::ExitDriftIfAlligned()
+    {
+        const f32 lfAbsDriftAngleMoving = rw::math::fpu::Abs(DetermineDriftSteeringAngle(E_DRIFT_DIRECTION_SELECTION_CAR_MOVING));
+        return lfAbsDriftAngleMoving < KF_MAX_DRIFT_UNNECESSARY_ANGLE;               // 0x8300D7AC
     }
 
     // ================================================================================

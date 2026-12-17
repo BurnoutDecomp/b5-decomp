@@ -190,6 +190,7 @@ namespace BrnAI
         bool EstimateNeedForDrifting();                         // @0x82793438 (DWARF :469)
         f32  DetermineDriftSteeringAngle(EDriftDirectionSelection leSelection); // @0x827931D0 (DWARF :371)
         bool FindFinalDriftDirection(Vector2& lrOutDirection);  // @0x82793138 (DWARF :473)
+        bool ExitDriftIfAlligned();                             // DWARF :476 (inlined into DoDrivingBehaviour @0x82799660; no out-of-line copy)
         bool FindPositionInFuture(Vector2& lrOutPosition, Vector2& lrOutDirection,
                                   f32 lfTime, f32 lfMaxDistance, f32 lfMinDistance); // @0x82792F80 (DWARF :431)
         void StartDrift();                                      // @0x8277C870 (DWARF :295)

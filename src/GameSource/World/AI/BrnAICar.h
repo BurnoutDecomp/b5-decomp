@@ -146,6 +146,10 @@ namespace BrnAI
         // Set whether this car is currently inside a junkyard (logs the transition).
         void SetIsInJunkyard(bool lbInJunkyard);        // @0x82764EC0
 
+        // DWARF BrnAICar.h:589 / BrnAICar.cpp:2404. ARTIST keeps no out-of-line copy: OnModeStart @0x8277BD20 inlines it
+        // (0x8277BF44..0x8277BF90, vpu::Lerp over the per-personality KAF_MIN/MAX_AGGRESSION pair).
+        f32 GetRankAggression(EPersonalityType lePersonalityType, f32 lfProgressionRankAsRatio) const;
+
         // Store the car's world-space right vector (validity- and unit-length-asserted). Header-inline (DWARF :1312's
         // assert names this header; ARTIST keeps one copy, 0x8276B7D0): the unit-length failure streams the components.
         void SetRight(Vector3 lRight)                   // @0x8276B7D0
