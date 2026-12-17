@@ -1752,19 +1752,17 @@ ICEValue ICETake::GetValue(s32 liElementNumber, u16 lu16Index) const
     CGS_ASSERT_AT(liElementNumber < eICE_NUM_ELEMENTS,
         "liElementNumber < eICE_NUM_ELEMENTS", "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp", 836);
 
-    const ICEElementDescription& lrElement = ICEElementDescriptions[liElementNumber];
-    const ICEChannel& lrChannel = mChannels[lrElement.miChannelNumber];
-    const bool lbHasData = lrChannel.GetNumIntervals() > 0;
-    if (lbHasData)
+    const ICEElementDescription& lElement = ICEElementDescriptions[liElementNumber];
+    const ICEChannel& lChannel = mChannels[lElement.miChannelNumber];
+    if (lChannel.HasData())
     {
-        const bool lbIsKey = liElementNumber < 28;
-        const s16 li16Limit = lbIsKey ? lrChannel.GetNumKeys() : lrChannel.GetNumIntervals();
-        CGS_ASSERT_AT(lu16Index < li16Limit,
+        const bool is_key = liElementNumber < 28;
+        CGS_ASSERT_AT(lu16Index < ( is_key ? lChannel.GetNumKeys() : lChannel.GetNumIntervals()),
             "lu16Index < ( is_key ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())",
             "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp", 844);
-        return lrElement.GetValue(mpElementData[liElementNumber], lu16Index);
+        return lElement.GetValue(mpElementData[liElementNumber], lu16Index);
     }
-    return lrElement.mDefault;
+    return lElement.mDefault;
 }
 
 // ---------------------------------------------------------------------------
@@ -2212,10 +2210,7 @@ bool ICETake::SetParameter(f32 lfParameter, bool lbForce, bool lbWrap)
     {
         mfParameter = lfClamped;
 
-        const bool lbHasAssembly =
-            mChannels[KI_ICE_ASSEMBLY_CHANNEL].GetNumIntervals() > 0;
-
-        if (!lbHasAssembly || lbWrap)
+        if (!mChannels[KI_ICE_ASSEMBLY_CHANNEL].HasData() || lbWrap)
         {
             // No assembly track (or the caller asked for the flat drive): every
             // channel runs on the take's own parameter.
@@ -2228,22 +2223,20 @@ bool ICETake::SetParameter(f32 lfParameter, bool lbForce, bool lbWrap)
         {
             assemChnlNewInterval = SetParameter(KI_ICE_ASSEMBLY_CHANNEL, lfClamped, lbForce);
 
-            if (mValues[KI_ICE_ELEMENT_CONTAINS_SUBTAKE].GetSignedInt() != 0)
+            if (GetValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE).GetSignedInt() != 0)
             {
                 // Bind the sub-take the assembly track currently names (not forced:
                 // this is the per-frame follow, not a seek).
-                SetSubTake(mValues[KI_ICE_ELEMENT_TAKE_NUMBER].GetSignedInt(), false);
+                SetSubTake(GetValue(KI_ICE_ELEMENT_TAKE_NUMBER).GetSignedInt(), false);
 
                 f32 sub_param;
                 if (mpSubTakeData != 0)
                 {
-                    const ICEValue sub_start = mValues[KI_ICE_ELEMENT_TAKE_START];
-                    const f32 lfSegmentStart =
-                        mChannels[KI_ICE_ASSEMBLY_CHANNEL].GetIntervalStart();
-                    const f32 lfTimeScale =
-                        mpTakeData->GetLength() / mpSubTakeData->GetLength();
+                    const f32 sub_start = GetValue(KI_ICE_ELEMENT_TAKE_START).GetFloat();
+                    const f32 top_start = mChannels[KI_ICE_ASSEMBLY_CHANNEL].GetIntervalStart();
+                    const f32 sub_coef = mpTakeData->GetLength() / mpSubTakeData->GetLength();
 
-                    sub_param = (lfClamped - lfSegmentStart) * lfTimeScale + sub_start.GetFloat();
+                    sub_param = (lfClamped - top_start) * sub_coef + sub_start;
                 }
                 else
                 {

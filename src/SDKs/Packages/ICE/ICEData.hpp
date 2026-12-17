@@ -291,7 +291,9 @@ public:
 
     // --- DECLARE-ONLY (value queries; bodies elsewhere) ---
     ICEValue GetValue(s32 liChannel, u16 lu16Key) const;
-    ICEValue GetValue(s32 liChannel) const;
+    // DWARF: in-class (no ICEData.cpp line, unlike GetValueFloat/GetValueInt(s32) at :905/:941);
+    // no ARTIST out-of-line copy: SetParameter inlines it three times (0x825341C0..0x825341F4).
+    ICEValue GetValue(s32 liElementNumber) const { return mValues[liElementNumber]; }
     void     SetValue(s32 liChannel, u16 lu16Key, ICEValue lValue);
 
     f32 GetValueFloat(s32 liChannel, u16 lu16Key) const;

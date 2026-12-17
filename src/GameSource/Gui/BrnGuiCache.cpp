@@ -3370,15 +3370,7 @@ GuiCache::GetEventStartInfoFromEventID(s32 liEventID) const
     return 0;
 }
 
-// (X360-inlined at GetDriveThroughOrJunkyardAtIndex @0x824FAC10.) The drive-through /
-// junkyard icon list the map selection walks.
-const GuiEventUpdateSatNav::SatNavIconInfo* GuiCache::GetDriveThrough(s32 liIndex) const
-{
-    // ARTIST inlines this accessor from BrnGuiCache.h with its own assert (0x824F4934 li r5,0x142c = 5164).
-    CGS_ASSERT_AT(liIndex < miNumDriveThroughs, "liIndex < miNumDriveThroughs",
-        CGS_ARTIST_BRNGUICACHE_FILE, 5164);   // non-gating
-    return &maDriveThroughInfo[liIndex];
-}
+// GuiCache::GetDriveThrough: header-inline (BrnGuiCache.h, assert line 5164).
 
 // s32 GuiCache::GetNumberOfDriveThroughs() const: header-inline (BrnGuiCache.h).
 

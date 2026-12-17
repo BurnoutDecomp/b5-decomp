@@ -70,7 +70,10 @@ struct Route
     s32 GetDefaultStartNode() const { return miDefaultStartNode; }
     Status GetStatus() const { return meStatus; }
     const RouteNode* GetNode(s32 liNodeIndex) const; // ARTIST8230F4D0
-    f32 GetDistance() const { return maNodes[0].GetDistanceLeft(); }
+    // DecFIGS BrnRoute.h:151. An empty route has no distance: ARTIST's RaceBalancingRoute::Prepare assert text is just
+    // "lpRoute->GetDistance() != 0.0f" (BrnRaceBalancingRoute.cpp:58) yet tests the node count first, and
+    // BridgeWorldToGameState 0x823E5508..0x823E551C reads the count, then maNodes[0] or 0.0f (f31).
+    f32 GetDistance() const { return (GetNodeCount() > 0) ? maNodes[0].GetDistanceLeft() : 0.0f; }
 
     RouteNode maNodes[KI_MAX_NODES];
     s32 miNodeCount;

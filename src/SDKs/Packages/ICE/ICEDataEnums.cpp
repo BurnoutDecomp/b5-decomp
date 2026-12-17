@@ -82,36 +82,11 @@ void ICEChannel::EnforceSpacing(u16 lu16Interval, f32 lfMinSpacing)
     }
 }
 
-// ICE::ICEChannel::GetIntervalStart() const  @0x82531810
-//
-// The parameter value at the START of the channel's CURRENT interval:
-// GetIntervalParameter(mu16CurrentInterval) with the sentinel rules (0 -> 0.0,
-// >= mu16Intervals -> 1.0).
-//
-// ⭐ OVERLOAD CORRECTED 2026-08-01, the same defect as ICEChannel::
-// GetIntervalBracket in ICEData.cpp. This body used to be attached to the
-// GetIntervalStart(u16) sibling with a `(void)lu16Interval;` line explaining that
-// the argument was ignored. It is not ignored -- it was never there: 0x82531810
-// touches only r3 (`lhz r11, 4(r3)` = mu16CurrentInterval) and its caller, the
-// public ICETake::SetParameter @0x82534118, calls it with r3 alone
-// (`addi r3, r31, 0x174; bl ICEChannel::GetIntervalStart` at 0x825341F0). Both
-// overloads are DWARF-declared (ICEDataEnums.hpp:402 and :403); this is the :402
-// no-argument one. The interval-argument sibling has no X360 body and no caller in
-// the tree, so it stays declaration-only.
-//
-// `inline`: DecFIGS lists this accessor with the header-defined ICEChannel/ICEValue accessors (SetKeyData,
-// SetNumKeys, GetLength, operator=) at the tail of its BrnICEUnity.cpp (_compile line 1682), declared at
-// ICEDataEnums.hpp:402, so ARTIST's 0x82531810 is the out-of-line copy of a header-inline function. Its caller
-// 0x82534118 keeps mpSubTakeData in r30 across the call at 0x825341F8, i.e. it does not use this body's
-// register footprint, which is what the XDK does for an inline-declared callee.
-inline f32 ICEChannel::GetIntervalStart() const
-{
-    const u16 lu16Current = mu16CurrentInterval;
-    if (lu16Current < 1)
-        return 0.0f;
-    if (lu16Current >= mu16Intervals)
-        return 1.0f;
-    return mpParameters[lu16Current - 1].GetValue();
-}
+// ICE::ICEChannel::GetIntervalStart() const  @0x82531810 is defined in-class in ICEDataEnums.hpp
+// (DWARF :402): DecFIGS lists it with the header-defined ICEChannel/ICEValue accessors at the tail
+// of its BrnICEUnity.cpp (_compile line 1682), so ARTIST's 0x82531810 is the out-of-line copy of a
+// header-inline function. It takes only `this` (0x82531810 reads `lhz r11, 4(r3)`, its caller
+// ICETake::SetParameter passes r3 alone at 0x825341F0); the GetIntervalStart(u16) sibling (:403)
+// has no X360 body and no caller, so it stays declaration-only.
 
 } // namespace ICE

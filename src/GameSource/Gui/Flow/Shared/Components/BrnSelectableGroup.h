@@ -42,6 +42,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // CGS_ASSERT_STREAM_AT (GetSelectable, h:248)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"  // CgsGui::GuiComponent (second base)
 #include "GameSource/Gui/Flow/Shared/Components/BrnSelectable.h"     // BrnGui::Selectable (primary base)
 
@@ -90,8 +91,15 @@ namespace BrnGui
         virtual bool HighlightIndex(s32 liIndex);
 
         // @ 0x8240FC98 -- bounds-check index against the count, set the queried flag, return
-        // maSelectables[index].
-        Selectable* GetSelectable(s32 liIndex);
+        // maSelectables[index]. DWARF h:246 with its assert at h:248: an in-class body (inlined with that assert at
+        // OnlineCustomMatch::HighlightLastSearchParams 0x8248EA10).
+        Selectable* GetSelectable(s32 liIndex)
+        {
+            CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miSelectableCount, "Invalid index passed to SelectableGroup::GetSelectable()", "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectableGroup.h", 248);
+
+            SetDirty();
+            return maSelectables[liIndex];
+        }
         // @ 0x8240FD60 -- bounds-check the highlight cursor, return maSelectables[cursor].
         const Selectable* GetHighlighted() const;
         // @ 0x8241EA28 -- assert a row is highlighted, return its id.

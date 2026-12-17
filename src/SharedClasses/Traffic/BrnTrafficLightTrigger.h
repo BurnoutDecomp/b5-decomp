@@ -70,21 +70,26 @@ struct LightTriggerId : public BrnWorld::TriggerId
 public:
     // :62 -- the one producer is TrafficEntityModule::ManageTriggers 0x82747518, whose inlined copy asserts
     // both halves first (:211 / :212, cmplwi 0x190 / 0x100) and packs `(hull << 8) | 0x39000000 | index`.
+    // DWARF local `uint32_t luIndex` at h:209, declared before the two asserts.
     void Set(u32 luHull, u32 luLightTriggerIndex)
     {
+        u32 luIndex;
         CGS_ASSERT_AT(luHull < KU_MAX_HULLS, "luHull < KU_MAX_HULLS", CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE, 211);
         CGS_ASSERT_AT(luLightTriggerIndex < 256, "luLightTriggerIndex < 256", CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE, 212);
-        TriggerId::Set(static_cast<u8>(KU_LIGHT_TRIGGER_ID_OWNER_TAG >> 24), (luHull << 8) | luLightTriggerIndex);
+        luIndex = (luHull << 8) | luLightTriggerIndex;
+        TriggerId::Set(static_cast<u8>(KU_LIGHT_TRIGGER_ID_OWNER_TAG >> 24), luIndex);
     }
 
     // :66 -- `stw -1` (DWARF callers: BrnTriggerQueryManager.cpp:34 / :316, BrnModeManager.cpp:2395, BrnMapIconManager.cpp:227 / :1267).
     void SetInvalid() { SetID(0xFFFFFFFFu); }
 
-    // :70 -- inlined as `(id & 0xFFFF00) == 0xFFFF00` then `(id & 0xFF) == 0xFF` (rlwinm 8,0x17 / clrlwi 24,
-    // StartGameModeParams::GetTrafficLightTriggerId 0x8231C2D8, whose caller asserts "mTrafficLightTriggerId.IsValid()").
+    // :70 -- neither half all-ones. TrafficData::GetJunctionLogicBoxForTrafficLight 0x82207FA4..0x82207FB4 and
+    // GetStartDataForTrafficLight 0x8231CC5C..0x8231CC70 extract the hull (extrwi 16,8) and test it against 0xFFFF,
+    // then test clrlwi 24 against 0xFF, and materialise the bool (li 1 / li 0) for their assert.
+    // The same body gives the mask form (rlwinm 8,0x17) at StartGameModeParams::GetTrafficLightTriggerId 0x8231C2D8.
     bool IsValid() const
     {
-        return (GetIndex() & 0x00FFFF00u) != 0x00FFFF00u && (GetIndex() & 0xFFu) != 0xFFu;
+        return GetHull() != 0xFFFFu && GetLightTriggerIndex() != 0xFFu;
     }
 
     // :73 -- `extrwi 16,8`: TrafficData::GetJunctionLogicBoxForTrafficLight 0x82207FA4 (the tag is dropped by the mask).

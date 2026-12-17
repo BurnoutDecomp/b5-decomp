@@ -84,14 +84,7 @@ namespace BrnGui
         SetDirty();
     }
 
-    // @ 0x8240FC98 -- bounds-check, set the queried flag, return the slot.
-    Selectable* SelectableGroup::GetSelectable(s32 liIndex)
-    {
-        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miSelectableCount, "Invalid index passed to SelectableGroup::GetSelectable()", "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectableGroup.h", 248);
-
-        SetDirty();
-        return maSelectables[liIndex];
-    }
+    // SelectableGroup::GetSelectable (@ 0x8240FC98): in-class in BrnSelectableGroup.h (DWARF h:246, assert h:248).
 
     // ARTIST 0x8240FD60 checks both bounds and leaves the group's flags alone.
     const Selectable* SelectableGroup::GetHighlighted() const

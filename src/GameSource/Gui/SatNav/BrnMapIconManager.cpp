@@ -126,35 +126,7 @@ void MapIconManager::SetRoadRuleBatchData(const GuiEventRoadRuleBatchDataRespons
     mRoadSignIconManager.SetRoadRuleBatchData(lpRoadRules);
 }
 
-// @ 0x824F7B60
-//   Count the rival icons in the active sat-nav info set: an icon counts if its icon type
-//   is a network rival, a marked man or an ordinary rival.
-s32 MapIconManager::GetNumRivalIcons() const
-{
-    s32 liNumRivalIcons = 0;
-
-    for (s32 liIndex = 0; liIndex < miNumUsedIcons; ++liIndex)
-    {
-        const SatNavIconInfo& lrIcon = mSatNavIconInfo[liIndex];
-        const s8 li8IconType = lrIcon.GetIconTypeByte();
-        CGS_ASSERT_AT(li8IconType >= 0,
-            "leIconType >= 0",
-                "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h", 1911);
-        CGS_ASSERT_AT(li8IconType < SatNavIconInfo::E_SATNAVICON_MAX,
-            "leIconType < E_SATNAVICON_MAX",
-                "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h", 1912);
-
-        const bool lbIsRival = li8IconType == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL ||
-            lrIcon.GetIconType() == SatNavIconInfo::E_SATNAVICON_MARKED_MAN ||
-            lrIcon.GetIconType() == SatNavIconInfo::E_SATNAVICON_RIVAL;
-        if (lbIsRival)
-        {
-            ++liNumRivalIcons;
-        }
-    }
-
-    return liNumRivalIcons;
-}
+// MapIconManager::GetNumRivalIcons (@ 0x824F7B60): header-inline in BrnMapIconManager.h (DWARF locals at h:728 / :729).
 
 // @ 0x824F4FF8  (the network-rivals pass of UpdateSatNavIcons)
 //   For every network-rival icon, look up the player's current online team for that icon's
@@ -194,6 +166,7 @@ void MapIconManager::AddTeamToNetworkRivals()
 //   live (or free-burn-lobby) game the junkyard entry is skipped.
 const GuiEventUpdateSatNav::SatNavIconInfo* MapIconManager::GetDriveThroughOrJunkyardAtIndex(s32 liIndex) const
 {
+    s32 liDriveThroughIndex;
     s32 liIconIndex = liIndex;
     if (mbAllowRivalSelection)
     {
@@ -202,22 +175,18 @@ const GuiEventUpdateSatNav::SatNavIconInfo* MapIconManager::GetDriveThroughOrJun
 
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2668);
 
-    const bool lbIsMarkedManOrRoadRage =
+    bool lbIsMarkedManOrRoadRage =
         (mpGuiCache->GetGameMode() == E_MODE_ROAD_RAGE ||
          mpGuiCache->GetGameMode() == E_MODE_MARKED_MAN);
 
-    for (s32 liDriveThroughIndex = 0; liDriveThroughIndex < mpGuiCache->GetNumberOfDriveThroughs(); ++liDriveThroughIndex)
+    for (liDriveThroughIndex = 0; liDriveThroughIndex < mpGuiCache->GetNumberOfDriveThroughs(); ++liDriveThroughIndex)
     {
         const SatNavIconInfo* lpDriveThroughInfo = mpGuiCache->GetDriveThrough(liDriveThroughIndex);
 
         if (!lpDriveThroughInfo->IsHiddenDriveThru() &&
             (!lbIsMarkedManOrRoadRage || lpDriveThroughInfo->GetIconType() != SatNavIconInfo::E_SATNAVICON_PAINT_SHOP))
         {
-            const s32 liGameMode = mpGuiCache->GetGameMode();
-            const bool lbAllowJunkyard =
-                (liGameMode == E_MODE_NONE || liGameMode == E_MODE_ONLINE_FREE_BURN_LOBBY);
-
-            if (lbAllowJunkyard || lpDriveThroughInfo->GetIconType() != SatNavIconInfo::E_SATNAVICON_JUNKYARD)
+            if (mpGuiCache->IsInFreeburn() || lpDriveThroughInfo->GetIconType() != SatNavIconInfo::E_SATNAVICON_JUNKYARD)
             {
                 if (liIconIndex == 0)
                 {
@@ -270,11 +239,13 @@ s32 MapIconManager::GetDriveThroughAndJunkyardCount() const
 {
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2720);   // :2720 (non-gating)
 
-    const bool lbIsMarkedManOrRoadRage = (mpGuiCache->GetGameMode() == E_MODE_ROAD_RAGE
+    s32 liDriveThroughCount = 0;
+    s32 liIconIndex;
+
+    bool lbIsMarkedManOrRoadRage = (mpGuiCache->GetGameMode() == E_MODE_ROAD_RAGE
                                   || mpGuiCache->GetGameMode() == E_MODE_MARKED_MAN);
 
-    s32 liDriveThroughCount = 0;
-    for (s32 liIconIndex = 0; liIconIndex < mpGuiCache->GetNumberOfDriveThroughs(); ++liIconIndex)
+    for (liIconIndex = 0; liIconIndex < mpGuiCache->GetNumberOfDriveThroughs(); ++liIconIndex)
     {
         const SatNavIconInfo* lpDriveThroughInfo = mpGuiCache->GetDriveThrough(liIconIndex);
 
@@ -282,11 +253,7 @@ s32 MapIconManager::GetDriveThroughAndJunkyardCount() const
             && (!lbIsMarkedManOrRoadRage
                 || lpDriveThroughInfo->GetIconType() != SatNavIconInfo::E_SATNAVICON_PAINT_SHOP))
         {
-            const s32 liGameMode = mpGuiCache->GetGameMode();
-            const bool lbAllowJunkyard =
-                (liGameMode == E_MODE_NONE || liGameMode == E_MODE_ONLINE_FREE_BURN_LOBBY);
-
-            if (lbAllowJunkyard
+            if (mpGuiCache->IsInFreeburn()
                 || lpDriveThroughInfo->GetIconType() != SatNavIconInfo::E_SATNAVICON_JUNKYARD)
             {
                 ++liDriveThroughCount;
@@ -366,12 +333,9 @@ const GuiEventUpdateSatNav::SatNavIconInfo* MapIconManager::GetRivalIconAtIndex(
 
     for (s32 liIconIndex = 0; liIconIndex < miNumUsedIcons; ++liIconIndex)
     {
-        // ARTIST inlines the first GetIconType() (asserts 0x824FA8B8/0x824FA8D8 = h:1911/1912) and
-        // calls the out-of-line copy (0x823A6B30) for the other two tests.
-        const bool lbIsRival = (mSatNavIconInfo[liIconIndex].GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL ||
-            mSatNavIconInfo[liIconIndex].GetIconType() == SatNavIconInfo::E_SATNAVICON_MARKED_MAN ||
-            mSatNavIconInfo[liIconIndex].GetIconType() == SatNavIconInfo::E_SATNAVICON_RIVAL);
-        if (lbIsRival)
+        // IsRival inlined: ARTIST inlines its first GetIconType() (asserts 0x824FA8B8/0x824FA8D8 = h:1911/1912)
+        // and calls the out-of-line copy (0x823A6B30) for the other two tests.
+        if (IsRival(&mSatNavIconInfo[liIconIndex]))
         {
             if (liIndex == liRivalIndex)
             {
@@ -407,11 +371,7 @@ void MapIconManager::GetSatNavIconPositions(Vector2* lpav2Positions, s32* lpiNum
         for (s32 liIcon = 0; liIcon < miNumUsedIcons; ++liIcon)
         {
             const SatNavIconInfo& lrIcon = mSatNavIconInfo[liIcon];
-            const bool lbIsRival =
-                lrIcon.GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL ||
-                lrIcon.GetIconType() == SatNavIconInfo::E_SATNAVICON_MARKED_MAN ||
-                lrIcon.GetIconType() == SatNavIconInfo::E_SATNAVICON_RIVAL;
-            if (lbIsRival)
+            if (IsRival(&lrIcon))
             {
                 const Vector4& lv4Pos = lrIcon.GetPositionLane();
                 const Vector3 lv3World(lv4Pos.mV);
@@ -2196,6 +2156,16 @@ void MapIconManager::UpdateCrashNavIcons()
         lStatus.liNumberOfIcons = miNumUsedIcons;       // lwz +0x990
         mpStateInterface->OutputGuiEvent(lStatus);      // {8, 561, 12} + payload, channel 40
     }
+}
+
+// DWARF cpp:3229 (local lbIsRival :3231, three GetIconType calls). Always inlined in ARTIST (no out-of-line copy):
+// GetRivalIconAtIndex 0x824FA8B8 tests the three types.
+bool MapIconManager::IsRival(const SatNavIconInfo* lpSatNavIconInfo) const
+{
+    bool lbIsRival = lpSatNavIconInfo->GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL ||
+        lpSatNavIconInfo->GetIconType() == SatNavIconInfo::E_SATNAVICON_MARKED_MAN ||
+        lpSatNavIconInfo->GetIconType() == SatNavIconInfo::E_SATNAVICON_RIVAL;
+    return lbIsRival;
 }
 
 // =====================================================================================

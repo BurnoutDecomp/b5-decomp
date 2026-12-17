@@ -235,7 +235,9 @@ public:
     s16 GetCurrentInterval() const          { return (s16)mu16CurrentInterval; }
     void SetCurrentInterval(u16 lu16Interval) { mu16CurrentInterval = lu16Interval; }
 
-    bool HasData() const              { return mpKeyIndices != 0; }
+    // DWARF ICEDataEnums.hpp:406. ICETake::GetValue (DWARF ICEData.cpp:834) calls it where ARTIST 0x8252F738 tests
+    // `GetNumIntervals() > 0`; ICETake::SetParameter 0x82534174..0x82534198 materialises the same test as a bool.
+    bool HasData() const              { return GetNumIntervals() > 0; }
 
     void SetKeyData(u16* lpKeyIndices)              { mpKeyIndices = lpKeyIndices; }
     u16* GetKeyData() const                         { return mpKeyIndices; }
@@ -271,7 +273,16 @@ public:
     void GetIntervalBracket(f32* lpfStart, f32* lpfEnd) const;
 
     f32  GetIntervalEnd() const;
-    f32  GetIntervalStart() const;
+    // ARTIST 0x82531810 is its out-of-line copy (called by ICETake::SetParameter at 0x825341F8).
+    f32  GetIntervalStart() const
+    {
+        const u16 lu16Current = mu16CurrentInterval;
+        if (lu16Current < 1)
+            return 0.0f;
+        if (lu16Current >= mu16Intervals)
+            return 1.0f;
+        return mpParameters[lu16Current - 1].GetValue();
+    }
     f32  GetIntervalStart(u16 lu16Interval) const;
     f32  GetIntervalEnd(u16 lu16Interval) const;
 

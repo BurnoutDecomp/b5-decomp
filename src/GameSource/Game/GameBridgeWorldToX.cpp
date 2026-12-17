@@ -591,8 +591,7 @@ namespace BrnGame
             {
                 const BrnAI::Route* lpRoute = lRouteReponse.GetRoute();
                 BrnGameState::GameStateModuleIO::ModeManagerRouteInfoEvent lRouteInfoEvent;
-                f32 lfRouteDistance = (lpRoute->GetNodeCount() > 0) ? lpRoute->GetDistance() : 0.0f;
-                lRouteInfoEvent.mfRouteDistance = lfRouteDistance;
+                lRouteInfoEvent.mfRouteDistance = lpRoute->GetDistance();
                 lRouteInfoEvent.miEventId       = static_cast<s32>(lRouteReponse.GetEventId());
                 lpGameStateInput->GetGameEventQueue()->AddGameEvent(lRouteInfoEvent);   // console size 8
 

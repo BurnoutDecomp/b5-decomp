@@ -673,8 +673,7 @@ namespace ICE
 
         ICEChannel& lrChannel = mChannels[liChannel];
 
-        const bool lbHasIntervals = lrChannel.GetNumIntervals() > 0;
-        if (!lbHasIntervals)
+        if (!lrChannel.HasData())
             return false;
 
         const u16 lu16Current = lrChannel.GetCurrentInterval();
@@ -730,8 +729,7 @@ namespace ICE
 
         const ICEChannel& lrChannel = mChannels[liChannel];
 
-        const bool lbHasIntervals = lrChannel.GetNumIntervals() > 0;
-        if (!lbHasIntervals)
+        if (!lrChannel.HasData())
             return false;
 
         if (lrChannel.IsHardCut((u16)liInterval, liElement))
@@ -796,8 +794,7 @@ namespace ICE
     {
         const ICEChannel& lrChannel = mChannels[liChannel];
 
-        const bool lbHasIntervals = lrChannel.GetNumIntervals() > 0;
-        if (!lbHasIntervals)
+        if (!lrChannel.HasData())
             return false;
 
         const u16 lu16Interval = (u16)lrChannel.GetCurrentInterval();
@@ -822,8 +819,7 @@ namespace ICE
     {
         const ICEChannel& lrChannel = mChannels[liChannel];
 
-        const bool lbHasIntervals = lrChannel.GetNumIntervals() > 0;
-        if (!lbHasIntervals)
+        if (!lrChannel.HasData())
             return false;
 
         const u16 lu16Interval = (u16)lrChannel.GetCurrentInterval();

@@ -330,6 +330,8 @@ namespace BrnGui
                                            // mbShowingPreRaceRoute, miNumUsedIcons
 
         bool IsTrackedIcon(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon);
+        // DWARF h:373 / cpp:3229 -- network rival, marked man or rival. No ARTIST out-of-line copy: always inlined.
+        bool IsRival(const GuiEventUpdateSatNav::SatNavIconInfo* lpSatNavIconInfo) const;
         bool IsStartIcon(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon);
         bool IsPendingRaceLandmark(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon) const;
         bool IsFinishIcon(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon);
@@ -502,4 +504,23 @@ namespace BrnGui
             CGS_STATIC_ASSERT((offsetof(MapIconManager, mbShowingCrashNavRoute)  - offsetof(MapIconManager, meIconFilterMode) == 0x19), "run B order");
         }
     };
+
+    // @ 0x824F7B60 -- count the rival icons in the active sat-nav info set (network rivals, marked men and ordinary
+    // rivals). Header-inline: DecFIGS places its locals in this header (liIconIndex h:728, liNumRivalIcons h:729);
+    // ARTIST keeps the out-of-line copy and GetRivalIconAtIndex calls it (0x824FA84C).
+    inline s32 MapIconManager::GetNumRivalIcons() const
+    {
+        s32 liIconIndex;
+        s32 liNumRivalIcons = 0;
+
+        for (liIconIndex = 0; liIconIndex < miNumUsedIcons; ++liIconIndex)
+        {
+            if (IsRival(&mSatNavIconInfo[liIconIndex]))
+            {
+                ++liNumRivalIcons;
+            }
+        }
+
+        return liNumRivalIcons;
+    }
 }

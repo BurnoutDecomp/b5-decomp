@@ -296,14 +296,10 @@ namespace BrnTraffic
     const LightTriggerStartData* TrafficData::GetStartDataForTrafficLight(LightTriggerId lTriggerId,
                                                                          bool lbOnline) const
     {
-        // [bmFull17 traffic2] IsValid() written out: ARTIST 0x8231CC5C extracts the hull (rlwinm 24,16,31) and tests it
-        // against 0xFFFF at 0x8231CC64, then tests clrlwi 24 against 0xFF at 0x8231CC70, then materialises the bool
-        // (li 1 / li 0, clrlwi 24, cmplwi 0 at 0x8231CC74..0x8231CC84). Needs header IsValid() = GetHull() != 0xFFFF
-        // && GetLightTriggerIndex() != 0xFF (BrnTrafficLightTrigger.h:70), see LOG.
         // LightTriggerId::IsValid() (DWARF BrnTrafficLightTrigger.h:70), inlined by the console exactly as
         // at the SetStartingGrid site. This assert is what NAMES that predicate. Locals and lines are
         // DWARF's: luHull :267, lpHull :270, luLightTrigger :273, lpJunction :277, lpStartData :280.
-        CGS_ASSERT_AT(static_cast<bool>(lTriggerId.GetHull() != 0xFFFFu && lTriggerId.GetLightTriggerIndex() != 0xFFu), "lTriggerId.IsValid()", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 265);
+        CGS_ASSERT_AT(lTriggerId.IsValid(), "lTriggerId.IsValid()", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 265);
 
         const u32 luHull = lTriggerId.GetHull();
         CGS_ASSERT_AT(luHull < muNumHulls, "luHull < muNumHulls", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 268);
@@ -364,12 +360,10 @@ namespace BrnTraffic
     // =========================================================================================
     const JunctionLogicBox* TrafficData::GetJunctionLogicBoxForTrafficLight(LightTriggerId lTriggerId) const
     {
-        // [bmFull17 traffic2] IsValid() written out, see GetStartDataForTrafficLight: hull extract 0x82207FA4, tests
-        // 0x82207FA8 / 0x82207FB4, bool materialised 0x82207FB8..0x82207FC8. Header lead in LOG.
         // LightTriggerId::IsValid() (DWARF BrnTrafficLightTrigger.h:70), inlined by the console as the two
         // all-ones tests above. Locals and lines are DWARF's: luHull :302, lpHull :305,
         // luLightTrigger :308, lpJunction :312.
-        CGS_ASSERT_AT(static_cast<bool>(lTriggerId.GetHull() != 0xFFFFu && lTriggerId.GetLightTriggerIndex() != 0xFFu), "lTriggerId.IsValid()", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 300);
+        CGS_ASSERT_AT(lTriggerId.IsValid(), "lTriggerId.IsValid()", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 300);
 
         const u32 luHull = lTriggerId.GetHull();
         CGS_ASSERT_AT(luHull < muNumHulls, "luHull < muNumHulls", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 303);

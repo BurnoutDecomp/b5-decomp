@@ -781,7 +781,7 @@ void BrnGameModule::BridgeWorldRouteInformationToGui(const BrnWorldIO::UpdateOut
         BrnGui::GuiTracker::RouteInformation lGuiRouteInfoEvent;
         lGuiRouteInfoEvent.miNumPoints     = lpRoute->GetNodeCount();
         lGuiRouteInfoEvent.miEventId       = static_cast<s32>(lRouteReponse.GetEventId());
-        lGuiRouteInfoEvent.mfRouteDistance = (lGuiRouteInfoEvent.miNumPoints > 0) ? lpRoute->GetDistance() : 0.0f;
+        lGuiRouteInfoEvent.mfRouteDistance = lpRoute->GetDistance();
 
         if (lGuiRouteInfoEvent.miNumPoints <= 0)
         {

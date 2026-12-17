@@ -511,10 +511,10 @@ namespace BrnGui
         // ADDITIVE GROW (BrnGui::MapIconManager TU): the map-icon manager walks the cache's
         // drive-through / junkyard sat-nav icon list when building the on-map selection set
         // (X360 GetDriveThroughOrJunkyardAtIndex @0x824FAC10 reads the count member, then
-        // indexes each SatNavIconInfo entry). DWARF (BrnGuiCache.h:1482/1485) gives the
+        // indexes each SatNavIconInfo entry). DWARF (BrnGuiCache.h:1530/1533) gives the
         // accessor shapes: an indexed const SatNavIconInfo* and the entry count. The X360
         // inlines both at the call site; exposing them by name keeps the manager TU off raw
-        // offsets. Bodies link from the GuiCache TU.
+        // offsets. GetDriveThrough's body is header-inline below the class (assert h:5164).
         const GuiEventUpdateSatNav::SatNavIconInfo* GetDriveThrough(s32 liIndex) const;
         s32 GetNumberOfDriveThroughs() const { return miNumDriveThroughs; }   // DWARF h:1485
 
@@ -2862,6 +2862,16 @@ namespace BrnGui
                       "mEventDestinationLandmarkIndex != BrnGameState::K_INVALID_LANDMARK",
                       CGS_ARTIST_BRNGUICACHE_H_FILE, 4057 /* ARTIST 0x8240FB28 */);
         return mEventDestinationLandmarkIndex;
+    }
+
+    // DWARF h:1530. No ARTIST out-of-line copy: MapIconManager::GetDriveThroughAndJunkyardCount and
+    // GetDriveThroughOrJunkyardAtIndex inline it with its assert, which names this header at line 5164
+    // (0x824F4934 / 0x824FACDC li r5,0x142c).
+    inline const GuiEventUpdateSatNav::SatNavIconInfo* GuiCache::GetDriveThrough(s32 liIndex) const
+    {
+        CGS_ASSERT_AT(liIndex < miNumDriveThroughs, "liIndex < miNumDriveThroughs",
+            CGS_ARTIST_BRNGUICACHE_H_FILE, 5164);
+        return &maDriveThroughInfo[liIndex];
     }
 
     inline void GuiCache::_AssertLayout()
