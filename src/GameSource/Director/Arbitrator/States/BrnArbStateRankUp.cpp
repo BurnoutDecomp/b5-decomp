@@ -103,17 +103,12 @@ namespace BrnDirector
             return true;
         }
 
-        const bool lbAlreadyAllocated = mIceCam.IsAllocated();
-
         meState = E_STATE_PREPARING;   // +0x198 = 1
         miRival = 0;                   // +0x194 = 0
 
-        if (!lbAlreadyAllocated)
+        if (!mIceCam.IsAllocated())
         {
-            const Attrib::Gen::shotgroup& lrRankUpShots =
-                lrSharedInfo.mpDirectorResourceManager->GetRankUp();
-
-            CGS_ASSERT_AT(lrRankUpShots.Num_ShotList() > 0,
+            CGS_ASSERT_AT(lrSharedInfo.mpDirectorResourceManager->GetRankUp().Num_ShotList() > 0,
                        "lSharedInfo.mpDirectorResourceManager->GetRankUp().Num_ShotList() > 0", CGS_ARTIST_FILE, 53);
 
             // Allocate the ICE-anim behaviour into the handle.
@@ -121,22 +116,16 @@ namespace BrnDirector
                 mIceCam, this, NULL, 1);
 
             // Load the first rival's shot (index miRival == 0).
-            const void* lpShotData = lrRankUpShots.GetShotListData(miRival);
-            if (!lpShotData)
-                lpShotData = Attrib::DefaultDataArea(0x18u);
-
-            Camera::BehaviourIceAnim* lpBehaviour = mIceCam.Get();
-            lpBehaviour->SetParameters(
-                static_cast<Camera::BehaviourIceAnim::ShotReference*>(
-                    const_cast<void*>(lpShotData)));
+            mIceCam.Get()->SetParameters(&lrSharedInfo.mpDirectorResourceManager->GetRankUp().ShotList(miRival));
 
             // Anchor the take to the current rival's car (GameState rank-up rival index, read
-            // through the named accessor that owns the trailing-region offset).
-            lpBehaviour->SetPrimaryVehicleRefToRaceCar(
+            // through the named accessor that owns the trailing-region offset): ARTIST 0x82270FC8..0x82270FD8 takes
+            // the behaviour's primary ref (+0xDF0) and calls VehicleRef::SetToRaceCar (DWARF Calls).
+            mIceCam.Get()->GetPrimaryVehicleRef()->SetToRaceCar(
                 lrSharedInfo.mpGameState->GetRankUpRivalRaceCarIndex());
 
-            lpBehaviour->SetUseCollisionPolicy(true);    // +0xE28 = 1
-            lpBehaviour->ClearBaseFirstFrameGate();      // base +0x28 = 0
+            mIceCam.Get()->SetUseCollisionPolicy(true);          // +0xE28 = 1
+            mIceCam.Get()->SetCollisionPolicyCanFail(false);     // collision policy +0x08 (= behaviour +0x28) = 0
         }
 
         // The take is "prepared" only once the manager no longer has it queued.
@@ -175,24 +164,19 @@ namespace BrnDirector
             {
                 ++miRival;   // +0x194
 
-                // Re-anchor the take to this rival's car (GameState rival race-car index).
-                mIceCam.Get()->SetPrimaryVehicleRefToRaceCar(
+                // Re-anchor the take to this rival's car (GameState rival race-car index): ARTIST 0x82236438..0x82236448
+                // takes the behaviour's primary ref (+0xDF0) and calls VehicleRef::SetToRaceCar (DWARF Calls).
+                mIceCam.Get()->GetPrimaryVehicleRef()->SetToRaceCar(
                     lrSharedInfo.mpGameState->GetRankUpRivalRaceCarIndex());   // word +0x1D8
 
-                // Swap the take to this rival's shot (index = rival % shot count).
-                const Attrib::Gen::shotgroup& lrRankUpShots =
-                    lrSharedInfo.mpDirectorResourceManager->GetRankUp();
-                // trap-checked divide
-                const void* lpShotData = lrRankUpShots.GetShotListData(
-                    static_cast<s32>(static_cast<u32>(miRival) % lrRankUpShots.Num_ShotList()));
-
+                // Swap the take to this rival's shot (index = rival % shot count; trap-checked divide, 0x82236470).
                 mIceCam.Get()->ChangeMovie(
-                    static_cast<Camera::BehaviourIceAnim::ShotReference*>(
-                        const_cast<void*>(lpShotData != 0 ? lpShotData : Attrib::DefaultDataArea(0x18u))),
+                    &lrSharedInfo.mpDirectorResourceManager->GetRankUp().ShotList(
+                        static_cast<u32>(miRival) % lrSharedInfo.mpDirectorResourceManager->GetRankUp().Num_ShotList()),
                     *lrSharedInfo.mpDirectorResourceManager);
 
-                // Rewind the freshly-swapped take to its start.
-                mIceCam.Get()->SetControllerParametricTime0To1(0.0f);
+                // Rewind the freshly-swapped take to its start (BehaviourIceAnim::Rewind, DWARF Calls).
+                mIceCam.Get()->RewindControllerToStart();
             }
 
             // Once the rank-up is no longer actively driving (the "rank-up intro running" gate
@@ -233,10 +217,9 @@ namespace BrnDirector
             GetNonConstCamera() = mIceCam.GetCamera();
             GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
-            ArbitratorStateContainer& lrContainer = *lrSharedInfo.mpStateContainer;
-            if (lrContainer.mArbStateRoaming.Prepare(lrSharedInfo))
+            if (lrSharedInfo.mpStateContainer->mArbStateRoaming.Prepare(lrSharedInfo))
             {
-                lrContainer.ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
+                lrSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                 Release(lrSharedInfo);   // this->Release (vtable slot 3)
             }
             break;

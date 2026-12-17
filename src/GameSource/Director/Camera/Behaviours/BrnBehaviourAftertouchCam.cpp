@@ -202,41 +202,36 @@ void BehaviourAftertouchCam::AssignIfBetterRival(const BehaviourSharedInfo& lrSh
                                                  AftertouchRival& lCurrentBestRivalInOut,
                                                  u32 luRivalToConsiderForBest)
 {
-    const VehicleInfo& lrRival = lrSharedInfo.mpRaceCars[luRivalToConsiderForBest];
-
     // DWARF _compile/BrnDirectorUnity.cpp, BrnBehaviourAftertouchCam.cpp:125..132.
     const Vector3 lPlayerPos = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis;   // :125
     const Vector3 lPlayerVel = lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity;    // :126
-    const Vector3 lRivalPos  = lrRival.mRaceCarState.mTransform.wAxis;                    // :127
-    const Vector3 lRivalVel  = lrRival.mRaceCarState.mLinearVelocity;                     // :128
+    const Vector3 lRivalPos  = lrSharedInfo.mpRaceCars[luRivalToConsiderForBest].mRaceCarState.mTransform.wAxis;                    // :127
+    const Vector3 lRivalVel  = lrSharedInfo.mpRaceCars[luRivalToConsiderForBest].mRaceCarState.mLinearVelocity;                     // :128
 
     const Vector3 lRivalToPlayer = lPlayerPos - lRivalPos;                                // :129
     Vector3 lRivalToPlayerNormalised;                                                     // :131
     const f32 lfDistanceToPlayer =
         rw::math::vpu::NormalizeReturnMagnitude(lRivalToPlayer, lRivalToPlayerNormalised); // :132
 
-    AftertouchRival& lrBest = lCurrentBestRivalInOut;
-    if (!lrBest.mbIsValid)
+    if (!lCurrentBestRivalInOut.mbIsValid)
     {
-        lrBest.mbWillPass                  = false;
-        lrBest.mbWillPassIfHeadingAdjusted = false;
-        lrBest.mfDotWithCurrentHeading     = -1.0f;
-        lrBest.mfDistance                  = mpParameters->mfMaximumDistanceForConsiderationOfRivals;
+        lCurrentBestRivalInOut.mbWillPass                  = false;
+        lCurrentBestRivalInOut.mbWillPassIfHeadingAdjusted = false;
+        lCurrentBestRivalInOut.mfDotWithCurrentHeading     = -1.0f;
+        lCurrentBestRivalInOut.mfDistance                  = mpParameters->mfMaximumDistanceForConsiderationOfRivals;
     }
 
     f32 lfTimeToPassing;                                                                  // :133
-    bool lbWillPass = false;
-    const bool lbPointsWillPassEachOther =
-        Utils::PointsWillPassEachOther(lPlayerPos, lPlayerVel, lRivalPos, lRivalVel, lfTimeToPassing);   // :145
-    if (lbPointsWillPassEachOther
+    bool lbPointsWillPassEachOther = false;                                               // :145
+    if (Utils::PointsWillPassEachOther(lPlayerPos, lPlayerVel, lRivalPos, lRivalVel, lfTimeToPassing)
         && lfTimeToPassing < mpParameters->mfTimeToRivalImpactUncertaintyPadding + lrSharedInfo.mfCrashTimeRemaining)
     {
-        lbWillPass = true;
+        lbPointsWillPassEachOther = true;
     }
 
     bool lbWillPassIfHeadingAdjusted = false;                                             // :153
     f32  lfTimeToPassingIfAdjusted   = 0.0f;                                              // :154
-    if (lbWillPass)
+    if (lbPointsWillPassEachOther)
     {
         lfTimeToPassingIfAdjusted   = lfTimeToPassing;
         lbWillPassIfHeadingAdjusted = true;
@@ -262,53 +257,52 @@ void BehaviourAftertouchCam::AssignIfBetterRival(const BehaviourSharedInfo& lrSh
     // The rival comparison is one flat chain of exact boolean cases (ARTIST 0x821FA59C..0x821FA730: every case tests
     // the two flags again, the `false` arms jump to one shared `lbNewRivalIsBetter = false` at 0x821FA60C).
     bool lbNewRivalIsBetter = false;                                                      // :181
-    if (!lrBest.mbWillPass && lbWillPass)
+    if (!lCurrentBestRivalInOut.mbWillPass && lbPointsWillPassEachOther)
     {
         lbNewRivalIsBetter = true;
     }
-    else if (lrBest.mbWillPass && !lbWillPass)
+    else if (lCurrentBestRivalInOut.mbWillPass && !lbPointsWillPassEachOther)
     {
         lbNewRivalIsBetter = false;
     }
-    else if (lrBest.mbWillPass && lbWillPass)
+    else if (lCurrentBestRivalInOut.mbWillPass && lbPointsWillPassEachOther)
     {
-        const bool lbSimilarTiming = rw::math::fpu::IsSimilar(lrBest.mfTimeToPassing, lfTimeToPassing,
-                                                              mpParameters->mfTimingSimilarityThreshold);
-        lbNewRivalIsBetter = !lbSimilarTiming && lrBest.mfTimeToPassing > lfTimeToPassing;
+        lbNewRivalIsBetter = !rw::math::fpu::IsSimilar(lCurrentBestRivalInOut.mfTimeToPassing, lfTimeToPassing,
+                                                       mpParameters->mfTimingSimilarityThreshold)
+                          && lCurrentBestRivalInOut.mfTimeToPassing > lfTimeToPassing;
     }
-    else if (!lrBest.mbWillPassIfHeadingAdjusted && lbWillPassIfHeadingAdjusted)
+    else if (!lCurrentBestRivalInOut.mbWillPassIfHeadingAdjusted && lbWillPassIfHeadingAdjusted)
     {
         lbNewRivalIsBetter = true;
     }
-    else if (lrBest.mbWillPassIfHeadingAdjusted && !lbWillPassIfHeadingAdjusted)
+    else if (lCurrentBestRivalInOut.mbWillPassIfHeadingAdjusted && !lbWillPassIfHeadingAdjusted)
     {
         lbNewRivalIsBetter = false;
     }
-    else if (lrBest.mbWillPassIfHeadingAdjusted && lbWillPassIfHeadingAdjusted)
+    else if (lCurrentBestRivalInOut.mbWillPassIfHeadingAdjusted && lbWillPassIfHeadingAdjusted)
     {
-        const bool lbSimilarTiming = rw::math::fpu::IsSimilar(lrBest.mfTimeToPassingIfHeadingAdjusted,
-                                                              lfTimeToPassingIfAdjusted,
-                                                              mpParameters->mfTimingSimilarityThreshold);
-        lbNewRivalIsBetter = !lbSimilarTiming
-                          && lrBest.mfTimeToPassingIfHeadingAdjusted > lfTimeToPassingIfAdjusted;
+        lbNewRivalIsBetter = !rw::math::fpu::IsSimilar(lCurrentBestRivalInOut.mfTimeToPassingIfHeadingAdjusted,
+                                                       lfTimeToPassingIfAdjusted,
+                                                       mpParameters->mfTimingSimilarityThreshold)
+                          && lCurrentBestRivalInOut.mfTimeToPassingIfHeadingAdjusted > lfTimeToPassingIfAdjusted;
     }
-    else if (lfDotWithHeading < 0.0f && lrBest.mfDotWithCurrentHeading > 0.0f)
+    else if (lfDotWithHeading < 0.0f && lCurrentBestRivalInOut.mfDotWithCurrentHeading > 0.0f)
     {
-        const bool lbSimilarDistance = rw::math::fpu::IsSimilar(lfDistanceToPlayer, lrBest.mfDistance,
-                                                                mpParameters->mfDistanceSimilarityThreshold);
-        lbNewRivalIsBetter = !lbSimilarDistance && lfDistanceToPlayer < lrBest.mfDistance;
+        lbNewRivalIsBetter = !rw::math::fpu::IsSimilar(lfDistanceToPlayer, lCurrentBestRivalInOut.mfDistance,
+                                                       mpParameters->mfDistanceSimilarityThreshold)
+                          && lfDistanceToPlayer < lCurrentBestRivalInOut.mfDistance;
     }
 
     if (lbNewRivalIsBetter)
     {
-        lrBest.mfTimeToPassing                  = lfTimeToPassing;
-        lrBest.mfTimeToPassingIfHeadingAdjusted = lfTimeToPassingIfAdjusted;
-        lrBest.mfDotWithCurrentHeading          = lfDotWithHeading;
-        lrBest.mbWillPass                       = lbWillPass;
-        lrBest.mfDistance                       = lfDistanceToPlayer;
-        lrBest.mbWillPassIfHeadingAdjusted      = lbWillPassIfHeadingAdjusted;
-        lrBest.mPosition                        = lRivalPos;
-        lrBest.mbIsValid                        = true;
+        lCurrentBestRivalInOut.mfTimeToPassing                  = lfTimeToPassing;
+        lCurrentBestRivalInOut.mfTimeToPassingIfHeadingAdjusted = lfTimeToPassingIfAdjusted;
+        lCurrentBestRivalInOut.mfDotWithCurrentHeading          = lfDotWithHeading;
+        lCurrentBestRivalInOut.mbWillPass                       = lbPointsWillPassEachOther;
+        lCurrentBestRivalInOut.mfDistance                       = lfDistanceToPlayer;
+        lCurrentBestRivalInOut.mbWillPassIfHeadingAdjusted      = lbWillPassIfHeadingAdjusted;
+        lCurrentBestRivalInOut.mPosition                        = lRivalPos;
+        lCurrentBestRivalInOut.mbIsValid                        = true;
     }
 }
 

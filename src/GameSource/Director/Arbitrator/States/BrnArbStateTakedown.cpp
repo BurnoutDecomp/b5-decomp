@@ -94,7 +94,7 @@ namespace BrnDirector
         const f32 KF_B3CLASSIC_HANDOFF_TIME    = 1.5f;
         const f32 KF_DESTRUCTION_PATH_FLYBACK1 = 1.5f;
         const f32 KF_DESTRUCTION_PATH_FLYBACK2 = 3.0f;
-        const f32 KF_SHUTDOWN_GYRO_TIME        = 0.5f;
+        // KF_SHUTDOWN_GYRO_TIME: the literal at its use: no DWARF name; ARTIST keeps 0.5f from the shared literal pool in f31 (0x82001DA0)
         const f32 KF_SHUTDOWN_FLYBACK_TIME     = 1.0f;
         const f32 KF_SHUTDOWN_ZOOM1_FLASH_END  = 1.1f;
         const f32 KF_SHUTDOWN_ZOOM2_TIME       = 1.6f;
@@ -1090,8 +1090,8 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     Camera::Camera ShutdownTakedownPlayer::Update(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
     {
-        Camera::Camera lOutCamera;
-        lOutCamera.Construct();
+        Camera::Camera lCamera;
+        lCamera.Construct();
 
         switch (meState)
         {
@@ -1132,7 +1132,7 @@ namespace BrnDirector
                 meState = E_STATE_FLYBACK;
             }
 
-            if (mfActiveTime > KF_SHUTDOWN_GYRO_TIME && !mGyroCam.IsAllocated())
+            if (mfActiveTime > 0.5f && !mGyroCam.IsAllocated())
             {
                 // DWARF BrnArbStateTakedown.cpp:820. The console forms this address off the
                 // behaviour manager (shared-info +0x18; addis 1 / addi 0x2540 at 0x8226D25C..68, i.e.
@@ -1162,16 +1162,16 @@ namespace BrnDirector
             }
 
             // The frame's camera is the LOOKBACK blend's, whichever of the two arms above ran.
-            lOutCamera = mInterpolaterA.GetCamera();
-            lOutCamera.RequestMotionBlur(0.0f, 1.0f);
-            lOutCamera.mEffects.mfSimTimeScale =
-                (mfActiveTime < KF_SHUTDOWN_GYRO_TIME) ? Camera::KF_SLO_MO_FACTOR : 1.0f;
+            lCamera = mInterpolaterA.GetCamera();
+            lCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera.mEffects.mfSimTimeScale =
+                (mfActiveTime < 0.5f) ? Camera::KF_SLO_MO_FACTOR : 1.0f;
             break;
         }
 
         case E_STATE_FLYBACK:
-            lOutCamera = mInterpolaterB.GetCamera();
-            lOutCamera.RequestMotionBlur(1.0f, 1.0f);
+            lCamera = mInterpolaterB.GetCamera();
+            lCamera.RequestMotionBlur(1.0f, 1.0f);
 
             if (mfActiveTime > KF_SHUTDOWN_FLYBACK_TIME)
             {
@@ -1203,13 +1203,13 @@ namespace BrnDirector
             break;
 
         case E_STATE_ZOOM1:
-            lOutCamera = mZoom1.GetCamera();
-            lOutCamera.GetEffects().SetUsingSuperSloMo();
-            lOutCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera = mZoom1.GetCamera();
+            lCamera.GetEffects().SetUsingSuperSloMo();
+            lCamera.RequestMotionBlur(0.0f, 1.0f);
 
             if (mfActiveTime < KF_SHUTDOWN_ZOOM1_FLASH_END)
             {
-                lOutCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
+                lCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
             }
 
             if (mfActiveTime > KF_SHUTDOWN_ZOOM2_TIME)
@@ -1235,13 +1235,13 @@ namespace BrnDirector
             break;
 
         case E_STATE_ZOOM2:
-            lOutCamera = mZoom2.GetCamera();
-            lOutCamera.GetEffects().SetUsingSuperSloMo();
-            lOutCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera = mZoom2.GetCamera();
+            lCamera.GetEffects().SetUsingSuperSloMo();
+            lCamera.RequestMotionBlur(0.0f, 1.0f);
 
             if (mfActiveTime < KF_SHUTDOWN_ZOOM2_FLASH_END)
             {
-                lOutCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
+                lCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
             }
 
             if (mfActiveTime > KF_SHUTDOWN_ZOOM3_TIME)
@@ -1267,13 +1267,13 @@ namespace BrnDirector
             break;
 
         case E_STATE_ZOOM3:
-            lOutCamera = mZoom3.GetCamera();
-            lOutCamera.GetEffects().SetUsingSuperSloMo();
-            lOutCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera = mZoom3.GetCamera();
+            lCamera.GetEffects().SetUsingSuperSloMo();
+            lCamera.RequestMotionBlur(0.0f, 1.0f);
 
             if (mfActiveTime < KF_SHUTDOWN_ZOOM3_FLASH_END)
             {
-                lOutCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
+                lCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
             }
 
             if (mfActiveTime > KF_SHUTDOWN_FINISH_TIME)
@@ -1283,9 +1283,9 @@ namespace BrnDirector
             break;
 
         case E_STATE_FINISHED:
-            lOutCamera = mZoom3.GetCamera();
-            lOutCamera.GetEffects().SetUsingRealTime();
-            lOutCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera = mZoom3.GetCamera();
+            lCamera.GetEffects().SetUsingRealTime();
+            lCamera.RequestMotionBlur(0.0f, 1.0f);
             break;
 
         default:
@@ -1293,9 +1293,9 @@ namespace BrnDirector
             break;
         }
 
-        lOutCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+        lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
         mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
-        return lOutCamera;
+        return lCamera;
     }
 
     // ------------------------------------------------------------------------

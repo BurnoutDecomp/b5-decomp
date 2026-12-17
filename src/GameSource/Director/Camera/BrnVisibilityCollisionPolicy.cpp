@@ -51,10 +51,7 @@ namespace
     //   the radius -- the DWARF local lfSphereTestRadius = 0.1f (flt_82004014 == 0x3DCCCCCD), loaded once into f30 for both the :845 height
     //                 tripwire and SphereVolume::Initialize;
     //   the entity-type flags -- `li r5, 0x1E`, the same mask the visibility lines use;
-    //   the volume block -- 0x80 bytes, the width of the query event's volume slot
-    //                 (SceneQueryInterface::VolumeTestDeepest @0x822170B0 copies 0x80 bytes).
     const u32 KU_SPHERE_TEST_ENTITY_TYPE_FLAGS = 0x1Eu;
-    const u32 KU_SPHERE_TEST_VOLUME_BLOCK      = 0x80u;
 
     const s32 KI_FAIL_DIAG_LINES = 400;
 
@@ -209,9 +206,9 @@ void VisibilityCollisionPolicy::GenerateSceneQueries(const CollisionPolicyShared
         if (mbUseGroundConstraint && !(mGroundConstraint.GetDesiredHeight() > lfSphereTestRadius))
         {
             CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
+            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer,
                                        CgsDev::Assert::giMessageBufferSize);
-            lMessage << "VisibilityCollisionPolicy: Ground contraint will conflict with sphere test "
+            lStrStream << "VisibilityCollisionPolicy: Ground contraint will conflict with sphere test "
                         "because the desired height is too low: "
                      << mGroundConstraint.GetDesiredHeight();
             CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
@@ -220,7 +217,7 @@ void VisibilityCollisionPolicy::GenerateSceneQueries(const CollisionPolicyShared
         }
 
         // The camera-in-geometry sphere test (0x82240528..0x82240574). A 0.1 m sphere volume
-        // (the same flt_82004014 the :845 tripwire above compares against) is built in a 0x80-byte
+        // (the same flt_82004014 the :845 tripwire above compares against) is built in a 0x60-byte
         // stack block (var_B0), through a zeroed five-word rw::Resource (var_E0) whose word 0 is
         // that block. The camera then asks for the DEEPEST penetration of that sphere at its own
         // transform:
@@ -231,16 +228,16 @@ void VisibilityCollisionPolicy::GenerateSceneQueries(const CollisionPolicyShared
         // [FX-DIRECTOR2 2026-09-25] the G3 gate that stood here is retired: the scene manager now
         // answers the query (SceneManagerModule::ProcessVolumeTestDeepest @0x828D4460, FX-FOLLOWUPS
         // b5 35a5e66c).
-        // The producer copies the full 0x80-byte block into its event, as the console's does (its
-        // volume slot is 0x80 wide). The SphereVolume record fills the first 0x60 bytes.
-        CGS_ALIGN(16) u8 laVolumeMemory[KU_SPHERE_TEST_VOLUME_BLOCK];   // var_B0
+        // The volume buffer is DWARF's Vector3 laVectorBuffer[6] (0x60 bytes; ARTIST's frame 0x140 leaves no more).
+        // The producer's slot copy is 0x80 wide, as the console's is.
+        Vector3 laVectorBuffer[6];                               // DWARF BrnCollisionPolicy.cpp:837, var_B0 (0x60 bytes: ARTIST frame 0x140)
         rw::Resource lVolumeResource;                            // var_E0: zeroed, word 0 = the block
-        lVolumeResource.m_baseResources[0] = laVolumeMemory;
-        const rw::collision::SphereVolume* lpSphere =
+        lVolumeResource.m_baseResources[0] = laVectorBuffer;
+        const rw::collision::SphereVolume* lpVolume =
             rw::collision::SphereVolume::Initialize(lVolumeResource, lfSphereTestRadius);   // 0x82240550
 
         lrSharedInfo.mpRequestInterface->VolumeTestDeepest(
-            mVolumeTest, KU_SPHERE_TEST_ENTITY_TYPE_FLAGS, 0xFFu, lpSphere, lrCamera.mTransform,
+            mVolumeTest, KU_SPHERE_TEST_ENTITY_TYPE_FLAGS, 0xFFu, lpVolume, lrCamera.mTransform,
             CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);   // 0x82240574 (dword_82CDA790)
     }
 

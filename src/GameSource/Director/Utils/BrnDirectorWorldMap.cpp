@@ -452,9 +452,8 @@ namespace BrnDirector
             const BrnTraffic::Section* lpSection = lpHull->GetSection(lNearest.muSection);
             f32 lfDistance;
 
-            const VecFloat lParam0(lNearest.mfParamAlongSection);
-            lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, lParam0, lNearest.muRung,
-                                                lDirection);
+            lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                                                lNearest.muRung, lDirection);
 
             lfDistance = rw::math::vpu::Dot(lDirection, lPosition - lNearest.mPosition);
             if (lfDistance > 0.0f)
@@ -465,9 +464,8 @@ namespace BrnDirector
                     lNearest.muRung              = static_cast<u8>(lNearest.muRung + 1);
                     lNearest.mfParamAlongSection = static_cast<f32>(lNearest.muRung);
 
-                    const VecFloat lParam(lNearest.mfParamAlongSection);
-                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lParam, lNearest.muRung,
-                                                        lNearest.mPosition, lDirection, lRight);
+                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                                                        lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
                     lfDistance = rw::math::vpu::Dot(lDirection, lPosition - lNearest.mPosition);
                     if (!(lfDistance > 0.0f))
@@ -482,9 +480,8 @@ namespace BrnDirector
                     lNearest.muRung              = static_cast<u8>(lNearest.muRung - 1);
                     lNearest.mfParamAlongSection = static_cast<f32>(lNearest.muRung);
 
-                    const VecFloat lParam(lNearest.mfParamAlongSection);
-                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lParam, lNearest.muRung,
-                                                        lNearest.mPosition, lDirection, lRight);
+                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                                                        lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
                     lfDistance = rw::math::vpu::Dot(lDirection, lPosition - lNearest.mPosition);
                     if (lfDistance >= 0.0f)
@@ -496,9 +493,8 @@ namespace BrnDirector
                          &lNearest.mfParamAlongSection);
 
             lpSection = lpHull->GetSection(lNearest.muSection);
-            const VecFloat lParamF(lNearest.mfParamAlongSection);
-            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lParamF, lNearest.muRung,
-                                                lNearest.mPosition, lDirection, lRight);
+            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                                                lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
             lResult = lNearest.mPosition - lRight * 2.25f   /* ARTIST flt_82009A74: the drop below the lane (DWARF names no constant) */;
         }
@@ -544,9 +540,8 @@ namespace BrnDirector
             const BrnTraffic::Section* lpSection = lpHull->GetSection(lNearest.muSection);
             f32 lfDistance;
 
-            const VecFloat lParam0(lNearest.mfParamAlongSection);
-            lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, lParam0, lNearest.muRung,
-                                                lDirection);
+            lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                                                lNearest.muRung, lDirection);
 
             // vmsum3fp(dir,disp) - vmsum3fp(dir, pos - lPosition) == Dot(dir, disp + lPosition - pos).
             lfDistance = rw::math::vpu::Dot(lDirection, lDisplacement)
@@ -558,9 +553,8 @@ namespace BrnDirector
                     lNearest.muRung              = static_cast<u8>(lNearest.muRung + 1);
                     lNearest.mfParamAlongSection = static_cast<f32>(lNearest.muRung);
 
-                    const VecFloat lParam(lNearest.mfParamAlongSection);
-                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lParam, lNearest.muRung,
-                                                        lNearest.mPosition, lDirection, lRight);
+                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                                                        lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
                     lfDistance = rw::math::vpu::Dot(lDirection, lDisplacement)
                                - rw::math::vpu::Dot(lDirection, lNearest.mPosition - lPosition);
@@ -575,9 +569,8 @@ namespace BrnDirector
                     lNearest.muRung              = static_cast<u8>(lNearest.muRung - 1);
                     lNearest.mfParamAlongSection = static_cast<f32>(lNearest.muRung);
 
-                    const VecFloat lParam(lNearest.mfParamAlongSection);
-                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lParam, lNearest.muRung,
-                                                        lNearest.mPosition, lDirection, lRight);
+                    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                                                        lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
                     lfDistance = rw::math::vpu::Dot(lDirection, lDisplacement)
                                - rw::math::vpu::Dot(lDirection, lNearest.mPosition - lPosition);
@@ -590,9 +583,8 @@ namespace BrnDirector
                          &lNearest.mfParamAlongSection);
 
             lpSection = lpHull->GetSection(lNearest.muSection);
-            const VecFloat lParamF(lNearest.mfParamAlongSection);
-            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lParamF, lNearest.muRung,
-                                                lNearest.mPosition, lDirection, lRight);
+            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lNearest.mfParamAlongSection),
+                                                lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
             lResult = lNearest.mPosition - lRight * 2.25f   /* ARTIST flt_82009A74: the drop below the lane (DWARF names no constant) */;
         }

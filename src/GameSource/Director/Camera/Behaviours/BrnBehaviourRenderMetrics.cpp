@@ -157,7 +157,7 @@ void BehaviourRenderMetrics::SendReadyMessage(const BehaviourSharedInfo& lrShare
 // ----------------------------------------------------------------------------
 bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
-    const f32 lfTimestep = lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
+    const f32 lfTimeStep = lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
 
     if (!HasFailed())
     {
@@ -194,18 +194,18 @@ bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo&
                 break;
             }
 
-            const CgsSceneManager::SceneManagerIO::OutEventLineTestNearestResult& lrResult =
+            const CgsSceneManager::SceneManagerIO::OutEventLineTestNearestResult& lResult =
                 mLineTest.GetPackage();
 
-            if (lrResult.mbIntersection && lrResult.mPosition.mV.y > 0.0f)
+            if (lResult.mbIntersection && lResult.mPosition.mV.y > 0.0f)
             {
-                mCamPosition.Set(lrResult.mPosition.mV.x,
-                                 lrResult.mPosition.mV.y + KF_CAMERA_HEIGHT_ABOVE_GROUND,
-                                 lrResult.mPosition.mV.z);
+                mCamPosition.Set(lResult.mPosition.mV.x,
+                                 lResult.mPosition.mV.y + KF_CAMERA_HEIGHT_ABOVE_GROUND,
+                                 lResult.mPosition.mV.z);
                 mbWaitingForLineTest = false;
                 mfYOffset            = 0.0f;
                 mLineTest.Clear();
-                mGroundNormal        = lrResult.mNormal;
+                mGroundNormal        = lResult.mNormal;
             }
             else if (mfYOffset < KF_MAX_Y_OFFSET)
             {
@@ -232,7 +232,7 @@ bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo&
 
             if (lrSharedInfo.mbAllStreamed)
             {
-                mfTimeWaited += lfTimestep;
+                mfTimeWaited += lfTimeStep;
                 if (!(mfTimeWaited < mfTimeToWait))
                 {
                     meCameraState = meAfterWaitState;

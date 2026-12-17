@@ -192,12 +192,6 @@ namespace
         lRotation.wAxis.mV.x = 0.0f;  lRotation.wAxis.mV.y = 0.0f;    lRotation.wAxis.mV.z = 0.0f;   lRotation.wAxis.mV.w = 0.0f;
         return lRotation;
     }
-
-    // The attached vehicle's position (its transform's w row: VehicleRef::Get + 0x1F0 + 0x30 at every site).
-    const Vector3& AttachedVehiclePosition(const VehicleInfo* lpVehicle)
-    {
-        return lpVehicle->mRaceCarState.mTransform.wAxis;
-    }
 }
 
 // ----------------------------------------------------------------------------
@@ -288,22 +282,21 @@ void CollisionPolicyAttachedToVehicle::GenerateSceneQueries(const CollisionPolic
 {
     if (mbAutoElevate)
     {
-        const Vector3 lVehiclePosition = AttachedVehiclePosition(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData));
-        const VecFloat lElevation    = Utils::GetPitchAboutPointRads(lVehiclePosition, lrCamera.mTransform.wAxis);   // DWARF :83
+        const Matrix44Affine& lCarTransform = mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mTransform;   // DWARF :80
+        const VecFloat lElevation    = Utils::GetPitchAboutPointRads(lCarTransform.GetW(), lrCamera.mTransform.GetW());   // DWARF :83
         const VecFloat lMinElevation = VecFloat(mPitchMover.mfCurrentValue * rw::math::fpu::DEGREES_TO_RADIANS);        // :86
         if (lMinElevation > lElevation)
-            Utils::ApplyPitchAboutPointRads(lrCamera.mTransform, lVehiclePosition, lMinElevation - lElevation);
+            Utils::ApplyPitchAboutPointRads(lrCamera.mTransform, lCarTransform.GetW(), lMinElevation - lElevation);
     }
 
-    const VehicleInfo* lpVehicle = mAttachedTo.Get(lrSharedInfo.mpAllVehicleData);
-    const Vector3      lEnd      = lrCamera.mTransform.wAxis;                    // DWARF :94 (the camera)
-    const Vector3      lStart    = AttachedVehiclePosition(lpVehicle);           // DWARF :93 (the vehicle)
+    const Vector3 lStart = mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mTransform.GetW();   // DWARF :93 (the vehicle)
+    const Vector3 lEnd   = lrCamera.mTransform.GetW();                                                         // DWARF :94 (the camera)
 
     if (mbUseGroundConstraint)
         mGroundConstraint.GenerateSceneQueries(lrCamera, lrSharedInfo.mTimestep.Get(Timestep::E_WORLD),
                                                lrSharedInfo.mpRequestInterface);
 
-    const u32 lTestAgainst = mbTestAgainstWorldOnly ? 2u : 0x1Eu;                  // DWARF :107
+    const u8 lTestAgainst = mbTestAgainstWorldOnly ? 2u : 0x1Eu;                  // DWARF :107
 
     if (mbUseFrustrumResolver)
     {
@@ -351,7 +344,7 @@ void CollisionPolicyAttachedToVehicle::ProcessSceneQueryResults(const CollisionP
                                                                 Camera& lrCamera)
 {
     const Vector3 lCameraPreResolve = lrCamera.mTransform.GetW();                                          // DWARF :155
-    const Vector3 lCarPos           = AttachedVehiclePosition(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData));   // :156
+    const Vector3 lCarPos           = mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mTransform.GetW();   // :156
 
     ResolveCollisions(lrSharedInfo, lrCamera, lCarPos);
 
@@ -469,8 +462,8 @@ void CollisionPolicyAttachedToVehicle::UpdateMinElevation(const CollisionPolicyS
     f32 lfForce = KF_NO_FORCE;
     if (lfNewRadius + lfAllPurposeEpsilon < lfOldRadius)
     {
-        const Vector3 lVehiclePosition = AttachedVehiclePosition(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData));
-        const VecFloat lElevation = Utils::GetPitchAboutPointRads(lVehiclePosition, lrCamera.mTransform.wAxis);   // DWARF :275
+        const VecFloat lElevation = Utils::GetPitchAboutPointRads(
+            mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mTransform.GetW(), lrCamera.mTransform.GetW());   // DWARF :275
         mPitchMover.mfCurrentValue =
             ((lElevation.GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES - mPitchMover.mfCurrentValue) >= 0.0f)
                 ? lElevation.GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES : mPitchMover.mfCurrentValue;

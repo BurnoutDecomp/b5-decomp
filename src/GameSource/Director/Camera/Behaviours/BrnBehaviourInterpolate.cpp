@@ -225,9 +225,9 @@ BehaviourInterpolate::Prepare(const BehaviourSharedPrepareReleaseInfo& lrInfo)
 //   assert(mpParameters)                                                             :101
 //   assert(mbSetup)                                                                  :102
 //   assert(lrSharedInfo.mpBehaviourManager)      ; lwz 0x5C0(sharedInfo)              :103
-//   Camera lFrom(mFromCamera.GetCamera(lrSharedInfo.mpBehaviourManager));   ; var_190
-//   Camera lTo  (mToCamera.GetCamera  (lrSharedInfo.mpBehaviourManager));   ; var_2F0
-//   if (!mbIsPrepared) { lrCamera = lFrom; mbIsPrepared = true; }   ; lbz 8 / operator= / stb 1,8
+//   Camera lFromCamera(mFromCamera.GetCamera(lrSharedInfo.mpBehaviourManager));   ; var_190
+//   Camera lToCamera  (mToCamera.GetCamera  (lrSharedInfo.mpBehaviourManager));   ; var_2F0
+//   if (!mbIsPrepared) { lrCamera = lFromCamera; mbIsPrepared = true; }   ; lbz 8 / operator= / stb 1,8
 //   <the collision-policy SetTarget block on this+0x20 -- GATED below>
 //   return true                                                    ; li r3, 1
 //
@@ -243,18 +243,18 @@ BehaviourInterpolate::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo
     CGS_ASSERT_AT(mbSetup, "mbSetup", CGS_ARTIST_FILE, 102);                                                   // :102
     CGS_ASSERT_AT(lrInfo.mpBehaviourManager != 0, "lrSharedInfo.mpBehaviourManager", CGS_ARTIST_FILE, 103);    // :103
 
-    const Camera lFrom(mFromCamera.GetCamera(lrInfo.mpBehaviourManager));
-    const Camera lTo(mToCamera.GetCamera(lrInfo.mpBehaviourManager));
+    const Camera lFromCamera(mFromCamera.GetCamera(lrInfo.mpBehaviourManager));
+    const Camera lToCamera(mToCamera.GetCamera(lrInfo.mpBehaviourManager));
     if (!mbIsPrepared)
     {
-        lrCamera     = lFrom;
+        lrCamera     = lFromCamera;
         mbIsPrepared = true;
     }
 
     // The console's tail is the inlined VisibilityCollisionPolicy::SetTarget (0x82244A80..0x82244B10): policy +0x0A = true, the four
-    // rows of lTo's transform (the Camera copy at stack +0x70) into policy +0x10..+0x40, a zeroed 32-byte AABB into +0x50 and
+    // rows of lToCamera's transform (the Camera copy at stack +0x70) into policy +0x10..+0x40, a zeroed 32-byte AABB into +0x50 and
     // dword_82CDA790 (0xFFFFFFFF, K_INVALID_ENTITY_ID) into +0x230.
-    mCollisionPolicy.SetTarget(lTo.mTransform, AABBox(), CgsSceneManager::K_INVALID_ENTITY_ID);
+    mCollisionPolicy.SetTarget(lToCamera.mTransform, AABBox(), CgsSceneManager::K_INVALID_ENTITY_ID);
 
     return true;
 }
@@ -267,19 +267,19 @@ BehaviourInterpolate::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo
 //   assert(mpParameters)                                                             :137
 //   assert(mbSetup)                                                                  :138
 //   assert(lrSharedInfo.mpBehaviourManager)                                          :139
-//   Camera lFrom(mFromCamera.GetCamera(mgr));            ; var_2F0
-//   Camera lTo  (mToCamera.GetCamera(mgr));              ; var_190
+//   Camera lFromCamera(mFromCamera.GetCamera(mgr));            ; var_2F0
+//   Camera lToCamera  (mToCamera.GetCamera(mgr));              ; var_190
 //   assert(!rw::math::fpu::IsZero(mfDuration))                                       :145
 //   f32 lfT = mfRunningTime / mfDuration;
 //   if (lfT >= 1.0f) { lfT = 1.0f; mbHasFinished = true; }
 //   else if (!mbHasFailed) SetCantSwitchFromMeNow(lrCamera, E_FIRST_NOCUTFROM_FLAG /*27*/);
 //   mfRunningTime += lrSharedInfo.GetTimestep(meTimestepType);   ; the inlined Timestep::Get,
 //                                                                ; carrying its own :78 assert
-//   lrCamera = lFrom;                                            ; Camera::operator=
+//   lrCamera = lFromCamera;                                            ; Camera::operator=
 //   lrCamera.GetEffects().mfGameCameraBlend   = lfT;             ; stfs f31, 0x108(camera)
 //   lrCamera.GetEffects().mu8BlendCurve       = mpParameters->meInterpolationMapping; ; +0x11D
 //   lrCamera.GetEffects().mu8InterpolateType  = mpParameters->meInterpolationMethod;  ; +0x11E
-//   mInterpolator.Update(lrCamera, lTo, lrSharedInfo.GetEyeTarget());   ; +0x250 == the
+//   mInterpolator.Update(lrCamera, lToCamera, lrSharedInfo.GetEyeTarget());   ; +0x250 == the
 //                                                                ; player car's world transform
 //   return true;
 //
@@ -294,15 +294,15 @@ BehaviourInterpolate::PostCollisionUpdate(Camera& lrCamera, const BehaviourShare
     CGS_ASSERT_AT(mbSetup, "mbSetup", CGS_ARTIST_FILE, 138);                                                   // :138
     CGS_ASSERT_AT(lrInfo.mpBehaviourManager != 0, "lrSharedInfo.mpBehaviourManager", CGS_ARTIST_FILE, 139);    // :139
 
-    const Camera lFrom(mFromCamera.GetCamera(lrInfo.mpBehaviourManager));
-    const Camera lTo(mToCamera.GetCamera(lrInfo.mpBehaviourManager));
+    const Camera lFromCamera(mFromCamera.GetCamera(lrInfo.mpBehaviourManager));
+    const Camera lToCamera(mToCamera.GetCamera(lrInfo.mpBehaviourManager));
 
     CGS_ASSERT_AT(!IsZero(mfDuration), "!rw::math::fpu::IsZero(mfDuration)", CGS_ARTIST_FILE, 145);            // :145
 
-    f32 lfParametricTime = mfRunningTime / mfDuration;
-    if (lfParametricTime >= 1.0f)
+    f32 lfT = mfRunningTime / mfDuration;
+    if (lfT >= 1.0f)
     {
-        lfParametricTime = 1.0f;
+        lfT = 1.0f;
         mbHasFinished    = true;
     }
     else if (!mbHasFailed)
@@ -312,8 +312,8 @@ BehaviourInterpolate::PostCollisionUpdate(Camera& lrCamera, const BehaviourShare
 
     mfRunningTime += lrInfo.GetTimestep(meTimestepType);
 
-    lrCamera = lFrom;
-    lrCamera.GetEffects().mfGameCameraBlend  = lfParametricTime;
+    lrCamera = lFromCamera;
+    lrCamera.GetEffects().mfGameCameraBlend  = lfT;
     lrCamera.GetEffects().mu8BlendCurve      =
         static_cast<u8>(mpParameters->GetInterpolationMapping());
     lrCamera.GetEffects().mu8InterpolateType =
@@ -329,7 +329,7 @@ BehaviourInterpolate::PostCollisionUpdate(Camera& lrCamera, const BehaviourShare
     // DepthOfField block, the FOV and the near-clip distance toward lTo.
     //
     // ⛔ THE t == 1 CUT THAT USED TO LIVE HERE IS GONE (2026-08-20). It read
-    //     if (lfParametricTime >= KF_ONE) { lrCamera = lTo; }
+    //     if (lfT >= KF_ONE) { lrCamera = lToCamera; }
     // with a documented gate saying the in-between needed
     // CameraInterpolationController::Update + RotateAboutPivot +
     // ExtractRotateAboutPivotParams + Matrix44AffineFromRota + CameraState::Interpolate +
@@ -341,7 +341,7 @@ BehaviourInterpolate::PostCollisionUpdate(Camera& lrCamera, const BehaviourShare
     // rotate-about-pivot round trip and for every one of the four easing mappings). So the
     // removed special case was never doing anything Update does not also do; it was only
     // ever the *rest* of the ramp that was missing.
-    mInterpolator.Update(lrCamera, lTo, lrInfo.GetEyeTarget());
+    mInterpolator.Update(lrCamera, lToCamera, lrInfo.GetEyeTarget());
 
     return true;
 }
