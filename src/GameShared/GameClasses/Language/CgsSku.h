@@ -108,7 +108,7 @@ namespace CgsLanguage
 
         // CgsSku.h:127 (DWARF). Reads meLanguage by name. ARTIST has no out-of-line body: DWARF carries it
         // only as an inline instance in BrnGuiUnity.cpp, and GuiModule::Prepare reads the field at 0x825191E4.
-        ELanguage GetLanguage() const { return meLanguage; }
+        const ELanguage GetLanguage() const { return meLanguage; }
 
         // CgsSku.h:131 (DWARF). X360 0x828608C0 -- tail-call into the committed hardware SKU.
         ELanguage FindLanguage();
@@ -116,8 +116,8 @@ namespace CgsLanguage
         // CgsSku.h:136 (DWARF). X360 0x828608B0.
         void SetSku(CgsLanguage::ESku leSku);
 
-        // CgsSku.h:140 (DWARF). Reads meSku by name. (Not in this batch's ledger set.)
-        ESku GetSku() const;
+        // CgsSku.h:140 (DWARF). No body: DWARF has no instance of it, ARTIST no symbol, and nothing calls it.
+        const ESku GetSku() const;
 
         // CgsSku.h:144 (DWARF). X360 0x828608C8 -- tail-call into the committed hardware SKU.
         ESku FindSku();

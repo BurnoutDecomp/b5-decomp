@@ -319,11 +319,11 @@ bool HudMessageDirector::FilterAndSendOffMessage(const GuiHudMessage* lpMessage,
 
     mauMessagesLastTriggered[liIndex] = CgsSystem::GetSystemTimerBaseTime();
 
-    // `li r5, 0x9A; li r6, 0x348` -- event type 154, size 840 == the X360 sizeof
+    // `li r5, 0x9A; li r6, 0x348` -- event type 154 (GuiHudMessage::GetEventType), size 840 == the X360 sizeof
     // (GuiHudMessage). The host record is wider, so the size rides sizeof rather than the
     // console literal (semantic parity: the queue must carry the WHOLE message).
     mHudMessageQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(lpMessage),
-                              KI_HUD_MESSAGE_EVENT_TYPE,
+                              lpMessage->GetEventType(),
                               static_cast<s32>(sizeof(GuiHudMessage)));
     return true;
 }

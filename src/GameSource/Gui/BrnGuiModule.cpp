@@ -142,7 +142,7 @@ namespace BrnGui
 
         mHudMessageDirector.Construct(&mGuiModel, &mGuiCache);
         mHudMessageAnalyzer.Construct(&mHudMessageDirector);
-        mOverlaysDirector.Construct(&mGuiModel);
+        mOverlayDirector.Construct(&mGuiModel);
 
         mSystemUserProfile.Construct();
         mProfileHost.GetProfileManager().Construct(mGuiCache, mSystemUserProfile,
@@ -166,12 +166,12 @@ namespace BrnGui
         CGS_ASSERT_AT(lpPopupController != 0, "lpPopupController", CGS_ARTIST_FILE, 230);
 
         mGuiCache.Construct(&mGuiTracker, &mSystemUserProfile);
-        mMapIconManager.Construct(&mGuiCache);
+        mIconManager.Construct(&mGuiCache);
         mGuiCache.SetWorldDataController(&mWorldDataController);
         mGuiCache.SetHudMessageController(lpHudMessageController);
         mGuiCache.SetHudMessageDirector(&mHudMessageDirector);
         mGuiCache.SetPopupController(lpPopupController);
-        mGuiCache.SetMapIconManager(&mMapIconManager);
+        mGuiCache.SetMapIconManager(&mIconManager);
         mGuiCache.SetIsHighDefinition(lbHighDef);
 
         MapTransform::SetSatNavRect(lbHighDef ? MapTransform::GetSatNavViewRectHD()
@@ -183,7 +183,7 @@ namespace BrnGui
         mFreeburnChallengeManager.Construct(&mGuiCache);
         mGuiCache.SetChallengeManager(&mFreeburnChallengeManager);
 
-        mEffectsArbitrator.Construct();
+        mGuiEffectsArbitrator.Construct();
         mMovieManager.Construct();
         mColourCalibrationScreen.Construct();
 
@@ -383,7 +383,7 @@ namespace BrnGui
             meReleaseStage = E_RELEASE_PROFILE;
             CgsMemory::LinearMalloc* lpMugshotLinearAlloc =     // DWARF BrnGuiModule.cpp:534
                 lpGameDataOutput->GetAllocatorList()->GetLinearAllocator(65);
-            if (!mProfileHost.GetProfileManager().Prepare(mGuiConfig.mpFSMAllocator, lpMugshotLinearAlloc))
+            if (!mProfileHost.Prepare(mGuiConfig.mpFSMAllocator, lpMugshotLinearAlloc))
                 return false;
         }
         case E_PREPARE_SYSTEM_NOTIFICATIONS:
@@ -770,6 +770,22 @@ namespace BrnGui
             CGS_FAIL_AT("Unhandled state", CGS_ARTIST_FILE, 1553);
             break;
         }
+    }
+
+    // DWARF BrnGuiModule.h:728 / BrnGuiModule.cpp:1539: read-and-clear the networking invalidate request.
+    bool GuiModule::PendingCollisionWorldInvalidateForNetworking()
+    {
+        const bool lbCollisionWorldInvalidate = mbCollisionWorldInvalidateForNetworking;   // DWARF BrnGuiModule.cpp:1541
+        mbCollisionWorldInvalidateForNetworking = false;
+        return lbCollisionWorldInvalidate;
+    }
+
+    // DWARF BrnGuiModule.h:731 / BrnGuiModule.cpp:1571: read-and-clear the networking validate request.
+    bool GuiModule::PendingCollisionWorldValidateForNetworking()
+    {
+        const bool lbCollisionWorldValidate = mbCollisionWorldValidateForNetworking;   // DWARF BrnGuiModule.cpp:1573
+        mbCollisionWorldValidateForNetworking = false;
+        return lbCollisionWorldValidate;
     }
 
     void GuiModule::UpdateCarPoolValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput)
@@ -1370,7 +1386,7 @@ void GuiModule::Destruct()
                 case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT:
                 case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT:
                     mHudMessageDirector.SetCameraSequenceFilter(false);
-                    mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
+                    mHudMessageDirector.StopPayback();
                     break;
                 }
                 break;
@@ -1380,8 +1396,8 @@ void GuiModule::Destruct()
                 break;
             case 179:
             case 370:
-                if (mHudMessageDirector.meStopFlagPaybackSequence == HudMessageDirector::E_PAYBACK_AGGRESSOR)
-                    mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
+                if (mHudMessageDirector.IsPaybackAggressor())
+                    mHudMessageDirector.StopPayback();
                 break;
             case 291:
             case 320:
@@ -1389,8 +1405,8 @@ void GuiModule::Destruct()
                 break;
             case 377:
                 if (*reinterpret_cast<const u32*>(lpEvent) == 0 &&
-                    mHudMessageDirector.meStopFlagPaybackSequence == HudMessageDirector::E_PAYBACK_AGGRESSOR)
-                    mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
+                    mHudMessageDirector.IsPaybackAggressor())
+                    mHudMessageDirector.StopPayback();
                 break;
             case 363:
             {
@@ -1405,8 +1421,8 @@ void GuiModule::Destruct()
                 {
                     if (lpTakedown->mbMarkedManTakeDown)
                         mHudMessageDirector.StartPaybackVictim();
-                    else if (mHudMessageDirector.meStopFlagPaybackSequence == HudMessageDirector::E_PAYBACK_AGGRESSOR)
-                        mHudMessageDirector.meStopFlagPaybackSequence = HudMessageDirector::E_PAYBACK_NONE;
+                    else if (mHudMessageDirector.IsPaybackAggressor())
+                        mHudMessageDirector.StopPayback();
                 }
                 if ((leLocal == lpTakedown->meAggressorIndex || leLocal == lpTakedown->meVictimIndex) &&
                     mGuiCache.mbOnlineStartInProgress)
@@ -1582,7 +1598,7 @@ void GuiModule::Destruct()
         }
 
         if (mGuiCache.GetPopupController())
-            mOverlaysDirector.SetController(mGuiCache.GetPopupController());
+            mOverlayDirector.SetController(mGuiCache.GetPopupController());
         mColourCalibrationScreen.Update(lpGameDataInput, lpGameDataOutput, lpOutput,
             mGuiConfig.mpTextureAllocator);
         mGuiTracker.Update(lpOutput);
@@ -1591,14 +1607,14 @@ void GuiModule::Destruct()
             "lpViewInputBuffer->GetViewStateQueue()", CGS_ARTIST_FILE, 2885);
         mHudMessageAnalyzer.Update(lpInput->GetGuiEvents(), &lpViewInputBuffer->GetViewStateQueue());
         CgsModule::UnlockBuffersForIO(lpViewInputBuffer);
-        mOverlaysDirector.Update(lpInput);
+        mOverlayDirector.Update(lpInput);
         lpInput->UnlockForWrite();
         mHudMessageDirector.Update(lpModelInputBuffer);
         mDebugComponent.Update(lpInput);
         mSatNavDebugComponent.Update(lpInput);
         mGuiCacheDebugComponent.Update(lpInput);
         mScreenFlow.SetStreamingMode(mDebugComponent.GetScreenFlowStreamingMode());
-        mOverlaysDirector.BridgeOutEvents(lpModelInputBuffer);
+        mOverlayDirector.BridgeOutEvents(lpModelInputBuffer);
         CgsModule::LockBuffersForIO(lpModelInputBuffer);
         mGuiCache.Update(lpModelInputBuffer);
         CgsModule::UnlockBuffersForIO(lpModelInputBuffer);
@@ -1634,10 +1650,10 @@ void GuiModule::Destruct()
         mFsmController.Update(lpModelInputBuffer, lpModelOutputBuffer);
         CgsModule::UnlockBuffersForIO(lpModelInputBuffer, lpModelOutputBuffer);
         CgsModule::LockBuffersForIO(lpModelInputBuffer, lpModelOutputBuffer);
-        mEffectsArbitrator.ResourceUpdate(lpModelInputBuffer, lpModelOutputBuffer);
+        mGuiEffectsArbitrator.ResourceUpdate(lpModelInputBuffer, lpModelOutputBuffer);
         CgsModule::UnlockBuffersForIO(lpModelInputBuffer, lpModelOutputBuffer);
         lpInput->LockForRead();
-        mEffectsArbitrator.EventUpdate(luUpdateSet, lpInput, lpOutput);
+        mGuiEffectsArbitrator.EventUpdate(luUpdateSet, lpInput, lpOutput);
         lpInput->UnlockForRead();
         CgsModule::LockBuffersForIO(lpModelOutputBuffer);
         lpModelOutputBuffer->GetLoadNotificationsNonConst()->Clear();
@@ -1785,7 +1801,7 @@ void GuiModule::Destruct()
         {
             CgsGui::GuiModule::Render(lpViewInput, lpInput);
             UpdateAndRenderMovieManager(lpViewInput);
-            mEffectsArbitrator.GenerateEffectFrameEvents(lpRenderOutput);
+            mGuiEffectsArbitrator.GenerateEffectFrameEvents(lpRenderOutput);
         }
         CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miGuiModuleRender);
     }

@@ -61,11 +61,6 @@ namespace BrnGui
 
     struct GuiHudMessage;   // GameSource/Gui/BrnGuiEventTypeDefs.h
 
-    // DWARF BrnGuiEventTypeDefs.h:5681 `typedef GuiEvent<154> GuiHudMessageTerminate`: the empty terminate tag the
-    // director queues as lTerminateEvent. ARTIST queues it as type 0x9C (156) = the PS3 id + 2, the same shift as
-    // GuiHudMessage (PS3 GuiEvent<152>, ARTIST 154 at 0x82511824 `li r5, 0x9A`).
-    typedef CgsGui::GuiEvent<156> GuiHudMessageTerminate;
-
     struct HudMessageDirector
     {
         friend class GuiModule; // ARTIST82527A58 inlines the payback stop transition.
@@ -77,11 +72,6 @@ namespace BrnGui
             E_PAYBACK_VICTIM    = 2,
             E_PAYBACK_COUNT     = 3,
         };
-
-        // [gateui] The event type FilterAndSendOffMessage @0x82511824 publishes a whole
-        // GuiHudMessage record under (`li r5, 0x9A`, size `li r6, 0x348` == the X360
-        // sizeof(GuiHudMessage)).
-        static const s32 KI_HUD_MESSAGE_EVENT_TYPE = 0x9A;  // 154
 
         // [gateui] The three bits CheckMessageIsAvailable @0x824F2B28 tests in a message's
         // GuiHudMessageData::muAvailabilityBitSet (X360 `andi. 8` / `andi. 0x10` /
@@ -127,7 +117,7 @@ namespace BrnGui
         bool IsMessageAllowed(CgsID lMessageId) const;
 
         // @ 0x8250C830 -- set the camera-sequence stop flag; when set, queue the stop event.
-        void SetCameraSequenceFilter(bool lbShowing);
+        void SetCameraSequenceFilter(bool lbCameraSequenceOn);
         // @0x82511848: crossing the 0.1 bar threshold stops non-exempt HUD
         // messages. Event 156 is emitted once on the rising edge.
         void SetBlackBarSize(f32 lfBlackBarSize);
@@ -137,6 +127,10 @@ namespace BrnGui
         void StartPaybackAggressor();
         // @ 0x8250C920 -- begin the victim payback sequence; queue the stop event.
         void StartPaybackVictim();
+        // DWARF BrnGuiHudMessageDirector.h:92 / :100 (header-inline, no ARTIST symbol: GuiModule::Update carries both
+        // inline): end the payback sequence / is the aggressor's payback the one showing.
+        void StopPayback() { meStopFlagPaybackSequence = E_PAYBACK_NONE; }
+        bool IsPaybackAggressor() const { return meStopFlagPaybackSequence == E_PAYBACK_AGGRESSOR; }
 
     private:
         // @ 0x82511640 (DWARF h:152) -- the real gate behind AddMessage: resolve the message
@@ -202,12 +196,14 @@ namespace BrnGui
 
     // @ 0x8250C830 -- record the camera-sequence stop flag (stb arg, 0x54D0). When set, log
     // (gated on the message filter) and queue the stop-flag event.
-    inline void HudMessageDirector::SetCameraSequenceFilter(bool lbShowing)
+    inline void HudMessageDirector::SetCameraSequenceFilter(bool lbCameraSequenceOn)
     {
-        mbStopFlagCamera = lbShowing;
-        if (lbShowing == true)   // ARTIST 0x8250C848 cmplwi r11,1
+        using namespace CgsDev::Message;   // DWARF BrnGuiHudMessageDirector.h:196
+
+        mbStopFlagCamera = lbCameraSequenceOn;
+        if (lbCameraSequenceOn == true)   // ARTIST 0x8250C848 cmplwi r11,1
         {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            if ((gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint
                     << "HUD MSGS - D: MSG FILTER SET : CAMERA SEQUENCE IS SHOWING \n\n";
@@ -221,8 +217,10 @@ namespace BrnGui
     // queue the stop-flag event.
     inline void HudMessageDirector::StartPaybackAggressor()
     {
+        using namespace CgsDev::Message;   // DWARF BrnGuiHudMessageDirector.h:223
+
         meStopFlagPaybackSequence = E_PAYBACK_AGGRESSOR;
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        if ((gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint
                 << "HUD MSGS - D: MSG FILTER SET : AGGRESSOR SEQUENCE PLAYING \n\n";
@@ -235,8 +233,10 @@ namespace BrnGui
     // queue the stop-flag event.
     inline void HudMessageDirector::StartPaybackVictim()
     {
+        using namespace CgsDev::Message;   // DWARF BrnGuiHudMessageDirector.h:243
+
         meStopFlagPaybackSequence = E_PAYBACK_VICTIM;
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        if ((gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint
                 << "HUD MSGS - D: MSG FILTER SET : VICTIM SEQUENCE PLAYING \n\n";

@@ -1048,10 +1048,8 @@ struct GuiEventRoadRuleTickerScoreRequest : public CgsGui::GuiEvent<329>
 // the s32 overload @0x824EB508). X360 sizeof 840 (the analyzer's delayed-message
 // memcpy length @0x8251E3xx).
 // ===================================================================================
-struct GuiHudMessage : public CgsModule::Event
+struct GuiHudMessage : public CgsGui::GuiEvent<154>   // DWARF h:5610 (PS3 GuiEvent<152>; ARTIST `li r5, 0x9A`)
 {
-    s32 GetEventType() const { return 154; }
-
     static const s32 KI_NUMBER_OF_STRINGS     = 3;   // DWARF h:5613
     static const s32 KI_MAX_PARAMS_PER_STRING = 4;   // DWARF h:5614
 
@@ -1996,6 +1994,11 @@ struct GuiEventTriggerCrashMud : public CgsGui::GuiEvent<140>
     TriggerType meTriggerType;              // DWARF h:804
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventTriggerCrashMud) == 4), "ARTIST UpdateRunning reads one word of the id-140 record");
+// DWARF BrnGuiEventTypeDefs.h:5681 `typedef GuiEvent<154> GuiHudMessageTerminate` (X360 id 156 = the PS3 id + 2, the same shift as
+// GuiHudMessage PS3 GuiEvent<152> -> ARTIST 154 at 0x82511824 `li r5, 0x9A`): the empty terminate tag the HUD message
+// director queues as lTerminateEvent (ARTIST `li r5, 0x9C` before VariableEventQueue<18432,16>::AddEvent at 0x8250C880 /
+// 0x8250C8FC / 0x8250C974).
+typedef CgsGui::GuiEvent<156> GuiHudMessageTerminate;
 // DWARF BrnGuiEventTypeDefs.h:5812 `typedef GuiEvent<155> GuiHudMessageControllerRequest` (X360 id 157): the bare tag
 // InGameMessagesComponent::Construct posts so the HUD message controller starts delivering (ARTIST 0x824370A4..0x824370C8).
 typedef CgsGui::GuiEvent<157> GuiHudMessageControllerRequest;

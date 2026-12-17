@@ -102,19 +102,11 @@ namespace BrnGui
             const char* lpcActionName, const char* lpcLabel);
 
         void SetMovieBootMode(bool lbBootMovieMode) { mbBootMovieMode = lbBootMovieMode; }
-        bool IsPrepared() const { return mePrepareStage == E_PREPARE_DONE; }
         CgsGui::GuiAccessPointers* GetGuiAccessPointers() { return &mGuiAccessPointers; }
-        MovieManager* GetMovieManager() { return &mMovieManager; }
-        ViewModule* GetViewModule() { return &mViewModule; }
         BrnScreenFlow* GetScreenFlow() { return &mScreenFlow; }
-        ProfileManager& GetProfileManager() { return mProfileHost.GetProfileManager(); }
-        const ProfileManager& GetProfileManager() const { return mProfileHost.mProfileManager; }
-        const WorldDataController& GetWorldDataController() const { return mWorldDataController; }
         GuiTracker* GetGuiTracker() { return &mGuiTracker; }
         bool IsPerformingInvite() const { return mbPerformingInvite; }
         bool IsLoginNeededForInvite() const { return mbInviteRequiresLogin; }
-        void GenerateEffectFrameEvents(RendererIO::OutputBuffer* lpOutput)
-        { mEffectsArbitrator.GenerateEffectFrameEvents(lpOutput); }
 
     private:
         friend struct ViewModule;   // ProcessIncomingLoadNotification reaches mAlwaysAvailableComponentsManager (DWARF has no accessor)
@@ -124,18 +116,8 @@ namespace BrnGui
         static void GameTalkMsgHandler(EA::GameTalk::GameTalkMessage* lpMessage);
         void UpdateCollisionWorldValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
         void UpdateCarPoolValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
-        bool PendingCollisionWorldInvalidateForNetworking()
-        {
-            const bool lbCollisionWorldInvalidate = mbCollisionWorldInvalidateForNetworking;
-            mbCollisionWorldInvalidateForNetworking = false;
-            return lbCollisionWorldInvalidate;
-        }
-        bool PendingCollisionWorldValidateForNetworking()
-        {
-            const bool lbCollisionWorldValidate = mbCollisionWorldValidateForNetworking;
-            mbCollisionWorldValidateForNetworking = false;
-            return lbCollisionWorldValidate;
-        }
+        bool PendingCollisionWorldInvalidateForNetworking();
+        bool PendingCollisionWorldValidateForNetworking();
         void AutosaveProfile(const CgsGui::ImageFileInfo* lpImageFileInfo);
         void UpdatePlayerName(CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpViewStateQueue);
         void HandleControllerPressed(const CgsModule::Event* lpEvent);
@@ -199,7 +181,7 @@ namespace BrnGui
         GuiFsmController mFsmController;
         HudMessageDirector mHudMessageDirector;
         HudMessageAnalyzer mHudMessageAnalyzer;
-        GuiOverlaysDirector mOverlaysDirector;
+        GuiOverlaysDirector mOverlayDirector;
         KeyboardHost mKeyboardHost;
         ProfileHost mProfileHost;
         CgsGui::SystemUserProfile mSystemUserProfile;
@@ -210,10 +192,10 @@ namespace BrnGui
         GuiCacheDebugComponent mGuiCacheDebugComponent;
         CgsGui::GuiAccessPointers mGuiAccessPointers;
         GuiCache mGuiCache;
-        MapIconManager mMapIconManager;
+        MapIconManager mIconManager;
         GuiTracker mGuiTracker;
         BrnGuiKeyboard mGuiKeyboard;
-        EffectsArbitrator mEffectsArbitrator;
+        EffectsArbitrator mGuiEffectsArbitrator;
         AlwaysAvailableComponentsManager mAlwaysAvailableComponentsManager;
         bool mbPerformingInvite;
         bool mbInviteRequiresLogin;
