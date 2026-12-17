@@ -132,23 +132,20 @@ namespace CgsDev
     void Debug3DImmediateRender::Construct(rw::IResourceAllocator* lpAllocator,
                                            f32 lfVirtualScreenWidth, f32 lfVirtualScreenHeight)
     {
-        meProjectionMode = E_PROJECTION_3D;
-        meDrawingMode = E_DRAWING_COUNT;
-        meZTestEnable = E_ZTEST_ON;
-        mPointBoxRadius = Make3(0.05f, 0.05f, 0.05f, 0.0f);
+        // ARTIST 0x8281A488 stores neither the modes, the matrix, the camera nor the primitive type (Begin
+        // sets them); the font handle is copied from the null handle (0x830356F4), the vector font is constructed
+        // inline, CreateDebugRenderStates runs out of line, and KF_POINTBOXRADIUS is 0.01f (0x820DC2CC, DWARF call list
+        // Vector3::Set, SetRenderer, SafeResourceHandle<Font>::operator=).
+        mpRenderBuffer = 0;
+        mpFont = CgsResource::NULLResourceHandle;
+        mVectorFont.Construct();
+        mVectorFont.SetRenderer(this);
+        CreateDebugRenderStates(lpAllocator);
         mfVirtualScreenWidth = lfVirtualScreenWidth;
         mfVirtualScreenHeight = lfVirtualScreenHeight;
-        mpRenderBuffer = 0;
-        CreateDebugRenderStates(lpAllocator);
-        mpFont.Clear();
-        mVectorFont.Construct();
-        mVectorFont.SetSize(Make2(10.0f, 10.0f, 0.0f, 0.0f));
-        mVectorFont.SetRenderer(this);
-        mTextRenderer.Construct();
         miIm3dVertsHead = 0;
-        mViewProjectionMatrix.SetIdentity();
-        mCameraPosition.SetZero();
-        mePrimitiveType = 0;
+        mPointBoxRadius.Set(0.01f, 0.01f, 0.01f);   // ARTIST 0x820DC2CC (lfs at 0x8281A558)
+        mTextRenderer.Construct();
         BuildSphereIndices();
     }
 
@@ -623,37 +620,59 @@ namespace CgsDev
     }
 
     // ARTIST 82816EC0: two pole fans and three bands, with each seam wrapped
-    // to its first vertex. DecFIGS declares 34 vertices and 192 byte indices.
+    // to its first vertex. DecFIGS declares 34 vertices and 192 byte indices (DWARF cpp:1724-1790:
+    // locals liIndex :1727, liIndex2 :1728, liVertexOffset :1729, liIndexOffset :1730 and one
+    // liBaseIndex per loop :1738 / :1758 / :1779). ARTIST keeps the three loops rolled (0x82816EEC,
+    // 0x82816F50, 0x82816FDC) and fixes the seam of each row up after the generic stores.
     void Debug3DImmediateRender::BuildSphereIndices()
     {
-        for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+        s32 liIndex;
+        s32 liIndex2;
+        s32 liVertexOffset;
+        s32 liIndexOffset;
+
+        for (liIndex = 0; liIndex < 8; ++liIndex)
         {
-            const s32 liBase = 3 * liIndex;
-            maSphereIndices[liBase] = 0;
-            maSphereIndices[liBase + 1] = static_cast<u8>(liIndex + 2);
-            maSphereIndices[liBase + 2] = static_cast<u8>(liIndex == 7 ? 2 : liIndex + 3);
-        }
-        for (s32 liBand = 0; liBand < 3; ++liBand)
-        {
-            const s32 liVertexOffset = 2 + 8 * liBand;
-            for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+            const s32 liBaseIndex = liIndex * 3;
+            maSphereIndices[liBaseIndex] = 0;
+            maSphereIndices[liBaseIndex + 1] = static_cast<u8>(liIndex + 2);
+            maSphereIndices[liBaseIndex + 2] = static_cast<u8>(liIndex + 3);
+            if (liIndex == 7)
             {
-                const s32 liBase = 24 + 48 * liBand + 6 * liIndex;
-                const s32 liNext = liIndex == 7 ? 0 : liIndex + 1;
-                maSphereIndices[liBase] = static_cast<u8>(liVertexOffset + liIndex);
-                maSphereIndices[liBase + 1] = static_cast<u8>(liVertexOffset + 8 + liIndex);
-                maSphereIndices[liBase + 2] = static_cast<u8>(liVertexOffset + liNext);
-                maSphereIndices[liBase + 3] = static_cast<u8>(liVertexOffset + 8 + liIndex);
-                maSphereIndices[liBase + 4] = static_cast<u8>(liVertexOffset + 8 + liNext);
-                maSphereIndices[liBase + 5] = static_cast<u8>(liVertexOffset + liNext);
+                maSphereIndices[liBaseIndex + 2] = 2;
             }
         }
-        for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+        liIndexOffset = 24;
+        for (liVertexOffset = 2; liVertexOffset < 26; liVertexOffset += 8)
         {
-            const s32 liBase = 168 + 3 * liIndex;
-            maSphereIndices[liBase] = 1;
-            maSphereIndices[liBase + 1] = static_cast<u8>(liIndex == 7 ? 26 : liIndex + 27);
-            maSphereIndices[liBase + 2] = static_cast<u8>(liIndex + 26);
+            for (liIndex2 = 0; liIndex2 < 8; ++liIndex2)
+            {
+                const s32 liBaseIndex = liIndexOffset + liIndex2 * 6;
+                maSphereIndices[liBaseIndex] = static_cast<u8>(liVertexOffset + liIndex2);
+                maSphereIndices[liBaseIndex + 1] = static_cast<u8>(liVertexOffset + liIndex2 + 8);
+                maSphereIndices[liBaseIndex + 2] = static_cast<u8>(liVertexOffset + liIndex2 + 1);
+                maSphereIndices[liBaseIndex + 3] = static_cast<u8>(liVertexOffset + liIndex2 + 8);
+                maSphereIndices[liBaseIndex + 4] = static_cast<u8>(liVertexOffset + liIndex2 + 9);
+                maSphereIndices[liBaseIndex + 5] = static_cast<u8>(liVertexOffset + liIndex2 + 1);
+                if (liIndex2 == 7)
+                {
+                    maSphereIndices[liBaseIndex + 4] = static_cast<u8>(liVertexOffset + liIndex2 + 1);
+                    maSphereIndices[liBaseIndex + 2] = static_cast<u8>(liVertexOffset + liIndex2 + 1 - 8);
+                    maSphereIndices[liBaseIndex + 5] = static_cast<u8>(liVertexOffset + liIndex2 + 1 - 8);
+                }
+            }
+            liIndexOffset += 48;
+        }
+        for (liIndex = 0; liIndex < 8; ++liIndex)
+        {
+            const s32 liBaseIndex = liIndex * 3 + 168;
+            maSphereIndices[liBaseIndex] = 1;
+            maSphereIndices[liBaseIndex + 1] = static_cast<u8>(liIndex + 27);
+            maSphereIndices[liBaseIndex + 2] = static_cast<u8>(liIndex + 26);
+            if (liIndex == 7)
+            {
+                maSphereIndices[liBaseIndex + 1] = 26;
+            }
         }
     }
 

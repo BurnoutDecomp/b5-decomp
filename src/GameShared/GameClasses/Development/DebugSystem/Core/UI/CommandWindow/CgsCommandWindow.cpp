@@ -117,45 +117,44 @@ namespace CgsDev
 
         void CommandWindow::ProcessInput()
         {
-            DebugUI& lrUI = GetUI();
-            const char lcKey = lrUI.GetController().GetKeyPress();
+            const char lcKey = GetUI().GetController().GetKeyPress();
+            // ARTIST 0x82833908: the arms lie in the order 96, 10/13, 9, 8, default (0x82833AD8, 0x82833AEC,
+            // 0x82833B04, 0x82833C34, 0x82833C98). DWARF locals lcKey :230, lacTemp :261 (CgsCore::StrCat's inlined
+            // assert at 0x82833BCC repeats the length test), lpcEnd :294. Every strlen is re-evaluated, none is cached.
             switch (lcKey)
             {
             case 0:
-                return;
-            case 8:
-            {
-                const size_t luLength = std::strlen(macInput);
-                if (luLength)
-                    macInput[luLength - 1] = '\0';
-                return;
-            }
-            case 9:
-                if (lrUI.GetController().IsShiftPressed())
-                {
-                    char lacItem[256];
-                    GetCurrentItemString(lacItem, sizeof(lacItem));
-                    if (std::strlen(macInput) + std::strlen(lacItem) < KI_MAX_INPUT - 1)
-                        std::strcat(macInput, lacItem);
-                }
-                return;
-            case 10:
-            case 13:
-                lrUI.GetScriptInterface().Execute(macInput);
-                Clear();
                 return;
             case 96:
                 Clear();
                 ToggleShow();
                 return;
+            case 10:
+            case 13:
+                GetUI().GetScriptInterface().Execute(macInput);
+                Clear();
+                return;
+            case 9:
+                if (GetUI().GetController().IsShiftPressed())
+                {
+                    char lacTemp[256];
+                    GetCurrentItemString(lacTemp, sizeof(lacTemp));
+                    if (std::strlen(macInput) + std::strlen(lacTemp) < KI_MAX_INPUT - 1)
+                        CgsCore::StrCat(macInput, KI_MAX_INPUT, lacTemp);
+                }
+                return;
+            case 8:
+                if (std::strlen(macInput) > 0)
+                    macInput[std::strlen(macInput) - 1] = '\0';
+                return;
             default:
                 if (lcKey >= 32 && lcKey < 126)
                 {
-                    const size_t luLength = std::strlen(macInput);
-                    if (luLength < KI_MAX_INPUT - 1)
+                    if (std::strlen(macInput) < KI_MAX_INPUT - 1)
                     {
-                        macInput[luLength] = lcKey;
-                        macInput[luLength + 1] = '\0';
+                        char* lpcEnd = macInput + std::strlen(macInput);
+                        lpcEnd[0] = lcKey;
+                        lpcEnd[1] = '\0';
                     }
                 }
                 return;

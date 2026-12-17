@@ -294,8 +294,13 @@ namespace CgsDev
     {
         DebugUI::InputEvent leInputEvent = GetAxisEvent();
         for (s32 liIndex = 0; liIndex < KI_MAX_BUTTONS; ++liIndex)
+        {
             if (IsButtonPressed(liIndex))
-                return KAE_BUTTON_MAP_TABLE[liIndex];
+            {
+                leInputEvent = KAE_BUTTON_MAP_TABLE[liIndex];
+                break;
+            }
+        }
         return leInputEvent;
     }
 
