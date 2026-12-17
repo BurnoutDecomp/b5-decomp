@@ -5,7 +5,9 @@
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessageWithPlayerIDs.h"
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsSignalMessage.h"
+#include "GameShared/GameClasses/Network/Packeting/Messages/CgsReliableMessage.h"   // ReliableMessage (DWARF :319 lpReliableMsg)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                         // CgsDev::Log::gpDebugPrint
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy (ARTIST calls XMemCpy; DWARF CgsCore::MemCpy)
 
 #include <xtl.h>
 #include <cstring>   // memcpy
@@ -38,11 +40,6 @@ namespace
     const s32 KI_MAX_MESSAGES_TO_PACK_TOGETHER         = KI_E_MESSAGE_TYPE_COUNT;       // 44
     const s32 KI_MAX_SIGNAL_MESSAGES_TO_PACK_TOGETHER  = 2 * KI_E_MESSAGE_TYPE_COUNT;   // 88
     const s32 KI_SIZE_PACKED_TYPES_BUFFER              = KI_E_MESSAGE_TYPE_COUNT;
-
-    // Pack's two bit-packing scratch areas; the spans are the console frame's (1008 and
-    // 1152 bytes).
-    const s32 KI_PACKED_SIGNAL_MESSAGES_BUFFER_SIZE    = 1008;
-    const s32 KI_PACKED_MESSAGE_BODIES_BUFFER_SIZE     = 1152;
 }
 
 NetworkPlayerID CompressionAndEncryptionUtils::maNetworkPlayerID[KI_MAX_PLAYERS];
@@ -218,8 +215,8 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
                                          u8* lpacBufferToPackInto, s32 liBufferSize,
                                          s32* lpiBufferUsed)
 {
-    bool lbReliable          = false;
-    bool lbAllMessagesPacked = true;
+    bool lbReliableMessagesIncluded          = false;
+    bool lbPackedAllMessages = true;
 
     CGS_ASSERT_AT(liNumMessagesInArray < 255, "liNumMessagesInArray < 255", CGS_ARTIST_FILE, 166);
     CGS_ASSERT_AT(liNumSignalMessagesInArray < 255, "liNumSignalMessagesInArray < 255", CGS_ARTIST_FILE, 167);
@@ -232,20 +229,20 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
     {
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "---- Start ----\n";
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "liNumMessagesInArray = " << liNumMessagesInArray << "\n";
-        for (s32 liType = 0; liType < KI_E_MESSAGE_TYPE_COUNT; ++liType)
+        for (s32 liIndex = 0; liIndex < KI_E_MESSAGE_TYPE_COUNT; ++liIndex)
         {
-            s32 liNumOfType = 0;
+            s32 liCount = 0;
             for (s32 liMessageIndex = 0; liMessageIndex < liNumMessagesInArray; ++liMessageIndex)
             {
                 if (lppMessagesToPack[liMessageIndex]->IsMessageValid()
-                    && lppMessagesToPack[liMessageIndex]->GetType() == liType)
+                    && lppMessagesToPack[liMessageIndex]->GetType() == liIndex)
                 {
-                    ++liNumOfType;
+                    ++liCount;
                 }
             }
-            if (liNumOfType > 0)
+            if (liCount > 0)
             {
-                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Message Type " << liType << " has " << liNumOfType
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Message Type " << liIndex << " has " << liCount
                                            << " entries to send\n";
             }
         }
@@ -268,13 +265,13 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
     lHeader.mRecvingPlayerID = K_INVALID_PLAYER_ID;
     lHeader.mSendingPlayerID = K_INVALID_PLAYER_ID;
 
-    CGS_ALIGN(8) u8 lacPackedTypes[KI_SIZE_PACKED_TYPES_BUFFER];
-    CGS_ALIGN(8) u8 lacPackedSignalMessages[KI_PACKED_SIGNAL_MESSAGES_BUFFER_SIZE];
-    CGS_ALIGN(8) u8 lacPackedMessageBodies[KI_PACKED_MESSAGE_BODIES_BUFFER_SIZE];
+    u8 lacPackedSignalMessages[KI_MAX_PACKET_DATA_SIZE];   // DWARF :231 uint8_t[1000]
+    u8 lacPackedMessageBodies[KI_MAX_PACKET_DATA_SIZE];    // DWARF :254 uint8_t[1000]
+    u8 lau8PackedTypes[KI_SIZE_PACKED_TYPES_BUFFER];        // DWARF :257 PackedMessageType[KI_SIZE_PACKED_TYPES_BUFFER]
 
     // ---- signal messages: one bit stream, no size limit beyond the whole packet ----
     s32 liPackedSignalMessageBufferOffestInBits = 0;
-    const s32 liPackedSignalMessageBufferSizeInBits = liBufferSize * 8;
+    s32 liPackedSignalMessageBufferSizeInBits = liBufferSize * 8;
     for (s32 liMessageIndex = 0; liMessageIndex < liNumSignalMessagesInArray; ++liMessageIndex)
     {
         if (lppSignalMessagesToPack[liMessageIndex]->IsMessageValid())
@@ -290,14 +287,14 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
             ++lHeader.mu8NumSignalMsgs;
         }
     }
-    const s32 liPackedSignalMessagesSizeInBits = 8 * ((liPackedSignalMessageBufferOffestInBits + 7) / 8);
+    liPackedSignalMessageBufferSizeInBits = 8 * ((liPackedSignalMessageBufferOffestInBits + 7) / 8);
 
     // ---- message bodies: whatever room the header, the type bytes and the signals leave ----
     s32 liPackedMessageBodiesBufferOffestInBits = 0;
-    s32 liNumPackedTypes = 0;
+    s32 liPackedTypesOffset = 0;
     const s32 liPackedMessageBodiesBufferSizeInBits =
         8 * (liBufferSize - liNumMessagesInArray - static_cast<s32>(sizeof(ReliablePackedPacketHeader)))
-        - liPackedSignalMessagesSizeInBits;
+        - liPackedSignalMessageBufferSizeInBits;
     for (s32 liMessageIndex = 0; liMessageIndex < liNumMessagesInArray; ++liMessageIndex)
     {
         if (!lppMessagesToPack[liMessageIndex]->IsMessageValid())
@@ -306,94 +303,102 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
         }
 
         s32 liPackedSizeInBits;
-        if (!lppMessagesToPack[liMessageIndex]->Pack(lacPackedMessageBodies,
-                                                      liPackedMessageBodiesBufferOffestInBits,
-                                                      liPackedMessageBodiesBufferSizeInBits,
-                                                      &liPackedSizeInBits))
+        const bool lbMessagePackedSuccessfully =
+            lppMessagesToPack[liMessageIndex]->Pack(lacPackedMessageBodies,
+                                                    liPackedMessageBodiesBufferOffestInBits,
+                                                    liPackedMessageBodiesBufferSizeInBits,
+                                                    &liPackedSizeInBits);
+        if (lbMessagePackedSuccessfully)
         {
-            lbAllMessagesPacked = false;
-            continue;
-        }
+            liPackedMessageBodiesBufferOffestInBits += liPackedSizeInBits;
+            CGS_ASSERT_AT(liPackedMessageBodiesBufferSizeInBits - liPackedMessageBodiesBufferOffestInBits >= 0,
+                       "liPackedMessageBodiesBufferSizeInBits - liPackedMessageBodiesBufferOffestInBits >= 0", CGS_ARTIST_FILE, 285);
 
-        liPackedMessageBodiesBufferOffestInBits += liPackedSizeInBits;
-        CGS_ASSERT_AT(liPackedMessageBodiesBufferSizeInBits - liPackedMessageBodiesBufferOffestInBits >= 0,
-                   "liPackedMessageBodiesBufferSizeInBits - liPackedMessageBodiesBufferOffestInBits >= 0", CGS_ARTIST_FILE, 285);
+            lppMessagesToPack[liMessageIndex]->SetMessageInvalid();
+            RecordBitsTransmitted(E_SEND_BANDWIDTH, liPlayerID,
+                                  static_cast<EMessageType>(lppMessagesToPack[liMessageIndex]->GetType()), liPackedSizeInBits);
 
-        lppMessagesToPack[liMessageIndex]->SetMessageInvalid();
-        RecordBitsTransmitted(E_SEND_BANDWIDTH, liPlayerID,
-                              static_cast<EMessageType>(lppMessagesToPack[liMessageIndex]->GetType()), liPackedSizeInBits);
+            if (lHeader.mu8GameID == KU8_INVALID_GAME_ID)
+            {
+                lHeader.mu8GameID = lppMessagesToPack[liMessageIndex]->GetGameID();
+            }
+            else
+            {
+                CGS_ASSERT_AT(lHeader.mu8GameID == lppMessagesToPack[liMessageIndex]->GetGameID(),
+                           "lHeader.mu8GameID == lppMessagesToPack[liMessageIndex]->GetGameID()", CGS_ARTIST_FILE, 314);
+            }
 
-        if (lHeader.mu8GameID == KU8_INVALID_GAME_ID)
-        {
-            lHeader.mu8GameID = lppMessagesToPack[liMessageIndex]->GetGameID();
+            if (lppMessagesToPack[liMessageIndex]->IsReliable())
+            {
+                ReliableMessage* lpReliableMsg = static_cast<ReliableMessage*>(lppMessagesToPack[liMessageIndex]);
+                lbReliableMessagesIncluded = true;
+
+                CGS_ASSERT_AT(lHeader.mSendingPlayerID == K_INVALID_PLAYER_ID
+                               || lHeader.mSendingPlayerID == lpReliableMsg->GetSendingPlayerID(),
+                           "lHeader.mSendingPlayerID == K_INVALID_PLAYER_ID || lHeader.mSendingPlayerID == lpReliableMsg->GetSendingPlayerID()", CGS_ARTIST_FILE, 325);
+                CGS_ASSERT_AT(lHeader.mRecvingPlayerID == K_INVALID_PLAYER_ID
+                               || lHeader.mRecvingPlayerID == lpReliableMsg->GetRecvingPlayerID(),
+                           "lHeader.mRecvingPlayerID == K_INVALID_PLAYER_ID || lHeader.mRecvingPlayerID == lpReliableMsg->GetRecvingPlayerID()", CGS_ARTIST_FILE, 327);
+
+                lHeader.mSendingPlayerID = lpReliableMsg->GetSendingPlayerID();
+                lHeader.mRecvingPlayerID = lpReliableMsg->GetRecvingPlayerID();
+                lHeader.mx8Flags |= KX8_FLAGS_RELIABLE;
+            }
+            else
+            {
+                CGS_ASSERT_AT(lHeader.mu16Frame == KU16_INVALID_FRAME
+                               || lHeader.mu16Frame == lppMessagesToPack[liMessageIndex]->mu16Frame,
+                           "lHeader.mu16Frame == KU16_INVALID_FRAME || lHeader.mu16Frame == lppMessagesToPack[liMessageIndex]->GetU16Frame()",
+                           CGS_ARTIST_FILE, 337 /* ARTIST 0x8288D5A8, li r5 0x151 */);
+                lHeader.mu16Frame = lppMessagesToPack[liMessageIndex]->mu16Frame;
+            }
+
+            ++liPackedTypesOffset;
+            ++lHeader.mu8NumTypes;
+            lau8PackedTypes[liPackedTypesOffset - 1] =
+                static_cast<u8>(lppMessagesToPack[liMessageIndex]->GetType());
         }
         else
         {
-            CGS_ASSERT_AT(lHeader.mu8GameID == lppMessagesToPack[liMessageIndex]->GetGameID(),
-                       "lHeader.mu8GameID == lppMessagesToPack[liMessageIndex]->GetGameID()", CGS_ARTIST_FILE, 314);
+            lbPackedAllMessages = false;
         }
-
-        if (lppMessagesToPack[liMessageIndex]->IsReliable())
-        {
-            MessageWithPlayerIDs* lpReliableMsg =
-                static_cast<MessageWithPlayerIDs*>(lppMessagesToPack[liMessageIndex]);
-            lbReliable = true;
-
-            CGS_ASSERT_AT(lHeader.mSendingPlayerID == K_INVALID_PLAYER_ID
-                           || lHeader.mSendingPlayerID == lpReliableMsg->GetSendingPlayerID(),
-                       "lHeader.mSendingPlayerID == K_INVALID_PLAYER_ID || lHeader.mSendingPlayerID == lpReliableMsg->GetSendingPlayerID()", CGS_ARTIST_FILE, 325);
-            CGS_ASSERT_AT(lHeader.mRecvingPlayerID == K_INVALID_PLAYER_ID
-                           || lHeader.mRecvingPlayerID == lpReliableMsg->GetRecvingPlayerID(),
-                       "lHeader.mRecvingPlayerID == K_INVALID_PLAYER_ID || lHeader.mRecvingPlayerID == lpReliableMsg->GetRecvingPlayerID()", CGS_ARTIST_FILE, 327);
-
-            lHeader.mSendingPlayerID = lpReliableMsg->GetSendingPlayerID();
-            lHeader.mRecvingPlayerID = lpReliableMsg->GetRecvingPlayerID();
-            lHeader.mx8Flags |= KX8_FLAGS_RELIABLE;
-        }
-        else
-        {
-            CGS_ASSERT_AT(lHeader.mu16Frame == KU16_INVALID_FRAME
-                           || lHeader.mu16Frame == lppMessagesToPack[liMessageIndex]->mu16Frame,
-                       "lHeader.mu16Frame == KU16_INVALID_FRAME || lHeader.mu16Frame == lppMessagesToPack[liMessageIndex]->GetU16Frame()",
-                       CGS_ARTIST_FILE, 337 /* ARTIST 0x8288D5A8, li r5 0x151 */);
-            lHeader.mu16Frame = lppMessagesToPack[liMessageIndex]->mu16Frame;
-        }
-
-        ++liNumPackedTypes;
-        ++lHeader.mu8NumTypes;
-        lacPackedTypes[liNumPackedTypes - 1] =
-            static_cast<u8>(lppMessagesToPack[liMessageIndex]->GetType());
     }
 
     // ---- lay the packet out ----
-    const s32 liHeaderSize = lbReliable ? static_cast<s32>(sizeof(ReliablePackedPacketHeader))
-                                        : static_cast<s32>(sizeof(PackedPacketHeader));
-    memcpy(lpacBufferToPackInto + *lpiBufferUsed, &lHeader, liHeaderSize);
-    *lpiBufferUsed += liHeaderSize;
-    RecordBitsTransmitted(E_SEND_BANDWIDTH, liPlayerID, KE_HEADER, liHeaderSize * 8);
+    s32 liBytesUsed;   // DWARF :352, reused for the header, signal and body byte counts
+    if (lbReliableMessagesIncluded)
+    {
+        liBytesUsed = static_cast<s32>(sizeof(ReliablePackedPacketHeader));
+        CgsCore::MemCpy(lpacBufferToPackInto + *lpiBufferUsed, &lHeader, sizeof(ReliablePackedPacketHeader));
+    }
+    else
+    {
+        liBytesUsed = static_cast<s32>(sizeof(PackedPacketHeader));
+        CgsCore::MemCpy(lpacBufferToPackInto + *lpiBufferUsed, &lHeader, sizeof(PackedPacketHeader));
+    }
+    *lpiBufferUsed += liBytesUsed;
+    RecordBitsTransmitted(E_SEND_BANDWIDTH, liPlayerID, KE_HEADER, liBytesUsed * 8);
 
-    memcpy(lpacBufferToPackInto + *lpiBufferUsed, lacPackedTypes, liNumPackedTypes);
-    *lpiBufferUsed += liNumPackedTypes;
-    RecordBitsTransmitted(E_SEND_BANDWIDTH, liPlayerID, KE_HEADER, liNumPackedTypes * 8);
+    CgsCore::MemCpy(lpacBufferToPackInto + *lpiBufferUsed, lau8PackedTypes, liPackedTypesOffset);
+    *lpiBufferUsed += liPackedTypesOffset;
+    RecordBitsTransmitted(E_SEND_BANDWIDTH, liPlayerID, KE_HEADER, liPackedTypesOffset * 8);
 
-    const s32 liPackedSignalMessagesSizeInBytes = (liPackedSignalMessagesSizeInBits + 7) / 8;
-    memcpy(lpacBufferToPackInto + *lpiBufferUsed, lacPackedSignalMessages,
-           liPackedSignalMessagesSizeInBytes);
-    *lpiBufferUsed += liPackedSignalMessagesSizeInBytes;
+    liBytesUsed = (liPackedSignalMessageBufferSizeInBits + 7) / 8;
+    CgsCore::MemCpy(lpacBufferToPackInto + *lpiBufferUsed, lacPackedSignalMessages, liBytesUsed);
+    *lpiBufferUsed += liBytesUsed;
     RecordBitsTransmitted(E_SEND_BANDWIDTH, liPlayerID, KE_ACK_OR_NACK,
-                          liPackedSignalMessagesSizeInBits);
+                          liPackedSignalMessageBufferSizeInBits);
 
-    const s32 liPackedMessageBodiesSizeInBytes = (liPackedMessageBodiesBufferOffestInBits + 7) / 8;
-    memcpy(lpacBufferToPackInto + *lpiBufferUsed, lacPackedMessageBodies,
-           liPackedMessageBodiesSizeInBytes);
-    *lpiBufferUsed += liPackedMessageBodiesSizeInBytes;
+    liBytesUsed = (liPackedMessageBodiesBufferOffestInBits + 7) / 8;
+    CgsCore::MemCpy(lpacBufferToPackInto + *lpiBufferUsed, lacPackedMessageBodies, liBytesUsed);
+    *lpiBufferUsed += liBytesUsed;
 
     CGS_ASSERT_AT(*lpiBufferUsed <= KI_MAX_PACKET_DATA_SIZE, "*lpiBufferUsed <= KI_MAX_PACKET_DATA_SIZE", CGS_ARTIST_FILE, 395);
     CGS_ASSERT_STREAM_AT(*lpiBufferUsed <= liBufferSize,
                          "liBufferSize=" << liBufferSize << "*lpiBufferUsed=" << *lpiBufferUsed,
                          CGS_ARTIST_FILE, 396);
 
-    return lbAllMessagesPacked;
+    return lbPackedAllMessages;
 }
 
 // ---- UnPack --------------------------------------------------------------------------

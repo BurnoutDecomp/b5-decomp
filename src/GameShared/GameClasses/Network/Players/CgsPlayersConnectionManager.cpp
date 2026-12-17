@@ -992,9 +992,9 @@ bool PlayersConnectionManager::Prepare(PlayerManager* lpPlayerManager, ServerInt
     mpServerInterface                = lpServerInterface;
     muLocalPlayerIPAddress           = 0;
 
-    for (s32 liIndex = 0; liIndex < KI_MAX_CONNECTION_ENTRIES; ++liIndex)
+    for (s32 i = 0; i < KI_MAX_CONNECTION_ENTRIES; ++i)
     {
-        maConnectionDataEntry[liIndex].mPlayerConnectionData.mPlayerID = K_INVALID_PLAYER_ID;
+        maConnectionDataEntry[i].mPlayerConnectionData.mPlayerID = K_INVALID_PLAYER_ID;
     }
 
     mpServerInterface->AddConnectionStatusChangeCallback(&ConnApiStatusChangeCallback, this);

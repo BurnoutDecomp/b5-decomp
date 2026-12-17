@@ -143,12 +143,12 @@ bool NetworkAdapterBase::SendTo(void* lpData, s32 liLength, ConnectionData lConn
     CgsCore::MemCpy(lPacket.body.data, lpData, static_cast<size_t>(liLength));
 
     CgsDev::PerfMonCpu::StartMonitor(miSendPerfMon);
-    const s32 liSent = NetGameLinkSend(lConnectionData.mpNetGameLink, &lPacket, 1);
+    s32 liRC = NetGameLinkSend(lConnectionData.mpNetGameLink, &lPacket, 1);
     CgsDev::PerfMonCpu::StopMonitor(miSendPerfMon);
 
-    if (liSent <= 0)
+    if (liRC <= 0)
     {
-        char lacIPAddress[32];
+        char lacIPAddress[17];
         IPAddressIntToString(lacIPAddress, lConnectionData.miIPAddress);
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "NetGameLinkSend failed to " << lacIPAddress << "\n";
         return false;

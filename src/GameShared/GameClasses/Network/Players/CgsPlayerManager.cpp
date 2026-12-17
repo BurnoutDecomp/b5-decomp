@@ -113,29 +113,31 @@ void PlayerManager::Construct(PlayerManagerConstructParams* lpConstructParams)
 // reset the registry to its released state.
 void PlayerManager::Destruct()
 {
+    s32 i;
+
     ResetEventCallbacks();
 
-    for (s32 liIndex = 0; liIndex < miNumActivePlayers; ++liIndex)
+    for (i = 0; i < miNumActivePlayers; ++i)
     {
-        if (maActivePlayers[liIndex].GetNetworkPlayer())
+        if (maActivePlayers[i].GetNetworkPlayer())
         {
-            maActivePlayers[liIndex].GetNetworkPlayer()->Destruct();
+            maActivePlayers[i].GetNetworkPlayer()->Destruct();
         }
     }
-    for (s32 liIndex = 0; liIndex < miNumInactivePlayers; ++liIndex)
+    for (i = 0; i < miNumInactivePlayers; ++i)
     {
-        if (maInactivePlayers[liIndex].GetNetworkPlayer())
+        if (maInactivePlayers[i].GetNetworkPlayer())
         {
-            maInactivePlayers[liIndex].GetNetworkPlayer()->Destruct();
+            maInactivePlayers[i].GetNetworkPlayer()->Destruct();
         }
     }
 
-    for (s32 liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
+    for (i = 0; i < KI_MAX_PLAYERS; ++i)
     {
-        maInactivePlayers[liIndex].Set(0, 0);
-        maInactivePlayers[liIndex].SetPlayerID(K_INVALID_PLAYER_ID);
-        maActivePlayers[liIndex].Set(0, 0);
-        maActivePlayers[liIndex].SetPlayerID(K_INVALID_PLAYER_ID);
+        maInactivePlayers[i].Set(0, 0);
+        maInactivePlayers[i].SetPlayerID(K_INVALID_PLAYER_ID);
+        maActivePlayers[i].Set(0, 0);
+        maActivePlayers[i].SetPlayerID(K_INVALID_PLAYER_ID);
     }
 
     miNumActivePlayers      = 0;
@@ -1184,6 +1186,9 @@ namespace
 // log (the packet's header and every known player's connection data) and asserted.
 void PlayerManager::ReceiveMessages()
 {
+    void* lpMsgData;       // DWARF CgsPlayerManager.cpp:767
+    s32   liBytesRecvd;    // DWARF CgsPlayerManager.cpp:768
+
     if (mpNetworkAdapter == 0)
     {
         return;
@@ -1213,8 +1218,7 @@ void PlayerManager::ReceiveMessages()
 
         for (;;)
         {
-            void* lpMsgData;
-            const s32 liBytesRecvd = mpNetworkAdapter->ReceiveFrom(&lpMsgData, lConnectionData);
+            liBytesRecvd = mpNetworkAdapter->ReceiveFrom(&lpMsgData, lConnectionData);
             if (liBytesRecvd <= 0)
             {
                 break;
@@ -1243,71 +1247,70 @@ void PlayerManager::ReceiveMessages()
                             : lpu8MsgData + sizeof(CompressionAndEncryptionUtils::PackedPacketHeader);
                     static const char* const KPAC_CONNECTION_TYPE_STRING[2] = { "Peer-peer", "GameServer" };
 
-                    CgsDev::StrStreamBase& lLog = CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput;
-                    lLog << "Player ID in message doesn't match ID of player received from!\n";
-                    lLog << "==============================================================\n\n";
-                    lLog << "Message contains:\n";
-                    lLog << "Sending player ID of " << lSendingPlayerIDFromMessageHeader
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Player ID in message doesn't match ID of player received from!\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "==============================================================\n\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Message contains:\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Sending player ID of " << lSendingPlayerIDFromMessageHeader
                          << " we expected " << lpNetPlayer->GetPlayerID() << "\n";
-                    lLog << "Number of signal messages: " << static_cast<s32>(lpHeader->mu8NumSignalMsgs) << "\n";
-                    lLog << "Number of normal messages: " << static_cast<s32>(lpHeader->mu8NumTypes) << "\n";
-                    lLog << "Message types:\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Number of signal messages: " << static_cast<s32>(lpHeader->mu8NumSignalMsgs) << "\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Number of normal messages: " << static_cast<s32>(lpHeader->mu8NumTypes) << "\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Message types:\n";
                     for (u8 lu8MessageIndex = 0; lu8MessageIndex < lpHeader->mu8NumTypes; ++lu8MessageIndex)
                     {
-                        lLog << static_cast<s32>(lpPackedTypes[lu8MessageIndex]) << "\n";
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << static_cast<s32>(lpPackedTypes[lu8MessageIndex]) << "\n";
                     }
-                    lLog << "\n";
-                    lLog << "==============================================================\n\n";
-                    lLog << "Active players: " << miNumActivePlayers << "\n\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "==============================================================\n\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Active players: " << miNumActivePlayers << "\n\n";
 
                     while (GetNextPlayerID(&lOutputPlayerId, E_CONSIDER_ALL_PLAYERS))
                     {
                         NetworkPlayer*  lpOutputNetPlayer = GetPlayerByID(lOutputPlayerId);
                         PlayerMenuData* lpOutputMenuData  = GetMenuDataByID(lOutputPlayerId);
 
-                        lLog << "Player: " << liPlayerIndex << "\n";
-                        lLog << "Name: " << lpOutputMenuData->macName << "\n";
-                        lLog << "Player ID: " << lOutputPlayerId << "\n";
-                        lLog << "Local Player: " << (lpOutputNetPlayer != 0 ? "no" : "yes") << "\n";
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Player: " << liPlayerIndex << "\n";
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Name: " << lpOutputMenuData->macName << "\n";
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Player ID: " << lOutputPlayerId << "\n";
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Local Player: " << (lpOutputNetPlayer != 0 ? "no" : "yes") << "\n";
 
                         if (lpOutputNetPlayer != 0)
                         {
                             ConnectionData lOutputConnectionData = lpOutputNetPlayer->GetConnectionData();
                             if (!lOutputConnectionData.IsValid())
                             {
-                                lLog << "Connection data not valid\n";
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Connection data not valid\n";
                             }
                             else
                             {
                                 char lacIPAddress[17];
                                 IPAddressIntToString(lacIPAddress, lOutputConnectionData.miIPAddress);
-                                lLog << "External IP Address: " << lacIPAddress << "\n";
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "External IP Address: " << lacIPAddress << "\n";
                                 IPAddressIntToString(lacIPAddress, lOutputConnectionData.miLocalIPAddress);
-                                lLog << "Internal IP Address: " << lacIPAddress << "\n";
-                                lLog << "Game Port: " << lOutputConnectionData.muGamePort << "\n";
-                                lLog << "Voip Port: " << lOutputConnectionData.muVoipPort << "\n";
-                                lLog << "Game Local Port: " << lOutputConnectionData.muLocalGamePort << "\n";
-                                lLog << "Game Mangle Port: " << lOutputConnectionData.muMnglGamePort << "\n";
-                                lLog << "Voip Local Port: " << lOutputConnectionData.muLocalVoipPort << "\n";
-                                lLog << "Voip Mangle Port: " << lOutputConnectionData.muMnglVoipPort << "\n";
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Internal IP Address: " << lacIPAddress << "\n";
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Game Port: " << lOutputConnectionData.muGamePort << "\n";
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Voip Port: " << lOutputConnectionData.muVoipPort << "\n";
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Game Local Port: " << lOutputConnectionData.muLocalGamePort << "\n";
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Game Mangle Port: " << lOutputConnectionData.muMnglGamePort << "\n";
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Voip Local Port: " << lOutputConnectionData.muLocalVoipPort << "\n";
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Voip Mangle Port: " << lOutputConnectionData.muMnglVoipPort << "\n";
                                 // +0x30 holds the peer's DirtyAddrT text.
-                                lLog << "DirtyAddrT: "
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "DirtyAddrT: "
                                      << reinterpret_cast<const char*>(lOutputConnectionData.maReserved30) << "\n";
-                                lLog << "Game connection type: "
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Game connection type: "
                                      << KPAC_CONNECTION_TYPE_STRING[lOutputConnectionData.meGameConnectionType] << "\n";
-                                lLog << "Voip connection type: "
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Voip connection type: "
                                      << KPAC_CONNECTION_TYPE_STRING[lOutputConnectionData.meVoipConnectionType] << "\n";
-                                lLog << "NetGameLinkRef address " << CgsDev::E_PRINTMODE_HEX
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "NetGameLinkRef address " << CgsDev::E_PRINTMODE_HEX
                                      << static_cast<u32>(reinterpret_cast<uintptr_t>(lOutputConnectionData.mpNetGameLink))
                                      << CgsDev::E_PRINTMODE_HEXONCE << "\n";
                             }
                         }
 
-                        lLog << "\n----------------------------------------------------------\n\n";
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\n----------------------------------------------------------\n\n";
                         ++liPlayerIndex;
                     }
 
-                    lLog << "==============================================================\n\n";
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "==============================================================\n\n";
                 }
 
                 CGS_ASSERT_AT(lSendingPlayerIDFromMessageHeader == lpNetPlayer->GetPlayerID(),
