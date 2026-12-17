@@ -492,7 +492,7 @@ void RaceCar::FillInOutputInterface(
     lpGlobalCarInterface->SetRaceCarData(
         GetPosition(),
         GetDirection(),
-        mWorldRegion,
+        GetWorldRegion(),
         GetRivalId(),
         GetModelId(),
         lfSpeed,
@@ -574,18 +574,8 @@ const f32 RaceCar::KF_OUT_OF_RANGE_DISTANCE_FREE_ROAM   = 750.0f;
 // ----------------------------------------------------------------------------
 bool RaceCar::AreCarsHeadOn(const RaceCar* lpRaceCar0, const RaceCar* lpRaceCar1) const
 {
-    const Vector3 lPosition0  = lpRaceCar0->GetPosition();
-    const Vector3 lPosition1  = lpRaceCar1->GetPosition();
-    const Vector3 lDirection0 = lpRaceCar0->GetDirection();
-
-    if (rw::math::vpu::Dot(lPosition1 - lPosition0, lDirection0) <= 0.0f)
-    {
-        return false;   // car 1 is not ahead of car 0
-    }
-
-    const Vector3 lDirection1 = lpRaceCar1->GetDirection();
-
-    return rw::math::vpu::Dot(lDirection1, lDirection0) < 0.0f;
+    return rw::math::vpu::Dot(lpRaceCar1->GetPosition() - lpRaceCar0->GetPosition(), lpRaceCar0->GetDirection()) > 0.0f   // car 1 is ahead of car 0
+        && rw::math::vpu::Dot(lpRaceCar1->GetDirection(), lpRaceCar0->GetDirection()) < 0.0f;
 }
 
 // ----------------------------------------------------------------------------

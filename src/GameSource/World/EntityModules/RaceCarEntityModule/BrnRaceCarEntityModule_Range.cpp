@@ -156,9 +156,8 @@ static const f32 KF_RESET_DISTANCE_BEHIND_CLOSE = -20.0f;
 // == the /5 magic multiply, @0x822FFB44..0x822FFB5C).
 static const u32 KU_WRAP_MARKED_MAN_DRAW_MODULUS = 5u;
 
-// ---- ReadOutOfRangeRaceCarDataFromAI (0x822E9188) -------------------------------------
-// flt_82014460 @0x822E9430 -- 0x34000000 == FLT_EPSILON. The degenerate-cross test.
-static const f32 KF_CROSS_PRODUCT_EPSILON = 1.1920929e-07f;
+
+
 
 // ============================================================================================
 // THE MODULE TU'S FILE-SCOPE PSEUDO-RANDOM GENERATOR.
@@ -681,7 +680,7 @@ void RaceCarEntityModule::UpdateInAndOutOfRangeCars(
 //   0x822E9300  lUp = unk_82181510 == {0,1,0,0}   (the world Y axis; == GetVector3_YAxis())
 //   0x822E9314  lAt = ai.GetInactiveRaceCarAt(i)
 //   0x822E9424  lRight = Cross(lUp, lAt)          (the vpermwi 0x63 == yzx permute pair)
-//   0x822E94B4  |lRight| > flt_82014460 == FLT_EPSILON ?
+//   0x822E94B4  IsZero(Magnitude(lRight)) ? -- the SDK default tolerance EPSILON (flt_82014460 == 0x34000000)
 //   0x822E94CC  no  -> lUp = rw::math::vpu::detail::gIVector == {1,0,0,0}; recompute lRight
 //   0x822E952C  lRight = Normalize(lRight)
 //   0x822E957C  lUp    = Normalize(Cross(lAt, lRight))
@@ -696,30 +695,18 @@ void RaceCarEntityModule::UpdateInAndOutOfRangeCars(
 void RaceCarEntityModule::ReadOutOfRangeRaceCarDataFromAI(
         const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput)
 {
-    CGS_ASSERT(lpInput != 0, "lpInputBuffer");
-    if (lpInput == 0)
-    {
-        return;
-    }
-
     const BrnAI::AIModuleIO::AIRaceCarInterface* lpAIRaceCarInterface =
         lpInput->GetAIRaceCarInterface();
-    if (lpAIRaceCarInterface == 0)
-    {
-        return;   // [GUARD] -- the console's accessor cannot return null (embedded sub-object)
-    }
+    s32 liRaceCar;
+    RaceCar* lpRaceCar;
+    Matrix44Affine lTransform;
 
-    for (s32 liGlobalSlot = 0; liGlobalSlot < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liGlobalSlot)
+    for (liRaceCar = 0; liRaceCar < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liRaceCar)
     {
-        RaceCar* lpRaceCar = GetGlobalRaceCar(static_cast<EGlobalRaceCarIndex>(liGlobalSlot));
-
-        const s8 li8Slot = static_cast<s8>(liGlobalSlot);   // `extsb r30, r11` @0x822E9234
+        lpRaceCar = &maRaceCars[liRaceCar];
 
         lpRaceCar->SetCanPassThroughTraffic(
-            lpAIRaceCarInterface->CanPassThroughTraffic(li8Slot));
-
-        CGS_ASSERT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                   "muType < E_RACE_CAR_TYPE_COUNT");        // BrnRaceCar.h:547
+            lpAIRaceCarInterface->CanPassThroughTraffic(liRaceCar));
 
         // 0x822E9268: the slot is handled here only while the AI owns it -- i.e. it is out of
         // the world, or it has no active car, or its active car has not finished loading.
@@ -728,55 +715,44 @@ void RaceCarEntityModule::ReadOutOfRangeRaceCarDataFromAI(
         //   `cmplwi cr6, r11, 3; beq` before the `bl GetActiveRaceCar`). GetActiveRaceCar
         //   CGS_ASSERTs IsInWorld(), so calling it before the test fired 230,859 asserts in one
         //   130 s freeburn run (every inactive slot, every frame). Measured, not theorised.
-        const bool lbInWorld = lpRaceCar->IsInWorld();
-        const ActiveRaceCar* lpActiveRaceCar = lbInWorld ? lpRaceCar->GetActiveRaceCar() : 0;
-        const bool lbSimulatedByAI =
-            !lbInWorld ||
-            lpActiveRaceCar == 0 ||
-            !lpActiveRaceCar->IsWaitingForLoad();
-
-        if (!lbSimulatedByAI)
+        //   The accessor is called twice (0x822E927C null test, 0x822E928C state read).
+        if (lpRaceCar->IsInWorld() &&
+            lpRaceCar->GetActiveRaceCar() != 0 &&
+            lpRaceCar->GetActiveRaceCar()->IsWaitingForLoad())
         {
             continue;
         }
-        if (!lpAIRaceCarInterface->WasInactiveRaceCarUpdated(li8Slot))
+        if (!lpAIRaceCarInterface->WasInactiveRaceCarUpdated(liRaceCar))
         {
             continue;
         }
 
-        CGS_ASSERT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                   "muType < E_RACE_CAR_TYPE_COUNT");        // BrnRaceCar.h:547
         CGS_ASSERT_AT(lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5926);   // X360 :5926
 
-        Vector3 lUp = rw::math::vpu::GetVector3_YAxis();      // unk_82181510 == {0,1,0,0}
-        const Vector3 lAt = lpAIRaceCarInterface->GetInactiveRaceCarAt(li8Slot);
+        lTransform.Up() = rw::math::vpu::GetVector3_YAxis();      // unk_82181510 == {0,1,0,0}
+        lTransform.At() = lpAIRaceCarInterface->GetInactiveRaceCarAt(liRaceCar);
 
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lAt), "RwMath::IsValid(lTransform.At())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5931);   // :5931
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lUp), "RwMath::IsValid(lTransform.Up())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5932);   // :5932
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform.At()), "RwMath::IsValid(lTransform.At())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5931);   // :5931
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform.Up()), "RwMath::IsValid(lTransform.Up())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5932);   // :5932
 
-        Vector3 lRight = rw::math::vpu::Cross(lUp, lAt);
-        if (!(rw::math::vpu::Magnitude(lRight) > KF_CROSS_PRODUCT_EPSILON))
+        lTransform.Right() = rw::math::vpu::Cross(lTransform.Up(), lTransform.At());
+        if (rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lTransform.Right())))
         {
             // 0x822E94CC -- lAt is (near enough) the world Y axis, so pick a different up.
-            lUp    = rw::math::vpu::GetVector3_XAxis();       // detail::gIVector == {1,0,0,0}
-            lRight = rw::math::vpu::Cross(lUp, lAt);
+            lTransform.Up()    = rw::math::vpu::GetVector3_XAxis();       // detail::gIVector == {1,0,0,0}
+            lTransform.Right() = rw::math::vpu::Cross(lTransform.Up(), lTransform.At());
         }
 
-        lRight = rw::math::vpu::Normalize(lRight);
-        lUp    = rw::math::vpu::Normalize(rw::math::vpu::Cross(lAt, lRight));
+        lTransform.Right() = rw::math::vpu::Normalize(lTransform.Right());
+        Vector3 lCross = rw::math::vpu::Cross(lTransform.At(), lTransform.Right());
+        lTransform.Up()    = rw::math::vpu::Normalize(lCross);
 
-        const Vector3 lPosition = lpAIRaceCarInterface->GetInactiveRaceCarPosition(li8Slot);
+        lTransform.Pos() = lpAIRaceCarInterface->GetInactiveRaceCarPosition(liRaceCar);
 
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lRight),
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform.Right()),
                    "RwMath::IsValid(lTransform.Right())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5945);                              // :5945
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosition),
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform.Pos()),
                    "RwMath::IsValid(lTransform.Pos())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5946);                                // :5946
-
-        Matrix44Affine lTransform;
-        lTransform.Right() = lRight;
-        lTransform.Up()    = lUp;
-        lTransform.At()    = lAt;
-        lTransform.Pos()   = lPosition;
 
         lpRaceCar->UpdatePositioningData(lTransform, &mWorldMap2D);   // `this + 0x18300`
     }

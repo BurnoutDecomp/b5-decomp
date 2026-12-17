@@ -1282,17 +1282,17 @@ WorldEntityModule::AddCollisionZoneToSceneManager(
 {
     CGS_ASSERT_AT( meZoneColPrepareStage == E_ZONECOL_PREPARESTAGE_ACQUIRING_MESHES, "meZoneColPrepareStage == E_ZONECOL_PREPARESTAGE_ACQUIRING_MESHES" , CGS_ARTIST_FILE, 2342);
     CGS_ASSERT_AT( meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES, "meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES" , CGS_ARTIST_FILE, 2343);
-    CGS_ASSERT_AT( liNumHandles == 1,
+    CGS_ASSERT_STREAM_AT( liNumHandles == 1,
         "Currently only support 1 handle per zone - DONT change this without fixing invalidation / validation code\n" , CGS_ARTIST_FILE, 2344);
     CGS_ASSERT_AT( lpRequestInterface && lpSceneInterface, "lpRequestInterface && lpSceneInterface" , CGS_ARTIST_FILE, 2346);
 
-    for ( s32 liHandle = 0; liHandle < liNumHandles; liHandle++ )
+    for ( s32 liI = 0; liI < liNumHandles; liI++ )
     {
         CgsSceneManager::TriangleCollisionManagerIO::InEventAddPolySoupList lEvent;
-        lEvent.mPolySoupListHandle = lpaMeshHandles[ liHandle ];
-        lEvent.miZoneNumber = miNumCollisonZonesLoaded;
         lEvent.mbRebuildSpacialPartitioning =
             ( miNumCollisonZonesLoaded + miCollisionZoneBatchSize >= miNumZonesInWorld );
+        lEvent.miZoneNumber = miNumCollisonZonesLoaded;
+        lEvent.mPolySoupListHandle = lpaMeshHandles[ liI ];
 
         lpSceneInterface->mAddPolySoupListQueue.AddEvent( lEvent );
     }

@@ -74,15 +74,15 @@ void RaceCarAudioStreamer::Construct( RaceCarStreamer* lpStreamer )
     static const s32 KI_POOL_SOUND = 6;
     RaceCarBaseComponentStreamer::Construct( KI_POOL_SOUND, false, BrnResource::E_ASSETSET_SOUND );
 
-    for( s32 liActiveRaceCar = 0; liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS; ++liActiveRaceCar )
+    for( s32 liCount = 0; liCount < KI_MAX_ACTIVE_RACE_CARS; ++liCount )
     {
-        RaceCarStreamingSound& lEntry = maEntries[liActiveRaceCar];
-        lEntry.mDesiredId        = 0;
-        lEntry.mLoadedBundleId   = 0;
-        lEntry.meState           = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_IDLE;
-        lEntry.miUserID          = static_cast<s8>( liActiveRaceCar );
-        lEntry.mbLoadedIsPlayer  = false;
-        lEntry.mbDesiredIsPlayer = false;
+        RaceCarStreamingSound* lpEntry = &maEntries[liCount];
+        lpEntry->mDesiredId        = 0;
+        lpEntry->mLoadedBundleId   = 0;
+        lpEntry->meState           = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_IDLE;
+        lpEntry->miUserID          = static_cast<s8>( liCount );
+        lpEntry->mbLoadedIsPlayer  = false;
+        lpEntry->mbDesiredIsPlayer = false;
     }
 }
 
