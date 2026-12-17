@@ -527,7 +527,7 @@ void ModeManager::TellGuiToShowOnlineFinalStandings()
     // decides what CarData::miRoundDisconnectedIn gets stamped with).
     mScoringSystem.UpdateCumulativeResults(mpGameStateModule->GetNetworkRandomSeed(),
                                            mpGameStateModule->GetNetworkRoundManager()->GetCurrentRound(),
-                                           (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false);
+                                           IsOnlineGameMode());
 
     mbOnlineFinalStandingsShown = true;   // X360 +0x94F8 = 1
 }
@@ -622,7 +622,7 @@ void ModeManager::RaceCarFinishes(EGlobalRaceCarIndex leGlobalRaceCarIndex,
         break;
     }
     const CgsSystem::Time lTime = mTimerStatusInterface.GetSimTimerStatus()->GetTime();
-    mScoringSystem.RegisterFinishForCar(mpCurrentGameMode ? mpCurrentGameMode->IsOnline() : false, leActiveRaceCarIndex, lTime);
+    mScoringSystem.RegisterFinishForCar(IsOnlineGameMode(), leActiveRaceCarIndex, lTime);
     if (mScoringSystem.HasRaceCarFinished(leActiveRaceCarIndex))
     {
         mRaceCarReachedFinish.SetBit(static_cast<u32>(leActiveRaceCarIndex));
@@ -2268,7 +2268,7 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutput,
     // ---- stop the mode timer -------------------------------------------------------------------
     // Console: `if (mpCurrentGameMode) v22 = *(mode + 0xAC); else v22 = 0;` == GameMode::IsOnline().
     mScoringSystem.StopModeTimer(lCurrentTime, mpGameStateModule->GetPlayerActiveRaceCarIndex(),
-                                 (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false);
+                                 IsOnlineGameMode());
 
     // ---- ship the results (both committed bodies -- hazards H2, CALLED not re-implemented) ------
     SendModeResults(lpOutput->GetGameActionQueue());        // BrnModeManager.cpp:347
@@ -2344,8 +2344,7 @@ void ModeManager::ShowModeResults(
 
     lAction.meGameModeType = meCurrentGameModeType;                       // record+0x00
 
-    const bool lbIsOnline = (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false;
-    lAction.mbIsOnlinePostEvent = static_cast<u8>(lbIsOnline ? 1 : 0);    // record+0xE4  (mode+0xAC)
+    lAction.mbIsOnlinePostEvent = static_cast<u8>(IsOnlineGameMode() ? 1 : 0);    // record+0xE4  (mode+0xAC)
     lAction.mbHasBlock58        = 0;                                      // record+0xDF
     lAction.mu8FieldDB          = 0;                                      // record+0xDB
     lAction.mu8FieldE2          = static_cast<u8>(mbHasCrashedOut ? 1 : 0);   // record+0xE2 (+0x94FE)
@@ -2382,7 +2381,7 @@ void ModeManager::ShowModeResults(
     {
         // ---- the STUNT-RUN score block --------------------------------------------------------
         // Console picks ss+0x2620 (the online stunt scorer) when the mode is online, else ss+0x350.
-        StuntModeScoring* lpStuntScorer = lbIsOnline ? mScoringSystem.GetOnlineStuntScorer()
+        StuntModeScoring* lpStuntScorer = IsOnlineGameMode() ? mScoringSystem.GetOnlineStuntScorer()
                                                      : mScoringSystem.GetStuntScorer();
         const s32 liStuntScore = lpStuntScorer->GetCurrentScore();   // scorer+0x10
 
@@ -3609,7 +3608,7 @@ void ModeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventType,
 
     // The scorer choice is the CURRENT MODE's online flag, not the module's: a null current mode
     // reads as offline (the console's `beq` arm loads a literal 0 rather than dereferencing).
-    const bool lbOnlineMode = (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false;
+    const bool lbOnlineMode = IsOnlineGameMode();
 
     // this+13264 == mScoringSystem(+3504) + 0x2620 == the ONLINE stunt scorer;
     // this+4352  == mScoringSystem(+3504) + 0x350  == the OFFLINE stunt scorer.
@@ -4785,6 +4784,7 @@ void ModeManager::PrepareForMode(GameStateModuleIO::GameActionQueue* lpGameActio
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"       // VariableEventQueue<13312,16>::AddEvent
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"             // gpDebugPrint / gxMessageFilterFlags
 #include "SharedClasses/Progression/BrnTrainingTypes.h"                // E_TRAINING_TYPE_QUITS_EVENT
+#include "rw/math/vpu/vector3_operation.h"                              // rw::math::vpu::GetVector3_Zero (ExitCurrentMode)
 
 namespace BrnGameState
 {
@@ -4830,13 +4830,6 @@ struct QuitModeOfflineActionRecord
     u8 mbStartingGameDueToPlayerJoin;   // +0x00
 };
 
-// 4 bytes. `stw 0x2F, var_128` @0x8234C688 -- the ETrainingType, posted through the
-// already-named E_ACTION_REQUEST_GAME_TRAINING (149).
-struct RequestGameTrainingActionRecord
-{
-    s32 meTrainingType;                 // +0x00
-};
-
 // 8 bytes, ONLINE arm. word 0 = meCurrentGameModeType, byte 4 = "quit because the mode timed
 // out", byte 5 = "the player is sitting in a junkyard" (gsm+0x2CDC0 != kCGSID_NULL).
 struct QuitModeOnlineActionRecord
@@ -4860,19 +4853,6 @@ struct FinishModeFinalOnlineActionRecord
     BrnGameState::GameStateModuleIO::EGameModeType meGameModeType;      // +0x00
 };
 
-// 48 bytes. The console writes EXACTLY TWO of them -- `stw 1, +0x00` @0x8234C6F8 and
-// `stb 0, +0x2C` @0x8234C700 -- and posts the record with the other 42 bytes holding whatever
-// the overlaid action-39 record left on the stack (var_110 is the same slot). Reproduced as a
-// separate local with the two named fields; the unwritten span is explicit padding so the
-// record is byte-exact at the attested 48 without inventing members.
-struct SetPlayerCarDriverActionRecord
-{
-    s32 miField00;        // +0x00  console: 1
-    u8  maUnread04[0x28]; // +0x04..+0x2B never written by this producer
-    u8  mu8Field2C;       // +0x2C  console: 0
-    u8  maPad2D[3];       // +0x2D tail pad to 48
-};
-
 // 1 byte, posted last. The console reuses the SAME 1-byte stack slot the offline quit arm used
 // (var_130), so when that arm did not run the byte is stack residue.
 struct ImpactTimeEndActionRecord
@@ -4892,9 +4872,6 @@ struct ImpactTimeEndActionRecord
 // X360 0x8234C654  `li r6,1`   -- the offline quit post
 CGS_STATIC_ASSERT((sizeof(QuitModeOfflineActionRecord) == 1),
               "X360 SendModeStopMessages posts action 40 with size 1");
-// X360 0x8234C67C  `li r6,4`   -- the training-tip request
-CGS_STATIC_ASSERT((sizeof(RequestGameTrainingActionRecord) == 4),
-              "X360 SendModeStopMessages posts action 149 with size 4");
 // X360 0x8234C57C  `li r6,8`   -- the online quit post (parked arm)
 CGS_STATIC_ASSERT((sizeof(QuitModeOnlineActionRecord) == 8),
               "X360 SendModeStopMessages posts action 41 with size 8");
@@ -4904,35 +4881,9 @@ CGS_STATIC_ASSERT((sizeof(FinishModeOnlineActionRecord) == 8),
 // X360 0x8234C620  `li r6,4`   -- the online final-round finish post (parked arm)
 CGS_STATIC_ASSERT((sizeof(FinishModeFinalOnlineActionRecord) == 4),
               "X360 SendModeStopMessages posts action 27 with size 4");
-// X360 0x8234C6F0  `li r6,0x30` -- the 48-byte tail post
-CGS_STATIC_ASSERT((sizeof(SetPlayerCarDriverActionRecord) == 48),
-              "X360 SendModeStopMessages posts action 7 with size 48");
-CGS_STATIC_ASSERT((offsetof(SetPlayerCarDriverActionRecord, mu8Field2C) == 0x2C),
-              "the console's second write into the action-7 record is at +0x2C");
 // X360 0x8234C714  `li r6,1`   -- the final 1-byte post
 CGS_STATIC_ASSERT((sizeof(ImpactTimeEndActionRecord) == 1),
               "X360 SendModeStopMessages posts actions 25 and 43 with size 1");
-
-// ============================================================================
-// THE NETWORK-ROUND "ROUNDS REMAINING" READ -- de-inlined through the declared accessors.
-//
-// SendModeStopMessages reads NetworkRoundManager+296 (miRoundsRemaining, private) at three
-// sites and NetworkRoundManager+300 - +296 - 1 at a fourth.
-// [x] SETTLED 2026-08-26 (stuntrace waveB CLOSURE round). The header_request this banner filed
-// LANDED: NetworkRoundManager now publishes GetRoundsRemaining() alongside GetCurrentRound() /
-// GetTotalRounds(), all three bodied in BrnNetworkRoundManager.cpp, and that TU's own ruling
-// fixes the identity that used to be the FLAG here -- GetCurrentRound() IS the ZERO-BASED
-// current round index (miTotalRounds - miRoundsRemaining - 1), pinned by the committed
-// BrnGuiCache body that displays GetCurrentRound() + 1.
-// So the old expression `GetTotalRounds() - GetCurrentRound() - 1` algebraically WAS
-// miRoundsRemaining -- the value was never wrong -- but it is now a redundant round trip
-// through two accessors, and it reads as if it were computing an index. One call instead.
-// (The genuine round-INDEX site in this file calls GetCurrentRound() directly and is correct.)
-// ============================================================================
-s32 GetNetworkRoundsRemaining(const NetworkRoundManager* lpNetworkRoundManager)
-{
-    return lpNetworkRoundManager->GetRoundsRemaining();
-}
 
 }  // anonymous namespace
 
@@ -5107,29 +5058,20 @@ void ModeManager::StartGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
 // The whole body is a no-op when mpCurrentGameMode is already NULL (idle free-burn), which is why
 // StartGameMode can call it unconditionally.
 // ================================================================================================
-void ModeManager::ExitCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
-                                  bool                             lbTimedOut,
-                                  GameStateModuleIO::EGameModeType leNextGameModeType)
+void ModeManager::ExitCurrentMode(GameStateModuleIO::OutputBuffer* lpOutput,
+                                  bool                             lbHasAborted,
+                                  GameStateModuleIO::EGameModeType leNewGameMode)
 {
-    GameMode* lpCurrentGameMode = mpCurrentGameMode;
-
     // `lwz r3,0xD98; if (r3) r11 = r3->+0xAC else r11 = 0` -- the null-safe IsOnline().
-    const bool lbCurrentModeIsOnline =
-        (lpCurrentGameMode != NULL) && lpCurrentGameMode->IsOnline();
-
-    if (lbCurrentModeIsOnline)
+    if (IsOnlineGameMode())
     {
-        const bool lbShowtime =
-            (meCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME) ||
-            (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
-
         // `cmpwi r31,-1 / cmpwi r31,0x12` -- E_MODE_NONE or the 18 "no next mode" sentinel
         // UpdateCurrentMode passes (hazards H3: 18 == KI_GAME_MODE_SLOTS, one past the last slot).
         const bool lbNoSuccessorNamed =
-            (leNextGameModeType == GameStateModuleIO::E_MODE_NONE) ||
-            (static_cast<s32>(leNextGameModeType) == KI_GAME_MODE_SLOTS);
+            (leNewGameMode == GameStateModuleIO::E_MODE_NONE) ||
+            (static_cast<s32>(leNewGameMode) == KI_GAME_MODE_SLOTS);
 
-        if (lbShowtime && !lbTimedOut && lbNoSuccessorNamed)
+        if (IsShowtimeGameMode() && !lbHasAborted && lbNoSuccessorNamed)
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
@@ -5145,20 +5087,17 @@ void ModeManager::ExitCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuffe
 
             // `li r4,0xF; li r5,0; vspltisw v1,0` -- the Vector3 player position travels in a
             // vector register (BrnGameModeParams.cpp:170 records the same `vmr128 v127,v1` on the
-            // callee side) and it is ZERO here.
-            Vector3 lZeroPlayerPosition;
-            lZeroPlayerPosition.SetZero();
-
+            // callee side) and it is ZERO here: DWARF's rw::math::vpu::GetVector3_Zero().
             lStartGameModeParams.Construct(GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY,
-                                           lZeroPlayerPosition,
+                                           rw::math::vpu::GetVector3_Zero(),
                                            E_GAMEMODESTARTMECHANISM_DEFAULT);
 
-            StartGameMode(lpOutputBuffer, &lStartGameModeParams);
+            StartGameMode(lpOutput, &lStartGameModeParams);
             return;
         }
     }
 
-    if (lpCurrentGameMode == NULL)
+    if (mpCurrentGameMode == NULL)
     {
         return;
     }
@@ -5166,71 +5105,47 @@ void ModeManager::ExitCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuffe
     // vtbl+48 == slot 12 (vtable micro-check): SendEvent(EGameModeEvent), argument 0.
     // [!] The argument is the ENUM E_GME_RESTART, not a bool -- the same slot the three other
     // ModeManager sites drive with E_GME_NEXT.
-    lpCurrentGameMode->SendEvent(E_GME_RESTART);
+    mpCurrentGameMode->SendEvent(E_GME_RESTART);
 
-    SendModeStopMessages(lpOutputBuffer->GetGameActionQueue(), lbTimedOut, leNextGameModeType);
+    SendModeStopMessages(lpOutput->GetGameActionQueue(), lbHasAborted, leNewGameMode);
 
     // asm 0x8234C11C..0x82350128. The console asks for frame-rate-manager type 1 -- which is
     // exactly what all EIGHT offline mode vtables return from slot 7 (folded leaf 0x82C296C8,
     // `li r3,1; blr`), i.e. "back to the offline/free-roam frame-rate manager".
-    lpOutputBuffer->GetFrameRateTypeRequestInterface()->RequestFrameRateTypeChange(
+    lpOutput->GetFrameRateTypeRequestInterface()->RequestFrameRateTypeChange(
         CgsSystem::E_FRAMERATEMANAGER_MULTIPLE_CAPPED);
 
     // Online free-burn lobby / online showtime only: re-post the "stop the mode intro" action so
     // the GUI drops the intro splash on the way out.
-    if ((meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-         meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) &&
+    if (IsOnlineFreeBurnLobby() &&   // header-inline (modes 15 / 16), ARTIST 0x82350130..0x82350150
         mbAbortedDuringIntro)   // `lbzx r11, r29, 0x94FC` -- see the FLAG below
     {
-        CGS_ASSERT_AT(lpOutputBuffer != NULL, "lpOutput", CGS_ARTIST_FILE, 1744);
-        CGS_ASSERT_AT(lpOutputBuffer->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1745);
+        CGS_ASSERT_AT(lpOutput != NULL, "lpOutput", CGS_ARTIST_FILE, 1744);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1745);
 
-        GameStateModuleIO::StopModeIntroAction lStopModeIntro;
-        lStopModeIntro.meGameMode = meCurrentGameModeType;
+        GameStateModuleIO::StopModeIntroAction lStopAction;
+        lStopAction.meGameMode = meCurrentGameModeType;
         // `(mode == 15 || mode == 16) && *(this+0x9508)` -- that composite IS
         // ModeManager::IsOnlineModeWithInstantIntro() (agent 9 bodies it; the frozen header
         // spells the same composite in its declaration comment).
-        lStopModeIntro.mbMovingBetweenLobbyModes = IsOnlineFreeBurnLobby() && mbFinishedOnlineLobbyMode;
-        lStopModeIntro.maPad05[0] = 0;
-        lStopModeIntro.maPad05[1] = 0;
-        lStopModeIntro.maPad05[2] = 0;
+        lStopAction.mbMovingBetweenLobbyModes = IsOnlineFreeBurnLobby() && mbFinishedOnlineLobbyMode;
 
-        lpOutputBuffer->GetGameActionQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lStopModeIntro),
-            GameStateModuleIO::E_ACTION_STOP_MODE_INTRO,
-            static_cast<s32>(sizeof(GameStateModuleIO::StopModeIntroAction)));
+        // DWARF AddGameAction<StopModeIntroAction>: ARTIST 0x82350210..0x82350220 fetches the queue first
+        // (GetGameActionQueue 0x8231D4B8), then `li r6,8 / li r5,0x1E / addi r4,r1,0x50` and AddEvent. The
+        // three tail-pad bytes are never written (0x8235020C stb at +0x54 is the last store).
+        lpOutput->GetGameActionQueue()->AddGameAction(lStopAction);
     }
 
-    // The console RE-READS mpCurrentGameMode here rather than reusing lpCurrentGameMode
+    // The console RE-READS mpCurrentGameMode here rather than reusing mpCurrentGameMode
     // (`lwz r11, 0xD98(r29)` @0x82350224) -- SendModeStopMessages could in principle have moved
     // it. Reproduced literally.
-    const bool lbExitingModeIsOnline =
-        (mpCurrentGameMode != NULL) && mpCurrentGameMode->IsOnline();
-
-    if (!lbExitingModeIsOnline)
+    if (!IsOnlineGameMode())
     {
         // `lis r10,2; ori r10,r10,0x971; stbx 1, mpProgressionManager, r10` == the byte at
         // ProgressionManager+133489, which BrnProgressionManager.h:291 already names:
         // RequestUpdateRivals() (mbUpdateRivalsRequested). Leaving an OFFLINE event dirties the
         // rival set.
         mpProgressionManager->RequestUpdateRivals();
-    }
-
-    // [DIAG] NOT IN THE X360 BINARY -- the TEARDOWN WITNESS (added 2026-08-29, drive-away round).
-    // This is the ONE line that separates "the results screen went away" from "the event is over":
-    // everything above it can run and still leave the player in a mode. It is not a sampler and
-    // not a heartbeat -- a mode exits at most a handful of times in a run, so it prints a handful
-    // of times. It is read BEFORE the three clears below so it can report what was torn down.
-    if (CgsDev::Log::gpDebugPrint != 0)
-    {
-        *CgsDev::Log::gpDebugPrint
-            << "[evt-finish] ExitCurrentMode: TEARING DOWN mode type "
-            << static_cast<s32>(meCurrentGameModeType)
-            << " (state " << ((mpCurrentGameMode != NULL) ? mpCurrentGameMode->GetCurrentState() : -1)
-            << ") timedOut " << (lbTimedOut ? 1 : 0)
-            << " next " << static_cast<s32>(leNextGameModeType)
-            << " -- mpCurrentGameMode is about to become NULL and the frame-rate manager goes "
-               "back to type 1. The player is out of the event after this line.\n";
     }
 
     mpCurrentGameMode              = NULL;
@@ -5261,8 +5176,8 @@ void ModeManager::SendGameResultsToNetwork(GameStateModuleIO::GameActionQueue* l
 // argument and payload extents are restored with the caller; offline behavior is unchanged.
 // ================================================================================================
 void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGameActionQueue,
-                                       bool                                lbTimedOut,
-                                       GameStateModuleIO::EGameModeType    leNextGameModeType)
+                                       bool                                lbHasAborted,
+                                       GameStateModuleIO::EGameModeType    leNewGameMode)
 {
     CGS_ASSERT_AT(mpNetworkRoundManager != NULL, "mpNetworkRoundManager", CGS_ARTIST_FILE, 3695);   // BrnModeManager.cpp:3695
 
@@ -5270,12 +5185,12 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
     // Field identities below are new this wave: BrnGameActions.h currently marks +0x08 / +0x10 /
     // +0x12 / +0x13 / +0x14 / +0x15 FLAG. Reported so those comments can be tightened.
     GameStateModuleIO::StopModeAction lStopModeAction;
-    lStopModeAction.miField04      = static_cast<s32>(leNextGameModeType);   // `stw r14, var_10C`
-    lStopModeAction.mu8Field11     = lbTimedOut ? 1u : 0u;                   // `stb r15, var_FF`
+    lStopModeAction.miField04      = static_cast<s32>(leNewGameMode);   // `stw r14, var_10C`
+    lStopModeAction.mu8Field11     = lbHasAborted;                             // `stb r15, var_FF` (0x8234BF1C, the bool byte as passed)
     lStopModeAction.meGameModeType = meCurrentGameModeType;                  // `stw r11, var_110`
     lStopModeAction.miField0C      = miNumUnsucessfulGameModeAttempts;       // `stw r9,  var_104`
     lStopModeAction.mu8Field15 =
-        mpNetworkRoundManager->GetStartingFreeburnLobbyDueToPlayerJoin() ? 1u : 0u;  // NRM+0x130
+        mpNetworkRoundManager->GetStartingFreeburnLobbyDueToPlayerJoin();  // NRM+0x130: `lbz r10,0x130(r10)` / `stb r10,0x85` (0x8234BF20, 0x8234BF2C)
 
     // hazards H2: EndStuntChallenge @0x823120E8 is ALREADY BODIED (BrnModeManager.cpp:226).
     if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY)
@@ -5283,10 +5198,7 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
         EndStuntChallenge();
     }
 
-    const bool lbCurrentModeIsOnline =
-        (mpCurrentGameMode != NULL) && mpCurrentGameMode->IsOnline();
-
-    if (lbCurrentModeIsOnline)
+    if (IsOnlineGameMode())   // header-inline, re-evaluated at each use (ARTIST 0x8234BF3C, 0x8234C0E4, 0x8234C1F0)
     {
         lStopModeAction.mu8Field10 = 1u;
         lStopModeAction.miField08  = mpNetworkRoundManager->GetCurrentRound();  // +300 - +296 - 1
@@ -5297,12 +5209,9 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
         lStopModeAction.miField08  = 0;
     }
 
-    lStopModeAction.mu8Field14 =
-        (leNextGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-         leNextGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) ? 1u : 0u;
+    lStopModeAction.mu8Field14 = GameStateModuleIO::IsShowtimeGameMode(leNewGameMode);   // header-inline, ARTIST 0x8234BF90..0x8234BFAC
 
-    if (meCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-        meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+    if (IsShowtimeGameMode())   // header-inline, ARTIST 0x8234BFA8..0x8234BFD0
     {
         // Leaving showtime: the same action-143 record UpdateCurrentMode posts on the way in, now
         // carrying the session's overall score and +0x0C == 0. The console builds it in this
@@ -5314,46 +5223,32 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
         // ActiveRaceCar::mbIsInShowtime) and the network bridge.
         CrashModeScoring* const lpCrashScorer = mScoringSystem.GetCrashScorer();
 
-        GameStateModuleIO::ShowtimeModeSwitchAction lSwitch;
-        lSwitch.mNetworkPlayerID     = mpGameStateModule->GetLocalPlayerNetworkID();
-        lSwitch.meActiveRaceCarIndex = mePlayerActiveRaceCarIndex;
-        lSwitch.miFinalShowtimeScore = lpCrashScorer->GetOverallScore();
-        lSwitch.mbEnteringShowtime   = false;
-        lSwitch.maPad[0] = 0;   // never written by the console; zeroed so the host posts no stack bytes
-        lSwitch.maPad[1] = 0;
-        lSwitch.maPad[2] = 0;
+        GameStateModuleIO::ShowtimeModeSwitchAction lShowtimeModeSwitchAction;
+        lShowtimeModeSwitchAction.mNetworkPlayerID     = mpGameStateModule->GetLocalPlayerNetworkID();
+        lShowtimeModeSwitchAction.meActiveRaceCarIndex = mePlayerActiveRaceCarIndex;
+        lShowtimeModeSwitchAction.miFinalShowtimeScore = lpCrashScorer->GetOverallScore();
+        lShowtimeModeSwitchAction.mbEnteringShowtime   = false;
 
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSwitch),
-                                    GameStateModuleIO::E_ACTION_SHOWTIME_MODE_SWITCH,
-                                    static_cast<s32>(sizeof(GameStateModuleIO::ShowtimeModeSwitchAction)));
-
+        lpGameActionQueue->AddGameAction(lShowtimeModeSwitchAction);
     }
 
     // this + 0x9500 == mbHasAbortedDueToDisconnect (set by the local-disconnect arm). Forced true
     // for a sub-two-player non-showtime mode: with nobody left to race, the mode counts as
     // aborted, which the online tail turns into a quit (action 41).
-    lStopModeAction.mu8Field13 = mbHasAbortedDueToDisconnect ? 1u : 0u;
-    if (meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-        meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+    lStopModeAction.mu8Field13 = mbHasAbortedDueToDisconnect;   // `lbzx r11,r28,0x9500` / `stb r11,0x83(r1)` (0x8234C058..0x8234C05C), the bool byte as is
+    if (!IsOnlineFreeBurnLobby())   // header-inline, ARTIST 0x8234C054..0x8234C07C
     {
-        if (meCurrentGameModeType != GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME &&
-            meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME &&
+        if (!IsShowtimeGameMode() &&   // header-inline, ARTIST 0x8234C080..0x8234C0A0
             mScoringSystem.GetNumberOfNonDisconnectedPlayers() < 2)
         {
             lStopModeAction.mu8Field13 = 1u;
         }
     }
 
-    const s32  liRoundsRemaining     = GetNetworkRoundsRemaining(mpNetworkRoundManager);
-    const bool lbNoRoundsRemaining   = (liRoundsRemaining == 0);
-    lStopModeAction.mu8Field12       = lbNoRoundsRemaining ? 1u : 0u;   // `cntlzw/extrwi` of +296
+    const bool lbNoRoundsRemaining   = (mpNetworkRoundManager->GetRoundsRemaining() == 0);   // pre-existing non-DWARF local, kept: 63.5 with it, 58.0 without
+    lStopModeAction.mu8Field12       = lbNoRoundsRemaining;   // `lwz r11,0x128(nrm)` / `cntlzw/extrwi` (0x8234C0CC..0x8234C0DC)
 
-    lStopModeAction.maPad16[0] = 0;
-    lStopModeAction.maPad16[1] = 0;
-
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStopModeAction),
-                                GameStateModuleIO::E_ACTION_STOP_MODE,
-                                static_cast<s32>(sizeof(GameStateModuleIO::StopModeAction)));
+    lpGameActionQueue->AddGameAction(lStopModeAction);
 
     // The console re-loads var_FD after the post and keeps it live to the end of the function.
     const bool lbModeStartedFromRegion = (lStopModeAction.mu8Field13 != 0u);
@@ -5365,53 +5260,49 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
     // it into PrepareForModeAction::mbFinishedOnlineEvent (action +0x8D1) and StartModeIntro into
     // StartModeIntroAction::mbFinishedOnlineEvent.
     mbFinishedOnlineEvent =
-        (lbCurrentModeIsOnline &&
-         meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-         meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME &&
-         !lbTimedOut && !lbModeStartedFromRegion);
+        (IsOnlineGameMode() &&
+         !IsOnlineFreeBurnLobby() &&
+         !lbHasAborted && !lbModeStartedFromRegion);
 
     // +38152 (mbFinishedOnlineLobbyMode): set when the LOBBY/SHOWTIME pair ended cleanly -- which is
     // what makes the next lobby entry skip its timed intro. Consistent with the frozen header's
     // reader-side pinning (StopModeIntro's payload byte + IsOnlineModeWithInstantIntro).
     mbFinishedOnlineLobbyMode =
-        ((meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-          meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) &&
-         !lbTimedOut && !lbModeStartedFromRegion);
+        (IsOnlineFreeBurnLobby() &&
+         !lbHasAborted && !lbModeStartedFromRegion);
 
     // "we are handing the online lobby/showtime pair straight on to another one of the pair" --
     // the console keeps this in r19 and uses it three times at the tail.
-    const bool lbOnlineLobbyHandover =
+    const bool lbLobbyToLobby =
         mbFinishedOnlineLobbyMode &&
-        (leNextGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-         leNextGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
+        GameStateModuleIO::IsOnlineFreeBurnLobby(leNewGameMode);
 
-    if (lbCurrentModeIsOnline)
+    if (IsOnlineGameMode())
     {
-        const BrnNetwork::NetworkPlayerID lLocalPlayerID = mpGameStateModule->GetLocalPlayerNetworkID();
-        if (lLocalPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
+        const BrnNetwork::NetworkPlayerID lNetworkPlayerID = mpGameStateModule->GetLocalPlayerNetworkID();
+        if (lNetworkPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
         {
             mScoringSystem.ClearCumulativeData();
         }
         else
         {
-            if (!lbTimedOut && meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_RACE)
+            if (!lbHasAborted && meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_RACE)
             {
-                const EActiveRaceCarIndex leLead = mScoringSystem.GetLead();
-                const CarData* lpLocalCarData = mScoringSystem.GetCarData(lLocalPlayerID);
-                const bool lbWon = leLead == lpLocalCarData->GetActiveRaceCarIndex();
+                const EActiveRaceCarIndex leLeadCarIndex = mScoringSystem.GetLead();
+                const bool lbLocalPlayerWon =
+                    leLeadCarIndex == mScoringSystem.GetCarData(lNetworkPlayerID)->GetActiveRaceCarIndex();
                 const s32 liNumPlayers = mScoringSystem.GetNumberOfNetworkPlayers();
-                mpProgressionManager->OnOnlineRaceComplete(liNumPlayers, lbWon);
+                mpProgressionManager->OnOnlineRaceComplete(liNumPlayers, lbLocalPlayerWon);
             }
 
             if (meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
             {
                 const CgsSystem::Time lSimTime = mTimerStatusInterface.GetSimTimerStatus()->GetTime();
                 const EActiveRaceCarIndex leLocalCar = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-                mScoringSystem.SaveNetworkRoundData(lLocalPlayerID, lSimTime, leLocalCar, meCurrentGameModeType);
+                mScoringSystem.SaveNetworkRoundData(lNetworkPlayerID, lSimTime, leLocalCar, meCurrentGameModeType);
             }
 
-            if (meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-                meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+            if (!IsOnlineFreeBurnLobby())
             {
                 GameStateModuleIO::OnlineRoundResults lRoundResults;
                 lRoundResults.Construct();
@@ -5431,22 +5322,20 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
                     CGS_ASSERT_AT(liCar + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
                                "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", "..\\..\\..\\GameSource\\BurnoutConstants.h", 39);
                 }
-                lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRoundResults),
-                    GameStateModuleIO::E_ACTION_ONLINE_ROUND_RESULT, static_cast<s32>(sizeof(lRoundResults)));
+                lpGameActionQueue->AddGameAction(lRoundResults);
             }
 
-            if (lbTimedOut)
+            if (lbHasAborted)
             {
-                CarData* lpLocalCarData = mScoringSystem.GetCarData(lLocalPlayerID);
-                if (lpLocalCarData != NULL)
+                CarData* lpCarData = mScoringSystem.GetCarData(lNetworkPlayerID);
+                if (lpCarData != NULL)
                 {
-                    lpLocalCarData->SetRoundDisconnected(mScoringSystem.mOnlineGameResults.miNumberOfRoundsPlayed);
+                    lpCarData->SetRoundDisconnected(mScoringSystem.mOnlineGameResults.miNumberOfRoundsPlayed);
                 }
             }
 
-            if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-                meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME ||
-                GetNetworkRoundsRemaining(mpNetworkRoundManager) == 0 || lbTimedOut)
+            if (IsOnlineFreeBurnLobby() ||
+                mpNetworkRoundManager->GetRoundsRemaining() == 0 || lbHasAborted)
             {
                 SendGameResultsToNetwork(lpGameActionQueue);
                 // The original unrolled eight {0,-1} pairs plus results.Clear are this exact helper.
@@ -5456,15 +5345,14 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
     }
 
     // `if (mode is not the lobby/showtime pair && (regionStart || noRoundsRemaining || timedOut))`
-    if (meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-        meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME &&
-        (lbModeStartedFromRegion || lbNoRoundsRemaining || lbTimedOut))
+    if (!IsOnlineFreeBurnLobby() &&
+        (lbModeStartedFromRegion || lbNoRoundsRemaining || lbHasAborted))
     {
         mScoringSystem.ClearDisconnectedPlayers();
     }
 
     // ---- the terminal action: one of six, chosen by online/offline x quit/stop/last-round ----
-    if (lbCurrentModeIsOnline)
+    if (IsOnlineGameMode())
     {
         // The online half of the terminal-action switch. A quit (timed out, or a region start
         // with nobody to race) posts action 41 with the quit reason and whether the player sits
@@ -5472,56 +5360,53 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
         // posts action 27; everything else posts action 26 with the next mode. The world treats
         // 27 and 41 as "remove every network car". The two bytes past the action-41 flags are
         // posted unwritten on the console; zeroed here.
-        if (lbTimedOut || lbModeStartedFromRegion)
+        if (lbHasAborted || lbModeStartedFromRegion)
         {
-            QuitModeOnlineActionRecord lQuitModeOnline;
-            lQuitModeOnline.meGameModeType  = meCurrentGameModeType;
-            lQuitModeOnline.mbQuitByTimeout = lbTimedOut ? 1u : 0u;
-            lQuitModeOnline.mbInJunkyard    =
+            QuitModeOnlineActionRecord lQuitModeOnlineAction;
+            lQuitModeOnlineAction.meGameModeType  = meCurrentGameModeType;
+            lQuitModeOnlineAction.mbQuitByTimeout = lbHasAborted ? 1u : 0u;
+            lQuitModeOnlineAction.mbInJunkyard    =
                 (mpGameStateModule->GetCarSelectManager()->GetJunkyardId() != 0) ? 1u : 0u;
-            lQuitModeOnline.maPad06[0] = 0;
-            lQuitModeOnline.maPad06[1] = 0;
 
             lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lQuitModeOnline),
+                reinterpret_cast<const CgsModule::Event*>(&lQuitModeOnlineAction),
                 GameStateModuleIO::E_ACTION_QUIT_MODE_ONLINE,
                 static_cast<s32>(sizeof(QuitModeOnlineActionRecord)));
         }
-        else if (!lbOnlineLobbyHandover &&
-                 GetNetworkRoundsRemaining(mpNetworkRoundManager) == 0 &&
-                 meCurrentGameModeType != GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME &&
-                 meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+        else if (!lbLobbyToLobby &&
+                 mpNetworkRoundManager->GetRoundsRemaining() == 0 &&
+                 !IsShowtimeGameMode())
         {
-            FinishModeFinalOnlineActionRecord lFinishModeFinalOnline;
-            lFinishModeFinalOnline.meGameModeType = meCurrentGameModeType;
+            FinishModeFinalOnlineActionRecord lFinishModeFinalOnlineAction;
+            lFinishModeFinalOnlineAction.meGameModeType = meCurrentGameModeType;
 
             lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lFinishModeFinalOnline),
+                reinterpret_cast<const CgsModule::Event*>(&lFinishModeFinalOnlineAction),
                 GameStateModuleIO::E_ACTION_FINISH_MODE_FINAL_ONLINE,
                 static_cast<s32>(sizeof(FinishModeFinalOnlineActionRecord)));
         }
         else
         {
-            FinishModeOnlineActionRecord lFinishModeOnline;
-            lFinishModeOnline.meGameModeType     = meCurrentGameModeType;
-            lFinishModeOnline.meNextGameModeType = leNextGameModeType;
+            FinishModeOnlineActionRecord lFinishModeOnlineAction;
+            lFinishModeOnlineAction.meGameModeType     = meCurrentGameModeType;
+            lFinishModeOnlineAction.meNextGameModeType = leNewGameMode;
 
             lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lFinishModeOnline),
+                reinterpret_cast<const CgsModule::Event*>(&lFinishModeOnlineAction),
                 GameStateModuleIO::E_ACTION_FINISH_MODE_ONLINE,
                 static_cast<s32>(sizeof(FinishModeOnlineActionRecord)));
         }
     }
     else
     {
-        if (lbTimedOut)
+        if (lbHasAborted)
         {
-            QuitModeOfflineActionRecord lQuitModeOffline;
-            lQuitModeOffline.mbStartingGameDueToPlayerJoin =
+            QuitModeOfflineActionRecord lQuitModeOfflineAction;
+            lQuitModeOfflineAction.mbStartingGameDueToPlayerJoin =
                 mpNetworkRoundManager->GetStartingFreeburnLobbyDueToPlayerJoin() ? 1u : 0u;
 
             lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lQuitModeOffline),
+                reinterpret_cast<const CgsModule::Event*>(&lQuitModeOfflineAction),
                 GameStateModuleIO::E_ACTION_QUIT_MODE_OFFLINE,
                 static_cast<s32>(sizeof(QuitModeOfflineActionRecord)));
 
@@ -5529,14 +5414,9 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
             // fires when the player bails out of an event. (That the literal lands exactly on the
             // QUITS_EVENT enumerator is the independent check on the action-40 identification
             // above: both halves of this arm say "the player quit".)
-            RequestGameTrainingActionRecord lTrainingRequest;
-            lTrainingRequest.meTrainingType =
-                static_cast<s32>(BrnProgression::E_TRAINING_TYPE_QUITS_EVENT);
-
-            lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lTrainingRequest),
-                GameStateModuleIO::E_ACTION_REQUEST_GAME_TRAINING,
-                static_cast<s32>(sizeof(RequestGameTrainingActionRecord)));
+            GameStateModuleIO::RequestGameTrainingAction lTrainingRequest;
+            lTrainingRequest.meTrainingType = BrnProgression::E_TRAINING_TYPE_QUITS_EVENT;
+            lpGameActionQueue->AddGameAction(lTrainingRequest);
         }
         else
         {
@@ -5545,11 +5425,10 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
             // stack. Posting indeterminate bytes into the shared 13312-byte queue is not
             // reproducible on the host, so the byte is zeroed. No consumer of action 25 reads it
             // (the record's size is 1 and TranslateGameActionsToGuiEvents' arm takes no payload).
-            ImpactTimeEndActionRecord lStopModeOffline;
-            lStopModeOffline.mu8Payload = 0;
+            ImpactTimeEndActionRecord lStopModeOfflineAction;   // never written (0x8234C654 posts the var_130 slot as is)
 
             lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lStopModeOffline),
+                reinterpret_cast<const CgsModule::Event*>(&lStopModeOfflineAction),
                 GameStateModuleIO::E_ACTION_STOP_MODE_OFFLINE,
                 static_cast<s32>(sizeof(ImpactTimeEndActionRecord)));
         }
@@ -5568,31 +5447,31 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
     //              The call below compiles and links.
     // Console @0x8234C6A0..0x8234C6B0:
     //     addi   r3, r28, 0xDB0          ; &mScoringSystem
-    //     cntlzw r11, r31 / extrwi r29, r11, 1,26   ; r29 = !lbOnlineLobbyHandover
+    //     cntlzw r11, r31 / extrwi r29, r11, 1,26   ; r29 = !lbLobbyToLobby
     //     mr     r4, r29
     //     bl     BrnGameState__ScoringSystem__ClearData      ; 0x8232A4A8
-    // The argument is the LOGICAL NEGATION of lbOnlineLobbyHandover: `cntlzw` + `extrwi ...,1,26`
+    // The argument is the LOGICAL NEGATION of lbLobbyToLobby: `cntlzw` + `extrwi ...,1,26`
     // on r31 is the standard PPC "is-zero -> 1" idiom, not a copy.
     //
     // WHAT WAS AT STAKE: this is the offline end-of-mode scoring reset. While it was parked, every
     // event's scores, timers and finish flags carried over into the next event -- which would have read on
     // the campaign's own boot oracle as a scoring bug rather than as a missing wire.
-    mScoringSystem.ClearData(!lbOnlineLobbyHandover);   // X360 0x8232A4A8 @0x8234C6B0
+    mScoringSystem.ClearData(!lbLobbyToLobby);   // X360 0x8232A4A8 @0x8234C6B0
 
     // The lobby's inlined OnModeEnd: unless the lobby/showtime pair hands straight on, the
     // skillz manager's buffered road score is reset (fresh score entry, score type 2, challenge
     // index -1). Same argument as ClearData above.
-    mOnlineFreeBurnLobby.OnModeEnd(!lbOnlineLobbyHandover);
+    mOnlineFreeBurnLobby.OnModeEnd(!lbLobbyToLobby);
 
     // ✅ LANDED 2026-09-10 (was: PARKED LEG, conductor decision #6). Console @0x8234C6DC..0x8234C6E4:
-    //     mr r4, r29                                             ; r29 = !lbOnlineLobbyHandover
-    //     mpGameStateModule->OnModeEnd(!lbOnlineLobbyHandover);   // X360 0x823767E0
+    //     mr r4, r29                                             ; r29 = !lbLobbyToLobby
+    //     mpGameStateModule->OnModeEnd(!lbLobbyToLobby);   // X360 0x823767E0
     // ⚠ CORRECTED 2026-09-24 (FX-FLOW, NEW-PAYBACK-WIRING): the argument is LIVE. OnModeEnd hands
     // r4 on untouched to MugshotManager::OnRoundEnd(bool) and PaybackManager::OnRoundEnd(bool) (see
     // BrnGameStateModule.h), so the old "dead in the callee, takes nothing" reading dropped both
     // managers' end-of-round reset. Body in GameStateModule_gTD_00.cpp: the two round ends, takedown
     // car data cleared, showtime lockout re-armed, drive-thrus reopen.
-    mpGameStateModule->OnModeEnd(!lbOnlineLobbyHandover);
+    mpGameStateModule->OnModeEnd(!lbLobbyToLobby);
 
     // RE-ARMED 2026-08-26 (mode-tick verify): the controller-state reset. Console @0x8234C70C:
     //     *(s32*)(mpGameStateModule + 232292) = 0;   // meControllerState = E_CONTROLLERSTATE_NOT_IN_GAME
@@ -5606,22 +5485,16 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
     // [!] These are TWO SEPARATE 48-byte / 1-byte stack records that the console overlaid on the
     // action-39 and quit-arm slots (var_110 and var_130). IDA merged the first with the action-39
     // record, which is why the pseudocode appears to re-post a mutated StopModeAction.
-    SetPlayerCarDriverActionRecord lSetPlayerCarDriver;
-    // The console writes ONLY these two fields and posts the rest as stack residue; zeroed here
-    // for the same reproducibility reason as the action-25 payload above.
-    std::memset(&lSetPlayerCarDriver, 0, sizeof(lSetPlayerCarDriver));
-    lSetPlayerCarDriver.miField00 = 1;    // `stw r16(1), var_110`
-    lSetPlayerCarDriver.mu8Field2C = 0;   // `stb r20(0), var_E4`  (var_110 + 0x2C)
+    // DWARF's real actions (BrnGameActions.h SetPlayerCarDriverAction / ImpactTimeEndAction), posted through
+    // AddGameAction<T>. The console writes ONLY meCarControl (`stw r16(1)`) and mbIsDriveThru (`stb r20(0)`,
+    // var_110 + 0x2C) of the 48-byte record and posts the rest as stack residue, so nothing else is stored.
+    GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
+    lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;   // `stw r16(1), var_110`
+    lSetPlayerCarDriverAction.mbIsDriveThru = false;                                   // `stb r20(0), var_E4`
+    lpGameActionQueue->AddGameAction(lSetPlayerCarDriverAction);
 
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetPlayerCarDriver),
-                                GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                                static_cast<s32>(sizeof(SetPlayerCarDriverActionRecord)));
-
-    ImpactTimeEndActionRecord lImpactTimeEnd;
-    lImpactTimeEnd.mu8Payload = 0;        // console: the same un-written 1-byte slot
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lImpactTimeEnd),
-                                GameStateModuleIO::E_ACTION_IMPACT_TIME_END,
-                                static_cast<s32>(sizeof(ImpactTimeEndActionRecord)));
+    GameStateModuleIO::ImpactTimeEndAction lImpactTimeAction;   // empty action, size 1 (`li r6,1`), never written
+    lpGameActionQueue->AddGameAction(lImpactTimeAction);
 
     // `lfs f0, flt_82001CC0` -- IMAGE-CITED 0.0f (image.bin offset 0x1CC0 reads 00 00 00 00).
     // Both stores are `stfsx`, i.e. the two mode clocks at +0x951C and +0x9520. mfTimeInOnline
@@ -6705,8 +6578,7 @@ void ModeManager::UpdateCurrentMode(GameStateModuleIO::OutputBuffer*            
     // is over, the player has finished the mode.
     if (meCurrentGameModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK)
     {
-        const bool lbModeIsOnline = (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false;
-        if (mScoringSystem.HasStuntAttackModeEnded(lCurrentTime, lePlayerActiveRaceCarIndex, lbModeIsOnline))
+        if (mScoringSystem.HasStuntAttackModeEnded(lCurrentTime, lePlayerActiveRaceCarIndex, IsOnlineGameMode()))
         {
             const GameStateModuleIO::PlayerFinishedModeEvent lEvent =
                 MakePlayerFinishedModeEvent(false, false, false);
@@ -6718,8 +6590,7 @@ void ModeManager::UpdateCurrentMode(GameStateModuleIO::OutputBuffer*            
     // Console: `if (mpCurrentGameMode && mpCurrentGameMode->IsOnline())`, then a fork between the
     // three online-stunt modes (12 / 14 / 17 -- the trio whose mapGameModes slots ALL alias the one
     // OnlineStuntRunMode object) and every other online mode.
-    const bool lbCurrentModeIsOnline = (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false;
-    if (lbCurrentModeIsOnline)
+    if (IsOnlineGameMode())
     {
         const bool lbOnlineStuntFamily =
             (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN) ||
@@ -7694,7 +7565,7 @@ ModeManager::PreWorldUpdate(GameStateModuleIO::OutputBuffer*              lpOutp
     //              vtbl+0x34 == slot 13 == ShouldExit(const ScoringSystem*) const.
     // Both console call sites pass `r4 = this + 0xDB0` == &mScoringSystem.
     // ------------------------------------------------------------------------------------------
-    if ((mpCurrentGameMode != NULL) && mpCurrentGameMode->IsOnline())
+    if (IsOnlineGameMode())
     {
         const bool lbInstantIntroMode =
             (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
