@@ -216,34 +216,32 @@ namespace BrnGui
 
             case 105:    // invite, buddy-online or online-buddy-count notification
             {
-                const GuiEventBuddyNotification* lpBuddyNotification =
+                const GuiEventBuddyNotification* lpBuddyNotificationEvent =
                     reinterpret_cast<const GuiEventBuddyNotification*>(lpEvent);
-                const u32 liNotification =
-                    static_cast<u32>(lpBuddyNotification->meBuddyNotification);
                 // DWARF EBuddyNotification: 0 INVITE, 1 BUDDY_ONLINE, 2 NUM_ONLINE_BUDDIES; ARTIST 0x825096B0..0x82509778
                 // (cmplwi 1 / blt / beq, cmplwi 3 / blt) lays the arms out 2, 1, 0 behind the failure arm.
-                switch (liNotification)
+                switch (lpBuddyNotificationEvent->meBuddyNotification)
                 {
                 case 2:
                     if (mbContainerMovieClipPlaying)
                         mOnlineNotificationMessageComponent.ShowMessage(
-                            lpBuddyNotification->miNumBuddies,
+                            lpBuddyNotificationEvent->miNumBuddies,
                             OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_NUM_BUDDIES_ONLINE);
                     break;
                 case 1:
                     if (mbContainerMovieClipPlaying)
                         mOnlineNotificationMessageComponent.ShowMessage(
-                            lpBuddyNotification->mBuddyName.GetPlayerName(),
+                            lpBuddyNotificationEvent->mBuddyName.GetPlayerName(),
                             OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_BUDDY_ONLINE);
                     break;
                 case 0:
                     if (mbContainerMovieClipPlaying)
                         mOnlineNotificationMessageComponent.ShowMessage(
-                            lpBuddyNotification->mBuddyName.GetPlayerName(),
+                            lpBuddyNotificationEvent->mBuddyName.GetPlayerName(),
                             OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_INVITE_RECEIVED);
                     break;
                 default:
-                    CGS_FAIL_STREAM_AT("Invalid buddy notification type : " << static_cast<s32>(liNotification) << "\n", CGS_ARTIST_FILE, 426);
+                    CGS_FAIL_STREAM_AT("Invalid buddy notification type : " << static_cast<s32>(lpBuddyNotificationEvent->meBuddyNotification) << "\n", CGS_ARTIST_FILE, 426);
                     if (mbContainerMovieClipPlaying)
                         mOnlineNotificationMessageComponent.ShowMessage(
                             "Invalid Buddy Name",
@@ -252,6 +250,13 @@ namespace BrnGui
                 }
                 break;
             }
+
+            case 175:   // host-start notification
+                if (mbContainerMovieClipPlaying)
+                    mOnlineNotificationMessageComponent.ShowMessage(
+                        gacOnlineInviteArgument820046A7,
+                        OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_HOST_START_EVENT);
+                break;
 
             case 43:    // network-connected/news notification
             {
@@ -295,22 +300,15 @@ namespace BrnGui
                     // so the queue pointer IS the record -- the console passes r25 straight
                     // to GetTime. Same reinterpret the tree already uses at
                     // BrnGuiModule.cpp:1936 and BrnOnlineScoreboards_wI_06.cpp:328.
-                    const CgsGui::GuiEventTimeInfo* lpTimeInfo =
+                    const CgsGui::GuiEventTimeInfo* lpTimeEvent =
                         reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
                     // The console calls GetTime once per consumer (826E: two separate bl's);
                     // it is a pure accessor, so the two reads are the same value.
                     mEATraxInGameComponent.SetTime(
-                        static_cast<f32>(lpTimeInfo->GetTime()));
+                        static_cast<f32>(lpTimeEvent->GetTime()));
                     mAchievementPopupComponent.SetTime(
-                        static_cast<f32>(lpTimeInfo->GetTime()));
+                        static_cast<f32>(lpTimeEvent->GetTime()));
                 }
-                break;
-
-            case 175:   // host-start notification
-                if (mbContainerMovieClipPlaying)
-                    mOnlineNotificationMessageComponent.ShowMessage(
-                        gacOnlineInviteArgument820046A7,
-                        OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_HOST_START_EVENT);
                 break;
 
             case 392:  // showtime banner: show / hide
@@ -359,12 +357,12 @@ namespace BrnGui
             // RegisterForEvents list above.
             case 502:
             {
-                const GuiEATraxNewTrackEvent* lpNewTrack =
+                const GuiEATraxNewTrackEvent* lpTraxEvent =
                     reinterpret_cast<const GuiEATraxNewTrackEvent*>(lpEvent);
                 const BrnSound::Module::Io::EaTraxHelper lHelper;   // stateless (static key)
-                const char* lpcAlbum  = lHelper.GetAlbumName(lpNewTrack->miSongIndex);
-                const char* lpcSong   = lHelper.GetSongName(lpNewTrack->miSongIndex);
-                const char* lpcArtist = lHelper.GetArtistName(lpNewTrack->miSongIndex);
+                const char* lpcAlbum  = lHelper.GetAlbumName(lpTraxEvent->miSongIndex);
+                const char* lpcSong   = lHelper.GetSongName(lpTraxEvent->miSongIndex);
+                const char* lpcArtist = lHelper.GetArtistName(lpTraxEvent->miSongIndex);
                 if (mbContainerMovieClipPlaying)
                     mEATraxInGameComponent.DisplayNewTrackNotification(
                         lpcArtist, lpcSong, lpcAlbum, false);
@@ -376,7 +374,7 @@ namespace BrnGui
 
                 // 82509958..82509960 -- an AUDITION stops here; only a real track change
                 // persists to the profile.
-                if (lpNewTrack->mbPreview != 0)
+                if (lpTraxEvent->mbPreview != 0)
                     break;
 
                 // 8250996C..825099CC -- the profile tail. This was FLAG'd too, on the same
@@ -390,9 +388,9 @@ namespace BrnGui
                     mpGuiCache->GetMenuOptionsData();
                 CGS_ASSERT_AT(lpOptionsDataProfile != 0, "lpOptionsDataProfile", CGS_ARTIST_FILE, 489);   // cpp:489 (li r5,0x1e9)
                 // 825099C8  stw r11, 0x7344(r31) -- the setter, inlined by the console.
-                lpOptionsDataProfile->SetLastPlayedSongIndex(lpNewTrack->miSongIndex);
+                lpOptionsDataProfile->SetLastPlayedSongIndex(lpTraxEvent->miSongIndex);
                 // 825099CC  bl 0x824F0180
-                lpOptionsDataProfile->SetTraxRemaining(&lpNewTrack->mRemainingSongs);
+                lpOptionsDataProfile->SetTraxRemaining(&lpTraxEvent->mRemainingSongs);
                 break;
             }
 
@@ -409,14 +407,14 @@ namespace BrnGui
 
             case 503:
             {
-                const GuiClassicalChyronEvent* lpClassical = reinterpret_cast<const GuiClassicalChyronEvent*>(lpEvent);
-                CgsCore::StrCpy(macComposerTextId, 48, lpClassical->macComposerTextId);   // DWARF cpp:499 StrCpy x2
-                CgsCore::StrCpy(macWorkTextId, 48, lpClassical->macWorkTextId);
+                const GuiClassicalChyronEvent* lpClassicalChyronEvent = reinterpret_cast<const GuiClassicalChyronEvent*>(lpEvent);   // DWARF :499; the queue record IS the 503 payload (ARTIST 0x82509A20 addi r29,r25,4)
+                CgsCore::StrCpy(macComposerTextId, 48, lpClassicalChyronEvent->macComposerTextId);   // DWARF cpp:499 StrCpy x2
+                CgsCore::StrCpy(macWorkTextId, 48, lpClassicalChyronEvent->macWorkTextId);
                 if (mbContainerMovieClipPlaying)
                     mEATraxInGameComponent.DisplayNewTrackNotification(macComposerTextId, macWorkTextId,
-                        gacOnlineInviteArgument820046A7, true);
+                        "BLANK_TEMP_STRING", true);   // ARTIST 0x82509CD0 reloads the literal at 0x820756D0 (not the empty 0x820046A7)
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 517);   // ARTIST li r5,0x205
-                mpGuiCache->GetMenuOptionsData()->SetLastPlayedPictureParadiseMusicIndex(lpClassical->miPieceIndex);
+                mpGuiCache->GetMenuOptionsData()->SetLastPlayedPictureParadiseMusicIndex(lpClassicalChyronEvent->miPieceIndex);
                 break;
             }
 

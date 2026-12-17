@@ -4143,7 +4143,7 @@ namespace BrnGui
                    "liSetBit != CgsContainers::BitArray<KI_MAX_FINISH_POINTS>"
                    "::KI_INVALID_BITINDEX", CGS_ARTIST_FILE, 3699);                                   // cpp:3699
 
-        for (liCurrentIndex = 0; liCurrentIndex < liIndexIn; ++liCurrentIndex)
+        for (liCurrentIndex = liIndexIn; liCurrentIndex > 0; --liCurrentIndex)
         {
             liSetBit = mEventsWithUniqueFinishPoints.GetNextNonZeroBit(liSetBit);
             CGS_ASSERT_AT(liSetBit != CgsContainers::BitArray<256>::KI_INVALID_BITINDEX,
@@ -4151,7 +4151,8 @@ namespace BrnGui
                        "::KI_INVALID_BITINDEX", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3703);                               // cpp:3703
         }
 
-        lpEventWithUniqueFinish = GetPresetEvent(liSetBit);
+        // DWARF lists SpecificGameModeEventInterface::GetEvent here, not GuiCache::GetPresetEvent; ARTIST calls 0x8241E430 directly (0x82506DA8).
+        lpEventWithUniqueFinish = mEvents.mEvents.GetEvent(liSetBit);
         CGS_ASSERT_AT(lpEventWithUniqueFinish != 0, "lpEventWithUniqueFinish", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3708);    // cpp:3708
 
         lpLandmark = mpWorldDataController->GetLandmarkInfoFromIndex(

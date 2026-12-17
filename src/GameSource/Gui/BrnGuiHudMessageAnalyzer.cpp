@@ -1698,549 +1698,541 @@ namespace
     //
 }
 
-// Keep the event switch separate from the queue iterator.
-void HudMessageAnalyzer::ProcessInputEvent(const CgsModule::Event* lpEvent,
-                                                          s32 liEventType, bool& lbHadWreckEvent)
-{
-            switch (liEventType)
-            {
-                case 64:   // adopt the shared GuiCache pointer delivered by the first record
-                    if (mpGuiCache == NULL)
-                    {
-                        mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-                        CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache");
-                    }
-                    break;
-
-                case 93:   // shutdown / sign-multiplier reset
-                    mShutdownPending = 0;
-                    miLastSignMultiplier = 0;
-                    break;
-
-                case 149:
-                    HandleGenericHUDMessage(reinterpret_cast<const GuiGenericHUDMessage*>(lpEvent));
-                    break;
-                case 150:
-                    HandleJoinedEvent(reinterpret_cast<const GuiEventCarJoinedEvent*>(lpEvent));
-                    break;
-                case 151:
-                    HandleEliminatedEvent(reinterpret_cast<const GuiEventCarEliminatedFromEvent*>(lpEvent));
-                    break;
-                case 153:
-                    TriggerMessage("WrongWay");
-                    break;
-                case 168:
-                    mbRoadRageTargetReached = true;
-                    break;
-                case 177:
-                    HandleDirtyTrickNew(reinterpret_cast<const GuiDirtyTrickNewEvent*>(lpEvent));
-                    break;
-                case 179:
-                    HandleDirtyTrickTriggered(reinterpret_cast<const GuiDirtyTrickTriggerEvent*>(lpEvent));
-                    break;
-                case 181:
-                    HandleDirtyTrickEnded(reinterpret_cast<const GuiDirtyTrickEndedEvent*>(lpEvent));
-                    break;
-                case 206:
-                    HandleChainedBoost(reinterpret_cast<const GuiEventBoostInfo*>(lpEvent));
-                    break;
-                case 216:   // "SuperJump" -- only when no online start is in progress
-                    if (!mpGuiCache->IsOnlineStartInProgress())
-                    {
-                        GuiHudMessage lMessage;
-                        lMessage.Construct("SuperJump");
-                        TriggerMessage(&lMessage);
-                    }
-                    break;
-                case 217:
-                case 218:
-                    // [gateui r4 boot fix] 218 (GuiEventBoostBarStuntInfo) shares this arm: the
-                    // console dispatches BOTH stunt-info flavours to HandleStuntInfo (scout.md
-                    // section C and the _gUI_01 banner agree; the two payloads are the same
-                    // 12-byte {type, current, total} record, ids 217/218 chosen by game mode in
-                    // TranslateGameActionsToGuiEvents case 58). The reconstructed switch carried
-                    // only 217, so the freeburn flavour (218, the one a free drive posts) fell
-                    // through the default and the HUD popup never fired -- boot-drive
-                    // 2026-08-20 17:21: gui-event id=218 posted, no hud rung.
-                    HandleStuntInfo(reinterpret_cast<const GuiEventStuntInfo*>(lpEvent));
-                    break;
-                case 219:
-                    HandleStuntsComplete(reinterpret_cast<const GuiEventStuntAreaComplete*>(lpEvent));
-                    break;
-                case 220:
-                    HandleStuntsComplete(reinterpret_cast<const GuiEventStuntAllComplete*>(lpEvent));
-                    break;
-                case 267:
-                    HandleRemotePlayerDisconnect(
-                        reinterpret_cast<const GuiNetworkRemotePlayerDisconnectEvent*>(lpEvent));
-                    break;
-                case 276:
-                    HandlePlayerJoinedLobby(reinterpret_cast<const GuiEventNetworkPlayerJoinedLobby*>(lpEvent));
-                    break;
-                case 277:
-                    HandlePlayerLeftLobby(reinterpret_cast<const GuiEventNetworkPlayerLeftLobby*>(lpEvent));
-                    break;
-
-                case 291:   // shares the in-game-message-queue reset with id 320
-                case 320:
-                {
-                    // ⭐ [gateui r4] CE-4: REWRITTEN AGAINST THE REAL MEMBERS. The round-2
-                    // body wrote three consumer-named carve fields
-                    // (mu64PendingEventPayload / miPendingEventStatusA / ...B) that were an
-                    // ALIAS of the cache's InGameMessagesQueue: the console forms the queue
-                    // base itself here --
-                    //     0x82526B0C  addi r11, r11, 0x4080   ; &mInGameMessagesQueue
-                    //     0x82526B10  lwz  r10, 0x8B0(r11)    ; maeMessageState[0]
-                    //     0x82526B14  std  r25, 0x8B8(r11)    ; muCurrentEventEndTime = 0
-                    //     0x82526B28  stw  r25, 0x8B0(r11)    ; maeMessageState[0] = 0
-                    //     0x82526B2C  lwz  r10, 0x8B4(r11)    ; maeMessageState[1]
-                    //     0x82526B40  stw  r25, 0x8B4(r11)    ; maeMessageState[1] = 0
-                    // (r25 == 0, `li r25, 0` @0x82525FE0). 16512+0x8B0/0x8B4/0x8B8 are the
-                    // 18736/18740/18744 the carve was named after.
-                    //
-                    // So the arm's real meaning: DROP THE LIVE EXPIRY AND CANCEL ANY SLOT
-                    // THAT HAS NOT BECOME VISIBLE YET -- states 1 and 2 are
-                    // E_MESSAGESTATE_WAITING and E_MESSAGESTATE_TRANSIN
-                    // (BrnInGameMessagesComponent.h); VISIBLE(3)/TRANSOUT(4) slots are left
-                    // alone to finish their transition, which is why the compare is against
-                    // exactly {1,2} and not "non-zero".
-                    mpGuiCache->GetInGameMessagesQueue()->ClearPending();   // DWARF InGameMessagesQueue::ClearPending (h:103)
-                    break;
-                }
-
-                case 305:
-                    CGS_ASSERT(lpEvent != NULL, "lpGuiEventAllOfTypeComplete != NULL");
-                    HandleAllEventsOfTypeComplete(
-                        static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
-                            *reinterpret_cast<const s32*>(lpEvent)));
-                    break;
-                case 306:
-                {
-                    GuiHudMessage lMessage;
-                    lMessage.Construct("EvryRivShut");
-                    TriggerMessage(&lMessage);
-                    break;
-                }
-                case 310:   // arm the "100% complete online" game-completed countdown
-                {
-                    // The payload gate is a BYTE load on the X360 (lbz event+0 @0x825266B8).
-                    if (mpGuiCache->GetGameMode() != -1
-                        && *reinterpret_cast<const bool*>(lpEvent)
-                        && !mpGuiCache->GetProgressionProfile()->GetOneHundredHudMessageViewed())
-                    {
-                        mbGameCompletedHudMessagePending = true;
-                        mfTimeUntilGameCompletedHudMessage = KF_TIMEUNTIL_ONE_HUNDRED_MESSAGE;
-                    }
-                    break;
-                }
-                case 312:
-                {
-                    GuiHudMessage lMessage;
-                    lMessage.Construct("EvryEventJnc");
-                    TriggerMessage(&lMessage);
-                    break;
-                }
-                case 313:
-                    CGS_ASSERT(lpEvent != NULL, "lpGuiEventAllJunctionsDiscoveredOfType != NULL");
-                    HandleAllJunctionsOfTypeFound(
-                        static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
-                            *reinterpret_cast<const s32*>(lpEvent)));
-                    break;
-                case 315:
-                {
-                    GuiHudMessage lMessage;
-                    lMessage.Construct("EvryDrveThru");
-                    TriggerMessage(&lMessage);
-                    break;
-                }
-                case 316:
-                    HandleFailedToStartBurningRoute(reinterpret_cast<const GuiEventFailedToStartEvent*>(lpEvent));
-                    break;
-                case 322:
-                    mbTimeExtMsgPending = false;
-                    mbRoadOneMoreCrashToTotalledPending = false;
-                    mbRoadRageTargetReached = false;
-                    break;
-                case 337:
-                    HandleRoadRuleFailed(reinterpret_cast<const GuiEventRoadRuleFail*>(lpEvent));
-                    break;
-                case 342:
-                    HandleNewRoadRulesHighScore(reinterpret_cast<const GuiEventRoadRuleNewHighScore*>(lpEvent));
-                    break;
-                case 348:   // road-rage "one more crash to totalled" flag (byte @ record+4)
-                    if (reinterpret_cast<const GuiEventRoadRagePlayerDamage*>(lpEvent)->maData[4])
-                        mbRoadOneMoreCrashToTotalledPending = true;
-                    break;
-                case 350:   // adopt the player profile delivered by the event
-                {
-                    BrnProgression::Profile* lpProfile =
-                        *reinterpret_cast<BrnProgression::Profile* const*>(lpEvent);
-                    mpProfile = lpProfile;
-                    CGS_ASSERT(lpProfile != NULL, "mpProfile");
-                    break;
-                }
-                case 363:
-                    HandleTakedown(reinterpret_cast<const GuiTakedownEvent*>(lpEvent));
-                    break;
-                case 365:
-                    HandleImpact(reinterpret_cast<const GuiImpactEvent*>(lpEvent));
-                    break;
-                case 366:
-                    HandleDriveThrough(reinterpret_cast<const GuiDriveThroughEvent*>(lpEvent));
-                    break;
-                case 368:
-                    HandleSignatureStunt(reinterpret_cast<const GuiSignatureStuntEvent*>(lpEvent));
-                    break;
-                case 369:
-                    HandleLiveRevengeUpdate(reinterpret_cast<const GuiLiveRevengeUpdateEvent*>(lpEvent));
-                    break;
-                case 375:   // park the trophy-car-unlocked record (mode must be valid)
-                    if (mpGuiCache->GetGameMode() != -1)
-                    {
-                        mbTrophyCarUnlockPending = true;
-                        mTrophyCarUnlockedEvent = *reinterpret_cast<const GuiEventTrophyCarUnlock*>(lpEvent);
-                    }
-                    break;
-                case 377:   // crash-bar boundary bookkeeping
-                {
-                    const GuiPlayerCrashingStateChangeEvent* lpCrashEvent =
-                        reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);
-                    mbCrashBoundaryMessagePending = true;
-                    meCrashEntryState = static_cast<s32>(lpCrashEvent->meCurrentState);
-                    if (lpCrashEvent->meCurrentState != 0)
-                        mbShowDrivableMessage = true;
-                    break;
-                }
-                case 378:   // fire the deferred "Crashed" line
-                    if (meCrashEntryState == 0 && mbShowDrivableMessage)
-                    {
-                        GuiHudMessage lMessage;
-                        lMessage.Construct("Crashed");
-                        TriggerMessage(&lMessage);
-                        mbShowDrivableMessage = false;
-                    }
-                    break;
-                case 397:
-                    HandleShowtimeModeSwitch(reinterpret_cast<const GuiShowtimeModeSwitch*>(lpEvent));
-                    break;
-                case 399:
-                    HandleShowtimeMultiplierMessage(reinterpret_cast<const GuiHUDMessageShowtimeMultiplier*>(lpEvent));
-                    break;
-                case 400:
-                    HandleSignSmashMessage(reinterpret_cast<const GuiHUDMessageSignSmashed*>(lpEvent));
-                    break;
-                case 401:
-                    HandleCrushComboMessage(reinterpret_cast<const GuiHUDMessageCrushCombo*>(lpEvent));
-                    break;
-                case 404:
-                    HandlePowerParkingResult(reinterpret_cast<const GuiPowerParkResult*>(lpEvent));
-                    break;
-                case 419:
-                    HandleEventDistanceToFinish(reinterpret_cast<const GuiInEventDistanceToFinish*>(lpEvent));
-                    break;
-                case 420:
-                    HandleEventLeaderSplitTime(reinterpret_cast<const GuiInEventLeaderSplit*>(lpEvent));
-                    break;
-                case 421:
-                {
-                    GuiHudMessage lMessage;
-                    lMessage.Construct("EventNeck");
-                    TriggerMessage(&lMessage);
-                    break;
-                }
-                case 423:
-                    HandleEventFinisher(reinterpret_cast<const GuiInEventFinisher*>(lpEvent));
-                    break;
-                case 425:
-                    HandleRaceCheckpointReached(reinterpret_cast<const GuiRaceCheckpointReached*>(lpEvent));
-                    break;
-                case 429:
-                    HandleStuntPerformed(reinterpret_cast<const GuiHUDMessageStuntPerformed*>(lpEvent));
-                    break;
-                case 430:   // combo -- gated on a valid game-flow state
-                    if (mpGuiCache != NULL && mpGuiCache->miGameFlowState != -1)
-                        HandleComboPerformed(reinterpret_cast<const GuiHUDMessageComboPerformed*>(lpEvent));
-                    break;
-                case 431:
-                    TriggerMessage("StuntTimeUp");
-                    break;
-                case 433:
-                    HandleStartPursuitEvent();
-                    break;
-                case 439:
-                    HandleRivalryChangeEvent(reinterpret_cast<const GuiRivalryStatusChange*>(lpEvent));
-                    break;
-                case 440:
-                    HandleRivalFleeingEvent(reinterpret_cast<const GuiRivalIsFleeing*>(lpEvent));
-                    break;
-                case 445:
-                    HandleOnlineTeamChangeMessage(reinterpret_cast<const GuiOnlineTeamChangeEvent*>(lpEvent));
-                    break;
-                case 446:
-                {
-                    GuiHudMessage lMessage;
-                    lMessage.Construct("OnlRRBlEscpe");
-                    TriggerMessage(&lMessage);
-                    break;
-                }
-                case 447:
-                {
-                    GuiHudMessage lMessage;
-                    lMessage.Construct("OnlRRRacerBh");
-                    TriggerMessage(&lMessage);
-                    break;
-                }
-                case 448:
-                    HandleLeaderPassedMileBoundary(reinterpret_cast<const GuiLeaderPassedMileBoundaryEvent*>(lpEvent));
-                    break;
-                case 449:
-                    HandleLeaderPassedKMBoundary(reinterpret_cast<const GuiLeaderPassedKMBoundaryEvent*>(lpEvent));
-                    break;
-                case 450:
-                    HandlePlayerEliminated(reinterpret_cast<const s32*>(lpEvent));
-                    break;
-                case 451:
-                {
-                    GuiHudMessage lMessage;
-                    lMessage.Construct("OnlRRYouElim");
-                    TriggerMessage(&lMessage);
-                    break;
-                }
-                case 452:
-                {
-                    GuiHudMessage lMessage;
-                    lMessage.Construct("OnlRRLastBl");
-                    TriggerMessage(&lMessage);
-                    break;
-                }
-                case 453:
-                    HandleTraitorousTakedown(reinterpret_cast<const GuiTraitorousTakedownEvent*>(lpEvent));
-                    break;
-                case 454:
-                    HandleBurningHomeRunCheckpointReached(
-                        reinterpret_cast<const GuiBHRCheckpointReachedEvent*>(lpEvent));
-                    break;
-                case 455:
-                    HandleBurningHomeRunRunnerCrashes(
-                        reinterpret_cast<const GuiHUDMessageBHRRunnerCrashed*>(lpEvent));
-                    break;
-                case 482:
-                    HandleNetworkPlayerCrashedEvent(
-                        reinterpret_cast<const GuiNetworkPlayerCrashingEvent*>(lpEvent));
-                    break;
-                case 483:
-                    HandleNetworkBattling(reinterpret_cast<const GuiNetworkPlayerBattlingEvent*>(lpEvent));
-                    break;
-                case 484:
-                    HandleTookLead(reinterpret_cast<const GuiTookLeadEvent*>(lpEvent));
-                    break;
-                case 485:
-                    HandleTookLast(reinterpret_cast<const GuiTookLastEvent*>(lpEvent));
-                    break;
-                case 486:
-                    HandleNetworkTailing(reinterpret_cast<const GuiNetworkPlayerOnTailEvent*>(lpEvent));
-                    break;
-                case 487:
-                    HandleOnlineStuntRunElimination(
-                        reinterpret_cast<const GuiOnlineStuntRunEliminationEvent*>(lpEvent));
-                    break;
-                case 488:
-                    HandleOnlineStuntRunLeading(reinterpret_cast<const GuiOnlineStuntRunLeadingEvent*>(lpEvent));
-                    break;
-                case 489:
-                    HandleOnlineStuntRunVictory(reinterpret_cast<const GuiOnlineStuntRunVictoryEvent*>(lpEvent));
-                    break;
-                case 490:
-                    HandleOnlineStuntRunLastRun(reinterpret_cast<const GuiOnlineStuntRunLastRunEvent*>(lpEvent));
-                    break;
-                case 491:
-                    HandleOnlineStuntRunMessage(reinterpret_cast<const GuiOnlineStuntRunMessageEvent*>(lpEvent));
-                    break;
-
-                case 538:   // ticker on/off
-                    mbTickerIsActive = *reinterpret_cast<const bool*>(lpEvent);
-                    break;
-                case 540:   // toggle the "change car" prompt
-                    mbShowChangeCarMessage = (mbShowChangeCarMessage == false);
-                    break;
-
-                case 542:   // burnout-skillz "X beat Y's record" HUD flash
-                {
-                    CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache");   // cpp:1220
-                    const FreeburnChallengeManager* lpChallengeManager =
-                        mpGuiCache->GetFreeburnChallengeManager();
-
-                    // Suppress the flash while a freeburn challenge is live (running / showing results).
-                    if (!(lpChallengeManager->IsRunning() || lpChallengeManager->IsShowingResults()))
-                    {
-                        const GuiNewBurnoutHudMessageEvent* lpHudMessageEvent =
-                            reinterpret_cast<const GuiNewBurnoutHudMessageEvent*>(lpEvent);
-                        const CgsID lMessageId =
-                            KA_SKILLZ_MESSAGE_IDS[lpHudMessageEvent->meMessageType][lpHudMessageEvent->meSkill];
-
-                        if (lMessageId != 0)
-                        {
-                            GuiHudMessage lMessage;
-                            lMessage.Construct(lMessageId);
-
-                            bool lbValid = true;
-                            switch (lpHudMessageEvent->meMessageType)
-                            {
-                                case GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_BEAT_YS:
-                                {
-                                    CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache != NULL");   // cpp:1237
-                                    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpNewOwner =
-                                        mpGuiCache->GetOnlinePlayerInfo(
-                                                                                lpHudMessageEvent->meNewOwner);
-                                    CGS_ASSERT(lpNewOwner != NULL,
-                                        "mpGuiCache->GetOnlinePlayerInfo( lpHudMessageEvent->meNewOwner ) != NULL"); // cpp:1238
-
-                                    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpFirst =
-                                        mpGuiCache->GetOnlinePlayerInfo(
-                                                                                lpHudMessageEvent->meNewOwner);
-                                    if (lpFirst == NULL)
-                                    {
-                                        lbValid = false;
-                                    }
-                                    else
-                                    {
-                                        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpSecond =
-                                            mpGuiCache->GetOnlinePlayerInfo(
-                                                                                    lpHudMessageEvent->mePreviousOwner);
-                                        if (lpSecond == NULL)
-                                        {
-                                            lbValid = false;
-                                        }
-                                        else
-                                        {
-                                            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0,
-                                                              lpFirst->mPlayerName.macName);
-                                            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0,
-                                                              lpSecond->mPlayerName.macName);
-                                        }
-                                    }
-                                    break;
-                                }
-                                case GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_BEAT_YOUR:
-                                {
-                                    CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache != NULL");   // cpp:1264
-                                    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOwner =
-                                        mpGuiCache->GetOnlinePlayerInfo(
-                                                                                lpHudMessageEvent->meNewOwner);
-                                    if (lpOwner == NULL)
-                                        lbValid = false;
-                                    else
-                                        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
-                                                          lpOwner->mPlayerName.macName);
-                                    break;
-                                }
-                                case GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_GOT:
-                                {
-                                    CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache != NULL");   // cpp:1281
-                                    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOwner =
-                                        mpGuiCache->GetOnlinePlayerInfo(
-                                                                                lpHudMessageEvent->meNewOwner);
-                                    if (lpOwner == NULL)
-                                        lbValid = false;
-                                    else
-                                        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
-                                                          lpOwner->mPlayerName.macName);
-                                    break;
-                                }
-                                case GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_YOU_GOT:
-                                    CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache != NULL");   // cpp:1298
-                                    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1,
-                                                      "PLAYER_NAME_STRING_ID");
-                                    break;
-                                default:
-                                    // X360 streams "Invalid state : " + meMessageType (folded); the
-                                    // release flow continues (lbValid untouched).
-                                    CGS_FAIL_STREAM_AT("Invalid state : " << lpHudMessageEvent->meMessageType << "\n", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1305);   // cpp:1305
-                                    break;
-                            }
-
-                            if (lbValid)
-                            {
-                                if (static_cast<s32>(lpHudMessageEvent->meSkill) == 12
-                                    || static_cast<s32>(lpHudMessageEvent->meSkill) == 13)
-                                {
-                                    CGS_ASSERT(lpHudMessageEvent->mRoadID != 0,
-                                               "lpHudMessageEvent->mRoadID != kCGSID_NULL");   // cpp:1318
-                                    char lacRoadNumber[12];
-                                    CgsCore::SPrintf(lacRoadNumber, 12, "%llu", lpHudMessageEvent->mRoadID);
-                                    const s32 liRoadSlot =
-                                        (lpHudMessageEvent->meMessageType != 0) ? 2 : 0;
-                                    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, liRoadSlot,
-                                                      lacRoadNumber);
-                                }
-                                TriggerMessage(&lMessage);
-                            }
-                        }
-                    }
-                    break;
-                }
-
-                case 548:   // wrecked-state machine (marks a wreck event this frame)
-                    lbHadWreckEvent = true;
-                    HandleWreckedEvent(reinterpret_cast<const GuiEventPlayerWrecked*>(lpEvent));
-                    break;
-                case 549:
-                    TriggerMessage("JumpFailed");
-                    break;
-                case 550:   // BYTE payload on the X360 (lbz event+0 @0x82526F00)
-                    if (*reinterpret_cast<const bool*>(lpEvent))
-                        TriggerMessage("TimeUpPos");
-                    else
-                        TriggerMessage("TimeUpNeg");
-                    break;
-                case 551:
-                    TriggerMessage("CantPaintCar");
-                    break;
-                case 552:
-                    TriggerMessage("NeedToFixCar");
-                    break;
-                case 576:   // park the challenge-triggered flag (clears any pending challenge-end)
-                    mbChallengeTriggered = true;
-                    mbChallengeEnded = false;
-                    break;
-                case 578:
-                    HandleChallengeEnded(reinterpret_cast<const GuiChallengeEndEvent*>(lpEvent));
-                    break;
-                case 596:   // developer-challenges-completed bit set (handler = its own ledger row)
-                    HandleDeveloperChallengeMessageDEBUG(
-                        reinterpret_cast<const GuiDeveloperChallengesCompleted*>(lpEvent));
-                    break;
-
-                default:
-                    break;
-            }
-}
-
 // @ 0x82525FC0
 void HudMessageAnalyzer::Update(const CgsGui::GuiEventQueueBase<32768, 16>* lpGuiEventQueue,
                                 CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpViewOutputQueue)
 {
-    // Entry tripwires (cpp:535 streamed / cpp:538) and adopt the view output queue.
-    CGS_ASSERT_AT(lpViewOutputQueue != NULL,
-               "View output queue is not valid. Is it definately locked for writing?", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 538);
+    // Entry tripwires: streamed line 535 (ARTIST 0x82525FFC..0x82526060, li r5,0x217) then the adopt store
+    // (0x82526068 stw r28,8(r31)) and the plain line-538 assert (0x82526070, li r5,0x21a).
+    CGS_ASSERT_STREAM_AT(lpViewOutputQueue != NULL,
+               "View output queue is not valid. Is it definately locked for writing?", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 535);
     mpViewOutputQueue = lpViewOutputQueue;
     CGS_ASSERT_AT(lpGuiEventQueue != NULL, "lpEventQueue != NULL", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 538);
 
-    bool lbHadWreckEvent = false;   // v84
+    bool lbIsWrecked = false;   // DWARF :544
 
-    const CgsModule::Event* lpEvent = NULL;
-    s32 liEventSize = 0;
+    // DWARF :546..548; GetFirstEvent writes lpEvent and liEventSize before any read (ARTIST passes the
+    // slots 0x54/0x90 straight in, no zeroing stores).
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
     s32 liEventType = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
-    if (lpEvent != NULL)
+    while (lpEvent != NULL)
     {
-        do
+        switch (liEventType)
         {
-            ProcessInputEvent(lpEvent, liEventType, lbHadWreckEvent);
+            case 64:   // adopt the shared GuiCache pointer delivered by the first record
+                if (mpGuiCache == NULL)
+                {
+                    mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
+                    CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache");
+                }
+                break;
 
-            liEventType = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+            case 93:   // shutdown / sign-multiplier reset
+                mShutdownPending = 0;
+                miLastSignMultiplier = 0;
+                break;
+
+            case 149:
+                HandleGenericHUDMessage(reinterpret_cast<const GuiGenericHUDMessage*>(lpEvent));
+                break;
+            case 150:
+                HandleJoinedEvent(reinterpret_cast<const GuiEventCarJoinedEvent*>(lpEvent));
+                break;
+            case 151:
+                HandleEliminatedEvent(reinterpret_cast<const GuiEventCarEliminatedFromEvent*>(lpEvent));
+                break;
+            case 153:
+                TriggerMessage("WrongWay");
+                break;
+            case 168:
+                mbRoadRageTargetReached = true;
+                break;
+            case 177:
+                HandleDirtyTrickNew(reinterpret_cast<const GuiDirtyTrickNewEvent*>(lpEvent));
+                break;
+            case 179:
+                HandleDirtyTrickTriggered(reinterpret_cast<const GuiDirtyTrickTriggerEvent*>(lpEvent));
+                break;
+            case 181:
+                HandleDirtyTrickEnded(reinterpret_cast<const GuiDirtyTrickEndedEvent*>(lpEvent));
+                break;
+            case 206:
+                HandleChainedBoost(reinterpret_cast<const GuiEventBoostInfo*>(lpEvent));
+                break;
+            case 216:   // "SuperJump" -- only when no online start is in progress
+                if (!mpGuiCache->IsOnlineStartInProgress())
+                {
+                    GuiHudMessage lMessage;
+                    lMessage.Construct("SuperJump");
+                    TriggerMessage(&lMessage);
+                }
+                break;
+            case 217:
+            case 218:
+                // [gateui r4 boot fix] 218 (GuiEventBoostBarStuntInfo) shares this arm: the
+                // console dispatches BOTH stunt-info flavours to HandleStuntInfo (scout.md
+                // section C and the _gUI_01 banner agree; the two payloads are the same
+                // 12-byte {type, current, total} record, ids 217/218 chosen by game mode in
+                // TranslateGameActionsToGuiEvents case 58). The reconstructed switch carried
+                // only 217, so the freeburn flavour (218, the one a free drive posts) fell
+                // through the default and the HUD popup never fired -- boot-drive
+                // 2026-08-20 17:21: gui-event id=218 posted, no hud rung.
+                HandleStuntInfo(reinterpret_cast<const GuiEventStuntInfo*>(lpEvent));
+                break;
+            case 219:
+                HandleStuntsComplete(reinterpret_cast<const GuiEventStuntAreaComplete*>(lpEvent));
+                break;
+            case 220:
+                HandleStuntsComplete(reinterpret_cast<const GuiEventStuntAllComplete*>(lpEvent));
+                break;
+            case 267:
+                HandleRemotePlayerDisconnect(
+                    reinterpret_cast<const GuiNetworkRemotePlayerDisconnectEvent*>(lpEvent));
+                break;
+            case 276:
+                HandlePlayerJoinedLobby(reinterpret_cast<const GuiEventNetworkPlayerJoinedLobby*>(lpEvent));
+                break;
+            case 277:
+                HandlePlayerLeftLobby(reinterpret_cast<const GuiEventNetworkPlayerLeftLobby*>(lpEvent));
+                break;
+
+            case 291:   // shares the in-game-message-queue reset with id 320
+            case 320:
+            {
+                // ⭐ [gateui r4] CE-4: REWRITTEN AGAINST THE REAL MEMBERS. The round-2
+                // body wrote three consumer-named carve fields
+                // (mu64PendingEventPayload / miPendingEventStatusA / ...B) that were an
+                // ALIAS of the cache's InGameMessagesQueue: the console forms the queue
+                // base itself here --
+                //     0x82526B0C  addi r11, r11, 0x4080   ; &mInGameMessagesQueue
+                //     0x82526B10  lwz  r10, 0x8B0(r11)    ; maeMessageState[0]
+                //     0x82526B14  std  r25, 0x8B8(r11)    ; muCurrentEventEndTime = 0
+                //     0x82526B28  stw  r25, 0x8B0(r11)    ; maeMessageState[0] = 0
+                //     0x82526B2C  lwz  r10, 0x8B4(r11)    ; maeMessageState[1]
+                //     0x82526B40  stw  r25, 0x8B4(r11)    ; maeMessageState[1] = 0
+                // (r25 == 0, `li r25, 0` @0x82525FE0). 16512+0x8B0/0x8B4/0x8B8 are the
+                // 18736/18740/18744 the carve was named after.
+                //
+                // So the arm's real meaning: DROP THE LIVE EXPIRY AND CANCEL ANY SLOT
+                // THAT HAS NOT BECOME VISIBLE YET -- states 1 and 2 are
+                // E_MESSAGESTATE_WAITING and E_MESSAGESTATE_TRANSIN
+                // (BrnInGameMessagesComponent.h); VISIBLE(3)/TRANSOUT(4) slots are left
+                // alone to finish their transition, which is why the compare is against
+                // exactly {1,2} and not "non-zero".
+                mpGuiCache->GetInGameMessagesQueue()->ClearPending();   // DWARF InGameMessagesQueue::ClearPending (h:103)
+                break;
+            }
+
+            case 305:
+                CGS_ASSERT(lpEvent != NULL, "lpGuiEventAllOfTypeComplete != NULL");
+                HandleAllEventsOfTypeComplete(
+                    static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
+                        *reinterpret_cast<const s32*>(lpEvent)));
+                break;
+            case 306:
+            {
+                GuiHudMessage lMessage;
+                lMessage.Construct("EvryRivShut");
+                TriggerMessage(&lMessage);
+                break;
+            }
+            case 310:   // arm the "100% complete online" game-completed countdown
+            {
+                // The payload gate is a BYTE load on the X360 (lbz event+0 @0x825266B8).
+                if (mpGuiCache->GetGameMode() != -1
+                    && *reinterpret_cast<const bool*>(lpEvent)
+                    && !mpGuiCache->GetProgressionProfile()->GetOneHundredHudMessageViewed())
+                {
+                    mbGameCompletedHudMessagePending = true;
+                    mfTimeUntilGameCompletedHudMessage = KF_TIMEUNTIL_ONE_HUNDRED_MESSAGE;
+                }
+                break;
+            }
+            case 312:
+            {
+                GuiHudMessage lMessage;
+                lMessage.Construct("EvryEventJnc");
+                TriggerMessage(&lMessage);
+                break;
+            }
+            case 313:
+                CGS_ASSERT(lpEvent != NULL, "lpGuiEventAllJunctionsDiscoveredOfType != NULL");
+                HandleAllJunctionsOfTypeFound(
+                    static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
+                        *reinterpret_cast<const s32*>(lpEvent)));
+                break;
+            case 315:
+            {
+                GuiHudMessage lMessage;
+                lMessage.Construct("EvryDrveThru");
+                TriggerMessage(&lMessage);
+                break;
+            }
+            case 316:
+                HandleFailedToStartBurningRoute(reinterpret_cast<const GuiEventFailedToStartEvent*>(lpEvent));
+                break;
+            case 322:
+                mbTimeExtMsgPending = false;
+                mbRoadOneMoreCrashToTotalledPending = false;
+                mbRoadRageTargetReached = false;
+                break;
+            case 337:
+                HandleRoadRuleFailed(reinterpret_cast<const GuiEventRoadRuleFail*>(lpEvent));
+                break;
+            case 342:
+                HandleNewRoadRulesHighScore(reinterpret_cast<const GuiEventRoadRuleNewHighScore*>(lpEvent));
+                break;
+            case 348:   // road-rage "one more crash to totalled" flag (byte @ record+4)
+                if (reinterpret_cast<const GuiEventRoadRagePlayerDamage*>(lpEvent)->maData[4])
+                    mbRoadOneMoreCrashToTotalledPending = true;
+                break;
+            case 350:   // adopt the player profile delivered by the event
+            {
+                BrnProgression::Profile* lpProfile =
+                    *reinterpret_cast<BrnProgression::Profile* const*>(lpEvent);
+                mpProfile = lpProfile;
+                CGS_ASSERT(lpProfile != NULL, "mpProfile");
+                break;
+            }
+            case 363:
+                HandleTakedown(reinterpret_cast<const GuiTakedownEvent*>(lpEvent));
+                break;
+            case 365:
+                HandleImpact(reinterpret_cast<const GuiImpactEvent*>(lpEvent));
+                break;
+            case 366:
+                HandleDriveThrough(reinterpret_cast<const GuiDriveThroughEvent*>(lpEvent));
+                break;
+            case 368:
+                HandleSignatureStunt(reinterpret_cast<const GuiSignatureStuntEvent*>(lpEvent));
+                break;
+            case 369:
+                HandleLiveRevengeUpdate(reinterpret_cast<const GuiLiveRevengeUpdateEvent*>(lpEvent));
+                break;
+            case 375:   // park the trophy-car-unlocked record (mode must be valid)
+                if (mpGuiCache->GetGameMode() != -1)
+                {
+                    mbTrophyCarUnlockPending = true;
+                    mTrophyCarUnlockedEvent = *reinterpret_cast<const GuiEventTrophyCarUnlock*>(lpEvent);
+                }
+                break;
+            case 377:   // crash-bar boundary bookkeeping
+            {
+                const GuiPlayerCrashingStateChangeEvent* lpCrashEvent =
+                    reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);
+                mbCrashBoundaryMessagePending = true;
+                meCrashEntryState = static_cast<s32>(lpCrashEvent->meCurrentState);
+                if (lpCrashEvent->meCurrentState != 0)
+                    mbShowDrivableMessage = true;
+                break;
+            }
+            case 378:   // fire the deferred "Crashed" line
+                if (meCrashEntryState == 0 && mbShowDrivableMessage)
+                {
+                    GuiHudMessage lMessage;
+                    lMessage.Construct("Crashed");
+                    TriggerMessage(&lMessage);
+                    mbShowDrivableMessage = false;
+                }
+                break;
+            case 397:
+                HandleShowtimeModeSwitch(reinterpret_cast<const GuiShowtimeModeSwitch*>(lpEvent));
+                break;
+            case 399:
+                HandleShowtimeMultiplierMessage(reinterpret_cast<const GuiHUDMessageShowtimeMultiplier*>(lpEvent));
+                break;
+            case 400:
+                HandleSignSmashMessage(reinterpret_cast<const GuiHUDMessageSignSmashed*>(lpEvent));
+                break;
+            case 401:
+                HandleCrushComboMessage(reinterpret_cast<const GuiHUDMessageCrushCombo*>(lpEvent));
+                break;
+            case 404:
+                HandlePowerParkingResult(reinterpret_cast<const GuiPowerParkResult*>(lpEvent));
+                break;
+            case 419:
+                HandleEventDistanceToFinish(reinterpret_cast<const GuiInEventDistanceToFinish*>(lpEvent));
+                break;
+            case 420:
+                HandleEventLeaderSplitTime(reinterpret_cast<const GuiInEventLeaderSplit*>(lpEvent));
+                break;
+            case 421:
+            {
+                GuiHudMessage lMessage;
+                lMessage.Construct("EventNeck");
+                TriggerMessage(&lMessage);
+                break;
+            }
+            case 423:
+                HandleEventFinisher(reinterpret_cast<const GuiInEventFinisher*>(lpEvent));
+                break;
+            case 425:
+                HandleRaceCheckpointReached(reinterpret_cast<const GuiRaceCheckpointReached*>(lpEvent));
+                break;
+            case 429:
+                HandleStuntPerformed(reinterpret_cast<const GuiHUDMessageStuntPerformed*>(lpEvent));
+                break;
+            case 430:   // combo -- gated on a valid game-flow state
+                if (mpGuiCache != NULL && mpGuiCache->miGameFlowState != -1)
+                    HandleComboPerformed(reinterpret_cast<const GuiHUDMessageComboPerformed*>(lpEvent));
+                break;
+            case 431:
+                TriggerMessage("StuntTimeUp");
+                break;
+            case 433:
+                HandleStartPursuitEvent();
+                break;
+            case 439:
+                HandleRivalryChangeEvent(reinterpret_cast<const GuiRivalryStatusChange*>(lpEvent));
+                break;
+            case 440:
+                HandleRivalFleeingEvent(reinterpret_cast<const GuiRivalIsFleeing*>(lpEvent));
+                break;
+            case 445:
+                HandleOnlineTeamChangeMessage(reinterpret_cast<const GuiOnlineTeamChangeEvent*>(lpEvent));
+                break;
+            case 446:
+            {
+                GuiHudMessage lMessage;
+                lMessage.Construct("OnlRRBlEscpe");
+                TriggerMessage(&lMessage);
+                break;
+            }
+            case 447:
+            {
+                GuiHudMessage lMessage;
+                lMessage.Construct("OnlRRRacerBh");
+                TriggerMessage(&lMessage);
+                break;
+            }
+            case 448:
+                HandleLeaderPassedMileBoundary(reinterpret_cast<const GuiLeaderPassedMileBoundaryEvent*>(lpEvent));
+                break;
+            case 449:
+                HandleLeaderPassedKMBoundary(reinterpret_cast<const GuiLeaderPassedKMBoundaryEvent*>(lpEvent));
+                break;
+            case 450:
+                HandlePlayerEliminated(reinterpret_cast<const s32*>(lpEvent));
+                break;
+            case 451:
+            {
+                GuiHudMessage lMessage;
+                lMessage.Construct("OnlRRYouElim");
+                TriggerMessage(&lMessage);
+                break;
+            }
+            case 452:
+            {
+                GuiHudMessage lMessage;
+                lMessage.Construct("OnlRRLastBl");
+                TriggerMessage(&lMessage);
+                break;
+            }
+            case 453:
+                HandleTraitorousTakedown(reinterpret_cast<const GuiTraitorousTakedownEvent*>(lpEvent));
+                break;
+            case 454:
+                HandleBurningHomeRunCheckpointReached(
+                    reinterpret_cast<const GuiBHRCheckpointReachedEvent*>(lpEvent));
+                break;
+            case 455:
+                HandleBurningHomeRunRunnerCrashes(
+                    reinterpret_cast<const GuiHUDMessageBHRRunnerCrashed*>(lpEvent));
+                break;
+            case 482:
+                HandleNetworkPlayerCrashedEvent(
+                    reinterpret_cast<const GuiNetworkPlayerCrashingEvent*>(lpEvent));
+                break;
+            case 483:
+                HandleNetworkBattling(reinterpret_cast<const GuiNetworkPlayerBattlingEvent*>(lpEvent));
+                break;
+            case 484:
+                HandleTookLead(reinterpret_cast<const GuiTookLeadEvent*>(lpEvent));
+                break;
+            case 485:
+                HandleTookLast(reinterpret_cast<const GuiTookLastEvent*>(lpEvent));
+                break;
+            case 486:
+                HandleNetworkTailing(reinterpret_cast<const GuiNetworkPlayerOnTailEvent*>(lpEvent));
+                break;
+            case 487:
+                HandleOnlineStuntRunElimination(
+                    reinterpret_cast<const GuiOnlineStuntRunEliminationEvent*>(lpEvent));
+                break;
+            case 488:
+                HandleOnlineStuntRunLeading(reinterpret_cast<const GuiOnlineStuntRunLeadingEvent*>(lpEvent));
+                break;
+            case 489:
+                HandleOnlineStuntRunVictory(reinterpret_cast<const GuiOnlineStuntRunVictoryEvent*>(lpEvent));
+                break;
+            case 490:
+                HandleOnlineStuntRunLastRun(reinterpret_cast<const GuiOnlineStuntRunLastRunEvent*>(lpEvent));
+                break;
+            case 491:
+                HandleOnlineStuntRunMessage(reinterpret_cast<const GuiOnlineStuntRunMessageEvent*>(lpEvent));
+                break;
+
+            case 538:   // ticker on/off
+                mbTickerIsActive = *reinterpret_cast<const bool*>(lpEvent);
+                break;
+            case 540:   // toggle the "change car" prompt
+                mbShowChangeCarMessage = (mbShowChangeCarMessage == false);
+                break;
+
+            case 542:   // burnout-skillz "X beat Y's record" HUD flash
+            {
+                CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache");   // cpp:1220
+                const FreeburnChallengeManager* lpChallengeManager =
+                    mpGuiCache->GetFreeburnChallengeManager();
+
+                // Suppress the flash while a freeburn challenge is live (running / showing results).
+                if (!(lpChallengeManager->IsRunning() || lpChallengeManager->IsShowingResults()))
+                {
+                    const GuiNewBurnoutHudMessageEvent* lpHudMessageEvent =
+                        reinterpret_cast<const GuiNewBurnoutHudMessageEvent*>(lpEvent);
+                    const CgsID lMessageId =
+                        KA_SKILLZ_MESSAGE_IDS[lpHudMessageEvent->meMessageType][lpHudMessageEvent->meSkill];
+
+                    if (lMessageId != 0)
+                    {
+                        GuiHudMessage lMessage;
+                        lMessage.Construct(lMessageId);
+
+                        bool lbValid = true;
+                        switch (lpHudMessageEvent->meMessageType)
+                        {
+                            case GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_BEAT_YS:
+                            {
+                                CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache != NULL");   // cpp:1237
+                                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpNewOwner =
+                                    mpGuiCache->GetOnlinePlayerInfo(
+                                                                            lpHudMessageEvent->meNewOwner);
+                                CGS_ASSERT(lpNewOwner != NULL,
+                                    "mpGuiCache->GetOnlinePlayerInfo( lpHudMessageEvent->meNewOwner ) != NULL"); // cpp:1238
+
+                                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpFirst =
+                                    mpGuiCache->GetOnlinePlayerInfo(
+                                                                            lpHudMessageEvent->meNewOwner);
+                                if (lpFirst == NULL)
+                                {
+                                    lbValid = false;
+                                }
+                                else
+                                {
+                                    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpSecond =
+                                        mpGuiCache->GetOnlinePlayerInfo(
+                                                                                lpHudMessageEvent->mePreviousOwner);
+                                    if (lpSecond == NULL)
+                                    {
+                                        lbValid = false;
+                                    }
+                                    else
+                                    {
+                                        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0,
+                                                          lpFirst->mPlayerName.macName);
+                                        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0,
+                                                          lpSecond->mPlayerName.macName);
+                                    }
+                                }
+                                break;
+                            }
+                            case GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_BEAT_YOUR:
+                            {
+                                CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache != NULL");   // cpp:1264
+                                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOwner =
+                                    mpGuiCache->GetOnlinePlayerInfo(
+                                                                            lpHudMessageEvent->meNewOwner);
+                                if (lpOwner == NULL)
+                                    lbValid = false;
+                                else
+                                    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
+                                                      lpOwner->mPlayerName.macName);
+                                break;
+                            }
+                            case GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_GOT:
+                            {
+                                CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache != NULL");   // cpp:1281
+                                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOwner =
+                                    mpGuiCache->GetOnlinePlayerInfo(
+                                                                            lpHudMessageEvent->meNewOwner);
+                                if (lpOwner == NULL)
+                                    lbValid = false;
+                                else
+                                    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
+                                                      lpOwner->mPlayerName.macName);
+                                break;
+                            }
+                            case GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_YOU_GOT:
+                                CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache != NULL");   // cpp:1298
+                                lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1,
+                                                  "PLAYER_NAME_STRING_ID");
+                                break;
+                            default:
+                                // X360 streams "Invalid state : " + meMessageType (folded); the
+                                // release flow continues (lbValid untouched).
+                                CGS_FAIL_STREAM_AT("Invalid state : " << lpHudMessageEvent->meMessageType << "\n", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1305);   // cpp:1305
+                                break;
+                        }
+
+                        if (lbValid)
+                        {
+                            if (static_cast<s32>(lpHudMessageEvent->meSkill) == 12
+                                || static_cast<s32>(lpHudMessageEvent->meSkill) == 13)
+                            {
+                                CGS_ASSERT(lpHudMessageEvent->mRoadID != 0,
+                                           "lpHudMessageEvent->mRoadID != kCGSID_NULL");   // cpp:1318
+                                char lacRoadNumber[12];
+                                CgsCore::SPrintf(lacRoadNumber, 12, "%llu", lpHudMessageEvent->mRoadID);
+                                const s32 liRoadSlot =
+                                    (lpHudMessageEvent->meMessageType != 0) ? 2 : 0;
+                                lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, liRoadSlot,
+                                                  lacRoadNumber);
+                            }
+                            TriggerMessage(&lMessage);
+                        }
+                    }
+                }
+                break;
+            }
+
+            case 548:   // wrecked-state machine (marks a wreck event this frame)
+                lbIsWrecked = true;
+                HandleWreckedEvent(reinterpret_cast<const GuiEventPlayerWrecked*>(lpEvent));
+                break;
+            case 549:
+                TriggerMessage("JumpFailed");
+                break;
+            case 550:   // BYTE payload on the X360 (lbz event+0 @0x82526F00)
+                if (*reinterpret_cast<const bool*>(lpEvent))
+                    TriggerMessage("TimeUpPos");
+                else
+                    TriggerMessage("TimeUpNeg");
+                break;
+            case 551:
+                TriggerMessage("CantPaintCar");
+                break;
+            case 552:
+                TriggerMessage("NeedToFixCar");
+                break;
+            case 576:   // park the challenge-triggered flag (clears any pending challenge-end)
+                mbChallengeTriggered = true;
+                mbChallengeEnded = false;
+                break;
+            case 578:
+                HandleChallengeEnded(reinterpret_cast<const GuiChallengeEndEvent*>(lpEvent));
+                break;
+            case 596:   // developer-challenges-completed bit set (handler = its own ledger row)
+                HandleDeveloperChallengeMessageDEBUG(
+                    reinterpret_cast<const GuiDeveloperChallengesCompleted*>(lpEvent));
+                break;
+
+            default:
+                break;
         }
-        while (lpEvent != NULL);
+
+        liEventType = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 
     // ---- deferred-message timer passes (run once per frame after the drain) ----
@@ -2269,7 +2261,7 @@ void HudMessageAnalyzer::Update(const CgsGui::GuiEventQueueBase<32768, 16>* lpGu
     }
 
     // Reset the wreck-duration state machine when no wreck event arrived this frame.
-    if (!lbHadWreckEvent)
+    if (!lbIsWrecked)
     {
         mfCurrentWreckDuration = 0.0f;
         mePlayersCurrentlyWreckState = E_WRECKED_STATE_NOT_WRECKED;
