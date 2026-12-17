@@ -985,7 +985,7 @@ void AIAggression::StopAttacking(EStopAttack leStopAttack)
     else
     {
         const f32 lfAggressionLevel = mpCar->GetAggressiveness()->GetAggressionLevel();
-        const f32 lfWaitTime = vpu::Lerp(KF_MIN_POST_ATTACK_WAIT_TIME, KF_MAX_POST_ATTACK_WAIT_TIME, lfAggressionLevel);
+        const f32 lfWaitTime = vpu::Lerp(KF_MAX_POST_ATTACK_WAIT_TIME, KF_MIN_POST_ATTACK_WAIT_TIME, lfAggressionLevel);
 
         // `fcmpu wait, 0.0 ; bge` @0x82793DEC/0x82793DF0 skips the assert on an unordered compare.
         CGS_ASSERT_AT(!(lfWaitTime < 0.0f), "lfWaitTime >= 0.0f", CGS_ARTIST_FILE, 1971);

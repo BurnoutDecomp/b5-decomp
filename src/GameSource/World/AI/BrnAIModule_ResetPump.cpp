@@ -149,48 +149,58 @@ void AIModule::ProcessRequestInterface(const AIModuleIO::InputBuffer* lpInputBuf
 void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lpResults,
                                          f32 lfTime)
 {
+    CgsDev::PerfMonCpu::StartMonitor(miResetOnTrackPM);                      // ARTIST 0x8279ABE0 (dword_82F30168)
+
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
-    if (lpPlayerAICar == 0)
+    if (lpPlayerAICar != 0)
     {
-        return;
-    }
+        mResetOnTrackManager.Update(
+            lpResults,
+            static_cast<EGlobalRaceCarIndex>(lpPlayerAICar->miRaceCarIndex),   // 0x8279AC1C
+            lfTime,
+            mCamera);
 
-    const s32 liPlayer = lpPlayerAICar->miRaceCarIndex; // 0x8279AC1C
-
-    mResetOnTrackManager.Update(
-        lpResults,
-        static_cast<EGlobalRaceCarIndex>(liPlayer),
-        lfTime,
-        mCamera);
-
-    // ARTIST 0x8279AC40..0x8279AE90. Keep the AI model in step with the
-    // world/physics reset. In-range cars also discard their pre-reset aggression
-    // target, even when the reset request failed.
-    const AIModuleIO::AIModuleResultInterface::ResetOnTrackResultQueue* lpResetResults = lpResults->GetResetOnTrackResultQueue();
-    for (s32 liResult = 0; liResult < lpResetResults->GetLength(); ++liResult)
-    {
-        const AIModuleIO::ResetOnTrackResult& lrResult = lpResetResults->GetEvent(liResult);
-        AICar* lpCar = GetAICar(lrResult.GetGlobalRaceCarIndex());
-        if (lpCar->meCarState == E_AI_CAR_STATE_IN_RANGE)
-            lpCar->GetDriver()->GetAggression()->Prepare(lpCar);
-        if (lrResult.GetState() == AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS)
+        // ARTIST 0x8279AC40..0x8279AE90. Keep the AI model in step with the
+        // world/physics reset. In-range cars also discard their pre-reset aggression
+        // target, even when the reset request failed.
+        const AIModuleIO::AIModuleResultInterface::ResetOnTrackResultQueue* lpResetResults = lpResults->GetResetOnTrackResultQueue();
+        for (s32 liResult = 0; liResult < lpResetResults->GetLength(); ++liResult)
         {
-            lpCar->mPosition = lrResult.GetResetPosition();
-            lpCar->SetDirection(lrResult.GetResetDirection());
-            // [PC HARNESS, NOT X360] BRN_AI_PAD_PLAYER=pursuit re-targets a reset target (BrnAIHarnessPad.h).
+            const AIModuleIO::ResetOnTrackResult& lrResult = lpResetResults->GetEvent(liResult);
+            AICar* lpCar = GetAICar(lrResult.GetGlobalRaceCarIndex());
+            if (lpCar->meCarState == E_AI_CAR_STATE_IN_RANGE)
+                lpCar->GetDriver()->GetAggression()->Prepare(lpCar);
+            if (lrResult.GetState() == AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS)
+            {
+                lpCar->mPosition = lrResult.GetResetPosition();
+                lpCar->SetDirection(lrResult.GetResetDirection());
+                // ARTIST 0x8279AD14..0x8279AD84: the debug print (flag word 0x82F31908, stream
+                // 0x82F31904, strings 0x820C8BC4 and 0x82001CC4).
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                    *CgsDev::Log::gpDebugPrint << "<AI> Transfrom dir set to " << lrResult.GetResetDirection() << "\n";
+                // [PC HARNESS, NOT X360] BRN_AI_PAD_PLAYER=pursuit re-targets a reset target (BrnAIHarnessPad.h).
+
+            }
+            else if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "<AI> Transform NOT set\n";          // ARTIST 0x8279AD88..0x8279ADAC (0x820C8BAC)
+            }
+        }
+        const AIModuleIO::AIModuleResultInterface::PlaceOnTrackRequestQueue* lpPlacements = lpResults->GetPlaceOnTrackRequestQueue();
+        for (s32 liPlacement = 0; liPlacement < lpPlacements->GetLength(); ++liPlacement)
+        {
+            const AIModuleIO::PlaceOnTrackRequest& lrPlacement = lpPlacements->GetEvent(liPlacement);
+            AICar* lpCar = GetAICar(lrPlacement.GetGlobalRaceCarIndex());
+            lpCar->mPosition = lrPlacement.GetResetPosition();
+            lpCar->SetDirection(lrPlacement.GetResetDirection());
+            if (CgsDev::Message::gxMessageFilterFlags & 1)                   // ARTIST 0x8279AE00..0x8279AE7C
+                *CgsDev::Log::gpDebugPrint << "<AI> Transfrom dir set to " << lrPlacement.GetResetDirection() << "\n";
+            // [PC HARNESS, NOT X360] BRN_AI_PAD_PLAYER=pursuit re-targets a re-seated target (BrnAIHarnessPad.h).
 
         }
     }
-    const AIModuleIO::AIModuleResultInterface::PlaceOnTrackRequestQueue* lpPlacements = lpResults->GetPlaceOnTrackRequestQueue();
-    for (s32 liPlacement = 0; liPlacement < lpPlacements->GetLength(); ++liPlacement)
-    {
-        const AIModuleIO::PlaceOnTrackRequest& lrPlacement = lpPlacements->GetEvent(liPlacement);
-        AICar* lpCar = GetAICar(lrPlacement.GetGlobalRaceCarIndex());
-        lpCar->mPosition = lrPlacement.GetResetPosition();
-        lpCar->SetDirection(lrPlacement.GetResetDirection());
-        // [PC HARNESS, NOT X360] BRN_AI_PAD_PLAYER=pursuit re-targets a re-seated target (BrnAIHarnessPad.h).
 
-    }
+    CgsDev::PerfMonCpu::StopMonitor(miResetOnTrackPM);                       // ARTIST 0x8279AE90
 }
 
 // =================================================================================================

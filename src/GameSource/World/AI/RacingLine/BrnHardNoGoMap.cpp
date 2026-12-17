@@ -113,21 +113,23 @@ void HardNoGoMap::Prepare(s32 liSectionIndex)
 }
 
 // @0x82777840
-// Four vrlimi128 pairs pack the corners two-per-Vector4 (mask 8 = lane x, 4 = lane y,
-// 2 = lane z with a 2-word rotate, 1 = lane w with a 2-word rotate), then the average
+// DWARF BrnHardNoGoMap.cpp:87 lists SetX<VectorAxisX>, SetY<VectorAxisY>, SetZ<VectorAxisX> and
+// SetW<VectorAxisY> twice: the corners are packed two-per-Vector4 with the Vector4 lane setters
+// (the four vrlimi128 of each pair: mask 8 = lane x, 4 = lane y, 2 = lane z and 1 = lane w with a
+// 2-word rotate; the right vector is stored after every lane), then the average
 // portal width is accumulated into mfAverageWidth with three separate stfs to 0x44 --
 // i.e. the source assigns, adds and halves in three statements.
 void HardNoGoMap::SetCorners(Vector2 lCurrentLeft, Vector2 lCurrentRight,
                              Vector2 lPreviousLeft, Vector2 lPreviousRight)
 {
-    mCurrentAndPreviousLeft.mV = __vrlimi(mCurrentAndPreviousLeft.mV, lCurrentLeft.mV, 8, 0);
-    mCurrentAndPreviousLeft.mV = __vrlimi(mCurrentAndPreviousLeft.mV, lCurrentLeft.mV, 4, 0);
-    mCurrentAndPreviousLeft.mV = __vrlimi(mCurrentAndPreviousLeft.mV, lPreviousLeft.mV, 2, 2);
-    mCurrentAndPreviousLeft.mV = __vrlimi(mCurrentAndPreviousLeft.mV, lPreviousLeft.mV, 1, 2);
-    mCurrentAndPreviousRight.mV = __vrlimi(mCurrentAndPreviousRight.mV, lCurrentRight.mV, 8, 0);
-    mCurrentAndPreviousRight.mV = __vrlimi(mCurrentAndPreviousRight.mV, lCurrentRight.mV, 4, 0);
-    mCurrentAndPreviousRight.mV = __vrlimi(mCurrentAndPreviousRight.mV, lPreviousRight.mV, 2, 2);
-    mCurrentAndPreviousRight.mV = __vrlimi(mCurrentAndPreviousRight.mV, lPreviousRight.mV, 1, 2);
+    mCurrentAndPreviousLeft.SetX(lCurrentLeft.X());
+    mCurrentAndPreviousLeft.SetY(lCurrentLeft.Y());
+    mCurrentAndPreviousLeft.SetZ(lPreviousLeft.X());
+    mCurrentAndPreviousLeft.SetW(lPreviousLeft.Y());
+    mCurrentAndPreviousRight.SetX(lCurrentRight.X());
+    mCurrentAndPreviousRight.SetY(lCurrentRight.Y());
+    mCurrentAndPreviousRight.SetZ(lPreviousRight.X());
+    mCurrentAndPreviousRight.SetW(lPreviousRight.Y());
 
     mfAverageWidth  = rw::math::vpu::Magnitude(lCurrentLeft - lCurrentRight);    // stfs 0x44 @0x827778F0
     mfAverageWidth += rw::math::vpu::Magnitude(lPreviousLeft - lPreviousRight);  // stfs 0x44 @0x82777940
@@ -274,63 +276,61 @@ void HardNoGoMap::SpreadHNGAlongTrack(f32* lpafStretchDistance, f32 lfSpreadDist
 // The two row steps are computed OPEN-CODED here (0x8277798C..0x82777A8C), not through a call
 // to SectionLength -- there is no `bl` and no ready-assert in this body, so the source did the
 // two magnitudes directly rather than calling SectionLength(0) / SectionLength(1).
-void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* lpafStretchDistance)
+void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* laDistanceFromHNG)
 {
     const f32 lfLeftLength  = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft())  * KF_HNG_ROW_STEP;
     const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight()) * KF_HNG_ROW_STEP;
     const f32 lfStep = (lfRightLength - lfLeftLength) * KF_HNG_COLUMN_STEP;
 
-    for (s32 liHeight = KI_HNG_MAP_HEIGHT - 1; liHeight >= 0; --liHeight)
+    for (s32 liY = KI_HNG_MAP_HEIGHT - 1; liY >= 0; --liY)
     {
         f32 lfLength = lfLeftLength;
 
-        for (s32 liWidth = 0; liWidth < KI_HNG_MAP_WIDTH; ++liWidth)
+        for (s32 liX = 0; liX < KI_HNG_MAP_WIDTH; ++liX)
         {
             // NaN polarity (FX-AINAN2): `fcmpu budget, 0.0 ; ble` @0x82777AC0/0x82777AC4 is taken on
             // an unordered compare -- a NaN budget skips the column as an exhausted one does.
-            if (!(lpafStretchDistance[liWidth] > 0.0f))
+            if (!(laDistanceFromHNG[liX] > 0.0f))
             {
                 continue;   // ble -> the loop increment, skipping the step advance
             }
 
-            if (MapSquareOccupiedFast(liWidth, liHeight))
+            if (MapSquareOccupiedFast(liX, liY))
             {
-                lpafStretchDistance[liWidth] = 0.0f;
+                laDistanceFromHNG[liX] = 0.0f;
             }
             else
             {
-                SetMapSquare(liWidth, liHeight);
+                SetMapSquare(liX, liY);
 
-                lpafStretchDistance[liWidth] -= lfLength;
+                laDistanceFromHNG[liX] -= lfLength;
 
                 // NaN polarity (FX-AINAN2): `bgt -> next column` @0x82777B08/0x82777B0C -- a NaN
                 // budget falls into the neighbour fill; `<= 0` skipped it.
-                if (!(lpafStretchDistance[liWidth] > 0.0f))
+                if (!(laDistanceFromHNG[liX] > 0.0f))
                 {
-                    if (liWidth == 0)
+                    if (liX == 0)
                     {
-                        if (lpafStretchDistance[1] > 0.0f)
+                        if (laDistanceFromHNG[1] > 0.0f)
                         {
-                            lpafStretchDistance[0] = lpafStretchDistance[1];
+                            laDistanceFromHNG[0] = laDistanceFromHNG[1];
                         }
                     }
-                    else if (liWidth == KI_HNG_MAP_WIDTH - 1)
+                    else if (liX == KI_HNG_MAP_WIDTH - 1)
                     {
-                        if (lpafStretchDistance[KI_HNG_MAP_WIDTH - 2] > 0.0f)
+                        if (laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2] > 0.0f)
                         {
-                            lpafStretchDistance[KI_HNG_MAP_WIDTH - 1] =
-                                lpafStretchDistance[KI_HNG_MAP_WIDTH - 2];
+                            laDistanceFromHNG[KI_HNG_MAP_WIDTH - 1] =
+                                laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2];
                         }
                     }
                     else
                     {
-                        const f32 lfBelow = lpafStretchDistance[liWidth - 1];
-                        const f32 lfAbove = lpafStretchDistance[liWidth + 1];
-
-                        if (lfBelow > 0.0f && lfAbove > 0.0f)
+                        if (laDistanceFromHNG[liX - 1] > 0.0f && laDistanceFromHNG[liX + 1] > 0.0f)
                         {
-                            lpafStretchDistance[liWidth] =
-                                (lfBelow >= lfAbove) ? lfAbove : lfBelow;
+                            laDistanceFromHNG[liX] =
+                                (laDistanceFromHNG[liX - 1] >= laDistanceFromHNG[liX + 1])
+                                    ? laDistanceFromHNG[liX + 1] : laDistanceFromHNG[liX - 1];
                         }
                     }
                 }
@@ -351,12 +351,12 @@ void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* lpafStretchDistance)
 // `vmaddfp v0, (right - left), left, interp` == (right - left) * interp + left.
 f32 HardNoGoMap::SectionLength(f32 lfInterp)
 {
-    CGS_ASSERT_AT(mbReady, "Section cannot give length\n", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 1493);   // BrnHardNoGoMap.cpp:1493
+    CGS_ASSERT_STREAM_AT(mbReady, "Section cannot give length\n", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 1493);   // BrnHardNoGoMap.cpp:1493; ARTIST 0x82777E78..EEC streams the message
 
     const f32 lfLeftLength  = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft());
     const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight());
 
-    return (lfRightLength - lfLeftLength) * lfInterp + lfLeftLength;
+    return rw::math::vpu::Lerp(lfLeftLength, lfRightLength, lfInterp);
 }
 
 // @0x82783AA8
@@ -444,44 +444,44 @@ f32 HardNoGoMap::GetEstimatedRoadWidth(f32 lfHeightInterp)
 // the top. MapData is int32_t (DWARF BrnHardNoGoMap.h:24) precisely for this.
 bool HardNoGoMap::DistanceToHardNoGoEdge(Vector2 lPos, f32& lfDistance)
 {
-    f32 lfInterpX;   // out of GetHNGInterpXY: ARTIST 0x82777D70..78 stores no initial value
-    f32 lfInterpY;
-    GetHNGInterpXY(lPos, lfInterpX, lfInterpY);
+    f32 lfX;         // out of GetHNGInterpXY: ARTIST 0x82777D70..78 stores no initial value
+    f32 lfY;
+    GetHNGInterpXY(lPos, lfX, lfY);
 
     s32 liWidth;     // out of ConvertInterpToIndex: ARTIST 0x82777D7C..8C stores no initial value
     s32 liHeight;
-    ConvertInterpToIndex(lfInterpX, lfInterpY, liWidth, liHeight);
+    ConvertInterpToIndex(lfX, lfY, liWidth, liHeight);
 
-    const MapData lMapBit  = static_cast<MapData>(1u << liWidth);   // li 1 ; slw
-    MapData       lMapRow  = mHNGMap[liHeight];                     // lwzx @ 4*(height+8)
-    const bool    lbOccupied = ((lMapRow & lMapBit) == lMapBit);
+    MapData lRoadData = mHNGMap[liHeight];                                  // lwzx @ 4*(height+8)
+    MapData lMapMask  = static_cast<MapData>(1u << liWidth);                // li 1 ; slw
+    const bool lbOccupied = ((lRoadData & lMapMask) == lMapMask);
 
     if (lbOccupied)
     {
-        lMapRow = ~lMapRow;   // not r10, r10 -- now search for the nearest FREE square
+        lRoadData = ~lRoadData;   // not r10, r10 -- now search for the nearest FREE square
     }
 
-    if (lMapRow == -1)
+    if (lRoadData == -1)
     {
         lfDistance = 1.0f;    // flt_82001C98
         return lbOccupied;
     }
 
-    f32     lfRings = 1.0f;
-    MapData lMapMask = (lMapBit >> 1) | static_cast<MapData>(static_cast<u32>(lMapBit) << 1);
+    f32 lfSpreadCount = 1.0f;
+    lMapMask = (lMapMask >> 1) | static_cast<MapData>(static_cast<u32>(lMapMask) << 1);
 
-    while ((lMapMask & lMapRow) == 0)
+    while ((lMapMask & lRoadData) == 0)
     {
         if (lMapMask == -1)
         {
             break;            // the mask has saturated the whole row
         }
 
-        lfRings += 1.0f;
+        lfSpreadCount += 1.0f;
         lMapMask |= (lMapMask >> 1) | static_cast<MapData>(static_cast<u32>(lMapMask) << 1);
     }
 
-    lfDistance = lfRings * KF_HNG_SQUARE_WIDTH;   // flt_820C665C == 1/32
+    lfDistance = lfSpreadCount * KF_HNG_SQUARE_WIDTH;   // flt_820C665C == 1/32
     return lbOccupied;
 }
 

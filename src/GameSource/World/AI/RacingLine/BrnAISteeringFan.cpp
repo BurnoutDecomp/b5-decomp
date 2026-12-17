@@ -666,7 +666,8 @@ void SteeringFan::IncludeDriftDirectionTracking(RacingLineGenerator* lpRacingLin
 
     for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
     {
-        const f32 lfAheadness = rw::math::vpu::Dot(mUnitDirection[liFanIndex], lLineVector);
+        const Vector2 lVectorToFanTarget = mUnitDirection[liFanIndex];     // DWARF :2354
+        const f32 lfAheadness = rw::math::vpu::Dot(lVectorToFanTarget, lLineVector);
         mfWeighting[eFan_DriftFinalDirection][liFanIndex] =
             (rw::math::fpu::Clamp(lfAheadness, -1.0f, 1.0f) + 1.0f) * 0.5f;
     }

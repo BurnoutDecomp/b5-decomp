@@ -187,16 +187,6 @@ namespace BrnAI
     // TU-LOCAL helpers.
     // ====================================================================================
 
-    // RwMath::IsValid( x ) -- the X360 check is a NaN SELF-COMPARE and nothing else.
-    // ⛔ CORRECTED (issue #31): the second half of the old note ("the engine treats inf as invalid
-    // too") was not true of the binary, and `std::isfinite` acted on it. Every recovered site is a
-    // `vcmpeqfp. vX,vX,vX` (e.g. AIModule::StoreDrivenCarData's "Invalid car matrix"/"Invalid car
-    // velocity"/"Invalid car speed" cascade @0x82795A04 / 0x82795BD4 / 0x82795C70, and
-    // FindSignedAngleBetween2DVectors @0x82771730 / 0x827717C0), and `Inf == Inf` is TRUE -- so
-    // ARTIST does NOT assert on an infinite value. `rw::math::vpu::IsValid` in the SDK headers is
-    // already the self-compare; this local helper was the outlier.
-    static inline bool IsFinite(f32 lfValue) { return lfValue == lfValue; }
-
     // rw::math::fpu::Clamp<float>(x, lo, hi) exactly as the X360 inlines it -- the DecFIGS DWARF
     // lists fpu::Clamp<float> in CalculateSteeringAngle, AttemptToDriveAtDesiredSpeed,
     // ProximitySpeed and CorneringTopSpeed, and each is the same two-fsel ladder:
@@ -683,9 +673,8 @@ namespace BrnAI
         // fpu::Clamp<float> (DWARF) is the fsel ladder 0x8277D0B8..0x8277D0C4: a NaN output --
         // and a NaN recorded error keeps the PID integral NaN for good -- steers +1.0 on the
         // console. The old `if (< -1) ..; if (> 1) ..` passed the NaN on to the actuator.
-        const f32 lfSteer = ClampFsel(lfPidOut, -1.0f, 1.0f);
-        mfPIDOutput = lfSteer;                                   // 0x1D54
-        UpdateSteeringAngle(lfSteer);
+        mfPIDOutput = rw::math::fpu::Clamp(lfPidOut, -1.0f, 1.0f);   // 0x1D54
+        UpdateSteeringAngle(mfPIDOutput);
     }
 
     // ====================================================================================
@@ -1236,18 +1225,6 @@ namespace BrnAI
 
 namespace BrnAI
 {
-    // TU-local de-SIMD helpers (same shape as BrnAIDriver.cpp's; static, so no ODR clash).
-    namespace
-    {
-        // RwMath::IsValid( x ) -- a NaN SELF-COMPARE, exactly as `vcmpeqfp. vX,vX,vX`.
-        // ⛔ CORRECTED (issue #31): was `std::isfinite`, which also rejects +-Inf; ARTIST does not.
-        // See the banner on BrnAIDriver.cpp's IsFinite for the recovered compare sites.
-        inline bool IsFiniteU(f32 lfValue) { return lfValue == lfValue; }
-
-
-
-    }
-
     // ================================================================================
     // NearbyVehicles::Next @0x827667D8
     //

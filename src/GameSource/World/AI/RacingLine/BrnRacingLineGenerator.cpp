@@ -712,10 +712,7 @@ f32 RacingLineGenerator::GetIterativeHermite(Vector2 lInVectorA, Vector2 lInVect
     {
         FireStreamedTextAssert("Bad in vector B\n", 1848);
     }
-    if (!(lInterp == lInterp))
-    {
-        FireStreamedTextAssert("Bad in interp\n", 1849);
-    }
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(VecFloat(lInterp)), "Bad in interp\n", KPC_SOURCE_FILE_CPP, 1849);
     if (!IsValid2D(lInVector))
     {
         FireStreamedTextAssert("Bad in vector\n", 1850);
@@ -1767,10 +1764,7 @@ void RacingLineGenerator::GetPointAndNormalOnCurve(RacingLine* lpRacingLine, s32
 {
     SectionData* lpFirstTrySectionData = GetSectionPointer(lpRacingLine, liSectionIndex);
 
-    if (!(lfInterp == lfInterp))
-    {
-        FireStreamedTextAssert("Bad interp\n", 2148);
-    }
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(VecFloat(lfInterp)), "Bad interp\n", KPC_SOURCE_FILE_CPP, 2148);
 
     Vector2 lInVector;
     Vector2 lOutVector;
