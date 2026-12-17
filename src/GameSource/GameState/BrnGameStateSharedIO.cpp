@@ -148,7 +148,9 @@ void CarCheckpointData::MarkCheckpointAsHit(s32 liCheckpointIndex)
     CGS_ASSERT_AT(liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE, "liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1211);
 
 
-    CGS_ASSERT(mCheckpointsRemaining.IsBitSet(static_cast<u32>(liCheckpointIndex)), "Checkpoint either out of range or already hit!");
+    // ARTIST 0x8231C0DC: the streamed assert (StrStream over gpcMessageBuffer), BrnGameStateSharedIO.h:1214.
+    CGS_ASSERT_STREAM_AT(mCheckpointsRemaining.IsBitSet(static_cast<u32>(liCheckpointIndex)),
+                         "Checkpoint either out of range or already hit!", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1214);
 
 
     mCheckpointsRemaining.UnSetBit(static_cast<u32>(liCheckpointIndex));
@@ -161,7 +163,10 @@ void CarCheckpointData::MarkCheckpointAsHit(s32 liCheckpointIndex)
 // idiom), clamping an out-of-range result to -1.
 s32 CarCheckpointData::GetNextCheckpointIndex() const
 {
-    CGS_ASSERT(!mCheckpointsRemaining.IsZero(), "No checkpoints set");
+    // ARTIST 0x823261D8..0x82326278: a SWAR population count of the field (BitArray::CountSetBits), tested
+    // against 0; 0x82326280..0x823262F4 streams "No checkpoints set" (0x820253AC), file 0x82002774, line 0x4E8.
+    CGS_ASSERT_STREAM_AT(mCheckpointsRemaining.CountSetBits() != 0, "No checkpoints set",
+                         CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1256);
 
     const s32 liNextCheckpoint = mCheckpointsRemaining.GetFirstNonZeroBit();
     if (liNextCheckpoint >= KI_MAX_LANDMARKS_IN_MODE)

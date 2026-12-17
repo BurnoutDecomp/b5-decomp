@@ -891,59 +891,57 @@ namespace BrnGameState
 
         // The inbound queue is the network interface's own dirty-trick queue (console +0x2268 of
         // the interface). The loop re-reads its length every pass, as the console does.
-        const GameStateModuleIO::NetworkToGameStateInterface::DirtyTrickQueue* lpDirtyTrickQueue =
+        const GameStateModuleIO::NetworkToGameStateInterface::DirtyTrickQueue* lpDirtyTrickInputQueue =
             lpInput->GetNetworkToGameStateInterface()->GetDirtyTrickQueue();
 
-        for (s32 liIndex = 0; liIndex < lpDirtyTrickQueue->GetLength(); ++liIndex)
+        for (s32 liIndex = 0; liIndex < lpDirtyTrickInputQueue->GetLength(); ++liIndex)
         {
-            const BrnNetwork::BrnNetworkModuleIO::DirtyTrickEvent& lEvent = lpDirtyTrickQueue->GetEvent(liIndex);
+            // ARTIST 0x82383D9C..0x82383DC0 copies the 16-byte event onto the stack and works from the copy.
+            const BrnNetwork::BrnNetworkModuleIO::DirtyTrickEvent lEvent = lpDirtyTrickInputQueue->GetEvent(liIndex);
 
-            const ::EActiveRaceCarIndex      leAggressor = lEvent.meAggressorActiveRaceCarIndex;
-            const ::EActiveRaceCarIndex      leVictim    = lEvent.meVictimActiveRaceCarIndex;
-            const BrnNetwork::EPaybackType   leType      = lEvent.meDirtyTrickType;
-            const BrnNetwork::EDirtyTrickStatus leStatus = lEvent.meDirtyTrickStatus;
-
-            switch (static_cast<s32>(leStatus))
+            switch (static_cast<s32>(lEvent.meDirtyTrickStatus))
             {
                 case 1:   // AWARDED -- no local FSM/GUI action
                     break;
 
                 case 2:   // TRIGGERED on a car -- if it is you, become the victim
-                    if (leVictim == mpGameStateModule->GetPlayerActiveRaceCarIndex())
+                    if (lEvent.meVictimActiveRaceCarIndex == mpGameStateModule->GetPlayerActiveRaceCarIndex())
                     {
                         // X360 @0x82383CA8 case 2: a1[152]=1 (victim state) then a1[144]=aggressor.
                         // a1[144] == +576 == mePaybackAggressorRaceCarIndex (NOT the victim index at
                         // +580): on the victim side this records who triggered the dirty trick on you.
+                        // 0x82383E18..0x82383E3C: mEvent is the whole 16-byte copy of the event.
                         mePaybackVictimState           = E_PAYBACK_VICTIM_STATE_TRIGGERED_ON_YOU;
-                        mePaybackAggressorRaceCarIndex = leAggressor;
-
-                        mEvent.meAggressorActiveRaceCarIndex = leAggressor;
-                        mEvent.meVictimActiveRaceCarIndex    = leVictim;
-                        mEvent.meDirtyTrickType              = leType;
-                        mEvent.meDirtyTrickStatus            = leStatus;
+                        mePaybackAggressorRaceCarIndex = lEvent.meAggressorActiveRaceCarIndex;
+                        mEvent                         = lEvent;
                     }
                     break;
 
                 case 3:   // ENDED -- the victim survived
                     lpOutput->GetGameStateToGuiInterface()->AddDirtyTrickEnding(
-                        leAggressor, leVictim, leType, /*lbSurvived=*/true);
+                        lEvent.meAggressorActiveRaceCarIndex, lEvent.meVictimActiveRaceCarIndex,
+                        lEvent.meDirtyTrickType, /*lbSurvived=*/true);
                     break;
 
                 case 4:   // ENDED -- the victim crashed
                     lpOutput->GetGameStateToGuiInterface()->AddDirtyTrickEnding(
-                        leAggressor, leVictim, leType, /*lbSurvived=*/false);
-                    if (leAggressor == mpGameStateModule->GetPlayerActiveRaceCarIndex())
+                        lEvent.meAggressorActiveRaceCarIndex, lEvent.meVictimActiveRaceCarIndex,
+                        lEvent.meDirtyTrickType, /*lbSurvived=*/false);
+                    if (lEvent.meAggressorActiveRaceCarIndex == mpGameStateModule->GetPlayerActiveRaceCarIndex())
                     {
                         // DWARF local lSucceededAction (cpp:678), AddGameAction<PaybackSucceededAction> (0xD9).
                         GameStateModuleIO::PaybackSucceededAction lSucceededAction;
-                        lSucceededAction.mePaybackAggressorIndex = leAggressor;
-                        lSucceededAction.mePaybackVictimIndex    = leVictim;
+                        lSucceededAction.mePaybackAggressorIndex = lEvent.meAggressorActiveRaceCarIndex;
+                        lSucceededAction.mePaybackVictimIndex    = lEvent.meVictimActiveRaceCarIndex;
                         lpOutput->GetGameActionQueue()->AddGameAction(lSucceededAction);
                     }
                     break;
 
                 default:
-                    CGS_FAIL("Dirty Trick Status not handled");
+                    // ARTIST 0x82383EDC..0x82383F90: StrStream, "Dirty Trick Status not handled: " (0x82030760),
+                    // the status as operator<<(s32), FireAssert line 0x2E5 (741).
+                    CGS_FAIL_STREAM_AT("Dirty Trick Status not handled: " << lEvent.meDirtyTrickStatus,
+                                       CGS_ARTIST_FILE, 741);
                     break;
             }
         }

@@ -120,8 +120,8 @@ void RichPresenceManagerBase::Construct(GameStateModule* lpGameStateModule,
 }
 
 // X360 0x8235A4C8. Re-seed all the cached / sentinel fields for a fresh round, then assert the four
-// collaborators are present (the X360 streams a richer "Did you forget to construct..." message into
-// the assert buffer; CGS_ASSERT forwards the equivalent string). Always returns true.
+// collaborators are present (ARTIST 0x8235A548.. streams "Did you forget to construct..." (0x8202D444) into
+// the assert buffer, lines 138..141). Always returns true.
 bool RichPresenceManagerBase::Prepare()
 {
     miUserID              = -1;
@@ -136,10 +136,10 @@ bool RichPresenceManagerBase::Prepare()
     meOldDistrict         = static_cast<BrnWorld::EDistrict>(0);
     mePendingDistrict     = static_cast<BrnWorld::EDistrict>(0);
 
-    CGS_ASSERT_AT(mpGameStateModule, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 138);
-    CGS_ASSERT_AT(mpNetworkRoundManager, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 139);
-    CGS_ASSERT_AT(mpModeManager, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 140);
-    CGS_ASSERT_AT(mpScoringSystem, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 141);
+    CGS_ASSERT_STREAM_AT(mpGameStateModule, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 138);
+    CGS_ASSERT_STREAM_AT(mpNetworkRoundManager, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 139);
+    CGS_ASSERT_STREAM_AT(mpModeManager, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 140);
+    CGS_ASSERT_STREAM_AT(mpScoringSystem, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 141);
 
     return true;
 }

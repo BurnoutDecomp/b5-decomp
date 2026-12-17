@@ -429,14 +429,13 @@ void CarSelectManager::SaveChosenLiveryForCar(CgsID lCarId)
 // ============================================================================
 void CarSelectManager::StartCarModificationState(GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
-    if (meState != E_STATE_CAR_SELECT && meState != E_STATE_REQUEST_CAR_CHANGE)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "CarSelectManager: State needs to be in E_STATE_CAR_SELECT or E_STATE_REQUEST_CAR_CHANGE.",
-            CGS_ASSERT_LOCATION(KAC_CSM_FILE, 385));
-        CgsDev::Assert::EndAssert();
-    }
+    // ARTIST 0x8238741C..0x82387438: both count words of the collection are set to -1 at entry.
+    BrnProgression::DerivedCarArray lDerivedCars;
+
+    // ARTIST 0x82387468..0x823874A8: the streamed assert (StrStream over gpcMessageBuffer, line 385).
+    CGS_ASSERT_STREAM_AT(meState == E_STATE_CAR_SELECT || meState == E_STATE_REQUEST_CAR_CHANGE,
+                         "CarSelectManager: State needs to be in E_STATE_CAR_SELECT or E_STATE_REQUEST_CAR_CHANGE.",
+                         KAC_CSM_FILE, 385);
 
     mfStateTimer     = 0.0f;              // X360 *(this+4) = 0.0
     meState          = E_STATE_CAR_MODIFICATION;    // 5
@@ -484,31 +483,17 @@ void CarSelectManager::StartCarModificationState(GameStateModuleIO::GameActionQu
     // +0x48) off the CarSelectManager, and only `lwz r3, 0x10(r29)` (mpProgressionManager) for
     // the unlock call itself.
     {
-        BrnProgression::DerivedCarArray lDerivedCars;
+        // ARTIST 0x82387560..0x8238756C and 0x8238765C call these two unconditionally (no null test
+        // of mpVehicleList +0x14 or mpProgressionManager +0x10).
+        lDerivedCars.ConstructColourLiveryList(mpVehicleList, mDesiredCarId);
 
-        if (mpVehicleList != 0)
-        {
-            lDerivedCars.ConstructColourLiveryList(mpVehicleList, mDesiredCarId);
-        }
-        else
-        {
-        }
+        // 0x823875A4..0x82387650: the streamed assert, "We weren't expecting " (0x82031090) << n
+        // (operator<<(u32)) << " livery versions." (0x8203107C), FireAssert line 0x197 (407).
+        CGS_ASSERT_STREAM_AT(lDerivedCars.GetLength() <= BrnProgression::KU_MAX_AMOUNT_OF_DERIVED_CARS,
+                             "We weren't expecting " << lDerivedCars.GetLength() << " livery versions.",
+                             KAC_CSM_FILE, 407);
 
-        // 0x823875A4..0x82387650. The console streams "We weren't expecting " << n <<
-        // " livery versions." -- collapsed to the leading rodata fragment per the project
-        // convention on the StrStream assert machinery. It cannot fire (Array<CgsID,8>::Append
-        // asserts out-of-space first), and it is reproduced because it is in the binary.
-        if (lDerivedCars.GetLength() > BrnProgression::KU_MAX_AMOUNT_OF_DERIVED_CARS)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("We weren't expecting ", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 407));
-            CgsDev::Assert::EndAssert();
-        }
-
-        if (mpProgressionManager != 0)
-        {
-            mpProgressionManager->UnlockDerivedCarCollection(lDerivedCars);
-        }
+        mpProgressionManager->UnlockDerivedCarCollection(lDerivedCars);
 
         // Debug dump, gated internally on CgsDev::Message::gxMessageFilterFlags bit 0.
         // Its own GetLength() != 0 assert (BrnDerivedCars.h:248) is the console's.
@@ -1857,36 +1842,34 @@ void CarSelectManager::SetupSpawnLocations()
 
         if (lpSpawnLocation->GetJunkyardId() == mJunkyardId)
         {
-            const u32 luType = static_cast<u32>(lpSpawnLocation->GetType());
-            if (luType >= 4u)   // E_TYPE_COUNT == 4
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("muType < E_TYPE_COUNT", CGS_ASSERT_LOCATION(KAC_SPAWNLOC_FILE, 152));
-                CgsDev::Assert::EndAssert();
-            }
+            // GetType() carries the BrnSpawnLocation.h:152 range assert (ARTIST 0x8236EC00); ARTIST reloads the
+            // byte (0x8236EC18) after it for the type tests.
+            const BrnTrigger::SpawnLocation::Type lSpawnLocationType = lpSpawnLocation->GetType();
 
-            if (luType != 0)
+            if (lSpawnLocationType == 0)
+            {
+                if (maSpawnLocations[0] == 0)
+                {
+                    // first generic drive-in slot -> index 0.
+                    maSpawnLocations[0] = lpSpawnLocation;
+                }
+                else
+                {
+                    // second generic drive-in slot -> index 4.
+                    maSpawnLocations[4] = lpSpawnLocation;
+                }
+            }
+            else
             {
                 // type 1..3 -> the matching dedicated slot (exactly one of each).
-                const u32 luSlot = luType;
-                if (maSpawnLocations[luSlot] != 0)
+                if (maSpawnLocations[lSpawnLocationType] != 0)
                 {
                     CgsDev::Assert::BeginAssert();
                     CgsDev::Assert::FireAssert(
                         "maSpawnLocations[lSpawnLocationType] == NULL", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1110));
                     CgsDev::Assert::EndAssert();
                 }
-                maSpawnLocations[luSlot] = lpSpawnLocation;
-            }
-            else if (maSpawnLocations[0] != 0)
-            {
-                // second generic drive-in slot -> index 4.
-                maSpawnLocations[4] = lpSpawnLocation;
-            }
-            else
-            {
-                // first generic drive-in slot -> index 0.
-                maSpawnLocations[0] = lpSpawnLocation;
+                maSpawnLocations[lSpawnLocationType] = lpSpawnLocation;
             }
         }
     }
@@ -1917,13 +1900,9 @@ void CarSelectManager::SetupSpawnLocations()
     // --- All five slots must now be filled --------------------------------------------------------
     for (u32 lu = 0; lu < KU_CARSELECT_SPAWNLOCATION_COUNT; ++lu)
     {
-        if (maSpawnLocations[lu] == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "The junkyard does not have all of the spawn locations setup.", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1140));
-            CgsDev::Assert::EndAssert();
-        }
+        // ARTIST 0x8236EDA0..: the streamed assert (line 1140).
+        CGS_ASSERT_STREAM_AT(maSpawnLocations[lu] != 0,
+                             "The junkyard does not have all of the spawn locations setup.", KAC_CSM_FILE, 1140);
     }
 }
 

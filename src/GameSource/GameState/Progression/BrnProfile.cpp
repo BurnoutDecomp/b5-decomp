@@ -1506,9 +1506,13 @@ bool Profile::IsDeveloperChallengeComplete(s32 liChallengeIndex) const
 // ====================================================================================
 void Profile::SetDeveloperChallengeComplete(s32 liChallengeIndex)
 {
-    CGS_ASSERT(liChallengeIndex >= 0, "Out of range developer challnge");   // :3394
-    CGS_ASSERT(liChallengeIndex < 15, "Out of range developer challnge");   // :3395
-    CGS_ASSERT(liChallengeIndex < 15, "Index ");                            // CgsFastBitArray.h:431 SetBit guard
+    // ARTIST 0x82362240 / 0x823622BC: StrStream over gpcMessageBuffer, "Out of range developer challnge" (0x8202D8B0),
+    // operator<<(s32), ".\n" (0x8202D8D0), FireAssert in BrnProfile.h (0x82021EEC) lines 0xD42 / 0xD43. The
+    // FastBitArray::SetBit guard (CgsFastBitArray.h:431) is the inlined assert of SetBit below.
+    CGS_ASSERT_STREAM_AT(liChallengeIndex >= 0, "Out of range developer challnge" << liChallengeIndex << ".\n",
+                         "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h", 3394);
+    CGS_ASSERT_STREAM_AT(liChallengeIndex < 15, "Out of range developer challnge" << liChallengeIndex << ".\n",
+                         "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h", 3395);
 
     mDeveloperChallengesCompleted.SetBit(static_cast<u32>(liChallengeIndex));
 }

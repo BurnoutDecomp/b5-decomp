@@ -4757,18 +4757,18 @@ void ProgressionManager::DefeatRivalAndUnlockCar(s32 liRivalIndex, EUnlockSequen
 //                           == E_ACTION_REQUEST_AUTOSAVE with the FORCED payload (see the
 //                           mbAutosaveRequested note in BrnProgressionManager.h)
 // --------------------------------------------------------------------------------------------
-void ProgressionManager::OnPursuitWon(CgsID lRivalId, BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue)
+void ProgressionManager::OnPursuitWon(CgsID lRivalId, BrnGameState::GameStateModuleIO::GameActionQueue* lpOutputGameActionQueue)
 {
-    const ProgressionData* lpProgressionData = GetProgressionData();
+    // ARTIST 0x82389F58..0x8238A018 reaches the resource through the out-of-line ResourcePtr::operator-> at
+    // every use (0x82389F64 / F78 / A014 / A058), not through the GetProgressionData() inline.
+    const s32 liRival = mpProgressionData->FindRivalIndexFromId(lRivalId);
+    // 0x82389F90..0x8238A00C: the streamed assert, "Could not find rival: " (0x82031784) << lRivalId, line 0x960 (2400).
+    CGS_ASSERT_STREAM_AT(liRival < mpProgressionData->GetRivalCount(), "Could not find rival: " << lRivalId,
+                         CGS_ARTIST_FILE, 2400);
 
-    const s32 liRivalIndex = lpProgressionData->FindRivalIndexFromId(lRivalId);
-    // The console streams the missing id into the assert text through sub_82203EE8; reduced to
-    // the project CGS_ASSERT form (the BrnNetworkSharedIO.cpp precedent).
-    CGS_ASSERT(liRivalIndex < lpProgressionData->GetRivalCount(), "Could not find rival: <lRivalId>");   // :2400
+    const Rival* lpRival = mpProgressionData->GetRival(liRival);   // carries the :468 assert
 
-    const Rival* lpRival = lpProgressionData->GetRival(liRivalIndex);   // carries the :468 assert
-
-    if (liRivalIndex >= lpProgressionData->GetRivalCount())
+    if (liRival >= mpProgressionData->GetRivalCount())   // 0x8238A058..0x8238A064: bge to the epilogue
     {
         return;
     }
@@ -4777,27 +4777,23 @@ void ProgressionManager::OnPursuitWon(CgsID lRivalId, BrnGameState::GameStateMod
     RivalData* lpSavedRival = mProfile.FindRival(lRivalId);
     CGS_ASSERT_AT(lpSavedRival != 0, "lpSavedRival", CGS_ARTIST_FILE, 2413);   // :2413
 
-    DefeatRivalAndUnlockCar(liRivalIndex, E_UNLOCK_SEQUENCE_TYPE_DEFAULT);
+    DefeatRivalAndUnlockCar(liRival, E_UNLOCK_SEQUENCE_TYPE_DEFAULT);
 
-    // [GUARD] the console's two copy loops read through both pointers unconditionally; a null
-    // here (the asserts above have already fired) would fault, so the post is skipped instead.
-    if (lpRival != 0 && lpSavedRival != 0)
-    {
-        BrnGameState::GameStateModuleIO::RivalStateChangeAction lAction;
-        // The console leaves the record's three tail pad bytes as stack residue; zeroed for a
-        // reproducible payload (the ShutdownAction precedent in BrnTakedownManager_Detect.cpp).
-        std::memset(&lAction, 0, sizeof(lAction));
-        lAction.mRival          = *lpRival;
-        lAction.mRivalSavedData = *lpSavedRival;                 // already E_STATE_BEATEN
-        lAction.mePreviousState = RivalData::E_STATE_FLEEING;    // the literal 2
-        lAction.miRivalIndex    = static_cast<s8>(liRivalIndex);
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                    BrnGameState::GameStateModuleIO::E_ACTION_RIVAL_STATE_CHANGED,
-                                    static_cast<s32>(sizeof(lAction)));
-    }
+    // ARTIST 0x8238A108..0x8238A16C: the two struct copies (7 doublewords each) run with no null guard and no
+    // zeroing of the record's pad bytes.
+    BrnGameState::GameStateModuleIO::RivalStateChangeAction lStateChangeAction;
+    lStateChangeAction.mRival          = *lpRival;
+    lStateChangeAction.mRivalSavedData = *lpSavedRival;                 // already E_STATE_BEATEN
+    lStateChangeAction.mePreviousState = RivalData::E_STATE_FLEEING;    // the literal 2
+    lStateChangeAction.miRivalIndex    = static_cast<s8>(liRival);
+    // ARTIST 0x8238A158..0x8238A16C: AddEvent(&record @ 0x70(r1), 0xC5, 0x78).
+    lpOutputGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStateChangeAction),
+                                BrnGameState::GameStateModuleIO::E_ACTION_RIVAL_STATE_CHANGED,
+                                static_cast<s32>(sizeof(lStateChangeAction)));
 
     const u8 luForcedAutosave = 1;
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&luForcedAutosave),
+    // ARTIST 0x8238A170..0x8238A188: AddEvent(&byte 1 @ 0x50(r1), 0x37, 1).
+    lpOutputGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&luForcedAutosave),
                                 BrnGameState::GameStateModuleIO::E_ACTION_REQUEST_AUTOSAVE, 1);
 }
 

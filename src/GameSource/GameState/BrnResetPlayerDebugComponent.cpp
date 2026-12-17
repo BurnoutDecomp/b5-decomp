@@ -245,69 +245,62 @@ namespace BrnGameState
     // ------------------------------------------------------------------------------------------------
     void ResetPlayerDebugComponent::OnChangeCarFilter()
     {
-        const BrnResource::VehicleList* lpVehicleList = mpGameStateModule->GetVehicleList();
-        const char* lpcFilterPrefix = KAPC_CAR_FILTER_PREFIXES[miCurrentCarFilter];
-
+        // DWARF BrnResetPlayerDebugComponent.cpp:404..:422: liCarIndex, liCarCount, lpVehicleData,
+        // lacCarIdString, lStrStream. ARTIST re-reads the vehicle list from the game state module
+        // (0x82382C50 / 0x82382CB4 / 0x82382DC8) and the filter prefix (0x82382CE0) every time.
+        s32 liCarIndex = 0;
+        s32 liCarCount = 0;
         miCurrentCarIndex = 0;
-        s32 liKeptCount = 0;
 
-        const s32 liVehicleCount = lpVehicleList->GetVehicleCount();
-        for (s32 liVehicle = 0; liVehicle < liVehicleCount; ++liVehicle)
+        for (liCarIndex = 0; liCarIndex < mpGameStateModule->GetVehicleList()->GetVehicleCount(); ++liCarIndex)
         {
-            if (liKeptCount >= KI_CAR_MENU_LOOP_LIMIT)
+            if (liCarCount >= KI_CAR_MENU_LOOP_LIMIT)
             {
                 break;
             }
 
-            const BrnResource::VehicleListEntry* lpEntry = lpVehicleList->GetVehicleData(liVehicle);
+            const BrnResource::VehicleListEntry* lpVehicleData = mpGameStateModule->GetVehicleList()->GetVehicleData(liCarIndex);
 
             // Skip "child"/variant entries (the X360 tests the parent-id qword @+8 != 0).
-            if (lpEntry->GetParentId() != 0)
+            if (lpVehicleData->GetParentId() != 0)
             {
                 continue;
             }
 
             // Expand the car id to its printable form and apply the filter prefix.
-            char lacCarId[KI_CGSID_STRING_LEN];
-            const CgsID lCarId = lpEntry->GetId();
-            CgsIDUnCompress(lCarId, lacCarId);
+            char lacCarIdString[KI_CGSID_STRING_LEN];
+            CgsIDUnCompress(lpVehicleData->GetId(), lacCarIdString);
 
-            const s32 liPrefixLen = static_cast<s32>(::strlen(lpcFilterPrefix));
-            if (::strncmp(lacCarId, lpcFilterPrefix, liPrefixLen) != 0)
+            if (::strncmp(lacCarIdString, KAPC_CAR_FILTER_PREFIXES[miCurrentCarFilter],
+                          ::strlen(KAPC_CAR_FILTER_PREFIXES[miCurrentCarFilter])) != 0)
             {
                 continue;
             }
 
             // Build the "<vehicle name> - <id>" label into this option's backing string. The X360
-            // streams the entry's display name (entry+0x30), falling back to "<NULLSTRING>" when null.
-            char* lpcLabel = maCarStrings[liKeptCount];
-            lpcLabel[0] = '\0';
-            CgsDev::StrStream lLabelStream(lpcLabel, KI_CAR_TEXT_LENGTH);
-            const char* lpcVehicleName = lpEntry->GetVehicleName();
-            lLabelStream << (lpcVehicleName != 0 ? lpcVehicleName : "<NULLSTRING>");
-            lLabelStream << " - ";
-            lLabelStream << lacCarId;
+            // streams the entry's display name (entry+0x30; operator<<(const char*) substitutes
+            // "<NULLSTRING>" for null, 0x82382D34..0x82382D54), then " - " (0x8202F5C0) and the id string.
+            CgsDev::StrStream lStrStream(maCarStrings[liCarCount], KI_CAR_TEXT_LENGTH);
+            lStrStream << lpVehicleData->GetVehicleName() << " - " << lacCarIdString;
 
-            maCarNames[liKeptCount].miValue = liKeptCount;
-            maCarNames[liKeptCount].mpcName = lpcLabel;
-            maCarIds[liKeptCount]           = lCarId;
+            // 0x82382D90..0x82382DA0: the option name is read back from the stream's buffer pointer
+            // (lwz 0x68(r1)); the id is re-read from the entry.
+            maCarNames[liCarCount].miValue = liCarCount;
+            maCarNames[liCarCount].mpcName = lStrStream.GetBuffer();
+            maCarIds[liCarCount]           = lpVehicleData->GetId();
 
             // Pre-select this option when it is the player's currently-active car (X360 compares the
             // active player car id at GSM+0x456D8 against this entry's id).
-            if (mpGameStateModule->GetCurrentCarId() == lCarId)
+            if (mpGameStateModule->GetCurrentCarId() == lpVehicleData->GetId())
             {
-                miCurrentCarIndex = liKeptCount;
+                miCurrentCarIndex = liCarCount;
             }
 
-            ++liKeptCount;
+            ++liCarCount;
         }
 
-        s32 liMaxIndex = liKeptCount - 1;
-        if (liMaxIndex >= KI_CAR_MENU_MAX_INDEX)   // X360 clamps to 99
-        {
-            liMaxIndex = KI_CAR_MENU_MAX_INDEX;
-        }
-        SetRange(&miCurrentCarIndex, 0, liMaxIndex);
+        // X360 clamps the upper bound to 99 (0x82382DE0..0x82382DEC).
+        SetRange(&miCurrentCarIndex, 0, (liCarCount - 1 >= KI_CAR_MENU_MAX_INDEX) ? KI_CAR_MENU_MAX_INDEX : liCarCount - 1);
 
         OnChangeCarSelection();
     }

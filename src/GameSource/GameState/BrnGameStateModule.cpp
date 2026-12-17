@@ -2664,6 +2664,7 @@ void GameStateModule::ProcessStreamingCompleteEvent(const GameStateModuleIO::Str
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                       // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"              // CGS_ASSERT_STREAM_AT
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"         // AddEvent
 #include "GameSource/GameState/BrnGameActions.h"                         // RivalryOverviewAction
 #include "GameSource/GameState/Progression/BrnProgressionManager.h"      // ProgressionManager
@@ -2688,8 +2689,9 @@ void GameStateModule::SendAllRivalryData(GameStateModuleIO::GameActionQueue* lpA
     for (s32 liIndex = 0; liIndex < lRivalryOverview.miRivalsReturned; ++liIndex)
     {
         const BrnProgression::Rival* lpRival = mProgressionManager.GetProgressionData()->GetRival(liIndex);
-        // The console streams the index between "Rival " and the rest of this message.
-        CGS_ASSERT(lpRival, "Rival does not exist! \n");
+        // ARTIST 0x823818A0..0x82381950: StrStream over gpcMessageBuffer, "Rival " (0x820302A0), the inlined
+        // operator<<(s32) of liIndex, "does not exist! \n" (0x820302A8), FireAssert line 0x12E3 (4835).
+        CGS_ASSERT_STREAM_AT(lpRival, "Rival " << liIndex << "does not exist! \n", CGS_ARTIST_FILE, 4835);
 
         lRivalryOverview.mRivalIDs[liIndex]    = lpRival->GetId();
         lRivalryOverview.mRivalCarIDs[liIndex] = lpRival->GetCarId();
@@ -2942,10 +2944,12 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
         }
     }
 
-    // The console streams "<id> was not found in the vehicle list" into the assert buffer.
+    // ARTIST 0x823826B4..0x82382720: StrStream over gpcMessageBuffer, operator<<(const char*) of the
+    // uncompressed id, then " was not found in the vehicle list" (0x8203058C), FireAssert line 0x1D33 (7475).
     char lacUncompressedID[KI_CGSID_STRING_LEN];
     CgsIDUnCompress(lCurrentVehicle, lacUncompressedID);
-    CGS_ASSERT(luCurrentVehicleIndex != lCars.KU_INVALID, " was not found in the vehicle list");
+    CGS_ASSERT_STREAM_AT(luCurrentVehicleIndex != lCars.KU_INVALID, lacUncompressedID << " was not found in the vehicle list",
+                         CGS_ARTIST_FILE, 7475);
 
     const u32 luMaxNeighbours       = E_ACTIVE_RACE_CAR_INDEX_COUNT - 1;
     const u32 luMaxCountPerSide     = E_ACTIVE_RACE_CAR_INDEX_COUNT / 2;

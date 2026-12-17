@@ -302,21 +302,21 @@ void GameStateImageManagerBase::HandleImageGalleryDataRequest(const ImageGallery
     CGS_ASSERT_AT(lpImageGalleryDataReqEvent->meImageGalleryImageType < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
                "lpImageGalleryDataReqEvent->meImageGalleryImageType < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 1382);
 
-    LoadCompleteEvent lImageData;
-    lImageData.meImageGalleryType = lpImageGalleryDataReqEvent->meImageGalleryImageType;
-    lImageData.miPad04            = 0;
-    lImageData.mu64LiveBits       = 0;
+    // DWARF lDataAction / liNumImages / liImageIndex. ARTIST 0x82385FC4..0x82385FC8: the type word and a zeroed
+    // 8-byte bit field (std at +0x08); the +0x04 pad is never written. The bit set is FastBitArray<20>::SetBit,
+    // inlined with its streamed assert (CgsFastBitArray.h:431, ARTIST 0x82386058).
+    GameStateModuleIO::ImageGalleryDataAction lDataAction;
+    lDataAction.meImageType = lpImageGalleryDataReqEvent->meImageGalleryImageType;
+    lDataAction.mActiveBitArray.Construct();
 
     CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 1391);
-    const s32 liNumMugshots = mpProgression->GetProfile()->GetNumMugshots(lpImageGalleryDataReqEvent->meImageGalleryImageType);
-    for (s32 liMugshotIndex = 0; liMugshotIndex < liNumMugshots; ++liMugshotIndex)
+    const s32 liNumImages = mpProgression->GetProfile()->GetNumMugshots(lpImageGalleryDataReqEvent->meImageGalleryImageType);
+    for (s32 liImageIndex = 0; liImageIndex < liNumImages; ++liImageIndex)
     {
-        CGS_ASSERT(liMugshotIndex < 20, "Index is out of range (max bits: 20)");
-        lImageData.mu64LiveBits |= (static_cast<u64>(1) << (liMugshotIndex & 0x3F));
+        lDataAction.mActiveBitArray.SetBit(liImageIndex);
     }
 
-    lpOutput->GetGameActionQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lImageData), KI_EVENT_LOAD_COMPLETE, (s32)sizeof(lImageData));
+    lpOutput->GetGameActionQueue()->AddGameAction(lDataAction);
 }
 
 // ---------------------------------------------------------------------------
@@ -361,38 +361,41 @@ void GameStateImageManagerBase::HandleImageFilesLoadedEvent(const ImageFilesLoad
     CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 583);
     CGS_ASSERT_AT(lpImageFilesLoadedEvent != 0, "lpImageFilesLoadedEvent", CGS_ARTIST_FILE, 584);
 
-    // If the load request was already cancelled (the request list was emptied), just clear the flag.
-    if (maImageLoadRequests.GetLength() != 0)
+    // DWARF cpp:587 / PS3 0x2AB210: the body runs only when no load request is queued; ARTIST's
+    // tail (0x82384858: li 0 / stb 0xBC) is the same mbLoadInProgress store for the skipped path.
+    if (maImageLoadRequests.GetLength() == 0)
     {
-        mbLoadInProgress = false;
-        return;
-    }
-
-    for (s32 liSlotIndex = 0; liSlotIndex < KI_NUM_PICTURES; ++liSlotIndex)
-    {
-        const ImageFilesLoadedEvent::ImageFileInfo& lrFileInfo = lpImageFilesLoadedEvent->maFileInfos[liSlotIndex];
-        if (lrFileInfo.miFileID > -1)
+        // DWARF liIndex (cpp:580), lpImageFileInfo (cpp:592) and the nested liSlotIndex (cpp:600).
+        for (s32 liIndex = 0; liIndex != KI_NUM_PICTURES; ++liIndex)
         {
-            const s32 liDestSlot = maLoadedImagesToSlotMapping[liSlotIndex];
+            const ImageFilesLoadedEvent::ImageFileInfo* lpImageFileInfo = &lpImageFilesLoadedEvent->maFileInfos[liIndex];
+            if (lpImageFileInfo->miFileID > -1)
+            {
+                s32 liSlotIndex = maLoadedImagesToSlotMapping[liIndex];
 
-            CGS_ASSERT_AT(lrFileInfo.miSize > 0, "lpImageFileInfo->miSize > 0", CGS_ARTIST_FILE, 606);
-            CGS_ASSERT_AT(lrFileInfo.mpBuffer != 0, "lpImageFileInfo->mpBuffer != NULL", CGS_ARTIST_FILE, 607);
+                CGS_ASSERT_AT(lpImageFileInfo->miSize > 0, "lpImageFileInfo->miSize > 0", CGS_ARTIST_FILE, 606);
+                CGS_ASSERT_AT(lpImageFileInfo->mpBuffer != 0, "lpImageFileInfo->mpBuffer != NULL", CGS_ARTIST_FILE, 607);
+                CGS_ASSERT_AT(maImageGalleryMugshots[liSlotIndex].GetTextureSize() == lpImageFileInfo->miSize,
+                           "maImageGalleryMugshots[liSlotIndex].GetTextureSize() == lpImageFileInfo->miSize", CGS_ARTIST_FILE, 608);
 
-            CgsNetwork::NetworkTexture& lDestTexture = maImageGalleryMugshots[liDestSlot];
-            CGS_ASSERT_AT(lDestTexture.GetTextureSize() == lrFileInfo.miSize,
-                       "maImageGalleryMugshots[liSlotIndex].GetTextureSize() == lpImageFileInfo->miSize", CGS_ARTIST_FILE, 608);
+                CgsCore::MemCpy(maImageGalleryMugshots[liSlotIndex].GetTexture(), lpImageFileInfo->mpBuffer,
+                                static_cast<size_t>(lpImageFileInfo->miSize));
 
-            CgsCore::MemCpy(lDestTexture.GetTexture(), lrFileInfo.mpBuffer, static_cast<size_t>(lrFileInfo.miSize));
-
-            mImagesToRenderBitArray.SetBit(static_cast<u32>(liDestSlot));
+                mImagesToRenderBitArray.SetBit(static_cast<u32>(liSlotIndex));
+            }
         }
+
+        // PS3 cpp:619/621 and ARTIST 0x82384824..0x82384834: the slot mapping is zeroed (three stw at
+        // +0x84/+0x88/+0x8C); the request array is already empty and is not touched.
+        for (s32 liIndex = 0; liIndex != KI_NUM_PICTURES; ++liIndex)
+        {
+            maLoadedImagesToSlotMapping[liIndex] = 0;
+        }
+
+        // ARTIST 0x82384838..0x82384848: AddEvent(&lAction @ 0x50(r1), 0x125, 1); the one-byte action is
+        // never written (no store to 0x50(r1)).
+        lpOutput->GetGameActionQueue()->AddGameAction(GameStateModuleIO::ImageGalleryLoadCompleteAction());
     }
-
-    maImageLoadRequests.Clear();
-
-    char lEmptyMarker = 0;
-    lpOutput->GetGameActionQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lEmptyMarker), KI_EVENT_EMPTY_SLOT, 1);
     mbLoadInProgress = false;
 }
 
