@@ -215,9 +215,9 @@ namespace BrnNetwork
         mDistrictData.mfLastSentTime   = 0.0f;
         mDistrictData.mbValid          = false;
         mCarColourData.mfLastSentTime  = 0.0f;
+        mCarColourData.mbValid         = false;
         mCarColourData.mu16CarColourIndex   = 0;
         mCarColourData.mu16PaintFinishIndex = 0;
-        mCarColourData.mbValid         = false;
 
         mbSetNotPlaying          = false;
 
@@ -1837,8 +1837,8 @@ namespace BrnNetwork
     // DWARF (BrnNetworkStateManager.cpp:5050..:5053) declares lpacDownloadBuffer, lpcDatabaseID, lppBuffer and leEventType
     // at function scope, lAddTextPointer / lNewsAndTOSEvent in their blocks, and lists no failure flag: ARTIST
     // 0x8256AEA8 sets leEventType itself on both failure paths (0x8256B134, one shared block) and tests it against
-    // COUNT only after a retrieval (0x8256B0DC). Remaining difference (85.1, 712 vs 680 B): ours computes the failure
-    // type again at the strip-failure site and re-tests it, where ARTIST jumps from that site to the shared block.
+    // COUNT only after a retrieval (0x8256B0DC). The failure type is an if/else of two constants at both sites, so the
+    // strip failure and the error arm share one block (0x8256B134) that skips the COUNT test.
     void StateManager::UpdateNewsAndTOSDownload()
     {
 
@@ -1874,8 +1874,14 @@ namespace BrnNetwork
                 lpacDownloadBuffer = StripWebOfferControlCodes(lpacDownloadBuffer);
                 if (lpacDownloadBuffer == 0)
                 {
-                    leEventType = (meState == E_STATE_WAIT_DOWNLOAD_NEWS) ? NewsAndTOSEvent::E_EVENT_TYPE_FAILED_NEWS
-                                                                         : NewsAndTOSEvent::E_EVENT_TYPE_FAILED_TOS;
+                    if (meState == E_STATE_WAIT_DOWNLOAD_NEWS)
+                    {
+                        leEventType = NewsAndTOSEvent::E_EVENT_TYPE_FAILED_NEWS;
+                    }
+                    else
+                    {
+                        leEventType = NewsAndTOSEvent::E_EVENT_TYPE_FAILED_TOS;
+                    }
                 }
             }
 
@@ -1919,8 +1925,14 @@ namespace BrnNetwork
         else if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == BrnServerInterface::E_STATUS_ERROR)
         {
             mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_HTTP);
-            leEventType = (meState == E_STATE_WAIT_DOWNLOAD_NEWS) ? NewsAndTOSEvent::E_EVENT_TYPE_FAILED_NEWS
-                                                                 : NewsAndTOSEvent::E_EVENT_TYPE_FAILED_TOS;
+            if (meState == E_STATE_WAIT_DOWNLOAD_NEWS)
+            {
+                leEventType = NewsAndTOSEvent::E_EVENT_TYPE_FAILED_NEWS;
+            }
+            else
+            {
+                leEventType = NewsAndTOSEvent::E_EVENT_TYPE_FAILED_TOS;
+            }
         }
 
         if (leEventType != NewsAndTOSEvent::E_EVENT_TYPE_COUNT)
@@ -2001,7 +2013,8 @@ namespace BrnNetwork
         lEvent.SetGameData(false, true, false, true, 0, 3, 0.0f);
 
         NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-        if (!mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID))
+        mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID);
+        if (lLocalNetworkPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
         {
             // ARTIST 0x8256A104..0x8256A3CC (DWARF :4400..:4421, lDEBUGPlayerID): without a local player
             // id the game component and player manager state go to the network log channel.

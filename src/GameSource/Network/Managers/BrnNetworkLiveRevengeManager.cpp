@@ -389,8 +389,12 @@ namespace BrnNetwork
                 continue;
             }
 
-            if (liRivalPosition == BrnGameState::GameStateModuleIO::OnlineRoundResults::KI_POSITION_DISCONNECTED ||
-                liRivalPosition > liLocalPlayersPosition)
+            // Two separate local-win blocks: ARTIST 0x8255B774 (rival disconnected) and 0x8255B78C (rival behind).
+            if (liRivalPosition == BrnGameState::GameStateModuleIO::OnlineRoundResults::KI_POSITION_DISCONNECTED)
+            {
+                lpLiveRevengeRelationship->AddWinByLocalPlayer();
+            }
+            else if (liRivalPosition > liLocalPlayersPosition)
             {
                 lpLiveRevengeRelationship->AddWinByLocalPlayer();
             }

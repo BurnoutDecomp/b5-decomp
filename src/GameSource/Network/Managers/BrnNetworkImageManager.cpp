@@ -1469,7 +1469,9 @@ namespace BrnNetwork
         else
         {
             CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1629);
-            if ( !mpPlayerManager->GetNextLocalPlayerID(&lMugshotDataPlayerID) )
+            // The result is read back from the id (ARTIST 0x82555C64..0x82555C78 branches on the loaded id).
+            mpPlayerManager->GetNextLocalPlayerID(&lMugshotDataPlayerID);
+            if ( lMugshotDataPlayerID == CgsNetwork::K_INVALID_PLAYER_ID )
             {
                 mbAbortCaptureThisFrame = true;
                 return;

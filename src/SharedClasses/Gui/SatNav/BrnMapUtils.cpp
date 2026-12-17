@@ -22,6 +22,7 @@
 //     composition WITH the device space (plain row product, no inverse).
 
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"
+#include "SDKs/EATech/include/rw/math/vpu/matrix33_operation.h"
 
 namespace BrnGui
 {
@@ -265,7 +266,7 @@ void MapTransform::SetZoomedViewportRect( Vector4 lv4Rect )
     // The asm composes each viewport row through the device-space rows directly
     // (out_row = r.x*D0 + r.y*D1 + r.z*D2) == Multiply33(viewport, device).
     smm33ZoomedViewportScreenTransform =
-        Multiply33( smm33ZoomedViewportTransform, smm33DeviceSpace );
+        smm33ZoomedViewportTransform * smm33DeviceSpace;
 }
 
 // @ 0x82428878 — map a world point onto the device through the zoomed window:

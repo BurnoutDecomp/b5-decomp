@@ -283,11 +283,9 @@ namespace BrnNetwork
     s32 NetworkAggressiveDrivingManager::CompareMove(const AggressiveMoveData* lpMove0,
                                                      const AggressiveMoveData* lpMove1)
     {
-        if (lpMove0->meAggressiveMoveType != lpMove1->meAggressiveMoveType)
-        {
-            return static_cast<s32>(lpMove0->meAggressiveMoveType)
-                 - static_cast<s32>(lpMove1->meAggressiveMoveType);
-        }
+        // Ordered tests, as inlined in AddNewMove (ARTIST 0x82542F9C bgt / 0x82542FA0 blt, 0x82543078..0x8254308C).
+        if (lpMove0->meAggressiveMoveType > lpMove1->meAggressiveMoveType) return 1;
+        if (lpMove0->meAggressiveMoveType < lpMove1->meAggressiveMoveType) return -1;
         // Equal type: higher magnitude ranks above.
         if (lpMove0->mfMagnitude > lpMove1->mfMagnitude) return 1;
         if (lpMove0->mfMagnitude < lpMove1->mfMagnitude) return -1;
@@ -305,6 +303,8 @@ namespace BrnNetwork
     bool NetworkAggressiveDrivingManager::AddNewMove(AggressiveDrivingData* lpData,
                                                      const AggressiveMoveData* lpNewMove)
     {
+        // DWARF :471 liMoveIndex, :472 liBestIndex (function scope, no other local): ARTIST 0x82542F6C..0x82542FC8 keeps the
+        // slot (liMoveIndex) in r3 and walks the buffer with the second index in r6.
         s32 liMoveIndex;
         s32 liBestIndex;
 
@@ -316,31 +316,30 @@ namespace BrnNetwork
         else
         {
             // Buffer full: find the top-ranked buffered move (max by (type, magnitude)).
-            liBestIndex = 0;
-            for (s32 liIndex = 0; liIndex < lpData->miBufferCount; ++liIndex)
+            liMoveIndex = 0;
+            for (liBestIndex = 0; liBestIndex < lpData->miBufferCount; ++liBestIndex)
             {
-                if (CompareMove(&lpData->maBuffer[liIndex], &lpData->maBuffer[liBestIndex]) > 0)
+                if (CompareMove(&lpData->maBuffer[liBestIndex], &lpData->maBuffer[liMoveIndex]) > 0)
                 {
-                    liBestIndex = liIndex;
+                    liMoveIndex = liBestIndex;
                 }
             }
 
-            if (lpData->maBuffer[liBestIndex].meAggressiveMoveType == E_AGGRESSIVE_MOVE_TAKE_DOWN)
+            if (lpData->maBuffer[liMoveIndex].meAggressiveMoveType == E_AGGRESSIVE_MOVE_TAKE_DOWN)
             {
                 CGS_FAIL_STREAM_AT("Too many takedowns?!", CGS_ARTIST_FILE, 495);
                 return false;
             }
 
-            if (CompareMove(&lpData->maBuffer[liBestIndex], lpNewMove) > 0)
+            if (CompareMove(&lpData->maBuffer[liMoveIndex], lpNewMove) > 0)
             {
                 // ARTIST 0x82543090..0x825430D4: the log streams the buffered move's type.
                 CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
                     << "Not adding aggressive move "
-                    << static_cast<s32>(lpData->maBuffer[liBestIndex].meAggressiveMoveType)
+                    << static_cast<s32>(lpData->maBuffer[liMoveIndex].meAggressiveMoveType)
                     << " as it's less interesting than those buffered\n";
                 return false;
             }
-            liMoveIndex = liBestIndex;
         }
 
         lpData->maBuffer[liMoveIndex] = *lpNewMove;

@@ -840,23 +840,16 @@ void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexture
     SetMaskRect(&lrCmd, lpMaskTextureState, lv4Rect, lv4MaskUv);
 }
 
-// ARTIST82450A38 reads the Im2d aspect matrix and composes the [-1,1] mask space.
+// ARTIST 0x82450A38: the unit square onto the (-1,1,1,-1) rect (lanes stored at 0x82450A5C..0x82450A74 from 0x820037C8 = -1.0f,
+// 0x82001C98 = 1.0f), then the Im2d aspect matrix (0x830110F0, nine floats) copied into 0x82FB3220 and composed with it into
+// 0x82FB3010. The rows are read in order, hence the nine-element constructor.
 void SetMaskAspectCorrectionMatrix(GuiCache*)
 {
+    const Matrix33 lSpace = MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f));
     const rw::math::fpu::Matrix33Template<float>& a = CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix();
-    gMaskAspectCorrection = Matrix33(Vector3(a.mRow0X, a.mRow0Y, a.mRow0Z),
-        Vector3(a.mRow1X, a.mRow1Y, a.mRow1Z), Vector3(a.mRow2X, a.mRow2Y, a.mRow2Z));
-    const Vector4 lRect(-1.0f, -1.0f, 1.0f, 1.0f);
-    const Matrix33 lSpace = MapTransform::MakeCoordSpaceFromRect(lRect);
-    const __vector4 ax = gMaskAspectCorrection.xAxis.mV;
-    const __vector4 ay = gMaskAspectCorrection.yAxis.mV;
-    const __vector4 az = gMaskAspectCorrection.zAxis.mV;
-    gMaskSpace.xAxis.mV = __vmaddfp(az, __vspltw(lSpace.xAxis.mV, 2),
-        __vmaddfp(ay, __vspltw(lSpace.xAxis.mV, 1), __vmulfp(ax, __vspltw(lSpace.xAxis.mV, 0))));
-    gMaskSpace.yAxis.mV = __vmaddfp(az, __vspltw(lSpace.yAxis.mV, 2),
-        __vmaddfp(ay, __vspltw(lSpace.yAxis.mV, 1), __vmulfp(ax, __vspltw(lSpace.yAxis.mV, 0))));
-    gMaskSpace.zAxis.mV = __vmaddfp(az, __vspltw(lSpace.zAxis.mV, 2),
-        __vmaddfp(ay, __vspltw(lSpace.zAxis.mV, 1), __vmulfp(ax, __vspltw(lSpace.zAxis.mV, 0))));
+    gMaskAspectCorrection = Matrix33(a.mRow0X, a.mRow0Y, a.mRow0Z,
+        a.mRow1X, a.mRow1Y, a.mRow1Z, a.mRow2X, a.mRow2Y, a.mRow2Z);
+    gMaskSpace = lSpace * gMaskAspectCorrection;
 }
 
 } // namespace BrnGui

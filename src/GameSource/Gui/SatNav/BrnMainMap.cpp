@@ -449,18 +449,18 @@ namespace BrnGui
     // root. Both readings resolve the same way, and the rect-centre semantics the function's
     // NAME states fall out of it.
     // -------------------------------------------------------------------------
+    // DWARF BrnMainMap.cpp:303..:309 locals (six floats); ARTIST 0x82447D4C reads 0.5f from 0x82001DA0, indexes each rect lane
+    // through VecFloatRefIndex (lvsl 0/4/8/12 + vspltw: GetComponent(i)), and the console's vmaddfp has the half splat first
+    // (0x82447E28/0x82447E30/0x82447E90/0x82447E94), which this form reaches with the multiplicands swapped (96.1).
     Vector2 MainMapComponent::CalculateViewPaddingOffset()
     {
-        const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
-        const __vector4 lvViewMin = __vpermwi(mv4ViewRect.mV, VPERMWI_CONST(0, 1, 0, 1));
-        const __vector4 lvViewMax = __vpermwi(mv4ViewRect.mV, VPERMWI_CONST(2, 3, 2, 3));
-        const __vector4 lvPadMin = __vpermwi(mv4PaddingRect.mV, VPERMWI_CONST(0, 1, 0, 1));
-        const __vector4 lvPadMax = __vpermwi(mv4PaddingRect.mV, VPERMWI_CONST(2, 3, 2, 3));
-        const __vector4 lvViewCentre = __vmaddfp(__vsubfp(lvViewMax, lvViewMin), lvHalf, lvViewMin);
-        const __vector4 lvPadCentre = __vmaddfp(__vsubfp(lvPadMax, lvPadMin), lvHalf, lvPadMin);
-        Vector2 lv2Offset;
-        lv2Offset.mV = __vrlimi(__vsubfp(lvViewCentre, lvPadCentre), __vspltisw(0), 3, 0);
-        return lv2Offset;
+        const f32 lfViewCentreX = mv4ViewRect.GetComponent(0) + (mv4ViewRect.GetComponent(2) - mv4ViewRect.GetComponent(0)) * 0.5f;
+        const f32 lfViewCentreY = mv4ViewRect.GetComponent(1) + (mv4ViewRect.GetComponent(3) - mv4ViewRect.GetComponent(1)) * 0.5f;
+        const f32 lfPaddingCentreX = mv4PaddingRect.GetComponent(0) + (mv4PaddingRect.GetComponent(2) - mv4PaddingRect.GetComponent(0)) * 0.5f;
+        const f32 lfPaddingCentreY = mv4PaddingRect.GetComponent(1) + (mv4PaddingRect.GetComponent(3) - mv4PaddingRect.GetComponent(1)) * 0.5f;
+        const f32 lfWidthOffset = lfViewCentreX - lfPaddingCentreX;
+        const f32 lfHeightOffset = lfViewCentreY - lfPaddingCentreY;
+        return Vector2(lfWidthOffset, lfHeightOffset);
     }
 
     // -------------------------------------------------------------------------
