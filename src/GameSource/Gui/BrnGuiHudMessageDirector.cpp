@@ -135,12 +135,6 @@ namespace BrnGui
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"                // CgsIDCompress / CgsIDConvertToString
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"    // gpDebugPrint, gxMessageFilterFlags
-#include <cstdlib>                                              // std::getenv ([hudmsg] switch)
-
-namespace
-{
-    // [hudmsg] PC witness (BRN_HUDMSG_DIAG): every exit of FilterAndSendOffMessage by name.
-}
 
 // The platform high-resolution timer pair (GameShared/GameClasses/System/Timer/
 // CgsTimeUtils.cpp @0x828D75A0 / @0x828D75C8). Declared locally, exactly as the two other
@@ -288,9 +282,7 @@ bool HudMessageDirector::CheckMessageIsAvailable(u32 luAvailabilityBitSet) const
 
     // ARTIST 0x824F2B74..0x824F2B98: a jump table over game mode + 1 (-1, 0 and 2..9 offline, 10..17 online, mode 1
     // and everything else the default arm), then the shared crashed-state tail. DWARF: GuiCache::GetGameMode().
-    const s32 leGameModeType = mpGuiCache->GetGameMode();
-
-    switch (leGameModeType)
+    switch (mpGuiCache->GetGameMode())
     {
     case -1:
     case 0:
@@ -330,7 +322,7 @@ bool HudMessageDirector::CheckMessageIsAvailable(u32 luAvailabilityBitSet) const
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint
-                << "!!!ERROR!!! : Invalid or unsupported game mode : " << leGameModeType
+                << "!!!ERROR!!! : Invalid or unsupported game mode : " << mpGuiCache->GetGameMode()
                 << " \nin HudMessageDirector::CheckMessageIsAvailable() \n";
         }
         return false;
@@ -338,8 +330,7 @@ bool HudMessageDirector::CheckMessageIsAvailable(u32 luAvailabilityBitSet) const
 
     // The shared tail: state 0 and state 2 are the crashed states (the X360 tests
     // `flow && flow != 2`), and only messages carrying the crash bit survive them.
-    const s32 liGameFlowState = mpGuiCache->miGameFlowState;
-    if ((liGameFlowState == 0 || liGameFlowState == 2) && (luAvailabilityBitSet & KU_AVAILABLE_WHILE_CRASHED) == 0)
+    if ((mpGuiCache->miGameFlowState == 0 || mpGuiCache->miGameFlowState == 2) && (luAvailabilityBitSet & KU_AVAILABLE_WHILE_CRASHED) == 0)
     {
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "Not available while crashed\n";
@@ -463,8 +454,6 @@ void HudMessageDirector::AddMessage(const GuiHudMessage* lpMessage, bool lbForce
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"             // CGS_ASSERT
 
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"     // gpDebugPrint ([DIAG] BRN_PROP_DIAG)
-#include <stdlib.h>                                            // getenv    ([DIAG] BRN_PROP_DIAG)
 #include <string.h>                                            // memset (the console's own call)
 
 namespace BrnGui
@@ -535,8 +524,7 @@ void HudMessageDirector::Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer
     }
 
     // ---- 2. drain the published messages into the model module's input buffer --------
-    const s32 liLength = mHudMessageQueue.GetLength();
-    if (liLength != 0)
+    if (mHudMessageQueue.GetLength() != 0)
     {
         lpModelInputBuffer->LockForWrite();
         mpModelModule->AddGuiEvents(&mHudMessageQueue, lpModelInputBuffer);

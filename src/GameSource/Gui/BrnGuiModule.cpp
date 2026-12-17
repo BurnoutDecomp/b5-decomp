@@ -10,7 +10,6 @@
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"   // [H3b] MapTransform (the sat-nav view-rect install)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiModule.cpp"
 #include <cstdio>                                                         // std::snprintf (log formatting)
-#include <xtl.h>                                                      // [gate] GetEnvironmentVariableA (BRN_FLAPT_AFTER_DISPATCH)
 #include <cstring>  // std::strcmp (ARTIST GUI-audio action-name table)
 #define CGS_ARTIST_FILE_CGSMODULEUTILS "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
 #include "GameShared/GameClasses/Core/CgsID.h"                            // CgsIDCompress
@@ -198,11 +197,11 @@ namespace BrnGui
         mGuiCache.SetPopupController(lpPopupController);
 
         {
-            GuiEventCachePointer lCachePointerEvent;
-            lCachePointerEvent.mpCachePointer = &mGuiCache;
+            GuiEventCachePointer lCacheMessage;
+            lCacheMessage.mpCachePointer = &mGuiCache;
             mGuiTracker.RecEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lCachePointerEvent), 64,
-                static_cast<s32>(sizeof(lCachePointerEvent)));
+                reinterpret_cast<const CgsModule::Event*>(&lCacheMessage), 64,
+                static_cast<s32>(sizeof(lCacheMessage)));
         }
 
     }

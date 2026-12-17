@@ -1,6 +1,5 @@
 #include <float.h>
 #include "GameSource/Gui/BrnGuiCache.h"
-#include <cstdlib>   // ([cnav-diag])
 #include "GameSource/Gui/BrnGuiRaceCarInfoEvent.h"      // [H3b] GuiRaceCarInfoEvent (207)
 #include "GameSource/Gui/BrnGuiShared.h"               // BrnGui::EGuiResourceId + gGuiResourceIdentifier (this TU defines the table)
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"   // BrnGui::OptionsDataProfile (types the opaque +0xB878 reservation)
@@ -15,7 +14,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"         // LobbyNameCmp (RecEvent 245)
 #include "GameSource/Gui/Events/BrnGuiEventNetworkGameParams.h"   // GuiEventNetworkGameParams (RecEvent 257)
 #include "GameSource/Network/SharedIO/BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h" // LobbyPlayerStatusData (GetOnlinePlayerColourFromARCI)
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [DIAG] the satnav-diag one-shots
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint (load / unload warnings)
 // (GuiCache::GetNumEventStarts is homed in the partfile BrnGuiCache_wJ_01.cpp.)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiCache.cpp"   // this file's assert path (ARTIST 0x82070818)
 #define CGS_ARTIST_CGSARRAY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsArray.h"   // the inlined CgsArray asserts below
@@ -1092,9 +1091,9 @@ namespace BrnGui
                              "Invalid apt trigger event sent to StateLoadingHelper::MarkAptComponentInitialised",
                              CGS_ARTIST_FILE, 988);
 
-        for (u32 luFlow = 0; luFlow < 3; ++luFlow)
+        for (s32 liFlow = 0; liFlow < 3; ++liFlow)
         {
-            ComponentsToWatch* lpComponentsToWatch = &maComponentsToWatch[luFlow];
+            ComponentsToWatch* lpComponentsToWatch = &maComponentsToWatch[liFlow];
             for (u32 luIndex = 0;
                  luIndex < lpComponentsToWatch->muNumberOfComponentsToWatch;
                  ++luIndex)
@@ -1107,19 +1106,20 @@ namespace BrnGui
             }
         }
 
-        for (u32 luControlled = 0; luControlled < muControlledComponentCount; ++luControlled)
+        for (u32 luIndex = 0; luIndex < muControlledComponentCount; ++luIndex)
         {
-            if (muControlledComponentNameHash[luControlled] != lpEvent->muComponentNameHash)
+            if (muControlledComponentNameHash[luIndex] != lpEvent->muComponentNameHash)
                 continue;
 
-            mpaControlledComponents[luControlled]->AttachController(lpEvent->mpComponentRef);
+            CgsGui::ObjectController* lpController = mpaControlledComponents[luIndex];
+            lpController->AttachController(lpEvent->mpComponentRef);
             // ARTIST compares the index with the count itself (cmplw @0x824EE010), so the
             // last entry is always copied down (onto itself when it is the match).
-            if (luControlled != muControlledComponentCount)
+            if (luIndex != muControlledComponentCount)
             {
-                muControlledComponentNameHash[luControlled] =
+                muControlledComponentNameHash[luIndex] =
                     muControlledComponentNameHash[muControlledComponentCount - 1];
-                mpaControlledComponents[luControlled] = mpaControlledComponents[muControlledComponentCount - 1];
+                mpaControlledComponents[luIndex] = mpaControlledComponents[muControlledComponentCount - 1];
             }
             --muControlledComponentCount;
             break;
@@ -1346,12 +1346,9 @@ namespace BrnGui
             return lCarId;
         const BrnResource::VehicleList* lpVehicleList = mpWorldDataController->GetVehicleList();
         CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList != NULL", CGS_ARTIST_FILE, 3171);
-        const s32 liIndex = lpVehicleList->GetVehicleIndex(lCarId);
-        if (liIndex < 0)
-            return lCarId;
         // DWARF cpp:3070..3096 locals lpVehicleList / lpVehicleListEntry / lParentCarId / lpParentVehicleListEntry /
         // lParentOfParentCarId. ARTIST 0x8250636C reads the entry's parent id once (ld r30,8(r3)) and tests it.
-        const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(liIndex);
+        const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(lCarId);
         if (lpVehicleListEntry == 0)
             return lCarId;
         const CgsID lParentCarId = lpVehicleListEntry->GetParentId();
@@ -2654,7 +2651,6 @@ namespace BrnGui
     // @ 0x824F87B8 -- the hash-taking face.
     void GuiCache::AppendExpectedAptComponent(GuiFlow leFlow, u32 luComponentNameHash)
     {
-        // [DIAG] NOT IN THE X360 BINARY -- [cnav-diag] every SCREEN-flow expectation, in order.
         mStateLoadingHelper.AppendExpectedAptComponent(leFlow, luComponentNameHash);
     }
 
@@ -2667,7 +2663,6 @@ namespace BrnGui
         const u32 luComponentNameHash = CgsContainers::CgsHash::CalculateHash(
             const_cast<char*>(lpacComponentName),
             static_cast<int>(std::strlen(lpacComponentName)));
-        // [DIAG] NOT IN THE X360 BINARY -- [cnav-diag] every SCREEN-flow expectation, in order.
         mStateLoadingHelper.AppendExpectedAptComponent(leFlow, luComponentNameHash);
     }
 
@@ -3479,17 +3474,7 @@ void GuiCache::GetOnlineLandmarkInfoAtPositionInList(
 // console's own 0xC10 with a static_assert; RecEvent itself accepts and ignores it, exactly as
 // the X360 body does.
 // ⚠️ WHAT A TESTER SEES NOW: the tracker latches, so the sat-nav ROUTE LINE and the tracker
-// icon come up on a set destination instead of staying empty. The opt-in `[satnav-tracker]`
-// witness below (BRN_SATNAV_DIAG) reports each publish that reaches RecEvent.
-//
-// ⛔ PUBLISH GUARD -- THE ONE PIECE STILL MISSING, NAMED RATHER THAN FAKED. Nothing in this
-// tree WRITES GuiCache::mpGuiTracker (X360 cache+0x4054); the member has readers only
-// (GetGuiTracker, BrnGuiCache.h:626). The console derefs it right after its non-gating
-// "Invalid tracker pointer" assert, so on this build an unguarded deref would turn a reported
-// miss into a crash on a path the offline map and the pre-race fly-by reach every run. All
-// three publishes therefore test the pointer and, when it is absent, report it ONCE through
-// LogAbsentGuiTrackerOnce ([[silent-drop-stubs]]) instead of dropping the record silently.
-// DELETE-WHEN the GuiCache binds its GuiTracker at construction.
+// icon come up on a set destination instead of staying empty.
 //
 // ⭐ CONSOLE BEHAVIOUR THAT WILL LOOK LIKE A REGRESSION AFTER THE MOUNT, pre-empted:
 // GetLandmarkInfoFromIndex / GetLandmarkInfoFromID now FIRE the console's `lpLandmark`
@@ -3505,36 +3490,6 @@ void GuiCache::GetOnlineLandmarkInfoAtPositionInList(
 // actually see, and PreRaceFlyByState::UpdateIconManager's `miPreviousIconCount <
 // liNumActiveIcons` test stays false on -1 exactly as it did on 0 -- no spurious chirp.
 // =================================================================================================
-
-namespace
-{
-    void LogAbsentTriggerDataOnce(const char* lpacCaller)
-    {
-        static bool sbLogged = false;
-        if (sbLogged)
-        {
-            return;
-        }
-        sbLogged = true;
-        if ((CgsDev::Message::gxMessageFilterFlags & 1))
-        {
-        }
-    }
-
-    void LogAbsentGuiTrackerOnce(const char* lpacProducer)
-    {
-        static bool sbLogged = false;
-        if (sbLogged)
-        {
-            return;
-        }
-        sbLogged = true;
-        if ((CgsDev::Message::gxMessageFilterFlags & 1))
-        {
-        }
-    }
-
-}
 
 namespace BrnGui
 {
@@ -3609,7 +3564,6 @@ namespace BrnGui
                                                   const u32* lpauComponentNameHashes,
                                                   u32 luCount)
     {
-        // [DIAG] NOT IN THE X360 BINARY -- [cnav-diag] the list form, first/last hash.
         mStateLoadingHelper.AppendExpectedAptComponentList(leFlow, lpauComponentNameHashes,
                                                            luCount);
     }
@@ -4212,11 +4166,11 @@ namespace BrnGui
 // ARTIST 0x824EC610: the final authored event checkpoint is the finish landmark.
 BrnGameState::LandmarkIndex GuiCache::GetEventFinishLandmark() const
 {
-    const u8 luCount = GetCheckpointsInEvent();
-    CGS_ASSERT_AT(luCount > 0,
+    const u8 lu8NumCheckpointsInEvent = GetCheckpointsInEvent();
+    CGS_ASSERT_AT(lu8NumCheckpointsInEvent > 0,
         "lu8NumCheckpointsInEvent > 0", CGS_ARTIST_BRNGUICACHE_FILE, 4108 /* ARTIST 0x824EC640 */);
 
-    return BrnGameState::LandmarkIndex(maCheckpointLandmarks[luCount - 1]);
+    return BrnGameState::LandmarkIndex(maCheckpointLandmarks[lu8NumCheckpointsInEvent - 1]);
 }
 }
 

@@ -486,43 +486,43 @@ void GuiDebugComponent::OnActivate()
 // ARTIST8250CFE0..CFF0: original empty tag, one unwritten byte.
 void GuiDebugComponent::TriggerIntro()
 {
-    CgsGui::GuiEvent<288> lEvent;
-    mInputQueue.AddEvent(&lEvent, 288, sizeof(lEvent));
+    CgsGui::GuiEvent<288> lTriggerIntroEvent;
+    mInputQueue.AddEvent(&lTriggerIntroEvent, 288, sizeof(lTriggerIntroEvent));
 }
 
 // ARTIST8250D140..D150: original empty tag, one unwritten byte.
 void GuiDebugComponent::RotateThroughFonts()
 {
-    CgsGui::GuiEvent<226> lEvent;
-    mInputQueue.AddEvent(&lEvent, 226, sizeof(lEvent));
+    CgsGui::GuiEvent<226> lMessage;
+    mInputQueue.AddEvent(&lMessage, 226, sizeof(lMessage));
 }
 
 // ARTIST8250D090..D0A0: original empty tag, one unwritten byte.
 void GuiDebugComponent::RotateThroughFontEffects()
 {
-    CgsGui::GuiEvent<227> lEvent;
-    mInputQueue.AddEvent(&lEvent, 227, sizeof(lEvent));
+    CgsGui::GuiEvent<227> lMessage;
+    mInputQueue.AddEvent(&lMessage, 227, sizeof(lMessage));
 }
 
 // ARTIST8250D578..D588: original empty tag, one unwritten byte.
 void GuiDebugComponent::PlayMovie()
 {
-    CgsGui::GuiEvent<511> lEvent;
-    mInputQueue.AddEvent(&lEvent, 511, sizeof(lEvent));
+    CgsGui::GuiEvent<511> lGoToVideoEvent;
+    mInputQueue.AddEvent(&lGoToVideoEvent, 511, sizeof(lGoToVideoEvent));
 }
 
 // ARTIST8250D628..D638: original empty tag, one unwritten byte.
 void GuiDebugComponent::OpenCrashNav()
 {
-    CgsGui::GuiEvent<228> lEvent;
-    mInputQueue.AddEvent(&lEvent, 228, sizeof(lEvent));
+    CgsGui::GuiEvent<228> lMessage;
+    mInputQueue.AddEvent(&lMessage, 228, sizeof(lMessage));
 }
 
 // ARTIST8250D6D8..D6E8: original empty tag, one unwritten byte.
 void GuiDebugComponent::OpenCarSelect()
 {
-    CgsGui::GuiEvent<229> lEvent;
-    mInputQueue.AddEvent(&lEvent, 229, sizeof(lEvent));
+    CgsGui::GuiEvent<229> lMessage;
+    mInputQueue.AddEvent(&lMessage, 229, sizeof(lMessage));
 }
 
 // ARTIST8250D828..D838: original empty tag, one unwritten byte.
@@ -544,8 +544,8 @@ void GuiDebugComponent::ChangeFontSpacing()
 void GuiDebugComponent::ToggleGenericHUDPriorityOverride()
 {
     mbPriEventOverride = !mbPriEventOverride;
-    CgsGui::GuiEvent<230> lEvent;
-    mInputQueue.AddEvent(&lEvent, 230, sizeof(lEvent));
+    CgsGui::GuiEvent<230> lMessage;
+    mInputQueue.AddEvent(&lMessage, 230, sizeof(lMessage));
 }
 
 // ARTIST8250D4B8..D4DC publishes the same bool stored in the actual member.
@@ -770,23 +770,23 @@ void GuiDebugComponent::ToggleRaceHudComponentsCallback(void* lpValue, void* lpD
 // The record's three trailing padding bytes remain unwritten.
 void GuiDebugComponent::TriggerEATraxComponent()
 {
-    GuiEATraxNewTrackEvent lEvent;
-    lEvent.mRemainingSongs.Construct();
-    lEvent.miSongIndex = 0;
-    lEvent.mbPreview = 1;
-    mInputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
-        502, sizeof(lEvent));
+    GuiEATraxNewTrackEvent lTraxEvent;
+    lTraxEvent.mRemainingSongs.Construct();
+    lTraxEvent.miSongIndex = 0;
+    lTraxEvent.mbPreview = 1;
+    mInputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTraxEvent),
+        502, sizeof(lTraxEvent));
 }
 
 // ARTIST82513228: original buddy-notification order is notification/count/name.
 void GuiDebugComponent::TriggerOnlineInviteComponent()
 {
-    GuiEventBuddyNotification lEvent;
-    lEvent.mBuddyName.Construct("Linus T");
-    lEvent.meBuddyNotification = static_cast<BrnNetwork::EBuddyNotification>(0);
-    lEvent.miNumBuddies = 0;
-    mInputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
-        105, sizeof(lEvent));
+    GuiEventBuddyNotification lBuddyNotificationEvent;
+    lBuddyNotificationEvent.mBuddyName.Construct("Linus T");
+    lBuddyNotificationEvent.meBuddyNotification = static_cast<BrnNetwork::EBuddyNotification>(0);
+    lBuddyNotificationEvent.miNumBuddies = 0;
+    mInputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lBuddyNotificationEvent),
+        105, sizeof(lBuddyNotificationEvent));
 }
 
 // These two original callbacks contain no null diagnostic or additional guard.
@@ -843,10 +843,9 @@ void GuiDebugComponent::AutosaveProfile()
 {
     if (mpGuiModule->mSystemUserProfile.miState == 1)
     {
-        ProfileManager& lrManager = mpGuiModule->mProfileHost.GetProfileManager();
-        if (lrManager.AutosaveIsEnabled())
+        if (mpGuiModule->mProfileHost.GetProfileManager().AutosaveIsEnabled())
         {
-            lrManager.Autosave(&mpGuiModule->mProfileHost, 0, 0);
+            mpGuiModule->mProfileHost.GetProfileManager().Autosave(&mpGuiModule->mProfileHost, 0, 0);
             mpGuiModule->mbProfileAutosavePending = false;
             mpGuiModule->mfLastProfileAutosaveTime = mpGuiModule->mGuiCache.GetTime();
         }

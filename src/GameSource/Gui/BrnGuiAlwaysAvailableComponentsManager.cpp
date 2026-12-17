@@ -52,8 +52,6 @@
 #include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"                   // GuiEATraxNewTrackEvent (event 502)
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"                      // OptionsDataProfile (case 502 tail)
 #include "GameSource/Sound/Module/SharedIO/BrnPreUpdateSharedIo.h"        // Io::EaTraxHelper (case 502)
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"                // [DIAG] gpDebugPrint witness
-#include <cstdlib>                                                       // [DIAG] getenv
 
 namespace BrnGui
 {
@@ -364,11 +362,6 @@ namespace BrnGui
                 if (mbContainerMovieClipPlaying)
                     mEATraxInGameComponent.DisplayNewTrackNotification(
                         lpcArtist, lpcSong, lpcAlbum, false);
-
-                // [DIAG] NOT IN THE X360 BINARY (BRN_MUSIC_DIAG=1). The producer's own
-                // witness only proves the event was POSTED; this one proves it arrived,
-                // survived the sound->GUI append, and that the chyron was actually asked to
-                // draw with real metadata. Rare by construction (one per track change).
 
                 // 82509958..82509960 -- an AUDITION stops here; only a real track change
                 // persists to the profile.

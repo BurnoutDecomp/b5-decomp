@@ -659,11 +659,11 @@ namespace BrnGui
             "muColourCubeCount <= KU_MAX_NUM_COLOURCUBES",
                 CGS_ARTIST_FILE, 1214 /* ARTIST 0x824F5BC8 */);   // :1214
 
-        for (u32 luCube = 0; luCube < muColourCubeCount; ++luCube)
+        for (u32 luIndex = 0; luIndex < muColourCubeCount; ++luIndex)
         {
-            if (maColourCubes[luCube].muResourceId == luResourceId)
+            if (maColourCubes[luIndex].muResourceId == luResourceId)
             {
-                return &maColourCubes[luCube];
+                return &maColourCubes[luIndex];
             }
         }
         return 0;

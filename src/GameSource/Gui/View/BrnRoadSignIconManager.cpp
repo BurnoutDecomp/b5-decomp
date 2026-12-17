@@ -1,5 +1,4 @@
 #include "GameSource/Gui/View/BrnRoadSignIconManager.h"
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // the BRN_MAPICON_DIAG witness
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"               // CgsIDCompress
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"      // CgsCore::SPrintf
@@ -11,7 +10,6 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"              // GuiEventRoadSignIconStatus / GuiEventRoadRuleBatchDataResponse
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"            // MapTransform::WorldToDevice
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnRoadSignIconManager.cpp"
-#include <cstdlib>   // getenv (BRN_MAPICON_DIAG)
 #include <cstring>   // memset (Construct)
 
 // BrnGui::RoadSignIcon / BrnGui::RoadSignIconManager (the asserts name the original home,
@@ -24,8 +22,6 @@ namespace BrnGui
 {
 namespace
 {
-    const s32 KI_MAPICON_DIAG_MAX_LINES = 8;
-
     // The output GUI-event channel (the AddEvent channel OutputGuiEvent posts on).
     const s32 KI_CHANNEL_GUI_EVENT_OUT = 40;
 }
