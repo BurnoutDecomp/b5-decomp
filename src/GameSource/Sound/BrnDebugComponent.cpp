@@ -766,7 +766,8 @@ void DebugComponent::BuildSplicerBankNames()
         ++liIndex;
     }
     {
-        maSpliceBankNames[liIndex].miValue = 0;
+        // ARTIST 0x826A1438: the terminator entry's value is the entry count (stwx r30), its name 0 (0x826A1444).
+        maSpliceBankNames[liIndex].miValue = liIndex;
         maSpliceBankNames[liIndex].mpcName = 0;
     }
 

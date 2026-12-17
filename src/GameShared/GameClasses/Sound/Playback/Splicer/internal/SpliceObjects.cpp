@@ -355,41 +355,44 @@ Splice::Splice( SPLICE_TYPE aeType, int aiIndex,
     }
 }
 
-// @ 0x826DB208. Materialize one SpliceSample per serialized sample reference,
-// choosing the stereo subclass for the -127 degree sentinel.
-Splice::Splice( SPLICE_Data* apData, rw::audio::core::PlugIn* apSubMix )
-    : mpData( apData )
+// @ 0x826DB208 (DWARF SpliceObjects.cpp:47: locals n :54 / :61, lpvMem :63, lSampleData :65; calls IsSimilar, SpliceManager::Allocate,
+// Splice::GetData, GetAssertCallbackFunction x2). Materialize one SpliceSample per serialized sample reference, choosing the stereo
+// subclass for the -127 degree sentinel. ARTIST order: the sub mix assert (0x826DB228, string 0x820B56C0) then the data assert
+// (0x826DB254, 0x820B56DC), each through the manager's callback and neither returning; the 15 slots are cleared (0x826DB288 bdnz
+// loop), mpData stored (0x826DB29C), then the walk re-reads GetData() every pass (0x826DB2FC / 0x826DB444, the count is the byte
+// at +7, compared signed) with the stereo test an IsSimilar (SMALL_FLOAT, 0x8207ACF0).
+Splice::Splice( SPLICE_Data* lpData, rw::audio::core::PlugIn* lpSubMix )
 {
-    for ( u32 lu = 0; lu < 15; ++lu )
-        mSampleRefs[lu] = 0;
-
-    if ( !apSubMix || !apData )
+    if ( !lpSubMix )
     {
-        SpliceManager::AssertCallbackFunc lpfnAssert =
-            gpSpliceManager->GetAssertCallbackFunction();
-        if ( lpfnAssert )
-            lpfnAssert( !apSubMix ? "There's no sub mix plugin" : "There's no data" );
+        if ( gpSpliceManager->GetAssertCallbackFunction() )
+            gpSpliceManager->GetAssertCallbackFunction()( "There's no sub mix plugin" );
     }
-    if ( !apData )
-        return;
-
-    for ( u32 lu = 0; lu < apData->Num_SampleRefs && lu < 15; ++lu )
+    if ( !lpData )
     {
-        SPLICE_SampleRef* lpRef = apData->pSampleRefList + lu;
-        if ( fabsf( lpRef->mfAzimuth - KI_STEREO_SAMPLE_AZIMUTH ) < 0.000015258789f )
+        if ( gpSpliceManager->GetAssertCallbackFunction() )
+            gpSpliceManager->GetAssertCallbackFunction()( "There's no data" );
+    }
+
+    for ( int n = 0; n < 15; ++n )
+        mSampleRefs[n] = 0;
+    mpData = lpData;
+
+    for ( int n = 0; n < GetData()->Num_SampleRefs; ++n )
+    {
+        void* lpvMem;
+        SPLICE_SampleRef* lSampleData = GetData()->pSampleRefList + n;
+        if ( !rw::math::fpu::IsSimilar( lSampleData->mfAzimuth, KI_STEREO_SAMPLE_AZIMUTH ) )
         {
-            void* lpMemory = gpSpliceManager->Allocate(
-                static_cast<u32>(sizeof(StereoSpliceSample)), "StereoSpliceSample" );
-            if ( lpMemory )
-                mSampleRefs[lu] = ::new (lpMemory)
-                    StereoSpliceSample( lpRef, apSubMix );
+            lpvMem = gpSpliceManager->Allocate(
+                static_cast<u32>(sizeof(SpliceSample)), "SpliceSample" );
+            mSampleRefs[n] = ::new (lpvMem) SpliceSample( lSampleData, lpSubMix );
         }
         else
         {
-            void* lpMemory = gpSpliceManager->Allocate(
-                static_cast<u32>(sizeof(SpliceSample)), "SpliceSample" );
-            if ( lpMemory )
-                mSampleRefs[lu] = ::new (lpMemory) SpliceSample( lpRef, apSubMix );
+            lpvMem = gpSpliceManager->Allocate(
+                static_cast<u32>(sizeof(StereoSpliceSample)), "StereoSpliceSample" );
+            mSampleRefs[n] = ::new (lpvMem) StereoSpliceSample( lSampleData, lpSubMix );
         }
     }
 }

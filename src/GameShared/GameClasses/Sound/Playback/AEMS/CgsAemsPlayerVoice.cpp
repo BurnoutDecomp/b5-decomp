@@ -233,13 +233,34 @@ void AemsPlayerVoice::AddSamplePlayer(AemsRWSamplePlayer* apPlayer)
     mpFirstPlayer = apPlayer;
 }
 
-void AemsPlayerVoice::RemoveSamplePlayer(AemsRWSamplePlayer* apPlayer)
+// ARTIST 0x826A2D10 (DWARF CgsAemsPlayerVoice.cpp:68 lpPrev, :69 lpCurrent, :91 lStrStream): both asserts first
+// (lpPlayer line 0x41, mpFirstPlayer line 0x42; strings 0x8208A2CC / 0x820B03C8), then the walk from the head
+// with the previous node; the unlink is `lpPrev ? lpPrev->mpNext : mpFirstPlayer = lpPlayer->mpNext` (0x826A2E58..0x826A2E70).
+// A player not in the list fires the streamed message "AemsPlayerVoice::RemoveSamplePlayer(): <ptr> not found"
+// (strings 0x820B03A0 / 0x820B0394, file 0x820AD8A8, line 0x5B) and returns.
+void AemsPlayerVoice::RemoveSamplePlayer(AemsRWSamplePlayer* lpPlayer)
 {
-    AemsRWSamplePlayer** lppLink = &mpFirstPlayer;
-    while (*lppLink && *lppLink != apPlayer)
-        lppLink = &(*lppLink)->mpNext;
-    if (*lppLink == apPlayer)
-        *lppLink = apPlayer->mpNext;
+    CGS_ASSERT_AT(lpPlayer != 0, "lpPlayer", KAC_AEMS_PLAYER_VOICE_CPP_FILE, 65);
+    CGS_ASSERT_AT(mpFirstPlayer != 0, "mpFirstPlayer", KAC_AEMS_PLAYER_VOICE_CPP_FILE, 66);
+
+    AemsRWSamplePlayer* lpPrev = 0;
+    AemsRWSamplePlayer* lpCurrent = mpFirstPlayer;
+    while (lpCurrent)
+    {
+        if (lpCurrent == lpPlayer)
+        {
+            if (lpPrev)
+                lpPrev->mpNext = lpPlayer->mpNext;
+            else
+                mpFirstPlayer = lpPlayer->mpNext;
+            return;
+        }
+        lpPrev = lpCurrent;
+        lpCurrent = lpCurrent->mpNext;
+    }
+
+    CGS_FAIL_STREAM_AT("AemsPlayerVoice::RemoveSamplePlayer(): " << lpPlayer << " not found",
+                       KAC_AEMS_PLAYER_VOICE_CPP_FILE, 91);
 }
 
 #undef KAC_AEMS_PLAYER_VOICE_H_FILE

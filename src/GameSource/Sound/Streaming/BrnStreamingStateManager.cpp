@@ -36,7 +36,7 @@ namespace Streaming
 
 // DWARF BrnStreamingStateManager.cpp:29: the re-post spew switch (ARTIST dword_82FFB82C, read
 // by UpdateParams 0x826B0E1C).
-uint32_t KI_SPEW_STREAM_MGR_INFO = 0;
+static uint32_t KI_SPEW_STREAM_MGR_INFO = 0;
 
 // ---------------------------------------------------------------------------
 // StreamingStateManager::StreamingStateManager()  ctor @ 0x826FBFE0

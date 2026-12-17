@@ -52,12 +52,12 @@ namespace Traffic
 // 0x82698AF4). The lateral and longitudinal wheel speeds each count 1.0 at these maxima, the
 // drift parameter tops out at 1023, and the skid fades after 4 s physical; the pitch scale is
 // for a car (class 0) and for anything bigger.
-f32 KF_SKID_MAX_EXPECTED_LATERAL = 12.0f;
-f32 KF_SKID_MAX_EXPECTED_LONG    = 8.0f;
-f32 KF_SKID_MAX_DRIFT            = 1023.0f;
-f32 KF_SKID_MAX_TIME             = 4.0f;
-f32 KF_SKID_SMALL_PITCH          = 1.12060546875f;
-f32 KF_SKID_LARGE_PITCH          = 0.8408203125f;
+static f32 KF_SKID_MAX_EXPECTED_LATERAL = 12.0f;           // 0x82F2CC00
+static f32 KF_SKID_MAX_EXPECTED_LONG    = 8.0f;            // 0x82F2CC04
+static f32 KF_SKID_MAX_DRIFT            = 1023.0f;         // 0x82F2CC08
+static f32 KF_SKID_MAX_TIME             = 4.0f;            // 0x82F2CC0C
+static f32 KF_SKID_SMALL_PITCH          = 1.12060546875f;  // 0x82F2CC10
+static f32 KF_SKID_LARGE_PITCH          = 0.8408203125f;   // 0x82F2CC14
 
 #define KAC_TRAFFIC_SKID_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Traffic/BrnTrafficSkid.cpp"
@@ -237,7 +237,7 @@ void TrafficSkid::ProcessUpdate()
     using namespace BrnSound::SendIndexes::AEMS_Skids_Traffic;
     // ARTIST 0x826E3488: the entity is read again through the control for the size pitch.
     mSkidVoice.SetParameter( 0,
-        ( ( mpTrafficControl->GetTrafficEntity()->muVehicleClass != 0 ) ? KF_SKID_LARGE_PITCH : KF_SKID_SMALL_PITCH ) * lfSkidPitch,
+        ( ( mpTrafficControl->GetTrafficEntity()->muVehicleClass == 0 ) ? KF_SKID_SMALL_PITCH : KF_SKID_LARGE_PITCH ) * lfSkidPitch,
         gaAEMS_Skids_TrafficParameterNames[0] );
     mSkidVoice.SetParameter( 1, lfSkidVolume,   gaAEMS_Skids_TrafficParameterNames[1] );
     mSkidVoice.SetParameter( 2, lfSkidAzimuth,  gaAEMS_Skids_TrafficParameterNames[2] );

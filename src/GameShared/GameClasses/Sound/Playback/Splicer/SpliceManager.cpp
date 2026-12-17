@@ -140,24 +140,24 @@ void SpliceManager::CreateMonoVoice( VoicePluginPair* lpVoicePluginPair )
     rw::audio::core::PlugInConfig plugInChain[4];
     rw::audio::core::SndPlayer1::ConstructorParams constructorParams = { 1.0f };  // flt_82001C98
 
-    plugInChain[0].pConstructorParams = &constructorParams;
     plugInChain[0].plugInHandle       =
         static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->sndplayerHandle );  // 'SnP1'
+    plugInChain[0].pConstructorParams = &constructorParams;
     plugInChain[0].outputChannels     = 1u;
 
-    plugInChain[1].pConstructorParams = 0;
     plugInChain[1].plugInHandle       =
         static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->resampleHandle );  // 'Rsp0'
+    plugInChain[1].pConstructorParams = 0;
     plugInChain[1].outputChannels     = 1u;
 
-    plugInChain[2].pConstructorParams = 0;
     plugInChain[2].plugInHandle       =
         static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->pannerHandle );  // 'Pn21'
+    plugInChain[2].pConstructorParams = 0;
     plugInChain[2].outputChannels     = 6u;
 
-    plugInChain[3].pConstructorParams = 0;
     plugInChain[3].plugInHandle       =
         static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->sendHandle );  // 'Sen0'
+    plugInChain[3].pConstructorParams = 0;
     plugInChain[3].outputChannels     = 6u;
 
     lpVoicePluginPair->mpVoice = rw::audio::core::Voice::CreateInstance(
@@ -177,22 +177,22 @@ void SpliceManager::CreateMonoVoice( VoicePluginPair* lpVoicePluginPair )
 
 void SpliceManager::CreateStereoVoice( VoicePluginPair* lpVoicePluginPair )
 {
-    rw::audio::core::PlugInConfig plugInChain[3];
+    rw::audio::core::PlugInConfig plugInChain[4];
     rw::audio::core::SndPlayer1::ConstructorParams constructorParams = { 2.0f };  // flt_82001D9C
 
-    plugInChain[0].pConstructorParams = &constructorParams;
     plugInChain[0].plugInHandle       =
         static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->sndplayerHandle );  // 'SnP1'
+    plugInChain[0].pConstructorParams = &constructorParams;
     plugInChain[0].outputChannels     = 2u;
 
-    plugInChain[1].pConstructorParams = 0;
     plugInChain[1].plugInHandle       =
         static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->resampleHandle );  // 'Rsp0'
+    plugInChain[1].pConstructorParams = 0;
     plugInChain[1].outputChannels     = 2u;
 
-    plugInChain[2].pConstructorParams = 0;
     plugInChain[2].plugInHandle       =
         static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->sendHandle );  // 'Sen0'
+    plugInChain[2].pConstructorParams = 0;
     plugInChain[2].outputChannels     = 2u;
 
     lpVoicePluginPair->mpVoice = rw::audio::core::Voice::CreateInstance(
