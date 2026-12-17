@@ -42,16 +42,6 @@ namespace BrnGui
         // showtime entry).
         const GSM::EGameModeType KE_MODE_ONLINE_STUNT_COOP = static_cast<GSM::EGameModeType>(17);
 
-        // The route map's two layout rectangles (view + padding, normalised screen space).
-        const f32 KF_VIEW_RECT_LEFT      = 0.0f;
-        const f32 KF_VIEW_RECT_TOP       = 0.175f;
-        const f32 KF_VIEW_RECT_RIGHT     = 1.0f;
-        const f32 KF_VIEW_RECT_BOTTOM    = 0.84027779f;
-        const f32 KF_PADDING_RECT_LEFT   = 0.4f;
-        const f32 KF_PADDING_RECT_TOP    = 0.18055555f;
-        const f32 KF_PADDING_RECT_RIGHT  = 0.95f;
-        const f32 KF_PADDING_RECT_BOTTOM = 0.7f;
-
         // The zoom-fit aspect base handed to MapTransform::CalculateZoomFactor.
         const f32 KF_MAP_BASE_ASPECT_RATIO = 1.7777778f;
 
@@ -229,18 +219,16 @@ namespace BrnGui
             maValue[liComponent].SetAutoSize(true);
         }
 
-        MainMapComponent::MainMapParameterBundle lParameters;
-        lParameters.mv4ViewRect.SetX(KF_VIEW_RECT_LEFT);
-        lParameters.mv4ViewRect.SetY(KF_VIEW_RECT_TOP);
-        lParameters.mv4ViewRect.SetZ(KF_VIEW_RECT_RIGHT);
-        lParameters.mv4ViewRect.SetW(KF_VIEW_RECT_BOTTOM);
-        lParameters.mv4PaddingRect.SetX(KF_PADDING_RECT_LEFT);
-        lParameters.mv4PaddingRect.SetY(KF_PADDING_RECT_TOP);
-        lParameters.mv4PaddingRect.SetZ(KF_PADDING_RECT_RIGHT);
-        lParameters.mv4PaddingRect.SetW(KF_PADDING_RECT_BOTTOM);
-        lParameters.meMapType        = static_cast<GuiEventRenderMainMap::EMapType>(leMapType);
+        // DWARF local lMainMapData; both rectangles are built as Vector4 temporaries and copied in
+        // (ARTIST 0x82425568..0x824255E8 stores the lanes at sp+0x50/0x60, then vector-copies to the bundle at sp+0x70).
+        // The layout rectangles are pooled literals in ARTIST (no named objects): view {0, 0.175, 1, 0.84027779},
+        // padding {0.4, 0.18055555, 0.95, 0.7}.
+        MainMapComponent::MainMapParameterBundle lMainMapData;
+        lMainMapData.mv4ViewRect    = Vector4(0.0f, 0.175f, 1.0f, 0.84027779f);
+        lMainMapData.mv4PaddingRect = Vector4(0.4f, 0.18055555f, 0.95f, 0.7f);
+        lMainMapData.meMapType      = static_cast<GuiEventRenderMainMap::EMapType>(leMapType);
 
-        mMainMapComponent.Construct(mpStateInterface, &lParameters);
+        mMainMapComponent.Construct(mpStateInterface, &lMainMapData);
         mMainMapComponent.Prepare();
         mMainMapComponent.SetStickMapToScreenEdges(false, false, false, false);
 

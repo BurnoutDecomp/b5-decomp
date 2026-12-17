@@ -489,7 +489,11 @@ void EventInfoComponent::MoveAnimation(const char* lpcAnimation)
 
     const char* lpcFrame;
 
-    if (meCurrentEventType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY)
+    if (meCurrentEventType != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY)
+    {
+        lpcFrame = KAC_MODE_FRAME_NAMES[meCurrentEventType];
+    }
+    else
     {
         // A challenge in flight, or the per-event panel not showing, keeps the plain
         // lobby frame; only "no challenge AND the event panel showing" reaches the
@@ -498,10 +502,6 @@ void EventInfoComponent::MoveAnimation(const char* lpcAnimation)
                  ? KAC_FREEBURN_LOBBY_FRAME_NAME
                  : KAC_FREEBURN_LOBBY_EVENT_FRAME_NAME;
     }
-    else
-    {
-        lpcFrame = KAC_MODE_FRAME_NAMES[meCurrentEventType];
-    }
 
     mAptRef.GotoAndPlayLabel(lpcFrame);              // sub_8246F3E8 on this+4
 
@@ -509,9 +509,7 @@ void EventInfoComponent::MoveAnimation(const char* lpcAnimation)
     // BOTH words of the returned ref into mEventMovieClip (+0x0C/+0x10). Preserved.
     mEventMovieClip = mAptRef.FindChildMovieClipOnFrame(KAC_EVENT_MOVIECLIP_NAME);
 
-    CGS_ASSERT_AT(mEventMovieClip.mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 272);   // BrnFlaptMovieClipRef.h:272 (non-gating)
-
-    mEventMovieClip.mpMovieClipInst->ResetTimeline();
+    mEventMovieClip.ResetTimeline();   // BrnFlaptMovieClipRef.h:272 tripwire + MovieClipInstance::ResetTimeline
 
     PrepareComponentsForGameMode();
 
@@ -680,28 +678,15 @@ void EventInfoComponent::PrepareComponentsForGameMode()
 // ---------------------------------------------------------------------------
 void EventInfoComponent::SetTextFieldDangerColour(TextFieldComponentType* lpTextField, f32 lfTimeLeft)
 {
-    // fnmsubs f13, f1, f13, f0 == -( lfTimeLeft * 0.1f - 1.0f ).
-    f32 lfProgression = 1.0f - (lfTimeLeft * KF_ONE_OVER_DANGERTIME_START);
-
-    if (lfProgression <= 0.0f)
-    {
-        lfProgression = 0.0f;
-    }
-
-    if (lfProgression > 1.0f)
-    {
-        lfProgression = 1.0f;
-    }
+    // fnmsubs f13, f1, f13, f0 == -( lfTimeLeft * 0.1f - 1.0f ), then the two fsel pairs of
+    // rwmath's fpu::Clamp(v, 0, 1) (ARTIST 0x824219CC..0x824219DC). 0.1f is pooled at 0x82004014 (0x3DCCCCCD).
+    const f32 lfProgression = rw::math::fpu::Clamp(1.0f - (lfTimeLeft * 0.1f), 0.0f, 1.0f);
 
     // vsubfp v13, DANGER, SAFE ; vspltw v12, progression ; vmaddfp v1, v13, v12, v0
-    // == SAFE + (DANGER - SAFE) * progression, per RGBA lane. Written lane-by-lane in
-    // the house style (this tree's Vector4 stores a native VPU mV register,
-    // and FlaptInterpolatorComponent::SetProportion lerps the same way).
-    Vector4 lv4NewColour;
-    lv4NewColour.mV.x = KV4_SAFECOLOUR.mV.x + (KV4_DANGERCOLOUR.mV.x - KV4_SAFECOLOUR.mV.x) * lfProgression;
-    lv4NewColour.mV.y = KV4_SAFECOLOUR.mV.y + (KV4_DANGERCOLOUR.mV.y - KV4_SAFECOLOUR.mV.y) * lfProgression;
-    lv4NewColour.mV.z = KV4_SAFECOLOUR.mV.z + (KV4_DANGERCOLOUR.mV.z - KV4_SAFECOLOUR.mV.z) * lfProgression;
-    lv4NewColour.mV.w = KV4_SAFECOLOUR.mV.w + (KV4_DANGERCOLOUR.mV.w - KV4_SAFECOLOUR.mV.w) * lfProgression;
+    // == SAFE + (DANGER - SAFE) * progression (ARTIST 0x824219BC..0x824219FC).
+    // The splat is rwmath's operator*(Vector4, float) (a { f, 0, 0, 0 } stack vector and vspltw, ARTIST
+    // 0x824219D8..0x824219F8); DWARF :2091 / :2095 declare only lfProgression and lv4NewColour.
+    const Vector4 lv4NewColour = KV4_SAFECOLOUR + (KV4_DANGERCOLOUR - KV4_SAFECOLOUR) * lfProgression;
 
     lpTextField->SetColour(lv4NewColour);
 }

@@ -1596,8 +1596,6 @@ void FriendsListComponent::HandleBranchInteraction(s32 liButtonId)
             mpStateInterface->OutputGuiEvent(lAudioTrigger);
             break;
         }
-        default:
-            break;
         }
         break;
     case 38:   // controller right
@@ -1615,8 +1613,6 @@ void FriendsListComponent::HandleBranchInteraction(s32 liButtonId)
             mpStateInterface->OutputGuiEvent(lAudioTrigger);
             break;
         }
-        default:
-            break;
         }
         break;
     case 39:

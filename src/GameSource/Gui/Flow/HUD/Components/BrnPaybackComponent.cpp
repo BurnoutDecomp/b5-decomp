@@ -142,9 +142,9 @@ void PaybackComponent::ShowAvailableInstantly(BrnNetwork::EPaybackType lePayback
                "lePaybackType >= BrnNetwork::E_PAYBACK_TYPE_START", CGS_ARTIST_FILE, 442 /* ARTIST 0x8241FF7C */);
     CGS_ASSERT_AT(lePaybackType < 3, "lePaybackType < BrnNetwork::E_PAYBACK_TYPE_COUNT", CGS_ARTIST_FILE, 443 /* ARTIST 0x8241FFA0 */);
 
+    meActualPayback         = KAE_PAYBACKS_TO_AWARD_TYPE[lePaybackType];   // +0xDC
     meVictimRaceCarIndex    = leVictimRaceCarIndex;   // +0xE0
     mePaybackComponentState = E_PCS_AVAILABLE;        // +0xD0 = 4
-    meActualPayback         = KAE_PAYBACKS_TO_AWARD_TYPE[lePaybackType];   // +0xDC
     SetDisplayedIcon(meActualPayback);
     TriggerAptAnimation(E_PCA_ATSIDE);                // 6
 }
@@ -171,7 +171,16 @@ void PaybackComponent::RespondToTransitionComplete()
                 AddOutputAptViewState("IconFrame", "RotateOut", false);
                 mbFirstHalfOfRotationAnim = false;            // +0xC0 = 0
             }
-            else if (muNumRandomLeftToShow)
+            else if (muNumRandomLeftToShow == 0)
+            {
+                mePaybackComponentState = E_PCS_PROPERICON;   // +0xD0 = 2
+                mbDelayingIcon = false;                       // +0xC1 = 0
+                SetDisplayedIcon(meActualPayback);
+                mePaybackAnimationState = E_PCA_ROTATE_IN;    // +0xD4 = 1
+                AddOutputAptViewState("MainFrame", "Middle", false);
+                AddOutputAptViewState("IconFrame", "RotateIn", false);
+            }
+            else
             {
                 const s32 liAward = ChooseRandomAward();
                 SetDisplayedIcon(static_cast<EAwardTypes>(liAward));
@@ -180,15 +189,6 @@ void PaybackComponent::RespondToTransitionComplete()
                 AddOutputAptViewState("IconFrame", "RotateIn", false);
                 mbFirstHalfOfRotationAnim = true;             // +0xC0 = 1
                 --muNumRandomLeftToShow;                      // +0xCC
-            }
-            else
-            {
-                mePaybackComponentState = E_PCS_PROPERICON;   // +0xD0 = 2
-                mbDelayingIcon = false;                       // +0xC1 = 0
-                SetDisplayedIcon(meActualPayback);
-                mePaybackAnimationState = E_PCA_ROTATE_IN;    // +0xD4 = 1
-                AddOutputAptViewState("MainFrame", "Middle", false);
-                AddOutputAptViewState("IconFrame", "RotateIn", false);
             }
             break;
 

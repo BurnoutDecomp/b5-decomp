@@ -170,20 +170,18 @@ namespace BrnGui
     // else) pushing the badge name to the "apt_manufacturer" apt view-state.
     void ManufacturersIcon::Set(E_MANUFACTURER leManufacturer)
     {
-        const char* lpacBadge;
         switch (leManufacturer)
         {
-            case E_MANUFACTURER_CARSON:     lpacBadge = "CARSON";     break;
-            case E_MANUFACTURER_HUNTER:     lpacBadge = "HUNTER";     break;
-            case E_MANUFACTURER_JANSEN:     lpacBadge = "JANSEN";     break;
-            case E_MANUFACTURER_KERIGER:    lpacBadge = "KERIGER";    break;
-            case E_MANUFACTURER_KITANO:     lpacBadge = "KITANO";     break;
-            case E_MANUFACTURER_MONTGOMERY: lpacBadge = "MONTGOMERY"; break;
-            case E_MANUFACTURER_NAKAMURA:   lpacBadge = "NAKAMURA";   break;
-            case E_MANUFACTURER_ROSSOLINI:  lpacBadge = "ROSSOLINI";  break;
-            case E_MANUFACTURER_WATSON:     lpacBadge = "WATSON";     break;
-            default:                        lpacBadge = "invisible";  break;
+            case E_MANUFACTURER_CARSON:     AddOutputAptViewState("apt_manufacturer", "CARSON", false); break;
+            case E_MANUFACTURER_HUNTER:     AddOutputAptViewState("apt_manufacturer", "HUNTER", false); break;
+            case E_MANUFACTURER_JANSEN:     AddOutputAptViewState("apt_manufacturer", "JANSEN", false); break;
+            case E_MANUFACTURER_KERIGER:     AddOutputAptViewState("apt_manufacturer", "KERIGER", false); break;
+            case E_MANUFACTURER_KITANO:     AddOutputAptViewState("apt_manufacturer", "KITANO", false); break;
+            case E_MANUFACTURER_MONTGOMERY:     AddOutputAptViewState("apt_manufacturer", "MONTGOMERY", false); break;
+            case E_MANUFACTURER_NAKAMURA:     AddOutputAptViewState("apt_manufacturer", "NAKAMURA", false); break;
+            case E_MANUFACTURER_ROSSOLINI:     AddOutputAptViewState("apt_manufacturer", "ROSSOLINI", false); break;
+            case E_MANUFACTURER_WATSON:     AddOutputAptViewState("apt_manufacturer", "WATSON", false); break;
+            default:                        AddOutputAptViewState("apt_manufacturer", "invisible", false); break;
         }
-        AddOutputAptViewState("apt_manufacturer", lpacBadge, false);
     }
 }

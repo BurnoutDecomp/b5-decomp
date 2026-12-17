@@ -30,41 +30,25 @@ namespace
     // The text-field name buffer Construct formats into (the console hands SPrintf one byte
     // less and clears the last byte up front).
     const u32 KU_STRING_NAME_LENGTH = 32;
-
-    // The online modes that use the stunt-run key-frame (EGameModeType 12/14/17).
-    bool UsesStuntRunKeyFrame(s32 liGameModeType)
-    {
-        namespace GM = BrnGameState::GameStateModuleIO;
-        return liGameModeType == GM::E_MODE_ONLINE_FUGITIVE   // 12
-            || liGameModeType == GM::E_MODE_ONLINE_FREE_BURN  // 14
-            || liGameModeType == GM::E_MODE_ONLINE_MODE_END;  // 17
-    }
 }
 
 int OnlinePreEventMessages::SelectScreenKeyFrameForGameMode()
 {
-    // Guest: assert the state interface is set (BrnOnlinePreEventMessages.h:116).
+    // BrnOnlinePreEventMessages.h:116..:118: each hop asserts its own result and then re-walks the chain
+    // from mpStateInterface (ARTIST 0x8241A020..0x8241A0DC reloads +0x88 for every hop); the accessors
+    // carry their own header-inline asserts (CgsGuiStateInterface.h:344, CgsGuiShared.h:201).
     CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 116);
-
-    // Guest: mpStateInterface->GetAccessPointers() -- asserted non-null both inside the
-    // accessor (CgsGuiStateInterface.h:344 "mpAccessPointers != NULL") and at the call
-    // site (BrnOnlinePreEventMessages.h:117).
-    CgsGui::GuiAccessPointers* lpAccessPointers = mpStateInterface->GetAccessPointers();
-    CGS_ASSERT(lpAccessPointers != 0, "mpAccessPointers != NULL");
-    CGS_ASSERT_AT(lpAccessPointers != 0, "mpStateInterface->GetAccessPointers()", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 117);
-
-    // Guest: ...->GetGuiCache() -- asserted non-null inside the accessor
-    // (CgsGuiShared.h:201 "mpGuiCache") and at the call site
-    // (BrnOnlinePreEventMessages.h:118).
-    BrnGui::GuiCache* lpGuiCache = lpAccessPointers->GetGuiCache();
-    CGS_ASSERT_AT(lpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE_CGSGUISHARED_H, 201);
-    CGS_ASSERT_AT(lpGuiCache != 0, "mpStateInterface->GetAccessPointers()->GetGuiCache()", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 118);
+    CGS_ASSERT_AT(mpStateInterface->GetAccessPointers() != 0, "mpStateInterface->GetAccessPointers()", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 117);
+    CGS_ASSERT_AT(mpStateInterface->GetAccessPointers()->GetGuiCache() != 0, "mpStateInterface->GetAccessPointers()->GetGuiCache()", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 118);
 
     // Guest: r11 = *(guiCache + 40536) -- the active game-mode type.
-    const s32 liGameModeType = lpGuiCache->GetGameMode();
+    const s32 liGameModeType = mpStateInterface->GetAccessPointers()->GetGuiCache()->GetGameMode();
 
     // Guest: v7 == 12 || v7 == 14 || v7 == 17 ? "anim1_StuntRun" : "anim1".
-    const char* lpacViewState = UsesStuntRunKeyFrame(liGameModeType) ? "anim1_StuntRun" : "anim1";
+    namespace GM = BrnGameState::GameStateModuleIO;
+    const char* lpacViewState = (liGameModeType == GM::E_MODE_ONLINE_FUGITIVE || liGameModeType == GM::E_MODE_ONLINE_FREE_BURN
+                                 || liGameModeType == GM::E_MODE_ONLINE_MODE_END)   // 12 / 14 / 17: ARTIST 0x8241A198..0x8241A1AC
+                                    ? "anim1_StuntRun" : "anim1";
 
     // Guest: CgsGui::GuiComponent::AddOutputAptViewState(this, "apt_state", v8, 0).
     AddOutputAptViewState("apt_state", lpacViewState, false);

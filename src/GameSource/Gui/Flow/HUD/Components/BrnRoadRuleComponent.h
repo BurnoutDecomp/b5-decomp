@@ -253,7 +253,34 @@ namespace BrnGui
         FlaptRoadSignIconComponent::ESignColour
              GetRoadSignColourInEvent(GuiEventRoadRuleUpcomingRoads::ERoadState leState) const; // :505
         void AnimateCurrentTime(EAnimationState leState);                            // :509
-        void AnimateCurrentCrash(EAnimationState leState);                           // :513
+        // DWARF :513, header-inline (no out-of-line copy in ARTIST). Every call site -- HandleRoadRuleBegin
+        // @0x8243EEB4, HandleRoadRuleEnd @0x8243F1A8, SwitchModes @0x8243F430, ShowRoadRules @0x8243F984 --
+        // inlines this shape: drive the crash readout animator and track the crash target row visibility.
+        // Unlike the time twin there is no sound side-effect.
+        //
+        // __forceinline (D19, bmFull17 review G): ARTIST has no out-of-line AnimateCurrentCrash, yet this
+        // in-class header body (and plain `inline`, or a .cpp definition placed before its callers) stays a
+        // call under the XDK: HandleRoadRuleBegin 61.5, HandleRoadRuleEnd 68.2, SwitchModes 65.1 and
+        // ShowRoadRules 60.3 without it; Begin, SwitchModes and ShowRoadRules exact with it. Faithful lever not found.
+        __forceinline void AnimateCurrentCrash(EAnimationState leState)
+        {
+            meCurrentCrashAnimState = leState;
+            mCurrentCrashAnimator.Run(KAPC_ANIMATION_FRAMES[leState]);
+
+            switch (meCurrentCrashAnimState)
+            {
+            case E_ANIMATION_STATE_TRANSIN:
+            case E_ANIMATION_STATE_IDLE:
+                mbCrashTargetVisible = true;
+                break;
+            case E_ANIMATION_STATE_INVISIBLE:
+            case E_ANIMATION_STATE_TRANSOUT:
+                mbCrashTargetVisible = false;
+                break;
+            default:
+                break;
+            }
+        }
         void RefreshSignColours();                                                   // :517
         bool IsCurrentTimeLeaving();                                                 // :521
         void SetUpcomingRoadAnimation(GuiEventRoadRuleUpcomingRoads::ERoadState leState,

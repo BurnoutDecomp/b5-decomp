@@ -167,12 +167,6 @@ namespace BrnGui
         s32 GetEventType() const { return 437; }
     };
 
-    // The apt view state the rival re-show arm of ChangeVisiblePanelState pushes
-    // (X360 rodata @0x8243A79C).
-    static const char KAC_TRANSITION_IN_RIVAL[] = "transInRival";
-    static const char KAC_TRANSITION_IN[]       = "transIn";
-    static const char KAC_TRANSITION_OUT[]      = "transOut";
-
     // ---------------------------------------------------------------------------------
     // @ 0x82500FD0 -- the compiler-synthesised default ctor (the PS3 DWARF carries the
     // synthesised `CrashNavPanel()`; the one caller is CrashNavMap::CrashNavMap
@@ -452,7 +446,7 @@ namespace BrnGui
                 break;
             case E_PANEL_ROADSIGN:   mRoadPanel.TransitionOut();      break;
             case E_PANEL_RIVALS:     mRivalPanel.TransitionOut();     break;
-            case E_PANEL_GENERIC:    mGenericPanel.SetState(KAC_TRANSITION_OUT); break;
+            case E_PANEL_GENERIC:    mGenericPanel.SetState("transOut"); break;
             case E_PANEL_COUNT:      break;   // nothing was showing yet
             default:
                 CGS_FAIL_STREAM_AT("Unhandled next panel type " << leNextPanel << ".\n",
@@ -506,14 +500,14 @@ namespace BrnGui
                 meVisiblePanel = leNextPanel;
                 break;
             }
-            mRivalPanel.SetState(KAC_TRANSITION_IN_RIVAL);
+            mRivalPanel.SetState("transInRival");
             mRivalPanel.meCurrentRivalType = RivalMapPanel::E_RIVAL_TYPE_OFFLINE_RIVAL;
             mRivalPanel.mbActive           = true;
             meVisiblePanel                 = leNextPanel;
             break;
 
         case E_PANEL_GENERIC:
-            mGenericPanel.SetState(KAC_TRANSITION_IN);
+            mGenericPanel.SetState("transIn");
             meVisiblePanel = leNextPanel;
             break;
 
@@ -579,21 +573,23 @@ namespace BrnGui
     // @ 0x8243AA38
     bool CrashNavPanel::ToggleRoadPanelScores()
     {
-        // MEASURED (@0x8243AA4C..): the gate is on meVisiblePanel (+0x94), with mePanelType
-        // (+0x90) only qualifying the two "panel is up but showing something else" cases.
-        const PanelType leVisible = meVisiblePanel;
+        // DWARF locals lbScoresSwitched / lbIsCursorScrollingOnRoadRules / lbIsPlayerSelectedOnRoadRules.
+        // ARTIST 0x8243AA4C..: the gate is on meVisiblePanel (+0x94), with mePanelType (+0x90)
+        // only qualifying the two "panel is up but showing something else" cases.
+        bool lbScoresSwitched = false;
+        // DWARF declares lbIsPlayerSelectedOnRoadRules (:699) before lbIsCursorScrollingOnRoadRules (:700);
+        // ARTIST tests the RIVALS pairing first, so the first-declared local holds it.
+        bool lbIsPlayerSelectedOnRoadRules =
+            (meVisiblePanel == E_PANEL_RIVALS)  && (mePanelType == E_PANEL_ROADSIGN);
+        bool lbIsCursorScrollingOnRoadRules =
+            (meVisiblePanel == E_PANEL_GENERIC) && (mePanelType == E_PANEL_ROADSIGN);
 
-        const bool lbRivalsOverRoad =
-            (leVisible == E_PANEL_RIVALS)  && (mePanelType == E_PANEL_ROADSIGN);
-        const bool lbGenericOverRoad =
-            (leVisible == E_PANEL_GENERIC) && (mePanelType == E_PANEL_ROADSIGN);
-
-        if (leVisible == E_PANEL_ROADSIGN || lbRivalsOverRoad || lbGenericOverRoad)
+        if (meVisiblePanel == E_PANEL_ROADSIGN || lbIsPlayerSelectedOnRoadRules || lbIsCursorScrollingOnRoadRules)
         {
             mRoadPanel.SwitchScoreMode();
-            return true;
+            lbScoresSwitched = true;
         }
-        return false;
+        return lbScoresSwitched;
     }
 
     // @ 0x8243AAC8 -- the no-argument overload: show the LOCAL player's own rival row.

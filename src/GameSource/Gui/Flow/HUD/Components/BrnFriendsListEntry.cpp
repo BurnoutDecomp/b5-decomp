@@ -161,11 +161,11 @@ void FriendsListEntry::Construct(const char* lpacName, CgsGui::StateInterface* l
 void FriendsListEntry::Prepare(const char* lacName, const BrnFlapt::FileRef& lFile,
                                const char* lacParentName)
 {
-    char lacBuffer[160];   // X360 sp+0x80 local (formatted through a 128 cap)
+    char lacBuffer[128];   // DWARF BrnFriendsListEntry.cpp:236; X360 sp+0x80 local, last byte at 0xFF(sp)
     CgsCore::SnPrintf(lacBuffer, 128, "%s_%s", lacParentName, lacName);
     lacBuffer[127] = 0;
 
-    BrnFlaptComponent::Prepare(lacName, lFile, lacParentName);   // inlined on the X360
+    BrnFlaptComponent::Prepare(lacBuffer, lFile, 0);   // inlined on the X360: ARTIST 0x824239FC FindComponent keyed by the formatted buffer (r5 = sp+0x80)
 
     mBarStateAnimator.Prepare(macBarStateAnimatorName, lFile, lacBuffer);
     mStatusIcon.Prepare(macStatusIconName, lFile, lacBuffer);
@@ -240,17 +240,18 @@ void FriendsListEntry::SetEntryStatus(EFriendListEntryState leNewStatus)
 
     meEntryStatus = leNewStatus;
 
-    const EFriendListIconState leIconState = KAE_FRIEND_LIST_ICON_STATES[meEntryStatus];
+    // DWARF attests no local: ARTIST 0x824108D0..0x82410934 re-reads meEntryStatus and the
+    // mapping table in each arm.
     if (!CgsSystem::HardwareInit::IsHardDiskAvailable()
-        && (leIconState == E_FRIENDLISTICONSTATE_JOINABLE
-            || leIconState == E_FRIENDLISTICONSTATE_SENT_JOINABLE
-            || leIconState == E_FRIENDLISTICONSTATE_RECEIVED))
+        && (KAE_FRIEND_LIST_ICON_STATES[meEntryStatus] == E_FRIENDLISTICONSTATE_JOINABLE
+            || KAE_FRIEND_LIST_ICON_STATES[meEntryStatus] == E_FRIENDLISTICONSTATE_SENT_JOINABLE
+            || KAE_FRIEND_LIST_ICON_STATES[meEntryStatus] == E_FRIENDLISTICONSTATE_RECEIVED))
     {
         mStatusIcon.SetState(KAC_STATUS_ICON_NAMES[E_FRIENDLISTICONSTATE_INVISIBLE]);
     }
     else
     {
-        mStatusIcon.SetState(KAC_STATUS_ICON_NAMES[leIconState]);
+        mStatusIcon.SetState(KAC_STATUS_ICON_NAMES[KAE_FRIEND_LIST_ICON_STATES[meEntryStatus]]);
     }
 
     SetDirty();

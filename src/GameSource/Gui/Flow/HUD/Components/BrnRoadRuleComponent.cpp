@@ -7,6 +7,7 @@
 #include <cstddef>
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                     // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                    // CGS_ASSERT_STREAM_AT (streamed rule-type messages)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                // CgsCore::SPrintf
@@ -134,10 +135,28 @@ namespace
     //     0x82C50xxx static-init thunks -- values recovered from those thunks
     //     2026-08-25 (h2_dump4/5.txt). All are lane-splat vectors; the scalar is the
     //     whole truth.
-    const f32 KAF_SIGN_SIDE_BASE[2]       = { 0.0f, -160.0f };   // unk_82FB2AA0 [side]
-    // [2*sizeIndex + side] -- the per-size x-offsets (splat lanes).
-    const f32 KAF_CURRENT_SIGN_OFFSETS[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 4.0f, 4.0f, 5.0f, 6.5f };   // unk_82FB2920
-    const f32 KAF_TURNING_SIGN_OFFSETS[8] = { 92.0f, 0.0f, 56.0f, -2.0f, 33.0f, 0.0f, -18.0f, 0.0f };   // unk_82FB2A10
+    // Names, shapes and declaration order from DecFIGS DWARF (BrnRoadRuleComponent.cpp:104..127, namespace BrnGui;
+    // PS3 symbols KAAVF_ROAD_SIGN_SIDE_OFFSETS 128 B, KVF_ROAD_SIGN_CLOSE_OFFSET 32 B). ARTIST runs their
+    // static-init thunks in this same order (0x82C50548, 0x82C50640, 0x82C50728, 0x82C50750, 0x82C50798, 0x82C507C0, 0x82C507E8,
+    // 0x82C50830). PS3 GetSignOffsetSizeAdjustment (0x3A0748) indexes SIDE by the turning road's sign size and CENTRE
+    // by the current road's. Every row is a 16-byte splat (lvx128 at ARTIST 0x8241426C / 0x82414274 and
+    // 0x8242B0BC..0x8242B158); the .data rows are zero in the image, the values are the thunks' .rdata scalars.
+    const VecFloat KAAVF_ROAD_SIGN_SIDE_OFFSETS[4][2] = {                    // :104, unk_82FB2A10 (thunk 0x82C50548)
+        { VecFloat(92.0f), VecFloat(0.0f) },     // 0x82054374, 0x82001CC0
+        { VecFloat(56.0f), VecFloat(-2.0f) },    // 0x82054370, 0x82006D70
+        { VecFloat(33.0f), VecFloat(0.0f) },     // 0x8205436C, 0x82001CC0
+        { VecFloat(-18.0f), VecFloat(0.0f) } };  // 0x82054368, 0x82001CC0
+    const VecFloat KAAVF_ROAD_SIGN_CENTRE_OFFSETS[4][2] = {                  // :112, unk_82FB2920 (thunk 0x82C50640)
+        { VecFloat(0.0f), VecFloat(0.0f) },      // 0x82001CC0
+        { VecFloat(0.0f), VecFloat(0.0f) },      // 0x82001CC0
+        { VecFloat(4.0f), VecFloat(4.0f) },      // 0x82052E64
+        { VecFloat(5.0f), VecFloat(6.5f) } };    // 0x8204C54C, 0x82054378
+    const VecFloat KVF_MAX_ROAD_SIGN_SCREEN_RANGE(300.0f);                   // :121, unk_82FB2CF0 (thunk 0x82C50728: 0x8201A258 = 300)
+    const VecFloat KVF_ROAD_SIGN_CLOSE_OFFSET[2] = { VecFloat(0.0f), VecFloat(-160.0f) };   // :123, unk_82FB2AA0 (thunk 0x82C50750: 0x82001CC0, 0x8205437C)
+    const VecFloat KVF_MAX_ROAD_SIGN_BASE_DISTANCE(50.0f);                   // :124, unk_82FB2D10 (thunk 0x82C50798: 0x820138DC = 50)
+    const VecFloat KVF_MAX_ROAD_SIGN_DISTANCE(100.0f);                       // :125, unk_82FB29F0 (thunk 0x82C507C0: 0x820049E0 = 100)
+    const VecFloat KVF_MAX_ROAD_SIGN_DISTANCE_RECIP(1.0f / static_cast<f32>(KVF_MAX_ROAD_SIGN_DISTANCE));   // :126, unk_82FB2C10 (thunk 0x82C507E8: 0x82001C98 = 1 / lane of 0x82FB29F0)
+    const VecFloat KVF_ROAD_SIGN_HEIGHT_OFFSET(50.0f);                       // :127, unk_82FB2AD0 (thunk 0x82C50830: 0x820138DC = 50)
 
     // The float-comparison epsilon the X360 loads for the "did anything move" gates
     // (flt_8204B630).
@@ -252,12 +271,12 @@ static void SendRoadRuleSoundTrigger(CgsGui::StateInterface* lpStateInterface,
 // ---------------------------------------------------------------------------
 bool RoadRuleComponent::IsRoadRuleTime(BrnGameState::EActiveRoadRule leRule) const
 {
-    return (static_cast<s32>(leRule) == 1) || (static_cast<s32>(leRule) == 2);
+    return (static_cast<s32>(leRule) == 2) || (static_cast<s32>(leRule) == 1);
 }
 
 bool RoadRuleComponent::IsRoadRuleCrash(BrnGameState::EActiveRoadRule leRule) const
 {
-    return (static_cast<s32>(leRule) == 3) || (static_cast<s32>(leRule) == 4);
+    return (static_cast<s32>(leRule) == 4) || (static_cast<s32>(leRule) == 3);
 }
 
 // X360-inlined (DWARF :521; the {TRANSOUT, UNSUCCESSFUL_IDLE, UNSUCCESSFUL_TRANSOUT}
@@ -358,8 +377,7 @@ void RoadRuleComponent::Prepare(const char* lpacName, const BrnFlapt::FileRef& l
     CGS_ASSERT_AT(lpacName != 0, "lacName != NULL", CGS_ARTIST_FILE_BRNGUIFLAPTCOMPONENT_H, 133);   // BrnGuiFlaptComponent.h:133 (non-gating)
 
     mAptRef = lrFile.FindComponent(lpacName);
-    CGS_ASSERT_AT(mAptRef.mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 272);   // BrnFlaptMovieClipRef.h:272 (non-gating)
-    mAptRef.mpMovieClipInst->ResetTimeline();
+    mAptRef.ResetTimeline();   // BrnFlaptMovieClipRef.h:272 tripwire + MovieClipInstance::ResetTimeline (ARTIST 0x824421D4..0x82442204)
     mAptRef.SetFrameTriggerCallback(
         reinterpret_cast<void*>(&RoadRuleComponent::TransitionCompleteCallback), this);
 
@@ -367,15 +385,10 @@ void RoadRuleComponent::Prepare(const char* lpacName, const BrnFlapt::FileRef& l
     mSubComponentPositionsMC = mAptRef.FindChildMovieClip("rulesCpts");
 
     // The two positioning clips live under rulesCpts/upcoming{Left,Right}_mc.
-    {
-        BrnFlapt::MovieClipRef lUpcomingLeft;
-        lUpcomingLeft = mSubComponentPositionsMC.FindChildMovieClip("upcomingLeft_mc");
-        mLeftSignAlignmentsMC = lUpcomingLeft.FindChildMovieClip("leftPositions_mc");
-
-        BrnFlapt::MovieClipRef lUpcomingRight;
-        lUpcomingRight = mSubComponentPositionsMC.FindChildMovieClip("upcomingRight_mc");
-        mRightSignAlignmentsMC = lUpcomingRight.FindChildMovieClip("rightPositions_mc");
-    }
+    mLeftSignAlignmentsMC = mSubComponentPositionsMC.FindChildMovieClip("upcomingLeft_mc")
+                                .FindChildMovieClip("leftPositions_mc");
+    mRightSignAlignmentsMC = mSubComponentPositionsMC.FindChildMovieClip("upcomingRight_mc")
+                                .FindChildMovieClip("rightPositions_mc");
 
     char lacChildName[128];
     #define BRN_RR_CHILD(lpcChild)                                              \
@@ -577,7 +590,7 @@ void RoadRuleComponent::UpdateRoadSignDistance(Vector3 lv3CameraPosition,
         __vector4 lvSlide = __vmulfp(lvBand, MakeVecFloatSplat(0.01f).mV);
         lvSlide = __vmulfp(lvSlide, MakeVecFloatSplat(300.0f).mV);
         const __vector4 lvPosition = __vaddfp(
-            __vmaddfp(lvSlide, lvfAdjustment.mV, MakeVecFloatSplat(KAF_SIGN_SIDE_BASE[leSide]).mV),
+            __vmaddfp(lvSlide, lvfAdjustment.mV, MakeVecFloatSplat(KVF_ROAD_SIGN_CLOSE_OFFSET[leSide]).mV),
             lvfSizeAdjustment.mV);
         Vector2 lv2Position;
         // Original control 82CDA350 selects x, fixed y, x, x.
@@ -595,32 +608,31 @@ VecFloat RoadRuleComponent::GetSignOffsetSizeAdjustment(GuiEventRoadRuleUpcoming
                    || leSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_RIGHT,
                "leRoadSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_LEFT || leRoadSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_RIGHT", CGS_ARTIST_FILE, 1779);   // :1779 (non-gating)
 
-    const s32 liTurningIndex = mUpcomingRoadData.maiTurningRoadIndices[leSide];
-    if (liTurningIndex == BrnStreetData::KI_INVALID_ROAD_INDEX)
-        return MakeVecFloatSplat(0.0f);
+    if (mUpcomingRoadData.maiTurningRoadIndices[leSide] == BrnStreetData::KI_INVALID_ROAD_INDEX)
+        return rw::math::vpu::GetVecFloat_Zero();   // DWARF call list; ARTIST 0x82414160 vspltisw v0,0
 
     CGS_ASSERT_AT(mUpcomingRoadData.miCurrentRoadIndex >= 0,
                "mUpcomingRoadData.miCurrentRoadIndex >= 0", CGS_ARTIST_FILE, 1787);                      // :1787 (non-gating)
-    CGS_ASSERT_AT(liTurningIndex < KI_MAX_ROAD_INDEX,
-               "mUpcomingRoadData.maiTurningRoadIndices[leRoadSide] < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 1790);   // :1789 (non-gating)
+    CGS_ASSERT_AT(mUpcomingRoadData.maiTurningRoadIndices[leSide] < KI_MAX_ROAD_INDEX,
+               "mUpcomingRoadData.maiTurningRoadIndices[leRoadSide] < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 1789);   // :1789 (non-gating)
     CGS_ASSERT_AT(mUpcomingRoadData.miCurrentRoadIndex < KI_MAX_ROAD_INDEX,
                "mUpcomingRoadData.miCurrentRoadIndex < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 1790);       // :1790 (non-gating)
 
-    s32 liTurningSize;
-    if (liTurningIndex == -2)
+    ERoadSignSizes leSideSignSize;   // DWARF :1776
+    if (mUpcomingRoadData.maiTurningRoadIndices[leSide] == -2)
     {
-        liTurningSize = 2;
+        leSideSignSize = E_ROAD_SIGN_MEDIUM2;
     }
     else
     {
-        CGS_ASSERT_AT(liTurningIndex >= 0,
+        CGS_ASSERT_AT(mUpcomingRoadData.maiTurningRoadIndices[leSide] >= 0,
                    "mUpcomingRoadData.maiTurningRoadIndices[leRoadSide] >= 0", CGS_ARTIST_FILE, 1799);   // :1799 (non-gating)
-        liTurningSize = KAE_ROAD_SIGN_SIZES[liTurningIndex];
+        leSideSignSize = KAE_ROAD_SIGN_SIZES[mUpcomingRoadData.maiTurningRoadIndices[leSide]];
     }
-    const s32 liCurrentSize = KAE_ROAD_SIGN_SIZES[mUpcomingRoadData.miCurrentRoadIndex];
+    const ERoadSignSizes leCurrentSignSize = KAE_ROAD_SIGN_SIZES[mUpcomingRoadData.miCurrentRoadIndex];   // DWARF :1777
 
-    return MakeVecFloatSplat(KAF_TURNING_SIGN_OFFSETS[2 * liTurningSize + leSide]
-                           + KAF_CURRENT_SIGN_OFFSETS[2 * liCurrentSize + leSide]);
+    return KAAVF_ROAD_SIGN_SIDE_OFFSETS[leSideSignSize][leSide]
+         + KAAVF_ROAD_SIGN_CENTRE_OFFSETS[leCurrentSignSize][leSide];
 }
 
 // @ 0x82413DD0 -- adopt a freshly-entered road: copy the payload, re-derive the
@@ -693,56 +705,63 @@ void RoadRuleComponent::HandleRoadRuleTargetUpdate(const GuiEventRoadRuleUpdateT
 // parked in mabRulePending for EnterRoad to replay.
 void RoadRuleComponent::HandleRoadRuleBegin(BrnStreetData::ScoreType leRuleType)
 {
-    CGS_ASSERT_AT(leRuleType < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid rule type ( )", CGS_ARTIST_FILE, 589);   // :589 (non-gating)
+    CGS_ASSERT_STREAM_AT(leRuleType < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid rule type (" << leRuleType << ") \n", CGS_ARTIST_FILE, 589);   // :589 (non-gating); ARTIST 0x8243EDE8..0x8243EE68 streams the message
 
     if (mabRuleActive[leRuleType])
         return;
 
-    if (leRuleType == BrnStreetData::E_SCORE_TYPE_CRASH)
+    switch (leRuleType)
     {
-        if (!mbInShowTime)
-            return;
+    case BrnStreetData::E_SCORE_TYPE_TIME:
+    {
+            if (mbInShowTime)
+                return;
 
-        if (mCurrentRunningRoadID != 0)
-        {
-            AnimateCurrentCrash(E_ANIMATION_STATE_TRANSIN);
-            mabRuleActive[BrnStreetData::E_SCORE_TYPE_CRASH] = true;
-        }
-        else
-        {
-            mabRulePending[BrnStreetData::E_SCORE_TYPE_CRASH] = true;
-        }
-
-        mfTargetCrashScore  = -1.0f;
-        mfCurrentCrashScore = -1.0f;
-
-        // The X360 inlines SetUpcomingRoadAnimation(state, animator,
-        // TRANS_OUT_NOT_TAKEN) for both sides -- entering showtime fades the
-        // upcoming signs out.
-        if (mUpcomingRoadData.meRoadStates[0] != GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_NORMAL)
-            SetUpcomingRoadAnimation(mUpcomingRoadData.meRoadStates[0], &mLeftRoadAnimator,
-                                     E_UPCOMING_ROAD_ANIM_TRANS_OUT_NOT_TAKEN);
-        if (mUpcomingRoadData.meRoadStates[1] != GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_NORMAL)
-            SetUpcomingRoadAnimation(mUpcomingRoadData.meRoadStates[1], &mRightRoadAnimator,
-                                     E_UPCOMING_ROAD_ANIM_TRANS_OUT_NOT_TAKEN);
+            if (IsRoadRuleTime(meCurrentlyActiveRule))
+            {
+                if (mCurrentRunningRoadID != 0)
+                {
+                    AnimateCurrentTime(E_ANIMATION_STATE_TRANSIN);
+                    mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME] = true;
+                }
+                else
+                {
+                    mabRulePending[BrnStreetData::E_SCORE_TYPE_TIME] = true;
+                }
+            }
+        break;
     }
-    else   // E_SCORE_TYPE_TIME
+    case BrnStreetData::E_SCORE_TYPE_CRASH:
     {
-        if (mbInShowTime)
-            return;
+            if (!mbInShowTime)
+                return;
 
-        if (IsRoadRuleTime(meCurrentlyActiveRule))
-        {
             if (mCurrentRunningRoadID != 0)
             {
-                AnimateCurrentTime(E_ANIMATION_STATE_TRANSIN);
-                mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME] = true;
+                AnimateCurrentCrash(E_ANIMATION_STATE_TRANSIN);
+                mabRuleActive[BrnStreetData::E_SCORE_TYPE_CRASH] = true;
             }
             else
             {
-                mabRulePending[BrnStreetData::E_SCORE_TYPE_TIME] = true;
+                mabRulePending[BrnStreetData::E_SCORE_TYPE_CRASH] = true;
             }
-        }
+
+            mfTargetCrashScore  = -1.0f;
+            mfCurrentCrashScore = -1.0f;
+
+            // The X360 inlines SetUpcomingRoadAnimation(state, animator,
+            // TRANS_OUT_NOT_TAKEN) for both sides -- entering showtime fades the
+            // upcoming signs out.
+            if (mUpcomingRoadData.meRoadStates[0] != GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_NORMAL)
+                SetUpcomingRoadAnimation(mUpcomingRoadData.meRoadStates[0], &mLeftRoadAnimator,
+                                         E_UPCOMING_ROAD_ANIM_TRANS_OUT_NOT_TAKEN);
+            if (mUpcomingRoadData.meRoadStates[1] != GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_NORMAL)
+                SetUpcomingRoadAnimation(mUpcomingRoadData.meRoadStates[1], &mRightRoadAnimator,
+                                         E_UPCOMING_ROAD_ANIM_TRANS_OUT_NOT_TAKEN);
+        break;
+    }
+    default:
+        break;
     }
 }
 
@@ -753,44 +772,46 @@ void RoadRuleComponent::HandleRoadRuleBegin(BrnStreetData::ScoreType leRuleType)
 void RoadRuleComponent::HandleRoadRuleEnd(const GuiEventRoadRuleEnd* lpEvent)
 {
     CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 670);   // :670 (non-gating)
-    CGS_ASSERT_AT(lpEvent->meRuleType < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid rule type ( )", CGS_ARTIST_FILE, 671);   // :671 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpEvent->meRuleType < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid rule type (" << lpEvent->meRuleType << ") \n", CGS_ARTIST_FILE, 671);   // :671 (non-gating); ARTIST 0x8243F0E8 streams 82053F8C / 82008DBC
 
-    const s32 liRuleType = static_cast<s32>(lpEvent->meRuleType);
-    if (!mabRuleActive[liRuleType])
-        return;
-
-    if (liRuleType == BrnStreetData::E_SCORE_TYPE_TIME)
+    if (mabRuleActive[lpEvent->meRuleType] == true)
     {
-        if (!mbInShowTime)
+        switch (lpEvent->meRuleType)
         {
-            AnimateCurrentTime(mCurrentTimerField.IsTimeDangerous()
-                                   ? E_ANIMATION_STATE_UNSUCCESSFUL_TRANSOUT
-                                   : E_ANIMATION_STATE_TRANSOUT);
-
-            if (lpEvent->mbScoreAttempt)
+        case BrnStreetData::E_SCORE_TYPE_TIME:
+            if (!mbInShowTime)
             {
-                const f32 lfNewMs = lpEvent->mfScore * 1000.0f;
-                if (lfNewMs < static_cast<f32>(mTransitionData.maiBestValues[BrnStreetData::E_SCORE_TYPE_TIME])
-                    && lpEvent->mRoadId == mTransitionData.mRoadId)
+                if (mCurrentTimerField.IsTimeDangerous())
+                    AnimateCurrentTime(E_ANIMATION_STATE_UNSUCCESSFUL_TRANSOUT);
+                else
+                    AnimateCurrentTime(E_ANIMATION_STATE_TRANSOUT);
+
+                if (lpEvent->mbScoreAttempt)
                 {
-                    mTransitionData.maiBestValues[BrnStreetData::E_SCORE_TYPE_TIME] =
-                        static_cast<s32>(lfNewMs);   // fctiwz
-                    mTransitionData.maeRoadRuleLeaderType[BrnStreetData::E_SCORE_TYPE_TIME] =
-                        E_ROADRULELEADERTYPE_PLAYER;
-                    RefreshSignColours();
-                    RefreshBestData();
+                    const f32 lfNewMs = lpEvent->mfScore * 1000.0f;
+                    if (lfNewMs < static_cast<f32>(mTransitionData.maiBestValues[BrnStreetData::E_SCORE_TYPE_TIME])
+                        && lpEvent->mRoadId == mTransitionData.mRoadId)
+                    {
+                        mTransitionData.maiBestValues[BrnStreetData::E_SCORE_TYPE_TIME] =
+                            static_cast<s32>(lfNewMs);   // fctiwz
+                        mTransitionData.maeRoadRuleLeaderType[BrnStreetData::E_SCORE_TYPE_TIME] =
+                            E_ROADRULELEADERTYPE_PLAYER;
+                        RefreshSignColours();
+                        RefreshBestData();
+                    }
                 }
             }
-        }
-    }
-    else   // crash
-    {
-        if (mbInShowTime)
-            AnimateCurrentCrash(E_ANIMATION_STATE_TRANSOUT);
-    }
+            break;
 
-    mabRuleActive[liRuleType]  = false;
-    mabRulePending[liRuleType] = false;
+        case BrnStreetData::E_SCORE_TYPE_CRASH:
+            if (mbInShowTime)
+                AnimateCurrentCrash(E_ANIMATION_STATE_TRANSOUT);
+            break;
+        }
+
+        mabRuleActive[lpEvent->meRuleType]  = false;
+        mabRulePending[lpEvent->meRuleType] = false;
+    }
 }
 
 // @ 0x8243F2D0 -- switch the panel between the rule families (0 none / 1,2 time /
@@ -798,21 +819,21 @@ void RoadRuleComponent::HandleRoadRuleEnd(const GuiEventRoadRuleEnd* lpEvent)
 // then (with a running road) transition the incoming row in and re-colour.
 void RoadRuleComponent::SwitchModes(BrnGameState::EActiveRoadRule leRule)
 {
-    CGS_ASSERT_AT(static_cast<s32>(leRule) >= 0 && static_cast<s32>(leRule) < 5,
-               "Invalid rule type - ", CGS_ARTIST_FILE, 810);   // :810 (non-gating)
+    CGS_ASSERT_STREAM_AT(static_cast<s32>(leRule) >= 0 && static_cast<s32>(leRule) < 5,
+               "Invalid rule type - " << static_cast<s32>(leRule) << "\n", CGS_ARTIST_FILE, 810);   // :810 (non-gating); ARTIST 0x8243F2F8 streams 82053FA0 and 82001CC4
 
     if (mbRoadRulesVisible)
     {
         if (IsRoadRuleTime(meCurrentlyActiveRule))
         {
             mTimeAnimator.Run("transout");
-            if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME])
+            if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME] == true)
                 AnimateCurrentTime(E_ANIMATION_STATE_TRANSOUT);
         }
         else if (IsRoadRuleCrash(meCurrentlyActiveRule))
         {
             mCrashAnimator.Run("transout");
-            if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_CRASH])
+            if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_CRASH] == true)
                 AnimateCurrentCrash(E_ANIMATION_STATE_TRANSOUT);
         }
     }
@@ -926,21 +947,35 @@ void RoadRuleComponent::ShowRoadRules(bool lbShow)
         return;
     mbRoadRulesVisible = lbShow;
 
-    const char* lpcFrame = lbShow ? "transin" : "transout";
-    const EAnimationState leReadoutState =
-        lbShow ? E_ANIMATION_STATE_TRANSIN : E_ANIMATION_STATE_TRANSOUT;
-
-    if (IsRoadRuleTime(meCurrentlyActiveRule))
+    if (lbShow == false)
     {
-        mTimeAnimator.Run(lpcFrame);
-        if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME])
-            AnimateCurrentTime(leReadoutState);
+        if (IsRoadRuleTime(meCurrentlyActiveRule))
+        {
+            mTimeAnimator.Run("transout");
+            if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME] == true)
+                AnimateCurrentTime(E_ANIMATION_STATE_TRANSOUT);
+        }
+        else if (IsRoadRuleCrash(meCurrentlyActiveRule))
+        {
+            mCrashAnimator.Run("transout");
+            if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_CRASH] == true)
+                AnimateCurrentCrash(E_ANIMATION_STATE_TRANSOUT);
+        }
     }
-    else if (IsRoadRuleCrash(meCurrentlyActiveRule))
+    else
     {
-        mCrashAnimator.Run(lpcFrame);
-        if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_CRASH])
-            AnimateCurrentCrash(leReadoutState);
+        if (IsRoadRuleTime(meCurrentlyActiveRule))
+        {
+            mTimeAnimator.Run("transin");
+            if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_TIME] == true)
+                AnimateCurrentTime(E_ANIMATION_STATE_TRANSIN);
+        }
+        else if (IsRoadRuleCrash(meCurrentlyActiveRule))
+        {
+            mCrashAnimator.Run("transin");
+            if (mabRuleActive[BrnStreetData::E_SCORE_TYPE_CRASH] == true)
+                AnimateCurrentCrash(E_ANIMATION_STATE_TRANSIN);
+        }
     }
 }
 
@@ -1002,45 +1037,41 @@ void RoadRuleComponent::UpdateUpcomingRoadSign(GuiEventRoadRuleUpcomingRoads::ER
     CGS_ASSERT_AT(leSide >= 0 && leSide < GuiEventRoadRuleUpcomingRoads::E_ROAD_COUNT,
                "(0 <= leRoadSide) && (GuiEventRoadRuleUpcomingRoads::E_ROAD_COUNT > leRoadSide)", CGS_ARTIST_FILE, 1824);   // :1824 (non-gating)
     CGS_ASSERT_AT(lpSign != 0, "NULL != lpSign", CGS_ARTIST_FILE, 1825);                 // :1825 (non-gating)
-    CGS_ASSERT_AT(lpAnimator != 0, "NULL != lpSignAnimator", CGS_ARTIST_FILE, 1825);     // :1826 (non-gating)
+    CGS_ASSERT_AT(lpAnimator != 0, "NULL != lpSignAnimator", CGS_ARTIST_FILE, 1826);     // :1826 (non-gating)
     CGS_ASSERT_AT(lpEvent != 0, "NULL != lpEvent", CGS_ARTIST_FILE, 1827);               // :1827 (non-gating)
 
     if (mbInShowTime)
         return;
 
-    if (lpEvent->mRoadIds[leSide] != 0)
+    if (lpEvent->mRoadIds[leSide] == 0)
+    {
+        if (mUpcomingRoadData.mRoadIds[leSide] > 0)
+        {
+            // The side emptied: the cached road's state runs its outgoing frame (ARTIST 0x8243FD94..0x8243FF5C
+            // expands SetUpcomingRoadAnimation once per outgoing animation).
+            if (mCurrentRunningRoadID == 0)
+                SetUpcomingRoadAnimation(lpEvent->meRoadStates[leSide], lpAnimator, E_UPCOMING_ROAD_ANIM_TRANS_OUT_TAKEN);
+            else
+                SetUpcomingRoadAnimation(lpEvent->meRoadStates[leSide], lpAnimator, E_UPCOMING_ROAD_ANIM_TRANS_OUT_NOT_TAKEN);
+        }
+    }
+    else
     {
         if (!IsSameAsCurrentRoad(leSide, lpEvent)
             && lpEvent->mRoadIds[leSide] != mCurrentRunningRoadID)
         {
             SetUpcomingRoadAnimation(lpEvent->meRoadStates[leSide], lpAnimator,
                                      E_UPCOMING_ROAD_ANIM_TRANS_IN);
-            FlaptRoadSignIconComponent::ESignColour leColour;
-            if (ShouldUseInEventColouring())
-                leColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN;
+            FlaptRoadSignIconComponent::ESignColour leRequiredColour;   // DWARF :1864
+            if (ShouldUseInEventColouring() == true)
+                leRequiredColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN;
             else
-                leColour = GetRoadSignColour(lpEvent->maaeLeaderTypes[leSide],
+                leRequiredColour = GetRoadSignColour(lpEvent->maaeLeaderTypes[leSide],
                                              lpEvent->mRoadIds[leSide]);
             lpSign->DisplayRoadFromCgsID(lpEvent->mRoadIds[leSide], false);
-            lpSign->SetColour(leColour);
+            lpSign->SetColour(leRequiredColour);
         }
         maRoadWorldPosition[leSide] = lpEvent->maRoadEntrancePosition[leSide];
-    }
-    else if (mUpcomingRoadData.mRoadIds[leSide] != 0)
-    {
-        // The side emptied: run the outgoing frame directly off the suggested/normal
-        // table -- the X360 inlines the table pick rather than calling
-        // SetUpcomingRoadAnimation (whose TRANS_IN arm would fire the training event).
-        const s32 leState = lpEvent->meRoadStates[leSide];
-        CGS_ASSERT(leState >= 0 && leState < GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_COUNT,
-                   "(0 <= leNavigationState) && (GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_COUNT > leNavigationState)");   // :2160 (non-gating)
-        const char* const* lppcFrames =
-            (leState == GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_SUGGESTED)
-                ? KAPC_UPCOMING_SUGGESTED_ROAD_ANIMATIONS
-                : KAPC_UPCOMING_ROAD_ANIMATIONS;
-        lpAnimator->Run(lppcFrames[(mCurrentRunningRoadID != 0)
-                                       ? E_UPCOMING_ROAD_ANIM_TRANS_OUT_NOT_TAKEN
-                                       : E_UPCOMING_ROAD_ANIM_TRANS_OUT_TAKEN]);
     }
 }
 
@@ -1052,40 +1083,39 @@ void RoadRuleComponent::GetNameOfRule(char* lpacBuffer, s32 liBufferSize,
                                       const GuiEventRoadRuleEnter* lpEvent,
                                       BrnStreetData::ScoreType leRuleType)
 {
-    const RoadRuleLeaderType leLeader = lpEvent->maeRoadRuleLeaderType[leRuleType];
-
-    if (leLeader == E_ROADRULELEADERTYPE_PLAYER)
+    switch (lpEvent->maeRoadRuleLeaderType[leRuleType])
     {
+    case E_ROADRULELEADERTYPE_PLAYER:
         CgsCore::SPrintf(lpacBuffer, liBufferSize, "%s", mpGuiCache->GetPlayerNameInQuotes());
         lpacBuffer[liBufferSize - 1] = '\0';
         mRoadRulePlayerNameFormatType =
             static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9);   // E_FORMAT_ID_LOOKUP
-    }
-    else if (leLeader == E_ROADRULELEADERTYPE_FRIEND)
-    {
-        const char* lpcFriendName = lpEvent->maFriendLeader[leRuleType].macName;
+        break;
+
+    case E_ROADRULELEADERTYPE_FRIEND:
         if (lpEvent->maiBestValues[leRuleType] != 0)
         {
-            CgsCore::SPrintf(lpacBuffer, liBufferSize, "''%s''", lpcFriendName);
+            CgsCore::SPrintf(lpacBuffer, liBufferSize, "''%s''", lpEvent->maFriendLeader[leRuleType].macName);
             lpacBuffer[liBufferSize - 1] = '\0';
             mRoadRulePlayerNameFormatType =
                 static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(0);   // literal text
         }
         else
         {
-            CgsCore::SPrintf(lpacBuffer, liBufferSize, "%s", lpcFriendName);
+            CgsCore::SPrintf(lpacBuffer, liBufferSize, "%s", lpEvent->maFriendLeader[leRuleType].macName);
             lpacBuffer[liBufferSize - 1] = '\0';
             mRoadRulePlayerNameFormatType =
                 static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9);
         }
-    }
-    else   // AI
-    {
+        break;
+
+    default:   // AI
         CgsCore::SPrintf(lpacBuffer, liBufferSize - 1, "RULERQ_%llu",
                          static_cast<unsigned long long>(lpEvent->mRoadId));
         mRoadRulePlayerNameFormatType =
             static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9);
         lpacBuffer[liBufferSize - 1] = '\0';
+        break;
     }
 }
 
@@ -1160,8 +1190,6 @@ void RoadRuleComponent::RefreshBestData()
 FlaptRoadSignIconComponent::ESignColour
 RoadRuleComponent::GetRoadSignColour(const RoadRuleLeaderType* lpLeaderTypes, CgsID lRoadId) const
 {
-    const s32 liActive = static_cast<s32>(meCurrentlyActiveRule);
-
     s32 liTypeIndex;
     if (IsRoadRuleTime(meCurrentlyActiveRule))
         liTypeIndex = BrnStreetData::E_SCORE_TYPE_TIME;
@@ -1170,11 +1198,10 @@ RoadRuleComponent::GetRoadSignColour(const RoadRuleLeaderType* lpLeaderTypes, Cg
     else
         liTypeIndex = BrnStreetData::E_SCORE_TYPE_COUNT;
 
-    if (liActive == 0)
+    if (meCurrentlyActiveRule == 0)
         return FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN;
 
-    const RoadRuleLeaderType leLeader = lpLeaderTypes[liTypeIndex];
-    if (leLeader == E_ROADRULELEADERTYPE_PLAYER)
+    if (lpLeaderTypes[liTypeIndex] == E_ROADRULELEADERTYPE_PLAYER)
     {
         if (IsRoadRuleTime(meCurrentlyActiveRule))
         {
@@ -1182,8 +1209,8 @@ RoadRuleComponent::GetRoadSignColour(const RoadRuleLeaderType* lpLeaderTypes, Cg
                        ? FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD
                        : FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
         }
-        CGS_ASSERT_AT(IsRoadRuleCrash(meCurrentlyActiveRule),
-                   "Active road rule ( ) should be crash if not time or none!", CGS_ARTIST_FILE, 1936);   // :1936 (non-gating)
+        CGS_ASSERT_STREAM_AT(IsRoadRuleCrash(meCurrentlyActiveRule),
+                   "Active road rule (" << static_cast<s32>(meCurrentlyActiveRule) << ") should be crash if not time or none!", CGS_ARTIST_FILE, 1936);   // :1936 (non-gating); ARTIST 0x82422A04 streams 82051BF0 / 82051BC8
         return (lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_TIME] == E_ROADRULELEADERTYPE_PLAYER)
                    ? FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD
                    : FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
@@ -1192,8 +1219,8 @@ RoadRuleComponent::GetRoadSignColour(const RoadRuleLeaderType* lpLeaderTypes, Cg
     if (lRoadId == KID_ROAD_EXIT)
         return FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN;
 
-    CGS_ASSERT_AT(leLeader == E_ROADRULELEADERTYPE_AI || leLeader == E_ROADRULELEADERTYPE_FRIEND,
-               "If ruler is not player, should be friend or AI (not )", CGS_ARTIST_FILE, 1958);   // :1958 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpLeaderTypes[liTypeIndex] == E_ROADRULELEADERTYPE_FRIEND || lpLeaderTypes[liTypeIndex] == E_ROADRULELEADERTYPE_AI,
+               "If ruler is not player, should be friend or AI (not " << static_cast<s32>(lpLeaderTypes[liTypeIndex]) << ")", CGS_ARTIST_FILE, 1958);   // :1958 (non-gating); ARTIST 0x82422AB4 streams 82051B90 / 8201DCC4
     return FlaptRoadSignIconComponent::E_SIGN_COLOUR_RED;
 }
 
@@ -1256,30 +1283,6 @@ void RoadRuleComponent::AnimateCurrentTime(EAnimationState leState)
     }
 }
 
-// X360-INLINED (DWARF :513 AnimateCurrentCrash; every call site --
-// HandleRoadRuleBegin @0x8243EEB4, HandleRoadRuleEnd @0x8243F1A8, SwitchModes
-// @0x8243F430, ShowRoadRules @0x8243F984 -- inlines this exact shape): drive the
-// crash readout's animator and track the crash target row's visibility. Unlike the
-// time twin there is no sound side-effect.
-void RoadRuleComponent::AnimateCurrentCrash(EAnimationState leState)
-{
-    meCurrentCrashAnimState = leState;
-    mCurrentCrashAnimator.Run(KAPC_ANIMATION_FRAMES[leState]);
-
-    switch (meCurrentCrashAnimState)
-    {
-    case E_ANIMATION_STATE_TRANSIN:
-    case E_ANIMATION_STATE_IDLE:
-        mbCrashTargetVisible = true;
-        break;
-    case E_ANIMATION_STATE_INVISIBLE:
-    case E_ANIMATION_STATE_TRANSOUT:
-        mbCrashTargetVisible = false;
-        break;
-    default:
-        break;
-    }
-}
 
 // @ 0x82438598 -- run one upcoming-road animator to a new animation state, picking
 // the suggested/normal frame table off the road state. A SUGGESTED road
