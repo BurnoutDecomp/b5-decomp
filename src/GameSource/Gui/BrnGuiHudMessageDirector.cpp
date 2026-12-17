@@ -10,75 +10,6 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"            // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"    // gpDebugPrint, gxMessageFilterFlags
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiHudMessageDirector.cpp"
-namespace BrnGui
-{
-    namespace
-    {
-        // The three queuing functions build a stop-flag event on the stack (a 16-byte record,
-        // X360 `addi r4, r1, var_20`), then AddEvent it with type 0x9C and payload size 1. The
-        // record bytes are not initialised by these functions (the event carries no payload of
-        // its own beyond the size-1 marker), matching the X360.
-        struct StopFlagEvent : public CgsModule::Event
-        {
-            u8 maRecord[16];
-        };
-
-    }
-
-    // @ 0x8250C830 -- record the camera-sequence stop flag (stb arg, 0x54D0). When set, log
-    // (gated on the message filter) and queue the stop-flag event.
-    void HudMessageDirector::SetCameraSequenceFilter(bool lbShowing)
-    {
-        mbStopFlagCamera = lbShowing;
-        if (lbShowing == true)   // ARTIST 0x8250C848 cmplwi r11,1
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "HUD MSGS - D: MSG FILTER SET : CAMERA SEQUENCE IS SHOWING \n\n";
-            }
-            StopFlagEvent lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.h:198 (the empty terminate record)
-            mHudMessageQueue.AddEvent(&lTerminateEvent, KI_STOP_FLAG_EVENT_TYPE, 1);
-        }
-    }
-
-    // @ 0x824EBEF8 -- store the active controller (stw arg, 0x4814) after asserting it is
-    // non-null (BrnGuiHudMessageDirector.h:174).
-    void HudMessageDirector::SetController(const BrnResource::HudMessageController* lpController)
-    {
-        CGS_ASSERT_STREAM_AT(lpController != 0, "Invalid controller passed in to HudMessageDirector::SetController", "..\\..\\..\\GameSource\\Gui/BrnGuiHudMessageDirector.h", 174);
-
-        mpController = lpController;
-    }
-
-    // @ 0x8250C8A8 -- begin the aggressor payback sequence (stw 1, 0x54D4). Log (gated) and
-    // queue the stop-flag event.
-    void HudMessageDirector::StartPaybackAggressor()
-    {
-        meStopFlagPaybackSequence = E_PAYBACK_AGGRESSOR;
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "HUD MSGS - D: MSG FILTER SET : AGGRESSOR SEQUENCE PLAYING \n\n";
-        }
-        StopFlagEvent lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.h:225 (the empty terminate record)
-        mHudMessageQueue.AddEvent(&lTerminateEvent, KI_STOP_FLAG_EVENT_TYPE, 1);
-    }
-
-    // @ 0x8250C920 -- begin the victim payback sequence (stw 2, 0x54D4). Log (gated) and
-    // queue the stop-flag event.
-    void HudMessageDirector::StartPaybackVictim()
-    {
-        meStopFlagPaybackSequence = E_PAYBACK_VICTIM;
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "HUD MSGS - D: MSG FILTER SET : VICTIM SEQUENCE PLAYING \n\n";
-        }
-        StopFlagEvent lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.h:245 (the empty terminate record)
-        mHudMessageQueue.AddEvent(&lTerminateEvent, KI_STOP_FLAG_EVENT_TYPE, 1);
-    }
-}
 
 // FOLDED FROM BrnGuiHudMessageDirector_gUI_00.cpp
 // ===================================================================================
@@ -164,11 +95,8 @@ void HudMessageDirector::SetBlackBarSize(f32 lfBlackBarSize)
         if (mfBlackBarSize < KF_MINIMUM_BLACK_BAR_STOP_SIZE)
         {
             mbStopFlagBlackBar = true;
-            // DWARF's lTerminateEvent: the empty GuiHudMessageTerminate record (BrnGuiEventTypeDefs.h:5681, GuiEvent<154>), one
-            // byte, never written (ARTIST stores nothing into its stack slot).
-            struct GuiHudMessageTerminateRecord {};
-            GuiHudMessageTerminateRecord lTerminateEvent;
-            mHudMessageQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTerminateEvent), 156, 1);
+            GuiHudMessageTerminate lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.cpp:486 (empty tag, one byte, never written)
+            mHudMessageQueue.AddEvent(&lTerminateEvent, lTerminateEvent.GetEventType(), 1);
         }
     }
     else if (!(mfBlackBarSize < KF_MINIMUM_BLACK_BAR_STOP_SIZE))

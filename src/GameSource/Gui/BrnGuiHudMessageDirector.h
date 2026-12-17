@@ -32,6 +32,8 @@
 #include "BrnCommonTypes.h"                                       // CgsID (u64), IsMessageAllowed param
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // VariableEventQueue<18432,16>
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                   // [gateui] GuiHudMessage (mCachedMessage, by value)
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"              // gpDebugPrint, gxMessageFilterFlags (the inline bodies below)
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"            // CGS_ASSERT_STREAM_AT (SetController below)
 
 // [gateui] The HUD-message controller is BrnResource::HudMessageController
 // (SharedClasses/DataLists/BrnHudMessageController.h). It used to be forward-declared a
@@ -59,6 +61,11 @@ namespace BrnGui
 
     struct GuiHudMessage;   // GameSource/Gui/BrnGuiEventTypeDefs.h
 
+    // DWARF BrnGuiEventTypeDefs.h:5681 `typedef GuiEvent<154> GuiHudMessageTerminate`: the empty terminate tag the
+    // director queues as lTerminateEvent. ARTIST queues it as type 0x9C (156) = the PS3 id + 2, the same shift as
+    // GuiHudMessage (PS3 GuiEvent<152>, ARTIST 154 at 0x82511824 `li r5, 0x9A`).
+    typedef CgsGui::GuiEvent<156> GuiHudMessageTerminate;
+
     struct HudMessageDirector
     {
         friend class GuiModule; // ARTIST82527A58 inlines the payback stop transition.
@@ -70,9 +77,6 @@ namespace BrnGui
             E_PAYBACK_VICTIM    = 2,
             E_PAYBACK_COUNT     = 3,
         };
-
-        // The published HUD message event type the payback/camera-filter functions queue.
-        static const s32 KI_STOP_FLAG_EVENT_TYPE = 0x9C;  // 156
 
         // [gateui] The event type FilterAndSendOffMessage @0x82511824 publishes a whole
         // GuiHudMessage record under (`li r5, 0x9A`, size `li r6, 0x348` == the X360
@@ -185,4 +189,59 @@ namespace BrnGui
         bool                        mbStopFlagCamera;                     // X360 +0x54D0
         EPayback                    meStopFlagPaybackSequence;            // X360 +0x54D4
     };
+
+    // DWARF defines SetController and these three in the header (BrnGuiHudMessageDirector.h:174 / :196 / :223 / :243).
+    // @ 0x824EBEF8 -- store the active controller (stw arg, 0x4814) after asserting it is
+    // non-null (BrnGuiHudMessageDirector.h:174, the assert's own file and line).
+    inline void HudMessageDirector::SetController(const BrnResource::HudMessageController* lpController)
+    {
+        CGS_ASSERT_STREAM_AT(lpController != 0, "Invalid controller passed in to HudMessageDirector::SetController", "..\\..\\..\\GameSource\\Gui/BrnGuiHudMessageDirector.h", 174);
+
+        mpController = lpController;
+    }
+
+    // @ 0x8250C830 -- record the camera-sequence stop flag (stb arg, 0x54D0). When set, log
+    // (gated on the message filter) and queue the stop-flag event.
+    inline void HudMessageDirector::SetCameraSequenceFilter(bool lbShowing)
+    {
+        mbStopFlagCamera = lbShowing;
+        if (lbShowing == true)   // ARTIST 0x8250C848 cmplwi r11,1
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint
+                    << "HUD MSGS - D: MSG FILTER SET : CAMERA SEQUENCE IS SHOWING \n\n";
+            }
+            GuiHudMessageTerminate lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.h:198
+            mHudMessageQueue.AddEvent(&lTerminateEvent, lTerminateEvent.GetEventType(), 1);
+        }
+    }
+
+    // @ 0x8250C8A8 -- begin the aggressor payback sequence (stw 1, 0x54D4). Log (gated) and
+    // queue the stop-flag event.
+    inline void HudMessageDirector::StartPaybackAggressor()
+    {
+        meStopFlagPaybackSequence = E_PAYBACK_AGGRESSOR;
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint
+                << "HUD MSGS - D: MSG FILTER SET : AGGRESSOR SEQUENCE PLAYING \n\n";
+        }
+        GuiHudMessageTerminate lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.h:225
+        mHudMessageQueue.AddEvent(&lTerminateEvent, lTerminateEvent.GetEventType(), 1);
+    }
+
+    // @ 0x8250C920 -- begin the victim payback sequence (stw 2, 0x54D4). Log (gated) and
+    // queue the stop-flag event.
+    inline void HudMessageDirector::StartPaybackVictim()
+    {
+        meStopFlagPaybackSequence = E_PAYBACK_VICTIM;
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint
+                << "HUD MSGS - D: MSG FILTER SET : VICTIM SEQUENCE PLAYING \n\n";
+        }
+        GuiHudMessageTerminate lTerminateEvent;   // DWARF BrnGuiHudMessageDirector.h:245
+        mHudMessageQueue.AddEvent(&lTerminateEvent, lTerminateEvent.GetEventType(), 1);
+    }
 }

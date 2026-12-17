@@ -122,25 +122,19 @@ namespace BrnGui
         friend struct GuiDebugComponent;
         friend struct GuiCacheDebugComponent;
         static void GameTalkMsgHandler(EA::GameTalk::GameTalkMessage* lpMessage);
-        void PopulateNativeGuiConfig(const BrnResource::GameDataIO::OutputBuffer* lpOutput);
-        bool EnsureNativeGuiResources();
-        void PrepareNativeDebugComponents();
-        void PrepareNativeSystemNotifications();
-        void ReleaseNativeSystemNotifications();
         void UpdateCollisionWorldValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
-        const CgsModule::Event* ReadCollisionWorldResponse(s32 liExpectedType);
         void UpdateCarPoolValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
         bool PendingCollisionWorldInvalidateForNetworking()
         {
-            const bool lbPending = mbCollisionWorldInvalidateForNetworking;
+            const bool lbCollisionWorldInvalidate = mbCollisionWorldInvalidateForNetworking;
             mbCollisionWorldInvalidateForNetworking = false;
-            return lbPending;
+            return lbCollisionWorldInvalidate;
         }
         bool PendingCollisionWorldValidateForNetworking()
         {
-            const bool lbPending = mbCollisionWorldValidateForNetworking;
+            const bool lbCollisionWorldValidate = mbCollisionWorldValidateForNetworking;
             mbCollisionWorldValidateForNetworking = false;
-            return lbPending;
+            return lbCollisionWorldValidate;
         }
         void AutosaveProfile(const CgsGui::ImageFileInfo* lpImageFileInfo);
         void UpdatePlayerName(CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpViewStateQueue);

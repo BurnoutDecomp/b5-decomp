@@ -106,8 +106,9 @@ namespace CgsLanguage
         // CgsSku.h:123 (DWARF). X360 0x82860F20.
         void SetLanguage(CgsLanguage::ELanguage leLanguage);
 
-        // CgsSku.h:127 (DWARF). Reads meLanguage by name. (Not in this batch's ledger set.)
-        ELanguage GetLanguage() const;
+        // CgsSku.h:127 (DWARF). Reads meLanguage by name. ARTIST has no out-of-line body: DWARF carries it
+        // only as an inline instance in BrnGuiUnity.cpp, and GuiModule::Prepare reads the field at 0x825191E4.
+        ELanguage GetLanguage() const { return meLanguage; }
 
         // CgsSku.h:131 (DWARF). X360 0x828608C0 -- tail-call into the committed hardware SKU.
         ELanguage FindLanguage();
