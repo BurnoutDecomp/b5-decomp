@@ -21,6 +21,8 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"            // CgsDev::StrStream (streamed asserts)
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // CgsDev::PerfMonCpu
 
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemSet (ARTIST calls XMemSet; DWARF CgsCore::MemSet)
+#include "rw/core/stdc/util.h"   // rw::core::stdc::Min
 #include "rw/math/fpu/scalar_operation.h"
 #include <xtl.h>
 #include <cstring>   // std::memset / std::memcpy (the X360 XMemSet / XMemCpy)
@@ -213,206 +215,179 @@ namespace CgsNetwork
 
     // ---- ConvertAndResizeX8R8G8B8ToA1R5G5B5 @ 0x8288EDD8 ----------------------------------------
     // Resize an X8R8G8B8 source into an A1R5G5B5 destination over the column range
-    // [liStartColumn, liEndColumn). Two paths:
-    //   * If the destination is larger than the source in either axis, or more than 2x smaller in
-    //     either axis (i.e. a magnify or a steep minify), POINT-sample with float source ratios.
-    //   * Otherwise (a gentle minify, <= 2x), BILINEAR-filter with 8.8 fixed-point weights.
-    // The destination is first cleared to zero. Every output pixel is packed A1R5G5B5 with the
-    // alpha bit forced set: dst16 = 0x8000 | (R5 << 10) | (G5 << 5) | B5.
-    //
-    // NOTE (reviewer): the X360 Hex-Rays output for this body is flagged "local variable allocation
-    // has failed" - the fixed-point inner loops below are reconstructed from the PPC asm
-    // (0x8288EDD8..0x8288F494), preserving the 8.8 weight arithmetic and the bounds assert. The
-    // float-ratio point path mirrors the asm's fcfid/fdivs/fctiwz sequence.
+    // [liStartColumn, liEndColumn). Locals and block order follow DWARF CgsNetworkImageConverter.cpp
+    // :236-277 (bilinear block) and :373-399 (point-sample block). A gentle magnify (source <= dest <=
+    // 2x source in both axes) is bilinear filtered with 8.8 fixed-point weights; any other size relation
+    // point-samples the source with float ratios. The destination is cleared first.
     void NetworkImageConverter::ConvertAndResizeX8R8G8B8ToA1R5G5B5(const NetworkTexture* lpSrcTexture,
                                                                    NetworkTexture* lpDstTexture,
                                                                    s32 liStartColumn, s32 liEndColumn)
     {
+        s32 liDestWidth;       // DWARF :236
+        s32 liDestHeight;      // :237
+        s32 liSourceWidth;     // :238
+        s32 liSourceHeight;    // :239
+
         CgsDev::PerfMonCpu::StartMonitor(miXToRPM);
 
-        const s32 liSrcWidth   = lpSrcTexture->GetWidth();
-        const s32 liSrcHeight  = lpSrcTexture->GetHeight();
-        const s32 liDstWidth   = liEndColumn - liStartColumn;   // columns of the destination filled
-        const s32 liDstHeight  = lpDstTexture->GetHeight();
-        char*     lpcDstBase    = lpDstTexture->GetTexture();
+        liDestWidth = liEndColumn - liStartColumn;
+        liDestHeight = lpDstTexture->GetHeight();
+        liSourceWidth = lpSrcTexture->GetWidth();
+        liSourceHeight = lpSrcTexture->GetHeight();
+        CgsCore::MemSet(lpDstTexture->GetTexture(), 0, lpDstTexture->GetStride() * liDestHeight);
 
-        // Clear the destination buffer.
-        XMemSet(lpcDstBase, 0, lpDstTexture->GetStride() * liDstHeight);
-
-        const bool lbPointSample = (liSrcWidth  > liDstWidth)  ||
-                                   (liSrcHeight > liDstHeight) ||
-                                   (2 * liSrcWidth  < liDstWidth) ||
-                                   (2 * liSrcHeight < liDstHeight);
-
-        if (lbPointSample)
+        if (liSourceWidth <= liDestWidth && liSourceHeight <= liDestHeight &&
+            liSourceWidth * 2 >= liDestWidth && liSourceHeight * 2 >= liDestHeight)
         {
-            // ---- POINT-sample path (magnify / steep minify) ------------------------------------
-            // Source step per destination pixel, as a float ratio. The asm builds these from the
-            // 8-bit-aligned src/dst spans: rows by (srcHeight / dstHeight), columns by the span
-            // (dstWidth - (dstFullWidth - liEndColumn)) so the right margin is preserved.
-            const s32 liDstFullWidth   = lpDstTexture->GetWidth();
-            const s32 liRightMargin    = liDstFullWidth - liEndColumn;   // columns past liEndColumn
-            const s32 liColumnSpan      = liDstFullWidth - liRightMargin - liStartColumn;
+            s32 liDestX;                  // :250
+            s32 liDestY;                  // :251
+            u32 luSourceRowIncrement;     // :252
+            u32 luDestRowIncrement;       // :253
+            u32 lauSourceX[2];            // :254
+            u32 lauSourceY[2];            // :255
+            u32 lauRatioX[2];             // :256
+            u32 lauRatioY[2];             // :257
+            u32 lauSourcePixel[4];        // :258
+            u32 lauSourceR[4];            // :259
+            u32 lauSourceG[4];            // :260
+            u32 lauSourceB[4];            // :261
+            u32 luDestR;                  // :262
+            u32 luDestG;                  // :263
+            u32 luDestB;                  // :264
+            u16* lpu16Dest;               // :265
+            u32* lpuSource;               // :266
+            u32 luIncrementX;             // :267
+            u32 luIncrementY;             // :268
+            u32 luRatio00;                // :269
+            u32 luRatio01;                // :270
+            u32 luRatio10;                // :271
+            u32 luRatio11;                // :272
+            u32 luSourceYFraction;        // :273
+            u32 luSourceXFraction;        // :274
+            u32 luTest;                   // :275
+            s32 liPixelOffsetY;           // :276
+            s32 liPixelOffsetX;           // :277
 
-            const s32 liSrcBytesPerPixel = lpSrcTexture->GetBitsPerPixel() / 8;
-            const s32 liDstBytesPerPixel = lpDstTexture->GetBitsPerPixel() / 8;
-            CGS_ASSERT_AT(0 == (lpSrcTexture->GetBitsPerPixel() % 8), "0 == (lpSrcTexture->GetBitsPerPixel() % 8)", CGS_ARTIST_FILE, 382);
-            CGS_ASSERT_AT(0 == (lpDstTexture->GetBitsPerPixel() % 8), "0 == (lpDstTexture->GetBitsPerPixel() % 8)", CGS_ARTIST_FILE, 383);
-
-            const float lfRowRatio    = static_cast<float>(liSrcHeight) / static_cast<float>(liDstHeight);
-            const float lfColumnRatio = static_cast<float>(liSrcWidth)  / static_cast<float>(liColumnSpan);
-
-            char*       lpcSrcBase = lpSrcTexture->GetTexture();
-            const s32   liSrcStride = lpSrcTexture->GetStride();
-            const s32   liDstStride = lpDstTexture->GetStride();
-
-            for (s32 liDstRow = 0; liDstRow < liDstHeight; ++liDstRow)
-            {
-                const s32 liSrcRow = static_cast<s32>(static_cast<float>(liDstRow) * lfRowRatio);
-                const char* lpcSrcRow = lpcSrcBase + liSrcStride * liSrcRow;
-                u16* lpDstPixel = reinterpret_cast<u16*>(lpcDstBase + liDstStride * liDstRow
-                                                                    + liDstBytesPerPixel * liStartColumn);
-
-                // The destination spans the absolute columns [liStartColumn, liEndColumn); the source
-                // column is the point-sample of a 0-based counter from the row's start, scaled by the
-                // column ratio (matching the asm: var_EC counts 0,1,2.. and is multiplied by f31).
-                s32 liLocalColumn = 0;
-                for (s32 liDstColumn = liStartColumn; liDstColumn < liEndColumn; ++liDstColumn)
-                {
-                    const s32 liSrcColumn = static_cast<s32>(static_cast<float>(liLocalColumn) * lfColumnRatio);
-                    const u32 luSrcPixel = *reinterpret_cast<const u32*>(lpcSrcRow + liSrcBytesPerPixel * liSrcColumn);
-
-                    const u32 luR = (luSrcPixel >> 19) & 0x1F;
-                    const u32 luG = (luSrcPixel >> 11) & 0x1F;
-                    const u32 luB = (luSrcPixel >> 3)  & 0x1F;
-                    *lpDstPixel = static_cast<u16>(0x8000u | (luR << 10) | (luG << 5) | luB);
-                    ++lpDstPixel;
-                    ++liLocalColumn;
-                }
-            }
-        }
-        else
-        {
-            // ---- BILINEAR path (gentle minify, <= 2x) -------------------------------------------
-            // 8.8 fixed-point box/bilinear filter. Reconstructed store-for-store from the asm: the
-            // per-row/per-column weights are the fractional source coverage of each destination
-            // pixel, and the four sampled source texels are blended with the cross weights. Padding
-            // to the next row/pixel is via the precomputed source-stride deltas.
-            const s32 liSrcRowPitch    = lpSrcTexture->GetStride() / 4 - liSrcWidth;   // src pixels skipped per row
-            const s32 liDstRowPitch    = lpDstTexture->GetStride() / 2 - liDstWidth;   // dst pixels skipped per row
-
+            luSourceRowIncrement = lpSrcTexture->GetStride() / 4 - liSourceWidth;      // ARTIST 0x8288EE6C
+            luDestRowIncrement = lpDstTexture->GetStride() / 2 - liDestWidth;          // ARTIST 0x8288EE88
             CGS_ASSERT_AT((lpSrcTexture->GetStride() % 4) == 0, "(lpSrcTexture->GetStride() % 4) == 0", CGS_ARTIST_FILE, 279);
             CGS_ASSERT_AT((lpDstTexture->GetStride() % 4) == 0, "(lpDstTexture->GetStride() % 4) == 0", CGS_ARTIST_FILE, 280);
             CGS_ASSERT_AT(lpSrcTexture->GetBitsPerPixel() == 32, "lpSrcTexture->GetBitsPerPixel() == 32", CGS_ARTIST_FILE, 281);
             CGS_ASSERT_AT(lpDstTexture->GetBitsPerPixel() == 16, "lpDstTexture->GetBitsPerPixel() == 16", CGS_ARTIST_FILE, 282);
 
-            const u32* lpuSource = reinterpret_cast<const u32*>(lpSrcTexture->GetTexture());
-            u16*       lpDst     = reinterpret_cast<u16*>(lpDstTexture->GetTexture()) + liStartColumn;
+            // DWARF :265/:266 type lpu16Dest / lpuSource over the char* texture buffers (ARTIST 0x8288EF68-0x8288EF70).
+            lpu16Dest = reinterpret_cast<u16*>(lpDstTexture->GetTexture()) + liStartColumn;
+            lpuSource = reinterpret_cast<u32*>(lpSrcTexture->GetTexture());
+            // DWARF :267/:268. ARTIST divides these 8.8 coordinates with signed divw (+ twi checks) and shifts the
+            // quotient with srwi: the numerators below are the int products (liSourceWidth << 8) * n, the strength-reduced
+            // step being luIncrementX/Y (ARTIST 0x8288EF88 / 0x8288F038: slwi r5,r28,8 / slwi r18,r23,8).
+            luIncrementX = liSourceWidth << 8;
+            luIncrementY = liSourceHeight << 8;
 
-            // End-of-source guard (src pixel index must stay inside the source pixel buffer).
-            const u32* lpuSourceEnd = reinterpret_cast<const u32*>(
-                lpSrcTexture->GetTexture() + lpSrcTexture->GetTextureSize());
-            const char* lpcBoundsMsg =
-                "(lpuSource + liPixelOffsetY + liPixelOffsetX) < (uint32_t *) "
-                "(lpSrcTexture->GetTexture() + lpSrcTexture->GetTextureSize())";
-
-            if (liDstHeight > 0)
+            for (liDestY = 0; liDestY < liDestHeight; ++liDestY)
             {
-                // Running 8.8 source-row coordinate (v22 = dstHeight<<8 start, advanced by srcHeight<<8).
-                s32 liRowCoordCur  = liSrcHeight << 8;
-                s32 liRowCoordPrev = 0;
-                s32 liNextRowSpan  = liDstHeight - 1;
+                lauSourceY[0] = (liSourceHeight << 8) * liDestY / liDestHeight;
+                lauSourceY[1] = (liSourceHeight << 8) * (liDestY + 1) / liDestHeight;
+                luSourceYFraction = lauSourceY[1] & 0xFF;
+                luTest = luSourceYFraction * ((lauSourceY[1] >> 8) - (lauSourceY[0] >> 8));
+                luTest = rw::core::stdc::Min(1u, luTest);
+                lauRatioY[0] = (luSourceYFraction - 0x100) * luTest + 0x100;
+                lauRatioY[1] = 0x100 - lauRatioY[0];
 
-                for (s32 liDstRow = liDstHeight; liDstRow != 0; --liDstRow)
+                lauSourceX[1] = 0;
+                for (liDestX = 0; liDestX < liDestWidth; ++liDestX)
                 {
-                    // Vertical coverage: how many whole source rows this destination row spans (1..),
-                    // and the fractional vertical weight (8.8) of the leading partial row.
-                    const s32 liRowsCovered = ((liRowCoordCur  / liDstHeight) >> 8)
-                                            - ((liRowCoordPrev / liDstHeight) >> 8);
-                    const s32 liRowFracLo = (liRowCoordCur / liDstHeight) & 0xFF;     // leading partial coverage
-                    s32 liRowCover = liRowFracLo * liRowsCovered;
-                    if (liRowCover > 1) liRowCover = 1;
+                    lauSourceX[0] = lauSourceX[1];
+                    lauSourceX[1] = (liSourceWidth << 8) * (liDestX + 1) / liDestWidth;
+                    luSourceXFraction = lauSourceX[1] & 0xFF;
+                    luTest = luSourceXFraction * ((lauSourceX[1] >> 8) - (lauSourceX[0] >> 8));
+                    luTest = rw::core::stdc::Min(1u, luTest);
+                    lauRatioX[0] = (luSourceXFraction - 0x100) * luTest + 0x100;
+                    lauRatioX[1] = 0x100 - lauRatioX[0];
 
-                    const s32 liRowWeightTop = (liRowFracLo - 256) * liRowCover + 256; // top-row weight (8.8)
-                    const s32 liRowWeightBot = 256 - liRowWeightTop;                   // bottom-row weight
+                    luRatio00 = lauRatioX[0] * lauRatioY[0];
+                    luRatio01 = lauRatioX[0] * lauRatioY[1];
+                    luRatio10 = lauRatioX[1] * lauRatioY[0];
+                    luRatio11 = lauRatioX[1] * lauRatioY[1];
 
-                    if (liDstWidth > 0)
-                    {
-                        s32 liColCoordCur  = liSrcWidth << 8;
-                        s32 liColCoordPrev = 0;
-                        s32 liColumnsRemaining = liDstWidth - 1;   // counts down per destination column
+                    liPixelOffsetX = rw::core::stdc::Min(1, liDestWidth - 1 - liDestX);
+                    liPixelOffsetY = rw::core::stdc::Min(1, liDestHeight - 1 - liDestY) * liSourceWidth;
+                    // The bound is the (uint32_t*) end of the source buffer: ARTIST 0x8288F0C8-0x8288F0FC, assert text at 0x820EF458.
+                    CGS_ASSERT_AT((lpuSource + liPixelOffsetY + liPixelOffsetX) < reinterpret_cast<u32*>(lpSrcTexture->GetTexture() + lpSrcTexture->GetTextureSize()), "(lpuSource + liPixelOffsetY + liPixelOffsetX) < (uint32_t *) (lpSrcTexture->GetTexture() + lpSrcTexture->GetTextureSize())", CGS_ARTIST_FILE, 322);
 
-                        for (s32 liDstColumn = liDstWidth; liDstColumn != 0; --liDstColumn)
-                        {
-                            const s32 liColsCovered = ((liColCoordCur  / liDstWidth) >> 8)
-                                                    - ((liColCoordPrev / liDstWidth) >> 8);
-                            const s32 liColFracLo  = (liColCoordCur / liDstWidth) & 0xFF;
-                            s32 liColCover = liColFracLo * liColsCovered;
-                            if (liColCover > 1) liColCover = 1;
+                    lauSourcePixel[0] = lpuSource[0];
+                    lauSourcePixel[1] = lpuSource[liPixelOffsetX];
+                    lauSourcePixel[2] = lpuSource[liPixelOffsetY];
+                    lauSourcePixel[3] = lpuSource[liPixelOffsetY + liPixelOffsetX];
 
-                            const s32 liColWeightL = (liColFracLo - 256) * liColCover + 256; // left weight (8.8)
-                            const s32 liColWeightR = 256 - liColWeightL;                     // right weight
+                    lauSourceR[0] = (lauSourcePixel[0] >> 16) & 0xFF;
+                    lauSourceR[1] = (lauSourcePixel[1] >> 16) & 0xFF;
+                    lauSourceR[2] = (lauSourcePixel[2] >> 16) & 0xFF;
+                    lauSourceR[3] = (lauSourcePixel[3] >> 16) & 0xFF;
+                    lauSourceG[0] = (lauSourcePixel[0] >> 8) & 0xFF;
+                    lauSourceG[1] = (lauSourcePixel[1] >> 8) & 0xFF;
+                    lauSourceG[2] = (lauSourcePixel[2] >> 8) & 0xFF;
+                    lauSourceG[3] = (lauSourcePixel[3] >> 8) & 0xFF;
+                    lauSourceB[0] = lauSourcePixel[0] & 0xFF;
+                    lauSourceB[1] = lauSourcePixel[1] & 0xFF;
+                    lauSourceB[2] = lauSourcePixel[2] & 0xFF;
+                    lauSourceB[3] = lauSourcePixel[3] & 0xFF;
 
-                            // Cross weights of the four sampled texels: each corner is the product
-                            // of its column weight (left/right) and row weight (top/bottom).
-                            const s32 liWeightTL = liColWeightL * liRowWeightTop;
-                            const s32 liWeightTR = liColWeightR * liRowWeightTop;
-                            const s32 liWeightBL = liColWeightL * liRowWeightBot;
-                            const s32 liWeightBR = liColWeightR * liRowWeightBot;
+                    luDestR = (lauSourceR[0] * luRatio00 + lauSourceR[1] * luRatio10 +
+                               lauSourceR[2] * luRatio01 + lauSourceR[3] * luRatio11) >> 19 & 0x1F;
+                    luDestG = (lauSourceG[0] * luRatio00 + lauSourceG[1] * luRatio10 +
+                               lauSourceG[2] * luRatio01 + lauSourceG[3] * luRatio11) >> 19 & 0x1F;
+                    luDestB = (lauSourceB[0] * luRatio00 + lauSourceB[1] * luRatio10 +
+                               lauSourceB[2] * luRatio01 + lauSourceB[3] * luRatio11) >> 19 & 0x1F;
 
-                            // Source texel offsets: the next column / next row step shrink to 1, but
-                            // clamp to the columns/rows still remaining so the bottom-right corner of
-                            // the filter never samples past the source edge.
-                            s32 liNextColOffset = 1;
-                            if (liColumnsRemaining <= 1) liNextColOffset = liColumnsRemaining;
-                            s32 liNextRowOffset = 1;
-                            if (liNextRowSpan <= 1) liNextRowOffset = liNextRowSpan;
+                    *lpu16Dest = static_cast<u16>(((luDestR + 32) * 32 + luDestG) * 32 + luDestB);
+                    ++lpu16Dest;
+                    lpuSource += (lauSourceX[1] >> 8) - (lauSourceX[0] >> 8);
+                }
 
-                            const u32* lpuSample = &lpuSource[liNextRowOffset * liSrcWidth + liNextColOffset];
-                            CGS_ASSERT_AT(lpuSample < lpuSourceEnd, lpcBoundsMsg, CGS_ARTIST_FILE, 322);
+                lpu16Dest += luDestRowIncrement;
+                lpuSource += ((lauSourceY[1] >> 8) - (lauSourceY[0] >> 8)) * luSourceRowIncrement +
+                             (((lauSourceY[1] >> 8) - (lauSourceY[0] >> 8)) - 1) * liSourceWidth;
+            }
+        }
+        else
+        {
+            s32 liColumnsFromEnd;         // :373
+            f32 lfWidthRatio;             // :375
+            f32 lfHeightRatio;            // :376
+            char* lpcSrcBuffer;           // :378
+            char* lpcDstBuffer;           // :379
+            s32 liSrcBytesPerPixel;       // :384
+            s32 liDstBytesPerPixel;       // :385
+            s32 liDstRow;                 // :387
+            s32 liDstPixel;               // :388
 
-                            const u32 luTexelTL = lpuSource[0];
-                            const u32 luTexelTR = lpuSource[liNextColOffset];
-                            const u32 luTexelBL = lpuSource[liNextRowOffset * liSrcWidth];
-                            const u32 luTexelBR = *lpuSample;
+            liColumnsFromEnd = lpDstTexture->GetWidth() - liEndColumn;
+            lfWidthRatio = static_cast<f32>(liSourceWidth) /
+                           static_cast<f32>(lpDstTexture->GetWidth() - liColumnsFromEnd - liStartColumn);
+            lfHeightRatio = static_cast<f32>(liSourceHeight) / static_cast<f32>(liDestHeight);
+            lpcSrcBuffer = lpSrcTexture->GetTexture();
+            lpcDstBuffer = lpDstTexture->GetTexture();
+            CGS_ASSERT_AT(0 == (lpSrcTexture->GetBitsPerPixel() % 8), "0 == (lpSrcTexture->GetBitsPerPixel() % 8)", CGS_ARTIST_FILE, 382);
+            CGS_ASSERT_AT(0 == (lpDstTexture->GetBitsPerPixel() % 8), "0 == (lpDstTexture->GetBitsPerPixel() % 8)", CGS_ARTIST_FILE, 383);
+            liSrcBytesPerPixel = lpSrcTexture->GetBitsPerPixel() / 8;
+            liDstBytesPerPixel = lpDstTexture->GetBitsPerPixel() / 8;
 
-                            // Per-channel 8.8 blend of the four corners (X8R8G8B8: R = bits 16-23,
-                            // G = bits 8-15, B = bits 0-7). Each texel pairs with its own corner weight.
-                            const u32 luBlendR =  ((luTexelTL >> 16) & 0xFF) * liWeightTL
-                                                + ((luTexelTR >> 16) & 0xFF) * liWeightTR
-                                                + ((luTexelBL >> 16) & 0xFF) * liWeightBL
-                                                + ((luTexelBR >> 16) & 0xFF) * liWeightBR;
-                            const u32 luBlendG =  ((luTexelTL >> 8)  & 0xFF) * liWeightTL
-                                                + ((luTexelTR >> 8)  & 0xFF) * liWeightTR
-                                                + ((luTexelBL >> 8)  & 0xFF) * liWeightBL
-                                                + ((luTexelBR >> 8)  & 0xFF) * liWeightBR;
-                            const u32 luBlendB =  (luTexelTL        & 0xFF) * liWeightTL
-                                                + (luTexelTR        & 0xFF) * liWeightTR
-                                                + (luTexelBL        & 0xFF) * liWeightBL
-                                                + (luTexelBR        & 0xFF) * liWeightBR;
+            for (liDstRow = 0; liDstRow < lpDstTexture->GetHeight(); ++liDstRow)
+            {
+                s32 liSrcRow = static_cast<s32>(static_cast<f32>(liDstRow) * lfHeightRatio);               // :391
+                char* lpcSrcRowPointer = lpcSrcBuffer + lpSrcTexture->GetStride() * liSrcRow;               // :393
+                char* lpcDstRowPointer = lpcDstBuffer + lpDstTexture->GetStride() * liDstRow;               // :394
 
-                            const u32 luR5 = (luBlendR >> 19) & 0x1F;
-                            const u32 luG5 = (luBlendG >> 19) & 0x1F;
-                            const u32 luB5 = (luBlendB >> 19) & 0x1F;
-                            *lpDst = static_cast<u16>(0x8000u | (luR5 << 10) | (luG5 << 5) | luB5);
-
-                            lpuSource += liColsCovered;
-                            ++lpDst;
-                            --liColumnsRemaining;
-
-                            liColCoordPrev = liColCoordCur;
-                            liColCoordCur += liSrcWidth << 8;
-                        }
-                    }
-
-                    // Advance to the next destination row: skip the dst row padding, and step the
-                    // source pointer by the rows we consumed (or rewind one row if none).
-                    lpDst += liDstRowPitch;
-                    lpuSource += liRowsCovered * liSrcRowPitch - (1 - liRowsCovered) * liSrcWidth;
-
-                    liRowCoordPrev = liRowCoordCur;
-                    liRowCoordCur += liSrcHeight << 8;
-                    --liNextRowSpan;
+                for (liDstPixel = liStartColumn; liDstPixel < lpDstTexture->GetWidth() - liColumnsFromEnd; ++liDstPixel)
+                {
+                    s32 liSrcPixel = static_cast<s32>(static_cast<f32>(liDstPixel - liStartColumn) * lfWidthRatio);   // :398
+                    // ARTIST 0x8288F424 (lwzx, signed shifts srawi 0x13/0xb/3) and 0x8288F454 (sth): the 32-bit source pixel is read
+                    // and the A1R5G5B5 half-word written through the char* row pointers.
+                    s32 liSourcePixel = *reinterpret_cast<s32*>(lpcSrcRowPointer + liSrcPixel * liSrcBytesPerPixel);     // :399
+                    *reinterpret_cast<s16*>(lpcDstRowPointer + liDstPixel * liDstBytesPerPixel) =
+                        static_cast<s16>(((((liSourcePixel >> 19) & 31) - 32) * 32 + ((liSourcePixel >> 11) & 31)) * 32 +
+                                         ((liSourcePixel >> 3) & 31));
                 }
             }
         }

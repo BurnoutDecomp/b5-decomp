@@ -23,24 +23,20 @@ namespace CgsNetwork
     // r3 straight through).
     bool AmendRankedContexts(bool lbRanked, s32* lpiCount, RankedContext* lpaContexts)
     {
-        const s32 liOldCount = *lpiCount;
-        s32       liSlot      = -1;
+        s32 liSlot = -1;
 
-        if (liOldCount > 0)
+        for (s32 li = 0; li < *lpiCount; ++li)
         {
-            for (s32 li = 0; li < liOldCount; ++li)
+            if (lpaContexts[li].muContextId == KU_RANKED_CONTEXT_ID)
             {
-                if (lpaContexts[li].muContextId == KU_RANKED_CONTEXT_ID)
-                {
-                    liSlot = li;
-                }
+                liSlot = li;
             }
         }
 
         if (liSlot == -1)
         {
-            liSlot   = liOldCount;
-            *lpiCount = liOldCount + 1;
+            liSlot = *lpiCount;
+            ++*lpiCount;
         }
 
         lpaContexts[liSlot].muContextId = KU_RANKED_CONTEXT_ID;
