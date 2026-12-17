@@ -2889,11 +2889,11 @@ f32 RacingLineGenerator::GetRoadPositionAsPercentage(RacingLine* lpRacingLine, A
     if (!lpRacingLine->mbIsInitialised)
         return 0.0f;
 
-    const Vector3 lRaceCar3DPosition = lpCar->GetPosition();
+    Vector3 lRaceCar3DPosition;                          // DWARF :2461 (a value)
+    lRaceCar3DPosition = lpCar->GetPosition();
     // ARTIST 0x82790010 and 0x82790024 insert X and Z into the Vector2.
-    Vector2 lRaceCarPosition;
-    lRaceCarPosition.SetX(lRaceCar3DPosition.X());
-    lRaceCarPosition.SetY(lRaceCar3DPosition.Z());
+    Vector2 lRaceCarPosition;                            // DWARF :2464
+    Convert3DVectorTo2D(lRaceCar3DPosition, lRaceCarPosition);
 
     // ARTIST 0x82790020 loads zero from 0x82001CC0.
     const f32 lfCurrentCarRoadPosition =
@@ -2927,8 +2927,7 @@ void RacingLineGenerator::RaceLineDefaultsToSlamPlayer(RacingLine* lpRacingLine,
 
     // ARTIST 0x827777E8/0x827777F0 insert X and Z into the two Vector2 lanes.
     Vector2 lSlamTarget2D;
-    lSlamTarget2D.SetX(lSlamTarget3D.X());
-    lSlamTarget2D.SetY(lSlamTarget3D.Z());
+    Convert3DVectorTo2D(lSlamTarget3D, lSlamTarget2D);
 
     lpRacingLine->mfDefaultPerpendicularOffset =
         GetPerpendicularDistanceToCentreLine(lpRacingLine, lSlamTarget2D,
@@ -2950,24 +2949,6 @@ void RacingLineGenerator::FinishedSpreadingBack(RacingLine* lpRacingLine)
 }
 
 // =================================================================================================
-// HasSpreadHardNoGoLinesFinished -- DWARF :368. No export; the scan at 0x8278F7F4..0x8278F824:
-// walk maStretchDistanceForHNG[0..31] and stop at the FIRST slot that is >= 0.0f (fcmpu / bge).
-// The spread is finished only once every one of the 32 columns has gone negative, i.e. the
-// hard-no-go lines have been carried back past the spread distance everywhere.
-// =================================================================================================
-bool RacingLineGenerator::HasSpreadHardNoGoLinesFinished(RacingLine* lpRacingLine)
-{
-    for (s32 liColumn = 0; liColumn < KI_HNG_STRETCH_COUNT; ++liColumn)
-    {
-        // NaN polarity (FX-AINAN2): `fcmpu stretch, 0.0 ; bge -> not finished` @0x8278F804/
-        // 0x8278F808 is taken on an unordered compare -- a NaN column still counts as budget.
-        if (!(lpRacingLine->maStretchDistanceForHNG[liColumn] < 0.0f))
-            return false;
-    }
-    return true;
-}
-
-// =================================================================================================
 // SpreadHardNoGoLinesThroughCurrentSection -- DWARF :372. No export; the miBackwardsStep == 0 arm
 // at 0x8278F70C..0x8278F740: seed the stretch distances by spreading this section's OWN map along
 // the track, then step the backwards cursor.
@@ -2984,6 +2965,24 @@ void RacingLineGenerator::SpreadHardNoGoLinesThroughCurrentSection(RacingLine* l
     lpCurrentSectionData->mHardNoGoMap.SpreadHNGAlongTrack(lpRacingLine->maStretchDistanceForHNG,
                                                            lpRacingLine->mfSpreadDistance);
     ++lpRacingLine->miBackwardsStep;
+}
+
+// =================================================================================================
+// HasSpreadHardNoGoLinesFinished -- DWARF :368. No export; the scan at 0x8278F7F4..0x8278F824:
+// walk maStretchDistanceForHNG[0..31] and stop at the FIRST slot that is >= 0.0f (fcmpu / bge).
+// The spread is finished only once every one of the 32 columns has gone negative, i.e. the
+// hard-no-go lines have been carried back past the spread distance everywhere.
+// =================================================================================================
+bool RacingLineGenerator::HasSpreadHardNoGoLinesFinished(RacingLine* lpRacingLine)
+{
+    for (s32 liColumn = 0; liColumn < KI_HNG_STRETCH_COUNT; ++liColumn)
+    {
+        // NaN polarity (FX-AINAN2): `fcmpu stretch, 0.0 ; bge -> not finished` @0x8278F804/
+        // 0x8278F808 is taken on an unordered compare -- a NaN column still counts as budget.
+        if (!(lpRacingLine->maStretchDistanceForHNG[liColumn] < 0.0f))
+            return false;
+    }
+    return true;
 }
 
 // =================================================================================================
@@ -3032,7 +3031,7 @@ bool RacingLineGenerator::SpreadHNGBackOneStep(RacingLine* lpRacingLine)
     if (lpRacingLine->miBackwardsStep == 0)
     {
         CgsDev::PerfMonCpu::StartMonitor(miHNGMapGenerationPM2);
-        SpreadHardNoGoLinesThroughCurrentSection(lpRacingLine);
+        SpreadHardNoGoLinesThroughCurrentSection(lpRacingLine);   // inlined by ARTIST (0x8278F70C..0x8278F740)
         CgsDev::PerfMonCpu::StopMonitor(miHNGMapGenerationPM2);
         return false;
     }
@@ -3044,15 +3043,15 @@ bool RacingLineGenerator::SpreadHNGBackOneStep(RacingLine* lpRacingLine)
         return false;
     }
 
-    SectionData* lpPreviousSectionData = GetSectionPointer(lpRacingLine, liPreviousSection);
-    if (!lpPreviousSectionData->mHardNoGoMap.IsReady())
+    SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liPreviousSection);
+    if (!lpSectionData->mHardNoGoMap.IsReady())
     {
         FinishedSpreadingBack(lpRacingLine);
         return false;
     }
 
     CgsDev::PerfMonCpu::StartMonitor(miHNGMapGenerationPM3);
-    lpPreviousSectionData->mHardNoGoMap.SpreadHNGIntoPreviousSection(
+    lpSectionData->mHardNoGoMap.SpreadHNGIntoPreviousSection(
         lpRacingLine->maStretchDistanceForHNG);
     CgsDev::PerfMonCpu::StopMonitor(miHNGMapGenerationPM3);
 

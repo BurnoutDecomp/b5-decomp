@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (the mph tunables)
 #include "rw/math/fpu/trig.h"                             // rw::math::fpu::DegToRad (the angle tunables)
 #include "rw/math/fpu/scalar_operation.h"                 // rw::math::fpu::Cos
+#include "rw/math/vpu/vector2_operation.h"                 // vpu::Normalize / IsZero (Vector2)
 #include "GameSource/World/AI/BrnAICar.h"                  // AICar (named members + accessors)
 #include "GameSource/World/AI/BrnAIUtils.h"                // StepTo / Find{Signed,Unsigned}AngleBetween2DVectors
 #include "GameSource/World/AI/BrnAIAggression.h"           // AIAggression (the embedded sub-machine)
@@ -195,55 +196,6 @@ namespace BrnAI
     // ARTIST does NOT assert on an infinite value. `rw::math::vpu::IsValid` in the SDK headers is
     // already the self-compare; this local helper was the outlier.
     static inline bool IsFinite(f32 lfValue) { return lfValue == lfValue; }
-
-    // de-inlined planar (x,y) normalise -- v / |v| over the (x,y) lanes (the rsqrt + 2x
-    // Newton-Raphson refine idiom the X360 emits inline). NO ZERO GUARD at any console caller --
-    // no vcmpeqfp/vsel follows the chain at CalculateSteeringAngle 0x8277CE8C / 0x8277D004,
-    // ComputeRouteDirection 0x8276662C, GetTargetPosition 0x8277CCA0 or CorneringTopSpeed
-    // 0x8277D17C / 0x8277D1E8 -- so a zero vector is NaN in every lane there: vrsqrtefp(+0) is
-    // +inf and the first Newton step's `1 - lenSq * y0^2` (vnmsubfp) is 0 * inf = NaN. Here
-    // 1 / sqrt(0) = +inf and 0 * inf = NaN give the same NaN lanes.
-    // ⛔ CORRECTED 2026-09-24 (crash parity FX-TAILS-A item 6, FX-AINAN2 OPEN): this was
-    // `lenSq > 0 ? 1 / sqrt : 0`, an invented guard that answered (0, 0).
-    static Vector2 Normalize2D(Vector2 lVector)
-    {
-        // ARTIST 0x8277CE5C..0x8277CEB4: dot XY, two rsqrt refinements,
-        // then multiply the complete input register (including Z and W).
-        const __vector4 product = __vmulfp(lVector.mV, lVector.mV);
-        const __vector4 dot = __vaddfp(__vspltw(product, 0), __vspltw(product, 1));
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        __vector4 estimate = __vrsqrtefp(dot);
-        __vector4 correction = __vnmsubfp(dot, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-        correction = __vnmsubfp(dot, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-        Vector2 result;
-        result.mV = __vmulfp(lVector.mV, estimate);
-        return result;
-    }
-
-    // 2D-flatten a Vector3 onto the XZ GROUND plane. This is BrnMath::Flatten @0x822CB8E8, which
-    // the X360 calls out of line in several of these bodies and open-codes as a vrlimi pair in
-    // others.
-    //
-    // ⛔ FIXED 2026-09-04 (aiwave R7): this used to write `lResult.y = lVector.y` -- the WORLD
-    // HEIGHT lane -- so every AI 2D position/heading lived on the X/height plane instead of the
-    // ground plane. Two independent X360 witnesses settle the lane mapping:
-    //   * BrnMath::Flatten @0x822CB8E8 ends `lvx128 v0,&unk_82CDA450 ; vperm v1,v1,v1,v0`, and the
-    //     mask bytes at 0x82CDA450 are 00 01 02 03 | 18 19 1A 1B | 00 01 02 03 | 00 01 02 03 --
-    //     lane1 is sourced from bytes 0x18..0x1B, i.e. vB lane 2 == .z. (This retires the
-    //     "the mask is an un-valued .rdata blob" FLAG in GameSource/Math/BrnMathUtils.cpp; that
-    //     TU's XZ inference was correct.)
-    //   * CalculateSteeringAngle @0x8277CD70..0x8277CD8C open-codes the same flatten inline:
-    //     `vspltisw128 v127,0 ; vrlimi128 v127,v0,8,0 ; vrlimi128 v127,v0,4,1` == lane0 <- v0
-    //     lane0 (.x), lane1 <- (v0 rotl 1 word) lane1 == v0 lane2 (.z), lanes 2/3 left ZERO.
-    // Route nodes agree: RouteMapModule::AddExtrapolatedPortalNode stores {portal.x, portal.z}
-    // and AICar::IsExtrapolatedRouteGettingOld reads a node back as {x, 0, y}.
-    static Vector2 To2D(Vector3 lVector)
-    {
-        return Vector2(lVector.X().GetFloat(), lVector.Z().GetFloat());
-    }
 
     // rw::math::fpu::Clamp<float>(x, lo, hi) exactly as the X360 inlines it -- the DecFIGS DWARF
     // lists fpu::Clamp<float> in CalculateSteeringAngle, AttemptToDriveAtDesiredSpeed,
@@ -474,8 +426,7 @@ namespace BrnAI
                 if (mfInvulnerableTime > 0.0f)
                     mfInvulnerableTime = mfInvulnerableTime - lfTimeStep;
 
-                m2DCarPos.SetX(mpCar->GetPosition().X());
-                m2DCarPos.SetY(mpCar->GetPosition().Z());   // 0x1CD0 (world x, world z): ARTIST 0x8279AFC4..D0 lvx + vrlimi pair, no Flatten call
+                Convert3DVectorTo2D(mpCar->GetPosition(), m2DCarPos);   // 0x1CD0 (world x, world z): DWARF BrnAIDriver.cpp:782 (PS3 line table); inlined, ARTIST 0x8279AFC4..D0 lvx + vrlimi pair, no Flatten call
                 mfCarSpeed = mpCar->GetSpeed();            // 0x1D00
 
                 // lbz 0x1541(car) == mbIsInAir -- an airborne car keeps its controls cleared.
@@ -680,59 +631,49 @@ namespace BrnAI
         if (!mbIsRacingLineInitialised)
             return;
 
-        const bool lbUseful = mpCar->mbIsDrifting;   // lbz 0x1544(car) == mbIsDrifting
-
-        // 1. current heading. The X360 flattens FIRST (the vrlimi pair @0x8277CD78/8C -- see To2D),
-        //    then tests BOTH ground lanes against FLT_EPSILON (flt_820C3B70 == 1.1920929e-7,
-        //    `vandc` = fabs, `vcmpgtfp` per lane @0x8277CD94..0x8277CE28). When BOTH lanes are
-        //    within epsilon the vector is REPLACED with (1, 0) before the normalise
-        //    (@0x8277CE44..0x8277CE58 stores 1.0/0.0/0/0 over it). Added 2026-09-04 (aiwave R7):
-        //    the host used to hand a degenerate vector to Normalize2D, which then returned (0,0)
-        //    (NaN since FX-TAILS-A, as the console's unguarded rsqrt) and made the signed angle
-        //    meaningless.
-        Vector2 lHeadingRaw;
-        if (lbUseful)
-            lHeadingRaw = To2D(mpCar->GetUsefulDirection());
+        // 1. current heading (DWARF l2DCarVelocity, :2084): SetZero, then the XZ ground plane of the
+        //    useful or plain direction (Convert3DVectorTo2D inlined, the vrlimi pair @0x8277CD78/8C
+        //    over the zeroed v127), then BOTH ground lanes tested against EPSILON
+        //    (flt_820C3B70 == 1.1920929e-7, SDK IsZero(Vector2, VecFloat), @0x8277CD94..0x8277CE28).
+        //    When BOTH lanes are within epsilon the vector is REPLACED with (1, 0) before the
+        //    normalise (@0x8277CE44..0x8277CE58 stores 1.0/0.0/0/0 over it).
+        Vector2 l2DCarVelocity;
+        l2DCarVelocity.SetZero();
+        if (GetCar()->mbIsDrifting)   // lbz 0x1544(car) == mbIsDrifting
+            Convert3DVectorTo2D(GetCar()->GetUsefulDirection(), l2DCarVelocity);
         else
-            lHeadingRaw = To2D(mpCar->GetDirection());
+            Convert3DVectorTo2D(GetCar()->GetDirection(), l2DCarVelocity);
 
-        if (!(std::fabs(lHeadingRaw.mV.x) > 1.1920928955078125e-07f) &&
-            !(std::fabs(lHeadingRaw.mV.y) > 1.1920928955078125e-07f))
-        {
-            lHeadingRaw = Vector2(1.0f, 0.0f);
-        }
-        const Vector2 lHeading = Normalize2D(lHeadingRaw);
+        if (rw::math::vpu::IsZero(l2DCarVelocity))
+            l2DCarVelocity.Set(1.0f, 0.0f);
+        l2DCarVelocity = rw::math::vpu::Normalize(l2DCarVelocity);
 
         // 2. target delta -> steering target vector. The RAW delta is stored to
         //    mSteeringTargetVector first (`stvx128 v0, r0, r30` @0x8277CED8) and only overwritten
         //    with the normalised one on the non-degenerate path (@0x8277D030).
-        const Vector2 lTarget = GetTargetPosition();
-        Vector2 lDelta;
-        lDelta.mV = __vsubfp(lTarget.mV, m2DCarPos.mV);
-        CGS_ASSERT_AT(IsFinite(lDelta.mV.x) && IsFinite(lDelta.mV.y), "Invalid target vector", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2112);
-        mSteeringTargetVector = lDelta;                          // 0x1C70 (raw)
+        Vector2 l2dTargetPos;                                    // DWARF :2105
+        l2dTargetPos = GetTargetPosition();
+        mSteeringTargetVector = l2dTargetPos - m2DCarPos;        // 0x1C70 (raw)
+        // HEADER LEAD: DWARF has rw::math::vpu::IsValid(Vector2) (BrnWorldAIUnity :5244); ARTIST 0x8277CED4..0x8277CF18 materialises it as a bool (91.1 with it).
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mSteeringTargetVector.X()) && rw::math::vpu::IsValid(mSteeringTargetVector.Y()), "Invalid target vector", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2112);
 
         // The SAME per-lane epsilon test on the delta (@0x8277CF48..0x8277CFE0), but here a
         // degenerate delta SKIPS the normalise AND the angle call entirely: the asm branches to
         // 0x8277D080 with f30 still holding flt_82001CC0 == 0.0, so the PID records a ZERO error.
-        const bool lbDeltaDegenerate =
-            !(std::fabs(lDelta.mV.x) > 1.1920928955078125e-07f) &&
-            !(std::fabs(lDelta.mV.y) > 1.1920928955078125e-07f);
-
         f32 lfAngleToTarget = 0.0f;
-        if (!lbDeltaDegenerate)
+        if (!rw::math::vpu::IsZero(mSteeringTargetVector))
         {
-            mSteeringTargetVector = Normalize2D(lDelta);         // 0x1C70 (normalised)
+            mSteeringTargetVector = rw::math::vpu::Normalize(mSteeringTargetVector);         // 0x1C70 (normalised)
 
             // 3. signed planar angle heading -> steering target.
-            lfAngleToTarget = FindSignedAngleBetween2DVectors(lHeading, mSteeringTargetVector);
+            lfAngleToTarget = FindSignedAngleBetween2DVectors(l2DCarVelocity, mSteeringTargetVector);
             CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(lfAngleToTarget)), "RwMath::IsValid( lfAngleToTarget )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2127);
         }
         mfCalculatedSteeringAngle = lfAngleToTarget;             // 0x1D50
 
         // 4. PID controller (the drift controller while the car is drifting, else the normal
         //    one). X360 @0x8277CE.. `addi r3, this, 0x1B98` vs `addi r3, this, 0x1B34`.
-        PIDController& lrPid = lbUseful ? mPIDControllerDrift : mPIDController;
+        PIDController& lrPid = GetCar()->mbIsDrifting ? mPIDControllerDrift : mPIDController;
         lrPid.Record(lfAngleToTarget, lfTimeStep);
         const f32 lfPidOut = lrPid.GetOutput();
 
@@ -885,7 +826,7 @@ namespace BrnAI
         const Vector2 lFrom(lpFrom->GetX(), lpFrom->GetY());
         Vector2 lDir;
         lDir.mV = __vsubfp(lTo.mV, lFrom.mV); // ARTIST 0x82766604
-        lrOutDirection = Normalize2D(lDir);
+        lrOutDirection = rw::math::vpu::Normalize(lDir);
         return true;
     }
 
@@ -898,10 +839,9 @@ namespace BrnAI
     // ====================================================================================
     Vector2 AIDriver::GetTargetPosition()
     {
-        AICar* lpCar = mpCar;
-        Vector2 lResult;
+        Vector2 l2dTargetPos;   // DWARF :2038 (the result; no lpCar local in the DWARF)
 
-        if (lpCar->mbIsDrivenByPlayer)                           // lbz 0x154A(car)
+        if (mpCar->mbIsDrivenByPlayer)                           // lbz 0x154A(car)
         {
             // X360 @0x8277CC48..0x8277CC58: the POSITION is flattened with the same vrlimi pair
             // (lane0 <- .x, lane1 <- .z) before the unit facing is added
@@ -913,11 +853,10 @@ namespace BrnAI
             // v127(pos.xz)` @0x8277CCC4 == pos + dir * y2 with ONE rounding per lane.
             // [FX-AIBUZZ 2026-09-24 (FX-TAILS-A follow-up): was pos + Normalize2D(dir) -- the product
             //  dir * y2 rounded on its own, then the add]
-            const Vector3 lPos = lpCar->GetPosition();
-            const Vector3 lDirection = lpCar->GetDirection();
-            const __vector4 pos = __vrlimi(lPos.mV, lPos.mV, 4, 1);
-            const __vector4 dir = __vrlimi(lDirection.mV, lDirection.mV, 4, 1);
-            const __vector4 product = __vmulfp(dir, dir);
+            Convert3DVectorTo2D(mpCar->GetPosition(), l2dTargetPos);        // ARTIST 0x8277CC48..58 (PS3 line 2047)
+            Vector2 lForward2D;
+            Convert3DVectorTo2D(mpCar->GetDirection(), lForward2D);         // ARTIST 0x8277CC64..80 (DWARF h:2042)
+            const __vector4 product = __vmulfp(lForward2D.mV, lForward2D.mV);
             const __vector4 dot = __vaddfp(__vspltw(product, 0), __vspltw(product, 1));
             const __vector4 one = __vcfsx(__vspltisw(1), 0);
             const __vector4 half = __vcfsx(__vspltisw(1), 1);
@@ -926,14 +865,14 @@ namespace BrnAI
             estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
             correction = __vnmsubfp(dot, __vmulfp(estimate, estimate), one);
             estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-            lResult.mV = __vmaddfp(dir, estimate, pos);
+            l2dTargetPos.mV = __vmaddfp(lForward2D.mV, estimate, l2dTargetPos.mV);
         }
         else
         {
             // X360 asm: SteeringFan::GetDrivingTarget(out, this+1808 (== mSteeringFan @0x710),
             // car, this+3872 (== mRacingLine @0xF20), this+6960 (== mRacingLineGenerator @0x1B30),
             // this (the driver's NearbyVehicles @0x000), 0).
-            lResult = mSteeringFan.GetDrivingTarget(lpCar,
+            l2dTargetPos = mSteeringFan.GetDrivingTarget(mpCar,
                                                     &GetRacingLine(),
                                                     &mRacingLineGenerator,
                                                     GetNearbyVehicles(),
@@ -942,7 +881,7 @@ namespace BrnAI
 
 
 
-        return lResult;
+        return l2dTargetPos;
     }
 
     // ====================================================================================
@@ -1014,34 +953,32 @@ namespace BrnAI
     // ====================================================================================
     f32 AIDriver::CorneringTopSpeed(f32 lfInputSpeed)
     {
-        const Vector2 lUseful = Normalize2D(To2D(mpCar->GetUsefulDirection()));
-        const f32 lfAngle1 = FindUnsignedAngleBetween2DVectors(lUseful, mBrakingRoadDir); // 0x1CB0
+        // DWARF :2428 l2DCarVelocity holds the car's useful DIRECTION (the name is the original's): SetZero, then
+        // the XZ plane (ARTIST 0x8277D134..0x8277D15C vspltisw v12,0 + the vrlimi pair), normalised.
+        Vector2 l2DCarVelocity;
+        l2DCarVelocity.SetZero();
+        Convert3DVectorTo2D(mpCar->GetUsefulDirection(), l2DCarVelocity);
+        l2DCarVelocity = rw::math::vpu::Normalize(l2DCarVelocity);
+        const f32 lfAngleBetweenDirections = FindUnsignedAngleBetween2DVectors(l2DCarVelocity, mBrakingRoadDir); // 0x1CB0, DWARF :2439
 
-        Vector2 lToAnticip;
-        lToAnticip.mV = __vsubfp(mBrakingAnticipationPos.mV, m2DCarPos.mV);
-        const Vector2 lAnticipDir = Normalize2D(lToAnticip);
-        // X360: the SECOND FindUnsignedAngleBetween2DVectors call reuses the normalised useful
-        // direction (v2 := v125, the first normalise result) as its first arg and the normalised
-        // (anticipPos - carPos) direction as its second -- i.e. angle2 = angle(usefulDir,
-        // anticipDir). (NOT angle(anticipDir, anticipDir), which would always be 0.)
-        const f32 lfAngle2 = FindUnsignedAngleBetween2DVectors(lUseful, lAnticipDir);
+        // DWARF :2443 lCarToBrakingPos. The SECOND FindUnsignedAngleBetween2DVectors call reuses the
+        // normalised useful direction (v2 := v125, the first normalise result) as its first argument.
+        const Vector2 lCarToBrakingPos = rw::math::vpu::Normalize(mBrakingAnticipationPos - m2DCarPos);
+        const f32 lfAngleToPosition = FindUnsignedAngleBetween2DVectors(l2DCarVelocity, lCarToBrakingPos);   // DWARF :2444
 
-        const f32 lfCorneringAngle = (lfAngle1 >= lfAngle2) ? lfAngle1 : lfAngle2;
-        mfAngleToBrakingTarget = lfCorneringAngle;               // 0x1CFC
+        // ARTIST 0x8277D238/0x8277D258: `fsubs a - b ; fsel` == SDK fpu::Max<float>(a, b).
+        mfAngleToBrakingTarget = rw::math::fpu::Max(lfAngleBetweenDirections, lfAngleToPosition);   // 0x1CFC
 
-        const f32 lfRamp = Saturate((lfCorneringAngle - KF_MIN_BRAKING_ANGLE)   // flt_82F3038C, 30 deg
-                                    / KF_BRAKING_ANGLE_RANGE);                 // flt_8300DC38, 60 deg
+        const f32 lfCornerSeverityRatio = Saturate((mfAngleToBrakingTarget - KF_MIN_BRAKING_ANGLE)   // flt_82F3038C, 30 deg, DWARF :2453
+                                                   / KF_BRAKING_ANGLE_RANGE);                         // flt_8300DC38, 60 deg
 
-        // The lerp runs from lfInputSpeed * KF_AI_MAX_BRAKING_SPEED_PROPORTION (1.0, so the
-        // multiply folds away and 0x820C41B8 is never read) to lfInputSpeed *
-        // KF_AI_MIN_BRAKING_SPEED_PROPORTION (0.75, read from the TU's pooled 0.75 at 0x820C41FC).
-        const f32 lfUnbraked = lfInputSpeed * KF_AI_MAX_BRAKING_SPEED_PROPORTION;
-        const f32 lfScaled   = lfInputSpeed * KF_AI_MIN_BRAKING_SPEED_PROPORTION;   // flt_820C41FC
-        // cap = inputSpeed + (scaled - inputSpeed) * ramp -- lerps from inputSpeed (ramp==0, no
-        // cornering yet) toward the scaled-down speed (ramp==1, sharp corner).
-        // 0x8277D2A0 `vmaddfp v0, v12, v0, v13` (raw D,A,B,C: v0 = v12*v13 + v0 = (scaled - input) * ramp + input),
-        // ONE rounding (ROUNDING_RULE 3; the vsubfp at 0x8277D254 and the fmuls at 0x8277D230 are rule 4).
-        return NativeVmxMadd(NativeVmxSub(lfScaled, lfUnbraked), lfRamp, lfUnbraked);
+        // The lerp runs from lfTopSpeed * KF_AI_MAX_BRAKING_SPEED_PROPORTION (1.0, so the multiply folds
+        // away and 0x820C41B8 is never read) to lfTopSpeed * KF_AI_MIN_BRAKING_SPEED_PROPORTION (0.75, read
+        // from the TU's pooled 0.75 at 0x820C41FC): SDK VecFloat Lerp, vsubfp + vmaddfp (0x8277D254/0x8277D2A0).
+        const f32 lfMinCornerSpeed = lfInputSpeed * KF_AI_MIN_BRAKING_SPEED_PROPORTION;   // DWARF :2461, flt_820C41FC
+        const f32 lfMaxCornerSpeed = lfInputSpeed * KF_AI_MAX_BRAKING_SPEED_PROPORTION;   // DWARF :2462
+        return rw::math::vpu::Lerp(VecFloat(lfMaxCornerSpeed), VecFloat(lfMinCornerSpeed),
+                                   VecFloat(lfCornerSeverityRatio)).GetFloat();
     }
 
     // ====================================================================================
@@ -1303,42 +1240,6 @@ namespace BrnAI
         // See the banner on BrnAIDriver.cpp's IsFinite for the recovered compare sites.
         inline bool IsFiniteU(f32 lfValue) { return lfValue == lfValue; }
 
-        // The planar (x,y) normalise: vrsqrtefp + two Newton-Raphson steps + vmulfp, with NO zero
-        // guard at any console caller (DetermineDriftSteeringAngle 0x827933DC, GetQuickTurnSteering
-        // 0x8277C67C, UpdateQuickTurn 0x8278B168, UpdateBrakingAnticipationData 0x827965AC -- no
-        // vcmpeqfp/vsel after the chain). A zero vector is NaN in every lane on the console
-        // (vrsqrtefp(+0) = +inf; the Newton step's `1 - lenSq * y0^2` is 0 * inf = NaN); here
-        // 1 / sqrt(0) = +inf and 0 * inf = NaN give the same NaN lanes.
-        // ⛔ CORRECTED 2026-09-24 (crash parity FX-TAILS-A item 6, FX-AINAN2 OPEN): this was
-        // `lenSq > 0 ? 1 / sqrt : 0`, an invented guard that answered (0, 0).
-        Vector2 Normalize2DU(Vector2 lVector)
-        {
-            // ARTIST 0x827933B0..F0 and following refinement: preserve all lanes.
-            const __vector4 product = __vmulfp(lVector.mV, lVector.mV);
-            const __vector4 dot = __vaddfp(__vspltw(product, 0), __vspltw(product, 1));
-            const __vector4 one = __vcfsx(__vspltisw(1), 0);
-            const __vector4 half = __vcfsx(__vspltisw(1), 1);
-            __vector4 estimate = __vrsqrtefp(dot);
-            __vector4 correction = __vnmsubfp(dot, __vmulfp(estimate, estimate), one);
-            estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-            correction = __vnmsubfp(dot, __vmulfp(estimate, estimate), one);
-            estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-            Vector2 result;
-            result.mV = __vmulfp(lVector.mV, estimate);
-            return result;
-        }
-
-        // BrnMath::Flatten @0x822CB8E8 -- project onto the XZ GROUND plane (drop the height lane).
-        // ⛔ FIXED 2026-09-04 (aiwave R7): was `lResult.y = lVector.y` (world HEIGHT). The vperm
-        // mask Flatten loads (unk_82CDA450 = 00 01 02 03 | 18 19 1A 1B | 00 01 02 03 | 00 01 02 03)
-        // sources lane1 from vB bytes 0x18..0x1B == lane 2 == .z, and the open-coded twin in
-        // CalculateSteeringAngle (`vrlimi128 v127,v0,8,0 ; vrlimi128 v127,v0,4,1` @0x8277CD78/8C)
-        // does the same. See the long banner on BrnAIDriver.cpp's To2D.
-        Vector2 To2DU(Vector3 lVector)
-        {
-            return Vector2(lVector.X().GetFloat(), lVector.Z().GetFloat());
-        }
-
         // rw::math::fpu::Clamp<float>(x, 0.0f, 1.0f) as the console inlines it (DWARF: HardShoulderSpeed
         // and DoSlowTurn list fpu::Clamp / vpu::Clamp): `fneg t,x ; fsel t,t,0.0,x` then
         // `fsubs u,1.0,t ; fsel r,u,t,1.0` -- HardShoulderSpeed 0x82793110/0x8279311C, DoSlowTurn
@@ -1353,15 +1254,6 @@ namespace BrnAI
 
         inline f32 Dot2D(Vector2 lA, Vector2 lB) { return rw::math::vpu::Dot(lA, lB).GetFloat(); }
 
-        // Fill one NearbyVehicle's four HNG boundary lines from a closed 4-corner quad, in the
-        // console's order: line[i] runs corner[i] -> corner[i+1] (wrapping).
-        void FillHNGQuad(NearbyVehicle* lpVehicle, Vector2 lC0, Vector2 lC1, Vector2 lC2, Vector2 lC3)
-        {
-            lpVehicle->maHNGLines[0].SetVerts(lC0, lC1);
-            lpVehicle->maHNGLines[1].SetVerts(lC1, lC2);
-            lpVehicle->maHNGLines[2].SetVerts(lC2, lC3);
-            lpVehicle->maHNGLines[3].SetVerts(lC3, lC0);
-        }
 
     }
 
@@ -1593,22 +1485,18 @@ namespace BrnAI
     {
         CGS_ASSERT_AT(mpCar != 0, "mpCar != NULL", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2519);                       // :2519
 
-        AICar* lpCar = mpCar;
-        f32 lfThreshold = KF_AI_TIME_FOR_BEING_STUCK;                      // 5.0
+        f32 lfStuckTime = KF_AI_TIME_FOR_BEING_STUCK;                      // DWARF :2517, 5.0 (f31 loaded at 0x82766690, before the assert)
 
-        if (lpCar->GetRouteFindingStyle() != static_cast<ERouteFindingStyle>(0)
-            && lpCar->mfRaceTimer < KF_RACE_STUCK_FREE_TIME)               // flt_820C4150 == 10.0
+        if (mpCar->GetRouteFindingStyle() != static_cast<ERouteFindingStyle>(0)
+            && mpCar->mfRaceTimer < KF_RACE_STUCK_FREE_TIME)               // flt_820C4150 == 10.0
         {
             return false;
         }
 
-        if (lpCar->IsPlayerCar() && !lpCar->mbIsDrivenByPlayer)
-            lfThreshold = KF_PLAYER_TIME_FOR_BEING_STUCK;                  // flt_820C41FC == 0.75
+        if (mpCar->IsPlayerCar() && !mpCar->mbIsDrivenByPlayer)
+            lfStuckTime = KF_PLAYER_TIME_FOR_BEING_STUCK;                  // flt_820C41FC == 0.75
 
-        if (!mbIsActive)                                                   // lbz 0x1D69
-            return false;
-
-        return mfStuckTime > lfThreshold;
+        return mbIsActive && mfStuckTime > lfStuckTime;                    // lbz 0x1D69, fcmpu 0x1D04
     }
 
     // ================================================================================
@@ -1851,27 +1739,26 @@ namespace BrnAI
         if (!GetRacingLine().mbIsInitialised)                       // lbz 0x1AF0
             return 0.0f;                                            // loc_827931F4
 
-        Vector2 lFrom;
+        Vector2 l2DCarVelocity;                                     // DWARF :2321
         if (leSelection == E_DRIFT_DIRECTION_SELECTION_CAR_MOVING)  // cmpwi r4,0
         {
-            lFrom = To2DU(mpCar->GetVelocity());                // @0x8276B570
-            if (!(std::fabs(lFrom.mV.x) > 1.1920928955078125e-07f) &&
-                !(std::fabs(lFrom.mV.y) > 1.1920928955078125e-07f))
-                lFrom = To2DU(mpCar->GetDirection());           // b 0x827932F8 -> @0x8276B488
+            l2DCarVelocity.SetZero();                               // ARTIST 0x82793234 vspltisw v11,0
+            Convert3DVectorTo2D(mpCar->GetVelocity(), l2DCarVelocity);   // @0x8276B570
+            if (rw::math::vpu::IsZero(l2DCarVelocity))
+                leSelection = E_DRIFT_DIRECTION_SELECTION_CAR_FACING;         // b 0x827932F8: a still car faces
         }
-        else
-            lFrom = To2DU(mpCar->GetDirection());               // @0x8276B488
+        if (leSelection == E_DRIFT_DIRECTION_SELECTION_CAR_FACING)
+            Convert3DVectorTo2D(mpCar->GetDirection(), l2DCarVelocity);       // @0x8276B488
 
-        if (!(std::fabs(lFrom.mV.x) > 1.1920928955078125e-07f) &&
-            !(std::fabs(lFrom.mV.y) > 1.1920928955078125e-07f))
+        if (rw::math::vpu::IsZero(l2DCarVelocity))
             return 0.0f;                                            // bne loc_827931F4 @0x827933AC
-        lFrom = Normalize2DU(lFrom);
+        l2DCarVelocity = rw::math::vpu::Normalize(l2DCarVelocity);
 
         // The out slot the X360 hands FindFinalDriftDirection is this+7280 == mSteeringTargetVector.
         if (!FindFinalDriftDirection(mSteeringTargetVector))
             return 0.0f;
 
-        return FindSignedAngleBetween2DVectors(lFrom, mSteeringTargetVector);
+        return FindSignedAngleBetween2DVectors(l2DCarVelocity, mSteeringTargetVector);
     }
 
     // ================================================================================
@@ -2011,27 +1898,23 @@ namespace BrnAI
     // ================================================================================
     f32 AIDriver::GetQuickTurnSteering(Vector2 lVectorToTarget)
     {
-        const Vector3 lDirection3 = mpCar->GetDirection();
-        Vector2 lDirection2;
-        lDirection2.mV = __vrlimi(lDirection3.mV, lDirection3.mV, 4, 1);
-        const Vector2 lFacing = Normalize2DU(lDirection2);
+        Vector2 l2DDirection;
+        Convert3DVectorTo2D(mpCar->GetDirection(), l2DDirection);   // ARTIST 0x8277C638..48 (DWARF h:1082)
+        l2DDirection = rw::math::vpu::Normalize(l2DDirection);
 
-        f32 lfSelector;
         if (GetRacingLine().mbCentreLineHereKnown)                      // lbz 0x1AF1 (this+6897)
         {
-            const Vector3 lCarPos = mpCar->GetPosition();
-            const __vector4 position = __vrlimi(lCarPos.mV, lCarPos.mV, 4, 1);
-            const __vector4 delta = __vsubfp(GetRacingLine().mCentreHere.mV, position);
-            const __vector4 left = __vmulfp(__vspltw(lFacing.mV, 0), __vspltw(delta, 1));
-            const __vector4 right = __vmulfp(__vspltw(lFacing.mV, 1), __vspltw(delta, 0));
-            lfSelector = __vsubfp(left, right).x; // ARTIST 0x8277C6DC..F4
-        }
-        else
-        {
-            lfSelector = FindSignedAngleBetween2DVectors(lFacing, lVectorToTarget);
+            Vector2 l2dCarPos;
+            Convert3DVectorTo2D(mpCar->GetPosition(), l2dCarPos);   // ARTIST 0x8277C6B8..D0 (DWARF h:1090)
+            Vector2 lVectorToCentre;                                // DWARF h:1094
+            lVectorToCentre.mV = __vsubfp(GetRacingLine().mCentreHere.mV, l2dCarPos.mV);
+            const f32 lfDirection = __vsubfp(__vmulfp(__vspltw(l2DDirection.mV, 0), __vspltw(lVectorToCentre.mV, 1)),
+                                             __vmulfp(__vspltw(l2DDirection.mV, 1), __vspltw(lVectorToCentre.mV, 0))).x; // ARTIST 0x8277C6DC..F4
+            return rw::math::fpu::SgnNonZero(lfDirection);
         }
 
-        return (lfSelector >= 0.0f) ? 1.0f : -1.0f;
+        const f32 lfAngleToTarget = FindSignedAngleBetween2DVectors(l2DDirection, lVectorToTarget);
+        return rw::math::fpu::SgnNonZero(lfAngleToTarget);   // DWARF fpu::SgnNonZero<float>: fsel a, 1.0, -1.0 (ARTIST 0x8277C70C)
     }
 
     // ================================================================================
@@ -2043,26 +1926,23 @@ namespace BrnAI
     // ================================================================================
     void AIDriver::UpdateQuickTurn()
     {
-        const Vector3 lUseful3 = mpCar->GetUsefulDirection();
-        Vector2 lUseful2;
-        lUseful2.mV = __vrlimi(lUseful3.mV, lUseful3.mV, 4, 1);
-        const Vector2 lUseful = Normalize2DU(lUseful2);
-        const Vector2 lTarget = GetTargetPosition();
-        const Vector3 lCarPos = mpCar->GetPosition();
-        __vector4 lFlat = __vrlimi(lTarget.mV, lCarPos.mV, 8, 0);
-        lFlat = __vrlimi(lFlat, lCarPos.mV, 4, 1);
-        Vector2 lDelta;
-        lDelta.mV = __vsubfp(lTarget.mV, lFlat); // ARTIST 0x8278B1A8..C0
+        Vector2 l2DDirection;
+        Convert3DVectorTo2D(mpCar->GetUsefulDirection(), l2DDirection);   // ARTIST 0x8278B124..48 (DWARF h:1132)
+        l2DDirection = rw::math::vpu::Normalize(l2DDirection);
+        Vector2 lTarget;                                                  // DWARF h:1138
+        lTarget = GetTargetPosition();
+        Vector2 l2DCarPos;
+        Convert3DVectorTo2D(mpCar->GetPosition(), l2DCarPos);             // ARTIST 0x8278B1B4..BC (DWARF h:1142)
+        Vector2 lDirectionToTarget;
+        lDirectionToTarget.mV = __vsubfp(lTarget.mV, l2DCarPos.mV);       // ARTIST 0x8278B1C0 (DWARF h:1141)
 
-        const f32 lfDot = Dot2D(lUseful, lDelta);
+        const f32 lfFinalDirection = Dot2D(l2DDirection, lDirectionToTarget);   // DWARF :1128
 
-        if (lfDot > KF_QUICKTURN_DROP_OUT                                // flt_8300DC00 == cos(30 deg)
+        if (lfFinalDirection > KF_QUICKTURN_DROP_OUT                                // flt_8300DC00 == cos(30 deg)
             || mpCar->GetSpeed() < KF_QUICKTURN_SLOWNESS_DROPOUT)    // flt_8300D6FC == 10 mph
         {
-            CGS_ASSERT_AT(mpCar->mePreviousBehaviour != static_cast<EAIBehaviour>(5),
-                       "Nested quick turns!\n", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1151);                          // :1151
-            const s32 liOldBehaviour = static_cast<s32>(mpCar->meBehaviour);
-            const s32 liNewBehaviour = static_cast<s32>(mpCar->mePreviousBehaviour);
+            CGS_ASSERT_STREAM_AT(mpCar->mePreviousBehaviour != static_cast<EAIBehaviour>(5),
+                       "Nested quick turns!\n", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1151);                          // :1151, streamed (ARTIST 0x8278B21C..90, DWARF lStrStream)
             mpCar->SetBehaviour(mpCar->mePreviousBehaviour);      // @0x82764DE0
         }
     }
@@ -2282,7 +2162,7 @@ namespace BrnAI
             mBrakingRoadDir.mV = mpCar->GetUsefulDirection().mV;
         }
 
-        mBrakingRoadDir = Normalize2DU(mBrakingRoadDir);
+        mBrakingRoadDir = rw::math::vpu::Normalize(mBrakingRoadDir);
     }
 
     // ================================================================================
@@ -2442,9 +2322,10 @@ namespace BrnAI
     // ================================================================================
     s32 AIDriver::GetIndexOfFurthestVehicle(Vector2 lNewPosition)
     {
-        const Vector3 lCarPosition   = mpCar->GetPosition();
-        Vector2 lCar2DPosition;
-        lCar2DPosition.mV = __vrlimi(lCarPosition.mV, lCarPosition.mV, 4, 1); // ARTIST 0x8277D330..44
+        Vector3 lCarPosition;                                        // DWARF :2551 (a value)
+        lCarPosition = mpCar->GetPosition();
+        Vector2 lCar2DPosition;                                      // DWARF :2554
+        Convert3DVectorTo2D(lCarPosition, lCar2DPosition);   // DWARF BrnAIUtils.cpp:138, inlined: ARTIST 0x8277D330..44
 
         Vector2 lToCandidate;
         lToCandidate.mV = __vsubfp(lNewPosition.mV, lCar2DPosition.mV); // ARTIST 0x8277D34C
@@ -2500,11 +2381,16 @@ namespace BrnAI
         lpVehicle->meGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(-1);   // stw -1, +36
         lpVehicle->mType                = E_NEARBY_TRAFFIC;                       // stw  0, +32
 
-        FillHNGQuad(lpVehicle,
-                    To2DU(lpEntity->maBBCorners[2]),              // lvx r31, 80
-                    To2DU(lpEntity->maBBCorners[3]),              // lvx r31, 96
-                    To2DU(lpEntity->maBBCorners[7]),              // lvx r31, 160
-                    To2DU(lpEntity->maBBCorners[6]));             // lvx r31, 144
+        // DWARF :2624 laFlattenedCorners; the four lines are SetVerts inlined (ARTIST 0x8277D5CC..)
+        Vector2 laFlattenedCorners[4];
+        Convert3DVectorTo2D(lpEntity->maBBCorners[2], laFlattenedCorners[0]);   // lvx r31, 80
+        Convert3DVectorTo2D(lpEntity->maBBCorners[3], laFlattenedCorners[1]);   // lvx r31, 96
+        Convert3DVectorTo2D(lpEntity->maBBCorners[7], laFlattenedCorners[2]);   // lvx r31, 160
+        Convert3DVectorTo2D(lpEntity->maBBCorners[6], laFlattenedCorners[3]);   // lvx r31, 144
+        lpVehicle->maHNGLines[0].SetVerts(laFlattenedCorners[0], laFlattenedCorners[1]);
+        lpVehicle->maHNGLines[1].SetVerts(laFlattenedCorners[1], laFlattenedCorners[2]);
+        lpVehicle->maHNGLines[2].SetVerts(laFlattenedCorners[2], laFlattenedCorners[3]);
+        lpVehicle->maHNGLines[3].SetVerts(laFlattenedCorners[3], laFlattenedCorners[0]);
         return true;
     }
 
@@ -2520,48 +2406,50 @@ namespace BrnAI
     // ================================================================================
     bool AIDriver::AddNearbyAIToAvoidance(const AICar* lpCar)
     {
-        const Vector3 lMyPosition    = mpCar->GetPosition();
-        const Vector3 lOtherPosition = lpCar->GetPosition();
-        const Vector3 lSeparation    = lOtherPosition - lMyPosition;
+        // ARTIST 0x8277D708/0x8277D71C: the driver's car is fetched FIRST (right-to-left argument
+        // order), then the other car; v127 = other - mine.
+        const Vector3 lDiffThemToUs = lpCar->GetPosition() - mpCar->GetPosition();   // DWARF :2651
+        const f32 lfDistBetweenCarsSquared = rw::math::vpu::MagnitudeSquared(lDiffThemToUs);   // DWARF :2652, vmsum3fp128 + stvx/lfs (0x8277D72C..38)
 
-        if (rw::math::vpu::Dot(lSeparation, lSeparation) > KF_MAX_DIST_SQUARED_FOR_AI_AVOIDANCE)  // :96, read from the 40000 __real 0x8201C220 (IsPlayerBuzzable loads it first)
+        if (lfDistBetweenCarsSquared > KF_MAX_DIST_SQUARED_FOR_AI_AVOIDANCE)  // :96, read from the 40000 __real 0x8201C220 (IsPlayerBuzzable loads it first)
             return false;
 
-        const Vector3 lUseful = mpCar->GetUsefulDirection();
-        if (rw::math::vpu::Dot(lSeparation, lUseful) < 0.0f && !lpCar->mbIsPlayer)         // lbz 0x1549
+        const f32 lfDot = rw::math::vpu::Dot(lDiffThemToUs, mpCar->GetUsefulDirection());   // DWARF :2660, 0x8277D758
+        if (lfDot < 0.0f && !lpCar->mbIsPlayer)         // lbz 0x1549
             return false;
 
         CGS_ASSERT_AT(mNearbyVehicles.GetCount() >= 0, "mNearbyVehicles.GetCount() >= 0", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2674);    // :2674
         CGS_ASSERT_AT(mNearbyVehicles.GetCount() <= NearbyVehicles::KI_MAX_NEARBY_VEHICLES,
                    "mNearbyVehicles.GetCount() <= KI_MAX_NEARBY_TRAFFIC", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2675);                 // :2675
 
-        const Vector2 lCentre = To2DU(lpCar->GetPosition());       // the console re-fetches it
+        Vector2 lCentrePos;                                         // DWARF :2677
+        Convert3DVectorTo2D(lpCar->GetPosition(), lCentrePos);       // the console re-fetches it (ARTIST 0x8277D7EC..14)
 
-        s32 liIndex;
+        s32 lNewIndex;                                              // DWARF :2680
         if (mNearbyVehicles.miCount < NearbyVehicles::KI_MAX_NEARBY_VEHICLES)
         {
-            liIndex = mNearbyVehicles.GetCount();
+            lNewIndex = mNearbyVehicles.GetCount();
             mNearbyVehicles.Next();
         }
         else
         {
-            liIndex = GetIndexOfFurthestVehicle(lCentre);
-            if (liIndex == -1)
+            lNewIndex = GetIndexOfFurthestVehicle(lCentrePos);
+            if (lNewIndex == -1)
                 return false;
         }
 
-        NearbyVehicle* lpVehicle = mNearbyVehicles.GetVehiclePointer(liIndex);
+        NearbyVehicle* lpNearby = mNearbyVehicles.GetVehiclePointer(lNewIndex);   // DWARF :2701
 
-        const Vector3 lVelocity = lpCar->GetVelocity();
-        // vcmpgtfp 1.0 > |v|^2 -> the car is barely moving, use its useful direction instead.
-        const Vector3 lHeading = (1.0f > rw::math::vpu::Dot(lVelocity, lVelocity))
-                                     ? lpCar->GetUsefulDirection()
-                                     : lVelocity;
-        lpVehicle->mVelocity = To2DU(lHeading);                    // stvx v13, r0, r31
-        lpVehicle->mCentre   = lCentre;                            // stvx v127, r31, 16
+        // DWARF :2703. vcmpgtfp 1.0 > |v|^2 -> the car is barely moving, use its useful direction instead.
+        const f32 KF_TOO_SLOW_FOR_MEANINGFUL_SPEED = 1.0f;         // ARTIST 0x8277D89C lfs 0x82001C98
+        if (rw::math::vpu::MagnitudeSquared(lpCar->GetVelocity()) < KF_TOO_SLOW_FOR_MEANINGFUL_SPEED)
+            Convert3DVectorTo2D(lpCar->GetUsefulDirection(), lpNearby->mVelocity);   // stvx r31 (0x8277D910)
+        else
+            Convert3DVectorTo2D(lpCar->GetVelocity(), lpNearby->mVelocity);
+        lpNearby->mCentre = lCentrePos;                            // stvx v127, r31, 16
 
-        lpVehicle->mType = lpCar->mbIsPlayer ? E_NEARBY_PLAYER : E_NEARBY_AI;      // stw +32 (2 / 1)
-        lpVehicle->meGlobalRaceCarIndex =
+        lpNearby->mType = lpCar->mbIsPlayer ? E_NEARBY_PLAYER : E_NEARBY_AI;      // stw +32 (2 / 1)
+        lpNearby->meGlobalRaceCarIndex =
             static_cast<EGlobalRaceCarIndex>(lpCar->miRaceCarIndex);               // stw +36 (car+0x14C4)
 
         // DWARF :2715/:2716 local statics, built on first use (.bss 0x8300DC90 / 0x8300DC80, guard
@@ -2569,15 +2457,17 @@ namespace BrnAI
         static const Vector2 K_BB_X_OFFSET(2.0f, 0.0f);
         static const Vector2 K_BB_Z_OFFSET(0.0f, 2.0f);
 
-        // ARTIST 0x8277D9B4..D4 computes the four corners in full registers.
-        Vector2 lMinusX; lMinusX.mV = __vsubfp(lCentre.mV, K_BB_X_OFFSET.mV);
-        Vector2 lPlusX;  lPlusX.mV = __vaddfp(lCentre.mV, K_BB_X_OFFSET.mV);
-        Vector2 lC0; lC0.mV = __vaddfp(lMinusX.mV, K_BB_Z_OFFSET.mV);
-        Vector2 lC1; lC1.mV = __vaddfp(lPlusX.mV, K_BB_Z_OFFSET.mV);
-        Vector2 lC2; lC2.mV = __vsubfp(lPlusX.mV, K_BB_Z_OFFSET.mV);
-        Vector2 lC3; lC3.mV = __vsubfp(lMinusX.mV, K_BB_Z_OFFSET.mV);
+        // ARTIST 0x8277D9B4..D4 computes the four corners in full registers (DWARF :2733).
+        Vector2 laFlattenedCorners[4];
+        laFlattenedCorners[0] = (lCentrePos - K_BB_X_OFFSET) + K_BB_Z_OFFSET;
+        laFlattenedCorners[1] = (lCentrePos + K_BB_X_OFFSET) + K_BB_Z_OFFSET;
+        laFlattenedCorners[2] = (lCentrePos + K_BB_X_OFFSET) - K_BB_Z_OFFSET;
+        laFlattenedCorners[3] = (lCentrePos - K_BB_X_OFFSET) - K_BB_Z_OFFSET;
 
-        FillHNGQuad(lpVehicle, lC0, lC1, lC2, lC3);
+        lpNearby->maHNGLines[0].SetVerts(laFlattenedCorners[0], laFlattenedCorners[1]);
+        lpNearby->maHNGLines[1].SetVerts(laFlattenedCorners[1], laFlattenedCorners[2]);
+        lpNearby->maHNGLines[2].SetVerts(laFlattenedCorners[2], laFlattenedCorners[3]);
+        lpNearby->maHNGLines[3].SetVerts(laFlattenedCorners[3], laFlattenedCorners[0]);
         return true;
     }
 }

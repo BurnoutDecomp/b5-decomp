@@ -8,7 +8,7 @@
 //   StepTo                          @ 0x82766BA8 (BrnAIUtils.cpp:172)
 //   Calc2DIntersectionEquationData  @ 0x82771800 (BrnAIUtils.cpp:211)
 // The DWARF for this source path also declares the 2D geometry helpers DistancePointToLine (both
-// overloads are bodied in BrnAIUtils.cpp and declared below), GetInterpOnLine, IsPointOnLine, DistancePosVelToOrigin, Convert3DVectorTo2D / Convert2DVectorTo3D,
+// overloads are bodied in BrnAIUtils.cpp and declared below), GetInterpOnLine, IsPointOnLine, DistancePosVelToOrigin, Convert3DVectorTo2D (declared below) / Convert2DVectorTo3D,
 // Rotate2DVectorByAngle and Find{Signed,Unsigned}AngleBetween2DVectors. The two angle helpers are
 // bodied in the partfile BrnAIUtils_Angles.cpp (AIDriver steering wave 2026-09-03) and declared
 // below; the rest are reconstructed by their own recon passes and intentionally NOT declared here.
@@ -18,6 +18,10 @@ namespace BrnAI
     // 0x82766BA8 - move lfCurrent toward lfTarget by at most lfStep. Asserts on a negative step.
     // If the step overshoots the gap, snaps to the target; otherwise steps up or down by lfStep.
     f32 StepTo(f32 lfCurrent, f32 lfTarget, f32 lfStep);
+
+    // DWARF BrnAIUtils.cpp:138 `void Convert3DVectorTo2D(Vector3, Vector2&)` (SetX<VectorAxisX> / SetY<VectorAxisZ>):
+    // the XZ ground plane of a 3D vector written into lanes x / y of l2DVector. Bodied in BrnAIUtils.cpp.
+    void Convert3DVectorTo2D(Vector3 l3DVector, Vector2& l2DVector);
 
     // 0x82771800 - solve the 2D line-line intersection parameters for segments (lP1->lP2) and
     // (lQ1->lQ2). Writes the two scalar intersection parameters to *lpfParamA / *lpfParamB and

@@ -8,6 +8,16 @@
 
 namespace BrnAI
 {
+    // Convert3DVectorTo2D -- DWARF BrnAIUtils.cpp:138 (`SetX<VectorAxisX>`, `SetY<VectorAxisZ>`):
+    // the XZ ground plane of a 3D vector as a Vector2. No out-of-line body in ARTIST: its callers
+    // inline it (AIDriver::Update @0x8279AFC8/CC, one lvx of the returned position and the
+    // vrlimi128 pair).
+    void Convert3DVectorTo2D(Vector3 l3DVector, Vector2& l2DVector)
+    {
+        l2DVector.SetX(l3DVector.X());
+        l2DVector.SetY(l3DVector.Z());
+    }
+
     // 0x82766BA8 - move lfCurrent toward lfTarget, capping the move at lfStep.
     // asm: f31=current, f29=target, f30=step; f28 = fabs(target-current). Assert step >= 0.
     // If step > |target-current| the move overshoots, so return the target. Otherwise step toward

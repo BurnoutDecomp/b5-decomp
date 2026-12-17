@@ -614,9 +614,8 @@ void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpC
     }
 
     // The inline vrlimi128 XZ flatten (@0x82787EFC / @0x82787F2C), not a BrnMath::Flatten call.
-    const Vector3 lOurCarPosition3D = lpCar->GetPosition();
     Vector2 lOurCarPosition;
-    lOurCarPosition.mV = __vrlimi(lOurCarPosition3D.mV, lOurCarPosition3D.mV, 4, 1);
+    Convert3DVectorTo2D(lpCar->GetPosition(), lOurCarPosition);
 
     lpRacingLine->mfImmmediateApproachSpeedOfTrafficAhead = 0.0f;           // @0x82787F10
     lpRacingLine->mfImmediateDistanceToTrafficImpact      = 100.0f;         // @0x82787F14
