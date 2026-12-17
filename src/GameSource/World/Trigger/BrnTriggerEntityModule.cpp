@@ -25,6 +25,7 @@
 #include "GameSource/World/EntityModules/TriggerEntityModule/SharedIO/BrnTriggerEntityModuleInputInterface.h" // InAddTriggerEvent / InTriggerQueryEvent / KU_TRIGGER_QUERY_EXCLUDE_ENTITY_ID
 #include "vendor/renderware/collision/CollisionVolume.hpp"                      // rw::collision::SphereVolume / BoxVolume
 #include "rw/rwcore_structs.h"                                                  // rw::Resource (the Initialize block descriptor)
+#include "rw/math/vpu/vector2_operation.h"                                      // rw::math::vpu::Magnitude(Vector2)
 
 #include <cstddef>   // offsetof
 #include <cmath>     // sqrtf
@@ -54,11 +55,6 @@ namespace
     // ProcessTriggerQueryEvents (InEventLineTestFine.mx32EntityTypeFlags). Both are the literal
     // 32 == 1<<5. FLAG: value pinned == 32 from the asm (li r25,0x20); named home unknown.
     const u32 KU_ENTITYTYPEFLAG_TRIGGER = 32;
-
-    inline f32 VectorMagnitude(f32 lfX, f32 lfY, f32 lfZ)
-    {
-        return sqrtf(lfX * lfX + lfY * lfY + lfZ * lfZ);
-    }
 }
 
 // offsetof tripwire: pins the layout facts this TU controls (private members, complete class).
@@ -237,95 +233,92 @@ void TriggerEntityModule::ProcessAddTriggerEvents(
         CgsDev::Assert::EndAssert();
     }
 
-    typedef CgsModule::VariableEventQueue<131072, 16> AddTriggerQueue;
-    const AddTriggerQueue& lrQueue = lpInputInterface->GetAddTriggerEventQueue();
+    // DWARF locals (BrnTriggerEntityModule.cpp:224-227): the queue, the type, the event and its size;
+    // neither out-parameter is pre-initialised (ARTIST stores nothing before GetFirstEvent).
+    const TriggerEntityModuleIO::TriggerManagementInputInterface::AddTriggerQueue* lAddTriggerEventQueue =
+        &lpInputInterface->GetAddTriggerEventQueue();
+    s32 liType;
+    const CgsModule::Event* lpEvent;
+    s32 liSize;
 
-    const TriggerEntityModuleIO::InAddTriggerEvent* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liType = lrQueue.GetFirstEvent(
-        reinterpret_cast<const CgsModule::Event**>(&lpEvent), &liSize);
-
+    liType = lAddTriggerEventQueue->GetFirstEvent(&lpEvent, &liSize);
     while (lpEvent)
     {
-        // ---- 1/2. allocate the first free trigger slot (first CLEAR bit) ------------------
-        s32 liTriggerIndex = mUsedTriggerList.GetFirstZeroBit();
-        if (liTriggerIndex < 0 || static_cast<u16>(liTriggerIndex) >= KU_MAX_TRIGGERS)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("All available triggers used.", CGS_ASSERT_LOCATION(KAC_FILE, 260));
-            CgsDev::Assert::EndAssert();
-            break;
-        }
-        mUsedTriggerList.SetBit(static_cast<u32>(liTriggerIndex));
+        CGS_ALIGN(16) u8 lauScratch[256];                       // DWARF :235 (ARTIST 0x822D9930 frame slot 0x210(r1))
+        const rw::collision::Volume* lpVolume = 0;              // :236
+        f32 lfEntityBoundingSphereRadius = 0.0f;                // :237
+        u8  lu8TriggerTypeFlag = 0;                             // :238
+        const TriggerEntityModuleIO::InAddTriggerEvent* lpAddTriggerEvent =
+            static_cast<const TriggerEntityModuleIO::InAddTriggerEvent*>(lpEvent);   // :241
 
-        Trigger& lrTrigger = mTriggers[liTriggerIndex];
+        // ---- allocate the first free trigger slot (first CLEAR bit) -------------------------
+        s32 liIndex = mUsedTriggerList.GetFirstZeroBit();       // :258
+        // ARTIST 0x822D9288..0x822D92E0: the streamed assert (li r5,0x104 = :260); execution goes on.
+        CGS_ASSERT_STREAM_AT(liIndex != CgsContainers::BitArray<KU_MAX_TRIGGERS>::KI_INVALID_BITINDEX,
+                             "All available triggers used.", KAC_FILE, 260);
+        mUsedTriggerList.SetBit(static_cast<u32>(liIndex));
 
-        // ---- 3. fill the Trigger record from the event ------------------------------------
-        lrTrigger.meType = static_cast<ETriggerTypeID>(liType);
+        Trigger& lTrigger = mTriggers[liIndex];                 // :265
+
+        // ---- fill the Trigger record from the event ---------------------------------------
         // The event's gameplay handle (event @+64/+68) is copied into the Trigger record (@+8).
-        lrTrigger.SetHandle(lpEvent->mTriggerID);
-        lrTrigger.miTriggerRegionType = lpEvent->miTriggerRegionType; //ARTIST822D9434
-        lrTrigger.miGenericRegionType = lpEvent->miGenericRegionType; //ARTIST822D943C
-        // The event's world transform becomes the trigger's transform (position == W column).
-        lrTrigger.mTransform = lpEvent->mTransform;
-
-        // The scene EntityId stamped for this trigger: owner = E_ENTITYTYPE_TRIGGER, index = slot.
-        CgsSceneManager::EntityId lEntityId;
-        lEntityId.Set(KU_ENTITYTYPE_TRIGGER, static_cast<u32>(liTriggerIndex), 0);
-
-        f32  lfEntityBoundingSphereRadius = 0.0f;
-        u8   lu8TriggerTypeFlag           = 0;
-        CGS_ALIGN(16) u8 laVolumeStorage[128];   // staged rw::collision volume image (block-copied by AddDynamicVolume)
-        const rw::collision::Volume* lpVolume = 0;
+        lTrigger.SetHandle(lpAddTriggerEvent->mTriggerID);
+        lTrigger.miTriggerRegionType = lpAddTriggerEvent->miTriggerRegionType; //ARTIST822D9434
+        lTrigger.miGenericRegionType = lpAddTriggerEvent->miGenericRegionType; //ARTIST822D943C
 
         switch (liType)
         {
             case E_TRIGGERTYPE_PLANE_SEGMENT:   // 0
             {
-                const TriggerEntityModuleIO::InAddPlaneSegmentTriggerEvent* lpPlane = static_cast<const TriggerEntityModuleIO::InAddPlaneSegmentTriggerEvent*>(lpEvent);
-                const f32 lfDimX = lpPlane->mDimensions.mV.x;
-                const f32 lfDimY = lpPlane->mDimensions.mV.y;
-                if (!(lfDimX > 0.0f) || !(lfDimY > 0.0f))
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("Invalid plane segment trigger dimensions", CGS_ASSERT_LOCATION(KAC_FILE, 282));
-                    CgsDev::Assert::EndAssert();
-                }
+                const TriggerEntityModuleIO::InAddPlaneSegmentTriggerEvent* lpAddPlaneSegmentTriggerEvent =
+                    static_cast<const TriggerEntityModuleIO::InAddPlaneSegmentTriggerEvent*>(lpAddTriggerEvent);   // :277
+                // ARTIST 0x822D9700..0x822D97F0: streamed (li r5,0x11a = :282) after two vector compares.
+                CGS_ASSERT_STREAM_AT(lpAddPlaneSegmentTriggerEvent->mDimensions[0] > 0.0f &&
+                                     lpAddPlaneSegmentTriggerEvent->mDimensions[1] > 0.0f,
+                                     "Invalid plane segment trigger dimensions", KAC_FILE, 282);
+
+                lTrigger.meType = E_TRIGGERTYPE_PLANE_SEGMENT;
+                lTrigger.mVolumeInstanceID.muId = 0;
+                lTrigger.mVolumeInstanceID.SetEntityIDOwner(KU_ENTITYTYPE_TRIGGER);
+                lTrigger.mVolumeInstanceID.SetEntityIDEntityIndex(static_cast<u32>(liIndex));
+                lTrigger.mTransform = lpAddTriggerEvent->mTransform;
+
                 // A plane segment is a very thin box. The X360 feeds BoxVolume::Initialize the
                 // FULL X/Y dims and a literal Z half-extent of 0.0099999998 (== KF_PLANE_SEGMENT_
-                // TRIGGER_DEPTH, used directly -- NO x0.5 anywhere in the plane branch).
-                //
+                // TRIGGER_DEPTH, 0x82002138; used directly -- NO x0.5 anywhere in the plane branch).
+                // DWARF :295 lDimensions; the record keeps it (ARTIST 0x822D98C0 `stvx128 v1,r31,r15` = +0x60).
+                Vector3 lDimensions(lpAddPlaneSegmentTriggerEvent->mDimensions[0], lpAddPlaneSegmentTriggerEvent->mDimensions[1],
+                                   KF_PLANE_SEGMENT_TRIGGER_DEPTH);
+                lTrigger.mDimensions = lDimensions;
+
                 // The console stages a zeroed rw::Resource whose first word is the volume block
-                // and hands THAT to the (static) Initialize -- 0x822D98DC..0x822D9900:
-                //   stw r30(=0), 0..0x10(var_2A0) ; stw &var_1D0, 0(var_2A0)
-                //   addi r3, r1, var_2A0 ; bl rw::collision::BoxVolume::Initialize
-                // The result IS the volume pointer, and it is the console's own
-                // `lpVolume` assert operand below.
-                rw::Resource lResource;
-                lResource.m_baseResources[0] = laVolumeStorage;
-                lpVolume = rw::collision::BoxVolume::Initialize(
-                        lResource, lfDimX, lfDimY, KF_PLANE_SEGMENT_TRIGGER_DEPTH);
+                // and hands THAT to the (static) Initialize -- 0x822D98DC..0x822D9900.
+                lpVolume = rw::collision::BoxVolume::Initialize(rw::Resource(lauScratch), lDimensions);
                 // Bounding sphere radius = 0.5 * sqrt(dimX^2 + dimY^2) over the FULL dims (the asm
                 // vmsum is over X^2 + Y^2 only -- Z is dropped -- then x0.5).
-                lfEntityBoundingSphereRadius = 0.5f * sqrtf(lfDimX * lfDimX + lfDimY * lfDimY);
+                lfEntityBoundingSphereRadius = rw::math::vpu::Magnitude(lpAddPlaneSegmentTriggerEvent->mDimensions) * 0.5f;
                 lu8TriggerTypeFlag = 1;   // (1 << E_TRIGGERTYPE_PLANE_SEGMENT) == 1
                 break;
             }
 
             case E_TRIGGERTYPE_SPHERE:          // 1
             {
-                const f32 lfRadius = static_cast<const TriggerEntityModuleIO::InAddSphereTriggerEvent*>(lpEvent)->mfRadius;
-                if (!(lfRadius > 0.0f))
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("Invalid sphere trigger radius", CGS_ASSERT_LOCATION(KAC_FILE, 327));
-                    CgsDev::Assert::EndAssert();
-                }
+                const TriggerEntityModuleIO::InAddSphereTriggerEvent* lpAddSphereTriggerEvent =
+                    static_cast<const TriggerEntityModuleIO::InAddSphereTriggerEvent*>(lpAddTriggerEvent);   // :323
+                // ARTIST 0x822D95B8..0x822D9618: streamed (li r5,0x147 = :327).
+                CGS_ASSERT_STREAM_AT(lpAddSphereTriggerEvent->mfRadius > 0.0f, "Invalid sphere trigger radius", KAC_FILE, 327);
+
+                lTrigger.meType = E_TRIGGERTYPE_SPHERE;
+                lTrigger.mVolumeInstanceID.muId = 0;
+                lTrigger.mVolumeInstanceID.SetEntityIDOwner(KU_ENTITYTYPE_TRIGGER);
+                lTrigger.mVolumeInstanceID.SetEntityIDEntityIndex(static_cast<u32>(liIndex));
+                lTrigger.mTransform = lpAddTriggerEvent->mTransform;
+                // ARTIST 0x822D96A8 `lfs f0,0x50(r29) ; stfs f0,0x70(r31)`: the record keeps the radius.
+                lTrigger.mfRadius = lpAddSphereTriggerEvent->mfRadius;
+
                 // Same staged rw::Resource as the two box branches (0x822D96C4..0x822D96EC).
-                rw::Resource lResource;
-                lResource.m_baseResources[0] = laVolumeStorage;
-                lpVolume = rw::collision::SphereVolume::Initialize(lResource, lfRadius);
-                lfEntityBoundingSphereRadius = lfRadius;
+                lpVolume = rw::collision::SphereVolume::Initialize(rw::Resource(lauScratch), lpAddSphereTriggerEvent->mfRadius);
+                lfEntityBoundingSphereRadius = lpAddSphereTriggerEvent->mfRadius;
                 lu8TriggerTypeFlag = 2;   // (1 << E_TRIGGERTYPE_SPHERE) == 2
                 break;
             }
@@ -333,18 +326,24 @@ void TriggerEntityModule::ProcessAddTriggerEvents(
             case E_TRIGGERTYPE_BOX:             // 2
             {
                 // Box: BoxVolume::Initialize gets the HALVED dims (the asm vmulfp128 by 0.5).
-                const TriggerEntityModuleIO::InAddBoxTriggerEvent* lpBox = static_cast<const TriggerEntityModuleIO::InAddBoxTriggerEvent*>(lpEvent);
-                const f32 lfHX = static_cast<f32>(lpBox->mDimensions.GetX()) * 0.5f;
-                const f32 lfHY = static_cast<f32>(lpBox->mDimensions.GetY()) * 0.5f;
-                const f32 lfHZ = static_cast<f32>(lpBox->mDimensions.GetZ()) * 0.5f;
+                const TriggerEntityModuleIO::InAddBoxTriggerEvent* lpAddBoxTriggerEvent =
+                    static_cast<const TriggerEntityModuleIO::InAddBoxTriggerEvent*>(lpAddTriggerEvent);   // :361
+
+                lTrigger.meType = E_TRIGGERTYPE_BOX;
+                lTrigger.mVolumeInstanceID.muId = 0;
+                lTrigger.mVolumeInstanceID.SetEntityIDOwner(KU_ENTITYTYPE_TRIGGER);
+                lTrigger.mVolumeInstanceID.SetEntityIDEntityIndex(static_cast<u32>(liIndex));
+                lTrigger.mTransform = lpAddTriggerEvent->mTransform;
+                // ARTIST 0x822D9500..0x822D9504 `lvx128 v0,r0,r28 ; stvx128 v0,r31,r15`: the record keeps the full dims.
+                lTrigger.mDimensions = lpAddBoxTriggerEvent->mDimensions;
+
                 // Staged rw::Resource, 0x822D9520..0x822D9554 (this is the branch whose
                 // `vmulfp128 v1, v0, 0.5` builds the halved-extent Vector3 in v1).
-                rw::Resource lResource;
-                lResource.m_baseResources[0] = laVolumeStorage;
-                lpVolume = rw::collision::BoxVolume::Initialize(lResource, lfHX, lfHY, lfHZ);
-                // Bounding sphere radius = 0.5 * sqrt(fullX^2 + fullY^2 + fullZ^2) (the asm vmsum3
-                // is over the full dims, then x0.5). == magnitude of the halved-extent vector.
-                lfEntityBoundingSphereRadius = VectorMagnitude(lfHX, lfHY, lfHZ);
+                lpVolume = rw::collision::BoxVolume::Initialize(rw::Resource(lauScratch),
+                                                                lpAddBoxTriggerEvent->mDimensions * rw::math::vpu::VecFloat(0.5f));
+                // Bounding sphere radius = 0.5 * |fullDims| (the asm vmsum3 is over the full dims, the
+                // reciprocal-sqrt Newton pass, then `vmulfp128 v0,v0,v127` x0.5 at 0x822D95A8).
+                lfEntityBoundingSphereRadius = rw::math::vpu::Magnitude(lpAddBoxTriggerEvent->mDimensions) * rw::math::vpu::VecFloat(0.5f);
                 lu8TriggerTypeFlag = 4;   // (1 << E_TRIGGERTYPE_BOX) == 4 (NOT 3)
                 break;
             }
@@ -375,20 +374,20 @@ void TriggerEntityModule::ProcessAddTriggerEvents(
             CgsDev::Assert::EndAssert();
         }
 
-        // ---- 4. register the trigger volume + entity with the scene manager ----------------
+        // ---- register the trigger volume + entity with the scene manager -------------------
         // The trigger type FLAG is the (1<<type) bitmask; the entity-type FLAG fed to AddEntity is
         // the literal 32 (== 1<<5 == KU_ENTITYTYPEFLAG_TRIGGER), NOT the EntityId owner 4.
-        // ARTIST822D99F8..9A44: both IDs are64-bit; v1 carries the sphere centre.
-        lrTrigger.mVolumeInstanceID.muId = static_cast<u64>(static_cast<u32>(lEntityId)) << 32;
-        const CgsSceneManager::VolumeId lVolumeId(lrTrigger.mVolumeInstanceID.muId);
+        // ARTIST 0x822D99F8..0x822D9A44: AddDynamicVolume / AddEntity / AddVolumeInstance, all reading the 64-bit id
+        // back from the record (`ld r28,0(r31)`); AddEntity gets the event's position (`lvx128 v1,r29,r22`) and
+        // AddVolumeInstance the event's transform (`mr r6,r29`).
+        const CgsSceneManager::VolumeId lVolumeId(lTrigger.mVolumeInstanceID.muId);   // :403
         lpOutSceneInputInterface->AddDynamicVolume(lVolumeId, lpVolume, lu8TriggerTypeFlag);
-        lpOutSceneInputInterface->AddEntity(lEntityId, KU_ENTITYTYPEFLAG_TRIGGER,
-                                            lrTrigger.mTransform.Pos(), lfEntityBoundingSphereRadius);
-        lpOutSceneInputInterface->AddVolumeInstance(lrTrigger.mVolumeInstanceID, lVolumeId, lrTrigger.mTransform);
+        lpOutSceneInputInterface->AddEntity(lTrigger.mVolumeInstanceID.GetEntityId(), KU_ENTITYTYPEFLAG_TRIGGER,
+                                            lpAddTriggerEvent->mTransform.Pos(), lfEntityBoundingSphereRadius);
+        lpOutSceneInputInterface->AddVolumeInstance(lTrigger.mVolumeInstanceID, lVolumeId, lpAddTriggerEvent->mTransform);
 
         // advance
-        liType = lrQueue.GetNextEvent(reinterpret_cast<const CgsModule::Event*>(lpEvent),
-                                      reinterpret_cast<const CgsModule::Event**>(&lpEvent), &liSize);
+        liType = lAddTriggerEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
     }
 }
 
@@ -426,51 +425,50 @@ void TriggerEntityModule::ProcessTriggerQueryEvents(const InputBuffer_PostScene*
         CgsDev::Assert::EndAssert();
     }
 
-    typedef CgsModule::VariableEventQueue<4096, 16> TriggerQueryQueue;
-    typedef CgsModule::VariableEventQueue<2048, 16> FineQueryQueue;
+    // DWARF locals (BrnTriggerEntityModule.cpp:515-518): the queue, the type, the event and its size;
+    // neither out-parameter is pre-initialised (ARTIST stores nothing before GetFirstEvent).
+    const TriggerEntityModuleIO::TriggerQueryQueue* lTriggerQueryEventQueue = lpInput->GetQueryInputInterface();
+    s32 liType;
+    const CgsModule::Event* lpEvent;
+    s32 liSize;
 
-    const TriggerQueryQueue* lpQueryQueue = lpInput->GetQueryInputInterface();
-    FineQueryQueue*          lpFineQueue  = lpOutput->GetSceneFineQueryQueue();
-
-    const TriggerEntityModuleIO::InTriggerQueryEvent* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liType = lpQueryQueue->GetFirstEvent(
-        reinterpret_cast<const CgsModule::Event**>(&lpEvent), &liSize);
-
+    liType = lTriggerQueryEventQueue->GetFirstEvent(&lpEvent, &liSize);
     while (lpEvent)
     {
         // E_TRIGGERQUERY_LINETEST == 3 (the only valid trigger-query type).
-        if (liType == 3)
+        if (liType != 3)
         {
-            CgsSceneManager::SceneManagerIO::InEventLineTestFine lFine;
-            lFine.mLineStart          = lpEvent->GetLineStart();      // event @ +16
-            lFine.mLineEnd            = lpEvent->GetLineEnd();        // event @ +32
-            lFine.mQueryId            = lpEvent->GetQueryId();        // event @ +0
-            // The entity-type-flags lane is the literal constant 32 (1<<5), NOT the 0x82CDB5A0
-            // global.
-            lFine.mx32EntityTypeFlags = KU_ENTITYTYPEFLAG_TRIGGER;
-            // The 0x82CDB5A0 global is the EXCLUDE-entity id (so the querying car can't self-hit).
-            lFine.mExcludeEntityId    = CgsSceneManager::EntityId(
-                TriggerEntityModuleIO::KU_TRIGGER_QUERY_EXCLUDE_ENTITY_ID);
-            lFine.meExclusionMode     = CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY;
-            // The query event's +4 byte carries the volume-type-flags filter.
-            lFine.mxVolumeTypeFlags   = lpEvent->GetVolumeTypeFlags();
-
-            // event type 5 == InEventLineTestFine's queue id.
-            lpFineQueue->AddEvent<CgsSceneManager::SceneManagerIO::InEventLineTestFine>(lFine, 5);
+            // DWARF :544 lStrStream, the streamed form (ARTIST 0x822D... li r5,0x220).
+            CGS_FAIL_STREAM_AT("Unknown trigger query type " << liType, KAC_FILE, 544);
         }
         else
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Unknown trigger query type " << liType;
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(KAC_FILE, 544));
-            CgsDev::Assert::EndAssert();
+            // DWARF :530 lpInLineTestEvent. The InFineQueryQueue<2048>::LineTestFine wrapper
+            // (CgsSceneManagerIO_FineQuery.h:225, its local lEvent) is expanded here: it is a header
+            // lead, the wrapper is not declared in the tree.
+            const TriggerEntityModuleIO::InLineTestEvent* lpInLineTestEvent =
+                static_cast<const TriggerEntityModuleIO::InLineTestEvent*>(lpEvent);
+
+            CgsSceneManager::SceneManagerIO::InEventLineTestFine lEvent;
+            lEvent.mLineStart          = lpInLineTestEvent->mLineStart;      // event @ +16
+            lEvent.mLineEnd            = lpInLineTestEvent->mLineEnd;        // event @ +32
+            lEvent.mQueryId            = CgsSceneManager::SceneQueryId(lpInLineTestEvent->mQueryID);   // event @ +0
+            // The entity-type-flags lane is the literal constant 32 (1<<5), NOT the 0x82CDB5A0
+            // global.
+            lEvent.mx32EntityTypeFlags = KU_ENTITYTYPEFLAG_TRIGGER;
+            // The 0x82CDB5A0 global is the EXCLUDE-entity id (so the querying car can't self-hit): it is
+            // DWARF's `const EntityId K_INVALID_ENTITY_ID` (CgsEntityId.h:106), read from memory by ARTIST
+            // at 0x82306D3C (`lwz r28,-0x4a60(r24)`), image value 0xFFFFFFFF (x360rd).
+            lEvent.mExcludeEntityId    = CgsSceneManager::K_INVALID_ENTITY_ID;
+            lEvent.meExclusionMode     = CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY;
+            // The query event's +4 byte carries the volume-type-flags filter.
+            lEvent.mxVolumeTypeFlags   = lpInLineTestEvent->mTriggerTypeFlags;
+
+            // event type 5 == InEventLineTestFine's queue id.
+            lpOutput->GetSceneFineQueryQueue()->AddEvent<CgsSceneManager::SceneManagerIO::InEventLineTestFine>(lEvent, 5);
         }
 
-        liType = lpQueryQueue->GetNextEvent(reinterpret_cast<const CgsModule::Event*>(lpEvent),
-                                            reinterpret_cast<const CgsModule::Event**>(&lpEvent), &liSize);
+        liType = lTriggerQueryEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
     }
 }
 
