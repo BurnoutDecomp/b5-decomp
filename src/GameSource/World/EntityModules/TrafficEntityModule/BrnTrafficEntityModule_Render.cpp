@@ -165,12 +165,6 @@ static const f32 KF_TRAFFIC_WHEEL_BLUR_THRESHOLD = 30.0f;
 // ARTIST 0x82728D88 reads 0x820BA5E8 for replay speed. The two speed
 // limits in the road-noise ramp are 30 and 100 mph multiplied by 0x82F31928.
 static const f32 KF_TRAFFIC_REPLAY_SPEED = 30.0f;
-static const f32 KF_TRAFFIC_MPH_TO_METRES_PER_SECOND = 0.44704f;
-static const f32 KF_TRAFFIC_ROAD_NOISE_START = 30.0f * KF_TRAFFIC_MPH_TO_METRES_PER_SECOND;
-static const f32 KF_TRAFFIC_ROAD_NOISE_END = 100.0f * KF_TRAFFIC_MPH_TO_METRES_PER_SECOND;
-static const f32 KF_TRAFFIC_ROAD_NOISE_SPEED_SCALE =
-    1.0f / (KF_TRAFFIC_ROAD_NOISE_END - KF_TRAFFIC_ROAD_NOISE_START);
-static const f32 KF_TRAFFIC_MAX_ROAD_NOISE_AMPLITUDE = 0.223f; // 0x8200D508
 static const f32 KF_TRAFFIC_FRONT_WHEEL_ROTATION_OFFSET = 0.2f; // 0x82004744
 
 // The wheel matrix products accumulate each XYZ coefficient over the right
@@ -1361,9 +1355,9 @@ TrafficEntityModule::RenderTrafficCar( CgsGraphics::DispatchFrame* lpDispatchFra
     else
     {
         const __vector4 lvBiasedSpeed = __vmulfp(__vsubfp(lvfVehicleSpeed.mV,
-            VecFloat(KF_TRAFFIC_ROAD_NOISE_START).mV), VecFloat(KF_TRAFFIC_ROAD_NOISE_SPEED_SCALE).mV);
+            KVF_VEHICLE_MIN_ROAD_NOISE_SPEED.mV), KVF_VEHICLE_ROAD_NOISE_RANGE_RECIP.mV);
         const __vector4 lvMaxRoadNoise = __vmulfp(__vminfp(lvOne, __vmaxfp(lvZero, lvBiasedSpeed)),
-            VecFloat(KF_TRAFFIC_MAX_ROAD_NOISE_AMPLITUDE).mV);
+            KVF_VEHICLE_ROAD_NOISE_AMPLITUDE_SCALE.mV);
         const __vector4 lvRoadUp = rw::math::vpu::GetVector3_YAxis().mV;
 
         // 0x8272AA4C reads the translation of the model-to-handling transform.

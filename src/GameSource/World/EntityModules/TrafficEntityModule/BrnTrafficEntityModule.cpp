@@ -1638,9 +1638,6 @@ namespace
     const f32 KF_INITIAL_SPAWN_PHASE = 0.99000001f;
 
     // FillNewHull @0x82743878 flt_820BA8BC. Per-car forward jitter, as a fraction of spacing.
-    // unk_8300CC90 == 1600.0f == 40 m squared (dyn-init thunk 0x82C662D0 squares the 40.0f
-    // splat at 0x8300CB80). FillNewHull parked-half proximity cull, 0x82743B18.
-    const f32 KF_PARKED_PROXIMITY_CULL_RADIUS_SQ = 1600.0f;
 
     // 0x82722FE8: the per-second bulb-warmth step UpdateEffects @0x82756D48 takes.
     const f32 KF_BULB_WARMTH_RATE = 5000.0f;
@@ -2571,7 +2568,7 @@ void TrafficEntityModule::FillNewHull(u16 luHull)
             // mCameraLastFrame transform's Pos row. Radius unk_8300CC90 == 1600.0f == 40 m
             // squared (dyn-init thunk 0x82C662D0 squares the 40.0f splat at 0x8300CB80).
             const Vector3 lToRecord = lpRecord->mTransform.Pos() - mCameraLastFrame.GetTransform().Pos();
-            if (rw::math::vpu::Dot(lToRecord, lToRecord) < KF_PARKED_PROXIMITY_CULL_RADIUS_SQ)
+            if (rw::math::vpu::Dot(lToRecord, lToRecord) < KF_MIN_STATIC_SPAWNING_DISTANCE_SQ)
             {
                 continue;
             }
@@ -6556,9 +6553,6 @@ namespace
     // ---- the generation tuning constants, recovered per call site -------------------------
     // AddGenerator @0x82734C18 flt_820BA4D0. Each generator on a hull is phase-shifted by this
     // fraction of its own period so a freshly activated hull does not emit every car at once.
-    // unk_8300CC00 == 10000.0f == 100 m squared (dyn-init thunk 0x82C662B0 squares
-    // unk_8300C960 == splat(flt_820BA5C8 == 100.0f)). GenerateNewVehicle @0x827366D4.
-    const f32 KF_STARTLINE_SPAWN_CULL_RADIUS_SQ = 10000.0f;
 
     // (KF_GENERATOR_PHASE_SHIFT: DWARF BrnTrafficTweakConstants.h:59.)
 
@@ -6860,7 +6854,7 @@ void TrafficEntityModule::GenerateNewVehicle(u32 luVehicleTypeId,
                                            lSpawnPos);
 
         const Vector3 lToSpawn = lSpawnPos - mCameraLastFrame.GetTransform().Pos();
-        if (rw::math::vpu::Dot(lToSpawn, lToSpawn) < KF_STARTLINE_SPAWN_CULL_RADIUS_SQ)
+        if (rw::math::vpu::Dot(lToSpawn, lToSpawn) < KF_MIN_SPAWNING_DISTANCE_SQ)
         {
             return;
         }
@@ -12477,7 +12471,6 @@ namespace
     //   0x82C66308  addi r11, r11, -0x3380 ;                    ->  unk_8300CC80
     //   0x82C6630C  vspltw v0, v0, 0 ; stvx128 v0, r0, r11
     // and tools/re/x360rd.py reads 0x8200D50C == 22500.0f. It is a SQUARED distance: 150 m.
-    const f32 KF_CLEARUP_FAR_FROM_CAMERA_DIST_SQ  = 22500.0f;   // <- flt_8200D50C
     // The two showtime-only bands, read straight out of .rdata (x360rd):
     const f32 KF_CLEARUP_SHOWTIME_MIN_DIST_SQ     = 225.0f;     // flt_82018E3C   15 m
     const f32 KF_CLEARUP_SHOWTIME_BUS_MAX_DIST_SQ = 1600.0f;    // flt_820BA810   40 m
@@ -12609,7 +12602,7 @@ bool TrafficEntityModule::TryClearupOffscreenTraffic(
     const Vector3 lDiff       = lVehiclePos - mCameraLastFrame.GetTransform().Pos();   // +0x728C0
     const f32     lfDiffSq    = rw::math::vpu::Dot(lDiff, lDiff);
 
-    const bool lbFarFromPlayer = (lfDiffSq > KF_CLEARUP_FAR_FROM_CAMERA_DIST_SQ);
+    const bool lbFarFromPlayer = (lfDiffSq > KF_VEHICLE_MIN_DIST_FOR_CLEANUP_SQ);
 
     // 0x8273C860..0x8273C890 -- rendered last frame: keep it, unconditionally.
     if (!mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet(luVehicle))

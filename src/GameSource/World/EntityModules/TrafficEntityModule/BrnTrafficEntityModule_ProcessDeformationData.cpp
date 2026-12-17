@@ -39,7 +39,7 @@
 //
 // THE TWO CONSTANTS. unk_8300CF80 / unk_8300CB10 are .bss vectors written by two dyn-init
 // thunks in the XEX2 basefile (the same recovery the render TU's four constants went
-// through): @0x82C689E8 and @0x82C68A10 each `lfs f0, 0x4014(0x82000000)` -> `vspltw` ->
+// through): @0x82C663E8 and @0x82C66410 each `lfs f0, 0x4014(0x82000000)` -> `vspltw` ->
 // `stvx128` to their .bss slot, and 0x82004014 reads 0x3DCCCCCD == 0.1f. The PS3 names them
 // BrnTraffic::KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC / _LENGTH_PERC. Both are 0.1 -- a
 // traffic car whose largest skin offset reaches a tenth of its full width (x) or length (z)
@@ -74,12 +74,6 @@ namespace BrnTraffic
 // ----------------------------------------------------------------------------------------
 // FILE-SCOPE CONSTANTS
 // ----------------------------------------------------------------------------------------
-
-// The two fatal-deformation fractions (see the file banner for the recovery). PS3 DecFIGS
-// names; X360 .bss unk_8300CF80 (width, lane x) and unk_8300CB10 (length, lane z), each a
-// splat of flt_82004014 == 0.1f.
-static const f32 KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC  = 0.1f;
-static const f32 KF_MAX_DEFORMATION_FOR_FATAL_LENGTH_PERC = 0.1f;
 
 // Scene EntityId geometry, exactly as every reader in this module spells it
 // (`srwi r10, id, 24` for the owner byte; `extrwi idx, id, 14, 8` == (id >> 10) & 0x3FFF).
@@ -212,8 +206,8 @@ void TrafficEntityModule::ProcessDeformationData(
 
                         // Two `vcmpgefp.` on the splatted lanes; the first true one stores
                         // `stb 1, 0xFE6(info)` (0x8271E300 / 0x8271E32C / 0x8271E340).
-                        if ( lv4MaxOffset.GetX().GetFloat() >= lfVehicleWidth  * KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC
-                          || lv4MaxOffset.GetZ().GetFloat() >= lfVehicleLength * KF_MAX_DEFORMATION_FOR_FATAL_LENGTH_PERC )
+                        if ( lv4MaxOffset.GetX() >= lfVehicleWidth  * KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC
+                          || lv4MaxOffset.GetZ() >= lfVehicleLength * KF_MAX_DEFORMATION_FOR_FATAL_LENGTH_PERC )
                         {
                             lpPhysInfo->mbIsFatallyCrashing = true;
                         }

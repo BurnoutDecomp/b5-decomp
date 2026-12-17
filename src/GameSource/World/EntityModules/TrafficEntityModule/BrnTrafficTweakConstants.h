@@ -13,10 +13,12 @@
 // lands at the head of that TU's .rdata in this order when referenced (ARTIST BrnTrafficUnity2
 // 0x820C0DF4..0x820C0E40: COLLIDABILITY_RADIUS .. KILL_NEAR_PLAYER_HEIGHT). The _SQ products and
 // CONE_LENGTH sit in ARTIST .data (0x82CDA7F4..0x82CDA804), so they are written as the expressions
-// that fold there. VecFloat / Vector3 / Vector4 / enum constants are not literals: they stay where
-// they are used for now; the three with no DWARF value are dynamic initialisers (left out).
+// that fold there. The header's VecFloat objects have internal linkage. Each including unity
+// initializes its own storage from its CRT registrations.
 
 #include "types.hpp"   // u32/f32
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"
+#include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
 
 namespace BrnTraffic
 {
@@ -32,8 +34,9 @@ namespace BrnTraffic
     static const f32 KF_GENERATOR_PHASE_SHIFT = 0.7f;   // :59
     static const f32 KF_MIN_GENERATION_FACTOR = 0.8f;   // :60
     static const f32 KF_MAX_GENERATION_FACTOR = 1.2f;   // :61
-    // :63 VecFloat KF_MIN_SPAWNING_DISTANCE: defined where it is used (not a literal constant)
-    // :64 VecFloat KF_MIN_STATIC_SPAWNING_DISTANCE: defined where it is used (not a literal constant)
+    // DWARF :63-64. ARTIST 0x82C660E8 and 0x82C66110 splat the two radii.
+    const rw::math::vpu::VecFloat KF_MIN_SPAWNING_DISTANCE(100.0f);         // 0x820BA5C8
+    const rw::math::vpu::VecFloat KF_MIN_STATIC_SPAWNING_DISTANCE(40.0f);   // 0x820BA590
     static const f32 KF_MAX_DIST_ACROSS_LANE_lhs = 0.7f;   // :66
     static const f32 KF_PARAM_END_OF_SECTION_APPROACH_DIST = 80.0f;   // :68
     static const f32 KF_PARAM_AVOIDANCE_BIAS = 3.0f;   // :70
@@ -84,10 +87,14 @@ namespace BrnTraffic
     static const f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_LENGTH = KF_VEHICLE_REACT_TO_PLAYER_CONE_BACK_BIAS + 70.0f;   // :119 (ARTIST .data: folded from an expression)
     // :120 f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_COS_ANGLE: a dynamic initialiser (no DWARF value), left out
     static const f32 KF_VEHICLE_MIN_REACT_TO_PLAYER_SPEED = 4.0f;   // :121
-    // :123 VecFloat KVF_VEHICLE_MIN_ROAD_NOISE_SPEED: defined where it is used (not a literal constant)
-    // :124 VecFloat KVF_VEHICLE_MAX_ROAD_NOISE_SPEED: defined where it is used (not a literal constant)
-    // :125 VecFloat KVF_VEHICLE_ROAD_NOISE_RANGE_RECIP: defined where it is used (not a literal constant)
-    // :126 VecFloat KVF_VEHICLE_ROAD_NOISE_AMPLITUDE_SCALE: defined where it is used (not a literal constant)
+    // DWARF :123-126. ARTIST 0x82C66190 and 0x82C661C8 read the shared mph
+    // conversion at 0x82F31928. At 0x82C66220 the vector difference is
+    // reduced to a scalar for the reciprocal, then splatted again.
+    const rw::math::vpu::VecFloat KVF_VEHICLE_MIN_ROAD_NOISE_SPEED(CgsCore::KF_MPH_TO_MPS * 30.0f);  // 0x820BA5E8
+    const rw::math::vpu::VecFloat KVF_VEHICLE_MAX_ROAD_NOISE_SPEED(CgsCore::KF_MPH_TO_MPS * 100.0f); // 0x820BA5C8
+    const rw::math::vpu::VecFloat KVF_VEHICLE_ROAD_NOISE_RANGE_RECIP(
+        1.0f / (KVF_VEHICLE_MAX_ROAD_NOISE_SPEED - KVF_VEHICLE_MIN_ROAD_NOISE_SPEED).GetFloat());
+    const rw::math::vpu::VecFloat KVF_VEHICLE_ROAD_NOISE_AMPLITUDE_SCALE(0.223f); // 0x8200D508
     static const f32 KF_VEHICLE_MIN_DISTANCE_TO_MOVE_lhs = 0.4f;   // :128
     static const f32 KF_VEHICLE_STOPLINE_SIDE_SPACE_lhs = 0.9f;   // :129
     static const f32 KF_VEHICLE_STOPLINE_SIDE_VARIATION_lhs = 0.25f;   // :130
@@ -132,9 +139,15 @@ namespace BrnTraffic
     static const f32 KF_RENDER_CULL_DISTANCE_SQ = KF_RENDER_CULL_DISTANCE * KF_RENDER_CULL_DISTANCE;   // :231 (ARTIST .data: folded from an expression)
     static const f32 KF_RENDER_CULL_CORONA_DISTANCE_SQ = KF_RENDER_CULL_CORONA_DISTANCE * KF_RENDER_CULL_CORONA_DISTANCE;   // :232 (ARTIST .data: folded from an expression)
     static const f32 KF_VEHICLE_PARTIAL_UPDATE_DISTANCE_SQ = KF_VEHICLE_PARTIAL_UPDATE_DISTANCE * KF_VEHICLE_PARTIAL_UPDATE_DISTANCE;   // :233 (ARTIST .data: folded from an expression)
-    // :234 VecFloat KF_MIN_SPAWNING_DISTANCE_SQ: defined where it is used (not a literal constant)
-    // :235 VecFloat KF_MIN_STATIC_SPAWNING_DISTANCE_SQ: defined where it is used (not a literal constant)
-    // :236 VecFloat KF_VEHICLE_MIN_DIST_FOR_CLEANUP_SQ: defined where it is used (not a literal constant)
+    // DWARF :234-236. ARTIST 0x82C662B0 and 0x82C662D0 square the stored
+    // vectors with vmulfp. The cleanup threshold at 0x82C662F0 splats the
+    // folded f32 square of :146 (0x8200D50C == 22500.0f).
+    const rw::math::vpu::VecFloat KF_MIN_SPAWNING_DISTANCE_SQ =
+        KF_MIN_SPAWNING_DISTANCE * KF_MIN_SPAWNING_DISTANCE;
+    const rw::math::vpu::VecFloat KF_MIN_STATIC_SPAWNING_DISTANCE_SQ =
+        KF_MIN_STATIC_SPAWNING_DISTANCE * KF_MIN_STATIC_SPAWNING_DISTANCE;
+    const rw::math::vpu::VecFloat KF_VEHICLE_MIN_DIST_FOR_CLEANUP_SQ(
+        KF_VEHICLE_MIN_DIST_FOR_CLEANUP * KF_VEHICLE_MIN_DIST_FOR_CLEANUP); // 0x8200D50C
     static const f32 KF_VEHICLE_AVOIDABILITY_RADIUS = 50.0f;   // :238
     // :240 rw::math::vpu::Vector4 kfVehicle_AvoidRadiusSq_CollideRadiusSq_MaxFloat_W: defined where it is used (not a literal constant)
     // :245 rw::math::vpu::Vector4 kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W: defined where it is used (not a literal constant)
@@ -158,8 +171,10 @@ namespace BrnTraffic
     static const f32 KF_CRASHSLIDER_SHOWTIME_TIME_AFTER_SPIKE_RELEVEL = 5.0f;   // :277
     static const f32 KF_CRASHSLIDER_SHOWTIME_SPIKE_AFTER_MISBOUNCE_TIME = 3.0f;   // :278
     // :281 rw::math::vpu::Vector3 K_SIDE_STUCK_BOUNDING_BOX_ADD: defined where it is used (not a literal constant)
-    // :284 VecFloat KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC: defined where it is used (not a literal constant)
-    // :285 VecFloat KF_MAX_DEFORMATION_FOR_FATAL_LENGTH_PERC: defined where it is used (not a literal constant)
+    // DWARF :284-285. The two thresholds have separate storage at
+    // 0x8300CF80 and 0x8300CB10 in the ARTIST traffic module.
+    const rw::math::vpu::VecFloat KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC(0.1f);  // 0x82004014
+    const rw::math::vpu::VecFloat KF_MAX_DEFORMATION_FOR_FATAL_LENGTH_PERC(0.1f); // 0x82004014
     static const f32 KF_VEHICLE_NOT_DRIVING_SO_SHOULD_GET_CLEARED_TIME = 10.0f;   // :286
     // :289 VecFloat KF_PLAYER_IDLE_MIN_SPEED: defined where it is used (not a literal constant)
     static const f32 KF_PLAYER_IDLE_MIN_THRESHOLD_TO_WHACK = 1.0f;   // :290
