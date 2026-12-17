@@ -32,14 +32,8 @@ namespace CgsSceneManager
         // ARTIST dword_82F33F60: Construct stores the Triangle-Sphere test monitor handle here.
         s32 siTriangleTestPerfMon = -1;
 
-        // The SoA vectors in Triangle4 hold one scalar per lane, matching the target's four
-        // explicit lane extracts in DrawCachedObjectTriangles.
-        template <typename TVector>
-        f32 GetTriangleLane(const TVector& lrValues, s32 liLane)
-        {
-            return lrValues.mV.v[liLane];
-        }
-
+        // Stands in for DWARF Mask4::GetX/GetY/GetZ/GetW (DrawTriangleTest, the call list names Mask4::GetZ), which the tree's
+        // mask4.h does not declare yet (header lead): the lane's bits splatted into a MaskScalar.
         rw::math::vpu::MaskScalar BroadcastMaskLane(const f32& lrLane)
         {
             u32 luMaskBits = 0;
@@ -50,10 +44,6 @@ namespace CgsSceneManager
             return rw::math::vpu::MaskScalar(__vspltw(lvLane, 0));
         }
 
-        Vector3 CopyVector3Plus(const Vector3Plus& lrPoint)
-        {
-            return Vector3(lrPoint.mV);
-        }
     }
 
     const char* SceneManagerDebugComponent::GetName() const
@@ -181,7 +171,7 @@ namespace CgsSceneManager
         miCyclesPerTriangle = miCyclesPerCall / 4;
         CgsDev::PerfMonCpu::StopMonitor(siTriangleTestPerfMon);
 
-        const Vector3 lSpherePosition = CopyVector3Plus(lSpherePositionAndRadius);
+        const Vector3 lSpherePosition = Vector3(lSpherePositionAndRadius.mV);
         const Vector3 lSphereWorldPosition(__vaddfp(lSpherePosition.mV, mInitialCameraPosition.mV));
         lpRender->DrawSphere(lSphereWorldPosition, static_cast<f32>(lSpherePositionAndRadius.GetPlus()),
             rw::RGBA(0xFFu, 0x00u, 0x00u, 0x64u)); // ARTIST r5 = 0x640000FF
@@ -201,16 +191,16 @@ namespace CgsSceneManager
 
         DrawTriangle(lpRender, mInitialCameraPosition, lTriangleVertex0, lTriangleVertex1, lTriangleVertex2,
             BroadcastMaskLane(lIntersectMask.mV.v[0]),
-            CopyVector3Plus(laSphereContactPoints[0]), CopyVector3Plus(laTriangleContactPoints[0]));
+            Vector3(laSphereContactPoints[0].mV), Vector3(laTriangleContactPoints[0].mV));
         DrawTriangle(lpRender, mInitialCameraPosition, lTriangleVertex0, lTriangleVertex1, lTriangleVertex2,
             BroadcastMaskLane(lIntersectMask.mV.v[1]),
-            CopyVector3Plus(laSphereContactPoints[1]), CopyVector3Plus(laTriangleContactPoints[1]));
+            Vector3(laSphereContactPoints[1].mV), Vector3(laTriangleContactPoints[1].mV));
         DrawTriangle(lpRender, mInitialCameraPosition, lTriangleVertex0, lTriangleVertex1, lTriangleVertex2,
             BroadcastMaskLane(lIntersectMask.mV.v[2]),
-            CopyVector3Plus(laSphereContactPoints[2]), CopyVector3Plus(laTriangleContactPoints[2]));
+            Vector3(laSphereContactPoints[2].mV), Vector3(laTriangleContactPoints[2].mV));
         DrawTriangle(lpRender, mInitialCameraPosition, lTriangleVertex0, lTriangleVertex1, lTriangleVertex2,
             BroadcastMaskLane(lIntersectMask.mV.v[3]),
-            CopyVector3Plus(laSphereContactPoints[3]), CopyVector3Plus(laTriangleContactPoints[3]));
+            Vector3(laSphereContactPoints[3].mV), Vector3(laTriangleContactPoints[3].mV));
     }
 
     // @ X360 0x828C2560. Walk each used cache slot and its cached Triangle4 batches, drawing
@@ -233,25 +223,25 @@ namespace CgsSceneManager
                 const CgsGeometric::Triangle4& lrBatch = lpaBatches[liBatch];
                 for (s32 liLane = 0; liLane < 4; ++liLane)
                 {
-                    if (GetTriangleLane(lrBatch.mValidMasks, liLane) == 0.0f)
+                    if (lrBatch.mValidMasks.mV.v[liLane] == 0.0f)
                         continue;
 
                     // ARTIST builds each world-space point as {x, y, z, 1}; retain that
                     // homogeneous lane when gathering the three SoA coordinates.
                     Vector3 lvVertex0(
-                        GetTriangleLane(lrBatch.mVertex0X, liLane),
-                        GetTriangleLane(lrBatch.mVertex0Y, liLane),
-                        GetTriangleLane(lrBatch.mVertex0Z, liLane));
+                        lrBatch.mVertex0X.mV.v[liLane],
+                        lrBatch.mVertex0Y.mV.v[liLane],
+                        lrBatch.mVertex0Z.mV.v[liLane]);
                     lvVertex0.mV.v[3] = 1.0f;
                     Vector3 lvVertex1(
-                        GetTriangleLane(lrBatch.mVertex1X, liLane),
-                        GetTriangleLane(lrBatch.mVertex1Y, liLane),
-                        GetTriangleLane(lrBatch.mVertex1Z, liLane));
+                        lrBatch.mVertex1X.mV.v[liLane],
+                        lrBatch.mVertex1Y.mV.v[liLane],
+                        lrBatch.mVertex1Z.mV.v[liLane]);
                     lvVertex1.mV.v[3] = 1.0f;
                     Vector3 lvVertex2(
-                        GetTriangleLane(lrBatch.mVertex2X, liLane),
-                        GetTriangleLane(lrBatch.mVertex2Y, liLane),
-                        GetTriangleLane(lrBatch.mVertex2Z, liLane));
+                        lrBatch.mVertex2X.mV.v[liLane],
+                        lrBatch.mVertex2Y.mV.v[liLane],
+                        lrBatch.mVertex2Z.mV.v[liLane]);
                     lvVertex2.mV.v[3] = 1.0f;
                     DrawCachedTriangle(lpRender, lvVertex0, lvVertex1, lvVertex2, lColour);
                 }
@@ -447,58 +437,52 @@ namespace CgsSceneManager
         }
     }
 
-    // A sphere is drawn hollow at its transformed centre. A capsule or cylinder runs along the
-    // composed transform's z axis between -half-height and +half-height. A box is drawn as its
-    // half-extents box under the composed transform. Any other type asserts.
+    // DWARF CgsSceneManagerDebugComponent.cpp:554..:596. Box (:554 lHalfDimensions, :556 lCompleteTransform), capsule
+    // (:563), sphere (:575 lfRadius, :577 lCompleteTransform), cylinder (:584), then the corrupted-type assert (:596);
+    // ARTIST's jump table 0x828ABB64 sends types 1 (sphere) 0x828ABD9C, 2 (capsule) 0x828ABC78, 4 (box) 0x828ABB78,
+    // 5 (cylinder) 0x828ABDF0, and 3 / 6 / 7 to the assert (0x828ABF14). Every case composes the volume's relative
+    // transform with lTransform (operator*, ARTIST's inlined Mult) and draws in black (0xFF000000, lis r5,-0x100).
     void SceneManagerDebugComponent::DebugRenderCollisionVolume(const rw::collision::Volume* lpVolume,
-                                                                CgsDev::Debug3DImmediateRender* lpRender,
+                                                                CgsDev::Debug3DImmediateRender* lpDisplay,
                                                                 const Matrix44Affine& lTransform) const
     {
-        const rw::RGBA lColour(0, 0, 0, 255);
-
         switch (lpVolume->GetType())
         {
-            case rw::collision::VOLUMETYPESPHERE:
+            case rw::collision::VOLUMETYPEBOX:
             {
-                const Vector3 lv3Centre =
-                    rw::math::vpu::TransformPoint(lTransform, lpVolume->GetRelativeTransform()->wAxis);
-                lpRender->DrawHollowSphere(lv3Centre, lpVolume->GetRadius(), lColour);
+                Vector3 lHalfDimensions(lpVolume->mBoxData.mfHx, lpVolume->mBoxData.mfHy, lpVolume->mBoxData.mfHz);
+                Matrix44Affine lCompleteTransform = *lpVolume->GetRelativeTransform() * lTransform;
+                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lCompleteTransform, rw::RGBA(0, 0, 0, 255));
             }
             break;
 
             case rw::collision::VOLUMETYPECAPSULE:
-            case rw::collision::VOLUMETYPECYLINDER:
             {
-                const Matrix44Affine lWorld = *lpVolume->GetRelativeTransform() * lTransform;
-                const f32 lfHalfHeight = lpVolume->GetType() == rw::collision::VOLUMETYPECAPSULE
-                    ? lpVolume->mCapsuleData.mfHalfHeight
-                    : lpVolume->mCylinderData.mfHalfHeight;
-
-                const Vector3 lv3Start(0.0f, 0.0f, -lfHalfHeight);
-                const Vector3 lv3End(0.0f, 0.0f, lfHalfHeight);
-
-                const Vector3 lv3WorldStart = rw::math::vpu::TransformPoint(lWorld, lv3Start);
-                const Vector3 lv3WorldEnd   = rw::math::vpu::TransformPoint(lWorld, lv3End);
-                if (lpVolume->GetType() == rw::collision::VOLUMETYPECAPSULE)
-                    lpRender->DrawCapsule(lv3WorldStart, lv3WorldEnd, lpVolume->GetRadius(), lColour);
-                else
-                    lpRender->DrawCylinder(lv3WorldStart, lv3WorldEnd, lpVolume->GetRadius(), lColour);
+                Matrix44Affine lCompleteTransform = *lpVolume->GetRelativeTransform() * lTransform;
+                Vector3 lPoint1(0.0f, 0.0f, -lpVolume->mCapsuleData.mfHalfHeight);
+                Vector3 lPoint2(0.0f, 0.0f, lpVolume->mCapsuleData.mfHalfHeight);
+                lpDisplay->DrawCapsule(rw::math::vpu::TransformPoint(lPoint1, lCompleteTransform),
+                                       rw::math::vpu::TransformPoint(lPoint2, lCompleteTransform),
+                                       lpVolume->GetRadius(), rw::RGBA(0, 0, 0, 255));
             }
             break;
 
-            case rw::collision::VOLUMETYPEBOX:
+            case rw::collision::VOLUMETYPESPHERE:
             {
-                const Matrix44Affine lWorld = *lpVolume->GetRelativeTransform() * lTransform;
-                const Vector3 lv3Max(
-                    lpVolume->mBoxData.mfHx,
-                    lpVolume->mBoxData.mfHy,
-                    lpVolume->mBoxData.mfHz);
-                const Vector3 lv3Min(
-                    -static_cast<f32>(lv3Max.GetX()),
-                    -static_cast<f32>(lv3Max.GetY()),
-                    -static_cast<f32>(lv3Max.GetZ()));
+                const f32 lfRadius = lpVolume->GetRadius();
+                Matrix44Affine lCompleteTransform = *lpVolume->GetRelativeTransform() * lTransform;
+                lpDisplay->DrawHollowSphere(lCompleteTransform.wAxis, lfRadius, rw::RGBA(0, 0, 0, 255));
+            }
+            break;
 
-                lpRender->DrawBox(lv3Min, lv3Max, lWorld, lColour);
+            case rw::collision::VOLUMETYPECYLINDER:
+            {
+                Matrix44Affine lCompleteTransform = *lpVolume->GetRelativeTransform() * lTransform;
+                Vector3 lPoint1(0.0f, 0.0f, -lpVolume->mCylinderData.mfHalfHeight);
+                Vector3 lPoint2(0.0f, 0.0f, lpVolume->mCylinderData.mfHalfHeight);
+                lpDisplay->DrawCylinder(rw::math::vpu::TransformPoint(lPoint1, lCompleteTransform),
+                                        rw::math::vpu::TransformPoint(lPoint2, lCompleteTransform),
+                                        lpVolume->GetRadius(), rw::RGBA(0, 0, 0, 255));
             }
             break;
 

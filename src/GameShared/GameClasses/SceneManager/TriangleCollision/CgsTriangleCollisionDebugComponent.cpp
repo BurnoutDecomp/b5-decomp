@@ -1207,40 +1207,31 @@ namespace CgsSceneManager
     // address never advances. Preserve that original behavior and its exactly
     // three-negative-vertices rejection, including for four-vertex polygons.
     bool TriangleCollisionDebugComponent::IsPolyVisible(
-        const rw::math::vpu::Vector3* lapVertices,
-        s32 liNumVertices,
-        CgsDev::Debug3DImmediateRender* lpRenderer)
+        const rw::math::vpu::Vector3* lpaPolyPoints,
+        s32 liNumPoints,
+        CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        if (liNumVertices <= 0)
-            return true;
-
-        const rw::math::vpu::Vector3 lvCameraPosition = lpRenderer->GetCameraPosition();
-        const rw::collision::Frustum& lrFrustum = mViewFrustum;
+        // DWARF locals luPlane / liNumPointsOutside / lPlane / lLookAt / liPoint / lCamToPoint. ARTIST 0x828AAE30..0x828AAEFC
+        // re-reads the plane at this+0x10 on every iteration and tests the points against it; the camera position is read
+        // once from the renderer (0x828AAE3C, +0x7DB0).
         for (u32 luPlane = 0; luPlane < 6; ++luPlane)
         {
-            const rw::collision::Plane& lrPlane = lrFrustum.GetPlane(0);
-            const rw::math::vpu::Vector3 lPlaneNormal = lrPlane.GetNormal();
-            const f32 lfNormalLength = std::sqrt(
-                lPlaneNormal.mV.x * lPlaneNormal.mV.x + lPlaneNormal.mV.y * lPlaneNormal.mV.y + lPlaneNormal.mV.z * lPlaneNormal.mV.z);
-            const f32 lfInverseNormalLength = 1.0f / lfNormalLength;
-            const f32 lfNormalX = lPlaneNormal.mV.x * lfInverseNormalLength;
-            const f32 lfNormalY = lPlaneNormal.mV.y * lfInverseNormalLength;
-            const f32 lfNormalZ = lPlaneNormal.mV.z * lfInverseNormalLength;
-
-            s32 liVerticesBehindPlane = 0;
-            for (s32 liVertex = 0; liVertex < liNumVertices; ++liVertex)
+            s32 liNumPointsOutside = 0;
+            const rw::collision::Plane lPlane = mViewFrustum.GetPlane(0);   // ARTIST 0x828AAE30: the plane at this+0x10 on every iteration
+            const rw::math::vpu::Vector3 lLookAt = rw::math::vpu::Normalize(lPlane.GetNormal());
+            for (s32 liPoint = 0; liPoint < liNumPoints; ++liPoint)
             {
-                const rw::math::vpu::Vector3& lrVertex = lapVertices[liVertex];
-                const f32 lfSignedDistance =
-                    (lrVertex.mV.x - lvCameraPosition.mV.x) * lfNormalX +
-                    (lrVertex.mV.y - lvCameraPosition.mV.y) * lfNormalY +
-                    (lrVertex.mV.z - lvCameraPosition.mV.z) * lfNormalZ;
-                if (lfSignedDistance < 0.0f)
-                    ++liVerticesBehindPlane;
+                const rw::math::vpu::Vector3 lCamToPoint = lpaPolyPoints[liPoint] - lpDisplay->GetCameraPosition();
+                if (rw::math::vpu::Dot(lCamToPoint, lLookAt) < rw::math::vpu::VecFloat(0.0f))
+                {
+                    ++liNumPointsOutside;
+                }
             }
 
-            if (liVerticesBehindPlane == 3)
+            if (liNumPointsOutside == 3)
+            {
                 return false;
+            }
         }
 
         return true;
