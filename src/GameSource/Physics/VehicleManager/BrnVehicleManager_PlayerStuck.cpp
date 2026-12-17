@@ -381,15 +381,8 @@ namespace
         CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(luPlayer),
                    "mUsedRaceCars.IsBitSet( mePlayerActiveRaceCarIndex )", BRN_VEHICLEMANAGER_CPP_FILE, 3365);               // :3365
 
-        // [GUARD] The console indexes maRaceCarVehicles with the raw value after the asserts
-        // (a -1 would read 5216 bytes BEFORE the array). Its only caller has already checked both
-        // conditions, so this never fires in practice; on the host an out-of-range index is UB
-        // rather than a wild read, hence the early-out.
-        if (luPlayer >= static_cast<u32>(KI_MAX_ACTIVE_RACE_CARS))
-        {
-            return;
-        }
-
+        // 0x825C4C18: the console indexes maRaceCarVehicles with the raw value straight after the two asserts
+        // (they fall through, 0x825C4AEC..B04 / 0x825C4BFC..C14); its only caller has already checked both.
         RaceCarPhysics& lrCar = maRaceCarVehicles[luPlayer];
         const Matrix44Affine lGraphicsTransform = lrCar.GetGraphicsVehicleTransform();
         const Vector3& lrPos = lGraphicsTransform.wAxis;

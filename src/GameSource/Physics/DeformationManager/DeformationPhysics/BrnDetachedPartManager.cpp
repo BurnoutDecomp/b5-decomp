@@ -340,10 +340,6 @@ namespace Deformation
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdateInterface)
     {
         CGS_ASSERT_AT(lpSceneUpdateInterface != 0, "lpSceneUpdateInterface != NULL", CGS_ARTIST_BRNDETACHEDPARTMANAGER_FILE, 161);   // :161
-        if ( lpSceneUpdateInterface == 0 )
-        {
-            return;   // PC-safety guard (the console asserts and dereferences anyway)
-        }
 
         // `lfs f30, flt_82004014` @0x8260E264 (0.1f, byte-verified) and
         // `lfs f31, flt_82095EE0` @0x8260E26C (1/60) -- named rodata, not bare immediates.
@@ -352,8 +348,9 @@ namespace Deformation
         // `addi r10, r10, 0x49` -- the body part's cache-slot base (the wheel's is 123).
         const u32 KU_PART_TRIANGLE_CACHE_SLOT_BASE = 0x49u;   // 73
 
-        const s32 liNumDetachedParts = static_cast<s32>(mPartPool.GetNumDetachedParts());
-        for ( s32 liPart = 0; liPart < liNumDetachedParts; ++liPart )
+        // DWARF locals liPart (:163), lpPart (:170), lfExtraPartSphereRadius (:178). The part count is read
+        // from the pool on every pass (`lbz 0x60ec(r25)` at 0x8260E39C), the slot is `(handle & 0xFF) + 0x49`.
+        for ( s32 liPart = 0; liPart < mPartPool.GetNumDetachedParts(); ++liPart )
         {
             if ( !mPartPool.IsPartIndexUsed(liPart) )
             {
@@ -367,25 +364,21 @@ namespace Deformation
                 continue;
             }
 
-            // The swept distance feeds the RADIUS only -- see correction (2).
-            const Vector3 lvVelocity = lpPart->GetLinearVelocity();
-            const f32 lfSpeed = rw::math::vpu::Magnitude(lvVelocity);
-            const f32 lfSweptDistance = lfSpeed * KF_FRAME_TIMESTEP;
+            // The swept distance feeds the RADIUS only -- see correction (2). 0x8260E2D4..0x8260E358:
+            // Magnitude(velocity) * splat(f31) + f30, then GetSphereRadius() + that (0x8260E370..0x8260E37C).
+            // The extra radius goes through a VecFloat and back before the add: `stfs f0,0x50(r1) ; lvewx v0 ;
+            // vspltw 0 ; stvx v0,0x90(r1)` (0x8260E358..0x8260E364), then `lfs f0,0x90(r1) ; fadds f0,f1,f0`
+            // (0x8260E374..0x8260E37C). The plain f32 add and a VecFloat operand both lose it
+            // (standalone 29.0 and 29.3 against 31.7 for this spelling).
+            const f32 lfExtraPartSphereRadius =
+                (rw::math::vpu::Magnitude(lpPart->GetLinearVelocity()) * VecFloat(KF_FRAME_TIMESTEP)).GetFloat()
+                + KF_TRIANGLE_CACHE_PADDING;
 
-            // The sphere is centred on the part's own rigid-body translation, w lane cleared
-            // (`vrlimi128 v11, v12, 1, 0`) because the event packs the radius into that lane.
-            Vector3 lvPosition = lpPart->GetRigidBodyTransform().wAxis;
-            lvPosition.mV = __vrlimi(lvPosition.mV, __vspltisw(0), 1, 0);
-
-            const f32 lfSphereRadius =
-                lpPart->GetSphereRadius() + KF_TRIANGLE_CACHE_PADDING + lfSweptDistance;
-
-            const s32 liCacheSlot = static_cast<s32>(
-                (lpPart->GetContactVolumeInstanceId().muId & 0xFFull)
-                + KU_PART_TRIANGLE_CACHE_SLOT_BASE);
-
-            lpSceneUpdateInterface->UpdateCachedObjectPosition(liCacheSlot, lvPosition,
-                                                               lfSphereRadius);
+            lpSceneUpdateInterface->UpdateCachedObjectPosition(
+                static_cast<s32>((lpPart->GetContactVolumeInstanceId().muId & 0xFFull)
+                                 + KU_PART_TRIANGLE_CACHE_SLOT_BASE),
+                lpPart->GetPosition(),
+                lpPart->GetSphereRadius() + static_cast<f32>(VecFloat(lfExtraPartSphereRadius)));
         }
     }
 

@@ -144,26 +144,29 @@ bool VehicleManager::IsRaceCarHidden(s32 liRaceCarIndex)
 // -------------------------------------------------------------------------------------------------
 void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterface)
 {
+    // 0x8263F480..0x8263F4A4: the assert falls through (the console tests no pointer afterwards).
     CGS_ASSERT_AT(lpOutputInterface != 0, "lpOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 7251);
-    if (lpOutputInterface == 0)
-    {
-        return;
-    }
 
     // THE ONE STORE THE WHOLE READBACK IS GATED ON. `ld r10,0(r9) ; std r10,0(r19)`.
     lpOutputInterface->GetUsedCarsBitArray() = mUsedRaceCars;
 
     for (s32 liRaceCar = mUsedRaceCars.GetFirstNonZeroBit();
-         liRaceCar >= 0 && liRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         liRaceCar >= 0;
          liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
     {
         RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[liRaceCar];
 
-        const bool lbIsLocalPlayer = (liRaceCar == static_cast<s32>(mePlayerActiveRaceCarIndex));
-        const bool lbPlayerStuck   = lbIsLocalPlayer && mbPlayerCarStuckInCollision;
+        // 0x8263F5CC..0x8263F6A8 (BrnVehicleManager.cpp:7269): the streamed tripwire for a stuck player car;
+        // the strings are 0x8209C948 (typo "suck" is the console's), 0x82098464 and 0x82001CC4.
+        CGS_ASSERT_STREAM_AT(!(liRaceCar == static_cast<s32>(mePlayerActiveRaceCarIndex) && mbPlayerCarStuckInCollision),
+                             "Player car stuck in world. Resetting. If you weren't suck in the world, please let the physics team know\n"
+                             << "Car transform: " << lpRaceCar->GetTransform() << "\n",
+                             CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 7269);
 
-
-        const bool lbForceReset = lpRaceCar->IsBeached() || lbPlayerStuck;
+        // 0x8263F6B0..0x8263F6FC: the beached test first, then the player-stuck test, the player index
+        // re-read from memory each time (`lwz r11,0(r29)`).
+        const bool lbForceReset = lpRaceCar->IsBeached()
+                                  || (liRaceCar == static_cast<s32>(mePlayerActiveRaceCarIndex) && mbPlayerCarStuckInCollision);
 
         // The console indexes maRaceCarStates by the ENTITY INDEX here and by liRaceCar
         // everywhere else in this loop. Reproduced; see the FLAG on the declaration.
@@ -173,7 +176,7 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
                                               &maRaceCarDrivers[liRaceCar],
                                               lbForceReset);
 
-        if (lbIsLocalPlayer)
+        if (liRaceCar == static_cast<s32>(mePlayerActiveRaceCarIndex))
         {
             RaceCarState* lpPlayerRaceCarState = lpOutputInterface->GetRaceCarState(liRaceCar);
             CGS_ASSERT_AT(lpPlayerRaceCarState != 0, "lpPlayerRaceCarState != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 7286);
@@ -192,12 +195,9 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
         lpOutputInterface->SetEntityID(liRaceCar, maRaceCarEntityIDs[liRaceCar]);
         lpOutputInterface->SetRaceCarHidden(liRaceCar, IsRaceCarHidden(liRaceCar));
 
-        // The console's validity test is `vcmpeqfp. v0, v0, v0` over the 16-byte GetSteeringAngle
-        // return -- i.e. the self-equality NaN check, which is what RwMath::IsValid is. Spelled as
-        // that same self-comparison here because this tree's GetSteeringAngle returns a scalar f32
-        // (see the divergence note in BrnVehicleOutputInterface_UpdateRaceCarState.cpp).
-        const f32 lfSteeringAngle = lpRaceCar->GetSteeringAngle().GetFloat();
-        CGS_ASSERT_AT(lfSteeringAngle == lfSteeringAngle,
+        // 0x8263F7B4..0x8263F7CC: rw::math::vpu::IsValid over the 16-byte GetSteeringAngle return
+        // (`lvx128 v0 ; vcmpeqfp. v0,v0,v0 ; mfocrf ; rlwinm`).
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpRaceCar->GetSteeringAngle()),
                    "RwMath::IsValid( maRaceCarVehicles[liRaceCar].GetSteeringAngle() )", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 7294);
 
         // The console's four-wheel publish loop @0x8263F7F4, verbatim: one call per wheel, bool
@@ -208,12 +208,12 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
         // and the PS3 set agrees (+1094 has only readers). The render-side wheel-exists flag comes
         // from the DEFORMATION half of the readback (ActiveRaceCar::UpdateWheelPhysicsState
         // @0x822B8738), a leg parked at L3 of ReadUpdatedActiveRaceCarDataFromPhysics.
-        for (u8 lu8Wheel = 0; lu8Wheel < 4; ++lu8Wheel)
+        for (u32 luWheel = 0; luWheel < 4; ++luWheel)
         {
             lpOutputInterface->SetWheelTransform(
-                static_cast<u8>(liRaceCar), lu8Wheel,
+                static_cast<u8>(liRaceCar), static_cast<u8>(luWheel),
                 lpRaceCar->GetWheelsWorldTransfrom(
-                    static_cast<EVehicleDrivenWheel>(lu8Wheel),
+                    static_cast<EVehicleDrivenWheel>(luWheel),
                     /*lbHackDontReverseRightWheels*/ false));
         }
     }
@@ -270,7 +270,7 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
 //   0x82617D44  ... then stvx v127 -> car+0x50 (mLinearVelocity) and v126 -> car+0x60
 //               (mAngularVelocity), and mfMass (+0xE0) = splat(mpAttribs+0x70 lane 0)
 //   0x82617D60  if (!mbResetDeformation) the four-wheel "wheel is attached" assert loop
-// (BrnVehicleManager.cpp:0x6AB == 1707)                  PARKED -- see (P2)
+// (BrnVehicleManager.cpp:0x6AB == 1707)                  LANDED -- see (P2)
 //   0x82617DB0  if (mbResetDeformation) DeactivateDeformationModelEvent::AddEvent
 //               { maRaceCarHandlingBodyIDs[index], mfRoadRageHowCloseToWrecked,
 //                 meDeformationResetType }
@@ -285,8 +285,9 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
 // (P1) RETIRED (r9 verify): the "un-homed +0x1ACD0 flags word" was a 0x10000 mis-read of
 //      +0xACD0 == mStuntOffencesManager; the leg is the named SetCurrentRaceCarState call,
 //      restored in the body above.
-// (P2) Wheel::IsAttached has no reconstructed body; the assert is debug-only and its absence
-//      cannot change behaviour.
+// (P2) RETIRED: the four-wheel assert loop is in the body (1707). Wheel.h's IsAttached() tests
+//      mu8State == 0 while ARTIST's assert (0x82617D74..7C) fires on state == 2, so the loop spells
+//      it !IsDetached(); the assert's text is the console's own.
 // (P3) ⭐⭐ RESOLVED 2026-08-26 (resetpump wave) -- THE SLOT IS SETTLED AND BOTH HALVES OF THE
 //      OLD NOTE WERE WRONG. Read off the image, not reasoned about: the RaceCarPhysics vtable
 //      lives at 0x820D1034 (pinned by VehiclePhysics.h's own slot-5 note, and slot 0 there is
@@ -365,49 +366,28 @@ void VehicleManager::ProcessResetEvents(
         VehicleManagerOutputInterface* lpManagerOutputInterface,
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    if (lpInputInterface == 0)
+    ResetVehicleEvent lEvent;
+    s32 i;
+
+    // 0x82617870..0x82617AFC -- THE OPENING LEG: the inlined BitArray<8u> first/next-set-bit walk over
+    // mUsedRaceCars, clearing every live car's VehiclePhysics::mbResetCarTransform (`stb r18(=0),
+    // 0x1A9C(r10)`, r10 = this + i*0x1460 -> maRaceCarVehicles[i]+0x135C). ARTIST reads the input
+    // interface at once (0x82617B00 `addis r3,r17,2 ; addi r3,r3,-0x680`) with no null test.
+    for (i = mUsedRaceCars.GetFirstNonZeroBit();
+         i >= 0;
+         i = mUsedRaceCars.GetNextNonZeroBit(i))
     {
-        return;
+        maRaceCarVehicles[i].mbResetCarTransform = false;
     }
 
-    // 0x82617870..0x82617AFC -- THE OPENING LEG (restored per verify_r9_billboard W1): before
-    // the queue length is even read, the console walks mUsedRaceCars and UNCONDITIONALLY
-    // clears every live car's VehiclePhysics::mbResetCarTransform (`stb r18(=0), 0x1A9C(r10)`,
-    // r10 = this + i*0x1460 -> maRaceCarVehicles[i]+0x135C). This function is the flag's ONLY
-    // image-wide writer of FALSE (VehiclePhysics::Prepare @0x8263809C writes TRUE); without
-    // this leg the flag latches TRUE from car creation forever and is copied every frame into
-    // RaceCarState::mbResetCarTransform (+0x44E), which AirTimeManager / ScoringSystem /
-    // StuntModeScoring / ChallengeManager / BurnoutSkillzManager all read as "this car was
-    // just reset -- drop the run".
-    for (u32 luCar = 0; luCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luCar)
-    {
-        if (mUsedRaceCars.IsBitSet(luCar))
-            maRaceCarVehicles[luCar].mbResetCarTransform = false;
-    }
-
-    const VehicleInputInterface::ResetRaceCarEventQueue* lpQueue =
+    const VehicleInputInterface::ResetRaceCarEventQueue* lpRaceCarResetQueue =
         lpInputInterface->GetResetRaceCarEvents();
 
-    for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
+    for (i = 0; i < lpRaceCarResetQueue->GetLength(); ++i)
     {
-        const ResetVehicleEvent& lrEvent = lpQueue->GetEvent(liEvent);
+        lEvent = lpRaceCarResetQueue->GetEvent(i);
 
-        const s32 liRaceCar = static_cast<s32>(lrEvent.miRaceCarIndex);
-
-        // NOT the console's: the console indexes maRaceCarVehicles with the event's word and
-        // would alias on a bad one. On this build that is a stack smash, so the range is checked
-        // and the drain skips (loudly) rather than corrupting the manager.
-        if (liRaceCar < 0 || liRaceCar >= E_ACTIVE_RACE_CAR_INDEX_COUNT
-            || !mUsedRaceCars.IsBitSet(static_cast<u32>(liRaceCar)))
-        {
-            if (CgsDev::Log::gpDebugPrint != 0)
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[teleport] ProcessResetEvents: reset for race car " << liRaceCar
-                    << " ignored (out of range or not a live slot)\n";
-            }
-            continue;
-        }
+        const EActiveRaceCarIndex leRaceCar = static_cast<EActiveRaceCarIndex>(lEvent.miRaceCarIndex);
 
         // 0x82617C5C (restored per verify_r9_billboard W2 -- park (P1) was WRONG: the address
         // is +0xACD0 == 44240 == the pinned, named VehicleManager::mStuntOffencesManager, and
@@ -415,63 +395,68 @@ void VehicleManager::ProcessResetEvents(
         // called the same way at BrnVehicleManager_ProcessCreateEvents.cpp). Tell the stunt
         // detector the player car was just reset so in-flight air-time/spin/drift accumulation
         // is abandoned instead of emitting a stale stunt-complete on landing.
-        if (liRaceCar == static_cast<s32>(mePlayerActiveRaceCarIndex))
+        if (leRaceCar == mePlayerActiveRaceCarIndex)
         {
             mStuntOffencesManager.SetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET);
         }
 
-        RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[liRaceCar];
+        RaceCarPhysics* lpVehicle = &maRaceCarVehicles[leRaceCar];
 
         // 0x82617C84 -- the inlined VehicleDriver::ClearControls (see the banner).
-        maRaceCarDrivers[liRaceCar].ClearControls();
+        maRaceCarDrivers[leRaceCar].ClearControls();
 
-        // 0x82617D00 -- `lwz r11,0x720(car) ; lbz r11,0x360(r11)` == mpAttribs->IsValid().
-        CGS_ASSERT_AT(lpRaceCar->GetAttribs() != 0 && lpRaceCar->GetAttribs()->IsValid(),
+        // 0x82617D00 -- `lwz r11,0x720(car) ; lbz r11,0x360(r11)` == mpAttribs->IsValid(). The
+        // assert falls through (0x82617D10..0x82617D24, no branch after EndAssert), and the
+        // console tests no attribs pointer.
+        CGS_ASSERT_AT(lpVehicle->GetAttribs()->IsValid(),
                    "Trying to reset a car without valid physics attributes", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 1691);   // :1691
-        if (lpRaceCar->GetAttribs() == 0 || !lpRaceCar->GetAttribs()->IsValid())
-        {
-            continue;
-        }
 
-        if (lrEvent.mbResetTransform)
+        if (lEvent.mbResetTransform)
         {
             // THE SEAT. The event's transform's translation row is a point ON THE ROAD (the
             // place-on-track line test put it there); SetTransformFromPositionOnRoad lifts the
             // handling frame to its at-rest height above that point.
-            lpRaceCar->SetTransformFromPositionOnRoad(lrEvent.mInitialTransform);
+            lpVehicle->SetTransformFromPositionOnRoad(lEvent.mInitialTransform);
 
             // 0x82617D44/0x82617D4C -- the two velocity registers, straight from the event.
-            lpRaceCar->SetLinearVelocity(lrEvent.mInitialVelocity);
-            lpRaceCar->SetAngularVelocity(lrEvent.mAngularVelocity);
+            lpVehicle->SetLinearVelocity(lEvent.mInitialVelocity);
+            lpVehicle->SetAngularVelocity(lEvent.mAngularVelocity);
 
-            // 0x82617D50..0x82617D5C -- mfMass (+0xE0) = splat(mpAttribs+0x70 lane 0). NOT
-            // reproduced, and it cannot diverge: UpdateDriving re-splats mfMass from the SAME
-            // attribute lane at the top of every single frame (VehiclePhysics.cpp, the
-            // `mfMass = VecFloat{lfM,...}` line right after mfSpeedMPH), so the console's store
-            // here is overwritten before anything reads it. Recorded here so the omission is explicit.
+            // 0x82617D40..0x82617D5C -- mfMass = splat(mpAttribs->mBaseAttribs.GetMass()): `lwz r11,0x720(r31) ;
+            // addi r11,r11,0x70 ; lvx128 v0 ; vspltw 0 ; stvx128 v0,r31,0xE0`.
+            lpVehicle->SetMass(lpVehicle->GetAttribs()->mBaseAttribs.GetMass());
         }
 
-        if (lrEvent.mbResetDeformation)
+        if (!lEvent.mbResetDeformation)
+        {
+            // 0x82617D6C..0x82617D9C -- the four-wheel loop: the assert fires when the wheel's state
+            // byte (`lbz 0(r29)`, r29 = car + 0x207 + 0xE0 * wheel) is 2 (`cmplwi cr6,r11,2 ; bne`).
+            for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+            {
+                CGS_ASSERT_AT(!lpVehicle->GetWheel(static_cast<EVehicleDrivenWheel>(liWheel)).IsDetached(),
+                              "lpVehicle->GetWheel((BrnPhysics::Vehicle::EVehicleDrivenWheel)liWheel)->IsAttached()",
+                              CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 1707);   // :1707
+            }
+        }
+
+        if (lEvent.mbResetDeformation)
         {
             // 0x82617DDC -- the same three-field event ProcessRemoveEvents posts, with THIS
             // event's damage amount and reset type instead of the remove drain's 0.0f/-1.
             Deformation::DeactivateDeformationModelEvent lDeactivate;
             lDeactivate.mHandlingBodyID        =
-                CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[liRaceCar]);
-            lDeactivate.mfInitialDamageAmount  = lrEvent.mfRoadRageHowCloseToWrecked;
-            lDeactivate.meDeformationResetType = lrEvent.meDeformationResetType;
-            if (lpDeformationInterface != 0)
-            {
-                lpDeformationInterface->GetDeactivateDeformationModelQueue().AddEvent(lDeactivate);
-            }
+                CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[leRaceCar]);
+            lDeactivate.mfInitialDamageAmount  = lEvent.mfRoadRageHowCloseToWrecked;
+            lDeactivate.meDeformationResetType = lEvent.meDeformationResetType;
+            lpDeformationInterface->GetDeactivateDeformationModelQueue().AddEvent(lDeactivate);
         }
 
-        if (lrEvent.mbResetTransform)
+        if (lEvent.mbResetTransform)
         {
             // THE RE-SEED. Kills every force/impulse, zeroes the drift/boost/slam/shunt banks,
             // re-seats the wall-contact timers and sets mbResetCarTransform -- the flag the whole
             // game side reads as "this car was just reset, drop the run".
-            lpRaceCar->Reset(lrEvent.mInitialVelocity);
+            lpVehicle->Reset(lEvent.mInitialVelocity);
         }
         else
         {
@@ -488,29 +473,16 @@ void VehicleManager::ProcessResetEvents(
             // Reachable only with a crashing car -- see (P3)(b): the producer hardcodes
             // resetTransform = 1 for every non-crash reset. The callee's own
             // CGS_ASSERT(IsCrashing()) is kept verbatim as the tripwire for that invariant.
-            const bool lbWasCrashing = lpRaceCar->IsCrashing();
-
-            lpRaceCar->ClearCrashing();
-
-            if (CgsDev::Log::gpDebugPrint != 0)
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "[crash-clear] ProcessResetEvents car " << liRaceCar
-                    << ": ClearCrashing() via vtable slot 1 -- crashing "
-                    << (lbWasCrashing ? 1 : 0) << " -> "
-                    << (lpRaceCar->IsCrashing() ? 1 : 0) << "\n";
-            }
+            lpVehicle->ClearCrashing();
         }
 
-        // 0x82617E28 -- the world-side notification.
-        if (lpManagerOutputInterface != 0)
-        {
-            RaceCarResetEvent lResult;
-            lResult.meActiveRaceCarIndex  = static_cast<EActiveRaceCarIndex>(liRaceCar);
-            lResult.mbResettingAfterWreck = lrEvent.mbResettingAfterWreck;
-            lResult.mResetPosition        = lrEvent.mInitialTransform.wAxis;
-            lpManagerOutputInterface->AddRaceCarResetEvent(lResult);
-        }
+        // 0x82617E28 -- the world-side notification (no null test: 0x82617E1C loads the queue
+        // owner straight from its stack slot).
+        RaceCarResetEvent lResult;
+        lResult.meActiveRaceCarIndex  = leRaceCar;
+        lResult.mbResettingAfterWreck = lEvent.mbResettingAfterWreck;
+        lResult.mResetPosition        = lEvent.mInitialTransform.wAxis;
+        lpManagerOutputInterface->AddRaceCarResetEvent(lResult);
 
         // 0x82617E2C..0x82617EEC -- THE PLAYER-RESET NETWORK HIDE (G44-D1, 2026-09-23; retires
         // park (P4)). `lwz r11,0(r19)` (r19 = this+0x2A0AC == mePlayerActiveRaceCarIndex) ;
@@ -519,7 +491,7 @@ void VehicleManager::ProcessResetEvents(
         // `beq 0x82617EE4` skips ONLY the log: both arms reach `li r4,1 ; mr r3,r30(this) ; bl
         // SetAllNetworkRaceCarsHidden` @0x82617EE4..0x82617EEC. Offline it is a walk that finds no
         // E_RACE_CAR_TYPE_NETWORK car.
-        if (liRaceCar == static_cast<s32>(mePlayerActiveRaceCarIndex))
+        if (leRaceCar == mePlayerActiveRaceCarIndex)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
@@ -536,24 +508,8 @@ void VehicleManager::ProcessResetEvents(
         // maeRaceCarTypes[idx] (`addi r10,r28,0x2B28 ; slwi 2 ; lwzx` == this+44192) + "\n".
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
-            *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Resetting race car " << liRaceCar
-                << ", type " << static_cast<s32>(maeRaceCarTypes[liRaceCar]) << "\n";
-        }
-
-        if (CgsDev::Log::gpDebugPrint != 0)
-        {
-            const Matrix44Affine& lrSeated = lpRaceCar->GetTransform();
-            *CgsDev::Log::gpDebugPrint
-                << "[teleport] ProcessResetEvents car " << liRaceCar
-                << " road (" << lrEvent.mInitialTransform.wAxis.mV.v[0] << ", "
-                << lrEvent.mInitialTransform.wAxis.mV.v[1] << ", "
-                << lrEvent.mInitialTransform.wAxis.mV.v[2] << ")"
-                << " -> seated (" << lrSeated.wAxis.mV.v[0] << ", " << lrSeated.wAxis.mV.v[1] << ", "
-                << lrSeated.wAxis.mV.v[2] << ")"
-                << " at (" << lrSeated.zAxis.mV.v[0] << ", " << lrSeated.zAxis.mV.v[1] << ", "
-                << lrSeated.zAxis.mV.v[2] << ")"
-                << " resetTransform=" << (lrEvent.mbResetTransform ? 1 : 0)
-                << " resetDeform=" << (lrEvent.mbResetDeformation ? 1 : 0) << "\n";
+            *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Resetting race car " << static_cast<s32>(leRaceCar)
+                << ", type " << static_cast<s32>(maeRaceCarTypes[leRaceCar]) << "\n";
         }
     }
 }
