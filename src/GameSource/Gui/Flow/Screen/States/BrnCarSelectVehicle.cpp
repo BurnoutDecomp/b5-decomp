@@ -209,18 +209,18 @@ namespace BrnGui
                                                    Selectable::K_INVALID_ID);
         mCarouselOverviewSelectableGroup.SetHighlightable(true);   // group vtable slot 1
 
-        for (s32 liIcon = 0; liIcon < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liIcon)
+        for (s32 liIndex = 0; liIndex < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liIndex)
         {
             // ⚠️ 1-BASED: the X360 does `addi r26, r11, 1` before the SPrintf, so the clips
             // are Overview_1_mc .. Overview_5_mc. The capacity argument is 31.
-            char lacName[32];
-            CgsCore::SPrintf(lacName, 31, "Overview_%i_mc", liIcon + 1);
+            char lacItemName[32];
+            CgsCore::SPrintf(lacItemName, 31, "Overview_%i_mc", liIndex + 1);
 
-            lacName[31] = '\0';
-            maCarouselOverviewSelectable[liIcon].Construct(
-                lacName, mpStateInterface, 0, Selectable::K_INVALID_ID);
-            maCarouselOverviewSelectable[liIcon].SetHighlightable(true);   // cell slot 1
-            mCarouselOverviewSelectableGroup.Add(&maCarouselOverviewSelectable[liIcon]);  // group slot 7
+            lacItemName[31] = '\0';
+            maCarouselOverviewSelectable[liIndex].Construct(
+                lacItemName, mpStateInterface, 0, Selectable::K_INVALID_ID);
+            maCarouselOverviewSelectable[liIndex].SetHighlightable(true);   // cell slot 1
+            mCarouselOverviewSelectableGroup.Add(&maCarouselOverviewSelectable[liIndex]);  // group slot 7
         }
 
         mCarouselSliderBar.Construct(KAC_SLIDER_BAR_NAME, mpStateInterface, 0);
@@ -239,10 +239,10 @@ namespace BrnGui
 
         // flt_8206603C * i + flt_82069CB4 - flt_82057930 == i*165 + 345 - 640, i.e. the five
         // icons laid out around screen centre (KC_SCREEN_WIDTH / 2 == 640).
-        for (s32 liIcon = 0; liIcon < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liIcon)
+        for (s32 liIndex = 0; liIndex < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liIndex)
         {
-            mafCarouselOriginalXPos[liIcon] =
-                (static_cast<f32>(liIcon) * KC_CAROUSEL_X_ADVANCE) + 345.0f - (KC_SCREEN_WIDTH * 0.5f);
+            mafCarouselOriginalXPos[liIndex] =
+                (static_cast<f32>(liIndex) * KC_CAROUSEL_X_ADVANCE) + 345.0f - (KC_SCREEN_WIDTH * 0.5f);
         }
 
         muCarouselControllerRightPressedRefCount = 0;
@@ -277,11 +277,11 @@ namespace BrnGui
     {
 
         const CgsModule::Event* lpEvent;
-        s32 liSize;
+        s32 liEventSize;
 
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             switch (liEventId)
             {
@@ -321,10 +321,10 @@ namespace BrnGui
 
             const BrnGameState::GameStateModuleIO::ECarSelectType leCarSelectType =
                 mpGuiCache->GetCurrentCarSelectType();
-            GuiEventActivateCarSelect lCarSelectType;
-            lCarSelectType.meState = BrnGameState::GameStateModuleIO::E_CAR_SELECT_STATE_MODEL;
-            lCarSelectType.meCarSelectType = leCarSelectType;
-            mpStateInterface->OutputGuiEvent(lCarSelectType);
+            GuiEventActivateCarSelect lActivateCarSelect;
+            lActivateCarSelect.meState = BrnGameState::GameStateModuleIO::E_CAR_SELECT_STATE_MODEL;
+            lActivateCarSelect.meCarSelectType = leCarSelectType;
+            mpStateInterface->OutputGuiEvent(lActivateCarSelect);
 
             mbFirstFrame = false;
         }
@@ -394,10 +394,10 @@ namespace BrnGui
     // linear scan of the live carousel list. The compare is a full 64-bit `cmpld`.
     bool CarSelectVehicle::IsCarSelectable(CgsID lCarId) const
     {
-        const CgsID* lpaSelectedCars = maSelectedCars;
-        for (s32 liCar = 0; liCar < gsiNumCarouselCars; ++liCar)
+        const CgsID* lpaCars = maSelectedCars;
+        for (s32 liIndex = 0; liIndex < gsiNumCarouselCars; ++liIndex)
         {
-            if (lpaSelectedCars[liCar] == lCarId)
+            if (lpaCars[liIndex] == lCarId)
                 return true;
         }
         return false;
@@ -829,12 +829,12 @@ namespace BrnGui
         // Find the highlighted car's position in the list; when it is not in the list the
         // loop falls out with the index == the count (the X360 uses ONE register for both
         // the loop counter and the result).
-        const s32 liNumCars = gsiNumCarouselCars;
-        const CgsID* lpaSelectedCars = maSelectedCars;
+        const s32 lmNumCars = gsiNumCarouselCars;
+        const CgsID* lpaCars = maSelectedCars;
         s32 liHighlightedIndex = 0;
-        while (liHighlightedIndex < liNumCars)
+        while (liHighlightedIndex < lmNumCars)
         {
-            if (lpaSelectedCars[liHighlightedIndex] == mCarSelector.GetHighlightedId())
+            if (lpaCars[liHighlightedIndex] == mCarSelector.GetHighlightedId())
                 break;
             ++liHighlightedIndex;
         }
@@ -843,7 +843,7 @@ namespace BrnGui
         // committed CarouselSliderBar::Update spells its parameters (liFirstItem,
         // liItemCount) -- the NAMES are transposed relative to every caller, but its own
         // extent maths (`liItemCount / (liFirstItem + 4)`) is right for this argument order.
-        mCarouselSliderBar.Update(liNumCars, liHighlightedIndex);
+        mCarouselSliderBar.Update(lmNumCars, liHighlightedIndex);
 
         // The continue prompt disappears while a car change is still resolving.
         if (IsLoading())
@@ -859,11 +859,11 @@ namespace BrnGui
         }
 
         // Slide the five icons by the live carousel scroll offset.
-        for (s32 liIcon = 0; liIcon < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liIcon)
+        for (s32 liIndex = 0; liIndex < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liIndex)
         {
             const Vector2 lv2ScreenPosition(
-                mfCarouselXOffset + mafCarouselOriginalXPos[liIcon], 0.0f);
-            maCarouselOverviewSelectable[liIcon].SetScreenPosition(lv2ScreenPosition);
+                mfCarouselXOffset + mafCarouselOriginalXPos[liIndex], 0.0f);
+            maCarouselOverviewSelectable[liIndex].SetScreenPosition(lv2ScreenPosition);
         }
     }
 
@@ -907,13 +907,13 @@ namespace BrnGui
 
             mCarSelector.HighlightPrevious(false);
 
-            const bool lbCarChanged = (mCurrentSetupInfo.mCarId != mCarSelector.GetHighlightedId());
+            const bool lbCarModelChanged = (mCurrentSetupInfo.mCarId != mCarSelector.GetHighlightedId());
 
-            CarSetupInfo lSetupInfo;
-            lSetupInfo.mCarId      = mCarSelector.GetHighlightedId();
-            lSetupInfo.mbSelectable = IsCarSelectable(lSetupInfo.mCarId);
+            CarSetupInfo lCarSetupInfo;
+            lCarSetupInfo.mCarId      = mCarSelector.GetHighlightedId();
+            lCarSetupInfo.mbSelectable = IsCarSelectable(lCarSetupInfo.mCarId);
 
-            SetupCar(&lSetupInfo, lbCarChanged);   // this class's vtable slot +0x64
+            SetupCar(&lCarSetupInfo, lbCarModelChanged);   // this class's vtable slot +0x64
         }
 
         while (mfCarouselXOffset <= -KC_CAROUSEL_X_ADVANCE)
@@ -934,13 +934,13 @@ namespace BrnGui
 
             mCarSelector.HighlightNext(false);
 
-            const bool lbCarChanged = (mCurrentSetupInfo.mCarId != mCarSelector.GetHighlightedId());
+            const bool lbCarModelChanged = (mCurrentSetupInfo.mCarId != mCarSelector.GetHighlightedId());
 
-            CarSetupInfo lSetupInfo;
-            lSetupInfo.mCarId      = mCarSelector.GetHighlightedId();
-            lSetupInfo.mbSelectable = IsCarSelectable(lSetupInfo.mCarId);
+            CarSetupInfo lCarSetupInfo;
+            lCarSetupInfo.mCarId      = mCarSelector.GetHighlightedId();
+            lCarSetupInfo.mbSelectable = IsCarSelectable(lCarSetupInfo.mCarId);
 
-            SetupCar(&lSetupInfo, lbCarChanged);
+            SetupCar(&lCarSetupInfo, lbCarModelChanged);
         }
 
         return lbStepped;
@@ -1348,13 +1348,13 @@ namespace BrnGui
     // ---- TriggerSound @ 0x824CA0F8 -------------------------------------------------
     void CarSelectVehicle::TriggerSound(bool lbClappers)
     {
-        GuiAudioTriggerEvent lAudio;
+        GuiAudioTriggerEvent lAudioTrigger;
         if (lbClappers)
-            lAudio.Construct(KI_AUDIO_ACTION_CAROUSEL, "", "CodeCarChoiceCarouselClappers", "");
+            lAudioTrigger.Construct(KI_AUDIO_ACTION_CAROUSEL, "", "CodeCarChoiceCarouselClappers", "");
         else
-            lAudio.Construct(KI_AUDIO_ACTION_CAROUSEL, "", "CodeCarChoiceCarousel", "");
+            lAudioTrigger.Construct(KI_AUDIO_ACTION_CAROUSEL, "", "CodeCarChoiceCarousel", "");
 
-        mpStateInterface->OutputGuiEvent(lAudio);
+        mpStateInterface->OutputGuiEvent(lAudioTrigger);
     }
 
     // ================================================================================

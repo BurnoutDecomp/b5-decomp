@@ -173,7 +173,7 @@ namespace BrnGui
     // the only arm that suppresses UpdatePermanent (`li r27, 0` @0x824E0150).
     void CrashNavAccountManagement::Update()
     {
-        bool lbRunPermanent = true;
+        bool lbUpdateActive = true;
 
         switch (meState)
         {
@@ -204,7 +204,7 @@ namespace BrnGui
 
         // The leaving arm precedes the saving one (ARTIST 0x824E014C / 0x824E015C).
         case E_STATE_LEAVING:
-            lbRunPermanent = false;
+            lbUpdateActive = false;
             meState = E_STATE_LEAVING;
             break;
 
@@ -220,7 +220,7 @@ namespace BrnGui
         }
 
 
-        if (lbRunPermanent)
+        if (lbUpdateActive)
         {
             UpdatePermanent();
         }
@@ -491,7 +491,7 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in SelectRoutes::HandleControllerAxis", CGS_ARTIST_FILE, 688);   // cpp:688
 
-        const CgsGui::GuiEventControllerAxis* lpAxis =
+        const CgsGui::GuiEventControllerAxis* lpAxisData =
             reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);
 
         if (meState < E_STATE_MAIN)
@@ -500,14 +500,14 @@ namespace BrnGui
             return;
         }
 
-        if (lpAxis->miAxis != KI_AXIS_ID_A && lpAxis->miAxis != KI_AXIS_ID_B)
+        if (lpAxisData->miAxis != KI_AXIS_ID_A && lpAxisData->miAxis != KI_AXIS_ID_B)
         {
             // The X360 `bne` jumps PAST the store: an unrelated axis leaves the last
             // latched value alone rather than clearing it.
             return;
         }
 
-        const f32 lfValue = lpAxis->mfYAxis;
+        const f32 lfValue = lpAxisData->mfYAxis;
         mfScrollAxis = (lfValue < -KF_AXIS_DEAD_ZONE || lfValue > KF_AXIS_DEAD_ZONE)
                            ? lfValue
                            : 0.0f;
@@ -573,9 +573,9 @@ namespace BrnGui
     "Invalid event in CrashNavAccountManagement::HandleAccountUpdateComplete", CGS_ARTIST_FILE, 773);   // cpp:773
         (void)lpEvent;
 
-        GuiOverlayWaitFinishRequest lWait;
-        lWait.Construct(KAC_OVERLAY_ACCT);
-        mpStateInterface->OutputGuiEvent(lWait);
+        GuiOverlayWaitFinishRequest lUpdatingOverlayFinished;
+        lUpdatingOverlayFinished.Construct(KAC_OVERLAY_ACCT);
+        mpStateInterface->OutputGuiEvent(lUpdatingOverlayFinished);
 
         mOptionToggles.Unloaded();
         SendStateEvent("GO_BACK");

@@ -250,23 +250,23 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 201);   // cpp:201
 
-        CgsGui::GuiEventQueueSmall lLoadCompleteQueue;
-        lLoadCompleteQueue.Construct();
+        CgsGui::GuiEventQueueSmall lOptionDataEventQueue;
+        lOptionDataEventQueue.Construct();
 
         OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
         // BrnGuiOptionsDataProfile.h forward-declares its queue param as the (not yet
         // homed) BrnGui::GuiEventQueueSmall; the real object is the CgsGui small queue --
         // bridged here until that header adopts the CgsGui typedef.
         lpProfile->NotifyOtherModulesLoadComplete(
-            reinterpret_cast<GuiEventQueueSmall*>(&lLoadCompleteQueue));
+            reinterpret_cast<GuiEventQueueSmall*>(&lOptionDataEventQueue));
 
         const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventId = lLoadCompleteQueue.GetFirstEvent(&lpEvent, &liSize);
+        s32 liOptionDataEventSize = 0;
+        for (s32 liOptionDataEventId = lOptionDataEventQueue.GetFirstEvent(&lpEvent, &liOptionDataEventSize);
              lpEvent != 0;
-             liEventId = lLoadCompleteQueue.GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liOptionDataEventId = lOptionDataEventQueue.GetNextEvent(lpEvent, &lpEvent, &liOptionDataEventSize))
         {
-            switch (liEventId)
+            switch (liOptionDataEventId)
             {
             case 278:   // network camera-feed update word
                 CGS_ASSERT_AT(lpEvent != 0, "lpNetworkUpdate", CGS_ARTIST_FILE, 272);   // cpp:272
@@ -300,24 +300,24 @@ namespace BrnGui
             {
                 CGS_ASSERT_AT(lpEvent != 0, "lpSettingsEvent", CGS_ARTIST_FILE, 232);   // cpp:232
                 const u32* lpauWords = reinterpret_cast<const u32*>(lpEvent);
-                GuiSettingsEvent20 lSettings(lpauWords[0], lpauWords[1]);
-                mpStateInterface->OutputGuiEvent(lSettings);
+                GuiSettingsEvent20 lSettingsEvent(lpauWords[0], lpauWords[1]);
+                mpStateInterface->OutputGuiEvent(lSettingsEvent);
                 break;
             }
 
             case 472:   // controller settings (three bytes)
             {
                 CGS_ASSERT_AT(lpEvent != 0, "lpControllerSettingsEvent", CGS_ARTIST_FILE, 256);   // cpp:256
-                GuiControllerSettingsEvent16 lController(reinterpret_cast<const u8*>(lpEvent));
-                mpStateInterface->OutputGuiEvent(lController);
+                GuiControllerSettingsEvent16 lControllerSettingsEvent(reinterpret_cast<const u8*>(lpEvent));
+                mpStateInterface->OutputGuiEvent(lControllerSettingsEvent);
                 break;
             }
 
             case 473:   // game-options settings byte
             {
                 CGS_ASSERT_AT(lpEvent != 0, "lpGameOptionsSettingsEvent", CGS_ARTIST_FILE, 264);   // cpp:264
-                GuiByteEvent16 lGameOptions(*reinterpret_cast<const u8*>(lpEvent));
-                mpStateInterface->OutputGuiEvent(lGameOptions);
+                GuiByteEvent16 lGameOptionsSettingsEvent(*reinterpret_cast<const u8*>(lpEvent));
+                mpStateInterface->OutputGuiEvent(lGameOptionsSettingsEvent);
                 break;
             }
 
@@ -331,8 +331,8 @@ namespace BrnGui
             }
         }
 
-        GuiBrightnessContrastEvent20 lCalibration(lpProfile->GetBrightness(),
+        GuiBrightnessContrastEvent20 lBrightnessContrastUpdate(lpProfile->GetBrightness(),
                                                   lpProfile->GetContrast());
-        mpStateInterface->OutputGuiEvent(lCalibration);
+        mpStateInterface->OutputGuiEvent(lBrightnessContrastUpdate);
     }
 }

@@ -223,8 +223,8 @@ namespace BrnGui
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 169);   // cpp:169
 
         {
-            GuiScreenLeaveWire80 lLeave;
-            mpStateInterface->OutputGuiEvent(lLeave);
+            GuiScreenLeaveWire80 lEvent;
+            mpStateInterface->OutputGuiEvent(lEvent);
         }
 
         // Re-arm the one-shot transition gate this screen consumes (see SetupComponents and
@@ -247,11 +247,11 @@ namespace BrnGui
     {
 
         const CgsModule::Event* lpEvent;
-        s32 liSize;
+        s32 liEventSize;
 
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             switch (liEventId)
             {
@@ -294,10 +294,10 @@ namespace BrnGui
 
             const BrnGameState::GameStateModuleIO::ECarSelectType leCarSelectType =
                 mpGuiCache->GetCurrentCarSelectType();
-            GuiEventActivateCarSelect lCarSelectType;
-            lCarSelectType.meState = BrnGameState::GameStateModuleIO::E_CAR_SELECT_STATE_LIVERY;
-            lCarSelectType.meCarSelectType = leCarSelectType;
-            mpStateInterface->OutputGuiEvent(lCarSelectType);
+            GuiEventActivateCarSelect lActivateCarSelect;
+            lActivateCarSelect.meState = BrnGameState::GameStateModuleIO::E_CAR_SELECT_STATE_LIVERY;
+            lActivateCarSelect.meCarSelectType = leCarSelectType;
+            mpStateInterface->OutputGuiEvent(lActivateCarSelect);
 
             mbFirstFrame = false;
         }
@@ -413,11 +413,11 @@ namespace BrnGui
     // name and the caller's PresentationAction as the action word.
     void CarSelectLivery::TriggerSound(s32 leAction)
     {
-        GuiAudioTriggerEvent lAudio;
-        lAudio.Construct(leAction, "", "CodeLivery", "");
+        GuiAudioTriggerEvent lAudioTrigger;
+        lAudioTrigger.Construct(leAction, "", "CodeLivery", "");
 
 
-        mpStateInterface->OutputGuiEvent(lAudio);
+        mpStateInterface->OutputGuiEvent(lAudioTrigger);
     }
 }
 
@@ -1349,7 +1349,7 @@ namespace BrnGui
             return;
         }
 
-        const GuiPlayerCarColourPayload* lpPayload =
+        const GuiPlayerCarColourPayload* lpPlayerCarColourResponse =
             reinterpret_cast<const GuiPlayerCarColourPayload*>(lpEvent);
 
         // Both index arguments ARE explicitly loaded from the payload by the X360, measured
@@ -1357,9 +1357,9 @@ namespace BrnGui
         // payload+0x00), then addi r3,r31,0x2860 / lwz r4,4(r30) -> HighlightIndex(liIndex =
         // payload+0x04). (An earlier comment here claimed both were left unset -- it was
         // wrong, and the code below was already right.)
-        mOptionToggles.HighlightItem(E_OPTIONTOGGLE_PAINT_FINISH, lpPayload->miPaintFinishIndex);
-        mColourMenuToggle.HighlightIndex(lpPayload->miColourIndex);
-        SetupPaintColourToggle(lpPayload->miColourIndex, mColourMenuToggle.IsHighlighted());
+        mOptionToggles.HighlightItem(E_OPTIONTOGGLE_PAINT_FINISH, lpPlayerCarColourResponse->miPaintFinishIndex);
+        mColourMenuToggle.HighlightIndex(lpPlayerCarColourResponse->miColourIndex);
+        SetupPaintColourToggle(lpPlayerCarColourResponse->miColourIndex, mColourMenuToggle.IsHighlighted());
     }
 
 }

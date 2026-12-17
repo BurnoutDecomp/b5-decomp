@@ -468,18 +468,18 @@ namespace BrnGui
             // ARTIST 0x824C8D38..0x824C8D74: the DWARF GuiEventActivateCarSelect (id 192, two words), type
             // word (1, E_CAR_SELECT_TYPE_JUNKYARD) stored first, then the state word (4, E_CAR_SELECT_STATE_EXIT),
             // copied into the record with one doubleword `ld` / `std`.
-            GuiEventActivateCarSelect lActivateEvent;
-            lActivateEvent.meCarSelectType = BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_JUNKYARD;
-            lActivateEvent.meState         = BrnGameState::GameStateModuleIO::E_CAR_SELECT_STATE_EXIT;
-            mpStateInterface->OutputGuiEvent(lActivateEvent);   // X360 record size 20
+            GuiEventActivateCarSelect lActivateCarSelect;
+            lActivateCarSelect.meCarSelectType = BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_JUNKYARD;
+            lActivateCarSelect.meState         = BrnGameState::GameStateModuleIO::E_CAR_SELECT_STATE_EXIT;
+            mpStateInterface->OutputGuiEvent(lActivateCarSelect);   // X360 record size 20
         }
 
         // ARTIST 0x824C8D78..0x824C8DB4: id 536 is DWARF's GuiEventTickerClearMessages (the record CarSelectUnlock and
         // CarSelectLivery post): { mbForceFadeOut = 1, mbDeleteChallengeMessages = 0 }, two `stb`, one `lhz` / `sth`.
-        GuiEventTickerClearMessages lAcceptEvent;
-        lAcceptEvent.mbForceFadeOut = true;
-        lAcceptEvent.mbDeleteChallengeMessages = false;
-        mpStateInterface->OutputGuiEvent(lAcceptEvent);   // X360 record size 16
+        GuiEventTickerClearMessages lClearMessage;
+        lClearMessage.mbForceFadeOut = true;
+        lClearMessage.mbDeleteChallengeMessages = false;
+        mpStateInterface->OutputGuiEvent(lClearMessage);   // X360 record size 16
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"ACCEPT\" ) 2\n";
@@ -579,26 +579,26 @@ namespace BrnGui
     // ---- HandleLaunchedEvent @ 0x824C8EF0 -----------------------------------------
     // In-queue event 58. On a non-zero launch result, raise the "CNOnlLchFail" overlay
     // carrying the result's ONLINE_LAUNCHED_FAILED_* string id as message param 2.
-    void CarSelectMain::HandleLaunchedEvent(const CgsModule::Event* lpLaunchedEvent)
+    void CarSelectMain::HandleLaunchedEvent(const CgsModule::Event* lpEvent)
     {
         // cpp:686. The X360 streams this text into the assert buffer; the message is the
         // ORIGINAL copy-paste from OnlineGameRoomPlayerInfo (kept verbatim).
-        CGS_ASSERT_STREAM_AT(lpLaunchedEvent != 0,
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchedEvent", CGS_ARTIST_FILE, 686);
 
-        const GuiEventLaunchedPayload* lpPayload =
-            reinterpret_cast<const GuiEventLaunchedPayload*>(lpLaunchedEvent);
+        const GuiEventLaunchedPayload* lpLaunchedEvent =
+            reinterpret_cast<const GuiEventLaunchedPayload*>(lpEvent);
 
-        if (lpPayload->miResult != 0)
+        if (lpLaunchedEvent->miResult != 0)
         {
             // The X360 builds the request in a scratch stack slot and memcpy's the 288
             // bytes into the record (the inlined OutputGuiEvent<GuiOverlayRequest> copy);
             // constructed in place here.
-            GuiOverlayRequest lWire;
-            lWire.Construct("CNOnlLchFail");
-            lWire.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, KPC_LAUNCH_FAILED_STRINGIDS[lpPayload->miResult]);
+            GuiOverlayRequest lLaunchFailedOverlayRequest;
+            lLaunchFailedOverlayRequest.Construct("CNOnlLchFail");
+            lLaunchFailedOverlayRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, KPC_LAUNCH_FAILED_STRINGIDS[lpLaunchedEvent->miResult]);
 
-            mpStateInterface->OutputGuiEvent(lWire);
+            mpStateInterface->OutputGuiEvent(lLaunchFailedOverlayRequest);
         }
     }
 
@@ -763,17 +763,17 @@ namespace BrnGui
 
             // The X360 pre-zeroes only the list pointer (stw of r10==0 into var_40); the
             // count slot is written by the callee.
-            const CgsGui::sResourceTuple* lpResourceTuples = 0;
-            u32 luNumberOfResources;
-            GetResourcesToLoadForCarSelect(&lpResourceTuples, &luNumberOfResources);
+            const CgsGui::sResourceTuple* lpResourceList = 0;
+            u32 luResourceCount;
+            GetResourcesToLoadForCarSelect(&lpResourceList, &luResourceCount);
 
-            if (luNumberOfResources != 0)
+            if (luResourceCount != 0)
             {
-                CGS_ASSERT_STREAM_AT(lpResourceTuples != 0,
+                CGS_ASSERT_STREAM_AT(lpResourceList != 0,
     "resource count > 1, but resource list pointer is zero", CGS_ARTIST_FILE, 246);   // cpp:246
 
                 // Still streaming -- stay in this state and re-try next frame.
-                if (!mpGuiCache->EnsureResourcesAreLoaded(lpResourceTuples, luNumberOfResources))
+                if (!mpGuiCache->EnsureResourcesAreLoaded(lpResourceList, luResourceCount))
                     break;
 
                 PlayMovie();
@@ -1017,10 +1017,10 @@ namespace BrnGui
         const GuiEventNetworkLaunchingPayload* lpLaunchingEvent =
             reinterpret_cast<const GuiEventNetworkLaunchingPayload*>(lpEvent);
 
-        GuiOverlayRequest lWire;
+        GuiOverlayRequest lLaunchingOverlayRequest;
         if (mpGuiCache->IsLocalPlayerHost())
         {
-            lWire.Construct("CNOnlLchGmH");
+            lLaunchingOverlayRequest.Construct("CNOnlLchGmH");
         }
         else
         {
@@ -1028,14 +1028,14 @@ namespace BrnGui
                 mpGuiCache->GetOnlinePlayerInfo(lpLaunchingEvent->mPlayerID);
             CGS_ASSERT_AT(lpPlayerStatusData != 0, "lpPlayerStatusData", CGS_ARTIST_FILE, 731);
 
-            lWire.Construct("CNOnlLchGame");
-            lWire.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
+            lLaunchingOverlayRequest.Construct("CNOnlLchGame");
+            lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
                                            lpPlayerStatusData->mPlayerName.GetPlayerName());
         }
 
-        lWire.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
+        lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
                                        KPAC_MODE_STRINGS[lpLaunchingEvent->meGameMode]);
 
-        mpStateInterface->OutputGuiEvent(lWire);
+        mpStateInterface->OutputGuiEvent(lLaunchingOverlayRequest);
     }
 }

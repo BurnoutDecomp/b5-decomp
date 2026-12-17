@@ -667,9 +667,9 @@ namespace BrnGui
                 reinterpret_cast<const GuiEventControllerAction*>(lpEvent)->miAction;
             if (liVideoAction == E_GAMEINPUTACTIONS_GUI_SELECT)
             {
-                GuiEventStopVideo lStopVideo;
-                lStopVideo.mVideo.Prepare();
-                mpStateInterface->OutputGuiEvent(lStopVideo);
+                GuiEventStopVideo lStopVideoEvent;
+                lStopVideoEvent.mVideo.Prepare();
+                mpStateInterface->OutputGuiEvent(lStopVideoEvent);
                 meIntroState = E_INTROSTATE_WAITING_FOR_VIDEO;
             }
             break;

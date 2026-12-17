@@ -235,29 +235,29 @@ void CrashNavDriverDetails::OnEnter()
     // GameBridgeGUIToX_GameState's case 191 turns the 191{0} into game event 93 payload 1
     // -> RequestPause(4) -> action 86 -> mbSimPaused, and ConstructUpdateSetFromFsm then
     // ORs bit 0x1 into the in-game update set.
-    GuiEventActivateCrashNav lDeactivate;
-    lDeactivate.muActivate = 0u;
-    lDeactivate.muParam = 0;
-    mpStateInterface->OutputGuiEvent(lDeactivate);
+    GuiEventActivateCrashNav lActivateCrashNav;
+    lActivateCrashNav.muActivate = 0u;
+    lActivateCrashNav.muParam = 0;
+    mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
-    CgsGui::GuiEventNetworkSuspension lResume;
-    lResume.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_RESUME;
-    mpStateInterface->OutputGuiEvent(lResume);
+    CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+    lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_RESUME;
+    mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
     // The 33 stat fields, then the three district columns in lock-step (the X360 runs one
     // loop over the stat names and a second, 5-iteration loop that constructs one field
     // from each district table per pass). Each Construct is the TextField vtable slot 0.
-    for (s32 liField = 0; liField < KI_NUM_STAT_TEXTFIELDS; ++liField)
-        maStatTextfields[liField].Construct(KAPC_STAT_TEXTFIELD_NAMES[liField], mpStateInterface, 0);
+    for (s32 liCurrentTextfield = 0; liCurrentTextfield < KI_NUM_STAT_TEXTFIELDS; ++liCurrentTextfield)
+        maStatTextfields[liCurrentTextfield].Construct(KAPC_STAT_TEXTFIELD_NAMES[liCurrentTextfield], mpStateInterface, 0);
 
-    for (s32 liDistrict = 0; liDistrict < KI_NUM_DISTRICTS; ++liDistrict)
+    for (s32 lCountyIndex = 0; lCountyIndex < KI_NUM_DISTRICTS; ++lCountyIndex)
     {
-        maDistrictBillboardsTextfields[liDistrict].Construct(
-            KAPC_DISTRICT_BILLBOARD_TEXTFIELD_NAMES[liDistrict], mpStateInterface, 0);
-        maDistrictJumpsTextfields[liDistrict].Construct(
-            KAPC_DISTRICT_JUMPS_TEXTFIELD_NAMES[liDistrict], mpStateInterface, 0);
-        maDistrictSmashesTextfields[liDistrict].Construct(
-            KAPC_DISTRICT_SMASHES_TEXTFIELD_NAMES[liDistrict], mpStateInterface, 0);
+        maDistrictBillboardsTextfields[lCountyIndex].Construct(
+            KAPC_DISTRICT_BILLBOARD_TEXTFIELD_NAMES[lCountyIndex], mpStateInterface, 0);
+        maDistrictJumpsTextfields[lCountyIndex].Construct(
+            KAPC_DISTRICT_JUMPS_TEXTFIELD_NAMES[lCountyIndex], mpStateInterface, 0);
+        maDistrictSmashesTextfields[lCountyIndex].Construct(
+            KAPC_DISTRICT_SMASHES_TEXTFIELD_NAMES[lCountyIndex], mpStateInterface, 0);
     }
 
     // The menu: 3 rows, no parent, no apt id (`li r6,3; li r7,0; li r8,-1; clrldi r8,r8,32`, i.e. 0xFFFFFFFF zero-extended).
@@ -347,7 +347,7 @@ void CrashNavDriverDetails::OnLeave()
 // LEAVING is followed by the permanent per-frame pass.
 void CrashNavDriverDetails::Update()
 {
-    bool lbRunPermanent = true;
+    bool lbIsUpdateActive = true;
 
     switch (meInternalState)
     {
@@ -376,7 +376,7 @@ void CrashNavDriverDetails::Update()
         break;
 
     case E_INTERNALSTATE_LEAVING:
-        lbRunPermanent = false;
+        lbIsUpdateActive = false;
         break;
 
     default:
@@ -386,7 +386,7 @@ void CrashNavDriverDetails::Update()
         break;
     }
 
-    if (lbRunPermanent == true)
+    if (lbIsUpdateActive == true)
         UpdatePermanent();
 
     // The console clears its in-queue at the end of every Update, whatever the rung did.
@@ -716,10 +716,10 @@ bool CrashNavDriverDetails::UpdatePermanent()
 
 
     const CgsModule::Event* lpEvent;
-    s32 liSize;
-    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+    s32 liEventSize;
+    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
          lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
         switch (liEventId)
         {
@@ -744,13 +744,13 @@ bool CrashNavDriverDetails::UpdatePermanent()
         case KI_EVENT_STATS_RESPONSE:
         {
             mbStatsDataReceived = true;
-            const GuiEventStatsResponse* lpStatsEvent =
+            const GuiEventStatsResponse* lpCurrentStats =
                 reinterpret_cast<const GuiEventStatsResponse*>(lpEvent);
-            HandleStatData(lpStatsEvent);
+            HandleStatData(lpCurrentStats);
             // [DIAG] BRN_SCREEN_DIAG only -- not in the X360 binary.
             // The percentage-complete word the licence card shows: +0xC4 of the same record
             // (the console reads `i[49]`).
-            mLicenseComponent.SetPercentageComplete(lpStatsEvent->miPercentageComplete);
+            mLicenseComponent.SetPercentageComplete(lpCurrentStats->miPercentageComplete);
             break;
         }
 
@@ -772,27 +772,27 @@ void CrashNavDriverDetails::ShowMenu()
 {
     mMenuComponent.SetupMenu(KI_NUM_MENU_ROWS, /*lbWrap*/ true);
     // An equality exit test: ARTIST closes the loop with `cmpw ; bne` (@0x824BD0F0).
-    for (s32 liRow = 0; liRow != KI_NUM_MENU_ROWS; ++liRow)
-        mMenuComponent.SetText(liRow, KAPC_MENU_TEXT[liRow]);
+    for (s32 liIndex = 0; liIndex != KI_NUM_MENU_ROWS; ++liIndex)
+        mMenuComponent.SetText(liIndex, KAPC_MENU_TEXT[liIndex]);
 }
 
 // ---------------------------------------------------------- HandleTriggers @0x824B8548
 // Route the apt trigger to the licence card: type 1 is a load trigger, type 4 a
 // transition trigger. Everything else is ignored.
-void CrashNavDriverDetails::HandleTriggers(const CgsModule::Event* lpAptTrigger)
+void CrashNavDriverDetails::HandleTriggers(const CgsModule::Event* lpEvent)
 {
-    CGS_ASSERT_STREAM_AT(lpAptTrigger != 0,
+    CGS_ASSERT_STREAM_AT(lpEvent != 0,
         "Invalid event in CrashNavDriverDetails::::HandleTriggers", "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavDriverDetails.cpp", 1023); // cpp:1023
 
-    const CgsGui::GuiEventAptTriggerPayload* lpPayload =
-        reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpAptTrigger);
+    const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger =
+        reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
 
     // The X360 tests the payload's leading word against 1 and 4, which the DWARF's own
     // AptEventType names E_APT_EVENT_ONLOAD and E_APT_EVENT_TRANSITION_COMPLETE.
-    if (lpPayload->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
-        mLicenseComponent.HandleAptLoadTriggers(lpPayload);
-    else if (lpPayload->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE)
-        mLicenseComponent.HandleAptTransitionTriggers(lpPayload);
+    if (lpAptTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
+        mLicenseComponent.HandleAptLoadTriggers(lpAptTrigger);
+    else if (lpAptTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE)
+        mLicenseComponent.HandleAptTransitionTriggers(lpAptTrigger);
 }
 
 // ---------------------------------------- HandleControllerInputPressed @0x824CF3B8
@@ -839,19 +839,19 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
         else
         {
             // ⭐ THE RESUME, in the console's own order.
-            CgsGui::GuiEventNetworkSuspension lResume;
-            lResume.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-            mpStateInterface->OutputGuiEvent(lResume);
+            CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+            lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+            mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
             GuiEventScreenClosed lClosed;
             mpStateInterface->OutputGuiEvent(lClosed);
 
-            GuiEventActivateCrashNav lActivate;
-            lActivate.muActivate = 1u;
-            lActivate.muParam = 0;
+            GuiEventActivateCrashNav lActivateCrashNav;
+            lActivateCrashNav.muActivate = 1u;
+            lActivateCrashNav.muParam = 0;
             // This object already carries ARTIST's {8,191,12}+payload record.
             // Keep those bytes and put the record on GuiEventOut for the PC drain.
-            mpStateInterface->OutputGuiEvent(lActivate);
+            mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
             SendStateEvent("GO_BACK");             // CN_D_DETAIL(111) -> INGAME(4)
         }
@@ -951,8 +951,8 @@ void CrashNavDriverDetails::HandleStatData(const GuiEventStatsResponse* lpStatsE
     typedef CgsLanguage::LanguageManager LM;
     const LM* lpLanguageManager = mpStateInterface->GetLanguageManager();
 
-    char lacBuffer[64]; // ARTIST 0x824B8620 and 0x824B86EC
-    lacBuffer[sizeof(lacBuffer) - 1] = 0;
+    char lacStatBuffer[64]; // ARTIST 0x824B8620 and 0x824B86EC
+    lacStatBuffer[sizeof(lacStatBuffer) - 1] = 0;
 
     // --- the plain single-value fields -------------------------------------------
     maStatTextfields[0].SetLocalisedText(static_cast<f32>(lpStatsEvent->miTimePlayed),         // lwz 0x20
@@ -963,35 +963,35 @@ void CrashNavDriverDetails::HandleStatData(const GuiEventStatsResponse* lpStatsE
                                          LM::E_FORMAT_AUTO_DISTANCE_LONG);
 
     // --- the "x of y" fields ------------------------------------------------------
-    CgsUnicode::CgsUtf8* const lpFormattedText = reinterpret_cast<CgsUnicode::CgsUtf8*>(lacBuffer);
+    CgsUnicode::CgsUtf8* const lpFormattedText = reinterpret_cast<CgsUnicode::CgsUtf8*>(lacStatBuffer);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miCarsCollected,            // 0x24
                                           lpStatsEvent->miCarsTotal, 64);                      // 0x28
-    maStatTextfields[3].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[3].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
 
     maStatTextfields[4].SetLocalisedText(lpStatsEvent->miCarsToShutdown,                       // 0xC0
                                          LM::E_FORMAT_INTEGER);
 
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->mRoadsRuledComplete,        // 0xB4
                                           lpStatsEvent->mNumberOfRoads, 64);                   // 0xB8
-    maStatTextfields[5].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[5].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->mRoadsRuledTime,            // 0xAC
                                           lpStatsEvent->mNumberOfRoads, 64);                   // 0xB8
-    maStatTextfields[6].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[6].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->mRoadsRuledCrash,           // 0xB0
                                           lpStatsEvent->mNumberOfRoads, 64);                   // 0xB8
-    maStatTextfields[7].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[7].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miEventsFound,              // 0x104
                                           lpStatsEvent->miTotalEvents, 64);                    // 0x108
-    maStatTextfields[8].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[8].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miSmashes,                  // 0x70
                                           lpStatsEvent->miSmashTot, 64);                       // 0x74
-    maStatTextfields[10].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[10].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miStunts,                   // 0x78
                                           lpStatsEvent->miStuntTot, 64);                       // 0x7C
-    maStatTextfields[11].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[11].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miJumps,                    // 0x68
                                           lpStatsEvent->miJumpTot, 64);                        // 0x6C
-    maStatTextfields[12].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[12].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
 
     // --- the per-event-type "won" counts ------------------------------------------
     maStatTextfields[13].SetLocalisedText(lpStatsEvent->miRacesWon,      LM::E_FORMAT_INTEGER);  // 0xCC
@@ -1002,18 +1002,18 @@ void CrashNavDriverDetails::HandleStatData(const GuiEventStatsResponse* lpStatsE
     maStatTextfields[18].SetLocalisedText(lpStatsEvent->miBestShowtime,  LM::E_FORMAT_MONEY);    // 0xE0
 
     // --- the "best" records, each a localisation key with one integer parameter ----
-    CgsCore::SnPrintf(lacBuffer, 64, "%d", lpStatsEvent->miHighestStuntScore);                 // 0x100
+    CgsCore::SnPrintf(lacStatBuffer, 64, "%d", lpStatsEvent->miHighestStuntScore);                 // 0x100
     maStatTextfields[19].SetLocalisedText("CV_PANEL_EVENTS_SCORE", LM::E_FORMAT_ID_LOOKUP,
-                                          1, lacBuffer, LM::E_FORMAT_INTEGER);
+                                          1, lacStatBuffer, LM::E_FORMAT_INTEGER);
 
     maStatTextfields[20].SetLocalisedText(lpStatsEvent->miTotalTakedowns,                      // 0x88
                                           LM::E_FORMAT_INTEGER);
     maStatTextfields[21].SetLocalisedText(static_cast<f32>(lpStatsEvent->miBestDrift),         // 0xEC
                                           LM::E_FORMAT_AUTO_DISTANCE_LONG);
 
-    CgsCore::SnPrintf(lacBuffer, 64, "%d", lpStatsEvent->miBestBoostChain);                    // 0xE8
+    CgsCore::SnPrintf(lacStatBuffer, 64, "%d", lpStatsEvent->miBestBoostChain);                    // 0xE8
     maStatTextfields[22].SetLocalisedText("STAT_BURNOUTS", LM::E_FORMAT_ID_LOOKUP,
-                                          1, lacBuffer, LM::E_FORMAT_INTEGER);
+                                          1, lacStatBuffer, LM::E_FORMAT_INTEGER);
 
     maStatTextfields[23].SetLocalisedText(static_cast<f32>(lpStatsEvent->miBestOncoming),      // 0xF0
                                           LM::E_FORMAT_AUTO_DISTANCE_LONG);
@@ -1021,13 +1021,13 @@ void CrashNavDriverDetails::HandleStatData(const GuiEventStatsResponse* lpStatsE
                                           LM::E_FORMAT_SECONDS_HUNDREDTHS_LONG);
 
     // `fctiwz` truncates toward zero, as the C++ conversion does.
-    CgsCore::SnPrintf(lacBuffer, 64, "%d", static_cast<s32>(lpStatsEvent->mfBestSpin));        // lfs 0xF8
+    CgsCore::SnPrintf(lacStatBuffer, 64, "%d", static_cast<s32>(lpStatsEvent->mfBestSpin));        // lfs 0xF8
     maStatTextfields[25].SetLocalisedText("STAT_DEGREES", LM::E_FORMAT_ID_LOOKUP,
-                                          1, lacBuffer, LM::E_FORMAT_INTEGER);
+                                          1, lacStatBuffer, LM::E_FORMAT_INTEGER);
 
-    CgsCore::SnPrintf(lacBuffer, 64, "%d", lpStatsEvent->miBestNumBarrelRolls);                // 0xFC
+    CgsCore::SnPrintf(lacStatBuffer, 64, "%d", lpStatsEvent->miBestNumBarrelRolls);                // 0xFC
     maStatTextfields[26].SetLocalisedText("x %1", LM::E_FORMAT_TEXT,
-                                          1, lacBuffer, LM::E_FORMAT_INTEGER);
+                                          1, lacStatBuffer, LM::E_FORMAT_INTEGER);
 
     maStatTextfields[27].SetLocalisedText(lpStatsEvent->miPowerParkingBest,                    // 0x2C
                                           LM::E_FORMAT_PERCENTAGE);
@@ -1037,40 +1037,40 @@ void CrashNavDriverDetails::HandleStatData(const GuiEventStatsResponse* lpStatsE
 
     // --- the three district columns, one district per pass ------------------------
     // The X360 walks one word cursor from event+0x134 (0x824B8A1C) and reads the three "found"
-    // counts at +0/+0x14/+0x28 and their totals at +0x3C/+0x50/+0x64 -- element liDistrict of
+    // counts at +0/+0x14/+0x28 and their totals at +0x3C/+0x50/+0x64 -- element lCountyIndex of
     // each of the six named district arrays.
-    for (s32 liDistrict = 0; liDistrict < KI_NUM_DISTRICTS; ++liDistrict)
+    for (s32 lCountyIndex = 0; lCountyIndex < KI_NUM_DISTRICTS; ++lCountyIndex)
     {
-        lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->mBillboardStunts[liDistrict],
-                                              lpStatsEvent->mMaxBillboardStunts[liDistrict], 64);
-        maDistrictBillboardsTextfields[liDistrict].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+        lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->mBillboardStunts[lCountyIndex],
+                                              lpStatsEvent->mMaxBillboardStunts[lCountyIndex], 64);
+        maDistrictBillboardsTextfields[lCountyIndex].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
 
-        lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->mJumpStunts[liDistrict],
-                                              lpStatsEvent->mMaxJumpStunts[liDistrict], 64);
-        maDistrictJumpsTextfields[liDistrict].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+        lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->mJumpStunts[lCountyIndex],
+                                              lpStatsEvent->mMaxJumpStunts[lCountyIndex], 64);
+        maDistrictJumpsTextfields[lCountyIndex].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
 
-        lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->mSmashStunts[liDistrict],
-                                              lpStatsEvent->mMaxSmashStunts[liDistrict], 64);
-        maDistrictSmashesTextfields[liDistrict].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+        lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->mSmashStunts[lCountyIndex],
+                                              lpStatsEvent->mMaxSmashStunts[lCountyIndex], 64);
+        maDistrictSmashesTextfields[lCountyIndex].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     }
 
     // --- the four "found" tallies the console formats after the district loop ------
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miTotalDriveThrusFound,     // 0x130
                                           lpStatsEvent->miTotalDriveThrus, 64);                // 0x12C
-    maStatTextfields[9].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[9].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miGasStationsFound,         // 0x110
                                           lpStatsEvent->miGasStationsTotal, 64);               // 0x120
-    maStatTextfields[30].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[30].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miPaintShopsFound,          // 0x114
                                           lpStatsEvent->miPaintShopsTotal, 64);                // 0x124
-    maStatTextfields[31].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[31].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miBodyShopsFound,           // 0x10C
                                           lpStatsEvent->miBodyShopsTotal, 64);                 // 0x11C
-    maStatTextfields[29].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[29].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
     // "carParksFound_cpt" is fed the JUNK-YARD pair -- the console's own choice.
     lpLanguageManager->FormatXoverYString(lpFormattedText, lpStatsEvent->miJunkYardsFound,           // 0x118
                                           lpStatsEvent->miJunkYardsTotal, 64);                 // 0x128
-    maStatTextfields[32].SetLocalisedText(lacBuffer, LM::E_FORMAT_TEXT);
+    maStatTextfields[32].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_TEXT);
 }
 
 }

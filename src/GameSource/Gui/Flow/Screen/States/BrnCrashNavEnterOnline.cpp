@@ -429,9 +429,9 @@ namespace BrnGui
         mTOSText.ResetScroll();
 
         mMessageButtons.SetupMenu(2, true);
-        for (s32 li = 0; li < 2; ++li)
+        for (s32 liButtonIndex = 0; liButtonIndex < 2; ++liButtonIndex)
         {
-            mMessageButtons.SetText(li, KAPC_SUBMIT_CANCEL_BUTTON_STRING_ID[li]);   // SUBMIT / CANCEL
+            mMessageButtons.SetText(liButtonIndex, KAPC_SUBMIT_CANCEL_BUTTON_STRING_ID[liButtonIndex]);   // SUBMIT / CANCEL
         }
 
         // The six view-state pushes, in the X360's call order (@0x824BC870 onwards).
@@ -524,9 +524,9 @@ namespace BrnGui
         mTOSText.ResetScroll();
 
         mMessageButtons.SetupMenu(2, true);
-        for (s32 li = 0; li < 2; ++li)
+        for (s32 liButtonIndex = 0; liButtonIndex < 2; ++liButtonIndex)
         {
-            mMessageButtons.SetText(li, KAPC_TOS_BUTTON_STRING_ID[li]);   // ACCEPT / DECLINE
+            mMessageButtons.SetText(liButtonIndex, KAPC_TOS_BUTTON_STRING_ID[liButtonIndex]);   // ACCEPT / DECLINE
         }
 
         // The six view-state pushes, in the X360's call order (@0x824BC63C onwards).
@@ -606,9 +606,9 @@ namespace BrnGui
     // that catches a question added to the enum without a page to show for it.
     void CrashNavEnterOnlineBase::InitialiseFunctionArrays()
     {
-        for (s32 li = 0; li < CgsGui::E_LOGIN_QUESTION_COUNT; ++li)
+        for (s32 liIndex = 0; liIndex < CgsGui::E_LOGIN_QUESTION_COUNT; ++liIndex)
         {
-            maShowControlsFunc[li] = 0;
+            maShowControlsFunc[liIndex] = 0;
         }
 
         maShowControlsFunc[CgsGui::E_LOGIN_QUESTION_TOS]              = &CrashNavEnterOnlineBase::ShowTOS;
@@ -621,10 +621,10 @@ namespace BrnGui
         // needed here, which is why taking it is enough.
         maShowControlsFunc[CgsGui::E_LOGIN_QUESTION_CHAT_RESTRICTION] = &CrashNavEnterOnlineBase::ShowChatRestrictedPopup;
 
-        for (s32 li = 0; li < CgsGui::E_LOGIN_QUESTION_COUNT; ++li)
+        for (s32 liIndex = 0; liIndex < CgsGui::E_LOGIN_QUESTION_COUNT; ++liIndex)
         {
             // cpp:220. Non-fatal in the X360 build -- the loop keeps walking the table.
-            CGS_ASSERT_AT(maShowControlsFunc[li] != 0,
+            CGS_ASSERT_AT(maShowControlsFunc[liIndex] != 0,
                 "No show control function supplied for this login question",
                     CGS_ARTIST_FILE, 220 /* ARTIST 0x824C17F0 */);
 
@@ -694,10 +694,10 @@ namespace BrnGui
     // shows (0x28/0x2C/0x34/0x38) are the named methods below.
     void CrashNavEnterOnlineBase::HandleLoginInputShareInfo(const CgsModule::Event* lpEvent)
     {
-        const ControllerInputPayload* lpPayload =
+        const ControllerInputPayload* lpControllerEvent =
             reinterpret_cast<const ControllerInputPayload*>(lpEvent);
 
-        switch (lpPayload->miButtonId)
+        switch (lpControllerEvent->miButtonId)
         {
             case E_GAMEINPUTACTIONS_GUI_SELECT:
             {
@@ -1010,13 +1010,13 @@ namespace BrnGui
         if (meSubState == E_SUBSTATE_LOGIN_QUESTION &&
             meCurrentLoginQuestion == CgsGui::E_LOGIN_QUESTION_TOS)
         {
-            const CgsGui::GuiEventControllerAxis* lpAxis =
+            const CgsGui::GuiEventControllerAxis* lpAxisData =
                 reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);
 
             // Any other axis leaves the latch ALONE -- the X360 branches past the store
             // entirely (@0x824B653C -> loc_824B6570), it does not zero it.
-            if (lpAxis->miAxis != KI_AXIS_RIGHT_STICK_A &&
-                lpAxis->miAxis != KI_AXIS_RIGHT_STICK_B)
+            if (lpAxisData->miAxis != KI_AXIS_RIGHT_STICK_A &&
+                lpAxisData->miAxis != KI_AXIS_RIGHT_STICK_B)
             {
                 return;
             }
@@ -1025,7 +1025,7 @@ namespace BrnGui
             // ORDERED branches, so an unordered (NaN) sample falls through to the zero
             // store -- which is exactly what plain C++ < and > do with a NaN operand, so
             // the direct transliteration keeps the console's NaN behaviour.
-            const f32 lfYAxis = lpAxis->mfYAxis;
+            const f32 lfYAxis = lpAxisData->mfYAxis;
             if (lfYAxis < -KF_AXIS_DEAD_ZONE || lfYAxis > KF_AXIS_DEAD_ZONE)
             {
                 mfLastAxisValue = lfYAxis;
@@ -1715,25 +1715,25 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpShowLoginQuestionEvent != 0,
     "Invalid event sent to CrashNavEnterOnlineBase::HandleShowLoginQuestion", CGS_ARTIST_FILE, 833);
 
-        const GuiEventShowLoginQuestionPayload* lpPayload =
+        const GuiEventShowLoginQuestionPayload* lpShowQuestionEvent =
             reinterpret_cast<const GuiEventShowLoginQuestionPayload*>(lpShowLoginQuestionEvent);
 
         // The connecting spinner has served its purpose -- tell the overlays director to
         // finish waiting on it.
         {
-            DisconnectWaitFinishWire lWaitConnecting;
-            lWaitConnecting.mRequest.Construct(KAC_CONNECTING_STRING_ID);
+            DisconnectWaitFinishWire lConnectionOverlayFinished;
+            lConnectionOverlayFinished.mRequest.Construct(KAC_CONNECTING_STRING_ID);
 
-            mpStateInterface->OutputGuiEvent(lWaitConnecting.mRequest);
+            mpStateInterface->OutputGuiEvent(lConnectionOverlayFinished.mRequest);
         }
 
-        meCurrentLoginQuestion = lpPayload->meLoginQuestion;
+        meCurrentLoginQuestion = lpShowQuestionEvent->meLoginQuestion;
         meSubState             = E_SUBSTATE_LOGIN_QUESTION;
 
         // The X360 re-loads the question out of the payload for the dispatch
         // (lwz r11, 0(r26) at 0x824CAD60) rather than re-reading the member it has just
         // written -- same value, kept as written.
-        (this->*maShowControlsFunc[lpPayload->meLoginQuestion])();
+        (this->*maShowControlsFunc[lpShowQuestionEvent->meLoginQuestion])();
 
         if (meSignInType == E_SIGN_IN_TYPE_NO_TITLE)
         {
@@ -1767,9 +1767,9 @@ namespace BrnGui
         mMessageText.SetText(KAPC_LOGIN_QUESTION_STRING_ID[CgsGui::E_LOGIN_QUESTION_NO_AGREEMENT]);
 
         mMessageButtons.SetupMenu(2, true);
-        for (s32 li = 0; li < 2; ++li)
+        for (s32 liButtonIndex = 0; liButtonIndex < 2; ++liButtonIndex)
         {
-            mMessageButtons.SetText(li, KAPC_RETRY_CANCEL_BUTTON_STRING_ID[li]);
+            mMessageButtons.SetText(liButtonIndex, KAPC_RETRY_CANCEL_BUTTON_STRING_ID[liButtonIndex]);
         }
 
         // The six view-state pushes, in the X360's call order (@0x824BCA94 onwards).
@@ -1794,9 +1794,9 @@ namespace BrnGui
         mTOSText.ResetScroll();
 
         mMessageButtons.SetupMenu(2, true);
-        for (s32 li = 0; li < 2; ++li)
+        for (s32 liButtonIndex = 0; liButtonIndex < 2; ++liButtonIndex)
         {
-            mMessageButtons.SetText(li, KAPC_YES_NO_BUTTON_STRING_ID[li]);
+            mMessageButtons.SetText(liButtonIndex, KAPC_YES_NO_BUTTON_STRING_ID[liButtonIndex]);
         }
 
         // The six view-state pushes, in the X360's call order (@0x824BC998 onwards).
@@ -1843,9 +1843,9 @@ namespace BrnGui
         mMessageText.SetText(KAPC_LOGIN_QUESTION_STRING_ID[CgsGui::E_LOGIN_QUESTION_SHOW_SIGN_IN]);
 
         mMessageButtons.SetupMenu(2, true);
-        for (s32 li = 0; li < 2; ++li)
+        for (s32 liButtonIndex = 0; liButtonIndex < 2; ++liButtonIndex)
         {
-            mMessageButtons.SetText(li, KAPC_YES_NO_BUTTON_STRING_ID[li]);
+            mMessageButtons.SetText(liButtonIndex, KAPC_YES_NO_BUTTON_STRING_ID[liButtonIndex]);
         }
 
         // The six view-state pushes, in the X360's call order (@0x824BC744 onwards).

@@ -200,8 +200,8 @@ void OfflineRivalShutdown::OnLeave()
 
     meOfflineRivalShutdownState = E_OFFLINERIVALSHUTDOWNSTATE_NONE;
 
-    GuiEventRivalShutdownDisplayFinished lDisplayFinished;
-    mpStateInterface->OutputGuiEvent(lDisplayFinished);
+    GuiEventRivalShutdownDisplayFinished lGuiHudMessageAllFinshedShowingRivalShutdown;
+    mpStateInterface->OutputGuiEvent(lGuiHudMessageAllFinshedShowingRivalShutdown);
 
     if (mpGuiCache != 0)
     {
@@ -300,17 +300,17 @@ void OfflineRivalShutdown::HandleIncomingEvents()
 {
 
     const CgsModule::Event* lpEvent;
-    s32 liSize;
+    s32 liEventSize;
 
-    for (s32 liEventType = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
          lpEvent != 0;
-         liEventType = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
-        switch (liEventType)
+        switch (liEventId)
         {
         case KI_EVENT_CONTROLLER_INPUT_PRESSED:
             // Through the vtable (`lwz r11, 0x24(vtbl) ; bctrl`), with the event id as r5.
-            HandleControllerInput(lpEvent, liEventType);
+            HandleControllerInput(lpEvent, liEventId);
             break;
 
         case KI_EVENT_GUI_CACHE:
@@ -338,7 +338,7 @@ void OfflineRivalShutdown::HandleIncomingEvents()
             break;
 
         default:
-            CGS_FAIL_STREAM_AT("Unhandled event " << liEventType << " in OfflineRivalShutdown::Update()\n",
+            CGS_FAIL_STREAM_AT("Unhandled event " << liEventId << " in OfflineRivalShutdown::Update()\n",
                 CGS_ARTIST_FILE, 356);
             break;
         }
@@ -408,22 +408,22 @@ void OfflineRivalShutdown::SetupComponents()
         (liVehicleIndex >= 0) ? lpVehicleList->GetVehicleData(liVehicleIndex) : 0;   // ARTIST 0x824D3300 `blt` to the null arm
     CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 439);   // cpp:439
 
-    GuiEventAudioGenericSequence lAudio;
-    lAudio.mStreamName = lpVehicleListEntry->mRivalUnlockName;
-    mpStateInterface->OutputGuiEvent(lAudio);
+    GuiEventAudioGenericSequence lGenericSequenceEvent;
+    lGenericSequenceEvent.mStreamName = lpVehicleListEntry->mRivalUnlockName;
+    mpStateInterface->OutputGuiEvent(lGenericSequenceEvent);
 
     if (!mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(
             BrnProgression::E_TRAINING_TYPE_RIVAL_SHUTDOWN))
     {
-        GuiEventRequestTraining lTraining;
-        lTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_RIVAL_SHUTDOWN;
-        mpStateInterface->OutputGuiEvent(lTraining);
+        GuiEventRequestTraining lRequestTraining;
+        lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_RIVAL_SHUTDOWN;
+        mpStateInterface->OutputGuiEvent(lRequestTraining);
     }
     else
     {
-        GuiEventPostEventFreeCarSequenceStart lSequence;
-        lSequence.mVoiceOver = lpVehicleListEntry->GetWonCarVoiceOverKey().GetHashKey();
-        mpStateInterface->OutputGuiEvent(lSequence);
+        GuiEventPostEventFreeCarSequenceStart lNewCarSequenceStartEvent;
+        lNewCarSequenceStartEvent.mVoiceOver = lpVehicleListEntry->GetWonCarVoiceOverKey().GetHashKey();
+        mpStateInterface->OutputGuiEvent(lNewCarSequenceStartEvent);
     }
 }
 

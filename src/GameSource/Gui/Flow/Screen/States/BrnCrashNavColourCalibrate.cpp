@@ -289,12 +289,12 @@ namespace BrnGui
     // at the tail (so an event consumed by no rung is still dropped).
     void CrashNavColourCalibrate::Update()
     {
-        bool lbRunPermanent = true;   // `li r27, 1` before the switch
+        bool lbUpdateActive = true;   // `li r27, 1` before the switch
 
         switch (meCurrentState)
         {
         case E_INTERNALSCREENSTATE_SETUP:
-            lbRunPermanent = false;
+            lbUpdateActive = false;
             meCurrentState = E_INTERNALSCREENSTATE_SETUP;
             if (!UpdateInitSetup())
             {
@@ -303,7 +303,7 @@ namespace BrnGui
             // fall through
 
         case E_INTERNALSCREENSTATE_LOADING:
-            lbRunPermanent = false;
+            lbUpdateActive = false;
             meCurrentState = E_INTERNALSCREENSTATE_LOADING;
             if (!UpdateLoading())
             {
@@ -312,7 +312,7 @@ namespace BrnGui
             // fall through
 
         case E_INTERNALSCREENSTATE_INITIALISING:
-            lbRunPermanent = false;
+            lbUpdateActive = false;
             meCurrentState = E_INTERNALSCREENSTATE_INITIALISING;
             if (!UpdateWFInit())
             {
@@ -323,12 +323,12 @@ namespace BrnGui
         case E_INTERNALSCREENSTATE_RUNNING:
             // The DWARF's UpdateRunning (cpp:449) is inlined to exactly this: stay in
             // RUNNING and let UpdatePermanent run.
-            lbRunPermanent = true;
+            lbUpdateActive = true;
             meCurrentState = E_INTERNALSCREENSTATE_RUNNING;
             break;
 
         case E_INTERNALSCREENSTATE_LEAVING:
-            lbRunPermanent = false;
+            lbUpdateActive = false;
             meCurrentState = E_INTERNALSCREENSTATE_LEAVING;
             break;
 
@@ -340,7 +340,7 @@ namespace BrnGui
             break;
         }
 
-        if (lbRunPermanent == true)
+        if (lbUpdateActive == true)
         {
             UpdatePermanent();
         }
@@ -467,19 +467,19 @@ namespace BrnGui
 
         // X360: a 100-entry, 8-byte-stride stack array filled with 0..99 (`std r10, 0(r9)`
         // -- a 64-bit store, so these really are u64 ids, not packed words).
-        u64 laOptionIds[KI_NUM_BRIGHTNESS_OPTIONS];
-        for (s32 liOption = 0; liOption < KI_NUM_BRIGHTNESS_OPTIONS; ++liOption)
+        u64 lBrightnessOptionIds[KI_NUM_BRIGHTNESS_OPTIONS];
+        for (s32 liIndex = 0; liIndex < KI_NUM_BRIGHTNESS_OPTIONS; ++liIndex)
         {
-            laOptionIds[liOption] = static_cast<u64>(liOption);
+            lBrightnessOptionIds[liIndex] = static_cast<u64>(liIndex);
         }
 
         mBrightnessToggle.Clear();          // slot 6
         mBrightnessToggle.SetActive(true);  // slot 0
 
-        // X360 (this+0x38, 100, 0, "$BRIGHTNESS", off_82F27028, laOptionIds): the row is
+        // X360 (this+0x38, 100, 0, "$BRIGHTNESS", off_82F27028, lBrightnessOptionIds): the row is
         // NOT wrapped -- moving past either end is what the [1,100] clamps below catch.
         mBrightnessToggle.SetupMenuToggle(KI_NUM_BRIGHTNESS_OPTIONS, false, "$BRIGHTNESS",
-                                          KAPC_BRIGHTNESS_OPTION_VALUES, laOptionIds);
+                                          KAPC_BRIGHTNESS_OPTION_VALUES, lBrightnessOptionIds);
 
         mBrightnessToggle.SetHighlightable(true);   // slot 1
         mBrightnessToggle.SetHighlighted(true);     // slot 3
@@ -531,10 +531,10 @@ namespace BrnGui
         // X360 cpp:516 -- the streamed form.
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in CrashNavColourCalibrate::HandleControllerInput", CGS_ARTIST_FILE, 516);
 
-        const CgsGui::GuiEventControllerInputPressed* lpInput =
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
             reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
-        switch (lpInput->miButtonId)
+        switch (lpControllerEvent->miButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_RIGHT:
         {
@@ -650,8 +650,8 @@ namespace BrnGui
 
         // X360 `ld` of the ADJACENT member pair 0xED8/0xEDC into one 8-byte payload; on
         // the host the two words are copied by name (same bytes, no guest-offset read).
-        GuiBrightnessContrastWire20 lCalibration(mBrightnessSetting, mContrastSetting);
-        mpStateInterface->OutputGuiEvent(lCalibration);
+        GuiBrightnessContrastWire20 lBrightnessContrastUpdate(mBrightnessSetting, mContrastSetting);
+        mpStateInterface->OutputGuiEvent(lBrightnessContrastUpdate);
     }
 
     // ---- SaveSettings @ 0x824CEBF0 -------------------------------------------------

@@ -210,8 +210,8 @@ namespace BrnGui
         meCurrentState   = E_RESULTS_STATE_UNLOADED;
         meActiveSubState = E_ACTIVE_SUBSTATE_EVENT_NONE;
 
-        for (s32 liSubState = 0; liSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liSubState)
-            mabSubStateFlags[liSubState] = false;
+        for (s32 liIndex = 0; liIndex < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liIndex)
+            mabSubStateFlags[liIndex] = false;
 
         // DONE is always reachable; RESULTS is raised by Update once the components report in.
         mabSubStateFlags[E_ACTIVE_SUBSTATE_EVENT_DONE] = true;
@@ -229,23 +229,23 @@ namespace BrnGui
         // ⭐ The third one is why this screen was invisible in a different sense than the
         // wave brief assumed: the state hides the in-game HUD on entry, so if it then draws
         // nothing the frame is genuinely emptier than the control's, not merely unchanged.
-        GuiEventShowHideSatNav lHideSatNav;
-        lHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
-        mpStateInterface->OutputViewState(lHideSatNav);
-        mpStateInterface->OutputInternalState(lHideSatNav);
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
 
-        GuiEventShowHideBoostBar lHideBoostBar;
-        lHideBoostBar.mbShow = false;
-        mpStateInterface->OutputViewState(lHideBoostBar);
+        GuiEventShowHideBoostBar lHideBoostBarEvent;
+        lHideBoostBarEvent.mbShow = false;
+        mpStateInterface->OutputViewState(lHideBoostBarEvent);
 
         GuiEventShowHideHud lHideHudEvent;   // DWARF local cpp:149
         lHideHudEvent.mbShow = false;
         mpStateInterface->OutputGuiEvent(lHideHudEvent);
 
         // ---- the components -----------------------------------------------------------------
-        for (s32 liHelpItem = 0; liHelpItem < KI_HELPITEMS; ++liHelpItem)
+        for (s32 liIndex = 0; liIndex < KI_HELPITEMS; ++liIndex)
         {
-            mHelpItems[liHelpItem].Construct(KAC_HELPITEM_NAMES[liHelpItem], mpStateInterface, 0);
+            mHelpItems[liIndex].Construct(KAC_HELPITEM_NAMES[liIndex], mpStateInterface, 0);
         }
 
         // The icon FIRST: its composed name is the parent of all four text fields (the X360
@@ -384,10 +384,10 @@ namespace BrnGui
         CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache", CGS_ARTIST_FILE, 305 /* ARTIST 0x824B49BC */);                          // cpp:305
 
-        for (s32 liHelpItem = 0; liHelpItem < KI_HELPITEMS; ++liHelpItem)
+        for (s32 liIndex = 0; liIndex < KI_HELPITEMS; ++liIndex)
         {
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN,
-                                                   mHelpItems[liHelpItem].GetName());
+                                                   mHelpItems[liIndex].GetName());
         }
 
         mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mResultsIcon.GetName());
@@ -469,13 +469,13 @@ namespace BrnGui
         // read in this TU -- SetupTotalling, CalculateMultiplier -- uses 0xAAC == +0x24 ==
         // miBaseScore, which is exactly why this one is easy to get wrong: the summary shows
         // the MODE score, while the count-up ladder works off the base damage score.
-        char lacScoreText[KU_SCORE_TEXT_LEN];
-        CgsCore::SnPrintf(lacScoreText, KU_SCORE_TEXT_LEN, "%d", mResults.miModeScore);
-        lacScoreText[KU_SCORE_TEXT_LEN - 1] = 0;
+        char lacBuffer[KU_SCORE_TEXT_LEN];
+        CgsCore::SnPrintf(lacBuffer, KU_SCORE_TEXT_LEN, "%d", mResults.miModeScore);
+        lacBuffer[KU_SCORE_TEXT_LEN - 1] = 0;
 
         mTotalScoreText.SetLocalisedText(KAC_SHOWTIME_SCORE,
                                          CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                         1, lacScoreText,
+                                         1, lacBuffer,
                                          CgsLanguage::LanguageManager::E_FORMAT_MONEY);
     }
 

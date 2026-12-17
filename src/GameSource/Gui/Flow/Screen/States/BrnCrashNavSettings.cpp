@@ -275,9 +275,9 @@ namespace BrnGui
         }
 
         // An equality exit test: ARTIST closes the loop with `cmpw ; bne` (@0x824BCE7C).
-        for (s32 liRow = 0; liRow != KI_NUM_MENU_ITEMS; ++liRow)
+        for (s32 liIndex = 0; liIndex != KI_NUM_MENU_ITEMS; ++liIndex)
         {
-            mMenuComponent.SetText(liRow, KAPC_MENU_TEXT[liRow]);
+            mMenuComponent.SetText(liIndex, KAPC_MENU_TEXT[liIndex]);
         }
     }
 
@@ -286,8 +286,8 @@ namespace BrnGui
     // response (event 142) arrives.
     void CrashNavSettings::InputSponsorProductCode()
     {
-        CgsGui::GuiEvent<KI_EVENT_KEYBOARD_REQUEST> lRequest;   // { 1, 141, 12 } ch40 16
-        mpStateInterface->OutputGuiEvent(lRequest);
+        CgsGui::GuiEvent<KI_EVENT_KEYBOARD_REQUEST> lKeyboardRequest;   // { 1, 141, 12 } ch40 16
+        mpStateInterface->OutputGuiEvent(lKeyboardRequest);
 
         mpGuiKeyboard                     = 0;      // `stw r11, 0x1284`
         mKeyboardListener.mbKeyboardClosed = false; // `stb r11, 0x12A0`
@@ -550,8 +550,8 @@ namespace BrnGui
 
 
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
         {
             switch (liEventId)
@@ -570,11 +570,11 @@ namespace BrnGui
 
             case KI_EVENT_KEYBOARD_RESPONSE:
             {
-                const GuiEventKeyboardResponse* lpResponse =
+                const GuiEventKeyboardResponse* lpKeyboardResponse =
                     reinterpret_cast<const GuiEventKeyboardResponse*>(lpEvent);
-                CGS_ASSERT_AT(lpResponse->lpKeyboard != 0, "lpKeyboardResponse->lpKeyboard", CGS_ARTIST_FILE, 237);   // cpp:237
+                CGS_ASSERT_AT(lpKeyboardResponse->lpKeyboard != 0, "lpKeyboardResponse->lpKeyboard", CGS_ARTIST_FILE, 237);   // cpp:237
 
-                mpGuiKeyboard = lpResponse->lpKeyboard;   // `stw r11, 0x1284` -- a real store
+                mpGuiKeyboard = lpKeyboardResponse->lpKeyboard;   // `stw r11, 0x1284` -- a real store
 
                 // DWARF lpcDialogHeading (cpp:238): looked up first, then converted into the dialog buffer.
                 const CgsUnicode::CgsUtf8* lpcDialogHeading =
@@ -604,7 +604,7 @@ namespace BrnGui
                 break;
             }
 
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
         mpInGuiEventQueue->Clear();
 

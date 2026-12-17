@@ -218,10 +218,10 @@ namespace BrnGui
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
-        for (u32 luField = 0; luField < KU_NUM_STAT_TEXTFIELDS; ++luField)
+        for (u32 liCurrentTextfield = 0; liCurrentTextfield < KU_NUM_STAT_TEXTFIELDS; ++liCurrentTextfield)
         {
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN,
-                                                   maStatTextfields[luField].GetName());
+                                                   maStatTextfields[liCurrentTextfield].GetName());
         }
     }
 
@@ -287,9 +287,9 @@ namespace BrnGui
         {
             if (mbDataReceived == true)
             {
-                for (u32 luField = 0; luField < KU_NUM_STAT_TEXTFIELDS; ++luField)
+                for (u32 liCurrentTextfield = 0; liCurrentTextfield < KU_NUM_STAT_TEXTFIELDS; ++liCurrentTextfield)
                 {
-                    maStatTextfields[luField].RefreshText();
+                    maStatTextfields[liCurrentTextfield].RefreshText();
                 }
             }
             lbReturnValue = true;
@@ -312,7 +312,7 @@ namespace BrnGui
     // into the fields. Copying the sibling's shape here would drop that event.
     void CrashNavStats::Update()
     {
-        bool lbRunPermanent = true;   // `li r27, 1` before the switch
+        bool lbUpdateActive = true;   // `li r27, 1` before the switch
 
         switch (meCurrentState)
         {
@@ -348,7 +348,7 @@ namespace BrnGui
 
         case E_INTERNALSCREENSTATE_LEAVING:
             meCurrentState = E_INTERNALSCREENSTATE_LEAVING;
-            lbRunPermanent = false;
+            lbUpdateActive = false;
             break;
 
         default:
@@ -359,7 +359,7 @@ namespace BrnGui
             break;
         }
 
-        if (lbRunPermanent)
+        if (lbUpdateActive)
         {
             UpdatePermanent();
         }
@@ -374,8 +374,8 @@ namespace BrnGui
 
 
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != NULL)
         {
             switch (liEventId)
@@ -397,7 +397,7 @@ namespace BrnGui
                     break;
             }
 
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 }

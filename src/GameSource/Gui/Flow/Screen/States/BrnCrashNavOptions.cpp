@@ -267,7 +267,7 @@ namespace BrnGui
     // frame. E_STATE_LEAVING is the only stage that suppresses UpdatePermanent.
     void CrashNavOptions::Update()
     {
-        bool lbRunPermanent = true;
+        bool lbUpdateActive = true;
 
         switch (meState)
         {
@@ -297,7 +297,7 @@ namespace BrnGui
             break;
 
         case E_STATE_LEAVING:
-            lbRunPermanent = false;
+            lbUpdateActive = false;
             meState = E_STATE_LEAVING;
             break;
 
@@ -309,7 +309,7 @@ namespace BrnGui
         }
 
 
-        if (lbRunPermanent)
+        if (lbUpdateActive)
         {
             UpdatePermanent();
         }
@@ -395,10 +395,10 @@ namespace BrnGui
 
 
         const CgsModule::Event* lpEvent;
-        s32                     liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32                     liEventSize;
+        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             switch (liEventId)
             {
@@ -626,12 +626,12 @@ namespace BrnGui
                 CGS_ARTIST_FILE, 1017 /* ARTIST 0x824D961C */);   // cpp:1017
 
 
-        const GuiOverlayCompletePayload* lpComplete =
+        const GuiOverlayCompletePayload* lpOverlayCompleteEvent =
             reinterpret_cast<const GuiOverlayCompletePayload*>(lpEvent);
 
-        if (lpComplete->mOverlayId ==
+        if (lpOverlayCompleteEvent->mOverlayId ==
                 CgsIDCompress(KAC_CANCEL_CONFIRM_OVERLAY) &&
-            lpComplete->meLeaveMethod == 1)
+            lpOverlayCompleteEvent->meLeaveMethod == 1)
         {
             RestoreSoundSettings();
             RestoreVoipSettings();
@@ -756,10 +756,10 @@ namespace BrnGui
         CGS_ASSERT_AT((mpStateInterface != 0) && (mpGuiCache != 0),
                    "( mpStateInterface ) && ( mpGuiCache )", CGS_ARTIST_FILE, 906 /* ARTIST 0x824CDEAC */);   // cpp:906
 
-        GuiEventCrashNavVoipVolume lEvent;
-        lEvent.miVoipVolume =
+        GuiEventCrashNavVoipVolume lVoipEvent;
+        lVoipEvent.miVoipVolume =
             static_cast<s32>(mpGuiCache->GetMenuOptionsData()->GetVoipVolume());
-        mpStateInterface->OutputGuiEvent(lEvent);
+        mpStateInterface->OutputGuiEvent(lVoipEvent);
     }
 
     // ---- TriggerSound @0x824CDFB0 --------------------------------------------------

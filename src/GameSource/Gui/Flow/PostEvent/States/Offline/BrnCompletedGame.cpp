@@ -904,24 +904,24 @@ void CompletedGame::HandleIncomingEvents()
         {
             CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 1013);                                  // cpp:1013
 
-            const CgsGui::GuiEventAptTriggerPayload* const lpAptTrigger =
+            const CgsGui::GuiEventAptTriggerPayload* const lpTrigger =
                 reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
 
             // The licence owns a family of sub-clips whose names all CONTAIN its own, so
             // the match is strstr, not strcmp (the same test the results screen uses).
-            if (lpAptTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
+            if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
             {
-                if (std::strstr(lpAptTrigger->mpacComponentName, mLicense.GetName()) != 0)
+                if (std::strstr(lpTrigger->mpacComponentName, mLicense.GetName()) != 0)
                 {
-                    mLicense.HandleAptLoadTriggers(lpAptTrigger);
+                    mLicense.HandleAptLoadTriggers(lpTrigger);
                 }
             }
-            else if (lpAptTrigger->meEventType
+            else if (lpTrigger->meEventType
                          == CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE)
             {
-                if (std::strstr(lpAptTrigger->mpacComponentName, mLicense.GetName()) != 0)
+                if (std::strstr(lpTrigger->mpacComponentName, mLicense.GetName()) != 0)
                 {
-                    mLicense.HandleAptTransitionTriggers(lpAptTrigger);
+                    mLicense.HandleAptTransitionTriggers(lpTrigger);
                 }
                 else if (meEliteSubstate == E_ELITE_CAR_PRESENTATION_LEAVING)
                 {

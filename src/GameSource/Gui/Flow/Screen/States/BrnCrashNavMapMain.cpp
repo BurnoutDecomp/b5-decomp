@@ -214,16 +214,16 @@ namespace BrnGui
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         // 0x824CCA1C..0x824CCA40 -- { 8, 191, 12, 0, 0 } ch 40, 20 bytes.
-        GuiEventActivateCrashNav lDeactivate;
-        lDeactivate.muActivate = 0u;
-        lDeactivate.muParam = 0;
-        mpStateInterface->OutputGuiEvent(lDeactivate);
+        GuiEventActivateCrashNav lActivateCrashNav;
+        lActivateCrashNav.muActivate = 0u;
+        lActivateCrashNav.muParam = 0;
+        mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
         // 0x824CCA44..0x824CCA70 -- { 4, 45, 12, 1 } ch 40, 16 bytes. Id 45 ==
         // CgsGui::GuiEventNetworkSuspension; payload 1 is E_SUSPENSION_TYPE_RESUME.
-        CgsGui::GuiEventNetworkSuspension lResume;
-        lResume.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_RESUME;
-        mpStateInterface->OutputGuiEvent(lResume);
+        CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+        lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_RESUME;
+        mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
         // 0x824CCA84 / 0x824CCA88 -- the two stores the pause-wave partial could not
         // make. +24928 is this class's own byte; +56 is the base's meMapState.
@@ -541,8 +541,8 @@ namespace BrnGui
             mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_MEDIUM,
                                       KF_MAP_ZOOM_UNUSED_CUSTOM, false);
 
-            GuiAudioTriggerEvent lAudio;
-            lAudio.Construct(KI_AUDIO_ACTION_MAP_ZOOM_OUT, "",
+            GuiAudioTriggerEvent lAudioTrigger;
+            lAudioTrigger.Construct(KI_AUDIO_ACTION_MAP_ZOOM_OUT, "",
                              KPC_SOUND_MAP_ZOOM, "");
 
             // The console memcpy's the 100-byte PAYLOAD out of the freshly-built event
@@ -550,7 +550,7 @@ namespace BrnGui
             // The committed PC GuiAudioTriggerEvent carries its 12-byte GuiEvent<201>
             // header in front of that payload, so the copy starts at macComponent.
             GuiAudioTriggerPayload457 lPayload;
-            std::memcpy(&lPayload, &lAudio.macComponent, sizeof(lPayload));
+            std::memcpy(&lPayload, &lAudioTrigger.macComponent, sizeof(lPayload));
 
             mpStateInterface->OutputGuiEvent(lPayload);
 

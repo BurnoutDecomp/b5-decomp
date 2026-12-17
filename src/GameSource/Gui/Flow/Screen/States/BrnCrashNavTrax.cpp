@@ -152,7 +152,7 @@ namespace BrnGui
     // spelled the other way round. Reproduced as the console spells it.
     void CrashNavTrax::Update()
     {
-        bool lbLeaving = false;   // X360 `v2 = 0`
+        bool lbLeavingScreen = false;   // X360 `v2 = 0`
 
         switch (meCurrentState)
         {
@@ -187,7 +187,7 @@ namespace BrnGui
             break;
 
         case E_INTERNALSCREENSTATE_LEAVING:
-            lbLeaving      = true;
+            lbLeavingScreen      = true;
             meCurrentState = E_INTERNALSCREENSTATE_LEAVING;
             break;
 
@@ -199,7 +199,7 @@ namespace BrnGui
             break;
         }
 
-        if (!lbLeaving)
+        if (!lbLeavingScreen)
         {
             UpdatePermanent();
         }
@@ -291,8 +291,8 @@ namespace BrnGui
 
 
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
         {
             switch (liEventId)
@@ -310,7 +310,7 @@ namespace BrnGui
                 break;
             }
 
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 
@@ -433,12 +433,12 @@ namespace BrnGui
                 CGS_ARTIST_FILE, 544 /* ARTIST 0x824DEF8C */);   // cpp:544
 
 
-        const GuiOverlayCompletePayload* lpComplete =
+        const GuiOverlayCompletePayload* lpOverlayCompleteEvent =
             reinterpret_cast<const GuiOverlayCompletePayload*>(lpEvent);
 
-        if (lpComplete->mOverlayId ==
+        if (lpOverlayCompleteEvent->mOverlayId ==
                 CgsIDCompress(KAC_CANCEL_CONFIRM_OVERLAY) &&
-            lpComplete->meLeaveMethod == 1)
+            lpOverlayCompleteEvent->meLeaveMethod == 1)
         {
             StateCancelFlow();
         }
@@ -500,12 +500,12 @@ namespace BrnGui
             mEATraxMenuComponent.GetTraxEnabledInEventsBitfieldPtr());
         mpGuiCache->GetMenuOptionsData()->SetTraxPlayOrderMode(meTraxPlayOrderMode);
 
-        GuiEventTraxCommitRecord lRecord;
-        lRecord.mbFlag   = 0;     // ARTIST stores the flag, the offset, then the size and type
-        lRecord.miOffset = 12;
-        lRecord.miSize   = 1;
-        lRecord.miType   = 356;
-        PostRecord(mpStateInterface, lRecord);
+        GuiEventTraxCommitRecord lAutoSaveEvent;
+        lAutoSaveEvent.mbFlag   = 0;     // ARTIST stores the flag, the offset, then the size and type
+        lAutoSaveEvent.miOffset = 12;
+        lAutoSaveEvent.miSize   = 1;
+        lAutoSaveEvent.miType   = 356;
+        PostRecord(mpStateInterface, lAutoSaveEvent);
     }
 
     // ---- StateCancelFlow @0x824D9E30 ------------------------------------------------

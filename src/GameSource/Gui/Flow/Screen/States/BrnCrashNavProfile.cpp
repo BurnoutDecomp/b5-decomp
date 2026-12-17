@@ -288,9 +288,9 @@ namespace BrnGui
 
         // An equality exit test: ARTIST closes the loop with `cmpw ; bne` on the row
         // pointer (@0x824BCED8), as the PS3 build does on the index (cmpwi 2 ; bne).
-        for (s32 liRow = 0; liRow != KI_NUM_MENU_ITEMS; ++liRow)
+        for (s32 liIndex = 0; liIndex != KI_NUM_MENU_ITEMS; ++liIndex)
         {
-            mProfileMenuComponent.SetText(liRow, KAPC_PROFILE_MENU_TEXT[liRow]);
+            mProfileMenuComponent.SetText(liIndex, KAPC_PROFILE_MENU_TEXT[liIndex]);
         }
     }
 

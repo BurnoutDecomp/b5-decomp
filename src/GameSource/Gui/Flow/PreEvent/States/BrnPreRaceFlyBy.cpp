@@ -452,9 +452,9 @@ namespace BrnGui
 
             if (miPreviousIconCount < liIconCount)
             {
-                GuiAudioTriggerEvent lScrollEnd;
-                lScrollEnd.Construct(7, "", "CodeMapScrollEnd", "");
-                mpStateInterface->OutputGuiEvent(lScrollEnd);
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "CodeMapScrollEnd", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }
             miPreviousIconCount = liIconCount;
 
@@ -726,11 +726,11 @@ namespace BrnGui
         // GuiEventShowHideSatNav is deliberately the RAW 12-byte payload with no
         // CgsGui::GuiEvent<213> base (BrnGuiDemangledEventTypes.h:566).
         {
-            GuiEventShowHideSatNav lHideSatNav;
-            lHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+            GuiEventShowHideSatNav lShowHideSatNav;
+            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
 
-            mpStateInterface->OutputViewState(lHideSatNav);
-            mpStateInterface->OutputInternalState(lHideSatNav);
+            mpStateInterface->OutputViewState(lShowHideSatNav);
+            mpStateInterface->OutputInternalState(lShowHideSatNav);
         }
 
         // Level 2 with an empty name: stop whatever the fly-by had playing on that layer.

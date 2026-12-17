@@ -229,11 +229,11 @@ namespace BrnGui
         // BrnGuiEventTypeDefs.h records muParam's role as unrecovered and its ctor zeroes
         // it, so the 1 is set explicitly -- it is a real, measured difference between the
         // two map screens, not a default.
-        GuiEventActivateCrashNav lDeactivate;
-        lDeactivate.muActivate = 0u;
-        lDeactivate.muParam = 0;
-        lDeactivate.muParam = 1;
-        mpStateInterface->OutputGuiEvent(lDeactivate);
+        GuiEventActivateCrashNav lActivateCrashNav;
+        lActivateCrashNav.muActivate = 0u;
+        lActivateCrashNav.muParam = 0;
+        lActivateCrashNav.muParam = 1;
+        mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
         // 0x824CC730..0x824CC754 -- { 1, 141, 12 } ch 40, 16 bytes.
         CgsGui::GuiEvent<KI_EVENT_MAP_EVENT_ENTER> lEnterRecord;
@@ -277,11 +277,11 @@ namespace BrnGui
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         // { 8, 191, 12, 1, 1 } ch 40, 20 bytes -- again with the second payload word set.
-        GuiEventActivateCrashNav lActivate;
-        lActivate.muActivate = 1u;
-        lActivate.muParam = 0;
-        lActivate.muParam = 1;
-        mpStateInterface->OutputGuiEvent(lActivate);
+        GuiEventActivateCrashNav lActivateCrashNav;
+        lActivateCrashNav.muActivate = 1u;
+        lActivateCrashNav.muParam = 0;
+        lActivateCrashNav.muParam = 1;
+        mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
         // { 1, 533, 12 } ch 40, 16 bytes.
         CgsGui::GuiEvent<KI_EVENT_CRASHNAV_DONE> lDone;

@@ -367,16 +367,16 @@ void OfflineTrophyCarUnlock::SetupComponents()
 {
     CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 421);
 
-    const CgsID lTrophyCarID = mpGuiCache->GetTrophyCarID();
+    const CgsID lTrophyCarId = mpGuiCache->GetTrophyCarID();
 
     char lacCarId[KI_CGSID_STRING_LEN];
-    CgsIDConvertToString(lTrophyCarID, lacCarId);
+    CgsIDConvertToString(lTrophyCarId, lacCarId);
 
     char lacCarCapsText[KI_CAR_CAPS_TEXT_LENGTH];
     CgsCore::SnPrintf(lacCarCapsText, KI_CAR_CAPS_TEXT_LENGTH - 1, "CAR_CAPS_%s", lacCarId);
     lacCarCapsText[KI_CAR_CAPS_TEXT_LENGTH - 1] = '\0';
 
-    mManufacturerIcon.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(), lTrophyCarID);
+    mManufacturerIcon.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(), lTrophyCarId);
     mCongratTextCar.SetLocalisedText(lacCarCapsText, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
     mCongratTextDesc.SetLocalisedText("POSTRACE_NEW_CAR_DESC1",
                                       CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);

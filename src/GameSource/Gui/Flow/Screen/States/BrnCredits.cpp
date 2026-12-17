@@ -93,8 +93,8 @@ void Credits::OnEnter()
     // Both accessors carry the X360's inlined NULL asserts (h:344 / CgsGuiShared.h:201).
     mpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
 
-    GuiEventCreditsEnter lEnterEvent;
-    mpStateInterface->OutputGuiEvent(lEnterEvent);
+    GuiEventCreditsEnter lEnterCreditsEvent;
+    mpStateInterface->OutputGuiEvent(lEnterCreditsEvent);
 
     meInternalState = E_INTERNALSTATE_LOADRESOURCES;
 }
@@ -108,16 +108,16 @@ void Credits::OnEnter()
 // LEFT so Update goes inert.
 void Credits::OnLeave()
 {
-    GuiEventCreditsLeave lLeaveEvent;
-    mpStateInterface->OutputGuiEvent(lLeaveEvent);
+    GuiEventCreditsLeave lEnterCreditsEvent;
+    mpStateInterface->OutputGuiEvent(lEnterCreditsEvent);
 
     // The console loads the null name: a dyn-initialised global whose only writer hashes the empty
     // string (CgsSound::Playback::K_NULL_NAME, DWARF CgsCommon.h:729; ARTIST 0x830082A8).
-    CgsGui::GuiEventPlayMusicOnMenuStream lMusicEvent;
-    lMusicEvent.mName = CgsSound::Playback::K_NULL_NAME;
-    lMusicEvent.mbRewardsScreenCredits = false;
-    lMusicEvent.mbOverrideCustomSoundtracks = false;
-    mpStateInterface->OutputGuiEvent(lMusicEvent);   // {8, 23, 12} + 8 bytes on channel 40
+    CgsGui::GuiEventPlayMusicOnMenuStream lCreditsMusicEvent;
+    lCreditsMusicEvent.mName = CgsSound::Playback::K_NULL_NAME;
+    lCreditsMusicEvent.mbRewardsScreenCredits = false;
+    lCreditsMusicEvent.mbOverrideCustomSoundtracks = false;
+    mpStateInterface->OutputGuiEvent(lCreditsMusicEvent);   // {8, 23, 12} + 8 bytes on channel 40
 
     mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
@@ -184,11 +184,11 @@ bool Credits::UpdateLoadResources()
         // credits music stream under the literal "Credits" (0x8206A104).
         mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_CREDITS], KI_CREDITS_MOVIE_LEVEL);
 
-        CgsGui::GuiEventPlayMusicOnMenuStream lMusicEvent;
-        lMusicEvent.mName = CgsSound::Playback::Name("Credits");
-        lMusicEvent.mbRewardsScreenCredits = false;
-        lMusicEvent.mbOverrideCustomSoundtracks = false;
-        mpStateInterface->OutputGuiEvent(lMusicEvent);   // {8, 23, 12} + 8 bytes on channel 40
+        CgsGui::GuiEventPlayMusicOnMenuStream lCreditsMusicEvent;
+        lCreditsMusicEvent.mName = CgsSound::Playback::Name("Credits");
+        lCreditsMusicEvent.mbRewardsScreenCredits = false;
+        lCreditsMusicEvent.mbOverrideCustomSoundtracks = false;
+        mpStateInterface->OutputGuiEvent(lCreditsMusicEvent);   // {8, 23, 12} + 8 bytes on channel 40
 
         return true;
     }
@@ -202,8 +202,8 @@ void Credits::UpdateRunning()
 
 
     const CgsModule::Event* lpEvent;
-    s32 liSize;
-    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+    s32 liEventSize;
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
     while (lpEvent != NULL)
     {
         if (liEventId == 6 && meInternalState == E_INTERNALSTATE_RUNNING)
@@ -214,7 +214,7 @@ void Credits::UpdateRunning()
                 SendStateEvent("ADVANCE");
         }
 
-        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 }
 }

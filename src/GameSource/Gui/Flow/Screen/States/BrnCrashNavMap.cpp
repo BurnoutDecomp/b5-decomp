@@ -280,9 +280,9 @@ namespace BrnGui
         // latched, close the sound out on the way through the door (`lbz r11, 0x6140`).
         if (mSoundData.mbPrevIsScrolling)
         {
-            GuiAudioTriggerEvent lScrollEndPayload;
-            lScrollEndPayload.Construct(KI_AUDIO_ACTION_MAP_CUE, "", KPC_SOUND_MAP_SCROLL_END, "");
-            mpStateInterface->OutputGuiEvent(lScrollEndPayload);   // {100, 457, 12} + 100, channel 40
+            GuiAudioTriggerEvent lAudioTrigger;
+            lAudioTrigger.Construct(KI_AUDIO_ACTION_MAP_CUE, "", KPC_SOUND_MAP_SCROLL_END, "");
+            mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100, channel 40
         }
 
         // Park the cursor. The X360 assembles a zero quad on the stack and passes it in v1
@@ -514,9 +514,9 @@ namespace BrnGui
     {
         // `lwz r27, 0x770(r31)` == mCrashNavPanel (state +0x6E0) + 0x90 == mePanelType,
         // which is what the header-inline GetPanelActiveFilterMode returns.
-        const CrashNavPanel::PanelType lePanelType = mCrashNavPanel.GetPanelActiveFilterMode();
+        const CrashNavPanel::PanelType leActivePanelType = mCrashNavPanel.GetPanelActiveFilterMode();
 
-        switch (lePanelType)
+        switch (leActivePanelType)
         {
         case CrashNavPanel::E_PANEL_EVENT:
             mbDrawDriveThrus   = true;    // stb 1, +0x6082
@@ -621,7 +621,7 @@ namespace BrnGui
 
         default:
             // Non-fatal -- the shared tail runs regardless, which is why the switch has no early return.
-            CGS_FAIL_STREAM_AT("Unknown selection in panel (" << static_cast<s32>(lePanelType) << ") \n",
+            CGS_FAIL_STREAM_AT("Unknown selection in panel (" << static_cast<s32>(leActivePanelType) << ") \n",
                                CGS_ARTIST_FILE, 1720);
             break;
         }
@@ -2279,10 +2279,10 @@ namespace BrnGui
                     mfInspectingEventTime = 0.0f;
                     muInspectingEventID   = 0;
 
-                    GuiAudioTriggerEvent lAudioPayload;
-                    lAudioPayload.Construct(KI_AUDIO_ACTION_VIEW_EVENT_STOP, "",
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_VIEW_EVENT_STOP, "",
                                      KPC_SOUND_MAP_VIEW_EVENT, "");
-                    mpStateInterface->OutputGuiEvent(lAudioPayload);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
                 }
                 break;
 
@@ -2306,20 +2306,20 @@ namespace BrnGui
 
                         mfInspectingEventTime = mpGuiCache->GetTime();
 
-                        GuiAudioTriggerEvent lAudioPayload;
-                        lAudioPayload.Construct(KI_AUDIO_ACTION_VIEW_EVENT_START, "",
+                        GuiAudioTriggerEvent lAudioTrigger;
+                        lAudioTrigger.Construct(KI_AUDIO_ACTION_VIEW_EVENT_START, "",
                                          KPC_SOUND_MAP_VIEW_EVENT, "");
-                        mpStateInterface->OutputGuiEvent(lAudioPayload);
+                        mpStateInterface->OutputGuiEvent(lAudioTrigger);
                     }
 
                     // The two fsel instructions, transcribed operand for operand -- see
                     // the NaN-polarity note in the banner.
                     const f32 lfElapsed  = mpGuiCache->GetTime() - mfInspectingEventTime;
                     const f32 lfFloored  = (-lfElapsed >= 0.0f) ? 0.0f : lfElapsed;
-                    const f32 lfProgress = ((1.0f - lfFloored) >= 0.0f) ? lfFloored : 1.0f;
+                    const f32 lfProgression = ((1.0f - lfFloored) >= 0.0f) ? lfFloored : 1.0f;
 
                     mpGuiCache->HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID(
-                        muInspectingEventID, lfProgress, false);
+                        muInspectingEventID, lfProgression, false);
                 }
                 break;
 
