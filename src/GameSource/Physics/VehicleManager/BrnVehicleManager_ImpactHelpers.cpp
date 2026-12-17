@@ -164,10 +164,11 @@ namespace Vehicle
             return false;   // neither car is the player
         }
 
-        const bool lbPlayerOnWall = lpPlayerCar->mbContactingWall;   // lbz +0x1362
-        const bool lbOtherOnWall  = lpOtherCar->mbContactingWall;
+        // DWARF BrnVehicleManager.cpp:5648 / :5649 name the two latches lbPlayerContactingWall / lbOtherContactingWall.
+        const bool lbPlayerContactingWall = lpPlayerCar->mbContactingWall;   // lbz +0x1362
+        const bool lbOtherContactingWall  = lpOtherCar->mbContactingWall;
 
-        if (lbPlayerOnWall && lbOtherOnWall)
+        if (lbPlayerContactingWall && lbOtherContactingWall)
             return false;   // both against the wall -- no grind classification
 
         // Both struct speeds must clear the 4.0 floor (asm reads the fixed A/B slots).
@@ -176,9 +177,9 @@ namespace Vehicle
         if (lpInfo->mfRaceCarBSpeed < KF_MIN_GRIND_SPEED)    // +0x60
             return false;
 
-        if (lbOtherOnWall)
+        if (lbOtherContactingWall)
             mau8FramesSincePlayerGrindingOther[liOtherIndex] = 0;   // stbx 0 @ +171936
-        if (lbPlayerOnWall)
+        if (lbPlayerContactingWall)
             mau8FramesSinceOtherGrindingPlayer[liOtherIndex] = 0;   // stbx 0 @ +171944
 
         mabRubbingThisUpdate[liOtherIndex] = true;                  // stbx 1 @ +171952

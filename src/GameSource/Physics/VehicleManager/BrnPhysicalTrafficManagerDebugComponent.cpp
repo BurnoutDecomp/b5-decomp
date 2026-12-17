@@ -299,22 +299,22 @@ namespace Vehicle
 
         if (mbDrawTrafficAirRams)
         {
-            for (s32 liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetFirstNonZeroBit();
-                 liTraffic >= 0;
-                 liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))
+            for (s32 liVehicle = mpTrafficManager->mUsedTrafficVehicles.GetFirstNonZeroBit();
+                 liVehicle >= 0;
+                 liVehicle = mpTrafficManager->mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
             {
-                PhysicalTrafficVehicle* const lpTrafficVehicle =
-                    mpTrafficManager->GetTrafficVehicle(liTraffic);
-                if (lpTrafficVehicle->IsSimple())
-                    continue;
-
-                TrafficPhysics* const lpTrafficPhysics = lpTrafficVehicle->GetFullTrafficPhysics();
-                for (s32 liAirRam = lpTrafficPhysics->mUsedAirRams.GetFirstNonZeroBit();
-                     liAirRam >= 0;
-                     liAirRam = lpTrafficPhysics->mUsedAirRams.GetNextNonZeroBit(liAirRam))
+                PhysicalTrafficVehicle* const lpVehicle =
+                    mpTrafficManager->GetTrafficVehicle(liVehicle);
+                if (lpVehicle->IsFullyPhysical())
                 {
-                    RenderAirRam(&lpTrafficPhysics->mAirRamEffect[liAirRam], lpTrafficPhysics,
-                                 lpDisplay);
+                    TrafficPhysics* const lpTrafficPhysics = lpVehicle->GetFullTrafficPhysics();
+                    for (s32 liAirRam = lpTrafficPhysics->mUsedAirRams.GetFirstNonZeroBit();
+                         liAirRam >= 0;
+                         liAirRam = lpTrafficPhysics->mUsedAirRams.GetNextNonZeroBit(liAirRam))
+                    {
+                        RenderAirRam(&lpTrafficPhysics->mAirRamEffect[liAirRam], lpTrafficPhysics,
+                                     lpDisplay);
+                    }
                 }
             }
         }

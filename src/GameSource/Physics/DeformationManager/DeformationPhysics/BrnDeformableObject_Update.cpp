@@ -1310,8 +1310,8 @@ namespace Deformation
             lrTag.SetPosition(Vector3(__vmaddfp(__vsubfp(vTarget, vPosition), lvfTime.mV, vPosition)));
 
             // Scratch re-blend, SCALAR weight pair (spec +48/+52; sensors' +420 accumulators).
-            volatile f32 lfScratchA = lrTag.GetDeformationSensorA()->GetScratchAmount() * lpSpec->GetWeightA();
-            lrTag.SetScratchAmount(lrTag.GetDeformationSensorB()->GetScratchAmount() * lpSpec->GetWeightB() + lfScratchA);
+            lrTag.SetScratchAmount(lrTag.GetDeformationSensorA()->GetScratchAmount() * lpSpec->GetWeightA()
+                                   + lrTag.GetDeformationSensorB()->GetScratchAmount() * lpSpec->GetWeightB());
         }
 
         // ---- (2) the IK-part update (skip detached/physical parts) -----------------------------

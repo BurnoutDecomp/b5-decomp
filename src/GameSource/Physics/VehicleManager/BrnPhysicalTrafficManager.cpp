@@ -1851,8 +1851,10 @@ namespace Vehicle
                    "liFreeTrafficVehicle >= 0 && liFreeTrafficVehicle < "
                    "static_cast<int32_t>( ku8TotalMaxNumPhysicalTraffic )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3003);             // :3003
 
+        // Both SetBits take the one index (r31); naming it liFreeTrafficVehicle in the second keeps the shared
+        // mask's operand order ARTIST emits there (`or r11,r11,r20` at 0x826379A8, the first is `or r11,r20,r11`).
         mUsedTrafficVehicles.SetBit(static_cast<u32>(liFreeTrafficVehicle));
-        mUsedFullTrafficPhysics.SetBit(static_cast<u32>(liFreeFullTrafficPhysics));
+        mUsedFullTrafficPhysics.SetBit(static_cast<u32>(liFreeTrafficVehicle));
 
         // DWARF :3007 lpNewVehicle, :3008 lpTrafficPhysics; GetTrafficVehicle, GetFullTrafficPhysics (h:634),
         // then PhysicalTrafficVehicle::MakeFullyPhysical (BrnPhysicalTrafficVehicle.cpp:235) inlined.
