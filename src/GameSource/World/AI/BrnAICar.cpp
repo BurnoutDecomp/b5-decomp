@@ -1396,16 +1396,15 @@ namespace BrnAI
     {
         if (!mbIsCrashing)
         {
-            const Route* lpThisRoute = GetRoute();
-            if (!(HasValidRoute() && lpThisRoute->GetNodeCount() > 1))
+            if (!(HasValidRoute() && GetRoute()->GetNodeCount() > 1))
                 return true;
 
-            const RouteNode* lpLast = lpThisRoute->GetNode(lpThisRoute->GetNodeCount() - 1);
-            const Vector3 lLastPos(lpLast->GetX(), 0.0f, lpLast->GetY());
-            const f32 lfDistance = vpu::Magnitude(lLastPos - GetPosition());
+            const s32 liFinalNodeIndex = GetRoute()->GetNodeCount() - 1;
+            const RouteNode* lpUpcomingNode = GetRoute()->GetNode(liFinalNodeIndex);
+            const f32 lfSeparation = vpu::Magnitude(lpUpcomingNode->GetPositionWithZeroY() - GetPosition());
             // `fcmpu dist, flt_820C4160 (300.0) ; bge -> return false` 0x8276FD0C/0x8276FD10: a NaN
             // distance is "not old" and keeps its destination (FX-AINAN2; `>=` invalidated it).
-            if (lfDistance < KF_FREE_ROAM_CAR_PROXIMITY_TO_GOAL)
+            if (lfSeparation < KF_FREE_ROAM_CAR_PROXIMITY_TO_GOAL)
             {
                 muDestinationSectionIndex = KI_INVALID_SECTION_INDEX;                           // sth 0x7FFF,0x1536
                 return true;
@@ -1631,12 +1630,11 @@ namespace BrnAI
 
         // 0x8276F504..0x8276F5B0  right = Cross(gJVector, at) (vpermwi 0x63 = yzx on both
         // operands around vmulfp/vnmsubfp), degenerate -> gKVector, else Normalize.
-        const Vector3 lCross = vpu::Cross(vpu::GetVector3_YAxis(), lAtVector);
         Vector3 lRight;
-        if (vpu::IsZero(lCross, vpu::VecFloat(FLT_EPSILON)))                     // 0x8276F550 vcmpgtfp., all false
+        if (vpu::IsZero(vpu::Cross(vpu::GetVector3_YAxis(), lAtVector), vpu::VecFloat(FLT_EPSILON)))   // 0x8276F550 vcmpgtfp., all false
             lRight = vpu::GetVector3_ZAxis();                                               // lvx128 unk_82181520
         else
-            lRight = vpu::Normalize(lCross);
+            lRight = vpu::Normalize(vpu::Cross(vpu::GetVector3_YAxis(), lAtVector));
         SetRight(lRight);                                                                   // 0x8276F5B8
 
         muDefaultSectionIndex = luSectionIndex;                                             // sth r25,0x1532

@@ -176,11 +176,11 @@ void AIModule::Construct()
     // `lpDriver->GetGlobalRaceCarIndex() == leGlobalRaceCarIndex` failed for every slot but 0.
     // The two stand-ins that stood here (meCarState = INACTIVE and miRaceCarIndex = 0) are
     // both subsumed: Construct writes `stw r7(2),0x14C8` (INACTIVE) and the real index.
-    for( EGlobalRaceCarIndex leCar = E_GLOBAL_RACE_CAR_INDEX_0;
-         leCar < E_GLOBAL_RACE_CAR_INDEX_COUNT;
-         leCar++ )
+    for( EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+         leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
+         leGlobalRaceCarIndex++ )
     {
-        maAICars[leCar].Construct(leCar);
+        maAICars[leGlobalRaceCarIndex].Construct(leGlobalRaceCarIndex);
     }
 
 

@@ -450,47 +450,46 @@ void AIModule::DoRoundRobins()
 //   0x82798518  } while (*cursor != liStart && liMaxWork > 0)
 //   0x82798530  StopMonitor; return liDone
 // =================================================================================================
-s32 AIModule::RoundRobinDrivers(s32 liMaxWork, ERoundRobinType leType)
+s32 AIModule::RoundRobinDrivers(s32 liRoundRobinsPerFrame, ERoundRobinType liRoundRobinType)
 {
     CgsDev::PerfMonCpu::StartMonitor(miUpdateDriversRoundRobinPM);   // ARTIST 0x82798424
     if (mbIsInOnlineGameMode)
     {
         AIDriver* lpDriver = GetAIDriver(mePlayerActiveRaceCarIndex);
-        s32 liWork = 0;
+        s32 liBusyCount = 0;
         if (lpDriver->mbIsActive)
         {
-            liWork = lpDriver->DoRoundRobinWork(leType);
+            liBusyCount = lpDriver->DoRoundRobinWork(liRoundRobinType);
         }
         CgsDev::PerfMonCpu::StopMonitor(miUpdateDriversRoundRobinPM);
-        return liWork;
+        return liBusyCount;
     }
 
-    s32 liWorkDone = 0;
-    EActiveRaceCarIndex& lrCursor = meCurrentRoundRobin[static_cast<s32>(leType)];
-    const EActiveRaceCarIndex leStart = lrCursor;
+    s32 liBusyCount = 0;
+    const EActiveRaceCarIndex leFirstUsed = meCurrentRoundRobin[static_cast<s32>(liRoundRobinType)];
 
-    if (liMaxWork > 0)
+    if (liRoundRobinsPerFrame > 0)
     {
         do
         {
-            lrCursor++;   // asserts <= E_ACTIVE_RACE_CAR_INDEX_COUNT (BurnoutConstants.h:39)
-            if (lrCursor == E_ACTIVE_RACE_CAR_INDEX_COUNT)
+            ++meCurrentRoundRobin[static_cast<s32>(liRoundRobinType)];   // asserts <= E_ACTIVE_RACE_CAR_INDEX_COUNT (BurnoutConstants.h:39)
+            if (meCurrentRoundRobin[static_cast<s32>(liRoundRobinType)] == E_ACTIVE_RACE_CAR_INDEX_COUNT)
             {
-                lrCursor = E_ACTIVE_RACE_CAR_INDEX_0;
+                meCurrentRoundRobin[static_cast<s32>(liRoundRobinType)] = E_ACTIVE_RACE_CAR_INDEX_0;
             }
 
-            AIDriver* lpDriver = GetAIDriver(lrCursor);
+            AIDriver* lpDriver = GetAIDriver(meCurrentRoundRobin[static_cast<s32>(liRoundRobinType)]);
             if (lpDriver->mbIsActive)
             {
-                --liMaxWork;
-                liWorkDone += lpDriver->DoRoundRobinWork(leType);
+                liBusyCount += lpDriver->DoRoundRobinWork(liRoundRobinType);
+                --liRoundRobinsPerFrame;
             }
         }
-        while (lrCursor != leStart && liMaxWork > 0);
+        while (meCurrentRoundRobin[static_cast<s32>(liRoundRobinType)] != leFirstUsed && liRoundRobinsPerFrame > 0);
     }
 
     CgsDev::PerfMonCpu::StopMonitor(miUpdateDriversRoundRobinPM);   // ARTIST 0x82798530
-    return liWorkDone;
+    return liBusyCount;
 }
 
 // =================================================================================================

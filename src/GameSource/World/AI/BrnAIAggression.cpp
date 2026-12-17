@@ -428,8 +428,7 @@ bool AIAggression::DecideToAttack()
     if (mpCar->IsNearRaceFinish())                                   // inlined 0x82770CB4..0x82770CE8
         return false;
 
-    const f32 lfRoll = mRandom.RandomFloat();
-    return mpCar->GetAggressiveness()->GetAggressionLevel() > lfRoll;
+    return mpCar->GetAggressiveness()->GetAggressionLevel() > mRandom.RandomFloat();
 }
 
 // BrnAI::AIAggression::DetermineAttackSide @0x82771408.
@@ -984,8 +983,7 @@ void AIAggression::StopAttacking(EStopAttack leStopAttack)
     }
     else
     {
-        const f32 lfAggressionLevel = mpCar->GetAggressiveness()->GetAggressionLevel();
-        const f32 lfWaitTime = vpu::Lerp(KF_MAX_POST_ATTACK_WAIT_TIME, KF_MIN_POST_ATTACK_WAIT_TIME, lfAggressionLevel);
+        const f32 lfWaitTime = vpu::Lerp(KF_MAX_POST_ATTACK_WAIT_TIME, KF_MIN_POST_ATTACK_WAIT_TIME, mpCar->GetAggressiveness()->GetAggressionLevel());
 
         // `fcmpu wait, 0.0 ; bge` @0x82793DEC/0x82793DF0 skips the assert on an unordered compare.
         CGS_ASSERT_AT(!(lfWaitTime < 0.0f), "lfWaitTime >= 0.0f", CGS_ARTIST_FILE, 1971);
@@ -1440,26 +1438,22 @@ void BrnAI::AIAggression::UpdateAggressionStateDropBackToSlam(const AICar* /*lpP
 // OUT_OF_RANGE. Within 10 m of a usable player car (not our own, and not a player car the
 // player is not driving) it flips to BE_FODDER (state 8) and, for a road-rage/marked car with
 // no proximity slot that is ahead and separating, to HANG_AROUND_AHEAD (state 14).
-void BrnAI::AIAggression::UpdateAggressionStateFallPast(const AICar* lpPlayerCar)
+void BrnAI::AIAggression::UpdateAggressionStateFallPast(const AICar* lpTargetCar)
 {
-    AICar* const lpThisCar = mpCar;
-
     meSpeedMatchType = ESpeedMatch_Slower;   // +0x58 = 2 (stw @0x82793598)
     mbTargetPosValid = false;                // +0x44 (li r26,0 @0x82793588; stb r26,0x44 @0x8279359C)
 
     // E_ROUTE_FINDING_MARKED_MAN target that has dropped below its decent cruising speed -> spurt past.
-    if (lpThisCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)   // ==6
+    if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)   // ==6
     {
-        const f32 lfTargetSpeed = mpTargetCar->GetSpeed();
-        const f32 lfDecentSpeed = lpThisCar->GetDecentSpeed();
-        if (lfTargetSpeed < lfDecentSpeed)
+        if (mpTargetCar->GetSpeed() < mpCar->GetDecentSpeed())
         {
             mfStateTime = 10.0f;
             meAggressionState = E_AI_AGGRESSION_STATE_SPURT_FORWARD;   // 12
         }
     }
 
-    if (OutOfSpeedMatchRange(lpThisCar, mpTargetCar))
+    if (OutOfSpeedMatchRange(mpCar, mpTargetCar))
     {
         meAggressionState = E_AI_AGGRESSION_STATE_OUT_OF_RANGE;   // 0
         mfStateTime = -1.0f;
@@ -1485,13 +1479,12 @@ void BrnAI::AIAggression::UpdateAggressionStateFallPast(const AICar* lpPlayerCar
         return;
     }
 
-    if (lpPlayerCar == NULL)
+    if (lpTargetCar == NULL)
         return;
 
-    AICar* const lpCar = mpCar;
-    if (lpPlayerCar == lpCar)
+    if (lpTargetCar == mpCar)
         return;
-    if (lpPlayerCar->mbIsPlayer && !lpPlayerCar->mbIsDrivenByPlayer)
+    if (lpTargetCar->mbIsPlayer && !lpTargetCar->mbIsDrivenByPlayer)
         return;
 
     if (mpPlayerCar == NULL)
@@ -1499,7 +1492,7 @@ void BrnAI::AIAggression::UpdateAggressionStateFallPast(const AICar* lpPlayerCar
 
     // The member, as the console passes it: lwz r5,0x10 (mpPlayerCar) @0x82793754, null-tested
     // @0x82793758, then bl GetSeparation @0x82793764 with r4 = mpCar.
-    const f32 lfSeparation = GetSeparation(lpCar, mpPlayerCar);
+    const f32 lfSeparation = GetSeparation(mpCar, mpPlayerCar);
     if (lfSeparation > 0.0f && lfSeparation < 10.0f)
     {
         // The BE_FODDER time: lerp(flt_820C4288, flt_820C428C, t) with t = OUR car's speed-match
@@ -1507,18 +1500,17 @@ void BrnAI::AIAggression::UpdateAggressionStateFallPast(const AICar* lpPlayerCar
         // vmaddfp @0x827937B8, then `fsel f0,f0,f0,f31` @0x827937C4: a negative or NaN time
         // falls back to f31 == flt_820037C8 (-1.0), loaded @0x82793620 -- the same floor as the
         // spurt time above (crash-parity audit G00-D6b; we selected 0.0).
-        const f32 lfTimeFactor = mpCar->GetAggressiveness()->GetTimeForSpeedMatch();
-        SetState(E_AI_AGGRESSION_STATE_BE_FODDER,   // 8 (stw @0x827937A8)
-                 vpu::Lerp(KF_FODDER_IN_RACE_TIME_SHORT, KF_FODDER_IN_RACE_TIME_LONG, lfTimeFactor));
+        const f32 lfFodderTime = vpu::Lerp(KF_FODDER_IN_RACE_TIME_SHORT, KF_FODDER_IN_RACE_TIME_LONG,
+                                           mpCar->GetAggressiveness()->GetTimeForSpeedMatch());
+        SetState(E_AI_AGGRESSION_STATE_BE_FODDER, lfFodderTime);   // 8 (stw @0x827937A8)
     }
 
-    const AICar* const lpStyleCar = mpCar;
-    const ERouteFindingStyle leStyle2 = lpStyleCar->meRouteFindingStyle;
+    const ERouteFindingStyle leStyle2 = mpCar->meRouteFindingStyle;
     const bool lbAggressive2 = (leStyle2 == E_ROUTE_FINDING_ROAD_RAGE) ||
                                (leStyle2 == E_ROUTE_FINDING_MARKED_MAN);
     if (lbAggressive2 &&
-        lpStyleCar->miProximityIndex < 0 &&
-        lpStyleCar->meRelativeLocation == E_RELATIVE_INFRONT_SEPARATING)   // ==3
+        mpCar->miProximityIndex < 0 &&
+        mpCar->meRelativeLocation == E_RELATIVE_INFRONT_SEPARATING)   // ==3
     {
         meAggressionState = E_AI_AGGRESSION_STATE_HANG_AROUND_AHEAD;   // 14
         mfStateTime = -1.0f;
@@ -1563,12 +1555,10 @@ void BrnAI::AIAggression::UpdateAggressionStateHangAboutAhead(const AICar* lpPla
 // route-finding style.
 void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerCar)
 {
-    AICar* const lpThisCar = mpCar;
-
     mbTargetPosValid  = false;
     meSpeedMatchType  = ESpeedMatch_Disabled;
 
-    if (lpThisCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
+    if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
     {
         if (mpPlayerCar != 0 && mpPlayerCar->mbIsCrashing)
         {
@@ -1577,12 +1567,12 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
         }
     }
 
-    if (lpThisCar->meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE && lpThisCar->miProximityIndex < 0)
+    if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE && mpCar->miProximityIndex < 0)
     {
         // (In the X360 this re-tests style == E_ROUTE_FINDING_ROAD_RAGE || E_ROUTE_FINDING_MARKED_MAN; inside this branch
         // it is always E_ROUTE_FINDING_ROAD_RAGE, so the guard is always taken.)
-        if (lpThisCar->meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE ||
-            lpThisCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
+        if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE ||
+            mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
         {
             // `fcmpu aheadness, flt_820C4890 (20.0) ; bge -> 0x827966CC` @0x827966AC/0x827966B0:
             // a NaN aheadness takes the far-ahead arm (FX-AINAN2; `>= 20` sent it to PASSIVE).
@@ -1622,27 +1612,26 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
         }
         else
         {
-            const f32 lfLeadingSeparation = GetLeadingSeparation(lpPlayerCar, mpCar);
-            AICar* const lpCar = mpCar;
+            const f32 lfSeparation = GetLeadingSeparation(lpPlayerCar, mpCar);
 
             // `fcmpu lead, 0.0 ; bge -> 0x827967D8` @0x82796798/0x8279679C and, for a racer,
             // `fcmpu mfScheduleOffset1, 0.0 ; bge -> 0x82796840` (PASSIVE) @0x827967E8/0x827967EC:
             // both TAKEN on an unordered compare, so a NaN lead is "ahead" and a NaN schedule
             // offset goes PASSIVE (FX-AINAN2; the `>= 0` spellings sent both the other way). The
             // checkpoint test is `blt` @0x8279680C, which a NaN distance falls through, as `<` does.
-            if (lfLeadingSeparation < 0.0f)
+            if (lfSeparation < 0.0f)
             {
                 mfStateTime = 12.0f;
-                if (lpCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)
+                if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)
                     meAggressionState = E_AI_AGGRESSION_STATE_PASSIVE;
                 else
                     meAggressionState = E_AI_AGGRESSION_STATE_OVERTAKE_FAST;
             }
             else
             {
-                if (lpCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)
+                if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)
                 {
-                    if (!(lpCar->mfScheduleOffset1 < 0.0f) || lpCar->IsNearRaceFinish())   // inlined 0x827967F0..0x82796818
+                    if (!(mpCar->mfScheduleOffset1 < 0.0f) || mpCar->IsNearRaceFinish())   // inlined 0x827967F0..0x82796818
                     {
                         mfStateTime       = KF_PASSIVELY_PASS_PLAYER_TIME;
                         meAggressionState = E_AI_AGGRESSION_STATE_PASSIVE;

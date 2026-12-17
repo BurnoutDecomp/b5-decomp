@@ -412,40 +412,40 @@ namespace BrnAI
 
         mfTimeInFreeRoam += lfTimeStep;
 
-        EGlobalRaceCarIndex leCarToTeleport = E_GLOBAL_RACE_CAR_INDEX_COUNT;   // 35 sentinel
-        const AICar*        lpChosenCar     = 0;
-        s32                 liChosenSlot    = -1;
-        bool                lbFound         = false;
+        EGlobalRaceCarIndex leMostOverdueCarIndex = E_GLOBAL_RACE_CAR_INDEX_COUNT;   // 35 sentinel
+        const AICar*        lpMostOverdueAICar    = 0;
+        s32                 liMostOverdueCarIndex = -1;
+        bool                lbBuzzCarFound        = false;
 
-        for (s32 liEntry = 0; liEntry < miNumActiveCars; ++liEntry)
+        for (s32 liCarIndex = 0; liCarIndex < miNumActiveCars; ++liCarIndex)
         {
             // Timer elapsed (buzz overdue) for this entry?
-            if (mfTimeInFreeRoam > mafBuzzTimes[liEntry] &&
-                (mfTimeInFreeRoam - mafBuzzTimes[liEntry]) > 0.0f)
+            if (mfTimeInFreeRoam > mafBuzzTimes[liCarIndex] &&
+                (mfTimeInFreeRoam - mafBuzzTimes[liCarIndex]) > 0.0f)
             {
-                const EGlobalRaceCarIndex leIndex = maeActiveList[liEntry];
+                const EGlobalRaceCarIndex leRaceCarIndex = maeActiveList[liCarIndex];
                 const AICar* lpAICar = reinterpret_cast<const AICar*>(
-                    reinterpret_cast<const u8*>(mpGlobalRaceCars) + leIndex * 0x1560);
+                    reinterpret_cast<const u8*>(mpGlobalRaceCars) + leRaceCarIndex * 0x1560);
 
                 const EAICarState leState = lpAICar->GetState();
                 const bool lbActive = (leState == E_AI_CAR_STATE_IN_RANGE ||
                                        leState == E_AI_CAR_STATE_OUT_OF_RANGE);
                 if (lbActive && AICarCanBuzz(lpAICar))
                 {
-                    leCarToTeleport = leIndex;
-                    lpChosenCar     = lpAICar;
-                    liChosenSlot    = liEntry;
-                    lbFound         = true;
+                    leMostOverdueCarIndex = leRaceCarIndex;
+                    lpMostOverdueAICar    = lpAICar;
+                    liMostOverdueCarIndex = liCarIndex;
+                    lbBuzzCarFound        = true;
                 }
             }
         }
 
-        if (lbFound)
+        if (lbBuzzCarFound)
         {
-            StartABuzzBy(lpPlayerCar, leCarToTeleport);
+            StartABuzzBy(lpPlayerCar, leMostOverdueCarIndex);
 
             // Re-seed the chosen entry's buzz timer from the buzzed car's frequency.
-            mafBuzzTimes[liChosenSlot] = mfTimeInFreeRoam + GetBuzzFrequency(lpChosenCar);
+            mafBuzzTimes[liMostOverdueCarIndex] = mfTimeInFreeRoam + GetBuzzFrequency(lpMostOverdueAICar);
         }
     }
     // GetBuzzFrequency (DWARF BrnAIBuzzBy.h:88) -- no export; inlined in ResetActiveList @0x82771C90

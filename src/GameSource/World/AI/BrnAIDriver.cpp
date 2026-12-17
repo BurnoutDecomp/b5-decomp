@@ -485,17 +485,16 @@ namespace BrnAI
     // ====================================================================================
     void AIDriver::UpdateBehaviour(f32 lfTimeStep, AICar* lpPlayerCar)
     {
-        AICar* lpCar = mpCar;
+        AICar* lpThisCar = mpCar;
 
-        if (lpCar->IsCrashing())
+        if (lpThisCar->IsCrashing())
         {
-            const EAIBehaviour lePrev  = lpCar->meBehaviour;   // lwz 0x14B4
-            lpCar->mfBehaviourTimer    = 0.0f;                 // stfs 0x14E0
-            lpCar->mePreviousBehaviour = lePrev;               // stw  0x14B8
-            lpCar->meBehaviour         = E_AI_BEHAVIOUR_CRASHING;   // stw 0x14B4, 7
+            lpThisCar->mfBehaviourTimer    = 0.0f;                 // stfs 0x14E0
+            lpThisCar->mePreviousBehaviour = lpThisCar->meBehaviour;   // lwz 0x14B4 ; stw 0x14B8
+            lpThisCar->meBehaviour         = E_AI_BEHAVIOUR_CRASHING;   // stw 0x14B4, 7
         }
 
-        switch (lpCar->meBehaviour)
+        switch (lpThisCar->meBehaviour)
         {
             case 0:
             case 9:
@@ -514,9 +513,9 @@ namespace BrnAI
                 // is exactly "the byte is non-zero".
                 if (GetAggression()->IsSuitableForAggressionFlag())
                 {
-                    lpCar->mfBehaviourTimer    = 0.0f;                     // stfs 0x14E0
-                    lpCar->mePreviousBehaviour = E_AI_BEHAVIOUR_CRUISING;   // stw 0x14B8, 3
-                    lpCar->meBehaviour         = E_AI_BEHAVIOUR_FIGHTING;   // stw 0x14B4, 4
+                    lpThisCar->mfBehaviourTimer    = 0.0f;                     // stfs 0x14E0
+                    lpThisCar->mePreviousBehaviour = E_AI_BEHAVIOUR_CRUISING;   // stw 0x14B8, 3
+                    lpThisCar->meBehaviour         = E_AI_BEHAVIOUR_FIGHTING;   // stw 0x14B4, 4
                 }
                 if (meAggressionVictim != -1)   // lwz 0x1CF0 != -1
                     GetAggression()->Update(lfTimeStep, GetAggressionVictimCar());
@@ -526,9 +525,9 @@ namespace BrnAI
             case 4:
                 if (!GetAggression()->IsSuitableForAggressionFlag())
                 {
-                    lpCar->mfBehaviourTimer    = 0.0f;
-                    lpCar->mePreviousBehaviour = E_AI_BEHAVIOUR_FIGHTING;   // stw 0x14B8, 4
-                    lpCar->meBehaviour         = E_AI_BEHAVIOUR_CRUISING;   // stw 0x14B4, 3
+                    lpThisCar->mfBehaviourTimer    = 0.0f;
+                    lpThisCar->mePreviousBehaviour = E_AI_BEHAVIOUR_FIGHTING;   // stw 0x14B8, 4
+                    lpThisCar->meBehaviour         = E_AI_BEHAVIOUR_CRUISING;   // stw 0x14B4, 3
                 }
                 GetAggression()->Update(lfTimeStep, lpPlayerCar);
                 UpdateStuck(lfTimeStep);
@@ -550,12 +549,11 @@ namespace BrnAI
                 mbWantToExitDrift = 0; mbWantToEnterDrift = 0;
                 UpdateSteeringAngle(0.0f);
                 mfStuckTime = 0.0f;
-                if (!lpCar->IsCrashing())
+                if (!lpThisCar->IsCrashing())
                 {
-                    const EAIBehaviour lePrev  = lpCar->meBehaviour;
-                    lpCar->mfBehaviourTimer    = 0.0f;
-                    lpCar->mePreviousBehaviour = lePrev;
-                    lpCar->meBehaviour         = E_AI_BEHAVIOUR_CRUISING;
+                    lpThisCar->mfBehaviourTimer    = 0.0f;
+                    lpThisCar->mePreviousBehaviour = lpThisCar->meBehaviour;
+                    lpThisCar->meBehaviour         = E_AI_BEHAVIOUR_CRUISING;
                 }
                 break;
 
@@ -2295,19 +2293,13 @@ namespace BrnAI
         Vector2 lCar2DPosition;                                      // DWARF :2554
         Convert3DVectorTo2D(lCarPosition, lCar2DPosition);   // DWARF BrnAIUtils.cpp:138, inlined: ARTIST 0x8277D330..44
 
-        Vector2 lToCandidate;
-        lToCandidate.mV = __vsubfp(lNewPosition.mV, lCar2DPosition.mV); // ARTIST 0x8277D34C
-        const f32 lDistanceToDriver = rw::math::vpu::Magnitude(lToCandidate);
+        const f32 lDistanceToDriver = rw::math::vpu::Magnitude(lNewPosition - lCar2DPosition);   // ARTIST 0x8277D34C
 
         s32       lCacheIndex = -1;
         const f32 lfFurthest  = lDistanceToDriver;
         for (s32 lNewIndex = 0; lNewIndex < mNearbyVehicles.GetCount(); ++lNewIndex)
         {
-            const NearbyVehicle* lpVehicle = mNearbyVehicles.GetVehiclePointer(lNewIndex);
-
-            Vector2 lToEntry;
-            lToEntry.mV = __vsubfp(lpVehicle->mCentre.mV, lCar2DPosition.mV);
-            const f32 lfNewSeperation = rw::math::vpu::Magnitude(lToEntry);
+            const f32 lfNewSeperation = rw::math::vpu::Magnitude(mNearbyVehicles.GetVehiclePointer(lNewIndex)->mCentre - lCar2DPosition);
 
             if (lfNewSeperation > lfFurthest)
                 lCacheIndex = lNewIndex;

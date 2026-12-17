@@ -106,26 +106,26 @@ namespace BrnAI
         return (first + second) * 0.5f;
     }
 
-    bool ResetOnTrackManager::UpdateResetOnTrackSectionUsingRoute(AICar* lpCar)
+    bool ResetOnTrackManager::UpdateResetOnTrackSectionUsingRoute(AICar* lpAICar)
     {
         using namespace rw::math::vpu;
-        const Route* route = lpCar->GetRoute();
-        if (!lpCar->HasValidRoute() || route->GetNodeCount() < 2 || static_cast<s32>(lpCar->meRouteFindingStyle) != 1) return false;
-        u16 index = static_cast<u16>(lpCar->miNextRouteNodeIndex);
-        if (index == 0) index = 1;
-        const RouteNode* previous = route->GetNode(index-1);
-        const RouteNode* current = route->GetNode(index);
-        const AISection* section = mpAISectionData->GetAISection(current->muSectionIndex);
-        if (section->mu8NumPortals < 2 || (section->mx8Flags & 6)) return false;
-        const u8 end = current->muPortalIndex;
-        u8 start = 255;
-        for (u8 p = 0; p < section->mu8NumPortals; ++p)
-            if (section->GetPortal(p)->GetLinkSectionIndex() == previous->muSectionIndex) { start = p; break; }
-        if (start == 255 || start == end) return false;
-        const ::Vector3 from = section->GetPortal(start)->GetPosition();
-        const ::Vector3 to = section->GetPortal(end)->GetPosition();
-        if (lpCar->mbIsPlayer && !(Dot(to-from, lpCar->GetVelocityDirection()) > -std::cos(1.919862151145935f))) return false;
-        lpCar->UpdateResetOnTrackSection(static_cast<EResetSpeedType>(0), current->muSectionIndex, start, end);
+        if (!lpAICar->HasValidRoute() || lpAICar->GetRoute()->GetNodeCount() < 2 || static_cast<s32>(lpAICar->meRouteFindingStyle) != 1) return false;
+        u16 luRouteNodeIndex = static_cast<u16>(lpAICar->miNextRouteNodeIndex);
+        if (luRouteNodeIndex == 0) luRouteNodeIndex = 1;
+        const RouteNode* lpPrevNode = lpAICar->GetRoute()->GetNode(luRouteNodeIndex-1);
+        const RouteNode* lpNextNode = lpAICar->GetRoute()->GetNode(luRouteNodeIndex);
+        const u16 luSectionIndex = lpNextNode->muSectionIndex;
+        const AISection* lpAISection = mpAISectionData->GetAISection(luSectionIndex);
+        if (lpAISection->mu8NumPortals < 2 || (lpAISection->mx8Flags & 6)) return false;
+        const u8 luEndPortal = lpNextNode->muPortalIndex;
+        u8 luStartPortal = 255;
+        for (s32 liPortalIndex = 0; liPortalIndex < lpAISection->mu8NumPortals; ++liPortalIndex)
+            if (lpAISection->GetPortal(liPortalIndex)->GetLinkSectionIndex() == lpPrevNode->muSectionIndex) { luStartPortal = static_cast<u8>(liPortalIndex); break; }
+        if (luStartPortal == 255 || luStartPortal == luEndPortal) return false;
+        const ::Vector3 lPosition0 = lpAISection->GetPortal(luStartPortal)->GetPosition();
+        const ::Vector3 lPosition1 = lpAISection->GetPortal(luEndPortal)->GetPosition();
+        if (lpAICar->mbIsPlayer && !(Dot(lPosition1-lPosition0, lpAICar->GetVelocityDirection()) > -std::cos(1.919862151145935f))) return false;
+        lpAICar->UpdateResetOnTrackSection(static_cast<EResetSpeedType>(0), luSectionIndex, luStartPortal, luEndPortal);
         return true;
     }
 
@@ -734,7 +734,7 @@ namespace BrnAI
         CGS_ASSERT_AT(mResetOnTrackRequestQueue.GetCount() != -1,
                    "Array used before Construct/Clear was called", CGS_ARTIST_FILE_CGSARRAY_H, 336);   // CgsArray.h:336
 
-        const s32 liPendingCount = mResetOnTrackRequestQueue.GetCount();
+        const s32 liLength = mResetOnTrackRequestQueue.GetCount();
 
         mePlayerGlobalRaceCarIndex = lePlayer;
         mCamera = lCamera;   // 0x8279A8EC -> 0x8279A8F0 (crash parity G08-D2)
@@ -742,65 +742,52 @@ namespace BrnAI
         // Age the recent-reset ring: when the NEWEST entry is more than 3 s old, drop the OLDEST.
         if (mRecentResets.GetLength() > 0)
         {
-            const RecentResetEntry& lrNewest =
-                mRecentResets[static_cast<u32>(mRecentResets.GetLength() - 1)];
-            if ((lfTime - lrNewest.mfTime) > 3.0f)
+            const f32 lfRecentTime = mRecentResets[static_cast<u32>(mRecentResets.GetLength() - 1)].mfTime;
+            if ((lfTime - lfRecentTime) > 3.0f)
             {
                 mRecentResets.Pop(0);
             }
         }
 
-        if (liPendingCount > 0)
+        if (liLength > 0)
         {
-            const u32 luIndex = static_cast<u32>(liPendingCount - 1);
-            const AIModuleIO::ResetOnTrackRequest& lrRequest = mResetOnTrackRequestQueue[luIndex];
+            const AIModuleIO::ResetOnTrackRequest* lpRequest = &mResetOnTrackRequestQueue[static_cast<u32>(liLength - 1)];
 
             // Called for its two range asserts and to have the pointer ready for the section read
             // below; the read itself is type-gated (2026-09-03: it is a real read now).
-            const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+            const AICar* lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
 
-            CGS_ASSERT(!(lrRequest.GetGlobalRaceCarIndex() == mePlayerGlobalRaceCarIndex
-                         && lrRequest.GetResetType() != E_RESET_TYPE_STANDARD),
-                       "lpRequest->GetResetType()");   // :138
+            // BrnResetOnTrackManager.cpp:138, ARTIST 0x8279A9A4..0x8279AA28: streamed assert; the pieces are
+            // the strings 0x820C8B88, 0x820C8B50 and 0x820C8B6C, each followed by its value.
+            CGS_ASSERT_STREAM_AT(!(lpRequest->GetGlobalRaceCarIndex() == mePlayerGlobalRaceCarIndex
+                                   && lpRequest->GetResetType() != E_RESET_TYPE_STANDARD),
+                                 "lpRequest->GetGlobalRaceCarIndex()=" << lpRequest->GetGlobalRaceCarIndex()
+                                 << "mePlayerGlobalRaceCarIndex=" << mePlayerGlobalRaceCarIndex
+                                 << "lpRequest->GetResetType()=" << lpRequest->GetResetType(),
+                                 CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 138);
 
-            bool lbProcess = (lrRequest.GetResetType() == E_RESET_TYPE_STANDARD);
-
-            if (!lbProcess)
+            // ⭐⭐ 2026-09-03 (aiwave A11): THE CONSOLE'S OWN GATE, RESTORED.
+            // X360 0x8279A8F0..0x8279A910: `lhz r37, 0x1534(car)` (muBestSectionIndex), falling
+            // back to `lhz 0x1532` (muDefaultSectionIndex) when it holds the invalid sentinel,
+            // then `if (section != 0x7FFF) PROCESS`. The car it reads is the PLAYER'S AI car,
+            // not the requesting one -- every non-STANDARD strategy places relative to the
+            // player, so no player section means no frame of reference. A STANDARD request
+            // skips the gate (0x8279AA30 `beq`).
+            if (lpRequest->GetResetType() == E_RESET_TYPE_STANDARD
+                || lpPlayerCar->GetBestSectionIndex() != AICar::KI_INVALID_SECTION_INDEX)
             {
-                // ⭐⭐ 2026-09-03 (aiwave A11): THE CONSOLE'S OWN GATE, RESTORED.
-                // X360 0x8279A8F0..0x8279A910: `lhz r37, 0x1534(car)` (muBestSectionIndex), falling
-                // back to `lhz 0x1532` (muDefaultSectionIndex) when it holds the invalid sentinel,
-                // then `if (section != 0x7FFF) PROCESS`. The car it reads is the PLAYER'S AI car,
-                // not the requesting one -- every non-STANDARD strategy places relative to the
-                // player, so no player section means no frame of reference.
-                //
-                // ⚠️ WHAT THE PARK THAT STOOD HERE GOT WRONG, AND WHY IT MATTERED. It said both
-                // members "are 0 on this build rather than KI_INVALID_SECTION_INDEX because
-                // AICar::Construct is an export hole", and refused unconditionally. That premise
-                // has been false since AICar::Update landed: BrnAICar_Update.cpp writes both
-                // members from the under-car AI section and from the route node, and the boot log
-                // shows the player's car on a real section (`[route] extrapolated route done:
-                // owner 0 ... section 5557`). The refusal was therefore not conservative -- it was
-                // the reason EVERY rival's type-6 request sat in the queue forever, re-posted each
-                // frame by the (console-correct) sender until the array overflowed.
-                const u16 luPlayerSection = lpPlayerAICar->GetBestSectionIndex();
-                lbProcess = (luPlayerSection != AICar::KI_INVALID_SECTION_INDEX);
-
-            }
-
-            if (lbProcess)
-            {
-                ProcessResetOnTrackRequest(&lrRequest, lpResults, lfTime);
-                mResetOnTrackRequestQueue.Erase(luIndex);
+                ProcessResetOnTrackRequest(&mResetOnTrackRequestQueue[static_cast<u32>(liLength - 1)], lpResults, lfTime);
+                mResetOnTrackRequestQueue.Erase(static_cast<u32>(liLength - 1));
             }
         }
 
-        for (s32 i = 0; i < 35; ++i)
+        for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+             leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++leGlobalRaceCarIndex)
         {
-            AICar* car = GetAICar(static_cast<EGlobalRaceCarIndex>(i));
-            if (car->IsActive() && (car->mbIsInShowtime || (!car->mbIsInAir && !car->mbIsCrashing
-                && !UpdateResetOnTrackSectionUsingRoute(car))))
-                UpdateResetOnTrackSectionUsingCurrentSection(car);
+            AICar* lpAIcar = GetAICar(leGlobalRaceCarIndex);
+            if (lpAIcar->IsActive() && (lpAIcar->mbIsInShowtime || (!lpAIcar->mbIsInAir && !lpAIcar->mbIsCrashing
+                && !UpdateResetOnTrackSectionUsingRoute(lpAIcar))))
+                UpdateResetOnTrackSectionUsingCurrentSection(lpAIcar);
         }
     }
 }
