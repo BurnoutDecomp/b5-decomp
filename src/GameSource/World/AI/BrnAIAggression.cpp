@@ -2,6 +2,8 @@
 #include "GameSource/World/AI/BrnAICar.h"
 #include "GameSource/World/AI/BrnAIUtils.h"                 // BrnAI::StepTo (step-toward helper)
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS
+#include "GameSource/Math/BrnMathUtils.h"                   // BrnMath::Flatten (GetLeadingSeparation)
+#include "rw/math/vpu/vector2_operation.h"                   // Normalize / Dot (Vector2)
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\""../World/AI/BrnAIAggression.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"          // CGS_ASSERT
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"       // CgsNumeric::Random (mRandom.RandomFloat)
@@ -11,8 +13,7 @@
 #include <cfloat>                                         // FLT_MAX (0x7F7FFFFF)
 
 #include <cmath>   // std::fabs, std::sqrt where the de-SIMD'd math needs scalar helpers; std::fmaf (rule 3)
-#include <cstdlib>  // [DIAG] getenv -- BRN_MM_DIAG only
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [DIAG] CgsDev::Log::gpDebugPrint -- BRN_MM_DIAG only
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint (ComeSlowFromBehind debug print)
 
 // BrnAI::AIAggression -- the rival-AI aggression / slam-lineup state machine (Burnout's
 // "shunting" AI brain). This TU bodies the 35 state-machine functions against the AICar
@@ -30,37 +31,6 @@ namespace BrnAI
     namespace vpu = rw::math::vpu;
 
 
-// =================================================================================================
-// [DIAG] NOT IN THE X360 BINARY -- the MARKED-MAN aggression witness (issue #24), opt-in via
-// BRN_MM_DIAG=1.  It measures, once per second PER AI CAR, exactly the quantities the report is
-// about: how close each rival is to the player, what route-finding style it was given, whether
-// the module judged it suitable for aggression, what aggression level it was seeded with, and
-// which aggression state its machine is sitting in -- plus a running tally of DecideToAttack's
-// FOUR exits, so "the AI is not aggressive" can be attributed to a specific reject. While a slam
-// lineup point is valid it adds an `[mm-ai] lineup` line: the point's and the car's lateral
-// offsets in the target's frame (crash parity 2026-09-22, tests/AIAggressionLive.ps1).
-//
-// The per-car clock is the car's OWN accumulated lfTimeStep, not a global frame counter: a car
-// whose Update stops being called simply stops printing, which is itself the answer to "is the
-// aggression machine running at all?".
-//
-// ⛔ It must NOT call Aggressiveness::GetAggressionLevel(): that accessor CGS_ASSERTs
-// mbAggressionLevelSet, and an assert PAUSES the sim -- a witness that can stall the run it is
-// measuring is worse than no witness.  DiagAggressionLevel() is the same load without the assert.
-// DELETE-WHEN issue #24 is closed.
-// =================================================================================================
-namespace
-{
-
-    // DecideToAttack exit tally.  Every call lands in exactly one bucket.
-    s32 gsiAttackCalls        = 0;   // total calls
-    s32 gsiAttackProxReject   = 0;   // miProximityIndex < 0
-    s32 gsiAttackMarkedManYes = 0;   // MARKED_MAN + player slower than KF_MARKED_MAN_ALWAYS_ATTACK_SPEED
-    s32 gsiAttackRaceReject   = 0;   // RACE + within 1000 of the checkpoint
-    s32 gsiAttackRollYes      = 0;   // die roll beat the aggression level
-    s32 gsiAttackRollNo       = 0;   // die roll lost
-
-}
 
     // ===== BrnAIAggression.cpp's DWARF file-scope tunables, in declaration order =====
 // The static ones are ARTIST's .rdata 0x820C426C..0x820C42F8, one word each in this order (the XDK
@@ -286,15 +256,15 @@ f32 AIAggression::CalcSeparationAcrossToTarget()
 
     Vector3 lvDiff = mpCar->GetPosition() - mpTargetCar->GetPosition();
     Vector3 lvRight = mpCar->GetRight();
-    lvRight.mV.y = 0.0f;
-    lvDiff.mV.y = 0.0f;
+    lvRight.SetY(0.0f);
+    lvDiff.SetY(0.0f);
 
-    if (!(std::fabs(lvRight.mV.x) > FLT_EPSILON || std::fabs(lvRight.mV.z) > FLT_EPSILON))
+    if (rw::math::vpu::IsZero(lvRight, VecFloat(rw::math::fpu::EPSILON)))   // ARTIST 0x82771350..68: tolerance 0x820C3B70 == EPSILON
     {
         return FLT_MAX;
     }
 
-    return std::fabs(rw::math::vpu::Dot(lvDiff, rw::math::vpu::Normalize(lvRight)));
+    return rw::math::vpu::Abs(rw::math::vpu::Dot(lvDiff, rw::math::vpu::Normalize(lvRight)));
 }
 
 // ===== CalcSpeedMatchSpeed =====
@@ -444,33 +414,22 @@ void AIAggression::CheckForCarVeeringAwayFromPlayer(f32 lfTimeStep)
 // because the draw mutates the shared static mRandom.
 bool AIAggression::DecideToAttack()
 {
-    ++gsiAttackCalls;   // [DIAG] NOT IN THE X360 BINARY -- BRN_MM_DIAG tally only
-
     if (mpCar->miProximityIndex < 0)
-    {
-        ++gsiAttackProxReject;   // [DIAG]
         return false;
-    }
 
     if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN && mpPlayerCar != NULL)
     {
         if (mpPlayerCar->GetSpeed() < KF_MARKED_MAN_ALWAYS_ATTACK_SPEED)
         {
-            ++gsiAttackMarkedManYes;   // [DIAG]
             return true;
         }
     }
 
     if (mpCar->IsNearRaceFinish())                                   // inlined 0x82770CB4..0x82770CE8
-    {
-        ++gsiAttackRaceReject;   // [DIAG]
         return false;
-    }
 
     const f32 lfRoll = mRandom.RandomFloat();
-    const bool lbAttack = mpCar->GetAggressiveness()->GetAggressionLevel() > lfRoll;
-    if (lbAttack) { ++gsiAttackRollYes; } else { ++gsiAttackRollNo; }   // [DIAG]
-    return lbAttack;
+    return mpCar->GetAggressiveness()->GetAggressionLevel() > lfRoll;
 }
 
 // BrnAI::AIAggression::DetermineAttackSide @0x82771408.
@@ -620,16 +579,12 @@ f32 AIAggression::GetLeadingSeparation(const AICar* lpThisCar, const AICar* lpOt
     CGS_ASSERT_AT(lpThisCar != NULL, "lpThisCar != NULL", CGS_ARTIST_FILE, 1689);
     CGS_ASSERT_AT(lpOtherCar != NULL, "lpOtherCar != NULL", CGS_ARTIST_FILE, 1690);
 
-    // Ground-plane (XZ) separation between the two cars.
-    Vector3 lvSeparation = lpOtherCar->GetPosition() - lpThisCar->GetPosition();
-    lvSeparation.mV.y = 0.0f;
+    // ARTIST 0x8277DF28..F34 and 0x8277DF44..F4C: both vectors go through BrnMath::Flatten (XZ), then the
+    // 2-lane Normalize (no zero guard) and Dot, as GuiCursor does.
+    const Vector2 lSeparation = BrnMath::Flatten(lpOtherCar->GetPosition() - lpThisCar->GetPosition());
+    const Vector2 lAt = rw::math::vpu::Normalize(BrnMath::Flatten(lpThisCar->GetUsefulDirection()));
 
-    // Ground-plane forward direction of the reference car, normalised.
-    Vector3 lvForward = lpThisCar->GetUsefulDirection();
-    lvForward.mV.y = 0.0f;
-    lvForward = rw::math::vpu::Normalize(lvForward);
-
-    return rw::math::vpu::Dot(lvSeparation, lvForward);
+    return rw::math::vpu::Dot(lSeparation, lAt);
 }
 
 // BrnAI::AIAggression::GetMaxOvertakeSpeed @0x82771618.
@@ -770,132 +725,132 @@ f32 AIAggression::GetSeparation(const AICar* lpThisCar, const AICar* lpOtherCar)
 // full-ahead fall-back there, where the old spelling returned a NaN target speed.
 f32 AIAggression::GetSpeedMatchSpeed(f32 lfTimeStep)
 {
-    switch (meSpeedMatchType)
+    if (meSpeedMatchType == ESpeedMatch_OvertakeSlowly)
     {
-        case ESpeedMatch_OvertakeSlowly:    // 5
-            return mFixedPassingSpeed;
+        return mFixedPassingSpeed;
+    }
+    else if (meSpeedMatchType == ESpeedMatch_OvertakeFast)
+    {
+        if (mpPlayerCar != NULL && mpCar->meCarState == E_AI_CAR_STATE_IN_RANGE)
+        {
+            // fsel f0,f13(MIN - raw),f30(MIN),f0 @0x8277E0E4 floors (a NaN passes through);
+            // fsel f1,f13(max - s),f0,f31(max) @0x8277E0EC caps (a NaN caps to the max): rwmath Clamp.
+            return rw::math::fpu::Clamp(mpPlayerCar->GetSpeed() + KF_RELATIVE_FAST_OVERTAKING_SPEED,
+                                        KF_MIN_OVERTAKE_SPEED, GetMaxOvertakeSpeed());
+        }
+        return KF_DROP_BACK_SPEED;
+    }
+    else if (meSpeedMatchType == ESpeedMatch_SlowToClip)
+    {
+        // Our lead in the PLAYER's frame: lwz r4,0x10 (mpPlayerCar, NULL -> flt_8300D754)
+        // @0x8277E108, lwz r5,8 (mpCar) @0x8277E124, bl GetLeadingSeparation @0x8277E128,
+        // blt against flt_82013FB4 (-15.0) @0x8277E138 -> the fallback. mpTargetCar is never
+        // read here. (Crash-parity audit G00-D3: we measured the target's lead in OUR frame,
+        // so we gave up 15 m AHEAD of the player instead of 15 m behind, and dereferenced a
+        // NULL mpTargetCar when VEER_EXTREME set this mode with no target.)
+        if (mpPlayerCar == NULL)
+            return KF_SLOW_CLIP_SPEED;
+        if (GetLeadingSeparation(mpPlayerCar, mpCar) < -15.0f)
+            return KF_SLOW_CLIP_SPEED;
 
-        case ESpeedMatch_OvertakeFast:      // 4
-            if (mpPlayerCar != NULL && mpCar->meCarState == E_AI_CAR_STATE_IN_RANGE)
-            {
-                const f32 lfMaxOvertake = GetMaxOvertakeSpeed();
-                const f32 lfRaw = mpPlayerCar->GetSpeed() + KF_RELATIVE_FAST_OVERTAKING_SPEED;
-                // fsel f0,f13(MIN - raw),f30(MIN),f0 @0x8277E0E4 floors (a NaN passes through);
-                // fsel f1,f13(max - s),f0,f31(max) @0x8277E0EC caps (a NaN caps to the max).
-                const f32 lfSpeed = (lfRaw < KF_MIN_OVERTAKE_SPEED) ? KF_MIN_OVERTAKE_SPEED : lfRaw;
-                return (lfSpeed <= lfMaxOvertake) ? lfSpeed : lfMaxOvertake;
-            }
+        return StepTo(mpCar->GetSpeed(), mpPlayerCar->GetSpeed() - KF_RELATIVE_CLIP_AWAY_SPEED,
+                      lfTimeStep * KF_SLOW_MOVE_TOWARDS_MATCHING);
+    }
+    else if (meSpeedMatchType == ESpeedMatch_Slower)
+    {
+        if (mpPlayerCar == NULL || mpCar->meCarState != E_AI_CAR_STATE_IN_RANGE)
             return KF_DROP_BACK_SPEED;
 
-        case ESpeedMatch_SlowToClip:        // 3
-            // Our lead in the PLAYER's frame: lwz r4,0x10 (mpPlayerCar, NULL -> flt_8300D754)
-            // @0x8277E108, lwz r5,8 (mpCar) @0x8277E124, bl GetLeadingSeparation @0x8277E128,
-            // blt against flt_82013FB4 (-15.0) @0x8277E138 -> the fallback. mpTargetCar is never
-            // read here. (Crash-parity audit G00-D3: we measured the target's lead in OUR frame,
-            // so we gave up 15 m AHEAD of the player instead of 15 m behind, and dereferenced a
-            // NULL mpTargetCar when VEER_EXTREME set this mode with no target.)
-            if (mpPlayerCar == NULL || GetLeadingSeparation(mpPlayerCar, mpCar) < -15.0f)
-                return KF_SLOW_CLIP_SPEED;
+        // Our lead in the PLAYER's frame again: lwz r4,0x10 @0x8277E180, lwz r5,8 @0x8277E18C,
+        // bl GetLeadingSeparation @0x8277E1A0, bge against 0.0 @0x8277E1B0 -> lfs 0x48
+        // (mFixedPassingSpeed), else flt_8300D784. Still ahead of the player we ease to the
+        // passing speed; only once behind do we drop to 40 mph (crash-parity audit G00-D4:
+        // the (mpCar, mpTargetCar) reading chose the opposite branch for the whole FALL_PAST).
+        // bge is bc 4,lt -- taken on >= AND on unordered -- so a NaN lead keeps the passing
+        // speed: only an ORDERED lead < 0 drops to 40 mph (FX-NANPOL 2026-09-24; `lead >= 0`
+        // sent a NaN lead to 40 mph).
+        f32 lfTarget;
+        if (GetLeadingSeparation(mpPlayerCar, mpCar) < 0.0f)
+            lfTarget = KF_DROP_BACK_RAPIDLY;
+        else
+            lfTarget = mFixedPassingSpeed;
 
-            return StepTo(mpCar->GetSpeed(), mpPlayerCar->GetSpeed() - KF_RELATIVE_CLIP_AWAY_SPEED,
-                          lfTimeStep * KF_SLOW_MOVE_TOWARDS_MATCHING);
-
-        case ESpeedMatch_Slower:            // 2
+        return StepTo(mpCar->GetSpeed(), lfTarget, lfTimeStep * KF_FAST_MOVE_TOWARDS_MATCHING);
+    }
+    else
+    {
+        // ESpeedMatch_Disabled (0) / Enabled (1) / Count (6): the aggressive fall-back path.
+        if (meSpeedMatchType != ESpeedMatch_Disabled && mpTargetCar != NULL)
         {
-            if (mpPlayerCar == NULL || mpCar->meCarState != E_AI_CAR_STATE_IN_RANGE)
-                return KF_DROP_BACK_SPEED;
+            CGS_ASSERT_AT(mpCar != NULL, "mpCar != NULL", CGS_ARTIST_FILE, 2342);
 
-            // Our lead in the PLAYER's frame again: lwz r4,0x10 @0x8277E180, lwz r5,8 @0x8277E18C,
-            // bl GetLeadingSeparation @0x8277E1A0, bge against 0.0 @0x8277E1B0 -> lfs 0x48
-            // (mFixedPassingSpeed), else flt_8300D784. Still ahead of the player we ease to the
-            // passing speed; only once behind do we drop to 40 mph (crash-parity audit G00-D4:
-            // the (mpCar, mpTargetCar) reading chose the opposite branch for the whole FALL_PAST).
-            // bge is bc 4,lt -- taken on >= AND on unordered -- so a NaN lead keeps the passing
-            // speed: only an ORDERED lead < 0 drops to 40 mph (FX-NANPOL 2026-09-24; `lead >= 0`
-            // sent a NaN lead to 40 mph).
-            f32 lfTarget;
-            if (!(GetLeadingSeparation(mpPlayerCar, mpCar) < 0.0f))
-                lfTarget = mFixedPassingSpeed;
-            else
-                lfTarget = KF_DROP_BACK_RAPIDLY;
+            const f32 lfProximity = mpCar->GetAggressiveness()->GetProximityToSpeedMatch();
+            const f32 lfError = mfRelativePositionAhead + mfTargetSeparationAlong;
 
-            return StepTo(mpCar->GetSpeed(), lfTarget, lfTimeStep * KF_FAST_MOVE_TOWARDS_MATCHING);
-        }
-
-        default:
-            // ESpeedMatch_Disabled (0) / Enabled (1) / Count (6): the aggressive fall-back path.
-            if (meSpeedMatchType != ESpeedMatch_Disabled && mpTargetCar != NULL)
+            // Clamp the normalised error into [0.2, 1.0] (ahead) or [-1.0, -0.2] (behind),
+            // normalising by a proximity-lerped span, then shape it through CurveToKeepLarge.
+            // Ahead uses the LEAD quad; behind uses the SEP quad (distinct rodata pairs).
+            // fcmpu f0,f29(0.0) ; bge @0x8277E264 -> the ahead span, which an unordered error
+            // takes too. Each span floors with one fsel that keeps a NaN (0x8277E2FC ahead,
+            // 0x8277E2AC behind) and both share the capping fsel @0x8277E308 --
+            // `fsel f1, f12(K - r), f0(r), f13(K)` with K = flt_82001C98 (1.0) ahead and
+            // flt_82020A84 (-0.2) behind -- which turns a NaN ratio into K.
+            f32 lfClamped;
+            if (lfError < 0.0f)
             {
-                CGS_ASSERT_AT(mpCar != NULL, "mpCar != NULL", CGS_ARTIST_FILE, 2342);
-
-                const f32 lfProximity = mpCar->GetAggressiveness()->GetProximityToSpeedMatch();
-                const f32 lfError = mfRelativePositionAhead + mfTargetSeparationAlong;
-
-                // Clamp the normalised error into [0.2, 1.0] (ahead) or [-1.0, -0.2] (behind),
-                // normalising by a proximity-lerped span, then shape it through CurveToKeepLarge.
-                // Ahead uses the LEAD quad; behind uses the SEP quad (distinct rodata pairs).
-                // fcmpu f0,f29(0.0) ; bge @0x8277E264 -> the ahead span, which an unordered error
-                // takes too. Each span floors with one fsel that keeps a NaN (0x8277E2FC ahead,
-                // 0x8277E2AC behind) and both share the capping fsel @0x8277E308 --
-                // `fsel f1, f12(K - r), f0(r), f13(K)` with K = flt_82001C98 (1.0) ahead and
-                // flt_82020A84 (-0.2) behind -- which turns a NaN ratio into K.
-                f32 lfClamped;
-                if (!(lfError < 0.0f))
-                {
-                    f32 lfRatio = lfError / GetSpeedMatchStartDistanceBehind();
-                    if (lfRatio < 0.2f) lfRatio = 0.2f;
-                    lfClamped = (lfRatio <= 1.0f) ? lfRatio : 1.0f;
-                }
-                else
-                {
-                    f32 lfRatio = lfError / GetSpeedMatchStartDistanceAhead();
-                    if (lfRatio < -1.0f) lfRatio = -1.0f;
-                    lfClamped = (lfRatio <= -0.2f) ? lfRatio : -0.2f;
-                }
-
-                const f32 lfCurve = CurveToKeepLarge(lfClamped);
-
-                // fcmpu f1,f29(0.0) ; bge @0x8277E314 -> flt_8300D830: an unordered curve takes the
-                // positive magnitude.
-                f32 lfMagnitude;
-                if (!(lfCurve < 0.0f))
-                {
-                    lfMagnitude = K_SPEED_MATCH_MAX_SPEED_UP;
-                }
-                else
-                {
-                    const f32 lfRelSpeed = mpCar->GetAggressiveness()->GetRelativeSpeedForMatch();
-                    lfMagnitude = K_SPEED_MATCH_MAX_SLOW_DOWN_EASY +
-                                  (K_SPEED_MATCH_MAX_SLOW_DOWN_HARD - K_SPEED_MATCH_MAX_SLOW_DOWN_EASY) * lfRelSpeed;
-                }
-
-                f32 lfOffset = lfMagnitude * lfCurve;
-                if ((lfOffset < 0.0f ? -lfOffset : lfOffset) < K_SPEED_MATCH_MIN_RELATIVE)
-                    lfOffset = (lfOffset <= 0.0f) ? -K_SPEED_MATCH_MIN_RELATIVE : K_SPEED_MATCH_MIN_RELATIVE;
-
-                const f32 lfBase = (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
-                                       ? KF_MIN_AGGRESSIVE_SPEED_IN_MARKED_MAN
-                                       : KF_MIN_AGGRESSIVE_SPEED;
-
-                const f32 lfRaw = mpTargetCar->GetSpeed() + lfOffset;
-                f32 lfFallBackSpeed = (lfRaw < lfBase) ? lfBase : lfRaw;
-
-                const f32 lfMinFallBack = GetMinFallBackSpeed();
-                if (lfFallBackSpeed < lfMinFallBack)
-                    lfFallBackSpeed = lfMinFallBack;
-
-                if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
-                {
-                    const f32 lfMaxOvertake = GetMaxOvertakeSpeed();
-                    if (lfFallBackSpeed > lfMaxOvertake)
-                        return lfMaxOvertake;
-                }
-                return lfFallBackSpeed;
+                lfClamped = rw::math::fpu::Clamp(lfError / GetSpeedMatchStartDistanceAhead(), -1.0f, -0.2f);   // -1.0 0x820037C8, -0.2 0x82020A84
             }
-            return mfNonSpeedMatchedSpeed;
+            else
+            {
+                lfClamped = rw::math::fpu::Clamp(lfError / GetSpeedMatchStartDistanceBehind(), 0.2f, 1.0f);   // 0.2 0x820C4300, 1.0 0x82001C98
+            }
+
+            const f32 lfCurve = CurveToKeepLarge(lfClamped);
+
+            // fcmpu f1,f29(0.0) ; bge @0x8277E314 -> flt_8300D830: an unordered curve takes the
+            // positive magnitude.
+            f32 lfMagnitude;
+            if (lfCurve < 0.0f)
+            {
+                const f32 lfRelSpeed = mpCar->GetAggressiveness()->GetRelativeSpeedForMatch();
+                lfMagnitude = vpu::Lerp(K_SPEED_MATCH_MAX_SLOW_DOWN_EASY, K_SPEED_MATCH_MAX_SLOW_DOWN_HARD, lfRelSpeed);
+            }
+            else
+            {
+                lfMagnitude = K_SPEED_MATCH_MAX_SPEED_UP;
+            }
+
+            f32 lfOffset = lfMagnitude * lfCurve;
+            if (std::fabs(lfOffset) < K_SPEED_MATCH_MIN_RELATIVE)
+            {
+                if (lfOffset > 0.0f)
+                    lfOffset = K_SPEED_MATCH_MIN_RELATIVE;
+                else
+                    lfOffset = -K_SPEED_MATCH_MIN_RELATIVE;
+            }
+
+            const f32 lfBase = (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
+                                   ? KF_MIN_AGGRESSIVE_SPEED_IN_MARKED_MAN
+                                   : KF_MIN_AGGRESSIVE_SPEED;
+
+            const f32 lfRaw = mpTargetCar->GetSpeed() + lfOffset;
+            f32 lfFallBackSpeed = (lfRaw < lfBase) ? lfBase : lfRaw;
+
+            const f32 lfMinFallBack = GetMinFallBackSpeed();
+            if (lfFallBackSpeed < lfMinFallBack)
+                lfFallBackSpeed = lfMinFallBack;
+
+            if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
+            {
+                const f32 lfMaxOvertake = GetMaxOvertakeSpeed();
+                if (lfFallBackSpeed > lfMaxOvertake)
+                    return lfMaxOvertake;
+            }
+            return lfFallBackSpeed;
+        }
+        return mfNonSpeedMatchedSpeed;
     }
 }
-
 // BrnAI::AIAggression::NotSuitableForAggression @0x827668E8.
 //
 // True when this car must not behave aggressively: it is in a non-default car-state, it
@@ -1021,11 +976,16 @@ void AIAggression::SetSlowOvertakingSpeed()
 // leading separation while a target is held.
 void AIAggression::StopAttacking(EStopAttack leStopAttack)
 {
-    if ( leStopAttack != E_AGGRESSION_STEERAWAY )
+    if ( leStopAttack == E_AGGRESSION_STEERAWAY )
+    {
+        // ARTIST 0x82793D7C..D90: the 1.5 literal (0x82004D04), not KF_POST_ATTACK_VEER_TIME.
+        mfStateTime = 1.5f;
+        meAggressionState = E_AI_AGGRESSION_STATE_VEER;
+    }
+    else
     {
         const f32 lfAggressionLevel = mpCar->GetAggressiveness()->GetAggressionLevel();
-        const f32 lfWaitTime = KF_MIN_POST_ATTACK_WAIT_TIME
-            + lfAggressionLevel * (KF_MAX_POST_ATTACK_WAIT_TIME - KF_MIN_POST_ATTACK_WAIT_TIME);
+        const f32 lfWaitTime = vpu::Lerp(KF_MIN_POST_ATTACK_WAIT_TIME, KF_MAX_POST_ATTACK_WAIT_TIME, lfAggressionLevel);
 
         // `fcmpu wait, 0.0 ; bge` @0x82793DEC/0x82793DF0 skips the assert on an unordered compare.
         CGS_ASSERT_AT(!(lfWaitTime < 0.0f), "lfWaitTime >= 0.0f", CGS_ARTIST_FILE, 1971);
@@ -1042,14 +1002,12 @@ void AIAggression::StopAttacking(EStopAttack leStopAttack)
         }
 
         meAggressionState = E_AI_AGGRESSION_STATE_WAIT;
-        mfStateTime = (lfWaitTime < 0.0f) ? -1.0f : lfWaitTime;
+        if ( !(lfWaitTime < 0.0f) )
+            mfStateTime = lfWaitTime;
+        else
+            mfStateTime = -1.0f;
         mbTargetPosValid = false;
         mpTargetCar = 0;
-    }
-    else
-    {
-        mfStateTime = KF_POST_ATTACK_VEER_TIME;
-        meAggressionState = E_AI_AGGRESSION_STATE_VEER;
     }
 
     mfLastSpeed = -1.0f;
@@ -1074,9 +1032,6 @@ void AIAggression::Update(f32 lfTimeStep, const AICar* lpPlayerCar)
     if ( mpCar->mbIsPlayer )
         return;
 
-    // ---- [DIAG] NOT IN THE X360 BINARY -- BRN_MM_DIAG, one line per AI car per second -------
-    // ---- end [DIAG] -------------------------------------------------------------------------
-
     CheckForCarVeeringAwayFromPlayer(lfTimeStep);
     mpPlayerCar = lpPlayerCar;
 
@@ -1085,8 +1040,6 @@ void AIAggression::Update(f32 lfTimeStep, const AICar* lpPlayerCar)
 
     if ( mfStateTime >= 0.0f )
         mfStateTime -= lfTimeStep;
-
-    const bool lbHaveTarget = (mpTargetCar != 0);
 
     if ( mpCar->mbIsCrashing )
     {
@@ -1097,33 +1050,31 @@ void AIAggression::Update(f32 lfTimeStep, const AICar* lpPlayerCar)
         meSpeedMatchType = ESpeedMatch_Disabled;
         mfLastSpeed = -1.0f;
         mfLastSpeedTarget = -1.0f;
-        if ( lbHaveTarget )
+        if ( mpTargetCar != 0 )
             mfTargetSeparationAlong = GetLeadingSeparation(mpCar, mpTargetCar);
         return;
     }
 
-    if ( lbHaveTarget )
+    if ( mpTargetCar != 0 )
         mfTargetSeparationAlong = GetLeadingSeparation(mpCar, mpTargetCar);
 
     // While racing and close to a checkpoint, drop straight back to OUT_OF_RANGE.
-    EAIAggressionState leState = meAggressionState;
     if ( mpCar->IsNearRaceFinish() )                                 // inlined 0x82799B74..0x82799BA4
     {
         meAggressionState = E_AI_AGGRESSION_STATE_OUT_OF_RANGE;
         mfStateTime = -1.0f;
-        leState = E_AI_AGGRESSION_STATE_OUT_OF_RANGE;
     }
 
-    switch ( leState )
+    switch ( meAggressionState )
     {
         case E_AI_AGGRESSION_STATE_OUT_OF_RANGE:
-            UpdateAggressionStateOutOfRange(mpPlayerCar);
+            UpdateAggressionStateOutOfRange(lpPlayerCar);
             break;
         case E_AI_AGGRESSION_STATE_OVERTAKE_TO_SLAM:
-            UpdateAggressionStateOvertakeToSlam(mpPlayerCar, lfTimeStep);
+            UpdateAggressionStateOvertakeToSlam(lpPlayerCar, lfTimeStep);
             break;
         case E_AI_AGGRESSION_STATE_DROP_BACK_TO_SLAM:
-            UpdateAggressionStateDropBackToSlam(mpPlayerCar, lfTimeStep);
+            UpdateAggressionStateDropBackToSlam(lpPlayerCar, lfTimeStep);
             break;
         case E_AI_AGGRESSION_STATE_ATTACK_SLAM:
             UpdateAggressionStateAttackSlam();
@@ -1131,14 +1082,17 @@ void AIAggression::Update(f32 lfTimeStep, const AICar* lpPlayerCar)
         case E_AI_AGGRESSION_STATE_WAIT:
             UpdateAggressionStateWait();
             break;
+        case E_AI_AGGRESSION_STATE_VEER_EXTREME:
+            UpdateAggressionStateVeerExtreme();
+            break;
         case E_AI_AGGRESSION_STATE_VEER:
             UpdateAggressionStateVeer();
             break;
         case E_AI_AGGRESSION_STATE_PASSIVE:
-            UpdateAggressionPassive(mpPlayerCar);
+            UpdateAggressionPassive(lpPlayerCar);
             break;
         case E_AI_AGGRESSION_STATE_FALL_PAST:
-            UpdateAggressionStateFallPast(mpPlayerCar);
+            UpdateAggressionStateFallPast(lpPlayerCar);
             break;
         case E_AI_AGGRESSION_STATE_BE_FODDER:
             UpdateAggressionStateBeFodder();
@@ -1149,17 +1103,14 @@ void AIAggression::Update(f32 lfTimeStep, const AICar* lpPlayerCar)
         case E_AI_AGGRESSION_STATE_OVERTAKE_FAST:
             UpdateAggressionStateOvertakeFast();
             break;
-        case E_AI_AGGRESSION_STATE_OVERTAKE_SLOWLY:
-            UpdateAggressionStateComeSlowFromBehind();
-            break;
         case E_AI_AGGRESSION_STATE_SPURT_FORWARD:
             UpdateAggressionStateSpurtForward();
             break;
-        case E_AI_AGGRESSION_STATE_VEER_EXTREME:
-            UpdateAggressionStateVeerExtreme();
+        case E_AI_AGGRESSION_STATE_OVERTAKE_SLOWLY:
+            UpdateAggressionStateComeSlowFromBehind();
             break;
         case E_AI_AGGRESSION_STATE_HANG_AROUND_AHEAD:
-            UpdateAggressionStateHangAboutAhead(mpPlayerCar);
+            UpdateAggressionStateHangAboutAhead(lpPlayerCar);
             break;
         default:
             CGS_FAIL_AT("Unknown aggression state", CGS_ARTIST_FILE, 556);
@@ -1183,6 +1134,26 @@ bool BrnAI::AIAggression::StateHasTimedOut()
         return false;
     }
     return mfStateTime <= 0.0f;
+}
+
+// ===== SetState =====
+// DWARF BrnAIAggression.h:303 `void SetState(EAIAggressionState, float32_t)`. ARTIST has no out-of-line
+// copy (it is inlined where OvertakeToSlam spurts forward: 0x82793AAC stw state, 0x82793AC4
+// `fsel f0,f0,f0,f12` with f12 = -1.0 from 0x82793A0C): a negative time is the "no timeout" -1.0.
+void BrnAI::AIAggression::SetState(EAIAggressionState leState, f32 lfStateTime)
+{
+    meAggressionState = leState;
+    mfStateTime       = (lfStateTime >= 0.0f) ? lfStateTime : -1.0f;
+}
+
+// ===== IsInAggressiveMode =====
+// DWARF BrnAIAggression.cpp:1774; PS3 out-of-line body 0x9B8C80 forwards to
+// AICar::IsInAggressiveGameMode (0x9B8C30: IsInRoadRage() || IsInMarkedMan()), which BrnAICar.h
+// does not declare yet, so its test is spelled here. ARTIST has no out-of-line copy: it is the
+// materialised style bool at 0x827939E0..0x827939F8 (cmpwi 2 / cmpwi 6, li 1 / li 0, clrlwi).
+bool BrnAI::AIAggression::IsInAggressiveMode()
+{
+    return mpCar->meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE || mpCar->IsInMarkedMan();
 }
 
 // ===== SetSpeedMatch =====
@@ -1248,7 +1219,13 @@ void BrnAI::AIAggression::UpdateAggressionStateAttackSlam()
     mfRelativePositionAhead = KF_SHIFT_TO_SLAM_BACK_OF_CAR;
     meSpeedMatchType        = ESpeedMatch_Enabled;
 
-    if (!StateHasTimedOut())
+    if (StateHasTimedOut())
+    {
+        mfStateTime       = 1.5f;
+        meAggressionState = E_AI_AGGRESSION_STATE_OUT_OF_RANGE;
+        return;
+    }
+
     {
         // `fcmpu lead, flt_820C42DC (-3.0) ; blt -> 0x82793C38` @0x82793BB0/0x82793BB4: a NaN lead
         // falls through to the lineup arm (FX-AINAN2; `lead >= -3` sent it to OVERTAKE_TO_SLAM).
@@ -1271,11 +1248,6 @@ void BrnAI::AIAggression::UpdateAggressionStateAttackSlam()
         SetSlowOvertakingSpeed();
         meAggressionState = E_AI_AGGRESSION_STATE_OVERTAKE_TO_SLAM;
         mfStateTime       = KF_QUICK_PRE_SLAM_STATE_TIME;
-    }
-    else
-    {
-        mfStateTime       = 1.5f;
-        meAggressionState = E_AI_AGGRESSION_STATE_OUT_OF_RANGE;
     }
 }
 
@@ -1380,7 +1352,12 @@ void BrnAI::AIAggression::UpdateAggressionStateComeSlowFromBehind()
     {
         mfStateTime       = -1.0f;
         meAggressionState = E_AI_AGGRESSION_STATE_OVERTAKE_FAST;   // 10
-
+        // ARTIST 0x8278B5E0..B604: the console's debug print (flag word 0x82F31908, stream 0x82F31904,
+        // string 0x820C7A20), the same idiom as BrnProgressionManager's dump.
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Slow overtake has fallen too far behind ->> drive past like the wind!\n";
+        }
     }
 
     if (lfLeadingSeparation > KF_SLOW_OVERTAKE_M_AHEAD || StateHasTimedOut())
@@ -1436,7 +1413,7 @@ void BrnAI::AIAggression::UpdateAggressionStateDropBackToSlam(const AICar* /*lpP
 
     if (CanSlam())
     {
-        mfStateTime       = KF_SLAM_TIME;
+        mfStateTime       = 2.5f;   // ARTIST 0x827969B4..B8 loads the literal 2.5f from 0x820C4840, not KF_SLAM_TIME (0x820C427C)
         meAggressionState = E_AI_AGGRESSION_STATE_ATTACK_SLAM;
     }
 
@@ -1500,9 +1477,7 @@ void BrnAI::AIAggression::UpdateAggressionStateFallPast(const AICar* lpPlayerCar
             // Re-roll a short spurt-forward duration from the shared random generator.
             // X360 inlines mRandom's [1,2) ring draw; the (((r-1)+1)*0.5) folds to r*0.5,
             // the fsel clamps to a minimum floor.
-            meAggressionState = E_AI_AGGRESSION_STATE_SPURT_FORWARD;   // 12
-            const f32 lfRoll = (1.0f + mRandom.RandomFloat()) * 0.5f;
-            mfStateTime = (lfRoll >= 0.0f) ? lfRoll : -1.0f;
+            SetState(E_AI_AGGRESSION_STATE_SPURT_FORWARD, (1.0f + mRandom.RandomFloat()) * 0.5f);   // 12
             return;
         }
         meAggressionState = E_AI_AGGRESSION_STATE_OUT_OF_RANGE;   // 0
@@ -1533,10 +1508,8 @@ void BrnAI::AIAggression::UpdateAggressionStateFallPast(const AICar* lpPlayerCar
         // falls back to f31 == flt_820037C8 (-1.0), loaded @0x82793620 -- the same floor as the
         // spurt time above (crash-parity audit G00-D6b; we selected 0.0).
         const f32 lfTimeFactor = mpCar->GetAggressiveness()->GetTimeForSpeedMatch();
-        meAggressionState = E_AI_AGGRESSION_STATE_BE_FODDER;   // 8 (stw @0x827937A8)
-        const f32 lfFodderTime = KF_FODDER_IN_RACE_TIME_SHORT +
-                                 (KF_FODDER_IN_RACE_TIME_LONG - KF_FODDER_IN_RACE_TIME_SHORT) * lfTimeFactor;
-        mfStateTime = (lfFodderTime >= 0.0f) ? lfFodderTime : -1.0f;
+        SetState(E_AI_AGGRESSION_STATE_BE_FODDER,   // 8 (stw @0x827937A8)
+                 vpu::Lerp(KF_FODDER_IN_RACE_TIME_SHORT, KF_FODDER_IN_RACE_TIME_LONG, lfTimeFactor));
     }
 
     const AICar* const lpStyleCar = mpCar;
@@ -1613,18 +1586,18 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
         {
             // `fcmpu aheadness, flt_820C4890 (20.0) ; bge -> 0x827966CC` @0x827966AC/0x827966B0:
             // a NaN aheadness takes the far-ahead arm (FX-AINAN2; `>= 20` sent it to PASSIVE).
-            if (!(GetAheadness(mpPlayerCar, mpCar->GetPosition()) < 20.0f))
+            if (GetAheadness(mpPlayerCar, mpCar->GetPosition()) < 20.0f)
+            {
+                mfStateTime       = 6.0f;
+                meAggressionState = E_AI_AGGRESSION_STATE_PASSIVE;
+            }
+            else
             {
                 if (mpCar->meRelativeLocation == E_RELATIVE_INFRONT_SEPARATING)
                 {
                     mfStateTime       = -1.0f;
                     meAggressionState = E_AI_AGGRESSION_STATE_HANG_AROUND_AHEAD;
                 }
-            }
-            else
-            {
-                mfStateTime       = 6.0f;
-                meAggressionState = E_AI_AGGRESSION_STATE_PASSIVE;
             }
         }
     }
@@ -1636,15 +1609,15 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
 
             // `fcmpu lead, flt_820C41C0 (4.0) ; ble -> 0x82796764` @0x82796740/0x82796744: a NaN
             // lead goes OVERTAKE_TO_SLAM (FX-AINAN2; `<= 4` sent it to DROP_BACK_TO_SLAM).
-            if (!(GetLeadingSeparation(mpPlayerCar, mpCar) > 4.0f))
-            {
-                mfStateTime       = KF_SLAM_MAX_MOVE_TO_POSITION_TIME;
-                meAggressionState = E_AI_AGGRESSION_STATE_OVERTAKE_TO_SLAM;
-            }
-            else
+            if (GetLeadingSeparation(mpPlayerCar, mpCar) > 4.0f)
             {
                 mfStateTime       = KF_DROP_BACK_TO_SLAM_TIME;
                 meAggressionState = E_AI_AGGRESSION_STATE_DROP_BACK_TO_SLAM;
+            }
+            else
+            {
+                mfStateTime       = KF_SLAM_MAX_MOVE_TO_POSITION_TIME;
+                meAggressionState = E_AI_AGGRESSION_STATE_OVERTAKE_TO_SLAM;
             }
         }
         else
@@ -1657,7 +1630,15 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
             // both TAKEN on an unordered compare, so a NaN lead is "ahead" and a NaN schedule
             // offset goes PASSIVE (FX-AINAN2; the `>= 0` spellings sent both the other way). The
             // checkpoint test is `blt` @0x8279680C, which a NaN distance falls through, as `<` does.
-            if (!(lfLeadingSeparation < 0.0f))
+            if (lfLeadingSeparation < 0.0f)
+            {
+                mfStateTime = 12.0f;
+                if (lpCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)
+                    meAggressionState = E_AI_AGGRESSION_STATE_PASSIVE;
+                else
+                    meAggressionState = E_AI_AGGRESSION_STATE_OVERTAKE_FAST;
+            }
+            else
             {
                 if (lpCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)
                 {
@@ -1679,14 +1660,6 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
                     mfStateTime       = 6.0f;
                     meAggressionState = E_AI_AGGRESSION_STATE_FALL_PAST;
                 }
-            }
-            else
-            {
-                mfStateTime = 12.0f;
-                if (lpCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)
-                    meAggressionState = E_AI_AGGRESSION_STATE_PASSIVE;
-                else
-                    meAggressionState = E_AI_AGGRESSION_STATE_OVERTAKE_FAST;
             }
         }
     }
@@ -1770,13 +1743,11 @@ void BrnAI::AIAggression::UpdateAggressionStateOvertakeToSlam(const AICar* /*lpP
     mTargetPos       = GetPositionNextToTarget(mpTargetCar, mpCar, KF_OVERTAKE_TO_SLAM_DISTANCE);
     mbTargetPosValid = true;
 
-    if (mpCar->meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE ||
-        mpCar->meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
+    if (IsInAggressiveMode())
     {
         if (StateHasTimedOut())
         {
-            meAggressionState = E_AI_AGGRESSION_STATE_SPURT_FORWARD;
-            mfStateTime       = (1.0f + mRandom.RandomFloat()) * 0.5f;
+            SetState(E_AI_AGGRESSION_STATE_SPURT_FORWARD, (1.0f + mRandom.RandomFloat()) * 0.5f);
         }
     }
 }
@@ -1816,8 +1787,6 @@ void BrnAI::AIAggression::UpdateAggressionStateVeer()
     mfRelativePositionAhead = KF_POST_SLAM_AHEAD_POSITION;
     meSpeedMatchType        = ESpeedMatch_Enabled;
 
-    bool lbSpurtForward = false;
-
     if (StateHasTimedOut())
     {
         if (!mpCar->mbIsTouchingPlayer)
@@ -1826,21 +1795,17 @@ void BrnAI::AIAggression::UpdateAggressionStateVeer()
             meAggressionState = E_AI_AGGRESSION_STATE_WAIT;
             return;
         }
-        lbSpurtForward = true;
+        SetState(E_AI_AGGRESSION_STATE_SPURT_FORWARD, 1.0f + mRandom.RandomFloat());
+        return;
     }
     else if (mpTargetCar == 0)
     {
         if (mpPlayerCar == 0)
-            lbSpurtForward = true;
-        else
-            mpTargetCar = mpPlayerCar;
-    }
-
-    if (lbSpurtForward)
-    {
-        meAggressionState = E_AI_AGGRESSION_STATE_SPURT_FORWARD;
-        mfStateTime       = 1.0f + mRandom.RandomFloat();
-        return;
+        {
+            SetState(E_AI_AGGRESSION_STATE_SPURT_FORWARD, 1.0f + mRandom.RandomFloat());
+            return;
+        }
+        mpTargetCar = mpPlayerCar;
     }
 
     mTargetPos       = GetPositionNextToTarget(mpTargetCar, mpCar, KF_SLAM_POST_SLAM_ACROSS_SEPARATION);

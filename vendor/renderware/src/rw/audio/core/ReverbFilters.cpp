@@ -73,17 +73,35 @@ AllPassFilter::AllPassFilter()
 void AllPassFilterFunc(s32 count, f32 g1, f32 g2, f32 *base, f32 *work,
                        f32 *feedforwardA, f32 *feedforwardB, IFilter::FilterOutputMode mode)
 {
-    for (s32 n = 0; n < count; ++n)
+    // ARTIST 82B64560: one loop per output mode (the replace loop at 0x82B64588, the
+    // accumulate loop at 0x82B645F0); each keeps both bias round trips and its fused sites.
+    if (mode == 0)
     {
-        // ARTIST 82B64560: preserve both bias round trips and each fused site.
-        const f32 biased = work[n] + KF_DENORMAL_FLUSH;
-        work[n] = biased - KF_DENORMAL_FLUSH;
-        const f32 y = base[n] - g1 * work[n];
-        feedforwardA[n] = y;
-        const f32 yBiased = y + KF_DENORMAL_FLUSH;
-        feedforwardA[n] = yBiased - KF_DENORMAL_FLUSH;
-        const f32 tap = feedforwardA[n] * g1 + work[n];
-        feedforwardB[n] = mode ? tap * g2 + feedforwardB[n] : tap * g2;
+        for (s32 n = 0; n < count; ++n)
+        {
+            const f32 biased = work[n] + KF_DENORMAL_FLUSH;
+            work[n] = biased - KF_DENORMAL_FLUSH;
+            const f32 y = base[n] - g1 * work[n];
+            feedforwardA[n] = y;
+            const f32 yBiased = y + KF_DENORMAL_FLUSH;
+            feedforwardA[n] = yBiased - KF_DENORMAL_FLUSH;
+            const f32 tap = feedforwardA[n] * g1 + work[n];
+            feedforwardB[n] = tap * g2;
+        }
+    }
+    else
+    {
+        for (s32 n = 0; n < count; ++n)
+        {
+            const f32 biased = work[n] + KF_DENORMAL_FLUSH;
+            work[n] = biased - KF_DENORMAL_FLUSH;
+            const f32 y = base[n] - g1 * work[n];
+            feedforwardA[n] = y;
+            const f32 yBiased = y + KF_DENORMAL_FLUSH;
+            feedforwardA[n] = yBiased - KF_DENORMAL_FLUSH;
+            const f32 tap = feedforwardA[n] * g1 + work[n];
+            feedforwardB[n] = tap * g2 + feedforwardB[n];
+        }
     }
 }
 

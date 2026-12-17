@@ -633,10 +633,8 @@ void ReChannelGainMix(f32 *ppDst[], f32 *ppSrc[], f32 gain,
     // mulli r11, r7, 6 ; add r6 ; addi -7 ; slwi 1.
     const u8 *range =
         &gReChannelGainRangeTable[2 * (6 * numSrcChannels + numDstChannels - 7)];
-    u32 first = range[0];      // lbz 0(r30)
-    const u32 last = range[1]; // lbz 1(r30)
-
-    for (; first <= last; ++first)
+    // ARTIST 0x82B6ABCC re-reads the range end (lbz 1(r30)) after every pair.
+    for (u32 first = range[0]; first <= range[1]; ++first)
     {
         const u8 b = gReChannelGainPairTable[first];
         MixWithGain(ppDst[b & 7], ppSrc[(b >> 3) & 7],

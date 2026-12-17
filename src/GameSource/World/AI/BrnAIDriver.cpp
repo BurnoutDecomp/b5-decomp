@@ -533,7 +533,6 @@ namespace BrnAI
     // ====================================================================================
     void AIDriver::UpdateBehaviour(f32 lfTimeStep, AICar* lpPlayerCar)
     {
-        (void)lpPlayerCar;
         AICar* lpCar = mpCar;
 
         if (lpCar->IsCrashing())
@@ -579,7 +578,7 @@ namespace BrnAI
                     lpCar->mePreviousBehaviour = E_AI_BEHAVIOUR_FIGHTING;   // stw 0x14B8, 4
                     lpCar->meBehaviour         = E_AI_BEHAVIOUR_CRUISING;   // stw 0x14B4, 3
                 }
-                GetAggression()->Update(lfTimeStep, GetAggressionVictimCar());
+                GetAggression()->Update(lfTimeStep, lpPlayerCar);
                 UpdateStuck(lfTimeStep);
                 break;
 
@@ -2252,9 +2251,9 @@ namespace BrnAI
         }
         else
         {
-            mbCurrentRouteComplete = 1;
-            GetRacingLine().mfDefaultPerpendicularOffset = 0.0f;
             GetRacingLine().mbDefiniteDestination        = false;
+            GetRacingLine().mfDefaultPerpendicularOffset = 0.0f;
+            mbCurrentRouteComplete = 1;
         }
     }
 
@@ -2368,7 +2367,7 @@ namespace BrnAI
         }
 
         // DWARF: non-const float32_t[3] lafPIDCoefficients (cpp:2817) / lafDriftPIDCoefficients (:2818).
-        f32 lafPIDCoefficients[3]      = { KF_P, KF_I, KF_D };
+        f32 lafPIDCoefficients[3]      = { 1.5f, KF_I, KF_D };  // ARTIST 0x8277DAD4 loads the first gain from the 1.5f literal pool 0x82004D04, not the KF_P object
         f32 lafDriftPIDCoefficients[3] = { KF_DRIFTP, KF_DRIFTI, KF_DRIFTD };
 
         mPIDController.Prepare(lafPIDCoefficients);           // r3 = this + 0x1B34

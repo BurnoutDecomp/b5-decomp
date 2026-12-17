@@ -101,14 +101,15 @@ void TimerManager::ExecuteTimers(TimerManager *self, int collectionIndex)
         self->mpCurrentHandle = 0;         // +0x3C = 0
         pNode = reinterpret_cast<Collection::ItemNode *>(pNode->node.pnext);
 
-        if (pDeferred)
+        // ARTIST 0x82B6BF9C places the elapsed-cycles store first.
+        if (!pDeferred)
         {
-            self->maCollections[self->miCurrentCollection].RemoveNode(pDeferred);
-            self->mpDeferredRemoveNode = 0; // +0x44 = 0
+            pHandle->mCpuTicks = GetCpuCycle() - startCycle;
         }
         else
         {
-            pHandle->mCpuTicks = GetCpuCycle() - startCycle;
+            self->maCollections[self->miCurrentCollection].RemoveNode(pDeferred);
+            self->mpDeferredRemoveNode = 0; // +0x44 = 0
         }
     }
 }

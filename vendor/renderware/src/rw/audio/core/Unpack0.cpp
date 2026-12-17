@@ -36,61 +36,53 @@ inline unsigned int Rol4(unsigned int v, unsigned int n)
 // (still-positive) magnitude; at LABEL_11 the sign bit flips the value via
 // -1 - v5. The arithmetic shifts (srawi) are signed `>> 1`.
 // ---------------------------------------------------------------------------
-int Unpack0::UnpackInt32(const unsigned char* a1, unsigned int* a2)
+int Unpack0::UnpackInt32(const unsigned char* src, unsigned int* pOut)
 {
-    int v3;            // r9  -- sign bit
-    unsigned int v4;   // r10 -- first byte
-    unsigned int v5;   // r11 -- decoded magnitude
-    int result;        // r3  -- bytes consumed
-    int v7;            // r11
-    int v8;            // r9
-    int v9;            // r11
+    // ARTIST 0x82B6B820..0x82B6B8A0 compares the lead byte signed (cmpwi) and shifts the
+    // assembled payload arithmetically (srawi); the 3- and 4-byte arms share the sign and
+    // the 0x1860 bias (0x82B6B8DC), the 4-byte arm adds 0x60000 first (addis r11,r11,6).
+    int sign = 0;
+    int value;
+    int bytes;
+    const int lead = src[0];
+    if (lead < 0xC0)
+    {
+        value = lead >> 1;
+        sign = lead & 1;
+        bytes = 1;
+    }
+    else if (lead < 0xF0)
+    {
+        const int b1 = src[1];
+        bytes = 2;
+        sign = b1 & 1;
+        value = ((((lead << 8) | b1) >> 1) & 0xFFFF9FFF) + 0x60;
+    }
+    else if (lead < 0xFC)
+    {
+        const int b2 = src[2];
+        bytes = 3;
+        value = (((((src[1] | (lead << 8)) << 8) & 0xFF0FFFFF) | b2) >> 1) + 0x1860;
+        sign = b2 & 1;
+    }
+    else if (lead < 0xFF)
+    {
+        const int b3 = src[3];
+        bytes = 4;
+        value = ((((((lead << 16) & 0x30000) | (((src[1] << 8) | src[2]) & 0x3FFFF)) << 8) | (b3 & ~1)) >> 1)
+              + 0x60000 + 0x1860;
+        sign = b3 & 1;
+    }
+    else
+    {
+        bytes = 5;
+        value = (((((src[1] << 8) | src[2]) << 8) | src[3]) << 8) | src[4];
+    }
 
-    v3 = 0;
-    v4 = *a1;
-    if (v4 < 0xC0)
-    {
-        v5 = v4 >> 1;
-        v3 = v4 & 1;
-        result = 1;
-        goto LABEL_11;
-    }
-    if (*a1 < 0xF0u)
-    {
-        v7 = a1[1];
-        result = 2;
-        v3 = v7 & 1;
-        v5 = ((((v4 << 8) | v7) >> 1) & 0xFFFF9FFF) + 96;
-        goto LABEL_11;
-    }
-    if (*a1 < 0xFCu)
-    {
-        v8 = a1[2];
-        result = 3;
-        v9 = (((a1[1] | (v4 << 8)) << 8) & 0xFF0FFFFF | v8) >> 1;
-        goto LABEL_9;
-    }
-    if (*a1 != 255)
-    {
-        v8 = a1[3];
-        result = 4;
-        v9 = (((((Rol4(a1[1], 8) | a1[2]) & 0x3FFFF | (v4 << 16) & 0x30000) << 8)
-               | (unsigned int)(v8 & 0xFFFFFFFE)) >> 1) + 393216;
-        goto LABEL_9;
-    }
-    result = 5;
-    v5 = ((((Rol4(a1[1], 8) | a1[2]) << 8) | a1[3]) << 8) | a1[4];
-    goto LABEL_11;
-
-LABEL_9:
-    v3 = v8 & 1;
-    v5 = (unsigned int)(v9 + 6240);
-
-LABEL_11:
-    if (v3)
-        v5 = -1 - v5;
-    *a2 = v5;
-    return result;
+    if (sign)
+        value = -1 - value;
+    *pOut = static_cast<unsigned int>(value);
+    return bytes;
 }
 
 // ---------------------------------------------------------------------------

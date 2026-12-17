@@ -483,9 +483,12 @@ bool DelayLine::Resize(s32 maxDelaySamples)
         f32 *const pNew = static_cast<f32 *>(
             System::GetInstance()->mpAllocator->Alloc(4u * static_cast<u32>(miChannelCount) * static_cast<u32>(newCapacity),
                                KA_DELAY_BUFFER, EA::Allocator::kFlagPermMemory, 128, 0));
+        // ARTIST 0x82B6CBFC: a failed allocation clears the result and skips the
+        // max-delay store below.
         if (!pNew)
-            return false;
-
+            ok = false;
+        else
+        {
         f32 *pChannelDst = pNew;
         for (s32 channel = 0; channel < miChannelCount; ++channel)
         {
@@ -519,9 +522,11 @@ bool DelayLine::Resize(s32 maxDelaySamples)
         miWritePhase = miGuardSamples; // +0x34 <- old +0x18
         mpBuffer = pNew;               // +0x00
         miCapacity = newCapacity;      // +0x14
+        }
     }
 
-    miMaxDelaySamples = maxDelaySamples; // +0x0C
+    if (ok)
+        miMaxDelaySamples = maxDelaySamples; // +0x0C
     return ok;
 }
 

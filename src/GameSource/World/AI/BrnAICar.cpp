@@ -523,7 +523,7 @@ namespace BrnAI
             else
             {
                 mbIsAheadOfPlayer = liThisCheckpoint > liPlayerCheckpoint;
-                mfDistanceAheadOfPlayer = (liThisCheckpoint > liPlayerCheckpoint)
+                mfDistanceAheadOfPlayer = mbIsAheadOfPlayer
                                               ? KF_AHEAD_DISTANCE
                                               : -KF_AHEAD_DISTANCE;
             }
@@ -1406,23 +1406,24 @@ namespace BrnAI
     // ==================================================================================
     bool AICar::IsFreeRoamingCarsRouteOld()
     {
-        if (mbIsCrashing)
-            return false;
+        if (!mbIsCrashing)
+        {
+            const Route* lpThisRoute = GetRoute();
+            if (!(HasValidRoute() && lpThisRoute->GetNodeCount() > 1))
+                return true;
 
-        const Route* lpThisRoute = GetRoute();
-        if (!(HasValidRoute() && lpThisRoute->GetNodeCount() > 1))
-            return true;
-
-        const RouteNode* lpLast = lpThisRoute->GetNode(lpThisRoute->GetNodeCount() - 1);
-        const Vector3 lLastPos(lpLast->GetX(), 0.0f, lpLast->GetY());
-        const f32 lfDistance = vpu::Magnitude(lLastPos - GetPosition());
-        // `fcmpu dist, flt_820C4160 (300.0) ; bge -> return false` 0x8276FD0C/0x8276FD10: a NaN
-        // distance is "not old" and keeps its destination (FX-AINAN2; `>=` invalidated it).
-        if (!(lfDistance < KF_FREE_ROAM_CAR_PROXIMITY_TO_GOAL))
-            return false;
-
-        muDestinationSectionIndex = KI_INVALID_SECTION_INDEX;                               // sth 0x7FFF,0x1536
-        return true;
+            const RouteNode* lpLast = lpThisRoute->GetNode(lpThisRoute->GetNodeCount() - 1);
+            const Vector3 lLastPos(lpLast->GetX(), 0.0f, lpLast->GetY());
+            const f32 lfDistance = vpu::Magnitude(lLastPos - GetPosition());
+            // `fcmpu dist, flt_820C4160 (300.0) ; bge -> return false` 0x8276FD0C/0x8276FD10: a NaN
+            // distance is "not old" and keeps its destination (FX-AINAN2; `>=` invalidated it).
+            if (lfDistance < KF_FREE_ROAM_CAR_PROXIMITY_TO_GOAL)
+            {
+                muDestinationSectionIndex = KI_INVALID_SECTION_INDEX;                           // sth 0x7FFF,0x1536
+                return true;
+            }
+        }
+        return false;
     }
 
     // ==================================================================================
@@ -1940,11 +1941,8 @@ namespace BrnAI
             muResetOnTrackSectionIndex = KI_INVALID_SECTION_INDEX;                          // 0x827928A8 sth r11(0x7FFF),0x1530
             muResetOnTrackStartPortal  = 0;                                                 // 0x827928AC stb r30(li 0 @0x82792848),0x1538
             muResetOnTrackEndPortal    = 1;                                                 // 0x827928B0 stb r9(li 1 @0x82792850),0x1539
+            mPosition.SetZero();                                                            // vspltisw 0 -> stvx128 0x1430
             meResetSpeedType           = E_RESET_SPEED_TYPE_COUNT;                          // 0x827928B4 stw r8(0x14),0x14D0 <- 20
-            {
-                const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-                mPosition = lAggregateValue;
-            }                                          // vspltisw 0 -> stvx128 0x1430
         }
 
         mbPlaceOnTrackRequested = false;                                                    // 0x153C
@@ -1974,11 +1972,11 @@ namespace BrnAI
         mbIsInMasterRoute       = false;                                                    // 0x154E
         mfScheduleOffset0       = 0.0f;                                                     // 0x1518
         mfScheduleOffset1       = 0.0f;                                                     // 0x151C
-        miProximityIndex        = -100;                                                     // 0x152C
         {
             const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
             mLastRoutePosition = lAggregateValue;
         }                                // stfs f31 x3 + stw 0 -> stvx128 0x1480
+        miProximityIndex        = -100;                                                     // 0x152C
     }
 
     // ==================================================================================

@@ -243,7 +243,6 @@ Voice *Voice::ExpelImmediate(Voice *self, u8 immediate)
     if (self->mucState == 2)
         return self;
 
-    u8 numStages = self->mucNumStages;
     self->mucExpelImmediate = immediate;
     self->mfAverageCpuTicks = 0.0f;
     self->miLastFrameCpuTicks = 0;
@@ -251,7 +250,8 @@ Voice *Voice::ExpelImmediate(Voice *self, u8 immediate)
     self->mucState = 2;
     self->mafCpuTickHistory[1] = 0.0f;
 
-    for (u8 i = 0; i < numStages; ++i)
+    // ARTIST 0x82B6E0A0 reloads the stage count each pass and compares unsigned.
+    for (u32 i = 0; i < self->mucNumStages; ++i)
         self->mpPlugIns[i]->mCpuTicks = 0;
 
     // Drop it from the active list (side effects only; the asm leaves RemoveActiveVoice's
@@ -326,25 +326,21 @@ void Voice::ReleaseImmediate(Voice *self, u8 keepInList)
 // -------------------------------------------------------------------------------------
 bool Voice::RemoveActiveVoice(Voice *self)
 {
-    System *system = self->mpSystem;
-    if (!system->muActiveVoiceCount)
-        return false;
-
-    u32 index = 0;
-    VoiceActiveNode *nodes = system->mppVoiceListNodes;
-    while (nodes[index].mpVoice != self)
+    // ARTIST 0x82B6C1B8..0x82B6C238: a signed walk over the active count, and every access
+    // after the call re-reads the voice's System pointer.
+    for (int index = 0; index < self->mpSystem->muActiveVoiceCount; ++index)
     {
-        if (++index >= system->muActiveVoiceCount)
-            return false;
+        if (self->mpSystem->mppVoiceListNodes[index].mpVoice == self)
+        {
+            System::RemoveVoiceFromExpulsionCandidateList(self->mpSystem, self);
+
+            --self->mpSystem->muActiveVoiceCount;
+            std::memmove(&self->mpSystem->mppVoiceListNodes[index], &self->mpSystem->mppVoiceListNodes[index + 1],
+                         sizeof(VoiceActiveNode) * (self->mpSystem->muActiveVoiceCount - index));
+            return true;
+        }
     }
-
-    System::RemoveVoiceFromExpulsionCandidateList(system, self);
-
-    --system->muActiveVoiceCount;
-    VoiceActiveNode *base = system->mppVoiceListNodes;
-    std::memmove(&base[index], &base[index + 1],
-                 sizeof(VoiceActiveNode) * (system->muActiveVoiceCount - index));
-    return true;
+    return false;
 }
 
 // -------------------------------------------------------------------------------------

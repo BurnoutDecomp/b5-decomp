@@ -66,12 +66,10 @@ void CpuLoadBalancer::Balance()
     u32 luStartCycle = GetCpuCycle();
 
     // Close the frame's useful span: (now + accumulator) - last stamp.
-    u32 luNow = GetCpuCycle();
-    u32 luFrameCycles = luNow + mOverheadCounter.mCpuCycles - mOverheadCounter.mCpuCycleStart;
-    mOverheadCounter.mCpuCycles = luFrameCycles;
+    mOverheadCounter.mCpuCycles = GetCpuCycle() + (mOverheadCounter.mCpuCycles - mOverheadCounter.mCpuCycleStart);
 
     // Roll into the moving average, then overwrite the current history slot with this frame.
-    mOverheadAverager.Average(static_cast<f32>(luFrameCycles));
+    mOverheadAverager.Average(static_cast<f32>(mOverheadCounter.mCpuCycles));
     mOverheadCounter.Reset();
 
     // Re-anchor the span for the culling work below.
@@ -120,19 +118,15 @@ void CpuLoadBalancer::Balance()
 Voice *CpuLoadBalancer::FindLowestPriorityVoice()
 {
     System *system = mpSystem;
-    u32 luCount = system->muActiveVoiceCount;
-    if (luCount == 0)
-        return 0;
-
-    u32 luFreshStamp = system->muFrameCounter - 1;
     Voice *lpBest = 0;
     u32 luBestIndex = 0xFFFFFFFFu;
     f32 lfBestPriority = KF_FLT_MAX;
+    u32 luFreshStamp = system->muFrameCounter - 1;
 
-    VoiceActiveNode *node = system->mppVoiceListNodes;
-    do
+    // ARTIST 0x82B67678: a signed walk over the active count.
+    for (int i = 0; i < system->muActiveVoiceCount; ++i)
     {
-        Voice *voice = node->mpVoice;
+        Voice *voice = system->mppVoiceListNodes[i].mpVoice;
         if (voice->mucState != 2)
         {
             u32 luIndex = voice->muCreateStamp;
@@ -152,8 +146,7 @@ Voice *CpuLoadBalancer::FindLowestPriorityVoice()
                 luBestIndex = luIndex;
             }
         }
-        ++node;
-    } while (--luCount != 0);
+    }
 
     if (lfBestPriority < KF_MAX_LOAD)
         return lpBest;

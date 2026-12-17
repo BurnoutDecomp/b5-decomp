@@ -631,23 +631,22 @@ void System::RemoveTimer(System *self, TimerHandle *handle)
 // -------------------------------------------------------------------------------------
 void System::RemoveVoiceFromExpulsionCandidateList(System *self, Voice *voice)
 {
+    // ARTIST 0x82B6BDB0..0x82B6BDE4: the walk re-reads the live count each pass, an exhausted
+    // walk returns at once, and a hit is checked against the count read on entry.
     u32 count = self->muExpelAfterDecayCount;
-    if (!count)
-        return;
-
-    u32 index = 0;
-    while (self->mpExpelAfterDecayList[index] != voice)
+    for (u32 index = 0; index < self->muExpelAfterDecayCount; ++index)
     {
-        if (++index >= self->muExpelAfterDecayCount)
+        if (self->mpExpelAfterDecayList[index] == voice)
+        {
+            if (index < count)
+            {
+                u32 last = count - 1;
+                self->muExpelAfterDecayCount = last;
+                if (last != 0 && last != index)
+                    self->mpExpelAfterDecayList[index] = self->mpExpelAfterDecayList[last];
+            }
             return;
-    }
-
-    if (index < count)
-    {
-        u32 last = count - 1;
-        self->muExpelAfterDecayCount = last;
-        if (count != 1 && last != index)
-            self->mpExpelAfterDecayList[index] = self->mpExpelAfterDecayList[last];
+        }
     }
 }
 
