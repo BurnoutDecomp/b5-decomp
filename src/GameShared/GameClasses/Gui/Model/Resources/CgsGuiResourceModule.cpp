@@ -440,15 +440,16 @@ namespace CgsGui
     // container bundle file loaded.
     void GuiResourceModule::LoadBundleForMissingResources(OutputBuffer* lpOutput)
     {
-        for (s32 li = 0; li < miNumPendingResources; ++li)
+        // DWARF CgsGuiResourceModule.cpp:276 liPendingResourceIndex, :279 lBundle (const reference).
+        for (s32 liPendingResourceIndex = 0; liPendingResourceIndex < miNumPendingResources; ++liPendingResourceIndex)
         {
-            GuiBundleToLoad& lrBundle = maBundlesPending[li];
-            if (!lrBundle.mbLoaded && lrBundle.meLoadUnload == E_GUI_RESOURCEREQUEST_LOAD)
+            const GuiBundleToLoad& lBundle = maBundlesPending[liPendingResourceIndex];
+            if (!lBundle.mbLoaded && lBundle.meLoadUnload == E_GUI_RESOURCEREQUEST_LOAD)
             {
-                CGS_ASSERT_AT(lrBundle.mbParsed == false,
+                CGS_ASSERT_AT(lBundle.mbParsed == false,
                     "lBundle.mbParsed == false", CGS_ARTIST_FILE, 283 /* ARTIST 0x8285F768 */);
 
-                LoadBundle(lrBundle, lpOutput);
+                LoadBundle(lBundle, lpOutput);
             }
         }
     }
@@ -563,19 +564,20 @@ namespace CgsGui
                 mNumWaitingResourceAllocations = 0;
 
                 // DWARF CgsGuiResourceModule.cpp:441 lBundle; ARTIST 0x8285F8A0..0x8285F910 writes only the name, path,
-                // type and bank into it (no zeroing of the rest of the record).
+                // type and bank into it (no zeroing of the rest of the record), in the order path (0xB4), bank (0xC4),
+                // name (0xA0), type (0xB8) (0x8285F8A4..0x8285F8CC, then 0x8285F8EC..0x8285F900).
                 GuiBundleToLoad lBundle;
-                lBundle.mpcBundleNameToLoad = "PERSISTENTAPT";
                 lBundle.mpcPathToBundle     = mbHighDef ? KAAC_RESOURCE_TEMPLATES[2]
                                                         : KAAC_RESOURCE_TEMPLATES[3];
-                lBundle.meResourceType      = static_cast<ResourceRequestTypes>(7);
                 lBundle.miBundleBank        = miAptPersistentBundleBank;
+                lBundle.mpcBundleNameToLoad = "PERSISTENTAPT";
+                lBundle.meResourceType      = static_cast<ResourceRequestTypes>(7);
                 LoadBundle(lBundle, lpOutput);
 
-                lBundle.mpcBundleNameToLoad = "GUITEXTURES.BIN";
                 lBundle.mpcPathToBundle     = KAAC_RESOURCE_TEMPLATES[11];
-                lBundle.meResourceType      = static_cast<ResourceRequestTypes>(11);
                 lBundle.miBundleBank        = miTexturesBundlePoolId;
+                lBundle.mpcBundleNameToLoad = "GUITEXTURES.BIN";
+                lBundle.meResourceType      = static_cast<ResourceRequestTypes>(11);
                 LoadBundle(lBundle, lpOutput);
 
                 meAcquireStage   = E_ACQUIRESTAGE_WAIT;

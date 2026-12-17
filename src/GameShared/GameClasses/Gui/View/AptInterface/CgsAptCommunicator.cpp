@@ -39,8 +39,8 @@ extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8
 //   * `EAStringC lScratch;  pValue->toString(&lScratch);  ...  /*dtor*/` is the codegen
 //     the X360 shows as `v[0]=&unk_82F72FF8 (the empty-string sentinel); toString(v);
 //     ...; EAStringC::DecreaseInternalRefCount(v[0])`. Reconstructed as a plain local.
-//   * The `while(*p++) ; len = p-s-1; CalculateHash(s,len)` strlen-then-hash idiom is
-//     kept as CalculateHash with an explicit length (CalculateHash takes char*,len).
+//   * The `while(*p++) ; len = p-s-1; CalculateHash(s,len)` strlen-then-hash idiom is the
+//     header-inline CalculateHash(const char*) (CgsHash.h, DWARF CgsHash.h:47) expanded at the call site.
 //   * The packed AptValue type/flag tests `(w & 0x7F)==N`, `((w<<25)>>25)==N`,
 //     `(w>>27)&1` read getVtblIndex()/getIsDefined() through the named bitfield, not
 //     raw offsets.
@@ -178,7 +178,7 @@ namespace CgsGui
             CGS_ASSERT_AT(mpacReservedVariableNames[liIndex] != 0, "mpacReservedVariableNames[liIndex]",
                           CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 934);
             mauReservedVariablesHashes[liIndex] = CgsContainers::CgsHash::CalculateHash(
-                mpacReservedVariableNames[liIndex], static_cast<int>(std::strlen(mpacReservedVariableNames[liIndex])));
+                mpacReservedVariableNames[liIndex]);
         }
     }
 
@@ -235,9 +235,8 @@ namespace CgsGui
         EAStringC lReferenceName;
         lpComponentReference->toString(&lReferenceName);
 
-        u32 luHashedName = CgsContainers::CgsHash::CalculateHash(lpcName, static_cast<int>(std::strlen(lpcName)));
-        u32 luHashedRefName = CgsContainers::CgsHash::CalculateHash(
-            lReferenceName.GetBuffer(), static_cast<int>(std::strlen(lReferenceName.GetBuffer())));
+        u32 luHashedName = CgsContainers::CgsHash::CalculateHash(lpcName);
+        u32 luHashedRefName = CgsContainers::CgsHash::CalculateHash(lReferenceName.GetBuffer());
 
         mAptComponentList.SetHashedName(muNumActivecomponents, luHashedName);
         mAptComponentList.SetHashedReferenceName(muNumActivecomponents, luHashedRefName);
@@ -274,8 +273,7 @@ namespace CgsGui
                              CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 781);
 
         s32 lnComponent = -1;
-        const u32 luHashedNameKey = CgsContainers::CgsHash::CalculateHash(
-            lpacName, static_cast<int>(std::strlen(lpacName)));
+        const u32 luHashedNameKey = CgsContainers::CgsHash::CalculateHash(lpacName);
 
         for (u32 luIndex = 0; luIndex < muNumActivecomponents; ++luIndex)
         {
@@ -662,8 +660,7 @@ namespace CgsGui
         // Render the key value to text and hash it.
         EAStringC lDataKeyString;
         lDataKey->toString(&lDataKeyString);
-        u32 luHashedDataKey = CgsContainers::CgsHash::CalculateHash(
-            lDataKeyString.GetBuffer(), static_cast<int>(std::strlen(lDataKeyString.GetBuffer())));
+        u32 luHashedDataKey = CgsContainers::CgsHash::CalculateHash(lDataKeyString.GetBuffer());
 
         for (s32 liIndex = 0; liIndex < mAptComponentList.GetUsedData(lnComponentIndex); ++liIndex)
         {
@@ -718,18 +715,17 @@ namespace CgsGui
         {
             lpComponentReference = AptExtObject::GetParam(3);
 
-            u32 luComponents = muNumActivecomponents;
-            if (luComponents >= static_cast<u32>(AptComponentList::KU_MAX_COMPONENTS))
+            if (muNumActivecomponents >= static_cast<u32>(AptComponentList::KU_MAX_COMPONENTS))
             {
                 // Capacity overflow: dump the component table (debug) then assert.
-                for (s32 liComp = 0; liComp < static_cast<s32>(muNumActivecomponents); ++liComp)
+                for (u32 luComponents = 0; luComponents < muNumActivecomponents; ++luComponents)
                 {
-                    if (mAptComponentList.GetUsedData(liComp) != 0
+                    if (mAptComponentList.GetUsedData(luComponents) != 0
                         && (CgsDev::Message::gxMessageFilterFlags & 1))
                     {
                         *CgsDev::Log::gpDebugPrint
                             << "Component -> \""
-                            << mAptComponentList.GetName(liComp)
+                            << mAptComponentList.GetName(luComponents)
                             << "\"\n";
                     }
                 }
@@ -743,7 +739,7 @@ namespace CgsGui
                 }
 
                 CGS_FAIL_STREAM_AT("Invalid number of components in AptCommunicator::SendAptEvent: "
-                                   << luComponents << " max: "
+                                   << muNumActivecomponents << " max: "
                                    << static_cast<s32>(AptComponentList::KU_MAX_COMPONENTS) << "\n",
                                    CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 183);
             }
@@ -763,15 +759,7 @@ namespace CgsGui
         lAptTrigger.miUniqueId        = liUniqueId;
         lAptTrigger.mpacComponentName = lComponentNameString.GetBuffer();
         lAptTrigger.mpComponentRef    = lpComponentReference;
-        {
-            const char* lpacName = lComponentNameString.GetBuffer();
-            const char* lpcNameEnd = lpacName;
-            while (*lpcNameEnd++)
-            {
-            }
-            lAptTrigger.muComponentNameHash = CgsContainers::CgsHash::CalculateHash(
-                const_cast<char*>(lpacName), static_cast<int>(lpcNameEnd - lpacName - 1));
-        }
+        lAptTrigger.muComponentNameHash = CgsContainers::CgsHash::CalculateHash(lComponentNameString.GetBuffer());
 
         if (liEventId == GuiEventAptTrigger::E_APT_EVENT_ONLOAD
             || liEventId == GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE

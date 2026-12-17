@@ -35,23 +35,16 @@ namespace
 // DWARF CgsParticleSystem2d.h:194 -- ARTIST's 0x8305A950 (a vector object its dynamic initialiser fills).
 const rw::math::vpu::VecFloat ParticleSystem2d::KF_COLOURSCALE(255.0f);
 
-// 0x827DE758 -- prime the mfLastTime sentinel (guest +0x9C) to -FLT_MAX and zero-fill what
-// the ctor's unrolled clear loops touch: two 5-dword groups in the unattributed span, then
-// mpAllocator (guest +0x2150) and the three render-state Resources (each a 5-dword
-// BaseResources<5> on the X360 == a whole rw::Resource zero-fill here). The state POINTERS
-// between the Resources are the clear pattern's gaps -- the guest ctor leaves them
-// uninitialised, so this ctor does too. Every other member of this (much larger) object is
-// left as-is by this function -- faithful to the asm, which writes nothing else.
+// 0x827DE758 -- prime the mfLastTime sentinel (guest +0x9C) to -FLT_MAX and null mpAllocator (guest +0x2150, the
+// store at 0x827DE81C). The three render-state Resources (+0x2154 / +0x216C / +0x2184) are the members' own default
+// constructors (rw::Resource(): five zero lanes, then lane 0 again, ARTIST 0x827DE7D0..0x827DE814), as are the
+// BillboardRenderer / Random members: the body writes nothing else. The state POINTERS between the Resources are the
+// clear pattern's gaps -- the guest ctor leaves them uninitialised, so this ctor does too.
 ParticleSystem2d::ParticleSystem2d()
 {
     mfLastTime = KF_TIME_NEVER;  // guest +0x9C
 
-    // guest +0x2150 (mpAllocator), then the three render-state Resources on the same
-    // gap-aware pattern (+0x2154.., +0x216C.., +0x2184..).
     mpAllocator = NULL;
-    mTextureStateResource      = rw::Resource();
-    mBlendStateResource        = rw::Resource();
-    mDepthStencilStateResource = rw::Resource();
 }
 
 // 0x8284F6B8 -- release the system's dynamic storage. Asserts the allocator is still bound
