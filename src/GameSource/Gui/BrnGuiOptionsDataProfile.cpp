@@ -497,9 +497,9 @@ void OptionsDataProfile::OnlineSaveRoute::OnlineSaveRouteEvent::Construct(
     mJunctionId    = luJunctionID;   // +0x80
     miNumLandmarks = liNumLandmarks; // +0x84
 
-    for (s32 li = 0; li < miNumLandmarks; ++li)
+    for (s32 liIndex = 0; liIndex < miNumLandmarks; ++liIndex)
     {
-        maLandmarkIndices[li] = lpaLandmarks[li];
+        maLandmarkIndices[liIndex] = lpaLandmarks[liIndex];
     }
 }
 

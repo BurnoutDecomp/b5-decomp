@@ -25,24 +25,24 @@ void GuiFsmController::Construct()
     mpFSMAllocator = 0;
     mePrepareStage = E_PREPARESTAGE_START;
 
-    for (u32 luFlow = 0; luFlow < KU_NUM_FLOWS; ++luFlow)
+    for (s32 liCounter = 0; liCounter < KU_NUM_FLOWS; ++liCounter)
     {
-        mapFlows[luFlow] = 0;
-        maeFlowLoadState[luFlow] = E_FLOWLOADSTAGE_UNLOADED;
-        maHashToLoad[luFlow] = 0;
-        mapLoadNotification[luFlow] = 0;
-        mapUnloadNotification[luFlow] = 0;
-        mbFsmTransitionPending[luFlow] = false;
+        mapFlows[liCounter] = 0;
+        maeFlowLoadState[liCounter] = E_FLOWLOADSTAGE_UNLOADED;
+        maHashToLoad[liCounter] = 0;
+        mapLoadNotification[liCounter] = 0;
+        mapUnloadNotification[liCounter] = 0;
+        mbFsmTransitionPending[liCounter] = false;
 
         // ARTIST824F19A0..19B4 leaves the initial-state word untouched. The initial state
         // id and the waiting flag are written after the change request (ARTIST 0x824F19A8
         // / 0x824F19E8, the same order as the PS3 body).
-        mFsmToChangeTo[luFlow].meFlowToUse = E_GUIFLOW_COUNT;
-        mFsmToChangeTo[luFlow].meFsmToRun = E_GUI_HUD_NUMSFSMS;
-        mInitialStateId[luFlow] = 0;
-        mFsmToChangeTo[luFlow].mFsmId = CgsIDCompress(" ");
-        mCurrentFsm[luFlow] = mFsmToChangeTo[luFlow];
-        mbModeManagerWaitingForResponse[luFlow] = false;
+        mFsmToChangeTo[liCounter].meFlowToUse = E_GUIFLOW_COUNT;
+        mFsmToChangeTo[liCounter].meFsmToRun = E_GUI_HUD_NUMSFSMS;
+        mInitialStateId[liCounter] = 0;
+        mFsmToChangeTo[liCounter].mFsmId = CgsIDCompress(" ");
+        mCurrentFsm[liCounter] = mFsmToChangeTo[liCounter];
+        mbModeManagerWaitingForResponse[liCounter] = false;
     }
 
 }

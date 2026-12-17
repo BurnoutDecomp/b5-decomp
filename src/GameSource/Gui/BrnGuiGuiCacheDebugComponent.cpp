@@ -82,8 +82,8 @@ namespace BrnGui
     void GuiCacheDebugComponent::ShowGuiCacheStatusCallback(void* lpData)
     {
         CGS_ASSERT_STREAM_AT(lpData != 0, "ShowGuiCacheStatusCallback: Invalid data in the callback", CGS_ARTIST_FILE, 433);
-        GuiCacheDebugComponent* lpThis = static_cast<GuiCacheDebugComponent*>(lpData);
-        lpThis->mbShowGuiCacheStatus = !lpThis->mbShowGuiCacheStatus;
+        static_cast<GuiCacheDebugComponent*>(lpData)->mbShowGuiCacheStatus =
+            !static_cast<GuiCacheDebugComponent*>(lpData)->mbShowGuiCacheStatus;
     }
 
     // ARTIST 0x824ED410; the original callback asserts, then toggles this+0x15.
@@ -91,8 +91,8 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpData != 0, "ShowAptComponentGuiCacheStatusCallback: Invalid data in the callback", CGS_ARTIST_FILE, 446);
 
-        GuiCacheDebugComponent* lpThis = static_cast<GuiCacheDebugComponent*>(lpData);
-        lpThis->mbShowAptComponentGuiCacheStatus = !lpThis->mbShowAptComponentGuiCacheStatus;
+        static_cast<GuiCacheDebugComponent*>(lpData)->mbShowAptComponentGuiCacheStatus =
+            !static_cast<GuiCacheDebugComponent*>(lpData)->mbShowAptComponentGuiCacheStatus;
     }
 
     // ARTIST 0x82505800. Draw the two independent status panels in their original order.

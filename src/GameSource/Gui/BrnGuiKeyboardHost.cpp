@@ -59,12 +59,13 @@ void KeyboardHost::KeyboardClosed(const CgsGui::CgsUtf16* lpResultText)
         return;
     }
 
-    char lacText[1024];
-    // CgsUtf16 and the host's wchar_t are the same 16-bit code unit.
-    CgsGui::ConvertWideCharToAsciiSafe(lacText, reinterpret_cast<const wchar_t*>(lpResultText), sizeof(lacText));
+    char macBuffer[1024];
+    // CgsUtf16 and the host's wchar_t are the same 16-bit code unit (ARTIST 0x82507A34 hands the entered
+    // UTF-16 text straight to ConvertWideCharToAsciiSafe).
+    CgsGui::ConvertWideCharToAsciiSafe(macBuffer, reinterpret_cast<const wchar_t*>(lpResultText), sizeof(macBuffer));
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        *CgsDev::Log::gpDebugPrint << "GuiKeyboard - entered text: \"" << lacText << "\"\n";
+        *CgsDev::Log::gpDebugPrint << "GuiKeyboard - entered text: \"" << macBuffer << "\"\n";
     }
 }
 

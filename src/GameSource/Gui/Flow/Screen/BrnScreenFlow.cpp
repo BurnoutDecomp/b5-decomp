@@ -122,7 +122,7 @@ bool BrnScreenFlow::IsInEnterOnlineState()
 void BrnScreenFlow::PrintStateSizes()
 {
     const char* const KAC_RULE = "-------------------------------\n";
-    s32 liTotal = 0;
+    s32 liTotalSize = 0;
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
@@ -131,74 +131,74 @@ void BrnScreenFlow::PrintStateSizes()
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
 
-    PrintSingleSize("NullState",                    sizeof(NullState), &liTotal);
-    PrintSingleSize("Intro",                        sizeof(Intro), &liTotal);
-    PrintSingleSize("CarSelectVehicle",             sizeof(CarSelectVehicle), &liTotal);
-    PrintSingleSize("CarSelectLivery",              sizeof(CarSelectLivery), &liTotal);
-    PrintSingleSize("CarSelectUnlock",              sizeof(CarSelectUnlock), &liTotal);
-    PrintSingleSize("CarSelectOnlineEnd",           sizeof(CarSelectOnlineEnd), &liTotal);
-    PrintSingleSize("ScreenLoading",                sizeof(ScreenLoading), &liTotal);
-    PrintSingleSize("InGame",                       sizeof(InGame), &liTotal);
-    PrintSingleSize("CrashNavMapEvent",             sizeof(CrashNavMapEvent), &liTotal);
-    PrintSingleSize("CrashNavMapMain",              sizeof(CrashNavMapMain), &liTotal);
-    PrintSingleSize("CrashNavStats",                sizeof(CrashNavStats), &liTotal);
-    PrintSingleSize("CrashNavSettings",             sizeof(CrashNavSettings), &liTotal);
-    PrintSingleSize("CrashNavProfile",              sizeof(CrashNavProfile), &liTotal);
-    PrintSingleSize("CrashNavOptions",              sizeof(CrashNavOptions), &liTotal);
-    PrintSingleSize("CrashNavAccountManagement",    sizeof(CrashNavAccountManagement), &liTotal);
-    PrintSingleSize("CrashNavTrax",                 sizeof(CrashNavTrax), &liTotal);
-    PrintSingleSize("Credits",                      sizeof(Credits), &liTotal);
-    PrintSingleSize("CrashNavColourCalibrate",      sizeof(CrashNavColourCalibrate), &liTotal);
-    PrintSingleSize("CrashNavDriverDetails",        sizeof(CrashNavDriverDetails), &liTotal);
-    PrintSingleSize("CrashNavEnterOnlineFull",      sizeof(CrashNavEnterOnlineFull), &liTotal);
-    PrintSingleSize("CrashNavEnterOnlineNoTitle",   sizeof(CrashNavEnterOnlineNoTitle), &liTotal);
-    PrintSingleSize("PauseScreen",                  sizeof(PauseScreen), &liTotal);
-    PrintSingleSize("Video",                        sizeof(Video), &liTotal);
-    PrintSingleSize("ImageGalleryState",            sizeof(ImageGalleryState), &liTotal);
-    PrintSingleSize("OnlinePlay",                   sizeof(OnlinePlay), &liTotal);
-    PrintSingleSize("OnlineGameRoomPlayerInfo",     sizeof(OnlineGameRoomPlayerInfo), &liTotal);
-    PrintSingleSize("OnlineCustomMatch",            sizeof(OnlineCustomMatch), &liTotal);
-    PrintSingleSize("OnlineCreateFreeburn",         sizeof(OnlineCreateFreeburn), &liTotal);
-    PrintSingleSize("OnlineSelectRoute",            sizeof(OnlineSelectRoute), &liTotal);
-    PrintSingleSize("OnlineGameOptions",            sizeof(OnlineGameOptions), &liTotal);
-    PrintSingleSize("OnlineGameOptionsSummary",     sizeof(OnlineGameOptionsSummary), &liTotal);
-    PrintSingleSize("OnlineScoreboards",            sizeof(OnlineScoreboards), &liTotal);
-    PrintSingleSize("OnlineStats",                  sizeof(OnlineStats), &liTotal);
-    PrintSingleSize("OnlineQuickMatch",             sizeof(OnlineQuickMatch), &liTotal);
-    PrintSingleSize("OnlineNews",                   sizeof(OnlineNews), &liTotal);
-    PrintSingleSize("OnlineRivals",                 sizeof(OnlineRivals), &liTotal);
-    PrintSingleSize("OnlineQuickCustomCreate",      sizeof(OnlineQuickCustomCreate), &liTotal);
-    PrintSingleSize("OnlineFBurnQuickCustomCreate", sizeof(OnlineFBurnQuickCustomCreate), &liTotal);
-    PrintSingleSize("OnlineViewChallenges",         sizeof(OnlineViewChallenges), &liTotal);
-    PrintSingleSize("OnlineLoading",                sizeof(OnlineLoading), &liTotal);
-    PrintSingleSize("OnlinePause",                  sizeof(OnlinePause), &liTotal);
-    PrintSingleSize("OnlineMarkMan",                sizeof(OnlineMarkMan), &liTotal);
-    PrintSingleSize("OnlinePreEvent",               sizeof(OnlinePreEvent), &liTotal);
-    PrintSingleSize("InstantResultsState",          sizeof(InstantResultsState), &liTotal);
-    PrintSingleSize("CompletedGameState",           sizeof(CompletedGame), &liTotal);
-    PrintSingleSize("OfflineRivalShutdown",         sizeof(OfflineRivalShutdown), &liTotal);
-    PrintSingleSize("OfflineTrophyCarUnlock",       sizeof(OfflineTrophyCarUnlock), &liTotal);
-    PrintSingleSize("OnlineInstantResultsState",    sizeof(OnlineInstantResultsState), &liTotal);
-    PrintSingleSize("OnlineYouWin",                 sizeof(OnlineYouWin), &liTotal);
-    PrintSingleSize("OnlineTeamSelection",          sizeof(OnlineTeamSelection), &liTotal);
-    PrintSingleSize("ShowtimeInstantResultsState",  sizeof(ShowtimeInstantResultsState), &liTotal);
-    PrintSingleSize("GenericForwardState",          sizeof(GenericForwardState), &liTotal);
-    PrintSingleSize("ReplayClips",                  sizeof(ReplayClips), &liTotal);
-    PrintSingleSize("ReplayClipsOnline",            sizeof(ReplayClipsOnline), &liTotal);
-    PrintSingleSize("ReplayOptions",                sizeof(ReplayOptions), &liTotal);
-    PrintSingleSize("ReplayLoading",                sizeof(ReplayLoading), &liTotal);
+    PrintSingleSize("NullState",                    sizeof(NullState), &liTotalSize);
+    PrintSingleSize("Intro",                        sizeof(Intro), &liTotalSize);
+    PrintSingleSize("CarSelectVehicle",             sizeof(CarSelectVehicle), &liTotalSize);
+    PrintSingleSize("CarSelectLivery",              sizeof(CarSelectLivery), &liTotalSize);
+    PrintSingleSize("CarSelectUnlock",              sizeof(CarSelectUnlock), &liTotalSize);
+    PrintSingleSize("CarSelectOnlineEnd",           sizeof(CarSelectOnlineEnd), &liTotalSize);
+    PrintSingleSize("ScreenLoading",                sizeof(ScreenLoading), &liTotalSize);
+    PrintSingleSize("InGame",                       sizeof(InGame), &liTotalSize);
+    PrintSingleSize("CrashNavMapEvent",             sizeof(CrashNavMapEvent), &liTotalSize);
+    PrintSingleSize("CrashNavMapMain",              sizeof(CrashNavMapMain), &liTotalSize);
+    PrintSingleSize("CrashNavStats",                sizeof(CrashNavStats), &liTotalSize);
+    PrintSingleSize("CrashNavSettings",             sizeof(CrashNavSettings), &liTotalSize);
+    PrintSingleSize("CrashNavProfile",              sizeof(CrashNavProfile), &liTotalSize);
+    PrintSingleSize("CrashNavOptions",              sizeof(CrashNavOptions), &liTotalSize);
+    PrintSingleSize("CrashNavAccountManagement",    sizeof(CrashNavAccountManagement), &liTotalSize);
+    PrintSingleSize("CrashNavTrax",                 sizeof(CrashNavTrax), &liTotalSize);
+    PrintSingleSize("Credits",                      sizeof(Credits), &liTotalSize);
+    PrintSingleSize("CrashNavColourCalibrate",      sizeof(CrashNavColourCalibrate), &liTotalSize);
+    PrintSingleSize("CrashNavDriverDetails",        sizeof(CrashNavDriverDetails), &liTotalSize);
+    PrintSingleSize("CrashNavEnterOnlineFull",      sizeof(CrashNavEnterOnlineFull), &liTotalSize);
+    PrintSingleSize("CrashNavEnterOnlineNoTitle",   sizeof(CrashNavEnterOnlineNoTitle), &liTotalSize);
+    PrintSingleSize("PauseScreen",                  sizeof(PauseScreen), &liTotalSize);
+    PrintSingleSize("Video",                        sizeof(Video), &liTotalSize);
+    PrintSingleSize("ImageGalleryState",            sizeof(ImageGalleryState), &liTotalSize);
+    PrintSingleSize("OnlinePlay",                   sizeof(OnlinePlay), &liTotalSize);
+    PrintSingleSize("OnlineGameRoomPlayerInfo",     sizeof(OnlineGameRoomPlayerInfo), &liTotalSize);
+    PrintSingleSize("OnlineCustomMatch",            sizeof(OnlineCustomMatch), &liTotalSize);
+    PrintSingleSize("OnlineCreateFreeburn",         sizeof(OnlineCreateFreeburn), &liTotalSize);
+    PrintSingleSize("OnlineSelectRoute",            sizeof(OnlineSelectRoute), &liTotalSize);
+    PrintSingleSize("OnlineGameOptions",            sizeof(OnlineGameOptions), &liTotalSize);
+    PrintSingleSize("OnlineGameOptionsSummary",     sizeof(OnlineGameOptionsSummary), &liTotalSize);
+    PrintSingleSize("OnlineScoreboards",            sizeof(OnlineScoreboards), &liTotalSize);
+    PrintSingleSize("OnlineStats",                  sizeof(OnlineStats), &liTotalSize);
+    PrintSingleSize("OnlineQuickMatch",             sizeof(OnlineQuickMatch), &liTotalSize);
+    PrintSingleSize("OnlineNews",                   sizeof(OnlineNews), &liTotalSize);
+    PrintSingleSize("OnlineRivals",                 sizeof(OnlineRivals), &liTotalSize);
+    PrintSingleSize("OnlineQuickCustomCreate",      sizeof(OnlineQuickCustomCreate), &liTotalSize);
+    PrintSingleSize("OnlineFBurnQuickCustomCreate", sizeof(OnlineFBurnQuickCustomCreate), &liTotalSize);
+    PrintSingleSize("OnlineViewChallenges",         sizeof(OnlineViewChallenges), &liTotalSize);
+    PrintSingleSize("OnlineLoading",                sizeof(OnlineLoading), &liTotalSize);
+    PrintSingleSize("OnlinePause",                  sizeof(OnlinePause), &liTotalSize);
+    PrintSingleSize("OnlineMarkMan",                sizeof(OnlineMarkMan), &liTotalSize);
+    PrintSingleSize("OnlinePreEvent",               sizeof(OnlinePreEvent), &liTotalSize);
+    PrintSingleSize("InstantResultsState",          sizeof(InstantResultsState), &liTotalSize);
+    PrintSingleSize("CompletedGameState",           sizeof(CompletedGame), &liTotalSize);
+    PrintSingleSize("OfflineRivalShutdown",         sizeof(OfflineRivalShutdown), &liTotalSize);
+    PrintSingleSize("OfflineTrophyCarUnlock",       sizeof(OfflineTrophyCarUnlock), &liTotalSize);
+    PrintSingleSize("OnlineInstantResultsState",    sizeof(OnlineInstantResultsState), &liTotalSize);
+    PrintSingleSize("OnlineYouWin",                 sizeof(OnlineYouWin), &liTotalSize);
+    PrintSingleSize("OnlineTeamSelection",          sizeof(OnlineTeamSelection), &liTotalSize);
+    PrintSingleSize("ShowtimeInstantResultsState",  sizeof(ShowtimeInstantResultsState), &liTotalSize);
+    PrintSingleSize("GenericForwardState",          sizeof(GenericForwardState), &liTotalSize);
+    PrintSingleSize("ReplayClips",                  sizeof(ReplayClips), &liTotalSize);
+    PrintSingleSize("ReplayClipsOnline",            sizeof(ReplayClipsOnline), &liTotalSize);
+    PrintSingleSize("ReplayOptions",                sizeof(ReplayOptions), &liTotalSize);
+    PrintSingleSize("ReplayLoading",                sizeof(ReplayLoading), &liTotalSize);
     // ARTIST 0x824F2150 prints sizeof(ReplayMain) (1096) for ReplayIntro as well: Prepare allocates
     // ReplayIntro as a 72-byte block (0x82523E50), which is what its layout gives.
-    PrintSingleSize("ReplayIntro",                  sizeof(ReplayMain), &liTotal);
-    PrintSingleSize("ReplayMain",                   sizeof(ReplayMain), &liTotal);
-    PrintSingleSize("ReplayOutro",                  sizeof(ReplayOutro), &liTotal);
-    PrintSingleSize("ReplayCredits",                sizeof(ReplayCredits), &liTotal);
-    PrintSingleSize("BrnDebug",                     sizeof(BrnDebug), &liTotal);
+    PrintSingleSize("ReplayIntro",                  sizeof(ReplayMain), &liTotalSize);
+    PrintSingleSize("ReplayMain",                   sizeof(ReplayMain), &liTotalSize);
+    PrintSingleSize("ReplayOutro",                  sizeof(ReplayOutro), &liTotalSize);
+    PrintSingleSize("ReplayCredits",                sizeof(ReplayCredits), &liTotalSize);
+    PrintSingleSize("BrnDebug",                     sizeof(BrnDebug), &liTotalSize);
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
     if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "TOTAL : " << liTotal << "\n";
+        *CgsDev::Log::gpDebugPrint << "TOTAL : " << liTotalSize << "\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
 }

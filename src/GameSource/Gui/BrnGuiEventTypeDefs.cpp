@@ -151,16 +151,16 @@ void GuiAudioTriggerEvent::Construct(const char* lpEventName, const char* lpMovi
 // < E_ACTIVE_RACE_CAR_INDEX_COUNT(8).
 EActiveRaceCarIndex GuiEventUpdateSatNav::SatNavIconInfo::GetActiveRaceCarIndex() const
 {
-    const s8 liActiveRaceCarIndex = mi8ActiveRaceCarIndex;
-    CGS_ASSERT_AT( liActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID,
+    const EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(mi8ActiveRaceCarIndex);
+    CGS_ASSERT_AT( leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID,
         "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID",
             CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1896 /* ARTIST 0x824B2F2C */);
 
-    CGS_ASSERT_AT( liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
         "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
             CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1897 /* ARTIST 0x824B2F50 */);
 
-    return static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex );
+    return leActiveRaceCarIndex;
 }
 
 // @ 0x824EB190 (IDA "GetPlay") — sign-extended byte; guards lePlayerTeam >= START(0)

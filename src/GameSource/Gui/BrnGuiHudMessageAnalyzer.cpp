@@ -47,12 +47,10 @@ void HudMessageAnalyzer::HandlePlayerEliminated(const s32* lpiEventPayload)
     GuiHudMessage lMessage;
     lMessage.Construct("OnlRRPlyElim");
 
-    bool lbNameValid = true;
-    const char* lpcOnlineName =
-        GetOnlineName(static_cast<EActiveRaceCarIndex>(*lpiEventPayload), &lbNameValid);
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, lpcOnlineName);
+    bool lbSuccess = true;
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, GetOnlineName(static_cast<EActiveRaceCarIndex>(*lpiEventPayload), &lbSuccess));
 
-    if (lbNameValid)
+    if (lbSuccess)
         TriggerMessage(&lMessage);
 }
 
@@ -126,8 +124,7 @@ void HudMessageAnalyzer::HandleLiveRevengeUpdate(const GuiLiveRevengeUpdateEvent
         return;
     }
 
-    const char* lpcOnlineName = GetOnlineName(leNamedPlayer, &lbNameValid);
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, lpcOnlineName);
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, GetOnlineName(leNamedPlayer, &lbNameValid));
 
     if (lbNameValid)
     {
@@ -590,8 +587,7 @@ void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
             const EActiveRaceCarIndex leVictimActiveRaceCarIndex = lpTakedown->meVictimIndex;
             bool lbSuccess = true;
             lMessage.Construct("DTGotScalp");
-            const char* lpcOnlineName = GetOnlineName(leVictimActiveRaceCarIndex, &lbSuccess);
-            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, lpcOnlineName);
+            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, GetOnlineName(leVictimActiveRaceCarIndex, &lbSuccess));
             if (lbSuccess)
                 TriggerMessage(&lMessage);
         }
@@ -622,8 +618,7 @@ void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
             const EActiveRaceCarIndex leAggressorActiveRaceCarIndex = lpTakedown->meAggressorIndex;
             bool lbSuccess = true;
             lMessage.Construct("DTScalped");
-            const char* lpcOnlineName = GetOnlineName(leAggressorActiveRaceCarIndex, &lbSuccess);
-            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, lpcOnlineName);
+            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, GetOnlineName(leAggressorActiveRaceCarIndex, &lbSuccess));
             if (lbSuccess)
                 TriggerMessage(&lMessage);
         }
@@ -678,8 +673,7 @@ void HudMessageAnalyzer::ConstructTakedownMessage(GuiHudMessage* lpHudMessage,
     // Multi-takedowns get their own dedicated message elsewhere.
     if (lpTakedown->miMultipleTakedownCount <= 1)
     {
-        const s32 liChainCount = lpTakedown->miTakedownChainCount;
-        if (liChainCount < 2 || lpTakedown->meTakedownType != BrnGameState::E_TAKEDOWN_STANDARD)
+        if (lpTakedown->miTakedownChainCount < 2 || lpTakedown->meTakedownType != BrnGameState::E_TAKEDOWN_STANDARD)
         {
             lpHudMessage->Construct(KAPC_TAKEDOWN_TYPES[lpTakedown->meTakedownType]);
         }
@@ -687,7 +681,7 @@ void HudMessageAnalyzer::ConstructTakedownMessage(GuiHudMessage* lpHudMessage,
         {
             // DWARF locals liChainIndex (cpp:2488) / liChainHudMessageCount (:2489): the index is clamped
             // to the last message, then range-asserted (cpp:2631, ARTIST 0x824F9CFC).
-            s32 liChainIndex = liChainCount - 2;
+            s32 liChainIndex = lpTakedown->miTakedownChainCount - 2;
             const s32 liChainHudMessageCount = 9;
             if (liChainIndex >= liChainHudMessageCount)
             {
@@ -995,7 +989,7 @@ void HudMessageAnalyzer::HandleDirtyTrickEnded(const GuiDirtyTrickEndedEvent* lp
                "lpDTEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3511);
 
     GuiHudMessage lMessage;
-    bool lbNameValid = true;
+    bool lbSuccess = true;
 
     const EActiveRaceCarIndex leLocalPlayer =
         static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex());
@@ -1009,7 +1003,7 @@ void HudMessageAnalyzer::HandleDirtyTrickEnded(const GuiDirtyTrickEndedEvent* lp
         {
             lMessage.Construct("DTSurvive");
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
-                              GetOnlineName(lpEvent->meVictimActiveRaceCarIndex, &lbNameValid));
+                              GetOnlineName(lpEvent->meVictimActiveRaceCarIndex, &lbSuccess));
         }
         else
         {
@@ -1020,7 +1014,7 @@ void HudMessageAnalyzer::HandleDirtyTrickEnded(const GuiDirtyTrickEndedEvent* lp
 
             lMessage.Construct(KAPC_PAYBACK_TAKEDOWN_GD_MESSAGES[lpEvent->meTrickType]);
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
-                              GetOnlineName(lpEvent->meVictimActiveRaceCarIndex, &lbNameValid));
+                              GetOnlineName(lpEvent->meVictimActiveRaceCarIndex, &lbSuccess));
         }
     }
     else if (lpEvent->meVictimActiveRaceCarIndex == leLocalPlayer && lpEvent->mbSurvived)
@@ -1036,7 +1030,7 @@ void HudMessageAnalyzer::HandleDirtyTrickEnded(const GuiDirtyTrickEndedEvent* lp
         return;
     }
 
-    if (lbNameValid)
+    if (lbSuccess)
         TriggerMessage(&lMessage);
 }
 
@@ -1359,15 +1353,15 @@ void HudMessageAnalyzer::HandleTrophyCarUnlocked(const GuiEventTrophyCarUnlock* 
     GuiHudMessage lMessage;
     lMessage.Construct("CarAward");
 
-    char lacCarIdBuffer[16];
-    CgsIDConvertToString(lpEvent->mTrophyCarID, lacCarIdBuffer);
-    lacCarIdBuffer[12] = '\0';                              // asm @0x8251F910
+    char lacCarId[13];
+    CgsIDConvertToString(lpEvent->mTrophyCarID, lacCarId);
+    lacCarId[12] = '\0';                              // asm @0x8251F910
 
-    char lacCarNameBuffer[32];
-    CgsCore::SPrintf(lacCarNameBuffer, 31, "CAR_CAPS_%s", lacCarIdBuffer);
-    lacCarNameBuffer[31] = '\0';                            // asm @0x8251F938
+    char lacCarName[32];
+    CgsCore::SPrintf(lacCarName, 31, "CAR_CAPS_%s", lacCarId);
+    lacCarName[31] = '\0';                            // asm @0x8251F938
 
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0, lacCarNameBuffer);
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0, lacCarName);
     TriggerMessage(&lMessage);
 }
 
@@ -1553,11 +1547,10 @@ void HudMessageAnalyzer::HandleBurningHomeRunTeamChange(EActiveRaceCarIndex leAc
 
     lMessage.Construct("OnlBHRTrRnnr");
 
-    bool lbNameValid = true;
-    const char* lpcOnlineName = GetOnlineName(leActiveRaceCarIndex, &lbNameValid);
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, lpcOnlineName);
+    bool lbSuccess = true;
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, GetOnlineName(leActiveRaceCarIndex, &lbSuccess));
 
-    if (lbNameValid)
+    if (lbSuccess)
         TriggerMessage(&lMessage);
 }
 
@@ -1638,14 +1631,14 @@ void HudMessageAnalyzer::HandleFailedToStartBurningRoute(const GuiEventFailedToS
     GuiHudMessage lMessage;
     lMessage.Construct("BRWrongCar");
 
-    char lacCarId[16];
-    CgsIDConvertToString(lpEvent->mSpecialCarID, lacCarId);
+    char lacCarID[13];
+    CgsIDConvertToString(lpEvent->mSpecialCarID, lacCarID);
 
-    char lacCarName[32];
-    CgsCore::SnPrintf(lacCarName, 32, "CAR_CAPS_%s", lacCarId);   // the asm names SnPrintf here
-    lacCarName[31] = '\0';                                // asm @0x8251D250
+    char lacTempCarStringID[32];
+    CgsCore::SnPrintf(lacTempCarStringID, 32, "CAR_CAPS_%s", lacCarID);   // the asm names SnPrintf here
+    lacTempCarStringID[31] = '\0';                                // asm @0x8251D250
 
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacCarName);
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacTempCarStringID);
     TriggerMessage(&lMessage);
 }
 
@@ -2757,12 +2750,12 @@ namespace BrnGui
 // record+0x00) is printed straight into the "RVL_%llu" string id.
 void HudMessageAnalyzer::HandleJoinedEvent(const GuiEventCarJoinedEvent* lpEvent) const
 {
-    char lacRivalName[32];
-    CgsCore::SPrintf(lacRivalName, 32, "RVL_%llu", lpEvent->mJoiningRivalID);
+    char lacRivalId[32];
+    CgsCore::SPrintf(lacRivalId, 32, "RVL_%llu", lpEvent->mJoiningRivalID);
 
     GuiHudMessage lMessage;
     lMessage.Construct("EventJoined");
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRivalName);
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRivalId);
     TriggerMessage(&lMessage);
 }
 
@@ -2800,14 +2793,14 @@ void HudMessageAnalyzer::HandleNetworkTailing(const GuiNetworkPlayerOnTailEvent*
     }
     else
     {
-        char lacRivalCarID[16];
-        CgsIDConvertToString(lpEvent->mOfflineRivalCarID, lacRivalCarID);
+        char lacRivalName[13];
+        CgsIDConvertToString(lpEvent->mOfflineRivalCarID, lacRivalName);
 
         // asm @0x8251CD74: the "%s" source is the buffer+1 slot (var_38F), one byte
         // past the CgsIDConvertToString destination (var_390).
-        char lacRivalName[32];
-        CgsCore::SPrintf(lacRivalName, 32, "RVL_%s", &lacRivalCarID[1]);
-        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0, lacRivalName);
+        char lacRivalId[32];
+        CgsCore::SPrintf(lacRivalId, 32, "RVL_%s", &lacRivalName[1]);
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0, lacRivalId);
     }
 
     TriggerMessage(&lMessage);
@@ -2907,10 +2900,10 @@ void HudMessageAnalyzer::HandleSignatureStunt(const GuiSignatureStuntEvent* lpEv
     GuiHudMessage lMessage;
     lMessage.Construct("GameStunt");
 
-    char lacStuntId[32];
-    CgsCore::SPrintf(lacStuntId, 32, "SIG_STUNT_%llu", lpEvent->mId);
+    char lacStuntName[32];
+    CgsCore::SPrintf(lacStuntName, 32, "SIG_STUNT_%llu", lpEvent->mId);
 
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0, lacStuntId);
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0, lacStuntName);
     TriggerMessage(&lMessage);
 }
 
@@ -2987,14 +2980,13 @@ void HudMessageAnalyzer::HandleRemotePlayerDisconnect(const GuiNetworkRemotePlay
         return;
     }
 
-    bool lbNameValid = true;
+    bool lbSuccess = true;
     GuiHudMessage lMessage;
     lMessage.Construct("PlayerDiscnt");
 
-    const char* lpcOnlineName = GetOnlineName(lpEvent->GetNetworkPlayerID(), &lbNameValid);
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, lpcOnlineName);
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, GetOnlineName(lpEvent->GetNetworkPlayerID(), &lbSuccess));
 
-    if (lbNameValid)
+    if (lbSuccess)
     {
         TriggerMessage(&lMessage);
     }
@@ -3035,15 +3027,14 @@ void HudMessageAnalyzer::HandleTraitorousTakedown(const GuiTraitorousTakedownEve
             CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1802 /* ARTIST 0x8251B15C */);
 
 
-    bool lbNameValid = true;
+    bool lbSuccess = true;
 
     GuiHudMessage lMessage;
     lMessage.Construct("OnlRRTraitor");
 
-    const char* lpcOnlineName = GetOnlineName(lpEvent->meAggActiveRaceCarIndex, &lbNameValid);
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, lpcOnlineName);
+    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, GetOnlineName(lpEvent->meAggActiveRaceCarIndex, &lbSuccess));
 
-    if (lbNameValid)
+    if (lbSuccess)
     {
         TriggerMessage(&lMessage);
     }
@@ -3918,9 +3909,9 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
     // The road's localisation key is its compressed id in decimal. The buffer is 16 bytes on
     // the stack but SPrintf is given 12 and the terminator is written at [12] by hand
     // (X360 `li r4, 0xC` @0x8251EDF4 then `stb r10, var_A04` @0x8251EE10 -- var_A10 + 12).
-    char lacRoadStringId[13];   // DWARF lacRoadName[13] (cpp:4601)
-    CgsCore::SPrintf(lacRoadStringId, 12, "%llu", mRoadRuleHighScoreData.mRoadId);
-    lacRoadStringId[12] = 0;
+    char lacRoadName[13];   // DWARF lacRoadName[13] (cpp:4601)
+    CgsCore::SPrintf(lacRoadName, 12, "%llu", mRoadRuleHighScoreData.mRoadId);
+    lacRoadName[12] = 0;
 
     if (mRoadRuleHighScoreData.mbIsLocalPlayer)
     {
@@ -3948,14 +3939,14 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
         }
 
         lMessage.Construct(lpcMessageId);
-        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadStringId);
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadName);
         TriggerMessage(&lMessage);
 
         if (mRoadRuleHighScoreData.mbIsWholeRoadOwned)
         {
             GuiHudMessage lMessage2;   // DWARF cpp:4637 (ARTIST frame +0x700)
             lMessage2.Construct("RRRoadYou");
-            lMessage2.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadStringId);
+            lMessage2.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadName);
             TriggerMessage(&lMessage2);
         }
         return;
@@ -3987,7 +3978,7 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
         lMessage.Construct(lpcMessageId);
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
                           mRoadRuleHighScoreData.mPlayerName.macName);
-        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadStringId);
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadName);
         TriggerMessage(&lMessage);
 
         if (mRoadRuleHighScoreData.mbIsWholeRoadOwned)
@@ -3996,7 +3987,7 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
             lMessage2.Construct("RRRoadX");
             lMessage2.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
                                mRoadRuleHighScoreData.mPlayerName.macName);
-            lMessage2.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadStringId);
+            lMessage2.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadName);
             TriggerMessage(&lMessage2);
         }
     }
@@ -4289,19 +4280,19 @@ void HudMessageAnalyzer::HandleNetworkBattling(const GuiNetworkPlayerBattlingEve
     CGS_ASSERT_STREAM_AT(lpEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
     "Battling victim invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3049);
 
-    bool lbNameValid = true;
+    bool lbSuccess = true;
 
     GuiHudMessage lMessage;
     lMessage.Construct("AggDrFghting");
 
     lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0,
-                      GetOnlineName(lpEvent->meAggressorActiveRaceCarIndex, &lbNameValid));
-    if (!lbNameValid)
+                      GetOnlineName(lpEvent->meAggressorActiveRaceCarIndex, &lbSuccess));
+    if (!lbSuccess)
         return;
 
     lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0,
-                      GetOnlineName(lpEvent->meVictimActiveRaceCarIndex, &lbNameValid));
-    if (!lbNameValid)
+                      GetOnlineName(lpEvent->meVictimActiveRaceCarIndex, &lbSuccess));
+    if (!lbSuccess)
         return;
 
     TriggerMessage(&lMessage);
@@ -4491,11 +4482,10 @@ void HudMessageAnalyzer::HandleBurningHomeRunCheckpointReached(
             lMessage.Construct("OnlBHRTrLdMk");
         }
 
-        bool lbNameValid = true;   // the X360 seeds the out-flag true before the call
-        const char* lpcOnlineName = GetOnlineName(lpEvent->meActiveRaceCarIndex, &lbNameValid);
-        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, lpcOnlineName);
+        bool lbSuccess = true;   // the X360 seeds the out-flag true before the call
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, GetOnlineName(lpEvent->meActiveRaceCarIndex, &lbSuccess));
 
-        if (!lbNameValid)
+        if (!lbSuccess)
             return;
     }
 
@@ -4565,11 +4555,10 @@ void HudMessageAnalyzer::HandleBurningHomeRunRunnerCrashes(
             lMessage.Construct("OnlBHRCrRp1");
         }
 
-        bool lbNameValid = true;
-        const char* lpcOnlineName = GetOnlineName(lpEvent->meActiveRaceCarIndex, &lbNameValid);
-        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, lpcOnlineName);
+        bool lbSuccess = true;
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, GetOnlineName(lpEvent->meActiveRaceCarIndex, &lbSuccess));
 
-        if (lbNameValid)
+        if (lbSuccess)
             TriggerMessage(&lMessage);
     }
 }

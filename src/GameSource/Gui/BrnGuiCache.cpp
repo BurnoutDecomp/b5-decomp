@@ -912,15 +912,14 @@ namespace BrnGui
     // that is not already sitting UNLOADED.
     void StateLoadingHelper::UnloadAllResources(CgsGui::ResourceRequestTypes leType)
     {
-        for (u32 luResource = 0; luResource < KU_MAX_RESOURCES_TO_WATCH; ++luResource)
+        for (u32 luIndex = 0; luIndex < KU_MAX_RESOURCES_TO_WATCH; ++luIndex)
         {
-            const ResourceInfo& lrResourceInfo = maResources[luResource];
-            if (lrResourceInfo.meState != E_STATE_UNLOADED && lrResourceInfo.meType == leType)
+            if (maResources[luIndex].meState != E_STATE_UNLOADED && maResources[luIndex].meType == leType)
             {
-                CgsGui::sResourceTuple lTuple;
-                lTuple.muId   = luResource;
-                lTuple.meType = lrResourceInfo.meType;
-                UnloadResource(lTuple);
+                CgsGui::sResourceTuple lResourceTuple;
+                lResourceTuple.muId   = luIndex;
+                lResourceTuple.meType = maResources[luIndex].meType;
+                UnloadResource(lResourceTuple);
             }
         }
     }
@@ -934,17 +933,17 @@ namespace BrnGui
                              "Invalid GuiFlow of " << leFlow << "\n", CGS_ARTIST_FILE, 895);
 
         // ARTIST seeds the result true before the scan (`li r3,1` @0x824EDCE8).
-        bool lbAllInitialised = true;
-        const ComponentsToWatch& lrWatch = maComponentsToWatch[leFlow];
-        for (u32 luComponent = 0; luComponent < lrWatch.muNumberOfComponentsToWatch; ++luComponent)
+        bool lbAllLoaded = true;
+        const ComponentsToWatch* lpComponentsToWatch = &maComponentsToWatch[leFlow];
+        for (u32 luIndex = 0; luIndex < lpComponentsToWatch->muNumberOfComponentsToWatch; ++luIndex)
         {
-            if (!lrWatch.mabComponentsLoaded[luComponent])
+            if (!lpComponentsToWatch->mabComponentsLoaded[luIndex])
             {
-                lbAllInitialised = false;
+                lbAllLoaded = false;
                 break;
             }
         }
-        return lbAllInitialised;
+        return lbAllLoaded;
     }
 
     // @ 0x824EE058 -- zero the flow layer's per-component loaded flags and its
@@ -955,13 +954,13 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT((leFlow >= E_GUIFLOW_FIRST) && (leFlow < E_GUIFLOW_COUNT),
                              "Invalid GuiFlow of " << leFlow << "\n", CGS_ARTIST_FILE, 1039);
 
-        ComponentsToWatch& lrWatch = maComponentsToWatch[leFlow];
-        for (u32 luComponent = 0; luComponent < ComponentsToWatch::KU_MAX_COMPONENTS_TO_WATCH;
-             ++luComponent)
+        ComponentsToWatch* lpComponentsToWatch = &maComponentsToWatch[leFlow];
+        for (u32 luIndex = 0; luIndex < ComponentsToWatch::KU_MAX_COMPONENTS_TO_WATCH;
+             ++luIndex)
         {
-            lrWatch.mabComponentsLoaded[luComponent] = false;
+            lpComponentsToWatch->mabComponentsLoaded[luIndex] = false;
         }
-        lrWatch.muNumberOfComponentsToWatch = 0;
+        lpComponentsToWatch->muNumberOfComponentsToWatch = 0;
     }
 
     // Stream one watched resource for the cache status dump: its load state, "\t-\t", its
@@ -1051,16 +1050,16 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT((leFlow >= E_GUIFLOW_FIRST) && (leFlow < E_GUIFLOW_COUNT),
                              "Invalid GuiFlow of " << leFlow << "\n", CGS_ARTIST_FILE, 784);
 
-        ComponentsToWatch& lrWatch = maComponentsToWatch[leFlow];
-        CGS_ASSERT_STREAM_AT(lrWatch.muNumberOfComponentsToWatch < ComponentsToWatch::KU_MAX_COMPONENTS_TO_WATCH,
+        ComponentsToWatch* lpComponentsToWatch = &maComponentsToWatch[leFlow];
+        CGS_ASSERT_STREAM_AT(lpComponentsToWatch->muNumberOfComponentsToWatch < ComponentsToWatch::KU_MAX_COMPONENTS_TO_WATCH,
                              "Component list is full. Consider increasing the size, or are we doing something silly?",
                              CGS_ARTIST_FILE, 789);
         CGS_ASSERT_STREAM_AT(!IsWaitingAptComponent(leFlow, luComponentNameHash),
                              "Appending a component to the list that already exists", CGS_ARTIST_FILE, 790);
 
-        lrWatch.mauComponentsToWatchIds[lrWatch.muNumberOfComponentsToWatch] = luComponentNameHash;
-        lrWatch.mabComponentsLoaded[lrWatch.muNumberOfComponentsToWatch]     = false;
-        ++lrWatch.muNumberOfComponentsToWatch;
+        lpComponentsToWatch->mauComponentsToWatchIds[lpComponentsToWatch->muNumberOfComponentsToWatch] = luComponentNameHash;
+        lpComponentsToWatch->mabComponentsLoaded[lpComponentsToWatch->muNumberOfComponentsToWatch]     = false;
+        ++lpComponentsToWatch->muNumberOfComponentsToWatch;
     }
 
     // @ 0x824EDB08 -- linear-scan the flow layer's expected component ids for the
@@ -1070,11 +1069,11 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT((leFlow >= E_GUIFLOW_FIRST) && (leFlow < E_GUIFLOW_COUNT),
                              "Invalid GuiFlow of " << leFlow << "\n", CGS_ARTIST_FILE, 867);
 
-        const ComponentsToWatch& lrWatch = maComponentsToWatch[leFlow];
-        for (u32 luComponent = 0; luComponent < lrWatch.muNumberOfComponentsToWatch;
-             ++luComponent)
+        const ComponentsToWatch* lpComponentsToWatch = &maComponentsToWatch[leFlow];
+        for (u32 luIndex = 0; luIndex < lpComponentsToWatch->muNumberOfComponentsToWatch;
+             ++luIndex)
         {
-            if (lrWatch.mauComponentsToWatchIds[luComponent] == luComponentNameHash)
+            if (lpComponentsToWatch->mauComponentsToWatchIds[luIndex] == luComponentNameHash)
             {
                 return true;
             }
@@ -1095,15 +1094,15 @@ namespace BrnGui
 
         for (u32 luFlow = 0; luFlow < 3; ++luFlow)
         {
-            ComponentsToWatch& lrWatch = maComponentsToWatch[luFlow];
-            for (u32 luComponent = 0;
-                 luComponent < lrWatch.muNumberOfComponentsToWatch;
-                 ++luComponent)
+            ComponentsToWatch* lpComponentsToWatch = &maComponentsToWatch[luFlow];
+            for (u32 luIndex = 0;
+                 luIndex < lpComponentsToWatch->muNumberOfComponentsToWatch;
+                 ++luIndex)
             {
-                if (lrWatch.mauComponentsToWatchIds[luComponent] ==
+                if (lpComponentsToWatch->mauComponentsToWatchIds[luIndex] ==
                     lpEvent->muComponentNameHash)
                 {
-                    lrWatch.mabComponentsLoaded[luComponent] = true;
+                    lpComponentsToWatch->mabComponentsLoaded[luIndex] = true;
                 }
             }
         }
@@ -3586,20 +3585,20 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT((leFlow >= E_GUIFLOW_FIRST) && (leFlow < E_GUIFLOW_COUNT),
                              "Invalid GuiFlow of " << leFlow << "\n", CGS_ARTIST_FILE, 755);
 
-        ComponentsToWatch& lrWatch = maComponentsToWatch[leFlow];
+        ComponentsToWatch* lpComponentsToWatch = &maComponentsToWatch[leFlow];
 
         CGS_ASSERT_STREAM_AT(luCount < ComponentsToWatch::KU_MAX_COMPONENTS_TO_WATCH,
                              "Component list is full. Consider increasing the size, or are we doing something silly?",
                              CGS_ARTIST_FILE, 760);
-        CGS_ASSERT_STREAM_AT(lrWatch.muNumberOfComponentsToWatch + luCount <= ComponentsToWatch::KU_MAX_COMPONENTS_TO_WATCH,
+        CGS_ASSERT_STREAM_AT(lpComponentsToWatch->muNumberOfComponentsToWatch + luCount <= ComponentsToWatch::KU_MAX_COMPONENTS_TO_WATCH,
                              "Too many components to watch Consider increasing the size, or are we doing something silly?",
                              CGS_ARTIST_FILE, 762);
 
         for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
         {
-            lrWatch.mauComponentsToWatchIds[lrWatch.muNumberOfComponentsToWatch] =
+            lpComponentsToWatch->mauComponentsToWatchIds[lpComponentsToWatch->muNumberOfComponentsToWatch] =
                 lpauComponentNameHashes[luIndex];
-            ++lrWatch.muNumberOfComponentsToWatch;
+            ++lpComponentsToWatch->muNumberOfComponentsToWatch;
         }
     }
 

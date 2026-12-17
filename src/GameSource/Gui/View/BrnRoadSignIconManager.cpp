@@ -149,11 +149,11 @@ namespace
     {
         if (mbCommunicateWithApt == true)
         {
-            char lacValue[32];
-            CgsCore::SPrintf(lacValue, sizeof(lacValue), "%3.3f", static_cast<double>(lv2ScreenPos.mV.x));
-            AddOutputAptViewState("_x", lacValue, true);
-            CgsCore::SPrintf(lacValue, sizeof(lacValue), "%3.3f", static_cast<double>(lv2ScreenPos.mV.y));
-            AddOutputAptViewState("_y", lacValue, true);
+            char lacText[32];
+            CgsCore::SPrintf(lacText, sizeof(lacText), "%3.3f", static_cast<double>(lv2ScreenPos.mV.x));
+            AddOutputAptViewState("_x", lacText, true);
+            CgsCore::SPrintf(lacText, sizeof(lacText), "%3.3f", static_cast<double>(lv2ScreenPos.mV.y));
+            AddOutputAptViewState("_y", lacText, true);
         }
     }
 
@@ -175,11 +175,11 @@ namespace
     {
         if (mbCommunicateWithApt == true)
         {
-            char lacValue[32];
-            CgsCore::SPrintf(lacValue, sizeof(lacValue), "%3.3f", static_cast<double>(lv2Scale.mV.x));
-            AddOutputAptViewState("_xscale", lacValue, true);
-            CgsCore::SPrintf(lacValue, sizeof(lacValue), "%3.3f", static_cast<double>(lv2Scale.mV.y));
-            AddOutputAptViewState("_yscale", lacValue, true);
+            char lacText[32];
+            CgsCore::SPrintf(lacText, sizeof(lacText), "%3.3f", static_cast<double>(lv2Scale.mV.x));
+            AddOutputAptViewState("_xscale", lacText, true);
+            CgsCore::SPrintf(lacText, sizeof(lacText), "%3.3f", static_cast<double>(lv2Scale.mV.y));
+            AddOutputAptViewState("_yscale", lacText, true);
         }
     }
 

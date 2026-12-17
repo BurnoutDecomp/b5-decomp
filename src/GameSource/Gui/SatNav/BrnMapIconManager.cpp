@@ -301,24 +301,24 @@ u32 MapIconManager::GetEventIDAtIndex(s32 liIndex) const
 
                                                                      // :2618 (non-gating)
 
-    s32 liEventIndex = liIndex;
+    s32 liEventStartIndex = liIndex;
 
     if (mbAllowRivalSelection)   // +0x7081
     {
-        liEventIndex -= GetNumRivalIcons();
+        liEventStartIndex -= GetNumRivalIcons();
     }
 
     if (mbUseRoadSigns)          // +0xA1B0
     {
         // X360 `subi 64` -- the whole road-sign pool always occupies the slice.
-        liEventIndex -= static_cast<s32>(RoadSignIconManager::KU_NUM_SIGN_ICONS);
+        liEventStartIndex -= static_cast<s32>(RoadSignIconManager::KU_NUM_SIGN_ICONS);
     }
     else if (mbAllowDriveThruSelection && !mbShowingOnlineRoute)   // +0x7080 / +0xAA1F
     {
-        liEventIndex -= GetDriveThroughAndJunkyardCount();
+        liEventStartIndex -= GetDriveThroughAndJunkyardCount();
     }
 
-    return mEventIconManager.GetEventIDForIconIndex(liEventIndex);
+    return mEventIconManager.GetEventIDForIconIndex(liEventStartIndex);
 }
 
 // @ 0x824FA7E0 -- the rival icon at a map selection index. Walks the used set counting
@@ -986,21 +986,21 @@ MapIconBrnBase::IconState MapIconManager::GetCrashNavIconStateForRival(
     if (lpIcon->GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
     {
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2419);   // cpp2419
-        const EActiveRaceCarIndex leCar =
+        const EActiveRaceCarIndex leRivalActiveRaceCarIndex =
             static_cast<EActiveRaceCarIndex>(lpIcon->GetActiveRaceCarIndex());
-        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerData = mpGuiCache->GetOnlinePlayerInfo(leCar);
+        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerData = mpGuiCache->GetOnlinePlayerInfo(leRivalActiveRaceCarIndex);
         if (lpPlayerData == 0 || !lpPlayerData->mbIsInLocalGameWorld)
             return MapIconBrnBase::E_ICONSTATE_INVISIBLE;
-        if (mpGuiCache->GetCurrentOnlinePlayerTeam(leCar) == 2)
+        if (mpGuiCache->GetCurrentOnlinePlayerTeam(leRivalActiveRaceCarIndex) == 2)
             return MapIconBrnBase::E_ICONSTATE_RIVAL_BLUE;
-        if (mpGuiCache->GetCurrentOnlinePlayerTeam(leCar) == 1)
+        if (mpGuiCache->GetCurrentOnlinePlayerTeam(leRivalActiveRaceCarIndex) == 1)
             return MapIconBrnBase::E_ICONSTATE_RIVAL_RED;
         if (!lpPlayerData->mbMarkedMan)
         {
             const s32 liMode = mpGuiCache->GetGameMode();
             if (liMode == 10 || liMode == 15)
                 return static_cast<MapIconBrnBase::IconState>(
-                    KAE_LOBBY_COLOUR_TO_RIVAL_ICON[mpGuiCache->GetOnlinePlayerColourFromARCI(leCar)]);
+                    KAE_LOBBY_COLOUR_TO_RIVAL_ICON[mpGuiCache->GetOnlinePlayerColourFromARCI(leRivalActiveRaceCarIndex)]);
         }
     }
     return MapIconBrnBase::E_ICONSTATE_RIVAL;
@@ -1093,9 +1093,9 @@ bool MapIconManager::IsStartIcon(const SatNavIconInfo* lpIcon)
     if ((mbIsDisplayingEventInfo || mpGuiCache->GetInEventColouringGate()) && mpGuiCache->GetNumPresetRaces() > 0)
     {
         CGS_ASSERT_AT(mi8CurrentEventIndex >= 0 && mi8CurrentEventIndex < mpGuiCache->GetNumPresetRaces(), "mi8CurrentEventIndex >= 0 && mi8CurrentEventIndex < mpGuiCache->GetNumPresetRaces()", CGS_ARTIST_FILE, 2842 /* ARTIST 0x824F4C90 */);
-        const PresetRace* lpRace = mpGuiCache->GetPresetRace(mi8CurrentEventIndex);
-        CGS_ASSERT_AT(lpRace != 0, "lpPresetRace", CGS_ARTIST_FILE, 2844 /* ARTIST 0x824F4CC8 */);
-        if (static_cast<u16>(lpRace->GetStartLandmarkIndex()) == static_cast<u16>(lpIcon->GetLandmarkIndexHalf()))
+        const PresetRace* lpPresetRace = mpGuiCache->GetPresetRace(mi8CurrentEventIndex);
+        CGS_ASSERT_AT(lpPresetRace != 0, "lpPresetRace", CGS_ARTIST_FILE, 2844 /* ARTIST 0x824F4CC8 */);
+        if (static_cast<u16>(lpPresetRace->GetStartLandmarkIndex()) == static_cast<u16>(lpIcon->GetLandmarkIndexHalf()))
         {
             return true;
         }
@@ -1145,9 +1145,9 @@ bool MapIconManager::IsFinishIcon(const SatNavIconInfo* lpIcon)
     {
         CGS_ASSERT_AT(mi8CurrentEventIndex >= 0 && mi8CurrentEventIndex < mpGuiCache->GetNumPresetRaces(),
                       "mi8CurrentEventIndex >= 0 && mi8CurrentEventIndex < mpGuiCache->GetNumPresetRaces()", CGS_ARTIST_FILE, 2925);
-        const PresetRace* lpRace = mpGuiCache->GetPresetRace(mi8CurrentEventIndex);
-        CGS_ASSERT_AT(lpRace != 0, "lpPresetRace", CGS_ARTIST_FILE, 2927);
-        if (static_cast<u16>(lpRace->GetFinishLandmarkIndex()) == static_cast<u16>(lpIcon->GetLandmarkIndexHalf()))
+        const PresetRace* lpPresetRace = mpGuiCache->GetPresetRace(mi8CurrentEventIndex);
+        CGS_ASSERT_AT(lpPresetRace != 0, "lpPresetRace", CGS_ARTIST_FILE, 2927);
+        if (static_cast<u16>(lpPresetRace->GetFinishLandmarkIndex()) == static_cast<u16>(lpIcon->GetLandmarkIndexHalf()))
         {
             return true;
         }

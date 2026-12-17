@@ -472,7 +472,7 @@ namespace BrnGui
     void EffectsArbitrator::UpdateHooks()
     {
         const f32 lfTimeNow = mpGuiCache->GetTime();                                 // inline: the CgsGuiEventTypeDefs.h:250 assert
-        const f32 lfTimestep = lfTimeNow - mfLastTime;
+        const f32 lfTimeStep = lfTimeNow - mfLastTime;
         mfLastTime = lfTimeNow;
 
         if (mbForceTime)
@@ -486,15 +486,15 @@ namespace BrnGui
             switch (meBackgroundHookState)
             {
             case E_BACKGROUND_RUNNING:
-                mpBackgroundCurrent->Update(lfTimestep);
+                mpBackgroundCurrent->Update(lfTimeStep);
                 if (!mpBackgroundCurrent->IsActive())
                 {
                     meBackgroundHookState = E_BACKGROUND_INACTIVE;
                 }
                 break;
             case E_BACKGROUND_CROSSFADING:
-                mfBackgroundFadeTimeExpired += lfTimestep;
-                mpBackgroundCurrent->Update(lfTimestep);
+                mfBackgroundFadeTimeExpired += lfTimeStep;
+                mpBackgroundCurrent->Update(lfTimeStep);
                 if (mfBackgroundFadeTimeExpired >= mfBackgroundFadeTimeToEnd)
                 {
                     meBackgroundHookState = E_BACKGROUND_RUNNING;
@@ -508,20 +508,20 @@ namespace BrnGui
         case E_NORMAL:
             if (mpCurrent->IsActive())
             {
-                mpCurrent->Update(lfTimestep);
+                mpCurrent->Update(lfTimeStep);
             }
             break;
         case E_CROSSFADE:
-            mfCrossFadeTimeExpired += lfTimestep;
-            mpCurrent->Update(lfTimestep);
+            mfCrossFadeTimeExpired += lfTimeStep;
+            mpCurrent->Update(lfTimeStep);
             if (mfCrossFadeTimeExpired >= mfCrossFadeTimeToEnd)
             {
                 meHookState = E_NORMAL;
             }
             break;
         case E_FADE_TO_MENU:
-            mfMenuPhaseTimeExpired += lfTimestep;
-            mpMenu->Update(lfTimestep);
+            mfMenuPhaseTimeExpired += lfTimeStep;
+            mpMenu->Update(lfTimeStep);
             if (mfMenuPhaseTimeExpired >= mfMenuPhaseTimeToEnd)
             {
                 mfMenuPhaseTimeExpired = 0.0f;
@@ -530,10 +530,10 @@ namespace BrnGui
             }
             break;
         case E_FADE_FROM_MENU:
-            mfMenuPhaseTimeExpired += lfTimestep;
+            mfMenuPhaseTimeExpired += lfTimeStep;
             // fall through -- the console's LABEL_20
         case E_FULL_MENU:
-            mpMenu->Update(lfTimestep);
+            mpMenu->Update(lfTimeStep);
             if (!mpMenu->IsActive())
             {
                 meHookState = meStateBeforeMenu;
@@ -1002,46 +1002,45 @@ namespace BrnGui
         // DWARF cpp:117/119: lpEffectsArbitrator, lEvent. The selected name is the format
         // string itself, bounded by KI_MAX_PFX_ID_LENGTH, and the guid is left unset (ARTIST
         // 0x82512564 li r4,0x20 with no format and no guid store; PS3 0x5A4270 the same).
-        EffectsArbitrator* lpArbitrator = static_cast<EffectsArbitrator*>(lpThis);
+        EffectsArbitrator* lpEffectsArbitrator = static_cast<EffectsArbitrator*>(lpThis);
         GuiPFXHookEvent lEvent;
         CgsCore::SPrintf(lEvent.macName, KI_MAX_PFX_ID_LENGTH,
-                         lpArbitrator->maPfxHookList[lpArbitrator->miPfxHookIndex].mpcName);
-        const f32 lfWeight = lpArbitrator->mfBackgroundWeight;
-        lEvent.mfMaximum2DTintWeight       = lfWeight;
-        lEvent.mfMaximum3DTintWeight       = lfWeight;
-        lEvent.mfMaximumBloomWeight        = lfWeight;
-        lEvent.mfMaximumBlurWeight         = lfWeight;
-        lEvent.mfMaximumDepthOfFieldWeight = lfWeight;
-        lEvent.mfMaximumVignetteWeight     = lfWeight;
-        lpArbitrator->StartHook(&lEvent);
+                         lpEffectsArbitrator->maPfxHookList[lpEffectsArbitrator->miPfxHookIndex].mpcName);
+        lEvent.mfMaximum2DTintWeight       = lpEffectsArbitrator->mfBackgroundWeight;
+        lEvent.mfMaximum3DTintWeight       = lpEffectsArbitrator->mfBackgroundWeight;
+        lEvent.mfMaximumBloomWeight        = lpEffectsArbitrator->mfBackgroundWeight;
+        lEvent.mfMaximumBlurWeight         = lpEffectsArbitrator->mfBackgroundWeight;
+        lEvent.mfMaximumDepthOfFieldWeight = lpEffectsArbitrator->mfBackgroundWeight;
+        lEvent.mfMaximumVignetteWeight     = lpEffectsArbitrator->mfBackgroundWeight;
+        lpEffectsArbitrator->StartHook(&lEvent);
     }
 
     void EffectsArbitrator::Debug_StartBackgroundHook(void* lpThis)
     {
         // DWARF cpp:94/96; the same name-as-format SPrintf (ARTIST 0x8251250C).
-        EffectsArbitrator* lpArbitrator = static_cast<EffectsArbitrator*>(lpThis);
+        EffectsArbitrator* lpEffectsArbitrator = static_cast<EffectsArbitrator*>(lpThis);
         GuiPFXStartBackgroundHookEvent lEvent;
         CgsCore::SPrintf(lEvent.macName, KI_MAX_PFX_ID_LENGTH,
-                         lpArbitrator->maPfxHookList[lpArbitrator->miPfxHookIndex].mpcName);
-        lEvent.mfMaximumWeight = lpArbitrator->mfBackgroundWeight;
-        lpArbitrator->StartBackgroundHook(&lEvent);
+                         lpEffectsArbitrator->maPfxHookList[lpEffectsArbitrator->miPfxHookIndex].mpcName);
+        lEvent.mfMaximumWeight = lpEffectsArbitrator->mfBackgroundWeight;
+        lpEffectsArbitrator->StartBackgroundHook(&lEvent);
     }
 
     void EffectsArbitrator::Debug_StopHook(void* lpThis)
     {
-        EffectsArbitrator* lpArbitrator = static_cast<EffectsArbitrator*>(lpThis);
-        if (lpArbitrator->mpCurrent->IsActive())
+        EffectsArbitrator* lpEffectsArbitrator = static_cast<EffectsArbitrator*>(lpThis);
+        if (lpEffectsArbitrator->mpCurrent->IsActive())
         {
-            lpArbitrator->mpCurrent->StartFadeOut(0.0f);
+            lpEffectsArbitrator->mpCurrent->StartFadeOut(0.0f);
         }
     }
 
     void EffectsArbitrator::Debug_StopBackgroundHook(void* lpThis)
     {
-        EffectsArbitrator* lpArbitrator = static_cast<EffectsArbitrator*>(lpThis);
-        if (lpArbitrator->mpBackgroundCurrent->IsActive())
+        EffectsArbitrator* lpEffectsArbitrator = static_cast<EffectsArbitrator*>(lpThis);
+        if (lpEffectsArbitrator->mpBackgroundCurrent->IsActive())
         {
-            lpArbitrator->mpBackgroundCurrent->StartFadeOut(0.0f);
+            lpEffectsArbitrator->mpBackgroundCurrent->StartFadeOut(0.0f);
         }
     }
 }

@@ -86,9 +86,9 @@ void BurnoutSkillsManager::Construct(BrnGui::GuiCache* lpCache)
         maNetworkIds[liIndex] = -1;
     }
 
-    for (s32 liSkill = 0; liSkill < BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT; ++liSkill)
+    for (s32 liIndex = 0; liIndex < BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT; ++liIndex)
     {
-        maeCurrentRecordHolder[liSkill] = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        maeCurrentRecordHolder[liIndex] = E_ACTIVE_RACE_CAR_INDEX_INVALID;
     }
 }
 

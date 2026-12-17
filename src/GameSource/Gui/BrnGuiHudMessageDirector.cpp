@@ -497,8 +497,8 @@ void HudMessageDirector::Construct(CgsGui::ModelModule* lpModelModule,
     mbLastFrameHudMessageState = false;
     mbMessagePending           = false;
 
-    for (s32 liIndex = 0; liIndex < 300; ++liIndex)
-        mauMessagesLastTriggered[liIndex] = 0u;
+    for (u32 luIter = 0; luIter < 300; ++luIter)
+        mauMessagesLastTriggered[luIter] = 0u;
 
     mHudMessageQueue.Construct();
     mHudMessageQueue.Clear();

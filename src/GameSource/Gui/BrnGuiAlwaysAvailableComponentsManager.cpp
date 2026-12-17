@@ -91,16 +91,14 @@ namespace BrnGui
 
         // The components take the manager's StateInterface (the EventObserver base member,
         // guest +4) as their channel to the rest of the GUI.
-        CgsGui::StateInterface* lpStateInterface = &mStateInterface;
-
-        mEATraxInGameComponent.Construct(KAC_EATRAX_COMPONENT_MOVIE_CLIP, lpStateInterface, 0);
-        mAchievementPopupComponent.Construct(KAC_ACHIEVEMENT_POPUP_COMPONENT_NAME, lpStateInterface, 0);
+        mEATraxInGameComponent.Construct(KAC_EATRAX_COMPONENT_MOVIE_CLIP, &mStateInterface, 0);
+        mAchievementPopupComponent.Construct(KAC_ACHIEVEMENT_POPUP_COMPONENT_NAME, &mStateInterface, 0);
         mOnlineNotificationMessageComponent.Construct(KAC_ONLINE_NOTIFICATION_COMPONENT_NAME,
-                                                      lpStateInterface, 0);
+                                                      &mStateInterface, 0);
         // The save-icon and showtime components are polymorphic; the X360 dispatches their
         // Construct through the vtable (slot 0).
-        mSaveIconComponent.Construct(KAC_SAVE_ICON_COMPONENT_NAME, lpStateInterface, 0);
-        mShowtimeMessageComponent.Construct(KAC_SHOWTIME_MESSAGE_CPT_NAME, lpStateInterface, 0);
+        mSaveIconComponent.Construct(KAC_SAVE_ICON_COMPONENT_NAME, &mStateInterface, 0);
+        mShowtimeMessageComponent.Construct(KAC_SHOWTIME_MESSAGE_CPT_NAME, &mStateInterface, 0);
 
         mePrepareStage = E_PREPARE_START;
 

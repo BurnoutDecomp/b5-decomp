@@ -78,15 +78,15 @@ namespace BrnGui
         std::memset(ma2DEventIcons, 0, sizeof(ma2DEventIcons));
         miNumEventIcons = 0;
 
-        GuiEventDrawEventIcons lDrawIcons;
-        lDrawIcons.Construct(true,
+        GuiEventDrawEventIcons lDrawEventIcons;
+        lDrawEventIcons.Construct(true,
                              static_cast<GuiEventDrawEventIcons::EIconDisplayType>(leNewEventIconType),
                              lfOptionalFadeDuration,
                              lpuIconsToIgnore,
                              liNumIconsToIgnore);
 
-        lpStateInterface->OutputViewState(lDrawIcons);       // AddEvent(..., channel 41, 68)
-        lpStateInterface->OutputInternalState(lDrawIcons);   // AddEvent(..., channel 42, 68)
+        lpStateInterface->OutputViewState(lDrawEventIcons);       // AddEvent(..., channel 41, 68)
+        lpStateInterface->OutputInternalState(lDrawEventIcons);   // AddEvent(..., channel 42, 68)
     }
 
     // -------------------------------------------------------------------------
@@ -116,15 +116,15 @@ namespace BrnGui
         // `*(this + 2100) = 0` -- the count only; the console leaves the table itself alone.
         miNumEventIcons = 0;
 
-        GuiEventDrawEventIcons lDrawIcons;
-        lDrawIcons.Construct(false,
+        GuiEventDrawEventIcons lDrawEventIcons;
+        lDrawEventIcons.Construct(false,
                              GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
                              lfOptionalFadeDuration,
                              NULL,
                              0);
 
-        lpStateInterface->OutputViewState(lDrawIcons);       // AddEvent(..., channel 41, 68)
-        lpStateInterface->OutputInternalState(lDrawIcons);   // AddEvent(..., channel 42, 68)
+        lpStateInterface->OutputViewState(lDrawEventIcons);       // AddEvent(..., channel 41, 68)
+        lpStateInterface->OutputInternalState(lDrawEventIcons);   // AddEvent(..., channel 42, 68)
     }
 
     // @ 0x824F5938

@@ -903,9 +903,9 @@ void GuiModule::Destruct()
         CGS_ASSERT_AT(lpcLabel != NULL, "lpcLabel", CGS_ARTIST_FILE, 3188);
         GuiModule* lpThis = static_cast<GuiModule*>(lpUserData);
         CGS_ASSERT_AT(lpThis->mpOutputBuffer != NULL, "lpThis->mpOutputBuffer", CGS_ARTIST_FILE, 3192);
-        GuiAudioTriggerEvent lAudio;
-        lAudio.Construct(lpcComponentName, lpcActionName, lpcLabel, lpcSwfName);
-        lpThis->mpOutputBuffer->AddGuiOutEvent(lAudio);
+        GuiAudioTriggerEvent lEvent;
+        lEvent.Construct(lpcComponentName, lpcActionName, lpcLabel, lpcSwfName);
+        lpThis->mpOutputBuffer->AddGuiOutEvent(lEvent);
     }
 
     namespace
@@ -1718,9 +1718,9 @@ void GuiModule::Destruct()
             {
             case 493:
             {
-                const GuiEventRequestCollisionWorldEvent* lpRequest =
+                const GuiEventRequestCollisionWorldEvent* lpCollisionWorldEvent =
                     reinterpret_cast<const GuiEventRequestCollisionWorldEvent*>(lpEvent);
-                switch (lpRequest->meEventType)
+                switch (lpCollisionWorldEvent->meEventType)
                 {
                 case GuiEventRequestCollisionWorldEvent::E_COLLISON_WORLD_INVALIDATE:
                     CGS_ASSERT_AT(meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE,

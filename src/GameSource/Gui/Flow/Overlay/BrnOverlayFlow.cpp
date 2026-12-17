@@ -40,7 +40,7 @@ namespace BrnGui
 void BrnOverlayFlow::PrintStateSizes()
 {
     const char* const KAC_RULE = "------------------------------------------\n";
-    s32 liTotal = 0;
+    s32 liTotalSize = 0;
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
@@ -49,26 +49,26 @@ void BrnOverlayFlow::PrintStateSizes()
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
 
-    PrintSingleSize("PreloadOverlayState",                   sizeof(PreloadOverlayState), &liTotal);
-    PrintSingleSize("InvisibleOverlayState",                 sizeof(InvisibleOverlayState), &liTotal);
-    PrintSingleSize("CrashNavWaitOverlayState",              sizeof(CrashNavWaitOverlayState), &liTotal);
-    PrintSingleSize("CrashNavOkOverlayState",                sizeof(CrashNavOkOverlayState), &liTotal);
-    PrintSingleSize("CrashNavOkCancelOverlayState",          sizeof(CrashNavOkCancelOverlayState), &liTotal);
-    PrintSingleSize("CrashNavOnlineWaitOverlayState",        sizeof(CrashNavOnlineWaitOverlayState), &liTotal);
-    PrintSingleSize("CrashNavOnlineOkOverlayState",          sizeof(CrashNavOnlineOkOverlayState), &liTotal);
-    PrintSingleSize("CrashNavOnlineOkCancelOverlayState",    sizeof(CrashNavOnlineOkCancelOverlayState), &liTotal);
-    PrintSingleSize("InGameWaitOverlayState",                sizeof(InGameWaitOverlayState), &liTotal);
-    PrintSingleSize("InGameOkOverlayState",                  sizeof(InGameOkOverlayState), &liTotal);
-    PrintSingleSize("InGameOkCancelOverlayState",            sizeof(InGameOkCancelOverlayState), &liTotal);
-    PrintSingleSize("InGameOnlineWaitOverlayState",          sizeof(InGameOnlineWaitOverlayState), &liTotal);
-    PrintSingleSize("InGameOnlineOkOverlayState",            sizeof(InGameOnlineOkOverlayState), &liTotal);
-    PrintSingleSize("InGameOnlineOkCancelOverlayState",      sizeof(InGameOnlineOkCancelOverlayState), &liTotal);
-    PrintSingleSize("InGameOnlineEnterFreeBurnOverlayState", sizeof(InGameOnlineEnterFreeBurnOverlayState), &liTotal);
+    PrintSingleSize("PreloadOverlayState",                   sizeof(PreloadOverlayState), &liTotalSize);
+    PrintSingleSize("InvisibleOverlayState",                 sizeof(InvisibleOverlayState), &liTotalSize);
+    PrintSingleSize("CrashNavWaitOverlayState",              sizeof(CrashNavWaitOverlayState), &liTotalSize);
+    PrintSingleSize("CrashNavOkOverlayState",                sizeof(CrashNavOkOverlayState), &liTotalSize);
+    PrintSingleSize("CrashNavOkCancelOverlayState",          sizeof(CrashNavOkCancelOverlayState), &liTotalSize);
+    PrintSingleSize("CrashNavOnlineWaitOverlayState",        sizeof(CrashNavOnlineWaitOverlayState), &liTotalSize);
+    PrintSingleSize("CrashNavOnlineOkOverlayState",          sizeof(CrashNavOnlineOkOverlayState), &liTotalSize);
+    PrintSingleSize("CrashNavOnlineOkCancelOverlayState",    sizeof(CrashNavOnlineOkCancelOverlayState), &liTotalSize);
+    PrintSingleSize("InGameWaitOverlayState",                sizeof(InGameWaitOverlayState), &liTotalSize);
+    PrintSingleSize("InGameOkOverlayState",                  sizeof(InGameOkOverlayState), &liTotalSize);
+    PrintSingleSize("InGameOkCancelOverlayState",            sizeof(InGameOkCancelOverlayState), &liTotalSize);
+    PrintSingleSize("InGameOnlineWaitOverlayState",          sizeof(InGameOnlineWaitOverlayState), &liTotalSize);
+    PrintSingleSize("InGameOnlineOkOverlayState",            sizeof(InGameOnlineOkOverlayState), &liTotalSize);
+    PrintSingleSize("InGameOnlineOkCancelOverlayState",      sizeof(InGameOnlineOkCancelOverlayState), &liTotalSize);
+    PrintSingleSize("InGameOnlineEnterFreeBurnOverlayState", sizeof(InGameOnlineEnterFreeBurnOverlayState), &liTotalSize);
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
     if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "TOTAL : " << liTotal << "\n";
+        *CgsDev::Log::gpDebugPrint << "TOTAL : " << liTotalSize << "\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
 }

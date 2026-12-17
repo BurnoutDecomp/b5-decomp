@@ -252,24 +252,21 @@ void GuiCustRendererDebugComponent::SetBoostColourDangerCallback(void* lpUserDat
 {
     CGS_ASSERT_STREAM_AT(lpUserData != 0, "Invalid data in the callback", CGS_ARTIST_FILE, 293);
 
-    GuiCustRendererDebugComponent* lpComponent = static_cast<GuiCustRendererDebugComponent*>(lpUserData);
-    lpComponent->SetBoostColour(BrnWorld::E_BOOST_TYPE_DANGER);
+    static_cast<GuiCustRendererDebugComponent*>(lpUserData)->SetBoostColour(BrnWorld::E_BOOST_TYPE_DANGER);
 }
 
 void GuiCustRendererDebugComponent::SetBoostColourAggressionCallback(void* lpUserData)
 {
     CGS_ASSERT_STREAM_AT(lpUserData != 0, "Invalid data in the callback", CGS_ARTIST_FILE, 307);
 
-    GuiCustRendererDebugComponent* lpComponent = static_cast<GuiCustRendererDebugComponent*>(lpUserData);
-    lpComponent->SetBoostColour(BrnWorld::E_BOOST_TYPE_AGGRESSION);
+    static_cast<GuiCustRendererDebugComponent*>(lpUserData)->SetBoostColour(BrnWorld::E_BOOST_TYPE_AGGRESSION);
 }
 
 void GuiCustRendererDebugComponent::SetBoostColourStuntsCallback(void* lpUserData)
 {
     CGS_ASSERT_STREAM_AT(lpUserData != 0, "Invalid data in the callback", CGS_ARTIST_FILE, 321);
 
-    GuiCustRendererDebugComponent* lpComponent = static_cast<GuiCustRendererDebugComponent*>(lpUserData);
-    lpComponent->SetBoostColour(BrnWorld::E_BOOST_TYPE_STUNT);
+    static_cast<GuiCustRendererDebugComponent*>(lpUserData)->SetBoostColour(BrnWorld::E_BOOST_TYPE_STUNT);
 }
 
 // ================================================================================================
@@ -295,11 +292,9 @@ void GuiCustRendererDebugComponent::ToggleBoostBarDebugScreenCallback(void* lpUs
 {
     CGS_ASSERT_STREAM_AT(lpUserData != 0, "Invalid data in the callback", CGS_ARTIST_FILE, 349);
 
-    GuiCustRendererDebugComponent* lpComponent = static_cast<GuiCustRendererDebugComponent*>(lpUserData);
-
     // Flip the renderer-side debug flag (the X360 toggles a byte inside the boost-bar renderer reached
     // through the manager), then this component's own mirror flag.
-    lpComponent->ToggleBoostBarDebugScreen();
+    static_cast<GuiCustRendererDebugComponent*>(lpUserData)->ToggleBoostBarDebugScreen();
 }
 
 }

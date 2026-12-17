@@ -62,7 +62,7 @@ void BrnHudFlow::Update()
 void BrnHudFlow::PrintStateSizes()
 {
     const char* const KAC_RULE = "-------------------------------\n";
-    s32 liTotal = 0;
+    s32 liTotalSize = 0;
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
@@ -71,25 +71,25 @@ void BrnHudFlow::PrintStateSizes()
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
 
-    PrintSingleSize("BootPreload",          sizeof(BootPreload),          &liTotal);
-    PrintSingleSize("BootVideos",           sizeof(BootVideos),           &liTotal);
-    PrintSingleSize("BootLegal",            sizeof(BootLegal),            &liTotal);
-    PrintSingleSize("BootAttract",          sizeof(BootAttract),          &liTotal);
-    PrintSingleSize("PostTitleScreenLoad",  sizeof(PostTitleScreenLoad),  &liTotal);
-    PrintSingleSize("BootProfile",          sizeof(BootProfile),          &liTotal);
-    PrintSingleSize("BootLoading",          sizeof(BootLoading),          &liTotal);
-    PrintSingleSize("RaceMainHudState",     sizeof(RaceMainHudState),     &liTotal);
-    PrintSingleSize("FBurnMainHudState",    sizeof(FBurnMainHudState),    &liTotal);
-    PrintSingleSize("PausedHudState",       sizeof(PausedHudState),       &liTotal);
-    PrintSingleSize("CrashedHudState",      sizeof(CrashedHudState),      &liTotal);
-    PrintSingleSize("CrashedStuntHudState", sizeof(CrashedStuntHudState), &liTotal);
-    PrintSingleSize("IdleHudState",         sizeof(IdleHudState),         &liTotal);
-    PrintSingleSize("PreRaceFlyByState",    sizeof(PreRaceFlyByState),    &liTotal);
+    PrintSingleSize("BootPreload",          sizeof(BootPreload),          &liTotalSize);
+    PrintSingleSize("BootVideos",           sizeof(BootVideos),           &liTotalSize);
+    PrintSingleSize("BootLegal",            sizeof(BootLegal),            &liTotalSize);
+    PrintSingleSize("BootAttract",          sizeof(BootAttract),          &liTotalSize);
+    PrintSingleSize("PostTitleScreenLoad",  sizeof(PostTitleScreenLoad),  &liTotalSize);
+    PrintSingleSize("BootProfile",          sizeof(BootProfile),          &liTotalSize);
+    PrintSingleSize("BootLoading",          sizeof(BootLoading),          &liTotalSize);
+    PrintSingleSize("RaceMainHudState",     sizeof(RaceMainHudState),     &liTotalSize);
+    PrintSingleSize("FBurnMainHudState",    sizeof(FBurnMainHudState),    &liTotalSize);
+    PrintSingleSize("PausedHudState",       sizeof(PausedHudState),       &liTotalSize);
+    PrintSingleSize("CrashedHudState",      sizeof(CrashedHudState),      &liTotalSize);
+    PrintSingleSize("CrashedStuntHudState", sizeof(CrashedStuntHudState), &liTotalSize);
+    PrintSingleSize("IdleHudState",         sizeof(IdleHudState),         &liTotalSize);
+    PrintSingleSize("PreRaceFlyByState",    sizeof(PreRaceFlyByState),    &liTotalSize);
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
     if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "TOTAL : " << liTotal << "\n";
+        *CgsDev::Log::gpDebugPrint << "TOTAL : " << liTotalSize << "\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
 }
