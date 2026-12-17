@@ -105,8 +105,8 @@ namespace Deformation
     //        result = 112 * liIndex + maGlassPaneData (@+28)
     const GlassPaneSpec* StreamedDeformationSpec::GetGlassPaneSpec(s32 liIndex) const
     {
-        CGS_ASSERT(liIndex < miNumGlassPanes, "liIndex < miNumGlassPanes");   // BrnStreamedDeformationSpec.h:397
-        CGS_ASSERT(liIndex >= 0, "liIndex >= 0");                             // BrnStreamedDeformationSpec.h:398
+        CGS_ASSERT_AT(liIndex < miNumGlassPanes, "liIndex < miNumGlassPanes", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 397);   // BrnStreamedDeformationSpec.h:397
+        CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 398);                             // BrnStreamedDeformationSpec.h:398
         return &maGlassPaneData[liIndex];
     }
 

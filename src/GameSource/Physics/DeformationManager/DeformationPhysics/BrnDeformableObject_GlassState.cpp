@@ -108,8 +108,12 @@ namespace Deformation
         // compare is against a SQUARED displacement, exactly as the block comment claims.
         // ⚠️ The zeros were the opposite of inert: a strict-greater compare against 0 fired on ANY
         // positive displacement, so glass went straight to cracked/smashed on the first contact.
-        static const VecFloat KVF_GLASS_SMASH_THRESHOLD(0.00250000018f); // 0x82FB9BC0 (unk_82FB9BC0, init 0x82C5DA38) = (flt_82FB9650 = 0.05f)^2
-        static const VecFloat KVF_GLASS_CRACK_THRESHOLD(1.00000011e-06f); // 0x82FB9AD0 (unk_82FB9AD0, init 0x82C5DA80) = (flt_82FB9DF0 = 0.001f)^2
+        // DWARF BrnDeformableObject.cpp:2906..:2909, in this order: the four file-scope glass-pane displacement bands. Each *_SQ is the self-square of
+        // its base (dyn-init thunks 0x82C5DA38 / 0x82C5DA80: lvx the base, vmulfp128 v0,v0,v0, stvx).
+        static const VecFloat KVF_SMASH_SENSOR_DISPLACEMENT(0.05f);                                                                // 0x82FB9650 (init 0x82C5DA10, flt_820047C8)
+        static const VecFloat KVF_SMASH_SENSOR_DISPLACEMENT_SQ = KVF_SMASH_SENSOR_DISPLACEMENT * KVF_SMASH_SENSOR_DISPLACEMENT;    // 0x82FB9BC0 (init 0x82C5DA38)
+        static const VecFloat KVF_CRACK_SENSOR_DISPLACEMENT(0.001f);                                                               // 0x82FB9DF0 (init 0x82C5DA58, flt_82013F90)
+        static const VecFloat KVF_CRACK_SENSOR_DISPLACEMENT_SQ = KVF_CRACK_SENSOR_DISPLACEMENT * KVF_CRACK_SENSOR_DISPLACEMENT;    // 0x82FB9AD0 (init 0x82C5DA80)
 #define CGS_ARTIST_BRNDEFORMATIONOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"
 #define CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPart.h"
         // ⭐ THE REMAP IS TRANSCRIBED (2026-09-06). It was carried as an honest zero for two waves
@@ -143,8 +147,6 @@ namespace Deformation
         // meeting at the same two edges is not a coincidence a fabricated formula could produce.
         // (Aggregate differs by design: the state machine sums the four corners' squared displacement
         // and scales the threshold by 4 -- i.e. compares the MEAN; the remap takes the MAX corner.)
-        static const f32 KF_GLASS_CRACK_REMAP_LO = 0.001000000047497451f;  // unk_82FB9DF0 <- flt_82013F90 @82C5DA58
-        static const f32 KF_GLASS_CRACK_REMAP_HI = 0.05000000074505806f;   // unk_82FB9650 <- flt_820047C8 @82C5DA10
 
         // -------------------------------------------------------------------------------------
         // Console byte offsets the X360 image indexes through raw pointer arithmetic. They hold on
@@ -178,10 +180,6 @@ namespace Deformation
         static const u32 KU_TAG_POINT_SPEC_PTR       = 16;     // reference only -- TagPoint::mpSpec
         static const u32 KU_TAG_SPEC_REST_POS_OFFSET = 32;     // reference only -- TagPointSpec::mInitialPositionAndDetachThreshold
         static const u32 KU_DRIVEN_REST_POS_OFFSET   = 32;     // reference only -- IKDrivenPoint::mpSpec (-> mInitialPos @ +0)
-
-        // GlassPaneSpec member offsets (console; sizeof 112).
-        static const u32 KU_GLASS_POINT_INDEX_0      = 80;     // maiPointIndex[0]  (s16; [1]=82,[2]=84,[3]=86)
-        static const u32 KU_GLASS_SKIN_FLAG_0        = 88;     // mabSkinToControlPoint[0] (bool; [1]=89,[2]=90,[3]=91)
 
         // CarState write offsets OutputState fills (console; CarState interior not fully homed).
         static const u32 KU_CARSTATE_SENSOR_ARRAY    = 32;     // &maSensors[0] write base (80-byte stride)
@@ -264,7 +262,6 @@ namespace Deformation
         // (kept in v127 across the body, 0x825B9DD8 vmr128 v127,v1; applied by the vmulfp128 at 0x825B9F78 / 0x825B9FB8).
         const GlassPaneSpec* lpGlassSpec = mpDeformationSpec->GetGlassPaneSpec(liGlassPaneState);
 
-        const char* lpcPaneSpec    = reinterpret_cast<const char*>(lpGlassSpec);   // GlassPaneSpec is still opaque in BrnStreamedDeformationSpec.h: ARTIST reads spec+0x50 (lhz, 0x825B9DF8) and spec+0x58 (lbz, 0x825B9DE8)
 
         // Accumulate the four control points' squared rest-to-live displacement (vsubfp + vmsum3fp128 + vaddfp).
         VecFloat lfAverageDeformationSquared = vpu::GetVecFloat_Zero();
@@ -274,15 +271,15 @@ namespace Deformation
             // widened (0x825B9DE8 lbz ; 0x825B9DF4 cmplwi ; 0x825B9DF8 lhz ; extsh).
             // The skin flag selects the point table (0x825B9E00: beq -> maDrivenPoints; else maTagPoints, stride 32 at
             // this+0x3b10 / stride 48 at this+0x4b20). Both offsets are live position minus rest position.
-            if (*reinterpret_cast<const u8*>(lpcPaneSpec + KU_GLASS_SKIN_FLAG_0 + liCornerLoop))
+            if (lpGlassSpec->mabSkinToControlPoint[liCornerLoop])
             {
                 lfAverageDeformationSquared += vpu::MagnitudeSquared(
-                    maTagPoints[*reinterpret_cast<const s16*>(lpcPaneSpec + KU_GLASS_POINT_INDEX_0 + 2 * liCornerLoop)]   /* 0x825B9DF8 lhz spec+0x50+2i */.GetOffsetFromInitialPosition());
+                    maTagPoints[lpGlassSpec->maiPointIndex[liCornerLoop]]   /* 0x825B9DF8 lhz spec+0x50+2i */.GetOffsetFromInitialPosition());
             }
             else
             {
                 lfAverageDeformationSquared += vpu::MagnitudeSquared(
-                    maDrivenPoints[*reinterpret_cast<const s16*>(lpcPaneSpec + KU_GLASS_POINT_INDEX_0 + 2 * liCornerLoop)]   /* 0x825B9E48 lhz spec+0x50+2i */.GetOffsetFromInitialPosition());
+                    maDrivenPoints[lpGlassSpec->maiPointIndex[liCornerLoop]]   /* 0x825B9E48 lhz spec+0x50+2i */.GetOffsetFromInitialPosition());
             }
         }
 
@@ -292,7 +289,7 @@ namespace Deformation
         // The asm tests the SMASH band first ONLY when not already smashed (state != 2). When
         // state == 2 it jumps past the smash test (LABEL_23) into the crack test.
         if (lreState != E_GLASS_STATE_SMASHED &&
-            lfAverageDeformationSquared > KVF_GLASS_SMASH_THRESHOLD * lvfThresholdMultiplier)   // vcmpgtfp. (smash band)
+            lfAverageDeformationSquared > KVF_SMASH_SENSOR_DISPLACEMENT_SQ * lvfThresholdMultiplier)   // vcmpgtfp. (smash band)
         {
             lreState = E_GLASS_STATE_SMASHED;
             return true;
@@ -303,7 +300,7 @@ namespace Deformation
         // asm's `result = (v25 == 1)` at LABEL_19) -- i.e. a pane already CRACKED reports no
         // change here (it changed on a previous frame), a SMASHED/INTACT pane reports false.
         if (lreState == E_GLASS_STATE_INTACT &&
-            lfAverageDeformationSquared > KVF_GLASS_CRACK_THRESHOLD * lvfThresholdMultiplier)   // vcmpgtfp. (crack band)
+            lfAverageDeformationSquared > KVF_CRACK_SENSOR_DISPLACEMENT_SQ * lvfThresholdMultiplier)   // vcmpgtfp. (crack band)
         {
             lreState = E_GLASS_STATE_CRACKED;
             return true;
@@ -324,7 +321,7 @@ namespace Deformation
     // vehicle physics transform (vehicle +16) applied to (live control-point position +
     // GlassPaneSpec::maCornerPositionOffsets[i], spec +16/+32/+48/+64); the asm runs a vmaddfp
     // transform cascade per corner. The pane's linear velocity is copied from the car velocity vector
-    // at vehicle +80. The entity id is the word at *(a1+26392) (mu32GameModeState), copied verbatim.
+    // at vehicle +80. The entity id is mGlobalEntityId (+0x6718, lwz at 0x82608974), copied verbatim.
     //
     // MODELLED-vs-asm: the event payload writes hit the GlassSmashOrCrackEvent fields whose interior
     // layout is homed (BrnDeformationOutputInterface.h). The per-corner world transform reproduces
@@ -338,144 +335,49 @@ namespace Deformation
     // BaseEventQueue::AddEventSafe BY NAME on the two glass queues (render-side @ +6896, entity-
     // module-side @ +15920).
     // ===========================================================================================
-    void DeformableObject::SendGlassUpdateEvents(s32 liPaneIndex, DeformationOutputInterface* lpOut,
-                                                 DeformationOutputInterfaceForEntityModules* lpOutEM)
+    void DeformableObject::SendGlassUpdateEvents(s32 liGlassPaneIndex, DeformationOutputInterface* lpOutput,
+                                                 DeformationOutputInterfaceForEntityModules* lpEntityOutput)
     {
-        const GlassPaneSpec* lpPaneSpec = mpDeformationSpec->GetGlassPaneSpec(liPaneIndex);
+        // DWARF BrnDeformableObject.cpp:3019 / :3021 / :3036 / :3038 / :3040 / :3069 / :3074.
+        const GlassPaneSpec* lpSpec = mpDeformationSpec->GetGlassPaneSpec(liGlassPaneIndex);
+        GlassSmashOrCrackEvent lSmashEvent;
 
-        const char* lpcPane    = reinterpret_cast<const char*>(lpPaneSpec);
+        lSmashEvent.mVehicleEntityId = mGlobalEntityId;
+        lSmashEvent.meGlassPart = lpSpec->mePartType;
+        lSmashEvent.meNewState = maGlassPaneStates[liGlassPaneIndex];
+        lSmashEvent.mLinearVelocity = mVehicleBody.GetVehiclePhysics()->GetLinearVelocity();
+        lSmashEvent.mTransform = mVehicleBody.GetVehiclePhysics()->GetGraphicsVehicleTransform();
+        lSmashEvent.mNormal = vpu::TransformVector(lpSpec->mNormal, lSmashEvent.mTransform);
+        lSmashEvent.mbDontPlaySmashEffect = mbDontPlayGlassPaneEffects;
+        lSmashEvent.mfCrackAmount = 0.0f;
 
-        // The attached vehicle physics (the asm's *(this+6476)). Two transforms are used: the
-        // graphics transform (GetGraphicsVehicleTransf result v71) rotates the pane normal into
-        // world; the vehicle's physics transform at +16 (the asm's *(this+6476)+16) transforms the
-        // live corner control-points into world.
-        const char* lpcVehicle = reinterpret_cast<const char*>(mVehicleBody.GetVehiclePhysics());
-        // ^ BY NAME (fixed 2026-08-24, deform-land wave): the old `*(this + 6476)` read used the
-        // CONSOLE offset on the HOST object -- every pointer above the seat widens on x64, so it
-        // dereferenced garbage. BOOT-MEASURED: first OutputData frame AV'd at OutputWheelData+0x67
-        // (fault 0x123587, event log -> map). KU_VEHICLE_PHYSICS_PTR stays as asm provenance only.
-        const Vehicle::SimpleVehiclePhysics* lpSimple =
-            reinterpret_cast<const Vehicle::SimpleVehiclePhysics*>(lpcVehicle);
-        const Matrix44Affine lGraphicsTransform = lpSimple->GetGraphicsVehicleTransform();
-        const Matrix44Affine& lrVehicleTransform =
-            *reinterpret_cast<const Matrix44Affine*>(lpcVehicle + KU_VEHICLE_TRANSFORM_OFFSET);
-
-        // The pane's new state (v11 = maGlassPaneStates[paneIndex]).
-        const EGlassState leNewState = maGlassPaneStates[liPaneIndex];
-
-        // Build the event.
-        GlassSmashOrCrackEvent lEvent;
-
-        // World normal: the pane normal (GlassPaneSpec::mNormal, spec +0) rotated into world by the
-        // graphics transform's 3x3 (vspltw of the normal lanes + vmaddfp over the transform rows).
-        const Vector3 lPaneNormal = lpPaneSpec->mNormal;
-        lEvent.mNormal = vpu::TransformVector(lGraphicsTransform, lPaneNormal);
-
-        // The four world-space corners: each = TransformPoint(vehicleTransform, livePos +
-        // maCornerPositionOffsets[i]). The live position for corner i is the maTagPoints /
-        // maDrivenPoints element selected by the pane's skin flag (same selection as
-        // UpdateGlassSmashedState); the asm then ADDS the per-corner GlassPaneSpec offset
-        // (lvx128 v13,r31,{16,32,48,64}; vaddfp v0,v0,v13) BEFORE the vehicle-transform vmaddfp
-        // cascade. The largest squared (live - control) displacement (vmaxfp v10) is tracked for
-        // the crack-amount shaping.
-        __vector4 lvMaxDisplacementSq = __vspltisw(0);
-        for (s32 liCorner = 0; liCorner < 4; ++liCorner)
+        VecFloat lfGreatestDispSq = vpu::GetVecFloat_Zero();
+        for (s32 liCornerLoop = 0; liCornerLoop < 4; ++liCornerLoop)
         {
-            const s16 li16PointIndex = *reinterpret_cast<const s16*>(
-                lpcPane + KU_GLASS_POINT_INDEX_0 + 2 * liCorner);
-            const u8 lu8SkinFlag = *reinterpret_cast<const u8*>(
-                lpcPane + KU_GLASS_SKIN_FLAG_0 + liCorner);
-
-            // ⭐⭐ BY NAME as of 2026-09-06 (glass wave), same fix and same reason as
-            // UpdateGlassSmashedState above: console seats + console strides on a widened host
-            // object reached neither table.
-            Vector3 lLivePosition;
-            Vector3 lRestPosition;
-            if (lu8SkinFlag)
+            Vector3 lPointPos;
+            if (lpSpec->mabSkinToControlPoint[liCornerLoop])
             {
-                const TagPoint& lrTagPoint = maTagPoints[li16PointIndex];
-                lLivePosition = lrTagPoint.GetPosition();
-                lRestPosition = lrTagPoint.GetInitialPosition();
+                lfGreatestDispSq = vpu::Max(lfGreatestDispSq, vpu::MagnitudeSquared(maTagPoints[lpSpec->maiPointIndex[liCornerLoop]].GetOffsetFromInitialPosition()));
+                lPointPos = maTagPoints[lpSpec->maiPointIndex[liCornerLoop]].GetPosition();
             }
             else
             {
-                const IKDrivenPoint& lrDrivenPoint = maDrivenPoints[li16PointIndex];
-                lLivePosition = lrDrivenPoint.GetPosition();
-                lRestPosition = lrDrivenPoint.GetOriginalPosition();
+                lfGreatestDispSq = vpu::Max(lfGreatestDispSq, vpu::MagnitudeSquared(maDrivenPoints[lpSpec->maiPointIndex[liCornerLoop]].GetOffsetFromInitialPosition()));
+                lPointPos = maDrivenPoints[lpSpec->maiPointIndex[liCornerLoop]].GetPosition();
             }
-
-            // World corner = (live control point + per-corner offset) transformed by the vehicle
-            // physics transform. The +maCornerPositionOffsets[i] addend is the asm's vaddfp v0,v0,v13
-            // (spec rows at +16/+32/+48/+64) feeding the vmaddfp cascade.
-            const Vector3 lCornerLocal = vpu::Add(lLivePosition, lpPaneSpec->maCornerPositionOffsets[liCorner]);
-            lEvent.maCorners[liCorner] = vpu::TransformPoint(lrVehicleTransform, lCornerLocal);
-
-            // Track the largest squared (live - control) displacement (vmaxfp v10 over the corners).
-            const __vector4 lvDisplacement = __vsubfp(lLivePosition.mV, lRestPosition.mV);
-            lvMaxDisplacementSq = __vmaxfp(lvMaxDisplacementSq,
-                                           __vmsum3fp(lvDisplacement, lvDisplacement));
+            lSmashEvent.maCorners[liCornerLoop] = lPointPos + lpSpec->maCornerPositionOffsets[liCornerLoop];
+            lSmashEvent.maCorners[liCornerLoop] = vpu::TransformPoint(lSmashEvent.maCorners[liCornerLoop], mVehicleBody.GetVehiclePhysics()->GetTransform());
         }
 
-        // Linear velocity: the asm copies the car velocity vector at vehicle[+80] (lvx128 v0,r4,80
-        // -> stvx &v61 -> the event's mLinearVelocity field). It is NOT zeroed -- the vspltisw v8,0
-        // seed feeds the crack-amount/max-disp lanes (v69/v10), not the velocity.
-        lEvent.mLinearVelocity = *reinterpret_cast<const Vector3*>(lpcVehicle + 80);
-
-        // Crack amount: gated on the pane being CRACKED (the asm's `if (v11 == 1)`). The console
-        // shapes 1 - (1 - clamp01(t))^2 over t = (|maxDisplacement| - 0.001) / (0.05 - 0.001), i.e.
-        // a linear ramp in displacement DISTANCE across exactly the intact->cracked->smashed band,
-        // eased out by the outer square. See the KF_GLASS_CRACK_REMAP_LO/HI banner above for the
-        // operand-by-operand decode and for why the two endpoints are self-corroborating.
-        //
-        // ARTIST 0x82608CB4..0x82608D34: preserve the estimates, refinements,
-        // zero selection, packed clamps and final subtraction.
-        f32 lfCrackAmount = 0.0f;
-        if (leNewState == E_GLASS_STATE_CRACKED)
+        if (lSmashEvent.meNewState == E_GLASS_STATE_CRACKED)
         {
-            const __vector4 zero = __vspltisw(0);
-            const __vector4 one = __vcfsx(__vspltisw(1), 0);
-            const __vector4 half = __vcfsx(__vspltisw(1), 1);
-            const __vector4 x = lvMaxDisplacementSq;
-            const __vector4 lo = VecFloat(KF_GLASS_CRACK_REMAP_LO).mV;
-            const __vector4 hi = VecFloat(KF_GLASS_CRACK_REMAP_HI).mV;
-            const __vector4 estimate = __vrsqrtefp(x);
-            const __vector4 square = __vmulfp(estimate, estimate);
-            const __vector4 correction = __vnmsubfp(x, square, one);
-            const __vector4 refined = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-            const __vector4 distance = __vsel(__vmulfp(x, refined), zero, __vcmpeqfp(zero, x));
-            const __vector4 span = __vsubfp(hi, lo);
-            const __vector4 r0 = __vrefp(span);
-            const __vector4 r1 = __vmaddfp(r0, __vnmsubfp(r0, span, one), r0);
-            const __vector4 r2 = __vmaddfp(r1, __vnmsubfp(r1, span, one), r1);
-            const __vector4 t = __vmulfp(r2, __vsubfp(distance, lo));
-            const __vector4 inv = __vsubfp(one, __vminfp(one, __vmaxfp(zero, t)));
-            lfCrackAmount = __vsubfp(one, __vmulfp(inv, inv)).v[0];
+            VecFloat lvfCrackAmount = vpu::Clamp((vpu::SqrtFast(lfGreatestDispSq) - KVF_CRACK_SENSOR_DISPLACEMENT) / (KVF_SMASH_SENSOR_DISPLACEMENT - KVF_CRACK_SENSOR_DISPLACEMENT), vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());
+            VecFloat lvfOneMinusCrack = vpu::GetVecFloat_One() - lvfCrackAmount;
+            lSmashEvent.mfCrackAmount = vpu::GetVecFloat_One() - lvfOneMinusCrack * lvfOneMinusCrack;
         }
-        lEvent.mfCrackAmount = lfCrackAmount;
 
-        // The remaining scalar payload: transform, entity id, body-part type, new state, suppress flag.
-        // The asm writes three consecutive int fields v66/v67/v68 == the event's id / part / state.
-        // v66 reads the word at *(a1+26392) -- the frozen header's reconstructed mu32GameModeState;
-        // it is copied BYTE-FAITHFULLY into the event's id field (not the semantic mGlobalEntityId).
-        // v67 == the spec crack/part param (+100 == mePartType), v68 == the new pane state.
-        lEvent.mTransform        = lGraphicsTransform;
-        lEvent.mVehicleEntityId = mu32GameModeState;
-        lEvent.meGlassPart       = lpPaneSpec->mePartType;
-        lEvent.meNewState        = leNewState;
-
-        // The per-frame "glass smash effect suppressed" latch (asm v70 = *(a1+26415)). FLAG: this
-        // byte has no separately-named DWARF member; modelled onto the frozen header's only glass-
-        // effect-suppression bool (mbDontPlayGlassPaneEffects). UpdateGlass clears the latch at end.
-        lEvent.mbDontPlaySmashEffect = mbDontPlayGlassPaneEffects;
-
-        // Queue onto BOTH glass queues (render-side @ this-relative +6896, entity-module @ console
-        // +15920). ⭐ BY NAME on both sides as of 2026-08-24 (deform-land wave): the old raw
-        // `lpOutEM + 15920` cast was a CONSOLE offset -- on the host, maSkinData's widened
-        // pointers push the queue past +15920, so the cast pointed into maLocatorData and every
-        // AddEventSafe would have corrupted the locator table (latent while the EM interface had
-        // no consumer; the readback landed this wave). Same defect class as the EM operator= fix.
-        lpOut->mGlassSmashOrCrackQueue.AddEventSafe(lEvent);
-        lpOutEM->GetGlassSmashOrCrackQueue().AddEventSafe(lEvent);
+        lpOutput->mGlassSmashOrCrackQueue.AddEventSafe(lSmashEvent);
+        lpEntityOutput->GetGlassSmashOrCrackQueue().AddEventSafe(lSmashEvent);
     }
 
     // ===========================================================================================
