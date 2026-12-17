@@ -461,8 +461,8 @@ void RacingLineGenerator::GetSectionPortal(SectionData* lpSectionData, Vector2& 
 {
     const BoundaryLine* lpBoundaryLine = lpSectionData->mpTargetPortal->GetBoundaryLine(0);
 
-    lrLeft  = Make2D(lpBoundaryLine->mfStartX, lpBoundaryLine->mfStartY);
-    lrRight = Make2D(lpBoundaryLine->mfEndX,   lpBoundaryLine->mfEndY);
+    lpBoundaryLine->GetVert(0, lrLeft);
+    lpBoundaryLine->GetVert(1, lrRight);
 }
 
 // =================================================================================================
@@ -486,8 +486,8 @@ void RacingLineGenerator::GuessInwardsSectionPortal(SectionData* lpSectionData, 
 {
     const BoundaryLine* lpBoundaryLine = lpSectionData->mpTargetPortal->GetBoundaryLine(0);
 
-    lrLeft  = Make2D(lpBoundaryLine->mfStartX, lpBoundaryLine->mfStartY);
-    lrRight = Make2D(lpBoundaryLine->mfEndX,   lpBoundaryLine->mfEndY);
+    lpBoundaryLine->GetVert(0, lrLeft);
+    lpBoundaryLine->GetVert(1, lrRight);
 
     const AISection* lpLineSection = lpSectionData->mpLineSection;
 

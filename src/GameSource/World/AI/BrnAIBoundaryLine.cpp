@@ -30,9 +30,8 @@
 // 2-step Newton-Raphson + vcmpeqfp/vsel zero-guard magnitude pipeline yields the result
 // (lfs f1 returns it): the SDK two-lane Magnitude, as DWARF lists it (AISectionsData.cpp:108-112:
 // locals lVert1 / lVert2, SetZero, SetX<VectorAxisX/Z>, SetY<VectorAxisY/W>, operator-, Magnitude).
-// DWARF types the line as one `Vector4 mVerts` (AISectionsData.h:211); BrnAIBoundaryLine.h still
-// spells four floats, so both bodies view the line through a Vector4 cast until the header is
-// retyped. No rodata constant is consumed.
+// DWARF types the line as one `Vector4 mVerts` (AISectionsData.h:211), which both bodies read
+// lane by lane. No rodata constant is consumed.
 
 namespace BrnAI
 {
@@ -43,12 +42,12 @@ namespace BrnAI
         // form start + (end - start) * t.
         Vector2 lVert1;
         lVert1.SetZero();
-        lVert1.SetX(reinterpret_cast<const Vector4*>(this)->X());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
-        lVert1.SetY(reinterpret_cast<const Vector4*>(this)->Y());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
+        lVert1.SetX(mVerts.X());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
+        lVert1.SetY(mVerts.Y());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
         Vector2 lVert2;
         lVert2.SetZero();
-        lVert2.SetX(reinterpret_cast<const Vector4*>(this)->Z());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
-        lVert2.SetY(reinterpret_cast<const Vector4*>(this)->W());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
+        lVert2.SetX(mVerts.Z());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
+        lVert2.SetY(mVerts.W());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
         return lVert1 + (lVert2 - lVert1) * VecFloat(lfT);
     }
 
@@ -59,12 +58,12 @@ namespace BrnAI
         // Magnitude (0x82676C20-0x82676C70, vmulfp / vrsqrtefp ladder).
         Vector2 lVert1;
         lVert1.SetZero();
-        lVert1.SetX(reinterpret_cast<const Vector4*>(this)->X());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
-        lVert1.SetY(reinterpret_cast<const Vector4*>(this)->Y());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
+        lVert1.SetX(mVerts.X());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
+        lVert1.SetY(mVerts.Y());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
         Vector2 lVert2;
         lVert2.SetZero();
-        lVert2.SetX(reinterpret_cast<const Vector4*>(this)->Z());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
-        lVert2.SetY(reinterpret_cast<const Vector4*>(this)->W());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
+        lVert2.SetX(mVerts.Z());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
+        lVert2.SetY(mVerts.W());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
         return rw::math::vpu::Magnitude(lVert2 - lVert1);
     }
 }

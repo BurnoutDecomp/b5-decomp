@@ -112,8 +112,8 @@ namespace BrnAIDebugUtils
                               const f32* lapfBottomY)
     {
         // The two boundary-line endpoints as (x, z) ground positions.
-        const f32 lafX[2] = { lpLine->mfStartX, lpLine->mfEndX };
-        const f32 lafZ[2] = { lpLine->mfStartY, lpLine->mfEndY };
+        const f32 lafX[2] = { lpLine->GetX(0), lpLine->GetX(1) };
+        const f32 lafZ[2] = { lpLine->GetY(0), lpLine->GetY(1) };
 
         Vector3 laTop[2];
         Vector3 laBottom[2];

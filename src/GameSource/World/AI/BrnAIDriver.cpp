@@ -1357,14 +1357,10 @@ namespace BrnAI
         // console's order: line[i] runs corner[i] -> corner[i+1] (wrapping).
         void FillHNGQuad(NearbyVehicle* lpVehicle, Vector2 lC0, Vector2 lC1, Vector2 lC2, Vector2 lC3)
         {
-            lpVehicle->maHNGLines[0].mfStartX = lC0.mV.x; lpVehicle->maHNGLines[0].mfStartY = lC0.mV.y;
-            lpVehicle->maHNGLines[0].mfEndX   = lC1.mV.x; lpVehicle->maHNGLines[0].mfEndY   = lC1.mV.y;
-            lpVehicle->maHNGLines[1].mfStartX = lC1.mV.x; lpVehicle->maHNGLines[1].mfStartY = lC1.mV.y;
-            lpVehicle->maHNGLines[1].mfEndX   = lC2.mV.x; lpVehicle->maHNGLines[1].mfEndY   = lC2.mV.y;
-            lpVehicle->maHNGLines[2].mfStartX = lC2.mV.x; lpVehicle->maHNGLines[2].mfStartY = lC2.mV.y;
-            lpVehicle->maHNGLines[2].mfEndX   = lC3.mV.x; lpVehicle->maHNGLines[2].mfEndY   = lC3.mV.y;
-            lpVehicle->maHNGLines[3].mfStartX = lC3.mV.x; lpVehicle->maHNGLines[3].mfStartY = lC3.mV.y;
-            lpVehicle->maHNGLines[3].mfEndX   = lC0.mV.x; lpVehicle->maHNGLines[3].mfEndY   = lC0.mV.y;
+            lpVehicle->maHNGLines[0].SetVerts(lC0, lC1);
+            lpVehicle->maHNGLines[1].SetVerts(lC1, lC2);
+            lpVehicle->maHNGLines[2].SetVerts(lC2, lC3);
+            lpVehicle->maHNGLines[3].SetVerts(lC3, lC0);
         }
 
     }

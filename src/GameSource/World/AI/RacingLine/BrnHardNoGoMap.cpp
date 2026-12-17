@@ -196,10 +196,12 @@ bool HardNoGoMap::MakeMap(const AISection* lpSection, s32 liStart, s32 liEnd)
 
         // The whole 16-byte line is loaded once (lvx128) and re-lane-selected into the two
         // Vector2 arguments, whose z/w lanes are explicitly zeroed (the two `std r29, 0(rN)`).
-        const Vector2 lStart(lrLine.mfStartX, lrLine.mfStartY);
-        const Vector2 lEnd(lrLine.mfEndX, lrLine.mfEndY);
+        Vector2 lStartPos;
+        lrLine.GetVert(0, lStartPos);
+        Vector2 lEndPos;
+        lrLine.GetVert(1, lEndPos);
 
-        WriteIntoMap(lStart, lEnd);
+        WriteIntoMap(lStartPos, lEndPos);
     }
 
     return liEnd == liNumNoGoLines;   // subf/cntlzw/extrwi of (liNumNoGoLines - liEnd)

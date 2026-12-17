@@ -878,10 +878,10 @@ void RouteMapDebugComponent::DrawHNGSectionAsPlanes(CgsDev::Debug3DImmediateRend
         CGS_ASSERT_AT(luLine < lpSection->muNumNoGoLines, "luHNGLineIndex < muNumNoGoLines", CGS_ARTIST_AISECTIONSDATA_H_FILE, 894);
         const BoundaryLine& lrLine = lpSection->mpaNoGoLines[luLine];
         const f32 lfMiddleY = lpSection->GetMiddle().GetY().GetFloat();
-        const Vector3 lBottomStart(lrLine.mfStartX, lfMiddleY - 20.0f, lrLine.mfStartY);
-        const Vector3 lTopStart(lrLine.mfStartX, lfMiddleY + 10.0f, lrLine.mfStartY);
-        const Vector3 lTopEnd(lrLine.mfEndX, lfMiddleY + 10.0f, lrLine.mfEndY);
-        const Vector3 lBottomEnd(lrLine.mfEndX, lfMiddleY - 20.0f, lrLine.mfEndY);
+        const Vector3 lBottomStart(lrLine.GetX(0), lfMiddleY - 20.0f, lrLine.GetY(0));   // 20.0f flt_820C4890, 10.0f flt_820C4150
+        const Vector3 lTopStart(lrLine.GetX(0), lfMiddleY + 10.0f, lrLine.GetY(0));
+        const Vector3 lTopEnd(lrLine.GetX(1), lfMiddleY + 10.0f, lrLine.GetY(1));
+        const Vector3 lBottomEnd(lrLine.GetX(1), lfMiddleY - 20.0f, lrLine.GetY(1));
         lpDisplay->DrawSolidQuad(lBottomStart, lTopStart, lTopEnd, lBottomEnd,
                                  rw::RGBA(255, 64, 0, 128));
         lpDisplay->DrawSolidQuad(lBottomEnd, lTopEnd, lTopStart, lBottomStart,

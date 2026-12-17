@@ -58,8 +58,8 @@ namespace BrnAI
 
             const BoundaryLine& lrLine = lpSection->mpaNoGoLines[luHNGLineIndex];
 
-            const Vector2 lLineStart(lrLine.mfStartX, lrLine.mfStartY);
-            const Vector2 lLineEnd(lrLine.mfEndX, lrLine.mfEndY);
+            const Vector2 lLineStart(lrLine.GetX(0), lrLine.GetY(0));
+            const Vector2 lLineEnd(lrLine.GetX(1), lrLine.GetY(1));
 
             // Parameter along the no-go edge (lfParamAlongEdge) and along the query segment
             // (lfParamAlongSegment). A parallel pair (zero denominator) returns false and is
@@ -163,10 +163,10 @@ namespace BrnAI
             {
                 const BoundaryLine* lpHNGLine = &lpTraffic->maHNGLines[lu16HNGIndex];
 
-                const f32 lfCX        = lpHNGLine->mfStartX;
-                const f32 lfCY        = lpHNGLine->mfStartY;
-                const f32 lfDYMinusCY = lpHNGLine->mfEndY - lfCY;
-                const f32 lfDXMinusCX = lpHNGLine->mfEndX - lfCX;
+                const f32 lfCX        = lpHNGLine->GetX(0);
+                const f32 lfCY        = lpHNGLine->GetY(0);
+                const f32 lfDYMinusCY = lpHNGLine->GetY(1) - lfCY;
+                const f32 lfDXMinusCX = lpHNGLine->GetX(1) - lfCX;
 
                 const f32 lfDenominator = (lfDYMinusCY * lfBXMinuslfAX) - (lfDXMinusCX * lfBYMinuslfAY);
                 if (lfDenominator == 0.0f)

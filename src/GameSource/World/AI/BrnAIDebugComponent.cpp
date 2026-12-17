@@ -343,8 +343,8 @@ void AIDebugComponent::DrawChevrons(CgsDev::Debug3DImmediateRender* lpDisplay) c
                     {
                         const BoundaryLine* lpBoundary = lpSection->GetPortal(static_cast<u8>(j))->GetBoundaryLine(0);
                         CGS_ASSERT_AT(lpBoundary != 0, "lpBoundry != NULL", CGS_ARTIST_FILE, 1778);
-                        const Vector3 lBoundary(lpBoundary->mfStartX - lpBoundary->mfEndX, 0.0f,
-                            lpBoundary->mfStartY - lpBoundary->mfEndY);
+                        const Vector3 lBoundary(lpBoundary->GetX(0) - lpBoundary->GetX(1), 0.0f,
+                            lpBoundary->GetY(0) - lpBoundary->GetY(1));
                         const Vector3 lBoundaryDirection = NormalizeDebugVectorOne(NormalizeDebugVector(lBoundary));
                         f32 lfAngle = std::fabs(XboxMath::XMVectorACos(DebugClampedDot3(
                             lBoundaryDirection, NormalizeDebugVectorOne(lCarDirection))) * 57.295780181884766f);
@@ -384,9 +384,9 @@ void AIDebugComponent::DrawNearbyVehicles(CgsDev::Debug3DImmediateRender* lpDisp
                 {
                     const BoundaryLine& lrLine = lpVehicle->maHNGLines[k];
                     const f32 lfStartHeight = lrDriver.mpCar->GetPosition().mV.y + 0.3f;
-                    const Vector3 lStart(lrLine.mfStartX, lfStartHeight, lrLine.mfStartY);
+                    const Vector3 lStart(lrLine.GetX(0), lfStartHeight, lrLine.GetY(0));
                     const f32 lfEndHeight = lrDriver.mpCar->GetPosition().mV.y + 0.3f;
-                    const Vector3 lEnd(lrLine.mfEndX, lfEndHeight, lrLine.mfEndY);
+                    const Vector3 lEnd(lrLine.GetX(1), lfEndHeight, lrLine.GetY(1));
                     lpDisplay->DrawLine(lStart, lEnd, KU_TRAFFIC_LINE_COLOUR);
                 }
             }
