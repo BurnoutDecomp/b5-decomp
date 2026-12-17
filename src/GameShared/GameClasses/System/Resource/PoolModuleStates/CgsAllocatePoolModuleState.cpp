@@ -58,8 +58,8 @@ namespace CgsResource
         lpResponse->miEventId = 0;
         lpResponse->miPoolId = mpPool->GetId();   // ARTIST 0x82904918..0x82904924 reads the id with no null test
         lpResponse->mListId = mListId;
-        lpResponse->mpEntries = mpEntries;
         lpResponse->miNumEntries = miNumEntries;
+        lpResponse->mpEntries = mpEntries;
         lpResponse->mpNeeds = mpOutNeeds;
         lpResponse->mpResources = mpOutResources;
         lpResponse->mpListEntry = mpOutListEntry;

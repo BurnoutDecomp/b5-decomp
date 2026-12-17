@@ -1198,27 +1198,28 @@ namespace CgsResource
     // dword_820F71D0[meEventType]; the pool-create flow carries only CREATE_RESOURCE(6) -> CreatePool(10).
     void ResourceModule::ProcessMemoryResponses(CgsMemory::MemoryIO::OutputBuffer* lpMemOutput)
     {
-        const CgsMemory::MemoryIO::OutputBuffer::MemoryResponseQueue* lpQ =
-            static_cast<const CgsMemory::MemoryIO::OutputBuffer&>(*lpMemOutput).GetMemoryResponseQueue();
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liId = lpQ->GetFirstEvent(&lpEvent, &liSize);
-        while (liId != -1 && lpEvent != 0)
+        // DWARF CgsResourceModule.cpp:559..:564 (liEventSize, liEventId, lpEvent, lpResponse). ARTIST 0x828EC70C..0x828EC77C
+        // fetches the response queue before the first event and again before each next event, and its loop tests the
+        // event pointer (0x828EC720 / 0x828EC778), not the returned id.
+        s32 liEventSize;
+        s32 liEventId;
+        const CgsModule::Event* lpEvent;
+        liEventId = static_cast<const CgsMemory::MemoryIO::OutputBuffer&>(*lpMemOutput).GetMemoryResponseQueue()
+                        ->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            const CgsMemory::MemoryIO::MemoryResponse* lpResp =
+            const CgsMemory::MemoryIO::MemoryResponse* lpResponse =
                 static_cast<const CgsMemory::MemoryIO::MemoryResponse*>(lpEvent);
-            CgsModule::BaseEventReceiverQueue* lpReceiver = lpResp->GetUser();
-            if (lpReceiver != 0)
+            // ARTIST 0x828EC734 tests the GetUser() value itself (signed cmpwi), not a stored copy.
+            if (lpResponse->GetUser())
             {
                 // ARTIST820F71D0; CREATE_RESOURCE6->10 is the pool-create path.
                 static const s32 kaiReceiverTags[7] = {9,13,11,12,14,15,10};
-                const s32 liReceiverTag = kaiReceiverTags[lpResp->GetEventType()];
-                lpReceiver->AddEvent(lpEvent, liReceiverTag, liSize);
+                const s32 liReceiverTag = kaiReceiverTags[lpResponse->GetEventType()];
+                lpResponse->GetUser()->AddEvent(lpEvent, liReceiverTag, liEventSize);
             }
-            const CgsModule::Event* lpNext = 0;
-            liId = lpQ->GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+            liEventId = static_cast<const CgsMemory::MemoryIO::OutputBuffer&>(*lpMemOutput).GetMemoryResponseQueue()
+                            ->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 

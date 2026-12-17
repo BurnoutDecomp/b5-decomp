@@ -351,19 +351,19 @@ namespace CgsResource
             // Hand off to the intelligent defrag pass. The X360 fills an IntelliFragParams from the
             // allocate state's working set + this module's defrag scratch buffers, then Begins it.
             IntelliFragParams lParams;
-            lParams.mpPool                      = mAllocateState.GetPool();
-            lParams.mpAllocListSet              = mAllocateState.GetAllocSet();
             lParams.mpAddressedAllocRequests    = mpAddressedAllocRequests;
-            lParams.mpRelocateRequests          = mpRelocateRequests;
+            lParams.mpAllocListSet              = mAllocateState.GetAllocSet();
             lParams.mpDistributionEntries       = mpDistributionEntries;
             lParams.mpLinearHeapNodes           = mpLinearHeapNodes;
+            lParams.mpPool                      = mAllocateState.GetPool();
+            lParams.mpRelocateRequests          = mpRelocateRequests;
             lParams.mpRelocateSources           = mpRelocateSources;
+            lParams.mpScratchPool               = &mScratchPool;
             lParams.muMaxAddressedAllocRequests = KI_MAX_ALLOCATION_REQUESTS;   // X360 v30 = 4096
-            lParams.muMaxRelocateRequests       = KU_MAX_POOL_ENTRIES;          // X360 v32 = 36863
             lParams.muMaxDistributionRequests   = KU_MAX_POOL_ENTRIES;          // ARTIST parameter word 9
             lParams.muMaxLinearHeapNodes        = KU_MAX_LINEAR_HEAP_LENGTH;    // ARTIST parameter word 10 = 0xFFFF
+            lParams.muMaxRelocateRequests       = KU_MAX_POOL_ENTRIES;          // X360 v32 = 36863
             lParams.muMaxRelocateSources        = KU_MAX_POOL_ENTRIES;          // X360 v34 = 36863
-            lParams.mpScratchPool               = &mScratchPool;
 
             mIntelliFragState.Begin(&lParams);
             meCurrentState = E_UPDATESTATE_INTELLIFRAG;   // X360 a1[26316] = 3

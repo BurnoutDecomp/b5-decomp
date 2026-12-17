@@ -822,26 +822,23 @@ namespace CgsResource
         return false;
     }
 
-    // 0x828FAEA0 - resolve every import of the resource at liIndex. The import table lives at
+    // 0x828FAEA0 - resolve every import of the resource at liEntryIndex. The import table lives at
     // (main memory + muImportTableOffset) as a run of 16-byte ImportEntry records.
-    bool Pool::ResolveImportsForEntry(s32 liIndex)
+    bool Pool::ResolveImportsForEntry(s32 liEntryIndex)
     {
-        bool lbAllResolved = true;
-
-        const s32 liImportCount = mpiResourceImportCounts[liIndex];
-        if (liImportCount <= 0)
-            return true;
-
-        Entry* lpEntry = &mpResourceEntries[liIndex];
-        BundleV2::ImportEntry* lpImport =
-            reinterpret_cast<BundleV2::ImportEntry*>(static_cast<char*>(lpEntry->mPtr.mResourceMemory.m_baseResources[0]) + lpEntry->muImportTableOffset);
-
-        for (s32 liImport = 0; liImport < liImportCount; ++liImport, ++lpImport)
+        // DWARF CgsResourcePool.h:1120..1129 (lbSuccess, lpImports, liNumImports, liImportIndex). ARTIST 0x828FAEB0..0x828FAEE8
+        // takes the import table through the u16 accessor only when the count is positive (else null), then re-reads the
+        // count at 0x828FAEEC and, with a positive count, ANDs every ResolveImportForEntry result into lbSuccess
+        // (0x828FAF10..0x828FAF38: the call is made first, then lbSuccess is tested).
+        bool lbSuccess = true;
+        BundleV2::ImportEntry* lpImports = GetEntryImportCount(liEntryIndex) > 0 ? GetResourceEntryImports(liEntryIndex) : 0;
+        const s32 liNumImports = GetEntryImportCount(liEntryIndex);
+        if (liNumImports > 0)
         {
-            if (!ResolveImportForEntry(lpEntry, lpImport))
-                lbAllResolved = false;
+            for (s32 liImportIndex = 0; liImportIndex < liNumImports; ++liImportIndex, ++lpImports)
+                lbSuccess = ResolveImportForEntry(&mpResourceEntries[liEntryIndex], lpImports) && lbSuccess;
         }
-        return lbAllResolved;
+        return lbSuccess;
     }
 
     // ARTIST 828FE2D0. Streaming can fix up successive ranges before the final

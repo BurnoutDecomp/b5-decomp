@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceBundleLoaderModule.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::StrnCpy (ProcessBundleEntryList)
 #include "rw/core/stdc/stdc.h"
 #include <cstring>
 #include <xtl.h>
@@ -314,15 +315,15 @@ void BundleLoaderModule::ProcessBundleEntryList(void* lpOutputBuffer) // 828FAF5
 
 
     CGS_ASSERT_AT(lpOutputBuffer, "lpOutput", CGS_ARTIST_BUNDLE_LOADER_FILE, 653);
-    char lacName[256];
-    CGS_ASSERT(std::strlen(mLoadRequest.macFileName) < sizeof(lacName), "String too long");
-    std::strncpy(lacName, mLoadRequest.macFileName, sizeof(lacName));
-    for (char* lp = lacName; *lp; ++lp)
-        if (*lp >= 'a' && *lp <= 'z') *lp -= 'a' - 'A';
-    mAllocationRequest = Events::AllocateResourceListRequest();
-    mAllocationRequest.miEventId = mLoadRequest.miEventId;
-    mAllocationRequest.miPoolId = mLoadRequest.miPoolId;
-    mAllocationRequest.mpEntries = reinterpret_cast<const BundleV2::ResourceEntry*>(mpcHeaderBuffer);
+    // DWARF CgsBundleLoaderModule.cpp:634 (lacFNameUppr). ARTIST 0x828FAFA4..0x828FB088 inlines the header
+    // CgsCore::StrnCpy (streamed assert, CgsStringUtils.h:55, string 0x82021454) then calls
+    // rw::core::stdc::StringToUpperCase(buf, buf) at 0x828FB084.
+    const BundleV2::ResourceEntry* lpEntries = reinterpret_cast<const BundleV2::ResourceEntry*>(mpcHeaderBuffer);   // DWARF :626, loaded at 0x828FAF98
+    char lacFNameUppr[256];
+    CgsCore::StrnCpy(lacFNameUppr, mLoadRequest.GetFileName(), sizeof(lacFNameUppr));
+    rw::core::stdc::StringToUpperCase(lacFNameUppr, lacFNameUppr);
+    mAllocationRequest.Construct(0, mLoadRequest.miEventId, mLoadRequest.miPoolId);   // PoolEvent::Construct: ARTIST 0x828FB098..0x828FB0A0
+    mAllocationRequest.mpEntries = lpEntries;
     mAllocationRequest.mpcDebugData = mpcDebugDataBuffer;
     mAllocationRequest.miNumEntries = mCurrentBundle.muResourceEntriesCount;
     mAllocationRequest.mpNeeds = mpNeeds;
@@ -330,13 +331,14 @@ void BundleLoaderModule::ProcessBundleEntryList(void* lpOutputBuffer) // 828FAF5
     mAllocationRequest.mbLiveUpdateReplace = mLoadRequest.mbLiveUpdateReplace;
     mAllocationRequest.mbAllowFailiure = mLoadRequest.mbAllowFailiure;
     mAllocationRequest.mbCompressedBundle = mCurrentBundle.IsCompressed();
-    const char* lpcListName = mLoadRequest.mbLiveUpdateReplace ? "__LIVE_UPDATE_LIST__" : lacName;
+    const char* lpcListName = mLoadRequest.mbLiveUpdateReplace ? "__LIVE_UPDATE_LIST__" : lacFNameUppr;
+    // HashString already returns the zero-extended CRC (CgsResourceID.h:33); ARTIST has no clrldi at 0x828FB114.
     mAllocationRequest.mListId.SetHash(
-        static_cast<u32>(ID::HashString(reinterpret_cast<const u8*>(lpcListName))) | 0x8000000000000000ull);
-    mCurrentLoad.miPoolId = mLoadRequest.miPoolId;
-    mCurrentLoad.mResourceId = mAllocationRequest.mListId;
+        ID::HashString(reinterpret_cast<const u8*>(lpcListName)) | 0x8000000000000000ull);
     mCurrentLoad.miRefCount = 1;
     mCurrentLoad.mbIsLiveUpdate = mAllocationRequest.mbLiveUpdateReplace;
+    mCurrentLoad.miPoolId = mLoadRequest.miPoolId;
+    mCurrentLoad.mResourceId = mAllocationRequest.mListId;
     BundleLoaderIO::OutputBuffer* lpOutput = static_cast<BundleLoaderIO::OutputBuffer*>(lpOutputBuffer);
     lpOutput->GetPoolSendQueue()->AddEvent(
         reinterpret_cast<const CgsModule::Event*>(&mAllocationRequest), 16, sizeof(mAllocationRequest));

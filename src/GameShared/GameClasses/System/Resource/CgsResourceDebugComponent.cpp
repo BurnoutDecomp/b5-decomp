@@ -94,22 +94,25 @@ namespace CgsResource
     // ARTIST828D9778: walk all128 original pool slots in index order.
     void DebugComponent::GenerateStringList()
     {
+        // DWARF CgsResourceDebugComponent.cpp:429 / :430 (i, liNextStringEntry). ARTIST 0x828D9778 re-reads
+        // mpResourceModule before every pool access (lwz 0x523c at 0x828D97EC / 0x828D9800 / 0x828D9818 ...), so no
+        // reference to the pool module is kept, and it unrolls the 128-pool walk by four.
+        s32 i;
+        s32 liNextStringEntry;
         maStringList[0].miValue = -1;
         maStringList[0].mpcName = "<none>";
-        s32 liNext = 1;
-        PoolModule& lrPools = mpResourceModule->GetPoolModule();
-        for (s32 liPool = 0; liPool < PoolModule::KI_MAX_POOLS; ++liPool)
+        liNextStringEntry = 1;
+        for (i = 0; i < PoolModule::KI_MAX_POOLS; ++i)
         {
-            const Pool& lrPool = lrPools.GetPoolByIndex(liPool);
-            if (lrPool.GetId() != -1)
+            if (mpResourceModule->GetPoolModule().GetPoolByIndex(i).GetId() != -1)
             {
-                maStringList[liNext].miValue = lrPool.GetId();
-                maStringList[liNext].mpcName = lrPool.GetName();
-                ++liNext;
+                maStringList[liNextStringEntry].miValue = mpResourceModule->GetPoolModule().GetPoolByIndex(i).GetId();
+                maStringList[liNextStringEntry].mpcName = mpResourceModule->GetPoolModule().GetPoolByIndex(i).GetName();
+                ++liNextStringEntry;
             }
         }
-        maStringList[liNext].miValue = -1;
-        maStringList[liNext].mpcName = 0;
+        maStringList[liNextStringEntry].miValue = -1;
+        maStringList[liNextStringEntry].mpcName = 0;
     }
 
     // ARTIST828EE200. These are the original18 registration sites.
