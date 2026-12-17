@@ -1519,23 +1519,28 @@ void BundleLoaderModule::ProcessBundleLoadRequests(
 {
     // ARTIST828E2A10..828E2BAC; the export is missing, so constants and
     // case-sensitive string tests are read from the instructions and image.
-    const BundleLoaderIO::InputBuffer_Update::LoadBundleRequestQueue* lpLoads = lpInput->GetLoadBundleRequestQueue();
-    for (s32 li = 0; li < lpLoads->GetLength(); ++li) {
-        const Events::LoadBundleRequest& lrRequest = lpLoads->GetEvent(li);
-        s32 liPriority = 0;
-        if (std::strstr(lrRequest.macFileName, "TRK_"))
-            liPriority = std::strstr(lrRequest.macFileName, "Prop") ? 1000 : 2000;
-        else if (std::strstr(lrRequest.macFileName, "GuiApt\\SaveLoadComponent.bundle"))
-            liPriority = 2500;
-        if (!mLoadRequestQueue.Push(&lrRequest, liPriority)
-            && (CgsDev::Message::gxMessageFilterFlags & 1))
-            *CgsDev::Log::gpDebugPrint << "Unable to add entry. Queue is full.\n";
+    // DecFIGS CgsBundleLoaderModule.cpp:402..436 locals: lpInputBuffer_Update, liIndex and one
+    // lBundleRequest reference per loop. ARTIST re-asks the input buffer for the queue in each
+    // loop test and body (0x828E2A2C, 0x828E2A5C, 0x828E2ADC) and passes the priority straight to Push.
+    const BundleLoaderIO::InputBuffer_Update* lpInputBuffer_Update = lpInput;
+    s32 liIndex;
+    for (liIndex = 0; liIndex < lpInputBuffer_Update->GetLoadBundleRequestQueue()->GetLength(); ++liIndex) {
+        const Events::LoadBundleRequest& lBundleRequest = lpInputBuffer_Update->GetLoadBundleRequestQueue()->GetEvent(liIndex);
+        if (std::strstr(lBundleRequest.macFileName, "TRK_")) {
+            if (std::strstr(lBundleRequest.macFileName, "Prop"))
+                mLoadRequestQueue.Push(&lBundleRequest, 1000);
+            else
+                mLoadRequestQueue.Push(&lBundleRequest, 2000);
+        } else if (std::strstr(lBundleRequest.macFileName, "GuiApt\\SaveLoadComponent.bundle")) {
+            mLoadRequestQueue.Push(&lBundleRequest, 2500);
+        } else {
+            mLoadRequestQueue.Push(&lBundleRequest, 0);
+        }
     }
-    const BundleLoaderIO::InputBuffer_Update::UnloadBundleRequestQueue* lpUnloads = lpInput->GetUnloadBundleRequestQueue();
-    for (s32 li = 0; li < lpUnloads->GetLength(); ++li)
-        if (!mUnloadRequestQueue.Push(&lpUnloads->GetEvent(li), 0)
-            && (CgsDev::Message::gxMessageFilterFlags & 1))
-            *CgsDev::Log::gpDebugPrint << "Unable to add entry. Queue is full.\n";
+    for (liIndex = 0; liIndex < lpInputBuffer_Update->GetUnloadBundleRequestQueue()->GetLength(); ++liIndex) {
+        const Events::UnloadBundleRequest& lBundleRequest = lpInputBuffer_Update->GetUnloadBundleRequestQueue()->GetEvent(liIndex);
+        mUnloadRequestQueue.Push(&lBundleRequest, 0);
+    }
 }
 
 

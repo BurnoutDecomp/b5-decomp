@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsSmallResource.h"      // SmallResource, SmallResourceDescriptor
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"         // ID
 #include "GameShared/GameClasses/System/Resource/CgsResourceBundle2.h"    // BundleV2::ResourceEntry / ImportEntry
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                // PrintOverheadMemoryRequired
 
 // CgsResource::Pool - a fixed-capacity store of loaded resources backed by three Heaps
 // (one per in-memory pool: main / graphics-system / graphics-local). It owns the entry
@@ -174,10 +175,9 @@ namespace CgsResource
         typedef void (*FPoolReportCallback)(const PoolStats& lrStats, void* lpUserData);   // :74
 
         // ---- lifecycle ----------------------------------------------------------------
-        // NativePC typed storage requirement, shared with the active InitPool carver.
+        // DWARF CgsResourcePool.h:249, header-inline (defined after the class below).
         static u32 GetOverheadMemoryRequired(const InitOptions* lpOptions);
-        static u32 GetOverheadMemoryAlignment(const InitOptions* lpOptions);
-        // X360 0x828E0BB8 - original formatted diagnostic body remains separately unresolved.
+        // X360 0x828E0BB8; header-inline in DWARF (CgsResourcePool.h:253), defined after the class below.
         static u32 PrintOverheadMemoryRequired(const InitOptions* lpOptions);
         void Construct();
         bool Prepare();
@@ -1191,6 +1191,56 @@ namespace CgsResource
     Pool::SetAllowDefragmentation( bool lbAllowDefragmetation )
     {
         mbAllowDefragmentation = lbAllowDefragmetation;
+    }
+
+    // DWARF CgsResourcePool.h:249 `GetOverheadMemoryRequired(const InitOptions*)`: the console expands it inline in InitPool
+    // (0x82901E00..0x82901E78) and in PoolModule::GetRequiredResourceDescriptor, with no out-of-line copy. Its body is the
+    // sum PrintOverheadMemoryRequired prints (0x828E0BB8): 16 bytes per hash entry for HashTable::CalculateRequiredSize of
+    // the maximum resource count, 100 (0x64, mulli at 0x82901E10) per resource, and 16 per heap node of each memory type.
+    inline u32 Pool::GetOverheadMemoryRequired(const InitOptions* lpInitOptions)
+    {
+        uint32_t luIndex;   // CgsResourcePool.h:786
+        uint32_t luTotal;   // CgsResourcePool.h:787
+        luTotal = 16u * static_cast<u32>(HashTable().CalculateRequiredSize(static_cast<s32>(lpInitOptions->muMaxResources)))
+                  + 100u * lpInitOptions->muMaxResources;
+        for (luIndex = 0; luIndex < KI_NUM_TYPES; ++luIndex)
+            luTotal += 16u * lpInitOptions->maHeapInfo[luIndex].muMaxNodes;
+        return luTotal;
+    }
+
+    // DWARF CgsResourcePool.h:253 / locals :812..:822: header-inline in the original; ARTIST keeps one out-of-line copy
+    // at 0x828E0BB8 that InitPool calls (0x82902108). It prints the management estimate PoolModule and InitPool carve
+    // from: the entry term (16 per hash slot of HashTable::CalculateRequiredSize plus 100 per resource, mulli at
+    // 0x82901E10) and 16 per heap node of each memory type.
+    inline u32 Pool::PrintOverheadMemoryRequired(const InitOptions* lpInitOptions)
+    {
+        uint32_t luIndex;   // CgsResourcePool.h:812
+        uint32_t luTotal;   // CgsResourcePool.h:813
+        luTotal = 16u * static_cast<u32>(HashTable().CalculateRequiredSize(static_cast<s32>(lpInitOptions->muMaxResources)))
+                  + 100u * lpInitOptions->muMaxResources;
+        {
+            using namespace CgsDev::Message;   // CgsResourcePool.h:818
+            if ((gxMessageFilterFlags & 1u) != 0)
+                *CgsDev::Log::gpDebugPrint << "    Entry management overhead: " << luTotal << "\n";
+        }
+        for (luIndex = 0; luIndex < KI_NUM_TYPES; ++luIndex)
+        {
+            uint32_t luHeapOverhead = 16u * lpInitOptions->maHeapInfo[luIndex].muMaxNodes;   // CgsResourcePool.h:822
+            using namespace CgsDev::Message;   // CgsResourcePool.h:823
+            if ((gxMessageFilterFlags & 1u) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "Heap [" << luIndex << "] overhead: " << luHeapOverhead << "\n";
+            }
+            luTotal += luHeapOverhead;
+        }
+        {
+            using namespace CgsDev::Message;   // CgsResourcePool.h:827
+            if ((gxMessageFilterFlags & 1u) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "    Total: " << luTotal << "\n";
+            }
+        }
+        return luTotal;
     }
 }
 

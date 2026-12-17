@@ -48,13 +48,6 @@ namespace CgsGui
         miNumStates = liMaxStatesToCopy;
     }
 
-    // CgsGuiStateMachine.h:161 -- narrow the ScriptedFsm lookup to the GUI state type.
-    // ARTIST 0x828368A8 resolves Lua GetStateName(index) before scanning object IDs.
-    const State* StateMachine::GetStateByIndex(s32 liIndex)
-    {
-        return static_cast<const State*>(CgsFsm::ScriptedFsm::GetStateByIndex(liIndex));
-    }
-
     // SetInEventQueue (0x827E27D0, header-inline, DWARF :175) hands the queue to the CURRENT state only.
 }
 

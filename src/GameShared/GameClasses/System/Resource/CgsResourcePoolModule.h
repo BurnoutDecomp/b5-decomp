@@ -190,6 +190,10 @@ namespace CgsResource
         static void GetRequiredResourceDescriptor(const Events::CreatePoolRequest* lpRequest,
                                                   rw::ResourceDescriptor* lpOutDescriptor);
 
+        // DWARF CgsPoolModule.h:305 (defined at CgsPoolModule.cpp:1808; ARTIST inlines it in
+        // DebugPoolTypeList::AddReferenceToType 0x828E4260).
+        const char* DebugGetTypeName(u32 luTypeId) const;
+
         // @ 0x828F3CD0 -- DebugReport: visit every live pool (id != -1 && valid).
         void DebugReport(FPoolReportCallback lpfnCallback, void* lpUserData);
 

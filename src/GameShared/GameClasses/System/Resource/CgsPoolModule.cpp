@@ -106,6 +106,22 @@ namespace CgsResource
         lpOutDescriptor->m_baseResourceDescriptors[2].m_alignment = lOptions.maHeapInfo[1].muHeapAlignment;
     }
 
+    // DWARF CgsPoolModule.cpp:1808, local liIndex at :1810. ARTIST has no out-of-line copy: the one caller,
+    // DebugPoolTypeList::AddReferenceToType (0x828E4260), inlines it (the type count is loaded once at 0x828E4338).
+    // An unregistered id or a null name reads "NoName".
+    const char* PoolModule::DebugGetTypeName(u32 luTypeId) const
+    {
+        s32 liIndex;
+        for (liIndex = 0; liIndex < miNumTypes; ++liIndex)
+        {
+            if (maTypes[liIndex].mID == luTypeId)
+            {
+                return maTypes[liIndex].mpcName != 0 ? maTypes[liIndex].mpcName : "NoName";
+            }
+        }
+        return "NoName";
+    }
+
     // ----------------------------------------------------------------------------------------------
     // @ 0x828F3CD0 -- DebugReport: visit every live pool. The X360 walks the 128 pools (stride 464),
     // calling Pool::DebugReport on each whose id != -1 and whose mbIsValid byte is set. (X360 reads the

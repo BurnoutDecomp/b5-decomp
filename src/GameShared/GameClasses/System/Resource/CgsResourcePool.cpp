@@ -559,58 +559,6 @@ namespace CgsResource
         miNumResourcesInPurgatory = 0;
     }
 
-    // DWARF CgsResourcePool.h:249 `GetOverheadMemoryRequired(const InitOptions*)`: the console expands it inline in InitPool
-    // (0x82901E00..0x82901E78) and in PoolModule::GetRequiredResourceDescriptor, with no out-of-line copy. Its body is the
-    // sum PrintOverheadMemoryRequired prints (0x828E0BB8): 16 bytes per hash entry for HashTable::CalculateRequiredSize of
-    // the maximum resource count, 100 (0x64, mulli at 0x82901E10) per resource, and 16 per heap node of each memory type.
-    u32 Pool::GetOverheadMemoryRequired(const InitOptions* lpInitOptions)
-    {
-        uint32_t luIndex;   // CgsResourcePool.h:786
-        uint32_t luTotal;   // CgsResourcePool.h:787
-        luTotal = 16u * static_cast<u32>(HashTable().CalculateRequiredSize(static_cast<s32>(lpInitOptions->muMaxResources)))
-                  + 100u * lpInitOptions->muMaxResources;
-        for (luIndex = 0; luIndex < KI_NUM_TYPES; ++luIndex)
-            luTotal += 16u * lpInitOptions->maHeapInfo[luIndex].muMaxNodes;
-        return luTotal;
-    }
-
-    // 0x828E0BB8 - report the original X360 management estimate and its three heap-node
-    // contributions. Keep its signed-extension and low-word arithmetic explicit: this is the
-    // console diagnostic consumed by the original InitPool path, not the NativePC host-layout
-    // requirement returned above.
-    u32 Pool::PrintOverheadMemoryRequired(const InitOptions* lpOptions)
-    {
-        HashTable lHashTable;
-        const u32 luResources = lpOptions->muMaxResources;
-        const u32 luHashSlots = static_cast<u32>(lHashTable.CalculateRequiredSize(static_cast<s32>(luResources)));
-        u32 luTotalOverhead = 16u * luHashSlots + 100u * luResources;
-
-        if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
-            *CgsDev::Log::gpDebugPrint << "    Entry management overhead: " << luTotalOverhead << "\n";
-
-        for (u32 luMemType = 0; luMemType < KI_NUM_TYPES; ++luMemType)
-        {
-            const u32 luHeapNodeOverhead = 16u * lpOptions->maHeapInfo[luMemType].muMaxNodes;
-            if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
-            {
-                CgsDev::StrStreamBase& lrStream = *CgsDev::Log::gpDebugPrint;
-                lrStream << "Heap [";
-                lrStream << luMemType;
-                lrStream << "] overhead: ";
-                lrStream << luHeapNodeOverhead;
-                lrStream << "\n";
-            }
-            luTotalOverhead += luHeapNodeOverhead;
-        }
-
-        if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "    Total: " << luTotalOverhead << "\n";
-        }
-
-        return luTotalOverhead;
-    }
-
     // 0x82901BC0 - stand the pool up from InitOptions: build a LinearMalloc over each memory
     // pool's backing memory, carve each heap's managed region, reserve one overhead block for
     // the management arrays / hash / heap-node arrays, prepare the three Heaps, copy the deps,

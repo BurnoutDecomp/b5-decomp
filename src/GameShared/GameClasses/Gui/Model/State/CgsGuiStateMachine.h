@@ -81,7 +81,12 @@ namespace CgsGui
         // X360 0x82848700: install the state table (CgsGuiStateMachine.cpp).
         void SetStates(State** lpapStates, s32 liNumStates);
 
-        const State* GetStateByIndex(s32 liIndex);
+        // DWARF CgsGuiStateMachine.h:161, header-inline (parameter liStateIndex): ARTIST has no out-of-line copy and
+        // BrnBaseFlow::UpdateStreaming (0x824FFD48) calls CgsFsm::ScriptedFsm::GetStateByIndex (0x828368A8) directly.
+        const State* GetStateByIndex(s32 liStateIndex)
+        {
+            return static_cast<const State*>(CgsFsm::ScriptedFsm::GetStateByIndex(liStateIndex));
+        }
 
     private:
         s32             miNumStates;                    // +0x14

@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (queue-full tripwire)
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // Push's queue-full print
 
 #include <cstring>   // std::memcpy (PriorityQueue<T,N>::Push element copy)
 
@@ -48,11 +49,11 @@ private:
 // the element there. The X360 emits one out-of-line copy of Push per <T,N> using-TU; the generic
 // body is inline here and the per-instantiation thin .cpp files force the emission.
 //
-// LAYOUT (X360 authoritative): BasePriorityQueue (20B) then mpData @ +0x14 (the first derived
+// LAYOUT (X360 authoritative): BasePriorityQueue (20B) then mpEntries @ +0x14 (the first derived
 // member, the element-buffer pointer) then the inline arrays. Push @ 0x828DF858
 // (PriorityQueue<CgsResource::Events::LoadBundleRequest,128>) confirms: full check
 // `muNumEntries == muMaxEntries`, then `memcpy(sizeof(T)*AddEntry(liPriority) + a1[5], lpItem,
-// sizeof(T))` where a1[5] (+0x14) == mpData.
+// sizeof(T))` where a1[5] (+0x14) == mpEntries.
 template <typename T, s32 N>
 class PriorityQueue : public BasePriorityQueue
 {
@@ -61,53 +62,60 @@ public:
     // inline storage. (BasePriorityQueue::Construct is protected, callable from the derived class.)
     void Construct(u32 luNumberToCheck)
     {
-        mpData = maData;
+        mpEntries = maData;
         BasePriorityQueue::Construct(static_cast<u32>(N), luNumberToCheck, mauEntryIndices, maiEntryPriorities);
     }
 
     // Enqueue one element at the priority-ordered slot the base hands back. Returns false WITHOUT
     // storing when the queue is already full (muNumEntries == muMaxEntries); otherwise reserves a
     // slot via AddEntry and copies the element into it. X360 0x828DF858: the full path logs
-    // "Unable to add entry. Queue is full." through the debug print (a non-gating tripwire here).
+    // "Unable to add entry. Queue is full." through the debug print when the message filter's bit 0 is set.
     bool Push(const T* lpItem, s32 liPriority)
     {
         if (muNumEntries == muMaxEntries)
         {
+            using namespace CgsDev::Message;   // DecFIGS CgsPriorityQueue.h:281
+            if (gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "Unable to add entry. Queue is full.\n";   // 0x828DF888..0x828DF8A8
+            }
             return false;
         }
 
-        const u32 luIndex = AddEntry(liPriority);
-        std::memcpy(mpData + luIndex, lpItem, sizeof(T));
+        u32 luIndex = AddEntry(liPriority);
+        std::memcpy(mpEntries + luIndex, lpItem, sizeof(T));
         return true;
     }
 
     // Inlined by ARTIST CheckForLoads828FB758 and CheckForUnloads828FB308.
-    bool Peek(T* lpItem) const
+    bool Peek(T* lpItem)
     {
+        if (muNumEntries == 0) return false;
         u32 luIndex;
-        if (!GetNextIndexByPriority(&luIndex)) return false;
-        *lpItem = mpData[luIndex];
+        GetNextIndexByPriority(&luIndex);   // result ignored: ARTIST 0x828FB81C.. tests only the count
+        *lpItem = mpEntries[luIndex];
         return true;
     }
 
     bool Pop(T* lpItem)
     {
+        if (muNumEntries == 0) return false;   // ARTIST 0x828FB3A0..0x828FB3B0 (DecFIGS CgsPriorityQueue.h:313)
         u32 luIndex;
-        if (!GetNextIndexByPriority(&luIndex)) return false;
-        *lpItem = mpData[luIndex];
+        GetNextIndexByPriority(&luIndex);   // result ignored (h:318)
+        *lpItem = mpEntries[luIndex];
         RemoveEntry(luIndex);
         return true;
     }
 
     // DecFIGS CgsPriorityQueue.h:371. ARTIST RenderHUD828E3844 first
-    // resolves the priority-order index, then reads mpData[that index].
+    // resolves the priority-order index, then reads mpEntries[that index].
     const T& GetEntry(s32 liIndex) const
     {
-        return mpData[GetEntryIndex(liIndex)];
+        return mpEntries[GetEntryIndex(liIndex)];
     }
 
 private:
-    T*  mpData;               // +0x14  element ring buffer base (points at maData after Construct)
+    T*  mpEntries;               // +0x14  element ring buffer base (points at maData after Construct)
     T   maData[N];            // inline element ring buffer
     u32 mauEntryIndices[N];   // parallel index array backing mpuEntryIndices
     s32 maiEntryPriorities[N];// parallel priority array backing mpiEntryPriorities

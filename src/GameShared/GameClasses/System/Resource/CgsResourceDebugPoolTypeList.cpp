@@ -104,15 +104,7 @@ namespace CgsResource
         }
         maTypes[miNumTypes].muTypeId = luTypeId;
         maTypes[miNumTypes].miCount = 1;
-        for (liIndex = 0; liIndex < mpPoolModule->miNumTypes; ++liIndex)
-        {
-            if (mpPoolModule->maTypes[liIndex].mID == luTypeId)
-            {
-                break;
-            }
-        }
-        maTypes[miNumTypes].mpcTypeName = (liIndex < mpPoolModule->miNumTypes && mpPoolModule->maTypes[liIndex].mpcName != 0)
-                                              ? mpPoolModule->maTypes[liIndex].mpcName : "NoName";
+        maTypes[miNumTypes].mpcTypeName = mpPoolModule->DebugGetTypeName(luTypeId);
         maTypes[miNumTypes].mSize = lrSize;
         ++miNumTypes;
     }
