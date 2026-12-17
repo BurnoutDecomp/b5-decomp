@@ -30,7 +30,8 @@ namespace
 {
     // ARTIST 0x827E7DD4-0x827E7DD8 passes a packed BlendState word as r5.
     // The XDK declares the argument as D3DBLENDSTATE in d3d9.h.
-    inline D3DBLENDSTATE NativeBlendState(u32 luWord)
+    // The word is read in place (a by-value u32 parameter makes the XDK copy it into a second register).
+    inline D3DBLENDSTATE NativeBlendState(const u32& luWord)
     {
         D3DBLENDSTATE lState;
         memcpy(&lState, &luWord, sizeof(lState));
@@ -384,8 +385,8 @@ namespace shadow
             const renderengine::VertexDescriptorData* const lpVertexDescriptor = m_Shadow.m_pVertexDescriptor;
             u32 luOffsetInBytes = 0;
             u32 lauStreamStride[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-            u32 luElement = 0;
             const u8* const lpStrides = lpVertexDescriptor->GetElementStrides();
+            u32 luElement = 0;
             if (lpVertexDescriptor->muElementCount != 0)
             {
                 const renderengine::VertexElement* lpElement = lpVertexDescriptor->maElements;
@@ -412,8 +413,8 @@ namespace shadow
             const renderengine::VertexDescriptorData* const lpVertexDescriptor = m_Shadow.m_pVertexDescriptor;
             u32 luOffsetInBytes = 0;
             u32 lauStreamStride[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-            u32 luElement = 0;
             const u8* const lpStrides = lpVertexDescriptor->GetElementStrides();
+            u32 luElement = 0;
             if (lpVertexDescriptor->muElementCount != 0)
             {
                 const renderengine::VertexElement* lpElement = lpVertexDescriptor->maElements;
@@ -504,8 +505,8 @@ namespace shadow
     // bound only when its shadowed value differs.
     // ARTIST 0x827E7D24 takes the BlendState in r3. At 0x827E7EB4 and
     // 0x827E8148 the applier returns without producing a value.
-    // STUCK: at 0x827E7EE8-0x827E7F50 ARTIST keeps the three blend words in
-    // the source-load register for the cache stores. The XDK inserts three copies.
+    // At 0x827E7EE8-0x827E7F50 ARTIST keeps the three blend words in the source-load register for the cache stores:
+    // NativeBlendState reads the word through a reference, so no by-value copy of it is made.
     void Device::Xbox2SetStateLowLevelShadowed(
         const renderengine::BlendState* lpState, bool lbWasUnset)
     {

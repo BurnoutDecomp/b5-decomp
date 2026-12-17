@@ -251,8 +251,8 @@ namespace CgsResource
         // block (16 * size) on 16-byte lines measured from the 0xa0-byte technique header ------
         const ShaderConstantsInternal& lVertexInternal = lpShaderTechnique->mInternalVertexShaderConstants;
         u32 luNumVertex = lVertexInternal.muNumConstantsInstances;
-        const u32 luFixed0 = 8u * luNumVertex;      // ARTIST r27
         u32 luBlock0 = 8u * luNumVertex;            // ARTIST r28
+        const u32 luFixed0 = 8u * luNumVertex;      // ARTIST r27
         if (luNumVertex)
         {
             luBlock0 = ((luBlock0 + luSize + 15u) & 0xFFFFFFF0u) - luSize;
@@ -277,8 +277,8 @@ namespace CgsResource
         // --- pixel internal constants (+60), measured from luPrefix ---------------------------
         const ShaderConstantsInternal& lPixelInternal = lpShaderTechnique->mInternalPixelShaderConstants;
         u32 luNumPixel = lPixelInternal.muNumConstantsInstances;
-        const u32 luFixed1 = 8u * luNumPixel;       // ARTIST r25
         u32 luBlock1 = 8u * luNumPixel;             // ARTIST r28
+        const u32 luFixed1 = 8u * luNumPixel;       // ARTIST r25
         if (luNumPixel)
         {
             luBlock1 = ((luBlock1 + luSize + 15u) & 0xFFFFFFF0u) - luSize;

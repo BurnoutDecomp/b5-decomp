@@ -22,6 +22,9 @@
 #define CGS_ARTIST_CGSMODEL_RELATIVE_HEADER "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
 #endif
 #define CGS_ARTIST_CGSMODEL_CPP "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"
+// ARTIST's out-of-line GetRenderable (0x822A0AF4 / 0x822A0B2C) and DoesStateExist (0x822A0B60 body) load this relative spelling, while the
+// unity's CGS_ARTIST_CGSMODEL_RELATIVE_HEADER (absolute) serves the GetLodDistance copy inlined into InstanceListResourceType::PostFixUp (0x827E6F24).
+#define CGS_ARTIST_CGSMODEL_H_RELATIVE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
 
 namespace CgsGraphics
 {
@@ -48,12 +51,12 @@ namespace CgsGraphics
     const Renderable* Model::GetRenderable(State leState) const
     {
         CGS_ASSERT_AT(leState < mu8NumStates,
-            "leState < mu8NumStates", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 309 /* ARTIST 0x822A0AF8 */);
+            "leState < mu8NumStates", CGS_ARTIST_CGSMODEL_H_RELATIVE, 309 /* ARTIST 0x822A0AF8 */);
 
 
         const u32 luIndex = mpu8StateRenderableIndices[static_cast<u32>(leState)];
         CGS_ASSERT_AT(!(luIndex == 255u || luIndex >= mu8NumRenderables),
-            "State does not exist", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 310 /* ARTIST 0x822A0B30 */);
+            "State does not exist", CGS_ARTIST_CGSMODEL_H_RELATIVE, 310 /* ARTIST 0x822A0B30 */);
 
         return mppRenderables[static_cast<u32>(mpu8StateRenderableIndices[static_cast<u32>(leState)])];
     }
@@ -63,7 +66,7 @@ namespace CgsGraphics
     // always safe, loads it unconditionally, and ANDs the two flags without branching (`and`, not `&&`).
     bool Model::DoesStateExist(State leState) const
     {
-        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 344);
+        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_CGSMODEL_H_RELATIVE, 344);
 
         const s32 liStateClamped = rw::core::stdc::Min(leState, mu8NumStates - 1);
         const s32 liClampedStateExists = mpu8StateRenderableIndices[liStateClamped] != 255;
@@ -523,5 +526,6 @@ namespace ModelInstanceCollector
 #undef CGS_ARTIST_FILE_CGSMODEL_H
 
 #undef CGS_ARTIST_CGSMODEL_FILE
+#undef CGS_ARTIST_CGSMODEL_H_RELATIVE
 #undef CGS_ARTIST_CGSMODEL_RELATIVE_HEADER
 #undef CGS_ARTIST_CGSMODEL_CPP
