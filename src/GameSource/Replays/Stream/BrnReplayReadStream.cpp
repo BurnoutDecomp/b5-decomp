@@ -21,10 +21,10 @@ namespace BrnReplays
         mHeader.miFrameNumber = 0;
         mHeader.miNumSerialisers = 0;
         mHeader.mxFlags = 0;
-        for (s32 liSerialiser = 0; liSerialiser < E_ID_COUNT; ++liSerialiser)
+        for (s32 liIndex = 0; liIndex < E_ID_COUNT; ++liIndex)
         {
-            maiSizes[liSerialiser] = 0;
-            mapBuffers[liSerialiser] = 0;
+            maiSizes[liIndex] = 0;
+            mapBuffers[liIndex] = 0;
         }
     }
 
@@ -91,19 +91,18 @@ namespace BrnReplays
                              "Too many serialisers in header\n", CGS_ARTIST_FILE, 149);
         FrunkSerialiserEntry laEntries[E_ID_COUNT];
         Read(laEntries, sizeof(FrunkSerialiserEntry) * lpInOutResult->mHeader.miNumSerialisers);
-        for (s32 liEntry = 0; liEntry < lpInOutResult->mHeader.miNumSerialisers; ++liEntry)
+        for (s32 liIndex = 0; liIndex < lpInOutResult->mHeader.miNumSerialisers; ++liIndex)
         {
-            const s32 liId = laEntries[liEntry].miId;
+            const s32 liId = laEntries[liIndex].miId;
             CGS_ASSERT_STREAM_AT(lpInOutResult->mapBuffers[liId] != 0,
                                  "No buffer to store data for serialiser " << liId << " into\n",
                                  CGS_ARTIST_FILE, 158);
-            const s32 liSize = laEntries[liEntry].miSize;
-            CGS_ASSERT_STREAM_AT(lpInOutResult->maiSizes[liId] >= liSize,
+            CGS_ASSERT_STREAM_AT(lpInOutResult->maiSizes[liId] >= laEntries[liIndex].miSize,
                                  "Buffer is not large enough for serialiser " << liId
-                                 << " - needs " << liSize << ", is " << lpInOutResult->maiSizes[liId] << "\n",
+                                 << " - needs " << laEntries[liIndex].miSize << ", is " << lpInOutResult->maiSizes[liId] << "\n",
                                  CGS_ARTIST_FILE, 159);
-            lpInOutResult->maiSizes[liId] = liSize;
-            Read(lpInOutResult->mapBuffers[liId], liSize);
+            lpInOutResult->maiSizes[liId] = laEntries[liIndex].miSize;
+            Read(lpInOutResult->mapBuffers[liId], laEntries[liIndex].miSize);
         }
         return true;
     }

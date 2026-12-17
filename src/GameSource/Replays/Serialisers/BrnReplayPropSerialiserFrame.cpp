@@ -130,7 +130,11 @@ namespace BrnReplays
     // faithful; do not "fix" it into a null return.
     PropLoadedZoneRecord* PropSerialiserFrame::AllocateLoadedZoneRecord()
     {
-        CGS_ASSERT(maLoadedZones.muLength < KU_MAX_LOADED_ZONES, "Length: ");
+        // ARTIST 0x822AA16C..0x822AA22C: streamed "Length: " << muLength << " is over max length: " << 9 << "\n"
+        // (strings 0x82017E18 / 0x82017E00 / 0x82001CC4), file 0x82017DC4 (BrnReplayArray.h), line 0x67.
+        CGS_ASSERT_STREAM_AT(maLoadedZones.muLength < KU_MAX_LOADED_ZONES,
+                             "Length: " << maLoadedZones.muLength << " is over max length: " << KU_MAX_LOADED_ZONES << "\n",
+                             "..\\..\\..\\GameSource\\Replays/BrnReplayArray.h", 103);
 
         PropLoadedZoneRecord* lpRecord = &maLoadedZones.maElements[maLoadedZones.muLength];
         ++maLoadedZones.muLength;

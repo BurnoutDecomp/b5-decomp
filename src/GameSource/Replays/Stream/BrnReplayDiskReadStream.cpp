@@ -22,8 +22,8 @@ namespace BrnReplays
     {
         mUnidentified13C = -1;
         meStatus = E_STATUS_CLOSED;
-        for (s32 liBlock = 0; liBlock < KI_MAX_STREAM_BLOCKS; ++liBlock)
-            maBlocks[liBlock].mpOwner = this;
+        for (s32 liIndex = 0; liIndex < KI_MAX_STREAM_BLOCKS; ++liIndex)
+            maBlocks[liIndex].mpOwner = this;
         miLoopStart = 0;
         miLoopEnd = 0;
     }
@@ -147,13 +147,13 @@ namespace BrnReplays
         CGS_ASSERT_STREAM_AT(miPendingOperationCount == 0,
                              "Can not reset while pending operations are occuring\n", CGS_ARTIST_FILE, 239);
 
-        for (s32 li = 0; li < miNumBlocks; ++li)
+        for (s32 liIndex = 0; liIndex < miNumBlocks; ++liIndex)
         {
-            maBlocks[li].miFilePos   = 0;
-            maBlocks[li].muFlags     = KU_RSBFLAG_EMPTY;
-            maBlocks[li].miDataStart = 0;
-            maBlocks[li].miDataEnd   = 0;
-            maBlocks[li].miStreamPos = li * miBlockSize;
+            maBlocks[liIndex].miFilePos   = 0;
+            maBlocks[liIndex].muFlags     = KU_RSBFLAG_EMPTY;
+            maBlocks[liIndex].miDataStart = 0;
+            maBlocks[liIndex].miDataEnd   = 0;
+            maBlocks[liIndex].miStreamPos = liIndex * miBlockSize;
         }
 
         miBlocksUsed     = 0;
@@ -303,13 +303,13 @@ namespace BrnReplays
         }
 
         s32 liAvailable = 0;
-        s32 li = 0;
-        while (li < miBlocksUsed)
+        s32 liIndex = 0;
+        while (liIndex < miBlocksUsed)
         {
-            s32 liBlockIndex = (miOutputBlock + li) % miNumBlocks;
+            s32 liBlockIndex = (miOutputBlock + liIndex) % miNumBlocks;
             if ((maBlocks[liBlockIndex].muFlags & KU_RSBFLAG_FULL) == 0)
                 break;
-            ++li;
+            ++liIndex;
             liAvailable += maBlocks[liBlockIndex].miDataEnd - maBlocks[liBlockIndex].miDataStart;
         }
 
@@ -323,7 +323,7 @@ namespace BrnReplays
         if (lpData != 0)
         {
             char* lpcBuffer = static_cast<char*>(lpData);
-            for (s32 liOffset = 0; liOffset < liDataSize; liOffset += miBlockSize)
+            for (s32 liIndex = 0; liIndex < liDataSize; liIndex += miBlockSize)
             {
                 void* lpBlockData;
                 s32   liBlockSize;

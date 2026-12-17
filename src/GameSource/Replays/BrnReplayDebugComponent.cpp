@@ -671,10 +671,10 @@ namespace BrnReplays
     void DebugComponent::DrawInt32(Debug2DImmediateRender* lpRender, s32 liValue,
                                    f32 lfX, f32 lfY, f32 lfScale, RGBA lColour)
     {
-        char lacText[256];
-        CgsCore::SPrintf(lacText, sizeof(lacText), "%d", liValue);
+        char lacBuffer[256];
+        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d", liValue);
         if (lpRender)
-            lpRender->DrawText(lacText, lfX, lfY, lfScale, lColour);
+            lpRender->DrawText(lacBuffer, lfX, lfY, lfScale, lColour);
     }
 
     // ----------------------------------------------------------------------------
@@ -695,16 +695,16 @@ namespace BrnReplays
         const s32 liKB = (liBytes - liMB * KI_MB_SIZE) / KI_KB_SIZE;
         const s32 liB  = (liBytes - (liMB * KI_KB_SIZE + liKB) * KI_KB_SIZE) / KI_B_SIZE;
 
-        char lacText[256];
+        char lacBuffer[256];
         if (liMB > 0)
-            CgsCore::SPrintf(lacText, sizeof(lacText), "%dMB, %dKB, %dB", liMB, liKB, liB);
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%dMB, %dKB, %dB", liMB, liKB, liB);
         else if (liKB > 0)
-            CgsCore::SPrintf(lacText, sizeof(lacText), "%dKB, %dB", liKB, liB);
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%dKB, %dB", liKB, liB);
         else
-            CgsCore::SPrintf(lacText, sizeof(lacText), "%dB", liB);
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%dB", liB);
 
         if (lpRender)
-            lpRender->DrawText(lacText, lfX, lfY, lfScale, lColour);
+            lpRender->DrawText(lacBuffer, lfX, lfY, lfScale, lColour);
     }
 
     // ----------------------------------------------------------------------------
@@ -713,10 +713,10 @@ namespace BrnReplays
     void DebugComponent::DrawFraction(Debug2DImmediateRender* lpRender, s32 liNumerator, s32 liDenominator,
                                       f32 lfX, f32 lfY, f32 lfScale, RGBA lColour)
     {
-        char lacText[256];
-        CgsCore::SPrintf(lacText, sizeof(lacText), "%d/%d", liNumerator, liDenominator);
+        char lacBuffer[256];
+        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d/%d", liNumerator, liDenominator);
         if (lpRender)
-            lpRender->DrawText(lacText, lfX, lfY, lfScale, lColour);
+            lpRender->DrawText(lacBuffer, lfX, lfY, lfScale, lColour);
     }
 
     // ----------------------------------------------------------------------------

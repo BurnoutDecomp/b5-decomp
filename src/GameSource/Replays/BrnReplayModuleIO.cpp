@@ -200,7 +200,7 @@ namespace ReplayIO
     // ARTIST 8264E320..E3C0, consumed by ReplayModule::Update_PostSim.
     const RequestInterface* InputBuffer_PostSim::GetRequestInterface() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 141);   // ARTIST 0x8264E3A0..0x8264E3B0: streamed, line 0x8d, string 0x820062AC
         return &mRequestInterface;
     }
 

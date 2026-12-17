@@ -78,6 +78,7 @@ namespace BrnReplays
     // the existing typed constructors for the embedded debug component and streams.
     void ReplayModule::Construct()
     {
+        s32 liIndex;   // DWARF BrnReplayModule.cpp:112, function scope: shared by both clearing loops
         CgsModule::ModuleSingleBuffered::Construct();
 
         meReleaseStage = E_RELEASE_STAGE_DONE;
@@ -118,13 +119,13 @@ namespace BrnReplays
         mPrimaryDiskReadStream.Construct();
         meStreamStage = E_STREAM_STAGE_CLOSED;
 
-        for (s32 liSerialiser = 0; liSerialiser < KI_NUM_SERIALISERS; ++liSerialiser)
-            mapSerialisers[liSerialiser] = 0;
+        for (liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
+            mapSerialisers[liIndex] = 0;
 
-        for (s32 liReel = 0; liReel < 6; ++liReel)
+        for (liIndex = 0; liIndex < 6; ++liIndex)
         {
-            maReels[liReel].macName[0] = 0;
-            maReels[liReel].mbUsed = false;
+            maReels[liIndex].macName[0] = 0;
+            maReels[liIndex].mbUsed = false;
         }
 
         mbIsNewModule = true;
@@ -248,20 +249,20 @@ namespace BrnReplays
     // ARTIST 0x8264B8B8: every occupied slot is locked in increasing id order.
     void ReplayModule::LockSerialisers()
     {
-        for (s32 liSerialiser = 0; liSerialiser < KI_NUM_SERIALISERS; ++liSerialiser)
+        for (s32 liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
         {
-            if (mapSerialisers[liSerialiser])
-                mapSerialisers[liSerialiser]->Lock();
+            if (mapSerialisers[liIndex])
+                mapSerialisers[liIndex]->Lock();
         }
     }
 
     // ARTIST 0x8264B910: release in the same increasing id order.
     void ReplayModule::UnlockSerialisers()
     {
-        for (s32 liSerialiser = 0; liSerialiser < KI_NUM_SERIALISERS; ++liSerialiser)
+        for (s32 liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
         {
-            if (mapSerialisers[liSerialiser])
-                mapSerialisers[liSerialiser]->Unlock();
+            if (mapSerialisers[liIndex])
+                mapSerialisers[liIndex]->Unlock();
         }
     }
 
@@ -943,14 +944,14 @@ namespace BrnReplays
             break;
         }
 
-        s32 liUsedReels = 0;
-        for (s32 liReel = 0; liReel < 6; ++liReel)
+        s32 liNumUsed = 0;
+        for (s32 liIndex = 0; liIndex < 6; ++liIndex)
         {
-            lpStatusInterface->SetReel(liReel, &maReels[liReel]);
-            if (maReels[liReel].mbUsed)
-                ++liUsedReels;
+            lpStatusInterface->SetReel(liIndex, &maReels[liIndex]);
+            if (maReels[liIndex].mbUsed)
+                ++liNumUsed;
         }
-        if (liUsedReels == 6)
+        if (liNumUsed == 6)
             lpStatusInterface->mxStatusFlags |= 8u;
 
         lpStatusInterface->SetCurrentReels(miCurrentRecordReel, miCurrentPlayReel);
