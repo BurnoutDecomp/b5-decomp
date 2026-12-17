@@ -289,12 +289,11 @@ namespace BrnDirector
             // cached into mbSuperSloMoCloseUp (`stb r11, 0x1CE` of the +0x1EA byte).
             if (mfTimeSinceCloseup > KF_MIN_TIME_BETWEEN_CLOSEUPS && mbAllowCloseup)
             {
-                const bool lbRequestSuperSloMo = lrSharedInfo.mpGameState->mShowTimeInfo.mbCrushComboThisFrame;      // +0x1EA
-                const bool lbRequestNormal     = lrSharedInfo.mpGameState->mShowTimeInfo.mbEarntMultiplierThisFrame; // +0x1EB
-                if (lbRequestSuperSloMo || lbRequestNormal)
+                if (lrSharedInfo.mpGameState->mShowTimeInfo.mbCrushComboThisFrame      // +0x1EA
+                    || lrSharedInfo.mpGameState->mShowTimeInfo.mbEarntMultiplierThisFrame) // +0x1EB
                 {
+                    mbSuperSloMoCloseUp = lrSharedInfo.mpGameState->mShowTimeInfo.mbCrushComboThisFrame;
                     mfCloseupTime       = 0.0f;
-                    mbSuperSloMoCloseUp = lbRequestSuperSloMo;
                     mbDoingCloseup      = true;
                 }
             }
@@ -362,59 +361,51 @@ namespace BrnDirector
             if (mfBlurInTime + mfBlurOutTime <= 0.0f)
             {
                 // Both ramp timers expired: reset to the blur floor and a linear ramp.
-                mbLinearBlurRamp = true;             // +0x1B4 = 1
                 mfCurrentBlur    = KF_BACKGROUND_BLUR_MAXIMUM;  // +0x1A8
+                mbLinearBlurRamp = true;             // +0x1B4 = 1
             }
             else
             {
                 // The combo level scales the shake amount, clamped to [1, 5] (0x82235790: `lwz
                 // 0x1E0` -> extsw/fcfid, i.e. ShowTimeInfo::miComboLevel as a float).
-                const f32 lfHitScale = rw::math::fpu::Clamp(
+                f32 lfShakeAmplitude = rw::math::fpu::Clamp(
                     static_cast<f32>(lrSharedInfo.mpGameState->mShowTimeInfo.miComboLevel), 1.0f, KF_HIT_COUNT_CAP);
 
-                f32 lfBlurFraction;
                 if (mfBlurInTime > 0.0f)
                 {
                     // Ramp IN: GROW mfCurrentBlur toward mfMaximumBlur (current + rampSpeed*step),
                     // decrement mfBlurInTime (+0x1A0).
-                    const f32 lfRampRatio = mfBlurInTime / KF_DEFAULT_BLUR_DURATION;
+                    lfShakeAmplitude = rw::math::fpu::Clamp(mfBlurInTime / KF_DEFAULT_BLUR_DURATION, 0.0f, 1.0f) * lfShakeAmplitude;
                     mfBlurInTime -= lrSharedInfo.mfSimTimestep;
-                    const f32 lfNextBlur = mfCurrentBlur + mfBlurRampSpeed * lrSharedInfo.mfSimTimestep;
-                    mfCurrentBlur = rw::math::fpu::Min(lfNextBlur, mfMaximumBlur);
-                    lfBlurFraction = rw::math::fpu::Clamp(lfRampRatio, 0.0f, 1.0f);
+                    mfCurrentBlur = rw::math::fpu::Min(mfCurrentBlur + mfBlurRampSpeed * lrSharedInfo.mfSimTimestep, mfMaximumBlur);
                 }
                 else
                 {
                     // Ramp OUT: SHRINK mfCurrentBlur toward the blur floor (current - rampSpeed*step),
                     // decrement mfBlurOutTime (+0x1A4).
-                    const f32 lfRampRatio = mfBlurOutTime / KF_DEFAULT_BLUR_DURATION;
+                    lfShakeAmplitude = rw::math::fpu::Clamp(mfBlurOutTime / KF_DEFAULT_BLUR_DURATION, 0.0f, 1.0f) * lfShakeAmplitude;
                     mfBlurOutTime -= lrSharedInfo.mfSimTimestep;
-                    const f32 lfNextBlur = mfCurrentBlur - mfBlurRampSpeed * lrSharedInfo.mfSimTimestep;
-                    mfCurrentBlur = rw::math::fpu::Max(lfNextBlur, KF_BACKGROUND_BLUR_MAXIMUM);
-                    lfBlurFraction = rw::math::fpu::Clamp(lfRampRatio, 0.0f, 1.0f);
+                    mfCurrentBlur = rw::math::fpu::Max(mfCurrentBlur - mfBlurRampSpeed * lrSharedInfo.mfSimTimestep, KF_BACKGROUND_BLUR_MAXIMUM);
                 }
 
-                const f32 lfShakeAmount = lfBlurFraction * lfHitScale;
                 if (mbBlurShake)
                 {
-                    GetNonConstCamera().RequestMotionBlurShake(lfShakeAmount, 1.0f, KU8_BLUR_SHAKE_TYPE);
+                    GetNonConstCamera().RequestMotionBlurShake(lfShakeAmplitude, 1.0f, KU8_BLUR_SHAKE_TYPE);
                 }
             }
 
             // ---- push the current blur into the camera ----------------------------------
             // Only when mfCurrentBlur is OUTSIDE the (asymmetric) settled dead-zone.
-            const bool lbBlurSettled =
-                !(mfCurrentBlur > KF_BLUR_DEADZONE_HI) && (mfCurrentBlur >= KF_BLUR_DEADZONE_LO);
-            if (!lbBlurSettled)
+            if (!(!(mfCurrentBlur > KF_BLUR_DEADZONE_HI) && (mfCurrentBlur >= KF_BLUR_DEADZONE_LO)))
             {
                 f32 lfBlur = mfCurrentBlur;
                 if (!mbLinearBlurRamp)
                 {
                     lfBlur = mfCurrentBlur * mfCurrentBlur;   // squared ramp
                 }
-                const f32 lfBlurNonNeg = ClampToNonNegative(lfBlur);
-                const f32 lfBlurClamped = (1.0f - lfBlurNonNeg >= 0.0f) ? lfBlurNonNeg : 1.0f; // min(.,1)
-                GetNonConstCamera().RequestMotionBlur(lfBlurClamped, lfBlurClamped);
+                lfBlur = ClampToNonNegative(lfBlur);
+                lfBlur = (1.0f - lfBlur >= 0.0f) ? lfBlur : 1.0f; // min(.,1)
+                GetNonConstCamera().RequestMotionBlur(lfBlur, lfBlur);
             }
 
             // ---- borders post-FX --------------------------------------------------------
@@ -425,17 +416,13 @@ namespace BrnDirector
             // Stay in crash mode while the event is ACTIVE and the game wants the post-intro
             // crash mode; otherwise stop the current effect and try to hand the frame to the
             // post-event state.
-            const bool lbStayInCrashMode =
-                lrSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE &&
-                lrSharedInfo.mpGameState->mbGoToCrashModeAfterIntro;   // +0x11C
-
-            if (!lbStayInCrashMode)
+            if (!(lrSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE &&
+                  lrSharedInfo.mpGameState->mbGoToCrashModeAfterIntro))   // +0x11C
             {
                 Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);
-                ArbitratorStateContainer& lrContainer = *lrSharedInfo.mpStateContainer;
-                if (lrContainer.mArbStatePostEvent.Prepare(lrSharedInfo))
+                if (lrSharedInfo.mpStateContainer->mArbStatePostEvent.Prepare(lrSharedInfo))
                 {
-                    lrContainer.ChangeToState(ArbitratorStateContainer::E_STATE_POST_EVENT);
+                    lrSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_POST_EVENT);
                     Release(lrSharedInfo);   // vtable slot 3
                 }
             }
@@ -446,10 +433,9 @@ namespace BrnDirector
         {
             // Copy the produced camera, then hand the frame to the roaming state.
             GetNonConstCamera() = mAftertouch.GetCamera();
-            ArbitratorStateContainer& lrContainer = *lrSharedInfo.mpStateContainer;
-            if (lrContainer.mArbStateRoaming.Prepare(lrSharedInfo))
+            if (lrSharedInfo.mpStateContainer->mArbStateRoaming.Prepare(lrSharedInfo))
             {
-                lrContainer.ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
+                lrSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                 Release(lrSharedInfo);   // vtable slot 3
             }
             break;

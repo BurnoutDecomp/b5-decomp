@@ -100,9 +100,9 @@ namespace BrnDirector
 
         // Every ICE-anim handle starts unallocated (rival[0..2] @+0x1A4/+0x1B8/+0x1CC,
         // mPlayer @+0x1E0, mLights @+0x1F4 blocks zeroed).
-        for (u32 luRival = 0; luRival < KU_NUM_RIVAL_BEHAVIOURS; ++luRival)
+        for (u32 luLoop = 0; luLoop < KU_NUM_RIVAL_BEHAVIOURS; ++luLoop)
         {
-            maRivalBehaviourHandle[luRival].Construct();
+            maRivalBehaviourHandle[luLoop].Construct();
         }
         mPlayerBehaviourHandle.Construct();
         mLightsBehaviourHandle.Construct();

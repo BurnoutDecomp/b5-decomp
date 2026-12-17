@@ -557,8 +557,8 @@ namespace BrnDirector
     {
         (void)lpCallingState;
 
-        Camera::Camera lOutCamera;
-        lOutCamera.Construct();
+        Camera::Camera lCamera;
+        lCamera.Construct();
 
         switch (meState)
         {
@@ -577,7 +577,7 @@ namespace BrnDirector
             }
             // FALLTHROUGH
         case E_STATE_ACTIVE:
-            lOutCamera = mIceCam.GetCamera();
+            lCamera = mIceCam.GetCamera();
             if (mIceCam.Get()->HasFinishedOrFailed())
             {
                 meState = E_STATE_FINISHED;
@@ -585,7 +585,7 @@ namespace BrnDirector
             break;
 
         case E_STATE_FINISHED:
-            lOutCamera = mIceCam.GetCamera();
+            lCamera = mIceCam.GetCamera();
             break;
 
         default:
@@ -593,9 +593,9 @@ namespace BrnDirector
             break;
         }
 
-        lOutCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+        lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
         mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
-        return lOutCamera;
+        return lCamera;
     }
 
     // ------------------------------------------------------------------------
@@ -1324,36 +1324,30 @@ namespace BrnDirector
 
         if (meState == E_STATE_INACTIVE)
         {
-            const GameState& lrGameState = *lrSharedInfo.mpGameState;
-
-            if (lrGameState.mbIsShutdown || mbAlwaysUseShutdownCam)
+            if (lrSharedInfo.mpGameState->mbIsShutdown || mbAlwaysUseShutdownCam)
             {
                 CGS_ASSERT_AT(lrSharedInfo.mpDirectorResourceManager != 0,
                            "lSharedInfo.mpDirectorResourceManager", CGS_ARTIST_FILE, 1051);
 
-                const Attrib::Gen::shotgroup& lrTakedown =
-                    lrSharedInfo.mpDirectorResourceManager->GetTakedown();
-
-                CGS_ASSERT_AT(lrTakedown.Num_ShotList() > 0,
+                CGS_ASSERT_AT(lrSharedInfo.mpDirectorResourceManager->GetTakedown().Num_ShotList() > 0,
                            "lSharedInfo.mpDirectorResourceManager->GetTakedown().Num_ShotList() > 0", CGS_ARTIST_FILE, 1052);
 
                 // A rolling shot index: advance, then wrap on the group's shot count (the
                 // console's own twllei-guarded modulo, so a zero count traps rather than divides).
+                // The console re-reads the takedown group through the resource manager at each use
+                // (0x8226D8FC, 0x8226D934, 0x8226D96C: lwz 0x2c(r31); addi r3,r11,0x5f8).
                 ++miIceMovieIndex;
-                const u32 luShotCount = lrTakedown.Num_ShotList();
-                const u32 luShotIndex = static_cast<u32>(miIceMovieIndex) % luShotCount;
-                miIceMovieIndex = static_cast<s32>(luShotIndex);
+                miIceMovieIndex = static_cast<u32>(miIceMovieIndex) % lrSharedInfo.mpDirectorResourceManager->GetTakedown().Num_ShotList();
 
                 mSimpleIceTakedown.SetIceAnim(
-                    static_cast<Camera::Camera::ShotReference*>(
-                        const_cast<void*>(lrTakedown.GetShotListElement(luShotIndex))));
+                    &lrSharedInfo.mpDirectorResourceManager->GetTakedown().ShotList(miIceMovieIndex));
 
                 // [crashcam] BRN_CRASHCAM_DIAG witness (NOT in the console): the shot the rolling index picked and
                 // the ICE take it names (resolved the way BehaviourIceAnim::SetParameters resolves it). Reads only.
 
                 mpCurrentTakedown = &mSimpleIceTakedown;
             }
-            else if (lrGameState.mbIsRevengeTD)
+            else if (lrSharedInfo.mpGameState->mbIsRevengeTD)
             {
                 mpCurrentTakedown = &mShutdownTakedown;
             }

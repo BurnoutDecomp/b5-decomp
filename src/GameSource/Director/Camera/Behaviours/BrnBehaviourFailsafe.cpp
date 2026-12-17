@@ -68,18 +68,15 @@ void BehaviourFailsafe::Construct()
 bool BehaviourFailsafe::Prepare(const BehaviourSharedPrepareReleaseInfo& lSharedInfo)
 {
     CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager != 0, "lSharedInfo.mpDirectorResourceManager", CGS_ARTIST_FILE, 73);   // :73
-    const DirectorResourceManager& lrResources = *lSharedInfo.GetDirectorResourceManager();
 
-    CGS_ASSERT_AT(lrResources.GetFailsafe().Num_ShotList() > 0,
+    CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager->GetFailsafe().Num_ShotList() > 0,
                "lSharedInfo.mpDirectorResourceManager->GetFailsafe().Num_ShotList() > 0", CGS_ARTIST_FILE, 74);              // :74
-    const Attrib::Gen::iceanim lShot(lrResources.GetFailsafe().ShotList(0), 0);
+    const Attrib::Gen::iceanim lShot(lSharedInfo.mpDirectorResourceManager->GetFailsafe().ShotList(0), 0);
 
-    const bool lbControllerPrepared = mKeyAnimController.Prepare(lrResources, lShot.GetAnimGuid());
-    CGS_ASSERT_AT(lbControllerPrepared,
+    CGS_ASSERT_AT(mKeyAnimController.Prepare(*lSharedInfo.mpDirectorResourceManager, lShot.GetAnimGuid()),
                "mKeyAnimController.Prepare(*lSharedInfo.mpDirectorResourceManager, lShot.Guid())", CGS_ARTIST_FILE, 76);     // :76
-    (void)lbControllerPrepared;
 
-    const ICE::ICETakeData* lpTakeData = lrResources.GetKeyAnimFromGuid(lShot.GetAnimGuid());
+    const ICE::ICETakeData* lpTakeData = lSharedInfo.mpDirectorResourceManager->GetKeyAnimFromGuid(lShot.GetAnimGuid());
     CGS_ASSERT_AT(lpTakeData != 0, "lpTakeData != NULL", CGS_ARTIST_FILE, 80);                                                 // :80
     SetDebugParametersName(lpTakeData->GetName());
 

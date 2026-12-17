@@ -1,7 +1,7 @@
 #include "GameSource/Director/MomentController/Moments/BrnMomentPlayerJumping.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/MomentController/Moments/BrnMomentPlayerJumping.cpp"
 #include "rw/math/fpu/scalar_operation.h"                              // rw::math::fpu::Min<u32> (DWARF call of Prepare)
-#include <math.h>                                                     // fabsf (the grounded test's sign clear)
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"                          // rw::math::vpu::IsZero(VecFloat, VecFloat) (SEARCHING's grounded test, DWARF call)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                    // CGS_ASSERT
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourIceAnim.h"
 #include "GameSource/Director/Camera/BrnBehaviourParameterBank.h"     // the jump rig/bystander blocks
@@ -37,9 +37,6 @@ namespace
     const f32 KF_COOLDOWN_TIME   = 0.5f;   // flt_82001DA0 == 0x3F000000 (Construct's cooldown seed, 0x8225F2D8)
     const f32 KF_MAX_JUMP_TIME   = 2.0f;   // flt_82001D9C == 0x40000000 (VALID releases past it, 0x82275ACC)
     const f32 KF_MIN_TIME_IN_AIR = 0.1f;   // flt_82004014 == 0x3DCCCCCD (the Jump_Effect start-hook window, 0x82275A90)
-
-    // flt_82001770 == 0x34000000 (FLT_EPSILON): SEARCHING's grounded test compares |time in air| against it (0x82275BB4).
-    const f32 KF_GROUNDED_EPSILON = 1.1920928955078125e-7f;
 
     // flt_82001CC0 == 0: Release's cooldown, the jump timer's reset, VALID's "landed" compare.
     // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0; one name could not be defined in several unity members)
@@ -428,35 +425,32 @@ MomentPlayerJumping::EStatus MomentPlayerJumping::GetCameraStatus()
 //     longer allowed: Release (vtable +0x10) and meState = SEARCHING -- and the camera tail STILL runs (the console
 //     falls through): the border post-FX amount, state bits 7 and 1, then the moment adopts the camera.
 // ============================================================================
-void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviourController, const MomentSharedInfo& lrSharedInfo)
+void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager, const MomentSharedInfo& lSharedInfo)
 {
-    Camera::BehaviourManager& lrBehaviourManager = lrBehaviourController;
-
     CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_FILE, 263);   // :263
 
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
     {
-        if (!(fabsf(lrSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir) > KF_GROUNDED_EPSILON))
+        // IsZero(VecFloat(mfTimeInAir)): the default tolerance is EPSILON, flt_82001770 (0x82275BB4); vspltisw/vslw/vandc/vcmpgtfp at 0x82275BB8..0x82275C0C.
+        if (rw::math::vpu::IsZero(rw::math::vpu::VecFloat(lSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir)))
         {
-            mfCooldownTimer = lrSharedInfo.mfSimTimestep + mfCooldownTimer;
+            mfCooldownTimer = lSharedInfo.mfSimTimestep + mfCooldownTimer;
         }
 
-        const GameState& lrGameState = *lrSharedInfo.mpGameState;
-        if ((lrGameState.miThisFramesActionFlags & KI_ACTION_FLAG_JUMP) != 0
-            && lrGameState.mbCanUseSlomo
-            && lrSharedInfo.mbAllowJumpMoment)
+        if ((lSharedInfo.mpGameState->miThisFramesActionFlags & KI_ACTION_FLAG_JUMP) != 0
+            && lSharedInfo.mpGameState->mbCanUseSlomo
+            && lSharedInfo.mbAllowJumpMoment)
         {
             if (!IsInhibited())
             {
                 meType = E_TYPE_ATTACHED_RIG_SHOT;
-                const bool lbPrepared = PrepareCameras(lrBehaviourManager);
-                CGS_ASSERT_AT(lbPrepared, "PrepareCameras(lBehaviourManager)", CGS_ARTIST_FILE, 285);   // :285
+                CGS_ASSERT_AT(PrepareCameras(lBehaviourManager), "PrepareCameras(lBehaviourManager)", CGS_ARTIST_FILE, 285);   // :285
                 mfJumpTimer = 0.0f;
                 SetCanSwitchToMeNow(false);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
                 return;
             }
             else
@@ -479,7 +473,7 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBeh
         {
         case E_STATUS_WAITING:
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             return;
 
         case E_STATUS_READY:
@@ -513,7 +507,7 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBeh
     // ---- the VALID body (0x82275A68) ----
     mfJumpTimer = lfTimeStep + mfJumpTimer;
     Camera::Camera lCamera;
-    const bool lbCameraFailed = !UpdateCamera(lCamera);
+    const bool lbFailed = !UpdateCamera(lCamera);
 
     if (mfJumpTimer < KF_MIN_TIME_IN_AIR)
     {
@@ -521,9 +515,9 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBeh
     }
 
     if (mfJumpTimer > KF_MAX_JUMP_TIME
-        || lbCameraFailed
-        || lrSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir == 0.0f
-        || !lrSharedInfo.mpGameState->mbCanUseSlomo)
+        || lbFailed
+        || lSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir == 0.0f
+        || !lSharedInfo.mpGameState->mbCanUseSlomo)
     {
         Release();
         SetState(E_STATE_INVALID_SEARCHING);

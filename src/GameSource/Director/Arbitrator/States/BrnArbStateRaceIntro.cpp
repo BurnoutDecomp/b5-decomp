@@ -232,14 +232,7 @@ namespace BrnDirector
                     lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                         mRaceIntroBehaviourHandle, this, 0, 1);
 
-                    const void* lpShotData =
-                        mpRaceStartShotGroup->GetShotListData(/*lbUseSecond*/ true);
-                    if (!lpShotData)
-                        lpShotData = Attrib::DefaultDataArea(0x18u);
-
-                    mRaceIntroBehaviourHandle.Get()->SetParameters(
-                        static_cast<Camera::BehaviourIceAnim::ShotReference*>(
-                            const_cast<void*>(lpShotData)));
+                    mRaceIntroBehaviourHandle.Get()->SetParameters(&mpRaceStartShotGroup->ShotList(1));
                     mRaceIntroBehaviourHandle.Get()->SetUseCollisionPolicy(true);       // +0xE28
                     mRaceIntroBehaviourHandle.Get()->ClearBaseFirstFrameGate(); // base +0x28 = 0
                     mRaceIntroBehaviourHandle.Get()->SetForceLooseHeadingSpace(true); // +0xE2A
@@ -272,8 +265,7 @@ namespace BrnDirector
 
             if (mRaceIntroBehaviourHandle.Get()->HasFinishedOrFailed())
             {
-                const bool lbReleased = mRaceIntroBehaviourHandle.Release();
-                CGS_ASSERT_AT(lbReleased, "mRaceIntroBehaviourHandle.Release()", CGS_ARTIST_FILE, 192);
+                CGS_ASSERT_AT(mRaceIntroBehaviourHandle.Release(), "mRaceIntroBehaviourHandle.Release()", CGS_ARTIST_FILE, 192);
 
                 ArbUtils::ChangeToState<EState>(
                     this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
