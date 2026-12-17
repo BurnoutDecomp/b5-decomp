@@ -40,6 +40,7 @@
 
 #include "SharedClasses/AI/AISectionsResourceType.h"   // BrnAI::AISection (mpaNoGoLines, muNumNoGoLines)
 #include "GameSource/World/AI/BrnAIBoundaryLine.h"     // BrnAI::BoundaryLine (16-byte packed 2D segment)
+#include "GameSource/World/AI/BrnAIUtils.h"             // BrnAI::Convert3DVectorTo2D (DWARF BrnAIUtils.cpp:138)
 #include "GameShared/GameClasses/Core/CgsAssert.h"     // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed index asserts (MapSquareOccupiedFast, SetMapSquare)
 #include "rw/math/vpu/vector2_operation.h"             // rw::math::vpu::Magnitude (2-lane)
@@ -70,7 +71,6 @@ namespace
     const f32 KF_HNG_SQUARE_HEIGHT = 0.125f;        // flt_82004010
     const f32 KF_HNG_ROW_STEP      = 0.14285715f;   // flt_82013AB4
     const f32 KF_HNG_COLUMN_STEP   = 0.032258064f;  // flt_820C6658
-    const f32 KF_EPSILON           = 1.1920929e-07f;// flt_820C3B70
 
     // Render's two range gates (rodata 60.0f and 30.0f): nothing is drawn for a section whose
     // centre square is further than the first from the viewer, nor a square run whose top-left
@@ -95,41 +95,6 @@ namespace
     // ClearMap's fill word: `lis r10, -0x8000 ; ori r10, r10, 1` @0x82780608/0x82780610 --
     // the two outermost columns of every row start occupied (the road's own edges).
     const MapData KI_HNG_MAP_OUTER_COLUMNS = static_cast<MapData>(0x80000001u);
-
-    // The X360 forms every 2D length in this TU as the SDK pair `Magnitude(lA - lB)` over the
-    // x/y lanes only -- vmulfp128 (square) / vspltw 1 / vspltw 0 / vaddfp (x^2 + y^2), then
-    // vrsqrtefp + two Newton-Raphson steps * the dot, with a vcmpeqfp-vs-zero vsel guard that
-    // falls out of sqrt(0) == 0. The vendor Vector2 header carries Magnitude but no
-    // operator-, so the subtraction is spelled here rather than growing a shared vendor
-    // header another lane may also be growing this wave.
-    inline f32 Distance2D(Vector2 lA, Vector2 lB)
-    {
-        const XMVECTOR delta = __vsubfp(__lvx(&lA, 0), __lvx(&lB, 0));
-        const XMVECTOR squared = __vmulfp(delta, delta);
-        const XMVECTOR sum = __vaddfp(__vspltw(squared, 0), __vspltw(squared, 1));
-        const XMVECTOR zero = XMVectorZero();
-        const XMVECTOR one = XMVectorReplicate(1.0f);
-        const XMVECTOR half = XMVectorReplicate(0.5f);
-        XMVECTOR estimate = __vrsqrtefp(sum);
-        for (s32 i = 0; i < 2; ++i)
-        {
-            const XMVECTOR squaredEstimate = __vmulfp(estimate, estimate);
-            const XMVECTOR scaledEstimate = __vmulfp(estimate, half);
-            const XMVECTOR residual = __vnmsubfp(sum, squaredEstimate, one);
-            estimate = __vmaddfp(scaledEstimate, residual, estimate);
-        }
-        return __vsel(__vmulfp(sum, estimate), zero, __vcmpeqfp(sum, zero)).x;
-    }
-
-    inline f32 Divide2D(f32 numerator, f32 denominator)
-    {
-        const XMVECTOR value = XMVectorReplicate(denominator);
-        const XMVECTOR one = XMVectorReplicate(1.0f);
-        XMVECTOR estimate = __vrefp(value);
-        for (s32 i = 0; i < 2; ++i)
-            estimate = __vmaddfp(estimate, __vnmsubfp(estimate, value, one), estimate);
-        return __vmulfp(XMVectorReplicate(numerator), estimate).x;
-    }
 
 }
 
@@ -164,8 +129,8 @@ void HardNoGoMap::SetCorners(Vector2 lCurrentLeft, Vector2 lCurrentRight,
     mCurrentAndPreviousRight.mV = __vrlimi(mCurrentAndPreviousRight.mV, lPreviousRight.mV, 2, 2);
     mCurrentAndPreviousRight.mV = __vrlimi(mCurrentAndPreviousRight.mV, lPreviousRight.mV, 1, 2);
 
-    mfAverageWidth  = Distance2D(lCurrentLeft, lCurrentRight);    // stfs 0x44 @0x827778F0
-    mfAverageWidth += Distance2D(lPreviousLeft, lPreviousRight);  // stfs 0x44 @0x82777940
+    mfAverageWidth  = rw::math::vpu::Magnitude(lCurrentLeft - lCurrentRight);    // stfs 0x44 @0x827778F0
+    mfAverageWidth += rw::math::vpu::Magnitude(lPreviousLeft - lPreviousRight);  // stfs 0x44 @0x82777940
     mfAverageWidth *= 0.5f;                                       // stfs 0x44 @0x82777950 (flt_820C4168)
 }
 
@@ -311,13 +276,13 @@ void HardNoGoMap::SpreadHNGAlongTrack(f32* lpafStretchDistance, f32 lfSpreadDist
 // two magnitudes directly rather than calling SectionLength(0) / SectionLength(1).
 void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* lpafStretchDistance)
 {
-    const f32 lfLeftRowStep  = Distance2D(GetCurrentLeft(),  GetPreviousLeft())  * KF_HNG_ROW_STEP;
-    const f32 lfRightRowStep = Distance2D(GetCurrentRight(), GetPreviousRight()) * KF_HNG_ROW_STEP;
-    const f32 lfRowStepDelta = (lfRightRowStep - lfLeftRowStep) * KF_HNG_COLUMN_STEP;
+    const f32 lfLeftLength  = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft())  * KF_HNG_ROW_STEP;
+    const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight()) * KF_HNG_ROW_STEP;
+    const f32 lfStep = (lfRightLength - lfLeftLength) * KF_HNG_COLUMN_STEP;
 
     for (s32 liHeight = KI_HNG_MAP_HEIGHT - 1; liHeight >= 0; --liHeight)
     {
-        f32 lfRowStep = lfLeftRowStep;
+        f32 lfLength = lfLeftLength;
 
         for (s32 liWidth = 0; liWidth < KI_HNG_MAP_WIDTH; ++liWidth)
         {
@@ -336,7 +301,7 @@ void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* lpafStretchDistance)
             {
                 SetMapSquare(liWidth, liHeight);
 
-                lpafStretchDistance[liWidth] -= lfRowStep;
+                lpafStretchDistance[liWidth] -= lfLength;
 
                 // NaN polarity (FX-AINAN2): `bgt -> next column` @0x82777B08/0x82777B0C -- a NaN
                 // budget falls into the neighbour fill; `<= 0` skipped it.
@@ -371,7 +336,7 @@ void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* lpafStretchDistance)
                 }
             }
 
-            lfRowStep += lfRowStepDelta;
+            lfLength += lfStep;
         }
     }
 }
@@ -388,8 +353,8 @@ f32 HardNoGoMap::SectionLength(f32 lfInterp)
 {
     CGS_ASSERT_AT(mbReady, "Section cannot give length\n", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 1493);   // BrnHardNoGoMap.cpp:1493
 
-    const f32 lfLeftLength  = Distance2D(GetCurrentLeft(),  GetPreviousLeft());
-    const f32 lfRightLength = Distance2D(GetCurrentRight(), GetPreviousRight());
+    const f32 lfLeftLength  = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft());
+    const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight());
 
     return (lfRightLength - lfLeftLength) * lfInterp + lfLeftLength;
 }
@@ -409,55 +374,45 @@ f32 HardNoGoMap::SectionLength(f32 lfInterp)
 // Lanes z/w of each out are left untouched, exactly as the asm leaves them.
 void HardNoGoMap::FindMaximalEdges(Vector2& lLeftEdge, Vector2& lRightEdge, f32 lfHeightInterp)
 {
-    s32 liWidthIndex  = 0;
-    s32 liHeightIndex = 0;
-    ConvertInterpToIndex(0.0f, lfHeightInterp, liWidthIndex, liHeightIndex);
+    s32 liIndex;    // DWARF BrnHardNoGoMap.cpp:1515 (ConvertInterpToIndex's width out; ARTIST 0x82783AD8..E0 stores no initial value)
+    bool lbFoundEdge = false;   // :1519
+    s32 liHeight;   // :1521
+    ConvertInterpToIndex(0.0f, lfHeightInterp, liIndex, liHeight);
 
-    bool lbFoundRight = false;
-    for (s32 liWidth = 0; liWidth < KI_HNG_MAP_WIDTH; ++liWidth)
+    s32  liWidth;               // :1522
+    for (liWidth = 0; liWidth < KI_HNG_MAP_WIDTH; ++liWidth)
     {
-        if (MapSquareOccupied(liWidth, liHeightIndex))
+        if (MapSquareOccupied(liWidth, liHeight))
         {
             continue;
         }
 
-        const Vector3 lTopRight =
-            GetSquareTopRight(static_cast<u32>(liWidth), static_cast<u32>(liHeightIndex), 0.0f);
-        lRightEdge.mV = __vrlimi(lRightEdge.mV, lTopRight.mV, 8, 0);
-        lRightEdge.mV = __vrlimi(lRightEdge.mV, lTopRight.mV, 4, 1);
-        lbFoundRight = true;
+        Convert3DVectorTo2D(GetSquareTopRight(static_cast<u32>(liWidth), static_cast<u32>(liHeight), 0.0f), lRightEdge);
+        lbFoundEdge = true;
         break;
     }
 
-    if (!lbFoundRight)
+    if (!lbFoundEdge)
     {
-        const Vector3 lTopRight = GetSquareTopRight(0u, static_cast<u32>(liHeightIndex), 0.0f);
-        lRightEdge.mV = __vrlimi(lRightEdge.mV, lTopRight.mV, 8, 0);
-        lRightEdge.mV = __vrlimi(lRightEdge.mV, lTopRight.mV, 4, 1);
+        Convert3DVectorTo2D(GetSquareTopRight(0u, static_cast<u32>(liHeight), 0.0f), lRightEdge);
     }
 
-    bool lbFoundLeft = false;
-    for (s32 liWidth = KI_HNG_MAP_WIDTH - 1; liWidth >= 0; --liWidth)
+    lbFoundEdge = false;
+    for (liWidth = KI_HNG_MAP_WIDTH - 1; liWidth >= 0; --liWidth)
     {
-        if (MapSquareOccupied(liWidth, liHeightIndex))
+        if (MapSquareOccupied(liWidth, liHeight))
         {
             continue;
         }
 
-        const Vector3 lTopLeft =
-            GetSquareTopLeft(static_cast<u32>(liWidth), static_cast<u32>(liHeightIndex), 0.0f);
-        lLeftEdge.mV = __vrlimi(lLeftEdge.mV, lTopLeft.mV, 8, 0);
-        lLeftEdge.mV = __vrlimi(lLeftEdge.mV, lTopLeft.mV, 4, 1);
-        lbFoundLeft = true;
+        Convert3DVectorTo2D(GetSquareTopLeft(static_cast<u32>(liWidth), static_cast<u32>(liHeight), 0.0f), lLeftEdge);
+        lbFoundEdge = true;
         break;
     }
 
-    if (!lbFoundLeft)
+    if (!lbFoundEdge)
     {
-        const Vector3 lTopLeft = GetSquareTopLeft(static_cast<u32>(KI_HNG_MAP_WIDTH - 1),
-                                                  static_cast<u32>(liHeightIndex), 0.0f);
-        lLeftEdge.mV = __vrlimi(lLeftEdge.mV, lTopLeft.mV, 8, 0);
-        lLeftEdge.mV = __vrlimi(lLeftEdge.mV, lTopLeft.mV, 4, 1);
+        Convert3DVectorTo2D(GetSquareTopLeft(static_cast<u32>(KI_HNG_MAP_WIDTH - 1), static_cast<u32>(liHeight), 0.0f), lLeftEdge);
     }
 }
 
@@ -795,13 +750,13 @@ void HardNoGoMap::GetHNGInterpXY(Vector2 lPos, f32& lfInterpX, f32& lfInterpY)
     lPreviousPoint.mV = lPrevious;
     Vector2 lCurrentPoint;
     lCurrentPoint.mV = lCurrent;
-    const f32 lfSectionLength = Distance2D(lPreviousPoint, lCurrentPoint);
+    const VecFloat lfLineLength = rw::math::vpu::Magnitude(lPreviousPoint - lCurrentPoint);   // DWARF :684
 
-    if (fabsf(lfSectionLength) > KF_EPSILON)   // vandc (fabs) then vcmpgtfp vs flt_820C3B70
+    if (!rw::math::vpu::IsZero(lfLineLength))   // vandc (fabs) then vcmpgtfp vs flt_820C3B70
     {
-        const f32 lfAlong = Distance2D(lPos, lPreviousPoint);
+        const VecFloat lfDistanceToPointFromPrevious = rw::math::vpu::Magnitude(lPos - lPreviousPoint);   // DWARF :692
 
-        lfInterpY = Divide2D(lfAlong, lfSectionLength);   // vrefp + 2x Newton-Raphson == the divide
+        lfInterpY = lfDistanceToPointFromPrevious / lfLineLength;   // SDK VecFloat operator/ : vrefp + 2x Newton-Raphson
     }
     else
     {

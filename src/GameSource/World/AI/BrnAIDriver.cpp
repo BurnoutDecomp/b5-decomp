@@ -929,14 +929,16 @@ namespace BrnAI
             // under speed -> accelerate. ramp = clamp((desired - speed) / 20 mph, 0, 1).
             // PS3 0x9C8B34 shows the braking arm's shape; KF_ACCELERATION_START_DIFF is 0.0, so the
             // subtractions fold away (0x820C4204 is never read).
-            mfAccelerator = Saturate(((lfDesired - lfSpeed) - KF_ACCELERATION_START_DIFF)
-                                     / (KF_ACCELERATION_MAX_DIFF - KF_ACCELERATION_START_DIFF));   // 0x1D28
+            mfAccelerator = rw::math::fpu::Clamp(((lfDesired - lfSpeed) - KF_ACCELERATION_START_DIFF)
+                                                 / (KF_ACCELERATION_MAX_DIFF - KF_ACCELERATION_START_DIFF),
+                                                 0.0f, 1.0f);   // 0x1D28
         }
         else if (lfSpeed > lfDesired)
         {
             // over speed -> brake across the [20 mph, 40 mph] over-speed band.
-            mfBrake = Saturate(((lfSpeed - lfDesired) - KF_BRAKING_START_DIFF)
-                               / (KF_BRAKING_MAX_DIFF - KF_BRAKING_START_DIFF));          // 0x1D2C
+            mfBrake = rw::math::fpu::Clamp(((lfSpeed - lfDesired) - KF_BRAKING_START_DIFF)
+                                           / (KF_BRAKING_MAX_DIFF - KF_BRAKING_START_DIFF),
+                                           0.0f, 1.0f);          // 0x1D2C
         }
     }
 
@@ -969,8 +971,9 @@ namespace BrnAI
         // ARTIST 0x8277D238/0x8277D258: `fsubs a - b ; fsel` == SDK fpu::Max<float>(a, b).
         mfAngleToBrakingTarget = rw::math::fpu::Max(lfAngleBetweenDirections, lfAngleToPosition);   // 0x1CFC
 
-        const f32 lfCornerSeverityRatio = Saturate((mfAngleToBrakingTarget - KF_MIN_BRAKING_ANGLE)   // flt_82F3038C, 30 deg, DWARF :2453
-                                                   / KF_BRAKING_ANGLE_RANGE);                         // flt_8300DC38, 60 deg
+        const f32 lfCornerSeverityRatio = rw::math::fpu::Clamp((mfAngleToBrakingTarget - KF_MIN_BRAKING_ANGLE)   // flt_82F3038C, 30 deg, DWARF :2453
+                                                               / KF_BRAKING_ANGLE_RANGE,                         // flt_8300DC38, 60 deg
+                                                               0.0f, 1.0f);
 
         // The lerp runs from lfTopSpeed * KF_AI_MAX_BRAKING_SPEED_PROPORTION (1.0, so the multiply folds
         // away and 0x820C41B8 is never read) to lfTopSpeed * KF_AI_MIN_BRAKING_SPEED_PROPORTION (0.75, read
@@ -996,8 +999,9 @@ namespace BrnAI
         const f32 lfProxRef  = GetRacingLine().mfImmediateDistanceToTrafficImpact;
         const f32 lfSpeedRef = GetRacingLine().mfImmmediateApproachSpeedOfTrafficAhead;
 
-        const f32 lfT = Saturate((lfProxRef - K_PROXIMITY_CLOSE)       // pooled 4.0 0x820C41C0
-                                 / (K_PROXIMITY_FAR - K_PROXIMITY_CLOSE));   // folded: * 0.25 (0x82003F40)
+        const f32 lfProximity = rw::math::fpu::Clamp((lfProxRef - K_PROXIMITY_CLOSE)       // pooled 4.0 0x820C41C0
+                                             / (K_PROXIMITY_FAR - K_PROXIMITY_CLOSE),   // folded: * 0.25 (0x82003F40)
+                                             0.0f, 1.0f);
 
         const f32 lfSpeed = mpCar->GetSpeed();
         f32 lfV = (lfSpeed - lfSpeedRef) - K_PROXIMITY_SPEED_REDUCTION;   // flt_8300DC34 == 10 mph
@@ -1007,7 +1011,7 @@ namespace BrnAI
 
         // 0x827708C8 `vmaddfp v0, v13, v0, v12` (raw D,A,B,C: v0 = v13*v12 + v0 = (minSpeed - v) * t + v), ONE
         // rounding (ROUNDING_RULE 3; the vsubfp at 0x827708C4 is rule 4).
-        return NativeVmxMadd(NativeVmxSub(lfMinSpeed, lfV), lfT, lfV);
+        return NativeVmxMadd(NativeVmxSub(lfMinSpeed, lfV), lfProximity, lfV);
     }
 
     // ====================================================================================
@@ -1240,19 +1244,6 @@ namespace BrnAI
         // See the banner on BrnAIDriver.cpp's IsFinite for the recovered compare sites.
         inline bool IsFiniteU(f32 lfValue) { return lfValue == lfValue; }
 
-        // rw::math::fpu::Clamp<float>(x, 0.0f, 1.0f) as the console inlines it (DWARF: HardShoulderSpeed
-        // and DoSlowTurn list fpu::Clamp / vpu::Clamp): `fneg t,x ; fsel t,t,0.0,x` then
-        // `fsubs u,1.0,t ; fsel r,u,t,1.0` -- HardShoulderSpeed 0x82793110/0x8279311C, DoSlowTurn
-        // 0x8277CB68/0x8277CB74 and 0x8277CBA8/0x8277CBB4. fsel takes its THIRD operand on an
-        // unordered test, so a NaN comes back as 1.0; the old `if (< 0) .. if (> 1) ..` returned
-        // the NaN (crash parity FX-AINAN2). Same ladder as BrnAIDriver.cpp's ClampFsel/Saturate.
-        inline f32 SaturateU(f32 lfValue)
-        {
-            const f32 lfFloored = ((0.0f - lfValue) >= 0.0f) ? 0.0f : lfValue;
-            return ((1.0f - lfFloored) >= 0.0f) ? lfFloored : 1.0f;
-        }
-
-        inline f32 Dot2D(Vector2 lA, Vector2 lB) { return rw::math::vpu::Dot(lA, lB).GetFloat(); }
 
 
     }
@@ -1936,7 +1927,7 @@ namespace BrnAI
         Vector2 lDirectionToTarget;
         lDirectionToTarget.mV = __vsubfp(lTarget.mV, l2DCarPos.mV);       // ARTIST 0x8278B1C0 (DWARF h:1141)
 
-        const f32 lfFinalDirection = Dot2D(l2DDirection, lDirectionToTarget);   // DWARF :1128
+        const f32 lfFinalDirection = rw::math::vpu::Dot(l2DDirection, lDirectionToTarget);   // DWARF :1128
 
         if (lfFinalDirection > KF_QUICKTURN_DROP_OUT                                // flt_8300DC00 == cos(30 deg)
             || mpCar->GetSpeed() < KF_QUICKTURN_SLOWNESS_DROPOUT)    // flt_8300D6FC == 10 mph
@@ -2022,13 +2013,13 @@ namespace BrnAI
             const s32 liPhase = static_cast<s32>(lpCar->mfBehaviourTimer / KF_SLOW_TURN_DIRECTION_CHANGE_TIME);
             if ((liPhase % 2) == 0)
             {
-                const f32 lfT = SaturateU(lpCar->GetSpeed() / KF_SLOW_TURN_SPEED);      // flt_8300D718
-                mfAccelerator = KF_MAX_SLOW_TURN_ACCELERATION - lfT;                    // stfs 0x1D28
+                mfAccelerator = KF_MAX_SLOW_TURN_ACCELERATION
+                              - rw::math::fpu::Clamp(lpCar->GetSpeed() / KF_SLOW_TURN_SPEED, 0.0f, 1.0f);      // flt_8300D718; stfs 0x1D28
             }
             else
             {
-                const f32 lfT = SaturateU(-(lpCar->GetSpeed() / KF_SLOW_TURN_SPEED));   // the console's fneg
-                mfBrake = KF_MAX_SLOW_TURN_ACCELERATION - lfT;                          // stfs 0x1D2C
+                mfBrake = KF_MAX_SLOW_TURN_ACCELERATION
+                        - rw::math::fpu::Clamp(-(lpCar->GetSpeed() / KF_SLOW_TURN_SPEED), 0.0f, 1.0f);   // the console's fneg; stfs 0x1D2C
             }
         }
         else

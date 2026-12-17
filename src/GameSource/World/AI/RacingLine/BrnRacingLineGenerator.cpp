@@ -832,24 +832,13 @@ f32 RacingLineGenerator::GetSectionInterpPosition(RacingLine* lpRacingLine, s32 
     const Vector2 lExit     = lpSectionData->GetSectionExit();
 
     // ARTIST 82781640..8174C: packed deltas, dot products and reciprocal refinement.
-    const __vector4 lAxis = __vsubfp(lExit.mV, lEntrance.mV);
-    if (IsZero2D(lAxis.x, lAxis.y))
+    const Vector2 lVectorLine = lExit - lEntrance;       // DWARF :2602
+    const Vector2 lPointLine  = lPosition - lEntrance;   // DWARF :2603 (ARTIST 0x82781640: formed before the IsZero test)
+    if (rw::math::vpu::IsZero(lVectorLine))
         return 0.0f;
-    const __vector4 lFromEntrance = __vsubfp(lPosition.mV, lEntrance.mV);
-    const __vector4 lAxisSquare = __vmulfp(lAxis, lAxis);
-    const __vector4 lAxisLength = __vaddfp(__vspltw(lAxisSquare, 0), __vspltw(lAxisSquare, 1));
-    const __vector4 lProduct = __vmulfp(lAxis, lFromEntrance);
-    const __vector4 lProjection = __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1));
-    const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-    __vector4 lReciprocal = __vrefp(lAxisLength);
-    lReciprocal = __vmaddfp(lReciprocal, __vnmsubfp(lReciprocal, lAxisLength, lOne), lReciprocal);
-    lReciprocal = __vmaddfp(lReciprocal, __vnmsubfp(lReciprocal, lAxisLength, lOne), lReciprocal);
-    const f32 lfInterp = __vmulfp(lReciprocal, lProjection).x;
+    const f32 lfInterp = rw::math::vpu::Dot(lVectorLine, lPointLine) / rw::math::vpu::Dot(lVectorLine, lVectorLine);
 
-    if (!(lfInterp == lfInterp))
-    {
-        FireStreamedTextAssert("Bad interp\n", 2616);
-    }
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(VecFloat(lfInterp)), "Bad interp\n", KPC_SOURCE_FILE_CPP, 2616);   // ARTIST 0x82781758..0x827817DC, DWARF :2616
 
     return lfInterp;
 }

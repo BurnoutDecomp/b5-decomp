@@ -245,74 +245,6 @@ namespace BrnAI
 {
 namespace
 {
-    // flt_820C3B70 == 1.1920929e-07 (FLT_EPSILON) -- the per-component epsilon every
-    // rw::math::vpu::IsZero the console inlines here tests against (`vandc` to drop the sign bit,
-    // then `vcmpgtfp` against the splatted epsilon). Same constant _Weightings.cpp calls
-    // KF_FAN_TINY; kept TU-local (internal linkage) so the two partfiles cannot drift apart.
-    const f32 KF_AGGRESSION_TINY = 1.1920928955078125e-07f;
-
-    // ARTIST 827879D8..87AA0: dot, rsqrt estimate and two refinements.
-    __vector4 LengthSquared2DAggression(const Vector2& lVector)
-    {
-        const __vector4 lSquare = __vmulfp(lVector.mV, lVector.mV);
-        return __vaddfp(__vspltw(lSquare, 0), __vspltw(lSquare, 1));
-    }
-    f32 Dot2DAggression(const Vector2& lA, const Vector2& lB)
-    {
-        const __vector4 lProduct = __vmulfp(lA.mV, lB.mV);
-        return __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1)).x;
-    }
-    __vector4 ReciprocalLength2DAggression(__vector4 lLength)
-    {
-        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-        __vector4 lEstimate = __vrsqrtefp(lLength);
-        __vector4 lSquare = __vmulfp(lEstimate, lEstimate);
-        __vector4 lHalfEstimate = __vmulfp(lEstimate, lHalf);
-        __vector4 lCorrection = __vnmsubfp(lLength, lSquare, lOne);
-        lEstimate = __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
-        lSquare = __vmulfp(lEstimate, lEstimate);
-        lHalfEstimate = __vmulfp(lEstimate, lHalf);
-        lCorrection = __vnmsubfp(lLength, lSquare, lOne);
-        return __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
-    }
-    Vector2 Normalize2DAggression(const Vector2& lVector)
-    {
-        Vector2 lOut;
-        lOut.mV = __vmulfp(lVector.mV, ReciprocalLength2DAggression(LengthSquared2DAggression(lVector)));
-        return lOut;
-    }
-    f32 Magnitude2DAggression(const Vector2& lVector)
-    {
-        const __vector4 lLength = LengthSquared2DAggression(lVector);
-        const __vector4 lZero = __vspltisw(0);
-        return __vsel(__vmulfp(lLength, ReciprocalLength2DAggression(lLength)), lZero,
-                      __vcmpeqfp(lZero, lLength)).x;
-    }
-
-    // The `vandc` (drop the sign bit) + `vcmpgtfp` pair the console emits for
-    // rw::math::vpu::IsZero on a Vector2: true when NEITHER component exceeds the epsilon. Each
-    // lane is tested with a non-dot vcmpgtfp, gathered by vperm and `cmpwi ; bne/beq` (e.g.
-    // IncludeDriftDirectionTracking 0x8278825C..0x8278828C) -- a NaN lane is never "greater", so
-    // it counts as zero. Spelt that way round (crash parity FX-AINAN2; `fabs <= tiny` called a
-    // NaN non-zero).
-    bool IsZero2DAggression(const Vector2& lVector)
-    {
-        return !(std::fabs(lVector.mV.x) > KF_AGGRESSION_TINY)
-            && !(std::fabs(lVector.mV.y) > KF_AGGRESSION_TINY);
-    }
-
-    // The `fsel f12,(lo-v),lo,v ; fsel f12,(hi-v),v,hi` ladder, i.e. rw::math::vpu::Clamp (lo == 0:
-    // `fneg ; fsel`), e.g. IncludeDriftDirectionTracking 0x8278831C..0x82788330, IncludeSmashIntoTarget
-    // 0x82787AC4..0x82787ADC, IncludeDriveCloseToPlayer 0x82788164..0x82788170. fsel takes its THIRD
-    // operand on an unordered test, so a NaN comes back as lfHigh (crash parity FX-AINAN2; the old
-    // `if (< lo) .. if (> hi) ..` returned the NaN).
-    f32 ClampAggression(f32 lfValue, f32 lfLow, f32 lfHigh)
-    {
-        const f32 lfFloored = ((lfLow - lfValue) >= 0.0f) ? lfLow : lfValue;
-        return ((lfHigh - lfFloored) >= 0.0f) ? lfFloored : lfHigh;
-    }
-
     // The 2D cross product rw::math::vpu::Cross reduces to on a Vector2
     // (IncludeDriveCloseToPlayer @0x8278807C..84).
     f32 Cross2DAggression(const Vector2& lA, const Vector2& lB)
@@ -377,13 +309,13 @@ void SteeringFan::IncludeSmashIntoTarget(AICar* lpCar, const NearbyVehicle* lpTa
     Vector2 lRelativeVector;
     lRelativeVector.mV = __vsubfp(lpTarget->mCentre.mV, lCarPosition.mV); // ARTIST 827879D8
 
-    const Vector2 lRelativeDirection = Normalize2DAggression(lRelativeVector);
-    const f32     lfSeparation       = Magnitude2DAggression(lRelativeVector);
-    const f32     lfAheadness        = Dot2DAggression(Normalize2DAggression(lCarDirection),
-                                                       lRelativeVector);
+    const Vector2 lRelativeDirection = rw::math::vpu::Normalize(lRelativeVector);
+    const f32     lfSeparation       = rw::math::vpu::Magnitude(lRelativeVector);
+    const f32     lfAheadness        = rw::math::vpu::Dot(rw::math::vpu::Normalize(lCarDirection),
+                                                          lRelativeVector);
 
     const f32 lfProximity =
-        1.0f - ClampAggression(lfSeparation * KF_RECIP_MAX_SEPERATION_FOR_SLAM, 0.0f, 1.0f);
+        1.0f - rw::math::fpu::Clamp(lfSeparation * KF_RECIP_MAX_SEPERATION_FOR_SLAM, 0.0f, 1.0f);
 
     f32* lpRow = mfWeighting[leContributor];
 
@@ -395,8 +327,8 @@ void SteeringFan::IncludeSmashIntoTarget(AICar* lpCar, const NearbyVehicle* lpTa
 
     for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)       // @0x82787B20
     {
-        const f32 lfAlignment = Dot2DAggression(lRelativeDirection, mUnitDirection[liFanIndex]);
-        lpRow[liFanIndex] = ((lfAlignment + 1.0f) * 0.5f) * lfProximity;
+        const f32 lfDirectionFactor = rw::math::vpu::Dot(lRelativeDirection, mUnitDirection[liFanIndex]);   // DWARF :2031
+        lpRow[liFanIndex] = ((lfDirectionFactor + 1.0f) * 0.5f) * lfProximity;
     }
 }
 
@@ -455,32 +387,33 @@ const NearbyVehicle* SteeringFan::FindNeabyAIInTraffic(const NearbyVehicles* lpN
     const Vector2        lOurPosition    = BrnMath::Flatten(lpCar->GetPosition());
     const Vector2        lOurMotion      = BrnMath::Flatten(lpCar->GetUsefulDirection());
 
-    const s32 liCount = lpNearbyTraffic->GetCount();                        // @0x82787C60
-    for (s32 liTrafficIndex = 0; liTrafficIndex < liCount; ++liTrafficIndex)
+    const NearbyVehicle* lpRival = lpNearbyTraffic->mVehicle;
+    for (s32 liTrafficIndex = lpNearbyTraffic->GetCount();                  // @0x82787C60
+         liTrafficIndex != 0; ++lpRival)
     {
-        const NearbyVehicle* lpRival = &lpNearbyTraffic->mVehicle[liTrafficIndex];
+        --liTrafficIndex;
         if (lpRival->mType != E_NEARBY_AI)                                  // @0x82787C98
             continue;
 
         Vector2 lRelativePosition;
         lRelativePosition.mV = __vsubfp(lpRival->mCentre.mV, lOurPosition.mV);
 
-        const f32 lfSeparation = Magnitude2DAggression(lRelativePosition);
+        const f32 lfSeparation = rw::math::vpu::Magnitude(lRelativePosition);
         if (lfSeparation > KF_AI_SMASH_SEPERATION)                          // @0x82787D04
             continue;
         if (lfSeparation == 0.0f)                                           // @0x82787D0C
             continue;
 
-        lRelativePosition = Normalize2DAggression(lRelativePosition);       // @0x82787D50
+        lRelativePosition = rw::math::vpu::Normalize(lRelativePosition);    // @0x82787D50
 
-        const f32 lfAheadness = Dot2DAggression(lRelativePosition, lOurMotion);
+        const f32 lfAheadness = rw::math::vpu::Dot(lRelativePosition, lOurMotion);
         if (lfAheadness < 0.0f)                                             // @0x82787D6C
             continue;
 
         // `fcmpu relSpeed, K ; bgt -> keep` @0x82787DE8/0x82787DEC: only an ORDERED relSpeed > K
         // skips the aheadness test, so a NaN relative speed still gets it (FX-AINAN2; `<=` kept
         // the NaN candidate outright).
-        const f32 lfRelativeSpeed = lfOurSpeed - Magnitude2DAggression(lpRival->mVelocity);
+        const f32 lfRelativeSpeed = lfOurSpeed - rw::math::vpu::Magnitude(lpRival->mVelocity);
         if (!(lfRelativeSpeed > KF_SLAM_FROM_BEHIND_RELATIVE_SPEED)         // @0x82787DE8
             && lfAheadness > KF_SLAM_AHEADNESS)                             // @0x82787DF0
         {
@@ -488,7 +421,7 @@ const NearbyVehicle* SteeringFan::FindNeabyAIInTraffic(const NearbyVehicles* lpN
         }
 
         // See the CONSOLE QUIRK note above: lRelativePosition is the UNIT vector here.
-        const f32 lfProximity = Dot2DAggression(lRelativePosition, lRelativePosition);
+        const f32 lfProximity = rw::math::vpu::MagnitudeSquared(lRelativePosition);
         if (lfProximity < lfBestProximity)                                  // @0x82787E14
         {
             lfBestProximity = lfProximity;
@@ -601,9 +534,6 @@ void SteeringFan::IncludeSmashIntoNearbyAI(AICar* lpCar, const NearbyVehicles* l
 void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpCar,
                                             const NearbyVehicles* lpNearbyVehicles)
 {
-    // DWARF BrnAISteeringFan.cpp:2260 -- declared inside the loop body. flt_820C488C == 5.0.
-    const f32 KF_PROJECT_AHEAD = 5.0f;
-
     const f32 lfOurCarSpeed = lpCar->GetSpeed();                            // @0x82787E90
 
     const NearbyVehicle* lpPlayer = FindPlayerInTraffic(lpNearbyVehicles);  // @0x82787EA0
@@ -620,19 +550,17 @@ void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpC
     lpRacingLine->mfImmmediateApproachSpeedOfTrafficAhead = 0.0f;           // @0x82787F10
     lpRacingLine->mfImmediateDistanceToTrafficImpact      = 100.0f;         // @0x82787F14
 
-    if (IsZero2DAggression(lpPlayer->mVelocity))                            // @0x82787FC4
+    if (rw::math::vpu::IsZero(lpPlayer->mVelocity))                         // @0x82787FC4
     {
         ZeroContributorRow(mfWeighting[eFan_DriveCloseToPlayer]);
         return;
     }
 
-    const Vector2 lPlayerUnitVelocity = Normalize2DAggression(lpPlayer->mVelocity);  // DWARF :2207
+    const Vector2 lPlayerUnitVelocity = rw::math::vpu::Normalize(lpPlayer->mVelocity);  // DWARF :2207
 
     // DWARF :2220 -- loop-invariant, so the console recomputes it at 0x827880BC every step from
-    // the same two loads; hoisted here to where the source declares it.
-    Vector2 lRelativePosition;
-    lRelativePosition.mV = __vsubfp(lOurCarPosition.mV, lpPlayer->mCentre.mV);
-
+    // the same two loads; declared here (function scope), assigned inside the loop below.
+    Vector2 lRelativePosition;                                              // DWARF :2220
     const Vector2 lPosA = BrnMath::Flatten(lpCar->GetPosition());           // DWARF :2224, @0x82788034
     const Vector2 lPosB = lpPlayer->mCentre;                                // DWARF :2225
 
@@ -653,6 +581,8 @@ void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpC
     {
         const Vector2& lUnitDirection = mUnitDirection[liFanIndex];
 
+        lRelativePosition = lOurCarPosition - lpPlayer->mCentre;
+
         Vector2 lOurCarMotion;
         __vector4 lSpeed;
         lSpeed.x = lfOurCarSpeed;
@@ -663,7 +593,10 @@ void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpC
 
         // DWARF :2256 lfAheadness (the raw dot) then :2260 KF_PROJECT_AHEAD; the console adds them
         // at 0x82788108 (`fadds f0, f13, flt_820C488C`) and splats the sum at 0x82788124.
-        const f32 lfAheadness   = Dot2DAggression(lRelativePosition, lUnitDirection);
+        const f32 lfAheadness   = rw::math::vpu::Dot(lRelativePosition, lUnitDirection);
+        // DWARF BrnAISteeringFan.cpp:2260 -- declared inside the loop body. flt_820C488C == 5.0
+        // (ARTIST 0x827880C8 loads it every step: `lfs f0,0x488c(r26)`).
+        const f32 KF_PROJECT_AHEAD = 5.0f;
         const f32 lfProjectHere = lfAheadness + KF_PROJECT_AHEAD;
 
         Vector2 lProjectedPosition;
@@ -677,15 +610,15 @@ void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpC
 
         // `fcmpu ps, 0.0 ; bge` @0x8278813C/0x82788140: a NaN passing space takes this arm, whose
         // clamp then answers 1.0 -> a 0.0 weight (FX-AINAN2; `>=` sent it to the negative arm).
-        if (!(lfPassingSpace < 0.0f))                                       // @0x82788140
+        if (lfPassingSpace < 0.0f)                                          // @0x82788140
         {
             mfWeighting[eFan_DriveCloseToPlayer][liFanIndex] =
-                1.0f - ClampAggression(lfPassingSpace / KF_CLOSE_PASSING_RANGE, 0.0f, 1.0f);
+                -rw::math::fpu::Clamp(-lfPassingSpace / KF_CLOSE_PASSING_RANGE, 0.0f, 1.0f);
         }
         else
         {
             mfWeighting[eFan_DriveCloseToPlayer][liFanIndex] =
-                -ClampAggression(-lfPassingSpace / KF_CLOSE_PASSING_RANGE, 0.0f, 1.0f);
+                1.0f - rw::math::fpu::Clamp(lfPassingSpace / KF_CLOSE_PASSING_RANGE, 0.0f, 1.0f);
         }
     }
 }
@@ -733,9 +666,9 @@ void SteeringFan::IncludeDriftDirectionTracking(RacingLineGenerator* lpRacingLin
 
     for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
     {
-        const f32 lfAheadness = Dot2DAggression(mUnitDirection[liFanIndex], lLineVector);
+        const f32 lfAheadness = rw::math::vpu::Dot(mUnitDirection[liFanIndex], lLineVector);
         mfWeighting[eFan_DriftFinalDirection][liFanIndex] =
-            (ClampAggression(lfAheadness, -1.0f, 1.0f) + 1.0f) * 0.5f;
+            (rw::math::fpu::Clamp(lfAheadness, -1.0f, 1.0f) + 1.0f) * 0.5f;
     }
 }
 
@@ -768,19 +701,18 @@ void SteeringFan::IncludeDriftLocationTracking(RacingLineGenerator* lpRacingLine
     if (!mbPointAheadKnown)                                                 // @0x82788744
         return;
 
-    Vector2 lVectorToCentre;                                                // @0x82788768
-    lVectorToCentre.mV = __vsubfp(mCentreFarAhead.mV, mFanOrigin2D.mV);
+    Vector2 lVectorToCentre = mCentreFarAhead - mFanOrigin2D;               // @0x82788768
 
-    if (IsZero2DAggression(lVectorToCentre))                                // @0x82788814
+    if (rw::math::vpu::IsZero(lVectorToCentre))                             // @0x82788814
         return;
 
-    const Vector2 lLineVector = Normalize2DAggression(lVectorToCentre);
+    const Vector2 lLineVector = rw::math::vpu::Normalize(lVectorToCentre);
 
     for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
     {
-        const f32 lfAheadness = Dot2DAggression(mUnitDirection[liFanIndex], lLineVector);
+        const f32 lfAheadness = rw::math::vpu::Dot(mUnitDirection[liFanIndex], lLineVector);
         mfWeighting[eFan_DriftFinalLocation][liFanIndex] =
-            (ClampAggression(lfAheadness, -1.0f, 1.0f) + 1.0f) * 0.5f;
+            (rw::math::fpu::Clamp(lfAheadness, -1.0f, 1.0f) + 1.0f) * 0.5f;
     }
 }
 
