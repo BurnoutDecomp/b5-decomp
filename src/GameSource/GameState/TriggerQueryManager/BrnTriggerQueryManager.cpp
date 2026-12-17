@@ -105,8 +105,8 @@ struct PlayerTriggerAction
     s32   miRegionType;    // +0x08  stw   (lbz  region+0x2A -- TriggerRegion::meType)
     s32   miGenericType;   // +0x0C  stw   (lbz  region+0x36 -- GenericRegion::meType; type 2 only)
     s32   miRegionIndex;   // +0x10  stw   (lhz  maLastPlayerTriggers[i])
-    u8    mbFirstFrame;    // +0x14  stb   (FindFirstInstanceOf(maLastFrameTriggers, idx) == -1)
-    u8    mauPad[3];       // +0x15..+0x17 (the console never writes these; zeroed here)
+    bool  mbFirstFrame;    // +0x14  stb   (FindFirstInstanceOf(maLastFrameTriggers, idx) == -1)
+    u8    mauPad[3];       // +0x15..+0x17 (the console never writes these)
 };
 CGS_STATIC_ASSERT((sizeof(PlayerTriggerAction) == 24), "PlayerTriggerAction is the console's 24 bytes");
 
@@ -461,57 +461,65 @@ void TriggerQueryManager::PreWorldUpdate(
     const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface,
     const BrnResource::VehicleList* lpVehicleList)
 {
+    u32 luTriggerIndex;   // DWARF :320, the fan-out's index, declared ahead of the car loop (:327)
+
     CgsDev::PerfMonCpu::StartMonitor(gsiPreWorldUpdatePM);
     UpdateTriggers(lpOutput, lpActiveRaceCarInterface);
     SubmitTriggerQueries(lpOutput, lpActiveRaceCarInterface);
-    CacheSoundQueryPositions(lpActiveRaceCarInterface);
-    const BrnTrigger::TriggerData* lpTriggerData = mpTriggerData.operator->();
 
-    // ------------------------------------------------------------------------------------
-    // (1) THE CONSOLE'S FAN-OUT (0x8239F714..0x8239F83C), verbatim.
-    // ------------------------------------------------------------------------------------
-    CgsModule::VariableEventQueue<13312, 16>* lpGameActionQueue =
-        reinterpret_cast<CgsModule::VariableEventQueue<13312, 16>*>(lpOutput->GetGameActionQueue());
-
-    const u32 luPlayerTriggerCount = maLastPlayerTriggers.GetLength();
-    for (u32 luTrigger = 0; luTrigger < luPlayerTriggerCount; ++luTrigger)
+    // The sound look-ahead's per-car position cache, inlined (ARTIST 0x8239F654..0x8239F6EC): EActiveRaceCarIndex stepped
+    // by its bounds-checked prefix operator++ (BurnoutConstants.h:39), position read off the race car state (+0x1F0).
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex)
     {
-        const u16 luRegionIndex = maLastPlayerTriggers.GetItem(luTrigger);
+        if (lpActiveRaceCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
+        {
+            maActiveRaceCarPosLastFrame[leActiveRaceCarIndex] = lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mTransform.Pos();
+        }
+    }
 
-        CGS_ASSERT_AT(static_cast<s32>(luRegionIndex) < lpTriggerData->GetRegionCount(),
-                   "liRegionIndex < miRegionCount", "..\\..\\..\\SharedClasses\\Trigger/BrnTriggerData.h", 624);   // BrnTriggerData.h:624
-
-        const BrnTrigger::TriggerRegion* lpRegion = lpTriggerData->GetRegion(luRegionIndex);
+    // ------------------------------------------------------------------------------------
+    // (1) THE CONSOLE'S FAN-OUT (0x8239F71C..0x8239F83C). Every access is re-evaluated per pass, as the console does:
+    // the array length (GetLength's own assert, 0x8239F728), GetItem (twice, 0x8239F754 / 0x8239F7BC), mpTriggerData's
+    // operator-> (0x8239F764) and the output buffer's action queue (0x8239F800).
+    // ------------------------------------------------------------------------------------
+    for (luTriggerIndex = 0; luTriggerIndex < maLastPlayerTriggers.GetLength(); ++luTriggerIndex)
+    {
+        // GetRegion carries the "liRegionIndex < miRegionCount" range assert (BrnTriggerData.h:624).
+        const BrnTrigger::TriggerRegion* lpTriggerRegion = mpTriggerData->GetRegion(maLastPlayerTriggers.GetItem(luTriggerIndex));
 
         // The 24-byte PLAYER-TRIGGER game action (id 109). Field offsets are the console's own
         // stack record (base == r1 + var_B0): std @+0x00, stw @+0x08, stw @+0x0C, stw @+0x10,
         // stb @+0x14. The console leaves +0x0C stale when the region is not generic and never
-        // writes +0x15..+0x17; zeroed here so the record is deterministic.
-        PlayerTriggerAction lAction;
-        std::memset(&lAction, 0, sizeof(lAction));
-        lAction.mId          = lpRegion->GetId();                                  // lwz +0x24, extsw
-        lAction.miRegionType = static_cast<s32>(lpRegion->GetType());              // lbz +0x2A
-        if (lpRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
+        // writes +0x15..+0x17 (no zeroing stores in 0x8239F7A0..0x8239F800).
+        PlayerTriggerAction lTriggerAction;
+        lTriggerAction.miRegionType = static_cast<s32>(lpTriggerRegion->GetType());              // lbz +0x2A
+        if (lpTriggerRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
         {
-            lAction.miGenericType = static_cast<s32>(
-                static_cast<const BrnTrigger::GenericRegion*>(lpRegion)->GetType());   // lbz +0x36
+            lTriggerAction.miGenericType = static_cast<s32>(
+                static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion)->GetType());   // lbz +0x36
         }
-        lAction.miRegionIndex = static_cast<s32>(luRegionIndex);
+        lTriggerAction.miRegionIndex = maLastPlayerTriggers.GetItem(luTriggerIndex);
+        lTriggerAction.mId          = lpTriggerRegion->GetId();                 // lwz +0x24 after the second GetItem (0x8239F7C4), extsw
         // `subf r11, r11, r27(-1) ; cntlzw ; extrwi 1,26` == (FindFirstInstanceOf(..) == -1).
-        lAction.mbFirstFrame  = (maLastFrameTriggers.FindFirstInstanceOf(luRegionIndex) == maLastFrameTriggers.KU_INVALID);
+        lTriggerAction.mbFirstFrame  = (maLastFrameTriggers.FindFirstInstanceOf(lTriggerAction.miRegionIndex) == maLastFrameTriggers.KU_INVALID);
 
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                    KI_GAME_ACTION_PLAYER_TRIGGER,
-                                    KI_PLAYER_TRIGGER_ACTION_EVENT_SIZE);
+        lpOutput->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTriggerAction),
+                                                 KI_GAME_ACTION_PLAYER_TRIGGER,
+                                                 KI_PLAYER_TRIGGER_ACTION_EVENT_SIZE);
 
-        ProcessPlayerTriggers(lAction.mbFirstFrame, lpActiveRaceCarInterface, lpRegion,
+        ProcessPlayerTriggers(lTriggerAction.mbFirstFrame, lpActiveRaceCarInterface, lpTriggerRegion,
                               lpOutput, lpStuntManager, lpDriveThruManager, lpVehicleList);
     }
 
     // ------------------------------------------------------------------------------------
     // (2) THE CONSOLE'S TAIL (0x8239F8AC..0x8239F8BC): this frame's set becomes last frame's.
     // ------------------------------------------------------------------------------------
-    PostSoundActions(lpOutput); // ARTIST8239F840..8239F8AC
+    // The queued sound actions are posted (action 218, 32 bytes) and cleared, inlined (ARTIST 0x8239F840..0x8239F8A4).
+    for (u32 luActionIndex = 0; luActionIndex < maSoundActions.GetLength(); ++luActionIndex)
+    {
+        lpOutput->GetGameActionQueue()->AddEvent(maSoundActions[luActionIndex], 218);
+    }
+    maSoundActions.Clear();
     maLastFrameTriggers.Clear();                          // stw 0, 0x618(r29)
     maLastFrameTriggers.AppendArray(maLastPlayerTriggers);
     maLastPlayerTriggers.Clear();                         // stw 0, 0x5D4(r29)
@@ -741,28 +749,6 @@ void TriggerQueryManager::SubmitTriggerQueries(
         mbDoSoundLookAheadThisFrame = !mbDoSoundLookAheadThisFrame;
         mbCarHasTeleported = false;
     }
-}
-
-// Sound-related legs of ARTIST PreWorldUpdate8239F618..8239F6EC and
-// 8239F840..8239F8AC, split around the existing player-trigger fan-out.
-void TriggerQueryManager::CacheSoundQueryPositions(const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface)
-{
-    for (EActiveRaceCarIndex liCar = E_ACTIVE_RACE_CAR_INDEX_0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; liCar++)
-    {
-        CGS_ASSERT(liCar >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-        CGS_ASSERT(liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
-        if (lpActiveRaceCarInterface->IsRaceCarActive(liCar))
-            maActiveRaceCarPosLastFrame[liCar] = lpActiveRaceCarInterface->GetRaceCarState(liCar)->mTransform.Pos();
-    }
-}
-
-void TriggerQueryManager::PostSoundActions(GameStateModuleIO::OutputBuffer* lpOutput)
-{
-    for (u32 luAction = 0; luAction < maSoundActions.GetLength(); ++luAction)
-        lpOutput->GetGameActionQueue()->AddEvent(maSoundActions[luAction], 218);
-    maSoundActions.Clear();
 }
 
 // ARTIST8236E858. Matching is on both the entity word and query kind.

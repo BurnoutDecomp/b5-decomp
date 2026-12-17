@@ -886,9 +886,11 @@ namespace BrnGameState
 
         for (s32 liTakedown = 0; liTakedown < lpOnlineTakedownQueue->GetLength(); ++liTakedown)
         {
-            const TakedownEvent& lrQueuedEvent = lpOnlineTakedownQueue->GetEvent(liTakedown);
-            const EActiveRaceCarIndex leVictimActiveRaceCarIndex = lrQueuedEvent.meVictimIndex;
-
+            // GetEvent is an out-of-line call at every use on the console (ARTIST 0x82399838, then once per
+            // copied field 0x823998B8..0x8239991C): no reference to the queued event is held across them.
+            // DWARF :612 names the victim local (its sibling :611 leAggressorActiveRaceCarIndex has no
+            // GetEvent of its own on the console, so its initialiser is unknown and it is not modelled).
+            const EActiveRaceCarIndex leVictimActiveRaceCarIndex = lpOnlineTakedownQueue->GetEvent(liTakedown).meVictimIndex;
             if (GetRaceCarData(leVictimActiveRaceCarIndex)->mfTimeSinceLastTakenDown <= KF_ONLINE_TAKEDOWN_IGNORE_TIME)
             {
                 continue;
@@ -896,12 +898,12 @@ namespace BrnGameState
 
             TakedownEvent lTakedownEvent;
             lTakedownEvent.Construct();
-            lTakedownEvent.meAggressorIndex    = lrQueuedEvent.meAggressorIndex;
-            lTakedownEvent.meVictimIndex       = lrQueuedEvent.meVictimIndex;
-            lTakedownEvent.mbMarkedManTakeDown = lrQueuedEvent.mbMarkedManTakeDown;
+            lTakedownEvent.meAggressorIndex    = lpOnlineTakedownQueue->GetEvent(liTakedown).meAggressorIndex;
+            lTakedownEvent.meVictimIndex       = lpOnlineTakedownQueue->GetEvent(liTakedown).meVictimIndex;
+            lTakedownEvent.mbMarkedManTakeDown = lpOnlineTakedownQueue->GetEvent(liTakedown).mbMarkedManTakeDown;
+            lTakedownEvent.mbSettledScore      = lpOnlineTakedownQueue->GetEvent(liTakedown).mbSettledScore;
             lTakedownEvent.mbRemote            = true;
-            lTakedownEvent.mbSettledScore      = lrQueuedEvent.mbSettledScore;
-            lTakedownEvent.meType              = lrQueuedEvent.meType;
+            lTakedownEvent.meType              = lpOnlineTakedownQueue->GetEvent(liTakedown).meType;
 
             CGS_ASSERT_AT(lTakedownEvent.meAggressorIndex != lTakedownEvent.meVictimIndex,
                        "lTakedownEvent.meAggressorIndex != lTakedownEvent.meVictimIndex", CGS_ARTIST_FILE, 633);          // :633
@@ -916,9 +918,10 @@ namespace BrnGameState
 
             ProcessTakedownEvent(lpInput, lpActiveCarInterface, lpOutput, &lTakedownEvent);
 
-            RaceCarData* lpAggressorCarData = GetRaceCarData(lTakedownEvent.meAggressorIndex);
-            lpAggressorCarData->mbWaitingOnTakedown      = false;
-            lpAggressorCarData->mfTimeSinceVictimCrashed = 0.0f;
+            // Two separate GetRaceCarData calls, each with its own :132/:133 asserts (ARTIST 0x823999EC..0x82399A38,
+            // then 0x82399A40..0x82399A78): the flag is stored before the second lookup.
+            GetRaceCarData(lTakedownEvent.meAggressorIndex)->mbWaitingOnTakedown      = false;
+            GetRaceCarData(lTakedownEvent.meAggressorIndex)->mfTimeSinceVictimCrashed = 0.0f;
         }
     }
 

@@ -832,9 +832,12 @@ namespace BrnGameState
                                           const CgsModule::EventQueue<TakedownEvent, 8>* lpQueue,
                                           GameStateModuleIO::EGameModeType /*leGameModeType*/)
     {
+        // DWARF :167 / :168: the event is a value local declared ahead of the loop and its index; ARTIST copies the
+        // 40-byte event onto the stack each pass (ld/std x5, 0x823976C4..0x823976E4).
+        TakedownEvent lTakedownEvent;
         for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const TakedownEvent& lTakedownEvent = lpQueue->GetEvent(liIndex);
+            lTakedownEvent = lpQueue->GetEvent(liIndex);
 
             const ::EActiveRaceCarIndex leTakedownAggressorRaceCarIndex = lTakedownEvent.meAggressorIndex;
             const ::EActiveRaceCarIndex leTakedownVictimRaceCarIndex    = lTakedownEvent.meVictimIndex;

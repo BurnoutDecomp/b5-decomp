@@ -124,8 +124,6 @@ public:
     void PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer*, ModeManager*, EActiveRaceCarIndex);
 
     void SubmitTriggerQueries(GameStateModuleIO::OutputBuffer*, const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*);
-    void CacheSoundQueryPositions(const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*);
-    void PostSoundActions(GameStateModuleIO::OutputBuffer*);
     void CheckSoundActions(const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*);
     bool IsSoundActionPresent(CgsSceneManager::EntityId, GameStateModuleIO::SoundTriggerAction::eType) const;
 

@@ -47,66 +47,62 @@
 #include "SharedClasses/Trigger/BrnGenericRegion.h"           // GenericRegion::IsDriveThru / GetType
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // CgsDev::PerfMonCpu::StartMonitor / StopMonitor
 
 namespace BrnGameState
 {
 
 void GameStateModule::SendSetUpAllDriveThrusMessage(GameStateModuleIO::GameActionQueue* lpOutputActionQueue)
 {
-    // (the console brackets the body in a CPU perf-monitor start/stop pair on a member this
-    //  build does not model)
+    // DWARF BrnGameStateModule.cpp:5519..:5558 names every local below, in this order.
+    GameStateModuleIO::SetUpAllDriveThrusAction lSetUpAllDriveThrusAction;
+
+    // The CPU perf-monitor pair the console brackets the body with: StartMonitor(*(this+0x475E8)) @0x82381AB8 and
+    // StopMonitor(*(this+0x475E8)) @0x82381CC8 -- miDriveThrusPM, the same member Update brackets.
+    CgsDev::PerfMonCpu::StartMonitor(miDriveThrusPM);
+
     CGS_ASSERT_AT(lpOutputActionQueue != 0, "lpOutputActionQueue", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateModule.cpp", 5797);   // the console's own, non-gating
 
+    lSetUpAllDriveThrusAction.maDriveThrus.Construct();
+
+    // GetTriggerData() is read twice (ResourcePtr::GetMemoryResource @0x82381AFC then @0x82381B0C).
+    s32       liGenericRegionCount = mTriggerQueryManager.GetTriggerData()->GetGenericRegionCount();
+    s32       liGenericRegionIndex;
     const BrnTrigger::TriggerData* lpTriggerData = mTriggerQueryManager.GetTriggerData();
+    s32       liDriveThrusFound = 0;
 
-    BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
-
-    // The action's Array<> count word is the one thing the console initialises in its frame local.
-    GameStateModuleIO::SetUpAllDriveThrusAction lAction;
-    lAction.maDriveThrus.Clear();
-
-    s32       liNumDriveThrus = 0;
-    const s32 liRegionCount   = lpTriggerData->GetGenericRegionCount();
-
-    for (s32 liRegion = 0; liRegion < liRegionCount; ++liRegion)
+    for (liGenericRegionIndex = 0; liGenericRegionIndex < liGenericRegionCount; ++liGenericRegionIndex)
     {
+        // DWARF :5533 / :5534: the info record and the region pointer are the loop body's own locals.
+        GameStateModuleIO::SetUpAllDriveThrusAction::DriveThruInfo lDriveThruInfo;
         // (the "liGenericRegionIndex < miGenericRegionCount" range assert rides GetGenericRegion)
-        const BrnTrigger::GenericRegion* lpRegion = lpTriggerData->GetGenericRegion(liRegion);
+        const BrnTrigger::GenericRegion* lpCurrentRegion = lpTriggerData->GetGenericRegion(liGenericRegionIndex);
 
-        // The five-way sub-type keep test.
-        if (!lpRegion->IsDriveThru())
+        // The five-way sub-type keep test, then the profile's discovered flag (this+0xBCA0 == mProgressionManager.mProfile).
+        if (lpCurrentRegion->IsDriveThru() &&
+            mProgressionManager.GetProfile()->IsDriveThruDiscoverd(lpCurrentRegion->GetId(), lpCurrentRegion->GetType()))
         {
-            continue;
+            // {x, z, id, type} -> DriveThruInfo (DWARF :5539 Vector3 lDriveThruPos, not const).
+            Vector3 lDriveThruPos = lpCurrentRegion->GetBoxRegion()->GetPosition();
+            lDriveThruInfo.mfXCoord     = lDriveThruPos.X();
+            lDriveThruInfo.mfZCoord     = lDriveThruPos.Z();
+            lDriveThruInfo.mDriveThruId = lpCurrentRegion->GetId();
+            lDriveThruInfo.meType       = lpCurrentRegion->GetType();
+            lSetUpAllDriveThrusAction.maDriveThrus.Append(lDriveThruInfo);
+
+            ++liDriveThrusFound;
+            // The streamed assert (BrnGameStateModule.cpp:5838, ARTIST 0x82381C44..0x82381C94): `cmplwi r20, 0x2e`
+            // is an unsigned compare against the array's capacity.
+            CGS_ASSERT_STREAM_AT(liDriveThrusFound <= 46u,
+                       "SendSetUpAllDriveThrusMessage: Too many drive thrus in Generic Region list",
+                       "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateModule.cpp", 5838);
         }
-
-        const CgsID                            lDriveThruId = lpRegion->GetId();
-        const BrnTrigger::GenericRegion::Type  leType       = lpRegion->GetType();
-        if (!lpProfile->IsDriveThruDiscoverd(lDriveThruId, leType))
-        {
-            continue;
-        }
-
-        // {x, z, id, type} -> DriveThruInfo.
-        const Vector3 lv3Position = lpRegion->GetBoxRegion()->GetPosition();
-
-        GameStateModuleIO::SetUpAllDriveThrusAction::DriveThruInfo lInfo;
-        lInfo.mfXCoord     = lv3Position.mV.x;
-        lInfo.mfZCoord     = lv3Position.mV.z;
-        lInfo.mDriveThruId = lDriveThruId;
-        lInfo.meType       = leType;
-        lAction.maDriveThrus.Append(lInfo);
-
-        ++liNumDriveThrus;
-        CGS_ASSERT(liNumDriveThrus <= 46,
-                   "SendSetUpAllDriveThrusMessage: Too many drive thrus in Generic Region list");   // non-gating
-
     }
 
-    // The console posts 1112 bytes (46 * 24 + the count word + pad).
-    lpOutputActionQueue->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lAction),
-        GameStateModuleIO::E_ACTION_SET_UP_ALL_DRIVE_THRUS,
-        static_cast<s32>(sizeof(lAction)));
+    // The console posts 1112 bytes (46 * 24 + the count word + pad): action 45, 0x82381CB0..0x82381CC0.
+    lpOutputActionQueue->AddGameAction(lSetUpAllDriveThrusAction);
+
+    CgsDev::PerfMonCpu::StopMonitor(miDriveThrusPM);
 }
 
 } // namespace BrnGameState
