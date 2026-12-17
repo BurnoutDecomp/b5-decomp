@@ -576,19 +576,7 @@ namespace BrnGui
         CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miGuiModulePreWorldUpdate);
     }
 
-    const CgsModule::Event* GuiModule::ReadCollisionWorldResponse(s32 liExpectedType)
-    {
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        const s32 liType = mCollisonPoolValidationReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-        CGS_ASSERT(mCollisonPoolValidationReceiverQueue.GetLength() == 1,
-            "mCollisonPoolValidationReceiverQueue.GetLength() == 1");
-        if (liExpectedType == 67)
-        {   CGS_ASSERT(liType == 67, "liEventId == BrnResource::GameDataIO::EVENT_SWAP_OUT_COLLISION_WORLD"); }
-        else
-        {   CGS_ASSERT(liType == 68, "liEventId == BrnResource::GameDataIO::EVENT_SWAP_IN_COLLISION_WORLD"); }
-        return lpEvent;
-    }
+    // (DWARF has no ReadCollisionWorldResponse: the event read is inline in UpdateCollisionWorldValidation.)
 
     void GuiModule::UpdateCollisionWorldValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput)
     {
@@ -596,12 +584,12 @@ namespace BrnGui
         {
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE:
         {
-            const bool lbMovie = mMovieManager.PendingCollisionWorldInvalidate();
-            const bool lbNetworking = PendingCollisionWorldInvalidateForNetworking();
+            const bool lbMoviePendingInvalidate = mMovieManager.PendingCollisionWorldInvalidate();
+            const bool lbNetworkingPendingInvalidate = PendingCollisionWorldInvalidateForNetworking();
             if (mbBootMovieMode)
             {
-                const bool lbProfile = mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate();
-                if (lbMovie || lbProfile)
+                const bool lbProfilePendingInvalidate = mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate();
+                if (lbMoviePendingInvalidate || lbProfilePendingInvalidate)
                 {
                     BrnResource::PrintConsoleMemory(0);
                     mCollisonPoolValidationReceiverQueue.Clear();
@@ -611,36 +599,45 @@ namespace BrnGui
                     lRequest.mpReceiverQueue = &mCollisonPoolValidationReceiverQueue;
                     lpOutput->GetGuiResourceRequestQueue()->AddEvent(lRequest, 67);
                 }
-                    meCollisionWorldStateValidationState = lbMovie
-                        ? E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_BOOT
-                        : E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_SAVELOAD;
+                    // ARTIST 0x825196B8..0x825196E0 tests the movie flag, then the profile flag, again.
+                    if (lbMoviePendingInvalidate)
+                        meCollisionWorldStateValidationState = E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_BOOT;
+                    else if (lbProfilePendingInvalidate)
+                        meCollisionWorldStateValidationState = E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_SAVELOAD;
                 }
             }
-            else if (lbMovie || lbNetworking)
+            else if (lbMoviePendingInvalidate || lbNetworkingPendingInvalidate)
             {
                 CGS_ASSERT_AT(!mbCollisionWorldInvalid, "!mbCollisionWorldInvalid", CGS_ARTIST_FILE, 1278);
-                CGS_ASSERT_AT((lbMovie && !lbNetworking) || (!lbMovie && lbNetworking),
+                CGS_ASSERT_AT((lbMoviePendingInvalidate && !lbNetworkingPendingInvalidate) || (!lbMoviePendingInvalidate && lbNetworkingPendingInvalidate),
                     "( lbMoviePendingInvalidate && !lbNetworkingPendingInvalidate) || (!lbMoviePendingInvalidate && lbNetworkingPendingInvalidate)", CGS_ARTIST_FILE, 1283);
                 {
-                    GuiEventRequestCollisionWorldEvent lRequest;
-                    lRequest.meEventType = GuiEventRequestCollisionWorldEvent::E_COLLISON_WORLD_INVALIDATE;
-                    lpOutput->AddGuiOutEvent(lRequest);
+                    GuiEventRequestCollisionWorldEvent lInvalidateCollisionEvent;
+                    lInvalidateCollisionEvent.meEventType = GuiEventRequestCollisionWorldEvent::E_COLLISON_WORLD_INVALIDATE;
+                    lpOutput->AddGuiOutEvent(lInvalidateCollisionEvent);
                 }
-                meCollisionWorldStateValidationState = lbMovie
-                    ? E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_MOVIE
-                    : E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_NETWORKING;
+                // ARTIST 0x82519790..0x825197B8: movie flag first, then the networking flag.
+                if (lbMoviePendingInvalidate)
+                    meCollisionWorldStateValidationState = E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_MOVIE;
+                else if (lbNetworkingPendingInvalidate)
+                    meCollisionWorldStateValidationState = E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_NETWORKING;
             }
             break;
         }
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_BOOT:
-            {
-                const bool lbPending = PendingCollisionWorldInvalidateForNetworking();
-                CGS_ASSERT_AT(!lbPending, "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1306);
-            }
+            CGS_ASSERT_AT(!PendingCollisionWorldInvalidateForNetworking(), "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1306);
             if (mCollisonPoolValidationReceiverQueue.GetLength() > 0)
             {
-                const BrnResource::GameDataIO::SwapOutCollisionWorldResponse* lpResponse = static_cast<const BrnResource::GameDataIO::SwapOutCollisionWorldResponse*>(ReadCollisionWorldResponse(67));
-                mMovieManager.FreeCollisionPoolMemory(lpResponse);
+                const CgsModule::Event* lpEvent = 0;
+                s32 liEventSize = 0;
+                const s32 liEventId = mCollisonPoolValidationReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+                CGS_ASSERT_AT(mCollisonPoolValidationReceiverQueue.GetLength() == 1,
+                    "mCollisonPoolValidationReceiverQueue.GetLength() == 1", CGS_ARTIST_FILE, 1317);
+                CGS_ASSERT_AT(liEventId == 67,
+                    "liEventId == BrnResource::GameDataIO::EVENT_SWAP_OUT_COLLISION_WORLD", CGS_ARTIST_FILE, 1318);
+                const BrnResource::GameDataIO::SwapOutCollisionWorldResponse* lpSwapOutResult =
+                    static_cast<const BrnResource::GameDataIO::SwapOutCollisionWorldResponse*>(lpEvent);
+                mMovieManager.FreeCollisionPoolMemory(lpSwapOutResult);
                 BrnResource::PrintConsoleMemory(0);
                 mbCollisionWorldInvalid = true;
                 mMovieManager.SetCollisionWorldValid(false);
@@ -648,10 +645,7 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALID_FOR_BOOT:
-            {
-                const bool lbPending = PendingCollisionWorldInvalidateForNetworking();
-                CGS_ASSERT_AT(!lbPending, "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1336);
-            }
+            CGS_ASSERT_AT(!PendingCollisionWorldInvalidateForNetworking(), "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1336);
             CGS_ASSERT_AT(mbCollisionWorldInvalid, "mbCollisionWorldInvalid", CGS_ARTIST_FILE, 1337);
             if (mMovieManager.PendingCollisionWorldValidate())
             {
@@ -666,13 +660,16 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_VALIDATING_FOR_BOOT:
-            {
-                const bool lbPending = PendingCollisionWorldInvalidateForNetworking();
-                CGS_ASSERT_AT(!lbPending, "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1354);
-            }
+            CGS_ASSERT_AT(!PendingCollisionWorldInvalidateForNetworking(), "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1354);
             if (mCollisonPoolValidationReceiverQueue.GetLength() > 0)
             {
-                ReadCollisionWorldResponse(68);
+                const CgsModule::Event* lpEvent = 0;
+                s32 liEventSize = 0;
+                CGS_ASSERT_AT(mCollisonPoolValidationReceiverQueue.GetLength() == 1,
+                    "mCollisonPoolValidationReceiverQueue.GetLength() == 1", CGS_ARTIST_FILE, 1364);
+                const s32 liEventId = mCollisonPoolValidationReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+                CGS_ASSERT_AT(liEventId == 68,
+                    "liEventId == BrnResource::GameDataIO::EVENT_SWAP_IN_COLLISION_WORLD", CGS_ARTIST_FILE, 1366);
                 BrnResource::PrintConsoleMemory(0);
                 BrnResource::PrintConsoleMemory(0);
                 mbCollisionWorldInvalid = false;
@@ -681,17 +678,17 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_SAVELOAD:
-            {
-                const bool lbPending = mMovieManager.PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1383);
-            }
-            {
-                const bool lbPending = PendingCollisionWorldInvalidateForNetworking();
-                CGS_ASSERT_AT(!lbPending, "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1384);
-            }
+            CGS_ASSERT_AT(!mMovieManager.PendingCollisionWorldInvalidate(), "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1383);
+            CGS_ASSERT_AT(!PendingCollisionWorldInvalidateForNetworking(), "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1384);
             if (mCollisonPoolValidationReceiverQueue.GetLength() > 0)
             {
-                ReadCollisionWorldResponse(67);
+                const CgsModule::Event* lpEvent = 0;
+                s32 liEventSize = 0;
+                const s32 liEventId = mCollisonPoolValidationReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+                CGS_ASSERT_AT(mCollisonPoolValidationReceiverQueue.GetLength() == 1,
+                    "mCollisonPoolValidationReceiverQueue.GetLength() == 1", CGS_ARTIST_FILE, 1395);
+                CGS_ASSERT_AT(liEventId == 67,
+                    "liEventId == BrnResource::GameDataIO::EVENT_SWAP_OUT_COLLISION_WORLD", CGS_ARTIST_FILE, 1396);
                 BrnResource::PrintConsoleMemory(0);
                 mbCollisionWorldInvalid = true;
                 mProfileHost.GetProfileManager().SetCollisionWorldValid(false);
@@ -699,14 +696,8 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALID_FOR_SAVELOAD:
-            {
-                const bool lbPending = mMovieManager.PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1413);
-            }
-            {
-                const bool lbPending = PendingCollisionWorldInvalidateForNetworking();
-                CGS_ASSERT_AT(!lbPending, "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1414);
-            }
+            CGS_ASSERT_AT(!mMovieManager.PendingCollisionWorldInvalidate(), "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1413);
+            CGS_ASSERT_AT(!PendingCollisionWorldInvalidateForNetworking(), "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1414);
             CGS_ASSERT_AT(mbCollisionWorldInvalid, "mbCollisionWorldInvalid", CGS_ARTIST_FILE, 1415);
             if (mProfileHost.GetProfileManager().PendingCollisionWorldValidate())
             {
@@ -721,17 +712,17 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_VALIDATING_FOR_SAVELOAD:
-            {
-                const bool lbPending = mMovieManager.PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1433);
-            }
-            {
-                const bool lbPending = PendingCollisionWorldInvalidateForNetworking();
-                CGS_ASSERT_AT(!lbPending, "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1434);
-            }
+            CGS_ASSERT_AT(!mMovieManager.PendingCollisionWorldInvalidate(), "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1433);
+            CGS_ASSERT_AT(!PendingCollisionWorldInvalidateForNetworking(), "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1434);
             if (mCollisonPoolValidationReceiverQueue.GetLength() > 0)
             {
-                ReadCollisionWorldResponse(68);
+                const CgsModule::Event* lpEvent = 0;
+                s32 liEventSize = 0;
+                CGS_ASSERT_AT(mCollisonPoolValidationReceiverQueue.GetLength() == 1,
+                    "mCollisonPoolValidationReceiverQueue.GetLength() == 1", CGS_ARTIST_FILE, 1444);
+                const s32 liEventId = mCollisonPoolValidationReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+                CGS_ASSERT_AT(liEventId == 68,
+                    "liEventId == BrnResource::GameDataIO::EVENT_SWAP_IN_COLLISION_WORLD", CGS_ARTIST_FILE, 1446);
                 BrnResource::PrintConsoleMemory(0);
                 mbCollisionWorldInvalid = false;
                 mProfileHost.GetProfileManager().SetCollisionWorldValid(true);
@@ -739,14 +730,8 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_MOVIE:
-            {
-                const bool lbPending = mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mProfileManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1463);
-            }
-            {
-                const bool lbPending = PendingCollisionWorldInvalidateForNetworking();
-                CGS_ASSERT_AT(!lbPending, "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1464);
-            }
+            CGS_ASSERT_AT(!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate(), "!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1463);
+            CGS_ASSERT_AT(!PendingCollisionWorldInvalidateForNetworking(), "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1464);
             if (mbCollisionWorldInvalid)
             {
                 mMovieManager.SetCollisionWorldValid(false);
@@ -754,14 +739,8 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALID_FOR_MOVIE:
-            {
-                const bool lbPending = mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mProfileManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1478);
-            }
-            {
-                const bool lbPending = PendingCollisionWorldInvalidateForNetworking();
-                CGS_ASSERT_AT(!lbPending, "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1479);
-            }
+            CGS_ASSERT_AT(!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate(), "!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1478);
+            CGS_ASSERT_AT(!PendingCollisionWorldInvalidateForNetworking(), "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1479);
             CGS_ASSERT_AT(mbCollisionWorldInvalid, "mbCollisionWorldInvalid", CGS_ARTIST_FILE, 1480);
             if (mMovieManager.PendingCollisionWorldValidate())
             {
@@ -774,14 +753,8 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_VALIDATING_FOR_MOVIE:
-            {
-                const bool lbPending = mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mProfileManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1496);
-            }
-            {
-                const bool lbPending = PendingCollisionWorldInvalidateForNetworking();
-                CGS_ASSERT_AT(!lbPending, "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1497);
-            }
+            CGS_ASSERT_AT(!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate(), "!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1496);
+            CGS_ASSERT_AT(!PendingCollisionWorldInvalidateForNetworking(), "!PendingCollisionWorldInvalidateForNetworking()", CGS_ARTIST_FILE, 1497);
             if (!mbCollisionWorldInvalid)
             {
                 mMovieManager.SetCollisionWorldValid(true);
@@ -789,26 +762,14 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALIDATING_FOR_NETWORKING:
-            {
-                const bool lbPending = mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mProfileManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1510);
-            }
-            {
-                const bool lbPending = mMovieManager.PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1511);
-            }
+            CGS_ASSERT_AT(!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate(), "!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1510);
+            CGS_ASSERT_AT(!mMovieManager.PendingCollisionWorldInvalidate(), "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1511);
             if (mbCollisionWorldInvalid)
                 meCollisionWorldStateValidationState = E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALID_FOR_NETWORKING;
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALID_FOR_NETWORKING:
-            {
-                const bool lbPending = mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mProfileManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1523);
-            }
-            {
-                const bool lbPending = mMovieManager.PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1524);
-            }
+            CGS_ASSERT_AT(!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate(), "!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1523);
+            CGS_ASSERT_AT(!mMovieManager.PendingCollisionWorldInvalidate(), "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1524);
             if (PendingCollisionWorldValidateForNetworking())
             {
                 {
@@ -820,14 +781,8 @@ namespace BrnGui
             }
             break;
         case E_COLLISIONWORLDSTATEVALIDATIONSTATE_VALIDATING_FOR_NETWORKING:
-            {
-                const bool lbPending = mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mProfileManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1540);
-            }
-            {
-                const bool lbPending = mMovieManager.PendingCollisionWorldInvalidate();
-                CGS_ASSERT_AT(!lbPending, "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1541);
-            }
+            CGS_ASSERT_AT(!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate(), "!mProfileHost.GetProfileManager().PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1540);
+            CGS_ASSERT_AT(!mMovieManager.PendingCollisionWorldInvalidate(), "!mMovieManager.PendingCollisionWorldInvalidate()", CGS_ARTIST_FILE, 1541);
             if (!mbCollisionWorldInvalid)
                 meCollisionWorldStateValidationState = E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE;
             break;

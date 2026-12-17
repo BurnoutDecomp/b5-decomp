@@ -323,28 +323,6 @@ namespace BrnGui
         mCarPoolResourceDescriptor = lResourceDescriptor;
     }
 
-    bool MovieManager::PrepareMovieAllocator()
-    {
-        // ARTIST82507E38..8C: use the returned car-pool storage. The physical
-        // region starts at lane1; the main heap follows its first16MiB.
-        if (mResourceAllocatorResource.m_baseResources[0] == 0)
-        {
-            mResourceAllocatorResource.m_baseResources[0] = mCarPoolResource.m_baseResources[0];
-            mResourceAllocatorResource.m_baseResources[1] = 0;
-            mResourceAllocatorResource.m_baseResources[2] = mCarPoolResource.m_baseResources[1];
-            mResourceAllocatorResource.m_baseResources[3] = 0;
-            mResourceAllocatorResource.m_baseResources[4] = 0;
-            mDescriptor.m_baseResourceDescriptors[0].m_size = 0x1000000;
-            mDescriptor.m_baseResourceDescriptors[0].m_alignment = 128;
-            mDescriptor.m_baseResourceDescriptors[2].m_size =
-                mCarPoolResourceDescriptor.m_baseResourceDescriptors[1].m_size;
-            mDescriptor.m_baseResourceDescriptors[2].m_alignment = 128;
-            mResourceAllocatorResource.m_baseResources[0] =
-                static_cast<u8*>(mCarPoolResource.m_baseResources[1]) + 0x1000000;
-        }
-        return mAllocator.Prepare(mResourceAllocatorResource, mDescriptor);
-    }
-
     void MovieManager::DestroyMemoryResourceAndDescriptor()
     {
         CGS_ASSERT_AT(mResourceAllocatorResource.m_baseResources[0] != 0,
@@ -540,9 +518,8 @@ namespace BrnGui
                 reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
             CGS_ASSERT_AT(lpAcquire->miEventId == KI_VIDEO_DATA_RESOURCE_EVENT_ID,
                        "KI_VIDEO_DATA_RESOURCE_EVENT_ID == lpAcquire->GetEventId()", CGS_ARTIST_FILE, 400);
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpAcquire->GetHandle();
-            mpVideoDataResource = lHandle;
+            // ARTIST 0x82507DCC hands the event's handle (+0x18) straight to CreateFromHandle.
+            mpVideoDataResource = lpAcquire->GetHandle();
             mReceiverQueue.Clear();
         }
             // Fall through.
@@ -552,7 +529,24 @@ namespace BrnGui
             if (meCollisionWorldState != E_COLLISIONWORLDSTATE_INVALID ||
                 meCarPoolState != E_CARPOOLSTATE_INVALID)
                 return;
-            CGS_ASSERT_AT(PrepareMovieAllocator(), "mAllocator.Prepare(mResourceAllocatorResource, mDescriptor)", CGS_ARTIST_FILE, 425);
+            // ARTIST 0x82507E38..0x82507ECC: the returned car-pool storage is adopted inline, then
+            // MovieAllocator::Prepare (0x824F9780) is called out of line from the assert (0x82507ED0).
+            if (mResourceAllocatorResource.m_baseResources[0] == 0)
+            {
+                mResourceAllocatorResource.m_baseResources[0] = mCarPoolResource.m_baseResources[0];
+                mResourceAllocatorResource.m_baseResources[1] = 0;
+                mResourceAllocatorResource.m_baseResources[2] = mCarPoolResource.m_baseResources[1];
+                mResourceAllocatorResource.m_baseResources[3] = 0;
+                mResourceAllocatorResource.m_baseResources[4] = 0;
+                mDescriptor.m_baseResourceDescriptors[0].m_size = 0x1000000;
+                mDescriptor.m_baseResourceDescriptors[0].m_alignment = 128;
+                mDescriptor.m_baseResourceDescriptors[2].m_size =
+                    mCarPoolResourceDescriptor.m_baseResourceDescriptors[1].m_size;
+                mDescriptor.m_baseResourceDescriptors[2].m_alignment = 128;
+                mResourceAllocatorResource.m_baseResources[0] =
+                    static_cast<u8*>(mCarPoolResource.m_baseResources[1]) + 0x1000000;
+            }
+            CGS_ASSERT_AT(mAllocator.Prepare(mResourceAllocatorResource, mDescriptor), "mAllocator.Prepare(mResourceAllocatorResource, mDescriptor)", CGS_ARTIST_FILE, 425);
             QueueNextMovie();
             meState = E_MOVIEMANAGERSTATE_PREPARING_MOVIE_PLAYER;
             // Fall through.

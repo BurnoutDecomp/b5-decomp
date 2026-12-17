@@ -150,20 +150,9 @@ namespace
     // ProfileManager::Bootup calls ReadProfileData (-> Serialise) BEFORE handing the image
     // to the storage boot-up, so with no save on the storage device ValidateProfiles still
     // sees version 28 and a count-0 event manifest.
-    // BrnProgression::Profile::Deserialise @0x8237D308 -- the inverse, wired at the callsite
-    // the console uses: ProfileManager::ReportTaskCompleted's E_SAVELOADRESULT_PROFILE_LOADED
-    // arm, i.e. only after a real storage LOAD has validated. The boot path
-    // (Bootup -> ReadProfileData -> Serialise) never reaches it, so on the current PC boot
-    // -- which has no save on disk to load -- this shim is not exercised yet; it comes live
-    // with the storage load path.
-    void ProgressionProfile_Deserialise(BrnProgression::Profile* lpProfile,
-                                        const u8* lpSaveImage, const void* lpUpgradeData,
-                                        const BrnGuiSaveLoad::ProfileDLC1* lpSaveImageDLC1)
-    {
-        lpProfile->Deserialise(reinterpret_cast<const BrnGuiSaveLoad::Profile*>(lpSaveImage),
-                               static_cast<const BrnProgression::ProfileUpgradeTable*>(lpUpgradeData),
-                               lpSaveImageDLC1);
-    }
+    // BrnProgression::Profile::Deserialise @0x8237D308 -- the inverse, called directly from
+    // ProfileManager::ReportTaskCompleted's E_SAVELOADRESULT_PROFILE_LOADED arm (a forwarding shim
+    // here changed the tail merge of its two calls; the direct calls are byte-exact).
 
     // The PROFILEUPG upgrade table is gated on the DLC feature table's slot 24: ARTIST reads
     // maePackForFeature[24] (+0x7C of the table at 0x82FFA7F0) and tests its pack's bit in the
@@ -356,17 +345,17 @@ void ProfileManager::Construct(GuiCache& lrGuiCache, CgsGui::SystemUserProfile& 
     // an empty chunk between the caption and the class name).
     if ((Message::gxMessageFilterFlags & 1) != 0)
     {
-        *Log::gpDebugPrint << "Size of \t" << "BrnGuiSaveLoad::Profile" << "\t\t"
+        *Log::gpDebugPrint << "Size of \t" << "" << "BrnGuiSaveLoad::Profile" << "\t\t"
                            << KI_PROGRESSION_PROFILE_SIZE_BYTES << "\n";
     }
     if ((Message::gxMessageFilterFlags & 1) != 0)
     {
-        *Log::gpDebugPrint << "Size of \t" << "BrnNetwork::LiveRevengeProfile" << "\t\t"
+        *Log::gpDebugPrint << "Size of \t" << "" << "BrnNetwork::LiveRevengeProfile" << "\t\t"
                            << KI_LIVEREVENGE_PROFILE_SIZE_BYTES << "\n";
     }
     if ((Message::gxMessageFilterFlags & 1) != 0)
     {
-        *Log::gpDebugPrint << "Size of \t" << "OptionsDataProfile" << "\t\t"
+        *Log::gpDebugPrint << "Size of \t" << "" << "OptionsDataProfile" << "\t\t"
                            << KI_OPTIONSDATA_PROFILE_SIZE_BYTES << "\n";
     }
 
@@ -393,9 +382,11 @@ void ProfileManager::Construct(GuiCache& lrGuiCache, CgsGui::SystemUserProfile& 
                               "Memcard\\SaveImage.png", 5, 20,
                               static_cast<u32>(KI_MUGSHOT_REQUEST_SIZE_BYTES));
 
-    std::strncpy(mMetadata.macTypename, "Burnout Paradise", sizeof(mMetadata.macTypename)); // X360 +266944
-    std::strncpy(mMetadata.macFilename, "Profile", sizeof(mMetadata.macFilename));          // X360 +266976
-    std::strncpy(mSaveInfo.macTitle, "Burnout Paradise", sizeof(mSaveInfo.macTitle));       // X360 +267000
+    // ARTIST 0x824FF19C..0x824FF1F8 expands all three as the inline byte loops of strcpy (copy up to and
+    // including the NUL, no padding to the array size).
+    std::strcpy(mMetadata.macTypename, "Burnout Paradise"); // X360 +266944
+    std::strcpy(mMetadata.macFilename, "Profile");          // X360 +266976
+    std::strcpy(mSaveInfo.macTitle, "Burnout Paradise");    // X360 +267000
 
     meProfileUpgradeLoadStage      = 0;                          // X360 +16
     mpProgressionProfile           = 0;                          // X360 +267312
@@ -1132,18 +1123,18 @@ void ProfileManager::BufferProfileOperation(EProfileOperation leProfileOperation
 
         for (s32 liIndex = 0; liIndex < liNumberOfImageFiles; ++liIndex)
         {
-            CgsGui::ImageFileInfo* lpDestImageFileInfo =
-                &maBufferedImageFileInfo[miBufferedNumberOfImageFiles + liIndex];
-
+            // DWARF declares no destination local (liIndex is the only one): the slot address is
+            // formed in each arm, after the operation test (ARTIST 0x824F9090 tests it first).
             if (meBufferedOperation == E_PROFILEOPERATION_LOAD_IMAGES)
             {
                 // Loads get a cleared slot to land in (the X360 inlines the
                 // null-source arm of SetMugshotBufferFromCircularBuffer here).
-                SetMugshotBufferFromCircularBuffer(lpDestImageFileInfo, 0);
+                SetMugshotBufferFromCircularBuffer(&maBufferedImageFileInfo[miBufferedNumberOfImageFiles + liIndex], 0);
             }
             else
             {
-                SetMugshotBufferFromCircularBuffer(lpDestImageFileInfo, &laImageFileInfoArray[liIndex]);
+                SetMugshotBufferFromCircularBuffer(&maBufferedImageFileInfo[miBufferedNumberOfImageFiles + liIndex],
+                                                   &laImageFileInfoArray[liIndex]);
             }
         }
 
@@ -1166,19 +1157,21 @@ void ProfileManager::ReportTaskCompleted()
             {
                 // Deserialise the stored image into the live progression profile, with the optional PROFILEUPG
                 // table (ARTIST 0x82513F30..0x82513F78: the feature test branched over two tail-merged calls).
+                // The stored segment is the opaque byte array of the save image (BrnGuiProfile.h DWARF :154;
+                // ARTIST 0x82513F88 passes manager+0x12C0), hence the reinterpret_cast to the image class.
                 if (BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(KI_DLC_FEATURE_PROFILE_UPGRADE))
                 {
-                    ProgressionProfile_Deserialise(mpProgressionProfile,
-                                                   mStoredData.mProgressionProfile.maData,
-                                                   mProfileUpgradeResourcePtr.GetMemoryResource(),
-                                                   &mStoredData.mProgressionProfileDLC1);
+                    mpProgressionProfile->Deserialise(
+                        reinterpret_cast<const BrnGuiSaveLoad::Profile*>(mStoredData.mProgressionProfile.maData),
+                        mProfileUpgradeResourcePtr.GetMemoryResource(),
+                        &mStoredData.mProgressionProfileDLC1);
                 }
                 else
                 {
-                    ProgressionProfile_Deserialise(mpProgressionProfile,
-                                                   mStoredData.mProgressionProfile.maData,
-                                                   0,
-                                                   &mStoredData.mProgressionProfileDLC1);
+                    mpProgressionProfile->Deserialise(
+                        reinterpret_cast<const BrnGuiSaveLoad::Profile*>(mStoredData.mProgressionProfile.maData),
+                        0,
+                        &mStoredData.mProgressionProfileDLC1);
                 }
 
                 // DWARF cpp:922 lProgressionProfileLoadedEvent, cpp:924 lLiveRevengeProfileLoadedEvent.
