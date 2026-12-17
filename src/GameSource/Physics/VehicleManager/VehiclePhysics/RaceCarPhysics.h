@@ -455,6 +455,10 @@ namespace Vehicle
         // disable window (msPlayerParams.mbDisableShowtime) AND past the launch-push delay.
         bool IsPlayerVehicleInShowtime() const;
 
+        // DWARF RaceCarPhysics.h:289, defined at RaceCarPhysics.cpp:1449 (DecFIGS 0x6B4184); ARTIST inlines it
+        // into IsPlayerVehicleInShowtime (0x825D7B94..0x825D7BA4) and keeps no out-of-line copy.
+        bool IsPlayerVehicleEnteringShowtime() const;
+
         // @0x825B8C18: true during the brief window (mfUncappedSpeedTimer > 0) when a fresh launch
         // may exceed the vertical showtime speed cap.
         bool IsPlayerVehicleWithUncappedShowtimeSpeed() const;

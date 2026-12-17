@@ -622,15 +622,24 @@ namespace Vehicle
     }
 
     // ---------------------------------------------------------------------------------------
+    // RaceCarPhysics::IsPlayerVehicleEnteringShowtime  (DWARF RaceCarPhysics.h:289 / .cpp:1449; DecFIGS 0x6B4184)
+    // ---------------------------------------------------------------------------------------
+    bool RaceCarPhysics::IsPlayerVehicleEnteringShowtime() const
+    {
+        return mbPlayerCarInShowtime && msPlayerParams.mfTimeUntilPush > 0.0f;   // still in the launch-push delay
+    }
+
+    // ---------------------------------------------------------------------------------------
     // RaceCarPhysics::IsPlayerVehicleInShowtime  @0x825D7B68
     // ---------------------------------------------------------------------------------------
     bool RaceCarPhysics::IsPlayerVehicleInShowtime() const
     {
-        // ARTIST 0x825D7B68..0x825D7BBC: the two early outs share the `li r11,0` result and the last test is
-        // materialised as a bool and negated (`> 0` then `cmplwi / beq`).
+        // ARTIST 0x825D7B68..0x825D7BBC: the two early outs share the `li r11,0` result; the inlined
+        // IsPlayerVehicleEnteringShowtime() result is materialised as a bool (0x825D7B94..0x825D7BA4) and negated
+        // by `cmplwi / li 1 / beq` (0x825D7BA8..0x825D7BB0), as DecFIGS 0x6B4274 calls it.
         return mbPlayerCarInShowtime
             && !msPlayerParams.mbDisableShowtime            // byte_82FB84B0
-            && !(msPlayerParams.mfTimeUntilPush > 0.0f);    // still in the launch-push delay
+            && !IsPlayerVehicleEnteringShowtime();
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1714,16 +1723,19 @@ namespace Vehicle
     {
         VehiclePhysics::Construct();
 
-        mfTimeSinceTookDownPlayer = 0.0f;   // +0x1400  (stfs f31, -0xD(r29))
+        // Source order chosen against the XDK scheduler (it pairs float/byte stores and anchors the
+        // loop's biased cursor, r29 == record + 0x140D, on the second statement): this order issues
+        // the console's 0x1400 / 0x140C / 0x1408 / 0x140D stores and the 0x13F0 vector.
         mbPlayerCarInShowtime     = false;  // +0x140C  (stb  r30, -1(r29))
-        mfBeachedTime             = 0.0f;   // +0x1408  (stfs f31, -5(r29))
         mbUsingAftertouch         = false;  // +0x140D  (stb  r30, 0(r29))
+        mfTimeSinceTookDownPlayer = 0.0f;   // +0x1400  (stfs f31, -0xD(r29))
+        mfBeachedTime             = 0.0f;   // +0x1408  (stfs f31, -5(r29))
 
         mPropCollisionImpulseSum.SetZero(); // +0x13F0  (stvx128 v127, r29, r20)
 
         // +0x1070 LANE Z ONLY -- a read-modify-write, exactly as VehiclePhysics::Construct already
         // does to the same lane a few instructions earlier. Redundant in both builds; reproduced.
-        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.SetZ(0.0f);
+        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.SetZ(rw::math::vpu::GetVecFloat_Zero());
     }
 }
 }

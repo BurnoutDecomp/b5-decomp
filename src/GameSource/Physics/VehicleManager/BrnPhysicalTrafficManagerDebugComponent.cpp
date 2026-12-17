@@ -455,23 +455,20 @@ namespace Vehicle
     // ========================================================================================
     // ResetTrafficAboveWater @0x825EE4A0
     // ========================================================================================
-    void PhysicalTrafficManagerDebugComponent::ResetTrafficAboveWater(void* lpUserData)
+    void PhysicalTrafficManagerDebugComponent::ResetTrafficAboveWater(void* lpThis)
     {
-        PhysicalTrafficManagerDebugComponent* const lpComponent =
-            static_cast<PhysicalTrafficManagerDebugComponent*>(lpUserData);
-        PhysicalTrafficManager* const lpTrafficManager = lpComponent->mpTrafficManager;
-        const s32 liTraffic = lpTrafficManager->mUsedTrafficVehicles.GetFirstNonZeroBit();
-        if (liTraffic < 0)
-            return;
-
-        SimpleVehiclePhysics* const lpTrafficPhysics =
-            lpTrafficManager->GetTrafficVehicle(liTraffic)->mpVehicleBody;
-        Matrix44Affine lGraphicsTransform = lpTrafficPhysics->GetGraphicsVehicleTransform();
+        PhysicalTrafficManagerDebugComponent* lpDebugComponent =
+            static_cast<PhysicalTrafficManagerDebugComponent*>(lpThis);
+        PhysicalTrafficManager* lpManager = lpDebugComponent->mpTrafficManager;
+        s32 liFirstVehicle = lpManager->mUsedTrafficVehicles.GetFirstNonZeroBit();
+        if (liFirstVehicle != -1)
         {
-        const Vector3 lAggregateValue( 3355.0f, 6.0f, -1378.8f );
-            lGraphicsTransform.wAxis = lAggregateValue;
+            PhysicalTrafficVehicle* lpTrafficVehicle = lpManager->GetTrafficVehicle(liFirstVehicle);
+            SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
+            Matrix44Affine lNewTransform(lpTrafficPhysics->GetGraphicsVehicleTransform());
+            lNewTransform.wAxis = Vector3(3355.0f, 6.0f, -1378.8f);   // 0x820974E0 / 0x8208F9C4 / 0x820974DC
+            lpTrafficPhysics->SetGraphicsVehicleTransform(lNewTransform);
         }
-        lpTrafficPhysics->SetGraphicsVehicleTransform(lGraphicsTransform);
     }
 
     // ========================================================================================

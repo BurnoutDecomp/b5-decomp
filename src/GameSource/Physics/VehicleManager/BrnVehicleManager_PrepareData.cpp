@@ -88,8 +88,8 @@ bool VehicleManager::PrepareData(rw::IResourceAllocator* lpPhysicsAllocator)
         mafNoImpactTimeSeconds[liCar]               = 0.0f;            // +171684
         maiPhysicsSlamIndex[liCar]                  = 0;               // +171716  stb 0
         mafVulnerableTimeSeconds[liCar]             = 0.0f;            // +171744
-        mafVulnerabilityFactor[liCar]               = 1.0f;            // +171776
         mafTotalVulnerableTime[liCar]               = 0.0f;            // +171808
+        mafVulnerabilityFactor[liCar]               = 1.0f;            // +171776
         mafPlayerGrindingOtherDurationSeconds[liCar] = 0.0f;           // +171840
         mafOtherGrindingPlayerDurationSeconds[liCar] = 0.0f;           // +171872
         mafRubbingDurationSeconds[liCar]            = 0.0f;            // +171904

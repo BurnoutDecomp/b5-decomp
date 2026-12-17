@@ -2810,8 +2810,8 @@ namespace Vehicle
     // the "drift-scale grow clamp" name is still the tree's prior guess and cannot be checked against
     // a consumer. Seated so the number stops being a lie; the NAME stays suspect.
     static const f32  KF_DRIFT_SCALE_GROW_LIMIT    = 90.0f;          // unk_82FB80F0 <- flt_82004F64
-    static const f32  KF_HANDBRAKE_TIME_CAP        = 10000.0f;       // unk_82FB9080 <- flt_82005D9C (splat)
-    static const f32  KF_HANDBRAKE_ONTIME_RELEASE  = 0.275f;         // unk_82FB8B00 <- flt_8209D720 (splat)
+    static const VecFloat KVF_LAST_HANDBRAKE_TIME_MAX(10000.0f);      // unk_82FB9080 <- flt_82005D9C 0x82005D9C (10000.0f, splat); DWARF static KVF_LAST_HANDBRAKE_TIME_MAX
+    static const VecFloat KVF_TIME_TO_LOCK_HANDBRAKE_ON(0.275f);      // unk_82FB8B00 <- flt_8209D720 0x8209D720 (0.275f, splat), a VecFloat global the console loads with lvx128; DWARF VehiclePhysics.cpp:655 const VecFloat KVF_TIME_TO_LOCK_HANDBRAKE_ON (DecFIGS UpdateHandBrake 0x6C2068 loads it at this compare)
     static const f32  KF_HANDBRAKE_STOPPED_EPSILON = 1.1920928955078125e-07f; // stru_8208F620 lane 0 == FLT_EPSILON (UpdateHandBrake's "car has stopped" release arm, 0x825CFB0C)
     static const f32  KF_RAD_TO_DEG                = 57.29578f;     // inline literal (asm 57.29578)
     static const f32  KF_DEG_TO_RAD_VEHICLEPHYSICS                = 0.017453292f;  // inline literal (deg->rad)
@@ -3002,13 +3002,13 @@ namespace Vehicle
     void VehiclePhysics::ExitDrift()
     {
         mu8DriftState = eDriftState_None;                                                        // stb 0, +0x1352
-        mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.w = 0.0f;                          // +0x1000 mask1 (DriftScale)
-        mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.mV.z = 0.0f;            // +0x1010 mask2 (TimeDrifting)
-        mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.mV.x = 0.0f; // +0x1020 mask8
-        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.x = 1.0f;         // +0x1030 mask8 = vcfsx(1) -- the latch
-        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.w = 0.0f;         // +0x1030 mask1 (CurrentDriftAngle)
-        mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.x = 0.0f;        // +0x1040 mask8
-        mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.z = 0.0f;                   // +0xEF0 mask2
+        mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.SetW(rw::math::vpu::GetVecFloat_Zero());                          // +0x1000 mask1 (DriftScale)
+        mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.SetZ(rw::math::vpu::GetVecFloat_Zero());            // +0x1010 mask2 (TimeDrifting)
+        mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.SetX(rw::math::vpu::GetVecFloat_Zero()); // +0x1020 mask8
+        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetX(rw::math::vpu::GetVecFloat_One());         // +0x1030 mask8 = vcfsx(1) -- the latch
+        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetW(rw::math::vpu::GetVecFloat_Zero());         // +0x1030 mask1 (CurrentDriftAngle)
+        mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.SetX(rw::math::vpu::GetVecFloat_Zero());        // +0x1040 mask8
+        mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetZ(rw::math::vpu::GetVecFloat_Zero());                   // +0xEF0 mask2
         mDriftFlags.mu8DriftFlags = DriftFlags::KU_DRIFT_FLAG_DO_ALL;                            // stb 0xFF, +0x10F4
     }
 
@@ -3067,62 +3067,41 @@ namespace Vehicle
     // @0x825CFA10  VehiclePhysics::UpdateHandBrake
     //   A latch+timer with hysteresis around input 0.1.
     //     * If currently engaged (mbHandBrake): advance TimeHandbrakeHasBeenOn by dt (capped at
-    //       KF_HANDBRAKE_TIME_CAP). When input < 0.1, release ONLY if a drift is active (mu8DriftState!=0)
-    //       OR the on-time exceeds KF_HANDBRAKE_ONTIME_RELEASE; otherwise reset TimeSinceLastHandBrake.
+    //       KVF_LAST_HANDBRAKE_TIME_MAX). When input < 0.1, release ONLY if a drift is active (mu8DriftState!=0)
+    //       OR the on-time exceeds KVF_TIME_TO_LOCK_HANDBRAKE_ON; otherwise reset TimeSinceLastHandBrake.
     //     * If currently released: when input <= 0.1, advance TimeSinceLastHandBrake by dt (capped);
     //       when input > 0.1, engage (mbHandBrake = 1) and clear TimeHandbrakeHasBeenOn.
     //   The two timers live in the +0x1080 lane (TimeHandbrakeHasBeenOn .z / TimeSinceLastHandBrake .w).
-    void VehiclePhysics::UpdateHandBrake(VecFloat lvfTimeStep, f32 lfHandBrakeInput)
+    void VehiclePhysics::UpdateHandBrake(VecFloat lvfSimTimerTimeStep, f32 lfHandbrakeControl)
     {
-        const f32 lfTimeStep = lvfTimeStep.mV.x;
         Vector4& lrTimers = mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake;
 
-        if (mbHandBrake)
+        if (!mbHandBrake)
         {
-            // advance on-time (cap is flagged-inert -> std::min with 0 would clamp; guard the cap).
-            f32 lfOnTime = lrTimers.mV.z + lfTimeStep;
-            if (lfOnTime > KF_HANDBRAKE_TIME_CAP)   // guard dropped: the cap is real (10000.0) now
-                lfOnTime = KF_HANDBRAKE_TIME_CAP;
-            lrTimers.mV.z = lfOnTime;
-
-            if (lfHandBrakeInput < 0.1f)
+            if (lfHandbrakeControl > 0.1f)   // 0x82004014 (0.1f), fcmpu at 0x825CFA28
             {
-                const bool lbReleaseByDrift  = (mu8DriftState != eDriftState_None);
-                // The defensive `!= 0.0f` guard that used to wrap this is GONE: it existed only
-                // because the threshold was a flagged zero, which would have made `onTime > 0` true on
-                // nearly every frame (onTime only grows). unk_82FB8B00 is 0.275 s and the plain
-                // comparison is now the faithful one.
-                const bool lbReleaseByOnTime = (lfOnTime > KF_HANDBRAKE_ONTIME_RELEASE);
-                // THE THIRD RELEASE ARM (0x825CFAEC..0x825CFB48), MISSING until 2026-09-02: a car
-                // that is STANDING STILL releases at once. The console splats |mfSpeedMPH| (+0x6C0,
-                // vandc sign mask), compares it against stru_8208F620 lane 0 (FLT_EPSILON,
-                // 0x34000000) with a non-recording vcmpgtfp, vperm's lane 0 out and `bnelr`s --
-                // i.e. it RETURNS WITHOUT RELEASING only while the car is moving. The old
-                // "vperm store branch" reading was wrong: nothing is stored on that path; the
-                // vperm is the lane extract of the compare mask.
-                const bool lbReleaseByStopped = !(std::fabs(mfSpeedMPH.mV.x) > KF_HANDBRAKE_STOPPED_EPSILON);
-                if (lbReleaseByDrift || lbReleaseByOnTime || lbReleaseByStopped)
-                {
-                    mbHandBrake = false;
-                    lrTimers.mV.z = 0.0f;   // TimeHandbrakeHasBeenOn cleared
-                    lrTimers.mV.w = 0.0f;   // restart TimeSinceLastHandBrake
-                }
-            }
-        }
-        else
-        {
-            if (lfHandBrakeInput <= 0.1f)
-            {
-                // advance TimeSinceLastHandBrake by dt, capped.
-                f32 lfSince = lrTimers.mV.w + lfTimeStep;
-                if (lfSince > KF_HANDBRAKE_TIME_CAP)   // guard dropped: the cap is real (10000.0) now
-                    lfSince = KF_HANDBRAKE_TIME_CAP;
-                lrTimers.mV.w = lfSince;
+                mbHandBrake = true;
+                lrTimers.SetZ(rw::math::vpu::GetVecFloat_Zero());   // TimeHandbrakeHasBeenOn cleared on a fresh engage
             }
             else
             {
-                mbHandBrake = true;
-                lrTimers.mV.z = 0.0f;   // clear TimeHandbrakeHasBeenOn on a fresh engage
+                lrTimers.SetW(rw::math::vpu::Min(lrTimers.GetW() + lvfSimTimerTimeStep, KVF_LAST_HANDBRAKE_TIME_MAX));   // 0x825CFA54..0x825CFA70
+            }
+            return;
+        }
+
+        lrTimers.SetZ(rw::math::vpu::Min(lrTimers.GetZ() + lvfSimTimerTimeStep, KVF_LAST_HANDBRAKE_TIME_MAX));
+        if (lfHandbrakeControl < 0.1f)   // 0x82004014 (0.1f), bgelr at 0x825CFAB0
+        {
+            // Released by a drift in progress (0x825CFAB4), by the on-time exceeding the release limit
+            // (0x825CFAC8..0x825CFAE8) or by the car having stopped (0x825CFAEC..0x825CFB48).
+            if (mu8DriftState != eDriftState_None
+                || lrTimers.GetZ() > KVF_TIME_TO_LOCK_HANDBRAKE_ON
+                || !(std::fabs(mfSpeedMPH.mV.x) > KF_HANDBRAKE_STOPPED_EPSILON))
+            {
+                mbHandBrake = false;
+                lrTimers.SetZ(rw::math::vpu::GetVecFloat_Zero());
+                lrTimers.SetW(rw::math::vpu::GetVecFloat_Zero());
             }
         }
     }
@@ -5495,13 +5474,13 @@ namespace Vehicle
     mu8DriftState = eDriftState_None;
 
     // zero the drift/boost bank lanes the asm clears (named-member lane writes where pinned)
-    mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.w = 0.0f;                 // +0x1000 mask1 -> .w
-    mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.mV.z = 0.0f;    // +0x1010 mask2 -> .z
-    mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.mV.x = 0.0f; // +0x1020 mask8 -> .x
-    mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.x = 1.0f; // +0x1030 mask8 -> .x = 1.0
-    mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.w = 0.0f; // +0x1030 mask1 -> .w = 0
-    mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.x = 0.0f; // +0x1040 mask8 -> .x
-    mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.z = 0.0f;            // +0xEF0 mask2
+    mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.SetW(rw::math::vpu::GetVecFloat_Zero());                 // +0x1000 mask1 -> .w
+    mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.SetZ(rw::math::vpu::GetVecFloat_Zero());    // +0x1010 mask2 -> .z
+    mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.SetX(rw::math::vpu::GetVecFloat_Zero()); // +0x1020 mask8 -> .x
+    mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetX(rw::math::vpu::GetVecFloat_One()); // +0x1030 mask8 -> .x = 1.0
+    mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetW(rw::math::vpu::GetVecFloat_Zero()); // +0x1030 mask1 -> .w = 0
+    mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.SetX(rw::math::vpu::GetVecFloat_Zero()); // +0x1040 mask8 -> .x
+    mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetZ(rw::math::vpu::GetVecFloat_Zero());            // +0xEF0 mask2
 
     // slam marker: mDriftFlags = -1
     mDriftFlags.mu8DriftFlags = static_cast<u8>(0xFFu);   // stb -1 (0x10F4)
