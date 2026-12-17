@@ -158,7 +158,7 @@ namespace BrnDirector
         // @0x8252D7F8 (class TU; body in BrnVehicleRef.cpp) -- bind the reference.
         // The trailing word is stored only for E_RACE_CAR_NEAREST_PLAYER (the X360
         // ICEWrapper::PlayMovie call site passes 1 there).
-        void Set(EType leType, EActiveRaceCarIndex leRaceCar, u32 luRef);
+        void Set(EType leType, EActiveRaceCarIndex leRaceCarIndex, u32 luOrdinalDistance);
 
         // DWARF h:76 -- bind to the player's car. No out-of-line console symbol: inlined at every
         // site as the four stores Set's E_PLAYER_CAR case makes (@0x8252D838..0x8252D850), e.g. the
@@ -174,6 +174,23 @@ namespace BrnDirector
             miRaceCarIndex = -1;
         }
 
+        // DWARF h:80 -- bind to a specific race car; header-inline like its siblings (DWARF defines it in
+        // each CU that uses it). ARTIST's out-of-line copy @0x821F29D8 is the COMDAT body VehicleRef::Set
+        // calls (`bl 0x821F29D8`); its index assert cites BrnVehicleRef.h:222 (0x821F2A0C). Four stores,
+        // then the signed `cmpwi cr6, r4, 8 ; blt` assert on BrnPhysics::Vehicle::ku8MaxNumRaceCars.
+        void SetToRaceCar(EActiveRaceCarIndex leRaceCarIndex)
+        {
+            const s32 KI_MAX_NUM_RACE_CARS = 8;   // BrnPhysics::Vehicle::ku8MaxNumRaceCars (`cmpwi cr6, r4, 8`)
+
+            mbSet          = true;
+            meType         = E_RACE_CAR;
+            miRaceCarIndex = static_cast<s32>(leRaceCarIndex);
+            muRef          = 0;
+            CGS_ASSERT_AT(static_cast<s32>(leRaceCarIndex) < KI_MAX_NUM_RACE_CARS,
+                "meRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars",
+                    CGS_ARTIST_BRNVEHICLEREF_FILE, 222 /* ARTIST 0x821F2A0C */);   // BrnVehicleRef.h:222
+        }
+
         // DWARF h:87 -- bind to the nearest race car at ordinal luOrdinalDistance (rank 1 = the nearest).
         // No out-of-line console symbol: inlined at its callers (BehaviourIceAnim::Construct
         // 0x8225616C..0x82256178: +0xE0C = 1, +0xE00 = 2, +0xE04 = -1, +0xE08 = 1 in that order).
@@ -184,10 +201,6 @@ namespace BrnDirector
             miRaceCarIndex = -1;
             muRef          = luOrdinalDistance;
         }
-
-        // DWARF h:80 -- bind to a specific race car. @0x821F29D8 (body in BrnVehicleRef.cpp; its
-        // index assert cites BrnVehicleRef.h:222).
-        void SetToRaceCar(EActiveRaceCarIndex leRaceCar);
 
         // @0x821F2A38 (class TU; body in BrnVehicleRef.cpp) -- memberwise inequality.
         bool operator!=(const VehicleRef& lrOther) const;

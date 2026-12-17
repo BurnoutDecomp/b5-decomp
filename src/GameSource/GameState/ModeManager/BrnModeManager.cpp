@@ -3479,9 +3479,9 @@ void ModeManager::Construct(GameStateModule*                      lpGameStateMod
     mbModeStartFromRegionEnabled       = false;                          // +38146
     SetAborted(false);                                                   // +38139 (DWARF Construct call list)
     SetAbortedDuringIntro(false);                                        // +38140 (DWARF Construct call list)
-    mbHasTimedOut                      = false;                          // +38141
-    mbHasBeenEliminated                = false;                          // +38143
-    mbHasCrashedOut                    = false;                          // +38142
+    SetTimedOut(false);                                                  // +38141 (DWARF Construct call list)
+    SetBeenEliminated(false);                                            // +38143 (DWARF Construct call list)
+    SetCrashedOut(false);                                                // +38142 (DWARF Construct call list)
 
     // Console: `std r30, 0(this+0x8BF0)` / `std r30, 0(this+0x8BF8)` with r30 == 0 -- two 8-byte
     // zero stores. (Hex-Rays shows `*(a1+35824) = v29` with a bogus 64-bit v29 whose high half it
@@ -4218,12 +4218,12 @@ void ModeManager::SetupGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
     // f32 clocks through flt_82001CC0 (DUMPED FROM THE IMAGE this session -- offset 0x1CC0 reads
     // 00 00 00 00, so the constant IS 0.0f, not a placeholder) and seven byte flags 0x94FB..0x9501.
     mfTimeInFreeBurn             = 0.0f;   // +0x951C
-    mbHasAborted                = false;  // +0x94FB
-    mbAbortedDuringIntro              = false;  // +0x94FC
+    SetAborted(false);                     // +0x94FB (DWARF SetupGameMode call list)
+    SetAbortedDuringIntro(false);          // +0x94FC (DWARF SetupGameMode call list)
     mfTimeInMode                 = 0.0f;   // +0x9520
-    mbHasTimedOut             = false;  // +0x94FD
-    mbHasCrashedOut  = false;  // +0x94FE
-    mbHasBeenEliminated          = false;  // +0x94FF
+    SetTimedOut(false);                    // +0x94FD (DWARF SetupGameMode call list)
+    SetBeenEliminated(false);              // +0x94FF (DWARF SetupGameMode call list)
+    SetCrashedOut(false);                  // +0x94FE (DWARF SetupGameMode call list)
     mbHasAbortedDueToDisconnect = false;  // +0x9500
     mbHasPlayerFinished          = false;  // +0x9501
 
@@ -4474,9 +4474,9 @@ void ModeManager::PrepareForMode(GameStateModuleIO::GameActionQueue* lpGameActio
     CGS_ASSERT_AT(lpGameActionQueue != NULL, "lpGameActionQueue != NULL", CGS_ARTIST_FILE, 2920);
     CGS_ASSERT_AT(lpStartGameModeParams != NULL, "lpStartGameModeParams != NULL", CGS_ARTIST_FILE, 2921);
 
-    mbRivalShutDown        = false;   // +0x94FA  (Construct does NOT zero this one)
-    mbHasCrashedOut = false;   // +0x94FE
-    mbHasTimedOut            = false;   // +0x94FD
+    SetRivalShutDown(false);   // +0x94FA  (Construct does NOT zero this one)
+    SetCrashedOut(false);      // +0x94FE  (DWARF PrepareForMode call list)
+    SetTimedOut(false);        // +0x94FD  (DWARF PrepareForMode call list)
 
     // The record is a plain automatic. The export's pre-Construct `-1` stores (var_700, then sixteen
     // at var_6C8 + k*0x2C, then var_430 and var_118) are the INLINED DEFAULT CONSTRUCTORS of its
@@ -6978,11 +6978,11 @@ void ModeManager::PlayerFinishedMode(const GameStateModuleIO::PlayerFinishedMode
     // readers are real and both bytes keep exactly one name. Evidence: BrnModeManager.h's H4 block.
     if (lpEvent->mbTimedOut)
     {
-        mbHasTimedOut = true;              // console stbx 1, this, 0x94FD  (DWARF: SetTimedOut)
+        SetTimedOut(true);                 // console stbx 1, this, 0x94FD  (DWARF: SetTimedOut)
     }
     if (lpEvent->mbCarDestroyed)
     {
-        mbHasCrashedOut = true;   // console stbx 1, this, 0x94FE  (DWARF: SetCrashedOut)
+        SetCrashedOut(true);      // console stbx 1, this, 0x94FE  (DWARF: SetCrashedOut)
     }
 
     if (lpEvent->mbCrossedFinishLine)

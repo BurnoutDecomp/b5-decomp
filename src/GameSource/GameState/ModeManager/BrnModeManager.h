@@ -611,9 +611,15 @@ public:
     void UserCancelCurrentMode();
     // Header-inline (DWARF BrnModeManager.h:342 / :351; no ARTIST copy): UserCancelCurrentMode 0x82311800 stores both flags in line.
     void SetAborted(bool lbAborted) { mbHasAborted = lbAborted; }
-    void SetAbortedDuringIntro(bool lbAbortedDuringIntro) { mbAbortedDuringIntro = lbAbortedDuringIntro; }
+    void SetAbortedDuringIntro(bool lbAborted) { mbAbortedDuringIntro = lbAborted; }
     // Header inline in the original. ProcessGameEvents case 123 sets it before cancelling the mode.
     void SetAbortedDueToDisconnect() { mbHasAbortedDueToDisconnect = true; }
+    // Header-inline (DWARF BrnModeManager.h:360 / :383 / :388; no ARTIST copy): Construct 0x82340008 and
+    // SetupGameMode 0x8234B2D4.. store the flags in line; PlayerFinishedMode 0x823280D8 calls SetTimedOut / SetCrashedOut.
+    void SetTimedOut(bool lbTimedOut) { mbHasTimedOut = lbTimedOut; }
+    void SetRivalShutDown(bool lbRivalShutDown) { mbRivalShutDown = lbRivalShutDown; }   // DWARF h:370; PrepareForMode 0x823429DC
+    void SetCrashedOut(bool lbHasCrashedOut) { mbHasCrashedOut = lbHasCrashedOut; }
+    void SetBeenEliminated(bool lbHasBeenEliminated) { mbHasBeenEliminated = lbHasBeenEliminated; }
     void HandleNewHostEvent(const GameStateModuleIO::OnlineNewHostEvent* lpEvent,
                             const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutput,
                             GameStateModuleIO::OutputBuffer* lpOutputBuffer);

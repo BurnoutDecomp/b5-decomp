@@ -18,7 +18,6 @@
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourLooseAttachment.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Camera/Utils/BrnCameraTweaker.h"   // Utils::Tweaker::Construct (slot 6)
-#define CGS_ARTIST_FILE_BRNVEHICLEREF "..\\..\\..\\GameSource\\Director/Utils/BrnVehicleRef.h"
 #include <cstddef>   // offsetof
 #include "rw/math/vpu/matrix44affine_operation.h"
 
@@ -271,24 +270,14 @@ const char* BehaviourLooseAttachment::GetName() const
 //   stw  0,   +0x31C(r3)     ; mAttachment.muRef          = 0
 //   cmpwi r4, 8 ; blt skip   ; assert "meRaceCarIndex < ...ku8MaxNumRaceCars"
 //
-// All four stores precede the assert, and they are VehicleRef's own race-car binder inlined --
-// which is why the assert cites the reference's header, not this one -- and why its text names
-// the reference's own member meRaceCarIndex rather than this parameter. Do not "correct" the
-// literal to the parameter spelling: it is the attested string. Written through the named
-// reference rather than as a call: the binder has no body in this tree yet, and forwarding to a
-// declaration-only method would emit an unresolved external at every link.
+// All four stores precede the assert, and they are VehicleRef::SetToRaceCar (header-inline,
+// DWARF BrnVehicleRef.h:80) expanded in line -- which is why the assert cites the reference's
+// header, not this one -- and why its text names the reference's own member meRaceCarIndex
+// rather than this parameter.
 // ----------------------------------------------------------------------------
 void BehaviourLooseAttachment::AttachTo(s32 leRaceCarIndex)
 {
-    mAttachment.mbSet          = true;                      // stb 1,  +0x320
-    mAttachment.meType         = BrnDirector::VehicleRef::E_RACE_CAR;   // stw 1, +0x314
-    mAttachment.miRaceCarIndex = leRaceCarIndex;            // stw r4, +0x318
-    mAttachment.muRef          = 0;                         // stw 0,  +0x31C
-
-    CGS_ASSERT_AT(leRaceCarIndex < KU_MAX_NUM_RACE_CARS,
-        "meRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars",
-            CGS_ARTIST_FILE_BRNVEHICLEREF, 222 /* ARTIST 0x821F448C */);
-
+    mAttachment.SetToRaceCar(static_cast<EActiveRaceCarIndex>(leRaceCarIndex));   // header-inline VehicleRef::SetToRaceCar
 }
 
 // ----------------------------------------------------------------------------
@@ -301,15 +290,7 @@ void BehaviourLooseAttachment::AttachTo(s32 leRaceCarIndex)
 // ----------------------------------------------------------------------------
 void BehaviourLooseAttachment::SetTarget(s32 leRaceCarIndex)
 {
-    mTarget.mbSet          = true;                          // stb 1,  +0x310
-    mTarget.meType         = BrnDirector::VehicleRef::E_RACE_CAR;       // stw 1, +0x304
-    mTarget.miRaceCarIndex = leRaceCarIndex;                // stw r4, +0x308
-    mTarget.muRef          = 0;                             // stw 0,  +0x30C
-
-    CGS_ASSERT_AT(leRaceCarIndex < KU_MAX_NUM_RACE_CARS,
-        "meRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars",
-            CGS_ARTIST_FILE_BRNVEHICLEREF, 222 /* ARTIST 0x821F44EC */);
-
+    mTarget.SetToRaceCar(static_cast<EActiveRaceCarIndex>(leRaceCarIndex));       // header-inline VehicleRef::SetToRaceCar
 }
 
 // Pin the field-walk offsets of the parameter block: the derived members start right after the
@@ -332,4 +313,3 @@ CGS_STATIC_ASSERT((offsetof(LooseAttachmentParameters, mbLookFromTarget)   - off
 } // namespace BrnDirector
 
 #undef CGS_ARTIST_FILE
-#undef CGS_ARTIST_FILE_BRNVEHICLEREF
