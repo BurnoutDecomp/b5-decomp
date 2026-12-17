@@ -338,7 +338,7 @@ namespace BrnGui
                 CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo(lrPlayer.mPlayerID) != 0,
                            "Trying to show the name of a player who isn't in our game", CGS_ARTIST_FILE, 375);
                 mOnlinePlayerList.SetPlayerName(liPlayer,
-                    mpGuiCache->GetOnlinePlayerInfo(lrPlayer.mPlayerID)->mPlayerName.macName);
+                    mpGuiCache->GetOnlinePlayerInfo(lrPlayer.mPlayerID)->mPlayerName.GetPlayerName());
             }
 
             if (lrPlayer.mbLocalPlayer)

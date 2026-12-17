@@ -4208,7 +4208,7 @@ namespace BrnGui
             // Name from the in-game record (+256), the event's value and its stats block,
             // the highlighted row as the player image index, and the world-rank column
             // gated on the cached game params' "ranked" flag.
-            mPlayerStatsDisplay.SetInfo(mpGuiCache->GetOnlinePlayerInfoByIndex(mPlayerNameComponent.GetHighlightedIndex())->mPlayerName.macName,
+            mPlayerStatsDisplay.SetInfo(mpGuiCache->GetOnlinePlayerInfoByIndex(mPlayerNameComponent.GetHighlightedIndex())->mPlayerName.GetPlayerName(),
                                         lpPlayerStatsEvent->miWorldRank,
                                         lpPlayerStatsEvent,
                                         mPlayerNameComponent.GetHighlightedIndex(),

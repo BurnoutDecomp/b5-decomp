@@ -743,82 +743,78 @@ namespace BrnGui
     // last one).
     void ImageGalleryState::HandleImageInfoEvent(const CgsModule::Event* lpEvent)
     {
-        const ImageInfoPayload* lpInfo = reinterpret_cast<const ImageInfoPayload*>(lpEvent);
+        // DWARF cpp:1300 / :1312 / :1340 / :1381: lpInfoEvent, two lStrStream, lInputEvent, lacTempText. ARTIST keeps no
+        // slot or item local: it re-reads the record's slot word at every use (0x824A313C, 0x824A3178, 0x824A31A0 ...).
+        const ImageInfoPayload* lpInfoEvent = reinterpret_cast<const ImageInfoPayload*>(lpEvent);
 
-        // The console streams "Too many responses received... Pending : " << pending.
-        CGS_ASSERT_AT(miRequestsLeftPending >= 0, "Too many responses received... Pending : ", CGS_ARTIST_FILE, 1300);
+        // ARTIST 0x824A30C4: streams "Too many responses received... Pending : " << pending << "\n" (line 0x514 == 1300).
+        CGS_ASSERT_STREAM_AT(miRequestsLeftPending >= 0, "Too many responses received... Pending : " << miRequestsLeftPending << "\n", CGS_ARTIST_FILE, 1300);
 
-        const s32 liSlot = lpInfo->miSlotIndex;
-        if (liSlot < 0 || liSlot >= 3)
+        if (lpInfoEvent->miSlotIndex < 3 && lpInfoEvent->miSlotIndex >= 0)   // ARTIST 0x824A3140 (< 3) then 0x824A3148 (>= 0)
         {
-            // The console streams "Invalid slot index passed through from online : " << slot.
-            CGS_FAIL_STREAM_AT("Invalid slot index passed through from online : " << liSlot << "\n", CGS_ARTIST_FILE, 1312);
-            return;
-        }
-
-        ImageGalleryCarouselItem& lrItem = maCarouselItems[liSlot];
-
-        if (lpInfo->mPlayerName.GetPlayerName()[0] != 0)
-        {
-            lrItem.SetGamertag(lpInfo->mPlayerName.GetPlayerName());
-            lrItem.SetLocked(lpInfo->mbLocked);
-
-            if (liSlot != 1)
+            if (lpInfoEvent->mPlayerName.GetPlayerName()[0] == 0)
             {
-                return;
-            }
+                maCarouselItems[lpInfoEvent->miSlotIndex].SetGamertag(KPC_EMPTY);
+                maCarouselItems[lpInfoEvent->miSlotIndex].SetLocked(false);
+                maCarouselItems[lpInfoEvent->miSlotIndex].HideLoading();
 
-            if (lpInfo->mbHasDeleted &&
-                miCurrentlySelectedCarouselItem == maiPhotoCountPerCategory[GetCurrentCategory()] - 2)
+                if (lpInfoEvent->miSlotIndex == 1 && lpInfoEvent->mbHasDeleted)
+                {
+                    if (maiPhotoCountPerCategory[GetCurrentCategory()] == 1)
+                    {
+                        HideMiddleImage();
+                    }
+                    else if (miCurrentlySelectedCarouselItem == maiPhotoCountPerCategory[GetCurrentCategory()] - 1)
+                    {
+                        // The last image went: step the carousel left as if the player had pressed
+                        // left (ARTIST stores only the button id, 0x824A322C: the pad id word is left unset).
+                        miRequestsLeftPending = 0;
+                        CgsGui::GuiEventControllerInputPressed lInputEvent;
+                        lInputEvent.miButtonId = E_GAMEINPUTACTIONS_GUI_LEFT;
+                        HandleControllerInputPressed(&lInputEvent);
+                        HideRightImage();
+                    }
+                }
+            }
+            else
             {
-                HideRightImage();
+                maCarouselItems[lpInfoEvent->miSlotIndex].SetGamertag(lpInfoEvent->mPlayerName.GetPlayerName());
+                maCarouselItems[lpInfoEvent->miSlotIndex].SetLocked(lpInfoEvent->mbLocked);
+
+                if (lpInfoEvent->miSlotIndex == 1)
+                {
+                    if (lpInfoEvent->mbHasDeleted &&
+                        miCurrentlySelectedCarouselItem == maiPhotoCountPerCategory[GetCurrentCategory()] - 2)
+                    {
+                        HideRightImage();
+                    }
+
+                    mbIsCurrentLocked = lpInfoEvent->mbLocked;
+                    SetupButtons();
+
+                    mWhoText.SetLocalisedText(lpInfoEvent->mPlayerName.GetPlayerName(), LanguageManager::E_FORMAT_TEXT);
+                    mWhereText.SetLocalisedText(KAPC_DISTRICT_TEXT_IDS[lpInfoEvent->mWorldRegion.GetDistrict()],
+                                                LanguageManager::E_FORMAT_ID_LOOKUP);
+
+                    // ARTIST evaluates the date words right to left (GetYear 0x824A3310, GetMonth, GetDay) before it
+                    // fetches the language manager (0x824A3338).
+                    char lacTempText[64];
+                    mpStateInterface->GetLanguageManager()->FormatDateString(
+                        reinterpret_cast<CgsUnicode::CgsUtf8*>(lacTempText), lpInfoEvent->mCaptureDate.GetDay(),
+                        lpInfoEvent->mCaptureDate.GetMonth(), lpInfoEvent->mCaptureDate.GetYear(),
+                        sizeof(lacTempText));
+                    lacTempText[sizeof(lacTempText) - 1] = 0;
+                    mWhenText.SetLocalisedText(lacTempText, LanguageManager::E_FORMAT_TEXT);
+
+                    mSelectedPlayerName  = lpInfoEvent->mPlayerName;
+                    mbSelectedImageValid = true;
+                }
             }
-
-            mbIsCurrentLocked = lpInfo->mbLocked;
-            SetupButtons();
-
-            mWhoText.SetLocalisedText(lpInfo->mPlayerName.GetPlayerName(), LanguageManager::E_FORMAT_TEXT);
-            mWhereText.SetLocalisedText(KAPC_DISTRICT_TEXT_IDS[lpInfo->mWorldRegion.GetDistrict()],
-                                        LanguageManager::E_FORMAT_ID_LOOKUP);
-
-            const s32 liYear  = lpInfo->mCaptureDate.GetYear();
-            const s32 liMonth = lpInfo->mCaptureDate.GetMonth();
-            const s32 liDay   = lpInfo->mCaptureDate.GetDay();
-            char lacDate[64];
-            mpStateInterface->GetLanguageManager()->FormatDateString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacDate), liDay, liMonth, liYear,
-                                                                    sizeof(lacDate));
-            lacDate[sizeof(lacDate) - 1] = 0;
-            mWhenText.SetLocalisedText(lacDate, LanguageManager::E_FORMAT_TEXT);
-
-            mSelectedPlayerName  = lpInfo->mPlayerName;
-            mbSelectedImageValid = true;
         }
         else
         {
-            lrItem.SetGamertag(KPC_EMPTY);
-            lrItem.SetLocked(false);
-            lrItem.HideLoading();
-
-            if (liSlot != 1 || !lpInfo->mbHasDeleted)
-            {
-                return;
-            }
-
-            if (maiPhotoCountPerCategory[GetCurrentCategory()] == 1)
-            {
-                HideMiddleImage();
-            }
-            else if (miCurrentlySelectedCarouselItem == maiPhotoCountPerCategory[GetCurrentCategory()] - 1)
-            {
-                // The last image went: step the carousel left as if the player had pressed
-                // left (the pad id word is left unset by the console).
-                miRequestsLeftPending = 0;
-                CgsGui::GuiEventControllerInputPressed lPress;
-                lPress.miPadId    = 0;
-                lPress.miButtonId = E_GAMEINPUTACTIONS_GUI_LEFT;
-                HandleControllerInputPressed(&lPress);
-                HideRightImage();
-            }
+            // ARTIST 0x824A3388: streams "Invalid slot index passed through from online : " << slot << "\n" (line 0x520 == 1312).
+            CGS_FAIL_STREAM_AT("Invalid slot index passed through from online : " << lpInfoEvent->miSlotIndex << "\n", CGS_ARTIST_FILE, 1312);
         }
     }
 
