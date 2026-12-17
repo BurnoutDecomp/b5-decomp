@@ -599,7 +599,7 @@ Vector3 Vehicle::CalcFrontAxlePos(Matrix44Affine::InParam lTransform,
 // indicator-bulb condition.
 void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::Random* lpRand)
 {
-    bool lbIndicatorLit = false;
+    bool lbIndicatorsOn = false;
 
     if (IsCrashing() || IsSympatheticallyCrashing())
     {
@@ -614,7 +614,7 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
             mfIndicatorTimeToFlash += KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
             mxEffectState ^= KX_EFFECT_ALARM_TOGGLE_MASK;
         }
-        lbIndicatorLit = IsLeftIndicatorOn();
+        lbIndicatorsOn = IsLeftIndicatorOn();
     }
     else if (GetCurrentManoeuvre() == E_MANOEUVRE_GIVE_UP)
     {
@@ -624,7 +624,7 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
             mfIndicatorTimeToFlash += KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
             mxEffectState ^= KX_EFFECT_HAZARD_TOGGLE_MASK;
         }
-        lbIndicatorLit = IsLeftIndicatorOn();
+        lbIndicatorsOn = IsLeftIndicatorOn();
     }
     else
     {
@@ -677,7 +677,7 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
     muHeadlightWarmth = static_cast<u8>(liHeadlightWarmth);
 
     s32 liIndicatorWarmth = muIndicatorBulbWarmth;
-    if (lbIndicatorLit
+    if (lbIndicatorsOn
         || (IsIndicatingLeft() && IsLeftIndicatorOn())
         || (IsIndicatingRight() && IsRightIndicatorOn()))
     {
@@ -992,6 +992,12 @@ s32 Vehicle::GetCurrentManoeuvrePhase() const
 
 Vehicle::Manoeuvre Vehicle::GetCurrentManoeuvre() const
 {
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 849 /* ARTIST 0x8270E5B8 */);
+    CGS_ASSERT_AT(miManoeuvre >= E_MANOEUVRE_NONE,
+        "miManoeuvre >= E_MANOEUVRE_NONE", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 850 /* ARTIST 0x8270E5E0 */);
+    CGS_ASSERT_AT(miManoeuvre < E_MANOEUVRE_COUNT,
+        "miManoeuvre < E_MANOEUVRE_COUNT", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 851 /* ARTIST 0x8270E60C */);
     return static_cast<Manoeuvre>(miManoeuvre);
 }
 
