@@ -89,7 +89,7 @@ void FrustumTestEntry(EA::Jobs::Param, EA::Jobs::Param, EA::Jobs::Param, EA::Job
 
 namespace CgsSceneManager
 {
-    s32 giFrustumJobDebugMode;
+    static s32 giFrustumJobDebugMode;
 
     // DWARF CgsLooseOctree.cpp:115 .. :127: the CPU-monitor handles in declaration order (X360 0x82F33F14 .. 0x82F33F44, .data, -1).
     s32 LooseOctree::_miLineTestPerfMon = -1;
@@ -161,46 +161,44 @@ namespace CgsSceneManager
     // 4, a pool entry and a free index 2 (static_asserts in the header). For the world tree
     // (depth 3: 2053 groups, 8213 nodes) that is 788448 + 32852 + 4106 + 4106 bytes.
     // ===========================================================================
-    void LooseOctree::Construct(SpatialPartitionConstructParams* lpParams,
+    void LooseOctree::Construct(SpatialPartitionConstructParams* lpConstructParams,
                                 rw::IResourceAllocator* lpAllocator)
     {
-        muDepth                      = static_cast<u32>(lpParams->muDepth);
-        mCentrePos                   = lpParams->mCentrePos;
-        mfBaseSize                   = lpParams->mfBaseSize;
-        mfLooseness                  = lpParams->mfLooseness;
+        muDepth                      = static_cast<u32>(lpConstructParams->muDepth);
+        mCentrePos                   = lpConstructParams->mCentrePos;
+        mfBaseSize                   = lpConstructParams->mfBaseSize;
+        mfLooseness                  = lpConstructParams->mfLooseness;
         mpEntityListNodes = GetBaseNode();
-        muAdaptiveNodeSplitThreshold = static_cast<u32>(lpParams->muAdaptiveNodeSplitThreshold);
-        muAdaptiveMaxDepth           = static_cast<u32>(lpParams->muAdaptiveMaxDepth);
+        muAdaptiveNodeSplitThreshold = static_cast<u32>(lpConstructParams->muAdaptiveNodeSplitThreshold);
+        muAdaptiveMaxDepth           = static_cast<u32>(lpConstructParams->muAdaptiveMaxDepth);
 
-        u32 luNumStaticSubNodes = 0;
-        if (muDepth > 1)
+        // DWARF CgsLooseOctree.cpp:160 / :161 / :162; the PS3 line table (:163 / :165) counts the levels with luDepth itself
+        // (its register is incremented in the loop) and accumulates into luRequiredSubNodes, which :171 rounds in place.
+        u32 luNumAllocations;
+        u32 luDepth;
+        u32 luRequiredSubNodes = 0;
+        for (luDepth = 1; luDepth < muDepth; ++luDepth)
         {
-            u32 luShift = 2;
-            for (u32 luLevel = muDepth - 1; luLevel != 0; --luLevel)
-            {
-                luNumStaticSubNodes += (1u << luShift);
-                luShift += 2;
-            }
+            luRequiredSubNodes += (1u << (2 * luDepth));
         }
 
         // 0x828C9AA0 `addi 0x2003` / 0x828C9AA8 `clrrwi 2` / 0x828C9AB0 `srwi 2`.
-        const u32 luNumSubNodes   = (luNumStaticSubNodes + (KU_LOOSE_OCTREE_ADAPTIVE_NODEARRAY_POOL_SIZE * KU_NUM_SUBNODES)
-                                     + (KU_NUM_SUBNODES - 1)) & ~(KU_NUM_SUBNODES - 1);
-        const u32 luNumNodeGroups = luNumSubNodes / KU_NUM_SUBNODES;
-        const u32 luNumNodes      = luNumSubNodes + 1;
+        luRequiredSubNodes = (luRequiredSubNodes + (KU_LOOSE_OCTREE_ADAPTIVE_NODEARRAY_POOL_SIZE * KU_NUM_SUBNODES)
+                              + (KU_NUM_SUBNODES - 1)) & ~(KU_NUM_SUBNODES - 1);
+        luNumAllocations = luRequiredSubNodes / KU_NUM_SUBNODES;
 
         // The four carves, in the console's order (the allocator's vtable +0x10 at 0x828C9B08 / 0x828C9B74 /
         // 0x828C9BD8 / 0x828C9C2C): nodes (16-aligned), sub-tree masks (128-aligned), the pool's entries
         // ("lpNodeAllocations", 16-aligned) and its free indices ("lpFreeIndices", 16-aligned). The three
         // asserts follow the four carves; nothing tests the mask array.
         mpNodes = static_cast<LooseOctreeNode*>(
-            lpAllocator->AllocateMemoryResource(luNumNodes * sizeof(LooseOctreeNode), 16, 0));
+            lpAllocator->AllocateMemoryResource((luRequiredSubNodes + 1) * sizeof(LooseOctreeNode), 16, 0));
         mpNodesEntityInfo = static_cast<LooseOctreeNodeEntityInfo*>(
-            lpAllocator->AllocateMemoryResource(luNumNodes * sizeof(LooseOctreeNodeEntityInfo), 128, 0));
+            lpAllocator->AllocateMemoryResource((luRequiredSubNodes + 1) * sizeof(LooseOctreeNodeEntityInfo), 128, 0));
         LooseOctreeNodeAllocation* lpNodeAllocations = static_cast<LooseOctreeNodeAllocation*>(
-            lpAllocator->AllocateMemoryResource(luNumNodeGroups * sizeof(LooseOctreeNodeAllocation), 16, 0));
+            lpAllocator->AllocateMemoryResource(luNumAllocations * sizeof(LooseOctreeNodeAllocation), 16, 0));
         u16* lpFreeIndices = static_cast<u16*>(
-            lpAllocator->AllocateMemoryResource(luNumNodeGroups * sizeof(u16), 16, 0));
+            lpAllocator->AllocateMemoryResource(luNumAllocations * sizeof(u16), 16, 0));
 
         CGS_ASSERT_STREAM_AT(mpNodes != 0, "Failed to allocate mpNodes\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 181);                           // :181 (0x828C9C5C)
         CGS_ASSERT_STREAM_AT(lpNodeAllocations != 0, "Failed to allocate lpNodeAllocations\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 182);       // :182 (0x828C9CBC)
@@ -208,11 +206,11 @@ namespace CgsSceneManager
 
         // 0x828C9D78..0x828C9DD0 -- IndexedPool::Construct inlined: entries (+0x446A8), free indices (+0x446AC),
         // capacity (`sth +0x446B4`), then Clear (free index i = i, used = 0, free = capacity).
-        mFreeNodeGroupPool.Construct(lpNodeAllocations, lpFreeIndices, static_cast<u16>(luNumNodeGroups));
+        mFreeNodeGroupPool.Construct(lpNodeAllocations, lpFreeIndices, static_cast<u16>(luNumAllocations));
         // 0x828C9DD4..0x828C9DFC -- entry g hands out the four nodes 1 + 4g .. 4 + 4g.
-        for (u32 luGroup = 0; luGroup < luNumNodeGroups; ++luGroup)
+        for (u32 luAllocationIndex = 0; luAllocationIndex < luNumAllocations; ++luAllocationIndex)
         {
-            lpNodeAllocations[luGroup].muFirstChildIndex = static_cast<u16>(1 + KU_NUM_SUBNODES * luGroup);
+            lpNodeAllocations[luAllocationIndex].muFirstChildIndex = static_cast<u16>(1 + KU_NUM_SUBNODES * luAllocationIndex);
         }
 
         // 0x828C9E00..0x828C9E30 -- the root is node 0 (+0x446A0 = mpNodes), a leaf until AllocRecursive gives it
@@ -264,13 +262,13 @@ namespace CgsSceneManager
             mpEntityVolume = rw::collision::SphereVolume::Initialize(lSphereResource, 1.0f);
         }
 
-        for (u32 luJob = 0; luJob < KU_NUM_FRUSTUM_TEST_JOBS; ++luJob)
+        for (u32 luI = 0; luI < KU_NUM_FRUSTUM_TEST_JOBS; ++luI)
         {
-            maJobResultBuffers[luJob].Construct(lpAllocator);
+            maJobResultBuffers[luI].Construct(lpAllocator);
 
-            mabFrustumJobActive[luJob]    = false;
-            mabFrustumJobRequested[luJob] = false;
-            maFrustumTestJobData[luJob].mQueryInfo.muNumQueries = 0;
+            mabFrustumJobActive[luI]    = false;
+            mabFrustumJobRequested[luI] = false;
+            maFrustumTestJobData[luI].mQueryInfo.muNumQueries = 0;
         }
 
         // 0x828CA0D8 .. 0x828CA2C0 -- the twelve CPU monitors, page E_PMP_17 (`li r4, 0x11`), no minimum, the 80.0f budget
@@ -976,7 +974,7 @@ namespace CgsSceneManager
             Vector3 lNodePosition = lpNode->GetPosition();                                 // :863
             Vector3 lChildNodeCentrePos = KA_LOOSE_OCTREE_CHILD_OFFSETS[luI] * lfNodeBaseSize + lNodePosition;   // :864
             lpChild->SetFirstChildIndex(KU_INVALID_NODE);
-            lpChild->SetParentIndex(luNodeIndex);
+            lpChild->SetParentIndex(static_cast<u16>(lpNode - mpNodes));                   // ARTIST 0x828BBDD8..0x828BBDE4: subf / divw by 0x60 / sth
             PrepareRecursive(static_cast<u16>(luFirstChildIndex + luI), lChildNodeCentrePos, lpNode->GetHalfBaseSize());
         }
 
@@ -1108,9 +1106,9 @@ namespace CgsSceneManager
             maFrustumTestJobData[luI].mpEntityArray = GetBaseNode();
             maFrustumTestJobData[luI].mpEntityBoundingSphereArray = &maEntityBoundingSpheres[0];
             maFrustumTestJobData[luI].muNumNodes = static_cast<u32>(mFreeNodeGroupPool.GetPoolSize()) << 2;
-            maFrustumTestJobData[luI].muNumEntities = KI_MAX_NUM_ENTITIES;
             maFrustumTestJobData[luI].mpResultBuffer = &maJobResultBuffers[luI];
             maFrustumTestJobData[luI].muMaxNumResults = KU_JOB_RESULT_BUFFER_SIZE;
+            maFrustumTestJobData[luI].muNumEntities = KI_MAX_NUM_ENTITIES;
             maFrustumTestJobData[luI].miDebugMode = giFrustumJobDebugMode;
 
             maFrustumTestJobs[luI].Clear();

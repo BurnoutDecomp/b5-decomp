@@ -80,10 +80,10 @@ namespace CgsSceneManager
 // ===========================================================================
 void EntityManager::Construct(VolumeManager* lpVolumeManager)
 {
-    mpVolumeManager = lpVolumeManager;
-
+    // The binding store follows both pool constructs in ARTIST (0x828D0A3C `stwx` after the memsets at 0x828D0A14 / 0x828D0A28).
     mEntityPool.Construct();
     mVolumeInstancePool.Construct();
+    mpVolumeManager = lpVolumeManager;
 }
 
 // @ 0x828C5FC8
@@ -396,11 +396,13 @@ s32 EntityManager::AddVolumeInstance(VolumeInstanceId lVolumeInstanceId,
         lrVolumeInstance.mUserID                     = lVolumeInstanceId;
         lrVolumeInstance.mu16EntityIndex             = lu16EntityIndex;
         lrVolumeInstance.miNextEntityVolumeInstance  = KI_INVALID_VOLUME_INSTANCE_INDEX;
-        lrVolumeInstance.miVolumeIndex               = liVolumeIndex;
-        lrVolumeInstance.mPadding                    = rw::math::vpu::Vector3(0.0f, 0.0f, 0.0f);
+        // PS3 line table: :203 id, :204 entity index, :205 next, :207 volume index, :208 / :209 the two flag setters,
+        // :210 the padding vector; ARTIST 0x828CD884..0x828CD914 stores the transform's four rows right after :205.
         lrVolumeInstance.mWorldSpaceTransform        = lrTransform;
+        lrVolumeInstance.miVolumeIndex               = liVolumeIndex;
         lrVolumeInstance.SetCollidable(false);
         lrVolumeInstance.SetCached(false);
+        lrVolumeInstance.mPadding                    = rw::math::vpu::Vector3(0.0f, 0.0f, 0.0f);
 
         // Publish the slot in the id->index table through the shared element array (the
         // element index IS the pool index, exactly as AddEntity does on the other table).

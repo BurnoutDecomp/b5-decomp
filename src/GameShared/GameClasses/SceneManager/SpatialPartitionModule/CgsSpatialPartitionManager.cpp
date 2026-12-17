@@ -50,12 +50,12 @@ namespace
 // ===========================================================================
 void SpatialPartitionManager::Construct()
 {
+    // ARTIST inlines this into SceneManagerModule::Construct (0x828D0A40 stw 0 -> +0x270, 0x828D0A44 stw 3 -> +0x274,
+    // 0x828D0A48 stw 0 -> +0x280): it stores no miTextX / miTextY (+0x278 / +0x27C) and no meSpatialPartitionType
+    // (+0x284), and leaves the release stage at DONE (Prepare resets it to START once it succeeds).
     mePrepareStage         = E_SCENE_GRAPH_PREPARE_START;
-    meReleaseStage         = E_SCENE_GRAPH_RELEASE_START;
-    miTextX                = 0;
-    miTextY                = 0;
+    meReleaseStage         = E_SCENE_GRAPH_RELEASE_DONE;
     mpSpatialPartition     = NULL;
-    meSpatialPartitionType = E_SPATIAL_PARTITION_TYPE_LOOSE_OCTREE;
 }
 
 // ===========================================================================

@@ -3074,7 +3074,7 @@ namespace CgsSceneManager
                 CgsGeometric::Line lLine;                                  // :1953
                 lLine.Set(lTest.mLineStart, lTest.mLineEnd);
 
-                void* lpCommandBuffer = 0;                                 // :1957
+                void* lpCommandBuffer;                                     // :1957 (ARTIST stores nothing to sp+0x50 before the call 0x828D4AC0)
                 lpStream->AllocateCommand(&lpCommandBuffer);
                 CgsCollision::LineWithPolySoupStreamJobDesc::StreamCommand* lpCommand =
                     static_cast<CgsCollision::LineWithPolySoupStreamJobDesc::StreamCommand*>(lpCommandBuffer);   // :1959
@@ -3093,7 +3093,7 @@ namespace CgsSceneManager
                 const SceneManagerIO::InEventTriangleCollisionLineTestNearest& lTest = lpQueue->GetEvent(liIndex);   // :1977
 
                 lpResult = static_cast<const CgsCollision::LineWithPolySoupStreamJobDesc::StreamResult*>(lIterator.GetCurrent());
-                if (lpResult->muNumResults != 0)
+                if (lpResult->muNumResults > 0)
                 {
                     lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestNearestResult(
                         lTest.mQueryId, lEntityId, lVolumeId, &lpResult->maResults[0], true);
@@ -3543,17 +3543,19 @@ namespace CgsSceneManager
         LineTestIntersection* lpaOutResults = lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFineResult(
             lpInputQuery->mQueryId, liWorldTestResultCount + liSceneTestResultCount);                // :1117
 
-        s32 liTotalResultIndex   = 0;                                                                // :1120
         s32 liCurrentResultIndex = 0;                                                                // :1120
+        s32 liTotalResultIndex   = 0;                                                                // :1120
         for (liCurrentResultIndex = 0; liCurrentResultIndex < liWorldTestResultCount; ++liCurrentResultIndex)
         {
-            lpaOutResults[liTotalResultIndex].mPosition         = lpWorldTestResults[liCurrentResultIndex].mPosition;          // src+0x40 -> +0x00
+            // The PS3 line table's order (:1123 line parameter, :1124 normal, :1125 position, :1126 / :1127 tags, :1128 entity id,
+            // :1129 volume instance id); the parameter is read as the float lane (ARTIST 0x828CE124 `lfs 0x90(r10)`, no vector spill).
+            lpaOutResults[liTotalResultIndex].mfLineParam       = lpWorldTestResults[liCurrentResultIndex].mParam.GetFloat();  // src+0x50
             lpaOutResults[liTotalResultIndex].mNormal           = lpWorldTestResults[liCurrentResultIndex].mTriangleNormal;    // src+0x30 -> +0x10
-            lpaOutResults[liTotalResultIndex].mVolumeInstanceId = K_INVALID_VOLUME_INSTANCE_ID;                                // qword_82F33F70
-            lpaOutResults[liTotalResultIndex].mEntityId         = K_INVALID_ENTITY_ID;                                         // dword_82F33F64
-            lpaOutResults[liTotalResultIndex].mfLineParam       = lpWorldTestResults[liCurrentResultIndex].mParam;             // src+0x50
+            lpaOutResults[liTotalResultIndex].mPosition         = lpWorldTestResults[liCurrentResultIndex].mPosition;          // src+0x40 -> +0x00
             lpaOutResults[liTotalResultIndex].mu16MaterialTag   = static_cast<u16>(lpWorldTestResults[liCurrentResultIndex].muSurfaceTag >> 16);
             lpaOutResults[liTotalResultIndex].mu16GroupTag      = static_cast<u16>(lpWorldTestResults[liCurrentResultIndex].muSurfaceTag);
+            lpaOutResults[liTotalResultIndex].mEntityId         = K_INVALID_ENTITY_ID;                                         // dword_82F33F64
+            lpaOutResults[liTotalResultIndex].mVolumeInstanceId = K_INVALID_VOLUME_INSTANCE_ID;                                // qword_82F33F70
             ++liTotalResultIndex;
         }
 

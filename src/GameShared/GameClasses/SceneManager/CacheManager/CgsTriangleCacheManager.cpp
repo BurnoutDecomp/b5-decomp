@@ -17,11 +17,14 @@ namespace CgsSceneManager
     {
         mTrianglesForCachedObjects.mpaTriangleCache = NULL;
         mpaCachedObjectSlots = NULL;
+        // PS3 line table (CgsTriangleCacheManager.cpp:111 .. :121): BitArray<298>::Construct (out of line there, inlined on X360)
+        // and a separate UnSetAll (CgsBitArray.h:326): ARTIST stores the five zero doublewords twice (0x828D0AA4..0x828D0AC8).
+        mUsedCacheSlots.Construct();
         mUsedCacheSlots.UnSetAll();
-        mpUpdateTriangleCacheStream = NULL;
-        mpUpdateTriangleCacheJob = NULL;
-        mvfMaxRadiusSoFar = rw::math::vpu::GetVecFloat_Zero();
-        mbDEBUGForceAllDirty = false;
+        mvfMaxRadiusSoFar = rw::math::vpu::GetVecFloat_Zero();                  // :114
+        mbDEBUGForceAllDirty = false;                                           // :117
+        mpUpdateTriangleCacheJob = NULL;                                        // :120 (+0x34)
+        mpUpdateTriangleCacheStream = NULL;                                     // :121 (+0x30)
     }
 
     bool TriangleCacheManager::Prepare(rw::IResourceAllocator* lpAllocator)
