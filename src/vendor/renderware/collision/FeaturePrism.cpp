@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/GPInstance.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73DF0 (slot 0x82CD3C7C)
 
 #include <cmath>   // sqrt, fabs
 
@@ -1132,8 +1133,7 @@ RwBool FindFaceFacePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
 
 namespace
 {
-    // unk_8327EFC0 = splat(flt_82180968) via the 0x82C73DF0 dyn-init thunk.
-    const f32 KF_PARALLEL_EPSILON_VEC = 1.1920929e-7f;
+    // unk_8327EFC0 = splat(flt_82180968) via the 0x82C73DF0 dyn-init thunk: this unit's rw::collision::VEC_EPSILON (volume.h:37).
 
     // -----------------------------------------------------------------------
     // One vertex-sweep block (phases 2/3 of both specialisations; the X360
@@ -1267,7 +1267,7 @@ namespace
                 const bool lbInRange1 = (lfS >= 0.0f) && !(lfS > lrEdge1.length.mV.x);
 
                 // Accept = |denom| > epsilon AND both range masks.
-                labValid[liSlot] = (std::fabs(lfDenom) > KF_PARALLEL_EPSILON_VEC) &&
+                labValid[liSlot] = (std::fabs(lfDenom) > VEC_EPSILON.GetFloat()) &&
                                    lbInRange2 && lbInRange1;
             }
         }

@@ -16,6 +16,15 @@
 //   (RequestNewPhysicalVehicle @0x8291CE48 is LIVE: SendPhysicalRequests @0x8274C510
 //    drains the lists it fills.)
 
+// ARTIST runs this object's header constants in the order BrnVehicleConstants.h (0x82CD3AC8 / 3AD0: BrnWorldSharedConstants.h
+// :83/:84, the vehicle constants), BrnTrafficConstants.h (3AD4..3ADC), BrnTrafficTweakConstants.h (3AE0..3B24), Wheel.h (3B28..),
+// the scene-manager, engine and vehicle-physics headers (3B38..3B68), then BrnTrafficVehicle.h (3B6C); the includes below
+// reproduce that order (crtcheck 0x82CD3AC8-0x82CD3B6C).
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
 #include "GameSource/Jobs/Traffic/BrnUpdateVehiclesJob.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
@@ -84,10 +93,8 @@ namespace
     const f32 KF_STOPLINE_SIDE_SPACE    = 0.9f;            // flt_8210084C
     const f32 KF_STOPLINE_SIDE_VARIATION= 0.25f;           // flt_82100850
     const f32 KF_MAX_DIST_FROM_LANE_CENTRE = 1.3f;         // flt_82100870
-    // flt_831BBC1C is .data seeded by the dyn-init thunk @0x82C71664:
-    //   1.0f (flt_82001C98) / (0.44704f (flt_82F31928, mph->m/s) * 10.0f (flt_82004A20))
-    // i.e. the reciprocal of 10 mph in m/s -- the reference's KF_VEHICLE_RECIP_ROLL_SPEED_MIN.
-    const f32 KF_RECIP_ROLL_SPEED_MIN   = 1.0f / (0.44704f * 10.0f);
+    // (Initialise's other seed, flt_831BBC1C read at 0x8291A13C, is this unit's own BrnTrafficTweakConstants.h
+    // KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs: 1 / 10 mph in m/s, set by the initialiser 0x82C71640, slot 0x82CD3B00.)
     const f32 KF_TUNE_FILTERS_Y         = -0.1f;           // flt_82100858
     const f32 KF_SIM_TIMESTEP_SQ_SCALE  = 360.0f;          // flt_8210085C (== flt_820BA570)
     const f32 KF_TUNE_FILTERS_W         = 0.2f;            // flt_82004744
@@ -347,7 +354,7 @@ void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
 
     // Lane z is rebuilt from the params every Initialise: mfSimTimeStep^2 * 360.
     {
-        const Vector4 lAggregateValue( KF_RECIP_ROLL_SPEED_MIN, KF_TUNE_FILTERS_Y,
+        const Vector4 lAggregateValue( KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs, KF_TUNE_FILTERS_Y,
                                        lpParams->mfSimTimeStep * lpParams->mfSimTimeStep
                                            * KF_SIM_TIMESTEP_SQ_SCALE,
                                        KF_TUNE_FILTERS_W );

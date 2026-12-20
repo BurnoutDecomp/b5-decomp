@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/FeatureEdge.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73BD0 (slot 0x82CD3C3C)
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"
 #include "rw/math/vpu/vector3_operation.h"
@@ -35,8 +36,7 @@ namespace collision
 //   * flt_82001CC0 -- the constrain_point start-side threshold: x360rd 0x00000000 = 0.0
 //     (canonical compares t < 0.0f).
 const f32 FeatureEdge::KF_DEGENERATE_EPSILON = 1.1920929e-07f;
-// volume.h:37; ARTIST 82C73BD0 initializes 8327EEA0 from 0x34000000.
-const rw::math::vpu::VecFloat VEC_EPSILON(FLT_EPSILON);
+// VEC_EPSILON (volume.h:37, volume_debug_access.h): ARTIST 82C73BD0 initializes 8327EEA0 from the EPSILON object 0x34000000.
 const f32 FeatureEdge::KF_START_THRESHOLD    = 0.0f;
 
 namespace

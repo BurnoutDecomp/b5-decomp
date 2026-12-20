@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/Feature.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73E10 (slot 0x82CD3C80)
 #include <float.h>
 
 // ARTIST 0x82BB9D68: full-lane cross, reciprocal-square-root refinement,
@@ -9,8 +10,6 @@ namespace rw
 {
 namespace collision
 {
-
-const rw::math::vpu::VecFloat VEC_EPSILON(FLT_EPSILON);
 
 void Feature::BuildEdgePlanes(RwBool abCcw, const rw::math::vpu::Vector3& arExtrusionDir)
 {

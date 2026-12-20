@@ -95,6 +95,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"          // Sphere (16B centre+radius)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSweptSphere.h"      // SweptSphere (the swept arm)
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"                     // rw::collision::VEC_EPSILON (DWARF volume.h:37): ARTIST runs it first (0x82CD3B7C)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"       // Triangle4 (the SoA block)
 #include "GameShared/GameClasses/Geometric/Intersection/CgsTriangleSphere.h" // the sphere contact kernel
 #include "GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamConsumer.h"
@@ -110,6 +111,9 @@
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsPrimitivePairList.h"
 #include "vendor/renderware/collision/GPInstance.hpp"   // GPInstance + g_aGPVolumeMethods
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // CgsGraphics::DefaultValues (0x82CD3B8C..3B98)
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                 // NULLResourcePtr (0x82CD3B9C)
+#include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"                    // rw::collision::RTINTSECEPSILON_VecFloat / RTINTSECEDGEEPS_VecFloat (DWARF trianglequery.h:80/:81): 0x82CD3BA4 / 0x82CD3BA8
 
 #include <cmath>     // std::sqrt (the vrsqrtefp lowering) / std::fabs (the vandc sign clear)
 #include <cstring>   // std::memcpy (reading a lane's raw bit pattern)
@@ -184,8 +188,9 @@ namespace
     // into its own twins 0x82FB9F10 (1e-8, the determinant floor) / 0x82FB9EF0 (1e-5, the barycentric
     // tolerance); the pairing here follows that read (higher address = determinant). With 0.0 every
     // near-parallel ray passed the determinant test. The lane-mix note above still holds (four equal lanes).
-    const f32 KF_MIN_DETERMINANT = 1.0e-8f;        // unk_8321D330, all four lanes (flt_8200D5F0)
-    const f32 KF_BARYCENTRIC_TOLERANCE = 1.0e-5f;  // unk_8321D310, all four lanes (flt_82004884)
+    // unk_8321D330 (0x82CD3BA4, splat of flt_8200D5F0 == 1e-8) is rw::collision::RTINTSECEPSILON_VecFloat and unk_8321D310
+    // (0x82CD3BA8, flt_82004884 == 1e-5) is rw::collision::RTINTSECEDGEEPS_VecFloat, DWARF trianglequery.h:80 / :81
+    // (the two statics ExecuteLineWithTriangleListStream @0x82921968 takes the addresses of at 0x82921B08 / 0x82921AFC).
 
     // flt_8210168C == 0x7F7FFFFF. Splatted into the per-line "nearest hit so far" array at
     // 0x82921B98..0x82921BCC before every command.
@@ -709,11 +714,11 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
                     // a NaN and `vnot` turns that into true, so a NaN operand is ACCEPTED by the
                     // upper bounds and rejected by the lower ones -- writing `<=` would silently
                     // change NaN handling. Reproduced as shipped.
-                    const f32 lfLo = (-lfDet) * KF_BARYCENTRIC_TOLERANCE;
+                    const f32 lfLo = (-lfDet) * rw::collision::RTINTSECEDGEEPS_VecFloat.GetFloat();
                     const f32 lfHi = lfDet - lfLo;
 
                     const bool lbAccept =
-                        (lfDet > KF_MIN_DETERMINANT)
+                        (lfDet > rw::collision::RTINTSECEPSILON_VecFloat.GetFloat())
                         && (lfU >= lfLo)    && !(lfU > lfHi)
                         && (lfV >= lfLo)    && !((lfU + lfV) > lfHi)
                         && (lfTNum >= lfLo) && !(lfTNum > lfHi)
