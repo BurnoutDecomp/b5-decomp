@@ -149,9 +149,11 @@ namespace Vehicle
             const TireGripCurve& GetLongGripCurve() const     { return mLongGripCurve; }
             const TireGripCurve& GetLatGripCurve() const      { return mLatGripCurve; }
             const TireGripCurve& GetDriftLatGripCurve() const { return mDriftLatGripCurve; }
-            VecFloat GetStaticFrictionCo() const;
+            // DWARF Wheel.h:196 / :204. ARTIST RenderTireFrictions reads maPackedVariables (+0x30) at 0x825DA0A8 with element
+            // offset 0 and at 0x825DA0E8 with offset 8 (li r11,8; lvsl; vperm), the indexed form of the curve getters above.
+            VecFloat GetStaticFrictionCo() const  { return maPackedVariables[0]; }
             VecFloat GetDynamicFrictionCo() const;
-            VecFloat GetAdhesiveLimit() const;
+            VecFloat GetAdhesiveLimit() const     { return maPackedVariables[2]; }
             VecFloat GetLongForceBias() const;
             void Construct();
 
