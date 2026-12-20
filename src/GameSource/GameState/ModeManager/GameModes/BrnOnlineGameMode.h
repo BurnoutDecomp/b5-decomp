@@ -45,6 +45,16 @@ public:
     virtual CgsSystem::EFrameRateManagerType GetFrameRateType() const;
 
     virtual void SendEvent(EGameModeEvent leEvent);                    // slot 12, X360 0x8232FED0
+
+    // Slot 26 (vtbl+104), the one virtual this class adds. THE NAME IS NOT RECOVERED: the PS3 class (DWARF
+    // BrnOnlineGameMode.h:46) has no such member and no string or debug print shows what it means. ARTIST's seven online
+    // vtables have 27 slots (the offline ones 26), and slot 26 holds:
+    //   0x820D07F0 OnlineRaceMode           0x827E2F38 `li r3,0`     0x820D09E8 OnlineFreeBurnMode       0x827E2F38 `li r3,0`
+    //   0x820D0860 OnlineRoadRageMode       0x82C296C8 `li r3,1`     0x820D0A68 OnlineFreeBurnLobbyMode  0x827E2F38 `li r3,0`
+    //   0x820D08E0 OnlineStuntRunMode       0x82C296C8 `li r3,1`     0x820D0AE8 OnlineShowtimeMode       0x827E2F38 `li r3,0`
+    //   0x820D0960 OnlineBurningHomeRunMode 0x82C296C8 `li r3,1`
+    // The one call site found is OnlineStuntRunMode::Start (0x82339F1C `lwz r11, 0x68(r11)`).
+    virtual bool VirtualSlot26() const;
 };
 
 // ---- VTABLE-BINDING TRIPWIRE (see the explanation in BrnOfflineGameMode.h) ----------------------

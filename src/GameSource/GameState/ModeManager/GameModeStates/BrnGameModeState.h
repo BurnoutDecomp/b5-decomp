@@ -85,8 +85,8 @@ public:
     // GameMode::Construct expands this over each contained state.
     void Construct(const ModeManager* lpModeManager, GameMode* lpGameMode)
     {
-        mpModeManager = lpModeManager;
-        mpGameMode    = lpGameMode;
+        mpGameMode    = lpGameMode;      // DWARF BrnGameModeState.cpp:49, ARTIST 0x8232FA1C stores it first
+        mpModeManager = lpModeManager;   // :50
     }
 
     // Sub-state lifecycle hooks. vtable order is load-bearing -- see the dumped-vtable block in the

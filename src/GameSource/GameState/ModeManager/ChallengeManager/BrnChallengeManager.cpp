@@ -1280,13 +1280,14 @@ void ChallengeManager::OnProfileLoaded()
     CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 4895);                    // X360 line 4895
     CGS_ASSERT_AT(mpFreeburnChallengeList != 0, "mpFreeburnChallengeList", CGS_ARTIST_FILE, 4896); // X360 line 4896
 
-    for (s32 liChallenge = 0; liChallenge < mpFreeburnChallengeList->GetChallengeCount(); ++liChallenge)
+    s32 liChallengeIndex;   // DWARF BrnChallengeManager.cpp:4242
+    for (liChallengeIndex = 0; liChallengeIndex < mpFreeburnChallengeList->GetChallengeCount(); liChallengeIndex++)
     {
         // DWARF's block-local `CgsID lFreeburnChallengeID` (BrnChallengeManager.cpp:4250); the entry itself is not named.
-        const CgsID lFreeburnChallengeID = mpFreeburnChallengeList->GetChallengeData(liChallenge)->GetChallengeID();
-        if (mpProgression->GetProfile()->HasPlayerCompletedFreeburnChallenge(lFreeburnChallengeID))
+        CgsID lFreeburnChallengeID = mpFreeburnChallengeList->GetChallengeData(liChallengeIndex)->GetChallengeID();
+        if (mpProgression->HasPlayerCompletedFreeburnChallenge(lFreeburnChallengeID))
         {
-            mLocalChallengeCompletionData.SetBit(liChallenge);
+            mLocalChallengeCompletionData.SetBit(liChallengeIndex);
         }
     }
 }
@@ -2031,17 +2032,17 @@ void ChallengeManager::HandleChallengeSuccessEvent(
                 else if (lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL ||               // 1
                          lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION)   // 2
                 {
-                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
-                        GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;
                     maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
                         maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
+                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
+                        GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;
                 }
                 else if (static_cast<s32>(lpAction->GetCoopType()) == 6)   // X360 coop-type value 6 (no committed enumerator; scored as CONTRIBUTING)
                 {
-                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
-                        GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;
                     maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
                         maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
+                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
+                        GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;
                 }
                 else
                 {
@@ -2055,12 +2056,12 @@ void ChallengeManager::HandleChallengeSuccessEvent(
             {
                 maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex] =
                     lpEvent->mafActionScores[liActionIndex];
-                maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
-                    GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;
                 // The same tail as the coop-type 6 arm above (ARTIST jumps both into 0x82316DAC):
                 // the cumulative slot takes the current-score slot just stored.
                 maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
                     maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
+                maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
+                    GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;
             }
         }
     }
@@ -2096,10 +2097,10 @@ void ChallengeManager::HandleRoadRuleScore(BrnStreetData::ChallengePlayerScoreEn
         {
             if (lpAction->GetCgsIDTarget(1) == lRoadID)   // X360 (u64)action+0x38 == lRoadID
             {
-                if (lChallengeScore.ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
+                if (lChallengeScore.ContainsData(leScoreType))
                 {
                     SetCurrentSkillScore(E_FREEBURN_SKILL_ROAD_RULE_TIME,
-                        static_cast<f32>(lChallengeScore.GetScore(BrnStreetData::E_SCORE_TYPE_TIME)) * 0.001f,
+                        static_cast<f32>(lChallengeScore.GetScore(leScoreType)) * 0.001f,   // 0x82013F90
                         false);
                 }
             }
@@ -2110,10 +2111,10 @@ void ChallengeManager::HandleRoadRuleScore(BrnStreetData::ChallengePlayerScoreEn
         {
             if (lpAction->GetCgsIDTarget(1) == lRoadID)
             {
-                if (lChallengeScore.ContainsData(BrnStreetData::E_SCORE_TYPE_CRASH))
+                if (lChallengeScore.ContainsData(leScoreType))
                 {
                     SetCurrentSkillScore(E_FREEBURN_SKILL_ROAD_RULE_CRASH,
-                        static_cast<f32>(lChallengeScore.GetScore(BrnStreetData::E_SCORE_TYPE_CRASH)),
+                        static_cast<f32>(lChallengeScore.GetScore(leScoreType)),
                         false);
                 }
             }
@@ -4556,15 +4557,11 @@ bool ChallengeManager::IsSkillScoreCurrentlySuccessful(f32 lfScore,
     }
     else
     {
-        const f32 lfTargetValue = static_cast<f32>(lpAction->GetTargetValue(liTargetValueIndex));
-        if (lfScore <= lfTargetValue)
-        {
-            return true;
-        }
-        if ((lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
-             lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_AVERAGE) &&
-            lfScore < FLT_MAX &&   // X360 flt_82020AFC
-            !lbIsCumulativeArbitration)
+        if (lfScore <= static_cast<f32>(lpAction->GetTargetValue(liTargetValueIndex)) ||
+            ((lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
+              lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_AVERAGE) &&
+             lfScore < FLT_MAX &&   // X360 flt_82020AFC
+             !lbIsCumulativeArbitration))
         {
             return true;
         }

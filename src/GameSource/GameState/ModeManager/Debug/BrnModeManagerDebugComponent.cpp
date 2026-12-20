@@ -18,8 +18,24 @@ namespace BrnGameState
     // file's constant block (ARTIST 0x82C4CB58 / 0x82C4CB98, dests 0x82FADC40 / 0x82FADAD0): (1030, 350) from flt_82020F34 /
     // flt_82021398 and (1030, 370). Nothing in the image reads either global (no reader), so the proof is DWARF's order
     // between its named neighbours plus the exact bodies.
-    static const f32 KF_TEMP_TIMER_POS_X = 1030.0f;   // flt_82020F34
-    static const f32 KF_TEMP_TIMER_POS_Y = 350.0f;    // flt_82021398
+    // The floats are DWARF :35..:62 in declaration order, ARTIST's .rdata run 0x82020EF8..0x82020F38 (most have no reader left).
+    static const f32 KF_TEMP_PLAYER_LIST_SIZE         = 20.0f;         // :35, 0x82020EF8
+    static const f32 KF_TEMP_PLAYER_LIST_ROW_GAP      = 4.0f;          // :36, 0x82020EFC
+    static const f32 KF_TEMP_PLAYER_LIST_COLUMN_GAP   = 4.0f;          // :37, 0x82020F00
+    static const f32 KF_TEMP_PLAYER_LIST_POS_X        = 50.0f;         // :41, 0x82020F04
+    static const f32 KF_TEMP_PLAYER_LIST_POS_Y        = 300.0f;        // :42, 0x82020F08
+    static const f32 KF_TEMP_PLAYER_TEAM_STATUS_SIZE  = 35.0f;         // :44, 0x82020F0C
+    static const f32 KF_TEMP_PLAYER_TEAM_STATUS_POS_X = 420.0f;        // :45, 0x82020F10
+    static const f32 KF_TEMP_PLAYER_TEAM_STATUS_POS_Y = 70.0f;         // :46, 0x82020F14
+    static const f32 KF_TEMP_METRES_TO_FEET           = 3.28084f;      // :50, 0x82020F18 (4051F948)
+    static const f32 KF_TEMP_METRES_TO_MILES          = 0.000621371204f;   // :51, 0x82020F1C (3A22E384)
+    static const f32 KF_TEMP_LEADER_POS_X             = 50.0f;         // :53, 0x82020F20
+    static const f32 KF_TEMP_LEADER_POS_Y             = 100.0f;        // :54, 0x82020F24
+    static const f32 KF_TEMP_LEADER_SIZE              = 20.0f;         // :55, 0x82020F28
+    static const f32 KF_TEMP_TIMER_SIZE               = 20.0f;         // :58, 0x82020F2C
+    static const f32 KF_TEMP_LEADER_GAP               = 2.0f;          // :59, 0x82020F30
+    static const f32 KF_TEMP_TIMER_POS_X              = 1030.0f;       // :61, 0x82020F34
+    static const f32 KF_TEMP_TIMER_POS_Y              = 350.0f;        // :62, 0x82020F38
     static const Vector2 K_TEMP_TIMER_POS( KF_TEMP_TIMER_POS_X, KF_TEMP_TIMER_POS_Y );                 // :63
     static const Vector2 K_TEMP_TIMER_POS_TARGET( KF_TEMP_TIMER_POS_X, 370.0f );                       // :64
 
@@ -73,8 +89,7 @@ namespace BrnGameState
     // caching values: the original HUD is a direct diagnostic view of the current frame.
     void ModeManagerDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
     {
-        static const f32 KF_X = 50.0f;
-        static const f32 KF_TEXT_SCALE = 16.0f;
+        // The text column (50.0f, 0x820138DC) and size (16.0f, 0x82004000) are pool literals in ARTIST, not named constants.
         // KU_TEXT_COLOUR retired (no DWARF name): its 5 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
         if (mbShowModeInfo)
@@ -85,13 +100,13 @@ namespace BrnGameState
             if (lpCurrentMode != 0)
             {
                 lStream << lpCurrentMode->GetName() << " state: " << lpCurrentMode->GetCurrentState() << "\n";
-                lpRender->DrawText(lStream.GetBuffer(), KF_X, 100.0f,
-                              KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+                lpRender->DrawText(lStream.GetBuffer(), 50.0f, 100.0f,   // 0x820138DC, 0x820049E0
+                              16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
 
                 lStream.Reset();
                 lStream << "Traffic level: " << mpModeManager->mCurrentGameModeParams.mfTrafficDensityScale;
-                lpRender->DrawText(lStream.GetBuffer(), KF_X, 120.0f,
-                              KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+                lpRender->DrawText(lStream.GetBuffer(), 50.0f, 120.0f,   // 0x820138DC, 0x82004A28
+                              16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
 
                 lStream.Reset();
                 lStream << "Rank ratio: " << mpModeManager->mCurrentGameModeParams.mfProgressionRankAsRatio;
@@ -101,8 +116,8 @@ namespace BrnGameState
                 lStream << "No mode";
             }
 
-            lpRender->DrawText(lStream.GetBuffer(), KF_X, 140.0f,
-                          KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+            lpRender->DrawText(lStream.GetBuffer(), 50.0f, 140.0f,   // 0x820138DC, 0x82013FBC
+                          16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
 
             const GameStateModuleIO::EGameModeType leMode = mpModeManager->meCurrentGameModeType;
             bool lbDrawModeLine = false;
@@ -134,8 +149,8 @@ namespace BrnGameState
 
             if (lbDrawModeLine)
             {
-                lpRender->DrawText(lStream.GetBuffer(), KF_X, 160.0f,
-                              KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+                lpRender->DrawText(lStream.GetBuffer(), 50.0f, 160.0f,   // 0x820138DC, 0x82020A70
+                              16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
             }
 
             if (leMode == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE ||
@@ -153,8 +168,8 @@ namespace BrnGameState
                         lStream << lpCarData->GetScoreData()->GetOnlineStuntScore() << " ";
                     }
                 }
-                lpRender->DrawText(lStream.GetBuffer(), KF_X, 160.0f,
-                              KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+                lpRender->DrawText(lStream.GetBuffer(), 50.0f, 160.0f,   // 0x820138DC, 0x82020A70
+                              16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
             }
         }
 

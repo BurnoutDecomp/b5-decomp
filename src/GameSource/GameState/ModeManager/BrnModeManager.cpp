@@ -39,6 +39,41 @@
 
 namespace BrnGameState
 {
+// The file constants of DWARF BrnModeManager.cpp:52..:107 (internal linkage), in its declaration order, which is the
+// order of ARTIST's .rdata run 0x82020E88..0x82020EF4. DWARF also lists KI_TIME_TILL_FIRST_ELIMINATION (:58) and
+// KF_ONLINE_FREEBURN_TIME_LIMIT_SECONDS (:64); the X360 run has no word for either (0x82020E8C is followed by 7200.0f
+// and that by 0.1f).
+static const f32 KF_OFFLINE_RACE_TRAFFIC_DENSITY_SCALE = 0.75f;     // :52, 0x82020E88
+static const f32 KF_ONLINE_ROAD_RAGE_SECONDS_PER_KM    = 120.0f;    // :55, 0x82020E8C
+static const f32 KF_ONLINE_RACE_TIME_LIMIT_SECONDS     = 7200.0f;   // :61, 0x82020E90
+static const f32 KF_TOTALLED_TIME_MODE_END             = 0.1f;      // :67, 0x82020E94
+static const f32 KAF_MODE_COUNTDOWN_TIME_SECONDS[ModeManager::KI_GAME_MODE_SLOTS] =   // :70 (`[17]` there), 0x82020E98
+{
+    2.5f,  // 0  0x82020E98 E_MODE_OFFLINE_RACE
+    6.0f,  // 1  0x82020E9C E_MODE_FACE_OFF
+    0.0f,  // 2  E_MODE_OFFLINE_SHOWTIME        [!] AUTHORED ZERO
+    3.3f,  // 3  0x82020EA4 E_MODE_ROAD_RAGE               (0x40533333)
+    3.0f,  // 4  0x82020EA8 E_MODE_PURSUIT
+    5.0f,  // 5  0x82020EAC E_MODE_BURNING_ROUTE
+    5.0f,  // 6  0x82020EB0 E_MODE_ELIMINATOR              (authored NULL mode slot; the table entry is real)
+    2.5f,  // 7  0x82020EB4 E_MODE_STUNT_ATTACK
+    3.3f,  // 8  0x82020EB8 E_MODE_MARKED_MAN              (0x40533333)
+    5.0f,  // 9  0x82020EBC E_MODE_TRAFFIC_ATTACK          (authored NULL mode slot)
+    3.0f,  // 10 0x82020EC0 E_MODE_ONLINE_RACE
+    3.0f,  // 11 0x82020EC4 E_MODE_ONLINE_ROAD_RAGE
+    3.0f,  // 12 0x82020EC8 E_MODE_ONLINE_FUGITIVE
+    3.0f,  // 13 0x82020ECC E_MODE_ONLINE_BURNING_HOME_RUN
+    3.0f,  // 14 0x82020ED0 E_MODE_ONLINE_FREE_BURN
+    0.0f,  // 15 E_MODE_ONLINE_FREE_BURN_LOBBY  [!] AUTHORED ZERO
+    0.0f,  // 16 E_MODE_ONLINE_SHOWTIME         [!] AUTHORED ZERO
+    3.0f,  // 17 0x82020EDC E_MODE_ONLINE_MODE_END
+};
+static const f32 KF_ONLINE_ROAD_RAGE_BLUE_TEAM_HEADSTART        = 5.0f;     // :93, 0x82020EE0
+static const f32 KF_ONLINE_BURNING_HOME_RUN_BLUE_TEAM_HEADSTART = 3.0f;     // :94, 0x82020EE4
+static const f32 KF_PUSHED_FORWARD_GRID_DIST                    = 35.0f;    // :100, 0x82020EE8
+static const f32 KF_TIME_UP_OUTRO_SECONDS                       = 3.0f;     // :103, 0x82020EEC
+static const f32 KF_TIME_IN_FREEBURN_FOR_TRAINING_TIP           = 240.0f;   // :105, 0x82020EF0
+static const f32 KF_TIME_ONLINE_FOR_WIN_CAR_TIP                 = 300.0f;   // :107, 0x82020EF4
 
 // ARTIST 82350DE0. Publish the paused mode snapshot before advancing the
 // previous-state mirror; a finished mode still exits while simulation is paused.
@@ -1750,35 +1785,13 @@ namespace BrnGameState
 // [!] Entries 3 and 8 are 0x40533333 == 3.2999999523f; they are authored 3.3f.
 // STUNT_ATTACK (7) == 2.5 s -- the value the stunt-race campaign's boot oracle expects.
 // ---------------------------------------------------------------------------
-static const f32 KAF_MODE_COUNTDOWN_TIME_SECONDS[ModeManager::KI_GAME_MODE_SLOTS] =   // DWARF cpp:70 (`[17]` there)
-{
-    2.5f,  // 0  E_MODE_OFFLINE_RACE
-    6.0f,  // 1  E_MODE_FACE_OFF
-    0.0f,  // 2  E_MODE_OFFLINE_SHOWTIME        [!] AUTHORED ZERO
-    3.3f,  // 3  E_MODE_ROAD_RAGE               (0x40533333)
-    3.0f,  // 4  E_MODE_PURSUIT
-    5.0f,  // 5  E_MODE_BURNING_ROUTE
-    5.0f,  // 6  E_MODE_ELIMINATOR              (authored NULL mode slot; the table entry is real)
-    2.5f,  // 7  E_MODE_STUNT_ATTACK
-    3.3f,  // 8  E_MODE_MARKED_MAN              (0x40533333)
-    5.0f,  // 9  E_MODE_TRAFFIC_ATTACK          (authored NULL mode slot)
-    3.0f,  // 10 E_MODE_ONLINE_RACE
-    3.0f,  // 11 E_MODE_ONLINE_ROAD_RAGE
-    3.0f,  // 12 E_MODE_ONLINE_FUGITIVE
-    3.0f,  // 13 E_MODE_ONLINE_BURNING_HOME_RUN
-    3.0f,  // 14 E_MODE_ONLINE_FREE_BURN
-    0.0f,  // 15 E_MODE_ONLINE_FREE_BURN_LOBBY  [!] AUTHORED ZERO
-    0.0f,  // 16 E_MODE_ONLINE_SHOWTIME         [!] AUTHORED ZERO
-    3.0f,  // 17 E_MODE_ONLINE_MODE_END
-};
+// (KAF_MODE_COUNTDOWN_TIME_SECONDS is defined with the file constants at the top of this file.)
 
 // The two team-1 (RED) countdown bonuses GetCountdownTimeForMode adds. Image-dumped this session:
 //   flt_82020F98 == 0x40A00000 == 5.0f  -- mode 11 (E_MODE_ONLINE_ROAD_RAGE)
 //   flt_82020F90 == 0x40400000 == 3.0f  -- mode 13 (E_MODE_ONLINE_BURNING_HOME_RUN)
 // DWARF BrnModeManager.cpp:93 / :94 name them KF_ONLINE_ROAD_RAGE_BLUE_TEAM_HEADSTART and
 // KF_ONLINE_BURNING_HOME_RUN_BLUE_TEAM_HEADSTART (file-scope, no `extern`: internal linkage).
-static const f32 KF_ONLINE_ROAD_RAGE_BLUE_TEAM_HEADSTART        = 5.0f;   // 0x82020F98
-static const f32 KF_ONLINE_BURNING_HOME_RUN_BLUE_TEAM_HEADSTART = 3.0f;   // 0x82020F90
 
 // The burning-route upload score is the finish time in MILLISECONDS.
 // Image-dumped: flt_820DB5C8 == 0x447A0000 == 1000.0f.
@@ -1855,26 +1868,24 @@ f32 ModeManager::GetCountdownTimeForMode() const
     //  banner resolves.)
 
     // ARTIST 0x82327D60..0x82327D78 indexes the table whether or not the assert fired (no guard, as the console does).
-    const f32 lfCountdownTimeForMode = KAF_MODE_COUNTDOWN_TIME_SECONDS[meCurrentGameModeType];
+    f32 lfCountdownTimeForMode = KAF_MODE_COUNTDOWN_TIME_SECONDS[meCurrentGameModeType];
 
-    // The two modes' blocks sit in the order home run (0x82327D88), road rage (0x82327DB0) with the tests in value
-    // order (`cmpwi 0xB` beq, `cmpwi 0xD`): the layout of a two-case switch, home-run case written first.
+    // DWARF :2181 is the one local, added to in both cases and returned once (PS3 lines :2183, :2189..:2191, :2200..:2202, :2215).
     switch (meCurrentGameModeType)
     {
-    case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
-        if (mScoringSystem.GetPlayerTeam(mpGameStateModule->GetPlayerActiveRaceCarIndex()) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
-        {
-            return lfCountdownTimeForMode + KF_ONLINE_BURNING_HOME_RUN_BLUE_TEAM_HEADSTART;     // 0x82020F90 == 3.0f
-        }
-        break;
     case GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
         if (mScoringSystem.GetPlayerTeam(mpGameStateModule->GetPlayerActiveRaceCarIndex()) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
         {
-            return lfCountdownTimeForMode + KF_ONLINE_ROAD_RAGE_BLUE_TEAM_HEADSTART;            // 0x82020F98 == 5.0f
+            lfCountdownTimeForMode += KF_ONLINE_ROAD_RAGE_BLUE_TEAM_HEADSTART;
+        }
+        break;
+    case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+        if (mScoringSystem.GetPlayerTeam(mpGameStateModule->GetPlayerActiveRaceCarIndex()) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
+        {
+            lfCountdownTimeForMode += KF_ONLINE_BURNING_HOME_RUN_BLUE_TEAM_HEADSTART;
         }
         break;
     }
-
     return lfCountdownTimeForMode;
 }
 
@@ -2752,7 +2763,6 @@ namespace BrnGameState
 // IMAGE-CITED: scratch/postfx_step9_final/envfix/work/image.bin, offset 0x20EE8 (VA 0x82020EE8,
 // big-endian) reads 42 0C 00 00 == 35.0f exactly. (Its neighbour at 0x82020EEC is 40 40 00 00 ==
 // 3.0f and belongs to a different constant -- do not widen this to a pair.)
-static const f32 KF_PUSHED_FORWARD_GRID_DIST = 35.0f;
 
 // (StartModeIntro posts K_INVALID_LANDMARK, BrnGameStateTypes.h:78, in its action-44 payload.)
 
@@ -2848,59 +2858,34 @@ void ModeManager::SetStartingGrid(GameModeParams* lpGameModeParams, s32 liCarCou
 {
     CGS_ASSERT_AT(lpGameModeParams != 0, "lpGameModeParams != NULL", CGS_ARTIST_FILE, 4147);   // BrnModeManager.cpp:4147
 
-    // X360 @0x82328674 `lwz r11, 0x40(r30)`. +0x40 == 64 == GameModeParams::mTrafficLightTriggerId
-    // on the console layout (miNumRivals/miNumNetworkPlayers 0..1, mfProgressionRankAsRatio +4,
-    // maNetworkPlayerID[8] +8, mSpecialEventCarId +40, the three traffic floats +48/+52/+56,
-    // meStartMechanism +60 -> mTrafficLightTriggerId +64). Reached BY NAME here.
-    const LightTriggerId lTriggerId = lpGameModeParams->mTrafficLightTriggerId;
+    // DWARF BrnModeManager.cpp:3934: the index is declared at the top of the body.
+    s32 liGridIndex;
 
-    if (lTriggerId.IsValid())
+    // ARTIST reads the trigger id from the params at both uses (lwz 0x40(r30) at 0x82328674 and 0x823286A8).
+    if (lpGameModeParams->mTrafficLightTriggerId.IsValid())
     {
-        const BrnTraffic::LightTriggerStartData* lpStartData = GetStartDataForTrafficLight(lTriggerId);
+        const BrnTraffic::LightTriggerStartData* lpStartData =
+            GetStartDataForTrafficLight(lpGameModeParams->mTrafficLightTriggerId);
         CGS_ASSERT_AT(lpStartData != 0, "lpStartData != NULL", CGS_ARTIST_FILE, 4155);   // :4155
-
-        // X360 @0x823286D8 `lbz r11, 0x190(r29)` -- an UNSIGNED byte compare against liCarCount.
         CGS_ASSERT_AT(lpStartData->GetNumStartPositions() >= static_cast<u32>(liCarCount),
                    "lpStartData->GetNumStartPositions() >= static_cast<uint32_t>( liCarCount )", CGS_ARTIST_FILE, 4156);   // :4156
 
-        for (s32 liIndex = 0; liIndex < liCarCount; ++liIndex)
+        for (liGridIndex = 0; liGridIndex < liCarCount; liGridIndex++)
         {
-            // X360 order matters: the DIRECTION is fetched first (v127) because the push-forward
-            // offset is derived from it before the position is read.
-            const Vector3 lDirection = lpStartData->GetStartDirection(static_cast<u32>(liIndex));
+            Vector3 lStartPositionModifier;   // DWARF :3950
+            Vector3 lStartDirection;          // DWARF :3951
 
-            // `vspltisw128 v125, 0` is hoisted out of the loop and copied into v126 every
-            // iteration -- i.e. the offset starts at the ALL-FOUR-LANE zero vector each time
-            // round (SetZero() clears w too, which is what vspltisw does).
-            Vector3 lOffset;
-            lOffset.SetZero();
+            // The direction is read first: the push-forward offset is derived from it.
+            lStartDirection = lpStartData->GetStartDirection(static_cast<u32>(liGridIndex));
+            lStartPositionModifier.SetZero();
             if (lbPushForwards)
             {
-                // `vspltw v0,v0,0` then `vmulfp128 v126, v127, v0`: the scalar 35.0f is splatted
-                // and multiplied component-wise, i.e. a plain scale of the unit direction.
-                lOffset = lDirection * KF_PUSHED_FORWARD_GRID_DIST;
+                lStartPositionModifier = lStartDirection * KF_PUSHED_FORWARD_GRID_DIST;
             }
 
-            const Vector3 lPosition =
-                lpStartData->GetStartPosition(static_cast<u32>(liIndex)) + lOffset;
-
-            // [!] FIX ROUND 2026-08-26 (CLOSURE) -- CROSS-FILE DUPLICATE RESOLVED, this end
-            // dropped. The console fires "BrnMath::IsNormal( lDirection )" exactly ONCE per grid
-            // slot (BeginAssert @0x823287B0, line 0x490 == 1168, file BrnGameModeParams.h), and
-            // that line belongs to AddStartLocation, not to SetStartingGrid -- it is here only
-            // because the console inlined the callee. AddStartLocation is header-inline now
-            // (BrnGameModeParams.h) and carries that same guard verbatim, so restating it at this
-            // call site would fire it twice per car and poison the H10 assert storm, whose whole
-            // value is that each line names ONE missing wire. Same ruling, same reason, as the
-            // "lpTrafficData" de-duplication at :150-155 above.
-            // [x] header_request R5 (LANDED -- see the STATUS stamp at the top of this file). The console inlines GameModeParams::AddStartLocation
-            // (DWARF BrnGameModeParams.h:577, `void AddStartLocation(Vector3, Vector3)`) down to
-            // "build a 32-byte StartLocation{position, direction} on the stack and call
-            // Array<StartLocation,8>::Append @0x82317C58 on this+0x150". maStartLocations is
-            // PRIVATE in this tree's GameModeParams and there is no public mutator, so the
-            // de-inlined named call is what is written -- reaching past the accessor with raw
-            // offset math would be exactly the fabrication the wave rules forbid.
-            lpGameModeParams->AddStartLocation(lPosition, lDirection);
+            // AddStartLocation (header-inline) carries the "BrnMath::IsNormal( lDirection )" assert.
+            lpGameModeParams->AddStartLocation(
+                lpStartData->GetStartPosition(static_cast<u32>(liGridIndex)) + lStartPositionModifier, lStartDirection);
         }
     }
 }
@@ -4950,11 +4935,9 @@ void ModeManager::ExitCurrentMode(GameStateModuleIO::OutputBuffer* lpOutput,
     {
         // `cmpwi r31,-1 / cmpwi r31,0x12` -- E_MODE_NONE or the 18 "no next mode" sentinel
         // UpdateCurrentMode passes (hazards H3: 18 == KI_GAME_MODE_SLOTS, one past the last slot).
-        const bool lbNoSuccessorNamed =
-            (leNewGameMode == GameStateModuleIO::E_MODE_NONE) ||
-            (static_cast<s32>(leNewGameMode) == KI_GAME_MODE_SLOTS);
-
-        if (IsShowtimeGameMode() && !lbHasAborted && lbNoSuccessorNamed)
+        if (IsShowtimeGameMode() && !lbHasAborted &&
+            (leNewGameMode == GameStateModuleIO::E_MODE_NONE ||
+             static_cast<s32>(leNewGameMode) == KI_GAME_MODE_SLOTS))
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
@@ -5875,10 +5858,6 @@ namespace BrnGameState
 //   0x82020EF0  43700000  240.0f  the lobby "you have been here 4 minutes" tip threshold
 //   0x82020F08  43960000  300.0f  the online "you have been online 5 minutes" tip threshold
 // KF_PFM_SECOND_PHASE_DELAY_SECONDS: the literal 0.2f at its uses (no DWARF name)
-static const f32 KF_TOTALLED_TIME_MODE_END  = 0.1f;
-static const f32 KF_TIME_UP_OUTRO_SECONDS          = 3.0f;
-static const f32 KF_ONLINE_RACE_TIME_LIMIT_SECONDS = 7200.0f;
-static const f32 KF_ONLINE_ROAD_RAGE_SECONDS_PER_KM = 120.0f;
 
 // ---- action discriminants ---------------------------------------------------------------
 // [x] ALL FOUR NOW LIVE IN GameStateModuleIO::EGameActionType (landed 2026-08-26, stuntrace waveB

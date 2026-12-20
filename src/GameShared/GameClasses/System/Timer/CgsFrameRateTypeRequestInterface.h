@@ -68,8 +68,8 @@ namespace CgsSystem
     // sites publish the same request to the output buffer before it is consumed.
     inline void FrameRateTypeRequestInterface::RequestFrameRateTypeChange(EFrameRateManagerType leType)
     {
-        meRequestedFrameRateType = leType;
-        mbIsFrameRateTypeChangeRequested = true;
+        mbIsFrameRateTypeChangeRequested = true;   // PS3 line h:130, ARTIST 0x82350124
+        meRequestedFrameRateType = leType;         // PS3 line h:131, ARTIST 0x82350128
     }
 
     #undef CGS_ARTIST_CGSFRAMERATETYPEREQUESTINTERFACE_FILE

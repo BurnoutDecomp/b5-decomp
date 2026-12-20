@@ -337,8 +337,6 @@ namespace BrnGameState
         // Vector3::SetZero calls (DWARF's call list), the scalar members :378..:401, then RingBuffer<CgsID>::Clear :403,
         // RingBuffer<u16>::Clear :404, mbPlayerIsCrashing :407, mfPlayerBoostPercentage :408, Array::Clear and the
         // liIndex loop of DWARF's lexical block (:410) that zeroes the four per-class counters.
-        mPlayerPosLastFrame.SetZero();                 // +0x20
-        mPlayerPosLastStored.SetZero();                // +0x30
 
         miBaseScore                    = 0;      // +0x2DC  :378
         miScoreMultiplier              = 1;      // +0x2E4  :379
@@ -358,6 +356,8 @@ namespace BrnGameState
         //  the invented `= 0.0f` that sat here was removed 2026-09-23, crash-parity G10-D10. Update
         //  re-arms it to 0.5 (flt_82001DA0 @0x82320A5C) in the same breath as the only
         //  mbAboutToResetCombo = true store, so nothing reads the value ClearData would have left.)
+        mPlayerPosLastFrame.SetZero();                 // +0x20
+        mPlayerPosLastStored.SetZero();                // +0x30
         mfTimeContactingWall           = 0.0f;   // +0x310  :396
         mfTimeSinceModeStart           = 0.0f;   // +0x48   :397
         mfTimeSinceLastEvent           = 0.0f;   // +0x44   :398
@@ -370,9 +370,9 @@ namespace BrnGameState
         // count word). DWARF's ClearData lists RingBuffer<CgsID>::Clear, RingBuffer<uint16_t>::Clear and Array::Clear.
         mRecentStuntSet.Clear();                       // :403
         mRecentlyHitPropSet.Clear();                   // :404
+        maRecentCrashes.Clear();                       // +0x27C
         mbPlayerIsCrashing             = true;         // +0x54   :407
         mfPlayerBoostPercentage        = 1.0f;         // +0x50   :408
-        maRecentCrashes.Clear();                       // +0x27C
 
         for (s32 liIndex = 0; liIndex < 4; ++liIndex)  // DWARF liIndex :410; ARTIST 0x82320DB4..0x82320DC0 (four stw 0)
         {
@@ -480,7 +480,7 @@ namespace BrnGameState
         mfTimeSinceLastEvent = 0.0f;
         // DWARF's call list (BrnCrashModeScoring.cpp:676): VecFloat(value), vpu::IsZero(VecFloat, default VecFloat(EPSILON)).
         // ARTIST 0x82320EC8..0x82320F24 is that inlined IsZero (vandc |x|, vcmpgtfp against EPSILON 0x82020B30).
-        if (rw::math::vpu::IsZero(VecFloat(lpEvent->mfTimeUntilStart)))
+        if (rw::math::vpu::IsZero(lpEvent->mfTimeUntilStart))
         {
             ++miCarDestructionBonus;   // *(this+0x328)
         }

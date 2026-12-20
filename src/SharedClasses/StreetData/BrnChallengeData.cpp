@@ -43,15 +43,6 @@ namespace BrnStreetData
         maScores[ E_SCORE_TYPE_CRASH ] = -1;
     }
 
-    // X360 SetScore @ 0x8230EC78: maScores[leScoreType] = liScore, guarded by the bounds assert.
-    void ScoreList::SetScore( ScoreType leScoreType, int32_t liScore )
-    {
-        CGS_ASSERT_AT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,
-            "leScoreType >=0 && leScoreType < E_SCORE_TYPE_COUNT",
-                CGS_ARTIST_HEADER, 601 /* ARTIST 0x8230ECA8 */);
-
-        maScores[ leScoreType ] = liScore;
-    }
 
     void ChallengeData::Construct()
     {

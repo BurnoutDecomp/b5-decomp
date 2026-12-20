@@ -77,6 +77,13 @@
 
 namespace BrnGameState
 {
+// DWARF BrnScoringSystem.cpp:43..:49 (internal linkage), ARTIST's .rdata run 0x82020F6C..0x82020F7C.
+static const f32 KF_MAX_SPEED_FOR_INACTIVITY_MPH = 2.0f;    // :43, 0x82020F6C
+static const f32 KF_MAX_BRAKE_FOR_INACTIVITY     = 0.1f;    // :44, 0x82020F70
+static const f32 KF_MAX_GAS_FOR_INACTIVITY       = 0.1f;    // :45, 0x82020F74
+static const f32 KF_MAX_STEERING_FOR_INACTIVITY  = 0.1f;    // :46, 0x82020F78
+static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
+
     // ------------------------------------------------------------------------
     // CompareRaceCarDistances  --  X360 0x823125B8  (BrnScoringSystem.cpp:533)
     // ------------------------------------------------------------------------
@@ -336,19 +343,19 @@ namespace BrnGameState
         if (lpState->mbCrashing
             || lpState->mfTimeInAir > 0.0f
             || lpState->mfTimeBoosting > 0.0f
-            || lpState->mfBrake > 0.1f
-            || lpState->mfGas > 0.1f)
+            || lpState->mfBrake > KF_MAX_BRAKE_FOR_INACTIVITY
+            || lpState->mfGas > KF_MAX_GAS_FOR_INACTIVITY)
         {
             mfPlayerTimeStationary = 0.0f;
             mfPlayerTimeWithoutInput = 0.0f;
         }
 
-        if (lpState->mfSpeedMPH > 2.0f)
+        if (lpState->mfSpeedMPH > 2.0f)   // KF_MAX_SPEED_FOR_INACTIVITY_MPH; ARTIST reads the 2.0f of another unit constant (0x820211CC, 0x8232015C), a load of its own
         {
             mfPlayerTimeStationary = 0.0f;
         }
 
-        if (std::fabs(lpState->mfSteering) > 0.1f)
+        if (std::fabs(lpState->mfSteering) > KF_MAX_STEERING_FOR_INACTIVITY)
         {
             mfPlayerTimeWithoutInput = 0.0f;
         }

@@ -1,6 +1,5 @@
 #include "GameSource/GameState/ModeManager/GameModes/BrnStuntAttackMode.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/GameModes/BrnStuntAttackMode.cpp"
-#include <cmath>                                                        // std::asin / std::fabs (the de-SIMD'd XMVectorASin + fabs)
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -17,6 +16,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // the active race-car accessors
 #include "SharedClasses/Progression/BrnRaceEventData.h"                 // RaceEventData::GetRankTime
 #include "rw/math/vpu/vector3_operation.h"                              // Vector3 Cross / Dot / Normalize / Magnitude
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"                      // ASin
 
 namespace BrnGameState
 {
@@ -49,7 +49,7 @@ namespace
     // 0x82345168 `lfs f0, flt_82CDB884`. image.bin @0xCDB884 == 3D B2 B8 C2 == 0.0872664600610733f
     // == 5 degrees in radians (5 * pi / 180 == 0.0872664626). AUTHORED as a float constant in the
     // data segment, not computed.
-    const f32 KF_DEFAULT_EXIT_ANGLE = 0.0872664600610733f;   // DWARF BrnStuntAttackMode.cpp:32, data 3D B2 B8 C2
+    const f32 KF_DEFAULT_EXIT_ANGLE = 5.0f * rw::math::fpu::DEGREES_TO_RADIANS;   // DWARF BrnStuntAttackMode.cpp:32, data 3D B2 B8 C2
 
     // 0x823451A0 `lfs f0, flt_82022E34`. image.bin @0x22E34 == 41 A0 00 00 == 20.0f. Compared
     // against |RaceCarState::mfSpeedMPH|, so the unit is mph.
@@ -361,45 +361,48 @@ void StuntAttackMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
     // ---- 0x82345008..0x823451CC : countdown-only ---------------------------------------------
     // `lwz r11, 0x28(r31) ; cmpwi 0 ; bne -> skip` -- GameMode::meCurrentState (+40) == 0 ==
     // E_GMS_COUNTDOWN. Everything below therefore only runs while the player is on the line.
-    if (GetCurrentState() != 0)
+    if (GetCurrentState() == 0)
     {
-        return;
+        // 0x82345014..0x82345038. The console calls PreWorldInputBuffer::GetTimerStatusInterface
+        // and reads the SIM timer status (the second 0x18-byte block): the words at +0x20 and +0x1C are
+        // its mfTimeStepMultiplier and mfBaseTimeStep (0x1C == 0x18 + 0x04, 0x20 == 0x18 + 0x08),
+        // multiplied and added to the countdown in one fused step.
+        mfCountdownTimer += lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+
+        // 0x8234503C..0x823450C4 (first GetPlayerDirection + normalise + dot).
+        // The console flattens the car's forward vector onto the XZ plane, normalises it, and dots it
+        // with mStartDir (which Start already normalised).
+        Vector3 lStartCrossProduct;   // DWARF BrnStuntAttackMode.cpp:172..:175
+        Vector3 lPlayerDirNoY;
+        f32     lfAngleToStart;
+        f32     lfDotToStart;
+
+        lPlayerDirNoY = lpActiveCarInterface->GetPlayerDirection();
+        lPlayerDirNoY.SetY(0.0f);
+        lfDotToStart = rw::math::vpu::Dot(rw::math::vpu::Normalize(lPlayerDirNoY), mStartDir);
+
+        // 0x823450C8..0x82345164 (second GetPlayerDirection -- the RAW one, pitch included -- then
+        // the cross product, its magnitude signed by the Y lane (Sgn) and XMVectorASin).
+        lStartCrossProduct = rw::math::vpu::Cross(lpActiveCarInterface->GetPlayerDirection(), mStartDir);
+        lfAngleToStart = rw::math::vpu::ASin(rw::math::vpu::Magnitude(lStartCrossProduct) * rw::math::vpu::Sgn(lStartCrossProduct.GetY()));
+
+        // 0x82345168..0x823451CC -- the three-way OR the console builds with two fall-through
+        // branches into `li r11,1`.
+        // [!] ASYMMETRY IS THE CONSOLE'S, NOT A TRANSCRIPTION SLIP: the angle test is
+        // `angle < 5 degrees && angle > 0` -- STRICTLY POSITIVE. A player rotated the other way (the
+        // cross product's Y lane negative, so a negative angle) does NOT satisfy this arm and has to
+        // fall through to the speed test or the 6-second timeout. The asm is
+        // `bge -> fallback ; ble(0.0) -> fallback ; dot <= 0 -> fallback` at 0x82345174..0x8234518C;
+        // there is no absolute value anywhere in the sequence. Do not "fix" it.
+        //
+        // 0x82345190..0x823451AC. sub_82310240 == GetPlayerRaceCarState (see the identification
+        // banner in BrnRCEntityActiveRaceCarOutputInterface.cpp); +0x3CC off the returned element is
+        // RaceCarState::mfSpeedMPH. Already moving fast enough -> stop holding the player.
+        mbPlayerPointingInStartDirection =
+            ((lfAngleToStart < KF_DEFAULT_EXIT_ANGLE) && (lfAngleToStart > 0.0f) && (lfDotToStart > 0.0f)) ||
+            (rw::math::vpu::Abs<float>(lpActiveCarInterface->GetPlayerRaceCarState()->mfSpeedMPH) > KF_MAX_DONUT_START_SPEED_MPH) ||
+            (mfCountdownTimer > KF_MAX_DONUT_START_TIME);
     }
-
-    // 0x82345014..0x82345038. The console calls PreWorldInputBuffer::GetTimerStatusInterface
-    // and reads the SIM timer status (the second 0x18-byte block): the words at +0x20 and +0x1C are
-    // its mfTimeStepMultiplier and mfBaseTimeStep (0x1C == 0x18 + 0x04, 0x20 == 0x18 + 0x08),
-    // multiplied and added to the countdown in one fused step.
-    mfCountdownTimer += lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
-
-    // 0x8234503C..0x823450C4 (first GetPlayerDirection + normalise + dot).
-    // The console flattens the car's forward vector onto the XZ plane, normalises it, and dots it
-    // with mStartDir (which Start already normalised).
-    Vector3 lPlayerDirNoY = lpActiveCarInterface->GetPlayerDirection();
-    lPlayerDirNoY.SetY(0.0f);
-    const f32 lfDotToStart = rw::math::vpu::Dot(rw::math::vpu::Normalize(lPlayerDirNoY), mStartDir);
-
-    // 0x823450C8..0x82345164 (second GetPlayerDirection -- the RAW one, pitch included -- then
-    // the cross product, its magnitude signed by the Y lane (Sgn) and XMVectorASin).
-    const Vector3 lStartCrossProduct = rw::math::vpu::Cross(lpActiveCarInterface->GetPlayerDirection(), mStartDir);
-    const f32 lfAngleToStart = static_cast<f32>(std::asin(static_cast<double>(rw::math::vpu::Magnitude(lStartCrossProduct) * rw::math::vpu::Sgn(lStartCrossProduct.GetY()))));
-
-    // 0x82345168..0x823451CC -- the three-way OR the console builds with two fall-through
-    // branches into `li r11,1`.
-    // [!] ASYMMETRY IS THE CONSOLE'S, NOT A TRANSCRIPTION SLIP: the angle test is
-    // `angle < 5 degrees && angle > 0` -- STRICTLY POSITIVE. A player rotated the other way (the
-    // cross product's Y lane negative, so a negative angle) does NOT satisfy this arm and has to
-    // fall through to the speed test or the 6-second timeout. The asm is
-    // `bge -> fallback ; ble(0.0) -> fallback ; dot <= 0 -> fallback` at 0x82345174..0x8234518C;
-    // there is no absolute value anywhere in the sequence. Do not "fix" it.
-    //
-    // 0x82345190..0x823451AC. sub_82310240 == GetPlayerRaceCarState (see the identification
-    // banner in BrnRCEntityActiveRaceCarOutputInterface.cpp); +0x3CC off the returned element is
-    // RaceCarState::mfSpeedMPH. Already moving fast enough -> stop holding the player.
-    mbPlayerPointingInStartDirection =
-        ((lfAngleToStart < KF_DEFAULT_EXIT_ANGLE) && (lfAngleToStart > 0.0f) && (lfDotToStart > 0.0f)) ||
-        (rw::math::vpu::Abs<float>(lpActiveCarInterface->GetPlayerRaceCarState()->mfSpeedMPH) > KF_MAX_DONUT_START_SPEED_MPH) ||
-        (mfCountdownTimer > KF_MAX_DONUT_START_TIME);
 }
 
 // ============================================================================================

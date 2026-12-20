@@ -20,6 +20,12 @@ bool OnlineBurningHomeRunMode::HasLoadingScreen() const
 {
     return true;
 }
+
+// X360 vtable slot 26 (vtbl+104): 0x82C296C8 == `li r3,1; blr`. The name is not recovered (BrnOnlineGameMode.h).
+bool OnlineBurningHomeRunMode::VirtualSlot26() const
+{
+    return true;
+}
 }
 
 // FOLDED FROM BrnOnlineBurningHomeRunMode_wBT_05.cpp

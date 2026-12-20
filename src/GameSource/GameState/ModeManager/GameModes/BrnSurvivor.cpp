@@ -18,8 +18,8 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
                          GameModeParams* lpGameModeParams, ScoringSystem*)
 {
     CGS_ASSERT_AT(lpStartGameModeParams->GetEventData(), "lpEventData", CGS_ARTIST_FILE, 67);
-    const BrnProgression::ProgressionRankData* lpRank = lpStartGameModeParams->GetProgressionRankData();
-    CGS_ASSERT_AT(lpRank, "lpProgressionRankData", CGS_ARTIST_FILE, 70);
+    const BrnProgression::ProgressionRankData* lpProgressionRankData = lpStartGameModeParams->GetProgressionRankData();
+    CGS_ASSERT_AT(lpProgressionRankData, "lpProgressionRankData", CGS_ARTIST_FILE, 70);
     lpGameModeParams->Construct(lpStartGameModeParams->GetGameModeType());
 
     // DWARF's call list (_compile BrnGameStateScoringAndModesUnity.cpp:5791..) runs GetProgressionRankAsRatio,
@@ -37,17 +37,17 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetTrafficDensitySurvival() :     "
-                                  << lpRank->GetTrafficDensitySurvival() << "\n";
+                                  << lpProgressionRankData->GetTrafficDensitySurvival() << "\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpStartGameModeParams->GetTrafficDensity() :             "
                                   << lpStartGameModeParams->GetTrafficDensity() << "\n";
-    lpGameModeParams->SetTrafficDensityScale(lpStartGameModeParams->GetTrafficDensity() * lpRank->GetTrafficDensitySurvival());
+    lpGameModeParams->SetTrafficDensityScale(lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensitySurvival());
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetLargeVehicleProbability() :    "
-                                  << lpRank->GetLargeVehicleProbability() << "\n";
-    lpGameModeParams->SetLargeVehicleProbability(lpRank->GetLargeVehicleProbability());
+                                  << lpProgressionRankData->GetLargeVehicleProbability() << "\n";
+    lpGameModeParams->SetLargeVehicleProbability(lpProgressionRankData->GetLargeVehicleProbability());
     lpGameModeParams->SetProgressionRankAsRatio(lpStartGameModeParams->GetProgressionRankAsRatio());
-    lpRank->GetOvertakingDifficulty(lpGameModeParams->mfOvertakingDifficulty);
+    lpProgressionRankData->GetOvertakingDifficulty(lpGameModeParams->mfOvertakingDifficulty);
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(6));
     // 0x823325A0..D0: OR 0x00000006E4016823; Hex-Rays corrupts both halves.
@@ -72,11 +72,10 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetPlayerWreckCount(CalculateMaxPlayerWrecks(lpStartGameModeParams));
     // ARTIST 0x8233263C..0x82332670: splats of the two ramp-time globals and of the params' rank ratio,
     // vsubfp then vmaddfp = rw::math::vpu::Lerp(a, b, t) = a + (b - a) * t (DWARF's call list names Lerp,
-    // three VecFloat constructors, Subtract and VecFloat::operator float; scalar_operation_inline.h:69).
+    // three VecFloat constructors, Subtract and VecFloat::operator float; scalar_operation_inline.h:69). The f32
+    // operands convert implicitly: ARTIST loads min, max, ratio; explicit VecFloat( ) operands load the ratio first.
     // The PS3 line table orders the statements BrnSurvivor.cpp:130 (this one), :131 (ramp timer), :134, :135, :138.
-    mfMaxRampTimer = rw::math::vpu::Lerp(rw::math::vpu::VecFloat(gfMarkedManMaxRampTime),
-                                         rw::math::vpu::VecFloat(gfMarkedManMinRampTime),
-                                         rw::math::vpu::VecFloat(lpGameModeParams->mfProgressionRankAsRatio));
+    mfMaxRampTimer = rw::math::vpu::Lerp(gfMarkedManMaxRampTime, gfMarkedManMinRampTime, lpGameModeParams->mfProgressionRankAsRatio);
     mfRampTimer = 0.0f;
     miBroadcastOpponentCount = 0;
     mbInShortcut = false;
@@ -111,9 +110,10 @@ void SurvivorMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
         if (lfPlayerDistanceToFinish < 2000.0f)   // 0x82004D08
         {
             // The two fctiwz conversions happen BEFORE their integer sum.
-            const f32 lfDistanceToFinishOpponentRatio = 1.0f - lfPlayerDistanceToFinish * 0.0005f;   // 0x82029250
-            liAllowedOpponentCount += static_cast<s32>(lfDistanceToFinishOpponentRatio
-                                                         * static_cast<f32>(miMaxOpponentCount + 1));
+            // (count * ratio, the order of the line above: it decides the operand order of the fadds at 0x8234D3D8.)
+            const f32 lfDistanceToFinishOpponentRatio = 1.0f - lfPlayerDistanceToFinish / 2000.0f;   // * 0.0005, 0x82029250
+            liAllowedOpponentCount += static_cast<s32>(static_cast<f32>(miMaxOpponentCount + 1)
+                                                         * lfDistanceToFinishOpponentRatio);
         }
         liAllowedOpponentCount = rw::math::vpu::Min(miMaxOpponentCount, liAllowedOpponentCount);
     }
@@ -125,7 +125,7 @@ void SurvivorMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
     }
     if (lpActiveCarInterface->IsPlayerCarActive() && !lpActiveCarInterface->IsPlayerCarCrashing()
         && lpActiveCarInterface->GetPlayerRaceCarState()->mi8Gear == 0)
-        mfTimeInReverse += lfTimeStep;   // 99.4: ARTIST's fadds takes (member, step) (0x8234D3D8), ours (step, member): D18, respelling gives the same
+        mfTimeInReverse += lfTimeStep;
     else
         mfTimeInReverse = 0.0f;
 }

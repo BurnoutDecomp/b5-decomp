@@ -23,18 +23,20 @@ typedef BrnPhysics::Vehicle::RaceCarState RaceCarState;
 
 namespace
 {
-    // E_STUNT_TYPE_CAR_LEAP / takedown award magnitudes (X360 literals, fed to UpdateScore).
-    const f32 KF_STUNT_AWARD          = 3000.0f;   // flt_8202112C
+    // ARTIST's .rdata run 0x8202112C..0x8202113C holds this file's five constants in this order: 3000.0f, 3000.0f, 100.0f,
+    // 0.25f, 102400.0f. Their names are not recovered (the class is X360-only: no DWARF, no PS3 symbol), so each is written
+    // as a literal at its use. The compiler keeps one address per value: both awards read 0x8202112C, 100.0f the pool's
+    // 0x820049E0, 0.25f 0x82021138 and 102400.0f 0x82020F50 (BrnScoringSystemDebugComponent.cpp's word).
+    //   0x8202112C 3000.0f  the takedown award (DealWithTakedown)
+    //   0x82021130 3000.0f  the car-leap award (UpdateCarLeapStunts)
+    //   0x82021134 100.0f / 0x82021138 0.25f  the leap's planar-distance and clearance limits (UpdateCarLeapStunts)
+    // 0x8202113C holds 102400.0f (320 m squared); UpdateCarsAroundPlayerAtTakeoff writes it as a literal (a named
+    // constant there loses that function's exact match in this standalone object).
     // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0)
 
     // Stunt-type ids the online scorer awards directly (indices into the base's per-type machinery).
     // KE_STUNT_TYPE_TAKEDOWN: the literal static_cast<EStuntType>(15) at its uses (no DWARF name)
     // KE_STUNT_TYPE_CAR_LEAP: the literal static_cast<EStuntType>(16) at its uses (no DWARF name)
-
-    // The leap-proximity thresholds the X360 vector math compares against (flt_82021138 = 0.25,
-    // flt_820049E0 = 100.0). Kept as named constants for the reconstructed scalar math.
-    const f32 KF_LEAP_MIN_HEIGHT      = 0.25f;     // flt_82021138
-    const f32 KF_LEAP_MAX_PLANAR_DIST = 100.0f;    // flt_820049E0
 
     // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82FADAE4 (.bss, reads 0.0 in the image). Searched: the
     // DWARF dump (no StuntModeScoringOnline, CarsAround or takeoff identifier; the FIGS build predates the class),
@@ -192,7 +194,7 @@ void StuntModeScoringOnline::DealWithTakedown()
     {
         if (RegisterStunt())
         {
-            UpdateScore(KF_STUNT_AWARD, static_cast<EStuntType>(15), false);
+            UpdateScore(3000.0f, static_cast<EStuntType>(15), false);   // 0x8202112C
             UpdateStuntRating(static_cast<EStuntType>(15), 0.0f, 0.0f, 0.0f);
         }
     }
@@ -359,13 +361,13 @@ u16 StuntModeScoringOnline::CalculateChainedMultipliers(u32 luAwesomeStuntTypes,
 // and the locals lpRaceCarState / liAllocatedIndex. Three passes over a per-call pool of CarLeapingData (an
 // ObjectPool<CarLeapingData,7,int> constructed on the stack, 0x8232D548..0x8232D578: Construct then Clear):
 //  1. every NETWORK car (IsRaceCarNetwork, header-inline: the asserts of BrnRaceCarEntityModuleOutputInterface.h:898/899
-//     sit in this function) that is not crashing and is at least KF_LEAP_MIN_HEIGHT (0.25, 0x82021138) clear above... of
+//     sit in this function) that is not crashing and is at least 0.25 (0x82021138) clear above... of
 //     the local player's car box (the player's Y minus the car's Y minus both half extents, RaceCarState +0x350) and within
 //     100.0 squared on the ground plane (0x820049E0) gets a CarLeapingData row: its index and its position relative to
 //     the local player;
 //  2. every row is matched with the persisted StoredLeapingData of the same car: when the horizontal dot product of the
 //     stored and current relative positions is negative the player has crossed over that car (the leap completed): the
-//     stunt is registered and scored (UpdateScore KF_STUNT_AWARD, category 16, then UpdateStuntRating) and the recent
+//     stunt is registered and scored (UpdateScore 3000.0f, category 16, then UpdateStuntRating) and the recent
 //     stunt's car-leap count (StuntInfo +0x16) goes up; otherwise the stored record is kept. A row with no stored record
 //     is stored. Each kept or stored record is marked in a local BitArray<7>;
 //  3. every stored record that was not marked is freed (the car stopped being leapt).
@@ -395,12 +397,12 @@ s32 StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterfa
             {
                 if ((lpLocalPlayersCarState->mTransform.Pos().GetY() - lpRaceCarState->mTransform.Pos().GetY() -
                      lpLocalPlayersCarState->mHalfExtent.GetY() - lpRaceCarState->mHalfExtent.GetY()).GetFloat() >=
-                    KF_LEAP_MIN_HEIGHT)
+                    0.25f)   // 0x82021138
                 {
                     const Vector3 lRelativePosition =
                         lpRaceCarState->mTransform.Pos() - lpLocalPlayersCarState->mTransform.Pos();
                     if ((lRelativePosition.GetX() * lRelativePosition.GetX() +
-                         lRelativePosition.GetZ() * lRelativePosition.GetZ()).GetFloat() <= KF_LEAP_MAX_PLANAR_DIST)
+                         lRelativePosition.GetZ() * lRelativePosition.GetZ()).GetFloat() <= 100.0f)   // 0x820049E0
                     {
                         const s32 liAllocatedIndex = laCarLeapingData.AllocateObject();
                         CGS_ASSERT_AT(liAllocatedIndex >= 0, "liAllocatedIndex >= 0", CGS_ARTIST_FILE, 416);
@@ -439,7 +441,7 @@ s32 StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterfa
                         {
                             if (RegisterStunt())
                             {
-                                UpdateScore(KF_STUNT_AWARD, static_cast<EStuntType>(16), false);
+                                UpdateScore(3000.0f, static_cast<EStuntType>(16), false);   // 0x8202112C
                                 UpdateStuntRating(static_cast<EStuntType>(16), 0.0f, 0.0f, 0.0f);
                                 ++mRecentStunt.mu16X360Tail16;
                             }
@@ -511,7 +513,7 @@ void StuntModeScoringOnline::UpdateCarsAroundPlayerAtTakeoff(const ActiveRaceCar
                 {
                     const Vector3 lToRaceCar =
                         lpRaceCarState->mTransform.Pos() - lpLocalPlayersCarState->mTransform.Pos();
-                    if (rw::math::vpu::MagnitudeSquared(lToRaceCar) < 102400.0f)
+                    if (rw::math::vpu::MagnitudeSquared(lToRaceCar) < 102400.0f)   // 0x8202113C
                     {
                         if (rw::math::vpu::Dot(
                                 rw::math::vpu::Normalize(lpLocalPlayersCarState->mLinearVelocity),

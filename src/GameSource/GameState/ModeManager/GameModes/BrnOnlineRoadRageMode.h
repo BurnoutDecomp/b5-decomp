@@ -23,6 +23,9 @@ public:
     // GameMode base's 0x827E2F38 (`li r3,0`). DWARF BrnOnlineRoadRageMode.h:15 declares this
     // override; ADDED 2026-08-26 with the 26-slot base.
     virtual bool HasLoadingScreen() const;
+
+    // Slot 26 (vtbl+104), ARTIST 0x82C296C8 (`li r3,1`): see BrnOnlineGameMode.h.
+    virtual bool VirtualSlot26() const;
 private:
     // Start initializes the generator at +0xC0 and passes it to the starting-grid setup.
     CgsNumeric::Random mRandom;

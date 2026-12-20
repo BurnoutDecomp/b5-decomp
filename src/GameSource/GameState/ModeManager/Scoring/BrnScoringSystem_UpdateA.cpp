@@ -146,6 +146,11 @@
 
 namespace BrnGameState
 {
+#ifndef BRN_GAMESTATE_SCORING_AND_MODES_UNITY
+// The original BrnScoringSystem.cpp is split in this tree: in the unity this is the copy of BrnScoringSystem_UpdateB.cpp (the
+// first piece); this member compiled alone needs its own.
+static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR = 1.35f;   // DWARF BrnScoringSystem.cpp:49, 0x82020F7C
+#endif
     namespace
     {
         // "No valid distance yet" sentinel (X360 flt_82CDB7D0). RaceCarPositioningData::Construct() /
@@ -363,7 +368,7 @@ namespace BrnGameState
                             lpModeManager->GetCheckpointPosition(static_cast<u32>(lPos.miCurrentCheckpoint));
                         const Vector3 lv3CarPos =
                             lpActive->GetRaceCarState(leIdx)->mTransform.wAxis; // RaceCarState+0x1F0+0x30
-                        lfGuessDistToCheckpoint = Length(lv3CheckpointPos - lv3CarPos) * 1.35f; // flt_82020F7C
+                        lfGuessDistToCheckpoint = Length(lv3CheckpointPos - lv3CarPos) * KF_DIST_TO_FINISH_FUDGE_FACTOR;
                     }
                     lPos.mfDistanceToFinish = lfGuessDistToCheckpoint + lfCheckpointBaseline; // +0x08
                 }

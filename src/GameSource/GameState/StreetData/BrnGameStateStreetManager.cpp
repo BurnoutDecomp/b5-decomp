@@ -3613,10 +3613,13 @@ void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutp
     BrnStreetData::ChallengeParScoresEntry   lParScoreData;
     BrnStreetData::ChallengePlayerScoreEntry lUserChallengeData;
     BrnStreetData::ChallengePlayerScoreEntry lUserPersonalBest;
-    s32  liSaveGameChallengeIndex = GetSaveGameChallengeIndexByRoadID( mpStreetData->GetRoad( lChallengeIndex )->GetId() );
+    s32  liSaveGameChallengeIndex;
     bool lbUserSetNewPersonalBest;
     bool lbNewHighScore;
     bool lbOnlineLossButOfflineWin = false;
+
+    // PS3 :2571, after the flag's store (ARTIST 0x82349700, 0x82349704).
+    liSaveGameChallengeIndex = GetSaveGameChallengeIndexByRoadID( mpStreetData->GetRoad( lChallengeIndex )->GetId() );
 
     if ( liSaveGameChallengeIndex >= 0 )
     {
@@ -3642,7 +3645,7 @@ void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutp
             mpGameStateModule->GetDeveloperChallengeManager()->OnSetRoadRule(
                 leScoreType,
                 liScore,
-                mpStreetData->GetRoad( lChallengeIndex )->GetId() );
+                GetRoad( lChallengeIndex )->GetId() );
 
             if ( leScoreType == BrnStreetData::E_SCORE_TYPE_CRASH )
             {
@@ -3729,7 +3732,7 @@ void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutp
 
             GameStateModuleIO::RoadRulesNewHighScoreAction lNewHighScoreAction;   // DWARF :2696
             lNewHighScoreAction.mPlayerName.Construct( "" );
-            lNewHighScoreAction.mRoadId                   = mpStreetData->GetRoad( lChallengeIndex )->GetId();
+            lNewHighScoreAction.mRoadId                   = GetRoad( lChallengeIndex )->GetId();
             lNewHighScoreAction.mbIsLocalPlayer           = true;
             lNewHighScoreAction.meScoreType               = leScoreType;
             lNewHighScoreAction.mbIsWholeRoadOwned        = lCurrentHighScoreEntry.IsWholeChallengeOwnedBySamePlayer();
@@ -3766,7 +3769,7 @@ void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutp
                         "mpProgressionManager->GetAchievementManager()", CGS_ARTIST_FILE, 2762 );
 
             mpProgressionManager->GetAchievementManager()->OnSetRoadRule(
-                leScoreType, mpStreetData->GetRoad( lChallengeIndex )->GetId() );
+                leScoreType, GetRoad( lChallengeIndex )->GetId() );
 
             GameStateModuleIO::RequestGameTrainingAction lRequestTraining;   // DWARF :2740
             if ( HasPlayerBeatenParScore( lChallengeIndex, BrnStreetData::E_SCORE_TYPE_TIME )

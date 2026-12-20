@@ -34,6 +34,12 @@ bool OnlineRoadRageMode::HasLoadingScreen() const
     return true;
 }
 
+// X360 vtable slot 26 (vtbl+104): 0x82C296C8 == `li r3,1; blr`. The name is not recovered (BrnOnlineGameMode.h).
+bool OnlineRoadRageMode::VirtualSlot26() const
+{
+    return true;
+}
+
 // X360: BrnGameState::OnlineRoadRageMode::Start (0x823394A0), DWARF BrnOnlineRoadRageMode.cpp:50 (locals
 // :52 lpStartNetworkGameEvent, :53 lpStartNetworkRoundEvent, :55 liRoundNumber). Neither lpStartGameModeParams
 // nor lpScoringSystem is read. The grid stays on the event's own light trigger and is always shuffled

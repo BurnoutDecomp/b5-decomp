@@ -616,6 +616,9 @@ struct OnlinePlayerFinalisedEvent : public GameEvent<E_EVENT_ONLINE_PLAYER_FINAL
     BrnNetwork::NetworkPlayerID mNetworkPlayerID;
 
     void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID);
+
+    // DWARF BrnGameEvents.h:3075, header-inline (BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld 0x82345CF8).
+    BrnNetwork::NetworkPlayerID GetNetworkPlayerID() const { return mNetworkPlayerID; }
 };
 
 // mNetworkPlayerID at offset 0. 8 bytes.

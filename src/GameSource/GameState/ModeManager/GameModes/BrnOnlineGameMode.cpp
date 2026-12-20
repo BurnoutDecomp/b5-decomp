@@ -112,4 +112,10 @@ void OnlineGameMode::SendEvent(EGameModeEvent lEvent)
             break;
     }
 }
+
+// X360 vtable slot 26 (vtbl+104): 0x827E2F38 == `li r3,0; blr`. The name is not recovered (see the header).
+bool OnlineGameMode::VirtualSlot26() const
+{
+    return false;
+}
 }

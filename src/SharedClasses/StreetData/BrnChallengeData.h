@@ -88,18 +88,10 @@ namespace BrnStreetData
         // bounds assert the X360 emits (CgsBitArray.h:203) is owned by the BitArray call below:
         // ARTIST's 376 B copy 0x82325F08 holds the GetFirstNonZeroBit scan, then IsBitSet's own
         // streamed assert (`li r5,0xCB`) and nothing else, so the body carries no assert of its own.
-        // Header-inline (DWARF h:144, a 10-line in-class body), and ARTIST never expands it: all 26
-        // of its callers (StreetManager, BurnoutSkillzManager, ScoringSystem::GetHighestLobbyRoadRuleScore
-        // 0x8232B280, NetworkRoadRulesManager, the Gui road-rule events ...) hold a `bl 0x82325F08`, and
-        // ChallengeManager::HandleRoadRuleScore 0x82334D48 calls it at both of its constant-argument sites
-        // (0x82334E74 `li r4,0`, 0x82334F38 `li r4,1`).
-        //
-        // __declspec(noinline) is a VERIFIED BASELINE, not a recovered source spelling (DECISIONS D19
-        // amendment, the CgsBitArray.h / SingleList::PopFront precedents): the XDK folds the body into those
-        // two constant-argument sites, which ARTIST's compile of the same 376 B body does not. What it
-        // satisfies: HandleRoadRuleScore's two `bl ContainsData` calls (exact together with
-        // ChallengeListEntryAction::GetCgsIDTarget's forced expansion).
-        __declspec(noinline) bool ContainsData( ScoreType leScoreType ) const
+        // Header-inline (DWARF h:144 `const bool ContainsData(ScoreType) const`, a 10-line in-class body). ARTIST expands it
+        // at constant arguments (BurnoutSkillzManager::PreWorldUpdate 0x8234D964 / 0x8234D9D4) and calls the copy where the
+        // argument is a variable (ChallengeManager::HandleRoadRuleScore 0x82334E74 / 0x82334F38 passes its leScoreType).
+        const bool ContainsData( ScoreType leScoreType ) const
         {
             if ( leScoreType == E_SCORE_TYPE_COUNT )
             {
@@ -164,6 +156,17 @@ namespace BrnStreetData
     // (RoadRulesManagerDebugComponent::TriggerPersonalBest 0x8258AEB0). The score-type assert
     // carries the header's own line (li r5,0x198 at 0x8231B8F8).
 #define CGS_ARTIST_BRNCHALLENGEDATA_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\streetdata\\BrnChallengeData.h"
+    // Header line 601 (its own assert names this header). ARTIST keeps a copy at 0x8230EC78 and inlines it, the assert folded
+    // away, where the score type is constant (StreetManagerDebugComponent: the bare `stw` at 0x82341B94, 0x82341980, 0x82341DA8).
+    inline void ScoreList::SetScore( ScoreType leScoreType, int32_t liValue )
+    {
+        CGS_ASSERT_AT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,
+                       "leScoreType >=0 && leScoreType < E_SCORE_TYPE_COUNT",
+                       CGS_ARTIST_BRNCHALLENGEDATA_H_FILE, 601 );
+
+        maScores[ leScoreType ] = liValue;
+    }
+
     inline void ChallengeData::SetScore( ScoreType leScoreType, int32_t liScore )
     {
         CGS_ASSERT_AT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,

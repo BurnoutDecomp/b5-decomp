@@ -36,6 +36,9 @@ public:
     // override; ADDED 2026-08-26 with the 26-slot base.
     virtual bool HasLoadingScreen() const;
 
+    // Slot 26 (vtbl+104), ARTIST 0x82C296C8 (`li r3,1`): see BrnOnlineGameMode.h.
+    virtual bool VirtualSlot26() const;
+
     // The runner (blue team) left or lost the host: the nearest connected red-team car
     // becomes the runner (action 167). Called by ModeManager::SetPlayerDisconnected / HandleNewHostEvent.
     void PickNewBurningHomeRunRunner(const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,

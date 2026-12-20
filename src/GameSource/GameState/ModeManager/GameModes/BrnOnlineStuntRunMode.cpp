@@ -239,8 +239,9 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     // The online start flag is added when this mode reports a loading screen and the START PARAMS
     // event type is the online-fugitive mode (12), or unconditionally for the mode-end id (17). The
-    // gate reads StartGameModeParams::GetGameModeType() (X360 `lwz r11, 0x2D0(r25)`), NOT the event.
-    if ((HasLoadingScreen() && lpStartGameModeParams->GetGameModeType() == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE)
+    // gate reads StartGameModeParams::GetGameModeType() (X360 `lwz r11, 0x2D0(r25)`), NOT the event. The virtual is
+    // slot 26, not HasLoadingScreen's 24 (0x82339F1C `lwz r11, 0x68(r11)`); both return true for this mode.
+    if ((VirtualSlot26() && lpStartGameModeParams->GetGameModeType() == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE)
         || lpStartGameModeParams->GetGameModeType() == GameStateModuleIO::E_MODE_ONLINE_MODE_END)
     {
         lpGameModeParams->SetFlag(0x1000000000ull);
@@ -294,8 +295,8 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     GetModeManager()->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
 
     // Arm the countdown timer.
+    mfTimeRemaining    = KF_STUNT_RUN_TIME_SECONDS;    // *(this+240) = flt_82CDB7B8, read first (0x8233A3D4)
     mbHasCheckedFinish = false;                       // *(this+244) = 0
-    mfTimeRemaining    = KF_STUNT_RUN_TIME_SECONDS;    // *(this+240) = flt_82CDB7B8
 }
 
 // X360: BrnGameState::OnlineStuntRunMode::GetBestStartGridID (0x82331708).
@@ -368,6 +369,12 @@ LightTriggerId OnlineStuntRunMode::GetBestStartGridID(LightTriggerId lLightTrigg
 // the online-start-flag gate -- while this override was missing that gate could never fire.
 // NOTE: this is the ONLINE stunt run; the OFFLINE StuntAttackMode inherits the base FALSE.
 bool OnlineStuntRunMode::HasLoadingScreen() const
+{
+    return true;
+}
+
+// X360 vtable slot 26 (vtbl+104): 0x82C296C8 == `li r3,1; blr`. The name is not recovered (BrnOnlineGameMode.h).
+bool OnlineStuntRunMode::VirtualSlot26() const
 {
     return true;
 }

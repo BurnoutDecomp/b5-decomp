@@ -48,20 +48,20 @@ namespace BrnGameState
 
     namespace
     {
-        // Table layout constants (X360 inline immediates): the backing box origin (50,300), width 600,
-        // a 24px row pitch, and the per-cell text scale 20. The X360 packs these as float immediates.
-        const f32 KF_TABLE_ORIGIN_X   = 50.0f;
-        const f32 KF_TABLE_ORIGIN_Y   = 300.0f;
-        const f32 KF_TABLE_WIDTH      = 600.0f;
-        const f32 KF_ROW_PITCH        = 24.0f;
-        const f32 KF_TEXT_SCALE       = 20.0f;
-        const f32 KF_CELL_GAP_X       = 8.0f;   // gap added after the widest cell of a column (X360 +8.0)
-        const f32 KF_CELL_CHAR_WIDTH  = 4.0f;   // per-character advance estimate (X360 vrlimi128 width step)
+        // The table layout and the leap radius: ARTIST's .rdata run 0x82020F3C..0x82020F50, in this order, right before
+        // the row table below (0x82020F54). PROVISIONAL NAMES: the class is X360-only. The box width (600.0f) and the row
+        // pitch (24.0f, 0x82025D50) are not in the run: literals at their uses.
+        const f32 KF_TABLE_ORIGIN_X        = 50.0f;       // 0x82020F3C
+        const f32 KF_TABLE_ORIGIN_Y        = 300.0f;      // 0x82020F40
+        const f32 KF_TEXT_SCALE            = 20.0f;       // 0x82020F44
+        const f32 KF_CELL_CHAR_WIDTH       = 4.0f;        // 0x82020F48, per-character advance estimate
+        const f32 KF_CELL_GAP_X            = 8.0f;        // 0x82020F4C, gap after the widest cell of a column
+        // 0x82020F50 holds 102400.0f (320 m squared, unnamed): a literal at its use in GetChainableTableEntry.
 
         // The fixed row-header labels (X360 off_82CDB6FC[]). Row 0 is the player-name header column,
         // rows 1..6 are the chainable-stunt-multiplier bands. The leading "PLAYERS" is the column-0
         // header for the name row.
-        const char* const KAPC_ROW_HEADERS[7] =
+        const char* KAPC_ROW_HEADERS[7] =   // ARTIST .data 0x82CDB6FC: the pointers are not const
         {
             "PLAYERS", "BIG AIR", "SPINS", "ROLLS", "JUMPS", "BILLBOARD", "LEAP CARS",
         };
@@ -190,7 +190,7 @@ namespace BrnGameState
         // Both vectors are normalised before the dot product, exactly as the VMX body does.
         const Vector3 lToRaceCar =
             lpRaceCarState->mTransform.Pos() - lpLocalPlayersCarState->mTransform.Pos();
-        if (rw::math::vpu::MagnitudeSquared(lToRaceCar) >= 102400.0f)
+        if (rw::math::vpu::MagnitudeSquared(lToRaceCar) >= 102400.0f)   // 0x82020F50
             return;
 
         const f32 lfMotionDot = rw::math::vpu::Dot(
@@ -236,8 +236,8 @@ namespace BrnGameState
 
         // Backing box: from the table origin, 600 wide x (columns * row pitch) tall.
         const Vector2 lv2BoxMin = Vector2(KF_TABLE_ORIGIN_X, KF_TABLE_ORIGIN_Y);
-        const Vector2 lv2BoxSize = Vector2(KF_TABLE_WIDTH,
-                                               static_cast<f32>(liNumColumns) * KF_ROW_PITCH);
+        const Vector2 lv2BoxSize = Vector2(600.0f,   // 0x82021128
+                                               static_cast<f32>(liNumColumns) * 24.0f);   // 0x82025D50
         lRender.Draw2DBox(lv2BoxMin, lv2BoxSize, KU_BOX_COLOUR);
 
         char lacCell[280];
@@ -263,7 +263,7 @@ namespace BrnGameState
                 if (lfCellWidth > lfMaxCellWidth)
                     lfMaxCellWidth = lfCellWidth;
 
-                lfPenY += KF_ROW_PITCH;
+                lfPenY += 24.0f;   // 0x82025D50
             }
             lfPenX += lfMaxCellWidth + KF_CELL_GAP_X;
         }

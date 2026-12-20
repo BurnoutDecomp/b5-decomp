@@ -318,7 +318,8 @@ void GameMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
             const Vector3 lPosition  = lpRaceCarState->mTransform.Pos();
             const Vector3 lDirection = lPosition - lPlayerPosition;
 
-            const f32  lfDistance      = rw::math::vpu::Magnitude(lDirection);
+            // The difference is written twice: ARTIST orders the two dot products of 0x8232FC7C / 0x8232FC80 this way only then.
+            const f32  lfDistance      = rw::math::vpu::Magnitude(lPosition - lPlayerPosition);
             const bool lbAheadOfPlayer = (rw::math::vpu::Dot(lPlayerDirection, lDirection) >= 0.0f);
 
             // ARTIST 0x8232FCC8..0x8232FCEC: both distance tests are written out, each guarded by the side.

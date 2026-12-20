@@ -59,6 +59,9 @@ public:
     // target) inherits the base FALSE -- the two must not be conflated.
     virtual bool HasLoadingScreen() const;
 
+    // Slot 26 (vtbl+104), ARTIST 0x82C296C8 (`li r3,1`): see BrnOnlineGameMode.h.
+    virtual bool VirtualSlot26() const;
+
     // X360: BrnGameState::OnlineStuntRunMode::ShouldFinish (0x8233A3F0). Overrides
     // GameMode::ShouldFinish. True once the stunt-run countdown has run out.
     virtual bool ShouldFinish(ScoringSystem* lpScoringSystem);

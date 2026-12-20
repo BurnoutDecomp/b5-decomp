@@ -145,7 +145,7 @@ private:
     // BrnBurnoutSkillzManager.h:153 / X360 0x82322480
     void ClearAllBurnoutSkillzData();
 
-    // BrnBurnoutSkillzManager.h:157 (body in another TU)
+    // BrnBurnoutSkillzManager.h:157
     void ClearAllCurrentSkillzEarningData();
 
     // BrnBurnoutSkillzManager.h:164 / X360 0x823327B8

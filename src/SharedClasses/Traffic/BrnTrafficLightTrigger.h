@@ -173,7 +173,7 @@ struct LightTriggerStartData
     Vector3 GetStartDirection(u32 luIndex) const;  // X360 @ 0x8231BC68
 
     // --- declared-only (inlined / PS3-drift in the X360 build) for shape coherence ---
-    u32                 GetNumStartPositions() const;
+    u32                 GetNumStartPositions() const { return muNumStartingPositions; }   // DWARF h:139; ARTIST inlines it (lbz 0x190 at 0x823286D8)
     u32                 GetNumDestinations() const;
     CgsID               GetDestinationID(u32 luIndex) const;
     ERaceDesinationType GetDestinationDifficulty(u32 luIndex) const;

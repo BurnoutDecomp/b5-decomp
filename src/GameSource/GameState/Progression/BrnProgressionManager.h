@@ -416,6 +416,9 @@ public:
     // +133332 seat -- and this accessor -- the right one rather than mpCurrentCarData@+133328.
     LiveryData* GetCurrentLiveryData();
 
+    // DWARF h:536 (body h:1358), header-inline: forwards to the profile (ChallengeManager::OnProfileLoaded 0x82334BCC).
+    bool HasPlayerCompletedFreeburnChallenge(CgsID lFreeburnChallengeID) { return mProfile.HasPlayerCompletedFreeburnChallenge(lFreeburnChallengeID); }
+
     // The loaded ProgressionData resource (the event-junction table UnlockCarChallengeForCar walks).
     // DWARF h:415, header-inline: no ARTIST copy; StreetManager::FindRivalsByDistrict 0x82336378
     // inlines the HasMemoryResource test and the operator-> call.
