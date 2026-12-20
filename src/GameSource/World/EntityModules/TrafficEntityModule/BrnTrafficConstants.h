@@ -137,10 +137,19 @@ namespace BrnTraffic
     // DWARF :117. ARTIST 0x82C65CE0 splats 0.2f; Avoidance_GetBestVehicleDirection 0x8272C248 reads it (0x8300CF40).
     const VecFloat KF_TRAFFIC_AVOIDANCE_FEELERS_RECIP(1.0f / static_cast<f32>(KI_TRAFFIC_AVOIDANCE_FEELERS));
 
+    // DWARF :121..:124. ARTIST 0x820BA27C..0x820BA288.
+    static const f32 KF_TRAFFIC_AVOIDANCE_IMPACT_TIME_MAX          = 4.0f;
+    static const f32 KF_TRAFFIC_AVOIDANCE_IMPACT_TIME_SCORE_FACTOR = 10.0f;
+    static const f32 KF_TRAFFIC_AVOIDANCE_PASSING_MAX_DISTANCE     = 10.0f;
+    static const f32 KF_TRAFFIC_AVOIDANCE_HEIGHT_SKIP              = 3.0f;
+
     // DWARF :128/:129, the junction-fouling radius and its square. ARTIST 0x82C65D08 splats 3600.0f (0x8200D4E4) into
     // 0x8300CAD0.
     static const f32 KF_JUNCTION_FUP_MAX_RADIUS = 60.0f;
     const VecFloat KF_JUNCTION_FUP_MAX_RADIUS_SQ(KF_JUNCTION_FUP_MAX_RADIUS * KF_JUNCTION_FUP_MAX_RADIUS);
+    // DWARF :130/:131. ARTIST 0x820BA290 / 0x820BA294: the two junction-fouling scores that make the module act.
+    static const f32 KF_JUNCTION_FUP_SCORE_NEEDS_ACTION        = 65.0f;
+    static const f32 KF_JUNCTION_FUP_ONLINE_SCORE_NEEDS_ACTION = 200.0f;
 
     // ---- showtime ----------------------------------------------------------------------
 
@@ -165,7 +174,16 @@ namespace BrnTraffic
     // partIndex:[9..0]=0. That 14/10 split is the traffic subsystem's own and differs from
     // CgsSceneManager::EntityId's 8/12/12: this helper packs the raw u32 rather than calling
     // EntityId::Set.
-    CgsSceneManager::EntityId MakeTrafficEntityId(u32 luEntityIndex);
+    // DWARF :147 (local lEntityId :149): the body is in this header. The out-of-line copy is 0x827048C0; MakeVehiclePhysical
+    // 0x82747200 inlines it twice.
+    inline CgsSceneManager::EntityId MakeTrafficEntityId(u32 luVehicle)
+    {
+        CGS_ASSERT_AT(luVehicle < (1U << 14), "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)",
+                      "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h", 116);
+        CgsSceneManager::EntityId lEntityId;
+        lEntityId = (luVehicle << 10) | 0x02000000u;
+        return lEntityId;
+    }
 
     // The 14/10 split above, unpacked: (id >> 10) & 0x3FFF (`extrwi idx, id, 14, 8`). One definition
     // for every traffic file that reads it (BrnTrafficEntityModule.cpp's crashed-vehicle drains,

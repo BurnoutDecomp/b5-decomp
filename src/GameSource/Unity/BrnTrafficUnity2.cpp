@@ -24,6 +24,7 @@
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficLogger.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficParam.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficPatternGenerator.cpp"
+#include "../World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo.cpp"  // file name inferred: see the file
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficStaticParam.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficFlowType.cpp"

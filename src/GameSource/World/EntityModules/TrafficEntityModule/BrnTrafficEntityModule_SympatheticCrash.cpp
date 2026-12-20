@@ -181,40 +181,26 @@ void TrafficEntityModule::CrashVehicleForSympatheticCrashState(
         u32 luVehicle,
         BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput)
 {
-
-    Vehicle* const lpVehicle = GetVehicle(luVehicle);
+    Vehicle* lpVehicle = GetVehicle(luVehicle);
 
     CGS_ASSERT_AT(lpVehicle->IsPhysical(), "lpVehicle->IsPhysical()", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 17094);   // .cpp:17094
-    CGS_ASSERT_AT(lpVehicle->IsAlive(),    "IsAlive()", CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H, 1798);                 // BrnTrafficVehicle.h:1798
 
-    lpVehicle->SetPhysicalReason(static_cast<s8>(E_PHYSICALREASON_CRASHED));
+    lpVehicle->SetPhysicalReason(E_PHYSICALREASON_CRASHED);
 
     if (lpVehicle->IsRecoveringFromSlam())
     {
-        CgsSceneManager::EntityId lInvalid;
-        lInvalid = 0xFFFFFFFFu;   // `li r31, -1`
+        CgsSceneManager::EntityId lInvalidId;
+        lInvalidId = 0xFFFFFFFFu;   // `li r31, -1`
         RecordTrafficVehicleIsPhysical(luVehicle,
                                        MakeTrafficEntityId(luVehicle),
-                                       lInvalid,
+                                       lInvalidId,
                                        BrnPhysics::Vehicle::eCrashTrafficType_Standard,
                                        0.0f, 0.0f);
     }
 
-    CGS_ASSERT_AT(luVehicle < (1u << 14), "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 116);  // CgsEntityId.h:116
+    lpOutput->GetVehicleInputInterface()->SetTrafficCrashing(MakeTrafficEntityId(luVehicle));
 
-    CgsSceneManager::EntityId lGlobalTrafficId;
-    lGlobalTrafficId = (luVehicle << 10) | (BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
-
-    lpOutput->GetVehicleInputInterface()->SetTrafficCrashing(lGlobalTrafficId);
-
-    CGS_ASSERT_AT(lpVehicle->IsAlive(),
-               "IsAlive() || leType == BrnPhysics::Vehicle::eCrashTrafficType_Invalid", CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H, 1831);   // .h:1831
-    lpVehicle->SetCrashTrafficTypeRaw(
-        static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Standard));
-
-    // DIAG. NOT IN THE X360 BINARY. DELETE-WHEN-STABLE. The chain's payoff line: if this never
-    // prints, no traffic car ever chain-crashed and the [T6-tevt] drain below it has nothing to
-    // drain -- which is exactly the state this file was written to end.
+    lpVehicle->SetCrashTrafficType(BrnPhysics::Vehicle::eCrashTrafficType_Standard);
 }
 
 // =================================================================================================
@@ -295,9 +281,8 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     if (KF_SYMP_GIVE_UP_SPEED > lpVehicle->GetSpeed().GetFloat()
         && !lpPhysicsInfo->mbIsFatallyCrashing)
     {
-        lpVehicle->SetPhysicalReason(static_cast<s8>(E_PHYSICALREASON_NORMAL));
-        lpVehicle->SetCrashTrafficTypeRaw(
-            static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid));
+        lpVehicle->SetPhysicalReason(E_PHYSICALREASON_NORMAL);
+        lpVehicle->SetCrashTrafficType(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
         lpOutput->GetVehicleInputInterface()->SetTrafficNotCrashing(MakeTrafficEntityId(luVehicle));
 
         // DIAG. NOT IN THE X360 BINARY. DELETE-WHEN-STABLE. Prints BOTH inputs of the test
@@ -322,8 +307,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     if ((lpParam->muExtraBehaviourFlags & 1u) != 0u
         && lpVehicle->GetSympCrashState() == Vehicle::E_SYMPATHETIC_ACCELERATE)
     {
-        lpVehicle->SetSympCrashTime(KF_ZERO);
-        lpVehicle->SetSympCrashState(Vehicle::E_SYMPATHETIC_HEADON);
+        lpVehicle->SetSympatheticCrashState(Vehicle::E_SYMPATHETIC_HEADON);
     }
 
     // The steering direction every driving arm uses: the console normalises lvToTarget with
@@ -382,8 +366,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
 
         // 0x8273D8D8..0x8273D958 -- one mEffectRand LCG step, reduced mod 101, split at 50.
         const s32 liRoll = static_cast<s32>(mEffectRand.RandomUInt() % KU_SYMP_PERCENT_MODULUS);
-        lpVehicle->SetSympCrashTime(KF_ZERO);
-        lpVehicle->SetSympCrashState(liRoll < KI_SYMP_HANDBRAKE_PERCENT
+        lpVehicle->SetSympatheticCrashState(liRoll < KI_SYMP_HANDBRAKE_PERCENT
                                          ? Vehicle::E_SYMPATHETIC_HANDBRAKE
                                          : Vehicle::E_SYMPATHETIC_LOCKUP);
 

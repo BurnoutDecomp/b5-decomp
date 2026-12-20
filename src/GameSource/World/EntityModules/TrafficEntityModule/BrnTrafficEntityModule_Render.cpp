@@ -487,8 +487,8 @@ static f32 TrafficCoronaScale(Vector3 lPosition, Vector3 lCameraPosition)
                                __vnmsubfp(squared, __vmulfp(reciprocal, reciprocal), one),
                                reciprocal);
     const __vector4 distance = __vsel(__vmulfp(squared, reciprocal), zero, __vcmpeqfp(zero, squared));
-    const Vector4 eight(8.0f, 8.0f, 8.0f, 8.0f);
-    const Vector4 factor(0.0070422534f, 0.0070422534f, 0.0070422534f, 0.0070422534f);
+    const VecFloat eight(KF_CORONA_SCALE_DIST_AT_ONE);
+    const VecFloat factor(1.0f / (KF_CORONA_SCALE_DIST_AT_TWO - KF_CORONA_SCALE_DIST_AT_ONE));
     Vector4 result;
     result.mV = __vmaddfp(__vsubfp(__vcfsx(__vspltisw(2), 0), one),
         __vmulfp(__vmaxfp(__vsubfp(distance, eight.mV), zero), factor.mV), one);

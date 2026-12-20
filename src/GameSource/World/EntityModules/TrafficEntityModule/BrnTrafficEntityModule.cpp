@@ -160,18 +160,45 @@ namespace BrnTraffic
 {
 namespace
 {
+    const f32 KF_HULL_SYNC_ERROR_TEXT_SIZE = 28.0f;   // :109, 0x820BA7C0
+
     // :110 / :111 -- .data 0x82F2FE84 / 0x82F2FE88 (398.0 / 122.0); :112 -- slot 0x82CD23A4, initialiser 0x82C66700 [0x8300CBF0].
     const f32 KF_HULL_SYNC_ERROR_TEXT_POS_X = 398.0f;
     const f32 KF_HULL_SYNC_ERROR_TEXT_POS_Y = 122.0f;
     const Vector2 K_HULL_SYNC_ERROR_TEXT_POS(KF_HULL_SYNC_ERROR_TEXT_POS_X, KF_HULL_SYNC_ERROR_TEXT_POS_Y);
+
+    const f32 KF_RESET_ON_TRACK_KILL_RADIUS            = 75.0f;   // :119, 0x820BA7C4
+    const f32 KF_RESET_ON_TRACK_KILL_HALFHEIGHT        = 10.0f;   // :120, 0x820BA7C8
+    const f32 KF_RESET_ON_TRACK_KILL_RADIUS_ONLINE     = 12.0f;   // :122, 0x820BA7CC
+    const f32 KF_START_GAME_MODE_KILL_RADIUS           = 30.0f;   // :125, 0x820BA7D0
+    const f32 KF_START_GAME_MODE_KILL_RADIUS_WHOLESALE = 200.0f;   // :126, 0x820BA7D4
+    const f32 KF_TRAFFIC_LIGHT_DELAY                   = 5.0f;   // :127, 0x820BA7D8
 
     // :129 / :130 -- K_MIN is constant-initialised (.data 0x82F2FE8C == 0x7ACE); K_MAX is slot 0x82CD23A8, initialiser
     // 0x82C66740 (`lwz 0x82F2FE8C ; addi +0x23 ; stw`) [0x8300CB54]: MIN + 35. The drain's range test reads both ends.
     const CgsSceneManager::SceneQueryId K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID = 31438u;
     const CgsSceneManager::SceneQueryId K_MAX_AI_TRAFFIC_VOLUME_QUERY_ID = K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID + 35u;
 
+    const f32 KF_MIN_VEHICLES_PER_MINUTE                  = 1.0e-15f;   // :132, 0x820BA7DC
+    const f32 KF_SHOWTIME_SHOW_SCORE_RADIUS               = 45.0f;   // :135, 0x820BA7E0
+    const f32 KF_TRAFFIC_STOMP_DISTANCE                   = 20.0f;   // :136, 0x820BA7E4
+    const f32 KF_SCORE_HEIGHT_TWEAK_BY_VEHICLE_CLASS[4]   = { 1.6f, 3.2f, 4.0f, 4.5f };   // :137, 0x820BA7E8
+    const f32 KF_NEARY_TRAFFIC_MAX_DISTANCE               = 100.0f;   // :155, 0x820BA7F8
+    const f32 KF_TRAFFIC_DETECTINON_ASPECT_RATIO          = 6.0f;   // :156, 0x820BA7FC
+    const f32 KF_NEARBY_TRAFFIC_FOV                       = 0.5f;   // :157, 0x820BA800
+    const f32 KF_PULL_FRUSTUM_BACK_FROM_CAR               = 30.0f;   // :158, 0x820BA804
+    const f32 KF_TRAFFIC_DETECTION_NEAR_CLIP              = -4.0f;   // :159, 0x820BA808
+    const f32 KF_VEHICLE_MIN_DIST_FOR_SHOWTIME_CLEANUP_SQ = 225.0f;   // :160, 0x820BA80C
+    const f32 KF_BUS_MIN_DIST_FOR_SHOWTIME_CLEANUP_SQ     = 1600.0f;   // :161, 0x820BA810
+
     // :163 -- slot 0x82CD23AC, initialiser 0x82C66758: lfs 0x820BA8E0 (8.0) ; lvewx ; vspltw [0x8300D000].
     const VecFloat KVF_SELFILLUMINATION_MULTIPLER(8.0f);
+
+    const f32 KF_RACE_END_RAMP_DOWN_DIST                                = 1505.0f;   // :166, 0x820BA814
+    const f32 KF_RACE_END_RAMP_DOWN_SCALE                               = 0.5f;   // :167, 0x820BA818
+    const f32 KF_MIN_PLAYER_SPEED_FOR_NEAR_MISS                         = 30.0f;   // :196, 0x820BA83C
+    const f32 KF_MIN_PLAYER_DISTANCE_FOR_NEAR_MISS                      = 5.0f;   // :197, 0x820BA840
+    const f32 KF_MIN_PLAYER_DISTANCE_AGAINST_OTHER_PLAYER_FOR_NEAR_MISS = 10.0f;   // :198, 0x820BA844
 
     // :201 .. :204 -- slots 0x82CD23B0 (zero vector, 0x82C66780 [0x8300CCB0]), 0x82CD23B4 (100.0 from 0x820BA5C8
     // [0x8300CCC0]), 0x82CD23B8 (0.5 from 0x820BA62C [0x8300C990]), 0x82CD23BC (40000.0 [0x8300CA10]).
@@ -194,8 +221,16 @@ namespace
         Vector4(-0.3f, -0.3f,  0.9f,  0.4f)
     };
 
+    const f32 KF_AVOID_OFFCOURSE_SCORE_FACTOR   = 10.0f;   // :220, 0x820BA848
+    const f32 KF_AVOID_CONE_DEPTH_lhs           = 15.0f;   // :227, 0x820BA84C
+    const f32 KF_AVOID_CONE_HALF_ANGLE_lhs      = 10.0f;   // :228, 0x820BA850
+    const f32 KF_AVOID_CONE_SQUISHING_SCALE_lhs = 4.0f;   // :229, 0x820BA854
+
     // :231 -- slot 0x82CD23C4, initialiser 0x82C66990: lfs 0x820BA4D0 (0.7) [0x8300CEE0].
     const VecFloat KF_AVOIDANCE_OVERALLRISK_BRAKE(0.7f);
+
+    const f32 KF_SHOWTIME_CRASHMAGNET_DISTANCESQ = 2500.0f;   // :234, 0x820BA858
+    const f32 KF_SHOWTIME_MISBOUNCE_MIN_HEIGHT   = 4.0f;   // :235, 0x820BA85C
 
     // :238 / :239 / :240 -- slots 0x82CD23C8 (0.75 [0x8300CCF0]), 0x82CD23CC (0.9 [0x8300CA00]), 0x82CD23D0 (0.75 [0x8300CC10]).
     // ProcessContactPoint reads :238 (both front/back tests, 0x82720E40) and :240 (the sideways test, 0x82720E10); :239 has no reader.
@@ -203,8 +238,31 @@ namespace
     const VecFloat KF_CONTACT_SIDE(0.9f);
     const VecFloat KF_CONTACT_DISCARD_SIDE(0.75f);
 
+    const f32 KF_CONTACT_SIDE_DEBOUNCE_TIMER      = 1.0f;   // :241, 0x820BA860
+    const f32 KF_VEHICLE_MIN_STUCK_TIME           = 0.05f;   // :247, 0x820BA864
+    const f32 KF_MIN_TIME_FOR_STUCK               = 3.2f;   // :248, 0x820BA868
+    const f32 KF_VEHICLE_STUCK_TIME_RAMP_UP       = 2.0f;   // :249, 0x820BA86C
+    const f32 KF_VEHICLE_STUCK_TIME_RAMP_UP_THRES = 0.1f;   // :250, 0x820BA870
+    const f32 KF_VEHICLE_STUCK_REVERSE_CHANCE     = 0.4f;   // :252, 0x820BA874
+
     // :255 -- slot 0x82CD23D4, initialiser 0x82C66A30: lfs 0x82F31928 (KF_MPH_TO_MPS) * lfs 0x820BA86C (2.0), splat [0x8300CB90].
     const VecFloat KF_MIN_SPEED_TO_RECOVER(CgsCore::KF_MPH_TO_MPS * 2.0f);
+
+    const f32 KF_SYMPATHETIC_TIMEOUT                      = 6.0f;   // :256, 0x820BA878
+    const f32 KF_VEHICLE_HANDBRAKE_TILL_CRASH_TIME        = 0.1f;   // :257, 0x820BA87C
+    const f32 KF_VEHICLE_STUCK_TIME_MIN                   = 0.05f;   // :258, 0x820BA880
+    const f32 KF_VEHICLE_HANDBRAKE_TILL_CRASH_TIME_LOCKUP = 1.1f;   // :259, 0x820BA884
+    const f32 KF_SYMP_RAND_ACCEL_MIN                      = 30.0f;   // :260, 0x820BA888
+    const f32 KF_SYMP_RAND_ACCEL_MAX                      = 65.0f;   // :261, 0x820BA88C
+    const f32 KF_CRASHSLIDER_SYMPATHETIC_THRESHOLD        = 0.4f;   // :264, 0x820BA890
+    const f32 KF_NEARBY_TRAFFIC_SPHERE_VOLUME_RADIUS      = 70.0f;   // :267, 0x820BA894
+    const f32 KF_NUKER_MIN_SPEED_FOR_QUEUEING             = 5.0f;   // :269, 0x820BA898
+    const f32 KF_NUKER_MIN_DIST_FOR_KILLING               = 40.0f;   // :272, 0x820BA89C
+    const f32 KF_DENSITY_MIN_ACTIVE_HULLS                 = 9.0f;   // :274, 0x820BA8A0
+    const f32 KF_DENSITY_MAX_ACTIVE_HULLS                 = 72.0f;   // :275, 0x820BA8A4
+    const f32 KF_MIN_SCALED_DENSITY                       = 1.0f;   // :279, 0x820BA8A8
+    const f32 KF_PARAM_MIN_SPAWN_TIME                     = 2.0f;   // :281, 0x820BA8AC
+    const f32 KF_SHOWTIME_TRAFFIC_DENSITY                 = 20.0f;   // :283, 0x820BA8B0
 
     // :284 .. :288 -- slots 0x82CD23D8 (50 [0x8300CBA0]), 23DC (130 [0x8300C9E0]), 23E0 (110 [0x8300CAE0]), 23E4 (0.9397 [0x8300CED0]),
     // 23E8 (0.6428 [0x8300CAF0]); each lfs + lvewx + vspltw.
@@ -213,6 +271,14 @@ namespace
     const VecFloat KF_SHOWTIME_SPAWN_MIN_CAMERA_DIST_AHEAD(110.0f);
     const VecFloat KF_SHOWTIME_SPAWN_MAX_COS_ANGLE(0.9397f);
     const VecFloat KF_SHOWTIME_SPAWN_MIN_COS_ANGLE(0.6428f);
+
+    const f32 KF_SHOWTIME_SPAWN_CHECK_FREQUENCY = 2.0f;   // :289, 0x820BA8B4
+    const f32 KF_SHOWTIME_RANDOM_JITTER_AMOUNT  = 0.1f;   // :290, 0x820BA8B8
+    const f32 KF_FILL_RANDOM_JITTER_AMOUNT      = 0.3f;   // :293, 0x820BA8BC
+    const f32 KF_CALCACCEL_MIN_MULT_SPEED_DIST  = -50.0f;   // :298, 0x820BA8C0
+    const f32 KF_CALCACCEL_MAX_MULT_SPEED_DIST  = 10.0f;   // :299, 0x820BA8C4
+    const f32 KF_CALCACCEL_MIN_MULT             = 0.2f;   // :300, 0x820BA8C8
+    const f32 KF_CALCACCEL_MAX_MULT             = 2.5f;   // :301, 0x820BA8CC
 
     // :302 -- slot 0x82CD23EC, initialiser 0x82C66B30: lfs 0x82F31928 * lfs 0x820BA60C (90.0) [0x8300CB50].
     const f32 KF_CALCACCEL_MAX_SCALED_SPEED = CgsCore::KF_MPH_TO_MPS * 90.0f;
@@ -230,12 +296,24 @@ namespace
     const f32 KF_CALCACCEL_MAX_SYMP_CRASH_SPEED = CgsCore::KF_MPS_TO_MPH * 80.0f;
     const f32 KF_CALCACCEL_MAX_SYMP_CRASH_ACCEL = CgsCore::KF_MPS_TO_MPH * 2.0f;
 
+    const f32 KF_NEED_TO_SLOW_IMPATIENCE_MODIFIER     = 2.5f;   // :313, 0x820BA8D0
+    const f32 KF_NEED_TO_SLOW_DRIVE_AROUND_STICKINESS = 0.15f;   // :314, 0x820BA8D4
+    const f32 KF_PRECALC_MIN_DIST_FOR_STOP            = 5.0f;   // :316, 0x820BA8D8
+    const f32 KF_PRECALC_MIN_DRIVE_AROUND_SPEED       = 4.0f;   // :318, 0x820BA8DC
+    const f32 KF_PRECALC_MAX_DRIVE_AROUND_SPEED       = 8.0f;   // :319, 0x820BA8E0
+    const f32 KF_PRECALC_DIST_TO_CHANGE_SPEED         = 2.0f;   // :320, 0x820BA8E4
+    const f32 KF_D2T_GIVE_UP_ON_SLAM_PROB             = 0.05f;   // :327, 0x820BA8E8
+    const f32 KF_D2T_DIST_BEHIND_TO_INITIATE_TURN     = 15.0f;   // :329, 0x820BA8EC
+    const f32 KF_SHOWTIME_SYMP_CRASH_PROB             = 0.8f;   // :331, 0x820BA8F0
+
     // :332 / :335 / :336 / :339 -- slots 0x82CD240C (1600 [0x8300C9F0]), 2410 (3.33333 [0x8300C9A0]), 2414 (0.2 [0x8300CF60]),
     // 2418 (0.001 [0x8300C980]; not const in DWARF).
     const VecFloat KF_SHOWTIME_MAX_DIST_FOR_SWERVE_SQ(1600.0f);
     const VecFloat KVF_APPROX_WHEEL_RADIUS_RECIP(3.3333333f);
     const VecFloat KAF_FRONT_WHEEL_ROTATION_OFFSET(0.2f);
     VecFloat KF_IS_SIMILAR_TOLLERANCE(0.001f);
+
+    const f32 KF_UNGIVEUP_TIME = 4.0f;   // :342, 0x820BA8F4
 
     // :345 .. :347 / :351 -- slots 0x82CD241C (5 [0x8300CC50], 0x82C66CF0), 2420 (30 [0x8300CEC0]), 2424 (20 [0x8300C9D0]), 2428 (14400 [0x8300CB00]).
     // (:349 KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME is a plain float, in the function-side block.)
@@ -244,10 +322,20 @@ namespace
     const VecFloat KF_JUNCTION_FUP_NOT_DRIVING_SCORE(20.0f);
     const VecFloat KF_JUNCTION_FUP_FAR_FROM_BEHAVIOUR_CENTRE_SQ(14400.0f);
 
+    const f32 KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME            = 6.0f;   // :349, 0x820BA8F8
+    const f32 KF_JUNCTION_FUP_TIME_TILL_NEXT_PHYSICAL_KILL        = 1.0f;   // :353, 0x820BA8FC
+    const f32 KF_JUNCTION_FUP_TIME_TILL_NEXT_ONLINE_PHYSICAL_KILL = 0.5f;   // :354, 0x820BA900
+    const f32 KF_AVOID_CRASH_CONE_DEPTH_lhs                       = 30.0f;   // :356, 0x820BA904
+    const f32 KF_AVOID_CRASH_CONE_HALF_ANGLE_lhs                  = 10.0f;   // :357, 0x820BA908
+    const f32 KF_AVOID_CRASH_CONE_SQUISHING_SCALE_lhs             = 4.0f;   // :358, 0x820BA90C
+
     // :361 .. :363 -- slots 0x82CD242C (0.1 [0x8300CC70]), 2430 (100 [0x8300CC20]), 2434 (2 [0x8300CB60]).
     const VecFloat KF_GASBRAKE_MIN_SPEED(0.1f);
     const VecFloat KF_GASBRAKE_TIME_FOR_TINY_SPEED(100.0f);
     const VecFloat KF_GASBRAKE_TIME_TO_SLOW(2.0f);
+
+    const f32 KF_CALCACCEL_MIN_DIST_FOR_NO_SCALE        = -20.0f;   // :365, 0x820BA910
+    const f32 KF_EXTREME_SWERVE_DONT_USE_AVOIDANCE_TIME = 3.0f;   // :367, 0x820BA914
 
     // :378 .. :414 -- slots 0x82CD2438 .. 0x82CD2450 (initialisers 0x82C66E08 .. 0x82C66FA0), .bss 0x8300C9C0, CBE0, CF70, CC40, CF10, CBC0, CAC0.
     const Vector4 kfManoeuvreStuckReverse_MaxTime_Phase0Dot_Phase1Speed_W(3.0f, 0.866f, 2.0f, 0.0f);
@@ -378,7 +466,7 @@ namespace BrnTraffic
     //     CalculateAndSetSteeringUsingAvoidance @0x8273D258 reading 0x72869 as its middle.
     bool TrafficEntityModule::ShouldBeHollywoodAction()
     {
-        bool lbResult = !(mfCrashSliderFinalValue <= 0.01f) && mbAllowDivergentBehaviour; // 0x820BA5D4
+        bool lbResult = !(mfCrashSliderFinalValue <= KF_CRASHSLIDER_HOLLYWOOD_ACTION_THRESHOLD) && mbAllowDivergentBehaviour; // 0x820BA5D4
         if (!mbDEBUGTestSympCrash && !lbResult)
             return false;
         return true;
@@ -394,7 +482,7 @@ namespace BrnTraffic
         // ARTIST 0x82707FFC: the not-allowed exit comes first (bne over li r3,0; blr).
         if (!mbAllowDivergentBehaviour)
             return false;
-        return mfJunctionFUP >= 65.0f;
+        return mfJunctionFUP >= KF_JUNCTION_FUP_SCORE_NEEDS_ACTION;
     }
 
     // 0x827081D8: optional debug message, then clear the replay asset-ready byte.
@@ -1006,7 +1094,6 @@ namespace
     //     fatness = min( 0.44f, 0.49f * min( halfX, halfY, halfZ ) )
     // which is what keeps the three `>= 0.0f` asserts satisfiable for a small vehicle type.
     const f32 KF_VEHICLE_BBOX_FATNESS_SCALE = 0.49000001f;
-    const f32 KF_VEHICLE_BBOX_FATNESS_MAX   = 0.44f;
 
     // `addi r11, r28, 0x24` @0x8274A834 -- the scene VOLUME key for vehicle type N is
     // N + 36, zero-extended to the 64-bit VolumeId (`clrldi r11, r11, 32`), i.e. owner byte
@@ -1554,9 +1641,9 @@ bool TrafficEntityModule::Prepare( BrnTrafficIO::OutputBuffer_Prepare* lpOutputB
             if ( lfHalfZ < lfSmallestHalfExtent ) { lfSmallestHalfExtent = lfHalfZ; }
 
             f32 lfFatness = lfSmallestHalfExtent * KF_VEHICLE_BBOX_FATNESS_SCALE;
-            if ( KF_VEHICLE_BBOX_FATNESS_MAX < lfFatness )
+            if ( KF_VEHICLE_BBOX_FATNESS < lfFatness )
             {
-                lfFatness = KF_VEHICLE_BBOX_FATNESS_MAX;
+                lfFatness = KF_VEHICLE_BBOX_FATNESS;
             }
 
             const f32 lfBoxHalfX = lfHalfX - lfFatness;
@@ -1752,17 +1839,13 @@ namespace
     // FillNewHull @0x82743878 flt_820BA8BC. Per-car forward jitter, as a fraction of spacing.
 
     // 0x82722FE8: the per-second bulb-warmth step UpdateEffects @0x82756D48 takes.
-    const f32 KF_BULB_WARMTH_RATE = 5000.0f;
 
-    const f32 KF_SPAWN_JITTER_FRACTION = 0.30000001f;
 
     // FillNewHull @0x82743698 flt_82001C98, the same clamp pair CalcTimeToNextGeneration
     // @0x82721B08 uses: raise the scaled rate to this floor, never above the section's own.
-    const f32 KF_MIN_VEHICLES_PER_MINUTE = 1.0f;
 
     // SpawnNewTraffic's generator half @0x82748?? -- the headway a generator demands behind the
     // section's first param, expressed in seconds of lane speed (`fmuls f0, mfSpeed, 2.0`).
-    const f32 KF_GENERATOR_MIN_HEADWAY_SECONDS = 2.0f;
 
     // Construct's tuning block writes each member as one 16-byte store; these two spell the
     // `vspltw`-then-`stvx128` and the lane-wise forms. [DIAG-FREE] pure de-inlining.
@@ -2005,8 +2088,6 @@ void TrafficEntityModule::SetVehicleTransform(u32 luIndex, const Matrix44Affine&
 // DWARF BrnTrafficEntityModule.cpp:274..:277 (file scope): the active-hull range is const (9 / 72 on PS3;
 // ARTIST reads the 9 from its TU block, 0x820BA8A0), the two densities are plain tweakable data
 // (.data 0x82F2FDDC = 0.3 / 0x82F2FDE0 = 0.7, in declaration order).
-const f32 KF_DENSITY_MIN_ACTIVE_HULLS = 9.0f;      // :274
-const f32 KF_DENSITY_MAX_ACTIVE_HULLS = 72.0f;     // :275
 static f32 KF_DENSITY_MIN_TRAFFIC_DENSITY = 0.3f;  // :276 (internal: ARTIST anchors both off one base)
 static f32 KF_DENSITY_MAX_TRAFFIC_DENSITY = 0.7f;  // :277
 
@@ -2423,7 +2504,7 @@ void TrafficEntityModule::StaticVehicles_UpdateVehicles(
     StaticVehicles_CreateNewVehicles(lpInput);
 
     // The bulb-warmth delta is hoisted out of the loop by the console (0x82722FE8).
-    const s32 liBulbWarmthDelta = static_cast<s32>(mfSimTimeStep * KF_BULB_WARMTH_RATE);
+    const s32 liBulbWarmthDelta = static_cast<s32>(mfSimTimeStep * KF_BULB_WARMTH_DELTA_PER_SECOND);
 
     // The second set is mVehicleSoaData + 240 == mPhysicalVehicles (mVehicleSoaData is at
     // module +164560 and each FastBitArray<601> is 80 bytes).
@@ -2606,8 +2687,8 @@ void TrafficEntityModule::FillNewHull(u16 luHull)
         if (lpFlow->muVehiclesPerMinute != 0 && mfTrafficAmountScale > 0.0f)
         {
             const f32 lfSectionRate = static_cast<f32>(lpFlow->muVehiclesPerMinute);
-            const f32 lfFloor       = (lfSectionRate >= KF_MIN_VEHICLES_PER_MINUTE)
-                                          ? KF_MIN_VEHICLES_PER_MINUTE
+            const f32 lfFloor       = (lfSectionRate >= KF_MIN_SCALED_DENSITY)
+                                          ? KF_MIN_SCALED_DENSITY
                                           : lfSectionRate;
             const f32 lfScaled      = mfTrafficAmountScale * lfSectionRate;
             lfVehiclesPerMinute     = (lfScaled >= lfFloor) ? lfScaled : lfFloor;
@@ -2622,7 +2703,7 @@ void TrafficEntityModule::FillNewHull(u16 luHull)
         const f32 lfVehiclesLeftOver  = lfVehiclesToSpawn - lfWholeVehicles;
 
         const f32 lfDistPerVehicle = lpSection->mfLength / lfWholeVehicles;
-        const f32 lfJitterRange    = lfDistPerVehicle * KF_SPAWN_JITTER_FRACTION;
+        const f32 lfJitterRange    = lfDistPerVehicle * KF_FILL_RANDOM_JITTER_AMOUNT;
 
         f32 lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
                                0.0f, lfDistPerVehicle * lfVehiclesLeftOver,
@@ -2752,7 +2833,7 @@ void TrafficEntityModule::SpawnNewTraffic(const ActiveHullSet& lrNewActiveHulls)
                                                                         lpHull->GetRungLengthsForSection(luSection))
                                     - lpFirstParam->mfBackDist;
 
-            if ((lfFrontDist - lfDistanceIn) < (lpSection->mfSpeed * KF_GENERATOR_MIN_HEADWAY_SECONDS))
+            if ((lfFrontDist - lfDistanceIn) < (lpSection->mfSpeed * KF_PARAM_MIN_SPAWN_TIME))
             {
                 lbGenerate = false;
             }
@@ -3037,7 +3118,12 @@ void TrafficEntityModule::DEBUGDumpHullPredictions()
 // caller (0x827346B8 subfc / subfe: `(u16)(a - b) < 0x7FFF`).
 static bool UInt16IsLargerOrEqualWrapped(u16 lu16A, u16 lu16B)
 {
-    return static_cast<u16>(lu16A - lu16B) < 0x7FFFu;
+    // Two returns: the XDK then keeps the bool the caller tests (0x827346BC..0x827346D0); one `return a < b;` folds into the branch.
+    if (static_cast<u16>(lu16A - lu16B) < 0x7FFFu)
+    {
+        return true;
+    }
+    return false;
 }
 
 void TrafficEntityModule::AddPredictedHullChange(const HullChangeInfo& lInfo)
@@ -3047,13 +3133,13 @@ void TrafficEntityModule::AddPredictedHullChange(const HullChangeInfo& lInfo)
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "HULL SYNC DIVERGENCE: received historical prediction, our update is "
-                                       << static_cast<u32>(muUpdateCount) << "\n";
+                                       << muUpdateCount << "\n";
         }
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            *CgsDev::Log::gpDebugPrint << "info: arc=" << static_cast<s32>(lInfo.meActiveRaceCarIndex)
-                                       << ", fr=" << static_cast<u32>(lInfo.muUpdateFrame)
-                                       << ", hull=" << static_cast<u32>(lInfo.muNewActiveHull) << "\n";
+            *CgsDev::Log::gpDebugPrint << "info: arc=" << lInfo.meActiveRaceCarIndex
+                                       << ", fr=" << lInfo.muUpdateFrame
+                                       << ", hull=" << lInfo.muNewActiveHull << "\n";
         }
         mbHullSyncDivergence = true;
     }
@@ -3942,8 +4028,6 @@ namespace
 {
     // UpdateEventStarts' online grid clear (0x82743D40 / 0x82743D44): KillAllTrafficInCylinder's radius
     // f1 = flt_820BA5E8 == 30.0f (0x41F00000) and height f2 = flt_820BA5E4 == 10.0f (0x41200000), x360rd.
-    const f32 KF_EVENT_START_GRID_CLEAR_RADIUS = 30.0f;
-    const f32 KF_EVENT_START_GRID_CLEAR_HEIGHT = 10.0f;
 }
 
 // ----------------------------------------------------------------------------
@@ -4012,8 +4096,8 @@ void TrafficEntityModule::UpdateEventStarts()
         {
             CGS_ASSERT_AT(rw::math::vpu::IsValid(maEventGridStartPositions[luParticipant]),
                        "IsValid( maEventGridStartPositions[luParticipant] )", CGS_ARTIST_FILE, 9617);               // .cpp 9617
-            KillAllTrafficInCylinder(maEventGridStartPositions[luParticipant], KF_EVENT_START_GRID_CLEAR_RADIUS,
-                                     KF_EVENT_START_GRID_CLEAR_HEIGHT, true);
+            KillAllTrafficInCylinder(maEventGridStartPositions[luParticipant], KF_START_GAME_MODE_KILL_RADIUS,
+                                     KF_RESET_ON_TRACK_KILL_HALFHEIGHT, true);
         }
     }
 
@@ -4338,8 +4422,8 @@ void TrafficEntityModule::ResetEventData()
     muNumberOfParticipantsInCurrentEvent = 0;
 
     mfCrashSliderCrashScore      = 0.0f;
-    mfCrashSliderCrashScoreDecay = 0.5f;
-    mfCrashSliderCrashScoreFactor= 0.80000001f;
+    mfCrashSliderCrashScoreDecay = KF_CRASHSLIDER_CRASH_SCORE_DECAY_DEFAULT;
+    mfCrashSliderCrashScoreFactor= KF_CRASHSLIDER_CRASH_SCORE_FACTOR_DEFAULT;
     mfCrashSliderFinalValue      = 0.0f;
 
     mfShowtimeTimer              = 0.0f;
@@ -4611,8 +4695,8 @@ void TrafficEntityModule::Reset()
     // and UpdateCrashSlider @0x82715A18 overwrites both members at runtime, so dropping these
     // stores leaves the tear-down path running on last frame's slider tuning.
     mfCrashSliderCrashScore       = 0.0f;         // 0x72370  stfsx f31
-    mfCrashSliderCrashScoreDecay  = 0.5f;         // 0x72374  flt_820BA62C
-    mfCrashSliderCrashScoreFactor = 0.80000001f;  // 0x72378  flt_820BA5B4
+    mfCrashSliderCrashScoreDecay  = KF_CRASHSLIDER_CRASH_SCORE_DECAY_DEFAULT;         // 0x72374  flt_820BA62C
+    mfCrashSliderCrashScoreFactor = KF_CRASHSLIDER_CRASH_SCORE_FACTOR_DEFAULT;  // 0x72378  flt_820BA5B4
     mfCrashSliderFinalValue       = 0.0f;         // 0x7237C  stfsx f31
 
     mfShowtimeTimer              = 0.0f;   // 0x724B0
@@ -4660,17 +4744,17 @@ void TrafficEntityModule::Construct()
     // FuzzyBehaviourLogic::Construct (LANDED below -- it seeds all 21 mega-tweek constants).
     SetTuningSplat(KF_TWO_PI,                            6.2831855f);      // 0x725F0 flt_820BA250
     SetTuningSplat(KF_MAX_FLOAT,                         FLT_MAX);         // 0x72600 flt_820BA23C
-    SetTuningSplat(KF_APPROX_LANE_WIDTH,                 4.5f);            // 0x72610 flt_820BA580
-    SetTuningSplat(KF_MAX_DIST_ACROSS_LANE,              0.69999999f);     // 0x72620 flt_820BA4D0
-    SetTuningSplat(KF_VEHICLE_STOPLINE_SIDE_SPACE,       0.89999998f);     // 0x72630 flt_820BA540
-    SetTuningSplat(KF_VEHICLE_STOPLINE_SIDE_VARIATION,   0.25f);           // 0x72640 flt_820BA544
-    SetTuningSplat(KF_VEHICLE_MAX_DIST_FROM_LANE_CENTRE, 1.29999995f);     // 0x72650 flt_820BA554
+    SetTuningSplat(KF_APPROX_LANE_WIDTH,                 KF_APPROX_LANE_WIDTH_lhs);            // 0x72610 flt_820BA580
+    SetTuningSplat(KF_MAX_DIST_ACROSS_LANE,              KF_MAX_DIST_ACROSS_LANE_lhs);     // 0x72620 flt_820BA4D0
+    SetTuningSplat(KF_VEHICLE_STOPLINE_SIDE_SPACE,       KF_VEHICLE_STOPLINE_SIDE_SPACE_lhs);     // 0x72630 flt_820BA540
+    SetTuningSplat(KF_VEHICLE_STOPLINE_SIDE_VARIATION,   KF_VEHICLE_STOPLINE_SIDE_VARIATION_lhs);           // 0x72640 flt_820BA544
+    SetTuningSplat(KF_VEHICLE_MAX_DIST_FROM_LANE_CENTRE, KF_VEHICLE_MAX_DIST_FROM_LANE_CENTRE_lhs);     // 0x72650 flt_820BA554
 
     // 0x72660, the one lane-wise Vector4 of the run (var_1E0 assembled at 0x82740370..0x827403B4).
     SetTuningLanes(kfVehicle_OptimalDistFromTarget_SpeedBalanceFactor_DirectionDampingFactor_MinDistToMove,
                    2.0f, 2.0f, 2.5f, 0.40000001f);
 
-    SetTuningSplat(KF_VEHICLE_MAX_STEERING_DELTA,        0.025f);          // 0x72670 flt_820BA524
+    SetTuningSplat(KF_VEHICLE_MAX_STEERING_DELTA,        KF_VEHICLE_MAX_STEERING_DELTA_lhs);          // 0x72670 flt_820BA524
 
     // 0x72680: XMVectorSin(splat(flt_820BA528 == 25.0f) * splat(flt_820BA244 == KF_DEG_TO_RAD)).
     SetTuningSplat(KF_VEHICLE_SIN_MAX_STEERING_ANGLE,
@@ -4679,32 +4763,33 @@ void TrafficEntityModule::Construct()
     // 0x72690: ARTIST reads flt_8300CB58 (DWARF BrnTrafficTweakConstants.h:151).
     SetTuningSplat(KF_VEHICLE_RECIP_ROLL_SPEED_MIN,      KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs);
 
-    SetTuningSplat(KF_VEHICLE_ROLL_FACTOR,               -0.1f);           // 0x726A0 flt_8200D530
-    SetTuningSplat(KF_VEHICLE_PITCH_RECIP_MAX_DECEL,     0.2f);            // 0x726B0 flt_82004744
-    SetTuningSplat(KF_VEHICLE_PITCH_DAMPING_FACTOR,      0.94999999f);     // 0x726C0 flt_820BA57C
-    SetTuningSplat(KF_VEHICLE_PITCH_SCALE,               0.050000001f);    // 0x726D0 flt_820047C8
+    SetTuningSplat(KF_VEHICLE_ROLL_FACTOR,               KF_VEHICLE_ROLL_FACTOR_lhs);           // 0x726A0 flt_8200D530
+    SetTuningSplat(KF_VEHICLE_PITCH_RECIP_MAX_DECEL,     KF_VEHICLE_PITCH_RECIP_MAX_DECEL_lhs);            // 0x726B0 flt_82004744
+    SetTuningSplat(KF_VEHICLE_PITCH_DAMPING_FACTOR,      KF_VEHICLE_PITCH_DAMPING_FACTOR_lhs);     // 0x726C0 flt_820BA57C
+    SetTuningSplat(KF_VEHICLE_PITCH_SCALE,               KF_VEHICLE_PITCH_SCALE_lhs);    // 0x726D0 flt_820047C8
 
     // The four cones, {cos(half-angle), length, recip-Y-scale, w}. The console builds each with
     // a read-modify-write of the member's own lanes, so the lanes it never stores (W) keep
     // whatever the record held; they are written as 0.0f here. Angles: dbl_8200D500 == 10
     // degrees, dbl_820BFBF0 == 20 degrees, both in radians.
     SetTuningLanes(kfParamSympatheticCone_CosAngle_Length_RecipYScale_W,
-                   static_cast<f32>(std::cos(0.1745329238474369)), 30.0f, 0.25f, 0.0f);   // 0x726E0
+                   static_cast<f32>(std::cos(0.1745329238474369)), KF_SPONTANEOUS_CONE_DEPTH_lhs, 1.0f / KF_SPONTANEOUS_CONE_SQUISHING_SCALE_lhs, 0.0f);   // 0x726E0
     // 0x726F0 (r11 from 0x827405D4, untouched to 0x82740680): lane 0 cos(dbl_820BFBF0) stored at
     // 0x827405F4, lane 1 flt_820BA5C0 == 50.0f at 0x82740610 (member write 0x82740620), lane 2
     // flt_820BA544 == 0x3E800000 == 0.25f at 0x82740658/0x82740670 (member write 0x82740680).
     // The Showtime cone squashes Y by 0.25 like the normal one (G58-X1: it was seeded 0.0f,
     // which zeroed the height offset of every crashing thing before the cone test).
     SetTuningLanes(kfParamSympatheticConeShowTime_CosAngle_Length_RecipYScale_W,
-                   static_cast<f32>(std::cos(0.3490658476948738)), 50.0f, 0.25f, 0.0f);   // 0x726F0
+                   static_cast<f32>(std::cos(0.3490658476948738)), KF_SPONTANEOUS_CONE_SHOWTIME_DEPTH_lhs, 1.0f / KF_SPONTANEOUS_CONE_SHOWTIME_SQUISHING_SCALE_lhs, 0.0f);   // 0x726F0
     SetTuningLanes(kfVehicle_AvoidancePassingFactor_Constants,
-                   4.0f, 10.0f, 10.0f, 3.0f);                                             // 0x72770
+                   KF_TRAFFIC_AVOIDANCE_IMPACT_TIME_MAX, KF_TRAFFIC_AVOIDANCE_IMPACT_TIME_SCORE_FACTOR,
+                   KF_TRAFFIC_AVOIDANCE_PASSING_MAX_DISTANCE, KF_TRAFFIC_AVOIDANCE_HEIGHT_SKIP);                                             // 0x72770
     SetTuningLanes(kfVehicle_AvoidanceCone_CosAngle_Length_RecipYScale_W,
-                   static_cast<f32>(std::cos(0.1745329238474369)), 15.0f, 0.25f, 0.0f);   // 0x72780
+                   static_cast<f32>(std::cos(0.1745329238474369)), KF_AVOID_CONE_DEPTH_lhs, 1.0f / KF_AVOID_CONE_SQUISHING_SCALE_lhs, 0.0f);   // 0x72780
     SetTuningLanes(kfVehicle_Avoidance_Constants,
-                   10.0f, 50.0f, 0.0f, 0.0f);                                             // 0x72790
+                   KF_AVOID_OFFCOURSE_SCORE_FACTOR, 50.0f, 0.0f, 0.0f);                                             // 0x72790
     SetTuningLanes(kfParamAvoidCrashCone_CosAngle_Length_RecipYScale_W,
-                   static_cast<f32>(std::cos(0.1745329238474369)), 30.0f, 0.25f, 0.0f);   // 0x727A0
+                   static_cast<f32>(std::cos(0.1745329238474369)), KF_AVOID_CRASH_CONE_DEPTH_lhs, 1.0f / KF_AVOID_CRASH_CONE_SQUISHING_SCALE_lhs, 0.0f);   // 0x727A0
 
     // 0x827407B8..0x827407CC is `for (4) maJobs[i].Construct()`; 0x827407D8/0x827407F8 is
     // `li r8, 4; stw r8, 0x2A00(r31)`.
@@ -5003,8 +5088,8 @@ void TrafficEntityModule::Construct()
     // same numbers ResetEventData writes; mfJunctionFUP's partner is flt_82001C98 == 1.0f, the
     // datum mfBaseDensityScale is also seeded from.
     mfCrashSliderCrashScore       = 0.0f;   // 0x72370
-    mfCrashSliderCrashScoreDecay  = 0.5f;   // 0x72374
-    mfCrashSliderCrashScoreFactor = 0.80000001f; // 0x72378
+    mfCrashSliderCrashScoreDecay  = KF_CRASHSLIDER_CRASH_SCORE_DECAY_DEFAULT;   // 0x72374
+    mfCrashSliderCrashScoreFactor = KF_CRASHSLIDER_CRASH_SCORE_FACTOR_DEFAULT; // 0x72378
     mfCrashSliderFinalValue       = 0.0f;   // 0x7237C
 
     mfShowtimeTimer               = 0.0f;   // 0x724B0
@@ -5526,55 +5611,6 @@ namespace
 // mabWheelExists. The owner bulk-clears the record once before the 25 Constructs run, so the
 // console leaves them alone. Do not "complete" this.
 // ----------------------------------------------------------------------------
-void TrafficPhysicsInfo::Construct( s32 liOwningVehicleIndex )
-{
-    mfStuckTimeFront      = 0.0f;
-    mfStuckTimeBack       = 0.0f;
-    mfStuckTimerDebounce  = 0.0f;
-    mfSteeringDirection   = 0.0f;
-    mfDrivingDirection    = 0.0f;
-
-    // `stb r11, 0(r3)` @0x82751EB0 -- the detached-part record COUNT. RESOLVED 2026-09-02
-    // (traffic-deformation wave): the xref walk the old gate asked for found the readers and
-    // the writer. ProcessDeformationData @0x8271DEB0 uses this byte as the slot index
-    // (`lbz r29, 0(info)`, asserted < KU_MAX_DETACHED_PARTS_PER_VEHICLE), zeroes it for all
-    // 25 records every frame @0x8271E984, and `stb ++count` @0x8271EB10; RenderTrafficCar
-    // reads it as the record count (pseudocode :1319). It was never the top byte of an
-    // EventQueue pointer -- ARTIST's record is the compact struct the header now declares.
-    mDetachedPartQueue.muNumParts = 0;
-
-    mfTimeNotDriving      = 0.0f;
-    mbIsDeforming         = false;
-    mbIsFatallyCrashing   = false;
-    miNumLightLocators    = 0;
-    mu8RenderDamageFlags  = 0;
-    muContactSideFlags    = 0;
-
-    // The `mtctr 8` loop @0x82751ED0 stores integer zero with `stw`; same bit pattern as the
-    // float zero this member array takes.
-    for ( u32 luGlassPane = 0; luGlassPane < KU_NUM_GLASS_PANES; luGlassPane++ )
-    {
-        mafGlassPaneFractureAmounts[luGlassPane] = 0.0f;
-    }
-
-    // `sth r4, 0x100A(r3)` @0x82751EDC narrows the s32 argument to the u16 member; spelled as
-    // an explicit cast rather than a truncating store. Reader: HandleExternalResponses
-    // @0x82732C68.
-    muOwningVehicleIndex = static_cast< u16 >( liOwningVehicleIndex );
-}
-
-// ----------------------------------------------------------------------------
-// TrafficPhysicsInfo::Destruct  @ 0x82751EE8  COMPLETE
-// DWARF BrnTrafficEntityModule.h:218  `void Destruct();`.
-//
-// The whole console body is `li r11, -1 ; sth r11, 0x100A(r3)`: teardown just marks the slot
-// unowned. Nothing else in the 4112-byte record is touched, because the record is reused
-// rather than released. KU16_NO_OWNING_VEHICLE is the same 16 bits as the console's -1.
-// ----------------------------------------------------------------------------
-void TrafficPhysicsInfo::Destruct()
-{
-    muOwningVehicleIndex = KU16_NO_OWNING_VEHICLE;
-}
 
 }
 
@@ -6329,10 +6365,8 @@ namespace
 
     // ---- SpawnShowtimeTraffic tuning -------------------------------------------------
     // 0x827430F4 flt_820BA86C. Sim seconds between showtime top-ups.
-    const f32 KF_SHOWTIME_SPAWN_INTERVAL = 2.0f;
     // 0x82743300 flt_820BA7E4. The showtime base generation rate. The section's own
     // authored SectionFlow::muVehiclesPerMinute is NOT used -- only tested for zero.
-    const f32 KF_SHOWTIME_VEHICLES_PER_MINUTE = 20.0f;
     // 0x82743120 flt_82001CC0. The per-hull leftover-vehicle accumulator's seed.
     const f32 KF_SHOWTIME_CARRY_SEED = 0.0f;
 
@@ -6488,7 +6522,7 @@ void TrafficEntityModule::SpawnShowtimeTraffic()
     }
 
     mfTimeSinceLastShowtimeSpawn += mfSimTimeSinceLastDecision;   // +0x713F8, not +0x713FC
-    if (mfTimeSinceLastShowtimeSpawn <= KF_SHOWTIME_SPAWN_INTERVAL)
+    if (mfTimeSinceLastShowtimeSpawn <= KF_SHOWTIME_SPAWN_CHECK_FREQUENCY)
     {
         return;
     }
@@ -6526,7 +6560,7 @@ void TrafficEntityModule::SpawnShowtimeTraffic()
             // 0x82743300..0x8274330C. THE SHOWTIME SUBSTITUTION: a fixed base rate scaled
             // by the showtime density, in place of the section's authored rate.
             const f32 lfVehiclesPerMinute =
-                mfShowtimeTrafficDensityScale * KF_SHOWTIME_VEHICLES_PER_MINUTE;
+                mfShowtimeTrafficDensityScale * KF_SHOWTIME_TRAFFIC_DENSITY;
             CGS_ASSERT_AT(lfVehiclesPerMinute > 0.0f, "lfVehiclesPerMinute > 0.0f", CGS_ARTIST_FILE, 8508);   // .cpp 8508
 
             const f32 lfSecondsPerVehicle = KF_SECONDS_PER_MINUTE / lfVehiclesPerMinute;
@@ -6666,7 +6700,6 @@ namespace
 // (fold: an identical definition of KF_MIN_VEHICLES_PER_MINUTE was dropped here -- this TU defines it once, above)
 
     // CalcTimeToNextGeneration @0x82721BD0 flt_820BA7DC. Divide-by-zero guard on the rate.
-    const f32 KF_MIN_VEHICLES_PER_MINUTE_EPSILON = 1.0e-15f;
 
     // CalcTimeToNextGeneration @0x82721C14 flt_820BA5B4 and the inlined RandomFloat range
     // flt_820138AC == 0.40000004 == (1.2f - 0.8f) in f32, which fixes the max exactly
@@ -6760,17 +6793,17 @@ f32 TrafficEntityModule::CalcTimeToNextGeneration(u32 luHull, u32 luSection)
 
         // 0x82721BA8 / 0x82721BB0, two fsels: raise the scaled rate to the floor, but never
         // above the section's own unscaled rate.
-        const f32 lfFloor = (lfSectionRate >= KF_MIN_VEHICLES_PER_MINUTE)
-                                ? KF_MIN_VEHICLES_PER_MINUTE
+        const f32 lfFloor = (lfSectionRate >= KF_MIN_SCALED_DENSITY)
+                                ? KF_MIN_SCALED_DENSITY
                                 : lfSectionRate;
         const f32 lfScaled = mfTrafficAmountScale * lfSectionRate;
 
         lfVehiclesPerMinute = (lfScaled >= lfFloor) ? lfScaled : lfFloor;
     }
 
-    if (lfVehiclesPerMinute < KF_MIN_VEHICLES_PER_MINUTE_EPSILON)   // 0x82721BFC fsel
+    if (lfVehiclesPerMinute < KF_MIN_VEHICLES_PER_MINUTE)   // 0x82721BFC fsel
     {
-        lfVehiclesPerMinute = KF_MIN_VEHICLES_PER_MINUTE_EPSILON;
+        lfVehiclesPerMinute = KF_MIN_VEHICLES_PER_MINUTE;
     }
 
     const f32 lfBaseTime   = KF_SECONDS_PER_MINUTE / lfVehiclesPerMinute;
@@ -7446,7 +7479,6 @@ namespace
 // (fold: an identical definition of LogMissingLeg_T2 was dropped here -- this TU defines it once, above)
 
     // .rdata literals this TU reads by value.
-    const f32 KF_LANE_CHANGE_DICE_ROLL_NUMERATOR = 1275.0f;   // flt_820BFF68 (255 * 5)
 
 
 }
@@ -7554,7 +7586,7 @@ void TrafficEntityModule::UpdateParams(const BrnTrafficIO::InputBuffer_PostPhysi
                                            lVehicles_Alive_And_Physical);
 
     const u32 luMaxLaneChangeDiceRoll =
-        static_cast<u32>(KF_LANE_CHANGE_DICE_ROLL_NUMERATOR / mfSimTimeSinceLastDecision);
+        static_cast<u32>(255.0f * KF_LANE_CHANGE_DICE_ROLL_SCALE / mfSimTimeSinceLastDecision);
 
     CGS_ASSERT_AT(IsDecisionFrame(), "IsDecisionFrame()", CGS_ARTIST_FILE, 10048);
 
@@ -7985,8 +8017,8 @@ void TrafficEntityModule::UpdateParams_TryToReinsertParam(u32 luParam)
     const Vector3 lVehiclePos = GetVehicleTransform(luParam).Pos();
     const Vector3 lVehicleDir = GetVehicleTransform(luParam).At();
     // ARTIST VecFloat inputs: max distance at 0x820BA7E4 and minimum cos at 0x820BA588.
-    lbFound = mpData->FindNearestLaneForPoint(lVehiclePos, VecFloat(20.0f), // 0x820BA7E4
-                                             lVehicleDir, VecFloat(0.8f), // 0x820BA588
+    lbFound = mpData->FindNearestLaneForPoint(lVehiclePos, 20.0f, // 0x820BA7E4
+                                             lVehicleDir, KF_RIVAL_MIN_COS_ANGLE_TO_LANE_DIR, // 0x820BA588
                                              &luHull, &luSection, &lfParamAlong, &luSegmentAlong);
     ++muNumTrafficInsertionsThisFrame;
     if (!lbFound || !mActiveHulls.Contains(static_cast<u16>(luHull)))
@@ -7999,10 +8031,10 @@ void TrafficEntityModule::UpdateParams_TryToReinsertParam(u32 luParam)
     Vector3 lParamPos;
     Vector3 lParamDir;
     Vector3 lParamRight;
-    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lfParamAlong), lpParam->muCurrentSegment,
+    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lfParamAlong, lpParam->muCurrentSegment,
                                        lParamPos, lParamDir, lParamRight);
     ParamTransform* lpTransform = GetParamTransform(luParam);
-    lpTransform->Initialise(lParamPos, lParamDir, lParamRight, VecFloat(lpParam->mfSpeed));
+    lpTransform->Initialise(lParamPos, lParamDir, lParamRight, lpParam->mfSpeed);
     Vehicle* lpVehicle = GetVehicle(luParam);
     lpVehicle->ResetPhysicalTime(5.0f); // 0x8200426C
 }
@@ -8151,7 +8183,6 @@ namespace
     // @0x82737D74) and reads 30.0; the two comparisons that actually use this distance load
     // `flt_820BA4E0 - 0x820BA5E8` off that base at 0x827380A4 / 0x82738398, and flt_820BA4E0 is
     // 0x42A00000 == 80.0. Anchor-register displacement, not a value error.
-    const f32 KF_PARAM_PLAN_LOOKAHEAD_DIST  = 80.0f;    // flt_820BA4E0 (read off the r20 anchor)
     const f32 KF_PARAM_DEFAULT_MAX_SPEED    = 500.0f;   // flt_8200A034
     const f32 KF_PARAM_BRAKE_LIGHT_ACCEL    = -0.6f;    // flt_820BC9D4
     const f32 KF_PARAM_BRAKE_LIGHT_SPEED    = 2.5f;     // flt_82005548
@@ -8171,7 +8202,6 @@ namespace
     // (@0x827252C4 / 0x82725840).
     const f32 KF_PARAM_LANE_CHANGE_RUNG_LOOKAHEAD = 2.0f;    // the +2 rungs the carry-out books
     const f32 KF_PARAM_LANE_CHANGE_MIN_ROOM       = 30.0f;
-    const f32 KF_FIND_NEAREST_MERGE_MAX_DIST      = 14.0f;
     const f32 KF_FIND_NEAREST_MERGE_MIN_SPEED     = 5.0f;    // flt_8200426C
     const u32 KU_FIND_NEAREST_MAX_EXTRA_SECTIONS   = 9;
     const u32 KU_FIND_NEAREST_MAX_MERGING_SECTIONS = 3;
@@ -8180,7 +8210,6 @@ namespace
     // folds for the named .rdata symbol in that function's listing.
     const u32 KU_PARAM_NUM_BEHAVIOUR_SCORES     = 6;      // the ProcessParamRules output count
     const u32 KU_PARAM_BUSY_PHYSICAL_TRAFFIC_COUNT = 5;   // 0x827180E8 cmplwi r11, 5
-    const f32 KF_PARAM_GIVE_UP_STOP_RADIUS      = 5.0f;   // flt_8200426C
     const f32 KF_PARAM_DRIVE_AROUND_STOP_DIST   = 2.0f;   // flt_820BA86C
     const f32 KF_PARAM_DRIVE_AROUND_SPEED_SCALE = 4.0f;   // flt_820BA8DC
     const f32 KF_PARAM_CRASH_SLIDER_MIN_VALUE   = 0.01f;  // flt_820BA5D4
@@ -8191,11 +8220,8 @@ namespace
     // (KF_STOP_LINE_REACTION_DISTANCE: DWARF BrnTrafficTweakConstants.h:171.)
     const f32 KF_SECTION_POSITION_TOLERANCE       = -0.1f;   // the "negative position" asserts
     // (KF_PARAM_NEXT_PARAM_TIME_THRESHOLD: DWARF BrnTrafficTweakConstants.h:72.)
-    const f32 KF_PARAM_MIN_NEXT_PARAM_DIST        = 25.0f;   // flt_820BA4F0
     const f32 KF_PARAM_LOOKAHEAD_SCALE            = 1.5f;    // flt_820BA5DC
     // (KF_PARAM_AVOIDANCE_BIAS: DWARF BrnTrafficTweakConstants.h:70.)
-    const f32 KF_PARAM_TIME_QUEUEING_RANDOM_SCALE = 2.5f;    // flt_82005548
-    const f32 KF_PARAM_DRIVE_AROUND_STICKINESS    = 0.15f;   // flt_820BA8D4
     // The "which physical vehicle is interesting to me" cone (DWARF locals
     // KF_PHYSICAL_INTEREST_CONE_ANGLE / _LENGTH / _RECIP_Y at .cpp 11061..11063).
     const f32 KF_PHYSICAL_INTEREST_CONE_ANGLE   = 0.70709997f; // flt_8200D514
@@ -8273,7 +8299,7 @@ void TrafficEntityModule::UpdateParams_UpdatePlan(u32 luParam, u32 luMaxLaneChan
                                                     lpHull->GetRungLengthsForSection(luSection));
             lfDistanceSoFar += (lpSection->mfLength - lfDistAlong);
 
-            if (lfDistanceSoFar >= KF_PARAM_PLAN_LOOKAHEAD_DIST)
+            if (lfDistanceSoFar >= KF_PARAM_END_OF_SECTION_APPROACH_DIST)
             {
                 // 0x82738144..0x8273837C -- roll for a lane change into a neighbour section.
                 CGS_ASSERT(luMaxLaneChangeDiceRoll + 1u > 0u, "luMod > 0");
@@ -8360,7 +8386,7 @@ void TrafficEntityModule::UpdateParams_UpdatePlan(u32 luParam, u32 luMaxLaneChan
             return;
         }
 
-        if (lfDistanceSoFar >= KF_PARAM_PLAN_LOOKAHEAD_DIST)
+        if (lfDistanceSoFar >= KF_PARAM_END_OF_SECTION_APPROACH_DIST)
         {
             CGS_ASSERT(maParams[luParam].IsAlive(), "IsAlive()");
             maParams[luParam].mxEffectAndHistoryState &= ~Param::E_HISTORY_NEEDS_NEW_PLAN;
@@ -9299,7 +9325,7 @@ void TrafficEntityModule::UpdateParams_PrecalcBehaviourParams(u32 luParam,
                 const Vector3 lVehiclePos = GetVehicleTransform(luParam).Pos();
                 const Vector3 lDiff       = GetParamTransform(luParam)->GetLerpedPos() - lVehiclePos;
 
-                if (Magnitude(lDiff) <= KF_PARAM_GIVE_UP_STOP_RADIUS)
+                if (Magnitude(lDiff) <= KF_PRECALC_MIN_DIST_FOR_STOP)
                 {
                     lpNeedToSlow->miBehaviour   = Param::KI_BEHAVIOUR_NORMAL;
                     lpNeedToSlow->mfStopDist    = 0.0f;
@@ -9509,8 +9535,8 @@ void TrafficEntityModule::UpdateParam_CheckIfNeedToSlow(
     // --- who is in front, and how far --------------------------------------------------
     const f32 lfSpeedLookahead = lpParam->mfSpeed * KF_PARAM_NEXT_PARAM_TIME_THRESHOLD;
     const f32 lfParamLookaheadDist =
-        ((lfSpeedLookahead >= KF_PARAM_MIN_NEXT_PARAM_DIST) ? lfSpeedLookahead
-                                                            : KF_PARAM_MIN_NEXT_PARAM_DIST) *
+        ((lfSpeedLookahead >= KF_PARAM_MIN_NEXT_PARAM_DIST_THRESHOLD) ? lfSpeedLookahead
+                                                            : KF_PARAM_MIN_NEXT_PARAM_DIST_THRESHOLD) *
         KF_PARAM_LOOKAHEAD_SCALE;
 
     f32 lfNextParamDist = 0.0f;
@@ -9670,12 +9696,12 @@ void TrafficEntityModule::UpdateParam_CheckIfNeedToSlow(
 
     // 0x82738B54 -- the raw queueing timer, biased by the car's own random value.
     const f32 lfTimeQueueing =
-        lpParam->mfTimeQueueing + lpParam->mfRandomVal * KF_PARAM_TIME_QUEUEING_RANDOM_SCALE;
+        lpParam->mfTimeQueueing + lpParam->mfRandomVal * KF_NEED_TO_SLOW_IMPATIENCE_MODIFIER;
 
     // 0x82738BD0 -- SetLane<2>: a car already driving around an obstruction wants to keep
     // doing so.
     const f32 lfDriveAroundStickiness =
-        (liBehaviour == 2) ? KF_PARAM_DRIVE_AROUND_STICKINESS : 0.0f;
+        (liBehaviour == 2) ? KF_NEED_TO_SLOW_DRIVE_AROUND_STICKINESS : 0.0f;
 
     // 0x82738BF0..0x82738C40 -- SetLane<1>: we count as obstructed while we are stopping for
     // or following the player, or while queueing behind someone who is.
@@ -10047,7 +10073,7 @@ u32 TrafficEntityModule::FindNearestParamInFront(u32 luParam, f32 lfMaxDist,
             }
 
             // 2b) and its merging (backward) sections, but only from close in.
-            if (lfDistToEndOfSection < KF_FIND_NEAREST_MERGE_MAX_DIST)
+            if (lfDistToEndOfSection < KF_PARAM_MIN_MERGE_DISTANCE)
             {
                 for (u32 luMerge = 0; luMerge < 3; ++luMerge)
                 {
@@ -10181,7 +10207,6 @@ namespace
     // LegacySrc KF_MAX_DIST_ACROSS_LANE_lhs, folded by the ship into `ring * 1.4f -
     // flt_820BA4D0(0.7f)` at 0x8273ABB0. Deliberately NOT the module member
     // KF_MAX_DIST_ACROSS_LANE (DWARF :802): the spawn path uses the literal.
-    const f32 KF_SPAWN_DIST_ACROSS_LANE = 0.7f;
 }
 
 // ----------------------------------------------------------------------------
@@ -10356,7 +10381,7 @@ void TrafficEntityModule::UpdateVehicles_CreateNewVehicles(
         lpVehicleAxles = GetVehicleAxles(luVehicle);
 
         lfDistAcrossLane =
-            rw::math::fpu::Lerp(-KF_SPAWN_DIST_ACROSS_LANE, KF_SPAWN_DIST_ACROSS_LANE, mEffectRand.RandomFloat());
+            rw::math::fpu::Lerp(-KF_MAX_DIST_ACROSS_LANE_lhs, KF_MAX_DIST_ACROSS_LANE_lhs, mEffectRand.RandomFloat());
 
         // The cab test is the console's, byte-for-byte: `mxVehicleFlags != 0` (not a mask test
         // -- LegacySrc's `&&` typo survived to ship) AND a valid trailer flow type.
@@ -10965,7 +10990,6 @@ namespace
 
     // flt_820BA5E4 (the module's shared 10.0f). Below this speed a param does not start a
     // sympathetic crash -- there is nothing to chain off.
-    const f32 KF_MIN_SPEED_TO_START_SYMPATHETIC_CRASH = 10.0f;
 
     // `subfic r11, r11, 0x19` then `cmplwi r11, 4 ; blt` -- both consumers bail unless at
     // least this many of the 25 physical-traffic slots are still free. Reacting means possibly
@@ -11349,7 +11373,7 @@ void TrafficEntityModule::UpdateParams_TryStartSympatheticCrashing(
         return;
     }
 
-    if (lpParam->mfSpeed < KF_MIN_SPEED_TO_START_SYMPATHETIC_CRASH)   // param +0x14
+    if (lpParam->mfSpeed < KF_VEHICLE_MIN_SPONTANEOUS_CRASH_SPEED)   // param +0x14
     {
         return;
     }
@@ -11846,20 +11870,20 @@ void TrafficEntityModule::SafeRequestMakeVehiclePhysical(
     // skips to the pair arm (CountSetBits).
     if (lpVehicle->GetOtherHalfIndex() == KU_INVALID_VEHICLE)
     {
-        const s32 liFreeSlot = maTrafficPhysicsInfoListBits.GetFirstZeroBit();
-        if (liFreeSlot < 0 || liFreeSlot >= static_cast<s32>(KU_MAX_PHYSICAL_TRAFFIC_VEHICLES))
+        if (maTrafficPhysicsInfoListBits.GetFirstZeroBit() < 0)
             return;
     }
     else
     {
-        if (maTrafficPhysicsInfoListBits.CountSetBits() + 2 > KU_MAX_PHYSICAL_TRAFFIC_VEHICLES)
+        u32 luVehiclesUsed = maTrafficPhysicsInfoListBits.CountSetBits();
+        if (luVehiclesUsed + 2 > KU_MAX_PHYSICAL_TRAFFIC_VEHICLES)
             return;
     }
 
     MakeVehiclePhysical(luVehicle, lpOutput, lpMadePhysical, lTargetEntityId,
                         leTrafficType, leCrashType);
 
-    lpVehicle->SetPhysicalReason(static_cast<s8>(leReason));   // 0x8274B2DC
+    lpVehicle->SetPhysicalReason(leReason);   // 0x8274B2DC
 
     if (leReason == E_PHYSICALREASON_SYMPATHETIC_CRASHING)     // 0x8274B2E0 cmpwi r25, 3
     {
@@ -11887,12 +11911,15 @@ void TrafficEntityModule::SafeRequestMakeVehiclePhysical(
         // magic-multiply reciprocal, `stfs flt_82001CC0(0.0f), 0x4C(veh)` unconditionally, then
         // `< 50` picks ACCELERATE(2) and `>= 50` stores r30, which `li r30, 1` at 0x8274B114
         // pins as HEADON(1).
-        const s32 liRoll =
-            static_cast<s32>(mEffectRand.RandomUInt() % KU_SYMP_CRASH_PERCENT_MODULUS);
-        lpVehicle->SetSympCrashTime(0.0f);
-        lpVehicle->SetSympCrashState(liRoll < KI_SYMP_CRASH_ACCELERATE_PERCENT
-                                         ? Vehicle::E_SYMPATHETIC_ACCELERATE
-                                         : Vehicle::E_SYMPATHETIC_HEADON);
+        s32 liRand = static_cast<s32>(mEffectRand.RandomUInt() % KU_SYMP_CRASH_PERCENT_MODULUS);
+        if (liRand < KI_SYMP_CRASH_ACCELERATE_PERCENT)
+        {
+            lpVehicle->SetSympatheticCrashState(Vehicle::E_SYMPATHETIC_ACCELERATE);
+        }
+        else
+        {
+            lpVehicle->SetSympatheticCrashState(Vehicle::E_SYMPATHETIC_HEADON);
+        }
     }
 }
 
@@ -12162,7 +12189,10 @@ void TrafficEntityModule::RecordTrafficVehicleIsPhysical(
                leCrashType == BrnPhysics::Vehicle::eCrashTrafficType_Standard ||
                leCrashType == BrnPhysics::Vehicle::eCrashTrafficType_Spontaneous ||
                leCrashType == BrnPhysics::Vehicle::eCrashTrafficType_Slammed,
-               "leCrashingTrafficType == BrnPhysics::Vehicle::eCrashTrafficType_Checked || ...", KAC_ARTIST_ASSERT_SOURCE, 6992);
+               "leCrashingTrafficType == BrnPhysics::Vehicle::eCrashTrafficType_Checked || "
+               "leCrashingTrafficType == BrnPhysics::Vehicle::eCrashTrafficType_Standard || "
+               "leCrashingTrafficType == BrnPhysics::Vehicle::eCrashTrafficType_Spontaneous || "
+               "leCrashingTrafficType == BrnPhysics::Vehicle::eCrashTrafficType_Slammed", KAC_ARTIST_ASSERT_SOURCE, 6992);
                                                                          // .cpp:6992
 
     // 0x82720F8C..0x82720FDC. mbNeedsToBeSentToCrashModule is
@@ -12185,27 +12215,20 @@ void TrafficEntityModule::RecordTrafficVehicleIsPhysical(
     // 0x82720FE0: the SAME flag re-read. An already-physical vehicle claims no second slot.
     if (!lpVehicle->IsPhysical())
     {
-        // 0x82720FF0..0x82721050 -- inlined BitArray<25>::GetFirstZeroBit then `extsb`: an
-        // index of 25 or more (or a full array) becomes -1, which the next assert catches.
-        s32 liPartsIndex = maTrafficPhysicsInfoListBits.GetFirstZeroBit();
-        if (liPartsIndex >= static_cast<s32>(KU_MAX_PHYSICAL_TRAFFIC_VEHICLES))
-        {
-            liPartsIndex = -1;
-        }
-
+        // 0x82720FF0..0x82721050 -- BitArray<25>::GetFirstZeroBit inlined, then `extsb` into the s8 local.
+        s8 liPartsIndex = maTrafficPhysicsInfoListBits.GetFirstZeroBit();
         CGS_ASSERT_AT(liPartsIndex >= 0, "liPartsIndex >= 0", CGS_ARTIST_FILE, 7025);                    // .cpp:7025
 
-        maTrafficPhysicsInfoListBits.SetBit(static_cast<u32>(liPartsIndex));   // 0x8272115C
+        maTrafficPhysicsInfoListBits.SetBit(liPartsIndex);   // 0x8272115C
 
-        TrafficPhysicsInfo* lpPhysicsInfo = &maTrafficPhysicsInfoList[liPartsIndex];
-        lpPhysicsInfo->Construct(static_cast<s32>(luVehicle));                 // 0x82721160
+        maTrafficPhysicsInfoList[liPartsIndex].Construct(luVehicle);           // 0x82721160
 
         // 0x82721184 / 0x8272118C -- record +4060 / +4064 (DWARF :190 / :191); see the banner.
-        lpPhysicsInfo->mfSteeringDirection = lfSteeringDirection;
-        lpPhysicsInfo->mfDrivingDirection  = lfDrivingDirection;
+        maTrafficPhysicsInfoList[liPartsIndex].mfSteeringDirection = lfSteeringDirection;
+        maTrafficPhysicsInfoList[liPartsIndex].mfDrivingDirection  = lfDrivingDirection;
 
         // 0x82721190 -- r6 is this + 164560 == &mVehicleSoaData.
-        lpVehicle->SetPhysical(static_cast<s8>(liPartsIndex), luVehicle, mVehicleSoaData);
+        lpVehicle->SetPhysical(liPartsIndex, luVehicle, mVehicleSoaData);
     }
 
     lpVehicle->OnPhysical(leCrashType);   // 0x8272119C -- runs on BOTH paths
@@ -12478,8 +12501,6 @@ namespace
     // threshold). UpdateVehicleStuckTimers(TrafficPhysicsInfo*) (DWARF h:1869) passes both to the
     // header-inline-declared UpdateVehicleStuckSideTime itself (lfs at 0x82708DA0 / 0x82708D9C); its
     // one caller GenerateDriverInputs @0x827492F8 sets neither f1 nor f2.
-    const f32 KF_VEHICLE_STUCK_TIME_RAMP_UP       = 2.0f;
-    const f32 KF_VEHICLE_STUCK_TIME_RAMP_UP_THRES = 0.1f;
 
     // The two bits of TrafficPhysicsInfo::muContactSideFlags the console tests (`li r5, 1` then
     // `li r5, 2` at 0x82708D94 / 0x82708DB0), paired with mfStuckTimeFront (+0xFCC) and
@@ -12491,7 +12512,6 @@ namespace
     //   flt_820BA8BC == 0.3f   per-frame gas ramp on the Showtime divergent-behaviour leg
     //   flt_82001C98 == 1.0f (f30)   flt_82001CC0 == 0.0f (f31)
     const f32 KF_STUCK_SEND_THRESHOLD     = 0.05f;
-    const f32 KF_GIVE_UP_TIME_NOT_DRIVING = 10.0f;
     const f32 KF_SHOWTIME_GAS_RAMP        = 0.3f;
     const f32 KF_MAX_GAS                  = 1.0f;
 
@@ -12516,24 +12536,16 @@ namespace
     // CalculateAndSetSteering @0x82718E48. The threshold is lane 3 of unk_8300CBE0, a dyn-init
     // .data vector recovered from its thunk at 0x82C66E50: {0.2, 1.0, 0.94, 0.6}.
     const f32 KF_STEERING_SCALE_THRESHOLD      = 0.6f;
-    const f32 KF_STEERING_SCALE_HIGH           = 1.3f;    // flt_820BA554
     // DriveTowardsTarget @0x8273DFC0
-    const f32 KF_GIVE_UP_RANDOM_CHANCE             = 0.05f;   // flt_820047C8
     // flt_8300C950, a dyn-init product recovered from its thunk at 0x82C66C30:
     // flt_82F31928 (0.44704, mph->m/s) * flt_820BA5E4 (10.0) == 10 mph in m/s.
     const f32 KF_GIVE_UP_SPEED                     = 4.4704f;
     const f32 KF_DRIVER_FAR_FROM_TARGET_DIST       = 20.0f;   // flt_820BA7E4 @0x8273E2A4
-    const f32 KF_DRIVER_MIN_PHYSICAL_TIME_TO_RETURN = 5.0f;   // flt_8200426C
-    const f32 KF_DRIVER_RETURN_TO_TRAFFIC_DIST     = 1.5f;    // flt_820BA5DC
-    const f32 KF_DRIVER_RETURN_TO_TRAFFIC_DOT      = 0.98f;   // flt_820BA55C @0x8273E440
-    const f32 KF_DRIVER_SWERVE_STEERING_TIME       = 3.0f;    // flt_820BA5F4
-    const f32 KF_DRIVER_REVERSE_TURN_DIST          = -15.0f;  // folded -15.0
 
     // ---- UpdateRecoveringFromSlam @0x8273E778 ----
     // flt_82005548 (0x8273E868). Read out of the image: `x360rd.py 82005548` -> 40200000 == 2.5f.
     // Seconds of PHYSICAL life for which a shoved car drives on the recorded slam direction
     // before it falls through to DriveTowardsTarget.
-    const f32 KF_SLAM_RECOVERY_DRIVE_TIME          = 2.5f;    // flt_82005548
 
     // ---- UpdateExtremeSwerving @0x8273E8D0's own RODATA (headless idat) ----
     //   flt_8200473C  == 0.4f    the crash-slider level below which the arm just drives
@@ -12542,11 +12554,7 @@ namespace
     //   flt_820BA5B4  == 0.8f    per-frame roll that keeps a far car driving instead of crashing
     //   flt_82009D58  == 35.0f / flt_820BA5E8 == 30.0f  the (slider*35 + 30) percentage split
     //                            between the two sympathetic-crash styles
-    const f32 KF_EXTREME_SWERVE_CRASH_SLIDER_MIN   = 0.4f;
     const f32 KF_EXTREME_SWERVE_PLAYER_DIST_SQ     = 1600.0f;
-    const f32 KF_EXTREME_SWERVE_KEEP_DRIVING_ROLL  = 0.8f;
-    const f32 KF_SYMP_CRASH_STYLE_SLIDER_SCALE     = 35.0f;
-    const f32 KF_SYMP_CRASH_STYLE_BASE_PERCENT     = 30.0f;
 // (fold: an identical definition of KU_SYMP_CRASH_PERCENT_MODULUS was dropped here -- this TU defines it once, above)
 // (fold: an identical definition of KU_RACE_CAR_PART_INDEX_SHIFT was dropped here -- this TU defines it once, above)
 // (fold: an identical definition of KU_RACE_CAR_OWNER_PACKED was dropped here -- this TU defines it once, above)
@@ -12561,8 +12569,6 @@ namespace
     //   0x82C6630C  vspltw v0, v0, 0 ; stvx128 v0, r0, r11
     // and tools/re/x360rd.py reads 0x8200D50C == 22500.0f. It is a SQUARED distance: 150 m.
     // The two showtime-only bands, read straight out of .rdata (x360rd):
-    const f32 KF_CLEARUP_SHOWTIME_MIN_DIST_SQ     = 225.0f;     // flt_82018E3C   15 m
-    const f32 KF_CLEARUP_SHOWTIME_BUS_MAX_DIST_SQ = 1600.0f;    // flt_820BA810   40 m
 
     // 0x8273C95C..0x8273C998 compares the vehicle asset's CgsID against two baked 64-bit
     // literals, assembled `lis/ori` into the high word and `insrdi ...,32,0` into the low:
@@ -12704,9 +12710,9 @@ bool TrafficEntityModule::TryClearupOffscreenTraffic(
             const f32 lfAlongCamera =
                 rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lDiff);
 
-            if (0.0f > lfAlongCamera && lfDiffSq > KF_CLEARUP_SHOWTIME_MIN_DIST_SQ)
+            if (0.0f > lfAlongCamera && lfDiffSq > KF_VEHICLE_MIN_DIST_FOR_SHOWTIME_CLEANUP_SQ)
             {
-                if (lfDiffSq > KF_CLEARUP_SHOWTIME_BUS_MAX_DIST_SQ)
+                if (lfDiffSq > KF_BUS_MIN_DIST_FOR_SHOWTIME_CLEANUP_SQ)
                 {
                     lbKillVehicle = true;                           // 0x8273C91C
                 }
@@ -13020,7 +13026,7 @@ void TrafficEntityModule::GenerateDriverInputs(BrnTrafficIO::OutputBuffer_PrePhy
             // codes Vehicle::SetCurrentManoeuvre (phase 0 on change, mfManoeuvreTime 0, then the
             // manoeuvre byte) and follows it with SetCurrentManoeuvrePhase(1).
             if (lpVehicle->GetCurrentManoeuvre() != Vehicle::E_MANOEUVRE_GIVE_UP
-                && lpInfo->mfTimeNotDriving >= KF_GIVE_UP_TIME_NOT_DRIVING)
+                && lpInfo->mfTimeNotDriving >= KF_VEHICLE_NOT_DRIVING_SO_SHOULD_GET_CLEARED_TIME)
             {
                 lpVehicle->SetCurrentManoeuvre(Vehicle::E_MANOEUVRE_GIVE_UP);
                 lpVehicle->SetCurrentManoeuvrePhase(KI8_GIVE_UP_PHASE);
@@ -13166,7 +13172,7 @@ void TrafficEntityModule::CalculateAndSetSteering(u32 luVehicle, Vector3 lTarget
 
     // 0x82719030..0x82719090 -- the record carries the DELTA, not the absolute.
     const f32 lfRecordScale =
-        (lvfScale.mV.x >= KF_STEERING_SCALE_THRESHOLD) ? KF_STEERING_SCALE_HIGH : 1.0f;
+        (lvfScale.mV.x >= KF_STEERING_SCALE_THRESHOLD) ? KF_VEHICLE_PHYSICAL_STEERING_IF_RISK : 1.0f;
     lpControls->mfSteering = lfDelta * lfRecordScale;
 
     // 0x82719094: the debug-only validator closes the body (r4 the controls, r5 the tag string at 0x820BCAD4).
@@ -13693,7 +13699,7 @@ void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowReturnTo
     // the time. KF_GIVE_UP_SPEED is flt_8300C950, a dyn-init product recovered from its thunk
     // at 0x82C66C30: 0.44704 (mph->m/s) * 10 == 10 mph.
     if (lpVehicle->IsRecoveringFromSlam() && lpVehicle->IsOfStandardSpecies() &&
-        lpVehicle->GetRandomVal() < KF_GIVE_UP_RANDOM_CHANCE &&
+        lpVehicle->GetRandomVal() < KF_D2T_GIVE_UP_ON_SLAM_PROB &&
         lpVehicle->GetSpeed().GetFloat() > KF_GIVE_UP_SPEED)
     {
         lpVehicle->StartGiveUpManoeuvre();
@@ -13743,10 +13749,10 @@ void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowReturnTo
     // 0x8273E27C..0x8273E32C -- sitting on its target, pointing the same way, and physical for
     // more than five seconds: hand it back to the param sim.
     if (lbAllowReturnToTraffic &&
-        lpVehicle->GetPhysicalTime() > KF_DRIVER_MIN_PHYSICAL_TIME_TO_RETURN &&
-        KF_DRIVER_RETURN_TO_TRAFFIC_DIST > lfDist &&
+        lpVehicle->GetPhysicalTime() > KF_VEHICLE_MIN_TIME_FOR_RECOVERY &&
+        KF_VEHICLE_MIN_DIST_FOR_SLAM_RECOVERY > lfDist &&
         rw::math::vpu::Dot(lUnitDiff, lpParamTransform->GetDirection()) >
-            KF_DRIVER_RETURN_TO_TRAFFIC_DOT)
+            KF_VEHICLE_MIN_COS_ANGLE_FOR_SLAM_RECOVERY)
     {
         CGS_ASSERT_AT(!lpVehicle->IsOfTrailerSpecies(), "!lpVehicle->IsOfTrailerSpecies()", CGS_ARTIST_FILE, 16648); // 16648
 
@@ -13767,7 +13773,7 @@ void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowReturnTo
     VecFloat lfOverallRisk = SplatDrive(0.0f);
 
     if (lpVehicle->IsExtremeSwerving() &&
-        lpVehicle->GetPhysicalTime() < KF_DRIVER_SWERVE_STEERING_TIME)
+        lpVehicle->GetPhysicalTime() < KF_EXTREME_SWERVE_DONT_USE_AVOIDANCE_TIME)
     {
         CalculateAndSetSteering(luVehicle, lUnitDiff, lpControls, SplatDrive(0.0f));
     }
@@ -13802,7 +13808,7 @@ void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowReturnTo
 
     // 0x8273E5B8..0x8273E624 -- the target is more than 15 m BEHIND us and we are not already
     // in a manoeuvre: start the three-point turn.
-    if (KF_DRIVER_REVERSE_TURN_DIST > lfForwardDist &&
+    if (-KF_D2T_DIST_BEHIND_TO_INITIATE_TURN > lfForwardDist &&
         lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_NONE &&
         0.0f > rw::math::vpu::Dot(lpParamTransform->GetDirection(), lTransform.At()))
     {
@@ -13851,12 +13857,10 @@ namespace
 {
     // DWARF BrnTrafficUnity `KF_MIN_TIME_FOR_STUCK` (PS3 0x404CCCCD). X360 flt_820BA868 == 3.2f,
     // read at 0x8272C11C against both side timers.
-    const f32 KF_MIN_TIME_FOR_STUCK = 3.2f;
 
     // DWARF `KF_VEHICLE_STUCK_REVERSE_CHANCE` (PS3 0x3ECCCCCD). X360 flt_8200473C == 0.4f, compared
     // at 0x8272C1DC with a RandomFloat(0, 100) draw (the range is flt_820BA5C8 == 100.0f, read at
     // 0x8272C1C0): a PERCENT, so a front-stuck car starts reversing on 0.4 % of its tests.
-    const f32 KF_VEHICLE_STUCK_REVERSE_CHANCE = 0.4f;
     const f32 KF_STUCK_REVERSE_ROLL_MAX       = 100.0f;   // flt_820BA5C8
 
     // DWARF BrnTrafficEntityModule.cpp:378 `kfManoeuvreStuckReverse_MaxTime_Phase0Dot_Phase1Speed_W`:
@@ -14160,7 +14164,7 @@ void TrafficEntityModule::UpdateGiveUpManoeuvre(u32 luVehicle,
         lpVehicle->SetIndicatingLeft(false);                                             // 0x8273EEB0
         lpVehicle->SetIndicatingRight(false);                                            // 0x8273EEBC
         lpPhysInfo->mfTimeNotDriving = 0.0f;                                             // 0x8273EEC8
-        lpVehicle->SetPhysicalReason(static_cast<s8>(E_PHYSICALREASON_NORMAL));          // 0x8273EECC
+        lpVehicle->SetPhysicalReason(E_PHYSICALREASON_NORMAL);          // 0x8273EECC
 
         // [DIAG] NOT IN THE X360 BINARY -- the hand-back: the first frame past the 4 s wait, and the
         // frame the stuck test takes the car out of GIVE_UP (its manoeuvre, printed, is then not 3).
@@ -14324,7 +14328,7 @@ void TrafficEntityModule::UpdateExtremeSwerving(
     // or no local player skips the transform fetch entirely.
     bool lbStartSympatheticCrash = false;
 
-    if (mfCrashSliderFinalValue >= KF_EXTREME_SWERVE_CRASH_SLIDER_MIN &&
+    if (mfCrashSliderFinalValue >= KF_CRASHSLIDER_SYMPATHETIC_THRESHOLD &&
         meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
         const Matrix44Affine lTransform = GetVehicleTransform(luVehicle);
@@ -14346,7 +14350,7 @@ void TrafficEntityModule::UpdateExtremeSwerving(
 
         lbStartSympatheticCrash =
             !lbPlayerIsFar ||
-            !(lpVehicle->GetRandomVal() > KF_EXTREME_SWERVE_KEEP_DRIVING_ROLL);
+            !(lpVehicle->GetRandomVal() > KF_SHOWTIME_SYMP_CRASH_PROB);
     }
 
     if (!lbStartSympatheticCrash)
@@ -14376,8 +14380,7 @@ void TrafficEntityModule::UpdateExtremeSwerving(
         return;
     }
 
-    lpVehicle->SetPhysicalReason(
-        static_cast<s8>(E_PHYSICALREASON_SYMPATHETIC_CRASHING));                     // 0x8273EA74
+    lpVehicle->SetPhysicalReason(E_PHYSICALREASON_SYMPATHETIC_CRASHING);                     // 0x8273EA74
     lpVehicle->SetSympatheticCrashTarget(lTargetEntityId);                           // 0x8273EA80
 
     // 0x8273EA84..0x8273EB24 -- one mEffectRand LCG step (the module's SECOND Random, seed at
@@ -14386,11 +14389,10 @@ void TrafficEntityModule::UpdateExtremeSwerving(
     // into the player; otherwise it is a head-on. mfSympCrashTime is zeroed either way.
     const s32 liRoll = static_cast<s32>(mEffectRand.RandomUInt() % KU_SYMP_CRASH_PERCENT_MODULUS);
     const s32 liAcceleratePercent = static_cast<s32>(
-        mfCrashSliderFinalValue * KF_SYMP_CRASH_STYLE_SLIDER_SCALE
-        + KF_SYMP_CRASH_STYLE_BASE_PERCENT);
+        mfCrashSliderFinalValue * (KF_SYMP_RAND_ACCEL_MAX - KF_SYMP_RAND_ACCEL_MIN)
+        + KF_SYMP_RAND_ACCEL_MIN);
 
-    lpVehicle->SetSympCrashTime(0.0f);
-    lpVehicle->SetSympCrashState(liRoll < liAcceleratePercent
+    lpVehicle->SetSympatheticCrashState(liRoll < liAcceleratePercent
                                      ? Vehicle::E_SYMPATHETIC_ACCELERATE
                                      : Vehicle::E_SYMPATHETIC_HEADON);
 }
@@ -14469,7 +14471,7 @@ void TrafficEntityModule::UpdateRecoveringFromSlam(
     // 0x8273E850 -- the console calls the predicate a SECOND time here rather than reusing the
     // assert's result, so the test is reproduced as a call, not as a cached bool.
     if (lpVehicle->IsRecoveringFromSlam() &&
-        lpVehicle->GetPhysicalTime() < KF_SLAM_RECOVERY_DRIVE_TIME)
+        lpVehicle->GetPhysicalTime() < KF_VEHICLE_TIME_TO_STEER_FROM_SLAM)
     {
         const TrafficPhysicsInfo* const lpInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);   // 0x8273E87C
         // +0xFE0 is read again for the brake (0x8273E894 `lfs f0, 0xfe0(r3)`): the store through lpControls may alias it.
@@ -14528,10 +14530,10 @@ void TrafficEntityModule::StopVehicleBeingPhysical(u32 luVehicle, bool lbSuppres
     // 0x8271FFAC..0x82720010 -- free the module-side physics record. The parts index is read
     // BEFORE SetNotPhysical (which stores -1 over it); the console's `extsb` only serves the
     // 25-bound compare.
-    const s32 liPartsIndex = lpVehicle->GetPhysicalPartsIndex();
+    s8 liPartIndex = lpVehicle->GetPhysicalPartsIndex();
 
-    maTrafficPhysicsInfoListBits.UnSetBit(static_cast<u32>(liPartsIndex));
-    maTrafficPhysicsInfoList[liPartsIndex].Destruct();
+    maTrafficPhysicsInfoListBits.UnSetBit(liPartIndex);
+    maTrafficPhysicsInfoList[liPartIndex].Destruct();
 
     // 0x82720024 -- clears E_FLAG_PHYSICAL, the mPhysicalVehicles bit, the parts index, the
     // physical reason and the crash-traffic type.
@@ -14828,8 +14830,6 @@ namespace
 
     // flt_820BA5C0 / flt_820BA5C8, dumped out of the ARTIST image with headless IDA 9.3
     // (BE u32 0x42480000 / 0x42C80000).
-    const f32 KF_CRASH_SLIDER_TRAFFIC_CRASH_SCORE = 50.0f;   // flt_820BA5C0
-    const f32 KF_CRASH_SLIDER_PLAYER_CRASH_SCORE  = 100.0f;  // flt_820BA5C8
 
     // `vmsum3fp128 v1, v0, v126` -- the 3-lane dot the speed publish uses.
     inline f32 Dot3(const Vector3& lvA, const Vector3& lvB)
@@ -14912,7 +14912,7 @@ void TrafficEntityModule::HandleExternalResponses(const BrnTrafficIO::InputBuffe
                                            0.0f, 0.0f);
 
             mfCrashSliderCrashScore +=
-                mfCrashSliderCrashScoreFactor * KF_CRASH_SLIDER_TRAFFIC_CRASH_SCORE;
+                mfCrashSliderCrashScoreFactor * KF_CRASHSLIDER_CRASH_SCORE_FOR_TRAFFIC;
 
             // 0x827330D8: species == E_SPECIES_STATIC (a PARKED car) and bit 1 of the vehicle
             // index set -- the console's own "every other parked car has an alarm" selector.
@@ -15175,8 +15175,8 @@ void TrafficEntityModule::HandleExternalResponses(const BrnTrafficIO::InputBuffe
 
             if (lrEvent.mbIsPrimaryCrash)
             {
-                const f32 lfScore = lrEvent.mbCarIsAI ? KF_CRASH_SLIDER_TRAFFIC_CRASH_SCORE
-                                                      : KF_CRASH_SLIDER_PLAYER_CRASH_SCORE;
+                const f32 lfScore = lrEvent.mbCarIsAI ? KF_CRASHSLIDER_CRASH_SCORE_FOR_RACECAR
+                                                      : KF_CRASHSLIDER_CRASH_SCORE_FOR_PLAYER;
                 mfCrashSliderCrashScore += mfCrashSliderCrashScoreFactor * lfScore;
             }
         }
@@ -15205,9 +15205,6 @@ namespace
     // DWARF BrnTrafficEntityModule.cpp:119 / :120 / :122 (`const float32_t`), plain .rdata read
     // with x360rd: the offline radius, the shared half-height, and the online radius, loaded at
     // 0x82742DB0 / 0x82742D90 / 0x82742DA8 off one base (r31 = flt_820BA5E4).
-    const f32 KF_RESET_ON_TRACK_KILL_RADIUS        = 75.0f;   // flt_820BA7C4 (0x42960000)
-    const f32 KF_RESET_ON_TRACK_KILL_HALFHEIGHT    = 10.0f;   // flt_820BA5E4 (0x41200000)
-    const f32 KF_RESET_ON_TRACK_KILL_RADIUS_ONLINE = 12.0f;   // flt_820BA7CC (0x41400000)
 
     // [DIAG] NOT IN THE X360 BINARY -- BRN_TRAFFIC_DIAG witness of each consumed reset, capped.
 
@@ -15296,12 +15293,10 @@ namespace
 
     // DWARF BrnTrafficEntityModule.cpp:241 `const float32_t`. Both stores load it as
     // `lfs f0, flt_82001C98` (1.0) at 0x82720E68 / 0x82720EA0; the PS3 twin stores 1.0.
-    const f32 KF_CONTACT_SIDE_DEBOUNCE_TIMER = 1.0f;   // flt_82001C98
 
     // DEBUG_RenderContactPoint's arrow: `lfs f0, flt_8200426C` (5.0) splatted into the
     // vmaddfp at 0x8270835C. The PS3 twin builds the same splat from an immediate
     // (0x40A00000), i.e. a literal in the source; named here for the citation.
-    const f32 KF_DEBUG_CONTACT_ARROW_LENGTH = 5.0f;    // flt_8200426C
 
     // rw::RGBA::RGBA @0x821F05B0 packs (a<<24)|(b<<16)|(g<<8)|r, and DEBUG_RenderContactPoint
     // passes the folded words in r4 (`lis r4,-0x100 ; ori 0xFF00 / 0xFFFF`):
@@ -15509,7 +15504,7 @@ void TrafficEntityModule::DEBUG_RenderContactPoint(const BrnPhysics::ContactSpy:
     if (lbContactWithWorld) { lArrowColour = rw::RGBA(0, 255, 0, 255); } else { lArrowColour = rw::RGBA(255, 255, 0, 255); }
 
     lDebugRender.DrawArrow(lpContact->mPointOnA,
-                           lpContact->mNormal * KF_DEBUG_CONTACT_ARROW_LENGTH + lpContact->mPointOnA,
+                           lpContact->mNormal * 5.0f + lpContact->mPointOnA,
                            lArrowColour);
 }
 
@@ -16310,7 +16305,6 @@ namespace
     //  unk_8300CC50 @0x82C66CF0, unk_8300CEC0 @0x82C66D18, unk_8300C9D0 @0x82C66D40.)
 
     // BrnTrafficEntityModule.cpp:349 (DecFIGS). flt_820BA8F8, plain .rdata.
-    const f32 KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME = 6.0f;
 
     // BrnTrafficEntityModule.cpp:351 (DecFIGS). unk_8300CB00, dyn-init @0x82C66D68.
     // 14400 m^2 == 120 m from the behaviour centre (the DWARF locals in
@@ -16319,37 +16313,12 @@ namespace
     // (KF_JUNCTION_FUP_FAR_FROM_BEHAVIOUR_CENTRE_SQ, DWARF :351 `const VecFloat`, now sits at the top of this file.)
 
     // BrnTrafficEntityModule.cpp:353/:354 (DecFIGS). flt_82001C98 / flt_820BA62C.
-    const f32 KF_JUNCTION_FUP_TIME_TILL_NEXT_PHYSICAL_KILL        = 1.0f;
-    const f32 KF_JUNCTION_FUP_TIME_TILL_NEXT_ONLINE_PHYSICAL_KILL = 0.5f;
 
-    // BrnTrafficConstants.h:130 (DecFIGS). flt_820BA290. The threshold
-    // NeedToTakeActionAgainstJunctionFUP() (BrnTrafficEntityModule.cpp) already tests against;
-    // repeated here only so the diagnostic can name it.
-    const f32 KF_JUNCTION_FUP_SCORE_NEEDS_ACTION = 65.0f;
-
-    // BrnTrafficConstants.h:131 (DecFIGS). flt_820BA294. The SECOND, higher threshold: the
-    // physical-kill arm below runs on `NeedToTakeActionAgainstJunctionFUP() || score >= 200`.
-    // ⚠️ The console spells the second test INLINE rather than calling
-    // NeedToTakeActionAgainstOnlineJunctionFUP() (which exists, DWARF :1881, and is a
-    // different function); the inline test honours mbDEBUGOverrideJunctionFUP exactly as the
-    // offline predicate does (0x82745B3C..0x82745B70). Transcribed as the console wrote it.
-    const f32 KF_JUNCTION_FUP_ONLINE_SCORE_NEEDS_ACTION = 200.0f;
+    // KF_JUNCTION_FUP_SCORE_NEEDS_ACTION / _ONLINE_SCORE_NEEDS_ACTION: BrnTrafficConstants.h (DWARF h:130 / :131). The physical-kill
+    // arm below spells the second test inline (0x82745B3C..0x82745B70), honouring mbDEBUGOverrideJunctionFUP as the console does.
 
     // ---- the crash-slider set, all plain .rdata ------------------------------------------
-    const f32 KF_CRASH_SLIDER_SPIKE_SCORE          = 100.0f;  // flt_820BA5C8
-    const f32 KF_CRASH_SLIDER_SPIKE_DECAY          =   0.0f;  // flt_82001CC0
-    const f32 KF_CRASH_SLIDER_SPIKE_FACTOR         =  10.0f;  // flt_820BA5E4
-    const f32 KF_CRASH_SLIDER_MISBOUNCE_SPIKE_TIME =   3.0f;  // flt_820BA5F4
-    const f32 KF_CRASH_SLIDER_SPIKE_GAP            =  30.0f;  // flt_820BA5E8
-    const f32 KF_CRASH_SLIDER_SPIKE_GAP_VARIATION  =  15.0f;  // flt_820BA2A8
-    const f32 KF_CRASH_SLIDER_SPIKE_HOLD_TIME      =   5.0f;  // flt_8200426C
-    const f32 KF_CRASH_SLIDER_DECAY_AFTER_SPIKE    =   0.1f;  // flt_82004014
-    const f32 KF_CRASH_SLIDER_FACTOR_AFTER_SPIKE   =   1.5f;  // flt_820BA5DC
-    const f32 KF_CRASH_SLIDER_MAX_SCORE            = 100.0f;  // flt_820BA5C8 again
-    const f32 KF_CRASH_SLIDER_MIN_INTERESTING      =   1.0f;  // flt_82001C98
-    const f32 KF_CRASH_SLIDER_ZERO_POINT           =  10.0f;  // flt_820BA5E4 again
     // flt_820BC59C == 0.011111111f == 1/90, the reciprocal of (MAX_SCORE - ZERO_POINT).
-    const f32 KF_CRASH_SLIDER_RECIP_RANGE          = 0.011111111f;
 
     // The sentinel UpdateJunctionFUP seeds luNextKillVehicle with. It is a 32-bit -1
     // (`li r11, -1` @0x82745268, `cmpwi r11, -1` @0x82745BAC), NOT BrnTraffic's 16-bit
@@ -16413,62 +16382,44 @@ void TrafficEntityModule::UpdateCrashSlider()
         mfShowtimeTimer += mfSimTimeStep;
 
         // 0x82715AC4..0x82715AD8. Either the scheduled gap elapsed, or the player has been
-        // mis-bouncing for 3 s -- both mint a fresh crash spike. The PPC branches
-        // test !LT, so unordered inputs also take the spike arm.
-        if (!(mfShowtimeTimer < mfShowtimeTimeNextCrashSpike) ||
-            !(mfShowtimeMisBounceTimer < KF_CRASH_SLIDER_MISBOUNCE_SPIKE_TIME))
+        // mis-bouncing for 3 s -- both mint a fresh crash spike.
+        if (mfShowtimeTimer >= mfShowtimeTimeNextCrashSpike ||
+            mfShowtimeMisBounceTimer >= KF_CRASHSLIDER_SHOWTIME_SPIKE_AFTER_MISBOUNCE_TIME)
         {
             // 0x82715AE0..0x82715AF0 -- score pinned at 100 with the decay switched OFF, so
-            // it HOLDS until the five-second block below turns the decay back on.
-            mfCrashSliderCrashScore      = KF_CRASH_SLIDER_SPIKE_SCORE;
-            mfCrashSliderCrashScoreDecay = KF_CRASH_SLIDER_SPIKE_DECAY;
-            mfCrashSliderCrashScoreFactor= KF_CRASH_SLIDER_SPIKE_FACTOR;
+            // it HOLDS until the block below turns the decay back on.
+            mfCrashSliderCrashScore       = KF_CRASHSLIDER_CRASH_SCORE_FOR_PLAYER;
+            mfCrashSliderCrashScoreDecay  = KF_CRASHSLIDER_CRASH_SCORE_DECAY_SHOWTIME_SPIKE;
+            mfCrashSliderCrashScoreFactor = KF_CRASHSLIDER_CRASH_SCORE_FACTOR_SHOWTIME_SPIKE;
 
-            // 0x82715B08..0x82715B4C -- the ring draw is CgsNumeric::Random::RandomFloat()
-            // inlined on mEffectRand (this + 0x1360 == mRand + sizeof(Random)): read the
-            // oldest slot, refill THAT slot from the old seed's high word, step the LCG, then
-            // advance the cursor. The returned value is the one primed eight draws ago.
-            const f32 lfSpikeGapJitter = mEffectRand.RandomFloat();
-
-            // 0x82715B50..0x82715B68. The console contracts `jitter * 15 + timer` into one
-            // fmadds and adds the 30 after, so the gap is 30..45 s from now.
-            mfShowtimeMisBounceTimer     = 0.0f;
-            mfShowtimeTimeLastCrashSpike = mfShowtimeTimer;
-            mfShowtimeTimeNextCrashSpike = (lfSpikeGapJitter * KF_CRASH_SLIDER_SPIKE_GAP_VARIATION + mfShowtimeTimer)
-                                         + KF_CRASH_SLIDER_SPIKE_GAP;
+            // 0x82715B08..0x82715B68 (PS3 :1998..:2000): the next spike comes 30..45 s from now.
+            mfShowtimeTimeNextCrashSpike  = mfShowtimeTimer + mEffectRand.RandomFloat(KF_CRASHSLIDER_SHOWTIME_NEXT_SPIKE_MIN,
+                                                                                      KF_CRASHSLIDER_SHOWTIME_NEXT_SPIKE_MAX);
+            mfShowtimeTimeLastCrashSpike  = mfShowtimeTimer;
+            mfShowtimeMisBounceTimer      = 0.0f;
         }
 
-        // 0x82715B6C..0x82715BA0. Five seconds after a spike, let it start decaying.
-        // ⚠️ The console parks mfShowtimeTimeLastCrashSpike at the NEXT spike time, not at
-        // "now" -- that is what makes this block fire exactly once per spike instead of every
-        // frame afterwards (`lfs f12, 0(r30)` reads +0x724B4, stores to +0x724B8).
-        // blt skips this arm only for an ordered value below the hold time.
-        if (!(mfShowtimeTimer - mfShowtimeTimeLastCrashSpike < KF_CRASH_SLIDER_SPIKE_HOLD_TIME))
+        // 0x82715B6C..0x82715BA0. Five seconds after a spike, let it start decaying. The console parks
+        // mfShowtimeTimeLastCrashSpike at the NEXT spike time, so this block fires once per spike.
+        if (mfShowtimeTimer - mfShowtimeTimeLastCrashSpike >= KF_CRASHSLIDER_SHOWTIME_TIME_AFTER_SPIKE_RELEVEL)
         {
+            mfCrashSliderCrashScoreDecay  = KF_CRASHSLIDER_CRASH_SCORE_DECAY_SHOWTIME;
+            mfCrashSliderCrashScoreFactor = KF_CRASHSLIDER_CRASH_SCORE_FACTOR_SHOWTIME;
             mfShowtimeTimeLastCrashSpike  = mfShowtimeTimeNextCrashSpike;
-            mfCrashSliderCrashScoreFactor = KF_CRASH_SLIDER_FACTOR_AFTER_SPIKE;
-            mfCrashSliderCrashScoreDecay  = KF_CRASH_SLIDER_DECAY_AFTER_SPIKE;
         }
     }
 
     // 0x82715BA4..0x82715BDC. Below "1 point" the score is not interesting; otherwise it
-    // decays proportionally (`fnmsubs f0, f12, f0, f0` == score - decay*dt*score) and is
-    // clamped to [0, 100] with two fsels.
-    // ble tests !GT: an unordered score follows the same zeroing arm.
-    if (!(mfCrashSliderCrashScore > KF_CRASH_SLIDER_MIN_INTERESTING))
+    // decays proportionally and is clamped to [0, 100] (PS3 scalar.h Clamp).
+    if (mfCrashSliderCrashScore > KF_CRASHSLIDER_CRASH_SCORE_DECAY_THRESHOLD)
     {
-        mfCrashSliderCrashScore = 0.0f;
+        mfCrashSliderCrashScore = rw::math::fpu::Clamp(
+            mfCrashSliderCrashScore - mfCrashSliderCrashScore * mfCrashSliderCrashScoreDecay * mfSimTimeStep,
+            0.0f, KF_CRASHSLIDER_CRASH_SCORE_RANGE_MAX);
     }
     else
     {
-        const f32 lfDecayThisFrame = mfCrashSliderCrashScoreDecay * mfSimTimeStep;
-        f32 lfScore = -(lfDecayThisFrame * mfCrashSliderCrashScore - mfCrashSliderCrashScore); // fnmsubs: one rounding, then negate
-
-        // Preserve both fsel selectors: an unordered decay result selects 100.
-        lfScore = (-lfScore >= 0.0f) ? 0.0f : lfScore;
-        lfScore = (KF_CRASH_SLIDER_MAX_SCORE - lfScore >= 0.0f)
-                ? lfScore : KF_CRASH_SLIDER_MAX_SCORE;
-        mfCrashSliderCrashScore = lfScore;
+        mfCrashSliderCrashScore = 0.0f;
     }
 
     // 0x82715BE0..0x82715BF4. A showtime player who has come to rest on the ground kills the
@@ -16480,11 +16431,9 @@ void TrafficEntityModule::UpdateCrashSlider()
 
     // 0x82715BF8..0x82715C24. The 0..1 normalisation ShouldBeHollywoodAction() tests against
     // 0.01: everything below 10 points reads as zero, 100 points reads as one.
-    f32 lfFinal = (mfCrashSliderCrashScore - KF_CRASH_SLIDER_ZERO_POINT)
-                * KF_CRASH_SLIDER_RECIP_RANGE;
-    lfFinal = (-lfFinal >= 0.0f) ? 0.0f : lfFinal;
-    lfFinal = (1.0f - lfFinal >= 0.0f) ? lfFinal : 1.0f;
-    mfCrashSliderFinalValue = lfFinal;
+    mfCrashSliderFinalValue = rw::math::fpu::Clamp(
+        (mfCrashSliderCrashScore - KF_CRASHSLIDER_CRASH_SCORE_RANGE_MIN) / (KF_CRASHSLIDER_CRASH_SCORE_RANGE_MAX - KF_CRASHSLIDER_CRASH_SCORE_RANGE_MIN),
+        0.0f, 1.0f);
 }
 
 // --------------------------------------------------------------------------------------------
@@ -16534,8 +16483,7 @@ void TrafficEntityModule::EnsureVehicleRemovedFromCrashModule(u32 luVehicle)
         CGS_ASSERT_AT(!maRecentlyRecoveredSlammedTraffic.Contains(static_cast<u16>(luVehicle)),
                       "!maRecentlyRecoveredSlammedTraffic.Contains( luVehicle )", KAC_ARTIST_ASSERT_SOURCE, 4389);
         maRecentlyRecoveredSlammedTraffic.Append(static_cast<u16>(luVehicle));
-        lpVehicle->SetCrashTrafficTypeRaw(
-            static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid));
+        lpVehicle->SetCrashTrafficType(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
     }
 }
 
@@ -17232,11 +17180,9 @@ namespace
     // flt_820BA590: DoesParamNeedToStopForStopline and UpdateSympatheticCrashing).
 
     // flt_8200426C -- `lfs f13` @0x82735A58 / @0x82735CE0, compared against Param::mfSpeed.
-    const f32 KF_JAM_MAX_SPEED = 5.0f;
 
     // flt_820BA590 -- held in f31 across the whole body (@0x82735580), splatted into the
     // vector compare at 0x82736154. Metres from mCameraLastFrame.
-    const f32 KF_JAM_CAMERA_PROTECTION_RADIUS = 40.0f;
 
     // `cmplwi r11, 4 ; ble` @0x82735F0C -- a run of FOUR OR FEWER is not a jam.
     const s32 KI_JAM_MIN_RUN_LENGTH = 4;
@@ -17323,7 +17269,7 @@ void TrafficEntityModule::NukeTrafficJams()
             while (lpParam->miBehaviour == KI_JAM_BEHAVIOUR)
             {
                 // 0x82735A50..0x82735A60. A car at or above 5 m/s is moving: the run ends here.
-                if (lpParam->mfSpeed >= KF_JAM_MAX_SPEED)
+                if (lpParam->mfSpeed >= KF_NUKER_MIN_SPEED_FOR_QUEUEING)
                 {
                     break;
                 }
@@ -17363,7 +17309,7 @@ void TrafficEntityModule::NukeTrafficJams()
 
                 while (lpParam->miBehaviour == KI_JAM_BEHAVIOUR)
                 {
-                    if (lpParam->mfSpeed >= KF_JAM_MAX_SPEED)
+                    if (lpParam->mfSpeed >= KF_NUKER_MIN_SPEED_FOR_QUEUEING)
                     {
                         break;
                     }
@@ -17423,7 +17369,7 @@ void TrafficEntityModule::NukeTrafficJams()
                     const Vector3 lToParam = GetParamTransform(luParamToKill)->GetLerpedPos()
                                            - mCameraLastFrame.GetTransform().Pos();
 
-                    if (Magnitude(lToParam) < KF_JAM_CAMERA_PROTECTION_RADIUS)
+                    if (Magnitude(lToParam) < KF_NUKER_MIN_DIST_FOR_KILLING)
                     {
                         continue;
                     }
@@ -17513,13 +17459,10 @@ namespace
 // (fold: an identical definition of KF_CRASH_SLIDER_SPIKE_SCORE was dropped here -- this TU defines it once, above)
 // (fold: an identical definition of KF_CRASH_SLIDER_SPIKE_DECAY was dropped here -- this TU defines it once, above)
 // (fold: an identical definition of KF_CRASH_SLIDER_SPIKE_FACTOR was dropped here -- this TU defines it once, above)
-    const f32 KF_CRASH_SLIDER_SPIKE_FINAL_VALUE   =   1.0f;  // flt_82001C98
 // (fold: an identical definition of KF_CRASH_SLIDER_SPIKE_GAP was dropped here -- this TU defines it once, above)
 // (fold: an identical definition of KF_CRASH_SLIDER_SPIKE_GAP_VARIATION was dropped here -- this TU defines it once, above)
 
     // The ordinary (non-showtime) slider: it has to earn its score.
-    const f32 KF_CRASH_SLIDER_MODE_START_DECAY    =   0.2f;  // flt_82004744
-    const f32 KF_CRASH_SLIDER_MODE_START_FACTOR   =   1.5f;  // flt_820BA5DC
 
     // `lfs f13, flt_820BA5C8` @0x827481BC then fctiwz, clamped to [0, 100] by the
     // srawi/and/andi sign-mask pair at 0x827481CC..0x827481F8. GameModeParams carries the
@@ -17707,10 +17650,10 @@ void TrafficEntityModule::HandlePrepareForModeAction(
     {
         // Showtime opens with the slider ALREADY SPIKED -- score 100, no decay, factor 10 --
         // which is the state UpdateCrashSlider otherwise only reaches when a spike fires.
-        mfCrashSliderCrashScore       = KF_CRASH_SLIDER_SPIKE_SCORE;
-        mfCrashSliderCrashScoreDecay  = KF_CRASH_SLIDER_SPIKE_DECAY;
-        mfCrashSliderCrashScoreFactor = KF_CRASH_SLIDER_SPIKE_FACTOR;
-        mfCrashSliderFinalValue       = KF_CRASH_SLIDER_SPIKE_FINAL_VALUE;
+        mfCrashSliderCrashScore       = KF_CRASHSLIDER_CRASH_SCORE_FOR_PLAYER;
+        mfCrashSliderCrashScoreDecay  = KF_CRASHSLIDER_CRASH_SCORE_DECAY_SHOWTIME_SPIKE;
+        mfCrashSliderCrashScoreFactor = KF_CRASHSLIDER_CRASH_SCORE_FACTOR_SHOWTIME_SPIKE;
+        mfCrashSliderFinalValue       = 1.0f;
 
         mfShowtimeTimer = 0.0f;
 
@@ -17718,10 +17661,8 @@ void TrafficEntityModule::HandlePrepareForModeAction(
         // the same 30..45 s window -- but the console adds the literal 30 here rather than
         // mfShowtimeTimer + 30, which is identical only because the timer was zeroed one
         // instruction earlier. Transcribed as the console spells it.
-        const f32 lfSpikeGapJitter = mEffectRand.RandomFloat();
-
-        mfShowtimeTimeNextCrashSpike = KF_CRASH_SLIDER_SPIKE_GAP
-                                     + lfSpikeGapJitter * KF_CRASH_SLIDER_SPIKE_GAP_VARIATION;
+        mfShowtimeTimeNextCrashSpike = mEffectRand.RandomFloat(KF_CRASHSLIDER_SHOWTIME_NEXT_SPIKE_MIN,
+                                                               KF_CRASHSLIDER_SHOWTIME_NEXT_SPIKE_MAX);
 
         mfShowtimeTimeLastCrashSpike = 0.0f;
         mfShowtimeMisBounceTimer     = 0.0f;
@@ -17730,8 +17671,8 @@ void TrafficEntityModule::HandlePrepareForModeAction(
     {
         // 0x827487F8..0x82748830. An ordinary mode earns its slider from zero.
         mfCrashSliderCrashScore       = 0.0f;
-        mfCrashSliderCrashScoreDecay  = KF_CRASH_SLIDER_MODE_START_DECAY;
-        mfCrashSliderCrashScoreFactor = KF_CRASH_SLIDER_MODE_START_FACTOR;
+        mfCrashSliderCrashScoreDecay  = KF_CRASHSLIDER_CRASH_SCORE_DECAY_EVENTS;
+        mfCrashSliderCrashScoreFactor = KF_CRASHSLIDER_CRASH_SCORE_FACTOR_EVENTS;
         mfCrashSliderFinalValue       = 0.0f;
     }
 }
@@ -17795,15 +17736,6 @@ void TrafficEntityModule::HandleExternalRequests(
     const s32 KI_ACTION_KILLZONE                 = 110;   // slot 97;  DWARF E_ACTION_KILLZONE 105 (+5)
     const s32 KI_ACTION_WAIT_FOR_STREAMING       = 192;   // slot 179; DWARF E_ACTION_WAIT_FOR_STREAMING 184 (+8)
     // Every float below is read from the image (x360rd); none is tuned.
-    const f32 KF_START_GRID_CLEAR_RADIUS        = 30.0f;     // flt_820BA5E8 (0x41F00000), arm 30
-    const f32 KF_START_GRID_CLEAR_HEIGHT        = 10.0f;     // flt_820BA5E4 (0x41200000), arm 30
-    const f32 KF_CAR_SELECT_EXIT_CLEAR_RADIUS   = 150.0f;    // flt_820BA5A4 (0x43160000), arm 77
-    const f32 KF_CAR_SELECT_EXIT_CLEAR_HEIGHT   = 1000.0f;   // flt_820BA604 (0x447A0000), arm 77
-    const f32 KF_FINISH_THINNING_DISTANCE       = 1505.0f;   // flt_820BA814 (0x44BC2000), arm 244
-    const f32 KF_FINISH_THINNING_FACTOR         = 0.5f;      // flt_820BA62C (0x3F000000), arm 244
-    const f32 KF_PICTURE_PARADISE_FAR_DIST_SQ   = 10000.0f;  // unk_820BA610 lane 0 (0x461C4000), 100 m squared; tail
-    const f32 KF_PICTURE_PARADISE_CLEAR_RADIUS  = 90.0f;     // flt_820BA60C (0x42B40000), tail
-    const f32 KF_PICTURE_PARADISE_CLEAR_HEIGHT  = 1000.0f;   // flt_820BA604 (0x447A0000), tail
     // The car-select sim box and render caps, arms 73 / 77. They are the four lanes of the .data vector
     // unk_8300CF10 = { 195.0f, 395.0f, 62500.0f, 160000.0f }, seeded by the dyn-init thunk 0x82C66F18 from
     // flt_8207B604 / flt_820C0804 / flt_82F2FE5C / flt_8200D518 (x360rd). Lanes 0 and 2 are the ones Construct
@@ -17950,8 +17882,6 @@ void TrafficEntityModule::HandleExternalRequests(
         case BrnGameState::GameStateModuleIO::E_ACTION_GAS_STATION_DRIVE_THRU:
         {
             // flt_82004A24 == 0x437A0000 and flt_820BA604 == 0x447A0000 (x360rd), plain .rdata.
-            const f32 KF_DRIVE_THRU_TRAFFIC_CLEAR_RADIUS = 250.0f;
-            const f32 KF_DRIVE_THRU_TRAFFIC_CLEAR_HEIGHT = 1000.0f;
 
             if (!mbIsOnlineGameMode)
             {
@@ -17961,8 +17891,8 @@ void TrafficEntityModule::HandleExternalRequests(
                 }
                 {
                     KillAllTrafficInCylinder(mLocalPlayerPosition,
-                                             KF_DRIVE_THRU_TRAFFIC_CLEAR_RADIUS,
-                                             KF_DRIVE_THRU_TRAFFIC_CLEAR_HEIGHT,
+                                             KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS_IN_DRIVE_THRU,
+                                             KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT,
                                              false);                            // 0x8274BFD8
                 }
             }
@@ -18095,7 +18025,7 @@ void TrafficEntityModule::HandleExternalRequests(
                     if (lpRaceCars->IsRaceCarActive(leRaceCar))
                     {
                         KillAllTrafficInCylinder(lpRaceCars->GetRaceCarState(leRaceCar)->mTransform.wAxis,
-                                                 KF_START_GRID_CLEAR_RADIUS, KF_START_GRID_CLEAR_HEIGHT, true);
+                                                 KF_START_GAME_MODE_KILL_RADIUS, KF_RESET_ON_TRACK_KILL_HALFHEIGHT, true);
                     }
                 }
             }
@@ -18181,8 +18111,8 @@ void TrafficEntityModule::HandleExternalRequests(
             else
             {
                 {
-                    KillAllTrafficInCylinder(lpExit->mExitSpawnLocation, KF_CAR_SELECT_EXIT_CLEAR_RADIUS,
-                                             KF_CAR_SELECT_EXIT_CLEAR_HEIGHT, false);
+                    KillAllTrafficInCylinder(lpExit->mExitSpawnLocation, KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS,
+                                             KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
                 }
                 if (mbInOfflineCarSelect)
                 {
@@ -18259,10 +18189,10 @@ void TrafficEntityModule::HandleExternalRequests(
             const f32 lfDistanceToFinish =
                 reinterpret_cast<const BrnGameState::GameStateModuleIO::HUDMessageDistanceToFinishAction*>(lpEvent)
                     ->mfDistanceToFinish;
-            const bool lbThin = mbAllowDivergentBehaviour && (lfDistanceToFinish < KF_FINISH_THINNING_DISTANCE);
+            const bool lbThin = mbAllowDivergentBehaviour && (lfDistanceToFinish < KF_RACE_END_RAMP_DOWN_DIST);
             if (lbThin)
             {
-                mfGameModeDensityScale = mfGameModeDensityScale * KF_FINISH_THINNING_FACTOR;
+                mfGameModeDensityScale = mfGameModeDensityScale * KF_RACE_END_RAMP_DOWN_SCALE;
             }
 
             break;
@@ -18313,7 +18243,7 @@ void TrafficEntityModule::HandleExternalRequests(
             const f32 lfDistanceSq = static_cast<f32>(static_cast<f64>(lToPlayer.mV.x) * lToPlayer.mV.x
                                                       + static_cast<f64>(lToPlayer.mV.y) * lToPlayer.mV.y
                                                       + static_cast<f64>(lToPlayer.mV.z) * lToPlayer.mV.z);
-            bool lbClear = (lfDistanceSq >= KF_PICTURE_PARADISE_FAR_DIST_SQ);
+            bool lbClear = (lfDistanceSq >= KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP_MIN_DISTSQ);
             if (!lbClear)
             {
                 const f32 lfAlongView = static_cast<f32>(static_cast<f64>(lToPlayer.mV.x) * lrCameraDirection.mV.x
@@ -18323,8 +18253,8 @@ void TrafficEntityModule::HandleExternalRequests(
             }
             if (lbClear)
             {
-                KillAllTrafficInCylinder(mLocalPlayerPosition, KF_PICTURE_PARADISE_CLEAR_RADIUS,
-                                         KF_PICTURE_PARADISE_CLEAR_HEIGHT, false);
+                KillAllTrafficInCylinder(mLocalPlayerPosition, KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP,
+                                         KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
             }
 
         }
@@ -18665,16 +18595,10 @@ namespace
     // (K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID / K_MAX_AI_TRAFFIC_VOLUME_QUERY_ID now sit at the top of this file, DWARF order.)
 
     // The sphere query around the frame camera: radius, and the entity-type mask it carries.
-    const f32 KF_NEARBY_TRAFFIC_QUERY_RADIUS  = 70.0f;
     const u32 KU_NEARBY_TRAFFIC_ENTITY_TYPES  = 12u;
 
     // The per-race-car AI query camera: a wide, shallow slab centred ahead of the car.
-    const f32 KF_AI_QUERY_CAMERA_FOV_HORIZONTAL = 0.5f;
-    const f32 KF_AI_QUERY_CAMERA_ASPECT_RATIO   = 6.0f;
-    const f32 KF_AI_QUERY_CAMERA_NEAR_CLIP      = 26.0f;
-    const f32 KF_AI_QUERY_CAMERA_FAR_CLIP       = 130.0f;
     // How far back along the car's At axis the query camera sits.
-    const f32 KF_AI_QUERY_CAMERA_PULLBACK       = 30.0f;
     const u32 KU_AI_QUERY_ENTITY_TYPES          = 8u;
 
     // The traffic-vehicle entity owner. FLAG: BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE has no
@@ -18702,7 +18626,7 @@ void TrafficEntityModule::PostNearbyTrafficSceneQueryRequest(
     // InCoarseQueryQueue::SphereTest (CgsSceneManagerIO_CoarseQuery.h:182), which builds the event.
     lpOutput->GetSceneCoarseQueryQueue()->SphereTest(
         K_TRAFFIC_VOLUME_QUERY_ID, KU_NEARBY_TRAFFIC_ENTITY_TYPES,
-        mCameraLastFrame.GetTransform().Pos(), KF_NEARBY_TRAFFIC_QUERY_RADIUS );
+        mCameraLastFrame.GetTransform().Pos(), KF_NEARBY_TRAFFIC_SPHERE_VOLUME_RADIUS );
 }
 
 // ----------------------------------------------------------------------------
@@ -18968,10 +18892,10 @@ void TrafficEntityModule::AIPostSceneQueryRequests(
             lpInput->GetActiveRaceCarOutputInterface()->GetRaceCarState( leRaceCar );
 
         CgsGraphics::Camera lQueryCamera;
-        lQueryCamera.Construct( KF_AI_QUERY_CAMERA_FOV_HORIZONTAL,
-                                KF_AI_QUERY_CAMERA_ASPECT_RATIO,
-                                KF_AI_QUERY_CAMERA_NEAR_CLIP,
-                                KF_AI_QUERY_CAMERA_FAR_CLIP );
+        lQueryCamera.Construct( KF_NEARBY_TRAFFIC_FOV,
+                                KF_TRAFFIC_DETECTINON_ASPECT_RATIO,
+                                KF_PULL_FRUSTUM_BACK_FROM_CAR + KF_TRAFFIC_DETECTION_NEAR_CLIP,
+                                KF_PULL_FRUSTUM_BACK_FROM_CAR + KF_NEARY_TRAFFIC_MAX_DISTANCE );
         lQueryCamera.Release();
 
         const Vector3& lAt  = lpRaceCarState->mTransform.At();
@@ -18979,10 +18903,10 @@ void TrafficEntityModule::AIPostSceneQueryRequests(
         const Vector3& lPos = lpRaceCarState->mTransform.Pos();
 
         Vector3 lEye;
-        lEye.mV.x = lPos.mV.x - KF_AI_QUERY_CAMERA_PULLBACK * lAt.mV.x;
-        lEye.mV.y = lPos.mV.y - KF_AI_QUERY_CAMERA_PULLBACK * lAt.mV.y;
-        lEye.mV.z = lPos.mV.z - KF_AI_QUERY_CAMERA_PULLBACK * lAt.mV.z;
-        lEye.mV.w = lPos.mV.w - KF_AI_QUERY_CAMERA_PULLBACK * lAt.mV.w;
+        lEye.mV.x = lPos.mV.x - KF_PULL_FRUSTUM_BACK_FROM_CAR * lAt.mV.x;
+        lEye.mV.y = lPos.mV.y - KF_PULL_FRUSTUM_BACK_FROM_CAR * lAt.mV.y;
+        lEye.mV.z = lPos.mV.z - KF_PULL_FRUSTUM_BACK_FROM_CAR * lAt.mV.z;
+        lEye.mV.w = lPos.mV.w - KF_PULL_FRUSTUM_BACK_FROM_CAR * lAt.mV.w;
 
         Vector3 lTarget;
         lTarget.mV.x = lPos.mV.x + lAt.mV.x;
@@ -19034,10 +18958,7 @@ namespace
 // (fold: an identical definition of KU_NEARBY_TRAFFIC_SPHERE_QUERY_ID was dropped here -- this TU defines it once, above)
 
     // The player has to be moving for a pass to count as a near miss at all.
-    const f32 KF_NEAR_MISS_MIN_PLAYER_SPEED_MPH = 30.0f;
     // ...and has to pass this close. Traffic and race cars carry different bounds.
-    const f32 KF_NEAR_MISS_MAX_TRAFFIC_DISTANCE  = 5.0f;
-    const f32 KF_NEAR_MISS_MAX_RACE_CAR_DISTANCE = 10.0f;
 
     // Showtime keeps at most this many traffic horns sounding at once, and only for cars
     // inside a flat disc about the player's ground position. The radius is carried squared.
@@ -19271,12 +19192,12 @@ void TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults(
                     // ⚠️ OUTSIDE the IsAlive() arm, deliberately: the near-miss leg runs for
                     // every traffic id the query returned, alive or not, and re-reads the
                     // transform rather than reusing the one the alive arm loaded.
-                    if ( lfPlayerSpeedMPH > KF_NEAR_MISS_MIN_PLAYER_SPEED_MPH )
+                    if ( lfPlayerSpeedMPH > KF_MIN_PLAYER_SPEED_FOR_NEAR_MISS )
                     {
                         const f32 lfDistance = rw::math::vpu::Magnitude(
                             GetVehicleTransform( luIndex ).Pos() - lPlayerPosition );
 
-                        if ( lfDistance <= KF_NEAR_MISS_MAX_TRAFFIC_DISTANCE )
+                        if ( lfDistance <= KF_MIN_PLAYER_DISTANCE_FOR_NEAR_MISS )
                         {
                             BrnTrafficIO::NearMissData lNearMiss;
                             lNearMiss.muCarId    = luIndex;
@@ -19290,7 +19211,7 @@ void TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults(
                     }
                 }
                 else if ( lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR
-                          && lfPlayerSpeedMPH > KF_NEAR_MISS_MIN_PLAYER_SPEED_MPH )
+                          && lfPlayerSpeedMPH > KF_MIN_PLAYER_SPEED_FOR_NEAR_MISS )
                 {
                     CGS_ASSERT_AT( !IsZeroPosition( lPlayerPosition ),
                                 "!RwMathVPU::IsZero(lPlayerPosition)" , CGS_ARTIST_FILE, 14402);        // baked line 14402
@@ -19307,7 +19228,7 @@ void TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults(
                         const f32 lfDistance = rw::math::vpu::Magnitude(
                             lPlayerPosition - lActiveRaceCarPosition );
 
-                        if ( lfDistance <= KF_NEAR_MISS_MAX_RACE_CAR_DISTANCE )
+                        if ( lfDistance <= KF_MIN_PLAYER_DISTANCE_AGAINST_OTHER_PLAYER_FOR_NEAR_MISS )
                         {
                             BrnTrafficIO::NearMissData lNearMiss;
                             lNearMiss.muCarId    = luIndex;
@@ -19454,23 +19375,18 @@ namespace   // the leap/stomp producer's file-scope constants (DWARF BrnTrafficE
 {
     // :135. The image carries only its square: the score test compares with flt_820BD6B0 ==
     // 2025.0 == 45.0 * 45.0 exactly (0x8271F648 `lfs f27` ; 0x8271F844 `fcmpu f29, f27 ; bge`).
-    const f32 KF_SHOWTIME_SHOW_SCORE_RADIUS = 45.0f;
 
     // :136. flt_820BA7E4 == 20.0: the half-width of the landing ring (0x8271F520 `lfs f13` ->
     // `fsubs f12, f0, f13` / `fadds f0, f0, f13`) and the first debug sphere's radius (0x8271F5CC).
-    const f32 KF_TRAFFIC_STOMP_DISTANCE = 20.0f;
 
     // :137 `const float32_t[4]`. The table at 0x820BA7E8..0x820BA7F4 (x360rd: 1.6, 3.2, 4.0, 4.5),
     // indexed by the vehicle's VehicleClass (0x8271F8B4 `addi r10, r30, 0x204` + class * 4).
-    const f32 KF_SCORE_HEIGHT_TWEAK_BY_VEHICLE_CLASS[4] = { 1.6f, 3.2f, 4.0f, 4.5f };
 
     // :234. flt_820BA858 == 2500.0 (0x8271F990 `lfs f0, 0x274(r30)` ; `fcmpu f29, f0 ; bgt`); the
     // second debug sphere is drawn at its square root (0x8271F5E8 `lfd dbl_820BD6B8` == 2500.0 ;
     // `fsqrts`).
-    const f32 KF_SHOWTIME_CRASHMAGNET_DISTANCESQ = 2500.0f;
 
     // :235. flt_820BA8DC == 4.0 (0x8271F358 `lfs f13` ; 0x8271F364 `fcmpu f0, f13` ; `bge`).
-    const f32 KF_SHOWTIME_MISBOUNCE_MIN_HEIGHT = 4.0f;
 }
 
 // ----------------------------------------------------------------------------
@@ -20378,8 +20294,6 @@ namespace
     // KillTrafficOnStartGridWholeSale's cylinder: the radius and height literals it loads, 200.0f
     // (0x43480000) and 10.0f (0x41200000). HandlePrepareForModeAction's inlined copy loads the same
     // two words.
-    const f32 KF_START_GRID_WHOLESALE_CLEAR_RADIUS = 200.0f;
-    const f32 KF_START_GRID_WHOLESALE_CLEAR_HEIGHT = 10.0f;
 
     // CalcRaceCarOnStartGridFuzzyScores' cone of interest, splatted from three literals on the
     // stack: cos half-angle 0.984f (0x3F7BE76D), length 100.0f (0x42C80000), vertical scale 1.0f
@@ -20405,8 +20319,8 @@ void TrafficEntityModule::KillTrafficOnStartGridWholeSale(Vector3 lPlayerPositio
     {
 
         {
-            KillAllTrafficInCylinder(lPlayerPosition, KF_START_GRID_WHOLESALE_CLEAR_RADIUS,
-                                     KF_START_GRID_WHOLESALE_CLEAR_HEIGHT, true);
+            KillAllTrafficInCylinder(lPlayerPosition, KF_START_GAME_MODE_KILL_RADIUS_WHOLESALE,
+                                     KF_RESET_ON_TRACK_KILL_HALFHEIGHT, true);
         }
 
     }

@@ -8,6 +8,7 @@
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
 #include "GameSource/World/Traffic/BrnVehicleSoaData.h"
 #include "SharedClasses/Traffic/BrnTrafficVehicleType.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficMiscRuntimeClasses.h"   // PhysicalReason
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace CgsNumeric { class Random; }
@@ -229,7 +230,13 @@ public:
     // there would add an assert the console does not have.
     // eCrashTrafficType_Invalid (255) means "not registered with the crash module".
     u8 GetCrashTrafficTypeRaw() const { return muCrashTrafficType; }
-    void SetCrashTrafficTypeRaw(u8 lu8Type) { muCrashTrafficType = lu8Type; }
+    // DWARF h:432; body :1831 / :1832 (ARTIST 0x8272BB48..0x8272BB78, inlined).
+    void SetCrashTrafficType(BrnPhysics::Vehicle::eCrashTrafficType leType)
+    {
+        CGS_ASSERT_AT(IsAlive() || leType == BrnPhysics::Vehicle::eCrashTrafficType_Invalid,
+            "IsAlive() || leType == BrnPhysics::Vehicle::eCrashTrafficType_Invalid", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1831);
+        muCrashTrafficType = static_cast<u8>(leType);
+    }
 
     // ---- per-frame state / identity accessors (out-of-line, bodied in the .cpp) ----
     VecFloat GetSpeed() const;
@@ -315,7 +322,7 @@ public:
     void SetIndicatingRight(bool lbOn);
     void SetFlashingHeadlights(bool lbOn, CgsNumeric::Random* lpRand);
 
-    void SetPhysicalReason(s8 liReason);
+    void SetPhysicalReason(PhysicalReason leReason);   // DWARF h:426; body :1798
     void SetSympatheticCrashTarget(CgsSceneManager::EntityId lEntityId);
     void SetOrphan();
     void SetFrozen(bool lbFrozen);
@@ -327,7 +334,8 @@ public:
     // `stw r10,0x48(r30)`); the console emits no call, so these are header inlines, not
     // out-of-line accessors. No layout change: both members already exist.
     void SetSympCrashTime(f32 lfTime) { mfSympCrashTime = lfTime; }
-    void SetSympCrashState(SympatheticCrashState leState) { meSympCrashState = leState; }
+    // DWARF h:396; body :1357 / :1358: a new state restarts the state timer.
+    void SetSympatheticCrashState(SympatheticCrashState leState) { meSympCrashState = leState; mfSympCrashTime = 0.0f; }
     // The reading halves of the pair above, added 2026-08-29 with UpdateSympatheticCrashing
     // @0x8273D378 -- the console reaches both members with a bare `lfs 0x4C(veh)` /
     // `lwz 0x48(veh)` inside that function, so these are the inlined accessors it used.
@@ -471,6 +479,14 @@ inline Vehicle::Species GetVehicleSpecies(u32 luIndex)
     if (luIndex < 0x257u)        // < 599
         return Vehicle::E_SPECIES_STATIC;
     return Vehicle::E_SPECIES_TRAILER;
+}
+
+// BrnTrafficVehicle.h:1798 / :1800. Inlined in CrashVehicleForSympatheticCrashState (ARTIST 0x8272BA84..0x8272BAC0); the
+// out-of-line copy 0x827054D8 serves the other callers.
+inline void Vehicle::SetPhysicalReason(PhysicalReason leReason)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1798);
+    miPhysicalReason = static_cast<s8>(leReason);
 }
 
 // ARTIST reuses these checked effect predicates in the traffic replay snapshot.

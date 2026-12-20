@@ -1219,13 +1219,6 @@ void Vehicle::SetIndicatingRight(bool lbOn)
     }
 }
 
-void Vehicle::SetPhysicalReason(s8 liReason)
-{
-    CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1798 /* ARTIST 0x8270550C */);
-    miPhysicalReason = liReason;
-}
-
 void Vehicle::SetSympatheticCrashTarget(CgsSceneManager::EntityId lEntityId)
 {
     CGS_ASSERT_AT(IsAlive(),

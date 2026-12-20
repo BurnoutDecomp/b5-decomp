@@ -155,7 +155,8 @@ namespace BrnTraffic
     // DWARF :240 / :245. ARTIST 0x82C66318 fills 0x8300CEF0 (UpdateCollidableVehicles 0x827302C8) and 0x82C66360 fills
     // 0x8300CBB0 (UpdateParams_HandleLaneChanges 0x82725880).
     const rw::math::vpu::Vector4 kfVehicle_AvoidRadiusSq_CollideRadiusSq_MaxFloat_W(
-        2500.0f, 400.0f, rw::math::fpu::MAX_FLOAT, 0.0f);   // 0x820BA858, 0x8200889C, 0x820BA23C, 0x82001CC0
+        KF_VEHICLE_AVOIDABILITY_RADIUS * KF_VEHICLE_AVOIDABILITY_RADIUS,
+        KF_VEHICLE_COLLIDABILITY_RADIUS * KF_VEHICLE_COLLIDABILITY_RADIUS, rw::math::fpu::MAX_FLOAT, 0.0f);   // 0x820BA858, 0x8200889C, 0x820BA23C, 0x82001CC0
     const rw::math::vpu::Vector4 kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W(
         50.0f, 0.7071f, 0.0f, 0.0f);                        // 0x820BA5C0, 0x8200D514, 0x82001CC0
     static const f32 KF_CRASHSLIDER_CRASH_SCORE_DECAY_DEFAULT = 0.5f;   // :252
@@ -196,6 +197,8 @@ namespace BrnTraffic
     static const f32 KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP_MIN_DISTSQ = 10000.0f;   // :300
     // :303 CgsDev::PerfMonCpuPage KE_TRAFFIC_PERFMON_PAGE: defined where it is used (not a literal constant)
 
+    namespace Fuzzy { class FuzzyBehaviourLogic; }
+
     class TweakValues
     {
     public:
@@ -222,6 +225,10 @@ namespace BrnTraffic
         f32 GetRollAirRamSideDist()      const { return mfRollAirRamSideDist; }
 
     private:
+        // Inferred friendship: DWARF keeps the 21 floats private (BrnTrafficTweakConstants.h:328..:356) and lists no
+        // setter, and ARTIST's FuzzyBehaviourLogic::SetConstantValue stores them directly (0x827511F8..0x82751394).
+        friend class ::BrnTraffic::Fuzzy::FuzzyBehaviourLogic;
+
         // The 21 "mega-tweek" floats, in the order indexed by the behaviour file loader
         // (KAPC_MEGATWEEK_CONSTANT_NAMES[index] -> member at offset index*4).
         f32 mfStoplineVariation;        // index 0   (0x00)
@@ -246,16 +253,5 @@ namespace BrnTraffic
         f32 mfRollAirRamDecay;          // index 19  (0x4C)
         f32 mfRollAirRamSideDist;       // index 20  (0x50)
 
-    public:
-        // Index-addressed write of the 21-float mega-tweek block (the form the behaviour
-        // loader + FuzzyBehaviourLogic::SetConstantValue use). Returns false for an
-        // out-of-range index (caller asserts "Unknown mega-tweek value").
-        bool SetByIndex(s32 liIndex, f32 lfValue)
-        {
-            if (liIndex < 0 || liIndex > 20)
-                return false;
-            (&mfStoplineVariation)[liIndex] = lfValue;
-            return true;
-        }
     };
 }
