@@ -461,6 +461,8 @@ public:
     f32  GetTimeRemaining();
 
 private:
+    static const ::VecFloat KF_HEADING_SPACE_2_SLERP_AMOUNT;   // :181  0x82FAA6F0
+
     // +0x0020  the free visibility collision policy.
     VisibilityCollisionPolicy        mCollisionPolicy;
 

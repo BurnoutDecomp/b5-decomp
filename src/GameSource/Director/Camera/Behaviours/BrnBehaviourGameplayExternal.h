@@ -689,6 +689,10 @@ private:
     static const f32 kfJumpParamsImpactShakeMaxAmplitude; // 2.0f       flt_82CDA700
     static const f32 kfJumpParamsImpactShakeMaxFreqMul;   // 8.0f       flt_82CDA704
 
+    // DWARF .cpp:40 / :42, not const: both are filled by CRT initializers and read by Update.
+    static ::VecFloat kvfMaxPitchLimit;                   // 5.0f       0x82FAA800
+    static ::VecFloat kvfVelocityTransformSlerpSpeed;     // 0.1f       0x82FAAC40
+
     // ---- layout (DWARF h:116..:160; the anchors are asm-pinned -- see the file banner) ---
     Utils::CameraSphericalRotationController mRotationController;   // :116 +0x020
     CollisionPolicyAttachedToVehicle         mCollisionPolicy;      // :118 +0x050 (0x250)

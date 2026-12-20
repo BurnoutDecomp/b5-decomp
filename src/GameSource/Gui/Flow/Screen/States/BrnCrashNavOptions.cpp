@@ -193,7 +193,9 @@ namespace BrnGui
 
 
     }
-    const s32 CrashNavOptions::maiEventToObserve[4] = { 64, 6, 21, 189 };
+    // ARTIST .rdata 0x82066440 holds { 6, 21, 64, 189 }.
+    const s32 CrashNavOptions::maiEventToObserve[4] =
+        { KI_EVENT_CONTROLLER_INPUT_PRESSED, KI_EVENT_APT_TRIGGER, KI_EVENT_GUI_CACHE, KI_EVENT_OVERLAY_COMPLETE };
     const s32 CrashNavOptions::miNumEventsObserved = 4;
 
 

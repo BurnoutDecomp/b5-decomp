@@ -40,11 +40,12 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
     }
 
+    // ARTIST .rdata 0x8205AB88 holds { 64, 510, 6 }.
     const s32 PostTitleScreenLoad::maiEventToObserve[PostTitleScreenLoad::miNumEventsObserved] =
     {
-        KI_EVENT_UNLOAD_OR_STOP,
         KI_EVENT_GUI_CACHE,
         KI_EVENT_VIDEO_FINISHED,
+        KI_EVENT_UNLOAD_OR_STOP,
     };
 
     void PostTitleScreenLoad::OnEnter()

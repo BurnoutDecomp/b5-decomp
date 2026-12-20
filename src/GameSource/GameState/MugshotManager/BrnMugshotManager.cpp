@@ -43,19 +43,16 @@ namespace
     // `priority[new] < priority[current]` to decide whether a newly-requested capture out-ranks the
     // one already pending: a LOWER value means HIGHER precedence. The slot for the cleared/default
     // type (COUNT) holds the lowest precedence so any real request displaces the idle default.
-    // FLAG(values-unverified): the table's raw words are not separately exported from the binary;
-    // the ORDERING below is reconstructed from the override behaviour (victory > road-rule >
-    // payback > mugshot > freeburn, count last). Adjust the literal values if the data export
-    // attests otherwise -- only their relative order is load-bearing.
+    // Values: ARTIST 0x8202AC00 (seven words), read by StartMugshotCapture @0x82382E18.
     const s32 KAI_MUGSHOT_PRIORITIES[GameStateModuleIO::E_IMAGE_TYPE_COUNT + 1] =
     {
-        5,  // E_IMAGE_TYPE_FREEBURN_MUGSHOT        (0)
-        4,  // E_IMAGE_TYPE_MUGSHOT                 (1)
-        3,  // E_IMAGE_TYPE_PAYBACK_MUGSHOT         (2)
+        1,  // E_IMAGE_TYPE_FREEBURN_MUGSHOT        (0)
+        1,  // E_IMAGE_TYPE_MUGSHOT                 (1)
+        2,  // E_IMAGE_TYPE_PAYBACK_MUGSHOT         (2)
         2,  // E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT  (3)
         2,  // E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT (4)
-        1,  // E_IMAGE_TYPE_VICTORY_MUGSHOT         (5)
-        6,  // E_IMAGE_TYPE_COUNT                   (6) -- lowest precedence (cleared/default slot)
+        0,  // E_IMAGE_TYPE_VICTORY_MUGSHOT         (5)
+        1000,  // E_IMAGE_TYPE_COUNT                   (6) -- lowest precedence (cleared/default slot)
     };
 
     // --- FSM timing constants (declared at this TU's scope) -------------------------------

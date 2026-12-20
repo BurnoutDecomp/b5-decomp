@@ -41,46 +41,48 @@ namespace BrnParticle
 {
 namespace Native
 {
+    // ---- BrnTrailRender.cpp:31-34 (DWARF) -----------------------------------------------
+    // kvHalfTrailSize / kvMinusHalfTrailSize / krTrailBaseLife / kvOneOverTrailBaseLife.
+    //
+    // ⭐ THE FLAG THAT STOOD HERE IS DISCHARGED (2026-09-15, issue #21). The three vectors
+    // are dynamically-initialised .data objects that read 0.0 straight out of the image, and
+    // this banner used to carry the DecFIGS values plus an INFERRED +/- assignment ("the
+    // .data order is the DWARF declaration order REVERSED ... FLAG: the +/- assignment rests
+    // on that inference"). The CRT-init thunks are now HOMED in the X360 image
+    // (tools/re/findinit.py + ppcdis.py) and they settle it -- the inference was BACKWARDS:
+    //
+    //   0x82C4AEA8  lfs f0,[0x82004014] (== 0.1)   ; vspltw ; stvx -> unk_82FAB920
+    //   0x82C4AE48  lfs f0,[0x82004010] (== 0.125) ; x/y/z lanes, w = 0 ; stvx -> unk_82FAB930
+    //   0x82C4AE80  vspltisw v0,-1 ; vslw v0,v0,v0 (== 0x80000000 splat) ;
+    //               lvx v13,[unk_82FAB930] ; vxor v0,v13,v0 ; stvx -> unk_82FAB940
+    //
+    // so unk_82FAB920 == 0.1 (1/life), unk_82FAB930 == +0.125 and unk_82FAB940 == -0.125
+    // (the sign-flipped COPY of 930, which is why it is the one the DWARF calls
+    // kvMinusHalfTrailSize). Render @0x82295930 loads v123 <- 920, v122 <- 940, v121 <- 930
+    // (0x82295A30/0x82295A3C/0x82295A48), and BOTH extrude blocks pair the MINUS edge with
+    // uv.y == 0:
+    //   segment 0   @0x82295B38  vmr128 v10,v122 ; vmaddcfp128 v10 = tangent*v10 + pos   (-half)
+    //               @0x82295B40  vmaddfp128 v12 = tangent*v121 + pos                     (+half)
+    //               @0x82295B4C  stvx v10 -> vertex[i].pos with uv v0   (uv.y == 0)
+    //               @0x82295B68  stvx v12 -> vertex[i+2].pos with uv v0 + {0,1,0,0}
+    //   segments 1+ @0x82295BC4/0x82295BC8 the same two products, then
+    //               @0x82295BD8 stvx v10 (-half) with uv.y == 0 and
+    //               @0x82295BE8 stvx v12 (+half) with uv.y == 1.
+    // The tree had the two swapped, which mirrors the tread texture's V across the strip and
+    // reverses the winding. Cull is none for this pass so the silhouette was unaffected --
+    // which is exactly why only the image could settle it.
+    //
+    // DWARF declares them in BrnParticle::Native itself (not in an anonymous namespace). _cinit slots 0x82CD032C / 0x82CD0330 / 0x82CD0334:
+    //   kvHalfTrailSize         thunk 0x82C4AE48 -> unk_82FAB930, (0.125, 0.125, 0.125, 0), 0.125 = 0x82004010
+    //   kvMinusHalfTrailSize    thunk 0x82C4AE80 -> unk_82FAB940, the sign-flipped copy of kvHalfTrailSize
+    //   kvOneOverTrailBaseLife  thunk 0x82C4AEA8 -> unk_82FAB920, splat(0.1 = 0x82004014) = 1 / krTrailBaseLife
+    const ::Vector3  kvHalfTrailSize(0.125f, 0.125f, 0.125f);
+    const ::Vector3  kvMinusHalfTrailSize = -kvHalfTrailSize;
+    const f32        krTrailBaseLife = 10.0f;
+    const VecFloat   kvOneOverTrailBaseLife(1.0f / krTrailBaseLife);
+
     namespace
     {
-        // ---- BrnTrailRender.cpp:31-34 (DWARF) -----------------------------------------------
-        // kvHalfTrailSize / kvMinusHalfTrailSize / krTrailBaseLife / kvOneOverTrailBaseLife.
-        //
-        // ⭐ THE FLAG THAT STOOD HERE IS DISCHARGED (2026-09-15, issue #21). The three vectors
-        // are dynamically-initialised .data objects that read 0.0 straight out of the image, and
-        // this banner used to carry the DecFIGS values plus an INFERRED +/- assignment ("the
-        // .data order is the DWARF declaration order REVERSED ... FLAG: the +/- assignment rests
-        // on that inference"). The CRT-init thunks are now HOMED in the X360 image
-        // (tools/re/findinit.py + ppcdis.py) and they settle it -- the inference was BACKWARDS:
-        //
-        //   0x82C4AEA8  lfs f0,[0x82004014] (== 0.1)   ; vspltw ; stvx -> unk_82FAB920
-        //   0x82C4AE48  lfs f0,[0x82004010] (== 0.125) ; x/y/z lanes, w = 0 ; stvx -> unk_82FAB930
-        //   0x82C4AE80  vspltisw v0,-1 ; vslw v0,v0,v0 (== 0x80000000 splat) ;
-        //               lvx v13,[unk_82FAB930] ; vxor v0,v13,v0 ; stvx -> unk_82FAB940
-        //
-        // so unk_82FAB920 == 0.1 (1/life), unk_82FAB930 == +0.125 and unk_82FAB940 == -0.125
-        // (the sign-flipped COPY of 930, which is why it is the one the DWARF calls
-        // kvMinusHalfTrailSize). Render @0x82295930 loads v123 <- 920, v122 <- 940, v121 <- 930
-        // (0x82295A30/0x82295A3C/0x82295A48), and BOTH extrude blocks pair the MINUS edge with
-        // uv.y == 0:
-        //   segment 0   @0x82295B38  vmr128 v10,v122 ; vmaddcfp128 v10 = tangent*v10 + pos   (-half)
-        //               @0x82295B40  vmaddfp128 v12 = tangent*v121 + pos                     (+half)
-        //               @0x82295B4C  stvx v10 -> vertex[i].pos with uv v0   (uv.y == 0)
-        //               @0x82295B68  stvx v12 -> vertex[i+2].pos with uv v0 + {0,1,0,0}
-        //   segments 1+ @0x82295BC4/0x82295BC8 the same two products, then
-        //               @0x82295BD8 stvx v10 (-half) with uv.y == 0 and
-        //               @0x82295BE8 stvx v12 (+half) with uv.y == 1.
-        // The tree had the two swapped, which mirrors the tread texture's V across the strip and
-        // reverses the winding. Cull is none for this pass so the silhouette was unaffected --
-        // which is exactly why only the image could settle it.
-        //
-        // The console vectors are xyz splats of +/-0.125 (w == 0); the tree's Vector3 * f32 is the
-        // same lane-wise product, so they are carried as the scalar they splat.
-        const f32     KR_HALF_TRAIL_SIZE          =  0.125f;   // kvHalfTrailSize
-        const f32     KR_MINUS_HALF_TRAIL_SIZE    = -0.125f;   // kvMinusHalfTrailSize
-        const f32     KR_TRAIL_BASE_LIFE          = 10.0f;     // krTrailBaseLife
-        const f32     KF_ONE_OVER_TRAIL_BASE_LIFE = 0.1f;      // kvOneOverTrailBaseLife
-
         // The strip scratch the X360 fills on the stack (var_20F0, 0x2000 bytes == 256 vertices)
         // and the flush threshold (`cmpwi 0x100` @0x82295A94).
         const s32 KN_MAX_STRIP_VERTICES = 256;
@@ -88,9 +90,6 @@ namespace Native
         // renderengine::PrimitiveType 6 -- the triangle strip both Render calls submit
         // (`li r4, 6` @0x82295AA4 / @0x82295C3C). The enum is external (CgsImRenderer.h:18).
         const s32 KI_PRIMITIVE_TRIANGLE_STRIP = 6;
-
-        // .rdata unk_82181510 == {0, 1, 0, 0}: the uv.y step to the second edge vertex.
-        const ::Vector4 K_UV_SECOND_EDGE(0.0f, 1.0f, 0.0f, 0.0f);
 
         inline ::Vector4 MakeUvTimeAlpha(f32 lfU, f32 lfV, f32 lfAge, f32 lfStrength)
         {
@@ -197,16 +196,16 @@ namespace Native
                 ::Vector3       lPosition  = lpSegments->ReadSegmentPosition(0);
                 const ::Vector3 lTangent   = lpSegments->ReadSegmentTangent(0);
                 const f32     lfStrength = lpSegments->ReadSegmentStrength(0);
-                f32           lfAge      = (lfNow - lpSegments->ReadSegmentTime(0)) * KF_ONE_OVER_TRAIL_BASE_LIFE;
+                f32           lfAge      = (lfNow - lpSegments->ReadSegmentTime(0)) * kvOneOverTrailBaseLife.GetFloat();
                 if (lfAge > 1.0f)
                 {
                     lfAge = 1.0f;                                                  // vminfp128 with 1.0
                 }
                 const ::Vector4 lUvA = MakeUvTimeAlpha(0.0f, 0.0f, lfAge, lfStrength);   // u == segment index 0
-                const ::Vector4 lUvB = AddTrailVectors(lUvA, K_UV_SECOND_EDGE);
+                const ::Vector4 lUvB = AddTrailVectors(lUvA, ::Vector4(rw::math::vpu::detail::gJVector));
                 // uv.y == 0 is the MINUS edge (v122 == unk_82FAB940 == -0.125) -- see the banner.
-                const ::Vector3 lEdgeA = lTangent * KR_MINUS_HALF_TRAIL_SIZE + lPosition; // vmaddcfp128 v10 = v11 * v122 + v12
-                const ::Vector3 lEdgeB = lTangent * KR_HALF_TRAIL_SIZE + lPosition;       // vmaddfp128  v12 = v11 * v121 + v12
+                const ::Vector3 lEdgeA = lTangent * kvMinusHalfTrailSize + lPosition; // vmaddcfp128 v10 = v11 * v122 + v12
+                const ::Vector3 lEdgeB = lTangent * kvHalfTrailSize + lPosition;       // vmaddfp128  v12 = v11 * v121 + v12
 
                 laVertices[lnVertexCount].mv3Pos         = lEdgeA;
                 laVertices[lnVertexCount].mv4UvTimeAlpha = lUvA;
@@ -223,16 +222,16 @@ namespace Native
                 ::Vector3       lPosition  = lpSegments->ReadSegmentPosition(lnSegment);
                 const ::Vector3 lTangent   = lpSegments->ReadSegmentTangent(lnSegment);
                 const f32     lfStrength = lpSegments->ReadSegmentStrength(lnSegment);
-                f32           lfAge      = (lfNow - lpSegments->ReadSegmentTime(lnSegment)) * KF_ONE_OVER_TRAIL_BASE_LIFE;
+                f32           lfAge      = (lfNow - lpSegments->ReadSegmentTime(lnSegment)) * kvOneOverTrailBaseLife.GetFloat();
                 if (lfAge > 1.0f)
                 {
                     lfAge = 1.0f;
                 }
                 const ::Vector4 lUvA = MakeUvTimeAlpha(lfSegmentU, 0.0f, lfAge, lfStrength);
-                const ::Vector4 lUvB = AddTrailVectors(lUvA, K_UV_SECOND_EDGE);
+                const ::Vector4 lUvB = AddTrailVectors(lUvA, ::Vector4(rw::math::vpu::detail::gJVector));
                 // uv.y == 0 is the MINUS edge (0x82295BC8/0x82295BD8) -- see the banner.
-                const ::Vector3 lEdgeA = lTangent * KR_MINUS_HALF_TRAIL_SIZE + lPosition;
-                const ::Vector3 lEdgeB = lTangent * KR_HALF_TRAIL_SIZE + lPosition;
+                const ::Vector3 lEdgeA = lTangent * kvMinusHalfTrailSize + lPosition;
+                const ::Vector3 lEdgeB = lTangent * kvHalfTrailSize + lPosition;
 
                 laVertices[lnVertexCount].mv3Pos             = lEdgeA;
                 laVertices[lnVertexCount].mv4UvTimeAlpha     = lUvA;

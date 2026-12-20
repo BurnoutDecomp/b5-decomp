@@ -248,11 +248,11 @@ namespace BrnGui
     //  BrnGui::BootProfile
     // =======================================================================
 
-    // @ 0x8205AB98 (.rdata, no exported value): the 3 observed ids, pinned from the
-    // Update/HandleControllerInput dispatch (64 at GETCACHE, 6 at RUNNING) and the
-    // profile message choices' overlay-result feedback.
+    // @ 0x8205AB98 (.rdata): the 3 observed ids { 64, 352, 6 } read from the image. 64 (GuiEventCache) is
+    // consumed at GETCACHE and 6 (controller input pressed) at RUNNING. 352 is GuiEventProgressionProfileLoaded
+    // (GuiEvent<352>, BrnGuiEventTypeDefs.h); the state registers for it but has no arm for it.
     const s32 BootProfile::maiEventToObserve[] =
-        { KI_EVENT_GUI_CACHE, KI_EVENT_CONTROLLER_INPUT_PRESSED, KI_EVENT_OVERLAY_COMPLETE };
+        { KI_EVENT_GUI_CACHE, 352, KI_EVENT_CONTROLLER_INPUT_PRESSED };
     const s32 BootProfile::miNumEventsObserved = 3;
 
     // ARTIST .rdata @0x82F25F78: { id 127, type 4 }; the count at 0x82F25F80 is 1.

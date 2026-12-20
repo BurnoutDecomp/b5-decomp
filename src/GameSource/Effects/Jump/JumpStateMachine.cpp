@@ -99,32 +99,31 @@ namespace
 
     // ---- FireWheelDebris literals ------------------------------------------------
     // The speed ramp the burst count rides, and the count it maps onto. Below the low
-    // speed the ramp is negative and the whole burst is skipped.
-    const f32 KF_DEBRIS_SPEED_LOW  = 17.877777099609375f;
-    const f32 KF_DEBRIS_SPEED_HIGH = 53.63333511352539f;
-    const f32 KF_DEBRIS_MIN_BURST  = 20.0f;
-    const f32 KF_DEBRIS_MAX_BURST  = 40.0f;
+    // speed the ramp is negative and the whole burst is skipped. DWARF JumpStateMachine.cpp:25..:28: not
+    // const, so ARTIST reads them from .data (0x82CDAE64 / 0x82CDAE68 / 0x82CDAE6C / 0x82CDAE70, 0x82293A30..0x82293AD0).
+    f32 KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY            = 17.877777099609375f;
+    f32 KF_JUMP_DEBRIS_MAX_RACECAR_VELOCITY            = 53.63333511352539f;
+    f32 KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MIN_VELOCITY    = 20.0f;
+    f32 KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MAX_VELOCITY    = 40.0f;
 
     // The debris size: draw^2 scaled onto [0.04, 0.10].
     const f32 KF_DEBRIS_SIZE_MIN   = 0.03999999910593033f;
     const f32 KF_DEBRIS_SIZE_RANGE = 0.06000000238418579f;
 
-    // How much of the car's surface-tangential velocity a piece inherits: a draw in
-    // [0.8, 1.1] (both dynamically-initialised splats).
-    const f32 KF_DEBRIS_INHERIT_MIN = 0.800000011920929f;
-    const f32 KF_DEBRIS_INHERIT_MAX = 1.100000023841858f;
+    // The two ejection-cone bound PAIRS, lerped between by one shared draw: INF_MIN / SUP_MIN is the
+    // pair used at interpolant 0 (narrow), INF_MAX / SUP_MAX at 1 (wide). Lateral spread widens from +-3 to +-7
+    // and the upward component from [1, 4] to [1, 6]. DWARF JumpStateMachine.cpp:29..:32 names them
+    // K_JUMP_DEBRIS_VELOCITY_INF_MIN / SUP_MIN / INF_MAX / SUP_MAX (the ledger registers these initializers under the
+    // names below); _cinit slots 0x82CD02F4..0x82CD0300.
+    Vector3 KV_DEBRIS_CONE_MIN_NARROW(-3.0f, 1.0f, -3.0f);
+    Vector3 KV_DEBRIS_CONE_MAX_NARROW(3.0f, 4.0f, 3.0f);
+    Vector3 KV_DEBRIS_CONE_MIN_WIDE(-7.0f, 1.0f, -7.0f);
+    Vector3 KV_DEBRIS_CONE_MAX_WIDE(7.0f, 6.0f, 7.0f);
 
-    // The two ejection-cone bound PAIRS, lerped between by one shared draw: NARROW is the
-    // pair used at interpolant 0, WIDE at 1. Lateral spread widens from +-3 to +-7 and the
-    // upward component from [1, 4] to [1, 6].
-    const Vector3 KV_DEBRIS_CONE_MIN_NARROW(-3.0f, 1.0f, -3.0f);
-    const Vector3 KV_DEBRIS_CONE_MAX_NARROW(3.0f, 4.0f, 3.0f);
-    const Vector3 KV_DEBRIS_CONE_MIN_WIDE(-7.0f, 1.0f, -7.0f);
-    const Vector3 KV_DEBRIS_CONE_MAX_WIDE(7.0f, 6.0f, 7.0f);
-
-    // The colour argument (a 1.0 splat). Ignored by SpawnDebris for every type but
-    // eDebrisArray_Coloured, and this burst is Dark.
-    const Vector4 KV_DEBRIS_WHITE(1.0f, 1.0f, 1.0f, 1.0f);
+    // How much of the car's surface-tangential velocity a piece inherits: a draw in [0.8, 1.1] (DWARF :33 / :34,
+    // _cinit slots 0x82CD0304 / 0x82CD0308: thunks 0x82C4AAA8 / 0x82C4AAD0, splats of 0x8200DD44 / 0x82004A1C).
+    VecFloat K_JUMP_DEBRIS_MIN_INHERITED_VELOCITY(0.800000011920929f);
+    VecFloat K_JUMP_DEBRIS_MAX_INHERITED_VELOCITY(1.100000023841858f);
 
     __vector4 ReciprocalSqrt2(__vector4 squared)
     {
@@ -270,9 +269,9 @@ void JumpStateMachine::FireWheelSparks(CarState& lCarState,
 // REAR wheel contact patches, sized and counted by how fast the car is travelling.
 //
 // SPEED -> BURST COUNT. |mLinearVelocity| is mapped onto [0, 1] across
-// KF_DEBRIS_SPEED_LOW .. KF_DEBRIS_SPEED_HIGH; below the low end the ramp goes negative
+// KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY .. KF_JUMP_DEBRIS_MAX_RACECAR_VELOCITY; below the low end the ramp goes negative
 // and the whole function returns. One scalar ring draw scales that ramp, the product is
-// clamped at 1, and the count is the truncated KF_DEBRIS_MIN_BURST + t * (MAX - MIN).
+// clamped at 1, and the count is the truncated KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MIN_VELOCITY + t * (MAX - MIN).
 //
 // THE SPAWN SEGMENT is the two rear wheels' road-contact points, each lifted along the
 // car's world up axis (mTransform.yAxis) by that wheel's radius; each burst picks a
@@ -305,8 +304,8 @@ void JumpStateMachine::FireWheelDebris(CarState& lCarState,
     const __vector4 zero = __vspltisw(0);
     const f32 lfSpeed = __vsel(__vmulfp(speedSq, ReciprocalSqrt2(speedSq)), zero, __vcmpeqfp(speedSq, zero)).x;
 
-    const f32 lfSpeedRamp = (1.0f / (KF_DEBRIS_SPEED_HIGH - KF_DEBRIS_SPEED_LOW))
-                          * (lfSpeed - KF_DEBRIS_SPEED_LOW);
+    const f32 lfSpeedRamp = (1.0f / (KF_JUMP_DEBRIS_MAX_RACECAR_VELOCITY - KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY))
+                          * (lfSpeed - KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY);
     if (lfSpeedRamp < 0.0f)
     {
         return;
@@ -318,7 +317,7 @@ void JumpStateMachine::FireWheelDebris(CarState& lCarState,
         lfBurstRamp = 1.0f;
     }
     const s32 liBurstCount = static_cast<s32>(
-        lfBurstRamp * (KF_DEBRIS_MAX_BURST - KF_DEBRIS_MIN_BURST) + KF_DEBRIS_MIN_BURST);
+        lfBurstRamp * (KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MAX_VELOCITY - KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MIN_VELOCITY) + KF_JUMP_DEBRIS_NUM_TO_SPAWN_AT_MIN_VELOCITY);
 
     // ---- the spawn segment and the surface the inherited velocity flattens against ----
     const BrnPhysics::Vehicle::WheelLite& lrRearLeft  = lpCar->maWheels[2];
@@ -344,8 +343,8 @@ void JumpStateMachine::FireWheelDebris(CarState& lCarState,
     lEjectionRandomiser.Prepare(lvConeMin, lvConeMax);
 
     Utils::Vector3Randomiser lInheritRandomiser;
-    lInheritRandomiser.Prepare(Vector3(__vmulfp(lvTangential.mV, Splat(KF_DEBRIS_INHERIT_MIN))),
-                               Vector3(__vmulfp(lvTangential.mV, Splat(KF_DEBRIS_INHERIT_MAX))));
+    lInheritRandomiser.Prepare(Vector3(__vmulfp(lvTangential.mV, K_JUMP_DEBRIS_MIN_INHERITED_VELOCITY.mV)),
+                               Vector3(__vmulfp(lvTangential.mV, K_JUMP_DEBRIS_MAX_INHERITED_VELOCITY.mV)));
 
     for (s32 liBurst = 0; liBurst < liBurstCount; ++liBurst)
     {
@@ -376,7 +375,7 @@ void JumpStateMachine::FireWheelDebris(CarState& lCarState,
                                              lvPosition,
                                              lvDebrisVelocity,
                                              lvRotationAxis,
-                                             KV_DEBRIS_WHITE,
+                                             Vector4(1.0f, 1.0f, 1.0f, 1.0f),
                                              lfSize,
                                              lCarState.GetTime());
     }

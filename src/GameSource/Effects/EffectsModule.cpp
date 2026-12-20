@@ -251,11 +251,8 @@ namespace
     }
 
     // ---- ProcessRaceCarContacts @0x82297C08 and its callees (FX-CRASHVFX 2026-09-24) ----------
-    // K_VECFLOAT_DEGREES_TO_RADIANS (DWARF :309) == splat(0x3C8EFA35), unk_82FAC1F0 <- CRT thunk
-    // 0x82C4A918. K_VECFLOAT_EPSILON (:310) == splat(0x3A83126F = 0.001), unk_82FAC390 <- thunk
-    // 0x82C4A940. K_VECTOR3_1_0_1 (:311) == (1, 0, 1, 0), unk_82FAC200 <- thunk 0x82C4A968.
-    const f32 KF_DEGREES_TO_RADIANS = 0.0174532924f;
-    const f32 KF_VECFLOAT_EPSILON   = 0.00100000005f;
+    // K_VECFLOAT_TWOPI / K_VECFLOAT_DEGREES_TO_RADIANS / K_VECFLOAT_EPSILON / K_VECTOR3_1_0_1 (DWARF :308..:311)
+    // are defined after the shower controllers below, where DWARF lists them.
     // 0x82181500 / 0x82181510 -- the identity rows (1,0,0,0) / (0,1,0,0) the world-grinding
     // shower crosses the contact normal with (rw::math::vpu::detail::gIVector's first two rows).
     // flt_8201371C -- the grinding-spark rate wobble's angular frequency: cos(time * 0.8 pi).
@@ -359,6 +356,16 @@ namespace
         { Vector4(2.0f, 15.0f, 140.0f, 220.0f), Vector4(8.0f, 20.0f, 0.800000012f, 1.20000005f), Vector4(0.75f, 1.75f, 0.0f, 0.300000012f) },
         2.0f, 44.6944427f, BrnParticle::Native::eSparkArray_GrindingWorld
     };
+    // DWARF EffectsModule.cpp:308..:311, in DWARF's order after the five controllers. Initializers, in ARTIST's
+    // table order (slots 0x82CD02E4..0x82CD02F0):
+    //   K_VECFLOAT_TWOPI              unk_82FAB8D0 <- thunk 0x82C4A8F8, splat of the float at 0x8200D970 (0x40C90FDB)
+    //   K_VECFLOAT_DEGREES_TO_RADIANS unk_82FAC1F0 <- thunk 0x82C4A918, splat(0x3C8EFA35 @ 0x8200D964)
+    //   K_VECFLOAT_EPSILON            unk_82FAC390 <- thunk 0x82C4A940, splat(0x3A83126F = 0.001 @ 0x82013F90)
+    //   K_VECTOR3_1_0_1               unk_82FAC200 <- thunk 0x82C4A968, (1, 0, 1, 0): lfs 0x82001C98 / 0x82001CC0
+    const VecFloat K_VECFLOAT_TWOPI(rw::math::fpu::TWO_PI);
+    const VecFloat K_VECFLOAT_DEGREES_TO_RADIANS(0.0174532924f);
+    const VecFloat K_VECFLOAT_EPSILON(0.00100000005f);
+    const Vector3  K_VECTOR3_1_0_1(1.0f, 0.0f, 1.0f);
 
     // FireJumpSparks @0x822969E0: faster than flt_82013720 (10 mph, the literal KF_GRINDING_MIN_SPEED also reads)
     // along the ground (`fcmpu ; ble` 0x82296B70), then fma(Random(), flt_82004D0C, flt_82013724) sparks per metre
@@ -2274,7 +2281,7 @@ Vector4 SparkShowerController::GetLateralAngleMinMaxForwardAngleMinMax(VecFloat 
 {
     Vector4 lv = LerpShowerArgs(mSmallArgs.mLateralAngleMinMaxForwardAngleMinMax,
                                 mLargeArgs.mLateralAngleMinMaxForwardAngleMinMax, lvSize);
-    lv.mV = __vmulfp(lv.mV, VecFloat(KF_DEGREES_TO_RADIANS).mV);
+    lv.mV = __vmulfp(lv.mV, K_VECFLOAT_DEGREES_TO_RADIANS.mV);
     return lv;
 }
 
@@ -2388,8 +2395,7 @@ void EffectsModule::HandleVehicleVehicleSparks(Vector3 lvPosition,
     // (v + other) * 0.5, then * K_VECTOR3_1_0_1 (unk_82FAC200) -- the horizontal part.
     const __vector4 half = __vcfsx(__vspltisw(1), 1);
     const Vector3 lvMean(__vmulfp(__vaddfp(lrVelocity.mV, lvOtherVelocity.mV), half));
-    const Vector4 horizontalMask(1.0f, 0.0f, 1.0f, 0.0f);
-    const Vector3 lvHorizontal(__vmulfp(lvMean.mV, horizontalMask.mV));
+    const Vector3 lvHorizontal(__vmulfp(lvMean.mV, K_VECTOR3_1_0_1.mV));
 
     const f32 lfT = lrBurst.GetBurstSizeAsInterpolatorBetweenMinAndMax(luNumSparks);
     const f32 lfSize = (lfT * lfT) * lfT;
@@ -2571,7 +2577,7 @@ void EffectsModule::ProcessRaceCarContacts(
                 // along the car's velocity; and their cross.
                 const Vector3 lvCrossY = Cross(lvNormal, AxisY());
                 const Vector3 lvCrossX = Cross(lvNormal, AxisX());
-                const Vector3 lvAcross = (Dot3(lvCrossY, lvCrossY) >= KF_VECFLOAT_EPSILON) ? lvCrossY : lvCrossX;
+                const Vector3 lvAcross = (Dot3(lvCrossY, lvCrossY) >= K_VECFLOAT_EPSILON.GetFloat()) ? lvCrossY : lvCrossX;
                 const Vector3 lvAcrossHat = Scale4(lvAcross, RefinedRsqrt(Dot3(lvAcross, lvAcross)));
 
                 Matrix44Affine lFrame;
@@ -3615,7 +3621,6 @@ namespace
     const f32 KF_SHOWTIME_BOUNCE_GLASS_SIZE_MAX = 2.75f;         // flt_82013104 (f3 at 0x82292D28)
     const f32 KF_SHOWTIME_BOUNCE_GLASS_DENSITY  = 100.0f;        // flt_820049E0 (f4 at 0x82292D20)
     const f32 KF_SHOWTIME_BOUNCE_GROUND_Y       = -1000.0f;      // flt_8200D4F8 (f2 at 0x82292D80)
-    const f32 KF_VECFLOAT_TWOPI                 = 6.28318548f;   // unk_82FAB8D0 splat 0x40C90FDB (DWARF :308, thunk 0x82C4A8F8)
     // luSmallBurstSize / luLargeBurstSize (:2746 / :2747): the reduction is `% 151` (the magic 0x36406C81 and
     // `mulli r11, r11, 0x97` at 0x82292D84 / 0x82292DF4) plus 150 (`addi r8, r11, 0x96` at 0x82292E10).
     const s32 KI_SHOWTIME_BOUNCE_SMALL_BURST    = 150;
@@ -3692,8 +3697,7 @@ void EffectsModule::HandleShowtimeTrafficBounce(
     {
         lContactPosition = lpJustBouncedAction->mContactPoint;                                  // record +0x00
         // RandomVecFloat() (0x82292AE0..0x82292B48) is a splat: one ring lane in all four lanes of the product.
-        const f32 lfAngle = mRandom.RandomVecFloat().GetFloat() * KF_VECFLOAT_TWOPI;             // vmulfp128
-        lAngle = MakeVector3(lfAngle, lfAngle, lfAngle, lfAngle);
+        lAngle.mV = __vmulfp(mRandom.RandomVecFloat().mV, K_VECFLOAT_TWOPI.mV);                   // vmulfp128
         if (IsReplayRecording(mEffectsSerialiser.GetMode()))
         {
             lpLayout->mShowtimeBouncePosition = lContactPosition;
@@ -3895,7 +3899,7 @@ void EffectsModule::JunkyardVfxStart(Vector3 cameraPosition)
         if (JunkyardVfxReadLine("angle", value, sizeof(value), &cursor))
             angle = VecFloat(JunkyardVfxStringToFloat(value) * 0.017453292f).mV;
         else
-            angle = __vmulfp(mRandom.RandomVecFloat().mV, VecFloat(6.28318548f).mV);
+            angle = __vmulfp(mRandom.RandomVecFloat().mV, K_VECFLOAT_TWOPI.mV);
         if (!JunkyardVfxReadLine("name", value, sizeof(value), &cursor))
         {
             CGS_FAIL_AT("Missing parameter 'name'.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2631);

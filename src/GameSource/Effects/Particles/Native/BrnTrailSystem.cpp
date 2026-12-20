@@ -84,10 +84,6 @@ namespace Native
 
         // TrailSystem::EndOfFrame @0x8228C058: an emitter idle this long (seconds) is released.
         const f32 KF_TRAIL_EMITTER_LIFE = 10.0f;
-
-        // rw::math::vpu::detail::gIVector (.rdata 0x82181500 == {1,0,0,0}): the tangent a strip's
-        // very first segment is laid with, before any direction exists.
-        const ::Vector3 K_I_VECTOR(1.0f, 0.0f, 0.0f);
     }
 
     // X360 .data flt_82CDAE78 (8 floats per type: start RGBA, end RGBA). Read out of the image:
@@ -233,7 +229,7 @@ namespace Native
         else
         {
             // No direction yet: the first segment's tangent is the identity X axis (@0x8227AC14).
-            lTangent = K_I_VECTOR;
+            lTangent = ::Vector3(rw::math::vpu::detail::gIVector);   // .rdata 0x82181500 == {1,0,0,0}: the tangent a strip's very first segment is laid with, before any direction exists
         }
 
         // Append (@0x8227AC20..).

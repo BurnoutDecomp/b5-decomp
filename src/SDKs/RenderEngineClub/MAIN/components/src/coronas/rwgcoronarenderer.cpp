@@ -58,9 +58,11 @@ const u32 gaCoronaVertexProgram[] =
     0x00C01B00u, 0xA1000400u, 0x00000000u, 0x00000000u, 0x00000000u,
 };
 
+// Definition order is ARTIST's _cinit order: slots 0x82CD0344 gsVertexDescriptorResource (thunk 0x82C4AF60),
+// 0x82CD0348 gsPixelProgramResource, 0x82CD034C gsVertexProgramResource.
+rw::Resource gsVertexDescriptorResource;
 rw::Resource gsPixelProgramResource;
 rw::Resource gsVertexProgramResource;
-rw::Resource gsVertexDescriptorResource;
 
 struct CoronaVertex
 {

@@ -50,37 +50,48 @@ namespace Native
     // at entry +0x20 and entry +0x30, and the particle counts below are exactly what
     // GetNewDebris compares its 96-per-bucket budget against.
     // =====================================================================================
+    // DWARF BrnDebrisRenderer.cpp:42..:69, in DWARF's order: the file's CRT-initialised constants, _cinit slots
+    // 0x82CD0314..0x82CD0324 (the table :86 below is slot 0x82CD0328). DWARF declares them in BrnParticle::Native itself.
+    // :47 kvGravity -- thunk 0x82C4AB70: (0, -9.8, 0, 0), -9.8 = 0x82013FC8 (0xC11CCCCD). unk_82FABA70, no reader.
+    const rw::math::vpu::Vector3 kvGravity(0.0f, -9.8f, 0.0f);
+
+    // :48 kvDebrisBounciness (the name and the anonymous namespace below are the ledger's, kept until both are renamed
+    // together) -- thunk 0x82C4ABB0, unk_82FAB900. The bounce-damping base every preset scales. Per-axis: the debris
+    // keeps 70% of its horizontal speed and 60% of its vertical speed across a bounce.
     namespace
     {
-        // The bounce-damping base every preset scales. Per-axis: the debris keeps 70% of its
-        // horizontal speed and 60% of its vertical speed across a bounce.
         const rw::math::vpu::Vector3 KV_DEBRIS_BOUNCINESS(0.7f, 0.6f, 0.7f);
-
-        rw::math::vpu::Vector3 ScaledBounciness(f32 lfScale)
-        {
-            return KV_DEBRIS_BOUNCINESS * lfScale;
-        }
-
-        const rw::math::vpu::Vector4 KV_DEBRIS_WHITE(1.0f, 1.0f, 1.0f, 1.0f);
     }
+
+    // :59 thunk 0x82C4ABF0 (unk_82FAB8F0): four stores of krRunningAt60LifetimeScale (:42, 0.2 = 0x8200DD40).
+    // RenderDebrisArray reads it. (krRunningAt60LifetimeScale / KAF_DEBRIS_LIFETIMES are not defined as named
+    // objects: a named const f32 / array changes the unity's .rdata layout and the other functions' addressing.)
+    const rw::math::vpu::Vector4 K_VECTOR4_LIFETIME_60HZ_SCALE(0.2f, 0.2f, 0.2f, 0.2f);
+
+    // :64 thunk 0x82C4AC20 (unk_82FAB910): the four full lifetimes, KAF_DEBRIS_LIFETIMES (:51), loaded as
+    // 0x820054D0 / 0x82013FD0 / 0x82013FCC / 0x82004A20 (7, 9.000000954, 7.999999046, 10). RenderDebrisArray reads it.
+    const rw::math::vpu::Vector4 K_VECTOR4_DEBRIS_LIFETIMES(7.0f, 9.000000953674316f, 7.999999046325684f, 10.0f);
+
+    // :69 thunk 0x82C4AC68 (unk_82FAB8E0): 0.5 / 0x82004D04 / 0x82005548 / 0x82009BA0 = (0.5, 1.5, 2.5, 3.5).
+    const rw::math::vpu::Vector4 K_VECTOR4_INITIALINDICES(0.5f, 1.5f, 2.5f, 3.5f);
 
     extern const BrnDebrisArrayParams _gaDebrisArrayParams[eDebrisArray_Max] =
     {
         // eDebrisArray_Coloured
         { "lowres_debris.rf3",     400, 10.0f,  0.2f,  1.0f, 0.2f,
-          KV_DEBRIS_WHITE,                  KV_DEBRIS_BOUNCINESS,        0.1f,   0.8f },
+          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS,        0.1f,   0.8f },
         // eDebrisArray_Shiny
         { "lowres_debris.rf3",     300, 10.0f,  0.2f,  0.7f, 0.3f,
-          KV_DEBRIS_WHITE,                  ScaledBounciness( 0.9f ),    0.1f,   0.8f },
+          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.9f,    0.1f,   0.8f },
         // eDebrisArray_Dark
         { "lowres_debris.rf3",     400,  1.0f,  0.01f, 0.5f, 0.2f,
-          rw::math::vpu::Vector4(0.5f, 0.5f, 0.5f, 1.0f), ScaledBounciness( 0.8f ),    0.1f,   0.8f },
+          rw::math::vpu::Vector4(0.5f, 0.5f, 0.5f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.8f,    0.1f,   0.8f },
         // eDebrisArray_HighDetail
         { "highres_debris_02.rf3", 100, 10.0f,  0.2f,  1.0f, 0.2f,
-          KV_DEBRIS_WHITE,                  ScaledBounciness( 0.5f ),    0.1f,   0.8f },
+          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.5f,    0.1f,   0.8f },
         // eDebrisArray_Glass
         { "Glass_debris.rf3",      400, 50.0f, 50.0f,  1.0f, 0.6f,
-          KV_DEBRIS_WHITE,                  ScaledBounciness( 0.8f ),    0.001f, 0.8f },
+          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.8f,    0.001f, 0.8f },
     };
 
     void BrnDebrisRenderer::Construct(rw::IResourceAllocator* lpAllocator,

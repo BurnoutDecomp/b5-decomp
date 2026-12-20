@@ -31,11 +31,16 @@ namespace
     }
 }
 
-// The shared full-texture default UV set (guest &unk_820E08B8): the four corners of the whole
-// texture, in the same [u,v, u,v2, u2,v, u2,v2] corner order SetUVTable's grid generator emits.
-// For a single 1x1 frame the generator yields exactly {0,0, 0,1, 1,0, 1,1}, so this is derived
-// from that body (not a guessed rodata blob).
-const f32 BillboardRenderer::maUVDefault[8] = { 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f };
+// The shared default UV set (ARTIST .rdata 0x820E08B8, 32 bytes read from the image): the four corners of the
+// texture in the same [u,v, u,v2, u2,v, u2,v2] corner order SetUVTable's grid generator emits, inset by
+// 1/128 of the texture on each side: 0x3C000000 = 0.0078125 and 0x3F7E0000 = 0.9921875.
+const f32 BillboardRenderer::maUVDefault[8] =
+{
+    0.0078125f, 0.0078125f,
+    0.0078125f, 0.9921875f,
+    0.9921875f, 0.0078125f,
+    0.9921875f, 0.9921875f
+};
 
 // -------------------------------------------------------------------------------------------------
 // SetUVTable @ 0x8284F478

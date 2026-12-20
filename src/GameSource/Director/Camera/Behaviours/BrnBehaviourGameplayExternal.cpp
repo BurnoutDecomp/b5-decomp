@@ -600,13 +600,17 @@ void BehaviourGameplayExternal::CalcSpringCoeffs(f32 lfSpeedMPH,
 // ⚠️ 0x8200D5F4 is 0x3F199999, i.e. the float BELOW 0.6f (0x3F19999A). Transcribed as the
 //   image has it, the way this file already spells 0.019999999f / 0.069999999f.
 // ============================================================================
+// DWARF types them VecFloat (non-const): each is a dynamic initialiser (_cinit slots 0x82CD01A0..0x82CD01B0). The two
+// class statics (DWARF :40 / :42) hold the slots just before them, 0x82CD0198 / 0x82CD019C.
+::VecFloat BehaviourGameplayExternal::kvfMaxPitchLimit(5.0f);                 // 0x82FAA800 <- thunk 0x82C49368, 0x8200426C
+::VecFloat BehaviourGameplayExternal::kvfVelocityTransformSlerpSpeed(0.1f);   // 0x82FAAC40 <- thunk 0x82C49390, 0x82004014
 namespace
 {
-    const f32 KVF_LAST_PLAYER_TRANSFORM_CAR_SPEED_FACTOR    = 0.59999996f;
-    const f32 KVF_LAST_PLAYER_TRANSFORM_SPEED_TO_INTERP_MPS = 3.0f;
-    const f32 KVF_LAST_PLAYER_TRANSFORM_MAX_INTERP          = 0.05f;
-    const f32 KVF_LAST_PLAYER_TRANSFORM_MIN_INTERP          = 0.01f;
-    const f32 KVF_LAST_PLAYER_TRANSFORM_MIN_DIV_ANGLE       = 0.00001f;
+    ::VecFloat KVF_LAST_PLAYER_TRANSFORM_CAR_SPEED_FACTOR(0.59999996f);
+    ::VecFloat KVF_LAST_PLAYER_TRANSFORM_SPEED_TO_INTERP_MPS(3.0f);
+    ::VecFloat KVF_LAST_PLAYER_TRANSFORM_MAX_INTERP(0.05f);
+    ::VecFloat KVF_LAST_PLAYER_TRANSFORM_MIN_INTERP(0.01f);
+    ::VecFloat KVF_LAST_PLAYER_TRANSFORM_MIN_DIV_ANGLE(0.00001f);
 }
 
 // ============================================================================
@@ -706,9 +710,9 @@ void BehaviourGameplayExternal::InterpolateLastPlayerTransform(Matrix44Affine lP
     // camera does not chase the car's heading at all; the response then grows with the SQUARE
     // of the excess speed, so it saturates (Clamp below) at about 8 m/s at 60 fps.
     const f32 lfExcessSpeed =
-        VecFloatMax(lvfCarSpeed.GetFloat() - KVF_LAST_PLAYER_TRANSFORM_SPEED_TO_INTERP_MPS, 0.0f);
+        VecFloatMax(lvfCarSpeed.GetFloat() - KVF_LAST_PLAYER_TRANSFORM_SPEED_TO_INTERP_MPS.GetFloat(), 0.0f);
     f32 lfSpeedMod = (lfExcessSpeed * lfExcessSpeed)
-                   * KVF_LAST_PLAYER_TRANSFORM_CAR_SPEED_FACTOR * lvfTimestep.GetFloat();
+                   * KVF_LAST_PLAYER_TRANSFORM_CAR_SPEED_FACTOR.GetFloat() * lvfTimestep.GetFloat();
     CGS_ASSERT_AT(rw::math::fpu::IsValid(lfSpeedMod), "IsValid( lvfSpeedMod )", CGS_ARTIST_FILE, 659);   // .cpp:585
 
     // .cpp:589 / :590 -- turn that fraction into an ANGLE, then rate-limit the angle into
@@ -716,12 +720,12 @@ void BehaviourGameplayExternal::InterpolateLastPlayerTransform(Matrix44Affine lP
     const f32 lfAngleToRotate = lfOutAngle * VecFloatClamp(lfSpeedMod, 0.0f, 1.0f);
     const f32 lfAngleToRotateClamped =
         VecFloatClamp(lfAngleToRotate,
-                      KVF_LAST_PLAYER_TRANSFORM_MIN_INTERP,
-                      KVF_LAST_PLAYER_TRANSFORM_MAX_INTERP);
+                      KVF_LAST_PLAYER_TRANSFORM_MIN_INTERP.GetFloat(),
+                      KVF_LAST_PLAYER_TRANSFORM_MAX_INTERP.GetFloat());
 
     // .cpp:590/:591 -- and back into a blend fraction of the remaining gap.
     lfSpeedMod = lfAngleToRotateClamped
-               / VecFloatMax(lfOutAngle, KVF_LAST_PLAYER_TRANSFORM_MIN_DIV_ANGLE);
+               / VecFloatMax(lfOutAngle, KVF_LAST_PLAYER_TRANSFORM_MIN_DIV_ANGLE.GetFloat());
     CGS_ASSERT(rw::math::fpu::IsValid(lfSpeedMod),                              // .cpp:592
                "lvfSpeedMod / lvfAngleToRotate / lvfAngleToRotateClamped");
 
@@ -1592,9 +1596,8 @@ const char* BehaviourGameplayExternal::GetName() const
 // asm demonstrably does with each.
 namespace
 {
-    const f32 KVF_MAX_PITCH_LIMIT              = 5.0f;         // 0x82FAA800 (byte-scanned)
+    // kvfMaxPitchLimit / kvfVelocityTransformSlerpSpeed are class statics, defined above.
     const f32 KF_MPH_TO_METRES_PER_SECOND      = 0.44704f;     // 0x83017FE0 (byte-scanned)
-    const f32 KVF_VELOCITY_BLEND_RATE          = 0.1f;         // 0x82FAAC40 (byte-scanned)
 
     const u8  KU8_BOOST_SHAKE_TYPE             = 2;            // byte_82CDAD60
     const f32 KF_BOOST_SHAKE_FREQUENCY         = 1.0f;         // flt_82CDAD5C
@@ -1690,15 +1693,14 @@ const f32 BehaviourGameplayExternal::kfJumpParamsImpactShakeMaxFreqMul   = 8.0f;
 //   byte-scanning .text for the initialiser that STORES to them (scratchpad ut_init.py, the
 //   `lis/addi -> lvlx -> vspltw -> stvx128` idiom):
 //     0x82FAA800 <- init @0x82C49380, rodata 0x8200426C == 5.0f    (kvfMaxPitchLimit)
-//     0x82FAAC40 <- init @0x82C493A8, rodata 0x82004014 == 0.1f
+//     0x82FAAC40 <- init @0x82C493A8, rodata 0x82004014 == 0.1f    (kvfVelocityTransformSlerpSpeed)
 //   and `unk_83017FE0` -- the VecFloat :211 multiplies 100.0f by -- <- init @0x82C6D174,
 //   rodata 0x82F31928 == 0.44704f, i.e. the MPH->m/s factor. Taking any of the three from the
 //   image at face value gives a pitch limit of zero, a drift crossfade rate of zero and a
 //   speed cap of zero, and nothing downstream complains.
-// ⚠️ `kvfVelocityTransformSlerpSpeed` (DWARF .cpp:42) -- the trap the predecessor flagged --
-//   is NOT read by this function. :260's blend is `Min(1, (speed - 1) * 0.1)` built from
-//   unk_82FAAC40 (above) and :264's is `mfDriftScale`. Neither touches that symbol, and no
-//   instruction in 0x82240828..0x82242418 references it. Whatever reads it, it is not Update.
+//   `kvfVelocityTransformSlerpSpeed` (DWARF .cpp:42) IS unk_82FAAC40: its _cinit slot 0x82CD019C is the only one
+//   between kvfMaxPitchLimit's (:40) and the :565 group's, and :260 reads it at 0x82240CB8 as the rate of the
+//   velocity-transform SLerp, `Clamp((speed - 1) * 0.1, 0, 1)`. :264's blend is `mfDriftScale`.
 //
 // ---- THE MEMBERS THIS BODY WRITES, AND THE THREE CORRECTIONS THAT CAME OUT OF IT -------
 //   The committed statement map in the header put :271/:290/:292/:296 on mfCenteringFactor,
@@ -1754,7 +1756,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         // vpu::Min<VecFloat> (DWARF): vminfp128 0x82240A04, so a NaN speed stays NaN.
         const f32 lfPitchLimitReduction =
             (VecFloatMin(lfPlayerSpeed, kfPitchLimitMaxSpeed) / kfPitchLimitMaxSpeed)
-            * KVF_MAX_PITCH_LIMIT;
+            * kvfMaxPitchLimit.GetFloat();
 
         // .cpp:217 -- the console streams all four values; only the predicate is transcribed.
         CGS_ASSERT(rw::math::fpu::IsValid(lfPitchLimitReduction), "IsValid(lfPitchLimitReduction)");
@@ -1818,7 +1820,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         Vector3 lUnusedAngle;
         Matrix44Affine lVelocityTransform =
             rw::math::vpu::SLerp(lCarFrame, lVelocityFrame,
-                                 VecFloatClamp((lfPlayerSpeed - 1.0f) * KVF_VELOCITY_BLEND_RATE,
+                                 VecFloatClamp((lfPlayerSpeed - 1.0f) * kvfVelocityTransformSlerpSpeed.GetFloat(),
                                                0.0f, 1.0f),
                                  &lUnusedAngle);
         lVelocityTransform = rw::math::vpu::OrthoNormalize3x3(lVelocityTransform);   // .cpp:261

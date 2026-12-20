@@ -67,14 +67,10 @@ namespace BrnParticle
     //     0x8229A32C  lis r9, unk_82FAB950@ha ; lvx128 v13, r0, r9
     //     vspltisw v0,-1 ; vslw v0,v0,v0 ; vxor v0, v13, v0     ; v0 = -K   (sign-bit flip)
     //     vsubfp   v0, v13, v0                                  ; K - (-K) = 2K == the range
-    // IT READS ALL-ZERO, AND THAT IS THE HONEST VALUE HERE: the whole ARTIST export set contains
-    // exactly ONE reference to that address -- the load above (grep over every per-function json
-    // in .ida-exports/BURNOUT_X360_ARTIST.XEX) -- and findinit.py finds no store. Its .bss
-    // neighbourhood (0x82FAB920..0x82FAB934) is zero too. So it is either a genuine zero or an
-    // initialiser that lives in one of the export set's known holes; nothing is invented here, the
-    // console's own word is used. If it ever turns out non-zero the ONLY visible change is that
-    // non-body-part sparks gain a symmetric spawn-position jitter.
-    static const Vector3 KV_SPARK_SPAWN_JITTER(0.0f, 0.0f, 0.0f);   // unk_82FAB950
+    // THE VALUE IS 0.15, written by a CRT initializer (the .bss reads zero in the static image): _cinit slot
+    // 0x82CD02CC, body 0x82C4A228 -- `lfs f0, 0x4e58(r10)` (0x82004E58 = 0x3E19999A = 0.15) stored to x, y and z, w = 0
+    // (`stw r10, 0(r11)`), then `lvx128 / stvx128` into unk_82FAB950.
+    static const Vector3 KV_SPARK_SPAWN_JITTER(0.15f, 0.15f, 0.15f);   // unk_82FAB950
 
     // ---------------------------------------------------------------------------------------------
     // HandleSpawnSparkShowerFromPointEvent's constants and VMX idioms (FX-CRASHVFX 2026-09-24).

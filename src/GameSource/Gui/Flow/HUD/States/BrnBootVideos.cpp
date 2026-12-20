@@ -47,8 +47,10 @@ namespace BrnGui
         // zero-extended (EAFranchise, 0xF4DE3E5C, has bit 31 set). Update builds each event in line, as DWARF does.
     }
 
-    // The events this state observes (registered in OnEnter): DWARF BrnBootVideos.cpp:35 / :43.
-    const s32 BootVideos::maiEventToObserve[4] = { KI_EVENT_GUI_CACHE, KI_EVENT_VIDEO_FINISHED, 6, 21 };
+    // The events this state observes (registered in OnEnter): DWARF BrnBootVideos.cpp:35 / :43. The order is the
+    // image's: ARTIST .rdata 0x8205ABE0 holds { 6, 64, 510, 21 }.
+    const s32 BootVideos::maiEventToObserve[4] =
+        { KI_EVENT_VIDEO_TICK, KI_EVENT_GUI_CACHE, KI_EVENT_VIDEO_FINISHED, KI_EVENT_APT_TRIGGER };
     const s32 BootVideos::miNumEventsObserved = 4;
 
     void BootVideos::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)

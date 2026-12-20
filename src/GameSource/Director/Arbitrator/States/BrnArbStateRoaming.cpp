@@ -37,6 +37,13 @@ namespace BrnDirector
 {
     namespace
     {
+        // DWARF BrnArbStateRoaming.cpp:40 / :41 (anonymous namespace, VecFloat, not const): the two 16-byte distance-squared
+        // splats the picture-paradise arms 5 and 6 compare against (ProcessPossibleStateChanges reads unk_82FAAC00 /
+        // unk_82FAAAC0). _cinit slots 0x82CD00E0 / 0x82CD00E4, thunks 0x82C48438 / 0x82C48460: lfs flt_8200D518 (160000 =
+        // 400 m squared) and flt_8200D51C (122500 = 350 m squared), stored as splats.
+        ::VecFloat KF_MAX_ROAMING_PIC_PARADISE_OUTER_DISTANCE_SQ(160000.0f);
+        ::VecFloat KF_MAX_ROAMING_PIC_PARADISE_INNER_DISTANCE_SQ(122500.0f);
+
         // Tuning literals the X360 loads from the .rdata float pool (the IEEE-754 patterns the
         // asm references). KF_UNIT is the 1.0f the bulk of the effect requests blend at.
         // KF_UNIT: the pooled literal 1.0f at its uses (ARTIST __real 0x82001C98; one name could not be defined in several unity members)

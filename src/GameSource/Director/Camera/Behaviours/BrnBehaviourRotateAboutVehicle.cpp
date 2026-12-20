@@ -84,7 +84,14 @@ void BehaviourRotateAboutVehicle::Parameters::Construct()
 // both the transform and the FOV move by less than this, last frame's values are re-published
 // instead. KVF_ (the DWARF's companion at cpp:22) is its VecFloat splat, lazily built into
 // .bss @0x82FAA6E0 -- the same value, used for the per-lane vector compare.
-const f32 KF_GENEROUS_EPSILON      = 0.0015f;
+// DWARF :21 / :22: `float32_t KF_GENEROUS_EPSILON` (not const: Update reads it from .data) and `VecFloat
+// KVF_GENEROUS_EPSILON`, whose _cinit initializer (slot 0x82CD01D4, thunk 0x82C49708: `lvewx` of 0x82CDA768,
+// `vspltw`, `stvx128` into 0x82FAA6E0) splats the float straight from its .data cell.
+namespace
+{
+f32 KF_GENEROUS_EPSILON      = 0.0015f;
+::VecFloat KVF_GENEROUS_EPSILON(KF_GENEROUS_EPSILON);
+}
 
 // 0x82CDA76C / 0x82CDA770. The pitch band handed to the free-look controller. NOTE THE SIGN:
 // the minimum is -1 deg, i.e. the orbit is allowed barely below the car's horizontal.
@@ -586,10 +593,10 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lrCamera, const BehaviourShared
     // ...and the same for the transform, per row, per lane. The console runs four
     // `vcmpgtfp.` over |lastRow - row| against the KVF_GENEROUS_EPSILON splat and combines
     // the four "no lane exceeded" bits with nand/orc/andc -- which is a plain four-way AND.
-    if (IsWithinEpsilon(mLastTransform.xAxis, lrCamera.mTransform.xAxis, KF_GENEROUS_EPSILON)
-     && IsWithinEpsilon(mLastTransform.yAxis, lrCamera.mTransform.yAxis, KF_GENEROUS_EPSILON)
-     && IsWithinEpsilon(mLastTransform.zAxis, lrCamera.mTransform.zAxis, KF_GENEROUS_EPSILON)
-     && IsWithinEpsilon(mLastTransform.wAxis, lrCamera.mTransform.wAxis, KF_GENEROUS_EPSILON))
+    if (IsWithinEpsilon(mLastTransform.xAxis, lrCamera.mTransform.xAxis, KVF_GENEROUS_EPSILON.GetFloat())
+     && IsWithinEpsilon(mLastTransform.yAxis, lrCamera.mTransform.yAxis, KVF_GENEROUS_EPSILON.GetFloat())
+     && IsWithinEpsilon(mLastTransform.zAxis, lrCamera.mTransform.zAxis, KVF_GENEROUS_EPSILON.GetFloat())
+     && IsWithinEpsilon(mLastTransform.wAxis, lrCamera.mTransform.wAxis, KVF_GENEROUS_EPSILON.GetFloat()))
     {
         lrCamera.mTransform = mLastTransform;
         lrCamera.ValidateTransformWithDebugInfo();

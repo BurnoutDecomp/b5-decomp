@@ -98,6 +98,8 @@ public:
     bool IsFirstFrameOfSlomo() const { return mbFirstFrameOfSlomo; }
 
 private:
+    static const ::VecFloat K_MIN_VELOCITY_SQUARED_MPS;   // :65  0x82FAA730 (30 mph, squared, in m/s)
+
     f32  mfTimeSinceLastSlomo;   // :67  +0x00  cool-down accumulator since the last burst
     f32  mfTimeInSlomo;          // :68  +0x04  elapsed time inside the current burst
     bool mbFirstFrameOfSlomo;    // :69  +0x08  first-frame latch

@@ -86,8 +86,7 @@ namespace
     //   204 Icons_EventIcon_NotAttempted_Anim   205 Icons_EventIcon_Completed_Anim
     //   206 Icons_CrashNavIcon                  203 MainMapBackgroundMask
     //   202 PreRaceBackgroundMask               235 the road-sign plate atlas
-    // FLAG: the ORDER of the four trailing tuples is not independently attested (only the
-    // set is); nothing reads them by index, so the order is inert.
+    // The order is the image's (0x82F25868: 204, 205, 206, 235, 202, 203).
     const u32 KU_RESOURCETYPE_TEXTURE = 11u;   // E_GUI_RESOURCETYPE_TEXTURE
 
 
@@ -143,9 +142,9 @@ CgsGui::sResourceTuple CrashNavIconRenderer::maResourcesToLoad[6] = {
         { 204u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
         { 205u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
         { 206u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
-        { 203u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
-        { 202u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
         { 235u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
+        { 202u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
+        { 203u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
     };
 u32 CrashNavIconRenderer::muNumResourcesToLoad = 6u;   // dword_82F25898
 

@@ -38,10 +38,11 @@
 
 namespace BrnAI
 {
-// ---- CPU-perf monitor handles (DWARF BrnAStar.cpp:27-29; -1 == unregistered) ----
+// ---- CPU-perf monitor handles (DWARF BrnAStar.cpp:27-29). Only miAStarPM starts at -1 (.data 0xFFFFFFFF), the value
+// Construct tests before it registers all three; the other two are zero in ARTIST's .bss. ----
 s32 AStar::miAStarPM                    = -1;   // "A*", ARTIST 0x82F3023C
-s32 AStar::miAStarExtractBestOpenNodePM = -1;   // "A* Extract best open node", ARTIST 0x8300D530
-s32 AStar::miAStarFindNodePM            = -1;   // "A* Find node", ARTIST 0x8300D534
+s32 AStar::miAStarExtractBestOpenNodePM = 0;    // "A* Extract best open node", ARTIST 0x8300D530
+s32 AStar::miAStarFindNodePM            = 0;    // "A* Find node", ARTIST 0x8300D534
 
 // ---- search tuning tables / constants -------------------------------------------
 // Distance-function dispatch table (off_820C47C8), in AStarDistanceFunction enum order.

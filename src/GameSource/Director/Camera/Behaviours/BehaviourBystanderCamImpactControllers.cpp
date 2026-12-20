@@ -34,6 +34,7 @@
 // ============================================================================
 
 #include "GameSource/Director/Camera/Behaviours/BehaviourBystanderCamImpactControllers.h"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"             // CgsCore::KF_MPH_TO_MPS (unk 0x82F31928)
 
 #include "GameSource/Director/Camera/Camera.h"                        // Camera::Camera (mEffects / mTransform / mfFOV)
 #include "GameSource/Director/Camera/BrnCameraEffects.h"                  // KF_SLO_MO_FACTOR / KF_SUPER_SLO_MO_FACTOR (DWARF BrnCameraEffects.h:36 / :37)
@@ -51,6 +52,11 @@ namespace BrnDirector
 namespace Camera
 {
 
+// DWARF BehaviourBystanderCam.h:65, a private class static: the minimum-speed gate, 30 mph held in squared m/s (179.86).
+// _cinit slot 0x82CD01B4, thunk 0x82C49480: `fmuls f13, f0, f0` (KF_MPH_TO_MPS, 0x82F31928) then `fmuls` by 900.0
+// (0x8200D5F8), splatted into 0x82FAA730, which Update compares against at 0x82227300.
+const ::VecFloat ImpactSlomoController::K_MIN_VELOCITY_SQUARED_MPS((CgsCore::KF_MPH_TO_MPS * CgsCore::KF_MPH_TO_MPS) * 900.0f);
+
 namespace
 {
     // ---- ImpactSlomoController constants, read from the X360 .rdata ----------------------
@@ -61,13 +67,6 @@ namespace
     // block): ARTIST reads both uses from that slot.
     const f32 KF_REAL_TIME_SCALE         = 1.0f;        // flt_82001C98 -- normal real time
     const f32 KF_MIN_AIR_HEIGHT_M        = 1.0f;        // flt_82001C98 -- the vertical-distance gate
-
-    // ⭐ THE NAME AND THE NUMBER, both recovered. The vcmpgtfp gate splats lane 0 of the
-    // 16-byte literal unk_82FAA730, whose initialiser @0x82C49480 multiplies flt_8200D5F8
-    // (30.0) by flt_82F31928 (0.447039992 == MPH -> m/s) and squares it:
-    // (30 MPH == 13.4112 m/s)^2 == 179.860275 exactly. So it is a minimum-speed gate of 30 MPH
-    // held in squared m/s -- unit and all.
-    const f32 KF_MIN_VELOCITY_SQUARED_MPS = 179.860275f;
 
     // ---- ImpactShakeController constants ------------------------------------------------
     // ImpactShakeController::Update's five tunables are function locals in DWARF (BehaviourBystanderCam.cpp
@@ -128,7 +127,7 @@ void ImpactSlomoController::Update(Camera& lrCamera, f32 lfTimestep,
         const rw::math::vpu::Vector3 lCurrentVelocity = lrLinearVelocity.GetCurrent();
 
         // vmsum3fp128 v0,v0,v0 then vcmpgtfp against the splatted 30 MPH^2 literal.
-        if (rw::math::vpu::MagnitudeSquared(lCurrentVelocity) > KF_MIN_VELOCITY_SQUARED_MPS)
+        if (rw::math::vpu::MagnitudeSquared(lCurrentVelocity) > K_MIN_VELOCITY_SQUARED_MPS)
         {
             // vspltw lane 1 (.y) of each sample: rising last frame, falling this frame.
             if (lrLinearVelocity.GetPrevious(0).GetY() > 0.0f && lCurrentVelocity.GetY() < 0.0f)

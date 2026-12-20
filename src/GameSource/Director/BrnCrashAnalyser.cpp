@@ -60,10 +60,8 @@ namespace
     // (max - min) * 0.5.
     // KF_HALF: the pooled literal 0.5f at its uses (ARTIST __real 0x82001DA0; one name could not be defined in several unity members)
 
-    // rw::math::vpu::detail::gIVector rows 0 and 2 (0x82181500 / 0x82181520, x360rd): the car-space
-    // X and Z unit axes the left-of-action-line accumulator steps along.
-    const Vector3 KV_X_AXIS(1.0f, 0.0f, 0.0f);
-    const Vector3 KV_Z_AXIS(0.0f, 0.0f, 1.0f);
+    // rw::math::vpu::detail::gIVector / gKVector (0x82181500 / 0x82181520, x360rd): the car-space X and Z unit axes
+    // the left-of-action-line accumulator steps along (SDK rows, not CRT constants of this unity).
 }
 
 // @0x82209290
@@ -120,22 +118,22 @@ void CrashAnalyser::Update(const DirectorIO::InputBuffer* lpInput, const GameSta
             if (lXAngle > lCosAngleForEqualOverlap)
             {
                 mAnalysis.mxEventFlags |= CrashEvents::LeftImpact;
-                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine + KV_Z_AXIS;
+                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine + Vector3(rw::math::vpu::detail::gKVector);
             }
             if (lXAngle < -lCosAngleForEqualOverlap)
             {
                 mAnalysis.mxEventFlags |= CrashEvents::RightImpact;
-                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine - KV_Z_AXIS;
+                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine - Vector3(rw::math::vpu::detail::gKVector);
             }
             if (lZAngle > lCosAngleForEqualOverlap)
             {
                 mAnalysis.mxEventFlags |= CrashEvents::FrontImpact;
-                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine - KV_X_AXIS;
+                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine - Vector3(rw::math::vpu::detail::gIVector);
             }
             if (lZAngle < -lCosAngleForEqualOverlap)
             {
                 mAnalysis.mxEventFlags |= CrashEvents::RearImpact;
-                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine + KV_X_AXIS;
+                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine + Vector3(rw::math::vpu::detail::gIVector);
             }
 
             mAnalysis.mbSuggestLeftOfLineOfAction =

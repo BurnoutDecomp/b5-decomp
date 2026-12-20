@@ -24,16 +24,16 @@ namespace
 
     // The in-queue controller-accept event id UpdateRunning acts on (X360 *(event+4) == 0x32).
     const s32 KI_EVENT_ACCEPT = 50;
-    // The in-queue return code that flags an event carrying an id payload (X360 result == 6).
+    // The in-queue return code that flags an event carrying an id payload (X360 result == 6): the
+    // controller-input-pressed event, which is also the one event the state observes (0x82066A4C).
     const s32 KI_EVENT_RESULT_WITH_ID = 6;
 
 }   // anonymous namespace
 
 // ---- statics -----------------------------------------------------------------
-// X360 .rdata: the single observed replay GUI event id (&dword_82066A4C, count 1). FLAG: the id
-// VALUE was not decoded in this packet (only the base address + the count of 1 are attested);
-// placeholder so the state links, adopted with the XEX-recovered id when decoded.
-const s32 ReplayMain::KAI_OBSERVED_EVENTS[]  = { 0 };   // @0x82066A4C (value not yet decoded)
+// X360 .rdata: the single observed GUI event id (&dword_82066A4C, count 1). The image holds 6, the
+// controller-input-pressed event UpdateRunning drains (KI_EVENT_RESULT_WITH_ID).
+const s32 ReplayMain::KAI_OBSERVED_EVENTS[]  = { KI_EVENT_RESULT_WITH_ID };   // @0x82066A4C
 const s32 ReplayMain::KI_NUM_OBSERVED_EVENTS = 1;
 
 // ------------------------------------------------ OnEnter @ 0x824BA1C0

@@ -30,26 +30,27 @@ namespace BrnFlapt
 
 // The inner "FUpdate"/"FRender" pair (X360 dword_82FB3B0C/dword_82FB3B10) is
 // registered below by FlaptManager::Construct.
-s32 giFlaptUpdateMonitorTotal = -1;
-s32 giFlaptRenderMonitorTotal = -1;
+// All sixteen handles are zero in ARTIST's .bss (0x82FB3AE0..0x82FB3B1C) until Construct stores them.
+s32 giFlaptUpdateMonitorTotal = 0;
+s32 giFlaptRenderMonitorTotal = 0;
 // The renderer's per-phase monitors, also registered by Construct (X360
 // dword_82FB3AE0..dword_82FB3B1C). Their Start/Stop bracket sites live in the
 // FlaptRenderer bodies (RenderMasks/RenderChildren/RenderMeshes/...); extern
 // them from here as those TUs land.
-s32 giFlaptRenderMasksMonitor = -1;        // dword_82FB3AF4
-s32 giFlaptRenderChildrenMonitor = -1;     // dword_82FB3B14
-s32 giFlaptRenderMeshesMonitor = -1;       // dword_82FB3B18
-s32 giFlaptRenderMeshMonitor = -1;         // dword_82FB3AE0
-s32 giFlaptGetTextureMonitor = -1;         // dword_82FB3B08
-s32 giFlaptNotMaskMonitor = -1;            // dword_82FB3B00
-s32 giFlaptMaskMonitor = -1;               // dword_82FB3AF0
-s32 giFlaptRenderTextFieldsMonitor = -1;   // dword_82FB3AFC
-s32 giFlaptPushTransformMonitor = -1;      // dword_82FB3AF8
-s32 giFlaptPopTransformMonitor = -1;       // dword_82FB3AE4
-s32 giFlaptSetTextureMonitor = -1;         // dword_82FB3AEC
-s32 giFlaptSetBlendMonitor = -1;           // dword_82FB3B1C
-s32 giFlaptRenderStaticMonitor = -1;       // dword_82FB3B04
-s32 giFlaptSetTransformsMonitor = -1;      // dword_82FB3AE8
+s32 giFlaptRenderMasksMonitor = 0;        // dword_82FB3AF4
+s32 giFlaptRenderChildrenMonitor = 0;     // dword_82FB3B14
+s32 giFlaptRenderMeshesMonitor = 0;       // dword_82FB3B18
+s32 giFlaptRenderMeshMonitor = 0;         // dword_82FB3AE0
+s32 giFlaptGetTextureMonitor = 0;         // dword_82FB3B08
+s32 giFlaptNotMaskMonitor = 0;            // dword_82FB3B00
+s32 giFlaptMaskMonitor = 0;               // dword_82FB3AF0
+s32 giFlaptRenderTextFieldsMonitor = 0;   // dword_82FB3AFC
+s32 giFlaptPushTransformMonitor = 0;      // dword_82FB3AF8
+s32 giFlaptPopTransformMonitor = 0;       // dword_82FB3AE4
+s32 giFlaptSetTextureMonitor = 0;         // dword_82FB3AEC
+s32 giFlaptSetBlendMonitor = 0;           // dword_82FB3B1C
+s32 giFlaptRenderStaticMonitor = 0;       // dword_82FB3B04
+s32 giFlaptSetTransformsMonitor = 0;      // dword_82FB3AE8
 
 void FlaptManager::Construct(CgsGui::ImRendererSet* lpImRenderers,
                              CgsGraphics::TextRenderer* lpTextRenderer,

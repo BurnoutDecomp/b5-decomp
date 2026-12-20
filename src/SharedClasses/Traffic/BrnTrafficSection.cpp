@@ -120,8 +120,7 @@ namespace BrnTraffic
     // FLAG (VMX->portable): the rsqrt estimate + two Newton-Raphson refinement steps are the
     //   committed rw::math::vpu::Normalize (exact 1/sqrt) -- numerically tighter than the
     //   console estimate, the same substitution LaneRung::GetRightVector above documents.
-    // FLAG (IsZero epsilon): flt_82001740 is an un-valued .rdata float; rw::math::vpu::IsZero's
-    //   committed default supplies the small-epsilon test the vandc+vcmpgtfp pair computes.
+    // The zero-length test is DWARF's IsSimilar(lRung0Pt, lRung1Pt) with the SDK's SMALL_FLOAT (0x82001740 = 2^-16).
     //
     // THIS BODY IS WHAT PINNED A REAL BUG IN ITS SIBLING. CalcPositionAtParameter above used
     //   to read the same fused-multiply-add's operands as `span * p0 + 0.5` (position times
@@ -152,7 +151,7 @@ namespace BrnTraffic
         const Vector3 lRung0Pt = rw::math::vpu::MultAdd(lvSpanA, lvHalf, lrRungA.maPoints[0]);
         const Vector3 lRung1Pt = rw::math::vpu::MultAdd(lvSpanB, lvHalf, lrRungB.maPoints[0]);
 
-        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lRung0Pt - lRung1Pt), "Zero length rung " << luSegment,
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsSimilar(lRung0Pt, lRung1Pt, VecFloat(rw::math::fpu::SMALL_FLOAT)), "Zero length rung " << luSegment,
                              CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 632);
 
         lrDirection = rw::math::vpu::Normalize(lRung1Pt - lRung0Pt);

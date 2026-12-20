@@ -293,7 +293,7 @@ namespace Camera
 // BrnBehaviourIceAnim.cpp:21) -- the .bss splat unk_82FAA6F0, which its CRT dynamic initializer 0x82C49580 fills from
 // flt_82004744 (0x3E4CCCCD): lfs, stfs, lvlx, vspltw 0, stvx128. Update loads it into v127 at 0x82247334 and passes it
 // as SLerp's v1 at 0x82247340; SLerp reads its lanes as the one scalar amount.
-static const f32 KF_HEADING_SPACE_2_SLERP_AMOUNT = 0.2f;
+const ::VecFloat BehaviourIceAnim::KF_HEADING_SPACE_2_SLERP_AMOUNT(0.2f);
 
 // The BYSTANDER look space's Looker block (Update 0x82247714..0x82247760): the tracking / distance-from-target
 // tolerance and the screen-offset scale (f31 = flt_82004014 == 0x3DCCCCCD), the FOV velocity band

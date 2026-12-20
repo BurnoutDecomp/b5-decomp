@@ -52,14 +52,16 @@ namespace
     // image until then.
     const CgsSystem::Time K_NETWORK_PLAYER_TIMEOUT(5.0f);
 
-    // First-Prepare guard + the six CPU perfmon handles (CgsNetworkPlayer.cpp:43-49).
+    // First-Prepare guard + the six CPU perfmon handles (CgsNetworkPlayer.cpp:43-49). ARTIST keeps the handles
+    // at 0x83061D60/64/68/6C and 0x8307A190/9C holding 0 in the image with no CRT writer: only the guarded
+    // registration (0x82883D00..) stores them.
     bool s_bRegisteredPerfmons                  = false;
-    s32  s_iNetworkPlayerSendMessagesTotalPM    = -1;
-    s32  s_iNetworkPlayerSendNewMessagesPM      = -1;
-    s32  s_iNetworkPlayerResendReliablePM       = -1;
-    s32  s_iNetworkPlayerSendAcksAndNacksPM     = -1;
-    s32  s_iNetworkPlayerPackMessagesPM         = -1;
-    s32  s_iNetworkPlayerSendToPM               = -1;
+    s32  s_iNetworkPlayerSendMessagesTotalPM    = 0;
+    s32  s_iNetworkPlayerSendNewMessagesPM      = 0;
+    s32  s_iNetworkPlayerResendReliablePM       = 0;
+    s32  s_iNetworkPlayerSendAcksAndNacksPM     = 0;
+    s32  s_iNetworkPlayerPackMessagesPM         = 0;
+    s32  s_iNetworkPlayerSendToPM               = 0;
 
     // The per-packet scratch buffer size the packer is handed each pass.
     const s32 KI_PACK_BUFFER_SIZE = 1000;

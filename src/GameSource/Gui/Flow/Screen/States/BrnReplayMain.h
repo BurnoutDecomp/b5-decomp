@@ -47,10 +47,8 @@ namespace BrnGui
                                                    //          replay-hud flag is set)
 
         // ---- statics ----
-        // X360 .rdata: the single observed replay GUI event id (&dword_82066A4C, count 1). The
-        // id VALUE was not decoded in this packet (only the base address + the count of 1 are
-        // attested); placeholder so the state links, adopted with the XEX-recovered id when
-        // decoded. Shared by OnEnter (RegisterForEvents) and OnLeave (UnRegisterForEvents).
+        // X360 .rdata: the single observed replay GUI event id (&dword_82066A4C, count 1): 6,
+        // KI_EVENT_RESULT_WITH_ID. Shared by OnEnter (RegisterForEvents) and OnLeave (UnRegisterForEvents).
         static const s32 KAI_OBSERVED_EVENTS[];   // @0x82066A4C
         static const s32 KI_NUM_OBSERVED_EVENTS;  // == 1
     };

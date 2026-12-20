@@ -174,8 +174,8 @@ public:
     static const s32 KI_MAX_ITERATIONS          = 12; // :196
 
     // CPU perf-monitor handles, DWARF BrnAStar.h:227/228/229 (public statics, defined
-    // BrnAStar.cpp:27/28/29; PS3 _ZN5BrnAI5AStar9miAStarPME and its two siblings). -1 until
-    // Construct registers them. ARTIST 0x82F3023C / 0x8300D530 / 0x8300D534 (IDA dword_*).
+    // BrnAStar.cpp:27/28/29; PS3 _ZN5BrnAI5AStar9miAStarPME and its two siblings). miAStarPM is
+    // -1 until Construct registers all three; the other two start at 0. ARTIST 0x82F3023C / 0x8300D530 / 0x8300D534 (IDA dword_*).
     static s32 miAStarPM;                      // "A*" (the whole Compute pass)
     static s32 miAStarExtractBestOpenNodePM;   // "A* Extract best open node"
     static s32 miAStarFindNodePM;              // "A* Find node"

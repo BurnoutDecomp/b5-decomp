@@ -19,7 +19,9 @@ namespace CgsDev
     PerfMonGameFrequency PerfMonGpu::meGameFrequency = E_PMF_60HZ;
     bool PerfMonGpu::mbProfilingRunning = false;
     bool PerfMonGpu::mbActiveMonitor = false;
-    s32 PerfMonGpu::miActiveMonitorID = -1;
+    // ARTIST 0x83018260 holds 0 in the image and no CRT initializer writes it: Construct (0x82825BC8) stores 0
+    // and StartMonitor (0x82825E78) stores the started id.
+    s32 PerfMonGpu::miActiveMonitorID = 0;
 
     s32 PerfMonGpu::AddMonitor(const char* lpcString, const rw::RGBA& lColour,
                                f32 lfGPUBudget)
