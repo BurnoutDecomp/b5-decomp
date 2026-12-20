@@ -14,6 +14,15 @@
 
 namespace BrnGameState
 {
+    // DWARF BrnModeManagerDebugComponent.cpp:61..:64. The two Vector2 positions are the only dynamic initialisers of the
+    // file's constant block (ARTIST 0x82C4CB58 / 0x82C4CB98, dests 0x82FADC40 / 0x82FADAD0): (1030, 350) from flt_82020F34 /
+    // flt_82021398 and (1030, 370). Nothing in the image reads either global (no reader), so the proof is DWARF's order
+    // between its named neighbours plus the exact bodies.
+    static const f32 KF_TEMP_TIMER_POS_X = 1030.0f;   // flt_82020F34
+    static const f32 KF_TEMP_TIMER_POS_Y = 350.0f;    // flt_82021398
+    static const Vector2 K_TEMP_TIMER_POS( KF_TEMP_TIMER_POS_X, KF_TEMP_TIMER_POS_Y );                 // :63
+    static const Vector2 K_TEMP_TIMER_POS_TARGET( KF_TEMP_TIMER_POS_X, 370.0f );                       // :64
+
     // ARTIST dword_82CDB7BC..82CDB7C8. These are the live marked-man debug
     // tweakables registered by OnActivate, with their exact image initialisers.
     s32 giMarkedManMinOpponentCount = 2;

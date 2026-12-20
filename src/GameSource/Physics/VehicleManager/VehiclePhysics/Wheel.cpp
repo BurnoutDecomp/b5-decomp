@@ -19,6 +19,18 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
+    // ---- DWARF Wheel.cpp:27..:767: the file-scope VecFloat constants ---------------------------------------------------------
+    // ARTIST's initializers 0x82C5CC40..0x82C5CE48, in this order.
+    const VecFloat KF_WHEEL_INERTIA(30.0f);                    // :27  0x82004F5C -> 0x82FB9F60
+    const VecFloat KF_WHEEL_INVERSE_INERTIA = 1.0f / KF_WHEEL_INERTIA;   // :28  0x82001C98 / 1 -> 0x82FB92F0
+    const VecFloat KVF_WHEEL_BURNOUT_INERTIA(200.0f);          // :31  0x8201A1F0 -> 0x82FB9BB0
+    const VecFloat KVF_WHEEL_BURNOUT_INVERSE_INERTIA = 1.0f / KVF_WHEEL_BURNOUT_INERTIA;   // :32  0x82001C98 / 200 -> 0x82FB9CD0
+    const VecFloat KF_PI(rw::math::fpu::PI);                   // :660 0x8208F5FC -> 0x82FB92C0
+    const VecFloat KF_2_PI(2.0f * rw::math::fpu::PI);          // :661 0x82001C94 -> 0x82FB92A0
+    const VecFloat KF_2_PI_RECIP = 1.0f / KF_2_PI;             // :662 0x82001C98 / 2pi -> 0x82FB9260
+    const VecFloat KF_MAX_WHEEL_VELOCITY(9000.0f);             // :765 0x8209D728 -> 0x82FB9CF0
+    const VecFloat KF_NATURAL_BRAKE_FACTOR(500.0f);            // :766 0x8200A034 -> 0x82FB8B40
+    const VecFloat KF_EPSILON(rw::math::fpu::EPSILON);         // :767 0x8208F620 -> 0x82FB8BC0
     // ===========================================================================================
     //  Wheel::TireGripCurve::GetCoefficient   @0x825B82B0
     // ===========================================================================================
@@ -393,12 +405,9 @@ namespace Vehicle
                                VecFloat lvfBrakeFactor, VecFloat lvfBrakeCapacityScale,
                                VecFloat lvfBrakeDecelScale, bool lbGasReleased, bool lbInReverse)
     {
-        static const f32 KF_SPIN_HARD_CLAMP     = 9000.0f;   // unk_82FB9CF0 <- flt_8209D728
-        static const f32 KF_FREEWHEEL_DECEL     = 500.0f;    // unk_82FB8B40 <- flt_8200A034
-        // unk_82FB8BC0 <- stru_8208F620 lane 0 == FLT_EPSILON (writer @0x82C5CE00; the whole
+        // KF_EPSILON: 0x82FB8BC0 <- stru_8208F620 lane 0 == FLT_EPSILON (writer @0x82C5CE00; the whole
         // derivation is in the banner above).  This is the lock-up latch's "already stopped"
         // epsilon, NOT a slow-spin band.
-        static const f32 KF_STOPPED_SPIN_EPSILON = 1.1920928955078125e-07f;   // unk_82FB8BC0
 
         const f32 lfDt         = lvfTimeStep.mV.x;
         const f32 lfInertia    = mSuspensionAndInertiaVariables.mV.z;
@@ -408,8 +417,8 @@ namespace Vehicle
         f32 lfCandidate = __vmaddfp(
             __vmulfp(VecFloat(mIntegrationVariables.mV.y).mV, lvfTimeStep.mV),
             VecFloat(lfInvInertia).mV, VecFloat(mIntegrationVariables.mV.x).mV).x;
-        if (lfCandidate >  KF_SPIN_HARD_CLAMP) lfCandidate =  KF_SPIN_HARD_CLAMP;
-        if (lfCandidate < -KF_SPIN_HARD_CLAMP) lfCandidate = -KF_SPIN_HARD_CLAMP;
+        if (lfCandidate >  KF_MAX_WHEEL_VELOCITY.mV.x) lfCandidate =  KF_MAX_WHEEL_VELOCITY.mV.x;
+        if (lfCandidate < -KF_MAX_WHEEL_VELOCITY.mV.x) lfCandidate = -KF_MAX_WHEEL_VELOCITY.mV.x;
 
         // 3. sign select {+1, 0, -1} (vsel chain -- exactly zero stays zero).
         const f32 lfSign = (lfCandidate > 0.0f) ? 1.0f : ((lfCandidate >= 0.0f) ? 0.0f : -1.0f);
@@ -422,7 +431,7 @@ namespace Vehicle
         // 5. deceleration: braking beats freewheeling beats driven.
         const f32 lfDecel = (lvfBrakeFactor.mV.x > 0.0f)
                                 ? __vmulfp(lvfBrakeDecelScale.mV, lvfBrakeFactor.mV).x     // 1000.0 * factor
-                                : (lbGasReleased ? KF_FREEWHEEL_DECEL : 0.0f);
+                                : (lbGasReleased ? KF_NATURAL_BRAKE_FACTOR.mV.x : 0.0f);
         const __vector4 lvDecel = __vmulfp(
             __vmulfp(VecFloat(lfDecel).mV, lvfTimeStep.mV), VecFloat(lfInvInertia).mV);
         const __vector4 lvSlowed = __vsubfp(VecFloat(std::fabs(lfCandidate)).mV, lvDecel);
@@ -451,7 +460,7 @@ namespace Vehicle
         // 11. the lock-up latch: a fast wheel fully absorbed by the brakes loses its inertia
         // lanes (stops integrating torque) until UpdateWheelInertia re-seeds them next frame.
         const __vector4 lvStoppedMask = __vcmpgefp(
-            VecFloat(std::fabs(lfCandidate)).mV, VecFloat(KF_STOPPED_SPIN_EPSILON).mV);
+            VecFloat(std::fabs(lfCandidate)).mV, VecFloat(KF_EPSILON.mV.x).mV);
         const bool lbKeepInertia = lbKeepSpinning || lvStoppedMask.u[0] == 0;
         mSuspensionAndInertiaVariables.mV.z = lbKeepInertia ? lfInertia    : 0.0f;   // vrlimi 2 (z)
         mSuspensionAndInertiaVariables.mV.w = lbKeepInertia ? lfInvInertia : 0.0f;   // vrlimi 1 (w)

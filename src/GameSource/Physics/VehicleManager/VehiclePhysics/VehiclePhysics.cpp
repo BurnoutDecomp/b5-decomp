@@ -110,12 +110,70 @@ namespace Vehicle
     // ARTIST 82C5A498 initializes this vector from the scalar 0.2f at 82004744.
     const VecFloat KVF_SURFACE_ROUGHNESS_SCALE(0.2f);
 
+    // ---- DWARF VehiclePhysics.cpp:65..:6905: the file-scope Vector3 / VecFloat constants ---------------------------
+    // ARTIST's physics unity initialises them at start-up in DWARF line order (initializers 0x82C5C2F8..0x82C5CC18), each from
+    // the .rdata word cited; the float32_t constants of the same list need no initialiser and stay in the code. DWARF prints `extern` for
+    // KVF_MAX_ANGULAR_VELOCITY only, so the non-const ones are `static`.
+    const Vector3 kRearAxlePos(0.0f, 0.0f, -2.0f);        // :65  0x82001CC0, 0x82006D70 -> 0x82FB9D90
+    const Vector3 kFrontAxlePos(0.0f, 0.0f, 2.0f);        // :66  0x82001CC0, 0x82001D9C -> 0x82FB8BA0
+    const Vector3 K_WORLD_Y_AXIS = vpu::GetVector3_YAxis();   // :68  lvx128 0x82181510 -> 0x82FB9CE0
+    const VecFloat KVF_LAST_HANDBRAKE_TIME_MAX(10000.0f); // :83  0x82005D9C -> 0x82FB9080
     // DecFIGS VehiclePhysics.cpp:103; Breaker unk_82FB9EC0, initialised by the
     // unmarked thunk at 0x82C5C3C0 from flt_8200473C (0.4f).
-    VecFloat KF_SHOWTIME_GRIP_SCALE(0.4f);
+    static VecFloat KF_SHOWTIME_GRIP_SCALE(0.4f);
     // DecFIGS VehiclePhysics.cpp:104; ARTIST unk_82FB8B10. The initializer
     // 0x82C5C3E8..0x82C5C40C splats flt_82004C68 (0.7f) into this vector.
-    VecFloat KF_SHOWTIME_PLAYER_ANGULAR_IMPULSE_SCALE(0.7f);
+    static VecFloat KF_SHOWTIME_PLAYER_ANGULAR_IMPULSE_SCALE(0.7f);
+    // :105..:108 the showtime crash-mass window (0x8209D710..0x8209D71C): UpdateCrashing maps the input mass range onto the output range.
+    static VecFloat KF_SHOWTIME_LOWEST_INPUT_MASS(721.0f);       // :105 0x8209D710 -> 0x82FB9270
+    static VecFloat KF_SHOWTIME_HIGHEST_INPUT_MASS(3250.0f);     // :106 0x8209D714 -> 0x82FB9DC0
+    static VecFloat KF_SHOWTIME_LOWEST_OUTPUT_MASS(1400.0f);     // :107 0x8209D718 -> 0x82FB9030
+    static VecFloat KF_SHOWTIME_HIGHEST_OUTPUT_MASS(2100.0f);    // :108 0x8209D71C -> 0x82FB9EA0
+    const VecFloat KVF_60_HTZ(60.0f);                     // :170 0x82092BC4 -> 0x82FB8470
+    const VecFloat KVF_TIME_TO_LOCK_HANDBRAKE_ON(0.275f); // :655 0x8209D720 -> 0x82FB8B00
+    const VecFloat KF_MIN_TIME_SINCE_LAST_CONTACT(100.0f);   // :704 0x820049E0 -> 0x82FB9BE0
+    const VecFloat KVF_COUNTER_STEER_DAMPENING_WITH_STEERING_WHEEL(0.05f);   // :838 0x820047C8 -> 0x82FB9370
+    const VecFloat KVF_STANDING_STILL_VELOCITY_LIMIT(0.5f);  // :1168 0x82001DA0 -> 0x82FB8460
+    // :1387 KVF_MAX_ANGULAR_VELOCITY: ARTIST's initializer 0x82C5C5B8 stores {6.5, 6.5, 6.5, 0} at 0x82FB9DA0; UpdateCrashing loads the
+    // full vector and the Vehicle Manager menu registers its first three lanes. The tree names it gvMaxCrashAngularVelocity (VehiclePhysics.h:153).
+    Vector3 gvMaxCrashAngularVelocity(6.5f, 6.5f, 6.5f);   // 0x82054378
+    const VecFloat KF_SPEED_TO_APPLY_AUTO_BRAKING(5.0f);    // :1658 0x8200426C -> 0x82FB9240
+    const VecFloat KF_AUTO_BRAKING_AMOUNT(0.2f);            // :1659 0x82004744 -> 0x82FB9280
+    static VecFloat KF_BRAKE_STATIC_FRICTION(100.0f);              // :1837 0x820049E0 -> 0x82FB9E10
+    static VecFloat KF_BRAKE_DYNAMIC_FRICTION(1000.0f);            // :1838 0x82009E10 -> 0x82FB9380
+    static VecFloat KF_MIN_REAR_BRAKING_SPEED(60.0f);              // :1839 0x82092BC4 -> 0x82FB9E20
+    static VecFloat KF_MIN_REAR_BRAKING_RANGE(10.0f);              // :1840 0x82004A20 -> 0x82FB83C0
+    static VecFloat KF_MIN_REAR_BRAKE_FACTOR(0.0f);                // :1841 0x82001CC0 -> 0x82FB91A0
+    static VecFloat KF_MAX_REAR_BRAKE_FACTOR(0.75f);               // :1842 0x82004018 -> 0x82FB9D00
+    const VecFloat KVF_MAX_MASS_FOR_CRASH_FRICTION(3500.0f); // :1855 0x8205878C -> 0x82FB90C0
+    const VecFloat KVF_BURNOUT_GAS_BRAKE_THRESHOLD(0.97f);  // :2129 0x82094B68 -> 0x82FB9010
+    const VecFloat KVF_BURNOUT_MAX_SPEED_MPS_SQ(0.25f);     // :2130 0x8208F834 -> 0x82FB9250
+    const VecFloat KVF_BURNOUT_REAR_FRONT_MIN_ANG_VEL_DIFF(1.0f);   // :2131 0x82001C98 -> 0x82FB9EB0
+    const VecFloat KVF_BURNOUT_REAR_WHEEL_ANGULAR_VEL(70.0f);       // :2132 0x820051BC -> 0x82FB90E0
+    const VecFloat KVF_BURNOUT_REAR_WHEEL_ANGULAR_VEL_MULTIPLIER(1.03f);   // :2133 0x8209D724 -> 0x82FB8DD0
+    const VecFloat KVF_IN_AIR_MIN_SPEED_MPS(1.8f);          // :2285 0x82013A80 -> 0x82FB8390
+    const VecFloat KF_DART_BEHAVIOUR_MAX_DOWN_COMPONENT(0.0f);   // :2422 0x82001CC0 -> 0x82FB9310
+    const VecFloat KF_DART_BEHAVIOUR_TORQUE_FACTOR(1.0f);        // :2423 0x82001C98 -> 0x82FB8B60
+    const VecFloat KF_DART_BEHAVIOUR_TORQUE_DAMP_FACTOR(10.0f);  // :2424 0x82004A20 -> 0x82FB9330
+    const VecFloat KF_DART_BEHAVIOUR_DAMPING_TIME(0.1f);         // :2425 0x82004014 -> 0x82FB9230
+    const VecFloat KF_DART_BEHAVIOUR_ROLL_THRESHOLD(0.25f);      // :2426 0x8208F834 -> 0x82FB9190
+    const VecFloat KVF_DAMP_ROLL_VELOCITY(0.01f);                // :2428 0x82002138 -> 0x82FB91B0
+    const VecFloat KVF_DAMP_ROLL_FLAT_VELOCITY(0.05f);           // :2429 0x820047C8 -> 0x82FB8FF0
+    const VecFloat KF_CALCWEIGHTTRANSFER_ANGLECLAMP(80.0f);      // :3391 -> 0x82FB9D50
+    const VecFloat KVF_TIME_FOR_HANDBRAKE_TO_EXIT_DRIFT(0.15f);  // :3778 0x82094574 -> 0x82FB8AC0
+    const VecFloat KVF_MIN_DRIFT_SPEED_MPH(10.0f);               // :3779 0x82004A20 -> 0x82FB9ED0
+    const VecFloat KVF_MAX_POWER_SLIDE_FACTOR(5.0f);             // :4272 0x8200426C -> 0x82FB9290
+    static VecFloat kfChangeInMaxSteerAngleRad = vpu::DegToRad(0.5f);   // :4906 0x82001DA0 * 0x8208F5F4 -> 0x82FB9090
+    const VecFloat KVF_MAX_DRIFT_STEER_ANGLE = vpu::DegToRad(45.0f);   // :5094 0x82009B80 * 0x8208F5F4 -> 0x82FB9020
+    const VecFloat KVF_MAX_SPEED_WHEN_SHUNTED(180.0f);           // :5826 0x820025FC -> 0x82FB8B30
+    const VecFloat KVF_MAX_SHUNT_LIFE(2.0f);                     // :5827 0x82001D9C -> 0x82FB90A0
+    const VecFloat KF_MAX_SPEED_INCREASE_FOR_SPEED_MATCHING(50.0f);   // :6154 0x820138DC -> 0x82FB8A90
+    const VecFloat KVF_ANGLE_TO_ZERO_WORLD_IMPULSES(0.8f);       // :6835 -> 0x82FB8820
+    const VecFloat KVF_SPEED_FOR_NO_ANGULAR(2.0f);               // :6836 -> 0x82FB90D0
+    const VecFloat KVF_SPEED_FOR_MAX_ANG_RECIP(0.5f);            // :6837 -> 0x82FB8AE0
+    const VecFloat kvfCarImpulseRollDamping(1.0f);               // :6903 0x82001C98 -> 0x82FB8870
+    const VecFloat kvfCarImpulseYawDamping(0.75f);               // :6904 0x82004018 -> 0x82FB9B70
+    const VecFloat kvfCarImpulsePitchDamping(1.0f);              // :6905 0x82001C98 -> 0x82FB9120
     bool VehiclePhysics::msbInShowtime = false;
     // @0x825B2FE0  BrnPhysics::Vehicle::VehiclePhysics::GetNumberOfWheelsOnTheGround
     //   The X360 reads the four driven wheels' road-contact on-ground flags at +0x158/+0x238/+0x318/
@@ -2073,10 +2131,6 @@ namespace Vehicle
     f32 gfWheelieLimitDamping = 0.15f;                 // 0x82F2A268; ApplyBoostKickForce reads
     f32 gfForcedAcceleration = 0.0f;                  // 0x82FB7E24; UpdateEngine reads
 
-    // The static-init thunk @0x82C5C5E0 stores {6.5, 6.5, 6.5, 0} here. UpdateCrashing loads the
-    // full vector, and the Vehicle Manager menu registers its first three named float lanes.
-    Vector3 gvMaxCrashAngularVelocity(Vector4(6.5f, 6.5f, 6.5f, 0.0f).mV); // 0x82FB9DA0
-
     // @0x82FB7E20, written at 0x825D0E34 (`stfs f29, kfRollDampingUsed@l`). A DEV WATCH ONLY:
     // VehicleManagerDebugComponent::OnActivate @0x825B5D90 registers this exact address with
     // CgsDev::DebugComponent::RegisterVariable under the label "Roll damping used". Nothing in the
@@ -2094,15 +2148,6 @@ namespace Vehicle
         // ----- every constant image-read; NONE guessed, NONE flagged --------------------------
         // These five .data variables are registered by VehicleManagerDebugComponent::OnActivate
         // and read from the same global storage here, so menu edits affect the simulation.
-        // .bss splats, each seeded once by the init-thunk bank (thunk address cited):
-        static const f32 KF_YAW_DAMP_TARGET   = 0.050000001f;  // kYawDamp_Target @0x82FB8FF0 <- flt_820047C8 0.05 (thunk 0x82C5C938)
-        static const f32 KF_YAW_DAMP_MIN      = 0.0099999998f; // kYawDamp_Min    @0x82FB91B0 <- flt_82002138 0.01 (thunk 0x82C5C910)
-        static const f32 KF_DAMP_BLEND_RATE   = 60.0f;         // kDamp_BlendRate @0x82FB8470 <- flt_82092BC4 60.0 (thunk 0x82C5C4F0)
-        static const f32 KF_ZERO              = 0.0f;          // unk_82FB9310    <- flt_82001CC0 0.0  (thunk 0x82C5C848)
-        static const f32 KF_ALIGN_TORQUE_SCALE= 1.0f;          // unk_82FB8B60    <- flt_82001C98 1.0  (thunk 0x82C5C870)
-        static const f32 KF_RATE_TORQUE_SCALE = 10.0f;         // unk_82FB9330    <- flt_82004A20 10.0 (thunk 0x82C5C898)
-        static const f32 KF_ANG_BLEED_TIME    = 0.1f;          // unk_82FB9230    <- flt_82004014 0.1  (thunk 0x82C5C8C0)
-        static const f32 KF_TAKEOFF_ROLL_GATE = 0.25f;         // unk_82FB9190    <- flt_8208F834 0.25 (thunk 0x82C5C8E8)
         // plain rdata:
         static const f32 KF_REVS_TO_HALF_TURNS = 2.0f;         // flt_82001D9C
         static const f32 KF_PI                 = 3.1415927f;   // flt_8208F5FC (0x40490FDB)
@@ -2183,8 +2228,8 @@ namespace Vehicle
             // lerp Target -> Min by the roll factor, pre-multiplied by the blend rate and dt.
             // Only lane .x is written (`vrlimi128 v12, v13, 8, 0` -- the other three timers survive).
             const f32 lfBaseDampRollVel = TakeoffMultiplyAdd(
-                TakeoffSubtract(KF_YAW_DAMP_MIN, KF_YAW_DAMP_TARGET), lvfRollFactor.mV.x, KF_YAW_DAMP_TARGET);
-            const f32 lfBlendStep = TakeoffMultiply(KF_DAMP_BLEND_RATE, lvfTimeStep.mV.x);
+                TakeoffSubtract(KVF_DAMP_ROLL_VELOCITY.mV.x, KVF_DAMP_ROLL_FLAT_VELOCITY.mV.x), lvfRollFactor.mV.x, KVF_DAMP_ROLL_FLAT_VELOCITY.mV.x);
+            const f32 lfBlendStep = TakeoffMultiply(KVF_60_HTZ.mV.x, lvfTimeStep.mV.x);
             mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.x =
                 TakeoffMultiply(lfBaseDampRollVel, lfBlendStep);
 
@@ -2308,7 +2353,7 @@ namespace Vehicle
         const Vector3 lvLinearVelocityXAxis = lvRight * lvLinearVelocityDotXAxis;    // var_110
 
         // ----- PITCH axis (about the body X/right axis) -----
-        if (lvLinearVelocityZAxis.mV.y > KF_ZERO)
+        if (lvLinearVelocityZAxis.mV.y > KF_DART_BEHAVIOUR_MAX_DOWN_COMPONENT.mV.x)
         {
             // `vcsxwfp128 v11, v123, 0` converts the all-ones splat to -1.0f: the alignment target
             // flips with the direction of travel so a car flying backwards is not pitched over.
@@ -2324,15 +2369,15 @@ namespace Vehicle
             // mfMass is itself a VecFloat (DecFIGS ExternalPhysicsBody.h:93); retain that
             // broadcast flow through the two vector products instead of scalarising mfMass.x.
             const Vector3 lTorque = lvRight * lvfAlignment
-                * VecFloat(__vmulfp(mfMass.mV, VecFloat(KF_ALIGN_TORQUE_SCALE).mV));
+                * VecFloat(__vmulfp(mfMass.mV, VecFloat(KF_DART_BEHAVIOUR_TORQUE_FACTOR.mV.x).mV));
             const Vector3 lTorqueDamp = lvRight * lvfPitchVelocity
-                * VecFloat(__vmulfp(mfMass.mV, VecFloat(KF_RATE_TORQUE_SCALE).mV));
+                * VecFloat(__vmulfp(mfMass.mV, VecFloat(KF_DART_BEHAVIOUR_TORQUE_DAMP_FACTOR.mV.x).mV));
             AddWorldSpaceTorque(lTorque - lTorqueDamp);
         }
         else
         {
             // dt / 0.1 -- the console spells the reciprocal as vrefp + two Newton steps.
-            const VecFloat lvfValue = VecFloat(KF_ANG_BLEED_TIME);
+            const VecFloat lvfValue = VecFloat(KF_DART_BEHAVIOUR_DAMPING_TIME.mV.x);
             const VecFloat lvfAirDampWhenTilted =
                 VecFloat(lvfTimeStep.mV.x / lvfValue.mV.x);
 
@@ -2353,9 +2398,9 @@ namespace Vehicle
         // ----- ROLL axis (about the body Z/forward axis), gated on the take-off roll snapshot.
         //       A jump that left the ground already spinning hard about Z (|snapshot| >= 0.25) is
         //       left alone entirely -- that is the deliberate barrel roll. -----
-        if (KF_TAKEOFF_ROLL_GATE > std::fabs(mPitchYawRollFromTakeOff.mV.z))
+        if (KF_DART_BEHAVIOUR_ROLL_THRESHOLD.mV.x > std::fabs(mPitchYawRollFromTakeOff.mV.z))
         {
-            if (lvLinearVelocityXAxis.mV.y > KF_ZERO)
+            if (lvLinearVelocityXAxis.mV.y > KF_DART_BEHAVIOUR_MAX_DOWN_COMPONENT.mV.x)
             {
                 const Vector3 lvLinearVelocityXAxisDir =
                     (lvLinearVelocityDotXAxis.mV.x >= 0.0f) ? lvRight : lvRight * -1.0f;
@@ -2365,14 +2410,14 @@ namespace Vehicle
                     vpu::Dot(vpu::Cross(lLinearVelocityUp, lvAt), lvLinearVelocityXAxisDir));
 
                 const Vector3 lTorque = lvAt * lvfAlignment
-                    * VecFloat(__vmulfp(mfMass.mV, VecFloat(KF_ALIGN_TORQUE_SCALE).mV));
+                    * VecFloat(__vmulfp(mfMass.mV, VecFloat(KF_DART_BEHAVIOUR_TORQUE_FACTOR.mV.x).mV));
                 const Vector3 lTorqueDamp = lvAt * lvfRollVelocity
-                    * VecFloat(__vmulfp(mfMass.mV, VecFloat(KF_RATE_TORQUE_SCALE).mV));
+                    * VecFloat(__vmulfp(mfMass.mV, VecFloat(KF_DART_BEHAVIOUR_TORQUE_DAMP_FACTOR.mV.x).mV));
                 AddWorldSpaceTorque(lTorque - lTorqueDamp);
             }
             else
             {
-                const VecFloat lvfValue = VecFloat(KF_ANG_BLEED_TIME);
+                const VecFloat lvfValue = VecFloat(KF_DART_BEHAVIOUR_DAMPING_TIME.mV.x);
                 const VecFloat lvfAirDampWhenTilted =
                     VecFloat(lvfTimeStep.mV.x / lvfValue.mV.x);
 
@@ -2712,8 +2757,7 @@ namespace Vehicle
         // image only because it is filled at static-init time -- the unexported initialiser at
         // 0x82C5CB28 splats the .rdata scalar flt_820138DC == 50.0f into it. Read out of the IDB with
         // headless IDA. It was a flagged-0 placeholder, which made this whole nudge a no-op.
-        static const f32 KF_SPEED_MATCH_CLAMP = 50.0f;  // X360 flt_820138DC -> unk_82FB8A90 (splat)
-        const f32 lfBound = KF_SPEED_MATCH_CLAMP * lfTimeStep;
+        const f32 lfBound = KF_MAX_SPEED_INCREASE_FOR_SPEED_MATCHING.mV.x * lfTimeStep;
         f32 lfClampedDelta = lfDelta;
         if (lfClampedDelta > lfBound)  lfClampedDelta = lfBound;
         if (lfClampedDelta < -lfBound) lfClampedDelta = -lfBound;
@@ -2768,8 +2812,6 @@ namespace Vehicle
     //   literally 45 degrees in radians. GetSteeringAngle @0x825D4150 then loads it, XORs the sign
     //   mask and `vmaxfp`s against the negation -- a symmetric +/-45 degree clamp. At 0.0f the drift
     //   steering angle was left entirely unclamped (+/-pi instead of +/-pi/4).
-    static const f32  KF_STEER_ANGLE_CLAMP         = 0.785398185f;    // unk_82FB9020 = 45deg in rad
-    static const VecFloat KVF_COUNTER_STEER_DAMPENING_WITH_STEERING_WHEEL(0.05f);   // unk_82FB9370 <- flt_820047C8 0x820047C8 (0.05f, splat); DWARF VehiclePhysics.cpp:838 const VecFloat
     // THREE OF THE "un-homed" PLACEHOLDERS ABOVE ARE NOW RECOVERED (2026-08-03). All three read
     //    ZERO in the X360 image because they are .data slots filled at static-init time -- exactly the
     //    trap the gravity constant fell into -- so a literal scan of the export set could never find
@@ -2789,16 +2831,12 @@ namespace Vehicle
     //    Both are still exit limits, but on DIFFERENT quantities than the committed names claimed --
     //    see UpdateDriftState below, whose guards were rebuilt from the asm this wave.
     static const f32  KF_MPS_TO_MPH_VEHICLEPHYSICS                = 2.2369363f;   // flt_830180B0 = 1/flt_82F31928
-    static const f32  KF_DRIFT_HANDBRAKE_ON_LIMIT  = 0.15f;        // unk_82FB8AC0 (splat)
-    static const f32  KF_DRIFT_SPEED_EXIT_LIMIT    = 10.0f;        // unk_82FB9ED0 (splat), MPH
     // unk_82FB80F0 = 90.0. Its initialiser is NOT the splat idiom -- sub_82C5BE28 calls
     // CgsNumeric::CreateFloatVector(flt_82004F64), and flt_82004F64 is 90.0 (the third word of the
     // 0x82004F5C block). VALUE PROVED, ROLE NOT: nothing in this TU reads this constant today, so
     // the "drift-scale grow clamp" name is still the tree's prior guess and cannot be checked against
     // a consumer. Seated so the number stops being a lie; the NAME stays suspect.
     static const f32  KF_DRIFT_SCALE_GROW_LIMIT    = 90.0f;          // unk_82FB80F0 <- flt_82004F64
-    static const VecFloat KVF_LAST_HANDBRAKE_TIME_MAX(10000.0f);      // unk_82FB9080 <- flt_82005D9C 0x82005D9C (10000.0f, splat); DWARF static KVF_LAST_HANDBRAKE_TIME_MAX
-    static const VecFloat KVF_TIME_TO_LOCK_HANDBRAKE_ON(0.275f);      // unk_82FB8B00 <- flt_8209D720 0x8209D720 (0.275f, splat), a VecFloat global the console loads with lvx128; DWARF VehiclePhysics.cpp:655 const VecFloat KVF_TIME_TO_LOCK_HANDBRAKE_ON (DecFIGS UpdateHandBrake 0x6C2068 loads it at this compare)
     static const f32  KF_HANDBRAKE_STOPPED_EPSILON = 1.1920928955078125e-07f; // stru_8208F620 lane 0 == FLT_EPSILON (UpdateHandBrake's "car has stopped" release arm, 0x825CFB0C)
     static const f32  KF_RAD_TO_DEG                = 57.29578f;     // inline literal (asm 57.29578)
     static const f32  KF_DEG_TO_RAD_VEHICLEPHYSICS                = 0.017453292f;  // inline literal (deg->rad)
@@ -2862,10 +2900,10 @@ namespace Vehicle
             lfAngle * lfDriftScale + lfCached * (1.0f - lfDriftScale);
         f32 lfBlended = lfBlendedUnclamped;
 
-        // final symmetric clamp to +-KF_STEER_ANGLE_CLAMP. The `> 0.0f` gate that used to wrap this
+        // final symmetric clamp to +-KVF_MAX_DRIFT_STEER_ANGLE. The `> 0.0f` gate that used to wrap this
         // existed only so a flagged zero would not collapse the angle; the clamp is real now.
-        if (lfBlended >  KF_STEER_ANGLE_CLAMP) lfBlended =  KF_STEER_ANGLE_CLAMP;
-        if (lfBlended < -KF_STEER_ANGLE_CLAMP) lfBlended = -KF_STEER_ANGLE_CLAMP;
+        if (lfBlended >  KVF_MAX_DRIFT_STEER_ANGLE.mV.x) lfBlended =  KVF_MAX_DRIFT_STEER_ANGLE.mV.x;
+        if (lfBlended < -KVF_MAX_DRIFT_STEER_ANGLE.mV.x) lfBlended = -KVF_MAX_DRIFT_STEER_ANGLE.mV.x;
         { const VecFloat lResult(lfBlended); return lResult; }
     }
 
@@ -3415,7 +3453,7 @@ namespace Vehicle
 
         // 1. the handbrake has been held down too long to still count as a drift.
         if (mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.z
-            > KF_DRIFT_HANDBRAKE_ON_LIMIT)
+            > KVF_TIME_FOR_HANDBRAKE_TO_EXIT_DRIFT.mV.x)
         { ExitDrift(); return; }
 
         // 2. the handbrake is down and was released too recently (vcfsx v0,1,1 == 0.5f).
@@ -3462,7 +3500,7 @@ namespace Vehicle
         if (!mAboveGroundTestResult.mbValid) { ExitDrift(); return; }
 
         // 9. speed too low (mfSpeedMPH is the splatted body speed at +0x6C0).
-        if (KF_DRIFT_SPEED_EXIT_LIMIT > mfSpeedMPH.mV.x)
+        if (KVF_MIN_DRIFT_SPEED_MPH.mV.x > mfSpeedMPH.mV.x)
         { ExitDrift(); return; }
 
         // 10. steering crossed centre for the latched direction. The slip term is computed HERE, from
@@ -3738,7 +3776,6 @@ namespace Vehicle
                                              VecFloat lvfSteering, VecFloat lvfBrake,
                                              VecFloat lvfGas, VecFloat lvfTimeStep)
     {
-        static const f32 KF_SIDE_FORCE_CAP = 5.0f;        // unk_82FB9290 <- flt_8200426C
         static const f32 KF_COUNTER_DECAY_PER_SEC = 2.0f; // vspltisw 2; vcfsx
 
         (void)lvfSpeedMPS;
@@ -3817,7 +3854,7 @@ namespace Vehicle
         const f32 lfLatDriftForceFactor = lfSideForceFactor * lfSpeedRatio
             * mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.x;
         const f32 lfUnscaledSideForce =
-            std::min(lfLatDriftForceFactor * (1.0f + lrfCounterSteerSideMag), KF_SIDE_FORCE_CAP);
+            std::min(lfLatDriftForceFactor * (1.0f + lrfCounterSteerSideMag), KVF_MAX_POWER_SLIDE_FACTOR.mV.x);
         const f32 lfSideForceMag = lfUnscaledSideForce
                                  * mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x
                                  * lrDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.mV.y;
@@ -4927,9 +4964,6 @@ namespace Vehicle
 
     if (!IsCrashing())   // +0x710 master gate
     {
-        static const f32 KVF_CAR_IMPULSE_ROLL_DAMPING  = 1.0f;  // kvfCarImpulseRollDamping / unk_82FB8870
-        static const f32 KVF_CAR_IMPULSE_YAW_DAMPING   = 0.75f; // kvfCarImpulseYawDamping  / unk_82FB9B70
-        static const f32 KVF_CAR_IMPULSE_PITCH_DAMPING = 1.0f;  // kvfCarImpulsePitchDamping / unk_82FB9120
 
         const Vector3& lvRight = mTransform.Right();
         const Vector3& lvUp = mTransform.Up();
@@ -4951,21 +4985,21 @@ namespace Vehicle
 
         // var_30, 0x825D4C80/0x4CA8..0x4CC0: damp roll about the forward (At) axis.
         const f32 lfAngularAt =
-            vpu::Dot(lvAngularJ, lvAt) * KVF_CAR_IMPULSE_ROLL_DAMPING;
+            vpu::Dot(lvAngularJ, lvAt) * kvfCarImpulseRollDamping.mV.x;
         lvAngularJ.mV.x -= lvAt.mV.x * lfAngularAt;
         lvAngularJ.mV.y -= lvAt.mV.y * lfAngularAt;
         lvAngularJ.mV.z -= lvAt.mV.z * lfAngularAt;
 
         // 0x825D4CD8..0x825D4D00: damp yaw about Up after the roll component is removed.
         const f32 lfAngularUp =
-            vpu::Dot(lvAngularJ, lvUp) * KVF_CAR_IMPULSE_YAW_DAMPING;
+            vpu::Dot(lvAngularJ, lvUp) * kvfCarImpulseYawDamping.mV.x;
         lvAngularJ.mV.x -= lvUp.mV.x * lfAngularUp;
         lvAngularJ.mV.y -= lvUp.mV.y * lfAngularUp;
         lvAngularJ.mV.z -= lvUp.mV.z * lfAngularUp;
 
         // 0x825D4CFC..0x825D4D14: the final Right-axis pitch pass also targets var_30.
         const f32 lfAngularRight =
-            vpu::Dot(lvAngularJ, lvRight) * KVF_CAR_IMPULSE_PITCH_DAMPING;
+            vpu::Dot(lvAngularJ, lvRight) * kvfCarImpulsePitchDamping.mV.x;
         lvAngularJ.mV.x -= lvRight.mV.x * lfAngularRight;
         lvAngularJ.mV.y -= lvRight.mV.y * lfAngularRight;
         lvAngularJ.mV.z -= lvRight.mV.z * lfAngularRight;
@@ -5262,7 +5296,6 @@ namespace Vehicle
     }
 
     // ---- (re)arm ----
-    static const f32 KF_SHUNT_DESIRED_SPEED_CEIL = 180.0f;   // unk_82FB8B30 <- flt_820025FC (splat)
 
     // Strip the UP-axis component off the linear velocity (this+0x20 == base+0x10 == the SECOND
     // row of mTransform, NOT the direction argument):
@@ -5280,8 +5313,8 @@ namespace Vehicle
     f32 lfDesiredSpeed = lfDot + lfMagnitude;
     // plain min, matching the asm's unconditional `vminfp v0, v0, v12`. The `!= 0.0f` guard is gone
     // with the flagged zero it was protecting against.
-    if (lfDesiredSpeed > KF_SHUNT_DESIRED_SPEED_CEIL)
-        lfDesiredSpeed = KF_SHUNT_DESIRED_SPEED_CEIL;
+    if (lfDesiredSpeed > KVF_MAX_SPEED_WHEN_SHUNTED.mV.x)
+        lfDesiredSpeed = KVF_MAX_SPEED_WHEN_SHUNTED.mV.x;
 
     // store the direction ARGUMENT verbatim + desired speed into mDirectionPlusDesiredSpeed (+0x1130).
     mShuntEffect.mDirectionPlusDesiredSpeed.SetVector3(lvWorldDirection);
@@ -5294,8 +5327,7 @@ namespace Vehicle
     //   pass, so EVERY shunt was born already expired -- an unguarded assignment of a placeholder
     //   zero straight into the field that gates the whole AI shunt behaviour.
     //   unk_82FB90A0 <- flt_82001D9C (2.0), static-init splat @0x82C5CB00.
-    static const f32 KF_SHUNT_LIFE_SEED_LANE = 2.0f;   // unk_82FB90A0 lane0
-    mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x = KF_SHUNT_LIFE_SEED_LANE;
+    mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x = KVF_MAX_SHUNT_LIFE.mV.x;
     mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.y = lfSpeedIncreaseToQuit;
 
     mi8LastAttackersRaceCarIndex = li8RaceCarId;   // +0x13E0
@@ -5671,7 +5703,6 @@ namespace Vehicle
     //   the shape the asm has -- not renamed.
     void VehiclePhysics::UpdateInAirStats(f32 lfTimeStep)
     {
-        static const f32 KF_AIRBORNE_MIN_SPEED = 1.8f;   // unk_82FB8390 <- flt_82013A80 (read)
 
         mbHadAirLastFrame = mbHasAir;   // stb 0x1351 <- lbz 0x1350
 
@@ -5696,7 +5727,7 @@ namespace Vehicle
 
             // The minimum-speed gate (asm 0x825D0AEC..0x825D0B24): slow cars are never "in air".
             if (lbAirborne &&
-                !(std::fabs(mNormLinearVelocityMag.mV.w) > KF_AIRBORNE_MIN_SPEED))
+                !(std::fabs(mNormLinearVelocityMag.mV.w) > KVF_IN_AIR_MIN_SPEED_MPS.mV.x))
                 lbAirborne = false;
         }
 
@@ -5734,7 +5765,6 @@ namespace Vehicle
     void VehiclePhysics::UpdateFreezing(const BrnPlayerDriverControls* lpControls,
                                         VecFloat lvfTimeStep)
     {
-        static const f32 KF_FREEZE_SPEEDSQ_MAX     = 0.5f;    // unk_82FB8460 <- flt_82001DA0
         static const f32 KF_FREEZE_QUIET_MAX       = 0.25f;   // vcfsx(1,1)=0.5, squared by vmulfp
         static const f32 KF_FREEZE_INPUT_SUM_MIN   = 0.25f;   // flt_8208F834 (image-read)
         static const f32 KF_FREEZE_HANDBRAKE_MIN   = 0.15f;   // flt_82094574 (image-read)
@@ -5756,7 +5786,7 @@ namespace Vehicle
         Vector4& lrTimers = mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction;
 
         // .x -- time standing still (asm 0x825CFDE4..0x825CFE34).
-        if (!(std::fabs(lfSpeedSq) > KF_FREEZE_SPEEDSQ_MAX))
+        if (!(std::fabs(lfSpeedSq) > KVF_STANDING_STILL_VELOCITY_LIMIT.mV.x))
             lrTimers.mV.x += lvfTimeStep.mV.x;
         else
             lrTimers.mV.x = 0.0f;
@@ -6138,11 +6168,6 @@ namespace Vehicle
     // the latch clears; when they hold but the car is already moving, the latch is left as-is.
     void VehiclePhysics::UpdateBurnout(const BrnPlayerDriverControls* lpControls)
     {
-        static const f32 KF_PEDAL_THRESHOLD  = 0.97f;   // unk_82FB9010 <- flt_82094B68
-        static const f32 KF_SPIN_DELTA       = 1.0f;    // unk_82FB9EB0 <- flt_82001C98
-        static const f32 KF_SPEEDSQ_LIMIT    = 0.25f;   // unk_82FB9250 <- flt_8208F834
-        static const f32 KF_FRONT_SPIN_GATE  = 70.0f;   // unk_82FB90E0 <- flt_820051BC
-        static const f32 KF_REAR_SPIN_SCALE  = 1.03f;   // unk_82FB8DD0 <- flt_8209D724
 
         CGS_ASSERT_AT(lpControls != NULL, "lpControls != NULL", CGS_ARTIST_SURFACE_FILE, 2139);   // VehiclePhysics.cpp:2139
 
@@ -6151,8 +6176,8 @@ namespace Vehicle
         const f32 lfRearLeft   = maWheels[eRearLeftWheel  ].mIntegrationVariables.mV.x;
         const f32 lfRearRight  = maWheels[eRearRightWheel ].mIntegrationVariables.mV.x;
 
-        const bool lbBothPedals = lpControls->mfGas   > KF_PEDAL_THRESHOLD &&
-                                  lpControls->mfBrake > KF_PEDAL_THRESHOLD;
+        const bool lbBothPedals = lpControls->mfGas   > KVF_BURNOUT_GAS_BRAKE_THRESHOLD.mV.x &&
+                                  lpControls->mfBrake > KVF_BURNOUT_GAS_BRAKE_THRESHOLD.mV.x;
         const bool lbRearsForward = lfRearLeft > 0.0f && lfRearRight > 0.0f;
 
         // rearAvg - frontAvg, floored at 0 (vmaxfp vs the zero splat), vs the 1.0 gate.
@@ -6161,19 +6186,19 @@ namespace Vehicle
         f32 lfSpinDelta = lfRearAvg - lfFrontAvg;
         if (lfSpinDelta < 0.0f) lfSpinDelta = 0.0f;
 
-        if (!lbBothPedals || !lbRearsForward || !(lfSpinDelta > KF_SPIN_DELTA))
+        if (!lbBothPedals || !lbRearsForward || !(lfSpinDelta > KVF_BURNOUT_REAR_FRONT_MIN_ANG_VEL_DIFF.mV.x))
         {
             mbDoingBurnout = false;   // the LABEL_17 store with r11 == 0
             return;
         }
 
         // dot3(mLinearVelocity, mLinearVelocity) vs the 0.25 splat.
-        if (mbDoingBurnout || vpu::MagnitudeSquared(mLinearVelocity) < KF_SPEEDSQ_LIMIT)
+        if (mbDoingBurnout || vpu::MagnitudeSquared(mLinearVelocity) < KVF_BURNOUT_MAX_SPEED_MPS_SQ.mV.x)
         {
-            if (KF_FRONT_SPIN_GATE > lfFrontLeft)   // only wheel 0 is tested (vspltw of its .x)
+            if (KVF_BURNOUT_REAR_WHEEL_ANGULAR_VEL.mV.x > lfFrontLeft)   // only wheel 0 is tested (vspltw of its .x)
             {
-                maWheels[eRearLeftWheel ].mIntegrationVariables.mV.x = lfRearLeft  * KF_REAR_SPIN_SCALE;
-                maWheels[eRearRightWheel].mIntegrationVariables.mV.x = lfRearRight * KF_REAR_SPIN_SCALE;
+                maWheels[eRearLeftWheel ].mIntegrationVariables.mV.x = lfRearLeft  * KVF_BURNOUT_REAR_WHEEL_ANGULAR_VEL_MULTIPLIER.mV.x;
+                maWheels[eRearRightWheel].mIntegrationVariables.mV.x = lfRearRight * KVF_BURNOUT_REAR_WHEEL_ANGULAR_VEL_MULTIPLIER.mV.x;
             }
             mbDoingBurnout = true;
         }
@@ -6269,8 +6294,6 @@ namespace Vehicle
     VecFloat VehiclePhysics::UpdateBrakesAndGetBrakingFactor(
         const BrnPlayerDriverControls* lpControls, VecFloat lvfTimeStep)
     {
-        static const f32 KF_COLLISION_BRAKE_CAP = 0.2f;   // unk_82FB9280 <- flt_82004744
-        static const f32 KF_CREEP_STOP_MPH      = 5.0f;   // unk_82FB9240 <- flt_8200426C
         const VecFloat KV_ZERO(0.0f);
 
         f32& lrfBrakeScale =
@@ -6306,12 +6329,12 @@ namespace Vehicle
                     .mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.mV.x
                 && mi8NumWorldCollisions > 0)
             {
-                if (lrfBrakeScale > KF_COLLISION_BRAKE_CAP)      // vminfp
-                    lrfBrakeScale = KF_COLLISION_BRAKE_CAP;
+                if (lrfBrakeScale > KF_AUTO_BRAKING_AMOUNT.mV.x)      // vminfp
+                    lrfBrakeScale = KF_AUTO_BRAKING_AMOUNT.mV.x;
             }
 
-            if (KF_CREEP_STOP_MPH > mfSpeedMPH.mV.x && lbPedalsReleased)
-                lrfBrakeScale = KF_COLLISION_BRAKE_CAP;          // the creep-stop SET
+            if (KF_SPEED_TO_APPLY_AUTO_BRAKING.mV.x > mfSpeedMPH.mV.x && lbPedalsReleased)
+                lrfBrakeScale = KF_AUTO_BRAKING_AMOUNT.mV.x;          // the creep-stop SET
         }
         else                                      // reverse (gear 0)
         {
@@ -6320,8 +6343,8 @@ namespace Vehicle
 
             lfPedal = lpControls->mfGas;          // the gas pedal brakes the reverse roll
 
-            if (mfSpeedMPH.mV.x > -KF_CREEP_STOP_MPH && lbPedalsReleased)   // vxor sign flip
-                lrfBrakeScale = KF_COLLISION_BRAKE_CAP;
+            if (mfSpeedMPH.mV.x > -KF_SPEED_TO_APPLY_AUTO_BRAKING.mV.x && lbPedalsReleased)   // vxor sign flip
+                lrfBrakeScale = KF_AUTO_BRAKING_AMOUNT.mV.x;
         }
 
         // ----- common tail (LABEL_22) -----
@@ -6456,14 +6479,7 @@ namespace Vehicle
     {
         static const f32 KF_PEDAL_DEADZONE      = 0.1f;      // flt_82004014
         static const f32 KF_BRAKE_DRIVING_GATE  = 0.9f;      // flt_82005450
-        static const f32 KF_FACTOR_MPH_OFFSET   = 60.0f;     // unk_82FB9E20 <- flt_82092BC4
-        static const f32 KF_FACTOR_MPH_DIVISOR  = 10.0f;     // unk_82FB83C0 <- flt_82004A20
-        static const f32 KF_FACTOR_LO           = 0.0f;      // unk_82FB91A0 <- flt_82001CC0
-        static const f32 KF_FACTOR_HI           = 0.75f;     // unk_82FB9D00 <- flt_82004018
         static const f32 KF_UNDRIVEN_MAX_SPIN   = 10000.0f;  // flt_82005D9C
-        static const f32 KF_BRAKE_CAPACITY_SCALE= 100.0f;    // unk_82FB9E10 <- flt_820049E0
-        static const f32 KF_BRAKE_DECEL_SCALE   = 1000.0f;   // unk_82FB9380 <- flt_82009E10
-        static const f32 KF_CRASH_SCRUB_MASS    = 3500.0f;   // unk_82FB90C0 <- flt_8205878C
         static const f32 KF_YAW_RATE_CAP        = 3.0f;      // flt_82004270
         static const f32 KF_REVERSE_SPEED_GATE  = -5.0f;     // flt_82094774
         static const f32 KF_TWO_PI              = 6.2831854820251465f;    // unk_82FB92A0 <- flt_82001C94
@@ -6576,9 +6592,9 @@ namespace Vehicle
         f32 lfRearFactor;                       // v126
         if (lpControls->mfGas > 0.0f || lpControls->mfBrake < KF_BRAKE_DRIVING_GATE)
         {
-            f32 lfRamp = (mfSpeedMPH.mV.x - KF_FACTOR_MPH_OFFSET) / KF_FACTOR_MPH_DIVISOR;
-            if (lfRamp < KF_FACTOR_LO) lfRamp = KF_FACTOR_LO;
-            if (lfRamp > KF_FACTOR_HI) lfRamp = KF_FACTOR_HI;
+            f32 lfRamp = (mfSpeedMPH.mV.x - KF_MIN_REAR_BRAKING_SPEED.mV.x) / KF_MIN_REAR_BRAKING_RANGE.mV.x;
+            if (lfRamp < KF_MIN_REAR_BRAKE_FACTOR.mV.x) lfRamp = KF_MIN_REAR_BRAKE_FACTOR.mV.x;
+            if (lfRamp > KF_MAX_REAR_BRAKE_FACTOR.mV.x) lfRamp = KF_MAX_REAR_BRAKE_FACTOR.mV.x;
             lfRearFactor = lfRamp * lvfBrakeFactor.mV.x;
         }
         else
@@ -6613,8 +6629,8 @@ namespace Vehicle
         const VecFloat lvfFrontMax(lfFrontMax);
         const VecFloat lvfFrontFactor(lfFrontFactor);
         const VecFloat lvfRearFactor(lfRearFactor);
-        const VecFloat lvfCapScale(KF_BRAKE_CAPACITY_SCALE);
-        const VecFloat lvfDecelScale(KF_BRAKE_DECEL_SCALE);
+        const VecFloat lvfCapScale(KF_BRAKE_STATIC_FRICTION.mV.x);
+        const VecFloat lvfDecelScale(KF_BRAKE_DYNAMIC_FRICTION.mV.x);
 
         maWheels[eFrontRightWheel].UpdateVelocity(lvfTimeStep, lvfFrontMax, lvfFrontFactor,
                                                   lvfCapScale, lvfDecelScale,
@@ -6708,7 +6724,7 @@ namespace Vehicle
             : 0.0f;
 
 
-        if (mbCrashing && KF_CRASH_SCRUB_MASS > lfWfcMass)
+        if (mbCrashing && KVF_MAX_MASS_FOR_CRASH_FRICTION.mV.x > lfWfcMass)
         {
             HandleWheelFrictionCrashing(eRearLeftWheel,   lvfTimeStep);
             HandleWheelFrictionCrashing(eRearRightWheel,  lvfTimeStep);
@@ -7606,10 +7622,6 @@ namespace Vehicle
         static const f32 KF_CRASH_LIN_DAMP_OTHER  = 0.9999f;   // flt_82F2A528 (0x3F7FF972)
         static const f32 KF_CRASH_ANG_DAMP_OTHER  = 0.992f;    // flt_82F2A524 (0x3F7DF3B6)
         static const f32 KF_DAMP_RATE_SCALE       = 60.0f;     // flt_82092BC4
-        static const f32 KF_CRASHMASS_IN_LO       = 721.0f;    // unk_82FB9270 <- 0x8209D710
-        static const f32 KF_CRASHMASS_IN_HI       = 3250.0f;   // unk_82FB9DC0 <- 0x8209D714
-        static const f32 KF_CRASHMASS_OUT_LO      = 1400.0f;   // unk_82FB9030 <- 0x8209D718
-        static const f32 KF_CRASHMASS_OUT_HI      = 2100.0f;   // unk_82FB9EA0 <- 0x8209D71C
         static const f32 KF_WALL_CONTACT_WINDOW   = 0.4f;      // flt_8200473C (image-read)
 
         (void)lbImpactTime;   // DEAD in the body (never read; the caller's register map only)
@@ -7701,11 +7713,11 @@ namespace Vehicle
         else
         {
             const f32 lfM = mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
-            f32 lfT = (lfM - KF_CRASHMASS_IN_LO) / (KF_CRASHMASS_IN_HI - KF_CRASHMASS_IN_LO);
+            f32 lfT = (lfM - KF_SHOWTIME_LOWEST_INPUT_MASS.mV.x) / (KF_SHOWTIME_HIGHEST_INPUT_MASS.mV.x - KF_SHOWTIME_LOWEST_INPUT_MASS.mV.x);
             if (lfT < 0.0f) lfT = 0.0f;                                 // vmaxfp 0
             if (lfT > 1.0f) lfT = 1.0f;                                 // vminfp 1
-            const f32 lfMass = lfT * (KF_CRASHMASS_OUT_HI - KF_CRASHMASS_OUT_LO)
-                               + KF_CRASHMASS_OUT_LO;                   // vmaddfp lerp
+            const f32 lfMass = lfT * (KF_SHOWTIME_HIGHEST_OUTPUT_MASS.mV.x - KF_SHOWTIME_LOWEST_OUTPUT_MASS.mV.x)
+                               + KF_SHOWTIME_LOWEST_OUTPUT_MASS.mV.x;                   // vmaddfp lerp
             {
                 const VecFloat lAggregateValue(lfMass);
                 mfMass = lAggregateValue;
@@ -7926,7 +7938,6 @@ namespace Vehicle
     {
         static const f32 KF_DEG_TO_RAD_VEHICLEPHYSICS        = 0.01745329238474369f;    // flt_8208F5F4
         static const f32 KF_RAD_TO_DEG        = 57.295780181884766f;     // flt_8208F5F8
-        static const f32 KF_HALF_DEG_RAD      = 0.5f * 0.01745329238474369f; // unk_82FB9090
         static const f32 KF_REVERSE_SPEED     = -5.0f;                   // flt_82094774
         static const f32 KF_GAS_BLEND_SCALE   = 0.1f;                    // flt_82004014
         static const f32 KF_GAS_BLEND_BASE    = 0.9f;                    // flt_82005450
@@ -7984,13 +7995,13 @@ namespace Vehicle
             (0.0f > lfSideSpeed * lfSteering))
         {
             // a. grow toward the drift max, 0.5 deg per frame.
-            lfMaxSteerDeg = std::min(lfCurrentRad + KF_HALF_DEG_RAD, std::fabs(lfDriftMaxRad))
+            lfMaxSteerDeg = std::min(lfCurrentRad + kfChangeInMaxSteerAngleRad.mV.x, std::fabs(lfDriftMaxRad))
                           * KF_RAD_TO_DEG;
         }
         else if (std::fabs(lfCurrentRad) > std::fabs(lfAttribMaxAngleRad))
         {
             // b. shrink back toward the attribs max, 0.5 deg per frame.
-            lfMaxSteerDeg = (lfCurrentRad - KF_HALF_DEG_RAD) * KF_RAD_TO_DEG;
+            lfMaxSteerDeg = (lfCurrentRad - kfChangeInMaxSteerAngleRad.mV.x) * KF_RAD_TO_DEG;
         }
         else if (KF_LOW_SPEED_MPH > lfEffSpeed)
         {
@@ -8308,12 +8319,11 @@ namespace Vehicle
 
 
         {
-            static const f32 KF_RACECAR_CONTACT_TIME_CAP = 100.0f;   // unk_82FB9BE0 <- flt_820049E0
             f32 lfTime =
                 mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.z
                 + lvfTimeStep.mV.x;
-            if (lfTime > KF_RACECAR_CONTACT_TIME_CAP)    // vminfp
-                lfTime = KF_RACECAR_CONTACT_TIME_CAP;
+            if (lfTime > KF_MIN_TIME_SINCE_LAST_CONTACT.mV.x)    // vminfp, 0x826415A4..0x826415BC
+                lfTime = KF_MIN_TIME_SINCE_LAST_CONTACT.mV.x;
             mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.z
                 = lfTime;
         }

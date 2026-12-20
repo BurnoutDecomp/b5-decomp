@@ -73,6 +73,7 @@
 // player's linear velocity / position / direction / in-air rotations into the scalar gates
 // the spin/roll/air ratings need.
 #include "rw/math/vpu/vector3_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"      // GetVecFloat_One (KVF_REVERSE_TAKEOFF_MIN_VELOCITY)
 #include "rw/math/fpu/scalar_operation.h"   // fpu::IsZero (UpdateDriftStunts, DWARF call list)
 
 #include <cmath>    // std::fabs (abs-spin / abs-roll magnitudes)
@@ -136,8 +137,11 @@ namespace BrnGameState
         // converted to float, the cos gate from the rodata float -0.3. So a takeoff only counts
         // as reversed when the car moves at >= 1 m/s and its velocity is more than ~107 degrees
         // away from the way it faces.
-        const f32 KVF_REVERSE_TAKEOFF_MIN_VELOCITY        = 1.0f;   // min |v| (m/s)
-        const f32 KVF_REVERSE_TAKEOFF_COS_MAX_ANGLE       = -0.3f;  // cos gate
+        // DWARF BrnStuntModeScoring.cpp:70/:71, `VecFloat` each (not const). ARTIST's dynamic initialisers: 0x82C4CC48 builds the
+        // splat 1.0f from the integer 1 (`vspltisw 1 ; vcfsx 0`, GetVecFloat_One, dest 0x82FADAF0); 0x82C4CC60 splats
+        // flt_82020A80 (-0.3, dest 0x82FADC30). UpdateAirStunts is their only reader (lvx 0x8232C740 / 0x8232C7D0).
+        rw::math::vpu::VecFloat KVF_REVERSE_TAKEOFF_MIN_VELOCITY = rw::math::vpu::GetVecFloat_One();   // min |v| (m/s)
+        rw::math::vpu::VecFloat KVF_REVERSE_TAKEOFF_COS_MAX_ANGLE( -0.3f );                           // cos gate
 
         // Landing-pass "still rotating" gate (X360 flt_82020B30 splat fed to vcmpgtfp on the
         // X lane of GetCurrentInAirRotations). NOT a KF tuning constant -- it is FLT_EPSILON
@@ -202,8 +206,8 @@ namespace BrnGameState
 
                 // --- reverse-takeoff test (X360 VMX normalise + dot block) ---
                 Vector3 lUnitVelocity = lpActiveRaceCarInterface->GetPlayerLinearVelocity();
-                const f32 lfSpeed = rw::math::vpu::Magnitude(lUnitVelocity);
-                if (lfSpeed >= KVF_REVERSE_TAKEOFF_MIN_VELOCITY)
+                const VecFloat lvfVelocity = rw::math::vpu::Magnitude(lUnitVelocity);
+                if (lvfVelocity >= KVF_REVERSE_TAKEOFF_MIN_VELOCITY)
                 {
                     lUnitVelocity = rw::math::vpu::Normalize(lUnitVelocity);
                     const Vector3 lPlayerDirection = lpActiveRaceCarInterface->GetPlayerDirection();

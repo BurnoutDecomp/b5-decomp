@@ -2666,10 +2666,32 @@ const CgsID HudMessageAnalyzer::KA_STUNT_INFO_MESSAGES[3] =
     CgsIDCompress("StuntFull"),      // [2] E_STUNTTYPE_STUNT
 };
 
+// h:80 -- initialiser @0x82C560A8 stores four ids at 0x82FB5648 (strings 0x8207A330, A320, A310, A300).
+// No ARTIST function reads it (the 0x82FB5648 operand IsMessageAllowed forms is the end of
+// KA_PAYBACK_EXEMPT_MSGS, 0x82FB5610 + 0x38); placed by DWARF order between KA_STUNT_INFO_MESSAGES and KA_SKILLZ_MESSAGE_IDS.
+const CgsID HudMessageAnalyzer::KA_OVER_DRIVE_MESSAGES[4] =
+{
+    CgsIDCompress("OverDriveBst"),
+    CgsIDCompress("OverDriveSpd"),
+    CgsIDCompress("OverDriveCtr"),
+    CgsIDCompress("OverDriveStr"),
+};
+
+// h:81 -- initialiser @0x82C56120 stores four ids at 0x82FB55F0 (strings 0x8207A364, A358, A34C, A340); no reader.
+const CgsID HudMessageAnalyzer::KA_PLAYER_STATS_LEVEL_UP_MESSAGES[4] =
+{
+    CgsIDCompress("LevelUpBst"),
+    CgsIDCompress("LevelUpSpd"),
+    CgsIDCompress("LevelUpCtr"),
+    CgsIDCompress("LevelUpStr"),
+};
+
 // .data qword_82FB56D8, filled by the TU's dynamic initialiser @0x82C56198: one
 // compressed "Sklz_<messageType>_<skill>" id per (EBurnoutSkillzMessageTypes row,
-// BurnoutSkillzData skill column). Columns 9, 12 and 13 are explicitly zeroed by the
-// initialiser (no message for those skill slots); Update skips zero entries.
+// BurnoutSkillzData skill column). Column 9 is an explicit 0 and columns 12 and 13 the implicit zero tail of each
+// row (no message for those skill slots); Update skips zero entries. Written that way, the XDK keeps one zero
+// in r30 across the CgsIDCompress calls exactly as 0x82C56264 / 0x82C56274 / 0x82C562A0 do; with 14 explicit
+// entries per row it re-materialises each zero (li r11,0) and the initialiser differs.
 //   rows:    AbB == X_BEAT_YS, AbY == X_BEAT_YOUR, Ag == X_GOT, Yg == YOU_GOT
 //   columns: InA Bar BCh Dri Spn InD NrM Onc PPk <0> RRT RRC <0> <0>
 const CgsID HudMessageAnalyzer::KA_SKILLZ_MESSAGE_IDS[4][14] =
@@ -2681,7 +2703,6 @@ const CgsID HudMessageAnalyzer::KA_SKILLZ_MESSAGE_IDS[4][14] =
         CgsIDCompress("Sklz_AbB_NrM"), CgsIDCompress("Sklz_AbB_Onc"),
         CgsIDCompress("Sklz_AbB_PPk"), 0,
         CgsIDCompress("Sklz_AbB_RRT"), CgsIDCompress("Sklz_AbB_RRC"),
-        0, 0,
     },
     {
         CgsIDCompress("Sklz_AbY_InA"), CgsIDCompress("Sklz_AbY_Bar"),
@@ -2690,7 +2711,6 @@ const CgsID HudMessageAnalyzer::KA_SKILLZ_MESSAGE_IDS[4][14] =
         CgsIDCompress("Sklz_AbY_NrM"), CgsIDCompress("Sklz_AbY_Onc"),
         CgsIDCompress("Sklz_AbY_PPk"), 0,
         CgsIDCompress("Sklz_AbY_RRT"), CgsIDCompress("Sklz_AbY_RRC"),
-        0, 0,
     },
     {
         CgsIDCompress("Sklz_Ag_InA"),  CgsIDCompress("Sklz_Ag_Bar"),
@@ -2699,7 +2719,6 @@ const CgsID HudMessageAnalyzer::KA_SKILLZ_MESSAGE_IDS[4][14] =
         CgsIDCompress("Sklz_Ag_NrM"),  CgsIDCompress("Sklz_Ag_Onc"),
         CgsIDCompress("Sklz_Ag_PPk"),  0,
         CgsIDCompress("Sklz_Ag_RRT"),  CgsIDCompress("Sklz_Ag_RRC"),
-        0, 0,
     },
     {
         CgsIDCompress("Sklz_Yg_InA"),  CgsIDCompress("Sklz_Yg_Bar"),
@@ -2708,7 +2727,6 @@ const CgsID HudMessageAnalyzer::KA_SKILLZ_MESSAGE_IDS[4][14] =
         CgsIDCompress("Sklz_Yg_NrM"),  CgsIDCompress("Sklz_Yg_Onc"),
         CgsIDCompress("Sklz_Yg_PPk"),  0,
         CgsIDCompress("Sklz_Yg_RRT"),  CgsIDCompress("Sklz_Yg_RRC"),
-        0, 0,
     },
 };
 

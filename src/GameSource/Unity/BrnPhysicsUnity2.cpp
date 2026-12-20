@@ -3,6 +3,9 @@
 // Include form from ARTIST's __FILE__ strings (0x82091150: ...gamesource\unity\../Physics/VehicleManager/BrnVehicleManager.cpp).
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 117/129 transitions forward);
+// TrafficPhysics.cpp sits between BrnVehicleDriver.cpp and RaceCarPhysics.cpp: ARTIST's startup table registers the constants
+// of Wheel.cpp (slots 0x82CD17F4..0x82CD1818) before that of BrnVehicleDriver.cpp (0x82CD181C,
+// read by StartCatchupInterpolation), those of TrafficPhysics.cpp (0x82CD1820..0x82CD1838) and RaceCarPhysics.cpp (0x82CD183C..).
 //
 // Compiles as one TU since the members' file-local names stopped colliding (each member still compiles on its own):
 // the per-file KAC_ARTIST_ASSERT_FILE constants, the duplicated anonymous-namespace constants and helpers of the
@@ -58,9 +61,9 @@
 #include "../Physics/VehicleManager/VehiclePhysics/Engine.cpp"
 #include "../Physics/VehicleManager/VehiclePhysics/VehicleAttribs.cpp"
 #include "../Physics/VehicleManager/VehiclePhysics/VehiclePhysics.cpp"
-#include "../Physics/VehicleManager/VehiclePhysics/TrafficPhysics.cpp"
 #include "../Physics/VehicleManager/VehiclePhysics/Wheel.cpp"
 #include "../Physics/VehicleManager/VehiclePhysics/BrnVehicleDriver.cpp"
+#include "../Physics/VehicleManager/VehiclePhysics/TrafficPhysics.cpp"
 #include "../Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.cpp"
 #include "../Physics/VehicleManager/VehiclePhysics/BrnArticulatedJoint.cpp"
 #include "../Physics/VehicleManager/VehiclePhysics/BrnArticulatedJointPool.cpp"

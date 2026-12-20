@@ -1348,8 +1348,6 @@ void RaceCarEntityModule::ResetActiveRaceCar(
 
     if( lpActiveRaceCar->IsActive() )
     {
-        CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );   // BrnActiveRaceCar.h:1089
-
         //
         // WHAT THE CONSOLE DOES HERE (asm 0x822F4990..0x822F4B2C), and what is reproduced:
         //   0x822F4990  lbz r11, 0x52A(car)   -- mPhysicsState.mbCrashing
@@ -1424,53 +1422,48 @@ void RaceCarEntityModule::ResetActiveRaceCar(
         //     otherwise            -> resetTransform = 1, resetDeformation = 0
         // ⚠️ THIS ARM IS NOW REACHABLE FOR REAL: the crash module lands in this wave, so a car
         // whose crash has just completed can be re-requested while still flagged crashing.
-        bool lbCrashResetTransform      = true;
-        bool lbCrashResetDeformation    = false;
-        bool lbCrashResettingAfterWreck = false;
-        bool lbIsCrashingReset          = false;
+        // 0x822F4938..0x822F4954 -- the model index the console hands to ResetRaceCar's r6 slot (DWARF
+        // :1776). The GetGlobalRaceCar() inline asserts IsAttached (BrnActiveRaceCar.h:1089, 0x822F4920).
+        // Nothing reads it (see that function's banner); it is passed because the console does.
+        const s32 liVehicleIndex =
+            mpVehicleList->GetVehicleIndex( lpActiveRaceCar->GetGlobalRaceCar()->GetModelId() );
+
+        // 0x822F4958..0x822F4964 -- r25 = 0, r26 = 1 (`li r26, 1`), r22 = r25. The crashing arm
+        // (IsCrashing asserts IsAttached, BrnActiveRaceCar.h:1418, 0x822F4978) wins when the car IS
+        // crashing; otherwise 0x822F4A00 applies (r24 = IsWrecked()). See PARK 1 above.
+        bool lbResetTransform      = true;
+        bool lbResetDeformation;
+        bool lbResettingAfterWreck = false;
 
         if( lpActiveRaceCar->IsCrashing() )
         {
-            lbIsCrashingReset = true;
-
             if( lpActiveRaceCar->IsDriveableAfterCrash() )
             {
                 // The car can simply drive away -- do not move it and do not touch its damage.
-                lbCrashResetTransform   = false;
-                lbCrashResetDeformation = false;
+                lbResetTransform   = false;
+                lbResetDeformation = false;
             }
             else if( lpActiveRaceCar->IsDeformationFixedAfterCrash() )
             {
-                lbCrashResetTransform      = true;
-                lbCrashResetDeformation    = true;
-                lbCrashResettingAfterWreck = lpActiveRaceCar->IsPlayer();
+                if( lpActiveRaceCar->IsPlayer() )
+                {
+                    lbResettingAfterWreck = true;
+                }
+                lbResetTransform      = true;
+                lbResetDeformation    = true;
             }
             else
             {
-                lbCrashResetTransform   = true;
-                lbCrashResetDeformation = false;
+                lbResetTransform   = true;
+                lbResetDeformation = false;
             }
         }
-
-        RaceCar* lpGlobalRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-        if( lpGlobalRaceCar == 0 || mpVehicleList == 0 || lpVehicleInputInterface == 0 )
+        else
         {
-            return;
+            lbResetDeformation = lpActiveRaceCar->IsWrecked() != false;
         }
 
-        // 0x822F493C/0x822F4950 -- the model index the console hands to ResetRaceCar's r6 slot.
-        // Nothing reads it (see that function's banner); it is passed because the console does.
-        const s32 liResetModelIndex =
-            mpVehicleList->GetVehicleIndex( lpGlobalRaceCar->GetModelId() );
-
-        // 0x822F4990 / 0x822F4A00 -- the crashing arm above wins when the car IS crashing;
-        // otherwise the console's not-crashing defaults apply (r26 = 1, r24 = IsWrecked(),
-        // r22 = 0). [crash exit 2026-08-25] PARK 1 retired -- see the block above.
-        const bool lbResetTransform      = lbIsCrashingReset ? lbCrashResetTransform : true;
-        bool       lbResetDeformation    = lbIsCrashingReset ? lbCrashResetDeformation
-                                                             : lpActiveRaceCar->IsWrecked();
-        const bool lbResettingAfterWreck = lbIsCrashingReset ? lbCrashResettingAfterWreck : false;
-        f32        lfHowCloseToTotalled  = 0.0f;                             // f31, flt_82001CC0
+        f32 lfHowCloseToTotalled = 0.0f;                             // f31, flt_82001CC0
         BrnPhysics::Deformation::DeformationResetType leDeformationResetType =
             static_cast<BrnPhysics::Deformation::DeformationResetType>( -1 );   // r29, li @0x822F4A24
 
@@ -1535,16 +1528,9 @@ void RaceCarEntityModule::ResetActiveRaceCar(
         //    ModeArming.cpp (mxGameModeFlags :143, mbIsInOnlineGameMode :92). Its producer is the
         //    persistent-damage arm of ProcessRaceCarCrashCompleteEvents (G67-D1), so a Road Rage /
         //    Survivor / Marked Man rival respawns carrying 0.3 / 0.6 / 0.9 initial deformation.
-        // ⭐ The console spells this test as `GetActiveRaceCar(*(this+0x182F8))` and compares the
-        // returned POINTER with r31 (0x822F4A34/0x822F4A38). The map index -> &maActiveRaceCars[i]
-        // is a pure injective array index, so comparing the INDICES is the same test with the same
-        // answer -- including when the player index is E_ACTIVE_RACE_CAR_INDEX_INVALID, where the
-        // console's call computes a one-past-the-end address that matches no live car and this
-        // comparison is likewise false. Written this way on purpose: our GetActiveRaceCar asserts
-        // its bound (the console's does too, but ours BLOCKS the sim), so reproducing the pointer
-        // form would fire an assert once per reset on any frame the player slot is not yet bound.
-        const bool lbIsPlayerSlot = ( leActiveRaceCarIndex == mePlayerActiveRaceCarIndex );
-        if( lbIsPlayerSlot )
+        // The console spells this test as `GetActiveRaceCar(*(this+0x182F8))` and compares the
+        // returned POINTER with r31 (0x822F4A34/0x822F4A38); DWARF lists GetPlayerActiveRaceCar.
+        if( lpActiveRaceCar == GetPlayerActiveRaceCar() )
         {
             if( mbPlayerBaseDeformRequestPending )
             {
@@ -1562,7 +1548,7 @@ void RaceCarEntityModule::ResetActiveRaceCar(
         else if( GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_AI_PERSISTENT_DAMAGE ) ||
                  mbIsInOnlineGameMode )
         {
-            lfHowCloseToTotalled = lpGlobalRaceCar->GetPersistentDamage();   // lfs f31, 0xA0 @0x822F4AC4
+            lfHowCloseToTotalled = lpActiveRaceCar->GetGlobalRaceCar()->GetPersistentDamage();   // lfs f31, 0xA0 @0x822F4AC4
             // 0x822F4AC8..0x822F4AFC (:1896, string @0x8201E5C4). The upper bound is `blt` against
             // flt_82001C98 == 1.0f, so it is STRICT; IncreasePersistentDamage never leaves 1.0f.
             // It lives only on this arm -- both player arms branch past it (0x822F4A5C/0x822F4A78).
@@ -1572,12 +1558,10 @@ void RaceCarEntityModule::ResetActiveRaceCar(
 
         // 0x822F4B0C `vspltisw v2, 0` -- the ANGULAR velocity argument is a hard zero; only the
         // linear velocity this call was handed travels through.
-        const rw::math::vpu::VectorIntrinsic lZeroAngularVelocityIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lZeroAngularVelocity(lZeroAngularVelocityIntrinsic);
-
         lpVehicleInputInterface->ResetRaceCar(
             static_cast<u32>( leActiveRaceCarIndex ),
-            lrTransform, lrVelocity, lZeroAngularVelocity,
-            static_cast<u8>( liResetModelIndex ),
+            lrTransform, lrVelocity, rw::math::vpu::GetVector3_Zero(),
+            static_cast<u8>( liVehicleIndex ),
             lbResetTransform, lbResetDeformation,
             lfHowCloseToTotalled, lbResettingAfterWreck,
             leDeformationResetType );
@@ -1630,25 +1614,27 @@ void RaceCarEntityModule::ResetActiveRaceCar(
         return;
     }
 
-    // ---- the PROMOTE arm (asm 0x822F4D18..0x822F4E28) ----------------------------------
-    RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-    CGS_ASSERT( lpRaceCar != 0, "mpRaceCar != NULL" );
-    if( lpRaceCar == 0 || mpVehicleList == 0 )
-    {
-        return;
-    }
-
-    const CgsID lModelId    = lpRaceCar->GetModelId();
-    const s32   liModelIndex = mpVehicleList->GetVehicleIndex( lModelId );
+    // ---- the PROMOTE arm (asm 0x822F4C50..0x822F4D90) ----------------------------------
+    // 0x822F4C54/58: out-of-line GetGlobalRaceCar (its own null assert), GetModelId.
+    const CgsID lModelID = lpActiveRaceCar->GetGlobalRaceCar()->GetModelId();
+    const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex( lModelID );                    // 0x822F4C70
     const BrnResource::VehicleListEntry* lpVehicleListEntry =
-        mpVehicleList->GetVehicleData( lModelId );
+        mpVehicleList->GetVehicleData( lModelID );                                            // 0x822F4C80
     CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1934);       // X360 :1934
 
+    // The strength stat the console reads at lpVehicleListEntry+155 (`lbz r26, 0x9B(r29)`,
+    // 0x822F4CB8): the one live byte of the inlined GetCarStats.
+    BrnResource::CarStatsCollection lCarStatsCollection;
+    lpVehicleListEntry->GetGamePlayData()->GetCarStats( &lCarStatsCollection );
+
     CGS_ASSERT_AT( mRaceCarStreamer.GetCarModelId(
-                    static_cast<s32>( lpActiveRaceCar->GetActiveRaceCarIndex() ) ) == lModelId,
+                    static_cast<s32>( lpActiveRaceCar->GetActiveRaceCarIndex() ) ) == lpActiveRaceCar->GetGlobalRaceCar()->GetModelId(),
                 "mRaceCarStreamer.GetCarModelId( lpActiveRaceCar->GetActiveRaceCarIndex() ) "
                 "== lpActiveRaceCar->GetGlobalRaceCar()->GetModelId()" , CGS_ARTIST_FILE, 1939);   // X360 :1939
- // :1940
+    CGS_ASSERT_AT( mRaceCarStreamer.IsRaceCarLoaded(
+                    static_cast<s32>( lpActiveRaceCar->GetActiveRaceCarIndex() ) ),
+                "mRaceCarStreamer.IsRaceCarLoaded( lpActiveRaceCar->GetActiveRaceCarIndex() )",
+                CGS_ARTIST_FILE, 1940);                                                      // X360 :1940
 
     // G67-D6 (crash parity 2026-09-23): `lis r11,1 ; ori r11,r11,0x86CA ; lbzx r30, r30, r11`
     // @0x822F4D38..0x822F4D48 -- module+0x186CA (100042) == mbInCarModScreen (DWARF :445), passed
@@ -1660,22 +1646,14 @@ void RaceCarEntityModule::ResetActiveRaceCar(
     // lands with it.)
     const bool lbResettingPhysicsState = mbInCarModScreen;
 
-    // The strength stat the console reads at lpVehicleListEntry+155.
-    const u8 lu8CarStrengthStat = ( lpVehicleListEntry != 0 )
-        ? lpVehicleListEntry->GetStrengthStat() : 0;
-
-    const u64 luCarAssetAttribKey = ( lpVehicleListEntry != 0 )
-        ? lpVehicleListEntry->GetAttribCollectionKeyHash() : 0ull;
-
-    (void)liModelIndex;
-
     // ⭐ THE STATE WRITE. muState = E_STATE_ACTIVE, mbAIToBeActivated = true,
     // mbChangeCollisionState = false, mbChangeCullingGroup = false.
     lpActiveRaceCar->BecomeActiveForReset();
 
-    lpActiveRaceCar->AddHandlingModel( lpVehicleInputInterface, luCarAssetAttribKey,
+    lpActiveRaceCar->AddHandlingModel( lpVehicleInputInterface,
+                                       mpVehicleList->GetVehicleData( liVehicleIndex )->GetAttribCollectionKeyHash(),
                                        lrTransform, lrVelocity,
-                                       lbResettingPhysicsState, lu8CarStrengthStat );
+                                       lbResettingPhysicsState, lCarStatsCollection.miStrengthLevel );
 }
 
 // ============================================================================
@@ -5453,18 +5431,12 @@ namespace
     // DefaultDataArea(0x18), same flt_82014460). They are TU-local in the console too; the
     // sibling copies are in the sibling partfile's own anonymous namespace.
     const u64 KU_CONTACTS_SURFACE_LIST_COLLECTION_KEY = Attrib::StringToKey( "340654" );
-    const u64 KU_CONTACTS_SURFACE_LIST_ENTRY_ATTRIBUTE = 0x0ADCE56EF3DA7F1Full;
-    const u32 KU_CONTACTS_REF_SPEC_DATA_AREA_BYTES     = 0x18u;
-    const f32 KF_CONTACTS_SURFACE_LIST_MIN_MAGNITUDE   = 1.1920928955078125e-07f;  // flt_82014460
-
-    inline f32 ContactsAbsF( f32 lfValue ) { return ( lfValue < 0.0f ) ? -lfValue : lfValue; }
 
     // The two scene-manager owner bytes UpdateRaceCarContacts and ProcessPropContactQueue
     // dispatch on (`srwi r11, r30, 24` / `lbz r11, 0(r31)`): BrnWorld::E_ENTITYTYPE_RACECAR is 1
     // and the traffic owner is 2 -- the same pair UpdateCrashingPlayerContacts tests by literal
     // a few hundred lines below, and the same pair the contact-spy StoreContact router writes.
     const u8 KU_CONTACT_OWNER_RACECAR = 1;
-    const u8 KU_CONTACT_OWNER_TRAFFIC = 2;
 }
 
 // =================================================================================================
@@ -5517,20 +5489,15 @@ namespace
 void RaceCarEntityModule::UpdateRaceCarContacts(
         const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput )
 {
-    const BrnPhysics::ContactSpy::ContactSpyInterface* lpContactSpy =
+    const BrnPhysics::ContactSpy::ContactSpyInterface* lpContactSpyInterface =
             lpInput->GetContactSpyInterface();
 
     // 0x822F5A70..0x822F5A98 -- the console's OWN inlined GetRaceCarContacts assert, baking
-    // BrnContactSpyInterface.h's line 179 (0xB3). The accessor below re-asserts it; the console
-    // emits the test once because it inlined the accessor, so the pass is written the same way.
-    CGS_ASSERT_AT( lpContactSpy->IsValid(), "mpData != NULL" , CGS_ARTIST_FILE_BRNCONTACTSPYINTERFACE_H, 179);
-    if( !lpContactSpy->IsValid() )
-    {
-        return;
-    }
+    // BrnContactSpyInterface.h's line 179 (0xB3): it comes from the accessor below, once.
+    // No test follows it: the console falls through to the queue read (0x822F5AA0).
 
-    const BrnPhysics::ContactSpy::ContactSpyData::RaceCarContactQueue* lpContacts =
-            lpContactSpy->GetRaceCarContacts();
+    const BrnPhysics::ContactSpy::ContactSpyData::RaceCarContactQueue* lpRaceCarContacts =
+            lpContactSpyInterface->GetRaceCarContacts();
 
     // ---- the surface-list dev tripwire (0x822F5A9C..0x822F5BD0) ------------------------------
     // Transcribed for the same reason its identical twin in CheckForResetOnTrackConditions is:
@@ -5542,86 +5509,78 @@ void RaceCarEntityModule::UpdateRaceCarContacts(
                                  Attrib::Gen::surfacelist::KU_SURFACELIST_CLASS_KEY,
                                  KU_CONTACTS_SURFACE_LIST_COLLECTION_KEY ) );
 
-        void* lpEntry = mSurfaceList.GetAttributePointer(
-                            KU_CONTACTS_SURFACE_LIST_ENTRY_ATTRIBUTE, 1u );
+        void* lpEntry = mSurfaceList.Surfaces( 1 );
         if( lpEntry == 0 )
         {
-            lpEntry = Attrib::DefaultDataArea( KU_CONTACTS_REF_SPEC_DATA_AREA_BYTES );
+            lpEntry = Attrib::DefaultDataArea( sizeof( Attrib::RefSpec ) );
         }
 
         Attrib::RefSpec* lpRefSpec = static_cast<Attrib::RefSpec*>( lpEntry );
-        Attrib::Gen::surface lSurface(
+        Attrib::Gen::surface lSampleSurface(
             const_cast<Attrib::Collection*>( lpRefSpec->GetCollection() ), 0 );
 
-        // `vandc` against splat(0x80000000) is a componentwise fabs; the `vcmpgtfp.` verdict is
-        // read from CR6 bit 2 (== NONE of the four lanes greater), so the assert fires when the
-        // whole leading quad is within FLT_EPSILON of zero.
-        const Vector4& lrLeading =
-            *static_cast<const Vector4*>( lSurface.GetAttributeData() );
-        const bool lbSurfaceListLooksSane =
-               ( ContactsAbsF( lrLeading.mV.x ) > KF_CONTACTS_SURFACE_LIST_MIN_MAGNITUDE )
-            || ( ContactsAbsF( lrLeading.mV.y ) > KF_CONTACTS_SURFACE_LIST_MIN_MAGNITUDE )
-            || ( ContactsAbsF( lrLeading.mV.z ) > KF_CONTACTS_SURFACE_LIST_MIN_MAGNITUDE )
-            || ( ContactsAbsF( lrLeading.mV.w ) > KF_CONTACTS_SURFACE_LIST_MIN_MAGNITUDE );
-
-        CGS_ASSERT( lbSurfaceListLooksSane, "Surface list appears to be corrupt" );   // :4654
+        // DWARF :4578 lSampleColour (Vector4). ARTIST 0x822F5B1C..0x822F5B4C: `vspltisw -1 ; vslw` sign mask, `vandc` of the
+        // sample's four floats, `vcmpgtfp.` against the splat of flt_82014460 (EPSILON, IsZero's default tolerance), CR6
+        // "all false" read back -> rw::math::vpu::IsZero(Vector4), the same sequence as CheckForResetOnTrackConditions
+        // (0x822CEA70..0x822CEAAC). The failure is a stream assert (0x822F5B58, string 0x82012D20), line 4654.
+        Vector4 lSampleColour = lSampleSurface.DebugRenderColor();
+        CGS_ASSERT_STREAM_AT( !rw::math::vpu::IsZero( lSampleColour ),
+                    "Surface list appears to be corrupt", CGS_ARTIST_FILE, 4654 );   // :4654
     }
 
-    for( s32 liContact = 0; liContact < lpContacts->GetLength(); ++liContact )
+    s32 liIndex;
+
+    for( liIndex = 0; liIndex < lpRaceCarContacts->GetLength(); ++liIndex )
     {
-        const BrnPhysics::ContactSpy::RaceCarContact& lrContact = lpContacts->GetEvent( liContact );
+        const BrnPhysics::ContactSpy::RaceCarContact* lpContact = &lpRaceCarContacts->GetEvent( liIndex );
 
         // Same reading as UpdateCrashingPlayerContacts: BaseContact stores the bare 32-bit word,
         // and the console's extrwi/srwi pair IS CgsSceneManager::EntityId's accessors inlined.
-        const CgsSceneManager::EntityId lContactIdA( static_cast<u32>(lrContact.mEntityIdA) );
-        const CgsSceneManager::EntityId lContactIdB( static_cast<u32>(lrContact.mEntityIdB) );
+        const CgsSceneManager::EntityId lEntityIdA( static_cast<u32>( lpContact->mEntityIdA ) );
+        const CgsSceneManager::EntityId lEntityIdB( static_cast<u32>( lpContact->mEntityIdB ) );
 
-        const s32 liContactIndexA = static_cast<s32>( lContactIdA.GetEntityIndex() );
-        const s32 liContactIndexB = static_cast<s32>( lContactIdB.GetEntityIndex() );
-        const u8  lucOwnerB       = lContactIdB.GetOwner();
+        const EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>( lEntityIdA.GetEntityIndex() );
+        const BrnWorld::EEntityTypeID leContactType = static_cast<BrnWorld::EEntityTypeID>( lEntityIdB.GetOwner() );
 
         // The de-goto'd form of the console's two branch targets (see the banner).
         bool lbMarkTouching = false;
 
-        if( liContactIndexA == static_cast<s32>( mePlayerActiveRaceCarIndex ) )
+        if( leActiveRaceCarIndex == mePlayerActiveRaceCarIndex )
         {
-            if( lucOwnerB == KU_CONTACT_OWNER_TRAFFIC )
+            if( leContactType == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
             {
                 mNearMissManager.GetTrafficNearMissData().AddContacted(
-                        static_cast<u32>( liContactIndexB ) );
+                        static_cast<u32>( lEntityIdB.GetEntityIndex() ) );
                 mNearMissManager.SetNearMissTimeout( 0.0f );            // stfs f31(=0), 4(r31)
                 mNearMissManager.SetFailedNearMissChain( true );        // stb  r27(=1), 0x26C(r31)
                 mPowerParkingManager.AddContactTraffic(                 // +0x64 (inlined)
-                        static_cast<u32>( liContactIndexB ) );
+                        static_cast<u32>( lEntityIdB.GetEntityIndex() ) );
             }
-            else if( lucOwnerB == KU_CONTACT_OWNER_RACECAR )
+            else if( leContactType == BrnWorld::E_ENTITYTYPE_RACECAR )
             {
                 mNearMissManager.GetRaceCarNearMissData().AddContacted(
-                        static_cast<u32>( liContactIndexB ) );
+                        static_cast<u32>( lEntityIdB.GetEntityIndex() ) );
                 mNearMissManager.SetNearMissTimeout( 0.0f );
                 mNearMissManager.SetFailedNearMissChain( true );
-                mPowerParkingManager.AddContactTraffic( static_cast<u32>( liContactIndexB ) );
+                mPowerParkingManager.AddContactTraffic( static_cast<u32>( lEntityIdB.GetEntityIndex() ) );
                 lbMarkTouching = true;                                  // b loc_822F5CA0
             }
         }
-        else if( lucOwnerB == KU_CONTACT_OWNER_RACECAR )
+        else if( leContactType == BrnWorld::E_ENTITYTYPE_RACECAR )
         {
             lbMarkTouching = true;                                      // b loc_822F5CA0
         }
 
         if( lbMarkTouching )
         {
-            ActiveRaceCar* lpContactCar =
-                GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liContactIndexA ) );
-            lpContactCar->SetTouchingAnotherRaceCar( true );             // stb 1, 0x772(r3)
+            GetActiveRaceCar( leActiveRaceCarIndex )->SetTouchingAnotherRaceCar( true );   // stb 1, 0x772(r3)
 
-            if( static_cast<s32>( mePlayerActiveRaceCarIndex ) == liContactIndexA
-                || static_cast<s32>( mePlayerActiveRaceCarIndex ) == liContactIndexB )
+            if( mePlayerActiveRaceCarIndex == leActiveRaceCarIndex
+                || static_cast<s32>( mePlayerActiveRaceCarIndex ) == static_cast<s32>( lEntityIdB.GetEntityIndex() ) )
             {
                 // The console re-calls GetActiveRaceCar with the same index here; the second
                 // call is the compiler's, not a different car.
-                GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liContactIndexA ) )
-                        ->SetTouchingPlayer( true );                     // stb 1, 0x773(r3)
+                GetActiveRaceCar( leActiveRaceCarIndex )->SetTouchingPlayer( true );      // stb 1, 0x773(r3)
             }
         }
     }

@@ -289,7 +289,9 @@ void RaceCarEntityModule::ProcessResetOnTrackResultQueue(
     const BrnAI::AIModuleIO::AIModuleResultInterface::ResetOnTrackResultQueue* lpResetOnTrackResultQueue =
         lpInput->GetAIModuleResultInterface()->GetResetOnTrackResultQueue();
 
-    for( s32 liEventIndex = 0; liEventIndex < lpResetOnTrackResultQueue->GetLength(); ++liEventIndex )   // :1513
+    s32 liEventIndex;   // :1513, the one function-scope index both rings reuse
+
+    for( liEventIndex = 0; liEventIndex < lpResetOnTrackResultQueue->GetLength(); ++liEventIndex )
     {
         const BrnAI::AIModuleIO::ResetOnTrackResult* lpResult = &lpResetOnTrackResultQueue->GetEvent( liEventIndex );   // :1517
 
@@ -345,7 +347,7 @@ void RaceCarEntityModule::ProcessResetOnTrackResultQueue(
     const BrnAI::AIModuleIO::AIModuleResultInterface::PlaceOnTrackRequestQueue* lpPlaceOnTrackRequestQueue =
         lpInput->GetAIModuleResultInterface()->GetPlaceOnTrackRequestQueue();
 
-    for( s32 liEventIndex = 0; liEventIndex < lpPlaceOnTrackRequestQueue->GetLength(); ++liEventIndex )
+    for( liEventIndex = 0; liEventIndex < lpPlaceOnTrackRequestQueue->GetLength(); ++liEventIndex )
     {
         const BrnAI::AIModuleIO::PlaceOnTrackRequest* lpRequest = &lpPlaceOnTrackRequestQueue->GetEvent( liEventIndex );   // :1562
 
@@ -437,16 +439,6 @@ namespace
     // (tools/re/findinit.py): three readers, one writer in the CRT init bank.
     const u64 KU_SURFACE_LIST_COLLECTION_KEY = Attrib::StringToKey( "340654" );
 
-    // The attribute key the watchdog reads off mSurfaceList, built by the asm at
-    // 0x822CEA28..0x822CEA40 (`lis -0xC26 / ori 0x7F1F` low, `lis 0xADC / ori 0xE56E` high,
-    // insrdi). Its NAME is not recovered -- an AttribSys key is a hash -- but the shape is:
-    // element index 1 of a list attribute whose element type is Attrib::RefSpec.
-    const u64 KU_SURFACE_LIST_ENTRY_ATTRIBUTE = 0x0ADCE56EF3DA7F1Full;
-
-    // The console's `Attrib::DefaultDataArea(0x18)` fallback when the attribute is absent: the
-    // null-element area for one RefSpec (attribinstance.h:171 records the same 24 bytes).
-    const u32 KU_REF_SPEC_DATA_AREA_BYTES = 0x18u;
-
     const f32 KF_FELL_OUT_OF_WORLD_HEIGHT   = -100.0f;                     // 0x82014898 (flt_82014898)
     const f32 KF_MAX_TIME_IN_AIR            = 10.0f;                       // 0x820149B0 (flt_820149B0)
 
@@ -460,10 +452,12 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
                                  Attrib::Gen::surfacelist::KU_SURFACELIST_CLASS_KEY,
                                  KU_SURFACE_LIST_COLLECTION_KEY ) );
 
-        void* lpEntry = mSurfaceList.GetAttributePointer( KU_SURFACE_LIST_ENTRY_ATTRIBUTE, 1u );
+        // The attribute key the asm builds at 0x822CEA28..0x822CEA40 is surfacelist::Surfaces' array key; the
+        // `DefaultDataArea(0x18)` fallback is the null-element area for one RefSpec (0x822CEA48).
+        void* lpEntry = mSurfaceList.Surfaces( 1 );
         if( lpEntry == 0 )
         {
-            lpEntry = Attrib::DefaultDataArea( KU_REF_SPEC_DATA_AREA_BYTES );
+            lpEntry = Attrib::DefaultDataArea( sizeof( Attrib::RefSpec ) );
         }
 
         Attrib::RefSpec* lpRefSpec = static_cast<Attrib::RefSpec*>( lpEntry );
@@ -527,6 +521,9 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
                 // The latches are written BARE, as the console writes them -- see the friend
                 // grant at the top of BrnActiveRaceCar.h, whose note already cites this
                 // function's two stores at 0x822CED44 / 0x822CED64.
+                // DWARF :2511 kfTimeInWaterBeforeReset, flt_82001C98 (0x822CED28..0x822CED34); its block encloses the IsCrashing test.
+                const f32 kfTimeInWaterBeforeReset = 1.0f;
+
                 // IsCrashing(): the inlined header accessor with its IsAttached() assert (BrnActiveRaceCar.h:1418,
                 // 0x822CECE8..0x822CED10), then the byte at +0x52A (0x822CED14).
                 if( lpActiveRaceCar->IsCrashing() )
@@ -536,8 +533,6 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
                 }
                 else
                 {
-                    // DWARF :2511 kfTimeInWaterBeforeReset, flt_82001C98 (0x822CED28..0x822CED34).
-                    const f32 kfTimeInWaterBeforeReset = 1.0f;
                     if( lpActiveRaceCar->mfTimeInWater > kfTimeInWaterBeforeReset )
                     {
                         lpActiveRaceCar->mfTimeInWater = 0.0f;           // stfs f31, 0x784, flt_82001CC0

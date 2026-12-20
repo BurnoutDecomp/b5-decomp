@@ -150,9 +150,10 @@ namespace BrnWorld
     // The lane bookkeeping around the compare is `vrlimi128 v12, v0, 1, 1`, which overwrites
     // the w lane with a copy of another lane -- i.e. it removes Vector3's undefined 4th
     // component from the test, leaving exactly "any of |x|,|y|,|z| exceeds the threshold".
-    // 0.5 m/s, not the 0.01 the pre-round-2 placeholder assumed. No DWARF name is attested
-    // for the constant, so it keeps this file's descriptive one.
-    static const f32 KF_FIRST_MOVE_THRESHOLD = 0.5f;   // MEASURED: flt_820147FC via 0x82C4C2B8
+    // 0.5 m/s, not the 0.01 the pre-round-2 placeholder assumed.
+    // DWARF BrnPropZoneManager.cpp:675 `const VecFloat KVF_VELOCITY_FOR_MOVE` (the file's only VecFloat; its single reader is
+    // UpdateInstance, 0x822F150C). A splat of flt_820147FC, filled by the dynamic initialiser 0x82C4C2B8 into 0x82FAD4D0.
+    static const VecFloat KVF_VELOCITY_FOR_MOVE( 0.5f );
 
     // ========================================================================
     // PropGraphicsManager::Register @ 0x822A9DE8
@@ -1385,7 +1386,7 @@ namespace BrnWorld
     //   * the first-move gate sets KU_MOVED_BIT only when the compare
     //     vcmpgtfp(|lLinearVelocity|, unk_82FAD4D0) SUCCEEDS (>=1 axis exceeds) and the bit
     //     is unset.  (⭐ the OPERAND is the velocity, not the transform -- see the
-    //     KF_FIRST_MOVE_THRESHOLD block at the top of this file for the asm that pins it.)
+    //     KVF_VELOCITY_FOR_MOVE block at the top of this file for the asm that pins it.)
     //   * both per-volume scene-push loops iterate to PropTypeData's volume counts
     //     (whole-prop +0x5E; per-part group +0x2C), NOT a hard-coded 0.
     // The first-move edge publishes THREE events, not two (⭐ Q6 round-1 fix): the first,
@@ -1638,7 +1639,7 @@ namespace BrnWorld
                 // ⭐ Q6 FIX: this read `lTransform.Right()` -- the transform's first basis row
                 // -- which is a unit vector, so max|component| >= 0.577 always cleared the
                 // 0.5 threshold and every prop was flagged "moved" on its first update. See
-                // the KF_FIRST_MOVE_THRESHOLD block at the top of this file for the full asm
+                // the KVF_VELOCITY_FOR_MOVE block at the top of this file for the full asm
                 // derivation, and BrnPropEvents.h for the +0x40 mLinearVelocity offset the
                 // producer loads v1 from.
                 //
@@ -1646,10 +1647,8 @@ namespace BrnWorld
                 // does `x > T || x < -T` -- the pair of compares is the NaN-correct spelling of
                 // the console's fabs-then-compare, where std::fabs would clear a NaN's sign.
                 const Vector3& lVelocity = lLinearVelocity;
-                const bool lbVelocityExceedsThreshold =
-                       (lVelocity.GetX().GetFloat() < -KF_FIRST_MOVE_THRESHOLD || lVelocity.GetX().GetFloat() > KF_FIRST_MOVE_THRESHOLD)
-                    || (lVelocity.GetY().GetFloat() < -KF_FIRST_MOVE_THRESHOLD || lVelocity.GetY().GetFloat() > KF_FIRST_MOVE_THRESHOLD)
-                    || (lVelocity.GetZ().GetFloat() < -KF_FIRST_MOVE_THRESHOLD || lVelocity.GetZ().GetFloat() > KF_FIRST_MOVE_THRESHOLD);
+                // SDK IsZero(Vector3, VecFloat) is `|lane| <= tolerance` over x/y/z, unordered lanes included (all-false compare).
+                const bool lbVelocityExceedsThreshold = !rw::math::vpu::IsZero( lVelocity, KVF_VELOCITY_FOR_MOVE );
 
                 if (lbVelocityExceedsThreshold && (lpProp->mu8Flags & KU_MOVED_BIT) == 0)
                 {

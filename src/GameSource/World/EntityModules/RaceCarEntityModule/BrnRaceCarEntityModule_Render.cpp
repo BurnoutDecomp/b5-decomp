@@ -133,7 +133,7 @@ static const s32 KU_WHEELS_TO_RENDER_MAX = 4;
 // They are two UV offsets per pane (xy for the first crack fetch, zw for the second), and
 // their job is to decorrelate the pattern so eight panes of one car do not crack alike.
 // ============================================================================
-static const Vector4 KAV4_GLASS_FRACTURE_UV_OFFSETS[8] =
+static Vector4 KAV_GLASS_FRACTURE_UV_OFFSETS[8] =   // DWARF BrnRaceCarEntityModule.cpp:375, not const
 {
     Vector4(-0.0f,  0.5f,  0.9f,  0.1f),
     Vector4(-0.2f, -0.7f,  0.3f,  0.8f),
@@ -625,7 +625,7 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
             if ((lpRenderParams->GetRenderDamageFlag() & (1u << liPane)) == 0 || lfFracture > 1.0f)
                 continue;
             const f32 lfEqualisation = lpRenderParams->GetCrackedGlassEqualisationFactorN(liPane);
-            const Vector4 lUVOffsets = KAV4_GLASS_FRACTURE_UV_OFFSETS[luGlass];
+            const Vector4 lUVOffsets = KAV_GLASS_FRACTURE_UV_OFFSETS[luGlass];
             const rw::math::fpu::Vector2Template<float> lScale = lpRenderParams->GetCrackedGlassScaleFactorsN(liPane);
             SetGlassFractureConstants(lfFracture, lfEqualisation, lScale, lUVOffsets);
 
@@ -1061,11 +1061,12 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
 
 // ARTIST 822E7B20 reads this writable byte, initialized to one.
 bool gUseVisibleRaceCars = true;
-// ARTIST CRT 82C4BCB8..BD1C constructs the three broadcast cull distances.
-static Vector4 gavShadowCullDistances[3] = {
-    Vector4(0.0f, 0.0f, 0.0f, 0.0f),
-    Vector4(64.0f, 64.0f, 64.0f, 64.0f),
-    Vector4(144.0f, 144.0f, 144.0f, 144.0f)
+// DWARF BrnRaceCarEntityModule.cpp:319 `VecFloat saNearShadowMapThreshSq[3]`. ARTIST CRT 82C4BCB8..BD1C splats the three
+// squared cull distances (0 from flt_82001CC0, 64 from flt_82020A7C, 144 from flt_82020A78) into 0x82FAD4A0.
+static rw::math::vpu::VecFloat saNearShadowMapThreshSq[3] = {
+    rw::math::vpu::VecFloat(0.0f),
+    rw::math::vpu::VecFloat(64.0f),
+    rw::math::vpu::VecFloat(144.0f)
 };
 
 static rw::math::vpu::VecFloat RaceCarDistance(__vector4 lvCamera, __vector4 lvPosition,
@@ -1133,7 +1134,7 @@ void RaceCarEntityModule::GenerateDispatchLists(
                 const rw::math::vpu::VecFloat lDistance = RaceCarDistance(lvCameraPosition.mV, lpState->mTransform.wAxis.mV, lvSquared);
                 if (lbFarShadowMapCullOptimisation)
                 {
-                    const __vector4 lvCull = gavShadowCullDistances[lpShadowMap->GetCurrentShadowMap()].mV;
+                    const __vector4 lvCull = saNearShadowMapThreshSq[lpShadowMap->GetCurrentShadowMap()].mV;
                     unsigned int luCompare;
                     __vcmpgtfpR(lvCull, lvSquared, &luCompare);
                     if ((luCompare & 0x80u) != 0) continue;
@@ -1154,7 +1155,7 @@ void RaceCarEntityModule::GenerateDispatchLists(
             const rw::math::vpu::VecFloat lDistance = RaceCarDistance(lvCameraPosition.mV, lTransform.wAxis.mV, lvSquared);
             if (lbFarShadowMapCullOptimisation)
             {
-                const __vector4 lvCull = gavShadowCullDistances[lpShadowMap->GetCurrentShadowMap()].mV;
+                const __vector4 lvCull = saNearShadowMapThreshSq[lpShadowMap->GetCurrentShadowMap()].mV;
                 unsigned int luCompare;
                 __vcmpgtfpR(lvCull, lvSquared, &luCompare);
                 if ((luCompare & 0x80u) != 0) continue;

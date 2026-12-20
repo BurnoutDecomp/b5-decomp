@@ -246,20 +246,6 @@ namespace Props
 //    prop, and ReadUpdatedBodies with KVF_GRAVITY_SCALE == 0 posted a NEGATIVE extra-gravity
 //    force (scale - 1 == -1), i.e. smashed props were being pushed UP.
 // =========================================================================================
-// Splat(3.0f). Thunk 0x82C5E6E8, tbl slot 0x82CD19A4, rodata flt_82004270 = 0x40400000.
-::VecFloat KVF_GRAVITY_SCALE                   = ::VecFloat( 3.0f );
-// Splat(3.0f). Thunk 0x82C5E6C0, tbl slot 0x82CD19A0, rodata flt_82004270 = 0x40400000.
-::VecFloat KVF_INERTIA_SCALE                   = ::VecFloat( 3.0f );
-// Splat(2.0f). Thunk 0x82C5EA00, tbl slot 0x82CD19F0, rodata flt_82001D9C = 0x40000000.
-::VecFloat KVF_ANTI_HERD_UPWARD_SCALE          = ::VecFloat( 2.0f );
-// Splat(0.05f). Thunk 0x82C5EA28, tbl slot 0x82CD19F4, rodata flt_820047C8 = 0x3D4CCCCD.
-::VecFloat KVF_ANTI_HERD_SIDE_SCALE            = ::VecFloat( 0.05f );
-// Splat(1.5f). Thunk 0x82C5EA50, tbl slot 0x82CD19F8, rodata flt_820945DC = 0x3FC00000.
-::VecFloat KVF_ANTI_HERD_HIGH_SPEED_SIDE_SCALE = ::VecFloat( 1.5f );
-// Splat(60.0f). Thunk 0x82C5EA78, tbl slot 0x82CD19FC, rodata flt_82092BC4 = 0x42700000.
-::VecFloat KVF_MAX_SPEED_FOR_SIDE_FORCE        = ::VecFloat( 60.0f );
-// Splat(120.0f). Thunk 0x82C5EAA0, tbl slot 0x82CD1A00, rodata flt_82092BC8 = 0x42F00000.
-::VecFloat KVF_SPEED_CLAMP                     = ::VecFloat( 120.0f );
 
 // DWARF BrnPropManager.cpp:45..49 prints these five without `extern`: internal linkage, so `static`
 // (the dossier's anchor evidence: ARTIST 0x825E3628 reaches all five from one base register).
@@ -297,99 +283,34 @@ static f32 KF_PROP_RESTITUTION     = 0.02f;  // .data 0x82F2A398 = 0x3ca3d70a
 // write it explicitly (`stw r9` with r9 == 0), so the definitions do too rather than leaving
 // it to depend on aggregate-initialisation defaults.
 // =========================================================================================
-// (0.0f, -9.8f, 0.0f), w == 0. Vector3 thunk 0x82C5E710, tbl slot 0x82CD19A8; lanes
-// x/z <- flt_82001CC0 = 0x00000000, y <- flt_82013FC8 = 0xC11CCCCD, w <- `stw r9` (r9 == 0).
-const Vector3  K_DEFAULT_GRAVITY        = Vector3( 0.0f, -9.8f, 0.0f );   // X360 0x82FB93F0
-// (0.0f, 0.0f, -0.2f), w == 0. Vector3 thunk 0x82C5E7F0, tbl slot 0x82CD19BC; lanes
-// x/y <- flt_82001CC0 = 0x00000000, z <- flt_82020A84 = 0xBE4CCCCD, w <- `stw r9` (r9 == 0).
-const Vector3  K_PROP_EXTRA_COM_OFFSET  = Vector3( 0.0f, 0.0f, -0.2f );   // X360 0x82FB93C0
-// (2.0f, 1.0f, 2.0f), w == 0. Vector3 thunk 0x82C5EAC8, tbl slot 0x82CD1A04; lanes
-// x/z <- flt_82001D9C = 0x40000000, y <- flt_82001C98 = 0x3F800000, w <- `stw r9` (r9 == 0).
-// Decoded per lane -- x and z share one rodata word and y another, so it is NOT a splat.
-const Vector3  K_LAMPOST_INERTIA_BOX    = Vector3( 2.0f, 1.0f, 2.0f );    // X360 0x82FB9420
-
-// Splat(30.0f). Thunk 0x82C5E830, tbl slot 0x82CD19C0, rodata flt_82004F5C = 0x41F00000.
-const ::VecFloat KVF_MAX_LINEAR_ACCELERATION      = ::VecFloat( 30.0f );                 // X360 0x82FB94B0
-// Splat(80.0f). Thunk 0x82C5E858, tbl slot 0x82CD19C4, rodata flt_82004A18 = 0x42A00000.
-const ::VecFloat KVF_MAX_ANGULAR_ACCELERATION     = ::VecFloat( 80.0f );                 // X360 0x82FB9490
-
-// ⚠️ THE TWO _SQ CONSTANTS ARE SEATED AS LITERALS, DELIBERATELY. Their thunks carry NO rodata
-// word of their own -- they are the self-product shape:
-//     0x82C5E880 (tbl slot 0x82CD19C8):  lvx128 v0, unk_82FB94B0 ; vmulfp128 v0,v0,v0 ; stvx128 -> 0x82FB9F40
-//     0x82C5E8A0 (tbl slot 0x82CD19CC):  lvx128 v0, unk_82FB9490 ; vmulfp128 v0,v0,v0 ; stvx128 -> 0x82FB94D0
-// i.e. on the console each is literally `sibling * sibling`, and the result is only well-defined
-// because the _SQ slots sit AFTER their bases' slots in the initialiser table. Writing that
-// dependency out here as `KVF_MAX_LINEAR_ACCELERATION * KVF_MAX_LINEAR_ACCELERATION` would make
-// this tree's values depend on host dynamic-initialisation ORDER, which the standard does not
-// guarantee across (or reliably within, once anyone splits this file) translation units -- the
-// exact class of latent placeholder-zero bug this campaign has been burned by. So the products
-// are evaluated here instead: 30^2 == 900 and 80^2 == 6400, both exact in f32, both equal to
-// what the console computes at startup. NOT invented values -- derived ones, with the derivation
-// and its inputs above.
-const ::VecFloat KVF_MAX_LINEAR_ACCELERATION_SQ   = ::VecFloat( 900.0f );                // X360 0x82FB9F40
-const ::VecFloat KVF_MAX_ANGULAR_ACCELERATION_SQ  = ::VecFloat( 6400.0f );               // X360 0x82FB94D0
-
-// ⚠️ AUTHORED NAME -- see the declaration's block in BrnPropManager.h. The VALUE is recovered:
-// Splat(-1000.0f), thunk 0x82C5B570, tbl slot 0x82CD15E8, rodata flt_8200D4F8 = 0xC47A0000.
-// (That slot is ~950 entries before this file's own contiguous run, i.e. a different TU emits
-// the initialiser -- which is the standing lead on the missing name; see the header.)
-const ::VecFloat KVF_PROP_OUT_OF_WORLD_HEIGHT     = ::VecFloat( -1000.0f );               // X360 0x82FB94C0
-
-// ⭐⭐ NAME RECOVERED 2026-08-18 (wave Q4). This line read `KVF_MAX_CONTACT_GEN_PADDING` and was
-// flagged AUTHORED; the DWARF names it (dwarfdump BrnPropManager.cpp:54 `const VecFloat
-// KVF_MAX_PROP_PADDING;`) and the initialiser-table slot order pins it to that source line.
-// Full evidence is on the declaration in BrnPropManager.h. This is PropManager_wQ2_03.cpp's
-// HEADER REQUEST D, landed. Splat(0.3f), thunk 0x82C5E750, tbl slot 0x82CD19AC, rodata
-// flt_82004740 = 0x3E99999A. (Request D's other half, KB_USE_CONTACT_GEN_STREAM, is NOT landed --
-// no address, no thunk, nothing to measure. It stays open.)
-const ::VecFloat KVF_MAX_PROP_PADDING             = ::VecFloat( 0.3f );                   // X360 0x82FB94F0
-
-// ⭐ ADDED 2026-08-18 (wave Q4) -- the declaration landed in BrnPropManager.h this wave with NO
-// definition anywhere, i.e. a latent LNK2001 the moment SetupAndValidatePropContact's real body
-// mounts. This is that definition. Splat(0.01f); MEASURED, not inferred: initialiser-table slot
-// 0x82CD19D0 -> thunk 0x82C5E8C0, dumped instruction by instruction with headless IDA over a
-// private copy of the .i64 --
-//     lis r11, flt_82002138@ha ; lfs f0 ; stfs -0x10(r1) ; lvlx v0 ; vspltw v0,v0,0 ;
-//     stvx128 v0, r0, <unk_82FB93B0>
-// and flt_82002138 == 0x3C23D70A == 0.01f. 0x82FB93B0 is the exact address
-// SetupAndValidatePropContact loads at 0x826285AC before its `vcmpgtfp.`, so the reader and the
-// writer are pinned to one another, not matched by plausibility.
-const ::VecFloat KVF_MAX_LEAN_PROP_WORLD_PENETRATION = ::VecFloat( 0.01f );                // X360 0x82FB93B0
-
-// =========================================================================================
-// ⭐ ADDED 2026-08-18 (round 3, fix round). THE SIX REMAINING ZERO-PAGE TUNABLES -- the five
-// the jointed-prop/break legs read and the one ApplyPropRaceCarCollisionImpulse reads. Until
-// now they were `extern`-declared file-locally in PropManager_wQ2_05.cpp with NO definition
-// anywhere in the tree, i.e. a latent LNK2001; these are those definitions. Full evidence for
-// each address->name mapping (and the INFERENCE flag on the last one) is on its declaration
-// in BrnPropManager.h. The const-ness of each line is the DWARF's.
-//
-// ⭐⭐ VALUES RECOVERED AND SEATED, 2026-08-18 round 3b. Round 3's note here got closest and
-// still landed wrong: it found "one unnamed six-instruction .text store stub in the 0x82C5Exxx
-// run" for each of the six and classified it as "the debug-UI OnChange shape ... a runtime
-// writer is not a static initialiser". That stub IS the static initialiser -- an entry of the
-// MSVC dynamic-initialiser pointer table. The tell round 3 missed: the REAL OnChange handlers
-// (PropDebugComponent::OnChangeInertiaScale @0x825BAF28 and friends) are named IDA functions
-// inside the debug component, and every one of the six already had its own separate xref to
-// one of those; the 0x82C5Exxx stub was a THIRD thing, sitting inside no function at all.
-// Distinguishing them takes one membership test against the initialiser table -- see the recipe
-// on the declarations in BrnPropManager.h.
-// =========================================================================================
-// Splat(0.1f). Thunk 0x82C5E778, tbl slot 0x82CD19B0, rodata flt_82004014 = 0x3DCCCCCD.
-const ::VecFloat KVF_LEAN_PROP_LERP_SPEED           = ::VecFloat( 0.1f );             // X360 0x82FB9500
-// Splat(0.01f). Thunk 0x82C5E7A0, tbl slot 0x82CD19B4, rodata flt_82002138 = 0x3C23D70A.
-const ::VecFloat KVF_LEAN_PROP_MIN_LERP             = ::VecFloat( 0.01f );            // X360 0x82FB9F30
-// Splat(0.1f). Thunk 0x82C5E7C8, tbl slot 0x82CD19B8, rodata flt_82004014 = 0x3DCCCCCD.
-const ::VecFloat KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE = ::VecFloat( 0.1f );            // X360 0x82FB9390
-
-// Splat(1.0f). Thunk 0x82C5E9B0, tbl slot 0x82CD19E8, rodata flt_82001C98 = 0x3F800000.
-::VecFloat       KVF_BREAK_JOINT_LINEAR_VEL         = ::VecFloat( 1.0f );             // X360 0x82FB9440
-// Splat(1.0f). Thunk 0x82C5E9D8, tbl slot 0x82CD19EC, rodata flt_82001C98 = 0x3F800000.
-::VecFloat       KVF_BREAK_JOINT_ANGULAR_VEL        = ::VecFloat( 1.0f );             // X360 0x82FB9460
-
-// ⚠️ INFERRED ADDRESS<->NAME MAPPING -- see the declaration's block in BrnPropManager.h.
-// Splat(10.0f). Thunk 0x82C5E8E8, tbl slot 0x82CD19D4, rodata flt_82004A20 = 0x41200000.
-::VecFloat       KVF_MAX_PROP_SPEED_MPS             = ::VecFloat( 10.0f );            // X360 0x82FB9470
+// ---- DWARF BrnPropManager.cpp:50..:1678: the file-scope VecFloat / Vector3 constants, in DWARF order ----------------------------
+// ARTIST's initializers 0x82C5E6C0..0x82C5E9B0 (table slots 0x82CD19A0..0x82CD19E4), each from the .rdata word cited. Before the
+// 2026-08-18 recovery every one of these read zero in the image (they are .data slots filled at start-up); each is the console's value.
+::VecFloat KVF_INERTIA_SCALE   = ::VecFloat( 3.0f );    // :50   0x82004270 -> 0x82FB9400 (slot 0x82CD19A0)
+::VecFloat KVF_GRAVITY_SCALE   = ::VecFloat( 3.0f );    // :51   0x82004270 -> 0x82FB94E0 (slot 0x82CD19A4)
+// (0.0f, -9.8f, 0.0f), w == 0: x/z <- 0x82001CC0, y <- 0x82013FC8 (0xC11CCCCD), w <- `stw r9`.
+const Vector3  K_DEFAULT_GRAVITY = Vector3( 0.0f, -9.8f, 0.0f );   // :53   -> 0x82FB93F0 (slot 0x82CD19A8)
+// DWARF :54 names the padding KVF_MAX_PROP_PADDING (the table order pins it to that line). Splat(0.3f) <- 0x82004740.
+const ::VecFloat KVF_MAX_PROP_PADDING = ::VecFloat( 0.3f );   // :54   -> 0x82FB94F0 (slot 0x82CD19AC)
+const ::VecFloat KVF_LEAN_PROP_LERP_SPEED           = ::VecFloat( 0.1f );    // :338  0x82004014 -> 0x82FB9500 (slot 0x82CD19B0)
+const ::VecFloat KVF_LEAN_PROP_MIN_LERP             = ::VecFloat( 0.01f );   // :339  0x82002138 -> 0x82FB9F30 (slot 0x82CD19B4)
+const ::VecFloat KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE = ::VecFloat( 0.1f );    // :340  0x82004014 -> 0x82FB9390 (slot 0x82CD19B8)
+// (0.0f, 0.0f, -0.2f), w == 0: x/y <- 0x82001CC0, z <- 0x82020A84 (0xBE4CCCCD), w <- `stw r9`.
+const Vector3  K_PROP_EXTRA_COM_OFFSET = Vector3( 0.0f, 0.0f, -0.2f );   // :557  -> 0x82FB93C0 (slot 0x82CD19BC)
+const ::VecFloat KVF_MAX_LINEAR_ACCELERATION  = ::VecFloat( 30.0f );   // :1174 0x82004F5C -> 0x82FB94B0 (slot 0x82CD19C0)
+const ::VecFloat KVF_MAX_ANGULAR_ACCELERATION = ::VecFloat( 80.0f );   // :1175 0x82004A18 -> 0x82FB9490 (slot 0x82CD19C4)
+// The two _SQ slots are the self-products of their bases (0x82C5E880: lvx128 0x82FB94B0 ; vmulfp128 v0,v0,v0 ; 0x82C5E8A0 likewise
+// for 0x82FB9490): DWARF :1176 / :1177 sit after the bases in this file, so the products are well defined.
+const ::VecFloat KVF_MAX_LINEAR_ACCELERATION_SQ  = KVF_MAX_LINEAR_ACCELERATION * KVF_MAX_LINEAR_ACCELERATION;     // :1176 -> 0x82FB9F40 (slot 0x82CD19C8)
+const ::VecFloat KVF_MAX_ANGULAR_ACCELERATION_SQ = KVF_MAX_ANGULAR_ACCELERATION * KVF_MAX_ANGULAR_ACCELERATION;   // :1177 -> 0x82FB94D0 (slot 0x82CD19CC)
+const ::VecFloat KVF_MAX_LEAN_PROP_WORLD_PENETRATION = ::VecFloat( 0.01f );   // :1288 0x82002138 -> 0x82FB93B0 (slot 0x82CD19D0)
+::VecFloat       KVF_MAX_PROP_SPEED_MPS = ::VecFloat( 10.0f );   // :1678 0x82004A20 -> 0x82FB9470 (slot 0x82CD19D4); the DWARF address/name pairing is by order
+// (2.0f, 1.0f, 2.0f), w == 0: x/z <- 0x82001D9C, y <- 0x82001C98. DWARF :2675 sits after :1755.. in the original; the tree's
+// GetPropInertia reads it earlier in this file, so it stays here (its table slot 0x82CD1A04 is out of order: open).
+const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 -> 0x82FB9420
+// Authored name (no DWARF line): Splat(-1000.0f), thunk 0x82C5B570, table slot 0x82CD15E8, 0x8200D4F8; another source's initializer
+// (see BrnPropManager.h).
+const ::VecFloat KVF_PROP_OUT_OF_WORLD_HEIGHT = ::VecFloat( -1000.0f );   // -> 0x82FB94C0
 
 // =========================================================================================
 // BrnPhysics::Props::PropManager::Construct @ 0x82627390 (82 asm).
@@ -2174,6 +2095,20 @@ const VecFloat KVF_ROTATION_FACTOR               = VecFloat( 0.07f );
 const VecFloat KVF_MAX_ROTATION                  = VecFloat( 0.05f );
 const VecFloat KVF_PENETRATION_RESOLUTION_FACTOR = VecFloat( 0.5f );
 const VecFloat KVF_MOMENTUM_RESOLUTION_FACTOR    = VecFloat( 0.5f );
+
+    }   // namespace (the :1755..:1758 constants above are file-local; the externs below belong to Props)
+
+// DWARF :2046 / :2047 and :2098..:2102 (ARTIST initializers 0x82C5E9B0..0x82C5EAA0, table slots 0x82CD19E8..0x82CD1A00).
+::VecFloat KVF_BREAK_JOINT_LINEAR_VEL          = ::VecFloat( 1.0f );     // :2046 0x82001C98 -> 0x82FB9440
+::VecFloat KVF_BREAK_JOINT_ANGULAR_VEL         = ::VecFloat( 1.0f );     // :2047 0x82001C98 -> 0x82FB9460
+::VecFloat KVF_ANTI_HERD_UPWARD_SCALE          = ::VecFloat( 2.0f );     // :2098 0x82001D9C -> 0x82FB93E0
+::VecFloat KVF_ANTI_HERD_SIDE_SCALE            = ::VecFloat( 0.05f );    // :2099 0x820047C8 -> 0x82FB9450
+::VecFloat KVF_ANTI_HERD_HIGH_SPEED_SIDE_SCALE = ::VecFloat( 1.5f );     // :2100 0x820945DC -> 0x82FB9D70
+::VecFloat KVF_MAX_SPEED_FOR_SIDE_FORCE        = ::VecFloat( 60.0f );    // :2101 0x82092BC4 -> 0x82FB93A0
+::VecFloat KVF_SPEED_CLAMP                     = ::VecFloat( 120.0f );   // :2102 0x82092BC8 -> 0x82FB94A0
+
+    namespace
+    {
 
         // `lfs f0, flt_8208F5F4` @0x8260FC08 == 0.01745329238474369f -- degrees to radians, used
         // only by the mbUseOverides debug path.

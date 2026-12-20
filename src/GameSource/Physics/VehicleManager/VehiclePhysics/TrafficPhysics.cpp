@@ -25,6 +25,11 @@ namespace Vehicle
 {
     namespace vpu = rw::math::vpu;
 
+    // ---- DWARF TrafficPhysics.cpp:206..:208: the file-scope VecFloat constants (ARTIST initializers 0x82C5CEC0..0x82C5CF10) ----
+    const VecFloat KVF_LINEAR_DRAG(0.99f);          // :206 0x820224B0 -> 0x82FB9100
+    const VecFloat KVF_ANGULAR_DRAG(0.99f);         // :207 0x820224B0 -> 0x82FB9BD0
+    const VecFloat KVF_MASS_TO_DAMP_MOTION(3500.0f);   // :208 0x8205878C -> 0x82FB9300
+
     // (The four freak-out FSM constants moved to TrafficPhysics_Construct.cpp with Update, their
     // only consumer -- 2026-08-03.)
 
@@ -343,8 +348,6 @@ namespace Vehicle
                                 bool lbPlayerAftertouchForceAdditive, bool lbShowtimeAllowed)
     {
         // The traffic heavy-crash damping bank (image-recovered; see the banner).
-        static const f32 KF_TRAFFIC_CRASH_DAMP_MIN_MASS = 3500.0f;   // unk_82FB9300 <- 0x8205878C
-        static const f32 KF_TRAFFIC_CRASH_DAMP_BASE     = 0.99f;     // unk_82FB9100/9BD0 <- 0x820224B0
         static const f32 KF_DAMP_RATE_SCALE             = 60.0f;     // flt_82092BC4
         // The TURN_AND_ROLL wheel-friction multiplier: the console lazily splats flt_82004744 ==
         // 0.2 into unk_82FBA2C0 behind the dword_82FBA2D0 bit-0 latch; the latch is a
@@ -465,12 +468,14 @@ namespace Vehicle
         {
             const f32 lfMass =
                 mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
-            if (lfMass >= KF_TRAFFIC_CRASH_DAMP_MIN_MASS)        // vcmpgefp
+            if (lfMass >= KVF_MASS_TO_DAMP_MOTION.mV.x)        // vcmpgefp
             {
-                const f32 lfFactor =
-                    std::pow(KF_TRAFFIC_CRASH_DAMP_BASE, KF_DAMP_RATE_SCALE * lfTimeStep);
-                mLinearVelocity  = vpu::Mult(mLinearVelocity,  lfFactor);   // stvx +0x50
-                mAngularVelocity = vpu::Mult(mAngularVelocity, lfFactor);   // stvx +0x60
+                const f32 lfLinearFactor =
+                    std::pow(KVF_LINEAR_DRAG.mV.x, KF_DAMP_RATE_SCALE * lfTimeStep);
+                const f32 lfAngularFactor =
+                    std::pow(KVF_ANGULAR_DRAG.mV.x, KF_DAMP_RATE_SCALE * lfTimeStep);
+                mLinearVelocity  = vpu::Mult(mLinearVelocity,  lfLinearFactor);    // stvx +0x50
+                mAngularVelocity = vpu::Mult(mAngularVelocity, lfAngularFactor);   // stvx +0x60
             }
         }
 

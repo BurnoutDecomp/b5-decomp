@@ -28,6 +28,8 @@ namespace BrnWorld
 {
 
     // ---- the tuning globals (DWARF BrnPowerParkingManager.cpp:25..:53) -----------------------------
+    // File-local (no `extern` in DWARF): the XDK then reaches neighbouring ones from one base register
+    // (ARTIST 0x82C4C128: one base for 0x82CDB4FC/500, one for 0x82FAD2E4..2F0).
     // Plain (tweakable, non-const) float32_t file-scope globals. The image keeps the non-zero ones in
     // .data at 0x82CDB4C4..0x82CDB504 in DWARF line order (x360rd reads each below). The four zero
     // weights are .bss (0x82FAD2E4..0x82FAD2F0): nothing in the image writes them -- their only
@@ -35,32 +37,34 @@ namespace BrnWorld
     // four scores never count. KF_TOTAL_SCORE_WEIGHTS is itself dynamically initialised
     // (0x82C4C128..0x82C4C174: the six weights summed in the order below, times 0.98f,
     // flt_82020A90 == 0x3F7AE148, stored to flt_82FAD3FC).
-    f32 KF_MIN_LINEAR_VELOCITY_TO_START_POWER_PARK  = 15.0f;    // :25 flt_82CDB4C4 (Update 0x822F8728)
-    f32 KF_MIN_HANDBRAKE_TO_START_POWER_PARK        = 0.2f;     // :26 flt_82CDB4C8 (0x822F860C)
-    f32 KF_MAX_LINEAR_VELOCITY_TO_END_POWER_PARK    = 1.0f;     // :28 flt_82CDB4CC (0x822F8808)
-    f32 KF_MAX_ANGULAR_VELOCITY_TO_END_POWER_PARK   = 0.2f;     // :29 flt_82CDB4D0 (0x822F8814)
+    static f32 KF_MIN_LINEAR_VELOCITY_TO_START_POWER_PARK  = 15.0f;    // :25 flt_82CDB4C4 (Update 0x822F8728)
+    static f32 KF_MIN_HANDBRAKE_TO_START_POWER_PARK        = 0.2f;     // :26 flt_82CDB4C8 (0x822F860C)
+    static f32 KF_MAX_LINEAR_VELOCITY_TO_END_POWER_PARK    = 1.0f;     // :28 flt_82CDB4CC (0x822F8808)
+    static f32 KF_MAX_ANGULAR_VELOCITY_TO_END_POWER_PARK   = 0.2f;     // :29 flt_82CDB4D0 (0x822F8814)
     // Max perpendicular distance (from the player to the target vehicle's heading line) that still
     // counts as "aligned". DetermineOutcome loads it at 0x822A74D0, UpdateScoring at 0x822A72A0.
-    f32 KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT = 3.0f;     // :30 flt_82CDB4D4
-    f32 KF_MAX_PERPENDICULAR_DISTANCE_FOR_PERFECT   = 0.4f;     // :31 flt_82CDB4D8 (UpdateScoring 0x822A72F4)
-    f32 KF_PROMIXITY_IDEAL_1ST_CAR_DISTANCE         = 6.0f;     // :32 flt_82CDB4DC (0x822A7194) [sic, DWARF spelling]
-    f32 KF_PROMIXITY_IDEAL_2ND_CAR_DISTANCE         = 11.0f;    // :33 flt_82CDB4E0 (0x822A720C)
-    f32 KF_DISTANCE_SCORE_SCALE                     = 30.0f;    // :35 flt_82CDB4E4
-    f32 KF_PROXIMITY_SCORE_SCALE                    = 100.0f;   // :36 flt_82CDB4E8
-    f32 KF_SPEED_SCORE_SCALE                        = 5.0f;     // :37 flt_82CDB4EC
-    f32 KF_ROTATION_SCORE_SCALE                     = 800.0f;   // :38 flt_82CDB4F0
-    f32 KF_POSITION_ALIGNMENT_SCORE_SCALE           = 100.0f;   // :39 flt_82CDB4F4
-    f32 KF_ANGLE_ALIGNMENT_SCORE_SCALE              = 100.0f;   // :40 flt_82CDB4F8
-    f32 KF_DISTANCE_SCORE_WEIGHT                    = 0.0f;     // :43 .bss flt_82FAD2E4
-    f32 KF_PROXIMITY_SCORE_WEIGHT                   = 0.0f;     // :44 .bss flt_82FAD2E8
-    f32 KF_SPEED_SCORE_WEIGHT                       = 0.0f;     // :45 .bss flt_82FAD2EC
-    f32 KF_ROTATION_SCORE_WEIGHT                    = 0.0f;     // :46 .bss flt_82FAD2F0
-    f32 KF_ANGLE_ALIGNMENT_SCORE_WEIGHT             = 0.5f;     // :47 flt_82CDB4FC
-    f32 KF_POSITION_ALIGNMENT_SCORE_WEIGHT          = 0.5f;     // :48 flt_82CDB500
-    f32 KF_TOTAL_SCORE_WEIGHTS = ( KF_ANGLE_ALIGNMENT_SCORE_WEIGHT + KF_POSITION_ALIGNMENT_SCORE_WEIGHT
-                                 + KF_ROTATION_SCORE_WEIGHT + KF_SPEED_SCORE_WEIGHT
-                                 + KF_PROXIMITY_SCORE_WEIGHT + KF_DISTANCE_SCORE_WEIGHT ) * 0.98f;   // :49 .bss flt_82FAD3FC
-    f32 KF_WAIT_FOR_OUTCOME_TIME                    = 1.5f;     // :53 flt_82CDB504 (Update 0x822F888C)
+    static f32 KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT = 3.0f;     // :30 flt_82CDB4D4
+    static f32 KF_MAX_PERPENDICULAR_DISTANCE_FOR_PERFECT   = 0.4f;     // :31 flt_82CDB4D8 (UpdateScoring 0x822A72F4)
+    static f32 KF_PROMIXITY_IDEAL_1ST_CAR_DISTANCE         = 6.0f;     // :32 flt_82CDB4DC (0x822A7194) [sic, DWARF spelling]
+    static f32 KF_PROMIXITY_IDEAL_2ND_CAR_DISTANCE         = 11.0f;    // :33 flt_82CDB4E0 (0x822A720C)
+    static f32 KF_DISTANCE_SCORE_SCALE                     = 30.0f;    // :35 flt_82CDB4E4
+    static f32 KF_PROXIMITY_SCORE_SCALE                    = 100.0f;   // :36 flt_82CDB4E8
+    static f32 KF_SPEED_SCORE_SCALE                        = 5.0f;     // :37 flt_82CDB4EC
+    static f32 KF_ROTATION_SCORE_SCALE                     = 800.0f;   // :38 flt_82CDB4F0
+    static f32 KF_POSITION_ALIGNMENT_SCORE_SCALE           = 100.0f;   // :39 flt_82CDB4F4
+    static f32 KF_ANGLE_ALIGNMENT_SCORE_SCALE              = 100.0f;   // :40 flt_82CDB4F8
+    static f32 KF_DISTANCE_SCORE_WEIGHT                    = 0.0f;     // :43 .bss flt_82FAD2E4
+    static f32 KF_PROXIMITY_SCORE_WEIGHT                   = 0.0f;     // :44 .bss flt_82FAD2E8
+    static f32 KF_SPEED_SCORE_WEIGHT                       = 0.0f;     // :45 .bss flt_82FAD2EC
+    static f32 KF_ROTATION_SCORE_WEIGHT                    = 0.0f;     // :46 .bss flt_82FAD2F0
+    static f32 KF_ANGLE_ALIGNMENT_SCORE_WEIGHT             = 0.5f;     // :47 flt_82CDB4FC
+    static f32 KF_POSITION_ALIGNMENT_SCORE_WEIGHT          = 0.5f;     // :48 flt_82CDB500
+    // The XDK evaluates the right-most addend first: ARTIST loads the six weights angle, position, rotation, speed,
+    // proximity, distance (0x82C4C130..0x82C4C15C), so the source lists them in the opposite order.
+    static f32 KF_TOTAL_SCORE_WEIGHTS = ( KF_DISTANCE_SCORE_WEIGHT + KF_PROXIMITY_SCORE_WEIGHT
+                                 + KF_SPEED_SCORE_WEIGHT + KF_ROTATION_SCORE_WEIGHT
+                                 + KF_POSITION_ALIGNMENT_SCORE_WEIGHT + KF_ANGLE_ALIGNMENT_SCORE_WEIGHT ) * 0.98f;   // :49 .bss flt_82FAD3FC
+    static f32 KF_WAIT_FOR_OUTCOME_TIME                    = 1.5f;     // :53 flt_82CDB504 (Update 0x822F888C)
 
     // DWARF :75. No X360 symbol: RaceCarEntityModule::Construct inlines it on r10 = module + 0x18250
     // (0x822FDADC `addi r10, r10, -0x7DB0` off `addis r10, r30, 2`) as two stores --

@@ -19,6 +19,11 @@
 // (0x82F2A2B8 = 0.4f, 0x82F2A2BC = 1.0f; UpdateShowtimeBounceModifiers 0x825D7940 loads both through one base).
 static f32 KF_MIN_SHOWTIME_BOUNCE_MODIFIER = 0.4f;
 static f32 KF_MAX_SHOWTIME_BOUNCE_MODIFIER = 1.0f;
+// DWARF RaceCarPhysics.cpp:47 / :48: the showtime deformation scale clamp, likewise non-const file-scope floats (ARTIST .data
+// 0x82F2A2C0 = 1.0f, 0x82F2A2C4 = 4.0f). The VecFloat constants at :1377 / :1378 splat them by reference at start-up
+// (initializers 0x82C5D080 / 0x82C5D0A0 load straight from those addresses).
+static f32 KF_MIN_SHOWTIME_DEFORMATION_SCALE = 1.0f;
+static f32 KF_MAX_SHOWTIME_DEFORMATION_SCALE = 4.0f;
 
 // BrnPhysics::Vehicle::RaceCarPhysics -- the two out-of-line ledger funcs owned by the
 // Vehicle-physics group (IsCrashingNormally @0x827E42B8, GetHeightAboveRoad @0x825B3998), PLUS the
@@ -32,6 +37,13 @@ namespace BrnPhysics
 namespace Vehicle
 {
     namespace vpu = rw::math::vpu;
+
+    // ---- DWARF RaceCarPhysics.cpp:39..:86: the file-scope Vector3 / VecFloat constants (ARTIST initializers 0x82C5CF38..0x82C5D008) ----
+    static Vector3 K_V3D_INITIAL_BOOST_ANGULAR_VELOCITY(40.0f, 0.0f, 0.0f);   // :39 0x8208FBD0, 0x82001CC0 -> 0x82FB8840
+    static VecFloat KF_SHOWTIME_BOUNCE_BOOST_FORCE_SCALE(2.5f);               // :51 0x82005548 -> 0x82FB8830
+    static VecFloat KVF_TARGET_ASSIST_MAX_LERP_FACTOR(0.015f);                // :84 0x82004C74 -> 0x82FB92B0
+    static VecFloat KVF_TARGET_ASSIST_MIN_LERP_FACTOR(0.001f);                // :85 0x82013F90 -> 0x82FB8AF0
+    static VecFloat KVF_TARGET_ASSIST_LERP_FALLOFF(0.01f);                    // :86 0x82002138 -> 0x82FB9320
 
     // DATA FORK RETIRED 2026-08-06 (UpdateVehiclePhysics wave). This file used to declare
     //     extern bool gbVehicleBounceBoosting;   // "X360 byte_82FB84B2, un-homed"
@@ -286,8 +298,6 @@ namespace Vehicle
     static const f32 KF_AT_LEVER_IMPULSE_YAW     = 1400.0f;      // flt_82F2A2FC (|yaw| lever impulse)
     static const f32 KF_AT_LEVER_IMPULSE_PITCH   = 1400.0f;      // flt_82F2A300 (|pitch| lever impulse)
     static const f32 KF_AT_LEVER_ARM             = 4.0f;         // flt_8208FA0C (+/-4 m lever offset)
-    static const f32 KF_AT_BOOST_MULTIPLIER      = 2.5f;         // unk_82FB8830 <- flt_82005548 (init
-                                                                 // @0x82C5CF78; bounce-boost force x)
     static const f32 KF_AT_ENABLE_AIR_FACTOR     = 0.4f;         // flt_82F2A2D0 (time-in-air > gate)
     static const f32 KF_AT_ENABLE_GROUND_FACTOR  = 0.1f;         // flt_82F2A2D4
     static const f32 KF_AT_TILT_GATE             = 0.2f;         // flt_82F2A314 (|SIXAXIS tilt| >=)
@@ -299,9 +309,6 @@ namespace Vehicle
     static const f32 KF_TARGET_MIN_DISTANCE      = 2.0f;         // flt_82F2A324 (assist-force gate)
     static const f32 KF_ASSIST_FORCE_PER_METRE   = 4000.0f;      // flt_82F2A31C
     static const f32 KF_ASSIST_FORCE_CAP         = 14000.0f;     // flt_82F2A320 (fsel min clamp)
-    static const f32 KF_ASSIST_SEED              = 0.015f;       // unk_82FB92B0 <- flt_82004C74 (@0x82C5CFB8)
-    static const f32 KF_ASSIST_DECAY_PER_S       = 0.01f;        // unk_82FB9320 <- flt_82002138 (@0x82C5D008)
-    static const f32 KF_ASSIST_FLOOR             = 0.001f;       // unk_82FB8AF0 <- flt_82013F90 (@0x82C5CFE0)
     static const f32 KF_FORCESET_HEIGHT          = 2.5f;         // flt_82005548 (force-set bounce height gate)
     static const f32 KF_PITCH_NEAR_GROUND        = 2.0f;         // flt_82001D9C (pitch-up impulse height gate)
     static const f32 KF_LAUNCH_MIN_SPEED2D       = 0.0099999998f;// inline 0.01 (launch direction fallback)
@@ -611,8 +618,8 @@ namespace Vehicle
     // VehicleBaseAttribs::GetMass, vpu::operator*, vpu::Clamp and VecFloat::operator float.
     // ---------------------------------------------------------------------------------------
     const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MASSSCALE(0.0015f);
-    const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MIN_SCALE(1.0f);
-    const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MAX_SCALE(4.0f);
+    const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MIN_SCALE(KF_MIN_SHOWTIME_DEFORMATION_SCALE);
+    const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MAX_SCALE(KF_MAX_SHOWTIME_DEFORMATION_SCALE);
 
     f32 RaceCarPhysics::GetShowtimeDeformationScale() const
     {
@@ -804,27 +811,31 @@ namespace Vehicle
     //   zero from 30 to 85 MPH, gate it on mbAllWheelsHaveTraction (+0x135B), apply it, and clear
     //   the accumulator. All numeric values are read from Breaker's static-init/data chain.
     // ---------------------------------------------------------------------------------------
+    // DWARF RaceCarPhysics.cpp:1620..:1624 (ARTIST initializers 0x82C5D0C0..0x82C5D168); :1622 is the difference of the two limits
+    // (0x82C5D110: vsubfp of the two slots).
+    const VecFloat KVF_SPEED_MODIFIER_UPPER_LIMIT(85.0f);     // :1620 -> 0x82FB8AD0
+    const VecFloat KVF_SPEED_MODIFIER_LOWER_LIMIT(30.0f);     // :1621 0x82004F5C -> 0x82FB9C00
+    const VecFloat KVF_SPEED_MODIFIER_RANGE = KVF_SPEED_MODIFIER_UPPER_LIMIT - KVF_SPEED_MODIFIER_LOWER_LIMIT;   // :1622 -> 0x82FB8B80
+    const VecFloat KVF_PROP_IMPULSE_MODIFIER(0.05f);          // :1623 -> 0x82FB91C0
+    const VecFloat K_MAX_SLOWDOWN(0.2f);                      // :1624 -> 0x82FB8430
+
     void RaceCarPhysics::ApplyPropCollisionImpulseSum()
     {
-        static const f32 KF_PROP_IMPULSE_MODIFIER = 0.05f; // unk_82FB91C0
-        static const f32 KF_MAX_SLOWDOWN          = 0.2f;  // unk_82FB8430
         static const f32 KF_MIN_SPEED_SQUARED     = 0.5f;  // flt_82001DA0
-        static const f32 KF_SPEED_LOWER_LIMIT_MPH = 30.0f; // unk_82FB9C00
-        static const f32 KF_SPEED_RANGE_MPH       = 55.0f; // unk_82FB8B80 = 85 - 30
 
         const __vector4 lvZero = __vspltisw(0);
         const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
         const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
-        const __vector4 lvModifier = { KF_PROP_IMPULSE_MODIFIER, KF_PROP_IMPULSE_MODIFIER,
-                                      KF_PROP_IMPULSE_MODIFIER, KF_PROP_IMPULSE_MODIFIER };
-        const __vector4 lvMaxSlowdown = { KF_MAX_SLOWDOWN, KF_MAX_SLOWDOWN,
-                                         KF_MAX_SLOWDOWN, KF_MAX_SLOWDOWN };
+        const __vector4 lvModifier = { KVF_PROP_IMPULSE_MODIFIER.mV.x, KVF_PROP_IMPULSE_MODIFIER.mV.x,
+                                      KVF_PROP_IMPULSE_MODIFIER.mV.x, KVF_PROP_IMPULSE_MODIFIER.mV.x };
+        const __vector4 lvMaxSlowdown = { K_MAX_SLOWDOWN.mV.x, K_MAX_SLOWDOWN.mV.x,
+                                         K_MAX_SLOWDOWN.mV.x, K_MAX_SLOWDOWN.mV.x };
         const __vector4 lvMinSpeedSquared = { KF_MIN_SPEED_SQUARED, KF_MIN_SPEED_SQUARED,
                                              KF_MIN_SPEED_SQUARED, KF_MIN_SPEED_SQUARED };
-        const __vector4 lvSpeedLower = { KF_SPEED_LOWER_LIMIT_MPH, KF_SPEED_LOWER_LIMIT_MPH,
-                                        KF_SPEED_LOWER_LIMIT_MPH, KF_SPEED_LOWER_LIMIT_MPH };
-        const __vector4 lvSpeedRange = { KF_SPEED_RANGE_MPH, KF_SPEED_RANGE_MPH,
-                                        KF_SPEED_RANGE_MPH, KF_SPEED_RANGE_MPH };
+        const __vector4 lvSpeedLower = { KVF_SPEED_MODIFIER_LOWER_LIMIT.mV.x, KVF_SPEED_MODIFIER_LOWER_LIMIT.mV.x,
+                                        KVF_SPEED_MODIFIER_LOWER_LIMIT.mV.x, KVF_SPEED_MODIFIER_LOWER_LIMIT.mV.x };
+        const __vector4 lvSpeedRange = { KVF_SPEED_MODIFIER_RANGE.mV.x, KVF_SPEED_MODIFIER_RANGE.mV.x,
+                                        KVF_SPEED_MODIFIER_RANGE.mV.x, KVF_SPEED_MODIFIER_RANGE.mV.x };
         static const CGS_ALIGN(16) u32 kauMomentumPermute[4] = {
             0x00010203, 0x14151617, 0x00010203, 0x00010203 // ARTIST 82CDA350
         };
@@ -1358,18 +1369,18 @@ namespace Vehicle
         if (msPlayerParams.mbJustBounced)   // byte_82FB8481
         {
             {
-                const Vector3 lAggregateValue(Vector4(KF_ASSIST_SEED, KF_ASSIST_SEED, KF_ASSIST_SEED, KF_ASSIST_SEED).mV);
+                const Vector3 lAggregateValue(Vector4(KVF_TARGET_ASSIST_MAX_LERP_FACTOR.mV.x, KVF_TARGET_ASSIST_MAX_LERP_FACTOR.mV.x, KVF_TARGET_ASSIST_MAX_LERP_FACTOR.mV.x, KVF_TARGET_ASSIST_MAX_LERP_FACTOR.mV.x).mV);
                 msPlayerParams.mAssistStrength = lAggregateValue;
             }
         }
         else
         {
-            const f32 lfDecay = lvfTimeStep.mV.x * KF_ASSIST_DECAY_PER_S;
+            const f32 lfDecay = lvfTimeStep.mV.x * KVF_TARGET_ASSIST_LERP_FALLOFF.mV.x;
             Vector3 lvEnv = msPlayerParams.mAssistStrength;
-            lvEnv.mV.x = std::max(lvEnv.mV.x - lfDecay, KF_ASSIST_FLOOR);   // vmaxfp lane-wise
-            lvEnv.mV.y = std::max(lvEnv.mV.y - lfDecay, KF_ASSIST_FLOOR);
-            lvEnv.mV.z = std::max(lvEnv.mV.z - lfDecay, KF_ASSIST_FLOOR);
-            lvEnv.mV.w = std::max(lvEnv.mV.w - lfDecay, KF_ASSIST_FLOOR);
+            lvEnv.mV.x = std::max(lvEnv.mV.x - lfDecay, KVF_TARGET_ASSIST_MIN_LERP_FACTOR.mV.x);   // vmaxfp lane-wise
+            lvEnv.mV.y = std::max(lvEnv.mV.y - lfDecay, KVF_TARGET_ASSIST_MIN_LERP_FACTOR.mV.x);
+            lvEnv.mV.z = std::max(lvEnv.mV.z - lfDecay, KVF_TARGET_ASSIST_MIN_LERP_FACTOR.mV.x);
+            lvEnv.mV.w = std::max(lvEnv.mV.w - lfDecay, KVF_TARGET_ASSIST_MIN_LERP_FACTOR.mV.x);
             msPlayerParams.mAssistStrength = lvEnv;
         }
 
@@ -1539,7 +1550,7 @@ namespace Vehicle
             if (lbShowtime)
             {
                 if (IsBounceBoosting())
-                    lvForce = vpu::Mult(lvForce, KF_AT_BOOST_MULTIPLIER);   // x unk_82FB8830 (2.5)
+                    lvForce = vpu::Mult(lvForce, KF_SHOWTIME_BOUNCE_BOOST_FORCE_SCALE.mV.x);   // x unk_82FB8830 (2.5)
             }
             else
             {

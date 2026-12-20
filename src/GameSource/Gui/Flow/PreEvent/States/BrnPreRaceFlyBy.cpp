@@ -168,6 +168,16 @@ namespace BrnGui
         1.85f, 1.85f, 1.85f, 1.85f, 1.85f, 3.8f, 1.85f, 1.85f, 3.6f, 1.85f,
     };
 
+    // INFERENCE, stated plainly: which of 0x82FB4AB0 / 0x82FB4AA0 is LONG and which is
+    // TALL is taken from initialiser-stub order == declaration order (the lower stub
+    // address, 0x82C54BD0 -> 0x82FB4AB0, is the first-declared); CalculateZoomFactor picks
+    // 0x82FB4AA0 (TALL) when height > width and 0x82FB4AB0 otherwise (0x824BEB0C-0x824BEB20). The two
+    // rects hold IDENTICAL values. The z/w lanes are the `std r9, 0(r11)` zero pair in both stubs.
+    // The CRT table runs LONG (0x82CD0EAC), TALL (0x82CD0EB0), then VIEW and PADDING (0x82CD0EB4/0EB8):
+    // the console defines the two display rects ahead of the two Vector4 rects.
+    const Vector2 PreRaceFlyByState::K_PRERACE_LONG_DISPLAY_RECT(638.0f, 349.79999f);
+    const Vector2 PreRaceFlyByState::K_PRERACE_TALL_DISPLAY_RECT(638.0f, 349.79999f);
+
     // The four rects are ZERO in the static image on the X360 and filled by per-static
     // initialiser stubs at boot (scratchpad/waveJ/prfb_init.txt):
     //   0x82C54BD0 -> 0x82FB4AB0 = { *0x8206B494, *0x8206B490, 0, 0 }
@@ -180,15 +190,6 @@ namespace BrnGui
     //   0x82058108 = 0.9375, 0x82069E1C = 0.78333336, 0x82001CC0 = 0.0.
     const Vector4 PreRaceFlyByState::KV4_VIEW_RECT(0.0f, 0.1875f, 1.0f, 0.83888888f);
     const Vector4 PreRaceFlyByState::KV4_PADDING_RECT(0.4f, 0.1875f, 0.9375f, 0.78333336f);
-
-    // INFERENCE, stated plainly: which of 0x82FB4AB0 / 0x82FB4AA0 is LONG and which is
-    // TALL is taken from initialiser-stub order == declaration order (the lower stub
-    // address, 0x82C54BD0 -> 0x82FB4AB0, is the first-declared). The two rects hold
-    // IDENTICAL values, so CalculateZoomFactor's pick between them is value-neutral and
-    // the naming cannot be settled from the image. The z/w lanes are the `std r9, 0(r11)`
-    // zero pair in both stubs.
-    const Vector2 PreRaceFlyByState::K_PRERACE_LONG_DISPLAY_RECT(638.0f, 349.79999f);
-    const Vector2 PreRaceFlyByState::K_PRERACE_TALL_DISPLAY_RECT(638.0f, 349.79999f);
 
     // ===============================================================================
     // Bodies

@@ -44,6 +44,31 @@ namespace BrnGameState
         // KF_MPH_TO_METRES_PER_SECOND is CgsCore::KF_MPH_TO_MPS (DWARF CgsCoreConstants.h:58; ARTIST .data 0x82F31928, loaded by 97 functions).
     }
 
+    // -----------------------------------------------------------------------------------------
+    // The TU-local tunables (DWARF BrnTakedownManager.cpp:30-43). Internal linkage so the other
+    // half of the TU can carry its own without a duplicate-definition clash.
+    // -----------------------------------------------------------------------------------------
+    // DWARF (BrnTakedownManager.cpp dump) prints these file-scope variables without `extern`: internal
+    // linkage, in the global namespace, so they are `static` and not members of an anonymous namespace.
+        // The mode-dependent camera duration (StartTakedownCamera @0x82388E60..E9C, UpdateTakedownCamera
+        // @0x823890E4..8391C): road rage -> 2.0; any other current mode -> 1.425; no current mode -> 1.9.
+        // ROAD_RAGE is pinned by the `== 3` test; NORMAL by the reset window below (0.35625 == 0.25 *
+        // 1.425); PURSUIT is the remaining DWARF name for the remaining value (the no-mode arm).
+        static const f32 KF_NORMAL_TIME_IN_TAKEDOWN_CAM       = 1.425f;   // 0x8202AE84
+        static const f32 KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM    = 2.0f;     // 0x82001D9C
+        static const f32 KF_PURSUIT_TIME_IN_TAKEDOWN_CAM      = 1.9f;     // 0x8202AE8C
+        // IsAllowedToResetPlayer @0x8235968C reads flt_82CDBDB8 = 0.35625 (0x3EB66666) -- the folded
+        // product 0.25 * 1.425 -- and @0x8235969C reads flt_82FAE054, which the static initialiser
+        // @0x82C4D780 computes as flt_8202AE84 (1.425) - flt_82CDBDB8 (0.35625) = 1.06875.
+        static const f32 KF_RESET_PROTECTION_TIME_PROPORTION  = 0.25f;
+        static const f32 KF_MIN_NORMAL_RESET_TIME             = KF_RESET_PROTECTION_TIME_PROPORTION * KF_NORMAL_TIME_IN_TAKEDOWN_CAM;   // 0x82CDBDB8
+        static const f32 KF_MAX_NORMAL_RESET_TIME             = KF_NORMAL_TIME_IN_TAKEDOWN_CAM - KF_MIN_NORMAL_RESET_TIME;             // 0x82FAE054
+        // KF_PLAYER_CONTROL_RETURN_DELAY_TIME (cpp:38) is read by Update @0x8239FAC0 (the other half).
+        // UpdateTakedownCamera @0x823891A0/0x823891C8 (1.0), @0x823891D4 (0.2)
+        static const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_MIN_TIME = 1.0f;    // 0x82001C98
+        static const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_TIME     = 0.2f;    // 0x8202AC1C
+        static const f32 KR_MIN_TAKEDOWN_CAMERA_EARLY_OUT_SPEED = 1.0f;   // 0x82001C98 (m/s, |mLinearVelocity|)
+
     // StartTakedownCamera @0x82388EB4..EB8: PlayerInvulnerable time = camera time + flt_8202AEB8 (2.5)
     const f32 TakedownManager::KF_POST_TAKEDOWN_INVULNERABLE_TIME       = 2.5f;      // 0x8202AEB8
     // UpdateTakedownTimes @0x823660F8/0x823661C4: miMultipleTakedownLength resets past flt_82001C98 (1.0)
@@ -84,30 +109,6 @@ namespace BrnGameState
     const f32 TakedownManager::KF_MIN_TAKEDOWN_SPEED                    = 50.0f  * CgsCore::KF_MPH_TO_MPS;   // 0x82FADECC
     // KF_FRONT_CONTACT_TOLERANCE (DWARF :227): NO X360 READER anywhere in the 22 bodies. Declared-only.
 
-    // -----------------------------------------------------------------------------------------
-    // The TU-local tunables (DWARF BrnTakedownManager.cpp:30-43). Internal linkage so the other
-    // half of the TU can carry its own without a duplicate-definition clash.
-    // -----------------------------------------------------------------------------------------
-    // DWARF (BrnTakedownManager.cpp dump) prints these file-scope variables without `extern`: internal
-    // linkage, in the global namespace, so they are `static` and not members of an anonymous namespace.
-        // The mode-dependent camera duration (StartTakedownCamera @0x82388E60..E9C, UpdateTakedownCamera
-        // @0x823890E4..8391C): road rage -> 2.0; any other current mode -> 1.425; no current mode -> 1.9.
-        // ROAD_RAGE is pinned by the `== 3` test; NORMAL by the reset window below (0.35625 == 0.25 *
-        // 1.425); PURSUIT is the remaining DWARF name for the remaining value (the no-mode arm).
-        static const f32 KF_NORMAL_TIME_IN_TAKEDOWN_CAM       = 1.425f;   // 0x8202AE84
-        static const f32 KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM    = 2.0f;     // 0x82001D9C
-        static const f32 KF_PURSUIT_TIME_IN_TAKEDOWN_CAM      = 1.9f;     // 0x8202AE8C
-        // IsAllowedToResetPlayer @0x8235968C reads flt_82CDBDB8 = 0.35625 (0x3EB66666) -- the folded
-        // product 0.25 * 1.425 -- and @0x8235969C reads flt_82FAE054, which the static initialiser
-        // @0x82C4D780 computes as flt_8202AE84 (1.425) - flt_82CDBDB8 (0.35625) = 1.06875.
-        static const f32 KF_RESET_PROTECTION_TIME_PROPORTION  = 0.25f;
-        static const f32 KF_MIN_NORMAL_RESET_TIME             = KF_RESET_PROTECTION_TIME_PROPORTION * KF_NORMAL_TIME_IN_TAKEDOWN_CAM;   // 0x82CDBDB8
-        static const f32 KF_MAX_NORMAL_RESET_TIME             = KF_NORMAL_TIME_IN_TAKEDOWN_CAM - KF_MIN_NORMAL_RESET_TIME;             // 0x82FAE054
-        // KF_PLAYER_CONTROL_RETURN_DELAY_TIME (cpp:38) is read by Update @0x8239FAC0 (the other half).
-        // UpdateTakedownCamera @0x823891A0/0x823891C8 (1.0), @0x823891D4 (0.2)
-        static const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_MIN_TIME = 1.0f;    // 0x82001C98
-        static const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_TIME     = 0.2f;    // 0x8202AC1C
-        static const f32 KR_MIN_TAKEDOWN_CAMERA_EARLY_OUT_SPEED = 1.0f;   // 0x82001C98 (m/s, |mLinearVelocity|)
 
     // =========================================================================================
     // Construct -- no out-of-line X360 symbol: inlined into GameStateModule::Construct @0x82380388

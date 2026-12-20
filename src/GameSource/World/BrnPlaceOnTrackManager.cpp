@@ -58,7 +58,7 @@ static const f32 KF_PLACE_ON_TRACK_SIMILAR_EPSILON = 1.52587890625e-05f;
 //   flt_8201497C = 0.05        flt_820147E0 = 0.1   flt_82001C98 = 1.0   flt_82001CC0 = 0.0
 // Indexed by ResetPlayerCarAction::CarSelectType (0 dont-drop, 1 normal, 2 shutdown).
 // ---------------------------------------------------------------------------
-static const f32 KVF_TWO_PI = 6.2831855f;
+static const rw::math::vpu::VecFloat KVF_TWO_PI( 6.2831855f );   // DWARF :32 `const VecFloat`; ARTIST 0x82C4BF10 splat of flt_82001C94 into 0x82FAD400
 static const Vector3 KA_CAR_SELECT_NORMAL_ADD[3] =
 {
     Vector3(0.0f, 0.0f, 0.0f),
@@ -617,10 +617,10 @@ void PlaceOnTrackManager::GetValuesForCarSelect(
     const s32 liType = mpRaceCarEntityModule->GetCarSelectResetType();   // +0x186CC (100044)
     if( liType != 0 && liType < 3 )
     {
-        const f32 lfAngle = mRandom.RandomVecFloat().GetFloat() * KVF_TWO_PI;
+        const rw::math::vpu::VecFloat lAngle = mRandom.RandomVecFloat() * KVF_TWO_PI;   // DWARF :377 VecFloat lAngle
 
         const Vector3 lAxis = *lResetNormal;
-        const XMMATRIX lmRot = XMMatrixRotationAxis( lAxis.mV, lfAngle );
+        const XMMATRIX lmRot = XMMatrixRotationAxis( lAxis.mV, lAngle.GetFloat() );
         // DecFIGS GetValuesForCarSelect lists vpu::Add, and vector3_operation_inline.h:720
         // declares Vector3 operator+. ARTIST adds the two vectors at 0x822D35E8.
         const __vector4 lvAdded = ( *lResetNormal + KA_CAR_SELECT_NORMAL_ADD[liType] ).mV;
