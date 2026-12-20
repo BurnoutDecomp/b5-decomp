@@ -74,8 +74,8 @@ namespace Deformation
         // Console-inline: broadcast the selected direction's scalar compression limit.
         VecFloat GetCompressionLimit(ENextSensorDirection leDirection) const
         {
-            const f32 lfLimit = maDirectionParams[static_cast<s32>(leDirection)].mCompressionLimits;
-            { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfLimit, lfLimit, lfLimit, lfLimit }; const VecFloat lResult(lResultIntrinsic); return lResult; }
+            // ARTIST's readers load the limit straight from the spec (lvlx + vspltw, 0x825DF154 / 0x825DF178 / ...): VecFloat(const float&).
+            return VecFloat(maDirectionParams[static_cast<s32>(leDirection)].mCompressionLimits);
         } // DWARF :98
         void    FixUp(void* lpBaseAddress);                            // DWARF :105
         void    FixDown(void* lpBaseAdress);                           // DWARF :108, BrnSensorSpec.cpp:254

@@ -21,7 +21,7 @@
 // mpWorldSpaceSphere, mfScratchAmount.
 //
 // RECONCILIATION -- one Wave-2 consumer still constrains this header:
-//   * BrnIKBodyPart.cpp (Wave-2) :: GetMaxSensorImpulse() -- bodied against the real DWARF member
+//   * BrnIKBodyPart.cpp (Wave-2) :: GetBiggestImpulseThisFrame() -- bodied against the real DWARF member
 //     mPointDisplacement_BiggestImpulseThisFrame (the +0x10 16-byte vector the detach test splats its
 //     w lane from), replacing the previous declared-only stub over the opaque leading run.
 //
@@ -161,7 +161,7 @@ namespace Deformation
 		// DWARF :265. This-frame point-displacement / biggest-impulse vector (Vector3Plus: xyz =
 		// displacement, w = the biggest impulse magnitude this frame). Console +0x10 -- the 16-byte
 		// vector IKBodyPart::CheckSensorForcesForJointDetachment @ 0x825C17F8 loads and broadcasts the
-		// w lane of (vspltw v0,v0,3) into its peak-impulse max-fold. GetMaxSensorImpulse() returns it.
+		// w lane of (vspltw v0,v0,3) into its peak-impulse max-fold. GetBiggestImpulseThisFrame() returns it.
 		Vector3Plus mPointDisplacement_BiggestImpulseThisFrame;
 
 		// console +0x20 -- stored-contacts array. DWARF :266. Console stride 0x40 (4-byte pointers);
@@ -198,12 +198,12 @@ namespace Deformation
 		void UpdateWorldPosition(Matrix44Affine lVehicleTransform);
 		void SetScratchAmount(f32 lfAmount) { mfScratchAmount = lfAmount; }
 
-		// The per-sensor biggest-impulse vector the joint-detach test reads. Now bodied against the real
-		// DWARF member (its w lane carries the magnitude the detach band compares). Called by
-		// BrnIKBodyPart.cpp (Wave-2) as GetDeformationSensorA()->GetMaxSensorImpulse().w.
-		const VecFloat& GetMaxSensorImpulse() const
+		// DWARF BrnDeformationSensor.h:257. This frame's biggest impulse magnitude: the w lane of the packed
+		// vector. Header-inline: IKBodyPart::CheckSensorForcesForJointDetachment reads it as lvx128 + vspltw 3
+		// (0x825C18EC / 0x825C18F0).
+		VecFloat GetBiggestImpulseThisFrame() const
 		{
-			return reinterpret_cast<const VecFloat&>(mPointDisplacement_BiggestImpulseThisFrame);
+			return mPointDisplacement_BiggestImpulseThisFrame.GetPlus();
 		}
 
 		// ---- Wave-3 sensor methods (DECLARED-ONLY; bodies in the sensor TUs) --------------------

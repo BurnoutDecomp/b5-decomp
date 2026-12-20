@@ -92,8 +92,8 @@ namespace Deformation
         // inline-math home); declared here because the X360 ledger attests it on this class and the
         // compression callbacks call it BY NAME. The trailing 7th arg the asm passes (the constant 0.0
         // "roof-extra" lane) is folded into the six-axis form.
-        void CompressSelectedRig(f32 lfRightSide, f32 lfLeftSide, f32 lfFloor,
-                                 f32 lfRoof, f32 lfRear, f32 lfFront);
+        void CompressSelectedRig(f32 lfCompressPosXAxis, f32 lfCompressNegXAxis, f32 lfCompressPosYAxis,
+                                 f32 lfCompressNegYAxis, f32 lfCompressPosZAxis, f32 lfCompressNegZAxis);
 
         // X360 0x82607160. Sweep each axis toward its maximum drive-time compression: for each of the
         // six directions, binary-narrow the compression scale until the deformed-box extent stops

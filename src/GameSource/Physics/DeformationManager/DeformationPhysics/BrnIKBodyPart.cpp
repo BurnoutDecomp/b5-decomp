@@ -208,7 +208,7 @@ namespace Deformation
 
     // ---------------------------------------------------------------------------------------------
     // CheckSensorForcesForJointDetachment @ 0x825C17F8
-    //   1) Tough-check early-out: when lbIsToughCheck and the part type is 14 or 15, return false.
+    //   1) Tough-check early-out: when lbTrafficPart and the part type is 14 or 15, return false.
     //   2) Reduce the panel's peak sensor impulse: for every tag point, max-fold the w lane of each of
     //      its two sensors' impulse vectors (sensor+0x10) into a running peak (accumulator starts 0).
     //   3) Select the detach band by toughness and compare:
@@ -224,76 +224,54 @@ namespace Deformation
     //   GetTagPoint() bounds checks (header :264/:265).
     //
     //   The peak fold reads each sensor's impulse vector by name (GetDeformationSensorA/B ->
-    //   GetMaxSensorImpulse(), the w lane the vspltw,3 broadcasts). See FLAG below.
+    //   GetBiggestImpulseThisFrame(), the w lane the vspltw,3 broadcasts). See FLAG below.
     // ---------------------------------------------------------------------------------------------
-    bool IKBodyPart::CheckSensorForcesForJointDetachment(bool lbIsToughCheck) const
+    bool IKBodyPart::CheckSensorForcesForJointDetachment(bool lbTrafficPart) const
     {
+        // vspltisw v126,0 ; vmr v127,v126 (0x825C1814 / 0x825C1824): GetVecFloat_Zero, ahead of the early-out.
+        VecFloat lvfBiggestSensorImpulse = rw::math::vpu::GetVecFloat_Zero();
+
         // Tough-check exhaust-ish early-out (part types 14 / 15).
-        if ( lbIsToughCheck )
+        if ( lbTrafficPart )
         {
-            const s32 liPartType = static_cast<s32>(mpSpec->GetPartType());
-            if ( liPartType == 14 || liPartType == 15 )
+            if ( static_cast<s32>(GetPartType()) == 14 || static_cast<s32>(GetPartType()) == 15 )
             {
                 return false;   // goto LABEL_31 (result = 0)
             }
         }
 
-        // vspltisw v126,0 ; vmr v127,v126 -- peak accumulator starts at the zero vector (w lane == 0).
-        f32 lfPeakImpulse = 0.0f;
-
-        const s32 liNumTagPoints = mpSpec->GetNumberOfTagPoints();   // *(spec+472)
-        s32 liIndex = 0;
-        if ( liNumTagPoints > 0 )
+        // The loop bound is re-read through the spec each pass (0x825C18C0 / 0x825C18D4: lwz 8(r29), lwz 0x1d8).
+        for ( s32 liPointIndex = 0; liPointIndex < GetNumberOfTagPoints(); ++liPointIndex )
         {
-            do
-            {
-                CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_BRNIKBODYPART_H_FILE, 264);
-                CGS_ASSERT_AT(liIndex < mpSpec->GetNumberOfTagPoints(),
-                           "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 257);
-
-                const TagPoint& lTagPoint = maTagPoints[liIndex];
-                // sensor+0x10 vector, w lane (vspltw v0,v0,3) -- max-folded across both sensors.
-                const f32 lfImpulseA = lTagPoint.GetDeformationSensorA()->GetMaxSensorImpulse().GetVector().v[3];
-                const f32 lfImpulseB = lTagPoint.GetDeformationSensorB()->GetMaxSensorImpulse().GetVector().v[3];
-
-                // vmaxfp128 v0 = max(peak, A) ; vmaxfp128 peak = max(v0, B).
-                f32 lfStep = lfPeakImpulse > lfImpulseA ? lfPeakImpulse : lfImpulseA;
-                lfPeakImpulse = lfStep > lfImpulseB ? lfStep : lfImpulseB;
-
-                ++liIndex;
-            }
-            while ( liIndex < liNumTagPoints );
+            // The const GetTagPoint's inlined asserts (BrnIKBodyPart.h:264 / :265, 0x825C1880 / 0x825C18A8).
+            const TagPoint* lpTagPoint = GetTagPoint(liPointIndex);
+            // sensor+0x10 vector, w lane (vspltw v0,v0,3) -- max-folded across both sensors:
+            // vmaxfp128 v0 = max(peak, A) ; vmaxfp128 peak = max(v0, B).
+            lvfBiggestSensorImpulse = rw::math::vpu::Max(lvfBiggestSensorImpulse, lpTagPoint->GetDeformationSensorA()->GetBiggestImpulseThisFrame());
+            lvfBiggestSensorImpulse = rw::math::vpu::Max(lvfBiggestSensorImpulse, lpTagPoint->GetDeformationSensorB()->GetBiggestImpulseThisFrame());
         }
 
         // Band selection by part-type toughness: the member IsToughenedPart (ARTIST inlines its compare chain here,
-        // 0x825C1938; it keeps an out-of-line copy at 0x825B3E60 too).
-        const bool lbToughened = IsToughenedPart();
-
-        f32 lfLowerBound;
-        f32 lfUpperBound;
-        if ( lbToughened )
+        // 0x825C1908..0x825C1938; it keeps an out-of-line copy at 0x825B3E60 too).
+        VecFloat lvfMaxImpulse;
+        VecFloat lvfMinImpulse;
+        if ( IsToughenedPart() )
         {
-            lfUpperBound = KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH.GetFloat();   // v0  <- &unk_82FB9630
-            lfLowerBound = KVF_MIN_IMPULSE_FOR_DETACHMENT.GetFloat();         // v13 <- &unk_82FB9670
+            lvfMaxImpulse = KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH;   // v0  <- &unk_82FB9630
+            lvfMinImpulse = KVF_MIN_IMPULSE_FOR_DETACHMENT;         // v13 <- &unk_82FB9670
         }
         else
         {
-            lfLowerBound = 0.0f;                                     // v13 <- v126 (zero vector)
-            lfUpperBound = KVF_MAX_IMPULSE_FOR_DETACHMENT.GetFloat();         // v0  <- &unk_82FB9730
+            lvfMinImpulse = rw::math::vpu::GetVecFloat_Zero();      // v13 <- v126 (zero vector)
+            lvfMaxImpulse = KVF_MAX_IMPULSE_FOR_DETACHMENT;         // v0  <- &unk_82FB9730
         }
 
-        // vcmpgtfp128. peak > upper -> no detach.
-        if ( lfPeakImpulse > lfUpperBound )
+        // vcmpgtfp128. peak > upper, or lower > peak -> no detach ; else li r3,1.
+        if ( lvfBiggestSensorImpulse > lvfMaxImpulse || lvfMinImpulse > lvfBiggestSensorImpulse )
         {
-            return false;   // goto LABEL_31 (result = 0)
+            return false;
         }
-        // result = 1 ; vcmpgtfp128. lower > peak -> result = 0.
-        bool lbDetach = true;
-        if ( lfLowerBound > lfPeakImpulse )
-        {
-            lbDetach = false;
-        }
-        return lbDetach;
+        return true;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -322,23 +300,7 @@ namespace Deformation
         return false;
     }
 
-    // ---------------------------------------------------------------------------------------------
-    // IsToughenedPart @ 0x825B3E60
-    //   True for the "toughened" structural/chassis part types (1,2,26-29,108-115); else false.
-    // ---------------------------------------------------------------------------------------------
-    bool IKBodyPart::IsToughenedPart() const
-    {
-        // ARTIST 0x825B3E60 is a chain of 14 equality tests in this order (cmpwi / beq, then `li 0 / li 1 / clrlwi`):
-        // one bool expression, not a switch (the XDK turns a switch over these values into a range / table test). The
-        // body-part enumerators are not in DWARF's dump (the enum has no listed members), so the values stay numeric.
-        return static_cast<s32>(GetPartType()) == 1 || static_cast<s32>(GetPartType()) == 2 ||
-               static_cast<s32>(GetPartType()) == 26 || static_cast<s32>(GetPartType()) == 27 ||
-               static_cast<s32>(GetPartType()) == 29 || static_cast<s32>(GetPartType()) == 28 ||
-               static_cast<s32>(GetPartType()) == 108 || static_cast<s32>(GetPartType()) == 109 ||
-               static_cast<s32>(GetPartType()) == 110 || static_cast<s32>(GetPartType()) == 111 ||
-               static_cast<s32>(GetPartType()) == 112 || static_cast<s32>(GetPartType()) == 113 ||
-               static_cast<s32>(GetPartType()) == 114 || static_cast<s32>(GetPartType()) == 115;
-    }
+    // IsToughenedPart @ 0x825B3E60 is header-inline (BrnIKBodyPart.h, DWARF :170).
 
     // ---------------------------------------------------------------------------------------------
     // SetActiveJointIndex @ 0x825B40A0

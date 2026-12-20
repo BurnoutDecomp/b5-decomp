@@ -151,9 +151,9 @@ namespace Deformation
         // X360 0x825C17F8. Walk this part's tag points, max-reduce their two stored sensor
         // impulses (per-tag SIMD max), then compare the panel's peak impulse against the
         // part-type-dependent detach band (toughened parts use the higher KVF_*_TOUGH band; a
-        // tough part early-outs to "no detach" when lbIsToughCheck and part-type is exhaust-ish).
-        // Returns true iff the joint should break. lbIsToughCheck selects the tough-part early-out.
-        bool CheckSensorForcesForJointDetachment(bool lbIsToughCheck) const;
+        // tough part early-outs to "no detach" when lbTrafficPart and part-type is exhaust-ish).
+        // Returns true iff the joint should break. lbTrafficPart selects the tough-part early-out.
+        bool CheckSensorForcesForJointDetachment(bool lbTrafficPart) const;
 
         // ---- classification / queries (DWARF :111-114, :120, :162-170) -------------------
         // ⭐ INLINE 2026-08-06 (bridge de-facade wave): no out-of-line emission -- the
@@ -172,7 +172,22 @@ namespace Deformation
 
         // X360 0x825B3E60. True for the "toughened" part types (the part-type switch covering the
         // structural/chassis parts 1/2/26-29 and 108-115); these use the higher detach-impulse band.
-        bool IsToughenedPart() const;
+        // DWARF BrnIKBodyPart.h:170: header-inline (local leType :172) -- ARTIST inlines it into the detachment
+        // checks and keeps one out-of-line copy (0x825B3E60).
+        bool IsToughenedPart() const
+        {
+            // ARTIST 0x825B3E60 is a chain of 14 equality tests in this order (cmpwi / beq, then `li 0 / li 1 / clrlwi`):
+            // one bool expression, not a switch (the XDK turns a switch over these values into a range / table test). The
+            // body-part enumerators are not in DWARF's dump (the enum has no listed members), so the values stay numeric.
+            const EBodyParts leType = GetPartType();
+            return static_cast<s32>(leType) == 1 || static_cast<s32>(leType) == 2 ||
+                   static_cast<s32>(leType) == 26 || static_cast<s32>(leType) == 27 ||
+                   static_cast<s32>(leType) == 29 || static_cast<s32>(leType) == 28 ||
+                   static_cast<s32>(leType) == 108 || static_cast<s32>(leType) == 109 ||
+                   static_cast<s32>(leType) == 110 || static_cast<s32>(leType) == 111 ||
+                   static_cast<s32>(leType) == 112 || static_cast<s32>(leType) == 113 ||
+                   static_cast<s32>(leType) == 114 || static_cast<s32>(leType) == 115;
+        }
 
         // ---- joint access (DWARF :123-127, :144-151) -------------------------------------
         s32                          GetNumberOfJoints() const { return mpSpec->GetNumberOfJoints(); }   // (inlined walls leg 4; console spec+452)

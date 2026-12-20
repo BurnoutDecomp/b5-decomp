@@ -7019,22 +7019,7 @@ namespace Deformation
         }
     }
 
-    // :361 / :365 -- the attached vehicle physics body, through the embedded VehicleRigidBody.
-    Vehicle::VehiclePhysics* DeformableObject::GetVehiclePhysics()
-    {
-        return mVehicleBody.GetVehiclePhysics();
-    }
-
-    const Vehicle::VehiclePhysics* DeformableObject::GetVehiclePhysics() const
-    {
-        return mVehicleBody.GetVehiclePhysics();
-    }
-
-    // :370 -- the attached body's world transform (vehPhys+0x10), copied out.
-    void DeformableObject::GetTransform(Matrix44Affine& lrOut) const
-    {
-        lrOut = mVehicleBody.GetVehiclePhysics()->GetTransform();
-    }
+    // :361 / :365 / :370 (GetVehiclePhysics x2, GetTransform) are header-inline now: see BrnDeformableObject.h.
 
     // :383 -- the world -> model affine inverse of the attached body's transform.
     // NO out-of-line symbol on either console: every caller inlines it.

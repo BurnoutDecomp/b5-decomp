@@ -400,9 +400,12 @@ namespace Deformation
             // handle's resource memory), the same resolve as DeformableObject::Prepare 0x826421C0.
             mpDeformationSpec = *reinterpret_cast<const StreamedDeformationSpec* const*>(lHandle.mpResourceMemory);
         }
-        BrnPhysics::Vehicle::VehiclePhysics*       GetVehiclePhysics();                         // :361
-        const BrnPhysics::Vehicle::VehiclePhysics* GetVehiclePhysics() const;                   // :365
-        void GetTransform(Matrix44Affine& lrOut) const;                                         // :370
+        // :361 / :365 / :370 -- header-inline in the console build (ARTIST keeps no out-of-line copy: the
+        // attached body is read straight from mVehicleBody, e.g. DeformationDebugComponent::CompressSelectedRig
+        // 0x825DF26C..0x825DF278 loads the vehicle body pointer at +0x194C and its transform rows from +0x10).
+        BrnPhysics::Vehicle::VehiclePhysics*       GetVehiclePhysics()       { return mVehicleBody.GetVehiclePhysics(); }   // :361
+        const BrnPhysics::Vehicle::VehiclePhysics* GetVehiclePhysics() const { return mVehicleBody.GetVehiclePhysics(); }   // :365
+        void GetTransform(Matrix44Affine& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetTransform(); }        // :370
         Matrix44Affine GetTransformDelta() const;                                              // :373
         void SetTransform(const rw::math::vpu::Matrix44Affine* lpTransform);                    // :378
         void GetInverseTransform(Matrix44Affine& lrOut);                                        // :383
