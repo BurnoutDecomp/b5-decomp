@@ -185,8 +185,8 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
     // cmplwi 3 (DONE: `stw 0` at 0x828B5328 falls into START's advance at 0x828B532C), else the "Unrecognised
     // prepare stage" assert. One advance site, shared by START and DONE.
     // The PS3 line table puts the base Prepare call (:110) and everything after it INSIDE the switch (the
-    // MANAGER arm) and the "Unrecognised prepare stage" default last (:129), as OverlapGenerationModule::Prepare
-    // reads: the two `return false` exits are then separate blocks, as ARTIST 0x828B531C / 0x828B536C keep them.
+    // MANAGER arm) and the "Unrecognised prepare stage" default last (:129). A failed base Prepare leaves the switch and the
+    // default runs off its end, both onto one `return false`: ARTIST keeps the two exits apart (0x828B531C / 0x828B536C).
     switch (mePrepareStage)
     {
     case PREPARESTAGE_DONE:
@@ -198,7 +198,7 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
     case PREPARESTAGE_MANAGER:
         if (!CgsModule::ModuleSingleBuffered::Prepare())
         {
-            return false;
+            break;
         }
 
         CGS_ASSERT_AT(lpVolManager != 0, "lpVolManager", CGS_ARTIST_ASSERT_FILE, 115);
@@ -221,8 +221,9 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
 
     default:
         CGS_FAIL_AT("Unrecognised prepare stage", CGS_ARTIST_ASSERT_FILE, 129);
-        return false;
     }
+
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -245,7 +246,7 @@ bool OverlapCullingModule::Release()
     case RELEASESTAGE_MANAGER:
         if (!CgsModule::ModuleSingleBuffered::Release())
         {
-            return false;
+            break;
         }
         meReleaseStage++;
         // fall through
@@ -255,8 +256,9 @@ bool OverlapCullingModule::Release()
 
     default:
         CGS_FAIL_AT("Bad prepare state", CGS_ARTIST_ASSERT_FILE, 174);
-        return false;
     }
+
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -312,11 +314,6 @@ void OverlapCullingModule::CullOverlaps(void* lpInputBuffer, void* lpOutputBuffe
 {
     Update(static_cast<OverlapCullingIO::InputBuffer*>(lpInputBuffer),
            static_cast<OverlapCullingIO::OutputBuffer*>(lpOutputBuffer));
-}
-
-void OverlapCullingModule::SetContactGenerator(void* lpContactGenerator)
-{
-    mpContactGenerator = lpContactGenerator;  // X360 ContactGenerator* (opaque here)
 }
 
 // ---------------------------------------------------------------------------
@@ -1100,19 +1097,21 @@ void OverlapCullingModule::ProcessInternalCollisions(OverlapCullingIO::OutputBuf
 {
     CGS_ASSERT_AT(lpOutputBuffer != NULL, "lpOutputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 684);  // .cpp:684
 
-    for (s32 liVolumeInstanceIndex = mabIsUsingInternalCollision.GetFirstNonZeroBit();
-         liVolumeInstanceIndex >= 0;
-         liVolumeInstanceIndex = mabIsUsingInternalCollision.GetNextNonZeroBit(liVolumeInstanceIndex))
+    s32 lnVolumeIndex;   // :686
+
+    lnVolumeIndex = mabIsUsingInternalCollision.GetFirstNonZeroBit();   // :688
+    while (lnVolumeIndex >= 0)                                          // :690
     {
-        if (IsInsideEscapeVolume(liVolumeInstanceIndex))
+        if (IsInsideEscapeVolume(lnVolumeIndex))
         {
-            DoInternalCollision(liVolumeInstanceIndex, lpOutputBuffer);
+            DoInternalCollision(lnVolumeIndex, lpOutputBuffer);
         }
         else
         {
             // UnSetBit carries the console's inlined bound check (0x828CB42C).
-            mabIsUsingInternalCollision.UnSetBit(static_cast<u32>(liVolumeInstanceIndex));
+            mabIsUsingInternalCollision.UnSetBit(lnVolumeIndex);
         }
+        lnVolumeIndex = mabIsUsingInternalCollision.GetNextNonZeroBit(lnVolumeIndex);
     }
 }
 

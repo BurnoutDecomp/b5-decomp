@@ -55,8 +55,11 @@ namespace CgsSceneManager
 //  also the real home of OverlapGenerationIO::InputBuffer and its four event types, which
 //  used to be a partial stand-in inside CgsOverlapGenerationModule.h.)
 
-namespace ContactGenerator
+// DWARF CgsContactGenerator.h:157: the narrow-phase query owner. One pointer (h:250); the query-building methods (h:180..:243) are
+// not declared: ARTIST has no body of them and no caller.
+class ContactGenerator
 {
+public:
     // DWARF CgsContactGenerator.h:161. The 4096-byte stand-in is retired: the members are the DWARF's,
     // with the counts it gives (2048 / 6000 / 4000) and the 128-byte alignment of each array.
     //
@@ -76,8 +79,9 @@ namespace ContactGenerator
     // no call into either (CreateIOBuffer 0x828AE7F0 is a bare Alloc; DestroyIOBuffer 0x828AE8B8 does
     // not call IOBuffer::Destruct), so both are empty: they replace the base-only ones the old
     // stand-in inherited.
-    struct QueryAccumulator : public CgsModule::IOBuffer
+    class QueryAccumulator : public CgsModule::IOBuffer   // a class: ARTIST's CreateIOBuffer<> symbol 0x828AE7F0 decorates it with V
     {
+    public:
         CGS_ALIGN(128) PrimitiveInstanceQuery                  maQueryBuffer[2048];     // h:171
         u32                                                    muNumQueries;            // h:172
         CGS_ALIGN(128) rw::collision::GPInstance               maInstanceBuffer[6000];  // h:173
@@ -88,12 +92,18 @@ namespace ContactGenerator
         void Destruct() {}    // h:169
     };
 
-    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, maQueryBuffer)    == 0x00080, "maQueryBuffer +0x80 (PS3 0xC87978)");
-    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, muNumQueries)     == 0x40080, "muNumQueries +0x40080 (PS3 0xC87978)");
-    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, maInstanceBuffer) == 0x40100, "maInstanceBuffer +0x40100 (PS3 0xC87978)");
-    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, muNumInstances)   == 0x159500, "muNumInstances after 6000 x 0xC0");
-    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, maContactPoints)  == 0x159580, "maContactPoints, next multiple of 128");
-    CGS_STATIC_ASSERT(sizeof(QueryAccumulator) == 0x37C380, "ARTIST CreateIOBuffer<QueryAccumulator> 0x828AE7F0 allocates 0x37C380");
-}
+    // h:245 (PS3 line table: body at :247, inlined by UpdateContactGeneration).
+    void SetQueryAccumulator(QueryAccumulator* lpQueryAccumulator) { mpQueryAccumulator = lpQueryAccumulator; }
+
+private:
+    QueryAccumulator* mpQueryAccumulator;   // h:250
+};
+
+CGS_STATIC_ASSERT(offsetof(ContactGenerator::QueryAccumulator, maQueryBuffer)    == 0x00080, "maQueryBuffer +0x80 (PS3 0xC87978)");
+CGS_STATIC_ASSERT(offsetof(ContactGenerator::QueryAccumulator, muNumQueries)     == 0x40080, "muNumQueries +0x40080 (PS3 0xC87978)");
+CGS_STATIC_ASSERT(offsetof(ContactGenerator::QueryAccumulator, maInstanceBuffer) == 0x40100, "maInstanceBuffer +0x40100 (PS3 0xC87978)");
+CGS_STATIC_ASSERT(offsetof(ContactGenerator::QueryAccumulator, muNumInstances)   == 0x159500, "muNumInstances after 6000 x 0xC0");
+CGS_STATIC_ASSERT(offsetof(ContactGenerator::QueryAccumulator, maContactPoints)  == 0x159580, "maContactPoints, next multiple of 128");
+CGS_STATIC_ASSERT(sizeof(ContactGenerator::QueryAccumulator) == 0x37C380, "ARTIST CreateIOBuffer<QueryAccumulator> 0x828AE7F0 allocates 0x37C380");
 
 }

@@ -236,31 +236,20 @@ namespace CgsSceneManager
         // macVolumeVolumeQueryBuffer (+0x446C0) for 100 volumes / 100 results: the descriptor, its size
         // assert (:208, `li r5, 0xD0`), then Initialize with the buffer table {buffer, 0, 0, 0, 0}
         // (var_1E0); the returned handle is stored at +0x8D8C8 (`stwx r8, r30, r7`).
-        {
-            const rw::ResourceDescriptor lDescriptor = rw::collision::VolumeVolumeQuery::GetResourceDescriptor(
-                KI_OCTREE_VOLUME_QUERY_NUM_VOLUMES, KI_OCTREE_VOLUME_QUERY_NUM_RESULTS);
-            CGS_ASSERT_AT(lDescriptor.m_baseResourceDescriptors[0].m_size <= KU_OCTREE_VOLUME_VOLUME_QUERY_BUFFER_SIZE,
-                       "VolumeVolumeQueryMem is too small", CGS_ARTIST_LOOSE_OCTREE_FILE, 208);
-
-            const rw::Resource lResource(macVolumeVolumeQueryBuffer);
-            mpVolumeVolumeQuery = rw::collision::VolumeVolumeQuery::Initialize(
-                lResource, KI_OCTREE_VOLUME_QUERY_NUM_VOLUMES, KI_OCTREE_VOLUME_QUERY_NUM_RESULTS);
-        }
+        const rw::ResourceDescriptor lDesc = rw::collision::VolumeVolumeQuery::GetResourceDescriptor(
+            KI_OCTREE_VOLUME_QUERY_NUM_VOLUMES, KI_OCTREE_VOLUME_QUERY_NUM_RESULTS);   // :207
+        CGS_ASSERT_AT(lDesc.m_baseResourceDescriptors[0].m_size <= KU_OCTREE_VOLUME_VOLUME_QUERY_BUFFER_SIZE,
+                   "VolumeVolumeQueryMem is too small", CGS_ARTIST_LOOSE_OCTREE_FILE, 208);
+        mpVolumeVolumeQuery = rw::collision::VolumeVolumeQuery::Initialize(
+            rw::Resource(macVolumeVolumeQueryBuffer), KI_OCTREE_VOLUME_QUERY_NUM_VOLUMES, KI_OCTREE_VOLUME_QUERY_NUM_RESULTS);
 
         // 0x828C9FE8..0x828CA09C -- the walk's two query volumes, built in place in their buffers with a
         // resource table {buffer, 0, 0, 0, 0}: a BoxVolume of half extents {1, 1, 1} (v1 = {flt_82001C98 x3,
         // 0}, table var_1C0 -> +0x8D6C0) stored at +0x8D8C4, then a SphereVolume of radius 1 (f1 =
         // flt_82001C98, table var_1A0 -> +0x8D7C0) stored at +0x8D8C0. VolumeTestRecursive rewrites the box's
         // half extents per node and the sphere's radius per entity.
-        {
-            rw::Resource lBoxResource;
-            lBoxResource.m_baseResources[0] = macBoxVolumeBuffer;
-            mpNodeVolume = rw::collision::BoxVolume::Initialize(lBoxResource, 1.0f, 1.0f, 1.0f);
-
-            rw::Resource lSphereResource;
-            lSphereResource.m_baseResources[0] = macSphereVolumeBuffer;
-            mpEntityVolume = rw::collision::SphereVolume::Initialize(lSphereResource, 1.0f);
-        }
+        mpNodeVolume = rw::collision::BoxVolume::Initialize(rw::Resource(macBoxVolumeBuffer), 1.0f, 1.0f, 1.0f);
+        mpEntityVolume = rw::collision::SphereVolume::Initialize(rw::Resource(macSphereVolumeBuffer), 1.0f);
 
         for (u32 luI = 0; luI < KU_NUM_FRUSTUM_TEST_JOBS; ++luI)
         {
@@ -363,14 +352,14 @@ namespace CgsSceneManager
         lpNode->mEntityList.Init(mpEntityListNodes);
         lpNode->muFlags = 0;
 
-        lpNode->SetHalfBaseSize(VecFloat(lfBaseSize * 0.5f));
+        lpNode->SetHalfBaseSize(lfBaseSize * 0.5f);
         lpNode->SetHalfSize(lpNode->GetHalfBaseSize());
-        lpNode->SetMaxRadiusThreshold(VecFloat(mfLooseness * lfBaseSize));
+        lpNode->SetMaxRadiusThreshold(mfLooseness * lfBaseSize);
         lpNode->SetPosition(lCentrePos);
-        lpNode->SetMaxEntityRadius(VecFloat(0.0f));
+        lpNode->SetMaxEntityRadius(0.0f);
         lpNode->SetMinY(KF_MAX_Y);
         lpNode->SetMaxY(KF_MIN_Y);
-        lpNode->SetHalfHeight(VecFloat(0.0f));
+        lpNode->SetHalfHeight(0.0f);
         lpNode->SetHalfDimensions(Vector3(lpNode->GetHalfSize(), lpNode->GetHalfHeight(), lpNode->GetHalfSize()));
 
         if (lpNode->HasChildren())
@@ -401,7 +390,7 @@ namespace CgsSceneManager
         // files somewhere. (The pseudocode drops this fmuls entirely; only the asm has it.)
         // DWARF's call list for Prepare names LooseOctreeNode::SetHalfBaseSize and VecFloat::VecFloat(float);
         // ARTIST has no mpNodes guard (0x828CA2E4..0x828CA304: the call follows the argument loads).
-        mpRootNode->SetHalfBaseSize(rw::math::vpu::VecFloat(mfBaseSize * 4.0f));
+        mpRootNode->SetHalfBaseSize(mfBaseSize * 4.0f);
 
         return true;
     }
@@ -568,7 +557,7 @@ namespace CgsSceneManager
         LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];
         LooseOctreeNodeEntityInfo* lpNodeEntityInfo = &mpNodesEntityInfo[luNodeIndex];
 
-        lpNode->SetMaxEntityRadius(VecFloat(0.0f));
+        lpNode->SetMaxEntityRadius(0.0f);
         lpNode->SetMinY(KF_MAX_Y);
         lpNode->SetMaxY(KF_MIN_Y);
 
@@ -626,7 +615,7 @@ namespace CgsSceneManager
         }
         else
         {
-            lpNode->SetHalfHeight(VecFloat(0.0f));
+            lpNode->SetHalfHeight(0.0f);
         }
 
         // The LOOSE horizontal half-extent: an entity is filed by its CENTRE, so the box grows by the largest radius the
@@ -814,11 +803,11 @@ namespace CgsSceneManager
                 lpNewNode->mEntityList.AddTail(&lpEntity);
                 lpEntityInfo->muSpatialPartitionNodeID = GetSpatialPartitionIdByNode(lpNewNode);
             }
-            lEntityBoundingSphere.SetRadius(VecFloat(lfRadius));
+            lEntityBoundingSphere.SetRadius(lfRadius);
         }
         else
         {
-            lEntityBoundingSphere.SetRadius(VecFloat(lfRadius));
+            lEntityBoundingSphere.SetRadius(lfRadius);
             if (lfRadius > lpNode->GetMaxEntityRadius())
             {
                 FlagBranchForUpdate(lpNode);
@@ -971,11 +960,12 @@ namespace CgsSceneManager
         for (u16 luI = 0; luI < KU_NUM_SUBNODES; ++luI)                                    // :852
         {
             LooseOctreeNode* lpChild = &lpChildren[luI];                                   // :856
-            Vector3 lNodePosition = lpNode->GetPosition();                                 // :863
-            Vector3 lChildNodeCentrePos = KA_LOOSE_OCTREE_CHILD_OFFSETS[luI] * lfNodeBaseSize + lNodePosition;   // :864
             lpChild->SetFirstChildIndex(KU_INVALID_NODE);
             lpChild->SetParentIndex(static_cast<u16>(lpNode - mpNodes));                   // ARTIST 0x828BBDD8..0x828BBDE4: subf / divw by 0x60 / sth
-            PrepareRecursive(static_cast<u16>(luFirstChildIndex + luI), lChildNodeCentrePos, lpNode->GetHalfBaseSize());
+
+            Vector3 lNodePosition = lpNode->GetPosition();                                 // :863
+            Vector3 lChildNodeCentrePos = lNodePosition + KA_LOOSE_OCTREE_CHILD_OFFSETS[luI] * lfNodeBaseSize;   // :864
+            PrepareRecursive(static_cast<u16>(lpNode->GetFirstChildIndex() + luI), lChildNodeCentrePos, lpNode->GetHalfBaseSize());   // 0x828BBDEC re-reads the index
         }
 
         f32 lfNodeMinRadius = lpNode->GetMaxRadiusThreshold() * 0.5f;                      // :869
@@ -1729,31 +1719,35 @@ namespace CgsSceneManager
         lParams.mfLineLength = Magnitude(lDiff);
 
         // 1.0e-4f: the literal at 0x82002540 (ARTIST 0x828CA628 loads it for the compare and again as SphereTest's radius).
+        // PS3 line order: the direction (:1322), else the sphere test returns (:1327), then :1330 on outside the if.
         if (lParams.mfLineLength > 1.0e-4f)
         {
             lParams.mLineDirection = lDiff / lParams.mfLineLength;
-
-            // 1.0e-7f: the literal at 0x820F5E68 (0x33D6BF95); a direction lane whose |d| is below it takes 1 / eps as its reciprocal.
-            Vector3 lEffectivelyZeroVal(VecFloat(1.0e-7f).mV);                                           // :1330
-            Vector3 lInvEffectivelyZeroVal = rw::math::vpu::GetVector3_One() / lEffectivelyZeroVal;                     // :1331
-            Vector3 lReciprocal = rw::math::vpu::GetVector3_One() / lDiff;                                              // :1332
-            rw::math::vpu::Mask3 lEffectivelyZeroGT = CompGreaterThan(lDiff, -lEffectivelyZeroVal);                     // :1333
-            rw::math::vpu::Mask3 lEffectivelyZeroLT = CompLessThan(lDiff, lEffectivelyZeroVal);                         // :1334
-            rw::math::vpu::Mask3 lEffectivelyZero = And(lEffectivelyZeroGT, lEffectivelyZeroLT);                        // :1336
-            lParams.mLineReciprocal = Select(lEffectivelyZero, lInvEffectivelyZeroVal, lReciprocal);
-
-            if (TestLineAgainstNodeBoundingBox(mpRootNode, &lParams))
-            {
-                LineTestRecursive(0, &lParams);
-            }
-            if (lParams.mpResultBufferOut->GetNumResultsAttempted() > 0)
-            {
-                return true;
-            }
-            return false;
+        }
+        else
+        {
+            return SphereTest(lx32EntityTypeFlags, lLineStart, 1.0e-4f, lpResultBufferOut);                 // 0x82002540
         }
 
-        return SphereTest(lx32EntityTypeFlags, lLineStart, 1.0e-4f, lpResultBufferOut);                 // 0x82002540
+        // 1.0e-7f: the literal at 0x820F5E68 (0x33D6BF95); a direction lane whose |d| is below it takes 1 / eps as its reciprocal.
+        Vector3 lEffectivelyZeroVal(VecFloat(1.0e-7f).mV);                                           // :1330
+        Vector3 lInvEffectivelyZeroVal = rw::math::vpu::GetVector3_One() / lEffectivelyZeroVal;                     // :1331
+        Vector3 lReciprocal = rw::math::vpu::GetVector3_One() / lDiff;                                              // :1332
+        rw::math::vpu::Mask3 lEffectivelyZeroGT = CompGreaterThan(lDiff, -lEffectivelyZeroVal);                     // :1333
+        rw::math::vpu::Mask3 lEffectivelyZeroLT = CompLessThan(lDiff, lEffectivelyZeroVal);                         // :1334
+        rw::math::vpu::Mask3 lEffectivelyZero = And(lEffectivelyZeroGT, lEffectivelyZeroLT);                        // :1336
+        lParams.mLineReciprocal = Select(lEffectivelyZero, lInvEffectivelyZeroVal, lReciprocal);
+
+        if (TestLineAgainstNodeBoundingBox(mpRootNode, &lParams))
+        {
+            LineTestRecursive(0, &lParams);
+        }
+
+        if (lParams.mpResultBufferOut->GetNumResultsAttempted() > 0)
+        {
+            return true;
+        }
+        return false;
     }
 
     // @ 0x828BCF50 -- LineTestRecursive (DWARF CgsLooseOctree.cpp:1654, const, 731 insns).

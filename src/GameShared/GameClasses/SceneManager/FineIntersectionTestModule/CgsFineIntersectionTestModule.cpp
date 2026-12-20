@@ -914,8 +914,8 @@ namespace
                     }
                 }
                 // 0x828C9390: the CONST overload (0x828B9F28), as GetFirstEntityVolumeInstance itself uses.
-                lpVolumeInstance = static_cast<const EntityManager*>(mpEntityManager)
-                                       ->GetVolumeInstance(lpVolumeInstance->miNextEntityVolumeInstance);
+                // The index goes to the DWARF local, as the first call's does; its store is dead (ARTIST 0x828C9664..0x828C966C / 0x828C9388..0x828C9390).
+                lpVolumeInstance = mpEntityManager->GetNextEntityVolumeInstance(lpVolumeInstance, &liVolumeInstanceIndex);
             }
         }
     }
@@ -981,7 +981,8 @@ namespace
             while (lpVolumeInstance != 0)
             {
                 const s32 liVolumeIndex = lpVolumeInstance->miVolumeIndex;   // :889
-                if ((mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex) & lpQuery->mxVolumeTypeFlags) != 0 &&
+                const VolumeManagerVolume::VolumeTypeFlags lxVolumeTypeFlags = mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex);   // :891
+                if ((lxVolumeTypeFlags & lpQuery->mxVolumeTypeFlags) != 0 &&
                     static_cast<u16>(lu16EntityIndex & lpQuery->mxVolumeTypeFlags) != 0)
                 {
                     const rw::collision::Volume* lpVolume = mpVolumeManager->GetRwVolume(liVolumeIndex);   // :903
@@ -997,8 +998,8 @@ namespace
                         ++liOutEntityCount;
                     }
                 }
-                lpVolumeInstance = static_cast<const EntityManager*>(mpEntityManager)
-                                       ->GetVolumeInstance(lpVolumeInstance->miNextEntityVolumeInstance);
+                // The index goes to the DWARF local, as the first call's does; its store is dead (ARTIST 0x828C9664..0x828C966C / 0x828C9388..0x828C9390).
+                lpVolumeInstance = mpEntityManager->GetNextEntityVolumeInstance(lpVolumeInstance, &liVolumeInstanceIndex);
             }
         }
 

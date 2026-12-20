@@ -127,6 +127,11 @@ public:
     // this word directly before allocating (e.g. BehaviourManager::AllocateBehaviour's
     // out-of-slots pre-check) -- exposed by name so callers never poke the counter by offset.
     s32 GetNumFreeObjects() const { return miNumObjectsFree; }
+    // DWARF CgsObjectPool.h:243 (PS3 line table: body at :245).
+    s32 GetNumAllocatedSlots() const
+    {
+        return N - miNumObjectsFree;
+    }
 
     // True when the slot at liIndex is currently allocated.
     bool IsObjectAllocated(TIndex liIndex) const

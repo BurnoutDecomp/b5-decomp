@@ -34,13 +34,6 @@ namespace CgsSceneManager
     // defined type; any TU that actually dereferenced the queue would have failed.
     class IntervalStack;
 
-    // Sentinel object index stored on the terminating sentinel interval
-    // (CgsIntervalList.cpp:28, KU_SENTINEL_OBJECT_INDEX = 65535).
-    static const u16 KU_SENTINEL_OBJECT_INDEX = 0xFFFF;
-
-    // Sentinel interval bound magnitude (CgsIntervalList.cpp:29, +/-1e7).
-    static const f32 KF_SENTINEL_INTERVAL = 10000000.0f;
-
     // ObjectToIntervalMap (CgsIntervalList.h:49/64, DWARF). 4 bytes: a u16 pair holding the
     // current array slot of this object's min-role [0] and max-role [1] intervals.
     struct ObjectToIntervalMap

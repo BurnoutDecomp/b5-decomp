@@ -44,12 +44,7 @@ namespace CgsSceneManager
     class VolumeManager;
     struct VolumeInstance;
 
-    // NOTE: the X360 member is `ContactGenerator* mpContactGenerator` (DWARF
-    // CgsOverlapCullingModule.h:154) -- the fine narrow-phase query owner that produces
-    // the contacts. In the committed tree `CgsSceneManager::ContactGenerator` is already
-    // taken as a NAMESPACE (CgsContactGenerationIO.h's QueryAccumulator IO payload), so to
-    // avoid forking that name the handle is modelled as an opaque void* here. It is only
-    // stored (SetContactGenerator) and read by the unreconstructed DoPairQuery body.
+    class ContactGenerator;   // ContactGen/CgsContactGenerationIO.h
 
     namespace OverlapCullingIO
     {
@@ -103,7 +98,7 @@ namespace CgsSceneManager
         // forwards to the typed Update.
         void CullOverlaps(void* lpInputBuffer, void* lpOutputBuffer);
 
-        void SetContactGenerator(void* lpContactGenerator);  // CgsOverlapCullingModule.h:95 (X360 ContactGenerator*)
+        void SetContactGenerator(ContactGenerator* lpContactGenerator) { mpContactGenerator = lpContactGenerator; }   // CgsOverlapCullingModule.h:95
 
         void ProcessAccumulatedQueries(OverlapCullingIO::OutputBuffer* lpOutputBuffer);  // @ 0x828C... :428
 
@@ -166,10 +161,10 @@ namespace CgsSceneManager
         // 143. Word 143 (+0x23C) is mpVolVolQuery -- proven twice: Construct @0x828C18E8
         // stores the Initialize result to `this+572` (== 0x23C), and DoPairQuery's
         // aggregate arm loads the query handle with `lwz r11, 0x23C(r27)`
-        // (0x828C1B8C / 0x828C1BC8). Nothing in the X360 export reads +0x238 at all,
-        // which is consistent with mpContactGenerator being write-only in this build
-        // (SetContactGenerator is its sole writer).
-        void* mpContactGenerator;  // X360 word 142 (+0x238) (ContactGenerator*)
+        // (0x828C1B8C / 0x828C1BC8).
+        // DWARF h:154. UpdateContactGeneration stores its stack ContactGenerator's address here every frame
+        // (0x828D5EE0) through SetContactGenerator; no function of this module reads +0x238 in ARTIST.
+        ContactGenerator* mpContactGenerator;  // X360 word 142 (+0x238)
 
         // X360 word 143 (+0x23C). Set by Construct, read by DoPairQuery's prim x
         // aggregate arm (which fills its 1xN input block in place and calls

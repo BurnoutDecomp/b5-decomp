@@ -17,8 +17,13 @@
 // The asserts sit on the lines ARTIST bakes and stream their message through the assert buffer as
 // ARTIST does (file string @0x820E7738): Init 423 @0x828FD75C, InternalAddHead 1081 @0x828C3928,
 // InternalAddTail 1109 @0x828FD8B4, InternalRemoveLastNode 1137 @0x828F51AC. The asserts of
-// InternalAddFirstNode / InternalRemoveHead / InternalRemoveTail are on their lines too; their
-// callers' own tests make them constant, so ARTIST keeps no site of them.
+// InternalAddFirstNode 1053 / InternalRemoveHead 1161 / InternalRemoveTail 1186 are on their lines too; their
+// callers' own tests of miCount make them constant, so ARTIST keeps no site of them. The LegacySrc copy of
+// this header has all three, with these texts, 226 lines above as for the four kept sites. The 1053 text
+// (0x820E7778) is also 1137's, which ARTIST does load (0x828BC5A8 / 0x828BC0D4); the 1161 / 1186 text is not
+// in the image, as a condition that always folds leaves it. ARTIST's code depends on all three: without them
+// the XDK hoists the string addresses of LooseOctree::MergeSubTreeRecursive (0x828BC3C8) and
+// SplitAndPropogateRecursive (0x828BBEB8) in another order.
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT_STREAM
@@ -1050,7 +1055,7 @@ template<class DataType, class IndexType>
 __forceinline void
 IndexedLinkedList<DataType,IndexType>::InternalAddFirstNode( IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {
-    // No assert on this line: the PS3 line table has no instruction at 1053 in any inlined copy (the neighbouring AddTail / RemoveLastNode asserts at 1109 / 1137 do).
+    CGS_ASSERT_STREAM_AT(miCount == 0, "This should only be called to add a node to list when it is zero length\n", CGS_ARTIST_INDEXED_LIST_FILE, 1053);
 
     IndexType liIndex = GetNodeOffset( lpNewNode );
 
@@ -1158,7 +1163,7 @@ template<class DataType, class IndexType>
 __forceinline IndexedLinkedListNode<DataType,IndexType>*
 IndexedLinkedList<DataType,IndexType>::InternalRemoveHead( )
 {
-    // No assert on this line: the PS3 line table has no instruction at 1161 in any inlined copy (the neighbouring AddTail / RemoveLastNode asserts at 1109 / 1137 do).
+    CGS_ASSERT_STREAM_AT(miCount > 1, "This should only be called if there is more than 1 node in the list\n", CGS_ARTIST_INDEXED_LIST_FILE, 1161);
 
     IndexedLinkedListNode<DataType,IndexType>* lpNode = &mpBase[miFirst];
 
@@ -1183,7 +1188,7 @@ template<class DataType, class IndexType>
 __forceinline IndexedLinkedListNode<DataType,IndexType>*
 IndexedLinkedList<DataType,IndexType>::InternalRemoveTail( )
 {
-    // No assert on this line: the PS3 line table has no instruction at 1186 in any inlined copy (the neighbouring AddTail / RemoveLastNode asserts at 1109 / 1137 do).
+    CGS_ASSERT_STREAM_AT(miCount > 1, "This should only be called if there is more than 1 node in the list\n", CGS_ARTIST_INDEXED_LIST_FILE, 1186);
 
     IndexedLinkedListNode<DataType,IndexType>* lpNode = &mpBase[miLast];
 

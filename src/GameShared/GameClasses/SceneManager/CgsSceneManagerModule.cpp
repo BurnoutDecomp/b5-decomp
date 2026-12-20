@@ -47,7 +47,6 @@
 #include "rw/math/vpu/matrix44affine_operation.h"                                         // rw::math::vpu::IsValid(Matrix44Affine)
 #define CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp"
 #define CGS_ARTIST_FILE_CGSSPATIALPARTITION_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h"
-#define CGS_ARTIST_FILE_CGSSPATIALPARTITION_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.cpp"
 
 // includes folded in from the CgsSceneManagerModule_w*.cpp partfiles (2026-09-15)
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"   // VolumeInstanceId (by-value param)
@@ -602,26 +601,23 @@ void SceneManagerModule::UpdateContactGeneration(CgsModule::IOBufferStack* lpInp
 {
     // DWARF CgsSceneManagerModule.cpp:466 _liPerf (the outer helper); ARTIST re-reads each inner region's monitor index at its stop
     // (e.g. 0x828D5DD0, 0x828D5E0C), so the inner regions are explicit Start/Stop pairs, not cached scopes.
-    ScopedPerfMon lUpdate(siContactGen_UpdatePerfMon);
+    ScopedPerfMon _liPerf(siContactGen_UpdatePerfMon);
 
     CGS_ASSERT_AT(lpInputBufferStack != NULL,  "lpInputBufferStack != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 468);
     CGS_ASSERT_AT(lpOutputBufferStack != NULL, "lpOutputBufferStack != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 469);
     CGS_ASSERT_AT(lpSceneInputBuffer != NULL,  "lpSceneInputBuffer != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 470);
     CGS_ASSERT_AT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 471);
 
-    CgsModule::IOBufferStack* lpInStack  = lpInputBufferStack;
-    CgsModule::IOBufferStack* lpOutStack = lpOutputBufferStack;
-
     // --- allocate the pipeline IO buffers on the in/out stacks ---
-    OverlapCullingIO::InputBuffer*     lpCullInput   = 0;
-    OverlapCullingIO::OutputBuffer*    lpCullOutput  = 0;
-    OverlapGenerationIO::OutputBuffer* lpGenOutput   = 0;
+    OverlapCullingIO::InputBuffer*     lpOverlapCullingInputBuffer     = 0;   // :474
+    OverlapCullingIO::OutputBuffer*    lpOverlapCullingOutputBuffer    = 0;   // :477
+    OverlapGenerationIO::OutputBuffer* lpOverlapGenerationOutputBuffer = 0;   // :478
     {
         if (siContactGen_IOBuffersPerfMon > -1)
             CgsDev::PerfMonCpu::StartMonitor(siContactGen_IOBuffersPerfMon);
-        lpInStack->CreateIOBuffer(&lpCullInput,  "OverlapCulling");
-        lpOutStack->CreateIOBuffer(&lpCullOutput, "OverlapCulling");
-        lpOutStack->CreateIOBuffer(&lpGenOutput,  "OverlapGeneration");
+        lpInputBufferStack->CreateIOBuffer(&lpOverlapCullingInputBuffer,  "OverlapCulling");
+        lpOutputBufferStack->CreateIOBuffer(&lpOverlapCullingOutputBuffer, "OverlapCulling");
+        lpOutputBufferStack->CreateIOBuffer(&lpOverlapGenerationOutputBuffer,  "OverlapGeneration");
         if (siContactGen_IOBuffersPerfMon > -1)
             CgsDev::PerfMonCpu::StopMonitor(siContactGen_IOBuffersPerfMon);
     }
@@ -630,7 +626,7 @@ void SceneManagerModule::UpdateContactGeneration(CgsModule::IOBufferStack* lpInp
     {
         if (siContactGen_GenerateOverlapsPerfMon > -1)
             CgsDev::PerfMonCpu::StartMonitor(siContactGen_GenerateOverlapsPerfMon);
-        mOverlapGenerator.GenerateOverlaps(lpGenOutput, &mEntityManager);
+        mOverlapGenerator.GenerateOverlaps(lpOverlapGenerationOutputBuffer, &mEntityManager);
         if (siContactGen_GenerateOverlapsPerfMon > -1)
             CgsDev::PerfMonCpu::StopMonitor(siContactGen_GenerateOverlapsPerfMon);
     }
@@ -648,28 +644,30 @@ void SceneManagerModule::UpdateContactGeneration(CgsModule::IOBufferStack* lpInp
         // reverse; DWARF calls both). Every accessor the bridge calls carries the console's own lock tripwire
         // ('Not locked for reading/writing'), so these brackets are load-bearing, not tidy.
         // (wave Q5 round-3 integration, 2026-08-19; registers resolved in f1.owner.md section 8)
-        CgsModule::LockBuffersForIO(lpCullInput, lpGenOutput);
-        BridgeOverlapGenerationToOverlapCulling(lpCullInput, lpGenOutput);
-        CgsModule::UnlockBuffersForIO(lpCullInput, lpGenOutput);
+        CgsModule::LockBuffersForIO(lpOverlapCullingInputBuffer, lpOverlapGenerationOutputBuffer);
+        BridgeOverlapGenerationToOverlapCulling(lpOverlapCullingInputBuffer, lpOverlapGenerationOutputBuffer);
+        CgsModule::UnlockBuffersForIO(lpOverlapCullingInputBuffer, lpOverlapGenerationOutputBuffer);
         if (siContactGen_BridgesPerfMon > -1)
             CgsDev::PerfMonCpu::StopMonitor(siContactGen_BridgesPerfMon);
     }
 
     // --- the query accumulator the culler writes alongside its output ---
-    ContactGenerator::QueryAccumulator* lpQueryAccumulator = 0;
-    {
-        if (siContactGen_IOBuffersPerfMon > -1)
-            CgsDev::PerfMonCpu::StartMonitor(siContactGen_IOBuffersPerfMon);
-        lpInStack->CreateIOBuffer(&lpQueryAccumulator, "QueryAccumulator");
-        if (siContactGen_IOBuffersPerfMon > -1)
-            CgsDev::PerfMonCpu::StopMonitor(siContactGen_IOBuffersPerfMon);
-    }
+    if (siContactGen_IOBuffersPerfMon > -1)
+        CgsDev::PerfMonCpu::StartMonitor(siContactGen_IOBuffersPerfMon);
+    ContactGenerator::QueryAccumulator* lpCGQueryAccumulator = 0;   // :508 (ARTIST 0x828D5E80, after the monitor start)
+    lpInputBufferStack->CreateIOBuffer(&lpCGQueryAccumulator, "QueryAccumulator");
+    if (siContactGen_IOBuffersPerfMon > -1)
+        CgsDev::PerfMonCpu::StopMonitor(siContactGen_IOBuffersPerfMon);
 
     // --- cull the overlaps ---
+    ContactGenerator lCG;   // :513
     {
         if (siContactGen_CullOverlapsPerfMon > -1)
             CgsDev::PerfMonCpu::StartMonitor(siContactGen_CullOverlapsPerfMon);
-        mOverlapCuller.CullOverlaps(lpCullInput, lpCullOutput);
+        // ARTIST 0x828D5EBC..0x828D5EE0: the accumulator goes into lCG (sp+0x60) and lCG's address into the culler (+0x238).
+        lCG.SetQueryAccumulator(lpCGQueryAccumulator);
+        mOverlapCuller.SetContactGenerator(&lCG);
+        mOverlapCuller.CullOverlaps(lpOverlapCullingInputBuffer, lpOverlapCullingOutputBuffer);
         if (siContactGen_CullOverlapsPerfMon > -1)
             CgsDev::PerfMonCpu::StopMonitor(siContactGen_CullOverlapsPerfMon);
     }
@@ -682,18 +680,18 @@ void SceneManagerModule::UpdateContactGeneration(CgsModule::IOBufferStack* lpInp
         // + LockForRead(cullOut) + LockForRead(genOut); sub_823B7190 @0x828D5FB0 unlocks in
         // reverse). Between them the console also prints the debug-only 'Contact count from
         // culler: N' line (0x828D5F48, gated on byte_83085B30 && gxMessageFilterFlags&1).
-        CgsModule::LockBuffersForIO(lpSceneOutputBuffer, lpCullOutput, lpGenOutput);
+        CgsModule::LockBuffersForIO(lpSceneOutputBuffer, lpOverlapCullingOutputBuffer, lpOverlapGenerationOutputBuffer);
         // ARTIST 0x828D5F24..0x828D5F80: byte 0x83085B30 (DWARF CgsSceneManagerModule.cpp:528 _lbPrintContactCount, a function static,
         // zero in the image) gating the debug print of the culler contact count (string 0x820F6E78, newline 0x82001CC4).
         static bool _lbPrintContactCount = false;
         if (_lbPrintContactCount)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "Contact count from culler: " << lpCullOutput->GetContactQueue()->GetLength() << "\n";
+                *CgsDev::Log::gpDebugPrint << "Contact count from culler: " << lpOverlapCullingOutputBuffer->GetContactQueue()->GetLength() << "\n";
         }
-        BridgeOverlapCullerToOutputBuffer(lpSceneOutputBuffer, lpCullOutput);
-        BridgeOverlapGenerationToOutputBuffer(lpSceneOutputBuffer, lpGenOutput);
-        CgsModule::UnlockBuffersForIO(lpSceneOutputBuffer, lpCullOutput, lpGenOutput);
+        BridgeOverlapCullerToOutputBuffer(lpSceneOutputBuffer, lpOverlapCullingOutputBuffer);
+        BridgeOverlapGenerationToOutputBuffer(lpSceneOutputBuffer, lpOverlapGenerationOutputBuffer);
+        CgsModule::UnlockBuffersForIO(lpSceneOutputBuffer, lpOverlapCullingOutputBuffer, lpOverlapGenerationOutputBuffer);
         if (siContactGen_BridgesPerfMon > -1)
             CgsDev::PerfMonCpu::StopMonitor(siContactGen_BridgesPerfMon);
     }
@@ -702,10 +700,10 @@ void SceneManagerModule::UpdateContactGeneration(CgsModule::IOBufferStack* lpInp
     {
         if (siContactGen_IOBuffersPerfMon > -1)
             CgsDev::PerfMonCpu::StartMonitor(siContactGen_IOBuffersPerfMon);
-        lpInStack->DestroyIOBuffer(&lpQueryAccumulator);
-        lpInStack->DestroyIOBuffer(&lpCullInput);
-        lpOutStack->DestroyIOBuffer(&lpGenOutput);
-        lpOutStack->DestroyIOBuffer(&lpCullOutput);
+        lpInputBufferStack->DestroyIOBuffer(&lpCGQueryAccumulator);
+        lpInputBufferStack->DestroyIOBuffer(&lpOverlapCullingInputBuffer);
+        lpOutputBufferStack->DestroyIOBuffer(&lpOverlapGenerationOutputBuffer);
+        lpOutputBufferStack->DestroyIOBuffer(&lpOverlapCullingOutputBuffer);
         if (siContactGen_IOBuffersPerfMon > -1)
             CgsDev::PerfMonCpu::StopMonitor(siContactGen_IOBuffersPerfMon);
     }
@@ -1909,10 +1907,7 @@ void SceneManagerModule::RemoveAllOwnerVolumeInstances(
 
         RemoveAllEntityVolumeInstances(liEntityIndex, lpOverlapGenerationInput);   // 0x828CDB10
 
-        mSpatialPartitionManager.GetSpatialPartition()->RemoveEntityFromGraph(liEntityIndex); // 0x828CDB28
-
-        CGS_ASSERT_AT(static_cast<u16>(liEntityIndex) < KI_MAX_NUM_ENTITIES,
-                   "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_FILE_CGSSPATIALPARTITION_CPP, 147);                            // 0x828CDB30
+        mSpatialPartitionManager.GetSpatialPartition()->RemoveEntity(liEntityIndex);   // DWARF CgsSpatialPartition.h:481: virtual call 0x828CDB28, its :147 assert inline at 0x828CDB30
         mEntityManager.RemoveEntity(liEntityIndex);                               // 0x828CDB58
     }
 }
@@ -3736,7 +3731,7 @@ namespace CgsSceneManager
 
             CgsGeometric::Sphere lSphere;                                                              // :1563
             lSphere.SetPosition(lRequest.mTransform.wAxis + lpVolume->GetRelativeTransform()->wAxis);
-            lSphere.SetRadius(VecFloat(lpVolume->GetRadius()));
+            lSphere.SetRadius(lpVolume->GetRadius());
             const u16 luResultIndex = lpCollisionGenerator->TestSphereAgainstPolySoupList(
                 &lSphere, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);               // :1572
             lpCollisionGenerator->Finish();                                                           // :1575
@@ -4118,4 +4113,3 @@ namespace CgsSceneManager
 }
 
 #undef CGS_ARTIST_FILE_CGSSPATIALPARTITION_H
-#undef CGS_ARTIST_FILE_CGSSPATIALPARTITION_CPP

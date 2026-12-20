@@ -51,7 +51,7 @@ SpatialPartition::AllocEntity(u16 lu16Index, u32 lx32EntityTypeFlags, Vector3 lP
 
     SpatialPartitionEntityNode& lEntity = maEntities[lu16Index];                                   // :123
 
-    maEntityBoundingSpheres[lu16Index].Set(lPosition, VecFloat(lfRadius));
+    maEntityBoundingSpheres[lu16Index].Set(lPosition, lfRadius);
     lEntity->mxTypeFlags = lx32EntityTypeFlags;
 
     return &lEntity;

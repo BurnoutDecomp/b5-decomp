@@ -147,7 +147,11 @@ namespace CgsSceneManager
         s32 GetVolumeIndexByID(VolumeId lVolumeId) const
         {
             const u32* lpuIndex = mVolumeIdToIndex.Get(lVolumeId);
-            return lpuIndex ? static_cast<s32>(*lpuIndex) : KI_INVALID_VOLUME_INDEX;
+            if (lpuIndex == NULL)
+            {
+                return KI_INVALID_VOLUME_INDEX;
+            }
+            return static_cast<s32>(*lpuIndex);
         }
 
         // h:133 @0x828C5E68 -- the rw collision volume behind a pool index. Two arms:

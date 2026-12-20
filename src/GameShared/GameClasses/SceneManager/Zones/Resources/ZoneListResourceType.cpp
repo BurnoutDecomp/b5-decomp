@@ -87,7 +87,11 @@ namespace CgsResource
         // Evidence for the pointer-to-byte cast: the counts table is s16 per zone and the size is a byte
         // distance from the resource base (ARTIST 0x828C34E4..0x828C3518: slwi 1, add, subf).
         const CgsSceneManager::ZoneList* lpZoneList = static_cast<const CgsSceneManager::ZoneList*>(lpResource);
-        return static_cast<uint32_t>(reinterpret_cast<const char*>(lpZoneList->GetZonePointCounts() + lpZoneList->GetTotalZones())
-                                     - static_cast<const char*>(lpResource));
+        const int16_t* lpiPointCountStarts = lpZoneList->GetZonePointCounts();
+        uint32_t luNumZones = lpZoneList->GetTotalZones();
+        // The end of the table first, then the base is taken off it: ARTIST 0x828D1E28 / 0x828D1E30 / 0x828D1E38.
+        lpiPointCountStarts += luNumZones;
+        uint32_t luSize = reinterpret_cast<uint32_t>(lpiPointCountStarts) - reinterpret_cast<uint32_t>(lpResource);
+        return luSize;
     }
 }

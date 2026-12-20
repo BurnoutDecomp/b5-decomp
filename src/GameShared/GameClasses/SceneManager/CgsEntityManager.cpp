@@ -64,6 +64,10 @@ static const char KAC_ENTITY_MANAGER_ARTIST_HEADER[] =
 namespace CgsSceneManager
 {
 
+// DWARF CgsEntityManager.cpp:27. 0.5f at 0x820F2708, the first scalar of this unit's own run, in front of CgsLooseOctree.cpp's
+// KF_NODE_HEIGHT_OFFSET (0x820F2718): the unit's other 0.5f reads (0x828AAAD4, 0x828BB29C, 0x828BBE40) load this one.
+const f32 KF_CAPSULE_RENDER_SPHERE_DISTANCE = 0.5f;
+
 // ===========================================================================
 // EntityManager::Construct   (DWARF body CgsEntityManager.cpp:51)
 //
@@ -286,7 +290,7 @@ u16 EntityManager::AddEntity(EntityId lEntityId)
         // ARTIST 0x828C61DC (line 146): out of line after the success path. The id prints through the print-mode store
         // (0x828C6238 `stw 2, 4(stream)`, E_PRINTMODE_HEXONCE) and the count is the pool's used slots (0x828C61F4..0x828C6220:
         // `lwzx +0x27100 ; subfic 0x2710`, N less the free counter).
-        CGS_FAIL_STREAM_AT("Failed to allocate entity " << CgsDev::E_PRINTMODE_HEXONCE << "0x" << lEntityId << " Num entities in system =" << (KI_MAX_NUM_ENTITIES - mEntityPool.GetNumFreeObjects()) << "\n", CGS_ARTIST_FILE, 146);
+        CGS_FAIL_STREAM_AT("Failed to allocate entity " << CgsDev::E_PRINTMODE_HEXONCE << "0x" << lEntityId << " Num entities in system =" << mEntityPool.GetNumAllocatedSlots() << "\n", CGS_ARTIST_FILE, 146);
     }
 
     return static_cast<u16>(liIndex);   // 0x828C61D0 / 0x828C62B4 `clrlwi r3, r31, 16` on both exits (0xFFFF when the pool is exhausted)

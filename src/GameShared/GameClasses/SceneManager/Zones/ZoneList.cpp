@@ -26,17 +26,23 @@ namespace CgsSceneManager
     void ZoneList::FixUp(void* lpBaseAddress)
     {
         // DWARF ZoneList.cpp:61 / :62.
-        u32 luZoneIndex = 0;
+        u32 luZoneIndex;
         u32 luPointIndex;
 
         // Add the base to each stored pointer (serialise-in: file-relative -> absolute).
         mpPoints = rw::RwPtrAddBasePtr(mpPoints, lpBaseAddress);
+
+        // PS3 keeps this per-point loop (line 75, `mtctr ; bdnz` at 0xC4D9A0) with nothing left in its body.
+        for (luPointIndex = 0; luPointIndex < muTotalPoints; ++luPointIndex)
+        {
+        }
+
         mpZones = rw::RwPtrAddBasePtr(mpZones, lpBaseAddress);
         mpuZonePointStarts = rw::RwPtrAddBasePtr(mpuZonePointStarts, lpBaseAddress);
         mpiZonePointCounts = rw::RwPtrAddBasePtr(mpiZonePointCounts, lpBaseAddress);
 
         // Fix up every embedded zone (mpZones is now absolute).
-        for (; luZoneIndex < muTotalZones; ++luZoneIndex)
+        for (luZoneIndex = 0; luZoneIndex < muTotalZones; ++luZoneIndex)
         {
             mpZones[luZoneIndex].FixUp(lpBaseAddress);
         }
@@ -47,11 +53,11 @@ namespace CgsSceneManager
     {
         // DWARF ZoneList.cpp:112 / :113: luZoneIndex and luPointIndex. There is no zero-count guard in ARTIST (the loop's own first
         // test is the `cmplwi 0 ; ble` at 0x828D065C) and the index is cleared before it (0x828D0654).
-        u32 luZoneIndex = 0;
+        u32 luZoneIndex;
         u32 luPointIndex;
 
         // Fix down every embedded zone first (mpZones is still absolute here).
-        for (; luZoneIndex < muTotalZones; ++luZoneIndex)
+        for (luZoneIndex = 0; luZoneIndex < muTotalZones; ++luZoneIndex)
         {
             mpZones[luZoneIndex].FixDown(lpBaseAddress);
         }
@@ -60,6 +66,12 @@ namespace CgsSceneManager
         mpZones = rw::RwPtrSubtractBasePtr(mpZones, lpBaseAddress);
         mpuZonePointStarts = rw::RwPtrSubtractBasePtr(mpuZonePointStarts, lpBaseAddress);
         mpiZonePointCounts = rw::RwPtrSubtractBasePtr(mpiZonePointCounts, lpBaseAddress);
+
+        // PS3 keeps this per-point loop (line 134, `mtctr ; bdnz` at 0xCA6788) with nothing left in its body.
+        for (luPointIndex = 0; luPointIndex < muTotalPoints; ++luPointIndex)
+        {
+        }
+
         mpPoints = rw::RwPtrSubtractBasePtr(mpPoints, lpBaseAddress);
     }
 }

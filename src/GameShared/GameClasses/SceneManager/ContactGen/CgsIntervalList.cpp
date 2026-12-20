@@ -36,6 +36,10 @@ namespace CgsSceneManager
     CGS_STATIC_ASSERT(offsetof(Interval, mu16Flags) == 0x16, "Native interval flags offset");
     CGS_STATIC_ASSERT(sizeof(ObjectToIntervalMap) == 4, "Native interval mapping stride");
 
+    // DWARF CgsIntervalList.cpp:28 / :29. The float is at 0x820F27C4, right after CgsLooseOctree.cpp's KF_MIN_Y (0x820F27C0).
+    const u16 KU_SENTINEL_OBJECT_INDEX = 65535;
+    const f32 KF_SENTINEL_INTERVAL = 10000000.0f;
+
     // CgsIntervalList.cpp:92 @ 0x828B4658
     //
     // Binds the caller-owned interval + object-map backing storage into the list and resets
@@ -89,11 +93,11 @@ namespace CgsSceneManager
         //   depth  = -lrMax.mfMinusZMaxInterval - lrMin.mfZMinInterval
         // ARTIST 0x828B4780..0x828B48F0: each extent is a float subtraction (fsubs) splatted into a VecFloat
         // (the VecFloat(float) constructor DWARF lists, through the stack) and tested with rw::math::vpu::IsZero.
-        CGS_ASSERT_AT(!rw::math::vpu::IsZero(rw::math::vpu::VecFloat(lrMin.mfXInterval - lrMax.mfXInterval)), "Bounding box added with zero width", CGS_ARTIST_ASSERT_FILE, 167);
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(lrMin.mfXInterval - lrMax.mfXInterval), "Bounding box added with zero width", CGS_ARTIST_ASSERT_FILE, 167);
 
-        CGS_ASSERT_AT(!rw::math::vpu::IsZero(rw::math::vpu::VecFloat(-lrMax.mfMinusYMaxInterval - lrMin.mfYMinInterval)), "Bounding box added with zero height", CGS_ARTIST_ASSERT_FILE, 168);
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(-lrMax.mfMinusYMaxInterval - lrMin.mfYMinInterval), "Bounding box added with zero height", CGS_ARTIST_ASSERT_FILE, 168);
 
-        CGS_ASSERT_AT(!rw::math::vpu::IsZero(rw::math::vpu::VecFloat(-lrMax.mfMinusZMaxInterval - lrMin.mfZMinInterval)), "Bounding box added with zero depth", CGS_ARTIST_ASSERT_FILE, 169);
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(-lrMax.mfMinusZMaxInterval - lrMin.mfZMinInterval), "Bounding box added with zero depth", CGS_ARTIST_ASSERT_FILE, 169);
 
         // Copy the two 24-byte Interval records into their slots (the X360 6-dword copy loops).
         mpaIntervals[luNewObjectMin] = lrMin;
@@ -113,18 +117,30 @@ namespace CgsSceneManager
     {
         CGS_ASSERT_AT(luIntervalIndex < muNumIntervals, "luIntervalIndex < muNumIntervals", CGS_ARTIST_ASSERT_FILE, 242);
 
-        const u32 luIntervalToMove = muNumIntervals - 1;
-        if (luIntervalIndex != luIntervalToMove)
+        if (luIntervalIndex == muNumIntervals - 1)
         {
-            // DWARF locals luIntervalToMove / luMinMaxIndex. ARTIST 0x828AB0DC..0x828AB104 derives the source as
-            // &mpaIntervals[muNumIntervals] - 1 (count * 24 + base, then -0x18) and 0x828AB120 re-reads the base and the moved
-            // slot for its flags and object index.
-            mpaIntervals[luIntervalIndex] = *(mpaIntervals + muNumIntervals - 1);
-
-            const u8 luMinMaxIndex = (mpaIntervals[luIntervalIndex].mu16Flags == 1) ? KI_MAX_INDEX : KI_MIN_INDEX;
-            mpaObjectToIntervalMap[mpaIntervals[luIntervalIndex].mu16ObjectIndex].SetIntervalIndex(luMinMaxIndex, luIntervalIndex);
+            --muNumIntervals;
         }
-        muNumIntervals = muNumIntervals - 1;
+        else
+        {
+            // DWARF CgsIntervalList.cpp:251 / :252. The source is the last live slot (ARTIST 0x828AB0DC..0x828AB100) and
+            // 0x828AB120 re-reads the base and the moved slot for its flags and object index.
+            u32 luMinMaxIndex;
+            u32 luIntervalToMove = muNumIntervals - 1;
+            mpaIntervals[luIntervalIndex] = mpaIntervals[luIntervalToMove];
+
+            if (mpaIntervals[luIntervalIndex].mu16Flags == 1)
+            {
+                luMinMaxIndex = KI_MAX_INDEX;
+            }
+            else
+            {
+                luMinMaxIndex = KI_MIN_INDEX;
+            }
+            mpaObjectToIntervalMap[mpaIntervals[luIntervalIndex].mu16ObjectIndex].SetIntervalIndex(static_cast<u8>(luMinMaxIndex), luIntervalIndex);
+
+            --muNumIntervals;
+        }
     }
 
     // CgsIntervalList.cpp:285 @ 0x828AB168
