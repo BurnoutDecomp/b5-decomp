@@ -76,13 +76,6 @@
 #include "../Physics/DeformationManager/BrnDeformationManager_Output.cpp"  // holds functions of BrnDeformationManager.cpp (x360 tree split)
 #include "../Physics/DeformationManager/BrnDeformationDebugComponent.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
-#include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject_Update.cpp"  // holds functions of BrnDeformableObject.cpp (x360 tree split)
-#include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject_Lifecycle.cpp"  // holds functions of BrnDeformableObject.cpp (x360 tree split)
-#include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject_GlassState.cpp"  // holds functions of BrnDeformableObject.cpp (x360 tree split)
-#include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject_Detach.cpp"  // holds functions of BrnDeformableObject.cpp (x360 tree split)
-#include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject_Contacts.cpp"  // holds functions of BrnDeformableObject.cpp (x360 tree split)
-#include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject_BBox.cpp"  // holds functions of BrnDeformableObject.cpp (x360 tree split)
-#include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject_IKSkinning.cpp"  // holds functions of BrnDeformableObject.cpp (x360 tree split)
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDetachedWheelManager.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.cpp"

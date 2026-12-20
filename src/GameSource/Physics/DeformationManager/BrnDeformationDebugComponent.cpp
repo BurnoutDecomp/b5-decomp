@@ -118,8 +118,8 @@ namespace Deformation
     extern f32 kfPartStaticFriction;
     extern VecFloat kfJointPenetrationMultiplier;     // BrnPhysicalBodyPart.cpp (VecFloat slots)
     extern VecFloat kfJointForceMultiplier;
-    extern VecFloat kfAngularVelocityForDetachment;   // BrnDeformableObject_Detach.cpp
-    extern VecFloat kfAngularVelocityDecay;
+    extern VecFloat KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT;   // BrnDeformableObject.cpp
+    extern VecFloat KF_ANGULAR_VELOCITY_DECAY;
 
     extern bool kbAllowDeformationDebug;
     extern bool kbAllowRandomPartDetachment;
@@ -542,8 +542,8 @@ namespace Deformation
                                                                       void* lpUserData)
     {
         DeformationDebugComponent* lpThis = static_cast<DeformationDebugComponent*>(lpUserData);
-        kfAngularVelocityForDetachment = lpThis->mfAngularVelocityForDetachment;
-        kfAngularVelocityDecay = lpThis->mfAngularVelocityDecay;
+        KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT = lpThis->mfAngularVelocityForDetachment;
+        KF_ANGULAR_VELOCITY_DECAY = lpThis->mfAngularVelocityDecay;
     }
 
     // ARTIST registers the folded empty BaseCollisionGenerator::Destruct body for this action.
@@ -698,8 +698,8 @@ namespace Deformation
         RegisterVariable( &kfPartStaticFriction, KPC_GROUP_PARTS, "Part static friction" );
         SetStep( &kfPartStaticFriction, KF_SENSOR_STEP );
 
-        mfAngularVelocityForDetachment = kfAngularVelocityForDetachment;
-        mfAngularVelocityDecay         = kfAngularVelocityDecay;
+        mfAngularVelocityForDetachment = KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT;
+        mfAngularVelocityDecay         = KF_ANGULAR_VELOCITY_DECAY;
         RegisterVariable( &mfAngularVelocityForDetachment, KPC_GROUP_DETACH, "Angular velocity for detachment" );
         SetStep( &mfAngularVelocityForDetachment, KF_SENSOR_STEP );
         RegisterVariable( &mfAngularVelocityDecay, KPC_GROUP_DETACH, "Angular velocity decay" );
