@@ -23,36 +23,28 @@
 
 #include "types.hpp"
 
-// Lion member value-type tags (mType). The byte-swap width per type is taken from
-// the X360 EndianTwiddle jump table.
+// Lion member value-type tags (mType). DWARF has no enum for them. The names are the ones ARTIST's own table gives the
+// values (gLionMemberTypeNameStrings 0x82F35D70, {tag, name}) and the sizes those of gLionMemberTypeSizes 0x82F35E30;
+// only COLOUR differs from the table's spelling ("RGBA"). The tokens agree: 5 tags the U32 members
+// (cParticleDescriptor::mLodGroup), 6 the S32 ones (cParticleMaterial::mFrameBase), 15 the cVector ones.
 enum ELionMemberType
 {
-    E_LION_MEMBER_NONE   = 0,
-    // mType 1 -> a single BYTE member. EndianTwiddle's jump table has no case for it,
-    // which is correct -- one byte has no byte order. Named from the members that carry
-    // it in the shipped tables: in gLionParticleParserMatTokenTable it tags XFRAMES @56,
-    // YFRAMES @57, BLEND_MODE @58, ALPHA_TEST_MODE @59, ALPHA_TEST_VALUE @60,
-    // Z_TEST_MODE @61, U_COORD_OPTION @63, V_COORD_OPTION @64, TEX_ANIM_OPTIONS @65,
-    // SHADER @66 and NORMAL_OPTION @67 -- twelve consecutive one-byte slots, and
-    // cParticleMaterial::Build @0x8290E500 writes SHADER with an `stb` at +0x42 == 66.
-    E_LION_MEMBER_U8     = 1,
-    // mType 3,4 -> a 16-bit value.
-    E_LION_MEMBER_S16    = 3,
-    E_LION_MEMBER_U16    = 4,
-    // mType 5..11,14 -> a single 32-bit value.
-    E_LION_MEMBER_S32    = 5,
-    E_LION_MEMBER_U32    = 6,
-    E_LION_MEMBER_F32    = 7,
-    E_LION_MEMBER_ENUM   = 8,
-    E_LION_MEMBER_STRUCT = 9,
-    E_LION_MEMBER_HASH   = 10,
-    E_LION_MEMBER_COLOUR = 11,
-    // mType 12 -> a 64-byte block (e.g. a 4x4 matrix), 16 words.
-    E_LION_MEMBER_MATRIX = 12,
-    // mType 13,15 -> a 16-byte block (4 words, e.g. a vector / quaternion).
-    E_LION_MEMBER_VECTOR = 13,
-    E_LION_MEMBER_POINTER = 14,
-    E_LION_MEMBER_QUAT   = 15,
+    E_LION_MEMBER_NONE     = 0,
+    E_LION_MEMBER_U8       = 1,     // one byte: EndianTwiddle's jump table has no case for it
+    E_LION_MEMBER_S8       = 2,
+    E_LION_MEMBER_U16      = 3,
+    E_LION_MEMBER_S16      = 4,
+    E_LION_MEMBER_U32      = 5,
+    E_LION_MEMBER_S32      = 6,
+    E_LION_MEMBER_F32      = 7,
+    E_LION_MEMBER_CALLBACK = 8,
+    E_LION_MEMBER_FLAG     = 9,     // one bit (mValue) of the 32-bit flag word at mOffset
+    E_LION_MEMBER_HASH     = 10,
+    E_LION_MEMBER_COLOUR   = 11,
+    E_LION_MEMBER_MATRIX   = 12,    // 64 bytes, 16 words
+    E_LION_MEMBER_QUAT     = 13,    // 16 bytes, 4 words
+    E_LION_MEMBER_STRING   = 14,
+    E_LION_MEMBER_VECTOR   = 15,    // 16 bytes, 4 words
 };
 
 // LionTokeniser.h:38
@@ -73,11 +65,18 @@ struct sLionMemberToken
 // LionTokeniser.h:138
 struct cLionTokenTable
 {
+    // DWARF LionTokeniser.h:140 / :148. The constructor stores the array and hashes the member names; the
+    // destructor is empty (ARTIST's atexit thunks for these tables are a bare `blr`, e.g. 0x82C75838). A
+    // table defined at file scope is therefore {pointer in .data} plus a start-up initialiser that calls
+    // BuildHashes and registers that thunk (0x82C70590: `bl cLionTokenTable::BuildHashes; bl atexit`).
+    cLionTokenTable(sLionMemberToken* apTokens) : mpTokens(apTokens) { BuildHashes(); }
+    ~cLionTokenTable() {}
+
     void BuildHashes();
 
     // void EndianTwiddle(void* apStruct) const: walk every token and byte-swap each
-    // member of the struct image based at apStruct. Nested struct members (mType
-    // E_LION_MEMBER_STRUCT) that re-appear at the same offset later in the table are
+    // member of the struct image based at apStruct. Flag members (mType
+    // E_LION_MEMBER_FLAG) that re-appear at the same offset later in the table are
     // twiddled only once.
     void EndianTwiddle(void* apStruct) const;
 

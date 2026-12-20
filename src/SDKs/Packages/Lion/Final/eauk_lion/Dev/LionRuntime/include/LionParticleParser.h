@@ -15,20 +15,20 @@
 // what cParticleDescriptor / cParticleBehaviour / cParticleMaterial::Delocate use to
 // byte-swap a saved effect for a different-endian target.
 //
-// Bodies (the table data itself, transcribed from the X360 .rdata) live in
+// Bodies (the table data itself, transcribed from the X360 .data) live in
 // LionParticleParser.cpp; the X360 addresses are in that file's banner.
 // ============================================================================
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTokeniser.h"
 
 // cParticleDescriptor's 22 member tokens   (X360 cLionTokenTable @0x82F36A34)
-extern const cLionTokenTable gLionParticleParserDesTokenTable;
+extern cLionTokenTable gLionParticleParserDesTokenTable;
 
 // cParticleBehaviour's 88 member tokens    (X360 cLionTokenTable @0x82F36A38)
-extern const cLionTokenTable gLionParticleParserBehTokenTable;
+extern cLionTokenTable gLionParticleParserBehTokenTable;
 
 // cParticleMaterial's 46 member tokens     (X360 cLionTokenTable @0x82F36A3C)
-extern const cLionTokenTable gLionParticleParserMatTokenTable;
+extern cLionTokenTable gLionParticleParserMatTokenTable;
 
 // cParticleWaveForm's 13 member tokens     (X360 cLionTokenTable @0x82F36A40)
-extern const cLionTokenTable gLionParticleParserWaveTokenTable;
+extern cLionTokenTable gLionParticleParserWaveTokenTable;

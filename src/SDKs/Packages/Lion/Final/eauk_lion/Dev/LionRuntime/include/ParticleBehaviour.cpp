@@ -25,9 +25,15 @@
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTokeniser.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include <float.h>
 
 // ----------------------------------------------------------------------------
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleParser.h"
+
+// ParticleBehaviour.cpp:42 -- ARTIST's start-up initialiser 0x82C70760 (_cinit slot 0x82CD3114) fills the four lanes of
+// 0x83123700 with the float at 0x820FEC38 (0x34000000 == 2^-23 == FLT_EPSILON). No ARTIST function reads it.
+// (DWARF also declares the volatile floats dPB_CLAMP_MAX :39 and dPARTICLE_TIME_STEP :40; they need no initialiser.)
+const rw::math::vpu::Vector4 kvEpsilon(FLT_EPSILON, FLT_EPSILON, FLT_EPSILON, FLT_EPSILON);
 
 // ----------------------------------------------------------------------------
 // small store-for-store helpers (a cVector lane-set is one aligned vector store on

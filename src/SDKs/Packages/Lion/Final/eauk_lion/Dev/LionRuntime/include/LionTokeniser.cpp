@@ -3,12 +3,13 @@
 //
 // Lion token hashing and byte-order conversion.
 // Reconstructed from the DecFIGS DWARF hints + the X360 asm (asm is authority for
-// the per-type swap widths and the struct-token dedup logic). Members are
+// the per-type swap widths and the flag-token dedup logic). Members are
 // accessed by name; the byte-swaps are DWARF's own per-arm lpBY blocks (see EndianTwiddle).
 // ============================================================================
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTokeniser.h"
 #include "SDKs/Packages/Lion/Final/eauk_common/Common/ElfHash.h"
+#include "SDKs/Packages/Lion/Final/eauk_common/Common/KeyTable.h"
 
 // ----------------------------------------------------------------------------
 // sLionMemberToken::EndianTwiddle  @ 0x82908B48
@@ -28,8 +29,8 @@ void sLionMemberToken::EndianTwiddle(void* apStruct) const
         switch (mType)
         {
             // mType 3,4 -> one 16-bit value.
-            case E_LION_MEMBER_S16:
             case E_LION_MEMBER_U16:
+            case E_LION_MEMBER_S16:
             {
                 u8* lpBY = lpStruct + mOffset;
                 // Cast: lpBY is U8* (DWARF :1049); the swapped half-word is stored back with ARTIST 0x82908BC4 `sth`.
@@ -38,14 +39,14 @@ void sLionMemberToken::EndianTwiddle(void* apStruct) const
             }
 
             // mType 5..11,14 -> one 32-bit value.
-            case E_LION_MEMBER_S32:
             case E_LION_MEMBER_U32:
+            case E_LION_MEMBER_S32:
             case E_LION_MEMBER_F32:
-            case E_LION_MEMBER_ENUM:
-            case E_LION_MEMBER_STRUCT:
+            case E_LION_MEMBER_CALLBACK:
+            case E_LION_MEMBER_FLAG:
             case E_LION_MEMBER_HASH:
             case E_LION_MEMBER_COLOUR:
-            case E_LION_MEMBER_POINTER:
+            case E_LION_MEMBER_STRING:
             {
                 u8* lpBY = lpStruct + mOffset;
                 // Cast: lpBY is U8* (DWARF :1062); the swapped word is stored back with ARTIST 0x82908BFC `stw`.
@@ -55,8 +56,8 @@ void sLionMemberToken::EndianTwiddle(void* apStruct) const
             }
 
             // mType 13,15 -> 16-byte block (4 words).
-            case E_LION_MEMBER_VECTOR:
             case E_LION_MEMBER_QUAT:
+            case E_LION_MEMBER_VECTOR:
             {
                 u32 lOff = mOffset;
                 for (u32 i = 0; i < 4; ++i)
@@ -95,7 +96,7 @@ void sLionMemberToken::EndianTwiddle(void* apStruct) const
 // ----------------------------------------------------------------------------
 // cLionTokenTable::EndianTwiddle  @ 0x82908E08
 // Walk every token in the table and byte-swap the corresponding member of the
-// struct image based at apStruct. A struct-typed member (E_LION_MEMBER_STRUCT)
+// struct image based at apStruct. A flag member (E_LION_MEMBER_FLAG)
 // that re-appears at the same offset later in the table is twiddled only once
 // (the first occurrence is skipped so the later duplicate performs the swap).
 // ----------------------------------------------------------------------------
@@ -108,13 +109,13 @@ void cLionTokenTable::EndianTwiddle(void* apStruct) const
 
     for (const sLionMemberToken* lpToken = mpTokens; lpToken->mType != E_LION_MEMBER_NONE; ++lpToken)
     {
-        if (lpToken->mType == E_LION_MEMBER_STRUCT)
+        if (lpToken->mType == E_LION_MEMBER_FLAG)
         {
             const sLionMemberToken* lpScan = lpToken + 1;
             u32 luDuplicate = 0;
             for (; lpScan->mType != E_LION_MEMBER_NONE; ++lpScan)
             {
-                if (lpScan->mType == E_LION_MEMBER_STRUCT && lpToken->mOffset == lpScan->mOffset)
+                if (lpScan->mType == E_LION_MEMBER_FLAG && lpToken->mOffset == lpScan->mOffset)
                 {
                     luDuplicate = 1;
                 }
@@ -141,3 +142,59 @@ void cLionTokenTable::BuildHashes()
             lpToken->mHash = 0;
     }
 }
+
+// ----------------------------------------------------------------------------
+// The member-type tables (DWARF LionTokeniser.cpp:24-69; external linkage). ARTIST .data:
+//   gLionMemberTypeNameStrings sKeyString[16] @0x82F35D70   gLionMemberTypeNameTable {16, 0x82F35D70} @0x82F36A54
+//   gLionMemberTypeSizes       sKeyValue[16]  @0x82F35E30   gLionMemberTypeSizeTable {16, 0x82F35E30} @0x82F36A4C
+// A cKeyValueTable has nothing to hash, so only the name table has a start-up initialiser
+// (0x82C70680, _cinit slot 0x82CD3100: `b cKeyStringTable::BuildHashes`).
+// Each sKeyValue is {type tag, size in bytes}.
+// ----------------------------------------------------------------------------
+// LionTokeniser.cpp:24
+sKeyString gLionMemberTypeNameStrings[16] =
+{
+    { 0, "none", 0 },
+    { 1, "U8", 0 },
+    { 2, "S8", 0 },
+    { 3, "U16", 0 },
+    { 4, "S16", 0 },
+    { 5, "U32", 0 },
+    { 6, "S32", 0 },
+    { 7, "FP32", 0 },
+    { 8, "CALLBACK", 0 },
+    { 9, "FLAG", 0 },
+    { 10, "HASH", 0 },
+    { 11, "RGBA", 0 },
+    { 14, "STRING", 0 },
+    { 12, "MATRIX", 0 },
+    { 13, "QUAT", 0 },
+    { 15, "VECTOR", 0 },
+};
+
+// LionTokeniser.cpp:46
+sKeyValue gLionMemberTypeSizes[16] =
+{
+    { 0, 0 },
+    { 1, 1 },
+    { 2, 1 },
+    { 3, 2 },
+    { 4, 2 },
+    { 5, 4 },
+    { 6, 4 },
+    { 7, 4 },
+    { 8, 4 },
+    { 9, 4 },
+    { 10, 4 },
+    { 11, 4 },
+    { 14, 4 },
+    { 12, 64 },
+    { 13, 16 },
+    { 15, 16 },
+};
+
+// LionTokeniser.cpp:68
+cKeyValueTable gLionMemberTypeSizeTable(gLionMemberTypeSizes, 16);
+
+// LionTokeniser.cpp:69
+cKeyStringTable gLionMemberTypeNameTable(gLionMemberTypeNameStrings, 16);

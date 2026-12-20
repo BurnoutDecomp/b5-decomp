@@ -8,6 +8,7 @@
 // name. These three functions are this TU's full recon ledger.
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionChunkManager.h"
+#include "SDKs/Packages/Lion/Final/eauk_common/Common/KeyTable.h"
 
 void cLionChunk::UnLink()
 {
@@ -103,3 +104,49 @@ void cLionChunkManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocator)
     mpAllocator = apAllocator;
     mpChunks    = 0;
 }
+
+// ----------------------------------------------------------------------------
+// The chunk-type names (DWARF LionChunkManager.cpp:143 / :189; static, so internal linkage).
+// ARTIST .data: sKeyString[33] @0x82F348D0, cKeyStringTable {33, 0x82F348D0} @0x82F369AC; the start-up
+// initialiser 0x82C70470 (_cinit slot 0x82CD30A4) is `b cKeyStringTable::BuildHashes`.
+// ----------------------------------------------------------------------------
+// LionChunkManager.cpp:143
+static sKeyString gLionChunkTypeStrings[33] =
+{
+    { 0, "unknown", 0 },
+    { 1, "LION_EFFECT", 0 },
+    { 2, "LION_GEOM", 0 },
+    { 3, "LION_FORCES", 0 },
+    { 4, "LION_PARTICLES", 0 },
+    { 5, "LION_POSTPRO", 0 },
+    { 6, "LION_LIGHTS", 0 },
+    { 7, "LION_TRAILS", 0 },
+    { 8, "DESCRIPTOR", 0 },
+    { 9, "BEHAVIOUR", 0 },
+    { 10, "MATERIAL", 0 },
+    { 11, "WAVEFORM_ALPHA", 0 },
+    { 12, "WAVEFORM_RGB", 0 },
+    { 13, "WAVEFORM_X", 0 },
+    { 14, "WAVEFORM_Y", 0 },
+    { 15, "WAVEFORM_Z", 0 },
+    { 16, "POSTPRO_BEHAVIOUR", 0 },
+    { 17, "POSTPRO_DESCRIPTOR", 0 },
+    { 18, "LIGHT_BEHAVIOUR", 0 },
+    { 19, "LIGHT_DESCRIPTOR", 0 },
+    { 20, "GROPER", 0 },
+    { 21, "GROPER_PASS", 0 },
+    { 22, "GROPER_UV", 0 },
+    { 23, "GROPER_BINDGROUP", 0 },
+    { 24, "GROPER_BINDING", 0 },
+    { 25, "GROPER_STATE", 0 },
+    { 26, "GROPER_WAVEFORM_ALPHA", 0 },
+    { 27, "GROPER_WAVEFORM_ALPHATEST", 0 },
+    { 28, "GROPER_WAVEFORM_MIPMAPBIAS", 0 },
+    { 29, "GROPER_WAVEFORM_RGB", 0 },
+    { 30, "GROPER_WAVEFORM_UV", 0 },
+    { 32, "GEOM_BEHAVIOUR", 0 },
+    { 31, "GEOM_DESCRIPTOR", 0 },
+};
+
+// LionChunkManager.cpp:189
+static cKeyStringTable gLionChunkTypeTable(gLionChunkTypeStrings, 33);
