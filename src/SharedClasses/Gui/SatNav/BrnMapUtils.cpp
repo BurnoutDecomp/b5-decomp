@@ -94,6 +94,11 @@ const Vector4 MapTransform::smv4SatNavViewRectSD(0.750781238079071f, 0.665277779
 // through SetSatNavRect by its high-definition argument (issue #11).
 Vector4 MapTransform::smv4SatNavViewRect = MapTransform::smv4SatNavViewRectHD;
 
+// DWARF BrnMapUtils.h:281 / :282, in this order. Both initialisers (0x82C52360 -> 0x82FB31D0, 0x82C523A8 -> 0x82FB3000) store {0 (0x82001CC0),
+// 0.169722 (0x820589B4), 1 (0x82001C98), 0.838889 (0x820589B0)}; nothing in the image reads either.
+const Vector4 MapTransform::smv4MainMapViewRect(0.0f, 0.16972200572490692f, 1.0f, 0.8388890027999878f);
+const Vector4 MapTransform::smv4EventMapViewRect(0.0f, 0.16972200572490692f, 1.0f, 0.8388890027999878f);
+
 Vector4 MapTransform::smv4ZoomedWorldRect; // Native default construction performs no store.
 Matrix33 MapTransform::smm33ZoomedWorldTransform = MapTransform::MakeCoordSpaceFromRect(MapTransform::smv4NormalizedRect);
 Matrix33 MapTransform::smm33ZoomedViewportTransform = MapTransform::MakeCoordSpaceFromRect(MapTransform::smv4NormalizedRect);

@@ -101,6 +101,8 @@ namespace BrnGui
         // DWARF h:125. The pulse bank count; it is why there are four ParticleSystem2d
         // members and a four-entry mfLastProp. The pulse LAYER itself is out of scope.
         static const s32 KI_MAX_PULSES      = 4;
+        // DWARF h:128 (the pulse's tint; ARTIST 0x82FB35B0, set by the dynamic initialiser 0x82C512F8).
+        static const Vector3 KV_PULSE_COLOUR;
 
     public:
 

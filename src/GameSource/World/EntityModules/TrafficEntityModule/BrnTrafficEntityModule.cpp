@@ -26,6 +26,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"                   // CgsCore::KF_MPH_TO_MPS / KF_MPS_TO_MPH (the namespace-scope constants below)
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficDebugComponent.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // CGS_ASSERT
@@ -147,6 +148,117 @@ static const char KAC_ARTIST_ASSERT_HEADER[] =
 // BrnTrafficEntityModule.h's asserts use the header's own literal BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE:
 // ARTIST keeps one pooled copy of the path, shared with the inlined header accessors (e.g.
 // GetTrafficPhysicsInfoForVehicl 0x82714514: one r27 for GetVehicle h:2459 and h:2500..2510).
+
+// ----------------------------------------------------------------------------------------------------------------
+// DWARF BrnTrafficEntityModule.cpp:85..:414 -- the file's namespace-scope constants whose initialisers ARTIST runs at
+// start-up, in DWARF (== source) order: ARTIST's _cinit table keeps definition order inside a file, so slots
+// 0x82CD23A4..0x82CD2450 are these, in this order. Values are read from each initialiser's body (address in each
+// comment), .bss destination in brackets. Names, types and order are DWARF's; no value is tuned.
+// (Anonymous namespace, like the rest of this file's constants: the already-registered initialisers keep their names.)
+// ----------------------------------------------------------------------------------------------------------------
+namespace BrnTraffic
+{
+namespace
+{
+    // :110 / :111 -- .data 0x82F2FE84 / 0x82F2FE88 (398.0 / 122.0); :112 -- slot 0x82CD23A4, initialiser 0x82C66700 [0x8300CBF0].
+    const f32 KF_HULL_SYNC_ERROR_TEXT_POS_X = 398.0f;
+    const f32 KF_HULL_SYNC_ERROR_TEXT_POS_Y = 122.0f;
+    const Vector2 K_HULL_SYNC_ERROR_TEXT_POS(KF_HULL_SYNC_ERROR_TEXT_POS_X, KF_HULL_SYNC_ERROR_TEXT_POS_Y);
+
+    // :129 / :130 -- K_MIN is constant-initialised (.data 0x82F2FE8C == 0x7ACE); K_MAX is slot 0x82CD23A8, initialiser
+    // 0x82C66740 (`lwz 0x82F2FE8C ; addi +0x23 ; stw`) [0x8300CB54]: MIN + 35. The drain's range test reads both ends.
+    const CgsSceneManager::SceneQueryId K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID = 31438u;
+    const CgsSceneManager::SceneQueryId K_MAX_AI_TRAFFIC_VOLUME_QUERY_ID = K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID + 35u;
+
+    // :163 -- slot 0x82CD23AC, initialiser 0x82C66758: lfs 0x820BA8E0 (8.0) ; lvewx ; vspltw [0x8300D000].
+    const VecFloat KVF_SELFILLUMINATION_MULTIPLER(8.0f);
+
+    // :201 .. :204 -- slots 0x82CD23B0 (zero vector, 0x82C66780 [0x8300CCB0]), 0x82CD23B4 (100.0 from 0x820BA5C8
+    // [0x8300CCC0]), 0x82CD23B8 (0.5 from 0x820BA62C [0x8300C990]), 0x82CD23BC (40000.0 [0x8300CA10]).
+    const Vector3  K_HACK_NETWORK_CAR_INVALID_SPAWN_POINT(0.0f, 0.0f, 0.0f);
+    const VecFloat KF_HACK_NETWORK_XZ_INVALID_SPAWN_DIST_SQ(100.0f);
+    const VecFloat KF_HACK_NETWORK_XZ_INVALID_SPAWN_DIST_MIN_Y(0.5f);
+    const VecFloat KF_HACK_NETWORK_XZ_INVALID_SPAWN_DIST_Y_DIST_SQ(40000.0f);
+
+    // :207 -- slot 0x82CD23C0, initialiser 0x82C66810 (eight Vector4 built on the stack, copied to [0x8300CA40]); the
+    // 32 lanes are the stfs stores at 0x82C66828..0x82C66914 in stack order.
+    Vector4 KAV_GLASS_FRACTURE_UV_OFFSETS[8] =
+    {
+        Vector4(-0.0f,  0.5f,  0.9f,  0.1f),
+        Vector4(-0.2f, -0.7f,  0.3f,  0.8f),
+        Vector4(-0.5f,  0.8f,  0.6f,  0.9f),
+        Vector4(-0.1f,  0.7f,  0.5f,  0.7f),
+        Vector4(-0.9f, -0.9f,  0.8f,  0.4f),
+        Vector4(-0.5f,  0.3f,  0.6f,  0.6f),
+        Vector4(-0.8f,  0.5f,  0.5f,  0.1f),
+        Vector4(-0.3f, -0.3f,  0.9f,  0.4f)
+    };
+
+    // :231 -- slot 0x82CD23C4, initialiser 0x82C66990: lfs 0x820BA4D0 (0.7) [0x8300CEE0].
+    const VecFloat KF_AVOIDANCE_OVERALLRISK_BRAKE(0.7f);
+
+    // :238 / :239 / :240 -- slots 0x82CD23C8 (0.75 [0x8300CCF0]), 0x82CD23CC (0.9 [0x8300CA00]), 0x82CD23D0 (0.75 [0x8300CC10]).
+    // ProcessContactPoint reads :238 (both front/back tests, 0x82720E40) and :240 (the sideways test, 0x82720E10); :239 has no reader.
+    const VecFloat KF_CONTACT_FRONT_BACK(0.75f);
+    const VecFloat KF_CONTACT_SIDE(0.9f);
+    const VecFloat KF_CONTACT_DISCARD_SIDE(0.75f);
+
+    // :255 -- slot 0x82CD23D4, initialiser 0x82C66A30: lfs 0x82F31928 (KF_MPH_TO_MPS) * lfs 0x820BA86C (2.0), splat [0x8300CB90].
+    const VecFloat KF_MIN_SPEED_TO_RECOVER(CgsCore::KF_MPH_TO_MPS * 2.0f);
+
+    // :284 .. :288 -- slots 0x82CD23D8 (50 [0x8300CBA0]), 23DC (130 [0x8300C9E0]), 23E0 (110 [0x8300CAE0]), 23E4 (0.9397 [0x8300CED0]),
+    // 23E8 (0.6428 [0x8300CAF0]); each lfs + lvewx + vspltw.
+    const VecFloat KF_SHOWTIME_SPAWN_MIN_CAMERA_DISTANCE(50.0f);
+    const VecFloat KF_SHOWTIME_SPAWN_MAX_CAMERA_DISTANCE(130.0f);
+    const VecFloat KF_SHOWTIME_SPAWN_MIN_CAMERA_DIST_AHEAD(110.0f);
+    const VecFloat KF_SHOWTIME_SPAWN_MAX_COS_ANGLE(0.9397f);
+    const VecFloat KF_SHOWTIME_SPAWN_MIN_COS_ANGLE(0.6428f);
+
+    // :302 -- slot 0x82CD23EC, initialiser 0x82C66B30: lfs 0x82F31928 * lfs 0x820BA60C (90.0) [0x8300CB50].
+    const f32 KF_CALCACCEL_MAX_SCALED_SPEED = CgsCore::KF_MPH_TO_MPS * 90.0f;
+
+    // :305 .. :308 -- slots 0x82CD23F0 (0.3 [0x8300CCA0]), 23F4 (1.8 [0x8300CB20]), 23F8 (0.025 [0x8300CB40]), 23FC (0.2 [0x8300CA30]).
+    const VecFloat KF_CALCACCEL_SHOWTIME_MIN_SPEED_SCALE(0.3f);
+    const VecFloat KF_CALCACCEL_SHOWTIME_MAX_SPEED_SCALE(1.8f);
+    const VecFloat KF_CALCACCEL_SHOWTIME_DIST_TO_SLOW_RECIP(0.025f);
+    const VecFloat KF_CALCACCEL_SHOWTIME_MIN_NEAR_SPEED_SCALE(0.2f);
+
+    // :310 / :311 -- slots 0x82CD2400 / 0x82CD2404, initialisers 0x82C66BF0 / 0x82C66C10: lfs 0x830180B0 (KF_MPS_TO_MPH) * 80.0 (0x820BA4E0) /
+    // * 2.0 (0x820BA86C) [0x8300C958 / 0x8300C95C]. The CRT runs both 527 slots before KF_MPS_TO_MPH's own initialiser (0x82C6D0C0), so
+    // both products are taken against its image 0.0 on the console (UpdateParams_CalcAcceleration's slowing-for-crash arm). That needs
+    // BrnTrafficUnity linked ahead of CgsCoreConstants, as in ARTIST.
+    const f32 KF_CALCACCEL_MAX_SYMP_CRASH_SPEED = CgsCore::KF_MPS_TO_MPH * 80.0f;
+    const f32 KF_CALCACCEL_MAX_SYMP_CRASH_ACCEL = CgsCore::KF_MPS_TO_MPH * 2.0f;
+
+    // :332 / :335 / :336 / :339 -- slots 0x82CD240C (1600 [0x8300C9F0]), 2410 (3.33333 [0x8300C9A0]), 2414 (0.2 [0x8300CF60]),
+    // 2418 (0.001 [0x8300C980]; not const in DWARF).
+    const VecFloat KF_SHOWTIME_MAX_DIST_FOR_SWERVE_SQ(1600.0f);
+    const VecFloat KVF_APPROX_WHEEL_RADIUS_RECIP(3.3333333f);
+    const VecFloat KAF_FRONT_WHEEL_ROTATION_OFFSET(0.2f);
+    VecFloat KF_IS_SIMILAR_TOLLERANCE(0.001f);
+
+    // :345 .. :347 / :351 -- slots 0x82CD241C (5 [0x8300CC50], 0x82C66CF0), 2420 (30 [0x8300CEC0]), 2424 (20 [0x8300C9D0]), 2428 (14400 [0x8300CB00]).
+    // (:349 KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME is a plain float, in the function-side block.)
+    const VecFloat KF_JUNCTION_FUP_PHYSICAL_SCORE(5.0f);
+    const VecFloat KF_JUNCTION_FUP_FATAL_SCORE(30.0f);
+    const VecFloat KF_JUNCTION_FUP_NOT_DRIVING_SCORE(20.0f);
+    const VecFloat KF_JUNCTION_FUP_FAR_FROM_BEHAVIOUR_CENTRE_SQ(14400.0f);
+
+    // :361 .. :363 -- slots 0x82CD242C (0.1 [0x8300CC70]), 2430 (100 [0x8300CC20]), 2434 (2 [0x8300CB60]).
+    const VecFloat KF_GASBRAKE_MIN_SPEED(0.1f);
+    const VecFloat KF_GASBRAKE_TIME_FOR_TINY_SPEED(100.0f);
+    const VecFloat KF_GASBRAKE_TIME_TO_SLOW(2.0f);
+
+    // :378 .. :414 -- slots 0x82CD2438 .. 0x82CD2450 (initialisers 0x82C66E08 .. 0x82C66FA0), .bss 0x8300C9C0, CBE0, CF70, CC40, CF10, CBC0, CAC0.
+    const Vector4 kfManoeuvreStuckReverse_MaxTime_Phase0Dot_Phase1Speed_W(3.0f, 0.866f, 2.0f, 0.0f);
+    const Vector4 kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering(0.2f, 1.0f, 0.94f, 0.6f);
+    const Vector4 kfRestartTrafficMisc_SkipIfMinDistSq_SkipStaticIfMinDistSq_ZW(6400.0f, 900.0f, 0.0f, 0.0f);
+    const Vector4 kfSympCrash_MaxDistFromCameraSq_MaxDistFromCameraShowTimeSq_ZW(1600.0f, 10000.0f, 0.0f, 0.0f);
+    const Vector4 kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq(195.0f, 395.0f, 62500.0f, 160000.0f);
+    const Vector4 kfShowTime_HornMaxDistSq_HornMaxHeight_ZW(6400.0f, 4.0f, 0.0f, 0.0f);
+    const Vector4 kfParamInsideFront_DistSqParam_DistSqVehicle_OnlineDistSqParam_W(36.0f, 4.0f, 4.0f, 0.0f);
+}
+}
 
 namespace BrnTraffic
 {
@@ -2149,10 +2261,7 @@ void TrafficEntityModule::StaticVehicles_Generate(u8 luVehicleType, u16 luHull, 
 // traffic's minimum squared distance to a race car, UpdateVehicles_CreateNewVehicles), lane Y
 // (the parked traffic's, here).
 // ----------------------------------------------------------------------------
-namespace
-{
-    const Vector4 kfRestartTrafficMisc_SkipIfMinDistSq_SkipStaticIfMinDistSq_ZW(6400.0f, 900.0f, 0.0f, 0.0f);
-}
+// (the vector now sits with the file's other namespace-scope constants at the top of this file, DWARF order.)
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::StaticVehicles_CreateNewVehicles  @ 0x827229F0
@@ -8057,8 +8166,7 @@ namespace
     // taken against its image 0.0f. Do not "restore" 178.955f / 4.4739f: that is the value
     // the source intended and NOT the value the shipped game computes, and it would make the
     // slow-for-crash arm accelerate.
-    const f32 KF_CRASH_SLOW_TARGET_SPEED = 0.0f;   // flt_8300C958 == flt_830180B0 * 80.0f
-    const f32 KF_CRASH_SLOW_MAX_ACCEL    = 0.0f;   // flt_8300C95C == flt_830180B0 *  2.0f
+    // (now KF_CALCACCEL_MAX_SYMP_CRASH_SPEED / KF_CALCACCEL_MAX_SYMP_CRASH_ACCEL at the top of this file, DWARF :310 / :311.)
 
     // UpdateParams_HandleLaneChanges' placement guard (@0x827259B0..0x82725AB4): DWARF BrnTrafficTweakConstants.h:245
     // `const rw::math::vpu::Vector4 kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W`. ARTIST builds it at start-up
@@ -8440,13 +8548,9 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
     {
         if (mbPlayingShowtimeMode && meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
         {
-            // 0x82717370..0x82717498. All four original VecFloat constants are splats.
-            // Initializers: CB40 <- .025 @82C66BA0, CA30 <- .2 @82C66BC8,
-            // CCA0 <- .3 @82C66B50, CB20 <- 1.8 @82C66B78 (immutable literal inputs).
-            const f32 KF_CALCACCEL_SHOWTIME_DIST_TO_SLOW_RECIP = 0.025f;
-            const f32 KF_CALCACCEL_SHOWTIME_MIN_NEAR_SPEED_SCALE = 0.2f;
-            const f32 KF_CALCACCEL_SHOWTIME_MIN_SPEED_SCALE = 0.3f;
-            const f32 KF_CALCACCEL_SHOWTIME_MAX_SPEED_SCALE = 1.8f;
+            // 0x82717370..0x82717498. All four original VecFloat constants are splats: the namespace-scope
+            // KF_CALCACCEL_SHOWTIME_* (DWARF :305..:308) at the top of this file. Initializers: CB40 <- .025 @82C66BA0,
+            // CA30 <- .2 @82C66BC8, CCA0 <- .3 @82C66B50, CB20 <- 1.8 @82C66B78.
             const ParamTransform* const lpTransform = GetParamTransform(luParam);
             const Vector3 lToPlayer = mRaceCarState.maActiveRaceCarPositions[meLocalPlayerIndex]
                                    - lpTransform->GetLerpedPos();
@@ -8490,7 +8594,6 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
                     }
                     // flt_8300CB50, initializer 0x82C66B30: 90 * flt_82F31928.
                     // Unlike the crash-slow constants below, both inputs are immutable.
-                    const f32 KF_CALCACCEL_MAX_SCALED_SPEED = 90.0f * 0.44703999f;
                     lfMaxSpeed = KF_CALCACCEL_MAX_SCALED_SPEED;
                     // PC diagnostic only: confirm that an actual recovering vehicle used this arm.
                 }
@@ -8512,8 +8615,8 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
             // read the banner first.
             CGS_ASSERT_AT(mbAllowDivergentBehaviour, "AllowDivergentBehaviour()", CGS_ARTIST_FILE, 11021);   // .cpp 11021
 
-            const f32 lfCrashSlowTargetSpeed = KF_CRASH_SLOW_TARGET_SPEED;   // flt_8300C958
-            const f32 lfCrashSlowMaxAccel    = KF_CRASH_SLOW_MAX_ACCEL;      // flt_8300C95C
+            const f32 lfCrashSlowTargetSpeed = KF_CALCACCEL_MAX_SYMP_CRASH_SPEED;   // flt_8300C958
+            const f32 lfCrashSlowMaxAccel    = KF_CALCACCEL_MAX_SYMP_CRASH_ACCEL;      // flt_8300C95C
 
             lfAcceleration = lfCrashSlowTargetSpeed - lpParam->mfSpeed;
             lfAcceleration = (-lfCrashSlowMaxAccel - lfAcceleration >= 0.0f)
@@ -9619,7 +9722,7 @@ void TrafficEntityModule::UpdateParam_CheckIfNeedToSlow(
 
 // DWARF BrnTrafficEntityModule.cpp:414. ARTIST CRT initialiser 0x82C66FA0 reads
 // 36.0 at 0x82093AB4, 4.0 at 0x820BA8DC and zero at 0x82001CC0 into 0x8300CAC0.
-static const Vector4 kfParamInsideFront_DistSqParam_DistSqVehicle_OnlineDistSqParam_W(36.0f, 4.0f, 4.0f, 0.0f);
+// (the vector now sits with the file's other namespace-scope constants at the top of this file, DWARF order.)
 
 // ARTIST 0x82717A70. The offline check uses the vehicle transforms once the lane positions
 // are close. Synchronized traffic uses the tighter threshold on the lane positions alone.
@@ -13777,7 +13880,7 @@ namespace
     // DWARF BrnTrafficEntityModule.cpp:378 `kfManoeuvreStuckReverse_MaxTime_Phase0Dot_Phase1Speed_W`:
     // the .bss vector unk_8300C9C0, filled by the CRT thunk at 0x82C66E08..0x82C66E4C from
     // flt_820BA5F4 (3.0), flt_820C0800 (0.866 == 0x3F5DB22D), flt_820BA86C (2.0), flt_82001CC0 (0.0).
-    const Vector4 kfManoeuvreStuckReverse_MaxTime_Phase0Dot_Phase1Speed_W(3.0f, 0.866f, 2.0f, 0.0f);
+    // (the vector now sits with the file's other namespace-scope constants at the top of this file, DWARF order.)
 
     // [DIAG] NOT IN THE X360 BINARY -- BRN_TRAFFIC_DIAG witnesses, capped: every stuck response
     // other than NONE, the first KI_STUCK_NONE_DIAG_CAP NONE responses and as many live timers
@@ -15207,8 +15310,7 @@ namespace
     // carried. Typed as DWARF declares them (`const VecFloat`, :238 / :240): the splat is constructed by the
     // thunk and read back with lvx128, and the tests below are the VMX compares (ProcessContactPoint's DWARF
     // locals lfDirDot / lfRightDot are VecFloat, its calls rw::math::vpu::Abs<VecFloat> and operator*<VectorAxisX/Z>).
-    const VecFloat KF_CONTACT_FRONT_BACK(0.75f);     // unk_8300CCF0 <- flt_82004018
-    const VecFloat KF_CONTACT_DISCARD_SIDE(0.75f);   // unk_8300CC10 <- flt_82004018
+    // (KF_CONTACT_FRONT_BACK / KF_CONTACT_SIDE / KF_CONTACT_DISCARD_SIDE now sit at the top of this file, DWARF order.)
 
     // DWARF BrnTrafficEntityModule.cpp:241 `const float32_t`. Both stores load it as
     // `lfs f0, flt_82001C98` (1.0) at 0x82720E68 / 0x82720EA0; the PS3 twin stores 1.0.
@@ -16237,9 +16339,8 @@ namespace
 
     // BrnTrafficEntityModule.cpp:345/:346/:347 (DecFIGS). The three per-vehicle scores.
     // DWARF types them `const VecFloat` (:345 / :346 / :347): dynamic-initialised splats, read back with lvx128.
-    const VecFloat KF_JUNCTION_FUP_PHYSICAL_SCORE(5.0f);      // unk_8300CC50 @0x82C66CF0
-    const VecFloat KF_JUNCTION_FUP_FATAL_SCORE(30.0f);        // unk_8300CEC0 @0x82C66D18
-    const VecFloat KF_JUNCTION_FUP_NOT_DRIVING_SCORE(20.0f);  // unk_8300C9D0 @0x82C66D40
+    // (KF_JUNCTION_FUP_PHYSICAL_SCORE / _FATAL_SCORE / _NOT_DRIVING_SCORE now sit at the top of this file, DWARF order:
+    //  unk_8300CC50 @0x82C66CF0, unk_8300CEC0 @0x82C66D18, unk_8300C9D0 @0x82C66D40.)
 
     // BrnTrafficEntityModule.cpp:349 (DecFIGS). flt_820BA8F8, plain .rdata.
     const f32 KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME = 6.0f;
@@ -16248,7 +16349,7 @@ namespace
     // 14400 m^2 == 120 m from the behaviour centre (the DWARF locals in
     // JunctionFUP_StopOffscreenTraffic call it lBCToVehicle -- "BC" is that centre, which the
     // module keeps as mCameraLastFrame's Pos row, X360 +0x728C0).
-    const VecFloat KF_JUNCTION_FUP_FAR_FROM_BEHAVIOUR_CENTRE_SQ(14400.0f);   // DWARF :351 `const VecFloat`
+    // (KF_JUNCTION_FUP_FAR_FROM_BEHAVIOUR_CENTRE_SQ, DWARF :351 `const VecFloat`, now sits at the top of this file.)
 
     // BrnTrafficEntityModule.cpp:353/:354 (DecFIGS). flt_82001C98 / flt_820BA62C.
     const f32 KF_JUNCTION_FUP_TIME_TILL_NEXT_PHYSICAL_KILL        = 1.0f;
@@ -18594,8 +18695,7 @@ namespace
     // initialiser, the CRT thunk 0x82C66740..0x82C66750 (`lwz 0x82F2FE8C ; addi +0x23 ; stw` into .bss 0x8300CB54) == MIN + 35.
     // The drain's range test is `cmplw id, MIN ; blt` then `cmplw id, MAX ; bgt` (0x827284A4..B4), both ends inclusive.
     // Only MIN + 0..7 are ever posted (AIPostSceneQueryRequests' eight cars).
-    const CgsSceneManager::SceneQueryId K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID = 31438u;
-    const CgsSceneManager::SceneQueryId K_MAX_AI_TRAFFIC_VOLUME_QUERY_ID = K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID + 35u;
+    // (K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID / K_MAX_AI_TRAFFIC_VOLUME_QUERY_ID now sit at the top of this file, DWARF order.)
 
     // The sphere query around the frame camera: radius, and the entity-type mask it carries.
     const f32 KF_NEARBY_TRAFFIC_QUERY_RADIUS  = 70.0f;

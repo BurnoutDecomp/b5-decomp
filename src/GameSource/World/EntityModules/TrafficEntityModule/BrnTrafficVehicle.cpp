@@ -33,10 +33,18 @@ const VecFloat KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR(20.0f);
 
 namespace
 {
-const f32 KF_AXLE_LINE_TEST_HALF_HEIGHT = 10.0f;
-const f32 KF_TRIANGLE_INTERSECT_EPSILON = 1.0e-8f;
-const f32 KF_TRIANGLE_INTERSECT_EDGE_EPSILON = 1.0e-5f;
-const f32 KF_MIN_CORRECTION_DIST_SQ = 2.5e-5f;
+// DWARF BrnTrafficVehicle.cpp:34 / :37 / :38 / :39 / :40 / :43, in this order = ARTIST's _cinit slots 0x82CD2534 .. 0x82CD2540
+// (unity BrnTrafficUnity2): the three VecFloat splats and the two `lhs` floats they are built from.
+//   :34 slot 2534, init 0x82C67A08: lfs 0x82004A20 (10.0) ; lvewx ; vspltw [0x8300D270]
+//   :37 / :38 plain .rdata floats 0x820C103C (1e-8) / 0x820C1040 (1e-5), read through memory by the next two initialisers
+//   :39 slot 2538, init 0x82C67A30 [0x8300D1F0]; :40 slot 253C, init 0x82C67A50 [0x8300D420]
+//   :43 slot 2540, init 0x82C67A70: lfs 0x820C3864 (2.5e-5) ; splat [0x8300D210]
+const VecFloat KF_AXLE_LINE_TEST_HALF_HEIGHT(10.0f);
+const f32 KF_TRIANGLE_INTERSECT_EPSILONlhs = 1.0e-8f;
+const f32 KF_TRIANGLE_INTERSECT_EDGE_EPSILONlhs = 1.0e-5f;
+const VecFloat KF_TRIANGLE_INTERSECT_EPSILON(KF_TRIANGLE_INTERSECT_EPSILONlhs);
+const VecFloat KF_TRIANGLE_INTERSECT_EDGE_EPSILON(KF_TRIANGLE_INTERSECT_EDGE_EPSILONlhs);
+const VecFloat KF_MIN_CORRECTION_DIST_SQ(2.5e-5f);
 // Stand-in for the un-dumped flt_820C0BC0 (see ForceIntersectWithLane's FLAG); the value is
 // the SDK's default IsZero tolerance.
 const f32 KF_AXLE_LANE_NORMAL_EPSILON = 1.0e-6f;

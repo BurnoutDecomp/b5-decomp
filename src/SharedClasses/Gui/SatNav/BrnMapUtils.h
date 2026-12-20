@@ -122,6 +122,10 @@ private:
     // debug component's sliders poke it on console). Defaults to the HD rect.
     static Vector4  smv4SatNavViewRect;
 
+    // DWARF BrnMapUtils.h:281 / :282 (ARTIST's registered callbacks 0x82C52360 / 0x82C523A8 fill 0x82FB31D0 / 0x82FB3000).
+    static const Vector4  smv4MainMapViewRect;
+    static const Vector4  smv4EventMapViewRect;
+
 public:
     // The two authored sat-nav view rects GuiModule::Construct @0x82518A2C picks between
     // by its high-definition argument (`a6 ? unk_82FB30A0 : unk_82FB3130`) and stores into

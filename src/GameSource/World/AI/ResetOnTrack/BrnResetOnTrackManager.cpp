@@ -13,6 +13,8 @@
 #include "GameSource/World/AI/Route/BrnRoute.h"
 #include "GameSource/Math/BrnMathUtils.h"
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (ARTIST .data 0x82F31928)
+#include "rw/math/fpu/trig.h"                             // rw::math::fpu::DegToRad
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"          // rw::math::vpu::Cos (XMVectorCos)
 #include "rw/math/vpu/vector3_operation.h"
 #include <cmath>
 
@@ -593,6 +595,16 @@ namespace BrnAI
         // ComputeResetOnTrack's answer for six of the seven reset types.
         return AvoidObstacles(lpRequest, lpOutCoords);
     }
+
+    // DWARF BrnResetOnTrackManager.cpp:58/:60 (namespace BrnAI): the two dynamic-initialised cosines that precede
+    // :65/:66 in ARTIST's _cinit table (slots 0x82CD2778 / 0x82CD277C, initialisers 0x82C69210 / 0x82C69260), each
+    // `bl XMVectorCos` (0x821F06B0) on a splatted angle:
+    //   :58 .bss 0x8300D7A8 =  Cos(0.349066 rad = 20 deg) (angle 0x8201ED84)
+    //   :60 .bss 0x8300D780 =  Cos(0.698132 rad = 40 deg) (angle 0x820C8C30)
+    // The slot before them, 0x82CD2774 (-Cos(110 deg) -> 0x8300D98C), is the class static
+    // ResetOnTrackManager::KF_CAR_ROUTE_DIRECTION_TOLERANCE (DWARF BrnResetOnTrackManager.h:312), which that header does not declare yet.
+    const f32 KF_ANGLE_TO_JOIN_FROM_SIDE_ROAD     = rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(20.0f)));
+    const f32 KF_ASSUMED_FOV_FOR_RESET_AHEAD      = rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(40.0f)));
 
     // DWARF BrnResetOnTrackManager.cpp:65/:66 (namespace BrnAI). ARTIST dynamic-initialised globals read by
     // ProcessResetOnTrackRequest's switch: 60 and 140 mph in m/s,

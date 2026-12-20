@@ -795,8 +795,10 @@ void CustomRendererManager::SetLanguageManager(CgsLanguage::LanguageManager* lpL
 // mask-space coordinate system composed with it.
 namespace
 {
-    Matrix33 gMaskAspectCorrection;
-    Matrix33 gMaskSpace;
+    // DWARF BrnCustomRenderer.cpp:826/827, in that order. ARTIST's initialiser 0x82C51130 builds the (-1, 1, 1, -1) rect's
+    // coordinate space straight into 0x82FB3010 (gs33MaskSpace); 0x82C511F0 zeroes the aspect matrix at 0x82FB3220.
+    Matrix33 gs33MaskSpace( MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f)) );
+    Matrix33 gs33MaskAspectCorrectionMatrix;
 }
 
 // ARTIST82450BE0.
@@ -805,9 +807,9 @@ void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexture
                  const rw::math::vpu::Vector4& lrv4Rect,
                  const rw::math::vpu::Vector4& lrv4MaskUVs)
 {
-    CGS_ASSERT_STREAM_AT(gMaskAspectCorrection.xAxis.mV.x != 0.0f || gMaskAspectCorrection.xAxis.mV.y != 0.0f ||
-               gMaskAspectCorrection.yAxis.mV.x != 0.0f || gMaskAspectCorrection.yAxis.mV.y != 0.0f ||
-               gMaskAspectCorrection.zAxis.mV.x != 0.0f || gMaskAspectCorrection.zAxis.mV.y != 0.0f,
+    CGS_ASSERT_STREAM_AT(gs33MaskAspectCorrectionMatrix.xAxis.mV.x != 0.0f || gs33MaskAspectCorrectionMatrix.xAxis.mV.y != 0.0f ||
+               gs33MaskAspectCorrectionMatrix.yAxis.mV.x != 0.0f || gs33MaskAspectCorrectionMatrix.yAxis.mV.y != 0.0f ||
+               gs33MaskAspectCorrectionMatrix.zAxis.mV.x != 0.0f || gs33MaskAspectCorrectionMatrix.zAxis.mV.y != 0.0f,
                "Mask Aspect Correction Matrix not initialised.", CGS_ARTIST_FILE, 889);
     Vector2 lA, lB;
     lA.mV = lrv4Rect.mV;
@@ -815,8 +817,8 @@ void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexture
     lB.mV = lrv4Rect.mV;
     lB.mV.x = lrv4Rect.GetZ().GetFloat(); lB.mV.y = lrv4Rect.GetW().GetFloat();
     lB.mV.z = lrv4Rect.GetX().GetFloat(); lB.mV.w = lB.mV.z;
-    lA = MapTransform::Transform(lA, MapTransform::GetNormalisedSpace(), gMaskSpace);
-    lB = MapTransform::Transform(lB, MapTransform::GetNormalisedSpace(), gMaskSpace);
+    lA = MapTransform::Transform(lA, MapTransform::GetNormalisedSpace(), gs33MaskSpace);
+    lB = MapTransform::Transform(lB, MapTransform::GetNormalisedSpace(), gs33MaskSpace);
     // 82450D78..E70 keeps corner A and chooses the second corner's X/Y
     // independently. Ordered comparisons fall back to A on unordered inputs.
     lB.mV.x = lB.mV.x > lA.mV.x ? lB.mV.x : lA.mV.x;
@@ -847,9 +849,9 @@ void SetMaskAspectCorrectionMatrix(GuiCache*)
 {
     const Matrix33 lSpace = MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f));
     const rw::math::fpu::Matrix33Template<float>& a = CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix();
-    gMaskAspectCorrection = Matrix33(a.mRow0X, a.mRow0Y, a.mRow0Z,
+    gs33MaskAspectCorrectionMatrix = Matrix33(a.mRow0X, a.mRow0Y, a.mRow0Z,
         a.mRow1X, a.mRow1Y, a.mRow1Z, a.mRow2X, a.mRow2Y, a.mRow2Z);
-    gMaskSpace = lSpace * gMaskAspectCorrection;
+    gs33MaskSpace = lSpace * gs33MaskAspectCorrectionMatrix;
 }
 
 } // namespace BrnGui

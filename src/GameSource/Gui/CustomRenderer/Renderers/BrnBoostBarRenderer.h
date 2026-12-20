@@ -218,35 +218,35 @@ namespace BrnGui
         // them dynamically -- every VALUE below is the PS3 unity static-init literal, with the
         // four multiplier UV windows additionally verified against the X360 BSS-initialiser
         // emulation; definitions at the top of the .cpp) --------------------------------------
-        static const f32 KF_BOOSTING_FLAME_X_SCALE;       // 0.1
-        static const f32 KF_BOOSTING_FLAME_Y_SCALE;       // 3.0
-        static const f32 KF_BOOSTING_FLAME_X_OFFSET;      // 0.04
-        static const f32 KF_BOOSTING_FLAME_Y_OFFSET;      // -0.03
-        static const f32 KF_FIRE_MASK_WIDTH;              // 1.0
-        static const f32 KF_GROW_FIREBALL_X_SIZE;         // 0.12
-        static const f32 KF_GROW_FIREBALL_Y_SCALE;        // 3.5
-        static const f32 KF_GROW_FIREBALL_X_OFFSET;       // 0.0
-        static const f32 KF_BLACK_SMOKE_X_SIZE;           // 0.12
-        static const f32 KF_BLACK_SMOKE_Y_SCALE;          // 2.8
-        static const f32 KF_BLACK_SMOKE_X_OFFSET;         // 0.12
-        static const f32 KF_BLACK_SMOKE_Y_OFFSET;         // -0.01
-        static const f32 KF_EARN_FLAME_WIDTH;             // 0.2
-        static const f32 KF_EARN_FLAME_X_OFFSET;          // -0.015
-        static const f32 KF_EARN_FLAME_Y_SCALE;           // 2.5
-        static const f32 KF_EARN_FLAME_FLICKER_PROP;      // 0.5
-        static const f32 KF_BACKGROUND_ENDCAP_WIDTH;      // 0.02
-        static const f32 KF_BACKGROUND_ENDCAP_YSCALE;     // 1.1
-        static const f32 KF_BACKGROUND_ENDCAP_XOFFSET;    // -0.013
-        static const f32 KF_FIRE_BODY_X_SIZE;             // 0.12
-        static const f32 KF_FIRE_BODY_X_OFFSET;           // -0.01
-        static const f32 KF_FIRE_BODY_Y_SCALE;            // 3.1
-        static const f32 KF_FIRE_BODY_Y_OFFSET;           // -0.008
-        static const f32 KF_FIRE_BODY_MASK_WIDTH;         // 1.0
-        static const f32 KF_FIRE_BODY_ENDCAP_X_SIZE;      // 0.07
-        static const f32 KF_FIRE_BODY_ENDCAP_OFFSET;      // -0.015
-        static const f32 KF_FIRE_BODY_ENDCAP_FEATHER;     // 0.02
-        static const f32 KF_DANGER_END_GLOW_WIDTH;        // 0.1
-        static const f32 KF_AGRESSION_BOOST_TRANSPARENCY; // 0.75 (DWARF's own spelling)
+        static const VecFloat KF_BOOSTING_FLAME_X_SCALE;       // 0.1
+        static const VecFloat KF_BOOSTING_FLAME_Y_SCALE;       // 3.0
+        static const VecFloat KF_BOOSTING_FLAME_X_OFFSET;      // 0.04
+        static const VecFloat KF_BOOSTING_FLAME_Y_OFFSET;      // -0.03
+        static const VecFloat KF_FIRE_MASK_WIDTH;              // 1.0
+        static const VecFloat KF_GROW_FIREBALL_X_SIZE;         // 0.12
+        static const VecFloat KF_GROW_FIREBALL_Y_SCALE;        // 3.5
+        static const f32 KF_GROW_FIREBALL_X_OFFSET;            // KF_GROW_FIREBALL_X_SIZE * 0.3
+        static const VecFloat KF_BLACK_SMOKE_X_SIZE;           // 0.12
+        static const VecFloat KF_BLACK_SMOKE_Y_SCALE;          // 2.8
+        static const VecFloat KF_BLACK_SMOKE_X_OFFSET;         // KF_BLACK_SMOKE_X_SIZE * 0.5
+        static const VecFloat KF_BLACK_SMOKE_Y_OFFSET;         // -0.01
+        static const VecFloat KF_EARN_FLAME_WIDTH;             // 0.2
+        static const VecFloat KF_EARN_FLAME_X_OFFSET;          // -0.015
+        static const VecFloat KF_EARN_FLAME_Y_SCALE;           // 2.5
+        static const VecFloat KF_EARN_FLAME_FLICKER_PROP;      // 0.5
+        static const VecFloat KF_BACKGROUND_ENDCAP_WIDTH;      // 0.02
+        static const VecFloat KF_BACKGROUND_ENDCAP_YSCALE;     // 1.1
+        static const VecFloat KF_BACKGROUND_ENDCAP_XOFFSET;    // -0.013
+        static const VecFloat KF_FIRE_BODY_X_SIZE;             // 0.12
+        static const VecFloat KF_FIRE_BODY_X_OFFSET;           // -0.01
+        static const VecFloat KF_FIRE_BODY_Y_SCALE;            // 3.1
+        static const VecFloat KF_FIRE_BODY_Y_OFFSET;           // -0.008
+        static const VecFloat KF_FIRE_BODY_MASK_WIDTH;         // 1.0
+        static const VecFloat KF_FIRE_BODY_ENDCAP_X_SIZE;      // 0.07
+        static const VecFloat KF_FIRE_BODY_ENDCAP_OFFSET;      // -0.015
+        static const VecFloat KF_FIRE_BODY_ENDCAP_FEATHER;     // 0.02
+        static const VecFloat KF_DANGER_END_GLOW_WIDTH;        // 0.1
+        static const VecFloat KF_AGRESSION_BOOST_TRANSPARENCY; // 0.75 (DWARF's own spelling)
         static const f32 KF_BOOSTING_GLOW_INTENSITY;      // 0.3 (X360 rodata 0x82054EE4)
         static const f32 KF_CHUNK_LOSS_FADEOUT_THRESHOLD; // 0.75 (DWARF BrnBoostBarRenderer.cpp:45; ARTIST 0x82004018)
         static const f32 KF_SHAKE_X;                      // 0.003 (RenderComponent's boosting jitter)

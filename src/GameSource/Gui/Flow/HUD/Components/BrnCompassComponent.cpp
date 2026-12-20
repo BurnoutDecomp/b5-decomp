@@ -139,20 +139,10 @@ namespace BrnGui
         "W",  // E_LANGUAGE_SWEDISH
     };
 
-    namespace
-    {
-        // The compass's world frame, both read as 16-byte constant vectors beside the
-        // bearing math: NORTH is +Z and UP is +Y -- the very same pair the sat-nav icon
-        // heading uses (GameBridgeWorldToGui's rotation derivation), so a compass bearing
-        // and a minimap arrow agree by construction.
-        const Vector3 KV3_COMPASS_NORTH(0.0f, 0.0f, 1.0f);
-        const Vector3 KV3_COMPASS_UP(0.0f, 1.0f, 0.0f);
-
-        // The bearing math's scalars are LITERALS at their use sites: DWARF lists no file-scope KF_ constant for this
-        // file besides KF_CORRECT_BEARING_LEEWAY (a named const f32 is a data object in this compiler, not a pooled
-        // literal -- ARTIST pools them). ARTIST pool: 57.29578 @0x8204B608, 2*pi @0x8204B610, 180 @0x820025FC,
-        // 360 @0x82004928, -180 @0x820048B4, 22.5 @0x8204B89C, 157.5 @0x820514EC, -120 @0x820514E8, 120 @0x82004A28.
-    }
+    // The bearing math's scalars are LITERALS at their use sites: DWARF lists no file-scope KF_ constant for this
+    // file besides KF_CORRECT_BEARING_LEEWAY (a named const f32 is a data object in this compiler, not a pooled
+    // literal -- ARTIST pools them). ARTIST pool: 57.29578 @0x8204B608, 2*pi @0x8204B610, 180 @0x820025FC,
+    // 360 @0x82004928, -180 @0x820048B4, 22.5 @0x8204B89C, 157.5 @0x820514EC, -120 @0x820514E8, 120 @0x82004A28.
 
     // @ 0x8241EBA8 -- when the player's on/off-route state changes, remember it and
     // play the matching animator frame (the per-state frame-name table, XEX .data
@@ -246,7 +236,9 @@ namespace BrnGui
         const Vector3& lrv4CameraPosition = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
         const Vector3 lv3CameraPosition(lrv4CameraPosition.GetVector());
 
-        const Vector3 lv3North         = Normalize(KV3_COMPASS_NORTH);
+        // ARTIST 0x8241FC40..0x8241FC88 builds NORTH (0, 0, 1) on the stack and normalises it; UP is GetVector3_YAxis (in DWARF's call list; 0x82181510 at 0x8241FD00).
+        // DWARF lists no file-scope constant for either (ARTIST registers no initialiser for them).
+        const Vector3 lv3North         = Normalize(Vector3(0.0f, 0.0f, 1.0f));
         const Vector3 lv3ToDestination = Normalize(lv3Destination - lv3CameraPosition);
 
         f32 lfDot = Dot(lv3North, lv3ToDestination);
@@ -258,7 +250,7 @@ namespace BrnGui
         // bl XMVectorACos @0x8241FCE4, after the vmaxfp / vminfp clamp at 0x8241FCDC / 0x8241FCE0
         // (crash parity FX-GATE: the console's own arc-cosine, not acosf).
         f32 lfAngle = XboxMath::XMVectorACos(lfDot);
-        if (Dot(Cross(lv3North, lv3ToDestination), KV3_COMPASS_UP) < 0.0f)
+        if (Dot(Cross(lv3North, lv3ToDestination), rw::math::vpu::GetVector3_YAxis()) < 0.0f)
             lfAngle = 6.2831855f - lfAngle;   // 6.2831855f @0x8204B610
 
         f32 lfDestinationBearing = lfAngle * 57.29578f + 180.0f;   // 57.29578f @0x8204B608, 180.0f @0x820025FC

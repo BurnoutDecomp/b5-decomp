@@ -57,6 +57,26 @@ namespace graphics
 {
 namespace postfx
 {
+    // DWARF rwgpfxrendertargetdebugger.cpp:114 / :122 `Vector3[4] debugVertex` / `shiftVertex` (no `extern`: internal linkage,
+    // as the sibling `Vertex` of rwgpfxhelper.cpp). ARTIST's initialisers 0x82C4F9C8 (debugVertex: -1.0 from 0x820037C8,
+    // -0.0 from 0x8200D584) and 0x82C4FA80 (shiftVertex: 0.0 from 0x82001CC0, 1.0 from 0x82001C98) fill 0x82FAFFB0 / 0x82FAFF70;
+    // nothing in the image reads either.
+    static rw::math::vpu::Vector3 debugVertex[4] =
+    {
+        rw::math::vpu::Vector3(-1.0f, -1.0f, 0.0f),
+        rw::math::vpu::Vector3(-0.0f, -1.0f, 0.0f),
+        rw::math::vpu::Vector3(-1.0f, -0.0f, 0.0f),
+        rw::math::vpu::Vector3(-0.0f, -0.0f, 0.0f)
+    };
+
+    static rw::math::vpu::Vector3 shiftVertex[4] =
+    {
+        rw::math::vpu::Vector3(0.0f, 0.0f, 0.0f),
+        rw::math::vpu::Vector3(1.0f, 0.0f, 0.0f),
+        rw::math::vpu::Vector3(0.0f, 1.0f, 0.0f),
+        rw::math::vpu::Vector3(0.0f, 1.0f, 0.0f)
+    };
+
     // DWARF rwgpfxrendertargetdebugger.cpp:37. ARTIST 0x82408820..0x8240883C builds the {12, 16} descriptor in a
     // temporary of PfxHelper::PfxHelper and copies it out (the only caller; no out-of-line copy exists).
     rw::ResourceDescriptor RenderTargetDebugger::GetResourceDescriptor()

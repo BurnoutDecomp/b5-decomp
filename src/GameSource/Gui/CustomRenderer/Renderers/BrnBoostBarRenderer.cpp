@@ -59,11 +59,12 @@ static const rw::math::fpu::Vector4Template<f32> KV4_FPU_BOOSTBAR_RECT(0.082f, 0
 
 // cpp:28-33 -- the per-boost-type inner/outer bar colours (HDR RGB; X360 BSS-map verified:
 // danger inner 0x82FB3290, danger outer 0x82FB33E0, aggression inner 0x82FB2F90, aggression
-// outer 0x82FB34A0, stunt inner 0x82FB3410, stunt outer 0x82FB3430).
-static const Vector3 KV3_BOOSTTYPE_DANGER_INNER_COLOUR( 1.125f, 0.25f,  0.0f   );
-static const Vector3 KV3_BOOSTTYPE_DANGER_OUTER_COLOUR( 2.0f,   1.625f, 1.2f   );
+// outer 0x82FB34A0, stunt inner 0x82FB3410, stunt outer 0x82FB3430). Defined in the order of ARTIST's
+// initialisers 0x82C51380..0x82C514E8 (aggression, danger, stunt).
 static const Vector3 KV3_BOOSTTYPE_AGGRESSION_INNER_COLOUR( 2.0f,   0.125f, 0.15f  );
 static const Vector3 KV3_BOOSTTYPE_AGGRESSION_OUTER_COLOUR( 2.0f,   0.55f,  0.025f );
+static const Vector3 KV3_BOOSTTYPE_DANGER_INNER_COLOUR( 1.125f, 0.25f,  0.0f   );
+static const Vector3 KV3_BOOSTTYPE_DANGER_OUTER_COLOUR( 2.0f,   1.625f, 1.2f   );
 static const Vector3 KV3_BOOSTTYPE_STUNT_INNER_COLOUR( 0.375f, 0.95f,  0.3f   );
 static const Vector3 KV3_BOOSTTYPE_STUNT_OUTER_COLOUR( 0.925f, 0.575f, 0.575f );
 
@@ -88,50 +89,52 @@ u32 BoostBarRenderer::muNumResourceToLoad = 12;
 
 // ---------------------------------------------------------------------------------------------
 // The render-half class statics (declared in the header; the consoles initialise every one of
-// these dynamically -- the values are the PS3 unity static-init literals, and the four
-// multiplier UV windows are additionally X360-BSS-verified at 0x82FB3210/0x82FB3460/
-// 0x82FB34D0/0x82FB2FE0). All sizes/offsets are 0..1 screen proportions.
+// these dynamically -- the values are the PS3 unity static-init literals, and each is checked
+// against ARTIST's initialiser body). All sizes/offsets are 0..1 screen proportions.
 // ---------------------------------------------------------------------------------------------
-const f32 BoostBarRenderer::KF_BOOSTING_FLAME_X_SCALE       = 0.1f;
-const f32 BoostBarRenderer::KF_BOOSTING_FLAME_Y_SCALE       = 3.0f;
-const f32 BoostBarRenderer::KF_BOOSTING_FLAME_X_OFFSET      = 0.039999999f;
-const f32 BoostBarRenderer::KF_BOOSTING_FLAME_Y_OFFSET      = -0.029999999f;
-const f32 BoostBarRenderer::KF_FIRE_MASK_WIDTH              = 1.0f;
-const f32 BoostBarRenderer::KF_GROW_FIREBALL_X_SIZE         = 0.12f;
-const f32 BoostBarRenderer::KF_GROW_FIREBALL_Y_SCALE        = 3.5f;
-const f32 BoostBarRenderer::KF_GROW_FIREBALL_X_OFFSET       = 0.0f;
-const f32 BoostBarRenderer::KF_BLACK_SMOKE_X_SIZE           = 0.12f;
-const f32 BoostBarRenderer::KF_BLACK_SMOKE_Y_SCALE          = 2.8f;
-// The PS3 initialiser materialises X_OFFSET as `vmaddfp(v7, zero-splat, 0.12-splat)` == 0.12
-// (a compiler move-through-madd); flagged here because it is the one value read through that
-// idiom rather than a direct literal store.
-const f32 BoostBarRenderer::KF_BLACK_SMOKE_X_OFFSET         = 0.12f;
-const f32 BoostBarRenderer::KF_BLACK_SMOKE_Y_OFFSET         = -0.0099999998f;
-const f32 BoostBarRenderer::KF_EARN_FLAME_WIDTH             = 0.2f;
-const f32 BoostBarRenderer::KF_EARN_FLAME_X_OFFSET          = -0.015f;
-const f32 BoostBarRenderer::KF_EARN_FLAME_Y_SCALE           = 2.5f;
-const f32 BoostBarRenderer::KF_EARN_FLAME_FLICKER_PROP      = 0.5f;
-const f32 BoostBarRenderer::KF_BACKGROUND_ENDCAP_WIDTH      = 0.02f;
-const f32 BoostBarRenderer::KF_BACKGROUND_ENDCAP_YSCALE     = 1.1f;
-const f32 BoostBarRenderer::KF_BACKGROUND_ENDCAP_XOFFSET    = -0.013f;
-const f32 BoostBarRenderer::KF_FIRE_BODY_X_SIZE             = 0.12f;
-const f32 BoostBarRenderer::KF_FIRE_BODY_X_OFFSET           = -0.0099999998f;
-const f32 BoostBarRenderer::KF_FIRE_BODY_Y_SCALE            = 3.0999999f;
-const f32 BoostBarRenderer::KF_FIRE_BODY_Y_OFFSET           = -0.0080000004f;
-const f32 BoostBarRenderer::KF_FIRE_BODY_MASK_WIDTH         = 1.0f;
-const f32 BoostBarRenderer::KF_FIRE_BODY_ENDCAP_X_SIZE      = 0.07f;
-const f32 BoostBarRenderer::KF_FIRE_BODY_ENDCAP_OFFSET      = -0.015f;
-const f32 BoostBarRenderer::KF_FIRE_BODY_ENDCAP_FEATHER     = 0.02f;
-const f32 BoostBarRenderer::KF_DANGER_END_GLOW_WIDTH        = 0.1f;
-const f32 BoostBarRenderer::KF_AGRESSION_BOOST_TRANSPARENCY = 0.75f;
-const f32 BoostBarRenderer::KF_BOOSTING_GLOW_INTENSITY      = 0.30000001f;   // X360 rodata 0x82054EE4
+// KV4_GLOW_COLOUR 0x82C51528 -> 0x82FB35F0; KV4_FIREBALL_COLOUR 0x82C51560 -> 0x82FB31C0; KV4_OVERLAY_COLOUR 0x82C51590 -> 0x82FB3200.
+const Vector4 BoostBarRenderer::KV4_GLOW_COLOUR( 0.2f, 0.2f, 0.2f, 1.0f );
+const Vector4 BoostBarRenderer::KV4_FIREBALL_COLOUR( 1.0f, 1.0f, 1.0f, 1.0f );
+const Vector4 BoostBarRenderer::KV4_OVERLAY_COLOUR( 1.0f, 1.0f, 1.0f, 1.0f );
 const f32 BoostBarRenderer::KF_CHUNK_LOSS_FADEOUT_THRESHOLD = 0.75f;   // ARTIST 0x82004018 (lfs at 0x8244B3D4)
 const f32 BoostBarRenderer::KF_SHAKE_X                      = 0.003f;
 const f32 BoostBarRenderer::KF_SHAKE_Y                      = 0.005f;
 const f32 BoostBarRenderer::KF_BACKGROUND_TILE_WIDTH        = 0.050000001f;
-const Vector4 BoostBarRenderer::KV4_GLOW_COLOUR( 0.2f, 0.2f, 0.2f, 1.0f );
-const Vector4 BoostBarRenderer::KV4_OVERLAY_COLOUR( 1.0f, 1.0f, 1.0f, 1.0f );
-const Vector4 BoostBarRenderer::KV4_FIREBALL_COLOUR( 1.0f, 1.0f, 1.0f, 1.0f );
+// The VecFloat constants below follow DWARF's header order (BrnBoostBarRenderer.h:288-343); ARTIST's
+// initialisers 0x82C515C0..0x82C51A78 run in the same order. A float32_t that DWARF lists between them
+// folds to a literal and registers nothing, except KF_GROW_FIREBALL_X_OFFSET (0x82C516D8: the VecFloat
+// product of KF_GROW_FIREBALL_X_SIZE and 0.3 = rodata 0x82054F24, stored as a float).
+const VecFloat BoostBarRenderer::KF_BOOSTING_FLAME_Y_SCALE       = 3.0f;
+const VecFloat BoostBarRenderer::KF_BOOSTING_FLAME_X_SCALE       = 0.1f;
+const VecFloat BoostBarRenderer::KF_BOOSTING_FLAME_X_OFFSET      = 0.039999999f;
+const VecFloat BoostBarRenderer::KF_BOOSTING_FLAME_Y_OFFSET      = -0.029999999f;
+const VecFloat BoostBarRenderer::KF_FIRE_MASK_WIDTH              = 1.0f;
+const f32 BoostBarRenderer::KF_BOOSTING_GLOW_INTENSITY           = 0.30000001f;   // X360 rodata 0x82054EE4
+const VecFloat BoostBarRenderer::KF_GROW_FIREBALL_X_SIZE         = 0.12f;
+const VecFloat BoostBarRenderer::KF_GROW_FIREBALL_Y_SCALE        = 3.5f;
+const f32 BoostBarRenderer::KF_GROW_FIREBALL_X_OFFSET            = KF_GROW_FIREBALL_X_SIZE * 0.3f;
+const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_X_SIZE           = 0.12f;
+const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_Y_SCALE          = 2.8f;
+const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_Y_OFFSET         = -0.0099999998f;
+const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_X_OFFSET         = KF_BLACK_SMOKE_X_SIZE * 0.5f;
+const VecFloat BoostBarRenderer::KF_EARN_FLAME_WIDTH             = 0.2f;
+const VecFloat BoostBarRenderer::KF_EARN_FLAME_X_OFFSET          = -0.015f;
+const VecFloat BoostBarRenderer::KF_EARN_FLAME_Y_SCALE           = 2.5f;
+const VecFloat BoostBarRenderer::KF_EARN_FLAME_FLICKER_PROP      = 0.5f;
+const VecFloat BoostBarRenderer::KF_BACKGROUND_ENDCAP_WIDTH      = 0.02f;
+const VecFloat BoostBarRenderer::KF_BACKGROUND_ENDCAP_YSCALE     = 1.1f;
+const VecFloat BoostBarRenderer::KF_BACKGROUND_ENDCAP_XOFFSET    = -0.013f;
+const VecFloat BoostBarRenderer::KF_FIRE_BODY_X_SIZE             = 0.12f;
+const VecFloat BoostBarRenderer::KF_FIRE_BODY_X_OFFSET           = -0.0099999998f;
+const VecFloat BoostBarRenderer::KF_FIRE_BODY_Y_SCALE            = 3.0999999f;
+const VecFloat BoostBarRenderer::KF_FIRE_BODY_Y_OFFSET           = -0.0080000004f;
+const VecFloat BoostBarRenderer::KF_FIRE_BODY_ENDCAP_X_SIZE      = 0.07f;
+const VecFloat BoostBarRenderer::KF_FIRE_BODY_ENDCAP_OFFSET      = -0.015f;
+const VecFloat BoostBarRenderer::KF_FIRE_BODY_ENDCAP_FEATHER     = 0.02f;
+const VecFloat BoostBarRenderer::KF_FIRE_BODY_MASK_WIDTH         = 1.0f;
+const VecFloat BoostBarRenderer::KF_DANGER_END_GLOW_WIDTH        = 0.1f;
+const VecFloat BoostBarRenderer::KF_AGRESSION_BOOST_TRANSPARENCY = 0.75f;
+// The four multiplier UV windows, X360-BSS-verified at 0x82FB3210 / 0x82FB3460 / 0x82FB34D0 / 0x82FB2FE0.
 const Vector4 BoostBarRenderer::KV4_MULTIPLIER_2X_IMAGE_UV( 0.0f, 0.0f, 0.5f, 0.5f );
 const Vector4 BoostBarRenderer::KV4_MULTIPLIER_3X_IMAGE_UV( 0.5f, 0.0f, 1.0f, 0.5f );
 const Vector4 BoostBarRenderer::KV4_MULTIPLIER_2X_MASK_UV( 0.0f, 0.5f, 0.5f, 1.0f );
@@ -1069,7 +1072,7 @@ void BoostBarRenderer::RenderDebugFireBody(const Vector4& lv4FireRect,
     }
 
     const f32 lfMaskX1 = lv4FireRect.GetZ().GetFloat() + sfEndCapOffset + KF_FIRE_BODY_ENDCAP_FEATHER;
-    const Vector4 lv4MaskRect( lfMaskX1 - KF_FIRE_BODY_MASK_WIDTH, 0.0f, lfMaskX1, 1.0f );
+    const Vector4 lv4MaskRect( (lfMaskX1 - KF_FIRE_BODY_MASK_WIDTH).GetFloat(), 0.0f, lfMaskX1, 1.0f );
     const Vector4 lv4MaskUVs( 0.0f, 0.0f, 1.0f, 1.0f );
 
     if (maBillboards.GetLength() > 0u)
@@ -1099,7 +1102,7 @@ void BoostBarRenderer::RenderDebugFireOverlay(const Vector4& lv4FireRect,
     const f32 lfCentreY = (lv4FireRect.GetY().GetFloat() + lv4FireRect.GetW().GetFloat()) * 0.5f - 0.0080000004f;
 
     const f32 lfMaskX1 = lv4FireRect.GetZ().GetFloat() + sfEndCapOffset + KF_FIRE_BODY_ENDCAP_FEATHER;
-    const Vector4 lv4MaskRect( lfMaskX1 - KF_FIRE_BODY_MASK_WIDTH, 0.0f, lfMaskX1, 1.0f );
+    const Vector4 lv4MaskRect( (lfMaskX1 - KF_FIRE_BODY_MASK_WIDTH).GetFloat(), 0.0f, lfMaskX1, 1.0f );
 
     maBillboards.Clear();
     const s32 liCount = static_cast<s32>(lfWidth / (KF_FIRE_BODY_X_SIZE * 0.80000001f)) + 2;
@@ -1435,7 +1438,7 @@ void BoostBarRenderer::RenderFire(const Vector4& lv4Rect, const Vector4& lv4Colo
 
     // The pass-1/pass-3 mask strip: full height, ending at the fire's soft end.
     const f32 lfMaskX = lv4Rect.GetZ().GetFloat() + KF_FIRE_BODY_ENDCAP_OFFSET + KF_FIRE_BODY_ENDCAP_FEATHER;
-    const Vector4 lv4BodyMaskRect( lfMaskX - KF_FIRE_BODY_MASK_WIDTH, 0.0f, lfMaskX, 1.0f );
+    const Vector4 lv4BodyMaskRect( (lfMaskX - KF_FIRE_BODY_MASK_WIDTH).GetFloat(), 0.0f, lfMaskX, 1.0f );
     const Vector4 lv4FullUVs( 0.0f, 0.0f, 1.0f, 1.0f );
 
     // ---- pass 1: the tiled fire body ---------------------------------------------------
@@ -1981,7 +1984,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                 static const f32 sfTransitionMaskXoffset = 0.0f;
                 const f32 lfMaskX = lfChainX + sfTransitionMaskXoffset;
                 const Vector4 lv4TransitionMaskRect(
-                    lfMaskX - KF_FIRE_MASK_WIDTH, 0.0f, lfMaskX, 1.0f);
+                    (lfMaskX - KF_FIRE_MASK_WIDTH).GetFloat(), 0.0f, lfMaskX, 1.0f);
                 BrnGui::SetMaskRect(lpRenderBuffer, mpMaskTextureState,
                                     lv4TransitionMaskRect, lv4FullUVs);
                 RenderFire(lv4BoostRect, lv4Colour, lfTimeNow);
@@ -2119,7 +2122,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
             SetChainedInactiveMask(lpRenderBuffer, lv4BackgroundRect);
             // The X-mirrored glow rect (x0 > x1 flips the sample) is the console's own build.
             const Vector4 lv4EndGlowRect( lv4BoostRect.GetZ().GetFloat(), lv4BoostRect.GetY().GetFloat(),
-                  lv4BoostRect.GetZ().GetFloat() - KF_DANGER_END_GLOW_WIDTH, lv4BoostRect.GetW().GetFloat() );
+                  (lv4BoostRect.GetZ().GetFloat() - KF_DANGER_END_GLOW_WIDTH).GetFloat(), lv4BoostRect.GetW().GetFloat() );
             const Vector4 lv4EndGlowColour( 1.0f, 1.0f, 1.0f, mGuiEventBoostInfo.mfBoostAmount / lfMaxBoost );
             RenderQuad(lv4EndGlowRect, lv4EndGlowColour, mpEndGlowTextureState,
                        CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive, lv4FullUVs);
@@ -2129,9 +2132,9 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
         // ---- the background end cap ------------------------------------------------------
         {
             const f32 lfHalfHeight = 0.5f * KF_BACKGROUND_ENDCAP_YSCALE * lfBarHeight;
-            const Vector4 lv4CapRect( lv4Rect.GetX().GetFloat() + KF_BACKGROUND_ENDCAP_XOFFSET,
+            const Vector4 lv4CapRect( (lv4Rect.GetX().GetFloat() + KF_BACKGROUND_ENDCAP_XOFFSET).GetFloat(),
                   lfBarCentreY - lfHalfHeight,
-                  lv4Rect.GetX().GetFloat() + KF_BACKGROUND_ENDCAP_XOFFSET + KF_BACKGROUND_ENDCAP_WIDTH,
+                  (lv4Rect.GetX().GetFloat() + KF_BACKGROUND_ENDCAP_XOFFSET + KF_BACKGROUND_ENDCAP_WIDTH).GetFloat(),
                   lfBarCentreY + lfHalfHeight );
             const Vector4 lv4CapColour( 1.0f, 1.0f, 1.0f, lfBaseAlpha );
             RenderQuad(lv4CapRect, lv4CapColour, mpBackgroundEndCapTextureState,

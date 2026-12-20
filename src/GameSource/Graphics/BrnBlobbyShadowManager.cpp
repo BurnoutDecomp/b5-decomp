@@ -97,11 +97,11 @@ static const Vector3 kvShadowOffset(0.0f, 0.03f, 0.0f);
 
 // DWARF :26 -- X360 unk_82FAF0E0 (init @0x82C4ED88), broadcast 1.25f.
 // A car more than 1.25 m off the ground casts no blobby shadow.
-static const rw::math::vpu::VecFloat kfAmbientShadowFadeDistance(Vector4(1.25f, 1.25f, 1.25f, 1.25f).mV);
+static const rw::math::vpu::VecFloat kfAmbientShadowFadeDistance(1.25f);
 
 // DWARF :27 -- X360 unk_82FAFBF0 (init @0x82C4EDB0), broadcast 0.4f. Render below
 // multiplies this spread factor by the clamped height fade for the outer shadow edges.
-static const rw::math::vpu::VecFloat kfAmbientShadowScaleFactor(Vector4(0.4f, 0.4f, 0.4f, 0.4f).mV);
+static const rw::math::vpu::VecFloat kfAmbientShadowScaleFactor(0.4f);
 
 bool BrnBlobbyShadowManager::BrnBlobbyShadowBuffer::AddShadow(
     const Matrix44Affine& lShadowTransform,

@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (the mph tunables)
 #include "rw/math/fpu/trig.h"                             // rw::math::fpu::DegToRad (the angle tunables)
 #include "rw/math/fpu/scalar_operation.h"                 // rw::math::fpu::Cos
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"          // rw::math::vpu::Cos (XMVectorCos, the three cosine tunables)
 #include "rw/math/vpu/vector2_operation.h"                 // vpu::Normalize / IsZero (Vector2)
 #include "GameSource/World/AI/BrnAICar.h"                  // AICar (named members + accessors)
 #include "GameSource/World/AI/BrnAIUtils.h"                // StepTo / Find{Signed,Unsigned}AngleBetween2DVectors
@@ -120,9 +121,9 @@ namespace BrnAI
     volatile const f32       K_DRIFT_TRIGGER = 0.9f;                                             // :119 rdata 0x820C4214
     const f32       K_MIN_DRIFT_SPEED        = 30.0f * CgsCore::KF_MPH_TO_MPS;                   // :120 bss 0x8300DBE4
 
-    const f32       KF_TRIGGER_TURN = rw::math::fpu::Cos(rw::math::fpu::DegToRad(60.0f));       // :127 bss 0x8300D74C
+    const f32       KF_TRIGGER_TURN = rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(60.0f)));   // :127 bss 0x8300D74C (init 0x82C68918: bl XMVectorCos @0x82C6893C, angle 1.0472 = 0x820C8BE4)
 
-    const f32       KF_QUICKTURN_DROP_OUT         = rw::math::fpu::Cos(rw::math::fpu::DegToRad(30.0f));   // :129 bss 0x8300DC00
+    const f32       KF_QUICKTURN_DROP_OUT         = rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(30.0f)));   // :129 bss 0x8300DC00 (init 0x82C68968: XMVectorCos, angle 0.523599 = 0x82020A88)
     const f32       KF_QUICKTURN_SLOWNESS_DROPOUT = 10.0f * CgsCore::KF_MPH_TO_MPS;              // :130 bss 0x8300D6FC
     const f32       KF_QUICKTURN_SLOWNESS_DROPIN  = 30.0f * CgsCore::KF_MPH_TO_MPS;              // :131 bss 0x8300D960
 
@@ -132,7 +133,7 @@ namespace BrnAI
     // the throttle/brake ceiling of DoSlowTurn's two `1.0 - t` arms.
     const f32       KF_MAX_SLOW_TURN_ACCELERATION      = 1.0f;                                   // :133 rdata 0x820C4218
     const f32       KF_SLOW_TURN_SPEED                 = 20.0f * CgsCore::KF_MPH_TO_MPS;         // :134 bss 0x8300D718
-    const f32       KF_SLOW_TURN_DROP_OUT              = rw::math::fpu::Cos(rw::math::fpu::DegToRad(20.0f));  // :135 bss 0x8300D710
+    const f32       KF_SLOW_TURN_DROP_OUT              = rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(20.0f)));  // :135 bss 0x8300D710 (init 0x82C68A18: XMVectorCos, angle 0.349066 = 0x8201ED84)
     const f32       KF_SLOW_TURN_DIRECTION_CHANGE_TIME = 3.0f;                                   // :136 rdata 0x820C421C
 
     const f32       KF_AI_STEERING_STEP                   = 1.0f;                                // :139

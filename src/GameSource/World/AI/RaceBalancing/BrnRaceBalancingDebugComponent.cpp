@@ -46,8 +46,6 @@ namespace
     // The speed-ratio graph (top-left): a 150x100 frame whose origin (bottom-left, screen coords) is
     // (200,180). The speed ratio (0..1) is drawn as 0..100 up the Y axis (y = 180 - ratio*100); the
     // race-progress fraction (0..1) is drawn 0..150 along the X axis (x = 200 + frac*150).
-    const Vector2 KV2_SPEED_GRAPH_ORIGIN(200.0f, 180.0f); // *&v308 / *(&v308+1)
-    const Vector2 KV2_SPEED_GRAPH_SIZE(150.0f, 100.0f);   // v302 / v303
     const f32 KF_SPEED_GRAPH_ORIGIN_X = 200.0f;
     const f32 KF_SPEED_GRAPH_ORIGIN_Y = 180.0f;
     const f32 KF_SPEED_GRAPH_WIDTH    = 150.0f;
@@ -58,8 +56,6 @@ namespace
     const f32 KF_SPEED_GRAPH_STEP     = 1.0f / 24.0f; // 0.041666668
 
     // The race-balancing time graph (bottom-right): a 400x400 frame with origin (700,480).
-    const Vector2 KV2_TIME_GRAPH_ORIGIN(700.0f, 480.0f); // v302 / v303
-    const Vector2 KV2_TIME_GRAPH_SIZE(400.0f, 400.0f);   // v305 / v306
     const f32 KF_TIME_GRAPH_ORIGIN_X  = 700.0f;
     const f32 KF_TIME_GRAPH_ORIGIN_Y  = 480.0f;
     const f32 KF_TIME_GRAPH_WIDTH     = 400.0f;
@@ -247,7 +243,8 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
         const RaceBalancingRoute& lrRoute =
             lpManager->maRaceBalancingRoutes.GetItem(static_cast<u32>(miCurrentRival));
 
-        DrawGraphFrame(lpDisplay, KV2_SPEED_GRAPH_ORIGIN, KV2_SPEED_GRAPH_SIZE,
+        DrawGraphFrame(lpDisplay, Vector2(KF_SPEED_GRAPH_ORIGIN_X, KF_SPEED_GRAPH_ORIGIN_Y),
+                       Vector2(KF_SPEED_GRAPH_WIDTH, KF_SPEED_GRAPH_HEIGHT),
                        "Race completion", "Speed");
 
         // Sweep the 0..1 race-progress fraction in 24 steps, plotting the AHEAD (green) and BEHIND
@@ -395,7 +392,8 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
     lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 550.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
 
     // The time-graph frame.
-    DrawGraphFrame(lpDisplay, KV2_TIME_GRAPH_ORIGIN, KV2_TIME_GRAPH_SIZE, "Distance", "Time");
+    DrawGraphFrame(lpDisplay, Vector2(KF_TIME_GRAPH_ORIGIN_X, KF_TIME_GRAPH_ORIGIN_Y),
+                   Vector2(KF_TIME_GRAPH_WIDTH, KF_TIME_GRAPH_HEIGHT), "Distance", "Time");
 
     CGS_ASSERT_AT(lpCar->GetRoute()->GetNodeCount() == lrRoute.GetTimeCount(),
                "lpAICar->GetRoute()->GetNodeCount() == lpRoute->GetTimeCount()", CGS_ARTIST_FILE, 250);

@@ -954,19 +954,19 @@ namespace BrnWorld
     //   unk_8300FB00  -- the row-3 (translation) add applied to every result.
     // WRITERS RECOVERED 2026-08-12 (this corrects the previous "writer not
     // recovered" claim, which was FALSE and left all four blobs at zero -- with
-    // gShadowPostProjectionMatrix zeroed every shadow lookup samples UV (0,0),
+    // K_SCALE_AND_BIAS_MATRIX zeroed every shadow lookup samples UV (0,0),
     // i.e. no shadows at all). They are not written by any *named* function: they
     // are C++ file-scope objects with dynamic initialisers, emitted as a run of
     // unnamed `blr`-terminated init thunks in .text at 0x82C6AF00..0x82C6B460 and
     // called from the CRT init-array. Each thunk was disassembled instruction by
     // instruction and its stack scratch replayed store-by-store (every one of the
-    // 48 gaShadowConstantMatrix slots is written exactly once, and each
+    // 48 KA_SINGLE_SHADOWMAP_BIAS_AND_SCALE slots is written exactly once, and each
     // `lvx128 v0, r0, r10` reads only slots already stored):
     //
     //   0x82C6AF60 -> unk_8300FB00  gShadowConstantRowOffset
-    //   0x82C6AFF0 -> unk_8300F470  gShadowPostProjectionMatrix
-    //   0x82C6B098 -> unk_8300E9F0  gShadowDisabledConstantMatrix
-    //   0x82C6B130 -> unk_8300F9A0  gaShadowConstantMatrix[3]
+    //   0x82C6AFF0 -> unk_8300F470  K_SCALE_AND_BIAS_MATRIX
+    //   0x82C6B098 -> unk_8300E9F0  K_DISABLE_MATRIX
+    //   0x82C6B130 -> unk_8300F9A0  KA_SINGLE_SHADOWMAP_BIAS_AND_SCALE[3]
     //
     // Contributing rodata (all byte-dumped big-endian): flt_82001C98 == 1.0,
     // flt_82001CC0 == 0.0, flt_82001DA0 == 0.5, flt_82004C78 == -0.5,
@@ -974,13 +974,42 @@ namespace BrnWorld
     // flt_820CD724 == 0.00025510203.
     // ------------------------------------------------------------------------
 
+    // DWARF order (ARTIST's _cinit slots 0x82CD29E4..0x82CD2A00): the row offset, the two :78/:79 terms, then the three
+    // matrices (:129 K_SCALE_AND_BIAS_MATRIX 29F0, :135 K_DISABLE_MATRIX 29F4, :225 KA_SINGLE_SHADOWMAP_BIAS_AND_SCALE 29F8; the
+    // PS3 DecFIGS SetConstants 0xA5EAF4 loads the same three by name), then :783 / :784. DWARF has no name for the row offset.
+
+    // The half-texel row-3 add applied to every result. Init thunk @0x82C6AF60
+    // (lanes 2/3 written from flt_82001CC0 == 0.0).
+    static Vector4 gShadowConstantRowOffset = MakeShadowVector4(
+        0.000390625f,      // flt_820CD728 (0x39CCCCCD)
+        0.00025510203f,    // flt_820CD724 (0x3985BF37)
+        0.0f, 0.0f);       // unk_8300FB00
+
+    // BrnShadowMap.cpp:78/79 (DWARF) -- unk_8300F980 / unk_8300F5C0, the two
+    // terms of the ideal-aspect-ratio area penalty `t = clamp01((err - 1 - A) * B)`.
+    // Both were previously only DERIVED; now CONFIRMED 2026-08-12 from their init
+    // thunks: @0x82C6AFA0 splats flt_82003F40 == 0.25 into unk_8300F980, and
+    // @0x82C6AFC8 splats flt_82058310 == 0x3FAAAAAB == 1.3333334 (== 1/0.75) into
+    // unk_8300F5C0. The derivation was exactly right.
+    const VecFloat K_VECFLOAT_ZEROPOINTTWOFIVE            = VecFloat(0.25f);   // unk_8300F980 (dumped)
+    const VecFloat K_VECFLOAT_ONE_OVER_ZEROPOINTSEVENFIVE = VecFloat(1.3333334f);       // unk_8300F5C0 (dumped)
+
     // Clip -> shadow-UV bias: x' = 0.5x + 0.5, y' = -0.5y + 0.5 (the Y flip is the
     // D3D clip-to-texture convention). Init thunk @0x82C6AFF0.
-    static Matrix44 gShadowPostProjectionMatrix = MakeShadowMatrix( // unk_8300F470
+    static Matrix44 K_SCALE_AND_BIAS_MATRIX = MakeShadowMatrix( // unk_8300F470
         MakeShadowVector4( 0.5f,  0.0f, 0.0f, 0.0f ),
         MakeShadowVector4( 0.0f, -0.5f, 0.0f, 0.0f ),
         MakeShadowVector4( 0.0f,  0.0f, 1.0f, 0.0f ),
         MakeShadowVector4( 0.5f,  0.5f, 0.0f, 1.0f ) );
+
+    // Substituted for a DISABLED map: identity apart from wAxis.y == 1, which
+    // pushes the sampled V to 1.0 (off the top of every cascade strip) so the
+    // lookup can never report "in shadow". Init thunk @0x82C6B098.
+    static Matrix44 K_DISABLE_MATRIX = MakeShadowMatrix( // unk_8300E9F0
+        MakeShadowVector4( 1.0f, 0.0f, 0.0f, 0.0f ),
+        MakeShadowVector4( 0.0f, 1.0f, 0.0f, 0.0f ),
+        MakeShadowVector4( 0.0f, 0.0f, 1.0f, 0.0f ),
+        MakeShadowVector4( 0.0f, 1.0f, 0.0f, 1.0f ) );
 
     // The per-cascade atlas map: identity in X/Z, Y scaled to 1/3 of the target
     // and translated to the cascade's own third (0, 1/3, 2/3) -- a 1x3 vertical
@@ -988,7 +1017,7 @@ namespace BrnWorld
     // 0x30,0x20,0x10,0x00,0x70,0x60,0x50,0x40,0xB0,0xA0,0x90,0x80).
     // 0.333333343f / 0.666666687f are the exact dumped bit patterns of
     // flt_820065E0 (0x3EAAAAAB) and flt_8200AECC (0x3F2AAAAB).
-    static Matrix44 gaShadowConstantMatrix[KU_NUM_SHADOW_MAPS] =   // unk_8300F9A0
+    static Matrix44 KA_SINGLE_SHADOWMAP_BIAS_AND_SCALE[KU_NUM_SHADOW_MAPS] =   // unk_8300F9A0
     {
         MakeShadowMatrix( MakeShadowVector4( 1.0f, 0.0f, 0.0f, 0.0f ),
                           MakeShadowVector4( 0.0f, 0.333333343f, 0.0f, 0.0f ),
@@ -1004,21 +1033,12 @@ namespace BrnWorld
                           MakeShadowVector4( 0.0f, 0.666666687f, 0.0f, 1.0f ) ),
     };
 
-    // Substituted for a DISABLED map: identity apart from wAxis.y == 1, which
-    // pushes the sampled V to 1.0 (off the top of every cascade strip) so the
-    // lookup can never report "in shadow". Init thunk @0x82C6B098.
-    static Matrix44 gShadowDisabledConstantMatrix = MakeShadowMatrix( // unk_8300E9F0
-        MakeShadowVector4( 1.0f, 0.0f, 0.0f, 0.0f ),
-        MakeShadowVector4( 0.0f, 1.0f, 0.0f, 0.0f ),
-        MakeShadowVector4( 0.0f, 0.0f, 1.0f, 0.0f ),
-        MakeShadowVector4( 0.0f, 1.0f, 0.0f, 1.0f ) );
+    // BrnShadowMap.cpp:783 / :784 (DWARF) -- `const VecFloat K_SHADOWMAP_MIN_ROTATION_DEGREES` / `K_SHADOWMAP_MIN_TRANSLATION_METRES`:
+    // slots 0x82CD29FC (init 0x82C6B2D8, splat of flt 2.0 -> unk_8300F5A0) and 0x82CD2A00 (init 0x82C6B300, splat of 0.2 -> unk_8300F3D0),
+    // between KA_SINGLE_SHADOWMAP_BIAS_AND_SCALE (:225) and K_1_OVER_4 (:1219).
+    const VecFloat K_SHADOWMAP_MIN_ROTATION_DEGREES = VecFloat(2.0f);
+    const VecFloat K_SHADOWMAP_MIN_TRANSLATION_METRES = VecFloat(0.2f);
 
-    // The half-texel row-3 add applied to every result. Init thunk @0x82C6AF60
-    // (lanes 2/3 written from flt_82001CC0 == 0.0).
-    static Vector4 gShadowConstantRowOffset = MakeShadowVector4(
-        0.000390625f,      // flt_820CD728 (0x39CCCCCD)
-        0.00025510203f,    // flt_820CD724 (0x3985BF37)
-        0.0f, 0.0f);       // unk_8300FB00
 
     namespace
     {
@@ -1427,11 +1447,11 @@ namespace BrnWorld
     //
     //   1. mCachedOffsetWorld = renderCam.At * (mafShadowMapAtOffset[0] -
     //      mafShadowMapAtOffset[1])   (the vmulfp/vsubfp pair -> stvx +0x940)
-    //   2. per map i: laMatrices[i] = (cascadeVP_i * gShadowPostProjectionMatrix)
-    //                                 * gaShadowConstantMatrix[i]
+    //   2. per map i: laMatrices[i] = (cascadeVP_i * K_SCALE_AND_BIAS_MATRIX)
+    //                                 * KA_SINGLE_SHADOWMAP_BIAS_AND_SCALE[i]
     //      -- both full 4x4 row-by-row vmaddfp products; if the map is
     //      DISABLED (!mabMapEnabled[i], lbz +0x14CC+i) the product is replaced
-    //      by gShadowDisabledConstantMatrix; then the w row gets
+    //      by K_DISABLE_MATRIX; then the w row gets
     //      gShadowConstantRowOffset added (vaddfp on the +0x30 row).
     //   3. SetShaderConstantArrayData(14, laMatrices)  (bl sub_827BAE60 -- the
     //      Matrix44* overload, CgsShaderConstants.h:526 assert)
@@ -1458,11 +1478,11 @@ namespace BrnWorld
         for (u32 luMap = 0; luMap < KU_NUM_SHADOW_MAPS; ++luMap)
         {
             const Matrix44& lrCascadeVP = maCgsShadowMapCamera[luMap].mViewProjection;
-            laMatrices[luMap] = MultMatrix(MultMatrix(lrCascadeVP, gShadowPostProjectionMatrix),
-                                           gaShadowConstantMatrix[luMap]);
+            laMatrices[luMap] = MultMatrix(MultMatrix(lrCascadeVP, K_SCALE_AND_BIAS_MATRIX),
+                                           KA_SINGLE_SHADOWMAP_BIAS_AND_SCALE[luMap]);
             if (!mabMapEnabled[luMap])                          // lbz +0x14CC+i
             {
-                laMatrices[luMap] = gShadowDisabledConstantMatrix;
+                laMatrices[luMap] = K_DISABLE_MATRIX;
             }
             laMatrices[luMap].wAxis.mV.x += gShadowConstantRowOffset.mV.x;
             laMatrices[luMap].wAxis.mV.y += gShadowConstantRowOffset.mV.y;
@@ -1591,16 +1611,10 @@ namespace BrnWorld
     // BrnShadowMap.cpp:1219 (DWARF) -- unk_8300F630. The value was previously
     // only DERIVED; now CONFIRMED 2026-08-12 from the init thunk @0x82C6B328,
     // which splats flt_82003F40 == 0x3E800000 == 0.25 into unk_8300F630.
-    const VecFloat K_1_OVER_4 = VecFloat(0.25f);   // unk_8300F630 (dumped)
+    VecFloat K_1_OVER_4 = VecFloat(0.25f);   // unk_8300F630 (dumped)
 
-    // BrnShadowMap.cpp:78/79 (DWARF) -- unk_8300F980 / unk_8300F5C0, the two
-    // terms of the ideal-aspect-ratio area penalty `t = clamp01((err - 1 - A) * B)`.
-    // Both were previously only DERIVED; now CONFIRMED 2026-08-12 from their init
-    // thunks: @0x82C6AFA0 splats flt_82003F40 == 0.25 into unk_8300F980, and
-    // @0x82C6AFC8 splats flt_82058310 == 0x3FAAAAAB == 1.3333334 (== 1/0.75) into
-    // unk_8300F5C0. The derivation was exactly right.
-    const VecFloat K_VECFLOAT_ZEROPOINTTWOFIVE            = VecFloat(0.25f);   // unk_8300F980 (dumped)
-    const VecFloat K_VECFLOAT_ONE_OVER_ZEROPOINTSEVENFIVE = VecFloat(1.3333334f);       // unk_8300F5C0 (dumped)
+    // BrnShadowMap.cpp:1220 (DWARF) `extern VecFloat K_HALF` -- slot 0x82CD2A08, init 0x82C6B350: a splat of flt 0.5 -> unk_8300F610.
+    VecFloat K_HALF = VecFloat(0.5f);
 
     // BrnShadowMap.cpp:1589-1592 (DWARF) -- unk_8300F990 / unk_8300E9A0 /
     // unk_8300E9D0 / unk_8300F460.
