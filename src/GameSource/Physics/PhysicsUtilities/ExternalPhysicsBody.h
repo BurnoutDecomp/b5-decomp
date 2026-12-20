@@ -26,6 +26,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3, Matrix33, VecFloat
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"   // ARTIST: K_DEFAULT_PADDING sits between Wheel.h's constants and kvfSixty
 #include "rw/physics/rigidbody.h"   // rw::physics::InputSpace
 #include "GameSource/Physics/PhysicsUtilities/ExternallySimulatedBody.h"
 #include "rw/math/vpu/vector3_operation.h"           // Cross, operator+ / operator- (GetLocalVelocity)
@@ -36,6 +37,9 @@ namespace CgsPhysics { namespace PhysicsSimulationIO { class InChangeRigidBodyIn
 
 namespace BrnPhysics
 {
+    // DWARF ExternalPhysicsBody.h:40, the damping rate base. ARTIST 0x82C5B030 splats 60.0f (0x82092BC4) into 0x82FB9AF0.
+    const VecFloat kvfSixty(60.0f);
+
     namespace Vehicle { class DebugComponent; }
     class ExternalPhysicsBody : public ExternallySimulatedBody
     {

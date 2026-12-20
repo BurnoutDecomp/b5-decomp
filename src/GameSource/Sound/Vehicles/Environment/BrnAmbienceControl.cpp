@@ -53,11 +53,6 @@ static s32 KI_HEAVY_TRAFFIC_THRESHOLD = 22;
 // Seconds between two region selections. DWARF cpp:131 plain `float32_t`, ARTIST 0x82F2CE08.
 static f32 KF_AMBIENCE_UPDATE_TIME = 5.0f;
 
-// The world rectangle the ambience map covers (the same Paradise City rectangle the
-// district map uses): origin and size in x/z.
-static const Vector2 KV_AMBIENCE_MAP_WORLD_ORIGIN( -4208.0f, -3846.0f );
-static const Vector2 KV_AMBIENCE_MAP_WORLD_SIZE( 8270.0f, 6101.0f );
-
 // ---------------------------------------------------------------------------
 // AmbienceControl::CreateObject(u32)   (the factory hook)
 // Tagged allocation now dispatches through the shared sound MemBase allocator.
@@ -153,10 +148,10 @@ void AmbienceControl::DrawDebug(Vector3 lrPosition) const
                      static_cast<s32>(mRegion.GetCurrent()));
     lrRender.Draw2DText(lacText, 900.0f, 50.0f, 40.0f, KU_DEBUG_COLOUR);
 
-    const f32 lfMapX = ((lrPosition.GetX().GetFloat() - KV_AMBIENCE_MAP_WORLD_ORIGIN.mV.x) /
-                        KV_AMBIENCE_MAP_WORLD_SIZE.mV.x) * 256.0f;
-    const f32 lfMapY = ((lrPosition.GetZ().GetFloat() - KV_AMBIENCE_MAP_WORLD_ORIGIN.mV.y) /
-                        KV_AMBIENCE_MAP_WORLD_SIZE.mV.y) * 256.0f;
+    const f32 lfMapX = ((lrPosition.GetX().GetFloat() - K_WORLD_ORIGIN.mV.x) /
+                        K_WORLD_SIZE.mV.x) * 256.0f;
+    const f32 lfMapY = ((lrPosition.GetZ().GetFloat() - K_WORLD_ORIGIN.mV.y) /
+                        K_WORLD_SIZE.mV.y) * 256.0f;
     CgsCore::SPrintf(lacText, static_cast<u32>(sizeof(lacText)), "%.0f, %.0f",
                      lfMapX, lfMapY);
     lrRender.Draw2DText(lacText, 850.0f, 100.0f, 25.0f, KU_DEBUG_COLOUR);
@@ -185,7 +180,7 @@ bool AmbienceControl::Attach()
 
     const CgsResource::BinaryFileResource* lpBinaryFile = static_cast<const CgsResource::BinaryFileResource*>(
         mMap2dResource.GetResource()->GetMemoryResource());
-    mMap2d.Construct(lpBinaryFile->GetData(), KV_AMBIENCE_MAP_WORLD_ORIGIN, KV_AMBIENCE_MAP_WORLD_SIZE);
+    mMap2d.Construct(lpBinaryFile->GetData(), K_WORLD_ORIGIN, K_WORLD_SIZE);
 
     mRegion.Flush(KU8_INVALID_REGION);
     mfTimeSinceUpdate = KF_AMBIENCE_UPDATE_TIME;

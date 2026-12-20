@@ -23,13 +23,8 @@
 // queue-instantiation TU, so only the stored named members are reconstructed here.
 #include "BrnCommonTypes.h"                                          // Vector3, EntityId
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h" // CgsSceneManager::VolumeInstanceId
-#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h" // SetRaceCarCullingGroupEvent::CullingGroup
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h" // CgsSceneManager::CullingGroup
 #include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
-// The two byte-packed field accessors added 2026-08-18 name these directly. Both were
-// ALREADY in this header's transitive closure (via BrnVehicleEvents.h) -- proved by
-// scratchpad/waveQ4/probe_collision/probe_incl2.cpp, which compiles the accessors against
-// this header ALONE -- so naming them here changes no include closure, it only stops the
-// header depending on a sibling's private choice of includes.
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/physics/rigidbody.h"                     // rw::physics::BodyState
 
@@ -59,9 +54,7 @@ namespace SceneManagerIO
     class CGS_ALIGN(16) InEventAddForCollision : public CgsModule::Event
     {
     public:
-        // Culling-group tag -- the same u32 typedef the vehicle event family uses
-        // (BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup).
-        typedef BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup CullingGroup;
+        typedef CgsSceneManager::CullingGroup CullingGroup;
 
         Vector3          mPadding;           // :174
         VolumeInstanceId mVolumeInstanceId;  // :175

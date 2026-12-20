@@ -3,6 +3,12 @@
 // Native RaceCar containment: ARTIST bounds and DecFIGS declaration order.
 // Replay serialiser alignment is a constrained reconstruction; see its home.
 
+// Order from ARTIST: the entity unity's start-up table opens with these headers' constants (0x82CD0350..0x82CD03AC).
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"
 #include "BrnCommonTypes.h"

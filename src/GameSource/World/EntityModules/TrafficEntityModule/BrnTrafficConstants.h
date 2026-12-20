@@ -134,6 +134,13 @@ namespace BrnTraffic
     // DWARF :116 / :119. Five steering feelers, scored two at a time per decision frame.
     static const s32 KI_TRAFFIC_AVOIDANCE_FEELERS            = 5;
     static const s32 KI_TRAFFIC_AVOIDANCE_FEELERS_CALC_COUNT = 2;
+    // DWARF :117. ARTIST 0x82C65CE0 splats 0.2f; Avoidance_GetBestVehicleDirection 0x8272C248 reads it (0x8300CF40).
+    const VecFloat KF_TRAFFIC_AVOIDANCE_FEELERS_RECIP(1.0f / static_cast<f32>(KI_TRAFFIC_AVOIDANCE_FEELERS));
+
+    // DWARF :128/:129, the junction-fouling radius and its square. ARTIST 0x82C65D08 splats 3600.0f (0x8200D4E4) into
+    // 0x8300CAD0.
+    static const f32 KF_JUNCTION_FUP_MAX_RADIUS = 60.0f;
+    const VecFloat KF_JUNCTION_FUP_MAX_RADIUS_SQ(KF_JUNCTION_FUP_MAX_RADIUS * KF_JUNCTION_FUP_MAX_RADIUS);
 
     // ---- showtime ----------------------------------------------------------------------
 

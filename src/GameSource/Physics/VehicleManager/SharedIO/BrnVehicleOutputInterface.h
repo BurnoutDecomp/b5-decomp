@@ -15,6 +15,12 @@
 // The embedded game-event queue is the recovered VariableEventQueue<1536,16>.
 // ============================================================================
 
+// LegacySrc includes CgsSceneManagerTypes.h here. Order from ARTIST: 0x82CD1528..0x82CD1560 in BrnPhysicsUnity2.
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include <cstddef>     // offsetof (the traffic-state-queue seat gate inside VehicleOutputInterface)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 

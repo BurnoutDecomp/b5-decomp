@@ -4,7 +4,7 @@
 // byte flag. The queue copies all twelve bytes (0x822AB7D0).
 // DecFIGS CgsSceneManagerIO_SceneUpdate.h:226 declares the two groups and bool.
 
-#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h" // CgsSceneManager::CullingGroup
 #include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
@@ -17,8 +17,8 @@ namespace SceneManagerIO
     class InEventSetCullingGroupPair : public CgsModule::Event
     {
     public:
-        BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup mCullingGroupA;
-        BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup mCullingGroupB;
+        CullingGroup mCullingGroupA;
+        CullingGroup mCullingGroupB;
         bool mbCull;
     };
 }

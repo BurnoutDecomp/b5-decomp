@@ -106,9 +106,7 @@ namespace
     // So unk_82FADED0 is the ORIGIN and unk_82FAE140 is the SIZE, giving Paradise City the world
     // rect x in [-4208, +4062], z in [-3846, +2255] -- an 8270 x 6101 m map, which is the right
     // order of magnitude for the track and is what makes the district grid sample on-map at all.
-    // (Named per CXX_NAMING_CONVENTIONS; the console emits them as unnamed .data vectors.)
-    const Vector2 KV_DISTRICT_MAP_WORLD_ORIGIN(-4208.0f, -3846.0f); // unk_82FADED0
-    const Vector2 KV_DISTRICT_MAP_WORLD_SIZE(8270.0f, 6101.0f); // unk_82FAE140
+    // They are K_WORLD_ORIGIN / K_WORLD_SIZE (DWARF BrnSharedConstants.h:60/:61).
 
 
 }
@@ -263,14 +261,14 @@ bool StuntManager::Prepare(GameStateModuleIO::OutputBuffer* lpOutput)
     //      does the identical two-load-and-add on the same resource, so the +4 offset is attested
     //      twice.) The read IS a serialised-blob walk (AGENTS.md's documented exception): the
     //      bytes are a Districts.dat file image, not a C++ object.
-    //  (2) THE WORLD RECT WAS TWO FLAGGED ZERO VECTORS -- see KV_DISTRICT_MAP_WORLD_ORIGIN /
+    //  (2) THE WORLD RECT WAS TWO FLAGGED ZERO VECTORS -- see K_WORLD_ORIGIN /
     //      _SIZE above for the dyn-init recovery and for why the two are the OPPOSITE way round
     //      from the way the wave scout mapped them.
     const u8* lpResourceMemoryBase =
         *reinterpret_cast<u8* const*>(mDistrictMapResourceHandle.mpResourceMemory);
     const void* lpMapBlob =
         lpResourceMemoryBase + *reinterpret_cast<const u32*>(lpResourceMemoryBase + 4);  // serialised Districts.dat blob header
-    mWorldMap2D.Construct(lpMapBlob, KV_DISTRICT_MAP_WORLD_ORIGIN, KV_DISTRICT_MAP_WORLD_SIZE);
+    mWorldMap2D.Construct(lpMapBlob, K_WORLD_ORIGIN, K_WORLD_SIZE);
 
     const BrnTrigger::TriggerData* lpTriggerData = mpTriggerQueryManager->GetTriggerData();
 
@@ -413,7 +411,7 @@ bool StuntManager::Prepare(GameStateModuleIO::OutputBuffer* lpOutput)
     // [DIAG] NOT IN THE X360 BINARY. The `[UI-gate]` ladder's rung 0: the census this Prepare just
     // built. It is the ONLY direct read-out of whether the district map bound to a real grid --
     // an all-zero tally means either the map blob is wrong or the world rect is (see
-    // KV_DISTRICT_MAP_WORLD_ORIGIN above), and every downstream count/total is then garbage.
+    // K_WORLD_ORIGIN above), and every downstream count/total is then garbage.
 
     return true;
 }

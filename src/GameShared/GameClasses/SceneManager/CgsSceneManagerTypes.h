@@ -20,11 +20,16 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"  // Vector3 (16-byte SIMD lane)
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // <rw/collision/libcore.h> in LegacySrc
+#include "GameSource/SceneManagerConstants.h"
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"  // VolumeInstanceId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"          // EntityId
 
 namespace CgsSceneManager
 {
+    // LegacySrc CgsSceneManagerTypes.h:41.
+    typedef u32 CullingGroup;
+
     struct LineTestIntersection
     {
         Vector3          mPosition;          // +0x00

@@ -35,6 +35,10 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostType.h" // BrnWorld::EBoostType
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"           // BrnPhysics::Vehicle::RaceCarState (complete)
 #include "rw/core/base/ostypes.h"                                   // RwRGBAReal (complete 16-byte)
+// LegacySrc: BrnRaceCar.h > BrnAIModuleIO.h > BrnTrafficAIInterfaces.h > BrnTrafficVehicle.h. ARTIST runs the triangle tolerance, the traffic
+// tweak constants and KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR last (0x82CD0244..0x82CD0290).
+#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #define KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"  // ARTIST filename 0x82003360
 namespace BrnResource { struct VehicleListEntry; }
 namespace BrnPhysics { namespace Deformation { struct StreamedDeformationSpec; } }

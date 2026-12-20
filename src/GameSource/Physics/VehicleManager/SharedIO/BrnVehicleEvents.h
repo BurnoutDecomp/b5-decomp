@@ -12,6 +12,10 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"                   // BrnPhysics::Vehicle::Wheel::RoadContact
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h" // BrnPhysics::Vehicle::AboveGroundTestResult
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"          // VehiclePhysics::SlamEffect / ShuntEffect
+// ARTIST's table runs the world rectangle, KF_RAM_SLOW_PLAYER_WHEN_AGGRESSIVE and KVF_PROP_FLOOR after KVF_GRAVITY (0x82CD0234..0x82CD0240).
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"      // BrnPhysics::Vehicle::E_DRIVER_TYPE
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"                  // CgsSceneManager::VolumeInstanceId
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"                 // CgsResource::ResourceHandle

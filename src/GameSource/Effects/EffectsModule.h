@@ -1,6 +1,10 @@
 #ifndef GAMESOURCE_EFFECTS_EFFECTSMODULE_H
 #define GAMESOURCE_EFFECTS_EFFECTSMODULE_H
 
+// Order from ARTIST: the effects and graphics unities start with the particle headers' default vertex values, then the
+// player/vehicle headers' constants (0x82CD01D8..0x82CD0230).
+#include "GameSource/Effects/Particles/ParticleModule.h"
+#include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                              // Vector3 / Matrix44Affine / CgsID
 #include "SharedClasses/BrnSharedConstants.h"                            // BrnUpdateSet
@@ -8,7 +12,6 @@
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"     // CgsModule::EventReceiverQueue<2048,16>
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"    // CgsResource::ResourceHandle
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                    // CgsNumeric::Random (BY VALUE)
-#include "GameSource/Effects/Particles/ParticleModule.h"                 // BrnParticle::ParticleModule (BY VALUE)
 #include "GameSource/Effects/ActiveRaceCarData.h"                        // BrnEffects::ActiveRaceCarData (x8, BY VALUE)
 #include "GameSource/Effects/BrnEffectsDebugComponent.h"                 // BrnEffects::EffectsDebugComponent (BY VALUE)
 #include "GameSource/Effects/BrnCrashTriangleCache.h"                    // BrnEffects::BrnCrashTriangleCache (BY VALUE)

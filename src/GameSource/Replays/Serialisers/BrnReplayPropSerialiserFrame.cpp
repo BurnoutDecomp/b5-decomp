@@ -71,6 +71,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameSource/Replays/Serialisers/BrnReplayPropSerialiserFrame.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"   // BrnPhysics::Props::KVF_PROP_FLOOR
 
 // includes folded in from the BrnReplayPropSerialiserFrame_w*.cpp partfiles (2026-09-15)
 #include "BrnCommonTypes.h"
@@ -720,12 +721,6 @@ namespace BrnReplays
                               lpStaticLayout->maRecordedCells.muLength);
     }
 
-    namespace
-    {
-        // The zero broadcast loaded at 82658458 and 8265856C occupies 82FFA6A0.
-        const VecFloat KVF_MIN_RECORDED_HEIGHT(0.0f);
-    }
-
     void PropSerialiserFrame::KeyFrameWrite(BaseSerialiser* lpSerialiser,
                                             PropSerialiserFrame* lpStaticLayout)
     {
@@ -756,13 +751,14 @@ namespace BrnReplays
         u8 lu8Length;
         u8 lau8Packed[KI_QUANTISED_QUATPOS_BYTES];
         f32 lafWorking[KI_QUATPOS_WORKING_FLOATS];
-        // ARTIST 82658440..82658638 clamps the Y coordinate with vmaxfp before packing.
+        // ARTIST 82658440..82658638 clamps the Y coordinate with vmaxfp before packing, against 0x82FFA6A0: this unity's
+        // KVF_PROP_FLOOR, filled with -1000.0f at start-up (table slot 0x82CD1A34).
         lu8Length = maPropPositions.muLength;
         lpSerialiser->Write(lu8Length);
         for (s32 liIndex = 0; liIndex < lu8Length; ++liIndex)
         {
             const u8 lu8Index = static_cast<u8>(liIndex);
-            const VecFloat lfY = Max(VecFloat(maPropPositions[lu8Index].Y()), KVF_MIN_RECORDED_HEIGHT);
+            const VecFloat lfY = Max(VecFloat(maPropPositions[lu8Index].Y()), BrnPhysics::Props::KVF_PROP_FLOOR);
             const f32 lfZ = maPropPositions[lu8Index].Z();
             const f32 lfX = maPropPositions[lu8Index].X();
             const f32 lfQw = maPropOrientations[lu8Index].W();
@@ -785,7 +781,7 @@ namespace BrnReplays
         for (s32 liIndex = 0; liIndex < lu8Length; ++liIndex)
         {
             const u8 lu8Index = static_cast<u8>(liIndex);
-            const VecFloat lfY = Max(VecFloat(maPartPositions[lu8Index].Y()), KVF_MIN_RECORDED_HEIGHT);
+            const VecFloat lfY = Max(VecFloat(maPartPositions[lu8Index].Y()), BrnPhysics::Props::KVF_PROP_FLOOR);
             const f32 lfZ = maPartPositions[lu8Index].Z();
             const f32 lfX = maPartPositions[lu8Index].X();
             const f32 lfQw = maPartOrientations[lu8Index].W();

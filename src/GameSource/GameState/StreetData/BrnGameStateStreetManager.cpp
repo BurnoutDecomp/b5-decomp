@@ -2839,19 +2839,6 @@ bool StreetManager::Prepare2( GameStateModuleIO::OutputBuffer* lpOutput,
 
 namespace
 {
-    // -------------------------------------------------------------------
-    // SetupParRivals' two lvx128 sources (@0x8233F5C8 / 0x8233F5D4) are the
-    // TU's own zero-initialised .data vectors unk_82FADD60 / unk_82FADAA0,
-    // filled by its static initialisers @0x82C4C2E0 / 0x82C4C320 from the
-    // rodata floats flt_8200D4EC/E8 (-4208, -3846) and flt_8200D4F4/F0
-    // (8270, 6101). SetupParRivals is their only consumer: they are the
-    // district-map's world rectangle handed to WorldMap2D::Construct.
-    // FLAG: the identifiers are ours (no DWARF name survives); the VALUES are
-    // byte-exact from the image.
-    // -------------------------------------------------------------------
-    const Vector2 KV2_DISTRICT_MAP_WORLD_ORIGIN(-4208.0f, -3846.0f);   // unk_82FADAA0
-    const Vector2 KV2_DISTRICT_MAP_WORLD_SIZE( 8270.0f,  6101.0f);   // unk_82FADD60
-
     // The LCG state SetupParRivals draws its rival picks from is materialised as a 64-bit
     // immediate at 0x8233F5D8..0x8233F5E8 (lis/ori 0x2EC654DA + insrdi of 0xB5E330D0 into the
     // high half) and stepped in r27 (0x8233F898 `srdi` / 0x8233F89C `mulld`). That immediate IS
@@ -2893,8 +2880,8 @@ void StreetManager::SetupParRivals( const TriggerQueryManager* lpTriggerQueryMan
 
     CgsWorld::WorldMap2D lWorldMap;
     lWorldMap.Construct( lpBinaryFileResource->GetData(),
-                         KV2_DISTRICT_MAP_WORLD_ORIGIN,
-                         KV2_DISTRICT_MAP_WORLD_SIZE );
+                         K_WORLD_ORIGIN,
+                         K_WORLD_SIZE );
 
     CGS_ASSERT_AT( mpStreetData->GetRoadCount() <= KI_MAX_CHALLENGES,
                 "mpStreetData->GetRoadCount() <= KI_MAX_CHALLENGES", CGS_ARTIST_FILE, 3978 );

@@ -46,8 +46,8 @@ namespace CgsGraphics { extern ::ShaderConstantTable mShaderConstantTable; }
 // plain global here and not a file-static.
 s32 giWheelsToRender = 4;
 
-// unk_82FAD6F0. The wheel-spin blur reference: constant 25's lane x is
-// angularVelocity / gvWheelBlurConstants.x clamped to 1, and the same value picks the
+// 0x82FAD6F0, BrnWorld::KVF_BLURRED_WHEEL_VELOCITY (BrnWorldSharedConstants.h:83). Constant 25's lane x is
+// angularVelocity / KVF_BLURRED_WHEEL_VELOCITY clamped to 1, and the same value picks the
 // blurred-vs-static wheel technique.
 //
 // ✅ RECOVERED 2026-08-23 (wheel-blur bug wave). VALUE = 30.0f in ALL FOUR LANES.
@@ -68,7 +68,7 @@ s32 giWheelsToRender = 4;
 //   0x82C4B174  lvlx    v0, r0, r10
 //   0x82C4B178  addi    r11, r11, -0x2910                    ; r11 = 0x82FAD6F0
 //   0x82C4B17C  vspltw  v0, v0, 0                            ; splat the scalar into all 4 lanes
-//   0x82C4B180  stvx128 v0, r0, r11                          ; gvWheelBlurConstants = VecFloat(30)
+//   0x82C4B180  stvx128 v0, r0, r11                          ; KVF_BLURRED_WHEEL_VELOCITY(30.0f)
 //   0x82C4B184  blr
 //
 // It is REACHED, not dead: its address is entry 0x82CD0370 of the module's static-initialiser
@@ -88,19 +88,16 @@ s32 giWheelsToRender = 4;
 //
 // ⚠️ WHY THIS WAS A BUG, NOT A CURIOSITY: with the divisor left at 0.0f the quotient was
 // 0/0 == NaN for a parked car and +inf for a moving one, and -- far worse -- the technique
-// test `gvWheelBlurConstants.x > angularVelocity` was `0 > w`, FALSE for every non-negative
+// test `KVF_BLURRED_WHEEL_VELOCITY > angularVelocity` was `0 > w`, FALSE for every non-negative
 // w including a stationary wheel, so lu8Technique never left 0 (the BLURRED variant) and
 // EVERY wheel in the game rendered blurred, junkyard and car-select included. Same family as
 // KF_DEFAULT_ASPECTRATIO == 0.0f making every camera 180 degrees tall.
 //
-// Declared Vector4 here (the committed type) but written to all four lanes because the console
-// global is a VecFloat splat and the console's technique test is an ALL-LANE `vcmpgtfp.` +
-// CR6 bit 24; with four equal lanes that is identical to the lane-x test spelled below.
+// The console's technique test is an ALL-LANE `vcmpgtfp.` + CR6 bit 24.
 //
 // The producer side is live as of 2026-09-12: ActiveRaceCar::CalculateWheelAngularVelocities
 // fills RenderParams::mafWheelAngularVelocities every tick from the published per-wheel spin
 // rate, so the race car now has BOTH halves -- sharp at rest and blurred past 30 rad/s.
-Vector4 gvWheelBlurConstants(30.0f, 30.0f, 30.0f, 30.0f);
 
 // The console's wheel matrix / pointer stack arrays are four entries long
 // (`__vector_constructor_iterator(v390, 64, 4, ...)`), which is also the debug
@@ -729,7 +726,7 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                             lv = __vmaddfp(__vspltw(lvRow, 1), lrWheel.yAxis.mV, lv);
                             lWheel.wAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lrWheel.zAxis.mV, lv);
                             const f32 lfAngularVelocity = lpRenderParams->GetWheelAngularVelocity(luWheel);
-                            const f32 lfSpin = lfAngularVelocity / gvWheelBlurConstants.mV.x;
+                            const f32 lfSpin = lfAngularVelocity / BrnWorld::KVF_BLURRED_WHEEL_VELOCITY.mV.x;
                             const __vector4 lvSpin = __vspltw(__lvlx(&lfSpin, 0), 0);
                             const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
                             Vector4 lWheelConstants;
@@ -738,7 +735,7 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                             const f32 lfTechniqueVelocity = lpRenderParams->GetWheelAngularVelocity(luWheel);
                             const __vector4 lvAngularVelocity = __vspltw(__lvlx(&lfTechniqueVelocity, 0), 0);
                             unsigned int luCompare;
-                            __vcmpgtfpR(gvWheelBlurConstants.mV, lvAngularVelocity, &luCompare);
+                            __vcmpgtfpR(BrnWorld::KVF_BLURRED_WHEEL_VELOCITY.mV, lvAngularVelocity, &luCompare);
                             if (luCompare & 0x80u) lu8Technique = 1;
                             if (lbShadowPass) lu8Technique = 2;
                             CGS_ASSERT_AT(rw::math::vpu::IsValid(lWheel), "rw::math::IsValid(lWheelMatrix)", CGS_ARTIST_FILE, 3856);

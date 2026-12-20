@@ -21,6 +21,7 @@
 // ============================================================================
 
 #include "types.hpp"
+#include "SDKs/EATech/include/rw/math/vpu/vec_float.h"   // VecFloat
 
 namespace BrnPhysics
 {
@@ -72,13 +73,6 @@ namespace Props
     //   * flt_8200D4F8 is the big-endian word 0xC47A0000 == -1000.0f.
     // So all four lanes hold -1000.0f.
     //
-    // ⚠️ TYPE DEVIATION, deliberate and marked: the DWARF type is VecFloat (the 16-byte
-    // broadcast lane), because the console keeps it splatted so `vcmpgtfp.` can consume it
-    // directly. Every consumer uses it as a SCALAR compared against one lane of a position,
-    // and all four lanes are identical by construction, so the host models it as f32 while
-    // keeping the DWARF's KVF_ name so the two are greppable as the same entity. (Modelling
-    // it as a real VecFloat would need a runtime initialiser here for a value that is a
-    // compile-time constant on the host -- strictly worse.)
-    static const f32 KVF_PROP_FLOOR = -1000.0f;
+    const rw::math::vpu::VecFloat KVF_PROP_FLOOR(-1000.0f);   // 0x8200D4F8
 }
 }

@@ -2506,16 +2506,6 @@ void ActiveRaceCar::UpdateIndicators(f32 lfTimeStep)
 // the culling group and its per-frame republish.
 // ============================================================================
 
-// CgsSceneManager::K_DEFAULT_PADDING (DWARF SceneManagerConstants.h:73; LegacySrc SceneManagerConstants.h:48
-// `static const rw::math::Vector3 K_DEFAULT_PADDING = rw::math::Vector3(0.0f, 0.0f, 0.0f);`), the padding the PS3
-// AddToCollision passes (`&CgsSceneManager::K_DEFAULT_PADDING`). ARTIST 0x822D4314 `lvx128 v1, [unk_82FAD5E0]` reads
-// this TU's copy, set by its dynamic initialiser (0x82C4B030..0x82C4B064: 0.0f = flt_82001CC0 in x/y/z, integer 0 in w).
-// Its home is SceneManagerConstants.h, which this tree does not have yet (header lead); defined here until then.
-namespace CgsSceneManager
-{
-    static const rw::math::vpu::Vector3 K_DEFAULT_PADDING = rw::math::vpu::Vector3(0.0f, 0.0f, 0.0f);
-}
-
 namespace BrnWorld
 {
 namespace

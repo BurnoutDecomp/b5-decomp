@@ -55,8 +55,7 @@ namespace collision
 // word 0x82180554 is 0x34000000 = 2^-23 = FLT_EPSILON. The earlier 1.0e-12f
 // here was an inference and is superseded by this measured value.
 const f32 TriangleVolume::KF_DEGENERATE_EPSILON = 1.1920928955078125e-07f;
-// ARTIST 82C73C70 initializes this volume.h:37 TU-local VecFloat.
-const rw::math::vpu::VecFloat VEC_EPSILON(TriangleVolume::KF_DEGENERATE_EPSILON);   // 0x34000000, 2^-23
+// ARTIST 0x82C73C70 fills this unity's copy of VEC_EPSILON (volume.h:37, volume_debug_access.h here).
 
 // dword_8327EEEC -- RECOVERED (2026-08-04 unblock dump): entry [3] (TRIANGLE)
 // of the per-VolumeType vtable registry at dword_8327EEE0, runtime-written by

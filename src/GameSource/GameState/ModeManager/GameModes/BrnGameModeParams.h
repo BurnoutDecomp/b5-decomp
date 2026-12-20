@@ -1,5 +1,17 @@
 #pragma once
 
+// LegacySrc includes the two shared-constant headers here and reaches the rest through BrnAICar.h. The order is ARTIST's:
+// BrnGameStateScoringAndModesUnity's start-up table runs these headers' constants in this sequence (0x82CD04CC..0x82CD0584).
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameSource/World/BrnWorldSharedConstants.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                                   // Vector3, CgsID

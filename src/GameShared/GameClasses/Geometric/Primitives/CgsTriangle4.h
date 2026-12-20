@@ -95,10 +95,9 @@ namespace CgsGeometric
         void AssertIsValid() const;
     };
 
-    // Tolerance the face-normal unit-length check compares against
-    // (K_TRIANGLE_NORMAL_TOLERANCE). The .rdata value is not present in the
-    // export; a small epsilon is used and flagged.
-    extern const VecFloat K_TRIANGLE_NORMAL_TOLERANCE;
+    // DWARF CgsTriangle4.h:145, the tolerance of the face-normal unit-length check (AOSTriangle::IsValid). ARTIST
+    // 0x82C4C780 splats 0.001f (0x82013F90).
+    const VecFloat K_TRIANGLE_NORMAL_TOLERANCE(0.001f);
 }
 
 #endif // CGS_TRIANGLE4_H

@@ -308,9 +308,6 @@ const ::VecFloat KVF_MAX_LEAN_PROP_WORLD_PENETRATION = ::VecFloat( 0.01f );   //
 // (2.0f, 1.0f, 2.0f), w == 0: x/z <- 0x82001D9C, y <- 0x82001C98. DWARF :2675 sits after :1755.. in the original; the tree's
 // GetPropInertia reads it earlier in this file, so it stays here (its table slot 0x82CD1A04 is out of order: open).
 const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 -> 0x82FB9420
-// Authored name (no DWARF line): Splat(-1000.0f), thunk 0x82C5B570, table slot 0x82CD15E8, 0x8200D4F8; another source's initializer
-// (see BrnPropManager.h).
-const ::VecFloat KVF_PROP_OUT_OF_WORLD_HEIGHT = ::VecFloat( -1000.0f );   // -> 0x82FB94C0
 
 // =========================================================================================
 // BrnPhysics::Props::PropManager::Construct @ 0x82627390 (82 asm).
@@ -3799,7 +3796,7 @@ void PropManager::ApplyAntiHerdingForce( CgsPhysics::PhysicsSimulationIO::InputB
 //
 // D. THE OUT-OF-WORLD TEST IS AN ORDERED COMPARE AND STAYS ONE (AGENTS.md gotcha 4).
 //    `vcmpgtfp. v13(K splat), v0(pos.y splat)` + the CR6 "all true" bit. vcmpgtfp is false for
-//    unordered, and so is C++ `<`, so `lUpdatedPosition.y < KVF_PROP_OUT_OF_WORLD_HEIGHT.x` is the
+//    unordered, and so is C++ `<`, so `lUpdatedPosition.y < KVF_PROP_FLOOR.x` is the
 //    faithful spelling (the DWARF spells it `operator< <VectorAxisY>`). No negated-predicate
 //    rewrite is needed here -- unlike the `bge`/`ble` forms that need `!(a < b)`.
 //
@@ -3872,17 +3869,17 @@ void PropManager::ApplyAntiHerdingForce( CgsPhysics::PhysicsSimulationIO::InputB
 //    they were, and that the gap should be reported rather than fixed. It has now been fixed,
 //    because the "no initialiser in the image" premise it rested on was measured false: the
 //    initialisers are MSVC dynamic-initialiser thunks sitting outside every IDA function, which
-//    is why every export-based scan reported readers only. Seated in BrnPropManager.cpp:
+//    is why every export-based scan reported readers only. The first two are seated in this file:
 //        K_DEFAULT_GRAVITY            = (0, -9.8, 0)   [per-lane decode, not a splat]
 //        KVF_GRAVITY_SCALE            = Splat(3.0f)
-//        KVF_PROP_OUT_OF_WORLD_HEIGHT = Splat(-1000.0f)
+//        KVF_PROP_FLOOR               = Splat(-1000.0f)   [BrnPropConstants.h]
 //    So the InApplyForce this function posts is `K_DEFAULT_GRAVITY * (3 - 1)` == 19.6 m/s^2
 //    downward on top of the simulation's own 1g -- a 3g prop fall, which is what the (scale - 1)
 //    shape was always for -- and the out-of-world floor is a kilometre down instead of at Y == 0.
 //    ⚠️ Worth keeping in mind for anyone reading old notes: with the placeholder zeroes the posted
 //    force was not merely absent, it was NEGATIVE (0 - 1 == -1), i.e. props were being pushed up.
-//    KVF_PROP_OUT_OF_WORLD_HEIGHT still carries its AUTHORED-NAME flag -- 0x82FB94C0's source name
-//    is unrecovered, and that is a separate fact from its now-recovered value.
+//    0x82FB94C0 is this unity's copy of KVF_PROP_FLOOR (DWARF BrnPropConstants.h:176): the original
+//    name, shared with the prop entity module's copy 0x82FAD840.
 //
 // -------------------------------------------------------------------------------------------------
 // CALLEES -- 29 unique `bl` targets (26 of them non-helper), 60 `bl` lines; every one resolved
@@ -3986,7 +3983,7 @@ void PropManager::ReadUpdatedBodies(
             ( lpUpdateBodyEvent->mRigidBody.GetState() & rw::physics::FROZEN_BODY ) != 0;
 
         // Out-of-world floor. See decode (D) for the compare polarity.
-        if ( lUpdatedPosition.GetVector().y < KVF_PROP_OUT_OF_WORLD_HEIGHT.GetVector().x )
+        if ( lUpdatedPosition.GetVector().y < KVF_PROP_FLOOR.GetVector().x )
         {
             if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
             {

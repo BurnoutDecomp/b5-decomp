@@ -19,6 +19,9 @@
 #include "types.hpp"   // u32/f32
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
+#include "rw/math/vpu/types.h"
+#include "rw/math/fpu/constants.h"   // MAX_FLOAT
+#include "rw/math/fpu/trig.h"        // Cos, DegToRad
 
 namespace BrnTraffic
 {
@@ -75,7 +78,7 @@ namespace BrnTraffic
     static const f32 KF_VEHICLE_MAX_SWERVE_DISTANCE = 60.0f;   // :107
     static const f32 KF_VEHICLE_MIN_SPONTANEOUS_CRASH_SPEED = 10.0f;   // :108
     static const f32 KF_VEHICLE_MAX_SIDEWAYS_SWERVE_DISTANCE = 6.0f;   // :109
-    // :110 f32 KF_VEHICLE_MIN_SWERVE_SPEED: a dynamic initialiser (no DWARF value), left out
+    static const f32 KF_VEHICLE_MIN_SWERVE_SPEED = 20.0f * CgsCore::KF_MPH_TO_MPS;   // :110 (ARTIST 0x82C4C7F8; LegacySrc)
     static const f32 KF_VEHICLE_SAME_WAY_SWERVE_FACTOR = 0.25f;   // :111
     static const f32 KF_VEHICLE_MIN_INDICATOR_FLASH_TIME = 0.2f;   // :112
     static const f32 KF_VEHICLE_MAX_INDICATOR_FLASH_TIME = 0.4f;   // :113
@@ -85,7 +88,7 @@ namespace BrnTraffic
     static const s32 KI_VEHICLE_MIN_BRAKELIGHT_DEBOUNCE = -6;   // :117
     static const f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_BACK_BIAS = 6.0f;   // :118
     static const f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_LENGTH = KF_VEHICLE_REACT_TO_PLAYER_CONE_BACK_BIAS + 70.0f;   // :119 (ARTIST .data: folded from an expression)
-    // :120 f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_COS_ANGLE: a dynamic initialiser (no DWARF value), left out
+    static const f32 KF_VEHICLE_REACT_TO_PLAYER_CONE_COS_ANGLE = rw::math::fpu::Cos(rw::math::fpu::DegToRad(10.0f));   // :120 (ARTIST 0x82C4C818: cos of 0x8200D500; LegacySrc)
     static const f32 KF_VEHICLE_MIN_REACT_TO_PLAYER_SPEED = 4.0f;   // :121
     // DWARF :123-126. ARTIST 0x82C66190 and 0x82C661C8 read the shared mph
     // conversion at 0x82F31928. At 0x82C66220 the vector difference is
@@ -114,7 +117,7 @@ namespace BrnTraffic
     static const f32 KF_VEHICLE_MIN_TIME_FOR_REINSERTION = 15.0f;   // :147
     static const f32 KF_VEHICLE_MIN_DIST_FOR_REINSERTION = 10.0f;   // :148
     static const f32 KF_VEHICLE_ROLL_FACTOR_lhs = -0.1f;   // :150
-    // :151 f32 KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs: a dynamic initialiser (no DWARF value), left out
+    static const f32 KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs = 1.0f / (10.0f * CgsCore::KF_MPH_TO_MPS);   // :151 (ARTIST 0x82C4C940; LegacySrc)
     static const f32 KF_VEHICLE_ROLL_FILTER_lhs = 360.0f;   // :152
     static const f32 KF_VEHICLE_PITCH_RECIP_MAX_DECEL_lhs = 0.2f;   // :154
     static const f32 KF_VEHICLE_PITCH_SCALE_lhs = 0.05f;   // :155
@@ -149,8 +152,12 @@ namespace BrnTraffic
     const rw::math::vpu::VecFloat KF_VEHICLE_MIN_DIST_FOR_CLEANUP_SQ(
         KF_VEHICLE_MIN_DIST_FOR_CLEANUP * KF_VEHICLE_MIN_DIST_FOR_CLEANUP); // 0x8200D50C
     static const f32 KF_VEHICLE_AVOIDABILITY_RADIUS = 50.0f;   // :238
-    // :240 rw::math::vpu::Vector4 kfVehicle_AvoidRadiusSq_CollideRadiusSq_MaxFloat_W: defined where it is used (not a literal constant)
-    // :245 rw::math::vpu::Vector4 kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W: defined where it is used (not a literal constant)
+    // DWARF :240 / :245. ARTIST 0x82C66318 fills 0x8300CEF0 (UpdateCollidableVehicles 0x827302C8) and 0x82C66360 fills
+    // 0x8300CBB0 (UpdateParams_HandleLaneChanges 0x82725880).
+    const rw::math::vpu::Vector4 kfVehicle_AvoidRadiusSq_CollideRadiusSq_MaxFloat_W(
+        2500.0f, 400.0f, rw::math::fpu::MAX_FLOAT, 0.0f);   // 0x820BA858, 0x8200889C, 0x820BA23C, 0x82001CC0
+    const rw::math::vpu::Vector4 kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W(
+        50.0f, 0.7071f, 0.0f, 0.0f);                        // 0x820BA5C0, 0x8200D514, 0x82001CC0
     static const f32 KF_CRASHSLIDER_CRASH_SCORE_DECAY_DEFAULT = 0.5f;   // :252
     static const f32 KF_CRASHSLIDER_CRASH_SCORE_DECAY_THRESHOLD = 1.0f;   // :253
     static const f32 KF_CRASHSLIDER_CRASH_SCORE_FACTOR_DEFAULT = 0.8f;   // :255
@@ -170,13 +177,14 @@ namespace BrnTraffic
     static const f32 KF_CRASHSLIDER_SHOWTIME_NEXT_SPIKE_MAX = 45.0f;   // :276
     static const f32 KF_CRASHSLIDER_SHOWTIME_TIME_AFTER_SPIKE_RELEVEL = 5.0f;   // :277
     static const f32 KF_CRASHSLIDER_SHOWTIME_SPIKE_AFTER_MISBOUNCE_TIME = 3.0f;   // :278
-    // :281 rw::math::vpu::Vector3 K_SIDE_STUCK_BOUNDING_BOX_ADD: defined where it is used (not a literal constant)
+    // DWARF :281. ARTIST 0x82C663A0 fills 0x8300CBD0 (ProcessContactPoint 0x82720C68).
+    const rw::math::vpu::Vector3 K_SIDE_STUCK_BOUNDING_BOX_ADD(0.2f, 0.05f, 0.0f);   // 0x82004744, 0x820047C8, 0x82001CC0
     // DWARF :284-285. The two thresholds have separate storage at
     // 0x8300CF80 and 0x8300CB10 in the ARTIST traffic module.
     const rw::math::vpu::VecFloat KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC(0.1f);  // 0x82004014
     const rw::math::vpu::VecFloat KF_MAX_DEFORMATION_FOR_FATAL_LENGTH_PERC(0.1f); // 0x82004014
     static const f32 KF_VEHICLE_NOT_DRIVING_SO_SHOULD_GET_CLEARED_TIME = 10.0f;   // :286
-    // :289 VecFloat KF_PLAYER_IDLE_MIN_SPEED: defined where it is used (not a literal constant)
+    const rw::math::vpu::VecFloat KF_PLAYER_IDLE_MIN_SPEED(2.0f * CgsCore::KF_MPH_TO_MPS);   // :289 (ARTIST 0x82C4CAF8)
     static const f32 KF_PLAYER_IDLE_MIN_THRESHOLD_TO_WHACK = 1.0f;   // :290
     static const f32 KF_PLAYER_IDLE_WHACK_HIM_CHANCE = 5.0f;   // :291
     static const f32 KF_PLAYER_IDLE_WHACK_HIM_TIMER = 5.0f;   // :292

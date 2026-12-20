@@ -1,5 +1,16 @@
 #pragma once
 
+// Order from ARTIST: BrnGameStateUnity and BrnSharedClassesUnity run these headers' constants first, in this sequence
+// (0x82CD05AC..0x82CD0614 and 0x82CD1BE0..0x82CD1C48). LegacySrc names BrnWorldSharedConstants.h directly.
+#include "GameSource/World/BrnWorldSharedConstants.h"
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 #include <cstddef>                                              // offsetof (CarScoreData / OnlineScoringOutputInterface layout asserts)
 #include "BrnCommonTypes.h"
 #include "GameSource/GameState/SharedIO/BrnChainableMultiplierInfo.h"

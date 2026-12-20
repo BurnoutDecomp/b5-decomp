@@ -1,6 +1,7 @@
 #pragma once
 #define CGS_ARTIST_BRNTRAFFICVEHICLE_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #include "BrnCommonTypes.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // ARTIST: its constants run before this header's in every unity
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // asserts at their ARTIST header lines
@@ -19,11 +20,9 @@ class VehicleTypeRuntime;
 struct LaneRung;
 struct VehicleTraits;
 
-// DWARF BrnTrafficVehicle.h:53. The weight the ship-only `lOldUp` argument carries into
-// Vehicle::UpdateMatrix's blended up-vector: X360 @0x82757768 loads the whole 16-byte lane
-// register from .data 0x8300D190 and feeds it to one vmaddcfp128. Value 20.0f in all four
-// lanes; defined in BrnTrafficVehicle.cpp, which carries the seeding thunk's address.
-extern const VecFloat KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR;
+// DWARF BrnTrafficVehicle.h:53, the weight of the old up vector in Vehicle::UpdateMatrix 0x82757768 (0x8300D190). ARTIST
+// 0x82C67830 splats 20.0f (0x820054CC).
+const VecFloat KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR(20.0f);
 
 struct Axle
 {

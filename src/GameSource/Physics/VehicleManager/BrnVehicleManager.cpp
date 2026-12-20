@@ -3441,7 +3441,7 @@ namespace Vehicle
     // then 0x82615FE0 chains to the traffic pool, whose slots are 8 + liVehicle.
     //
     // THE PADDING: `unk_82FB91D0` is kvfVehicleTriangleCachePadding == splat(1.0f), written at startup
-    // by CRT thunk 0x82C5A470 (see KVF_VEHICLE_TRIANGLE_CACHE_PADDING in BrnVehicleConstants.h). An
+    // by CRT thunk 0x82C5A470 (BrnVehicleConstants.h:81). An
     // earlier banner here read its .bss zero as the runtime value and dropped the add, which shrank
     // every car's inner radius (2.69 instead of ~4.26 for the Cavalry), so the 5 m cache sphere
     // re-centred only after ~2.3 m of travel instead of ~0.8 m (CacheSlot::UpdateCachedObject
@@ -3464,7 +3464,7 @@ namespace Vehicle
             const RaceCarPhysics& lrCar = maRaceCarVehicles[liCar];
 
             const Vector3 lvHalfExtent = lrCar.GetHalfExtent();
-            const Vector3 lvPadded = rw::math::vpu::Add(lvHalfExtent, Vector3(KVF_VEHICLE_TRIANGLE_CACHE_PADDING, KVF_VEHICLE_TRIANGLE_CACHE_PADDING, KVF_VEHICLE_TRIANGLE_CACHE_PADDING));
+            const Vector3 lvPadded = lvHalfExtent + kvfVehicleTriangleCachePadding;
             const f32 lfRadiusSq = rw::math::vpu::MagnitudeSquared(lvPadded);               // vmsum3fp128: xyz
             const f32 lfRadius   = (lfRadiusSq != 0.0f) ? std::sqrt(lfRadiusSq) : 0.0f;
 

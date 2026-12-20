@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SharedClasses/DataLists/VehicleList.h"   // as in LegacySrc
 #include "types.hpp"
 #include "SharedClasses/Progression/BrnRace.h"
 #include "SharedClasses/StreetData/BrnChallengeData.h"

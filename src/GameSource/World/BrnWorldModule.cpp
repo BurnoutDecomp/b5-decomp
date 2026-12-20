@@ -1,6 +1,7 @@
 // BrnWorld::WorldModule: native lifecycle, update, dispatch, and folded bridges.
 // ARTIST controls the member stores, virtual slots, and native operations.
 // The corresponding header records the contained layout dependencies.
+#include "GameSource/World/BrnWorldModule.h"   // first: ARTIST 0x82CD2888..0x82CD28E0 opens with this header's constants
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"   // CgsGraphics::ShaderConstantTable
 #include "GameSource/Graphics/BrnShaderConstantsFrame.h"             // BrnShaderConstantsFrame
@@ -24,7 +25,6 @@
 // ---- the world-drive (Update @0x827D63E8) bridge families -------------------
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h" // the frame collision generator Update carves
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
-#include "GameSource/World/BrnWorldModule.h"
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h"   // CgsSystem::TimerStatus{,Interface} -- WorldModule::Update stages the environment frame delta
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                      // CGS_ASSERT

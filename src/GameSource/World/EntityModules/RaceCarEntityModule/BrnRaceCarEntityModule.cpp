@@ -122,8 +122,6 @@ namespace BrnWorld
 CgsNumeric::Random mRandom;
 
 static const u64 KU_PREPARE_RANDOM_SEED = 0x8FE06DC2ull;
-static const Vector2 KV_DISTRICT_MAP_WORLD_ORIGIN(-4208.0f, -3846.0f); // ARTIST 0x82FAD520
-static const Vector2 KV_DISTRICT_MAP_WORLD_SIZE(8270.0f, 6101.0f); // ARTIST 0x82FAD8E0
 
 // The null CgsID sentinel, spelled exactly as BrnRaceCar.cpp does (a "spawn/reset" record
 // carries 0 for "no car" / "derive the wheel set" / "no rival").
@@ -653,7 +651,7 @@ bool RaceCarEntityModule::Prepare( RaceCarEntityModuleIO::OutputBuffer_Prepare* 
             const CgsResource::BinaryFileResource* const lpDistrictMap =
                 static_cast<const CgsResource::BinaryFileResource*>( lpBoundResource->m_baseResources[CgsResource::E_MEMTYPE_MAINMEMORY] );
             mWorldMap2D.Construct( lpDistrictMap->GetData(),
-                                   KV_DISTRICT_MAP_WORLD_ORIGIN, KV_DISTRICT_MAP_WORLD_SIZE );
+                                   K_WORLD_ORIGIN, K_WORLD_SIZE );
         }
 
         // Breaker RaceCarEntityModule::Prepare @0x82303FB0..0x82303FB8. This

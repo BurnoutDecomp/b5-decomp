@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
 #include "BrnCommonTypes.h"  // Vector3 (rw::math::vpu::Vector3)
 // RGBA8 already lives in the 2D coloured+textured vertex home; reuse it rather than fork.
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h"  // CgsGraphics::RGBA8

@@ -87,11 +87,19 @@
 // {angular velocity, TORQUE, angular impulse} is the only physically coherent set for a wheelie
 // limiter; {angular velocity, LINEAR impulse, angular impulse} is not. AddLocalForce @0x825A183C
 // independently confirms base+0xE0 = mTotalLinearForce and base+0xF0 = mTotalTorque.
+// Order: ARTIST's start-up table runs Wheel.h, ExternalPhysicsBody.h, BrnTrafficConstants.h, Engine.h and then this header's
+// KVF_GRAVITY (0x82CD1564..0x82CD1590).
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"   // VehicleAttribs (canonical home; replaces the by-name slice this file used to carry)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"   // the base chain: SimpleVehiclePhysics : ExternalPhysicsBody : ExternallySimulatedBody
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/Engine.h"   // BrnPhysics::Vehicle::Engine (mEngine @+0xF00)
+// LegacySrc reaches these two through B5PhysicsHandlingDebugComponent.h and the debug system; ARTIST's table has them between
+// Engine.h's constants and KVF_GRAVITY (0x82CD0068..0x82CD007C).
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Vector4
 #include "types.hpp"          // f32, s8
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"   // Wheel + Wheel::RoadContact
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"   // VehicleAttribs (canonical home; replaces the by-name slice this file used to carry)
 #include "rw/physics/rigidbody.h"   // rw::physics::InputSpace (AirRamEffect::meImpulseSpace)
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"  // GetVecFloat_Zero (RecordWorldCollision)
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"   // CgsContainers::BitArray<N> (air-ram/spin slot allocators)
@@ -102,7 +110,6 @@
 // setter/getter API, so the fork is RETIRED here in favour of the include -- the two definitions
 // were an ODR clash for any TU that reached both (every camera-behaviour TU does, via BehaviourRig.h).
 #include "GameSource/Physics/PhysicsUtilities/Spring1D.h"   // BrnPhysics::SuspensionSpring (canonical home)
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/Engine.h"   // BrnPhysics::Vehicle::Engine (mEngine @+0xF00)
 #include "GameShared/GameClasses/System/Input/CgsInputTypes.h"   // CgsInput::Device::WheelFFSpring (mWheelFFSpring @+0x13D0)
 // own-block closure wave (2026-08-03): mPreviousControls @+0x1090 is the WHOLE 0x48-byte
 // BrnPlayerDriverControls by value (DWARF VehiclePhysics.h:905), so the complete type is needed

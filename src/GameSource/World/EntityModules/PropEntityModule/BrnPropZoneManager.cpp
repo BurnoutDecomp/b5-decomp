@@ -1429,8 +1429,7 @@ namespace BrnWorld
         // unk_82FAD840 against a transform's Y lane, confirming it is a world-floor / Y
         // threshold, not a NaN check.) The frozen-prop branch below uses this to decide
         // whether the prop must be pulled out of the scene / contact generation this frame.
-        const f32 lfPositionY = lTransform.Pos().GetY().GetFloat();
-        const bool lbBelowWorldFloor = (BrnPhysics::Props::KVF_PROP_FLOOR > lfPositionY);
+        const bool lbBelowWorldFloor = (BrnPhysics::Props::KVF_PROP_FLOOR > lTransform.Pos().GetY());
 
         // The destination scene-update interface (X360 OutputBuffer_PostPhysics::GetScene...).
         InSceneUpdateInterface* lpScene =

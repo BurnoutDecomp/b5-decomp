@@ -5512,18 +5512,6 @@ namespace
     // The scratch arena the AI-section point map is built out of: `lis r3, 4` @0x82375A10, i.e.
     // operator new[](0x40000). Freed at 0x82375E3C before the publish.
     const size_t KN_AI_POINT_MAP_ARENA_BYTES = 0x40000;
-
-    // ⭐ The district-map world rect. THE SAME PAIR BrnStuntManager.cpp recovered from the MSVC
-    // dynamic-initialiser thunks (0x82C4CD88 -> unk_82FADED0, 0x82C4CDC8 -> unk_82FAE140); both
-    // are zero in the static image, which is why they are absent from the JSON export set. The
-    // argument registers settle which is which and BOTH call sites agree byte for byte:
-    //     StuntManager::Prepare           @0x8239CA70  lvx128 v1 <- unk_82FADED0  (== ORIGIN)
-    //     SendSetUpAllEventStartsMessage  @0x82375A78  lvx128 v1 <- unk_82FADED0
-    //                                     @0x82375A6C  lvx128 v2 <- unk_82FAE140  (== SIZE)
-    // Duplicated here rather than shared because StuntManager's copies are TU-local file statics;
-    // if either pair is ever re-tuned, both must move together.
-    const Vector2 KV2_DISTRICT_MAP_WORLD_ORIGIN(-4208.0f, -3846.0f); // unk_82FADED0
-    const Vector2 KV2_DISTRICT_MAP_WORLD_SIZE( 8270.0f,  6101.0f); // unk_82FAE140
 }
 
 // ============================================================================
@@ -5555,8 +5543,8 @@ void GameStateModule::SendSetUpAllEventStartsMessage(GameStateModuleIO::OutputBu
         *reinterpret_cast<const CgsResource::BinaryFileResource* const*>(
             lpHandle->mpResourceMemory);
     lDistrictMap.Construct(lpBlob->GetData(),
-                           KV2_DISTRICT_MAP_WORLD_ORIGIN,
-                           KV2_DISTRICT_MAP_WORLD_SIZE);
+                           K_WORLD_ORIGIN,
+                           K_WORLD_SIZE);
 
     // ---- the table itself (the console's var_2190 stack local) ------------------------------
     // `li r11, -1 / stw r11, var_C0` is the Array ctor's sentinel; `li r11, 0 / stw r11, var_C0`

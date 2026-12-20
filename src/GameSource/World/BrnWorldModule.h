@@ -6,6 +6,10 @@
 // DecFIGS corroborates the named member declarations. The contained modules
 // must recover their own native layouts before the full World extent closes.
 
+// Order from ARTIST: the world bridge unity's start-up table opens with these headers' constants (0x82CD27A0..0x82CD27F8).
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"     // CgsModule::ModuleSingleBuffered base
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"

@@ -27,10 +27,6 @@ static const char KAC_ARTIST_ASSERT_SOURCE[] =
 
 namespace BrnTraffic
 {
-// X360 .data 0x8300D190. Zero in the image; an unnamed dynamic-initialiser thunk @0x82C67830
-// seeds it: lfs f0, flt_820054CC (= 20.0f); vspltw v0,v0,0; stvx128 -> all four lanes 20.0f.
-const VecFloat KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR(20.0f);
-
 namespace
 {
 // DWARF BrnTrafficVehicle.cpp:34 / :37 / :38 / :39 / :40 / :43, in this order = ARTIST's _cinit slots 0x82CD2534 .. 0x82CD2540

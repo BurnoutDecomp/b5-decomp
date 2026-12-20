@@ -16,6 +16,18 @@
 // their parameter snapshots and physical-request lists at the DWARF position.
 // =============================================================================
 
+// The order is ARTIST's: both traffic unities' start-up tables run these headers' constants in this sequence (0x82CD22B0..0x82CD2318).
+#include "GameSource/World/BrnWorldSharedConstants.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // ARTIST 0x82CD22D8
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // ARTIST 0x82CD231C
 #include "types.hpp"
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"        // u8/u16/u32/s8/s32/u64/f32
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT (UpdateVehicleStuckSideTime inline)

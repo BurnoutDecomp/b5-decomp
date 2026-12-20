@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "SharedClasses/BrnSharedConstants.h"   // as in LegacySrc
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (operator++ range guard)
 
 // Owning header for BrnGameState::LandmarkIndex.

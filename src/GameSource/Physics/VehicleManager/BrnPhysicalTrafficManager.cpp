@@ -1017,7 +1017,7 @@ bool PhysicalTrafficManager::PrepareTriangleCache(
 // `lvx128 v11, body+0x40` == mTransform.wAxis (r17 = 0x40). Radius = |mHalfExtent| through the
 // same vmsum3fp128 + vrsqrtefp + 2 Newton-Raphson chain with the same `lensq == 0 -> 0` vsel, and
 // the same `vaddfp halfExtent, *unk_82FB91D0` (0x825EE7B0/0x825EE7E8): kvfVehicleTriangleCachePadding,
-// splat(1.0f) written by CRT thunk 0x82C5A470 -- see KVF_VEHICLE_TRIANGLE_CACHE_PADDING.
+// splat(1.0f) written by CRT thunk 0x82C5A470 -- see BrnVehicleConstants.h:81.
 // =================================================================================================
 void PhysicalTrafficManager::UpdateTriangleCache(
     CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer_Update)
@@ -1037,9 +1037,7 @@ void PhysicalTrafficManager::UpdateTriangleCache(
         const SimpleVehiclePhysics* const lpBody = mpaTrafficVehicles[liVehicle].mpVehicleBody;
 
         const Vector3 lvHalfExtent = lpBody->GetHalfExtent();
-        const Vector4 lvPadding(KVF_VEHICLE_TRIANGLE_CACHE_PADDING, KVF_VEHICLE_TRIANGLE_CACHE_PADDING,
-                                KVF_VEHICLE_TRIANGLE_CACHE_PADDING, KVF_VEHICLE_TRIANGLE_CACHE_PADDING);
-        const Vector3 lvPadded(__vaddfp(lvHalfExtent.mV, lvPadding.mV));
+        const Vector3 lvPadded(__vaddfp(lvHalfExtent.mV, kvfVehicleTriangleCachePadding.mV));
         const __vector4 lvRadiusSq = __vmsum3fp(lvPadded.mV, lvPadded.mV);
         const __vector4 lvZero = __vspltisw(0);
         const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);

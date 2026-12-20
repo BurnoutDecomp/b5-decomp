@@ -81,6 +81,15 @@
 // getters. A named field read is the faithful de-inlined form of the X360's direct
 // `*(car+offset)` load.
 
+// Order from ARTIST: the AI unity's start-up table opens with these headers' constants (0x82CD2544..0x82CD25A8).
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameSource/World/BrnWorldSharedConstants.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 #include <cstddef>                 // offsetof
 
 #include "types.hpp"               // f32, s32, u8, ...

@@ -5,8 +5,13 @@
 // reconstructed AI-module IO request/result types reference; sibling AI enums/constants
 // are added additively by their own consumers.
 
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS
+
 namespace BrnAI
 {
+    // DWARF BrnAISharedConstants.h:38. ARTIST 0x82C4C458 multiplies 80.0f (0x82004A18) by KF_MPH_TO_MPS (0x82F31928).
+    const f32 KF_RAM_SLOW_PLAYER_WHEN_AGGRESSIVE = 80.0f * CgsCore::KF_MPH_TO_MPS;
+
     // DWARF BrnAISharedConstants.h:40 -- how an AI car should be reset back onto the track.
     enum EResetType
     {

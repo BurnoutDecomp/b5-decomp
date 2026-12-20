@@ -20,6 +20,7 @@
 // a stochastic displacement of the contact point, not a separate accumulator or a force-register
 // lane. The full Wheel layout remains the DWARF/asm-confirmed 0xE0 bytes.
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Vector4, VecFloat
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"   // ARTIST: its constants precede this header's in every unity
 #include "SharedClasses/World/BrnCollisionTag.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT_STREAM_AT (GetPosition)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"     // operator<<(Vector3) in GetPosition's message
@@ -38,6 +39,12 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
+    // DWARF Wheel.h:39..:41. ARTIST 0x82C5AF90 splats the literal 0.44704f (0x8200D4DC) into 0x82FB8AB0, the speed scale
+    // Wheel::Reset reads; LegacySrc gives the two scalar expressions.
+    const f32 krMPS2MPH = (60.0f * 60.0f) / 1609.344f;
+    const f32 krMPH2MPS = 1.0f / krMPS2MPH;
+    const VecFloat kvrMPH2MPS(1.0f / krMPS2MPH);
+
     // the `PhysicsVehicleBaseAttribs` MINIMAL OWNING SLICE
     // that stood here is RETIRED, exactly per its own contract ("MUST be reconciled when the
     // real physicsvehiclebaseattribs type lands") -- the real generated wrapper is committed at
@@ -412,5 +419,11 @@ namespace Vehicle
         bool mbHasTraction;                              // +0xD6
         u8   mu8State;                                   // +0xD7
     };
+
+    // DWARF Wheel.h:1063..:1065, the skid-factor scales HandleWheelPairFriction 0x825FB458 reads (0x82FB83F0, 0x82FB9150,
+    // 0x82FB9BF0).
+    const VecFloat KVF_LONG_SLIP_SCALE(0.9f);           // 0x82005450
+    const VecFloat KVF_LAT_SLIP_SCALE(1.0f / 15.0f);    // 0x8200D4E0
+    const VecFloat KVF_MAX_VEL_SCALE(0.5f);             // 0x82001DA0
 }
 }

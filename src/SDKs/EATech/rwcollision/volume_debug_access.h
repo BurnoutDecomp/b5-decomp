@@ -5,11 +5,15 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3, Matrix44Affine
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::EPSILON
 
 namespace rw
 {
     namespace collision
     {
+        // DWARF volume.h:37. ARTIST 0x82C4C478 splats rwmath's EPSILON object (0x34000000) by address.
+        const rw::math::vpu::VecFloat VEC_EPSILON(rw::math::fpu::EPSILON);
+
         // rw::collision::AABBox lives in vendor/renderware/collision/AABBox.hpp. It is
         // only NAMED here (a reference parameter and a return-by-pointer-to-member), which
         // does not need the definition -- deliberately, so that including this header does

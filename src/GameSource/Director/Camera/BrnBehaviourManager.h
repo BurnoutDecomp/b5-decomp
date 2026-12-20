@@ -20,6 +20,8 @@
                                                                      //   BASE: every helper dispatch goes
                                                                      //   through its vtable
 #include "GameSource/Director/Camera/Utils/BrnCameraTweaker.h"       // Utils::Tweaker (TweakerHelper::mTweaker)
+// ARTIST's ICE unity holds the traffic constants this header brings (0x82CD10C0..0x82CD111C).
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 
 // Camera behaviour pools, handles and frame dispatch. ARTIST controls behavior
 // and native layout; DecFIGS supplies member names and declaration shape.

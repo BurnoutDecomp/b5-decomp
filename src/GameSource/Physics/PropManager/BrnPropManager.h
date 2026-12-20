@@ -263,32 +263,8 @@ namespace Props
                                                            //   lvx128 unk_82FB9490 / vmulfp128 v0,v0,v0
                                                            //   -- 80^2, NO rodata word of its own
 
-    // ⚠️⚠️ X360 0x82FB94C0 -- NAME NOT RECOVERED. THIS IDENTIFIER IS AUTHORED, NOT RECOVERED.
-    // The DecFIGS global list for BrnPropManager.cpp does not contain any constant that fits,
-    // and the address is registered with no debug variable, so there is nothing to match it
-    // against. What IS measured is its ROLE: ReadUpdatedBodies @0x82632B04 loads it and does
-    // `vcmpgtfp <this>, transform.Pos().y` -- when it is GREATER than the body's world Y the
-    // function logs "\t Warning!! prop fell out of the world: " and forces the prop's removal
-    // (the same latch the frozen/removal path sets). So it is a world FLOOR height, splatted.
-    // Named descriptively so ReadUpdatedBodies can compile and read honestly; RENAME IT the
-    // moment a real name turns up (a DWARF gap, a PS3 relocation, or another TU's reader).
-    //
-    // ⭐ ITS VALUE, HOWEVER, IS RECOVERED -- name and value are separate facts and only the name
-    //    is still missing. Scalar thunk 0x82C5B570 (tbl slot 0x82CD15E8), rodata flt_8200D4F8 =
-    //    0xC47A0000 = -1000.0f, splatted. A world floor a kilometre below the origin, which is
-    //    the sane reading of the ROLE above and is nothing like the Y == 0 the placeholder zero
-    //    implied.
-    // ⚠️ NEW EVIDENCE ON THE MISSING NAME, recorded rather than acted on: every OTHER constant in
-    //    this file initialises from the CONTIGUOUS table run 0x82CD19A0..0x82CD1A04 -- one
-    //    translation unit's initialisers, emitted in declaration order. This one's slot,
-    //    0x82CD15E8, is ~950 slots earlier, i.e. a DIFFERENT TU emitted it. That is the most
-    //    likely reason the DecFIGS global list for BrnPropManager.cpp has no candidate to match:
-    //    the constant is probably not declared in this .cpp at all. FOLLOW-UP for whoever owns
-    //    the neighbouring subsystem: walk the other constants initialised from the
-    //    0x82CD15xx run, identify their TU, and the name should fall out. Until then it stays
-    //    defined here because ReadUpdatedBodies is this file's and needs exactly one definition.
-    extern const VecFloat KVF_PROP_OUT_OF_WORLD_HEIGHT;    // X360 0x82FB94C0  (AUTHORED NAME,
-                                                           //   RECOVERED VALUE = Splat(-1000.0f))
+    // X360 0x82FB94C0, the world floor ReadUpdatedBodies 0x82632B04 tests, is this unity's copy of
+    // BrnPhysics::Props::KVF_PROP_FLOOR (BrnPropConstants.h:176, table slot 0x82CD15E8).
 
     // ⭐⭐ NAME RECOVERED 2026-08-18 (wave Q4, physics-contact seam). This declaration read
     // `KVF_MAX_CONTACT_GEN_PADDING`, flagged "NAME AUTHORED, not recovered ... no DWARF

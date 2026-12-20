@@ -1,6 +1,7 @@
 #ifndef GAMESOURCE_DIRECTOR_CAMERA_SHAREDIO_BRN_PLAYER_INFO_H
 #define GAMESOURCE_DIRECTOR_CAMERA_SHAREDIO_BRN_PLAYER_INFO_H
 
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // <rwccore.h> in LegacySrc
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                       // Vector3, Matrix44Affine
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"          // BrnPhysics::Vehicle::RaceCarState (committed home)

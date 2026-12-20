@@ -7,6 +7,8 @@
 // constructor names (_GLOBAL__I_). x360 split files follow the member whose functions they hold;
 // files marked "in range" have non-template functions inside ARTIST's range but no __FILE__ string.
 
+// ARTIST 0x828B7B98 (ResourcePtr<CollisionMeshData>::operator->) loads the GameShared-relative CgsResourcePtr.h path (0x82007258).
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "CgsEntityManager.cpp"
 #include "CgsSceneManagerBridgeFunctions.cpp"
 #include "CgsSceneManagerModule.cpp"

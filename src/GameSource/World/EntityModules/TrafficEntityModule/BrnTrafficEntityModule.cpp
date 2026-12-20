@@ -4676,10 +4676,8 @@ void TrafficEntityModule::Construct()
     SetTuningSplat(KF_VEHICLE_SIN_MAX_STEERING_ANGLE,
                    std::sin(25.0f * 0.01745329238474369f));
 
-    // 0x72690: flt_8300CB58, seeded by the dyn-init thunk at 0x82C66280 as
-    // flt_82001C98(1.0f) / (flt_82F31928(0.44704f, mph->m/s) * flt_820BA5E4(10.0f)), i.e. the
-    // reciprocal of 10 mph in m/s.
-    SetTuningSplat(KF_VEHICLE_RECIP_ROLL_SPEED_MIN,      1.0f / (0.44704f * 10.0f));
+    // 0x72690: ARTIST reads flt_8300CB58 (DWARF BrnTrafficTweakConstants.h:151).
+    SetTuningSplat(KF_VEHICLE_RECIP_ROLL_SPEED_MIN,      KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs);
 
     SetTuningSplat(KF_VEHICLE_ROLL_FACTOR,               -0.1f);           // 0x726A0 flt_8200D530
     SetTuningSplat(KF_VEHICLE_PITCH_RECIP_MAX_DECEL,     0.2f);            // 0x726B0 flt_82004744
@@ -8168,15 +8166,6 @@ namespace
     // slow-for-crash arm accelerate.
     // (now KF_CALCACCEL_MAX_SYMP_CRASH_SPEED / KF_CALCACCEL_MAX_SYMP_CRASH_ACCEL at the top of this file, DWARF :310 / :311.)
 
-    // UpdateParams_HandleLaneChanges' placement guard (@0x827259B0..0x82725AB4): DWARF BrnTrafficTweakConstants.h:245
-    // `const rw::math::vpu::Vector4 kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W`. ARTIST builds it at start-up
-    // (.bss 0x8300CBB0, dynamic-initialiser thunk 0x82C66360) from three plain .rdata literals, 50.0f at 0x820BA5C0,
-    // 0.7071f at 0x8200D514 and 0.0f at 0x82001CC0 (read twice).
-    const Vector4 kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W(
-        50.0f,      // 0x820BA5C0
-        0.7071f,    // 0x8200D514
-        0.0f,       // 0x82001CC0
-        0.0f);      // 0x82001CC0
 
     // UpdatePlan's lane-change arm (@0x827381D8 / @0x827382DC) and FindNearestParamInFront
     // (@0x827252C4 / 0x82725840).
@@ -10963,9 +10952,6 @@ namespace
 {
     // ---- recovered .data / .rdata constants (see the file banner for provenance) ---------
 
-    // unk_8300CAD0, PS3-named BrnTraffic::KF_JUNCTION_FUP_MAX_RADIUS_SQ. Splat of 3600.0f.
-    const f32 KF_JUNCTION_FUP_MAX_RADIUS_SQ = 3600.0f;
-
     // unk_8300CC40 lanes 0/1, PS3-named
     // BrnTraffic::kfSympCrash_MaxDistFromCameraSq_MaxDistFromCameraShowTimeSq_ZW.
     const f32 KF_SYMP_CRASH_MAX_DIST_FROM_CAMERA_SQ           = 1600.0f;
@@ -13238,10 +13224,6 @@ namespace
     // writer, rwmath's DegToRad folded at compile time (15 * DEGREES_TO_RADIANS == 3E860A92).
     const f32 KF_TRAFFIC_AVOIDANCE_FEELERS_ANGLE = rw::math::fpu::DegToRad(15.0f);   // flt_82F2FDFC
 
-    // Avoidance_GetBestVehicleDirection's mean: unk_8300CF40 == splat(flt_82004744 == 0.2f), the
-    // dyn-init thunk at 0x82C65CE0 (0.2 == 1 / KI_TRAFFIC_AVOIDANCE_FEELERS), read at 0x8272C710.
-    const f32 KF_AVOIDANCE_FEELER_MEAN = 0.2f;
-
     // CalculateAndSetSteeringUsingAvoidance's gates: unk_8300CBE0 lanes 0..2, from the dyn-init
     // thunk at 0x82C66E50 (flt_82004744 / flt_82001C98 / flt_8200D58C == 0x3F70A3D7). Lane 3,
     // flt_82004D00 == 0.6f, is CalculateAndSetSteering's KF_STEERING_SCALE_THRESHOLD.
@@ -13620,7 +13602,7 @@ void TrafficEntityModule::Avoidance_GetBestVehicleDirection(u32 luVehicle, Vecto
         lfRiskSum = lfRiskSum + lafFeelerScore[liFeelerIndex];
     }
 
-    lfRiskSum = lfRiskSum * KF_AVOIDANCE_FEELER_MEAN;
+    lfRiskSum = lfRiskSum * KF_TRAFFIC_AVOIDANCE_FEELERS_RECIP;
     const f32 lfRisk = lfRiskSum * (1.0f / GetAvoidMaxOverallRisk().GetFloat());
     lfOverallRisk    = SplatDrive(AvoidVmxMin(1.0f, AvoidVmxMax(0.0f, lfRisk)));
     lNewDirection    = laFeelers[liBestFeeler];
@@ -15316,15 +15298,6 @@ namespace
     // `lfs f0, flt_82001C98` (1.0) at 0x82720E68 / 0x82720EA0; the PS3 twin stores 1.0.
     const f32 KF_CONTACT_SIDE_DEBOUNCE_TIMER = 1.0f;   // flt_82001C98
 
-    // DWARF BrnTrafficTweakConstants.h:281 `const rw::math::vpu::Vector3
-    // K_SIDE_STUCK_BOUNDING_BOX_ADD`. The .bss vector unk_8300CBD0, filled by the CRT thunk
-    // 0x82C663A0..0x82C663E4 from { flt_82004744 (0.2), flt_820047C8 (0.05), flt_82001CC0
-    // (0.0), `stw 0` }: the bbox half size is widened by 0.2 sideways (and 0.05 vertically)
-    // before the side test. Carried here beside its only reader -- the tree's
-    // BrnTrafficTweakConstants.h holds the TweakValues type only and leaves the constant pool
-    // to the TU that reads it.
-    const Vector3 K_SIDE_STUCK_BOUNDING_BOX_ADD(0.2f, 0.05f, 0.0f);
-
     // DEBUG_RenderContactPoint's arrow: `lfs f0, flt_8200426C` (5.0) splatted into the
     // vmaddfp at 0x8270835C. The PS3 twin builds the same splat from an immediate
     // (0x40A00000), i.e. a literal in the source; named here for the citation.
@@ -15593,12 +15566,6 @@ namespace
 
 
     // ---- the two .data constants (see the banner for their dyn-init provenance) ----------
-
-    // unk_8300CEF0. Lane 0 AvoidRadiusSq (50 m), lane 1 CollideRadiusSq (20 m), lane 2 the
-    // FLT_MAX the nearest-source search is seeded with, lane 3 unused. The console's spelling,
-    // straight off the baked assert string.
-    const Vector4 kfVehicle_AvoidRadiusSq_CollideRadiusSq_MaxFloat_W(
-        2500.0f, 400.0f, 3.4028234663852886e+38f, 0.0f);
 
     // unk_8300C980 == splat(0.001f).
     const f32 KF_VEHICLE_MOTION_EPSILON = 0.001f;

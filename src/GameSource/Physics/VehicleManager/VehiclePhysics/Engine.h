@@ -45,19 +45,13 @@ namespace Vehicle
     //                     `lvlx` straight from the const object's address + `vspltw` (0x82C5B0C8 / 0x82C5B0E8).
     // The four named forms compile to those initializers instruction for instruction.
     //
-    // KVF_IDLE_RPM(KF_IDLE_RPM) is the one residue: ARTIST's 0x82C5B108 reads the .rdata object KF_IDLE_RPM
-    // (0x8208F838) the same way, but naming that object puts it at the head of every includer's .rdata and
-    // moves CgsSceneManager's InSceneUpdateInterface::AddVolumeInstance 0x822CB650 (a header-inline function
-    // ARTIST's copy of which was built in another unity TU) from exact to 92.1 (hoisted-constant register
-    // order; bmcheck --header, 816 objects: that function is the only regression). The splat is built from the
-    // literal until a faithful form holds both (msgs/physnd-r11/hdr-engine-named.txt, variant matrix in
-    // logs/physnd.md round 11).
+    // KVF_IDLE_RPM(KF_IDLE_RPM) reads the .rdata object KF_IDLE_RPM the same way (0x82C5B108 from 0x8208F838).
     const f32      KR_RADS_TO_RPM = 60.0f / (2.0f * rw::math::fpu::PI);   // h:33
     const f32      KR_RPM_TO_RADS = 1.0f / KR_RADS_TO_RPM;                // h:34
     const f32      KF_IDLE_RPM    = 1000.0f;                              // h:35
     const VecFloat KVR_RADS_TO_RPM(KR_RADS_TO_RPM);                       // h:36
     const VecFloat KVR_RPM_TO_RADS(KR_RPM_TO_RADS);                       // h:37
-    const VecFloat KVF_IDLE_RPM(1000.0f);                                 // h:38 (ARTIST: from KF_IDLE_RPM, see above)
+    const VecFloat KVF_IDLE_RPM(KF_IDLE_RPM);                             // h:38
 
     class Engine
     {

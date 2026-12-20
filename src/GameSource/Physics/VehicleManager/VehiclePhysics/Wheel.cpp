@@ -196,7 +196,7 @@ namespace Vehicle
     // RADIUS, then writes **lane 0 only** (`vrlimi128 v11,v0,8,0`):
     //     0x825D7254  v13 = |v|^2 * (1/|v|)            == |v|
     //     0x825D725C  vsel against vcmpeqfp(0,|v|^2)   -- zero input stays zero
-    //     0x825D7260  v13 = |v| * KF_RESET_SCALE
+    //     0x825D7260  v13 = |v| * kvrMPH2MPS
     //     0x825D7264  v0  = vrefp(mSlipVariables.mV.w) + 2 Newton     == 1 / wheel radius
     //     0x825D7278  v0  = v0 * v13
     //     0x825D727C  mIntegrationVariables.mV.x = v0     (mask 8, lane 0 -- .y/.z/.w untouched)
@@ -213,8 +213,7 @@ namespace Vehicle
         // IDENTIFIED, not just filled (kept verbatim from the previous body -- this part was
         // right). unk_82FB8AB0 <- flt_8200D4DC, static-init splat @0x82C5AF90, and the value
         // 0.447039992 is BIT-IDENTICAL to flt_82F31928 -- the MPH->m/s conversion this image uses
-        // everywhere. So Reset seeds the wheel spin from a speed expressed in MPH.
-        static const f32 KF_RESET_SCALE = 0.447039992f;   // unk_82FB8AB0 == flt_82F31928 (MPH -> m/s)
+        // everywhere. So Reset seeds the wheel spin from a speed expressed in MPH. It is kvrMPH2MPS (Wheel.h:41).
 
         // 0x825D71B8: mBodyPointVelocity (+0xA0) IS cleared whole (`stvx128 v0, r3, 0xA0`).
         mBodyPointVelocity.SetZero();
@@ -247,7 +246,7 @@ namespace Vehicle
         // vrefp(0) would go to infinity here just the same -- not guarded, because the console
         // does not guard it.
         const f32 lfWheelRadius = mSlipVariables.mV.w;
-        mIntegrationVariables.mV.x = (lfMagnitude * KF_RESET_SCALE) / lfWheelRadius;
+        mIntegrationVariables.mV.x = (lfMagnitude * kvrMPH2MPS) / lfWheelRadius;
 
         // 0x825D7284/88: tail call with the +0x90 register.
         SetPosition(mStreamedPositionPlusTwistAmount.GetVector3());

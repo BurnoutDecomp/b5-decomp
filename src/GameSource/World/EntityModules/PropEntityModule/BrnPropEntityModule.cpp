@@ -1585,7 +1585,7 @@ namespace BrnWorld
 
         // 0x822EF5D8. See the NaN-polarity note in this file's banner: `vcmpgtfp.` is the
         // ordered compare, so plain `>` is the faithful (and NaN-correct) spelling.
-        CGS_ASSERT_AT(lpProp->GetWorldTransform().Pos().GetY().GetFloat() > BrnPhysics::Props::KVF_PROP_FLOOR,
+        CGS_ASSERT_AT(lpProp->GetWorldTransform().Pos().GetY() > BrnPhysics::Props::KVF_PROP_FLOOR,
                    "lpProp->GetWorldTransform().Pos().Y() > BrnPhysics::Props::KVF_PROP_FLOOR", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1569); // :1569
 
         // 0x822EF628 / 0x822EF664 -- the legality pair. Each is a chain of `cmpwi/beq` over
@@ -4538,8 +4538,7 @@ namespace BrnWorld
 
         // ⭐ ROUND 2: KVF_PROP_FLOOR is now homed at BrnPropConstants.h:56; the parked body's
         // file-local copy (and its "no header home exists" claim) are gone.
-        const f32 lfPositionY = lpPartInstance->mWorldTransform.Pos().GetY().GetFloat();
-        if ( BrnPhysics::Props::KVF_PROP_FLOOR >= lfPositionY )
+        if ( BrnPhysics::Props::KVF_PROP_FLOOR >= lpPartInstance->mWorldTransform.Pos().GetY() )
         {
             return;
         }

@@ -2,6 +2,7 @@
 #define BRN_WORLD_SHARED_CONSTANTS_H
 
 #include "types.hpp"
+#include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"   // VecFloat (KVF_BLURRED_WHEEL_VELOCITY)
 #include "rw/math/fpu/constants.h"   // rw::math::fpu::MAX_FLOAT (KF_INVALID_DISTANCE)
 
 // =============================================================================
@@ -37,6 +38,11 @@ namespace BrnWorld
     // (AICar::Construct 0x827926F0, OnModeStart, OnReachedCheckpoint 0x8278A6C0), not from a
     // literal pool.
     const f32 KF_INVALID_DISTANCE    = rw::math::fpu::MAX_FLOAT;
+
+    // DWARF :83/:84. The wheel spin (rad/s) at which the blurred wheel is fully shown, and its reciprocal. ARTIST
+    // 0x82C4B160 splats 30.0f (0x8201499C); 0x82C4B188 reads that vector back, divides 1.0f by its x and splats it.
+    const rw::math::vpu::VecFloat KVF_BLURRED_WHEEL_VELOCITY(30.0f);
+    const rw::math::vpu::VecFloat KVF_BLURRED_WHEEL_VELOCITY_RECIP(1.0f / static_cast<f32>(KVF_BLURRED_WHEEL_VELOCITY));
 
     // [takedown wave 2026-09-02] Who drives an active race car. DWARF BrnWorldSharedConstants.h:101.
     // X360-attested by the SetPlayerCarDriverAction producers: DriveThruManager::SetPlayerCarDriver

@@ -1,5 +1,7 @@
 #pragma once
 
+// Order from ARTIST: the game unity's start-up table opens with the player/vehicle headers' constants (0x82CD0698).
+#include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"
 #include "types.hpp"
 
 // Real member types (reconstructed). The renderer module owns the loading-screen renderer;

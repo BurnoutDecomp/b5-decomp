@@ -49,10 +49,6 @@ namespace BrnPhysics
 {
     namespace vpu = rw::math::vpu;
 
-    // DecFIGS ExternalPhysicsBody.h:40; ARTIST82C5B030 initializes
-    // the full row82FB9AF0 from the60.0f word82092BC4.
-    const VecFloat kvfSixty(60.0f);
-
     namespace
     {
         inline __vector4 One() { return __vcfsx(__vspltisw(1), 0); }

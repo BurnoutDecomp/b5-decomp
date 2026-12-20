@@ -107,8 +107,6 @@ namespace Vehicle
         f32 VehicleScalarMadd(f32 a, f32 b, f32 c) { return a * b + c; }
     }
 
-    // ARTIST 82C5A498 initializes this vector from the scalar 0.2f at 82004744.
-    const VecFloat KVF_SURFACE_ROUGHNESS_SCALE(0.2f);
 
     // ---- DWARF VehiclePhysics.cpp:65..:6905: the file-scope Vector3 / VecFloat constants ---------------------------
     // ARTIST's physics unity initialises them at start-up in DWARF line order (initializers 0x82C5C2F8..0x82C5CC18), each from
@@ -348,7 +346,7 @@ namespace Vehicle
         const s32 liSurfaceId = GetWheel(leWheel).GetRoadContact().mCollisionTag.GetSurfaceId();
         CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
             "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_SURFACE_FILE, 7360);
-        return (KVF_SURFACE_ROUGHNESS_SCALE * KAVF_SURFACE_ROUGHNESS[liSurfaceId]) * mpAttribs->mBaseAttribs.GetSurfaceRoughnessFactor();
+        return (KVF_MAX_ROUGHNESS * KAVF_SURFACE_ROUGHNESS[liSurfaceId]) * mpAttribs->mBaseAttribs.GetSurfaceRoughnessFactor();
     }
 
     // @0x825D50A8  GetSurfaceLinearDrag = dragTable[id] * blend.w  (single representative contact).
@@ -587,9 +585,6 @@ namespace Vehicle
         // flt_82005450), K_LAT = unk_82FB9150 (1/15, flt_8200D4E0). The lat speed and the slip are
         // the ENABLE-GATED lanes (v29/v21 after the mask-8 / mask-4 zeroing), the denominator is
         // the ungated v22; both reciprocals are vrefp + two Newton steps.
-        static const f32 KF_SKID_DENOM_SCALE = 0.5f;          // unk_82FB9BF0
-        static const f32 KF_SKID_SLIP_SCALE  = 0.9f;          // unk_82FB83F0
-        static const f32 KF_SKID_LAT_SCALE   = 0.0666666701f; // unk_82FB9150
         WheelSolve laSolve[2];
 
         // ---- phase 1: solve both wheels (the console's 2-wide SIMD body) --------------------
@@ -763,10 +758,10 @@ namespace Vehicle
             lrWheel.mSlipVariables.mV.y = lrIn.mfLongSlip;
             {
                 // D7 -- the skid factor lane (see the banner above the solve loop).
-                f32 lfDenomScale = lrIn.mfSlipDenom * (1.0f / KF_SKID_DENOM_SCALE);
+                f32 lfDenomScale = lrIn.mfSlipDenom * (1.0f / KVF_MAX_VEL_SCALE.GetFloat());
                 if (lfDenomScale > 1.0f) lfDenomScale = 1.0f;                  // vminfp vs 1.0
-                f32 lfSkid = (std::fabs(lrIn.mfLatSpeed) * KF_SKID_LAT_SCALE
-                              + std::fabs(lrIn.mfLongSlip * KF_SKID_SLIP_SCALE)) * lfDenomScale;
+                f32 lfSkid = (std::fabs(lrIn.mfLatSpeed) * KVF_LAT_SLIP_SCALE.GetFloat()
+                              + std::fabs(lrIn.mfLongSlip * KVF_LONG_SLIP_SCALE.GetFloat())) * lfDenomScale;
                 if (lfSkid > 1.0f) lfSkid = 1.0f;                              // vminfp vs 1.0
                 lrWheel.mSlipVariables.mV.z = lfSkid;                              // vrlimi 2,2 -> .z
             }

@@ -136,7 +136,7 @@ static const Vector4 gaNullVerletOffsets[ KU_VERLET_OFFSET_COUNT ] = {};
 // SubmitCoronasForVehicle supplies the rear-light vector before the draw pass.
 static const f32 KF_TRAFFIC_SELF_ILLUMINATION_INTENSITY = 8.0f;
 
-// unk_8300C9A0 and unk_8300C8F0 -- the wheel-spin blur pair:
+// unk_8300C9A0 and 0x8300C8F0 (BrnWorld::KVF_BLURRED_WHEEL_VELOCITY_RECIP) -- the wheel-spin blur pair:
 //   `vmulfp128 v124, v117, unk_8300C9A0` (v117 == Vehicle::GetSpeed())   @0x8272A9CC
 //   `vmulfp128 v0,   v124, unk_8300C8F0` -> vminfp against 1.0f -> constant 25 lane X.
 // RECOVERED:
@@ -150,17 +150,15 @@ static const f32 KF_TRAFFIC_SELF_ILLUMINATION_INTENSITY = 8.0f;
 //        (speed * 3.3333) * (1/30) is `angularVelocity / 30` -- the race car's divide,
 //        strength-reduced to a multiply.
 static const f32 KF_TRAFFIC_WHEEL_SPIN_SPEED_SCALE = 3.3333333f;
-static const f32 KF_TRAFFIC_WHEEL_BLUR_SCALE       = 1.0f / 30.0f;
 
-// unk_8300CC60 -- `vcmpgtfp128. v0, unk_8300CC60, v124` @0x8272AA10: a wheel turning slower
+// 0x8300CC60 (BrnWorld::KVF_BLURRED_WHEEL_VELOCITY) -- `vcmpgtfp128. v0, unk_8300CC60, v124` @0x8272AA10: a wheel turning slower
 // than this selects the non-blurred technique (the exact shape of the race car's
-// `gvWheelBlurConstants.x > angularVelocity` test).
+// test on its own copy).
 // RECOVERED = 30.0f. Dyn-init thunk @0x82C65C20 from flt_820BA5E8 (0x41F00000 == 30.0f) --
 // the SAME number, reached the same way, as the race car's unk_82FAD6F0 (flt_8201499C).
 // WITH IT AT 0.0f THE TEST WAS `0 > 0`, FALSE, so lu8WheelTechnique never left 0 (the BLURRED
 // variant) and every traffic wheel rendered blurred, parked cars included -- the traffic half
 // of the reported "wheels in the junkyard are blurred" bug.
-static const f32 KF_TRAFFIC_WHEEL_BLUR_THRESHOLD = 30.0f;
 
 // ARTIST 0x82728D88 reads 0x820BA5E8 for replay speed. The two speed
 // limits in the road-noise ramp are 30 and 100 mph multiplied by 0x82F31928.
@@ -1319,12 +1317,12 @@ TrafficEntityModule::RenderTrafficCar( CgsGraphics::DispatchFrame* lpDispatchFra
     const __vector4 lvAngularVelocity = __vmulfp(lvfVehicleSpeed.mV,
         VecFloat(KF_TRAFFIC_WHEEL_SPIN_SPEED_SCALE).mV);
     const __vector4 lvBlur = __vminfp(__vmulfp(lvAngularVelocity,
-        VecFloat(KF_TRAFFIC_WHEEL_BLUR_SCALE).mV), lvOne);
+        BrnWorld::KVF_BLURRED_WHEEL_VELOCITY_RECIP.mV), lvOne);
     const Vector4 lWheelBlur(__vrlimi(lvZero, lvBlur, 8, 0));
     CgsGraphics::mShaderConstantTable.SetShaderConstantData(25, lWheelBlur);
 
     unsigned int luCompare;
-    __vcmpgtfpR(VecFloat(KF_TRAFFIC_WHEEL_BLUR_THRESHOLD).mV, lvAngularVelocity, &luCompare);
+    __vcmpgtfpR(BrnWorld::KVF_BLURRED_WHEEL_VELOCITY.mV, lvAngularVelocity, &luCompare);
     u8 lu8WheelTechnique = (luCompare & 0x80u) ? 1u : 0u;
 
     Matrix44Affine laWheelTransforms[KI_TRAFFIC_WHEELS_TO_RENDER_MAX];
