@@ -371,22 +371,18 @@ namespace GameDataIO
     bool RequestInterface<N>::SwapInCollisionWorld(
             CgsModule::BaseEventReceiverQueue* lpReceiverQueue, s32 liEventId)
     {
-        SwapInCollisionWorldRequest lEvent;
-        lEvent.miEventId       = liEventId;
-        lEvent.mpReceiverQueue = lpReceiverQueue;
-
-        return mRequestQueue.AddEvent(lEvent, 68);
+        SwapInCollisionWorldRequest lRequest;
+        lRequest.Construct(lpReceiverQueue, liEventId);
+        return mRequestQueue.AddEvent(lRequest, 68);
     }
 
     template <s32 N>
     bool RequestInterface<N>::SwapOutCollisionWorld(
             CgsModule::BaseEventReceiverQueue* lpReceiverQueue, s32 liEventId)
     {
-        SwapOutCollisionWorldRequest lEvent;
-        lEvent.miEventId       = liEventId;
-        lEvent.mpReceiverQueue = lpReceiverQueue;
-
-        return mRequestQueue.AddEvent(lEvent, 67);
+        SwapOutCollisionWorldRequest lRequest;
+        lRequest.Construct(lpReceiverQueue, liEventId);
+        return mRequestQueue.AddEvent(lRequest, 67);
     }
 }
 }

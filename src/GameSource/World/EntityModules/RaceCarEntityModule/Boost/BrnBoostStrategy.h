@@ -69,11 +69,11 @@
 #include <cstddef>   // offsetof (layout asserts)
 
 #include "types.hpp"          // f32/s32/u32 (DWARF spells float32_t/int32_t/uint32_t)
+#include "GameSource/World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissEnum.h" // BrnWorld::ENearMissType (by-value param)
 #include "BrnCommonTypes.h"   // Vector3 == rw::math::vpu::Vector3 (16B, align 16)
 #include "GameSource/BurnoutConstants.h"                 // ::EActiveRaceCarIndex (global enum, s32)
 #include "GameSource/GameState/BrnGameStateTypes.h"      // BrnGameState::StuntElementType (by-value param)
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // BrnGameState::GameStateModuleIO::EGameModeType (by-value param)
-#include "GameSource/World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissManager.h" // BrnWorld::ENearMissType (by-value param)
 
 // Opaque fixed-underlying-type enum declaration (committed idiom, same as
 // BrnScoringSystem.h / BrnGuiEventTypeDefs.h); the home is
@@ -109,20 +109,16 @@ enum OncomingState
     E_ONCOMING_STATE_PREVIOUS = 2
 };
 
-// Namespace-level boost constants the original header defines at
-// BrnBoostStrategy.h:38-49 (DWARF). The original defines them with values in
-// the header; the values are not recoverable from the 32 ledgered bodies alone
-// (only KF_MIN_SPIN_ANGLE has an asm anchor so far: IsSpinning @0x822A5E70
-// compares mfSpinAngle > 45.0f, flt_820147F0). Declared extern here; the
-// BrnBoostStrategy.cpp TU wave pins the values from their use sites and lands
-// the definitions (then folds them back into the header as plain const).
-extern const f32 KF_BOOST_EFFECT_LOSS_MAX;        // h:38
-extern const f32 KF_BOOST_EFFECT_LOSS_MIN;        // h:39
-extern const f32 KF_MIN_BOOST_BEFORE_USE;         // h:41
-extern const f32 KF_MIN_BOOST_BEFORE_BOUNCE;      // h:43
-extern const f32 KF_MIN_SPIN_ANGLE;               // h:45  (X360 anchor: 45.0f, flt_820147F0)
-extern const f32 KF_BOUNCE_BOOST_FLASH_BAR_TIME;  // h:47
-extern const f32 KF_MIN_BOOST_TIME;               // h:49
+// Namespace-level boost constants, defined in this header as DWARF has them (BrnBoostStrategy.h:38-49).
+// The values are the seven consecutive floats 0x820147E0..0x820147F8 of ARTIST's .rdata, in DWARF's order:
+// SetCarStatBoostLevel reads 0x820147E8, IsSpinning 0x820147F0, OnBounceBoost 0x820147F4, ApplyUpdate 0x820147F8.
+const f32 KF_BOOST_EFFECT_LOSS_MAX       = 0.1f;    // h:38  0x820147E0
+const f32 KF_BOOST_EFFECT_LOSS_MIN       = 0.15f;   // h:39  0x820147E4
+const f32 KF_MIN_BOOST_BEFORE_USE        = 0.15f;   // h:41  0x820147E8
+const f32 KF_MIN_BOOST_BEFORE_BOUNCE     = 0.01f;   // h:43  0x820147EC
+const f32 KF_MIN_SPIN_ANGLE              = 45.0f;   // h:45  0x820147F0
+const f32 KF_BOUNCE_BOOST_FLASH_BAR_TIME = 0.6f;    // h:47  0x820147F4
+const f32 KF_MIN_BOOST_TIME              = 1.25f;   // h:49  0x820147F8
 
 // ----------------------------------------------------------------------------
 // The abstract strategy. BoostBurnout2 (aggression/"takedown"), BoostBurnout3

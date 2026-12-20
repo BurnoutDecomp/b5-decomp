@@ -5,6 +5,7 @@
 #include "types.hpp"
 #include <cstddef>   // offsetof (CrashPlayManager::_AssertLayout)
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"                    // rw::math::vpu::Clamp (ClampBoostLevel)
 #include "GameShared/GameClasses/Containers/CgsRingBuffer.h"          // FixedRingBuffer<EntityId,N>
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"          // CgsSceneManager::EntityId
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"  // CgsSceneManager::VolumeInstanceId
@@ -35,9 +36,6 @@ namespace BrnWorld
     static const f32 KF_MAX_BOOST = 100.0f;
 
     // BrnCrashPlayManager.h:34 / :36 (DecFIGS DWARF, values printed by the dump).
-
-    // BrnCrashPlayManager.h:32. The upper clamp of the showtime boost meter -- the 100.0f
-    // (flt_82014808) every ClampBoostLevel site loads.
 
     struct CrashCombo
     {
@@ -341,6 +339,15 @@ namespace BrnWorld
                           "mfTimeSinceLastTrafficStomp is the member immediately before the tail (+0x130)");
         }
     };
+
+    // BrnCrashPlayManager.h:225, defined in the header (DecFIGS' line table gives h:333 for every inlined copy). Its
+    // callee is vpu's Clamp( const float&, const float&, const float& ) (DWARF lists rw::math::vpu::Max<float> /
+    // Min<float> under each caller): taking the member by reference keeps the caller's own store, as ARTIST does
+    // (0x822A7DE4, 0x822A7EAC, 0x822A7F74, 0x822A8054).
+    inline void CrashPlayManager::ClampBoostLevel()
+    {
+        mfBoostPercentage = rw::math::vpu::Clamp( mfBoostPercentage, 0.0f, KF_MAX_BOOST );
+    }
 }
 
 #endif

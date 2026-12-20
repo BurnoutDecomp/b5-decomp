@@ -2307,7 +2307,7 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
 
     if ( mbMassiveDistanceLinesDebug )
     {
-        DEBUG_RenderAdvertLineTest( lfDistance, lTransform.Pos(), lCameraPosition, lCameraDirection );
+        DEBUG_RenderAdvertLineTest( lTransform.Pos(), lCameraPosition, lCameraDirection, lfDistance );
     }
 
     if ( lfDistance > mfMassiveImpressionDebugDistance )
@@ -2421,16 +2421,20 @@ WorldEntityModule::DEBUG_RenderAdvert( Matrix44Affine::InParam lTransform,
 // coloured by whether the advert is beyond the impression distance.
 // =============================================================================
 void
-WorldEntityModule::DEBUG_RenderAdvertLineTest( f32 lfDistance, Vector3::InParam lAdvertPosition,
-                                               Vector3::InParam lCameraPosition, Vector3::InParam lCameraDirection )
+WorldEntityModule::DEBUG_RenderAdvertLineTest( Vector3::InParam lAdvertPosition, Vector3::InParam lCameraPosition,
+                                               Vector3::InParam lCameraDirection, f32 lfDistance )
 {
     CgsDev::DebugInterface lDebugInterface;
     CgsDev::DebugRender& lrRender = lDebugInterface.GetRender();
 
-    lrRender.DrawLine( lCameraPosition + lCameraDirection, lAdvertPosition,
-                       ( lfDistance <= mfMassiveImpressionDebugDistance )
-                           ? rw::RGBA(0, 0, 255, 255)
-                           : rw::RGBA(255, 0, 0, 255) );
+    if ( lfDistance <= mfMassiveImpressionDebugDistance )
+    {
+        lrRender.DrawLine( lCameraPosition + lCameraDirection, lAdvertPosition, rw::RGBA(0, 0, 255, 255) );
+    }
+    else
+    {
+        lrRender.DrawLine( lCameraPosition + lCameraDirection, lAdvertPosition, rw::RGBA(255, 0, 0, 255) );
+    }
 }
 
 } // namespace BrnWorld

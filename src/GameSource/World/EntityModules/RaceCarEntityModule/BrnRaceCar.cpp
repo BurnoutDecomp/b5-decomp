@@ -38,6 +38,15 @@
 namespace BrnWorld
 {
 
+// DWARF BrnRaceCar.h:293..:302; 0x82014954..0x8201496C in this order.
+const f32 RaceCar::KF_IN_RANGE_DISTANCE_RACE_AHEAD      = 180.0f;
+const f32 RaceCar::KF_IN_RANGE_DISTANCE_RACE_BEHIND     = 180.0f;
+const f32 RaceCar::KF_IN_RANGE_DISTANCE_FREE_ROAM       = 700.0f;
+const f32 RaceCar::KF_OUT_OF_RANGE_DISTANCE_RACE_AHEAD  = 200.0f;
+const f32 RaceCar::KF_OUT_OF_RANGE_DISTANCE_RACE_BEHIND = 230.0f;
+const f32 RaceCar::KF_OUT_OF_RANGE_DISTANCE_FREE_ROAM   = 750.0f;
+const f32 RaceCar::KF_PERSISTENT_DAMAGE_STEP            = 0.3f;
+
 // kCGSID_NULL -- the empty content id (base-40 compress of the empty string == 0).
 static const CgsID KU_CGSID_NULL_RACECAR = 0;
 
@@ -438,14 +447,11 @@ bool RaceCar::IsOutOfRangeRival() const
 // reports it, so the caller re-paints it. The compare is `blt`, so an unordered sum also
 // resets (the `< 1.0f` test below is false for NaN, like the console's).
 // ----------------------------------------------------------------------------
-static const f32 KF_PERSISTENT_DAMAGE_INCREMENT = 0.3f;   // flt_8201496C
-static const f32 KF_PERSISTENT_DAMAGE_WRECKED   = 1.0f;   // flt_82001C98
-
 bool RaceCar::IncreasePersistentDamage()
 {
-    mfPersistentDamage += KF_PERSISTENT_DAMAGE_INCREMENT;
+    mfPersistentDamage += KF_PERSISTENT_DAMAGE_STEP;
 
-    if (mfPersistentDamage < KF_PERSISTENT_DAMAGE_WRECKED)
+    if (mfPersistentDamage < 1.0f)
     {
         return false;
     }
@@ -554,12 +560,6 @@ void RaceCar::FillInOutputInterface(
 // not-head-on halving (700 -> 350, 750 -> 375): ARTIST loads the full radius into f31 before the
 // AreCarsHeadOn call (0x822D3BE8 / 0x822D3D50) and overwrites it with the half only when the call
 // returns false.
-const f32 RaceCar::KF_IN_RANGE_DISTANCE_RACE_AHEAD      = 180.0f;
-const f32 RaceCar::KF_IN_RANGE_DISTANCE_RACE_BEHIND     = 180.0f;
-const f32 RaceCar::KF_IN_RANGE_DISTANCE_FREE_ROAM       = 700.0f;
-const f32 RaceCar::KF_OUT_OF_RANGE_DISTANCE_RACE_AHEAD  = 200.0f;
-const f32 RaceCar::KF_OUT_OF_RANGE_DISTANCE_RACE_BEHIND = 230.0f;
-const f32 RaceCar::KF_OUT_OF_RANGE_DISTANCE_FREE_ROAM   = 750.0f;
 
 // ----------------------------------------------------------------------------
 // AreCarsHeadOn @ 0x822BEBE8. True when car 1 is AHEAD of car 0 along car 0's own heading

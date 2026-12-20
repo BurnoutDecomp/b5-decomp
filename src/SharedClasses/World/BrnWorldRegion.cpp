@@ -4,17 +4,6 @@
 
 namespace BrnWorld
 {
-void WorldRegion::Construct(EDistrict leDistrict)
-{
-    CGS_ASSERT_AT(leDistrict < E_DISTRICT_COUNT,
-        "leDistrict < E_DISTRICT_COUNT",
-            "..\\..\\..\\SharedClasses\\World/BrnWorldRegion.h", 155 /* ARTIST 0x8229FE4C */);
-
-
-    meDistrict = leDistrict;
-    meCounty   = DistrictToCounty(meDistrict);
-}
-
 ECounty WorldRegion::DistrictToCounty(EDistrict leDistrict)
 {
     switch (leDistrict)

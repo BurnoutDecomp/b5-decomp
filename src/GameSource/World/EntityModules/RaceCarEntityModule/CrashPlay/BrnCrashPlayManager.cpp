@@ -112,11 +112,13 @@ static const f32 KF_TRAFFIC_STOMP_DECAY_RATE           = 0.1f;    // flt_820147E
 // :78..:84 -- the aftertouch block.
 // GROUND vs AIR is decided by which arm of UpdateMomentum's `RwMath::IsZero(mfTimeSinceLastInAir)`
 // test loads which literal: mfTimeSinceLastInAir is zeroed while the car is airborne, so the
-// IsZero arm (flt_8201FA48 == 0.071428575) is the AIR rate and the other (flt_8200AECC ==
-// 0.66666669) is the GROUND rate -- aftertouch bleeds away nine times faster on the ground.
-static const f32 KF_AFTERTOUCH_GROUND_DECAY_TIME  = 0.66666669f;
-static const f32 KF_AFTERTOUCH_AIR_DECAY_TIME     = 0.071428575f;
-static const f32 KF_AFTERTOUCH_NO_BOOST_DECAY_TIME = 0.5f;        // flt_820147FC
+// IsZero arm (flt_8201FA48 == 0.071428575 == 1 / 14) is the AIR rate and the other (flt_8200AECC ==
+// 0.66666669 == 1 / 1.5) is the GROUND rate -- aftertouch bleeds away nine times faster on the ground.
+// The constants are the times: 0x82014A80..0x82014A94 read 1.5, 14, 2, 1.5, 0.5, 0.5 in DWARF's :78..:84 order.
+static const f32 KF_AFTERTOUCH_GROUND_DECAY_TIME  = 1.5f;         // :78  0x82014A80
+static const f32 KF_AFTERTOUCH_AIR_DECAY_TIME     = 14.0f;        // :79  0x82014A84
+static const f32 KF_AFTERTOUCH_NO_BOOST_DECAY_TIME = 2.0f;        // :80  0x82014A88
+static const f32 KF_NON_SHOWTIME_AFTERTOUCH_SCALE = 1.5f;         // :81  0x82014A8C
 // :83 -- granted by OnCarCrash @0x822C3304 for every NEW car the player hits during crash play
 // (`lfs f0, flt_820147FC` == 0.5f, added to mfAftertouchPower and Min-clamped to the max). The
 // DWARF declares it immediately before KF_AFTERTOUCH_FOR_STATIONARY_BOUNCE_BOOST, and OnCarCrash /
@@ -259,27 +261,6 @@ void CrashPlayManager::Activate( ActiveRaceCar* /*lpPlayerActiveRaceCar*/,
 }
 
 // =================================================================================================
-// ClampBoostLevel  (DWARF BrnCrashPlayManager.h:225)
-//
-// No out-of-line X360 symbol: the console inlines it at all six sites, always as the same pair of
-// `fsel`s -- `fneg f13,x / fsel f0,f13,ZERO,x` (-x >= 0 ? 0 : x == Max(0, x)) then
-// `fsubs f12,100.0,f0 / fsel f0,f12,f0,100.0` (100 - f0 >= 0 ? f0 : 100 == Min(100, f0)), ZERO =
-// flt_82001CC0, 100.0 = flt_82014808: OnBounce 0x822A7F78..0x822A7F88, UpdateMomentum
-// 0x82302268..0x82302278 and 0x823022D8..0x823022EC, OnVehicleHitConfirmed 0x822C33B8..0x822C33C8 and
-// 0x822C3454..0x822C3464, OnHitOverheadSign 0x822A805C..0x822A8078. That is rwmath's
-// Clamp(v, min, max) = Min(max, Max(min, v)) (scalar.h:335-338) operand for operand, so a NaN meter
-// comes out 100 (the first fsel keeps the NaN, the second takes 100) and -0 comes out +0; the old
-// spelling Min(Max(x, 0), 100) gave 0 and -0 (crash parity FX-RCEM4, FX-FPUMAX's leftover). The DWARF
-// names it as a callee of OnEnterRoad, OnEnterJunction, OnHitOverheadSign, OnVehicleHitConfirmed,
-// OnBounce and UpdateMomentum, which is exactly the six sites, so the outlining is attested and not
-// inferred.
-// =================================================================================================
-void CrashPlayManager::ClampBoostLevel()
-{
-    mfBoostPercentage = rw::math::fpu::Clamp( mfBoostPercentage, 0.0f, KF_MAX_BOOST );
-}
-
-// =================================================================================================
 // Update  @ 0x82306530  -- the per-frame spine, called from RaceCarEntityModule::PrePhysicsUpdate.
 //
 // ⭐ SIGNATURE RECOVERED FROM THE PROLOGUE, NOT THE PSEUDOCODE. Hex-Rays renders this as a nullary
@@ -360,7 +341,7 @@ void CrashPlayManager::Update( const Matrix44Affine& lCameraTransform,
     if( mfCrashPlayTime <= KF_INITIAL_GRACE_PERIOD )
     {
         mfAftertouchPower = GetMaxAftertouchPower();
-        mfBoostPercentage = rw::math::fpu::Max( mfBoostPercentage, KF_INITIAL_MIN_BOOST );
+        mfBoostPercentage = rw::math::vpu::Max( mfBoostPercentage, KF_INITIAL_MIN_BOOST );
     }
 
     // ARTIST tail-calls the debug component's vtable slot 0 through `lwz r11,0(r30) / lwz r11,0(r11)
@@ -472,17 +453,17 @@ void CrashPlayManager::UpdateMomentum( f32 lfSimTimerTimeStep,
     // rounding, then `fsel f0, f0, f0, 0.0` (the fpu::Max(x, 0) fsel form).
     // [FX-AIBUZZ 2026-09-24: was `aftertouch - dt * rate`, two roundings]
     const f32 lfDecayRate = rw::math::fpu::IsZero( mfTimeSinceLastInAir )
-                            ? KF_AFTERTOUCH_AIR_DECAY_TIME
-                            : KF_AFTERTOUCH_GROUND_DECAY_TIME;
-    mfAftertouchPower = rw::math::fpu::Max( ((mfAftertouchPower) - (lfSimTimerTimeStep) * (lfDecayRate)),
+                            ? 1.0f / KF_AFTERTOUCH_AIR_DECAY_TIME
+                            : 1.0f / KF_AFTERTOUCH_GROUND_DECAY_TIME;
+    mfAftertouchPower = rw::math::vpu::Max( ((mfAftertouchPower) - (lfSimTimerTimeStep) * (lfDecayRate)),
                                             0.0f );
 
     // ...and a second, faster bleed once the meter is empty, so a spent player loses steering too.
     // `fnmsubs f0, f30(dt), f0(flt_820147FC 0.5), f13(aftertouch)` @0x82302374, then the same fsel.
     if( rw::math::fpu::IsZero( mfBoostPercentage ) )
     {
-        mfAftertouchPower = rw::math::fpu::Max(
-                ((mfAftertouchPower) - (lfSimTimerTimeStep) * (KF_AFTERTOUCH_NO_BOOST_DECAY_TIME)),
+        mfAftertouchPower = rw::math::vpu::Max(
+                ((mfAftertouchPower) - (lfSimTimerTimeStep) * (1.0f / KF_AFTERTOUCH_NO_BOOST_DECAY_TIME)),
                 0.0f );
     }
 }
@@ -868,8 +849,8 @@ void CrashPlayManager::OnHitOverheadSign()
 
     mfAftertouchPower               = GetMaxAftertouchPower();
     mfBoostPercentage              += KF_BOOST_FOR_OVERHEAD_SIGN;
-    mfTimeSinceLastHitOverheadSign  = 0.0f;
     ClampBoostLevel();
+    mfTimeSinceLastHitOverheadSign  = 0.0f;
 }
 
 // =================================================================================================

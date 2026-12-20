@@ -76,6 +76,20 @@ namespace renderengine { extern u32 guPresentCount; }
 namespace BrnWorld
 {
 
+// The constants of this file are the ten floats 0x82014970..0x82014994 of ARTIST's .rdata, in DWARF's line order
+// (BrnActiveRaceCar.cpp:38..:52). The first is the class constant: its square, 225, is what UpdateResetTransform compares with.
+// DWARF also has K_NO_COLLISION_GRACE_PERIOD (:33); no word of the run is left for it.
+const f32 ActiveRaceCar::KF_PREV_TRANSFORM_MIN_DISTANCE = 15.0f;       // 0x82014970
+const f32 KF_MIN_STARTLINE_BOOST_TIME = 0.25f;                         // :38  0x82014974
+const f32 KF_MAX_STARTLINE_BOOST_TIME = 1.1f;                          // :39  0x82014978
+const f32 KF_MIN_ACCELERATION_FOR_ENGINE = 0.05f;                      // :42  0x8201497C
+const f32 KF_ENGINE_START_UP_TIME = 1.2f;                              // :43  0x82014980
+const f32 KF_MAX_SPEED_FOR_IDLE_MPH = 2.0f;                            // :44  0x82014984
+const f32 KF_IDLE_TIME_FOR_ENGINE_OFF = 15.0f;                         // :45  0x82014988
+const f32 KF_ENGINE_STOPPING_TIME = 0.5f;                              // :46  0x8201498C
+const f32 KF_DRIVING_TIME_TO_END_CRASH = 1.5f;                         // :49  0x82014990
+const f32 KF_STABILISATION_TIME_TO_END_IN_AIR_ROTATIONS = 1.0f;        // :52  0x82014994
+
 // ============================================================================
 // Lifecycle (pose wave 2026-07-31): Construct / Prepare / Attach / CalcBodyTransform.
 //
@@ -912,36 +926,6 @@ void ActiveRaceCar::UpdatePhysicsState(const BrnPhysics::Vehicle::RaceCarState* 
     }
 }
 
-// ----------------------------------------------------------------------------
-// The identity accessors the header declares. All four are inlined into every caller
-// on the X360 (they are one load each); IsAttached is also emitted standalone
-// @0x822A1F10 and IsActive @0x822A1FB8, so both keep an out-of-line home here.
-// ----------------------------------------------------------------------------
-// IsAttached @ 0x822A1F10 (BrnActiveRaceCar.h:1289/1290, never inlined): the attached test is
-// on muState, not on the pointer -- an attached car is any state but E_STATE_INACTIVE.
-bool ActiveRaceCar::IsAttached() const
-{
-    CGS_ASSERT_AT(muState < E_STATE_COUNT,
-        "muState < E_STATE_COUNT", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1289 /* ARTIST 0x822A1F44 */);
-    CGS_ASSERT_AT(muState == E_STATE_INACTIVE || mpRaceCar != 0,
-        "Active ActiveRaceCar without a RaceCar", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1290 /* ARTIST 0x822A1F78 */);
-
-    return muState != E_STATE_INACTIVE;
-}
-
-// IsActive @ 0x822A1FB8. The two asserts are the X360's own, in asm order.
-bool ActiveRaceCar::IsActive() const
-{
-    CGS_ASSERT_AT(muState < E_STATE_COUNT,
-        "muState < E_STATE_COUNT", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1316 /* ARTIST 0x822A1FEC */);
-    CGS_ASSERT_AT(muState == E_STATE_INACTIVE || mpRaceCar != 0,
-        "Active ActiveRaceCar without a RaceCar",
-            BRN_ACTIVERACECAR_H_ASSERT_FILE, 1317 /* ARTIST 0x822A2020 */);
-
-
-    return muState == E_STATE_ACTIVE;
-}
-
 // ============================================================================
 // IsWrecked @ 0x822BFDA0   (player-input wave 2026-08-11)
 //
@@ -1469,21 +1453,16 @@ void ActiveRaceCar::UpdateWheelPhysicsState(const void* lpPhysicsWheelData)
 // not crank on the car-select screen. It is reproduced verbatim.
 // ----------------------------------------------------------------------------
 void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
-                                      f32 lfAcceleration,
-                                      f32 lfBraking,
+                                      f32 lfPlayerAcceleration,
+                                      f32 lfPlayerBraking,
                                       bool lbIsInOnlineGameMode,
-                                      bool lbInCarSelectScreen)
+                                      bool lbInCarSelect)
 {
-    const f32 KF_CONTROL_DEAD_BAND  = 0.05f;         // flt_8201497C
-    const f32 KF_CRANK_TIME         = 1.2f;          // flt_82014980
-    const f32 KF_ROLLING_SPEED_MPH  = 2.0f;          // flt_82014984
-    const f32 KF_IDLE_SHUTDOWN_TIME = 15.0f;         // flt_82014988
-    const f32 KF_STOPPING_TIME      = 0.5f;          // flt_820147FC
 
     // 0x822A4F78..0x822A4F9C. An online car is always treated as "the driver is asking for
     // throttle" -- a remote car's engine must not idle itself off on our machine.
-    const bool lbEngineDemanded = ( lfAcceleration > KF_CONTROL_DEAD_BAND )
-                               || ( lfBraking      > KF_CONTROL_DEAD_BAND )
+    bool lbPlayerIsTryingToMove = ( lfPlayerAcceleration > KF_MIN_ACCELERATION_FOR_ENGINE )
+                               || ( lfPlayerBraking      > KF_MIN_ACCELERATION_FOR_ENGINE )
                                || lbIsInOnlineGameMode;
 
     if( !IsActive() )
@@ -1494,7 +1473,7 @@ void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
 
     // 0x822A4FD0..0x822A4FF0. mbEnableEngineSwitchOff (+0x770) / mbIsInGameMode (+0x777) are the
     // same pair ActiveRaceCar::Attach uses to decide the seed state.
-    if( !mbEnableEngineSwitchOff || ( mbIsInGameMode && !lbInCarSelectScreen ) )
+    if( !mbEnableEngineSwitchOff || ( mbIsInGameMode && !lbInCarSelect ) )
     {
         // 0x822A51BC -- see the banner.
         mfEngineStateTime = 0.0f;
@@ -1523,7 +1502,7 @@ void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
     case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF:      // 0x822A506C
         // ⭐ THE GAS PEDAL. `&& !lbInCarSelectScreen` is the console's own: the car on the
         // car-select podium never cranks, however hard the pad is pushed.
-        if( lbEngineDemanded && !lbInCarSelectScreen )
+        if( lbPlayerIsTryingToMove && !lbInCarSelect )
         {
             mfEngineStateTime = 0.0f;
             meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING;
@@ -1531,10 +1510,10 @@ void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
         break;
 
     case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING: // 0x822A50A4
-        if( lbEngineDemanded )
+        if( lbPlayerIsTryingToMove )
         {
             mfEngineStateTime = mfEngineStateTime + lfTimeStep;
-            if( mfEngineStateTime > KF_CRANK_TIME )
+            if( mfEngineStateTime > KF_ENGINE_START_UP_TIME )
             {
                 mfEngineStateTime = 0.0f;
                 meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
@@ -1551,17 +1530,15 @@ void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
     case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING:  // 0x822A50F8
         // Demand, or still rolling faster than 2 mph, keeps it running -- and the console
         // reaches the shared `mfEngineStateTime = 0` epilogue at 0x822A4FB8 to do it.
-        if( lbEngineDemanded
-         || ( ( mPhysicsState.mfSpeedMPH < 0.0f ? -mPhysicsState.mfSpeedMPH
-                                                :  mPhysicsState.mfSpeedMPH )
-              > KF_ROLLING_SPEED_MPH ) )
+        if( lbPlayerIsTryingToMove
+         || rw::math::fpu::Abs( mPhysicsState.mfSpeedMPH ) > KF_MAX_SPEED_FOR_IDLE_MPH )
         {
             mfEngineStateTime = 0.0f;
         }
         else
         {
             mfEngineStateTime = mfEngineStateTime + lfTimeStep;
-            if( mfEngineStateTime > KF_IDLE_SHUTDOWN_TIME )
+            if( mfEngineStateTime > KF_IDLE_TIME_FOR_ENGINE_OFF )
             {
                 mfEngineStateTime = 0.0f;
                 meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING;
@@ -1570,7 +1547,7 @@ void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
         break;
 
     case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING: // 0x822A5150
-        if( lbEngineDemanded )
+        if( lbPlayerIsTryingToMove )
         {
             mfEngineStateTime = 0.0f;
             meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
@@ -1578,7 +1555,7 @@ void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
         else
         {
             mfEngineStateTime = mfEngineStateTime + lfTimeStep;
-            if( mfEngineStateTime > KF_STOPPING_TIME )
+            if( mfEngineStateTime > KF_ENGINE_STOPPING_TIME )
             {
                 meEngineState = RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF;
                 mfEngineStateTime = 0.0f;
@@ -1669,9 +1646,6 @@ void ActiveRaceCar::UpdateInAirRotations(f32 lfTimeStep)
 {
     const s32 KI_ROAD_WHEEL_COUNT = 4;
 
-    // A full second of stable contact retires the accumulator (console constant 1.0f).
-    const f32 KF_STABLE_TIME_TO_STOP_ROTATING = 1.0f;
-
     if( mPhysicsState.mfTimeInAir > 0.0f )
     {
         mfTimeSinceLastStable = 0.0f;                        // +0x760
@@ -1704,7 +1678,7 @@ void ActiveRaceCar::UpdateInAirRotations(f32 lfTimeStep)
             mfTimeSinceLastStable = 0.0f;
         }
 
-        if( !( mfTimeSinceLastStable < KF_STABLE_TIME_TO_STOP_ROTATING ) )
+        if( !( mfTimeSinceLastStable < KF_STABILISATION_TIME_TO_END_IN_AIR_ROTATIONS ) )
         {
             mbCurrentlyRotating    = false;
             mCurrentInAirRotations = rw::math::vpu::GetVector3_Zero();   // +0x750, a full 16-byte clear
@@ -1837,7 +1811,7 @@ void ActiveRaceCar::Update(f32 lfTimeStep,
             }
         }
         else mfTimeDriveableInCrash = 0.0f;
-        if (mfTimeDriveableInCrash > 1.5f)
+        if (mfTimeDriveableInCrash > KF_DRIVING_TIME_TO_END_CRASH)
         {
             const EActiveRaceCarIndex leIndex = GetActiveRaceCarIndex();
             lpGameEvents->AddEvent(reinterpret_cast<const CgsModule::Event*>(&leIndex), 38, sizeof(leIndex));
@@ -1858,7 +1832,7 @@ void ActiveRaceCar::Update(f32 lfTimeStep,
         if( mfTimeToStartLineBoostChange < 0.0f )
         {
             mbIsDoingStartLineBoost      = !mbIsDoingStartLineBoost;
-            mfTimeToStartLineBoostChange = ( lpRandom->RandomFloat() * 0.85f + 0.25f );
+            mfTimeToStartLineBoostChange = lpRandom->RandomFloat( KF_MIN_STARTLINE_BOOST_TIME, KF_MAX_STARTLINE_BOOST_TIME );
         }
         mfTimeToStartLineBoostChange -= lfTimeStep;
     }
@@ -2155,12 +2129,6 @@ void ActiveRaceCar::ResetAfterCrash( bool lbKeepVerletOffsets )
 // tag (the section index), the +0x26 halfword the MATERIAL tag (the DRIVEABLE flag).
 // =================================================================================================
 
-namespace
-{
-    // The console's own 15 m gate, as the SQUARED literal it bakes (flt_82018E3C == 225.0f).
-    const f32 KF_RESET_TRANSFORM_MIN_DISTANCE_SQUARED = 225.0f;
-}
-
 // -------------------------------------------------------------------------------------------------
 // SetAISection @0x822A51F0
 //
@@ -2307,7 +2275,7 @@ void ActiveRaceCar::UpdateResetTransform()
         const f32 lfDistanceSquared =
             lDelta.GetX().GetFloat() * lDelta.GetX().GetFloat() + lDelta.GetY().GetFloat() * lDelta.GetY().GetFloat() + lDelta.GetZ().GetFloat() * lDelta.GetZ().GetFloat();
 
-        if( lfDistanceSquared <= KF_RESET_TRANSFORM_MIN_DISTANCE_SQUARED )
+        if( lfDistanceSquared <= KF_PREV_TRANSFORM_MIN_DISTANCE * KF_PREV_TRANSFORM_MIN_DISTANCE )
         {
             return;
         }

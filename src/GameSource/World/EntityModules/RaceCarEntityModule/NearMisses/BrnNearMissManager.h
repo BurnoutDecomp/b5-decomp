@@ -25,6 +25,7 @@
 #pragma once
 
 #include "types.hpp"                                                                    // f32 / s32 / u32 / bool
+#include "GameSource/World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissEnum.h" // ENearMissType
 #include "GameSource/World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissData.h" // NearMissData<A,B>
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                         // CgsModule::VariableEventQueue<1536,16>
 
@@ -38,19 +39,6 @@ namespace BrnWorld
     const u32 KU_MAX_NEAR_VEHICLES                          = 4;
     const u32 KU_MAX_CRASHING_TRAFFIC_IN_VICINITY_OF_PLAYER = 8;
     const u32 KU_MAX_CRASHING_OTHER_RACE_CARS               = 7;
-
-    // Category of a fired near-miss chain event. DWARF spells the parameter type
-    // BrnWorld::ENearMissType; the four enumerator values are the literals the X360 Update
-    // selects (0/1 = normal traffic / other-race-car, 2/3 = the crash-escape variants -- a
-    // near miss past a car that recently crashed). Value order is X360-authoritative: the
-    // traffic loop picks 2 when HasRecentlyCrashed else 0, the race-car loop 3 else 1.
-    enum ENearMissType
-    {
-        E_NEAR_MISS_NORMAL_TRAFFIC            = 0,
-        E_NEAR_MISS_NORMAL_OTHER_RACE_CAR     = 1,
-        E_NEAR_MISS_CRASH_ESCAPE_TRAFFIC      = 2,
-        E_NEAR_MISS_CRASH_ESCAPE_OTHER_RACE_CAR = 3,
-    };
 
     struct NearMissManager
     {

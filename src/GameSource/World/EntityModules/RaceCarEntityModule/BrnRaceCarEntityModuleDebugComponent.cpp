@@ -15,6 +15,7 @@
 
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleDebugComponent.h"
 
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPS_TO_MPH
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.h"   // module, ActiveRaceCar, RaceCarStreamer
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"               // RaceCar::GetPersistentDamage
@@ -53,71 +54,17 @@ namespace BrnWorld
     extern bool sbUseAggressiveLods;
     extern s32  siFixedVehicleLod;
 
+    // DWARF :41, 0x82014A58.
+    const f32 KF_DEBUG_TEXT_SIZE = 12.0f;
+
 namespace
 {
     namespace vpu = rw::math::vpu;
 
-    // ---- rodata, read out of the image at the addresses the bodies load ----------------------
     // DWARF: BrnWorld::KF_TWO_PI is a const float32_t (BrnRaceCarEntityModule.cpp:213). Initialised from another constant, not a
     // literal, so the XDK keeps it as an initialised data word (0x82CDB634 = 0x40C90FDB) that RenderTrafficRelated loads
     // (0x822D5818) instead of folding a pooled literal; UpdateRaceCarCollisionTagging reads the same word (0x822D236C).
     const f32 KF_TWO_PI               = rw::math::fpu::TWO_PI;
-    const f32 KF_RADIANS_TO_DEGREES   = 57.2957802f;   // 0x42652EE1
-    const f32 KF_RADIANS_TO_QUADRANTS = 1.27323949f;   // 0x3FA2F983 (4 / pi)
-
-    // The per-car HUD tables (damage / streaming): one line per active-race-car slot.
-    const f32 KF_CAR_TABLE_X          = 100.0f;
-    const f32 KF_CAR_TABLE_Y          = 100.0f;
-    const f32 KF_CAR_TABLE_LINE_SPACE = 20.0f;
-    const f32 KF_CAR_TABLE_TEXT_SIZE  = 16.0f;
-
-    // The average-speed readout.
-    const f32 KF_AVERAGE_SPEED_X         = 32.0f;
-    const f32 KF_AVERAGE_SPEED_Y         = 32.0f;
-    const f32 KF_AVERAGE_SPEED_TEXT_SIZE = 20.0f;
-
-    // The engine-state readout.
-
-    // DrawTextWithOffsets: the size it draws at and the line advance (one value), and the line
-    // length after which a space breaks the line.
-    const f32 KF_WRAPPED_TEXT_SIZE         = 12.0f;
-    const s32 KI_WRAPPED_TEXT_BREAK_LENGTH = 128;
-    const s32 KI_WRAPPED_TEXT_BUFFER_SIZE  = 4096;
-
-    // RenderTrafficRelated's text block origin and stream size.
-    const f32 KF_TRAFFIC_TEXT_X           = 50.0f;
-    const f32 KF_TRAFFIC_TEXT_Y           = 50.0f;
-    const s32 KI_TRAFFIC_TEXT_BUFFER_SIZE = 5120;
-
-    // RenderHUD's per-line stream size.
-    const s32 KI_HUD_LINE_BUFFER_SIZE = 256;
-
-    // RenderWorld / DrawResetOnWaterHeight sphere radii.
-    const f32 KF_RESET_SPHERE_RADIUS       = 2.0f;
-    const f32 KF_WATER_HEIGHT_SPHERE_RADIUS = 0.1f;
-
-    // RenderTailgateCones: segment count for each cone.
-    const s32 KI_TAILGATE_CONE_SEGMENTS = 32;
-
-    // OnActivate ranges and steps.
-    const f32 KF_MAGNITUDE_MAX              = 100.0f;
-    const f32 KF_CONE_HALF_ANGLE_STEP       = 0.0314159282f;   // 0x3D00ADFD (pi / 100)
-    const f32 KF_CONE_DEPTH_STEP            = 2.0f;
-    const f32 KF_MIN_DURATION_STEP          = 0.1f;
-    const f32 KF_COLOUR_STEP                = 0.05f;
-    const f32 KF_ILLUMINATION_STEP          = 0.1f;
-    const s32 KI_MAX_PALETTE_INDEX          = 3;
-    const s32 KI_MAX_COLOUR_INDEX           = 50;
-    const u32 KU_MAX_WHEELS_TO_RENDER       = 4;
-    const s32 KI_MAX_FIXED_VEHICLE_LOD      = 4;
-    const f32 KF_MAX_LOD_DISTANCE           = 300.0f;
-    const f32 KF_MAX_RESET_ON_WATER_HEIGHT  = 0.5f;
-    const f32 KF_RESET_ON_WATER_HEIGHT_STEP = 0.01f;
-
-    // CgsCore's speed conversions. KF_MPS_TO_MPH reads zero in the image: a CRT dynamic
-    // initialiser stores 1.0f / KF_MPH_TO_MPS into it, which is exactly this expression.
-    const f32 KF_MPH_TO_MPS_DEBUGCOMPONENT = 0.44704f;
-    const f32 KF_MPS_TO_MPH = 1.0f / KF_MPH_TO_MPS_DEBUGCOMPONENT;
 
     // KRGBA_TEXT_WHITE retired (no DWARF name): its 5 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
@@ -197,15 +144,13 @@ void RaceCarEntityModuleDebugComponent::ResetAverageSpeedCallback(void* lpData)
 
 void RaceCarEntityModuleDebugComponent::OnActivate()
 {
-    RaceCarEntityModule* lpModule = mpRaceCarEntityModule;
-
     RegisterVariable(&mbRenderCarDamageState,       "Render car damage state");
     RegisterVariable(&mbRenderCarSreamingState,     "Render car streaming state");
     RegisterVariable(&mbRenderLastResetInfo,        "Show place on track info");
     RegisterVariable(&mbRenderPlayerResetPositions, "Show player reset positions");
     RegisterVariable(&mbShowAverageSpeed,           "Show average speed");
     RegisterFunction(ResetAverageSpeedCallback, this, "Reset average speed");
-    RegisterVariable(&lpModule->mbSixaxisSteeringEnabled, "SIXAXIS steering");
+    RegisterVariable(&mpRaceCarEntityModule->mbSixaxisSteeringEnabled, "SIXAXIS steering");
     RegisterVariable(&mbShowEngineState,            "Show player engine state");
     RegisterVariable(&mbTrafficRelatedData,         "Traffic Related");
     // ARTIST registers both dormant controls. The callback only latches mbAirRam;
@@ -214,104 +159,98 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
     RegisterVariable(&mMag, "Magnitude");
     SetRange(&mMag, 0.0f, 100.0f);
 
-    RegisterVariable(&lpModule->mbDisplayPlayerCarPosition, "Show Player Car Position");
+    RegisterVariable(&mpRaceCarEntityModule->mbDisplayPlayerCarPosition, "Show Player Car Position");
     RegisterVariable(&mbRenderCurrentDistrict,              "Render current district");
 
     // ---- tailgating ----
-    const char* lpcTailgate = "Tailgate...";
-    RegisterVariable(&lpModule->mfCurrentTailgateDuration, lpcTailgate, "Duration");
-    RegisterVariable(&mbRenderTailgateCones,               lpcTailgate, "Render Cones");
-    RegisterVariable(&KF_TAILGATING_CONE_HALF_ANGLE_RADS,  lpcTailgate, "Cone HalfAngle (Rads)");
-    SetStep(&KF_TAILGATING_CONE_HALF_ANGLE_RADS, KF_CONE_HALF_ANGLE_STEP);
-    RegisterVariable(&KF_TAILGATING_CONE_DEPTH,            lpcTailgate, "Cone Depth");
-    SetStep(&KF_TAILGATING_CONE_DEPTH, KF_CONE_DEPTH_STEP);
-    RegisterVariable(&KF_MIN_TAILGATE_DURATION,            lpcTailgate, "Min Duration");
-    SetStep(&KF_MIN_TAILGATE_DURATION, KF_MIN_DURATION_STEP);
-    RegisterVariable(&KF_TAILGATING_MAX_RELATIVE_VELOCITY_MAGNITUDE, lpcTailgate, "Max Relative Speed");
-    RegisterVariable(&KF_MIN_TAILGATEE_SPEED,              lpcTailgate, "Min Tailgate Speed");
+    RegisterVariable(&mpRaceCarEntityModule->mfCurrentTailgateDuration, "Tailgate...", "Duration");
+    RegisterVariable(&mbRenderTailgateCones,               "Tailgate...", "Render Cones");
+    RegisterVariable(&KF_TAILGATING_CONE_HALF_ANGLE_RADS,  "Tailgate...", "Cone HalfAngle (Rads)");
+    SetStep(&KF_TAILGATING_CONE_HALF_ANGLE_RADS, 0.0314159282f);
+    RegisterVariable(&KF_TAILGATING_CONE_DEPTH,            "Tailgate...", "Cone Depth");
+    SetStep(&KF_TAILGATING_CONE_DEPTH, 2.0f);
+    RegisterVariable(&KF_MIN_TAILGATE_DURATION,            "Tailgate...", "Min Duration");
+    SetStep(&KF_MIN_TAILGATE_DURATION, 0.1f);
+    RegisterVariable(&KF_TAILGATING_MAX_RELATIVE_VELOCITY_MAGNITUDE, "Tailgate...", "Max Relative Speed");
+    RegisterVariable(&KF_MIN_TAILGATEE_SPEED,              "Tailgate...", "Min Tailgate Speed");
 
     // ---- race-car rendering ----
-    const char* lpcDeformation = "Physics.../Deformation...";
-    RegisterVariable(&lpModule->mbRenderCarsDuringCrash, lpcDeformation, "Render Race Cars");
-    RegisterVariable(&lpModule->mbRenderWheels,          lpcDeformation, "Render Wheels   ");
+    RegisterVariable(&mpRaceCarEntityModule->mbRenderCarsDuringCrash, "Physics.../Deformation...", "Render Race Cars");
+    RegisterVariable(&mpRaceCarEntityModule->mbRenderWheels,          "Physics.../Deformation...", "Render Wheels   ");
 
     // ---- colour overrides ----
-    const char* lpcColour = "Graphics/Vehicles.../Colour...";
-    RegisterVariable(&lpModule->DEBUG_mbOverrideCarColor,    lpcColour, "Override Colour");
-    RegisterVariable(&lpModule->DEBUG_mfOverridePaintColorR, lpcColour, "Paint R");
-    RegisterVariable(&lpModule->DEBUG_mfOverridePaintColorG, lpcColour, "Paint G");
-    RegisterVariable(&lpModule->DEBUG_mfOverridePaintColorB, lpcColour, "Paint B");
-    RegisterVariable(&lpModule->DEBUG_mfOverridePearlColorR, lpcColour, "Pearl R");
-    RegisterVariable(&lpModule->DEBUG_mfOverridePearlColorG, lpcColour, "Pearl G");
-    RegisterVariable(&lpModule->DEBUG_mfOverridePearlColorB, lpcColour, "Pearl B");
-    RegisterVariable(&lpModule->DEBUG_mbOverrideCarPalette,  lpcColour, "Override Palette");
-    RegisterVariable(&lpModule->DEBUG_miPaletteIndex,        lpcColour, "Palette Index");
-    RegisterVariable(&lpModule->DEBUG_miColourIndex,         lpcColour, "Colour Index");
-    SetRange(&lpModule->DEBUG_mfOverridePaintColorR, 0.0f, 1.0f);
-    SetRange(&lpModule->DEBUG_mfOverridePaintColorG, 0.0f, 1.0f);
-    SetRange(&lpModule->DEBUG_mfOverridePaintColorB, 0.0f, 1.0f);
-    SetRange(&lpModule->DEBUG_mfOverridePearlColorR, 0.0f, 1.0f);
-    SetRange(&lpModule->DEBUG_mfOverridePearlColorG, 0.0f, 1.0f);
-    SetRange(&lpModule->DEBUG_mfOverridePearlColorB, 0.0f, 1.0f);
-    SetStep(&lpModule->DEBUG_mfOverridePaintColorR, KF_COLOUR_STEP);
-    SetStep(&lpModule->DEBUG_mfOverridePaintColorG, KF_COLOUR_STEP);
-    SetStep(&lpModule->DEBUG_mfOverridePaintColorB, KF_COLOUR_STEP);
-    SetStep(&lpModule->DEBUG_mfOverridePearlColorR, KF_COLOUR_STEP);
-    SetStep(&lpModule->DEBUG_mfOverridePearlColorG, KF_COLOUR_STEP);
-    SetStep(&lpModule->DEBUG_mfOverridePearlColorB, KF_COLOUR_STEP);
-    SetRange(&lpModule->DEBUG_miPaletteIndex, 0, KI_MAX_PALETTE_INDEX);
-    SetRange(&lpModule->DEBUG_miColourIndex,  0, KI_MAX_COLOUR_INDEX);
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mbOverrideCarColor,    "Graphics/Vehicles.../Colour...", "Override Colour");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorR, "Graphics/Vehicles.../Colour...", "Paint R");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorG, "Graphics/Vehicles.../Colour...", "Paint G");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorB, "Graphics/Vehicles.../Colour...", "Paint B");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorR, "Graphics/Vehicles.../Colour...", "Pearl R");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorG, "Graphics/Vehicles.../Colour...", "Pearl G");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorB, "Graphics/Vehicles.../Colour...", "Pearl B");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mbOverrideCarPalette,  "Graphics/Vehicles.../Colour...", "Override Palette");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_miPaletteIndex,        "Graphics/Vehicles.../Colour...", "Palette Index");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_miColourIndex,         "Graphics/Vehicles.../Colour...", "Colour Index");
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorR, 0.0f, 1.0f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorG, 0.0f, 1.0f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorB, 0.0f, 1.0f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorR, 0.0f, 1.0f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorG, 0.0f, 1.0f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorB, 0.0f, 1.0f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorR, 0.05f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorG, 0.05f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorB, 0.05f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorR, 0.05f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorG, 0.05f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorB, 0.05f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_miPaletteIndex, 0, 3);
+    SetRange(&mpRaceCarEntityModule->DEBUG_miColourIndex,  0, 50);
 
     // ---- damage overrides ----
-    const char* lpcDamage = "Graphics/Vehicles.../Damage...";
-    RegisterVariable(&lpModule->DEBUG_mbOverrideDamage,       lpcDamage, "Override Damage");
-    RegisterVariable(&lpModule->DEBUG_mfVehicleScratchAmount, lpcDamage, "Scratch Amount");
-    RegisterVariable(&lpModule->DEBUG_mfVehicleDustAmount,    lpcDamage, "Dust Amount");
-    RegisterVariable(&lpModule->DEBUG_mfVehicleCrumpleAmount, lpcDamage, "Crumple Amount");
-    SetRange(&lpModule->DEBUG_mfVehicleScratchAmount, 0.0f, 1.0f);
-    SetRange(&lpModule->DEBUG_mfVehicleDustAmount,    0.0f, 1.0f);
-    SetRange(&lpModule->DEBUG_mfVehicleCrumpleAmount, 0.0f, 1.0f);
-    SetStep(&lpModule->DEBUG_mfVehicleScratchAmount, KF_COLOUR_STEP);
-    SetStep(&lpModule->DEBUG_mfVehicleDustAmount,    KF_COLOUR_STEP);
-    SetStep(&lpModule->DEBUG_mfVehicleCrumpleAmount, KF_COLOUR_STEP);
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mbOverrideDamage,       "Graphics/Vehicles.../Damage...", "Override Damage");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfVehicleScratchAmount, "Graphics/Vehicles.../Damage...", "Scratch Amount");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfVehicleDustAmount,    "Graphics/Vehicles.../Damage...", "Dust Amount");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfVehicleCrumpleAmount, "Graphics/Vehicles.../Damage...", "Crumple Amount");
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfVehicleScratchAmount, 0.0f, 1.0f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfVehicleDustAmount,    0.0f, 1.0f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfVehicleCrumpleAmount, 0.0f, 1.0f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfVehicleScratchAmount, 0.05f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfVehicleDustAmount,    0.05f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfVehicleCrumpleAmount, 0.05f);
 
     // ---- self-illumination overrides ----
-    const char* lpcIllumination = "Graphics/Vehicles.../Illumination...";
-    RegisterVariable(&lpModule->DEBUG_mfSelfIlluminationR, lpcIllumination, "Brake / High Beam");
-    RegisterVariable(&lpModule->DEBUG_mfSelfIlluminationG, lpcIllumination, "Driving");
-    RegisterVariable(&lpModule->DEBUG_mfSelfIlluminationB, lpcIllumination, "Reversing");
-    SetRange(&lpModule->DEBUG_mfSelfIlluminationR, 0.0f, 1.0f);
-    SetRange(&lpModule->DEBUG_mfSelfIlluminationG, 0.0f, 1.0f);
-    SetRange(&lpModule->DEBUG_mfSelfIlluminationB, 0.0f, 1.0f);
-    SetStep(&lpModule->DEBUG_mfSelfIlluminationR, KF_ILLUMINATION_STEP);
-    SetStep(&lpModule->DEBUG_mfSelfIlluminationG, KF_ILLUMINATION_STEP);
-    SetStep(&lpModule->DEBUG_mfSelfIlluminationB, KF_ILLUMINATION_STEP);
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationR, "Graphics/Vehicles.../Illumination...", "Brake / High Beam");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationG, "Graphics/Vehicles.../Illumination...", "Driving");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationB, "Graphics/Vehicles.../Illumination...", "Reversing");
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationR, 0.0f, 1.0f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationG, 0.0f, 1.0f);
+    SetRange(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationB, 0.0f, 1.0f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationR, 0.1f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationG, 0.1f);
+    SetStep(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationB, 0.1f);
 
     // ---- wheel count: registered under its absolute path, straight into the variable manager ----
     u32* lpuWheelsToRender = reinterpret_cast<u32*>(&giWheelsToRender);   // a u32 on the console
     GetUI().GetVariableManager().RegisterVariable(lpuWheelsToRender, "Graphics/Vehicles...", "Wheels to Render");
-    SetRange(lpuWheelsToRender, 0u, KU_MAX_WHEELS_TO_RENDER);
+    SetRange(lpuWheelsToRender, 0u, 4);
 
     // ---- vehicle LODs ----
-    const char* lpcLods = "Graphics/Vehicles.../LODs...";
-    RegisterVariable(&sbUseDynamicLods,    lpcLods, "Use Dynamic LODs");
-    RegisterVariable(&sbUseFixedLods,      lpcLods, "Use Fixed LODs");
-    RegisterVariable(&sbUseAggressiveLods, lpcLods, "Use Aggressive LODs");
-    RegisterVariable(&siFixedVehicleLod,   lpcLods, "Vehicle LOD");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[0],    lpcLods, "Quality LOD 0");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[1],    lpcLods, "Quality LOD 1");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[2],    lpcLods, "Quality LOD 2");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[3],    lpcLods, "Quality LOD 3");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[4],    lpcLods, "Quality LOD 4");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[0], lpcLods, "Aggressive LOD 0");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[1], lpcLods, "Aggressive LOD 1");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[2], lpcLods, "Aggressive LOD 2");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[3], lpcLods, "Aggressive LOD 3");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[4], lpcLods, "Aggressive LOD 4");
-    SetRange(&siFixedVehicleLod, 0, KI_MAX_FIXED_VEHICLE_LOD);
+    RegisterVariable(&sbUseDynamicLods,    "Graphics/Vehicles.../LODs...", "Use Dynamic LODs");
+    RegisterVariable(&sbUseFixedLods,      "Graphics/Vehicles.../LODs...", "Use Fixed LODs");
+    RegisterVariable(&sbUseAggressiveLods, "Graphics/Vehicles.../LODs...", "Use Aggressive LODs");
+    RegisterVariable(&siFixedVehicleLod,   "Graphics/Vehicles.../LODs...", "Vehicle LOD");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[0],    "Graphics/Vehicles.../LODs...", "Quality LOD 0");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[1],    "Graphics/Vehicles.../LODs...", "Quality LOD 1");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[2],    "Graphics/Vehicles.../LODs...", "Quality LOD 2");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[3],    "Graphics/Vehicles.../LODs...", "Quality LOD 3");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[4],    "Graphics/Vehicles.../LODs...", "Quality LOD 4");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[0], "Graphics/Vehicles.../LODs...", "Aggressive LOD 0");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[1], "Graphics/Vehicles.../LODs...", "Aggressive LOD 1");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[2], "Graphics/Vehicles.../LODs...", "Aggressive LOD 2");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[3], "Graphics/Vehicles.../LODs...", "Aggressive LOD 3");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[4], "Graphics/Vehicles.../LODs...", "Aggressive LOD 4");
+    SetRange(&siFixedVehicleLod, 0, 4);
     for (s32 liLod = 0; liLod < 5; ++liLod)
     {
-        SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[liLod], 0.0f, KF_MAX_LOD_DISTANCE);
+        SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[liLod], 0.0f, 300.0f);
     }
     for (s32 liLod = 0; liLod < 5; ++liLod)
     {
@@ -319,7 +258,7 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
     }
     for (s32 liLod = 0; liLod < 5; ++liLod)
     {
-        SetRange(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[liLod], 0.0f, KF_MAX_LOD_DISTANCE);
+        SetRange(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[liLod], 0.0f, 300.0f);
     }
     for (s32 liLod = 0; liLod < 5; ++liLod)
     {
@@ -328,9 +267,9 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
 
     // ---- reset on water ----
     RegisterVariable(&mbDrawResetOnWaterHeight, "Draw reset on water height");
-    RegisterVariable(&lpModule->mfResetOnWaterHeight, "Reset on water height");
-    SetRange(&lpModule->mfResetOnWaterHeight, 0.0f, KF_MAX_RESET_ON_WATER_HEIGHT);
-    SetStep(&lpModule->mfResetOnWaterHeight, KF_RESET_ON_WATER_HEIGHT_STEP);
+    RegisterVariable(&mpRaceCarEntityModule->mfResetOnWaterHeight, "Reset on water height");
+    SetRange(&mpRaceCarEntityModule->mfResetOnWaterHeight, 0.0f, 0.5f);
+    SetStep(&mpRaceCarEntityModule->mfResetOnWaterHeight, 0.01f);
 
     RegisterVariable(&mbForceOnlineFreeburnSpawnPosition, "Force Online Freeburn Spawn Position");
 }
@@ -377,7 +316,7 @@ void RaceCarEntityModuleDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRend
 
         for (u32 luIntersection = 0; luIntersection < mLastResetLineTestIntersections.GetLength(); ++luIntersection)
         {
-            lpRender->DrawSphere(mLastResetLineTestIntersections.GetItem(luIntersection), KF_RESET_SPHERE_RADIUS, lWhite);
+            lpRender->DrawSphere(mLastResetLineTestIntersections.GetItem(luIntersection), 2.0f, lWhite);
         }
     }
 
@@ -390,7 +329,7 @@ void RaceCarEntityModuleDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRend
         for (s32 liTransform = 0; liTransform < lpPlayerCar->mPrevTransforms.GetLength(); ++liTransform)
         {
             lpRender->DrawSphere(lpPlayerCar->mPrevTransforms[static_cast<u32>(liTransform)].wAxis,
-                                 KF_RESET_SPHERE_RADIUS, lWhite);
+                                 2.0f, lWhite);
         }
     }
 
@@ -431,7 +370,7 @@ void RaceCarEntityModuleDebugComponent::RenderTailgateCones(CgsDev::Debug3DImmed
 
         const VecFloat lvfHalfAngle(KF_TAILGATING_CONE_HALF_ANGLE_RADS);
 
-        RenderSingleDebugCone(lpRender, lConeTransform, lvfHalfAngle, lConeColour, KI_TAILGATE_CONE_SEGMENTS);
+        RenderSingleDebugCone(lpRender, lConeTransform, lvfHalfAngle, lConeColour, 32);
     }
 }
 
@@ -490,7 +429,7 @@ void RaceCarEntityModuleDebugComponent::DrawResetOnWaterHeight(CgsDev::Debug3DIm
     lLineEnd.GetY() = lLineStart.GetY() - mpRaceCarEntityModule->mfResetOnWaterHeight;
 
     lpDisplay->DrawArrow(lLineStart, lLineEnd, rw::RGBA(255, 255, 255, 255));
-    lpDisplay->DrawSphere(lLineStart, KF_WATER_HEIGHT_SPHERE_RADIUS, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawSphere(lLineStart, 0.1f, rw::RGBA(255, 255, 255, 255));
 }
 
 // ================================================================================================
@@ -517,9 +456,9 @@ void RaceCarEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender
                 lLine << lpCar->GetGlobalRaceCar()->GetPersistentDamage();
             }
 
-            lpRender->DrawText(lLine.GetBuffer(), KF_CAR_TABLE_X,
-                               static_cast<f32>(leIndex) * KF_CAR_TABLE_LINE_SPACE + KF_CAR_TABLE_Y,
-                               KF_CAR_TABLE_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+            lpRender->DrawText(lLine.GetBuffer(), 100.0f,
+                               static_cast<f32>(leIndex) * 20.0f + 100.0f,
+                               16.0f, rw::RGBA(255, 255, 255, 255));
         }
     }
 
@@ -531,8 +470,8 @@ void RaceCarEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender
 
         for (s32 liActiveRaceCar = 0; liActiveRaceCar < RaceCarStreamer::KI_MAX_ACTIVE_RACE_CARS; ++liActiveRaceCar)
         {
-            char lacLine[KI_HUD_LINE_BUFFER_SIZE];
-            CgsDev::StrStream lLine(lacLine, KI_HUD_LINE_BUFFER_SIZE);
+            char lacLine[256];
+            CgsDev::StrStream lLine(lacLine, 256);
 
             lLine << liActiveRaceCar << ": ";
 
@@ -564,21 +503,21 @@ void RaceCarEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender
                 lLine << "Inactive";
             }
 
-            lpRender->DrawText(lLine.GetBuffer(), KF_CAR_TABLE_X,
-                               static_cast<f32>(liActiveRaceCar) * KF_CAR_TABLE_LINE_SPACE + KF_CAR_TABLE_Y,
-                               KF_CAR_TABLE_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+            lpRender->DrawText(lLine.GetBuffer(), 100.0f,
+                               static_cast<f32>(liActiveRaceCar) * 20.0f + 100.0f,
+                               16.0f, rw::RGBA(255, 255, 255, 255));
         }
     }
 
     if (mbShowAverageSpeed)
     {
-        char lacLine[KI_HUD_LINE_BUFFER_SIZE];
-        CgsDev::StrStream lLine(lacLine, KI_HUD_LINE_BUFFER_SIZE);
+        char lacLine[256];
+        CgsDev::StrStream lLine(lacLine, 256);
 
-        lLine << "Average speed: " << static_cast<s32>(mfAverageSpeed * KF_MPS_TO_MPH) << " mph";
+        lLine << "Average speed: " << static_cast<s32>(mfAverageSpeed * CgsCore::KF_MPS_TO_MPH)   /* 0x822EDAE4: CgsCore's word 0x830180B0 */ << " mph";
 
-        lpRender->DrawText(lLine.GetBuffer(), KF_AVERAGE_SPEED_X, KF_AVERAGE_SPEED_Y,
-                           KF_AVERAGE_SPEED_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+        lpRender->DrawText(lLine.GetBuffer(), 32.0f, 32.0f,
+                           20.0f, rw::RGBA(255, 255, 255, 255));
     }
 
     if (mbShowEngineState)
@@ -598,7 +537,6 @@ void RaceCarEntityModuleDebugComponent::RenderEngineState(CgsDev::Debug2DImmedia
     ActiveRaceCar* lpPlayerCar =
         mpRaceCarEntityModule->GetActiveRaceCar(mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex());
 
-    const f32 KF_TEXT_SIZE = 30.0f; // ARTIST 0x8201499C.
     // ARTIST 0x822C30B0-0x822C30D8 guards this colour on first use.
     static const rw::RGBA KU_INFO_TEXT_COLOUR(0x14, 0xB4, 0x14, 0xFF);
 
@@ -610,19 +548,19 @@ void RaceCarEntityModuleDebugComponent::RenderEngineState(CgsDev::Debug2DImmedia
     switch (lpPlayerCar->GetEngineState())
     {
         case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF:
-            lpRenderer->DrawText("ENGINE OFF", lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
+            lpRenderer->DrawText("ENGINE OFF", lTextPos, 30.0f, KU_INFO_TEXT_COLOUR, false);
             break;
 
         case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING:
-            lpRenderer->DrawText("ENGINE STARTING", lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
+            lpRenderer->DrawText("ENGINE STARTING", lTextPos, 30.0f, KU_INFO_TEXT_COLOUR, false);
             break;
 
         case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING:
-            lpRenderer->DrawText("ENGINE RUNNING", lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
+            lpRenderer->DrawText("ENGINE RUNNING", lTextPos, 30.0f, KU_INFO_TEXT_COLOUR, false);
             break;
 
         case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING:
-            lpRenderer->DrawText("ENGINE STOPPING", lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
+            lpRenderer->DrawText("ENGINE STOPPING", lTextPos, 30.0f, KU_INFO_TEXT_COLOUR, false);
             break;
 
         default:
@@ -634,8 +572,8 @@ void RaceCarEntityModuleDebugComponent::RenderEngineState(CgsDev::Debug2DImmedia
 // car, with its quadrant.
 void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImmediateRender* lpRender)
 {
-    char lacText[KI_TRAFFIC_TEXT_BUFFER_SIZE];
-    CgsDev::StrStream lText(lacText, KI_TRAFFIC_TEXT_BUFFER_SIZE);
+    char lacText[5120];
+    CgsDev::StrStream lText(lacText, 5120);
 
     ActiveRaceCar* lpPlayerCar =
         mpRaceCarEntityModule->GetActiveRaceCar(mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex());
@@ -661,15 +599,15 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
         lfPlayerAngle = KF_TWO_PI + lfPlayerAngle;
     }
 
-    lText << "Player Direction: " << lfPlayerAngle * KF_RADIANS_TO_DEGREES << "\n";
+    lText << "Player Direction: " << lfPlayerAngle * rw::math::fpu::RADIANS_TO_DEGREES << "\n";
 
     f32 lfTrafficAngle;
     const TrafficDirection leTrafficDirection = lCollisionTag.GetTrafficInfo(&lfTrafficAngle);
-    const f32 lfTrafficAngleQuadrant = lfTrafficAngle * KF_RADIANS_TO_QUADRANTS;
+    const f32 lfTrafficAngleQuadrant = lfTrafficAngle * 1.27323949f;
 
     if (leTrafficDirection == E_TRAFFIC_DIRECTION_VALID)
     {
-        lText << "Traffic Direction: " << lfTrafficAngle * KF_RADIANS_TO_DEGREES
+        lText << "Traffic Direction: " << lfTrafficAngle * rw::math::fpu::RADIANS_TO_DEGREES
               << " [Quadrant: " << lfTrafficAngleQuadrant << " ]\n";
     }
     else if (leTrafficDirection == E_TRAFFIC_DIRECTION_NO_LANES)
@@ -681,17 +619,17 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
         lText << "Traffic Direction: Invalid\n";
     }
 
-    DrawTextWithOffsets(lpRender, &lText, KF_TRAFFIC_TEXT_X, KF_TRAFFIC_TEXT_Y);
+    DrawTextWithOffsets(lpRender, &lText, 50.0f, 50.0f);
 }
 
 // Draw a stream's text one line at a time: a line ends at a newline, or at the first space once it
-// is longer than KI_WRAPPED_TEXT_BREAK_LENGTH characters, and each line drops KF_WRAPPED_TEXT_SIZE.
+// is longer than 128 characters, and each line drops KF_DEBUG_TEXT_SIZE.
 // The breaking character stays at the end of the line it ends.
 void RaceCarEntityModuleDebugComponent::DrawTextWithOffsets(CgsDev::Debug2DImmediateRender* lpRender,
                                                             CgsDev::StrStream* lpStream, f32 lfX, f32 lfY)
 {
-    char lacLine[KI_WRAPPED_TEXT_BUFFER_SIZE];
-    CgsDev::StrStream lLine(lacLine, KI_WRAPPED_TEXT_BUFFER_SIZE);
+    char lacLine[4096];
+    CgsDev::StrStream lLine(lacLine, 4096);
 
     const char* lpcText = lpStream->GetBuffer();
     s32 liIndex      = 0;
@@ -702,11 +640,11 @@ void RaceCarEntityModuleDebugComponent::DrawTextWithOffsets(CgsDev::Debug2DImmed
 
     while (lcChar != '\0')
     {
-        if (lcChar == '\n' || (liLineLength > KI_WRAPPED_TEXT_BREAK_LENGTH && lcChar == ' '))
+        if (lcChar == '\n' || (liLineLength > 128 && lcChar == ' '))
         {
-            lpRender->DrawText(lLine.GetBuffer(), lfX, lfY, KF_WRAPPED_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+            lpRender->DrawText(lLine.GetBuffer(), lfX, lfY, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
             lLine.Reset();
-            lfY += KF_WRAPPED_TEXT_SIZE;
+            lfY += KF_DEBUG_TEXT_SIZE;
             liLineLength = 0;
         }
 
@@ -716,7 +654,7 @@ void RaceCarEntityModuleDebugComponent::DrawTextWithOffsets(CgsDev::Debug2DImmed
         lLine.AppendFormat("%c", lcChar);
     }
 
-    lpRender->DrawText(lLine.GetBuffer(), lfX, lfY, KF_WRAPPED_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+    lpRender->DrawText(lLine.GetBuffer(), lfX, lfY, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
     lLine.Reset();
 }
 

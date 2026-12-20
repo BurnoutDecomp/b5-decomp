@@ -260,8 +260,8 @@ public:
                                         Vector3::InParam lCameraDirection );
     void DEBUG_RenderAdvert( Matrix44Affine::InParam lTransform,
                              Vector3::InParam lBoundingBoxMin, Vector3::InParam lBoundingBoxMax );
-    void DEBUG_RenderAdvertLineTest( f32 lfDistance, Vector3::InParam lAdvertPosition,
-                                     Vector3::InParam lCameraPosition, Vector3::InParam lCameraDirection );
+    void DEBUG_RenderAdvertLineTest( Vector3::InParam lAdvertPosition, Vector3::InParam lCameraPosition,
+                                     Vector3::InParam lCameraDirection, f32 lfDistance );
 
     // DWARF cpp:134 -- the shared per-instance dispatch path (inlined by the
     // X360 into both GenerateDispatchLists loops; de-inlined here).

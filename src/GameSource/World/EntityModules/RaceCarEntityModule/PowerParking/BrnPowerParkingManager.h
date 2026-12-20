@@ -128,11 +128,6 @@ namespace BrnWorld
     // with no dump behind it and was rightly removed; this one is read instruction by instruction.)
     namespace PowerParkingDetail
     {
-        // The three RwMathFPU constants the angle folds and their range asserts read.
-        const f32 KF_HALF_PI = 1.5707964f;   // RwMathFPU::HALF_PI, flt_82014444 (0x3FC90FDB), 0x822B2068 / 0x822B2258
-        const f32 KF_PI      = 3.1415927f;   // RwMathFPU::PI,      flt_8201443C (0x40490FDB), 0x822B206C
-        const f32 KF_TWO_PI  = 6.2831855f;   // RwMathFPU::TWO_PI,  flt_82001C94 (0x40C90FDB), 0x822B21B8
-
         // rw::math::vpu::ATan2(a, b) -- the SDK's inlined vector arctangent (DWARF
         // trig_operation_inline.h:60; locals zeroVec / signBit / a_signBit / bNeg / bZero / res1 /
         // bRecip / res2 / b_signBit / newRes). CheckVehicleForPowerPark expands it twice
@@ -155,8 +150,8 @@ namespace BrnWorld
             XMVECTOR lvSignMask = __vspltisw(-1);
             lvSignMask = __vslw(lvSignMask, lvSignMask);
             const XMVECTOR lvSign = __vand(lvA, lvSignMask);
-            const XMVECTOR lvPi = __vor(::XMVectorReplicate(KF_PI), lvSign);
-            const XMVECTOR lvHalfPi = __vor(::XMVectorReplicate(KF_HALF_PI), lvSign);
+            const XMVECTOR lvPi = __vor(::XMVectorReplicate(rw::math::fpu::PI), lvSign);
+            const XMVECTOR lvHalfPi = __vor(::XMVectorReplicate(rw::math::fpu::HALF_PI), lvSign);
             lvResult = __vsel(lvResult, __vaddfp(lvPi, lvResult), __vcmpgtfp(lvZero, lvB));
             return __vsel(lvResult, lvHalfPi, __vcmpeqfp(lvZero, lvB)).x;
         }
@@ -213,23 +208,23 @@ namespace BrnWorld
 
             // :205 (li r5, 0xCD). blt 0.0 fires, ble TWO_PI skips -- so a NaN does NOT fire; the
             // negated compares keep that polarity (the plain `>= && <=` spelling would fire on NaN).
-            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > PowerParkingDetail::KF_TWO_PI),
+            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > rw::math::fpu::TWO_PI),
                        "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::TWO_PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 205);
 
             // 0x822B21EC..0x822B2200: fsel(a - (2pi - a), 2pi - a, a) -- RwMathFPU::Min.
             lfClosestAngleDiff = rw::math::fpu::Min(lfClosestAngleDiff,
-                                                    PowerParkingDetail::KF_TWO_PI - lfClosestAngleDiff);
+                                                    rw::math::fpu::TWO_PI - lfClosestAngleDiff);
 
             // :209 (li r5, 0xD1), same polarity.
-            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > PowerParkingDetail::KF_PI),
+            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > rw::math::fpu::PI),
                        "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 209);
 
             // 0x822B2238..0x822B224C: fsel(a - (pi - a), pi - a, a). An antiparallel car counts as aligned.
             lfClosestAngleDiff = rw::math::fpu::Min(lfClosestAngleDiff,
-                                                    PowerParkingDetail::KF_PI - lfClosestAngleDiff);
+                                                    rw::math::fpu::PI - lfClosestAngleDiff);
 
             // :213 (li r5, 0xD5), same polarity.
-            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > PowerParkingDetail::KF_HALF_PI),
+            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > rw::math::fpu::HALF_PI),
                        "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::HALF_PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 213);
         }
 

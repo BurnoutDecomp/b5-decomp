@@ -227,8 +227,22 @@ namespace GameDataIO
     //     mpReceiverQueue@4 on the X360), confirming the plain GameDataEvent base (NOT the
     //     0x20 asset event). Empty derivatives; the swap builder sets the base fields by name.
     struct UnloadGameDataEvent : public GameDataAssetEvent {};
-    struct SwapInCollisionWorldRequest : public GameDataEvent {};
-    struct SwapOutCollisionWorldRequest : public GameDataEvent {};
+    // DWARF BrnGameDataEvents.h:431: Construct(BaseEventReceiverQueue*, s32), forwarding to
+    // GameDataEvent::Construct (queue stored first: ARTIST 0x82306AB8 / 0x822F9E00).
+    struct SwapInCollisionWorldRequest : public GameDataEvent
+    {
+        void Construct(CgsModule::BaseEventReceiverQueue* lpReceiverQueue, s32 liEventId)
+        {
+            GameDataEvent::Construct(lpReceiverQueue, liEventId);
+        }
+    };
+    struct SwapOutCollisionWorldRequest : public GameDataEvent
+    {
+        void Construct(CgsModule::BaseEventReceiverQueue* lpReceiverQueue, s32 liEventId)
+        {
+            GameDataEvent::Construct(lpReceiverQueue, liEventId);
+        }
+    };
 
     // DecFIGS867..885; native8266E5D8 copies these actual resource/descriptor
     // values. Resource pointers widen; they are not three host u32 echo words.

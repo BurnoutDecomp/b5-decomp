@@ -31,19 +31,26 @@
 
 namespace BrnWorld
 {
-    const f32 KF_BOOST_EFFECT_LOSS_MAX       = 2.0f;
-    const f32 KF_BOOST_EFFECT_LOSS_MIN       = 1.0f;
-    const f32 KF_MIN_BOOST_BEFORE_USE        = 0.15f;
-    const f32 KF_MIN_BOOST_BEFORE_BOUNCE     = 0.01f;
-    const f32 KF_MIN_SPIN_ANGLE              = 45.0f;
-    const f32 KF_BOUNCE_BOOST_FLASH_BAR_TIME = 0.6f;
-    const f32 KF_MIN_BOOST_TIME              = 1.25f;
-
-    const f32 BoostStrategy::KF_ON_SHORTCUT = 30.0f;
+    // DWARF BrnBoostStrategy.cpp:29..:51. The values are the floats 0x8201499C..0x820149D0 of ARTIST's .rdata, in
+    // this order (KF_ONCOMING_MINSPEED is filled at start-up).
+    const f32 BoostStrategy::KF_ON_SHORTCUT = 30.0f;                    // :29  0x8201499C
+    const f32 BoostStrategy::KF_ON_TAILGATING_EARNING = 10.0f;          // :30  0x820149A0
+    const f32 BoostStrategy::KF_ON_TRAFFIC_CHECK_BASE_AMOUNT = 5.0f;    // :32  0x820149A4
+    const f32 BoostStrategy::KF_MAX_MAX_BOOST = 100.0f;                 // :39  0x820149A8
+    const f32 BoostStrategy::KF_USAGE_DECREASE = 7.5f;                  // :40  0x820149AC
+    const f32 BoostStrategy::KF_AIR_EARNING = 10.0f;                    // :41  0x820149B0
+    const f32 BoostStrategy::KF_DRIFT_EARNING = 5.0f;                   // :42  0x820149B4
+    const f32 BoostStrategy::KF_SPIN_EARNING = 5.0f;                    // :43  0x820149B8
+    const f32 BoostStrategy::KF_ONCOMING_EARNING = 5.0f;                // :44  0x820149BC
+    const f32 BoostStrategy::KF_NEAR_MISS_EARNING = 5.0f;               // :45  0x820149C0
     // 33.5 mph. A dynamic initialiser in ARTIST (0x82C4C108: CgsCore::KF_MPH_TO_MPS at 0x82F31928
     // times 33.5f at 0x82020A8C, stored to 0x82FAD618), so SetOncomingState reads it from storage.
     // The slot is .bss in the image, which is why it was once read as 0.0f.
-    const f32 BoostStrategy::KF_ONCOMING_MINSPEED = CgsCore::KF_MPH_TO_MPS * 33.5f;
+    const f32 BoostStrategy::KF_ONCOMING_MINSPEED = CgsCore::KF_MPH_TO_MPS * 33.5f;   // :46
+    const f32 BoostStrategy::KF_ONCOMING_TOLERANCE = 0.5f;              // :47  0x820149C4
+    const f32 BoostStrategy::KF_SLAM_EARNING = 20.0f;                   // :48  0x820149C8
+    const f32 BoostStrategy::KF_SLAM_LOSS = 20.0f;                      // :49  0x820149CC
+    const f32 KF_MIN_TIME_FOR_BOOST_TRAINING_TIP = 30.0f;               // :51  0x820149D0
 
 // Prepare @0x822A5C48.  The apparent VMX stores in Breaker are the compiler's
 // implementation of Vector3::SetZero and scalar zero stores; only
@@ -130,7 +137,7 @@ f32 BoostStrategy::GetCurrentBoostingTime() { return mfCurrentBoostingTime; } //
 bool BoostStrategy::IsBoosting() const { return mbBoosting; }                  // 0x822A5E58
 bool BoostStrategy::IsInAir() const { return mbInAir; }                       // 0x822A5E60
 bool BoostStrategy::IsDrifting() const { return mbDrifting; }                 // 0x822A5E68
-bool BoostStrategy::IsSpinning() const { return mfSpinAngle > 45.0f; }        // 0x822A5E70
+bool BoostStrategy::IsSpinning() const { return mfSpinAngle > KF_MIN_SPIN_ANGLE; }        // 0x822A5E70
 
 bool BoostStrategy::IsATrafficCheckPending() // 0x822A5E98
 {
@@ -271,7 +278,7 @@ void BoostStrategy::SetOncomingState(OncomingState leOncomingState) // 0x822A613
     if (lbOncomingNow)
     {
         mePreviousOncomingState = leOncomingState;
-        mfOncomingFade = 0.5f;
+        mfOncomingFade = KF_ONCOMING_TOLERANCE;
         mbOncoming = true;
     }
     else
@@ -348,7 +355,7 @@ void BoostStrategy::SetCarStatBoostLevel(s32 liBoostLevel,
     mfCurrentCarBoostLossLevel =
         std::min(std::max(static_cast<f32>(liBoostLossLevel), 0.0f), 100.0f);
     UpdateMaxBoost(false);
-    mfMinBoostAllowedAmount = mfMaxBoost * 0.15f;
+    mfMinBoostAllowedAmount = mfMaxBoost * KF_MIN_BOOST_BEFORE_USE;
     mfBoostAmount = std::min(std::max(mfMaxBoost * 0.5f, 0.0f), mfMaxBoost);
 }
 
@@ -397,7 +404,7 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
     if (!mbBoosting)
     {
         mfCurrentNotBoostingTime += lfTimeStep;
-        if (mfCurrentNotBoostingTime >= 30.0f &&
+        if (mfCurrentNotBoostingTime >= KF_MIN_TIME_FOR_BOOST_TRAINING_TIP &&
             AreWeAllowedToBoost() &&
             mfBoostAmount > mfMaxBoost * 0.5f)
         {

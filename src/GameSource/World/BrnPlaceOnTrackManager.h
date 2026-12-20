@@ -157,6 +157,12 @@ public:
                           RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput);
 
 private:
+    // DWARF BrnPlaceOnTrackManager.h:57..59 (RaceCarEntityModule/PlaceOnTrack/), defined
+    // at cpp:28..30. Image: 0x8201494C == 50.0f, 0x82014950 == 1.0f.
+    static const f32 KF_LINE_TEST_LENGTH;
+    static const f32 KF_Y_OFFSET;
+    static const u8  KI_LINE_TEST_OWNER = 5;
+
     // BrnPlaceOnTrackManager.h:67 (DWARF). Set by Construct.
     RaceCarEntityModule* mpRaceCarEntityModule;
 
@@ -201,9 +207,6 @@ void GetRandomVector(CgsNumeric::Random& lrRandom, Vector3& lrOut,
 // literal (PropCollisions::UpdateLocatorVfx, BoostBurnout5::Prepare,
 // ModeManagerDebugComponent::RenderHUD, RaceCarEntityModuleDebugComponent::
 // RenderTrafficRelated). So the console's place-on-track line is 100 m long, not 2 km.
-const f32 KF_PLACE_ON_TRACK_LINE_TEST_LENGTH = 50.0f;
-const f32 KF_PLACE_ON_TRACK_Y_OFFSET         = 1.0f;
-const u8  KI_PLACE_ON_TRACK_LINE_TEST_OWNER  = 5;
 
 } // namespace BrnWorld
 

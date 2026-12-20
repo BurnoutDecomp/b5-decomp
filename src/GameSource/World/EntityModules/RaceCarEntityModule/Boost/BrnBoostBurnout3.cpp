@@ -246,9 +246,8 @@ void BoostBurnout3::OnDriveThru()
 // (flt_82014460). This one restores the saved level (floored at 1) and re-raises the
 // floor to 15% of the recomputed maximum.
 //
-// The 0.15f literal is left as a literal on purpose: the DWARF for this .cpp declares
-// both KF_BOOST_LOSS_SCALE (cpp:37) and KF_MIN_BOOST_LOSS_SCALE (cpp:38) and nothing
-// in the image says which one owns this value, so naming it here would be a guess.
+// The 0.15f is KF_MIN_BOOST_BEFORE_USE: 0x820147E8 is its place in the BrnBoostStrategy.h:38-49 run
+// (DWARF's two loss scales of this .cpp are 0x82014A10 / 0x82014A14, both 0.1f).
 //
 // DIVERGENCE from LegacySrc: the reference body is `miBoostLevel = 0; UpdateMaxBoost();`.
 // Retail restores miOldBoostLevel instead of zeroing, floors it at 1, and adds the
@@ -265,7 +264,7 @@ void BoostBurnout3::OnEndCrashPlay()
 
     UpdateMaxBoost( false );
 
-    mfMinBoostAllowedAmount = mfMaxBoost * 0.15f;   // flt_820147E8
+    mfMinBoostAllowedAmount = mfMaxBoost * KF_MIN_BOOST_BEFORE_USE;   // flt_820147E8
 }
 
 } // namespace BrnWorld
@@ -370,13 +369,13 @@ void BoostBurnout3::OnNearMiss(ENearMissType leNearMissType)
 {
     switch (leNearMissType)
     {
-    case E_NEAR_MISS_NORMAL_TRAFFIC:            // 0
-    case E_NEAR_MISS_NORMAL_OTHER_RACE_CAR:     // 1
+    case E_NEAR_MISS_TYPE_NORMAL_TRAFFIC:            // 0
+    case E_NEAR_MISS_TYPE_NORMAL_OTHERRACECAR:     // 1
         AddBoost(mfNearMissBoostEarning);       // +0x10
         break;
 
-    case E_NEAR_MISS_CRASH_ESCAPE_TRAFFIC:          // 2
-    case E_NEAR_MISS_CRASH_ESCAPE_OTHER_RACE_CAR:   // 3
+    case E_NEAR_MISS_TYPE_CRASHESCAPE_TRAFFIC:          // 2
+    case E_NEAR_MISS_TYPE_CRASHESCAPE_OTHERRACECAR:   // 3
         AddBoost(mfCrashEscapeBoostEarning);        // +0x8C
         break;
     }
@@ -586,7 +585,7 @@ BoostBurnout3::OnStartCrashPlay()
 
     UpdateMaxBoost( false );
 
-    mfMinBoostAllowedAmount = 1.1920929e-07f;   // flt_82014460 == FLT_EPSILON
+    mfMinBoostAllowedAmount = rw::math::fpu::EPSILON;   // flt_82014460
 }
 
 } // namespace BrnWorld
@@ -707,13 +706,8 @@ void BoostBurnout3::RemoveAllBoostAndChunks()
 // Burnout-3 car's maximum stays driven by its own chunk count (+0x134). The
 // parameter is kept and named because the base fixes the slot signature.
 //
-// The 0.15f and 0.5f literals are left as literals on purpose (same call as the
-// wP_02 agent made for the identical flt_820147E8 store in OnEndCrashPlay): the
-// DWARF for this .cpp declares KF_BOOST_LOSS_SCALE (cpp:37) and
-// KF_MIN_BOOST_LOSS_SCALE (cpp:38), and nothing in the image says which -- if
-// either -- owns these values, so naming them would be a guess. All three
-// comparands (0.0f / 0.15f / 0.5f / 100.0f) are shared rodata slots that the base
-// body loads at the same addresses.
+// The 0.15f is KF_MIN_BOOST_BEFORE_USE (0x820147E8), as in OnEndCrashPlay. The 0.5f stays a literal:
+// 0x820147FC is the unit's one slot for that value and does not say which name the source used.
 //
 // No LegacySrc counterpart: SetCarStatBoostLevel does not exist in the reference
 // source at all.
@@ -723,11 +717,11 @@ void BoostBurnout3::SetCarStatBoostLevel( s32 liBoostLevel, s32 liBoostLossLevel
     (void)liBoostLevel;   // read by the BASE override, never by this one
 
     mfCurrentCarBoostLossLevel = static_cast<f32>( liBoostLossLevel );
-    mfCurrentCarBoostLossLevel = rw::math::fpu::Clamp( mfCurrentCarBoostLossLevel, 0.0f, 100.0f );
+    mfCurrentCarBoostLossLevel = rw::math::vpu::Clamp( mfCurrentCarBoostLossLevel, 0.0f, 100.0f );
 
     UpdateMaxBoost( false );
 
-    mfMinBoostAllowedAmount = mfMaxBoost * 0.15f;                                  // flt_820147E8
+    mfMinBoostAllowedAmount = mfMaxBoost * KF_MIN_BOOST_BEFORE_USE;                // flt_820147E8
     mfBoostAmount = rw::math::fpu::Clamp( mfMaxBoost * 0.5f, 0.0f, mfMaxBoost );   // flt_820147FC
 }
 
@@ -1019,7 +1013,7 @@ void BoostBurnout3::ApplyUpdate(f32 lfTimeStep)
 
     // ARTIST 0x822C1988 samples the flag before either update path writes it.
     const bool lbWasBoosting = mbBoosting;
-    const bool lbWithinMinBoostTime = lbWasBoosting && (mfTimeBoosting < 1.25f);
+    const bool lbWithinMinBoostTime = lbWasBoosting && (mfTimeBoosting < KF_MIN_BOOST_TIME);
     if (mbBoostRequested || lbWithinMinBoostTime)
     {
         if (mbInfiniteBoost)

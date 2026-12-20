@@ -165,8 +165,8 @@ void BrnWorld::NearMissManager::Update(f32 lfTimeStep, GameEventQueue* lpEventQu
                 && !mTrafficNearMissData.IsRecentContacted(luEntityId))
             {
                 const ENearMissType leType = mTrafficNearMissData.HasRecentlyCrashed(luEntityId)
-                    ? E_NEAR_MISS_CRASH_ESCAPE_TRAFFIC
-                    : E_NEAR_MISS_NORMAL_TRAFFIC;
+                    ? E_NEAR_MISS_TYPE_CRASHESCAPE_TRAFFIC
+                    : E_NEAR_MISS_TYPE_NORMAL_TRAFFIC;
                 NearMissEvent(leType, luEntityId, lpEventQueue, lpBoostManager);
                 mTrafficNearMissData.RememberNearMiss(luEntityId);
             }
@@ -185,8 +185,8 @@ void BrnWorld::NearMissManager::Update(f32 lfTimeStep, GameEventQueue* lpEventQu
                 && !mRaceCarNearMissData.IsRecentlyTakeDown(luEntityId))
             {
                 const ENearMissType leType = mRaceCarNearMissData.HasRecentlyCrashed(luEntityId)
-                    ? E_NEAR_MISS_CRASH_ESCAPE_OTHER_RACE_CAR
-                    : E_NEAR_MISS_NORMAL_OTHER_RACE_CAR;
+                    ? E_NEAR_MISS_TYPE_CRASHESCAPE_OTHERRACECAR
+                    : E_NEAR_MISS_TYPE_NORMAL_OTHERRACECAR;
                 NearMissEvent(leType, luEntityId, lpEventQueue, lpBoostManager);
                 mRaceCarNearMissData.RememberNearMiss(luEntityId);
             }

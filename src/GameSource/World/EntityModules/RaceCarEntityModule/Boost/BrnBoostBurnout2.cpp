@@ -385,8 +385,8 @@ void BoostBurnout2::OnNearMiss(ENearMissType leNearMissType)
 {
     switch (leNearMissType)
     {
-    case E_NEAR_MISS_NORMAL_TRAFFIC:
-    case E_NEAR_MISS_NORMAL_OTHER_RACE_CAR:
+    case E_NEAR_MISS_TYPE_NORMAL_TRAFFIC:
+    case E_NEAR_MISS_TYPE_NORMAL_OTHERRACECAR:
         // While boosting the earning is banked into the hidden pool instead of
         // going straight onto the bar.
         if (mbBoosting)
@@ -399,8 +399,8 @@ void BoostBurnout2::OnNearMiss(ENearMissType leNearMissType)
         }
         break;
 
-    case E_NEAR_MISS_CRASH_ESCAPE_TRAFFIC:
-    case E_NEAR_MISS_CRASH_ESCAPE_OTHER_RACE_CAR:
+    case E_NEAR_MISS_TYPE_CRASHESCAPE_TRAFFIC:
+    case E_NEAR_MISS_TYPE_CRASHESCAPE_OTHERRACECAR:
         if (mbBoosting)
         {
             mfHiddenBoost += mfCrashEscapeBoostEarning;
@@ -472,7 +472,7 @@ void BoostBurnout2::OnEnterInfiniteBoost()
 void BoostBurnout2::OnEndCrashPlay()
 {
     miBoostLevel = 0;
-    mfMinBoostAllowedAmount = mfMaxBoost * 0.15f;
+    mfMinBoostAllowedAmount = mfMaxBoost * KF_MIN_BOOST_BEFORE_USE;
     BoostStrategy::UpdateMaxBoost(false);
 }
 
@@ -927,7 +927,7 @@ BoostBurnout2::OnWrecked(bool /* lbIsInOnlineGameMode -- unused; r4 never read *
         // flag. The code below is correct as written -- do not "fix" it.
         mfHiddenBoost      = 0.0f;
         mbBoostInterrupted = false;
-        mfBoostAmount      = (mfMaxBoost >= 0.0f) ? 0.0f : mfMaxBoost;
+        mfBoostAmount      = rw::math::fpu::Clamp(mfHiddenBoost, 0.0f, mfMaxBoost);
     }
 
     RemoveBoost(mfOnWrecked);
@@ -1280,7 +1280,7 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
     // lbNeedToHoldBoost (DecFIGS BrnBoostBurnout2.cpp:136, assigned at :227): 0x822C1338 lfs
     // 0x148 / 0x822C1340 lfs flt_820147F8 (1.25f) / fcmpu / `blt` KEEPS r11 = 1, otherwise
     // loc_822C134C sets r11 = 0. `blt` is taken only on an ordered LT, so plain `<` is exact.
-    bool lbNeedToHoldBoost = mbBoosting && (mfTimeBoosting < 1.25f);   // flt_820147F8
+    bool lbNeedToHoldBoost = mbBoosting && (mfTimeBoosting < KF_MIN_BOOST_TIME);   // flt_820147F8
 
     // 0x822C1350 lfs 0xA0 / 0x822C1358 lfs 0xA4 / fcmpu / `beq` keeps r11 = 1: an exact
     // ordered equality against the maximum, published to mbIsBoostFull (0x822C1378 stb 0xC3).

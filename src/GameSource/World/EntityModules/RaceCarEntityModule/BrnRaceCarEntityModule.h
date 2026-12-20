@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"   // its tables are 0x82014520..0x82014637 in ARTIST, before the physics headers' constants
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"
@@ -16,6 +17,7 @@
 #include "types.hpp"
 #include "GameSource/BurnoutConstants.h"             // EActiveRaceCarIndex / EGlobalRaceCarIndex
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // BrnGameState::GameStateModuleIO::EPlayerScoringIndex
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"   // its 0.005f is 0x82014670 in ARTIST, before the race car headers' constants
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // CGS_ASSERT_STREAM_AT (the index accessors' streamed asserts)
 #include "SharedClasses/Progression/BrnTrainingTypes.h" // BrnProgression::ETrainingType

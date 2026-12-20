@@ -153,12 +153,29 @@ public:
         return mpRaceCar;
     }
 
-    // X360 0x822A1F10: mpRaceCar != NULL. DWARF BrnActiveRaceCar.h:763.
-    bool IsAttached() const;
+    // X360 0x822A1F10, header-inline (asserts h:1289/:1290; DecFIGS' line table has the body at h:1521). The attached
+    // test is on muState, not on the pointer: an attached car is any state but E_STATE_INACTIVE.
+    bool IsAttached() const
+    {
+        CGS_ASSERT_AT(muState < E_STATE_COUNT,
+            "muState < E_STATE_COUNT", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1289 /* ARTIST 0x822A1F44 */);
+        CGS_ASSERT_AT(muState == E_STATE_INACTIVE || mpRaceCar != 0,
+            "Active ActiveRaceCar without a RaceCar", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1290 /* ARTIST 0x822A1F78 */);
 
-    // X360 0x822A1FB8: muState == E_STATE_ACTIVE (the asm compares against 3, and
-    // asserts muState < E_STATE_COUNT (4) and "Active ActiveRaceCar without a RaceCar").
-    bool IsActive() const;
+        return muState != E_STATE_INACTIVE;
+    }
+
+    // X360 0x822A1FB8, header-inline (asserts h:1316/:1317; DecFIGS h:1548).
+    bool IsActive() const
+    {
+        CGS_ASSERT_AT(muState < E_STATE_COUNT,
+            "muState < E_STATE_COUNT", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1316 /* ARTIST 0x822A1FEC */);
+        CGS_ASSERT_AT(muState == E_STATE_INACTIVE || mpRaceCar != 0,
+            "Active ActiveRaceCar without a RaceCar",
+                BRN_ACTIVERACECAR_H_ASSERT_FILE, 1317 /* ARTIST 0x822A2020 */);
+
+        return muState == E_STATE_ACTIVE;
+    }
 
     // DWARF BrnActiveRaceCar.h:725 `bool IsInactive() const`. X360 INLINED -- the one site
     // this build reaches is RaceCarEntityModule::DetachActiveRaceCar @0x822FEF98
@@ -742,6 +759,9 @@ public:
 
     // DWARF BrnActiveRaceCar.h:63.
     static const s32 KI_MAX_BRAKE_COUNTER = 10;
+
+    // DWARF BrnActiveRaceCar.h:1020.
+    static const f32 KF_PREV_TRANSFORM_MIN_DISTANCE;
 
     // DecFIGS BrnActiveRaceCar.h:612. ARTIST inlines the setter at 0x822A48D8.
     void SetRaceStartState(ERaceStartState leRaceStartState)

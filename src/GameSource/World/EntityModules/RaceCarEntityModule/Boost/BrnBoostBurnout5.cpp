@@ -23,6 +23,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"   // Attrib::StringToKey
 #include "rw/core/stdc/stdc.h"                                                       // rw::core::stdc::ConvertI64ToA
 #include "types.hpp"                                                                 // f32 / s64
+#include "rw/math/fpu/constants.h"                                                   // rw::math::fpu::EPSILON
 #include "GameSource/GameState/BrnGameActions.h"                                // BrnGameState::GameStateModuleIO::CompletedStuntAction
 
 // ============================================================================
@@ -795,7 +796,7 @@ BoostBurnout5::OnSlammed()
 void
 BoostBurnout5::OnStartCrashPlay()
 {
-    mfMinBoostAllowedAmount = 1.1920929e-07f;   // flt_82014460 == FLT_EPSILON
+    mfMinBoostAllowedAmount = rw::math::fpu::EPSILON;   // flt_82014460
     miBoostLevel            = miCombinedBoostLevel - 1;
 
     UpdateMaxBoost( false );
@@ -1288,12 +1289,8 @@ BoostBurnout5::ApplyUpdate(f32 lfTimeStep)
         }
     }
 
-    // 1.25f == flt_820147F8, written as the literal the image carries. The
-    // obvious candidate name is BrnWorld::KF_MIN_BOOST_TIME (DWARF
-    // BrnBoostStrategy.h:49, declared extern-without-value at
-    // BrnBoostStrategy.h:127 for the base .cpp wave to pin) -- but that
-    // identification is NOT proven from this body, so the name is not used here.
-    const bool lbInsideMinimumRun = mbBoosting && (mfTimeBoosting < 1.25f);
+    // flt_820147F8 is KF_MIN_BOOST_TIME (DWARF BrnBoostStrategy.h:49).
+    const bool lbInsideMinimumRun = mbBoosting && (mfTimeBoosting < KF_MIN_BOOST_TIME);
 
     if (mbBoostRequested || lbInsideMinimumRun)
     {

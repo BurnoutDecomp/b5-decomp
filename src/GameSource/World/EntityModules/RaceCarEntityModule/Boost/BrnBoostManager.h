@@ -17,6 +17,9 @@
 namespace BrnWorld
 {
 
+// DWARF BrnBoostManager.h:40, 0x820147FC (the next float after BrnBoostStrategy.h's seven).
+const f32 KF_MIN_AIR_TIME_FOR_BOOST = 0.5f;
+
 class BoostManager
 {
     friend class BoostDebugComponent;
@@ -113,10 +116,9 @@ public:
     {
         mpBoostStrategy->SetTailgating(lbTailgating, leCar);
     }
-    // DecFIGS manager signature is the raw air time.  KF_MIN_AIR_TIME_FOR_BOOST
-    // is 0.5f (big-endian 0x3F000000); the manager reduces it to the strategy's
+    // DecFIGS manager signature is the raw air time; the manager reduces it to the strategy's
     // boolean state exactly as the Breaker inline witness does.
-    void SetInAir(f32 lfAirTime) { mpBoostStrategy->SetInAir(lfAirTime > 0.5f); }
+    void SetInAir(f32 lfAirTime) { mpBoostStrategy->SetInAir(lfAirTime > KF_MIN_AIR_TIME_FOR_BOOST); }
     void SetDrifting(bool lbDrifting) { mpBoostStrategy->SetDrifting(lbDrifting); }
     void SetSpinAngle(f32 lfAngle) { mpBoostStrategy->SetSpinAngle(lfAngle); }
     void SetOncomingState(OncomingState leState) { mpBoostStrategy->SetOncomingState(leState); }
@@ -143,7 +145,7 @@ public:
     // bounce), inlines it as `lfs f0, flt_820147F4 ; stfsx f0, module, 0x17CEC` @0x8230D76C..
     // 0x8230D774 -- module +0x17CEC == mBoostManager (+0x17890) + 0x45C == this timer.
     // flt_820147F4 reads 0x3F19999A == 0.6f out of the image.
-    void OnBounceBoost() { mfJustBounceBoostedTimer = 0.6f; }
+    void OnBounceBoost() { mfJustBounceBoostedTimer = KF_BOUNCE_BOOST_FLASH_BAR_TIME; }
 
     void UpdateJustBounceBoostedTimer(f32 lfTimeStep)
     {

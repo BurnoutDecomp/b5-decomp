@@ -88,4 +88,17 @@ private:
     ECounty   meCounty;   // +0  (DWARF BrnWorldRegion.h:132)
     EDistrict meDistrict; // +4  (DWARF BrnWorldRegion.h:133)
 };
+
+// DWARF BrnWorldRegion.h:155..157 -- header-inline: ARTIST asserts with this header's path
+// (0x8229FE4C) and the PS3 build inlines it at every call site.
+inline void WorldRegion::Construct(EDistrict leDistrict)
+{
+    CGS_ASSERT_AT(leDistrict < E_DISTRICT_COUNT,
+        "leDistrict < E_DISTRICT_COUNT",
+            "..\\..\\..\\SharedClasses\\World/BrnWorldRegion.h", 155 /* ARTIST 0x8229FE4C */);
+
+
+    meDistrict = leDistrict;
+    meCounty   = DistrictToCounty(meDistrict);
+}
 }

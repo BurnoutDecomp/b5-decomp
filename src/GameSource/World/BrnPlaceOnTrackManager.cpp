@@ -32,6 +32,9 @@
 namespace BrnWorld
 {
 
+const f32 PlaceOnTrackManager::KF_LINE_TEST_LENGTH = 50.0f;   // DWARF cpp:28, 0x8201494C
+const f32 PlaceOnTrackManager::KF_Y_OFFSET         = 1.0f;    // DWARF cpp:29, 0x82014950
+
 // ---------------------------------------------------------------------------
 // The scene-manager output-event type PlaceOnTrackManager::PrePhysicsUpdate filters on
 // (`FirstEvent != 1`). The committed SceneManagerIO enum names it
@@ -46,7 +49,7 @@ static const s32 KI_OUT_EVENT_LINE_TEST_FINE_RESULT = 1;
 // flt_82014430 READ from the image 2026-09-18 (tools/re/x360rd.py): 0x37800000 == 2^-16 ==
 // 1.52587890625e-05, not the 1e-4 rw convention this file carried until then.
 // ---------------------------------------------------------------------------
-static const f32 KF_PLACE_ON_TRACK_SIMILAR_EPSILON = 1.52587890625e-05f;
+// It is rwmath's SMALL_FLOAT, IsSimilar's own default.
 
 // ---------------------------------------------------------------------------
 // The car-select drop tables -- DWARF BrnPlaceOnTrackManager.cpp:32/:34/:41/:48 (names from
@@ -251,11 +254,11 @@ void PlaceOnTrackManager::PostSceneUpdate( RaceCarEntityModuleIO::OutputBuffer_P
         }
 
         CgsSceneManager::SceneQueryId lSceneQueryID;
-        lSceneQueryID.Set( KI_PLACE_ON_TRACK_LINE_TEST_OWNER, static_cast<u16>( leActiveRaceCarIndex ) );
+        lSceneQueryID.Set( KI_LINE_TEST_OWNER, static_cast<u16>( leActiveRaceCarIndex ) );
 
         // The console builds both offsets as (0, 50, 0, int 0) and adds / subtracts all four lanes.
         const Vector3& lrPosition = lpActiveRaceCar->GetPlaceOnTrackPosition();
-        const rw::math::vpu::VectorIntrinsic lOffsetIntrinsic = { 0.0f, KF_PLACE_ON_TRACK_LINE_TEST_LENGTH, 0.0f, 0.0f }; const Vector3 lOffset(lOffsetIntrinsic);
+        const rw::math::vpu::VectorIntrinsic lOffsetIntrinsic = { 0.0f, KF_LINE_TEST_LENGTH, 0.0f, 0.0f }; const Vector3 lOffset(lOffsetIntrinsic);
 
         CgsSceneManager::SceneManagerIO::InEventLineTestFine lEvent;
         {
@@ -353,7 +356,7 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
         // could ever match, and a foreign id with 5 in bits [8..15] (0x0000050S) would have been
         // taken for slot S's answer.
         if( liType == KI_OUT_EVENT_LINE_TEST_FINE_RESULT
-            && lpLineTestResult->mQueryId.GetOwner() == KI_PLACE_ON_TRACK_LINE_TEST_OWNER )
+            && lpLineTestResult->mQueryId.GetOwner() == KI_LINE_TEST_OWNER )
         {
             // 0x822F6F84 `clrlwi r20, r11, 16` -- the query id's INDEX is the slot that asked.
             const EActiveRaceCarIndex leActiveRaceCarIndex =
@@ -502,7 +505,7 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
             // the reset direction are within KF_SIMILAR of each other the normal is replaced by the
             // world Y axis; if they are STILL too similar the direction is replaced by the world X
             // axis. The console compares the per-lane absolute difference against flt_82014430.
-            if( rw::math::vpu::IsSimilar( lResetNormal, lResetDirection, rw::math::vpu::VecFloat( KF_PLACE_ON_TRACK_SIMILAR_EPSILON ) ) )
+            if( rw::math::vpu::IsSimilar( lResetNormal, lResetDirection, rw::math::fpu::SMALL_FLOAT ) )
             {
                 if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7458..0x822F7464
                     *CgsDev::Log::gpDebugPrint
@@ -512,7 +515,7 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
                     lResetNormal = lAggregateValue;
                 }
 
-                if( rw::math::vpu::IsSimilar( lResetNormal, lResetDirection, rw::math::vpu::VecFloat( KF_PLACE_ON_TRACK_SIMILAR_EPSILON ) ) )
+                if( rw::math::vpu::IsSimilar( lResetNormal, lResetDirection, rw::math::fpu::SMALL_FLOAT ) )
                 {
                     if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )     // 0x822F7480, 0x822F74C0..0x822F74C8
                         *CgsDev::Log::gpDebugPrint
@@ -536,7 +539,7 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
             }
 
             CGS_ASSERT( rw::math::vpu::IsValid( lTransform ), "RwMath::IsValid( lTransform )" );   // :240
-            CGS_ASSERT( rw::math::vpu::IsSimilar( lTransform.wAxis, lResetPosition, rw::math::vpu::VecFloat( KF_PLACE_ON_TRACK_SIMILAR_EPSILON ) ),
+            CGS_ASSERT( rw::math::vpu::IsSimilar( lTransform.wAxis, lResetPosition, rw::math::fpu::SMALL_FLOAT ),
                         "RwMath::IsSimilar( lTransform.GetW(), lResetPosition )" );                // :241
             CGS_ASSERT( lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f,
                         "lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f" );                       // :242

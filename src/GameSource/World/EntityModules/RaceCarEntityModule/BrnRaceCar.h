@@ -251,6 +251,7 @@ private:
     static const f32 KF_OUT_OF_RANGE_DISTANCE_RACE_AHEAD;    // :298
     static const f32 KF_OUT_OF_RANGE_DISTANCE_RACE_BEHIND;   // :299
     static const f32 KF_OUT_OF_RANGE_DISTANCE_FREE_ROAM;     // :300
+    static const f32 KF_PERSISTENT_DAMAGE_STEP;              // :302
 
     // ---- Layout (176 bytes; offsets X360-asm-proven) -----------------------
     Matrix44Affine    mTransform;                 // +0x00  world transform (wAxis == position)

@@ -85,12 +85,12 @@ void BoostBurnout5::OnNearMiss(ENearMissType leNearMissType)
 {
     switch (leNearMissType)
     {
-    case E_NEAR_MISS_NORMAL_TRAFFIC:
-    case E_NEAR_MISS_NORMAL_OTHER_RACE_CAR:
+    case E_NEAR_MISS_TYPE_NORMAL_TRAFFIC:
+    case E_NEAR_MISS_TYPE_NORMAL_OTHERRACECAR:
         AddBoost(mfNearMissBoostEarning);
         break;
-    case E_NEAR_MISS_CRASH_ESCAPE_TRAFFIC:
-    case E_NEAR_MISS_CRASH_ESCAPE_OTHER_RACE_CAR:
+    case E_NEAR_MISS_TYPE_CRASHESCAPE_TRAFFIC:
+    case E_NEAR_MISS_TYPE_CRASHESCAPE_OTHERRACECAR:
         AddBoost(mfCrashEscapeBoostEarning);
         break;
     }
