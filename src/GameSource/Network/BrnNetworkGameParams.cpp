@@ -337,7 +337,6 @@ bool GameParams::Prepare()
                            | (((1u << KI_GAME_PARAMS_INFINITE_BOOST_NUM_BITS) - 1u) << KI_GAME_PARAMS_INFINITE_BOOST_BASE_BIT));
     SetMinPlayers(KI_GAME_PARAMS_DEFAULT_MIN_PLAYERS);
     SetMaxPlayers(KI_GAME_PARAMS_DEFAULT_MAX_PLAYERS);
-    SetTotalSlots(KI_GAME_PARAMS_DEFAULT_MAX_PLAYERS, 0);
 
     const u32 luNetworkVersionMask =
         (((1u << KI_GAME_PARAMS_NETWORK_VERSION_NUM_BITS) - 1u) << KI_GAME_PARAMS_NETWORK_VERSION_BASE_BIT);

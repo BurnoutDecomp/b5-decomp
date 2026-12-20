@@ -1363,12 +1363,12 @@ namespace BrnNetwork
                     for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
                           leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++ )
                     {
+                        // DWARF's :1079 block holds only leScoreType: the score and car id are the call's arguments.
                         if ( lpRoadScoreDataEntry->IsDirty( leScoreType ) )
                         {
-                            const CgsID lCarID  = lpRoadScoreDataEntry->GetCarID( leScoreType );
-                            const s32   liScore = lpRoadScoreDataEntry->GetScore( leScoreType );
                             if ( lpUploadData->SetScoreData( lChallengeIndex * BrnStreetData::E_SCORE_TYPE_COUNT + leScoreType,
-                                                             liScore, lCarID ) )
+                                                             lpRoadScoreDataEntry->GetScore( leScoreType ),
+                                                             lpRoadScoreDataEntry->GetCarID( leScoreType ) ) )
                             {
                                 // The batch is full. A challenge cut short before its last score type is
                                 // uploaded again, whole, by the next batch.
@@ -1388,15 +1388,28 @@ namespace BrnNetwork
                 for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
                       leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++ )
                 {
-                    CgsID lCarID;
-                    s32   liScore;
+                    // PS3 0x5F2618: a dirty score is uploaded by its own SetScoreData call (:1111 / :1113); the
+                    // else block declares lCarID / liScore (DWARF :1131 / :1132) and makes the second call (:1144).
+                    // ARTIST cross-jumps the two calls' tails (0x8255CFF0 -> 0x8255D034).
                     if ( lpRoadScoreDataEntry->IsDirty( leScoreType ) )
                     {
-                        lCarID  = lpRoadScoreDataEntry->GetCarID( leScoreType );
-                        liScore = lpRoadScoreDataEntry->GetScore( leScoreType );
+                        if ( lpUploadData->SetScoreData( lChallengeIndex * BrnStreetData::E_SCORE_TYPE_COUNT + leScoreType,
+                                                         lpRoadScoreDataEntry->GetScore( leScoreType ),
+                                                         lpRoadScoreDataEntry->GetCarID( leScoreType ) ) )
+                        {
+                            if ( leScoreType != BrnStreetData::E_SCORE_TYPE_COUNT - 1 )
+                            {
+                                --lChallengeIndex;
+                            }
+                            lbContinue = false;
+                            break;
+                        }
                     }
                     else
                     {
+                        CgsID lCarID;
+                        s32   liScore;
+
                         liScore = 0;
                         lCarID  = 0;
                         if ( lpRoadScoreDataEntry->ContainsData( leScoreType ) )
@@ -1404,17 +1417,17 @@ namespace BrnNetwork
                             liScore = lpRoadScoreDataEntry->GetScore( leScoreType );
                             lCarID  = lpRoadScoreDataEntry->GetCarID( leScoreType );
                         }
-                    }
 
-                    if ( lpUploadData->SetScoreData( lChallengeIndex * BrnStreetData::E_SCORE_TYPE_COUNT + leScoreType,
-                                                     liScore, lCarID ) )
-                    {
-                        if ( leScoreType != BrnStreetData::E_SCORE_TYPE_COUNT - 1 )
+                        if ( lpUploadData->SetScoreData( lChallengeIndex * BrnStreetData::E_SCORE_TYPE_COUNT + leScoreType,
+                                                         liScore, lCarID ) )
                         {
-                            --lChallengeIndex;
+                            if ( leScoreType != BrnStreetData::E_SCORE_TYPE_COUNT - 1 )
+                            {
+                                --lChallengeIndex;
+                            }
+                            lbContinue = false;
+                            break;
                         }
-                        lbContinue = false;
-                        break;
                     }
                 }
             }

@@ -513,12 +513,18 @@ void MugshotManager::HandleCapturingMugshot(GameStateModuleIO::OutputBuffer* lpO
         CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 637);
         lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
     }
-    // No DWARF local for the duration: the conditional is the test's own operand.
-    else if (mfMugshotCaptureTimer >= ((meCaptureMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT)
-                                           ? KF_CAPTURE_YOUR_VICTORY_MUGSHOT_DURATION
-                                           : KF_CAPTURE_YOUR_MUGSHOT_DURATION))
+    // PS3 :643 / :645 / :652 / :654: the type picks one of two complete tests (PS3 0x2A9374 merges the two
+    // ChangeState calls into one, ARTIST 0x82383524..0x82383540 the two duration loads into one compare).
+    else if (meCaptureMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT)
     {
-        ChangeState(E_MUGSHOT_CAPTURE_STATE_TAKE_MUGSHOT);   // DWARF cpp:1009, expanded by ARTIST
+        if (mfMugshotCaptureTimer >= KF_CAPTURE_YOUR_VICTORY_MUGSHOT_DURATION)
+        {
+            ChangeState(E_MUGSHOT_CAPTURE_STATE_TAKE_MUGSHOT);   // DWARF cpp:1009, expanded by ARTIST
+        }
+    }
+    else if (mfMugshotCaptureTimer >= KF_CAPTURE_YOUR_MUGSHOT_DURATION)
+    {
+        ChangeState(E_MUGSHOT_CAPTURE_STATE_TAKE_MUGSHOT);
     }
 }
 

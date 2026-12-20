@@ -40,8 +40,12 @@ namespace BrnNetwork
     {
         CgsNetwork::ServerInterfaceDownloadableConfig::Construct();
 
+        // Statement order from the PS3 line table (0x655C14): :64 the table size, :66 the log-off flag, :67..:71 the
+        // integers, :72..:79 the timers in member order, :80 the start-time gap, then :81 / :82.
         XMemSet(maIDsToMemAddrs, 0, sizeof(maIDsToMemAddrs));
         miSizeOfMemLookupTable = 0;
+
+        mbDoLogOffOnExitOnline = false;
 
         miIdleTimeOut             = 30000;
         miSearchQueryTimeInterval = 30000;
@@ -51,18 +55,16 @@ namespace BrnNetwork
         miNumDemanglePlayers      = 0;
 
         mfMinSyncingTime                        = 1.0f;
-        mfMaxSyncingTime                        = 30.0f;
-        mfWaitForStartTime                      = 30.0f;
-        mfTimeToWaitForSilentClientReady        = 30.0f;
-        mfTimeToWaitForCommunicatingClientReady = 45.0f;
-        mfTimeGapToLeaveBeforeStartTime         = 5.0f;
-        mfTimeBetweenStatChecks                 = 30.0f;
+        mfMaxSyncingTime                        = 30.0f;   // ARTIST 0x82004F5C
+        mfWaitForStartTime                      = 30.0f;   // ARTIST 0x82004F5C
+        mfTimeToWaitForSilentClientReady        = 30.0f;   // ARTIST 0x82004F5C
+        mfTimeToWaitForCommunicatingClientReady = 45.0f;   // ARTIST 0x82009B80
+        mfTimeBetweenStatChecks                 = 30.0f;   // ARTIST 0x82004F5C
         mfTimeBetweenRoadRulesUploads           = 1.0f;
-        mfTimeBetweenRoadRulesDownloads         = 900.0f;
-        mfTimeUntilRetryAfterFailedBuddyUpload  = 600.0f;
-        mfTimeBetweenOfflineProgressionUpload   = 600.0f;
-
-        mbDoLogOffOnExitOnline = false;
+        mfTimeBetweenRoadRulesDownloads         = 900.0f;  // ARTIST 0x8200D5F8
+        mfTimeGapToLeaveBeforeStartTime         = 5.0f;    // ARTIST 0x8200426C
+        mfTimeUntilRetryAfterFailedBuddyUpload  = 600.0f;  // ARTIST 0x820879CC
+        mfTimeBetweenOfflineProgressionUpload   = 600.0f;  // ARTIST 0x820879CC
 
         XMemSet(macTelemetryFiltersFirstUse, 0, sizeof(macTelemetryFiltersFirstUse));
         XMemSet(macTelemetryFiltersNormalUse, 0, sizeof(macTelemetryFiltersNormalUse));

@@ -620,7 +620,6 @@ namespace BrnNetwork
         {
             // One extra slot for the game server.
             mGameParameters.SetMaxPlayers(mGameParameters.GetMaxPlayers() + 1);
-            mGameParameters.SetTotalSlots(mGameParameters.GetMaxPlayers(), 0);
             mpNetworkManager->GetServerInterface()->GetGameComponent()->SetGameServerConnectionType(
                 mpNetworkManager->GetServerInterface()->GetDebugComponent()->GetConnectionType());
         }
@@ -629,7 +628,6 @@ namespace BrnNetwork
             mpNetworkManager->GetServerInterface()->GetGameComponent()->SetGameServerConnectionType(
                 CgsNetwork::ServerInterfaceGames::E_GAME_SERVER_CONNECTION_TYPE_NONE);
             mGameParameters.SetMaxPlayers(6);
-            mGameParameters.SetTotalSlots(6, 0);
         }
 
         // A closed game (security 2) takes the extra session flag.

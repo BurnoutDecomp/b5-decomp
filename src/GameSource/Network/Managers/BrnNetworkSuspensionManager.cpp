@@ -98,7 +98,15 @@ namespace BrnNetwork
                 break;
 
             case BrnServerInterface::E_STATUS_IDLE:
-                Finished(mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn());
+                // PS3 0x5E8B04: an if on IsLoggedIn (:191) with a Finished call per arm (:193).
+                if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
+                {
+                    Finished(true);
+                }
+                else
+                {
+                    Finished(false);
+                }
                 break;
 
             default:

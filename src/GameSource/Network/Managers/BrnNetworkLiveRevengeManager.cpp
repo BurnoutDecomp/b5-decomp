@@ -369,38 +369,43 @@ namespace BrnNetwork
             return;
         }
 
-        const s32 liLocalPlayersPosition = lpResults->GetPosition(lLocalPlayerID);
-        for (s32 liMappingIndex = 0; liMappingIndex < KI_MAX_NETWORK_PLAYERS; ++liMappingIndex)
+        // DWARF :1690..:1692 (lLocalPlayerID, liMappingIndex, liLocalPlayersPosition) and, inside the mapped-rival
+        // test (PS3 :1708), :1710..:1712 (liRivalPosition, lRivalPlayerID, lpLiveRevengeRelationship).
+        s32 liMappingIndex;
+        s32 liLocalPlayersPosition;
+
+        liLocalPlayersPosition = lpResults->GetPosition(lLocalPlayerID);
+        for (liMappingIndex = 0; liMappingIndex < KI_MAX_NETWORK_PLAYERS; ++liMappingIndex)
         {
-            const NetworkPlayerID lRivalPlayerID = maPlayerToTableIndexData[liMappingIndex].mPlayerID;
-            if (lRivalPlayerID == KI_INVALID_RACE_CAR_INDEX_TO_REVENGE_TABLE)
+            if (maPlayerToTableIndexData[liMappingIndex].mPlayerID != KI_INVALID_RACE_CAR_INDEX_TO_REVENGE_TABLE)
             {
-                continue;
-            }
+                s32                      liRivalPosition;
+                NetworkPlayerID          lRivalPlayerID;
+                LiveRevengeRelationship* lpLiveRevengeRelationship;
 
-            const s32 liRivalPosition = lpResults->GetPosition(lRivalPlayerID);
-            LiveRevengeRelationship* lpLiveRevengeRelationship = GetNonConstRevengeRelationship(lRivalPlayerID);
-            CGS_ASSERT_AT(lpLiveRevengeRelationship,
-                "lpLiveRevengeRelationship",
-                CGS_ARTIST_FILE, 1728 /* ARTIST 0x8255B75C */);
+                lRivalPlayerID            = maPlayerToTableIndexData[liMappingIndex].mPlayerID;
+                liRivalPosition           = lpResults->GetPosition(lRivalPlayerID);
+                lpLiveRevengeRelationship = GetNonConstRevengeRelationship(lRivalPlayerID);
+                CGS_ASSERT_AT(lpLiveRevengeRelationship,
+                    "lpLiveRevengeRelationship",
+                    CGS_ARTIST_FILE, 1728 /* ARTIST 0x8255B75C */);
 
-            if (liLocalPlayersPosition == BrnGameState::GameStateModuleIO::OnlineRoundResults::KI_POSITION_DISCONNECTED)
-            {
-                continue;
-            }
-
-            // Two separate local-win blocks: ARTIST 0x8255B774 (rival disconnected) and 0x8255B78C (rival behind).
-            if (liRivalPosition == BrnGameState::GameStateModuleIO::OnlineRoundResults::KI_POSITION_DISCONNECTED)
-            {
-                lpLiveRevengeRelationship->AddWinByLocalPlayer();
-            }
-            else if (liRivalPosition > liLocalPlayersPosition)
-            {
-                lpLiveRevengeRelationship->AddWinByLocalPlayer();
-            }
-            else if (liRivalPosition < liLocalPlayersPosition)
-            {
-                lpLiveRevengeRelationship->AddWinByRival();
+                if (liLocalPlayersPosition != BrnGameState::GameStateModuleIO::OnlineRoundResults::KI_POSITION_DISCONNECTED)
+                {
+                    // Two separate local-win blocks: ARTIST 0x8255B774 (rival disconnected) and 0x8255B78C (rival behind).
+                    if (liRivalPosition == BrnGameState::GameStateModuleIO::OnlineRoundResults::KI_POSITION_DISCONNECTED)
+                    {
+                        lpLiveRevengeRelationship->AddWinByLocalPlayer();
+                    }
+                    else if (liRivalPosition > liLocalPlayersPosition)
+                    {
+                        lpLiveRevengeRelationship->AddWinByLocalPlayer();
+                    }
+                    else if (liRivalPosition < liLocalPlayersPosition)
+                    {
+                        lpLiveRevengeRelationship->AddWinByRival();
+                    }
+                }
             }
         }
     }

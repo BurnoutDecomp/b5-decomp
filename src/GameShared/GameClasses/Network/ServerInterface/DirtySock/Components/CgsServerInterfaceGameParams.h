@@ -94,7 +94,14 @@ namespace CgsNetwork
         s32  GetMaxPlayers() const             { return miMaxNumPlayers; }
         u32  GetRandomSeed() const             { return muRandomSeed; }
         void SetMinPlayers(s32 liMinPlayers)   { miMinNumPlayers = liMinPlayers; }
-        void SetMaxPlayers(s32 liMaxPlayers)   { miMaxNumPlayers = liMaxPlayers; }
+        // Header-inline per DWARF (CgsServerInterfaceGameParams.h:310): the PS3 lines put the store at
+        // h:312 and the SetTotalSlots( n, 0 ) call at h:313 (ActionCreateGame, PS3 0x5FB804); ARTIST stores
+        // miMaxNumPlayers and passes the same value straight to SetTotalSlots (0x82566CE8 / 0x82566D24).
+        void SetMaxPlayers(s32 liMaxPlayers)
+        {
+            miMaxNumPlayers = liMaxPlayers;
+            SetTotalSlots(liMaxPlayers, 0);
+        }
         // Inlined by the matchmaking join action (a byte store).
         void SetJoinUserset(bool lbJoinUserset) { mbJoinUserset = lbJoinUserset; }
         // The create-game path sets the fixed (persistent) game flag. FLAG: only the

@@ -468,33 +468,47 @@ s32 OnlineFlybyManager::GetOngoingStat(FlybyManager::RivalRating* lpRating,
 // score from that side's point of view and the event count is shared.
 // ---------------------------------------------------------------------------
 s32 OnlineFlybyManager::GetNewRivalryStat(FlybyManager::RivalRating* lpRating,
-                                          ENewRivalryCompare leStatType, EMessageStyle leStyle)
+                                          ENewRivalryCompare leCompare, EMessageStyle leStyle)
 {
+    // DWARF :1060 / :1061, declared ahead of the asserts.
+    const BrnNetwork::LiveRevengeRelationship* lpRelationship;
+    const BrnNetwork::CommonRelationshipStats* lpCommonRelationship;
+
     CGS_ASSERT_AT(lpRating, "lpRating", CGS_ARTIST_FILE, 1069);
 
-    const BrnNetwork::LiveRevengeRelationship* lpRelationship =
-        GetLiveRevengeRelationship(lpRating->mPlayerID);
+    lpRelationship = GetLiveRevengeRelationship(lpRating->mPlayerID);
     CGS_ASSERT_AT(lpRelationship, "lpRelationship", CGS_ARTIST_FILE, 1073);
 
-    // ARTIST tests the stat type against 0 and 2 (0x823584C4..0x823584D0: the two arms that do not read
-    // lpCommonRelationship) before it selects lpCommonRelationship (0x823584D4..0x823584E0: the style word is tested
-    // directly), then tests 1 and 3 (0x823584E4..0x823584F0): two compare chains, never a jump table.
-    switch (leStatType)
+    // PS3 :1070: the two stats that do not read the per-side block (ARTIST 0x823584C4..0x823584D0), then the
+    // block chosen by an if / else (PS3 :1098 / :1100 / :1104; ARTIST 0x823584D4..0x823584E0), then the
+    // per-side stats (PS3 :1107; ARTIST 0x823584E4..0x823584F0): two compare chains, never a jump table.
+    switch (leCompare)
     {
     case E_NEW_RIVALRY_CURRENT_STATUS:
-        return (leStyle == E_MESSAGE_STYLE_POSITIVE) ? lpRelationship->GetCurrentScoreForLocalPlayer()
-                                                     : lpRelationship->GetCurrentScoreForRival();
+        if (leStyle == E_MESSAGE_STYLE_POSITIVE)
+        {
+            return lpRelationship->GetCurrentScoreForLocalPlayer();
+        }
+        else
+        {
+            return lpRelationship->GetCurrentScoreForRival();
+        }
     case E_NEW_RIVALRY_EVENTS:
         return lpRelationship->GetTotalEvents();
     default:
         break;
     }
 
-    // DWARF local lpCommonRelationship: the local player's block for the positive style, else the rival's.
-    const BrnNetwork::CommonRelationshipStats* lpCommonRelationship =
-        (leStyle == E_MESSAGE_STYLE_POSITIVE) ? &lpRelationship->GetOverallStats()->mPlayerStats
-                                              : &lpRelationship->GetOverallStats()->mRivalStats;
-    switch (leStatType)
+    if (leStyle == E_MESSAGE_STYLE_POSITIVE)
+    {
+        lpCommonRelationship = &lpRelationship->GetOverallStats()->mPlayerStats;
+    }
+    else
+    {
+        lpCommonRelationship = &lpRelationship->GetOverallStats()->mRivalStats;
+    }
+
+    switch (leCompare)
     {
     case E_NEW_RIVALRY_SCORE_SETTLED:
         return lpCommonRelationship->miScoresSettled;

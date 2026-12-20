@@ -649,15 +649,14 @@ namespace BrnNetwork
                                      lpScoreTargetEvent->miIndex,
                                      lpScoreTargetEvent->miVariation);
 
-        // Resolve which event table applies.
-        const u64* lpau64EventIDs = 0;
+        // Resolve which event table applies (ARTIST merges the two arms' table reads, 0x825689FC).
         if (mpRankings->ScoreboardHasParam(KI_SCORE_TARGET_PARAM_A))
         {
-            lpau64EventIDs = KAU64_STUNT_RUN_SCOREBOARD_EVENT_IDS;
+            mScoreTargetScoreboard = KAU64_STUNT_RUN_SCOREBOARD_EVENT_IDS[lpScoreTargetEvent->miVariation];
         }
         else if (mpRankings->ScoreboardHasParam(KI_SCORE_TARGET_PARAM_B))
         {
-            lpau64EventIDs = KAU64_BURN_ROUTE_SCOREBOARD_EVENT_IDS;
+            mScoreTargetScoreboard = KAU64_BURN_ROUTE_SCOREBOARD_EVENT_IDS[lpScoreTargetEvent->miVariation];
         }
         else
         {
@@ -665,7 +664,6 @@ namespace BrnNetwork
             return;
         }
 
-        mScoreTargetScoreboard = lpau64EventIDs[lpScoreTargetEvent->miVariation];
         miScoreTargetValue     = static_cast<s32>(lpScoreTargetEvent->muScoreValue);
 
         if (lpScoreTargetEvent->muChallengeType != 0)
@@ -698,17 +696,14 @@ namespace BrnNetwork
 
             // ARTIST 0x82568B44..0x82568B74 reads the controller port and the gamer-card manager through
             // two separate GetNetworkManager() calls: no network-manager local.
-            const s32 liControllerPort = mpNetworkModule->GetNetworkManager()->GetLocalUserControllerPort();
             // The X360 passes `this` through the s32 user-data slot (32-bit pointers). On the
             // x64 gate the pointer is widened; round-trip it through uintptr_t so the recovered
             // callback can restore it (no information is lost within a single process image).
-            const bool lbStarted = mpNetworkModule->GetNetworkManager()->GetGamerCardManager()->GetXuidForPlayer(
-                static_cast<u32>(liControllerPort),
-                reinterpret_cast<const PlayerName*>(lpScoreTargetEvent),
-                &ScoreboardManager::RequestXUIDForPlayerCallback,
-                static_cast<s32>(reinterpret_cast<uintptr_t>(this)));
-
-            if (!lbStarted)
+            if (!mpNetworkModule->GetNetworkManager()->GetGamerCardManager()->GetXuidForPlayer(
+                    static_cast<u32>(mpNetworkModule->GetNetworkManager()->GetLocalUserControllerPort()),
+                    reinterpret_cast<const PlayerName*>(lpScoreTargetEvent),
+                    &ScoreboardManager::RequestXUIDForPlayerCallback,
+                    static_cast<s32>(reinterpret_cast<uintptr_t>(this))))
             {
                 // Request did not start: clear the pending challenge state.
                 mScoreTargetScoreboard          = 0;

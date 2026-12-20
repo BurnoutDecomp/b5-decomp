@@ -578,7 +578,7 @@ void OnlineCarSelectManager::SendOnlineChangeCarAction(GameStateModuleIO::GameAc
 {
     const BrnProgression::CarData* lpCarData = GetProfileCarData(mDesiredCarId);
     const f32 lfDeformationAmount = (lpCarData != 0) ? lpCarData->GetUnlockDeformationAmount()
-                                                     : 0.85f;
+                                                     : BrnProgression::ProgressionManager::KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT;
 
     u32 lu32ColourIndex;
     u32 lu32PaletteIndex;
@@ -651,7 +651,7 @@ void OnlineCarSelectManager::TeleportCurrentVehicle(GameStateModuleIO::GameActio
 {
     const BrnProgression::CarData* lpCarData = GetProfileCarData(mDesiredCarId);
     const f32 lfDeformationAmount = (lpCarData != 0) ? lpCarData->GetUnlockDeformationAmount()
-                                                     : 0.85f;
+                                                     : BrnProgression::ProgressionManager::KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT;
 
     // DWARF cpp:601 and its inlined members: Construct, SetCarData, SetDeformationResetType,
     // SetDeformAmount, SetCarSelectType, SetKeepResetSection, SetInCarSelect,

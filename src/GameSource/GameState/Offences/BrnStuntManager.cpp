@@ -127,14 +127,9 @@ void StuntManager::Construct(BrnProgression::ProgressionManager* lpProgressionMa
                              TrainingManager*                    lpTrainingManager,
                              GameStateModule*                    lpGameStateModule)
 {
+    // PS3 :60 / :61: Clear() (inlined by ARTIST, 0x823659B8..0x823659E8), then the progression manager.
+    Clear();
     mpProgressionManager = lpProgressionManager;
-    muLastZoneId = static_cast<uint16_t>(-1);   // X360 sth -1 @ +1540
-    muLastPropId = static_cast<uint16_t>(-1);   // X360 sth -1 @ +1542
-    mpLastStuntOrSmashElement = 0;              // X360 stw 0  @ +1532
-    meLastStuntElementType    = E_STUNT_ELEMENT_TYPE_COUNT; // X360 stw 3 @ +1536
-    mpLastJumpElement = 0;                      // X360 stw 0  @ +1544
-    mbJumpActive = false;                       // X360 stb 0  @ +1556
-    mbShowJumpNameNextFrame = false;            // X360 stb 0  @ +1558 (set twice; reset below)
 
     if (!mpProgressionManager)
     {
@@ -177,14 +172,14 @@ void StuntManager::Construct(BrnProgression::ProgressionManager* lpProgressionMa
         CgsDev::Assert::EndAssert();
     }
 
-    // Zero the remaining jump-state bools + working scalars.
-    mbHasPlayerLeftGround = false;          // +1557 (X360 stb 0 @ +1557)
-    mbShowJumpNameNextFrame = false;        // +1558 (X360 stb 0 @ +1558)
-    mbIsAttemptingJumpForFirstTime = false; // +1559 (X360 stb 0 @ +1559)
-    mbNeedToSendJumpFailureMessage = false; // +1560 (X360 stb 0 @ +1560)
-    meDistrictMapLoadStage = E_DISTRICT_MAP_LOAD_REQUEST; // X360 stw 0 @ +936 (the district-map cursor)
-    mfJumpLandingTime = 0.0f;               // +1548 (X360 stfs 0.0 @ +1548)
-    mbAlwaysToJumpCameras = true;           // +1561 (X360 stb 1 @ +1561)
+    // The remaining jump-state bools and working scalars, in the PS3 line order (:76..:84).
+    mbAlwaysToJumpCameras = true;           // :76 +1561 (X360 stb 1 @ +1561)
+    mbHasPlayerLeftGround = false;          // :77 +1557 (X360 stb 0 @ +1557)
+    mbShowJumpNameNextFrame = false;        // :78 +1558 (X360 stb 0 @ +1558)
+    mbIsAttemptingJumpForFirstTime = false; // :79 +1559 (X360 stb 0 @ +1559)
+    mbNeedToSendJumpFailureMessage = false; // :80 +1560 (X360 stb 0 @ +1560)
+    mfJumpLandingTime = 0.0f;               // :82 +1548 (X360 stfs 0.0 @ +1548)
+    meDistrictMapLoadStage = E_DISTRICT_MAP_LOAD_REQUEST; // :84 X360 stw 0 @ +936 (the district-map cursor)
 
     // Init + Clear the receiver queue (the X360 sets the embedded base/capacity/alignment fields then
     // Clears twice). Construct() binds the backing buffer + sizing and Clears once; the second Clear
@@ -198,6 +193,23 @@ void StuntManager::Construct(BrnProgression::ProgressionManager* lpProgressionMa
 
     // X360 final store: meDebugCompletedUnlockType = E_STUNT_ELEMENT_TYPE_COUNT (3) @ +864.
     meDebugCompletedUnlockType = E_STUNT_ELEMENT_TYPE_COUNT;
+}
+
+// ----------------------------------------------------------------------------
+// Clear (DWARF cpp:560; no ARTIST copy: Construct inlines it; OnCrash, PS3 0x23DB74 a tail call here,
+// has no ARTIST copy either). The PS3 body (0x23D924, :561..:569) resets the latched element set and
+// stores 0 at +0x5E8, the progression manager slot, which Construct overwrites (ARTIST 0x823659B8).
+// ----------------------------------------------------------------------------
+void StuntManager::Clear()
+{
+    mpLastStuntOrSmashElement = NULL;                       // :561
+    meLastStuntElementType    = E_STUNT_ELEMENT_TYPE_COUNT; // :562
+    muLastZoneId              = static_cast<uint16_t>(-1);  // :563
+    muLastPropId              = static_cast<uint16_t>(-1);  // :564
+    mpLastJumpElement         = NULL;                       // :565
+    mbJumpActive              = false;                      // :566
+    mbShowJumpNameNextFrame   = false;                      // :567
+    mpProgressionManager      = NULL;                       // :569
 }
 
 // ----------------------------------------------------------------------------

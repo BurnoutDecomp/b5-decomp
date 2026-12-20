@@ -4677,7 +4677,7 @@ void ProgressionManager::DefeatRivalAndUnlockCar(s32 liRivalIndex, EUnlockSequen
         CarData* lpNewCar = AddCar(lCarId, CarData::E_UNLOCK_TYPE_SHUTDOWN_RIVAL);
         if (leUnlockSequenceType == E_UNLOCK_SEQUENCE_TYPE_DEFAULT)
         {
-            lpNewCar->SetUnlockDeformationAmount(0.85f);          // ARTIST 0x82029BB8 = 0x3F59999A (lfs at 0x8237B348)
+            lpNewCar->SetUnlockDeformationAmount(KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT);          // ARTIST 0x82029BB8 = 0x3F59999A (lfs at 0x8237B348)
         }
         else if (leUnlockSequenceType == E_UNLOCK_SEQUENCE_TYPE_NONE)
         {
@@ -5197,10 +5197,9 @@ namespace GsmIO = BrnGameState::GameStateModuleIO;
 
 // flt_82001CC0 == 0.0f -- the "this car has never been deformed" comparand in UnlockSpecialCars.
 static const f32 KF_NO_UNLOCK_DEFORMATION = 0.0f;
-// flt_82029BB8 == 0.85f -- the deform a trophy car is presented with in the unlock sequence.
-// (The same literal ReallyEnterJunkyardAtStartOfGame @0x823931F8 writes as a bare
-// `*(carData + 12) = 0.85f`; both read the same .rdata word.)
-static const f32 KF_TROPHY_CAR_UNLOCK_DEFORMATION = 0.85f;
+// flt_82029BB8 == 0.85f -- the deform a trophy car is presented with in the unlock sequence is
+// ProgressionManager::KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT (DWARF BrnProgressionManager.h:125),
+// the same .rdata word ReallyEnterJunkyardAtStartOfGame @0x823931F8 reads.
 
 // ===================================================================================
 // ProgressionManager::UnlockCarFromTrophy  @ 0x8237B0E8
@@ -5226,7 +5225,7 @@ bool ProgressionManager::UnlockCarFromTrophy(CgsID lCarToUnlock, s32 liTrophyTyp
         BrnGameState::GameStateModuleIO::TrophyUnlockAction lTrophyUnlockAction;
         lTrophyUnlockAction.meUnlockType = static_cast<TrophyUnlockData::UnlockType>(liTrophyType);
         lTrophyUnlockAction.mCarToUnlock = lCarToUnlock;
-        lpCarData->SetUnlockDeformationAmount(KF_TROPHY_CAR_UNLOCK_DEFORMATION);
+        lpCarData->SetUnlockDeformationAmount(KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT);
         mQueueOfTrophyCarUnLocks.Append(lTrophyUnlockAction);
         return true;
     }

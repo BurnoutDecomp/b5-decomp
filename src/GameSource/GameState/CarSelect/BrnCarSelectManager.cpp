@@ -1139,7 +1139,7 @@ void CarSelectManager::ReallyEnterJunkyardAtStartOfGame(GameStateModuleIO::GameA
         BrnProgression::CarData* lpCarData = mpProgressionManager->GetProfile()->FindCar(mStartCarId);
         CGS_ASSERT_AT(lpCarData, "lpCarData", KAC_CSM_FILE, 1646);
         lGameAction.mbNewProfile = true;
-        lpCarData->SetUnlockDeformationAmount(KF_LIVERYSELECT_DELAY_BEFORE_CHANGE_CAR);
+        lpCarData->SetUnlockDeformationAmount(BrnProgression::ProgressionManager::KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT);
     }
     else
     {
@@ -1873,7 +1873,7 @@ void CarSelectManager::DEBUG_UnlockCarsForTesting()
                 if (lbUnlockShutdown)
                 {
                     lpCarData = mpProgressionManager->AddCar(lpVehicleEntry->GetId(), 3);
-                    lpCarData->SetUnlockDeformationAmount(KF_LIVERYSELECT_DELAY_BEFORE_CHANGE_CAR);   // 0x82029BB8 (0x82388028), CarData +0x0C
+                    lpCarData->SetUnlockDeformationAmount(BrnProgression::ProgressionManager::KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT);   // 0x82029BB8 (0x82388028), CarData +0x0C
                 }
                 else
                 {

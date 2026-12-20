@@ -466,14 +466,15 @@ namespace BrnNetwork
             mpNetworkModule->GetGameEventQueue()->AddEvent(
                 lEvent, BrnGameState::GameStateModuleIO::E_EVENT_FINISHED_SYNCING_PLAYERS);
 
-            const bool lbDoingFreeBurnLobby = mpNetworkManager->IsDoingFreeBurnLobby();
-            mpNetworkManager->GetVoIPManager()->SetGameSendingHeadsetStatus(true);
-            if (lbDoingFreeBurnLobby)
+            // DWARF's block holds only lEvent; PS3 0x613D80 sets the headset status in each arm (:4856 / :4865).
+            if (mpNetworkManager->IsDoingFreeBurnLobby())
             {
+                mpNetworkManager->GetVoIPManager()->SetGameSendingHeadsetStatus(true);
                 meState = E_STATE_COUNT;
             }
             else
             {
+                mpNetworkManager->GetVoIPManager()->SetGameSendingHeadsetStatus(true);
                 meState = E_STATE_RACING;
             }
         }
@@ -1995,9 +1996,12 @@ namespace BrnNetwork
         CGS_ASSERT_AT(!lbRefreshOnly || (lbStartingAfterJoin && lbStartingAfterOnlineEvent && lbForceStartFreeburnLobby)==false,
                    "!lbRefreshOnly || (lbStartingAfterJoin && lbStartingAfterOnlineEvent && lbForceStartFreeburnLobby)==false", CGS_ARTIST_FILE, 4523);
 
+        // DWARF :4373..:4377 (lPlayerParams, lGameParams, lpMenuData, lEvent, liGridPosition), :4392 / :4393.
         PlayerParams                 lPlayerParams;
         GameParams                   lGameParams;
+        PlayerMenuData*              lpMenuData;
         GsmIO::StartNetworkGameEvent lEvent;
+        s32                          liGridPosition;
 
         lGameParams.Prepare();
         mpNetworkManager->GetServerInterface()->GetGameComponent()->GetGameParameters(&lGameParams);
@@ -2012,7 +2016,9 @@ namespace BrnNetwork
         lEvent.miNumRounds                = 1;
         lEvent.SetGameData(false, true, false, true, 0, 3, 0.0f);
 
+        // ARTIST stores lPlayerID's -1 here (0x8256A0D0).
         NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        NetworkPlayerID lPlayerID      = CgsNetwork::K_INVALID_PLAYER_ID;
         mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
         if (lLocalPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
         {
@@ -2034,8 +2040,7 @@ namespace BrnNetwork
             NetworkPlayerID lDEBUGPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
             while (mpNetworkManager->GetPlayerManager()->GetNextPlayerID(&lDEBUGPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
             {
-                PlayerMenuData* lpMenuData =
-                    static_cast<PlayerMenuData*>(mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lDEBUGPlayerID));
+                lpMenuData = static_cast<PlayerMenuData*>(mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lDEBUGPlayerID));
                 if (lpMenuData)
                 {
                     CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
@@ -2050,15 +2055,13 @@ namespace BrnNetwork
         }
         lEvent.SetLocalNetworkPlayerID(lLocalPlayerID);
 
-        s32             liGridPosition = 0;
-        NetworkPlayerID lPlayerID      = CgsNetwork::K_INVALID_PLAYER_ID;
+        liGridPosition = 0;
         while (mpNetworkManager->GetPlayerManager()->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
         {
             lPlayerParams.Prepare();
             mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(lPlayerID, &lPlayerParams);
 
-            PlayerMenuData* lpMenuData =
-                static_cast<PlayerMenuData*>(mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lPlayerID));
+            lpMenuData = static_cast<PlayerMenuData*>(mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lPlayerID));
             CGS_ASSERT_AT((lpMenuData->mFreeBurnCarId != 0), "(lpMenuData->mFreeBurnCarId != 0)", CGS_ARTIST_FILE, 4593);
 
             lEvent.SetPlayerData(liGridPosition, lPlayerID,
@@ -2066,7 +2069,7 @@ namespace BrnNetwork
                                  lpMenuData->mu16FreeburnCarColourIndex, lpMenuData->mu16FreeburnPaintFinishIndex,
                                  lpMenuData->mfUnknown4C,
                                  lPlayerParams.GetPlayerTeam(),
-                                 lPlayerID == mpNetworkManager->GetPlayerManager()->GetHostPlayerID(),
+                                 mpNetworkManager->GetPlayerManager()->GetHostPlayerID() == lPlayerID,
                                  lPlayerParams.HasFever());
             ++liGridPosition;
         }
@@ -4233,7 +4236,6 @@ namespace BrnNetwork
         // ARTIST 0x82572DD8..0x82572DF0: the minimum is stored (0x224) before the maximum (0x228).
         lGameParams.SetMinPlayers(KI_CREATE_GAME_MIN_PLAYERS);
         lGameParams.SetMaxPlayers(KI_CREATE_GAME_MAX_PLAYERS);
-        lGameParams.SetTotalSlots(KI_CREATE_GAME_MAX_PLAYERS, 0);
         lGameParams.SetTimeLimit(lpGameParamsEvent->miTimeLimit);
         lGameParams.SetRagerVehicleLevelLimit(0);
         lGameParams.SetFixedGame(true);
