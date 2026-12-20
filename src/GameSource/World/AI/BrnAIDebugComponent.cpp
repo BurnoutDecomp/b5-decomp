@@ -830,10 +830,10 @@ void AIDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
 // The drift state of the current AI car while it is in range.
 void AIDebugComponent::DrawDriftingDebug(CgsDev::Debug2DImmediateRender* lpDisplay)
 {
-    const AICar& lrCar = mpAIModule->maAICars[miCurrentAICar];
-    if (lrCar.meCarState == E_AI_CAR_STATE_IN_RANGE)
+    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];   // DWARF :1915
+    if (lpAICar->meCarState == E_AI_CAR_STATE_IN_RANGE)
     {
-        lpDisplay->DrawText(KAAC_DRIFT_BEHAVIOUR[lrCar.GetDriver()->GetDriftState()], K_DRIFT_TEXT_POSITION,
+        lpDisplay->DrawText(KAAC_DRIFT_BEHAVIOUR[lpAICar->GetDriver()->GetDriftState()], K_DRIFT_TEXT_POSITION,
                             KF_DRIFT_TEXT_SIZE, rw::RGBA(255, 255, 255, 255), false);
     }
 }

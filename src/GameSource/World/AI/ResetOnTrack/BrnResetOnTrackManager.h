@@ -371,6 +371,11 @@ namespace BrnAI
         static s32 muAvoidHNGPM;             // "ROT, avoid obstacles"
         static s32 muTestLineHNGPM;          // "ROT, test HNG"
 
+        // DWARF BrnResetOnTrackManager.h:312: -Cos(110 degrees), the dot a route direction must exceed.
+        // Defined in BrnResetOnTrackManager.cpp (slot 0x82CD2774, initialiser 0x82C691A8); read by
+        // UpdateResetOnTrackSectionUsingRoute at 0x827862CC.
+        static const f32 KF_CAR_ROUTE_DIRECTION_TOLERANCE;
+
         // Pointer-free spine offset pin (never called; offsetof reaches the private member from
         // inside the class).
         static void _AssertLayout();

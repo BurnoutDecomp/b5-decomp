@@ -215,40 +215,44 @@ namespace BrnAI
         // runs, and simply never chooses the other branch.
         //   asm 0x82771940  fcmpu cr6, roll, flt_820C4168 (0.5) ; ble -> the BEHIND arm
         //   asm 0x8277197C  fcmpu cr6, roll2, flt_820C4330 (0.8) ; bge -> ON_COMING else TURNINGS
-        const f32 lfAheadLikelyHood = mRandom.RandomFloat();   // already the uniform [0,1) roll
+        EResetType luResetFlags;                                           // DWARF :193
+        const f32 lfAheadLikelyHood = mRandom.RandomFloat();               // :195, already the uniform [0,1) roll
 
-        if (lfAheadLikelyHood <= KF_START_BEHIND_PROBABLITY)
-        {
-            // Start the reset far BEHIND the player, road-rage style. asm 0x827719DC..0x827719EC:
-            // f1 = flt_8300D7F4 (KF_FASTER_THAN_PLAYER) + speed (`fadds f1, f0, f1`), f2 =
-            // flt_820C431C (-60.0), type 3. Construct stores f1->resetSpeed(+4), f2->resetDistance(+8).
-            lpRequest->Construct(leGlobalRaceCarToTeleport,
-                                 KF_FASTER_THAN_PLAYER + lfPlayerSpeed,
-                                 KF_START_FAR_BEHIND,
-                                 E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE);
-        }
-        else
+        if (lfAheadLikelyHood > KF_START_BEHIND_PROBABLITY)                // fcmpu ; ble -> the BEHIND arm (a NaN roll goes BEHIND)
         {
             // Far AHEAD: a second roll picks head-on (type 4) vs from-turnings (type 5).
-            const f32 lfSideTurningsLikelyHood = mRandom.RandomFloat();
-
-            EResetType leResetType;
-            if (lfSideTurningsLikelyHood >= KF_SIDE_TURNING_PROBABILITY)
+            const f32 lfSideTurningsLikelyHood = mRandom.RandomFloat();    // :201
+            if (lfSideTurningsLikelyHood < KF_SIDE_TURNING_PROBABILITY)   // fcmpu ; bge -> ON_COMING (a NaN roll is ON_COMING)
             {
-                leResetType = E_RESET_TYPE_AHEAD_PLAYER_ON_COMING;
+                luResetFlags = E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE;
             }
             else
             {
-                leResetType = E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE;
+                luResetFlags = E_RESET_TYPE_AHEAD_PLAYER_ON_COMING;
             }
-
-            // asm 0x827719AC..0x827719B4: f1 = flt_8300DBEC (KF_ON_COMING_RESET_SPEED), f2 =
-            // flt_820C4318 (200.0, the reset distance).
-            lpRequest->Construct(leGlobalRaceCarToTeleport,
-                                 KF_ON_COMING_RESET_SPEED,
-                                 KF_START_FAR_AHEAD,
-                                 leResetType);
         }
+        else
+        {
+            luResetFlags = E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE;
+        }
+
+        // DWARF :219/:220. asm 0x827719DC..0x827719EC (behind): f1 = flt_8300D7F4 (KF_FASTER_THAN_PLAYER) + speed,
+        // f2 = flt_820C431C (-60.0); asm 0x827719AC..0x827719B4 (ahead): f1 = flt_8300DBEC (KF_ON_COMING_RESET_SPEED),
+        // f2 = flt_820C4318 (200.0). One Construct call at 0x827719BC.
+        f32 lfResetSpeed;
+        f32 lfResetDistance;
+        if (luResetFlags == E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE)
+        {
+            lfResetSpeed    = KF_FASTER_THAN_PLAYER + lfPlayerSpeed;
+            lfResetDistance = KF_START_FAR_BEHIND;
+        }
+        else
+        {
+            lfResetSpeed    = KF_ON_COMING_RESET_SPEED;
+            lfResetDistance = KF_START_FAR_AHEAD;
+        }
+
+        lpRequest->Construct(leGlobalRaceCarToTeleport, lfResetSpeed, lfResetDistance, luResetFlags);
     }
 
     // ------------------------------------------------------------------------
@@ -256,6 +260,9 @@ namespace BrnAI
     // ------------------------------------------------------------------------
     bool BuzzBy::IsPlayerBuzzable(AICar* lpPlayerCar)
     {
+        s32 liGlobalRaceCarIndex;       // DWARF BrnAIBuzzBy.cpp:372
+        s32 liNumCloseCars       = 0;   // DWARF BrnAIBuzzBy.cpp:373
+
         // The player must be actively driving, up to speed, not crashing or in a shortcut, and
         // we must not already have a full backlog of cars awaiting collection.
         if (lpPlayerCar->mbIsInShortcut)      // 0x154C
@@ -279,37 +286,32 @@ namespace BrnAI
             return false;
         }
 
-        const Vector3 lPlayerPosition = lpPlayerCar->GetPosition();
-        if (IsPositionInNoBuzzZone(lPlayerPosition))
+        if (IsPositionInNoBuzzZone(lpPlayerCar->GetPosition()))
         {
             return false;
         }
 
         // Count idle/active (IN_RANGE / OUT_OF_RANGE) non-player buzz cars within
         // flt_8201C220 (40000 == 200^2) of the player.
-        s32 liNearbyBuzzCars = 0;
-        for (s32 liActive = 0; liActive < miNumActiveCars; ++liActive)
+        for (liGlobalRaceCarIndex = 0; liGlobalRaceCarIndex < miNumActiveCars; ++liGlobalRaceCarIndex)
         {
-            AICar* lpCar = &mpGlobalRaceCars[maeActiveList[liActive]];
+            const EGlobalRaceCarIndex leRaceCarIndex = maeActiveList[liGlobalRaceCarIndex];   // DWARF :412
+            const AICar* lpAICar = &mpGlobalRaceCars[leRaceCarIndex];                         // DWARF :413
 
-            const EAICarState leState = lpCar->GetState();
-            const bool lbEligible = (leState == E_AI_CAR_STATE_IN_RANGE) ||
-                                    (leState == E_AI_CAR_STATE_OUT_OF_RANGE);
-
-            if (lbEligible && !lpCar->mbIsPlayer)
+            if (lpAICar->IsActive() && !lpAICar->mbIsPlayer)
             {
                 // ARTIST 0x82771B08..B50 re-reads both positions here (player first, then the car),
                 // subtracts car - player and compares with vcmpgtfp. against splat(40000).
-                if (rw::math::vpu::VecFloat(40000.0f) >
-                    rw::math::vpu::MagnitudeSquared(
-                        rw::math::vpu::operator-(lpCar->GetPosition(), lpPlayerCar->GetPosition())))
+                if (rw::math::vpu::MagnitudeSquared(
+                        rw::math::vpu::operator-(lpAICar->GetPosition(), lpPlayerCar->GetPosition())) <
+                    40000.0f)
                 {
-                    ++liNearbyBuzzCars;
+                    ++liNumCloseCars;
                 }
             }
         }
 
-        return liNearbyBuzzCars < 1;
+        return liNumCloseCars < 1;
     }
 
     // ------------------------------------------------------------------------

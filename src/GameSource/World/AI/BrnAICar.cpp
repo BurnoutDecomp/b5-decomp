@@ -265,7 +265,7 @@ namespace BrnAI
     //
     // The Road-Rage-mode speed. The player car drives the target: when the AI is the player,
     // just return its decent speed. Otherwise project the player->AI separation onto the
-    // player's facing (lfForwardSep) and:
+    // player's facing (lfAheadness) and:
     //   - if the player is at/above the AI's decent speed: drop when the player is well ahead
     //     (sep > 20), boost when behind (sep < 0), else lerp between the two across the [0,20]
     //     band;
@@ -279,44 +279,33 @@ namespace BrnAI
         if (mbIsPlayer)
             return GetDecentSpeed();
 
-        // lfForwardSep = dot( playerDirection, (thisPos - playerPos) ).
+        // DWARF :1662 / :1663. lfAheadness = dot( playerDirection, (thisPos - playerPos) ).
         // X360: v127=GetPosition(player), v126=GetPosition(this); vsubfp128 v0 = v126 - v127
         // (thisPos - playerPos); vmsum3fp128(playerDir, v0). Positive => this car leads along the
         // player's facing.
-        const Vector3 lPlayerPos = lpPlayerCar->GetPosition();
-        const Vector3 lThisPos   = GetPosition();
-        const Vector3 lPlayerDir = lpPlayerCar->GetDirection();
-        const f32 lfForwardSep   = vpu::Dot(lPlayerDir, lThisPos - lPlayerPos);
+        f32 lfResultSpeed;
+        const f32 lfAheadness = vpu::Dot(lpPlayerCar->GetDirection(), GetPosition() - lpPlayerCar->GetPosition());
 
-        const f32 lfPlayerSpeed = lpPlayerCar->GetSpeed();
-        const f32 lfDecentSpeed = GetDecentSpeed();
-
-        f32 lfSpeed;
-        if (lfPlayerSpeed >= lfDecentSpeed)
+        if (lpPlayerCar->GetSpeed() < GetDecentSpeed())       // fcmpu ; bge -> the aheadness arms (0x8276F994)
         {
-            if (lfForwardSep > KF_ROAD_RAGE_SPEED_DISTANCE)
-            {
-                lfSpeed = lpPlayerCar->GetSpeed() - KF_ROAD_RAGE_SLOW_DOWN_FACTOR;
-            }
-            else if (lfForwardSep < 0.0f)
-            {
-                lfSpeed = lpPlayerCar->GetSpeed() + KF_ROAD_RAGE_SPEED_UP_FACTOR;
-            }
-            else
-            {
-                const f32 lfAhead  = lpPlayerCar->GetSpeed() - KF_ROAD_RAGE_SLOW_DOWN_FACTOR;
-                const f32 lfBehind = lpPlayerCar->GetSpeed() + KF_ROAD_RAGE_SPEED_UP_FACTOR;
-                lfSpeed = (lfAhead - lfBehind) * lfForwardSep * (1.0f / KF_ROAD_RAGE_SPEED_DISTANCE) + lfBehind;
-            }
+            lfResultSpeed = rw::math::vpu::Max(KF_ROAD_RAGE_CLIP_SPEED, lpPlayerCar->GetSpeed() + KF_ROAD_RAGE_SPEED_UP_FACTOR);
+        }
+        else if (lfAheadness > KF_ROAD_RAGE_SPEED_DISTANCE)
+        {
+            lfResultSpeed = lpPlayerCar->GetSpeed() - KF_ROAD_RAGE_SLOW_DOWN_FACTOR;
+        }
+        else if (lfAheadness < 0.0f)
+        {
+            lfResultSpeed = lpPlayerCar->GetSpeed() + KF_ROAD_RAGE_SPEED_UP_FACTOR;
         }
         else
         {
-            const f32 lfBehind = lpPlayerCar->GetSpeed() + KF_ROAD_RAGE_SPEED_UP_FACTOR;
-            lfSpeed = (KF_ROAD_RAGE_CLIP_SPEED >= lfBehind) ? KF_ROAD_RAGE_CLIP_SPEED : lfBehind;
+            lfResultSpeed = rw::math::fpu::Lerp(lpPlayerCar->GetSpeed() + KF_ROAD_RAGE_SPEED_UP_FACTOR,
+                                                lpPlayerCar->GetSpeed() - KF_ROAD_RAGE_SLOW_DOWN_FACTOR,
+                                                lfAheadness / KF_ROAD_RAGE_SPEED_DISTANCE);
         }
 
-        const f32 lfFloor = GetDecentSpeed();
-        return (lfSpeed >= lfFloor) ? lfSpeed : lfFloor;
+        return rw::math::vpu::Max(lfResultSpeed, GetDecentSpeed());
     }
 
     // ==================================================================================
@@ -353,10 +342,9 @@ namespace BrnAI
             // (opponent index), f0 (scale), f13 (base)` = -(index * scale - base), ONE rounding
             // (@0x82796138 style 2, @0x82796168 otherwise). Spelt as the negated fma so a zero result
             // keeps fnmsubs' sign (-(+0) = -0), as FX-GATE spells ComputeSpeedRatio's fnmsubs.
-            const f32 lfOpponent = static_cast<f32>(miOpponentIndex);
             if (meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE)
-                return -(lfOpponent * KF_AI_ROLLING_START_MAX_DIFFERENCE_ROAD_RAGE - KF_AI_ROLLING_START_MAX_SPEED_ROAD_RAGE);
-            return -(lfOpponent * KF_AI_ROLLING_START_SPEED_DIFFERENCE - KF_AI_ROLLING_START_MAX_SPEED_RACE);
+                return -(static_cast<f32>(miOpponentIndex) * KF_AI_ROLLING_START_MAX_DIFFERENCE_ROAD_RAGE - KF_AI_ROLLING_START_MAX_SPEED_ROAD_RAGE);
+            return -(static_cast<f32>(miOpponentIndex) * KF_AI_ROLLING_START_SPEED_DIFFERENCE - KF_AI_ROLLING_START_MAX_SPEED_RACE);
         }
 
         switch (meSpeedSelectionMethod)
@@ -365,23 +353,21 @@ namespace BrnAI
             {
                 // Proximity-clamped speed, dispatched on where the car sits relative to the
                 // player. Only runs while IN_RANGE; otherwise falls through to the max clamp.
-                if (meCarState != E_AI_CAR_STATE_IN_RANGE)
-                    return KF_FREE_ROAM_LOW_SPEED;
-
-                if (meRelativeLocation == E_RELATIVE_BEHIND_APPROACHING) // relative == 0
+                if (meCarState == E_AI_CAR_STATE_IN_RANGE)
                 {
-                    // min(KF_FREE_ROAM_LOW_SPEED, playerSpeed + bias)
-                    const f32 lfSpeed = lpPlayerCar->GetSpeed() + KF_FREE_ROAM_CATCH_UP_SPEED;
-                    return (KF_FREE_ROAM_LOW_SPEED >= lfSpeed) ? KF_FREE_ROAM_LOW_SPEED : lfSpeed;
+                    if (meRelativeLocation == E_RELATIVE_BEHIND_APPROACHING) // relative == 0
+                    {
+                        // Max(KF_FREE_ROAM_LOW_SPEED, playerSpeed + bias): fsubs ; fsel at 0x827961E0
+                        return rw::math::vpu::Max(KF_FREE_ROAM_LOW_SPEED, lpPlayerCar->GetSpeed() + KF_FREE_ROAM_CATCH_UP_SPEED);
+                    }
+                    if (meRelativeLocation == E_RELATIVE_INFRONT_SEPARATING) // relative == 3
+                    {
+                        // clamp(playerSpeed - fallBehind) into [KF_FREE_ROAM_LOW_SPEED, KF_FREE_ROAM_HIGH_SPEED]
+                        return rw::math::vpu::Clamp(lpPlayerCar->GetSpeed() - KF_FREE_ROAM_SLOW_DOWN_SPEED,
+                                                    KF_FREE_ROAM_LOW_SPEED, KF_FREE_ROAM_HIGH_SPEED);
+                    }
                 }
-                if (meRelativeLocation == E_RELATIVE_INFRONT_SEPARATING) // relative == 3
-                {
-                    // clamp(playerSpeed - fallBehind) into [KF_FREE_ROAM_HIGH_SPEED, KF_FREE_ROAM_LOW_SPEED]
-                    const f32 lfSpeed  = lpPlayerCar->GetSpeed() - KF_FREE_ROAM_SLOW_DOWN_SPEED;
-                    const f32 lfCapped = (KF_FREE_ROAM_LOW_SPEED >= lfSpeed) ? KF_FREE_ROAM_LOW_SPEED : lfSpeed;
-                    return (KF_FREE_ROAM_HIGH_SPEED >= lfCapped) ? lfCapped : KF_FREE_ROAM_HIGH_SPEED;
-                }
-                // Any other relative position -> the upper clamp speed.
+                // Not IN_RANGE, or any other relative position -> the one shared return (0x82796234).
                 return KF_FREE_ROAM_LOW_SPEED;
             }
 
@@ -401,9 +387,7 @@ namespace BrnAI
                     const f32 lfAhead = mfDistanceAheadOfPlayer;
                     if (lfAhead > 0.0f && lfAhead < 80.0f)
                     {
-                        const f32 lfDecent = GetDecentSpeed();
-                        if (lfDecent >= lfTargetSpeed)
-                            lfTargetSpeed = lfDecent;
+                        lfTargetSpeed = rw::math::vpu::Max(GetDecentSpeed(), lfTargetSpeed);   // fsubs ; fsel 0x827962C4
                     }
                 }
                 return lfTargetSpeed;

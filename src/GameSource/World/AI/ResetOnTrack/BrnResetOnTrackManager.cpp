@@ -127,7 +127,7 @@ namespace BrnAI
         if (luStartPortal == 255 || luEndPortal == luStartPortal) return false;
         const ::Vector3 lPosition0 = lpAISection->GetPortal(luStartPortal)->GetPosition();
         const ::Vector3 lPosition1 = lpAISection->GetPortal(luEndPortal)->GetPosition();
-        if (lpAICar->mbIsPlayer && !(Dot(lPosition1-lPosition0, lpAICar->GetVelocityDirection()) > -std::cos(1.919862151145935f))) return false;
+        if (lpAICar->mbIsPlayer && !(Dot(lPosition1-lPosition0, lpAICar->GetVelocityDirection()) > KF_CAR_ROUTE_DIRECTION_TOLERANCE)) return false;
         lpAICar->UpdateResetOnTrackSection(static_cast<EResetSpeedType>(0), luSectionIndex, luStartPortal, luEndPortal);
         return true;
     }
@@ -596,13 +596,17 @@ namespace BrnAI
         return AvoidObstacles(lpRequest, lpOutCoords);
     }
 
+    // DWARF BrnResetOnTrackManager.h:312, the class static (slot 0x82CD2774, initialiser 0x82C691A8: vspltisw 31 /
+    // vslw128 sign mask, vxor128 after `bl XMVectorCos` on the splatted angle 1.91986 rad = 110 deg). It precedes
+    // :58/:60 in ARTIST's _cinit table.
+    const f32 ResetOnTrackManager::KF_CAR_ROUTE_DIRECTION_TOLERANCE = -rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(110.0f)));
+
     // DWARF BrnResetOnTrackManager.cpp:58/:60 (namespace BrnAI): the two dynamic-initialised cosines that precede
     // :65/:66 in ARTIST's _cinit table (slots 0x82CD2778 / 0x82CD277C, initialisers 0x82C69210 / 0x82C69260), each
     // `bl XMVectorCos` (0x821F06B0) on a splatted angle:
     //   :58 .bss 0x8300D7A8 =  Cos(0.349066 rad = 20 deg) (angle 0x8201ED84)
     //   :60 .bss 0x8300D780 =  Cos(0.698132 rad = 40 deg) (angle 0x820C8C30)
-    // The slot before them, 0x82CD2774 (-Cos(110 deg) -> 0x8300D98C), is the class static
-    // ResetOnTrackManager::KF_CAR_ROUTE_DIRECTION_TOLERANCE (DWARF BrnResetOnTrackManager.h:312), which that header does not declare yet.
+    // The slot before them, 0x82CD2774 (-Cos(110 deg) -> 0x8300D98C), is the class static defined above.
     const f32 KF_ANGLE_TO_JOIN_FROM_SIDE_ROAD     = rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(20.0f)));
     const f32 KF_ASSUMED_FOV_FOR_RESET_AHEAD      = rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(40.0f)));
 
