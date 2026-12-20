@@ -33,14 +33,14 @@
 // flat 2D quad drawn through ICE::ICERender::RenderPoly (same convention as
 // ICEWidgetIcon: V0 = top-left origin, V2 = bottom-right extent).
 //
-// FLAG: the per-box COLOURS are NOT recoverable -- the build loads them from fixed
-//       colour vectors in the ICE data segment. Each distinct box role is given a
-//       clearly-named PLACEHOLDER colour constant below (KAF_ICE_TIMEBAR_COL_*); the
-//       literal RGBA values are placeholders chosen to be self-consistent
-//       (per-channel [0,255]) so the draw shape compiles and exercises the same
-//       RenderPoly calls. The box Z/depth lanes and the small geometric offsets
-//       (1.75 half-thickness, 35.5 left inset, the 3.5/6.0/7.0/8.0 marker sizes) ARE
-//       attested by the function bodies and kept.
+// The box colours are the editor's namespace-scope colour constants (BAR_*_COLOR below, ARTIST's `_cinit` slots
+// 0x82CD11DC..0x82CD11FC), and the segment boxes take the marker's own colour vectors, which Construct / Reset
+// seed from BAR_DEFAULT_FILL_COLOR and BAR_DEFAULT_LINE_COLOR and RenderBars overwrites. Which box takes which
+// constant is read from ARTIST's RenderPoly calls. FLAG: the arrows at the current time (BAR_ARROW_COLOR, ARTIST
+// 0x82537104..0x82537978) and the frame numbers (MARKING_FRAME_NUM_COLOR, 0x82536C34 and 0x82536D0C) are not drawn yet.
+// The box Z/depth lanes and the small geometric offsets
+// (1.75 half-thickness, 35.5 left inset, the 3.5/6.0/7.0/8.0 marker sizes) ARE
+// attested by the function bodies and kept.
 //
 // FLAG: Render's numeric read-out section (the per-digit-count maths over the
 //       reserved read-out block at +12100..+12131 and the visibility-threshold
@@ -56,6 +56,7 @@
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetIcon.hpp"   // ICE::ICEWidgetIcon (the play head)
 #include "SDKs/Packages/ICE/ICEMath.hpp"                   // ICE::Matrix4 / ICEMath::Identity / StringPrintf
 #include "SDKs/Packages/ICE/ICERender.hpp"                 // ICE::ICERender::RenderPoly / ScrPrintf / ScrShadowPrintf
+#include "rw/math/fpu/scalar_operation.h"                  // rw::math::fpu::Clamp
 
 namespace ICE
 {
@@ -102,24 +103,25 @@ namespace ICE
     static const f32 KF_ICE_TIMEBAR_MS_SCALE = 30000.0f;
 
     // ====================================================================
-    // PLACEHOLDER box colours, per channel in [0,255]. Each is loaded from a fixed
-    // colour vector in the ICE data segment; the literal values are NOT recoverable,
-    // so each role gets a self-consistent placeholder.
-    // FLAG: every value below is a placeholder.
+    // The bar colours (PS3 symbol table: ICE::BAR_*_COLOR, ICE::MARKING_FRAME_NUM_COLOR), each a Vector4 built from four
+    // floats per channel in [0,255]. ARTIST registers them as dynamic initializers in this definition order. Names and
+    // order: PS3 symbol table, whose initializer stores the same four lanes for each name, in this same order.
     // ====================================================================
-    static const f32 KAF_ICE_TIMEBAR_COL_TRACK[4]  = { 255.0f, 255.0f, 255.0f, 200.0f }; // background track
-    static const f32 KAF_ICE_TIMEBAR_COL_SEG[4]    = { 128.0f, 128.0f, 128.0f, 255.0f }; // segment box (grey)
-    static const f32 KAF_ICE_TIMEBAR_COL_KEY[4]    = { 200.0f, 200.0f,  64.0f, 255.0f }; // keyframe segment
-    static const f32 KAF_ICE_TIMEBAR_COL_SELECT[4] = {  64.0f, 128.0f, 220.0f, 220.0f }; // selection span
-    static const f32 KAF_ICE_TIMEBAR_COL_LOOP[4]   = {  64.0f, 220.0f,  64.0f, 255.0f }; // loop in/out marker
-    static const f32 KAF_ICE_TIMEBAR_COL_PLAY[4]   = { 255.0f, 255.0f, 255.0f, 255.0f }; // play head
-    static const f32 KAF_ICE_TIMEBAR_COL_CURSOR[4] = { 255.0f,  64.0f,  64.0f, 255.0f }; // current-time cursor
+    static const Vector4 BAR_DEFAULT_FILL_COLOR              (100.0f, 100.0f, 100.0f, 128.0f);   // 0x82CD11DC <- init 0x82C57D58, dest 0x82FB6580
+    static const Vector4 BAR_DEFAULT_LINE_COLOR              (100.0f, 100.0f, 100.0f, 128.0f);   // 0x82CD11E0 <- init 0x82C57D90, dest 0x82FB66A0
+    static const Vector4 BAR_CURSOR_COLOR                    (0.0f, 0.0f, 0.0f, 128.0f);   // 0x82CD11E4 <- init 0x82C57DC8, dest 0x82FB6960
+    static const Vector4 BAR_ARROW_COLOR                     (200.0f, 220.0f, 10.0f, 128.0f);   // 0x82CD11E8 <- init 0x82C57E00, dest 0x82FB65B0
+    static const Vector4 BAR_HARD_CUT_COLOR                  (250.0f, 250.0f, 250.0f, 128.0f);   // 0x82CD11EC <- init 0x82C57E48, dest 0x82FB6880
+    static const Vector4 BAR_FUSED_CUT_COLOR                 (200.0f, 220.0f, 10.0f, 128.0f);   // 0x82CD11F0 <- init 0x82C57E80, dest 0x82FB6740
+    static const Vector4 BAR_MARKING_COLOR                   (230.0f, 230.0f, 230.0f, 230.0f);   // 0x82CD11F4 <- init 0x82C57EC8, dest 0x82FB66B0
+    static const Vector4 MARKING_FRAME_NUM_COLOR             (0.0f, 0.0f, 0.0f, 255.0f);   // 0x82CD11F8 <- init 0x82C57EF8, dest 0x82FB6650
+    static const Vector4 BAR_TAKE_SEGMENT_COLOR              (150.0f, 255.0f, 255.0f, 180.0f);   // 0x82CD11FC <- init 0x82C57F30, dest 0x82FB6510
 
     namespace
     {
         // ------------------------------------------------------------------
         // Draw a flat 2D box (left,top)-(right,bottom) at depth lfZ in colour
-        // `lpColour4` (per-channel [0,255]). Mirrors the ICEWidgetIcon /
+        // `lrColour` (per-channel [0,255]). Mirrors the ICEWidgetIcon /
         // ICEWidgetMenu quad-build / RenderPoly convention: corners wound
         // top-left -> top-right -> bottom-right -> bottom-left, and RenderPoly
         // reads V0 + the opposite corner V2. The take->screen context left to the
@@ -127,7 +129,7 @@ namespace ICE
         // ignores it).
         // ------------------------------------------------------------------
         void DrawBox(ICERender* lpRender, f32 lfLeft, f32 lfTop, f32 lfRight, f32 lfBottom, f32 lfZ,
-                     const f32* lpColour4)
+                     const Vector4& lrColour)
         {
             Poly lQuad;
             lQuad.Vertices[2].X() = lfRight;
@@ -143,10 +145,7 @@ namespace ICE
             lQuad.Vertices[1].Z() = lQuad.Vertices[2].Z();
             lQuad.Vertices[0].Z() = lQuad.Vertices[1].Z();
 
-            Vector4 lColour(lpColour4[0], lpColour4[1],
-                            lpColour4[2], lpColour4[3]);
-
-            lpRender->RenderPoly(&lQuad, &lColour, &lColour, &lColour, &lColour);
+            lpRender->RenderPoly(&lQuad, &lrColour, &lrColour, &lrColour, &lrColour);
         }
     } // anonymous namespace
 
@@ -183,10 +182,11 @@ namespace ICE
         for (s32 liMarker = 0; liMarker < KI_ICE_TIMEBAR_MAX_MARKERS; ++liMarker)
         {
             ICEWidgetTimeBarMarker& lMarker = maMarkers[liMarker];
-            // ARTIST loads vectors 0/1 from 82FB6580 and 2/3 from
-            // 82FB66A0; both contain four +0.0 lanes in the native image.
-            for (s32 liColour = 0; liColour < 4; ++liColour)
-                lMarker.maColours[liColour].SetZero();
+            // ARTIST loads vectors 0/1 from 0x82FB6580 (BAR_DEFAULT_FILL_COLOR) and 2/3 from 0x82FB66A0 (BAR_DEFAULT_LINE_COLOR).
+            lMarker.maColours[0] = BAR_DEFAULT_FILL_COLOR;
+            lMarker.maColours[1] = BAR_DEFAULT_FILL_COLOR;
+            lMarker.maColours[2] = BAR_DEFAULT_LINE_COLOR;
+            lMarker.maColours[3] = BAR_DEFAULT_LINE_COLOR;
             lMarker.mbIsKeyframe = 0;
             lMarker.mfTime       = 0.0f;
         }
@@ -207,10 +207,11 @@ namespace ICE
         for (s32 liMarker = 0; liMarker < miNumMarkers; ++liMarker)
         {
             ICEWidgetTimeBarMarker& lMarker = maMarkers[liMarker];
-            // ARTIST loads vectors 0/1 from 82FB6580 and 2/3 from
-            // 82FB66A0; both contain four +0.0 lanes in the native image.
-            for (s32 liColour = 0; liColour < 4; ++liColour)
-                lMarker.maColours[liColour].SetZero();
+            // ARTIST loads vectors 0/1 from 0x82FB6580 (BAR_DEFAULT_FILL_COLOR) and 2/3 from 0x82FB66A0 (BAR_DEFAULT_LINE_COLOR).
+            lMarker.maColours[0] = BAR_DEFAULT_FILL_COLOR;
+            lMarker.maColours[1] = BAR_DEFAULT_FILL_COLOR;
+            lMarker.maColours[2] = BAR_DEFAULT_LINE_COLOR;
+            lMarker.maColours[3] = BAR_DEFAULT_LINE_COLOR;
             lMarker.mbIsKeyframe = 0;
             lMarker.mfTime       = 0.0f;
         }
@@ -281,107 +282,144 @@ namespace ICE
         }
 
         // --- track background / per-marker segment boxes ----------------------
-        // With many markers a single full-width background box is drawn; with few,
-        // one box per marker segment. Both are flat quads spanning the bar's
-        // vertical band.
+        // A full marker array draws one full-width box; otherwise each marker draws
+        // its outline and fill.
         const f32 lfTop    = mfBarY;
         const f32 lfBottom = mfBarY + lfHalfHeight;
 
+        // ARTIST pads every box by 1.75 (0x82004F68); the compact bar drops the pad at the top and bottom edges.
+        const f32 lfEdge = lbCompact ? 0.0f : KF_ICE_TIMEBAR_HALF_LINE;
+        const f32 lfMiddle = mfBarY + (lfHalfHeight * 0.5f);
+
         if (miNumMarkers >= 150)
         {
-            // Full bar as one background box (the per-segment loop collapses into a
-            // single span once the count saturates the array).
-            const f32 lfLeft  = lfBarRight - (lfBias + (lfScale * 0.0f));
-            DrawBox(lpRender, lfLeft, lfTop, lfBarRight, lfBottom, KF_ICE_TIMEBAR_Z_SEG,
-                    KAF_ICE_TIMEBAR_COL_TRACK);
+            // Full bar as one box in the fused-cut colour (ARTIST 0x82535D04..0x82535E88, which leaves the box Z unset).
+            DrawBox(lpRender, rw::math::fpu::Clamp(lfBias, lfBarLeft, lfBarRight) - KF_ICE_TIMEBAR_HALF_LINE, lfTop - lfEdge,
+                    rw::math::fpu::Clamp(lfScale + lfBias, lfBarLeft, lfBarRight) + KF_ICE_TIMEBAR_HALF_LINE, lfBottom,
+                    KF_ICE_TIMEBAR_Z_SEG, BAR_FUSED_CUT_COLOR);
         }
         else
         {
-            // One segment box per marker: from this marker's time to the next
-            // marker's time (or the bar end for the last). Keyframe segments use the
-            // keyframe colour; the others the plain segment grey. A thin tick is
-            // drawn at the segment boundary.
+            // First every marker's outline, from its time to the next marker's (or the bar end for the last): the upper half in
+            // colour 2, the lower half in colour 3 (ARTIST 0x825353E8..0x825356D8).
             for (s32 liMarker = 0; liMarker < miNumMarkers; ++liMarker)
             {
                 const ICEWidgetTimeBarMarker& lMarker = maMarkers[liMarker];
-
-                const f32 lfStartX = (lMarker.mfTime * lfScale) + lfBias;
+                const f32 lfStartX = rw::math::fpu::Clamp((lMarker.mfTime * lfScale) + lfBias, lfBarLeft, lfBarRight);
                 f32 lfEndX = lfBarRight;
                 if (liMarker != miNumMarkers - 1)
                 {
-                    lfEndX = (maMarkers[liMarker + 1].mfTime * lfScale) + lfBias;
+                    lfEndX = rw::math::fpu::Clamp((maMarkers[liMarker + 1].mfTime * lfScale) + lfBias, lfBarLeft, lfBarRight);
                 }
 
-                const f32* lpColour = lMarker.mbIsKeyframe ? KAF_ICE_TIMEBAR_COL_KEY
-                                                           : KAF_ICE_TIMEBAR_COL_SEG;
+                DrawBox(lpRender, lfStartX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - lfEdge, lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfMiddle,
+                        KF_ICE_TIMEBAR_Z_SEG, lMarker.maColours[2]);
+                DrawBox(lpRender, lfStartX - KF_ICE_TIMEBAR_HALF_LINE, lfMiddle, lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + lfEdge,
+                        KF_ICE_TIMEBAR_Z_SEG, lMarker.maColours[3]);
+            }
 
-                // Segment body box.
-                DrawBox(lpRender, lfStartX, lfTop, lfEndX, lfBottom, KF_ICE_TIMEBAR_Z_SEG, lpColour);
+            // Then the fills inside them, colours 0 and 1, and the cut at the end of each segment but the last: fused when the
+            // segment is narrower than 3, hard when the marker is flagged (ARTIST 0x8253571C..0x82535CEC).
+            for (s32 liMarker = 0; liMarker < miNumMarkers; ++liMarker)
+            {
+                const ICEWidgetTimeBarMarker& lMarker = maMarkers[liMarker];
+                const f32 lfStartX = rw::math::fpu::Clamp((lMarker.mfTime * lfScale) + lfBias, lfBarLeft, lfBarRight);
+                f32 lfEndX = lfBarRight;
+                if (liMarker != miNumMarkers - 1)
+                {
+                    lfEndX = rw::math::fpu::Clamp((maMarkers[liMarker + 1].mfTime * lfScale) + lfBias, lfBarLeft, lfBarRight);
+                }
 
-                // Thin boundary tick (half-line thick) at the segment start.
-                DrawBox(lpRender, lfStartX - KF_ICE_TIMEBAR_HALF_LINE, lfTop,
-                        lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom,
-                        KF_ICE_TIMEBAR_Z_TICK, KAF_ICE_TIMEBAR_COL_SEG);
+                DrawBox(lpRender, lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfTop + lfEdge, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfMiddle,
+                        KF_ICE_TIMEBAR_Z_TICK, lMarker.maColours[0]);
+                DrawBox(lpRender, lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfMiddle, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfBottom - lfEdge,
+                        KF_ICE_TIMEBAR_Z_TICK, lMarker.maColours[1]);
+
+                if (liMarker + 1 < miNumMarkers && lfEndX == (maMarkers[liMarker + 1].mfTime * lfScale) + lfBias)
+                {
+                    if (lfEndX - lfStartX < 3.0f)
+                    {
+                        DrawBox(lpRender, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
+                                lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
+                                KF_ICE_TIMEBAR_Z_PLAY, BAR_FUSED_CUT_COLOR);
+                    }
+                    else if (lMarker.mbIsKeyframe)
+                    {
+                        DrawBox(lpRender, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
+                                lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
+                                KF_ICE_TIMEBAR_Z_MARKER, BAR_HARD_CUT_COLOR);
+                    }
+                }
             }
         }
 
-        // --- selection span ---------------------------------------------------
-        // When a selection is present (or always shown in compact mode) draw the
-        // highlighted span between the cursor and the selection extent, then a tick
-        // at the time-min domain edge.
+        // --- visible window strip ---------------------------------------------
+        // Below the bar: the whole range, and the visible domain inside it. Both colours are built in place, not named
+        // constants (ARTIST 0x82535EB0..0x825361FC; the second one's alpha is 0).
         if (!lbCompact || mbHasSelection)
         {
-            const f32 lfCursorX = (mfScreenLeft * lfScale) + lfBias;
-            const f32 lfSelTop  = mfBarY;
-            const f32 lfSelBot  = mfBarY + lfHalfHeight;
-            DrawBox(lpRender, lfBarLeft, lfSelTop, lfCursorX, lfSelBot,
-                    KF_ICE_TIMEBAR_Z_TICK, KAF_ICE_TIMEBAR_COL_SELECT);
-
-            // Domain-min/-max boundary ticks.
-            const f32 lfMinX = (mfDomainLo * lfScale) + lfBias;
-            const f32 lfMaxX = (mfTimeMin * mfDomainHi) + lfBarLeft;
-            DrawBox(lpRender, lfMinX, lfSelTop, lfMaxX, lfSelBot,
-                    KF_ICE_TIMEBAR_Z_PLAY, KAF_ICE_TIMEBAR_COL_PLAY);
+            const f32 lfStripTop    = lfBottom + KF_ICE_TIMEBAR_MARK_SMALL;
+            const f32 lfStripBottom = lfStripTop + KF_ICE_TIMEBAR_MARK_MED;
+            DrawBox(lpRender, lfBarLeft - KF_ICE_TIMEBAR_HALF_LINE, lfStripTop, lfBarRight + KF_ICE_TIMEBAR_HALF_LINE, lfStripBottom,
+                    KF_ICE_TIMEBAR_Z_SEG, Vector4(0.0f, 0.0f, 0.0f, 220.0f));
+            DrawBox(lpRender, (mfDomainLo * mfTimeMin) + lfBarLeft, lfStripTop + 2.0f,
+                    (mfTimeMin * mfDomainHi) + lfBarLeft, lfStripBottom - 2.0f,
+                    KF_ICE_TIMEBAR_Z_TICK, Vector4(255.0f, 255.0f, 100.0f, 0.0f));
         }
 
         // --- loop in/out markers ----------------------------------------------
-        // In the full (non-compact) layout, draw the loop in-marker (mfLoopStart)
-        // and out-marker (mfLoopEnd) as small ticks when set (>= 0).
-        if (!lbCompact)
+        // In the full (non-compact) layout, when the loop in-marker is set (>= 0): a cursor line at each end that is inside the
+        // bar, and the marking box between them. Without an out-marker the box ends at the current time
+        // (ARTIST 0x825365C0..0x82536B98).
+        if (!lbCompact && mfLoopStart >= 0.0f)
         {
-            if (mfLoopStart >= 0.0f)
+            const f32 lfLoopStartX = (mfLoopStart * lfScale) + lfBias;
+            const f32 lfLoopEndX   = (mfLoopEnd * lfScale) + lfBias;
+            const f32 lfStartX = rw::math::fpu::Clamp(lfLoopStartX, lfBarLeft, lfBarRight);
+            if (lfLoopStartX == lfStartX)
             {
-                const f32 lfX = (mfLoopStart * lfScale) + lfBias;
-                DrawBox(lpRender, lfX - KF_ICE_TIMEBAR_HALF_LINE, mfBarY,
-                        lfX + KF_ICE_TIMEBAR_HALF_LINE, mfBarY + lfHalfHeight + KF_ICE_TIMEBAR_HALF_LINE,
-                        KF_ICE_TIMEBAR_Z_MARKER, KAF_ICE_TIMEBAR_COL_LOOP);
+                DrawBox(lpRender, lfStartX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
+                        lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
+                        KF_ICE_TIMEBAR_Z_CURSOR, BAR_CURSOR_COLOR);
             }
+
+            f32 lfEndX;
             if (mfLoopEnd >= 0.0f)
             {
-                const f32 lfX = (mfLoopEnd * lfScale) + lfBias;
-                DrawBox(lpRender, lfX - KF_ICE_TIMEBAR_HALF_LINE, mfBarY,
-                        lfX + KF_ICE_TIMEBAR_HALF_LINE, mfBarY + lfHalfHeight + KF_ICE_TIMEBAR_HALF_LINE,
-                        KF_ICE_TIMEBAR_Z_MARKER, KAF_ICE_TIMEBAR_COL_LOOP);
+                lfEndX = rw::math::fpu::Clamp(lfLoopEndX, lfBarLeft, lfBarRight);
+            }
+            else
+            {
+                lfEndX = rw::math::fpu::Clamp((mfScreenLeft * lfScale) + lfBias, lfLoopStartX + KF_ICE_TIMEBAR_MARK_SMALL, lfBarRight);
+            }
+            DrawBox(lpRender, lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
+                    lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfBottom, KF_ICE_TIMEBAR_Z_CURSOR, BAR_MARKING_COLOR);
+
+            if (mfLoopEnd >= 0.0f && lfLoopEndX == lfEndX)
+            {
+                DrawBox(lpRender, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
+                        lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
+                        KF_ICE_TIMEBAR_Z_CURSOR, BAR_CURSOR_COLOR);
             }
         }
 
-        // --- play head / current-time cursor ----------------------------------
-        // The compact bar draws a single play-head box at the bar length; the full
-        // bar draws the current-time cursor as a thin line plus a small box, when a
-        // selection edit is active.
+        // --- take segment / current-time cursor -------------------------------
+        // The compact bar draws the take segment from the current time over the bar length (ARTIST 0x82536D10..0x82536EB4).
         if (lbCompact && mfBarLength > 0.0f)
         {
-            const f32 lfHeadStart = (mfScreenLeft * lfScale) + lfBias;
-            const f32 lfHeadEnd   = ((mfScreenLeft + mfBarLength) * lfScale) + lfBias;
-            DrawBox(lpRender, lfHeadStart, mfBarY, lfHeadEnd, mfBarY + lfHalfHeight,
-                    KF_ICE_TIMEBAR_Z_CURSOR, KAF_ICE_TIMEBAR_COL_CURSOR);
+            const f32 lfHeadStart = rw::math::fpu::Clamp((mfScreenLeft * lfScale) + lfBias, lfBarLeft, lfBarRight);
+            const f32 lfHeadEnd   = rw::math::fpu::Clamp(((mfScreenLeft + mfBarLength) * lfScale) + lfBias, lfBarLeft, lfBarRight);
+            DrawBox(lpRender, lfHeadStart + KF_ICE_TIMEBAR_HALF_LINE, lfTop + KF_ICE_TIMEBAR_HALF_LINE,
+                    lfHeadEnd - KF_ICE_TIMEBAR_HALF_LINE, lfBottom, KF_ICE_TIMEBAR_Z_CURSOR, BAR_TAKE_SEGMENT_COLOR);
         }
-        else if (!lbCompact)
+
+        // The current-time cursor line, in both layouts (ARTIST 0x82536EB8..0x825370E4).
+        if (mfTrackFlagA != 0.0f)
         {
-            const f32 lfCursorX = (mfScreenLeft * lfScale) + lfBias;
-            DrawBox(lpRender, lfCursorX - KF_ICE_TIMEBAR_MARK_MED, mfBarY,
-                    lfCursorX + KF_ICE_TIMEBAR_MARK_MED, mfBarY + lfHalfHeight,
-                    KF_ICE_TIMEBAR_Z_CURSOR, KAF_ICE_TIMEBAR_COL_CURSOR);
+            const f32 lfCursorX = rw::math::fpu::Clamp((mfScreenLeft * lfScale) + lfBias, lfBarLeft, lfBarRight);
+            DrawBox(lpRender, lfCursorX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
+                    lfCursorX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
+                    3.0f, BAR_CURSOR_COLOR);
         }
 
         // --- numeric read-outs -------------------------------------------------

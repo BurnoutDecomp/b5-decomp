@@ -33,14 +33,8 @@
 // through a static_cast<ICEAuthor*>(this) -- the controller shares the author's
 // `this`, and the author fields sit at the same offsets. FLAGged at each call site.
 //
-// FLAG (unrecoverable data tables): the bar-marker layout draws from several ICE
-// data-segment tables that carry no symbol and no source/layout reference -- the
-// per-channel marker-description table (the "which elements get a marker" list), the
-// element-index map, and the segment/marker box COLOUR tables (selected by an editor
-// take query). None are recoverable, so they are modelled here as clearly-FLAGGED
-// file-local `static const` placeholders; the per-marker geometry fill is summarised
-// against them. The control flow, the attested member/API accesses and the time/
-// parameter maths are reconstructed faithfully.
+// The marker colours and the tables that select them are ARTIST's (see the colour constants below). FLAG: the walk over
+// the channel's intervals is still a summary of ARTIST's marker loop.
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEController.hpp"
@@ -94,40 +88,79 @@ static const s32 KI_ICE_ELEM_LOOKAT_Z = 5;
 // The take element whose decoded value selects the look-at reference space.
 static const s32 KI_ICE_ELEM_LOOKAT_SPACE = 31;
 
-// The backdrop poly + segment/marker box COLOURS. PLACEHOLDER: the editor's box
-// colours live in ICE data-segment vectors selected by an editor take query (a small
-// 0/1 index into per-style colour pairs) and carry no symbol / no reference, so the
-// exact RGBA values are not recoverable. They are modelled as neutral file-local
-// placeholders; the colour-selection structure is reproduced faithfully (see
-// IceBarMarkerColour below).
-// FLAG: placeholder colours -- exact RGBA not recoverable.
-static const Vector4 KV_ICE_COLOUR_SEGMENT (1.0f, 1.0f, 1.0f, 1.0f);
-static const Vector4 KV_ICE_COLOUR_SELECTED(1.0f, 1.0f, 0.0f, 1.0f);
+// The editor's namespace-scope colour constants (PS3 symbol table: ICE::BAR_*_COLOR, ICE::COLOR_*_BOX). ARTIST registers each as a
+// dynamic initializer (a Vector4 built from four floats) in its `_cinit` table in this definition order, so the order below is
+// ARTIST's: the three bar outlines, the default / override bar fills, one LO / HI pair per ICE space (SCENE before HYBRID), the
+// assembly bar colours and the five box colours. Each line cites its table slot, its initializer and the .bss slot it writes.
+// Names and order: PS3 symbol table, whose initializer stores the same four lanes for each name, in this same order.
+static const Vector4 BAR_OUTLINE_DEFAULT_COLOR           (100.0f, 100.0f, 100.0f, 128.0f);   // 0x82CD1130 <- init 0x82C57248, dest 0x82FB65E0
+static const Vector4 BAR_OUTLINE_LINEAR_COLOR            (96.0f, 128.0f, 128.0f, 128.0f);   // 0x82CD1134 <- init 0x82C57280, dest 0x82FB6600
+static const Vector4 BAR_OUTLINE_CUBIC_COLOR             (128.0f, 96.0f, 128.0f, 128.0f);   // 0x82CD1138 <- init 0x82C572B8, dest 0x82FB6930
+static const Vector4 BAR_FILL_DEFAULT_LO_COLOR           (20.0f, 60.0f, 20.0f, 128.0f);   // 0x82CD113C <- init 0x82C572F0, dest 0x82FB6660
+static const Vector4 BAR_FILL_DEFAULT_HI_COLOR           (20.0f, 200.0f, 20.0f, 128.0f);   // 0x82CD1140 <- init 0x82C57330, dest 0x82FB6990
+static const Vector4 BAR_FILL_OVERRIDE_LO_COLOR          (80.0f, 40.0f, 20.0f, 128.0f);   // 0x82CD1144 <- init 0x82C57370, dest 0x82FB6920
+static const Vector4 BAR_FILL_OVERRIDE_HI_COLOR          (200.0f, 100.0f, 20.0f, 128.0f);   // 0x82CD1148 <- init 0x82C573B8, dest 0x82FB6760
+static const Vector4 BAR_CAR_SPACE_LO_COLOR              (60.0f, 20.0f, 20.0f, 128.0f);   // 0x82CD114C <- init 0x82C57400, dest 0x82FB66E0
+static const Vector4 BAR_CAR_SPACE_HI_COLOR              (160.0f, 20.0f, 20.0f, 128.0f);   // 0x82CD1150 <- init 0x82C57440, dest 0x82FB6890
+static const Vector4 BAR_WORLD_SPACE_LO_COLOR            (20.0f, 20.0f, 80.0f, 128.0f);   // 0x82CD1154 <- init 0x82C57480, dest 0x82FB68C0
+static const Vector4 BAR_WORLD_SPACE_HI_COLOR            (20.0f, 20.0f, 200.0f, 128.0f);   // 0x82CD1158 <- init 0x82C574C0, dest 0x82FB65A0
+static const Vector4 BAR_SCENE_SPACE_LO_COLOR            (60.0f, 60.0f, 20.0f, 128.0f);   // 0x82CD115C <- init 0x82C57500, dest 0x82FB68F0
+static const Vector4 BAR_SCENE_SPACE_HI_COLOR            (160.0f, 160.0f, 20.0f, 128.0f);   // 0x82CD1160 <- init 0x82C57540, dest 0x82FB6550
+static const Vector4 BAR_HYBRID_SPACE_LO_COLOR           (60.0f, 20.0f, 80.0f, 128.0f);   // 0x82CD1164 <- init 0x82C57580, dest 0x82FB69A0
+static const Vector4 BAR_HYBRID_SPACE_HI_COLOR           (160.0f, 20.0f, 200.0f, 128.0f);   // 0x82CD1168 <- init 0x82C575C8, dest 0x82FB6520
+static const Vector4 BAR_CAR2_SPACE_LO_COLOR             (20.0f, 60.0f, 80.0f, 128.0f);   // 0x82CD116C <- init 0x82C57610, dest 0x82FB6560
+static const Vector4 BAR_CAR2_SPACE_HI_COLOR             (20.0f, 160.0f, 200.0f, 128.0f);   // 0x82CD1170 <- init 0x82C57658, dest 0x82FB6700
+static const Vector4 BAR_TRAFFIC_LIGHT_SPACE_LO_COLOR    (20.0f, 80.0f, 20.0f, 128.0f);   // 0x82CD1174 <- init 0x82C576A0, dest 0x82FB6730
+static const Vector4 BAR_TRAFFIC_LIGHT_SPACE_HI_COLOR    (20.0f, 200.0f, 20.0f, 128.0f);   // 0x82CD1178 <- init 0x82C576E0, dest 0x82FB6860
+static const Vector4 BAR_TAKEDOWN_SPACE_LO_COLOR         (60.0f, 80.0f, 60.0f, 128.0f);   // 0x82CD117C <- init 0x82C57720, dest 0x82FB6830
+static const Vector4 BAR_TAKEDOWN_SPACE_HI_COLOR         (160.0f, 200.0f, 160.0f, 128.0f);   // 0x82CD1180 <- init 0x82C57760, dest 0x82FB6720
+static const Vector4 BAR_IMPACT_SPACE_LO_COLOR           (20.0f, 80.0f, 60.0f, 128.0f);   // 0x82CD1184 <- init 0x82C577A0, dest 0x82FB6590
+static const Vector4 BAR_IMPACT_SPACE_HI_COLOR           (20.0f, 200.0f, 160.0f, 128.0f);   // 0x82CD1188 <- init 0x82C577E8, dest 0x82FB66D0
+static const Vector4 BAR_REVERSE_TAKEDOWN_SPACE_LO_COLOR (80.0f, 60.0f, 20.0f, 128.0f);   // 0x82CD118C <- init 0x82C57830, dest 0x82FB6690
+static const Vector4 BAR_REVERSE_TAKEDOWN_SPACE_HI_COLOR (200.0f, 160.0f, 20.0f, 128.0f);   // 0x82CD1190 <- init 0x82C57878, dest 0x82FB6620
+static const Vector4 BAR_GAMEPLAY_SPACE_LO_COLOR         (40.0f, 60.0f, 60.0f, 128.0f);   // 0x82CD1194 <- init 0x82C578C0, dest 0x82FB65F0
+static const Vector4 BAR_GAMEPLAY_SPACE_HI_COLOR         (100.0f, 160.0f, 160.0f, 128.0f);   // 0x82CD1198 <- init 0x82C57900, dest 0x82FB68E0
+static const Vector4 BAR_HEADING_SPACE_LO_COLOR          (40.0f, 60.0f, 30.0f, 128.0f);   // 0x82CD119C <- init 0x82C57940, dest 0x82FB69B0
+static const Vector4 BAR_HEADING_SPACE_HI_COLOR          (100.0f, 160.0f, 80.0f, 128.0f);   // 0x82CD11A0 <- init 0x82C57988, dest 0x82FB6640
+static const Vector4 BAR_BYSTANDER_SPACE_LO_COLOR        (60.0f, 30.0f, 40.0f, 128.0f);   // 0x82CD11A4 <- init 0x82C579D0, dest 0x82FB66C0
+static const Vector4 BAR_BYSTANDER_SPACE_HI_COLOR        (160.0f, 80.0f, 100.0f, 128.0f);   // 0x82CD11A8 <- init 0x82C57A18, dest 0x82FB6540
+static const Vector4 BAR_HEADING2_SPACE_LO_COLOR         (30.0f, 60.0f, 40.0f, 128.0f);   // 0x82CD11AC <- init 0x82C57A60, dest 0x82FB6750
+static const Vector4 BAR_HEADING2_SPACE_HI_COLOR         (80.0f, 160.0f, 100.0f, 128.0f);   // 0x82CD11B0 <- init 0x82C57AA8, dest 0x82FB66F0
+static const Vector4 BAR_LOOSE_HEADING_SPACE_LO_COLOR    (40.0f, 60.0f, 40.0f, 128.0f);   // 0x82CD11B4 <- init 0x82C57AF0, dest 0x82FB6840
+static const Vector4 BAR_LOOSE_HEADING_SPACE_HI_COLOR    (100.0f, 160.0f, 100.0f, 128.0f);   // 0x82CD11B8 <- init 0x82C57B30, dest 0x82FB6630
+static const Vector4 BAR_ASSEMBLY_OUTLINE_COLOR          (200.0f, 200.0f, 200.0f, 128.0f);   // 0x82CD11BC <- init 0x82C57B70, dest 0x82FB6530
+static const Vector4 BAR_ASSEMBLY_NO_TAKE_COLOR          (100.0f, 100.0f, 100.0f, 128.0f);   // 0x82CD11C0 <- init 0x82C57BA8, dest 0x82FB6610
+static const Vector4 BAR_ASSEMBLY_HAS_TAKE_COLOR         (20.0f, 200.0f, 20.0f, 128.0f);   // 0x82CD11C4 <- init 0x82C57BE0, dest 0x82FB6870
+static const Vector4 COLOR_BACK_BOX                      (0.0f, 0.0f, 0.0f, 200.0f);   // 0x82CD11C8 <- init 0x82C57C20, dest 0x82FB65D0
+static const Vector4 COLOR_SELECTED_BOX                  (20.0f, 100.0f, 20.0f, 128.0f);   // 0x82CD11CC <- init 0x82C57C58, dest 0x82FB6570
+static const Vector4 COLOR_CONFIRM_BOX                   (20.0f, 200.0f, 20.0f, 128.0f);   // 0x82CD11D0 <- init 0x82C57C98, dest 0x82FB6680
+static const Vector4 COLOR_ERROR_BOX                     (200.0f, 20.0f, 20.0f, 128.0f);   // 0x82CD11D4 <- init 0x82C57CD8, dest 0x82FB6670
+static const Vector4 COLOR_NONE_BOX                      (20.0f, 20.0f, 200.0f, 128.0f);   // 0x82CD11D8 <- init 0x82C57D18, dest 0x82FB65C0
 
-// ----------------------------------------------------------------------------
-// Editor take query helper (the unnamed `this+0x28` take predicate the bar fill
-// uses to pick a marker box colour by style). The full arg list of the underlying
-// take query is uncertain (the draw path passes the edit take plus spilled element/
-// key registers the decompiler dropped), and it only feeds the placeholder colour
-// selection above, so it is modelled as a file-local helper returning the small 0/1
-// style index the colour table is keyed by.
-// FLAG: placeholder -- returns a fixed style index; the real per-element editor query
-//       is not recoverable from the draw path alone.
-// ----------------------------------------------------------------------------
-static s32 IceBarMarkerStyle(const ICETake& /*lrEditTake*/)
+// The marker fills by ICE space and by raw-focus override, { LO, HI } (PS3 symbol table: ICE::SpaceBarColors, 112 bytes, and
+// ICE::OverrideBarColors, 16 bytes, both global). ARTIST 0x82F28030 and 0x82F280A0 hold these pointers in this order.
+const Vector4* SpaceBarColors[eICE_NUM_SPACES][2] =
 {
-    return 0;
-}
-
-// Pick the marker box colour for a segment given its style index and whether the
-// segment is the selected/highlighted one. PLACEHOLDER selection over the placeholder
-// colours above (reproduces the "selected vs normal" split the draw path encodes).
-// FLAG: placeholder colour selection.
-static const Vector4& IceBarMarkerColour(s32 /*liStyle*/, bool lbSelected)
+    { &BAR_CAR_SPACE_LO_COLOR, &BAR_CAR_SPACE_HI_COLOR },
+    { &BAR_WORLD_SPACE_LO_COLOR, &BAR_WORLD_SPACE_HI_COLOR },
+    { &BAR_HYBRID_SPACE_LO_COLOR, &BAR_HYBRID_SPACE_HI_COLOR },
+    { &BAR_SCENE_SPACE_LO_COLOR, &BAR_SCENE_SPACE_HI_COLOR },
+    { &BAR_CAR2_SPACE_LO_COLOR, &BAR_CAR2_SPACE_HI_COLOR },
+    { &BAR_TRAFFIC_LIGHT_SPACE_LO_COLOR, &BAR_TRAFFIC_LIGHT_SPACE_HI_COLOR },
+    { &BAR_TAKEDOWN_SPACE_LO_COLOR, &BAR_TAKEDOWN_SPACE_HI_COLOR },
+    { &BAR_IMPACT_SPACE_LO_COLOR, &BAR_IMPACT_SPACE_HI_COLOR },
+    { &BAR_REVERSE_TAKEDOWN_SPACE_LO_COLOR, &BAR_REVERSE_TAKEDOWN_SPACE_HI_COLOR },
+    { &BAR_GAMEPLAY_SPACE_LO_COLOR, &BAR_GAMEPLAY_SPACE_HI_COLOR },
+    { &BAR_HEADING_SPACE_LO_COLOR, &BAR_HEADING_SPACE_HI_COLOR },
+    { &BAR_BYSTANDER_SPACE_LO_COLOR, &BAR_BYSTANDER_SPACE_HI_COLOR },
+    { &BAR_HEADING2_SPACE_LO_COLOR, &BAR_HEADING2_SPACE_HI_COLOR },
+    { &BAR_LOOSE_HEADING_SPACE_LO_COLOR, &BAR_LOOSE_HEADING_SPACE_HI_COLOR },
+};
+const Vector4* OverrideBarColors[2][2] =
 {
-    return lbSelected ? KV_ICE_COLOUR_SELECTED : KV_ICE_COLOUR_SEGMENT;
-}
-
+    { &BAR_FILL_DEFAULT_LO_COLOR, &BAR_FILL_DEFAULT_HI_COLOR },
+    { &BAR_FILL_OVERRIDE_LO_COLOR, &BAR_FILL_OVERRIDE_HI_COLOR },
+};
 
 // ============================================================================
 // ICEController::Render
@@ -211,11 +244,7 @@ void ICEController::Render()
 //   7. Refresh the read-out info list, set the per-state read-out lines, then draw
 //      the info list and both bars.
 //
-// FLAG: the per-channel marker-description table, the element-index map and the
-//       segment box colour tables are unrecoverable data-segment tables -> the
-//       per-marker geometry/colour fill is summarised against the file-local
-//       placeholders above. The control flow, the time/parameter maths and the
-//       widget API calls are reconstructed faithfully.
+// FLAG: the marker walk is summarised; its colour selection follows ARTIST.
 // ============================================================================
 void ICEController::RenderBars()
 {
@@ -295,16 +324,25 @@ void ICEController::RenderBars()
     }
     else
     {
-        // (4) Per-marker fill. PLACEHOLDER: the marker-description walk (which take
-        // elements get a marker, in what order) drives off the unrecoverable per-
-        // channel description table + element-index map. Reconstructed as a straight
-        // walk over the channel's intervals: each interval's normalised time is the
-        // quantized key parameter * 1/65535; the box colour is style-selected; a
-        // hard-cut boundary flags the keyframe sub-box.
-        // FLAG: the description table / element-index map are not recoverable; the
-        //       walk + colour selection are summarised against the placeholders.
-        const s32 liStyle = IceBarMarkerStyle(mEditTake);
-        (void)liStyle;
+        // (4) Per-marker fill: a walk over the channel's intervals. Each interval's normalised time is the quantized
+        // key parameter * 1/65535; the box colours follow ARTIST's selection (0x825391B8..0x82539334); a hard-cut
+        // boundary flags the marker.
+
+        // The channel's interpolation element (ARTIST 0x82539044..0x825390C4, sp+0x94): the first of its key elements whose
+        // descriptor names a valid element in miCubicLinear, -1 when none does.
+        s32 liInterpElement = -1;
+        {
+            const ICEElementChannel& lrElementChannel = gaICEElementChannels[liBarChannel];
+            for (s32 liKeyElement = 0; liKeyElement < lrElementChannel.miNumKeyElements; ++liKeyElement)
+            {
+                const s32 liCubicLinear = ICEElementDescriptions[lrElementChannel.maiKeyElements[liKeyElement]].miCubicLinear;
+                if (IsElementValid(liCubicLinear))
+                {
+                    liInterpElement = liCubicLinear;
+                    break;
+                }
+            }
+        }
 
         for (u16 lu16Interval = 0; lu16Interval < lu16NumIntervals; ++lu16Interval)
         {
@@ -333,12 +371,41 @@ void ICEController::RenderBars()
                 ICEWidgetTimeBarMarker& lrMarker = mTimeBar.maMarkers[liSlot];
                 lrMarker.mfTime = lfTime;
 
-                // Seed the four poly/colour lanes from the style-selected colour.
-                const Vector4& lrColour = IceBarMarkerColour(liStyle, lbSelected);
-                lrMarker.maColours[0] = lrColour;
+                // The marker's four colour vectors: [0] and [1] the fill, [2] and [3] the outline (ARTIST 0x82539318..0x82539334).
+                // The default fill is the green pair (HI when the marker is the selected key). Channel 0 fills from the space of the
+                // eye and of the look-at point, channel 2 from the raw-focus override flag.
+                const Vector4* lpFillA = lbSelected ? &BAR_FILL_DEFAULT_HI_COLOR : &BAR_FILL_DEFAULT_LO_COLOR;
+                const Vector4* lpFillB = lpFillA;
+                const Vector4* lpOutlineA = &BAR_OUTLINE_DEFAULT_COLOR;
+                const Vector4* lpOutlineB = &BAR_OUTLINE_DEFAULT_COLOR;
+                if (liInterpElement != -1)
+                {
+                    if (liBarChannel == 0)
+                    {
+                        // Elements 28 CUBIC_EYE, 29 CUBIC_LOOK, 30 SPACE_EYE, 31 SPACE_LOOK (ARTIST 0x825391D8..0x82539270).
+                        lpOutlineA = mEditTake.GetValueInt(28, lu16Interval) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
+                        lpOutlineB = mEditTake.GetValueInt(29, lu16Interval) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
+                        lpFillA = SpaceBarColors[mEditTake.GetValueInt(30, lu16Interval)][lbSelected];
+                        lpFillB = SpaceBarColors[mEditTake.GetValueInt(31, lu16Interval)][lbSelected];
+                    }
+                    else
+                    {
+                        lpOutlineA = mEditTake.GetValueInt(liInterpElement, lu16Interval) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
+                        lpOutlineB = lpOutlineA;
+                        if (liBarChannel == 2)   // element 39 RAWFOCUS_OVERRIDE (ARTIST 0x82539298..0x825392CC)
+                        {
+                            lpFillA = OverrideBarColors[mEditTake.GetValueInt(39, lu16Interval)][lbSelected];
+                            lpFillB = lpFillA;
+                        }
+                    }
+                }
+                lrMarker.maColours[0] = *lpFillA;
+                lrMarker.maColours[1] = *lpFillB;
+                lrMarker.maColours[2] = *lpOutlineA;
+                lrMarker.maColours[3] = *lpOutlineB;
 
-                // A hard-cut interval boundary draws the keyframe sub-box.
-                if (mEditTake.IsHardCut(liBarChannel, (s32)lu16Interval))
+                // A hard-cut interval boundary draws the keyframe sub-box (ARTIST 0x82539338: IsHardCut(interval, 1)).
+                if (mEditTake.IsHardCut(liBarChannel, lu16Interval, 1))
                     lrMarker.mbIsKeyframe = 1;
 
                 ++mTimeBar.miNumMarkers;
@@ -372,9 +439,7 @@ void ICEController::RenderBars()
     mTimeBar.SetTimeInfo(lfBarParam, lfTakeLength * KF_ICE_FRAME_RATE + KF_ICE_ROUND_BIAS);
 
     // (6) The secondary / assembly bar: Reset + the same per-marker fill (channel 10
-    // = the assembly channel in the assembly-edit states, else channel 0). Summarised
-    // against the same placeholders as the main bar.
-    // FLAG: secondary-bar marker fill summarised (same unrecoverable tables).
+    // = the assembly channel in the assembly-edit states, else channel 0).
     mTimeBar2.Reset();
     const s32 liSecondChannel = (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING)
                                 ? 10 : 0;
@@ -385,6 +450,15 @@ void ICEController::RenderBars()
         {
             mTimeBar2.maMarkers[mTimeBar2.miNumMarkers].mfTime = 0.0f;
             ++mTimeBar2.miNumMarkers;
+        }
+        if (liSecondChannel == 10)
+        {
+            // ARTIST 0x82539774..0x825397A8: the assembly channel's first marker takes the no-take fill and the assembly outline.
+            ICEWidgetTimeBarMarker& lrFirstMarker = mTimeBar2.maMarkers[0];
+            lrFirstMarker.maColours[2] = BAR_ASSEMBLY_OUTLINE_COLOR;
+            lrFirstMarker.maColours[3] = BAR_ASSEMBLY_OUTLINE_COLOR;
+            lrFirstMarker.maColours[0] = BAR_ASSEMBLY_NO_TAKE_COLOR;
+            lrFirstMarker.maColours[1] = BAR_ASSEMBLY_NO_TAKE_COLOR;
         }
     }
     else
@@ -397,7 +471,27 @@ void ICEController::RenderBars()
                 ? 0.0f
                 : (f32)mEditTake.GetIntervalKey(liSecondChannel,
                                                 (u16)(lu16Interval - 1)) * KF_ICE_PARAM_UNPACK;
-            mTimeBar2.maMarkers[mTimeBar2.miNumMarkers].mfTime = lfTime;
+            ICEWidgetTimeBarMarker& lrMarker2 = mTimeBar2.maMarkers[mTimeBar2.miNumMarkers];
+            lrMarker2.mfTime = lfTime;
+            if (liSecondChannel == 10)
+            {
+                // ARTIST 0x82539954..0x825399BC: the assembly outline, and the has-take or no-take fill by element 47 at the key.
+                lrMarker2.maColours[2] = BAR_ASSEMBLY_OUTLINE_COLOR;
+                lrMarker2.maColours[3] = BAR_ASSEMBLY_OUTLINE_COLOR;
+                const Vector4& lrTakeFill = mEditTake.GetValueInt(47, lu16Interval) ? BAR_ASSEMBLY_HAS_TAKE_COLOR : BAR_ASSEMBLY_NO_TAKE_COLOR;
+                lrMarker2.maColours[0] = lrTakeFill;
+                lrMarker2.maColours[1] = lrTakeFill;
+            }
+            else
+            {
+                // ARTIST 0x825398B8..0x8253994C: channel 0 fills from the eye and look-at spaces and flags its hard cuts.
+                const bool lbSelected = (liState >= E_ICE_AUTHOR_STATE_SCRUBBER) // >= 7
+                                        && (lu16Interval == mEditTake.GetCurrentInterval(liSecondChannel));
+                lrMarker2.maColours[0] = *SpaceBarColors[mEditTake.GetValueInt(30, lu16Interval)][lbSelected];
+                lrMarker2.maColours[1] = *SpaceBarColors[mEditTake.GetValueInt(31, lu16Interval)][lbSelected];
+                if (mEditTake.IsHardCut(liSecondChannel, lu16Interval, 1))
+                    lrMarker2.mbIsKeyframe = 1;
+            }
             ++mTimeBar2.miNumMarkers;
         }
     }

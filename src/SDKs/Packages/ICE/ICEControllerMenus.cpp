@@ -40,7 +40,6 @@ static const f32 KF_ICE_MENU_PAIR_A_X = 150.0f;
 static const f32 KF_ICE_MENU_PAIR_A_Y = 195.0f;
 static const f32 KF_ICE_MENU_PAIR_B_X = 130.0f;
 static const f32 KF_ICE_MENU_PAIR_B_Y = 235.0f;
-static const f32 KF_ICE_MENU_COMMIT_X = 220.0f;
 static const f32 KF_ICE_MENU_COMMIT_Y = 130.0f;
 static const f32 KF_ICE_MENU_CANCEL_X = 32.0f;
 static const f32 KF_ICE_MENU_CANCEL_Y = 32.0f;
@@ -170,7 +169,7 @@ void ICEController::ConstructMenus()
 
     mpMenuCommit = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
     mpMenuCommit->Construct(mpMenuC, KI_ICE_MENU_STYLE_COMMIT,
-                            KF_ICE_MENU_COMMIT_X, KF_ICE_MENU_COMMIT_Y);
+                            220.0f, KF_ICE_MENU_COMMIT_Y); // 220 is the pooled literal ARTIST 0x82013FB8, not a named constant
 
     mpMenuCancel = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
     mpMenuCancel->Construct(mpMenuC, KI_ICE_MENU_STYLE_CANCEL,
