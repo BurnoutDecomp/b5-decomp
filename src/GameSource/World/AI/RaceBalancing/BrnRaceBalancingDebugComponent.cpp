@@ -1,3 +1,4 @@
+
 #include "GameSource/World/AI/RaceBalancing/BrnRaceBalancingDebugComponent.h"
 
 #include "GameSource/World/AI/BrnAIModule.h"                                      // BrnAI::AIModule (GetAICar / GetAISectionsData)
@@ -29,16 +30,9 @@
 // here as ordinary scalar/vector C++ -- the geometry, every branch, every assert and every draw call
 // is preserved; the literal VMX register shuffles are not (they are pure compiler codegen).
 
+
 namespace BrnAI
 {
-// ARTIST AIModule::Construct 0x82794D7C..0x82794D88.
-void RaceBalancingDebugComponent::Construct(AIModule* lpAIModule, RaceBalancingManager* lpManager)
-{
-    mpAIModule = lpAIModule;
-    mpRaceBalancingManager = lpManager;
-    miCurrentRival = 0;
-    mbShowData = true;
-}
 
 namespace
 {
@@ -81,14 +75,24 @@ namespace
 
     // The DWARF lists FindAICar's slot sweep as 0..34 (35 race-car slots).
     const s32 KI_MAX_AI_CARS = 35;
+
 }
 }
 
 // The HUD draw loops' text calls go to Debug2DImmediateRender::DrawText(text, x, y, scale, colour),
 // X360 0x82824048 (IDA's "MaybeDrawText").
 
+
 namespace BrnAI
 {
+// ARTIST AIModule::Construct 0x82794D7C..0x82794D88.
+void RaceBalancingDebugComponent::Construct(AIModule* lpAIModule, RaceBalancingManager* lpManager)
+{
+    mpAIModule = lpAIModule;
+    mpRaceBalancingManager = lpManager;
+    miCurrentRival = 0;
+    mbShowData = true;
+}
 
 // ====================================================================================================
 // GetName  @0x82767668
@@ -115,87 +119,6 @@ void RaceBalancingDebugComponent::OnActivate()
     RegisterVariable(&mbShowData, "Show data");          // sub_8282D800 -> RegisterVariable(bool*)
     RegisterVariable(&miCurrentRival, "Current rival");  // sub_8282D720 -> RegisterVariable(s32*)
     SetRange(&miCurrentRival, 0, 6);                     // sub_8282F598 -> SetRange(s32*, 0, 6)
-}
-
-// ====================================================================================================
-// FindAICar  @0x827676F8
-// ----------------------------------------------------------------------------------------------------
-// Walk the AI car slots looking for the rival selected by miCurrentRival (0x82767750).
-// Skips the player car and any car whose opponent index is -1 (none assigned). Returns null when no
-// slot matches. The X360 sweeps indices 0..34.
-// ====================================================================================================
-const AICar* RaceBalancingDebugComponent::FindAICar(s32 /*liOpponentIndex*/) const
-{
-    for (s32 liAICarIndex = 0; liAICarIndex < KI_MAX_AI_CARS; ++liAICarIndex)
-    {
-        const AICar* lpCurrentAICar = mpAIModule->GetAICar(static_cast<EGlobalRaceCarIndex>(liAICarIndex));
-
-        // A slot is a candidate only if it has an opponent index AND is not the player car.
-        if (lpCurrentAICar->IsOpponent() && lpCurrentAICar->GetOpponentIndex() == miCurrentRival)
-        {
-            return lpCurrentAICar;
-        }
-    }
-
-    return 0;
-}
-
-// ====================================================================================================
-// RenderWorld  @0x82774750
-// ----------------------------------------------------------------------------------------------------
-// When the overlay is on, draw a red marker sphere 2 units above the inspected rival's car.
-// ====================================================================================================
-void RaceBalancingDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
-{
-    if (!mbShowData)
-    {
-        return;
-    }
-
-    const AICar* lpAICar = FindAICar(miCurrentRival);
-    if (lpAICar == 0)
-    {
-        return;
-    }
-
-    // ARTIST passes 0xFF0000FF. rw::RGBA packs (alpha<<24)|(blue<<16)|(green<<8)|red, so this is
-    // the same packed value for red (255,0,0,255).
-    // The marker is raised by a vector add at 0x827747D4 (2.0f at 0x820C41F4).
-    lpDisplay->DrawSphere(lpAICar->GetPosition() + Vector3(0.0f, 2.0f, 0.0f),
-                         1.0f /* flt_82001C98 */, rw::RGBA(255, 0, 0, 255));
-}
-
-// ====================================================================================================
-// DrawGraphFrame  @0x827747F8
-// ----------------------------------------------------------------------------------------------------
-// Draw a labelled graph frame: the X axis (origin -> origin+(width,0)), the Y axis (origin ->
-// origin-(0,height), screen-y grows downward), the plot-area background, then the two axis-name
-// labels offset from the origin.
-// ====================================================================================================
-void RaceBalancingDebugComponent::DrawGraphFrame(CgsDev::Debug2DImmediateRender* lpDisplay,
-                                                 Vector2 lv2Origin, Vector2 lv2Size,
-                                                 const char* lpcXAxisLabel, const char* lpcYAxisLabel)
-{
-    // X axis: a horizontal white line along the bottom of the frame.
-    const Vector2 lv2XAxisEnd(lv2Origin.mV.x + lv2Size.mV.x, lv2Origin.mV.y);
-    lpDisplay->DrawLine(lv2Origin, lv2XAxisEnd, rw::RGBA(255, 255, 255, 255));
-
-    // Y axis: a vertical white line up the left edge (screen-y decreases upward).
-    const Vector2 lv2YAxisEnd(lv2Origin.mV.x, lv2Origin.mV.y - lv2Size.mV.y);
-    lpDisplay->DrawLine(lv2Origin, lv2YAxisEnd, rw::RGBA(255, 255, 255, 255));
-
-    // ARTIST 0x827748E0 calls the scalar-corner DrawBox overload at 0x8281C3E0.
-    lpDisplay->DrawBox(lv2Origin.mV.x, lv2Origin.mV.y, lv2XAxisEnd.mV.x, lv2YAxisEnd.mV.y,
-                       rw::RGBA(255, 255, 255, 64));
-
-    // The two axis-name labels, offset from the origin (DrawGraphFrame @0x827747F8). X-label:
-    // (origin.x + 50, origin.y + 10) -- vaddfp, asm-confirmed. Y-label: (origin.x - 50,
-    // origin.y - flt_820C3FAC) -- vsubfp origin.x - var_70(=50.0) @0x827749F0, vsubfp origin.y -
-    // flt_820C3FAC @0x827749FC. Raw word 0x42C80000 pins flt_820C3FAC as 100.0.
-    lpDisplay->DrawText(lpcXAxisLabel, lv2Origin.mV.x + 50.0f, lv2Origin.mV.y + 10.0f,
-                  KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-    lpDisplay->DrawText(lpcYAxisLabel, lv2Origin.mV.x - 50.0f, lv2Origin.mV.y - 100.0f,
-                  KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
 }
 
 // ====================================================================================================
@@ -531,6 +454,87 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
                           KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
         }
     }
+}
+
+// ====================================================================================================
+// RenderWorld  @0x82774750
+// ----------------------------------------------------------------------------------------------------
+// When the overlay is on, draw a red marker sphere 2 units above the inspected rival's car.
+// ====================================================================================================
+void RaceBalancingDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
+{
+    if (!mbShowData)
+    {
+        return;
+    }
+
+    const AICar* lpAICar = FindAICar(miCurrentRival);
+    if (lpAICar == 0)
+    {
+        return;
+    }
+
+    // ARTIST passes 0xFF0000FF. rw::RGBA packs (alpha<<24)|(blue<<16)|(green<<8)|red, so this is
+    // the same packed value for red (255,0,0,255).
+    // The marker is raised by a vector add at 0x827747D4 (2.0f at 0x820C41F4).
+    lpDisplay->DrawSphere(lpAICar->GetPosition() + Vector3(0.0f, 2.0f, 0.0f),
+                         1.0f /* flt_82001C98 */, rw::RGBA(255, 0, 0, 255));
+}
+
+// ====================================================================================================
+// DrawGraphFrame  @0x827747F8
+// ----------------------------------------------------------------------------------------------------
+// Draw a labelled graph frame: the X axis (origin -> origin+(width,0)), the Y axis (origin ->
+// origin-(0,height), screen-y grows downward), the plot-area background, then the two axis-name
+// labels offset from the origin.
+// ====================================================================================================
+void RaceBalancingDebugComponent::DrawGraphFrame(CgsDev::Debug2DImmediateRender* lpDisplay,
+                                                 Vector2 lv2Origin, Vector2 lv2Size,
+                                                 const char* lpcXAxisLabel, const char* lpcYAxisLabel)
+{
+    // X axis: a horizontal white line along the bottom of the frame.
+    const Vector2 lv2XAxisEnd(lv2Origin.mV.x + lv2Size.mV.x, lv2Origin.mV.y);
+    lpDisplay->DrawLine(lv2Origin, lv2XAxisEnd, rw::RGBA(255, 255, 255, 255));
+
+    // Y axis: a vertical white line up the left edge (screen-y decreases upward).
+    const Vector2 lv2YAxisEnd(lv2Origin.mV.x, lv2Origin.mV.y - lv2Size.mV.y);
+    lpDisplay->DrawLine(lv2Origin, lv2YAxisEnd, rw::RGBA(255, 255, 255, 255));
+
+    // ARTIST 0x827748E0 calls the scalar-corner DrawBox overload at 0x8281C3E0.
+    lpDisplay->DrawBox(lv2Origin.mV.x, lv2Origin.mV.y, lv2XAxisEnd.mV.x, lv2YAxisEnd.mV.y,
+                       rw::RGBA(255, 255, 255, 64));
+
+    // The two axis-name labels, offset from the origin (DrawGraphFrame @0x827747F8). X-label:
+    // (origin.x + 50, origin.y + 10) -- vaddfp, asm-confirmed. Y-label: (origin.x - 50,
+    // origin.y - flt_820C3FAC) -- vsubfp origin.x - var_70(=50.0) @0x827749F0, vsubfp origin.y -
+    // flt_820C3FAC @0x827749FC. Raw word 0x42C80000 pins flt_820C3FAC as 100.0.
+    lpDisplay->DrawText(lpcXAxisLabel, lv2Origin.mV.x + 50.0f, lv2Origin.mV.y + 10.0f,
+                  KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lpcYAxisLabel, lv2Origin.mV.x - 50.0f, lv2Origin.mV.y - 100.0f,
+                  KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+}
+
+// ====================================================================================================
+// FindAICar  @0x827676F8
+// ----------------------------------------------------------------------------------------------------
+// Walk the AI car slots looking for the rival selected by miCurrentRival (0x82767750).
+// Skips the player car and any car whose opponent index is -1 (none assigned). Returns null when no
+// slot matches. The X360 sweeps indices 0..34.
+// ====================================================================================================
+const AICar* RaceBalancingDebugComponent::FindAICar(s32 /*liOpponentIndex*/) const
+{
+    for (s32 liAICarIndex = 0; liAICarIndex < KI_MAX_AI_CARS; ++liAICarIndex)
+    {
+        const AICar* lpCurrentAICar = mpAIModule->GetAICar(static_cast<EGlobalRaceCarIndex>(liAICarIndex));
+
+        // A slot is a candidate only if it has an opponent index AND is not the player car.
+        if (lpCurrentAICar->IsOpponent() && lpCurrentAICar->GetOpponentIndex() == miCurrentRival)
+        {
+            return lpCurrentAICar;
+        }
+    }
+
+    return 0;
 }
 
 }

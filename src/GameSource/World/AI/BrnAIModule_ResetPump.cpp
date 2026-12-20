@@ -1,3 +1,4 @@
+
 // =================================================================================================
 // BrnAIModule_ResetPump.cpp -- the AI MODULE's half of the reset-on-track round trip
 // (resetpump wave, 2026-08-26).
@@ -60,9 +61,9 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #define CGS_ARTIST_FILE_BRNAIMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIModule.cpp"
+
 namespace BrnAI
 {
-
 // =================================================================================================
 // GetAICar @0x82765AD0: the bounds assertion does not gate the array address.
 // DWARF BrnAIModule.h:442 `AICar * GetAICar(EGlobalRaceCarIndex)`, non-const; both bounds are
@@ -80,125 +81,6 @@ AICar* AIModule::GetAICar(EGlobalRaceCarIndex leGlobalRaceCarIndex)
         CgsDev::Assert::EndAssert();
     }
     return &maAICars[static_cast<s32>(leGlobalRaceCarIndex)];
-}
-
-// =================================================================================================
-// ProcessRequestInterface @0x8278A7A8 -- a SLICE (the request drain, whole).
-//
-//   0x8278A7C0  requests = lpInputBuffer->GetAIModuleRequestInterface()
-//   0x8278A7D8  for (i = 0; i < requests->mResetOnTrackRequestQueue.miLength; ++i)
-//   0x8278A7E4    mResetOnTrackManager.PushResetOnTrackRequest(&queue.GetEvent(i))
-//   0x8278A80C  then an 8-slot AI-DRIVER sweep: for each active-car slot whose AIDriver is live
-//               and IsStuck(), and only when the frame is NOT paused, build a synthetic
-//               ResetOnTrackRequest (type/speed chosen by the driver's AICar state) and push it
-//               too, then zero the driver's stuck timer.
-//
-void AIModule::ProcessRequestInterface(const AIModuleIO::InputBuffer* lpInputBuffer,
-                                       AIModuleIO::OutputBuffer* lpOutputBuffer,
-                                       BrnUpdateSet lUpdateSet)
-{
-    (void)lpOutputBuffer;   // console a3 -- the sweep below never reads it either
-
-    // ARTIST 0x8278A7C0..0x8278A7DC goes straight from the accessor to the queue length.
-    const AIModuleIO::AIModuleRequestInterface::ResetOnTrackRequestQueue* lpResetOnTrackRequestQueue =
-        lpInputBuffer->GetAIModuleRequestInterface()->GetResetOnTrackRequestQueue();
-
-    for (s32 liEvent = 0; liEvent < lpResetOnTrackRequestQueue->GetLength(); ++liEvent)
-    {
-        mResetOnTrackManager.PushResetOnTrackRequest(&lpResetOnTrackRequestQueue->GetEvent(liEvent));
-    }
-    // ---- the STUCK-DRIVER sweep, 0x8278A86C..0x8278A92C (landed 2026-09-04, lane R4's recovery) --------
-    // The park that stood here said GetAIDriver / IsStuck / the driver objects "do not exist in this
-    // tree"; all three do now. Per active slot: driver->mbIsActive && IsStuck() && !(updateSet & 1) &&
-    // car && !car->mbIsPlayer && mbEnableDrivingInput -> a synthetic STANDARD reset request
-    // (speed = race style ? flt_8300D9A4 : flt_8300DC60, distance = race style ? flt_820C488C : 0)
-    // pushed on the manager, then the driver's stuck timer is zeroed. The two .bss speeds are
-    // dyn-init @0x82C68518 / @0x82C68538 = 120 mph / 60 mph * 0.44704 (image.bin); flt_820C488C = 5.0.
-    if ((lUpdateSet & 1) == 0 && mbEnableDrivingInput)
-    {
-        const f32 KF_STUCK_RESET_SPEED_RACE    = 120.0f * 0.44704f;   // flt_8300D9A4 (53.6448)
-        const f32 KF_STUCK_RESET_SPEED_DEFAULT = 60.0f * 0.44704f;    // flt_8300DC60 (26.8224)
-        const f32 KF_STUCK_RESET_DISTANCE_RACE = 5.0f;                // flt_820C488C
-        for (s32 liSlot = 0; liSlot < KI_MAX_ACTIVE_RACE_CARS; ++liSlot)
-        {
-            AIDriver* lpDriver = GetAIDriver(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpDriver == 0 || !lpDriver->IsActive() || !lpDriver->IsStuck())
-            {
-                continue;
-            }
-            AICar* lpCar = lpDriver->GetCar();
-            if (lpCar == 0 || lpCar->IsPlayerCar())
-            {
-                continue;
-            }
-            const bool lbRace = (lpCar->GetRouteFindingStyle() == E_ROUTE_FINDING_RACE
-                                 || static_cast<s32>(lpCar->GetRouteFindingStyle()) == 6);
-            AIModuleIO::ResetOnTrackRequest lRequest;
-            lRequest.Construct(static_cast<EGlobalRaceCarIndex>(lpCar->GetRaceCarIndex()),
-                               lbRace ? KF_STUCK_RESET_SPEED_RACE : KF_STUCK_RESET_SPEED_DEFAULT,
-                               lbRace ? KF_STUCK_RESET_DISTANCE_RACE : 0.0f,
-                               E_RESET_TYPE_STANDARD);
-            mResetOnTrackManager.PushResetOnTrackRequest(&lRequest);
-            lpDriver->ResetStuckTime();
-        }
-    }
-
-}
-
-// ARTIST 8279ABB0: process resets, refresh aggression state for in-range
-// cars, and apply each successful placement to the AI model as well as physics.
-void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lpResultInterface,
-                                         f32 lfTime)
-{
-    CgsDev::PerfMonCpu::StartMonitor(miResetOnTrackPM);                      // ARTIST 0x8279ABE0 (dword_82F30168)
-
-    if (GetPlayerCar() != 0)
-    {
-        mResetOnTrackManager.Update(
-            lpResultInterface,
-            GetPlayerCar()->GetGlobalRaceCarIndex(),   // 0x8279AC1C
-            lfTime,
-            mCamera);
-
-        // ARTIST 0x8279AC40..0x8279AE90. Keep the AI model in step with the
-        // world/physics reset. In-range cars also discard their pre-reset aggression
-        // target, even when the reset request failed.
-        const AIModuleIO::AIModuleResultInterface::ResetOnTrackResultQueue* lpResetOnTrackResultQueue = lpResultInterface->GetResetOnTrackResultQueue();
-        for (s32 liResultIndex = 0; liResultIndex < lpResetOnTrackResultQueue->GetLength(); ++liResultIndex)
-        {
-            const AIModuleIO::ResetOnTrackResult* lpResult = &lpResetOnTrackResultQueue->GetEvent(liResultIndex);
-            AICar* lpAICar = GetAICar(lpResult->GetGlobalRaceCarIndex());
-            if (lpAICar->meCarState == E_AI_CAR_STATE_IN_RANGE)
-                lpAICar->GetDriver()->GetAggression()->Prepare(lpAICar);
-            if (lpResult->GetState() == AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS)
-            {
-                lpAICar->SetTransform(lpResult->GetResetPosition(), lpResult->GetResetDirection());
-                // ARTIST 0x8279AD14..0x8279AD84: the debug print (flag word 0x82F31908, stream
-                // 0x82F31904, strings 0x820C8BC4 and 0x82001CC4).
-                if (CgsDev::Message::gxMessageFilterFlags & 1)
-                    *CgsDev::Log::gpDebugPrint << "<AI> Transfrom dir set to " << lpResult->GetResetDirection() << "\n";
-                // [PC HARNESS, NOT X360] BRN_AI_PAD_PLAYER=pursuit re-targets a reset target (BrnAIHarnessPad.h).
-
-            }
-            else if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                *CgsDev::Log::gpDebugPrint << "<AI> Transform NOT set\n";          // ARTIST 0x8279AD88..0x8279ADAC (0x820C8BAC)
-            }
-        }
-        const AIModuleIO::AIModuleResultInterface::PlaceOnTrackRequestQueue* lpPlaceOnTrackRequestQueue = lpResultInterface->GetPlaceOnTrackRequestQueue();
-        for (s32 liRequestIndex = 0; liRequestIndex < lpPlaceOnTrackRequestQueue->GetLength(); ++liRequestIndex)
-        {
-            const AIModuleIO::PlaceOnTrackRequest* lpRequest = &lpPlaceOnTrackRequestQueue->GetEvent(liRequestIndex);
-            AICar* lpAICar = GetAICar(lpRequest->GetGlobalRaceCarIndex());
-            lpAICar->SetTransform(lpRequest->GetResetPosition(), lpRequest->GetResetDirection());
-            if (CgsDev::Message::gxMessageFilterFlags & 1)                   // ARTIST 0x8279AE00..0x8279AE7C
-                *CgsDev::Log::gpDebugPrint << "<AI> Transfrom dir set to " << lpRequest->GetResetDirection() << "\n";
-            // [PC HARNESS, NOT X360] BRN_AI_PAD_PLAYER=pursuit re-targets a re-seated target (BrnAIHarnessPad.h).
-
-        }
-    }
-
-    CgsDev::PerfMonCpu::StopMonitor(miResetOnTrackPM);                       // ARTIST 0x8279AE90
 }
 
 // =================================================================================================
@@ -459,6 +341,125 @@ void AIModule::PausedUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
     lpOutputBuffer->UnlockForWrite();                                // 0x8279A4D8
 }   // ~lpRouteInputBuffer -- 0x8279A4E4
 
-}   // namespace BrnAI
+// =================================================================================================
+// ProcessRequestInterface @0x8278A7A8 -- a SLICE (the request drain, whole).
+//
+//   0x8278A7C0  requests = lpInputBuffer->GetAIModuleRequestInterface()
+//   0x8278A7D8  for (i = 0; i < requests->mResetOnTrackRequestQueue.miLength; ++i)
+//   0x8278A7E4    mResetOnTrackManager.PushResetOnTrackRequest(&queue.GetEvent(i))
+//   0x8278A80C  then an 8-slot AI-DRIVER sweep: for each active-car slot whose AIDriver is live
+//               and IsStuck(), and only when the frame is NOT paused, build a synthetic
+//               ResetOnTrackRequest (type/speed chosen by the driver's AICar state) and push it
+//               too, then zero the driver's stuck timer.
+//
+void AIModule::ProcessRequestInterface(const AIModuleIO::InputBuffer* lpInputBuffer,
+                                       AIModuleIO::OutputBuffer* lpOutputBuffer,
+                                       BrnUpdateSet lUpdateSet)
+{
+    (void)lpOutputBuffer;   // console a3 -- the sweep below never reads it either
+
+    // ARTIST 0x8278A7C0..0x8278A7DC goes straight from the accessor to the queue length.
+    const AIModuleIO::AIModuleRequestInterface::ResetOnTrackRequestQueue* lpResetOnTrackRequestQueue =
+        lpInputBuffer->GetAIModuleRequestInterface()->GetResetOnTrackRequestQueue();
+
+    for (s32 liEvent = 0; liEvent < lpResetOnTrackRequestQueue->GetLength(); ++liEvent)
+    {
+        mResetOnTrackManager.PushResetOnTrackRequest(&lpResetOnTrackRequestQueue->GetEvent(liEvent));
+    }
+    // ---- the STUCK-DRIVER sweep, 0x8278A86C..0x8278A92C (landed 2026-09-04, lane R4's recovery) --------
+    // The park that stood here said GetAIDriver / IsStuck / the driver objects "do not exist in this
+    // tree"; all three do now. Per active slot: driver->mbIsActive && IsStuck() && !(updateSet & 1) &&
+    // car && !car->mbIsPlayer && mbEnableDrivingInput -> a synthetic STANDARD reset request
+    // (speed = race style ? flt_8300D9A4 : flt_8300DC60, distance = race style ? flt_820C488C : 0)
+    // pushed on the manager, then the driver's stuck timer is zeroed. The two .bss speeds are
+    // dyn-init @0x82C68518 / @0x82C68538 = 120 mph / 60 mph * 0.44704 (image.bin); flt_820C488C = 5.0.
+    if ((lUpdateSet & 1) == 0 && mbEnableDrivingInput)
+    {
+        const f32 KF_STUCK_RESET_SPEED_RACE    = 120.0f * 0.44704f;   // flt_8300D9A4 (53.6448)
+        const f32 KF_STUCK_RESET_SPEED_DEFAULT = 60.0f * 0.44704f;    // flt_8300DC60 (26.8224)
+        const f32 KF_STUCK_RESET_DISTANCE_RACE = 5.0f;                // flt_820C488C
+        for (s32 liSlot = 0; liSlot < KI_MAX_ACTIVE_RACE_CARS; ++liSlot)
+        {
+            AIDriver* lpDriver = GetAIDriver(static_cast<EActiveRaceCarIndex>(liSlot));
+            if (lpDriver == 0 || !lpDriver->IsActive() || !lpDriver->IsStuck())
+            {
+                continue;
+            }
+            AICar* lpCar = lpDriver->GetCar();
+            if (lpCar == 0 || lpCar->IsPlayerCar())
+            {
+                continue;
+            }
+            const bool lbRace = (lpCar->GetRouteFindingStyle() == E_ROUTE_FINDING_RACE
+                                 || static_cast<s32>(lpCar->GetRouteFindingStyle()) == 6);
+            AIModuleIO::ResetOnTrackRequest lRequest;
+            lRequest.Construct(static_cast<EGlobalRaceCarIndex>(lpCar->GetRaceCarIndex()),
+                               lbRace ? KF_STUCK_RESET_SPEED_RACE : KF_STUCK_RESET_SPEED_DEFAULT,
+                               lbRace ? KF_STUCK_RESET_DISTANCE_RACE : 0.0f,
+                               E_RESET_TYPE_STANDARD);
+            mResetOnTrackManager.PushResetOnTrackRequest(&lRequest);
+            lpDriver->ResetStuckTime();
+        }
+    }
+
+}
+
+// ARTIST 8279ABB0: process resets, refresh aggression state for in-range
+// cars, and apply each successful placement to the AI model as well as physics.
+void AIModule::UpdateResetOnTrackManager(AIModuleIO::AIModuleResultInterface* lpResultInterface,
+                                         f32 lfTime)
+{
+    CgsDev::PerfMonCpu::StartMonitor(miResetOnTrackPM);                      // ARTIST 0x8279ABE0 (dword_82F30168)
+
+    if (GetPlayerCar() != 0)
+    {
+        mResetOnTrackManager.Update(
+            lpResultInterface,
+            GetPlayerCar()->GetGlobalRaceCarIndex(),   // 0x8279AC1C
+            lfTime,
+            mCamera);
+
+        // ARTIST 0x8279AC40..0x8279AE90. Keep the AI model in step with the
+        // world/physics reset. In-range cars also discard their pre-reset aggression
+        // target, even when the reset request failed.
+        const AIModuleIO::AIModuleResultInterface::ResetOnTrackResultQueue* lpResetOnTrackResultQueue = lpResultInterface->GetResetOnTrackResultQueue();
+        for (s32 liResultIndex = 0; liResultIndex < lpResetOnTrackResultQueue->GetLength(); ++liResultIndex)
+        {
+            const AIModuleIO::ResetOnTrackResult* lpResult = &lpResetOnTrackResultQueue->GetEvent(liResultIndex);
+            AICar* lpAICar = GetAICar(lpResult->GetGlobalRaceCarIndex());
+            if (lpAICar->meCarState == E_AI_CAR_STATE_IN_RANGE)
+                lpAICar->GetDriver()->GetAggression()->Prepare(lpAICar);
+            if (lpResult->GetState() == AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS)
+            {
+                lpAICar->SetTransform(lpResult->GetResetPosition(), lpResult->GetResetDirection());
+                // ARTIST 0x8279AD14..0x8279AD84: the debug print (flag word 0x82F31908, stream
+                // 0x82F31904, strings 0x820C8BC4 and 0x82001CC4).
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                    *CgsDev::Log::gpDebugPrint << "<AI> Transfrom dir set to " << lpResult->GetResetDirection() << "\n";
+                // [PC HARNESS, NOT X360] BRN_AI_PAD_PLAYER=pursuit re-targets a reset target (BrnAIHarnessPad.h).
+
+            }
+            else if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "<AI> Transform NOT set\n";          // ARTIST 0x8279AD88..0x8279ADAC (0x820C8BAC)
+            }
+        }
+        const AIModuleIO::AIModuleResultInterface::PlaceOnTrackRequestQueue* lpPlaceOnTrackRequestQueue = lpResultInterface->GetPlaceOnTrackRequestQueue();
+        for (s32 liRequestIndex = 0; liRequestIndex < lpPlaceOnTrackRequestQueue->GetLength(); ++liRequestIndex)
+        {
+            const AIModuleIO::PlaceOnTrackRequest* lpRequest = &lpPlaceOnTrackRequestQueue->GetEvent(liRequestIndex);
+            AICar* lpAICar = GetAICar(lpRequest->GetGlobalRaceCarIndex());
+            lpAICar->SetTransform(lpRequest->GetResetPosition(), lpRequest->GetResetDirection());
+            if (CgsDev::Message::gxMessageFilterFlags & 1)                   // ARTIST 0x8279AE00..0x8279AE7C
+                *CgsDev::Log::gpDebugPrint << "<AI> Transfrom dir set to " << lpRequest->GetResetDirection() << "\n";
+            // [PC HARNESS, NOT X360] BRN_AI_PAD_PLAYER=pursuit re-targets a re-seated target (BrnAIHarnessPad.h).
+
+        }
+    }
+
+    CgsDev::PerfMonCpu::StopMonitor(miResetOnTrackPM);                       // ARTIST 0x8279AE90
+}
+
+}
 
 #undef CGS_ARTIST_FILE_BRNAIMODULE_CPP

@@ -1,3 +1,4 @@
+
 #include "GameSource/World/AI/ResetOnTrack/BrnResetOnTrackDebugComponent.h"
 
 #include "GameSource/BurnoutConstants.h"
@@ -20,6 +21,7 @@
 
 namespace BrnAI
 {
+
 namespace
 {
     const s32 KI_AI_CAR_COUNT = 35;
@@ -30,10 +32,6 @@ namespace
 
     // (RenderColour retired: the colours are rw::RGBA already, so they pass
     //  straight to the renderer; no DWARF name, no ARTIST body.)
-
-
-
-
 
     const char* const K_RESET_TYPE_NAMES[E_RESET_TYPE_COUNT] =
     {
@@ -114,106 +112,6 @@ void ResetOnTrackDebugComponent::Update()
     }
 
     miFrameCount = static_cast<s32>(static_cast<u32>(miFrameCount) + 1u);
-}
-
-// ARTIST 0x82786890. The registered callback's first argument is the component user data;
-// the other incoming registers do not participate in the request.
-void ResetOnTrackDebugComponent::ResetPlayerCarOnTrackCallback(void* lpUserData)
-{
-    ResetOnTrackDebugComponent* lpThis =
-        static_cast<ResetOnTrackDebugComponent*>(lpUserData);
-    AIModuleIO::ResetOnTrackRequest lRequest;
-    lRequest.Construct(lpThis->mpResetOnTrackManager->mePlayerGlobalRaceCarIndex,
-                       CgsCore::KF_MPH_TO_MPS * 60.0f,
-                       0.0f,
-                       E_RESET_TYPE_STANDARD);
-    lpThis->mpResetOnTrackManager->PushResetOnTrackRequest(&lRequest);
-}
-
-// ARTIST's PushResetInfo body begins at 0x82778B30 (the export omits this body). The
-// request filter, angle/distance calculations, snapshot fields, and counter reset are
-// recovered from its raw assembly. The angle is reported in degrees.
-void ResetOnTrackDebugComponent::PushResetInfo(
-    const AIModuleIO::ResetOnTrackRequest* lpRequest,
-    const AIModuleIO::ResetOnTrackResult* lpResult)
-{
-    if (lpRequest->GetGlobalRaceCarIndex() !=
-            mpResetOnTrackManager->mePlayerGlobalRaceCarIndex &&
-        mbShowPlayerInfoOnly)
-    {
-        miLastHngTestCount = 0;
-        return;
-    }
-
-    const AICar* lpRequestCar =
-        mpResetOnTrackManager->GetAICar(lpRequest->GetGlobalRaceCarIndex());
-    const AICar* lpPlayerCar =
-        mpResetOnTrackManager->GetAICar(mpResetOnTrackManager->mePlayerGlobalRaceCarIndex);
-
-    const Vector3 lCarDirection = lpRequestCar->GetDirection();
-    const Vector3 lResetDirection = lpResult->GetResetDirection();
-    const f32 lfCarDirectionX = lCarDirection.GetX().GetFloat();
-    const f32 lfCarDirectionY = lCarDirection.GetY().GetFloat();
-    const f32 lfCarDirectionZ = lCarDirection.GetZ().GetFloat();
-    const f32 lfResetDirectionX = lResetDirection.GetX().GetFloat();
-    const f32 lfResetDirectionY = lResetDirection.GetY().GetFloat();
-    const f32 lfResetDirectionZ = lResetDirection.GetZ().GetFloat();
-    const f32 lfCarDirectionLength = sqrtf(
-        lfCarDirectionX * lfCarDirectionX +
-        lfCarDirectionY * lfCarDirectionY +
-        lfCarDirectionZ * lfCarDirectionZ);
-    const f32 lfResetDirectionLength = sqrtf(
-        lfResetDirectionX * lfResetDirectionX +
-        lfResetDirectionY * lfResetDirectionY +
-        lfResetDirectionZ * lfResetDirectionZ);
-    const f32 lfDirectionDot =
-        (lfCarDirectionX * lfResetDirectionX +
-         lfCarDirectionY * lfResetDirectionY +
-         lfCarDirectionZ * lfResetDirectionZ) /
-        (lfCarDirectionLength * lfResetDirectionLength);
-
-    f32 lfClampedDot = lfDirectionDot;
-    if (lfClampedDot < -1.0f)
-    {
-        lfClampedDot = -1.0f;
-    }
-    else if (lfClampedDot > 1.0f)
-    {
-        lfClampedDot = 1.0f;
-    }
-
-    const Vector3 lCarPosition = lpResult->GetResetPosition();
-    const Vector3 lPlayerPosition = lpPlayerCar->GetPosition();
-    const f32 lfDX = lCarPosition.GetX().GetFloat() - lPlayerPosition.GetX().GetFloat();
-    const f32 lfDY = lCarPosition.GetY().GetFloat() - lPlayerPosition.GetY().GetFloat();
-    const f32 lfDZ = lCarPosition.GetZ().GetFloat() - lPlayerPosition.GetZ().GetFloat();
-
-    ResetEntry lEntry;
-    lEntry.mRequest = *lpRequest;
-    lEntry.mResult = *lpResult;
-    lEntry.mfAngle = acosf(lfClampedDot) * KF_DEGREES_PER_RADIAN;
-    lEntry.mfDistanceToPlayer = sqrtf(lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ);
-    lEntry.miHngTestCount = miLastHngTestCount;
-    lEntry.mbHasDriver = lpRequestCar->meCarState == E_AI_CAR_STATE_IN_RANGE;
-    mResetRingBuffer.Push(&lEntry);
-    miLastHngTestCount = 0;
-}
-
-// ARTIST 0x82778D68. The function receives XZ-plane Vector2 endpoints, uses car zero's
-// current height for both stored Vector3s, pushes the HNG history entry, then increments
-// the count attached to the next accepted reset.
-void ResetOnTrackDebugComponent::PushHngTestInfo(
-    const Vector2 lStartPosition, const Vector2 lEndPosition, bool lbHit)
-{
-    HngTestEntry lHngTestEntry;
-    const f32 lPositionY =
-        mpResetOnTrackManager->GetAICar(E_GLOBAL_RACE_CAR_INDEX_0)->GetPosition().GetY();
-
-    lHngTestEntry.mStartPosition = Vector3(lStartPosition.GetX(), lPositionY, lStartPosition.GetY());
-    lHngTestEntry.mEndPosition = Vector3(lEndPosition.GetX(), lPositionY, lEndPosition.GetY());
-    lHngTestEntry.mbHit = lbHit;
-    mHngTestRingBuffer.Push(&lHngTestEntry);
-    ++miLastHngTestCount;
 }
 
 void ResetOnTrackDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
@@ -349,6 +247,106 @@ void ResetOnTrackDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpD
     {
         DrawResetOnTrackAISection(lpDisplay);
     }
+}
+
+// ARTIST's PushResetInfo body begins at 0x82778B30 (the export omits this body). The
+// request filter, angle/distance calculations, snapshot fields, and counter reset are
+// recovered from its raw assembly. The angle is reported in degrees.
+void ResetOnTrackDebugComponent::PushResetInfo(
+    const AIModuleIO::ResetOnTrackRequest* lpRequest,
+    const AIModuleIO::ResetOnTrackResult* lpResult)
+{
+    if (lpRequest->GetGlobalRaceCarIndex() !=
+            mpResetOnTrackManager->mePlayerGlobalRaceCarIndex &&
+        mbShowPlayerInfoOnly)
+    {
+        miLastHngTestCount = 0;
+        return;
+    }
+
+    const AICar* lpRequestCar =
+        mpResetOnTrackManager->GetAICar(lpRequest->GetGlobalRaceCarIndex());
+    const AICar* lpPlayerCar =
+        mpResetOnTrackManager->GetAICar(mpResetOnTrackManager->mePlayerGlobalRaceCarIndex);
+
+    const Vector3 lCarDirection = lpRequestCar->GetDirection();
+    const Vector3 lResetDirection = lpResult->GetResetDirection();
+    const f32 lfCarDirectionX = lCarDirection.GetX().GetFloat();
+    const f32 lfCarDirectionY = lCarDirection.GetY().GetFloat();
+    const f32 lfCarDirectionZ = lCarDirection.GetZ().GetFloat();
+    const f32 lfResetDirectionX = lResetDirection.GetX().GetFloat();
+    const f32 lfResetDirectionY = lResetDirection.GetY().GetFloat();
+    const f32 lfResetDirectionZ = lResetDirection.GetZ().GetFloat();
+    const f32 lfCarDirectionLength = sqrtf(
+        lfCarDirectionX * lfCarDirectionX +
+        lfCarDirectionY * lfCarDirectionY +
+        lfCarDirectionZ * lfCarDirectionZ);
+    const f32 lfResetDirectionLength = sqrtf(
+        lfResetDirectionX * lfResetDirectionX +
+        lfResetDirectionY * lfResetDirectionY +
+        lfResetDirectionZ * lfResetDirectionZ);
+    const f32 lfDirectionDot =
+        (lfCarDirectionX * lfResetDirectionX +
+         lfCarDirectionY * lfResetDirectionY +
+         lfCarDirectionZ * lfResetDirectionZ) /
+        (lfCarDirectionLength * lfResetDirectionLength);
+
+    f32 lfClampedDot = lfDirectionDot;
+    if (lfClampedDot < -1.0f)
+    {
+        lfClampedDot = -1.0f;
+    }
+    else if (lfClampedDot > 1.0f)
+    {
+        lfClampedDot = 1.0f;
+    }
+
+    const Vector3 lCarPosition = lpResult->GetResetPosition();
+    const Vector3 lPlayerPosition = lpPlayerCar->GetPosition();
+    const f32 lfDX = lCarPosition.GetX().GetFloat() - lPlayerPosition.GetX().GetFloat();
+    const f32 lfDY = lCarPosition.GetY().GetFloat() - lPlayerPosition.GetY().GetFloat();
+    const f32 lfDZ = lCarPosition.GetZ().GetFloat() - lPlayerPosition.GetZ().GetFloat();
+
+    ResetEntry lEntry;
+    lEntry.mRequest = *lpRequest;
+    lEntry.mResult = *lpResult;
+    lEntry.mfAngle = acosf(lfClampedDot) * KF_DEGREES_PER_RADIAN;
+    lEntry.mfDistanceToPlayer = sqrtf(lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ);
+    lEntry.miHngTestCount = miLastHngTestCount;
+    lEntry.mbHasDriver = lpRequestCar->meCarState == E_AI_CAR_STATE_IN_RANGE;
+    mResetRingBuffer.Push(&lEntry);
+    miLastHngTestCount = 0;
+}
+
+// ARTIST 0x82778D68. The function receives XZ-plane Vector2 endpoints, uses car zero's
+// current height for both stored Vector3s, pushes the HNG history entry, then increments
+// the count attached to the next accepted reset.
+void ResetOnTrackDebugComponent::PushHngTestInfo(
+    const Vector2 lStartPosition, const Vector2 lEndPosition, bool lbHit)
+{
+    HngTestEntry lHngTestEntry;
+    const f32 lPositionY =
+        mpResetOnTrackManager->GetAICar(E_GLOBAL_RACE_CAR_INDEX_0)->GetPosition().GetY();
+
+    lHngTestEntry.mStartPosition = Vector3(lStartPosition.GetX(), lPositionY, lStartPosition.GetY());
+    lHngTestEntry.mEndPosition = Vector3(lEndPosition.GetX(), lPositionY, lEndPosition.GetY());
+    lHngTestEntry.mbHit = lbHit;
+    mHngTestRingBuffer.Push(&lHngTestEntry);
+    ++miLastHngTestCount;
+}
+
+// ARTIST 0x82786890. The registered callback's first argument is the component user data;
+// the other incoming registers do not participate in the request.
+void ResetOnTrackDebugComponent::ResetPlayerCarOnTrackCallback(void* lpUserData)
+{
+    ResetOnTrackDebugComponent* lpThis =
+        static_cast<ResetOnTrackDebugComponent*>(lpUserData);
+    AIModuleIO::ResetOnTrackRequest lRequest;
+    lRequest.Construct(lpThis->mpResetOnTrackManager->mePlayerGlobalRaceCarIndex,
+                       CgsCore::KF_MPH_TO_MPS * 60.0f,
+                       0.0f,
+                       E_RESET_TYPE_STANDARD);
+    lpThis->mpResetOnTrackManager->PushResetOnTrackRequest(&lRequest);
 }
 
 void ResetOnTrackDebugComponent::DrawResetOnTrackAISection(

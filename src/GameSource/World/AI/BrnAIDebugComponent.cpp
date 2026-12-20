@@ -1,3 +1,4 @@
+
 #define CGS_ARTIST_UNITY_BRNAIDEBUGCOMPONENT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIDebugComponent.cpp"
 #include "GameSource/World/AI/BrnAIDebugComponent.h"
 
@@ -21,6 +22,7 @@
 #include "GameSource/World/AI/Route/BrnRoute.h"                                    // Route / RouteNode (state table)
 #include "SharedClasses/AI/AISectionsResourceType.h"
 #include "rw/math/vpu/vector3_operation.h"                                         // Magnitude / operator-
+#include "rw/math/vpu/vector2_operation.h"                                         // DrawAISectionEdge: Vector2 operator- / Normalize / Magnitude
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIDebugComponent.cpp"
 
 // BrnAI::AIDebugComponent -- the in-game "Main AI" debug overlay. Reconstructed from the X360
@@ -36,6 +38,7 @@
 // DrawAggressiveTargetPoints / DrawAggressiveWarning / DrawCarIndices / DrawChevrons /
 // DrawPortalTargets / DrawDirectDestinationVector / DrawResetOnTrackAISection / DrawAISectionEdge)
 // are not bodied here.
+
 
 namespace BrnAI
 {
@@ -146,72 +149,6 @@ namespace BrnAI
     extern f32 KF_MAX_MAX_MARKED_MAN_OVERTAKE_SPEED;
     extern f32 KF_MAX_MIN_MARKED_MAN_OVERTAKE_SPEED;
 
-
-// ARTIST82773B48: active fighting drivers with an aggression target draw both primitives
-// (DWARF :1458..:1472 locals).
-void AIDebugComponent::DrawAggressiveTargetPoints(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    for (s32 liDriverIndex = 0; liDriverIndex < KI_MAX_ACTIVE_RACE_CARS; ++liDriverIndex)
-    {
-        const AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];            // :1462
-        if (lpDriver->mbIsActive && lpDriver->GetCar()->meBehaviour == E_AI_BEHAVIOUR_FIGHTING &&
-            lpDriver->mAggression.mbTargetPosValid)
-        {
-            Vector3 lCarPos = lpDriver->GetCar()->GetPosition();                       // :1471
-            Vector3 lTargetPos = lpDriver->mAggression.mTargetPos;                     // :1472
-            lpDisplay->DrawSphere(lTargetPos, 1.5f, KU_AGGRESSIVE_COLOUR);
-            lpDisplay->DrawLine(lCarPos, lTargetPos, KU_AGGRESSIVE_COLOUR);
-        }
-    }
-}
-
-// ARTIST82773C18: warn over the targeted car while the fighting driver is in its slam state
-// (DWARF :1492..:1506 locals; the target's height through VecFloatRef<Y> + float and SetY).
-void AIDebugComponent::DrawAggressiveWarning(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    for (s32 liDriverIndex = 0; liDriverIndex < KI_MAX_ACTIVE_RACE_CARS; ++liDriverIndex)
-    {
-        const AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];            // :1496
-        if (lpDriver->mbIsActive && lpDriver->GetCar()->meBehaviour == E_AI_BEHAVIOUR_FIGHTING &&
-            lpDriver->mAggression.meAggressionState == E_AI_AGGRESSION_STATE_ATTACK_SLAM &&
-            lpDriver->mAggression.mpTargetCar)
-        {
-            Vector3 lTargetPos = lpDriver->mAggression.mpTargetCar->GetPosition();     // :1506
-            lTargetPos.SetY(lTargetPos.GetY() + 2.0f);
-            lpDisplay->DrawText(lTargetPos, "DANGER", 40.0f, KU_AGGRESSIVE_COLOUR);
-        }
-    }
-}
-
-// ARTIST827743A0: each active driver's index over its car ("%d", "%d*" while speed matching), in the
-// aggressive colour while fighting (DWARF :1665..:1672 locals).
-void AIDebugComponent::DrawCarIndices(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    for (s32 liDriverIndex = 0; liDriverIndex < KI_MAX_ACTIVE_RACE_CARS; ++liDriverIndex)
-    {
-        const AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];            // :1670
-        if (lpDriver->mbIsActive)
-        {
-            Vector3 lCarPos;                                                         // :1671
-            lCarPos = lpDriver->GetCar()->GetPosition();
-            char lacBuff[10];                                                          // :1672
-            CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "%d", liDriverIndex);
-            if (lpDriver->GetCar()->meBehaviour == E_AI_BEHAVIOUR_FIGHTING)
-            {
-                if (lpDriver->mAggression.meSpeedMatchType != 0)
-                {
-                    CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "%d*", liDriverIndex);
-                }
-                lpDisplay->DrawText(lCarPos, lacBuff, 40.0f, KU_AGGRESSIVE_COLOUR);
-            }
-            else
-            {
-                lpDisplay->DrawText(lCarPos, lacBuff, 24.0f, KU_STATE_TEXT_COLOUR);
-            }
-        }
-    }
-}
-
 namespace
 {
     __vector4 DebugRcpSqrt2(__vector4 lSquared)
@@ -224,68 +161,14 @@ namespace
         lCorrection = __vnmsubfp(lSquared, __vmulfp(lEstimate, lEstimate), lOne);
         return __vmaddfp(__vmulfp(lEstimate, lHalf), lCorrection, lEstimate);
     }
+
     __vector4 DebugDot2(__vector4 lLeft, __vector4 lRight)
     {
         const __vector4 lProduct = __vmulfp(lLeft, lRight);
         return __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1));
     }
-}
-
-// ARTIST8277F390: find section edges at this portal, then draw the direction marker.
-void AIDebugComponent::DrawAISectionEdge(CgsDev::Debug3DImmediateRender* lpDisplay,
-    const AISection* lpSection, s32 liPortal, Vector3 lDirection, s32 liAlpha) const
-{
-    const Portal* lpPortal = lpSection->GetPortal(static_cast<u8>(liPortal));
-    const Vector3 lPortalPosition = lpPortal->GetPosition();
-    const __vector4 lPortal2 = {lPortalPosition.mV.x, lPortalPosition.mV.z, 0.0f, 0.0f};
-    const __vector4 lDirection2 = {lDirection.mV.x, lDirection.mV.z, 0.0f, 0.0f};
-    for (u32 i = 0; i < 4; ++i)
-    {
-        const AISection::Vector2& lrStart = lpSection->mpaCorners[i];
-        const AISection::Vector2& lrEnd = lpSection->mpaCorners[(i + 1) % 4];
-        const __vector4 lStart = {lrStart.x, lrStart.y, 0.0f, 0.0f};
-        const __vector4 lEnd = {lrEnd.x, lrEnd.y, 0.0f, 0.0f};
-        const __vector4 lEdge = __vsubfp(lStart, lEnd);
-        const __vector4 lNormal = __vmulfp(lEdge, DebugRcpSqrt2(DebugDot2(lEdge, lEdge)));
-        const f32 lfDirection = DebugDot2(lNormal, lDirection2).x;
-        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-        const __vector4 lCentre = __vmulfp(__vaddfp(lStart, lEnd), lHalf);
-        const __vector4 lDelta = __vsubfp(lCentre, lPortal2);
-        const __vector4 lSquared = DebugDot2(lDelta, lDelta);
-        f32 lfDistance = __vmulfp(lSquared, DebugRcpSqrt2(lSquared)).x;
-        if (lSquared.x == 0.0f) lfDistance = 0.0f;
-        if (lfDistance < 1.0f)
-        {
-            const f32 lfHeight = lpSection->GetPortal(static_cast<u8>(liPortal))->GetPositionY();
-            const Vector3 lStartBottom(lrStart.x, lfHeight - 40.0f, lrStart.y);
-            const Vector3 lStartTop(lrStart.x, lfHeight, lrStart.y);
-            const Vector3 lEndTop(lrEnd.x, lfHeight, lrEnd.y);
-            const Vector3 lEndBottom(lrEnd.x, lfHeight - 40.0f, lrEnd.y);
-            rw::RGBA lColour;
-            if (std::fabs(lfDirection) < 0.1f)
-            {
-                lColour.m_rgba = (static_cast<u32>(liAlpha) << 24) | 0x004040FFu;
-                lpDisplay->DrawSolidQuad(lStartBottom, lStartTop, lEndTop, lEndBottom, lColour);
-            }
-            else
-            {
-                lColour.m_rgba = (static_cast<u32>(liAlpha) << 24) | 0x0000FF00u;
-                lpDisplay->DrawSolidQuad(lStartBottom, lStartTop, lEndTop, lEndBottom, lColour);
-                lColour.m_rgba = (static_cast<u32>(liAlpha) << 24) | 0x000000FFu;
-                if (lfDirection < 0.0f)
-                    lpDisplay->DrawSolidTriangle(Vector3(lrStart.x, lfHeight - 12.0f, lrStart.y),
-                        Vector3(lrStart.x, lfHeight - 2.0f, lrStart.y), Vector3(lrEnd.x, lfHeight - 6.0f, lrEnd.y), lColour);
-                else
-                    lpDisplay->DrawSolidTriangle(Vector3(lrStart.x, lfHeight - 6.0f, lrStart.y),
-                        Vector3(lrEnd.x, lfHeight - 2.0f, lrEnd.y), Vector3(lrEnd.x, lfHeight - 12.0f, lrEnd.y), lColour);
-            }
-        }
-    }
-}
-
-namespace
-{
     Vector3 NormalizeDebugVector(Vector3 lVector);
+
     // ARTIST8278BE6C..AC and 8278C020..3C use one rsqrt refinement.
     Vector3 NormalizeDebugVectorOne(Vector3 lVector)
     {
@@ -298,6 +181,7 @@ namespace
         Vector3 lResult; lResult.mV = __vmulfp(lVector.mV, lEstimate);
         return lResult;
     }
+
     f32 DebugLength3(Vector3 lVector)
     {
         const __vector4 lSquared = __vmsum3fp(lVector.mV, lVector.mV);
@@ -305,97 +189,14 @@ namespace
         return __vsel(__vmulfp(lSquared, DebugRcpSqrt2(lSquared)), lZero,
                       __vcmpeqfp(lZero, lSquared)).x;
     }
+
     f32 DebugClampedDot3(Vector3 lLeft, Vector3 lRight)
     {
         const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
         const __vector4 lMinusOne = __vcfsx(__vspltisw(-1), 0);
         return __vminfp(__vmaxfp(__vmsum3fp(lLeft.mV, lRight.mV), lMinusOne), lOne).x;
     }
-}
 
-// ARTIST8278BBE0: draw alternate portals at junctions ahead of car zero.
-void AIDebugComponent::DrawChevrons(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    const AICar& lrCar = mpAIModule->maAICars[0];
-    const Vector3 lCarPosition = lrCar.GetPosition();
-    const Vector3 lCarDirection = lrCar.GetDirection();
-    const Route* lpRoute = lrCar.GetRoute();
-    if (!lrCar.HasValidRoute()) return;
-    Vector3 lPreviousPortal(0.0f, 0.0f, 0.0f);
-    for (s32 i = 0; i < lpRoute->GetNodeCount() - 1; ++i)
-    {
-        const RouteNode* lpNode = lpRoute->GetNode(i);
-        const RouteNode* lpNext = lpRoute->GetNode(i + 1);
-        const AISection* lpSection = mpAISectionsData->GetAISection(lpNode->GetSectionIndex());
-        if (lpSection->mu8NumPortals > 2)
-        {
-            for (u32 j = 0; j < lpSection->mu8NumPortals; ++j)
-            {
-                const Portal* lpPortal = lpSection->GetPortal(static_cast<u8>(j));
-                const Vector3 lPortalPosition = lpPortal->GetPosition();
-                if (j != lpNode->GetPortalIndex() && DebugLength3(lPreviousPortal - lPortalPosition) > 10.0f &&
-                    lpSection->GetPortal(static_cast<u8>(j))->mu8NumBoundaryLines)
-                {
-                    const Vector3 lToPortal = lPortalPosition - lCarPosition;
-                    const f32 lfForwardAngle = XboxMath::XMVectorACos(DebugClampedDot3(
-                        NormalizeDebugVectorOne(lToPortal), NormalizeDebugVectorOne(lCarDirection))) * 57.295780181884766f;
-                    if (!(lfForwardAngle > KF_RIGHT_ANGLE))
-                    {
-                        const BoundaryLine* lpBoundary = lpSection->GetPortal(static_cast<u8>(j))->GetBoundaryLine(0);
-                        CGS_ASSERT_AT(lpBoundary != 0, "lpBoundry != NULL", CGS_ARTIST_FILE, 1778);
-                        const Vector3 lBoundary(lpBoundary->GetX(0) - lpBoundary->GetX(1), 0.0f,
-                            lpBoundary->GetY(0) - lpBoundary->GetY(1));
-                        const Vector3 lBoundaryDirection = NormalizeDebugVectorOne(NormalizeDebugVector(lBoundary));
-                        f32 lfAngle = std::fabs(XboxMath::XMVectorACos(DebugClampedDot3(
-                            lBoundaryDirection, NormalizeDebugVectorOne(lCarDirection))) * 57.295780181884766f);
-                        CGS_ASSERT_AT(lfAngle <= KF_STRAIGHT_ANGLE, "lfAlphaProportion <= KF_STRAIGHT_ANGLE", CGS_ARTIST_FILE, 1796);
-                        if (lfAngle > KF_RIGHT_ANGLE) lfAngle = KF_STRAIGHT_ANGLE - lfAngle;
-                        __vector4 lScale; lScale.x = 128.0f; lScale.y = lScale.z = lScale.w = 128.0f;
-                        __vector4 lFraction; lFraction.x = lfAngle / KF_RIGHT_ANGLE;
-                        lFraction.y = lFraction.z = lFraction.w = lFraction.x;
-                        const __vector4 lZero = __vspltisw(0);
-                        const s32 liAlpha = static_cast<s32>(__vmaddfp(lScale, lFraction, lZero).x);
-                        const Vector3 lNode(lpNode->GetPositionX(), 0.0f, lpNode->GetPositionZ());
-                        const Vector3 lNext(lpNext->GetPositionX(), 0.0f, lpNext->GetPositionZ());
-                        DrawAISectionEdge(lpDisplay, lpSection, static_cast<s32>(j),
-                            NormalizeDebugVector(lNext - lNode), liAlpha);
-                    }
-                }
-            }
-        }
-        lPreviousPortal = lpSection->GetPortal(lpNode->GetPortalIndex())->GetPosition();
-    }
-}
-
-// ARTIST82773D28 (export hole): four nearby-vehicle boundary lines at car height + 0.3.
-void AIDebugComponent::DrawNearbyVehicles(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    for (s32 i = 0; i < KI_MAX_ACTIVE_RACE_CARS; ++i)
-    {
-        AIDriver& lrDriver = mpAIModule->maAIDrivers[i];
-        if (lrDriver.mpCar)
-        {
-            // The original makes this initial position call before iterating the nearby list.
-            lrDriver.mpCar->GetPosition();
-            for (s32 j = 0; j < lrDriver.mNearbyVehicles.GetCount(); ++j)
-            {
-                const NearbyVehicle* lpVehicle = lrDriver.mNearbyVehicles.GetVehiclePointer(j);
-                for (s32 k = 0; k < NearbyVehicle::KI_TRAFFIC_NUM_HNG_LINES; ++k)
-                {
-                    const BoundaryLine& lrLine = lpVehicle->maHNGLines[k];
-                    const f32 lfStartHeight = lrDriver.mpCar->GetPosition().mV.y + 0.3f;
-                    const Vector3 lStart(lrLine.GetX(0), lfStartHeight, lrLine.GetY(0));
-                    const f32 lfEndHeight = lrDriver.mpCar->GetPosition().mV.y + 0.3f;
-                    const Vector3 lEnd(lrLine.GetX(1), lfEndHeight, lrLine.GetY(1));
-                    lpDisplay->DrawLine(lStart, lEnd, KU_TRAFFIC_LINE_COLOUR);
-                }
-            }
-        }
-    }
-}
-
-namespace
-{
     // ARTIST827738F8 uses an unguarded rsqrt estimate and two refinements.
     Vector3 NormalizeDebugVector(Vector3 lVector)
     {
@@ -410,175 +211,21 @@ namespace
         Vector3 lResult; lResult.mV = __vmulfp(lVector.mV, lEstimate);
         return lResult;
     }
-}
 
-// ARTIST827738F8: each active driver's steering target and ground-plane velocity as lines from its
-// car (DWARF :1408..:1436 locals; the SDK Normalize and the VecFloat operators).
-void AIDebugComponent::DrawCarControlData(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    for (s32 liDriverIndex = 0; liDriverIndex < KI_MAX_ACTIVE_RACE_CARS; ++liDriverIndex)
+    // The route section after the car's next route node, 0x7FFF when there is none.
+    u16 GetNextNextRouteSectionIndex(const AICar* lpCar)
     {
-        AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];                  // :1412
-        if (lpDriver->mpCar)
+        if (lpCar->HasValidRoute())
         {
-            Vector3 lCarPos = lpDriver->mpCar->GetPosition();                         // :1417
-            Vector3 lLineStart = lCarPos;                                             // :1418
-            Vector3 lLineEnd;                                                         // :1419
-            if (lpDriver->mbIsActive && lpDriver->mbIsRacingLineInitialised)
+            const s32 liNode = lpCar->GetNextRouteNodeIndex() + 1;
+            if (liNode >= 0 && liNode < lpCar->GetRoute()->GetNodeCount())
             {
-                Vector3 lTargetVector = rw::math::vpu::Normalize(lpDriver->GetDirectVector3D()); // :1429
-                lLineEnd = lLineStart + lTargetVector * KF_AT_DISPLAY_VECTOR_LENGTH;
-                lpDisplay->DrawLine(lLineStart, lLineEnd, KU_DRIVER_TARGET_LINE_COLOUR);
-
-                Vector3 lVelocityVector = lpDriver->mpCar->GetVelocity();             // :1436
-                lVelocityVector.SetY(0.0f);
-                lVelocityVector = rw::math::vpu::Normalize(lVelocityVector);
-                lLineEnd = lLineStart + lVelocityVector * KF_AT_DISPLAY_VECTOR_LENGTH;
-                lpDisplay->DrawLine(lLineStart, lLineEnd, KU_VELOCITY_LINE_COLOUR);
+                return lpCar->GetRoute()->GetNode(liNode)->GetSectionIndex();
             }
         }
+        return 0x7FFF;
     }
-}
 
-// ARTIST82773798: the cached portal targets are plotted at car height plus eight.
-void AIDebugComponent::DrawPortalTargets(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    for (s32 i = 0; i < KI_MAX_ACTIVE_RACE_CARS; ++i)
-    {
-        AIDriver& lrDriver = mpAIModule->maAIDrivers[i];
-        if (lrDriver.mbIsActive && lrDriver.mbIsRacingLineInitialised)
-        {
-            const Vector3 lCarPosition = lrDriver.mpCar->GetPosition();
-            RacingLine& lrLine = lrDriver.mRacingLine;
-            for (s32 j = lrLine.mFirstSectionInCache; j < lrLine.mLastSectionInCache; ++j)
-            {
-                const SectionData* lpSection = lrDriver.mRacingLineGenerator.GetSectionPointer(&lrLine, j);
-                const Vector3 lTarget(lpSection->mPortalEntranceAndExit.mV.z,
-                    lCarPosition.mV.y + 8.0f, lpSection->mPortalEntranceAndExit.mV.w);
-                lpDisplay->DrawSolidSphere(lTarget, 2.0f, KU_ROUTE_LINE_COLOUR);
-            }
-        }
-    }
-}
-
-// ARTIST827735D8: a box on the current car (lifted by KF_CAR_YOFFSET) and its route as line segments
-// between the nodes (lifted by KF_ROUTE_YOFFSET), the next node's segment in the racing-line colour
-// (DWARF :1130..:1148 locals; the lifts through VecFloatRef<Y> + float and SetY).
-void AIDebugComponent::DrawAICarRoute(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    Vector3 lPreviousPosition(0.0f, 0.0f, 0.0f);                                       // :1133
-    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];                      // :1131
-    const Route* lpRoute = lpAICar->GetRoute();                                        // :1132
-    Vector3 lPosition = lpAICar->GetPosition();                                        // :1134
-    lPosition.SetY(lPosition.GetY() + KF_CAR_YOFFSET);
-    lpDisplay->DrawSolidBox(lPosition + K_CURRENT_CAR_SIZE, lPosition - K_CURRENT_CAR_SIZE, KU_CURRENT_CAR_COLOUR);
-
-    for (s32 liNodeIndex = 0; liNodeIndex < lpRoute->GetNodeCount(); ++liNodeIndex)    // :1142
-    {
-        const RouteNode* lpNode = lpRoute->GetNode(liNodeIndex);                       // :1146
-        Vector3 lNodePosition = lpNode->GetPositionWithZeroY();                        // :1148 (lPosition)
-        lNodePosition.SetY(lNodePosition.GetY() + KF_ROUTE_YOFFSET);
-        if (liNodeIndex != 0)
-        {
-            lpDisplay->DrawLine(lPreviousPosition, lNodePosition,
-                                liNodeIndex == lpAICar->miNextRouteNodeIndex ? KU_RACING_LINE_COLOUR1
-                                                                             : KU_ROUTE_LINE_COLOUR);
-        }
-        lPreviousPosition = lNodePosition;
-    }
-}
-
-// ARTIST827671C8: draw the current car's reset-on-track section: the line between its two portals and
-// a box on each (DWARF :1220..:1226 locals; the four extents are Vector3 temporaries).
-void AIDebugComponent::DrawResetOnTrackAISection(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];                       // :1220
-    if (lpAICar->GetResetOnTrackSectionIndex() != 0x7FFF)
-    {
-        const AISection* lpAISection = mpAISectionsData->GetAISection(lpAICar->GetResetOnTrackSectionIndex()); // :1224
-        Vector3 lStartPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackStartPortal())->GetPosition(); // :1225
-        Vector3 lEndPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackEndPortal())->GetPosition();     // :1226
-        lpDisplay->DrawLine(lStartPortalPosition, lEndPortalPosition, rw::RGBA(255, 255, 0, 255));
-        lpDisplay->DrawSolidBox(lStartPortalPosition - Vector3(3.0f, 3.0f, 3.0f),
-                                lStartPortalPosition + Vector3(3.0f, 3.0f, 3.0f), rw::RGBA(255, 0, 0, 255));
-        lpDisplay->DrawSolidBox(lEndPortalPosition - Vector3(0.25f, 0.25f, 0.25f),
-                                lEndPortalPosition + Vector3(0.25f, 0.25f, 0.25f), rw::RGBA(0, 0, 255, 255));
-    }
-}
-
-// ARTIST8278BAC8: draw at most two route sections starting at the current node. DWARF BrnAIDebugComponent.cpp:1180..:1201
-// lists the locals (lpAICar, liStartRouteNode, liNumNodesAvailable, liEndRouteNode, the u16 luNodeIndex, and per node
-// lpRouteNode, lbPlayerSection, lpAISection) and the calls (HasValidRoute, GetNextRouteNodeIndex, vpu::Min<int>, GetNode,
-// GetBestSectionIndex, GetAISection, DrawAllSectionData); ARTIST's loop index is the u16 (clrlwi r30, r11, 16 after +1).
-void AIDebugComponent::DrawAICarSection(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];                      // :1180
-    if (lpAICar->HasValidRoute())
-    {
-        const s32 liStartRouteNode = lpAICar->GetNextRouteNodeIndex();                 // :1188
-        const s32 liNumNodesAvailable = lpAICar->GetRoute()->GetNodeCount() - liStartRouteNode; // :1189
-        const s32 liEndRouteNode = liStartRouteNode +
-                                   rw::math::vpu::Min<s32>(liNumNodesAvailable, KI_NUM_SECTIONS_DISPLAYED); // :1190
-        for (u16 luNodeIndex = static_cast<u16>(liStartRouteNode); luNodeIndex < liEndRouteNode; luNodeIndex++) // :1191
-        {
-            const RouteNode* lpRouteNode = lpAICar->GetRoute()->GetNode(luNodeIndex);  // :1198
-            const bool lbPlayerSection = lpRouteNode->GetSectionIndex() == lpAICar->GetBestSectionIndex(); // :1199
-            const AISection* lpAISection = mpAISectionsData->GetAISection(lpRouteNode->GetSectionIndex()); // :1201
-            BrnAIDebugUtils::DrawAllSectionData(lpDisplay, lpAISection, lbPlayerSection);
-        }
-    }
-}
-
-// ARTIST8277F228: draw the first portal of each driver's final route section to its car.
-void AIDebugComponent::DrawDirectDestinationVector(CgsDev::Debug3DImmediateRender* lpDisplay) const
-{
-    for (s32 i = 0; i < KI_MAX_ACTIVE_RACE_CARS; ++i)
-    {
-        const AIDriver& lrDriver = mpAIModule->maAIDrivers[i];
-        const AICar* lpCar = lrDriver.mpCar;
-        if (lpCar && lpCar->HasValidRoute() && lpCar->GetRoute()->GetNodeCount() > 1)
-        {
-            const u16 luSection = lpCar->GetSectionIndexOfLastSectionInRoute();
-            const AISectionsData* lpSections = mpAIModule->GetAISectionsData();
-            const Vector3 lPortal = lpSections->GetAISection(luSection)->GetPortal(0)->GetPosition();
-            const Vector3 lCar = lpCar->GetPosition();
-            lpDisplay->DrawLine(lPortal, lCar, KU_DRIVER_TARGET_LINE_COLOUR);
-        }
-    }
-}
-
-// ARTIST82796A08: preserve each original flag and per-draw call in console order.
-void AIDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
-{
-    // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
-// the XDK hoists the assert literals.
-    CGS_ASSERT_AT(mpAIModule != 0, "mpAIModule != NULL", CGS_ARTIST_FILE, 283);
-    if (mbDrawAllDriverData)
-    {
-        mbDrawRacingLines = true;
-        mbDrawPortalTargets = true;
-        mbDrawDirectVector = true;
-        mbDrawControlData = true;
-    }
-    if (mbDrawAICarStatesOnCar) DrawAIStatesOnCar(lpDisplay);
-    if (mbDrawHNGMap)
-    {
-        AIDriver& lrDriver = mpAIModule->maAIDrivers[0];
-        if (lrDriver.mbIsActive && lrDriver.mbIsRacingLineInitialised)
-            lrDriver.mRacingLineGenerator.RenderHardNoGoMap(&lrDriver.mRacingLine);
-    }
-    if (mbDrawAICarRoute) DrawAICarRoute(lpDisplay);
-    if (mbDrawCurrentSection) DrawAICarSection(lpDisplay);
-    if (mbDrawResetOnTrackSection) DrawResetOnTrackAISection(lpDisplay);
-    if (mbDrawPortalTargets) DrawPortalTargets(lpDisplay);
-    if (mbDrawDestinationVector) DrawDirectDestinationVector(lpDisplay);
-    if (mbDrawControlData) DrawCarControlData(lpDisplay);
-    if (mbDrawAggressiveTargetPoints) DrawAggressiveTargetPoints(lpDisplay);
-    if (mbDrawAggressiveWarning) DrawAggressiveWarning(lpDisplay);
-    if (mbDrawAICarStatesTable) DrawCarIndices(lpDisplay);
-    if (mbDrawNearbyVehicles) DrawNearbyVehicles(lpDisplay);
-    if (mbDrawCarIndices && !mbDrawAICarStatesTable) DrawCarIndices(lpDisplay);
-    if (mbDrawChevrons) DrawChevrons(lpDisplay);
 }
 
 void AIDebugComponent::AssertNativeLayout()
@@ -595,7 +242,6 @@ void AIDebugComponent::AssertNativeLayout()
     CGS_STATIC_ASSERT((offsetof(AIDebugComponent, mPIDDebugData) == 0x38E8), "PID debug data offset");
     CGS_STATIC_ASSERT((sizeof(AIDebugComponent) == 0x38F8), "AI debug size");
 }
-
 
 // ARTIST 0x82767090: the portal-target flag at +0x2e is deliberately untouched.
 void AIDebugComponent::Construct(AIModule* lpAIModule)
@@ -659,6 +305,76 @@ void AIDebugComponent::Destruct()
     CgsDev::DebugComponent::Destruct();
 }
 
+// ARTIST82796A08: preserve each original flag and per-draw call in console order.
+void AIDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
+{
+    // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+    CGS_ASSERT_AT(mpAIModule != 0, "mpAIModule != NULL", CGS_ARTIST_FILE, 283);
+    if (mbDrawAllDriverData)
+    {
+        mbDrawRacingLines = true;
+        mbDrawPortalTargets = true;
+        mbDrawDirectVector = true;
+        mbDrawControlData = true;
+    }
+    if (mbDrawAICarStatesOnCar) DrawAIStatesOnCar(lpDisplay);
+    if (mbDrawHNGMap)
+    {
+        AIDriver& lrDriver = mpAIModule->maAIDrivers[0];
+        if (lrDriver.mbIsActive && lrDriver.mbIsRacingLineInitialised)
+            lrDriver.mRacingLineGenerator.RenderHardNoGoMap(&lrDriver.mRacingLine);
+    }
+    if (mbDrawAICarRoute) DrawAICarRoute(lpDisplay);
+    if (mbDrawCurrentSection) DrawAICarSection(lpDisplay);
+    if (mbDrawResetOnTrackSection) DrawResetOnTrackAISection(lpDisplay);
+    if (mbDrawPortalTargets) DrawPortalTargets(lpDisplay);
+    if (mbDrawDestinationVector) DrawDirectDestinationVector(lpDisplay);
+    if (mbDrawControlData) DrawCarControlData(lpDisplay);
+    if (mbDrawAggressiveTargetPoints) DrawAggressiveTargetPoints(lpDisplay);
+    if (mbDrawAggressiveWarning) DrawAggressiveWarning(lpDisplay);
+    if (mbDrawAICarStatesTable) DrawCarIndices(lpDisplay);
+    if (mbDrawNearbyVehicles) DrawNearbyVehicles(lpDisplay);
+    if (mbDrawCarIndices && !mbDrawAICarStatesTable) DrawCarIndices(lpDisplay);
+    if (mbDrawChevrons) DrawChevrons(lpDisplay);
+}
+
+// The index of the AI section under the player car (or "Invalid"), the drift state of the current
+// AI car, the AI state table and the buzz-by timer.
+void AIDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
+{
+    if (mbDrawCarUnderSection)
+    {
+        AICar* lpAICar = mpAIModule->GetPlayerCar();   // DWARF :389
+        if (lpAICar->muBestSectionIndex == 0x7FFF)
+        {
+            lpDisplay->DrawText("Invalid", K_DRIFT_TEXT_POSITION, 40.0f, rw::RGBA(255, 255, 255, 255), false);
+        }
+        else
+        {
+            CgsDev::SimpleStrStream lStream;
+            lStream.Reset();
+            lStream << static_cast<s32>(lpAICar->muBestSectionIndex);
+            lpDisplay->DrawText(lStream.GetBuffer(), K_DRIFT_TEXT_POSITION, 40.0f, rw::RGBA(255, 255, 255, 255), false);
+        }
+    }
+
+    if (mbDrawDriftingDebug)
+    {
+        DrawDriftingDebug(lpDisplay);
+    }
+
+    if (mbDrawAICarStatesTable)
+    {
+        DrawAIStatesTable(lpDisplay);
+    }
+
+    if (mbDrawBuzzTime)
+    {
+        mpAIModule->mBuzzBy.DrawBuzzTimer();
+    }
+}
+
 // @0x827671B8  The component's display name in the debug menu.
 const char* AIDebugComponent::GetName() const
 {
@@ -669,17 +385,6 @@ const char* AIDebugComponent::GetName() const
 const char* AIDebugComponent::GetPath() const
 {
     return "AI";
-}
-
-// ARTIST 0x82767428.
-void AIDebugComponent::DeactiveateDriversCallback(void* lpUserData)
-{
-    AIModule& lrModule = *static_cast<AIModule*>(lpUserData);
-    for (s32 liDriver = 0; liDriver < KI_MAX_ACTIVE_RACE_CARS; ++liDriver)
-    {
-        AIDriver& lrDriver = lrModule.maAIDrivers[liDriver];
-        lrDriver.mbIsActive = !lrDriver.mbIsActive;
-    }
 }
 
 // ARTIST 0x8277E578.
@@ -771,202 +476,6 @@ void AIDebugComponent::OnActivate()
     SetRange(&miCurrentAICar, 0, KI_MAX_OUT_OF_RANGE_RACE_CARS - 1);
     RegisterVariable(&mbDrawChevrons, "Legacy", "Draw chevrons");
     RegisterVariable(&RacingLineGenerator::mbDrawAvoidanceDebug, "Legacy", "Draw avoidance debug");
-}
-
-namespace
-{
-    // The route section after the car's next route node, 0x7FFF when there is none.
-    u16 GetNextNextRouteSectionIndex(const AICar* lpCar)
-    {
-        if (lpCar->HasValidRoute())
-        {
-            const s32 liNode = lpCar->GetNextRouteNodeIndex() + 1;
-            if (liNode >= 0 && liNode < lpCar->GetRoute()->GetNodeCount())
-            {
-                return lpCar->GetRoute()->GetNode(liNode)->GetSectionIndex();
-            }
-        }
-        return 0x7FFF;
-    }
-
-}
-
-// The index of the AI section under the player car (or "Invalid"), the drift state of the current
-// AI car, the AI state table and the buzz-by timer.
-void AIDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
-{
-    if (mbDrawCarUnderSection)
-    {
-        AICar* lpAICar = mpAIModule->GetPlayerCar();   // DWARF :389
-        if (lpAICar->muBestSectionIndex == 0x7FFF)
-        {
-            lpDisplay->DrawText("Invalid", K_DRIFT_TEXT_POSITION, 40.0f, rw::RGBA(255, 255, 255, 255), false);
-        }
-        else
-        {
-            CgsDev::SimpleStrStream lStream;
-            lStream.Reset();
-            lStream << static_cast<s32>(lpAICar->muBestSectionIndex);
-            lpDisplay->DrawText(lStream.GetBuffer(), K_DRIFT_TEXT_POSITION, 40.0f, rw::RGBA(255, 255, 255, 255), false);
-        }
-    }
-
-    if (mbDrawDriftingDebug)
-    {
-        DrawDriftingDebug(lpDisplay);
-    }
-
-    if (mbDrawAICarStatesTable)
-    {
-        DrawAIStatesTable(lpDisplay);
-    }
-
-    if (mbDrawBuzzTime)
-    {
-        mpAIModule->mBuzzBy.DrawBuzzTimer();
-    }
-}
-
-// The drift state of the current AI car while it is in range.
-void AIDebugComponent::DrawDriftingDebug(CgsDev::Debug2DImmediateRender* lpDisplay)
-{
-    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];   // DWARF :1915
-    if (lpAICar->meCarState == E_AI_CAR_STATE_IN_RANGE)
-    {
-        lpDisplay->DrawText(KAAC_DRIFT_BEHAVIOUR[lpAICar->GetDriver()->GetDriftState()], K_DRIFT_TEXT_POSITION,
-                            KF_DRIFT_TEXT_SIZE, rw::RGBA(255, 255, 255, 255), false);
-    }
-}
-
-// Over each active AI-driven car, one line with whichever per-car read-outs are toggled on,
-// shrinking with distance from the player. A player car in the junkyard just says so.
-void AIDebugComponent::DrawAIStatesOnCar(CgsDev::Debug3DImmediateRender* lpDisplay)
-{
-    const rw::RGBA KCOLOUR_TEXT(255, 64, 64, 255);
-
-    for (EActiveRaceCarIndex leActiveCar = E_ACTIVE_RACE_CAR_INDEX_0;
-         leActiveCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveCar++)
-    {
-        AIDriver* lpDriver = mpAIModule->GetAIDriver(leActiveCar);
-        if (!lpDriver->IsActive())
-        {
-            continue;
-        }
-
-        const AICar* lpCar = lpDriver->GetCar();
-        if (lpCar->mbIsPlayer)
-        {
-            if (lpCar->mbIsInJunkYard)
-            {
-                CgsDev::SimpleStrStream lStream;
-                lStream << "In Junk Yard ";
-                lpDisplay->DrawText(lpCar->GetPosition(), lStream.GetBuffer(), 32.0f, KCOLOUR_TEXT);
-            }
-            continue;
-        }
-
-        CgsDev::SimpleStrStream lStream;
-        CgsDev::StrStreamBase&  lrStream     = lStream;
-        const AIAggression&     lrAggression = *lpDriver->GetAggression();
-
-        if (mbDrawProximityOnCar)
-        {
-            lStream << "prox " << lpCar->miProximityIndex << " ";
-        }
-        if (mbDrawBehaviourOnCar)
-        {
-            lStream << KAPC_BEHAVIOUR[lpCar->meBehaviour];
-            lStream << " ";
-        }
-        if (mbDrawSpeedOnCar)
-        {
-            lStream << lpCar->GetSpeed() * CgsCore::KF_MPS_TO_MPH;
-            lStream << "mph ";
-        }
-        if (mbDrawFanModeOnCar)
-        {
-            lStream << KAPC_BIAS_NAMES[lpDriver->mSteeringFan.meBiasMode];
-            lStream << " ";
-        }
-        if (mbDrawAggressionStateOnCar)
-        {
-            lStream << KAPC_AGGRESSION_STATE_NAMES[lrAggression.GetAggressionState()];
-            lStream << " ";
-            if (lrAggression.GetAggressionState() == E_AI_AGGRESSION_STATE_DROP_BACK_TO_SLAM)
-            {
-                lStream << lrAggression.GetLeadingSeparation(lrAggression.mpCar, lrAggression.mpTargetCar);
-                lStream << " ";
-            }
-        }
-        if (mbDrawAggressionLevelOnCar)
-        {
-            lStream << lpCar->mAggressiveness.GetAggressionLevel();
-            lStream << " ";
-        }
-        if (mbDrawPersonalityTypeOnCar)
-        {
-            lStream << KAPC_PERSONALITY_TYPE_NAMES[lpCar->mePersonalityType];
-            lStream << " ";
-        }
-        if (mbDrawScheduleOffsetOnCar)
-        {
-            lStream << lpCar->mfScheduleOffset0;
-            lStream << "/" << lpCar->mfScheduleOffset1;
-        }
-        if (mbDrawInvulnerabilityOnCar)
-        {
-            lrStream << lpDriver->IsInvulnerable();
-        }
-        if (mbDrawPlayerSlowSpeedTimeOnCar)
-        {
-            lStream << lpDriver->mfPlayerSlowSpeedTime;
-        }
-        if (mbDrawSpeedMatchingOnCar)
-        {
-            lStream << KAPC_SPEED_MATCHING_NAMES[lrAggression.meSpeedMatchType];
-            lStream << " ";
-        }
-
-        f32 lfDistanceShrink = lpCar->GetDistanceToPlayer() * 0.1f;
-        lfDistanceShrink = (-lfDistanceShrink >= 0.0f) ? 0.0f : lfDistanceShrink;
-        lfDistanceShrink = (10.0f - lfDistanceShrink >= 0.0f) ? lfDistanceShrink : 10.0f;
-
-        lpDisplay->DrawText(lpCar->GetPosition(), lStream.GetBuffer(), 18.0f - lfDistanceShrink, KCOLOUR_TEXT);
-    }
-}
-
-// One cell of the state table at the running cursor, every other row dimmed to two thirds (and
-// made opaque), then the cursor moves down a row.
-void AIDebugComponent::StateTableDrawEntry(CgsDev::Debug2DImmediateRender* lpDisplay, const char* lpcText, rw::RGBA lColour)
-{
-    const s32 liRow = static_cast<s32>(mfStateTableY / KF_STATE_TABLE_SPACING_Y);
-    if (liRow % 2 == 0)
-    {
-        lColour = rw::RGBA(lColour.GetRed() * 2 / 3, lColour.GetGreen() * 2 / 3, lColour.GetBlue() * 2 / 3, 255);
-    }
-
-    lpDisplay->DrawText(lpcText, mfStateTableX, mfStateTableY, KF_STATE_TABLE_FONT_SIZE, lColour);
-    mfStateTableY += KF_STATE_TABLE_SPACING_Y;
-}
-
-void AIDebugComponent::StateTableBegin()
-{
-    mfStateTableX = KF_STATE_TABLE_X;
-    mfStateTableY = KF_STATE_TABLE_Y;
-}
-
-// The header column is wider than the per-car columns (PS3 0x9B5854 folds the header step to 230).
-void AIDebugComponent::StateTableNextColumn()
-{
-    if (mfStateTableX == KF_STATE_TABLE_X)
-    {
-        mfStateTableX += KF_STATE_TABLE_HEADER_SPACING_X;
-    }
-    else
-    {
-        mfStateTableX += KF_STATE_TABLE_SPACING_X;
-    }
-    mfStateTableY = KF_STATE_TABLE_Y;
 }
 
 // The label column, then one column per active AI car (up to eight): indices, range state, speeds,
@@ -1335,6 +844,491 @@ void AIDebugComponent::DrawAIStatesTable(CgsDev::Debug2DImmediateRender* lpDispl
             lStream << lpCar->mAggressiveness.GetProximityToSpeedMatch();
             StateTableDrawEntry(lpDisplay, lStream.GetBuffer(), lColour);
         }
+    }
+}
+
+// Over each active AI-driven car, one line with whichever per-car read-outs are toggled on,
+// shrinking with distance from the player. A player car in the junkyard just says so.
+void AIDebugComponent::DrawAIStatesOnCar(CgsDev::Debug3DImmediateRender* lpDisplay)
+{
+    const rw::RGBA KCOLOUR_TEXT(255, 64, 64, 255);
+
+    for (EActiveRaceCarIndex leActiveCar = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveCar++)
+    {
+        AIDriver* lpDriver = mpAIModule->GetAIDriver(leActiveCar);
+        if (!lpDriver->IsActive())
+        {
+            continue;
+        }
+
+        const AICar* lpCar = lpDriver->GetCar();
+        if (lpCar->mbIsPlayer)
+        {
+            if (lpCar->mbIsInJunkYard)
+            {
+                CgsDev::SimpleStrStream lStream;
+                lStream << "In Junk Yard ";
+                lpDisplay->DrawText(lpCar->GetPosition(), lStream.GetBuffer(), 32.0f, KCOLOUR_TEXT);
+            }
+            continue;
+        }
+
+        CgsDev::SimpleStrStream lStream;
+        CgsDev::StrStreamBase&  lrStream     = lStream;
+        const AIAggression&     lrAggression = *lpDriver->GetAggression();
+
+        if (mbDrawProximityOnCar)
+        {
+            lStream << "prox " << lpCar->miProximityIndex << " ";
+        }
+        if (mbDrawBehaviourOnCar)
+        {
+            lStream << KAPC_BEHAVIOUR[lpCar->meBehaviour];
+            lStream << " ";
+        }
+        if (mbDrawSpeedOnCar)
+        {
+            lStream << lpCar->GetSpeed() * CgsCore::KF_MPS_TO_MPH;
+            lStream << "mph ";
+        }
+        if (mbDrawFanModeOnCar)
+        {
+            lStream << KAPC_BIAS_NAMES[lpDriver->mSteeringFan.meBiasMode];
+            lStream << " ";
+        }
+        if (mbDrawAggressionStateOnCar)
+        {
+            lStream << KAPC_AGGRESSION_STATE_NAMES[lrAggression.GetAggressionState()];
+            lStream << " ";
+            if (lrAggression.GetAggressionState() == E_AI_AGGRESSION_STATE_DROP_BACK_TO_SLAM)
+            {
+                lStream << lrAggression.GetLeadingSeparation(lrAggression.mpCar, lrAggression.mpTargetCar);
+                lStream << " ";
+            }
+        }
+        if (mbDrawAggressionLevelOnCar)
+        {
+            lStream << lpCar->mAggressiveness.GetAggressionLevel();
+            lStream << " ";
+        }
+        if (mbDrawPersonalityTypeOnCar)
+        {
+            lStream << KAPC_PERSONALITY_TYPE_NAMES[lpCar->mePersonalityType];
+            lStream << " ";
+        }
+        if (mbDrawScheduleOffsetOnCar)
+        {
+            lStream << lpCar->mfScheduleOffset0;
+            lStream << "/" << lpCar->mfScheduleOffset1;
+        }
+        if (mbDrawInvulnerabilityOnCar)
+        {
+            lrStream << lpDriver->IsInvulnerable();
+        }
+        if (mbDrawPlayerSlowSpeedTimeOnCar)
+        {
+            lStream << lpDriver->mfPlayerSlowSpeedTime;
+        }
+        if (mbDrawSpeedMatchingOnCar)
+        {
+            lStream << KAPC_SPEED_MATCHING_NAMES[lrAggression.meSpeedMatchType];
+            lStream << " ";
+        }
+
+        f32 lfDistanceShrink = lpCar->GetDistanceToPlayer() * 0.1f;
+        lfDistanceShrink = (-lfDistanceShrink >= 0.0f) ? 0.0f : lfDistanceShrink;
+        lfDistanceShrink = (10.0f - lfDistanceShrink >= 0.0f) ? lfDistanceShrink : 10.0f;
+
+        lpDisplay->DrawText(lpCar->GetPosition(), lStream.GetBuffer(), 18.0f - lfDistanceShrink, KCOLOUR_TEXT);
+    }
+}
+
+// ARTIST827735D8: a box on the current car (lifted by KF_CAR_YOFFSET) and its route as line segments
+// between the nodes (lifted by KF_ROUTE_YOFFSET), the next node's segment in the racing-line colour
+// (DWARF :1130..:1148 locals; the lifts through VecFloatRef<Y> + float and SetY).
+void AIDebugComponent::DrawAICarRoute(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    Vector3 lPreviousPosition(0.0f, 0.0f, 0.0f);                                       // :1133
+    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];                      // :1131
+    const Route* lpRoute = lpAICar->GetRoute();                                        // :1132
+    Vector3 lPosition = lpAICar->GetPosition();                                        // :1134
+    lPosition.SetY(lPosition.GetY() + KF_CAR_YOFFSET);
+    lpDisplay->DrawSolidBox(lPosition + K_CURRENT_CAR_SIZE, lPosition - K_CURRENT_CAR_SIZE, KU_CURRENT_CAR_COLOUR);
+
+    for (s32 liNodeIndex = 0; liNodeIndex < lpRoute->GetNodeCount(); ++liNodeIndex)    // :1142
+    {
+        const RouteNode* lpNode = lpRoute->GetNode(liNodeIndex);                       // :1146
+        Vector3 lNodePosition = lpNode->GetPositionWithZeroY();                        // :1148 (lPosition)
+        lNodePosition.SetY(lNodePosition.GetY() + KF_ROUTE_YOFFSET);
+        if (liNodeIndex != 0)
+        {
+            lpDisplay->DrawLine(lPreviousPosition, lNodePosition,
+                                liNodeIndex == lpAICar->miNextRouteNodeIndex ? KU_RACING_LINE_COLOUR1
+                                                                             : KU_ROUTE_LINE_COLOUR);
+        }
+        lPreviousPosition = lNodePosition;
+    }
+}
+
+// ARTIST8278BAC8: draw at most two route sections starting at the current node. DWARF BrnAIDebugComponent.cpp:1180..:1201
+// lists the locals (lpAICar, liStartRouteNode, liNumNodesAvailable, liEndRouteNode, the u16 luNodeIndex, and per node
+// lpRouteNode, lbPlayerSection, lpAISection) and the calls (HasValidRoute, GetNextRouteNodeIndex, vpu::Min<int>, GetNode,
+// GetBestSectionIndex, GetAISection, DrawAllSectionData); ARTIST's loop index is the u16 (clrlwi r30, r11, 16 after +1).
+void AIDebugComponent::DrawAICarSection(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];                      // :1180
+    if (lpAICar->HasValidRoute())
+    {
+        const s32 liStartRouteNode = lpAICar->GetNextRouteNodeIndex();                 // :1188
+        const s32 liNumNodesAvailable = lpAICar->GetRoute()->GetNodeCount() - liStartRouteNode; // :1189
+        const s32 liEndRouteNode = liStartRouteNode +
+                                   rw::math::vpu::Min<s32>(liNumNodesAvailable, KI_NUM_SECTIONS_DISPLAYED); // :1190
+        for (u16 luNodeIndex = static_cast<u16>(liStartRouteNode); luNodeIndex < liEndRouteNode; luNodeIndex++) // :1191
+        {
+            const RouteNode* lpRouteNode = lpAICar->GetRoute()->GetNode(luNodeIndex);  // :1198
+            const bool lbPlayerSection = lpRouteNode->GetSectionIndex() == lpAICar->GetBestSectionIndex(); // :1199
+            const AISection* lpAISection = mpAISectionsData->GetAISection(lpRouteNode->GetSectionIndex()); // :1201
+            BrnAIDebugUtils::DrawAllSectionData(lpDisplay, lpAISection, lbPlayerSection);
+        }
+    }
+}
+
+// ARTIST827671C8: draw the current car's reset-on-track section: the line between its two portals and
+// a box on each (DWARF :1220..:1226 locals; the four extents are Vector3 temporaries).
+void AIDebugComponent::DrawResetOnTrackAISection(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];                       // :1220
+    if (lpAICar->GetResetOnTrackSectionIndex() != 0x7FFF)
+    {
+        const AISection* lpAISection = mpAISectionsData->GetAISection(lpAICar->GetResetOnTrackSectionIndex()); // :1224
+        Vector3 lStartPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackStartPortal())->GetPosition(); // :1225
+        Vector3 lEndPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackEndPortal())->GetPosition();     // :1226
+        lpDisplay->DrawLine(lStartPortalPosition, lEndPortalPosition, rw::RGBA(255, 255, 0, 255));
+        lpDisplay->DrawSolidBox(lStartPortalPosition - Vector3(3.0f, 3.0f, 3.0f),
+                                lStartPortalPosition + Vector3(3.0f, 3.0f, 3.0f), rw::RGBA(255, 0, 0, 255));
+        lpDisplay->DrawSolidBox(lEndPortalPosition - Vector3(0.25f, 0.25f, 0.25f),
+                                lEndPortalPosition + Vector3(0.25f, 0.25f, 0.25f), rw::RGBA(0, 0, 255, 255));
+    }
+}
+
+// ARTIST82773798: the cached portal targets are plotted at car height plus eight.
+void AIDebugComponent::DrawPortalTargets(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    for (s32 i = 0; i < KI_MAX_ACTIVE_RACE_CARS; ++i)
+    {
+        AIDriver& lrDriver = mpAIModule->maAIDrivers[i];
+        if (lrDriver.mbIsActive && lrDriver.mbIsRacingLineInitialised)
+        {
+            const Vector3 lCarPosition = lrDriver.mpCar->GetPosition();
+            RacingLine& lrLine = lrDriver.mRacingLine;
+            for (s32 j = lrLine.mFirstSectionInCache; j < lrLine.mLastSectionInCache; ++j)
+            {
+                const SectionData* lpSection = lrDriver.mRacingLineGenerator.GetSectionPointer(&lrLine, j);
+                const Vector3 lTarget(lpSection->mPortalEntranceAndExit.mV.z,
+                    lCarPosition.mV.y + 8.0f, lpSection->mPortalEntranceAndExit.mV.w);
+                lpDisplay->DrawSolidSphere(lTarget, 2.0f, KU_ROUTE_LINE_COLOUR);
+            }
+        }
+    }
+}
+
+// ARTIST8277F228: draw the first portal of each driver's final route section to its car.
+void AIDebugComponent::DrawDirectDestinationVector(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    for (s32 i = 0; i < KI_MAX_ACTIVE_RACE_CARS; ++i)
+    {
+        const AIDriver& lrDriver = mpAIModule->maAIDrivers[i];
+        const AICar* lpCar = lrDriver.mpCar;
+        if (lpCar && lpCar->HasValidRoute() && lpCar->GetRoute()->GetNodeCount() > 1)
+        {
+            const u16 luSection = lpCar->GetSectionIndexOfLastSectionInRoute();
+            const AISectionsData* lpSections = mpAIModule->GetAISectionsData();
+            const Vector3 lPortal = lpSections->GetAISection(luSection)->GetPortal(0)->GetPosition();
+            const Vector3 lCar = lpCar->GetPosition();
+            lpDisplay->DrawLine(lPortal, lCar, KU_DRIVER_TARGET_LINE_COLOUR);
+        }
+    }
+}
+
+// ARTIST827738F8: each active driver's steering target and ground-plane velocity as lines from its
+// car (DWARF :1408..:1436 locals; the SDK Normalize and the VecFloat operators).
+void AIDebugComponent::DrawCarControlData(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    for (s32 liDriverIndex = 0; liDriverIndex < KI_MAX_ACTIVE_RACE_CARS; ++liDriverIndex)
+    {
+        AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];                  // :1412
+        if (lpDriver->mpCar)
+        {
+            Vector3 lCarPos = lpDriver->mpCar->GetPosition();                         // :1417
+            Vector3 lLineStart = lCarPos;                                             // :1418
+            Vector3 lLineEnd;                                                         // :1419
+            if (lpDriver->mbIsActive && lpDriver->mbIsRacingLineInitialised)
+            {
+                Vector3 lTargetVector = rw::math::vpu::Normalize(lpDriver->GetDirectVector3D()); // :1429
+                lLineEnd = lLineStart + lTargetVector * KF_AT_DISPLAY_VECTOR_LENGTH;
+                lpDisplay->DrawLine(lLineStart, lLineEnd, KU_DRIVER_TARGET_LINE_COLOUR);
+
+                Vector3 lVelocityVector = lpDriver->mpCar->GetVelocity();             // :1436
+                lVelocityVector.SetY(0.0f);
+                lVelocityVector = rw::math::vpu::Normalize(lVelocityVector);
+                lLineEnd = lLineStart + lVelocityVector * KF_AT_DISPLAY_VECTOR_LENGTH;
+                lpDisplay->DrawLine(lLineStart, lLineEnd, KU_VELOCITY_LINE_COLOUR);
+            }
+        }
+    }
+}
+
+// ARTIST82773B48: active fighting drivers with an aggression target draw both primitives
+// (DWARF :1458..:1472 locals).
+void AIDebugComponent::DrawAggressiveTargetPoints(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    for (s32 liDriverIndex = 0; liDriverIndex < KI_MAX_ACTIVE_RACE_CARS; ++liDriverIndex)
+    {
+        const AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];            // :1462
+        if (lpDriver->mbIsActive && lpDriver->GetCar()->meBehaviour == E_AI_BEHAVIOUR_FIGHTING &&
+            lpDriver->mAggression.mbTargetPosValid)
+        {
+            Vector3 lCarPos = lpDriver->GetCar()->GetPosition();                       // :1471
+            Vector3 lTargetPos = lpDriver->mAggression.mTargetPos;                     // :1472
+            lpDisplay->DrawSphere(lTargetPos, 1.5f, KU_AGGRESSIVE_COLOUR);
+            lpDisplay->DrawLine(lCarPos, lTargetPos, KU_AGGRESSIVE_COLOUR);
+        }
+    }
+}
+
+// ARTIST82773C18: warn over the targeted car while the fighting driver is in its slam state
+// (DWARF :1492..:1506 locals; the target's height through VecFloatRef<Y> + float and SetY).
+void AIDebugComponent::DrawAggressiveWarning(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    for (s32 liDriverIndex = 0; liDriverIndex < KI_MAX_ACTIVE_RACE_CARS; ++liDriverIndex)
+    {
+        const AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];            // :1496
+        if (lpDriver->mbIsActive && lpDriver->GetCar()->meBehaviour == E_AI_BEHAVIOUR_FIGHTING &&
+            lpDriver->mAggression.meAggressionState == E_AI_AGGRESSION_STATE_ATTACK_SLAM &&
+            lpDriver->mAggression.mpTargetCar)
+        {
+            Vector3 lTargetPos = lpDriver->mAggression.mpTargetCar->GetPosition();     // :1506
+            lTargetPos.SetY(lTargetPos.GetY() + 2.0f);
+            lpDisplay->DrawText(lTargetPos, "DANGER", 40.0f, KU_AGGRESSIVE_COLOUR);
+        }
+    }
+}
+
+// ARTIST82773D28 (export hole): four nearby-vehicle boundary lines at car height + 0.3.
+void AIDebugComponent::DrawNearbyVehicles(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    for (s32 i = 0; i < KI_MAX_ACTIVE_RACE_CARS; ++i)
+    {
+        AIDriver& lrDriver = mpAIModule->maAIDrivers[i];
+        if (lrDriver.mpCar)
+        {
+            // The original makes this initial position call before iterating the nearby list.
+            lrDriver.mpCar->GetPosition();
+            for (s32 j = 0; j < lrDriver.mNearbyVehicles.GetCount(); ++j)
+            {
+                const NearbyVehicle* lpVehicle = lrDriver.mNearbyVehicles.GetVehiclePointer(j);
+                for (s32 k = 0; k < NearbyVehicle::KI_TRAFFIC_NUM_HNG_LINES; ++k)
+                {
+                    const BoundaryLine& lrLine = lpVehicle->maHNGLines[k];
+                    const f32 lfStartHeight = lrDriver.mpCar->GetPosition().mV.y + 0.3f;
+                    const Vector3 lStart(lrLine.GetX(0), lfStartHeight, lrLine.GetY(0));
+                    const f32 lfEndHeight = lrDriver.mpCar->GetPosition().mV.y + 0.3f;
+                    const Vector3 lEnd(lrLine.GetX(1), lfEndHeight, lrLine.GetY(1));
+                    lpDisplay->DrawLine(lStart, lEnd, KU_TRAFFIC_LINE_COLOUR);
+                }
+            }
+        }
+    }
+}
+
+void AIDebugComponent::StateTableBegin()
+{
+    mfStateTableX = KF_STATE_TABLE_X;
+    mfStateTableY = KF_STATE_TABLE_Y;
+}
+
+// One cell of the state table at the running cursor, every other row dimmed to two thirds (and
+// made opaque), then the cursor moves down a row.
+void AIDebugComponent::StateTableDrawEntry(CgsDev::Debug2DImmediateRender* lpDisplay, const char* lpcText, rw::RGBA lColour)
+{
+    const s32 liRow = static_cast<s32>(mfStateTableY / KF_STATE_TABLE_SPACING_Y);
+    if (liRow % 2 == 0)
+    {
+        lColour = rw::RGBA(lColour.GetRed() * 2 / 3, lColour.GetGreen() * 2 / 3, lColour.GetBlue() * 2 / 3, 255);
+    }
+
+    lpDisplay->DrawText(lpcText, mfStateTableX, mfStateTableY, KF_STATE_TABLE_FONT_SIZE, lColour);
+    mfStateTableY += KF_STATE_TABLE_SPACING_Y;
+}
+
+// The header column is wider than the per-car columns (PS3 0x9B5854 folds the header step to 230).
+void AIDebugComponent::StateTableNextColumn()
+{
+    if (mfStateTableX == KF_STATE_TABLE_X)
+    {
+        mfStateTableX += KF_STATE_TABLE_HEADER_SPACING_X;
+    }
+    else
+    {
+        mfStateTableX += KF_STATE_TABLE_SPACING_X;
+    }
+    mfStateTableY = KF_STATE_TABLE_Y;
+}
+
+// ARTIST827743A0: each active driver's index over its car ("%d", "%d*" while speed matching), in the
+// aggressive colour while fighting (DWARF :1665..:1672 locals).
+void AIDebugComponent::DrawCarIndices(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    for (s32 liDriverIndex = 0; liDriverIndex < KI_MAX_ACTIVE_RACE_CARS; ++liDriverIndex)
+    {
+        const AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];            // :1670
+        if (lpDriver->mbIsActive)
+        {
+            Vector3 lCarPos;                                                         // :1671
+            lCarPos = lpDriver->GetCar()->GetPosition();
+            char lacBuff[10];                                                          // :1672
+            CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "%d", liDriverIndex);
+            if (lpDriver->GetCar()->meBehaviour == E_AI_BEHAVIOUR_FIGHTING)
+            {
+                if (lpDriver->mAggression.meSpeedMatchType != 0)
+                {
+                    CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "%d*", liDriverIndex);
+                }
+                lpDisplay->DrawText(lCarPos, lacBuff, 40.0f, KU_AGGRESSIVE_COLOUR);
+            }
+            else
+            {
+                lpDisplay->DrawText(lCarPos, lacBuff, 24.0f, KU_STATE_TEXT_COLOUR);
+            }
+        }
+    }
+}
+
+// ARTIST8278BBE0: draw alternate portals at junctions ahead of car zero.
+void AIDebugComponent::DrawChevrons(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    const AICar& lrCar = mpAIModule->maAICars[0];
+    const Vector3 lCarPosition = lrCar.GetPosition();
+    const Vector3 lCarDirection = lrCar.GetDirection();
+    const Route* lpRoute = lrCar.GetRoute();
+    if (!lrCar.HasValidRoute()) return;
+    Vector3 lPreviousPortal(0.0f, 0.0f, 0.0f);
+    for (s32 i = 0; i < lpRoute->GetNodeCount() - 1; ++i)
+    {
+        const RouteNode* lpNode = lpRoute->GetNode(i);
+        const RouteNode* lpNext = lpRoute->GetNode(i + 1);
+        const AISection* lpSection = mpAISectionsData->GetAISection(lpNode->GetSectionIndex());
+        if (lpSection->mu8NumPortals > 2)
+        {
+            for (u32 j = 0; j < lpSection->mu8NumPortals; ++j)
+            {
+                const Portal* lpPortal = lpSection->GetPortal(static_cast<u8>(j));
+                const Vector3 lPortalPosition = lpPortal->GetPosition();
+                if (j != lpNode->GetPortalIndex() && DebugLength3(lPreviousPortal - lPortalPosition) > 10.0f &&
+                    lpSection->GetPortal(static_cast<u8>(j))->mu8NumBoundaryLines)
+                {
+                    const Vector3 lToPortal = lPortalPosition - lCarPosition;
+                    const f32 lfForwardAngle = XboxMath::XMVectorACos(DebugClampedDot3(
+                        NormalizeDebugVectorOne(lToPortal), NormalizeDebugVectorOne(lCarDirection))) * 57.295780181884766f;
+                    if (!(lfForwardAngle > KF_RIGHT_ANGLE))
+                    {
+                        const BoundaryLine* lpBoundary = lpSection->GetPortal(static_cast<u8>(j))->GetBoundaryLine(0);
+                        CGS_ASSERT_AT(lpBoundary != 0, "lpBoundry != NULL", CGS_ARTIST_FILE, 1778);
+                        const Vector3 lBoundary(lpBoundary->GetX(0) - lpBoundary->GetX(1), 0.0f,
+                            lpBoundary->GetY(0) - lpBoundary->GetY(1));
+                        const Vector3 lBoundaryDirection = NormalizeDebugVectorOne(NormalizeDebugVector(lBoundary));
+                        f32 lfAngle = std::fabs(XboxMath::XMVectorACos(DebugClampedDot3(
+                            lBoundaryDirection, NormalizeDebugVectorOne(lCarDirection))) * 57.295780181884766f);
+                        CGS_ASSERT_AT(lfAngle <= KF_STRAIGHT_ANGLE, "lfAlphaProportion <= KF_STRAIGHT_ANGLE", CGS_ARTIST_FILE, 1796);
+                        if (lfAngle > KF_RIGHT_ANGLE) lfAngle = KF_STRAIGHT_ANGLE - lfAngle;
+                        __vector4 lScale; lScale.x = 128.0f; lScale.y = lScale.z = lScale.w = 128.0f;
+                        __vector4 lFraction; lFraction.x = lfAngle / KF_RIGHT_ANGLE;
+                        lFraction.y = lFraction.z = lFraction.w = lFraction.x;
+                        const __vector4 lZero = __vspltisw(0);
+                        const s32 liAlpha = static_cast<s32>(__vmaddfp(lScale, lFraction, lZero).x);
+                        const Vector3 lNode(lpNode->GetPositionX(), 0.0f, lpNode->GetPositionZ());
+                        const Vector3 lNext(lpNext->GetPositionX(), 0.0f, lpNext->GetPositionZ());
+                        DrawAISectionEdge(lpDisplay, lpSection, static_cast<s32>(j),
+                            NormalizeDebugVector(lNext - lNode), liAlpha);
+                    }
+                }
+            }
+        }
+        lPreviousPortal = lpSection->GetPortal(lpNode->GetPortalIndex())->GetPosition();
+    }
+}
+
+// ARTIST8277F390: find section edges at this portal, then draw the direction marker.
+void AIDebugComponent::DrawAISectionEdge(CgsDev::Debug3DImmediateRender* lpDisplay,
+    const AISection* lpAISection, s32 liPortalIndex, Vector3 lRouteDirection, s32 liAlpha) const
+{
+    const Vector3 lPortalCenter = lpAISection->GetPortal(static_cast<u8>(liPortalIndex))->GetPosition();   // :1850
+    const Vector2 lPortalCenter2D(lPortalCenter.mV.x, lPortalCenter.mV.z);
+    const Vector2 lRouteDirection2D(lRouteDirection.mV.x, lRouteDirection.mV.z);
+
+    for (s32 liCornerIndex = 0; liCornerIndex < 4; ++liCornerIndex)
+    {
+        const s32 liNextCornerIndex = (liCornerIndex + 1) % 4;
+        const Vector2 lCornerPos(lpAISection->mpaCorners[liCornerIndex].x, lpAISection->mpaCorners[liCornerIndex].y);
+        const Vector2 lNextCornerPos(lpAISection->mpaCorners[liNextCornerIndex].x, lpAISection->mpaCorners[liNextCornerIndex].y);
+        const Vector2 lCornerDirection = rw::math::vpu::Normalize(lCornerPos - lNextCornerPos);
+        const Vector2 lEdgeCenter = (lCornerPos + lNextCornerPos) * 0.5f;
+        const f32 lfAngleToRoute = rw::math::vpu::Dot(lCornerDirection, lRouteDirection2D);
+
+        if (rw::math::vpu::Magnitude(lEdgeCenter - lPortalCenter2D) < 1.0f)                                  // :1865
+        {
+            const f32 lfY = lpAISection->GetPortal(static_cast<u8>(liPortalIndex))->GetPositionY();          // :1867
+            const Vector3 lPoint0(lCornerPos.mV.x, lfY - 40.0f, lCornerPos.mV.y);
+            const Vector3 lPoint1(lCornerPos.mV.x, lfY, lCornerPos.mV.y);
+            const Vector3 lPoint2(lNextCornerPos.mV.x, lfY, lNextCornerPos.mV.y);
+            const Vector3 lPoint3(lNextCornerPos.mV.x, lfY - 40.0f, lNextCornerPos.mV.y);
+
+            if (rw::math::vpu::Abs(lfAngleToRoute) < 0.1f)                                                   // :1875
+            {
+                lpDisplay->DrawSolidQuad(lPoint0, lPoint1, lPoint2, lPoint3, rw::RGBA(255, 64, 64, static_cast<u8>(liAlpha)));
+            }
+            else
+            {
+                lpDisplay->DrawSolidQuad(lPoint0, lPoint1, lPoint2, lPoint3, rw::RGBA(0, 255, 0, static_cast<u8>(liAlpha)));
+                if (lfAngleToRoute < 0.0f)                                                                   // :1883
+                {
+                    lpDisplay->DrawSolidTriangle(Vector3(lCornerPos.mV.x, lfY - 12.0f, lCornerPos.mV.y),
+                                                 Vector3(lCornerPos.mV.x, lfY - 2.0f, lCornerPos.mV.y),
+                                                 Vector3(lNextCornerPos.mV.x, lfY - 6.0f, lNextCornerPos.mV.y),
+                                                 rw::RGBA(255, 0, 0, static_cast<u8>(liAlpha)));
+                }
+                else
+                {
+                    lpDisplay->DrawSolidTriangle(Vector3(lCornerPos.mV.x, lfY - 6.0f, lCornerPos.mV.y),
+                                                 Vector3(lNextCornerPos.mV.x, lfY - 2.0f, lNextCornerPos.mV.y),
+                                                 Vector3(lNextCornerPos.mV.x, lfY - 12.0f, lNextCornerPos.mV.y),
+                                                 rw::RGBA(255, 0, 0, static_cast<u8>(liAlpha)));                // :1896
+                }
+            }
+        }
+    }
+}
+
+// The drift state of the current AI car while it is in range.
+void AIDebugComponent::DrawDriftingDebug(CgsDev::Debug2DImmediateRender* lpDisplay)
+{
+    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];   // DWARF :1915
+    if (lpAICar->meCarState == E_AI_CAR_STATE_IN_RANGE)
+    {
+        lpDisplay->DrawText(KAAC_DRIFT_BEHAVIOUR[lpAICar->GetDriver()->GetDriftState()], K_DRIFT_TEXT_POSITION,
+                            KF_DRIFT_TEXT_SIZE, rw::RGBA(255, 255, 255, 255), false);
+    }
+}
+
+// ARTIST 0x82767428.
+void AIDebugComponent::DeactiveateDriversCallback(void* lpUserData)
+{
+    AIModule& lrModule = *static_cast<AIModule*>(lpUserData);
+    for (s32 liDriver = 0; liDriver < KI_MAX_ACTIVE_RACE_CARS; ++liDriver)
+    {
+        AIDriver& lrDriver = lrModule.maAIDrivers[liDriver];
+        lrDriver.mbIsActive = !lrDriver.mbIsActive;
     }
 }
 

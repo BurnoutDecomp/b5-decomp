@@ -8,6 +8,21 @@
 
 namespace BrnAI
 {
+    // DWARF BrnAIAggressiveness.cpp:54; no ARTIST copy, inlined in AICar::OnModeStart (0x8277BEA0 `stb 1,0x1410`).
+    bool Aggressiveness::Prepare()
+    {
+        mbAggressionLevelSet = true;
+        return true;
+    }
+
+    // DWARF BrnAIAggressiveness.cpp:70; no out-of-line copy in ARTIST, inlined at every call site
+    // (AICar::Reset 0x8279297C, OnModeStart 0x8277BEC8 / 0x8277BF60, SetRoadRageMadness 0x8276ECCC).
+    void Aggressiveness::SetAggression(f32 lfAggressionLevel)
+    {
+        mfAggressionLevel    = lfAggressionLevel;   // stfs +0x00
+        mbAggressionLevelSet = true;                // stb 1,+0x04
+    }
+
     // @0x82766A80 -- return the cached aggression level (mfAggressionLevel, this+0x00).
     // The X360 asserts the level has been set first: it reads mbAggressionLevelSet
     // (lbz 4(r28)) and, when clear, streams "Aggression levels need to be set up\n" into

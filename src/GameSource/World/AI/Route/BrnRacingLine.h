@@ -147,6 +147,14 @@ namespace BrnAI
         void SetInitialised(bool lbInitialised) { mbIsInitialised = lbInitialised; }
         bool IsInitialised() const              { return mbIsInitialised; }
 
+        // DWARF BrnRacingLine.h:152; inlined in AIDriver::InitialiseRacingLine (0x82792DAC..0x82792DB8)
+        // and, with its argument folded, in AICar::OnModeStart (0x8277BEB8..0x8277BEC4).
+        void SetCentreLineAhead(f32 lfCentreLineAhead)
+        {
+            mfCentreLineAhead      = lfCentreLineAhead;
+            mfCentreLineAheadRecip = 1.0f / (1.0f - lfCentreLineAhead);
+        }
+
         // ---- storage (DWARF declaration order) ----------------------------------------------
         s32          mFirstSectionInCache;                                   // :70  (+0x00)
         s32          mLastSectionInCache;                                    // :73  (+0x04)

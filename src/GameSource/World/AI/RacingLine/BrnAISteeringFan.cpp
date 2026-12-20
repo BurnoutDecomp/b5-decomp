@@ -1,3 +1,4 @@
+
 #define CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/RacingLine/BrnAISteeringFan.cpp"
 #include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
 
@@ -14,6 +15,72 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [DIAG] BRN_AI_FAN_DIAG witness
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // StartMonitor/StopMonitor (UpdateWeightings)
 
+// FOLDED FROM BrnAISteeringFan_Aggression.cpp
+#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
+#include "GameSource/World/AI/RacingLine/BrnAISteeringFan_AggressionConstants.h"
+
+#include "GameSource/World/AI/BrnAICar.h"                             // AICar getters
+#include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::KI_INVALID_SECTION_INDEX (DWARF h:45)
+#include "GameSource/World/AI/BrnAIDriver.h"                          // NearbyVehicle / NearbyVehicles
+#include "GameSource/World/AI/BrnAIUtils.h"                           // DistancePosVelToOrigin
+#include "GameSource/World/AI/Route/BrnRacingLine.h"                  // RacingLine
+#include "GameSource/Math/BrnMathUtils.h"                             // BrnMath::Flatten
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                    // CGS_ASSERT
+
+#include <cfloat>   // FLT_MAX (flt_8204F664, FindNeabyAIInTraffic's lfBestProximity seed)
+#include <cmath>    // std::sqrt / std::fabs (the vrsqrtefp and vandc sequences)
+
+// FOLDED FROM BrnAISteeringFan_HNG.cpp
+#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
+
+#include "GameSource/World/AI/Route/BrnRacingLine.h"                  // RacingLine + SectionData
+#include "GameSource/World/AI/RacingLine/BrnHardNoGoMap.h"            // HardNoGoMap
+#include "GameSource/World/AI/RacingLine/BrnRacingLineGenerator.h"    // RacingLineGenerator + the gates
+
+#include <cfloat>   // FLT_MAX (0x7F7FFFFF)
+#include <cmath>    // std::sqrt (the vrsqrtefp + two-Newton-step length in FanIntersectsEdge), std::fmaf
+
+#ifndef BRN_AI_STEERINGFAN_HNG_PRESENT
+#define BRN_AI_STEERINGFAN_HNG_PRESENT BRN_AI_RACINGLINE_STACK_PRESENT
+#endif
+
+// FOLDED FROM BrnAISteeringFan_Target.cpp
+#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
+
+#include "GameSource/World/AI/BrnAICar.h"            // AICar::IsPlayerCar
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+
+#include <cfloat>   // FLT_MAX (the -3.4028235e38 / +3.4028235e38 seeds)
+
+// FOLDED FROM BrnAISteeringFan_Traffic.cpp
+#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
+
+#include "GameSource/World/AI/RacingLine/BrnAISteeringFan_TrafficConstants.h" // the recovered tunables
+#include "GameSource/World/AI/BrnAICar.h"                             // AICar::GetSpeed/GetPosition/GetDirection
+#include "GameSource/World/AI/BrnAIDriver.h"                          // NearbyVehicle / NearbyVehicles / ENearbyType
+#include "GameSource/World/AI/BrnAIUtils.h"                           // BrnAI::DistancePosVelToOrigin
+#include "GameSource/World/AI/Route/BrnRacingLine.h"                  // RacingLine
+#include "GameSource/Math/BrnMathUtils.h"                             // BrnMath::Flatten (XZ ground plane)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT
+
+#include <cmath>    // std::sqrt (the vrsqrtefp + Newton chains), std::fabs, std::fmaf (the row lerps)
+
+// FOLDED FROM BrnAISteeringFan_Weightings.cpp
+#include <xtl.h>
+#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
+
+#include "GameSource/World/AI/BrnAICar.h"                             // AICar getters
+#include "GameSource/World/AI/BrnAIDriver.h"                          // NearbyVehicle / NearbyVehicles
+#include "GameSource/World/AI/BrnAIUtils.h"                           // FindSignedAngleBetween2DVectors
+#include "GameSource/World/AI/Route/BrnRacingLine.h"                  // RacingLine
+#include "GameSource/World/AI/RacingLine/BrnRacingLineGenerator.h"    // RacingLineGenerator + the two gates
+#include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT
+#include "GameSource/World/AI/RacingLine/BrnAISteeringFan_TrafficConstants.h" // KF_GUESSED_MAX_SPEED (CalculateFanAngle)
+
+#include "SDKs/XboxMath/XMVectorSinCos.h"  // XboxMath::XMVectorSinCos (GenerateFanVectors' inlined SinCos)
+
+#include <cmath>    // std::fmaf (the fmadds / vmaddfp sites), std::fabs, std::sqrt
+
 // BrnAI::SteeringFan -- the four small members the AIDriver chain needs every frame / at Prepare.
 // The 26 weighting/target members (UpdateWeightings, GetDrivingTarget, the Include* contributors,
 // ...) are NOT here; AIDriver gates its calls to them behind BRN_AI_RACINGLINE_STACK_PRESENT.
@@ -25,6 +92,7 @@
 //
 // Constants read from the image: flt_82F30428 == 1.3962634 (mfFanAngle, 80 degrees in radians),
 // flt_82F302BC == 0.5 (GetSpeedRatio knee).
+
 
 namespace BrnAI
 {
@@ -73,143 +141,7 @@ namespace BrnAI
 
     s32 SteeringFan::miSteeringFanPM[7] = { -1, -1, -1, -1, -1, -1, -1 };   // DWARF BrnAISteeringFan.h:338; .data 0x82F302D8..0x82F302F0
 
-    // ====================================================================================
-    // Prepare @0x82778E40
-    //
-    // Seed the fan for a new race entry: reciprocal step 1/16, look-ahead radius 10, fan angle,
-    // clear all 14x17 weightings + the 17 cumulative slots, reset the bias mode (bumping the
-    // state counter if it changes), register the PerfMon monitors once, then build the travel-
-    // direction bias table: for ray i, t = i/16, x = ((t - 0.5) * 2)^3 * fanAngle,
-    // bias[i] = |cos(x)| (the vcmpgefp/vxor pair negates a negative cosine).
-    // ====================================================================================
-    void SteeringFan::Prepare()
-    {
-        // [DIAG] NOT IN THE X360 BINARY (BRN_AI_FAN_DIAG=1). Prepare is the ONLY code that
-        // zeroes mfCumulativeWeighting, and the measurement shows AccumulateWeightings writing
-        // ~93 into that array while GetSpeedRatio reads 0 off the SAME object -- so if this is
-        // running per-frame rather than once per race entry, it is wiping the fan every frame
-        // and pinning every AI car at quarter speed.
-
-        mfReciprocalSteps = 0.0625f;                  // +2036 (1 / (KI_FAN_STEPS - 1))
-        miStateCounter    = 0;                        // +2052
-        mfLookAheadRadius = 10.0f;                    // +2040
-        mfFanAngle        = KF_STEER_AT_LOW_SPEED;    // +2048 (flt_82F30428)
-
-        // 17 columns x (1 cumulative + 14 contributor rows) cleared (the X360 walks the columns
-        // in the outer loop, rows inner; same final state).
-        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
-        {
-            mfCumulativeWeighting[liStep] = 0.0f;
-            for (s32 liRow = 0; liRow < E_FAN_CONTRIBUTORS_COUNT; ++liRow)
-                mfWeighting[liRow][liStep] = 0.0f;
-        }
-
-        // Bias mode back to 0; a change bumps the state counter (SetBiasMode's rule, inlined).
-        if (meBiasMode != 0)
-            ++miStateCounter;
-        meBiasMode = static_cast<EBiasMode>(0);
-
-        // X360 0x82778EF4..0x82778FD0: `if (dword_82F302D8 == -1) { AddMonitor(...) x6 }` -- the
-        // CgsDev::PerfMonCpu monitors of miSteeringFanPM[7] (DWARF :338): slots 0..3, 5 and 6 (slot 4,
-        // 0x82F302E8, is never registered here), page 7, budget flt_820C41F4 == 2.0f, names at
-        // 0x820C6758 / 6748 / 6738 / 6728 / 6708 / 66F8.
-        if (miSteeringFanPM[0] == -1)
-        {
-            miSteeringFanPM[0] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 0", CgsDev::E_PMP_7, false, 2.0f, true);
-            miSteeringFanPM[1] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 1", CgsDev::E_PMP_7, false, 2.0f, true);
-            miSteeringFanPM[2] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 2", CgsDev::E_PMP_7, false, 2.0f, true);
-            miSteeringFanPM[3] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 3", CgsDev::E_PMP_7, false, 2.0f, true);
-            miSteeringFanPM[5] = CgsDev::PerfMonCpu::AddMonitor("SF, Include Constant Bearing", CgsDev::E_PMP_7, false, 2.0f, true);
-            miSteeringFanPM[6] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 6", CgsDev::E_PMP_7, false, 2.0f, true);
-        }
-
-        mbPointAheadKnown = false;                    // +2056
-
-        f32 lfAngleInterp = 0.0f;
-        for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
-        {
-            f32 lfAngle = (lfAngleInterp - 0.5f) * 2.0f;
-            lfAngle = (lfAngle * lfAngle * lfAngle) * mfFanAngle;
-            // DWARF call list: VecFloat ctor, vpu::Cos (XMVectorCos @0x821F06B0), fpu::Abs<VecFloat>
-            // (vcmpgefp cos >= 0 ? cos : -cos @0x82779024..0x82779050).
-            mTravelDirectionBias[liFanIndex] = rw::math::fpu::Abs(rw::math::vpu::Cos(rw::math::vpu::VecFloat(lfAngle)));
-            lfAngleInterp += mfReciprocalSteps;
-        }
-    }
-
-    // ====================================================================================
-    // SetBiasMode @0x827693E8
-    //
-    // Assert the mode is in range (< 10), store it, and bump the state counter when it changed
-    // (the counter invalidates cached fan results).
-    // ====================================================================================
-    void SteeringFan::SetBiasMode(EBiasMode leBiasMode)
-    {
-        CGS_ASSERT_AT(static_cast<u32>(leBiasMode) < static_cast<u32>(E_BIAS_MODE_COUNT),
-                   "Bad Bias mode set in Steering Fan", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 1001);
-
-        const EBiasMode lePrevious = meBiasMode;     // this[236]
-        meBiasMode = leBiasMode;
-        if (lePrevious != leBiasMode)
-            ++miStateCounter;                        // this[513]
-    }
-
-    // ====================================================================================
-    // GetBestIndex @0x82768D48
-    //
-    // Index of the largest cumulative weighting (first wins on ties; starts from -FLT_MAX). The
-    // X360 unrolls the 17-slot scan 8-wide + a 1-wide tail; re-rolled.
-    // ====================================================================================
-    s32 SteeringFan::GetBestIndex()
-    {
-        s32 liBest   = 0;
-        f32 lfBest   = -FLT_MAX;
-        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
-        {
-            if (mfCumulativeWeighting[liStep] > lfBest)
-            {
-                lfBest = mfCumulativeWeighting[liStep];
-                liBest = liStep;
-            }
-        }
-        return liBest;
-    }
-
-    // ====================================================================================
-    // GetSpeedRatio @0x82779B90
-    //
-    // How "straight" the chosen fan ray is, as a 0..1 speed multiplier for CalculateDesiredSpeed:
-    // v = ((best * 1/16) - 0.5) * 2 ; c = |v^3| ; ratio = c >= knee ? 1 - (c - knee)/(1 - knee) : 1.
-    // ====================================================================================
-    f32 SteeringFan::GetSpeedRatio()
-    {
-        // DWARF :776 / :778: liBestIndex, lfInterp; fpu::Abs<float> and fpu::Lerp<float> inlined.
-        const s32 liBestIndex = GetBestIndex();
-        f32 lfInterp = (static_cast<f32>(liBestIndex) * 0.0625f - 0.5f) * 2.0f;
-        lfInterp = rw::math::fpu::Abs(lfInterp * lfInterp * lfInterp);
-        // ARTIST falls through into the `return 1.0` arm (0x82779BF4); bge (>= or unordered) lerps.
-        if (lfInterp < KF_START_TO_SLOW)
-        {
-            return 1.0f;
-        }
-        return rw::math::fpu::Lerp(1.0f, 0.0f, (lfInterp - KF_START_TO_SLOW) / (1.0f - KF_START_TO_SLOW));
-    }
 }
-
-// FOLDED FROM BrnAISteeringFan_Aggression.cpp
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan_AggressionConstants.h"
-
-#include "GameSource/World/AI/BrnAICar.h"                             // AICar getters
-#include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::KI_INVALID_SECTION_INDEX (DWARF h:45)
-#include "GameSource/World/AI/BrnAIDriver.h"                          // NearbyVehicle / NearbyVehicles
-#include "GameSource/World/AI/BrnAIUtils.h"                           // DistancePosVelToOrigin
-#include "GameSource/World/AI/Route/BrnRacingLine.h"                  // RacingLine
-#include "GameSource/Math/BrnMathUtils.h"                             // BrnMath::Flatten
-#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                    // CGS_ASSERT
-
-#include <cfloat>   // FLT_MAX (flt_8204F664, FindNeabyAIInTraffic's lfBestProximity seed)
-#include <cmath>    // std::sqrt / std::fabs (the vrsqrtefp and vandc sequences)
 
 // BrnAI::SteeringFan -- the AGGRESSION contributors (aiwave 2026-09-05 lane F2b). Third partfile
 // of the weighting half; BrnAISteeringFan_Weightings.cpp owns the racing-line contributors and
@@ -242,8 +174,10 @@ namespace BrnAI
 // contributor here calls WriteWeightingValues (the console's debug overlay hook); the bodied
 // contributors in _Weightings.cpp do not either.
 
+
 namespace BrnAI
 {
+
 namespace
 {
     // The 2D cross product rw::math::vpu::Cross reduces to on a Vector2
@@ -262,473 +196,9 @@ namespace
         for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
             lpRow[liFanIndex] = 0.0f;
     }
-}
-
-// ========================================================================================
-// IncludeSmashIntoTarget @0x82787968   (159 instructions)
-//   r31 = this, r30 = lpCar, r28 = lpTarget, r29 = leContributor,
-//   f31 = lfMinAheadness (f1), f30 = lfMaxAheadness (f2).
-// DWARF BrnAISteeringFan.cpp:2005; locals :2007..:2015.
-//
-//   0x827879A0  lCarPosition  = BrnMath::Flatten(lpCar->GetPosition())        -> v127
-//   0x827879B8  lCarDirection = BrnMath::Flatten(lpCar->GetDirection())       -> v1
-//   0x827879D0  lvx128 v0, r28, 0x10  == lpTarget->mCentre
-//   0x827879D8  lRelativeVector = lpTarget->mCentre - lCarPosition            -> v12
-//   0x827879C8..A4C  two refined vrsqrtefp chains: v10 = 1/|lCarDirection|, v9 = 1/|lRelativeVector|
-//   0x82787A48  v8  = lCarDirection * v10                  == Normalize(lCarDirection)
-//   0x82787A54  v10 = lRelativeVector * v9                 == lRelativeDirection
-//   0x82787A5C..AA8  lfAheadness = Dot(Normalize(lCarDirection), lRelativeVector)  (a DISTANCE
-//               along the car's forward axis, NOT a cosine -- the separation is NOT normalised
-//               on this side of the dot, which is why the callers pass metres: -4.5 .. 20.0)
-//   0x82787A70..AA0  lfSeparation = Magnitude(lRelativeVector), with the vcmpeqfp/vsel zero guard,
-//               stored to var_70 and read back at 0x82787AAC BEFORE 0x82787ABC overwrites var_70
-//               with lfAheadness. (Both scalars share the slot; the read order is load-bearing.)
-//   0x82787AB0..AE0  lfProximity = 1.0 - Clamp(lfSeparation * flt_820047C8, 0, 1)
-//               flt_820047C8 == 0.05 == 1/20 == 1/KF_MAX_SEPERATION_FOR_SLAM (DWARF :2015); the
-//               console compiler folded the division into the reciprocal.
-//   0x82787AE4  lfProximity == 0.0 -> zero the row
-//   0x82787AF0  lfAheadness < lfMinAheadness -> zero the row
-//   0x82787AF8  lfAheadness > lfMaxAheadness -> zero the row
-//   0x82787B00  row base = this + leContributor*0x44 + 0x3B4 == mfWeighting[leContributor]
-//   0x82787B20..BA0  per ray: ((Dot(lRelativeDirection, mUnitDirection[i]) + 1.0) * 0.5) * lfProximity
-//               (the 1.0 and the 0.5 are built as one-lane Vector2 scalars on the stack --
-//                flt_82001C98 into var_80 and flt_820C4168 into var_70 -- then vspltw'd; that is
-//                the VecFloat idiom, not two more constants.)
-// The row is written in [0,1] scaled by lfProximity: rays pointing AT the target score highest,
-// rays pointing away score 0. kfBias supplies the sign/strength (AccumulateWeightings @0x82779088).
-// ========================================================================================
-void SteeringFan::IncludeSmashIntoTarget(AICar* lpCar, const NearbyVehicle* lpTarget,
-                                         EFan_Contributors leContributor,
-                                         f32 lfMinAheadness, f32 lfMaxAheadness)
-{
-    // DWARF BrnAISteeringFan.cpp:2015 -- declared inside the body, not at file scope.
-    const f32 KF_RECIP_MAX_SEPERATION_FOR_SLAM = 0.05f; // ARTIST 82787AB0/AB8
-
-    const Vector2 lCarPosition  = BrnMath::Flatten(lpCar->GetPosition());    // @0x827879A0
-    const Vector2 lCarDirection = BrnMath::Flatten(lpCar->GetDirection());   // @0x827879B8
-
-    Vector2 lRelativeVector;
-    lRelativeVector.mV = __vsubfp(lpTarget->mCentre.mV, lCarPosition.mV); // ARTIST 827879D8
-
-    const Vector2 lRelativeDirection = rw::math::vpu::Normalize(lRelativeVector);
-    const f32     lfSeparation       = rw::math::vpu::Magnitude(lRelativeVector);
-    const f32     lfAheadness        = rw::math::vpu::Dot(rw::math::vpu::Normalize(lCarDirection),
-                                                          lRelativeVector);
-
-    const f32 lfProximity =
-        1.0f - rw::math::fpu::Clamp(lfSeparation * KF_RECIP_MAX_SEPERATION_FOR_SLAM, 0.0f, 1.0f);
-
-    f32* lpRow = mfWeighting[leContributor];
-
-    if (lfProximity == 0.0f || lfAheadness < lfMinAheadness || lfAheadness > lfMaxAheadness)
-    {
-        ZeroContributorRow(lpRow);                                          // @0x82787BA8
-        return;
-    }
-
-    for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)       // @0x82787B20
-    {
-        const f32 lfDirectionFactor = rw::math::vpu::Dot(lRelativeDirection, mUnitDirection[liFanIndex]);   // DWARF :2031
-        lpRow[liFanIndex] = ((lfDirectionFactor + 1.0f) * 0.5f) * lfProximity;
-    }
-}
-
-// ========================================================================================
-// FindNeabyAIInTraffic @0x82787BE8   (sic: the DWARF's spelling, BrnAISteeringFan.cpp:2048)
-//   r31 = lpCar, r30 = the walking NearbyVehicle*, r29 = lpBestRival, f30 = lfOurSpeed,
-//   f31 = lfBestProximity, v127 = lOurPosition, v126 = lOurMotion.
-//
-// NO IDA EXPORT EXISTS for 0x82787BE8 -- .ida-exports/BURNOUT_X360_ARTIST.XEX has no
-// 0x82787BE8.json and scratch/aiwave2/names.tsv has no row for it, but IDA knows the name (it is
-// in IncludeSmashIntoNearbyAI's xrefs_from). The whole body below was disassembled from the image
-// bytes 0x82787BE8..0x82787E50 with tools/re/ppcdis.py; it is NOT inlined, IncludeSmashIntoNearbyAI
-// really does `bl` it.
-//
-//   0x82787C20  f31 = flt_8204F664 == FLT_MAX                     (lfBestProximity seed)
-//   0x82787C24  f30 = lpCar->GetSpeed()                           (lfOurSpeed)
-//   0x82787C34  v127 = BrnMath::Flatten(lpCar->GetPosition())     (lOurPosition)
-//   0x82787C4C  v126 = BrnMath::Flatten(lpCar->GetUsefulDirection()) (lOurMotion)
-//   0x82787C60  GetCount() == 0 -> return NULL
-//   constants hoisted out of the loop: f13 = flt_82001CC0 == 0.0, f10 = flt_820C4890 == 20.0,
-//                                      f11 = 0x8300D6F8 (KF_SLAM_AHEADNESS),
-//                                      f12 = 0x8300D75C (KF_SLAM_FROM_BEHIND_RELATIVE_SPEED)
-//   loop, stride 0x70 from lpNearbyTraffic+0 (== mVehicle[i]):
-//     0x82787C8C  mType (entry+0x20) != E_NEARBY_AI (1) -> next
-//     0x82787CA8  lRelativePosition = mCentre - lOurPosition
-//     0x82787CD0..D00  lfSeparation = Magnitude(lRelativePosition) (zero-guarded)
-//     0x82787D04  lfSeparation > KF_AI_SMASH_SEPERATION (flt_820C4890 == 20.0) -> next
-//     0x82787D0C  lfSeparation == 0.0 -> next
-//     0x82787D50  lRelativePosition = Normalize(lRelativePosition)   <- REASSIGNED IN PLACE
-//     0x82787D54..68  lfAheadness = Dot(lRelativePosition, lOurMotion)
-//     0x82787D6C  lfAheadness < 0.0 -> next
-//     0x82787D74..DCC  lfRelativeSpeed = lfOurSpeed - Magnitude(entry->mVelocity)
-//     0x82787DE8  lfRelativeSpeed >  KF_SLAM_FROM_BEHIND_RELATIVE_SPEED -> keep the candidate
-//     0x82787DF0  else lfAheadness > KF_SLAM_AHEADNESS -> next
-//     0x82787DF8  lfProximity = MagnitudeSquared(lRelativePosition)
-//     0x82787E14  lfProximity >= lfBestProximity -> next; else it is the new best
-//
-// CONSOLE QUIRK, REPRODUCED AS-IS. lfProximity is MagnitudeSquared of the ALREADY-NORMALISED
-// lRelativePosition (`vmulfp128 v0, v10, v10` with v10 the unit vector written at 0x82787D50), so
-// it is 1.0 for every candidate to within the rsqrt refinement error. With the FLT_MAX seed the
-// FIRST qualifying rival therefore wins and no later one can displace it (1.0 >= 1.0 takes the
-// `bge` skip). The DWARF confirms the shape -- MagnitudeSquared is called exactly once, and
-// lRelativePosition is one variable that Normalize reassigns -- so this is the original source's
-// own bug, not a transcription slip. Taking MagnitudeSquared before the Normalize would change
-// rival selection; do NOT "fix" it.
-// ========================================================================================
-const NearbyVehicle* SteeringFan::FindNeabyAIInTraffic(const NearbyVehicles* lpNearbyTraffic,
-                                                       AICar* lpCar)
-{
-    // DWARF BrnAISteeringFan.cpp:2076 -- declared inside the loop body. flt_820C4890 == 20.0.
-    const f32 KF_AI_SMASH_SEPERATION = 20.0f;
-
-    const NearbyVehicle* lpBestRival     = 0;                               // r29
-    f32                  lfBestProximity = FLT_MAX;                         // flt_8204F664
-    const f32            lfOurSpeed      = lpCar->GetSpeed();               // @0x82787C24
-    const Vector2        lOurPosition    = BrnMath::Flatten(lpCar->GetPosition());
-    const Vector2        lOurMotion      = BrnMath::Flatten(lpCar->GetUsefulDirection());
-
-    const NearbyVehicle* lpRival = lpNearbyTraffic->mVehicle;
-    for (s32 liTrafficIndex = lpNearbyTraffic->GetCount();                  // @0x82787C60
-         liTrafficIndex != 0; ++lpRival)
-    {
-        --liTrafficIndex;
-        if (lpRival->mType != E_NEARBY_AI)                                  // @0x82787C98
-            continue;
-
-        Vector2 lRelativePosition;
-        lRelativePosition.mV = __vsubfp(lpRival->mCentre.mV, lOurPosition.mV);
-
-        const f32 lfSeparation = rw::math::vpu::Magnitude(lRelativePosition);
-        if (lfSeparation > KF_AI_SMASH_SEPERATION)                          // @0x82787D04
-            continue;
-        if (lfSeparation == 0.0f)                                           // @0x82787D0C
-            continue;
-
-        lRelativePosition = rw::math::vpu::Normalize(lRelativePosition);    // @0x82787D50
-
-        const f32 lfAheadness = rw::math::vpu::Dot(lRelativePosition, lOurMotion);
-        if (lfAheadness < 0.0f)                                             // @0x82787D6C
-            continue;
-
-        // `fcmpu relSpeed, K ; bgt -> keep` @0x82787DE8/0x82787DEC: only an ORDERED relSpeed > K
-        // skips the aheadness test, so a NaN relative speed still gets it (FX-AINAN2; `<=` kept
-        // the NaN candidate outright).
-        const f32 lfRelativeSpeed = lfOurSpeed - rw::math::vpu::Magnitude(lpRival->mVelocity);
-        if (!(lfRelativeSpeed > KF_SLAM_FROM_BEHIND_RELATIVE_SPEED)         // @0x82787DE8
-            && lfAheadness > KF_SLAM_AHEADNESS)                             // @0x82787DF0
-        {
-            continue;
-        }
-
-        // See the CONSOLE QUIRK note above: lRelativePosition is the UNIT vector here.
-        const f32 lfProximity = rw::math::vpu::MagnitudeSquared(lRelativePosition);
-        if (lfProximity < lfBestProximity)                                  // @0x82787E14
-        {
-            lfBestProximity = lfProximity;
-            lpBestRival     = lpRival;
-        }
-    }
-
-    return lpBestRival;
-}
-
-// ========================================================================================
-// IncludeSmashIntoPlayer @0x82791230   (65 instructions)
-//   r28 = this, r25 = lpCar, r26 = lpNearbyTraffic, r27 = leAggressionVictim.
-// DWARF BrnAISteeringFan.cpp:1949.
-//
-//   0x8279124C  leAggressionVictim == -1 -> the console's CGS_ASSERT
-//               ("Invalid global race car ID used in slam", BrnAISteeringFan.cpp:1952). It is a
-//               StrStream-formatted assert the retail build DID emit, and it is NOT a guard:
-//               control falls straight through into FindVictimInTraffic afterwards.
-//   0x827912D8  lpPlayer = FindVictimInTraffic(lpNearbyTraffic, leAggressionVictim)
-//   0x827912E8  no victim -> zero this+0x6A0 (== mfWeighting[11], eFan_SmashIntoPlayer), return
-//   0x8279130C  f1 = flt_820C8074 == -4.5, f2 = flt_820C4890 == 20.0, r6 = 0xB
-//               -> IncludeSmashIntoTarget(lpCar, lpPlayer, eFan_SmashIntoPlayer, -4.5, 20.0)
-// The aheadness window is asymmetric because IncludeSmashIntoTarget's lfAheadness is in METRES:
-// the victim may be up to 20 m ahead along our forward axis but only 4.5 m behind it.
-// ========================================================================================
-void SteeringFan::IncludeSmashIntoPlayer(AICar* lpCar, const NearbyVehicles* lpNearbyVehicles,
-                                         EGlobalRaceCarIndex leAggressionVictim)
-{
-    CGS_ASSERT_STREAM_AT(leAggressionVictim != -1, "Invalid global race car ID used in slam\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/RacingLine/BrnAISteeringFan.cpp", 1952);
-
-    const NearbyVehicle* lpPlayer = FindVictimInTraffic(lpNearbyVehicles, leAggressionVictim);
-    if (lpPlayer == 0)
-    {
-        ZeroContributorRow(mfWeighting[eFan_SmashIntoPlayer]);              // @0x827912E8
-        return;
-    }
-
-    IncludeSmashIntoTarget(lpCar, lpPlayer, eFan_SmashIntoPlayer,
-                           -4.5f,          // f1 = flt_820C8074
-                           20.0f);         // f2 = flt_820C4890
-}
-
-// ========================================================================================
-// IncludeSmashIntoNearbyAI @0x82791338   (35 instructions)
-//   r31 = this, r30 = lpCar, r5 = lpNearbyTraffic.
-// DWARF BrnAISteeringFan.cpp:1976.
-//
-//   0x8279135C  lpNearbyAI = FindNeabyAIInTraffic(lpNearbyTraffic, lpCar)
-//               (the console swaps its own arguments into r4 = r5, r5 = r30 first)
-//   0x8279136C  none -> zero this+0x728 (== mfWeighting[13], eFan_SmashIntoRivals), return
-//   0x8279138C  f1 = flt_820C8074 == -4.5, f2 = flt_820C4844 == 4.5, r6 = 0xD
-//               -> IncludeSmashIntoTarget(lpCar, lpNearbyAI, eFan_SmashIntoRivals, -4.5, 4.5)
-// The rival window is SYMMETRIC (+/-4.5 m) where the player window reaches 20 m ahead: a rival is
-// only slammed when it is roughly alongside.
-// ========================================================================================
-void SteeringFan::IncludeSmashIntoNearbyAI(AICar* lpCar, const NearbyVehicles* lpNearbyVehicles)
-{
-    const NearbyVehicle* lpNearbyAI = FindNeabyAIInTraffic(lpNearbyVehicles, lpCar);
-    if (lpNearbyAI == 0)
-    {
-        ZeroContributorRow(mfWeighting[eFan_SmashIntoRivals]);              // @0x8279136C
-        return;
-    }
-
-    IncludeSmashIntoTarget(lpCar, lpNearbyAI, eFan_SmashIntoRivals,
-                           -4.5f,          // f1 = flt_820C8074
-                           4.5f);          // f2 = flt_820C4844
-}
-
-// ========================================================================================
-// IncludeDriveCloseToPlayer @0x82787E58   (214 instructions)
-//   r30 = this, r31 = lpRacingLine, r28 = lpCar, r29 = lpNearbyTraffic then lpPlayer,
-//   f26 = lfOurCarSpeed, v126 = lOurCarPosition, v127 = lPlayerUnitVelocity, f27 = lfCarSide.
-// DWARF BrnAISteeringFan.cpp:2186; locals :2188..:2264.
-//
-//   0x82787E90  lfOurCarSpeed = lpCar->GetSpeed()
-//   0x82787EA0  lpPlayer = FindPlayerInTraffic(lpNearbyTraffic)
-//   0x82787EB0  no player -> zero this+0x6E4 (== mfWeighting[12]), return
-//   0x82787ED8  lOurCarPosition: GetPosition(lpCar) then `vrlimi128 v10,v12,8,0` (lane 0 <- x)
-//               and `vrlimi128 v126,v12,4,1` (lane 1 <- source lane 2 == z) -- the SAME XZ flatten
-//               BrnMath::Flatten performs, written inline instead of called.
-//   0x82787F10  lpRacingLine->mfImmmediateApproachSpeedOfTrafficAhead (+0xB20) = flt_82001CC0 == 0.0
-//   0x82787F14  lpRacingLine->mfImmediateDistanceToTrafficImpact     (+0xB1C) = flt_820C3FAC == 100.0
-//               (the proximity-speed inputs AIDriver::ProximitySpeed @0x82770800 reads; this
-//                contributor resets them to "nothing ahead" before doing its own work.)
-//   0x82787F1C..FDC  IsZero(lpPlayer->mVelocity) -> zero the row, return
-//   0x82787FE0..8030  lPlayerUnitVelocity = Normalize(lpPlayer->mVelocity)
-//   0x82788034  lPosA = BrnMath::Flatten(lpCar->GetPosition())   (a SECOND GetPosition call; the
-//               DWARF lists AICar::GetPosition twice and BrnMath::Flatten once)
-//   0x82788058..88  lPosB = lpPlayer->mCentre, lPosC = lPosB + lPlayerUnitVelocity,
-//               lfCarSide = Cross(lPosC - lPosA, lPosB - lPosA)
-//   0x827880A4  f27 = (lfCarSide >= 0) ? flt_82001C98 (1.0) : flt_820037C8 (-1.0)
-//   loop i = 0..16 from 0x827880AC (r30 walks this+0x220, r25 walks this+0x6E4):
-//     0x827880BC  lRelativePosition = lOurCarPosition - lpPlayer->mCentre
-//     0x827880E8  lOurCarMotion     = mUnitDirection[i] * lfOurCarSpeed
-//     0x827880F0  lRelativeVelocity = lOurCarMotion - lpPlayer->mVelocity            (-> v2)
-//     0x827880EC..108  lfAheadness = Dot(lRelativePosition, mUnitDirection[i]) + KF_PROJECT_AHEAD
-//                  (flt_820C488C == 5.0, DWARF :2260)
-//     0x82788128  v1 = lRelativePosition - lPlayerUnitVelocity * that sum
-//     0x82788130  BrnAI::DistancePosVelToOrigin(v1, v2)
-//     0x82788138  lfPassingSpace = result * lfCarSide - KF_DESIRED_CLOSE_PASSING_SEPERATION (3.5)
-//     0x82788140  lfPassingSpace >= 0 -> row[i] =  1.0 - Clamp(lfPassingSpace * 0.5, 0, 1)
-//                 else                   row[i] = -Clamp(lfPassingSpace * -0.5, 0, 1)
-//                 (0.5 == 1/KF_CLOSE_PASSING_RANGE; see the constants header.)
-// The row is therefore +1 when the ray would put us exactly at the desired separation on the
-// correct side and ramps to 0 as we drift KF_CLOSE_PASSING_RANGE beyond it; rays that would put
-// us on the WRONG side (or inside the separation) score NEGATIVE.
-// ========================================================================================
-void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpCar,
-                                            const NearbyVehicles* lpNearbyVehicles)
-{
-    const f32 lfOurCarSpeed = lpCar->GetSpeed();                            // @0x82787E90
-
-    const NearbyVehicle* lpPlayer = FindPlayerInTraffic(lpNearbyVehicles);  // @0x82787EA0
-    if (lpPlayer == 0)
-    {
-        ZeroContributorRow(mfWeighting[eFan_DriveCloseToPlayer]);           // @0x82787EB0
-        return;
-    }
-
-    // The inline vrlimi128 XZ flatten (@0x82787EFC / @0x82787F2C), not a BrnMath::Flatten call.
-    Vector2 lOurCarPosition;
-    Convert3DVectorTo2D(lpCar->GetPosition(), lOurCarPosition);
-
-    lpRacingLine->mfImmmediateApproachSpeedOfTrafficAhead = 0.0f;           // @0x82787F10
-    lpRacingLine->mfImmediateDistanceToTrafficImpact      = 100.0f;         // @0x82787F14
-
-    if (rw::math::vpu::IsZero(lpPlayer->mVelocity))                         // @0x82787FC4
-    {
-        ZeroContributorRow(mfWeighting[eFan_DriveCloseToPlayer]);
-        return;
-    }
-
-    const Vector2 lPlayerUnitVelocity = rw::math::vpu::Normalize(lpPlayer->mVelocity);  // DWARF :2207
-
-    // DWARF :2220 -- loop-invariant, so the console recomputes it at 0x827880BC every step from
-    // the same two loads; declared here (function scope), assigned inside the loop below.
-    Vector2 lRelativePosition;                                              // DWARF :2220
-    const Vector2 lPosA = BrnMath::Flatten(lpCar->GetPosition());           // DWARF :2224, @0x82788034
-    const Vector2 lPosB = lpPlayer->mCentre;                                // DWARF :2225
-
-    Vector2 lPosC;                                                          // DWARF :2226
-    lPosC.mV = __vaddfp(lPosB.mV, lPlayerUnitVelocity.mV);
-
-    Vector2 lToPosB;
-    lToPosB.mV = __vsubfp(lPosB.mV, lPosA.mV);
-
-    Vector2 lToPosC;
-    lToPosC.mV = __vsubfp(lPosC.mV, lPosA.mV);
-
-    // DWARF :2232, @0x827880A4 (`fsel f27, lfCarSide, 1.0, -1.0`): +1 on one side of the player's
-    // line of travel, -1 on the other, which is what flips the sign of lfPassingSpace below.
-    const f32 lfCarSide = (Cross2DAggression(lToPosC, lToPosB) >= 0.0f) ? 1.0f : -1.0f;
-
-    for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)       // @0x827880AC
-    {
-        const Vector2& lUnitDirection = mUnitDirection[liFanIndex];
-
-        lRelativePosition = lOurCarPosition - lpPlayer->mCentre;
-
-        Vector2 lOurCarMotion;
-        __vector4 lSpeed;
-        lSpeed.x = lfOurCarSpeed;
-        lOurCarMotion.mV = __vmulfp(lUnitDirection.mV, __vspltw(lSpeed, 0));
-
-        Vector2 lRelativeVelocity;
-        lRelativeVelocity.mV = __vsubfp(lOurCarMotion.mV, lpPlayer->mVelocity.mV);
-
-        // DWARF :2256 lfAheadness (the raw dot) then :2260 KF_PROJECT_AHEAD; the console adds them
-        // at 0x82788108 (`fadds f0, f13, flt_820C488C`) and splats the sum at 0x82788124.
-        const f32 lfAheadness   = rw::math::vpu::Dot(lRelativePosition, lUnitDirection);
-        // DWARF BrnAISteeringFan.cpp:2260 -- declared inside the loop body. flt_820C488C == 5.0
-        // (ARTIST 0x827880C8 loads it every step: `lfs f0,0x488c(r26)`).
-        const f32 KF_PROJECT_AHEAD = 5.0f;
-        const f32 lfProjectHere = lfAheadness + KF_PROJECT_AHEAD;
-
-        Vector2 lProjectedPosition;
-        __vector4 lProject;
-        lProject.x = lfProjectHere;
-        lProjectedPosition.mV = __vsubfp(lRelativePosition.mV, __vmulfp(lPlayerUnitVelocity.mV, __vspltw(lProject, 0)));
-
-        const f32 lfPassingSpace =
-            DistancePosVelToOrigin(lProjectedPosition, lRelativeVelocity) * lfCarSide
-            - KF_DESIRED_CLOSE_PASSING_SEPERATION;                          // @0x82788138
-
-        // `fcmpu ps, 0.0 ; bge` @0x8278813C/0x82788140: a NaN passing space takes this arm, whose
-        // clamp then answers 1.0 -> a 0.0 weight (FX-AINAN2; `>=` sent it to the negative arm).
-        if (lfPassingSpace < 0.0f)                                          // @0x82788140
-        {
-            mfWeighting[eFan_DriveCloseToPlayer][liFanIndex] =
-                -rw::math::fpu::Clamp(-lfPassingSpace / KF_CLOSE_PASSING_RANGE, 0.0f, 1.0f);
-        }
-        else
-        {
-            mfWeighting[eFan_DriveCloseToPlayer][liFanIndex] =
-                1.0f - rw::math::fpu::Clamp(lfPassingSpace / KF_CLOSE_PASSING_RANGE, 0.0f, 1.0f);
-        }
-    }
-}
-
-// ========================================================================================
-// IncludeDriftDirectionTracking @0x827881B0   (354 instructions -- a fully unrolled 17-step loop)
-//   r3 = this, r4 = lpRacingLineGenerator (NEVER READ), r5 = lpRacingLine. Leaf: no prologue,
-//   no calls, three `beqlr`/`blr` exits.
-// DWARF BrnAISteeringFan.cpp:2327; locals :2339 lVectorToCentre, :2341 lLineVector, :2350 liFanIndex.
-//
-//   0x827881B0  !lpRacingLine->mbIsInitialised (+0xBD0)  -> return, row LEFT AS IT WAS
-//   0x827881BC  !mbPointAheadKnown (this+0x808)          -> return, row LEFT AS IT WAS
-//               (neither arm zeroes the row -- `beqlr`, unlike every other contributor here.)
-//   0x827881E0  lVectorToCentre = mCentreAheadFarAhead (this+0x380) - mCentreFarAhead (this+0x370)
-//   0x827881F8..828C  IsZero(lVectorToCentre): if it IS zero the normalise is SKIPPED
-//               (`bne cr6, loc_827882DC`) and the raw zero vector is used for every dot -- the
-//               console does not bail out here, so the row is written with 0.5 everywhere.
-//   0x82788290..D8  lLineVector = Normalize(lVectorToCentre)
-//   0x827882F0..8730  17 unrolled steps over this+0x220 .. +0x320 (mUnitDirection[0..16]) writing
-//               this+0x618 .. +0x658 == mfWeighting[9] (eFan_DriftFinalDirection):
-//                 lfAheadness = Dot(mUnitDirection[i], lLineVector)
-//                 row[i] = (Clamp(lfAheadness, flt_820037C8 == -1.0, flt_82001C98 == 1.0) + 1.0)
-//                          * flt_820C4168 (0.5)
-//               i.e. the alignment remapped from [-1,1] to [0,1].
-//
-// PROVABLY UNREACHABLE IN THIS BUILD: kfBias[mode][eFan_DriftFinalDirection] is 0.0 in all ten
-// bias modes, so UpdateWeightings @0x827947EC never calls this. Bodied for completeness; if a
-// later build re-enables column 9 it is already correct.
-// ========================================================================================
-void SteeringFan::IncludeDriftDirectionTracking(RacingLineGenerator* lpRacingLineGenerator,
-                                                RacingLine* lpRacingLine)
-{
-    (void)lpRacingLineGenerator;   // r4 -- never read by the console body
-
-    if (!lpRacingLine->mbIsInitialised)                                     // @0x827881B0
-        return;
-    if (!mbPointAheadKnown)                                                 // @0x827881BC
-        return;
-
-    Vector2 lVectorToCentre = mCentreAheadFarAhead - mCentreFarAhead;        // @0x827881F0
-
-    Vector2 lLineVector = lVectorToCentre;
-    if (!rw::math::vpu::IsZero(lVectorToCentre))                            // @0x8278828C
-        lLineVector = rw::math::vpu::Normalize(lVectorToCentre);
-
-    for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
-    {
-        const Vector2 lVectorToFanTarget = mUnitDirection[liFanIndex];     // DWARF :2354
-        const f32 lfAheadness = rw::math::vpu::Dot(lVectorToFanTarget, lLineVector);
-        mfWeighting[eFan_DriftFinalDirection][liFanIndex] =
-            (rw::math::fpu::Clamp(lfAheadness, -1.0f, 1.0f) + 1.0f) * 0.5f;
-    }
-}
-
-// ========================================================================================
-// IncludeDriftLocationTracking @0x82788738   (354 instructions -- the same unrolled shape)
-//   r3 = this, r4 = lpRacingLineGenerator (NEVER READ), r5 = lpRacingLine. Leaf.
-// DWARF BrnAISteeringFan.cpp:2372; locals :2380 lVectorToCentre, :2387 lLineVector,
-// :2405 liFanIndex, :2409 lVectorToFanTarget, :2413 lfAheadness.
-//
-//   0x82788738  !lpRacingLine->mbIsInitialised (+0xBD0)  -> return, row LEFT AS IT WAS
-//   0x82788744  !mbPointAheadKnown (this+0x808)          -> return, row LEFT AS IT WAS
-//   0x82788768  lVectorToCentre = mCentreFarAhead (this+0x370) - mFanOrigin2D (this+0x350)
-//   0x82788814  IsZero(lVectorToCentre) -> `bnelr`, RETURN (this is where the two drift
-//               contributors differ: the direction one merely skips the normalise)
-//   0x82788818..74  lLineVector = Normalize(lVectorToCentre)
-//   0x82788834..8CB8  17 unrolled steps over mUnitDirection[0..16] writing this+0x65C .. +0x69C
-//               == mfWeighting[10] (eFan_DriftFinalLocation), identical arithmetic to the
-//               direction row: (Clamp(Dot(unit, lLineVector), -1, 1) + 1) * 0.5.
-//
-// PROVABLY UNREACHABLE IN THIS BUILD for the same reason as the direction row: the
-// kfBias[mode][eFan_DriftFinalLocation] column is 0.0 in all ten modes.
-// ========================================================================================
-void SteeringFan::IncludeDriftLocationTracking(RacingLineGenerator* lpRacingLineGenerator,
-                                               RacingLine* lpRacingLine)
-{
-    (void)lpRacingLineGenerator;   // r4 -- never read by the console body
-
-    if (!lpRacingLine->mbIsInitialised)                                     // @0x82788738
-        return;
-    if (!mbPointAheadKnown)                                                 // @0x82788744
-        return;
-
-    Vector2 lVectorToCentre = mCentreFarAhead - mFanOrigin2D;               // @0x82788768
-
-    if (rw::math::vpu::IsZero(lVectorToCentre))                             // @0x82788814
-        return;
-
-    const Vector2 lLineVector = rw::math::vpu::Normalize(lVectorToCentre);
-
-    for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
-    {
-        const f32 lfAheadness = rw::math::vpu::Dot(mUnitDirection[liFanIndex], lLineVector);
-        mfWeighting[eFan_DriftFinalLocation][liFanIndex] =
-            (rw::math::fpu::Clamp(lfAheadness, -1.0f, 1.0f) + 1.0f) * 0.5f;
-    }
-}
 
 }
-
-// FOLDED FROM BrnAISteeringFan_HNG.cpp
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
-
-#include "GameSource/World/AI/Route/BrnRacingLine.h"                  // RacingLine + SectionData
-#include "GameSource/World/AI/RacingLine/BrnHardNoGoMap.h"            // HardNoGoMap
-#include "GameSource/World/AI/RacingLine/BrnRacingLineGenerator.h"    // RacingLineGenerator + the gates
-
-#include <cfloat>   // FLT_MAX (0x7F7FFFFF)
-#include <cmath>    // std::sqrt (the vrsqrtefp + two-Newton-step length in FanIntersectsEdge), std::fmaf
+}
 
 // BrnAI::SteeringFan -- the HARD-NO-GO / ROUTE-EDGE contributors, partfile 3 of the weighting
 // half. Three functions, all read off the X360 ARTIST image:
@@ -766,11 +236,12 @@ void SteeringFan::IncludeDriftLocationTracking(RacingLineGenerator* lpRacingLine
 // None of these lives in the zeroed 0x8300xxxx dynamic-initialiser bank; every one reads
 // non-zero straight out of the static image.
 
+
 namespace BrnAI
 {
+
 namespace
 {
-
     // IncludeHardNoGo @0x82779F98 / @0x82779FA4 -- flt_8204F664 / flt_82035570, the seeds of the
     // eFan_ExitHNG min/max scan. The +FLT_MAX seed is compared against again at 0x8277A0D8 to
     // detect "the row was entirely zero", so it must be this exact value.
@@ -788,11 +259,971 @@ namespace
     // FanIntersectsEdge @0x8277A368 -- flt_820037C8. The "this ray does not cross this edge in
     // front of its target" answer; IncludeRouteEdgeIntersection tests results against it.
     const f32 KF_FAN_EDGE_NO_INTERSECTION = -1.0f;
+
+}
 }
 
-#ifndef BRN_AI_STEERINGFAN_HNG_PRESENT
-#define BRN_AI_STEERINGFAN_HNG_PRESENT BRN_AI_RACINGLINE_STACK_PRESENT
-#endif
+// BrnAI::SteeringFan -- partfile 1 of 2 for the weighting/target half (aiwave R6 lane).
+// This TU owns the TARGET SELECTION path plus the kfBias table every contributor is scaled by:
+//
+//   kfBias                @flt_82F30468 (data; see the table banner below)
+//   AccumulateWeightings  @0x82779088
+//   BestTargetInArea      @0x82768E50
+//   AccumulateInArea      @0x82769000
+//   GetMinMaxWeightings   @0x82768AC8
+//   GetDrivingTarget      @0x82779C30   <- AIDriver::GetTargetPosition's console arm
+//   WriteWeightingValues  @0x827691E0   (debug overlay -- parked, see below)
+//   RenderEdge            @0x82779770   (debug render -- parked)
+//   RenderContributor     @0x82779830   (debug render -- parked)
+//   RenderFanVectors      @0x82779A20   (debug render -- parked)
+//
+// Fan-vector generation + the 13 contributor rows live in BrnAISteeringFan_Weightings.cpp.
+//
+// Constants read from the image (scratch/postfx_step9_final/envfix/work/image.bin, big-endian,
+// file offset = VA - 0x82000000):
+//   flt_82001C98 == 1.0   flt_82001CC0 == 0.0   flt_820C4168 == 0.5   flt_82035570 == -FLT_MAX
+
+
+namespace BrnAI
+{
+// ========================================================================================
+// kfBias -- DWARF BrnAISteeringFan.cpp:68 `float32_t[10][14] kfBias`, image flt_82F30468.
+//
+// EVIDENCE / HOW THIS TABLE WAS RECOVERED (read this before "correcting" any cell):
+//   The static .data image at 0x82F30468 is only HALF the table. 61 of the 140 cells are written
+//   at run time by this TU's dynamic initialiser at 0x82C69380..0x82C6946C -- a straight-line
+//   lis/addi/lfs/stfs block that copies the file-scope `float32_t KF_*_MAX` constants (which the
+//   C++ initialiser list names, so the compiler could not fold them) out of the pool at
+//   0x82F30298..0x82F302B4 into kfBias. That initialiser has NO IDA export, which is exactly why
+//   a plain image read of 0x82F30468 shows eBiasMode_Race as an all-zero row: it is NOT zero.
+//   The pool, decoded store-by-store from 0x82C69380 and matched to the DWARF's file-scope
+//   declaration order (BrnAISteeringFan.cpp:33..43):
+//     0x82F30298 KF_CENTRE_TRACKING_MAX    =   20      -> column eFan_SteerToCentre
+//     0x82F3029C KF_HARD_NO_GO_BAD_MAX     = -300      -> column eFan_ExitHNG
+//     0x82F302A0 KF_HARD_NO_GO_GOOD_MAX    =   50      -> column eFan_AvoidHNG
+//     0x82F302A4 KF_TRAFFIC_MAX            = -100      -> column eFan_AvoidTraffic
+//     0x82F302A8 KF_ONCOMING_TRAFFIC_MAX   = -400      -> column eFan_AvoidOncomingTraffic
+//     0x82F302AC KF_EDGE_INTERSECTION_MAX  = -200      -> column eFan_AvoidEdges
+//     0x82F302B0 KF_PARALLEL_MAX           = -200      -> column eFan_DriveParallel
+//     0x82F302B4 KF_SLAM_PLAYER_MAX        =  300      -> column eFan_SmashIntoPlayer
+//   Every other non-zero cell (1 / 5 / 50 / 60 / 90 / 100 / 140 / 500 / 1000) IS present in the
+//   static image and is read straight out of image.bin.
+//   The table is NOT const on the console (the DWARF spells it `float32_t`, and the dynamic
+//   initialiser writes it), so it is not const here either.
+// ========================================================================================
+
+f32 kfBias[E_BIAS_MODE_COUNT][E_FAN_CONTRIBUTORS_COUNT] =
+{
+    // column order == EFan_Contributors:
+    //   0 SteerToCentre  1 AvoidHNG  2 ExitHNG  3 FavourHNGDanger  4 AvoidTraffic
+    //   5 AvoidOncomingTraffic  6 AvoidEdges  7 DriveParallel  8 PreferCurrentDirection
+    //   9 DriftFinalDirection  10 DriftFinalLocation  11 SmashIntoPlayer
+    //  12 DriveCloseToPlayer  13 SmashIntoRivals
+    // eBiasMode_Race
+    { KF_CENTRE_TRACKING_MAX, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
+      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
+      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+    // eBiasMode_RaceDangerous
+    { KF_CENTRE_TRACKING_MAX, 1.0f, KF_HARD_NO_GO_BAD_MAX, 0.0f,
+      5.0f, 100.0f, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
+      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 500.0f },
+    // eBiasMode_Slam
+    { 0.0f, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
+      0.0f, KF_ONCOMING_TRAFFIC_MAX, 0.0f, 0.0f,
+      0.0f, 0.0f, 0.0f, KF_SLAM_PLAYER_MAX, 0.0f, 0.0f },
+    // eBiasMode_RoadRage
+    { 0.0f, 0.0f, 0.0f, 50.0f,
+      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
+      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+    // eBiasMode_CloseToPlayer
+    { 0.0f, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
+      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
+      0.0f, 0.0f, 0.0f, 0.0f, 60.0f, 0.0f },
+    // eBiasMode_SlamRivals
+    { KF_CENTRE_TRACKING_MAX, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
+      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
+      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1000.0f },
+    // eBiasMode_HitOncoming
+    { KF_CENTRE_TRACKING_MAX, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
+      140.0f, 140.0f, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
+      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 90.0f },
+    // eBiasMode_SlamDangerous
+    { 0.0f, 0.0f, 0.0f, 0.0f,
+      0.0f, 0.0f, 0.0f, 0.0f,
+      0.0f, 0.0f, 0.0f, KF_SLAM_PLAYER_MAX, 0.0f, 0.0f },
+    // eBiasMode_DontCentreWithinHNG
+    { KF_CENTRE_TRACKING_MAX, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
+      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
+      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+    // eBiasMode_VeerAwayFromPlayer
+    { 0.0f, 0.0f, 0.0f, 0.0f,
+      0.0f, 0.0f, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
+      0.0f, 0.0f, 0.0f, 0.0f, 50.0f, 0.0f },
+};
+
+}
+
+// BrnAI::SteeringFan -- the traffic-avoidance contributor, split out of the weighting partfile.
+//
+//   IncludeConstantBearing @0x827873A0   rows eFan_AvoidTraffic(4) / eFan_AvoidOncomingTraffic(5)
+//
+// The parked stub for this function in BrnAISteeringFan_Weightings.cpp is superseded by the body
+// below; it must be deleted when this TU is mounted (one body per symbol).
+//
+// "Constant bearing" is the sailor's collision test: for each of the 17 fan rays, pretend the car
+// drives along that ray at its current speed, then ask, per nearby vehicle, whether the RELATIVE
+// motion closes on the origin inside KF_TRAFFIC_IMPACT_TIME and passes closer than the allowed
+// passing space. Rays that fail get a positive penalty in row 4 (same-direction traffic) or row 5
+// (oncoming); AccumulateWeightings then multiplies those rows by kfBias, which is NEGATIVE for
+// both (-100 / -400 in eBiasMode_Race), so a penalised ray loses.
+//
+// EVIDENCE. Every operand below was read from tools/re/vmx128.py --func 0x827873A0 (the raw VMX128
+// register fields), not from IDA's listing: this body is full of vA operands IDA prints in the
+// v86..v95 band. The Hex-Rays pseudocode is a hint only, and where it lies the lie is named.
+//
+// X360 REGISTER MAP (prologue 0x827873BC..0x827873D0)
+//   r3/r19 = this          r4/r17 = lpRacingLine    r5/r27 = lpCar    r6/r24 = lpNearbyTraffic
+//   f21 = lfPlayerSpeed    f31 = 1.0                f29 = 0.0         f28 = lfAllowedPassingSpace
+//   f27 = lfReciprocalAllowedPassingSpace           f24 = lfClosestCollision
+//   f26 = 80.0             f25 = 0.0125             f20 = 0.2         f23/f22 = the two old rows
+//   r16 = &KF_CLOSENESS_TO_BRAKE (0x82F302CC; the three .data tunables are all reached off it)
+//   r18 = lpRacingLine + 0xB1C = &mfImmediateDistanceToTrafficImpact
+//   r30 = &mfWeighting[5][i]  (so r30 - 0x44 == &mfWeighting[4][i])
+//   r27 (REUSED after GetSpeed) = &mUnitDirection[i]        r29 = &lpNearbyTraffic->mVehicle[j]
+//   v121 = lPlayerPosition   v119 = lPlayerDirection   v122 = lPlayerMotion
+//   v123 = lRelativeVelocity v1   = lRelativePosition  v120 = lImmmediateApproachSpeedOfTrafficAhead
+//   v124 = lRelativePosition componentwise squared     v125 = 0
+//
+// LOCAL NAMES are the DecFIGS DWARF's (dwarfdump/.../BrnAISteeringFan.cpp:979, source lines
+// :1505..:1660); the source-line numbers are quoted per declaration below.
+
+
+namespace BrnAI
+{
+
+namespace
+{
+    // ---- the inlined VMX idioms, spelled once ------------------------------------------------
+    // Named with a "Traffic" suffix so they stay distinct from the "...Fan" set in
+    // BrnAISteeringFan_Weightings.cpp; both live in anonymous namespaces (internal linkage).
+
+    // vmulfp128 + vspltw 0 + vspltw 1 + vaddfp: the 2-lane dot the console spells inline eight
+    // times in this body. Lanes z/w are never summed here (that is vmsum3fp128, below).
+    f32 Dot2DTraffic(const Vector2& lA, const Vector2& lB)
+    {
+        const __vector4 lProduct = __vmulfp(lA.mV, lB.mV);
+        const __vector4 lSum = __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1));
+        return lSum.x;
+    }
+
+    // ARTIST 82787704..28 uses one refinement; 82787758..90 and
+    // 827878B0..82787940 use two. Zero is selected after the multiply.
+    __vector4 SqrtVectorTraffic(__vector4 lValue, bool lbSecondStep)
+    {
+        const __vector4 lZero = __vspltisw(0);
+        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
+        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
+        __vector4 lEstimate = __vrsqrtefp(lValue);
+        __vector4 lSquare = __vmulfp(lEstimate, lEstimate);
+        __vector4 lHalfEstimate = __vmulfp(lEstimate, lHalf);
+        __vector4 lCorrection = __vnmsubfp(lValue, lSquare, lOne);
+        lEstimate = __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
+        if (lbSecondStep)
+        {
+            lSquare = __vmulfp(lEstimate, lEstimate);
+            lHalfEstimate = __vmulfp(lEstimate, lHalf);
+            lCorrection = __vnmsubfp(lValue, lSquare, lOne);
+            lEstimate = __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
+        }
+        return __vsel(__vmulfp(lValue, lEstimate), lZero, __vcmpeqfp(lZero, lValue));
+    }
+
+    f32 SqrtTraffic(f32 lfValue, bool lbSecondStep)
+    {
+        __vector4 lValue;
+        lValue.x = lfValue;
+        return SqrtVectorTraffic(__vspltw(lValue, 0), lbSecondStep).x;
+    }
+
+    // fsel f0, f13, f29, f0 / fsubs+fsel f0, f13, f0, f31 -- the console's branchless clamp of a
+    // ratio into [0,1] (0x827873F0..0x8278740C and again at 0x827877E0..0x82787804). Written as
+    // fsel's own predicate (>= 0 picks the second operand) so the -0.0 and NaN behaviour matches.
+    f32 ClampUnitTraffic(f32 lfValue)
+    {
+        const f32 lfFloored = ((-lfValue) >= 0.0f) ? 0.0f : lfValue;
+        return ((1.0f - lfFloored) >= 0.0f) ? lfFloored : 1.0f;
+    }
+
+    // fsubs f11, f12, f0 / fsel f0, f11, f12, f0 == max(lfA, lfB) with fsel's tie/NaN rule.
+    f32 MaxTraffic(f32 lfA, f32 lfB)
+    {
+        return ((lfA - lfB) >= 0.0f) ? lfA : lfB;
+    }
+
+    // fsubs + fmadds at 0x82787888..0x827878A8: from + (to - from) * time.
+    // This is SteeringFan::Interpolate (DWARF BrnAISteeringFan.cpp:276), which has no IDA export
+    // because the compiler inlined it at every call site. It is spelled TU-locally here because
+    // BrnAISteeringFan.h belongs to another lane -- see the header_request in this lane's report.
+    // ROUNDING_RULE rule 3 (L6 AIDRIVE, owner list 2026-09-27): the console fuses the multiply-add,
+    // `fsubs f0, new, old ; fmadds f0, f0, f20 (0.2, flt_820C4300), old` @0x82787890/0x82787894 (row
+    // eFan_AvoidTraffic) and @0x827878A0/0x827878A4 (row eFan_AvoidOncomingTraffic) -- ONE rounding
+    // of (to - from) * time + from, with the operands in that order. The PC spelling rounded the
+    // product and the sum separately.
+    f32 InterpolateTraffic(f32 lfFrom, f32 lfTo, f32 lfTime)
+    {
+        return (lfTo - lfFrom) * lfTime + lfFrom;
+    }
+
+    // vmsum3fp128 v0, v120, v120 then the two-step rsqrt chain at 0x827878B0..0x827878FC.
+    // THREE lanes, not two: the console really does include z, and lImmmediateApproachSpeedOfTrafficAhead
+    // is a Vector3 in the DWARF (:1519). With mUnitDirection[i].z == 0 (GenerateFanVectors) the z
+    // term reduces to the traffic entity's own velocity z lane.
+    f32 Magnitude3Traffic(const Vector3& lVector)
+    {
+        return SqrtVectorTraffic(__vmsum3fp(lVector.mV, lVector.mV), true).x;
+    }
+
+}
+}
+
+// BrnAI::SteeringFan -- partfile 2 of 2 for the weighting half (aiwave R6 lane). This TU owns the
+// per-round-robin weighting pass AIDriver::DoRoundRobinWork @0x82796340 drives:
+//
+//   BODIED
+//     GenerateFanVectors            @0x827792C0
+//     CachePointAhead               @0x827913C8
+//     IncludeCentreLineTracking     @0x82786BC8   (row eFan_SteerToCentre)
+//     IncludeRouteParallelTracking  @0x82786DB8   (row eFan_DriveParallel)
+//     IncludePreferCurrentDirection @0x827694A8   (row eFan_PreferCurrentDirection)
+//     FindPlayerInTraffic           @0x82769510
+//     FindVictimInTraffic           @0x82769580
+//     UpdateWeightings              @0x82794600
+//     CalculateFanAngle             @0x82768CB0   (no IDA export -- decoded from image bytes, aiwave2)
+//   BODIED ELSEWHERE (aiwave2 2026-09-05 partfiles, see the trailer note at the end of this file)
+//     BrnAISteeringFan_HNG.cpp        IncludeHardNoGo / IncludeRouteEdgeIntersection / FanIntersectsEdge
+//     BrnAISteeringFan_Traffic.cpp    IncludeConstantBearing
+//     BrnAISteeringFan_Aggression.cpp IncludeSmashIntoTarget / IncludeSmashIntoPlayer / IncludeSmashIntoNearbyAI /
+//                                     FindNeabyAIInTraffic / IncludeDriveCloseToPlayer / IncludeDrift*Tracking
+//
+// SHARED REGISTER MAP for UpdateWeightings @0x82794600 (the console's, read off 0x82794614..30):
+//   r3/r31 = this, r4/r26 = lpCar, r5/r27 = lpRacingLine, r6/r28 = lpRacingLineGenerator,
+//   r7/r25 = lpNearbyTraffic, r8/r24 = leAggressionVictim.
+// Every Include* below is called with a permutation of those; the per-function banners name it.
+
+
+namespace BrnAI
+{
+
+namespace
+{
+    // ARTIST 82779328..58: replace Y with Z while retaining the other lanes.
+    Vector2 To2DFan(Vector3 lVector)
+    {
+        Vector2 lOut;
+        lOut.mV = __vrlimi(lVector.mV, lVector.mV, 4, 1);
+        return lOut;
+    }
+
+    // ARTIST 82779370..B0, 82786CF4..D58, 82786EF8..F58.
+    // Keep the estimate, two VMX refinements and the complete register.
+    Vector2 Normalize2DFan(Vector2 lVector)
+    {
+        const __vector4 lSquares = __vmulfp(lVector.mV, lVector.mV);
+        const __vector4 lLength = __vaddfp(__vspltw(lSquares, 0), __vspltw(lSquares, 1));
+        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
+        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
+        __vector4 lEstimate = __vrsqrtefp(lLength);
+        __vector4 lSquare = __vmulfp(lEstimate, lEstimate);
+        __vector4 lHalfEstimate = __vmulfp(lEstimate, lHalf);
+        __vector4 lCorrection = __vnmsubfp(lLength, lSquare, lOne);
+        lEstimate = __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
+        lSquare = __vmulfp(lEstimate, lEstimate);
+        lHalfEstimate = __vmulfp(lEstimate, lHalf);
+        lCorrection = __vnmsubfp(lLength, lSquare, lOne);
+        lEstimate = __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
+        Vector2 lOut;
+        lOut.mV = __vmulfp(lVector.mV, lEstimate);
+        return lOut;
+    }
+
+    f32 Dot2DFan(const Vector2& lA, const Vector2& lB)
+    {
+        const __vector4 lProduct = __vmulfp(lA.mV, lB.mV);
+        const __vector4 lSum = __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1));
+        return lSum.x;
+    }
+
+    // flt_820C3B70 == 1.1920929e-07 (FLT_EPSILON) -- the "is this delta vector zero" epsilon both
+    // centre-line contributors test each component of the delta against before normalising.
+    const f32 KF_FAN_TINY = 1.1920929e-07f;
+
+    // The console's own look-ahead distance for the drift point cache: flt_82004D0C == 40.0
+    // (CachePointAhead @0x82791440 `lfs f1, flt_82004D0C`).
+    const f32 KF_FAN_POINT_AHEAD_DISTANCE = 40.0f;
+
+}
+}
+
+// ========================================================================================
+// The eleven contributors that used to be parked here (IncludeHardNoGo, IncludeConstantBearing,
+// IncludeRouteEdgeIntersection, IncludeDriftDirectionTracking, IncludeDriftLocationTracking,
+// IncludeDriveCloseToPlayer, FindNeabyAIInTraffic, IncludeSmashIntoTarget, IncludeSmashIntoPlayer,
+// IncludeSmashIntoNearbyAI, FanIntersectsEdge) were bodied by aiwave2 (2026-09-05) in their own
+// partfiles: BrnAISteeringFan_HNG.cpp (HNG / route-edge / FanIntersectsEdge),
+// BrnAISteeringFan_Traffic.cpp (constant bearing + BrnAISteeringFan_TrafficConstants.h) and
+// BrnAISteeringFan_Aggression.cpp (smash / drive-close / drift + BrnAISteeringFan_AggressionConstants.h).
+// ========================================================================================
+
+
+namespace BrnAI
+{
+    // ====================================================================================
+    // Prepare @0x82778E40
+    //
+    // Seed the fan for a new race entry: reciprocal step 1/16, look-ahead radius 10, fan angle,
+    // clear all 14x17 weightings + the 17 cumulative slots, reset the bias mode (bumping the
+    // state counter if it changes), register the PerfMon monitors once, then build the travel-
+    // direction bias table: for ray i, t = i/16, x = ((t - 0.5) * 2)^3 * fanAngle,
+    // bias[i] = |cos(x)| (the vcmpgefp/vxor pair negates a negative cosine).
+    // ====================================================================================
+    void SteeringFan::Prepare()
+    {
+        // [DIAG] NOT IN THE X360 BINARY (BRN_AI_FAN_DIAG=1). Prepare is the ONLY code that
+        // zeroes mfCumulativeWeighting, and the measurement shows AccumulateWeightings writing
+        // ~93 into that array while GetSpeedRatio reads 0 off the SAME object -- so if this is
+        // running per-frame rather than once per race entry, it is wiping the fan every frame
+        // and pinning every AI car at quarter speed.
+
+        mfReciprocalSteps = 0.0625f;                  // +2036 (1 / (KI_FAN_STEPS - 1))
+        miStateCounter    = 0;                        // +2052
+        mfLookAheadRadius = 10.0f;                    // +2040
+        mfFanAngle        = KF_STEER_AT_LOW_SPEED;    // +2048 (flt_82F30428)
+
+        ClearWeightings();                            // PS3 :297
+        SetBiasMode(static_cast<EBiasMode>(0));       // PS3 :299
+
+        // X360 0x82778EF4..0x82778FD0: `if (dword_82F302D8 == -1) { AddMonitor(...) x6 }` -- the
+        // CgsDev::PerfMonCpu monitors of miSteeringFanPM[7] (DWARF :338): slots 0..3, 5 and 6 (slot 4,
+        // 0x82F302E8, is never registered here), page 7, budget flt_820C41F4 == 2.0f, names at
+        // 0x820C6758 / 6748 / 6738 / 6728 / 6708 / 66F8.
+        if (miSteeringFanPM[0] == -1)
+        {
+            miSteeringFanPM[0] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 0", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[1] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 1", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[2] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 2", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[3] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 3", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[5] = CgsDev::PerfMonCpu::AddMonitor("SF, Include Constant Bearing", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[6] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 6", CgsDev::E_PMP_7, false, 2.0f, true);
+        }
+
+        mbPointAheadKnown = false;                    // +2056
+
+        f32 lfAngleInterp = 0.0f;
+        for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
+        {
+            const f32 lfAngle = GetAngleFromInterp(lfAngleInterp);   // :325
+            // DWARF call list: VecFloat ctor, vpu::Cos (XMVectorCos @0x821F06B0), fpu::Abs<VecFloat>
+            // (vcmpgefp cos >= 0 ? cos : -cos @0x82779024..0x82779050).
+            mTravelDirectionBias[liFanIndex] = rw::math::fpu::Abs<VecFloat>(rw::math::vpu::Cos(lfAngle)).GetFloat();
+            lfAngleInterp += mfReciprocalSteps;
+        }
+    }
+
+    // DWARF BrnAISteeringFan.cpp:364; no ARTIST copy, inlined in Prepare.
+    void SteeringFan::ClearWeightings()
+    {
+        for (s32 liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
+        {
+            mfCumulativeWeighting[liWeightIndex] = 0.0f;
+            for (s32 liContributor = 0; liContributor < E_FAN_CONTRIBUTORS_COUNT; ++liContributor)
+            {
+                mfWeighting[liContributor][liWeightIndex] = 0.0f;
+            }
+        }
+    }
+
+    // DWARF BrnAISteeringFan.cpp:439; no ARTIST copy. The [0, 1] fan position as a signed cube.
+    f32 SteeringFan::InterpToSigned(f32 lfInterp)
+    {
+        lfInterp = (lfInterp - 0.5f) * 2.0f;
+        lfInterp = lfInterp * lfInterp * lfInterp;
+        return lfInterp;
+    }
+
+    // DWARF BrnAISteeringFan.cpp:457; no ARTIST copy.
+    f32 SteeringFan::GetAngleFromInterp(f32 lfInterp)
+    {
+        return mfFanAngle * InterpToSigned(lfInterp);
+    }
+
+// ========================================================================================
+// AccumulateWeightings @0x82779088   (returns `this`; the X360 threads r3 straight back out)
+//
+// Fold the 14 contributor rows into one 17-slot column, scaled by the current bias mode's kfBias
+// row, then LERP the persistent mfCumulativeWeighting[] halfway toward it.
+//   r10 = *(this+0x3B0) == meBiasMode ; r5 = flt_82F30468 + meBiasMode*0x38 (14 floats per mode)
+//   r8  = this+0x3B8 / r7 = this+0x3F4 -- mfWeighting[row] walked with the console's 8-wide + 1
+//         unrolling (row stride 0x44 == 17 floats); re-rolled here.
+//   The `if (bias != 0.0)` skip at 0x827790D0 is the console's own (flt_82001CC0 == 0.0).
+//   r11 = this+0x770 == &mfCumulativeWeighting[1] and r10 = &lafAccumulated[1]: the store at
+//         -4(r11) is slot 0. flt_820C4168 == 0.5 -> cum = cum + (accum - cum) * 0.5.
+// ========================================================================================
+SteeringFan* SteeringFan::AccumulateWeightings()
+{
+    // DecFIGS BrnAISteeringFan.cpp:393-398 declares the two indices and the weight array.
+    s32 liWeightIndex;
+    s32 liContributor;
+    f32 lfNewWeights[KI_FAN_STEPS];
+    for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
+        lfNewWeights[liWeightIndex] = 0.0f; // ARTIST 0x8277908C
+
+    // ROUNDING_RULE rule 3 (L6 AIDRIVE, owner list 2026-09-27): every fold is ONE rounding --
+    // `fmadds acc, weight, bias, acc` at 0x827790FC, 0x82779100, 0x82779114, 0x82779118, 0x8277912C,
+    // 0x82779130, 0x82779144, 0x82779148 (the 8-wide block, run twice) and 0x82779194 (the 17th);
+    // two of them spell the product bias * weight, which fmaf's exact product does not tell apart.
+    // DecFIGS BrnAISteeringFan.cpp:409 loads lfMax from kfBias (PS3 0x9B782C).
+    // ARTIST 0x827790CC loads that weight once for the zero test and the inner loop.
+    for (liContributor = 0; liContributor < E_FAN_CONTRIBUTORS_COUNT; ++liContributor)
+    {
+        const f32 lfMax = kfBias[meBiasMode][liContributor];
+        if (lfMax != 0.0f) // ARTIST 0x82001CC0
+        {
+            for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
+                lfNewWeights[liWeightIndex] += mfWeighting[liContributor][liWeightIndex] * lfMax;
+        }
+    }
+
+    // `fsubs f12, acc, cum ; fmadds f12, f12, f0 (0.5), cum` at 0x82779208 .. 0x82779278 (x2) and
+    // 0x827792AC -- one rounding too (value-neutral here: the halving is exact above the subnormals).
+    for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
+    {
+        // ARTIST 0x827791D0 loads 0.5f from 0x820C4168.
+        mfCumulativeWeighting[liWeightIndex] =
+            (lfNewWeights[liWeightIndex] - mfCumulativeWeighting[liWeightIndex]) * 0.5f
+            + mfCumulativeWeighting[liWeightIndex];
+    }
+
+    return this;
+}
+
+// ========================================================================================
+// GenerateFanVectors @0x827792C0
+//
+// Rebuild the 17 fan rays around the car for this tick.
+//   r29 = this, r31 = lpCar.
+//   0x827792F0 GetPosition(lpCar)         -> v127 ; stvx128 v127, r29, 0x340 -> mFanOrigin
+//   0x82779304 GetUsefulDirection(lpCar)  -> v13  (XZ is flattened via the vrlimi128 pair)
+//   0x8277933C mFanOrigin2D.xy = carPos.xz (vrlimi128 into the loaded this+0x350)
+//   0x827793B4 f28 = FindSignedAngleBetween2DVectors(normalize2D(useful.xz), (0,1))
+//              -- var_110/var_10C are stored 0.0 (flt_82001CC0) / 1.0 (flt_82001C98) to build
+//              the (0,1) reference vector the angle is measured from.
+//   loop i = 0..16 with lfT += mfReciprocalSteps (this+0x7F4, == 1/16):
+//     0x82779474..90  angle = ((lfT - 0.5) * 2)^3 * mfFanAngle(this+0x800) + f28
+//                     (f30 = flt_820C4168 == 0.5, f29 = flt_820C41F4 == 2.0)
+//     0x82779498      CGS_ASSERT(i < 17, "Fan index out of range at ")
+//     ...             XMVectorSinCos polynomial + vperm/vsldoi -> mUnitDirection[i] (this+0x220)
+//     0x827796F4      mTarget[i]    = mFanOrigin2D + mUnitDirection[i] * mfLookAheadRadius
+//                     (vmaddfp vD,vA,vB,vC == vA*vC + vB: vA = unit dir, vB = origin, vC = radius)
+//     0x82779724      mHNGTarget[i] = mFanOrigin2D + mUnitDirection[i] * mfLookAheadHNGRadius
+//   0x8277973C      mCentreTarget (this+0x330) = mTarget[8] (lvx this+0x80)
+//
+// ARTIST 827796C0..C8: vperm with bytes at 82CDA3C0
+// {00010203,00010203,00010203,14151617} selects {sin,sin,sin,cos}.
+// vsldoi by 8 bytes then stores {sin,cos,0,0}; there is no sine negation.
+// This agrees with FindSignedAngleBetween2DVectors(A,(0,1)): sign(cross) = sign(A.x).
+// Ray 8 follows the useful heading; ray 0 is left and ray 16 is right.
+// ========================================================================================
+void SteeringFan::GenerateFanVectors(AICar* lpCar)
+{
+    const Vector3 lCarPosition = lpCar->GetPosition();            // @0x8276B1F0
+    const Vector3 lUseful      = lpCar->GetUsefulDirection();     // @0x82770028
+
+    mFanOrigin      = lCarPosition;                               // stvx128 v127, r29, 0x340
+    // ARTIST 82779340/54 updates only X and Y, retaining Z and W.
+    mFanOrigin2D.mV = __vrlimi(mFanOrigin2D.mV, lCarPosition.mV, 8, 0);
+    mFanOrigin2D.mV = __vrlimi(mFanOrigin2D.mV, lCarPosition.mV, 4, 1);
+    const Vector2 lReference(0.0f, 1.0f);
+
+    const Vector2 lCarDirection2DRaw = To2DFan(lUseful);
+
+    const Vector2 lCarDirection2D = Normalize2DFan(lCarDirection2DRaw);
+    const f32 lfBaseAngle = FindSignedAngleBetween2DVectors(lCarDirection2D, lReference);
+
+    f32 lfT = 0.0f;
+    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+    {
+        // 0x82779474 fsubs, 0x82779480 fmuls 2.0, the cube as (x * x) * x (0x82779484 / 0x82779488), each rounded
+        // (ROUNDING_RULE 4); then 0x8277948C `fmadds f0, f0, f13, f28` = cube * mfFanAngle + base, ONE rounding
+        // (rule 3).
+        const f32 lfInterp = (lfT - 0.5f) * 2.0f;
+        volatile f32 lfSquared = lfInterp * lfInterp;
+        volatile f32 lfCubed = lfSquared * lfInterp;
+        const f32 lfAngle = lfCubed * mfFanAngle + lfBaseAngle;
+
+        CGS_ASSERT_STREAM_AT(liStep < KI_FAN_STEPS, "Fan index out of range at " << liStep << "\n",
+                             CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 505);
+
+        // 0x8277955C..0x827796BC: the XDK's XMVectorSinCos, inlined (tables 0x82000BD0..0x82000C6F; sine in v13,
+        // cosine in v0 at 0x827796C0). It is XboxMath::XMVectorSinCos bit for bit: the real words run on emu64
+        // agree with it on 1500 angles (FX-GATE, crash parity 2026-09-25). std::sin / std::cos stood in before.
+        f32 lfSin;
+        f32 lfCos;
+        XboxMath::XMVectorSinCos(&lfSin, &lfCos, lfAngle);
+
+        const Vector2 lUnit(lfSin, lfCos);
+        mUnitDirection[liStep] = lUnit;
+
+        // 0x827796F4 / 0x82779724 `vmaddfp` (raw D,A,B,C = v13, v0, v13, v12 / v0, v0, v13, v12) = unit * radius +
+        // origin, ONE rounding per lane (ROUNDING_RULE 3).
+        const XMVECTOR lDirection = __lvx(&lUnit, 0);
+        const XMVECTOR lOrigin = __lvx(&mFanOrigin2D, 0);
+        __stvx(__vmaddfp(lDirection, XMVectorReplicate(mfLookAheadRadius), lOrigin), &mTarget[liStep], 0);
+        __stvx(__vmaddfp(lDirection, XMVectorReplicate(mfLookAheadHNGRadius), lOrigin), &mHNGTarget[liStep], 0);
+
+        lfT += mfReciprocalSteps;
+    }
+
+    mCentreTarget = mTarget[KI_FAN_STEPS / 2];                    // lvx this+0x80 -> stvx this+0x330
+}
+
+// ========================================================================================
+// GetMinMaxWeightings @0x82768AC8
+//
+// Walk lpWeightings[0..16] (the console unrolls 8-wide to 16 then a 1-wide tail), writing the
+// max to lrBestWeighting (seeded -FLT_MAX) and the min to lrWorstWeighting (seeded +FLT_MAX).
+// Returns the index of the max, or -1 when no slot ever beat the seed. Strict `>` / `<`, so
+// ties keep the FIRST index.
+// ========================================================================================
+s32 SteeringFan::GetMinMaxWeightings(f32* lpWeightings, f32& lrBestWeighting, f32& lrWorstWeighting)
+{
+    s32 liBest = -1;
+    lrBestWeighting  = -FLT_MAX;
+    lrWorstWeighting =  FLT_MAX;
+
+    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+    {
+        if (lpWeightings[liStep] > lrBestWeighting)
+        {
+            lrBestWeighting = lpWeightings[liStep];
+            liBest = liStep;
+        }
+        if (lpWeightings[liStep] < lrWorstWeighting)
+            lrWorstWeighting = lpWeightings[liStep];
+    }
+    return liBest;
+}
+
+void SteeringFan::RenderEdge(s32 liIndex, u32 luColour)
+{
+    (void)liIndex;
+    (void)luColour;
+}
+
+void SteeringFan::RenderContributor(s32 liContributor)
+{
+    (void)liContributor;
+}
+
+void SteeringFan::RenderFanVectors(s32 liIndex)
+{
+    (void)liIndex;
+}
+
+// ========================================================================================
+// CalculateFanAngle @0x82768CB0 -- NO IDA export; decoded from image bytes (tools/re/ppcdis.py,
+// 38 instructions, 0x82768CB0..0x82768D44) by the conductor, aiwave2 2026-09-05.
+//
+//   bl AICar::GetSpeed                     -> f1
+//   f0  = flt_82F30428  (1.3962634 = 80 deg)          KF_STEER_AT_LOW_SPEED   (DWARF :24)
+//   f13 = flt_820C4168  (0.5)                          KF_STEER_AT_HIGH_SPEED  (DWARF :25)
+//   f10 = f13 - f0
+//   f11 = flt_820C4238  (15.0)                         look-ahead growth over the speed range
+//   stfs flt_82F302C0 (15.0) -> +0x7FC                  mfLookAheadHNGRadius (every tick)
+//   f13 = f1 / [0x8300D78C]                            KF_GUESSED_MAX_SPEED (DWARF :26; .bss,
+//                                                       recovered by lane F2a = 100 mph)
+//   fsel x2 -> saturate(f13) into [0, 1]
+//   stfs (f10 * ratio + f0)        -> +0x800            mfFanAngle: 80 deg at rest -> 0.5 rad flat out
+//   stfs (ratio * 15.0 + 10.0)     -> +0x7F8            mfLookAheadRadius: 10 m -> 25 m
+// ========================================================================================
+
+void SteeringFan::CalculateFanAngle(AICar* lpCar)
+{
+    const f32 lfSpeed = lpCar->GetSpeed();
+
+    mfLookAheadHNGRadius = KF_HNG_AHEAD;                                            // stfs 0x7FC
+
+    // The saturate is rwmath's fpu::Clamp(x, 0, 1): `fneg ; fsel` against 0.0 (0x82768D0C) then
+    // `fsubs ; fsel` against 1.0 (0x82768D18), so a NaN ratio is 1.0 (FX-AINAN2). The two lerps are
+    // fpu::Lerp(a, b, t) = a + (b - a) * t: HIGH - LOW is a runtime fsubs (0x82768CE4) because
+    // KF_STEER_AT_LOW_SPEED is folded .data, FAST - SLOW folds to 15.0 (0x820C4238).
+    const f32 lfRatio = rw::math::fpu::Clamp(lfSpeed / KF_GUESSED_MAX_SPEED, 0.0f, 1.0f);
+    mfFanAngle        = rw::math::fpu::Lerp(KF_STEER_AT_LOW_SPEED, KF_STEER_AT_HIGH_SPEED, lfRatio);         // stfs 0x800
+    mfLookAheadRadius = rw::math::fpu::Lerp(KF_LOOK_AHEAD_RADIUS_SLOW, KF_LOOK_AHEAD_RADIUS_FAST, lfRatio); // stfs 0x7F8
+}
+
+    // ====================================================================================
+    // GetBestIndex @0x82768D48
+    //
+    // Index of the largest cumulative weighting (first wins on ties; starts from -FLT_MAX). The
+    // X360 unrolls the 17-slot scan 8-wide + a 1-wide tail; re-rolled.
+    // ====================================================================================
+    s32 SteeringFan::GetBestIndex()
+    {
+        s32 liBest   = 0;
+        f32 lfBest   = -FLT_MAX;
+        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+        {
+            if (mfCumulativeWeighting[liStep] > lfBest)
+            {
+                lfBest = mfCumulativeWeighting[liStep];
+                liBest = liStep;
+            }
+        }
+        return liBest;
+    }
+
+    // ====================================================================================
+    // GetSpeedRatio @0x82779B90
+    //
+    // How "straight" the chosen fan ray is, as a 0..1 speed multiplier for CalculateDesiredSpeed:
+    // v = ((best * 1/16) - 0.5) * 2 ; c = |v^3| ; ratio = c >= knee ? 1 - (c - knee)/(1 - knee) : 1.
+    // ====================================================================================
+    f32 SteeringFan::GetSpeedRatio()
+    {
+        // DWARF :776 / :778: liBestIndex, lfInterp; fpu::Abs<float> and fpu::Lerp<float> inlined.
+        const s32 liBestIndex = GetBestIndex();
+        f32 lfInterp = rw::math::fpu::Abs(InterpToSigned(static_cast<f32>(liBestIndex) * 0.0625f));   // PS3 :780
+        // ARTIST falls through into the `return 1.0` arm (0x82779BF4); bge (>= or unordered) lerps.
+        if (lfInterp < KF_START_TO_SLOW)
+        {
+            return 1.0f;
+        }
+        return rw::math::fpu::Lerp(1.0f, 0.0f, (lfInterp - KF_START_TO_SLOW) / (1.0f - KF_START_TO_SLOW));
+    }
+
+// ========================================================================================
+// BestTargetInArea @0x82768E50
+//
+// Index of the largest mfCumulativeWeighting in [liFrom, liTo] INCLUSIVE (the console's
+// `4*(liFrom + 475) + this` is &mfCumulativeWeighting[liFrom]; 475*4 == 1900 == 0x76C).
+// Seeds with -FLT_MAX (flt_82035570) and returns liFrom when nothing beats it, so an all-equal
+// window resolves to its LOW end. Three range asserts, all "Off end of target fan\n"
+// (BrnAISteeringFan.cpp:807/808/809).
+// ========================================================================================
+s32 SteeringFan::BestTargetInArea(s32 liFrom, s32 liTo)
+{
+    CGS_ASSERT_AT(liTo < KI_FAN_STEPS, "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 807);
+    CGS_ASSERT_AT(liFrom >= 0,         "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 808);
+    CGS_ASSERT_AT(liFrom <= liTo,      "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 809);
+
+    s32 liBest = liFrom;
+    f32 lfBest = -FLT_MAX;
+    for (s32 liStep = liFrom; liStep <= liTo; ++liStep)
+    {
+        if (mfCumulativeWeighting[liStep] > lfBest)
+        {
+            lfBest = mfCumulativeWeighting[liStep];
+            liBest = liStep;
+        }
+    }
+    return liBest;
+}
+
+// ========================================================================================
+// AccumulateInArea @0x82769000
+//
+// MEAN of mfCumulativeWeighting over [liFrom, liTo] inclusive: the console sums the slots into
+// f31 while adding flt_82001C98 (1.0) into a float counter, then `fdivs f1, f31, count` -- but
+// only when the counter is non-zero (flt_82001CC0 == 0.0); otherwise it returns the raw sum
+// (0.0 on that path, because the loop never ran). Same three range asserts as BestTargetInArea
+// (BrnAISteeringFan.cpp:837/838/839).
+// ========================================================================================
+f32 SteeringFan::AccumulateInArea(s32 liFrom, s32 liTo)
+{
+    CGS_ASSERT_AT(liTo < KI_FAN_STEPS, "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 837);
+    CGS_ASSERT_AT(liFrom >= 0,         "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 838);
+    CGS_ASSERT_AT(liFrom <= liTo,      "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 839);
+
+    f32 lfTotal = 0.0f;
+    f32 lfCount = 0.0f;
+    for (s32 liStep = liFrom; liStep <= liTo; ++liStep)
+    {
+        lfTotal += mfCumulativeWeighting[liStep];
+        lfCount += 1.0f;
+    }
+
+    if (lfCount != 0.0f)
+        return lfTotal / lfCount;
+    return lfTotal;
+}
+
+void SteeringFan::WriteWeightingValues(s32 liContributor)
+{
+    (void)liContributor;
+}
+
+    // ====================================================================================
+    // SetBiasMode @0x827693E8
+    //
+    // Assert the mode is in range (< 10), store it, and bump the state counter when it changed
+    // (the counter invalidates cached fan results).
+    // ====================================================================================
+    void SteeringFan::SetBiasMode(EBiasMode leBiasMode)
+    {
+        // Signed on both ends (0x827693FC cmpwi 10 / bge, 0x82769404 cmpwi 0 / bge), and streamed (0x82769420..0x82769468).
+        CGS_ASSERT_STREAM_AT(leBiasMode < E_BIAS_MODE_COUNT && leBiasMode >= 0,
+                             "Bad Bias mode set in Steering Fan", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 1001);
+
+        if (meBiasMode != leBiasMode)                // PS3 :1003
+        {
+            ++miStateCounter;                        // :1006, this[513]
+        }
+        meBiasMode = leBiasMode;                     // :1009, this[236]
+    }
+
+// ========================================================================================
+// UpdateWeightings @0x82794600 -- the whole round-robin weighting pass.
+//
+// Refresh the fan geometry, cache the racing-line samples, then run every contributor whose
+// kfBias column is non-zero for the current bias mode. The kfBias tests ARE the console's own
+// dispatch (`lwz r11,0x3B0(r31)` / `mulli r11,r11,0x38` / `lfsx` / `fcmpu` against
+// flt_82001CC0 == 0.0 before each `bl`), not a host optimisation -- reproducing them is what keeps
+// the parked contributors below unreachable in the modes whose column is zero.
+//
+// The six CgsDev::PerfMonCpu::StartMonitor/StopMonitor pairs around the blocks use the ids
+// dword_82F302D8 .. 0x82F302F0 (miSteeringFanPM[0..3], [5], [6]) that Prepare registers.
+// ========================================================================================
+void SteeringFan::UpdateWeightings(AICar* lpCar, RacingLine* lpRacingLine,
+                                   RacingLineGenerator* lpRacingLineGenerator,
+                                   const NearbyVehicles* lpNearbyVehicles,
+                                   EGlobalRaceCarIndex leVictim)
+{
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[0]);            // @0x82794634
+    CalculateFanAngle(lpCar);                                        // @0x82794640
+    GenerateFanVectors(lpCar);                                       // @0x8279464C
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[0]);             // @0x82794654
+    CachePointAhead(lpRacingLineGenerator, lpRacingLine);            // @0x82794664
+
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[1]);            // @0x8279466C
+    if (kfBias[meBiasMode][eFan_SteerToCentre] != 0.0f)
+        IncludeCentreLineTracking(lpRacingLineGenerator, lpRacingLine);          // @0x827946A0
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[1]);             // @0x827946A8
+
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[2]);            // @0x827946B0
+    if (kfBias[meBiasMode][eFan_DriveParallel] != 0.0f)
+        IncludeRouteParallelTracking(lpRacingLineGenerator, lpRacingLine);       // @0x827946D8
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[2]);             // @0x827946E0
+
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[3]);            // @0x827946E8
+    if (kfBias[meBiasMode][eFan_AvoidHNG] != 0.0f || kfBias[meBiasMode][eFan_ExitHNG] != 0.0f)
+        IncludeHardNoGo(lpRacingLineGenerator, lpRacingLine);                    // @0x82794720
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[3]);             // @0x82794728
+
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[5]);            // @0x82794730
+    if (kfBias[meBiasMode][eFan_AvoidTraffic] != 0.0f || kfBias[meBiasMode][eFan_AvoidOncomingTraffic] != 0.0f)
+        IncludeConstantBearing(lpRacingLine, lpCar, lpNearbyVehicles);           // @0x8279476C
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[5]);             // @0x82794774
+
+    if (kfBias[meBiasMode][eFan_AvoidEdges] != 0.0f)
+        IncludeRouteEdgeIntersection(lpRacingLineGenerator, lpRacingLine);       // @0x8279479C
+
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[6]);            // @0x827947A4
+    if (kfBias[meBiasMode][eFan_PreferCurrentDirection] != 0.0f)
+        IncludePreferCurrentDirection();                                         // @0x827947C4
+
+    if (kfBias[meBiasMode][eFan_DriftFinalDirection] != 0.0f)
+        IncludeDriftDirectionTracking(lpRacingLineGenerator, lpRacingLine);      // @0x827947EC
+
+    if (kfBias[meBiasMode][eFan_DriftFinalLocation] != 0.0f)
+        IncludeDriftLocationTracking(lpRacingLineGenerator, lpRacingLine);       // @0x82794814
+
+    if (kfBias[meBiasMode][eFan_SmashIntoPlayer] != 0.0f)
+        IncludeSmashIntoPlayer(lpCar, lpNearbyVehicles, leVictim);               // @0x82794840
+
+    if (kfBias[meBiasMode][eFan_SmashIntoRivals] != 0.0f)
+        IncludeSmashIntoNearbyAI(lpCar, lpNearbyVehicles);                       // @0x82794868
+
+    if (kfBias[meBiasMode][eFan_DriveCloseToPlayer] != 0.0f)
+        IncludeDriveCloseToPlayer(lpRacingLine, lpCar, lpNearbyVehicles);        // @0x82794894
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[6]);             // @0x8279489C
+}
+
+// ========================================================================================
+// GetDrivingTarget @0x82779C30  (sret Vector2)
+//
+// THE steering target AIDriver::GetTargetPosition @0x8277CBF8 reads every frame.
+// Register map (the sret is not shown in the pseudocode's arg list):
+//   r3 = &out Vector2, r4 = this, r5 = lpCar, r6 = lpRacingLine, r7 = lpRacingLineGenerator,
+//   r8 = lpNearbyTraffic, r9 = lbRenderThinking.
+// r6/r7/r8 are NEVER READ by this body -- they exist for the DWARF signature only.
+//
+//   AccumulateWeightings();
+//   liHigh = BestTargetInArea(8, 16);      liLow  = BestTargetInArea(0, 8);
+//   lfLow  = AccumulateInArea(liLow, 8);   lfHigh = AccumulateInArea(8, liHigh);
+//   pick liHigh when lfHigh > lfLow (fcmpu/ble at 0x82779CC4), else liLow;
+//   return mTarget[picked]   (`slwi r11, idx, 4` + `lvx128 v0, r11, r31`: this + idx*16 is
+//   mTarget[idx], the FIRST member of the class).
+// i.e. the fan is split into the [0..8] half and the [8..16] half, the half with the better MEAN
+// cumulative weighting wins, and within it its own best ray is the target. A FLAT fan therefore
+// resolves to ray 0 -- see the [FLAG] block in BrnAIDriver.h about why that matters on this host.
+// ========================================================================================
+Vector2 SteeringFan::GetDrivingTarget(AICar* lpCar, RacingLine* lpRacingLine,
+                                      RacingLineGenerator* lpRacingLineGenerator,
+                                      const NearbyVehicles* lpNearbyVehicles,
+                                      bool lbRenderThinking)
+{
+    (void)lpRacingLine;             // r6 -- not read by the console body
+    (void)lpRacingLineGenerator;    // r7 -- not read by the console body
+    (void)lpNearbyVehicles;         // r8 -- not read by the console body
+
+    AccumulateWeightings();
+
+    const s32 liBestHigh = BestTargetInArea(KI_FAN_STEPS / 2, KI_FAN_STEPS - 1);   // (8, 16)
+    const s32 liBestLow  = BestTargetInArea(0, KI_FAN_STEPS / 2);                  // (0, 8)
+
+    const f32 lfLowArea  = AccumulateInArea(liBestLow, KI_FAN_STEPS / 2);
+    const f32 lfHighArea = AccumulateInArea(KI_FAN_STEPS / 2, liBestHigh);
+
+    if (lbRenderThinking)
+        RenderEdge(KI_FAN_STEPS / 2, 0xFFFFFFFFu);          // li r5, -1
+
+    s32 liChosen;
+    if (lfHighArea > lfLowArea)
+    {
+        if (lbRenderThinking && lpCar->IsPlayerCar())        // lbz 0x1549(car)
+        {
+            WriteWeightingValues(liBestHigh);
+            RenderFanVectors(liBestHigh);
+            RenderEdge(liBestHigh, 0xFFA0A000u);
+            RenderEdge(liBestLow,  0xFFFFA0A0u);            // li r5, -0x5F60 == 0xFFFFA0A0
+        }
+        liChosen = liBestHigh;
+    }
+    else
+    {
+        if (lbRenderThinking && lpCar->IsPlayerCar())
+        {
+            WriteWeightingValues(liBestLow);
+            RenderFanVectors(liBestHigh);                   // the console passes r30 == liBestHigh here
+            RenderEdge(liBestHigh, 0xFFA0A0FFu);
+            RenderEdge(liBestLow,  0xFFA0A000u);
+        }
+        liChosen = liBestLow;
+    }
+
+    return mTarget[liChosen];
+}
+
+// ========================================================================================
+// IncludeCentreLineTracking @0x82786BC8   (this r3, lpRacingLineGenerator r4 UNUSED, lpRacingLine r5)
+// Row eFan_SteerToCentre (this+0x3B4 == mfWeighting[0]).
+//
+//   0x82786BC8  racing line not initialised (racingline+0xBD0) -> zero the row, return.
+//   0x82786BF4  !mbCentreHereKnown (this+0x809)                -> zero the row, return.
+//   0x82786C20  delta = mCentreHere (this+0x390) - Flatten(mFanOrigin) (this+0x340)
+//   0x82786C64..CF0  if |delta.x| <= FLT_EPSILON && |delta.y| <= FLT_EPSILON -> return with the
+//               row LEFT AS IT WAS (`bnelr`, not a zero-then-return -- unlike the two arms above).
+//   0x82786D00  f13 = lpRacingLine->mfCentreLineAhead (racingline+0xC04)
+//               f12 = lpRacingLine->mfCentreLineAheadRecip (racingline+0xC08)
+//   loop i: dot = dot2D(mUnitDirection[i], normalize2D(delta));
+//           row[i] = (dot > mfCentreLineAhead) ? -((dot - mfCentreLineAhead) * recip) : 0.0
+//           (the `fneg` at 0x82786D8C is the console's -- the weight is NEGATIVE, so with
+//            kfBias[eBiasMode_Race][eFan_SteerToCentre] == +20 the fan PENALISES rays that point
+//            more directly at the centre line than the mfCentreLineAhead threshold.)
+// ========================================================================================
+void SteeringFan::IncludeCentreLineTracking(RacingLineGenerator* lpRacingLineGenerator,
+                                            RacingLine* lpRacingLine)
+{
+    (void)lpRacingLineGenerator;   // r4 -- never read by the console body
+
+    if (!lpRacingLine->mbIsInitialised || !mbCentreHereKnown)
+    {
+        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+            mfWeighting[eFan_SteerToCentre][liStep] = 0.0f;
+        return;
+    }
+
+    Vector2 lDelta;
+    lDelta.mV.x = mCentreHere.mV.x - mFanOrigin.mV.x;
+    lDelta.mV.y = mCentreHere.mV.y - mFanOrigin.mV.z; // ARTIST 82786C4C: world Z into planar Y
+    lDelta.mV.z = 0.0f;
+    lDelta.mV.w = 0.0f;
+
+    // IsZero is a per-lane non-dot vcmpgtfp |d| > eps gathered by vperm + `cmpwi ; bne/beq`
+    // (0x82786C88..0x82786CF0): a NaN lane is never "greater", so a NaN delta counts as zero and
+    // returns here (FX-AINAN2; `fabs <= tiny` called it non-zero and wrote a 0.0 row).
+    if (!(std::fabs(lDelta.mV.x) > KF_FAN_TINY) && !(std::fabs(lDelta.mV.y) > KF_FAN_TINY))
+        return;                                            // bnelr: the row keeps its old values
+
+    const f32 lfAhead      = lpRacingLine->mfCentreLineAhead;
+    const f32 lfAheadRecip = lpRacingLine->mfCentreLineAheadRecip;
+    const Vector2 lToCentre = Normalize2DFan(lDelta);
+
+    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+    {
+        const f32 lfDot = Dot2DFan(mUnitDirection[liStep], lToCentre);
+        if (lfDot > lfAhead)
+            mfWeighting[eFan_SteerToCentre][liStep] = -((lfDot - lfAhead) * lfAheadRecip);
+        else
+            mfWeighting[eFan_SteerToCentre][liStep] = 0.0f;
+    }
+
+
+}
+
+// ========================================================================================
+// IncludeRouteParallelTracking @0x82786DB8  (this r3, lpRacingLineGenerator r4 UNUSED, lpRacingLine r5)
+// Row eFan_DriveParallel (this+0x590 == mfWeighting[7]). NO external calls at all.
+//
+//   0x82786DB8  racing line not initialised -> zero the row, return.
+//   0x82786DE4  !mbCentreHereKnown          -> zero the row, return.
+//   0x82786E10  delta = mCentreHere (this+0x390) - mCentreAhead (this+0x3A0)
+//               (vsubfp v13, v12, v13 with v12 = +0x390 and v13 = +0x3A0), i.e. it points BACK
+//               along the road.
+//   0x82786E58..ED4  if |delta.x| <= FLT_EPSILON && |delta.y| <= FLT_EPSILON -> zero the row, return.
+//   loop i:   d = dot2D(mUnitDirection[i], normalize2D(delta));
+//             d = max(d, -1.0)  (flt_820037C8 == -1.0, fsubs+fsel at 0x82786F80/84)
+//             d = min(d,  1.0)  (flt_82001C98 ==  1.0, fsubs+fsel at 0x82786F90/94)
+//             row[i] = (d + 1.0) * 0.5      (flt_820C4168 == 0.5)
+//   So the row is 1 for a ray pointing straight BACK down the road and 0 for one pointing along
+//   it; with kfBias[eBiasMode_Race][eFan_DriveParallel] == -200 that is a large penalty for
+//   turning round.
+// ========================================================================================
+void SteeringFan::IncludeRouteParallelTracking(RacingLineGenerator* lpRacingLineGenerator,
+                                               RacingLine* lpRacingLine)
+{
+    (void)lpRacingLineGenerator;   // r4 -- never read by the console body
+
+    if (!lpRacingLine->mbIsInitialised || !mbCentreHereKnown)
+    {
+        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+            mfWeighting[eFan_DriveParallel][liStep] = 0.0f;
+        return;
+    }
+
+    Vector2 lDelta;
+    lDelta.mV = __vsubfp(mCentreHere.mV, mCentreAhead.mV); // ARTIST 82786E38
+
+    // IsZero: the same vperm-gathered vcmpgtfp (0x82786E6C / 0x82786EA4) -- a NaN delta counts as
+    // zero and zeroes the row (FX-AINAN2; `fabs <= tiny` called it non-zero).
+    if (!(std::fabs(lDelta.mV.x) > KF_FAN_TINY) && !(std::fabs(lDelta.mV.y) > KF_FAN_TINY))
+    {
+        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+            mfWeighting[eFan_DriveParallel][liStep] = 0.0f;
+        return;
+    }
+
+    const Vector2 lBackAlongRoad = Normalize2DFan(lDelta);
+    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+    {
+        // Clamp(d, -1, 1): `fsubs t,-1.0,d ; fsel d,t,-1.0,d` 0x82786F80/0x82786F84 then
+        // `fsubs u,1.0,d ; fsel d,u,d,1.0` 0x82786F90/0x82786F94 -- a NaN dot is 1.0 (FX-AINAN2).
+        f32 lfDot = Dot2DFan(mUnitDirection[liStep], lBackAlongRoad);
+        lfDot = ((-1.0f - lfDot) >= 0.0f) ? -1.0f : lfDot;
+        lfDot = ((1.0f - lfDot) >= 0.0f) ? lfDot : 1.0f;
+        mfWeighting[eFan_DriveParallel][liStep] = (lfDot + 1.0f) * 0.5f;
+    }
+}
 
 // ============================================================================================
 // IncludeHardNoGo @0x82779D98   (this r3/r24, lpRacingLineGenerator r4/r27, lpRacingLine r5/r29)
@@ -958,6 +1389,211 @@ void SteeringFan::IncludeHardNoGo(RacingLineGenerator* lpRacingLineGenerator,
         mfWeighting[eFan_FavourHNGDanger][liStep] = 0.0f;
     }
 #endif
+}
+
+// ================================================================================================
+// IncludeConstantBearing @0x827873A0
+//   (this r3, lpRacingLine r4, lpCar r5, lpNearbyTraffic r6 -- UpdateWeightings' call @0x8279476C)
+//
+// 0x827873D0  f21 = AICar::GetSpeed(lpCar)
+// 0x827873E8  f0  = KF_GUESSED_MAX_SPEED (.bss flt_8300D78C, recovered -- see the constants header)
+// 0x827873F0  f0  = f21 / f0, then the fsel pair clamps it into [0,1]        -> lfSpeedRatio
+// 0x82787414  f28 = lfSpeedRatio * 0.0 + KF_SLOW_PASSING_SPACE               -> lfAllowedPassingSpace
+//             (the multiplier is f29, the SHARED 0.0 literal flt_82001CC0 -- the same register the
+//              clamp floor and the assert compare use -- i.e. a folded compile-time zero, NOT an
+//              unrecovered .bss slot. Kept so the shape of the console expression survives.)
+// 0x82787418  CGS_ASSERT(f28 != 0.0)  "Passing Space is zero"  (BrnAISteeringFan.cpp:1512)
+// 0x82787498  f27 = 1.0 / f28
+// 0x827874A0  GetPosition(lpCar); the vrlimi128 pair at 0x827874C0/CC packs (pos.x, pos.z) into
+//             v121 -- lane 0 from mask 8 shift 0, lane 1 from mask 4 shift 1 (rotate-left-one
+//             puts .z in .y). That is the same XZ flatten BrnMath::Flatten performs; lanes z/w of
+//             v121 keep the raw position and are DEAD (every consumer of v1 splats lane 0 or 1).
+// 0x827874D0  v119 = BrnMath::Flatten(GetDirection(lpCar))
+// 0x8278751C  lpRacingLine->mfImmediateDistanceToTrafficImpact = 10000.0
+// 0x8278753C  the fan loop. r26 counts 17 iterations while r27/r30 walk DOWNWARDS, so the console
+//             visits liFanIndex 16..0. THAT ORDER IS LOAD-BEARING and is preserved below: the
+//             "closest collision" test at 0x8278786C is a strict `<`, and |lRelativePosition|^2
+//             does not depend on the fan index, so when one vehicle qualifies on several rays the
+//             FIRST ray visited keeps the record -- and the recorded value
+//             (lImmmediateApproachSpeedOfTrafficAhead = lRelativeVelocity) DOES depend on the ray.
+//             Running the loop forwards would silently pick a different ray's relative velocity.
+// 0x827878B0  mfImmmediateApproachSpeedOfTrafficAhead = |lImmmediateApproachSpeedOfTrafficAhead|
+// 0x8278790C  mfImmediateDistanceToTrafficImpact = sqrt(itself)  -- UNCONDITIONAL, which is why
+//             the 10000.0 seed above reports as 100.0 m when no traffic is found.
+//             +0xB18 (mfImmediateTimeToTrafficImpact) is NOT written by this function.
+//
+// PSEUDOCODE LIES CORRECTED (all resolved from the asm / vmx128 fields):
+//   * Hex-Rays renders the prototype as `int IncludeConstantBearing()` with no parameters at all;
+//     the four arguments are the mr chain at 0x827873BC..0x827873D0.
+//   * `v13 = ((_FP13 * 0.0) + flt_82F302C4)` hides that flt_82F302C4 is KF_SLOW_PASSING_SPACE and
+//     that the 0.0 is a register, not an immediate.
+//   * it prints `BrnAI::DistancePosVelToOrigin(v30)` -- an integer argument. The real arguments are
+//     the two VECTOR registers live across the call: v1 = lRelativePosition, v2 = lRelativeVelocity
+//     (v2 is set by the otherwise-dead `vmr128 v2, v123` at 0x827876EC, which is what identifies it).
+//   * it shows the vcmpgtfp. CR6 extraction as an opaque bit shuffle; `extrwi r11, r11, 1, 24`
+//     takes CR6 bit 0, the "all lanes true" bit, and the compared lanes are uniform splats, so the
+//     tests are the plain scalar `< 0.0f` comparisons written below.
+// ================================================================================================
+void SteeringFan::IncludeConstantBearing(RacingLine* lpRacingLine, AICar* lpCar,
+                                         const NearbyVehicles* lpNearbyTraffic)
+{
+    const f32 lfPlayerSpeed = lpCar->GetSpeed();                                      // :1506
+
+    // :1509 -- rw::math::vpu::Clamp in the DWARF call list; the fsel pair in the asm.
+    const f32 lfSpeedRatio = ClampUnitTraffic(lfPlayerSpeed / KF_GUESSED_MAX_SPEED);
+
+    // :1511 -- see the banner: KF_PASSING_SPACE_SPEED_TERM is the console's folded 0.0.
+    const f32 lfAllowedPassingSpace = lfSpeedRatio * KF_PASSING_SPACE_SPEED_TERM + KF_SLOW_PASSING_SPACE;
+    CGS_ASSERT_AT(lfAllowedPassingSpace != 0.0f, "Passing Space is zero\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 1512);             // :1512
+    const f32 lfReciprocalAllowedPassingSpace = 1.0f / lfAllowedPassingSpace;         // :1513
+
+    // ARTIST 827874C0/CC: flatten XZ, retaining the original Z/W lanes.
+    const Vector3 lCarPosition = lpCar->GetPosition();
+    Vector2 lPlayerPosition;
+    lPlayerPosition.mV = __vrlimi(lCarPosition.mV, lCarPosition.mV, 4, 1);
+
+    const Vector2 lPlayerDirection = BrnMath::Flatten(lpCar->GetDirection());         // :1521
+
+    f32 lfClosestCollision = KF_NO_CLOSEST_COLLISION;                                 // :1517
+    Vector3 lImmmediateApproachSpeedOfTrafficAhead;                                   // :1519 (sic)
+    lImmmediateApproachSpeedOfTrafficAhead.SetZero();
+
+    lpRacingLine->mfImmediateDistanceToTrafficImpact = KF_NO_TRAFFIC_IMPACT_DISTANCE_SQUARED;
+
+    // 16 -> 0; see the banner for why the direction is preserved.                    // :1505
+    for (s32 liFanIndex = KI_FAN_STEPS - 1; liFanIndex >= 0; --liFanIndex)
+    {
+        // :1529 -- the velocity the car would have if it drove along this ray.
+        // vmulfp128 v122, v0, v13 @0x82787588 (all four lanes; z feeds the Vector3 magnitude at
+        // the very end via lRelativeVelocity).
+        const Vector2& lUnitDirection = mUnitDirection[liFanIndex];
+        Vector2 lPlayerMotion;
+        __vector4 lSpeed;
+        lSpeed.x = lfPlayerSpeed;
+        lPlayerMotion.mV = __vmulfp(lUnitDirection.mV, __vspltw(lSpeed, 0));
+
+        f32* lfAvoidTraffic         = &mfWeighting[eFan_AvoidTraffic][liFanIndex];         // :1537
+        f32* lfAvoidOncomingTraffic = &mfWeighting[eFan_AvoidOncomingTraffic][liFanIndex]; // :1538
+
+        // 0x8278755C..0x82787574: both rows are read out, then zeroed, then rebuilt from scratch
+        // by the max-accumulate below, and finally interpolated back toward the saved values.
+        const f32 lfOldTraffic  = *lfAvoidTraffic;                                    // :1540
+        const f32 lfOldOncoming = *lfAvoidOncomingTraffic;                            // :1541
+        *lfAvoidTraffic         = 0.0f;
+        *lfAvoidOncomingTraffic = 0.0f;
+
+        // 0x8278757C..0x827875CC: the console re-reads miCount three times here because
+        // NearbyVehicles::GetCount @0x82766748 is inlined WITH its two asserts
+        // (BrnAIDriver.cpp:2912 "miCount >= 0" and :2913 "miCount <= KI_MAX_NEARBY_TRAFFIC").
+        // Those asserts belong to GetCount, not to this function -- see this lane's
+        // header_request for restoring them there rather than duplicating them here.
+        const s32 liTrafficCount = lpNearbyTraffic->GetCount();
+
+        for (s32 liTrafficIndex = 0; liTrafficIndex < liTrafficCount; ++liTrafficIndex)  // :1533
+        {
+            const NearbyVehicle* lpTraffic = &lpNearbyTraffic->mVehicle[liTrafficIndex]; // :1535
+
+            // vsubfp128 v123, v0, v122 @0x827875E0 -- all four lanes (see Magnitude3Traffic).
+            Vector2 lRelativeVelocity;                                                // :1550
+            lRelativeVelocity.mV = __vsubfp(lpTraffic->mVelocity.mV, lPlayerMotion.mV);
+
+            // vsubfp128 v1, v0, v121 @0x827875F0 (mCentre is entry+0x10, reached as r11 - 0x10
+            // with r11 == entry+0x20). Lanes z/w are dead in every consumer.
+            Vector2 lRelativePosition;                                                // :1551
+            lRelativePosition.mV = __vsubfp(lpTraffic->mCentre.mV, lPlayerPosition.mV);
+
+            // 0x827875F4..0x82787610: a positive dot means the gap is opening. Only closing
+            // vehicles are considered.
+            const f32 lfAheadness = Dot2DTraffic(lRelativeVelocity, lRelativePosition); // :1553
+            if (lfAheadness > 0.0f)
+                continue;
+
+            // 0x82787614..0x82787670 -- the player gets two extra outs.
+            if (lpTraffic->mType == E_NEARBY_PLAYER)
+            {
+                // 0x82787620: while slamming, the player is a target, not an obstacle.
+                if (meBiasMode == eBiasMode_Slam)
+                    continue;
+                // 0x8278762C: and a player who is BEHIND the car is not avoided either.
+                if (Dot2DTraffic(lPlayerDirection, lRelativePosition) < 0.0f)
+                    continue;
+            }
+
+            // 0x82787674..0x827876B4. Both magnitudes are 2-lane (vspltw 0 + vspltw 1).
+            const f32 lfRelativeSpeedSquared = Dot2DTraffic(lRelativeVelocity, lRelativeVelocity);
+            const f32 lfDistanceSquared = Dot2DTraffic(lRelativePosition, lRelativePosition);
+            const f32 lfTimeToCollisionSquared = lfDistanceSquared / lfRelativeSpeedSquared;
+
+            // 0x827876C4: the .bss constant this lane recovered. Note the console tests the
+            // SQUARED time before taking the root -- that is what KF_TRAFFIC_IMPACT_TIME_SQUARED
+            // exists for, and it is why the fdivs above is not guarded (see this lane's risks).
+            if (lfTimeToCollisionSquared > KF_TRAFFIC_IMPACT_TIME_SQUARED)
+                continue;
+
+            const f32 lfTimeToCollision = SqrtTraffic(lfTimeToCollisionSquared, false);      // :1579
+
+            // 0x82787730..0x82787738: 1 at the moment of impact, 0 at KF_TRAFFIC_IMPACT_TIME out.
+            const f32 lfRisk = 1.0f - (lfTimeToCollision / KF_TRAFFIC_IMPACT_TIME);
+
+            // 0x8278773C: v1 = lRelativePosition, v2 = lRelativeVelocity. The perpendicular
+            // distance from the car to the line the relative motion sweeps, i.e. how close this
+            // vehicle passes if neither party changes course.
+            const f32 lfClosestApproach = DistancePosVelToOrigin(lRelativePosition, lRelativeVelocity);
+
+            // 0x82787740..0x827877A0 (two Newton steps -- rw::math::vpu::Magnitude in the DWARF).
+            const f32 lfSeparation = SqrtTraffic(lfDistanceSquared, true);                  // :1615
+            if (lfSeparation > KF_MAX_TRAFFIC_CONSIDERATION_RANGE)
+                continue;
+
+            // 0x827877A4..0x827877B4: the required clearance grows with range, so a vehicle 80 m
+            // away must miss by a full passing space while one at touching distance need only
+            // miss at all.
+            const f32 lfPassingSpace = lfSeparation * KF_RECIPROCAL_MAX_TRAFFIC_CONSIDERATION_RANGE
+                                           * lfAllowedPassingSpace
+                                     + std::fabs(lfClosestApproach);                  // :1608
+            if (lfPassingSpace > lfAllowedPassingSpace)
+                continue;
+
+            // 0x827877B8..0x8278780C.
+            const f32 lfCloseness = 1.0f - ClampUnitTraffic(lfPassingSpace * lfReciprocalAllowedPassingSpace);
+            const f32 lfNewBias   = lfCloseness * lfRisk;                             // :1643
+
+            // 0x82787800/0x8278781C: the vehicle's own velocity opposing the ray we are testing
+            // is what makes it "oncoming"; anything else lands in the same-direction row.
+            if (Dot2DTraffic(lpTraffic->mVelocity, lPlayerMotion) < 0.0f)
+                *lfAvoidOncomingTraffic = MaxTraffic(*lfAvoidOncomingTraffic, lfNewBias);
+            else
+                *lfAvoidTraffic         = MaxTraffic(*lfAvoidTraffic, lfNewBias);
+
+            // 0x82787844..0x82787878: the braking feed. Note the test is on lfCloseness, BEFORE
+            // it is scaled by lfRisk.
+            if (lfCloseness > KF_CLOSENESS_TO_BRAKE)
+            {
+                // :1660 -- MagnitudeSquared, and the member keeps the squared value until the
+                // single sqrt at the end of the function.
+                const f32 lfDistance = lfDistanceSquared;
+                if (lfDistance < lfClosestCollision)
+                {
+                    lpRacingLine->mfImmediateDistanceToTrafficImpact = lfDistance;
+                    lfClosestCollision = lfDistance;
+                    lImmmediateApproachSpeedOfTrafficAhead.mV = lRelativeVelocity.mV;
+                }
+            }
+        }
+
+        // 0x82787888..0x827878A8 -- SteeringFan::Interpolate, inlined twice. Unconditional: with
+        // no traffic at all both rows decay toward 0 by KF_TRAFFIC_BIAS_LERP per tick.
+        *lfAvoidTraffic         = InterpolateTraffic(lfOldTraffic,  *lfAvoidTraffic,  KF_TRAFFIC_BIAS_LERP);
+        *lfAvoidOncomingTraffic = InterpolateTraffic(lfOldOncoming, *lfAvoidOncomingTraffic, KF_TRAFFIC_BIAS_LERP);
+    }
+
+    // 0x827878B0..0x82787908 -- vmsum3fp128, i.e. all THREE lanes.
+    lpRacingLine->mfImmmediateApproachSpeedOfTrafficAhead =
+        Magnitude3Traffic(lImmmediateApproachSpeedOfTrafficAhead);
+
+    // 0x8278790C..0x8278794C -- the squared distance accumulated above becomes a real distance.
+    lpRacingLine->mfImmediateDistanceToTrafficImpact =
+        SqrtTraffic(lpRacingLine->mfImmediateDistanceToTrafficImpact, true);
 }
 
 // ============================================================================================
@@ -1189,876 +1825,423 @@ void SteeringFan::IncludeRouteEdgeIntersection(RacingLineGenerator* lpRacingLine
 #endif
 }
 
-}
-
-// FOLDED FROM BrnAISteeringFan_Target.cpp
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
-
-#include "GameSource/World/AI/BrnAICar.h"            // AICar::IsPlayerCar
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-
-#include <cfloat>   // FLT_MAX (the -3.4028235e38 / +3.4028235e38 seeds)
-
-// BrnAI::SteeringFan -- partfile 1 of 2 for the weighting/target half (aiwave R6 lane).
-// This TU owns the TARGET SELECTION path plus the kfBias table every contributor is scaled by:
+// ========================================================================================
+// IncludePreferCurrentDirection @0x827694A8   (this r3 only -- a leaf, no calls, no branches)
+// Row eFan_PreferCurrentDirection (this+0x5D4 == mfWeighting[8]).
 //
-//   kfBias                @flt_82F30468 (data; see the table banner below)
-//   AccumulateWeightings  @0x82779088
-//   BestTargetInArea      @0x82768E50
-//   AccumulateInArea      @0x82769000
-//   GetMinMaxWeightings   @0x82768AC8
-//   GetDrivingTarget      @0x82779C30   <- AIDriver::GetTargetPosition's console arm
-//   WriteWeightingValues  @0x827691E0   (debug overlay -- parked, see below)
-//   RenderEdge            @0x82779770   (debug render -- parked)
-//   RenderContributor     @0x82779830   (debug render -- parked)
-//   RenderFanVectors      @0x82779A20   (debug render -- parked)
-//
-// Fan-vector generation + the 13 contributor rows live in BrnAISteeringFan_Weightings.cpp.
-//
-// Constants read from the image (scratch/postfx_step9_final/envfix/work/image.bin, big-endian,
-// file offset = VA - 0x82000000):
-//   flt_82001C98 == 1.0   flt_82001CC0 == 0.0   flt_820C4168 == 0.5   flt_82035570 == -FLT_MAX
-
-namespace BrnAI
+//   flt_82046E00 == 0.0625, flt_820C4168 == 0.5, flt_820C41F4 == 2.0, flt_82001C98 == 1.0.
+//   row[i] = (1 - |((i * 0.0625) - 0.5) * 2|) ^ 2
+// i.e. a squared tent peaking at 1 on the centre ray and falling to 0 at both fan edges. Note the
+// console uses the literal 0.0625 here, NOT mfReciprocalSteps.
+// (kfBias's eFan_PreferCurrentDirection column is 0.0 in all 10 bias modes in this build, so
+// UpdateWeightings never actually calls it -- the body is here because the guard is the console's,
+// not ours, and a later build/mode could re-enable the column.)
+// ========================================================================================
+void SteeringFan::IncludePreferCurrentDirection()
 {
-
-// ========================================================================================
-// kfBias -- DWARF BrnAISteeringFan.cpp:68 `float32_t[10][14] kfBias`, image flt_82F30468.
-//
-// EVIDENCE / HOW THIS TABLE WAS RECOVERED (read this before "correcting" any cell):
-//   The static .data image at 0x82F30468 is only HALF the table. 61 of the 140 cells are written
-//   at run time by this TU's dynamic initialiser at 0x82C69380..0x82C6946C -- a straight-line
-//   lis/addi/lfs/stfs block that copies the file-scope `float32_t KF_*_MAX` constants (which the
-//   C++ initialiser list names, so the compiler could not fold them) out of the pool at
-//   0x82F30298..0x82F302B4 into kfBias. That initialiser has NO IDA export, which is exactly why
-//   a plain image read of 0x82F30468 shows eBiasMode_Race as an all-zero row: it is NOT zero.
-//   The pool, decoded store-by-store from 0x82C69380 and matched to the DWARF's file-scope
-//   declaration order (BrnAISteeringFan.cpp:33..43):
-//     0x82F30298 KF_CENTRE_TRACKING_MAX    =   20      -> column eFan_SteerToCentre
-//     0x82F3029C KF_HARD_NO_GO_BAD_MAX     = -300      -> column eFan_ExitHNG
-//     0x82F302A0 KF_HARD_NO_GO_GOOD_MAX    =   50      -> column eFan_AvoidHNG
-//     0x82F302A4 KF_TRAFFIC_MAX            = -100      -> column eFan_AvoidTraffic
-//     0x82F302A8 KF_ONCOMING_TRAFFIC_MAX   = -400      -> column eFan_AvoidOncomingTraffic
-//     0x82F302AC KF_EDGE_INTERSECTION_MAX  = -200      -> column eFan_AvoidEdges
-//     0x82F302B0 KF_PARALLEL_MAX           = -200      -> column eFan_DriveParallel
-//     0x82F302B4 KF_SLAM_PLAYER_MAX        =  300      -> column eFan_SmashIntoPlayer
-//   Every other non-zero cell (1 / 5 / 50 / 60 / 90 / 100 / 140 / 500 / 1000) IS present in the
-//   static image and is read straight out of image.bin.
-//   The table is NOT const on the console (the DWARF spells it `float32_t`, and the dynamic
-//   initialiser writes it), so it is not const here either.
-// ========================================================================================
-
-f32 kfBias[E_BIAS_MODE_COUNT][E_FAN_CONTRIBUTORS_COUNT] =
-{
-    // column order == EFan_Contributors:
-    //   0 SteerToCentre  1 AvoidHNG  2 ExitHNG  3 FavourHNGDanger  4 AvoidTraffic
-    //   5 AvoidOncomingTraffic  6 AvoidEdges  7 DriveParallel  8 PreferCurrentDirection
-    //   9 DriftFinalDirection  10 DriftFinalLocation  11 SmashIntoPlayer
-    //  12 DriveCloseToPlayer  13 SmashIntoRivals
-    // eBiasMode_Race
-    { KF_CENTRE_TRACKING_MAX, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
-      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
-      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
-    // eBiasMode_RaceDangerous
-    { KF_CENTRE_TRACKING_MAX, 1.0f, KF_HARD_NO_GO_BAD_MAX, 0.0f,
-      5.0f, 100.0f, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
-      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 500.0f },
-    // eBiasMode_Slam
-    { 0.0f, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
-      0.0f, KF_ONCOMING_TRAFFIC_MAX, 0.0f, 0.0f,
-      0.0f, 0.0f, 0.0f, KF_SLAM_PLAYER_MAX, 0.0f, 0.0f },
-    // eBiasMode_RoadRage
-    { 0.0f, 0.0f, 0.0f, 50.0f,
-      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
-      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
-    // eBiasMode_CloseToPlayer
-    { 0.0f, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
-      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
-      0.0f, 0.0f, 0.0f, 0.0f, 60.0f, 0.0f },
-    // eBiasMode_SlamRivals
-    { KF_CENTRE_TRACKING_MAX, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
-      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
-      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1000.0f },
-    // eBiasMode_HitOncoming
-    { KF_CENTRE_TRACKING_MAX, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
-      140.0f, 140.0f, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
-      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 90.0f },
-    // eBiasMode_SlamDangerous
-    { 0.0f, 0.0f, 0.0f, 0.0f,
-      0.0f, 0.0f, 0.0f, 0.0f,
-      0.0f, 0.0f, 0.0f, KF_SLAM_PLAYER_MAX, 0.0f, 0.0f },
-    // eBiasMode_DontCentreWithinHNG
-    { KF_CENTRE_TRACKING_MAX, KF_HARD_NO_GO_GOOD_MAX, KF_HARD_NO_GO_BAD_MAX, 0.0f,
-      KF_TRAFFIC_MAX, KF_ONCOMING_TRAFFIC_MAX, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
-      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
-    // eBiasMode_VeerAwayFromPlayer
-    { 0.0f, 0.0f, 0.0f, 0.0f,
-      0.0f, 0.0f, KF_EDGE_INTERSECTION_MAX, KF_PARALLEL_MAX,
-      0.0f, 0.0f, 0.0f, 0.0f, 50.0f, 0.0f },
-};
-
-// ========================================================================================
-// AccumulateWeightings @0x82779088   (returns `this`; the X360 threads r3 straight back out)
-//
-// Fold the 14 contributor rows into one 17-slot column, scaled by the current bias mode's kfBias
-// row, then LERP the persistent mfCumulativeWeighting[] halfway toward it.
-//   r10 = *(this+0x3B0) == meBiasMode ; r5 = flt_82F30468 + meBiasMode*0x38 (14 floats per mode)
-//   r8  = this+0x3B8 / r7 = this+0x3F4 -- mfWeighting[row] walked with the console's 8-wide + 1
-//         unrolling (row stride 0x44 == 17 floats); re-rolled here.
-//   The `if (bias != 0.0)` skip at 0x827790D0 is the console's own (flt_82001CC0 == 0.0).
-//   r11 = this+0x770 == &mfCumulativeWeighting[1] and r10 = &lafAccumulated[1]: the store at
-//         -4(r11) is slot 0. flt_820C4168 == 0.5 -> cum = cum + (accum - cum) * 0.5.
-// ========================================================================================
-SteeringFan* SteeringFan::AccumulateWeightings()
-{
-    // DecFIGS BrnAISteeringFan.cpp:393-398 declares the two indices and the weight array.
-    s32 liWeightIndex;
-    s32 liContributor;
-    f32 lfNewWeights[KI_FAN_STEPS];
-    for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
-        lfNewWeights[liWeightIndex] = 0.0f; // ARTIST 0x8277908C
-
-    // ROUNDING_RULE rule 3 (L6 AIDRIVE, owner list 2026-09-27): every fold is ONE rounding --
-    // `fmadds acc, weight, bias, acc` at 0x827790FC, 0x82779100, 0x82779114, 0x82779118, 0x8277912C,
-    // 0x82779130, 0x82779144, 0x82779148 (the 8-wide block, run twice) and 0x82779194 (the 17th);
-    // two of them spell the product bias * weight, which fmaf's exact product does not tell apart.
-    // DecFIGS BrnAISteeringFan.cpp:409 loads lfMax from kfBias (PS3 0x9B782C).
-    // ARTIST 0x827790CC loads that weight once for the zero test and the inner loop.
-    for (liContributor = 0; liContributor < E_FAN_CONTRIBUTORS_COUNT; ++liContributor)
-    {
-        const f32 lfMax = kfBias[meBiasMode][liContributor];
-        if (lfMax != 0.0f) // ARTIST 0x82001CC0
-        {
-            for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
-                lfNewWeights[liWeightIndex] += mfWeighting[liContributor][liWeightIndex] * lfMax;
-        }
-    }
-
-    // `fsubs f12, acc, cum ; fmadds f12, f12, f0 (0.5), cum` at 0x82779208 .. 0x82779278 (x2) and
-    // 0x827792AC -- one rounding too (value-neutral here: the halving is exact above the subnormals).
-    for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
-    {
-        // ARTIST 0x827791D0 loads 0.5f from 0x820C4168.
-        mfCumulativeWeighting[liWeightIndex] =
-            (lfNewWeights[liWeightIndex] - mfCumulativeWeighting[liWeightIndex]) * 0.5f
-            + mfCumulativeWeighting[liWeightIndex];
-    }
-
-    return this;
-}
-
-// ========================================================================================
-// BestTargetInArea @0x82768E50
-//
-// Index of the largest mfCumulativeWeighting in [liFrom, liTo] INCLUSIVE (the console's
-// `4*(liFrom + 475) + this` is &mfCumulativeWeighting[liFrom]; 475*4 == 1900 == 0x76C).
-// Seeds with -FLT_MAX (flt_82035570) and returns liFrom when nothing beats it, so an all-equal
-// window resolves to its LOW end. Three range asserts, all "Off end of target fan\n"
-// (BrnAISteeringFan.cpp:807/808/809).
-// ========================================================================================
-s32 SteeringFan::BestTargetInArea(s32 liFrom, s32 liTo)
-{
-    CGS_ASSERT_AT(liTo < KI_FAN_STEPS, "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 807);
-    CGS_ASSERT_AT(liFrom >= 0,         "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 808);
-    CGS_ASSERT_AT(liFrom <= liTo,      "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 809);
-
-    s32 liBest = liFrom;
-    f32 lfBest = -FLT_MAX;
-    for (s32 liStep = liFrom; liStep <= liTo; ++liStep)
-    {
-        if (mfCumulativeWeighting[liStep] > lfBest)
-        {
-            lfBest = mfCumulativeWeighting[liStep];
-            liBest = liStep;
-        }
-    }
-    return liBest;
-}
-
-// ========================================================================================
-// AccumulateInArea @0x82769000
-//
-// MEAN of mfCumulativeWeighting over [liFrom, liTo] inclusive: the console sums the slots into
-// f31 while adding flt_82001C98 (1.0) into a float counter, then `fdivs f1, f31, count` -- but
-// only when the counter is non-zero (flt_82001CC0 == 0.0); otherwise it returns the raw sum
-// (0.0 on that path, because the loop never ran). Same three range asserts as BestTargetInArea
-// (BrnAISteeringFan.cpp:837/838/839).
-// ========================================================================================
-f32 SteeringFan::AccumulateInArea(s32 liFrom, s32 liTo)
-{
-    CGS_ASSERT_AT(liTo < KI_FAN_STEPS, "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 837);
-    CGS_ASSERT_AT(liFrom >= 0,         "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 838);
-    CGS_ASSERT_AT(liFrom <= liTo,      "Off end of target fan\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 839);
-
-    f32 lfTotal = 0.0f;
-    f32 lfCount = 0.0f;
-    for (s32 liStep = liFrom; liStep <= liTo; ++liStep)
-    {
-        lfTotal += mfCumulativeWeighting[liStep];
-        lfCount += 1.0f;
-    }
-
-    if (lfCount != 0.0f)
-        return lfTotal / lfCount;
-    return lfTotal;
-}
-
-// ========================================================================================
-// GetMinMaxWeightings @0x82768AC8
-//
-// Walk lpWeightings[0..16] (the console unrolls 8-wide to 16 then a 1-wide tail), writing the
-// max to lrBestWeighting (seeded -FLT_MAX) and the min to lrWorstWeighting (seeded +FLT_MAX).
-// Returns the index of the max, or -1 when no slot ever beat the seed. Strict `>` / `<`, so
-// ties keep the FIRST index.
-// ========================================================================================
-s32 SteeringFan::GetMinMaxWeightings(f32* lpWeightings, f32& lrBestWeighting, f32& lrWorstWeighting)
-{
-    s32 liBest = -1;
-    lrBestWeighting  = -FLT_MAX;
-    lrWorstWeighting =  FLT_MAX;
-
     for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
     {
-        if (lpWeightings[liStep] > lrBestWeighting)
-        {
-            lrBestWeighting = lpWeightings[liStep];
-            liBest = liStep;
-        }
-        if (lpWeightings[liStep] < lrWorstWeighting)
-            lrWorstWeighting = lpWeightings[liStep];
+        const f32 lfV      = std::fabs(((static_cast<f32>(liStep) * 0.0625f) - 0.5f) * 2.0f);
+        const f32 lfWeight = 1.0f - lfV;
+        mfWeighting[eFan_PreferCurrentDirection][liStep] = lfWeight * lfWeight;
     }
-    return liBest;
 }
 
 // ========================================================================================
-// GetDrivingTarget @0x82779C30  (sret Vector2)
+// IncludeSmashIntoPlayer @0x82791230   (65 instructions)
+//   r28 = this, r25 = lpCar, r26 = lpNearbyTraffic, r27 = leAggressionVictim.
+// DWARF BrnAISteeringFan.cpp:1949.
 //
-// THE steering target AIDriver::GetTargetPosition @0x8277CBF8 reads every frame.
-// Register map (the sret is not shown in the pseudocode's arg list):
-//   r3 = &out Vector2, r4 = this, r5 = lpCar, r6 = lpRacingLine, r7 = lpRacingLineGenerator,
-//   r8 = lpNearbyTraffic, r9 = lbRenderThinking.
-// r6/r7/r8 are NEVER READ by this body -- they exist for the DWARF signature only.
-//
-//   AccumulateWeightings();
-//   liHigh = BestTargetInArea(8, 16);      liLow  = BestTargetInArea(0, 8);
-//   lfLow  = AccumulateInArea(liLow, 8);   lfHigh = AccumulateInArea(8, liHigh);
-//   pick liHigh when lfHigh > lfLow (fcmpu/ble at 0x82779CC4), else liLow;
-//   return mTarget[picked]   (`slwi r11, idx, 4` + `lvx128 v0, r11, r31`: this + idx*16 is
-//   mTarget[idx], the FIRST member of the class).
-// i.e. the fan is split into the [0..8] half and the [8..16] half, the half with the better MEAN
-// cumulative weighting wins, and within it its own best ray is the target. A FLAT fan therefore
-// resolves to ray 0 -- see the [FLAG] block in BrnAIDriver.h about why that matters on this host.
+//   0x8279124C  leAggressionVictim == -1 -> the console's CGS_ASSERT
+//               ("Invalid global race car ID used in slam", BrnAISteeringFan.cpp:1952). It is a
+//               StrStream-formatted assert the retail build DID emit, and it is NOT a guard:
+//               control falls straight through into FindVictimInTraffic afterwards.
+//   0x827912D8  lpPlayer = FindVictimInTraffic(lpNearbyTraffic, leAggressionVictim)
+//   0x827912E8  no victim -> zero this+0x6A0 (== mfWeighting[11], eFan_SmashIntoPlayer), return
+//   0x8279130C  f1 = flt_820C8074 == -4.5, f2 = flt_820C4890 == 20.0, r6 = 0xB
+//               -> IncludeSmashIntoTarget(lpCar, lpPlayer, eFan_SmashIntoPlayer, -4.5, 20.0)
+// The aheadness window is asymmetric because IncludeSmashIntoTarget's lfAheadness is in METRES:
+// the victim may be up to 20 m ahead along our forward axis but only 4.5 m behind it.
 // ========================================================================================
-Vector2 SteeringFan::GetDrivingTarget(AICar* lpCar, RacingLine* lpRacingLine,
-                                      RacingLineGenerator* lpRacingLineGenerator,
-                                      const NearbyVehicles* lpNearbyVehicles,
-                                      bool lbRenderThinking)
+void SteeringFan::IncludeSmashIntoPlayer(AICar* lpCar, const NearbyVehicles* lpNearbyVehicles,
+                                         EGlobalRaceCarIndex leAggressionVictim)
 {
-    (void)lpRacingLine;             // r6 -- not read by the console body
-    (void)lpRacingLineGenerator;    // r7 -- not read by the console body
-    (void)lpNearbyVehicles;         // r8 -- not read by the console body
+    CGS_ASSERT_STREAM_AT(leAggressionVictim != -1, "Invalid global race car ID used in slam\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/RacingLine/BrnAISteeringFan.cpp", 1952);
 
-    AccumulateWeightings();
-
-    const s32 liBestHigh = BestTargetInArea(KI_FAN_STEPS / 2, KI_FAN_STEPS - 1);   // (8, 16)
-    const s32 liBestLow  = BestTargetInArea(0, KI_FAN_STEPS / 2);                  // (0, 8)
-
-    const f32 lfLowArea  = AccumulateInArea(liBestLow, KI_FAN_STEPS / 2);
-    const f32 lfHighArea = AccumulateInArea(KI_FAN_STEPS / 2, liBestHigh);
-
-    if (lbRenderThinking)
-        RenderEdge(KI_FAN_STEPS / 2, 0xFFFFFFFFu);          // li r5, -1
-
-    s32 liChosen;
-    if (lfHighArea > lfLowArea)
+    const NearbyVehicle* lpPlayer = FindVictimInTraffic(lpNearbyVehicles, leAggressionVictim);
+    if (lpPlayer == 0)
     {
-        if (lbRenderThinking && lpCar->IsPlayerCar())        // lbz 0x1549(car)
+        ZeroContributorRow(mfWeighting[eFan_SmashIntoPlayer]);              // @0x827912E8
+        return;
+    }
+
+    IncludeSmashIntoTarget(lpCar, lpPlayer, eFan_SmashIntoPlayer,
+                           -4.5f,          // f1 = flt_820C8074
+                           20.0f);         // f2 = flt_820C4890
+}
+
+// ========================================================================================
+// IncludeSmashIntoNearbyAI @0x82791338   (35 instructions)
+//   r31 = this, r30 = lpCar, r5 = lpNearbyTraffic.
+// DWARF BrnAISteeringFan.cpp:1976.
+//
+//   0x8279135C  lpNearbyAI = FindNeabyAIInTraffic(lpNearbyTraffic, lpCar)
+//               (the console swaps its own arguments into r4 = r5, r5 = r30 first)
+//   0x8279136C  none -> zero this+0x728 (== mfWeighting[13], eFan_SmashIntoRivals), return
+//   0x8279138C  f1 = flt_820C8074 == -4.5, f2 = flt_820C4844 == 4.5, r6 = 0xD
+//               -> IncludeSmashIntoTarget(lpCar, lpNearbyAI, eFan_SmashIntoRivals, -4.5, 4.5)
+// The rival window is SYMMETRIC (+/-4.5 m) where the player window reaches 20 m ahead: a rival is
+// only slammed when it is roughly alongside.
+// ========================================================================================
+void SteeringFan::IncludeSmashIntoNearbyAI(AICar* lpCar, const NearbyVehicles* lpNearbyVehicles)
+{
+    const NearbyVehicle* lpNearbyAI = FindNeabyAIInTraffic(lpNearbyVehicles, lpCar);
+    if (lpNearbyAI == 0)
+    {
+        ZeroContributorRow(mfWeighting[eFan_SmashIntoRivals]);              // @0x8279136C
+        return;
+    }
+
+    IncludeSmashIntoTarget(lpCar, lpNearbyAI, eFan_SmashIntoRivals,
+                           -4.5f,          // f1 = flt_820C8074
+                           4.5f);          // f2 = flt_820C4844
+}
+
+// ========================================================================================
+// IncludeSmashIntoTarget @0x82787968   (159 instructions)
+//   r31 = this, r30 = lpCar, r28 = lpTarget, r29 = leContributor,
+//   f31 = lfMinAheadness (f1), f30 = lfMaxAheadness (f2).
+// DWARF BrnAISteeringFan.cpp:2005; locals :2007..:2015.
+//
+//   0x827879A0  lCarPosition  = BrnMath::Flatten(lpCar->GetPosition())        -> v127
+//   0x827879B8  lCarDirection = BrnMath::Flatten(lpCar->GetDirection())       -> v1
+//   0x827879D0  lvx128 v0, r28, 0x10  == lpTarget->mCentre
+//   0x827879D8  lRelativeVector = lpTarget->mCentre - lCarPosition            -> v12
+//   0x827879C8..A4C  two refined vrsqrtefp chains: v10 = 1/|lCarDirection|, v9 = 1/|lRelativeVector|
+//   0x82787A48  v8  = lCarDirection * v10                  == Normalize(lCarDirection)
+//   0x82787A54  v10 = lRelativeVector * v9                 == lRelativeDirection
+//   0x82787A5C..AA8  lfAheadness = Dot(Normalize(lCarDirection), lRelativeVector)  (a DISTANCE
+//               along the car's forward axis, NOT a cosine -- the separation is NOT normalised
+//               on this side of the dot, which is why the callers pass metres: -4.5 .. 20.0)
+//   0x82787A70..AA0  lfSeparation = Magnitude(lRelativeVector), with the vcmpeqfp/vsel zero guard,
+//               stored to var_70 and read back at 0x82787AAC BEFORE 0x82787ABC overwrites var_70
+//               with lfAheadness. (Both scalars share the slot; the read order is load-bearing.)
+//   0x82787AB0..AE0  lfProximity = 1.0 - Clamp(lfSeparation * flt_820047C8, 0, 1)
+//               flt_820047C8 == 0.05 == 1/20 == 1/KF_MAX_SEPERATION_FOR_SLAM (DWARF :2015); the
+//               console compiler folded the division into the reciprocal.
+//   0x82787AE4  lfProximity == 0.0 -> zero the row
+//   0x82787AF0  lfAheadness < lfMinAheadness -> zero the row
+//   0x82787AF8  lfAheadness > lfMaxAheadness -> zero the row
+//   0x82787B00  row base = this + leContributor*0x44 + 0x3B4 == mfWeighting[leContributor]
+//   0x82787B20..BA0  per ray: ((Dot(lRelativeDirection, mUnitDirection[i]) + 1.0) * 0.5) * lfProximity
+//               (the 1.0 and the 0.5 are built as one-lane Vector2 scalars on the stack --
+//                flt_82001C98 into var_80 and flt_820C4168 into var_70 -- then vspltw'd; that is
+//                the VecFloat idiom, not two more constants.)
+// The row is written in [0,1] scaled by lfProximity: rays pointing AT the target score highest,
+// rays pointing away score 0. kfBias supplies the sign/strength (AccumulateWeightings @0x82779088).
+// ========================================================================================
+void SteeringFan::IncludeSmashIntoTarget(AICar* lpCar, const NearbyVehicle* lpTarget,
+                                         EFan_Contributors leContributor,
+                                         f32 lfMinAheadness, f32 lfMaxAheadness)
+{
+    // DWARF BrnAISteeringFan.cpp:2015 -- declared inside the body, not at file scope.
+    const f32 KF_RECIP_MAX_SEPERATION_FOR_SLAM = 0.05f; // ARTIST 82787AB0/AB8
+
+    const Vector2 lCarPosition  = BrnMath::Flatten(lpCar->GetPosition());    // @0x827879A0
+    const Vector2 lCarDirection = BrnMath::Flatten(lpCar->GetDirection());   // @0x827879B8
+
+    Vector2 lRelativeVector;
+    lRelativeVector.mV = __vsubfp(lpTarget->mCentre.mV, lCarPosition.mV); // ARTIST 827879D8
+
+    const Vector2 lRelativeDirection = rw::math::vpu::Normalize(lRelativeVector);
+    const f32     lfSeparation       = rw::math::vpu::Magnitude(lRelativeVector);
+    const f32     lfAheadness        = rw::math::vpu::Dot(rw::math::vpu::Normalize(lCarDirection),
+                                                          lRelativeVector);
+
+    const f32 lfProximity =
+        1.0f - rw::math::fpu::Clamp(lfSeparation * KF_RECIP_MAX_SEPERATION_FOR_SLAM, 0.0f, 1.0f);
+
+    f32* lpRow = mfWeighting[leContributor];
+
+    if (lfProximity == 0.0f || lfAheadness < lfMinAheadness || lfAheadness > lfMaxAheadness)
+    {
+        ZeroContributorRow(lpRow);                                          // @0x82787BA8
+        return;
+    }
+
+    for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)       // @0x82787B20
+    {
+        const f32 lfDirectionFactor = rw::math::vpu::Dot(lRelativeDirection, mUnitDirection[liFanIndex]);   // DWARF :2031
+        lpRow[liFanIndex] = ((lfDirectionFactor + 1.0f) * 0.5f) * lfProximity;
+    }
+}
+
+// ========================================================================================
+// FindNeabyAIInTraffic @0x82787BE8   (sic: the DWARF's spelling, BrnAISteeringFan.cpp:2048)
+//   r31 = lpCar, r30 = the walking NearbyVehicle*, r29 = lpBestRival, f30 = lfOurSpeed,
+//   f31 = lfBestProximity, v127 = lOurPosition, v126 = lOurMotion.
+//
+// NO IDA EXPORT EXISTS for 0x82787BE8 -- .ida-exports/BURNOUT_X360_ARTIST.XEX has no
+// 0x82787BE8.json and scratch/aiwave2/names.tsv has no row for it, but IDA knows the name (it is
+// in IncludeSmashIntoNearbyAI's xrefs_from). The whole body below was disassembled from the image
+// bytes 0x82787BE8..0x82787E50 with tools/re/ppcdis.py; it is NOT inlined, IncludeSmashIntoNearbyAI
+// really does `bl` it.
+//
+//   0x82787C20  f31 = flt_8204F664 == FLT_MAX                     (lfBestProximity seed)
+//   0x82787C24  f30 = lpCar->GetSpeed()                           (lfOurSpeed)
+//   0x82787C34  v127 = BrnMath::Flatten(lpCar->GetPosition())     (lOurPosition)
+//   0x82787C4C  v126 = BrnMath::Flatten(lpCar->GetUsefulDirection()) (lOurMotion)
+//   0x82787C60  GetCount() == 0 -> return NULL
+//   constants hoisted out of the loop: f13 = flt_82001CC0 == 0.0, f10 = flt_820C4890 == 20.0,
+//                                      f11 = 0x8300D6F8 (KF_SLAM_AHEADNESS),
+//                                      f12 = 0x8300D75C (KF_SLAM_FROM_BEHIND_RELATIVE_SPEED)
+//   loop, stride 0x70 from lpNearbyTraffic+0 (== mVehicle[i]):
+//     0x82787C8C  mType (entry+0x20) != E_NEARBY_AI (1) -> next
+//     0x82787CA8  lRelativePosition = mCentre - lOurPosition
+//     0x82787CD0..D00  lfSeparation = Magnitude(lRelativePosition) (zero-guarded)
+//     0x82787D04  lfSeparation > KF_AI_SMASH_SEPERATION (flt_820C4890 == 20.0) -> next
+//     0x82787D0C  lfSeparation == 0.0 -> next
+//     0x82787D50  lRelativePosition = Normalize(lRelativePosition)   <- REASSIGNED IN PLACE
+//     0x82787D54..68  lfAheadness = Dot(lRelativePosition, lOurMotion)
+//     0x82787D6C  lfAheadness < 0.0 -> next
+//     0x82787D74..DCC  lfRelativeSpeed = lfOurSpeed - Magnitude(entry->mVelocity)
+//     0x82787DE8  lfRelativeSpeed >  KF_SLAM_FROM_BEHIND_RELATIVE_SPEED -> keep the candidate
+//     0x82787DF0  else lfAheadness > KF_SLAM_AHEADNESS -> next
+//     0x82787DF8  lfProximity = MagnitudeSquared(lRelativePosition)
+//     0x82787E14  lfProximity >= lfBestProximity -> next; else it is the new best
+//
+// CONSOLE QUIRK, REPRODUCED AS-IS. lfProximity is MagnitudeSquared of the ALREADY-NORMALISED
+// lRelativePosition (`vmulfp128 v0, v10, v10` with v10 the unit vector written at 0x82787D50), so
+// it is 1.0 for every candidate to within the rsqrt refinement error. With the FLT_MAX seed the
+// FIRST qualifying rival therefore wins and no later one can displace it (1.0 >= 1.0 takes the
+// `bge` skip). The DWARF confirms the shape -- MagnitudeSquared is called exactly once, and
+// lRelativePosition is one variable that Normalize reassigns -- so this is the original source's
+// own bug, not a transcription slip. Taking MagnitudeSquared before the Normalize would change
+// rival selection; do NOT "fix" it.
+// ========================================================================================
+const NearbyVehicle* SteeringFan::FindNeabyAIInTraffic(const NearbyVehicles* lpNearbyTraffic,
+                                                       AICar* lpCar)
+{
+    // DWARF BrnAISteeringFan.cpp:2076 -- declared inside the loop body. flt_820C4890 == 20.0.
+    const f32 KF_AI_SMASH_SEPERATION = 20.0f;
+
+    const NearbyVehicle* lpRival         = lpNearbyTraffic->mVehicle;       // DWARF :2050
+    const NearbyVehicle* lpBestRival     = 0;                               // r29, :2051
+    f32                  lfBestProximity = FLT_MAX;                         // flt_8204F664
+    const f32            lfOurSpeed      = lpCar->GetSpeed();               // @0x82787C24
+    const Vector2        lOurPosition    = BrnMath::Flatten(lpCar->GetPosition());
+    const Vector2        lOurMotion      = BrnMath::Flatten(lpCar->GetUsefulDirection());
+
+    for (s32 liTrafficIndex = lpNearbyTraffic->GetCount();                  // @0x82787C60
+         liTrafficIndex != 0; ++lpRival)
+    {
+        --liTrafficIndex;
+        if (lpRival->mType != E_NEARBY_AI)                                  // @0x82787C98
+            continue;
+
+        Vector2 lRelativePosition;
+        lRelativePosition.mV = __vsubfp(lpRival->mCentre.mV, lOurPosition.mV);
+
+        const f32 lfSeparation = rw::math::vpu::Magnitude(lRelativePosition);
+        if (lfSeparation > KF_AI_SMASH_SEPERATION)                          // @0x82787D04
+            continue;
+        if (lfSeparation == 0.0f)                                           // @0x82787D0C
+            continue;
+
+        lRelativePosition = rw::math::vpu::Normalize(lRelativePosition);    // @0x82787D50
+
+        const f32 lfAheadness = rw::math::vpu::Dot(lRelativePosition, lOurMotion);
+        if (lfAheadness < 0.0f)                                             // @0x82787D6C
+            continue;
+
+        // `fcmpu relSpeed, K ; bgt -> keep` @0x82787DE8/0x82787DEC: only an ORDERED relSpeed > K
+        // skips the aheadness test, so a NaN relative speed still gets it (FX-AINAN2; `<=` kept
+        // the NaN candidate outright).
+        const f32 lfRelativeSpeed = lfOurSpeed - rw::math::vpu::Magnitude(lpRival->mVelocity);
+        if (!(lfRelativeSpeed > KF_SLAM_FROM_BEHIND_RELATIVE_SPEED)         // @0x82787DE8
+            && lfAheadness > KF_SLAM_AHEADNESS)                             // @0x82787DF0
         {
-            WriteWeightingValues(liBestHigh);
-            RenderFanVectors(liBestHigh);
-            RenderEdge(liBestHigh, 0xFFA0A000u);
-            RenderEdge(liBestLow,  0xFFFFA0A0u);            // li r5, -0x5F60 == 0xFFFFA0A0
+            continue;
         }
-        liChosen = liBestHigh;
-    }
-    else
-    {
-        if (lbRenderThinking && lpCar->IsPlayerCar())
+
+        // See the CONSOLE QUIRK note above: lRelativePosition is the UNIT vector here.
+        const f32 lfProximity = rw::math::vpu::MagnitudeSquared(lRelativePosition);
+        if (lfProximity < lfBestProximity)                                  // @0x82787E14
         {
-            WriteWeightingValues(liBestLow);
-            RenderFanVectors(liBestHigh);                   // the console passes r30 == liBestHigh here
-            RenderEdge(liBestHigh, 0xFFA0A0FFu);
-            RenderEdge(liBestLow,  0xFFA0A000u);
+            lfBestProximity = lfProximity;
+            lpBestRival     = lpRival;
         }
-        liChosen = liBestLow;
     }
 
-    return mTarget[liChosen];
+    return lpBestRival;
 }
 
-void SteeringFan::WriteWeightingValues(s32 liContributor)
+// ========================================================================================
+// FindPlayerInTraffic @0x82769510   (this r3 UNUSED, lpNearbyTraffic r4)
+// First entry of the avoidance list whose mType (entry+0x20) is E_NEARBY_PLAYER (2); NULL when the
+// list is empty or holds no player. The console walks the NearbyVehicles object itself with stride
+// 0x70 from +0x00, which is mVehicle[i] -- named here, never offset-hacked.
+// ========================================================================================
+const NearbyVehicle* SteeringFan::FindPlayerInTraffic(const NearbyVehicles* lpNearbyTraffic)
 {
-    (void)liContributor;
+    const NearbyVehicle* lpPlayer = lpNearbyTraffic->mVehicle;
+    // ARTIST 0x82769534..0x8276954C advances a vehicle pointer and decrements the count.
+    for (s32 liTrafficIndex = lpNearbyTraffic->GetCount(); liTrafficIndex != 0; ++lpPlayer)
+    {
+        --liTrafficIndex;
+        if (lpPlayer->mType == E_NEARBY_PLAYER)
+            return lpPlayer;
+    }
+    return 0;
 }
 
-void SteeringFan::RenderEdge(s32 liIndex, u32 luColour)
+// ========================================================================================
+// FindVictimInTraffic @0x82769580   (this r3 UNUSED, lpNearbyTraffic r4, leAggressionVictim r5)
+// First entry whose meGlobalRaceCarIndex (entry+0x24) equals the aggression victim; NULL if none.
+// ========================================================================================
+const NearbyVehicle* SteeringFan::FindVictimInTraffic(const NearbyVehicles* lpNearbyTraffic,
+                                                      EGlobalRaceCarIndex leAggressionVictim)
 {
-    (void)liIndex;
-    (void)luColour;
+    const NearbyVehicle* lpPlayer = lpNearbyTraffic->mVehicle;
+    // ARTIST 0x827695AC..0x827695C4 uses the same pointer and remaining count.
+    for (s32 liTrafficIndex = lpNearbyTraffic->GetCount(); liTrafficIndex != 0; ++lpPlayer)
+    {
+        --liTrafficIndex;
+        if (lpPlayer->meGlobalRaceCarIndex == leAggressionVictim)
+            return lpPlayer;
+    }
+    return 0;
 }
 
-void SteeringFan::RenderContributor(s32 liContributor)
+// ========================================================================================
+// IncludeDriveCloseToPlayer @0x82787E58   (214 instructions)
+//   r30 = this, r31 = lpRacingLine, r28 = lpCar, r29 = lpNearbyTraffic then lpPlayer,
+//   f26 = lfOurCarSpeed, v126 = lOurCarPosition, v127 = lPlayerUnitVelocity, f27 = lfCarSide.
+// DWARF BrnAISteeringFan.cpp:2186; locals :2188..:2264.
+//
+//   0x82787E90  lfOurCarSpeed = lpCar->GetSpeed()
+//   0x82787EA0  lpPlayer = FindPlayerInTraffic(lpNearbyTraffic)
+//   0x82787EB0  no player -> zero this+0x6E4 (== mfWeighting[12]), return
+//   0x82787ED8  lOurCarPosition: GetPosition(lpCar) then `vrlimi128 v10,v12,8,0` (lane 0 <- x)
+//               and `vrlimi128 v126,v12,4,1` (lane 1 <- source lane 2 == z) -- the SAME XZ flatten
+//               BrnMath::Flatten performs, written inline instead of called.
+//   0x82787F10  lpRacingLine->mfImmmediateApproachSpeedOfTrafficAhead (+0xB20) = flt_82001CC0 == 0.0
+//   0x82787F14  lpRacingLine->mfImmediateDistanceToTrafficImpact     (+0xB1C) = flt_820C3FAC == 100.0
+//               (the proximity-speed inputs AIDriver::ProximitySpeed @0x82770800 reads; this
+//                contributor resets them to "nothing ahead" before doing its own work.)
+//   0x82787F1C..FDC  IsZero(lpPlayer->mVelocity) -> zero the row, return
+//   0x82787FE0..8030  lPlayerUnitVelocity = Normalize(lpPlayer->mVelocity)
+//   0x82788034  lPosA = BrnMath::Flatten(lpCar->GetPosition())   (a SECOND GetPosition call; the
+//               DWARF lists AICar::GetPosition twice and BrnMath::Flatten once)
+//   0x82788058..88  lPosB = lpPlayer->mCentre, lPosC = lPosB + lPlayerUnitVelocity,
+//               lfCarSide = Cross(lPosC - lPosA, lPosB - lPosA)
+//   0x827880A4  f27 = (lfCarSide >= 0) ? flt_82001C98 (1.0) : flt_820037C8 (-1.0)
+//   loop i = 0..16 from 0x827880AC (r30 walks this+0x220, r25 walks this+0x6E4):
+//     0x827880BC  lRelativePosition = lOurCarPosition - lpPlayer->mCentre
+//     0x827880E8  lOurCarMotion     = mUnitDirection[i] * lfOurCarSpeed
+//     0x827880F0  lRelativeVelocity = lOurCarMotion - lpPlayer->mVelocity            (-> v2)
+//     0x827880EC..108  lfAheadness = Dot(lRelativePosition, mUnitDirection[i]) + KF_PROJECT_AHEAD
+//                  (flt_820C488C == 5.0, DWARF :2260)
+//     0x82788128  v1 = lRelativePosition - lPlayerUnitVelocity * that sum
+//     0x82788130  BrnAI::DistancePosVelToOrigin(v1, v2)
+//     0x82788138  lfPassingSpace = result * lfCarSide - KF_DESIRED_CLOSE_PASSING_SEPERATION (3.5)
+//     0x82788140  lfPassingSpace >= 0 -> row[i] =  1.0 - Clamp(lfPassingSpace * 0.5, 0, 1)
+//                 else                   row[i] = -Clamp(lfPassingSpace * -0.5, 0, 1)
+//                 (0.5 == 1/KF_CLOSE_PASSING_RANGE; see the constants header.)
+// The row is therefore +1 when the ray would put us exactly at the desired separation on the
+// correct side and ramps to 0 as we drift KF_CLOSE_PASSING_RANGE beyond it; rays that would put
+// us on the WRONG side (or inside the separation) score NEGATIVE.
+// ========================================================================================
+void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpCar,
+                                            const NearbyVehicles* lpNearbyVehicles)
 {
-    (void)liContributor;
-}
+    const f32 lfOurCarSpeed = lpCar->GetSpeed();                            // @0x82787E90
 
-void SteeringFan::RenderFanVectors(s32 liIndex)
-{
-    (void)liIndex;
-}
-
-}
-
-// FOLDED FROM BrnAISteeringFan_Traffic.cpp
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
-
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan_TrafficConstants.h" // the recovered tunables
-#include "GameSource/World/AI/BrnAICar.h"                             // AICar::GetSpeed/GetPosition/GetDirection
-#include "GameSource/World/AI/BrnAIDriver.h"                          // NearbyVehicle / NearbyVehicles / ENearbyType
-#include "GameSource/World/AI/BrnAIUtils.h"                           // BrnAI::DistancePosVelToOrigin
-#include "GameSource/World/AI/Route/BrnRacingLine.h"                  // RacingLine
-#include "GameSource/Math/BrnMathUtils.h"                             // BrnMath::Flatten (XZ ground plane)
-#include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT
-
-#include <cmath>    // std::sqrt (the vrsqrtefp + Newton chains), std::fabs, std::fmaf (the row lerps)
-
-// BrnAI::SteeringFan -- the traffic-avoidance contributor, split out of the weighting partfile.
-//
-//   IncludeConstantBearing @0x827873A0   rows eFan_AvoidTraffic(4) / eFan_AvoidOncomingTraffic(5)
-//
-// The parked stub for this function in BrnAISteeringFan_Weightings.cpp is superseded by the body
-// below; it must be deleted when this TU is mounted (one body per symbol).
-//
-// "Constant bearing" is the sailor's collision test: for each of the 17 fan rays, pretend the car
-// drives along that ray at its current speed, then ask, per nearby vehicle, whether the RELATIVE
-// motion closes on the origin inside KF_TRAFFIC_IMPACT_TIME and passes closer than the allowed
-// passing space. Rays that fail get a positive penalty in row 4 (same-direction traffic) or row 5
-// (oncoming); AccumulateWeightings then multiplies those rows by kfBias, which is NEGATIVE for
-// both (-100 / -400 in eBiasMode_Race), so a penalised ray loses.
-//
-// EVIDENCE. Every operand below was read from tools/re/vmx128.py --func 0x827873A0 (the raw VMX128
-// register fields), not from IDA's listing: this body is full of vA operands IDA prints in the
-// v86..v95 band. The Hex-Rays pseudocode is a hint only, and where it lies the lie is named.
-//
-// X360 REGISTER MAP (prologue 0x827873BC..0x827873D0)
-//   r3/r19 = this          r4/r17 = lpRacingLine    r5/r27 = lpCar    r6/r24 = lpNearbyTraffic
-//   f21 = lfPlayerSpeed    f31 = 1.0                f29 = 0.0         f28 = lfAllowedPassingSpace
-//   f27 = lfReciprocalAllowedPassingSpace           f24 = lfClosestCollision
-//   f26 = 80.0             f25 = 0.0125             f20 = 0.2         f23/f22 = the two old rows
-//   r16 = &KF_CLOSENESS_TO_BRAKE (0x82F302CC; the three .data tunables are all reached off it)
-//   r18 = lpRacingLine + 0xB1C = &mfImmediateDistanceToTrafficImpact
-//   r30 = &mfWeighting[5][i]  (so r30 - 0x44 == &mfWeighting[4][i])
-//   r27 (REUSED after GetSpeed) = &mUnitDirection[i]        r29 = &lpNearbyTraffic->mVehicle[j]
-//   v121 = lPlayerPosition   v119 = lPlayerDirection   v122 = lPlayerMotion
-//   v123 = lRelativeVelocity v1   = lRelativePosition  v120 = lImmmediateApproachSpeedOfTrafficAhead
-//   v124 = lRelativePosition componentwise squared     v125 = 0
-//
-// LOCAL NAMES are the DecFIGS DWARF's (dwarfdump/.../BrnAISteeringFan.cpp:979, source lines
-// :1505..:1660); the source-line numbers are quoted per declaration below.
-
-namespace BrnAI
-{
-namespace
-{
-    // ---- the inlined VMX idioms, spelled once ------------------------------------------------
-    // Named with a "Traffic" suffix so they stay distinct from the "...Fan" set in
-    // BrnAISteeringFan_Weightings.cpp; both live in anonymous namespaces (internal linkage).
-
-    // vmulfp128 + vspltw 0 + vspltw 1 + vaddfp: the 2-lane dot the console spells inline eight
-    // times in this body. Lanes z/w are never summed here (that is vmsum3fp128, below).
-    f32 Dot2DTraffic(const Vector2& lA, const Vector2& lB)
+    const NearbyVehicle* lpPlayer = FindPlayerInTraffic(lpNearbyVehicles);  // @0x82787EA0
+    if (lpPlayer == 0)
     {
-        const __vector4 lProduct = __vmulfp(lA.mV, lB.mV);
-        const __vector4 lSum = __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1));
-        return lSum.x;
+        ZeroContributorRow(mfWeighting[eFan_DriveCloseToPlayer]);           // @0x82787EB0
+        return;
     }
 
-    // ARTIST 82787704..28 uses one refinement; 82787758..90 and
-    // 827878B0..82787940 use two. Zero is selected after the multiply.
-    __vector4 SqrtVectorTraffic(__vector4 lValue, bool lbSecondStep)
+    // The inline vrlimi128 XZ flatten (@0x82787EFC / @0x82787F2C), not a BrnMath::Flatten call.
+    Vector2 lOurCarPosition;
+    Convert3DVectorTo2D(lpCar->GetPosition(), lOurCarPosition);
+
+    lpRacingLine->mfImmmediateApproachSpeedOfTrafficAhead = 0.0f;           // @0x82787F10
+    lpRacingLine->mfImmediateDistanceToTrafficImpact      = 100.0f;         // @0x82787F14
+
+    if (rw::math::vpu::IsZero(lpPlayer->mVelocity))                         // @0x82787FC4
     {
-        const __vector4 lZero = __vspltisw(0);
-        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-        __vector4 lEstimate = __vrsqrtefp(lValue);
-        __vector4 lSquare = __vmulfp(lEstimate, lEstimate);
-        __vector4 lHalfEstimate = __vmulfp(lEstimate, lHalf);
-        __vector4 lCorrection = __vnmsubfp(lValue, lSquare, lOne);
-        lEstimate = __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
-        if (lbSecondStep)
-        {
-            lSquare = __vmulfp(lEstimate, lEstimate);
-            lHalfEstimate = __vmulfp(lEstimate, lHalf);
-            lCorrection = __vnmsubfp(lValue, lSquare, lOne);
-            lEstimate = __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
-        }
-        return __vsel(__vmulfp(lValue, lEstimate), lZero, __vcmpeqfp(lZero, lValue));
+        ZeroContributorRow(mfWeighting[eFan_DriveCloseToPlayer]);
+        return;
     }
 
-    f32 SqrtTraffic(f32 lfValue, bool lbSecondStep)
+    const Vector2 lPlayerUnitVelocity = rw::math::vpu::Normalize(lpPlayer->mVelocity);  // DWARF :2207
+
+    // DWARF :2220 -- loop-invariant, so the console recomputes it at 0x827880BC every step from
+    // the same two loads; declared here (function scope), assigned inside the loop below.
+    Vector2 lRelativePosition;                                              // DWARF :2220
+    const Vector2 lPosA = BrnMath::Flatten(lpCar->GetPosition());           // DWARF :2224, @0x82788034
+    const Vector2 lPosB = lpPlayer->mCentre;                                // DWARF :2225
+
+    Vector2 lPosC;                                                          // DWARF :2226
+    lPosC.mV = __vaddfp(lPosB.mV, lPlayerUnitVelocity.mV);
+
+    Vector2 lToPosB;
+    lToPosB.mV = __vsubfp(lPosB.mV, lPosA.mV);
+
+    Vector2 lToPosC;
+    lToPosC.mV = __vsubfp(lPosC.mV, lPosA.mV);
+
+    // DWARF :2232, @0x827880A4 (`fsel f27, lfCarSide, 1.0, -1.0`): +1 on one side of the player's
+    // line of travel, -1 on the other, which is what flips the sign of lfPassingSpace below.
+    const f32 lfCarSide = (Cross2DAggression(lToPosC, lToPosB) >= 0.0f) ? 1.0f : -1.0f;
+
+    for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)       // @0x827880AC
     {
-        __vector4 lValue;
-        lValue.x = lfValue;
-        return SqrtVectorTraffic(__vspltw(lValue, 0), lbSecondStep).x;
-    }
-
-    // fsel f0, f13, f29, f0 / fsubs+fsel f0, f13, f0, f31 -- the console's branchless clamp of a
-    // ratio into [0,1] (0x827873F0..0x8278740C and again at 0x827877E0..0x82787804). Written as
-    // fsel's own predicate (>= 0 picks the second operand) so the -0.0 and NaN behaviour matches.
-    f32 ClampUnitTraffic(f32 lfValue)
-    {
-        const f32 lfFloored = ((-lfValue) >= 0.0f) ? 0.0f : lfValue;
-        return ((1.0f - lfFloored) >= 0.0f) ? lfFloored : 1.0f;
-    }
-
-    // fsubs f11, f12, f0 / fsel f0, f11, f12, f0 == max(lfA, lfB) with fsel's tie/NaN rule.
-    f32 MaxTraffic(f32 lfA, f32 lfB)
-    {
-        return ((lfA - lfB) >= 0.0f) ? lfA : lfB;
-    }
-
-    // fsubs + fmadds at 0x82787888..0x827878A8: from + (to - from) * time.
-    // This is SteeringFan::Interpolate (DWARF BrnAISteeringFan.cpp:276), which has no IDA export
-    // because the compiler inlined it at every call site. It is spelled TU-locally here because
-    // BrnAISteeringFan.h belongs to another lane -- see the header_request in this lane's report.
-    // ROUNDING_RULE rule 3 (L6 AIDRIVE, owner list 2026-09-27): the console fuses the multiply-add,
-    // `fsubs f0, new, old ; fmadds f0, f0, f20 (0.2, flt_820C4300), old` @0x82787890/0x82787894 (row
-    // eFan_AvoidTraffic) and @0x827878A0/0x827878A4 (row eFan_AvoidOncomingTraffic) -- ONE rounding
-    // of (to - from) * time + from, with the operands in that order. The PC spelling rounded the
-    // product and the sum separately.
-    f32 InterpolateTraffic(f32 lfFrom, f32 lfTo, f32 lfTime)
-    {
-        return (lfTo - lfFrom) * lfTime + lfFrom;
-    }
-
-    // vmsum3fp128 v0, v120, v120 then the two-step rsqrt chain at 0x827878B0..0x827878FC.
-    // THREE lanes, not two: the console really does include z, and lImmmediateApproachSpeedOfTrafficAhead
-    // is a Vector3 in the DWARF (:1519). With mUnitDirection[i].z == 0 (GenerateFanVectors) the z
-    // term reduces to the traffic entity's own velocity z lane.
-    f32 Magnitude3Traffic(const Vector3& lVector)
-    {
-        return SqrtVectorTraffic(__vmsum3fp(lVector.mV, lVector.mV), true).x;
-    }
-}
-
-// ================================================================================================
-// IncludeConstantBearing @0x827873A0
-//   (this r3, lpRacingLine r4, lpCar r5, lpNearbyTraffic r6 -- UpdateWeightings' call @0x8279476C)
-//
-// 0x827873D0  f21 = AICar::GetSpeed(lpCar)
-// 0x827873E8  f0  = KF_GUESSED_MAX_SPEED (.bss flt_8300D78C, recovered -- see the constants header)
-// 0x827873F0  f0  = f21 / f0, then the fsel pair clamps it into [0,1]        -> lfSpeedRatio
-// 0x82787414  f28 = lfSpeedRatio * 0.0 + KF_SLOW_PASSING_SPACE               -> lfAllowedPassingSpace
-//             (the multiplier is f29, the SHARED 0.0 literal flt_82001CC0 -- the same register the
-//              clamp floor and the assert compare use -- i.e. a folded compile-time zero, NOT an
-//              unrecovered .bss slot. Kept so the shape of the console expression survives.)
-// 0x82787418  CGS_ASSERT(f28 != 0.0)  "Passing Space is zero"  (BrnAISteeringFan.cpp:1512)
-// 0x82787498  f27 = 1.0 / f28
-// 0x827874A0  GetPosition(lpCar); the vrlimi128 pair at 0x827874C0/CC packs (pos.x, pos.z) into
-//             v121 -- lane 0 from mask 8 shift 0, lane 1 from mask 4 shift 1 (rotate-left-one
-//             puts .z in .y). That is the same XZ flatten BrnMath::Flatten performs; lanes z/w of
-//             v121 keep the raw position and are DEAD (every consumer of v1 splats lane 0 or 1).
-// 0x827874D0  v119 = BrnMath::Flatten(GetDirection(lpCar))
-// 0x8278751C  lpRacingLine->mfImmediateDistanceToTrafficImpact = 10000.0
-// 0x8278753C  the fan loop. r26 counts 17 iterations while r27/r30 walk DOWNWARDS, so the console
-//             visits liFanIndex 16..0. THAT ORDER IS LOAD-BEARING and is preserved below: the
-//             "closest collision" test at 0x8278786C is a strict `<`, and |lRelativePosition|^2
-//             does not depend on the fan index, so when one vehicle qualifies on several rays the
-//             FIRST ray visited keeps the record -- and the recorded value
-//             (lImmmediateApproachSpeedOfTrafficAhead = lRelativeVelocity) DOES depend on the ray.
-//             Running the loop forwards would silently pick a different ray's relative velocity.
-// 0x827878B0  mfImmmediateApproachSpeedOfTrafficAhead = |lImmmediateApproachSpeedOfTrafficAhead|
-// 0x8278790C  mfImmediateDistanceToTrafficImpact = sqrt(itself)  -- UNCONDITIONAL, which is why
-//             the 10000.0 seed above reports as 100.0 m when no traffic is found.
-//             +0xB18 (mfImmediateTimeToTrafficImpact) is NOT written by this function.
-//
-// PSEUDOCODE LIES CORRECTED (all resolved from the asm / vmx128 fields):
-//   * Hex-Rays renders the prototype as `int IncludeConstantBearing()` with no parameters at all;
-//     the four arguments are the mr chain at 0x827873BC..0x827873D0.
-//   * `v13 = ((_FP13 * 0.0) + flt_82F302C4)` hides that flt_82F302C4 is KF_SLOW_PASSING_SPACE and
-//     that the 0.0 is a register, not an immediate.
-//   * it prints `BrnAI::DistancePosVelToOrigin(v30)` -- an integer argument. The real arguments are
-//     the two VECTOR registers live across the call: v1 = lRelativePosition, v2 = lRelativeVelocity
-//     (v2 is set by the otherwise-dead `vmr128 v2, v123` at 0x827876EC, which is what identifies it).
-//   * it shows the vcmpgtfp. CR6 extraction as an opaque bit shuffle; `extrwi r11, r11, 1, 24`
-//     takes CR6 bit 0, the "all lanes true" bit, and the compared lanes are uniform splats, so the
-//     tests are the plain scalar `< 0.0f` comparisons written below.
-// ================================================================================================
-void SteeringFan::IncludeConstantBearing(RacingLine* lpRacingLine, AICar* lpCar,
-                                         const NearbyVehicles* lpNearbyTraffic)
-{
-    const f32 lfPlayerSpeed = lpCar->GetSpeed();                                      // :1506
-
-    // :1509 -- rw::math::vpu::Clamp in the DWARF call list; the fsel pair in the asm.
-    const f32 lfSpeedRatio = ClampUnitTraffic(lfPlayerSpeed / KF_GUESSED_MAX_SPEED);
-
-    // :1511 -- see the banner: KF_PASSING_SPACE_SPEED_TERM is the console's folded 0.0.
-    const f32 lfAllowedPassingSpace = lfSpeedRatio * KF_PASSING_SPACE_SPEED_TERM + KF_SLOW_PASSING_SPACE;
-    CGS_ASSERT_AT(lfAllowedPassingSpace != 0.0f, "Passing Space is zero\n", CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 1512);             // :1512
-    const f32 lfReciprocalAllowedPassingSpace = 1.0f / lfAllowedPassingSpace;         // :1513
-
-    // ARTIST 827874C0/CC: flatten XZ, retaining the original Z/W lanes.
-    const Vector3 lCarPosition = lpCar->GetPosition();
-    Vector2 lPlayerPosition;
-    lPlayerPosition.mV = __vrlimi(lCarPosition.mV, lCarPosition.mV, 4, 1);
-
-    const Vector2 lPlayerDirection = BrnMath::Flatten(lpCar->GetDirection());         // :1521
-
-    f32 lfClosestCollision = KF_NO_CLOSEST_COLLISION;                                 // :1517
-    Vector3 lImmmediateApproachSpeedOfTrafficAhead;                                   // :1519 (sic)
-    lImmmediateApproachSpeedOfTrafficAhead.SetZero();
-
-    lpRacingLine->mfImmediateDistanceToTrafficImpact = KF_NO_TRAFFIC_IMPACT_DISTANCE_SQUARED;
-
-    // 16 -> 0; see the banner for why the direction is preserved.                    // :1505
-    for (s32 liFanIndex = KI_FAN_STEPS - 1; liFanIndex >= 0; --liFanIndex)
-    {
-        // :1529 -- the velocity the car would have if it drove along this ray.
-        // vmulfp128 v122, v0, v13 @0x82787588 (all four lanes; z feeds the Vector3 magnitude at
-        // the very end via lRelativeVelocity).
         const Vector2& lUnitDirection = mUnitDirection[liFanIndex];
-        Vector2 lPlayerMotion;
+
+        lRelativePosition = lOurCarPosition - lpPlayer->mCentre;
+
+        Vector2 lOurCarMotion;
         __vector4 lSpeed;
-        lSpeed.x = lfPlayerSpeed;
-        lPlayerMotion.mV = __vmulfp(lUnitDirection.mV, __vspltw(lSpeed, 0));
+        lSpeed.x = lfOurCarSpeed;
+        lOurCarMotion.mV = __vmulfp(lUnitDirection.mV, __vspltw(lSpeed, 0));
 
-        f32* lfAvoidTraffic         = &mfWeighting[eFan_AvoidTraffic][liFanIndex];         // :1537
-        f32* lfAvoidOncomingTraffic = &mfWeighting[eFan_AvoidOncomingTraffic][liFanIndex]; // :1538
+        Vector2 lRelativeVelocity;
+        lRelativeVelocity.mV = __vsubfp(lOurCarMotion.mV, lpPlayer->mVelocity.mV);
 
-        // 0x8278755C..0x82787574: both rows are read out, then zeroed, then rebuilt from scratch
-        // by the max-accumulate below, and finally interpolated back toward the saved values.
-        const f32 lfOldTraffic  = *lfAvoidTraffic;                                    // :1540
-        const f32 lfOldOncoming = *lfAvoidOncomingTraffic;                            // :1541
-        *lfAvoidTraffic         = 0.0f;
-        *lfAvoidOncomingTraffic = 0.0f;
+        // DWARF :2256 lfAheadness (the raw dot) then :2260 KF_PROJECT_AHEAD; the console adds them
+        // at 0x82788108 (`fadds f0, f13, flt_820C488C`) and splats the sum at 0x82788124.
+        const f32 lfAheadness   = rw::math::vpu::Dot(lRelativePosition, lUnitDirection);
+        // DWARF BrnAISteeringFan.cpp:2260 -- declared inside the loop body. flt_820C488C == 5.0
+        // (ARTIST 0x827880C8 loads it every step: `lfs f0,0x488c(r26)`).
+        const f32 KF_PROJECT_AHEAD = 5.0f;
+        const f32 lfProjectHere = lfAheadness + KF_PROJECT_AHEAD;
 
-        // 0x8278757C..0x827875CC: the console re-reads miCount three times here because
-        // NearbyVehicles::GetCount @0x82766748 is inlined WITH its two asserts
-        // (BrnAIDriver.cpp:2912 "miCount >= 0" and :2913 "miCount <= KI_MAX_NEARBY_TRAFFIC").
-        // Those asserts belong to GetCount, not to this function -- see this lane's
-        // header_request for restoring them there rather than duplicating them here.
-        const s32 liTrafficCount = lpNearbyTraffic->GetCount();
+        Vector2 lProjectedPosition;
+        __vector4 lProject;
+        lProject.x = lfProjectHere;
+        lProjectedPosition.mV = __vsubfp(lRelativePosition.mV, __vmulfp(lPlayerUnitVelocity.mV, __vspltw(lProject, 0)));
 
-        for (s32 liTrafficIndex = 0; liTrafficIndex < liTrafficCount; ++liTrafficIndex)  // :1533
+        const f32 lfPassingSpace =
+            DistancePosVelToOrigin(lProjectedPosition, lRelativeVelocity) * lfCarSide
+            - KF_DESIRED_CLOSE_PASSING_SEPERATION;                          // @0x82788138
+
+        // `fcmpu ps, 0.0 ; bge` @0x8278813C/0x82788140: a NaN passing space takes this arm, whose
+        // clamp then answers 1.0 -> a 0.0 weight (FX-AINAN2; `>=` sent it to the negative arm).
+        if (lfPassingSpace < 0.0f)                                          // @0x82788140
         {
-            const NearbyVehicle* lpTraffic = &lpNearbyTraffic->mVehicle[liTrafficIndex]; // :1535
-
-            // vsubfp128 v123, v0, v122 @0x827875E0 -- all four lanes (see Magnitude3Traffic).
-            Vector2 lRelativeVelocity;                                                // :1550
-            lRelativeVelocity.mV = __vsubfp(lpTraffic->mVelocity.mV, lPlayerMotion.mV);
-
-            // vsubfp128 v1, v0, v121 @0x827875F0 (mCentre is entry+0x10, reached as r11 - 0x10
-            // with r11 == entry+0x20). Lanes z/w are dead in every consumer.
-            Vector2 lRelativePosition;                                                // :1551
-            lRelativePosition.mV = __vsubfp(lpTraffic->mCentre.mV, lPlayerPosition.mV);
-
-            // 0x827875F4..0x82787610: a positive dot means the gap is opening. Only closing
-            // vehicles are considered.
-            const f32 lfAheadness = Dot2DTraffic(lRelativeVelocity, lRelativePosition); // :1553
-            if (lfAheadness > 0.0f)
-                continue;
-
-            // 0x82787614..0x82787670 -- the player gets two extra outs.
-            if (lpTraffic->mType == E_NEARBY_PLAYER)
-            {
-                // 0x82787620: while slamming, the player is a target, not an obstacle.
-                if (meBiasMode == eBiasMode_Slam)
-                    continue;
-                // 0x8278762C: and a player who is BEHIND the car is not avoided either.
-                if (Dot2DTraffic(lPlayerDirection, lRelativePosition) < 0.0f)
-                    continue;
-            }
-
-            // 0x82787674..0x827876B4. Both magnitudes are 2-lane (vspltw 0 + vspltw 1).
-            const f32 lfRelativeSpeedSquared = Dot2DTraffic(lRelativeVelocity, lRelativeVelocity);
-            const f32 lfDistanceSquared = Dot2DTraffic(lRelativePosition, lRelativePosition);
-            const f32 lfTimeToCollisionSquared = lfDistanceSquared / lfRelativeSpeedSquared;
-
-            // 0x827876C4: the .bss constant this lane recovered. Note the console tests the
-            // SQUARED time before taking the root -- that is what KF_TRAFFIC_IMPACT_TIME_SQUARED
-            // exists for, and it is why the fdivs above is not guarded (see this lane's risks).
-            if (lfTimeToCollisionSquared > KF_TRAFFIC_IMPACT_TIME_SQUARED)
-                continue;
-
-            const f32 lfTimeToCollision = SqrtTraffic(lfTimeToCollisionSquared, false);      // :1579
-
-            // 0x82787730..0x82787738: 1 at the moment of impact, 0 at KF_TRAFFIC_IMPACT_TIME out.
-            const f32 lfRisk = 1.0f - (lfTimeToCollision / KF_TRAFFIC_IMPACT_TIME);
-
-            // 0x8278773C: v1 = lRelativePosition, v2 = lRelativeVelocity. The perpendicular
-            // distance from the car to the line the relative motion sweeps, i.e. how close this
-            // vehicle passes if neither party changes course.
-            const f32 lfClosestApproach = DistancePosVelToOrigin(lRelativePosition, lRelativeVelocity);
-
-            // 0x82787740..0x827877A0 (two Newton steps -- rw::math::vpu::Magnitude in the DWARF).
-            const f32 lfSeparation = SqrtTraffic(lfDistanceSquared, true);                  // :1615
-            if (lfSeparation > KF_MAX_TRAFFIC_CONSIDERATION_RANGE)
-                continue;
-
-            // 0x827877A4..0x827877B4: the required clearance grows with range, so a vehicle 80 m
-            // away must miss by a full passing space while one at touching distance need only
-            // miss at all.
-            const f32 lfPassingSpace = lfSeparation * KF_RECIPROCAL_MAX_TRAFFIC_CONSIDERATION_RANGE
-                                           * lfAllowedPassingSpace
-                                     + std::fabs(lfClosestApproach);                  // :1608
-            if (lfPassingSpace > lfAllowedPassingSpace)
-                continue;
-
-            // 0x827877B8..0x8278780C.
-            const f32 lfCloseness = 1.0f - ClampUnitTraffic(lfPassingSpace * lfReciprocalAllowedPassingSpace);
-            const f32 lfNewBias   = lfCloseness * lfRisk;                             // :1643
-
-            // 0x82787800/0x8278781C: the vehicle's own velocity opposing the ray we are testing
-            // is what makes it "oncoming"; anything else lands in the same-direction row.
-            if (Dot2DTraffic(lpTraffic->mVelocity, lPlayerMotion) < 0.0f)
-                *lfAvoidOncomingTraffic = MaxTraffic(*lfAvoidOncomingTraffic, lfNewBias);
-            else
-                *lfAvoidTraffic         = MaxTraffic(*lfAvoidTraffic, lfNewBias);
-
-            // 0x82787844..0x82787878: the braking feed. Note the test is on lfCloseness, BEFORE
-            // it is scaled by lfRisk.
-            if (lfCloseness > KF_CLOSENESS_TO_BRAKE)
-            {
-                // :1660 -- MagnitudeSquared, and the member keeps the squared value until the
-                // single sqrt at the end of the function.
-                const f32 lfDistance = lfDistanceSquared;
-                if (lfDistance < lfClosestCollision)
-                {
-                    lpRacingLine->mfImmediateDistanceToTrafficImpact = lfDistance;
-                    lfClosestCollision = lfDistance;
-                    lImmmediateApproachSpeedOfTrafficAhead.mV = lRelativeVelocity.mV;
-                }
-            }
+            mfWeighting[eFan_DriveCloseToPlayer][liFanIndex] =
+                -rw::math::fpu::Clamp(-lfPassingSpace / KF_CLOSE_PASSING_RANGE, 0.0f, 1.0f);
         }
-
-        // 0x82787888..0x827878A8 -- SteeringFan::Interpolate, inlined twice. Unconditional: with
-        // no traffic at all both rows decay toward 0 by KF_TRAFFIC_BIAS_LERP per tick.
-        *lfAvoidTraffic         = InterpolateTraffic(lfOldTraffic,  *lfAvoidTraffic,  KF_TRAFFIC_BIAS_LERP);
-        *lfAvoidOncomingTraffic = InterpolateTraffic(lfOldOncoming, *lfAvoidOncomingTraffic, KF_TRAFFIC_BIAS_LERP);
+        else
+        {
+            mfWeighting[eFan_DriveCloseToPlayer][liFanIndex] =
+                1.0f - rw::math::fpu::Clamp(lfPassingSpace / KF_CLOSE_PASSING_RANGE, 0.0f, 1.0f);
+        }
     }
-
-    // 0x827878B0..0x82787908 -- vmsum3fp128, i.e. all THREE lanes.
-    lpRacingLine->mfImmmediateApproachSpeedOfTrafficAhead =
-        Magnitude3Traffic(lImmmediateApproachSpeedOfTrafficAhead);
-
-    // 0x8278790C..0x8278794C -- the squared distance accumulated above becomes a real distance.
-    lpRacingLine->mfImmediateDistanceToTrafficImpact =
-        SqrtTraffic(lpRacingLine->mfImmediateDistanceToTrafficImpact, true);
-}
-
-}
-
-// FOLDED FROM BrnAISteeringFan_Weightings.cpp
-#include <xtl.h>
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
-
-#include "GameSource/World/AI/BrnAICar.h"                             // AICar getters
-#include "GameSource/World/AI/BrnAIDriver.h"                          // NearbyVehicle / NearbyVehicles
-#include "GameSource/World/AI/BrnAIUtils.h"                           // FindSignedAngleBetween2DVectors
-#include "GameSource/World/AI/Route/BrnRacingLine.h"                  // RacingLine
-#include "GameSource/World/AI/RacingLine/BrnRacingLineGenerator.h"    // RacingLineGenerator + the two gates
-#include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan_TrafficConstants.h" // KF_GUESSED_MAX_SPEED (CalculateFanAngle)
-
-
-#include "SDKs/XboxMath/XMVectorSinCos.h"  // XboxMath::XMVectorSinCos (GenerateFanVectors' inlined SinCos)
-
-#include <cmath>    // std::fmaf (the fmadds / vmaddfp sites), std::fabs, std::sqrt
-
-// BrnAI::SteeringFan -- partfile 2 of 2 for the weighting half (aiwave R6 lane). This TU owns the
-// per-round-robin weighting pass AIDriver::DoRoundRobinWork @0x82796340 drives:
-//
-//   BODIED
-//     GenerateFanVectors            @0x827792C0
-//     CachePointAhead               @0x827913C8
-//     IncludeCentreLineTracking     @0x82786BC8   (row eFan_SteerToCentre)
-//     IncludeRouteParallelTracking  @0x82786DB8   (row eFan_DriveParallel)
-//     IncludePreferCurrentDirection @0x827694A8   (row eFan_PreferCurrentDirection)
-//     FindPlayerInTraffic           @0x82769510
-//     FindVictimInTraffic           @0x82769580
-//     UpdateWeightings              @0x82794600
-//     CalculateFanAngle             @0x82768CB0   (no IDA export -- decoded from image bytes, aiwave2)
-//   BODIED ELSEWHERE (aiwave2 2026-09-05 partfiles, see the trailer note at the end of this file)
-//     BrnAISteeringFan_HNG.cpp        IncludeHardNoGo / IncludeRouteEdgeIntersection / FanIntersectsEdge
-//     BrnAISteeringFan_Traffic.cpp    IncludeConstantBearing
-//     BrnAISteeringFan_Aggression.cpp IncludeSmashIntoTarget / IncludeSmashIntoPlayer / IncludeSmashIntoNearbyAI /
-//                                     FindNeabyAIInTraffic / IncludeDriveCloseToPlayer / IncludeDrift*Tracking
-//
-// SHARED REGISTER MAP for UpdateWeightings @0x82794600 (the console's, read off 0x82794614..30):
-//   r3/r31 = this, r4/r26 = lpCar, r5/r27 = lpRacingLine, r6/r28 = lpRacingLineGenerator,
-//   r7/r25 = lpNearbyTraffic, r8/r24 = leAggressionVictim.
-// Every Include* below is called with a permutation of those; the per-function banners name it.
-
-namespace BrnAI
-{
-namespace
-{
-    // ARTIST 82779328..58: replace Y with Z while retaining the other lanes.
-    Vector2 To2DFan(Vector3 lVector)
-    {
-        Vector2 lOut;
-        lOut.mV = __vrlimi(lVector.mV, lVector.mV, 4, 1);
-        return lOut;
-    }
-
-    // ARTIST 82779370..B0, 82786CF4..D58, 82786EF8..F58.
-    // Keep the estimate, two VMX refinements and the complete register.
-    Vector2 Normalize2DFan(Vector2 lVector)
-    {
-        const __vector4 lSquares = __vmulfp(lVector.mV, lVector.mV);
-        const __vector4 lLength = __vaddfp(__vspltw(lSquares, 0), __vspltw(lSquares, 1));
-        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-        __vector4 lEstimate = __vrsqrtefp(lLength);
-        __vector4 lSquare = __vmulfp(lEstimate, lEstimate);
-        __vector4 lHalfEstimate = __vmulfp(lEstimate, lHalf);
-        __vector4 lCorrection = __vnmsubfp(lLength, lSquare, lOne);
-        lEstimate = __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
-        lSquare = __vmulfp(lEstimate, lEstimate);
-        lHalfEstimate = __vmulfp(lEstimate, lHalf);
-        lCorrection = __vnmsubfp(lLength, lSquare, lOne);
-        lEstimate = __vmaddfp(lHalfEstimate, lCorrection, lEstimate);
-        Vector2 lOut;
-        lOut.mV = __vmulfp(lVector.mV, lEstimate);
-        return lOut;
-    }
-
-    f32 Dot2DFan(const Vector2& lA, const Vector2& lB)
-    {
-        const __vector4 lProduct = __vmulfp(lA.mV, lB.mV);
-        const __vector4 lSum = __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1));
-        return lSum.x;
-    }
-
-    // flt_820C3B70 == 1.1920929e-07 (FLT_EPSILON) -- the "is this delta vector zero" epsilon both
-    // centre-line contributors test each component of the delta against before normalising.
-    const f32 KF_FAN_TINY = 1.1920929e-07f;
-
-    // The console's own look-ahead distance for the drift point cache: flt_82004D0C == 40.0
-    // (CachePointAhead @0x82791440 `lfs f1, flt_82004D0C`).
-    const f32 KF_FAN_POINT_AHEAD_DISTANCE = 40.0f;
-}
-
-// ========================================================================================
-// CalculateFanAngle @0x82768CB0 -- NO IDA export; decoded from image bytes (tools/re/ppcdis.py,
-// 38 instructions, 0x82768CB0..0x82768D44) by the conductor, aiwave2 2026-09-05.
-//
-//   bl AICar::GetSpeed                     -> f1
-//   f0  = flt_82F30428  (1.3962634 = 80 deg)          KF_STEER_AT_LOW_SPEED   (DWARF :24)
-//   f13 = flt_820C4168  (0.5)                          KF_STEER_AT_HIGH_SPEED  (DWARF :25)
-//   f10 = f13 - f0
-//   f11 = flt_820C4238  (15.0)                         look-ahead growth over the speed range
-//   stfs flt_82F302C0 (15.0) -> +0x7FC                  mfLookAheadHNGRadius (every tick)
-//   f13 = f1 / [0x8300D78C]                            KF_GUESSED_MAX_SPEED (DWARF :26; .bss,
-//                                                       recovered by lane F2a = 100 mph)
-//   fsel x2 -> saturate(f13) into [0, 1]
-//   stfs (f10 * ratio + f0)        -> +0x800            mfFanAngle: 80 deg at rest -> 0.5 rad flat out
-//   stfs (ratio * 15.0 + 10.0)     -> +0x7F8            mfLookAheadRadius: 10 m -> 25 m
-// ========================================================================================
-
-void SteeringFan::CalculateFanAngle(AICar* lpCar)
-{
-    const f32 lfSpeed = lpCar->GetSpeed();
-
-    mfLookAheadHNGRadius = KF_HNG_AHEAD;                                            // stfs 0x7FC
-
-    // The saturate is rwmath's fpu::Clamp(x, 0, 1): `fneg ; fsel` against 0.0 (0x82768D0C) then
-    // `fsubs ; fsel` against 1.0 (0x82768D18), so a NaN ratio is 1.0 (FX-AINAN2). The two lerps are
-    // fpu::Lerp(a, b, t) = a + (b - a) * t: HIGH - LOW is a runtime fsubs (0x82768CE4) because
-    // KF_STEER_AT_LOW_SPEED is folded .data, FAST - SLOW folds to 15.0 (0x820C4238).
-    const f32 lfRatio = rw::math::fpu::Clamp(lfSpeed / KF_GUESSED_MAX_SPEED, 0.0f, 1.0f);
-    mfFanAngle        = rw::math::fpu::Lerp(KF_STEER_AT_LOW_SPEED, KF_STEER_AT_HIGH_SPEED, lfRatio);         // stfs 0x800
-    mfLookAheadRadius = rw::math::fpu::Lerp(KF_LOOK_AHEAD_RADIUS_SLOW, KF_LOOK_AHEAD_RADIUS_FAST, lfRatio); // stfs 0x7F8
-}
-
-// ========================================================================================
-// GenerateFanVectors @0x827792C0
-//
-// Rebuild the 17 fan rays around the car for this tick.
-//   r29 = this, r31 = lpCar.
-//   0x827792F0 GetPosition(lpCar)         -> v127 ; stvx128 v127, r29, 0x340 -> mFanOrigin
-//   0x82779304 GetUsefulDirection(lpCar)  -> v13  (XZ is flattened via the vrlimi128 pair)
-//   0x8277933C mFanOrigin2D.xy = carPos.xz (vrlimi128 into the loaded this+0x350)
-//   0x827793B4 f28 = FindSignedAngleBetween2DVectors(normalize2D(useful.xz), (0,1))
-//              -- var_110/var_10C are stored 0.0 (flt_82001CC0) / 1.0 (flt_82001C98) to build
-//              the (0,1) reference vector the angle is measured from.
-//   loop i = 0..16 with lfT += mfReciprocalSteps (this+0x7F4, == 1/16):
-//     0x82779474..90  angle = ((lfT - 0.5) * 2)^3 * mfFanAngle(this+0x800) + f28
-//                     (f30 = flt_820C4168 == 0.5, f29 = flt_820C41F4 == 2.0)
-//     0x82779498      CGS_ASSERT(i < 17, "Fan index out of range at ")
-//     ...             XMVectorSinCos polynomial + vperm/vsldoi -> mUnitDirection[i] (this+0x220)
-//     0x827796F4      mTarget[i]    = mFanOrigin2D + mUnitDirection[i] * mfLookAheadRadius
-//                     (vmaddfp vD,vA,vB,vC == vA*vC + vB: vA = unit dir, vB = origin, vC = radius)
-//     0x82779724      mHNGTarget[i] = mFanOrigin2D + mUnitDirection[i] * mfLookAheadHNGRadius
-//   0x8277973C      mCentreTarget (this+0x330) = mTarget[8] (lvx this+0x80)
-//
-// ARTIST 827796C0..C8: vperm with bytes at 82CDA3C0
-// {00010203,00010203,00010203,14151617} selects {sin,sin,sin,cos}.
-// vsldoi by 8 bytes then stores {sin,cos,0,0}; there is no sine negation.
-// This agrees with FindSignedAngleBetween2DVectors(A,(0,1)): sign(cross) = sign(A.x).
-// Ray 8 follows the useful heading; ray 0 is left and ray 16 is right.
-// ========================================================================================
-void SteeringFan::GenerateFanVectors(AICar* lpCar)
-{
-    const Vector3 lCarPosition = lpCar->GetPosition();            // @0x8276B1F0
-    const Vector3 lUseful      = lpCar->GetUsefulDirection();     // @0x82770028
-
-    mFanOrigin      = lCarPosition;                               // stvx128 v127, r29, 0x340
-    // ARTIST 82779340/54 updates only X and Y, retaining Z and W.
-    mFanOrigin2D.mV = __vrlimi(mFanOrigin2D.mV, lCarPosition.mV, 8, 0);
-    mFanOrigin2D.mV = __vrlimi(mFanOrigin2D.mV, lCarPosition.mV, 4, 1);
-    const Vector2 lReference(0.0f, 1.0f);
-
-    const Vector2 lCarDirection2DRaw = To2DFan(lUseful);
-
-    const Vector2 lCarDirection2D = Normalize2DFan(lCarDirection2DRaw);
-    const f32 lfBaseAngle = FindSignedAngleBetween2DVectors(lCarDirection2D, lReference);
-
-    f32 lfT = 0.0f;
-    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
-    {
-        // 0x82779474 fsubs, 0x82779480 fmuls 2.0, the cube as (x * x) * x (0x82779484 / 0x82779488), each rounded
-        // (ROUNDING_RULE 4); then 0x8277948C `fmadds f0, f0, f13, f28` = cube * mfFanAngle + base, ONE rounding
-        // (rule 3).
-        const f32 lfInterp = (lfT - 0.5f) * 2.0f;
-        volatile f32 lfSquared = lfInterp * lfInterp;
-        volatile f32 lfCubed = lfSquared * lfInterp;
-        const f32 lfAngle = lfCubed * mfFanAngle + lfBaseAngle;
-
-        CGS_ASSERT_STREAM_AT(liStep < KI_FAN_STEPS, "Fan index out of range at " << liStep << "\n",
-                             CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 505);
-
-        // 0x8277955C..0x827796BC: the XDK's XMVectorSinCos, inlined (tables 0x82000BD0..0x82000C6F; sine in v13,
-        // cosine in v0 at 0x827796C0). It is XboxMath::XMVectorSinCos bit for bit: the real words run on emu64
-        // agree with it on 1500 angles (FX-GATE, crash parity 2026-09-25). std::sin / std::cos stood in before.
-        f32 lfSin;
-        f32 lfCos;
-        XboxMath::XMVectorSinCos(&lfSin, &lfCos, lfAngle);
-
-        const Vector2 lUnit(lfSin, lfCos);
-        mUnitDirection[liStep] = lUnit;
-
-        // 0x827796F4 / 0x82779724 `vmaddfp` (raw D,A,B,C = v13, v0, v13, v12 / v0, v0, v13, v12) = unit * radius +
-        // origin, ONE rounding per lane (ROUNDING_RULE 3).
-        const XMVECTOR lDirection = __lvx(&lUnit, 0);
-        const XMVECTOR lOrigin = __lvx(&mFanOrigin2D, 0);
-        __stvx(__vmaddfp(lDirection, XMVectorReplicate(mfLookAheadRadius), lOrigin), &mTarget[liStep], 0);
-        __stvx(__vmaddfp(lDirection, XMVectorReplicate(mfLookAheadHNGRadius), lOrigin), &mHNGTarget[liStep], 0);
-
-        lfT += mfReciprocalSteps;
-    }
-
-    mCentreTarget = mTarget[KI_FAN_STEPS / 2];                    // lvx this+0x80 -> stvx this+0x330
 }
 
 // ========================================================================================
@@ -2113,250 +2296,100 @@ void SteeringFan::CachePointAhead(RacingLineGenerator* lpRacingLineGenerator,
 }
 
 // ========================================================================================
-// IncludeCentreLineTracking @0x82786BC8   (this r3, lpRacingLineGenerator r4 UNUSED, lpRacingLine r5)
-// Row eFan_SteerToCentre (this+0x3B4 == mfWeighting[0]).
+// IncludeDriftDirectionTracking @0x827881B0   (354 instructions -- a fully unrolled 17-step loop)
+//   r3 = this, r4 = lpRacingLineGenerator (NEVER READ), r5 = lpRacingLine. Leaf: no prologue,
+//   no calls, three `beqlr`/`blr` exits.
+// DWARF BrnAISteeringFan.cpp:2327; locals :2339 lVectorToCentre, :2341 lLineVector, :2350 liFanIndex.
 //
-//   0x82786BC8  racing line not initialised (racingline+0xBD0) -> zero the row, return.
-//   0x82786BF4  !mbCentreHereKnown (this+0x809)                -> zero the row, return.
-//   0x82786C20  delta = mCentreHere (this+0x390) - Flatten(mFanOrigin) (this+0x340)
-//   0x82786C64..CF0  if |delta.x| <= FLT_EPSILON && |delta.y| <= FLT_EPSILON -> return with the
-//               row LEFT AS IT WAS (`bnelr`, not a zero-then-return -- unlike the two arms above).
-//   0x82786D00  f13 = lpRacingLine->mfCentreLineAhead (racingline+0xC04)
-//               f12 = lpRacingLine->mfCentreLineAheadRecip (racingline+0xC08)
-//   loop i: dot = dot2D(mUnitDirection[i], normalize2D(delta));
-//           row[i] = (dot > mfCentreLineAhead) ? -((dot - mfCentreLineAhead) * recip) : 0.0
-//           (the `fneg` at 0x82786D8C is the console's -- the weight is NEGATIVE, so with
-//            kfBias[eBiasMode_Race][eFan_SteerToCentre] == +20 the fan PENALISES rays that point
-//            more directly at the centre line than the mfCentreLineAhead threshold.)
+//   0x827881B0  !lpRacingLine->mbIsInitialised (+0xBD0)  -> return, row LEFT AS IT WAS
+//   0x827881BC  !mbPointAheadKnown (this+0x808)          -> return, row LEFT AS IT WAS
+//               (neither arm zeroes the row -- `beqlr`, unlike every other contributor here.)
+//   0x827881E0  lVectorToCentre = mCentreAheadFarAhead (this+0x380) - mCentreFarAhead (this+0x370)
+//   0x827881F8..828C  IsZero(lVectorToCentre): if it IS zero the normalise is SKIPPED
+//               (`bne cr6, loc_827882DC`) and the raw zero vector is used for every dot -- the
+//               console does not bail out here, so the row is written with 0.5 everywhere.
+//   0x82788290..D8  lLineVector = Normalize(lVectorToCentre)
+//   0x827882F0..8730  17 unrolled steps over this+0x220 .. +0x320 (mUnitDirection[0..16]) writing
+//               this+0x618 .. +0x658 == mfWeighting[9] (eFan_DriftFinalDirection):
+//                 lfAheadness = Dot(mUnitDirection[i], lLineVector)
+//                 row[i] = (Clamp(lfAheadness, flt_820037C8 == -1.0, flt_82001C98 == 1.0) + 1.0)
+//                          * flt_820C4168 (0.5)
+//               i.e. the alignment remapped from [-1,1] to [0,1].
+//
+// PROVABLY UNREACHABLE IN THIS BUILD: kfBias[mode][eFan_DriftFinalDirection] is 0.0 in all ten
+// bias modes, so UpdateWeightings @0x827947EC never calls this. Bodied for completeness; if a
+// later build re-enables column 9 it is already correct.
 // ========================================================================================
-void SteeringFan::IncludeCentreLineTracking(RacingLineGenerator* lpRacingLineGenerator,
-                                            RacingLine* lpRacingLine)
+void SteeringFan::IncludeDriftDirectionTracking(RacingLineGenerator* lpRacingLineGenerator,
+                                                RacingLine* lpRacingLine)
 {
     (void)lpRacingLineGenerator;   // r4 -- never read by the console body
 
-    if (!lpRacingLine->mbIsInitialised || !mbCentreHereKnown)
-    {
-        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
-            mfWeighting[eFan_SteerToCentre][liStep] = 0.0f;
+    if (!lpRacingLine->mbIsInitialised)                                     // @0x827881B0
         return;
-    }
+    if (!mbPointAheadKnown)                                                 // @0x827881BC
+        return;
 
-    Vector2 lDelta;
-    lDelta.mV.x = mCentreHere.mV.x - mFanOrigin.mV.x;
-    lDelta.mV.y = mCentreHere.mV.y - mFanOrigin.mV.z; // ARTIST 82786C4C: world Z into planar Y
-    lDelta.mV.z = 0.0f;
-    lDelta.mV.w = 0.0f;
+    Vector2 lVectorToCentre = mCentreAheadFarAhead - mCentreFarAhead;        // @0x827881F0
 
-    // IsZero is a per-lane non-dot vcmpgtfp |d| > eps gathered by vperm + `cmpwi ; bne/beq`
-    // (0x82786C88..0x82786CF0): a NaN lane is never "greater", so a NaN delta counts as zero and
-    // returns here (FX-AINAN2; `fabs <= tiny` called it non-zero and wrote a 0.0 row).
-    if (!(std::fabs(lDelta.mV.x) > KF_FAN_TINY) && !(std::fabs(lDelta.mV.y) > KF_FAN_TINY))
-        return;                                            // bnelr: the row keeps its old values
+    Vector2 lLineVector;                                                    // DWARF :2341
+    if (!rw::math::vpu::IsZero(lVectorToCentre, rw::math::fpu::EPSILON))   // @0x8278828C
+        lLineVector = rw::math::vpu::Normalize(lVectorToCentre);
+    else
+        lLineVector = lVectorToCentre;
 
-    const f32 lfAhead      = lpRacingLine->mfCentreLineAhead;
-    const f32 lfAheadRecip = lpRacingLine->mfCentreLineAheadRecip;
-    const Vector2 lToCentre = Normalize2DFan(lDelta);
-
-    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+    for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
     {
-        const f32 lfDot = Dot2DFan(mUnitDirection[liStep], lToCentre);
-        if (lfDot > lfAhead)
-            mfWeighting[eFan_SteerToCentre][liStep] = -((lfDot - lfAhead) * lfAheadRecip);
-        else
-            mfWeighting[eFan_SteerToCentre][liStep] = 0.0f;
+        const Vector2 lVectorToFanTarget = mUnitDirection[liFanIndex];     // DWARF :2354
+        const f32 lfAheadness = rw::math::vpu::Dot(lVectorToFanTarget, lLineVector);
+        mfWeighting[eFan_DriftFinalDirection][liFanIndex] =
+            (rw::math::fpu::Clamp(lfAheadness, -1.0f, 1.0f) + 1.0f) * 0.5f;
     }
-
-
 }
 
 // ========================================================================================
-// IncludeRouteParallelTracking @0x82786DB8  (this r3, lpRacingLineGenerator r4 UNUSED, lpRacingLine r5)
-// Row eFan_DriveParallel (this+0x590 == mfWeighting[7]). NO external calls at all.
+// IncludeDriftLocationTracking @0x82788738   (354 instructions -- the same unrolled shape)
+//   r3 = this, r4 = lpRacingLineGenerator (NEVER READ), r5 = lpRacingLine. Leaf.
+// DWARF BrnAISteeringFan.cpp:2372; locals :2380 lVectorToCentre, :2387 lLineVector,
+// :2405 liFanIndex, :2409 lVectorToFanTarget, :2413 lfAheadness.
 //
-//   0x82786DB8  racing line not initialised -> zero the row, return.
-//   0x82786DE4  !mbCentreHereKnown          -> zero the row, return.
-//   0x82786E10  delta = mCentreHere (this+0x390) - mCentreAhead (this+0x3A0)
-//               (vsubfp v13, v12, v13 with v12 = +0x390 and v13 = +0x3A0), i.e. it points BACK
-//               along the road.
-//   0x82786E58..ED4  if |delta.x| <= FLT_EPSILON && |delta.y| <= FLT_EPSILON -> zero the row, return.
-//   loop i:   d = dot2D(mUnitDirection[i], normalize2D(delta));
-//             d = max(d, -1.0)  (flt_820037C8 == -1.0, fsubs+fsel at 0x82786F80/84)
-//             d = min(d,  1.0)  (flt_82001C98 ==  1.0, fsubs+fsel at 0x82786F90/94)
-//             row[i] = (d + 1.0) * 0.5      (flt_820C4168 == 0.5)
-//   So the row is 1 for a ray pointing straight BACK down the road and 0 for one pointing along
-//   it; with kfBias[eBiasMode_Race][eFan_DriveParallel] == -200 that is a large penalty for
-//   turning round.
+//   0x82788738  !lpRacingLine->mbIsInitialised (+0xBD0)  -> return, row LEFT AS IT WAS
+//   0x82788744  !mbPointAheadKnown (this+0x808)          -> return, row LEFT AS IT WAS
+//   0x82788768  lVectorToCentre = mCentreFarAhead (this+0x370) - mFanOrigin2D (this+0x350)
+//   0x82788814  IsZero(lVectorToCentre) -> `bnelr`, RETURN (this is where the two drift
+//               contributors differ: the direction one merely skips the normalise)
+//   0x82788818..74  lLineVector = Normalize(lVectorToCentre)
+//   0x82788834..8CB8  17 unrolled steps over mUnitDirection[0..16] writing this+0x65C .. +0x69C
+//               == mfWeighting[10] (eFan_DriftFinalLocation), identical arithmetic to the
+//               direction row: (Clamp(Dot(unit, lLineVector), -1, 1) + 1) * 0.5.
+//
+// PROVABLY UNREACHABLE IN THIS BUILD for the same reason as the direction row: the
+// kfBias[mode][eFan_DriftFinalLocation] column is 0.0 in all ten modes.
 // ========================================================================================
-void SteeringFan::IncludeRouteParallelTracking(RacingLineGenerator* lpRacingLineGenerator,
+void SteeringFan::IncludeDriftLocationTracking(RacingLineGenerator* lpRacingLineGenerator,
                                                RacingLine* lpRacingLine)
 {
     (void)lpRacingLineGenerator;   // r4 -- never read by the console body
 
-    if (!lpRacingLine->mbIsInitialised || !mbCentreHereKnown)
-    {
-        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
-            mfWeighting[eFan_DriveParallel][liStep] = 0.0f;
+    if (!lpRacingLine->mbIsInitialised)                                     // @0x82788738
         return;
-    }
-
-    Vector2 lDelta;
-    lDelta.mV = __vsubfp(mCentreHere.mV, mCentreAhead.mV); // ARTIST 82786E38
-
-    // IsZero: the same vperm-gathered vcmpgtfp (0x82786E6C / 0x82786EA4) -- a NaN delta counts as
-    // zero and zeroes the row (FX-AINAN2; `fabs <= tiny` called it non-zero).
-    if (!(std::fabs(lDelta.mV.x) > KF_FAN_TINY) && !(std::fabs(lDelta.mV.y) > KF_FAN_TINY))
-    {
-        for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
-            mfWeighting[eFan_DriveParallel][liStep] = 0.0f;
+    if (!mbPointAheadKnown)                                                 // @0x82788744
         return;
-    }
 
-    const Vector2 lBackAlongRoad = Normalize2DFan(lDelta);
-    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+    Vector2 lVectorToCentre = mCentreFarAhead - mFanOrigin2D;               // @0x82788768
+
+    if (rw::math::vpu::IsZero(lVectorToCentre, rw::math::fpu::EPSILON))    // @0x82788814
+        return;
+
+    Vector2 lLineVector = rw::math::vpu::Normalize(lVectorToCentre);
+
+    for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
     {
-        // Clamp(d, -1, 1): `fsubs t,-1.0,d ; fsel d,t,-1.0,d` 0x82786F80/0x82786F84 then
-        // `fsubs u,1.0,d ; fsel d,u,d,1.0` 0x82786F90/0x82786F94 -- a NaN dot is 1.0 (FX-AINAN2).
-        f32 lfDot = Dot2DFan(mUnitDirection[liStep], lBackAlongRoad);
-        lfDot = ((-1.0f - lfDot) >= 0.0f) ? -1.0f : lfDot;
-        lfDot = ((1.0f - lfDot) >= 0.0f) ? lfDot : 1.0f;
-        mfWeighting[eFan_DriveParallel][liStep] = (lfDot + 1.0f) * 0.5f;
+        const Vector2 lVectorToFanTarget = mUnitDirection[liFanIndex];     // DWARF :2409
+        const f32 lfAheadness = rw::math::vpu::Dot(lVectorToFanTarget, lLineVector);
+        mfWeighting[eFan_DriftFinalLocation][liFanIndex] =
+            (rw::math::fpu::Clamp(lfAheadness, -1.0f, 1.0f) + 1.0f) * 0.5f;
     }
 }
-
-// ========================================================================================
-// IncludePreferCurrentDirection @0x827694A8   (this r3 only -- a leaf, no calls, no branches)
-// Row eFan_PreferCurrentDirection (this+0x5D4 == mfWeighting[8]).
-//
-//   flt_82046E00 == 0.0625, flt_820C4168 == 0.5, flt_820C41F4 == 2.0, flt_82001C98 == 1.0.
-//   row[i] = (1 - |((i * 0.0625) - 0.5) * 2|) ^ 2
-// i.e. a squared tent peaking at 1 on the centre ray and falling to 0 at both fan edges. Note the
-// console uses the literal 0.0625 here, NOT mfReciprocalSteps.
-// (kfBias's eFan_PreferCurrentDirection column is 0.0 in all 10 bias modes in this build, so
-// UpdateWeightings never actually calls it -- the body is here because the guard is the console's,
-// not ours, and a later build/mode could re-enable the column.)
-// ========================================================================================
-void SteeringFan::IncludePreferCurrentDirection()
-{
-    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
-    {
-        const f32 lfV      = std::fabs(((static_cast<f32>(liStep) * 0.0625f) - 0.5f) * 2.0f);
-        const f32 lfWeight = 1.0f - lfV;
-        mfWeighting[eFan_PreferCurrentDirection][liStep] = lfWeight * lfWeight;
-    }
-}
-
-// ========================================================================================
-// FindPlayerInTraffic @0x82769510   (this r3 UNUSED, lpNearbyTraffic r4)
-// First entry of the avoidance list whose mType (entry+0x20) is E_NEARBY_PLAYER (2); NULL when the
-// list is empty or holds no player. The console walks the NearbyVehicles object itself with stride
-// 0x70 from +0x00, which is mVehicle[i] -- named here, never offset-hacked.
-// ========================================================================================
-const NearbyVehicle* SteeringFan::FindPlayerInTraffic(const NearbyVehicles* lpNearbyTraffic)
-{
-    const NearbyVehicle* lpPlayer = lpNearbyTraffic->mVehicle;
-    // ARTIST 0x82769534..0x8276954C advances a vehicle pointer and decrements the count.
-    for (s32 liTrafficIndex = lpNearbyTraffic->GetCount(); liTrafficIndex != 0; ++lpPlayer)
-    {
-        --liTrafficIndex;
-        if (lpPlayer->mType == E_NEARBY_PLAYER)
-            return lpPlayer;
-    }
-    return 0;
-}
-
-// ========================================================================================
-// FindVictimInTraffic @0x82769580   (this r3 UNUSED, lpNearbyTraffic r4, leAggressionVictim r5)
-// First entry whose meGlobalRaceCarIndex (entry+0x24) equals the aggression victim; NULL if none.
-// ========================================================================================
-const NearbyVehicle* SteeringFan::FindVictimInTraffic(const NearbyVehicles* lpNearbyTraffic,
-                                                      EGlobalRaceCarIndex leAggressionVictim)
-{
-    const NearbyVehicle* lpPlayer = lpNearbyTraffic->mVehicle;
-    // ARTIST 0x827695AC..0x827695C4 uses the same pointer and remaining count.
-    for (s32 liTrafficIndex = lpNearbyTraffic->GetCount(); liTrafficIndex != 0; ++lpPlayer)
-    {
-        --liTrafficIndex;
-        if (lpPlayer->meGlobalRaceCarIndex == leAggressionVictim)
-            return lpPlayer;
-    }
-    return 0;
-}
-
-// ========================================================================================
-// UpdateWeightings @0x82794600 -- the whole round-robin weighting pass.
-//
-// Refresh the fan geometry, cache the racing-line samples, then run every contributor whose
-// kfBias column is non-zero for the current bias mode. The kfBias tests ARE the console's own
-// dispatch (`lwz r11,0x3B0(r31)` / `mulli r11,r11,0x38` / `lfsx` / `fcmpu` against
-// flt_82001CC0 == 0.0 before each `bl`), not a host optimisation -- reproducing them is what keeps
-// the parked contributors below unreachable in the modes whose column is zero.
-//
-// The six CgsDev::PerfMonCpu::StartMonitor/StopMonitor pairs around the blocks use the ids
-// dword_82F302D8 .. 0x82F302F0 (miSteeringFanPM[0..3], [5], [6]) that Prepare registers.
-// ========================================================================================
-void SteeringFan::UpdateWeightings(AICar* lpCar, RacingLine* lpRacingLine,
-                                   RacingLineGenerator* lpRacingLineGenerator,
-                                   const NearbyVehicles* lpNearbyVehicles,
-                                   EGlobalRaceCarIndex leVictim)
-{
-    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[0]);            // @0x82794634
-    CalculateFanAngle(lpCar);                                        // @0x82794640
-    GenerateFanVectors(lpCar);                                       // @0x8279464C
-    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[0]);             // @0x82794654
-    CachePointAhead(lpRacingLineGenerator, lpRacingLine);            // @0x82794664
-
-    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[1]);            // @0x8279466C
-    if (kfBias[meBiasMode][eFan_SteerToCentre] != 0.0f)
-        IncludeCentreLineTracking(lpRacingLineGenerator, lpRacingLine);          // @0x827946A0
-    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[1]);             // @0x827946A8
-
-    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[2]);            // @0x827946B0
-    if (kfBias[meBiasMode][eFan_DriveParallel] != 0.0f)
-        IncludeRouteParallelTracking(lpRacingLineGenerator, lpRacingLine);       // @0x827946D8
-    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[2]);             // @0x827946E0
-
-    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[3]);            // @0x827946E8
-    if (kfBias[meBiasMode][eFan_AvoidHNG] != 0.0f || kfBias[meBiasMode][eFan_ExitHNG] != 0.0f)
-        IncludeHardNoGo(lpRacingLineGenerator, lpRacingLine);                    // @0x82794720
-    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[3]);             // @0x82794728
-
-    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[5]);            // @0x82794730
-    if (kfBias[meBiasMode][eFan_AvoidTraffic] != 0.0f || kfBias[meBiasMode][eFan_AvoidOncomingTraffic] != 0.0f)
-        IncludeConstantBearing(lpRacingLine, lpCar, lpNearbyVehicles);           // @0x8279476C
-    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[5]);             // @0x82794774
-
-    if (kfBias[meBiasMode][eFan_AvoidEdges] != 0.0f)
-        IncludeRouteEdgeIntersection(lpRacingLineGenerator, lpRacingLine);       // @0x8279479C
-
-    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[6]);            // @0x827947A4
-    if (kfBias[meBiasMode][eFan_PreferCurrentDirection] != 0.0f)
-        IncludePreferCurrentDirection();                                         // @0x827947C4
-
-    if (kfBias[meBiasMode][eFan_DriftFinalDirection] != 0.0f)
-        IncludeDriftDirectionTracking(lpRacingLineGenerator, lpRacingLine);      // @0x827947EC
-
-    if (kfBias[meBiasMode][eFan_DriftFinalLocation] != 0.0f)
-        IncludeDriftLocationTracking(lpRacingLineGenerator, lpRacingLine);       // @0x82794814
-
-    if (kfBias[meBiasMode][eFan_SmashIntoPlayer] != 0.0f)
-        IncludeSmashIntoPlayer(lpCar, lpNearbyVehicles, leVictim);               // @0x82794840
-
-    if (kfBias[meBiasMode][eFan_SmashIntoRivals] != 0.0f)
-        IncludeSmashIntoNearbyAI(lpCar, lpNearbyVehicles);                       // @0x82794868
-
-    if (kfBias[meBiasMode][eFan_DriveCloseToPlayer] != 0.0f)
-        IncludeDriveCloseToPlayer(lpRacingLine, lpCar, lpNearbyVehicles);        // @0x82794894
-    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[6]);             // @0x8279489C
-}
-
-// ========================================================================================
-// The eleven contributors that used to be parked here (IncludeHardNoGo, IncludeConstantBearing,
-// IncludeRouteEdgeIntersection, IncludeDriftDirectionTracking, IncludeDriftLocationTracking,
-// IncludeDriveCloseToPlayer, FindNeabyAIInTraffic, IncludeSmashIntoTarget, IncludeSmashIntoPlayer,
-// IncludeSmashIntoNearbyAI, FanIntersectsEdge) were bodied by aiwave2 (2026-09-05) in their own
-// partfiles: BrnAISteeringFan_HNG.cpp (HNG / route-edge / FanIntersectsEdge),
-// BrnAISteeringFan_Traffic.cpp (constant bearing + BrnAISteeringFan_TrafficConstants.h) and
-// BrnAISteeringFan_Aggression.cpp (smash / drive-close / drift + BrnAISteeringFan_AggressionConstants.h).
-// ========================================================================================
 
 }

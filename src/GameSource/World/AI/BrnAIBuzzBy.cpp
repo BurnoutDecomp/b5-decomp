@@ -1,3 +1,4 @@
+
 // =============================================================================
 // GameSource/World/AI/BrnAIBuzzBy.cpp  (X360 ARTIST)
 //
@@ -86,47 +87,36 @@ namespace BrnAI
         230.0f, 210.0f, 260.0f, 240.0f, 35.0f, 185.0f, 175.0f
     };
 
-    // ------------------------------------------------------------------------
-    // AICarCanBuzz @0x82767020
-    // The car can buzz once its buzz distance-to-player reaches 200 units.
-    // ------------------------------------------------------------------------
-    bool BuzzBy::AICarCanBuzz(const AICar* lpCar)
+    // Prepare (DWARF BrnAIBuzzBy.h:60) -- no X360 export; AIModule::Prepare @0x82798070 stage 4 inlines
+    // the WHOLE body off r10 = module + 0x50000 - 0x1424 == +0x4EBDC (mBuzzBy), and the PS3 DecFIGS
+    // keeps it standalone (0x9BAD3C, same field set, ending in ClearCarsAwaitingCollection):
+    //   0x827982EC  stfs 0.0 -> +0x000   mfTimeInFreeRoam
+    //   0x827982F0  stb  0   -> +0x004   mbIsInGameMode
+    //   0x827982F4  stb  0   -> +0x005   mbIsInJunkyard
+    //   0x827982FC  stw  0   -> +0x124   miNumActiveCars
+    //   0x82798304..0x82798370           mRandom.Construct() on the file-static at 0x8300D5A0,
+    //                                    constant-folded: ring 3F800000 3FE43E6C 3F98B09C 3FDA23E0
+    //                                    3FE21EDC 3FDDEB96 3F9C9A72 3F923D76, seed 0xB5E330D0_2EC654DA
+    //                                    (insrdi 0x82798358), index 0
+    //   0x82798374  stw  maAICars -> +0x008    0x82798378  stw ROTM -> +0x128
+    //   0x8279837C  stb  1   -> +0x006   mbResetBuzzTimers
+    //   0x82798380  stw  0   -> +0x12C   miCarsAwaitingCollection
+    // findinit 0x8300D5A0 finds exactly two sites -- this writer (0x827982D8) and the reader
+    // ChooseAheadOrBehind @0x827718D0 -- so no CRT thunk seeds the Random.
+    // ⛔ CORRECTED 2026-09-22 (crash parity G05-D1): only the two pointer stores were here. The
+    // file-static Random was never Constructed, so its first 8 draws were 0.0 - 1.0 and every early
+    // buzz-by took the BEHIND arm; mbResetBuzzTimers was left 0.
+    void BuzzBy::Prepare(AICar* lpGlobalRaceCars, ResetOnTrackManager* lpResetOnTrackManager)
     {
-        CGS_ASSERT_AT(lpCar != NULL, "lpCar != NULL", CGS_ARTIST_UNITY_BRNAIBUZZBY_CPP_FILE, 467);
-
-        // 0x82767020: lfs f13,0x1508(lpCar); lfs f0,flt_820C4318(=200.0, the pooled 200); blt -> 0 else 1.
-        // NaN polarity (FX-AINAN2): `li r3,0 ; fcmpu ; blt 0x82767070 ; li r3,1` -- blt is not
-        // taken on an unordered compare, so a NaN distance CAN buzz; `>= 200` said no.
-        if (lpCar->mfBuzzDistanceToPlayer < KF_TOO_CLOSE_TO_BUZZ)
-        {
-            return false;
-        }
-        return true;
-    }
-
-    // ------------------------------------------------------------------------
-    // BuzzOccured @0x82771BA8
-    // ------------------------------------------------------------------------
-    bool BuzzBy::BuzzOccured(const AICar* lpPlayerCar, const AICar* lpAICar)
-    {
-        if (lpAICar == NULL)
-        {
-            return false;
-        }
-
-        // flt_820C3FA8 = 30.0f (the TU's pooled 30): too far from the player for the buzz to register.
-        if (lpAICar->mfBuzzDistanceToPlayer > KF_CLOSE_ENOUGH_TO_SEE_BUZZ)
-        {
-            return false;
-        }
-
-        // dot(playerPos - aiPos, playerDir): negative once the AI car is behind the player's
-        // facing. The buzz "occured" when that projection drops below flt_8200D5FC (-0.7f).
-        // vcmpgtfp. splat(-0.7) > dot (0x82771C60): the SDK's VecFloat compare, constant built through the stack.
-        const Vector3 lRelativePosition =
-            rw::math::vpu::operator-(lpPlayerCar->GetPosition(), lpAICar->GetPosition());
-        return rw::math::vpu::VecFloat(-0.7f)
-             > rw::math::vpu::Dot(lRelativePosition, lpPlayerCar->GetDirection());
+        mfTimeInFreeRoam      = 0.0f;
+        mbIsInGameMode        = false;
+        mbIsInJunkyard        = false;
+        miNumActiveCars       = 0;
+        mRandom.Construct();
+        mpGlobalRaceCars      = lpGlobalRaceCars;
+        mpResetOnTrackManager = lpResetOnTrackManager;
+        mbResetBuzzTimers     = true;
+        ClearCarsAwaitingCollection();
     }
 
     // MaintainAheadOrBehind inlines vpu::IsZero(v, FLT_EPSILON) (0x82766C44..0x82766C84): `vandc` (|v|),
@@ -167,33 +157,46 @@ namespace BrnAI
         const Vector3 lRelativePosition = rw::math::vpu::operator-(lPosition, lPlayerPosition);
 
         Vector3 lRelativeDirection = lRelativePosition;
-        if (!rw::math::vpu::IsZero(lRelativePosition, rw::math::vpu::VecFloat(FLT_EPSILON)))
+        if (!rw::math::vpu::IsZero(lRelativePosition))
         {
             lRelativeDirection = rw::math::vpu::Normalize(lRelativePosition);
         }
 
-        EResetType luResetFlags;
-        f32        lfResetSpeed;
-        f32        lfResetDistance;
+        EResetType luResetFlags;                                                        // PS3 :136
 
-        if (rw::math::vpu::Dot(lRelativeDirection, lPlayerDirection) > rw::math::vpu::VecFloat(0.0f))
+        if (rw::math::vpu::Dot(lRelativeDirection, lPlayerDirection) > 0.0f)            // :138
         {
             // In front of the player: keep it there, facing whichever way it already faces.
-            luResetFlags    = (rw::math::vpu::Dot(lDirection, lPlayerDirection) > rw::math::vpu::VecFloat(0.0f))
-                                  ? E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE        // 4 | 1
-                                  : E_RESET_TYPE_AHEAD_PLAYER_ON_COMING;        // 4 | 0
-            lfResetSpeed    = KF_ON_COMING_RESET_SPEED;                         // flt_8300DBEC
-            lfResetDistance = KF_START_FAR_AHEAD;                               // flt_820C4318
+            if (rw::math::vpu::Dot(lDirection, lPlayerDirection) > 0.0f)                // :142
+            {
+                luResetFlags = E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE;
+            }
+            else
+            {
+                luResetFlags = E_RESET_TYPE_AHEAD_PLAYER_ON_COMING;
+            }
         }
         else
         {
-            // Behind the player: bring it up from behind, faster than the player.
-            luResetFlags    = E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE;             // li r9, 3
-            lfResetSpeed    = rw::math::vpu::Magnitude(lPlayerVelocity) + KF_FASTER_THAN_PLAYER;
-            lfResetDistance = KF_START_FAR_BEHIND;                              // flt_820C431C
+            luResetFlags = E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE;
         }
 
-        lpRequest->Construct(E_GLOBAL_RACE_CAR_INDEX_0, lfResetSpeed, lfResetDistance, luResetFlags);
+        f32 lfResetSpeed;                                                               // :159
+        f32 lfResetDistance;                                                            // :160
+
+        if (luResetFlags == E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE)
+        {
+            // Behind the player: bring it up from behind, faster than the player.
+            lfResetSpeed    = rw::math::vpu::Magnitude(lPlayerVelocity) + KF_FASTER_THAN_PLAYER;
+            lfResetDistance = KF_START_FAR_BEHIND;                                      // flt_820C431C
+        }
+        else
+        {
+            lfResetSpeed    = KF_ON_COMING_RESET_SPEED;                                 // :169, flt_8300DBEC
+            lfResetDistance = KF_START_FAR_AHEAD;                                       // flt_820C4318
+        }
+
+        lpRequest->Construct(E_GLOBAL_RACE_CAR_INDEX_0, lfResetSpeed, lfResetDistance, luResetFlags);   // :177
     }
 
     // ------------------------------------------------------------------------
@@ -253,6 +256,61 @@ namespace BrnAI
         }
 
         lpRequest->Construct(leGlobalRaceCarToTeleport, lfResetSpeed, lfResetDistance, luResetFlags);
+    }
+
+    // ------------------------------------------------------------------------
+    // StartABuzzBy @0x8278B858
+    // Teleport (buzz) leGlobalRaceCarToTeleport past the player.
+    // ------------------------------------------------------------------------
+    void BuzzBy::StartABuzzBy(const AICar* lpPlayerCar, EGlobalRaceCarIndex leGlobalRaceCarToTeleport)
+    {
+        // DWARF: the only local is lRequest (cpp:279); the speed goes straight into the call, and
+        // the assert sits on cpp:281 (li r5 at 0x8278B880).
+        AIModuleIO::ResetOnTrackRequest lRequest;
+
+        CGS_ASSERT_AT(leGlobalRaceCarToTeleport != E_GLOBAL_RACE_CAR_INDEX_INVALID,
+                   "leGlobalRaceCarToTeleport != E_GLOBAL_RACE_CAR_INDEX_INVALID", CGS_ARTIST_UNITY_BRNAIBUZZBY_CPP_FILE, 281);
+
+        ChooseAheadOrBehind(&lRequest, lpPlayerCar->GetSpeed(), leGlobalRaceCarToTeleport);
+
+        // X360 `lwz r3, 0x128(this)` (mpResetOnTrackManager) then
+        // ResetOnTrackManager::PushResetOnTrackRequest(mgr, &request) @0x82769E88.
+        mpResetOnTrackManager->PushResetOnTrackRequest(&lRequest);
+    }
+
+    // ------------------------------------------------------------------------
+    // DrawBuzzTimer
+    // While free roaming: the cars-awaiting-collection count with the whole seconds of free-roam
+    // time on one line and the active buzz-list size under it; in a game mode or the junkyard just
+    // a note saying so.
+    // ------------------------------------------------------------------------
+    void BuzzBy::DrawBuzzTimer()
+    {
+        // DWARF (BrnAIBuzzBy.cpp:302/:303) has no locals but lStrStream / lDebugInterface: the
+        // position, size and colours are literals (ARTIST 0x82766ECC/0x82766ED4 read the global
+        // __real 16.0 / 80.0, 0x82004000 / 0x82004A18).
+        CgsDev::SimpleStrStream lStrStream;
+        CgsDev::DebugInterface  lDebugInterface;
+        lStrStream.Reset();
+
+        if (mbIsInGameMode || mbIsInJunkyard)
+        {
+            lStrStream << "In game mode or JYard";
+            // ARTIST reads 80.0f at 0x82004A18 and 16.0f at 0x82004000.
+            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
+        }
+        else
+        {
+            lStrStream << miCarsAwaitingCollection << " for collection, ";
+            lStrStream << "Free burn time " << static_cast<s32>(mfTimeInFreeRoam);
+            // ARTIST reads 80.0f at 0x82004A18 and 16.0f at 0x82004000.
+            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
+
+            lStrStream.Reset();
+            lStrStream << "Num cars in buzz list " << miNumActiveCars;
+            // ARTIST reads 80.0f at 0x82004A18, 100.0f at 0x820C3FAC and 16.0f at 0x82004000.
+            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 100.0f, 16.0f, rw::RGBA(128, 128, 200, 255));
+        }
     }
 
     // ------------------------------------------------------------------------
@@ -332,56 +390,46 @@ namespace BrnAI
     }
 
     // ------------------------------------------------------------------------
-    // ResetActiveList @0x82771C90
-    // Rebuild the buzz-by active list from the global race-car array.
+    // AICarCanBuzz @0x82767020
+    // The car can buzz once its buzz distance-to-player reaches 200 units.
     // ------------------------------------------------------------------------
-    void BuzzBy::ResetActiveList()
+    bool BuzzBy::AICarCanBuzz(const AICar* lpCar)
     {
-        miNumActiveCars = 0;
+        CGS_ASSERT_AT(lpCar != NULL, "lpCar != NULL", CGS_ARTIST_UNITY_BRNAIBUZZBY_CPP_FILE, 467);
 
-        EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
-        for (s32 liCar = 0; liCar < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liCar)
+        // 0x82767020: lfs f13,0x1508(lpCar); lfs f0,flt_820C4318(=200.0, the pooled 200); blt -> 0 else 1.
+        // NaN polarity (FX-AINAN2): `li r3,0 ; fcmpu ; blt 0x82767070 ; li r3,1` -- blt is not
+        // taken on an unordered compare, so a NaN distance CAN buzz; `>= 200` said no.
+        if (lpCar->mfBuzzDistanceToPlayer < KF_TOO_CLOSE_TO_BUZZ)
         {
-            const AICar* lpAICar = reinterpret_cast<const AICar*>(
-                reinterpret_cast<const u8*>(mpGlobalRaceCars) + liCar * 0x1560);
-
-            // Active == IN_RANGE (0) or OUT_OF_RANGE (1); and not the player car.
-            const EAICarState leState = lpAICar->GetState();
-            const bool lbActive = (leState == E_AI_CAR_STATE_IN_RANGE ||
-                                   leState == E_AI_CAR_STATE_OUT_OF_RANGE);
-            if (lbActive && !lpAICar->IsPlayerCar())
-            {
-                CGS_ASSERT_AT(miNumActiveCars < 35, "Too many AI cars in buzz-by active list\n", CGS_ARTIST_UNITY_BRNAIBUZZBY_CPP_FILE, 631);
-
-                maeActiveList[miNumActiveCars] = leGlobalRaceCarIndex;
-                mafBuzzTimes[miNumActiveCars]  = GetBuzzFrequency(lpAICar);
-                ++miNumActiveCars;
-            }
-
-            leGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(leGlobalRaceCarIndex + 1);
-            CGS_ASSERT_AT(leGlobalRaceCarIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BURNOUTCONSTANTS_H_FILE, 84);
+            return false;
         }
+        return true;
     }
 
     // ------------------------------------------------------------------------
-    // StartABuzzBy @0x8278B858
-    // Teleport (buzz) leGlobalRaceCarToTeleport past the player.
+    // BuzzOccured @0x82771BA8
     // ------------------------------------------------------------------------
-    void BuzzBy::StartABuzzBy(const AICar* lpPlayerCar, EGlobalRaceCarIndex leGlobalRaceCarToTeleport)
+    bool BuzzBy::BuzzOccured(const AICar* lpPlayerCar, const AICar* lpAICar)
     {
-        // DWARF: the only local is lRequest (cpp:279); the speed goes straight into the call, and
-        // the assert sits on cpp:281 (li r5 at 0x8278B880).
-        AIModuleIO::ResetOnTrackRequest lRequest;
+        if (lpAICar == NULL)
+        {
+            return false;
+        }
 
-        CGS_ASSERT_AT(leGlobalRaceCarToTeleport != E_GLOBAL_RACE_CAR_INDEX_INVALID,
-                   "leGlobalRaceCarToTeleport != E_GLOBAL_RACE_CAR_INDEX_INVALID", CGS_ARTIST_UNITY_BRNAIBUZZBY_CPP_FILE, 281);
+        // flt_820C3FA8 = 30.0f (the TU's pooled 30): too far from the player for the buzz to register.
+        if (lpAICar->mfBuzzDistanceToPlayer > KF_CLOSE_ENOUGH_TO_SEE_BUZZ)
+        {
+            return false;
+        }
 
-        ChooseAheadOrBehind(&lRequest, lpPlayerCar->GetSpeed(), leGlobalRaceCarToTeleport);
-
-        // X360 `lwz r3, 0x128(this)` (mpResetOnTrackManager) then
-        // ResetOnTrackManager::PushResetOnTrackRequest(mgr, &request) @0x82769E88.
-        mpResetOnTrackManager->PushResetOnTrackRequest(&lRequest);
+        // dot(playerPos - aiPos, playerDir): negative once the AI car is behind the player's
+        // facing. The buzz "occured" when that projection drops below flt_8200D5FC (-0.7f).
+        // vcmpgtfp. splat(-0.7) > dot (0x82771C60): the SDK's VecFloat compare, constant built through the stack.
+        const Vector3 lRelativePosition =
+            rw::math::vpu::operator-(lpPlayerCar->GetPosition(), lpAICar->GetPosition());
+        return rw::math::vpu::VecFloat(-0.7f)
+             > rw::math::vpu::Dot(lRelativePosition, lpPlayerCar->GetDirection());
     }
 
     // ------------------------------------------------------------------------
@@ -414,25 +462,22 @@ namespace BrnAI
 
         mfTimeInFreeRoam += lfTimeStep;
 
-        EGlobalRaceCarIndex leMostOverdueCarIndex = E_GLOBAL_RACE_CAR_INDEX_COUNT;   // 35 sentinel
-        const AICar*        lpMostOverdueAICar    = 0;
-        s32                 liMostOverdueCarIndex = -1;
-        bool                lbBuzzCarFound        = false;
+        EGlobalRaceCarIndex leMostOverdueCarIndex = E_GLOBAL_RACE_CAR_INDEX_COUNT;   // :519, 35 sentinel
+        const AICar*        lpMostOverdueAICar    = 0;                               // :520
+        s32                 liMostOverdueCarIndex = -1;                              // :521
+        // :522. ARTIST compares every overdue time with 0.0 and never raises this bound, so the last
+        // eligible entry is picked, not the most overdue one.
+        const f32           lfMaxOverdueTime      = 0.0f;
+        bool                lbBuzzCarFound        = false;                           // :525
 
-        for (s32 liCarIndex = 0; liCarIndex < miNumActiveCars; ++liCarIndex)
+        for (s32 liCarIndex = 0; liCarIndex < miNumActiveCars; ++liCarIndex)        // :523, :567
         {
-            // Timer elapsed (buzz overdue) for this entry?
-            if (mfTimeInFreeRoam > mafBuzzTimes[liCarIndex] &&
-                (mfTimeInFreeRoam - mafBuzzTimes[liCarIndex]) > 0.0f)
+            const f32 lfOverdueTime = mfTimeInFreeRoam - mafBuzzTimes[liCarIndex];   // :574
+            if (mfTimeInFreeRoam > mafBuzzTimes[liCarIndex] && lfOverdueTime > lfMaxOverdueTime)   // :572, :578
             {
-                const EGlobalRaceCarIndex leRaceCarIndex = maeActiveList[liCarIndex];
-                const AICar* lpAICar = reinterpret_cast<const AICar*>(
-                    reinterpret_cast<const u8*>(mpGlobalRaceCars) + leRaceCarIndex * 0x1560);
-
-                const EAICarState leState = lpAICar->GetState();
-                const bool lbActive = (leState == E_AI_CAR_STATE_IN_RANGE ||
-                                       leState == E_AI_CAR_STATE_OUT_OF_RANGE);
-                if (lbActive && AICarCanBuzz(lpAICar))
+                const EGlobalRaceCarIndex leRaceCarIndex = maeActiveList[liCarIndex];    // :569
+                const AICar* lpAICar = &mpGlobalRaceCars[leRaceCarIndex];                // :570
+                if (lpAICar->IsActive() && AICarCanBuzz(lpAICar))                        // :580..:583
                 {
                     leMostOverdueCarIndex = leRaceCarIndex;
                     lpMostOverdueAICar    = lpAICar;
@@ -450,82 +495,39 @@ namespace BrnAI
             mafBuzzTimes[liMostOverdueCarIndex] = mfTimeInFreeRoam + GetBuzzFrequency(lpMostOverdueAICar);
         }
     }
+
+    // ------------------------------------------------------------------------
+    // ResetActiveList @0x82771C90
+    // Rebuild the buzz-by active list from the global race-car array.
+    // ------------------------------------------------------------------------
+    void BuzzBy::ResetActiveList()
+    {
+        miNumActiveCars = 0;                                                        // PS3 :618
+
+        for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;  // :620..:624
+             leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; leGlobalRaceCarIndex++)
+        {
+            const AICar* lpAICar = &mpGlobalRaceCars[leGlobalRaceCarIndex];         // :626
+
+            if (lpAICar->IsActive() && !lpAICar->IsPlayerCar())                     // :628
+            {
+                CGS_ASSERT_STREAM_AT(miNumActiveCars < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                                     "Too many AI cars in buzz-by active list\n", CGS_ARTIST_UNITY_BRNAIBUZZBY_CPP_FILE, 631);
+
+                maeActiveList[miNumActiveCars] = leGlobalRaceCarIndex;              // :634
+                mafBuzzTimes[miNumActiveCars]  = GetBuzzFrequency(lpAICar);         // :637
+                ++miNumActiveCars;                                                  // :639
+            }
+        }
+    }
+
     // GetBuzzFrequency (DWARF BrnAIBuzzBy.h:88) -- no export; inlined in ResetActiveList @0x82771C90
     // (0x82771D30..: `lvlx unk_820C4324 / lvlx unk_820C4320 / vspltw x2 / lfs 0x1510(car) / vsubfp / vmaddfp`)
     // == Lerp(10.0f, 180.0f, mfBuzzFrequencyRatio); both floats read from image.bin. Conductor, 2026-09-03.
     f32 BuzzBy::GetBuzzFrequency(const AICar* lpAICar) const
     {
         // PS3 0x9B6DF8 names both ends; the console loads them as VecFloats (lvlx 0x820C4320/4324).
-        return rw::math::vpu::Lerp(VecFloat(KF_RAPID_BUZZ_TIME), VecFloat(KF_SLOW_BUZZ_TIME),
-                                  VecFloat(lpAICar->GetBuzzFrequencyRatio())).GetFloat();
-    }
-
-
-    // Prepare (DWARF BrnAIBuzzBy.h:60) -- no X360 export; AIModule::Prepare @0x82798070 stage 4 inlines
-    // the WHOLE body off r10 = module + 0x50000 - 0x1424 == +0x4EBDC (mBuzzBy), and the PS3 DecFIGS
-    // keeps it standalone (0x9BAD3C, same field set, ending in ClearCarsAwaitingCollection):
-    //   0x827982EC  stfs 0.0 -> +0x000   mfTimeInFreeRoam
-    //   0x827982F0  stb  0   -> +0x004   mbIsInGameMode
-    //   0x827982F4  stb  0   -> +0x005   mbIsInJunkyard
-    //   0x827982FC  stw  0   -> +0x124   miNumActiveCars
-    //   0x82798304..0x82798370           mRandom.Construct() on the file-static at 0x8300D5A0,
-    //                                    constant-folded: ring 3F800000 3FE43E6C 3F98B09C 3FDA23E0
-    //                                    3FE21EDC 3FDDEB96 3F9C9A72 3F923D76, seed 0xB5E330D0_2EC654DA
-    //                                    (insrdi 0x82798358), index 0
-    //   0x82798374  stw  maAICars -> +0x008    0x82798378  stw ROTM -> +0x128
-    //   0x8279837C  stb  1   -> +0x006   mbResetBuzzTimers
-    //   0x82798380  stw  0   -> +0x12C   miCarsAwaitingCollection
-    // findinit 0x8300D5A0 finds exactly two sites -- this writer (0x827982D8) and the reader
-    // ChooseAheadOrBehind @0x827718D0 -- so no CRT thunk seeds the Random.
-    // ⛔ CORRECTED 2026-09-22 (crash parity G05-D1): only the two pointer stores were here. The
-    // file-static Random was never Constructed, so its first 8 draws were 0.0 - 1.0 and every early
-    // buzz-by took the BEHIND arm; mbResetBuzzTimers was left 0.
-    void BuzzBy::Prepare(AICar* lpGlobalRaceCars, ResetOnTrackManager* lpResetOnTrackManager)
-    {
-        mfTimeInFreeRoam      = 0.0f;
-        mbIsInGameMode        = false;
-        mbIsInJunkyard        = false;
-        miNumActiveCars       = 0;
-        mRandom.Construct();
-        mpGlobalRaceCars      = lpGlobalRaceCars;
-        mpResetOnTrackManager = lpResetOnTrackManager;
-        mbResetBuzzTimers     = true;
-        ClearCarsAwaitingCollection();
-    }
-
-    // ------------------------------------------------------------------------
-    // DrawBuzzTimer
-    // While free roaming: the cars-awaiting-collection count with the whole seconds of free-roam
-    // time on one line and the active buzz-list size under it; in a game mode or the junkyard just
-    // a note saying so.
-    // ------------------------------------------------------------------------
-    void BuzzBy::DrawBuzzTimer()
-    {
-        // DWARF (BrnAIBuzzBy.cpp:302/:303) has no locals but lStrStream / lDebugInterface: the
-        // position, size and colours are literals (ARTIST 0x82766ECC/0x82766ED4 read the global
-        // __real 16.0 / 80.0, 0x82004000 / 0x82004A18).
-        CgsDev::SimpleStrStream lStrStream;
-        CgsDev::DebugInterface  lDebugInterface;
-        lStrStream.Reset();
-
-        if (mbIsInGameMode || mbIsInJunkyard)
-        {
-            lStrStream << "In game mode or JYard";
-            // ARTIST reads 80.0f at 0x82004A18 and 16.0f at 0x82004000.
-            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
-        }
-        else
-        {
-            lStrStream << miCarsAwaitingCollection << " for collection, ";
-            lStrStream << "Free burn time " << static_cast<s32>(mfTimeInFreeRoam);
-            // ARTIST reads 80.0f at 0x82004A18 and 16.0f at 0x82004000.
-            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
-
-            lStrStream.Reset();
-            lStrStream << "Num cars in buzz list " << miNumActiveCars;
-            // ARTIST reads 80.0f at 0x82004A18, 100.0f at 0x820C3FAC and 16.0f at 0x82004000.
-            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 100.0f, 16.0f, rw::RGBA(128, 128, 200, 255));
-        }
+        return rw::math::vpu::Lerp(KF_RAPID_BUZZ_TIME, KF_SLOW_BUZZ_TIME, lpAICar->GetBuzzFrequencyRatio()).GetFloat();
     }
 
 }

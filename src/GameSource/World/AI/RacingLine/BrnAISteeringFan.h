@@ -102,6 +102,9 @@ namespace BrnAI
     {
         // ---- bodied in BrnAISteeringFan.cpp (this wave) ------------------------------------
         void  Prepare();                                   // @0x82778E40
+        void  ClearWeightings();                           // inlined in Prepare (DWARF cpp:364)
+        f32   InterpToSigned(f32 lfInterp);                // inlined (DWARF cpp:439)
+        f32   GetAngleFromInterp(f32 lfInterp);            // inlined (DWARF cpp:457)
         void  SetBiasMode(EBiasMode leBiasMode);           // @0x827693E8
         s32   GetBestIndex();                              // @0x82768D48
         f32   GetSpeedRatio();                             // @0x82779B90

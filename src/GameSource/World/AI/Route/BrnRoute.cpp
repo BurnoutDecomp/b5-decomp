@@ -1,3 +1,4 @@
+
 #define CGS_ARTIST_UNITY_BRNROUTE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/Route/BrnRoute.cpp"
 #include "BrnRoute.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT + Begin/Fire/End + KI_MESSAGEBUFFERSIZE
@@ -20,6 +21,7 @@
 //     vectors with the high lanes forced to zero and uses vcmpeqfp.
 //   otherwise (count == 0, or the (x,y) pair differs): copy all four words of
 //     the incoming node into slot (count<<4)+this and bump the count.
+
 
 namespace BrnAI
 {
@@ -62,6 +64,24 @@ const RouteNode* Route::GetNode(s32 liNodeIndex) const
         CgsDev::Assert::EndAssert();
     }
     return &maNodes[liNodeIndex];
+}
+
+// Never called: pins the offsets the Construct/Prepare/AddNode asm touches.
+void Route::_AssertLayout()
+{
+    CGS_STATIC_ASSERT((offsetof(Route, miNodeCount)        == 0x1400), "miNodeCount must be at guest 0x1400");
+    CGS_STATIC_ASSERT((offsetof(Route, miDefaultStartNode) == 0x1404), "miDefaultStartNode must be at guest 0x1404");
+    CGS_STATIC_ASSERT((offsetof(Route, meStatus)           == 0x1408), "meStatus must be at guest 0x1408");
+    // GetDistance()/Prepare mirror the total into Route+8 == maNodes[0].mfDistanceLeft.
+    CGS_STATIC_ASSERT((offsetof(Route, maNodes) == 0), "maNodes must start the object");
+    CGS_STATIC_ASSERT((sizeof(RouteNode) == 16), "original scalar node stride");
+    CGS_STATIC_ASSERT((__alignof(RouteNode) == 4), "scalar node alignment");
+    CGS_STATIC_ASSERT((offsetof(RouteNode, mfPositionX) == 0), "position X @0");
+    CGS_STATIC_ASSERT((offsetof(RouteNode, mfPositionZ) == 4), "position Z @4");
+    CGS_STATIC_ASSERT((offsetof(RouteNode, mfDistanceLeft) == 8), "distance @8");
+    CGS_STATIC_ASSERT((offsetof(RouteNode, muSectionIndex) == 12), "section @12");
+    CGS_STATIC_ASSERT((offsetof(RouteNode, muPortalIndex) == 14), "portal @14");
+    CGS_STATIC_ASSERT((sizeof(Route) == 0x140C && __alignof(Route) == 4), "original route extent and alignment");
 }
 
 // @0x82767B28  Copy-construct this route from lpSource. The X360 asm copies, in
@@ -140,21 +160,4 @@ bool Route::Prepare(s32 liDefaultStartNode)
     return true;                               // li r3, 1
 }
 
-// Never called: pins the offsets the Construct/Prepare/AddNode asm touches.
-void Route::_AssertLayout()
-{
-    CGS_STATIC_ASSERT((offsetof(Route, miNodeCount)        == 0x1400), "miNodeCount must be at guest 0x1400");
-    CGS_STATIC_ASSERT((offsetof(Route, miDefaultStartNode) == 0x1404), "miDefaultStartNode must be at guest 0x1404");
-    CGS_STATIC_ASSERT((offsetof(Route, meStatus)           == 0x1408), "meStatus must be at guest 0x1408");
-    // GetDistance()/Prepare mirror the total into Route+8 == maNodes[0].mfDistanceLeft.
-    CGS_STATIC_ASSERT((offsetof(Route, maNodes) == 0), "maNodes must start the object");
-    CGS_STATIC_ASSERT((sizeof(RouteNode) == 16), "original scalar node stride");
-    CGS_STATIC_ASSERT((__alignof(RouteNode) == 4), "scalar node alignment");
-    CGS_STATIC_ASSERT((offsetof(RouteNode, mfPositionX) == 0), "position X @0");
-    CGS_STATIC_ASSERT((offsetof(RouteNode, mfPositionZ) == 4), "position Z @4");
-    CGS_STATIC_ASSERT((offsetof(RouteNode, mfDistanceLeft) == 8), "distance @8");
-    CGS_STATIC_ASSERT((offsetof(RouteNode, muSectionIndex) == 12), "section @12");
-    CGS_STATIC_ASSERT((offsetof(RouteNode, muPortalIndex) == 14), "portal @14");
-    CGS_STATIC_ASSERT((sizeof(Route) == 0x140C && __alignof(Route) == 4), "original route extent and alignment");
-}
 }

@@ -1,3 +1,4 @@
+
 // =================================================================================================
 // BrnResetOnTrackManager_AvoidObstacles.cpp -- the post-placement obstacle sweep and its three
 // tests (aiwave A11, 2026-09-03).
@@ -56,6 +57,7 @@
 
 namespace BrnAI
 {
+
 namespace
 {
     // flt_82093AB4, read at TestRecentResets 0x8277817C. Compared against a MagnitudeSquared, so
@@ -80,195 +82,6 @@ namespace
     // the inner loop walks r29 upwards from var_E0.
     const s32 KI_SWEEP_SIDE_COUNT = 2;
 
-
-}
-
-// =================================================================================================
-// TestRecentResets @0x82778130 (DWARF :350)
-//
-//   0x82778158  if (mRecentResets.GetLength() <= 0) return false
-//   0x82778180  for (luIndex = 0; luIndex < GetLength(); ++luIndex)
-//                 assert(luIndex < miLength)   ("Attempt to access element outside range",
-//                                               CgsRingBuffer.h:258 -- the inlined operator[])
-//                 if (36.0 > MagnitudeSquared(lTestPosition - mRecentResets[luIndex].mPosition))
-//                     return true
-//   0x8277821C  return false
-//
-// The console's element address is `((miReadPos + luIndex) % miMaxLength) * 32 + mpData`, which is
-// exactly FixedRingBuffer::operator[]; reached by name here.
-// =================================================================================================
-bool ResetOnTrackManager::TestRecentResets(Vector3 lTestPosition)
-{
-    const s32 liLength = mRecentResets.GetLength();
-    if (liLength <= 0)
-    {
-        return false;
-    }
-
-    for (s32 liIndex = 0; liIndex < mRecentResets.GetLength(); ++liIndex)
-    {
-        const RecentResetEntry& lrEntry = mRecentResets[static_cast<u32>(liIndex)];
-
-        const f32 lfDX = lTestPosition.mV.x - lrEntry.mPosition.mV.x;
-        const f32 lfDY = lTestPosition.mV.y - lrEntry.mPosition.mV.y;
-        const f32 lfDZ = lTestPosition.mV.z - lrEntry.mPosition.mV.z;
-
-        const f32 lfSeparationSquared = lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ;
-
-        if (KF_RECENT_RESET_SEPARATION_SQUARED > lfSeparationSquared)
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-// =================================================================================================
-// TestSectionHNG @0x82785F90 (DWARF :344)
-//
-//   0x82785FC4  StartMonitor(muTestLineHNGPM)
-//   0x82785FC8  assert(lpAISection != NULL)                                      (:2254)
-//   0x82785FFC  lbHit = LineTestSectionHNG(lpAISection, lStartPos, lEndPos)
-//   0x82786024  for (i = 0; i < lpAISection->mu8NumPortals; ++i)  {
-//                 if (lbHit) break;                                              (the loop-top test)
-//                 luLink = lpAISection->GetPortal(i)->GetLinkSectionIndex()       (lhz 0x10)
-//                 assert(luLink < muNumSections)                                 (AISectionsData.h:1201)
-//                 lpLinked = GetAISection(luLink)
-//                 if (lpLinked->PassesThrough(lStartPos, lEndPos))
-//                     lbHit = LineTestSectionHNG(lpLinked, lStartPos, lEndPos)    ⭐ ASSIGN, not OR
-//               }
-//   0x827860CC  StopMonitor / PushHngTestInfo
-//
-// ⭐ THE INNER RESULT IS ASSIGNED, NOT OR'd (`mr r26, r3` @0x827860B4), so a linked section that
-// the query segment crosses but that has no no-go line CLEARS a hit the owning section had already
-// reported. That reads like a bug and it is the shipped behaviour; it is only reachable when the
-// loop-top `if (lbHit) break` did not fire, i.e. never after a hit -- so the two agree. Reproduced
-// as written rather than "corrected" to an OR.
-//
-// ⚠️ THE TWO Vector2 TYPES ARE NOT THE SAME TYPE. LineTestSectionHNG takes the 16-byte SIMD
-// `Vector2` (BrnCommonTypes.h); AISection::PassesThrough takes the PACKED 8-byte
-// `AISection::Vector2` (the section's own corner type -- see its banner). The conversion below is
-// explicit for that reason; passing one where the other belongs re-strides the corner walk.
-//
-// The monitor and history writer are registered in ResetOnTrackManager::Construct and follow the
-// console's Start -> line-query loop -> Stop -> Push order.
-// =================================================================================================
-bool ResetOnTrackManager::TestSectionHNG(const AISection* lpAISection,
-                                          Vector2 lStartPos, Vector2 lEndPos)
-{
-    CGS_ASSERT_AT(lpAISection != 0, "lpAISection != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2254);   // :2254
-    CgsDev::PerfMonCpu::StartMonitor(muTestLineHNGPM);
-    bool lbHitHNG = LineTestSectionHNG(lpAISection, lStartPos, lEndPos);
-
-    const AISectionsData* lpAISectionsData = mpAISectionData.operator->();
-
-    const AISection::Vector2 lPackedStart = { lStartPos.mV.x, lStartPos.mV.y };
-    const AISection::Vector2 lPackedEnd   = { lEndPos.mV.x,   lEndPos.mV.y   };
-
-    for (s32 liPortal = 0; liPortal < static_cast<s32>(lpAISection->mu8NumPortals); ++liPortal)
-    {
-        if (lbHitHNG)
-        {
-            break;
-        }
-
-        const u16 luLinkSectionIndex =
-            lpAISection->GetPortal(static_cast<u8>(liPortal))->GetLinkSectionIndex();
-
-        const AISection* lpLinkedSection = lpAISectionsData->GetAISection(luLinkSectionIndex);
-
-        if (lpLinkedSection->PassesThrough(lPackedStart, lPackedEnd))
-        {
-            lbHitHNG = LineTestSectionHNG(lpLinkedSection, lStartPos, lEndPos);
-        }
-    }
-
-    CgsDev::PerfMonCpu::StopMonitor(muTestLineHNGPM);
-    mResetOnTrackDebugComponent.PushHngTestInfo(lStartPos, lEndPos, lbHitHNG);
-    return lbHitHNG;
-}
-
-// =================================================================================================
-// TestCarHNG @0x82790BD8 (DWARF :341)
-//
-//   v127 = lPosition (v1), v0 = lDirection (v2, spilled at arg_40), f31 = lfSpeed
-//   0x82790C08  assert(lpAISection != NULL)                                        (:2215)
-//   0x82790C40  assert(BrnMath::IsNormal(lDirection))  (sub_8276AC48, the Vector2 overload; :2216)
-//   0x82790C9C  f0 = lfSpeed + flt_820C4250 (6.0) -> v126 splat
-//   0x82790D2C  v126 = vmaddcfp128(dir, splat, pos) = pos + dir*(lfSpeed + 6)      == lFront
-//   0x82790D50  v125 = pos + dir*flt_820C4844 (4.5)                                 == lMiddle
-//   0x82790CD4..0x82790D28  vspltw/vxor(sign)/vperm unk_82CDA350 {00010203,14151617,..}
-//               -> (dir.y, -dir.x, dir.y, dir.y)                                   == lPerpendicular
-//   0x82790D44/0x82790D5C  * flt_820C4840 (2.5) * flt_820C4168 (0.5)               == lHalfWidth
-//   0x82790D60  if TestSectionHNG(section, pos, front)                  -> return 1
-//   0x82790D80  if TestSectionHNG(section, middle + half, middle - half)  -> return 1
-//   0x82790DA4  if (lpaNearbyVehicles == NULL) return 0
-//   0x82790DB8  LineTestTrafficHNG(nearby, pos, front) || (0x82790DD4) LineTestTrafficHNG(nearby,
-//               middle + half, middle - half)
-// (constants read with tools/re/x360rd.py: 820C4250 0x40C00000, 820C4844 0x40900000,
-//  820C4840 0x40200000, 820C4168 0x3F000000.)
-//
-// ⛔ CORRECTED 2026-09-22 (crash parity G07-D1): the whole function was a logged `return false`,
-// so AvoidObstacles never swept a pose off a hard-no-go line ahead of or across the car's front.
-// The two SECTION legs are the console's own first answer (it returns 1 on a section hit before it
-// ever consults traffic) and landed first; the two TRAFFIC legs followed on 2026-09-23, once
-// BrnAI::LineTestTrafficHNG @0x8277A878 got its body in BrnHNGTest.cpp. A reset pose with a car of
-// the avoidance list on its look-ahead or across its nose now sends AvoidObstacles into the sweep.
-//
-// The :2216 assert landed 2026-09-24 (crash parity G07-D1 leftover, FX-NANPOL) once FX-XLANE gave
-// BrnMath::IsNormal(Vector2) its body (f559c8bd): 0x82790C3C reloads lDirection (spilled from v2
-// at 0x82790C0C), 0x82790C40 `bl 0x8276AC48` (the Vector2 overload), `bne` past FireAssert with
-// r5 = 0x8A8 (:2216) and r3 = 0x82019E68 ("BrnMath::IsNormal( lDirection )"). A NaN direction reads
-// as normal there (vcmpgtfp + cntlzw), so it does not fire.
-// =================================================================================================
-bool ResetOnTrackManager::TestCarHNG(const AISection* lpAISection,
-                                     const NearbyVehicles* lpaNearbyVehicles,
-                                     Vector2 lPosition, Vector2 lDirection, f32 lfSpeed)
-{
-    CGS_ASSERT_AT(lpAISection != 0, "lpAISection != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2215);   // :2215
-    CGS_ASSERT_AT(BrnMath::IsNormal(lDirection), "BrnMath::IsNormal( lDirection )", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2216);   // :2216
-
-    const f32 KF_CAR_HNG_LOOK_AHEAD   = 6.0f;   // flt_820C4250
-    const f32 KF_CAR_HNG_MIDDLE       = 4.5f;   // flt_820C4844
-    const f32 KF_CAR_HNG_WIDTH        = 2.5f;   // flt_820C4840
-    const f32 KF_CAR_HNG_HALF         = 0.5f;   // flt_820C4168
-
-    const f32 lfLookAhead = lfSpeed + KF_CAR_HNG_LOOK_AHEAD;
-    const rw::math::vpu::VecFloat lLookAhead(lfLookAhead);
-    const rw::math::vpu::VecFloat lMiddleDistance(KF_CAR_HNG_MIDDLE);
-    const rw::math::vpu::VecFloat lWidth(KF_CAR_HNG_WIDTH);
-    const rw::math::vpu::VecFloat lHalf(KF_CAR_HNG_HALF);
-    Vector2 lFront, lMiddle, lHalfWidth, lAcrossStart, lAcrossEnd;
-    lFront.mV = __vmaddfp(lDirection.mV, lLookAhead.mV, lPosition.mV);
-    lMiddle.mV = __vmaddfp(lDirection.mV, lMiddleDistance.mV, lPosition.mV);
-    __vector4 lPerpendicular = lDirection.mV;
-    lPerpendicular.x = lDirection.mV.y;
-    lPerpendicular.u[1] = lDirection.mV.u[0] ^ 0x80000000u;
-    lPerpendicular.z = lDirection.mV.y;
-    lPerpendicular.w = lDirection.mV.y;
-    lHalfWidth.mV = __vmulfp(__vmulfp(lPerpendicular, lWidth.mV), lHalf.mV);
-    lAcrossStart.mV = __vaddfp(lMiddle.mV, lHalfWidth.mV);
-    lAcrossEnd.mV = __vsubfp(lMiddle.mV, lHalfWidth.mV);
-
-    if (TestSectionHNG(lpAISection, lPosition, lFront))              // 0x82790D60
-    {
-        return true;
-    }
-    if (TestSectionHNG(lpAISection, lAcrossStart, lAcrossEnd))       // 0x82790D80
-    {
-        return true;
-    }
-
-    if (lpaNearbyVehicles == 0)                                      // 0x82790DA4
-    {
-        return false;
-    }
-
-    const bool lbAheadHit = LineTestTrafficHNG(lpaNearbyVehicles, lPosition, lFront);              // 0x82790DB8
-    const bool lbHit      = lbAheadHit
-                         || LineTestTrafficHNG(lpaNearbyVehicles, lAcrossStart, lAcrossEnd);    // 0x82790DD4
-    return lbHit;
 }
 
 // =================================================================================================
@@ -461,6 +274,194 @@ bool ResetOnTrackManager::AvoidObstacles(const AIModuleIO::ResetOnTrackRequest* 
     return true;
 }
 
-}   // namespace BrnAI
+// =================================================================================================
+// TestCarHNG @0x82790BD8 (DWARF :341)
+//
+//   v127 = lPosition (v1), v0 = lDirection (v2, spilled at arg_40), f31 = lfSpeed
+//   0x82790C08  assert(lpAISection != NULL)                                        (:2215)
+//   0x82790C40  assert(BrnMath::IsNormal(lDirection))  (sub_8276AC48, the Vector2 overload; :2216)
+//   0x82790C9C  f0 = lfSpeed + flt_820C4250 (6.0) -> v126 splat
+//   0x82790D2C  v126 = vmaddcfp128(dir, splat, pos) = pos + dir*(lfSpeed + 6)      == lFront
+//   0x82790D50  v125 = pos + dir*flt_820C4844 (4.5)                                 == lMiddle
+//   0x82790CD4..0x82790D28  vspltw/vxor(sign)/vperm unk_82CDA350 {00010203,14151617,..}
+//               -> (dir.y, -dir.x, dir.y, dir.y)                                   == lPerpendicular
+//   0x82790D44/0x82790D5C  * flt_820C4840 (2.5) * flt_820C4168 (0.5)               == lHalfWidth
+//   0x82790D60  if TestSectionHNG(section, pos, front)                  -> return 1
+//   0x82790D80  if TestSectionHNG(section, middle + half, middle - half)  -> return 1
+//   0x82790DA4  if (lpaNearbyVehicles == NULL) return 0
+//   0x82790DB8  LineTestTrafficHNG(nearby, pos, front) || (0x82790DD4) LineTestTrafficHNG(nearby,
+//               middle + half, middle - half)
+// (constants read with tools/re/x360rd.py: 820C4250 0x40C00000, 820C4844 0x40900000,
+//  820C4840 0x40200000, 820C4168 0x3F000000.)
+//
+// ⛔ CORRECTED 2026-09-22 (crash parity G07-D1): the whole function was a logged `return false`,
+// so AvoidObstacles never swept a pose off a hard-no-go line ahead of or across the car's front.
+// The two SECTION legs are the console's own first answer (it returns 1 on a section hit before it
+// ever consults traffic) and landed first; the two TRAFFIC legs followed on 2026-09-23, once
+// BrnAI::LineTestTrafficHNG @0x8277A878 got its body in BrnHNGTest.cpp. A reset pose with a car of
+// the avoidance list on its look-ahead or across its nose now sends AvoidObstacles into the sweep.
+//
+// The :2216 assert landed 2026-09-24 (crash parity G07-D1 leftover, FX-NANPOL) once FX-XLANE gave
+// BrnMath::IsNormal(Vector2) its body (f559c8bd): 0x82790C3C reloads lDirection (spilled from v2
+// at 0x82790C0C), 0x82790C40 `bl 0x8276AC48` (the Vector2 overload), `bne` past FireAssert with
+// r5 = 0x8A8 (:2216) and r3 = 0x82019E68 ("BrnMath::IsNormal( lDirection )"). A NaN direction reads
+// as normal there (vcmpgtfp + cntlzw), so it does not fire.
+// =================================================================================================
+bool ResetOnTrackManager::TestCarHNG(const AISection* lpAISection,
+                                     const NearbyVehicles* lpaNearbyVehicles,
+                                     Vector2 lPosition, Vector2 lDirection, f32 lfSpeed)
+{
+    CGS_ASSERT_AT(lpAISection != 0, "lpAISection != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2215);   // :2215
+    CGS_ASSERT_AT(BrnMath::IsNormal(lDirection), "BrnMath::IsNormal( lDirection )", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2216);   // :2216
+
+    const f32 KF_CAR_HNG_LOOK_AHEAD   = 6.0f;   // flt_820C4250
+    const f32 KF_CAR_HNG_MIDDLE       = 4.5f;   // flt_820C4844
+    const f32 KF_CAR_HNG_WIDTH        = 2.5f;   // flt_820C4840
+    const f32 KF_CAR_HNG_HALF         = 0.5f;   // flt_820C4168
+
+    const f32 lfLookAhead = lfSpeed + KF_CAR_HNG_LOOK_AHEAD;
+    const rw::math::vpu::VecFloat lLookAhead(lfLookAhead);
+    const rw::math::vpu::VecFloat lMiddleDistance(KF_CAR_HNG_MIDDLE);
+    const rw::math::vpu::VecFloat lWidth(KF_CAR_HNG_WIDTH);
+    const rw::math::vpu::VecFloat lHalf(KF_CAR_HNG_HALF);
+    Vector2 lFront, lMiddle, lHalfWidth, lAcrossStart, lAcrossEnd;
+    lFront.mV = __vmaddfp(lDirection.mV, lLookAhead.mV, lPosition.mV);
+    lMiddle.mV = __vmaddfp(lDirection.mV, lMiddleDistance.mV, lPosition.mV);
+    __vector4 lPerpendicular = lDirection.mV;
+    lPerpendicular.x = lDirection.mV.y;
+    lPerpendicular.u[1] = lDirection.mV.u[0] ^ 0x80000000u;
+    lPerpendicular.z = lDirection.mV.y;
+    lPerpendicular.w = lDirection.mV.y;
+    lHalfWidth.mV = __vmulfp(__vmulfp(lPerpendicular, lWidth.mV), lHalf.mV);
+    lAcrossStart.mV = __vaddfp(lMiddle.mV, lHalfWidth.mV);
+    lAcrossEnd.mV = __vsubfp(lMiddle.mV, lHalfWidth.mV);
+
+    if (TestSectionHNG(lpAISection, lPosition, lFront))              // 0x82790D60
+    {
+        return true;
+    }
+    if (TestSectionHNG(lpAISection, lAcrossStart, lAcrossEnd))       // 0x82790D80
+    {
+        return true;
+    }
+
+    if (lpaNearbyVehicles == 0)                                      // 0x82790DA4
+    {
+        return false;
+    }
+
+    const bool lbAheadHit = LineTestTrafficHNG(lpaNearbyVehicles, lPosition, lFront);              // 0x82790DB8
+    const bool lbHit      = lbAheadHit
+                         || LineTestTrafficHNG(lpaNearbyVehicles, lAcrossStart, lAcrossEnd);    // 0x82790DD4
+    return lbHit;
+}
+
+// =================================================================================================
+// TestSectionHNG @0x82785F90 (DWARF :344)
+//
+//   0x82785FC4  StartMonitor(muTestLineHNGPM)
+//   0x82785FC8  assert(lpAISection != NULL)                                      (:2254)
+//   0x82785FFC  lbHit = LineTestSectionHNG(lpAISection, lStartPos, lEndPos)
+//   0x82786024  for (i = 0; i < lpAISection->mu8NumPortals; ++i)  {
+//                 if (lbHit) break;                                              (the loop-top test)
+//                 luLink = lpAISection->GetPortal(i)->GetLinkSectionIndex()       (lhz 0x10)
+//                 assert(luLink < muNumSections)                                 (AISectionsData.h:1201)
+//                 lpLinked = GetAISection(luLink)
+//                 if (lpLinked->PassesThrough(lStartPos, lEndPos))
+//                     lbHit = LineTestSectionHNG(lpLinked, lStartPos, lEndPos)    ⭐ ASSIGN, not OR
+//               }
+//   0x827860CC  StopMonitor / PushHngTestInfo
+//
+// ⭐ THE INNER RESULT IS ASSIGNED, NOT OR'd (`mr r26, r3` @0x827860B4), so a linked section that
+// the query segment crosses but that has no no-go line CLEARS a hit the owning section had already
+// reported. That reads like a bug and it is the shipped behaviour; it is only reachable when the
+// loop-top `if (lbHit) break` did not fire, i.e. never after a hit -- so the two agree. Reproduced
+// as written rather than "corrected" to an OR.
+//
+// ⚠️ THE TWO Vector2 TYPES ARE NOT THE SAME TYPE. LineTestSectionHNG takes the 16-byte SIMD
+// `Vector2` (BrnCommonTypes.h); AISection::PassesThrough takes the PACKED 8-byte
+// `AISection::Vector2` (the section's own corner type -- see its banner). The conversion below is
+// explicit for that reason; passing one where the other belongs re-strides the corner walk.
+//
+// The monitor and history writer are registered in ResetOnTrackManager::Construct and follow the
+// console's Start -> line-query loop -> Stop -> Push order.
+// =================================================================================================
+bool ResetOnTrackManager::TestSectionHNG(const AISection* lpAISection,
+                                          Vector2 lStartPos, Vector2 lEndPos)
+{
+    CGS_ASSERT_AT(lpAISection != 0, "lpAISection != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2254);   // :2254
+    CgsDev::PerfMonCpu::StartMonitor(muTestLineHNGPM);
+    bool lbHitHNG = LineTestSectionHNG(lpAISection, lStartPos, lEndPos);
+
+    const AISectionsData* lpAISectionsData = mpAISectionData.operator->();
+
+    const AISection::Vector2 lPackedStart = { lStartPos.mV.x, lStartPos.mV.y };
+    const AISection::Vector2 lPackedEnd   = { lEndPos.mV.x,   lEndPos.mV.y   };
+
+    for (s32 liPortal = 0; liPortal < static_cast<s32>(lpAISection->mu8NumPortals); ++liPortal)
+    {
+        if (lbHitHNG)
+        {
+            break;
+        }
+
+        const u16 luLinkSectionIndex =
+            lpAISection->GetPortal(static_cast<u8>(liPortal))->GetLinkSectionIndex();
+
+        const AISection* lpLinkedSection = lpAISectionsData->GetAISection(luLinkSectionIndex);
+
+        if (lpLinkedSection->PassesThrough(lPackedStart, lPackedEnd))
+        {
+            lbHitHNG = LineTestSectionHNG(lpLinkedSection, lStartPos, lEndPos);
+        }
+    }
+
+    CgsDev::PerfMonCpu::StopMonitor(muTestLineHNGPM);
+    mResetOnTrackDebugComponent.PushHngTestInfo(lStartPos, lEndPos, lbHitHNG);
+    return lbHitHNG;
+}
+
+// =================================================================================================
+// TestRecentResets @0x82778130 (DWARF :350)
+//
+//   0x82778158  if (mRecentResets.GetLength() <= 0) return false
+//   0x82778180  for (luIndex = 0; luIndex < GetLength(); ++luIndex)
+//                 assert(luIndex < miLength)   ("Attempt to access element outside range",
+//                                               CgsRingBuffer.h:258 -- the inlined operator[])
+//                 if (36.0 > MagnitudeSquared(lTestPosition - mRecentResets[luIndex].mPosition))
+//                     return true
+//   0x8277821C  return false
+//
+// The console's element address is `((miReadPos + luIndex) % miMaxLength) * 32 + mpData`, which is
+// exactly FixedRingBuffer::operator[]; reached by name here.
+// =================================================================================================
+bool ResetOnTrackManager::TestRecentResets(Vector3 lTestPosition)
+{
+    const s32 liLength = mRecentResets.GetLength();
+    if (liLength <= 0)
+    {
+        return false;
+    }
+
+    for (s32 liIndex = 0; liIndex < mRecentResets.GetLength(); ++liIndex)
+    {
+        const RecentResetEntry& lrEntry = mRecentResets[static_cast<u32>(liIndex)];
+
+        const f32 lfDX = lTestPosition.mV.x - lrEntry.mPosition.mV.x;
+        const f32 lfDY = lTestPosition.mV.y - lrEntry.mPosition.mV.y;
+        const f32 lfDZ = lTestPosition.mV.z - lrEntry.mPosition.mV.z;
+
+        const f32 lfSeparationSquared = lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ;
+
+        if (KF_RECENT_RESET_SEPARATION_SQUARED > lfSeparationSquared)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+}
 
 #undef CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP

@@ -101,6 +101,7 @@
 #include "SharedClasses/AI/AISectionsResourceType.h"   // BrnAI::AISectionsData (full type: Update's callees index its sections), EResetSpeedType
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // the inline setters' streamed asserts
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"     // CgsDev::Log::gpDebugPrint (SetIsInJunkyard)
 #include "GameSource/Math/BrnMathUtils.h"                      // BrnMath::IsNormal (SetDirection / SetRight)
 #include "rw/math/vpu/vector3_operation.h"                     // rw::math::vpu::IsValid
 
@@ -156,7 +157,7 @@ namespace BrnAI
         void SetIsInJunkyard(bool lbInJunkyard);        // @0x82764EC0
 
         // DWARF BrnAICar.h:589 / BrnAICar.cpp:2404. ARTIST keeps no out-of-line copy: OnModeStart @0x8277BD20 inlines it
-        // (0x8277BF44..0x8277BF90, vpu::Lerp over the per-personality KAF_MIN/MAX_AGGRESSION pair).
+        // (0x8277BF44..0x8277BF90, rw::math::vpu::Lerp over the per-personality KAF_MIN/MAX_AGGRESSION pair).
         f32 GetRankAggression(EPersonalityType lePersonalityType, f32 lfProgressionRankAsRatio) const;
 
         // Store the car's world-space right vector (validity- and unit-length-asserted). Header-inline (DWARF :1312's
@@ -238,6 +239,10 @@ namespace BrnAI
         // `lbz 0x1549 == 0` bool.
         bool IsOpponent() const { return miOpponentIndex != -1 && !mbIsPlayer; }
         void InvalidateRoute();                                                      // DWARF BrnAICar.h:388
+        void ClearAllSectionData();                                                  // DWARF BrnAICar.cpp:367
+        void IncrementRouteNodeIndex();                                              // DWARF BrnAICar.cpp:1263
+        void SetUnderCarSectionIndex(u16 lu16UnderCarSectionIndex);                  // DWARF BrnAICar.cpp:1326
+        void SetCurrentSectionIndex(u16 lu16CurrentCarSectionIndex);                 // DWARF BrnAICar.cpp:1342
         void OnReachedCheckpoint(s32 liCheckpointIndex, u16 luDestinationAISectionIndex);   // DWARF BrnAICar.h:507
 
         // ---- accessors the RaceBalancingDebugComponent (debug HUD) reads (its own TU) ----------
@@ -546,6 +551,193 @@ namespace BrnAI
         // the contract; it is never called.
         static void _AssertLayout();
     };
+
+    // HasValidRoute (DWARF BrnAICar.h:262) is header-inline: see BrnAICar.h.
+
+    // ==================================================================================
+    // GetPosition @0x8276B1F0 / GetDirection @0x8276B488 / GetRight @0x8276B998
+    //
+    // The sret transform accessors. Each runs the per-lane rw::math::vpu::IsValid NaN test on
+    // the stored vector, asserts, (direction/right also assert BrnMath::IsNormal) and copies the
+    // vector into the return slot. GetRight has no IDA export; its body was disassembled from
+    // image.bin (0x8276B998..0x8276BA7C) and is the exact twin of GetDirection over mUnitRight
+    // (assert strings @0x820C5C20 / @0x820C5C00, BrnAICar.h:1320 / :1321).
+    // ==================================================================================
+
+    inline Vector3 AICar::GetPosition() const
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mPosition), "Invalid car position", CGS_ARTIST_BRNAICAR_H_FILE, 839);
+        return mPosition;
+    }
+
+    inline Vector3 AICar::GetDirection() const
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mDirection), "Invalid car direction", CGS_ARTIST_BRNAICAR_H_FILE, 856);
+        CGS_ASSERT_AT(BrnMath::IsNormal(mDirection), "BrnMath::IsNormal( mDirection )", CGS_ARTIST_BRNAICAR_H_FILE, 857);
+        return mDirection;
+    }
+
+    // ==================================================================================
+    // GetVelocity @0x8276B570
+    //
+    // The car's world-space velocity (mVelocity @+0x1470), validity-asserted. The X360 body is
+    // the inlined sret accessor: it runs the per-lane rw::math::vpu::IsValid NaN check, asserts
+    // "Invalid velocity", then copies the stored vector into the return slot.
+    // ==================================================================================
+
+    inline Vector3 AICar::GetVelocity() const
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mVelocity), "Invalid velocity", CGS_ARTIST_BRNAICAR_H_FILE, 865);
+        return mVelocity;
+    }
+
+    // ==================================================================================
+    // GetLastGoodPosition @0x8276B640
+    //
+    // The car's last known on-track position (mLastGoodPosition @+0x1460), validity-asserted.
+    // Same inlined sret-accessor shape as GetVelocity, asserting "Invalid car last good position".
+    // ==================================================================================
+
+    inline Vector3 AICar::GetLastGoodPosition() const
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mLastGoodPosition), "Invalid car last good position", CGS_ARTIST_BRNAICAR_H_FILE, 872);
+        return mLastGoodPosition;
+    }
+
+    // ==================================================================================
+    // GetSectionIndexOfLastSectionInRoute @0x8276B710
+    //
+    // The AI-section index of the route's final node (the checkpoint section). Asserts the car
+    // has a valid, non-empty route, then reads node[count-1].muSectionIndex via Route::GetNode.
+    // ==================================================================================
+
+    inline u16 AICar::GetSectionIndexOfLastSectionInRoute() const
+    {
+        const Route* lpThisRoute = GetRoute();
+
+        CGS_ASSERT_AT(HasValidRoute(), "HasValidRoute()", CGS_ARTIST_BRNAICAR_H_FILE, 978);
+        CGS_ASSERT_AT(lpThisRoute->GetNodeCount() > 0, "mRoute.GetNodeCount() > 0", CGS_ARTIST_BRNAICAR_H_FILE, 979);
+
+        return lpThisRoute->GetNode(lpThisRoute->GetNodeCount() - 1)->GetSectionIndex();
+    }
+
+    inline const RouteNode* AICar::GetNextRouteNode() const
+    {
+        if (miNextRouteNodeIndex < 0 || miNextRouteNodeIndex >= GetRoute()->GetNodeCount())
+        {
+            return 0;
+        }
+        return GetRoute()->GetNode(miNextRouteNodeIndex);
+    }
+
+    // ==================================================================================
+    // GetSpeed @0x82764D68
+    //
+    // The car's current speed. IN_RANGE reads the cached in-range speed; OUT_OF_RANGE reads the
+    // cached out-of-range speed (asserting it really is one of those two states). The X360 asm
+    // tests meCarState @+0x14C8: ==0 (IN_RANGE) -> mfSpeedInRange @+0x14E4; otherwise it asserts
+    // the state is 1 (OUT_OF_RANGE) and returns mfSpeedOutOfRange @+0x14E8.
+    // ==================================================================================
+
+    inline f32 AICar::GetSpeed() const
+    {
+        if (meCarState == E_AI_CAR_STATE_IN_RANGE)
+            return mfSpeedInRange;
+
+        CGS_ASSERT_AT(meCarState == E_AI_CAR_STATE_OUT_OF_RANGE,
+            "AI car in bad state", CGS_ARTIST_BRNAICAR_H_FILE, 1105 /* ARTIST 0x82764DB0 */);
+        return mfSpeedOutOfRange;
+    }
+
+    inline f32  AICar::GetMaxPlayerSpeed() const { return mfMaxPlayerSpeed; }
+
+    inline bool AICar::IsAheadOfPlayer() const   { return mbIsAheadOfPlayer; }
+
+    // ==================================================================================
+    // SetBehaviour @0x82764DE0
+    //
+    // Sets the car's per-frame behaviour. Asserts the value is in range, shifts the current
+    // behaviour into mePreviousBehaviour, stores the new one, and resets the per-behaviour timer
+    // (mfBehaviourTimer @+0x14E0) to 0. (X360 stores meBehaviour @+0x14B4 and the previous one
+    // @+0x14B8; the cleared float is flt_82001CC0 == 0.0f.)
+    // ==================================================================================
+
+    inline void AICar::SetBehaviour(EAIBehaviour leBehaviour)
+    {
+        CGS_ASSERT_AT(leBehaviour >= 0,
+            "leBehaviour >= 0", CGS_ARTIST_BRNAICAR_H_FILE, 1193 /* ARTIST 0x82764E0C */);
+        CGS_ASSERT_AT(leBehaviour < E_AI_BEHAVIOUR_COUNT,
+            "leBehaviour < E_AI_BEHAVIOUR_COUNT", CGS_ARTIST_BRNAICAR_H_FILE, 1194 /* ARTIST 0x82764E30 */);
+
+
+        mePreviousBehaviour = meBehaviour;
+        meBehaviour         = leBehaviour;
+        mfBehaviourTimer    = 0.0f;
+    }
+
+    // ==================================================================================
+    // IsOnStartLine @0x82764E68
+    //
+    // Whether the car is sitting on the start line (mbIsOnStartLine @+0x1547). Asserts the car is
+    // not in the INACTIVE state first (meCarState @+0x14C8 != 2).
+    // ==================================================================================
+
+    inline bool AICar::IsOnStartLine() const
+    {
+        CGS_ASSERT_AT(meCarState != E_AI_CAR_STATE_INACTIVE,
+            "GetState() != E_AI_CAR_STATE_INACTIVE", CGS_ARTIST_BRNAICAR_H_FILE, 1272 /* ARTIST 0x82764E90 */);
+
+        return mbIsOnStartLine;
+    }
+
+    inline Vector3 AICar::GetRight() const
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mRight), "RwMath::IsValid( mUnitRight )", CGS_ARTIST_BRNAICAR_H_FILE, 1320);       // ARTIST 0x8276BA28
+        CGS_ASSERT_AT(BrnMath::IsNormal(mRight), "BrnMath::IsNormal( mUnitRight )", CGS_ARTIST_BRNAICAR_H_FILE, 1321); // ARTIST 0x8276BA58
+        return mRight;
+    }
+
+    // ==================================================================================
+    // SetIsInJunkyard @0x82764EC0
+    //
+    // Records whether the car is currently inside a junkyard (mbIsInJunkYard @+0x154F) and logs
+    // the transition through the debug-print stream, gated by the message filter. The log line is
+    // prefixed "<AI> Player -> " / "<AI> AI -> " depending on mbIsPlayer @+0x1549, then either
+    // "In junkyard\n" or "Exit junkyard\n".
+    // ==================================================================================
+
+    inline void AICar::SetIsInJunkyard(bool lbIsInJunkYard)
+    {
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
+        {
+            if (mbIsPlayer)
+                *CgsDev::Log::gpDebugPrint << "<AI> Player -> ";
+            else
+                *CgsDev::Log::gpDebugPrint << "<AI> AI -> ";
+
+            if (lbIsInJunkYard)
+                *CgsDev::Log::gpDebugPrint << "<AI> In junkyard\n";
+            else
+                *CgsDev::Log::gpDebugPrint << "<AI> Exit junkyard\n";
+        }
+
+        mbIsInJunkYard = lbIsInJunkYard;
+    }
+
+    // DWARF BrnAICar.h:507. The car passed checkpoint liCheckpointIndex: drop the route so the
+    // route-request brain plans the next leg, aim at the next checkpoint's AI section, advance the
+    // checkpoint cursor, forget the old distance, and block checkpoint sections only in a race.
+
+    inline void AICar::OnReachedCheckpoint(s32 liCheckpointIndex, u16 luDestinationAISectionIndex)
+    {
+        InvalidateRoute();                                                   // 0x8278A698..0x8278A6A0
+        muDestinationSectionIndex = luDestinationAISectionIndex;             // 0x8278A6C8 sth 0x1536
+        miCurrentCheckpoint       = liCheckpointIndex + 1;                   // 0x8278A6B4 addi 1 / 0x8278A6CC stw 0x1520
+        mfDistanceToCheckpoint    = BrnWorld::KF_INVALID_DISTANCE;                       // 0x8278A6C0 stfs flt_82F302F4, 0x14F0
+        // 0x8278A694 `addi style,-1` / 0x8278A6A4 cntlzw / 0x8278A6BC extrwi 1,27 == (style == 1),
+        // stored as a byte at 0x8278A6D0 (stb 0x153D).
+        mbHasBlockCheckpoints     = (meRouteFindingStyle == E_ROUTE_FINDING_RACE) ? 1 : 0;
+    }
 
     // Pin every touched offset -- the compile gate fails if the slice ever drifts.
     CGS_STATIC_ASSERT((offsetof(AICar, mAggressiveness)      == 0x140C), "AICar::mAggressiveness @ +0x140C");

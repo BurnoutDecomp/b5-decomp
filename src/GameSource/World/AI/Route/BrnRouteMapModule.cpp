@@ -1,3 +1,4 @@
+
 #include "BrnRouteMapModule.h"
 
 #include "SharedClasses/AI/AISectionsResourceType.h"   // BrnAI::AISectionsData (complete type)
@@ -20,14 +21,88 @@
 // and embedded debug-component vtable. Two-phase Construct initializes the ids
 // and debug owner as in the inlined ARTIST AIModule::Construct call site.
 
+
 namespace BrnAI
 {
+// ---------------------------------------------------------------------------------------
+// ProcessExtrapolatedRoute @0x8278C4C8 (DWARF BrnRouteMapModule.cpp:231).
+//
+//   r28 = lpRouteRequest, r20 = lpRouteResponseQueue
+//   0x8278C4F0  response.muOwnerId = req->muOwnerId (+0), muEventId = req->muEventId (+2);
+//               route.miNodeCount = miDefaultStartNode = meStatus = 0
+//   0x8278C50C  r30 = mAISectionsData.GetMemoryResource()
+//   0x8278C52C  indices.miCount (+0x80) = 16   -- the stack ExtrapolatedIndexArray is FULL-count
+//   0x8278C534  v2 = req->mCarPosition (+0x10, r24) ; 0x8278C53C v1 = req->mCarDirection (+0x20, r23)
+//   0x8278C540  n = RacingLineGenerator::ExtrapolateRouteBackwards(6, req->muCurrentSectionIndex
+//                 (+0x30, `clrlwi r4,..,16` = u16), v1 = direction, v2 = position, sections,
+//                 &indices)
+//   0x8278C568  for (i = n-1 .. 0): section = u16(indices[i].muSection), portal =
+//               u8(indices[i].muPortal); assert section < muNumSections (AISectionsData.h:1230
+//               then :1201 inside GetAISection); portal = section.GetPortal(portal);
+//               node = { portal.x, portal.z, 0.0f (f31 = flt_82001CC0), u16 section @+0xC,
+//               u8 portal @+0xE } ; route.AddNode(node)   (BACKWARDS entries are emitted in
+//               reverse so the route runs behind -> ahead)
+//   0x8278C64C  liDefaultStart = route.miNodeCount                    (the car's own section)
+//   0x8278C650  n = (req->meRouteType (+0x34) == 0) ? ExtrapolateRouteForwards(8, s32 index, ...)
+//                                                    : ExtrapolateTwistyRoute(8, ...)
+//   0x8278C690  if (n == 0) liDefaultStart -= 1
+//   0x8278C6A0  for (i = 0 .. n-1): same AddNode
+//   0x8278C788  route.meStatus = E_STATUS_COMPLETE (1)
+//   0x8278C78C  if (liDefaultStart >= miNodeCount) liDefaultStart = (miNodeCount > 0) ?
+//                                                                  miNodeCount - 1 : 0
+//   0x8278C7B0  route.Prepare(liDefaultStart) ; 0x8278C7BC lpRouteResponseQueue->AddEvent()
+//
+// ⭐ UN-PARKED 2026-09-03 (aiwave A6): the three producers are bodied in
+// RacingLine/BrnRacingLineGenerator_Extrapolate.cpp. The previous banner had v1/v2 swapped
+// (it read "v1 = mCarPosition"); r24 = req+0x10 feeds v2 and r23 = req+0x20 feeds v1, so v1 is
+// the DIRECTION -- the order the DWARF prototypes (direction, position) and the Backwards body
+// (which negates v1 into lCarBackwardsDirection) both attest.
+//
+// The console tail is unconditional: with zero sections generated (Backwards 0 or -1, ahead 0)
+// liDefaultStart ends at -1, `-1 >= 0` is false so the clamp is skipped, Route::Prepare(-1) runs
+// (its own "Can't default to node" assert only fires for liDefaultStartNode >= liNodeCount inside
+// a `liNodeCount > 0` block, so an EMPTY route with -1 is silent and simply records -1), and the
+// COMPLETE response with 0 nodes is posted. Reproduced as-is; the consumer (AICar::SetRoute ->
+// SetNextRouteNodeIndex) owns what a -1 default start means.
+// ---------------------------------------------------------------------------------------
+
 namespace
 {
+    // 0x8278C568..0x8278C63C and 0x8278C6A0..0x8278C774: one route node per generated
+    // (section, portal) pair -- the portal's ground-plane (x, z), distance slot 0.0f, and the
+    // section (u16 @+0xC) / portal (u8 @+0xE) named as scalar fields, as AStar::BuildRoute
+    // packs its nodes (and as AICar::GetCurrentNodeY reads them back).
+    void AddExtrapolatedPortalNode(Route* lpRoute, const AISectionsData* lpAISectionsData,
+                                   const SectionAndPortalIndices& lrIndices)
+    {
+        const u16 luSectionIndex = static_cast<u16>(lrIndices.muSection);   // clrlwi ..,16
+        const u8  luPortalIndex  = static_cast<u8>(lrIndices.muPortal);     // clrlwi ..,24
+
+        CGS_ASSERT(luSectionIndex < lpAISectionsData->muNumSections,
+                   "luSectionIndex < muNumSections");                       // AISectionsData.h:1230
+        const AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);   // :1201
+        const Portal*    lpPortal  = lpSection->GetPortal(luPortalIndex);
+
+        RouteNode lNode;
+        lNode.Construct(lpPortal->GetPositionX(), lpPortal->GetPositionZ(),
+                        luSectionIndex, luPortalIndex);
+        lpRoute->AddNode(lNode);
+    }
+
+    // The two literal generation counts (`li r3, 6` @0x8278C528 / `li r3, 8` @0x8278C66C).
+    const s32 KI_EXTRAPOLATED_SECTIONS_BEHIND = 6;
+    const s32 KI_EXTRAPOLATED_SECTIONS_AHEAD  = 8;
 
 }
 
 RouteMapModule::RouteMapModule() {}
+
+// The route map's bound road network (X360 offset 0x65A0; RouteMapDebugComponent::OnActivate
+// @0x8277FE50 reads it through the same ResourcePtr accessor).
+AISectionsData* RouteMapModule::GetAISectionsData() const
+{
+    return const_cast<AISectionsData*>(mAISectionsData.GetMemoryResource());
+}
 
 // DecFIGS .cpp:46. ARTIST inlines this in AIModule::Construct @0x82794D08:
 // base Construct, the two halfword stores at +0x65C0/+0x65C2, debug Construct,
@@ -70,26 +145,6 @@ bool RouteMapModule::Prepare(CgsResource::ResourceHandle lHandle)
     mAStar.Construct(mAISectionsData.GetMemoryResource());
 
     return CgsModule::ModuleSingleBuffered::Prepare();
-}
-
-// ARTIST @0x82767E20 is a tail call to the base Release.
-bool RouteMapModule::Release()
-{
-    return CgsModule::ModuleSingleBuffered::Release();
-}
-
-// ARTIST @0x827750D0 calls the base first, then inlines the debug teardown.
-void RouteMapModule::Destruct()
-{
-    CgsModule::ModuleSingleBuffered::Destruct();
-    mRoupeMapDebugComponent.Destruct();
-}
-
-// The route map's bound road network (X360 offset 0x65A0; RouteMapDebugComponent::OnActivate
-// @0x8277FE50 reads it through the same ResourcePtr accessor).
-AISectionsData* RouteMapModule::GetAISectionsData() const
-{
-    return const_cast<AISectionsData*>(mAISectionsData.GetMemoryResource());
 }
 
 // ---------------------------------------------------------------------------------------
@@ -154,6 +209,19 @@ void RouteMapModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
 
     lpInputBuffer->UnlockForRead();
     lpOutputBuffer->UnlockForWrite();
+}
+
+// ARTIST @0x82767E20 is a tail call to the base Release.
+bool RouteMapModule::Release()
+{
+    return CgsModule::ModuleSingleBuffered::Release();
+}
+
+// ARTIST @0x827750D0 calls the base first, then inlines the debug teardown.
+void RouteMapModule::Destruct()
+{
+    CgsModule::ModuleSingleBuffered::Destruct();
+    mRoupeMapDebugComponent.Destruct();
 }
 
 // ---------------------------------------------------------------------------------------
@@ -235,75 +303,6 @@ void RouteMapModule::ProcessRaceRoute(const RouteMapModuleIO::RaceRouteRequest* 
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// ProcessExtrapolatedRoute @0x8278C4C8 (DWARF BrnRouteMapModule.cpp:231).
-//
-//   r28 = lpRouteRequest, r20 = lpRouteResponseQueue
-//   0x8278C4F0  response.muOwnerId = req->muOwnerId (+0), muEventId = req->muEventId (+2);
-//               route.miNodeCount = miDefaultStartNode = meStatus = 0
-//   0x8278C50C  r30 = mAISectionsData.GetMemoryResource()
-//   0x8278C52C  indices.miCount (+0x80) = 16   -- the stack ExtrapolatedIndexArray is FULL-count
-//   0x8278C534  v2 = req->mCarPosition (+0x10, r24) ; 0x8278C53C v1 = req->mCarDirection (+0x20, r23)
-//   0x8278C540  n = RacingLineGenerator::ExtrapolateRouteBackwards(6, req->muCurrentSectionIndex
-//                 (+0x30, `clrlwi r4,..,16` = u16), v1 = direction, v2 = position, sections,
-//                 &indices)
-//   0x8278C568  for (i = n-1 .. 0): section = u16(indices[i].muSection), portal =
-//               u8(indices[i].muPortal); assert section < muNumSections (AISectionsData.h:1230
-//               then :1201 inside GetAISection); portal = section.GetPortal(portal);
-//               node = { portal.x, portal.z, 0.0f (f31 = flt_82001CC0), u16 section @+0xC,
-//               u8 portal @+0xE } ; route.AddNode(node)   (BACKWARDS entries are emitted in
-//               reverse so the route runs behind -> ahead)
-//   0x8278C64C  liDefaultStart = route.miNodeCount                    (the car's own section)
-//   0x8278C650  n = (req->meRouteType (+0x34) == 0) ? ExtrapolateRouteForwards(8, s32 index, ...)
-//                                                    : ExtrapolateTwistyRoute(8, ...)
-//   0x8278C690  if (n == 0) liDefaultStart -= 1
-//   0x8278C6A0  for (i = 0 .. n-1): same AddNode
-//   0x8278C788  route.meStatus = E_STATUS_COMPLETE (1)
-//   0x8278C78C  if (liDefaultStart >= miNodeCount) liDefaultStart = (miNodeCount > 0) ?
-//                                                                  miNodeCount - 1 : 0
-//   0x8278C7B0  route.Prepare(liDefaultStart) ; 0x8278C7BC lpRouteResponseQueue->AddEvent()
-//
-// ⭐ UN-PARKED 2026-09-03 (aiwave A6): the three producers are bodied in
-// RacingLine/BrnRacingLineGenerator_Extrapolate.cpp. The previous banner had v1/v2 swapped
-// (it read "v1 = mCarPosition"); r24 = req+0x10 feeds v2 and r23 = req+0x20 feeds v1, so v1 is
-// the DIRECTION -- the order the DWARF prototypes (direction, position) and the Backwards body
-// (which negates v1 into lCarBackwardsDirection) both attest.
-//
-// The console tail is unconditional: with zero sections generated (Backwards 0 or -1, ahead 0)
-// liDefaultStart ends at -1, `-1 >= 0` is false so the clamp is skipped, Route::Prepare(-1) runs
-// (its own "Can't default to node" assert only fires for liDefaultStartNode >= liNodeCount inside
-// a `liNodeCount > 0` block, so an EMPTY route with -1 is silent and simply records -1), and the
-// COMPLETE response with 0 nodes is posted. Reproduced as-is; the consumer (AICar::SetRoute ->
-// SetNextRouteNodeIndex) owns what a -1 default start means.
-// ---------------------------------------------------------------------------------------
-namespace
-{
-    // 0x8278C568..0x8278C63C and 0x8278C6A0..0x8278C774: one route node per generated
-    // (section, portal) pair -- the portal's ground-plane (x, z), distance slot 0.0f, and the
-    // section (u16 @+0xC) / portal (u8 @+0xE) named as scalar fields, as AStar::BuildRoute
-    // packs its nodes (and as AICar::GetCurrentNodeY reads them back).
-    void AddExtrapolatedPortalNode(Route* lpRoute, const AISectionsData* lpAISectionsData,
-                                   const SectionAndPortalIndices& lrIndices)
-    {
-        const u16 luSectionIndex = static_cast<u16>(lrIndices.muSection);   // clrlwi ..,16
-        const u8  luPortalIndex  = static_cast<u8>(lrIndices.muPortal);     // clrlwi ..,24
-
-        CGS_ASSERT(luSectionIndex < lpAISectionsData->muNumSections,
-                   "luSectionIndex < muNumSections");                       // AISectionsData.h:1230
-        const AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);   // :1201
-        const Portal*    lpPortal  = lpSection->GetPortal(luPortalIndex);
-
-        RouteNode lNode;
-        lNode.Construct(lpPortal->GetPositionX(), lpPortal->GetPositionZ(),
-                        luSectionIndex, luPortalIndex);
-        lpRoute->AddNode(lNode);
-    }
-
-    // The two literal generation counts (`li r3, 6` @0x8278C528 / `li r3, 8` @0x8278C66C).
-    const s32 KI_EXTRAPOLATED_SECTIONS_BEHIND = 6;
-    const s32 KI_EXTRAPOLATED_SECTIONS_AHEAD  = 8;
-}
-
 void RouteMapModule::ProcessExtrapolatedRoute(
     const RouteMapModuleIO::ExtrapolatedRouteRequest* lpRouteRequest,
     RouteMapModuleIO::RouteResponseQueue* lpRouteResponseQueue)
@@ -376,6 +375,7 @@ void RouteMapModule::ProcessExtrapolatedRoute(
 
 
 }
+
 }
 
 #undef CGS_ARTIST_FILE

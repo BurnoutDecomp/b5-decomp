@@ -1,3 +1,4 @@
+
 #define CGS_ARTIST_AISECTIONSDATA_H_FILE "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 #define CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnRouteRequestManager.cpp"
 #include "GameSource/World/AI/BrnRouteRequestManager.h"
@@ -39,6 +40,7 @@
 //
 // "2D" here is the XZ ground plane: BrnMath::Flatten(Vector3) -> Vector2 with .x == world X and
 // .y == world Z, exactly as the X360 vsubfp/vmaxfp lane math operates.
+
 
 namespace BrnAI
 {
@@ -86,6 +88,37 @@ void RouteRequestManager::Construct()
     meDefaultAStarDistanceFunction = E_ASTAR_DISTANCE_EUCLIDEAN;
 }
 
+// X360 @0x82797FA8. Per-frame: when there is a player car, walk the AI roster (stride 0x1560
+// bytes) and, for each car whose state is IN_RANGE(0) or OUT_OF_RANGE(1) that NeedsNewRoute() and
+// has a valid best section, issue a fresh route request. The X360 loop count is 35 iterations
+// (`li r24, 0x23`); the per-car eligibility reads meCarState @+0x14C8 (`lwz r11, -0x6C(car+0x1534)`).
+void RouteRequestManager::Update(
+    AICar* lpaAICars, AICar* lpPlayerCar, const AISectionsData* lpAISectionData,
+    RouteMapModuleIO::InputBuffer* lpRouteInputBuffer, BuzzBy* lpBuzzByManager)
+{
+    // The X360 guards the whole roster walk on the player car being present (r5 != 0).
+    if (lpPlayerCar == 0)
+        return;
+
+    for (s32 liAICarIndex = 0; liAICarIndex < 35; ++liAICarIndex)
+    {
+        // The console's `addi r31, r31, 0x1560` roster step is sizeof(AICar) on the console;
+        // on this host the subscript IS that step (sizeof(AICar) is static_asserted == 5472 in
+        // BrnAICar.h, but the subscript stays correct even if that ever changes).
+        AICar* lpAICar = &lpaAICars[liAICarIndex];
+
+        // Eligible cars are IN_RANGE(0) or OUT_OF_RANGE(1) (the inlined AICar::IsActive(),
+        // X360 0x82797FDC..0x82797FF8); then NeedsNewRoute() and a valid best section, tested
+        // straight into the branches (0x82798000..0x82798034; DWARF names no flag local).
+        if (lpAICar->IsActive() && lpAICar->NeedsNewRoute()
+            && lpAICar->GetBestSectionIndex() != BrnWorld::KI_INVALID_SECTION_INDEX)
+        {
+            GenerateRoute(lpAICar, lpPlayerCar, lpaAICars, lpAISectionData,
+                          lpRouteInputBuffer, lpBuzzByManager);
+        }
+    }
+}
+
 // DWARF :85 / BrnRouteRequestManager.cpp:99. No standalone symbol: AIModule::OnModeStart inlines it
 // per checkpoint (0x82791ED4..0x82791F08) -- the caller evaluates the ids pointer FIRST (its
 // CheckpointData accessor runs before this assert, as on the console), then:
@@ -112,90 +145,108 @@ void RouteRequestManager::ClearBlockSections()
     }
 }
 
-// X360 @0x82788CC0. Pick the A* heuristic for routing lpAICar to luDestinationSectionIndex.
-// Returns plain Euclidean when both endpoints sit in the "countryside" half of the map
-// (world X < KF_HACK_CONTRYSIDE_DIVIDE); otherwise biases the heuristic along the dominant axis
-// of the start->end offset, or -- when the car is heading roughly toward the destination -- only
-// X/Y-biases when one axis dominates the other by more than 2x, else falls back to the car's
-// heading's dominant axis.
-AStarDistanceFunction RouteRequestManager::ChooseDistanceFunction(
-    const AICar* lpAICar, const AISectionsData* lpAISectionData,
-    AStarDistanceFunction leDefaultAStarDistanceFunction, u16 luDestinationSectionIndex)
+// X360 @0x827948B0. Dispatch one car to the request builder for its route-finding style.
+void RouteRequestManager::GenerateRoute(
+    AICar* lpAICar, AICar* lpPlayerCar, AICar* lpaAICars, const AISectionsData* lpAISectionData,
+    RouteMapModuleIO::InputBuffer* lpRouteInputBuffer, BuzzBy* lpBuzzByManager)
 {
-    (void)leDefaultAStarDistanceFunction;   // X360 receives it but never returns it from this path
+    (void)lpaAICars;
 
-    const Vector3 lStartPos3 = lpAICar->GetPosition();
-    const Vector3 lEndPos3   = lpAISectionData->GetAISection(luDestinationSectionIndex)->GetMiddle();
-
-    const Vector2 lStart = BrnMath::Flatten(lStartPos3);   // (x, z) of the car
-    const Vector2 lEnd   = BrnMath::Flatten(lEndPos3);     // (x, z) of the destination middle
-
-    // diff = end - start (XZ); absDiff = |diff| componentwise.
-    const Vector2 lDiff(lEnd.mV.x - lStart.mV.x, lEnd.mV.y - lStart.mV.y);
-    const Vector2 lAbsDiff((lDiff.mV.x < 0.0f) ? -lDiff.mV.x : lDiff.mV.x,
-                           (lDiff.mV.y < 0.0f) ? -lDiff.mV.y : lDiff.mV.y);
-
-    const Vector2 lDir    = BrnMath::Flatten(lpAICar->GetDirection());
-    const Vector2 lAbsDir((lDir.mV.x < 0.0f) ? -lDir.mV.x : lDir.mV.x,
-                          (lDir.mV.y < 0.0f) ? -lDir.mV.y : lDir.mV.y);
-
-    // The X360 self-equality NaN cascades on every Flatten output are rw::math::vpu::IsValid
-    // tripwires (folded out, like BrnMathUtils.cpp); behaviour is unchanged.
-
-    // lbDrivingAway: the destination lies BEHIND the car's heading -- `0.0 > dot(diff, dir)`.
-    // ⛔ CORRECTED (FX-AINAN2, crash parity 2026-09-24): this compared against 200.0, on the note
-    // that "both operands come from the same {200.0,0,0,0} literal buffer used just below". They
-    // do not. The buffer (var_80) holds flt_82001CC0 (0.0) at the compare -- 0x82788D68 lfs /
-    // 0x82788D70 stfs -> 0x82788D88 lvx128 / 0x82788D8C vspltw -> 0x82788DA0 `vcmpgtfp. v0, 0.0,
-    // dot` (CR6 all-true, extrwi 1,24 @0x82788DB8) -- and flt_820C4318 (200.0) is stored into it
-    // only AFTER, at 0x82788DBC/0x82788DC0, for the countryside test. A NaN dot is not > (false,
-    // as below).
-    const f32  lfHeadingDot  = lDiff.mV.x * lDir.mV.x + lDiff.mV.y * lDir.mV.y;
-    const bool lbDrivingAway = 0.0f > lfHeadingDot;
-
-    // Both endpoints in the countryside half -> plain Euclidean.
-    if (KF_HACK_CONTRYSIDE_DIVIDE > lEnd.mV.x && KF_HACK_CONTRYSIDE_DIVIDE > lStart.mV.x)
-        return E_ASTAR_DISTANCE_EUCLIDEAN;
-
-    if (lbDrivingAway)
+    switch (lpAICar->GetRouteFindingStyle())
     {
-        // Bias along the dominant offset axis (X when |dx| > |dy|, else Y).
-        return (lAbsDiff.mV.x > lAbsDiff.mV.y) ? E_ASTAR_DISTANCE_EUCLIDEAN_X_BIASED
-                                         : E_ASTAR_DISTANCE_EUCLIDEAN_Y_BIASED;
+        case E_ROUTE_FINDING_FREE_ROAM:
+            // The player car free-roams by extrapolation, not by a cruise destination
+            // (X360 reads mbIsPlayer @+0x1549 == IsPlayerCar()).
+            if (lpAICar->IsPlayerCar())
+            {
+                GenerateExtrapolatedRouteRequest(lpAICar, lpAISectionData, lpRouteInputBuffer);
+                break;
+            }
+            GenerateFreeRoamingDestination(lpAICar, lpPlayerCar, lpAISectionData, lpBuzzByManager);
+            // No-U-turns when the car is in the IN_RANGE state (meCarState == 0).
+            GenerateStandardRouteRequest(lpAICar, lpAISectionData, lpRouteInputBuffer,
+                                         (lpAICar->GetState() == E_AI_CAR_STATE_IN_RANGE)
+                                             ? E_NO_U_TURNS : E_ALLOW_U_TURNS);
+            break;
+
+        case E_ROUTE_FINDING_RACE:
+            // Race: take an alternative line when the car wants one and isn't forced standard.
+            if (lpAICar->WantsAlternativeRoute() && !lpAICar->ForceStandardRoute())
+                GenerateAlternativeRouteRequest(lpAICar, lpPlayerCar, lpAISectionData, lpRouteInputBuffer);
+            else
+                GenerateStandardRouteRequest(lpAICar, lpAISectionData, lpRouteInputBuffer, E_NO_U_TURNS);
+            break;
+
+        case E_ROUTE_FINDING_ROAD_RAGE:
+        case E_ROUTE_FINDING_PURSUIT:
+        case E_ROUTE_FINDING_ALWAYS_STRAIGHT:
+        case E_ROUTE_FINDING_MARKED_MAN:
+            GenerateExtrapolatedRouteRequest(lpAICar, lpAISectionData, lpRouteInputBuffer);
+            break;
+
+        case E_ROUTE_FINDING_AVOID_PLAYER:
+            GenerateRouteFleeingRouteRequest(lpAICar, lpPlayerCar, lpAISectionData, lpRouteInputBuffer);
+            break;
+
+        default:
+        {
+            // X360 streams "Unknown route finding style <n>\n" into the assert buffer.
+            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
+            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
+            lStream << "Unknown route finding style " << static_cast<s32>(lpAICar->GetRouteFindingStyle()) << "\n";
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert(lacMessageBuffer,
+                                       CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\World/AI/BrnRouteRequestManager.cpp", 201));
+            CgsDev::Assert::EndAssert();
+            break;
+        }
     }
-
-    // Heading roughly toward the destination: only bias when one axis dominates by > 2x.
-    if (lAbsDiff.mV.x > 2.0f * lAbsDiff.mV.y)
-        return E_ASTAR_DISTANCE_EUCLIDEAN_X_BIASED;
-    if (lAbsDiff.mV.y > 2.0f * lAbsDiff.mV.x)
-        return E_ASTAR_DISTANCE_EUCLIDEAN_Y_BIASED;
-
-    // Neither offset axis dominates: fall back to the car heading's dominant axis.
-    // X360 (@0x82789028..): `vcmpgtfp absDir.y > absDir.x` -> result = (that ? 2 : 1), i.e.
-    // absDir.y > absDir.x -> Y_BIASED(2), else X_BIASED(1).
-    return (lAbsDir.mV.y > lAbsDir.mV.x) ? E_ASTAR_DISTANCE_EUCLIDEAN_Y_BIASED
-                                   : E_ASTAR_DISTANCE_EUCLIDEAN_X_BIASED;
 }
 
-// X360 @0x827892C0. The section immediately behind the car: take the car's current best section,
-// look up the forward portal along its racing line, and return that portal's link-section index
-// (the section the car came from). Used to block U-turns on a standard race route.
-u16 RouteRequestManager::ComputeSectionBehind(const AICar* lpAICar, const AISectionsData* lpAISectionData)
+// X360 @0x827695F0. Pick a random destination section for a free-roaming (cruising) car: draw a
+// random section index, then scan forward until landing on a usable section (not a shortcut, not
+// flagged 0x40/0x04) whose middle is not inside a no-buzz zone. Stores the chosen index back into
+// the car's destination-section field.
+void RouteRequestManager::GenerateFreeRoamingDestination(
+    AICar* lpAICar, AICar* lpPlayerCar, const AISectionsData* lpAISectionData, BuzzBy* lpBuzzByManager)
 {
-    // DWARF locals lpBestSection (:569), luBlockSectionIndex (:570), luPortalToBlockedSection (:571).
-    // 0x82789304..0x82789334: the two Flatten arguments are temporaries of the one call, the
-    // direction (Flatten(-GetDirection()), the `vspltisw -1 ; vslw ; vxor` negate) formed first
-    // as the XDK evaluates arguments right to left, each in its own stack slot (+0x50 / +0x60).
-    // Looking BACKWARDS along the car's heading, the "forward" portal is the one behind the car.
-    const AISection* lpBestSection = lpAISectionData->GetAISection(lpAICar->GetBestSectionIndex());
+    (void)lpPlayerCar;
 
-    const u8 luPortalToBlockedSection =
-        RacingLineGenerator::GetForwardPortalIndex(lpAISectionData, lpBestSection,
-                                                   BrnMath::Flatten(lpAICar->GetPosition()),
-                                                   BrnMath::Flatten(rw::math::vpu::Negate(lpAICar->GetDirection())));
+    const u32 luNumSections = lpAISectionData->muNumSections;
 
-    const u16 luBlockSectionIndex = lpBestSection->GetPortal(luPortalToBlockedSection)->GetLinkSectionIndex();
-    return luBlockSectionIndex;
+    // The draw is RandomInt(0, n - 1), the SIGNED bounded draw (crash parity FX-GATE, read by address):
+    //   0x82769608 lwz muNumSections (+0x30) ; 0x8276960C clrlwi 16 -> the section count as a u16
+    //   0x82769610 addi -1 -> liMax ; 0x82769618 cmpwi liMax, 0 ; bge past "liMax >= liMin" (0x82014D68,
+    //              li r5 0x140 = CgsRandom.h:320 -- RandomInt's assert, not RandomUInt's)
+    //   0x82769640 addi 1 -> luMod ; 0x82769644 cmplwi ; bne past "luMod > 0" (li r5 0x143 = :323)
+    //   0x8276968C the OLD seed's high word ; 0x8276969C std the step ; 0x827696A0 divwu / mullw / subf
+    //              -> draw % n ; 0x827696AC clrlwi 16
+    // The old RandomUInt(0, n - 1) spelling reduced by n - 1 while RandomUInt(min, max) was one short,
+    // so the last section was never drawn (and with one section the seed did not step).
+    u16 luSectionIndex = static_cast<u16>(mRandom.RandomInt(0, static_cast<s32>(static_cast<u16>(luNumSections)) - 1));
+
+    if (luSectionIndex == BrnWorld::KI_INVALID_SECTION_INDEX)
+        return;
+
+    for (;;)
+    {
+        const AISection* lpAISection = lpAISectionData->GetAISection(luSectionIndex);
+
+        // Usable section: none of flags 0x01 (shortcut), 0x40, 0x04 set.
+        if ((lpAISection->mx8Flags & 0x01) == 0 &&
+            (lpAISection->mx8Flags & 0x40) == 0 &&
+            (lpAISection->mx8Flags & 0x04) == 0)
+        {
+            const Vector3 lMiddle = lpAISection->GetMiddle();
+            if (!lpBuzzByManager->IsPositionInNoBuzzZone(lMiddle))
+                break;
+        }
+
+        // Advance to the next section (wrapping), bounds-checked like the X360.
+        luSectionIndex = static_cast<u16>((luSectionIndex + 1) % luNumSections);
+    }
+
+    lpAICar->SetDestinationSectionIndex(luSectionIndex);
 }
 
 // X360 @0x82791490. The full race route to the car's destination section. Skips entirely when the
@@ -267,6 +318,71 @@ void RouteRequestManager::GenerateStandardRouteRequest(
     RouteMapModuleIO::RaceRouteRequestQueue* lpRaceRouteRequestQueue =
         lpRouteInputBuffer->GetRaceRouteRequestQueue();
     lpRaceRouteRequestQueue->AddEventSafe(lRouteRequest);
+}
+
+// X360 @0x82788CC0. Pick the A* heuristic for routing lpAICar to luDestinationSectionIndex.
+// Returns plain Euclidean when both endpoints sit in the "countryside" half of the map
+// (world X < KF_HACK_CONTRYSIDE_DIVIDE); otherwise biases the heuristic along the dominant axis
+// of the start->end offset, or -- when the car is heading roughly toward the destination -- only
+// X/Y-biases when one axis dominates the other by more than 2x, else falls back to the car's
+// heading's dominant axis.
+AStarDistanceFunction RouteRequestManager::ChooseDistanceFunction(
+    const AICar* lpAICar, const AISectionsData* lpAISectionData,
+    AStarDistanceFunction leDefaultAStarDistanceFunction, u16 luDestinationSectionIndex)
+{
+    (void)leDefaultAStarDistanceFunction;   // X360 receives it but never returns it from this path
+
+    const Vector3 lStartPos3 = lpAICar->GetPosition();
+    const Vector3 lEndPos3   = lpAISectionData->GetAISection(luDestinationSectionIndex)->GetMiddle();
+
+    const Vector2 lStart = BrnMath::Flatten(lStartPos3);   // (x, z) of the car
+    const Vector2 lEnd   = BrnMath::Flatten(lEndPos3);     // (x, z) of the destination middle
+
+    // diff = end - start (XZ); absDiff = |diff| componentwise.
+    const Vector2 lDiff(lEnd.mV.x - lStart.mV.x, lEnd.mV.y - lStart.mV.y);
+    const Vector2 lAbsDiff((lDiff.mV.x < 0.0f) ? -lDiff.mV.x : lDiff.mV.x,
+                           (lDiff.mV.y < 0.0f) ? -lDiff.mV.y : lDiff.mV.y);
+
+    const Vector2 lDir    = BrnMath::Flatten(lpAICar->GetDirection());
+    const Vector2 lAbsDir((lDir.mV.x < 0.0f) ? -lDir.mV.x : lDir.mV.x,
+                          (lDir.mV.y < 0.0f) ? -lDir.mV.y : lDir.mV.y);
+
+    // The X360 self-equality NaN cascades on every Flatten output are rw::math::vpu::IsValid
+    // tripwires (folded out, like BrnMathUtils.cpp); behaviour is unchanged.
+
+    // lbDrivingAway: the destination lies BEHIND the car's heading -- `0.0 > dot(diff, dir)`.
+    // ⛔ CORRECTED (FX-AINAN2, crash parity 2026-09-24): this compared against 200.0, on the note
+    // that "both operands come from the same {200.0,0,0,0} literal buffer used just below". They
+    // do not. The buffer (var_80) holds flt_82001CC0 (0.0) at the compare -- 0x82788D68 lfs /
+    // 0x82788D70 stfs -> 0x82788D88 lvx128 / 0x82788D8C vspltw -> 0x82788DA0 `vcmpgtfp. v0, 0.0,
+    // dot` (CR6 all-true, extrwi 1,24 @0x82788DB8) -- and flt_820C4318 (200.0) is stored into it
+    // only AFTER, at 0x82788DBC/0x82788DC0, for the countryside test. A NaN dot is not > (false,
+    // as below).
+    const f32  lfHeadingDot  = lDiff.mV.x * lDir.mV.x + lDiff.mV.y * lDir.mV.y;
+    const bool lbDrivingAway = 0.0f > lfHeadingDot;
+
+    // Both endpoints in the countryside half -> plain Euclidean.
+    if (KF_HACK_CONTRYSIDE_DIVIDE > lEnd.mV.x && KF_HACK_CONTRYSIDE_DIVIDE > lStart.mV.x)
+        return E_ASTAR_DISTANCE_EUCLIDEAN;
+
+    if (lbDrivingAway)
+    {
+        // Bias along the dominant offset axis (X when |dx| > |dy|, else Y).
+        return (lAbsDiff.mV.x > lAbsDiff.mV.y) ? E_ASTAR_DISTANCE_EUCLIDEAN_X_BIASED
+                                         : E_ASTAR_DISTANCE_EUCLIDEAN_Y_BIASED;
+    }
+
+    // Heading roughly toward the destination: only bias when one axis dominates by > 2x.
+    if (lAbsDiff.mV.x > 2.0f * lAbsDiff.mV.y)
+        return E_ASTAR_DISTANCE_EUCLIDEAN_X_BIASED;
+    if (lAbsDiff.mV.y > 2.0f * lAbsDiff.mV.x)
+        return E_ASTAR_DISTANCE_EUCLIDEAN_Y_BIASED;
+
+    // Neither offset axis dominates: fall back to the car heading's dominant axis.
+    // X360 (@0x82789028..): `vcmpgtfp absDir.y > absDir.x` -> result = (that ? 2 : 1), i.e.
+    // absDir.y > absDir.x -> Y_BIASED(2), else X_BIASED(1).
+    return (lAbsDir.mV.y > lAbsDir.mV.x) ? E_ASTAR_DISTANCE_EUCLIDEAN_Y_BIASED
+                                   : E_ASTAR_DISTANCE_EUCLIDEAN_X_BIASED;
 }
 
 // X360 @0x82788F58. A route biased onto a different line than the player's. Only issued when the
@@ -370,138 +486,25 @@ void RouteRequestManager::GenerateRouteFleeingRouteRequest(
     lpRouteInputBuffer->GetExtrapolatedRouteRequestQueue()->AddEventSafe(lRouteRequest);
 }
 
-// X360 @0x827695F0. Pick a random destination section for a free-roaming (cruising) car: draw a
-// random section index, then scan forward until landing on a usable section (not a shortcut, not
-// flagged 0x40/0x04) whose middle is not inside a no-buzz zone. Stores the chosen index back into
-// the car's destination-section field.
-void RouteRequestManager::GenerateFreeRoamingDestination(
-    AICar* lpAICar, AICar* lpPlayerCar, const AISectionsData* lpAISectionData, BuzzBy* lpBuzzByManager)
+// X360 @0x827892C0. The section immediately behind the car: take the car's current best section,
+// look up the forward portal along its racing line, and return that portal's link-section index
+// (the section the car came from). Used to block U-turns on a standard race route.
+u16 RouteRequestManager::ComputeSectionBehind(const AICar* lpAICar, const AISectionsData* lpAISectionData)
 {
-    (void)lpPlayerCar;
+    // DWARF locals lpBestSection (:569), luBlockSectionIndex (:570), luPortalToBlockedSection (:571).
+    // 0x82789304..0x82789334: the two Flatten arguments are temporaries of the one call, the
+    // direction (Flatten(-GetDirection()), the `vspltisw -1 ; vslw ; vxor` negate) formed first
+    // as the XDK evaluates arguments right to left, each in its own stack slot (+0x50 / +0x60).
+    // Looking BACKWARDS along the car's heading, the "forward" portal is the one behind the car.
+    const AISection* lpBestSection = lpAISectionData->GetAISection(lpAICar->GetBestSectionIndex());
 
-    const u32 luNumSections = lpAISectionData->muNumSections;
+    const u8 luPortalToBlockedSection =
+        RacingLineGenerator::GetForwardPortalIndex(lpAISectionData, lpBestSection,
+                                                   BrnMath::Flatten(lpAICar->GetPosition()),
+                                                   BrnMath::Flatten(rw::math::vpu::Negate(lpAICar->GetDirection())));
 
-    // The draw is RandomInt(0, n - 1), the SIGNED bounded draw (crash parity FX-GATE, read by address):
-    //   0x82769608 lwz muNumSections (+0x30) ; 0x8276960C clrlwi 16 -> the section count as a u16
-    //   0x82769610 addi -1 -> liMax ; 0x82769618 cmpwi liMax, 0 ; bge past "liMax >= liMin" (0x82014D68,
-    //              li r5 0x140 = CgsRandom.h:320 -- RandomInt's assert, not RandomUInt's)
-    //   0x82769640 addi 1 -> luMod ; 0x82769644 cmplwi ; bne past "luMod > 0" (li r5 0x143 = :323)
-    //   0x8276968C the OLD seed's high word ; 0x8276969C std the step ; 0x827696A0 divwu / mullw / subf
-    //              -> draw % n ; 0x827696AC clrlwi 16
-    // The old RandomUInt(0, n - 1) spelling reduced by n - 1 while RandomUInt(min, max) was one short,
-    // so the last section was never drawn (and with one section the seed did not step).
-    u16 luSectionIndex = static_cast<u16>(mRandom.RandomInt(0, static_cast<s32>(static_cast<u16>(luNumSections)) - 1));
-
-    if (luSectionIndex == BrnWorld::KI_INVALID_SECTION_INDEX)
-        return;
-
-    for (;;)
-    {
-        const AISection* lpAISection = lpAISectionData->GetAISection(luSectionIndex);
-
-        // Usable section: none of flags 0x01 (shortcut), 0x40, 0x04 set.
-        if ((lpAISection->mx8Flags & 0x01) == 0 &&
-            (lpAISection->mx8Flags & 0x40) == 0 &&
-            (lpAISection->mx8Flags & 0x04) == 0)
-        {
-            const Vector3 lMiddle = lpAISection->GetMiddle();
-            if (!lpBuzzByManager->IsPositionInNoBuzzZone(lMiddle))
-                break;
-        }
-
-        // Advance to the next section (wrapping), bounds-checked like the X360.
-        luSectionIndex = static_cast<u16>((luSectionIndex + 1) % luNumSections);
-    }
-
-    lpAICar->SetDestinationSectionIndex(luSectionIndex);
+    const u16 luBlockSectionIndex = lpBestSection->GetPortal(luPortalToBlockedSection)->GetLinkSectionIndex();
+    return luBlockSectionIndex;
 }
 
-// X360 @0x827948B0. Dispatch one car to the request builder for its route-finding style.
-void RouteRequestManager::GenerateRoute(
-    AICar* lpAICar, AICar* lpPlayerCar, AICar* lpaAICars, const AISectionsData* lpAISectionData,
-    RouteMapModuleIO::InputBuffer* lpRouteInputBuffer, BuzzBy* lpBuzzByManager)
-{
-    (void)lpaAICars;
-
-    switch (lpAICar->GetRouteFindingStyle())
-    {
-        case E_ROUTE_FINDING_FREE_ROAM:
-            // The player car free-roams by extrapolation, not by a cruise destination
-            // (X360 reads mbIsPlayer @+0x1549 == IsPlayerCar()).
-            if (lpAICar->IsPlayerCar())
-            {
-                GenerateExtrapolatedRouteRequest(lpAICar, lpAISectionData, lpRouteInputBuffer);
-                break;
-            }
-            GenerateFreeRoamingDestination(lpAICar, lpPlayerCar, lpAISectionData, lpBuzzByManager);
-            // No-U-turns when the car is in the IN_RANGE state (meCarState == 0).
-            GenerateStandardRouteRequest(lpAICar, lpAISectionData, lpRouteInputBuffer,
-                                         (lpAICar->GetState() == E_AI_CAR_STATE_IN_RANGE)
-                                             ? E_NO_U_TURNS : E_ALLOW_U_TURNS);
-            break;
-
-        case E_ROUTE_FINDING_RACE:
-            // Race: take an alternative line when the car wants one and isn't forced standard.
-            if (lpAICar->WantsAlternativeRoute() && !lpAICar->ForceStandardRoute())
-                GenerateAlternativeRouteRequest(lpAICar, lpPlayerCar, lpAISectionData, lpRouteInputBuffer);
-            else
-                GenerateStandardRouteRequest(lpAICar, lpAISectionData, lpRouteInputBuffer, E_NO_U_TURNS);
-            break;
-
-        case E_ROUTE_FINDING_ROAD_RAGE:
-        case E_ROUTE_FINDING_PURSUIT:
-        case E_ROUTE_FINDING_ALWAYS_STRAIGHT:
-        case E_ROUTE_FINDING_MARKED_MAN:
-            GenerateExtrapolatedRouteRequest(lpAICar, lpAISectionData, lpRouteInputBuffer);
-            break;
-
-        case E_ROUTE_FINDING_AVOID_PLAYER:
-            GenerateRouteFleeingRouteRequest(lpAICar, lpPlayerCar, lpAISectionData, lpRouteInputBuffer);
-            break;
-
-        default:
-        {
-            // X360 streams "Unknown route finding style <n>\n" into the assert buffer.
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Unknown route finding style " << static_cast<s32>(lpAICar->GetRouteFindingStyle()) << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                       CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\World/AI/BrnRouteRequestManager.cpp", 201));
-            CgsDev::Assert::EndAssert();
-            break;
-        }
-    }
-}
-
-// X360 @0x82797FA8. Per-frame: when there is a player car, walk the AI roster (stride 0x1560
-// bytes) and, for each car whose state is IN_RANGE(0) or OUT_OF_RANGE(1) that NeedsNewRoute() and
-// has a valid best section, issue a fresh route request. The X360 loop count is 35 iterations
-// (`li r24, 0x23`); the per-car eligibility reads meCarState @+0x14C8 (`lwz r11, -0x6C(car+0x1534)`).
-void RouteRequestManager::Update(
-    AICar* lpaAICars, AICar* lpPlayerCar, const AISectionsData* lpAISectionData,
-    RouteMapModuleIO::InputBuffer* lpRouteInputBuffer, BuzzBy* lpBuzzByManager)
-{
-    // The X360 guards the whole roster walk on the player car being present (r5 != 0).
-    if (lpPlayerCar == 0)
-        return;
-
-    for (s32 liAICarIndex = 0; liAICarIndex < 35; ++liAICarIndex)
-    {
-        // The console's `addi r31, r31, 0x1560` roster step is sizeof(AICar) on the console;
-        // on this host the subscript IS that step (sizeof(AICar) is static_asserted == 5472 in
-        // BrnAICar.h, but the subscript stays correct even if that ever changes).
-        AICar* lpAICar = &lpaAICars[liAICarIndex];
-
-        // Eligible cars are IN_RANGE(0) or OUT_OF_RANGE(1) (the inlined AICar::IsActive(),
-        // X360 0x82797FDC..0x82797FF8); then NeedsNewRoute() and a valid best section, tested
-        // straight into the branches (0x82798000..0x82798034; DWARF names no flag local).
-        if (lpAICar->IsActive() && lpAICar->NeedsNewRoute()
-            && lpAICar->GetBestSectionIndex() != BrnWorld::KI_INVALID_SECTION_INDEX)
-        {
-            GenerateRoute(lpAICar, lpPlayerCar, lpaAICars, lpAISectionData,
-                          lpRouteInputBuffer, lpBuzzByManager);
-        }
-    }
-}
 }

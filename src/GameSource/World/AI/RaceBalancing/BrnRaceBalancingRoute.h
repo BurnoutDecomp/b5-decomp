@@ -60,7 +60,20 @@ class RaceBalancingRoute
 public:
     static const s32 KI_MAX_TIMES = 320; // mafTimes second extent
 
-    void Construct();
+    // DWARF BrnRaceBalancingRoute.h:131, header-inline (PS3 :134..:138; ARTIST 0x82789BE4..0x82789C1C inlines it in
+    // RaceBalancingManager::OnRaceStart). The X360 signature differs from the PS3
+    // one, `void Construct()`: ARTIST tests OnRaceStart's flag and stores the 20.0 of 0x820C4890 when it is set, the
+    // 5.0 of 0x820C488C when it is clear. The 20.0 is X360-only: DWARF names no constant for it, so it stays a literal.
+    // OPEN: ARTIST loads 0x820C4890 with its own lis/lfs; the constant's name is not recovered.
+    void Construct(bool lbHighTakenDownPenalty)
+    {
+        mbValid                  = false;   // +0xA14
+        mfDistance               = 0.0f;    // +0xA0C
+        miTimeCount              = 0;       // +0xA00
+        miCurrentCheckpointIndex = 0;       // +0xA08
+        miTakenDownCount         = 0;       // +0xA04
+        mfTakenDownTimePenalty   = lbHighTakenDownPenalty ? 20.0f : KF_TAKEN_DOWN_TIME_PENALTY;   // +0xA10; 20.0 = 0x820C4890
+    }
     bool Prepare(Vector3 lPosition, const AISectionsData* lpAISectionsData,
                  const RaceBalancingGraph* lpRaceBalancingGraph,
                  const Route* lpRoute, s32 liCheckpointCount);
@@ -101,7 +114,7 @@ private:
     static void _AssertLayout();
 
     // Seconds penalty applied to the par time per take-down (rodata).
-    static const f32 KF_TAKEN_DOWN_TIME_PENALTY;
+    static const f32 KF_TAKEN_DOWN_TIME_PENALTY;        // DWARF :106
 
     f32  mafTimes[E_GRAPH_TYPE_COUNT][KI_MAX_TIMES]; // :108  (+0)     2 x 320 f32 == 2560B
     s32  miTimeCount;                                 // :109  (+0xA00)

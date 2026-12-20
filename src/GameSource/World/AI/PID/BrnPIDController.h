@@ -46,6 +46,9 @@ struct PIDController
     // Initialise the controller with the {P, I, D} coefficients and clear history.
     void Prepare(const f32* lafCoefficientValues);
 
+    void SetCoefficients(const f32* lafCoefficientValues);   // DWARF BrnPIDController.h:75
+    void Clear();                                            // DWARF BrnPIDController.h:91
+
     // Push one (error, timeStep) sample; maintain the sliding-window integral.
     void Record(f32 lfError, f32 lfTimeStep);
 

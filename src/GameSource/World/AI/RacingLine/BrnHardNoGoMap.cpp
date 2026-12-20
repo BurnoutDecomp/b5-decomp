@@ -1,3 +1,4 @@
+
 #define CGS_ARTIST_BRNHARDNOGOMAP_H_FILE "..\\..\\..\\GameSource\\World/AI/RacingLine/BrnHardNoGoMap.h"
 #define CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/RacingLine/BrnHardNoGoMap.cpp"
 #define CGS_ARTIST_FILE_AISECTIONSDATA_H "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
@@ -52,6 +53,7 @@
 
 namespace BrnAI
 {
+
 namespace
 {
     namespace vpu = rw::math::vpu;
@@ -99,6 +101,40 @@ namespace
 }
 
 // ================================================================================================
+// Square access
+// ================================================================================================
+
+// @0x82764898 (inline body at BrnHardNoGoMap.h:255..270 on the console; the three asserts are
+// the header's lines 264/265/266, and the file/line pair the retail build bakes in is replaced
+// by CGS_ASSERT's own __FILE__/__LINE__).
+// The range checks are SIGNED (`cmpwi ..,0 ; blt` then `cmpwi ..,0x20 ; blt`), which is what
+// pins the parameters to int32_t rather than the pseudocode's unsigned.
+bool HardNoGoMap::MapSquareOccupiedFast(s32 liWidth, s32 liHeight)
+{
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 264);
+    CGS_ASSERT_STREAM_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad width index " << liWidth << "\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 265);
+    CGS_ASSERT_STREAM_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad height index " << liHeight << "\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 266);
+
+    // DWARF local BrnHardNoGoMap.h:270. The asm's subf/cntlzw/extrwi tail is the compiler's
+    // way of yielding the == comparison as a BOOL.
+    const MapData lMapMask = static_cast<MapData>(1u << liWidth);
+    return (mHNGMap[liHeight] & lMapMask) == lMapMask;
+}
+
+// @0x82764A80 (inline body at BrnHardNoGoMap.h:280..291; asserts at the header's 287/288/289 --
+// note the range asserts run BEFORE the ready assert here, the opposite order to
+// MapSquareOccupiedFast, and the bit set afterwards is unconditional).
+void HardNoGoMap::SetMapSquare(s32 liWidth, s32 liHeight)
+{
+    CGS_ASSERT_STREAM_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad Width of " << liWidth, CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 287);
+    CGS_ASSERT_STREAM_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad Height of " << liHeight, CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 288);
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 289);
+
+    const MapData lMapBit = static_cast<MapData>(1u << liWidth);   // DWARF local, h:291
+    mHNGMap[liHeight] |= lMapBit;
+}
+
+// ================================================================================================
 // Section lifecycle
 // ================================================================================================
 
@@ -136,55 +172,152 @@ void HardNoGoMap::SetCorners(Vector2 lCurrentLeft, Vector2 lCurrentRight,
     mfAverageWidth *= 0.5f;                                       // stfs 0x44 @0x82777950 (flt_820C4168)
 }
 
-// @0x82782F80
-// Rasterise the section's no-go lines [liStart, liEnd) into the grid, one WriteIntoMap per
-// line. liEnd is clamped to the section's line count (`cmpw r27, r23 ; blt ; mr r27, r23`);
-// the return value is that clamp -- true means the caller has now placed the WHOLE section.
-// The per-iteration bounds assert is the inlined AISection::GetHNGLine guard, which the
-// retail build still emits here (FireAssert with the literal expression string, no stream).
-bool HardNoGoMap::MakeMap(const AISection* lpSection, s32 liStart, s32 liEnd)
+// @0x82782BC0
+// Rasterise one 2D segment into the grid with a DDA: map both endpoints to (column, row) in
+// float square space, clamped to [0, 31] x [0, 7] (the clamps are float, and 31.0f / 7.0f, not
+// the 32 / 8 the interp scale uses -- flt_820323F4 / flt_820054D0), then step from one to the
+// other in max(|dx|, |dy|) + 1 whole steps, marking the square under the cursor each time.
+//
+// The degenerate case is explicit in the asm: if |dx| <= |dy| AND dy == 0 the step count is 1
+// and the increment scale stays 0.0f (f0 is never divided), so exactly one square is marked.
+void HardNoGoMap::WriteIntoMap(Vector2 lStart, Vector2 lEnd)
 {
-    const s32 liNumNoGoLines = lpSection->muNumNoGoLines;   // lhz 0x12(section)
+    f32 lfStartInterpX = 0.0f;
+    f32 lfStartInterpY = 0.0f;
+    GetHNGInterpXY(lStart, lfStartInterpX, lfStartInterpY);
 
-    if (liEnd >= liNumNoGoLines)
+    f32 lfEndInterpX = 0.0f;
+    f32 lfEndInterpY = 0.0f;
+    GetHNGInterpXY(lEnd, lfEndInterpX, lfEndInterpY);
+
+    const f32 lfMaxWidth  = static_cast<f32>(KI_HNG_MAP_WIDTH  - 1);   // flt_820323F4 == 31.0f
+    const f32 lfMaxHeight = static_cast<f32>(KI_HNG_MAP_HEIGHT - 1);   // flt_820054D0 ==  7.0f
+
+    // fsel(-v, 0, v) then fsel(C - v, v, C) -- clamp low to 0, then high to C.
+    f32 lfStartSquareX = lfStartInterpX * static_cast<f32>(KI_HNG_MAP_WIDTH);
+    f32 lfStartSquareY = lfStartInterpY * static_cast<f32>(KI_HNG_MAP_HEIGHT);
+    f32 lfEndSquareX   = lfEndInterpX   * static_cast<f32>(KI_HNG_MAP_WIDTH);
+    f32 lfEndSquareY   = lfEndInterpY   * static_cast<f32>(KI_HNG_MAP_HEIGHT);
+
+    // NaN polarity (FX-AINAN2): spelt as the fsels (0x82782C48..0x82782C58..0x82782CA4). fsel
+    // takes its THIRD operand on an unordered test, so a NaN survives the low clamp (-> v) and
+    // becomes the MAXIMUM at the high one (-> 31 / 7): the console always rasterises an in-grid
+    // square. The old if/if kept the NaN, and (s32)NaN indexed SetMapSquare out of the grid.
+    lfStartSquareX = (-lfStartSquareX >= 0.0f) ? 0.0f : lfStartSquareX;   // fneg ; fsel
+    lfStartSquareY = (-lfStartSquareY >= 0.0f) ? 0.0f : lfStartSquareY;
+    lfEndSquareX   = (-lfEndSquareX   >= 0.0f) ? 0.0f : lfEndSquareX;
+    lfEndSquareY   = (-lfEndSquareY   >= 0.0f) ? 0.0f : lfEndSquareY;
+
+    lfStartSquareX = ((lfMaxWidth  - lfStartSquareX) >= 0.0f) ? lfStartSquareX : lfMaxWidth;   // fsubs ; fsel
+    lfEndSquareX   = ((lfMaxWidth  - lfEndSquareX)   >= 0.0f) ? lfEndSquareX   : lfMaxWidth;
+    lfStartSquareY = ((lfMaxHeight - lfStartSquareY) >= 0.0f) ? lfStartSquareY : lfMaxHeight;
+    lfEndSquareY   = ((lfMaxHeight - lfEndSquareY)   >= 0.0f) ? lfEndSquareY   : lfMaxHeight;
+
+    const f32 lfDeltaX = lfEndSquareX - lfStartSquareX;
+    const f32 lfDeltaY = lfEndSquareY - lfStartSquareY;
+
+    s32 liSteps     = 1;
+    f32 lfStepScale = 0.0f;
+
+    if (fabsf(lfDeltaX) > fabsf(lfDeltaY))
     {
-        liEnd = liNumNoGoLines;
+        liSteps     = static_cast<s32>(fabsf(lfDeltaX)) + 1;   // fctiwz truncates toward zero
+        lfStepScale = 1.0f / fabsf(lfDeltaX);
+    }
+    else if (lfDeltaY != 0.0f)
+    {
+        liSteps     = static_cast<s32>(fabsf(lfDeltaY)) + 1;
+        lfStepScale = 1.0f / fabsf(lfDeltaY);
     }
 
-    for (s32 liLine = liStart; liLine < liEnd; ++liLine)
+    const f32 lfStepX = lfDeltaX * lfStepScale;
+    const f32 lfStepY = lfDeltaY * lfStepScale;
+
+    f32 lfSquareX = lfStartSquareX;
+    f32 lfSquareY = lfStartSquareY;
+
+    for (s32 liStep = 0; liStep < liSteps; ++liStep)
     {
-        // clrlwi r30, r31, 16 -- the index is narrowed to the u16 GetHNGLine takes.
-        const u16 luHNGLineIndex = static_cast<u16>(liLine);
+        SetMapSquare(static_cast<s32>(lfSquareX), static_cast<s32>(lfSquareY));
 
-        CGS_ASSERT_AT(luHNGLineIndex < lpSection->muNumNoGoLines,
-                   "luHNGLineIndex < muNumNoGoLines", CGS_ARTIST_FILE_AISECTIONSDATA_H, 894);
-
-        const BoundaryLine& lrLine = lpSection->mpaNoGoLines[luHNGLineIndex];
-
-        // The whole 16-byte line is loaded once (lvx128) and re-lane-selected into the two
-        // Vector2 arguments, whose z/w lanes are explicitly zeroed (the two `std r29, 0(rN)`).
-        Vector2 lStartPos;
-        lrLine.GetVert(0, lStartPos);
-        Vector2 lEndPos;
-        lrLine.GetVert(1, lEndPos);
-
-        WriteIntoMap(lStartPos, lEndPos);
+        lfSquareX += lfStepX;
+        lfSquareY += lfStepY;
     }
-
-    return liEnd == liNumNoGoLines;   // subf/cntlzw/extrwi of (liNumNoGoLines - liEnd)
 }
 
-// No export of its own -- inlined by RacingLineGenerator::SetUpHardNoGoMap
-// @0x82780608..0x8278062C: `li 0x80000001` stored over 8 consecutive words from map+0x20
-// (mtctr 8 loop), then `li r11, 1 ; stb r11, 0x48` marking the map ready.
-void HardNoGoMap::ClearMap()
+// @0x82777958
+// The mirror of SpreadHNGAlongTrack for the section BEHIND the one the spread started in: the
+// budget array arrives already populated, an occupied square KILLS that column's budget (the
+// no-go region it would have spread into is already solid), and -- unlike SpreadHNGAlongTrack
+// -- a column with no budget left does not advance the row step at all (the `fadds f30, f30,
+// f29` at 0x82777B74 sits inside the `> 0.0f` arm, not after it).
+//
+// The two row steps are computed OPEN-CODED here (0x8277798C..0x82777A8C), not through a call
+// to SectionLength -- there is no `bl` and no ready-assert in this body, so the source did the
+// two magnitudes directly rather than calling SectionLength(0) / SectionLength(1).
+void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* laDistanceFromHNG)
 {
-    for (s32 liHeight = 0; liHeight < KI_HNG_MAP_HEIGHT; ++liHeight)
-    {
-        mHNGMap[liHeight] = KI_HNG_MAP_OUTER_COLUMNS;
-    }
+    const f32 lfLeftLength  = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft())  * KF_HNG_ROW_STEP;
+    const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight()) * KF_HNG_ROW_STEP;
+    const f32 lfStep = (lfRightLength - lfLeftLength) * KF_HNG_COLUMN_STEP;
 
-    mbReady = true;
+    for (s32 liY = KI_HNG_MAP_HEIGHT - 1; liY >= 0; --liY)
+    {
+        f32 lfLength = lfLeftLength;
+
+        for (s32 liX = 0; liX < KI_HNG_MAP_WIDTH; ++liX)
+        {
+            // NaN polarity (FX-AINAN2): `fcmpu budget, 0.0 ; ble` @0x82777AC0/0x82777AC4 is taken on
+            // an unordered compare -- a NaN budget skips the column as an exhausted one does.
+            if (!(laDistanceFromHNG[liX] > 0.0f))
+            {
+                continue;   // ble -> the loop increment, skipping the step advance
+            }
+
+            if (MapSquareOccupiedFast(liX, liY))
+            {
+                laDistanceFromHNG[liX] = 0.0f;
+            }
+            else
+            {
+                SetMapSquare(liX, liY);
+
+                laDistanceFromHNG[liX] -= lfLength;
+
+                // NaN polarity (FX-AINAN2): `bgt -> next column` @0x82777B08/0x82777B0C -- a NaN
+                // budget falls into the neighbour fill; `<= 0` skipped it.
+                if (!(laDistanceFromHNG[liX] > 0.0f))
+                {
+                    if (liX == 0)
+                    {
+                        if (laDistanceFromHNG[1] > 0.0f)
+                        {
+                            laDistanceFromHNG[0] = laDistanceFromHNG[1];
+                        }
+                    }
+                    else if (liX == KI_HNG_MAP_WIDTH - 1)
+                    {
+                        if (laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2] > 0.0f)
+                        {
+                            laDistanceFromHNG[KI_HNG_MAP_WIDTH - 1] =
+                                laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2];
+                        }
+                    }
+                    else
+                    {
+                        if (laDistanceFromHNG[liX - 1] > 0.0f && laDistanceFromHNG[liX + 1] > 0.0f)
+                        {
+                            laDistanceFromHNG[liX] =
+                                (laDistanceFromHNG[liX - 1] >= laDistanceFromHNG[liX + 1])
+                                    ? laDistanceFromHNG[liX + 1] : laDistanceFromHNG[liX - 1];
+                        }
+                    }
+                }
+            }
+
+            lfLength += lfStep;
+        }
+    }
 }
 
 // ================================================================================================
@@ -266,244 +399,141 @@ void HardNoGoMap::SpreadHNGAlongTrack(f32* lpafStretchDistance, f32 lfSpreadDist
     }
 }
 
-// @0x82777958
-// The mirror of SpreadHNGAlongTrack for the section BEHIND the one the spread started in: the
-// budget array arrives already populated, an occupied square KILLS that column's budget (the
-// no-go region it would have spread into is already solid), and -- unlike SpreadHNGAlongTrack
-// -- a column with no budget left does not advance the row step at all (the `fadds f30, f30,
-// f29` at 0x82777B74 sits inside the `> 0.0f` arm, not after it).
+// No export of its own -- inlined by RacingLineGenerator::SetUpHardNoGoMap
+// @0x82780608..0x8278062C: `li 0x80000001` stored over 8 consecutive words from map+0x20
+// (mtctr 8 loop), then `li r11, 1 ; stb r11, 0x48` marking the map ready.
+void HardNoGoMap::ClearMap()
+{
+    for (s32 liHeight = 0; liHeight < KI_HNG_MAP_HEIGHT; ++liHeight)
+    {
+        mHNGMap[liHeight] = KI_HNG_MAP_OUTER_COLUMNS;
+    }
+
+    mbReady = true;
+}
+
+// @0x82782F80
+// Rasterise the section's no-go lines [liStart, liEnd) into the grid, one WriteIntoMap per
+// line. liEnd is clamped to the section's line count (`cmpw r27, r23 ; blt ; mr r27, r23`);
+// the return value is that clamp -- true means the caller has now placed the WHOLE section.
+// The per-iteration bounds assert is the inlined AISection::GetHNGLine guard, which the
+// retail build still emits here (FireAssert with the literal expression string, no stream).
+bool HardNoGoMap::MakeMap(const AISection* lpSection, s32 liStart, s32 liEnd)
+{
+    const s32 liNumNoGoLines = lpSection->muNumNoGoLines;   // lhz 0x12(section)
+
+    if (liEnd >= liNumNoGoLines)
+    {
+        liEnd = liNumNoGoLines;
+    }
+
+    for (s32 liLine = liStart; liLine < liEnd; ++liLine)
+    {
+        // clrlwi r30, r31, 16 -- the index is narrowed to the u16 GetHNGLine takes.
+        const u16 luHNGLineIndex = static_cast<u16>(liLine);
+
+        CGS_ASSERT_AT(luHNGLineIndex < lpSection->muNumNoGoLines,
+                   "luHNGLineIndex < muNumNoGoLines", CGS_ARTIST_FILE_AISECTIONSDATA_H, 894);
+
+        const BoundaryLine& lrLine = lpSection->mpaNoGoLines[luHNGLineIndex];
+
+        // The whole 16-byte line is loaded once (lvx128) and re-lane-selected into the two
+        // Vector2 arguments, whose z/w lanes are explicitly zeroed (the two `std r29, 0(rN)`).
+        Vector2 lStartPos;
+        lrLine.GetVert(0, lStartPos);
+        Vector2 lEndPos;
+        lrLine.GetVert(1, lEndPos);
+
+        WriteIntoMap(lStartPos, lEndPos);
+    }
+
+    return liEnd == liNumNoGoLines;   // subf/cntlzw/extrwi of (liNumNoGoLines - liEnd)
+}
+
+// @0x82777BA0
+// World position -> the map's two interpolants.
 //
-// The two row steps are computed OPEN-CODED here (0x8277798C..0x82777A8C), not through a call
-// to SectionLength -- there is no `bl` and no ready-assert in this body, so the source did the
-// two magnitudes directly rather than calling SectionLength(0) / SectionLength(1).
-void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* laDistanceFromHNG)
-{
-    const f32 lfLeftLength  = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft())  * KF_HNG_ROW_STEP;
-    const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight()) * KF_HNG_ROW_STEP;
-    const f32 lfStep = (lfRightLength - lfLeftLength) * KF_HNG_COLUMN_STEP;
-
-    for (s32 liY = KI_HNG_MAP_HEIGHT - 1; liY >= 0; --liY)
-    {
-        f32 lfLength = lfLeftLength;
-
-        for (s32 liX = 0; liX < KI_HNG_MAP_WIDTH; ++liX)
-        {
-            // NaN polarity (FX-AINAN2): `fcmpu budget, 0.0 ; ble` @0x82777AC0/0x82777AC4 is taken on
-            // an unordered compare -- a NaN budget skips the column as an exhausted one does.
-            if (!(laDistanceFromHNG[liX] > 0.0f))
-            {
-                continue;   // ble -> the loop increment, skipping the step advance
-            }
-
-            if (MapSquareOccupiedFast(liX, liY))
-            {
-                laDistanceFromHNG[liX] = 0.0f;
-            }
-            else
-            {
-                SetMapSquare(liX, liY);
-
-                laDistanceFromHNG[liX] -= lfLength;
-
-                // NaN polarity (FX-AINAN2): `bgt -> next column` @0x82777B08/0x82777B0C -- a NaN
-                // budget falls into the neighbour fill; `<= 0` skipped it.
-                if (!(laDistanceFromHNG[liX] > 0.0f))
-                {
-                    if (liX == 0)
-                    {
-                        if (laDistanceFromHNG[1] > 0.0f)
-                        {
-                            laDistanceFromHNG[0] = laDistanceFromHNG[1];
-                        }
-                    }
-                    else if (liX == KI_HNG_MAP_WIDTH - 1)
-                    {
-                        if (laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2] > 0.0f)
-                        {
-                            laDistanceFromHNG[KI_HNG_MAP_WIDTH - 1] =
-                                laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2];
-                        }
-                    }
-                    else
-                    {
-                        if (laDistanceFromHNG[liX - 1] > 0.0f && laDistanceFromHNG[liX + 1] > 0.0f)
-                        {
-                            laDistanceFromHNG[liX] =
-                                (laDistanceFromHNG[liX - 1] >= laDistanceFromHNG[liX + 1])
-                                    ? laDistanceFromHNG[liX + 1] : laDistanceFromHNG[liX - 1];
-                        }
-                    }
-                }
-            }
-
-            lfLength += lfStep;
-        }
-    }
-}
-
-// ================================================================================================
-// Queries
-// ================================================================================================
-
-// @0x82777E58
-// Distance travelled through the section along the line at lfInterp across it: the left edge's
-// length at interp 0, the right edge's at interp 1, lerped. The X360 spells the lerp
-// `vmaddfp v0, (right - left), left, interp` == (right - left) * interp + left.
-f32 HardNoGoMap::SectionLength(f32 lfInterp)
-{
-    CGS_ASSERT_STREAM_AT(mbReady, "Section cannot give length\n", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 1493);   // BrnHardNoGoMap.cpp:1493; ARTIST 0x82777E78..EEC streams the message
-
-    const f32 lfLeftLength  = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft());
-    const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight());
-
-    return rw::math::vpu::Lerp(lfLeftLength, lfRightLength, lfInterp);
-}
-
-// @0x82783AA8
-// Walk the row at lfHeightInterp in from both ends and report the boundary of the free span:
-// scanning UP from column 0 the first free square's TOP-RIGHT corner is the lRightEdge, and
-// scanning DOWN from column 31 the first free square's TOP-LEFT corner is the lLeftEdge (so
-// column 0 is the world-right side of the road). When a side finds no free square at all it
-// falls back to the extreme column, which is what keeps the pair usable on a fully-occupied row.
+// lfInterpX (across the road) is solved by a FIVE-STEP BINARY SEARCH, not a projection: for a
+// candidate t, lerp the exit edge and the entry edge to t and ask which side of the segment
+// joining those two points lPos lies on (the 2D cross product), then step t half as far again
+// toward the answer. That is the only way to invert the bilinear patch cheaply, and it is why
+// the body is one unrolled-looking VMX block with `li r11, 5`.
 //
-// MapSquareOccupied (not ...Fast) is deliberate: it reports OUT OF RANGE as occupied, so the
-// two scans terminate on their own bounds.
-//
-// The two Vector2 outs take lane 0 and lane 2 of the returned Vector3 (`vrlimi128 v13, v0, 8, 0`
-// then `vrlimi128 v13, v0, 4, 1`) -- i.e. world (x, z), because the map plane IS world (x, z).
-// Lanes z/w of each out are left untouched, exactly as the asm leaves them.
-void HardNoGoMap::FindMaximalEdges(Vector2& lLeftEdge, Vector2& lRightEdge, f32 lfHeightInterp)
+// lfInterpY (along the road) is then just how far lPos is from the entry-edge point as a
+// fraction of the distance between the two lerped points. A degenerate section -- the two
+// points coincident to within FLT_EPSILON -- reports 0.0 rather than dividing.
+void HardNoGoMap::GetHNGInterpXY(Vector2 lPos, f32& lfInterpX, f32& lfInterpY)
 {
-    s32 liIndex;    // DWARF BrnHardNoGoMap.cpp:1515 (ConvertInterpToIndex's width out; ARTIST 0x82783AD8..E0 stores no initial value)
-    bool lbFoundEdge = false;   // :1519
-    s32 liHeight;   // :1521
-    ConvertInterpToIndex(0.0f, lfHeightInterp, liIndex, liHeight);
-
-    s32  liWidth;               // :1522
-    for (liWidth = 0; liWidth < KI_HNG_MAP_WIDTH; ++liWidth)
+    // ARTIST 82777BA0..C20: retain all packed lanes through the five-step search.
+    const __vector4 lLeft = mCurrentAndPreviousLeft.mV;
+    const __vector4 lRight = mCurrentAndPreviousRight.mV;
+    const __vector4 lPreviousLeft = __vpermwi(lLeft, 0xBF);
+    const __vector4 lPreviousRight = __vpermwi(lRight, 0xBF);
+    const __vector4 lCurrentDelta = __vsubfp(lRight, lLeft);
+    const __vector4 lPreviousDelta = __vsubfp(lPreviousRight, lPreviousLeft);
+    const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
+    const __vector4 lZero = __vspltisw(0);
+    __vector4 lInterp = lHalf;
+    __vector4 lStep = __vmulfp(lHalf, lHalf);
+    __vector4 lCurrent;
+    __vector4 lPrevious;
+    for (s32 liIteration = 0; liIteration < KI_HNG_INTERP_ITERATIONS; ++liIteration)
     {
-        if (MapSquareOccupied(liWidth, liHeight))
-        {
-            continue;
-        }
-
-        Convert3DVectorTo2D(GetSquareTopRight(static_cast<u32>(liWidth), static_cast<u32>(liHeight), 0.0f), lRightEdge);
-        lbFoundEdge = true;
-        break;
+        lCurrent = __vmaddfp(lCurrentDelta, lInterp, lLeft);
+        lPrevious = __vmaddfp(lPreviousDelta, lInterp, lPreviousLeft);
+        const __vector4 lUp = __vaddfp(lInterp, lStep);
+        const __vector4 lDown = __vsubfp(lInterp, lStep);
+        lStep = __vmulfp(lStep, lHalf);
+        const __vector4 lA = __vsubfp(lPos.mV, lCurrent);
+        const __vector4 lB = __vsubfp(lPrevious, lCurrent);
+        const __vector4 lCross = __vsubfp(__vmulfp(__vspltw(lB, 0), __vspltw(lA, 1)),
+                                          __vmulfp(__vspltw(lB, 1), __vspltw(lA, 0)));
+        lInterp = __vsel(lDown, lUp, __vcmpgtfp(lCross, lZero));
     }
+    lfInterpX = lInterp.x;
+    Vector2 lPreviousPoint;
+    lPreviousPoint.mV = lPrevious;
+    Vector2 lCurrentPoint;
+    lCurrentPoint.mV = lCurrent;
+    const VecFloat lfLineLength = rw::math::vpu::Magnitude(lPreviousPoint - lCurrentPoint);   // DWARF :684
 
-    if (!lbFoundEdge)
+    if (!rw::math::vpu::IsZero(lfLineLength))   // vandc (fabs) then vcmpgtfp vs flt_820C3B70
     {
-        Convert3DVectorTo2D(GetSquareTopRight(0u, static_cast<u32>(liHeight), 0.0f), lRightEdge);
+        const VecFloat lfDistanceToPointFromPrevious = rw::math::vpu::Magnitude(lPos - lPreviousPoint);   // DWARF :692
+
+        lfInterpY = lfDistanceToPointFromPrevious / lfLineLength;   // SDK VecFloat operator/ : vrefp + 2x Newton-Raphson
     }
-
-    lbFoundEdge = false;
-    for (liWidth = KI_HNG_MAP_WIDTH - 1; liWidth >= 0; --liWidth)
+    else
     {
-        if (MapSquareOccupied(liWidth, liHeight))
-        {
-            continue;
-        }
-
-        Convert3DVectorTo2D(GetSquareTopLeft(static_cast<u32>(liWidth), static_cast<u32>(liHeight), 0.0f), lLeftEdge);
-        lbFoundEdge = true;
-        break;
-    }
-
-    if (!lbFoundEdge)
-    {
-        Convert3DVectorTo2D(GetSquareTopLeft(static_cast<u32>(KI_HNG_MAP_WIDTH - 1), static_cast<u32>(liHeight), 0.0f), lLeftEdge);
+        lfInterpY = 0.0f;   // flt_82001CC0
     }
 }
 
-// @0x82783C28
-// Width of the free span FindMaximalEdges reports on the row at lfHeightInterp. Both out
-// vectors are zeroed first (vspltisw128 v127, 0 into each), so the trailing lanes contribute
-// nothing to the magnitude.
-f32 HardNoGoMap::GetEstimatedRoadWidth(f32 lfHeightInterp)
+// @0x827687D0
+// Interpolants -> integer grid indices, each scaled by its axis' square count and clamped to
+// the last valid index. fctiwz truncates toward zero, which is a plain C cast. The asm stores
+// the unclamped value first and overwrites it in the two clamp arms -- one assignment here.
+void HardNoGoMap::ConvertInterpToIndex(f32 lfInterpX, f32 lfInterpY, s32& liWidth, s32& liHeight)
 {
-    Vector2 lLeftEdge;
-    Vector2 lRightEdge;
-    lLeftEdge.SetZero();
-    lRightEdge.SetZero();
-
-    FindMaximalEdges(lLeftEdge, lRightEdge, lfHeightInterp);
-
-    return vpu::Magnitude(lRightEdge - lLeftEdge);   // ARTIST 0x82783C7C..0x82783CC8.
-}
-
-// @0x82777D60
-// Occupancy of the square lPos falls in, plus how far (in map-width units) the nearest square
-// of the OPPOSITE occupancy is. The row word is INVERTED when the query square is occupied, so
-// one search finds "nearest free" and "nearest occupied" alike; a mask that starts as the two
-// immediate neighbours of the query bit is then grown one ring per step until it hits a set
-// bit. A row with nothing to find (all bits set after the optional inversion) reports 1.0.
-//
-// This is where the row word's SIGNEDNESS bites: the mask grows with `srawi r11, r11, 1`, an
-// ARITHMETIC right shift, so a mask that has reached bit 31 keeps its sign bit filling in from
-// the top. MapData is int32_t (DWARF BrnHardNoGoMap.h:24) precisely for this.
-bool HardNoGoMap::DistanceToHardNoGoEdge(Vector2 lPos, f32& lfDistance)
-{
-    f32 lfX;         // out of GetHNGInterpXY: ARTIST 0x82777D70..78 stores no initial value
-    f32 lfY;
-    GetHNGInterpXY(lPos, lfX, lfY);
-
-    s32 liWidth;     // out of ConvertInterpToIndex: ARTIST 0x82777D7C..8C stores no initial value
-    s32 liHeight;
-    ConvertInterpToIndex(lfX, lfY, liWidth, liHeight);
-
-    MapData lRoadData = mHNGMap[liHeight];                                  // lwzx @ 4*(height+8)
-    MapData lMapMask  = static_cast<MapData>(1u << liWidth);                // li 1 ; slw
-    const bool lbOccupied = ((lRoadData & lMapMask) == lMapMask);
-
-    if (lbOccupied)
+    liWidth = static_cast<s32>(lfInterpX * static_cast<f32>(KI_HNG_MAP_WIDTH));  // flt_82013FA8
+    if (liWidth > KI_HNG_MAP_WIDTH - 1)
     {
-        lRoadData = ~lRoadData;   // not r10, r10 -- now search for the nearest FREE square
+        liWidth = KI_HNG_MAP_WIDTH - 1;
+    }
+    else if (liWidth < 0)
+    {
+        liWidth = 0;
     }
 
-    if (lRoadData == -1)
+    liHeight = static_cast<s32>(lfInterpY * static_cast<f32>(KI_HNG_MAP_HEIGHT)); // flt_820C41E0
+    if (liHeight > KI_HNG_MAP_HEIGHT - 1)
     {
-        lfDistance = 1.0f;    // flt_82001C98
-        return lbOccupied;
+        liHeight = KI_HNG_MAP_HEIGHT - 1;
     }
-
-    f32 lfSpreadCount = 1.0f;
-    lMapMask = (lMapMask >> 1) | static_cast<MapData>(static_cast<u32>(lMapMask) << 1);
-
-    while ((lMapMask & lRoadData) == 0)
+    else if (liHeight < 0)
     {
-        if (lMapMask == -1)
-        {
-            break;            // the mask has saturated the whole row
-        }
-
-        lfSpreadCount += 1.0f;
-        lMapMask |= (lMapMask >> 1) | static_cast<MapData>(static_cast<u32>(lMapMask) << 1);
+        liHeight = 0;
     }
-
-    lfDistance = lfSpreadCount * KF_HNG_SQUARE_WIDTH;   // flt_820C665C == 1/32
-    return lbOccupied;
-}
-
-// ================================================================================================
-// Square access
-// ================================================================================================
-
-// @0x82764898 (inline body at BrnHardNoGoMap.h:255..270 on the console; the three asserts are
-// the header's lines 264/265/266, and the file/line pair the retail build bakes in is replaced
-// by CGS_ASSERT's own __FILE__/__LINE__).
-// The range checks are SIGNED (`cmpwi ..,0 ; blt` then `cmpwi ..,0x20 ; blt`), which is what
-// pins the parameters to int32_t rather than the pseudocode's unsigned.
-bool HardNoGoMap::MapSquareOccupiedFast(s32 liWidth, s32 liHeight)
-{
-    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 264);
-    CGS_ASSERT_STREAM_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad width index " << liWidth << "\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 265);
-    CGS_ASSERT_STREAM_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad height index " << liHeight << "\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 266);
-
-    // DWARF local BrnHardNoGoMap.h:270. The asm's subf/cntlzw/extrwi tail is the compiler's
-    // way of yielding the == comparison as a BOOL.
-    const MapData lMapMask = static_cast<MapData>(1u << liWidth);
-    return (mHNGMap[liHeight] & lMapMask) == lMapMask;
 }
 
 // @0x82768858 (out of line, BrnHardNoGoMap.cpp:868).
@@ -524,19 +554,6 @@ bool HardNoGoMap::MapSquareOccupied(s32 liWidth, s32 liHeight)
 
     const MapData lMapMask = static_cast<MapData>(1u << liWidth);
     return (mHNGMap[liHeight] & lMapMask) == lMapMask;
-}
-
-// @0x82764A80 (inline body at BrnHardNoGoMap.h:280..291; asserts at the header's 287/288/289 --
-// note the range asserts run BEFORE the ready assert here, the opposite order to
-// MapSquareOccupiedFast, and the bit set afterwards is unconditional).
-void HardNoGoMap::SetMapSquare(s32 liWidth, s32 liHeight)
-{
-    CGS_ASSERT_STREAM_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad Width of " << liWidth, CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 287);
-    CGS_ASSERT_STREAM_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad Height of " << liHeight, CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 288);
-    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 289);
-
-    const MapData lMapBit = static_cast<MapData>(1u << liWidth);   // DWARF local, h:291
-    mHNGMap[liHeight] |= lMapBit;
 }
 
 // ================================================================================================
@@ -632,163 +649,34 @@ Vector3 HardNoGoMap::GetSquareCentre(u32 luWidth, u32 luHeight, f32 lfHeight)
                     (lRight.mV.z - lLeft.mV.z) * lfWidthInterp + lLeft.mV.z); return lResult; }
 }
 
-// @0x82782BC0
-// Rasterise one 2D segment into the grid with a DDA: map both endpoints to (column, row) in
-// float square space, clamped to [0, 31] x [0, 7] (the clamps are float, and 31.0f / 7.0f, not
-// the 32 / 8 the interp scale uses -- flt_820323F4 / flt_820054D0), then step from one to the
-// other in max(|dx|, |dy|) + 1 whole steps, marking the square under the cursor each time.
-//
-// The degenerate case is explicit in the asm: if |dx| <= |dy| AND dy == 0 the step count is 1
-// and the increment scale stays 0.0f (f0 is never divided), so exactly one square is marked.
-void HardNoGoMap::WriteIntoMap(Vector2 lStart, Vector2 lEnd)
+// One solid quad over the squares [liStartHeight, liEndHeight) of column liWidth (its corners are
+// the top-left corners of the bounding columns and rows), then the section's right edge (current
+// to previous right corner) and left edge, all at world height lfHeight.
+void HardNoGoMap::RenderHNGSquare(s32 liWidth, s32 liStartHeight, s32 liEndHeight, f32 lfHeight,
+                                  CgsDev::RGBA lColour)
 {
-    f32 lfStartInterpX = 0.0f;
-    f32 lfStartInterpY = 0.0f;
-    GetHNGInterpXY(lStart, lfStartInterpX, lfStartInterpY);
+    const u32 luLeft  = static_cast<u32>(liWidth);
+    const u32 luRight = static_cast<u32>(liWidth + 1);
 
-    f32 lfEndInterpX = 0.0f;
-    f32 lfEndInterpY = 0.0f;
-    GetHNGInterpXY(lEnd, lfEndInterpX, lfEndInterpY);
+    const Vector3 lEndLeft    = GetSquareTopLeft(luLeft,  static_cast<u32>(liEndHeight),   lfHeight);
+    const Vector3 lEndRight   = GetSquareTopLeft(luRight, static_cast<u32>(liEndHeight),   lfHeight);
+    const Vector3 lStartRight = GetSquareTopLeft(luRight, static_cast<u32>(liStartHeight), lfHeight);
+    const Vector3 lStartLeft  = GetSquareTopLeft(luLeft,  static_cast<u32>(liStartHeight), lfHeight);
 
-    const f32 lfMaxWidth  = static_cast<f32>(KI_HNG_MAP_WIDTH  - 1);   // flt_820323F4 == 31.0f
-    const f32 lfMaxHeight = static_cast<f32>(KI_HNG_MAP_HEIGHT - 1);   // flt_820054D0 ==  7.0f
+    CgsDev::DebugInterface lDebugInterface;
+    lDebugInterface.GetRender().DrawSolidQuad(lEndLeft, lEndRight, lStartRight, lStartLeft, lColour);
 
-    // fsel(-v, 0, v) then fsel(C - v, v, C) -- clamp low to 0, then high to C.
-    f32 lfStartSquareX = lfStartInterpX * static_cast<f32>(KI_HNG_MAP_WIDTH);
-    f32 lfStartSquareY = lfStartInterpY * static_cast<f32>(KI_HNG_MAP_HEIGHT);
-    f32 lfEndSquareX   = lfEndInterpX   * static_cast<f32>(KI_HNG_MAP_WIDTH);
-    f32 lfEndSquareY   = lfEndInterpY   * static_cast<f32>(KI_HNG_MAP_HEIGHT);
+    const Vector2 lCurrentLeft   = GetCurrentLeft();
+    const Vector2 lCurrentRight  = GetCurrentRight();
+    const Vector2 lPreviousLeft  = GetPreviousLeft();
+    const Vector2 lPreviousRight = GetPreviousRight();
 
-    // NaN polarity (FX-AINAN2): spelt as the fsels (0x82782C48..0x82782C58..0x82782CA4). fsel
-    // takes its THIRD operand on an unordered test, so a NaN survives the low clamp (-> v) and
-    // becomes the MAXIMUM at the high one (-> 31 / 7): the console always rasterises an in-grid
-    // square. The old if/if kept the NaN, and (s32)NaN indexed SetMapSquare out of the grid.
-    lfStartSquareX = (-lfStartSquareX >= 0.0f) ? 0.0f : lfStartSquareX;   // fneg ; fsel
-    lfStartSquareY = (-lfStartSquareY >= 0.0f) ? 0.0f : lfStartSquareY;
-    lfEndSquareX   = (-lfEndSquareX   >= 0.0f) ? 0.0f : lfEndSquareX;
-    lfEndSquareY   = (-lfEndSquareY   >= 0.0f) ? 0.0f : lfEndSquareY;
-
-    lfStartSquareX = ((lfMaxWidth  - lfStartSquareX) >= 0.0f) ? lfStartSquareX : lfMaxWidth;   // fsubs ; fsel
-    lfEndSquareX   = ((lfMaxWidth  - lfEndSquareX)   >= 0.0f) ? lfEndSquareX   : lfMaxWidth;
-    lfStartSquareY = ((lfMaxHeight - lfStartSquareY) >= 0.0f) ? lfStartSquareY : lfMaxHeight;
-    lfEndSquareY   = ((lfMaxHeight - lfEndSquareY)   >= 0.0f) ? lfEndSquareY   : lfMaxHeight;
-
-    const f32 lfDeltaX = lfEndSquareX - lfStartSquareX;
-    const f32 lfDeltaY = lfEndSquareY - lfStartSquareY;
-
-    s32 liSteps     = 1;
-    f32 lfStepScale = 0.0f;
-
-    if (fabsf(lfDeltaX) > fabsf(lfDeltaY))
-    {
-        liSteps     = static_cast<s32>(fabsf(lfDeltaX)) + 1;   // fctiwz truncates toward zero
-        lfStepScale = 1.0f / fabsf(lfDeltaX);
-    }
-    else if (lfDeltaY != 0.0f)
-    {
-        liSteps     = static_cast<s32>(fabsf(lfDeltaY)) + 1;
-        lfStepScale = 1.0f / fabsf(lfDeltaY);
-    }
-
-    const f32 lfStepX = lfDeltaX * lfStepScale;
-    const f32 lfStepY = lfDeltaY * lfStepScale;
-
-    f32 lfSquareX = lfStartSquareX;
-    f32 lfSquareY = lfStartSquareY;
-
-    for (s32 liStep = 0; liStep < liSteps; ++liStep)
-    {
-        SetMapSquare(static_cast<s32>(lfSquareX), static_cast<s32>(lfSquareY));
-
-        lfSquareX += lfStepX;
-        lfSquareY += lfStepY;
-    }
-}
-
-// @0x82777BA0
-// World position -> the map's two interpolants.
-//
-// lfInterpX (across the road) is solved by a FIVE-STEP BINARY SEARCH, not a projection: for a
-// candidate t, lerp the exit edge and the entry edge to t and ask which side of the segment
-// joining those two points lPos lies on (the 2D cross product), then step t half as far again
-// toward the answer. That is the only way to invert the bilinear patch cheaply, and it is why
-// the body is one unrolled-looking VMX block with `li r11, 5`.
-//
-// lfInterpY (along the road) is then just how far lPos is from the entry-edge point as a
-// fraction of the distance between the two lerped points. A degenerate section -- the two
-// points coincident to within FLT_EPSILON -- reports 0.0 rather than dividing.
-void HardNoGoMap::GetHNGInterpXY(Vector2 lPos, f32& lfInterpX, f32& lfInterpY)
-{
-    // ARTIST 82777BA0..C20: retain all packed lanes through the five-step search.
-    const __vector4 lLeft = mCurrentAndPreviousLeft.mV;
-    const __vector4 lRight = mCurrentAndPreviousRight.mV;
-    const __vector4 lPreviousLeft = __vpermwi(lLeft, 0xBF);
-    const __vector4 lPreviousRight = __vpermwi(lRight, 0xBF);
-    const __vector4 lCurrentDelta = __vsubfp(lRight, lLeft);
-    const __vector4 lPreviousDelta = __vsubfp(lPreviousRight, lPreviousLeft);
-    const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-    const __vector4 lZero = __vspltisw(0);
-    __vector4 lInterp = lHalf;
-    __vector4 lStep = __vmulfp(lHalf, lHalf);
-    __vector4 lCurrent;
-    __vector4 lPrevious;
-    for (s32 liIteration = 0; liIteration < KI_HNG_INTERP_ITERATIONS; ++liIteration)
-    {
-        lCurrent = __vmaddfp(lCurrentDelta, lInterp, lLeft);
-        lPrevious = __vmaddfp(lPreviousDelta, lInterp, lPreviousLeft);
-        const __vector4 lUp = __vaddfp(lInterp, lStep);
-        const __vector4 lDown = __vsubfp(lInterp, lStep);
-        lStep = __vmulfp(lStep, lHalf);
-        const __vector4 lA = __vsubfp(lPos.mV, lCurrent);
-        const __vector4 lB = __vsubfp(lPrevious, lCurrent);
-        const __vector4 lCross = __vsubfp(__vmulfp(__vspltw(lB, 0), __vspltw(lA, 1)),
-                                          __vmulfp(__vspltw(lB, 1), __vspltw(lA, 0)));
-        lInterp = __vsel(lDown, lUp, __vcmpgtfp(lCross, lZero));
-    }
-    lfInterpX = lInterp.x;
-    Vector2 lPreviousPoint;
-    lPreviousPoint.mV = lPrevious;
-    Vector2 lCurrentPoint;
-    lCurrentPoint.mV = lCurrent;
-    const VecFloat lfLineLength = rw::math::vpu::Magnitude(lPreviousPoint - lCurrentPoint);   // DWARF :684
-
-    if (!rw::math::vpu::IsZero(lfLineLength))   // vandc (fabs) then vcmpgtfp vs flt_820C3B70
-    {
-        const VecFloat lfDistanceToPointFromPrevious = rw::math::vpu::Magnitude(lPos - lPreviousPoint);   // DWARF :692
-
-        lfInterpY = lfDistanceToPointFromPrevious / lfLineLength;   // SDK VecFloat operator/ : vrefp + 2x Newton-Raphson
-    }
-    else
-    {
-        lfInterpY = 0.0f;   // flt_82001CC0
-    }
-}
-
-// @0x827687D0
-// Interpolants -> integer grid indices, each scaled by its axis' square count and clamped to
-// the last valid index. fctiwz truncates toward zero, which is a plain C cast. The asm stores
-// the unclamped value first and overwrites it in the two clamp arms -- one assignment here.
-void HardNoGoMap::ConvertInterpToIndex(f32 lfInterpX, f32 lfInterpY, s32& liWidth, s32& liHeight)
-{
-    liWidth = static_cast<s32>(lfInterpX * static_cast<f32>(KI_HNG_MAP_WIDTH));  // flt_82013FA8
-    if (liWidth > KI_HNG_MAP_WIDTH - 1)
-    {
-        liWidth = KI_HNG_MAP_WIDTH - 1;
-    }
-    else if (liWidth < 0)
-    {
-        liWidth = 0;
-    }
-
-    liHeight = static_cast<s32>(lfInterpY * static_cast<f32>(KI_HNG_MAP_HEIGHT)); // flt_820C41E0
-    if (liHeight > KI_HNG_MAP_HEIGHT - 1)
-    {
-        liHeight = KI_HNG_MAP_HEIGHT - 1;
-    }
-    else if (liHeight < 0)
-    {
-        liHeight = 0;
-    }
+    const Vector3 lCurrentRight3( lCurrentRight.mV.x, lfHeight, lCurrentRight.mV.y);
+    const Vector3 lPreviousRight3( lPreviousRight.mV.x, lfHeight, lPreviousRight.mV.y);
+    const Vector3 lCurrentLeft3( lCurrentLeft.mV.x, lfHeight, lCurrentLeft.mV.y);
+    const Vector3 lPreviousLeft3( lPreviousLeft.mV.x, lfHeight, lPreviousLeft.mV.y);
+    lDebugInterface.GetRender().DrawLine(lCurrentRight3, lPreviousRight3, rw::RGBA(255, 0, 0, 255));
+    lDebugInterface.GetRender().DrawLine(lCurrentLeft3, lPreviousLeft3, rw::RGBA(0, 255, 0, 255));
 }
 
 // ================================================================================================
@@ -860,35 +748,150 @@ void HardNoGoMap::Render(Vector3 lPosition)
     }
 }
 
-// One solid quad over the squares [liStartHeight, liEndHeight) of column liWidth (its corners are
-// the top-left corners of the bounding columns and rows), then the section's right edge (current
-// to previous right corner) and left edge, all at world height lfHeight.
-void HardNoGoMap::RenderHNGSquare(s32 liWidth, s32 liStartHeight, s32 liEndHeight, f32 lfHeight,
-                                  CgsDev::RGBA lColour)
+// @0x82777D60
+// Occupancy of the square lPos falls in, plus how far (in map-width units) the nearest square
+// of the OPPOSITE occupancy is. The row word is INVERTED when the query square is occupied, so
+// one search finds "nearest free" and "nearest occupied" alike; a mask that starts as the two
+// immediate neighbours of the query bit is then grown one ring per step until it hits a set
+// bit. A row with nothing to find (all bits set after the optional inversion) reports 1.0.
+//
+// This is where the row word's SIGNEDNESS bites: the mask grows with `srawi r11, r11, 1`, an
+// ARITHMETIC right shift, so a mask that has reached bit 31 keeps its sign bit filling in from
+// the top. MapData is int32_t (DWARF BrnHardNoGoMap.h:24) precisely for this.
+bool HardNoGoMap::DistanceToHardNoGoEdge(Vector2 lPos, f32& lfDistance)
 {
-    const u32 luLeft  = static_cast<u32>(liWidth);
-    const u32 luRight = static_cast<u32>(liWidth + 1);
+    f32 lfX;         // out of GetHNGInterpXY: ARTIST 0x82777D70..78 stores no initial value
+    f32 lfY;
+    GetHNGInterpXY(lPos, lfX, lfY);
 
-    const Vector3 lEndLeft    = GetSquareTopLeft(luLeft,  static_cast<u32>(liEndHeight),   lfHeight);
-    const Vector3 lEndRight   = GetSquareTopLeft(luRight, static_cast<u32>(liEndHeight),   lfHeight);
-    const Vector3 lStartRight = GetSquareTopLeft(luRight, static_cast<u32>(liStartHeight), lfHeight);
-    const Vector3 lStartLeft  = GetSquareTopLeft(luLeft,  static_cast<u32>(liStartHeight), lfHeight);
+    s32 liWidth;     // out of ConvertInterpToIndex: ARTIST 0x82777D7C..8C stores no initial value
+    s32 liHeight;
+    ConvertInterpToIndex(lfX, lfY, liWidth, liHeight);
 
-    CgsDev::DebugInterface lDebugInterface;
-    lDebugInterface.GetRender().DrawSolidQuad(lEndLeft, lEndRight, lStartRight, lStartLeft, lColour);
+    MapData lRoadData = mHNGMap[liHeight];                                  // lwzx @ 4*(height+8)
+    MapData lMapMask  = static_cast<MapData>(1u << liWidth);                // li 1 ; slw
+    const bool lbOccupied = ((lRoadData & lMapMask) == lMapMask);
 
-    const Vector2 lCurrentLeft   = GetCurrentLeft();
-    const Vector2 lCurrentRight  = GetCurrentRight();
-    const Vector2 lPreviousLeft  = GetPreviousLeft();
-    const Vector2 lPreviousRight = GetPreviousRight();
+    if (lbOccupied)
+    {
+        lRoadData = ~lRoadData;   // not r10, r10 -- now search for the nearest FREE square
+    }
 
-    const Vector3 lCurrentRight3( lCurrentRight.mV.x, lfHeight, lCurrentRight.mV.y);
-    const Vector3 lPreviousRight3( lPreviousRight.mV.x, lfHeight, lPreviousRight.mV.y);
-    const Vector3 lCurrentLeft3( lCurrentLeft.mV.x, lfHeight, lCurrentLeft.mV.y);
-    const Vector3 lPreviousLeft3( lPreviousLeft.mV.x, lfHeight, lPreviousLeft.mV.y);
-    lDebugInterface.GetRender().DrawLine(lCurrentRight3, lPreviousRight3, rw::RGBA(255, 0, 0, 255));
-    lDebugInterface.GetRender().DrawLine(lCurrentLeft3, lPreviousLeft3, rw::RGBA(0, 255, 0, 255));
+    if (lRoadData == -1)
+    {
+        lfDistance = 1.0f;    // flt_82001C98
+        return lbOccupied;
+    }
+
+    f32 lfSpreadCount = 1.0f;
+    lMapMask = (lMapMask >> 1) | static_cast<MapData>(static_cast<u32>(lMapMask) << 1);
+
+    while ((lMapMask & lRoadData) == 0)
+    {
+        if (lMapMask == -1)
+        {
+            break;            // the mask has saturated the whole row
+        }
+
+        lfSpreadCount += 1.0f;
+        lMapMask |= (lMapMask >> 1) | static_cast<MapData>(static_cast<u32>(lMapMask) << 1);
+    }
+
+    lfDistance = lfSpreadCount * KF_HNG_SQUARE_WIDTH;   // flt_820C665C == 1/32
+    return lbOccupied;
 }
+
+// ================================================================================================
+// Queries
+// ================================================================================================
+
+// @0x82777E58
+// Distance travelled through the section along the line at lfInterp across it: the left edge's
+// length at interp 0, the right edge's at interp 1, lerped. The X360 spells the lerp
+// `vmaddfp v0, (right - left), left, interp` == (right - left) * interp + left.
+f32 HardNoGoMap::SectionLength(f32 lfInterp)
+{
+    CGS_ASSERT_STREAM_AT(mbReady, "Section cannot give length\n", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 1493);   // BrnHardNoGoMap.cpp:1493; ARTIST 0x82777E78..EEC streams the message
+
+    const f32 lfLeftLength  = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft());
+    const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight());
+
+    return rw::math::vpu::Lerp(lfLeftLength, lfRightLength, lfInterp);
+}
+
+// @0x82783AA8
+// Walk the row at lfHeightInterp in from both ends and report the boundary of the free span:
+// scanning UP from column 0 the first free square's TOP-RIGHT corner is the lRightEdge, and
+// scanning DOWN from column 31 the first free square's TOP-LEFT corner is the lLeftEdge (so
+// column 0 is the world-right side of the road). When a side finds no free square at all it
+// falls back to the extreme column, which is what keeps the pair usable on a fully-occupied row.
+//
+// MapSquareOccupied (not ...Fast) is deliberate: it reports OUT OF RANGE as occupied, so the
+// two scans terminate on their own bounds.
+//
+// The two Vector2 outs take lane 0 and lane 2 of the returned Vector3 (`vrlimi128 v13, v0, 8, 0`
+// then `vrlimi128 v13, v0, 4, 1`) -- i.e. world (x, z), because the map plane IS world (x, z).
+// Lanes z/w of each out are left untouched, exactly as the asm leaves them.
+void HardNoGoMap::FindMaximalEdges(Vector2& lLeftEdge, Vector2& lRightEdge, f32 lfHeightInterp)
+{
+    s32 liIndex;    // DWARF BrnHardNoGoMap.cpp:1515 (ConvertInterpToIndex's width out; ARTIST 0x82783AD8..E0 stores no initial value)
+    bool lbFoundEdge = false;   // :1519
+    s32 liHeight;   // :1521
+    ConvertInterpToIndex(0.0f, lfHeightInterp, liIndex, liHeight);
+
+    s32  liWidth;               // :1522
+    for (liWidth = 0; liWidth < KI_HNG_MAP_WIDTH; ++liWidth)
+    {
+        if (MapSquareOccupied(liWidth, liHeight))
+        {
+            continue;
+        }
+
+        Convert3DVectorTo2D(GetSquareTopRight(static_cast<u32>(liWidth), static_cast<u32>(liHeight), 0.0f), lRightEdge);
+        lbFoundEdge = true;
+        break;
+    }
+
+    if (!lbFoundEdge)
+    {
+        Convert3DVectorTo2D(GetSquareTopRight(0u, static_cast<u32>(liHeight), 0.0f), lRightEdge);
+    }
+
+    lbFoundEdge = false;
+    for (liWidth = KI_HNG_MAP_WIDTH - 1; liWidth >= 0; --liWidth)
+    {
+        if (MapSquareOccupied(liWidth, liHeight))
+        {
+            continue;
+        }
+
+        Convert3DVectorTo2D(GetSquareTopLeft(static_cast<u32>(liWidth), static_cast<u32>(liHeight), 0.0f), lLeftEdge);
+        lbFoundEdge = true;
+        break;
+    }
+
+    if (!lbFoundEdge)
+    {
+        Convert3DVectorTo2D(GetSquareTopLeft(static_cast<u32>(KI_HNG_MAP_WIDTH - 1), static_cast<u32>(liHeight), 0.0f), lLeftEdge);
+    }
+}
+
+// @0x82783C28
+// Width of the free span FindMaximalEdges reports on the row at lfHeightInterp. Both out
+// vectors are zeroed first (vspltisw128 v127, 0 into each), so the trailing lanes contribute
+// nothing to the magnitude.
+f32 HardNoGoMap::GetEstimatedRoadWidth(f32 lfHeightInterp)
+{
+    Vector2 lLeftEdge;
+    Vector2 lRightEdge;
+    lLeftEdge.SetZero();
+    lRightEdge.SetZero();
+
+    FindMaximalEdges(lLeftEdge, lRightEdge, lfHeightInterp);
+
+    return vpu::Magnitude(lRightEdge - lLeftEdge);   // ARTIST 0x82783C7C..0x82783CC8.
+}
+
 }
 
 #undef CGS_ARTIST_FILE_AISECTIONSDATA_H

@@ -40,8 +40,6 @@ namespace CgsContainers
 // - The DWARF signatures differ where explicit instantiations in other directories depend on
 //   ours: AppendArray is a member template on the other array's capacity
 //   (??$AppendArray@$0CA@@...) and InsertBefore takes a T&.
-// - h:201 Construct(uint32_t) is declared by the DWARF; no ARTIST copy attests its body, so it
-//   is not reconstructed.
 //
 //
 template <typename T, u32 N>
@@ -62,6 +60,10 @@ public:
 
     // Construct h:186 / Clear h:355: empty but usable (count 0).
     inline void Construct();
+
+    // Construct h:201: take a length, the slots keep what they hold. No out-of-line copy: PS3 (h:203) and ARTIST
+    // (0x82789B54..0x82789B9C) inline it in BrnAI::RaceBalancingManager::OnRaceStart.
+    void Construct(u32 luLength) { miCount = luLength; }
 
     // Append h:215: push one element.
     inline void Append(const T& lrElement);

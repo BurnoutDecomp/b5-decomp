@@ -18,6 +18,7 @@
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"     // CgsModule::EventQueue<T,N>
 #include "GameSource/BurnoutConstants.h"                     // EGlobalRaceCarIndex
 #include "GameSource/World/AI/BrnAISharedConstants.h"        // BrnAI::EResetType
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // CGS_ASSERT_STREAM_AT (Construct's range assert)
 
 namespace BrnAI
 {
@@ -40,7 +41,19 @@ namespace BrnAI
             void Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex,
                            f32 lfResetSpeed,
                            f32 lfResetDistance,
-                           BrnAI::EResetType leResetType);
+                           BrnAI::EResetType leResetType)
+            {
+                // DWARF BrnAIModuleRequestInterface.h:129..:134; PS3 and ARTIST (0x82766CDC..0x82766D5C) inline it from here.
+                CGS_ASSERT_STREAM_AT(leGlobalRaceCarIndex >= 0 &&
+                                         leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                                     "Invalid race car index: " << static_cast<s32>(leGlobalRaceCarIndex) << "\n",
+                                     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\SharedIO/BrnAIModuleRequestInterface.h", 129);
+
+                meGlobalRaceCarIndex = leGlobalRaceCarIndex;   // +0x0
+                mfResetSpeed         = lfResetSpeed;           // +0x4
+                mfResetDistance      = lfResetDistance;        // +0x8
+                meResetType          = leResetType;            // +0xC
+            }
 
             f32               GetResetSpeed() const       { return mfResetSpeed; }
             f32               GetResetDistance() const     { return mfResetDistance; }

@@ -36,7 +36,7 @@ namespace BrnAI
     {
         void Construct();                                 // :32
         bool Prepare();                                   // :35
-        void SetAggression(f32 lfAggression);             // :39
+        void SetAggression(f32 lfAggressionLevel);        // :39
         s32  GetTakedownCount();                          // :42
         f32  GetAggressionLevel() const;                  // :45
 
@@ -83,7 +83,7 @@ namespace BrnAI
         f32  GetProximityToSpeedMatch() const        { return mfProximitySpeedMatch; }          // :59
         f32  GetTimeForSpeedMatch() const            { return mfTimeForSpeedMatch; }            // :62
         f32  GetRelativeSpeedForMatch() const        { return mfRelativeSpeedForSpeedMatch; }   // :65
-        void SetRelativeSpeedForMatch(f32 lfValue);       // :68
+        void SetRelativeSpeedForMatch(f32 lfValue)   { mfRelativeSpeedForSpeedMatch = lfValue; }      // :68 (body :133)
         f32  GetAcclerationRateForSpeedMatch() const { return mfAcclerationRateForSpeedMatch; } // :71
         // @0x827646C8 -- store the speed-match acceleration rate (asserts lfValue in [0,1]); the assert is at header line 99.
         void SetAcclerationRateForSpeedMatch(f32 lfValue) // :74 (body :97)

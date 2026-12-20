@@ -1,3 +1,4 @@
+
 // BrnAI::RaceBalancingManager -- the five standalone X360 symbols of the race
 // rubber-band controller. The manager keeps, per opponent slot, a speed-ratio curve
 // (RaceBalancingGraph) and a par-time model (RaceBalancingRoute); from those it derives
@@ -30,6 +31,46 @@
 
 namespace BrnAI
 {
+// ---- the extern tuning constants BrnRaceBalancingManager.h:56.. declares (DWARF :102..:108); defined here
+// 2026-09-03 (conductor). KF_DEFAULT_SPEED is .bss flt_8300D7F8 with its dyn-init in an export hole:
+// @0x82C69488 `lfs f13, flt_820C4158 (60.0) ; fmuls f0, f0, flt_82F31928 (0.44704) ; stfs f0, 0x8300D7F8`
+// -- 60 mph in m/s. The band limits are rodata, each read from image.bin at the address given.
+// .rdata 0x820C488C / 0x820C4890 / 0x820C4894, directly before KF_SPEED_DIFFERENCE_MULTIPLIER (0x820C4898). Their readers
+// load them without the unit's constant base, as external symbols; the first two are also the 5.0 and 20.0 of the whole unit.
+// The 20.0 at 0x820C4890 (RaceBalancingRoute::Construct's X360-only high penalty) has no DWARF name: it stays a literal (open).
+const f32 RaceBalancingRoute::KF_TAKEN_DOWN_TIME_PENALTY      = 5.0f;   // flt_820C488C
+const f32 KF_TARGET_TIME_TOLERANCE               = 3.0f;               // flt_820C4894 (DWARF BrnRaceBalancingManager.h:103; no reader)
+const f32 KF_DEFAULT_SPEED                       = 60.0f * CgsCore::KF_MPH_TO_MPS;   // 26.8224 (.bss flt_8300D7F8 <- flt_820C4158 * CgsCore::KF_MPH_TO_MPS 0x82F31928, dyn-init 0x82C69488)
+const f32 KF_SPEED_DIFFERENCE_MULTIPLIER         = 0.1f;               // flt_820C424C
+const f32 KF_MAX_SPEED_MULTIPLIER_IN_RANGE       = 1.1f;               // flt_820C3D90
+const f32 KF_MIN_SPEED_MULTIPLIER_IN_RANGE       = 0.9f;               // flt_820C48A0
+const f32 KF_MAX_SPEED_MULTIPLIER_OUT_OF_RANGE   = 1.2f;               // flt_820C48A4
+const f32 KF_MIN_SPEED_MULTIPLIER_OUT_OF_RANGE   = 0.8f;               // flt_820C4330
+// DWARF :109. The multiplier Update applies to the race clock while the player is crashing:
+// AIModule::Update 0x8279B6A4/0x8279B6AC `lfs f0, flt_820C4168` -- x360rd 820C4168 == 0x3F000000.
+const f32 KF_PLAYER_CRASHING_TIME_FACTOR         = 0.5f;               // flt_820C4168
+
+// Never called -- pins the touched private offsets so the compile gate enforces the X360
+// layout (offsetof needs this member-function context to see the private members).
+void RaceBalancingManager::_AssertLayout()
+{
+    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, maRaceBalancingGraphs) == 0x0000),
+                  "maRaceBalancingGraphs @ +0");
+    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, maRaceBalancingRoutes) == 0x01C4),
+                  "maRaceBalancingRoutes @ +0x1C4");
+    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, mfRaceTime)            == 0x4870),
+                  "mfRaceTime @ +0x4870");
+    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, miCheckpointCount)     == 0x4874),
+                  "miCheckpointCount @ +0x4874");
+    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, mbInRace)              == 0x4878),
+                  "mbInRace @ +0x4878");
+    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, mbOnStartLine)         == 0x4879),
+                  "mbOnStartLine @ +0x4879");
+    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, mRaceBalancingDebugComponent) == 0x487C),
+                  "mRaceBalancingDebugComponent @ +0x487C");
+    CGS_STATIC_ASSERT((sizeof(RaceBalancingManager) == 0x4898), "RaceBalancingManager size");
+}
+
 // ARTIST AIModule::Construct 0x82794D44..0x82794D8C.
 void RaceBalancingManager::Construct(AIModule* lpAIModule)
 {
@@ -62,25 +103,11 @@ void RaceBalancingManager::OnRaceStart(const CgsContainers::Array<RaceBalancingG
     maRaceBalancingGraphs.Construct();
     maRaceBalancingGraphs.AppendArray(*lpRaceBalancingGraphArray);
 
-    // One route per graph (opponent). The X360 sets the route table's live count to the graph
-    // count up-front then fills slots 0..count-1 in place; appending each freshly-reset route
-    // (AddNew == reserve next slot, count++) reaches the identical end state via the public API.
-    maRaceBalancingRoutes.Construct();
-    const u32 luOpponentCount = maRaceBalancingGraphs.GetLength();
-    for (u32 luOpponent = 0; luOpponent < luOpponentCount; ++luOpponent)
+    // One route per graph (opponent): the route table takes the graph count, then each route is reset in place.
+    maRaceBalancingRoutes.Construct(lpRaceBalancingGraphArray->GetLength());                       // PS3 :92
+    for (u32 luGraphIndex = 0; luGraphIndex < maRaceBalancingRoutes.GetLength(); ++luGraphIndex)   // :93
     {
-        RaceBalancingRoute* lpRoute = maRaceBalancingRoutes.AddNew();
-
-        // Inlined per-route reset (the X360 emits these six stores directly; manager is a
-        // friend of RaceBalancingRoute so the de-inlined named writes are faithful).
-        lpRoute->miTimeCount              = 0;            // +0xA00
-        lpRoute->miTakenDownCount         = 0;            // +0xA04
-        lpRoute->miCurrentCheckpointIndex = 0;            // +0xA08
-        lpRoute->mfDistance               = 0.0f;         // +0xA0C
-        lpRoute->mbValid                  = false;        // +0xA14
-        // Per-takedown seconds penalty: 20.0s (0x41A00000) when the high-penalty flag is set,
-        // else 5.0s (0x40A00000). Literals visible in the X360 pseudocode (not fabricated).
-        lpRoute->mfTakenDownTimePenalty   = lbHighTakenDownPenalty ? 20.0f : 5.0f; // +0xA10
+        maRaceBalancingRoutes[luGraphIndex].Construct(lbHighTakenDownPenalty);
     }
 
     mfRaceTime        = 0.0f;             // +0x4870
@@ -114,14 +141,6 @@ void RaceBalancingManager::OnRaceEnd()
     maRaceBalancingGraphs.Clear();        // +0x01C0 count -> 0
     maRaceBalancingRoutes.Clear();        // +0x486C count -> 0
     miCheckpointCount = 0;                // +0x4874
-}
-
-// DecFIGS BrnRaceBalancingManager.cpp:252. ARTIST inlines the in-race gate,
-// route lookup and tally increment in AIModule::OnPlayerTakedown at 0x8278A768..0x8278A790.
-void RaceBalancingManager::OnOpponentTakenDown(const AICar* lpAICar)
-{
-    if (mbInRace)
-        maRaceBalancingRoutes[lpAICar->GetOpponentIndex()].OnTakenDown();
 }
 
 // ===========================================================================================
@@ -238,39 +257,45 @@ void RaceBalancingManager::OnOpponentReachedCheckpoint(const AICar* lpAICar, s32
     }
 }
 
-// ===========================================================================================
-// ComputeParSpeed @0x82789EC0  (private)
-// The "par" speed for this opponent at its current route position: sample the opponent's
-// speed-ratio curve at its race-completion fraction, then convert that ratio into a concrete
-// section speed. Returns KF_DEFAULT_SPEED when the racer has no valid route or the race is
-// not running.
-// ===========================================================================================
-f32 RaceBalancingManager::ComputeParSpeed(GraphType leGraphType, const AICar* lpAICar,
-                                          const AISectionsData* lpAISectionsData) const
+// DecFIGS BrnRaceBalancingManager.cpp:252. ARTIST inlines the in-race gate,
+// route lookup and tally increment in AIModule::OnPlayerTakedown at 0x8278A768..0x8278A790.
+void RaceBalancingManager::OnOpponentTakenDown(const AICar* lpAICar)
 {
-    if (!(lpAICar->HasValidRoute() && mbInRace))
+    if (mbInRace)
+        maRaceBalancingRoutes[lpAICar->GetOpponentIndex()].OnTakenDown();
+}
+
+// ===========================================================================================
+// CalculateScheduleOffset @0x82789E00
+// Fills lafOutScheduleOffsets[2] with how far (in seconds) this opponent is from its AHEAD and
+// BEHIND par schedules at the current checkpoint: positive == that much par time still remains
+// (ahead of where it "should" be), relative to the live race clock. Both entries are 0 when the
+// racer has no valid route / the race is not running / the route timing is not yet valid.
+//   [E_GRAPH_TYPE_AHEAD]  = parTime(AHEAD,  nextNode) - raceTime
+//   [E_GRAPH_TYPE_BEHIND] = parTime(BEHIND, nextNode) - raceTime
+// (The X360 writes the BEHIND entry first, then the AHEAD entry.)
+// ===========================================================================================
+void RaceBalancingManager::CalculateScheduleOffset(const AICar* lpAICar,
+                                                   f32* lafOutScheduleOffsets) const
+{
+    lafOutScheduleOffsets[E_GRAPH_TYPE_BEHIND] = 0.0f;
+    lafOutScheduleOffsets[E_GRAPH_TYPE_AHEAD]  = 0.0f;
+
+    if (mbInRace)
     {
-        return KF_DEFAULT_SPEED;   // flt_8300D7F8
+        // DWARF :318 local lpRaceBalancingRoute; GetNextRouteNodeIndex is called per GetTime
+        // (ARTIST reloads +0x1524 for each, 0x82789E84 / 0x82789EA4).
+        const RaceBalancingRoute* lpRaceBalancingRoute =
+            &maRaceBalancingRoutes[lpAICar->GetOpponentIndex()];
+
+        if (lpAICar->HasValidRoute() && lpRaceBalancingRoute->mbValid)
+        {
+            lafOutScheduleOffsets[E_GRAPH_TYPE_BEHIND] =
+                lpRaceBalancingRoute->GetTime(E_GRAPH_TYPE_BEHIND, lpAICar->GetNextRouteNodeIndex()) - mfRaceTime;
+            lafOutScheduleOffsets[E_GRAPH_TYPE_AHEAD] =
+                lpRaceBalancingRoute->GetTime(E_GRAPH_TYPE_AHEAD, lpAICar->GetNextRouteNodeIndex()) - mfRaceTime;
+        }
     }
-
-    // DWARF :399/:400 pointer locals, no opponent-index local: ARTIST reads the index per use
-    // (lbz 0x153A at 0x82789F14 and 0x82789F24).
-    const RaceBalancingGraph* lpRaceBalancingGraph = &maRaceBalancingGraphs[lpAICar->GetOpponentIndex()];
-    const RaceBalancingRoute* lpRaceBalancingRoute = &maRaceBalancingRoutes[lpAICar->GetOpponentIndex()];
-
-    // Next route node (bounds-checked against the route node count; null if out of range).
-    const RouteNode* lpNode = lpAICar->GetNextRouteNode();
-
-    // The AI section this node sits in, and the racer's 0..1 completion of the whole route.
-    const AISection* lpAISection = lpAISectionsData->GetAISection(lpNode->GetSectionIndex());
-    const f32 lfRaceCompletionRatio =
-        lpRaceBalancingRoute->ComputeRaceCompletionRatio(lpNode->GetDistanceToCheckpoint(), miCheckpointCount);
-
-    // Curve-sampled speed ratio for this completion fraction.
-    const f32 lfSpeedRatio = lpRaceBalancingGraph->ComputeSpeedRatio(leGraphType, lfRaceCompletionRatio);
-
-    // Convert the ratio into a section speed (RaceBalancingRoute::GetAISectionSpeed is static).
-    return RaceBalancingRoute::GetAISectionSpeed(lpAISection, lpAISectionsData, lfSpeedRatio);
 }
 
 // ===========================================================================================
@@ -381,71 +406,38 @@ f32 RaceBalancingManager::ComputeTargetSpeed(GraphType leGraphType, const AICar*
 }
 
 // ===========================================================================================
-// CalculateScheduleOffset @0x82789E00
-// Fills lafOutScheduleOffsets[2] with how far (in seconds) this opponent is from its AHEAD and
-// BEHIND par schedules at the current checkpoint: positive == that much par time still remains
-// (ahead of where it "should" be), relative to the live race clock. Both entries are 0 when the
-// racer has no valid route / the race is not running / the route timing is not yet valid.
-//   [E_GRAPH_TYPE_AHEAD]  = parTime(AHEAD,  nextNode) - raceTime
-//   [E_GRAPH_TYPE_BEHIND] = parTime(BEHIND, nextNode) - raceTime
-// (The X360 writes the BEHIND entry first, then the AHEAD entry.)
+// ComputeParSpeed @0x82789EC0  (private)
+// The "par" speed for this opponent at its current route position: sample the opponent's
+// speed-ratio curve at its race-completion fraction, then convert that ratio into a concrete
+// section speed. Returns KF_DEFAULT_SPEED when the racer has no valid route or the race is
+// not running.
 // ===========================================================================================
-void RaceBalancingManager::CalculateScheduleOffset(const AICar* lpAICar,
-                                                   f32* lafOutScheduleOffsets) const
+f32 RaceBalancingManager::ComputeParSpeed(GraphType leGraphType, const AICar* lpAICar,
+                                          const AISectionsData* lpAISectionsData) const
 {
-    lafOutScheduleOffsets[E_GRAPH_TYPE_BEHIND] = 0.0f;
-    lafOutScheduleOffsets[E_GRAPH_TYPE_AHEAD]  = 0.0f;
-
-    if (mbInRace)
+    if (!(lpAICar->HasValidRoute() && mbInRace))
     {
-        // DWARF :318 local lpRaceBalancingRoute; GetNextRouteNodeIndex is called per GetTime
-        // (ARTIST reloads +0x1524 for each, 0x82789E84 / 0x82789EA4).
-        const RaceBalancingRoute* lpRaceBalancingRoute =
-            &maRaceBalancingRoutes[lpAICar->GetOpponentIndex()];
-
-        if (lpAICar->HasValidRoute() && lpRaceBalancingRoute->mbValid)
-        {
-            lafOutScheduleOffsets[E_GRAPH_TYPE_BEHIND] =
-                lpRaceBalancingRoute->GetTime(E_GRAPH_TYPE_BEHIND, lpAICar->GetNextRouteNodeIndex()) - mfRaceTime;
-            lafOutScheduleOffsets[E_GRAPH_TYPE_AHEAD] =
-                lpRaceBalancingRoute->GetTime(E_GRAPH_TYPE_AHEAD, lpAICar->GetNextRouteNodeIndex()) - mfRaceTime;
-        }
+        return KF_DEFAULT_SPEED;   // flt_8300D7F8
     }
-}
 
-// Never called -- pins the touched private offsets so the compile gate enforces the X360
-// layout (offsetof needs this member-function context to see the private members).
-void RaceBalancingManager::_AssertLayout()
-{
-    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, maRaceBalancingGraphs) == 0x0000),
-                  "maRaceBalancingGraphs @ +0");
-    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, maRaceBalancingRoutes) == 0x01C4),
-                  "maRaceBalancingRoutes @ +0x1C4");
-    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, mfRaceTime)            == 0x4870),
-                  "mfRaceTime @ +0x4870");
-    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, miCheckpointCount)     == 0x4874),
-                  "miCheckpointCount @ +0x4874");
-    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, mbInRace)              == 0x4878),
-                  "mbInRace @ +0x4878");
-    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, mbOnStartLine)         == 0x4879),
-                  "mbOnStartLine @ +0x4879");
-    CGS_STATIC_ASSERT((offsetof(RaceBalancingManager, mRaceBalancingDebugComponent) == 0x487C),
-                  "mRaceBalancingDebugComponent @ +0x487C");
-    CGS_STATIC_ASSERT((sizeof(RaceBalancingManager) == 0x4898), "RaceBalancingManager size");
-}
+    // DWARF :399/:400 pointer locals, no opponent-index local: ARTIST reads the index per use
+    // (lbz 0x153A at 0x82789F14 and 0x82789F24).
+    const RaceBalancingGraph* lpRaceBalancingGraph = &maRaceBalancingGraphs[lpAICar->GetOpponentIndex()];
+    const RaceBalancingRoute* lpRaceBalancingRoute = &maRaceBalancingRoutes[lpAICar->GetOpponentIndex()];
 
-// ---- the extern tuning constants BrnRaceBalancingManager.h:56.. declares (DWARF :102..:108); defined here
-// 2026-09-03 (conductor). KF_DEFAULT_SPEED is .bss flt_8300D7F8 with its dyn-init in an export hole:
-// @0x82C69488 `lfs f13, flt_820C4158 (60.0) ; fmuls f0, f0, flt_82F31928 (0.44704) ; stfs f0, 0x8300D7F8`
-// -- 60 mph in m/s. The band limits are rodata, each read from image.bin at the address given.
-const f32 KF_DEFAULT_SPEED                       = 60.0f * CgsCore::KF_MPH_TO_MPS;   // 26.8224 (.bss flt_8300D7F8 <- flt_820C4158 * CgsCore::KF_MPH_TO_MPS 0x82F31928, dyn-init 0x82C69488)
-const f32 KF_SPEED_DIFFERENCE_MULTIPLIER         = 0.1f;               // flt_820C424C
-const f32 KF_MAX_SPEED_MULTIPLIER_IN_RANGE       = 1.1f;               // flt_820C3D90
-const f32 KF_MIN_SPEED_MULTIPLIER_IN_RANGE       = 0.9f;               // flt_820C48A0
-const f32 KF_MAX_SPEED_MULTIPLIER_OUT_OF_RANGE   = 1.2f;               // flt_820C48A4
-const f32 KF_MIN_SPEED_MULTIPLIER_OUT_OF_RANGE   = 0.8f;               // flt_820C4330
-// DWARF :109. The multiplier Update applies to the race clock while the player is crashing:
-// AIModule::Update 0x8279B6A4/0x8279B6AC `lfs f0, flt_820C4168` -- x360rd 820C4168 == 0x3F000000.
-const f32 KF_PLAYER_CRASHING_TIME_FACTOR         = 0.5f;               // flt_820C4168
+    // Next route node (bounds-checked against the route node count; null if out of range).
+    const RouteNode* lpNode = lpAICar->GetNextRouteNode();
+
+    // The AI section this node sits in, and the racer's 0..1 completion of the whole route.
+    const AISection* lpAISection = lpAISectionsData->GetAISection(lpNode->GetSectionIndex());
+    const f32 lfRaceCompletionRatio =
+        lpRaceBalancingRoute->ComputeRaceCompletionRatio(lpNode->GetDistanceToCheckpoint(), miCheckpointCount);
+
+    // Curve-sampled speed ratio for this completion fraction.
+    const f32 lfSpeedRatio = lpRaceBalancingGraph->ComputeSpeedRatio(leGraphType, lfRaceCompletionRatio);
+
+    // Convert the ratio into a section speed (RaceBalancingRoute::GetAISectionSpeed is static).
+    return RaceBalancingRoute::GetAISectionSpeed(lpAISection, lpAISectionsData, lfSpeedRatio);
+}
 
 }

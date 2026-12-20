@@ -1,3 +1,4 @@
+
 #define CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIModule.cpp"
 #include <cstdlib>
 // =================================================================================================
@@ -198,6 +199,7 @@
 #include <cmath>
 
 #define CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficAIInterfaces.h"
+
 namespace BrnAI
 {
 
@@ -206,13 +208,11 @@ namespace
     // The baked float constants the drive legs load (image.bin, big-endian, VA - 0x82000000).
     const f32 KF_ONE                         = 1.0f;     // flt_82001C98
     const f32 KF_ZERO                        = 0.0f;     // flt_82001CC0
-    const f32 KF_PASS_THROUGH_TRAFFIC_DISTANCE = 100.0f; // flt_820C3FAC  (ProcessInRangeVehicles)
     const f32 KF_ROUND_ROBIN_FAN_WORK_A      = 4.0f;     // flt_820C41C0  (DoRoundRobins, stack var_30)
     const f32 KF_ROUND_ROBIN_FAN_WORK_B      = 4.0f;     // flt_820C41C0  (DoRoundRobins, stack var_2C)
     const f32 KF_ROUND_ROBIN_WORK_SCALE      = 0.0625f;  // flt_82046E00  (DoRoundRobins)
     const f32 KF_FLT_MAX                     = 3.4028234663852886e+38f; // flt_8204F664 (UpdateOneProximityIndex)
     const s32 KI_ROUND_ROBIN_HNG_WORK        = 4;        // DoRoundRobins `li r4, 4`
-
 
     // RwMath::IsValid( x ) -- a NaN SELF-COMPARE. ⛔ CORRECTED (issue #31): was `std::isfinite`,
     // which also rejects +-Inf. StoreDrivenCarData's own three cascades are `vcmpeqfp. v13,v13,v13`
@@ -250,6 +250,7 @@ namespace
     };
     CGS_STATIC_ASSERT((sizeof(AIDriverControlsRecord) == 0x50),
                   "AIDriverControlsRecord must keep the console's 80-byte BrnAIDriverControls image");
+
 }
 
 // =================================================================================================
@@ -270,84 +271,10 @@ AIDriver* AIModule::GetAIDriver(EActiveRaceCarIndex leActiveRaceCarIndex)
     return &maAIDrivers[static_cast<s32>(leActiveRaceCarIndex)];
 }
 
-// =================================================================================================
-// GetAISectionsData @0x8277BC00 -- the console builds a temporary
-// CgsResource::BaseResourcePtr::CreateFromHandle(this + 295880 == mMapDataHandle), asserts
-// AISectionsData::GetMemoryResource() != NULL ("lpAISectionsData != NULL", BrnAIModule.cpp:2485)
-// and unlinks the temporary. The host's GetLoadedAISectionsData() (BrnAIModule.cpp) is that
-// read without the temporary's list churn -- RouteMapModule resolved the same handle at Prepare
-// stage 3 -- so this body is the assert on top of it.
-// =================================================================================================
-AISectionsData* AIModule::GetAISectionsData() const
-{
-    CgsResource::ResourcePtr<AISectionsData> lAISectionsDataPtr(mMapDataHandle);   // ARTIST 0x8277BC54 CreateFromHandle(this + 0x483C8)
-    AISectionsData* lpAISectionsData = lAISectionsDataPtr.GetMemoryResource();     // ARTIST 0x8277BC5C
-    CGS_ASSERT_AT(lpAISectionsData != 0, "lpAISectionsData != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2485);   // BrnAIModule.cpp:2485
-    return lpAISectionsData;
-}
-
 // The inlined-away DWARF accessor (RouteMapDebugComponent::RenderHUD reads this + 0x46B60).
 const Route* AIModule::GetMasterRoute() const
 {
     return &mMasterRoute;
-}
-
-// =================================================================================================
-// UpdateCars @0x8279A518 (89 insns).
-//
-//   0x8279A538  StartMonitor(dword_82F30158)                                      [PARKED: #2]
-//   0x8279A548  lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex (0x4E9FC))
-//   0x8279A554  if (lpPlayerCar->meCarState (0x14C8) is IN_RANGE(0) or OUT_OF_RANGE(1))  == IsActive()
-//   0x8279A580    liCount = mbIsInGameMode (lbzx 0x4EB7E) ? 8 : 35
-//   0x8279A5CC    for (i = 0; i < liCount; i++)   (EGlobalRaceCarIndex++ asserts <= 35, :84)
-//   0x8279A5DC      if (GetAICar(i)->IsActive())
-//   0x8279A608        r19 = mbIsInOnlineGameMode (lbzx 0x4EB7D); r20 = this + 0x46B60 (mMasterRoute)
-//   0x8279A610        r7  = GetAISectionsData()
-//   0x8279A630        AICar::Update(car, r4 = this + 0x3D9D0 (mRaceBalancingManager), f1 = dt,
-//                                   r6 = lpPlayerCar, r7 = sections, r8 = &mMasterRoute, r9 = online)
-//   0x8279A664  UpdateOneProximityIndex()
-//   0x8279A66C  StopMonitor(dword_82F30158)                                       [PARKED: #2]
-//
-// The two buffer arguments (r5 = the "Route" input buffer, r6 = the AI output buffer) are never
-// read by the body -- confirmed by the register map: r4..r6 are overwritten before any use.
-// =================================================================================================
-void AIModule::UpdateCars(f32 lfTimeStep,
-                          RouteMapModuleIO::InputBuffer* lpRouteInputBuffer,
-                          AIModuleIO::OutputBuffer* lpOutputBuffer)
-{
-    (void)lpRouteInputBuffer;   // console r5 -- unused by the body
-    (void)lpOutputBuffer;       // console r6 -- unused by the body
-
-    CgsDev::PerfMonCpu::StartMonitor(miUpdateCarsPM);   // ARTIST 0x8279A538
-    AICar* lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
-
-    if (lpPlayerCar->IsActive())
-    {
-        EGlobalRaceCarIndex leLastGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(KI_MAX_OUT_OF_RANGE_RACE_CARS);   // ARTIST 0x8279A580 li r22, 0x23
-        if (mbIsInGameMode)
-            leLastGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(KI_MAX_ACTIVE_RACE_CARS);                      // 0x8279A594 li r22, 8
-
-        for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
-             leGlobalRaceCarIndex < leLastGlobalRaceCarIndex;
-             leGlobalRaceCarIndex++)
-        {
-            AICar* lpAICar = GetAICar(leGlobalRaceCarIndex);
-            if (lpAICar->IsActive())
-            {
-                lpAICar->Update(&mRaceBalancingManager,
-                                lfTimeStep,
-                                lpPlayerCar,
-                                GetAISectionsData(),
-                                &mMasterRoute,
-                                mbIsInOnlineGameMode);
-
-            }
-        }
-
-    }
-
-    UpdateOneProximityIndex();
-    CgsDev::PerfMonCpu::StopMonitor(miUpdateCarsPM);    // ARTIST 0x8279A66C
 }
 
 // =================================================================================================
@@ -408,33 +335,61 @@ void AIModule::UpdateOneProximityIndex()
 }
 
 // =================================================================================================
-// DoRoundRobins @0x82798540 (55 insns).
+// UpdateCars @0x8279A518 (89 insns).
 //
-//   0x82798550  liWork = RoundRobinDrivers(this, 4, E_ROUND_ROBIN_HNG (1))
-//   0x82798560  an inlined Lerp over two stack-stored copies of flt_820C41C0 (4.0):
-//                 var_30 = 4.0 ; var_2C = 4.0
-//                 t = (f32)liWork * 0.0625 (flt_82046E00)
-//                 fsel: t = (-t >= 0) ? 0 : t ; fsel: t = (1 - t >= 0) ? t : 1     == Clamp(t, 0, 1)
-//                 vsubfp  v12 = splat(var_30) - splat(var_2C)              == (A - B)
-//                 vmaddfp v0  = v12 * splat(t) + splat(var_2C)             == B + (A - B) * t
-//                 fctiwz -> (s32)
-//   0x82798604  RoundRobinDrivers(this, that count, E_ROUND_ROBIN_FAN (0))
-// With A == B == 4.0 the fan pass always gets 4; the arithmetic is kept so the constants
-// (which were clearly two tunables in the source) stay visible.
+//   0x8279A538  StartMonitor(dword_82F30158)                                      [PARKED: #2]
+//   0x8279A548  lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex (0x4E9FC))
+//   0x8279A554  if (lpPlayerCar->meCarState (0x14C8) is IN_RANGE(0) or OUT_OF_RANGE(1))  == IsActive()
+//   0x8279A580    liCount = mbIsInGameMode (lbzx 0x4EB7E) ? 8 : 35
+//   0x8279A5CC    for (i = 0; i < liCount; i++)   (EGlobalRaceCarIndex++ asserts <= 35, :84)
+//   0x8279A5DC      if (GetAICar(i)->IsActive())
+//   0x8279A608        r19 = mbIsInOnlineGameMode (lbzx 0x4EB7D); r20 = this + 0x46B60 (mMasterRoute)
+//   0x8279A610        r7  = GetAISectionsData()
+//   0x8279A630        AICar::Update(car, r4 = this + 0x3D9D0 (mRaceBalancingManager), f1 = dt,
+//                                   r6 = lpPlayerCar, r7 = sections, r8 = &mMasterRoute, r9 = online)
+//   0x8279A664  UpdateOneProximityIndex()
+//   0x8279A66C  StopMonitor(dword_82F30158)                                       [PARKED: #2]
+//
+// The two buffer arguments (r5 = the "Route" input buffer, r6 = the AI output buffer) are never
+// read by the body -- confirmed by the register map: r4..r6 are overwritten before any use.
 // =================================================================================================
-void AIModule::DoRoundRobins()
+void AIModule::UpdateCars(f32 lfTimeStep,
+                          RouteMapModuleIO::InputBuffer* lpRouteInputBuffer,
+                          AIModuleIO::OutputBuffer* lpOutputBuffer)
 {
-    const s32 liHNGTotal = RoundRobinDrivers(KI_ROUND_ROBIN_HNG_WORK, E_ROUND_ROBIN_HNG);
+    (void)lpRouteInputBuffer;   // console r5 -- unused by the body
+    (void)lpOutputBuffer;       // console r6 -- unused by the body
 
-    const f32 lfHNGTotal = static_cast<f32>(liHNGTotal);
+    CgsDev::PerfMonCpu::StartMonitor(miUpdateCarsPM);   // ARTIST 0x8279A538
+    AICar* lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
 
-    // ARTIST 0x827985B4..0x827985D8: total * flt_82046E00 (0.0625f), fsel clamp into [0, 1]; 0x827985AC/0x827985EC:
-    // vsubfp + vmaddfp over two VecFloat copies of flt_820C41C0.
-    const s32 liNumberOfFanProcesses = static_cast<s32>(
-        rw::math::vpu::Lerp(KF_ROUND_ROBIN_FAN_WORK_A, KF_ROUND_ROBIN_FAN_WORK_B,
-                            rw::math::vpu::Clamp(lfHNGTotal * KF_ROUND_ROBIN_WORK_SCALE, KF_ZERO, KF_ONE)));
+    if (lpPlayerCar->IsActive())
+    {
+        EGlobalRaceCarIndex leLastGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(KI_MAX_OUT_OF_RANGE_RACE_CARS);   // ARTIST 0x8279A580 li r22, 0x23
+        if (mbIsInGameMode)
+            leLastGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(KI_MAX_ACTIVE_RACE_CARS);                      // 0x8279A594 li r22, 8
 
-    RoundRobinDrivers(liNumberOfFanProcesses, E_ROUND_ROBIN_FAN);
+        for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+             leGlobalRaceCarIndex < leLastGlobalRaceCarIndex;
+             leGlobalRaceCarIndex++)
+        {
+            AICar* lpAICar = GetAICar(leGlobalRaceCarIndex);
+            if (lpAICar->IsActive())
+            {
+                lpAICar->Update(&mRaceBalancingManager,
+                                lfTimeStep,
+                                lpPlayerCar,
+                                GetAISectionsData(),
+                                &mMasterRoute,
+                                mbIsInOnlineGameMode);
+
+            }
+        }
+
+    }
+
+    UpdateOneProximityIndex();
+    CgsDev::PerfMonCpu::StopMonitor(miUpdateCarsPM);    // ARTIST 0x8279A66C
 }
 
 // =================================================================================================
@@ -559,6 +514,36 @@ void AIModule::SetSuitabilityForAggression(EActiveRaceCarIndex leDriverActiveRac
     {
         lpDriver->GetAggression()->SetSuitabilityForAggression(true);
     }
+}
+
+// =================================================================================================
+// DoRoundRobins @0x82798540 (55 insns).
+//
+//   0x82798550  liWork = RoundRobinDrivers(this, 4, E_ROUND_ROBIN_HNG (1))
+//   0x82798560  an inlined Lerp over two stack-stored copies of flt_820C41C0 (4.0):
+//                 var_30 = 4.0 ; var_2C = 4.0
+//                 t = (f32)liWork * 0.0625 (flt_82046E00)
+//                 fsel: t = (-t >= 0) ? 0 : t ; fsel: t = (1 - t >= 0) ? t : 1     == Clamp(t, 0, 1)
+//                 vsubfp  v12 = splat(var_30) - splat(var_2C)              == (A - B)
+//                 vmaddfp v0  = v12 * splat(t) + splat(var_2C)             == B + (A - B) * t
+//                 fctiwz -> (s32)
+//   0x82798604  RoundRobinDrivers(this, that count, E_ROUND_ROBIN_FAN (0))
+// With A == B == 4.0 the fan pass always gets 4; the arithmetic is kept so the constants
+// (which were clearly two tunables in the source) stay visible.
+// =================================================================================================
+void AIModule::DoRoundRobins()
+{
+    const s32 liHNGTotal = RoundRobinDrivers(KI_ROUND_ROBIN_HNG_WORK, E_ROUND_ROBIN_HNG);
+
+    const f32 lfHNGTotal = static_cast<f32>(liHNGTotal);
+
+    // ARTIST 0x827985B4..0x827985D8: total * flt_82046E00 (0.0625f), fsel clamp into [0, 1]; 0x827985AC/0x827985EC:
+    // vsubfp + vmaddfp over two VecFloat copies of flt_820C41C0.
+    const s32 liNumberOfFanProcesses = static_cast<s32>(
+        rw::math::vpu::Lerp(KF_ROUND_ROBIN_FAN_WORK_A, KF_ROUND_ROBIN_FAN_WORK_B,
+                            rw::math::vpu::Clamp(lfHNGTotal * KF_ROUND_ROBIN_WORK_SCALE, KF_ZERO, KF_ONE)));
+
+    RoundRobinDrivers(liNumberOfFanProcesses, E_ROUND_ROBIN_FAN);
 }
 
 // =================================================================================================
@@ -814,84 +799,6 @@ void AIModule::StoreDrivenCarData(const AIModuleIO::InputBuffer* lpInputBuffer)
 }
 
 // =================================================================================================
-// SortTrafficIntoAICars @0x8278A970 (131 insns).
-//
-//   0x8278A98C  traffic = in->GetTrafficAI(); assert(traffic->mu16EntityCount <= 256
-//                 "mu16EntityCount <= KI_MAX_TRAFFIC_NEAR_RACECARS", BrnTrafficAIInterfaces.h:282)
-//   0x8278A9xx  for (i = 0; i < 8; i++) GetAIDriver(i)->mNearbyVehicles.miCount (+0x700) = 0
-//                 == AIDriver::ClearNearbyVehicles()
-//   0x8278AAxx  for (e = 0; e < count; e++) { entity = &maActiveEntityList[e] (176-byte stride,
-//                 list @+16; assert "lu16Index < mu16EntityCount" :267; assert(lpTraffic :2337);
-//                 d = GetAIDriver(entity->meNearbyRaceCarIndex (+0x20));
-//                 if (d->mbIsActive) d->AddNearbyTrafficToAvoidance(entity) }
-//   0x8278AAxx  for (i = 0; i < 8; i++) if (GetAIDriver(i)->mbIsActive)
-//                 for (j = 0; j < 8; j++) if (j != i && GetAIDriver(j)->mbIsActive
-//                                            && GetAIDriver(j)->mpCar)
-//                   GetAIDriver(i)->AddNearbyAIToAvoidance(GetAIDriver(j)->mpCar)
-//
-// This is the AVOIDANCE feed (traffic + other rivals into each driver's NearbyVehicles), not the
-// race-car -> AICar state path; it is a whole body behind the A3 seam.
-// =================================================================================================
-void AIModule::SortTrafficIntoAICars(const AIModuleIO::InputBuffer* lpInputBuffer)
-{
-    // The AIModuleIO InputBuffer seat is already typed (BrnAIModuleIO.h:75 typedefs
-    // BrnTraffic::BrnTrafficIO::TrafficAIInterface inside the class), so no cast is needed.
-    // ARTIST 0x8278A97C..0x8278A9C0 reads the interface and its count BEFORE the clearing loop.
-    const BrnTraffic::BrnTrafficIO::TrafficAIInterface* lpTrafficAIInterface = lpInputBuffer->GetTrafficAIInterface();
-    CGS_ASSERT_AT(lpTrafficAIInterface->GetTrafficEntityCount() <= 256u, "mu16EntityCount <= KI_MAX_TRAFFIC_NEAR_RACECARS", CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H, 282);   // :282
-    const s32 liNumTraffic = lpTrafficAIInterface->GetTrafficEntityCount();
-
-    for (EActiveRaceCarIndex leDriverActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-         leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leDriverActiveRaceCarIndex++)
-    {
-        GetAIDriver(leDriverActiveRaceCarIndex)->ClearNearbyVehicles();
-    }
-
-    for (s32 liTrafficIndex = 0; liTrafficIndex < liNumTraffic; ++liTrafficIndex)
-    {
-        const BrnTraffic::BrnTrafficIO::TrafficAIEntity* lpTraffic = lpTrafficAIInterface->GetTrafficEntity(liTrafficIndex);
-        CGS_ASSERT_AT(lpTraffic != 0, "lpTraffic", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2337);   // BrnAIModule.cpp:2337
-        const EActiveRaceCarIndex leActiveRaceCarIndex = lpTraffic->meNearbyRaceCarIndex;
-        AIDriver* lpOwnerDriver = GetAIDriver(leActiveRaceCarIndex);
-        if (lpOwnerDriver->mbIsActive)
-        {
-            lpOwnerDriver->AddNearbyTrafficToAvoidance(lpTraffic);
-        }
-    }
-
-
-
-    for (EActiveRaceCarIndex leDriverActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-         leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leDriverActiveRaceCarIndex++)
-    {
-        AIDriver* lpOwnerDriver = GetAIDriver(leDriverActiveRaceCarIndex);
-        if (!lpOwnerDriver->mbIsActive)
-        {
-            continue;
-        }
-        for (EActiveRaceCarIndex leNearbyRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-             leNearbyRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-             leNearbyRaceCarIndex++)
-        {
-            if (leNearbyRaceCarIndex == leDriverActiveRaceCarIndex)
-            {
-                continue;
-            }
-            if (GetAIDriver(leNearbyRaceCarIndex)->mbIsActive)
-            {
-                AICar* lpNearbyCar = GetAIDriver(leNearbyRaceCarIndex)->GetCar();
-                if (lpNearbyCar != 0)
-                {
-                    lpOwnerDriver->AddNearbyAIToAvoidance(lpNearbyCar);
-                }
-            }
-        }
-    }
-}
-
-// =================================================================================================
 // ProcessAIVehicleInputs @0x82795E10 (153 insns) -- THE OUTPUT SIDE.
 //
 //   0x82795E38  if (!mbEnableDrivingInput (lbzx 0x4EB7C)) return
@@ -1072,7 +979,7 @@ void AIModule::ProcessInRangeVehicles(AIModuleIO::OutputBuffer* lpOutputBuffer)
         {
             lpAIRaceCarInterface->UpdateAllRaceCarData(
                 leGlobalRaceCarIndex,
-                lpCar->GetDriver()->mfDistanceToPlayer > KF_PASS_THROUGH_TRAFFIC_DISTANCE);
+                lpCar->GetDriver()->CanPassThroughTraffic());
         }
     }
 }
@@ -1136,8 +1043,100 @@ void AIModule::ExportCarData(AIModuleIO::OutputBuffer* lpOutputBuffer)
     }
 }
 
+// =================================================================================================
+// SortTrafficIntoAICars @0x8278A970 (131 insns).
+//
+//   0x8278A98C  traffic = in->GetTrafficAI(); assert(traffic->mu16EntityCount <= 256
+//                 "mu16EntityCount <= KI_MAX_TRAFFIC_NEAR_RACECARS", BrnTrafficAIInterfaces.h:282)
+//   0x8278A9xx  for (i = 0; i < 8; i++) GetAIDriver(i)->mNearbyVehicles.miCount (+0x700) = 0
+//                 == AIDriver::ClearNearbyVehicles()
+//   0x8278AAxx  for (e = 0; e < count; e++) { entity = &maActiveEntityList[e] (176-byte stride,
+//                 list @+16; assert "lu16Index < mu16EntityCount" :267; assert(lpTraffic :2337);
+//                 d = GetAIDriver(entity->meNearbyRaceCarIndex (+0x20));
+//                 if (d->mbIsActive) d->AddNearbyTrafficToAvoidance(entity) }
+//   0x8278AAxx  for (i = 0; i < 8; i++) if (GetAIDriver(i)->mbIsActive)
+//                 for (j = 0; j < 8; j++) if (j != i && GetAIDriver(j)->mbIsActive
+//                                            && GetAIDriver(j)->mpCar)
+//                   GetAIDriver(i)->AddNearbyAIToAvoidance(GetAIDriver(j)->mpCar)
+//
+// This is the AVOIDANCE feed (traffic + other rivals into each driver's NearbyVehicles), not the
+// race-car -> AICar state path; it is a whole body behind the A3 seam.
+// =================================================================================================
+void AIModule::SortTrafficIntoAICars(const AIModuleIO::InputBuffer* lpInputBuffer)
+{
+    // The AIModuleIO InputBuffer seat is already typed (BrnAIModuleIO.h:75 typedefs
+    // BrnTraffic::BrnTrafficIO::TrafficAIInterface inside the class), so no cast is needed.
+    // ARTIST 0x8278A97C..0x8278A9C0 reads the interface and its count BEFORE the clearing loop.
+    const BrnTraffic::BrnTrafficIO::TrafficAIInterface* lpTrafficAIInterface = lpInputBuffer->GetTrafficAIInterface();
+    CGS_ASSERT_AT(lpTrafficAIInterface->GetTrafficEntityCount() <= 256u, "mu16EntityCount <= KI_MAX_TRAFFIC_NEAR_RACECARS", CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H, 282);   // :282
+    const s32 liNumTraffic = lpTrafficAIInterface->GetTrafficEntityCount();
+
+    for (EActiveRaceCarIndex leDriverActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leDriverActiveRaceCarIndex++)
+    {
+        GetAIDriver(leDriverActiveRaceCarIndex)->ClearNearbyVehicles();
+    }
+
+    for (s32 liTrafficIndex = 0; liTrafficIndex < liNumTraffic; ++liTrafficIndex)
+    {
+        const BrnTraffic::BrnTrafficIO::TrafficAIEntity* lpTraffic = lpTrafficAIInterface->GetTrafficEntity(liTrafficIndex);
+        CGS_ASSERT_AT(lpTraffic != 0, "lpTraffic", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2337);   // BrnAIModule.cpp:2337
+        const EActiveRaceCarIndex leActiveRaceCarIndex = lpTraffic->meNearbyRaceCarIndex;
+        AIDriver* lpOwnerDriver = GetAIDriver(leActiveRaceCarIndex);
+        if (lpOwnerDriver->mbIsActive)
+        {
+            lpOwnerDriver->AddNearbyTrafficToAvoidance(lpTraffic);
+        }
+    }
 
 
-}   // namespace BrnAI
+
+    for (EActiveRaceCarIndex leDriverActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leDriverActiveRaceCarIndex++)
+    {
+        AIDriver* lpOwnerDriver = GetAIDriver(leDriverActiveRaceCarIndex);
+        if (!lpOwnerDriver->mbIsActive)
+        {
+            continue;
+        }
+        for (EActiveRaceCarIndex leNearbyRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leNearbyRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             leNearbyRaceCarIndex++)
+        {
+            if (leNearbyRaceCarIndex == leDriverActiveRaceCarIndex)
+            {
+                continue;
+            }
+            if (GetAIDriver(leNearbyRaceCarIndex)->mbIsActive)
+            {
+                AICar* lpNearbyCar = GetAIDriver(leNearbyRaceCarIndex)->GetCar();
+                if (lpNearbyCar != 0)
+                {
+                    lpOwnerDriver->AddNearbyAIToAvoidance(lpNearbyCar);
+                }
+            }
+        }
+    }
+}
+
+// =================================================================================================
+// GetAISectionsData @0x8277BC00 -- the console builds a temporary
+// CgsResource::BaseResourcePtr::CreateFromHandle(this + 295880 == mMapDataHandle), asserts
+// AISectionsData::GetMemoryResource() != NULL ("lpAISectionsData != NULL", BrnAIModule.cpp:2485)
+// and unlinks the temporary. The host's GetLoadedAISectionsData() (BrnAIModule.cpp) is that
+// read without the temporary's list churn -- RouteMapModule resolved the same handle at Prepare
+// stage 3 -- so this body is the assert on top of it.
+// =================================================================================================
+AISectionsData* AIModule::GetAISectionsData() const
+{
+    CgsResource::ResourcePtr<AISectionsData> lAISectionsDataPtr(mMapDataHandle);   // ARTIST 0x8277BC54 CreateFromHandle(this + 0x483C8)
+    AISectionsData* lpAISectionsData = lAISectionsDataPtr.GetMemoryResource();     // ARTIST 0x8277BC5C
+    CGS_ASSERT_AT(lpAISectionsData != 0, "lpAISectionsData != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2485);   // BrnAIModule.cpp:2485
+    return lpAISectionsData;
+}
+
+}
 
 #undef CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H

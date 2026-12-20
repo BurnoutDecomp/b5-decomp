@@ -171,15 +171,16 @@ namespace BrnAI
         void AttemptToDriveAtDesiredSpeed(f32 lfTimeStep);     // @0x827706D8 (DWARF :305)
         f32  CorneringTopSpeed(f32 lfInputSpeed);              // @0x8277D0F0 -- returns the speed cap in fp1
         f32  ProximitySpeed(f32 lfMinSpeed);                   // @0x82770800
-        s32  ChooseRaceSteeringFan(AICar* lpCar);              // @0x82766370  (EBiasMode)
+        EBiasMode ChooseRaceSteeringFan(AICar* lpPlayerCar);   // @0x82766370  (EBiasMode)
         void SetDrivingFanBiases(AICar* lpPlayerCar);          // @0x82770428
         bool IsInvulnerable() const;                           // @0x82765740
+        bool CanPassThroughTraffic();                          // DWARF BrnAIDriver.h:257 (inline below)
         bool IsOnStartLine();                                  // @0x82765800 (DWARF BrnAIDriver.h:263 -- NON-const)
 
         // ---- bodied in BrnAIDriver_Update.cpp (the Update-path callees) --------------------
         void UpdatePlayerTimers(f32 lfTimeStep, AICar* lpPlayerCar);   // @0x82770320 (DWARF :526)
         bool IsPlayerProtected(AICar* lpPlayerCar);             // @0x827660C8 (DWARF :309)
-        s32  ChooseAggressiveSteeringFan(AICar* lpPlayerCar);   // @0x82766150 (DWARF :521) (EBiasMode)
+        EBiasMode ChooseAggressiveSteeringFan(AICar* lpPlayerCar); // @0x82766150 (DWARF :521) (EBiasMode)
         void UpdateStuck(f32 lfTimeStep);                       // @0x82766440 (DWARF :422)
         bool IsStuck();                                         // @0x82766670 (DWARF :260)
         bool CheckForBoosting();                                // @0x827705E0 (DWARF :312)
@@ -238,6 +239,9 @@ namespace BrnAI
         const AIAggression* GetAggression() const { return &mAggression; }
         RacingLine&         GetRacingLine()       { return mRacingLine; }
         RacingLineGenerator& GetRacingLineGenerator() { return mRacingLineGenerator; }  // :315
+        // DWARF BrnAIDriver.h:430 in the dump, header-inline (no ARTIST copy): AICar::OnModeStart 0x8277BEB8..0x8277BEC4
+        // stores KF_CENTRE_LINE_AHEAD_CLOSE (0x820C3DDC) and its folded reciprocal 400.0004 (0x820C4F1C).
+        void ClearOffCentreBias()             { mRacingLine.SetCentreLineAhead(KF_CENTRE_LINE_AHEAD_CLOSE); }
         void SetPerpendicularTarget(f32 lfTarget) { mfPerpendicularTarget = lfTarget; } // :289
         f32  GetPerpendicularTarget() const       { return mfPerpendicularTarget; }     // :292
         const NearbyVehicles* GetNearbyVehicles() const { return &mNearbyVehicles; }    // :286
@@ -360,6 +364,13 @@ namespace BrnAI
         }
 
         return mfInvulnerableTime > 0.0f;               // ahead of player: timer only
+    }
+
+    // Header-inline (DWARF h:257). No ARTIST copy: ProcessInRangeVehicles 0x8276EAC8..0x8276EAE0 inlines it
+    // (bool result widened by the clrlwi at 0x8276EAE0).
+    inline bool AIDriver::CanPassThroughTraffic()
+    {
+        return mfDistanceToPlayer > KF_AI_PASSTHROUGH_RADIUS;
     }
 
     // Header-inline (DWARF h:242; body h:898 with its local lDir): the steering target on the ground
