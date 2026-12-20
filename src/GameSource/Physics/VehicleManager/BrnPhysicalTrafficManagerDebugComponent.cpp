@@ -303,11 +303,11 @@ namespace Vehicle
                  liVehicle >= 0;
                  liVehicle = mpTrafficManager->mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
             {
-                PhysicalTrafficVehicle* const lpVehicle =
+                const PhysicalTrafficVehicle* lpVehicle =
                     mpTrafficManager->GetTrafficVehicle(liVehicle);
                 if (lpVehicle->IsFullyPhysical())
                 {
-                    TrafficPhysics* const lpTrafficPhysics = lpVehicle->GetFullTrafficPhysics();
+                    const TrafficPhysics* lpTrafficPhysics = lpVehicle->GetFullTrafficPhysics();
                     for (s32 liAirRam = lpTrafficPhysics->mUsedAirRams.GetFirstNonZeroBit();
                          liAirRam >= 0;
                          liAirRam = lpTrafficPhysics->mUsedAirRams.GetNextNonZeroBit(liAirRam))
@@ -667,7 +667,7 @@ namespace Vehicle
             // KVF_RESET_ON_WATER_HEIGHT (0x82FB92D0, 0x825EE280).
             PhysicalTrafficVehicle* const lpTrafficVehicle = mpTrafficManager->GetTrafficVehicle(liTraffic);
             SimpleVehiclePhysics* const lpTrafficPhysics = lpTrafficVehicle->mpVehicleBody;
-            Vector3 lLineStart = lpTrafficPhysics->GetGraphicsVehicleTransform().wAxis;
+            Vector3 lLineStart = lpTrafficPhysics->GetGraphicsVehicleTransform().Pos();
             Vector3 lLineEnd = lLineStart;
             lLineStart.GetY() = mpTrafficManager->mavfLowestPointWorldSpace[liTraffic];
             lLineEnd.GetY() = lLineStart.GetY() - KVF_RESET_ON_WATER_HEIGHT;

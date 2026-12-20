@@ -248,6 +248,16 @@ namespace Vehicle
         // and physics gates every AI read on `meDriverType == 1` (the three sites above).
         BrnAIDriverControls() { meDriverType = E_DRIVER_TYPE_AI; }
 
+        // DWARF BrnVehicleDriverControls.h:171 (body :173..:175 in the PS3 line table): installing a plain controller
+        // record copies the 0x48-byte base and clears the two AI fields that record does not carry. VehicleDriver's
+        // Update overloads use it; ARTIST inlines it (0x825EA2D8..0x825EA318, 0x825C50E0..0x825C5104).
+        void operator=(const BrnPlayerDriverControls& lrControls)
+        {
+            static_cast<BrnPlayerDriverControls&>(*this) = lrControls;
+            mfSpeedMatchSpeed     = 0.0f;
+            mbForceComeOutOfDrift = false;
+        }
+
         // [V] All three offsets are asm-literal, and BOTH consumers read them behind an
         // `meDriverType == E_DRIVER_TYPE_AI` gate -- i.e. the console checks the driver type and
         // then looks at the AI payload:

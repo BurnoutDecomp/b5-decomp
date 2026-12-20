@@ -6900,45 +6900,40 @@ namespace Deformation
     // =============================================================================================
     void DeformableObject::UpdateLocators(DetachedPartManager* lpPartMgr)
     {
-        CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4202);   // line 4202 (non-gating)
-        const Matrix44Affine lInverseGraphics =
-            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(
-                GetVehiclePhysics()->GetGraphicsVehicleTransform());
+        // DWARF cpp:4201..4240: lInvCarGraphTrans, one luNumLocators for the three lists, a u32 luIndex and a lpLocator
+        // per loop. ARTIST builds the inverse transform first (0x8260A028), then asserts the spec (cpp:4202).
+        Matrix44Affine lInvCarGraphTrans =
+            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(GetVehiclePhysics()->GetGraphicsVehicleTransform());
+        CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4202);
 
-        // (2a) GENERIC locators (max KI_MAX_GENERIC_LOCATORS == 15).
-        const LocatorPointSpecList& lrGeneric = mpDeformationSpec->mGenericTags;
-        const s32 liNumGeneric = static_cast<s32>(lrGeneric.GetNumLocatorPoints());
-        CGS_ASSERT_AT(liNumGeneric <= 15, "(int32_t)luNumLocators <= KI_MAX_GENERIC_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4205);  // line 4205
-        for ( s32 li = 0; li < liNumGeneric; ++li )
+        u32 luNumLocators = mpDeformationSpec->GetGenericLocators().GetNumLocatorPoints();
+        CGS_ASSERT_AT(static_cast<s32>(luNumLocators) <= KI_NUM_GENERIC_LOCATORS,
+                      "(int32_t)luNumLocators <= KI_MAX_GENERIC_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4205);
+        for (u32 luIndex = 0; luIndex < luNumLocators; ++luIndex)
         {
-            CGS_ASSERT_AT(static_cast<u32>(li) < lrGeneric.GetNumLocatorPoints(),
-                       "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);  // BrnStreamedDeformationSpec.h:104
-            UpdateLocator(mLocatorData.maGenericLocators[li], mLocatorData.maGenericLocatorTypes[li],
-                          lrGeneric.GetLocatorSpec(static_cast<u32>(li)), lInverseGraphics, lpPartMgr);
+            const LocatorPointSpec* lpLocator = mpDeformationSpec->GetGenericLocators().GetLocatorSpec(luIndex);
+            UpdateLocator(mLocatorData.maGenericLocators[luIndex], mLocatorData.maGenericLocatorTypes[luIndex],
+                          lpLocator, lInvCarGraphTrans, lpPartMgr);
         }
 
-        // (2b) LIGHT locators (max KI_MAX_LIGHT_LOCATORS == 24).
-        const LocatorPointSpecList& lrLight = mpDeformationSpec->mLightTags;
-        const s32 liNumLight = static_cast<s32>(lrLight.GetNumLocatorPoints());
-        CGS_ASSERT_AT(liNumLight <= 24, "(int32_t)luNumLocators <= KI_MAX_LIGHT_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4220);  // line 4220
-        for ( s32 li = 0; li < liNumLight; ++li )
+        luNumLocators = mpDeformationSpec->GetLightLocators().GetNumLocatorPoints();
+        CGS_ASSERT_AT(static_cast<s32>(luNumLocators) <= KI_NUM_LIGHT_LOCATORS,
+                      "(int32_t)luNumLocators <= KI_MAX_LIGHT_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4220);
+        for (u32 luIndex = 0; luIndex < luNumLocators; ++luIndex)
         {
-            CGS_ASSERT_AT(static_cast<u32>(li) < lrLight.GetNumLocatorPoints(),
-                       "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);  // BrnStreamedDeformationSpec.h:104
-            UpdateLocator(mLocatorData.maLightLocators[li], mLocatorData.maLightLocatorTypes[li],
-                          lrLight.GetLocatorSpec(static_cast<u32>(li)), lInverseGraphics, lpPartMgr);
+            const LocatorPointSpec* lpLocator = mpDeformationSpec->GetLightLocators().GetLocatorSpec(luIndex);
+            UpdateLocator(mLocatorData.maLightLocators[luIndex], mLocatorData.maLightLocatorTypes[luIndex],
+                          lpLocator, lInvCarGraphTrans, lpPartMgr);
         }
 
-        // (2c) CAMERA locators (max KI_MAX_CAMERA_LOCATORS == 1).
-        const LocatorPointSpecList& lrCamera = mpDeformationSpec->mCameraTags;
-        const s32 liNumCamera = static_cast<s32>(lrCamera.GetNumLocatorPoints());
-        CGS_ASSERT_AT(liNumCamera <= 1, "(int32_t)luNumLocators <= KI_MAX_CAMERA_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4236);  // line 4236
-        for ( s32 li = 0; li < liNumCamera; ++li )
+        luNumLocators = mpDeformationSpec->GetCameraLocators().GetNumLocatorPoints();
+        CGS_ASSERT_AT(static_cast<s32>(luNumLocators) <= KI_NUM_CAMERA_LOCATORS,
+                      "(int32_t)luNumLocators <= KI_MAX_CAMERA_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4236);
+        for (u32 luIndex = 0; luIndex < luNumLocators; ++luIndex)
         {
-            CGS_ASSERT_AT(static_cast<u32>(li) < lrCamera.GetNumLocatorPoints(),
-                       "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);  // BrnStreamedDeformationSpec.h:104
-            UpdateLocator(mLocatorData.maCameraLocators[li], mLocatorData.maCameraLocatorTypes[li],
-                          lrCamera.GetLocatorSpec(static_cast<u32>(li)), lInverseGraphics, lpPartMgr);
+            const LocatorPointSpec* lpLocator = mpDeformationSpec->GetCameraLocators().GetLocatorSpec(luIndex);
+            UpdateLocator(mLocatorData.maCameraLocators[luIndex], mLocatorData.maCameraLocatorTypes[luIndex],
+                          lpLocator, lInvCarGraphTrans, lpPartMgr);
         }
     }
 

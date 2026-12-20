@@ -154,7 +154,7 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
          liRaceCar >= 0;
          liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
     {
-        Matrix44Affine lRaceCarTransform;
+        Matrix44Affine lRaceCarTransform;   // DWARF cpp:7252; no instruction of ARTIST's body uses it
         RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[liRaceCar];
 
         // GetTransform here is DWARF's ExternallySimulatedBody::GetTransform, BY VALUE (DWARF ExternallySimulatedBody.h:91):
@@ -169,8 +169,8 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
 
         // 0x8263F6B0..0x8263F6FC: the beached test first, then the player-stuck test, the player index
         // re-read from memory each time (`lwz r11,0(r29)`).
-        const bool lbForceReset = lpRaceCar->IsBeached()
-                                  || (liRaceCar == static_cast<s32>(mePlayerActiveRaceCarIndex) && mbPlayerCarStuckInCollision);
+        bool lbForceReset = lpRaceCar->IsBeached()
+                            || (liRaceCar == static_cast<s32>(mePlayerActiveRaceCarIndex) && mbPlayerCarStuckInCollision);
 
         // The console indexes maRaceCarStates by the ENTITY INDEX here and by liRaceCar
         // everywhere else in this loop. Reproduced; see the FLAG on the declaration.
@@ -214,11 +214,12 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
         // @0x822B8738), a leg parked at L3 of ReadUpdatedActiveRaceCarDataFromPhysics.
         for (u32 luWheel = 0; luWheel < 4; ++luWheel)
         {
-            lRaceCarTransform = lpRaceCar->GetWheelsWorldTransfrom(
-                static_cast<EVehicleDrivenWheel>(luWheel),
-                /*lbHackDontReverseRightWheels*/ false);
+            // One statement (PS3 cpp:7291): the returned matrix is the by-value argument itself, copied row by row
+            // (0x8263F80C..0x8263F840, one lvx / stvx pair per row).
             lpOutputInterface->SetWheelTransform(
-                static_cast<u8>(liRaceCar), static_cast<u8>(luWheel), lRaceCarTransform);
+                static_cast<u8>(liRaceCar), static_cast<u8>(luWheel),
+                lpRaceCar->GetWheelsWorldTransfrom(static_cast<EVehicleDrivenWheel>(luWheel),
+                                                   /*lbHackDontReverseRightWheels*/ false));
         }
     }
 

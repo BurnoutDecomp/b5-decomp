@@ -3769,14 +3769,16 @@ namespace Vehicle
             const u8 luOwnerB = static_cast<u8>(static_cast<u32>(lSpy.mEntityIdB) >> 24);   // 0x82646D3C lbz 4(spy)
 
 
-            if (luOwnerB == BrnWorld::E_ENTITYTYPE_RACECAR)                     // 0x82646D44
+            switch (luOwnerB)                                                   // 0x82646D40 cmpwi (signed: a switch)
             {
+            case BrnWorld::E_ENTITYTYPE_RACECAR:
                 HandleRaceCarRaceCarContact(lSpy,                               // 0x82646D8C (by value)
                                             lpRequestOutputInterface,
                                             lpVehicleOutputInterface,
                                             lpManagerOutputInterface,
                                             lpDeformationInterface,
                                             lfTimeStep);
+                break;
             }
 
             // Does this contact confirm the crash car A is already in? If the other party is the
@@ -3784,13 +3786,13 @@ namespace Vehicle
             // causer, else only when the contact comes from the opposite side of the stored normal.
             RaceCarPhysics* lpCarA = &maRaceCarVehicles[(static_cast<u32>(lSpy.mEntityIdA) >> 10) & 0x3FFF];   // 0x82646D90 extrwi 14,8
             if (lpCarA->IsCrashing()                                            // 0x82646DA4  +0x710
-                && !lpCarA->IsFatallyCrashing()                                 // 0x82646DB0  +0x711
-                && static_cast<u32>(lSpy.mEntityIdB) == static_cast<u32>(lpCarA->GetEntityCausingCrash()))   // 0x82646DC4  +0x1450 (whole word)
+                && !lpCarA->IsFatallyCrashing())                                // 0x82646DB0  +0x711
             {
-                if (luOwnerB == BrnWorld::E_ENTITYTYPE_RACECAR                  // 0x82646DCC
-                    || luOwnerB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE       // 0x82646DD4
-                    || vpu::Dot(lSpy.mNormal, -lpCarA->GetNormalCausingCrash()) // 0x82646DE4..E18
-                           > KF_FATAL_CRASH_NORMAL_DOT_THRESHOLD)               // 0x82646E24 vcmpgtfp
+                if (lSpy.mEntityIdB == lpCarA->GetEntityCausingCrash()          // 0x82646DC4  +0x1450 (whole word)
+                    && (luOwnerB == BrnWorld::E_ENTITYTYPE_RACECAR              // 0x82646DCC
+                        || luOwnerB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE   // 0x82646DD4
+                        || vpu::Dot(lSpy.mNormal, -lpCarA->GetNormalCausingCrash()) // 0x82646DE4..E18
+                               > KF_FATAL_CRASH_NORMAL_DOT_THRESHOLD))          // 0x82646E24 vcmpgtfp
                 {
                     lpCarA->SetFatallyCrashing();                               // 0x82646E38 stb 1,0x711
                 }

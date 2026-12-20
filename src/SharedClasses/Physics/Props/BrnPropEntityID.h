@@ -144,9 +144,12 @@ namespace BrnWorld
     // out-of-line copy; PropInputInterface::RemovePropInstance 0x822CCD88 inlines it as the
     // h:278 owner tripwire, `clrlwi 22` and the bool (subfic/subfe/clrlwi 31) its
     // "!lEntityId.IsPart()" assert then tests (PS3 0x1B7024: the same single tripwire).
+    // `> 0` on EntityId's uint16_t part index: the XDK then keeps the bool (subfic / subfe / clrlwi 31, also at
+    // 0x825A54D0..D8 in CreateContactEvent and 0x826115DC..EC in GetTriangleCacheSlotAndRadius); `!= 0` folds into the
+    // caller's test. The spelling is inferred: PS3 gives the whole test the caller's line (cpp:544, cpp:2196, h:311).
     inline bool PropEntityID::IsPart() const
     {
-        return mEntityId.GetPartIndex() != 0;
+        return mEntityId.GetPartIndex() > 0;
     }
 
     // 0x822B7BC8: tripwire, then the raw packed word.

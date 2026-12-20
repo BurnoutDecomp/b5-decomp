@@ -405,6 +405,17 @@ TrafficPhysics* PhysicalTrafficVehicle::GetFullTrafficPhysics()
     return reinterpret_cast<TrafficPhysics*>(mpVehicleBody);
 }
 
+// PhysicalTrafficVehicle::UpdatePostSimulation (DWARF BrnPhysicalTrafficVehicle.cpp:286): no ARTIST copy, inlined into
+// PhysicalTrafficManager::UpdateTrafficPhysicsPostSimulation (PS3 lines cpp:288 test, cpp:290 call; the float becomes
+// the callee's VecFloat at the call, ARTIST 0x82637260 / 0x8263733C).
+void PhysicalTrafficVehicle::UpdatePostSimulation(f32 lfTimeStep)
+{
+    if (IsFullyPhysical())
+    {
+        GetFullTrafficPhysics()->UpdatePostSimulation(lfTimeStep);
+    }
+}
+
 // PhysicalTrafficVehicle::MakeFullyPhysical (DWARF BrnPhysicalTrafficVehicle.cpp:235): no ARTIST symbol, its assert
 // names the unity-path .cpp at line 237 (0x82092028 / 0x82092008) and ARTIST inlines it at its one call. ROUND 1 IS
 // THE FULL BODY: `stw r30,0x1C ; stb r18(0),0x32 ; stb r31,0x31` -- twenty FULL slots and exactly one SIMPLE one.
@@ -1075,10 +1086,7 @@ void PhysicalTrafficManager::UpdateTrafficPhysicsPostSimulation(
          liTrafficCar >= 0;
          liTrafficCar = mUsedTrafficVehicles.GetNextNonZeroBit(liTrafficCar))
     {
-        PhysicalTrafficVehicle& lrVehicle = *GetTrafficVehicle(liTrafficCar);
-
-        if (lrVehicle.IsFullyPhysical())
-            lrVehicle.GetFullTrafficPhysics()->UpdatePostSimulation(VecFloat(lfTimeStep));
+        GetTrafficVehicle(liTrafficCar)->UpdatePostSimulation(lfTimeStep);
 
         GetTrafficDriver(liTrafficCar)->ClearSnappedThisFrame();
     }
@@ -2157,12 +2165,7 @@ namespace Vehicle
         //      because a traffic record never carries them (BrnTrafficDriverControls adds NO members
         //      -- sizeof == sizeof(BrnPlayerDriverControls) == 0x48, which is why the copy is 0x48).
         const u32 luPhysicalIndex = (static_cast<u32>(lPhysicsEntityId) >> 10) & 0x3FFFu;
-        VehicleDriver& lrDriver = mpaTrafficDrivers[luPhysicalIndex];
-
-        lrDriver.meDriverType = E_DRIVER_TYPE_TRAFFIC;                             // stw 3, +0xD0
-        static_cast<BrnPlayerDriverControls&>(lrDriver.mControls) = *lpControls;    // memcpy 0x48
-        lrDriver.mControls.mbForceComeOutOfDrift = false;                          // stb 0, +0x4D
-        lrDriver.mControls.mfSpeedMatchSpeed     = 0.0f;                           // stfs 0.0f, +0x48
+        mpaTrafficDrivers[luPhysicalIndex].Update(lpControls);
     }
 }
 }

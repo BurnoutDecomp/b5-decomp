@@ -179,8 +179,8 @@ namespace Vehicle
         // 0x825EA1B0..0x825EA1D4 -- first player record of the frame only.
         if (!mbUpdatedPlayerDriver)
         {
-            mbUpdatedPlayerDriver   = true;
             mfPlayerRecentSteering += lpControls->mfSteering;
+            mbUpdatedPlayerDriver   = true;
         }
 
         if (lpControls->miVehicleIDToMerge != KI8_NO_VEHICLE_TO_MERGE)
@@ -205,33 +205,23 @@ namespace Vehicle
             // 0x825EA22C..0x825EA268 -- either driver holding boost boosts the car.
             lPlayerDriverControls.mbBoost = (lpRemoteDriverControls->mbBoost || lPlayerDriverControls.mbBoost);
 
+            // 0x825EA2B8 / 0x825EA2C0 -- `fsel(remote - local, remote, local)` on both pedals: the
+            // car obeys whichever driver is asking for MORE.
+            lPlayerDriverControls.mfHandBrake = rw::math::fpu::Max<f32>(lpRemoteDriverControls->mfHandBrake, lPlayerDriverControls.mfHandBrake);
+            lPlayerDriverControls.mfGas       = rw::math::fpu::Max<f32>(lpRemoteDriverControls->mfGas, lPlayerDriverControls.mfGas);
+
             // 0x825EA258..0x825EA274 -- local steering plus HALF the remote's, then the two fsel clamps
             // (DWARF calls rw::math::fpu::Clamp<float>, rw::math::fpu::Max<float> x3).
             lPlayerDriverControls.mfSteering = rw::math::fpu::Clamp<f32>(
                 lpRemoteDriverControls->mfSteering * KF_MERGED_STEERING_REMOTE_SCALE + lPlayerDriverControls.mfSteering,
                 KF_MERGED_STEERING_MIN, KF_MERGED_STEERING_MAX);
 
-            maRaceCarDrivers[lpControls->miVehicleID].meDriverType = E_DRIVER_TYPE_PLAYER;   // stw 0, 0xD0(r31)
-
-            // 0x825EA2B8 / 0x825EA2C0 -- `fsel(remote - local, remote, local)` on both pedals: the
-            // car obeys whichever driver is asking for MORE.
-            lPlayerDriverControls.mfHandBrake = rw::math::fpu::Max<f32>(lpRemoteDriverControls->mfHandBrake, lPlayerDriverControls.mfHandBrake);
-            lPlayerDriverControls.mfGas       = rw::math::fpu::Max<f32>(lpRemoteDriverControls->mfGas, lPlayerDriverControls.mfGas);
-
-            static_cast<BrnPlayerDriverControls&>(maRaceCarDrivers[lpControls->miVehicleID].mControls) = lPlayerDriverControls; // memcpy 0x48
-            maRaceCarDrivers[lpControls->miVehicleID].mControls.mfSpeedMatchSpeed = 0.0f;   // stfs 0.0f, 0x48(r31)
+            maRaceCarDrivers[lpControls->miVehicleID].Update(&lPlayerDriverControls);   // 0x825EA270..0x825EA318
         }
         else
         {
-            // ---- 0x825EA2E4..0x825EA310: the ordinary single-driver path, verbatim record copy.
-            maRaceCarDrivers[lpControls->miVehicleID].meDriverType = E_DRIVER_TYPE_PLAYER;                 // stw 0, 0xD0(r31)
-            static_cast<BrnPlayerDriverControls&>(maRaceCarDrivers[lpControls->miVehicleID].mControls) = *lpControls;  // memcpy 0x48
-            maRaceCarDrivers[lpControls->miVehicleID].mControls.mfSpeedMatchSpeed = 0.0f;                  // stfs 0.0f, 0x48(r31)
+            maRaceCarDrivers[lpControls->miVehicleID].Update(lpControls);               // 0x825EA2E4..0x825EA318
         }
-
-        // ---- 0x825EA318: common tail of both branches (`stb 0, 0x4D(r31)`). A player record never
-        //      carries the AI payload, so the AI tail's drift override is cleared with it.
-        maRaceCarDrivers[lpControls->miVehicleID].mControls.mbForceComeOutOfDrift = false;
 
         // ---- 0x825EA314..0x825EA56C: drop every live car's one-frame slam latch (DWARF :3722 `i`).
         // The loop test is `cmpwi r11,0 ; blt` (0x825EA37C / 0x825EA568): i >= 0.
@@ -272,8 +262,7 @@ namespace Vehicle
         // 80-byte copy, then the valid flag).
         if (lpControls->miVehicleID == mePlayerActiveRaceCarIndex)
         {
-            mPlayerAiDriver.meDriverType = E_DRIVER_TYPE_AI;
-            mPlayerAiDriver.mControls    = *lpControls;
+            mPlayerAiDriver.Update(lpControls);
             mbPlayerAiDriverValid        = true;
         }
 
@@ -289,9 +278,7 @@ namespace Vehicle
 
             lrUpdatedCars.SetBit(static_cast<u32>(lpControls->miVehicleID));
 
-            VehicleDriver& lrDriver = maRaceCarDrivers[lpControls->miVehicleID];
-            lrDriver.meDriverType = E_DRIVER_TYPE_AI;      // stw 1, 224*id + this + 272
-            lrDriver.mControls    = *lpControls;           // memcpy 0x50 -- the FULL AI record
+            maRaceCarDrivers[lpControls->miVehicleID].Update(lpControls);
         }
     }
 
@@ -353,11 +340,12 @@ namespace Vehicle
                        CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3761);
             lrUpdatedCars.SetBit(static_cast<u32>(lpControls->miVehicleID));
 
-            VehicleDriver& lrDriver = maRaceCarDrivers[lpControls->miVehicleID];
-            lrDriver.meDriverType = E_DRIVER_TYPE_NETWORK;                // stw 2, +0xD0
-            static_cast<BrnPlayerDriverControls&>(lrDriver.mControls) = *lpControls;  // memcpy 0x48
-            lrDriver.mControls.mbForceComeOutOfDrift = false;             // stb 0, +0x4D
-            lrDriver.mControls.mfSpeedMatchSpeed     = 0.0f;              // stfs 0.0f, +0x48
+        }
+
+        // PS3 cpp:3763 / cpp:3766: the type is tested again (0x825C50CC) before the record is installed.
+        if (maeRaceCarTypes[lpControls->miVehicleID] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
+        {
+            maRaceCarDrivers[lpControls->miVehicleID].Update(lpControls, &maRaceCarVehicles[lpControls->miVehicleID]);
         }
     }
 

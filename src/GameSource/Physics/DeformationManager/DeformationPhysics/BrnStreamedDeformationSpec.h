@@ -166,6 +166,9 @@ namespace Deformation
         void FixDown(void* lpBaseAddress);
     };
 
+#ifndef CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE
+#define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
+#endif
     // BrnStreamedDeformationSpec.h:87 -- a streamed list of locator points (count + fixed-up ptr).
     struct LocatorPointSpecList
     {
@@ -174,7 +177,13 @@ namespace Deformation
         // here so that fix-up loop can spell the access by name (asm: count @ +0, array ptr @ +4,
         // miIkPartIndex @ element +68).
         u32 GetNumLocatorPoints() const { return muNumLocators; }
-        const LocatorPointSpec* GetLocatorSpec(u32 luIndex) const { return &mpaLocatorPoints[luIndex]; }
+        // DWARF h:102, body with the index assert at h:104 ("luIndex < muNumLocators"): DeformableObject::UpdateLocators
+        // 0x8260A134..0x8260A15C reads the spec once per locator and keeps it across that assert.
+        const LocatorPointSpec* GetLocatorSpec(u32 luIndex) const
+        {
+            CGS_ASSERT_AT(luIndex < muNumLocators, "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);
+            return &mpaLocatorPoints[luIndex];
+        }
 
         // DWARF BrnStreamedDeformationSpec.h:108 (`void * GetEndOfArray() const`), header-inline (ARTIST has no
         // out-of-line copy): the address one past the last locator point, the array's end.
@@ -254,6 +263,10 @@ namespace Deformation
         // DWARF BrnStreamedDeformationSpec.h:216 (`const LocatorPointSpecList & GetLightLocators() const`), header-inline:
         // StreamedDeformationSpecResourceType::CalculateSizeOfResource takes its end from the last (light) array.
         const LocatorPointSpecList& GetLightLocators() const { return mLightTags; }
+        // DWARF BrnStreamedDeformationSpec.h:210 / :213, header-inline: DeformableObject::UpdateLocators reads each list
+        // through them (PS3 cpp:4204 / :4236).
+        const LocatorPointSpecList& GetGenericLocators() const { return mGenericTags; }
+        const LocatorPointSpecList& GetCameraLocators() const { return mCameraTags; }
 
         // BrnStreamedDeformationSpec.h:281 -- fill an axis-aligned bounding box that contains every
         // deformation sensor sphere. X360 @ 0x825BA9E8: accumulate min/max of (sensorOffset +/- radius)

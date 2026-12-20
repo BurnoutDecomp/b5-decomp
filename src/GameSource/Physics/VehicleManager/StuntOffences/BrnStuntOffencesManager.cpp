@@ -365,79 +365,73 @@ namespace BrnPhysics
         if (!lpGameEventQueue) FireAssert("lpGameEventQueue != NULL", 1089);
 
         // Breaker @0x825E3ACC reads mPreviousControls.mfHandBrake (+0x1090+0x0C).
-        if (!mbHandbreakTurnAttempting
-            && lpRaceCarPhysics->GetPreviousControls()->mfHandBrake > 0.0f)
+        // DWARF cpp:605/:606 lfAngleChange / lfBearing, cpp:624/:625 lvRaceCarPosition / lvRaceCarAtVector. ARTIST 0x825E3AB4..
+        // 0x825E3C18: the wrap of the bearing change is an if / else on -PI and PI (0x82004964 / 0x8208F5FC, 2PI 0x82001C94),
+        // and the position is stored after the angle (0x825E3B94).
+        f32 lfAngleChange;
+        f32 lfBearing;
+
+        if (!mbHandbreakTurnAttempting)
         {
-            mfBearingLastFrame      = 0.0f;
-            mfHandBreakAngleSoFar   = 0.0f;
-            mfHandBrakeStabiliseTime = 0.0f;
-            mbHandbreakTurnAttempting = true;
+            if (lpRaceCarPhysics->GetPreviousControls()->mfHandBrake > 0.0f)
             {
-                const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-                mvRaceCarPositionLastFrame = lAggregateValue;
+                mvRaceCarPositionLastFrame.SetZero();
+                mfBearingLastFrame       = 0.0f;
+                mfHandBreakAngleSoFar    = 0.0f;
+                mfHandBrakeStabiliseTime = 0.0f;
+                mbHandbreakTurnAttempting = true;
             }
         }
 
         if (mbHandbreakTurnAttempting)
         {
-            // bearing from the car's FORWARD axis (transform zAxis, +0x30 column): atan2(z, x).
-            // The +0x40 (wAxis/position) column is stored separately into mvRaceCarPositionLastFrame.
-            // (asm: lvx128 v127, r28,+0x40 = position; lvx128 v0, r28,+0x30 = forward -> v21 -> atan2.)
-            Matrix44Affine lTransform = lpRaceCarPhysics->GetTransform();
-            const Vector3 lvForward = lTransform.zAxis;   // +0x30
-            mvRaceCarPositionLastFrame = lTransform.wAxis;   // +0x40 (asm stvx128 v127,r31,+0x40)
-            f32 lfBearing = static_cast<f32>(std::atan2(lvForward.Z(), lvForward.X()));
+            Vector3 lvRaceCarPosition = lpRaceCarPhysics->GetTransform().wAxis;
+            Vector3 lvRaceCarAtVector = lpRaceCarPhysics->GetTransform().zAxis;
+            lfBearing = static_cast<f32>(std::atan2(lvRaceCarAtVector.Z(), lvRaceCarAtVector.X()));
 
-            // delta vs last bearing, wrapped to (-pi, pi].
-            f32 lfAngleChange;
-            if (mfBearingLastFrame == 0.0f)
+            if (mfBearingLastFrame != 0.0f)
+            {
+                lfAngleChange = lfBearing - mfBearingLastFrame;
+                if (lfAngleChange <= -3.1415927f)
+                {
+                    lfAngleChange += 6.2831855f;
+                }
+                else if (lfAngleChange >= 3.1415927f)
+                {
+                    lfAngleChange -= 6.2831855f;
+                }
+            }
+            else
             {
                 lfAngleChange = 0.0f;
             }
-            else
-            {
-                lfAngleChange = lfBearing - mfBearingLastFrame;
-                if (lfAngleChange > -3.1415927f)
-                {
-                    if (lfAngleChange >= 3.1415927f)
-                        lfAngleChange = (lfBearing - mfBearingLastFrame) - 6.2831855f;
-                }
-                else
-                {
-                    lfAngleChange = (lfBearing - mfBearingLastFrame) + 6.2831855f;
-                }
-            }
-            const f32 lfNewAngle = (lfAngleChange * KF_RAD_TO_DEG) + mfHandBreakAngleSoFar;
-            mfBearingLastFrame    = lfBearing;
-            mfHandBreakAngleSoFar = lfNewAngle;
 
-            // > 90 deg accumulated -> handbrake turn in progress.
-            if (std::fabs(lfNewAngle) > KF_MIN_FOR_HANDBREAK_TURN)
+            mfHandBreakAngleSoFar += lfAngleChange * KF_RAD_TO_DEG;
+            mfBearingLastFrame     = lfBearing;
+            mvRaceCarPositionLastFrame = lvRaceCarPosition;
+
+            if (rw::math::fpu::Abs(mfHandBreakAngleSoFar) > KF_MIN_FOR_HANDBREAK_TURN)
             {
-                mfInProgressHandbreakTurnAngle = std::fabs(lfNewAngle);   // +0x1B8
+                mfInProgressHandbreakTurnAngle = rw::math::fpu::Abs(mfHandBreakAngleSoFar);
                 muStuntActionInProgress |= E_STUNT_ACTION_IN_PROGRESS_HANDBREAK_TURN;
             }
 
-            // Breaker @0x825E3BBC reads mbAllWheelsHaveTraction (+0x135B): once
-            // traction is restored, wait the stable window before committing the turn.
-            if (lpRaceCarPhysics->GetAllWheelsHaveTraction())
+            if (!lpRaceCarPhysics->GetAllWheelsHaveTraction())
             {
-                const f32 lfStable = mfHandBrakeStabiliseTime + lfTimeStep;
-                mfHandBrakeStabiliseTime = lfStable;
-                if (lfStable >= KF_HANDBRAKE_STABLE_END_TIME)
-                {
-                    const bool lbWasTurn = (muStuntActionInProgress & E_STUNT_ACTION_IN_PROGRESS_HANDBREAK_TURN) != 0;
-                    mbHandbreakTurnAttempting = false;
-                    if (lbWasTurn)
-                    {
-                        mfCompletedHandbreakTurnAngle = std::fabs(lfNewAngle);   // +0x190
-                        muStuntActionComplete |= E_STUNT_ACTION_COMPLETE_HANDBREAK_TURN;
-                    }
-                }
+                mfHandBrakeStabiliseTime = 0.0f;
             }
             else
             {
-                mfHandBrakeStabiliseTime = 0.0f;
+                mfHandBrakeStabiliseTime += lfTimeStep;
+                if (mfHandBrakeStabiliseTime >= KF_HANDBRAKE_STABLE_END_TIME)
+                {
+                    mbHandbreakTurnAttempting = false;
+                    if (muStuntActionInProgress & E_STUNT_ACTION_IN_PROGRESS_HANDBREAK_TURN)
+                    {
+                        mfCompletedHandbreakTurnAngle = rw::math::fpu::Abs(mfHandBreakAngleSoFar);
+                        muStuntActionComplete |= E_STUNT_ACTION_COMPLETE_HANDBREAK_TURN;
+                    }
+                }
             }
         }
     }

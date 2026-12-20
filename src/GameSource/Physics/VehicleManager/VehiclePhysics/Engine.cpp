@@ -81,7 +81,7 @@ namespace Vehicle
     void Engine::Construct()
     {
         mAttribs.Construct();
-        Reset(VecFloat(0.0f));
+        Reset(0.0f);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -93,8 +93,8 @@ namespace Vehicle
     {
         mAttribs = *lpAttribs;
         mu8CurrentGear = ku8FirstGear;
-        SetClutchFactor(VecFloat(0.0f));
-        Reset(VecFloat(0.0f));
+        SetClutchFactor(0.0f);
+        Reset(0.0f);
         return true;
     }
 
@@ -301,14 +301,14 @@ namespace Vehicle
             }
         }
 
-        CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, VecFloat(0.01f)), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 333);
-        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque, VecFloat(0.01f)), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 334);
-        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 335);
-        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 336);
-        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 337);
-        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 338);
-        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 339);
-        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 340);
+        CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, 0.01f), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 333);
+        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque, 0.01f), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 334);
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, 0.01f), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 335);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, 0.01f), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 336);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, 0.01f), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 337);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, 0.01f), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 338);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 339);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 340);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 341);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 342);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 343);
@@ -350,14 +350,14 @@ namespace Vehicle
             lvfBurnClutch = Select(CompGreaterThan(lfVehicleSpeedMPS, lvfZero), lvfOne - lfVehicleSpeedMPS * KVF_RECIP_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD, KVF_BURN_CLUTCH_IF_NOT_GOING_FORWARDS);
         }
 
-        CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, VecFloat(0.01f)), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 400);
-        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque, VecFloat(0.01f)), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 401);
-        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 402);
-        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 403);
-        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 404);
-        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 405);
-        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 406);
-        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 407);
+        CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, 0.01f), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 400);
+        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque, 0.01f), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 401);
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, 0.01f), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 402);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, 0.01f), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 403);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, 0.01f), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 404);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, 0.01f), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 405);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 406);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 407);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 408);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 409);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 410);
@@ -388,14 +388,14 @@ namespace Vehicle
         lvfCurrentFlyWheelAngularVelocity = Clamp(lvfCurrentFlyWheelAngularVelocity, KVF_FLY_WHEEL_IDLE_VELOCITY, mAttribs.GetMaxRPM() * KVR_RPM_TO_RADS);
         lvfCurrentRPM = lvfCurrentFlyWheelAngularVelocity * KVR_RADS_TO_RPM;
 
-        CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, VecFloat(0.01f)), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 489);
-        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque, VecFloat(0.01f)), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 490);
-        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 491);
-        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 492);
-        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 493);
-        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 494);
-        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 495);
-        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 496);
+        CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, 0.01f), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 489);
+        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque, 0.01f), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 490);
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, 0.01f), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 491);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, 0.01f), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 492);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, 0.01f), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 493);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, 0.01f), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 494);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 495);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 496);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 497);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 498);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 499);
@@ -416,13 +416,13 @@ namespace Vehicle
                                            - KF_DOWNSHIFT_FACTOR * mAttribs.GetGearRatio(liCurrentGear - 1);
         }
 
-        CGS_ASSERT_STREAM_AT(IsZero(lfGearChangeRPM - lvfGearChangeRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfGearChangeRPM << ", Unopt:" << lfGearChangeRPM << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 541);
-        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 542);
-        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 543);
-        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 544);
-        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 545);
-        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 546);
-        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 547);
+        CGS_ASSERT_STREAM_AT(IsZero(lfGearChangeRPM - lvfGearChangeRPM, 0.01f), "Mismatch: Opt:" << lvfGearChangeRPM << ", Unopt:" << lfGearChangeRPM << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 541);
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, 0.01f), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 542);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, 0.01f), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 543);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, 0.01f), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 544);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, 0.01f), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 545);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 546);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 547);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 548);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 549);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 550);
@@ -502,12 +502,12 @@ namespace Vehicle
 
         lvfCurrentEngineDrive = lvfTorque * lvfCurrentClutchFactor * mAttribs.GetGearRatio(liCurrentGear) * mAttribs.GetDifferential();
 
-        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 691);
-        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 692);
-        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 693);
-        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 694);
-        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 695);
-        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 696);
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, 0.01f), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 691);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, 0.01f), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 692);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, 0.01f), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 693);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, 0.01f), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 694);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 695);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, 0.01f), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 696);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 697);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 698);
         CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 699);

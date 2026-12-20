@@ -295,19 +295,17 @@ void PhysicalTrafficManager::UpdateNetworkTrafficVehicle(const UpdateNetworkTraf
 void PhysicalTrafficManager::ClearSnappedNetworkTrafficContacts(
     Deformation::DeformationManager* lpDeformationManager)
 {
-    for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-         liVehicle >= 0;
-         liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+    // DWARF cpp:4296 liTraffic; the h:752 assert is GetTrafficDriver's own (DWARF call list), inlined.
+    for (s32 liTraffic = mUsedTrafficVehicles.GetFirstNonZeroBit();
+         liTraffic >= 0;
+         liTraffic = mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))
     {
-        CGS_ASSERT_AT(liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 752);                       // h:752
-
-        if (!mpaTrafficDrivers[liVehicle].SnappedThisFrame())                         // 0x825F3920 lbz +0xD5
+        if (!GetTrafficDriver(liTraffic)->SnappedThisFrame())                         // 0x825F3920 lbz +0xD5
             continue;
 
         // DeformationManager::ClearModelStoredContacts is header-inline (BrnDeformationManager.h:323, tripwire :878):
         // 0x825F3948 FindModelIndexByEntityID, the assert, then the inline mpaModels[] ClearStoredContacts 0x825F3984.
-        lpDeformationManager->ClearModelStoredContacts(GetPhysicsEntityId(liVehicle));
+        lpDeformationManager->ClearModelStoredContacts(GetPhysicsEntityId(liTraffic));
     }
 }
 

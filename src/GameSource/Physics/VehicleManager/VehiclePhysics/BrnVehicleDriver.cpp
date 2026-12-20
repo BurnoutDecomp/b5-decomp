@@ -129,6 +129,36 @@ namespace Vehicle
         return true;
     }
 
+    // DWARF BrnVehicleDriver.cpp:161 / :171 / :180 / :189: one overload per controller record, each storing the driver
+    // type and installing the record. ARTIST has no out-of-line copy: they are inlined into VehicleManager::
+    // UpdatePlayerDriver 0x825EA294 / 0x825EA300, UpdateNetworkDriver 0x825C50E0, UpdateAIDriver 0x825C5150 and
+    // PhysicalTrafficManager::UpdateTrafficDriver (stw of the type at +0xD0, then the memcpy). The AI record is
+    // copied whole (0x50 bytes); the others go through BrnAIDriverControls::operator=.
+    void VehicleDriver::Update(const BrnPlayerDriverControls* lpControls)
+    {
+        meDriverType = E_DRIVER_TYPE_PLAYER;
+        mControls    = *lpControls;
+    }
+
+    void VehicleDriver::Update(const BrnNetworkDriverControls* lpControls, VehiclePhysics* lpRaceCarPhysics)
+    {
+        (void)lpRaceCarPhysics;   // not read by either build (PS3 0x6C21F4 reuses its register at once)
+        meDriverType = E_DRIVER_TYPE_NETWORK;
+        mControls    = *lpControls;
+    }
+
+    void VehicleDriver::Update(const BrnAIDriverControls* lpControls)
+    {
+        meDriverType = E_DRIVER_TYPE_AI;
+        mControls    = *lpControls;
+    }
+
+    void VehicleDriver::Update(const BrnTrafficDriverControls* lpControls)
+    {
+        meDriverType = E_DRIVER_TYPE_TRAFFIC;
+        mControls    = *lpControls;
+    }
+
     // =============================================================================================
     // @0x825D7290  BrnPhysics::Vehicle::VehicleDriver::UpdateVehicle  (219 instructions)
     //

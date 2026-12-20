@@ -161,8 +161,8 @@ namespace Vehicle
         {
             if (mabSuspensionForceApplied[lu8Wheel])
             {
-                const Vector3 lWheelPos = mpRaceCarPhysics->GetWheelsWorldTransfrom(
-                    static_cast<EVehicleDrivenWheel>(lu8Wheel), false).wAxis;
+                Vector3 lWheelPos = mpRaceCarPhysics->GetWheelsWorldTransfrom(
+                    static_cast<EVehicleDrivenWheel>(lu8Wheel), false).Pos();   // read late, 0x825DA758
                 lpDisplay->DrawArrow(lWheelPos, lWheelPos + maSuspensionForces[lu8Wheel] / KF_SUSPENSION_FORCE_DIVIDER,
                                      rw::RGBA(255, 255, 255, 255));
                 lpDisplay->DrawHollowSphere(lWheelPos, mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(lu8Wheel)).GetRadius(),
