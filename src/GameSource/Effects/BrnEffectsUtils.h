@@ -63,6 +63,10 @@ namespace Utils
 extern const VecFloat K_VECFLOAT_255;                 // BrnEffectsUtils.h:43   splat4(255.0f)
 extern const Vector4  K_VECTOR4_511_511_511_255;      // BrnEffectsUtils.h:44
 extern const VecFloat K_VECFLOAT_ONEOVER255;          // BrnEffectsUtils.h:45   splat4(1/255)
+extern const Vector3  K_VECTOR3_MINUS_ONE;            // BrnEffectsUtils.h:46   splat(-1)   unk_82FAB7B0 <- CRT 0x82C4A138 (flt_820037C8)
+extern const Vector3  K_VECTOR3_TWO;                  // BrnEffectsUtils.h:47   splat(2)    unk_82FAC140 <- CRT 0x82C4A160 (flt_82001D9C)
+extern const Vector4  K_VECTOR4_0101;                 // BrnEffectsUtils.h:48   (0,1,0,1)   unk_82FABA60 <- CRT 0x82C4A188
+extern const Vector4  K_VECTOR4_1010;                 // BrnEffectsUtils.h:49   (1,0,1,0)   unk_82FAB880 <- CRT 0x82C4A1C0
 
 // DWARF BrnEffectsUtils.h:349 / :372, header-inline in the original (no ARTIST copy; the Lion unity's _compile
 // entries list their locals, and cParticleBehaviour::Build 0x8290B034..0x8290B160, ColourStepsBehaviour::Process

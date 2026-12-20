@@ -1826,9 +1826,10 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
         // splat4(-1) and splat4(2): a per-lane uniform in [-1, 1). Both are .bss splats the
         // CRT fills (see the banner) -- they are numbers, not flagged zeros.
         // The draw is Build(Vector3&, Vector3, Vector3) (DWARF ParticleRandomSeed.h:107); only its xyz lanes are read.
-        const rw::math::vpu::Vector3 lRadBase(-1.0f, -1.0f, -1.0f);   // unk_82FAB7B0
+        // They are BrnEffects::Utils::K_VECTOR3_MINUS_ONE (unk_82FAB7B0) and K_VECTOR3_TWO (unk_82FAC140), DWARF
+        // BrnEffectsUtils.h:46/:47, defined in BrnEffectsUtils.cpp:40/:41 (CRT slots 0x82CD02B8 / 0x82CD02BC).
         rw::math::vpu::Vector3 lRadRand;
-        aSeed.Build(lRadRand, lRadBase, rw::math::vpu::Vector3(2.0f, 2.0f, 2.0f));   // the variance splat is unk_82FAC140
+        aSeed.Build(lRadRand, BrnEffects::Utils::K_VECTOR3_MINUS_ONE, BrnEffects::Utils::K_VECTOR3_TWO);
 
         // asm 0x8291031C..0x8291035C -- the axis is the per-lane PRODUCT of the draw and the particle's velocity, then
         // normalised (vmsum3fp128 + vrsqrtefp + two NR steps = Normalize).

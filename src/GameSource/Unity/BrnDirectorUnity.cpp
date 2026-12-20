@@ -80,6 +80,7 @@
 #include "../Director/Camera/BrnDepthOfField.cpp"  // DWARF/PS3 member, no ARTIST body of its own (position not pinned)
 #include "../Director/Camera/Utils/BrnCameraRig.cpp"
 #include "../Director/Camera/Utils/BrnCameraRigConstruct.cpp"  // holds functions of BrnCameraRig.cpp (x360 tree split)
+#include "../Director/Camera/Utils/BrnCameraRigParams.cpp"  // DWARF member (BrnCameraRigParams.cpp:21..:287): the 20 CameraRig::Params* presets, ARTIST CRT slots 0x82CD0100..0x82CD014C (between AllVehicleData 00F8/00FC and Tweaker 0150)
 #include "../Director/Camera/BrnCameraReference.cpp"
 #include "../Director/Camera/BrnCameraValidityAccount.cpp"
 #include "../Director/Camera/Utils/BrnCameraShake.cpp"

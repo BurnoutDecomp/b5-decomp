@@ -18,6 +18,7 @@
 // =============================================================================
 
 #include "GameSource/Effects/BrnEffectsUtils.h"
+#include "GameSource/Effects/BrnEffectsDebrisColourRandomiser.h"   // DebrisColourRandomiser (the five statics defined below)
 
 #include <cmath>   // floorf -- the vrfim in the sin/cos fold
 
@@ -196,13 +197,27 @@ Vector4 Vector4Randomiser::RandomiseXYZW(CgsNumeric::Random &lrRandom)
 }
 
 // =============================================================================
-// The three named colour constants (DWARF BrnEffectsUtils.h:43/:44/:45). Each is a
+// The named constants of the file (DWARF BrnEffectsUtils.cpp:31..:43; BrnEffectsUtils.h:43..:49). Each is a
 // dynamically-initialised .bss splat on the console, recovered through its CRT init thunk --
 // see the header for the address chain. Written as the image's exact floats.
 // =============================================================================
-const VecFloat K_VECFLOAT_255(255.0f);
-const Vector4  K_VECTOR4_511_511_511_255(511.0f, 511.0f, 511.0f, 255.0f);
-const VecFloat K_VECFLOAT_ONEOVER255(0.003921568859368563f);
+// DWARF BrnEffectsUtils.cpp:31..:35: the five DebrisColourRandomiser statics (BrnEffectsUtils.h:215..:219), first in the
+// file's table (CRT thunks 0x82C49FD8..0x82C4A088, in this order). Each value is the float its thunk loads; the first is
+// 0x3EAAAA3B, not 1/3.
+const Vector4  DebrisColourRandomiser::K_VECTOR4_ONETHIRD_ONETHIRD_ONETHIRD_ZERO(0.33333f, 0.33333f, 0.33333f, 0.0f);   // 0x82013F94
+const VecFloat DebrisColourRandomiser::K_VECFLOAT_MINSATURATION(0.25f);   // 0x82003F40
+const VecFloat DebrisColourRandomiser::K_VECFLOAT_MAXSATURATION(0.75f);   // 0x82004018
+const VecFloat DebrisColourRandomiser::K_VECFLOAT_MINBRIGHTNESS(0.5f);   // 0x82001DA0
+const VecFloat DebrisColourRandomiser::K_VECFLOAT_MAXBRIGHTNESS(0.9f);   // 0x82005450
+
+const VecFloat K_VECFLOAT_255(255.0f);   // 0x82010C20
+const Vector4  K_VECTOR4_511_511_511_255(511.0f, 511.0f, 511.0f, 255.0f);   // 0x82013F98, 0x82010C20
+const VecFloat K_VECFLOAT_ONEOVER255(0.003921568859368563f);   // 0x82010C1C
+// DWARF BrnEffectsUtils.cpp:40..:43, the four constants after them in ARTIST's table (slots 0x82CD02B8..0x82CD02C4).
+const Vector3  K_VECTOR3_MINUS_ONE(VecFloat(-1.0f).mV);   // 0x82CD02B8, thunk 0x82C4A138: splat of flt_820037C8 (-1.0)
+const Vector3  K_VECTOR3_TWO(VecFloat(2.0f).mV);        // 0x82CD02BC, thunk 0x82C4A160: splat of flt_82001D9C (2.0)
+const Vector4  K_VECTOR4_0101(0.0f, 1.0f, 0.0f, 1.0f); // 0x82CD02C0, thunk 0x82C4A188: flt_82001CC0, flt_82001C98
+const Vector4  K_VECTOR4_1010(1.0f, 0.0f, 1.0f, 0.0f); // 0x82CD02C4, thunk 0x82C4A1C0: flt_82001C98, flt_82001CC0
 
 // =================================================================================================
 // BrnEffects::Utils::BuildUVs  @ 0x822781E0    (DWARF BrnEffectsUtils.h:453)
@@ -249,10 +264,7 @@ void BuildUVs(const BuildUVData& arUVData, VecFloat lvfFrame, VecFloat lvfNextFr
     {
         // asm 0x822782DC..0x82278318. Both frame slots hold the same pair, so the shader's
         // cross-fade is a no-op whatever weight it is given.
-        {
-            const Vector4 lAggregateValue( 0.0f, 1.0f, 0.0f, 1.0f );
-            lpaUVsOut[0] = lAggregateValue;
-        }   // unk_82FABA60
+        lpaUVsOut[0] = K_VECTOR4_0101;   // unk_82FABA60
         {
             const Vector4 lAggregateValue( 0.0f, 0.0f, 0.0f, 0.0f );
             lpaUVsOut[1] = lAggregateValue;
@@ -261,10 +273,7 @@ void BuildUVs(const BuildUVData& arUVData, VecFloat lvfFrame, VecFloat lvfNextFr
             const Vector4 lAggregateValue( 1.0f, 1.0f, 1.0f, 1.0f );
             lpaUVsOut[2] = lAggregateValue;
         }   // vcfsx(vspltisw 1, 0)
-        {
-            const Vector4 lAggregateValue( 1.0f, 0.0f, 1.0f, 0.0f );
-            lpaUVsOut[3] = lAggregateValue;
-        }   // unk_82FAB880
+        lpaUVsOut[3] = K_VECTOR4_1010;   // unk_82FAB880
         return;
     }
 

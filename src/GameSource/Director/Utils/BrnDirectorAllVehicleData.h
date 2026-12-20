@@ -255,11 +255,6 @@ namespace BrnDirector
         // ====================================================================================
         void UpdatePlayerSpaces()
         {
-            // The heading frame's per-frame blend towards the flattened look-at (unk_82FAA6D0).
-            const f32 KF_HEADING_SPACE_BLEND = 0.20f;
-            // The lagged flavour of the same frame (unk_82FAA950).
-            const f32 KF_LOOSE_HEADING_SPACE_BLEND = 0.07f;
-
             const Camera::VehicleInfo& lrPlayer = GetPlayer();
             const Matrix44Affine&      lrCarToWorld = lrPlayer.mRaceCarState.mTransform;
 
@@ -312,11 +307,11 @@ namespace BrnDirector
 
             mPlayerHeadingSpace.wAxis = lvCarPosition;
             mPlayerHeadingSpace = rw::math::vpu::SLerp(
-                mPlayerHeadingSpace, lHeadingLookAt, KF_HEADING_SPACE_BLEND, &lUnusedAngle);
+                mPlayerHeadingSpace, lHeadingLookAt, KVF_HEADING_SPACE_BLEND_AMOUNT, &lUnusedAngle);
 
             mPlayerLooseHeadingSpace.wAxis = lvCarPosition;
             mPlayerLooseHeadingSpace = rw::math::vpu::SLerp(
-                mPlayerLooseHeadingSpace, lHeadingLookAt, KF_LOOSE_HEADING_SPACE_BLEND,
+                mPlayerLooseHeadingSpace, lHeadingLookAt, KVF_LOOSE_HEADING_SPACE_BLEND_AMOUNT,
                 &lUnusedAngle);
         }
 
@@ -504,6 +499,11 @@ namespace BrnDirector
         mutable NearestCarInfoArray
                        maNearestRaceCarsToPlayer;  // :133  +0xD4 (count word @+0x134)
         mutable bool   mbSorteddNearestRaceCarsToPlayer;   // :134  +0x138 (DWARF spelling)
+        // DWARF :136 / :137, defined at BrnDirectorAllVehicleData.cpp:26 / :27: the two per-frame blend rates of
+        // UpdatePlayerSpaces. Static, non-const VecFloats initialised at startup (ARTIST CRT 0x82C48538 -> 0x82FAA950,
+        // 0x82C48560 -> 0x82FAA6D0); a literal read of either address returns 0.
+        static VecFloat KVF_LOOSE_HEADING_SPACE_BLEND_AMOUNT;
+        static VecFloat KVF_HEADING_SPACE_BLEND_AMOUNT;
         bool           mbShouldUpdateNearestRaceCars;      // :139
     };
 

@@ -23,6 +23,12 @@
 namespace BrnDirector
 {
 
+// DWARF BrnDirectorAllVehicleData.cpp:26 / :27: the two private static blend rates, in this order (ARTIST CRT slots
+// 0x82CD00F8 then 0x82CD00FC). Values read from the image: 0.07 = flt_8200D528 (thunk 0x82C48538 -> 0x82FAA950, the
+// lagged "loose" frame) and 0.20 = flt_82004744 (thunk 0x82C48560 -> 0x82FAA6D0, the heading frame).
+VecFloat AllVehicleData::KVF_LOOSE_HEADING_SPACE_BLEND_AMOUNT(0.07f);
+VecFloat AllVehicleData::KVF_HEADING_SPACE_BLEND_AMOUNT(0.20f);
+
 // ----------------------------------------------------------------------------
 // Out-of-line anchor KEPT from the earlier slice of this file (the
 // BrnDirectorAllVehicleData.cpp FILE TU): forces the Array<NearestCarInfo,8>::

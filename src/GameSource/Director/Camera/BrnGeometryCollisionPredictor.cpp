@@ -21,7 +21,8 @@ namespace BrnDirector
 namespace Camera
 {
 
-// KF_LOOKAHEAD_TIME_FLOAT (DWARF :208). The body reads its VecFloat twin at 0x82FAA9A0, which the
+// KF_LOOKAHEAD_TIME_FLOAT (DWARF :208). The body reads its VecFloat twin KF_LOOKAHEAD_TIME_VECFLOAT (:209, defined in
+// BrnCollisionPolicyAttachedToVehicle.cpp with the unit's other BrnCollisionPolicy.cpp statics) at 0x82FAA9A0, which the
 // dyn-init at 0x82C49170 fills with the splat of the float at 0x82001B6C == 0x3F800000.
 const f32 GeometryCollisionPredictor::KF_LOOKAHEAD_TIME_FLOAT = 1.0f;
 
@@ -61,8 +62,8 @@ void GeometryCollisionPredictor::GenerateSceneQueries(const Camera& lrCamera, f3
 
     const rw::math::vpu::Vector3& lrStart = lrCamera.mTransform.wAxis;
 
-    const __vector4 lvLookahead = __vspltw(__lvlx(&KF_LOOKAHEAD_TIME_FLOAT, 0), 0);
-    const rw::math::vpu::Vector3 lEnd(__vmaddfp(mVelocity.mV, lvLookahead, lrStart.mV));
+    // The VecFloat twin 0x82FAA9A0 (DWARF :209), not the float cell: ARTIST loads the splat from the .bss slot.
+    const rw::math::vpu::Vector3 lEnd(__vmaddfp(mVelocity.mV, KF_LOOKAHEAD_TIME_VECFLOAT.mV, lrStart.mV));
 
     lpRequestInterface->LineTestNearest(mLineTest, 2u, 0xFFu, lrStart, lEnd,
                                         CgsSceneManager::K_INVALID_ENTITY_ID,

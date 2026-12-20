@@ -39,6 +39,7 @@
 // ============================================================================
 
 #include "GameSource/Director/Camera/BrnCollisionPolicy.h"
+#include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"           // rw::collision::RTINTSECEPSILON_VecFloat / RTINTSECEDGEEPS_VecFloat (DWARF trianglequery.h:80/:81): ARTIST registers the pair at 0x82CD015C / 0x82CD0160, ahead of the unit's BrnCollisionPolicy.cpp slots (0x82CD0164..)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Camera/Camera.h"                         // Camera::mTransform (the eye), the near clip
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"         // VehicleInfo::mRaceCarState (transform, entity)
@@ -198,6 +199,12 @@ namespace
 // The FrustrumCollisionResolver tunables (DWARF BrnCollisionPolicy.h:157..:172). Each VecFloat is a .bss splat a CRT
 // thunk fills at start-up -- `lfs f0, <rodata> ; stfs ; lvlx ; vspltw 0 ; stvx128` -- so it is the splat of that
 // float, read from the image (the .bss slot <- its thunk, the float):
+// BrnCollisionPolicy.h:209 and :156, the two before them in ARTIST's table (slots 0x82CD0164, 0x82CD0168): each is the splat of a
+// float read from its own cell (`lvlx` of the object, not an immediate) -- KF_LOOKAHEAD_TIME_FLOAT, the .rdata cell
+// 0x82001B6C == 1.0f defined in BrnGeometryCollisionPredictor.cpp, and Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE, the .data cell
+// 0x82CDA560 == 0.15f defined in Camera.cpp (DWARF's kfNearClipDistance, BrnCollisionPolicy.h:164, has no ARTIST address yet).
+const VecFloat GeometryCollisionPredictor::KF_LOOKAHEAD_TIME_VECFLOAT(GeometryCollisionPredictor::KF_LOOKAHEAD_TIME_FLOAT);  // 0x82FAA9A0 <- 0x82C49170
+VecFloat FrustrumCollisionResolver::sDefaultDesiredNearClip(Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE);                        // 0x82FAA790 <- 0x82C49190
 VecFloat FrustrumCollisionResolver::sMaxViewportHalfWidth(0.6f);       // 0x82FAA7B0 <- 0x82C491B0, flt_82004D00 0x3F19999A
 VecFloat FrustrumCollisionResolver::sMaxViewportHalfHeight(0.5f);      // 0x82FAAAB0 <- 0x82C491D8, flt_82001DA0 0x3F000000
 VecFloat FrustrumCollisionResolver::sTestStartWidthPadding(0.1f);      // 0x82FAAB50 <- 0x82C49200, flt_82004014 0x3DCCCCCD

@@ -39,16 +39,17 @@
 //     preset's +0x20). The caller's colour is ignored, which is why FireWheelDebris can pass
 //     white for its type-2 burst.
 //   * type == eDebrisArray_Coloured -> lvColour DESATURATED TOWARD ITS OWN MEAN and then
-//     randomised. The five vectors that shape it are dynamically-initialised constants -- a
-//     literal read of their storage returns zero by definition, because a startup initialiser
-//     writes them -- and each value below was recovered by disassembling that initialiser:
-//         RGB-mean weights  (1/3, 1/3, 1/3, 0)   what the 4-lane dot averages
-//         0.25 splat                             the LOW  saturation fraction
-//         0.75 splat                             the HIGH saturation fraction
-//         0.5  splat                             the LOW  bound's w lane
-//         0.9  splat                             the HIGH bound's w lane
-//     so low  = mean + (colour - mean) * 0.25, with w = 0.5
-//        high = mean + (colour - mean) * 0.75, with w = 0.9
+//     randomised. The five vectors that shape it are DebrisColourRandomiser's private statics
+//     (DWARF BrnEffectsUtils.h:215..:219, defined in BrnEffectsUtils.cpp:31..:35) -- dynamically
+//     initialised, so a literal read of their storage returns zero by definition -- and each value
+//     was recovered by disassembling its startup initialiser (0x82C49FD8..0x82C4A088):
+//         K_VECTOR4_ONETHIRD_ONETHIRD_ONETHIRD_ZERO  (0.33333, 0.33333, 0.33333, 0)  what the 4-lane dot averages
+//         K_VECFLOAT_MINSATURATION 0.25              the LOW  saturation fraction
+//         K_VECFLOAT_MAXSATURATION 0.75              the HIGH saturation fraction
+//         K_VECFLOAT_MINBRIGHTNESS 0.5               the LOW  bound's w lane
+//         K_VECFLOAT_MAXBRIGHTNESS 0.9               the HIGH bound's w lane
+//     so low  = grey + (colour - grey) * 0.25, with w = 0.5
+//        high = grey + (colour - grey) * 0.75, with w = 0.9
 //     and DebrisColourRandomiser::Randomise draws inside that pair (its own w lane is a
 //     brightness scale; it forces the result's alpha back to 1).
 // =================================================================================================
@@ -62,24 +63,10 @@
 
 namespace BrnParticle
 {
-    namespace
-    {
-        // The spawn buffer holds KU_NUM_DEBRIS_IN_SPAWN_BUFFER records; the console asserts
-        // against it and publishes the moment the count reaches it. Prepare allocates the buffer
-        // as 2560 bytes at 16-byte alignment, which is exactly 32 * 80.
-        const u16 KU16_NUM_DEBRIS_IN_SPAWN_BUFFER = 32;
-
-        // The rotation-amount draw's bounds.
-        const f32 KF_ROTATION_AMOUNT_MIN = 1.0f;
-        const f32 KF_ROTATION_AMOUNT_MAX = 4.0f;
-
-        // The colour-shaping constants recovered from the CRT init thunks (see the banner).
-        const Vector4 KV_RGB_MEAN_WEIGHTS(1.0f / 3.0f, 1.0f / 3.0f, 1.0f / 3.0f, 0.0f);
-        const f32     KF_COLOUR_SATURATION_LOW  = 0.25f;
-        const f32     KF_COLOUR_SATURATION_HIGH = 0.75f;
-        const f32     KF_COLOUR_BRIGHTNESS_LOW  = 0.5f;
-        const f32     KF_COLOUR_BRIGHTNESS_HIGH = 0.9f;
-    }
+    // DWARF ParticleModule.cpp:101. The spawn buffer holds KU_NUM_DEBRIS_IN_SPAWN_BUFFER records; the console asserts
+    // against it and publishes the moment the count reaches it. Prepare allocates the buffer
+    // as 2560 bytes at 16-byte alignment, which is exactly 32 * 80.
+    const u16 KU_NUM_DEBRIS_IN_SPAWN_BUFFER = 32;
 
     // ---------------------------------------------------------------------------------------------
     // SpawnDebris
@@ -95,7 +82,7 @@ namespace BrnParticle
         // The ring draw comes first -- before the assert, before any store.
         const f32 lfRotationAmount = mRandom.RandomFloat(1.0f, 4.0f);
 
-        CGS_ASSERT_AT(mu16SpawnBufferCount < KU16_NUM_DEBRIS_IN_SPAWN_BUFFER,
+        CGS_ASSERT_AT(mu16SpawnBufferCount < KU_NUM_DEBRIS_IN_SPAWN_BUFFER,
                    "mDebrisSpawnBufferHeader.mu16DebrisCount < KU_NUM_DEBRIS_IN_SPAWN_BUFFER", CGS_ARTIST_FILE_PARTICLEMODULE_CPP, 1935);
 
         DebrisBatchSpawnEvent::DebrisSpawnData* const lpRecord =
@@ -117,28 +104,10 @@ namespace BrnParticle
         }
         else
         {
-            // Desaturate the caller's colour toward its own RGB mean, once for each bound, then
-            // draw inside the pair. The mean is a 4-lane dot with a zero w weight, i.e. the plain
-            // mean of R, G and B, splatted across all four lanes.
-            const f32 lfMean = static_cast<f32>(lvColour.GetX()) * static_cast<f32>(KV_RGB_MEAN_WEIGHTS.GetX())
-                             + static_cast<f32>(lvColour.GetY()) * static_cast<f32>(KV_RGB_MEAN_WEIGHTS.GetY())
-                             + static_cast<f32>(lvColour.GetZ()) * static_cast<f32>(KV_RGB_MEAN_WEIGHTS.GetZ())
-                             + static_cast<f32>(lvColour.GetW()) * static_cast<f32>(KV_RGB_MEAN_WEIGHTS.GetW());
-
-            const Vector4 lvDeviation( static_cast<f32>(lvColour.GetX()) - lfMean, static_cast<f32>(lvColour.GetY()) - lfMean,
-                                          static_cast<f32>(lvColour.GetZ()) - lfMean, static_cast<f32>(lvColour.GetW()) - lfMean );
-
-            const Vector4 lvLow( static_cast<f32>(lvDeviation.GetX()) * KF_COLOUR_SATURATION_LOW  + lfMean,
-                                     static_cast<f32>(lvDeviation.GetY()) * KF_COLOUR_SATURATION_LOW  + lfMean,
-                                     static_cast<f32>(lvDeviation.GetZ()) * KF_COLOUR_SATURATION_LOW  + lfMean,
-                                     KF_COLOUR_BRIGHTNESS_LOW );
-            const Vector4 lvHigh( static_cast<f32>(lvDeviation.GetX()) * KF_COLOUR_SATURATION_HIGH + lfMean,
-                                     static_cast<f32>(lvDeviation.GetY()) * KF_COLOUR_SATURATION_HIGH + lfMean,
-                                     static_cast<f32>(lvDeviation.GetZ()) * KF_COLOUR_SATURATION_HIGH + lfMean,
-                                     KF_COLOUR_BRIGHTNESS_HIGH );
-
+            // The caller's colour pushed toward its own RGB mean and randomised inside that window:
+            // DebrisColourRandomiser::Prepare(Vector4) (DWARF BrnEffectsUtils.h:183) holds the five constants.
             BrnEffects::Utils::DebrisColourRandomiser lRandomiser;
-            lRandomiser.Prepare(lvLow, lvHigh);
+            lRandomiser.Prepare(lvColour);
             Vector4 lvDebrisColour = lRandomiser.Randomise(mRandom);
             lpRecord->mvColour = lvDebrisColour;
         }
@@ -146,9 +115,9 @@ namespace BrnParticle
         mu16SpawnBufferCount = static_cast<u16>(mu16SpawnBufferCount + 1);
 
         // A full buffer publishes itself immediately; a part-full one waits for PreRenderUpdate.
-        if (mu16SpawnBufferCount == KU16_NUM_DEBRIS_IN_SPAWN_BUFFER)
+        if (mu16SpawnBufferCount == KU_NUM_DEBRIS_IN_SPAWN_BUFFER)
         {
-            const s32 liSize = static_cast<s32>(KU16_NUM_DEBRIS_IN_SPAWN_BUFFER) * 80 + 16;
+            const s32 liSize = static_cast<s32>(KU_NUM_DEBRIS_IN_SPAWN_BUFFER) * 80 + 16;
             void* const lpData = mInterThreadEventQueue.AllocateEventSafe(
                                      eParticleEvent_DebrisBatchSpawn, liSize);
             if (lpData != 0)

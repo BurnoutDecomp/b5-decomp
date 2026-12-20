@@ -1,6 +1,7 @@
 #include "types.hpp"
 #include "GameSource/Effects/BrnCrashTriangleCache.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // CgsGeometric::Triangle4 (the incoming batches)
+#include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"               // rw::collision::RTINTSECEPSILON_VecFloat / RTINTSECEDGEEPS_VecFloat (DWARF trianglequery.h:80/:81)
 #include "SharedClasses/World/BrnCollisionTag.h"                        // KU_COLLISION_MASK_SURFACE_ID / KU8_COLLISION_INVISIBLE_SURFACE_ID
 
 
@@ -112,16 +113,15 @@ namespace BrnEffects
             return FlushDenormalToZero(lfA) == FlushDenormalToZero(lfB);
         }
 
-        // The two tolerances of the segment-vs-triangle test in CollideWithTriangleCache; the PS3
-        // build names them (TOC loads @0xE0C68 / @0xE0C7C). On X360 both are .bss splats written by
-        // CRT thunks, so the image word 0 is NOT their value:
-        //   rw::collision::RTINTSECEPSILON_VecFloat  0x82FACC00 <- CRT 0x82C4AF10 splats flt_8200D5F0
+        // The two tolerances of the segment-vs-triangle test in CollideWithTriangleCache are
+        // rw::collision::RTINTSECEPSILON_VecFloat / RTINTSECEDGEEPS_VecFloat (DWARF trianglequery.h:80/:81, included
+        // above; the PS3 build loads them @0xE0C68 / @0xE0C7C). On X360 both are .bss splats written by CRT thunks,
+        // so the image word 0 is NOT their value:
+        //   RTINTSECEPSILON_VecFloat  0x82FACC00 <- CRT 0x82C4AF10 (slot 0x82CD033C) splats flt_8200D5F0
         //       == 0x322BCC77 == 1.0e-8f. A lane can only hit when its determinant exceeds it:
         //       the test is one-sided, back faces never hit.
-        //   rw::collision::RTINTSECEDGEEPS_VecFloat  0x82FACBE0 <- CRT 0x82C4AF38 splats flt_82004884
+        //   RTINTSECEDGEEPS_VecFloat  0x82FACBE0 <- CRT 0x82C4AF38 (slot 0x82CD0340) splats flt_82004884
         //       == 0x3727C5AC == 1.0e-5f. The barycentric / segment slack, scaled by the determinant.
-        const f32 KF_RTINTSECEPSILON = 1.0e-8f;
-        const f32 KF_RTINTSECEDGEEPS = 1.0e-5f;
 
     }
 
@@ -379,11 +379,11 @@ namespace BrnEffects
                     const f32 lfBarycentricParams2 = (lfQX * lfDeltaX) + (lfQY * lfDeltaY) + (lfQZ * lfDeltaZ);
                     const f32 lfLineParams         = (lfEdge2X * lfQX) + (lfEdge2Y * lfQY) + (lfEdge2Z * lfQZ);
 
-                    const f32 lfLowerBound = (-lfDeterminant) * KF_RTINTSECEDGEEPS;
+                    const f32 lfLowerBound = (-lfDeterminant) * rw::collision::RTINTSECEDGEEPS_VecFloat.GetFloat();
                     const f32 lfUpperBound = lfDeterminant - lfLowerBound;
 
                     labIntersectMask[luLane] =
-                        (lfDeterminant > KF_RTINTSECEPSILON)
+                        (lfDeterminant > rw::collision::RTINTSECEPSILON_VecFloat.GetFloat())
                         && (lfBarycentricParams1 >= lfLowerBound) && !(lfBarycentricParams1 > lfUpperBound)
                         && (lfBarycentricParams2 >= lfLowerBound)
                         && !((lfBarycentricParams1 + lfBarycentricParams2) > lfUpperBound)

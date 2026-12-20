@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "GameSource/Director/Camera/BrnCameraValidityAccount.h"
+#include "GameSource/Director/Camera/Camera.h"                              // Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE (CollisionPolicyAttachedToVehicle::Construct)
 #include "rw/math/fpu/constants.h"                  // rw::math::fpu::MAX_FLOAT (ResetRadiusSmoothing; XEX rodata @0x8200173C)
 #include <cstddef>                                   // offsetof (CollisionPolicyAttachedToVehicle::_AssertLayout)
 #include "BrnCommonTypes.h"                          // Matrix44Affine / Vector3 (SetTarget / SetVelocity)
@@ -175,6 +176,7 @@ public:
     // lives at 0x82FAA9A0 and is written by the dyn-init at 0x82C49170 as the splat of the float
     // at 0x82001B6C == 0x3F800000 == 1.0f.
     static const f32 KF_LOOKAHEAD_TIME_FLOAT;
+    static const VecFloat KF_LOOKAHEAD_TIME_VECFLOAT;   // :209  0x82FAA9A0  (ARTIST CRT 0x82CD0164)
 
 private:
     Vector3                mVelocity;               // :213  +0x00
@@ -361,6 +363,7 @@ private:
 
     // The tunables the bodies read (DWARF :157..:172, `extern VecFloat` / `extern float32_t`: not const). Each
     // VecFloat is a .bss splat a CRT thunk fills at start-up from an .rdata float; the definitions cite both.
+    static VecFloat sDefaultDesiredNearClip;              // :156  0x82FAA790  (ARTIST CRT 0x82CD0168: the splat of Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE)
     static VecFloat sMaxViewportHalfWidth;                // :157  0x82FAA7B0
     static VecFloat sMaxViewportHalfHeight;               // :158  0x82FAAAB0
     static VecFloat sTestStartWidthPadding;               // :160  0x82FAAB50
@@ -639,14 +642,10 @@ inline void CollisionPolicyAttachedToVehicle::Construct(bool lbDoVehicleCollisio
     mPitchMover.mfCurrentSpeed = 0.0f;            // 0x82224930 stfs flt_82001CC0, 0x234
 
     // 0x82224934 / 0x8222493C -- the two tail floats Construct seeds.
-    // ⚠️ +0x23C is loaded from the .data global @0x82CDA560, NOT from an immediate: it is a
-    //   tunable default near clip (the DWARF's FrustrumCollisionResolver carries an
-    //   `extern VecFloat sDefaultDesiredNearClip` / `extern float32_t kfNearClipDistance`
-    //   pair). Its shipped value is 0x3E19999A == 0.15f (read from the image); spelt as
-    //   a literal here because the global has no home yet.
-    //   FLAG: if that global is ever homed, take the value from it instead.
+    // +0x23C is loaded from the .data global 0x82CDA560, not from an immediate: Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE,
+    // the cell Camera::GetNearClipDistance returns (0x82205BB0) and the director's "Clipping" debug page tunes.
     mfMaxRadius          = rw::math::fpu::MAX_FLOAT;   // 0x82224934 stfs flt_8200173C, 0x240
-    mfDesiredNearClip    = 0.15f;                 // 0x8222493C stfs flt_82CDA560, 0x23C
+    mfDesiredNearClip    = Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE;   // 0x8222493C stfs flt_82CDA560, 0x23C
 }
 
 // ----------------------------------------------------------------------------
