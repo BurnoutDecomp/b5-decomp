@@ -152,8 +152,18 @@ const f32 CrashNavIconRenderer::KAF_TEXTURE_WIDTH[2] = { 256.0f, 256.0f };   // 
 const f32 CrashNavIconRenderer::KAF_TEXTURE_HEIGHT[2] = { 256.0f, 256.0f };   // flt_82055034
 const f32 CrashNavIconRenderer::KAF_ICON_WIDTH[2] = {  64.0f,  64.0f };   // flt_8205503C
 const f32 CrashNavIconRenderer::KAF_ICON_HEIGHT[2] = {  64.0f,  64.0f };   // flt_82055044
+// The half extents in world units are the screen ratios times the map extent; ARTIST computes them in four start-up initializers
+// (0x82C51C38 / C70 / CA8 / CE0, slots 0x82CD0AE0..0x82CD0AEC; 3000.0 at 0x82058954, 2500.0 at 0x820550BC).
+f32 CrashNavIconRenderer::KAF_ICON_HALFWIDTH_SCREENSPACE[2] = { 0.025f, 0.025f };   // :53 0x82F25C14
+f32 CrashNavIconRenderer::KAF_ICON_HALFHEIGHT_SCREENSPACE[2] = { 0.04444444552f, 0.04444444552f };   // :59 0x82F25BD4
+f32 CrashNavIconRenderer::KAF_ICON_HALFWIDTH_WORLDSIZE[2] = { KAF_ICON_HALFWIDTH_SCREENSPACE[0] * 3000.0f, KAF_ICON_HALFWIDTH_SCREENSPACE[1] * 3000.0f };   // :67 0x82058954, writes 0x82FB36F8
+f32 CrashNavIconRenderer::KAF_ICON_HALFHEIGHT_WORLDSIZE[2] = { KAF_ICON_HALFHEIGHT_SCREENSPACE[0] * 3000.0f, KAF_ICON_HALFHEIGHT_SCREENSPACE[1] * 3000.0f };   // :73 0x82058954, writes 0x82FB3710
 const f32 CrashNavIconRenderer::KAF_MINI_ICON_WIDTH[2] = {  32.0f,  32.0f };   // flt_82055054
 const f32 CrashNavIconRenderer::KAF_MINI_ICON_HEIGHT[2] = {  32.0f,  32.0f };   // flt_8205505C
+f32 CrashNavIconRenderer::KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[2] = { 0.0125f, 0.0125f };   // :97 0x82F25BCC
+f32 CrashNavIconRenderer::KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[2] = { 0.02222222276f, 0.02222222276f };   // :103 0x82F25C34
+f32 CrashNavIconRenderer::KAF_MINI_ICON_HALFWIDTH_WORLDSIZE[2] = { KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[0] * 2500.0f, KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[1] * 2500.0f };   // :111 0x820550BC, writes 0x82FB3718
+f32 CrashNavIconRenderer::KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE[2] = { KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[0] * 2500.0f, KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[1] * 2500.0f };   // :117 0x820550BC, writes 0x82FB3700
 const f32 CrashNavIconRenderer::KF_MINI_ICON_TEXTURE_OFFSET = 0.75f;
 
 
@@ -964,20 +974,6 @@ namespace
     {
         lrv3Out.SetVector(lrv4Lane.GetVector());
     }
-
-    // -----------------------------------------------------------------------
-    // ARTIST CRT writers, found with findinit and read with ppcdis:
-    // 82C51C38: width = flt_82F25C14 * flt_82058954 (0.025 *3000).
-    // 82C51C70: height = flt_82F25BD4 *3000 (0.04444444552 *3000).
-    // 82C51CA8: mini width = flt_82F25BCC * flt_820550BC (0.0125 *2500).
-    // 82C51CE0: mini height = flt_82F25C34 *2500 (0.02222222276 *2500).
-    // Each writer uses fmuls and stores both atlas rows. Keep float expressions
-    // to preserve that rounding; the minimap's different extents do not apply.
-    // -----------------------------------------------------------------------
-    const f32 KAF_ICON_HALFWIDTH      [CrashNavIconRenderer::E_CRASHNAVICON_NUM] = { 0.025f *3000.0f, 0.025f *3000.0f }; // flt_82FB36F8
-    const f32 KAF_ICON_HALFHEIGHT     [CrashNavIconRenderer::E_CRASHNAVICON_NUM] = { 0.04444444552f *3000.0f, 0.04444444552f *3000.0f }; // flt_82FB3710
-    const f32 KAF_MINI_ICON_HALFWIDTH [CrashNavIconRenderer::E_CRASHNAVICON_NUM] = { 0.0125f *2500.0f, 0.0125f *2500.0f }; // flt_82FB3718
-    const f32 KAF_MINI_ICON_HALFHEIGHT[CrashNavIconRenderer::E_CRASHNAVICON_NUM] = { 0.02222222276f *2500.0f, 0.02222222276f *2500.0f }; // flt_82FB3700
 
     // Remaining packed colour and normalized geometry, measured in the image.
     const u32 KU_ICON_BASE_COLOUR              = 0xFFFFFFFFu;   // dword_82F25BC8
@@ -2275,10 +2271,10 @@ void CrashNavIconRenderer::RenderIcons(Im2dCommandBuffer* lpRenderBuffer)
     f32 lafMiniHalfHeight[E_CRASHNAVICON_NUM];
     for (s32 liType = 0; liType < E_CRASHNAVICON_NUM; ++liType)
     {
-        lafHalfWidth     [liType] = KAF_ICON_HALFWIDTH      [liType] * lfInvBandedZoom;
-        lafHalfHeight    [liType] = KAF_ICON_HALFHEIGHT     [liType] * lfInvBandedZoom;
-        lafMiniHalfWidth [liType] = KAF_MINI_ICON_HALFWIDTH [liType] * lfInvBandedZoom;
-        lafMiniHalfHeight[liType] = KAF_MINI_ICON_HALFHEIGHT[liType] * lfInvBandedZoom;
+        lafHalfWidth     [liType] = KAF_ICON_HALFWIDTH_WORLDSIZE      [liType] * lfInvBandedZoom;
+        lafHalfHeight    [liType] = KAF_ICON_HALFHEIGHT_WORLDSIZE     [liType] * lfInvBandedZoom;
+        lafMiniHalfWidth [liType] = KAF_MINI_ICON_HALFWIDTH_WORLDSIZE [liType] * lfInvBandedZoom;
+        lafMiniHalfHeight[liType] = KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE[liType] * lfInvBandedZoom;
     }
 
     EventIconManager::EventIcon2D la2DIcons[EventIconManager::KI_MAX_2DEVENTICONS];

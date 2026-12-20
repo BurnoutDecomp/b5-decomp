@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsID.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"
+#include "GameShared/GameClasses/Numeric/CgsVPUConstantInitializers.h"   // eleven CgsNumeric VPU constants: CRT 0x82C51D18..0x82C51F58
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"
 #include "GameShared/GameClasses/Gui/View/CgsGuiViewModule.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm2dRenderBuffer.h"
@@ -63,6 +64,11 @@ namespace {
 // Literal constants of the bodies (not DWARF variables).
 const f32 KF_ONE=1.0f, KF_SHADOW_FADE_RAMP=-100.0f, KF_FADE_Y_MARGIN=100.0f;
 }
+
+// DWARF BrnCreditsTextRenderer.cpp:218 / :219: extern, non-const VecFloats; ARTIST CRT 0x82C51F90 / 0x82C51FB8 splat the
+// pooled floats 0x8203A474 (0.0015625 = 2 / 1280) and 0x8203A478 (-0.00277778 = -2 / 720) into 0x82FB3270 / 0x82FB3260.
+VecFloat KVF_2RECIP1280(2.0f / 1280.0f);
+VecFloat KVF_NEG2RECIP720(-2.0f / 720.0f);
 
 void CreditsTextRenderer::Construct()
 {
@@ -399,18 +405,19 @@ void CreditsTextRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
 void CreditsTextRenderer::Update()
 {
     // Scalar form of 824575F0..82457B14: centre the box, rotate it, then
-    // convert logical pixels to NDC. The CRT at 82C51DEC/82C51FA8/82C51FD0
-    // fills degrees-to-radians, 2/1280 and -2/720. The final basis/origin
-    // agree with evaluation of the original instructions, including VMX.
-    const f32 lfAngle = KF_TEXTBOX_ANGLE * 0.01745329238474369f;
-    const f32 lfSin = std::sin(lfAngle);
-    const f32 lfCos = std::cos(lfAngle);
-    const Vector4 lRightUp(lfCos / 640.0f, lfSin / 360.0f,
-                           lfSin / 640.0f, -lfCos / 360.0f);
+    // convert logical pixels to NDC. The CRT initialisers read here are
+    // KVF_DEGREES_TO_RADIANS (0x82FB3450, ARTIST 0x82457608..0x82457624),
+    // KVF_2RECIP1280 (0x82FB3270, 0x82457674) and KVF_NEG2RECIP720 (0x82FB3260, 0x824576B8).
+    // The final basis/origin agree with evaluation of the original instructions, including VMX.
+    VecFloat lvfAngleRads = VecFloat(KF_TEXTBOX_ANGLE) * CgsNumeric::GetVecFloat_DegreesToRadians();
+    const f32 lfSin = std::sin(lvfAngleRads.GetFloat());
+    const f32 lfCos = std::cos(lvfAngleRads.GetFloat());
+    const Vector4 lRightUp(lfCos * KVF_2RECIP1280.GetFloat(), -(lfSin * KVF_NEG2RECIP720.GetFloat()),
+                           lfSin * KVF_2RECIP1280.GetFloat(), lfCos * KVF_NEG2RECIP720.GetFloat());
     mScreenTransform.mRightUp = lRightUp;
     const Vector4 lOrigin(
-        (KF_TEXTBOX_CENTRE_X - 640.0f - 0.5f * (KF_TEXTBOX_WIDTH * lfCos + KF_TEXTBOX_HEIGHT * lfSin)) / 640.0f,
-        -(KF_TEXTBOX_CENTRE_Y - 360.0f + 0.5f * (KF_TEXTBOX_WIDTH * lfSin - KF_TEXTBOX_HEIGHT * lfCos)) / 360.0f,
+        (KF_TEXTBOX_CENTRE_X - 640.0f - 0.5f * (KF_TEXTBOX_WIDTH * lfCos + KF_TEXTBOX_HEIGHT * lfSin)) * KVF_2RECIP1280.GetFloat(),
+        (KF_TEXTBOX_CENTRE_Y - 360.0f + 0.5f * (KF_TEXTBOX_WIDTH * lfSin - KF_TEXTBOX_HEIGHT * lfCos)) * KVF_NEG2RECIP720.GetFloat(),
         0.0f, 0.0f);
     mScreenTransform.mOriginXYZ = lOrigin;
     const Vector4 lShift(0.0f, 0.0f, 0.0f, 0.0f);

@@ -93,5 +93,38 @@ private:
     s16 miTimeExtension;
     bool mbTimeExtensionPending;
     s32 miAboveCarRendererPM;
+
+    // DWARF BrnAboveCarRenderer.h:/BrnAboveCarRenderer.cpp:32..:61 and :87: the marker colours, the pointers to them and the
+    // online-colour lookup, private statics defined in the .cpp (ARTIST .data 0x82F25B58..0x82F25BA0, 0x82F2578C..0x82F257AC
+    // and 0x82F25BE4).
+    static CgsGraphics::RGBA K_MARKER_COLOURS_DULL_RED;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_PURE_RED;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_BLUE;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_GREY;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_YELLOW;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_GREEN;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ORANGE;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_PINK;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_YELLOW;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_RED;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_BLUE;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_PINK;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_GREEN;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_ORANGE;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_PURPLE;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_CYAN;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_WHITE;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_GRAY;
+    static CgsGraphics::RGBA K_MARKER_COLOURS_ONLINE_BLACK;
+    static CgsGraphics::RGBA* KAP_ONLINE_COLOUR_LOOKUP[12];
+    static CgsGraphics::RGBA* KP_MARKER_INVALID_COLOUR;
+    static CgsGraphics::RGBA* KP_MARKER_UNKNOWN_COLOUR;
+    static CgsGraphics::RGBA* KP_MARKER_DRIVER_COLOUR;
+    static CgsGraphics::RGBA* KP_MARKER_RIVAL_COLOUR;
+    static CgsGraphics::RGBA* KP_MARKER_TARGET_COLOUR;
+    static CgsGraphics::RGBA* KP_MARKER_WRECKED_COLOUR;
+    static CgsGraphics::RGBA* KP_MARKER_MARKED_MAN_COLOUR;
+    static CgsGraphics::RGBA* KP_MARKER_BLUE_TEAM_COLOUR;
+    static CgsGraphics::RGBA* KP_MARKER_RED_TEAM_COLOUR;
 };
 }

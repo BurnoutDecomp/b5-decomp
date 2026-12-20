@@ -451,8 +451,16 @@ namespace BrnGui
         static const f32 KAF_TEXTURE_HEIGHT[2];   // DWARF BrnCrashNavIconRenderer.cpp:35
         static const f32 KAF_ICON_WIDTH[2];   // DWARF BrnCrashNavIconRenderer.cpp:41
         static const f32 KAF_ICON_HEIGHT[2];   // DWARF BrnCrashNavIconRenderer.cpp:47
+        static f32 KAF_ICON_HALFWIDTH_SCREENSPACE[2];   // DWARF BrnCrashNavIconRenderer.cpp:53
+        static f32 KAF_ICON_HALFHEIGHT_SCREENSPACE[2];   // DWARF BrnCrashNavIconRenderer.cpp:59
+        static f32 KAF_ICON_HALFWIDTH_WORLDSIZE[2];   // DWARF BrnCrashNavIconRenderer.cpp:67
+        static f32 KAF_ICON_HALFHEIGHT_WORLDSIZE[2];   // DWARF BrnCrashNavIconRenderer.cpp:73
         static const f32 KAF_MINI_ICON_WIDTH[2];   // DWARF BrnCrashNavIconRenderer.cpp:85
         static const f32 KAF_MINI_ICON_HEIGHT[2];   // DWARF BrnCrashNavIconRenderer.cpp:91
+        static f32 KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[2];   // DWARF BrnCrashNavIconRenderer.cpp:97
+        static f32 KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[2];   // DWARF BrnCrashNavIconRenderer.cpp:103
+        static f32 KAF_MINI_ICON_HALFWIDTH_WORLDSIZE[2];   // DWARF BrnCrashNavIconRenderer.cpp:111
+        static f32 KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE[2];   // DWARF BrnCrashNavIconRenderer.cpp:117
         static const f32 KF_MINI_ICON_TEXTURE_OFFSET;   // DWARF BrnCrashNavIconRenderer.cpp:134
         static const f32 KF_SELECTED_GROW_TIME;   // DWARF BrnCrashNavIconRenderer.cpp:136
         static const f32 KF_SELECTED_SHRINK_TIME;   // DWARF BrnCrashNavIconRenderer.cpp:137

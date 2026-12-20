@@ -28,6 +28,38 @@
 #define CGS_ARTIST_FILE_CGSARRAY_H "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsArray.h"
 namespace BrnGui
 {
+// DWARF BrnAboveCarRenderer.cpp:32..:61: the marker colours and the pointers to them, non-const statics with constant
+// initialisers (ARTIST .data 0x82F25B58..0x82F25BA0, the pointers 0x82F2578C..0x82F257AC), so no start-up code. The packed
+// words are the image's: 0xFF0040FF is rw::RGBA(255, 64, 0, 255).
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_DULL_RED = rw::RGBA(255, 64, 0, 255);          // 0x82F25B58
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_PURE_RED = rw::RGBA(255, 0, 0, 255);           // 0x82F25B5C
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_BLUE = rw::RGBA(0, 64, 255, 255);              // 0x82F25B60
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_GREY = rw::RGBA(100, 100, 100, 255);           // 0x82F25B64
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_YELLOW = rw::RGBA(255, 210, 0, 255);           // 0x82F25B68
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_GREEN = rw::RGBA(64, 255, 0, 255);             // 0x82F25B6C
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ORANGE = rw::RGBA(255, 112, 48, 255);          // 0x82F25B70
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_PINK = rw::RGBA(237, 69, 237, 255);            // 0x82F25B74
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_YELLOW = rw::RGBA(255, 255, 0, 255);    // 0x82F25B78
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_RED = rw::RGBA(255, 0, 0, 255);         // 0x82F25B7C
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_BLUE = rw::RGBA(0, 108, 255, 255);      // 0x82F25B80
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_PINK = rw::RGBA(253, 117, 255, 255);    // 0x82F25B84
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_GREEN = rw::RGBA(96, 233, 36, 255);     // 0x82F25B88
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_ORANGE = rw::RGBA(244, 127, 24, 255);   // 0x82F25B8C
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_PURPLE = rw::RGBA(151, 58, 255, 255);   // 0x82F25B90
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_CYAN = rw::RGBA(27, 249, 226, 255);     // 0x82F25B94
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_WHITE = rw::RGBA(255, 255, 255, 255);   // 0x82F25B98
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_GRAY = rw::RGBA(64, 64, 64, 255);       // 0x82F25B9C
+CgsGraphics::RGBA AboveCarRenderer::K_MARKER_COLOURS_ONLINE_BLACK = rw::RGBA(0, 0, 0, 255);         // 0x82F25BA0
+CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_INVALID_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_BLUE;       // 0x82F2578C
+CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_UNKNOWN_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_GREY;       // 0x82F25790
+CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_DRIVER_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_BLUE;        // 0x82F25794
+CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_RIVAL_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_ORANGE;       // 0x82F25798
+CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_TARGET_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_YELLOW;      // 0x82F2579C
+CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_WRECKED_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_GREEN;      // 0x82F257A0
+CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_MARKED_MAN_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_PURE_RED; // 0x82F257A4
+CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_BLUE_TEAM_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_BLUE;     // 0x82F257A8
+CgsGraphics::RGBA* AboveCarRenderer::KP_MARKER_RED_TEAM_COLOUR = &AboveCarRenderer::K_MARKER_COLOURS_DULL_RED;  // 0x82F257AC
+
 // DWARF BrnAboveCarRenderer.cpp:66..:84: the file-scope variables of the BrnGui namespace, internal linkage (the dump prints
 // no `extern`), in DWARF's order. ARTIST holds the initialised values in .data (the floats and the two ints at
 // 0x82F257B8..0x82F257EC, the two colours at 0x82F25BA4 / 0x82F25BA8) and builds K_V2D_SCREEN_SIZE (0x82FB35C0, 1280 / 720)
@@ -53,6 +85,17 @@ static s32 KI_SCORE_BONUS_FOR_COMBO_CRASH = 1000;                          // 0x
 static s32 KI_SCORE_BONUS_PER_OVERHEAD_SIGN = 10000;                       // 0x82F257EC
 // CRT initialiser 0x82C51BF8..0x82C51C18 splats 225.0f (0x82018E3C) into 0x82FB34E0.
 static VecFloat KVF_DISTANCE_SQUARED_TO_MERGE_SIGN_SCORES(225.0f);
+// DWARF BrnAboveCarRenderer.cpp:87: twelve pointers (ARTIST .data 0x82F25BE4..0x82F25C10). Entries 1..11 are the addresses of the
+// online colours and need no code; entry 0 is the value of KP_MARKER_RIVAL_COLOUR, which the CRT initialiser 0x82C51C20 copies
+// (lwz 0x82F25798, stw 0x82F25BE4).
+CgsGraphics::RGBA* AboveCarRenderer::KAP_ONLINE_COLOUR_LOOKUP[12] = {
+    AboveCarRenderer::KP_MARKER_RIVAL_COLOUR,
+    &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_YELLOW, &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_RED,
+    &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_BLUE, &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_PINK,
+    &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_GREEN, &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_ORANGE,
+    &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_PURPLE, &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_CYAN,
+    &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_WHITE, &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_GRAY,
+    &AboveCarRenderer::K_MARKER_COLOURS_ONLINE_BLACK};
 // DWARF BrnAboveCarRenderer.cpp:105 / :106: the two string-key pointers are extern, non-const (ARTIST .data 0x82F257F0 / 0x82F257F4,
 // directly after KI_SCORE_BONUS_PER_OVERHEAD_SIGN; the words hold the addresses of "SHOWTIME_COMBO" 0x82054B80 and "TIME_EXTENSION_SECONDS" 0x82054B68).
 const char* KPC_SHOWTIME_COMBO = "SHOWTIME_COMBO";
@@ -65,10 +108,6 @@ const char* const KAP_POSITION_STRINGS[8] = {
     "POSITION_FOURTH_LOWERCASE", "POSITION_FIFTH_LOWERCASE", "POSITION_SIXTH_LOWERCASE",
     "POSITION_SEVENTH_LOWERCASE", "POSITION_EIGHTH_LOWERCASE"}; //82F27800
 const char* const KAP_POSITION_FALLBACK[8] = {"$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8"}; //82F257F8
-const CgsGraphics::RGBA KAU_ONLINE_COLOURS[12] = {
-    rw::RGBA(255, 112, 48, 255), rw::RGBA(255, 255, 0, 255), rw::RGBA(255, 0, 0, 255), rw::RGBA(0, 108, 255, 255),
-    rw::RGBA(253, 117, 255, 255), rw::RGBA(96, 233, 36, 255), rw::RGBA(244, 127, 24, 255), rw::RGBA(151, 58, 255, 255),
-    rw::RGBA(27, 249, 226, 255), rw::RGBA(255, 255, 255, 255), rw::RGBA(64, 64, 64, 255), rw::RGBA(0, 0, 0, 255)}; //82F25BE4; entry0 fixed by CRT82C51C20
 
 // (FindOnlinePlayer was a local re-build of GuiCache::GetOnlinePlayerInfo(EActiveRaceCarIndex),
 // the DWARF h:775 header-inline scan; the callers use it directly.)
@@ -119,7 +158,7 @@ void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leIndex)
     PlayerGamerTagAboveCarInfo& lrInfo = maCachedPlayerGameTagInfos[leIndex];
     lrInfo.mbUsed = true;
     char lacName[KI_RIVALNAME_LENGTH] = {0};
-    CgsGraphics::RGBA luColour = rw::RGBA(255, 112, 48, 255);
+    CgsGraphics::RGBA luColour = *KP_MARKER_RIVAL_COLOUR;   // ARTIST 0x82454B98..0x82454B9C
     const u32 luPosition = mpGuiCache->GetEventPositionOfRaceCar(leIndex);
     const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayer = mpGuiCache->GetOnlinePlayerInfo(leIndex);
     if (lpPlayer)
@@ -131,13 +170,15 @@ void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leIndex)
         switch (mpGuiCache->GetGameMode())
         {
         case 10: case 12: case 14: case 15: case 17:
-            luColour = KAU_ONLINE_COLOURS[mpGuiCache->GetOnlinePlayerColourFromARCI(leIndex)];
+            luColour = *KAP_ONLINE_COLOUR_LOOKUP[mpGuiCache->GetOnlinePlayerColourFromARCI(leIndex)];   // ARTIST 0x82454D34
             break;
         case 11: case 13:
-            if (mpGuiCache->GetCurrentOnlinePlayerTeam(leIndex) == 1) luColour = rw::RGBA(255, 64, 0, 255);
-            else if (mpGuiCache->GetCurrentOnlinePlayerTeam(leIndex) == 2) luColour = rw::RGBA(0, 64, 255, 255);
+            if (mpGuiCache->GetCurrentOnlinePlayerTeam(leIndex) == 1) luColour = *KP_MARKER_RED_TEAM_COLOUR;        // 0x82454D54
+            else if (mpGuiCache->GetCurrentOnlinePlayerTeam(leIndex) == 2) luColour = *KP_MARKER_BLUE_TEAM_COLOUR;  // 0x82454D74
             break;
-        default: break;
+        default:
+            luColour = *KP_MARKER_RIVAL_COLOUR;   // ARTIST 0x82454D7C
+            break;
         }
     }
     CGS_ASSERT_AT(std::strlen(lacName) < KI_RIVALNAME_LENGTH, "Name is too long for the64 byte buffer", CGS_ARTIST_FILE, 895);

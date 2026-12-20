@@ -63,15 +63,10 @@ namespace
 // Per-(icon-type) icon half-extents, indexed by IconRendererSatNavIconInfo::meSatNavIconType
 // (E_SATNAVICON_NUM == 2 entries each). RenderIconsForSatNav multiplies each by (1 / mfZoomLevel)
 // once per frame (@0x8245FA9C-FAE4) to get the zoom-scaled half-width/half-height it passes to
-// RenderSatNavIcon. The display-type-0 (profile) path uses the WORLDSIZE pair
-// (KAF_ICON_HALFWIDTH_WORLDSIZE = flt_82FB36F0, KAF_ICON_HALFHEIGHT_WORLDSIZE = flt_82FB3728);
-// the online paths use the SCREENSPACE pair (KAF_ICON_HALFWIDTH_SCREENSPACE = flt_82FB3708,
-// KAF_ICON_HALFHEIGHT_SCREENSPACE = flt_82FB3720). FLAG: the .rdata float contents are NOT in the
-// symbol export (data segment not dumped); modelled as placeholders -- the produced half-extents
-// (not the indexing/zoom algorithm, which is X360-proven) are unverified.
-// ⭐ H3b values from their cinit thunks (0x82C51224..0x82C512F0): each lane is a
-// stored ratio x a world-size scale (0.0125*3000, 0.044444446*2500, 0.025*3000,
-// 0.022222223*2500). Both lanes of each pair are identical on the image.
+// RenderSatNavIcon. The display-type-0 (profile) path uses the mini pair
+// (KAF_MINI_ICON_HALFWIDTH_WORLDSIZE 0x82FB36F0, KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE 0x82FB3728);
+// the online paths use the icon pair (KAF_ICON_HALFWIDTH_WORLDSIZE 0x82FB3720,
+// KAF_ICON_HALFHEIGHT_WORLDSIZE 0x82FB3708): ARTIST 0x8245FCE8..0x8245FD04 and 0x824600F0..0x8246010C.
 
 
 // maResourcesToLoad / muNumResourcesToLoad (DWARF h:147/154). The InitResources loop walks a
@@ -141,10 +136,19 @@ const f32 SatNavRenderer::KAF_ICON_HEIGHT[2] = {  64.0f,  64.0f };   // flt_8205
 const f32 SatNavRenderer::KAF_MINI_ICON_WIDTH[2] = { 32.0f, 32.0f };   // flt_82054E38 (DWARF h:229)
 const f32 SatNavRenderer::KAF_MINI_ICON_HEIGHT[2] = { 32.0f, 32.0f };   // flt_82054E40 (DWARF h:230)
 const f32 SatNavRenderer::KF_MINI_ICON_TEXTURE_OFFSET = 0.875f;
-f32 SatNavRenderer::KAF_ICON_HALFWIDTH_WORLDSIZE[2] = { 37.5f, 37.5f };   // flt_82FB36F0
-f32 SatNavRenderer::KAF_ICON_HALFWIDTH_SCREENSPACE[2] = { 111.11112f, 111.11112f };   // flt_82FB3708
-f32 SatNavRenderer::KAF_ICON_HALFHEIGHT_SCREENSPACE[2] = { 75.0f, 75.0f };   // flt_82FB3720
-f32 SatNavRenderer::KAF_ICON_HALFHEIGHT_WORLDSIZE[2] = { 55.555557f, 55.555557f };   // flt_82FB3728
+// DWARF cpp:55..:119: the four icon and four mini half-extent pairs. The SCREENSPACE pairs are non-const globals with
+// constant initialisers (ARTIST .data 0x82F25C2C / 0x82F25C1C / 0x82F25C24 / 0x82F25BDC: 32 / 1280, 32 / 720, 16 / 1280 and
+// 16 / 720 as screen fractions) and so carry no start-up code; each WORLDSIZE pair is its SCREENSPACE pair scaled by the
+// world extent 3000 (0x82058954) or 2500 (0x820550BC) in a CRT initialiser: 0x82C51218 (icon width, writes 0x82FB3720),
+// 0x82C51250 (icon height, 0x82FB3708), 0x82C51288 (mini width, 0x82FB36F0) and 0x82C512C0 (mini height, 0x82FB3728).
+f32 SatNavRenderer::KAF_ICON_HALFWIDTH_SCREENSPACE[2] = { 0.025f, 0.025f };   // 0x82F25C2C
+f32 SatNavRenderer::KAF_ICON_HALFHEIGHT_SCREENSPACE[2] = { 0.044444446f, 0.044444446f };   // 0x82F25C1C
+f32 SatNavRenderer::KAF_ICON_HALFWIDTH_WORLDSIZE[2] = { KAF_ICON_HALFWIDTH_SCREENSPACE[0] * 3000.0f, KAF_ICON_HALFWIDTH_SCREENSPACE[1] * 3000.0f };   // 0x82058954
+f32 SatNavRenderer::KAF_ICON_HALFHEIGHT_WORLDSIZE[2] = { KAF_ICON_HALFHEIGHT_SCREENSPACE[0] * 2500.0f, KAF_ICON_HALFHEIGHT_SCREENSPACE[1] * 2500.0f };   // 0x820550BC
+f32 SatNavRenderer::KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[2] = { 0.0125f, 0.0125f };   // 0x82F25C24
+f32 SatNavRenderer::KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[2] = { 0.022222223f, 0.022222223f };   // 0x82F25BDC
+f32 SatNavRenderer::KAF_MINI_ICON_HALFWIDTH_WORLDSIZE[2] = { KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[0] * 3000.0f, KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[1] * 3000.0f };   // 0x82058954
+f32 SatNavRenderer::KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE[2] = { KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[0] * 2500.0f, KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[1] * 2500.0f };   // 0x820550BC
 
 
 // ===========================================================================
@@ -734,20 +738,19 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
     const f32 lfInvZoom = 1.0f / mfZoomLevel;
 
     // Pre-scale the per-icon-type half-extent tables by the inverse zoom (X360 @0x8245FA9C-FAE4:
-    // a 2-iteration loop over meSatNavIconType in {0,1} that fills the four stack arrays
-    // var_178/180/188/190). The display-type-0 (profile) path reads the WORLDSIZE pair; the online
-    // paths read the SCREENSPACE pair (note the SCREENSPACE pair maps height->halfWidth-arg and
-    // width->halfHeight-arg, matching the X360 r6/r7 selection).
-    f32 lafHalfWidthScreen[SatNavRenderer::E_SATNAVICON_NUM];   // var_178 (flt_82FB3708 * invZoom)
-    f32 lafHalfHeightWorld[SatNavRenderer::E_SATNAVICON_NUM];   // var_180 (flt_82FB3728 * invZoom)
-    f32 lafHalfWidthWorld[SatNavRenderer::E_SATNAVICON_NUM];    // var_188 (flt_82FB36F0 * invZoom)
-    f32 lafHalfHeightScreen[SatNavRenderer::E_SATNAVICON_NUM];  // var_190 (flt_82FB3720 * invZoom)
+    // a 2-iteration loop over meSatNavIconType in {0,1}). DWARF cpp:1051..:1054 names the four arrays; the loop
+    // reads the four WORLDSIZE tables 0x82FB3720 (icon width), 0x82FB3708 (icon height), 0x82FB36F0 (mini width)
+    // and 0x82FB3728 (mini height) and stores to +0x80 / +0x98 / +0x88 / +0x90.
+    f32 lafIconHalfWidth[SatNavRenderer::E_SATNAVICON_NUM];
+    f32 lafIconHalfHeight[SatNavRenderer::E_SATNAVICON_NUM];
+    f32 lafMiniIconHalfWidth[SatNavRenderer::E_SATNAVICON_NUM];
+    f32 lafMiniIconHalfHeight[SatNavRenderer::E_SATNAVICON_NUM];
     for (u32 luType = 0; luType < SatNavRenderer::E_SATNAVICON_NUM; ++luType)
     {
-        lafHalfWidthScreen[luType]  = KAF_ICON_HALFWIDTH_SCREENSPACE[luType]  * lfInvZoom;
-        lafHalfHeightWorld[luType]  = KAF_ICON_HALFHEIGHT_WORLDSIZE[luType]   * lfInvZoom;
-        lafHalfWidthWorld[luType]   = KAF_ICON_HALFWIDTH_WORLDSIZE[luType]    * lfInvZoom;
-        lafHalfHeightScreen[luType] = KAF_ICON_HALFHEIGHT_SCREENSPACE[luType] * lfInvZoom;
+        lafIconHalfWidth[luType]       = KAF_ICON_HALFWIDTH_WORLDSIZE[luType]       * lfInvZoom;
+        lafIconHalfHeight[luType]      = KAF_ICON_HALFHEIGHT_WORLDSIZE[luType]      * lfInvZoom;
+        lafMiniIconHalfWidth[luType]   = KAF_MINI_ICON_HALFWIDTH_WORLDSIZE[luType]  * lfInvZoom;
+        lafMiniIconHalfHeight[luType]  = KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE[luType] * lfInvZoom;
     }
 
     u32  luClosestIconIndex = KU_MAX_SATNAV_ICONS; // 150 == "none"
@@ -799,10 +802,10 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
         // Per-icon-type half-extents for this display mode (X360 r6 -> f2=lfHalfWidth,
         // r7 -> f4=lfHalfHeight; selected by meIconDisplayType == 0).
         const u32 luType = static_cast<u32>(lIcon.meSatNavIconType);
-        const f32 lfHalfWidth  = lbProfileDisplay ? lafHalfWidthWorld[luType]
-                                                  : lafHalfHeightScreen[luType];
-        const f32 lfHalfHeight = lbProfileDisplay ? lafHalfHeightWorld[luType]
-                                                  : lafHalfWidthScreen[luType];
+        const f32 lfHalfWidth  = lbProfileDisplay ? lafMiniIconHalfWidth[luType]
+                                                  : lafIconHalfWidth[luType];
+        const f32 lfHalfHeight = lbProfileDisplay ? lafMiniIconHalfHeight[luType]
+                                                  : lafIconHalfHeight[luType];
 
         // Inside the viewport -> draw it. The visible test reads the TRANSFORMED result
         // (X360 @0x8245FCAC fcmpu f1/f3 vs 0.0/1.0, f1/f3 == var_1A0).
@@ -888,10 +891,10 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
 
     // Same per-icon-type half-extent selection as the in-loop draw (X360 @0x824600CC-82460108).
     const u32 luClosestType = static_cast<u32>(lClosest.meSatNavIconType);
-    const f32 lfClosestHalfWidth  = lbProfileDisplay ? lafHalfWidthWorld[luClosestType]
-                                                     : lafHalfHeightScreen[luClosestType];
-    const f32 lfClosestHalfHeight = lbProfileDisplay ? lafHalfHeightWorld[luClosestType]
-                                                     : lafHalfWidthScreen[luClosestType];
+    const f32 lfClosestHalfWidth  = lbProfileDisplay ? lafMiniIconHalfWidth[luClosestType]
+                                                     : lafIconHalfWidth[luClosestType];
+    const f32 lfClosestHalfHeight = lbProfileDisplay ? lafMiniIconHalfHeight[luClosestType]
+                                                     : lafIconHalfHeight[luClosestType];
 
     RenderSatNavIcon(lfEventStartX, lfClosestHalfWidth, lfEventStartY, lfClosestHalfHeight,
                      lClosest.meSatNavIconType, lClosest.muEventTypeIndex, lpRenderBuffer);
