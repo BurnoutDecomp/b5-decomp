@@ -89,7 +89,32 @@
 #include "GameSource/GameState/BrnGameEvents.h"                                  // RecordPropHitEvent
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"
 #include <math.h>                                                                // fabsf (the vandc sign-mask)
+// ---- includes of BrnPropEntityModule_Render.cpp (folded into this file) ----
+#include "GameSource/World/BrnShaderLodInfo.h"                            // ShaderLodInfo
+#include "GameSource/Effects/Props/PropCollisions.h"                      // BrnParticle::VFXProp / VFXPropState / VFXCoronaType / VFXCoronaTypeData
+#include "GameSource/World/ShadowMap/BrnShadowMap.h"                      // BrnWorld::ShadowMap
+#include "GameShared/GameClasses/Graphics/CgsModel.h"                     // Model / Renderable
+#include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"           // ShaderConstantTable
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcher.h"       // DispatchFrame / Bin / List
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h" // DrawRenderable::AddToBin
+#include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
+#include <stdlib.h>  // getenv   ([DIAG] BRN_PROP_DIAG, wave Q6)
 #undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
+
+// The global runtime shader-constant register (X360 symbol mShaderConstantTable; bodied by
+// the CgsShaderConstants TU). Mirrors the committed extern in the sibling render TUs.
+namespace CgsGraphics { extern ::ShaderConstantTable mShaderConstantTable; }
+
+// The X360 tests the visible id's owner against 3 AND 34. BrnEntityTypes.h's enum names
+// E_ENTITYTYPE_FIRST_REPLAY_TYPE(32) and E_ENTITYTYPE_REPLAY_RACECAR(33) and then stops at
+// E_ENTITYTYPE_COUNT(34), so 34 -- the REPLAY PROP owner -- is unnamed there.
+// PropEntityModule::LeaveReplay @0x822C4810 pins it: it removes scene entities
+// `(i << 10) | 0x22000000` (replay props) and `(i << 10) | 0x22000001` (replay parts).
+// Named locally rather than editing the shared enum from this slice.
+static const u8 KU8_ENTITYTYPE_REPLAY_PROP = 34;
+#define CGS_ARTIST_FILE_CGSMODEL_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
+
 namespace BrnWorld
 {
     namespace
@@ -140,6 +165,16 @@ namespace BrnWorld
         // call (no DWARF constant; ARTIST loads __real 2.0f from 0x82014984 once into f31).
         const CgsDev::PerfMonCpuPage KE_PROP_ENTITY_PERFMON_PAGE = CgsDev::E_PMP_6;
     }
+
+    // DWARF BrnPropEntityModule.cpp:50..:54, file scope. The three vectors are .bss, filled by dynamic
+    // initialisers in declaration order (0x82C4C1A0: vspltw of the float at 0x82014698 = 10000.0 into
+    // 0x82FAD730; 0x82C4C1C8: (0, 3, 0) from 0x82001CC0 / 0x82004270 into 0x82FAD740; 0x82C4C208:
+    // (0, 5, 0) from 0x82001CC0 / 0x820149B4 into 0x82FAD900). The rescore at 0x822FC098..0x822FC0A4
+    // adds 0x82FAD900 for a billboard and 0x82FAD740 otherwise. The frequency is `li r11, 0x3C` at 0x822FC0C4.
+    const int32_t KI_UPDATE_VISIBLE_SIGNS_FREQUENCY = 60;                                                      // :50
+    const rw::math::vpu::VecFloat KVF_VISIBLE_SIGN_INFO_RADIUS_SQUARED( 10000.0f );                           // :52 0x82014698 (.bss 0x82FAD730)
+    const rw::math::vpu::Vector3 KVF_DISPLACEMENT_FOR_OVERHEAD_SIGN_SCORES( 0.0f, 3.0f, 0.0f );                // :53 0x82004270 (.bss 0x82FAD740)
+    const rw::math::vpu::Vector3 KVF_DISPLACEMENT_FOR_BILLBOARD_SCORES( 0.0f, 5.0f, 0.0f );                    // :54 0x820149B4 (.bss 0x82FAD900)
 
     // ========================================================================
     // PropEntityModule::PropEntityModule   @ 0x827E0488
@@ -2383,6 +2418,649 @@ namespace BrnWorld
         mZoneManager.UpdateAnimation( mrTimestep );
     }
 
+// ARTIST image: byte_82CDB6B0 = 1, flt_82CDB6B4 = 2000.0f. Both have only their
+// RenderModel reader in the absolute-address scan; neither has a CRT-init writer.
+static bool sbDrawPropCircles = true;
+static f32 sfPropCircleDrawDistance = 2000.0f;
+
+// =============================================================================
+// Layout tripwires for the ONE structural assumption this TU makes (never called).
+// It is a file-scope static, not a PropEntityModule member: the class already has an
+// _AssertLayout() declared and defined in B1's BrnPropEntityModule.cpp, and a second
+// definition would be an ODR violation.
+//
+// The assumption: the X360 hands RenderPropAndCoronas / RenderModel the raw
+// PropEntityInstance* / PropPartEntityInstance* where a `const Matrix44Affine*` is
+// expected (@0x822FB9B8 `mr r5,r29` and @0x822FBAE4 `lvx128 v0,r0,r31`). That is only
+// legal because the world transform is the FIRST member of both. This TU spells the
+// argument &instance->mWorldTransform, so the two stay equivalent -- these asserts are
+// what would fail loudly if a future layout change broke that equivalence and someone
+// reintroduced the pointer-punning form.
+// =============================================================================
+static void _AssertRenderLayout()
+{
+    CGS_STATIC_ASSERT(( offsetof( PropEntityInstance, mWorldTransform ) == 0),
+                   "PropEntityInstance::mWorldTransform must be the first member" );
+    CGS_STATIC_ASSERT(( offsetof( PropPartEntityInstance, mWorldTransform ) == 0),
+                   "PropPartEntityInstance::mWorldTransform must be the first member" );
+}
+
+// =============================================================================
+// RenderModel  @ 0x822C4918  (BrnPropEntityModule.cpp:2425 in the DWARF)
+//
+// Distance-cull, pick the LOD state, then either buffer the model for instanced
+// collection or expand Model::RenderModelOnly inline and stamp one DrawRenderable.
+// Returns false when the model was culled (RenderPropAndCoronas uses the return to
+// decide whether the prop's coronas are submitted at all), true otherwise.
+//
+// PARAMETER NAMES are the DecFIGS DWARF's (BrnEntityModuleUnity.cpp:18704). The
+// committed header spells the two bools lbIsPart / lbIsSmashed -- they are NOT that:
+// the asm uses the first to select the env-map technique / LOD state 2 and the second
+// to take the Z-only draw path. Reported to the conductor for a rename; the positions
+// and types are identical, so this definition matches the declaration either way.
+// =============================================================================
+bool
+PropEntityModule::RenderModel(
+    CgsGraphics::Model*     lpModel,
+    const Matrix44Affine*   lpTransform,
+    DispatchFrame*          lpDispatchFrame,
+    Matrix44::InParam       lCameraViewProjection,
+    Vector3::InParam        lCameraPosition,
+    f32                     lfLodDistanceZoomScale,
+    s32                     liModelOnlyDisplayList,
+    s32                     liOpaqueList,
+    s32                     liTransparentList,
+    bool                    lbRenderingEnvironmentMap,
+    bool                    lbUseZOnlyRendering,
+    const ShaderLodInfo*    lpShaderLodInfo )
+{
+    // @0x822C4938: the incoming r7 (lCameraViewProjection) is homed nowhere and read
+    // nowhere -- the shipped body never uses it. Kept in the signature because both the
+    // DWARF and every call site pass it.
+    (void)lCameraViewProjection;
+
+    CGS_ASSERT_AT( lpModel != 0, "lpModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3008);
+    CGS_ASSERT_AT( lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3009);
+
+    // @0x822C49A4..0x822C49D8. The cull metric is the SCALED squared distance from the
+    // camera to the transform's translation row.
+    const f32 lfScaledDistanceSq =
+        rw::math::vpu::MagnitudeSquared( lCameraPosition - lpTransform->Pos() )
+        * lfLodDistanceZoomScale;
+
+    const u32 luNumLods    = lpModel->GetNumLods();
+    const u32 luLastLod    = luNumLods - 1;
+    CGS_ASSERT_AT( luLastLod < luNumLods, "Invalid LOD index" , CGS_ARTIST_FILE_CGSMODEL_H, 367);
+
+    // @0x822C4A00..0x822C4A4C: cull against the LAST lod's switch distance (overridden by
+    // the debug slider when mbOverrideLodDistances is armed). `addis r11,r31,3 ; addi
+    // r11,r11,0x4CD3 ; slwi 2` is (numLods + 0x34CD3) * 4 == module + 0xD3350 +
+    // (numLods-1)*4 == &mauOverrideLodDistances[numLods-1] -- indexed by NAME here.
+    f32 lfCullDistance = lpModel->GetLodDistance( luLastLod );
+    if ( mbOverrideLodDistances )
+    {
+        lfCullDistance = static_cast< f32 >( mauOverrideLodDistances[ luLastLod ] );
+    }
+    if ( !(lfScaledDistanceSq < lfCullDistance * lfCullDistance) )
+        return false;
+
+    // ARTIST 0x822C4A68: debug override first, then fixed LOD 2 for env maps.
+    CgsGraphics::Model::State leLodState = CgsGraphics::Model::E_STATE_LOD_0;
+    if ( mbOverrideLod )
+    {
+        const CgsGraphics::Model::State leOverride =
+            static_cast< CgsGraphics::Model::State >( miLodOverrideValue );
+        if ( !lpModel->DoesStateExist( leOverride ) )
+        {
+            return false;
+        }
+        leLodState = leOverride;
+    }
+    else if ( lbRenderingEnvironmentMap )
+    {
+        const CgsGraphics::Model::State leReflectionLod = CgsGraphics::Model::E_STATE_LOD_2;
+        if ( !lpModel->DoesStateExist( leReflectionLod ) )
+        {
+            return false;
+        }
+        leLodState = leReflectionLod;
+    }
+    else
+    {
+        // First existing LOD whose (possibly overridden) switch distance covers us.
+        // The X360 leaves leLodState at 0 when the walk falls off the end.
+        for ( u32 luLod = 0; luLod < luNumLods; ++luLod )
+        {
+            const CgsGraphics::Model::State leCandidate =
+                static_cast< CgsGraphics::Model::State >( luLod );
+            if ( !lpModel->DoesStateExist( leCandidate ) )
+            {
+                continue;
+            }
+
+            f32 lfLodDistance = lpModel->GetLodDistance( luLod );
+            if ( mbOverrideLodDistances )
+            {
+                lfLodDistance = static_cast< f32 >( mauOverrideLodDistances[ luLod ] );
+            }
+
+            if ( lfScaledDistanceSq <= lfLodDistance * lfLodDistance )
+            {
+                leLodState = leCandidate;
+                break;
+            }
+        }
+    }
+
+    CGS_ASSERT_AT( lpModel->DoesStateExist( leLodState ), "lpModel->DoesStateExist( leLodState )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3092);
+    // ---- instanced models go to the collector, not to a draw ----------------
+    // @0x822C4B90: bit 0 of mu8Flags. The collector batches up to
+    // Model::KU_MAX_INSTANCES_PER_GROUP compatible submissions into ONE DrawRenderable.
+    if ( lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ) )
+    {
+        CgsGraphics::ModelInstanceCollector::AddInstance( lpModel, lpTransform, leLodState );
+        return true;
+    }
+
+    // ---- technique byte (@0x822C4DC0..0x822C4EB0) ---------------------------
+    // The Z-only arm hard-codes E_TECHNIQUE_ZONLY; otherwise this is exactly
+    // ShaderLodInfo's two queries, whose bodies the X360 folded in here (the override /
+    // mbUseShaderLod / clamped-bounding-sphere chain at 0x822C4E0C..0x822C4EAC reads
+    // lpShaderLodInfo +0x24 / +0x28 / +0x2C / +0x10 / +0x00, i.e. miEnvMapTechnique /
+    // miOverrideTechnique / mbUseShaderLod / mMaxBelievableRadius / mShaderLod1NearDistance).
+    u8 lu8Technique;
+    if ( lbUseZOnlyRendering )
+    {
+        lu8Technique = static_cast< u8 >( E_TECHNIQUE_ZONLY );
+    }
+    else if ( lbRenderingEnvironmentMap )
+    {
+        lu8Technique = static_cast< u8 >( lpShaderLodInfo->GetEnvMapTechnique() );
+    }
+    else
+    {
+        const Renderable* lpLod0Renderable =
+            lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 );
+        lu8Technique = static_cast< u8 >( lpShaderLodInfo->GetLodTechnique(
+            lpLod0Renderable->mBoundingSphere, *lpTransform, lCameraPosition ) );
+    }
+
+    // =========================================================================
+    // Model::RenderModelOnly INLINED (CgsModel.h:399/400/403/404/409/410/412).
+    // Reproduced at the site; see the banner.
+    // =========================================================================
+    CGS_ASSERT( leLodState < CgsGraphics::Model::E_STATE_COUNT, "leState < E_STATE_COUNT" );
+
+    const Renderable* lpRenderable = lpModel->GetRenderable( leLodState );
+    CGS_ASSERT( lpRenderable != 0, "Missing renderable in a model" );
+    CGS_ASSERT( lpDispatchFrame != 0, "lpDispatchFrame" );
+
+    CgsGraphics::DispatchList* lpDispatchList =
+        lpDispatchFrame->GetList( static_cast< u32 >( liModelOnlyDisplayList ) );
+    CgsGraphics::DispatchBin*  lpDispatchBin  = &lpDispatchFrame->GetBin();
+    CGS_ASSERT( lpDispatchBin != 0, "lpDispatchBin" );
+    CGS_ASSERT( lpDispatchList != 0, "lpDispatchList" );
+    CGS_ASSERT( !lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ),
+                "lbInstancing == GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)" );
+
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 0, *lpTransform );
+
+    // @0x822C4D80 / @0x822C506C: `clrlwi r11,r30,25 ; cntlzw ; extrwi r5,r11,1,26` is the
+    // strength-reduced (count % Model::KU_OBJECTS_PER_JOB_BLOCK) == 0 resend cadence, read
+    // BEFORE BeginPacket.
+    const bool lbSendAllShaderConstants =
+        ( lpDispatchList->GetCount() % CgsGraphics::Model::KU_OBJECTS_PER_JOB_BLOCK ) == 0u;
+
+    lpDispatchBin->BeginPacket();
+    if ( lbUseZOnlyRendering )
+    {
+        // @0x822C4D7C..0x822C4DB8. BOTH mesh-list slots take the OPAQUE list (`extsb r7,r16 ;
+        // mr r6,r7`), the frustum-enable byte and the technique byte are both 1, the draw is
+        // Z-only, and the trailer is preZList 0xFF / preZTechnique 0 / instanceCount 0 /
+        // excludeMeshBits 0. Same shape as WorldEntityModule::RenderInstance's shadow arm.
+        CgsGraphics::DrawRenderable::AddToBin(
+            lpRenderable, lpDispatchFrame, lbSendAllShaderConstants,
+            static_cast< s8 >( liOpaqueList ), static_cast< s8 >( liOpaqueList ),
+            1u, lu8Technique, true,
+            0xFFu, 0u, 0, 0u );
+    }
+    else
+    {
+        // @0x822C5068..0x822C50A8. r6 = extsb(liOpaqueList), r7 = extsb(arg_6C) =
+        // liTransparentList, r8 = 1 (frustum enable), r9 = the technique byte, r10 = 0
+        // (not Z-only); trailer preZList 0xFF / preZTechnique 0 / instanceCount 0 /
+        // excludeMeshBits 0. Note the prop path sends 0xFF -- "no pre-Z re-emit" -- always,
+        // unlike the world path, which forwards the caller's pre-Z list id.
+        CgsGraphics::DrawRenderable::AddToBin(
+            lpRenderable, lpDispatchFrame, lbSendAllShaderConstants,
+            static_cast< s8 >( liOpaqueList ), static_cast< s8 >( liTransparentList ),
+            1u, lu8Technique, false,
+            0xFFu, 0u, 0, 0u );
+    }
+
+    // @0x822C50AC..0x822C50C0: DispatchBin::EndPacket() inlined, submitted with sort key 0.
+    lpDispatchList->Submit( 0, lpDispatchBin->EndPacket() );
+
+    // ARTIST 0x822C50C4..0x822C52AC. The live menu gate owns the original
+    // distance-limited, LOD-coloured prop bounding-circle tail.
+
+    return true;
+}
+
+// =============================================================================
+// RenderPropAndCoronas  @ 0x822DC010  (187 insns)
+//
+// ⚠️ SIGNATURE CORRECTED. B1 placed a placeholder modelled on RenderModel because the
+// DecFIGS DWARF does not declare this X360-only function and Hex-Rays renders it as a
+// 21-int blob. The real shape, pinned off the prologue @0x822DC030..0x822DC074 and the
+// single call site @0x822FB9A8..0x822FBA04 (offsets per the banner's ABI rule):
+//
+//   r3  this
+//   r4  const BrnPhysics::Props::PropGraphics*  -- NOT a Model*. The body's very first
+//       act is `lwz r4,4(r4)`, i.e. lpPropGraphics->mpPropModel (console +4), which it
+//       forwards as RenderModel's lpModel. GDL passes the table slot straight from
+//       mPropGraphicsManager.
+//   r5  const Matrix44Affine* -- forwarded UNCHANGED as RenderModel's lpTransform and
+//       then re-read at +0x00/+0x10/+0x20/+0x30 for the corona transform. GDL passes the
+//       PropEntityInstance*, whose mWorldTransform is at offset 0.
+//   r6  u32 luPropTypeId -- bounds-checked against the VFX prop table and used as its
+//       16-byte-strided index.
+//   r7  DispatchFrame*        r8  const Matrix44&        v1  Vector3 camera position
+//   f1  f32 zoom scale (skips r9)                        r10 s32 liModelOnlyDisplayList
+//   @0x64 liOpaqueList   @0x6C liTransparentList   @0x74 bool lbRenderingEnvironmentMap
+//   @0x7C const ShaderLodInfo*                     @0x84 bool lbRenderCoronas
+//   @0x8C BrnParticle::VFXProp* (the collection's prop table, which GDL pre-loads once)
+//   @0x94 bool lbUseZOnlyRendering
+//   @0x9C BrnCoronaManager::BrnSubmissionInterface*  -- taken here as the console's raw
+//         32-bit word, because that is what InputBuffer_Dispatch still stores it as (see
+//         that header's POINTER WIDTH note); the parked corona loop never dereferences it,
+//         and reconstituting a host pointer from a 32-bit slot would be the truncation bug.
+//
+// RETURN TYPE: void. The epilogue sets no r3 (both early-outs branch straight to it with
+// whatever RenderModel left there), and the only caller discards it. B1's `bool` was
+// copied from RenderModel.
+//
+// Because the corona half is parked (banner item 2) the last three parameters would be
+// unused; they are kept in the signature -- they are what the console passes, and the
+// follow-up TU needs them. The two the parked loop no longer needs a TYPE for
+// (the VFX prop table and the corona interface) are taken as the console's raw words so
+// this file does not have to mint a serialised-record layout it cannot verify.
+// =============================================================================
+void
+PropEntityModule::RenderPropAndCoronas(
+    const BrnPhysics::Props::PropGraphics* lpPropGraphics,
+    const Matrix44Affine*   lpTransform,
+    u32                     luPropTypeId,
+    DispatchFrame*          lpDispatchFrame,
+    Matrix44::InParam       lCameraViewProjection,
+    Vector3::InParam        lCameraPosition,
+    f32                     lfLodDistanceZoomScale,
+    s32                     liModelOnlyDisplayList,
+    s32                     liOpaqueList,
+    s32                     liTransparentList,
+    bool                    lbRenderingEnvironmentMap,
+    const ShaderLodInfo*    lpShaderLodInfo,
+    bool                    lbRenderCoronas,
+    const BrnParticle::VFXProp* lpaProps,
+    bool                    lbUseZOnlyRendering,
+    BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface )
+{
+    // @0x822DC03C: the model comes out of the graphics record; every other register is a
+    // straight forward of this function's own parameter. DWARF names the result
+    // lbModelSubmittedForRender (GenerateDispatchLists' local, BrnPropEntityModule.cpp:2197): ARTIST's
+    // corona loop below is the tail of those source lines (:2216..:2290), outlined on this build.
+    const bool lbModelSubmittedForRender = RenderModel( lpPropGraphics->mpPropModel,
+                                                        lpTransform,
+                                                        lpDispatchFrame,
+                                                        lCameraViewProjection,
+                                                        lCameraPosition,
+                                                        lfLodDistanceZoomScale,
+                                                        liModelOnlyDisplayList,
+                                                        liOpaqueList,
+                                                        liTransparentList,
+                                                        lbRenderingEnvironmentMap,
+                                                        lbUseZOnlyRendering,
+                                                        lpShaderLodInfo );
+
+    // @0x822DC078..0x822DC08C: coronas only when the caller asked for them AND the model
+    // survived its distance cull.
+    if ( lbRenderCoronas && lbModelSubmittedForRender )
+    {
+        // @0x822DC090..0x822DC0C8: the collection's table size bounds the prop type id (the assert's
+        // line, 0xB44 = 2884, and its text are the image's, 0x8201CD40).
+        CGS_ASSERT_AT( luPropTypeId < mVFXPropCollection->GetTableSize(),
+                       "Prop TypeId not in Vfx prop table. If new props have been added, be sure to rebuild the particles bundle",
+                       CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2884 );
+
+        // @0x822DC0CC: `slwi r11, r30, 4` over the caller's table (GenerateDispatchLists fetches it once).
+        const BrnParticle::VFXProp* lpVFXProp = &lpaProps[ luPropTypeId ];                       // :2216
+        CGS_ASSERT_AT( lpVFXProp != 0, "lpVFXProp != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2887 );
+
+        const BrnParticle::VFXPropState* lpVFXPropState = lpVFXProp->GetState( 0 );              // :2225
+
+        for ( u32 luCoronaLoop = 0; luCoronaLoop < lpVFXPropState->muNumCoronas; ++luCoronaLoop ) // :2222
+        {
+            BrnParticle::VFXCoronaType* lpCoronaType = &lpVFXPropState->mpCoronaType[ luCoronaLoop ];   // :2238
+            CGS_ASSERT_AT( lpCoronaType != 0, "lpCoronaType != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2908 );
+
+            // @0x822DC180..0x822DC1D0: the corona's world matrix, the splat-first affine product (Mult
+            // with the rows the loop never reads dead): position row x * right + pos, + y * up, + z * at; at row
+            // without the translation.
+            const Matrix44Affine lCoronaMatrix = lpCoronaType->mTransform * ( *lpTransform );           // :2242
+            const Vector3 lDirectionToCorona = lCoronaMatrix.Pos() - lCameraPosition;                    // :2244
+
+            // @0x822DC1D4..0x822DC1EC: the corona is submitted only when the camera is in front of its plane
+            // (`vsubfp128`, `vmsum3fp128`, `vcmpgefp128.` against a zero vector, then `bne` past the submission).
+            if ( !( rw::math::vpu::Dot( lDirectionToCorona, lCoronaMatrix.At() ) >= rw::math::vpu::GetVecFloat_Zero() ) )
+            {
+                BrnParticle::VFXCoronaTypeData* lpCoronaTypeData = lpCoronaType->GetTypeData();          // :2253
+                f32 lfTimeLerpPosition;                                                                   // :2256
+                f32 lfAlphaLerpValue;                                                                     // :2257
+                const f32 lfTimeOn = lpCoronaTypeData->GetTimeOn();                                       // :2258
+                const f32 lfTimeOff = lpCoronaTypeData->GetTimeOff();                                     // :2259
+
+                // @0x822DC1FC..0x822DC298: a corona with neither an on nor an off time is always on (0.0f and 1.0f
+                // are the image's header words 0x82001CC0 / 0x82001C98); otherwise the clock (the master time plus
+                // the corona's offset, wrapped by Modulo into the on + off period) ramps it up over the on time and
+                // down over the off time.
+                if ( lfTimeOn == 0.0f && lfTimeOff == 0.0f )
+                {
+                    lfAlphaLerpValue = 1.0f;
+                }
+                else
+                {
+                    const f32 lfCurrentTime = rw::math::vpu::Modulo(                                       // :2271
+                        rw::math::vpu::VecFloat( lpCoronaTypeData->GetMasterTime() + lpCoronaType->GetTimeOffset() ),
+                        rw::math::vpu::VecFloat( lfTimeOn + lfTimeOff ) );
+                    if ( lfCurrentTime > lfTimeOn )
+                    {
+                        lfTimeLerpPosition = ( lfCurrentTime - lfTimeOn ) / lfTimeOff;
+                        lfAlphaLerpValue = rw::math::fpu::Lerp< f32 >( 1.0f, 0.0f, lfTimeLerpPosition );
+                    }
+                    else
+                    {
+                        lfTimeLerpPosition = lfCurrentTime / lfTimeOn;
+                        lfAlphaLerpValue = rw::math::fpu::Lerp< f32 >( 0.0f, 1.0f, lfTimeLerpPosition );
+                    }
+                }
+
+                // @0x822DC29C..0x822DC2C8: the size range (min, max) goes through a Vector2 on the stack, the type
+                // through GetCoronaType's out-of-line copy (0x822A4418, argument evaluation right to left).
+                lpCoronaSubmissionInterface->AddPropCorona( lCoronaMatrix.Pos(), lCoronaMatrix.At(),
+                                                            rw::math::fpu::Vector2Template< f32 >( lpCoronaTypeData->GetSizeMin(),
+                                                                                                    lpCoronaTypeData->GetSizeMax() ),
+                                                            lfAlphaLerpValue,
+                                                            lpCoronaTypeData->GetCoronaType() );
+            }
+        }
+    }
+}
+
+// =============================================================================
+// GenerateDispatchLists  @ 0x822FB4F0  (774 insns; BrnPropEntityModule.cpp:2530-ish --
+// the asserts carry lines 2551 / 2554 / 2584 / 2638 / 2693 / 2707 / 2721 / 2724 / 2725)
+//
+// Walk the frustum-visible prop id array WorldModule::FilterFrustumTestResults filled and
+// submit each one: a whole prop through RenderPropAndCoronas, a smashed prop's part
+// through RenderModel, all bracketed by one instanced-collection pass.
+// =============================================================================
+void
+PropEntityModule::GenerateDispatchLists(
+    PropEntityIO::InputBuffer_Dispatch*                    lpInput,
+    const CgsContainers::Array<CgsSceneManager::EntityId, 5400u>&         laVisiblePropEntityArray,
+    Matrix44::InParam                                      lCameraViewProjection,
+    Vector3::InParam                                       lCameraPosition,
+    f32                                                    lfMainCameraZoomFactor,
+    const ShaderLodInfo*                                   lpShaderLodInfo,
+    s32                                                    liModelOnlyDisplayList,
+    s32                                                    liOpaqueList,
+    s32                                                    liTransparentList,
+    bool                                                   lbRenderingEnvironmentMap,
+    bool                                                   lbRenderCoronas )
+{
+    lpInput->LockForRead();
+
+    // DWARF BrnPropEntityModule.cpp:2135..2152 (the function-level locals).
+    bool lbUseZOnlyRendering;
+    CgsResource::ResourcePtr< Renderable > lResourcePointer;
+    DispatchFrame* lpDispatchFrame = lpInput->GetDispatchFrame();
+    ShadowMap*     lpShadowMap     = lpInput->GetShadowMap();
+    BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface = lpInput->GetCoronaSubmissionInterface();   // DWARF :2140
+
+    // @0x822FB59C / @0x822FB5D4 (cpp:2551 / 2554). The console fires two NON-GATING asserts
+    // here and falls through either way: "Invalid (NULL) Corona Submission Interface" at
+    // BrnPropEntityModule.cpp:2551 (0x9F7) and "lpShadowMap" at :2554 (0x9FA).
+    CGS_ASSERT_AT( lpCoronaSubmissionInterface != 0, "Invalid (NULL) Corona Submission Interface" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2551);   // 0x822FB5B4..0x822FB5CC (li r5,0x9F7)
+    CGS_ASSERT_AT( lpShadowMap != 0, "lpShadowMap" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2554);
+
+    // @0x822FB5F8..0x822FB618: the shadow map's two bytes, ANDed. ARTIST loads both through the
+    // pointer straight after the non-gating assert, with no null test in between.
+    lbUseZOnlyRendering = lpShadowMap->IsRenderingShadowMap() &&
+                          lpShadowMap->IsUsingZOnlyRenderingPath();
+
+    // @0x822FB618: 1.0f / (zoom * zoom). Every callee multiplies a SQUARED distance by it.
+    const f32 lfMainCameraZoomFactorSquared = lfMainCameraZoomFactor * lfMainCameraZoomFactor;
+    const f32 lfLodDistanceZoomScale = 1.0f / lfMainCameraZoomFactorSquared;
+
+    s32 liNumVisibleEntities = laVisiblePropEntityArray.GetLength();
+
+    CgsGraphics::ModelInstanceCollector::BeginInstanceCollection(
+        lpDispatchFrame, &lCameraViewProjection,
+        liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+        0xFFu, lbUseZOnlyRendering );
+
+    // @0x822FB688: the VFX prop table is fetched ONCE, outside the loop, and handed to
+    // every RenderPropAndCoronas call (which re-fetches the collection itself for the
+    // bounds check): DWARF's lpaProps.
+    const BrnParticle::VFXProp* const lpaProps = mVFXPropCollection->GetTable();
+
+    s32 liInstanceCount;
+    s32 liZoneIndex;
+    s32 liLoop;
+    Matrix44Affine lMatrix;
+
+    for ( liLoop = 0; liLoop < liNumVisibleEntities; ++liLoop )
+    {
+        // @0x822FB794 (cpp:2584).
+        CGS_ASSERT_AT( laVisiblePropEntityArray[ liLoop ].GetOwner() == BrnWorld::E_ENTITYTYPE_PROP ||
+                       laVisiblePropEntityArray[ liLoop ].GetOwner() == KU8_ENTITYTYPE_REPLAY_PROP,
+                       "PropEntityModule is trying to render something that isn't a prop" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2584);
+
+        // @0x822FB7E0: replay ids are only ever looked at while the replay is running.
+        if ( !mbInReplay && laVisiblePropEntityArray[ liLoop ].GetOwner() == KU8_ENTITYTYPE_REPLAY_PROP )
+        {
+            continue;
+        }
+
+        const CgsSceneManager::EntityId lEntityId = laVisiblePropEntityArray[ liLoop ];
+
+        if ( lEntityId.GetPartIndex() == 0 )
+        {
+            if ( lEntityId.GetOwner() != KU8_ENTITYTYPE_REPLAY_PROP )
+            {
+                // ---- a whole, unsmashed prop (@0x822FB82C..0x822FBA04) -----------
+                PropEntityID lEntityID( lEntityId );
+
+                PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityID );
+
+                const u32 luTypeId = lpProp->GetTypeId();
+                liZoneIndex = lpProp->GetZone();
+
+                // @0x822FB870 (cpp:2605).
+                CGS_ASSERT_AT( liZoneIndex > -1, "liZoneIndex > -1" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2605);
+
+                // @0x822FB890..0x822FB8EC: during a replay a prop whose cell the recording covers is skipped.
+                if ( mbInReplay )
+                {
+                    const BrnPhysics::Props::PropCellId lCellId =
+                        BrnPhysics::Props::PropZoneData::GetCellId( lpProp->GetWorldTransform().Pos().GetX().GetFloat(),
+                                                                    lpProp->GetWorldTransform().Pos().GetZ().GetFloat() );
+                    if ( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.IsCellActive(
+                             ( static_cast< u32 >( lCellId.GetX() ) << 16 ) | static_cast< u32 >( lCellId.GetZ() ) ) )
+                    {
+                        continue;
+                    }
+                }
+
+                // @0x822FB8F0..0x822FB908: the prop's index within its zone.
+                liInstanceCount = lEntityId.GetEntityIndex() - mZoneManager.GetStartIndexOfZone( static_cast< u16 >( liZoneIndex ) );
+
+                const BrnPhysics::Props::PropGraphics* lpPropGraphics =
+                    mPropGraphicsManager.GetPropGraphics( luTypeId );
+                if ( lpPropGraphics == 0 )
+                {
+                    continue;
+                }
+
+                // @0x822FB944..0x822FB97C: and a prop the recording did not add to the scene.
+                if ( mbInReplay )
+                {
+                    if ( !mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.IsPropAddedToScene( liZoneIndex, liInstanceCount ) )
+                    {
+                        continue;
+                    }
+                }
+
+                // @0x822FB97C (cpp:2638).
+                CGS_ASSERT_AT( !lpProp->IsSmashed(), "!lpProp->IsSmashed()" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2638);
+
+                RenderPropAndCoronas( lpPropGraphics, &lpProp->GetWorldTransform(), luTypeId,
+                                      lpDispatchFrame, lCameraViewProjection, lCameraPosition,
+                                      lfLodDistanceZoomScale,
+                                      liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                      lbRenderingEnvironmentMap, lpShaderLodInfo, lbRenderCoronas,
+                                      lpaProps, lbUseZOnlyRendering,
+                                      lpCoronaSubmissionInterface );
+            }
+            else
+            {
+                // ---- a recorded replay prop (@0x822FBA0C..0x822FBA70) ------
+                // The console hands the visible entity's packed word straight through (0x822FBA50
+                // `lwz r4, 0(r11)` after a second operator[]): no PropEntityID constructor, so no owner
+                // tripwire (the owner here is the replay prop owner, 34). lEntityID is DWARF's :2175 local
+                // (a scope with operator[] and no constructor). RenderReplayProp is X360-only (no DWARF);
+                // its first parameter could be the raw EntityId instead (header lead).
+                PropEntityID lEntityID;
+                lEntityID.mEntityId = laVisiblePropEntityArray[ liLoop ];
+                RenderReplayProp( lEntityID, lpDispatchFrame,
+                                  lCameraViewProjection, lCameraPosition, lfLodDistanceZoomScale,
+                                  liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                  lbRenderingEnvironmentMap, lpShaderLodInfo, lbRenderCoronas,
+                                  lpaProps, lbUseZOnlyRendering, lpCoronaSubmissionInterface );
+            }
+        }
+        else
+        {
+            // ---- a part of a smashed prop (@0x822FBA74..0x822FBDF0) ----------
+            u32 luTypeId;
+            u32 luPartId;
+
+            if ( lEntityId.GetOwner() != KU8_ENTITYTYPE_REPLAY_PROP )
+            {
+                if ( mbInReplay )
+                {
+                    continue;
+                }
+
+                PropEntityID lEntityID( lEntityId );
+
+                PropPartEntityInstance* lpPart = mZoneManager.GetPart( lEntityID );
+                CGS_ASSERT_AT( lpPart != 0, "lpPart != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2693);
+
+                lMatrix = lpPart->mWorldTransform;
+                luTypeId = lpPart->muTypeId;
+                luPartId = lpPart->muPartId;
+            }
+            else
+            {
+                // @0x822FBB20..0x822FBCD0: a recorded replay part.
+                CGS_ASSERT_STREAM_AT( lEntityId.GetEntityIndex() < mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength,
+                                      "Part index: " << lEntityId.GetEntityIndex() << " Entity id: " << CgsDev::E_PRINTMODE_HEXONCE
+                                      << static_cast< u32 >( lEntityId )
+                                      << " Num recorded parts: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength
+                                      << " Num Parts in scene: " << muReplayPartsInScene << "\n",
+                                      CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2707 );
+                luTypeId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartTypes[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
+                luPartId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartIds[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
+                lMatrix = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartTransform( static_cast< u8 >( lEntityId.GetEntityIndex() ) );
+            }
+
+            // ---- shared part tail (@0x822FBCD4..0x822FBDF0) ------------------
+            const BrnPhysics::Props::PropGraphics* lpPropGraphics =
+                mPropGraphicsManager.GetPropGraphics( luTypeId );
+            if ( lpPropGraphics == 0 )
+            {
+                continue;
+            }
+
+            CGS_ASSERT_AT( luPartId <
+                            GetPropPhysicsDataHeader()->GetType( luTypeId )->GetNumberOfParts(),
+                        "liPartTypeId < mpPropPhysicsDataHeader->GetType( liPropTypeId )->muNumberOfParts" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2721);
+
+            const BrnPhysics::Props::PropPartGraphics* lpPartGraphics =
+                &lpPropGraphics->mpParts[ luPartId ];
+            CGS_ASSERT_AT( lpPartGraphics != 0, "lpPartGraphics != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2724);
+            CGS_ASSERT_AT( lpPartGraphics->mpPropModel != 0, "lpPartGraphics->mpPropModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2725);
+
+            RenderModel( lpPartGraphics->mpPropModel, &lMatrix, lpDispatchFrame,
+                         lCameraViewProjection, lCameraPosition, lfLodDistanceZoomScale,
+                         liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                         lbRenderingEnvironmentMap, lbUseZOnlyRendering, lpShaderLodInfo );
+        }
+    }
+
+    CgsGraphics::ModelInstanceCollector::EndInstanceCollection();
+    lpInput->UnlockForRead();
+
+    // @0x822FBE20..0x822FC0C4: every 60th frame rescore the overhead signs and billboards near the player
+    // (the main view only: the env-map face passes lbRenderCoronas = false).
+    if ( lbRenderCoronas )
+    {
+        if ( --miFramesUntilUpdateVisibleSigns <= 0 )
+        {
+            mVisibleOverheadSigns.Clear();
+
+            for ( liLoop = 0; liLoop < liNumVisibleEntities; ++liLoop )
+            {
+                if ( laVisiblePropEntityArray[ liLoop ].GetOwner() == KU8_ENTITYTYPE_REPLAY_PROP )
+                {
+                    continue;
+                }
+
+                PropEntityID lEntityID( laVisiblePropEntityArray[ liLoop ] );
+                if ( lEntityID.IsPart() )
+                {
+                    continue;
+                }
+
+                const PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityID );
+                const BrnPhysics::Props::PropTypeData* lpType = GetPropPhysicsDataHeader()->GetType( lpProp->GetTypeId() );
+
+                // @0x822FBF94..0x822FBFA8: `lbz 0x4A(prop) ; rlwinm 26,26 ; bne` skips a prop with KU_MOVED_BIT set.
+                if ( ( lpProp->mu8Flags & KU_MOVED_BIT ) == 0 && ( lpType->IsOverheadSign() || lpType->IsBillboard() ) )
+                {
+                    if ( mVisibleOverheadSigns.IsFull() )
+                    {
+                        continue;
+                    }
+
+                    const rw::math::vpu::VecFloat lvfDistanceSquared =
+                        rw::math::vpu::MagnitudeSquared( mPlayerPosition - lpProp->GetWorldTransform().Pos() );
+                    if ( lvfDistanceSquared <= KVF_VISIBLE_SIGN_INFO_RADIUS_SQUARED )
+                    {
+                        BrnGui::OverheadSignScore* lpSignScore = mVisibleOverheadSigns.Grow();
+                        lpSignScore->mWorldSpacePosition = lpProp->GetWorldTransform().Pos();
+                        lpSignScore->muEntityIndex = lEntityID.GetEntityIndex();
+                        lpSignScore->mWorldSpacePosition = lpSignScore->mWorldSpacePosition + ( lpType->IsBillboard() ? KVF_DISPLACEMENT_FOR_BILLBOARD_SCORES : KVF_DISPLACEMENT_FOR_OVERHEAD_SIGN_SCORES );
+                    }
+                }
+            }
+
+            miFramesUntilUpdateVisibleSigns = KI_UPDATE_VISIBLE_SIGNS_FREQUENCY;
+        }
+    }
+}
+
     // ========================================================================
     // PropZoneManager::UpdateAnimation @ 0x822DF3A0 (202 insns)
     // ------------------------------------------------------------------------
@@ -2442,211 +3120,6 @@ namespace BrnWorld
         }
     }
 
-    // ========================================================================
-    // PropEntityInstance::Update @ 0x822C5608 (398 insns) -- ONE animated prop's swing step
-    // ------------------------------------------------------------------------
-    // The console inlines an entire VMX sin/cos kernel into this function, which is where
-    // most of those 398 instructions go. The kernel is the SAME one four other reconstructed
-    // subsystems already identified (range-reduce by 2*pi via vrfin, then a 12-term Taylor
-    // pair); its coefficient rows were re-dumped for this body out of the shipped image and
-    // agree value-for-value with the bank already committed in
-    // GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.cpp.
-    // It is de-SIMD'd here TU-locally for the same reason it is there: the committed
-    // rw::math::vpu tree flags SinCos as not-committed.
-    // ========================================================================
-
-    // Re-dumped 2026-08-18 from BURNOUT_X360_ARTIST.XEX (headless IDA on a DB copy):
-    //   0x82000BD0 = { 1, -1/3!, 1/5!, -1/7! }        0x82000C00 = { 1, -1/2!, 1/4!, -1/6! }
-    //   0x82000BE0 = { 1/9! .. -1/15! }               0x82000C10 = { 1/8! .. -1/14! }
-    //   0x82000BF0 = { 1/17! .. -1/23! }              0x82000C20 = { 1/16! .. -1/22! }
-    //   0x82000C60 = { pi, 2pi, 1/pi, 1/(2pi) }  (lanes 1 and 3 are the ones this uses)
-    // Which lane feeds which accumulator is MEASURED, not assumed: the odd-power chain seeded
-    // by `x + BD0[1]*x^3` (0x822C5784) is SIN and the chain seeded by `1 + C00[1]*x^2`
-    // (0x822C57F4, whose seed 1.0f comes from the vspltisw/vupkd3d128 pair) is COS.
-    static const f32 KAF_PEI_SIN_COEFFS[12] =
-    {
-        1.0f,            -1.66666672e-1f,  8.33333377e-3f,  -1.98412701e-4f,
-        2.75573188e-6f,  -2.50521080e-8f,  1.60590438e-10f, -7.64716373e-13f,
-        // ⚠️ 2026-08-18: this first entry was 2.81145725e-15f, which encodes 0x274A963B --
-        // ONE ULP BELOW the shipped image. The image word at 0x82000BF0 is 0x274A963C, and
-        // that is also the correct round-to-nearest float32 of 1/17!
-        // (1/17! == 2.8114572543455206e-15 -> 0x274A963C, checked by round-trip, and the
-        // image byte was dumped independently with headless IDA). Corrected. The same wrong
-        // word is still the committed value in the sibling bank at
-        // GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.cpp:571,
-        // which is NOT this lane's file -- reported to the conductor.
-        2.8114573e-15f,  -8.22063525e-18f, 1.95729411e-20f, -3.86817017e-23f
-    };
-    static const f32 KAF_PEI_COS_COEFFS[12] =
-    {
-        1.0f,            -5.0e-1f,         4.16666679e-2f,  -1.38888892e-3f,
-        2.48015876e-5f,  -2.75573188e-7f,  2.08767570e-9f,  -1.14707456e-11f,
-        4.77947733e-14f, -1.56192070e-16f, 4.11031762e-19f, -8.89679139e-22f
-    };
-    static const f32 KF_PEI_TWO_PI     = 6.28318548f;   // 0x40C90FDB @0x82000C64 (lane 1)
-    static const f32 KF_PEI_INV_TWO_PI = 0.159154937f;  // 0x3E22F983 @0x82000C6C (lane 3)
-
-    // r = angle - 2pi*round(angle/2pi) (the console's vrfin round-to-nearest; floor(x+0.5)
-    // here differs only at an exact .5 tie on an already-inexact angle), then the two 12-term
-    // series over r^2.
-    //
-    // ⚠️ ROUNDING, STATED HONESTLY (round-1 wording was too strong): the console does NOT
-    // evaluate a Horner form. It materialises the explicit odd/even powers r^3, r^5 ... r^23
-    // through the vmulfp128 lattice at 0x822C5774..0x822C57CC and accumulates c_k*r^(2k+1)
-    // with a chain of FUSED vmaddfp -- one rounding per term. The Horner recurrence below is
-    // the SAME TERMS but a DIFFERENT rounding sequence (unfused multiply-add over r^2), so it
-    // is a deliberate de-optimisation that differs by a few ULP in the tail terms, not a
-    // "float-rounding-equivalent order". The same unfused-vs-fused delta applies to the
-    // range reduction (the console uses `vnmsubfp v8, v13, v12, v0` at 0x822C5934) and to the
-    // three per-arm row combines (e.g. `vmaddfp` at 0x822C58B4), alongside the fmsubs note
-    // already recorded elsewhere in this file.
-    static void PeiSinCos( f32 lfAngle, f32& lrfSin, f32& lrfCos )
-    {
-        const f32 lfR  = lfAngle - KF_PEI_TWO_PI * std::floor( lfAngle * KF_PEI_INV_TWO_PI + 0.5f );
-        const f32 lfR2 = lfR * lfR;
-
-        f32 lfSinPoly = KAF_PEI_SIN_COEFFS[11];
-        f32 lfCosPoly = KAF_PEI_COS_COEFFS[11];
-        for ( s32 li = 10; li >= 0; --li )
-        {
-            lfSinPoly = lfSinPoly * lfR2 + KAF_PEI_SIN_COEFFS[li];
-            lfCosPoly = lfCosPoly * lfR2 + KAF_PEI_COS_COEFFS[li];
-        }
-        lrfSin = lfR * lfSinPoly;
-        lrfCos = lfCosPoly;
-    }
-
-    // ------------------------------------------------------------------------
-    // The per-frame swing step for ONE animated prop (a gate, a barrier arm, a swinging
-    // sign). Its only caller is PropZoneManager::UpdateAnimation @0x822DF4E8, which sets
-    // r3 / f1 / r5 only -- r4 is dead, being the float's consumed GPR slot (gotcha 3).
-    //
-    // ⭐ THE ANGULAR-SPEED CONSTANTS -- and a CORRECTION to the wave spec.
-    // 0x822C5658..0x822C56A0 computes, exactly:
-    //     speed6 = (u8)mnRotSpeed & ~0xC0        (`lbz` + `rlwinm ...,0,26,23`, mask
-    //                                             0xFFFFFF3F; the `lbz` proves the field is
-    //                                             read UNSIGNED before the mask -- a signed
-    //                                             read would not fold to `& 0x3F`)
-    //     rate   = fmsubs( (f32)speed6 * flt_82014AB0, flt_82CDB6AC, flt_82FAD61C )
-    //     angle  = rate * lfTimeStep
-    //   flt_82014AB0 = 0.015625f == 1/64   (rodata, dumped)
-    //   flt_82CDB6AC = 12.568f             (dumped; ~4*pi, a hand-typed constant)
-    //   flt_82FAD61C -- the spec records this as 0.0f. That is the value in the STATIC
-    //     image, and it is WRONG for the running game: the address has a dynamic
-    //     initialiser at 0x82C4C298 (`lfs flt_82CDB6AC ; lfs flt_820147FC ; fmuls ; stfs
-    //     flt_82FAD61C`), i.e. it is filled at run time with 12.568f * 0.5f == 6.284f.
-    //     flt_820147FC == 0.5f was read out of rodata alongside. This is the same
-    //     dynamic-initialiser class of constant the spec itself recovered for
-    //     KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET (80.0f) and KVF_PROP_FLOOR (-1000.0f); the
-    //     bias was simply read statically and missed. WITH the bias the 6-bit field is a
-    //     SIGNED speed spanning about +-1 revolution/second and 32 means "stopped"; without
-    //     it every animated prop in the game would spin one way only, at up to 2 rev/s.
-    //
-    // ⚠️ `fmsubs` is a FUSED multiply-subtract (one rounding). The host expression below is
-    // two roundings unless the compiler contracts it -- a sub-ULP difference on a value that
-    // is immediately scaled by a timestep, recorded rather than papered over.
-    void PropEntityInstance::Update( f32 lfTimeStep, const PropEntityRotationParams* lpRotationParams )
-    {
-        // 0x822C562C: `lbz r11, 0x4B(r31) ; cmplwi r11, 0xFF` -- the byte form of
-        // IsAnimated(), i.e. mi8RotationParamsIndex != -1. BrnPropEntityInstance.cpp:254.
-        CGS_ASSERT_AT( mi8RotationParamsIndex != -1, "IsAnimated()" , CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 254);
-
-        const f32 KF_PEI_ROT_SPEED_STEP  = 0.015625f;         // flt_82014AB0 == 1/64
-        const f32 KF_PEI_ROT_SPEED_SCALE = 12.568f;           // flt_82CDB6AC
-        const f32 KF_PEI_ROT_SPEED_BIAS  = 12.568f * 0.5f;    // flt_82FAD61C, dynamic init
-
-        // mnRotSpeed packs { axis selector : 2 } into the top bits and { rate : 6 } below.
-        const u8  lu8RotSpeed  = static_cast<u8>( lpRotationParams->mnRotSpeed );
-        const u32 luRotAxis    = lu8RotSpeed & 0xC0u;
-        const u32 luRotSpeed6  = lu8RotSpeed & 0x3Fu;
-
-        const f32 lfAngularSpeed =
-            static_cast<f32>( luRotSpeed6 ) * KF_PEI_ROT_SPEED_STEP * KF_PEI_ROT_SPEED_SCALE
-            - KF_PEI_ROT_SPEED_BIAS;
-
-        f32 lfRotationAngle = lfAngularSpeed * lfTimeStep;
-
-        // A prop whose two limit bytes are equal has no end stops: it free-runs, and the
-        // constraint / ease-in pair is skipped entirely (`beq` at 0x822C56A8).
-        if ( lpRotationParams->muMinAngle != lpRotationParams->muMaxAngle )
-        {
-            // 0x822C56B4: `fcmpu ; bge` past the `fneg`. bge after fcmpu is `bc 4,LT`, which
-            // is TAKEN when the compare is unordered -- so this is the NEGATED ORDERED
-            // predicate and `x < 0.0f` is the NaN-correct spelling (gotcha 4). Written as the
-            // compare rather than as std::fabs on purpose: fabs would clear a NaN's sign bit
-            // where the console leaves it alone.
-            f32 lfConstraintInput = lfRotationAngle;
-            if ( lfConstraintInput < 0.0f )
-            {
-                lfConstraintInput = -lfConstraintInput;
-            }
-
-            // The three out-params come back through r5/r6/r7 (the console reuses the
-            // rotation angle's own stack slot for lfMaxAngle, which is why the asm looks like
-            // it aliases them). The two calls are strictly sequenced: UpdateConstraints fills
-            // the three floats, THEN CalculateEaseInSpeedModulation reads them, and only then
-            // are the two results multiplied (`fmuls f0, f1, f11` at 0x822C56F0).
-            f32 lfTrueAngle = 0.0f;
-            f32 lfMinAngle  = 0.0f;
-            f32 lfMaxAngle  = 0.0f;
-
-            const f32 lfConstrainedSpeed = UpdateConstraints( lfConstraintInput,
-                                                              &lfTrueAngle,
-                                                              &lfMinAngle,
-                                                              &lfMaxAngle,
-                                                              lpRotationParams );
-            const f32 lfEaseIn = CalculateEaseInSpeedModulation( lfTrueAngle,
-                                                                 lfMinAngle,
-                                                                 lfMaxAngle );
-            lfRotationAngle = lfConstrainedSpeed * lfEaseIn;
-        }
-
-        // 0x822C570C: the translation row is captured BEFORE anything else touches the
-        // matrix, and restored as the very last store of the function (0x822C5C28), after
-        // the orthonormalise has written all four rows back.
-        const Vector3 lSavedTranslation = mWorldTransform.wAxis;
-
-        f32 lfSin;
-        f32 lfCos;
-        PeiSinCos( lfRotationAngle, lfSin, lfCos );
-
-        // Rotate the 3x3 about the local axis mnRotSpeed selects. Each arm loads BOTH source
-        // rows before storing either (the console holds them in vector registers), and the
-        // untouched row is the rotation axis itself. The sign convention is measured, not
-        // assumed -- in every arm the FIRST row written is `u*cos + v*sin` and the second is
-        // `v*cos - u*sin`, with (u,v) the two rows following the axis cyclically:
-        //   axis 0x00 (X): 0x822C58B4 `v0 = row2*sin + row1*cos` -> +0x10,
-        //                  0x822C58B8 `v13 = row2*cos - row1*sin` -> +0x20
-        //   axis 0x40 (Y): 0x822C5A70 -> +0x20,  0x822C5A74 -> +0x00
-        //   axis 0x80/0xC0 (Z): 0x822C5BE0 -> +0x00, 0x822C5BE4 -> +0x10
-        const Vector3 lXAxis = mWorldTransform.xAxis;
-        const Vector3 lYAxis = mWorldTransform.yAxis;
-        const Vector3 lZAxis = mWorldTransform.zAxis;
-
-        if ( luRotAxis == 0x00u )
-        {
-            mWorldTransform.yAxis = lYAxis * lfCos + lZAxis * lfSin;
-            mWorldTransform.zAxis = lZAxis * lfCos - lYAxis * lfSin;
-        }
-        else if ( luRotAxis == 0x40u )
-        {
-            mWorldTransform.zAxis = lZAxis * lfCos + lXAxis * lfSin;
-            mWorldTransform.xAxis = lXAxis * lfCos - lZAxis * lfSin;
-        }
-        else
-        {
-            mWorldTransform.xAxis = lXAxis * lfCos + lYAxis * lfSin;
-            mWorldTransform.yAxis = lYAxis * lfCos - lXAxis * lfSin;
-        }
-
-        // 0x822C5BF8: `bl rw__math__vpu__OrthoNormalize3x3(&temp, this)`, then four
-        // lvx128/stvx128 pairs copying temp's rows 0/0x10/0x20/0x30 back over this. The
-        // committed OrthoNormalize3x3 already passes wAxis through untouched, so the explicit
-        // restore below is a no-op in the port -- it is kept because the console performs it
-        // and because it pins the intent (the swing must never translate the prop).
-        mWorldTransform = vpu::OrthoNormalize3x3( mWorldTransform );
-        mWorldTransform.wAxis = lSavedTranslation;
-    }
 }
 
 // ============================================================================
@@ -5193,3 +5666,4 @@ namespace BrnWorld
 #undef CGS_ARTIST_FILE_BRNPROPZONEMANAGER_CPP
 #undef CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP
 #undef CGS_ARTIST_FILE_BRNREPLAYPROPENTITYSERIALISER_H
+#undef CGS_ARTIST_FILE_CGSMODEL_H

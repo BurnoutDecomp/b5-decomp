@@ -64,13 +64,6 @@ namespace BrnWorld
         const f32 KF_MAX_DIST_FOR_VOLUME_RENDERING = 30.0f;
         const f32 KF_MAX_DIST_FOR_STAT_RENDERING   = 20.0f;
 
-        // ARTIST loads this 16-byte vector at 0x82FAD600 in RenderInertiaBox. A CRT-bank leaf
-        // beginning at 0x82C4C270 would splat 1.5 into all four lanes, but its startup registration
-        // or execution has not been established. Keep a mutable source shadow and do not assert
-        // that the original runtime value is zero.
-        CGS_ALIGN(16) f32 gaInertiaScaleVector[4];
-        CGS_STATIC_ASSERT((sizeof(gaInertiaScaleVector) == 16), "ARTIST inertia scale is one VMX vector");
-
         // RwMath::IsValid(transform): every lane of all four rows is finite (the X360
         // per-row, per-lane vcmpeqfp self-compare == "not NaN", ANDed over the four rows).
         // Used only to fire a debug assert; resolved by ADL to rw::math::vpu::IsValid
@@ -83,6 +76,11 @@ namespace BrnWorld
         }
 
     }
+
+    // ARTIST loads this 16-byte vector at 0x82FAD600 in RenderInertiaBox (0x822C54E0). The CRT
+    // initialiser 0x82C4C270 (table slot 0x82CD04C0) splats flt_82014A8C (1.5) into it. DWARF
+    // BrnPropEntityDebugComponent.cpp:407 `const VecFloat lScale`, in namespace BrnWorld itself.
+    const VecFloat lScale( 1.5f );
 
     // @ 0x822A96A8. Run the base DebugComponent ctor, stash the owning module, clear every
     // render flag, default the cell-grid zoom to 1.0 and the slow-refresh frame counter to 0.
@@ -533,7 +531,6 @@ namespace BrnWorld
         const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
         const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
         const __vector4 lZero = __vspltisw(0);
-        const __vector4 lScale = __lvx(gaInertiaScaleVector, 0);
         __vector4 lReciprocal = __vrefp(lfExtent.mV);
         __vector4 lResidual = __vnmsubfp(lReciprocal, lfExtent.mV, lOne);
         lReciprocal = __vmaddfp(lReciprocal, lResidual, lReciprocal);
@@ -543,9 +540,9 @@ namespace BrnWorld
         const __vector4 lx = __vspltw(lInertia, 0);
         const __vector4 ly = __vspltw(lInertia, 1);
         const __vector4 lz = __vspltw(lInertia, 2);
-        const __vector4 tx = __vmulfp(lScale, __vsubfp(__vaddfp(ly, lz), lx));
-        const __vector4 ty = __vmulfp(lScale, __vsubfp(__vaddfp(lz, lx), ly));
-        const __vector4 tz = __vmulfp(lScale, __vsubfp(__vaddfp(lx, ly), lz));
+        const __vector4 tx = __vmulfp(lScale.mV, __vsubfp(__vaddfp(ly, lz), lx));
+        const __vector4 ty = __vmulfp(lScale.mV, __vsubfp(__vaddfp(lz, lx), ly));
+        const __vector4 tz = __vmulfp(lScale.mV, __vsubfp(__vaddfp(lx, ly), lz));
         __vector4 rx = __vrsqrtefp(tx);
         __vector4 ry = __vrsqrtefp(ty);
         __vector4 rz = __vrsqrtefp(tz);

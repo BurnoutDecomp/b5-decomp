@@ -24,6 +24,7 @@
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h"          // BrnWorld::PropEntityID (by-value param -- needs complete type)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                        // rw::math::vpu::Dot (UpdateConstraints axis dots)
+#include "rw/math/vpu/matrix44affine_operation.h"                  // rw::math::vpu::OrthoNormalize3x3 @0x82203B28 (Update)
 
 #include <cmath>    // std::acos / std::fabs
 #include <cstddef>  // offsetof (the host layout pins at the foot of this file)
@@ -35,6 +36,19 @@
 namespace BrnWorld
 {
     namespace vpu = rw::math::vpu;
+
+    // BrnPropEntityInstance.cpp:28 / :29 / :30 -- the swing step's angular-speed constants.
+    // KF_PROP_ANIM_SPEED_SCALE is the .data word 0x82CDB6AC (12.568, ~4*pi) that Update loads; its half is
+    // filled at run time by the CRT initialiser 0x82C4C298 (`lfs 0x82CDB6AC ; lfs flt_820147FC (0.5) ; fmuls ;
+    // stfs 0x82FAD61C`, table slot 0x82CD04C4) and is the bias Update subtracts. KF_ONE_OVER_64 is flt_82014AB0.
+    // DWARF prints `const float32_t` for all three. The XDK puts a const float in .data, loads it and computes the half at start-up
+    // when its initialiser names another constant (as with CgsCore::KF_MPH_TO_MPS); from a bare literal it folds both. The likely
+    // operands are BrnPhysics::Props::KI_PROP_ANIM_MINSPEED / _MAXSPEED (-6.284 / 6.284, BrnPhysicsPropInstanceData.h:44-45), which
+    // our header does not declare yet. Until it does, a plain static word stands in. DELETE-WHEN: the header has both.
+    static f32 KF_PROP_ANIM_SPEED_SCALE      = 12.568f;
+    const f32 KF_HALF_PROP_ANIM_SPEED_SCALE = KF_PROP_ANIM_SPEED_SCALE * 0.5f;
+    const f32 KF_ONE_OVER_64                = 0.015625f;
+
 
     // @ 0x822A1A98. Default-construct a loaded prop slot: identity world transform, and
     // every scalar field cleared (rotation-params index defaults to -1 == "none"). Note the
@@ -481,6 +495,210 @@ namespace BrnWorld
             return lfAngularSpeed;
         }
         return -lfAngularSpeed;
+    }
+
+    // ========================================================================
+    // PropEntityInstance::Update @ 0x822C5608 (398 insns) -- ONE animated prop's swing step
+    // ------------------------------------------------------------------------
+    // The console inlines an entire VMX sin/cos kernel into this function, which is where
+    // most of those 398 instructions go. The kernel is the SAME one four other reconstructed
+    // subsystems already identified (range-reduce by 2*pi via vrfin, then a 12-term Taylor
+    // pair); its coefficient rows were re-dumped for this body out of the shipped image and
+    // agree value-for-value with the bank already committed in
+    // GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.cpp.
+    // It is de-SIMD'd here TU-locally for the same reason it is there: the committed
+    // rw::math::vpu tree flags SinCos as not-committed.
+    // ========================================================================
+
+    // Re-dumped 2026-08-18 from BURNOUT_X360_ARTIST.XEX (headless IDA on a DB copy):
+    //   0x82000BD0 = { 1, -1/3!, 1/5!, -1/7! }        0x82000C00 = { 1, -1/2!, 1/4!, -1/6! }
+    //   0x82000BE0 = { 1/9! .. -1/15! }               0x82000C10 = { 1/8! .. -1/14! }
+    //   0x82000BF0 = { 1/17! .. -1/23! }              0x82000C20 = { 1/16! .. -1/22! }
+    //   0x82000C60 = { pi, 2pi, 1/pi, 1/(2pi) }  (lanes 1 and 3 are the ones this uses)
+    // Which lane feeds which accumulator is MEASURED, not assumed: the odd-power chain seeded
+    // by `x + BD0[1]*x^3` (0x822C5784) is SIN and the chain seeded by `1 + C00[1]*x^2`
+    // (0x822C57F4, whose seed 1.0f comes from the vspltisw/vupkd3d128 pair) is COS.
+    static const f32 KAF_PEI_SIN_COEFFS[12] =
+    {
+        1.0f,            -1.66666672e-1f,  8.33333377e-3f,  -1.98412701e-4f,
+        2.75573188e-6f,  -2.50521080e-8f,  1.60590438e-10f, -7.64716373e-13f,
+        // ⚠️ 2026-08-18: this first entry was 2.81145725e-15f, which encodes 0x274A963B --
+        // ONE ULP BELOW the shipped image. The image word at 0x82000BF0 is 0x274A963C, and
+        // that is also the correct round-to-nearest float32 of 1/17!
+        // (1/17! == 2.8114572543455206e-15 -> 0x274A963C, checked by round-trip, and the
+        // image byte was dumped independently with headless IDA). Corrected. The same wrong
+        // word is still the committed value in the sibling bank at
+        // GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.cpp:571,
+        // which is NOT this lane's file -- reported to the conductor.
+        2.8114573e-15f,  -8.22063525e-18f, 1.95729411e-20f, -3.86817017e-23f
+    };
+    static const f32 KAF_PEI_COS_COEFFS[12] =
+    {
+        1.0f,            -5.0e-1f,         4.16666679e-2f,  -1.38888892e-3f,
+        2.48015876e-5f,  -2.75573188e-7f,  2.08767570e-9f,  -1.14707456e-11f,
+        4.77947733e-14f, -1.56192070e-16f, 4.11031762e-19f, -8.89679139e-22f
+    };
+    static const f32 KF_PEI_TWO_PI     = 6.28318548f;   // 0x40C90FDB @0x82000C64 (lane 1)
+    static const f32 KF_PEI_INV_TWO_PI = 0.159154937f;  // 0x3E22F983 @0x82000C6C (lane 3)
+
+    // r = angle - 2pi*round(angle/2pi) (the console's vrfin round-to-nearest; floor(x+0.5)
+    // here differs only at an exact .5 tie on an already-inexact angle), then the two 12-term
+    // series over r^2.
+    //
+    // ⚠️ ROUNDING, STATED HONESTLY (round-1 wording was too strong): the console does NOT
+    // evaluate a Horner form. It materialises the explicit odd/even powers r^3, r^5 ... r^23
+    // through the vmulfp128 lattice at 0x822C5774..0x822C57CC and accumulates c_k*r^(2k+1)
+    // with a chain of FUSED vmaddfp -- one rounding per term. The Horner recurrence below is
+    // the SAME TERMS but a DIFFERENT rounding sequence (unfused multiply-add over r^2), so it
+    // is a deliberate de-optimisation that differs by a few ULP in the tail terms, not a
+    // "float-rounding-equivalent order". The same unfused-vs-fused delta applies to the
+    // range reduction (the console uses `vnmsubfp v8, v13, v12, v0` at 0x822C5934) and to the
+    // three per-arm row combines (e.g. `vmaddfp` at 0x822C58B4), alongside the fmsubs note
+    // already recorded elsewhere in this file.
+    static void PeiSinCos( f32 lfAngle, f32& lrfSin, f32& lrfCos )
+    {
+        const f32 lfR  = lfAngle - KF_PEI_TWO_PI * std::floor( lfAngle * KF_PEI_INV_TWO_PI + 0.5f );
+        const f32 lfR2 = lfR * lfR;
+
+        f32 lfSinPoly = KAF_PEI_SIN_COEFFS[11];
+        f32 lfCosPoly = KAF_PEI_COS_COEFFS[11];
+        for ( s32 li = 10; li >= 0; --li )
+        {
+            lfSinPoly = lfSinPoly * lfR2 + KAF_PEI_SIN_COEFFS[li];
+            lfCosPoly = lfCosPoly * lfR2 + KAF_PEI_COS_COEFFS[li];
+        }
+        lrfSin = lfR * lfSinPoly;
+        lrfCos = lfCosPoly;
+    }
+
+    // ------------------------------------------------------------------------
+    // The per-frame swing step for ONE animated prop (a gate, a barrier arm, a swinging
+    // sign). Its only caller is PropZoneManager::UpdateAnimation @0x822DF4E8, which sets
+    // r3 / f1 / r5 only -- r4 is dead, being the float's consumed GPR slot (gotcha 3).
+    //
+    // ⭐ THE ANGULAR-SPEED CONSTANTS -- and a CORRECTION to the wave spec.
+    // 0x822C5658..0x822C56A0 computes, exactly:
+    //     speed6 = (u8)mnRotSpeed & ~0xC0        (`lbz` + `rlwinm ...,0,26,23`, mask
+    //                                             0xFFFFFF3F; the `lbz` proves the field is
+    //                                             read UNSIGNED before the mask -- a signed
+    //                                             read would not fold to `& 0x3F`)
+    //     rate   = fmsubs( (f32)speed6 * flt_82014AB0, flt_82CDB6AC, flt_82FAD61C )
+    //     angle  = rate * lfTimeStep
+    //   flt_82014AB0 = 0.015625f == 1/64   (rodata, dumped)
+    //   flt_82CDB6AC = 12.568f             (dumped; ~4*pi, a hand-typed constant)
+    //   flt_82FAD61C -- the spec records this as 0.0f. That is the value in the STATIC
+    //     image, and it is WRONG for the running game: the address has a dynamic
+    //     initialiser at 0x82C4C298 (`lfs flt_82CDB6AC ; lfs flt_820147FC ; fmuls ; stfs
+    //     flt_82FAD61C`), i.e. it is filled at run time with 12.568f * 0.5f == 6.284f.
+    //     flt_820147FC == 0.5f was read out of rodata alongside. This is the same
+    //     dynamic-initialiser class of constant the spec itself recovered for
+    //     KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET (80.0f) and KVF_PROP_FLOOR (-1000.0f); the
+    //     bias was simply read statically and missed. WITH the bias the 6-bit field is a
+    //     SIGNED speed spanning about +-1 revolution/second and 32 means "stopped"; without
+    //     it every animated prop in the game would spin one way only, at up to 2 rev/s.
+    //
+    // ⚠️ `fmsubs` is a FUSED multiply-subtract (one rounding). The host expression below is
+    // two roundings unless the compiler contracts it -- a sub-ULP difference on a value that
+    // is immediately scaled by a timestep, recorded rather than papered over.
+    void PropEntityInstance::Update( f32 lfTimeStep, const PropEntityRotationParams* lpRotationParams )
+    {
+        // 0x822C562C: `lbz r11, 0x4B(r31) ; cmplwi r11, 0xFF` -- the byte form of
+        // IsAnimated(), i.e. mi8RotationParamsIndex != -1. BrnPropEntityInstance.cpp:254.
+        CGS_ASSERT_AT( mi8RotationParamsIndex != -1, "IsAnimated()" , CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 254);
+
+        // KF_ONE_OVER_64 / KF_PROP_ANIM_SPEED_SCALE / KF_HALF_PROP_ANIM_SPEED_SCALE: file-scope, DWARF BrnPropEntityInstance.cpp:30 / :28 / :29.
+
+        // mnRotSpeed packs { axis selector : 2 } into the top bits and { rate : 6 } below.
+        const u8  lu8RotSpeed  = static_cast<u8>( lpRotationParams->mnRotSpeed );
+        const u32 luRotAxis    = lu8RotSpeed & 0xC0u;
+        const u32 luRotSpeed6  = lu8RotSpeed & 0x3Fu;
+
+        const f32 lfAngularSpeed =
+            static_cast<f32>( luRotSpeed6 ) * KF_ONE_OVER_64 * KF_PROP_ANIM_SPEED_SCALE
+            - KF_HALF_PROP_ANIM_SPEED_SCALE;
+
+        f32 lfRotationAngle = lfAngularSpeed * lfTimeStep;
+
+        // A prop whose two limit bytes are equal has no end stops: it free-runs, and the
+        // constraint / ease-in pair is skipped entirely (`beq` at 0x822C56A8).
+        if ( lpRotationParams->muMinAngle != lpRotationParams->muMaxAngle )
+        {
+            // 0x822C56B4: `fcmpu ; bge` past the `fneg`. bge after fcmpu is `bc 4,LT`, which
+            // is TAKEN when the compare is unordered -- so this is the NEGATED ORDERED
+            // predicate and `x < 0.0f` is the NaN-correct spelling (gotcha 4). Written as the
+            // compare rather than as std::fabs on purpose: fabs would clear a NaN's sign bit
+            // where the console leaves it alone.
+            f32 lfConstraintInput = lfRotationAngle;
+            if ( lfConstraintInput < 0.0f )
+            {
+                lfConstraintInput = -lfConstraintInput;
+            }
+
+            // The three out-params come back through r5/r6/r7 (the console reuses the
+            // rotation angle's own stack slot for lfMaxAngle, which is why the asm looks like
+            // it aliases them). The two calls are strictly sequenced: UpdateConstraints fills
+            // the three floats, THEN CalculateEaseInSpeedModulation reads them, and only then
+            // are the two results multiplied (`fmuls f0, f1, f11` at 0x822C56F0).
+            f32 lfTrueAngle = 0.0f;
+            f32 lfMinAngle  = 0.0f;
+            f32 lfMaxAngle  = 0.0f;
+
+            const f32 lfConstrainedSpeed = UpdateConstraints( lfConstraintInput,
+                                                              &lfTrueAngle,
+                                                              &lfMinAngle,
+                                                              &lfMaxAngle,
+                                                              lpRotationParams );
+            const f32 lfEaseIn = CalculateEaseInSpeedModulation( lfTrueAngle,
+                                                                 lfMinAngle,
+                                                                 lfMaxAngle );
+            lfRotationAngle = lfConstrainedSpeed * lfEaseIn;
+        }
+
+        // 0x822C570C: the translation row is captured BEFORE anything else touches the
+        // matrix, and restored as the very last store of the function (0x822C5C28), after
+        // the orthonormalise has written all four rows back.
+        const Vector3 lSavedTranslation = mWorldTransform.wAxis;
+
+        f32 lfSin;
+        f32 lfCos;
+        PeiSinCos( lfRotationAngle, lfSin, lfCos );
+
+        // Rotate the 3x3 about the local axis mnRotSpeed selects. Each arm loads BOTH source
+        // rows before storing either (the console holds them in vector registers), and the
+        // untouched row is the rotation axis itself. The sign convention is measured, not
+        // assumed -- in every arm the FIRST row written is `u*cos + v*sin` and the second is
+        // `v*cos - u*sin`, with (u,v) the two rows following the axis cyclically:
+        //   axis 0x00 (X): 0x822C58B4 `v0 = row2*sin + row1*cos` -> +0x10,
+        //                  0x822C58B8 `v13 = row2*cos - row1*sin` -> +0x20
+        //   axis 0x40 (Y): 0x822C5A70 -> +0x20,  0x822C5A74 -> +0x00
+        //   axis 0x80/0xC0 (Z): 0x822C5BE0 -> +0x00, 0x822C5BE4 -> +0x10
+        const Vector3 lXAxis = mWorldTransform.xAxis;
+        const Vector3 lYAxis = mWorldTransform.yAxis;
+        const Vector3 lZAxis = mWorldTransform.zAxis;
+
+        if ( luRotAxis == 0x00u )
+        {
+            mWorldTransform.yAxis = lYAxis * lfCos + lZAxis * lfSin;
+            mWorldTransform.zAxis = lZAxis * lfCos - lYAxis * lfSin;
+        }
+        else if ( luRotAxis == 0x40u )
+        {
+            mWorldTransform.zAxis = lZAxis * lfCos + lXAxis * lfSin;
+            mWorldTransform.xAxis = lXAxis * lfCos - lZAxis * lfSin;
+        }
+        else
+        {
+            mWorldTransform.xAxis = lXAxis * lfCos + lYAxis * lfSin;
+            mWorldTransform.yAxis = lYAxis * lfCos - lXAxis * lfSin;
+        }
+
+        // 0x822C5BF8: `bl rw__math__vpu__OrthoNormalize3x3(&temp, this)`, then four
+        // lvx128/stvx128 pairs copying temp's rows 0/0x10/0x20/0x30 back over this. The
+        // committed OrthoNormalize3x3 already passes wAxis through untouched, so the explicit
+        // restore below is a no-op in the port -- it is kept because the console performs it
+        // and because it pins the intent (the swing must never translate the prop).
+        mWorldTransform = vpu::OrthoNormalize3x3( mWorldTransform );
+        mWorldTransform.wAxis = lSavedTranslation;
     }
 
     // ========================================================================

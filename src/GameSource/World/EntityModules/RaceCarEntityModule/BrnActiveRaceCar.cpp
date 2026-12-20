@@ -2508,28 +2508,28 @@ void ActiveRaceCar::UpdateIndicators(f32 lfTimeStep)
 
 namespace BrnWorld
 {
+// ------------------------------------------------------------------------
+// KVF_BOX_Y_PADDING (DWARF BrnActiveRaceCar.cpp:611, `const VecFloat`) -- MEASURED, value 0.05f.
+//
+// The console reads it as the .data VecFloat `unk_82FAD550`, which is ZERO in the
+// shipped image and is splat-filled at run time by an unnamed C++ dynamic initialiser
+// at 0x82C4C098..0x82C4C0BC (`lfs flt_8201497C ; stfs -0x10(r1) ; lvlx ; vspltw v0,v0,0
+// ; stvx128 -> unk_82FAD550`) from the rodata literal flt_8201497C == 0.05f. A
+// function-export-only scan finds no writer, which is exactly the "zero-initialised
+// unrecoverable global" trap; the value comes from a headless-IDA dump of the database
+// (scratchpad/waveQ5/caradd/q5b_out.txt, q5c_out.txt).
+//
+// All four splat lanes are identical and only the Y lane is ever consumed (the two
+// `vrlimi128 ...,4,0` inserts); the table slot is 0x82CD049C (initialiser 0x82C4C098).
+//
+// Its sibling `unk_82FAD5E0` -- the Vector3 AddForCollision hands the scene as the
+// collision PADDING -- is initialised the same way at 0x82C4B030..0x82C4B064 from
+// flt_82001CC0 == 0.0f in x/y/z with a literal 0 in w, i.e. it is the ZERO vector.
+// Spelled as a named four-lane zero aggregate at the call site.
+const VecFloat KVF_BOX_Y_PADDING( 0.05f );
+
 namespace
 {
-    // ------------------------------------------------------------------------
-    // KF_HANDLING_BODY_Y_PAD -- MEASURED, value 0.05f.
-    //
-    // The console reads it as the .data VecFloat `unk_82FAD550`, which is ZERO in the
-    // shipped image and is splat-filled at run time by an unnamed C++ dynamic initialiser
-    // at 0x82C4C098..0x82C4C0BC (`lfs flt_8201497C ; stfs -0x10(r1) ; lvlx ; vspltw v0,v0,0
-    // ; stvx128 -> unk_82FAD550`) from the rodata literal flt_8201497C == 0.05f. A
-    // function-export-only scan finds no writer, which is exactly the "zero-initialised
-    // unrecoverable global" trap; the value comes from a headless-IDA dump of the database
-    // (scratchpad/waveQ5/caradd/q5b_out.txt, q5c_out.txt).
-    //
-    // Modelled as a scalar because all four splat lanes are identical and only the Y lane
-    // is ever consumed (the two `vrlimi128 ...,4,0` inserts).
-    //
-    // Its sibling `unk_82FAD5E0` -- the Vector3 AddForCollision hands the scene as the
-    // collision PADDING -- is initialised the same way at 0x82C4B030..0x82C4B064 from
-    // flt_82001CC0 == 0.0f in x/y/z with a literal 0 in w, i.e. it is the ZERO vector.
-    // Spelled as a named four-lane zero aggregate at the call site.
-    const f32 KF_HANDLING_BODY_Y_PAD = 0.05f;
-
     // The "is this handling body sane" ceiling both AddToScene tripwires compare against
     // (`lfs f31, flt_82009E10` == 1000.0f, splatted and fed to `vcmpgtfp. v0, v11, v0`).
     const f32 KF_MAX_VALID_HANDLING_BODY_EXTENT = 1000.0f;
@@ -2696,7 +2696,7 @@ void ActiveRaceCar::AddToScene(
     const f32 lfOverhangOrZero =
         (lfOverhang != lfOverhang) ? lfOverhang : ((lfOverhang > 0.0f) ? lfOverhang : 0.0f);   // vmaxfp128
     const f32 lfHalfDelta =
-        0.5f * (lfOverhangOrZero + KF_HANDLING_BODY_Y_PAD);                      // vaddfp ; vmulfp128 (0.5)
+        0.5f * (lfOverhangOrZero + KVF_BOX_Y_PADDING.GetFloat());                      // vaddfp ; vmulfp128 (0.5)
 
     Vector3 lHalfExtents = lrHandlingBodyDimensions;
     lHalfExtents.SetY( lrHandlingBodyDimensions.GetY().GetFloat() + lfHalfDelta );   // vrlimi128 v9, v0, 4, 0
@@ -2839,7 +2839,7 @@ void ActiveRaceCar::AddToScene(
 //   0x822D3E4C..0x822D3E78  lBoxHeightAboveRoad = (wAxis.y + centre.y) - lHalfExtents.y, splats of
 //                           mCentreOfMassTransform.wAxis (+0xC0), centre and the half-extents
 //   0x822D3E7C              lvfExtraHeightForWheels = vmaxfp(that, 0)
-//   0x822D3E80              lvfExtraHeight = + unk_82FAD550 (splat 0.05, KF_HANDLING_BODY_Y_PAD)
+//   0x822D3E80              lvfExtraHeight = + unk_82FAD550 (splat 0.05, KVF_BOX_Y_PADDING)
 //   0x822D3E84              lvfHalfExtraHeight = * 0.5
 //   0x822D3E88..0x822D3E94  half + h and pos - h, but `vrlimi128 ..., 4, 0` keeps ONLY lane y of
 //                           each: the box grows DOWNWARD by the extra height, x/z/w untouched
@@ -2868,7 +2868,7 @@ rw::collision::BoxVolume* ActiveRaceCar::GetPropCollisionBox(void* lpVolumeBuffe
     const f32 lfExtraHeightForWheels =
         ( lfBoxHeightAboveRoad != lfBoxHeightAboveRoad ) ? lfBoxHeightAboveRoad
         : ( ( lfBoxHeightAboveRoad > 0.0f ) ? lfBoxHeightAboveRoad : 0.0f );
-    const f32 lfHalfExtraHeight = ( lfExtraHeightForWheels + KF_HANDLING_BODY_Y_PAD ) * 0.5f;
+    const f32 lfHalfExtraHeight = ( lfExtraHeightForWheels + KVF_BOX_Y_PADDING.GetFloat() ) * 0.5f;
     lHalfExtents.SetY( lHalfExtents.GetY().GetFloat() + lfHalfExtraHeight );
     lPos.SetY( lPos.GetY().GetFloat() - lfHalfExtraHeight );
 
