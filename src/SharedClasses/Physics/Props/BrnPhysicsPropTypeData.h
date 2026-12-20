@@ -4,7 +4,6 @@
 
 #include "types.hpp"
 #include "SharedClasses/Physics/Props/BrnPropConstants.h"   // as in LegacySrc
-#include "SharedClasses/Physics/BrnPhysicsRWTypeData.h"       // as in LegacySrc
 #include "BrnCommonTypes.h"                                       // Vector3 (alignas(16) {x,y,z,w})
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h" // CgsResource::ID (one u64)
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"          // rw::collision::Volume (96-byte record)

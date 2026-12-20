@@ -1,7 +1,3 @@
-// ARTIST's director and ICE tables run K_TRIANGLE_NORMAL_TOLERANCE right after KVF_GRAVITY (0x82CD007C / 0x82CD0080, 0x82CD10BC / 0x82CD10C0).
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
-#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "GameSource/Director/Camera/Utils/BrnTempBoostResponder.h"
 #include "GameSource/Director/Camera/Utils/BrnSpeedResponder.h"
 #include "GameSource/Director/SharedIO/BrnDirectorControllerInfo.h"

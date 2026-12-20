@@ -41,7 +41,6 @@
 
 #include "types.hpp"           // s32, s8, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Vector3, Matrix44Affine, VecFloat, EntityId
-#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"   // first: ARTIST runs its constants before KVF_PROJECTSPHERE_RADIUS_PADDING (0x82CD1518..0x82CD151C)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #include "GameSource/World/BrnEntityTypes.h"                     // BrnWorld::E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE
 // ⛔⛔ THE RIGID-BODY HANDLE HERE IS EIGHT BYTES, AND UNTIL 2026-08-04 THIS HEADER MADE IT FOUR
@@ -216,11 +215,11 @@ namespace Deformation
     // ---- DWARF BrnDeformationManager.h namespace-scope constants (:57-58, :752) ----------------
     // KF_PART_DYNAMIC_FRICTION / KF_PART_STATIC_FRICTION are plain float32_t in the DWARF (:57/:58,
     // not const: ARTIST holds them in writable .data 0x82F2A140/0x82F2A144) and
-    // KVF_PROJECTSPHERE_RADIUS_PADDING a const VecFloat (:752, ARTIST 0x82C5B7E0); the DeformationManager TU defines
-    // the first two once.
+    // KVF_PROJECTSPHERE_RADIUS_PADDING a const VecFloat (:752); the DeformationManager TU defines
+    // them once, so they are declared extern here.
     extern f32            KF_PART_DYNAMIC_FRICTION;          // DWARF :57
     extern f32            KF_PART_STATIC_FRICTION;           // DWARF :58
-    const VecFloat        KVF_PROJECTSPHERE_RADIUS_PADDING(0.05f);  // DWARF :752, 0x820047C8
+    extern const VecFloat KVF_PROJECTSPHERE_RADIUS_PADDING;  // DWARF :752
 
     // Pool capacity -- up to 28 deformable models (the BitArray<28> width, maGlobalEntityIDs[28],
     // and the KU_MAX_DEFORMATION_MODELS the OutputData / sensor loops assert against). This is the
@@ -823,6 +822,7 @@ namespace Deformation
 // assert, then the inline mpaModels[liModelIndex] indexing (lis 1 / ori 0x2900 / mulli 0x6780 /
 // lwzx / add) and ClearStoredContacts. DeformableObject must be complete here.
 // ==========================================================================================
+#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
 
 namespace BrnPhysics
 {

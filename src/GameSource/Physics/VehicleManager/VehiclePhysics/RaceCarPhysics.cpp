@@ -453,7 +453,10 @@ namespace Vehicle
             // both constants now read off the image (see the block comment).
             // asm 0x82641668..0x82641698: splat mfCrashTimer, `vcmpgtfp. v13, v0` against
             // unk_82FB83B0 (0.75), and on greater-than clear mbAISlowMo @+0x1434.
-            if (mfCrashTimer > KVF_AI_CRASH_PAUSE_TIME.GetFloat())
+            static const f32 KVF_AI_CRASH_PAUSE_TIME   = 0.75f;    // unk_82FB83B0 <- unk_8208F9B4
+            static const f32 KVF_AI_CRASH_SLOWMO_FACTOR = 100.0f;  // unk_82FB8880 <- unk_8208F9B8
+
+            if (mfCrashTimer > KVF_AI_CRASH_PAUSE_TIME)
                 mbAISlowMo = false;         // asm 0x82641698: `stb r30(0), 0x1434(r31)`
 
             // asm 0x8264169C..0x826416D8: while mbAISlowMo is set, the SIM timestep v1 is divided
@@ -461,7 +464,7 @@ namespace Vehicle
             // v127 is v1, and every later use of v1 in this function reads the SCALED value.
             if (mbAISlowMo)
             {
-                const f32 lfScale = 1.0f / KVF_AI_CRASH_SLOWMO_FACTOR.GetFloat();
+                const f32 lfScale = 1.0f / KVF_AI_CRASH_SLOWMO_FACTOR;
                 {
                     const VecFloat lAggregateValue(__vmulfp(lvfSimTimeStep.mV, VecFloat(lfScale).mV));
                     lvfSimTimeStep = lAggregateValue;

@@ -41,9 +41,11 @@ namespace BrnWorld
     // KF_PROP_ANIM_SPEED_SCALE is the .data word 0x82CDB6AC (12.568, ~4*pi) that Update loads; its half is
     // filled at run time by the CRT initialiser 0x82C4C298 (`lfs 0x82CDB6AC ; lfs flt_820147FC (0.5) ; fmuls ;
     // stfs 0x82FAD61C`, table slot 0x82CD04C4) and is the bias Update subtracts. KF_ONE_OVER_64 is flt_82014AB0.
-    // DWARF has `const float32_t` for all three; the XDK keeps a const float in .data, and computes its dependents at start-up, when its
-    // initialiser names another constant. INFERRED operands: BrnPhysicsPropInstanceData.h:44/:45, whose difference is the word to the bit.
-    const f32 KF_PROP_ANIM_SPEED_SCALE      = BrnPhysics::Props::KI_PROP_ANIM_MAXSPEED - BrnPhysics::Props::KI_PROP_ANIM_MINSPEED;
+    // DWARF prints `const float32_t` for all three. The XDK puts a const float in .data, loads it and computes the half at start-up
+    // when its initialiser names another constant (as with CgsCore::KF_MPH_TO_MPS); from a bare literal it folds both. The likely
+    // operands are BrnPhysics::Props::KI_PROP_ANIM_MINSPEED / _MAXSPEED (-6.284 / 6.284, BrnPhysicsPropInstanceData.h:44-45), which
+    // our header does not declare yet. Until it does, a plain static word stands in. DELETE-WHEN: the header has both.
+    static f32 KF_PROP_ANIM_SPEED_SCALE      = 12.568f;
     const f32 KF_HALF_PROP_ANIM_SPEED_SCALE = KF_PROP_ANIM_SPEED_SCALE * 0.5f;
     const f32 KF_ONE_OVER_64                = 0.015625f;
 

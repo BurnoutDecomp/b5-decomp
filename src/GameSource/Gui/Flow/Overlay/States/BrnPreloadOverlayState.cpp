@@ -4,9 +4,6 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"         // CgsModule::VariableEventQueue<18432,16> / Event (GetFirstEvent/GetNextEvent)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache (EnsureResourcesAreLoaded)
-// ARTIST 0x82CD0D94..0x82CD0DE4.
-#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
-#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier / E_GUI_RESOURCEID_APT_OVERLAY
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX.

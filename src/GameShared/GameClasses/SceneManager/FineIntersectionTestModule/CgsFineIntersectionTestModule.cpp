@@ -196,7 +196,6 @@ void FineIntersectionTestModule::_AssertLayout()
 #include "GameShared/GameClasses/SceneManager/CgsVolumeManager.h"   // GetVolumeTypeFlags / GetRwVolume
 #include "vendor/renderware/collision/CollisionVolume.hpp"          // rw::collision::Volume
 #include "vendor/renderware/collision/GPInstance.hpp"               // PrimitivePairIntersectResult
-#include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"   // RTINTSECEPSILON_VecFloat / RTINTSECEDGEEPS_VecFloat
 #include "vendor/renderware/collision/LineSegIntersect.hpp"         // VolumeLineSegIntersectResult (the line walk's results)
 #include "vendor/renderware/collision/VolumeQuery.hpp"              // rw::collision::VolumeVolumeQuery / VolumeLineQuery
 #include "vendor/renderware/collision/ClusteredMesh.hpp"            // rw::collision::ClusteredMesh (the aggregate fast path)
@@ -239,6 +238,12 @@ namespace
 
     // The fatness the kd-tree line walk is built with (the image's 0.0f constant).
     const f32 KF_CLUSTERED_MESH_LINE_FATNESS = 0.0f;
+
+    // The triangle test's two tolerance vectors. Both are .bss statics that a dynamic
+    // initialiser splats at load, from the image's 1e-8 and 1e-5 float constants -- the
+    // same pair ContactGeneratorJob's line-triangle kernel uses.
+    const f32 KF_TRIANGLE_MIN_DETERMINANT       = 1.0e-8f;
+    const f32 KF_TRIANGLE_BARYCENTRIC_TOLERANCE = 1.0e-5f;
 
     // A kd-tree child reference whose m_content is all ones is a BRANCH child.
     const u32 KU_KDTREE_BRANCH_CONTENT = 0xFFFFFFFFu;
@@ -355,14 +360,14 @@ namespace
         const f32 lfTDet = Dot3(lrEdge2, lQ);
         const f32 lfVDet = Dot3(lrDelta, lQ);
 
-        const f32 lfLow  = (-lfDet) * rw::collision::RTINTSECEDGEEPS_VecFloat.GetFloat();   // vxor sign ; vmulfp128
+        const f32 lfLow  = (-lfDet) * KF_TRIANGLE_BARYCENTRIC_TOLERANCE;   // vxor sign ; vmulfp128
         const f32 lfHigh = lfDet - lfLow;
         const f32 lfUVDet = lfUDet + lfVDet;
 
         const bool lbU   = (lfUDet >= lfLow) && !(lfUDet > lfHigh);
         const bool lbT   = (lfTDet >= lfLow) && !(lfTDet > lfHigh);
         const bool lbV   = (lfVDet >= lfLow) && !(lfUVDet > lfHigh);
-        const bool lbDet = (lfDet > rw::collision::RTINTSECEPSILON_VecFloat.GetFloat());
+        const bool lbDet = (lfDet > KF_TRIANGLE_MIN_DETERMINANT);
         if (!(lbU && lbV && lbDet && lbT))
         {
             return false;

@@ -1,5 +1,4 @@
 #include "GameSource/Physics/BrnPhysicsModule.h"
-#include "GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h"   // ARTIST 0x82CD1524, the unity's last start-up constant
 
 #include <cstdlib>                                                            // getenv (the [spy-owners] BRN_SHOWTIME_WATCH histogram)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                            // CGS_ASSERT

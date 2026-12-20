@@ -42,9 +42,6 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (ContactOrder::GetContact)
 #include "BrnCommonTypes.h"   // Vector3, Vector4, Vector3Plus, Matrix44Affine, VecFloat, EntityId, RigidBodyId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
-// LegacySrc includes BrnPhysicsModuleIO.h and, through BrnVerletIntegrator.h, BrnVerletConstants.h here.
-#include "GameSource/Physics/BrnPhysicsModuleIO.h"
-#include "GameSource/Physics/Verlet/BrnVerletConstants.h"
 
 // ---- homed embedded-type headers (types embedded BY VALUE / arrays of value) -------------------
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"        // CgsGeometric::Sphere
@@ -63,6 +60,7 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"                   // EBodyParts, DeformationResetType, AddDeformationModelEvent
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"                               // CgsSceneManager::VolumeInstanceId (GetHandlingBodyVolumeInstanceId packs one)
 #include "GameSource/Physics/PhysicsUtilities/ExternalPhysicsBody.h"                               // ExternalPhysicsBody
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"                       // BrnPhysics::Vehicle::RaceCarPhysics
 
 namespace CgsNumeric { class Random; }
 // ---- Forward declarations for the cross-subsystem types DeformableObject only touches by
@@ -116,7 +114,7 @@ namespace CgsPhysics
 
 namespace BrnPhysics
 {
-namespace Vehicle { class VehiclePhysics; class RaceCarPhysics; }
+namespace Vehicle { class VehiclePhysics; }
 
 // The triangle-cache / contact-gen list the world-contact-generation methods feed. Owned by the
 // physics contact-gen TU; referenced by pointer only. FLAG: forward-declared (home not in-tree).
@@ -138,12 +136,11 @@ namespace Deformation
 {
     // ---- DWARF BrnDeformableObject.h namespace-scope constants (:67-71, :998) -------------------
     // KU_VOLUME_BUFFER_SCRATCH_PAD_SIZE / KU_DETACHED_PART_SCENEMANAGER_FLAGS are compile-time
-    // literals from the DWARF; KF_MIN_SWEPT_SPHERE_SPEED is defined by the DeformableObject TU.
+    // literals from the DWARF; KF_MIN_SWEPT_SPHERE_SPEED / KVF_CAR_BBOX_SHRINK are rodata (values
+    // not in the DWARF) -- those rodata are owned/defined by the DeformableObject TU, not here.
     const u32 KU_VOLUME_BUFFER_SCRATCH_PAD_SIZE  = 150;    // DWARF :67
     const u32 KU_DETACHED_PART_SCENEMANAGER_FLAGS = 1156;  // DWARF :68
     const u8  KU_INVALID_WHEEL_TAG_POINT_INDEX    = 255;   // DWARF :610
-    // DWARF :998. ARTIST 0x82C5B798 stores 0.1f (0x82004014), 0.3f (0x82004740), 0.05f (0x820047C8) and integer 0 in w.
-    const rw::math::vpu::Vector3 KVF_CAR_BBOX_SHRINK(0.1f, 0.3f, 0.05f);
 
     // Deformation-namespace siblings DeformableObject touches only by pointer/ref in its
     // declare-only signatures. CarState is a DWARF forward-declared sibling (BrnDeformationResetType.h);
@@ -565,9 +562,14 @@ namespace Deformation
         // path uses). Null when the attached vehicle is not a race car. Resolved from mVehicleBody's
         // attached vehicle. FLAG: the static_cast is the bounce-boost entry point's downcast; the
         // body verifies the vehicle is actually a race car before using it.
-        // Both inline in BrnDeformableObject.cpp, the only user, which sees the whole class.
-        Vehicle::RaceCarPhysics*       AsRaceCarPhysics();
-        const Vehicle::RaceCarPhysics* AsRaceCarPhysics() const;
+        Vehicle::RaceCarPhysics* AsRaceCarPhysics()
+        {
+            return static_cast<Vehicle::RaceCarPhysics*>(mVehicleBody.GetVehiclePhysics());
+        }
+        const Vehicle::RaceCarPhysics* AsRaceCarPhysics() const
+        {
+            return static_cast<const Vehicle::RaceCarPhysics*>(mVehicleBody.GetVehiclePhysics());
+        }
 
         // The other car's packed game-mode/state word (the asm's `*(...+26392)`); the bounce logic
         // tests its HIGH byte == 2 (the takedown/showtime game-mode selector). FLAG: there is NO

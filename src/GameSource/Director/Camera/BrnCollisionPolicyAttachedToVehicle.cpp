@@ -39,7 +39,7 @@
 // ============================================================================
 
 #include "GameSource/Director/Camera/BrnCollisionPolicy.h"
-#include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"   // CgsEllipsoid.h, then trianglequery.h: ARTIST 0x82CD0158..0x82CD0160, ahead of the two constants below
+#include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"           // rw::collision::RTINTSECEPSILON_VecFloat / RTINTSECEDGEEPS_VecFloat (DWARF trianglequery.h:80/:81): ARTIST registers the pair at 0x82CD015C / 0x82CD0160, ahead of the unit's BrnCollisionPolicy.cpp slots (0x82CD0164..)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Camera/Camera.h"                         // Camera::mTransform (the eye), the near clip
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"         // VehicleInfo::mRaceCarState (transform, entity)

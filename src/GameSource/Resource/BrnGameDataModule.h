@@ -1,18 +1,5 @@
 #pragma once
 
-// Order from ARTIST's resource unity (0x82CD1AD8..0x82CD1B94).
-#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
-#include "SharedClasses/BrnSharedConstants.h"
-#include "GameSource/World/BrnWorldSharedConstants.h"
-#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
-#include "SharedClasses/Physics/Props/BrnPropConstants.h"
-#include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
-#include "GameSource/World/AI/BrnAISharedConstants.h"
-#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
-#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
-#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/System/Resource/CgsResourceModuleIO.h"
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"          // base

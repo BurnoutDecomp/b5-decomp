@@ -43,12 +43,6 @@ namespace Deformation
 }
 namespace Vehicle
 {
-    // DWARF RaceCarPhysics.h:36..:40. ARTIST 0x82C5B6A0 / 0x82C5B6C0 splat the two .rdata objects (0x8208F9B4, 0x8208F9B8) by address.
-    const f32      KF_AI_CRASH_PAUSE_TIME    = 0.75f;
-    const f32      KF_AI_CRASH_SLOWMO_FACTOR = 100.0f;
-    const VecFloat KVF_AI_CRASH_PAUSE_TIME(KF_AI_CRASH_PAUSE_TIME);
-    const VecFloat KVF_AI_CRASH_SLOWMO_FACTOR(KF_AI_CRASH_SLOWMO_FACTOR);
-
     // ⭐⭐ THE VTABLE AUDIT, 2026-09-03 (drive-spine 1:1 audit) -- DONE, DO NOT REDO. Slots
     // +0x00..+0x2C of the RaceCarPhysics vtable @0x820D1034 were read out of the image word by
     // word and diffed against VehiclePhysics' own @0x820D0C68. Nine slots are real overrides; the

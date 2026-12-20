@@ -35,7 +35,6 @@
 // ============================================================================
 
 #include <float.h>   // FLT_EPSILON
-#include "GameSource/World/BrnWorldSurfaceConstants.h"
 #include "GameSource/GameState/RumbleManager/BrnRumbleManager.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h" // BrnPhysics::Vehicle::EVehicleDrivenWheel
 #include "GameSource/World/BrnEntityTypes.h"                                           // BrnWorld::E_ENTITYTYPE_WORLD (UpdateImpacts' world-contact scale)
@@ -76,6 +75,14 @@ namespace BrnGameState
     // word's most significant byte on the X360); on this little-endian host the same byte is the
     // shift, never a byte-offset read (which would land on the LEAST significant byte).
     static const u32 KU_ENTITY_ID_OWNER_SHIFT = 24;
+
+    // The world's surface-list COLLECTION key UpdateSurfaceRumble re-binds mSurfaceList to. The console
+    // loads it from qword_82FADEC0 (`ld r4` @0x82378B0C), whose one writer is a CRT dynamic initialiser,
+    // 0x82C4D750: `qword_82FADEC0 = Attrib::StringToKey("340654")` (the string at 0x82013F9C) -- the
+    // same literal EffectsModule::PostWorldPreparePrepare's own copy (qword_82FAB7A8) is built from; the
+    // record is SURFACELIST.BIN's (mKey = StringToKey("340654"), class 42C25F4985B5C4F4). Kept as the
+    // console keeps it: one namespace-scope constant, hashed once at start-up.
+    static const u64 KU_WORLD_SURFACELIST_COLLECTION_KEY = Attrib::StringToKey("340654");
 
     // Attrib::DefaultDataArea(0x18) -- the zeroed RefSpec UpdateSurfaceRumble falls back to when the
     // surface list has no element at an index (`li r3, 0x18` @0x82378B60 / 0x82378CF4 / 0x82378EC8 /
@@ -342,7 +349,7 @@ namespace BrnGameState
             return;
         }
 
-        mSurfaceList.ChangeWithDefault(BrnWorld::K_SURFACE_LIST_KEY);
+        mSurfaceList.ChangeWithDefault(KU_WORLD_SURFACELIST_COLLECTION_KEY);
 
         {
             void* lpSampleSurfaceRef = mSurfaceList.Surfaces(1);

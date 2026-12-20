@@ -2,7 +2,7 @@
 #define CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/EffectsModule.cpp"
 #define CGS_ARTIST_CGSMODULEIOHELPER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleIOHelper.h"
 #include "GameSource/Effects/EffectsModule.h"
-#include "GameSource/World/BrnWorldSurfaceConstants.h"
+#include "GameSource/Game/BrnGameModule.hpp"
 
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"             // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into PrepareResources)
 #include "GameSource/Effects/ParticleEffectHelper.h"                               // ParticleEffectHelper / RaceCarParticleEffectHelper
@@ -169,6 +169,12 @@ namespace
     // (the same offsets WheelStateMachine::Update reads its layers at; the two colours lead).
     const u32 KU_VFX_SKID_MARK_START_COLOUR = 0x00;   // Vector4 (lvx128 v1, r0, r11)
     const u32 KU_VFX_SKID_MARK_END_COLOUR   = 0x10;   // Vector4 (lvx128 v2, r11, r28 == +16)
+    // The world's surfacelist COLLECTION key, as a string: sub_82C4A1F8 stores
+    // `Attrib::StringToKey("340654")` into qword_82FAB7A8, which PostWorldPreparePrepare
+    // passes to FindCollectionWithDefault. Spelled as the string the console spells, not as
+    // a baked hash, so it reads the way every other collection key in this tree does
+    // (BrnDirectorResourceManager.cpp:492 `Attrib::StringToKey("430819")`).
+    const char* const KAC_WORLD_SURFACELIST_COLLECTION = "340654";
     const u32 KU_VFX_SKID_MARK_THRESHOLD    = 0x48;   // f32   (`*(v31 + 72)`)
     const u32 KU_VFX_SKID_MARKS_ENABLED     = 0x4E;   // bool  (`*(v31 + 78)`)
     const u32 KU_VFX_SKID_MARK_TYPE_ID      = 0x58;   // s16   (`*(v31 + 88)`)
@@ -931,7 +937,7 @@ void EffectsModule::PostWorldPreparePrepare()
     // TrailSystem::UpdateTrailType never ran for any surface, so even a segment that HAD been
     // laid would have drawn with the trail types' construct-time colours.
     // No result is kept: ChangeWithDefault is void (DWARF attribsys.h:498 / surfacelist's own member).
-    mSurfaceList.ChangeWithDefault(BrnWorld::K_SURFACE_LIST_KEY);
+    mSurfaceList.ChangeWithDefault(Attrib::StringToKey(KAC_WORLD_SURFACELIST_COLLECTION));
 
     // ⭐⭐ THE BOOT FAULT OF RUNS 17/18 WAS NOT HERE, AND IT WAS NOT AN ASSET/LOADER GAP.
     // The note that stood here said "FindCollectionWithDefault(surfacelist, StringToKey(

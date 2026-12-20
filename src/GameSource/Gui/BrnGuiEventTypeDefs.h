@@ -2,10 +2,10 @@
 // BrnGuiOnlineScreenUnity's start-up table runs these headers' constants in this sequence (0x82CD0C64..0x82CD0C9C).
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // ARTIST: VEC_EPSILON follows the default vertex values (0x82CD0C78)
 #include "SharedClasses/BrnSharedConstants.h"
 #include "GameSource/World/BrnWorldSharedConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // ARTIST: VEC_EPSILON between these two (0x82CD0BA8, 0x82CD0D54, 0x82CD1D30)
 #include "SharedClasses/Physics/Props/BrnPropConstants.h"
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
 #include "GameSource/World/AI/BrnAISharedConstants.h"

@@ -43,7 +43,6 @@
 // =================================================================================================
 
 #include "GameSource/World/AI/BrnAIModule.h"
-#include "GameSource/World/AI/BrnAIModule_Constants.h"
 #include "GameSource/World/AI/BrnAIDriver.h"
 #include "GameSource/World/AI/BrnAIAggression.h"
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO.h"                // AIModuleIO::InputBuffer
@@ -373,9 +372,11 @@ void AIModule::ProcessRequestInterface(const AIModuleIO::InputBuffer* lpInputBuf
     // car && !car->mbIsPlayer && mbEnableDrivingInput -> a synthetic STANDARD reset request
     // (speed = race style ? flt_8300D9A4 : flt_8300DC60, distance = race style ? flt_820C488C : 0)
     // pushed on the manager, then the driver's stuck timer is zeroed. The two .bss speeds are
-    // BrnAIModule_Constants.h's; flt_820C488C = 5.0.
+    // dyn-init @0x82C68518 / @0x82C68538 = 120 mph / 60 mph * 0.44704 (image.bin); flt_820C488C = 5.0.
     if ((lUpdateSet & 1) == 0 && mbEnableDrivingInput)
     {
+        const f32 KF_STUCK_RESET_SPEED_RACE    = 120.0f * 0.44704f;   // flt_8300D9A4 (53.6448)
+        const f32 KF_STUCK_RESET_SPEED_DEFAULT = 60.0f * 0.44704f;    // flt_8300DC60 (26.8224)
         const f32 KF_STUCK_RESET_DISTANCE_RACE = 5.0f;                // flt_820C488C
         for (s32 liSlot = 0; liSlot < KI_MAX_ACTIVE_RACE_CARS; ++liSlot)
         {
@@ -393,7 +394,7 @@ void AIModule::ProcessRequestInterface(const AIModuleIO::InputBuffer* lpInputBuf
                                  || static_cast<s32>(lpCar->GetRouteFindingStyle()) == 6);
             AIModuleIO::ResetOnTrackRequest lRequest;
             lRequest.Construct(static_cast<EGlobalRaceCarIndex>(lpCar->GetRaceCarIndex()),
-                               lbRace ? KF_AI_RESET_ON_TRACK_SPEED : KF_AI_STUCK_RESET_ON_TRACK_SPEED,
+                               lbRace ? KF_STUCK_RESET_SPEED_RACE : KF_STUCK_RESET_SPEED_DEFAULT,
                                lbRace ? KF_STUCK_RESET_DISTANCE_RACE : 0.0f,
                                E_RESET_TYPE_STANDARD);
             mResetOnTrackManager.PushResetOnTrackRequest(&lRequest);

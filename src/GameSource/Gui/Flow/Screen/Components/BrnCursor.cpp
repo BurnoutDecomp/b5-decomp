@@ -20,13 +20,6 @@
 
 #include "GameSource/Gui/Flow/Screen/Components/BrnCursor.h"
 #include <cfloat>   // FLT_MAX (flt_8204F664 == 0x7F7FFFFF)
-// ARTIST 0x82CD0898..0x82CD0950: this unity runs the GUI default values and VEC_EPSILON, then BrnGameStateSharedIO.h's constants and the
-// triangle / traffic group.
-#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"
-#include "GameSource/GameState/BrnGameStateSharedIO.h"
-#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"          // GuiEventMapCursorStatus
 #include <cmath>    // std::fabs (SetDelta's and SetPosition's asserts)
 #include "rw/math/vpu/vector2_operation.h"   // vpu::operator!= (SetPosition's position compare), Magnitude, Dot

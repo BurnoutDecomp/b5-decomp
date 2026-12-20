@@ -5,9 +5,6 @@
 #include "BrnCommonTypes.h"   // Vector4 alias (rw::math::vpu::Vector4)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"   // Sphere (TestLineSphere4)
-#include "GameShared/GameClasses/Geometric/Primitives/CgsEllipsoid.h"   // TestInfiniteLineEllipsoid's argument; ARTIST: 0x82CD2D1C
-#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // ARTIST: 0x82CD2D20
-#include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"   // ARTIST: 0x82CD2D24
 
 // ============================================================================
 // GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h

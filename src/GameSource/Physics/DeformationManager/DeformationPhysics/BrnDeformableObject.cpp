@@ -505,15 +505,6 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
-    inline Vehicle::RaceCarPhysics* DeformableObject::AsRaceCarPhysics()
-    {
-        return static_cast<Vehicle::RaceCarPhysics*>(mVehicleBody.GetVehiclePhysics());
-    }
-    inline const Vehicle::RaceCarPhysics* DeformableObject::AsRaceCarPhysics() const
-    {
-        return static_cast<const Vehicle::RaceCarPhysics*>(mVehicleBody.GetVehiclePhysics());
-    }
-
 
     // :87 / :88 -- the two angular-velocity tunables UpdateSpinningDetachment reads and the deformation debug component edits.
     // ARTIST slots 0x82CD18E4 / 0x82CD18E8 (initialisers 0x82C5D6B0 / 0x82C5D6D8 splat a rodata float into the 16-byte rows
@@ -953,6 +944,13 @@ namespace Deformation
 
 		// unk_82FB9B30 <- flt_82002138 = 0.01, static-init splat @0x82C5DAA0.
 
+		// ⭐ RECOVERED 2026-08-03. unk_82FB95E0's initialiser @0x82C5B798 is NOT a splat -- it builds a
+		// genuinely PER-AXIS row from three different .rdata scalars: flt_82004014 (0.1),
+		// flt_82004740 (0.3) and flt_820047C8 (0.05), with lane w left at 0. Writing the usual splat here
+		// would have shrunk all three axes by the same amount, which is exactly what this constant does
+		// not do -- the DWARF name KVF_CAR_BBOX_SHRINK describes a car-shaped box, and the numbers are
+		// car-shaped too (deepest shrink along the middle axis).
+		static const Vector4 KVF_CAR_BBOX_SHRINK(0.100000001f, 0.300000012f, 0.0500000007f, 0.0f);
 
         inline u32 SpecNumSensors(const StreamedDeformationSpec* lpSpec)
         {

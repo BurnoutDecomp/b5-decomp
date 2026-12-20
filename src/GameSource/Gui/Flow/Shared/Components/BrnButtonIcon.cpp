@@ -11,10 +11,6 @@
 // the image: maButtonIdentifiers at 0x8206B790 (16 pointers), maStateIdentifiers at 0x8206B7D0
 // ("Active", "Highlighted", "Pressed", "Unselectable", then twelve zero words).
 // ===================================================================================
-// ARTIST 0x82CD0EE8..0x82CD0EFC.
-#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"
 #include "GameSource/Gui/Flow/Shared/Components/BrnButtonIcon.h"
 
 namespace BrnGui

@@ -173,7 +173,6 @@
 #undef AddMonitor
 #endif
 #include "GameSource/World/AI/BrnAIModule.h"
-#include "GameSource/World/AI/BrnAIModule_Constants.h"
 #include "GameSource/World/AI/BrnAICar.h"
 #include "GameSource/World/AI/BrnAIDriver.h"
 #include "GameSource/World/AI/BrnAIBuzzBy.h"
@@ -468,7 +467,7 @@ s32 AIModule::RoundRobinDrivers(s32 liRoundRobinsPerFrame, ERoundRobinType liRou
 // is a .bss float whose dyn-init writer has no ARTIST export ... until the writer is found the
 // threshold is 0.0, i.e. speed never blocks suitability."  The writer needed no export: it is a
 // CRT static-init thunk, found by scanning the image for the `lis`/`@l` pair that materialises the
-// slot (tools/re/findinit.py).  It is at 0x82C68560 and computes 60 mph * 0.44703999 = 26.8223991
+// slot (tools/re/findinit.py).  It is at 0x82C68578 and computes 60 mph * 0.44703999 = 26.8223991
 // m/s.  At 0.0 a stationary AI car was "suitable for aggression"; the console requires 60 mph.
 // =================================================================================================
 void AIModule::SetSuitabilityForAggression(EActiveRaceCarIndex leDriverActiveRaceCarIndex,
@@ -484,6 +483,12 @@ void AIModule::SetSuitabilityForAggression(EActiveRaceCarIndex leDriverActiveRac
     {
         return;
     }
+
+    // flt_8300D704 = init 0x82C68578: `lfs f0, flt_82F31928 (0.44703999) ; lfs f13, flt_820C4158
+    // (60.0) ; fmuls f0,f0,f13 ; stfs f0, 0x8300D704` -- 60 mph in m/s, the same mph->m/s
+    // static-init shape every constant in BrnAICar_Constants.h uses.  RECOVERED 2026-09-06 by the
+    // driving-path constant audit, which is what the FLAG above asked for.
+    const f32 KF_MIN_SPEED_FOR_AGGRESSION = 26.8223991f;   // flt_8300D704
 
     bool lbSuitable;
     if (lpCar->GetRouteFindingStyle() == static_cast<ERouteFindingStyle>(2))

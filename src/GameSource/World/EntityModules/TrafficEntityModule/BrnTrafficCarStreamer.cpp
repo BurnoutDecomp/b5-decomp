@@ -35,7 +35,6 @@
 // CGS_ASSERT_STREAM_AT; the message pieces and baked lines are read from ARTIST's strings.
 // =============================================================================
 
-#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficCarStreamer.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 

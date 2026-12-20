@@ -47,10 +47,6 @@
 //   +0x24 GetID      +0x28 GetNumTextures  +0x2C StartFade  +0x30 ClearFadeState
 //   +0x34 RenderComponent
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/BrnCustomRenderer.cpp"
-// ARTIST 0x82CD099C..0x82CD09B0.
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
-#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"
 #include "GameSource/Gui/BrnCustomRendererManager.h"
 #include "GameSource/Gui/BrnGuiPerfmons.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"

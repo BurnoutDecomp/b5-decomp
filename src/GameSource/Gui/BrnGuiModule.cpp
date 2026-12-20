@@ -1,7 +1,5 @@
 #include "GameSource/Gui/BrnGuiPerfmons.h"
 #include "GameSource/Gui/BrnGuiModule.h"
-// ARTIST 0x82CD0FC0..0x82CD1038: the GUI unity runs the whole game module's shared constants.
-#include "GameSource/Game/BrnGameModule.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h" // original movie acquire request
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h" // collision-world event 493

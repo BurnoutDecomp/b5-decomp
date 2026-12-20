@@ -125,9 +125,26 @@ namespace BrnWorld
     // Profile::HitPropsBitArray == BitArray<300000> (DWARF BrnProfile.h:555).
     typedef CgsContainers::BitArray<300000u> HitPropsBitArray;
 
-    // DWARF BrnPropZoneManager.h:737: no prop is popped in closer to the player than this plus its own bounding radius
-    // (LoadProp). ARTIST 0x82C4B9B8 splats 3.0f (0x82004270) into 0x82FAD760.
-    const VecFloat KVF_MIN_DIST_FROM_PLAYER(3.0f);
+    // DWARF BrnPropZoneManager.h:737 -- `const VecFloat KVF_MIN_DIST_FROM_PLAYER`, the
+    // radius of the "do not pop a prop in on top of the player" exclusion sphere that
+    // LoadProp's tail applies. The X360 reads it as the broadcast vector unk_82FAD760 and
+    // forms `(KVF_MIN_DIST_FROM_PLAYER + type->GetBoundingRadius())^2` to compare against
+    // the squared player->prop distance.
+    //
+    // MAGNITUDE RECOVERED 2026-08-12 (conductor, targeted IDA export on a DB copy). The
+    // earlier FLAG assumed 0x82FAD760 was an undumped .rodata range; it is actually .bss,
+    // so it reads zero in the shipped image and is filled at runtime by a C++ dynamic
+    // initialiser that IDA never named as a function -- which is why a pseudocode scan
+    // found no writer. The initialiser is at 0x82C4B9B8:
+    //     lis  r11, flt_82004270@ha
+    //     lfs  f0,  flt_82004270@l(r11)   ; the scalar
+    //     vspltw v0, v0, 0                ; broadcast to all four lanes (hence VecFloat)
+    //     stvx128 v0, r0, r11             ; -> unk_82FAD760
+    // and flt_82004270 = 0x40400000 = 3.0f. So the exclusion sphere is 3 metres, grown by
+    // the prop's own bounding radius. (The 2.0f placeholder that stood here was a safe
+    // guess in the right direction -- deliberately small so it could not suppress spawning
+    // -- but it was still a guess; this is the measured value.)
+    static const f32 KF_MIN_DIST_FROM_PLAYER = 3.0f; // unk_82FAD760 <- flt_82004270
 
     // ========================================================================
     // BrnWorld::PropZoneManager
@@ -380,7 +397,7 @@ namespace BrnWorld
 
         // DWARF :346 (park P4). The "do not pop a prop in on top of the player" sweep. Folded
         // into PropEntityModule::PreSceneUpdate @0x8230AD00: r3 = &mZoneManager,
-        // r8 = &mauStartIndexOfZone[0], v2 = unk_82FAD760 == KVF_MIN_DIST_FROM_PLAYER.
+        // r8 = &mauStartIndexOfZone[0], v2 = unk_82FAD760 == KF_MIN_DIST_FROM_PLAYER.
         // DWARF's five logical parameters plus the shipped build's replay serialiser (r7).
         void ClearPropsNearPosition(Vector3 lv3Position, VecFloat lvClearRadius,
                                     const PropPhysicsDataHeader* lpTypes,

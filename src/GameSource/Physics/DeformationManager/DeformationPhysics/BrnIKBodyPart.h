@@ -44,11 +44,15 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
-    // DWARF BrnIKBodyPart.h:370-372, not const there: the impulse band in which a panel detaches. Each including unity has its own
-    // copy; the readers' one is filled by ARTIST 0x82C5B720 / 0x82C5B748 / 0x82C5B770.
-    static VecFloat KVF_MIN_IMPULSE_FOR_DETACHMENT(500.0f);          // 0x8200A034
-    static VecFloat KVF_MAX_IMPULSE_FOR_DETACHMENT(5000.0f);         // 0x82019638
-    static VecFloat KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH(1200.0f);   // 0x82020A6C
+    // ------------------------------------------------------------------------------------
+    // Detachment impulse tuning (DWARF BrnIKBodyPart.h:370-372). Namespace-scope VecFloat
+    // thresholds the detachment logic compares accumulated sensor impulses against. DECLARED
+    // extern here (values live in BrnIKBodyPart.cpp / a deformation-constants TU) — do NOT
+    // define values in this header.
+    // ------------------------------------------------------------------------------------
+    extern VecFloat KVF_MIN_IMPULSE_FOR_DETACHMENT;        // BrnIKBodyPart.h:370
+    extern VecFloat KVF_MAX_IMPULSE_FOR_DETACHMENT;        // BrnIKBodyPart.h:371
+    extern VecFloat KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH;  // BrnIKBodyPart.h:372 (toughened parts)
 
     struct IKBodyPart
     {

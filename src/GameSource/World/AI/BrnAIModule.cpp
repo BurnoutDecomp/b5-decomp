@@ -1,9 +1,4 @@
-#include "GameSource/World/AI/BrnAICar.h"
-// ARTIST 0x82CD25B0..0x82CD2628: these come before the first constant of this file.
-#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
-#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
-#include "GameSource/Game/BrnGameModule.hpp"
-#include "GameSource/World/AI/BrnAIModule_Constants.h"   // ARTIST 0x82CD262C..0x82CD2638, right after them
+
 #include "BrnAIModule.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT

@@ -1,10 +1,6 @@
 // This unit's spelling of AISectionsData.h's path (0x820A7670), loaded by the inlined GetAISection assert (h:1201)
 // in BuildAISectionPointMap (0x8267A7B0) and FindNearestAISection(Vector3) (0x8267A5D8).
 #define CGS_ARTIST_AISECTIONSDATA_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\ai\\AISectionsData.h"
-// Order from ARTIST's shared class unity (0x82CD1BE0..0x82CD1C9C).
-#include "GameSource/GameState/BrnGameStateSharedIO.h"
-#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
-#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"
 #include "rw/core/base/rwptr/ptrnative.h"
 #include "rw/rwcore_structs.h"
 #include "GameSource/World/AI/BrnAIPortal.h"

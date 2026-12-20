@@ -340,7 +340,7 @@ const u32 KU_NUM_BITS_FOR_ENTITY_NUM = 14;
 // image and its one writer is the CRT thunk 0x82C5B808 (`lfs flt_8208F834` == 0x3E800000 == 0.25f ;
 // vspltw ; stvx128). Readers: CheckForTrafficHittingWater (0x8261DF64) and the debug
 // DrawResetOnWaterHeight (0x825EE1F4).
-const VecFloat KVF_RESET_ON_WATER_HEIGHT(0.25f);   // 0x8208F834
+extern const VecFloat KVF_RESET_ON_WATER_HEIGHT;
 
 // KU_ENTITYTYPE_TRAFFIC_VEHICLE MOVED OUT 2026-08-03 (task #113) to BrnVehicleConstants.h,
 // included above. It was defined here AND, identically, at BrnArticulatedJoint.h:42 -- each

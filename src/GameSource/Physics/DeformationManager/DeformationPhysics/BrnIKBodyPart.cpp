@@ -41,6 +41,26 @@ namespace BrnPhysics
 namespace Deformation
 {
     // ---------------------------------------------------------------------------------------------
+    // FLAGGED-0 PLACEHOLDERS for the three detach-impulse thresholds (extern-declared in the frozen
+    // header at DWARF BrnIKBodyPart.h:370-372). CheckSensorForcesForJointDetachment loads these from
+    // X360 rodata:
+    //   non-toughened band upper  <- &unk_82FB9730  => KVF_MAX_IMPULSE_FOR_DETACHMENT
+    //   toughened band upper      <- &unk_82FB9630  => KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH
+    //   toughened band lower      <- &unk_82FB9670  => KVF_MIN_IMPULSE_FOR_DETACHMENT
+    // The concrete rodata bytes are NOT present in the per-function exports. Per project rule they are
+    // carried here as correctly-shaped, zero-initialised placeholders -- NEVER fabricated. The
+    // band-selection + comparison SHAPE below is exact; the numeric band stays inert (every panel sees
+    // a [0,0]/[0,0] band, so "peak within band" only ever fires at exactly zero peak) until the real
+    // XEX rodata is recovered. Replace the zeros with the homed values then.
+    // ⭐ RECOVERED 2026-08-03 (static-init splats). The band the comment above predicted is real and
+    // self-consistent: [500, 5000] normally, and the TOUGH panels cap at 1200 instead of 5000.
+    // ⚠️ The zeros were not inert -- every panel saw a [0,0] band, so "peak within band" could only
+    // ever fire at exactly zero peak, i.e. detachment was effectively disabled.
+    VecFloat KVF_MIN_IMPULSE_FOR_DETACHMENT(500.0f);  // unk_82FB9670 @82C5B720 <- flt_8200A034
+    VecFloat KVF_MAX_IMPULSE_FOR_DETACHMENT(5000.0f);  // unk_82FB9730 @82C5B748 <- flt_82019638
+    VecFloat KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH(1200.0f);  // unk_82FB9630 @82C5B770 <- flt_82020A6C
+
+    // ---------------------------------------------------------------------------------------------
     // Construct @ 0x825B3EE8
     //   Range-assert the spec's pool windows, then point the part at its slices of the owning
     //   DeformableObject's driven-point / tag-point pools and seed the -1 "unset" sentinels.

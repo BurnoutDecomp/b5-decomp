@@ -1,5 +1,4 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"
-#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // ARTIST 0x82CD0AD0, just before K_V2D_SCREEN_SIZE
 #include "BrnAboveCarRenderer.h"
 #include "GameSource/Gui/BrnGuiCache.h"
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"

@@ -2,19 +2,6 @@
 #define BRN_SOUND_MODULE_BRN_ROOT_SOUND_MODULE_H
 
 #include "types.hpp"
-// Order from ARTIST's sound unity (0x82CD1D0C..0x82CD1DC8).
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
-#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
-#include "SharedClasses/BrnSharedConstants.h"
-#include "GameSource/World/BrnWorldSharedConstants.h"
-#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"
-#include "SharedClasses/Physics/Props/BrnPropConstants.h"
-#include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
-#include "GameSource/World/AI/BrnAISharedConstants.h"
-#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
-#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
-#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"      // CgsModule::ModuleSingleBuffered (base)
 #include "GameShared/GameClasses/Module/CgsIOBufferStack.h"             // CgsModule::IOBufferStack (Prepare args + scratch buffers)
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"    // CgsModule::EventReceiverQueue (mReceiverQueue)

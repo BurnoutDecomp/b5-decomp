@@ -1,5 +1,4 @@
 #include "GameSource/GameState/ModeManager/GameModes/BrnCrashMode.h"
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"   // slot order: ARTIST 0x82CD05A4 / 0x82CD05A8 end this unity
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 

@@ -34,7 +34,6 @@
 // PropInstanceData now has a real home (the DWARF one, alongside BrnPhysicsPropZoneData.h);
 // include it rather than forward-declaring, so every consumer of this header reads the
 // serialised record through its named members instead of raw offsets.
-#include "SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h"   // as in LegacySrc
 #include "SharedClasses/Physics/Props/BrnPhysicsPropInstanceData.h"
 
 // PropTypeData stays a pointer-only forward declaration here: it is reached only through

@@ -28,6 +28,19 @@
 namespace BrnFlapt
 {
 
+namespace
+{
+    // The file-local invalid-file handle mpFile is (re)bound to (the X360 .data
+    // static @dword_82FB3C6C, referenced by the inlined Construct/Destruct in
+    // FlaptManager @0x82472530/@0x8246E298). BaseResourcePtr::CreateFromHandle
+    // dereferences the handle's owner slot unconditionally to copy its identity,
+    // so the handle references a static zero-identity sentinel node: binding to it
+    // leaves mpFile with no resource memory and no alias-ring link -- exactly the
+    // "invalid handle" result.
+    CgsResource::BaseResourcePtr sInvalidFlaptFileOwner;
+    const CgsResource::ResourceHandle skInvalidHandle = { &sInvalidFlaptFileOwner, 0 };
+}
+
 void FlaptFileInstance::Construct(const RGBA* lpAlternateTextColours,
                                   s32 liNumAlternateColours)
 {
@@ -36,7 +49,7 @@ void FlaptFileInstance::Construct(const RGBA* lpAlternateTextColours,
     CGS_ASSERT_AT(lpAlternateTextColours != 0, "lpAlternateTextColours", CGS_ARTIST_FILE, 50 /* ARTIST 0x82472618 */);
 
     mbIsActive = false;
-    mpFile = CgsResource::NULLResourcePtr;   // ARTIST 0x82472530 reads 0x82FB3C6C
+    mpFile = skInvalidHandle;
     mpRootMovieClipInstance = 0;
     mpAlternateTextColours = lpAlternateTextColours;
     miNumAlternateColours = liNumAlternateColours;
@@ -55,7 +68,7 @@ void FlaptFileInstance::Destruct()
     if (mbIsActive)
     {
         mbIsActive = false;
-        mpFile = CgsResource::NULLResourcePtr;   // ARTIST 0x8246E298
+        mpFile = skInvalidHandle;
         mpLinearAlloc = 0;
     }
 }

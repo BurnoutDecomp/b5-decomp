@@ -55,8 +55,8 @@ static const u8  KU_ICE_TIMEBAR_FLAG_2    = 1;
 
 // Native data loaded at 825320D0..E4: 82F28848=32, 82F2884C=418,
 // 8207B5FC=560. The second origin adds f31=32 (loaded at 82532088).
-static f32 KF_ICE_TIMEBAR_X             = 32.0f;    // .data 0x82F28848: read from memory, so not a literal const
-static f32 KF_ICE_TIMEBAR_Y             = 418.0f;   // .data 0x82F2884C
+static const f32 KF_ICE_TIMEBAR_X       = 32.0f;
+static const f32 KF_ICE_TIMEBAR_Y       = 418.0f;
 static const f32 KF_ICE_TIMEBAR_START   = 560.0f;
 static const f32 KF_ICE_TIMEBAR2_Y_STEP = 32.0f;
 
@@ -196,9 +196,8 @@ void ICEController::ConstructMenus()
     mInfoList.mfX = KF_ICE_TIMEBAR_X + 415.0f;
 
     // ARTIST 82532124..8253216C: the contained color picker at7144.
-    // Its X / Y are 82FB6910 / 82FB643C, filled at start-up (slots 82CD1128 / 82CD112C, initialisers 82C57208 / 82C57228) with
-    // 32 + 500 (8207AB8C) and 418 - 60 (82004C6C). The PS3 build passes 532 and 358 too; no dump or symbol table names them.
-    mColorPicker.Construct(532.0f, 358.0f, 50.0f);   // 50: 8207AC98
+    // X/Y globals82FB6910/82FB643C are zero in the calibrated native image.
+    mColorPicker.Construct(0.0f, 0.0f, 50.0f);
 
     // ARTIST 82532170-AC constructs the four-float HUD rectangle.
     mfHudRectX = KF_ICE_TIMEBAR_X + 2.0f;

@@ -1,17 +1,5 @@
 #pragma once
 
-// Order from ARTIST's screen unity (0x82CD0DE8..0x82CD0EA4).
-#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"
-#include "SharedClasses/BrnSharedConstants.h"
-#include "GameSource/World/BrnWorldSharedConstants.h"
-#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
-#include "SharedClasses/Physics/Props/BrnPropConstants.h"
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
-#include "GameSource/World/AI/BrnAISharedConstants.h"
-#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
-#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"
 #include "GameSource/Gui/BrnGuiCache.h"          // BrnGui::GuiCache

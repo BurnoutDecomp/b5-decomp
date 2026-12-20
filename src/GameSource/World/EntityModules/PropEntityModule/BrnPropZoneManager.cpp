@@ -1231,8 +1231,9 @@ namespace BrnWorld
         }
 
         const __vector4 lvDelta = __vsubfp(lPlayerPosition.mV, lpProp->mWorldTransform.Pos().mV);
+        const VecFloat lvMinDistance(KF_MIN_DIST_FROM_PLAYER);
         const VecFloat lvBoundingRadius(lpTypeData->GetBoundingRadius());
-        const __vector4 lvExclusionRadius = __vaddfp(KVF_MIN_DIST_FROM_PLAYER.mV, lvBoundingRadius.mV);
+        const __vector4 lvExclusionRadius = __vaddfp(lvMinDistance.mV, lvBoundingRadius.mV);
         unsigned int luCompare;
         __vcmpgtfpR(__vmulfp(lvExclusionRadius, lvExclusionRadius), __vmsum3fp(lvDelta, lvDelta), &luCompare);
         if ((luCompare & 0x80u) != 0 &&

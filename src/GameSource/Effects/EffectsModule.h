@@ -23,7 +23,6 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h"                   // BrnGameState::GameStateModuleIO::EGameModeType
 #include "GameSource/Replays/Serialisers/BrnReplayEffectsSerialiser.h"   // BrnReplays::EffectsSerialiser (BY VALUE, X360-only member)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // RCEntityActiveRaceCarOutputInterface / BoostOutputInfo / EActiveRaceCarIndex
-#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"   // ARTIST 0x82CD0294, 0x82CD086C
 #include "GameSource/Physics/ContactSpies/BrnContactSpyData.h"           // ContactSpyData's three car-contact queue typedefs + BaseContact (the contact drains' parameter types; nested typedefs cannot be forward-declared)
 #include "rw/core/base/ostypes.h"                                        // RwRGBAReal
 
