@@ -113,6 +113,17 @@ def native_sources():
                   and not any(p.lower() == "pc" for p in n.split("/")))
 
 
+# ARTIST links the game's units first (0x821F0000..0x827E5000), then the shared library's (..0x82908000), then the SDKs. The
+# linker keeps command-line order for code and for the start-up table (.CRT$XCU), so the order decides which constants
+# are set before others read them: BrnTrafficUnity's slot 0x82CD2400 runs before KF_MPS_TO_MPH's 0x82CD2C3C.
+LINK_ORDER = ("src/GameSource/", "src/SharedClasses/", "src/GameShared/")
+
+
+def link_order(source):
+    group = next((i for i, prefix in enumerate(LINK_ORDER) if source.startswith(prefix)), len(LINK_ORDER))
+    return group, source
+
+
 def resolve(path):
     path = Path(path)
     return path if path.is_absolute() else TREE / path
@@ -233,7 +244,7 @@ def main():
     if failed:
         print(f"{len(failed)} unity member(s) fail to compile alone and link through their unity: {failed[:5]}",
               flush=True)
-    selected = [s for s in sources if s not in set(excluded)]
+    selected = sorted((s for s in sources if s not in set(excluded)), key=link_order)
 
     linker = resolve(args.linker)
     if not linker.is_file():
