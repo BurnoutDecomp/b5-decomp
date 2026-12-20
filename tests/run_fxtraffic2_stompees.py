@@ -86,8 +86,7 @@ def numeric(tree):
     parts += ["namespace BrnTraffic {", "namespace BrnTrafficIO {", scoree, stompee, "}", velocity,
               constants, first_unused, producer, "}"]
     return compile_and_run(Path(__file__).with_name("FxTraffic2Stompees.cpp"), "stompees.inc", "\n".join(parts),
-                           "FxTraffic2Stompees",
-                           extra_sources=[REPO / "src/GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.cpp"])
+                           "FxTraffic2Stompees")
 
 
 def main():
