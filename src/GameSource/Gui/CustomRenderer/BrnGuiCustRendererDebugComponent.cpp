@@ -1,3 +1,7 @@
+// ARTIST 0x82CD0F54..0x82CD0F68.
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "GameSource/Gui/CustomRenderer/BrnGuiCustRendererDebugComponent.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/BrnGuiCustRendererDebugComponent.cpp"
 #include "GameSource/Gui/BrnCustomRendererManager.h"                              // BrnGui::CustomRendererManager (owning manager)

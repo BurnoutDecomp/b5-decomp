@@ -18,6 +18,9 @@
 #include "rw/math/vpu/vector4_operation.h"
 
 #include <cstdlib>   // getenv (BRN_SYMP_LATCH_CONTROL) -- DIAG, DELETE-WHEN-STABLE
+// ARTIST 0x82CD2510..0x82CD2530 runs these headers' constants before KF_AXLE_LINE_TEST_HALF_HEIGHT (0x82CD2534).
+#include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"
+#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
 
 #define CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.cpp"

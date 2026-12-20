@@ -41,6 +41,7 @@
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h"
 #include "GameShared/GameClasses/Module/CgsIOBufferStack.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"   // RTINTSECEPSILON_VecFloat / RTINTSECEDGEEPS_VecFloat
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleInputInterface.h"  // VehicleInputInterface::GetTriangleCacheInterface (the console's inlined `+128016`)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_TriangleCache.h"  // TriangleCacheInterface::GetCache / GetNumCachedTriangleBatches
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"             // CgsGeometric::Triangle4 (the SoA batch the cache stores)
@@ -72,11 +73,6 @@
 // =================================================================================================
 namespace
 {
-    // The determinant floor and the relative barycentric tolerance (see the banner). The console
-    // holds them as pre-splatted .bss vectors filled by the CRT bank, not as inline literals.
-    const f32 KF_MIN_DETERMINANT       = 1.0e-8f;   // unk_82FB9F10 <- flt_8200D5F0
-    const f32 KF_BARYCENTRIC_TOLERANCE = 1.0e-5f;   // unk_82FB9EF0 <- flt_82004884
-
     // The running-minimum seed. `lfs f0, flt_8208F5EC` @0x826465B8 then `vspltw128 v59, v0, 0`.
     const f32 KF_NO_HIT_DISTANCE = FLT_MAX;   // flt_8208F5EC == FLT_MAX
 
@@ -193,11 +189,11 @@ namespace
                 // bounds and rejected by the lower ones. Writing `<=` would silently change that.
                 // ⚠️ `det > 1e-8` and not `|det| > 1e-8`: the test is SINGLE-SIDED, so a triangle
                 // whose front face points away from the nose cannot be hit.
-                const f32 lfLo = (-lfDet) * KF_BARYCENTRIC_TOLERANCE;
+                const f32 lfLo = (-lfDet) * rw::collision::RTINTSECEDGEEPS_VecFloat.GetFloat();
                 const f32 lfHi = lfDet - lfLo;
 
                 const bool lbAccept =
-                       (lfDet > KF_MIN_DETERMINANT)
+                       (lfDet > rw::collision::RTINTSECEPSILON_VecFloat.GetFloat())
                     && (lfU >= lfLo)    && !(lfU > lfHi)
                     && (lfV >= lfLo)    && !((lfU + lfV) > lfHi)
                     && (lfTNum >= lfLo) && !(lfTNum > lfHi)

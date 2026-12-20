@@ -21,9 +21,17 @@ namespace BrnGame
     bool gbUseRotatingLoadingArrow = true; // ARTIST byte_82F241FC
 }
 
-// DWARF BrnLoadingScreenRenderer.cpp:80..87: the eight texture-size tunables are plain file-scope floats (the dump
-// prints no extern: internal linkage, non-const). ARTIST reads them from .data 0x82F24098..0x82F240B4
-// (0x823CE300..0x823CE370: arrow 64x64, car 2048x1024, text 512x512, box 64x64; values read from the image).
+// DWARF BrnLoadingScreenRenderer.cpp:80..87 and :89..:96: the texture sizes and the part of each texture the picture fills are plain
+// file-scope floats (the dump prints no extern: internal linkage, non-const). ARTIST keeps the sixteen in .data, the filled parts
+// first (0x82F24078..0x82F24094, then 0x82F24098..0x82F240B4), so they are defined in that order here; values read from the image.
+static f32 KF_ARROW_PADDED_WIDTH    = 53.5f;    // 0x82F24078
+static f32 KF_ARROW_PADDED_HEIGHT   = 53.5f;    // 0x82F2407C
+static f32 KF_CAR_PADDED_WIDTH      = 1280.0f;  // 0x82F24080
+static f32 KF_CAR_PADDED_HEIGHT     = 720.0f;   // 0x82F24084
+static f32 KF_TEXT_PADDED_WIDTH     = 427.0f;   // 0x82F24088
+static f32 KF_TEXT_PADDED_HEIGHT    = 57.0f;    // 0x82F2408C
+static f32 KF_BOX_PADDED_WIDTH      = 51.0f;    // 0x82F24090
+static f32 KF_BOX_PADDED_HEIGHT     = 51.0f;    // 0x82F24094
 static f32 KF_ARROW_TEXTURE_WIDTH  = 64.0f;     // 0x82F24098
 static f32 KF_ARROW_TEXTURE_HEIGHT = 64.0f;     // 0x82F2409C
 static f32 KF_CAR_TEXTURE_WIDTH    = 2048.0f;   // 0x82F240A0
@@ -32,6 +40,28 @@ static f32 KF_TEXT_TEXTURE_WIDTH   = 512.0f;    // 0x82F240A8
 static f32 KF_TEXT_TEXTURE_HEIGHT  = 512.0f;    // 0x82F240AC
 static f32 KF_BOX_TEXTURE_WIDTH    = 64.0f;     // 0x82F240B0
 static f32 KF_BOX_TEXTURE_HEIGHT   = 64.0f;     // 0x82F240B4
+
+// DWARF :98..:105, the share of the whole: start-up initialisers 0x82C4E320..0x82C4E400 (table slots 0x82CD078C..0x82CD07A8), one load
+// of each pair and an fdivs.
+static f32 KF_ARROW_MAX_U = KF_ARROW_PADDED_WIDTH / KF_ARROW_TEXTURE_WIDTH;
+static f32 KF_ARROW_MAX_V = KF_ARROW_PADDED_HEIGHT / KF_ARROW_TEXTURE_HEIGHT;
+static f32 KF_CAR_MAX_U   = KF_CAR_PADDED_WIDTH / KF_CAR_TEXTURE_WIDTH;
+static f32 KF_CAR_MAX_V   = KF_CAR_PADDED_HEIGHT / KF_CAR_TEXTURE_HEIGHT;
+static f32 KF_TEXT_MAX_U  = KF_TEXT_PADDED_WIDTH / KF_TEXT_TEXTURE_WIDTH;
+static f32 KF_TEXT_MAX_V  = KF_TEXT_PADDED_HEIGHT / KF_TEXT_TEXTURE_HEIGHT;
+static f32 KF_BOX_MAX_U   = KF_BOX_PADDED_WIDTH / KF_BOX_TEXTURE_WIDTH;
+static f32 KF_BOX_MAX_V   = KF_BOX_PADDED_HEIGHT / KF_BOX_TEXTURE_HEIGHT;
+// DWARF :107, indexed by E_LOADINGLANGUAGE (the Japanese entry uses the English strip). Initialiser 0x82C4E420: one reciprocal of the
+// texture height, then a product each.
+static f32 KAF_TEXT_MIN_V[BrnGame::LoadingScreenRenderer::E_LOADINGLANGUAGE_COUNT] =
+{
+    28.0f  / KF_TEXT_TEXTURE_HEIGHT,   // 0x82038B1C
+    28.0f  / KF_TEXT_TEXTURE_HEIGHT,   // 0x82038B1C
+    428.0f / KF_TEXT_TEXTURE_HEIGHT,   // 0x8203B5E4
+    128.0f / KF_TEXT_TEXTURE_HEIGHT,   // 0x820080E4
+    328.0f / KF_TEXT_TEXTURE_HEIGHT,   // 0x8203B5E0
+    228.0f / KF_TEXT_TEXTURE_HEIGHT   // 0x8203B5DC
+};
 
 namespace
 {
@@ -58,11 +88,6 @@ namespace
     // Real loading-screen layout constants (.rdata @0x82F240xx, recovered from the XEX).
     const f32 KF_SCREEN_W = 1280.0f;
     const f32 KF_SCREEN_H = 720.0f;
-    // Element half-sizes (the X360 Render halves these source values).
-    const f32 KF_HALF_ARROW = 53.5f * 0.5f;   // flt_82F24078
-    const f32 KF_HALF_TEXT_W = 427.0f * 0.5f;  // flt_82F24088
-    const f32 KF_HALF_TEXT_H = 57.0f * 0.5f;   // flt_82F2408C
-    const f32 KF_HALF_BOX = 51.0f * 0.5f;      // flt_82F24090/94
     // Centres (real .rdata). Arrow: flt_82F240C4/C8. Box: flt_82F240DC/E0.
     // Text: box centre + offset flt_82F240FC/24100 (220, -32) -> (920, 593).
     const f32 KF_ARROW_CX = 700.0f, KF_ARROW_CY = 625.0f;          // flt_82F240C4/C8
@@ -84,29 +109,6 @@ namespace
     const f32 KF_ALPHA_FADE_POINT = 0.5f;       // flt_82F24118
     const f32 KF_DEG2RAD = 0.017453292f;
     const f32 KF_TILT_DEG = -8.0f;             // flt_82F240F8/24108 (box/text tilt)
-    // UV extent = content / texture-logical-size (the engine's flt_82FAE5xx ratios).
-    // Native D3D headers retain the 64x64 logical dimensions. Tiling allocation
-    // granularity does not change these UVs (CRT initializers 82C4E320..E418).
-    const f32 KF_ARROW_UV = (53.5f / 64.0f);
-    const f32 KF_BOX_UV   = (51.0f / 64.0f);
-    // Background: the car texture is 2048x1024 with the 1280x720 image in the top-left,
-    // so UV = content/texture-size (flt_82FAE59C/5AC = flt_82F24080/A0, flt_82F24084/A4).
-    const f32 KF_BG_U = 1280.0f / 2048.0f;     // 0.625
-    const f32 KF_BG_V = 720.0f / 1024.0f;      // 0.703125
-    // Text is 512-logical (no padding): U = flt_82F24088/A8, strip height = flt_82F2408C/AC.
-    const f32 KF_TEXT_U = 427.0f / 512.0f;
-    const f32 KF_TEXT_V_H = 57.0f / 512.0f;
-    // CRT initializer 82C4E420 computes the language rows from original constants:
-    // 28,28,428,128,328,228 divided by the 512-pixel texture height.
-    const f32 KA_TEXT_STRIP_V[BrnGame::LoadingScreenRenderer::E_LOADINGLANGUAGE_COUNT] = {
-        28.0f / 512.0f,    // E_LOADINGLANGUAGE_ENGLISH  -> strip 0
-        28.0f / 512.0f,    // E_LOADINGLANGUAGE_JAPANESE -> (no JP strip; uses EN)
-        428.0f / 512.0f,   // E_LOADINGLANGUAGE_FRENCH   -> strip 4
-        128.0f / 512.0f,   // E_LOADINGLANGUAGE_GERMAN   -> strip 1 (LAEDT)
-        328.0f / 512.0f,   // E_LOADINGLANGUAGE_SPANISH  -> strip 3
-        228.0f / 512.0f,   // E_LOADINGLANGUAGE_ITALIAN  -> strip 2
-    };
-
     // Build a textured quad (4 verts, triangle-strip order TL,TR,BL,BR) from 4 logical
     // 1280x720 points + a UV rect + colour. ImRenderer<V>::Render does the single
     // logical->backbuffer map, so DO NOT scale here (that double-scales: stretched + off
@@ -267,6 +269,21 @@ namespace BrnGame
     {
         using namespace CgsGraphics;
 
+        // DWARF :422..:429. ARTIST 0x823E79EC..0x823E7B14: eight function statics behind one guard word (0x82FAEBC0), each a size times
+        // the 0.5 at 0x82001DA0; the arrow pair halves the same two sizes as the rotation pair.
+        static f32 KF_HALF_ROTATION_WIDTH  = KF_ARROW_PADDED_WIDTH * 0.5f;
+        static f32 KF_HALF_ROTATION_HEIGHT = KF_ARROW_PADDED_HEIGHT * 0.5f;
+        static f32 KF_HALF_TEXT_WIDTH      = KF_TEXT_PADDED_WIDTH * 0.5f;
+        static f32 KF_HALF_TEXT_HEIGHT     = KF_TEXT_PADDED_HEIGHT * 0.5f;
+        static f32 KF_HALF_BOX_WIDTH       = KF_BOX_PADDED_WIDTH * 0.5f;
+        static f32 KF_HALF_BOX_HEIGHT      = KF_BOX_PADDED_HEIGHT * 0.5f;
+        static f32 KF_HALF_ARROW_WIDTH     = KF_ARROW_PADDED_WIDTH * 0.5f;
+        static f32 KF_HALF_ARROW_HEIGHT    = KF_ARROW_PADDED_HEIGHT * 0.5f;
+
+        // ARTIST 0x823E7B1C..0x823E7B3C works the arrow's share out again on every call, before the visibility test.
+        KF_ARROW_MAX_U = KF_ARROW_PADDED_WIDTH / KF_ARROW_TEXTURE_WIDTH;
+        KF_ARROW_MAX_V = KF_ARROW_PADDED_HEIGHT / KF_ARROW_TEXTURE_HEIGHT;
+
         // ARTIST 823E871C: the hidden path refreshes the timer and clears the
         // old foreground fade/rotation before returning without an Im2d pass.
         if (!mbVisible)
@@ -322,7 +339,7 @@ namespace BrnGame
         // the 2048x1024 texture; greys up from black during the first fade stage.
         lpIm2d->SetTexture(mpCarTexture);
         EmitQuad(lpIm2d, Point(0.0f,0.0f), Point(KF_SCREEN_W,0.0f), Point(0.0f,KF_SCREEN_H), Point(KF_SCREEN_W,KF_SCREEN_H),
-                 0.0f, 0.0f, KF_BG_U, KF_BG_V, lBgCol);
+                 0.0f, 0.0f, KF_CAR_MAX_U, KF_CAR_MAX_V, lBgCol);
 
         // ARTIST submits both letterbox strips even for the original 1280-wide
         // background, where each strip has zero height.
@@ -347,14 +364,14 @@ namespace BrnGame
         mfArrowRotation += lfSpeed * mfTimeStep;
         if (mfArrowRotation > 180.0f) { mfArrowRotation -= 360.0f; }
         lpIm2d->SetTexture(mpArrowTexture);
-        RotatedCorners(laC, KF_ARROW_CX, KF_ARROW_CY, KF_HALF_ARROW, KF_HALF_ARROW, mfArrowRotation * KF_DEG2RAD);
-        EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3], 0.0f, 0.0f, KF_ARROW_UV, KF_ARROW_UV, lFgCol);
+        RotatedCorners(laC, KF_ARROW_CX, KF_ARROW_CY, KF_HALF_ROTATION_WIDTH, KF_HALF_ROTATION_HEIGHT, mfArrowRotation * KF_DEG2RAD);
+        EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3], 0.0f, 0.0f, KF_ARROW_MAX_U, KF_ARROW_MAX_V, lFgCol);
         }
         else
         {
             lpIm2d->SetTexture(mpBoxTexture);
-            RotatedCorners(laC, KF_BOX_CX, KF_BOX_CY, KF_HALF_BOX, KF_HALF_BOX, KF_TILT_DEG * KF_DEG2RAD);
-            EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3], 0.0f, 0.0f, KF_BOX_UV, KF_BOX_UV, lFgCol);
+            RotatedCorners(laC, KF_BOX_CX, KF_BOX_CY, KF_HALF_BOX_WIDTH, KF_HALF_BOX_HEIGHT, KF_TILT_DEG * KF_DEG2RAD);
+            EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3], 0.0f, 0.0f, KF_BOX_MAX_U, KF_BOX_MAX_V, lFgCol);
 
             lpIm2d->SetTexture(mpArrowTexture);
             mfArrowTranslation += (mfArrowDirection * mfTimeStep) * 30.0f;
@@ -372,24 +389,24 @@ namespace BrnGame
             const f32 lfSin = static_cast<f32>(std::sin(lfAngle));
             const f32 lfCos = static_cast<f32>(std::cos(lfAngle));
             const f32 lfOffsetY = 5.0f - mfArrowTranslation;
-            RotatedCorners(laC, KF_BOX_CX, KF_BOX_CY, KF_HALF_ARROW, KF_HALF_ARROW, lfAngle);
+            RotatedCorners(laC, KF_BOX_CX, KF_BOX_CY, KF_HALF_ARROW_WIDTH, KF_HALF_ARROW_HEIGHT, lfAngle);
             for (u32 i = 0; i != 4; ++i)
             {
                 laC[i].x -= lfSin * lfOffsetY;
                 laC[i].y += lfCos * lfOffsetY;
             }
             // ARTIST's alternate arrow intentionally uses the box UV extent.
-            EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3], 0.0f, 0.0f, KF_BOX_UV, KF_BOX_UV, lFgCol);
+            EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3], 0.0f, 0.0f, KF_BOX_MAX_U, KF_BOX_MAX_V, lFgCol);
         }
 
         // Text bar (tilted): sample only the current language's V-strip (flt_82FAE970).
         const s32 liLang = meLanguage;
-        const f32 lfTextV0 = KA_TEXT_STRIP_V[liLang];
+        const f32 lfTextV0 = KAF_TEXT_MIN_V[liLang];
         lpIm2d->SetTexture(mpTextTexture);
         RotatedCorners(laC, KF_TEXT_CX, KF_TEXT_CY,
-                       KF_HALF_TEXT_W * KF_TEXT_SCALE, KF_HALF_TEXT_H * KF_TEXT_SCALE, KF_TILT_DEG * KF_DEG2RAD);
+                       KF_HALF_TEXT_WIDTH * KF_TEXT_SCALE, KF_HALF_TEXT_HEIGHT * KF_TEXT_SCALE, KF_TILT_DEG * KF_DEG2RAD);
         EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3],
-                 0.0f, lfTextV0, KF_TEXT_U, lfTextV0 + KF_TEXT_V_H, lFgCol);
+                 0.0f, lfTextV0, KF_TEXT_MAX_U, lfTextV0 + KF_TEXT_MAX_V, lFgCol);
 
         lpIm2d->EndRendering();
     }
@@ -432,9 +449,9 @@ namespace BrnGame
         const f32 lfBottom = KF_SCREEN_H;
         const Basic2dColouredTexturedVertex laVerts[4] = {
             { Basic2dColouredVertex::Vector2(0.0f, lfTop),        lBlack, Basic2dColouredVertex::Vector2(0.0f,    0.0f) },
-            { Basic2dColouredVertex::Vector2(0.0f, lfBottom),     lBlack, Basic2dColouredVertex::Vector2(0.0f,    KF_BG_V) },
-            { Basic2dColouredVertex::Vector2(KF_SCREEN_W, lfTop), lBlack, Basic2dColouredVertex::Vector2(KF_BG_U, 0.0f) },
-            { Basic2dColouredVertex::Vector2(KF_SCREEN_W, lfBottom), lBlack, Basic2dColouredVertex::Vector2(KF_BG_U, KF_BG_V) }
+            { Basic2dColouredVertex::Vector2(0.0f, lfBottom),     lBlack, Basic2dColouredVertex::Vector2(0.0f,    KF_CAR_MAX_V) },
+            { Basic2dColouredVertex::Vector2(KF_SCREEN_W, lfTop), lBlack, Basic2dColouredVertex::Vector2(KF_CAR_MAX_U, 0.0f) },
+            { Basic2dColouredVertex::Vector2(KF_SCREEN_W, lfBottom), lBlack, Basic2dColouredVertex::Vector2(KF_CAR_MAX_U, KF_CAR_MAX_V) }
         };
         lpIm2d->Render(static_cast<renderengine::PrimitiveType>(6), laVerts, 4);
         lpIm2d->EndRendering();

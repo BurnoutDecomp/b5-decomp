@@ -1,4 +1,15 @@
 #include "types.hpp"
+// Order from ARTIST's network message unity (0x82CD12C8..0x82CD1380).
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/World/BrnWorldSharedConstants.h"
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT at ARTIST locations
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Network/Messages/BrnPlayerFinishedRoundMessage.cpp"
 #include "GameSource/Network/Messages/BrnPlayerFinishedRoundMessage.h"

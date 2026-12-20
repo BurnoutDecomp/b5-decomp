@@ -1,13 +1,22 @@
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
 // containers\./CgsBitArray.h, e.g. VehicleManager::RecordNetworkRaceCarsAddedForCollision 0x825C7EA8): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
-// ARTIST's start-up table for this unit runs the traffic tweak constants (_cinit 0x82CD1594..0x82CD15D8) before the world
-// rectangle and the prop floor (0x82CD15DC..0x82CD15E8), then KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR (0x82CD15F0): the
-// headers are included in that order here so this unit's table reads the same.
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"                // KVF_GRAVITY (0x82CD1590) comes first
-#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // BrnTraffic:: constant pool
+// Order from ARTIST's second physics unity (0x82CD1528..0x82CD1600): the shared run ends with the joint limit and the traffic vehicle's
+// constant, then BrnWorldSurfaceConstants.h's, then CgsLineTests.h's, and only then the car classes of BrnVehicleManager.h.
+#include "GameSource/World/BrnWorldSharedConstants.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "SharedClasses/Physics/BrnPhysicsRWTypeData.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
+#include "GameSource/World/BrnWorldSurfaceConstants.h"
+#include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
-#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"          // KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // GameStateModuleIO::IsShowtimeGameMode (ProcessDeformationStates)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"  // RaceCarPhysics::SetCrashing (declare-only callee)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationInputInterface.h"  // DeactivateDeformationModel (PhysicallyUncrashRaceCar)
@@ -2125,17 +2134,6 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    namespace
-    {
-        // flt_820049E0 -- the .rdata literal the slow-mo arm loads at 0x82619490 and splats
-        // into both reciprocal chains. Hex-Rays folds it to 100.0 at both `stfs` sites; it is
-        // the same AI-crash slow-motion factor RaceCarPhysics::Update divides its timestep by
-        // (RaceCarPhysics.cpp KVF_AI_CRASH_SLOWMO_FACTOR, seated from unk_82FB8880). Spelled
-        // locally because the two are different rodata homes on the console.
-        const f32 KF_AI_CRASH_SLOWMO_FACTOR = 100.0f;
-
-    }
-
     // ========================================================================================
     // VehicleManager::GetUpdatedVehicleBodies   @0x82619340   (435 insns)
     // ========================================================================================
@@ -4760,14 +4758,6 @@ namespace Vehicle
     // the `||` arm below is statically dead -- carried as shipped, not pruned.
     static bool gs_bOverrideForceFrozen = false;
 
-    // qword_82FB7F10 -- the 64-bit AttribSys surface-list key UpdateVehiclePhysics passes
-    // to ReadSurfaceProperties (`ld r4, qword_82FB7F10` @0x82645144). Breaker static
-    // initializer @0x82C5B5F8 calls Attrib::StringToKey("340654") and stores the u64 result.
-    // DWARF spells the parameter type Attribute::Key; the committed Attribute::Key typedef
-    // is u32 while the console load is 8 bytes -- width conflict FLAGGED at the
-    // declaration (BrnVehicleManager.h), not compounded here.
-    static const u64 gs_uSurfaceListKey = Attrib::StringToKey("340654");
-
     // The stationary-pose wheel-angle scale (rodata flt_8208FA8C == 1.3f, read off the
     // image). DWARF BrnVehicleManager.cpp:223 names the constant
     // KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE; the meStationaryPlayerWheelAngle == 0 arm uses
@@ -5104,7 +5094,7 @@ namespace Vehicle
         if (mePlayerActiveRaceCarIndex != -1 &&
             maRaceCarDrivers[mePlayerActiveRaceCarIndex].mControls.mbReset)
         {
-            ReadSurfaceProperties(gs_uSurfaceListKey);             // ld qword_82FB7F10
+            ReadSurfaceProperties(BrnWorld::K_SURFACE_LIST_KEY);             // ld qword_82FB7F10
         }
 
         mCurrentTime = lrCurrentTime;   // stw +0 / stfs +4 at this+172364 (Time == {s32,f32})

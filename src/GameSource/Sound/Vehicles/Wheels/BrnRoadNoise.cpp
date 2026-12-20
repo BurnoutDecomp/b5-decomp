@@ -1,4 +1,5 @@
 #include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"  // K_ReverbSendName
+#include "GameSource/World/BrnWorldSurfaceConstants.h"
 #include "GameSource/Sound/Vehicles/Wheels/BrnRoadNoise.h"
 #include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
 #include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
@@ -41,8 +42,6 @@ bool KB_SURFACE_TYPE_DRAW = false; // byte_82FFB8BD
 
 namespace
 {
-const u64 KU_SURFACE_LIST_COLLECTION = Attrib::StringToKey("340654");
-
 Attrib::Gen::audiosurface GetAudioSurface(const Attrib::Gen::surfacelist& arSurfaceList,
                                           u8 auSurface)
 {
@@ -199,7 +198,7 @@ bool RoadnoiseEffect::Attach()
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    mSurfaceList.ChangeWithDefault(KU_SURFACE_LIST_COLLECTION);
+    mSurfaceList.ChangeWithDefault(BrnWorld::K_SURFACE_LIST_KEY);
 
     CgsSound::Logic::Content* lpSurfaceContent = 0;
     if (GetStateBase() && GetStateBase()->GetStateManager())

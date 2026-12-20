@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameSource/Replays/Serialisers/BrnReplayEffectsSerialiser.h"
+#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"   // slot order: ARTIST 0x82CD1AD0 runs its constant after gTrafficPhysicsCompression (0x82CD1ACC)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   (BrnReplays::EffectsSerialiser)

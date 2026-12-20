@@ -75,6 +75,11 @@ namespace Props
     static const u32 KI_PROP_FLAG_MASK           = 4227858432u;  // 0xFC000000
     static const s32 KI_PROP_FLAG_DISABLEPHYSICS = 1;            // flag bit 0 == raw 0x04000000
 
+    // DWARF :44 / :45 (PS3 words 0xC0C91687 / 0x40C91687). ARTIST .rdata has the same two words at 0x820146E4 and 0x820147C8; their
+    // difference is the 12.568 at .data 0x82CDB6AC (BrnPropEntityInstance.cpp:28, KF_PROP_ANIM_SPEED_SCALE).
+    const f32 KI_PROP_ANIM_MINSPEED = -6.284f;
+    const f32 KI_PROP_ANIM_MAXSPEED = 6.284f;
+
     // DWARF BrnPhysicsPropInstanceData.h:52-56 -- the rotation axis selector packed in
     // the top two bits of mn8RotSpeed. knXAngularRotation carries no DWARF const value
     // (it is the zero encoding); the X360 IsAnimated fold compares 0 / 0x40 / 0x80.

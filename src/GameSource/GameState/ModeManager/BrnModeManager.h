@@ -63,7 +63,10 @@
 // ===================================================================================================
 
 #include "BrnCommonTypes.h"                             // Vector3, CgsID
+// ARTIST 0x82CD04CC: the world rectangle comes first in this unity.
+#include "SharedClasses/BrnSharedConstants.h"
 #include "GameSource/GameState/BrnGameStateSharedIO.h"  // GameStateModuleIO::EGameModeType/EGameModeState, CarCheckpointData, KI_MAX_LANDMARKS_IN_MODE
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameSource/GameState/BrnGameEvents.h"         // GameStateModuleIO::StartNetworkGameEvent (SetOnlineRaceCars signature)
 #include "GameSource/GameState/BrnGameStateTypes.h"     // BrnGameState::LandmarkIndex (mPlayerCurrentLandmark)
 #include "GameSource/BurnoutConstants.h"                // EGlobalRaceCarIndex / EActiveRaceCarIndex (the 35 / 8 car spaces)

@@ -22,6 +22,7 @@
 // =============================================================================
 
 #include "GameSource/World/EntityModules/WorldEntityModule/BrnWorldEntityModule.h"
+#include "GameSource/World/BrnWorldSurfaceConstants.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
@@ -81,10 +82,6 @@ static bool sbDrawInstanceCircles = true;
 
 // Scene-manager entity owner id for world instances (the X360 EntityId::Set owner 5).
 static const u32 KU_ENTITY_OWNER_WORLD = 5;
-
-// WorldEntityModule TU initializer @0x82C4B988: StringToKey("340654") is stored
-// as a full 64-bit collection key and loaded by PrepareSurfaceList @0x822F9C58.
-static const u64 gs_uSurfaceListKey = Attrib::StringToKey("340654");
 
 // ARTIST822BB150; DecFIGS BrnWorldEntityModule.h:632. The Surfaces element
 // is a 24-byte RefSpec; ld8 reads its full collection key, not the low word.
@@ -1057,7 +1054,7 @@ WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOu
             // ("Cannot get non-array data from a non-zero index", then an AV): the vault must
             // come from the CURRENT attribsys-vault converter (build_game_data.py --only
             // "SURFACELIST.BIN" --force). Data from the pre-built drop predates it.
-            mSurfaceList.ChangeWithDefault( gs_uSurfaceListKey );
+            mSurfaceList.ChangeWithDefault( BrnWorld::K_SURFACE_LIST_KEY );
 
             {
             // Breaker loads the first four floats of surface element 1 as a genuine
