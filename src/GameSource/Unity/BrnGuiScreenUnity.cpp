@@ -3,6 +3,8 @@
 // Include form: as ARTIST's other unity TUs' __FILE__ strings show (relative to this directory).
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 145/154 transitions forward);
+// BrnCrashNavSettings.cpp comes before BrnCrashNavMapMain.cpp: ARTIST's _cinit table (slots 0x82CD0EA8..0x82CD1CA0) registers their start-up
+// initializers in that order.
 
 #include "../Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.cpp"
 #include "../Gui/Flow/PostEvent/States/Showtime/BrnShowtimeInstantResults.cpp"
@@ -17,8 +19,6 @@
 #include "../Gui/Flow/Screen/States/BrnCrashNavEnterOnlineMod.cpp"
 #include "../Gui/Flow/Screen/States/BrnCrashNavMap.cpp"
 #include "../Gui/Flow/Screen/States/BrnCrashNavMapEvent.cpp"
-#include "../Gui/Flow/Screen/States/BrnCrashNavMapMain.cpp"
-#include "../Gui/Flow/Screen/States/BrnCrashNavSettings.cpp"
 #include "../Gui/Flow/Screen/States/BrnCrashNavProfile.cpp"
 #include "../Gui/Flow/Screen/States/BrnCrashNavOptions.cpp"
 #include "../Gui/Flow/Screen/States/BrnCrashNavAccountManagement.cpp"
@@ -31,6 +31,8 @@
 #include "../Gui/Flow/Screen/States/BrnInGame.cpp"
 #include "../Gui/Flow/Screen/States/BrnScreenLoading.cpp"
 #include "../Gui/Flow/Screen/States/BrnIntro.cpp"
+#include "../Gui/Flow/Screen/States/BrnCrashNavMapMain.cpp"
+#include "../Gui/Flow/Screen/States/BrnCrashNavSettings.cpp"
 #include "../Gui/Flow/PostEvent/States/Offline/BrnCompletedGame.cpp"
 #include "../Gui/Flow/PostEvent/States/Offline/BrnOfflineRivalShutdown.cpp"
 #include "../Gui/Flow/PostEvent/States/Offline/BrnOfflineTrophyCarUnlock.cpp"
