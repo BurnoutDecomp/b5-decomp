@@ -33,6 +33,12 @@ namespace fpu
     // compares |x| against this immediate before asserting the timestep is non-zero.
     static const float KF_IS_ZERO_TOLERANCE = 1.1920929e-7f;
 
+    // DWARF scalar.h:92 `float Modulo<float>(float, float)`. ARTIST inlines it in KeyAnimController::Update (0x8223D0D4..
+    // 0x8223D0F8: fdivs, fctiwz, fcfid, frsp, fnmsubs): the quotient truncated to an int, times the modulus, off the value.
+    template <typename T> inline T Modulo(T lValue, T lModulus)
+    {
+        return lValue - static_cast<T>(static_cast<int>(lValue / lModulus)) * lModulus;
+    }
     // scalar.h:136-139 / :203-206 -- the generic forms (integral T): `a < b ? a : b`, `a > b ? a : b`.
     // Every Min/Max takes its operands by const reference, as scalar.h declares them (the argument
     // evaluation and the fsel then sit where ARTIST has them, PFXHookNodeBlender::Update 0x824FB75C).

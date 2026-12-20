@@ -67,28 +67,15 @@ namespace
                                                           //   CalculateFrustumLineTests 0x8220DE44,
                                                           //   the resolver's ProcessSceneQueryResults 0x822243D0
     // KF_RADIANS_TO_DEGREES: rwmath's RADIANS_TO_DEGREES (fpu/constants.h:59; the unity's copy 0x82001748)
-    const f32 KF_RESOLVE_MIN_DISTANCE    = 1.0f;          // flt_82001C98 == 0x3F800000  ResolveCollisions 0x8222498C
-    const f32 KF_RADIUS_TOLERANCE        = 0.01f;         // flt_82002138 == 0x3C23D70A  UpdateRadius 0x8220E4D4,
                                                           //                             UpdateMinElevation 0x822405EC
-    const f32 KF_RADIUS_EASE             = 0.1f;          // flt_82004014 == 0x3DCCCCCD  UpdateRadius 0x8220E504
-    const f32 KF_ELEVATION_FULL_RADIUS   = 3.0f;          // flt_82004270 == 0x40400000  UpdateMinElevation 0x82240690
-    const f32 KF_FULL_FORCE              = 1.0f;          // flt_82001C98                UpdateMinElevation 0x822406C4
-    const f32 KF_NO_FORCE                = 0.0f;          // flt_82001CC0 == 0x00000000  UpdateMinElevation 0x8224065C
-    const f32 KF_NO_TRAFFIC_RESOLUTION   = 0.0f;          // flt_82001CC0                GenerateSceneQueries 0x822527AC
-    const f32 KF_FULL_TRAFFIC_RESOLUTION = 1.0f;          // flt_82001C98                GenerateSceneQueries 0x822527E0
-    const f32 KF_ASPECT_NUMERATOR        = 1.0f;          // flt_82001C98  1 / mfAspectRatio (fdivs):
                                                           //   CalculateFrustumLineTests 0x8220DED8,
                                                           //   the resolver's ProcessSceneQueryResults 0x822243AC
-    const f32 KF_NEAR_CLIP_DOUBLING      = 2.0f;          // flt_82001D9C == 0x40000000
                                                           //   the resolver's ProcessSceneQueryResults 0x8222439C
 
     // The splats the VMX bodies build in registers (no load): 0.5 and 1 are vcfsx / vcsxwfp128 of vspltisw 1 scaled
     // by 2^-1 / 2^0 (ProcessSceneQueryResults 0x82252920 / 0x82252928, CalculateFrustumLineTests 0x8220DE24 /
     // 0x8220DEA4, RequestFrustumLineTests 0x8223FDAC / 0x8223FDB4, the resolver's ProcessSceneQueryResults
     // 0x82224398), 2 is vcfsx(vspltisw 2, 0) (CalculateFrustumLineTests 0x8220DE18).
-    const f32 KF_VPU_HALF = 0.5f;
-    const f32 KF_VPU_ONE  = 1.0f;
-    const f32 KF_VPU_TWO  = 2.0f;
 
     // The four frustum line tests' entity types: world only (`li r5, 2` before each of the four calls).
     const u32 KU_FRUSTUM_TEST_ENTITY_TYPES = 2u;
@@ -309,25 +296,24 @@ void CollisionPolicyAttachedToVehicle::GenerateSceneQueries(const CollisionPolic
     {
         if (mbResetVehicleCollision)
         {
-            mbResetVehicleCollision      = 0;
-            mfTrafficCollisionResolution = KF_NO_TRAFFIC_RESOLUTION;
+            mbResetVehicleCollision      = false;
+            mfTrafficCollisionResolution = 0.0f /* 0x82001CC0 */;
         }
         else
         {
             const f32 lfRaceCarSpeed = mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mfSpeedMPH;   // DWARF :127
             if (lfRaceCarSpeed < kfSpeedLimitForTrafficCollision)
                 mfTrafficCollisionResolution =
-                    (KF_FULL_TRAFFIC_RESOLUTION - mfTrafficCollisionResolution) * kfTrafficCollisionRampUp
+                    (1.0f /* 0x82001C98 */ - mfTrafficCollisionResolution) * kfTrafficCollisionRampUp
                     + mfTrafficCollisionResolution;   // fmadds 0x822527FC
             else
                 mfTrafficCollisionResolution =
-                    (KF_NO_TRAFFIC_RESOLUTION - mfTrafficCollisionResolution) * kfTrafficCollisionRampDown
+                    (0.0f /* 0x82001CC0 */ - mfTrafficCollisionResolution) * kfTrafficCollisionRampDown
                     + mfTrafficCollisionResolution;   // fneg+fmadds 0x822527F4
         }
 
         mFrustrumCollisionResolver.GenerateSceneQueries(lrSharedInfo, lrCamera, lStart,
-                                                        VecFloat(mfTrafficCollisionResolution),
-                                                        VecFloat(mfDesiredNearClip), mbDoVehicleCollision != 0);
+                                                        mfTrafficCollisionResolution, mfDesiredNearClip, mbDoVehicleCollision);
         return;
     }
 
@@ -395,7 +381,7 @@ void CollisionPolicyAttachedToVehicle::ResolveCollisions(const CollisionPolicySh
     else
     {
         lbMoved = Utils::ResolveLineTestNearestUsingNormalStrict(mCarToCamera, lrCamera.mTransform.wAxis,
-                                                                 KF_RESOLVE_MIN_DISTANCE);
+                                                                 1.0f /* 0x82001C98 */);
         (void)mCarToCamera.GetPackage();
     }
 
@@ -421,8 +407,8 @@ void CollisionPolicyAttachedToVehicle::ResolveCollisions(const CollisionPolicySh
 void CollisionPolicyAttachedToVehicle::UpdateRadius(Camera& lCamera, f32 lfOriginalDistance, f32 lfAdjustedDistance,
                                                     Vector3 lCarToAdjustedCamera)
 {
-    const f32 lfAllPurposeEpsilon = KF_RADIUS_TOLERANCE;
-    const f32 kfRelaxRate = KF_RADIUS_EASE;
+    const f32 lfAllPurposeEpsilon = 0.01f /* 0x82002138 */;
+    const f32 kfRelaxRate = 0.1f /* 0x82004014 */;
     if (lfOriginalDistance > lfAdjustedDistance + lfAllPurposeEpsilon && mfMaxRadius > lfAdjustedDistance)
         mfMaxRadius = lfAdjustedDistance;
     else
@@ -462,11 +448,11 @@ void CollisionPolicyAttachedToVehicle::UpdateMinElevation(const CollisionPolicyS
     lParameters.mbUseCentering       = false;                  // stb 0, var_3C
     lParameters.mbUseLimits          = true;                   // stb 1, var_3B
 
-    const f32 kfMinAllowedDistance = KF_ELEVATION_FULL_RADIUS;                              // DWARF :267
+    const f32 kfMinAllowedDistance = 3.0f /* 0x82004270 */;                              // DWARF :267
     const f32 lfTimestep           = lrSharedInfo.mTimestep.Get(Timestep::E_GAME);         // DWARF :268 (f28, 0x822405E0)
-    const f32 lfAllPurposeEpsilon  = KF_RADIUS_TOLERANCE;                                   // DWARF :269 (f29, 0x822405EC)
+    const f32 lfAllPurposeEpsilon  = 0.01f /* 0x82002138 */;                                   // DWARF :269 (f29, 0x822405EC)
 
-    f32 lfForce = KF_NO_FORCE;
+    f32 lfForce = 0.0f /* 0x82001CC0 */;
     if (lfNewRadius + lfAllPurposeEpsilon < lfOldRadius)
     {
         const VecFloat lElevation = Utils::GetPitchAboutPointRads(
@@ -477,20 +463,20 @@ void CollisionPolicyAttachedToVehicle::UpdateMinElevation(const CollisionPolicyS
 
         if (lfNewRadius < kfMinAllowedDistance)
         {
-            lfForce = KF_FULL_FORCE;
+            lfForce = 1.0f /* 0x82001C98 */;
         }
         else
         {
             const f32 lfMovementRange = lfOldRadius - kfMinAllowedDistance;                          // DWARF :291
             if (lfMovementRange > lfAllPurposeEpsilon)
             {
-                const f32 lfIncreaseForce   = KF_FULL_FORCE - (lfNewRadius - kfMinAllowedDistance) / lfMovementRange;   // :294
+                const f32 lfIncreaseForce   = 1.0f /* 0x82001C98 */ - (lfNewRadius - kfMinAllowedDistance) / lfMovementRange;   // :294
                 const f32 lfIncreaseForceSq = lfIncreaseForce * lfIncreaseForce;                                       // :295
                 lfForce = lfIncreaseForceSq * lfIncreaseForceSq * lfIncreaseForceSq;
             }
             else
             {
-                lfForce = KF_FULL_FORCE;
+                lfForce = 1.0f /* 0x82001C98 */;
             }
         }
     }
@@ -571,9 +557,9 @@ void FrustrumCollisionResolver::CalculateFrustumLineTests(VecFloat lDesiredNearC
                                                           Vector3& lForward, Vector3& lUp, Vector3& lLeft,
                                                           Vector3& lStart, Vector3& lEnd)
 {
-    f32 lfNewClipDistance = static_cast<f32>(lDesiredNearClip) * KF_VPU_TWO;
+    f32 lfNewClipDistance = static_cast<f32>(lDesiredNearClip) * 2.0f /* 0x82001D9C */;
     const f32 lfFieldOfView = (lCamera.mfFOV + kfFOVBodgeAmount) * rw::math::fpu::DEGREES_TO_RADIANS;
-    const f32 lfTanHalfFOV  = XboxMath::XMVectorTan(KF_VPU_HALF * lfFieldOfView);
+    const f32 lfTanHalfFOV  = XboxMath::XMVectorTan(0.5f /* 0x82001DA0 */ * lfFieldOfView);
 
     f32 lfViewportHalfWidth = lfTanHalfFOV * lfNewClipDistance;
     if (lfViewportHalfWidth > static_cast<f32>(sMaxViewportHalfWidth))
@@ -582,7 +568,7 @@ void FrustrumCollisionResolver::CalculateFrustumLineTests(VecFloat lDesiredNearC
         lfViewportHalfWidth = sMaxViewportHalfWidth;
     }
 
-    const f32 lfInverseAspectRatio = KF_ASPECT_NUMERATOR / lCamera.mfAspectRatio;
+    const f32 lfInverseAspectRatio = 1.0f /* 0x82001C98 */ / lCamera.mfAspectRatio;
     f32 lfViewportHalfHeight = (lfTanHalfFOV * lfInverseAspectRatio) * lfNewClipDistance;
     if (lfViewportHalfHeight > static_cast<f32>(sMaxViewportHalfHeight))
     {
@@ -592,7 +578,7 @@ void FrustrumCollisionResolver::CalculateFrustumLineTests(VecFloat lDesiredNearC
     }
 
     lCamera.mbHasCustomNearClipDistance = true;
-    lCamera.mfCustomNearClipDistance    = lfNewClipDistance * KF_VPU_HALF;
+    lCamera.mfCustomNearClipDistance    = lfNewClipDistance * 0.5f /* 0x82001DA0 */;
 
     lForward = LaneScale(lCamera.mTransform.zAxis, lfNewClipDistance);
     lUp      = LaneScale(lCamera.mTransform.yAxis, lfViewportHalfHeight);
@@ -675,11 +661,11 @@ bool FrustrumCollisionResolver::ProcessSceneQueryResults(const CollisionPolicySh
     (void)lSharedInfo;
     lPlaneNormalOut.SetZero();
 
-    const f32 lfTwiceNearClip      = lCamera.GetNearClipDistance() * KF_NEAR_CLIP_DOUBLING;
+    const f32 lfTwiceNearClip      = lCamera.GetNearClipDistance() * 2.0f /* 0x82001D9C */;
     const f32 lfFieldOfView        = (lCamera.mfFOV + kfFOVBodgeAmount) * rw::math::fpu::DEGREES_TO_RADIANS;
-    const f32 lfInverseAspectRatio = KF_ASPECT_NUMERATOR / lCamera.mfAspectRatio;
+    const f32 lfInverseAspectRatio = 1.0f /* 0x82001C98 */ / lCamera.mfAspectRatio;
     const Vector3 lForward         = LaneScale(lCamera.mTransform.zAxis, lfTwiceNearClip);
-    const f32 lfTanHalfFOV         = XboxMath::XMVectorTan(KF_VPU_HALF * lfFieldOfView);
+    const f32 lfTanHalfFOV         = XboxMath::XMVectorTan(0.5f /* 0x82001DA0 */ * lfFieldOfView);
     const f32 lfViewportWidth      = lfTanHalfFOV * lfTwiceNearClip;
     const f32 lfViewportHeight     = (lfTanHalfFOV * lfInverseAspectRatio) * lfTwiceNearClip;
     const Vector3 lLeft            = LaneScale(lCamera.mTransform.xAxis, lfViewportWidth);
@@ -835,15 +821,15 @@ void FrustrumCollisionResolver::ResolveVehicleCollision(const Matrix44Affine& lT
     const f32 lfHorizontalScale = kvfHorizontalExtentsScale;
     Vector3 lTrafficExtents;
     lTrafficExtents.mV.x = lTrafficExtentsIn.mV.x
-                      * Utils::ConsoleVpu::MultiplyAdd(KF_VPU_ONE - lTrafficAxisUp.mV.x, lfHorizontalScale, KF_VPU_ONE);
+                      * Utils::ConsoleVpu::MultiplyAdd(1.0f /* 0x82001C98 */ - lTrafficAxisUp.mV.x, lfHorizontalScale, 1.0f /* 0x82001C98 */);
     lTrafficExtents.mV.y = lTrafficExtentsIn.mV.y
-                      * Utils::ConsoleVpu::MultiplyAdd(KF_VPU_ONE - lTrafficAxisUp.mV.y, lfHorizontalScale, KF_VPU_ONE);
+                      * Utils::ConsoleVpu::MultiplyAdd(1.0f /* 0x82001C98 */ - lTrafficAxisUp.mV.y, lfHorizontalScale, 1.0f /* 0x82001C98 */);
     lTrafficExtents.mV.z = lTrafficExtentsIn.mV.z
-                      * Utils::ConsoleVpu::MultiplyAdd(KF_VPU_ONE - lTrafficAxisUp.mV.z, lfHorizontalScale, KF_VPU_ONE);
+                      * Utils::ConsoleVpu::MultiplyAdd(1.0f /* 0x82001C98 */ - lTrafficAxisUp.mV.z, lfHorizontalScale, 1.0f /* 0x82001C98 */);
     lTrafficExtents.mV.w = lTrafficExtentsIn.mV.w
-                      * Utils::ConsoleVpu::MultiplyAdd(KF_VPU_ONE - lTrafficAxisUp.mV.w, lfHorizontalScale, KF_VPU_ONE);
+                      * Utils::ConsoleVpu::MultiplyAdd(1.0f /* 0x82001C98 */ - lTrafficAxisUp.mV.w, lfHorizontalScale, 1.0f /* 0x82001C98 */);
 
-    const Vector3 lTwiceExtents      = LaneScale(lTrafficExtents, KF_VPU_TWO);
+    const Vector3 lTwiceExtents      = LaneScale(lTrafficExtents, 2.0f /* 0x82001D9C */);
     const f32     lfTrafficRadiusSq  = FlushDenormal(Utils::ConsoleVpu::Dot3(lTwiceExtents, lTwiceExtents));
     if (!(lfDistanceSq < lfTrafficRadiusSq))
         return;
@@ -881,7 +867,7 @@ void FrustrumCollisionResolver::ResolveVehicleCollision(const Matrix44Affine& lT
 VecFloat FrustrumCollisionResolver::GetHeightAboveTraffic(VecFloat lvfTopCurveFactor, VecFloat lvfBottomCurveFactor,
                                                           VecFloat lvfDistanceFromCentre)
 {
-    const f32 lfClampedDistanceFromCentre = VmxMin(KF_VPU_TWO, VmxMax(0.0f, static_cast<f32>(lvfDistanceFromCentre)));
+    const f32 lfClampedDistanceFromCentre = VmxMin(2.0f /* 0x82001D9C */, VmxMax(0.0f, static_cast<f32>(lvfDistanceFromCentre)));
     const f32 lfCosDistance               = XboxMath::XMVectorCos(lfClampedDistanceFromCentre * rw::math::fpu::HALF_PI);
     const f32 lfEllipsoidCurveHeight      = VmxMax(lfCosDistance, 0.0f) * static_cast<f32>(lvfTopCurveFactor);
     return VecFloat(Utils::ConsoleVpu::MultiplyAdd(VmxMin(lfCosDistance, 0.0f), lvfBottomCurveFactor,

@@ -198,7 +198,7 @@ bool BehaviourSpirallingDeathcam::Update(Camera& lrCamera, const BehaviourShared
 
     // 5. the orbit position -> the camera's translation row.
     {
-        const f32 lfAngleRads = mVectorData.YRotationDegs() * 0.017453292f;          // deg -> rad
+        const f32 lfAngleRads = mVectorData.YRotationDegs() * rw::math::fpu::DEGREES_TO_RADIANS;          // deg -> rad
         const f32 lfSin       = std::sin(lfAngleRads);                               // the VMX odd series
         const f32 lfCos       = std::cos(lfAngleRads);                               // the VMX even series
         Vector3 lPosition;

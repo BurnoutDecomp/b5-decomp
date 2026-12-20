@@ -108,10 +108,12 @@ void MomentBystanderSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
              && !lSharedInfo.mpGameState->mbRoadRageTotalled
              && !lSharedInfo.mpGameState->mbGoToCrashModeAfterIntro);
 
-        const bool lbTakedownConditionsMet =                                          // :110
+        bool lbTakedownConditionsMet =                                          // :110
             lSharedInfo.mpGameState->mbTakedownActive && mpParameters->mbTakedownMoment;
 
         lbCrashConditionsMet = lbCrashConditionsMet || lSharedInfo.mbForceCollisionPolicysToStart;
+        // The three arms in PS3 line order: :112 / :116 crash, :130 / :132 takedown, then neither (ARTIST 0x8226698C,
+        // 0x82266A14, 0x82266A90; the two inhibited arms are merged at 0x822669FC).
         if (lbCrashConditionsMet)
         {
             if (!IsInhibited())
@@ -124,32 +126,38 @@ void MomentBystanderSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
                 SetCanSwitchToMeNow(false);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
                 GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
-                return;
+            }
+            else
+            {
+                SetCanSwitchToMeNow(false);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
-        else if (!lbTakedownConditionsMet)
+        else if (lbTakedownConditionsMet)
+        {
+            if (!IsInhibited())
+            {
+                lBehaviourManager.NewBehaviour<Camera::BehaviourBystanderCam>(
+                    mBystander, 0, this, 1);
+                mBystander.Get()->SetParameters(lpBystanderParams);
+                mBystander.Get()->SetTarget(
+                    static_cast<EActiveRaceCarIndex>(lSharedInfo.mpGameState->meTakedownVictimID));
+                SetCanSwitchToMeNow(false);
+                SetState(E_STATE_INVALID_FOUND_PREPARING);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+            }
+            else
+            {
+                SetCanSwitchToMeNow(false);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+            }
+        }
+        else
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
-            return;
         }
-        else if (!IsInhibited())
-        {
-            lBehaviourManager.NewBehaviour<Camera::BehaviourBystanderCam>(
-                mBystander, 0, this, 1);
-            mBystander.Get()->SetParameters(lpBystanderParams);
-            mBystander.Get()->SetTarget(
-                static_cast<EActiveRaceCarIndex>(lSharedInfo.mpGameState->meTakedownVictimID));
-            SetCanSwitchToMeNow(false);
-            SetState(E_STATE_INVALID_FOUND_PREPARING);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
-            return;
-        }
-
-        // Inhibited (either condition path).
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
         return;
     }
 

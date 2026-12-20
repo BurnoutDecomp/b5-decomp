@@ -171,19 +171,23 @@ void KeyAnimController::Update(const ShotContext& lrContext, Camera::Camera* lpC
     {
         // The take plays on GAME time (the slow-mo-scaled flavour): the console reads
         // mafTimestep[2] off the context's Timestep, which is E_GAME.
-        mfPlaybackTimer = mbReversed ? (mfPlaybackTimer - lrContext.mpTimestep->Get(Timestep::E_GAME))
-                                     : (lrContext.mpTimestep->Get(Timestep::E_GAME) + mfPlaybackTimer);
+        if (!mbReversed)   // PS3 :232 / :234 / :238
+        {
+            mfPlaybackTimer += lrContext.mpTimestep->Get(Timestep::E_GAME);
+        }
+        else
+        {
+            mfPlaybackTimer -= lrContext.mpTimestep->Get(Timestep::E_GAME);
+        }
 
         if (mbIsLooping)
         {
             // Wrap the timer back into [0, length) -- fmod by truncation, then one length
             // added back when the reverse direction has taken it negative.
-            const f32 lfLength = GetLength();
-            const s32 liWholeLoops = static_cast<s32>(mfPlaybackTimer / lfLength);
-            mfPlaybackTimer = mfPlaybackTimer - (static_cast<f32>(liWholeLoops) * lfLength);
+            mfPlaybackTimer = rw::math::fpu::Modulo(mfPlaybackTimer, GetLength());
 
             if (mfPlaybackTimer < 0.0f)
-                mfPlaybackTimer = mfPlaybackTimer + GetLength();
+                mfPlaybackTimer += GetLength();
         }
 
         mfPlaybackTimer = rw::math::fpu::Clamp(mfPlaybackTimer, 0.0f, GetLength());
@@ -197,10 +201,8 @@ void KeyAnimController::Update(const ShotContext& lrContext, Camera::Camera* lpC
     // Not the fsel Min: 0x8223D190 `fcmpu played, 1.0` (flt_82001C98) ; 0x8223D194 `bge` keeps the
     // 1.0, so only an ordered played < 1 passes through -- a NaN fraction (0 / 0 on a zero-length
     // take) seeks to 1.0.
-    f32 lfParameter = mfPlaybackTimer / GetLength();
-    if (!(lfParameter < 1.0f))
-        lfParameter = 1.0f;
-    mPlaybackTake.SetParameter(lfParameter, false, false);
+    const f32 lfParameter = mfPlaybackTimer / GetLength();   // DWARF :260
+    mPlaybackTake.SetParameter((lfParameter < 1.0f) ? lfParameter : 1.0f, false, false);
 
     // Evaluate the whole camera out of the take.
     UpdateCameraFromICE(mPlaybackTake, *lrContext.mpCameraSpaceHandler, lpCamera);
@@ -389,18 +391,17 @@ void KeyAnimController::UpdateFocus(const ICE::ICETake& lPlaybackTake, Camera::C
             f32 lfFocusFalloff = lPlaybackTake.GetValueFloat(E_ICE_BLUR_FALLOFF);
             f32 lfPerfectFocusStartDistanceMeters = lPlaybackTake.GetValueFloat(E_ICE_NEAR_FOCUS);
             f32 lfPerfectFocusEndDistanceMeters   = lPlaybackTake.GetValueFloat(E_ICE_FAR_FOCUS);
-            // The authored falloff percentage becomes a distance either side of the
-            // perfectly-focused band (the statement on :166: ARTIST multiplies after the third read).
-            lfFocusFalloff *= KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE;
-
             // 0x821F7FF0 fsel(1 - I, I, 1.0) = Min(1, I) (the > 0 gate above makes the order moot).
             lfBlurriness = rw::math::fpu::Min(1.0f, lfBlurriness);
 
+            // The authored falloff percentage becomes a distance either side of the perfectly-focused band: the PS3
+            // line table has one multiplication in each of :167 and :168, no statement of its own (ARTIST shares the
+            // product, 0x821F7FE8).
             // Then force the four band edges into a strictly increasing order, keeping at
             // least the minimum separation between each adjacent pair.
             // 0x821F8000 fsel(-(n - f), 0.0, n - f) = Max(0, n - f): a NaN edge stays NaN.
-            f32 lfFocusStartDistanceMeters = lfPerfectFocusStartDistanceMeters - lfFocusFalloff;
-            f32 lfFocusEndDistanceMeters   = lfPerfectFocusEndDistanceMeters + lfFocusFalloff;
+            f32 lfFocusStartDistanceMeters = lfPerfectFocusStartDistanceMeters - (lfFocusFalloff * KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE);
+            f32 lfFocusEndDistanceMeters   = lfPerfectFocusEndDistanceMeters + (lfFocusFalloff * KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE);
             lfFocusStartDistanceMeters = rw::math::fpu::Max(0.0f, lfFocusStartDistanceMeters);
             lfPerfectFocusStartDistanceMeters =
                 rw::math::fpu::Max(lfFocusStartDistanceMeters + KI_DEPTH_OF_FIELD_MIN_FALLOFF_DISTANCE,

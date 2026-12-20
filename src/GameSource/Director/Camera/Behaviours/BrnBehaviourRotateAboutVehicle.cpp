@@ -306,7 +306,7 @@ void BehaviourRotateAboutVehicle::Construct()
 
     // The un-rotated orbit seed: 22.5 degrees off the car's forward, taken as the "at" row of
     // a Y rotation. (Only the DIRECTION matters -- every reader normalises again.)
-    mNormalisedOffsetDir = XMMatrixRotationY(-1.5707964f * 0.5f * 0.5f).zAxis;
+    mNormalisedOffsetDir = XMMatrixRotationY(-rw::math::fpu::HALF_PI * 0.5f * 0.5f).zAxis;
 
     mLastShakeTransform.xAxis.mV.x = 1.0f; mLastShakeTransform.xAxis.mV.y = 0.0f;
     mLastShakeTransform.xAxis.mV.z = 0.0f; mLastShakeTransform.xAxis.mV.w = 0.0f;

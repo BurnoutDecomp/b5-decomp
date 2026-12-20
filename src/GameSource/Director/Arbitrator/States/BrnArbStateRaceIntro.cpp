@@ -210,7 +210,7 @@ namespace BrnDirector
             // camera can take over, then advance to ACTIVE_PRE_COUNTDOWN.
             if (Prepare(lrSharedInfo))
             {
-                lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
                 meState = E_STATE_ACTIVE_PRE_COUNTDOWN;   // +0x194 = 2
             }
             break;
@@ -252,15 +252,18 @@ namespace BrnDirector
             GetNonConstCamera() = mRaceIntroBehaviourHandle.GetCamera();
             GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
-            if (lrSharedInfo.mpGameState->meEventType == KI_EVENT_TYPE_CAR_RESET)
+            // DWARF BrnArbStateRaceIntro.cpp:174 / :175: both are formed before the test (ARTIST 0x8226E78C..0x8226E7B4).
+            const bool lbIsStuntIntro  = (lrSharedInfo.mpGameState->meEventType == KI_EVENT_TYPE_CAR_RESET);
+            const bool lbCountdownOver = (lrSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE);
+            if (lbIsStuntIntro)
             {
-                if (lrSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE)
+                if (lbCountdownOver)
                 {
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
                                                   "Car_Reset", 1.0f);
                 }
-                // Force the live gameplay camera to finish so the intro keeps control.
-                lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+                // Snap the live gameplay camera so the intro keeps control.
+                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
             }
 
             if (mRaceIntroBehaviourHandle.Get()->HasFinishedOrFailed())

@@ -76,7 +76,7 @@ bool BehaviourLooseAttachment::Update(Camera& lrCamera, const BehaviourSharedInf
             mWorldSpaceOffsetFromCar = attachment.mRaceCarState.mTransform.Pos() - target;
             if (mpParameters->mbLookFromTarget) mWorldSpaceOffsetFromCar = -mWorldSpaceOffsetFromCar;
             mWorldSpaceOffsetFromCar.SetY(0.0f);
-            CGS_ASSERT_AT(!IsZero(mWorldSpaceOffsetFromCar, 1.1920929e-7f), "!IsZero(mWorldSpaceOffsetFromCar)", CGS_ARTIST_FILE, 147);
+            CGS_ASSERT_AT(!IsZero(mWorldSpaceOffsetFromCar, rw::math::fpu::EPSILON), "!IsZero(mWorldSpaceOffsetFromCar)", CGS_ARTIST_FILE, 147);
             mWorldSpaceOffsetFromCar = Normalize(mWorldSpaceOffsetFromCar) * mpParameters->mfDistance;
             if (mbTargetVectorLock) SetPrepared();
         }
@@ -102,8 +102,8 @@ bool BehaviourLooseAttachment::Update(Camera& lrCamera, const BehaviourSharedInf
         const rw::math::vpu::Vector3 position = attachment.mRaceCarState.mTransform.Pos();
         transform = Utils::CreateLookAt(position + mWorldSpaceOffsetFromCar, position);
         transform.Pos().Y() += mpParameters->mfHeight;
-        transform = Mult(MakeRotationZ(mpParameters->mfDutch * 0.017453292f), transform);
-        transform = Mult(MakeRotationX(mpParameters->mfPitch * 0.017453292f), transform);
+        transform = Mult(MakeRotationZ(mpParameters->mfDutch * rw::math::fpu::DEGREES_TO_RADIANS), transform);
+        transform = Mult(MakeRotationX(mpParameters->mfPitch * rw::math::fpu::DEGREES_TO_RADIANS), transform);
         mShake.Update(transform, mpParameters->mShakeParams, mRandom, dt, 1.0f);
         lrCamera.mTransform = transform;
         lrCamera.ValidateTransformWithDebugInfo();

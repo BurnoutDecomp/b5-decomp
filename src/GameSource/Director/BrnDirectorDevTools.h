@@ -33,6 +33,7 @@ namespace BrnDirector
 
         void Construct(MainDirector* lpDirectorModule,
                        DirectorResourceManager* lpDirectorResourceManager);
+        bool Prepare();   // DWARF h:54
         void Update(const DirectorIO::InputBuffer* lpInput, const Camera::Camera& lrCamera);
 
         // @0x822095A0 (this TU, DWARF-free; the asserts name BrnDirectorDevTools.cpp

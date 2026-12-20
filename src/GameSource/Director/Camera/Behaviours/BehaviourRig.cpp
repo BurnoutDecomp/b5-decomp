@@ -395,7 +395,7 @@ BehaviourRig::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
             lNoBounds.mMin.SetZero();
             lNoBounds.mMax.SetZero();
             lrCamera.SetTransform(mLastRigTransform);
-            mLooker.Update(VecFloat(lfTimestep), mRandom, mpParameters->mLookerParams, lrCamera, lLookedAtLocal,
+            mLooker.Update(lfTimestep, mRandom, mpParameters->mLookerParams, lrCamera, lLookedAtLocal,
                            lLookedAtVelocityLocal, lNoBounds);
         }
         lRig = mLastRigTransform;

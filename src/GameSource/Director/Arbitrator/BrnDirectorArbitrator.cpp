@@ -1,3 +1,7 @@
+// rwcore before rwmath, as LegacySrc CgsCore.h:28-29 orders them (CgsStrStream.h does the same for the units that parse it
+// first): ARTIST's Director unit holds BASERESOURCE_BASERESOURCETYPENAMES at 0x82001720, ahead of the rwmath constants
+// (MIN_FLOAT 0x82001738), and nothing between KF_ASPECTRATIO_WIDESCREEN 0x82001774 and KF_SUPER_SLO_MO_FACTOR 0x82001778.
+#include "rw/rwcore_structs.h"
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitrator.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT (the fly-world handle tripwire)
@@ -191,7 +195,7 @@ namespace BrnDirector
     // cross-checks: `arb + 7072` == mStateContainer + 0x1890 == the ROAMING state (the same
     // offset BrnArbStateAttractMode.cpp already cites), and the "+2909 / +670 / +656 = FLT_MAX"
     // triple in the crash branch is exactly the committed
-    // SharedCameraContainer::ForcePrimaryGameplayBehaviourToFinish (its header quotes +0xB5D /
+    // BehaviourGameplayExternal::SnapToCar (its header quotes +0xB5D /
     // +0x29E).
     //
     // ⚠️ WHAT IS STILL GATED: every remaining gate here is a byte inside the un-homed
@@ -348,7 +352,7 @@ namespace BrnDirector
             // homed"; all three reasons have expired: Camera::PlayerCrashInfo is homed with
             // mbHitWater at +0x27 (SharedIO/BrnPlayerInfo.h), its producer is live
             // (BridgeWorldToDirector step 13: mbHitWater = HasCrashedIntoWater(player), FX-BRIDGES
-            // CC-6 9aea778c), and both callees are bodied (ForcePrimaryGameplayBehaviourToFinish,
+            // CC-6 9aea778c), and both callees are bodied (SnapToCar,
             // EnsureEffectIsStopped). Console @0x8226AF90..0x8226B008, store for store:
             //     lwz r11, 0x34(info) ; lbz r11, 0x27(r11)        mpPlayerCrashInfo->mbHitWater
             //   set:   ld/and -3/std camera +0x140                 mState_uFlags &= ~2
@@ -358,7 +362,7 @@ namespace BrnDirector
             //          stw 0 camera +0xE4                          muRequestedPostFxId
             //          BehaviourManager::Behaviour(this +0x38E4 == mGameplayExternal) then
             //          stb 1 +0xB5D / stb 1 +0x29E / stfs FLT_MAX +0x290
-            //                                      == ForcePrimaryGameplayBehaviourToFinish()
+            //                                      == GetGameplayExternal().Get()->SnapToCar(true)
             //   clear: EnsureEffectIsStopped(camera, info.mpEffectInterface, "BlackFade_Water")
             if (lrSharedInfo.mpPlayerCrashInfo->mbHitWater)                      // +0x27
             {
@@ -367,7 +371,7 @@ namespace BrnDirector
                 lrEffects.SetStartHookNameString("BlackFade_Water", 1.0f);   // Set + blend + has-start
                 lrEffects.mbHasStopHookNameString = false;             // stb 0, camera +0x120
                 lrEffects.muRequestedPostFxId     = 0;                 // stw 0, camera +0xE4
-                mSharedCameraContainer.ForcePrimaryGameplayBehaviourToFinish();
+                mSharedCameraContainer.GetGameplayExternal().Get()->SnapToCar(true);
             }
             else
             {

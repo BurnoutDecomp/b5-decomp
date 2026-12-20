@@ -70,6 +70,11 @@ namespace Camera
     // the FLAG on that function already records. Set is the console's own canonical setter, and
     // its ONLY caller is EffectsModule::GenerateRenderRequests @0x8227FF10.
     // ------------------------------------------------------------------------
+    // DWARF BrnCameraEffects.h:76 / :77. ARTIST has no storage for them (the products fold); the values are the PS3 words at
+    // 0x10000288 (car) and 0x10000284 (world), both 0x3F800000.
+    const f32 MotionBlurData::KF_DEFAULT_CAR_BLEND_AMOUNT   = 1.0f;
+    const f32 MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT = 1.0f;
+
     void MotionBlurData::Set(bool lbIsActive, bool lbIsExpensiveMotionBlur,
                              f32 lfCarsBlurAmount, f32 lfWorldBlurAmount)
     {

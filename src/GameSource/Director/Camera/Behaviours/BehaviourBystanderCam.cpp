@@ -252,7 +252,7 @@ bool BehaviourBystanderCam::Update(Camera& lrCamera, const BehaviourSharedInfo& 
     lrCamera.SetTransform(mTransform);
     lrCamera.ValidateTransformWithDebugInfo();
 
-    mLooker.Update(VecFloat(lfTimestep), mRandom, lLookerParams, lrCamera, mTarget.GetTransform(lrInfo),
+    mLooker.Update(lfTimestep, mRandom, lLookerParams, lrCamera, mTarget.GetTransform(lrInfo),
                    mTarget.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity, mTarget.GetVehicle(lrInfo).mAABB);
     mTransform = lrCamera.mTransform;
 

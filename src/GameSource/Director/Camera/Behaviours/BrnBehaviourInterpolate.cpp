@@ -28,7 +28,6 @@ namespace
 
     // rw::math::fpu::IsZero's epsilon band -- flt_82001770 / flt_82002514, read straight
     // off the .rdata (+/-1.1920928955078125e-07 == FLT_EPSILON).
-    const f32 KF_IS_ZERO_EPSILON = 1.1920928955078125e-07f;
 
     // flt_82001C98 / flt_82001CC0.
     // KF_ONE: the pooled literal 1.0f at its uses (ARTIST __real 0x82001C98; one name could not be defined in several unity members)
@@ -41,7 +40,7 @@ namespace
     // this read `x > EPS ? false : x >= -EPS`, which answers false for NaN.)
     bool IsZero(f32 lfValue)
     {
-        return !(lfValue > KF_IS_ZERO_EPSILON) && !(lfValue < -KF_IS_ZERO_EPSILON);
+        return !(lfValue > rw::math::fpu::EPSILON) && !(lfValue < -rw::math::fpu::EPSILON);
     }
 }
 

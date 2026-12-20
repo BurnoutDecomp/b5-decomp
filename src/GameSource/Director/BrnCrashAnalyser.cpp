@@ -54,7 +54,6 @@ namespace
     const f64 KD_ANGLE_FOR_EQUAL_OVERLAP = 1.178097235970199;
 
     // flt_82001770 = 0x34000000 = FLT_EPSILON, the IsZero tolerance @0x8220953C.
-    const f32 KF_ZERO_NORMAL_TOLERANCE = 1.1920929e-07f;
 
     // flt_82001DA0 (0.5f) is what the `vcfsx v12, v0(1), 1` idiom @0x82209390 builds: the half in
     // (max - min) * 0.5.
@@ -143,9 +142,9 @@ void CrashAnalyser::Update(const DirectorIO::InputBuffer* lpInput, const GameSta
             // lane, vrlimi128 @0x82209558) with `vcmpgtfp.` against FLT_EPSILON and reads CR6's
             // "no lane true" bit. Written as that predicate, NOT as rw IsZero's `<=`, so a NaN
             // normal counts as zero exactly as it does on the console.
-            if (!(std::fabs(lrNormal.GetX().GetFloat()) > KF_ZERO_NORMAL_TOLERANCE
-                  || std::fabs(lrNormal.GetY().GetFloat()) > KF_ZERO_NORMAL_TOLERANCE
-                  || std::fabs(lrNormal.GetZ().GetFloat()) > KF_ZERO_NORMAL_TOLERANCE))
+            if (!(std::fabs(lrNormal.GetX().GetFloat()) > rw::math::fpu::EPSILON
+                  || std::fabs(lrNormal.GetY().GetFloat()) > rw::math::fpu::EPSILON
+                  || std::fabs(lrNormal.GetZ().GetFloat()) > rw::math::fpu::EPSILON))
             {
                 mAnalysis.Clear();
             }

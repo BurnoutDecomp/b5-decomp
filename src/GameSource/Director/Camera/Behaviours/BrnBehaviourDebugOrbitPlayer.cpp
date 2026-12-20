@@ -59,7 +59,7 @@ void BehaviourDebugOrbitPlayer::LookAtFront(void* lpData)
 {
     BehaviourDebugOrbitPlayer* const lpThis = static_cast<BehaviourDebugOrbitPlayer*>(lpData);
     lpThis->mfDistance = KF_LOOK_AT_DISTANCE;
-    lpThis->mfYaw      = 3.1415927f;
+    lpThis->mfYaw      = rw::math::fpu::PI;
     lpThis->mfPitch    = 0.0f;
 }
 

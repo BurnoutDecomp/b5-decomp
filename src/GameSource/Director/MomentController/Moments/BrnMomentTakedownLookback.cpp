@@ -132,9 +132,9 @@ void MomentTakedownLookback::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager
         {
             mVictim.SetToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
 
-            const Vector3 lPlayerZ   = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis;             // :87
-            const Vector3 lVictimPos = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mTransform.wAxis;     // :88
-            const Vector3 lPlayerPos = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis;             // :89
+            const Vector3 lPlayerZ   = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.GetZ();             // :87
+            const Vector3 lVictimPos = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mTransform.GetW();     // :88
+            const Vector3 lPlayerPos = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.GetW();             // :89
             const Vector3 lVictimVel = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mLinearVelocity;      // :90
             const Vector3 lPlayerVel = lSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity;              // :91
 
@@ -179,11 +179,11 @@ void MomentTakedownLookback::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager
 
     case E_STATE_VALID:
     {
-        const Vector3 lPlayerZ   = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis;                 // :130
-        const Vector3 lVictimPos = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mTransform.wAxis;         // :131
-        const Vector3 lPlayerPos = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis;                 // :132
-        // :133 / :134 lVictimVel / lPlayerVel are never read: the victim is still resolved a second time
-        // (0x822663B4, the call keeps its tripwires) and both lane loads are dropped.
+        const Vector3 lPlayerZ   = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.GetZ();                 // :130
+        const Vector3 lVictimPos = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mTransform.GetW();         // :131
+        const Vector3 lPlayerPos = lSharedInfo.mPlayerInfo.mRaceCarState.mTransform.GetW();                 // :132
+        // :133 / :134 / :141 / :142 are never used: the victim is still resolved a second time
+        // (0x822663B4, the call keeps its tripwires) and the rest is dropped.
         const Vector3 lVictimVel = mVictim.GetVehicle(lSharedInfo).mRaceCarState.mLinearVelocity;
         const Vector3 lPlayerVel = lSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity;
 
@@ -191,6 +191,10 @@ void MomentTakedownLookback::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager
         const Vector3 lToVictimNormalized = rw::math::vpu::NormalizeFast(lToVictim);                       // :137
         const VecFloat lDistanceToVictim  = rw::math::vpu::Dot(lToVictimNormalized, lToVictim);            // :138
         const VecFloat lZDistanceToVictim = rw::math::vpu::Dot(lPlayerZ, lToVictim);                       // :139
+
+        const Vector3 lNetVictimVel = lVictimVel - lPlayerVel;                                             // :141
+        const VecFloat lTimeToVictimOvertakingUs =                                                         // :142
+            -lZDistanceToVictim / rw::math::vpu::Dot(lPlayerZ, lNetVictimVel);
 
         if ((0.0f > lZDistanceToVictim) && (KF_MAX_DISTANCE_TO_VICTIM > lDistanceToVictim))
         {

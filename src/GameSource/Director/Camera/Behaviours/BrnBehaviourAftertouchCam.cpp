@@ -28,7 +28,6 @@
 namespace
 {
 
-    const f32 KF_EPSILON      = 1.1920929e-07f;      // the vector IsZero tolerance (0x34000000)
     // KF_SMALL_FLOAT: rwmath's SMALL_FLOAT (fpu/constants.h:53; the unity's copy 0x82001740)
     // KF_DEGS_TO_RADS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
 
@@ -395,11 +394,11 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
                             + mfTimeSinceLastDecision;
     lDesiredVector.mV.y = std::fabs(lDesiredVector.mV.y);
 
-    if (!IsZeroVmx(lDesiredVector, KF_EPSILON))
+    if (!IsZeroVmx(lDesiredVector, rw::math::fpu::EPSILON))
     {
         mDesiredWorldSpaceNormalizedVectorFromCar = -Scale(lDesiredVector,
             RefinedReciprocalSqrt(Utils::ConsoleVpu::Dot3(lDesiredVector, lDesiredVector)));
-        CGS_ASSERT_AT(!IsZeroVmx(mDesiredWorldSpaceNormalizedVectorFromCar, KF_EPSILON),
+        CGS_ASSERT_AT(!IsZeroVmx(mDesiredWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
                    "!IsZero(mDesiredWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 348);                                // :348
     }
 
@@ -435,12 +434,12 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
         const Vector3 lCameraSpaceCarVelocity = Utils::ConsoleVpu::TransformVector(
             Utils::ConsoleVpu::InverseOfMatrixWithOrthonormal3x3(lrCamera.GetTransform()), lrCarState.mLinearVelocity);
 
-        if (IsZeroXZ(lCameraSpaceCarVelocity.mV.x, lCameraSpaceCarVelocity.mV.z, KF_EPSILON)
-            || IsZeroXZ(lrCarState.mLinearVelocity.mV.x, lrCarState.mLinearVelocity.mV.z, KF_EPSILON))
+        if (IsZeroXZ(lCameraSpaceCarVelocity.mV.x, lCameraSpaceCarVelocity.mV.z, rw::math::fpu::EPSILON)
+            || IsZeroXZ(lrCarState.mLinearVelocity.mV.x, lrCarState.mLinearVelocity.mV.z, rw::math::fpu::EPSILON))
         {
             mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(
-                mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, VecFloat(lfT));
-            CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, KF_EPSILON),
+                mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, lfT);
+            CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
                        "!IsZero(mWorldSpaceNormalizedVectorFromCar)");                                   // :425
         }
         else
@@ -458,20 +457,20 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
             {
                 const f32 lfAgreement = (lfControlAgreementWithCamera > 1.0f) ? 1.0f : lfControlAgreementWithCamera;
 
-                CGS_ASSERT_AT(!IsZeroVmx(lNormalisedPlayerVel, KF_EPSILON), "!IsZero(lNormalisedPlayerVel)", CGS_ARTIST_FILE, 404);     // :404
+                CGS_ASSERT_AT(!IsZeroVmx(lNormalisedPlayerVel, rw::math::fpu::EPSILON), "!IsZero(lNormalisedPlayerVel)", CGS_ARTIST_FILE, 404);     // :404
                 mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(
-                    mWorldSpaceNormalizedVectorFromCar, -lNormalisedPlayerVel, VecFloat(lfT * lfAgreement));
+                    mWorldSpaceNormalizedVectorFromCar, -lNormalisedPlayerVel, lfT * lfAgreement);
                 mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(
                     mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar,
-                    VecFloat(lfT * (1.0f - lfAgreement)));
-                CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, KF_EPSILON),
+                    lfT * (1.0f - lfAgreement));
+                CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
                            "!IsZero(mWorldSpaceNormalizedVectorFromCar)");                               // :412
             }
             else
             {
                 mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(
-                    mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, VecFloat(lfT));
-                CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, KF_EPSILON),
+                    mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, lfT);
+                CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
                            "!IsZero(mWorldSpaceNormalizedVectorFromCar)");                               // :418
             }
         }
@@ -481,11 +480,11 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
                                                           mWorldSpaceNormalizedVectorFromCar)));
     }
 
-    CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, KF_EPSILON),
+    CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
                "!IsZero(mWorldSpaceNormalizedVectorFromCar)");                                           // :432
     // `fcmpu d, eps ; bgt` then `fcmpu d, -eps ; bge`: a NaN distance fires it, as on the console.
-    CGS_ASSERT_AT(mfDistance > KF_EPSILON || mfDistance < -KF_EPSILON, "!rw::math::fpu::IsZero(mfDistance)", CGS_ARTIST_FILE, 433); // :433
-    CGS_ASSERT_AT(!IsZeroVmx(Scale(mWorldSpaceNormalizedVectorFromCar, mfDistance), KF_EPSILON),
+    CGS_ASSERT_AT(mfDistance > rw::math::fpu::EPSILON || mfDistance < -rw::math::fpu::EPSILON, "!rw::math::fpu::IsZero(mfDistance)", CGS_ARTIST_FILE, 433); // :433
+    CGS_ASSERT_AT(!IsZeroVmx(Scale(mWorldSpaceNormalizedVectorFromCar, mfDistance), rw::math::fpu::EPSILON),
                "!IsZero(mWorldSpaceNormalizedVectorFromCar * mfDistance)", CGS_ARTIST_FILE, 434);                             // :434
 
     Matrix44Affine lTransform = Utils::CreateLookAt(

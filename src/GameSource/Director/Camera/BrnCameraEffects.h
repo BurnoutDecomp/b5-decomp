@@ -217,6 +217,7 @@ struct CameraEffects
     f32 GetShakeFrequency() const { return mfShakeFrequency; }
     // DWARF BrnCameraEffects.h:313 / :322 / :325 (CameraFinaliser::Update's inlined callees).
     void    SetShakeAmplitude(f32 lfAmplitude) { mfShakeAmplitude = lfAmplitude; }
+    void    SetShakeFrequency(f32 lfFrequency) { mfShakeFrequency = lfFrequency; }
     u8      GetShakeType() const               { return mu8ShakeType; }
     void    SetShakeType(u8 lu8ShakeType)      { mu8ShakeType = lu8ShakeType; }
 
@@ -349,7 +350,18 @@ struct CameraEffects
     // the bars are on and 0 when off. Its readers load the static from memory (ARTIST .data
     // 0x82CDA5E0 = 0.15, eight references: ArbStateCrashMode::Update 0x82235904 and the moments'
     // Update tails).
-    void SetShowBlackBars(bool lbShow) { mfBlackBarAmount = lbShow ? KF_BLACK_BAR_SIZE : 0.0f; }
+    // Two stores (PS3 h:411 / :413; ARTIST 0x822358F8..0x8223590C).
+    void SetShowBlackBars(bool lbShow)
+    {
+        if (lbShow)
+        {
+            mfBlackBarAmount = KF_BLACK_BAR_SIZE;
+        }
+        else
+        {
+            mfBlackBarAmount = 0.0f;
+        }
+    }
 
 private:
     // DWARF BrnCameraEffects.h:293 (`extern float32_t`, a private static member), defined in

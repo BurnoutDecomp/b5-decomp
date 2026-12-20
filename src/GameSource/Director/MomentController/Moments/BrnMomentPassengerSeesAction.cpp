@@ -99,9 +99,15 @@ Moment::EType MomentPassengerSeesAction::GetInstanceType()
 void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
                                        const MomentSharedInfo& lSharedInfo)
 {
-    mfTimeCrashing = lSharedInfo.mpGameState->mbCrashActive
-                         ? lfTimeStep + mfTimeCrashing
-                         : 0.0f;
+    // Two statements: PS3 BrnMomentPassengerSeesAction.cpp:81 and :85.
+    if (lSharedInfo.mpGameState->mbCrashActive)
+    {
+        mfTimeCrashing += lfTimeStep;
+    }
+    else
+    {
+        mfTimeCrashing = 0.0f;
+    }
 
     switch (GetState())
     {
@@ -115,10 +121,10 @@ void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
             // Seed the incident ref to the player (DWARF VehicleRef::SetToPlayer, header-inline: ARTIST
             // 0x8225F040..0x8225F04C stores +0xC = 1, +0 = 0, +8 = 0, +4 = -1 through this = &mIncident)
             // then resolve it (the console build issues the resolve twice, back to back -- kept), and
-            // require the crash vehicle unchanged across the resolve.
+            // require the crash vehicle unchanged across the resolve. Nothing reads the two rows.
             mIncident.SetToPlayer();
-            mIncident.Get(lSharedInfo.mpAllVehicleData);
-            mIncident.Get(lSharedInfo.mpAllVehicleData);
+            const Vector3 lIncidentPos = mIncident.GetVehicle(lSharedInfo).mRaceCarState.mTransform.GetW();   // :106
+            const Vector3 lIncidentVel = mIncident.GetVehicle(lSharedInfo).mRaceCarState.mLinearVelocity;     // :107
 
             if (leIncidentRaceCarIndex == lSharedInfo.mePlayerActiveRaceCarIndex)
             {
@@ -141,11 +147,19 @@ void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
                     return;
                 }
             }
+            else
+            {
+                SetConditionsNotMet();
+                SetCanSwitchToMeNow(false);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            }
         }
-
-        SetConditionsNotMet();
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+        else
+        {
+            SetConditionsNotMet();
+            SetCanSwitchToMeNow(false);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+        }
         return;
     }
 

@@ -32,6 +32,16 @@ namespace BrnDirector
         mpInstance = this;
     }
 
+    // ARTIST inlines it into MainDirector::Prepare (0x8224FBB0..0x8224FBD0): the handler goes on the "Camera" channel
+    // (0x82004154), then the request latch is cleared.
+    bool DirectorDevTools::Prepare()
+    {
+        EA::GameTalk::GameTalkManager::RegisterMessageHandler(
+            EA::GameTalk::GameTalkManager::GetInstance(), &DirectorDevTools::GameTalkMsgHandler, "Camera");
+        muLiveCamRequest = E_LIVECAMREQUEST_NONE;
+        return true;
+    }
+
     void DirectorDevTools::Update(const DirectorIO::InputBuffer* lpInput,
                                   const Camera::Camera& lrCamera)
     {

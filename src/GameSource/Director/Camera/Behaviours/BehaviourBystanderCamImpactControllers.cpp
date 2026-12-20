@@ -219,57 +219,39 @@ void ImpactShakeController::Update(Camera& lrCamera, f32 lfTimestep,
     const f32  kfMaxImpactOutput           = 0.5f;       // :145  flt_82001DA0, first clamp's upper bound
     static f32 kfImpactDampeningSpeedRange = 30.0f;      // :146  0x82CDAD78, low-speed dampening range
 
-    f32 lfStrength = kfScale * lfImpactForce;
+    lfImpactForce *= kfScale;                                                                  // :147
 
-    const f32 lfAbsSpeed =
-        std::fabs(lrVehicleRef.Get(&lrVehicles)->mRaceCarState.mfSpeedMPH);       // veh +0x3CC
+    f32 lfAbsSpeed = rw::math::fpu::Abs(lrVehicleRef.Get(&lrVehicles)->mRaceCarState.mfSpeedMPH);   // :148  veh +0x3CC
     if (lfAbsSpeed < kfImpactDampeningSpeedRange)
     {
-        lfStrength = (lfAbsSpeed / kfImpactDampeningSpeedRange) * lfStrength;
+        lfImpactForce *= lfAbsSpeed / kfImpactDampeningSpeedRange;                             // :151
     }
 
     // clamp(strength, 0.0, 0.5) -- the console's fneg/fsel lower bound then fsub/fsel upper.
-    lfStrength = rw::math::fpu::Clamp(lfStrength, 0.0f, kfMaxImpactOutput);
+    lfImpactForce = rw::math::fpu::Clamp(lfImpactForce, 0.0f, kfMaxImpactOutput);
 
     // Distance fade. asm: lvx camera+0x30 and (vehicle + 0x1F0) + 0x30 -- the position row of
     // the camera's transform and of the car's published RaceCarState::mTransform.
-    const rw::math::vpu::Vector3 lCameraToCar =
-        lrCamera.mTransform.Pos() - lrVehicleRef.Get(&lrVehicles)->mRaceCarState.mTransform.Pos();
-    const f32 lfDistSq = rw::math::vpu::MagnitudeSquared(lCameraToCar);
+    f32 lfDistToPlayerSq = rw::math::vpu::MagnitudeSquared(                                    // :156
+        lrCamera.mTransform.Pos() - lrVehicleRef.Get(&lrVehicles)->mRaceCarState.mTransform.Pos());
     static f32 sfMinDistanceSq = 25.0f;     // :157  0x82CDAD74, distance-fade near radius^2
     static f32 sfMaxDistanceSq = 6400.0f;   // :158  0x82CDAD70, distance-fade far radius^2
-    if (lfDistSq > sfMinDistanceSq)
+    if (lfDistToPlayerSq > sfMinDistanceSq)
     {
-        const f32 lfClamped = rw::math::fpu::Clamp(lfDistSq, sfMinDistanceSq, sfMaxDistanceSq);
-        const f32 lfFade    = 1.0f -
-                              ((lfClamped - sfMinDistanceSq) / (sfMaxDistanceSq - sfMinDistanceSq));
-        lfStrength = lfFade * lfStrength;
+        lfImpactForce *= 1.0f - ((rw::math::fpu::Clamp(lfDistToPlayerSq, sfMinDistanceSq, sfMaxDistanceSq) - sfMinDistanceSq)
+                                 / (sfMaxDistanceSq - sfMinDistanceSq));                       // :161
     }
 
-    // clamp(strength, 0.0, 1.0).
-    lfStrength = rw::math::fpu::Clamp(lfStrength, 0.0f, 1.0f);
+    // clamp(force, 0.0, 1.0).
+    lfImpactForce = rw::math::fpu::Clamp(lfImpactForce, 0.0f, 1.0f);
 
-    mImpactEffect.RegisterImpact(lfStrength / Utils::GetZoomFromFOVDegs(lrCamera.mfFOV));
+    mImpactEffect.RegisterImpact(lfImpactForce / Utils::GetZoomFromFOVDegs(lrCamera.mfFOV));
 
-    // The impact-effect tunings the console builds on the stack for this one call.
-    Utils::CameraImpactEffect::Parameters lParameters;
-    lParameters.mShakeParams.Construct();          // 0.06 / 0.0 / 1.15 / 0.11 (the seed defaults)
-    lParameters.mfShakeDecayFactor    = 0.05f;     // 0x820047C8
-    lParameters.mfShakeMagnitude      = 15.0f;     // 0x820047C4
-    lParameters.mfShakeFrequencyScale = 5.0f;      // 0x8200426C
-
-    const f32 lfImpactFactor = mImpactEffect.GetImpactFactor();   // lfs 0(this), read BEFORE the shake
-
-    mImpactEffect.GetCameraShake().Update(lrCamera.mTransform,
-                                          lParameters.mShakeParams,
-                                          lrRandom,
-                                          lfTimestep * lParameters.mfShakeFrequencyScale,
-                                          lfImpactFactor * lParameters.mfShakeMagnitude);
-
-    // Ease the registered factor back toward zero (fmadds: f = -f * decay + f).
-    mImpactEffect.SetImpactFactor((-mImpactEffect.GetImpactFactor() *
-                                   lParameters.mfShakeDecayFactor) +
-                                  mImpactEffect.GetImpactFactor());
+    // :173 / :176 (PS3 line table): the default impact tunings, then the effect's own update, which the
+    // console expands here (0x8224387C..0x822438CC).
+    Utils::CameraImpactEffect::Parameters lImpactEffectParams;   // :172
+    lImpactEffectParams.Construct();
+    mImpactEffect.Update(lrCamera, lImpactEffectParams, lrRandom, lfTimestep);
 }
 
 } // namespace Camera

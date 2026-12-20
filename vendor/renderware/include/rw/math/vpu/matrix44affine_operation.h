@@ -857,8 +857,8 @@ namespace vpu
 
             const float lfRatio = SLerpDetail::MultiplyAdd(lfSin, RefinedReciprocal(lfTraceMinusOne, 1), 0.0f);   // vmaddcfp128
             const float lfArcTan = XboxMath::XMVectorATan(lfRatio);
-            const float lfSignedPi     = SLerpDetail::CopySign(3.14159274f, lfSin);    // 0x8200174C | sign(s)
-            const float lfSignedHalfPi = SLerpDetail::CopySign(1.57079637f, lfSin);    // 0x82001754 | sign(s)
+            const float lfSignedPi     = SLerpDetail::CopySign(rw::math::fpu::PI, lfSin);       // 0x8200174C | sign(s)
+            const float lfSignedHalfPi = SLerpDetail::CopySign(rw::math::fpu::HALF_PI, lfSin);  // 0x82001754 | sign(s)
             float lfAngle = Greater(0.0f, lfTraceMinusOne) ? Add(lfSignedPi, lfArcTan) : lfArcTan;
             if (Equal(0.0f, lfTraceMinusOne))
             {
@@ -1114,14 +1114,14 @@ namespace vpu
         float lfAngle;
         if (lfTwoCos == 0.0f)
         {
-            lfAngle = 1.5707964f;                 // v33[0] in the frame, dumped
+            lfAngle = rw::math::fpu::HALF_PI;     // v33[0] in the frame, dumped
         }
         else
         {
             lfAngle = std::atan(lfTwoSin / lfTwoCos);
             if (lfTwoCos < 0.0f)
             {
-                lfAngle = 3.1415927f + lfAngle;   // v29 in the frame, dumped
+                lfAngle = rw::math::fpu::PI + lfAngle;   // v29 in the frame, dumped
             }
         }
         lrOutAngleRads = lfAngle;

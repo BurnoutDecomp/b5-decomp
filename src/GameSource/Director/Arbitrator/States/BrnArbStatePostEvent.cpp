@@ -268,7 +268,7 @@ namespace BrnDirector
             {
                 meState       = E_STATE_ACTIVE;   // +0x188 = 2
                 mbPlayedFlash = false;            // +0x184 = 0
-                lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
                 // fall through into the ACTIVE work.
             }
             else
@@ -296,11 +296,8 @@ namespace BrnDirector
                 // "GetPostEventMovieData" accessor. Spelled out here; the retired
                 // DirectorResourceManager fork in BrnBehaviourIceAnim.h records the same
                 // finding.
-                const void* lpShotData = lrSharedInfo.mpDirectorResourceManager->GetBurnoutLicense().GetShotListData(0);
-
                 mPostEventCam.Get()->ChangeMovie(
-                    reinterpret_cast<Camera::BehaviourIceAnim::ShotReference*>(
-                        const_cast<void*>(lpShotData != 0 ? lpShotData : Attrib::DefaultDataArea(0x18u))),
+                    &lrSharedInfo.mpDirectorResourceManager->GetBurnoutLicense().ShotList(0),
                     *lrSharedInfo.mpDirectorResourceManager);
             }
 
@@ -313,13 +310,13 @@ namespace BrnDirector
                     // camera to finish, and latch the flash gate.
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
                                                   "Car_Reset", 1.0f);
-                    lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+                    lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
                     mbPlayedFlash = true;   // +0x184 = 1
                 }
                 else
                 {
                     // Already flashed: force the gameplay camera to finish and hand back.
-                    lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+                    lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
                     ArbUtils::ChangeToState<EState>(
                         this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                         meState, E_STATE_CHANGING_TO_ROAMING);

@@ -61,7 +61,6 @@ namespace
     const f32 KF_YAW_MAX                = 179.0f;   // flt_82001B3C (clamp / softening limit, +deg)
     const f32 KF_YAW_MIN                = -179.0f;  // flt_82001B40 (clamp / softening limit, -deg)
     const f32 KF_YAW_SPRING_BAND        = 169.0f;   // flt_82009C84/flt_82009C80 (+/- soft-spring band)
-    const f32 KF_YAW_ROTATED_EPSILON    = 1.1920929e-7f;  // flt_82001770 / flt_82002514 (+/-)
 
     // flt_82CDAD50 -- the lerp amount easing mfYawReturnRate toward KF_YAW_RETURN_TARGET.
     // ⛔ VALUE CORRECTION 2026-08-20: this was a PLACEHOLDER 0.1f carrying an explicit
@@ -157,7 +156,7 @@ void CameraSphericalRotationController::Update(f32 lfTimestep, Vector2 lStick,
     }
 
     // Rotated tracking: near-zero yaw counts as un-rotated (accumulate the un-rotated time).
-    if (mfYawDegs > KF_YAW_ROTATED_EPSILON || mfYawDegs < -KF_YAW_ROTATED_EPSILON)
+    if (mfYawDegs > rw::math::fpu::EPSILON || mfYawDegs < -rw::math::fpu::EPSILON)
     {
         mbIsRotated     = true;
         mfUnRotatedTime = 0.0f;

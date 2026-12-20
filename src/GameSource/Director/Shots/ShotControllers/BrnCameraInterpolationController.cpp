@@ -427,7 +427,7 @@ void CameraInterpolationController::Update(Camera::Camera&       lrCamera,
         lrCamera.mTransform = Camera::Utils::DirectionPreservingSLerp(
             lrCamera.mTransform, lrTo.mTransform,
             mRotationInterpolater.GetLastAxis(),
-            mRotationInterpolater.GetWasInvertedLastTime(), VecFloat(lfT));
+            mRotationInterpolater.GetWasInvertedLastTime(), lfT);
         lrCamera.ValidateTransformWithDebugInfo();    }
     else
     {

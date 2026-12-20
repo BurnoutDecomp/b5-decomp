@@ -72,14 +72,12 @@ namespace Utils
         //   pitch, and it does so for every consumer of these two, not just the chase cam.
         f32 GetYawRotationAngleRads() const
         {
-            const f32 KF_DEGS_TO_RADS = 0.017453292f;   // flt_82001744, dumped
-            return (mbIsLookback ? 180.0f : mfYawDegs) * KF_DEGS_TO_RADS;
+            return (mbIsLookback ? 180.0f : mfYawDegs) * rw::math::fpu::DEGREES_TO_RADIANS;
         }
 
         f32 GetPitchRotationAngleRads() const
         {
-            const f32 KF_DEGS_TO_RADS = 0.017453292f;   // flt_82001744, dumped
-            return (mbIsLookback ? 0.0f : mPitchMover.GetCurrentValue()) * KF_DEGS_TO_RADS;
+            return (mbIsLookback ? 0.0f : mPitchMover.GetCurrentValue()) * rw::math::fpu::DEGREES_TO_RADIANS;
         }
 
         // ⭐⭐ THE LOOKBACK EDGE PAIR + IsRotated ARE BODIED AS OF 2026-08-02 (final-camera

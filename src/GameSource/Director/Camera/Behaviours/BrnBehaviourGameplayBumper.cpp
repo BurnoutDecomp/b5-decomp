@@ -252,11 +252,10 @@ bool BehaviourGameplayBumper::Update(Camera& lrCamera, const BehaviourSharedInfo
     // value; the compare is `vcmpgtfp.` against a splat of flt_82001770 (dumped: FLT_EPSILON)
     // and the branch taken is the CR6 "none true" bit -- i.e. fall back only when NO lane
     // exceeds it. The fallback is world up, built on the stack as {0, 1, 0}.
-    const f32 KF_DEGENERATE_EPSILON = 1.1920928955078125e-07f;   // flt_82001770, dumped
     Vector3 lBlendedUp;
-    if (rw::math::fpu::Abs(lSurfaceUp.mV.x) > KF_DEGENERATE_EPSILON
-        || rw::math::fpu::Abs(lSurfaceUp.mV.y) > KF_DEGENERATE_EPSILON
-        || rw::math::fpu::Abs(lSurfaceUp.mV.z) > KF_DEGENERATE_EPSILON)
+    if (rw::math::fpu::Abs(lSurfaceUp.mV.x) > rw::math::fpu::EPSILON
+        || rw::math::fpu::Abs(lSurfaceUp.mV.y) > rw::math::fpu::EPSILON
+        || rw::math::fpu::Abs(lSurfaceUp.mV.z) > rw::math::fpu::EPSILON)
     {
         lBlendedUp = rw::math::vpu::Normalize(lSurfaceUp);   // vrsqrtefp + two Newton steps
     }
@@ -382,7 +381,7 @@ bool BehaviourGameplayBumper::Update(Camera& lrCamera, const BehaviourSharedInfo
     const bool lbLookback = lrInfo.mRotationController.IsLookback();
     if (lbLookback)
     {
-        const f32 KF_LOOKBACK_YAW_RADS = -3.1415927410125732f;   // flt_82004964, dumped
+        const f32 KF_LOOKBACK_YAW_RADS = -rw::math::fpu::PI;   // flt_82004964, dumped
         const f32 lfCos = rw::math::fpu::Cos(KF_LOOKBACK_YAW_RADS);
         const f32 lfSin = rw::math::fpu::Sin(KF_LOOKBACK_YAW_RADS);
 

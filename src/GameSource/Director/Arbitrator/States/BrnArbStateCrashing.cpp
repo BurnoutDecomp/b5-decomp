@@ -77,7 +77,6 @@ namespace BrnDirector
 
         // The bystander moment's perceived-distance squash once it has held the crash for
         // longer than kfMomentTime -- pull the framing in so a long crash stays readable.
-        const f32 KF_BYSTANDER_PERCEIVED_DISTANCE_FACTOR = 0.5f;   // flt_82001DA0
 
         // The moment weightings Construct registers with. The three tumbling/bystander
         // candidates share one register (f31, loaded once from flt_82004014); the hard stop
@@ -96,7 +95,6 @@ namespace BrnDirector
         // How long the crash must still have left before the director is allowed to cut to a
         // different camera (Update passes `mfCrashTimeRemaining <= 1.0f` as
         // lbTooLateToSwitchCameras).
-        const f32 KF_NO_CUT_CRASH_TIME_REMAINING = 1.0f;   // flt_82001C98
 
         // The state must have been running for at least this many frames before Prepare will
         // accept "no valid moments" as merely not-ready-yet rather than a failure.
@@ -116,7 +114,6 @@ namespace BrnDirector
         const char* const KPC_HOOK_WRECKED           = "Wrecked";
         const char* const KPC_HOOK_CAR_RESET         = "Car_Reset";
         const char* const KPC_HOOK_BLACK_FADE_IN     = "BlackFadeIn_Quick";
-        const f32         KF_EFFECT_BLEND            = 1.0f;   // flt_82001C98
 
         // The debug-log / debug-print colours (the raw RGBA immediates the asm passes).
         // KU_LOG_COLOUR_MOMENT retired (no DWARF name): its 4 use(s) spell rw::RGBA(255, 0, 0, 255), the immediate the u32 constant gave
@@ -312,19 +309,19 @@ namespace BrnDirector
         // DWARF locals lbIsNormalHardStopMoment :668, lbIsNonNormalHardStopMoment :672,
         // lbIsHighEnergyHardStopMoment :676, lbIsLowEnergyCrash :680. The hard-stop test is repeated in each
         // (ARTIST calls GetSelectedMoment at 0x8224F904, 0x8224F940 and 0x8224F97C).
-        const bool lbIsNormalHardStopMoment =
+        bool lbIsNormalHardStopMoment =
             mMomentSelector.HasSelectedMoment() &&
             mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP &&
             lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_NORMAL;       // 0x8224F918
-        const bool lbIsNonNormalHardStopMoment =
+        bool lbIsNonNormalHardStopMoment =
             mMomentSelector.HasSelectedMoment() &&
             mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP &&
             lrSharedInfo.mpPlayerTracker->GetCrashType() != VehicleTracker::E_CRASH_NORMAL;       // 0x8224F954
-        const bool lbIsHighEnergyHardStopMoment =
+        bool lbIsHighEnergyHardStopMoment =
             mMomentSelector.HasSelectedMoment() &&
             mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP &&
             lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_HIGH_ENERGY;  // 0x8224F990
-        const bool lbIsLowEnergyCrash =
+        bool lbIsLowEnergyCrash =
             lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_LOW_ENERGY;   // 0x8224F9C0
 
         // DWARF lbDontSetRealTime :693 is at function scope (depth 1), not inside the slomo arm.
@@ -428,7 +425,7 @@ namespace BrnDirector
             // takes the EXTERNAL (chase) handle's produced camera directly here, not the
             // flag-selected one (`addi r3, container, 4` with no lookback test).
             GetNonConstCamera() =
-                lrSharedInfo.mpSharedCameraContainer->mGameplayExternal.GetCamera();
+                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetCamera();
 
             if (mMomentSelector.GetNumValidMoments() > 0 &&
                 mfFailsafeTimer > KF_FAILSAFE_TIME &&
@@ -564,7 +561,8 @@ namespace BrnDirector
         }
         else if (!lrSharedInfo.mpGameState->mbCrashActive)     // +0xF9 -- the crash has ended
         {
-            if (!mbPlayerWasWreckedThisCrash)
+            bool lbIsHardReset = mbPlayerWasWreckedThisCrash;   // DWARF :602
+            if (!lbIsHardReset)
             {
                 // Is the shared gameplay camera's PRIMARY (external/chase) behaviour the live
                 // one this frame? (DWARF SharedCameraContainer::IsUsingGameplayExternal:
@@ -575,7 +573,7 @@ namespace BrnDirector
                     // is nothing to hold, so reset straight out.
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
                                                   *lrSharedInfo.mpEffectInterface,
-                                                  KPC_HOOK_CAR_RESET, KF_EFFECT_BLEND);
+                                                  KPC_HOOK_CAR_RESET, 1.0f /* 0x82001C98 */);
                     meState = E_STATE_CHANGING_TO_ROAMING;
                 }
                 else
@@ -619,12 +617,12 @@ namespace BrnDirector
 
                 // Re-arm the chase camera behind the fade so it snaps back to the car instead of
                 // easing in from wherever the crash left it (the same three stores
-                // SharedCameraContainer::ForcePrimaryGameplayBehaviourToFinish makes).
-                lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+                // BehaviourGameplayExternal::SnapToCar makes).
+                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
 
                 Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
                                               *lrSharedInfo.mpEffectInterface,
-                                              KPC_HOOK_BLACK_FADE_IN, KF_EFFECT_BLEND);
+                                              KPC_HOOK_BLACK_FADE_IN, 1.0f /* 0x82001C98 */);
 
                 GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
 
@@ -742,21 +740,23 @@ namespace BrnDirector
 
             // GameState +0xFC: how much crash is left. Under a second and the director stops cutting.
             // (DWARF :297)
-            const bool lbTooLateToSwitchCameras =
-                lSharedInfo.mpGameState->mfCrashTimeRemaining <= KF_NO_CUT_CRASH_TIME_REMAINING;
+            bool lbTooLateToSwitchCameras =
+                lSharedInfo.mpGameState->mfCrashTimeRemaining <= 1.0f /* 0x82001C98 */;
             SelectNormalCrashCamera(lSharedInfo, lbTooLateToSwitchCameras);
 
             // PlayerCrashInfo +0x26 -- "the player was WRECKED in this crash", which upgrades the
             // screen effect from "Crash" to "Wrecked" and latches the wrecked exit in
             // ProcessPossibleStateChanges.
+            // Two complete calls (PS3 BrnArbStateCrashing.cpp:301 / :303 / :304 and :308; one test in ARTIST, 0x8226C288).
             if (lSharedInfo.mpPlayerCrashInfo->mbWrecked)
             {
                 mbPlayerWasWreckedThisCrash = true;     // +0x3BF
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, KPC_HOOK_WRECKED, 1.0f /* 0x82001C98 */);
             }
-
-            Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface,
-                                          lSharedInfo.mpPlayerCrashInfo->mbWrecked ? KPC_HOOK_WRECKED : KPC_HOOK_CRASH,
-                                          KF_EFFECT_BLEND);
+            else
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, KPC_HOOK_CRASH, 1.0f /* 0x82001C98 */);
+            }
 
             // A totalled player gets the spiralling deathcam over everything else.
             if (mbShouldUseDeathcam)     // +0x3BE
@@ -769,7 +769,7 @@ namespace BrnDirector
                 }
             }
 
-            bool lbHasChangedState = false;   // DWARF :322
+            bool lbHasChangedState;   // DWARF :322; not initialised (ARTIST stores nothing before 0x8226C2FC), the callee writes it first
             ProcessPossibleStateChanges(lSharedInfo, &lbHasChangedState);
 
             if (!lbHasChangedState)
@@ -799,7 +799,7 @@ namespace BrnDirector
                 {
                     MomentBystanderSeesAction& lMomentBystanderSeesAction =      // DWARF :351
                         static_cast<MomentBystanderSeesAction&>(*mMomentSelector.GetSelectedMoment());
-                    lMomentBystanderSeesAction.SetPerceivedDistanceModificationFactor(KF_BYSTANDER_PERCEIVED_DISTANCE_FACTOR);
+                    lMomentBystanderSeesAction.SetPerceivedDistanceModificationFactor(0.5f /* 0x82001DA0 */);
                 }
 
                 mfTimeActive += lSharedInfo.mfTimestep;   // +0x3B0
@@ -810,7 +810,7 @@ namespace BrnDirector
         case E_STATE_AFTERCRASH:
             // Hold the chase camera for kfAfterCrashTime, then start interpolating home.
             GetNonConstCamera() =
-                lSharedInfo.mpSharedCameraContainer->mGameplayExternal.GetCamera();
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetCamera();
 
             if (mfTimeActive > KF_AFTERCRASH_TIME)
             {
@@ -849,7 +849,7 @@ namespace BrnDirector
 
         case E_STATE_INTERPOLATING_TO_ROAMING:
             GetNonConstCamera() =
-                lSharedInfo.mpSharedCameraContainer->mGameplayExternal.GetCamera();
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetCamera();
 
             if (lSharedInfo.mpStateContainer->mArbStateRoaming.Prepare(lSharedInfo))
             {

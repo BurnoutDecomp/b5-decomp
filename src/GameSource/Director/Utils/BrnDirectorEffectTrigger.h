@@ -112,16 +112,11 @@ namespace BrnDirector
         // True when an effect hook is currently requested (the byte at +0xD37).
         bool HasCurrentEffectName() const { return mbHasCurrentEffectName; }
 
-        // The name of the currently-requested effect hook. NOTE: the original shape
-        // returns `const HookNameStringWrapper&`; the established consumers
-        // (ArbStateRankUp) strcmp the raw string, so this home keeps the char*
-        // form -- same bytes (the wrapper IS the char[33]).
-        // In the class TU: the tripwire, then the name (the console returns the
-        // wrapper's address == its string; non-gating).
-        const char* GetCurrentEffectName() const
+        // DWARF h:112. Its users compare through HookNameStringWrapper's == / != (the same strcmp).
+        const HookNameStringWrapper& GetCurrentEffectName() const
         {
             CGS_ASSERT_AT(mbHasCurrentEffectName, "HasCurrentEffectName()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 112);   // non-gating
-            return mCurrentEffectName.mHookNameString;
+            return mCurrentEffectName;
         }
 
         // Their own ledger functions (declaration-only here).

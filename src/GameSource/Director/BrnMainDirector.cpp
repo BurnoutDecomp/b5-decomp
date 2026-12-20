@@ -443,11 +443,7 @@ namespace BrnDirector
         {
         case 0:
             lpAsCollisionGenerator(&mCgsCamera)->Destruct();
-            // 0x8224FBB0..0x8224FBCC: the dev-tools GameTalk handler on the "Camera" channel (0x82004154).
-            EA::GameTalk::GameTalkManager::RegisterMessageHandler(
-                EA::GameTalk::GameTalkManager::GetInstance(), &DirectorDevTools::GameTalkMsgHandler, "Camera");
-            // FLAG: ARTIST then stores 0 to the dev-tools latch (`stw r28, 0(r31)` 0x8224FBD0, the head word of
-            // mDirectorDevTools); muLiveCamRequest is private to DirectorDevTools and needs a header grant.
+            mDirectorDevTools.Prepare();   // inlined, 0x8224FBB0..0x8224FBD0; it cannot fail
             // fall through
         case 1:
             miPrepareStage = 1;
@@ -1221,13 +1217,6 @@ namespace BrnDirector
     // its f32-overflow-to-QNaN is not modelled (a light 1.8e19 m away), nor the VMX denormal flush (ROUNDING_RULE 6):
     // the differences of world positions and a unit forward cannot reach the denormal range.
     // ------------------------------------------------------------------------
-    namespace
-    {
-        // flt_8200173C == 0x7F7FFFFF (x360rd), splatted into lClosestLight: no light is nearer yet.
-        const f32 KF_TRAFFIC_LIGHT_SPACE_NO_LIGHT_YET = FLT_MAX;
-
-    }
-
     void MainDirector::CalcTrafficLightSpace(const DirectorInputOutput* lpIO)
     {
         if (maGameState.mpEventJLBox == 0)
@@ -1236,10 +1225,10 @@ namespace BrnDirector
         }
 
         const s32 liNumLightControllers = maGameState.mpEventJLBox->GetNumLights();
-        VecFloat lClosestLight(KF_TRAFFIC_LIGHT_SPACE_NO_LIGHT_YET);
+        VecFloat lClosestLight(rw::math::fpu::MAX_FLOAT);   // 0x8200173C
 
-        const Vector3 lPlayerPos = mAllVehicleData.GetPlayer().mRaceCarState.mTransform.wAxis;
-        const Vector3 lPlayerZ   = mAllVehicleData.GetPlayer().mRaceCarState.mTransform.zAxis;
+        const Vector3 lPlayerPos = mAllVehicleData.GetPlayer().mRaceCarState.mTransform.GetW();
+        const Vector3 lPlayerZ   = mAllVehicleData.GetPlayer().mRaceCarState.mTransform.GetZ();
 
         const BrnTraffic::TrafficLightCollection& lTrafficLightCollection =
             lpIO->mpWorldMap->GetTrafficData()->mTrafficLights;

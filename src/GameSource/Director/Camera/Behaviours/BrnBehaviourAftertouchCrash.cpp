@@ -567,7 +567,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
         }
 
         // IsZero(velocity) against EPSILON (flt_82001770), 0x822284E8..0x82228520.
-        if (IsZeroVmx(lrCarState.mLinearVelocity, rw::math::fpu::KF_IS_ZERO_TOLERANCE))
+        if (IsZeroVmx(lrCarState.mLinearVelocity, rw::math::fpu::EPSILON))
         {
             // Stationary: sit behind the car's own nose (var_1E0 == the lagged frame's z row).
             mDesiredWorldSpaceNormalizedVectorFromCar = lCarTransform.zAxis;
@@ -688,12 +688,12 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
 
     // .cpp:273..:276 -- the desired direction FROM the car TO the camera (0x822288C4..0x82228998): |look|^2 by
     // vmsum3fp128 @0x822288F0, the refined estimate (NO zero guard: IsZero was tested), look * it, then the sign flip.
-    if (!IsZeroVmx(lLookDirection, rw::math::fpu::KF_IS_ZERO_TOLERANCE))
+    if (!IsZeroVmx(lLookDirection, rw::math::fpu::EPSILON))
     {
         mDesiredWorldSpaceNormalizedVectorFromCar = rw::math::vpu::Negate(
             lLookDirection * RefinedReciprocalSqrt(Dot3(lLookDirection, lLookDirection)));   // stvx128 +0x2D0
         CGS_ASSERT_AT(!IsZeroVmx(mDesiredWorldSpaceNormalizedVectorFromCar,
-                              rw::math::fpu::KF_IS_ZERO_TOLERANCE),
+                              rw::math::fpu::EPSILON),
                    "!IsZero(mDesiredWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 276);         // .cpp:276
     }
 
@@ -766,7 +766,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
 
         // .cpp:362..:369 -- a collapsed result falls back to +Z (gKVector, unk_82181520), and
         // the direction is re-normalised (vmsum3fp128 @0x82228C70, the refined estimate, NO zero guard).
-        if (IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::KF_IS_ZERO_TOLERANCE))
+        if (IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON))
         {
             mWorldSpaceNormalizedVectorFromCar = rw::math::vpu::GetVector3_ZAxis();
         }
@@ -777,15 +777,15 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     // .cpp:372..:375 -- the four tripwires, in the console's order and polarity.
     CGS_ASSERT_AT(rw::math::vpu::IsValid(mWorldSpaceNormalizedVectorFromCar),
                "IsValid(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 372);                    // :372
-    CGS_ASSERT_AT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::KF_IS_ZERO_TOLERANCE),
+    CGS_ASSERT_AT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::EPSILON),
                "!IsZero(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 373);                    // :373
     // `fcmpu d, eps ; bgt` then `fcmpu d, -eps (flt_82002514) ; bge`: the tripwire fires unless
     // one of the two ordered compares holds -- so a NaN distance fires it, as on the console.
-    CGS_ASSERT_AT(mfDistance > rw::math::fpu::KF_IS_ZERO_TOLERANCE
-               || mfDistance < -rw::math::fpu::KF_IS_ZERO_TOLERANCE,
+    CGS_ASSERT_AT(mfDistance > rw::math::fpu::EPSILON
+               || mfDistance < -rw::math::fpu::EPSILON,
                "!rw::math::fpu::IsZero(mfDistance)", CGS_ARTIST_FILE, 374);                             // :374
     CGS_ASSERT_AT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar * mfDistance,
-                          rw::math::fpu::KF_IS_ZERO_TOLERANCE),
+                          rw::math::fpu::EPSILON),
                "!IsZero(mWorldSpaceNormalizedVectorFromCar * mfDistance)", CGS_ARTIST_FILE, 375);       // :375
 
     // .cpp:381..:383 -- the camera sits mfDistance out along its direction from the lagged car

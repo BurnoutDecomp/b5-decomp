@@ -93,7 +93,7 @@ bool BehaviourHeliCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
     lrCamera.ValidateTransformWithDebugInfo();
 
     const AABBox lNoBounds = {};
-    mLooker.Update(VecFloat(lfTimestep), mRandom, mpParameters->mLookerParams, lrCamera,
+    mLooker.Update(lfTimestep, mRandom, mpParameters->mLookerParams, lrCamera,
                    lrPlayerTransform, lrPlayer.mRaceCarState.mLinearVelocity, lNoBounds);
     mTransform = lrCamera.mTransform;
 

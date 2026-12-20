@@ -313,8 +313,7 @@ void BehaviourGameplayExternal::Construct()
 //   "offsets whose members are not identified"). Behaviour +656 == 0x290 and +670 == 0x29E
 //   are mCollisionPolicy (@+0x50) +0x240 and +0x24E -- mfMaxRadius and
 //   mbResetVehicleCollision, now carved into BrnCollisionPolicy.h from the DecFIGS DWARF.
-//   The identical triple is what SharedCameraContainer::ForcePrimaryGameplayBehaviourToFinish
-//   re-issues from outside; see BrnDirectorArbitratorSharedCameraContainer.cpp.
+//   The three stores are SnapToCar(true), which the arbitrator states call from outside.
 // ============================================================================
 bool BehaviourGameplayExternal::Prepare(const BehaviourSharedPrepareReleaseInfo& /*lrInfo*/)
 {
@@ -324,10 +323,7 @@ bool BehaviourGameplayExternal::Prepare(const BehaviourSharedPrepareReleaseInfo&
     mfJumpFOV = 80.0f;                        // *(this + 2904)
     mLastPlayerTransform.SetIdentity();       // four vec stores at this+2720
 
-    SnapToCar(true);                          // *(this + 2909) = 1
-
-    mCollisionPolicy.ResetRadiusSmoothing();  // *(this + 656) = FLT_MAX   (policy +0x240)
-    mCollisionPolicy.ResetTrafficCollision(); // *(this + 670) = 1         (policy +0x24E)
+    SnapToCar(true);                          // this + 2909 = 1, + 656 = FLT_MAX, + 670 = 1
 
     SetPrepared();                            // *(this + 8) = 1
     return true;
@@ -848,11 +844,11 @@ void BehaviourGameplayExternal::UpdateJumping(const BehaviourSharedInfo& lrInfo,
             // -0.017453292 on the other -- i.e. the coin flip picks the SIGN of the roll.
             if (lrInfo.mpRandom->RandomBool())
             {
-                mfDutchVelocity = kfJumpParamsDutchInitialVelocity * -0.017453292f; // .cpp:977
+                mfDutchVelocity = kfJumpParamsDutchInitialVelocity * -rw::math::fpu::DEGREES_TO_RADIANS; // .cpp:977
             }
             else
             {
-                mfDutchVelocity = kfJumpParamsDutchInitialVelocity *  0.017453292f; // .cpp:981
+                mfDutchVelocity = kfJumpParamsDutchInitialVelocity *  rw::math::fpu::DEGREES_TO_RADIANS; // .cpp:981
             }
 
             mfTimeInJump  = 0.0f;                                        // .cpp:984
@@ -1485,7 +1481,7 @@ void BehaviourGameplayExternal::UpdateLooking(f32& lfFOVInOut,
 
     // .cpp:710/:713 -- crossfade the camera's car-space offset INTO the orbit centre.
     lPivot = lPivot + lCarSpaceOffset * mfCenteringFactor;
-    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot, rw::math::fpu::KF_IS_ZERO_TOLERANCE),
+    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot),
                "!IsZero(lPivot)");                                                // .cpp:711
     lCarSpaceOffset = lCarSpaceOffset * (1.0f - mfCenteringFactor);               // .cpp:713
 
@@ -1505,7 +1501,7 @@ void BehaviourGameplayExternal::UpdateLooking(f32& lfFOVInOut,
                "!rw::math::fpu::IsZero(lfWidth)", CGS_ARTIST_FILE, 796);                                // .cpp:722
     lfWidth /= lfLength;   // a WIDTH-TO-LENGTH RATIO from here on (DWARF: lrSideScale)
 
-    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot, rw::math::fpu::KF_IS_ZERO_TOLERANCE),
+    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot),
                "!IsZero(lPivot)");                                                // .cpp:731
 
     // .cpp:732 -- looking sideways widens (or narrows) the orbit by the car's own aspect
@@ -1516,7 +1512,7 @@ void BehaviourGameplayExternal::UpdateLooking(f32& lfFOVInOut,
         rw::math::fpu::Abs(rw::math::vpu::Dot(lLookDirection,
                                               Vector2(1.0f, 0.0f)));
     lPivot = lPivot * (1.0f + (lfWidth - 1.0f) * lrSideScaleAmount * 0.25f);
-    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot, rw::math::fpu::KF_IS_ZERO_TOLERANCE),
+    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot),
                "!IsZero(lPivot)");                                                // .cpp:733
 
     // How far behind the car the player is looking, 0..1.
@@ -1524,7 +1520,7 @@ void BehaviourGameplayExternal::UpdateLooking(f32& lfFOVInOut,
         rw::math::fpu::Clamp(rw::math::vpu::Dot(lLookDirection,
                                                 Vector2(0.0f, -1.0f)).GetFloat(),
                              0.0f, 1.0f);
-    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot, rw::math::fpu::KF_IS_ZERO_TOLERANCE),
+    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot),
                "!IsZero(lPivot)");                                                // .cpp:745
 
     // .cpp:749 -- pull the orbit centre in toward the car's midpoint as the player looks

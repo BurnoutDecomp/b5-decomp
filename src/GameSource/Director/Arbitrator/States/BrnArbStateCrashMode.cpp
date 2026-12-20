@@ -68,14 +68,11 @@ namespace BrnDirector
         // ---- shared read-only literals the console loads -------------------------------
         // KF_UNIT: the pooled literal 1.0f at its uses (ARTIST __real 0x82001C98; one name could not be defined in several unity members)
         // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0; one name could not be defined in several unity members)
-        const f32 KF_HIT_COUNT_CAP = 5.0f;          // vehicle-hit-count blur cap
 
         // The motion-blur "dead-zone" the ACTIVE path tests mfCurrentBlur against before pushing
         // a blur request. The console's bounds are ASYMMETRIC (read off the instructions, not a
         // decompiler's +/-eps simplification): the blur is treated as "settled" only while
         // KF_BLUR_DEADZONE_LO <= mfCurrentBlur <= KF_BLUR_DEADZONE_HI.
-        const f32 KF_BLUR_DEADZONE_HI = 3.3333334e-5f;  // blur > this -> not settled
-        const f32 KF_BLUR_DEADZONE_LO = 1.1920929e-7f;  // blur >= this -> maybe settled
 
         // The two time-dilation factors a close-up requests (DoCloseup) are CameraEffects' header constants
         // Camera::KF_SUPER_SLO_MO_FACTOR (1/30) and Camera::KF_SLO_MO_FACTOR (2/7), DWARF BrnCameraEffects.h:36 / :37
@@ -87,11 +84,6 @@ namespace BrnDirector
         // The motion-blur "shake/strobe" type id the blur-shake request carries.
         const u8 KU8_BLUR_SHAKE_TYPE = 8;
 
-        // Clamp a value to >= 0.0f, returning 0.0f for negatives (the console's select idiom).
-        inline f32 ClampToNonNegative(f32 lfValue)
-        {
-            return (lfValue >= 0.0f) ? lfValue : 0.0f;
-        }
     }
 
     // ------------------------------------------------------------------------
@@ -236,15 +228,16 @@ namespace BrnDirector
             }
             // Entered ACTIVE: seed the intro flash / borders / blur block, then run the ACTIVE
             // body this same frame (the console falls case-1 through into case-2).
-            mfBlurInTime  = KF_INTRO_BLUR_IN_DURATION;   // +0x1A0
-            mfMaximumBlur = KF_INTRO_BLUR_MAXIMUM;       // +0x1AC
-            mbLinearBlurRamp = false;                    // +0x1B4 = 0
-            mbBlurShake      = false;                    // +0x1B5 = 0
-            meState = E_STATE_ACTIVE;                    // +0x194 = 2
-            mfFlashTime    = KF_INTRO_FLASH_DURATION;    // +0x198
-            mfBordersTime  = KF_INTRO_BORDERS_DURATION;  // +0x19C
-            mfBlurOutTime  = KF_INTRO_BLUR_OUT_DURATION; // +0x1A4
-            mfBlurRampSpeed = KF_INTRO_BLUR_RAMP_SPEED;  // +0x1B0
+            // Statement order: PS3 BrnArbStateCrashMode.cpp:124..:132.
+            meState          = E_STATE_ACTIVE;
+            mfFlashTime      = KF_INTRO_FLASH_DURATION;
+            mfBordersTime    = KF_INTRO_BORDERS_DURATION;
+            mfBlurInTime     = KF_INTRO_BLUR_IN_DURATION;
+            mfBlurOutTime    = KF_INTRO_BLUR_OUT_DURATION;
+            mfBlurRampSpeed  = KF_INTRO_BLUR_RAMP_SPEED;
+            mfMaximumBlur    = KF_INTRO_BLUR_MAXIMUM;
+            mbLinearBlurRamp = false;
+            mbBlurShake      = false;
             // The console falls case 1 through into case 2 (the ACTIVE body runs this same frame).
 
         case E_STATE_ACTIVE:
@@ -338,21 +331,21 @@ namespace BrnDirector
             // ramp speed (names by DWARF line order against the addresses, see the block above).
             if (lrSharedInfo.mpGameState->mShowTimeInfo.mbVehicleImpactThisFrame)   // +0x1E9
             {
-                mbBlurShake     = true;                       // +0x1B5 = 1
-                mfBlurInTime    = KF_DEFAULT_BLUR_DURATION;   // +0x1A0
-                mfBlurOutTime   = KF_DEFAULT_BLUR_DURATION;   // +0x1A4
-                mfBlurRampSpeed = KF_DEFAULT_BLUR_RAMP_SPEED; // +0x1B0
-                mfMaximumBlur   = 1.0f;                       // +0x1AC
-                mbLinearBlurRamp = true;                      // +0x1B4 = 1
+                mfBlurInTime     = KF_DEFAULT_BLUR_DURATION;
+                mfBlurOutTime    = KF_DEFAULT_BLUR_DURATION;
+                mfBlurRampSpeed  = KF_DEFAULT_BLUR_RAMP_SPEED;
+                mfMaximumBlur    = 1.0f;
+                mbLinearBlurRamp = true;
+                mbBlurShake      = true;
             }
             else if (lrSharedInfo.mpGameState->mShowTimeInfo.mbExtraSpinThisFrame)  // +0x1EC
             {
-                mbBlurShake     = false;                       // +0x1B5 = 0
-                mfBlurInTime    = KF_EXTRA_SPIN_BLUR_DURATION; // +0x1A0
-                mfBlurOutTime   = KF_EXTRA_SPIN_BLUR_DURATION; // +0x1A4
-                mfBlurRampSpeed = KF_DEFAULT_BLUR_RAMP_SPEED;  // +0x1B0
-                mfMaximumBlur   = KF_EXTRA_SPIN_BLUR_MAXIMUM;  // +0x1AC
-                mbLinearBlurRamp = true;                       // +0x1B4 = 1
+                mfBlurInTime     = KF_EXTRA_SPIN_BLUR_DURATION;
+                mfBlurOutTime    = KF_EXTRA_SPIN_BLUR_DURATION;
+                mfBlurRampSpeed  = KF_DEFAULT_BLUR_RAMP_SPEED;
+                mfMaximumBlur    = KF_EXTRA_SPIN_BLUR_MAXIMUM;
+                mbLinearBlurRamp = true;
+                mbBlurShake      = false;
             }
 
             // ---- ramp the motion blur in / out ------------------------------------------
@@ -369,7 +362,7 @@ namespace BrnDirector
                 // The combo level scales the shake amount, clamped to [1, 5] (0x82235790: `lwz
                 // 0x1E0` -> extsw/fcfid, i.e. ShowTimeInfo::miComboLevel as a float).
                 f32 lfShakeAmplitude = rw::math::fpu::Clamp(
-                    static_cast<f32>(lrSharedInfo.mpGameState->mShowTimeInfo.miComboLevel), 1.0f, KF_HIT_COUNT_CAP);
+                    static_cast<f32>(lrSharedInfo.mpGameState->mShowTimeInfo.miComboLevel), 1.0f, 5.0f /* 0x8200426C */);
 
                 if (mfBlurInTime > 0.0f)
                 {
@@ -390,27 +383,27 @@ namespace BrnDirector
 
                 if (mbBlurShake)
                 {
-                    GetNonConstCamera().RequestMotionBlurShake(lfShakeAmplitude, 1.0f, KU8_BLUR_SHAKE_TYPE);
+                    GetNonConstCamera().GetEffects().SetShakeAmplitude(lfShakeAmplitude);
+                    GetNonConstCamera().GetEffects().SetShakeFrequency(1.0f);
+                    GetNonConstCamera().GetEffects().SetShakeType(KU8_BLUR_SHAKE_TYPE);
                 }
             }
 
             // ---- push the current blur into the camera ----------------------------------
-            // Only when mfCurrentBlur is OUTSIDE the (asymmetric) settled dead-zone.
-            if (!(!(mfCurrentBlur > KF_BLUR_DEADZONE_HI) && (mfCurrentBlur >= KF_BLUR_DEADZONE_LO)))
+            // ARTIST 0x82235868..0x8223589C: IsZero with the default tolerance (0x82001770 / 0x82002514 = +-EPSILON).
+            if (!rw::math::fpu::IsZero(mfCurrentBlur))
             {
-                f32 lfBlur = mfCurrentBlur;
+                f32 lfBlur = mfCurrentBlur;   // DWARF :263
                 if (!mbLinearBlurRamp)
                 {
                     lfBlur = mfCurrentBlur * mfCurrentBlur;   // squared ramp
                 }
-                lfBlur = ClampToNonNegative(lfBlur);
-                lfBlur = (1.0f - lfBlur >= 0.0f) ? lfBlur : 1.0f; // min(.,1)
-                GetNonConstCamera().RequestMotionBlur(lfBlur, lfBlur);
+                GetNonConstCamera().GetEffects().mMotionBlurData.Set(true, true, lfBlur, lfBlur);
             }
 
             // ---- borders post-FX --------------------------------------------------------
             GetNonConstCamera().GetEffects().SetShowBlackBars(mfBordersTime > 0.0f);   // 0.15 from CameraEffects::KF_BLACK_BAR_SIZE
-            mfBordersTime = ClampToNonNegative(mfBordersTime - lrSharedInfo.mfSimTimestep);
+            mfBordersTime = rw::math::fpu::Max(mfBordersTime - lrSharedInfo.mfSimTimestep, 0.0f);
 
             // ---- hand off to post-event when the event ends -----------------------------
             // Stay in crash mode while the event is ACTIVE and the game wants the post-intro

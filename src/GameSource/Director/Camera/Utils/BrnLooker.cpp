@@ -222,17 +222,17 @@ void Looker::Zoom(VecFloat lvTimeStep,
         // FOV/aspect (camera+0x58 / camera+0x5C), NOT any Parameters field.
         const Vector2 lSizeOnScreen =
             GetSizeOnScreen(lrCamera.GetTransform(),
-                            VecFloat(lrCamera.GetFOV()),
-                            VecFloat(lrCamera.mfAspectRatio),
+                            lrCamera.GetFOV(),
+                            lrCamera.mfAspectRatio,
                             lTarget, lAABB);
         // asm 0x82222C60..C78: lvDistance is the camera's FOV re-read (camera+0x58), NOT
         // lfDistanceToTarget (that value is only consumed by the perceived-distance case).
         const Vector2 lTargetArea =
             Vector2(lrParams.mfTargetSubjectSize, 0.0f);
         const VecFloat lvFOV =
-            GetFOVDegsToFitObjectToScreenArea(VecFloat(lrCamera.GetFOV()),
+            GetFOVDegsToFitObjectToScreenArea(lrCamera.GetFOV(),
                                               lSizeOnScreen,
-                                              VecFloat(lTargetArea.mV.x));
+                                              lTargetArea.mV.x);
         lfIdealFOV = lvFOV;
         break;
     }
@@ -242,14 +242,14 @@ void Looker::Zoom(VecFloat lvTimeStep,
         // (camera+0x58 / camera+0x5C); not swapped, not a Parameters field.
         const Vector2 lSizeOnScreen =
             GetSizeOnScreen(lrCamera.GetTransform(),
-                            VecFloat(lrCamera.GetFOV()),
-                            VecFloat(lrCamera.mfAspectRatio),
+                            lrCamera.GetFOV(),
+                            lrCamera.mfAspectRatio,
                             lTarget, lAABB);
         // asm 0x82222BCC..C04: lvDistance is again the camera's FOV re-read (camera+0x58).
         const Vector2 lTargetSize =
             Vector2(lrParams.mfTargetSubjectXSize, lrParams.mfTargetSubjectYSize);
         const VecFloat lvFOV =
-            GetFOVDegsToFitObjectToScreenSize(VecFloat(lrCamera.GetFOV()),
+            GetFOVDegsToFitObjectToScreenSize(lrCamera.GetFOV(),
                                               lSizeOnScreen, lTargetSize);
         lfIdealFOV = lvFOV;
         break;

@@ -561,14 +561,14 @@ private:
     static const f32 kfTrafficCollisionRampUp;
     static const f32 kfTrafficCollisionRampDown;
 
-    u8  mbAutoElevate;                        // +0x248            DWARF h:136 (Construct seeds 1)
-    u8  mbSmoothRadiusChanges;                // +0x249            DWARF h:137
-    u8  mbFailOnContact;                      // +0x24A            DWARF h:138
-    u8  mbUseGroundConstraint;                // +0x24B            DWARF h:139 (SetDesiredHeight raises)
-    u8  mbTestAgainstWorldOnly;               // +0x24C            DWARF h:140
-    u8  mbUseFrustrumResolver;                // +0x24D            DWARF h:141
-    u8  mbResetVehicleCollision;              // +0x24E            DWARF h:142 (the one-shot)
-    u8  mbDoVehicleCollision;                 // +0x24F            DWARF h:143 (Construct's argument)
+    bool mbAutoElevate;                       // +0x248            DWARF h:136 (Construct seeds 1)
+    bool mbSmoothRadiusChanges;               // +0x249            DWARF h:137
+    bool mbFailOnContact;                     // +0x24A            DWARF h:138
+    bool mbUseGroundConstraint;               // +0x24B            DWARF h:139 (SetDesiredHeight raises)
+    bool mbTestAgainstWorldOnly;              // +0x24C            DWARF h:140
+    bool mbUseFrustrumResolver;               // +0x24D            DWARF h:141
+    bool mbResetVehicleCollision;             // +0x24E            DWARF h:142 (the one-shot)
+    bool mbDoVehicleCollision;                // +0x24F            DWARF h:143 (Construct's argument)
 
     // Never called: the static_asserts are evaluated when the body is compiled. See the HOST == CONSOLE note.
     static void _AssertLayout()

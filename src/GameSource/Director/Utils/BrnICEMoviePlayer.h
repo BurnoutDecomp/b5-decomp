@@ -151,9 +151,10 @@ struct IceMovie
 
     void              SetMovie(EIceGroup leGroup, u32 luTakeIndex)
     {
-        meRefType   = E_REF_TYPE_GROUP_TAKE;   // +0x00 -- a group/take movie names its take
+        // Store order of the PS3 line table (0x15D88, :182..:184) and ARTIST 0x8223C1BC..0x8223C1C8.
         meGroup     = leGroup;                 // +0x10
         muTakeIndex = luTakeIndex;             // +0x14
+        meRefType   = E_REF_TYPE_GROUP_TAKE;   // +0x00 -- a group/take movie names its take
     }
 
     void              SetStartPosition(f32 lfStartPosition01)

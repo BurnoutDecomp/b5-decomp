@@ -778,7 +778,7 @@ bool BehaviourIceAnim::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSha
         const VehicleInfo& lrBystanderBox      = mBystanderRef.GetVehicle(lrSharedInfo);
         const VehicleInfo& lrBystanderVelocity = mBystanderRef.GetVehicle(lrSharedInfo);
         const VehicleInfo& lrBystanderPlace    = mBystanderRef.GetVehicle(lrSharedInfo);
-        mLooker.Update(VecFloat(lfLookerTimeStep), *lrSharedInfo.GetRandom(), lLookerParams, lrCamera,
+        mLooker.Update(lfLookerTimeStep, *lrSharedInfo.GetRandom(), lLookerParams, lrCamera,
                        lrBystanderPlace.mRaceCarState.mTransform, lrBystanderVelocity.mRaceCarState.mLinearVelocity,
                        lrBystanderBox.mAABB);
         (void)lpWorld;

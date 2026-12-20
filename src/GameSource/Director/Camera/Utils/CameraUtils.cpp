@@ -148,7 +148,6 @@ namespace
     // splat source flt_82001770 == 0x34000000 == 2^-23 == FLT_EPSILON. (The vendor header's
     // own default parameter is a looser 1e-6 placeholder, so the calls below pass this
     // explicitly rather than silently widening the degenerate band by ten times.)
-    const f32 KF_VPU_EPSILON = 1.1920929e-07f;
 
     // ARTIST transplants the sign bit with VMX vand/vor.
     f32 CopyNativeSign(f32 lfMagnitude, f32 lfSign)
@@ -277,7 +276,7 @@ f32 GetFOVDegsFromZoom(f32 lfZoom)
 //   1e-4 to guard the divide. Used by BrnDirector::DebugComponent::RenderHUD.
 f32 ConvertFOVDegsToLensLength(f32 lfFOVDegs, f32 lfFilmSize)
 {
-    f32 lfTanfOV = rw::math::vpu::Tan(VecFloat(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f));   // DWARF CameraUtils.h:1150 local lfTanfOV; ARTIST 0x821F2560 bl XMVectorTan
+    f32 lfTanfOV = rw::math::vpu::Tan(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f);   // DWARF CameraUtils.h:1150 local lfTanfOV; ARTIST 0x821F2560 bl XMVectorTan
     if (lfTanfOV <= 0.0f)
         lfTanfOV = KF_TAN_FLOOR;
 
@@ -352,7 +351,7 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition)
     const Vector3 lDirection = rw::math::vpu::Subtract(lTargetPosition, lEyePosition);
 
     Vector3 lZaxis = Vector3(__lvx(KA_KV_AXIS_Z, 0));
-    if (!rw::math::vpu::IsZero(lDirection, KF_VPU_EPSILON))
+    if (!rw::math::vpu::IsZero(lDirection))
     {
         const Vector3 lNormalisedDirection = rw::math::vpu::Normalize(lDirection);
         if (rw::math::vpu::IsValid(lNormalisedDirection))
@@ -360,7 +359,7 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition)
     }
 
     Vector3 lXaxis = rw::math::vpu::Cross(Vector3(__lvx(KA_KV_AXIS_Y, 0)), lZaxis);
-    if (rw::math::vpu::IsZero(lXaxis, KF_VPU_EPSILON))
+    if (rw::math::vpu::IsZero(lXaxis))
         lXaxis = Vector3(__lvx(KA_KV_AXIS_X, 0));
     else
         lXaxis = rw::math::vpu::Normalize(lXaxis);
@@ -370,7 +369,7 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition)
     const Vector3 lYaxis = rw::math::vpu::Cross(lZaxis, lXaxis);
 
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lYaxis), "IsValid(lYaxis)", CGS_ARTIST_FILE, 745);
-    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lYaxis, KF_VPU_EPSILON), "!IsZero(lYaxis)", CGS_ARTIST_FILE, 746);
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lYaxis), "!IsZero(lYaxis)", CGS_ARTIST_FILE, 746);
 
     Matrix44Affine lLookAt;
     lLookAt.xAxis = lXaxis;
@@ -410,14 +409,14 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition, Vecto
     const Vector3 lDirection = rw::math::vpu::Subtract(lTargetPosition, lEyePosition);
 
     Vector3 lZaxis = Vector3(__lvx(KA_KV_AXIS_Z, 0));
-    if (!rw::math::vpu::IsZero(lDirection, KF_VPU_EPSILON))
+    if (!rw::math::vpu::IsZero(lDirection))
         lZaxis = rw::math::vpu::Normalize(lDirection);
 
     CGS_ASSERT(rw::math::vpu::IsValid(lZaxis),
                "Invalid Z Axis after normalisation, pre-normalised: ");
 
     Vector3 lXaxis = rw::math::vpu::Cross(lUpVector, lZaxis);
-    if (rw::math::vpu::IsZero(lXaxis, KF_VPU_EPSILON))
+    if (rw::math::vpu::IsZero(lXaxis))
         lXaxis = Vector3(__lvx(KA_KV_AXIS_X, 0));
     else
         lXaxis = rw::math::vpu::Normalize(lXaxis);
@@ -426,7 +425,7 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition, Vecto
 
     const Vector3 lYaxis = rw::math::vpu::Cross(lZaxis, lXaxis);
 
-    CGS_ASSERT(!rw::math::vpu::IsZero(lYaxis, KF_VPU_EPSILON), "!IsZero(lYaxis)");
+    CGS_ASSERT(!rw::math::vpu::IsZero(lYaxis), "!IsZero(lYaxis)");
 
     Matrix44Affine lLookAt;
     lLookAt.xAxis = lXaxis;
@@ -768,16 +767,16 @@ f32 GetSmallestDifferenceBetweenRadAngles(f32 lrFrom, f32 lrTo)
                          "Angle: " << lrAngle << " From: " << lrFrom << " To: " << lrTo << "\n",
                          CGS_ARTIST_FILE, 578);
 
-    if (lrAngle > 3.1415927f /* 0x8200174C == rw::math::PI */)
+    if (lrAngle > rw::math::fpu::PI /* 0x8200174C == rw::math::PI */)
     {
         lrAngle -= 6.2831855f /* 0x82001C94 */;
     }
-    else if (lrAngle < -3.1415927f /* 0x82004964 */)
+    else if (lrAngle < -rw::math::fpu::PI /* 0x82004964 */)
     {
         lrAngle += 6.2831855f /* 0x82001C94 */;
     }
 
-    CGS_ASSERT_AT(lrAngle <= 3.1415927f /* 0x8200174C */ && lrAngle >= -3.1415927f /* 0x82004964 */,
+    CGS_ASSERT_AT(lrAngle <= rw::math::fpu::PI /* 0x8200174C */ && lrAngle >= -rw::math::fpu::PI /* 0x82004964 */,
                "(lrAngle <= rw::math::PI) && (lrAngle >= -rw::math::PI)", CGS_ARTIST_FILE, 589);   // .cpp:589
 
     return lrAngle;
@@ -907,13 +906,12 @@ f32 TendToLimits(f32 lrValueIn,
 // ----------------------------------------------------------------------------
 f32 SineLerp(f32 lfFrom, f32 lfTo, f32 lfParameter)
 {
-    const f32 KF_PI = 3.1415927f;   // flt_8200174C == rw::math::PI
 
     CGS_ASSERT_AT(lfParameter >= 0.0f && lfParameter <= 1.0f,
         "lfParameter >= 0.0f && lfParameter <= 1.0f",
             CGS_ARTIST_FILE, 810 /* ARTIST 0x8220CCF8 */);               // .cpp:810
 
-    const f32 lfEased = 1.0f - (std::cos(lfParameter * KF_PI) + 1.0f) * 0.5f;
+    const f32 lfEased = 1.0f - (std::cos(lfParameter * rw::math::fpu::PI) + 1.0f) * 0.5f;
 
     return lfFrom + lfEased * (lfTo - lfFrom);
 }
@@ -1030,8 +1028,6 @@ Matrix33 DirectionPreservingSLerp(const Matrix33& lrFrom, const Matrix33& lrTo,
                                   Vector3& lrLastAxis, bool& lrbWasInvertedLastTime,
                                   VecFloat lvT)
 {
-    const f32 KF_SMALL_ANGLE_RADS = 0.034906585f;   // 2 degrees
-    const f32 KF_QUARTER_TURN     = 1.5707964f;     // pi/2
     const f32 KF_FULL_TURN        = 6.2831855f;     // 2*pi
 
     CGS_ASSERT_AT(&lrbWasInvertedLastTime != 0, "lpbWasInvertedLastTime != NULL", CGS_ARTIST_CAMERAUTILS_FILE, 742);   // h:742
@@ -1081,7 +1077,7 @@ Matrix33 DirectionPreservingSLerp(const Matrix33& lrFrom, const Matrix33& lrTo,
 
     Matrix33 lResult;
 
-    if (KF_SMALL_ANGLE_RADS > lfAngle)
+    if (rw::math::fpu::MATRIX_MIN_SLERP_ANGLE > lfAngle)
     {
         // 0x82205720..0x822057F0 -- componentwise lerp of the three rows, each renormalised.
         lResult.xAxis = Normalize(Lerp(lrFrom.xAxis, lrTo.xAxis, lfT));
@@ -1100,7 +1096,7 @@ Matrix33 DirectionPreservingSLerp(const Matrix33& lrFrom, const Matrix33& lrTo,
 
     f32 lfBlendedAngle;
     if (0.0f > lfDotWithLast &&
-        (lfAngle > KF_QUARTER_TURN || lrbWasInvertedLastTime))
+        (lfAngle > rw::math::fpu::HALF_PI || lrbWasInvertedLastTime))
     {
         // Take the long way round, and remember that we did.
         lrLastAxis              = rw::math::vpu::Mult(lAxis, -1.0f);   // the vxor sign flip
@@ -1168,7 +1164,6 @@ Matrix44Affine DirectionPreservingSLerp(const Matrix44Affine& lrFrom, const Matr
                                         Vector3& lrLastAxis, bool& lrbWasInvertedLastTime,
                                         VecFloat lvT)
 {
-    const f32 KF_QUARTER_TURN = 1.5707964f;     // pi/2
     const f32 KF_FULL_TURN    = 6.2831855f;     // 2*pi
 
     CGS_ASSERT(&lrbWasInvertedLastTime != 0, "lpbWasInvertedLastTime != NULL");   // h:821
@@ -1199,7 +1194,7 @@ Matrix44Affine DirectionPreservingSLerp(const Matrix44Affine& lrFrom, const Matr
 
     f32 lfBlendedAngle;
     if (0.0f > lfDotWithLast &&
-        (lfAngle > KF_QUARTER_TURN || lrbWasInvertedLastTime))
+        (lfAngle > rw::math::fpu::HALF_PI || lrbWasInvertedLastTime))
     {
         lrLastAxis             = rw::math::vpu::Mult(lAxis, -1.0f);
         lfBlendedAngle         = (lfAngle - KF_FULL_TURN) * lfT;
@@ -1304,17 +1299,17 @@ Vector2 GetSizeOnScreen(Matrix44Affine lCameraToWorld,
     for (liLoop = 0; liLoop < 8; ++liLoop)
     {
         // The `> EPSILON` test is on |z| (0x82001770): a corner behind the camera is projected, not rejected.
-        if (rw::math::vpu::IsZero(lAABBPoints[liLoop].GetZ(), VecFloat(rw::math::fpu::EPSILON)))
+        if (rw::math::vpu::IsZero(lAABBPoints[liLoop].GetZ(), rw::math::fpu::EPSILON))
         {
             continue;
         }
 
-        // DWARF lists operator*<VectorAxisZ>(VecFloat, VecFloatRef<Z>) and operator/<X / Y>(VecFloatRef, VecFloat) here, so the
-        // product keeps the ratio first. ARTIST 0x82221CE4 / 0x82221D44 put the splatted z in vA (D18, recorded, 77.6 -> 78.1
-        // with `Z() * ratio`, which is not the call DWARF names). The 0.5 scale is the one operator*= (GetVecFloat_Half).
+        // The product is operator*<VectorAxisZ>(VecFloatRef<Z>, VecFloat): the PS3 line table places it in
+        // vec_float_operation_inline.h:1575 / :1576, the body of the overload DWARF declares at :1571 (the VecFloat-first one
+        // is at :1545), and ARTIST 0x82221CE4 / 0x82221D44 have the splatted z in vA. The 0.5 scale is the one operator*=.
         Vector2 lScreenPos;
-        lScreenPos.X() = lAABBPoints[liLoop].X() / (lWidthToZRatio * lAABBPoints[liLoop].Z());
-        lScreenPos.Y() = lAABBPoints[liLoop].Y() / (lHeightToZRatio * lAABBPoints[liLoop].Z());
+        lScreenPos.X() = lAABBPoints[liLoop].X() / (lAABBPoints[liLoop].Z() * lWidthToZRatio);
+        lScreenPos.Y() = lAABBPoints[liLoop].Y() / (lAABBPoints[liLoop].Z() * lHeightToZRatio);
         lScreenPos *= rw::math::vpu::GetVecFloat_Half();
 
         lScreenMin.X() = rw::math::vpu::Min(lScreenPos.X(), lScreenMin.X());
@@ -1463,8 +1458,8 @@ Vector3 SphericalBlend(Vector3 a, Vector3 b, f32 t)
 Vector3 SafeSLerp(Vector3 lV0, Vector3 lV1, VecFloat lAmount)
 {
     using namespace rw::math::vpu;
-    CGS_ASSERT(std::fabs(MagnitudeSquared(lV0) - 1.0f) <= 1.5258789e-5f, "lV0 is not of unit length");
-    CGS_ASSERT(std::fabs(MagnitudeSquared(lV1) - 1.0f) <= 1.5258789e-5f, "lV1 is not of unit length");
+    CGS_ASSERT(std::fabs(MagnitudeSquared(lV0) - 1.0f) <= rw::math::fpu::SMALL_FLOAT, "lV0 is not of unit length");
+    CGS_ASSERT(std::fabs(MagnitudeSquared(lV1) - 1.0f) <= rw::math::fpu::SMALL_FLOAT, "lV1 is not of unit length");
     const f32 t = __vminfp(XMVectorReplicate(1.0f), __vmaxfp(XMVectorReplicate(static_cast<f32>(lAmount)), XMVectorReplicate(0.0f))).x;
     if (Dot(lV0, lV1) > std::cos(3.0543263f)) return SphericalBlend(lV0, lV1, t);
     const ::Vector3 perpendicular = Normalize(Cross(lV0, FindNonParallelNormalisedVectorTo(lV0)));
@@ -1482,7 +1477,7 @@ bool PointWillLeaveFrustrum(const Matrix44Affine& lTransform, Vector3 lPoint,
 {
     using namespace rw::math::vpu;
     CGS_ASSERT_AT(lpfTimeBeforeLeavingSecs != 0, "lpfTimeBeforeLeavingSecs != NULL", CGS_ARTIST_FILE, 1196);
-    CGS_ASSERT_AT(IsOrthogonal3x3(lTransform, 1.1920929e-7f), "IsOrthogonal3x3(lFustrumTransform)", CGS_ARTIST_FILE, 1197);
+    CGS_ASSERT_AT(IsOrthogonal3x3(lTransform, rw::math::fpu::EPSILON), "IsOrthogonal3x3(lFustrumTransform)", CGS_ARTIST_FILE, 1197);
     const ::Vector3 offset = lPoint - lTransform.Pos();
     const ::Vector3 point(Dot(offset,lTransform.xAxis), Dot(offset,lTransform.yAxis), Dot(offset,lTransform.zAxis));
     const ::Vector3 vel(Dot(lVelocity,lTransform.xAxis), Dot(lVelocity,lTransform.yAxis), Dot(lVelocity,lTransform.zAxis));
@@ -1493,7 +1488,7 @@ bool PointWillLeaveFrustrum(const Matrix44Affine& lTransform, Vector3 lPoint,
         *lpfTimeBeforeLeavingSecs = 0.0f;
         return true;
     }
-    if (std::fabs(vel.mV.x) <= 1.1920929e-7f && std::fabs(vel.mV.y) <= 1.1920929e-7f)
+    if (std::fabs(vel.mV.x) <= rw::math::fpu::EPSILON && std::fabs(vel.mV.y) <= rw::math::fpu::EPSILON)
         return false;
     f32 xTime = 10000.0f, yTime = 10000.0f;
     if (vel.mV.x > 0.0f) xTime = (width - point.mV.x) / vel.mV.x;
@@ -1729,7 +1724,6 @@ bool ResolveLineTestNearestUsingNormalStrict(LineTestNearestPostBox& lPostBox, V
 bool ResolveLineTestNearestUsingDisplacementAndVector(LineTestNearestPostBox& lPostBox, Vector3 lTestPoint,
                                                       Vector3& lPosition, Vector3 lVector, VecFloat lvMinDistance)
 {
-    const f32 KF_ON_PLANE_EPSILON = 1.1920929e-07f;       // flt_82001770 == 0x34000000 (FLT_EPSILON)
     const Vector3 lvMin(lvMinDistance.mV);
 
     if (!lPostBox.GetPackage().mbIntersection)                                                   // #1
@@ -1740,7 +1734,7 @@ bool ResolveLineTestNearestUsingDisplacementAndVector(LineTestNearestPostBox& lP
     const Vector3 lHitToTest = LaneSub(lTestPoint, lHit);
     const f32 lfDistance = Dot3OneRounding(lNormal, lHitToTest);
 
-    if (!(std::fabs(lfDistance) > KF_ON_PLANE_EPSILON))
+    if (!(std::fabs(lfDistance) > rw::math::fpu::EPSILON))
     {
         lPosition = LaneMadd(lPostBox.GetPackage().mNormal, lvMin, lPosition);                   // #4
         return true;
@@ -1775,7 +1769,7 @@ bool ResolveLineTestNearestUsingDisplacementAndVector(LineTestNearestPostBox& lP
     const Vector3 lAlongTest    = LaneMul(lHitToTest, lvTestScale);
     const Vector3 lAlongVector  = LaneMul(lVector, lvVectorScale);
 
-    if (std::fabs(lfNormalDotVector) > KF_ON_PLANE_EPSILON && lfNormalDotVector > 0.0f
+    if (std::fabs(lfNormalDotVector) > rw::math::fpu::EPSILON && lfNormalDotVector > 0.0f
         && Dot3OneRounding(lVector, lVector) > Dot3OneRounding(lAlongVector, lAlongVector))
     {
         lPosition = LaneAdd(lPosition, lAlongVector);

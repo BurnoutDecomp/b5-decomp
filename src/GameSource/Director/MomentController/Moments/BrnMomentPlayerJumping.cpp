@@ -448,8 +448,8 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lBeha
                 meType = E_TYPE_ATTACHED_RIG_SHOT;
                 CGS_ASSERT_AT(PrepareCameras(lBehaviourManager), "PrepareCameras(lBehaviourManager)", CGS_ARTIST_FILE, 285);   // :285
                 mfJumpTimer = 0.0f;
-                SetCanSwitchToMeNow(false);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
+                SetCanSwitchToMeNow(false);
                 GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
                 return;
             }
@@ -474,7 +474,7 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lBeha
         case E_STATUS_WAITING:
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
-            return;
+            break;
 
         case E_STATUS_READY:
             SetState(E_STATE_VALID);
@@ -483,50 +483,52 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lBeha
         case E_STATUS_FAILED:
             Release();
             SetState(E_STATE_INVALID_SEARCHING);
-            return;
+            break;
 
         default:
             CGS_FAIL_AT("Unhandled status", CGS_ARTIST_FILE, 332);   // :332
-            if (lStatus == E_STATUS_FAILED || lStatus == E_STATUS_WAITING)
-            {
-                return;
-            }
             break;
         }
+
+        // PS3 BrnMomentPlayerJumping.cpp:337, one test after the switch (ARTIST 0x82275A58..0x82275A64).
+        if (lStatus == E_STATUS_FAILED || lStatus == E_STATUS_WAITING)
+        {
+            return;
+        }
+    }
+    // FALLTHROUGH: a READY camera is shown the same frame (:346).
+
+    case E_STATE_VALID:   // 0x82275A68
+    {
+        mfJumpTimer += lfTimeStep;
+        Camera::Camera lCamera;
+        const bool lbFailed = !UpdateCamera(lCamera);
+
+        if (mfJumpTimer < KF_MIN_TIME_IN_AIR)
+        {
+            lCamera.GetEffects().SetStartHookNameString("Jump_Effect", KF_JUMP_EFFECT_BLEND);
+        }
+
+        if (mfJumpTimer > KF_MAX_JUMP_TIME
+            || lbFailed
+            || lSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir == 0.0f
+            || !lSharedInfo.mpGameState->mbCanUseSlomo)
+        {
+            Release();
+            SetState(E_STATE_INVALID_SEARCHING);
+        }
+
+        lCamera.GetEffects().SetShowBlackBars(true);   // CameraEffects::KF_BLACK_BAR_SIZE (.data 0x82CDA5E0, all eight references are loads)
+        lCamera.mState.SetFlag(Camera::CameraState::E_FLAG_JUMP_CAMERA, true);
+        lCamera.mState.SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+        SetCamera(lCamera);
         break;
     }
-
-    case E_STATE_VALID:
-        break;
 
     default:
         CGS_FAIL_AT("unhandled case in switch", CGS_ARTIST_FILE, 400);   // :400
-        return;
+        break;
     }
-
-    // ---- the VALID body (0x82275A68) ----
-    mfJumpTimer = lfTimeStep + mfJumpTimer;
-    Camera::Camera lCamera;
-    const bool lbFailed = !UpdateCamera(lCamera);
-
-    if (mfJumpTimer < KF_MIN_TIME_IN_AIR)
-    {
-        lCamera.GetEffects().SetStartHookNameString("Jump_Effect", KF_JUMP_EFFECT_BLEND);
-    }
-
-    if (mfJumpTimer > KF_MAX_JUMP_TIME
-        || lbFailed
-        || lSharedInfo.mpPlayerCar->mRaceCarState.mfTimeInAir == 0.0f
-        || !lSharedInfo.mpGameState->mbCanUseSlomo)
-    {
-        Release();
-        SetState(E_STATE_INVALID_SEARCHING);
-    }
-
-    lCamera.GetEffects().SetShowBlackBars(true);   // CameraEffects::KF_BLACK_BAR_SIZE (.data 0x82CDA5E0, all eight references are loads)
-    lCamera.mState.SetFlag(Camera::CameraState::E_FLAG_JUMP_CAMERA, true);
-    lCamera.mState.SetFlag(Camera::CameraState::E_FLAG_VALID, true);
-    SetCamera(lCamera);
 }
 
 // UpdateCamera @0x8223AB78 -- fill from the selected collection.

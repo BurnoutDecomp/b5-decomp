@@ -185,7 +185,7 @@ namespace BrnDirector
                 {
                     // Is the "Checkpoint" effect already the live camera effect?
                     if (lrSharedInfo.mpEffectInterface->HasCurrentEffectName() &&   // byte +0xD37
-                        std::strcmp(lrSharedInfo.mpEffectInterface->GetCurrentEffectName(), "Checkpoint") == 0)
+                        lrSharedInfo.mpEffectInterface->GetCurrentEffectName() == "Checkpoint")
                     {
                         // "Checkpoint" is live: hand the frame back to the roaming state.
                         if (lrSharedInfo.mpStateContainer->mArbStateRoaming.Prepare(lrSharedInfo))

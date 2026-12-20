@@ -336,9 +336,15 @@ namespace BrnDirector
             }
 
             // Fade IN of black while the take wants it, OUT otherwise.
-            Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
-                                          mRoadRunnerCam.Get()->ShouldFadeBlackIn() ? "Black_In_BW" : "Black_Out_BW",
-                                          1.0f);
+            // Two complete calls: PS3 BrnArbStateCrashNav.cpp:140 (test), :142 and :146.
+            if (mRoadRunnerCam.Get()->ShouldFadeBlackIn())
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface, "Black_In_BW", 1.0f);
+            }
+            else
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface, "Black_Out_BW", 1.0f);
+            }
 
             // Once the fly-by has spent long enough (2.0, 0x82001D9C) AND the player has flown past the OUTER
             // distance gate, fade to black and turn the take about (-> ACTIVE_TURNABOUT).

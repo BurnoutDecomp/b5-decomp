@@ -76,7 +76,7 @@ namespace Utils
             // Angle of the held stick direction away from straight-up (0,1). Dot with
             // {0,1} == mStickVector.y.
             const f32 lfDot = rw::math::fpu::Clamp(mStickVector.mV.v[1], -1.0f, 1.0f);
-            lfTargetAngleDegs = static_cast<f32>(std::acos(lfDot)) * 57.29578f;
+            lfTargetAngleDegs = static_cast<f32>(std::acos(lfDot)) * rw::math::fpu::RADIANS_TO_DEGREES;
             // Negate when the stick is pushed to the LEFT (x lane below zero). The
             // console test is vcmpgtfp. 0.0 > mStickVector.x, i.e. x < 0.
             if (mStickVector.mV.v[0] < 0.0f)

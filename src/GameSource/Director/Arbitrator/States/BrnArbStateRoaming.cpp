@@ -51,7 +51,6 @@ namespace BrnDirector
         const f32 KF_STUNT_LANDED_FLASH      = 1.25f;       // flt_820092CC
         const f32 KF_NEAREST_CAR_FX_RANGE_SQ = 10000.0f;    // flt_82005D9C / flt_820092EC
         const f32 KF_NEAREST_CAR_FX_FALLOFF  = 3.3333334e-5f; // flt_82001770 group (1/30000)
-        const f32 KF_FP_EPSILON              = 1.1920929e-7f;  // flt_82002514 (the fsel dead-zone)
         // ⭐ PINNED 2026-08-01 from the .rdata image. All four were carried as 1.0f -- a
         // "looks like the other blend amounts" default, not a read value -- and all four are
         // wrong. Same recalibrated .id1 reader as KF_IDLE_TIME_BEFORE_PICTURE_PARADISE below;
@@ -562,8 +561,7 @@ namespace BrnDirector
         {
             // Request the payback hook unless it is ALREADY the live effect.
             if (!(lrSharedInfo.mpEffectInterface->HasCurrentEffectName()       // lbz +0xD37
-                  && strcmp(lrSharedInfo.mpEffectInterface->GetCurrentEffectName(),
-                            KAPC_PAYBACK_EFFECT_NAMES[lrSharedInfo.mpGameState->meActivePaybackType]) == 0))   // lwz +0xF4, 0x82208BFC loop
+                  && lrSharedInfo.mpEffectInterface->GetCurrentEffectName() == KAPC_PAYBACK_EFFECT_NAMES[lrSharedInfo.mpGameState->meActivePaybackType]))   // lwz +0xF4, 0x82208BFC loop
             {
                 // :1094 -- the table only covers types 0..2; type 3 (E_PAYBACK_TYPE_COUNT, the 'none' value) has no
                 // camera effect. Non-gating in the console: it indexes the table either way.
@@ -584,8 +582,7 @@ namespace BrnDirector
                 // The EffectTrigger.h:112 tripwire the console fires every iteration (0x82208CD4, the only assert there) is
                 // the inlined assert of GetCurrentEffectName below (BrnDirectorEffectTrigger.h:123), so no explicit copy is written:
                 //   CGS_ASSERT_AT(mbHasCurrentEffectName, "HasCurrentEffectName()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 112);
-                if (strcmp(lrSharedInfo.mpEffectInterface->GetCurrentEffectName(),
-                           KAPC_PAYBACK_EFFECT_NAMES[liEnumIndex]) == 0)
+                if (lrSharedInfo.mpEffectInterface->GetCurrentEffectName() == KAPC_PAYBACK_EFFECT_NAMES[liEnumIndex])
                 {
                     Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);   // 0x82208D70
                     return;
@@ -650,7 +647,7 @@ namespace BrnDirector
 
                 // Latch the borders duration on first leaving the FP dead-zone.
                 const bool lbBordersInDeadZone =
-                    !(mfBordersTime > KF_FP_EPSILON || mfBordersTime < -KF_FP_EPSILON);
+                    !(mfBordersTime > rw::math::fpu::EPSILON || mfBordersTime < -rw::math::fpu::EPSILON);
                 if (lbBordersInDeadZone)
                 {
                     mfBordersTime = KF_SHOWTIME_BORDERS_DUR;
@@ -672,7 +669,7 @@ namespace BrnDirector
             // Borders fade-out: once out of the dead-zone, drive the post-FX blur and decay the
             // borders timer toward zero.
             const bool lbBordersActive =
-                (mfBordersTime > KF_FP_EPSILON || mfBordersTime < -KF_FP_EPSILON);
+                (mfBordersTime > rw::math::fpu::EPSILON || mfBordersTime < -rw::math::fpu::EPSILON);
             if (lbBordersActive)
             {
                 const f32 lfPostFX = (1.0f - (mfBordersTime / KF_SHOWTIME_BORDERS_DUR)) * KF_SHOWTIME_POSTFX_SCALE;

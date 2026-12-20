@@ -321,6 +321,10 @@ namespace Camera
 {
 struct MotionBlurData
 {
+    // DWARF BrnCameraEffects.h:76 / :77; defined in BrnCameraEffects.cpp.
+    static const f32 KF_DEFAULT_CAR_BLEND_AMOUNT;
+    static const f32 KF_DEFAULT_WORLD_BLEND_AMOUNT;
+
     f32  mfCarsBlurAmount;
     f32  mfWorldBlurAmount;
     bool mbIsActive;

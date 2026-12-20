@@ -36,7 +36,6 @@ namespace
     const f32 KF_TIME_AHEAD            = 1.0f;          // lTimeAhead    flt_82001C98 (0x3F800000)
     const f32 KF_MIN_DISTANCE          = 5.0f;          // lMinDistance  flt_8200426C (0x40A00000)
     const f32 KF_MAX_DISTANCE_SQUARED  = 400.0f;        // the fail test flt_8200889C (0x43C80000)
-    const f32 KF_ZERO_TOLERANCE        = 1.1920929e-7f; // IsZero        flt_82001770 (0x34000000)
     // KF_DEGREES_TO_RADIANS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
 
     // The validity-account flags Update raises (names from the account's recovered table).
@@ -141,12 +140,12 @@ bool BehaviourFixedCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrIn
             Fail(lrCamera, ValidityAccount::E_FAILED_POSITION_TOO_FAR_FROM_SUBJECT);
         }
 
-        if (!IsZero(lOffset, KF_ZERO_TOLERANCE) &&
+        if (!IsZero(lOffset, rw::math::fpu::EPSILON) &&
             MagnitudeSquared(lOffset) < KF_MIN_DISTANCE * KF_MIN_DISTANCE)
         {
             lOffset = NormalizeFast(lOffset) * KF_MIN_DISTANCE;
         }
-        else if (IsZero(lOffset, KF_ZERO_TOLERANCE))
+        else if (IsZero(lOffset, rw::math::fpu::EPSILON))
         {
             lOffset = lrTarget.mTransform.zAxis * KF_MIN_DISTANCE;
         }

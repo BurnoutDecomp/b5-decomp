@@ -549,7 +549,7 @@ void Camera::CopyToCgsCamera(CgsGraphics::Camera* lpOutCamera) const
     // DWARF local `float lfFOVHorizontal` (Camera.cpp:107): the FOV in radians clamped to [1 deg, 160 deg]
     // by rwmath's fpu::Clamp (the two fsel pairs, `fsubs lo - x ; fsel` then `fsubs hi - v ; fsel`); the
     // lower bound is the same 0.017453292f ARTIST multiplies the degrees by (one load, f0).
-    f32 lfFOVHorizontal = rw::math::fpu::Clamp(mfFOV * 0.017453292f, 0.017453292f, 2.7925267f);
+    f32 lfFOVHorizontal = rw::math::fpu::Clamp(mfFOV * rw::math::fpu::DEGREES_TO_RADIANS, rw::math::fpu::DEGREES_TO_RADIANS, 2.7925267f /* 0x82006948 */);
     lpOutCamera->SetFovHorizontal(lfFOVHorizontal);
 
     // target = Pos + At (rw::math::vpu::operator+, the vaddfp of +0x30 and +0x20; DWARF's call list ends

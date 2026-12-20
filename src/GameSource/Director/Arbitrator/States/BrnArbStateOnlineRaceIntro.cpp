@@ -340,7 +340,7 @@ namespace BrnDirector
                         // Force the primary gameplay behaviour to finish so the intro camera can
                         // take over (the console resolves the primary gameplay behaviour and sets its
                         // remaining-time to FLT_MAX + raises its finished flags).
-                        lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+                        lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(false);
 
                         // Allocate + configure the player "show" behaviour (shot index 1).
                         lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
@@ -661,7 +661,7 @@ namespace BrnDirector
         // control, and end the intro back to roaming once the event leaves the intro/countdown.
         if (meState >= E_STATE_ACTIVE)
         {
-            lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+            lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(false);
         }
 
         if (meState >= E_STATE_ACTIVE)

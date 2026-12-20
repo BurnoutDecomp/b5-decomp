@@ -74,42 +74,24 @@ namespace BrnDirector
         // ShutdownTakedownPlayer::Construct's three loose-attachment overrides, written
         // straight after Parameters::Construct seeds the block (flt_82004FDC / flt_82004D04 /
         // flt_820049E0).
-        const f32 KF_SHUTDOWN_ZOOM_HEIGHT   = 0.95f;
-        const f32 KF_SHUTDOWN_ZOOM_DISTANCE = 1.5f;
-        const f32 KF_SHUTDOWN_ZOOM_FOV      = 100.0f;
 
         // The per-frame blur / slow-mo curve every player drives off its blend's parametric
         // time. Both angles are rodata loads (PI and PI/2); the slow-mo ramp is 5/7, the
         // complement of the Camera::KF_SLO_MO_FACTOR 2/7 the players hold at.
         // KF_PI: rwmath's PI (fpu/constants.h:65; the unity's copy 0x8200174C)
         // KF_HALF_PI: rwmath's HALF_PI (fpu/constants.h:71; the unity's copy 0x82001754)
-        const f32 KF_SLOMO_RAMP = 0.7142857f;
 
         // Blend durations, each a rodata load at its own Setup site.
         // KF_BLEND_DURATION: the literal at its uses: no DWARF name, ARTIST loads the value from the shared literal pool, and one name could not be defined in several unity members (0x82001DA0)
-        const f32 KF_SHUTDOWN_BLEND_DURATION = 2.0f;
-        const f32 KF_SHUTDOWN_LOOKBACK_BLEND = 0.2f;
 
         // The per-state timeline thresholds, in seconds of the player's own active time.
-        const f32 KF_B3CLASSIC_HANDOFF_TIME    = 1.5f;
-        const f32 KF_DESTRUCTION_PATH_FLYBACK1 = 1.5f;
-        const f32 KF_DESTRUCTION_PATH_FLYBACK2 = 3.0f;
         // KF_SHUTDOWN_GYRO_TIME: the literal at its use: no DWARF name; ARTIST keeps 0.5f from the shared literal pool in f31 (0x82001DA0)
-        const f32 KF_SHUTDOWN_FLYBACK_TIME     = 1.0f;
-        const f32 KF_SHUTDOWN_ZOOM1_FLASH_END  = 1.1f;
-        const f32 KF_SHUTDOWN_ZOOM2_TIME       = 1.6f;
-        const f32 KF_SHUTDOWN_ZOOM2_FLASH_END  = 1.7f;
-        const f32 KF_SHUTDOWN_ZOOM3_TIME       = 2.2f;
-        const f32 KF_SHUTDOWN_ZOOM3_FLASH_END  = 2.3f;
-        const f32 KF_SHUTDOWN_FINISH_TIME      = 2.8f;
-        const f32 KF_DRIVEBY_FINISH_TIME       = 3.0f;
 
         // The zoom beats run the game clock down to one frame's worth of sim time, and the
         // state's failsafe hold ramps back out of that same floor over its active time.
 
         // The console's own !IsZero() tripwire tolerance at the normalize sites: the splatted
         // FLT_EPSILON rodata word, not the vector helper's 1e-6f default.
-        const f32 KF_IS_ZERO_TOLERANCE = 1.1920929e-7f;
 
 
         // The selector must have been active for at least this many frames before a zero
@@ -276,9 +258,9 @@ namespace BrnDirector
         mLooseAttachment.Construct();     // +0x40 block
 
         mLooseAttachmentParameters.Construct();                        // bl Parameters::Construct(this+0xC0)
-        mLooseAttachmentParameters.mfHeight   = KF_SHUTDOWN_ZOOM_HEIGHT;    // stfs 0x10C (params +0x4C)
-        mLooseAttachmentParameters.mfField54  = KF_SHUTDOWN_ZOOM_FOV;       // stfs 0x114 (params +0x54, declaration reference mfFOV)
-        mLooseAttachmentParameters.mfDistance = KF_SHUTDOWN_ZOOM_DISTANCE;  // stfs 0x110 (params +0x50)
+        mLooseAttachmentParameters.mfHeight   = 0.95f /* 0x82004FDC */;    // stfs 0x10C (params +0x4C)
+        mLooseAttachmentParameters.mfField54  = 100.0f /* 0x820049E0 */;       // stfs 0x114 (params +0x54, declaration reference mfFOV)
+        mLooseAttachmentParameters.mfDistance = 1.5f /* 0x82004D04 */;  // stfs 0x110 (params +0x50)
 
         mGyroCam.Construct();             // +0x04 block
         mZoom1.Construct();               // +0x54 block
@@ -656,7 +638,7 @@ namespace BrnDirector
             const rw::math::vpu::Vector3 lTakendownVehicle =
                 lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
             const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
-            CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer, KF_IS_ZERO_TOLERANCE), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 72);
+            CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 72);
 
             mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
         }
@@ -726,10 +708,13 @@ namespace BrnDirector
             const f32 lfWorldBlendAmount =
                 rw::math::fpu::Sin(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::HALF_PI);
 
-            lCamera.RequestMotionBlur(lfCarsBlendAmount, lfWorldBlendAmount);
-            lCamera.GetEffects().SetSimTimeScale(1.0f - lfWorldBlendAmount * KF_SLOMO_RAMP);
+            // PS3 0x74010..0x74030: each amount times its default, then MotionBlurData::Set.
+            lCamera.GetEffects().mMotionBlurData.Set(true, true,
+                                                     lfCarsBlendAmount * Camera::MotionBlurData::KF_DEFAULT_CAR_BLEND_AMOUNT,
+                                                     lfWorldBlendAmount * Camera::MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
+            lCamera.GetEffects().SetSimTimeScale(1.0f - lfWorldBlendAmount * (1.0f - Camera::KF_SLO_MO_FACTOR));
 
-            if (mInterpolaterA.Get()->HasFinished() && mfActiveTime > KF_B3CLASSIC_HANDOFF_TIME)
+            if (mInterpolaterA.Get()->HasFinished() && mfActiveTime > 1.5f /* 0x82004D04 */)
             {
                 lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
                     mInterpolaterB, const_cast<ArbitratorState*>(lpCallingState),
@@ -765,8 +750,11 @@ namespace BrnDirector
             const f32 lfWorldBlendAmount =
                 1.0f - rw::math::fpu::Sin(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::HALF_PI);
 
-            lCamera.RequestMotionBlur(lfCarsBlendAmount, lfWorldBlendAmount);
-            lCamera.GetEffects().SetSimTimeScale(1.0f - lfWorldBlendAmount * KF_SLOMO_RAMP);
+            // PS3 0x74010..0x74030: each amount times its default, then MotionBlurData::Set.
+            lCamera.GetEffects().mMotionBlurData.Set(true, true,
+                                                     lfCarsBlendAmount * Camera::MotionBlurData::KF_DEFAULT_CAR_BLEND_AMOUNT,
+                                                     lfWorldBlendAmount * Camera::MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
+            lCamera.GetEffects().SetSimTimeScale(1.0f - lfWorldBlendAmount * (1.0f - Camera::KF_SLO_MO_FACTOR));
 
             if (mInterpolaterB.Get()->HasFinished())
             {
@@ -928,7 +916,7 @@ namespace BrnDirector
                 rw::math::fpu::Sin(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::PI));
 
             if (mInterpolaterA.Get()->HasFinished() &&
-                mfActiveTime > KF_DESTRUCTION_PATH_FLYBACK1)
+                mfActiveTime > 1.5f /* 0x82004D04 */)
             {
                 // DWARF BrnArbStateTakedown.cpp:342: a function-local static (the `s` prefix),
                 // read from ARTIST's .data (0x82CDAD8C holds 0.5f, one reader: 0x82265C10).
@@ -961,7 +949,7 @@ namespace BrnDirector
                 rw::math::fpu::Sin(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::PI));
 
             if (mInterpolaterB.Get()->HasFinished() &&
-                mfActiveTime > KF_DESTRUCTION_PATH_FLYBACK2)
+                mfActiveTime > 3.0f /* 0x82004270 */)
             {
                 meState = E_STATE_FINISHED;
             }
@@ -1066,7 +1054,7 @@ namespace BrnDirector
             mInterpolaterA.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
 
             mInterpolaterA.Get()->Setup(
-                KF_SHUTDOWN_LOOKBACK_BLEND,
+                0.2f /* 0x82004744 */,
                 lrSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
                 mLooseAttachment.GetBehaviourHelperIndex(),
                 lrSharedInfo.mpBehaviourManager);
@@ -1123,7 +1111,7 @@ namespace BrnDirector
                 // FROM the loose-attachment rig TO the gyro rig. The loose attachment is dropped
                 // immediately afterwards: the blend has already snapshotted its reference.
                 mInterpolaterB.Get()->Setup(
-                    KF_SHUTDOWN_BLEND_DURATION,
+                    2.0f /* 0x82001D9C */,
                     mLooseAttachment.GetBehaviourHelperIndex(),
                     mGyroCam.GetBehaviourHelperIndex(),
                     lrSharedInfo.mpBehaviourManager);
@@ -1154,16 +1142,16 @@ namespace BrnDirector
                 // DWARF BrnArbStateTakedown.cpp:829 / :830 (victim wAxis through meTakedownVictimID, the
                 // player's wAxis at +0x30 of mpPlayerCarTransform).
                 const rw::math::vpu::Vector3 lTakendownVehicle =
-                    lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
-                const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
-                CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer, KF_IS_ZERO_TOLERANCE), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 832);
+                    lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.GetW();
+                const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->GetW() - lTakendownVehicle;
+                CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 832);
 
                 mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
             }
 
             // The frame's camera is the LOOKBACK blend's, whichever of the two arms above ran.
             lCamera = mInterpolaterA.GetCamera();
-            lCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera.GetEffects().mMotionBlurData.Set(true, true, 0.0f, Camera::MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
             lCamera.mEffects.mfSimTimeScale =
                 (mfActiveTime < 0.5f) ? Camera::KF_SLO_MO_FACTOR : 1.0f;
             break;
@@ -1171,9 +1159,9 @@ namespace BrnDirector
 
         case E_STATE_FLYBACK:
             lCamera = mInterpolaterB.GetCamera();
-            lCamera.RequestMotionBlur(1.0f, 1.0f);
+            lCamera.GetEffects().mMotionBlurData.Set(true, true, Camera::MotionBlurData::KF_DEFAULT_CAR_BLEND_AMOUNT, Camera::MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
 
-            if (mfActiveTime > KF_SHUTDOWN_FLYBACK_TIME)
+            if (mfActiveTime > 1.0f /* 0x82001C98 */)
             {
                 lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
                     mZoom1, const_cast<ArbitratorState*>(lpCallingState),
@@ -1205,14 +1193,14 @@ namespace BrnDirector
         case E_STATE_ZOOM1:
             lCamera = mZoom1.GetCamera();
             lCamera.GetEffects().SetUsingSuperSloMo();
-            lCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera.GetEffects().mMotionBlurData.Set(true, true, 0.0f, Camera::MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
 
-            if (mfActiveTime < KF_SHUTDOWN_ZOOM1_FLASH_END)
+            if (mfActiveTime < 1.1f /* 0x82004A1C */)
             {
                 lCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
             }
 
-            if (mfActiveTime > KF_SHUTDOWN_ZOOM2_TIME)
+            if (mfActiveTime > 1.6f /* 0x8200C6C8 */)
             {
                 lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
                     mZoom2, const_cast<ArbitratorState*>(lpCallingState),
@@ -1237,14 +1225,14 @@ namespace BrnDirector
         case E_STATE_ZOOM2:
             lCamera = mZoom2.GetCamera();
             lCamera.GetEffects().SetUsingSuperSloMo();
-            lCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera.GetEffects().mMotionBlurData.Set(true, true, 0.0f, Camera::MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
 
-            if (mfActiveTime < KF_SHUTDOWN_ZOOM2_FLASH_END)
+            if (mfActiveTime < 1.7f /* 0x8200C6C4 */)
             {
                 lCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
             }
 
-            if (mfActiveTime > KF_SHUTDOWN_ZOOM3_TIME)
+            if (mfActiveTime > 2.2f /* 0x8200C6C0 */)
             {
                 lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
                     mZoom3, const_cast<ArbitratorState*>(lpCallingState),
@@ -1269,14 +1257,14 @@ namespace BrnDirector
         case E_STATE_ZOOM3:
             lCamera = mZoom3.GetCamera();
             lCamera.GetEffects().SetUsingSuperSloMo();
-            lCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera.GetEffects().mMotionBlurData.Set(true, true, 0.0f, Camera::MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
 
-            if (mfActiveTime < KF_SHUTDOWN_ZOOM3_FLASH_END)
+            if (mfActiveTime < 2.3f /* 0x8200C6BC */)
             {
                 lCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
             }
 
-            if (mfActiveTime > KF_SHUTDOWN_FINISH_TIME)
+            if (mfActiveTime > 2.8f /* 0x8200C6B8 */)
             {
                 meState = E_STATE_FINISHED;
             }
@@ -1285,7 +1273,7 @@ namespace BrnDirector
         case E_STATE_FINISHED:
             lCamera = mZoom3.GetCamera();
             lCamera.GetEffects().SetUsingRealTime();
-            lCamera.RequestMotionBlur(0.0f, 1.0f);
+            lCamera.GetEffects().mMotionBlurData.Set(true, true, 0.0f, Camera::MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
             break;
 
         default:
@@ -1392,7 +1380,7 @@ namespace BrnDirector
             const rw::math::vpu::Vector3 lTakendownVehicle =
                 lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
             const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
-            CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer, KF_IS_ZERO_TOLERANCE), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 1093);
+            CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 1093);
 
             mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
         }
@@ -1411,7 +1399,7 @@ namespace BrnDirector
             // the container's first handle here, so the lookback override cannot redirect it.
             mInterpolator.Get()->Setup(
                 0.5f,
-                lrSharedInfo.mpSharedCameraContainer->mGameplayExternal.GetBehaviourHelperIndex(),
+                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetBehaviourHelperIndex(),
                 mGyroCam.GetBehaviourHelperIndex(),
                 lrSharedInfo.mpBehaviourManager);
         }
@@ -1644,13 +1632,13 @@ namespace BrnDirector
             {
                 GetNonConstCamera() = mTakedownDebugCam.GetCamera();
 
-                const rw::math::vpu::Vector3 lPlayerCar = lrSharedInfo.mpPlayerCarTransform->wAxis;
+                const rw::math::vpu::Vector3 lPlayerCar = lrSharedInfo.mpPlayerCarTransform->GetW();
                 const rw::math::vpu::Vector3 lTDCar =
                     lrSharedInfo.mpAllVehicleData->GetRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID)
-                        .mRaceCarState.mTransform.wAxis;
+                        .mRaceCarState.mTransform.GetW();
 
-                GetNonConstCamera().mTransform.wAxis =
-                    GetNonConstCamera().mTransform.wAxis + (lTDCar - lPlayerCar);
+                GetNonConstCamera().mTransform.GetW() =
+                    GetNonConstCamera().mTransform.GetW() + (lTDCar - lPlayerCar);
             }
         }
 

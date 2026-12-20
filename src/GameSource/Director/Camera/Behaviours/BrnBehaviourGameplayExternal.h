@@ -54,7 +54,7 @@
 //   * CollisionPolicyAttachedToVehicle is 0x250, not the 0x24C its own header modelled:
 //     0x050 + 0x250 == 0x2A0 == mAirShake. Prepare's two stores at +0x290 (FLT_MAX) and
 //     +0x29E (a flag) land inside that extra tail, and both are exactly the two offsets
-//     BrnSharedCameraContainer.h's ForcePrimaryGameplayBehaviourToFinish note quotes. Grown
+//     BrnSharedCameraContainer.h's GetGameplayExternal + SnapToCar note quotes. Grown
 //     in BrnCollisionPolicy.h with that provenance.
 //
 // x64: parity is BY NAMED MEMBER (pointers widen); the console offsets above are provenance.
@@ -194,25 +194,20 @@ public:
     // @0x821F9218.
     virtual const char* GetName() const;
 
-    // DWARF h:449 -- force the camera to jump straight to the car next frame instead of
-    // easing in. ⭐ This is the +0xB5D byte store the committed
-    // SharedCameraContainer::ForcePrimaryGameplayBehaviourToFinish note quotes as an
-    // unidentified "finished flag": it is mbSnapToCar, and Prepare raises it too.
-    void SnapToCar(bool lbSnap) { mbSnapToCar = lbSnap; }
-
-    // ADDED 2026-08-01 (de-inlining aid, NOT a DWARF member). The console reaches this
-    // behaviour's own mCollisionPolicy directly from two places that are not members of this
-    // class after inlining: BehaviourGameplayExternal::Prepare @0x82240814/@0x82240818 (a
-    // member, fine) and ArbStateRaceIntro::Update cases 1 and 3 @0x8226E64C/@0x8226E654 --
-    // the inlined SharedCameraContainer::ForcePrimaryGameplayBehaviourToFinish, which is NOT
-    // a member and so needs a way in. The DWARF's only public route is the virtual
-    // GetCollisionPolicy(), which hands back the abstract base (and returns NULL when the
-    // parameter block is unset), so it cannot express the two policy resets. Exposed by name
-    // here so the container never pokes the policy by offset.
-    // FLAG: the ACCESSOR NAME is ours; the member and the two operations it reaches are
-    // DWARF-named and asm-attested.
-    CollisionPolicyAttachedToVehicle&       GetVehicleCollisionPolicy()       { return mCollisionPolicy; }
-    const CollisionPolicyAttachedToVehicle& GetVehicleCollisionPolicy() const { return mCollisionPolicy; }
+    // DWARF h:449 `void SnapToCar(bool)`, header-inline: the camera jumps straight to the car next frame instead of easing in.
+    // The PS3 line table expands :451 (mbSnapToCar) and :452 at every caller, with ResetRadiusSmoothing and
+    // ResetTrafficCollision inside (BrnCollisionPolicyAttachedToVehicle.h:113 / :117); ArbStateOnlineRaceIntro::Update has
+    // :113 and :451 alone. ARTIST agrees: three stores (+0x290 FLT_MAX, +0xB5D, +0x29E) at 0x82235B40, 0x8224F890,
+    // 0x8226E64C and the others, and no +0x29E store at 0x8227364C / 0x82273F30. So the argument is the traffic reset.
+    void SnapToCar(bool lbResetTrafficCollision)
+    {
+        mCollisionPolicy.ResetRadiusSmoothing();
+        mbSnapToCar = true;
+        if (lbResetTrafficCollision)
+        {
+            mCollisionPolicy.ResetTrafficCollision();
+        }
+    }
 
     // ⭐⭐⭐ @0x82240828 / PS3 @0x6985C (.cpp:188..:561) -- DECLARED + BODIED 2026-08-02
     // (update-transcribe wave). THE CHASE CAMERA'S PER-FRAME BODY: 1792 X360 asm lines,

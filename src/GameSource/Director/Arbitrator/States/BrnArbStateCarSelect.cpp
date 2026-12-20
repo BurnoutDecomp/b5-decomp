@@ -74,7 +74,7 @@
 //       SetupCameraBFromHelper, SetParameters, HasFinished} -- un-landed behaviour.
 //    2  Camera::BehaviourRotateAboutVehicle::{BecomeSimilarTo, SetParameters} -- un-landed.
 //    5  Camera::BehaviourIceAnim::ClearBaseFirstFrameGate, Camera::EnsureEffectIsPlaying,
-//       SharedCameraContainer::{ForcePrimaryGameplayBehaviourToFinish,
+//       SharedCameraContainer::{GetGameplayExternal,
 //       GetSelectedGameplayCamera}, and CgsDev::StrStreamBase's vector-deleting destructor.
 //
 // All three siblings together: 81 referenced / 33 provided / 11 CRT / 37 unresolved.
@@ -538,7 +538,7 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void ArbStateCarSelect::StartOutroMovie(ArbStateSharedInfo& lrSharedInfo)
     {
-        lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+        lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
 
         lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
             mIntroNewCars, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
@@ -881,7 +881,7 @@ namespace BrnDirector
                 GetNonConstCamera().GetEffects().mbSetTimeOfDay = true;
                 GetNonConstCamera().GetEffects().mfTimeOfDay    = KF_OUTRO_TIME_OF_DAY;
             }
-            lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+            lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
 
             GetNonConstCamera() = mIntroNewCars.GetCamera();
             if (mIntroNewCars.Get()->HasFinishedOrFailed())
@@ -1239,7 +1239,7 @@ namespace BrnDirector
         // ---- 13: CHANGING_TO_ROAMING --------------------------------------------------
         case E_STATE_CHANGING_TO_ROAMING:
             GetNonConstCamera() = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
-            lrSharedInfo.mpSharedCameraContainer->ForcePrimaryGameplayBehaviourToFinish();
+            lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
             // ⭐⭐ THE GATE HERE IS RETIRED (2026-08-29, crash-camera wave), AND ITS OWN REASONING
             // WAS THE THING THAT WAS WRONG. It read: "Release() is NOT in this TU's X360 export
             // set, so the hand-off's second half cannot be written faithfully."

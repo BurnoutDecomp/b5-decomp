@@ -38,7 +38,6 @@ namespace Utils
 namespace
 {
     // The .rdata words (tools/re/x360rd.py).
-    const f32 KF_TEST_EPSILON = 1.1920928955078125e-07f;   // flt_82001770 == 0x34000000 (FLT_EPSILON)
 
     // Four lanes, as a VMX register holds them.
     struct Lanes
@@ -137,7 +136,7 @@ void VehicleCollisionPredictor::Update(const AllVehicleData& lAllVehicleData, Ve
     const Lanes lvVelocity = Load(lVelocity);                          // v117
     const Lanes lvZero = Splat(0.0f);                                  // v127 (vspltisw128 0)
     const Lanes lvOne  = Splat(1.0f);                                  // v125 (vcsxwfp128 of splat 1)
-    const Lanes lvEpsilon = Splat(KF_TEST_EPSILON);                    // v1 / v13 (lvlx flt_82001770 ; vspltw)
+    const Lanes lvEpsilon = Splat(rw::math::fpu::EPSILON);                    // v1 / v13 (lvlx flt_82001770 ; vspltw)
     const Lanes lvIdentity0 = Make(1.0f, 0.0f, 0.0f, 0.0f);            // gIVector       (lvx128 v10, r23)
     const Lanes lvIdentity1 = Make(0.0f, 1.0f, 0.0f, 0.0f);            // unk_82181510   (lvx128 v9, r24)
     const Lanes lvIdentity2 = Make(0.0f, 0.0f, 1.0f, 0.0f);            // unk_82181520   (lvx128 v8, r25)

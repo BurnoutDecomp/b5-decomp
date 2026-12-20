@@ -36,7 +36,7 @@ namespace Utils
     {
     public:
         // DWARF :111 -- clear the pending impact and the live wobble. BODIED 2026-09-24
-        // (FX-CAMRIG) in BrnCameraImpactEffectRegisterImpact.cpp: the console has no standalone
+        // (FX-CAMRIG) in BrnCameraShakeUpdate.cpp: the console has no standalone
         // symbol, BehaviourAftertouchCrash::Construct @0x822461F8 inlines it (the four zeros at
         // +0x374..+0x380 -- the shake's own Construct -- then +0x370).
         void Construct();
@@ -108,7 +108,7 @@ namespace Utils
 
         // DWARF :118 (PS3 @0x28074) -- run the embedded shake on the camera's transform, scaled
         // by the pending impact, then decay the impact. BODIED 2026-09-24 (FX-CAMRIG) in
-        // BrnCameraImpactEffectRegisterImpact.cpp. The X360 has no standalone symbol: it is
+        // BrnCameraShakeUpdate.cpp. The X360 has no standalone symbol: it is
         // inlined into BehaviourAftertouchCrash::Update @0x8222921C..0x82229280.
         void Update(Camera& lrCamera, const Parameters& lrParameters, Random& lrRandom,
                     f32 lfTimestep);

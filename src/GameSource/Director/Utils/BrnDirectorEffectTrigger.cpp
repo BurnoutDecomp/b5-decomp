@@ -231,8 +231,8 @@ void EnsureEffectIsPlaying(Camera& lrCamera, const EffectInterface& lrSource,
     lrCamera.GetEffects().SetRequestedPostFX(0);        // +0x7C
 
     if (!lrSource.HasCurrentEffectName()                                        // +0xD37
-        || strcmp(lrSource.GetCurrentEffectName(), lpcHook) != 0                // inlined off +0xCF4
-        || (strcmp(lrSource.GetCurrentEffectName(), lpcHook) == 0               // through the accessor
+        || lrSource.GetCurrentEffectName() != lpcHook                // inlined off +0xCF4
+        || (lrSource.GetCurrentEffectName() == lpcHook               // through the accessor
             && lrSource.GetCurrentEffectBlendAmount() != lfBlend))
     {
         lrCamera.GetEffects().SetStartHookNameString(lpcHook, lfBlend);
@@ -266,7 +266,7 @@ void StopCurrentEffect(Camera& lrCamera, const EffectInterface& lrSource)
     if (lrSource.HasCurrentEffectName())
     {
         // Ask for the live hook to be stopped by name.
-        lrCamera.GetEffects().SetStopHookNameString(lrSource.GetCurrentEffectName());
+        lrCamera.GetEffects().SetStopHookNameString(lrSource.GetCurrentEffectName().mHookNameString);
         return;
     }
 
@@ -308,7 +308,7 @@ void EnsureEffectIsStopped(Camera& lrCamera, const EffectInterface& lrSource,
     }
 
     if (lrSource.HasCurrentEffectName()
-        && strcmp(lrSource.GetCurrentEffectName(), lpcHook) == 0
+        && lrSource.GetCurrentEffectName() == lpcHook
         && !lrCamera.GetEffects().mbHasStartHookNameString)
     {
         lrCamera.GetEffects().SetStopHookNameString(lpcHook);
