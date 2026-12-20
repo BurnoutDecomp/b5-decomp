@@ -9,11 +9,6 @@
 #include "GameShared/GameClasses/Containers/CgsHash.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 
-// DecFIGS CgsMaterialAnimation.h:114. ARTIST 0x82C6BE80 hashes the
-// 11-byte literal at 0x820D8754 and stores the result at 0x83011114.
-static const u32 MATERIAL_VERTEX_SHADER_CONSTANT_NAME_HASH =
-    CgsContainers::CgsHash::CalculateHash("AnimPrivate", sizeof("AnimPrivate") - 1);
-
 // The original function is inlined in FixupAnimatedMaterial @827FBB10..30.
 ICPUShader* MaterialAnimationFactory::Create(f32 lAnimationPeriod, f32 lStepsU, f32 lStepsV)
 {

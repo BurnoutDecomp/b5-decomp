@@ -31,6 +31,9 @@ public:
                                          rw::math::vpu::Matrix44& roOut) const;
     rw::math::vpu::Vector3 GetPosition() const;
 
+    // h:51 (body CgsPackedOobb.cpp:221): four words into one register; ARTIST inlines it in the K_* initialisers.
+    static rw::math::vpu::VectorIntrinsic LoadIntrinsic(u32 luWord0, u32 luWord1, u32 luWord2, u32 luWord3);
+
 private:
     // h:58 -- the packed OOBB register (bytes [0..1] position scale, [2..7] position x/y/z, [8] scale exponent, [9..11] scale
     // mantissas, [12..15] quaternion; the controls below pin that layout).

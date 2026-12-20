@@ -73,11 +73,16 @@ OcclusionCullManager* spOcclusionCullManager          = 0;
 u32                   suOcclusionCullIndexCountThreshold = 0;
 
 // ARTIST 83010F96, 83010F97 and 830110E0. The vector initializer at
-// 82C6C6F0 broadcasts float zero into all four lanes.
+// 82C6C6F0 (_cinit slot 0x82CD2B80) splats flt_82001CC0 (0.0f) into all four lanes.
 bool DrawRenderable::sbPreZEnabled = false;
 bool DrawRenderable::sbPreZAlpha = false;
 CGS_STATIC_ASSERT((__alignof(rw::math::vpu::VecFloat) == 16), "ARTIST Pre-Z vector alignment");
-rw::math::vpu::VecFloat DrawRenderable::sPreZNearThreshold(__vspltisw(0));
+rw::math::vpu::VecFloat DrawRenderable::sPreZNearThreshold(0.0f);
+
+// DWARF CgsDispatcherCommands.cpp:1256 `const VecFloat K_32767`. ARTIST's start-up initializer 0x82C6C718
+// (_cinit slot 0x82CD2B84) splats flt_820AD310 (32767.0f) into 0x83011230, which DrawRenderable::Interpret
+// 0x827FCDA0 loads for the Z-only sort depth.
+const rw::math::vpu::VecFloat K_32767(32767.0f);
 
 u32 DrawRenderableMesh::su32MaterialShadowingAddress = ~0u;
 u32 DrawRenderableMeshZOnly::su32MaterialShadowingAddress = ~0u;
@@ -627,12 +632,10 @@ namespace
         if (!zOnly)
             return (priority << 41) | (pixel << 25) | (material << 9) | (vertex >> 3);
 
-        // ARTIST 83011230 is a 32767.0f broadcast. fctiwz writes the
+        // ARTIST 83011230 (K_32767) is a 32767.0f broadcast. fctiwz writes the
         // converted integer into the low word of its result register.
-        const f32 depthScale = 32767.0f;
         const __vector4 center = __lvx(&clipCenter, 0);
-        const __vector4 scale = __vspltw(__lvlx(&depthScale, 0), 0);
-        const f64 converted = __fctiwz(__vmulfp(__vspltw(center, 2), scale).x);
+        const f64 converted = __fctiwz(__vmulfp(__vspltw(center, 2), K_32767.mV).x);
         u64 integerBits;
         std::memcpy(&integerBits, &converted, sizeof(integerBits));
         s32 depth = static_cast<s32>(integerBits);

@@ -2460,22 +2460,18 @@ namespace CgsPhysics
 
     // The world-bounds clamp constants (DWARF .cpp:2350-2353 declares the group
     // KVF_MAX_DIST_ALONG_AXIS / KV_MAX_POSITION / KV_MIN_POSITION /
-    // TEMP_KF_MAX_DISTANCE_FROM_ORIGIN_SQUARED; only the two KV_ vectors are consumed by the
-    // functions homed here, so only they are defined -- the other two have no in-scope
-    // reader and would be dead weight).
+    // TEMP_KF_MAX_DISTANCE_FROM_ORIGIN_SQUARED; TEMP_KF_MAX_DISTANCE_FROM_ORIGIN_SQUARED is a
+    // plain float constant with no initializer and no reader, so it is not defined).
     //
-    // ⭐ VALUES RECOVERED FROM THE IMAGE, NOT GUESSED. On the X360 these live in BSS
-    // (0x8307A7D0 / 0x8307A7F0 -- zero in the image) and are DYNAMICALLY initialised by an
-    // unnamed static-initializer block the export set does not carry (found by a headless
-    // dref hunt over the .i64): @0x82C6F490 splats flt_820080E8 into KVF_MAX_DIST_ALONG_AXIS,
-    // @0x82C6F4B8 permutes that into KV_MAX_POSITION, @0x82C6F4F0 sign-flips it into
-    // KV_MIN_POSITION. flt_820080E8 == 0x47C35000 == 100000.0f (read via x360rd, validated
-    // reader). Cross-witness: the DecFIGS PS3 build's own initializer @0xC309C0 builds the
-    // same pair by splat + sign-xor from one float. POD aggregates here, so the PC gets
-    // static (compile-time) init where the console needed the runtime block -- same values,
-    // no init-order hazard.
-    static const rw::math::vpu::Vector3 KV_MAX_POSITION(100000.0f, 100000.0f, 100000.0f);
-    static const rw::math::vpu::Vector3 KV_MIN_POSITION(-100000.0f, -100000.0f, -100000.0f);
+    // ARTIST registers three start-up initializers, in this order (_cinit slots 0x82CD2F58 /
+    // 0x82CD2F5C / 0x82CD2F60): @0x82C6F490 splats flt_820080E8 (0x47C35000 == 100000.0f) into
+    // KVF_MAX_DIST_ALONG_AXIS (0x8307A7C0); @0x82C6F4B8 permutes that splat into KV_MAX_POSITION
+    // (0x8307A7F0, read by AddActiveBodiesToOutputQueue); @0x82C6F4F0 sign-flips it into
+    // KV_MIN_POSITION (0x8307A7D0, read by the same function). The PS3 initializer @0xC309C0
+    // builds the same pair from one float.
+    const rw::math::vpu::VecFloat KVF_MAX_DIST_ALONG_AXIS(100000.0f);
+    const rw::math::vpu::Vector3 KV_MAX_POSITION(KVF_MAX_DIST_ALONG_AXIS, KVF_MAX_DIST_ALONG_AXIS, KVF_MAX_DIST_ALONG_AXIS);
+    const rw::math::vpu::Vector3 KV_MIN_POSITION(-KVF_MAX_DIST_ALONG_AXIS, -KVF_MAX_DIST_ALONG_AXIS, -KVF_MAX_DIST_ALONG_AXIS);
 
     // -------------------------------------------------------------------------------------
     // PhysicsSimulationModule::AddContactSpiesToOutputQueue @ 0x828A4ED8   (641 instructions)

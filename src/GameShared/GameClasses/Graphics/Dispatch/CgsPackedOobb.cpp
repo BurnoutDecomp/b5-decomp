@@ -9,8 +9,8 @@
 // CgsGraphics::PackedOobb::ToMatrix @ 0x827EE300 and MultiplyByMatrix @ 0x827F0438.
 //
 // The five permute controls are PackedOobb's dynamically initialised constants (DWARF CgsPackedOobb.h:80..84): .bss on the console,
-// written by the CRT initialisers 0x82C6C598 (K_POS_EXP_PERMUTE -> 0x830113C0), 0x82C6C5D8 (K_SCALE_EXP_PERMUTE -> 0x83011220),
-// 0x82C6C634 (K_QUAT_PERMUTE -> 0x83011130), 0x82C6C68C (K_POSITION_PERMUTE -> 0x830113A0) and 0x82C6C6E4 (K_SCALE_PERMUTE -> 0x83011370).
+// written by the CRT initialisers 0x82C6C568 (K_POS_EXP_PERMUTE -> 0x830113C0), 0x82C6C5A8 (K_SCALE_EXP_PERMUTE -> 0x83011220),
+// 0x82C6C5E8 (K_QUAT_PERMUTE -> 0x83011130), 0x82C6C640 (K_POSITION_PERMUTE -> 0x830113A0) and 0x82C6C698 (K_SCALE_PERMUTE -> 0x83011370).
 // Their words (read from those initialisers, console byte order) pin the packed 16 bytes:
 //   [0..1]  position scale  -- the top 16 bits of an IEEE float
 //   [2..7]  position x/y/z  -- s16 fixed, vcfsx 0x1F
@@ -23,20 +23,18 @@
 namespace CgsGraphics
 {
 
-namespace
+// DWARF CgsPackedOobb.cpp:221, inlined in the five initialisers below (stw x4, lvrx, lvlx, vor).
+rw::math::vpu::VectorIntrinsic PackedOobb::LoadIntrinsic(u32 luWord0, u32 luWord1, u32 luWord2, u32 luWord3)
 {
-    rw::math::vpu::VectorIntrinsic MakePermuteControl(u32 luWord0, u32 luWord1, u32 luWord2, u32 luWord3)
-    {
-        const rw::math::vpu::detail::VectorIntrinsicUnion lControl = {{ luWord0, luWord1, luWord2, luWord3 }};
-        return lControl.vector;
-    }
+    u32 lauVector[4] = { luWord0, luWord1, luWord2, luWord3 };
+    return rw::math::vpl::VecLoadUnaligned(lauVector, 0);
 }
 
-const rw::math::vpu::VectorIntrinsic PackedOobb::K_POS_EXP_PERMUTE = MakePermuteControl(0x00011111u, 0x00011111u, 0x00011111u, 0x00011111u);   // 0x830113C0
-const rw::math::vpu::VectorIntrinsic PackedOobb::K_SCALE_EXP_PERMUTE = MakePermuteControl(0x08111111u, 0x08111111u, 0x08111111u, 0x08111111u); // 0x83011220
-const rw::math::vpu::VectorIntrinsic PackedOobb::K_QUAT_PERMUTE = MakePermuteControl(0x0C0C0C0Cu, 0x0D0D0D0Du, 0x0E0E0E0Eu, 0x0F0F0F0Fu);     // 0x83011130
-const rw::math::vpu::VectorIntrinsic PackedOobb::K_POSITION_PERMUTE = MakePermuteControl(0x02030203u, 0x04050405u, 0x06070607u, 0x11111111u); // 0x830113A0
-const rw::math::vpu::VectorIntrinsic PackedOobb::K_SCALE_PERMUTE = MakePermuteControl(0x11090909u, 0x110A0A0Au, 0x110B0B0Bu, 0x11111111u);    // 0x83011370
+const rw::math::vpu::VectorIntrinsic PackedOobb::K_POS_EXP_PERMUTE = LoadIntrinsic(0x00011111u, 0x00011111u, 0x00011111u, 0x00011111u);   // 0x830113C0
+const rw::math::vpu::VectorIntrinsic PackedOobb::K_SCALE_EXP_PERMUTE = LoadIntrinsic(0x08111111u, 0x08111111u, 0x08111111u, 0x08111111u); // 0x83011220
+const rw::math::vpu::VectorIntrinsic PackedOobb::K_QUAT_PERMUTE = LoadIntrinsic(0x0C0C0C0Cu, 0x0D0D0D0Du, 0x0E0E0E0Eu, 0x0F0F0F0Fu);     // 0x83011130
+const rw::math::vpu::VectorIntrinsic PackedOobb::K_POSITION_PERMUTE = LoadIntrinsic(0x02030203u, 0x04050405u, 0x06070607u, 0x11111111u); // 0x830113A0
+const rw::math::vpu::VectorIntrinsic PackedOobb::K_SCALE_PERMUTE = LoadIntrinsic(0x11090909u, 0x110A0A0Au, 0x110B0B0Bu, 0x11111111u);    // 0x83011370
 void PackedOobb::ToMatrix(rw::math::vpu::Matrix44& lMatrixOut) const
 {
     // Locals as DWARF CgsPackedOobb.cpp:247-263 lists them. The five K_* controls are PackedOobb's dynamically initialised constants

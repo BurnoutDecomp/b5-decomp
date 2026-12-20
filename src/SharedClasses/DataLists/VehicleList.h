@@ -96,6 +96,7 @@ public:
     static const s32 KI_MAX_VEHICLE_LISTS = 32;    // :81
     static const s32 KI_MAX_VEHICLES      = 1024;  // :82
     static const u32 KI_SPONSOR_CAR_COUNT = 12;    // :84
+    static SponsorCarSlot KAPC_SPONSOR_CAR[KI_SPONSOR_CAR_COUNT];   // :85
 
     void Construct();   // :88  RECONSTRUCTED @0x82677850
     void Destruct();    // :91  RECONSTRUCTED @0x82677CC0

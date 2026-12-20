@@ -38,44 +38,13 @@ namespace
     // The serialised entry stride the X360 multiplies by (`mulli r11,r11,0xF0`).
     const u32 KU_VEHICLE_LIST_ENTRY_STRIDE = 240;
 
-    // ---- KAPC_SPONSOR_CAR (DWARF VehicleList.h:85, SponsorCarSlot[12]) ------------------
-    // The X360 table at 0x82FFB290 is ZERO in the image and filled by a dynamic initialiser
-    // (@0x82C60928): twelve `mCarId = CgsIDCompress("<id>"); mbAvailable = false;` pairs, in
-    // this order. Recovered verbatim from that initialiser -- eleven of the twelve ids also
-    // appear in the shipped 430-entry vehicle list (CARBEAGT does not).
-    //
-    // [PC boot-safety deviation] the console runs the initialiser at static-init time; here
-    // it is a function-local static so nothing calls CgsIDCompress before main (the project's
-    // pre-main hazard: gGameModule constructs subsystems before gpDebugPrint exists).
     const u32 KU_SPONSOR_CAR_COUNT = VehicleList::KI_SPONSOR_CAR_COUNT;
-
-    SponsorCarSlot* GetSponsorCarTable()
-    {
-        static SponsorCarSlot saSponsorCars[KU_SPONSOR_CAR_COUNT];
-        static bool sbInitialised = false;
-        if (!sbInitialised)
-        {
-            sbInitialised = true;
-            static const char* const skapcSponsorCarIds[KU_SPONSOR_CAR_COUNT] =
-            {
-                "PSPBEST", "PSPBZ",  "PSPCIR",  "PSPGAS",
-                "PSPT",    "PSPMETL", "PSPTS",  "PSPWAL",
-                "PSPYODO", "PSPMICR", "PSPCHRO", "CARBEAGT"
-            };
-            for (u32 luCar = 0; luCar < KU_SPONSOR_CAR_COUNT; ++luCar)
-            {
-                saSponsorCars[luCar].mCarId      = CgsIDCompress(skapcSponsorCarIds[luCar]);
-                saSponsorCars[luCar].mbAvailable = false;
-            }
-        }
-        return saSponsorCars;
-    }
 
     // AddListResource's sponsor test: linear scan of the 12-entry table for the car id
     // (X360 @0x8267B2xx -- stride 16, byte limit 0xC0 == 12*16).
     bool IsSponsorCarId(CgsID lCarId)
     {
-        const SponsorCarSlot* lpTable = GetSponsorCarTable();
+        const SponsorCarSlot* lpTable = VehicleList::KAPC_SPONSOR_CAR;
         for (u32 luCar = 0; luCar < KU_SPONSOR_CAR_COUNT; ++luCar)
         {
             if (lpTable[luCar].mCarId == lCarId)
@@ -84,6 +53,22 @@ namespace
         return false;
     }
 }
+
+// DWARF VehicleList.h:85 `extern SponsorCarSlot[12] KAPC_SPONSOR_CAR`. ARTIST's table at 0x82FFB290
+// (stride 16, _cinit slot 0x82CD1CA0) is zero in the image and filled by the start-up initializer
+// @0x82C60928: twelve `mCarId = CgsIDCompress("<id>"); mbAvailable = false;` pairs, in this order
+// (eleven of the twelve ids also appear in the shipped 430-entry vehicle list; CARBEAGT does not).
+// Readers in ARTIST: AddListResource 0x8267B298 (the sponsor test above), Construct 0x82677850 (the inlined
+// SetSponserVehicleAvailable scans) and CrashNavSettings::OnInputSponsorProductCode 0x824CD030.
+SponsorCarSlot VehicleList::KAPC_SPONSOR_CAR[VehicleList::KI_SPONSOR_CAR_COUNT] =
+{
+    { CgsIDCompress("PSPBEST"),  false }, { CgsIDCompress("PSPBZ"),   false },
+    { CgsIDCompress("PSPCIR"),   false }, { CgsIDCompress("PSPGAS"),  false },
+    { CgsIDCompress("PSPT"),     false }, { CgsIDCompress("PSPMETL"), false },
+    { CgsIDCompress("PSPTS"),    false }, { CgsIDCompress("PSPWAL"),  false },
+    { CgsIDCompress("PSPYODO"),  false }, { CgsIDCompress("PSPMICR"), false },
+    { CgsIDCompress("PSPCHRO"),  false }, { CgsIDCompress("CARBEAGT"), false }
+};
 
 // VehicleListResource::GetEntry -- inlined inside VehicleList::GetVehicleData on the X360
 // (no standalone symbol; the body is the `*(resource+4) + 240*index` tail at
@@ -120,11 +105,6 @@ void VehicleList::Construct()
     miListCount              = 0;
     miSelectableVehicleCount = 0;
     miSponsorVehicleCount    = 0;
-
-    // Touch the sponsor table so its (console static-init) contents exist before any
-    // AddListResource lookup. Cheap and keeps the lazy init off the streaming path.
-    GetSponsorCarTable();
-
 }
 
 // VehicleList::Destruct @ 0x82677CC0
@@ -143,12 +123,11 @@ void VehicleList::Destruct()
 // slot.mbAvailable = 1;` with NO early-out).
 void VehicleList::SetSponserVehicleAvailable(CgsID lCarId)
 {
-    SponsorCarSlot* lpTable = GetSponsorCarTable();
-    for ( u32 luCar = 0; luCar < KI_SPONSOR_CAR_COUNT; ++luCar )
+    for ( u32 liIndex = 0; liIndex < KI_SPONSOR_CAR_COUNT; ++liIndex )   // DWARF VehicleList.cpp:189 `uint32_t liIndex`
     {
-        if ( lpTable[ luCar ].mCarId == lCarId )
+        if ( KAPC_SPONSOR_CAR[ liIndex ].mCarId == lCarId )
         {
-            lpTable[ luCar ].mbAvailable = true;
+            KAPC_SPONSOR_CAR[ liIndex ].mbAvailable = true;
         }
     }
 }

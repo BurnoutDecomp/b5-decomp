@@ -21,20 +21,24 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsIm2dTransform.h"
 namespace CgsGraphics
 {
-    // ARTIST static initializer82C6C3E8..C494 constructs830112D0.
-    namespace
+    // DWARF's line table lists the .cpp's static definitions at :34, :42, :50, :51 (mgDefault, mgIdentity,
+    // mgAspectCorrected, mgAspectRatioCorrection, header order); the first two are aggregate initialisers with
+    // _cinit slots 0x82CD2B5C / 0x82CD2B60. ARTIST's start-up initializers 0x82C6C3E8..0x82C6C494 (mgDefault, 0x830112D0)
+    // and 0x82C6C498..0x82C6C52C (mgIdentity, 0x83011180) store the four Vector4 members in order.
+    Im2dTransform Im2dTransform::mgDefault =
     {
-        Im2dTransform CreateDefaultTransform()
-        {
-            Im2dTransform lTransform;
-            lTransform.mOriginXYZ = rw::math::vpu::Vector4(-1.0f, 1.0f, 0.0f, 0.0f);
-            lTransform.mRightUp = rw::math::vpu::Vector4(2.0f, 0.0f, 0.0f, -2.0f);
-            lTransform.mColourShift = rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f);
-            lTransform.mColourScale = rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f);
-            return lTransform;
-        }
-    }
-    Im2dTransform Im2dTransform::mgDefault = CreateDefaultTransform();
+        rw::math::vpu::Vector4(-1.0f, 1.0f, 0.0f, 0.0f),   // mOriginXYZ
+        rw::math::vpu::Vector4(2.0f, 0.0f, 0.0f, -2.0f),   // mRightUp
+        rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f),    // mColourShift
+        rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f)     // mColourScale
+    };
+    Im2dTransform Im2dTransform::mgIdentity =
+    {
+        rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f),    // mOriginXYZ
+        rw::math::vpu::Vector4(1.0f, 0.0f, 0.0f, 1.0f),    // mRightUp
+        rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f),    // mColourShift
+        rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f)     // mColourScale
+    };
     Im2dTransform Im2dTransform::mgAspectCorrected;
     rw::math::fpu::Matrix33Template<float> Im2dTransform::mgAspectRatioCorrection;
 

@@ -47,12 +47,14 @@ namespace CgsGraphics
 
         // ARTIST830112D0 and83011090; native callers use these shared transforms.
         static const Im2dTransform& GetDefault() { return mgDefault; }
+        static const Im2dTransform& GetIdentity() { return mgIdentity; }   // DWARF h:62
         static const Im2dTransform& GetAspectCorrected() { return mgAspectCorrected; }
         static const rw::math::fpu::Matrix33Template<float>& GetAspectCorrectionMatrix()
         { return mgAspectRatioCorrection; }
 
     protected:
         static Im2dTransform mgDefault;
+        static Im2dTransform mgIdentity;   // DWARF h:134
         static Im2dTransform mgAspectCorrected;
         static rw::math::fpu::Matrix33Template<float> mgAspectRatioCorrection;
     };

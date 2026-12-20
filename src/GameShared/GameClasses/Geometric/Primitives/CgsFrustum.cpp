@@ -605,6 +605,11 @@ namespace CgsGeometric
         CGS_STATIC_ASSERT((PlaneBottom == 3 && PlaneFar == 4 && PlaneNear == 5), "batch 0/1 lane order");
     }
 
+    // DWARF CgsFrustum.cpp:301 `const VecFloat K_VERY_SMALL`. ARTIST's start-up initializer
+    // @0x82C6D7F8 (_cinit slot 0x82CD2CD0) splats flt_82013F90 (0.001f) into 0x830393B0, which
+    // IntersectionOf3Planes @0x828415E8 loads for its |determinant| test.
+    const VecFloat K_VERY_SMALL(0.001f);
+
     // ------------------------------------------------------------------------
     // Frustum::IntersectionOf3Planes (86 instructions). `this` is not read; the
     // three planes arrive by value in general registers (two doublewords each,
@@ -629,15 +634,13 @@ namespace CgsGeometric
                                         rw::collision::Plane lPlane2,
                                         Vector3&             lIntersectionPointOut) const
     {
-        const f32 KF_MIN_PLANE_TRIPLE_DETERMINANT = 0.001f;
-
         // ARTIST82841618..82841734: fused crosses and both reciprocal refinements.
         const Vector3 l0 = lPlane0.GetNormal();
         const Vector3 l1 = lPlane1.GetNormal();
         const Vector3 l2 = lPlane2.GetNormal();
         const Vector3 l12 = rw::math::vpu::Cross(l1, l2);
         const rw::math::vpu::VectorIntrinsic lDeterminant = __vmsum3fp(l0.mV, l12.mV);
-        if (KF_MIN_PLANE_TRIPLE_DETERMINANT > std::fabs(lDeterminant.x))
+        if (K_VERY_SMALL.GetFloat() > std::fabs(lDeterminant.x))
             return false;
 
         const Vector3 l01 = rw::math::vpu::Cross(l0, l1);

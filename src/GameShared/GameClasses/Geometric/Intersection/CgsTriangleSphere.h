@@ -38,7 +38,7 @@ namespace CgsGeometric
     // sub_82C6DCF0 = CgsNumeric::CreateFloatVector(0.001f); the PS3 initializer
     // (__static_initialization_and_destruction_0 @0xB58360) builds the same
     // 0.001f splat into CgsGeometric::KF_MIN_PLANE_DIST. Both consoles agree.
-    extern const VecFloat KF_MIN_PLANE_DIST;
+    extern rw::math::vpu::VectorIntrinsic KF_MIN_PLANE_DIST;
 
     // IntersectTriangle4Sphere_HackyBurnoutVersion @0x8283D2E0 (497)
     //

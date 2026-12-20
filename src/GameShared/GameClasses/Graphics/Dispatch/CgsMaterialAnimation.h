@@ -3,7 +3,14 @@
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"
 #include "GameShared/GameClasses/Graphics/CgsMaterialAssembly.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialTechnique.h"
+#include "GameShared/GameClasses/Containers/CgsHash.h"
 #include <cmath>
+
+// DecFIGS CgsMaterialAnimation.h:14 (global namespace, `const uint32_t`). ARTIST 0x82C6BE80 (_cinit slot
+// 0x82CD2B04) hashes the 11-byte literal at 0x820D8754 and stores the result at 0x83011114; the one reader is
+// the UV-offset shader's Execute 0x827EC330.
+const u32 MATERIAL_VERTEX_SHADER_CONSTANT_NAME_HASH =
+    CgsContainers::CgsHash::CalculateHash("AnimPrivate", sizeof("AnimPrivate") - 1);
 
 // DecFIGS CgsMaterialAnimation.h:16-18. ARTIST reads these pointers at
 // 0x82F30F4C, 0x82F30F50 and 0x82F30F54 in the stepped animation overrides.

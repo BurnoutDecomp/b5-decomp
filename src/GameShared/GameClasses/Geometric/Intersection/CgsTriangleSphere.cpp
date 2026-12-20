@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Geometric/Intersection/CgsTriangleSphere.h"
 
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"
+#include "GameShared/GameClasses/Numeric/CgsVPUConstantInitializers.h"   // CgsNumeric::CreateFloatVector
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSweptSphere.h"  // the swept kernel below
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle.h"     // CgsGeometric::Triangle (IntersectTriangleSweptSphere)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                       // CGS_ASSERT (IntersectTriangleSweptSphere)
@@ -18,11 +19,10 @@
 namespace CgsGeometric
 {
     // unk_83039220 -- ZERO in the image; written at static-init by sub_82C6DCF0
-    // (CgsNumeric::CreateFloatVector(0.001f) -> stvx128). The PS3 initializer
-    // builds the identical splat. Modelled at its post-init value; a namespace
-    // const here because the only consumer is this TU (the X360 kernel is its
-    // single exported reader).
-    const VecFloat KF_MIN_PLANE_DIST(0.001f);
+    // (CgsNumeric::CreateFloatVector(0.001f), the rodata float 0x82013F90 -> stvx128; _cinit slot 0x82CD2D2C). The PS3
+    // initializer builds the identical splat. DWARF CgsTriangleSphere.cpp:694 declares it
+    // `extern VectorIntrinsic`; the X360 kernel is its single reader.
+    rw::math::vpu::VectorIntrinsic KF_MIN_PLANE_DIST = CgsNumeric::CreateFloatVector(0.001f);
 
     Triangle4::Mask4 IntersectTriangle4Sphere_HackyBurnoutVersion(
         const Sphere&    lSphere,
@@ -208,7 +208,7 @@ namespace CgsGeometric
         v[49] = __vmulfp(v[22], v[8]); // 8283D5E0
         v[8] = __vmulfp(v[21], v[0]); // 8283D5E4
         v[17] = __vmulfp(v[44], v[17]); // 8283D5E8
-        v[38] = KF_MIN_PLANE_DIST.mV; // 8283D5EC
+        v[38] = KF_MIN_PLANE_DIST; // 8283D5EC
         v[9] = __vmaddfp(v[4], v[24], v[7]); // 8283D5F0
         v[24] = spill60; // 8283D5F8
         v[7] = __vmulfp(v[54], v[6]); // 8283D5FC
