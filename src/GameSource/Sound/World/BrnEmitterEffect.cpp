@@ -31,9 +31,11 @@ namespace World
 {
 
 // DWARF BrnEmitterEffect.cpp:39, namespace World: this unit's copy of "Send01" (ARTIST .bss 0x8300A6EC, initialiser
-// 0x82C62CE8 hashing .rdata 0x820AF630 "Send01"), read by EmitterEffect::Attach at 0x826F58F4. (Its :40 sibling
-// K_ReverbSendName, 0x83008178, is never read: Attach reads BrnSound::Logic::K_ReverbSendName, 0x83008170.)
+// 0x82C62CE8 hashing .rdata 0x820AF630 "Send01"), read by EmitterEffect::Attach at 0x826F58F4. Its :40 sibling
+// K_ReverbSendName (0x83008178, initialiser 0x82C62D18 hashing "ReverbSend") is never read by name: Attach reads
+// BrnSound::Logic::K_ReverbSendName, 0x83008170.
 static const CgsSound::Playback::Name K_DefaultSendName("Send01");
+static const CgsSound::Playback::Name K_ReverbSendName("ReverbSend");
 
 // DWARF BrnEmitterEffect.cpp:42; ARTIST 82FFB8CB is a zero-initialized
 // debug-menu variable, read by EmitterEffect and EmitterStateManager.

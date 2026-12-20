@@ -40,6 +40,10 @@ namespace CgsSound
 namespace Playback
 {
 
+// DWARF CgsContent.h:93 / :94 (ARTIST initialisers 0x82C65210 / 0x82C65240 -> .bss 0x83008354 / 0x83005FBC).
+const Name Content::SK_WAVE_DATA_CLASS("~Content::SK_WAVE_DATA_CLASS~");
+const Name Content::SK_REVERB_IR_DATA_CLASS("~Content::SK_REVERB_IR_DATA_CLASS~");
+
 void* Content::GetData(EContentState aeExpectedState)
 {
     // DWARF CgsContent.h:530 local lStrStream. ARTIST 0x82692AD0..0x82692B98: the raw state byte (lbz 0x1e, no mask) compared

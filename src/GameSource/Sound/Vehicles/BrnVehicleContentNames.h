@@ -13,6 +13,12 @@ namespace Vehicles
 // (SkidEffect::Attach 0x826F3D48 reads the skids name). The files ARTIST built as one unit share them through this header, so the
 // unity TU defines each once (pragma once) and each separately compiled member gets its own copy.
 static const CgsSound::Playback::Name K_SURFACES_BANK_NAME("surface_patch_bank.abi");
+// DWARF cpp:29 / :31 / :32, between the surfaces and the in-air names (ARTIST 0x82C61C70 / 0x82C61CA0 / 0x82C61CD0 -> 0x83008454 /
+// 0x830060CC / 0x83006008, strings read from the thunks): no ARTIST function reads them by name, the DWARF order and the exact
+// MakeHash bodies place them.
+static const CgsSound::Playback::Name K_TURBO_SUPRAAKTURBOPATCHBANK("SupraAKTurboPatchBank.abi");
+static const CgsSound::Playback::Name K_TURBO_BANK("TURBO_BANK");
+static const CgsSound::Playback::Name K_GEARWHINE_BANK("GearWhinePatchBank.abi");
 static const CgsSound::Playback::Name K_IN_AIR_CONTENT_NAME("inair.abi");
 static const CgsSound::Playback::Name K_SKIDS_CONTENT_NAME("Skids.abi");
 

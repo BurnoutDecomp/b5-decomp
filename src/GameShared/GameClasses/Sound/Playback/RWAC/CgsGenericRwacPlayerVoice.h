@@ -15,6 +15,14 @@ class GenericRwacFactory;
 class GenericRwacPlayerVoice : public PlayerVoice, public GenericRwacVoice
 {
 public:
+    // DWARF CgsGenericRwacPlayerVoice.cpp:43..:55 -- the RWAC player feature names and the pitch parameter name
+    // (ARTIST initialisers 0x82C65568..0x82C65628, "~GenericRwacPlayerVoice::SK_..~").
+    static const Name SK_PLAYER_FEATURE;
+    static const Name SK_MONO_PLAYER_FEATURE;
+    static const Name SK_STEREO_PLAYER_FEATURE;
+    static const Name SK_AMBISONICS_PLAYER_FEATURE;
+    static const Name SK_PLAYER_PARAMETER_PITCH;
+
     // DWARF CgsGenericRwacPlayerVoice.h:139 takes the base Factory& (ARTIST keeps an
     // out-of-line copy, 0x826C7FB8, called from CreateVoiceInternal 0x826EB560).
     GenericRwacPlayerVoice(Factory& arFactory,

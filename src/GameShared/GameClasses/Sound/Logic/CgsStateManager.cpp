@@ -9,7 +9,7 @@
 //   StateManager::StateManager()             ctor                 @ 0x826FAA18  (real)
 //   StateManager::~StateManager()            (vector deleting dtor) @ 0x826FAAB8 (structural)
 //   StateManager::IsStateAlias(s32)          accessor             @ 0x82680D48  (inline in .h)
-//   StateManager::AddToClassTypeInfoArray()  RTTI register        @ 0x8268DFE8  (real)
+//   ClassTypeInfo<StateManager>::AddToClassTypeInfoArray()  RTTI register  @ 0x8268DFE8  (real)
 //   StateManager::GetStaticTypeInfo()        RTTI descriptor      @ 0x8268D798  (real)
 //   StateManager::Prepare()                  native base fallback @ 0x8268D7B8
 //   StateManager::Release()                  vtable +0x10         @ 0x8268D970
@@ -52,17 +52,6 @@ ClassTypeInfo<StateManager>* StateManager::ClassTypeInfoArray[StateManager::KU_S
 
 // ARTIST 0x82F2FAA0; the CRT thunk registers this same descriptor.
 ClassTypeInfo<StateManager> StateManager::sTypeInfo(-1, "StateManager", 0, 0);
-namespace
-{
-    struct StateManagerTypeRegistration
-    {
-        StateManagerTypeRegistration()
-        {
-            StateManager::AddToClassTypeInfoArray(StateManager::GetStaticTypeInfo());
-        }
-    };
-    static StateManagerTypeRegistration gStateManagerTypeRegistration;
-}
 
 // ---------------------------------------------------------------------------
 // StateManager::StateManager()  @ 0x826FAA18
@@ -568,38 +557,31 @@ StateManager* StateManager::CreateStateMan(s32 leState, Module* lpModule)
 }
 
 // ---------------------------------------------------------------------------
-// StateManager::AddToClassTypeInfoArray  @ 0x8268DFE8  (static array dword_82FFBC58)
+// ClassTypeInfo<StateManager>::AddToClassTypeInfoArray  @ 0x8268DFE8  (static array 0x82FFBC58)
 //
-// Identical RTTI-registration routine to State::AddToClassTypeInfoArray
-// (@ 0x8268DF08), here templated on CgsSound::Logic::StateManager and over a
-// separate per-class static array. Scans the array for the first NULL slot, capped
-// at the class-array size (loop bound 0x10 == KU_SIZEOF_CLASS_ARRAY); stores the
-// descriptor on finding a free slot, otherwise falls through without storing. The
-// "Too Many Class registations" assert (CgsStateManager.h:363) only fires once the
-// (16-bit) slot counter reaches 4*KU (0x40), which the bounded loop never reaches.
-// Reproduced generically by array NAME; no raw-offset cast.
+// Identical RTTI-registration routine to ClassTypeInfo<State>::AddToClassTypeInfoArray
+// (@ 0x8268DF08), here over StateManager's own array. ARTIST registers each preinitialised
+// descriptor from its startup thunk (e.g. 0x82C61B58) through this member; the scan runs
+// over 16 slots with a u16 index and the "Too Many Class registations" assert
+// (CgsEffectBase.h:363, 0x8268E09C) compares it with the array's byte size (0x40).
 // ---------------------------------------------------------------------------
-ClassTypeInfo<StateManager>* StateManager::AddToClassTypeInfoArray(ClassTypeInfo<StateManager>* apTypeInfo)
+template<>
+void ClassTypeInfo<StateManager>::AddToClassTypeInfoArray()
 {
-    // The single shared registry (X360 dword_82FFBC58) defined at file scope above;
-    // CreateStateMan scans the SAME array.
-    // Scan for the first empty slot, capped at the class-array size (0x10).
-    u32 lu32Index = 0;
-    for (lu32Index = 0; lu32Index < KU_SIZEOF_CLASS_ARRAY; ++lu32Index)
+    u16 lCnt;
+    for (lCnt = 0; lCnt < StateManager::KU_SIZEOF_CLASS_ARRAY; ++lCnt)
     {
-        if (ClassTypeInfoArray[lu32Index] == 0)
+        if (!StateManager::ClassTypeInfoArray[lCnt])
         {
-            ClassTypeInfoArray[lu32Index] = apTypeInfo;
-            return apTypeInfo;
+            StateManager::ClassTypeInfoArray[lCnt] = this;
+            return;
         }
     }
 
-    // No empty slot within the cap; the X360 only asserts once the (16-bit) counter
-    // reaches 4*KU (0x40). The bounded loop stops at KU, so the predicate holds and
-    // no assert fires.
-    CGS_ASSERT(lu32Index < (4u * KU_SIZEOF_CLASS_ARRAY),
-               "Too Many Class registations. Increase KU_SIZEOF_CLASS_ARRAY");
-    return apTypeInfo;
+    CGS_ASSERT_STREAM_AT(lCnt < sizeof(StateManager::ClassTypeInfoArray),
+        "Too Many Class registations. Increase KU_SIZEOF_CLASS_ARRAY",
+        "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h",
+        363 /* ARTIST 0x8268E09C */);
 }
 
 // ---------------------------------------------------------------------------

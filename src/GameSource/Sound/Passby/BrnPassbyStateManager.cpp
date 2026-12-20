@@ -270,20 +270,6 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* PassbyStateManage
     return &sTypeInfo;
 }
 
-namespace
-{
-    // ARTIST CRT$XCU slot 0x82CD2094 points to its registration thunk 0x82C63390.
-    struct PassbyStateManagerTypeRegistration
-    {
-        PassbyStateManagerTypeRegistration()
-        {
-            CgsSound::Logic::StateManager::AddToClassTypeInfoArray(
-                PassbyStateManager::GetStaticTypeInfo());
-        }
-    };
-    static PassbyStateManagerTypeRegistration gPassbyStateManagerTypeRegistration;
-}
-
 // ---------------------------------------------------------------------------
 // PassbyStateManager::GetTypeInfo() const  (vtable RTTI hook)
 //   Returns this leaf's static descriptor (same value GetStaticTypeInfo yields).

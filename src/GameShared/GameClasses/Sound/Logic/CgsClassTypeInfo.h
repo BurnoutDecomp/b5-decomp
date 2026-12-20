@@ -54,9 +54,12 @@ private:
 };
 
 struct State;
+struct StateManager;
 
 template<>
 void ClassTypeInfo<State>::AddToClassTypeInfoArray();
+template<>
+void ClassTypeInfo<StateManager>::AddToClassTypeInfoArray();
 
 // DecFIGS CgsEffectBase.h:326/351. ARTIST folds the field writes into
 // static data and calls AddToClassTypeInfoArray from each startup thunk.
@@ -65,6 +68,21 @@ inline ClassTypeInfo<State>::ClassTypeInfo(s32 aiObjectID,
                                           const char* apcTypeName,
                                           ClassTypeInfo<State>* apBaseTypeInfo,
                                           State* (*apfnCreateObject)(u32))
+    : ObjectID(aiObjectID)
+    , typeName(apcTypeName)
+    , baseTypeInfo(apBaseTypeInfo)
+    , createObject(apfnCreateObject)
+{
+    AddToClassTypeInfoArray();
+}
+
+// ARTIST registers each preinitialised ClassTypeInfo<StateManager> from its startup thunk
+// through the member AddToClassTypeInfoArray (0x8268DFE8, e.g. the thunk 0x82C61B58).
+template<>
+inline ClassTypeInfo<StateManager>::ClassTypeInfo(s32 aiObjectID,
+                                          const char* apcTypeName,
+                                          ClassTypeInfo<StateManager>* apBaseTypeInfo,
+                                          StateManager* (*apfnCreateObject)(u32))
     : ObjectID(aiObjectID)
     , typeName(apcTypeName)
     , baseTypeInfo(apBaseTypeInfo)

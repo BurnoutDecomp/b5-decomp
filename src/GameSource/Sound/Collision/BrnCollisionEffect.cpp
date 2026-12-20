@@ -134,6 +134,12 @@ CollisionEffect::GetTypeInfo() const
     return &sTypeInfo;
 }
 
+// ARTIST table order (0x82CD204C, then 0x82CD2050): the control's descriptor precedes the effect's.
+// ARTIST 0x82F2F90C: {0x50010, "Collision3DControl", Brn3DUserSpaceEffectControl, CreateObject}, registered by
+// its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> Collision3DControl::sTypeInfo(
+    0x50010, "Collision3DControl", &BrnSound::Logic::Brn3DUserSpaceEffectControl::sTypeInfo, &Collision3DControl::CreateObject);
+
 // ARTIST 0x82F2F91C: {0x50000, "CollisionEffect", BrnEffectObject, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> CollisionEffect::sTypeInfo(
@@ -674,11 +680,6 @@ Collision3DControl::GetTypeInfo() const
 {
     return &sTypeInfo;
 }
-
-// ARTIST 0x82F2F90C: {0x50010, "Collision3DControl", Brn3DUserSpaceEffectControl, CreateObject}, registered by
-// its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
-CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> Collision3DControl::sTypeInfo(
-    0x50010, "Collision3DControl", &BrnSound::Logic::Brn3DUserSpaceEffectControl::sTypeInfo, &Collision3DControl::CreateObject);
 
 const char* Collision3DControl::GetTypeName() const
 {

@@ -34,6 +34,18 @@ namespace Playback
 const ISlotFactory* ISlotFactory::spHead = 0;
 const Name PlayerVoice::SK_PLAYER_SLOT_NAME("~PlayerVoice::SK_PLAYER_SLOT_NAME~");
 
+// DWARF CgsVoice.h:685..:702; the strings are the MakeHash arguments of ARTIST's initialisers 0x82C652A0..0x82C65420
+// (.bss 0x82FFBD88, 0x830085E8, 0x83008364, 0x8300828C, 0x83008104, 0x8300807C, 0x8300600C, 0x830080B0, 0x83006028).
+const Name Voice::SK_REVERB_IR_SLOT_NAME("~Voice::SK_REVERB_IR_SLOT_NAME~");
+const Name Voice::SK_REVERB_IR_FEATURE("~Voice::SK_REVERB_IR_FEATURE~");
+const Name Voice::SK_LOWPASS_IIR2_FEATURE("~Voice::SK_LOWPASS_IIR2_FEATURE~");
+const Name Voice::SK_LOWSHELF_IIR2_FEATURE("~Voice::SK_LOWSHELF_IIR2_FEATURE~");
+const Name Voice::SK_LOWPASS_BUTTERWORTH_FEATURE("~Voice::SK_LOWPASS_BUTTERWORTH_FEATURE~");
+const Name Voice::SK_DISTORTION_FEATURE("~Voice::SK_DISTORTION_FEATURE~");
+const Name Voice::SK_FREQUENCYANALYSER_FEATURE("~Voice::SK_FREQUENCYANALYSER_FEATURE~");
+const Name Voice::SK_AMBISONICSDECODER_FEATURE("~Voice::SK_AMBISONICSDECODER_FEATURE~");
+const Name Voice::SK_PANNING2D1_FEATURE("~Voice::SK_PANNING2D1_FEATURE~");
+
 // CgsVoice.h:144. Static slot factories register by prepending themselves to
 // the process-wide list; SetupConf performs the corresponding name lookup.
 ISlotFactory::ISlotFactory(Name aName)

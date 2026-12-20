@@ -135,18 +135,6 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* PlayerVehicleStat
     return &sTypeInfo;
 }
 
-namespace
-{
-    struct PlayerVehicleStateManagerTypeRegistration
-    {
-        PlayerVehicleStateManagerTypeRegistration()
-        {
-            CgsSound::Logic::StateManager::AddToClassTypeInfoArray(&PlayerVehicleStateManager::sTypeInfo);
-        }
-    };
-    static PlayerVehicleStateManagerTypeRegistration gPlayerVehicleStateManagerTypeRegistration;
-}
-
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* PlayerVehicleStateManager::GetTypeInfo() const
 {
     return GetStaticTypeInfo();

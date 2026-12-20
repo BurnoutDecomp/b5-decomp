@@ -7,6 +7,13 @@ namespace CgsSound
 namespace Playback
 {
 
+// DWARF cpp:43 / :46 / :49 / :52 / :55 (.bss 0x830086EC, 0x82FFBD94, 0x83008674, 0x83008284, 0x82FFBD84).
+const Name GenericRwacPlayerVoice::SK_PLAYER_FEATURE("~GenericRwacPlayerVoice::SK_PLAYER_FEATURE~");
+const Name GenericRwacPlayerVoice::SK_MONO_PLAYER_FEATURE("~GenericRwacPlayerVoice::SK_MONO_PLAYER_FEATURE~");
+const Name GenericRwacPlayerVoice::SK_STEREO_PLAYER_FEATURE("~GenericRwacPlayerVoice::SK_STEREO_PLAYER_FEATURE~");
+const Name GenericRwacPlayerVoice::SK_AMBISONICS_PLAYER_FEATURE("~GenericRwacPlayerVoice::SK_AMBISONICS_PLAYER_FEATURE~");
+const Name GenericRwacPlayerVoice::SK_PLAYER_PARAMETER_PITCH("~GenericRwacPlayerVoice::SK_PLAYER_PARAMETER_PITCH~");
+
 // ARTIST 0x826C7FB8 (PS3 inlined into CreateVoiceInternal<GenericRwacPlayerVoice> 0x90C738):
 // the bases, then the playback state reset to E_PLAYBACK_STATE_INVALID (SetPlaybackState's
 // clear / compare / CHANGED store, 0x826C7FFC..0x826C8018) and the change acknowledged

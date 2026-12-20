@@ -120,6 +120,10 @@ void ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray()
         "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h", 363);
 }
 
+// ARTIST table order: EffectObject's descriptor (0x82C65B58) is registered before EffectControl's (0x82C65B68).
+// ARTIST 0x82F2FA60.
+ClassTypeInfo<EffectObject> EffectObject::sTypeInfo(-1, "EffectObject", 0, 0);
+
 // ARTIST 0x82F2FA70.
 ClassTypeInfo<EffectControl> EffectControl::sTypeInfo(-1, "EffectControl", 0, 0);
 
@@ -158,9 +162,6 @@ void ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray()
         "Too Many Class registations. Increase KU_SIZEOF_CLASS_ARRAY",
         "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h", 363);
 }
-
-// ARTIST 0x82F2FA60.
-ClassTypeInfo<EffectObject> EffectObject::sTypeInfo(-1, "EffectObject", 0, 0);
 
 ClassTypeInfo<EffectObject>* EffectObject::GetStaticTypeInfo()
 {

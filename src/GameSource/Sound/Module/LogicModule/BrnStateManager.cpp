@@ -60,18 +60,6 @@ CgsSound::Logic::StateManager* BrnStateManager::CreateObject(u32 luType)
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager> BrnStateManager::sTypeInfo(
     -1, "BrnStateManager", &CgsSound::Logic::StateManager::sTypeInfo, &BrnStateManager::CreateObject);
 
-namespace
-{
-    struct BrnStateManagerTypeRegistration
-    {
-        BrnStateManagerTypeRegistration()
-        {
-            CgsSound::Logic::StateManager::AddToClassTypeInfoArray(BrnStateManager::GetStaticTypeInfo());
-        }
-    };
-    static BrnStateManagerTypeRegistration gBrnStateManagerTypeRegistration;
-}
-
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* BrnStateManager::GetStaticTypeInfo()
 {
     return &sTypeInfo;

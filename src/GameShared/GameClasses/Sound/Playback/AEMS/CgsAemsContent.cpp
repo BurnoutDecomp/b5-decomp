@@ -27,6 +27,13 @@ namespace CgsSound
 namespace Playback
 {
 
+// DWARF cpp:39 / :42 / :45 / :48 / :54 -- interned by ARTIST's initialisers 0x82C657B8..0x82C65878, in this order.
+const Name CsisContent::SK_CONTENT_CLASS("~CsisContent::SK_CONTENT_CLASS~");
+const Name CsisContent::SK_CONTENT_TYPE("~CsisContent::SK_CONTENT_TYPE~");
+const Name AemsContent::SK_CONTENT_CLASS("~AemsContent::SK_CONTENT_CLASS~");
+const Name AemsContent::SK_CONTENT_TYPE("~AemsContent::SK_CONTENT_TYPE~");
+const Name AemsContentSlot::SK_SLOT_CLASSNAME("~AemsContentSlot~");
+
 CsisContent::~CsisContent()
 {
 }

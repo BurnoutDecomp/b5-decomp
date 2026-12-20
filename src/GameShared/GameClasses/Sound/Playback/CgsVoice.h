@@ -220,6 +220,18 @@ private:
 class Voice : public Object
 {
 public:
+    // DWARF CgsVoice.h:685..:702 -- the feature / slot names every voice schema looks up. Each is interned by its own
+    // start-up initialiser (ARTIST 0x82C652A0..0x82C65420, "~Voice::<name>~"; defined in CgsVoice.cpp).
+    static const Name SK_REVERB_IR_SLOT_NAME;            // :685
+    static const Name SK_REVERB_IR_FEATURE;              // :686
+    static const Name SK_LOWPASS_IIR2_FEATURE;           // :690
+    static const Name SK_LOWSHELF_IIR2_FEATURE;          // :691
+    static const Name SK_LOWPASS_BUTTERWORTH_FEATURE;    // :695
+    static const Name SK_DISTORTION_FEATURE;             // :699
+    static const Name SK_FREQUENCYANALYSER_FEATURE;      // :700
+    static const Name SK_AMBISONICSDECODER_FEATURE;      // :701
+    static const Name SK_PANNING2D1_FEATURE;             // :702
+
     // DWARF CgsVoice.h:957.
     enum EProfileVoiceType
     {

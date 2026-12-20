@@ -131,18 +131,6 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* AIVehicleStateMan
     return &sTypeInfo;
 }
 
-namespace
-{
-    struct AIVehicleStateManagerTypeRegistration
-    {
-        AIVehicleStateManagerTypeRegistration()
-        {
-            CgsSound::Logic::StateManager::AddToClassTypeInfoArray(&AIVehicleStateManager::sTypeInfo);
-        }
-    };
-    static AIVehicleStateManagerTypeRegistration gAIVehicleStateManagerTypeRegistration;
-}
-
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* AIVehicleStateManager::GetTypeInfo() const
 {
     return GetStaticTypeInfo();

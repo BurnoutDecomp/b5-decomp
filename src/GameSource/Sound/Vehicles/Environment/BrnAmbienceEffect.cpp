@@ -25,12 +25,25 @@ namespace Vehicles
 namespace Environment
 {
 
+// ARTIST table order (0x82CD1F8C, 0x82CD1F90, then the names at 0x82CD1F94): the control's descriptor comes first, so it is
+// defined here (BrnAmbienceControl.cpp holds this file's remaining functions and follows it in the unity).
+// ARTIST 0x82F2F798: {0x10100, "AmbienceControl", BrnEffectControl, CreateObject}, registered by
+// its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> AmbienceControl::sTypeInfo(
+    0x10100, "AmbienceControl", &BrnSound::Logic::BrnEffectControl::sTypeInfo, &AmbienceControl::CreateObject);
+
+// ARTIST 0x82F2F7A8: {0x10080, "AmbienceEffect", BrnEffectObject, CreateObject}, registered by
+// its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> AmbienceEffect::sTypeInfo(
+    0x10080, "AmbienceEffect", &BrnSound::Logic::BrnEffectObject::sTypeInfo, &AmbienceEffect::CreateObject);
+
 // A new ambience bed fades in, and a replaced one fades out, over this many seconds.
 static const f32 KF_AMBIENCE_FADE_TIME = 2.0f;
 
+// DWARF BrnAmbienceEffect.cpp:81 `extern Name[22] KA_AMBIENCE_NAMES` (ARTIST 0x82FFBE20, built by 0x82C62988).
 // The ambience bed content specs, indexed by the ambience-control region: the map
 // districts, then the light / heavy traffic and tunnel beds, then the invalid asset.
-static const CgsSound::Playback::Name KA_AMBIENCE_NAMES[22] =
+CgsSound::Playback::Name KA_AMBIENCE_NAMES[22] =
 {
     CgsSound::Playback::Name("OceanView"),
     CgsSound::Playback::Name("WestAcres"),
@@ -63,11 +76,6 @@ static const CgsSound::Playback::Name KA_AMBIENCE_NAMES[22] =
 // their own constructors; the leaf zero words and the -1 are mParams' default
 // construction.
 // ---------------------------------------------------------------------------
-// ARTIST 0x82F2F7A8: {0x10080, "AmbienceEffect", BrnEffectObject, CreateObject}, registered by
-// its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
-CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> AmbienceEffect::sTypeInfo(
-    0x10080, "AmbienceEffect", &BrnSound::Logic::BrnEffectObject::sTypeInfo, &AmbienceEffect::CreateObject);
-
 CgsSound::Logic::EffectObject* AmbienceEffect::CreateObject(u32 luAllocator)
 {
     if (luAllocator == 0)

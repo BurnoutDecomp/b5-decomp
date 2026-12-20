@@ -172,12 +172,11 @@ RwacLock::~RwacLock()
 // progress/scratch_dossiers/aems_factory_cascade_codex.md, RWAC section)
 // ===========================================================================
 
+// ARTIST 0x82C654A8 (.bss 0x83008650) follows the feature-implementation fixer and precedes the internal feature names.
+const Name GenericRwacFactory::SK_NAME("~GenericRwacFactory::SK_NAME~");
+
 namespace
 {
-    const Name skWaveContentType(
-        "~GenericRwacWaveContent::SK_WAVE_DATA_CONTENT_TYPE~");
-    const Name skReverbIrContentType(
-        "~GenericRwacReverbIRContent::SK_REVERB_IR_DATA_CONTENT_TYPE~");
     const Name skInternalSubmixFeature("~InternalSubmixFeature~");
     const Name skInternalSendFeature("~InternalSendFeature~");
     const Name skInternalDacFeature("~InternalDacFeature~");
@@ -701,11 +700,11 @@ bool GenericRwacFactory::DoCreateContent(const ContentSpec& lContentSpec,
                                          Handle<Content>& lhContentOut,
                                          u32 luiIdent)
 {
-    if (lContentSpec.GetContentType().GetName() == skWaveContentType)
+    if (lContentSpec.GetContentType().GetName() == GenericRwacWaveContent::SK_WAVE_DATA_CONTENT_TYPE)
     {
         lhContentOut = FactoryNew<GenericRwacWaveContent>(lContentSpec, luiIdent);
     }
-    else if (lContentSpec.GetContentType().GetName() == skReverbIrContentType)
+    else if (lContentSpec.GetContentType().GetName() == GenericRwacReverbIRContent::SK_REVERB_IR_DATA_CONTENT_TYPE)
     {
         lhContentOut = FactoryNew<GenericRwacReverbIRContent>(lContentSpec, luiIdent);
     }
@@ -716,8 +715,6 @@ bool GenericRwacFactory::DoCreateContent(const ContentSpec& lContentSpec,
     }
     return lhContentOut;
 }
-
-const Name GenericRwacFactory::SK_NAME("~GenericRwacFactory::SK_NAME~");
 
 } // namespace Playback
 } // namespace CgsSound

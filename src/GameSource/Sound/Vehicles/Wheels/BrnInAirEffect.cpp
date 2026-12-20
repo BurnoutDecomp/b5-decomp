@@ -53,20 +53,38 @@ f32 KF_COMPRESSION_MAX_RATE_OF_CHANGE = 0.15f;                     // :58  0x82F
 f32 KF_COMPRESSION_VOLUME_MODIFIER = 2.0f;                         // :59  0x82F2CD7C
 static f32 KF_MIN_TIME_SINCE_RESET = 0.5f;                         // :61  0x82F2CD80
 
-// DWARF BrnInAirEffect.cpp:68..:72 `const Name K_SLOT / K_TAKE_OFF / K_SPLICE_VOICE_SPEC / K_SPLICE_VOICE_SLOT / K_AEMS_IN_AIR`
-// (internal linkage); ARTIST builds them in the start-up initialisers 0x82C62700 / 0x82C62828 / 0x82C62858 / 0x82C62888 /
-// 0x82C628B8 into 0x82FFBDD0 / 0x82FFBDCC / 0x82FFBDC8 / 0x8300840C / 0x8300A6A8.
-static const CgsSound::Playback::Name K_SLOT("AEMS_Slot");
-static const CgsSound::Playback::Name K_TAKE_OFF("AEMS_PlayTakeOff");
-static const CgsSound::Playback::Name K_SPLICE_VOICE_SPEC("SplicerVoiceSpec");
-static const CgsSound::Playback::Name K_SPLICE_VOICE_SLOT("~SplicerPlayerVoice::Slot~");
-static const CgsSound::Playback::Name K_AEMS_IN_AIR("AEMS_PlayInAir");
+// ARTIST table order (0x82CD1F50..0x82CD1F58): the three descriptors of this file's classes (JunkyardInAirEffect's functions
+// sit in BrnJunkyardInAirEffect.cpp, which follows in the unity) come ahead of the ramp-launch data and the AEMS names.
+// ARTIST 0x82F2F6F0: {0x10090, "InAirEffect", BrnEffectObject, CreateObject}, registered by
+// its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> InAirEffect::sTypeInfo(
+    0x10090, "InAirEffect", &BrnSound::Logic::BrnEffectObject::sTypeInfo, &InAirEffect::CreateObject);
+
+// ARTIST 0x82F2F700: {0x60, "JunkyardInAirEffect", InAirEffect, CreateObject}, registered by
+// its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> JunkyardInAirEffect::sTypeInfo(
+    0x60, "JunkyardInAirEffect", &BrnSound::Vehicles::Wheels::InAirEffect::sTypeInfo, &JunkyardInAirEffect::CreateObject);
+
+// ARTIST 0x82F2F710: {0x30030, "TrafficInAir", InAirEffect, CreateObject}, registered by
+// its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> TrafficInAir::sTypeInfo(
+    0x30030, "TrafficInAir", &BrnSound::Vehicles::Wheels::InAirEffect::sTypeInfo, &TrafficInAir::CreateObject);
+
 bool KB_DEBUG_SPEW_RAMP_LAUNCH = false;
 f32 gfFORCE_RAMP_LUNCH = -1.0f;
 CgsSound::Utils::SlopeParams K_RAMP_LAUNCH_PARAMS(30.0f, 180.0f, 500.0f, 150.0f);
 // DWARF BrnInAirEffect.cpp:66 `extern Slope K_RAMP_LAUNCH_DURATION`: built from K_RAMP_LAUNCH_PARAMS by the start-up initialiser
 // 0x82C62790 (104 B).
 CgsSound::Utils::Slope K_RAMP_LAUNCH_DURATION(K_RAMP_LAUNCH_PARAMS);
+
+// DWARF BrnInAirEffect.cpp:68..:72 `const Name K_SLOT / K_TAKE_OFF / K_SPLICE_VOICE_SPEC / K_SPLICE_VOICE_SLOT / K_AEMS_IN_AIR`
+// (internal linkage); ARTIST builds them in the start-up initialisers 0x82C627F8 / 0x82C62828 / 0x82C62858 / 0x82C62888 /
+// 0x82C628B8 into 0x82FFBDD0 / 0x82FFBDCC / 0x82FFBDC8 / 0x8300840C / 0x8300A6A8.
+static const CgsSound::Playback::Name K_SLOT("AEMS_Slot");
+static const CgsSound::Playback::Name K_TAKE_OFF("AEMS_PlayTakeOff");
+static const CgsSound::Playback::Name K_SPLICE_VOICE_SPEC("SplicerVoiceSpec");
+static const CgsSound::Playback::Name K_SPLICE_VOICE_SLOT("~SplicerPlayerVoice::Slot~");
+static const CgsSound::Playback::Name K_AEMS_IN_AIR("AEMS_PlayInAir");
 
 namespace
 {
@@ -107,11 +125,6 @@ InAirEffect::InAirEffect()
 InAirEffect::~InAirEffect()
 {
 }
-
-// ARTIST 0x82F2F6F0: {0x10090, "InAirEffect", BrnEffectObject, CreateObject}, registered by
-// its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
-CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> InAirEffect::sTypeInfo(
-    0x10090, "InAirEffect", &BrnSound::Logic::BrnEffectObject::sTypeInfo, &InAirEffect::CreateObject);
 
 CgsSound::Logic::EffectObject* InAirEffect::CreateObject(u32 luAllocator)
 {
@@ -703,11 +716,6 @@ CgsSound::Logic::EffectObject* TrafficInAir::CreateObject(u32 luType)
     else
         return new (sTypeInfo.typeName, true) TrafficInAir();
 }
-
-// ARTIST 0x82F2F710: {0x30030, "TrafficInAir", InAirEffect, CreateObject}, registered by
-// its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
-CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> TrafficInAir::sTypeInfo(
-    0x30030, "TrafficInAir", &BrnSound::Vehicles::Wheels::InAirEffect::sTypeInfo, &TrafficInAir::CreateObject);
 
 const char* TrafficInAir::GetTypeName() const
 {

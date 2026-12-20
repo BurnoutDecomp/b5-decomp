@@ -188,12 +188,8 @@ f32 KF_REVERB_INTERP_TIME_MAX = 500.0f;
 f32 KF_REVERB_INTERP_TIME_MIN = 100.0f;
 bool KB_DEBUG_REVERB_ZONE = false;
 
-// DWARF BrnReverbEffect.cpp:36..:38: interned names built by sub_82C62BD8 / sub_82C62C38 / sub_82C62C68 (0x83008668, 0x83008600,
-// 0x830082DC); K_DefaultSendName (:40, 0x8300A6E8, sub_82C62C98) follows them in BrnEnvironmentNames.h. ReverbEffect never reads
-// them (ARTIST 0x826BA590 reads GlobalReverbVoiceSpec's name arrays instead); CarStereoEffect::Attach reads K_DefaultSendName.
-static const CgsSound::Playback::Name K_ParamReverbTime("ParamReverbTime");
-static const CgsSound::Playback::Name K_ParamReverbSpaceSize("ParamReverbSpaceSize");
-static const CgsSound::Playback::Name K_ParamReverbBrightness("ParamReverbBrightness");
+// DWARF BrnReverbEffect.cpp:36..:38 (K_ParamReverbTime / SpaceSize / Brightness) are defined ahead of K_DefaultSendName in
+// BrnEnvironmentNames.h, where the table order puts them.
 
 // ARTIST 826D1498. The physics pointer is the full PhysicsControl; +0x128
 // is mSpeedMPH.current (its UpdateParams stores it at adjusted-this+0x124).

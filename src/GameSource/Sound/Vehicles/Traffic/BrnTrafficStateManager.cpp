@@ -90,19 +90,6 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* TrafficStateManag
     return &sTypeInfo;
 }
 
-namespace
-{
-    struct TrafficStateManagerTypeRegistration
-    {
-        TrafficStateManagerTypeRegistration()
-        {
-            CgsSound::Logic::StateManager::AddToClassTypeInfoArray(
-                TrafficStateManager::GetStaticTypeInfo());
-        }
-    };
-    static TrafficStateManagerTypeRegistration gTrafficStateManagerTypeRegistration;
-}
-
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* TrafficStateManager::GetTypeInfo() const
 {
     return GetStaticTypeInfo();

@@ -59,6 +59,11 @@ namespace Playback
 // DoOnPostLoad/DoOnPreUnload subscribe the loaded MOIR image with Csis::System.
 struct CsisContent : public Content
 {
+    // DWARF CgsAemsContent.cpp:39 / :42 -- the CSIS content class and type names (ARTIST 0x82C657B8 / 0x82C657E8 ->
+    // .bss 0x830082A0 / 0x830082A4); GenericAemsFactory::DoCreateContent compares the type.
+    static const Name SK_CONTENT_CLASS;
+    static const Name SK_CONTENT_TYPE;
+
     // DWARF CgsAemsContent.h:46, in-class (ARTIST inlines it into FactoryNew<CsisContent>
     // 0x826DD888 and keeps no copy).
     CsisContent(Factory& arFactory, const ContentSpec& akrSpec, u32 au32Ident)
@@ -137,6 +142,10 @@ private:
 // =============================================================================
 struct AemsContent : public Content
 {
+    // DWARF CgsAemsContent.cpp:45 / :48 (ARTIST 0x82C65818 / 0x82C65848 -> .bss 0x8300860C / 0x83005F28).
+    static const Name SK_CONTENT_CLASS;
+    static const Name SK_CONTENT_TYPE;
+
     // DWARF CgsAemsContent.h:123, in-class: ARTIST's inlined copy in FactoryNew<AemsContent>
     // (0x826DD950) stores only mpAemsData (+0x50) after the loader; miAemsBankHandle and
     // mbRemoveBegun are left as allocated.
@@ -208,6 +217,9 @@ private:
 // CgsAemsContent.h:200 (DWARF): AemsContentSlot : public ISlotImplementation.
 struct AemsContentSlot : public ISlotImplementation
 {
+    // DWARF CgsAemsContent.cpp:54 (ARTIST 0x82C65878 -> .bss 0x83005FB0).
+    static const Name SK_SLOT_CLASSNAME;
+
     // that TU @ 0x826DAFF0.
     virtual bool DoPlay(const Slot& aSlot, PlayerVoice& aVoice, Content& aContent, u32 au32Param);
     // that TU @ 0x826DB008.

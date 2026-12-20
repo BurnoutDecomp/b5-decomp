@@ -216,12 +216,8 @@ public:
     Content* GetContent(CgsSound::Playback::Name lName);
     Content* RegisterContent(CgsSound::Playback::Name lName);
 
-    // CgsStateManager.h:363 (DWARF) @ 0x8268DFE8. Register a per-class RTTI
-    // descriptor into StateManager's static ClassTypeInfo<StateManager> array.
-    // Scans for the first empty slot (cap KU_SIZEOF_CLASS_ARRAY == 16); only asserts
-    // "Too Many Class registations" once the 16-bit slot counter reaches 4*KU.
-    // Returns the registered descriptor.
-    static ClassTypeInfo<StateManager>* AddToClassTypeInfoArray(ClassTypeInfo<StateManager>* apTypeInfo);
+    // CgsStateManager.h:363 (DWARF) @ 0x8268DFE8 is ClassTypeInfo<StateManager>::AddToClassTypeInfoArray
+    // (CgsClassTypeInfo.h): each descriptor's constructor registers it into ClassTypeInfoArray.
 
     // ARTIST 0x8268D798 returns the same static descriptor as GetTypeInfo.
     static ClassTypeInfo<StateManager>* GetStaticTypeInfo();

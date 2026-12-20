@@ -12,6 +12,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsEnvironment.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsMicrophone.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (ARTIST .data 0x82F31928)
 #include <cmath>
 #include <cstring>
 #define CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnAIPhysicsControl.cpp"
@@ -54,18 +55,15 @@ namespace Vehicles
 namespace Engines
 {
 
-namespace
-{
-static const f32 KF_MIN_THROTTLE_THRESHOLD          = -1.0f;
-static const f32 KF_MAX_THROTTLE_THRESHOLD          = -0.5f;
-static const f32 KF_DECELERATION_COEFFICIENT        = 0.15f;
-static const f32 KF_ACCCELERATION_COEFFICIENT       = 0.15f;
-static const f32 KF_TIME_BETWEEN_AI_PASSBYS         = 2.0f;
-static const f32 KF_VOLUME_MODIFIER                 = 2.5f;
-static const f32 KF_PASSBY_MIN_VELOCITY_THRESHOLD   = 40.0f * 0.44704f;
-static const f32 KF_NEARMISS_MIN_VELOCITY_THRESHOLD = 20.0f * 0.44704f;
-static const f32 KF_DISTANCE_TO_TRIGGER             = 10.0f;
-static const f32 KF_NEARMISS_DISTANCE_TO_TRIGGER    = 5.0f;
+// DWARF BrnAIPhysicsControl.cpp:34..43 `extern float32_t` -- ARTIST keeps four of the six in .data (0x82F2CD1C..0x82F2CD28) and
+// loads them from memory at every use. The two 0.15 coefficients have no .data slot there: UpdateParams loads one .rdata
+// literal for both (0x82004E58, at 0x826CEACC and 0x826CEB7C), so they are constants in this build.
+f32 KF_MIN_THROTTLE_THRESHOLD          = -1.0f;   // 0x82F2CD1C
+f32 KF_MAX_THROTTLE_THRESHOLD          = -0.5f;   // 0x82F2CD20
+const f32 KF_DECELERATION_COEFFICIENT  = 0.15f;   // 0x82004E58
+const f32 KF_ACCCELERATION_COEFFICIENT = 0.15f;   // 0x82004E58
+f32 KF_TIME_BETWEEN_AI_PASSBYS         = 2.0f;    // 0x82F2CD24
+f32 KF_VOLUME_MODIFIER                 = 2.5f;    // 0x82F2CD28
 
 // The listener the passby test measures against: Environment::mMicrophoneSystem
 // .maMicrophones[E_MIC_PLAYER][E_PLAYER_1] (module + 0x2AF0; position at +0x30 of
@@ -91,7 +89,14 @@ static VecFloat Splat( f32 afValue )
     VecFloat lValue(afValue);
     return lValue;
 }
-} // namespace
+
+// DWARF BrnAIPhysicsControl.cpp:45..50 `VecFloat KF_..` (non-const, no `extern`: internal linkage) the CRT fills (ARTIST
+// 0x82C62478..0x82C62538); the mph products read KF_MPH_TO_MPS (0x82F31928) from memory.
+static VecFloat KF_PASSBY_MIN_VELOCITY_THRESHOLD( CgsCore::KF_MPH_TO_MPS * 40.0f );    // 0x83005FC0, 0x82004D0C
+static VecFloat KF_NEARMISS_MIN_VELOCITY_THRESHOLD( CgsCore::KF_MPH_TO_MPS * 20.0f );  // 0x830085C0, 0x820AD410
+static VecFloat KF_RAFFIC_PASSBY_TIME_TO_APEX( 0.25f );                                // 0x82FFBDF0, from 0x82003F40 (no reader: DWARF order only)
+static VecFloat KF_DISTANCE_TO_TRIGGER( 10.0f );                                       // 0x830080D0, from 0x82004A20
+static VecFloat KF_NEARMISS_DISTANCE_TO_TRIGGER( 5.0f );                               // 0x8300A6B0, from 0x820ABCD8
 
 // ---------------------------------------------------------------------------
 // AIPhysicsControl::AIPhysicsControl()  @ 0x826CE758
@@ -430,15 +435,15 @@ void AIPhysicsControl::UpdateAIPassbys( f32 afTimeStep )
                                     lrPosition.Y() - lrListenerPosition.Y(),
                                     lrPosition.Z() - lrListenerPosition.Z() );
 
-    if ( lfRelativeSpeed >= KF_PASSBY_MIN_VELOCITY_THRESHOLD )
+    if ( lfRelativeSpeed >= KF_PASSBY_MIN_VELOCITY_THRESHOLD.GetFloat() )
     {
-        if ( KF_DISTANCE_TO_TRIGGER > lfDistance && mfPassbyTriggered < 0.0f )
+        if ( KF_DISTANCE_TO_TRIGGER.GetFloat() > lfDistance && mfPassbyTriggered < 0.0f )
             PlayPassBy( lfRelativeSpeed, false );
     }
 
-    if ( KF_NEARMISS_DISTANCE_TO_TRIGGER > lfDistance )
+    if ( KF_NEARMISS_DISTANCE_TO_TRIGGER.GetFloat() > lfDistance )
     {
-        if ( lfRelativeSpeed >= KF_NEARMISS_MIN_VELOCITY_THRESHOLD && !mbInsideRadius )
+        if ( lfRelativeSpeed >= KF_NEARMISS_MIN_VELOCITY_THRESHOLD.GetFloat() && !mbInsideRadius )
             PlayPassBy( lfRelativeSpeed, true );
         mbInsideRadius = true;
     }

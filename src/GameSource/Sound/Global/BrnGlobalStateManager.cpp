@@ -125,18 +125,6 @@ CgsSound::Logic::StateManager* GlobalStateManager::CreateObject(u32 luType)
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager> GlobalStateManager::sTypeInfo(
     0, "GlobalStateManager", &CgsSound::Logic::StateManager::sTypeInfo, &GlobalStateManager::CreateObject);
 
-namespace
-{
-    struct GlobalStateManagerTypeRegistration
-    {
-        GlobalStateManagerTypeRegistration()
-        {
-            CgsSound::Logic::StateManager::AddToClassTypeInfoArray(GlobalStateManager::GetStaticTypeInfo());
-        }
-    };
-    static GlobalStateManagerTypeRegistration gGlobalStateManagerTypeRegistration;
-}
-
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* GlobalStateManager::GetStaticTypeInfo()
 {
     return &sTypeInfo;

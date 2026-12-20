@@ -122,6 +122,10 @@ namespace Playback
     //   ContentLoader<CgsResource::AlignedBinaryFileResource> mLoader (:64).
     struct GenericRwacReverbIRContent : public Content
     {
+        // DWARF CgsGenericRwacReverbIRContent.cpp:44 -- the content type name GenericRwacFactory::DoCreateContent
+        // compares (ARTIST 0x82C656C0 -> .bss 0x83008400).
+        static const Name SK_REVERB_IR_DATA_CONTENT_TYPE;
+
         GenericRwacReverbIRContent(Factory& aFactory, const ContentSpec& aSpec, u32 au32Ident);
         // No destructor: DWARF's ~GenericRwacReverbIRContent has no declaration line (an implicit one), and
         // ARTIST's scalar deleting destructor 0x826D7EE0 never stores this class's vtable.
@@ -141,6 +145,9 @@ namespace Playback
     //   ContentLoader<CgsResource::BinaryFileResource> mLoader (:70).
     struct GenericRwacWaveContent : public Content
     {
+        // DWARF CgsGenericRwacWaveContent.h:43 / .cpp:44 -- the wave content type name (ARTIST 0x82C656F0 -> .bss 0x83008408).
+        static const Name SK_WAVE_DATA_CONTENT_TYPE;
+
         GenericRwacWaveContent(Factory& aFactory, const ContentSpec& aSpec, u32 au32Ident);
         // No destructor: implicit in the DWARF (no declaration line); ARTIST's scalar deleting destructor
         // 0x826C7A48 never stores this class's vtable.

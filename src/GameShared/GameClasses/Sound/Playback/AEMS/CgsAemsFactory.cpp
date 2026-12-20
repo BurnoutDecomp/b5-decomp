@@ -46,13 +46,6 @@ namespace Playback
 // by sub_82C65788 = Name::MakeHash("~AemsFactory::SK_NAME~")); DWARF cpp:48.
 const Name AemsFactory::SK_NAME("~AemsFactory::SK_NAME~");
 
-namespace
-{
-    const Name skAemsContentType("~AemsContent::SK_CONTENT_TYPE~");
-    const Name skCsisContentType("~CsisContent::SK_CONTENT_TYPE~");
-
-}
-
 // ---------------------------------------------------------------------------
 // AemsFactory::Create @ 0x826DAC28  (AEMS-cascade slice 2; full decode
 // progress/scratch_dossiers/aems_factory_cascade_codex.md). Ref-spec ABI;
@@ -162,12 +155,12 @@ bool AemsFactory::DoCreateContent(const ContentSpec& lContentSpec,
                                   u32 luiIdent)
 {
     const ContentType& lContentType = lContentSpec.GetContentType();
-    if (skCsisContentType == lContentType.GetName())
+    if (CsisContent::SK_CONTENT_TYPE == lContentType.GetName())
     {
         lhContentOut = FactoryNew<CsisContent>(lContentSpec, luiIdent);
         return lhContentOut;
     }
-    else if (skAemsContentType == lContentType.GetName())
+    else if (AemsContent::SK_CONTENT_TYPE == lContentType.GetName())
     {
         lhContentOut = FactoryNew<AemsContent>(lContentSpec, luiIdent);
         return lhContentOut;

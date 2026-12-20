@@ -104,18 +104,6 @@ CgsSound::Logic::StateManager* EmitterStateManager::CreateObject(u32 luType)
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager> EmitterStateManager::sTypeInfo(
     7, "EmitterStateManager", &CgsSound::Logic::StateManager::sTypeInfo, &EmitterStateManager::CreateObject);
 
-namespace
-{
-    struct EmitterStateManagerTypeRegistration
-    {
-        EmitterStateManagerTypeRegistration()
-        {
-            CgsSound::Logic::StateManager::AddToClassTypeInfoArray(EmitterStateManager::GetStaticTypeInfo());
-        }
-    };
-    static EmitterStateManagerTypeRegistration gEmitterStateManagerTypeRegistration;
-}
-
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* EmitterStateManager::GetStaticTypeInfo()
 {
     return &sTypeInfo;

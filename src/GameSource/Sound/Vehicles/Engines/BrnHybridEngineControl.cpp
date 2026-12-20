@@ -68,6 +68,13 @@ CgsSound::Logic::EffectControl* HybridEngineControl::CreateObject(u32 luType)
         return new (sTypeInfo.typeName, true) HybridEngineControl();
 }
 
+// ARTIST table order (0x82CD1E70, then 0x82CD1E74): the exhaust control's descriptor precedes the engine control's, so it
+// is defined here (this member's file is the first of the pair in the unity).
+// ARTIST 0x82F2F5A8: {0x10050, "HybridExhaustControl", BrnEffectControl, CreateObject}, registered by
+// its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> HybridExhaustControl::sTypeInfo(
+    0x10050, "HybridExhaustControl", &BrnSound::Logic::BrnEffectControl::sTypeInfo, &HybridExhaustControl::CreateObject);
+
 // ARTIST 0x82F2F5B8: {0x10060, "HybridEngineControl", HybridExhaustControl, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> HybridEngineControl::sTypeInfo(

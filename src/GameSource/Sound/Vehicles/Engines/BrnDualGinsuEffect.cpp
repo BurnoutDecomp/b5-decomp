@@ -69,23 +69,6 @@ f32 KF_HARDCODE_RPM = 0.0f;                     // flt_82FFB8A0
 
 // ARTIST reads the interned slot / factory names from their statics PlayerVoice::SK_PLAYER_SLOT_NAME
 // (0x830080A8) and GenericRwacFactory::SK_NAME (0x83008650) at every use; no file-scope copies.
-static const u32 guSend01Name = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("Send01"));
-static const u32 guReverbSendName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("ReverbSend"));
-static const u32 guGinsuSlotName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("GinsuSlot"));
-static const u32 guLoopPitchParameterName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash(
-        "~GenericRwacPlayerVoice::SK_PLAYER_PARAMETER_PITCH~"));
-static const u32 guGinsuFrequencyName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("GinsuFrequency"));
-static const u32 guGinsuSetPitchName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("GinsuSetPitch"));
-static const u32 guGinsuSetShuffleWidthName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("GinsuSetShuffleWidth"));
-static const u32 guGinsuPauseName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("GinsuPause"));
 
 // DWARF BrnDualGinsuEffect.cpp:71..:107 (no `extern`: internal linkage): the file's `const Name` objects, built by the TU's
 // dynamic initialisers in this order (ARTIST 0x82C61F78..0x82C62398); each is read from its .bss slot (UpdateParams
@@ -116,40 +99,6 @@ static const CgsSound::Playback::Name K_HighShelfGain("HighShelfGain");         
 static const CgsSound::Playback::Name K_PeakingFreq("PeakingFreq");                 // 0x830082F0
 static const CgsSound::Playback::Name K_PeakingGain("PeakingGain");                 // 0x82FFBDDC
 static const CgsSound::Playback::Name K_PeakingQ("PeakingQ");                       // 0x82FFBDD4
-
-static const u32 guPanningAngleName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PanningAngle"));
-static const u32 guPanningDistanceName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PanningDistance"));
-static const u32 guPanningSizeName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PanningSize"));
-static const u32 guPanningTwistName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PanningTwist"));
-static const u32 guPanningCentreLevelName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PanningCentreLevel"));
-static const u32 guPanningMainLevelName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PanningMainLevel"));
-static const u32 guPanningLfeLevelName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PanningLfeLevel"));
-static const u32 guCutoffFreqName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("CutoffFreq"));
-// ARTIST CRT @ 0x82C63BD8: AICarSubmixVoiceSpec parameter 0.
-static const u32 guAILowPassFrequencyName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("LowPassFrequency"));
-static const u32 guLowShelfFreqName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("LowShelfFreq"));
-static const u32 guLowShelfGainName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("LowShelfGain"));
-static const u32 guHighShelfFreqName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("HighShelfFreq"));
-static const u32 guHighShelfGainName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("HighShelfGain"));
-static const u32 guPeakingFreqName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PeakingFreq"));
-static const u32 guPeakingGainName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PeakingGain"));
-static const u32 guPeakingQName = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("PeakingQ"));
 
 // ---------------------------------------------------------------------------
 // FLT_EPSILON, the IsZero threshold the X360 build inlines for RwMathFPU::IsZero.

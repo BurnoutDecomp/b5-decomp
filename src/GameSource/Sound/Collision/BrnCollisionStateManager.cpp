@@ -24,6 +24,7 @@
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficStateManager.h"   // Traffic::TrafficStateManager::TrafficClassToSize
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"   // KF_ASPECTRATIO_STANDARD / KF_ASPECTRATIO_WIDESCREEN
 #define KAC_BRNCOLLISIONSTATEMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Collision/BrnCollisionStateManager.cpp"  // ARTIST 0x820AD1F0
 #include <algorithm>
 #include <cmath>
@@ -63,6 +64,38 @@ namespace Logic
 namespace Collision
 {
 
+// DWARF BrnCollisionStateManager.cpp:60..63 `VecFloat KF_..` (non-const, no `extern` in the dump: internal linkage), each a
+// splat of a literal the CRT stores (ARTIST 0x82C63190..0x82C63208). Two have readers: KF_MAX_IMPULSE is the impulse lane of a
+// glass, broken-joint and detached-part collision (0x826BE1F0, 0x826BE338, 0x826BE518), KF_CULLAGAINSTPLAYING_IMPULSE scales
+// the input impulse CullAgainstPlaying compares (0x826BE668). The other two have none: DWARF order and exact body.
+static VecFloat KF_MINIMUM_DISTANCE_BETWEEN_COLLISIONS(2.0f);   // 0x82FFBF30, from 0x82001D9C
+static VecFloat KF_BODYPART_MASS_THRESHOLD(10.0f);              // 0x83008340, from 0x82004A20
+static VecFloat KF_MAX_IMPULSE(3.0f);                           // 0x82FFBF60, from 0x82004270
+static VecFloat KF_CULLAGAINSTPLAYING_IMPULSE(0.1f);            // 0x830082E0, from 0x820ABB14
+
+f32 KF_FASTEST_COLLISION = 200.0f;   // 0x82F2CEF8
+f32 KF_BIGGEST_THING_MASS = 1600.0f; // 0x82F2CEFC
+// ARTIST CRT 0x82C63230..48 computes this ONCE; editing either menu operand
+// later does not recompute the derived value read by every contact builder.
+f32 KF_BIGGEST_COLLISION_IN_SECOND = KF_BIGGEST_THING_MASS * KF_FASTEST_COLLISION; // 0x830083E0
+
+// DWARF cpp:77 -- a history scrape not refreshed for this long is dropped (CRT 0x82C63250 from 0x82004744).
+VecFloat KF_SCRAPE_IDLE_TIME(0.2f);                      // 0x82FFBF40
+
+// DWARF cpp:82/83 (CollisionStateManager statics) -- the camera aspect ratios SetCameraInfo picks by the widescreen flag.
+// ARTIST 0x82C63278 / 0x82C63298 load the CgsCamera.h static consts straight from this unity's copies (0x820AA254 = 4/3,
+// 0x820AA250 = 16/9; lvlx, vspltw, stvx).
+VecFloat CollisionStateManager::SKF32_CAMERA_ASPECT_RATIO_NORMAL(KF_ASPECTRATIO_STANDARD);       // 0x830085F0
+VecFloat CollisionStateManager::SKF32_CAMERA_ASPECT_RATIO_WIDESCREEN(KF_ASPECTRATIO_WIDESCREEN); // 0x83005F30
+
+// DWARF cpp:85/86 -- the squared early-out distances: AddInputCollision (0x826D3D9C..0x826D3DB0) drops an input farther than
+// 4900 (70 m) from the camera; only scrapes within 2500 (50 m) of the player are tracked (CRT 0x82C632B8 / 0x82C632E0).
+const VecFloat KF_EARLY_CULL_DISTANCE_SQUARED(4900.0f);  // 0x830085A0
+const VecFloat KF_CULLING_DISTANCE_SQUARED(2500.0f);     // 0x82FFBF50
+
+// DWARF cpp:88 -- the per-axis weight of the box-face distances (CRT 0x82C63308..0x82C63338 from flt_82001C98, 1.0f).
+Vector3 KV_DIRECTION_BIAS(1.0f, 1.0f, 1.0f);             // 0x83008160
+
 // DecFIGS BrnCollisionStateManager.cpp:79..122; ARTIST 0x82FFB8F0..B92C.
 s32 KI_DEBUG_DETACHING = 0;
 s32 KI_DEBUG_SAMPLE_ID_TO_PLAY_LARGE = 0;
@@ -82,11 +115,6 @@ s32 KI_DEBUG_FILTER_NO_COLLISION = 0;
 s32 KI_DEBUG_FILTER_NO_PROPS = 0;
 s32 KI_DEBUG_FILTER_NO_BODY_PARTS = 0;
 s32 KI_DEBUG_FILTER_NO_GLASS = 0;
-f32 KF_FASTEST_COLLISION = 200.0f;   // 0x82F2CEF8
-f32 KF_BIGGEST_THING_MASS = 1600.0f; // 0x82F2CEFC
-// ARTIST CRT 0x82C63230..48 computes this ONCE; editing either menu operand
-// later does not recompute the derived value read by every contact builder.
-f32 KF_BIGGEST_COLLISION_IN_SECOND = KF_BIGGEST_THING_MASS * KF_FASTEST_COLLISION; // 0x830083E0
 
 // DWARF BrnCollisionStateManager.cpp:92 `Name[1] K_CollisionSpliceBanks;` (no `extern` in the dump: internal linkage). ARTIST
 // 0x83005F24 holds the interned name (a dynamic initializer, .data), read at Prepare 0x826F8CF4.
@@ -285,20 +313,6 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* CollisionStateManager::GetStaticTypeInfo()
 {
     return &sTypeInfo;
-}
-
-namespace
-{
-    // ARTIST CRT$XCU slot 0x82CD208C points to its registration thunk 0x82C63370.
-    struct CollisionStateManagerTypeRegistration
-    {
-        CollisionStateManagerTypeRegistration()
-        {
-            CgsSound::Logic::StateManager::AddToClassTypeInfoArray(
-                CollisionStateManager::GetStaticTypeInfo());
-        }
-    };
-    static CollisionStateManagerTypeRegistration gCollisionStateManagerTypeRegistration;
 }
 
 // ---------------------------------------------------------------------------
@@ -756,12 +770,6 @@ EeMaterialType MapEntityIdToMaterial(CgsSceneManager::EntityId lEntityId, s32 li
         return AttribSys::Enums::eMaterialType::Nothing;
     }
 }
-
-// ---------------------------------------------------------------------------
-// KV_DIRECTION_BIAS (DWARF cpp:88) -- unk_83008160 = (1, 1, 1, 0), written by the CRT thunk
-// 0x82C63308..0x82C63338 from flt_82001C98 (1.0f). The per-axis weight of the box-face distances.
-// ---------------------------------------------------------------------------
-Vector3 KV_DIRECTION_BIAS(XMVectorSet( 1.0f, 1.0f, 1.0f, 0.0f ));
 
 namespace
 {
@@ -1251,21 +1259,6 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
 // of a grind was a fresh impact.
 // =================================================================================================
 
-// KF_SCRAPE_IDLE_TIME (DWARF cpp:77) -- unk_82FFBF40 = splat(0.2f), written by the CRT thunk
-// 0x82C63250 from 0x82004744 (0x3E4CCCCD): a history scrape not refreshed for this long is dropped.
-VecFloat KF_SCRAPE_IDLE_TIME(XMVectorSet( 0.2f, 0.2f, 0.2f, 0.2f ));
-
-// KF_EARLY_CULL_DISTANCE_SQUARED (DWARF cpp:85) -- unk_830085A0 = splat(4900.0f) (70 m squared), written by the CRT thunk
-// 0x82C632B8 immediately before KF_CULLING_DISTANCE_SQUARED's: AddInputCollision (0x826D3D9C..0x826D3DB0) drops an input
-// farther than this from the camera.
-const VecFloat KF_EARLY_CULL_DISTANCE_SQUARED(XMVectorSet( 4900.0f, 4900.0f, 4900.0f, 4900.0f ));
-
-// KF_CULLING_DISTANCE_SQUARED (DWARF cpp:86) -- unk_82FFBF50 = splat(2500.0f), CRT 0x82C632E0 from
-// 0x8200D510 (0x451C4000): only scrapes within 50 m of the player are tracked. Named by the CRT
-// order: cpp:85 KF_EARLY_CULL_DISTANCE_SQUARED is the thunk before it (0x82C632B8, 4900, the one
-// AddInputCollision reads at 0x830085A0).
-const VecFloat KF_CULLING_DISTANCE_SQUARED(XMVectorSet( 2500.0f, 2500.0f, 2500.0f, 2500.0f ));
-
 // ---------------------------------------------------------------------------
 // CollisionStateManager::FindOldestScrapeInHistory()  sub_82688A58  (DWARF cpp:2881)
 //
@@ -1586,12 +1579,6 @@ void CollisionStateManager::UpdateScrapes(const BrnSound::Logic::FrameInformatio
 // of the regular pipeline (UpdateResolver 0x826F940C..0x826F94B0). Before this none of it reached the
 // collision sound: the sound input carried only an opaque 4-byte copy of the deformation output.
 // =================================================================================================
-
-// KF_MAX_IMPULSE (DWARF cpp:62) -- unk_82FFBF60 = splat(3.0f), written by the CRT thunk 0x82C631E0 from
-// 0x82004270 (0x40400000): the impulse lane of a glass, broken-joint and detached-part collision.
-// Named by the CRT order of the four VecFloats cpp:60..63 (0x82C63190 2.0, 0x82C631B8 10.0,
-// 0x82C631E0 3.0, 0x82C63208 0.1).
-const VecFloat KF_MAX_IMPULSE(XMVectorSet( 3.0f, 3.0f, 3.0f, 3.0f ));
 
 // KF_HINGING_VELOCITY_MIN_TOLERANCE (DWARF cpp:66) -- flt_82F2CEF0 = 6.0f; KF_HINGING_VELOCITY_DELTA_
 // TOLERANCE (cpp:67) -- flt_82F2CEF4 = 0.1f (.data, in declaration order ahead of KF_FASTEST_COLLISION
@@ -2248,10 +2235,8 @@ void CollisionStateManager::CullAgainstPlaying()
                 continue;
             if (lrInput.meAction == AttribSys::Enums::eAction::Collision && lrInput.mePipeline != InputCollision::E_PROP)
             {
-                // 0x82C63208 initializes 0x830082E0 from 0x820ABB14 == 0.1.
-                const VecFloat& a = lrInput.maParameter[0];
-                const VecFloat& b = lrPlaying.maParameter[0];
-                if (a.GetVector().x * 0.1f > b.GetVector().x && a.GetVector().y * 0.1f > b.GetVector().y && a.GetVector().z * 0.1f > b.GetVector().z && a.GetVector().w * 0.1f > b.GetVector().w)
+                // 0x826BE82C..0x826BE850: vmulfp, then vcmpgtfp. with the all-lanes bit.
+                if (lrInput.maParameter[0] * KF_CULLAGAINSTPLAYING_IMPULSE > lrPlaying.maParameter[0])
                     continue;
             }
             if (lrInput.meOrientation == lrPlaying.meOrientation && lbRecent)
@@ -2298,12 +2283,7 @@ bool CollisionStateManager::IsInputCollisionCullable(u32 lu32I) const
     return maInputCollision[lu32I].mbCull;
 }
 
-// SKF32_CAMERA_ASPECT_RATIO_NORMAL (DWARF cpp:82) -- unk_830085F0 = splat(4/3), written by the CRT
-// thunk 0x82C63278..0x82C63290 (lvlx 0x820AA254 = 0x3FAAAAAB ; vspltw 0 ; stvx128).
-// SKF32_CAMERA_ASPECT_RATIO_WIDESCREEN (DWARF cpp:83) -- unk_83005F30 = splat(16/9), CRT
-// 0x82C63298..0x82C632B0 (lvlx 0x820AA250 = 0x3FE38E39). The CRT order follows the declaration order.
-VecFloat CollisionStateManager::SKF32_CAMERA_ASPECT_RATIO_NORMAL(XMVectorSet( 4.0f / 3.0f, 4.0f / 3.0f, 4.0f / 3.0f, 4.0f / 3.0f ));
-VecFloat CollisionStateManager::SKF32_CAMERA_ASPECT_RATIO_WIDESCREEN(XMVectorSet( 16.0f / 9.0f, 16.0f / 9.0f, 16.0f / 9.0f, 16.0f / 9.0f ));
+// SKF32_CAMERA_ASPECT_RATIO_NORMAL / _WIDESCREEN (DWARF cpp:82 / :83) are defined with the file-scope constants at the top.
 
 // ---------------------------------------------------------------------------
 // CollisionStateManager::SetCameraInfo  @0x8269FFD0 (UpdateResolver 0x826F9340)

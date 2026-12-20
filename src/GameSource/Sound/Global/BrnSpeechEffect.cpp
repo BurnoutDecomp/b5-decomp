@@ -34,6 +34,20 @@ namespace BrnSound
 namespace Logic
 {
 
+// DWARF BrnSpeechEffect.cpp:36..47 -- the trophy and "already completed" speech names, each interned by its own MakeHash
+// thunk (0x82C62EC0..0x82C630A0; the address in the comment is the .bss dword the thunk stores).
+const CgsSound::Playback::Name K_COMPLETE_ALL_STUNTS("Complete_All_Stunts");                    // 0x8300A6F4 @0x82C62EC0
+const CgsSound::Playback::Name K_COMPLETE_ALL_SMASHES("Complete_All_Smashes");                  // 0x8300833C @0x82C62EF0
+const CgsSound::Playback::Name K_COMPLETE_ALL_JUMPS("Complete_All_Jumps");                      // 0x83008098 @0x82C62F20
+const CgsSound::Playback::Name K_COMPLETE_ALL_TIMEROADRULES("Complete_All_TimeRoadRules");      // 0x82FFBF28 @0x82C62F50
+const CgsSound::Playback::Name K_COMPLETE_ALL_CRASHROADRULES("Complete_All_CrashRoadRules");    // 0x82FFBF2C @0x82C62F80
+const CgsSound::Playback::Name K_COMPLETE_ALL_CHALLENGES("Complete_All_Challenges");            // 0x82FFBF24 @0x82C62FB0
+const CgsSound::Playback::Name K_ALREADY_COMPLETED_STUNT_RUN("Already_Completed_Stunt_Run");    // 0x830080B4 @0x82C62FE0
+const CgsSound::Playback::Name K_ALREADY_COMPLETED_ROAD_RAGE("Already_Completed_Road_Rage");    // 0x83005FB4 @0x82C63010
+const CgsSound::Playback::Name K_ALREADY_COMPLETED_RACE("Already_Completed_Race");              // 0x83005FD4 @0x82C63040
+const CgsSound::Playback::Name K_ALREADY_COMPLETED_MARKED_MAN("Already_Completed_Marked_Man");  // 0x8300869C @0x82C63070
+const CgsSound::Playback::Name K_ALREADY_COMPLETED_BURNING_ROUTE("Already_Completed_Burning_Route"); // 0x830082AC @0x82C630A0
+
 namespace
 {
 // ARTIST dword_820AA668: ETrainingType 0..76 -> speechdata::FirstTimeTips index.
@@ -53,22 +67,9 @@ const s32 KI_TRAINING_TYPE_DLC1_START  = 77;
 const s32 KI_TRAINING_TYPE_DLC1_END    = 78;
 const s32 KI_TRAINING_TYPE_TIMED_TIP_1 = 128;  // the Atomika free-burn VO block (128..235)
 
-// The .bss CgsSound::Playback::Name constants the console's dynamic initialisers fill
-// in. Each was recovered from its own MakeHash thunk (address in the trailing comment);
-// dword_82FFBF24 has no export entry at all and was read out of the image
-// (thunk @0x82C62FB0: `addi r3,r11,-0x6c7c ; 820B9384` -> "Complete_All_Challenges",
-//  `stw r3,-0x40dc(r11) ; 82FFBF24`).
-const char* const KAPC_TROPHY_VO_1      = "Complete_All_Stunts";           // 8300A6F4 @0x82C62EC0
-const char* const KAPC_TROPHY_VO_2      = "Complete_All_Jumps";            // 83008098 @0x82C62F20
-const char* const KAPC_TROPHY_VO_3      = "Complete_All_Smashes";          // 8300833C @0x82C62EF0
-const char* const KAPC_TROPHY_VO_6      = "Complete_All_TimeRoadRules";    // 82FFBF28 @0x82C62F50
-const char* const KAPC_TROPHY_VO_7      = "Complete_All_CrashRoadRules";   // 82FFBF2C @0x82C62F80
-const char* const KAPC_TROPHY_VO_10     = "Complete_All_Challenges";       // 82FFBF24 @0x82C62FB0
-const char* const KAPC_DONE_RACE        = "Already_Completed_Race";           // 83005FD4 @0x82C63040
-const char* const KAPC_DONE_ROAD_RAGE   = "Already_Completed_Road_Rage";      // 83005FB4 @0x82C63010
-const char* const KAPC_DONE_BURNING_RT  = "Already_Completed_Burning_Route";  // 830082AC @0x82C630A0
-const char* const KAPC_DONE_STUNT_RUN   = "Already_Completed_Stunt_Run";      // 830080B4 @0x82C62FE0
-const char* const KAPC_DONE_MARKED_MAN  = "Already_Completed_Marked_Man";     // 8300869C @0x82C63070
+// The two .bss CgsSound::Playback::Name constants the console's dynamic initialisers fill in that DWARF does not name
+// (each recovered from its own MakeHash thunk; address in the trailing comment). The eleven DWARF-named ones
+// (BrnSpeechEffect.cpp:36..47) are defined at the top of this namespace.
 const char* const KAPC_ONLINE_SR_LOSE   = "online_sr_lose";                   // 830080A4 @0x82C63100
 const char* const KAPC_ONLINE_SR_INT    = "online_sr_int";                    // 830060AC @0x82C630D0
 
@@ -541,19 +542,17 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
     {
         const CgsSound::Io::Message<s32>* lpMessage =
             static_cast<const CgsSound::Io::Message<s32>*>(apMessage);
-        const char* lpcName = 0;
+        // Jump table 0x826E8110 (type - 1): one call per trophy, no line for the others.
         switch (lpMessage->mData)
         {
-        case 1:  lpcName = KAPC_TROPHY_VO_1;  break;
-        case 2:  lpcName = KAPC_TROPHY_VO_2;  break;
-        case 3:  lpcName = KAPC_TROPHY_VO_3;  break;
-        case 6:  lpcName = KAPC_TROPHY_VO_6;  break;
-        case 7:  lpcName = KAPC_TROPHY_VO_7;  break;
-        case 10: lpcName = KAPC_TROPHY_VO_10; break;
-        default: break;   // the console's `goto LABEL_5` -- no line for the other trophies
+        case 1:  PlaySpeechMapping(K_COMPLETE_ALL_STUNTS, false);          break;
+        case 2:  PlaySpeechMapping(K_COMPLETE_ALL_JUMPS, false);           break;
+        case 3:  PlaySpeechMapping(K_COMPLETE_ALL_SMASHES, false);         break;
+        case 6:  PlaySpeechMapping(K_COMPLETE_ALL_TIMEROADRULES, false);   break;
+        case 7:  PlaySpeechMapping(K_COMPLETE_ALL_CRASHROADRULES, false);  break;
+        case 10: PlaySpeechMapping(K_COMPLETE_ALL_CHALLENGES, false);      break;
+        default: break;
         }
-        if (lpcName)
-            PlaySpeechMapping(CgsSound::Playback::Name(lpcName), false);
         break;
     }
 
@@ -572,19 +571,16 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
 
         if (lu8Completed && lu8Attempts < 5)
         {
-            // Already completed this event: a fixed per-mode "you already did this" line.
-            const char* lpcName = 0;
+            // Already completed this event: a fixed per-mode "you already did this" line (jump table 0x826E8468).
             switch (liGameMode)
             {
-            case 0: lpcName = KAPC_DONE_RACE;       break;
-            case 3: lpcName = KAPC_DONE_ROAD_RAGE;  break;
-            case 5: lpcName = KAPC_DONE_BURNING_RT; break;
-            case 7: lpcName = KAPC_DONE_STUNT_RUN;  break;
-            case 8: lpcName = KAPC_DONE_MARKED_MAN; break;
+            case 0: PlaySpeechMapping(K_ALREADY_COMPLETED_RACE, false);           break;
+            case 3: PlaySpeechMapping(K_ALREADY_COMPLETED_ROAD_RAGE, false);      break;
+            case 5: PlaySpeechMapping(K_ALREADY_COMPLETED_BURNING_ROUTE, false);  break;
+            case 7: PlaySpeechMapping(K_ALREADY_COMPLETED_STUNT_RUN, false);      break;
+            case 8: PlaySpeechMapping(K_ALREADY_COMPLETED_MARKED_MAN, false);     break;
             default: break;
             }
-            if (lpcName)
-                PlaySpeechMapping(CgsSound::Playback::Name(lpcName), false);
             break;
         }
 

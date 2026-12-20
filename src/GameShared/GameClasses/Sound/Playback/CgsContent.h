@@ -114,6 +114,11 @@ namespace Playback
 
     struct Content : public Object
     {
+        // DWARF CgsContent.h:93 / :94 -- the wave-data and reverb-IR content class names (ARTIST 0x82C65210 / 0x82C65240,
+        // "~Content::SK_..~"; defined in CgsObject.cpp).
+        static const Name SK_WAVE_DATA_CLASS;
+        static const Name SK_REVERB_IR_DATA_CLASS;
+
         static void* operator new(size_t luClientSize, Factory& arFactory,
                                   const ContentSpec& akrContentSpec);
         static void operator delete(void* lpMemory, Factory& arFactory,

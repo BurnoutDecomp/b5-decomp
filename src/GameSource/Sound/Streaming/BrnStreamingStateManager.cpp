@@ -96,7 +96,7 @@ CgsSound::Logic::StateManager* StreamingStateManager::CreateObject(u32 luType)
 
 // ARTIST descriptor 0x82F2E84C: ObjectID 6, name "StreamingStateManager", base
 // StateManager descriptor 0x82F2FAA0, factory 0x82700B68. The typed static object is
-// registered by the direct CRT registrar below.
+// registered by its constructor (ARTIST CRT thunk 0x82C61C10 -> ClassTypeInfo<StateManager>::AddToClassTypeInfoArray).
 // ---------------------------------------------------------------------------
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager> StreamingStateManager::sTypeInfo(
     6,
@@ -107,23 +107,6 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager> StreamingStateMana
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* StreamingStateManager::GetStaticTypeInfo()
 {
     return &sTypeInfo;
-}
-
-// ---------------------------------------------------------------------------
-// ARTIST CRT thunk 0x82C61C10 passes descriptor 0x82F2E84C and tail-branches to
-// StateManager::AddToClassTypeInfoArray; the typed registrar below reproduces that call.
-
-namespace
-{
-    struct StreamingStateManagerTypeRegistration
-    {
-        StreamingStateManagerTypeRegistration()
-        {
-            CgsSound::Logic::StateManager::AddToClassTypeInfoArray(
-                StreamingStateManager::GetStaticTypeInfo());
-        }
-    };
-    static StreamingStateManagerTypeRegistration gStreamingStateManagerTypeRegistration;
 }
 
 // ---------------------------------------------------------------------------

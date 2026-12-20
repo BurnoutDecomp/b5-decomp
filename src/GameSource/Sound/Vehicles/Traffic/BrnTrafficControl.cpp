@@ -9,6 +9,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsMicrophone.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "rw/math/vpu/vector3_operation.h"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (ARTIST .data 0x82F31928)
 #define CGS_ARTIST_BRNTRAFFICCONTROL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Traffic/BrnTrafficControl.cpp"
 // ARTIST 0x820AF128: the assert file (__FILE__) of this unity member, a literal.
 #define KAC_ARTIST_ASSERT_FILE \
@@ -30,14 +31,12 @@ namespace Traffic
 
 s32 KI_SPEW_TRAFFIC_PASS_CULLS = 0; // ARTIST dword_82FFB850
 
-namespace
-{
-// Splat constants the CRT fills: 0.25 s to the passby apex, and a relative speed
-// window of 40 mph (0.44704 * 40.0) to 500.
-const f32 KF_TRAFFIC_PASSBY_TIME_TO_APEX = 0.25f;
-const f32 KF_TRAFFIC_PASSBY_MIN_VELOCITY_THRESHOLD = 0.44704f * 40.0f;
-const f32 KF_TRAFFIC_PASSBY_MAX_VELOCITY_THRESHOLD = 500.0f;
-} // namespace
+// DWARF BrnTrafficControl.cpp:27..29 `VecFloat KF_..` (non-const, no `extern`: internal linkage) the CRT fills (ARTIST
+// 0x82C61E40..0x82C61EA0): 0.25 s to the passby apex, and a relative speed window of 40 mph
+// (KF_MPH_TO_MPS * 40.0, 0x82F31928 / 0x82004D0C) to 500.
+static VecFloat KF_TRAFFIC_PASSBY_TIME_TO_APEX( 0.25f );                                   // 0x83006040
+static VecFloat KF_TRAFFIC_PASSBY_MIN_VELOCITY_THRESHOLD( CgsCore::KF_MPH_TO_MPS * 40.0f ); // 0x830080E0
+static VecFloat KF_TRAFFIC_PASSBY_MAX_VELOCITY_THRESHOLD( 500.0f );                        // 0x830083D0
 
 // The scalar deleting destructor settles the BrnEffectControl members (detach state,
 // resources-ready byte, attach state) through the base destructor chain.
@@ -125,9 +124,9 @@ void TrafficControl::UpdateParams( f32 /*lfTimeStep*/ )
     const Vector3 lVelocity = mpTrafficEntity->mLocalTransform.At() * lfSpeed;
     const f32 lfRelativeVelocity = rw::math::vpu::Magnitude( lVelocity - lpMicrophone->GetVelocity() );
 
-    if ( !( lfRelativeVelocity >= KF_TRAFFIC_PASSBY_MIN_VELOCITY_THRESHOLD ) )
+    if ( !( lfRelativeVelocity >= KF_TRAFFIC_PASSBY_MIN_VELOCITY_THRESHOLD.GetFloat() ) )
         return;
-    if ( !( KF_TRAFFIC_PASSBY_MAX_VELOCITY_THRESHOLD > lfRelativeVelocity ) )
+    if ( !( KF_TRAFFIC_PASSBY_MAX_VELOCITY_THRESHOLD.GetFloat() > lfRelativeVelocity ) )
         return;
 
     const f32 lfDistance = rw::math::vpu::Magnitude(
@@ -138,7 +137,7 @@ void TrafficControl::UpdateParams( f32 /*lfTimeStep*/ )
         BrnSound::Debug::DebugComponent::mLogCombined << "[Passby] VelocityThreshold [PASS]\t";
         liSpewPassCulls = KI_SPEW_TRAFFIC_PASS_CULLS;
     }
-    if ( !( lfRelativeVelocity * KF_TRAFFIC_PASSBY_TIME_TO_APEX > lfDistance ) )
+    if ( !( lfRelativeVelocity * KF_TRAFFIC_PASSBY_TIME_TO_APEX.GetFloat() > lfDistance ) )
     {
         if ( liSpewPassCulls )
             BrnSound::Debug::DebugComponent::mLogCombined << "Distance [FAIL!]\n";

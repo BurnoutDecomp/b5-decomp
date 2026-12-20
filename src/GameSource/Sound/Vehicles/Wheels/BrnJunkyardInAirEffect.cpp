@@ -35,11 +35,6 @@ JunkyardInAirEffect::GetTypeInfo() const
     return &sTypeInfo;
 }
 
-// ARTIST 0x82F2F700: {0x60, "JunkyardInAirEffect", InAirEffect, CreateObject}, registered by
-// its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
-CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> JunkyardInAirEffect::sTypeInfo(
-    0x60, "JunkyardInAirEffect", &BrnSound::Vehicles::Wheels::InAirEffect::sTypeInfo, &JunkyardInAirEffect::CreateObject);
-
 const char* JunkyardInAirEffect::GetTypeName() const
 {
     return sTypeInfo.typeName;

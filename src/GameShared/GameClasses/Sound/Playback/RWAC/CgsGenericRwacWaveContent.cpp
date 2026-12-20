@@ -26,6 +26,9 @@ namespace CgsSound
 namespace Playback
 {
 
+const Name GenericRwacWaveContent::SK_WAVE_DATA_CONTENT_TYPE(
+    "~GenericRwacWaveContent::SK_WAVE_DATA_CONTENT_TYPE~");
+
 const Name GenericRwacContentSlot::SK_SLOT_CLASSNAME(
     "~GenericRwacContentSlot~");
 

@@ -33,6 +33,11 @@ namespace CgsSound
 namespace Logic
 {
 
+// DWARF Cgs3dEffectControl.cpp:30..32 -- the panning-angle tunables (each a splat the CRT stores, read as a vector).
+const rw::math::vpu::VecFloat KVF_MINIMUM_DISTANCE_SQUARED(0.01f);     // 0x82002138
+const rw::math::vpu::VecFloat KVF_FULL_SCALE_PAN(65535.0f);            // 0x8207AD4C
+const rw::math::vpu::VecFloat KVF_PANNING_COEFFICIENT(10430.21875f);   // 0x820BA1F0
+
 void (*Cgs3dEffectControl::spDebugRenderingFunction)(const Cgs3dEffectControl*) = 0;
 
 Cgs3dEffectControl::Cgs3dEffectControl()
@@ -158,7 +163,7 @@ s32 Cgs3dEffectControl::GetPanningAngle(
     const __vector4 lvDeltaSquared = __vmulfp(lvDelta, lvDelta);
     const __vector4 lvDistanceSquared = __vaddfp(__vspltw(lvDeltaSquared, 0),
                                                   __vspltw(lvDeltaSquared, 1));
-    const __vector4 lvInRange = __vcmpgefp(lvDistanceSquared, XMVectorReplicate(0.01f));
+    const __vector4 lvInRange = __vcmpgefp(lvDistanceSquared, KVF_MINIMUM_DISTANCE_SQUARED.GetVector());
     const __vector4 lvNotInRange = __vnor(lvInRange, lvInRange);
     unsigned int luComparison;
     __vcmpeqfpR(lvNotInRange, __vspltisw(0), &luComparison);
@@ -211,11 +216,11 @@ s32 Cgs3dEffectControl::GetPanningAngle(
     lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
     const __vector4 lvDotProducts = __vmulfp(__vmulfp(lvDotDirection, lvEstimate), lvNormalDelta);
     const __vector4 lvDot = __vaddfp(__vspltw(lvDotProducts, 0), __vspltw(lvDotProducts, 1));
-    const __vector4 lvAngle = __vmulfp(::XMVectorACos(lvDot), XMVectorReplicate(10430.21875f));
+    const __vector4 lvAngle = __vmulfp(::XMVectorACos(lvDot), KVF_PANNING_COEFFICIENT.GetVector());
     const __vector4 lvCross = __vsubfp(
         __vmulfp(__vspltw(lvNormalDelta, 0), __vspltw(lvNormalDirection, 1)),
         __vmulfp(__vspltw(lvNormalDelta, 1), __vspltw(lvNormalDirection, 0)));
-    const __vector4 lvResult = __vsel(lvAngle, __vsubfp(XMVectorReplicate(65535.0f), lvAngle),
+    const __vector4 lvResult = __vsel(lvAngle, __vsubfp(KVF_FULL_SCALE_PAN.GetVector(), lvAngle),
                                        __vcmpgtfp(lvCross, __vspltisw(0)));
     return static_cast<s32>(lvResult.x);
 }

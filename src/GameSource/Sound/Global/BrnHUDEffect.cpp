@@ -43,6 +43,19 @@ namespace Logic
 {
 bool KB_HUD_SPEW_MESSAGES = false; // ARTIST82FFB8D0, DecFIGS BrnHUDEffect.cpp:27
 
+// The two startup-computed slipstream constants precede HUDEffect::sTypeInfo in ARTIST's table (0x82CD1FEC / 0x82CD1FF0, then
+// the descriptor's thunk 0x82CD1FF4), so they are defined ahead of it.
+// Runtime-initialised module globals mirroring the X360 .data slots
+// HUDEffect::GetSlipstreamAmount reads (the shared 0.0/1.0 singletons are in the
+// 0x8200_xxxx rodata range; these two live in the 0x8300_xxxx MUTABLE data segment,
+// so they are runtime-initialised FILE-SCOPE GLOBALS, not function-local constants):
+//   * flt_830060C0 is written by sub_82C62DB8 as XMVectorCos(0.346f); raw literal
+//     0x8209D74C is 0x3EB126E9 and the native XMVectorCos result is 0x3F70D421.
+//   * CRT thunk 0x82C62E08 computes flt_830083E4 as
+//     1.0f / (1.0f - gfSlipstreamConeCos), then stores it in the mutable data slot.
+static f32 gfSlipstreamConeCos = XMVectorCos(XMVectorReplicate(0.346f)).x; // flt_830060C0
+static f32 gfSlipstreamScale   = 1.0f / (1.0f - gfSlipstreamConeCos); // flt_830083E4
+
 CgsSound::Logic::EffectObject* HUDEffect::CreateObject(u32 luType)
 {
     if (luType == 0)
@@ -135,17 +148,6 @@ void HUDEffect::GameModeData::Reset()
 // =============================================================================
 // BrnSound::Logic::HUDEffect -- the enclosing effect leaf (grown surface).
 // =============================================================================
-
-// Runtime-initialised module globals mirroring the X360 .data slots
-// HUDEffect::GetSlipstreamAmount reads (the shared 0.0/1.0 singletons are in the
-// 0x8200_xxxx rodata range; these two live in the 0x8300_xxxx MUTABLE data segment,
-// so they are runtime-initialised FILE-SCOPE GLOBALS, not function-local constants):
-//   * flt_830060C0 is written by sub_82C62DB8 as XMVectorCos(0.346f); raw literal
-//     0x8209D74C is 0x3EB126E9 and the native XMVectorCos result is 0x3F70D421.
-//   * CRT thunk 0x82C62E08 computes flt_830083E4 as
-//     1.0f / (1.0f - gfSlipstreamConeCos), then stores it in the mutable data slot.
-static f32 gfSlipstreamConeCos = XMVectorCos(XMVectorReplicate(0.346f)).x; // flt_830060C0
-static f32 gfSlipstreamScale   = 1.0f / (1.0f - gfSlipstreamConeCos); // flt_830083E4
 
 // PROVISIONAL NAMES: no DWARF/PS3/SDK name found (GetSlipstreamAmount is X360-only); ARTIST
 // 0x82686BA8 loads both from one anchor (`addi r11,r11,-0x5ac0; lfs f0,-4(r11); lfs f13,0(r11)`),

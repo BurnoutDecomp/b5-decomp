@@ -248,11 +248,6 @@ bool AmbienceControl::SelectSpecialAmbience(u8& aru8Ambience) const
 // mbResourcesReady) is owned by the BrnEffectControl base, so this leaf body adds
 // nothing; the allocator-free tail is left to the host toolchain.
 // ---------------------------------------------------------------------------
-// ARTIST 0x82F2F798: {0x10100, "AmbienceControl", BrnEffectControl, CreateObject}, registered by
-// its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
-CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> AmbienceControl::sTypeInfo(
-    0x10100, "AmbienceControl", &BrnSound::Logic::BrnEffectControl::sTypeInfo, &AmbienceControl::CreateObject);
-
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* AmbienceControl::GetStaticTypeInfo()
 {
     return &sTypeInfo;

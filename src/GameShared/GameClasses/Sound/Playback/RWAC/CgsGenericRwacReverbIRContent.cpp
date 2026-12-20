@@ -22,6 +22,9 @@ namespace CgsSound
 {
 namespace Playback
 {
+    const Name GenericRwacReverbIRContent::SK_REVERB_IR_DATA_CONTENT_TYPE(
+        "~GenericRwacReverbIRContent::SK_REVERB_IR_DATA_CONTENT_TYPE~");
+
     GenericRwacReverbIRContent::GenericRwacReverbIRContent(Factory& arFactory,
                                                            const ContentSpec& akrSpec,
                                                            u32 au32Ident)
