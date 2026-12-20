@@ -97,24 +97,24 @@ const VecFloat KF_CULLING_DISTANCE_SQUARED(2500.0f);     // 0x82FFBF50
 Vector3 KV_DIRECTION_BIAS(1.0f, 1.0f, 1.0f);             // 0x83008160
 
 // DecFIGS BrnCollisionStateManager.cpp:79..122; ARTIST 0x82FFB8F0..B92C.
-s32 KI_DEBUG_DETACHING = 0;
-s32 KI_DEBUG_SAMPLE_ID_TO_PLAY_LARGE = 0;
-s32 KI_DEBUG_SAMPLE_ID_TO_PLAY_SMALL = -1; // 0x82F2CF00
-s32 KI_DEBUG_PIPELINE_TOPLAY = 1;         // 0x82F2CF04
-s32 KI_DEBUG_FILTER_MATERIAL = 0;
-s32 KI_DEBUG_FILTER_ACTION = 0;
-s32 KI_DEBUG_PRINT_COLLISION_BINS = 0; // registered, no original exported reader
-s32 KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE = 0;
-s32 KI_DEBUG_SPAWN_LOTS_OF_SAMPLES = 0;
-s32 KI_DEBUG_SPEW_ORIENTATION = 0;
-s32 KI_DEBUG_DRAW_ORIENATION_BOX = 0; // original spelling
-s32 KI_DEBUG_SPEW_PROP_LOOKUP_FAULTS = 0;
-s32 KI_DEBUG_SPEW_ALL_INPUT_COLLISIONS = 0;
-s32 KI_DEBUG_CULL_AGAINST_PLAYING = 0;
-s32 KI_DEBUG_FILTER_NO_COLLISION = 0;
-s32 KI_DEBUG_FILTER_NO_PROPS = 0;
-s32 KI_DEBUG_FILTER_NO_BODY_PARTS = 0;
-s32 KI_DEBUG_FILTER_NO_GLASS = 0;
+static s32 KI_DEBUG_DETACHING = 0;
+static s32 KI_DEBUG_SAMPLE_ID_TO_PLAY_LARGE = 0;
+static s32 KI_DEBUG_SAMPLE_ID_TO_PLAY_SMALL = -1; // 0x82F2CF00
+static s32 KI_DEBUG_PIPELINE_TOPLAY = 1;         // 0x82F2CF04
+static s32 KI_DEBUG_FILTER_MATERIAL = 0;
+static s32 KI_DEBUG_FILTER_ACTION = 0;
+static s32 KI_DEBUG_PRINT_COLLISION_BINS = 0; // registered, no original exported reader
+static s32 KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE = 0;
+static s32 KI_DEBUG_SPAWN_LOTS_OF_SAMPLES = 0;
+static s32 KI_DEBUG_SPEW_ORIENTATION = 0;
+static s32 KI_DEBUG_DRAW_ORIENATION_BOX = 0; // original spelling
+static s32 KI_DEBUG_SPEW_PROP_LOOKUP_FAULTS = 0;
+static s32 KI_DEBUG_SPEW_ALL_INPUT_COLLISIONS = 0;
+static s32 KI_DEBUG_CULL_AGAINST_PLAYING = 0;
+static s32 KI_DEBUG_FILTER_NO_COLLISION = 0;
+static s32 KI_DEBUG_FILTER_NO_PROPS = 0;
+static s32 KI_DEBUG_FILTER_NO_BODY_PARTS = 0;
+static s32 KI_DEBUG_FILTER_NO_GLASS = 0;
 
 // DWARF BrnCollisionStateManager.cpp:92 `Name[1] K_CollisionSpliceBanks;` (no `extern` in the dump: internal linkage). ARTIST
 // 0x83005F24 holds the interned name (a dynamic initializer, .data), read at Prepare 0x826F8CF4.
@@ -2084,29 +2084,32 @@ void CollisionStateManager::UpdateHingingBodyParts(
     }
 }
 
-void CollisionStateManager::AddInputCollision(const InputCollision& lrCollision)
+void CollisionStateManager::AddInputCollision(const InputCollision& lCollision)
 {
     // ARTIST 0x826D3CF0: prop inputs filter only material B; regular inputs
-    // accept either material (the pipeline word at +0x94 is tested first, 0x826D3D20..0x826D3D58).
+    // accept either material (the pipeline word at +0x94 is tested first, 0x826D3D20..0x826D3D58; PS3 :1821 / :1823 / :1831).
+    // The prop arm has the mask as its first operand (0x826D3D50 `and r11, r11, r9`), so the two arms stay apart.
     // The action selection is exact equality.
     if (KI_DEBUG_FILTER_MATERIAL)
     {
-        const u64 lxMaterial = u64(1) << KI_DEBUG_FILTER_MATERIAL;
-        if (lrCollision.mePipeline != InputCollision::E_REGULAR)
+        if (lCollision.mePipeline == InputCollision::E_REGULAR)
         {
-            if ((lrCollision.maMaterial[1] & lxMaterial) == 0)
+            if ((lCollision.maMaterial[0] & (u64(1) << KI_DEBUG_FILTER_MATERIAL)) == 0 &&
+                (lCollision.maMaterial[1] & (u64(1) << KI_DEBUG_FILTER_MATERIAL)) == 0)
                 return;
         }
-        else if ((lrCollision.maMaterial[0] & lxMaterial) == 0 &&
-                 (lrCollision.maMaterial[1] & lxMaterial) == 0)
-            return;
+        else
+        {
+            if (((u64(1) << KI_DEBUG_FILTER_MATERIAL) & lCollision.maMaterial[1]) == 0)
+                return;
+        }
     }
     if (KI_DEBUG_FILTER_ACTION > 0 &&
-        lrCollision.meAction != (1 << (KI_DEBUG_FILTER_ACTION - 1)))
+        lCollision.meAction != (1 << (KI_DEBUG_FILTER_ACTION - 1)))
         return;
 
     // DWARF lPosition :1859, lDistanceSquared :1860, mvbTooFarAway :1862; the splat is KF_EARLY_CULL_DISTANCE_SQUARED.
-    const Vector3 lPosition = lrCollision.mPosition - mCameraInfo.mTransform.Pos();
+    const Vector3 lPosition = lCollision.mPosition - mCameraInfo.mTransform.Pos();
     const VecFloat lDistanceSquared = MagnitudeSquared(lPosition);
     const rw::math::vpu::MaskScalar mvbTooFarAway = CompGreaterThan(lDistanceSquared, KF_EARLY_CULL_DISTANCE_SQUARED);
     if (mvbTooFarAway.GetBool())
@@ -2114,7 +2117,7 @@ void CollisionStateManager::AddInputCollision(const InputCollision& lrCollision)
         if (KI_DEBUG_CULL_AGAINST_PLAYING >= 4)
         {
             BrnSound::Debug::DebugComponent::mLogCombined << "Distance Culling.";
-            lrCollision.DebugPrint(*this);
+            lCollision.DebugPrint(*this);
         }
         return;
     }
@@ -2127,17 +2130,17 @@ void CollisionStateManager::AddInputCollision(const InputCollision& lrCollision)
         {
             BrnSound::Debug::DebugComponent::mLogCombined
                 << "Culling: Warning, input collision buffer full. Performing emergency culling... \n";
-            lrCollision.DebugPrint(*this);
+            lCollision.DebugPrint(*this);
         }
         CullInputCollisions();
     }
     if (mu32InputCollisionCount < 64u)
-        maInputCollision[mu32InputCollisionCount++] = lrCollision;
+        maInputCollision[mu32InputCollisionCount++] = lCollision;
     else if (KI_DEBUG_CULL_AGAINST_PLAYING)
     {
         BrnSound::Debug::DebugComponent::mLogCombined
             << "Culling: Warning!!! Collision input buffer full even after culling!\n";
-        lrCollision.DebugPrint(*this);
+        lCollision.DebugPrint(*this);
     }
 }
 
@@ -2643,51 +2646,47 @@ CgsSound::Logic::State* CollisionStateManager::GetFreeState(void* lpvObjectPtr)
 {
     // DWARF locals lpState (BrnCollisionStateManager.cpp:683), lpOutputCollision (:688), lfAttachingPriority (:690),
     // lfLowestLivePriorty (:691), lpLowestLiveState (:692), lpIter (:694) and lbSuccess (:715). ARTIST 0x826BD928: no null
-    // guard after the assert; the first free state wins; otherwise the live state of lowest priority below 999999.875
-    // (0x820B2710) is detached when the incoming priority (+0xD0) beats it.
+    // guard after the assert; StateManager::GetFreeState (PS3 :683, inlined here) gives the first free state; otherwise
+    // the live state of lowest priority below 999999.875 (0x820B2710) is detached when the incoming priority (+0xD0) beats it.
     CGS_ASSERT_AT(lpvObjectPtr != 0, "lpvObjectPtr", CGS_ARTIST_FILE, 757);
-    CgsSound::Logic::State* lpState = GetHeadState();
-    while (lpState != 0)
+    CgsSound::Logic::State* lpState = CgsSound::Logic::StateManager::GetFreeState(lpvObjectPtr);
+    if (lpState == 0)
     {
-        if (!lpState->IsAttached())
-            return lpState;
-        lpState = lpState->GetNextState();
-    }
-
-    const OutputCollision* lpOutputCollision = static_cast<const OutputCollision*>(lpvObjectPtr);
-    f32 lfAttachingPriority = lpOutputCollision->mfPriority;
-    // 999999.875 at 0x820B2710.
-    f32 lfLowestLivePriorty = 999999.9f;
-    CollisionState* lpLowestLiveState = 0;
-    for (CollisionState* lpIter = static_cast<CollisionState*>(GetHeadState()); lpIter != 0;
-         lpIter = static_cast<CollisionState*>(lpIter->GetNextState()))
-    {
-        if (lpIter->IsAttached() && lpIter->GetOutputCollision().mfPriority < lfLowestLivePriorty)
+        const OutputCollision* lpOutputCollision = static_cast<const OutputCollision*>(lpvObjectPtr);
+        f32 lfAttachingPriority = lpOutputCollision->mfPriority;
+        // 999999.875 at 0x820B2710.
+        f32 lfLowestLivePriorty = 999999.9f;
+        CollisionState* lpLowestLiveState = 0;
+        for (CollisionState* lpIter = static_cast<CollisionState*>(GetHeadState()); lpIter != 0;
+             lpIter = static_cast<CollisionState*>(lpIter->GetNextState()))
         {
-            lfLowestLivePriorty = lpIter->GetOutputCollision().mfPriority;
-            lpLowestLiveState = lpIter;
-        }
-    }
-
-    if (lpLowestLiveState != 0 && lfAttachingPriority > lfLowestLivePriorty)
-    {
-        bool lbSuccess = lpLowestLiveState->Detach();
-        if (lbSuccess)
-        {
-            if (KI_DEBUG_DETACHING)
+            if (lpIter->IsAttached() && lpIter->GetOutputCollision().mfPriority < lfLowestLivePriorty)
             {
-                BrnSound::Debug::DebugComponent::mLogCombined << "[" << mfCurrentTime << "]" << "Detaching playing Collision:";
-                if (lpLowestLiveState->GetOutputCollision().mBinKey == 0)
-                    BrnSound::Debug::DebugComponent::mLogCombined << " type scrape\n";
-                else
-                    lpLowestLiveState->GetOutputCollision().DebugPrint(*this);
-                BrnSound::Debug::DebugComponent::mLogCombined << "[" << mfCurrentTime << "]" << "to attach this:";
-                lpOutputCollision->DebugPrint(*this);
+                lfLowestLivePriorty = lpIter->GetOutputCollision().mfPriority;
+                lpLowestLiveState = lpIter;
             }
-            return lpLowestLiveState;
+        }
+
+        if (lpLowestLiveState != 0 && lfAttachingPriority > lfLowestLivePriorty)
+        {
+            bool lbSuccess = lpLowestLiveState->Detach();
+            if (lbSuccess)
+            {
+                if (KI_DEBUG_DETACHING)
+                {
+                    BrnSound::Debug::DebugComponent::mLogCombined << "[" << mfCurrentTime << "]" << "Detaching playing Collision:";
+                    if (lpLowestLiveState->GetOutputCollision().mBinKey == 0)
+                        BrnSound::Debug::DebugComponent::mLogCombined << " type scrape\n";
+                    else
+                        lpLowestLiveState->GetOutputCollision().DebugPrint(*this);
+                    BrnSound::Debug::DebugComponent::mLogCombined << "[" << mfCurrentTime << "]" << "to attach this:";
+                    lpOutputCollision->DebugPrint(*this);
+                }
+                lpState = lpLowestLiveState;
+            }
         }
     }
-    return 0;
+    return lpState;
 }
 
 void CollisionStateManager::UpdateParams(f32 afDeltaTime)

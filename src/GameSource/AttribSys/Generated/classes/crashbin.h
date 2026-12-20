@@ -91,7 +91,9 @@ namespace Gen
         const Vector3& Volumes() const { return VectorAt(0x000u); }
         const Vector3& Pitch() const { return VectorAt(0x010u); }
         const Vector3& IntensityThreshold() const { return VectorAt(0x020u); }
-        const char* mSpliceBankAsset() const { return TextAt(0x030u); }
+        // DWARF crashbin.h:205 `const Text & mSpliceBankAsset() const`: the slot by reference, so a stream site loads the pointer
+        // at the point of use (ARTIST 0x826A0838 `lwz r4, 0x30(r31)`).
+        const char* const& mSpliceBankAsset() const { return TextAt(0x030u); }
         const u64& mMaterialB() const { return QwordAt(0x038u); }
         const u64& mMaterialA() const { return QwordAt(0x040u); }
         // DWARF crashbin.h / propscrashbin.h declare every scalar accessor as `const T& name() const` (the generated
@@ -141,11 +143,9 @@ namespace Gen
         {
             return *reinterpret_cast<const Vector3*>(LayoutBytes() + luOffset);
         }
-        const char* TextAt(u32 luOffset) const
+        const char* const& TextAt(u32 luOffset) const
         {
-            u32 luAddress = 0;
-            std::memcpy(&luAddress, LayoutBytes() + luOffset, sizeof(luAddress));
-            return reinterpret_cast<const char*>(static_cast<uintptr_t>(luAddress));
+            return *reinterpret_cast<const char* const*>(LayoutBytes() + luOffset);
         }
         const s32& ArrayElementAt(u32 luHeaderOffset, u32 luElementsOffset,
                                   u32 luIndex) const

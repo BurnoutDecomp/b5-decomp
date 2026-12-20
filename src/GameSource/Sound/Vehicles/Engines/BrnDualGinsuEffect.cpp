@@ -621,6 +621,9 @@ bool DualGinsuEffect::Attach()
         {
             for (u32 liLoop = 0; liLoop < KI_MAX_LOOPS; ++liLoop)
             {
+                // PS3 :759 / :764: two tests; ARTIST leaves on the null handle (0x826F1DF0) before it forms IsLoaded's result.
+                if (!maLoopContentSpecs[liLoop].IsCreated())
+                    return false;
                 if (!maLoopContentSpecs[liLoop].IsLoaded())
                     return false;
             }
@@ -729,22 +732,35 @@ void DualGinsuEffect::ProcessUpdate()
             GetLogicModule()->PostMessage(lMessage);
         }
 
-        // PS3 :367 / :370: the engine / exhaust tag is chosen by an if / else of two stream statements, so each inlined
-        // operator<<(const char*) keeps its literal non-null (no `<NULLSTRING>` test, 0x826FCB94 / 0x826FCBA0).
+        // PS3 :367 / :370 / :386: an if / else of two complete prints that differ only in the engine / exhaust tag (the PS3
+        // build keeps both, 0x8BBF50 and 0x8BC190). The XDK hoists the getters' loads above the test (0x826FCB70..0x826FCB8C)
+        // and merges the two arms after the tag.
         if ((GetId() & 0x7F0) == 0)
-            BrnSound::Debug::DebugComponent::mLogCombined << "[Eng ";
+        {
+            BrnSound::Debug::DebugComponent::mLogCombined << "[Eng " << mfRunningTime << "]"
+                << " [HybGinsuRPM] " << mpHybridControl->GetGinsuRPM()
+                << " [CBGinsuRPMA] " << mfAccelGinsuRPM.GetCurrent()
+                << " [CBGinsuRPMD] " << mfDecelGinsuRPM.GetCurrent()
+                << " [LoopModelRPM]" << mfLoopModelRPM.GetCurrent()
+                << " [DeltaRPM]" << mpHybridControl->GetDeltaRPM()
+                << " [Accel Vol ]" << mpHybridControl->GetFinalEngineVolume().AccelGinsu
+                << " [Decel  Vol ]" << mpHybridControl->GetFinalEngineVolume().DecelGinsu
+                << " [Loop Vol ]" << mpHybridControl->GetFinalEngineVolume().Loop
+                << " [pch]" << mpEngineControl->GetAudioPitch() << "\n";
+        }
         else
-            BrnSound::Debug::DebugComponent::mLogCombined << "[Exh ";
-        BrnSound::Debug::DebugComponent::mLogCombined << mfRunningTime << "]"
-              << " [HybGinsuRPM] " << mpHybridControl->GetGinsuRPM()
-              << " [CBGinsuRPMA] " << mfAccelGinsuRPM.GetCurrent()
-              << " [CBGinsuRPMD] " << mfDecelGinsuRPM.GetCurrent()
-              << " [LoopModelRPM]" << mfLoopModelRPM.GetCurrent()
-              << " [DeltaRPM]" << mpHybridControl->GetDeltaRPM()
-              << " [Accel Vol ] " << mpHybridControl->GetFinalEngineVolume().AccelGinsu
-              << " [Decel  Vol ] " << mpHybridControl->GetFinalEngineVolume().DecelGinsu
-              << " [Loop Vol ] " << mpHybridControl->GetFinalEngineVolume().Loop
-              << " [pch] " << mpEngineControl->GetAudioPitch() << "\n";
+        {
+            BrnSound::Debug::DebugComponent::mLogCombined << "[Exh " << mfRunningTime << "]"
+                << " [HybGinsuRPM] " << mpHybridControl->GetGinsuRPM()
+                << " [CBGinsuRPMA] " << mfAccelGinsuRPM.GetCurrent()
+                << " [CBGinsuRPMD] " << mfDecelGinsuRPM.GetCurrent()
+                << " [LoopModelRPM]" << mfLoopModelRPM.GetCurrent()
+                << " [DeltaRPM]" << mpHybridControl->GetDeltaRPM()
+                << " [Accel Vol ]" << mpHybridControl->GetFinalEngineVolume().AccelGinsu
+                << " [Decel  Vol ]" << mpHybridControl->GetFinalEngineVolume().DecelGinsu
+                << " [Loop Vol ]" << mpHybridControl->GetFinalEngineVolume().Loop
+                << " [pch]" << mpEngineControl->GetAudioPitch() << "\n";
+        }
     }
 
     UpdateAccelGinsu();

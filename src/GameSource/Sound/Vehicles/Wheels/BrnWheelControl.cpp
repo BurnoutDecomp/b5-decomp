@@ -277,9 +277,16 @@ void WheelControl::UpdateSkidValues(f32 lf32timeStep)
                 lfLongSlipRatio = Abs((lWheel.mfWheelLongSpeed - lWheel.mfRoadLongSpeed) / lfLongRoadSpeedMax);   // :765
                 if (!lbCrashing)                                                      // :768
                 {
-                    lfLateralSlipRatio = (lWheel.mfRoadLatSpeed >= 0.0f ? mWheelAttribs.mafSideRightLateralMultipler[i]
-                                                                        : mWheelAttribs.mafSideLeftLateralMultipler[i]) *
-                                         Abs(lWheel.mfRoadLatSpeed);
+                    // PS3 :775 / :777 / :781: the absolute speed, then an if / else that scales it in place.
+                    lfLateralSlipRatio = Abs(lWheel.mfRoadLatSpeed);
+                    if (lWheel.mfRoadLatSpeed >= 0.0f)
+                    {
+                        lfLateralSlipRatio *= mWheelAttribs.mafSideRightLateralMultipler[i];
+                    }
+                    else
+                    {
+                        lfLateralSlipRatio *= mWheelAttribs.mafSideLeftLateralMultipler[i];
+                    }
                 }
                 ++luSideWheelsOnGround;                                               // :785
                 if (IsZero(Sgn(lWheel.mfWheelLongSpeed) - Sgn(lWheel.mfRoadLongSpeed)) &&

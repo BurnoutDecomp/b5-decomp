@@ -78,24 +78,6 @@ extern s32 KI_DEBUG_DUCKING;
 extern s32 KI_DEBUG_RENDER_COLLISIONS;
 extern u32 KI_SPEW_SCRAPE_INFO;
 extern u32 KI_DRAW_SCRAPES;
-extern s32 KI_DEBUG_DETACHING;
-extern s32 KI_DEBUG_SAMPLE_ID_TO_PLAY_LARGE;
-extern s32 KI_DEBUG_SAMPLE_ID_TO_PLAY_SMALL;
-extern s32 KI_DEBUG_PIPELINE_TOPLAY;
-extern s32 KI_DEBUG_FILTER_MATERIAL;
-extern s32 KI_DEBUG_FILTER_ACTION;
-extern s32 KI_DEBUG_PRINT_COLLISION_BINS;
-extern s32 KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE;
-extern s32 KI_DEBUG_SPAWN_LOTS_OF_SAMPLES;
-extern s32 KI_DEBUG_SPEW_ORIENTATION;
-extern s32 KI_DEBUG_DRAW_ORIENATION_BOX;
-extern s32 KI_DEBUG_SPEW_PROP_LOOKUP_FAULTS;
-extern s32 KI_DEBUG_SPEW_ALL_INPUT_COLLISIONS;
-extern s32 KI_DEBUG_CULL_AGAINST_PLAYING;
-extern s32 KI_DEBUG_FILTER_NO_COLLISION;
-extern s32 KI_DEBUG_FILTER_NO_PROPS;
-extern s32 KI_DEBUG_FILTER_NO_BODY_PARTS;
-extern s32 KI_DEBUG_FILTER_NO_GLASS;
 extern f32 KF_HINGING_VELOCITY_MIN_TOLERANCE;
 extern f32 KF_HINGING_VELOCITY_DELTA_TOLERANCE;
 extern f32 KF_FASTEST_COLLISION;
@@ -393,7 +375,7 @@ private:
     void UpdateResolver(const BrnSound::Module::Io::RootInputBuffer& lrInput,
                         const BrnSound::Logic::FrameInformation& lrFrame,
                         f32 afDeltaTime);
-    void AddInputCollision(const InputCollision& lrCollision);
+    void AddInputCollision(const InputCollision& lCollision);
     void CullInputCollisions();
     bool IsInputCollisionCullable(u32 lu32I) const;   // DWARF cpp:2304
     void CullInputCollisions_RemoveDuplicates();

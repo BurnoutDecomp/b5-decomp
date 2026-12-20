@@ -229,16 +229,24 @@ void TrafficSkid::ProcessUpdate()
         return;
 
     const f32 lfSkidVolume  = GetMixerOutputValue( 0, Nicotine::DMixIO::DMX_VOL );
-    const f32 lfSkidPitch   = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_PITCH );
+    f32 lfSkidPitch         = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_PITCH );
     const f32 lfSkidAzimuth = GetMixerOutputValue( 2, Nicotine::DMixIO::DMX_AZIM );
     const f32 lfSkidReverb  = GetRWACMixerOutputValue( 4, Nicotine::DMixIO::DMX_VOL );
 
     using namespace BrnSound::ParameterIndexes::AEMS_Skids_Traffic;
     using namespace BrnSound::SendIndexes::AEMS_Skids_Traffic;
     // ARTIST 0x826E3488: the entity is read again through the control for the size pitch.
-    mSkidVoice.SetParameter( 0,
-        ( ( mpTrafficControl->GetTrafficEntity()->muVehicleClass == 0 ) ? KF_SKID_SMALL_PITCH : KF_SKID_LARGE_PITCH ) * lfSkidPitch,
-        gaAEMS_Skids_TrafficParameterNames[0] );
+    // PS3 :282 / :284 / :288: an if / else scales the pitch in place; the four SetParameter lines follow (:291..:294). The XDK
+    // merges the two products (0x826E34AC), ahead of the first SetParameter's voice test.
+    if ( mpTrafficControl->GetTrafficEntity()->muVehicleClass == 0 )
+    {
+        lfSkidPitch *= KF_SKID_SMALL_PITCH;
+    }
+    else
+    {
+        lfSkidPitch *= KF_SKID_LARGE_PITCH;
+    }
+    mSkidVoice.SetParameter( 0, lfSkidPitch,    gaAEMS_Skids_TrafficParameterNames[0] );
     mSkidVoice.SetParameter( 1, lfSkidVolume,   gaAEMS_Skids_TrafficParameterNames[1] );
     mSkidVoice.SetParameter( 2, lfSkidAzimuth,  gaAEMS_Skids_TrafficParameterNames[2] );
     mSkidVoice.SetParameter( 3, mfDriftFactor,  gaAEMS_Skids_TrafficParameterNames[3] );

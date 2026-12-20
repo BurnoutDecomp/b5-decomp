@@ -210,8 +210,9 @@ void AISkidEffect::UpdateParams( f32 lf32TimeStep )
 
     const BrnSound::Vehicles::Engines::PhysicsControl::PhysicsData& lPhysicsData = mpPhysicsControl->GetPhysicsData();
     const BrnSound::Vehicles::VehicleData* lpRawData = mpPhysicsControl->GetRawPhysicsData();
-    f32 lfDriftScale = lpRawData->mfAbsDriftScale;
-    f32 lf32Drift = lfDriftScale * 1024.0f;  // 0x820B1B68
+    // DWARF :149 `float lfDriftScale`; PS3 reads the raw drift scale on line :151, so the local is the constant.
+    float lfDriftScale = 1024.0f;  // 0x820B1B68
+    f32 lf32Drift = lpRawData->mfAbsDriftScale * lfDriftScale;
 
     if ( lPhysicsData.IsCrashing.HasChangedTo( true ) )
     {
@@ -236,7 +237,7 @@ void AISkidEffect::UpdateParams( f32 lf32TimeStep )
                 << "lf32Drift: " << lf32Drift
                 << "\tYAW: " << lPhysicsData.mYaw.GetCurrent()
                 << "\tmDriftInterp: " << mDriftInterp.GetValueFloat()
-                << "\tSpeed: " << lPhysicsData.mSpeedMPH.GetCurrent() << "\n";
+                << "\tSpeed: " << static_cast<f32>( lPhysicsData.mSpeedMPH ) << "\n";  // DataPoint's conversion (PS3 reads mYaw by reference, not this one)
         }
 
         CgsDev::DebugInterface lDebugInterface;

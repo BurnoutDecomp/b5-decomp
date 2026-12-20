@@ -59,8 +59,9 @@ struct DataPoint
 
     const T& GetCurrent() const  { return mCurrentValue; }
     const T& GetPrevious() const { return mPreviousValue; }
-    // DWARF CgsSoundUtils.h:484 (`operator bool() const`): the current value.
-    operator bool() const { return mCurrentValue; }
+    // DWARF CgsSoundUtils.h:484: every instantiation converts to its own T (`bool operator bool() const`,
+    // `float32_t operator float32_t() const`, `int32_t operator int32_t() const`): the current value.
+    operator T() const { return mCurrentValue; }
     // ARTIST compares the previous value against the current one (AmbienceEffect::UpdateParams
     // 0x8269B614 cmplw prev,cur; FxEffect::UpdateParams 0x826BC444).
     bool     HasChanged() const  { return mPreviousValue != mCurrentValue; }
