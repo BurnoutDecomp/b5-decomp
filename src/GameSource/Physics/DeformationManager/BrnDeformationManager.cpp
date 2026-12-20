@@ -1327,13 +1327,25 @@ namespace Deformation
         const f32 KF_WHEEL_CAR_STATIC_FRICTION    = 0.89999998f;
         const f32 KF_WHEEL_CAR_DYNAMIC_FRICTION   = 0.5f;
         const f32 KF_WHEEL_CAR_RESTITUTION        = 0.80000001f;
+    }
+}
+}
 
-        // The detached-wheel bridge's maximum tolerated penetration before it rebuilds the
-        // contact off the car's own body axis. A SILENT-ZERO splat in the image (a broadcast
-        // vector filled by a start-up thunk from the 0.0099999998f literal, not a zero), so it
-        // is spelled here as the value the thunk writes.
-        const f32 KF_MAX_WHEEL_PENETRATION        = 0.0099999998f;
+// The detached-wheel bridge's maximum tolerated penetration before it rebuilds the
+// contact off the car's own body axis: DWARF BrnDeformationManager.cpp:2435
+// `const VecFloat KF_MAX_PENETRATION_FIX_PER_FRAME` at global scope (the dump's `namespace ::`), a broadcast vector
+// filled by a start-up thunk
+// (ARTIST _cinit 0x82CD188C, thunk 0x82C5D268: lfs flt_82002138 == 0.0099999998f, vspltw, stvx128 -> 0x82FB8240),
+// read by BridgeDetachedWheelCarContactsToSimulation 0x825DDD48. ("KF_MAX_WHEEL_PENETRATION" was a name made up
+// from its use.)
+const VecFloat KF_MAX_PENETRATION_FIX_PER_FRAME(0.0099999998f);
 
+namespace BrnPhysics
+{
+namespace Deformation
+{
+    namespace
+    {
         // Pair-builder feeder constants, read off the three bodies' asm.
         const f32 KF_PART_VS_CAR_CONTACT_PADDING  = 0.5f;   // flt_82001DA0 @0x82605A88
         const f32 KF_WHEEL_VS_CAR_CONTACT_PADDING = 0.5f;   // flt_82001DA0 @0x82605DFC
@@ -1751,13 +1763,13 @@ namespace Deformation
 
             Vector3 lNormal   = lContact.mNormal;
             Vector3 lPointOnB = lContact.mPointOnB;
-            if (lfSeparation < -KF_MAX_WHEEL_PENETRATION)
+            if (lfSeparation < -KF_MAX_PENETRATION_FIX_PER_FRAME.mV.x)
             {
                 // Depth, clamped to the tolerance (the console's vminfp against the same splat;
                 // inside this branch the clamp always wins, but the min is spelled as issued).
                 const f32 lfPenetration = -lfSeparation;
-                const f32 lfDepth = (KF_MAX_WHEEL_PENETRATION < lfPenetration)
-                                        ? KF_MAX_WHEEL_PENETRATION : lfPenetration;
+                const f32 lfDepth = (KF_MAX_PENETRATION_FIX_PER_FRAME.mV.x < lfPenetration)
+                                        ? KF_MAX_PENETRATION_FIX_PER_FRAME.mV.x : lfPenetration;
 
                 // The car's body RIGHT axis -- the first row of the vehicle-physics transform.
                 const Vector3 lCarRightAxis = lrCarModel.GetVehiclePhysics()->GetTransform().xAxis;

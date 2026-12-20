@@ -142,6 +142,21 @@ namespace BrnGameState { namespace GameStateModuleIO {
     struct RemotePlayerDisconnectedAction;
 } }
 
+// The file-scope VecFloats BrnVehicleManager.cpp defines (ARTIST _cinit 0x82CD1628..0x82CD1690) that functions of its split
+// members read too. The original has one translation unit and no such declarations: they are here only so that each x360 split
+// file still compiles on its own, and go when those files are folded into BrnVehicleManager.cpp. DWARF homes, at global scope:
+// BrnVehicleManager.cpp:146 / :156 / :158 / :4569 / :5248 / :6177 / :8020 / :8050 / :8835 / :8836.
+extern const VecFloat KVF_MAX_SHUNT_SPEED_INCREASE;
+extern VecFloat KVF_SHOW_TIME_PLAYER_SLAM_POWER;
+extern VecFloat KVF_SHOW_TIME_TRAFFIC_SLAM_POWER;
+extern const VecFloat KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE;
+extern VecFloat KF_VERTICAL_TAKEDOWN_BOX_OVERLAP;
+extern VecFloat KVF_CAR_SCALE;
+extern const VecFloat KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC;
+extern const VecFloat KVF_SPEED_CHANGE_TO_ALLOW_CHECK_TRAFFIC;
+extern const VecFloat KVF_MIN_SHUNT_MASS_FACTOR;
+extern const VecFloat KVF_MAX_SHUNT_MASS_FACTOR;
+
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -152,6 +167,11 @@ namespace Vehicle
     // The two VehicleManager world-contact paths and VehicleManagerDebugComponent::OnActivate
     // share the original data variable at X360 0x82F2A148 (default 0.4f).
     extern f32 gfGroundContactCullHeight;
+
+    // The same, for the three in this namespace: BrnVehicleImpactConstants.h:44 / :45 and BrnVehicleManager.cpp:297.
+    extern const VecFloat KVF_SHUNT_MIN_ACCEL;
+    extern const VecFloat KVF_SHUNT_MAX_ACCEL;
+    extern const VecFloat KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS;
 
     // MINIMAL-SLICE definition of the manager-side output interface the crash/takedown events fan
     // out through. The real home is BrnVehicleConstants.h (DWARF); only the surface SetRaceCarCrashing

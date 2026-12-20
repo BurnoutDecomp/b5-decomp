@@ -112,7 +112,7 @@ namespace Vehicle
     bool VehicleManager::CheckForVerticalTakedownSituation(RaceCarPhysics* lpVictim,
                                                            Vector3 lvContactPoint)
     {
-        const f32 KF_FOOTPRINT_SCALE = 0.8f;   // 0x82FB9F70 <- splat(flt_8208F9C8)
+        // KF_VERTICAL_TAKEDOWN_BOX_OVERLAP (BrnVehicleManager.cpp:5248, 0x82FB9F70 <- splat(flt_8208F9C8)) is the 80% footprint.
 
         const Matrix44Affine& lrTransform = lpVictim->mTransform;                    // +0x10
         const CgsGeometric::AxisAlignedBox& lrAABB = lpVictim->GetDeformableAABB();  // +0x6D0
@@ -122,13 +122,13 @@ namespace Vehicle
         const f32 lfForward = vpu::Dot(lvOffset, lrTransform.zAxis);   // vmsum3fp (row2)
         const f32 lfLateral = vpu::Dot(lvOffset, lrTransform.xAxis);   // vmsum3fp (row0)
 
-        if (!(lrAABB.mMax.GetZ() * KF_FOOTPRINT_SCALE > lfForward))   // vcmpgtfp (max.z splat)
+        if (!(lrAABB.mMax.GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP.mV.x > lfForward))   // vcmpgtfp (max.z splat)
             return false;
-        if (!(lfForward > lrAABB.mMin.GetZ() * KF_FOOTPRINT_SCALE))   // vcmpgtfp (min.z splat)
+        if (!(lfForward > lrAABB.mMin.GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP.mV.x))   // vcmpgtfp (min.z splat)
             return false;
-        if (!(lrAABB.mMax.GetX() * KF_FOOTPRINT_SCALE > lfLateral))   // vcmpgtfp (max.x splat)
+        if (!(lrAABB.mMax.GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP.mV.x > lfLateral))   // vcmpgtfp (max.x splat)
             return false;
-        if (!(lfLateral > lrAABB.mMin.GetX() * KF_FOOTPRINT_SCALE))   // vcmpgtfp (min.x splat)
+        if (!(lfLateral > lrAABB.mMin.GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP.mV.x))   // vcmpgtfp (min.x splat)
             return false;
 
         return true;
@@ -325,8 +325,8 @@ namespace Vehicle
 
         // Mass ratio, clamped [0.9, 1.1] (vrefp + Newton against mfMass, both lanes splat).
         f32 lfMassRatio = lpAggressorCar->GetMass().GetFloat() / lpVictimCar->GetMass().GetFloat();       // +0xE0
-        if (lfMassRatio < 0.9f) lfMassRatio = 0.9f;    // 0x82FB9D10 <- splat(0.9)
-        if (lfMassRatio > 1.1f) lfMassRatio = 1.1f;    // 0x82FB9D20 <- splat(1.1)
+        if (lfMassRatio < KVF_MIN_SHUNT_MASS_FACTOR.mV.x) lfMassRatio = KVF_MIN_SHUNT_MASS_FACTOR.mV.x;    // 0x82FB9D10 <- splat(0.9)
+        if (lfMassRatio > KVF_MAX_SHUNT_MASS_FACTOR.mV.x) lfMassRatio = KVF_MAX_SHUNT_MASS_FACTOR.mV.x;    // 0x82FB9D20 <- splat(1.1)
 
         f32 lfMagnitude = lfClosingSpeed * lfMassRatio;
         f32 lfVulnerableTime;
@@ -358,8 +358,8 @@ namespace Vehicle
         }
 
         const f32 lfRawClosingSpeed = lfClosingSpeed;   // the debug stamp keeps the pre-clamp value
-        if (lfMagnitude < 0.5f) lfMagnitude = 0.5f;     // vmaxfp vs 0x82FB9D80 <- splat(0.5)
-        if (lfMagnitude > 5.0f) lfMagnitude = 5.0f;     // vminfp vs 0x82FB83A0 <- splat(5.0)
+        if (lfMagnitude < KVF_SHUNT_MIN_ACCEL.mV.x) lfMagnitude = KVF_SHUNT_MIN_ACCEL.mV.x;     // vmaxfp vs 0x82FB9D80 <- splat(0.5)
+        if (lfMagnitude > KVF_SHUNT_MAX_ACCEL.mV.x) lfMagnitude = KVF_SHUNT_MAX_ACCEL.mV.x;     // vminfp vs 0x82FB83A0 <- splat(5.0)
 
         *lpvWorldDirection    = lvDirection;                   // stvx -> out r5
         *lpvfMagnitude        = VecFloat(lfMagnitude);       // stvx -> out r6 (uniform lanes)
@@ -511,9 +511,9 @@ namespace Vehicle
 
         RaceCarPhysics* const lpVictimCar = &maRaceCarVehicles[liVictim];
 
-        // The physical push (speed-increase-to-quit is the fixed splat(10.0) @0x82FB8050).
+        // The physical push (speed-increase-to-quit is KVF_MAX_SHUNT_SPEED_INCREASE, splat(10.0) @0x82FB8050).
         const s8 li8ShuntSlot = lpVictimCar->AddShunt(lvfMagnitude, lvWorldDirection,
-                                                      VecFloat(10.0f),
+                                                      KVF_MAX_SHUNT_SPEED_INCREASE,
                                                       static_cast<s8>(liAggressor));
         maiPhysicsSlamIndex[liVictim] = li8ShuntSlot;                       // stbx @+171716
 

@@ -284,13 +284,20 @@ namespace Vehicle
     // FLAG (VMX -> portable, the vendor math home's standing convention): the FMA cascades are
     // per-lane f32 math and the vrefp/Newton reciprocal is an exact 1.0f / 10.0f.
     // =============================================================================================
+}
+}
+
+// DWARF BrnVehicleDriver.cpp:239 `const VecFloat KVF_MAX_VEHICLE_INTERP_DIST_SQ`, at global scope (the dump's `namespace ::`): a
+// splat set by a dynamic initialiser (_cinit 0x82CD181C, 0x82C5CE20: .bss 0x82FB9F50 <- flt_820049E0 == 100.0f).
+// Read by StartCatchupInterpolation 0x825FED30 (vcmpgtfp against the squared distance, 0x825FF108).
+const VecFloat KVF_MAX_VEHICLE_INTERP_DIST_SQ(100.0f);
+
+namespace BrnPhysics
+{
+namespace Vehicle
+{
     namespace
     {
-        // DWARF BrnVehicleDriver.cpp:239 `const VecFloat KVF_MAX_VEHICLE_INTERP_DIST_SQ` -- a
-        // splat on the console (dynamic-init .bss 0x82FB9F50 <- flt_820049E0 == 100.0f); the host
-        // MagnitudeSquared returns a scalar, so the constant is spelled as one.
-        const f32 KF_MAX_VEHICLE_INTERP_DIST_SQ = 100.0f;
-
         const f32 KF_SLERP_NORMALISED_TOLERANCE = 0.0099999998f;    // flt_82002138 (0x3C23D70A)
         const f32 KF_SLERP_ORTHOGONAL_TOLERANCE = 1.1920929e-07f;   // flt_8208F620 (0x34000000)
     }
@@ -334,8 +341,8 @@ namespace Vehicle
         // console; the host MagnitudeSquared is scalar.)
         const Vector3 lCurrentPos = lpVehicle->GetTransform().wAxis;                         // lvx +0x40
         const Vector3 lTargetPos  = mCatchupTargetTransform.wAxis;
-        const f32 lfSquaredInterpDist = vpu::MagnitudeSquared(lTargetPos - lCurrentPos);
-        if (lfSquaredInterpDist > KF_MAX_VEHICLE_INTERP_DIST_SQ)                              // vcmpgtfp.
+        const VecFloat lvfSquaredInterpDist = vpu::MagnitudeSquared(lTargetPos - lCurrentPos);
+        if (lvfSquaredInterpDist > KVF_MAX_VEHICLE_INTERP_DIST_SQ)                            // vcmpgtfp.
         {
             lbSnapToPosition = true;
         }

@@ -93,11 +93,11 @@ namespace
 
     // ---- constants --------------------------------------------------------------------------
 
-    // DWARF BrnVehicleManager.cpp:297 `const VecFloat KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS`.
+    // DWARF BrnVehicleManager.cpp:297 `const VecFloat KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS` (defined with the other
+    // DWARF constants of BrnVehicleManager.cpp, declared in BrnVehicleManager.h).
     // Seat unk_82FB8FE0 (.bss); dyn-init @0x82C5BA28 splats flt_82001D9C == 0x40000000 == 2.0f.
     // Read by UpdatePlayerStuckInCollisionSpheres @0x825C4C58 (`lvx128 v13, r0, r11` then
     // `vrlimi128 v0, v13, 1, 0` -- only the w lane is ever used, as the sphere's radius).
-    const f32 KF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS = 2.0f;
 
     // DWARF VehiclePhysics.h:52 `const float32_t KF_STUCK_IN_COLLISION_TEST_INTERVAL`; the value is
     // flt_8200426C == 0x40A00000 == 5.0f at every re-arm site (0x825C4CD4 / 0x825C3A60) and in
@@ -389,7 +389,7 @@ namespace
 
         Vector4 lSphere;
         std::memcpy(&lSphere, mStuckInCollisionTestCacheSphere, sizeof(lSphere));
-        lSphere.GetComponent(3) = KF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS;                      // vrlimi128 ..,1,0
+        lSphere.GetComponent(3) = KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS.mV.x;                      // vrlimi128 ..,1,0
         std::memcpy(mStuckInCollisionTestCacheSphere, &lSphere, sizeof(lSphere));   // stvx128 (before the compare)
 
         const f32 lfDx = lrPos.GetComponent(0) - lSphere.GetComponent(0);

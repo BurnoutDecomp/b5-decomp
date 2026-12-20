@@ -87,9 +87,9 @@ namespace Vehicle
         // BOOST_SLAM 2, BOOST_SHUNT 3, GRINDING 0}. Read as signed bytes (extsb).
         const signed char KAI8_IMPACT_TYPE_PRIORITY[8] = { 0, 1, 1, 2, 3, 2, 3, 0 };
 
-        // 0x82FB8050 <- splat(10.0f): the speed-increase-to-quit every impact-driven AddShunt
-        // carries (this file's UpdateVehicleImpacts and ImpactHelpers' ApplyShunt read the same seat).
-        const f32 KF_IMPACT_SHUNT_SPEED_INCREASE_TO_QUIT = 10.0f;
+        // 0x82FB8050 <- splat(10.0f): the speed-increase-to-quit every impact-driven AddShunt carries is
+        // KVF_MAX_SHUNT_SPEED_INCREASE (BrnVehicleManager.cpp:146; this file's UpdateVehicleImpacts and ImpactHelpers'
+        // ApplyShunt read the same seat).
 
         // flt_82F2A208 (.data, initialised): the vulnerability factor a car is given while its
         // vulnerable-time counts down, indexed by BrnWorld::ERaceCarType (PLAYER 0, AI 1, NETWORK 2,
@@ -108,10 +108,8 @@ namespace Vehicle
         const f32 KF_RUBBING_DURATION_FOR_GUI_SECONDS        = 0.8f;   // flt_8208F9C8
         const f32 KF_GRINDING_TAKEDOWN_NORMAL_STRESS_SQ      = 0.01f;  // flt_82002138 (f1 into InstantTakedown)
 
-        // 0x82FB7F30 / 0x82FB7FB0 / 0x82FB9C30 (dynamic-init splats, see the file banner).
-        const f32 KF_SHOWTIME_RACECAR_TRAFFIC_SHUNT_MAGNITUDE  = 30.0f;
-        const f32 KF_SHOWTIME_TRAFFIC_TRAFFIC_SHUNT_MAGNITUDE  = 5.0f;
-        const f32 KF_SHOWTIME_SHUNT_SPEED_INCREASE_TO_QUIT     = 100000.0f;
+        // 0x82FB7F30 / 0x82FB7FB0 / 0x82FB9C30 (dynamic-init splats, see the file banner) are KVF_SHOW_TIME_PLAYER_SLAM_POWER,
+        // KVF_SHOW_TIME_TRAFFIC_SLAM_POWER (BrnVehicleManager.cpp:156 / :158) and KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE (:4569).
 
         // stru_8208F620.x == FLT_EPSILON (the same seat ReadSurfaceProperties compares against).
         const f32 KF_SHOWTIME_SHUNT_MIN_HORIZONTAL_OFFSET = 1.1920928955078125e-07f;
@@ -397,7 +395,7 @@ namespace Vehicle
                 {
                     const f32 lfMagnitude = lEvent.mfMagnitude;                                    // lvlx 0x1C(ev) ; vspltw
                     const VecFloat lvMagnitude(lfMagnitude);
-                    const VecFloat lvQuitSpeed(KF_IMPACT_SHUNT_SPEED_INCREASE_TO_QUIT);
+                    const VecFloat lvQuitSpeed(KVF_MAX_SHUNT_SPEED_INCREASE);
                     lrPlayerCar.AddShunt(lvMagnitude,   // v1
                                          lEvent.mDirection,                                               // v2 lvx128 0(ev)
                                          lvQuitSpeed,
@@ -790,7 +788,7 @@ namespace Vehicle
         }
 
         const VecFloat lvfScaledMagnitude(__vmulfp(VecFloat(lfScale).mV, lvfMagnitude.mV));
-        const VecFloat lvfSpeedIncreaseToQuit(KF_SHOWTIME_SHUNT_SPEED_INCREASE_TO_QUIT);   // unk_82FB9C30
+        const VecFloat lvfSpeedIncreaseToQuit(KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE);   // unk_82FB9C30
 
         lpTraffic->AddShunt(lvfScaledMagnitude,                                                    // v1
                             vpu::Normalize(lvOffset),                                              // v2
@@ -842,8 +840,8 @@ namespace Vehicle
         if (!lrPlayerCar.IsPlayerVehicleInShowtime())                                              // 0x82629F84..9C (vtable +0x10)
             return;
 
-        const VecFloat lvfRaceCarTrafficMagnitude(KF_SHOWTIME_RACECAR_TRAFFIC_SHUNT_MAGNITUDE);   // unk_82FB7F30
-        const VecFloat lvfTrafficTrafficMagnitude(KF_SHOWTIME_TRAFFIC_TRAFFIC_SHUNT_MAGNITUDE);   // unk_82FB7FB0
+        const VecFloat lvfRaceCarTrafficMagnitude(KVF_SHOW_TIME_PLAYER_SLAM_POWER);   // unk_82FB7F30
+        const VecFloat lvfTrafficTrafficMagnitude(KVF_SHOW_TIME_TRAFFIC_SLAM_POWER);   // unk_82FB7FB0
 
         // ---- race car vs traffic ----------------------------------------------------------------
         const ContactSpy::ContactSpyData::RaceCarContactQueue* lpRaceCarSpies = lpContactSpies->GetRaceCarContacts();

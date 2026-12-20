@@ -1,7 +1,13 @@
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
 // containers\./CgsBitArray.h, e.g. VehicleManager::RecordNetworkRaceCarsAddedForCollision 0x825C7EA8): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
+// ARTIST's start-up table for this unit runs the traffic tweak constants (_cinit 0x82CD1594..0x82CD15D8) before the world
+// rectangle and the prop floor (0x82CD15DC..0x82CD15E8), then KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR (0x82CD15F0): the
+// headers are included in that order here so this unit's table reads the same.
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"                // KVF_GRAVITY (0x82CD1590) comes first
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // BrnTraffic:: constant pool
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"          // KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // GameStateModuleIO::IsShowtimeGameMode (ProcessDeformationStates)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"  // RaceCarPhysics::SetCrashing (declare-only callee)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationInputInterface.h"  // DeactivateDeformationModel (PhysicallyUncrashRaceCar)
@@ -119,18 +125,12 @@ namespace Vehicle
         // are read from the image; neither is a guess. The selector predicate itself is reconstructed
         // in CheckForPlayerSlammingAIIntoAI from the victim's own VehiclePhysics fields.
         const f32 KF_SLAM_REVENGE_CRASH_THRESHOLD_SCALE = 2.0f;   // inline vspltisw/vcfsx
-        const f32 KF_SLAM_DEFAULT_CRASH_THRESHOLD_SCALE = 0.75f;  // unk_82FB8320 <- flt_82004018
 
         // Shunt/nudge alignment cap: the summed |dot| of each car's At axis against the contact normal
         // must stay BELOW this, or the contact is too head-on to be a shunt.
         static const f32 KF_SHUNT_ALIGNMENT_MIN    = 1.9f;    // flt_8207104C (image-read)
-        // How much of a car's own deformable-AABB rear extent still counts as "the front of the car"
-        // when deciding which car drove into which. A contact point further back than this does not
-        // make that car the one doing the hitting.
-        static const f32 KF_CONTACT_REAR_EXTENT_SCALE = 0.5f; // flt_82FB7F40, image-read via its initialiser
-        // Revenge windows on VehiclePhysics' time-since-last-race-car-contact lane (seconds). The
-        // player only counts as a car's current attacker while its last contact is this recent.
-        static const f32 KF_REVENGE_WINDOW_SLAM    = 0.25f;   // unk_82FB7F80, image-read via its initialiser
+        // Revenge windows on VehiclePhysics' time-since-last-race-car-contact lane (seconds): the player only counts as a
+        // car's current attacker while its last contact is this recent (KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI below).
         static const f32 KF_REVENGE_WINDOW_PILEON  = 1.0f;    // asm vcsxwfp128 v124,0 -> 1.0f
         // Pile-on timing band on the crashing car's time-crashing lane (seconds): it must have been
         // crashing longer than the floor to be a pile-on target at all, and less than the ceiling for
@@ -149,13 +149,88 @@ namespace Vehicle
             { 0.1f, 0.3f, 0.1f, 0.1f, 2.0f, 4.0f, 2.0f, 0.0f };   // flt_82F2A218 (image-read)
     }
 
-    // The minimum combined closing speed below which a contact is too gentle to be any kind of
-    // takedown/shunt (X360 reads the rodata float at flt_82FB8290 for the `>=` gate).
-    // ⭐ RECOVERED 2026-08-24 (deform-land wave, P5/P9; physics11 audit, static-init writer
-    // 0x82C5BB18 decoded via headless idat): flt_82FB8290 = flt_82F31928 * flt_820138DC
-    // = 0.44704 * 50.0 == 50 MPH in m/s. The old 0.0 made the gate a pass-through.
-    static const f32 KF_MIN_IMPACT_SPEED_SUM = 0.44704f * 50.0f;   // flt_82FB8290 <- init 0x82C5BB18 (22.352 m/s)
+    // ---- The file-scope constants of ARTIST's BrnVehicleManager.cpp that are set by dynamic initialisers ----------------------
+    // ARTIST _cinit 0x82CD1628..0x82CD1690 (thunks 0x82C5B830..0x82C5BC78). The table keeps definition order, so the DWARF line
+    // order below IS the slot order. Names and types are DWARF's (BrnVehicleManager.cpp line in each comment; the first two are
+    // BrnVehicleImpactConstants.h:44/:45, a header only this file includes). Values are the initialisers' own source words.
+    // Those that functions of the x360 split files (BrnVehicleManager_*.cpp) read are declared `extern` in BrnVehicleManager.h;
+    // the original reads all of them inside its one translation unit.
+    // Scope is DWARF's: the two header constants and :297 are in BrnPhysics::Vehicle, every other one is at global scope
+    // (the dump's `namespace :: {`), hence the namespace breaks below.
+    //
+    //   slot      value        reader (ARTIST)
+    //   0x..1628  0.5          CalculateShuntData 0x825C7880              KVF_SHUNT_MIN_ACCEL
+    //   0x..162C  5            CalculateShuntData                          KVF_SHUNT_MAX_ACCEL
+    //   0x..1630  80 deg       (rad, scalar)                               KF_MAX_PITCH_ROLL_ANGLE
+    //   0x..1634  cos(80 deg)  HandleRaceCarWorldPotentialContact 0x8263E3B8 (0x82FB914C)   KF_COS_MAX_PITCH_ROLL_ANGLE
+    //   0x..1638  10           ApplyShunt 0x8261A5B0, UpdateVehicleImpacts 0x82635C00        KVF_MAX_SHUNT_SPEED_INCREASE
+    //   0x..163C  mph * 40     CheckForStationaryTargetTakedown 0x8263D948 (0x8263D9F4)      KF_MIN_SPEED_DIFFERENCE_FOR_STATIONARY_TAKEDOWN
+    //   0x..1640  mph * 20     CheckForStationaryTargetTakedown (0x8263DA08)                 KF_MAX_VICIM_SPEED_FOR_STATIONARY_TAKEDOWN
+    //   0x..1644  mph * 60     CheckForStationaryTargetTakedown (0x8263DA18)                 KF_MIN_AGGRESSOR_SPEED_FOR_STATIONARY_TAKEDOWN
+    //   0x..1648  0.5          HandleRaceCarRaceCarContact 0x82642F78                        KF_VALID_TAKEDOWN_CONTACT_DISTANCE
+    //   0x..164C  30           ProcessShowtimeShunts 0x82629F20                              KVF_SHOW_TIME_PLAYER_SLAM_POWER
+    //   0x..1650  5            ProcessShowtimeShunts                                         KVF_SHOW_TIME_TRAFFIC_SLAM_POWER
+    //   0x..1654  2            UpdatePlayerStuckInCollisionSpheres 0x825C4AB8                KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS
+    //   0x..1658  100000       ApplyShowtimeShunt 0x82619D28                                 KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE
+    //   0x..165C  0.75         CheckForSlamAndTradingPaint 0x82619F30                        KVF_MIN_SLAM_COS_ANGLE
+    //   0x..1660  1            CheckForTBoneTakedown 0x8263D480                              KF_TBONE_EDGE_DISTANCE
+    //   0x..1664  0.8          CheckForVerticalTakedownSituation 0x825C56D8                  KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
+    //   0x..1668  0.2          CheckForVerticalTakedown 0x8263D728 (0x8263D7C0)              KF_VERTICAL_TAKEDOWN_AIR_TIME
+    //   0x..166C  mph * 50     CheckForAllTypesOfImpacts 0x82642E58                          KF_MIN_COMBINED_SPEED_FOR_SPECIAL_IMPACTS
+    //   0x..1670  0.25         CheckForPlayerSlammingAIIntoAI 0x8263E000                     KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI
+    //   0x..1674  0.75         CheckForPlayerSlammingAIIntoAI                                KVF_NON_ATTACTED_STRENGTH
+    //   0x..1678  0.1          HandleRaceCarWorldPotentialContact (0x82FB82B0)               KVF_MIN_Y_NORMAL_FOR_ROLL_CRASH
+    //   0x..167C  0.85         PredictCarCarIntersection 0x825C57B0                          KVF_CAR_SCALE
+    //   0x..1680  0.5          ValidateRaceCarWorldContact 0x825C6088                        KVF_WALL_NORMAL_DOT_THRESHOLD
+    //   0x..1684  5000         ShouldRaceCarCrashOnCarImpact 0x825C6FF8                      KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC
+    //   0x..1688  30           DecideOutcomeOfRaceCarTrafficContact 0x825C70A0               KVF_SPEED_CHANGE_TO_ALLOW_CHECK_TRAFFIC
+    //   0x..168C  0.9          CalculateShuntData                                            KVF_MIN_SHUNT_MASS_FACTOR
+    //   0x..1690  1.1          CalculateShuntData                                            KVF_MAX_SHUNT_MASS_FACTOR
+    // Order of definition below == slot order. VecFloat consts are splats (lfs, vspltw, stvx128); the four `float32_t` ones are
+    // one fmuls / DegToRad / cos of the same loads.
+    const VecFloat KVF_SHUNT_MIN_ACCEL(0.5f);                              // BrnVehicleImpactConstants.h:44  0x82001DA0
+    const VecFloat KVF_SHUNT_MAX_ACCEL(5.0f);                              // BrnVehicleImpactConstants.h:45  0x8200426C
+}
+}
 
+const f32 KF_MAX_PITCH_ROLL_ANGLE = rw::math::vpu::DegToRad(VecFloat(80.0f)).mV.x;   // :142 0x82004A18 (80) * 0x8208F5F4, stored to 82FB9CC8
+const f32 KF_COS_MAX_PITCH_ROLL_ANGLE = rw::math::vpu::Cos(VecFloat(KF_MAX_PITCH_ROLL_ANGLE)).mV.x;   // :143 0x82FB914C <- XMVectorCos
+const VecFloat KVF_MAX_SHUNT_SPEED_INCREASE(10.0f);                    // :146 0x82004A20
+const f32 KF_MIN_SPEED_DIFFERENCE_FOR_STATIONARY_TAKEDOWN   = CgsCore::KF_MPH_TO_MPS * 40.0f;   // :148 0x8208FBD0 (40), stored to 82FB8298
+const f32 KF_MAX_VICIM_SPEED_FOR_STATIONARY_TAKEDOWN         = CgsCore::KF_MPH_TO_MPS * 20.0f;   // :149 0x8208F9D4 (20), stored to 82FB829C
+const f32 KF_MIN_AGGRESSOR_SPEED_FOR_STATIONARY_TAKEDOWN     = CgsCore::KF_MPH_TO_MPS * 60.0f;   // :150 0x82092BC4 (60), stored to 82FB7F18
+const VecFloat KF_VALID_TAKEDOWN_CONTACT_DISTANCE(0.5f);               // :154 0x82001DA0
+VecFloat KVF_SHOW_TIME_PLAYER_SLAM_POWER(30.0f);                       // :156 0x82004F5C
+VecFloat KVF_SHOW_TIME_TRAFFIC_SLAM_POWER(5.0f);                       // :158 0x8200426C
+
+namespace BrnPhysics
+{
+namespace Vehicle
+{
+    const VecFloat KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS(2.0f);       // :297 0x82001D9C
+}
+}
+
+const VecFloat KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE(100000.0f);      // :4569 0x820080E8
+const VecFloat KVF_MIN_SLAM_COS_ANGLE(0.75f);                          // :4783 0x82004018
+const VecFloat KF_TBONE_EDGE_DISTANCE(1.0f);                           // :5153 0x82001C98
+VecFloat KF_VERTICAL_TAKEDOWN_BOX_OVERLAP(0.8f);                       // :5248 0x8208F9C8
+VecFloat KF_VERTICAL_TAKEDOWN_AIR_TIME(0.2f);                          // :5249 0x82004744
+const f32 KF_MIN_COMBINED_SPEED_FOR_SPECIAL_IMPACTS = CgsCore::KF_MPH_TO_MPS * 50.0f;   // :5703 0x820138DC (50), stored to 82FB8290
+const VecFloat KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI(0.25f);    // :5762 0x8208F834
+const VecFloat KVF_NON_ATTACTED_STRENGTH(0.75f);                       // :5763 0x82004018
+const VecFloat KVF_MIN_Y_NORMAL_FOR_ROLL_CRASH(0.100000001f);          // :5937 0x82004014
+VecFloat KVF_CAR_SCALE(0.850000024f);                                  // :6177 0x82013A78
+const VecFloat KVF_WALL_NORMAL_DOT_THRESHOLD(0.5f);                    // :7412 0x82001DA0
+const VecFloat KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC(5000.0f);           // :8020 0x82019638
+const VecFloat KVF_SPEED_CHANGE_TO_ALLOW_CHECK_TRAFFIC(30.0f);         // :8050 0x82004F5C
+const VecFloat KVF_MIN_SHUNT_MASS_FACTOR(0.9f);                        // :8835 0x82005450
+const VecFloat KVF_MAX_SHUNT_MASS_FACTOR(1.1f);                        // :8836 0x82004A1C
+
+namespace BrnPhysics
+{
+namespace Vehicle
+{
     // Game event 31: three words, as written at 0x82643B34..0x82643B54.
     struct ImpactIoEventRecord : public CgsModule::Event
     {
@@ -363,20 +438,20 @@ namespace Vehicle
             }
         }
 
-        // 0x82C5B9B0 initializes 0x82FB7F40 from flt_82001DA0 == 0.5.
+        // 0x82C5B9B0 initializes 0x82FB7F40 (KF_VALID_TAKEDOWN_CONTACT_DISTANCE) from flt_82001DA0 == 0.5.
         // Compare each contact point in that car's forward frame with its AABB minimum Z.
         const f32 lfPointBAlongCar = vpu::Dot(lrCarB.mTransform.At(),
             vpu::Subtract(lContact.mPointOnB, lrCarB.mTransform.Pos()));
         if (!lrCarA.IsBeingSlamedOrShuntedByRaceCar(static_cast<s8>(liIndexB))
             && vpu::Dot(lrCarA.mTransform.At(),
-                vpu::Subtract(lContact.mPointOnA, lrCarA.mTransform.Pos())) > lrCarA.mDeformableAABB.mMin.GetZ() * 0.5f
+                vpu::Subtract(lContact.mPointOnA, lrCarA.mTransform.Pos())) > lrCarA.mDeformableAABB.mMin.GetZ() * KF_VALID_TAKEDOWN_CONTACT_DISTANCE.mV.x
             && lbPlayerInvolved)
         {
             lrCarB.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() = 0.0f;
             lrCarB.mi8LastContactedRaceCar = static_cast<s8>(liIndexA);
         }
         if (!lrCarB.IsBeingSlamedOrShuntedByRaceCar(static_cast<s8>(liIndexA))
-            && lfPointBAlongCar > lrCarB.mDeformableAABB.mMin.GetZ() * 0.5f && lbPlayerInvolved)
+            && lfPointBAlongCar > lrCarB.mDeformableAABB.mMin.GetZ() * KF_VALID_TAKEDOWN_CONTACT_DISTANCE.mV.x && lbPlayerInvolved)
         {
             lrCarA.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() = 0.0f;
             lrCarA.mi8LastContactedRaceCar = static_cast<s8>(liIndexB);
@@ -409,7 +484,7 @@ namespace Vehicle
         // Energy gate: ignore contacts whose combined closing speed is below the threshold.
         const f32 lfSpeedSum =
             std::fabs(lpInfo->mfRaceCarBSpeed) + std::fabs(lpInfo->mfRaceCarASpeed);
-        if (lfSpeedSum < KF_MIN_IMPACT_SPEED_SUM)
+        if (lfSpeedSum < KF_MIN_COMBINED_SPEED_FOR_SPECIAL_IMPACTS)
         {
             return;
         }
@@ -725,13 +800,10 @@ namespace Vehicle
     // The global speed-unit scale that multiplies every tuning speed threshold (flt_82F31928).
     // The speed-unit scale every tuning threshold multiplies by is CgsCore::KF_MPH_TO_MPS itself
     // (flt_82F31928, read from memory at each use: 0x8261A500, 0x8263D220, 0x8263D568, ...).
-    // Stationary-target speed thresholds (flt_82FB8298 asymmetry gate, 829C slow cap, 7F18 fast floor).
-    static const f32 KF_STATIONARY_MIN_SPEED_DIFF = 0.44704f * 40.0f; // flt_82FB8298 <- init 0x82C5B950 (17.8816 m/s)
-    static const f32 KF_STATIONARY_SLOW_CAP        = 0.44704f * 20.0f; // flt_82FB829C <- init 0x82C5B970 (8.9408 m/s)
-    static const f32 KF_STATIONARY_FAST_FLOOR      = 0.44704f * 60.0f; // flt_82FB7F18 <- init 0x82C5B990 (26.8224 m/s)
-    // Trading-paint alignment-dot gate (unk_82FB8310). A dot >= this means the cars are aligned
+    // (The stationary-target speed thresholds are KF_MIN_SPEED_DIFFERENCE_FOR_STATIONARY_TAKEDOWN / KF_MAX_VICIM_SPEED_FOR_STATIONARY_TAKEDOWN /
+    // KF_MIN_AGGRESSOR_SPEED_FOR_STATIONARY_TAKEDOWN, defined with the other DWARF constants above.)
+    // Trading-paint alignment-dot gate: KVF_MIN_SLAM_COS_ANGLE (unk_82FB8310). A dot >= this means the cars are aligned
     // enough to be side-by-side rather than a true crossing impact.
-    static const f32 KF_PAINT_ALIGNMENT_GATE   = 0.75f;   // unk_82FB8310 <- init 0x82C5BA78 splat(flt_82004018 = 0.75)
 
     // EntityId packing helper: re-encode an active-race-car index into the EntityId word the
     // commit routines decode. The X360 spells this `(luEntityIndex << 10) | 0x1000000` (the
@@ -775,7 +847,6 @@ namespace Vehicle
         if (std::fabs(std::fabs(lpInfo->mfAngleBetweenCars) - lfPiOver2)
             < mfTBoneTakedownMaxAngle * lfDegToRad)
         {
-            const f32 KF_SLAB_INSET     = 1.0f;   // 0x82FB8280 <- splat(flt_82001C98)
             const f32 lfMinLateralSpeed = mfTBoneTakedownSpeed * CgsCore::KF_MPH_TO_MPS;   // flt_82F31928
 
             RaceCarPhysics* const lpCarA =
@@ -789,9 +860,9 @@ namespace Vehicle
                     > lfMinLateralSpeed)
             {
                 const Vector3 lvBFront = lpCarB->mTransform.zAxis * lpCarB->GetDeformableAABB().mMax.GetZ()
-                                       + lpCarB->mTransform.wAxis - lpCarB->mTransform.zAxis * KF_SLAB_INSET;
+                                       + lpCarB->mTransform.wAxis - lpCarB->mTransform.zAxis * KF_TBONE_EDGE_DISTANCE.mV.x;
                 const Vector3 lvBRear  = lpCarB->mTransform.zAxis * lpCarB->GetDeformableAABB().mMin.GetZ()
-                                       + lpCarB->mTransform.wAxis + lpCarB->mTransform.zAxis * KF_SLAB_INSET;
+                                       + lpCarB->mTransform.wAxis + lpCarB->mTransform.zAxis * KF_TBONE_EDGE_DISTANCE.mV.x;
                 if (IsPointBetweenTwoParallelPlanes(lpCarA->mTransform.wAxis, lvBFront, lvBRear,
                                                     lpCarB->mTransform.zAxis))
                 {
@@ -805,9 +876,9 @@ namespace Vehicle
                        > lfMinLateralSpeed)
             {
                 const Vector3 lvAFront = lpCarA->mTransform.zAxis * lpCarA->GetDeformableAABB().mMax.GetZ()
-                                       + lpCarA->mTransform.wAxis - lpCarA->mTransform.zAxis * KF_SLAB_INSET;
+                                       + lpCarA->mTransform.wAxis - lpCarA->mTransform.zAxis * KF_TBONE_EDGE_DISTANCE.mV.x;
                 const Vector3 lvARear  = lpCarA->mTransform.zAxis * lpCarA->GetDeformableAABB().mMin.GetZ()
-                                       + lpCarA->mTransform.wAxis + lpCarA->mTransform.zAxis * KF_SLAB_INSET;
+                                       + lpCarA->mTransform.wAxis + lpCarA->mTransform.zAxis * KF_TBONE_EDGE_DISTANCE.mV.x;
                 if (IsPointBetweenTwoParallelPlanes(lpCarB->mTransform.wAxis, lvAFront, lvARear,
                                                     lpCarA->mTransform.zAxis))
                 {
@@ -930,7 +1001,7 @@ namespace Vehicle
         // Speed asymmetry. The asm reads a2[23]/a2[24] (mfRaceCarASpeed/BSpeed).
         const f32 lfSpeedA = lpInfo->mfRaceCarASpeed;
         const f32 lfSpeedB = lpInfo->mfRaceCarBSpeed;
-        if (std::fabs(lfSpeedA - lfSpeedB) < KF_STATIONARY_MIN_SPEED_DIFF) // FLAG: rodata flt_82FB8298
+        if (std::fabs(lfSpeedA - lfSpeedB) < KF_MIN_SPEED_DIFFERENCE_FOR_STATIONARY_TAKEDOWN) // flt_82FB8298
             return false;
 
         EActiveRaceCarIndex leVictim;
@@ -946,7 +1017,7 @@ namespace Vehicle
         {
             // A is the slower (stationary) VICTIM; B is the faster aggressor. (asm: speedA<=speedB)
             // asm: stamps victim(+63)=v16=indexA, aggressor(+62)=v15=indexB; InstantTakedown victim=idA.
-            if (lfSpeedA > KF_STATIONARY_SLOW_CAP || lfSpeedB < KF_STATIONARY_FAST_FLOOR) // FLAG: rodata 829C / 7F18
+            if (lfSpeedA > KF_MAX_VICIM_SPEED_FOR_STATIONARY_TAKEDOWN || lfSpeedB < KF_MIN_AGGRESSOR_SPEED_FOR_STATIONARY_TAKEDOWN) // flt_82FB829C / 7F18
                 return false;
             leVictim    = lpInfo->meActiveRaceCarIndexA; // asm v16 = a2+7  -> victim slot a2[63]
             leAggressor = lpInfo->meActiveRaceCarIndexB; // asm v15 = a2+8  -> aggressor slot a2[62]
@@ -957,7 +1028,7 @@ namespace Vehicle
         else
         {
             // B is the slower (stationary) VICTIM; A is the faster aggressor.
-            if (lfSpeedB > KF_STATIONARY_SLOW_CAP || lfSpeedA < KF_STATIONARY_FAST_FLOOR) // FLAG: rodata 829C / 7F18
+            if (lfSpeedB > KF_MAX_VICIM_SPEED_FOR_STATIONARY_TAKEDOWN || lfSpeedA < KF_MIN_AGGRESSOR_SPEED_FOR_STATIONARY_TAKEDOWN) // flt_82FB829C / 7F18
                 return false;
             leVictim    = lpInfo->meActiveRaceCarIndexB;
             leAggressor = lpInfo->meActiveRaceCarIndexA;
@@ -1047,7 +1118,7 @@ namespace Vehicle
         if (HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexA)
             || HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexB))
             return false;
-        if (KF_PAINT_ALIGNMENT_GATE > vpu::Dot(lpInfo->mRaceCarATransform.At(), lpInfo->mRaceCarBTransform.At()))
+        if (KVF_MIN_SLAM_COS_ANGLE.mV.x > vpu::Dot(lpInfo->mRaceCarATransform.At(), lpInfo->mRaceCarBTransform.At()))
             return false;
         const Vector3 lvBToA = vpu::Subtract(lpInfo->mRaceCarATransform.Pos(), lpInfo->mRaceCarBTransform.Pos());
         const f32 lfSideA = vpu::Dot(lvBToA, lpInfo->mRaceCarATransform.Right());
@@ -1139,12 +1210,12 @@ namespace Vehicle
         // CheckForVerticalTakedownSituation is recovered
         // (@0x825C56D8 -- victim car + CONTACT POINT, the 80%-footprint test) and the two gates
         // this caller wraps around it are decoded from @0x8263D7CC/@0x8263D80C: the AGGRESSOR
-        // must be really airborne (its air-time lane +0x1060.z > 0.2 == splat @0x82FB82A0,
-        // exactly RaceCarPhysics::IsReallyInAir) and the VICTIM's air-time lane must be ZERO
+        // must be airborne for longer than KF_VERTICAL_TAKEDOWN_AIR_TIME (its air-time lane +0x1060.z > 0.2 == splat
+        // @0x82FB82A0; DWARF calls GetTimeInAir() and operator>, not IsReallyInAir) and the VICTIM's air-time lane must be ZERO
         // (grounded). Candidate 1 tests A falling onto B (contact point on B); candidate 2, run
         // unconditionally after it, tests B falling onto A and OVERWRITES the pair when it fires.
         if (CheckForVerticalTakedownSituation(lpVehB, lpInfo->mpContact->mPointOnB)
-            && lpVehA->IsReallyInAir()
+            && lpVehA->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ() > KF_VERTICAL_TAKEDOWN_AIR_TIME
             && lpVehB->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ() == 0.0f)
         {
             lbFired = true;
@@ -1153,7 +1224,7 @@ namespace Vehicle
         }
 
         if (CheckForVerticalTakedownSituation(lpVehA, lpInfo->mpContact->mPointOnA)
-            && lpVehB->IsReallyInAir()
+            && lpVehB->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ() > KF_VERTICAL_TAKEDOWN_AIR_TIME
             && lpVehA->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ() == 0.0f)
         {
             lbFired = true;
@@ -1199,19 +1270,19 @@ namespace Vehicle
             return false;
         RaceCarPhysics& lrCarA = maRaceCarVehicles[liA];
         RaceCarPhysics& lrCarB = maRaceCarVehicles[liB];
-        // 0x82FB7F80 <- flt_8208F834 == 0.25, initializer 0x82C5BB38.
+        // KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI: 0x82FB7F80 <- flt_8208F834 == 0.25, initializer 0x82C5BB38.
         const bool lbPlayerShovedA = lrCarA.mi8LastAttackersRaceCarIndex == mePlayerActiveRaceCarIndex
             && lrCarA.mi8LastContactedRaceCar == static_cast<s8>(mePlayerActiveRaceCarIndex)
-            && lrCarA.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() < 0.25f;
+            && lrCarA.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() < KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI.mV.x;
         const bool lbPlayerShovedB = lrCarB.mi8LastAttackersRaceCarIndex == mePlayerActiveRaceCarIndex
             && lrCarB.mi8LastContactedRaceCar == static_cast<s8>(mePlayerActiveRaceCarIndex)
-            && lrCarB.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() < 0.25f;
+            && lrCarB.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() < KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI.mV.x;
         if (!lbPlayerShovedA && !lbPlayerShovedB)
             return false;
         const VecFloat lvfImpactSpeed = SplatVecFloat_VM(lpInfo->mfClosingSpeed);
         bool lbAny = false;
         if (ShouldRaceCarCrashOnCarImpact(lpInfo->meActiveRaceCarIndexA, &lrCarA, &lrCarB, lvfImpactSpeed,
-                SplatVecFloat_VM(lbPlayerShovedA ? KF_SLAM_REVENGE_CRASH_THRESHOLD_SCALE : KF_SLAM_DEFAULT_CRASH_THRESHOLD_SCALE)))
+                SplatVecFloat_VM(lbPlayerShovedA ? KF_SLAM_REVENGE_CRASH_THRESHOLD_SCALE : KVF_NON_ATTACTED_STRENGTH.mV.x)))
         {
             lpInfo->mbCrashRaceCarA = true;
             InstantTakedown(MakeRaceCarEntityId(liA), MakeRaceCarEntityId(mePlayerActiveRaceCarIndex),
@@ -1221,7 +1292,7 @@ namespace Vehicle
             lbAny = true;
         }
         if (ShouldRaceCarCrashOnCarImpact(lpInfo->meActiveRaceCarIndexB, &lrCarB, &lrCarA, lvfImpactSpeed,
-                SplatVecFloat_VM(lbPlayerShovedB ? KF_SLAM_REVENGE_CRASH_THRESHOLD_SCALE : KF_SLAM_DEFAULT_CRASH_THRESHOLD_SCALE)))
+                SplatVecFloat_VM(lbPlayerShovedB ? KF_SLAM_REVENGE_CRASH_THRESHOLD_SCALE : KVF_NON_ATTACTED_STRENGTH.mV.x)))
         {
             lpInfo->mbCrashRaceCarB = true;
             InstantTakedown(MakeRaceCarEntityId(liB), MakeRaceCarEntityId(mePlayerActiveRaceCarIndex),
@@ -5426,7 +5497,6 @@ namespace Vehicle
     //     below this are flattened to pure horizontal ("wall") normals.
     namespace
     {
-        const f32 KF_WALL_NORMAL_DOT_THRESHOLD     = 0.5f;   // KVF_WALL_NORMAL_DOT_THRESHOLD (init @0x82C5BBD8, value == flt_82001DA0)
         const f32 KF_MPS_TO_MPH                    = 2.236936330795288f; // KF_MPS_TO_MPH rodata @0x8208F820 (named X360 symbol; PS3 identical)
         const f32 KF_NORMAL_ZERO_EPSILON           = 1.1920928955078125e-07f; // stru_8208F620 lane 0 == 0x34000000 == FLT_EPSILON
         const f32 KF_UP_DOT_GROUND_NORMAL_MIN      = 0.8f;   // flt_8208F9C8 == 0x3F4CCCCD (the above-ground-plane gate)
@@ -5773,7 +5843,7 @@ namespace Vehicle
 
 
         // ---- the wall-normal flatten: near-horizontal normals become PURE horizontal ----------
-        if (KF_WALL_NORMAL_DOT_THRESHOLD > fabsf(lpInOutContact->mNormal.mV.v[1]))
+        if (KVF_WALL_NORMAL_DOT_THRESHOLD.mV.x > fabsf(lpInOutContact->mNormal.mV.v[1]))
         {
             Vector3 lFlat = lpInOutContact->mNormal;
             lFlat.mV.v[1] = 0.0f;                              // vrlimi zero-insert on lane 1
@@ -6206,9 +6276,8 @@ namespace
     const f32 KF_HEAD_ON_SPEED_RANGE            = 200.0f;          // flt_8201A1F0  (unk_82FBA2F0)
     const f32 KF_FRONT_FACE_DEPTH               = 0.300000012f;    // flt_82004740  (unk_82FBA2E0)
 
-    // The two dyn-init'd .data constants (see the banner for the thunks that write them).
-    const f32 KF_ROLLED_CRASH_UP_COSINE         = 0.173648178f;    // flt_82FB914C == cosf(80 deg)
-    const f32 KF_ROLLED_CRASH_MIN_NORMAL_Y      = 0.100000001f;    // unk_82FB82B0 == splat(flt_82004014)
+    // (The two dyn-init'd .data constants of the rolled-crash test are KF_COS_MAX_PITCH_ROLL_ANGLE (flt_82FB914C) and
+    // KVF_MIN_Y_NORMAL_FOR_ROLL_CRASH (unk_82FB82B0), defined with the other DWARF constants above.)
 
     // vcsxwfp128 v123, v13(1), 1 == 1 * 2^-1: the corner-clip half-width the player test uses.
     const f32 KF_CORNER_CLIP_WIDTH              = 0.5f;
@@ -6366,9 +6435,9 @@ void VehicleManager::HandleRaceCarWorldPotentialContact(
     bool lbRolledOntoWorld = false;                                                 // r10
     {
         const Vector3 lvWorldUp(0.0f, 1.0f, 0.0f);               // unk_82181510
-        if (KF_ROLLED_CRASH_UP_COSINE > rw::math::vpu::Dot(lTransform.yAxis, lvWorldUp))   // flt_82FB914C > up.y
+        if (KF_COS_MAX_PITCH_ROLL_ANGLE > rw::math::vpu::Dot(lTransform.yAxis, lvWorldUp))   // flt_82FB914C > up.y
         {
-            lbRolledOntoWorld = lContactNormal.GetY() > KF_ROLLED_CRASH_MIN_NORMAL_Y;    // vspltw128 v9, v125, 1 ; > unk_82FB82B0
+            lbRolledOntoWorld = lContactNormal.GetY() > KVF_MIN_Y_NORMAL_FOR_ROLL_CRASH.mV.x;    // vspltw128 v9, v125, 1 ; > unk_82FB82B0
         }
     }
 

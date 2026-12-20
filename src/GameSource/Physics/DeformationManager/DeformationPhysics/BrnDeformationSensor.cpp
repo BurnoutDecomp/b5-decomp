@@ -173,9 +173,21 @@ namespace Deformation
 		// down (-1 z lane in the sensor's damage frame). The old zeros muted the whole preset
 		// (junkyard 0.85) damage displacement -- the term multiplies lDamageScale, which is
 		// NON-zero on the unlock/junkyard spawn path landed this wave.
-		static const Vector4 KV_POS_X_HIT_DIRECTION(-0.7f, 0.0f, -1.0f, 0.0f);   // &unk_82FB82C0 (init 0x82C5DAD0)
-		static const Vector4 KV_NEG_X_HIT_DIRECTION(+0.7f, 0.0f, -1.0f, 0.0f);   // &unk_82FB9F20 (init 0x82C5DB10)
+	}
+}
+}
 
+// DWARF BrnDeformationSensor.cpp:78 / :79 `const Vector3` at global scope (the dump's `namespace ::`; w stored as integer 0,
+// ARTIST _cinit 0x82CD1940 / 0x82CD1944).
+const Vector3 KV_POS_X_HIT_DIRECTION(-0.7f, 0.0f, -1.0f);   // &unk_82FB82C0 (init 0x82C5DAC8: flt_8200D5FC, flt_82001CC0, flt_820037C8)
+const Vector3 KV_NEG_X_HIT_DIRECTION(+0.7f, 0.0f, -1.0f);   // &unk_82FB9F20 (init 0x82C5DB10: flt_82004C68, flt_82001CC0, flt_820037C8)
+
+namespace BrnPhysics
+{
+namespace Deformation
+{
+	namespace
+	{
 		// ⭐ REAL 2026-08-15 (walls leg 8). &unk_82FB9560, indexed 16*absorptionSet -- the PS3 exports
 		// name it `AbsorptionTable::savfCompressionLimitFactor` (that is what it scales: the
 		// per-direction compression limit, NOT the absorption). It reads zero in both images because
@@ -196,20 +208,31 @@ namespace Deformation
 			VecFloat(1.25f),   // E_ABSORPTIONSET_SHUTDOWN             flt_820092CC = 1.25
 			VecFloat(1.0f),   // E_ABSORPTIONSET_INVINCIBLE           flt_82001C98 = 1.0
 		};
+	}
+}
+}
 
-		// DWARF BrnDeformationSensor.cpp:198/264 -- the two file-static VecFloats.
-		// ⭐ KVF_60_HTZ REAL 2026-08-15 (walls leg 8): &unk_82FB7F60, likewise dynamic-init. Its
-		// initialiser @0x82C5DB58..0x82C5DB7C loads flt_82092BC4 (== 60.0), splats it (vspltw v0,v0,0)
-		// and stores it -- so the constant is exactly the 60 Hz console frame rate its name claims.
-		// ApplyLocalImpulse uses it as powf's EXPONENT scale (60 * mvfTimeStep), which is what makes
-		// the absorption frame-rate independent: at 60 Hz the exponent is 1 and the absorption factor
-		// is exactly the table value. ⭐ That matters here specifically because this build is
-		// deliberately DECOUPLED from the console's 60 fps lock.
-		static const VecFloat KVF_60_HTZ(60.0f);
-		// ⭐ KVF_VELOCITY_FACTOR DELETED 2026-08-24 (deform-land wave, P3): it was an invention
-		// of the old RecievePassedOnImpulse paraphrase, not an unrecovered constant -- the asm's
-		// factors at that site are the params' own mvfInverseInertia and mvfTimeStep.
+// DWARF BrnDeformationSensor.cpp:198/264 -- the two file-static VecFloats.
+// ⭐ KVF_60_HTZ REAL 2026-08-15 (walls leg 8): &unk_82FB7F60, likewise dynamic-init. Its
+// initialiser @0x82C5DB58..0x82C5DB7C loads flt_82092BC4 (== 60.0), splats it (vspltw v0,v0,0)
+// and stores it -- so the constant is exactly the 60 Hz console frame rate its name claims.
+// ApplyLocalImpulse uses it as powf's EXPONENT scale (60 * mvfTimeStep), which is what makes
+// the absorption frame-rate independent: at 60 Hz the exponent is 1 and the absorption factor
+// is exactly the table value. ⭐ That matters here specifically because this build is
+// deliberately DECOUPLED from the console's 60 fps lock.
+const VecFloat KVF_60_HTZ(60.0f);
+// DWARF BrnDeformationSensor.cpp:264 `const VecFloat KVF_VELOCITY_FACTOR`: ARTIST _cinit 0x82CD194C, thunk 0x82C5DB80
+// (lfs flt_82004018 == 0.75f, vspltw, stvx128 -> 0x82FB8360), read by no ARTIST function: its place is DWARF's order
+// (:198 KVF_60_HTZ, :264 this, then PhysicalBodyPart's). RecievePassedOnImpulse's factors at that site are the params'
+// own mvfInverseInertia and mvfTimeStep (the old paraphrase's use of it was wrong; the constant itself exists).
+const VecFloat KVF_VELOCITY_FACTOR(0.75f);
 
+namespace BrnPhysics
+{
+namespace Deformation
+{
+	namespace
+	{
 		// The 0.01f tolerance the normal-magnitude assert + the final accept gates compare against
 		// (v21 / v89 == 0.0099999998 in the asm).
 		static const f32 KF_NORMAL_TOLERANCE = 0.0099999998f;
@@ -386,7 +409,7 @@ namespace Deformation
 			// row and which of the two lateral compression limits it scales. y is left at zero by
 			// the console's own vrlimi/vperm assembly; z always uses maDirectionParams[5].
 			const bool lbPosX = ( lOffsetC.mV.v[0] > 0.0f );            // vspltw + vcmpgtfp. on lane 0
-			const Vector4& lrHitDir = lbPosX ? KV_POS_X_HIT_DIRECTION : KV_NEG_X_HIT_DIRECTION;
+			const Vector3& lrHitDir = lbPosX ? KV_POS_X_HIT_DIRECTION : KV_NEG_X_HIT_DIRECTION;
 			const f32 lfDirX = lbPosX ? lpSpec->maDirectionParams[1].mCompressionLimits    // spec+0x14
 			                          : lpSpec->maDirectionParams[0].mCompressionLimits;   // spec+0x10
 			const f32 lfDirZ = lpSpec->maDirectionParams[5].mCompressionLimits;            // spec+0x24

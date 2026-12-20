@@ -158,36 +158,8 @@ namespace Vehicle
         CgsNumeric::Random mRandom;             // :122  @0x1400 (5120), 0x30 -> class ends 0x1430
     };
 
-    // ---------------------------------------------------------------------------------------------
-    // The freak-out tuning constants, shared by SetFreakedOut (TrafficPhysics_Construct.cpp) and the
-    // FSM entry in Update (TrafficPhysics.cpp). All four live in `.data` and read ALL-ZERO in the
-    // shipped image; each is written by an IDA-unmarked static-initialiser thunk -- exactly the shape
-    // the Engine.cpp wave hit with unk_82FB9110 / flt_82F2A3E0. Recovered by disassembling the
-    // thunks (2026-08-03):
-    //
-    //   0x82C5CEA0   flt_82FB9144 = flt_82F31928 * flt_82092BC8   ==  0.44704f * 120.0f
-    //   0x82C5CEB8   flt_82FB8384 = flt_82FB9144 * flt_82FB9144   ==  (0.44704f * 120.0f)^2
-    //   0x82C5CE80   flt_82FB8388 = flt_82F31928 * flt_8209D730   ==  0.44704f * 6400.0f
-    //   0x82C5CE60   flt_82FB838C = flt_82F31928 * flt_8209D72C   ==  0.44704f * 250000.0f
-    //
-    // flt_82F31928 is 0.447039992f -- the MPH -> m/s factor VehicleAttribs.cpp already carries as
-    // KF_MPH_TO_MPS (it too is `.data`, but it is INITIALISED in the image, so it reads correctly).
-    // Left at the image's 0.0f, SetFreakedOut's gate would be `severity > 0.0f`, i.e. ALWAYS TRUE,
-    // and Update's two direction magnitudes would both be zero -- which is why they are recovered
-    // rather than carried as the zeros the image shows.
-    //
-    // They are written as products, not as pre-multiplied literals, because that is how the console
-    // computes them (one `fmuls` in a static initialiser) and it keeps both recovered factors
-    // visible. FLAG: the two Update magnitudes are compared against a SQUARED gate inside
-    // SetFreakedOut, which is dimensionally odd (250000 clears it, 6400 does not) -- but that IS what
-    // the four thunks and the compare produce, so it is recorded rather than "corrected".
-    const f32 KF_MPH_TO_MPS                    = 0.447039992f;               // flt_82F31928
-    const f32 KF_FREAKOUT_MIN_SEVERITY_SPEED   = KF_MPH_TO_MPS * 120.0f;     // flt_82FB9144
-    const f32 KF_FREAKOUT_MIN_SEVERITY_SQUARED =                             // flt_82FB8384
-        KF_FREAKOUT_MIN_SEVERITY_SPEED * KF_FREAKOUT_MIN_SEVERITY_SPEED;
-    const f32 KF_FREAKOUT_TURN_AND_ROLL_MIN_SPEED_MPH = 20.0f;               // flt_8208F9D4
-    const f32 KF_FREAKOUT_SEVERITY_HIGH_DRAW   = KF_MPH_TO_MPS * 6400.0f;    // flt_82FB8388
-    const f32 KF_FREAKOUT_SEVERITY_LOW_DRAW    = KF_MPH_TO_MPS * 250000.0f;  // flt_82FB838C
+    // The freak-out tuning constants are TrafficPhysics.cpp's own (DWARF TrafficPhysics.cpp:39..:44),
+    // not a header's: see the top of TrafficPhysics.cpp.
 
     namespace X360Layout
     {

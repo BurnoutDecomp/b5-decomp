@@ -81,11 +81,9 @@ namespace Vehicle
 namespace
 {
 
-    // unk_82FB8270 -- above this the contact is a CHECK, below it a SLAM.
-    const f32 KF_TRAFFIC_CHECK_MAGNITUDE = 30.0f;
-
-    // unk_82FB8350 -- ShouldRaceCarCrashOnCarImpact clamps the other body's mass to this.
-    const f32 KF_MAX_IMPACT_MASS = 5000.0f;
+    // unk_82FB8270 (KVF_SPEED_CHANGE_TO_ALLOW_CHECK_TRAFFIC, BrnVehicleManager.cpp:8050) -- above this the contact is a CHECK,
+    // below it a SLAM. unk_82FB8350 (KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC, :8020) -- ShouldRaceCarCrashOnCarImpact clamps the
+    // other body's mass to it.
 
     // BrnTraffic::KF_MAX_MASS_FOR_TRAFFIC_CHECKING @0x82F2FFF0 (.rdata, read directly).
     const f32 KF_MAX_MASS_FOR_TRAFFIC_CHECKING = 5000.0f;
@@ -155,8 +153,8 @@ bool VehicleManager::ShouldRaceCarCrashOnCarImpact(EActiveRaceCarIndex leVictimA
 {
     const f32 lfVictimMass = lpVictim->GetMass().GetFloat();
     f32 lfOtherMass = lpOtherBody->GetMass().GetFloat();
-    if (lfOtherMass > KF_MAX_IMPACT_MASS)
-        lfOtherMass = KF_MAX_IMPACT_MASS;                       // vminfp against 5000
+    if (lfOtherMass > KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC.mV.x)
+        lfOtherMass = KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC.mV.x;                       // vminfp against 5000
 
     const f32 lfVulnerability =
         mafVulnerabilityFactor[static_cast<s32>(leVictimActiveRaceCarIndex)];
@@ -219,8 +217,8 @@ bool VehicleManager::ShouldRaceCarCrashOnCarImpact(EActiveRaceCarIndex leVictimA
 // -------------------------------------------------------------------------------------------
 namespace
 {
-    // unk_82FB7FD0 = splat(flt_82013A78 == 0x3F59999A == 0.85f), CRT thunk 0x82C5BBB0.
-    const f32 KF_PREDICT_BOX_WIDTH_FRACTION = 0.850000024f;
+    // unk_82FB7FD0 = splat(flt_82013A78 == 0x3F59999A == 0.85f), CRT thunk 0x82C5BBB0: KVF_CAR_SCALE
+    // (BrnVehicleManager.cpp:6177, declared in BrnVehicleManager.h).
 
     // The two static blocks the stack rw::Resource's word 0 points at. BoxVolume::Initialize
     // placement-constructs one box into each (console unk_82FB7980 for body A, unk_82FB7CF0 for
@@ -245,7 +243,7 @@ namespace
         lvHalf.mV.v[2] = (lrBox.mMax.mV.v[2] - lrBox.mMin.mV.v[2]) * 0.5f;
         lvHalf.mV.v[3] = (lrBox.mMax.mV.v[3] - lrBox.mMin.mV.v[3]) * 0.5f;
 
-        const f32 lfRadius = lvHalf.mV.v[0] - lvHalf.mV.v[0] * KF_PREDICT_BOX_WIDTH_FRACTION;
+        const f32 lfRadius = lvHalf.mV.v[0] - lvHalf.mV.v[0] * KVF_CAR_SCALE.mV.x;
 
         rw::collision::Vec4 lvDims;
         lvDims.x = (lvHalf.mV.v[0] - lfRadius) - lfRadius;     // vrlimi128 mask 8: the x lane only
@@ -491,7 +489,7 @@ void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarInd
         const f32 lfSlamMagnitude =
             lfImpactSpeed * lpRaceCarPhysics->GetMass().GetFloat() / lpTrafficBody->GetMass().GetFloat();
         *lpTrafficSlamMagnitude = VecFloat(lfSlamMagnitude);
-        luFlags = (lfSlamMagnitude > KF_TRAFFIC_CHECK_MAGNITUDE) ? KU_RCTIR_CHECK_TRAFFIC
+        luFlags = (lfSlamMagnitude > KVF_SPEED_CHANGE_TO_ALLOW_CHECK_TRAFFIC.mV.x) ? KU_RCTIR_CHECK_TRAFFIC
                                                                  : KU_RCTIR_SLAM_TRAFFIC;
     }
     *lpxOutResponseFlags = luFlags;

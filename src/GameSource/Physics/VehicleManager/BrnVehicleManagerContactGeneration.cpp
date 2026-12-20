@@ -161,18 +161,24 @@ namespace Vehicle
         // of the 8x8 mOverlappingRaceCars matrix that Start fills.
         const s32 KI_NUM_RACE_CAR_SLOTS = 8;
 
-        // The unhide OBB re-test does NOT use each car's true half extents: it grows them by this
-        // factor first, so a car is not made visible the instant its real hull clears its partner.
-        // A SILENT-ZERO CONSTANT in the image -- the slot the body loads reads as four zero words
-        // because a startup initialiser splats this value into all four lanes; the value comes from
-        // that initialiser's source float, not from the slot.
-        const f32 KF_UNHIDE_OVERLAP_EXTENT_SCALE = 1.05f;
+    }
 
+    // The unhide OBB re-test does NOT use each car's true half extents: it grows them by this
+    // factor first, so a car is not made visible the instant its real hull clears its partner.
+    // A SILENT-ZERO CONSTANT in the image -- the slot the body loads reads as four zero words
+    // because a startup initialiser splats this value into all four lanes; the value comes from
+    // that initialiser's source float, not from the slot.
+    // DWARF BrnVehicleManagerContactGeneration.cpp:59 `const VecFloat KVF_BOX_SIZE_MODIFIER`: _cinit 0x82CD1694, thunk
+    // 0x82C5BCA0 (lfs flt_82005448 == 1.05f, vspltw, stvx128 -> 0x82FB9C40); read by EndVehicleContactGeneration 0x8261AC38.
+    const VecFloat KVF_BOX_SIZE_MODIFIER(1.05f);
+
+    namespace
+    {
         // The whole-register multiply the box build performs on the half extents (all four lanes;
         // Box::Set consumes only xyz, the w lane rides along).
         inline Vector3 ScaleHalfExtentForUnhideTest(Vector3 lHalfExtent)
         {
-            return lHalfExtent * KF_UNHIDE_OVERLAP_EXTENT_SCALE;
+            return lHalfExtent * KVF_BOX_SIZE_MODIFIER;
         }
     }
 

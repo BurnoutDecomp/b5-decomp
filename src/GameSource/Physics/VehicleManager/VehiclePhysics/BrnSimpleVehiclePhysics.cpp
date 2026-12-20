@@ -30,6 +30,13 @@ namespace Vehicle
 {
     namespace vpu = rw::math::vpu;
 
+    // DWARF BrnSimpleVehiclePhysics.cpp:32 / :33: two namespace-scope VecFloat constants, set by dynamic initialisers
+    // (ARTIST _cinit 0x82CD1878 / 0x82CD187C: lfs flt_82004F5C / flt_8209AE88, vspltw, stvx128). SwitchAttribs 0x82601978
+    // and SetAttributes 0x826020A0 read both: the first is the mass handed to Wheel::SwitchAttribs / Prepare, the second
+    // floors the suspension's downward travel (vmaxfp).
+    const VecFloat KVF_WHEELMASS(30.0f);                // :32 0x82FB8BB0 <- flt_82004F5C
+    const VecFloat KVF_WHEELONGROUNDTHRESHOLD(0.025f);  // :33 0x82FB8440 <- flt_8209AE88
+
     // m/s -> MPH. The console constant is flt_830180B0, whose static initialiser is a DIVISION
     // (0x82C6D0C0: f0 = flt_82001C98 == 1.0f, f13 = flt_82F31928 == 0.447039992f, `fdivs`), i.e.
     // 1 / 0.44704 == 2.2369363f. VehiclePhysics.cpp homes the same value under KF_MPS_TO_MPH with
@@ -656,6 +663,17 @@ namespace Vehicle
         return lOut;
     }
 
+    // DWARF BrnSimpleVehiclePhysics.cpp:642 / :643 / :644 (the three after KVF_WHEELONGROUNDTHRESHOLD in ARTIST's table,
+    // _cinit 0x82CD1880 / 0x82CD1884 / 0x82CD1888). GetWheelsWorldTransfrom 0x825D8878 reads the first and the table.
+    //   0x82C5D1E0  lfs flt_82004744 (0.2f)  vspltw  stvx128 -> 0x82FB9070
+    //   0x82C5D208  lfs flt_82004014 (0.1f)  vspltw  stvx128 -> 0x82FB9B40   (no ARTIST reader)
+    //   0x82C5D230  vspltisw 1 / -1, vcfsx, stvx128 x4  -> 0x82FB91E0         (the table: +1, -1, +1, -1, indexed by wheel)
+    // DWARF declares the table non-const without `extern`, so it is internal like the other file-scope variables.
+    const VecFloat KVF_MAX_BUCKLE_ANGLE_CRASHING(0.2f);   // :642
+    const VecFloat KVF_MAX_BUCKLE_ANGLE_DRIVING(0.1f);    // :643
+    static VecFloat KAVF_WHEEL_TWIST_DIRECTIONS[4] =      // :644
+        { vpu::GetVecFloat_One(), vpu::GetVecFloat_NegativeOne(), vpu::GetVecFloat_One(), vpu::GetVecFloat_NegativeOne() };
+
     Matrix44Affine SimpleVehiclePhysics::GetWheelsWorldTransfrom(
         EVehicleDrivenWheel leWheel, bool lbHackDontReverseRightWheels) const
     {
@@ -689,15 +707,15 @@ namespace Vehicle
                 lrWheel.mPosition.mV.v[2] - lrWheel.mStreamedPositionPlusTwistAmount.mV.v[2];
             f32 lfBuckleAngle = 2.0f * ((lfDeltaZ >= 0.0f) ? lfDeltaZ : -lfDeltaZ);
             lfBuckleAngle = lfBuckleAngle * lfBuckleAngle;
-            if (lfBuckleAngle > KVF_MAX_BUCKLE_ANGLE_CRASHING)         // vminfp @0x825D8B98
+            if (lfBuckleAngle > KVF_MAX_BUCKLE_ANGLE_CRASHING.mV.x)    // vminfp @0x825D8B98
             {
-                lfBuckleAngle = KVF_MAX_BUCKLE_ANGLE_CRASHING;
+                lfBuckleAngle = KVF_MAX_BUCKLE_ANGLE_CRASHING.mV.x;
             }
 
             // Twist angle (0x825D8B30/0x825D8EEC): the streamed twist amount (.w lane) signed
             // by the per-wheel direction table (+1/-1/+1/-1).
             const f32 lfTwistAngle =
-                lrWheel.mStreamedPositionPlusTwistAmount.mV.v[3] * KAVF_WHEEL_TWIST_DIRECTIONS[leWheel];
+                lrWheel.mStreamedPositionPlusTwistAmount.mV.v[3] * KAVF_WHEEL_TWIST_DIRECTIONS[leWheel].mV.x;
 
             // 0x825D8CFC (RotZ) -> 0x825D8E98 (RotX) -> 0x825D9034 (RotY), composed
             // buckle-first in row-vector order. Steering is NEVER applied while crashing
@@ -923,12 +941,8 @@ namespace Vehicle
     // spells the same quantity as a division (established convention, see UpdateWheels).
     void SimpleVehiclePhysics::SwitchAttribs(VehicleAttribs* lpAttribs)
     {
-        // .data scalars (static-init'd BSS, zero in the image; writers found in the
-        // 0x82C5Cxxx initializer bank and their .rdata sources image-read, x360rd 10/10):
-        //   unk_82FB8BB0 <- flt_82004F5C == 30.0   (writer @0x82C5D190)
-        //   unk_82FB8440 <- flt_8209AE88 == 0.025  (writer @0x82C5D1B8)
-        static const f32 KF_WHEEL_INTEGRATION_SEED     = 30.0f;
-        static const f32 KF_MIN_SUSPENSION_TRAVEL_DOWN = 0.025f;
+        // The two .data scalars are KVF_WHEELMASS (unk_82FB8BB0, writer @0x82C5D190) and KVF_WHEELONGROUNDTHRESHOLD
+        // (unk_82FB8440, writer @0x82C5D1B8), file scope above.
         static const f32 KF_ONE_TWELFTH = 0.0833333358f;   // flt_82094724 (the box-tensor 1/12)
 
         // ---- phase 1: the mass ----------------------------------------------------------------
@@ -990,8 +1004,8 @@ namespace Vehicle
         // The new suspension travel bounds; travel-down floored at the .data 0.025 (vmaxfp).
         const f32 lfTravelUp = lpAttribs->mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.mV.v[2];
         const f32 lfTravelDownRaw = lpAttribs->mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.mV.v[3];
-        const f32 lfTravelDown = (lfTravelDownRaw > KF_MIN_SUSPENSION_TRAVEL_DOWN)
-                                     ? lfTravelDownRaw : KF_MIN_SUSPENSION_TRAVEL_DOWN;
+        const f32 lfTravelDown = (lfTravelDownRaw > KVF_WHEELONGROUNDTHRESHOLD.mV.x)
+                                     ? lfTravelDownRaw : KVF_WHEELONGROUNDTHRESHOLD.mV.x;
 
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
@@ -1004,7 +1018,7 @@ namespace Vehicle
             maWheels[liWheel].SwitchAttribs(
                 lvDelta,
                 maWheels[liWheel].mSlipVariables.mV.v[3],   // the wheel's CURRENT radius, preserved
-                KF_WHEEL_INTEGRATION_SEED,
+                KVF_WHEELMASS.mV.x,
                 lfTravelUp,
                 lfTravelDown,
                 lbFront ? &lpAttribs->mFrontTireAttribs : &lpAttribs->mRearTireAttribs);
@@ -1079,10 +1093,7 @@ namespace Vehicle
     bool SimpleVehiclePhysics::SetAttributes(const Vector3* lpaWheelPositions,
                                              const f32* lpafWheelRadii)
     {
-        // .data scalars -- same two as SwitchAttribs (bank writers @0x82C5D190/@0x82C5D1B8,
-        // sources image-read: flt_82004F5C == 30.0, flt_8209AE88 == 0.025).
-        static const f32 KF_WHEEL_INTEGRATION_SEED     = 30.0f;
-        static const f32 KF_MIN_SUSPENSION_TRAVEL_DOWN = 0.025f;
+        // .data scalars -- the same two as SwitchAttribs (KVF_WHEELMASS, KVF_WHEELONGROUNDTHRESHOLD).
         static const f32 KF_ONE_TWELFTH = 0.0833333358f;   // flt_82094724
 
         CGS_ASSERT_AT(lpaWheelPositions != NULL, "lpaWheelPositions", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 329);   // 0x149
@@ -1163,8 +1174,8 @@ namespace Vehicle
 
         const f32 lfTravelUp = mSimpleAttribs.mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.mV.v[0];
         const f32 lfTravelDownRaw = mSimpleAttribs.mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.mV.v[1];
-        const f32 lfTravelDown = (lfTravelDownRaw > KF_MIN_SUSPENSION_TRAVEL_DOWN)
-                                     ? lfTravelDownRaw : KF_MIN_SUSPENSION_TRAVEL_DOWN;   // vmaxfp
+        const f32 lfTravelDown = (lfTravelDownRaw > KVF_WHEELONGROUNDTHRESHOLD.mV.x)
+                                     ? lfTravelDownRaw : KVF_WHEELONGROUNDTHRESHOLD.mV.x;   // vmaxfp
 
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
@@ -1174,7 +1185,7 @@ namespace Vehicle
             maWheels[liWheel].Prepare(
                 vpu::Subtract(laPositions[liWheel], mSimpleAttribs.mCOMOffset),  // vsubfp v1
                 lpafWheelRadii[liWheel],
-                KF_WHEEL_INTEGRATION_SEED,
+                KVF_WHEELMASS.mV.x,
                 lfTravelUp,
                 lfTravelDown,
                 lpTire);

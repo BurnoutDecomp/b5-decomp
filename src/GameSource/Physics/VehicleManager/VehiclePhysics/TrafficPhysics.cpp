@@ -4,6 +4,7 @@
 #include "rw/math/vpu/vector3_operation.h"             // rw::math::vpu::{Add, Mult}
 #include "rw/math/vpu/matrix44affine_operation.h"      // rw::math::vpu::TransformPoint (COM spawn seat)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"  // CreatePhysicalTrafficEvent (real layout)
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"  // CgsCore::KF_MPH_TO_MPS (ARTIST .data 0x82F31928)
 // PreparePhysical dereferences lpDeformSpec for the
 // lHalfExtent argument (mHandlingBodyDimensions @+0x40), and VehiclePhysics.h only FORWARD-declares
 // StreamedDeformationSpec. The 2026-08-11 create-drain commit that introduced that dereference left
@@ -24,6 +25,22 @@ namespace BrnPhysics
 namespace Vehicle
 {
     namespace vpu = rw::math::vpu;
+
+    // ---- DWARF TrafficPhysics.cpp:39..:44: the freak-out tuning constants. The four products are dynamic initialisers
+    //      (ARTIST _cinit 0x82CD1820..0x82CD182C, one `fmuls` each of CgsCore::KF_MPH_TO_MPS, .data 0x82F31928, with a rodata float):
+    //        0x82C5CE48  flt_82FB838C = mph * flt_8209D72C (250000.0)    -- read by Update 0x82639590
+    //        0x82C5CE68  flt_82FB8388 = mph * flt_8209D730 (6400.0)      -- read by Update 0x82639590
+    //        0x82C5CE88  flt_82FB9144 = mph * flt_82092BC8 (120.0)       -- read only by the next initialiser
+    //        0x82C5CEA8  flt_82FB8384 = flt_82FB9144 * flt_82FB9144      -- read by SetFreakedOut 0x825B8948
+    //      The unity's order and DWARF's line order agree (:39, :40, :42, :43).
+    //      FLAG: Update compares these against a squared gate inside SetFreakedOut, which is dimensionally odd (250000 clears
+    //      it, 6400 does not); that is what the initialisers and the compare produce, so it is recorded, not corrected.
+    const f32 KF_FREAKOUT_TRAFFIC_IF_HANDBRAKE_CLOSINGSPEEDSQ_ROLL = CgsCore::KF_MPH_TO_MPS * 250000.0f;   // :39
+    const f32 KF_FREAKOUT_TRAFFIC_IF_HANDBRAKE_CLOSINGSPEEDSQ_SPIN = CgsCore::KF_MPH_TO_MPS * 6400.0f;     // :40
+    const f32 KF_FREAKOUT_MIN_CLOSING_MPS_FOR_ROLLING              = CgsCore::KF_MPH_TO_MPS * 120.0f;      // :42
+    const f32 KF_FREAKOUT_MIN_CLOSING_MPS_FOR_ROLLING_SQ =                                                 // :43
+        KF_FREAKOUT_MIN_CLOSING_MPS_FOR_ROLLING * KF_FREAKOUT_MIN_CLOSING_MPS_FOR_ROLLING;
+    const f32 KF_FREAKOUT_MIN_MPH_FOR_ROLLING                      = 20.0f;                                // :44 0x8208F9D4
 
     // ---- DWARF TrafficPhysics.cpp:206..:208: the file-scope VecFloat constants (ARTIST initializers 0x82C5CEC0..0x82C5CF10) ----
     const VecFloat KVF_LINEAR_DRAG(0.99f);          // :206 0x820224B0 -> 0x82FB9100
@@ -296,8 +313,8 @@ namespace Vehicle
         mfFreakOutDirection = lfDirection;                                   // +0x13F8
 
         EFreakOutState leState = E_FREAK_OUT_STATE_SPIN_OUT;
-        if (lfSeveritySpeedSquared > KF_FREAKOUT_MIN_SEVERITY_SQUARED &&
-            mfSpeedMPH.mV.x > KF_FREAKOUT_TURN_AND_ROLL_MIN_SPEED_MPH)
+        if (lfSeveritySpeedSquared > KF_FREAKOUT_MIN_CLOSING_MPS_FOR_ROLLING_SQ &&
+            mfSpeedMPH.mV.x > KF_FREAKOUT_MIN_MPH_FOR_ROLLING)
         {
             leState = E_FREAK_OUT_STATE_TURN_AND_ROLL;
         }
@@ -395,8 +412,8 @@ namespace Vehicle
             {
                 const u32 luDraw = mRandom.RandomUInt();
                 SetFreakedOut(lCopy.mfSteering,
-                              (luDraw % 101u) >= 50u ? KF_FREAKOUT_SEVERITY_HIGH_DRAW
-                                                     : KF_FREAKOUT_SEVERITY_LOW_DRAW);
+                              (luDraw % 101u) >= 50u ? KF_FREAKOUT_TRAFFIC_IF_HANDBRAKE_CLOSINGSPEEDSQ_SPIN
+                                                     : KF_FREAKOUT_TRAFFIC_IF_HANDBRAKE_CLOSINGSPEEDSQ_ROLL);
                 if (!IsCrashing())                               // lbz +0x710 == 0
                     SetCrashing();                               // vcall +0x08
             }

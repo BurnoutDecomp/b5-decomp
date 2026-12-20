@@ -74,8 +74,8 @@
 //    strings (source paths/line numbers stripped per project rule).
 //
 //  * ⭐⭐ 2026-08-27 (detach wave): SIX of the "not in the exports" SIMD constants are RECOVERED --
-//    kfJointForceMultiplier (0.4), kfJointPenetrationMultiplier (1.5), &unk_82FB96E0 min-bbox extent
-//    (0.1), &unk_82FB9DD0 min-bbox HALF (0.05), &unk_82FB9B00 KV_BIG_VECTOR (100000) and (earlier)
+//    K_COLLISION_STRESS_MULTIPLIER (0.4), K_LIMIT_STRESS_MULTIPLIER (1.5), &unk_82FB96E0 min-bbox extent
+//    (0.1, K_MIN_BOX_DIMENSIONS), &unk_82FB9DD0 min-bbox half (0.05, KV_MIN_BBOX_SIZE), &unk_82FB9B00 KV_BIG_VECTOR (100000) and (earlier)
 //    &unk_82FB9E00 (0.3). They were never rodata CONSTANTS: each is a runtime-initialised VMX splat
 //    written by its own tiny initialiser block in 0x82C5D700-0x82C5DE00, so an image dump of the
 //    static reads zero and the value only exists after the boot initialisers run. THAT is why sweep
@@ -159,10 +159,8 @@ namespace Deformation
     f32 kfPartInertiaMultiplier   = 1.2f;          // RECOVERED 0x82F2A384
     f32 kfPartDynamicFriction     = 0.300000012f;  // RECOVERED 0x82F2A140
     f32 kfPartStaticFriction      = 0.300000012f;  // RECOVERED 0x82F2A144
-    // VecFloat tunables: the dynamic initialisers 0x82C5DD78 / 0x82C5DDA0 splat flt_820945DC /
-    // flt_8200473C into the 16-byte slots 0x82FB95D0 / 0x82FB96F0 (VecFloat(const float&)).
-    VecFloat kfJointPenetrationMultiplier(1.5f);
-    VecFloat kfJointForceMultiplier(0.40000001f);
+    // The two joint multipliers (K_LIMIT_STRESS_MULTIPLIER / K_COLLISION_STRESS_MULTIPLIER) are defined further down, after
+    // KVF_MIN_COLLISION_MAGNITUDE: their dynamic initialisers come after it in ARTIST's table (0x82CD1978 / 0x82CD197C).
 
     // ----- AddToSim's own three numeric inputs ----------------------------------------------------
     // The fat-box rounding margin AddToSim hands ComputeFatBoxInertia: `lfs f4, flt_82001CC0`
@@ -174,7 +172,7 @@ namespace Deformation
     // 2026-08-27 by the same initialiser-scan the previous wave calibrated: it reads all-zero on
     // disk because it is a runtime VMX splat, and its block is at 0x82C5DBA8..0x82C5DBDC --
     //   lfs f0, flt_82004744 ; three stfs into -16(r1) ; stw 0 into the w lane ; lvx ; stvx 0x82FB95B0
-    // with flt_82004744 = 0.2f. ⭐ CALIBRATION: flt_8200473C (= 0.4, kfJointForceMultiplier) and
+    // with flt_82004744 = 0.2f. ⭐ CALIBRATION: flt_8200473C (= 0.4, K_COLLISION_STRESS_MULTIPLIER) and
     // flt_82004740 (= 0.30000001, KVF_MIN_ROTATION_FOR_DETACHMENT) sit in the SAME rodata run and both
     // match values this tree already carries; the very next initialiser block in the image
     // (0x82C5DBE0) materialises flt_820047C8 = 0.05, which FatBoxInertia.cpp already carries
@@ -184,25 +182,20 @@ namespace Deformation
     // inverse inertia enormous -- a shed panel would spin up violently on the first contact.
     // 0.2 is what keeps it bounded. FLAG on the NAME only (role-derived from the arithmetic); the
     // VALUE is measured.
-    static const Vector4 KV_PART_INERTIA_FLOOR(0.2f, 0.2f, 0.2f, 0.0f);  // RECOVERED 0x82FB95B0
+    // DWARF BrnPhysicalBodyPart.cpp:43 `const Vector3 K_PART_INERTIA_PADDING`: _cinit 0x82CD1950, thunk 0x82C5DBA8 (a Vector3
+    // of one value, w stored as integer 0). The first of this file's dynamic initialisers, read only by AddToSim
+    // 0x8260AD38 (the vmaddfp addend at 0x8260AEE0). ("KV_PART_INERTIA_FLOOR" was a name made up from the arithmetic.)
+    const Vector3 K_PART_INERTIA_PADDING(0.2f, 0.2f, 0.2f);  // 0x82FB95B0
 
     // The "Bad inertia: " tripwire's threshold -- stru_8208F620 lane 0, byte-read = 1.1920929e-07
     // (FLT_EPSILON). The asm splats lane 0 and tests CR6 bit 2 (== none of the lanes is greater).
     static const f32 KF_INERTIA_DEGENERATE_EPSILON = 1.1920929e-07f;          // RECOVERED 0x8208F620
 
-    // ⭐ RECOVERED 2026-09-06 (contact-spy wave). AddContactSpy's SECOND gate -- and it really is a
-    // gate, not a tripwire: 0x8260B950's `vcmpgtfp` result is vperm-compressed to a word, stored,
-    // read back with `lwz`, and `beq`'d straight to the function epilogue at 0x8260C0E0. (The
-    // store/`lwz`/compare round trip is just how X360 moves a VMX compare mask into a GPR; the
-    // 0x0004080C vperm control gathers lane byte 0 of each of the four lanes.)
-    //   findinit.py 0x82FB9620 -> exactly 2 sites: the reader @0x8260B930 (this gate, its only
-    //   consumer in the image) and the writer @0x82C5DD68, whose thunk is
-    //   `lfs f0, flt_82002540 ; vspltw ; stvx128 -> unk_82FB9620` with flt_82002540 == 1e-4.
-    static const f32 KF_CONTACT_SPY_MIN_COLLISION_MAGNITUDE = 9.99999975e-05f; // RECOVERED 0x82FB9620 <- flt_82002540
+    // (AddContactSpy's second gate, KVF_MIN_COLLISION_MAGNITUDE, is defined below with the other file-scope VecFloats.)
 
     // AddContactSpy's normalise tripwire tolerance (`lfs f0, flt_82004014` @0x8260BA5C, splatted and
     // compared against |dot(n,n) - 1| for the "Normalise failed for hinged body part normal: "
-    // FireAssert). Same rodata word KV_MIN_BBOX_SIZE is built from; read independently here.
+    // FireAssert). Same rodata word K_MIN_BOX_DIMENSIONS is built from; read independently here.
     static const f32 KF_CONTACT_SPY_NORMALISE_TOLERANCE = 0.1f;               // RECOVERED flt_82004014
 
     namespace
@@ -213,7 +206,7 @@ namespace Deformation
         // not rodata, which is why five sweeps recorded them "not in the exports". Each has the same
         // three-lane block shape (`lfs f0,<rodata>` ; three `stfs` into the -16(r1) scratch ; `stw 0`
         // into the w lane ; `lvx` ; `stvx <0x82FBxxxx>`), i.e. each is Vector3(v,v,v) with w == 0:
-        //     0x82C5DC50  flt_82004014 = 0.1      -> 0x82FB96E0   KV_MIN_BBOX_SIZE
+        //     0x82C5DC50  flt_82004014 = 0.1      -> 0x82FB96E0   K_MIN_BOX_DIMENSIONS
         //     0x82C5DBE0  flt_820047C8 = 0.05     -> 0x82FB9DD0   the CalcBoundingBox HALF-dim floor
         //     0x82C5DC18  flt_820080E8 = 100000.0 -> 0x82FB9B00   KV_BIG_VECTOR (seed + upper bound)
         // ⭐ THE READING SELF-CHECKS: CalcBoundingBox computes half = extent * 0.5 and floors it at
@@ -230,12 +223,22 @@ namespace Deformation
         // on the frame the detach path went live. With the real 0.1 floor the clamp does its job,
         // |extent| = sqrt(3*0.01) = 0.1732, and BOTH tripwires pass -- as they must on the console,
         // whose skinned points are real. The assert is NOT suppressed; it now measures something.
-        const Vector4 KV_MIN_BBOX_SIZE(0.1f, 0.1f, 0.1f, 0.0f);        // RECOVERED 0x82FB96E0
-        const Vector4 KV_MIN_BBOX_HALF_SIZE(0.05f, 0.05f, 0.05f, 0.0f);// RECOVERED 0x82FB9DD0
+    }
 
+    // DWARF BrnPhysicalBodyPart.cpp:273 / :327 / :328: three `const Vector3` (w stored as integer 0), ARTIST _cinit
+    // 0x82CD1954 / 0x82CD1958 / 0x82CD195C (thunks 0x82C5DBE0 / 0x82C5DC18 / 0x82C5DC50). By the readers:
+    //   KV_MIN_BBOX_SIZE      0.05    CalcBoundingBox 0x8260ABB0 and UpdateBoundingBox 0x8260ACC8 floor the HALF extent with it
+    //   KV_BIG_VECTOR         100000  CalculateBoundingBoxExtents 0x825E2B80 (seed and upper bound)
+    //   K_MIN_BOX_DIMENSIONS  0.1     CalculateBoundingBoxExtents 0x825E2B80 (floor of the full extent)
+    // (the names these replace, KV_MIN_BBOX_HALF_SIZE / KV_MIN_BBOX_SIZE / KF_BIG_VECTOR_X, were made up from the arithmetic.)
+    const Vector3 KV_MIN_BBOX_SIZE(0.05f, 0.05f, 0.05f);         // 0x82FB9DD0 <- flt_820047C8
+    const Vector3 KV_BIG_VECTOR(100000.0f, 100000.0f, 100000.0f);// 0x82FB9B00 <- flt_820080E8
+    const Vector3 K_MIN_BOX_DIMENSIONS(0.1f, 0.1f, 0.1f);        // 0x82FB96E0 <- flt_82004014
+
+    namespace
+    {
         // The asm asserts Magnitude(max-min) > 0.00001f and < KV_BIG_VECTOR.GetX().
         const f32 KF_MIN_BBOX_MAGNITUDE = 0.00001f;                 // recovered (v37[0])
-        const f32 KF_BIG_VECTOR_X       = 100000.0f;                // RECOVERED 0x82FB9B00 <- flt_820080E8
 
         // ----- LimitVelocities curve constants (recovered from the function's fsel/immediate soup) --
         // The asm computes time-scaled linear/angular velocity caps from a flag-guarded one-shot
@@ -251,7 +254,7 @@ namespace Deformation
         const f32 KF_PROPORTION_OF_MAX_TO_CAP_TO = 0.80000001f;   // the v55/v51 = 0.8 store
 
         // ----- joint-break tuning (TestJointForBreaking / UpdateJoint) ------------------------------
-        // ⭐⭐⭐ RECOVERED 2026-08-27 (detach wave). kfJointForceMultiplier / kfJointPenetrationMultiplier
+        // ⭐⭐⭐ RECOVERED 2026-08-27 (detach wave). K_COLLISION_STRESS_MULTIPLIER / K_LIMIT_STRESS_MULTIPLIER
         // are NOT rodata constants -- they are runtime-initialised VMX splats, which is why they read
         // as zero in a straight image dump and why five prior sweeps recorded them "not recovered".
         // Each has its own tiny initialiser block that materialises a rodata float, splats it, and
@@ -271,8 +274,8 @@ namespace Deformation
         // that "a documented INERT behaviour-shift" -- it was the single biggest reason no part had
         // ever come off a car on this build.
         // The two multipliers this block used to define as consts now live as the MUTABLE file-scope
-        // globals kfJointForceMultiplier (0.40000001f, RECOVERED 0x82FB96F0 @82C5DDA0 <- flt_8200473C)
-        // and kfJointPenetrationMultiplier (1.5f, RECOVERED 0x82FB95D0 @82C5DD78 <- flt_820945DC) at
+        // globals K_COLLISION_STRESS_MULTIPLIER (0.40000001f, RECOVERED 0x82FB96F0 @82C5DDA0 <- flt_8200473C)
+        // and K_LIMIT_STRESS_MULTIPLIER (1.5f, RECOVERED 0x82FB95D0 @82C5DD78 <- flt_820945DC) at
         // the top of this TU: BrnDeformationDebugComponent republishes its sliders into them, and a
         // namespace-scope const would snapshot the value at static-init and leave the sliders dead.
         // Same recovered values, same provenance -- read each time, so the tweakables take effect.
@@ -281,17 +284,47 @@ namespace Deformation
         // same `lfs <rodata> ; stfs ; lvx ; vspltw ; stvx128 <slot>` 4-lane splat shape). They read
         // 0x00000000 straight out of the image BY DEFINITION -- dyn-init VMX splats, not rodata.
         // Every one of them is now CONSUMED by the bodied integrator below.
-        const f32 KF_HINGED_PART_GRAVITY          = 9.8100004f;    // RECOVERED 0x82FB9AC0 @82C5DC88 <- flt_8208F83C
-        const f32 KF_JOINT_RESTITUTION            = 0.1f;          // RECOVERED 0x82FB95F0 @82C5DCB0 <- flt_82004014
-        const f32 KF_JOINT_PENETRATION_RESOLUTION = 1.0f;          // RECOVERED 0x82FB9E30 @82C5DCD8 <- flt_82001C98
-        const f32 KF_JOINT_RESOLVE_FALLOFF_SCALE  = 3.0f;          // RECOVERED 0x82FB9D60 @82C5DD00 <- flt_82004270
-        const f32 KF_JOINT_RESOLVE_FALLOFF_RADIUS = 1.0f;          // RECOVERED 0x82FB9750 @82C5DD28 <- flt_82001C98
+    }
+
+    // DWARF BrnPhysicalBodyPart.cpp:727..:731 `const VecFloat`, _cinit 0x82CD1960..0x82CD1970: the integrator's five
+    // VecFloats, in DWARF's order, all read by UpdateJoint 0x8260B0F8 (the thunk's source word is on each line):
+    const VecFloat KVF_HINGED_PART_GRAVITY(9.8100004f);                  // :727 0x82FB9AC0 @82C5DC88 <- flt_8208F83C
+    const VecFloat KVF_JOINT_RESTITUTION(0.1f);                          // :728 0x82FB95F0 @82C5DCB0 <- flt_82004014
+    const VecFloat KVF_JOINT_PENETRATION_RESOLUTION(1.0f);               // :729 0x82FB9E30 @82C5DCD8 <- flt_82001C98
+    const VecFloat KVF_COLLISION_DISTANCE_RESOLVE_MODIFIER(3.0f);        // :730 0x82004270, stored to 82FB9D60 by thunk 82C5DD00
+    const VecFloat KVF_COLLISION_DISTANCE_LOWER_LIMIT(1.0f);             // :731 0x82FB9750 @82C5DD28 <- flt_82001C98
+    // DWARF :864 `const VecFloat KVF_MIN_COLLISION_MAGNITUDE`, _cinit 0x82CD1974, thunk 0x82C5DD50 (lfs flt_82002540
+    // == 1e-4, vspltw, stvx128 -> 0x82FB9620). Its only reader is AddContactSpy 0x8260B8D8 (0x8260B930).
+    // ⭐ RECOVERED 2026-09-06 (contact-spy wave). AddContactSpy's SECOND gate -- and it really is a
+    // gate, not a tripwire: 0x8260B950's `vcmpgtfp` result is vperm-compressed to a word, stored,
+    // read back with `lwz`, and `beq`'d straight to the function epilogue at 0x8260C0E0. (The
+    // store/`lwz`/compare round trip is just how X360 moves a VMX compare mask into a GPR; the
+    // 0x0004080C vperm control gathers lane byte 0 of each of the four lanes.)
+    //   findinit.py 0x82FB9620 -> exactly 2 sites: the reader @0x8260B930 (this gate, its only
+    //   consumer in the image) and the writer @0x82C5DD68, whose thunk is
+    //   `lfs f0, flt_82002540 ; vspltw ; stvx128 -> unk_82FB9620` with flt_82002540 == 1e-4.
+    const VecFloat KVF_MIN_COLLISION_MAGNITUDE(9.99999975e-05f);         // :864 0x82FB9620 <- flt_82002540
+
+    namespace
+    {
         // The two immediates the same integrator builds in-register rather than loading:
         //   vcfsx(vspltisw 1, 1) == 0.5  -- the anchor-velocity clamp band [-0.5, +0.5]
         //   vcfsx(vspltisw 2, 0) == 2.0  -- the limit-stress scale on |worldPenetration|
         const f32 KF_JOINT_ANCHOR_VELOCITY_CLAMP  = 0.5f;          // vcfsx(vspltisw 1, 1) @0x8260B358
         const f32 KF_JOINT_LIMIT_STRESS_SCALE     = 2.0f;          // vcfsx(vspltisw 2, 0) @0x8260B4F4
         const f32 KF_JOINT_RELAX                  = 0.97500002f;   // recovered (v58[0]) -- flt_82057F5C
+    }   // anonymous namespace
+
+    // The two joint-break multipliers: DWARF BrnPhysicalBodyPart.cpp:915 / :916 `extern VecFloat K_LIMIT_STRESS_MULTIPLIER` /
+    // `K_COLLISION_STRESS_MULTIPLIER`, ARTIST _cinit 0x82CD1978 (1.5, thunk 0x82C5DD78 -> 0x82FB95D0, the penetration / limit-stress
+    // arm) and 0x82CD197C (0.4, thunk 0x82C5DDA0 -> 0x82FB96F0, the force / collision-stress arm). BrnDeformationDebugComponent.cpp
+    // republishes its sliders into them, so they are mutable and external. (Called kfJointPenetrationMultiplier /
+    // kfJointForceMultiplier before; the order and the arithmetic -- LimitStress lane * 1.5, force * 0.4 -- agree with DWARF.)
+    VecFloat K_LIMIT_STRESS_MULTIPLIER(1.5f);
+    VecFloat K_COLLISION_STRESS_MULTIPLIER(0.40000001f);
+
+    namespace
+    {
         // DWARF BrnPhysicalBodyPart.cpp:921 `const VecFloat KVF_MIN_ROTATION_FOR_DETACHMENT`: a file-scope VecFloat
         // whose dynamic initialiser (0x82C5DDC8, lfs flt_82004740 -> vspltw -> stvx) fills 0x82FB9E00; TestJointForBreaking
         // lvx128s it (0x8260C19C) and compares with vcmpgtfp128 (0x8260C1A8).
@@ -1050,7 +1083,7 @@ namespace Deformation
     {
         // 82C5DC18 initializes xyz to 100000 and W to zero; 825E2BC8
         // stores it to min and XORs its sign bits into max.
-        const __vector4 lSeed = XMVectorSet(KF_BIG_VECTOR_X, KF_BIG_VECTOR_X, KF_BIG_VECTOR_X, 0.0f);
+        const __vector4 lSeed = KV_BIG_VECTOR.mV;
         const __vector4 lSign = __vslw(__vspltisw(-1), __vspltisw(-1));
         lvBoundingBoxMin.mV = lSeed;
         lvBoundingBoxMax.mV = __vxor(lSeed, lSign);
@@ -1069,7 +1102,7 @@ namespace Deformation
         }
 
         const __vector4 lExtent = __vmaxfp(
-            __vsubfp(lvBoundingBoxMax.mV, lvBoundingBoxMin.mV), KV_MIN_BBOX_SIZE.mV);
+            __vsubfp(lvBoundingBoxMax.mV, lvBoundingBoxMin.mV), K_MIN_BOX_DIMENSIONS.mV);
         lvBoundingBoxMax.mV = __vaddfp(lvBoundingBoxMin.mV, lExtent);
         const VecFloat lMagnitude = rw::math::vpu::Magnitude(
             Vector3(__vsubfp(lvBoundingBoxMax.mV, lvBoundingBoxMin.mV)));
@@ -1077,7 +1110,7 @@ namespace Deformation
             __vcmpgtfp(lMagnitude.mV, XMVectorReplicate(KF_MIN_BBOX_MAGNITUDE)));
         CGS_ASSERT_AT(lAboveMinimum.GetBool(), "Magnitude(lBoundingBoxMax - lBoundingBoxMin) > 0.00001f", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 374);
         const rw::math::vpu::MaskScalar lBelowMaximum(
-            __vcmpgtfp(XMVectorReplicate(KF_BIG_VECTOR_X), lMagnitude.mV));
+            __vcmpgtfp(__vspltw(KV_BIG_VECTOR.mV, 0), lMagnitude.mV));
         CGS_ASSERT_AT(lBelowMaximum.GetBool(), "Magnitude(lBoundingBoxMax - lBoundingBoxMin) < KV_BIG_VECTOR.GetX()", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 375);
     }
 
@@ -1101,7 +1134,7 @@ namespace Deformation
         CalculateBoundingBoxExtents(lBoundingBoxMin, lBoundingBoxMax);
 
         mBoundingBoxHalfDimensions = (lBoundingBoxMax - lBoundingBoxMin) * rw::math::vpu::GetVecFloat_Half();
-        mBoundingBoxHalfDimensions = rw::math::vpu::Max(mBoundingBoxHalfDimensions, Vector3(KV_MIN_BBOX_HALF_SIZE.mV));
+        mBoundingBoxHalfDimensions = rw::math::vpu::Max(mBoundingBoxHalfDimensions, Vector3(KV_MIN_BBOX_SIZE.mV));
         Vector3 lBoundingBoxPos = (lBoundingBoxMin + lBoundingBoxMax) * rw::math::vpu::GetVecFloat_Half();
 
         lBoundingBoxPos = rw::math::vpu::TransformPoint(lBoundingBoxPos, mBBoxOrientation);
@@ -1126,7 +1159,7 @@ namespace Deformation
         mBoundingBoxHalfDimensions =
             (lBoundingBoxMax - lBoundingBoxMin) * rw::math::vpu::GetVecFloat_Half();
         mBoundingBoxHalfDimensions =
-            rw::math::vpu::Max(mBoundingBoxHalfDimensions, Vector3(KV_MIN_BBOX_HALF_SIZE.mV));
+            rw::math::vpu::Max(mBoundingBoxHalfDimensions, Vector3(KV_MIN_BBOX_SIZE.mV));
     }
 
     // =========================================================================================
@@ -1416,7 +1449,7 @@ namespace Deformation
         vDtReciprocal = __vmulfp(vDtReciprocal, vOne);
         const __vector4 vClampedAnchor = __vminfp(vHalf, __vmaxfp(XMVectorReplicate(-0.5f), vAnchorSpeed));
         const __vector4 vPivotAcceleration = __vmulfp(__vsubfp(vAnchorSpeed, vPreviousSpeed), vDtReciprocal);
-        const __vector4 vGravity = __vmaddfp(XMVectorReplicate(KF_HINGED_PART_GRAVITY),
+        const __vector4 vGravity = __vmaddfp(KVF_HINGED_PART_GRAVITY.mV,
                                               __vspltw(vPanelWorld, 1), vPivotAcceleration);
         const __vector4 vAcceleration = __vmaddfp(vClampedAnchor, vClampedAnchor, vGravity);
         const __vector4 vOldAngle = __vspltw(mLocalJointPositionPlusRotation.mV, 3);
@@ -1434,7 +1467,7 @@ namespace Deformation
         const __vector4 vOnes = __vspltisw(-1);
         const __vector4 vSignMask = __vslw(vOnes, vOnes);
         if (lbRestitution)
-            vVelocity = __vmulfp(__vxor(vVelocity, vSignMask), XMVectorReplicate(KF_JOINT_RESTITUTION));
+            vVelocity = __vmulfp(__vxor(vVelocity, vSignMask), KVF_JOINT_RESTITUTION.mV);
         const __vector4 vIntegratedAngle = __vmaddfp(vVelocity, vDt, vOldAngle);
         vVelocity = __vmulfp(vVelocity, XMVectorReplicate(KF_JOINT_RELAX));
 
@@ -1457,8 +1490,8 @@ namespace Deformation
         }
         const __vector4 vDistance = __vsel(__vmulfp(vDistanceSq, vDistanceReciprocal), vZero,
                                            __vcmpeqfp(vZero, vDistanceSq));
-        const __vector4 vFalloff = __vmaxfp(__vsubfp(vDistance, XMVectorReplicate(KF_JOINT_RESOLVE_FALLOFF_RADIUS)), vZero);
-        const __vector4 vDenominator = __vmaddfp(XMVectorReplicate(KF_JOINT_RESOLVE_FALLOFF_SCALE), vFalloff, vOne);
+        const __vector4 vFalloff = __vmaxfp(__vsubfp(vDistance, KVF_COLLISION_DISTANCE_LOWER_LIMIT.mV), vZero);
+        const __vector4 vDenominator = __vmaddfp(KVF_COLLISION_DISTANCE_RESOLVE_MODIFIER.mV, vFalloff, vOne);
         __vector4 vDenomReciprocal = __vrefp(vDenominator);
         for (u32 luStep = 0; luStep < 2; ++luStep)
         {
@@ -1466,7 +1499,7 @@ namespace Deformation
             vDenomReciprocal = __vmaddfp(vDenomReciprocal, vResidual, vDenomReciprocal);
         }
         const __vector4 vResolve = __vmulfp(__vmulfp(vDenomReciprocal, vPenetrationAlongPanel),
-                                             XMVectorReplicate(KF_JOINT_PENETRATION_RESOLUTION));
+                                             KVF_JOINT_PENETRATION_RESOLUTION.mV);
         const __vector4 vUnclampedAngle = __vaddfp(vIntegratedAngle, vResolve);
         const __vector4 vBelowLimit = __vminfp(__vsubfp(vUnclampedAngle, vNegatedMax), vZero);
         const __vector4 vAboveRest = __vmaxfp(vUnclampedAngle, vZero);
@@ -1488,7 +1521,7 @@ namespace Deformation
         __vcmpgtfpR(vZero, __vmulfp(vResolve, vVelocity), &luResolveCR);
         if (XMComparisonAllTrue(luResolveCR))
         {
-            const __vector4 vBounce = __vmulfp(vVelocity, __vaddfp(vOne, XMVectorReplicate(KF_JOINT_RESTITUTION)));
+            const __vector4 vBounce = __vmulfp(vVelocity, __vaddfp(vOne, KVF_JOINT_RESTITUTION.mV));
             mWorldPenetrationPlusCollisionMagnitude.mV = __vrlimi(mWorldPenetrationPlusCollisionMagnitude.mV, __vandc(vBounce, vSignMask), 1, 0);
             vVelocity = __vsubfp(vVelocity, vBounce);
         }
@@ -1598,8 +1631,8 @@ namespace Deformation
     //        b. the IK spec's part-type word (*(spec+8)+476) == 3 (a non-breaking part class); OR
     //        c. !IKBodyPart::CheckSensorForcesForJointDetachment().
     //   4. Otherwise compute the joint force / penetration magnitude and break if EITHER:
-    //        a. force-along-axis * kfJointForceMultiplier > GetActiveJointSpec()->GetMaxStress(); OR
-    //        b. penetration.w * kfJointPenetrationMultiplier > GetActiveJointSpec()->GetMaxStress().
+    //        a. force-along-axis * K_COLLISION_STRESS_MULTIPLIER > GetActiveJointSpec()->GetMaxStress(); OR
+    //        b. penetration.w * K_LIMIT_STRESS_MULTIPLIER > GetActiveJointSpec()->GetMaxStress().
     //      (v34 is the OR of the two break predicates.)
     //   5. On break: AddToSim(this, transform, &velocity) (hand the part to the sim as a free body),
     //      clear mbJoinedToVehicle (+484 = 0), build the DetachedPartNotificationEvent and
@@ -1608,7 +1641,7 @@ namespace Deformation
     // Tripwires inside the break path: IsJoinedToVehicle() (:949), mpIKPart != NULL (:950),
     // GetActiveJointSpec() != NULL (:951).
     //
-    // ⭐ 2026-08-27: kfJointForceMultiplier (0.4) / kfJointPenetrationMultiplier (1.5) and the
+    // ⭐ 2026-08-27: K_COLLISION_STRESS_MULTIPLIER (0.4) / K_LIMIT_STRESS_MULTIPLIER (1.5) and the
     // rotation-proportion gate (0.3) are ALL RECOVERED now -- see the constant block at the top of this
     // file for the initialiser addresses and the calibration control. Arm (4b) is therefore FAITHFUL
     // end to end (its magnitude was already the asm's own +400 w lane).
@@ -1740,7 +1773,7 @@ namespace Deformation
         if ( !rw::math::vpu::IsZero(lWorldRotationAxis * rw::math::vpu::Dot(lWorldRotationAxis, lWorldPenetration)) )
         {
             // 0x8260C3D4..0x8260C47C: |dot(v124, axis)| * K(0x82FB96F0) > VecFloat(GetMaxStress()).
-            if ( rw::math::vpu::Abs(rw::math::vpu::Dot(lPointVelocity, lWorldRotationAxis)) * kfJointForceMultiplier
+            if ( rw::math::vpu::Abs(rw::math::vpu::Dot(lPointVelocity, lWorldRotationAxis)) * K_COLLISION_STRESS_MULTIPLIER
                  > mpIKPart->GetActiveJointSpec()->GetMaxStress() )
             {
                 lbBreakJoint = true;
@@ -1748,10 +1781,10 @@ namespace Deformation
         }
 
         // (4b) joint penetration. The asm reads the joint penetration scalar (this+400 w lane) and
-        // scales by kfJointPenetrationMultiplier.
+        // scales by K_LIMIT_STRESS_MULTIPLIER.
         // ARTIST 0x8260C430..0x8260C490: GetActiveJointSpec() out of line, GetMaxStress, then
         // (this+0x190 .w) * K(0x82FB95D0) > VecFloat(maxStress).
-        if ( mLocalInitialJointPositionPlusLimitStress.GetPlus() * kfJointPenetrationMultiplier
+        if ( mLocalInitialJointPositionPlusLimitStress.GetPlus() * K_LIMIT_STRESS_MULTIPLIER
              > mpIKPart->GetActiveJointSpec()->GetMaxStress() )
         {
             lbBreakJoint = true;   // v34 = 1
@@ -1968,7 +2001,7 @@ namespace Deformation
         const __vector4 vMagnitude = XMVectorReplicate(lfCollisionMagnitude);
         const __vector4 vAbsMagnitude = __vandc(vMagnitude, vSignMask);
         unsigned int luMagnitudeCR = 0;
-        __vcmpgtfpR(vAbsMagnitude, XMVectorReplicate(KF_CONTACT_SPY_MIN_COLLISION_MAGNITUDE), &luMagnitudeCR);
+        __vcmpgtfpR(vAbsMagnitude, KVF_MIN_COLLISION_MAGNITUDE.mV, &luMagnitudeCR);
         if (!XMComparisonAllTrue(luMagnitudeCR))
             return;
 
@@ -2146,7 +2179,7 @@ namespace Deformation
     // ---- THE INERTIA CHAIN -------------------------------------------------------------------
     //   extents = CalculateAABBExtents()                       (bodied, this file)
     //   ComputeFatBoxInertia(extents.x/.y/.z, margin=flt_82001CC0=0.0, &lInertia)
-    //   lInertia = lInertia * kfPartMass * splat(kfPartInertiaMultiplier) + KV_PART_INERTIA_FLOOR
+    //   lInertia = lInertia * kfPartMass * splat(kfPartInertiaMultiplier) + K_PART_INERTIA_PADDING
     //   -- THE vmaddfp OPERAND ORDER IS DECODED, NOT ASSUMED. IDA prints the raw field order
     //      (vD, vA, vB, vC) and the operation is vD = vA*vC + vB; the word at 0x8260AEE0 is
     //      0x100C6AAE -> vD=v0 vA=v12(fatBox*mass) vB=v13(the floor) vC=v10(splat(multiplier)).
@@ -2203,7 +2236,7 @@ namespace Deformation
                                          lAABBHalfExtents.mV.z, KF_PART_FAT_BOX_MARGIN, lInertia);
         const __vector4 vMassScaled = __vmulfp(lInertia.mV, XMVectorReplicate(kfPartMass));
         lInertia.mV = __vmaddfp(vMassScaled, XMVectorReplicate(kfPartInertiaMultiplier),
-                                KV_PART_INERTIA_FLOOR.mV);
+                                K_PART_INERTIA_PADDING.mV);
         const __vector4 vOnes = __vspltisw(-1);
         const __vector4 vSign = __vslw(vOnes, vOnes);
         const __vector4 vAbs = __vandc(lInertia.mV, vSign);

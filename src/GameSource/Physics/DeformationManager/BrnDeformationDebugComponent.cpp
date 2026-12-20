@@ -116,8 +116,8 @@ namespace Deformation
     extern f32 kfPartInertiaMultiplier;
     extern f32 kfPartDynamicFriction;
     extern f32 kfPartStaticFriction;
-    extern VecFloat kfJointPenetrationMultiplier;     // BrnPhysicalBodyPart.cpp (VecFloat slots)
-    extern VecFloat kfJointForceMultiplier;
+    extern VecFloat K_LIMIT_STRESS_MULTIPLIER;     // BrnPhysicalBodyPart.cpp (VecFloat slots)
+    extern VecFloat K_COLLISION_STRESS_MULTIPLIER;
     extern VecFloat KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT;   // BrnDeformableObject.cpp
     extern VecFloat KF_ANGULAR_VELOCITY_DECAY;
 
@@ -523,13 +523,13 @@ namespace Deformation
     void DeformationDebugComponent::JointPentrationMultiplierCallback(void* lpValue,
                                                                        void* /*lpUserData*/)
     {
-        kfJointPenetrationMultiplier = *static_cast<f32*>(lpValue);
+        K_LIMIT_STRESS_MULTIPLIER = *static_cast<f32*>(lpValue);
     }
 
     void DeformationDebugComponent::JointForceMultiplierCallback(void* lpValue,
                                                                   void* /*lpUserData*/)
     {
-        kfJointForceMultiplier = *static_cast<f32*>(lpValue);
+        K_COLLISION_STRESS_MULTIPLIER = *static_cast<f32*>(lpValue);
     }
 
     // X360 0x825B9790.  Either of the two sliders republishes both values.
@@ -702,10 +702,10 @@ namespace Deformation
 
         RegisterVariable( &mfPenetrationLimitMultiplier, KPC_GROUP_DETACH, "Joint penetration multiplier" );
         SetStep( &mfPenetrationLimitMultiplier, KF_SENSOR_STEP );
-        mfPenetrationLimitMultiplier = kfJointPenetrationMultiplier;
+        mfPenetrationLimitMultiplier = K_LIMIT_STRESS_MULTIPLIER;
         RegisterVariable( &mfForceLimitMultiplier, KPC_GROUP_DETACH, "Joint force multiplier" );
         SetStep( &mfForceLimitMultiplier, KF_SENSOR_STEP );
-        mfForceLimitMultiplier = kfJointForceMultiplier;
+        mfForceLimitMultiplier = K_COLLISION_STRESS_MULTIPLIER;
 
         SetChangeCallback( &mfPenetrationLimitMultiplier, &JointPentrationMultiplierCallback, this );
         SetChangeCallback( &mfForceLimitMultiplier,       &JointForceMultiplierCallback, this );
