@@ -166,7 +166,7 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     void VehicleOutputRequestInterface::AddJoint(const InAddJoint& lAddJointEvent)
     {
-        CGS_ASSERT_AT(!CgsPhysics::JointId(lAddJointEvent.mu64Id).IsInvalid(),
+        CGS_ASSERT_AT(!lAddJointEvent.mu64Id.IsInvalid(),
                    "!lAddJointEvent.mId.IsInvalid()", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_ABS, 718);
         // X360 qword_82F2A3A8 == CgsPhysics::K_INVALID_RIGID_BODY_ID (CgsRigidBody.h:41, ~0ull);
         // the RigidBodyId -> u64 conversion is the class's own `operator u64() const` (:35), which

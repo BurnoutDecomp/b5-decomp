@@ -177,11 +177,8 @@ namespace Vehicle
         // Wheel.cpp.
         void Clear();
 
-        // @0x825D7190: reset the wheel to a road-contact position -- Clear-like zeroing plus a
-        // normalize of the supplied vector (vrsqrtefp+Newton) scaled by an un-homed rodata factor,
-        // stored into the integration register, then SetPosition(). Bodied in Wheel.cpp.
-        // FLAG (rodata): the scale factor unk_82FB8AB0 is un-homed -> flagged-inert.
-        void Reset(Vector3 lvPosition);
+        // @0x825D7190 (DWARF Wheel.cpp:963): clear the running state and start the wheel rolling at the given velocity.
+        void Reset(Vector3 lInitialVelocityInMph);
 
         // @0x825BDA10: validate + commit the wheel position (the X360 asserts the position is
         // finite, debug-only, then stores the supplied vector at +0x80 mPosition). Bodied in
@@ -247,55 +244,20 @@ namespace Vehicle
                             Vector3 lPosition, Vector3 lNormal,
                             u16 lu16MaterialId, u16 lu16GroupId, f32 lfDistanceToRoad);
 
-        // @0x825FEBE8: prepare the wheel from a streamed position + per-wheel scalars + tire attribs
-        // (Clear, set mpTireAttribs, scatter the scalars into their SIMD lanes, then SetPosition).
-        // Bodied in Wheel.cpp.
-        // LANE MAP CORRECTED against the raw asm (seat wave 2026-08-05) -- the old "inferred from
-        // the SwitchAttribs sibling" scatter was wrong on every lane. Proven map (asm 0x825FEC48..
-        // 0x825FED10, caller SimpleVehiclePhysics::SetAttributes asm 0x826027F4..0x82602840):
-        //   f1 -> mSlipVariables.w                 = THE WHEEL RADIUS (the analytic seat's input;
-        //                                            caller passes lpafWheelRadii[i])
-        //   f2 -> mIntegrationVariables.w           (caller passes the .data scalar flt_82FB8BB0)
-        //   f3 -> mSuspensionAndInertiaVariables.y = lStreamedPosition.y + f3  (travel up bound)
-        //   f4 -> mSuspensionAndInertiaVariables.x = lStreamedPosition.y - f4  (travel down bound)
-        //   v1 -> mStreamedPositionPlusTwistAmount.xyz (the w lane is PRESERVED, not written)
-        bool Prepare(Vector3 lStreamedPosition, f32 lfWheelRadius, f32 lfIntegrationSeed,
-                     f32 lfSuspensionTravelUp, f32 lfSuspensionTravelDown,
+        // @0x825FEBE8 (DWARF Wheel.cpp:474).
+        bool Prepare(Vector3 lCarSpacePosition, f32 lfRadius, f32 lfMass,
+                     f32 lfUpwardSuspensionTravel, f32 lfDownwardSuspensionTravel,
                      const TireAttribs* lpTireAttribs);
 
-        // @0x825D6D38: re-point the tire attribs + re-derive the suspension lanes WITHOUT
-        // clearing the running state (the in-place sibling of Prepare). Bodied in Wheel.cpp.
-        // RE-VERIFIED against its own asm 2026-08-09 (attribs-setup wave), exactly as the
-        // old FLAG here demanded -- the old parameter roles WERE the disproven inference. The
-        // real scatter mirrors Prepare's proven map (f1 = radius -> mSlipVariables.w,
-        // f2 = integration seed -> mIntegrationVariables.w, f3/f4 = travel up/down ->
-        // mSuspensionAndInertiaVariables .y/.x), and v1 is a POSITION DELTA subtracted from
-        // the running +0x80/+0x90 registers, not an absolute position (the sole caller,
-        // SimpleVehiclePhysics::SwitchAttribs, passes (oldCOM - newCOM) + dHeight * yhat).
-        void SwitchAttribs(Vector3 lPositionDelta, f32 lfWheelRadius, f32 lfIntegrationSeed,
-                           f32 lfSuspensionTravelUp, f32 lfSuspensionTravelDown,
+        // @0x825D6D38 (DWARF Wheel.cpp:513): Prepare for a wheel already in use, moved by lCarSpacePositionDiff.
+        void SwitchAttribs(Vector3 lCarSpacePositionDiff, f32 lfRadius, f32 lfMass,
+                           f32 lfUpwardSuspensionTravel, f32 lfDownwardSuspensionTravel,
                            const TireAttribs* lpTireAttribs);
 
-        // @0x825D7008: integrate the accumulated wheel torque into the wheel's angular velocity,
-        // then resolve it against the brakes (the per-wheel spin/brake/lock-up step UpdateWheels
-        // runs per wheel). Bodied in Wheel.cpp.
-        //
-        // SIGNATURE CONFORMED 2026-08-07 (wheel-cluster wave). The previous 3-arg
-        // (maxAngVel, bool, bool) form was a SLICE ARTIFACT: the callee asm CONSUMES v1..v5
-        // (`vmulfp128 v31,v9,v1` dt; `vmulfp128 v7,v3,v4` brakeFactor*capacityScale;
-        // `vmulfp128 v5,v5,v3` decelScale*brakeFactor; the clamp vs v2), and the DWARF spells
-        // Wheel.h:332 `UpdateVelocity(VecFloat, VecFloat, VecFloat, VecFloat, VecFloat, bool,
-        // bool)`. UpdateWheels' register map names the lanes: v1 = dt, v2 = maxAngVel (engine
-        // rev limit, negative in reverse), v3 = the axle brake factor, v4 = unk_82FB9E10 ==
-        // 100.0 (the brake-capacity scale), v5 = unk_82FB9380 == 1000.0 (the brake-decel
-        // scale), r4 = (gas < 0.1), r5 = (reversing || gear 0).
-        // The old FLAG called unk_82FB9CF0/8BC0/8B40/8327F240 "un-homed / absent from the
-        // exports": FALSE (another absence banner down). All four are static-init'd BSS with
-        // rdata-attested writers -- 9000.0 / 100.0 / 500.0 / the shared FALSE|TRUE vsel mask
-        // pair (see Wheel.cpp).
-        void UpdateVelocity(VecFloat lvfTimeStep, VecFloat lvfMaxAngularVelocity,
-                            VecFloat lvfBrakeFactor, VecFloat lvfBrakeCapacityScale,
-                            VecFloat lvfBrakeDecelScale, bool lbGasReleased, bool lbInReverse);
+        // @0x825D7008 (DWARF Wheel.cpp:788): integrate the accumulated torque into the wheel's spin and apply the brakes.
+        void UpdateVelocity(VecFloat lfTimeStep, VecFloat lfMaxAngularVelocity,
+                            VecFloat lfBrakeFactor, VecFloat lfBrakeStaticFriction,
+                            VecFloat lfBrakeDynamicFriction, bool lbAllowNaturalBraking, bool lbReversing);
 
         // @0x825D6F68: the wheel-SPIN reaction to the tyre's longitudinal contact force -- the
         // second half of the tyre model's torque couple. VehiclePhysics::HandleWheelPairFriction
@@ -366,6 +328,95 @@ namespace Vehicle
             lRef = lfWeight;
         }
         VecFloat GetMassOnWheel() const { return mSpeedAndMassOnWheelVariables.GetZ(); }
+
+        // DecFIGS Wheel.h: the header-inline lane accessors of the packed registers. Each setter has DWARF's one local, lRef, a VecFloatRef
+        // on its lane (:294 angular velocity, :461 mass, :650 / :654 suspension bounds, :658 / :662 inertia, :666 radius, :670 rotation,
+        // :674 torque, :678 / :682 slip ratios, :686 skid factor, :690..:702 forces). ARTIST Wheel::Clear 0x825D6E88, Reset 0x825D7190,
+        // Prepare 0x825FEBE8 and UpdateVelocity 0x825D7008 show the lanes (`vrlimi128` masks 8 / 4 / 2 / 1).
+        VecFloat GetAngularVelocity() const { return mIntegrationVariables.GetX(); }
+        VecFloat GetTorque() const          { return mIntegrationVariables.GetY(); }
+        VecFloat GetInertia() const         { return mSuspensionAndInertiaVariables.GetZ(); }
+        VecFloat GetInverseInertia() const  { return mSuspensionAndInertiaVariables.GetW(); }
+        void SetAngularVelocity(VecFloat lfVelocity)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mIntegrationVariables.mV);
+            lRef = lfVelocity;
+        }
+        void SetTorque(VecFloat lvfTorque)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mIntegrationVariables.mV);
+            lRef = lvfTorque;
+        }
+        void SetRotation(VecFloat lvfRotation)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mIntegrationVariables.mV);
+            lRef = lvfRotation;
+        }
+        void SetMass(VecFloat lvfMass)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW> lRef(mIntegrationVariables.mV);
+            lRef = lvfMass;
+        }
+        void SetLatSlipRatio(VecFloat lvfRatio)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mSlipVariables.mV);
+            lRef = lvfRatio;
+        }
+        void SetLongSlipRatio(VecFloat lvfRatio)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mSlipVariables.mV);
+            lRef = lvfRatio;
+        }
+        void SetSkidFactor(VecFloat lvfSkidFactor)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mSlipVariables.mV);
+            lRef = lvfSkidFactor;
+        }
+        void SetRadius(VecFloat lvfRadius)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW> lRef(mSlipVariables.mV);
+            lRef = lvfRadius;
+        }
+        void SetStaticLongForce(VecFloat lvfStaticLongForce)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mForceVariables.mV);
+            lRef = lvfStaticLongForce;
+        }
+        void SetStaticLatForce(VecFloat lvfStaticLatForce)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mForceVariables.mV);
+            lRef = lvfStaticLatForce;
+        }
+        void SetDynamicLongForce(VecFloat lvfDynamicLongForce)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mForceVariables.mV);
+            lRef = lvfDynamicLongForce;
+        }
+        void SetDynamicLatForce(VecFloat lvfDynamicLatForce)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW> lRef(mForceVariables.mV);
+            lRef = lvfDynamicLatForce;
+        }
+        void SetMinSuspensionHeight(VecFloat lvfMinSuspensionHeight)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mSuspensionAndInertiaVariables.mV);
+            lRef = lvfMinSuspensionHeight;
+        }
+        void SetMaxSuspensionHeight(VecFloat lvfMaxSuspensionHeight)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mSuspensionAndInertiaVariables.mV);
+            lRef = lvfMaxSuspensionHeight;
+        }
+        void SetInertia(VecFloat lvfInertia)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mSuspensionAndInertiaVariables.mV);
+            lRef = lvfInertia;
+        }
+        void SetInverseInertia(VecFloat lvfInverseInertia)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW> lRef(mSuspensionAndInertiaVariables.mV);
+            lRef = lvfInverseInertia;
+        }
 
         // DecFIGS Wheel.h:376 `VecFloat GetRadius() const`, header-inline (no .cpp entry; DWARF's call list names
         // VecFloat<VectorAxisW>, the VecFloat(VecFloatRefW) constructor). The radius is the w lane of mSlipVariables

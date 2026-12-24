@@ -62,6 +62,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Vector4, VecFloat
+#include "SDKs/EATech/include/rw/math/vpl/vec_operation.h"             // the SteeringAttribs accessors
 
 namespace Attrib { namespace Gen { class physicsvehicleengineattribs; } }   // DWARF h:755's parameter type
 #include "GameSource/Physics/PhysicsUtilities/InterpedParam3.h"        // BrnPhysics::InterpedParam3 (canonical home)
@@ -200,22 +201,24 @@ namespace Vehicle
         // ---- +0x0E0 (0x20) -------------------------------------------------------------------
         struct SteeringAttribs
         {
+            // DWARF VehicleAttribs.h: these two rows are plain VectorIntrinsics (every other row is a Vector4), and the accessors read and
+            // write them through rw::math::vpl (VecSplat_Word<lane>, VecRotateLeftWithMaskedInsertionImm<mask, 0>).
             // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
-            VecFloat GetReactionPerSec() const { return mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.X(); }
-            void SetReactionPerSec(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.SetX(lValue); }
-            VecFloat GetSpeedForMinAngle() const { return mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.Y(); }
-            void SetSpeedForMinAngle(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.SetY(lValue); }
-            VecFloat GetSpeedForMinAngleRecip() const { return mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.Z(); }
-            void SetSpeedForMinAngleRecip(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.SetZ(lValue); }
-            VecFloat GetMinAngle() const { return mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.W(); }
-            void SetMinAngle(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.SetW(lValue); }
-            VecFloat GetMaxAngle() const { return mvMaxAngle_StraightReactionBias.X(); }
-            void SetMaxAngle(VecFloat lValue) { mvMaxAngle_StraightReactionBias.SetX(lValue); }
-            VecFloat GetStraightReactionBias() const { return mvMaxAngle_StraightReactionBias.Y(); }
-            void SetStraightReactionBias(VecFloat lValue) { mvMaxAngle_StraightReactionBias.SetY(lValue); }
+            VecFloat GetReactionPerSec() const { return VecFloat(rw::math::vpl::VecSplat_Word<0>(mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle)); }
+            void SetReactionPerSec(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<8, 0>(mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle, lValue.mV); }
+            VecFloat GetSpeedForMinAngle() const { return VecFloat(rw::math::vpl::VecSplat_Word<1>(mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle)); }
+            void SetSpeedForMinAngle(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<4, 0>(mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle, lValue.mV); }
+            VecFloat GetSpeedForMinAngleRecip() const { return VecFloat(rw::math::vpl::VecSplat_Word<2>(mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle)); }
+            void SetSpeedForMinAngleRecip(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<2, 0>(mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle, lValue.mV); }
+            VecFloat GetMinAngle() const { return VecFloat(rw::math::vpl::VecSplat_Word<3>(mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle)); }
+            void SetMinAngle(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<1, 0>(mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle, lValue.mV); }
+            VecFloat GetMaxAngle() const { return VecFloat(rw::math::vpl::VecSplat_Word<0>(mvMaxAngle_StraightReactionBias)); }
+            void SetMaxAngle(VecFloat lValue) { mvMaxAngle_StraightReactionBias = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<8, 0>(mvMaxAngle_StraightReactionBias, lValue.mV); }
+            VecFloat GetStraightReactionBias() const { return VecFloat(rw::math::vpl::VecSplat_Word<1>(mvMaxAngle_StraightReactionBias)); }
+            void SetStraightReactionBias(VecFloat lValue) { mvMaxAngle_StraightReactionBias = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<4, 0>(mvMaxAngle_StraightReactionBias, lValue.mV); }
 
-            Vector4 mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle;   // +0x00
-            Vector4 mvMaxAngle_StraightReactionBias;                                    // +0x10
+            rw::math::vpu::VectorIntrinsic mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle;   // +0x00
+            rw::math::vpu::VectorIntrinsic mvMaxAngle_StraightReactionBias;                                    // +0x10
         };
 
         // ---- +0x100 (0x90) -------------------------------------------------------------------

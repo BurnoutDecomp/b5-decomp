@@ -703,7 +703,7 @@ namespace Vehicle
         // Header-inline here, matching that.
         void RemoveJoint(const InRemoveJoint& lRemoveJointEvent)
         {
-            CGS_ASSERT_AT(!CgsPhysics::JointId(lRemoveJointEvent.mu64Id).IsInvalid(),
+            CGS_ASSERT_AT(!lRemoveJointEvent.mu64Id.IsInvalid(),
                        "!lRemoveJointEvent.mId.IsInvalid()", CGS_ARTIST_FILE_BRNVEHICLEOUTPUTINTERFACE_H, 730);
             mRemoveJointQueue.AddEvent(lRemoveJointEvent);
         }

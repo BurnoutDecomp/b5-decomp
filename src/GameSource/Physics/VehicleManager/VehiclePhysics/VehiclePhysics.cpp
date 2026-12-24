@@ -2894,7 +2894,7 @@ namespace Vehicle
         const f32 lfSteeringMagnitude =
             std::fabs(mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y);
         const f32 lfMaxAngle =
-            mpAttribs->mSteeringAttribs.mvMaxAngle_StraightReactionBias.mV.x * rw::math::fpu::DEGREES_TO_RADIANS;
+            mpAttribs->mSteeringAttribs.mvMaxAngle_StraightReactionBias.x * rw::math::fpu::DEGREES_TO_RADIANS;
         f32 lfResult = std::min(
             lfVelocityAngle * lfSteeringMagnitude * KF_DRIFT_STEERING_ANGLE_SCALE,
             lfMaxAngle);
@@ -7883,7 +7883,7 @@ namespace Vehicle
         static const f32 KF_ANGLE_OVERSTEER   = 1.5f;                    // flt_820945DC
 
         const VehicleAttribs::SteeringAttribs& lrSteer = mpAttribs->mSteeringAttribs;
-        const f32 lfAttribMaxAngleDeg = lrSteer.mvMaxAngle_StraightReactionBias.mV.x;
+        const f32 lfAttribMaxAngleDeg = lrSteer.mvMaxAngle_StraightReactionBias.x;
         const f32 lfAttribMaxAngleRad = lfAttribMaxAngleDeg * rw::math::fpu::DEGREES_TO_RADIANS;
 
         Vector4& lrReg = mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount;   // +0xFE0
@@ -7951,7 +7951,7 @@ namespace Vehicle
             const f32 lfMaxSpeed =
                 mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.z;
             const f32 lfMinAngleDeg =
-                lrSteer.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.mV.w;
+                lrSteer.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.w;
 
             const f32 lfT1 = static_cast<f32>(
                 std::pow(1.0 / (static_cast<f64>(lfMaxSpeed) + 1.0), KF_FALLOFF_EXPONENT));
@@ -7973,9 +7973,9 @@ namespace Vehicle
         {
             // --- the PAD path: rate-limited integration ---
             const f32 lfMinAngleDeg =
-                lrSteer.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.mV.w;
+                lrSteer.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.w;
             const f32 lfReactionPerSec =
-                lrSteer.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.mV.x;
+                lrSteer.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.x;
 
             // headroom to lock, in degrees; e^(headroom/max) speeds the wheel up off-lock.
             const f32 lfDeficitDeg = lfMaxSteerDeg - std::fabs(lrReg.mV.x) * rw::math::fpu::RADIANS_TO_DEGREES;
@@ -7994,7 +7994,7 @@ namespace Vehicle
                 const bool lbReturning = (lfPrev > 0.0f) ? (lfPrev > lfSteering)
                                                          : (lfSteering > lfPrev);
                 if (lbReturning)
-                    lfStep *= lrSteer.mvMaxAngle_StraightReactionBias.mV.y;   // +0xF0.y
+                    lfStep *= lrSteer.mvMaxAngle_StraightReactionBias.y;   // +0xF0.y
             }
 
             f32 lfDelta = lfSteering - lrReg.mV.z;

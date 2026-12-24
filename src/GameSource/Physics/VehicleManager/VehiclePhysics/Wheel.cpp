@@ -1,10 +1,12 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"
 #include "GameSource/AttribSys/Generated/classes/physicsvehiclebaseattribs.h"   // the base-attribs wrapper (Prepare{Front,Rear}Tire's source record)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Numeric/CgsReciprocal.h"
+#include "SDKs/EATech/include/rw/math/vpl/vec_operation.h"
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"
 #include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_inline.h"
+#include "SDKs/EATech/include/rw/math/vpu/maskscalar_operation.h"
 
-#include <cmath>    // std::fabs, std::sqrt
 
 // BrnPhysics::Vehicle::Wheel -- the C04_wheels_tire_gripcurve group's out-of-line bodies:
 // the per-wheel lifecycle (Clear/Reset/SetPosition/SetRoadContact/Prepare/SwitchAttribs/
@@ -31,6 +33,20 @@ namespace Vehicle
     const VecFloat KF_MAX_WHEEL_VELOCITY(9000.0f);             // :765 0x8209D728 -> 0x82FB9CF0
     const VecFloat KF_NATURAL_BRAKE_FACTOR(500.0f);            // :766 0x8200A034 -> 0x82FB8B40
     const VecFloat KF_EPSILON(rw::math::fpu::EPSILON);         // :767 0x8208F620 -> 0x82FB8BC0
+    // DWARF Wheel.cpp:56 / :301. ARTIST keeps no copy: SimpleVehicleAttribs::Construct inlines both (0x825E6748..0x825E6764).
+    void Wheel::TireAttribs::Construct()
+    {
+        mLongGripCurve.Construct();
+        mLatGripCurve.Construct();
+        mDriftLatGripCurve.Construct();
+        maPackedVariables.SetZero();
+    }
+
+    void Wheel::TireGripCurve::Construct()
+    {
+        maGripVariables.SetZero();
+    }
+
     // ===========================================================================================
     //  Wheel::TireGripCurve::GetCoefficient   @0x825B82B0
     // ===========================================================================================
@@ -171,352 +187,170 @@ namespace Vehicle
     // ===========================================================================================
     //  Wheel::Reset   @0x825D7190
     // ===========================================================================================
-    // REBODIED 2026-08-11 (suspension-springs wave). THE PREVIOUS BODY DESTROYED TWO LIVE
-    // VALUES AND IT WAS FOUND BY A NaN, NOT BY A REVIEW -- the textbook [[silent-drop-stubs]]
-    // shape: three `SetZero()` calls where the console writes SINGLE LANES.
-    //
-    // The console never clears these registers wholesale. It read-modify-writes them with
-    // `vrlimi128` masks 8/4/2 -- lanes x, y, z -- and **mask 1 (lane .w) is never used**:
-    //     0x825D71BC  lvx128 v8,[r3+0x30] ; vrlimi 8,0 ; vrlimi 4,3 ; vrlimi 2,2 ; stvx128
-    //     0x825D71E0  lvx128 v8,[r3+0x40] ; vrlimi 8,0 ; vrlimi 4,3 ; vrlimi 2,2 ; stvx128
-    //     0x825D7204  lvx128 v8,[r3+0x70] ; vrlimi 2,2 ONLY            ; stvx128
-    // So `mIntegrationVariables.mV.w` (the UNSPRUNG WHEEL MASS, 30 kg, seeded by Wheel::Prepare) and
-    // `mSlipVariables.mV.w` (THE WHEEL RADIUS) both SURVIVE a Reset on console. The old body wiped
-    // both, and wiped all four lanes of the +0x70 register instead of just .z.
-    //
-    // WHAT THAT COST, MEASURED: with the unsprung mass gone, the airborne arm of
-    // UpdateSuspensionSprings @0x825F7AF0 divides the spring force by a zero mass -- 730 NaN
-    // asserts in one boot, and the flow never left BOOT. With the radius gone,
-    // ApplyWheelWeight's `radius - gap` silently loses the radius and seats every wheel at the
-    // wrong height. One defect, two consumers, and it only became visible when the first real
-    // consumer landed. Nothing about the old body was detectable by a compile gate.
-    //
-    // AND THE ARGUMENT IS A VELOCITY, NOT A POSITION. The asm takes |v1| (vmsum3fp128 +
-    // vrsqrtefp with two Newton steps), multiplies by unk_82FB8AB0 and DIVIDES BY THE WHEEL
-    // RADIUS, then writes **lane 0 only** (`vrlimi128 v11,v0,8,0`):
-    //     0x825D7254  v13 = |v|^2 * (1/|v|)            == |v|
-    //     0x825D725C  vsel against vcmpeqfp(0,|v|^2)   -- zero input stays zero
-    //     0x825D7260  v13 = |v| * kvrMPH2MPS
-    //     0x825D7264  v0  = vrefp(mSlipVariables.mV.w) + 2 Newton     == 1 / wheel radius
-    //     0x825D7278  v0  = v0 * v13
-    //     0x825D727C  mIntegrationVariables.mV.x = v0     (mask 8, lane 0 -- .y/.z/.w untouched)
-    // `speed / radius` is rad/s: this seeds the WHEEL SPIN so a placed car's wheels are already
-    // turning at road speed. That is the identical `mIntegrationVariables.mV.x = target /
-    // mSlipVariables.mV.w` idiom this tree already documents at VehiclePhysics.cpp:575 -- which is
-    // what names the lane, and it is why the old body's "normalize into a direction and store a
-    // whole vector" could never have been right: a direction divided by nothing is not rad/s.
-    // The parameter keeps its committed spelling so no caller changes; the comment names it.
-    //
-    // The tail is `lvx128 v1,[r3+0x90] ; b Wheel::SetPosition` -- a TAIL CALL, unchanged.
-    void Wheel::Reset(Vector3 lvPosition)
+    // DWARF Wheel.cpp:963. The wheel's own mass and radius (the w lanes of +0x30 / +0x40) are kept: ARTIST inserts lanes x, y, z only
+    // (0x825D71C0..0x825D7210). The initial velocity is in MPH; the spin it gives is speed / radius (0x825D7254..0x825D7280).
+    void Wheel::Reset(Vector3 lInitialVelocityInMph)
     {
-        // IDENTIFIED, not just filled (kept verbatim from the previous body -- this part was
-        // right). unk_82FB8AB0 <- flt_8200D4DC, static-init splat @0x82C5AF90, and the value
-        // 0.447039992 is BIT-IDENTICAL to flt_82F31928 -- the MPH->m/s conversion this image uses
-        // everywhere. So Reset seeds the wheel spin from a speed expressed in MPH. It is kvrMPH2MPS (Wheel.h:41).
-
-        // 0x825D71B8: mBodyPointVelocity (+0xA0) IS cleared whole (`stvx128 v0, r3, 0xA0`).
         mBodyPointVelocity.SetZero();
+        SetAngularVelocity(rw::math::vpu::GetVecFloat_Zero());
+        SetTorque(rw::math::vpu::GetVecFloat_Zero());
+        SetRotation(rw::math::vpu::GetVecFloat_Zero());
+        SetLatSlipRatio(rw::math::vpu::GetVecFloat_Zero());
+        SetLongSlipRatio(rw::math::vpu::GetVecFloat_Zero());
+        SetSkidFactor(rw::math::vpu::GetVecFloat_Zero());
+        SetMassOnWheel(rw::math::vpu::GetVecFloat_Zero());
+        mi8NumContacts        = 0;
+        mbHasTraction         = false;
+        mbBrokenAdhesiveLimit = false;
 
-        // +0x30 / +0x40: lanes x, y, z only. .w is the unsprung mass / the wheel radius --
-        // the console preserves both and so must this.
-        mIntegrationVariables.mV.x = 0.0f;
-        mIntegrationVariables.mV.y = 0.0f;
-        mIntegrationVariables.mV.z = 0.0f;
-        mSlipVariables.mV.x = 0.0f;
-        mSlipVariables.mV.y = 0.0f;
-        mSlipVariables.mV.z = 0.0f;
+        VecFloat lfInitialSpeedInMps = rw::math::vpu::Magnitude(lInitialVelocityInMph) * kvrMPH2MPS;
+        SetAngularVelocity(lfInitialSpeedInMps / GetRadius());
 
-        // +0x70: lane z ONLY (a single `vrlimi128 v8, v0, 2, 2`).
-        mSpeedAndMassOnWheelVariables.mV.z = 0.0f;
-
-        // 0x825D7214/18/20: the three trailing flag bytes.
-        mi8NumContacts          = 0;
-        mbHasTraction           = false;
-        mbBrokenAdhesiveLimit   = false;
-
-        // |lvPosition| -- the magnitude, zero-guarded exactly as the vsel does.
-        const f32 lfMagSq = lvPosition.mV.x * lvPosition.mV.x
-                          + lvPosition.mV.y * lvPosition.mV.y
-                          + lvPosition.mV.z * lvPosition.mV.z;
-        const f32 lfMagnitude = (lfMagSq > 0.0f) ? std::sqrt(lfMagSq) : 0.0f;
-
-        // spin (rad/s) = speed / wheel radius. The radius is the lane the clear above preserved;
-        // if a caller ever Resets a wheel that was never Prepared it is 0, and the console's
-        // vrefp(0) would go to infinity here just the same -- not guarded, because the console
-        // does not guard it.
-        const f32 lfWheelRadius = mSlipVariables.mV.w;
-        mIntegrationVariables.mV.x = (lfMagnitude * kvrMPH2MPS) / lfWheelRadius;
-
-        // 0x825D7284/88: tail call with the +0x90 register.
-        SetPosition(mStreamedPositionPlusTwistAmount.GetVector3());
+        SetPosition(GetStreamedPosition());
     }
 
     // ===========================================================================================
     //  Wheel::Prepare   @0x825FEBE8
     // ===========================================================================================
-    // Prepare the wheel from a streamed position + per-wheel scalars + tire attribs: Clear() the
-    // running state, assert the attribs pointer, store mpTireAttribs (+0xD0), scatter the four
-    // scalars into their SIMD lanes, then SetPosition().
-    //
-    // LANE MAP CORRECTED (seat wave 2026-08-05). The old body's scatter -- "inferred from the
-    // SwitchAttribs sibling" -- was wrong on every lane: it put (radius ± min/max) into the +0x30/
-    // +0x40 Y lanes and invented a twist store into the +0x90 w lane. The raw asm (dossier,
-    // 0x825FEC48..0x825FED10) does none of that:
-    //   0x825FECCC  vsubfp v10, v0, v10   ; v0 = splat(lStreamedPosition.mV.y), v10 = splat(f4)
-    //   0x825FECD8  vrlimi128 v9, v10, 8, 0    -> +0x60 lane x = pos.y - f4
-    //   0x825FECD0  vaddfp v0, v0, v9          ; v9 = splat(f3)
-    //   0x825FECE4  vrlimi128 v10, v0, 4, 3    -> +0x60 lane y = pos.y + f3
-    //   0x825FECF0  vrlimi128 v0, v13, 1, 1    -> +0x30 lane w = f2   (v13 = splat(f2))
-    //   0x825FECFC  vrlimi128 v0, v12, 1, 1    -> +0x40 lane w = f1   (v12 = splat(f1))
-    //   0x825FED08  vrlimi128 v11, v0, 1, 0    -> +0x90 = {pos.xyz, OLD +0x90 w} (w PRESERVED)
-    // The caller (SimpleVehiclePhysics::SetAttributes, asm 0x826027F4..0x82602840) passes
-    // f1 = lpafWheelRadii[i]  (lfs f1, 0(r31))       -- the analytic seat reads this lane
-    //   f2 = flt_82FB8BB0       (a .data scalar, 0 in the image -- runtime-initialised)
-    //   f3 = mSimpleAttribs+0x00 lane x
-    //   f4 = max(mSimpleAttribs+0x00 lane y, unk_82FB8440)
-    //   v1 = (specWheelPos + front/rear ride height) - mSimpleAttribs.mCOMOffset
-    bool Wheel::Prepare(Vector3 lStreamedPosition, f32 lfWheelRadius, f32 lfIntegrationSeed,
-                        f32 lfSuspensionTravelUp, f32 lfSuspensionTravelDown,
+    // DWARF Wheel.cpp:474. The caller (SimpleVehiclePhysics::SetAttributes 0x826027F4..0x82602840) passes the radius, the mass and the
+    // suspension travel; the twist amount (w of +0x90) is kept (0x825FED08).
+    bool Wheel::Prepare(Vector3 lCarSpacePosition, f32 lfRadius, f32 lfMass,
+                        f32 lfUpwardSuspensionTravel, f32 lfDownwardSuspensionTravel,
                         const TireAttribs* lpTireAttribs)
     {
         Clear();
 
-        CGS_ASSERT_AT(lpTireAttribs != 0, "lpTireAttribs != NULL", CGS_ARTIST_WHEEL_SOURCE, 478);        // X360 Wheel.cpp:478
-        mpTireAttribs = lpTireAttribs;                                  // stw r30, 0xD0(r31)
+        CGS_ASSERT_AT(lpTireAttribs != NULL, "lpTireAttribs != NULL", CGS_ARTIST_WHEEL_SOURCE, 478);
+        mpTireAttribs = lpTireAttribs;
 
-        // +0x60: the suspension bounds around the streamed hub height (see the asm quote above).
-        mSuspensionAndInertiaVariables.mV.x = lStreamedPosition.mV.y - lfSuspensionTravelDown;
-        mSuspensionAndInertiaVariables.mV.y = lStreamedPosition.mV.y + lfSuspensionTravelUp;
+        SetMinSuspensionHeight(lCarSpacePosition.Y() - lfDownwardSuspensionTravel);
+        SetMaxSuspensionHeight(lCarSpacePosition.Y() + lfUpwardSuspensionTravel);
+        SetMass(lfMass);
+        SetRadius(lfRadius);
 
-        // +0x30 lane w / +0x40 lane w.
-        mIntegrationVariables.mV.w = lfIntegrationSeed;                    // vrlimi128 (+0x30), 1, 1
-        mSlipVariables.mV.w        = lfWheelRadius;                        // vrlimi128 (+0x40), 1, 1  ⭐ seat input
-
-        // +0x90: xyz replaced with the streamed position, the w lane PRESERVED (vrlimi128 v11, v0,
-        // 1, 0 re-inserts the OLD w -- SetVector3 writes only xyz, which is exactly that). The
-        // merged register is also what SetPosition receives (vmr v1).
-        mStreamedPositionPlusTwistAmount.SetVector3(lStreamedPosition);
-
-        SetPosition(lStreamedPosition);
+        mStreamedPositionPlusTwistAmount.SetVector3(lCarSpacePosition);
+        SetPosition(GetStreamedPosition());
         return true;
     }
 
     // ===========================================================================================
-    //  Wheel::SwitchAttribs   @0x825D6D38   (83 insns, leaf)
+    //  Wheel::SwitchAttribs   @0x825D6D38
     // ===========================================================================================
-    // REBODIED 2026-08-09 (attribs-setup wave) from its OWN asm -- the standing FLAG on the
-    // old body ("inherits Prepare's disproven scatter, re-verify before anything consumes it")
-    // was right to demand it: every derived lane was wrong. The real scatter MIRRORS Prepare's
-    // PROVEN map (f1 -> mSlipVariables.mV.w == radius; f2 -> mIntegrationVariables.mV.w;
-    // f3/f4 -> mSuspensionAndInertiaVariables .y/.x travel bounds), and v1 is NOT an absolute
-    // position: it is a POSITION DELTA that is SUBTRACTED from both +0x90 and +0x80 (the sole
-    // caller, SimpleVehiclePhysics::SwitchAttribs @0x82601978, builds it as
-    // (oldCOM - newCOM) + (new - old heightOffset) * yhat against the OLD mSimpleAttribs).
-    // The suspension bounds are derived from the NEW streamed hub height
-    // (+0x90.y - delta.y), computed BEFORE the +0x90 commit -- `vsubfp128 v0,v0,v127` @0x825D6DD0,
-    // `vspltw v0,v0,1` @0x825D6E14. The +0x90 w lane (twist) is PRESERVED
-    // (`vrlimi128 v9,v0,1,0` re-inserts the OLD w); +0x80 is decremented whole.
-    void Wheel::SwitchAttribs(Vector3 lPositionDelta, f32 lfWheelRadius, f32 lfIntegrationSeed,
-                              f32 lfSuspensionTravelUp, f32 lfSuspensionTravelDown,
+    // DWARF Wheel.cpp:513. The first argument is how far the car-space position moves: ARTIST subtracts it from +0x90 (0x825D6DD0) and
+    // from the running position (0x825D6E64). The running state is kept.
+    void Wheel::SwitchAttribs(Vector3 lCarSpacePositionDiff, f32 lfRadius, f32 lfMass,
+                              f32 lfUpwardSuspensionTravel, f32 lfDownwardSuspensionTravel,
                               const TireAttribs* lpTireAttribs)
     {
-        CGS_ASSERT_AT(lpTireAttribs != NULL, "lpTireAttribs != NULL", CGS_ARTIST_WHEEL_SOURCE, 516);     // Wheel.cpp:516 (0x204)
-        mpTireAttribs = lpTireAttribs;                                  // stw r30, 0xD0(r31)
+        Vector3 lStreamedPosition;
+        CGS_ASSERT_AT(lpTireAttribs != NULL, "lpTireAttribs != NULL", CGS_ARTIST_WHEEL_SOURCE, 516);
+        mpTireAttribs = lpTireAttribs;
 
-        // The new streamed hub height, from the running +0x90 register minus the delta.
-        const f32 lfNewHubY = mStreamedPositionPlusTwistAmount.mV.y - lPositionDelta.mV.y;
+        lStreamedPosition = GetStreamedPosition();
+        lStreamedPosition -= lCarSpacePositionDiff;
+        SetMinSuspensionHeight(lStreamedPosition.Y() - lfDownwardSuspensionTravel);
+        SetMaxSuspensionHeight(lStreamedPosition.Y() + lfUpwardSuspensionTravel);
+        SetMass(lfMass);
+        SetRadius(lfRadius);
 
-        // +0x60: the suspension bounds around the new hub height (same lanes as Prepare).
-        mSuspensionAndInertiaVariables.mV.x = lfNewHubY - lfSuspensionTravelDown;  // vrlimi(8)
-        mSuspensionAndInertiaVariables.mV.y = lfNewHubY + lfSuspensionTravelUp;    // vrlimi(4)
-
-        // +0x30 lane w / +0x40 lane w -- exactly Prepare's scatter.
-        mIntegrationVariables.mV.w = lfIntegrationSeed;                    // vrlimi128 (+0x30), 1, 1
-        mSlipVariables.mV.w        = lfWheelRadius;                        // vrlimi128 (+0x40), 1, 1
-
-        // +0x90: xyz -= delta, w (twist amount) PRESERVED.
-        mStreamedPositionPlusTwistAmount.mV.x -= lPositionDelta.mV.x;
-        mStreamedPositionPlusTwistAmount.mV.y -= lPositionDelta.mV.y;
-        mStreamedPositionPlusTwistAmount.mV.z -= lPositionDelta.mV.z;
-
-        // +0x80: the running position, decremented whole (vsubfp128 v0,v0,v127).
-        mPosition.mV.x -= lPositionDelta.mV.x;
-        mPosition.mV.y -= lPositionDelta.mV.y;
-        mPosition.mV.z -= lPositionDelta.mV.z;
+        mStreamedPositionPlusTwistAmount.SetVector3(lStreamedPosition);
+        mPosition -= lCarSpacePositionDiff;
     }
 
     // ===========================================================================================
-    //  Wheel::UpdateVelocity   @0x825D7008   (97 insns, leaf)
+    //  Wheel::UpdateVelocity   @0x825D7008
     // ===========================================================================================
-    // REBODIED 2026-08-07 (wheel-cluster wave). The previous body was a SLICE ARTIFACT twice
-    // over: its 3-arg signature dropped the five VecFloat args the callee consumes (see Wheel.h),
-    // and it read/wrote the WRONG LANE (+0x30 lane .y -- the torque accumulator -- where the asm's
-    // final `vrlimi128 v7,v13,8,0` writes lane .x, the angular velocity). Its "un-homed globals"
-    // FLAG was also false: every constant is a static-init'd BSS splat with an rdata-attested
-    // writer in the 0x82C5Cxxx initializer bank, all read this wave (x360rd, self-test 10/10):
-    //   unk_82FB9CF0 = 9000.0  (flt_8209D728, writer @0x82C5CDB0)  -- the hard spin clamp
-    //   unk_82FB8BC0 = FLT_EPSILON  (stru_8208F620 lane 0, writer @0x82C5CE00) -- the "the wheel
-    //                          is stopped" epsilon in the lock-up latch.  ⭐⭐ CORRECTED 2026-09-06
-    //                          (driving-path 1:1 constant audit).  The line above used to read
-    //                          "= 100.0 (flt_820049E0)" and that was an OFF-BY-ONE-THUNK read: the
-    //                          writer at 0x82C5CE00 materialises 0x8208F620 (`lis r11,8209 ; addi
-    //                          r11,r11,F620 ; lvlx v0 ; vspltw v0,v0,0 ; addi r11,r11,8BC0 ;
-    //                          stvx128`), and it is the NEXT thunk, at 0x82C5CE20, that loads
-    //                          flt_820049E0 == 100.0 -- into unk_82FB9F50, not into this slot.
-    //                          An exhaustive raw scan of every executable word carrying the
-    //                          immediate 0x8BC0 finds exactly two sites for this symbol: the
-    //                          reader at 0x825D7060 and that one writer.  100.0 vs 1.19e-07 is
-    //                          not cosmetic -- see step 11 below.
-    //   unk_82FB8B40 =  500.0  (flt_8200A034, writer @0x82C5CDD8)  -- freewheel decel rate
-    //   unk_8327F240 = the shared {FALSE(0x0..0), TRUE(0xF..F)} vsel mask pair (writer
-    //   @0x82C74368) -- the bool->vector-mask idiom (cntlzw/rlwinm row select), NOT a data table.
-    //
-    // The asm, in order (register-traced):
-    //   1. candidate = mIntegrationVariables.mV.x + mIntegrationVariables.mV.y * dt *
-    //      mSuspensionAndInertiaVariables.mV.w        (torque -> velocity integrate, invInertia lane)
-    //   2. candidate = clamp(candidate, +/-9000.0)          (vmaxfp/vminfp vs unk_82FB9CF0)
-    //   3. sign = {+1, 0, -1}(candidate)                    (the two-vsel sign select)
-    //   4. momentum  = |candidate * mSuspensionAndInertiaVariables.mV.z|   (inertia lane)
-    //      keepSpin  = momentum > brakeFactor * 100.0       (vcmpgtfp v8 > v7)
-    //   5. decel = brakeFactor > 0 ? 1000.0 * brakeFactor   (braking)
-    //            : (gasReleased ? 500.0 : 0.0)              (engine-off freewheel drag)
-    //      slowed = max(|candidate| - decel * dt * invInertia, 0) * sign
-    //   6. result = keepSpin ? slowed : 0                   (brake capacity stops the wheel dead)
-    //   7. if (!inReverse) result = max(result, 0)          (no backwards spin in forward gear)
-    //   8. rev limit: maxAngVel >= 0 ? min(result, maxAngVel) : max(result, maxAngVel)
-    //   9. mu8State == eWheelInertiaTypeLocked -> result = 0
-    //  10. mIntegrationVariables.mV.x = result; .y = 0         (vrlimi 8,0 then vrlimi 4,3)
-    //  11. lockInertia = !(keepSpin || |candidate| < unk_82FB8BC0):
-    //      mSuspensionAndInertiaVariables.mV.z/.w are KEPT when the wheel keeps spinning or is
-    //      STOPPED, and ZEROED otherwise (the braked wheel stops accepting torque until
-    //      UpdateWheelInertia re-seeds the lanes next frame)
-    //      (0x825D70C0 `vcmpgefp v10, |cand|, v8` ; 0x825D70E4 `vnot v10, v10` ;
-    //       0x825D7158 `vor v13, v8(keepSpin), v10` ; vsel ; vrlimi 2,2 / 1,1)
-    //      ⭐⭐ THE SECOND DISJUNCT IS AN EPSILON, NOT A SPEED BAND.  With the old 100.0 the
-    //      test read "|omega| < 100 rad/s", which at a ~0.33 m wheel is every wheel below about
-    //      74 mph -- so the lock-up latch could never fire in ordinary driving and a fully
-    //      brake-absorbed wheel kept its inertia lanes, letting Wheel::ApplyFrictionReaction
-    //      spin it straight back up in the same frame's tyre pass.  The console zeroes the lanes
-    //      whenever the brakes absorb the wheel and it is not already stopped, which is what
-    //      makes a braked wheel LOCK.
-    void Wheel::UpdateVelocity(VecFloat lvfTimeStep, VecFloat lvfMaxAngularVelocity,
-                               VecFloat lvfBrakeFactor, VecFloat lvfBrakeCapacityScale,
-                               VecFloat lvfBrakeDecelScale, bool lbGasReleased, bool lbInReverse)
+    // DWARF Wheel.cpp:788 (locals :796..:841). Integrates the accumulated torque, then lets the brakes slow or hold the wheel.
+    void Wheel::UpdateVelocity(VecFloat lfTimeStep, VecFloat lfMaxAngularVelocity,
+                               VecFloat lfBrakeFactor, VecFloat lfBrakeStaticFriction,
+                               VecFloat lfBrakeDynamicFriction, bool lbAllowNaturalBraking, bool lbReversing)
     {
-        // KF_EPSILON: 0x82FB8BC0 <- stru_8208F620 lane 0 == FLT_EPSILON (writer @0x82C5CE00; the whole
-        // derivation is in the banner above).  This is the lock-up latch's "already stopped"
-        // epsilon, NOT a slow-spin band.
+        VecFloat lfCurrentAngularVelocity = GetAngularVelocity();
+        VecFloat lfCurrentTorque = GetTorque();
+        VecFloat lfCurrentInverseInertia = GetInverseInertia();
+        VecFloat lfCurrentInertia = GetInertia();
+        rw::math::vpu::MaskScalar lvbAllowNatural(lbAllowNaturalBraking);
+        rw::math::vpu::MaskScalar lvbReversing(lbReversing);
+        VecFloat lfWheelMomentum;
 
-        const f32 lfDt         = lvfTimeStep.mV.x;
-        const f32 lfInertia    = mSuspensionAndInertiaVariables.mV.z;
-        const f32 lfInvInertia = mSuspensionAndInertiaVariables.mV.w;
+        // Integrate the accumulated torque.
+        lfCurrentAngularVelocity += lfCurrentTorque * lfTimeStep * lfCurrentInverseInertia;
+        lfCurrentAngularVelocity = rw::math::vpu::Clamp(lfCurrentAngularVelocity, -KF_MAX_WHEEL_VELOCITY, KF_MAX_WHEEL_VELOCITY);
+        lfWheelMomentum = lfCurrentAngularVelocity * lfCurrentInertia;
 
-        // 1-2. integrate the accumulated torque, hard-clamp the candidate spin.
-        f32 lfCandidate = __vmaddfp(
-            __vmulfp(VecFloat(mIntegrationVariables.mV.y).mV, lvfTimeStep.mV),
-            VecFloat(lfInvInertia).mV, VecFloat(mIntegrationVariables.mV.x).mV).x;
-        if (lfCandidate >  KF_MAX_WHEEL_VELOCITY.mV.x) lfCandidate =  KF_MAX_WHEEL_VELOCITY.mV.x;
-        if (lfCandidate < -KF_MAX_WHEEL_VELOCITY.mV.x) lfCandidate = -KF_MAX_WHEEL_VELOCITY.mV.x;
+        rw::math::vpu::MaskScalar lvbIsVelocityZero = rw::math::vpu::CompLessThan(rw::math::vpu::Abs(lfCurrentAngularVelocity), KF_EPSILON);
 
-        // 3. sign select {+1, 0, -1} (vsel chain -- exactly zero stays zero).
-        const f32 lfSign = (lfCandidate > 0.0f) ? 1.0f : ((lfCandidate >= 0.0f) ? 0.0f : -1.0f);
+        // Up to the static friction the brakes hold the wheel; beyond it they only slow it down.
+        rw::math::vpu::MaskScalar lvbApplyDynamicFriction = rw::math::vpu::CompGreaterThan(rw::math::vpu::Abs(lfWheelMomentum),
+                                                                           lfBrakeFactor * lfBrakeStaticFriction);
 
-        // 4. does the wheel's angular momentum exceed what the brakes can absorb this frame?
-        const f32 lfMomentum      = std::fabs(__vmulfp(VecFloat(lfCandidate).mV, VecFloat(lfInertia).mV).x);
-        const f32 lfBrakeCapacity = __vmulfp(lvfBrakeFactor.mV, lvfBrakeCapacityScale.mV).x;   // * 100.0
-        const bool lbKeepSpinning = lfMomentum > lfBrakeCapacity;
+        VecFloat lfSign = rw::math::vpu::Sgn(lfCurrentAngularVelocity);
 
-        // 5. deceleration: braking beats freewheeling beats driven.
-        const f32 lfDecel = (lvfBrakeFactor.mV.x > 0.0f)
-                                ? __vmulfp(lvfBrakeDecelScale.mV, lvfBrakeFactor.mV).x     // 1000.0 * factor
-                                : (lbGasReleased ? KF_NATURAL_BRAKE_FACTOR.mV.x : 0.0f);
-        const __vector4 lvDecel = __vmulfp(
-            __vmulfp(VecFloat(lfDecel).mV, lvfTimeStep.mV), VecFloat(lfInvInertia).mV);
-        const __vector4 lvSlowed = __vsubfp(VecFloat(std::fabs(lfCandidate)).mV, lvDecel);
-        const f32 lfSlowed = __vmulfp(__vmaxfp(lvSlowed, __vspltisw(0)), VecFloat(lfSign).mV).x;
+        rw::math::vpu::MaskScalar lvbUseDynamic = rw::math::vpu::CompGreaterThan(lfBrakeFactor, rw::math::vpu::GetVecFloat_Zero());
+        VecFloat lfInputBrakeFactor = rw::math::vpu::Select(lvbUseDynamic, lfBrakeDynamicFriction * lfBrakeFactor,
+            rw::math::vpu::Select(lvbAllowNatural, KF_NATURAL_BRAKE_FACTOR, rw::math::vpu::GetVecFloat_Zero()));
 
-        // 6. within brake capacity the wheel stops dead this frame.
-        f32 lfResult = lbKeepSpinning ? lfSlowed : 0.0f;
+        lfCurrentAngularVelocity = rw::math::vpu::Abs(lfCurrentAngularVelocity);
+        lfCurrentAngularVelocity -= lfInputBrakeFactor * lfTimeStep * lfCurrentInverseInertia;
+        lfCurrentAngularVelocity = rw::math::vpu::Max(lfCurrentAngularVelocity, rw::math::vpu::GetVecFloat_Zero());
+        lfCurrentAngularVelocity *= lfSign;
 
-        // 7. forward gear cannot spin the wheel backwards.
-        if (!lbInReverse)
-            lfResult = __vmaxfp(VecFloat(lfResult).mV, __vspltisw(0)).x;
+        lfCurrentAngularVelocity = rw::math::vpu::Select(lvbApplyDynamicFriction, lfCurrentAngularVelocity,
+                                                         rw::math::vpu::GetVecFloat_Zero());
 
-        // 8. the engine rev limit, sign-aware (maxAngVel is negative in reverse gear).
-        const f32 lfMax = lvfMaxAngularVelocity.mV.x;
-        if (lfMax >= 0.0f) { if (lfResult > lfMax) lfResult = lfMax; }
-        else               { if (lfResult < lfMax) lfResult = lfMax; }
+        // Only reverse gear turns the wheel backwards.
+        lfCurrentAngularVelocity = rw::math::vpu::Select(lvbReversing, lfCurrentAngularVelocity,
+            rw::math::vpu::Max(lfCurrentAngularVelocity, rw::math::vpu::GetVecFloat_Zero()));
 
-        // 9. a locked wheel (handbrake/brake lock selected by UpdateWheelInertia) does not spin.
-        if (mu8State == eWheelInertiaTypeLocked)
-            lfResult = 0.0f;
+        // The engine's limit is negative in reverse.
+        rw::math::vpu::MaskScalar lvbMaxAngularVelocityNegative = rw::math::vpu::CompLessThan(lfMaxAngularVelocity, rw::math::vpu::GetVecFloat_Zero());
+        VecFloat lfCurrentAngularVelocity0 = rw::math::vpu::Max(lfCurrentAngularVelocity, lfMaxAngularVelocity);
+        VecFloat lfCurrentAngularVelocity1 = rw::math::vpu::Min(lfCurrentAngularVelocity, lfMaxAngularVelocity);
+        lfCurrentAngularVelocity = rw::math::vpu::Select(lvbMaxAngularVelocityNegative, lfCurrentAngularVelocity0, lfCurrentAngularVelocity1);
 
-        // 10. writeback: velocity lane .x, torque accumulator .y cleared.
-        mIntegrationVariables.mV.x = lfResult;   // vrlimi128 mask 8 (x)
-        mIntegrationVariables.mV.y = 0.0f;       // vrlimi128 mask 4 (y)
+        lfCurrentAngularVelocity = rw::math::vpu::Select(rw::math::vpu::MaskScalar(IsBeingTwisted()), rw::math::vpu::GetVecFloat_Zero(),
+                                                         lfCurrentAngularVelocity);
 
-        // 11. the lock-up latch: a fast wheel fully absorbed by the brakes loses its inertia
-        // lanes (stops integrating torque) until UpdateWheelInertia re-seeds them next frame.
-        const __vector4 lvStoppedMask = __vcmpgefp(
-            VecFloat(std::fabs(lfCandidate)).mV, VecFloat(KF_EPSILON.mV.x).mV);
-        const bool lbKeepInertia = lbKeepSpinning || lvStoppedMask.u[0] == 0;
-        mSuspensionAndInertiaVariables.mV.z = lbKeepInertia ? lfInertia    : 0.0f;   // vrlimi 2 (z)
-        mSuspensionAndInertiaVariables.mV.w = lbKeepInertia ? lfInvInertia : 0.0f;   // vrlimi 1 (w)
+        SetAngularVelocity(lfCurrentAngularVelocity);
+        SetTorque(rw::math::vpu::GetVecFloat_Zero());
+
+        // A wheel the brakes hold while it still turns loses its inertia: it is locked until UpdateWheelInertia sets it again.
+        SetInertia(rw::math::vpu::Select(rw::math::vpu::Or(lvbApplyDynamicFriction, lvbIsVelocityZero), lfCurrentInertia,
+                                         rw::math::vpu::GetVecFloat_Zero()));
+        SetInverseInertia(rw::math::vpu::Select(rw::math::vpu::Or(lvbApplyDynamicFriction, lvbIsVelocityZero), lfCurrentInverseInertia,
+                                                rw::math::vpu::GetVecFloat_Zero()));
     }
 
     // ===========================================================================================
     //  Wheel::ApplyFrictionReaction   @0x825D6F68
     // ===========================================================================================
-    // The wheel-spin half of the tyre torque couple. Recovered store-for-store from the copy the
-    // X360 compiler INLINED into VehiclePhysics::HandleWheelPairFriction for the pair's FIRST
-    // wheel (0x825FBE6C..0x825FBF00); the pair's second wheel gets the real
-    // `bl BrnPhysics__Vehicle__Wheel__ApplyFrictionReaction` at 0x825FC020 with v1 = the torque,
-    // v2 = the road long speed, v3 = dt, r3 = the wheel. The BPR twin (sub_B90DB0, called as
-    // `sub_B90DB0(&torque, &longSpeed, dt)`) confirms the same three arguments.
-    //
-    // asm, in order:
-    //   lvx128 v0,[wheel+0x40]; vspltw 3      -> radius        (mSlipVariables.mV.w)
-    //   lvx128 v9,[wheel+0x60]; vspltw 3      -> invInertia    (mSuspensionAndInertiaVariables.mV.w)
-    //   lbz    r9,[wheel+0xD7]                -> mu8State
-    //   lvx128 v13,[wheel+0x30]; vspltw 0     -> omega         (mIntegrationVariables.mV.x)
-    //   vrefp+Newton(radius)                  -> 1/radius
-    //   vmaddfp128 v6, v9, v119(dt), v6       -> omegaNew = omega + (torque*invInertia)*dt
-    //   v0 = roadLongSpeed * (1/radius)       -> the FREE-ROLLING angular velocity
-    //   vcmpgefp(omega-v0, 0) XOR vcmpgefp(omegaNew-v0, 0) -> "the step crossed the rolling speed"
-    //   vsel  -> crossed ? rollingSpeed : omegaNew
-    //   vsel against unk_8327F240[(mu8State==1) ? 0x10 : 0]  -> a LOCKED wheel is forced to 0
-    //   vrlimi128 mask 8 + stvx128            -> mIntegrationVariables.mV.x
-    // (unk_8327F240 is the shared {FALSE, TRUE} vsel mask pair already homed above, so the select
-    // needs no constant -- it is a plain `mu8State == eWheelInertiaTypeLocked` test.)
-    void Wheel::ApplyFrictionReaction(VecFloat lvfWheelTorque, VecFloat lvfRoadLongSpeed,
-                                      VecFloat lvfTimeStep)
+    // DWARF Wheel.cpp:720 (locals :724..:738, the calls are rw::math::vpl's). The tyre's reaction torque may bring the wheel to the speed
+    // of the road but not past it: when the sign of the difference changes, the wheel takes the road's angular speed.
+    void Wheel::ApplyFrictionReaction(VecFloat lvfFrictionTorque, VecFloat lvfRoadSpeed, VecFloat lvfTimeStep)
     {
-        const f32 lfRadius     = mSlipVariables.mV.w;                     // +0x40 .w
-        const f32 lfInvInertia = mSuspensionAndInertiaVariables.mV.w;     // +0x60 .w
-        const f32 lfOmega      = mIntegrationVariables.mV.x;              // +0x30 .x
+        using rw::math::vpu::VectorIntrinsic;
 
-        // The angular velocity at which the tyre would roll without slipping. The console forms
-        // 1/radius with vrefp + one Newton step; written as the exact divide (see the same note on
-        // TireGripCurve::GetCoefficient). A zero radius cannot happen after Wheel::Prepare, but a
-        // vrefp of zero would be +inf, so the guard keeps a mis-seeded wheel from poisoning the
-        // integrator with a NaN rather than inventing a value.
-        const f32 lfRollingSpeed = (lfRadius != 0.0f) ? (lvfRoadLongSpeed.mV.x / lfRadius) : 0.0f;
+        VectorIntrinsic lvfRoadAngularSpeed = rw::math::vpl::VecMult(lvfRoadSpeed.mV,
+            CgsNumeric::NewtonRaphsonReciprocal(rw::math::vpl::VecSplat_Word<3>(mSlipVariables.mV)));
+        VectorIntrinsic lvfAcceleration = rw::math::vpl::VecMult(lvfFrictionTorque.mV,
+            rw::math::vpl::VecSplat_Word<3>(mSuspensionAndInertiaVariables.mV));
+        VectorIntrinsic lvfAngularVelocity = rw::math::vpl::VecSplat_Word<0>(mIntegrationVariables.mV);
 
-        f32 lfNewOmega = lfOmega + lvfWheelTorque.mV.x * lfInvInertia * lvfTimeStep.mV.x;
+        VectorIntrinsic lvfDiffAngularVelocities = rw::math::vpl::VecSub(lvfAngularVelocity, lvfRoadAngularSpeed);
+        VectorIntrinsic lvbBeforeGT0 = __vcmpgefp(lvfDiffAngularVelocities, rw::math::vpl::VecGetZero());
 
-        // The overshoot guard: if this step carried the wheel ACROSS the free-rolling speed, the
-        // friction can only have brought it TO that speed, so land exactly on it.
-        const bool lbBeforeAbove = (lfOmega    - lfRollingSpeed) >= 0.0f;
-        const bool lbAfterAbove  = (lfNewOmega - lfRollingSpeed) >= 0.0f;
-        if (lbBeforeAbove != lbAfterAbove)
-            lfNewOmega = lfRollingSpeed;
+        lvfAngularVelocity = rw::math::vpl::VecMultAdd(lvfAcceleration, lvfTimeStep.mV, lvfAngularVelocity);
 
-        // A locked wheel does not spin (the same eWheelInertiaTypeLocked test UpdateVelocity makes).
-        if (mu8State == eWheelInertiaTypeLocked)
-            lfNewOmega = 0.0f;
+        VectorIntrinsic lvfNewDiffAngularVelocities = rw::math::vpl::VecSub(lvfAngularVelocity, lvfRoadAngularSpeed);
+        VectorIntrinsic lvbAfterGT0 = __vcmpgefp(lvfNewDiffAngularVelocities, rw::math::vpl::VecGetZero());
 
-        mIntegrationVariables.mV.x = lfNewOmega;   // vrlimi128 mask 8 (x)
+        VectorIntrinsic lvbChangedSign = rw::math::vpl::VecXor(lvbBeforeGT0, lvbAfterGT0);
+        lvfAngularVelocity = rw::math::vpl::VecSelect(lvfAngularVelocity, lvfRoadAngularSpeed, lvbChangedSign);
+
+        VectorIntrinsic lvbIsBeingTwisted = rw::math::vpu::MaskScalar(IsBeingTwisted()).mV;
+        lvfAngularVelocity = rw::math::vpl::VecSelect(lvfAngularVelocity, rw::math::vpl::VecGetZero(), lvbIsBeingTwisted);
+
+        mIntegrationVariables.mV = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<8, 0>(mIntegrationVariables.mV, lvfAngularVelocity);
     }
 
     // ===========================================================================================

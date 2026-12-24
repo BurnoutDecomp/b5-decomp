@@ -252,38 +252,32 @@ namespace Props
     //     the DWARF gives them no named constant, so they stay literals.
     //   * both instance counts are the textbook SWAR popcount of one 64-bit field, inlined --
     //     BitArray<N>::CountSetBits() (the DWARF's name for it).
-    void PropDebugComponent::RenderStats(CgsDev::Debug2DImmediateRender* lpRender)
+    void PropDebugComponent::RenderStats(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        const s32 KI_STAT_BUFFER_SIZE = 100;
-        const f32 KF_STAT_TEXT_SCALE  = 15.0f;
-        const f32 KF_STAT_LINE_STEP   = 10.0f;
-        const CgsDev::RGBA KC_STAT_COLOUR(255, 255, 255, 255);
+        const u32 KU_STRING_BUFFER_SIZE = 100;
+        const u32 KU_LINE_SPACING = 10;
+        static const f32 KF_TEXT_SIZE = 15.0f;   // 0x820047C4
 
-        char lacBuffer[KI_STAT_BUFFER_SIZE];
-        CgsDev::StrStream lStream(lacBuffer, KI_STAT_BUFFER_SIZE);
+        char lacStringBuffer[KU_STRING_BUFFER_SIZE];
+        CgsDev::StrStream lOutputStream(lacStringBuffer, KU_STRING_BUFFER_SIZE);
+        Vector2 lPosition(600.0f, 40.0f);
 
-        f32 lfX = 600.0f;
-        f32 lfY = 40.0f;
+        lOutputStream.Reset();
+        lOutputStream << "Number of physical prop types: " << mpPropManager->mpPhysicsData->GetNumberOfPropTypes()
+                      << " / " << KU_MAX_PROP_TYPES;
+        lpDisplay->DrawText(lOutputStream.GetBuffer(), lPosition.X(), lPosition.Y(), KF_TEXT_SIZE, CgsDev::RGBA(255, 255, 255, 255));
 
-        lStream.Reset();
-        lStream << "Number of physical prop types: "
-                << mpPropManager->mpPhysicsData->GetNumberOfPropTypes()
-                << " / " << KU_MAX_PROP_TYPES;
-        lpRender->DrawText(lStream.GetBuffer(), lfX, lfY, KF_STAT_TEXT_SCALE, KC_STAT_COLOUR);
-        lfY += KF_STAT_LINE_STEP;
+        lPosition.Y() += KU_LINE_SPACING;
+        lOutputStream.Reset();
+        lOutputStream << "Number of physical prop instances: " << mpPropManager->mUsedProps.CountSetBits()
+                      << " / " << 15;
+        lpDisplay->DrawText(lOutputStream.GetBuffer(), lPosition.X(), lPosition.Y(), KF_TEXT_SIZE, CgsDev::RGBA(255, 255, 255, 255));
 
-        lStream.Reset();
-        lStream << "Number of physical prop instances: "
-                << mpPropManager->mUsedProps.CountSetBits()
-                << " / " << 15;
-        lpRender->DrawText(lStream.GetBuffer(), lfX, lfY, KF_STAT_TEXT_SCALE, KC_STAT_COLOUR);
-        lfY += KF_STAT_LINE_STEP;
-
-        lStream.Reset();
-        lStream << "Number of physical part instances: "
-                << mpPropManager->mUsedParts.CountSetBits()
-                << " / " << 30;
-        lpRender->DrawText(lStream.GetBuffer(), lfX, lfY, KF_STAT_TEXT_SCALE, KC_STAT_COLOUR);
+        lPosition.Y() += KU_LINE_SPACING;
+        lOutputStream.Reset();
+        lOutputStream << "Number of physical part instances: " << mpPropManager->mUsedParts.CountSetBits()
+                      << " / " << 30;
+        lpDisplay->DrawText(lOutputStream.GetBuffer(), lPosition.X(), lPosition.Y(), KF_TEXT_SIZE, CgsDev::RGBA(255, 255, 255, 255));
     }
 
     // ------------------------------------------------------------------------------------

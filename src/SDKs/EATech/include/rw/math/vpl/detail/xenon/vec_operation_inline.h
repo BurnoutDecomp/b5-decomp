@@ -156,6 +156,19 @@ namespace vpl
         return __vcfsx(__vspltisw(-1), 0);
     }
 
+    // vec_operation_inline.h:361: per bit, if1Result where the mask is set (`vsel`, ARTIST Wheel::ApplyFrictionReaction 0x825D6FF4).
+    __forceinline VectorIntrinsic VecSelect(VectorIntrinsicInParam if0Result, VectorIntrinsicInParam if1Result, VectorIntrinsicInParam selectionMask)
+    {
+        VectorIntrinsic result = __vsel(if0Result, if1Result, selectionMask);
+        return result;
+    }
+
+    // `vxor` (ARTIST Wheel::ApplyFrictionReaction 0x825D6FF0).
+    __forceinline VectorIntrinsic VecXor(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vxor(v0, v1);
+    }
+
     // vec_operation_inline.h:375: splat one word lane (`vspltw`, ARTIST 0x825F8000 `vspltw128 v0,v116,0`).
     template <int WORD>
     __forceinline VectorIntrinsic VecSplat_Word(VectorIntrinsicInParam v0)
