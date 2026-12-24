@@ -1,273 +1,198 @@
 // ============================================================================
 // GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.cpp
 //
-// CgsGeometric polygon-soup intersection free functions, reconstructed from
-// BURNOUT_X360_ARTIST.XEX.
+// The polygon-soup intersection functions of CgsGeometric, on ARTIST's vector code with DWARF's locals (statement order from the
+// PS3 line table). PROVISIONAL SPLIT: the two IntersectLinePolygonSoup* walkers live in CgsPolygonSoupTests_LineNearest.cpp.
 //
-//   CgsGeometric::PolySoupAddToTriangleBuffer            @ 0x82844B70   (68)
-//   CgsGeometric::PolySoupFinishTriangleBuffer           @ 0x8283B3B8   (49)
-//   CgsGeometric::PolySoupCopyTriangleBufferIntoTriangle4@ 0x82839690   (97)
-//   CgsGeometric::UnpackPolygonSoupVertices              @ 0x8283B480   (40)
-//   CgsGeometric::TestSphereTriangle4SOA                 @ 0x8283FD50  (144)
-//   CgsGeometric::ExtractTriangle4ListIntersectingSphere @ 0x82844C80  (602)
-//   CgsGeometric::TestSpherePolygonSoup                  @ 0x828455E8 (~350, an export hole;
-//                                                          added 2026-09-25, FX-FOLLOWUPS)
-//
-// ⭐⭐ 2026-08-11 (the extractor wave). The file-tail note this banner used to
-// carry -- "BLOCKED: un-recovered .rdata VMX permute/mask tables ... un-homed
-// heavy-VMX collaborators" -- is RETIRED, and both halves of it were wrong in
-// an instructive way:
-//   * the permute/mask tables are not `.rdata` literals at all. They are zero in
-//     the image because they are built at runtime by C++ dynamic initialisers
-//     (0x82C6DBD0 / 0x82C6DC10 for the unpack pair, five more for
-//     LoadEdgeCosines). A full-text scan of the 30,084 export JSONs for the
-//     addresses found every writer. Not one constant here is guessed.
-//   * ExtractTriangle4ListIntersectingSphere is not "dense VMX". Its 602
-//     instructions are a loop driver plus four AoS->SoA `vmrghw/vmrglw`
-//     transposes. The only real kernel in the family is TestSphereTriangle4SOA
-//     (144), and that turns out to be a PUBLISHED algorithm (see its banner).
-//
-// Legacy scalar sections: the tree's rw::math::vpu vectors
-// are plain 16-byte, 16-aligned {x,y,z,w} structs with no SIMD operations, and
-// the established precedent for this family (CgsTriangle4.cpp) is portable
-// scalar float math. The extraction/sphere sections retain those older lowerings;
-// the double-sided line family below uses actual native VMX operations.
-// That scalar representation also gave the original reconstruction a
-// possible answer to the "which lane?" hazard: once the console's SoA registers
-// are written as `f32 v[4]`, a lane is an ARRAY INDEX and there is no swizzle
-// left to get wrong. The lane assignments themselves were settled from the
-// caller's transposes, cross-checked against the caller's own per-lane
-// PolySoupAddToTriangleBuffer arguments, and confirmed a third time by the PS3
-// DWARF parameter names (lVertex0X..lVertex2Z @0xB55A24).
+// The SOA steps DWARF nests with their own locals (temp0..temp3, lCrossX0.., lDP0 / lDP1) are macros in the original; their names
+// are in no build, so each stands here as the block it expands to.
 // ============================================================================
 
 #include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"
 
+#include "GameShared/GameClasses/Geometric/Intersection/CgsTriangleSphere.h"   // TestSphereTriangle4
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"  // CgsGeometric::Triangle4
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"     // CgsGeometric::Sphere
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoup.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupPoly.h"
+#include "SDKs/EATech/include/rw/math/vpu/mask4.h"
 #include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // rw::math::vpl::VecSplat_Word
 #include "BrnCommonTypes.h"                                            // Vector3 / Vector4 / VecFloat
 
-#include <cstring>   // std::memcpy (mask bit-pattern construction)
-#include <cmath>     // std::sqrt (the sphere/triangle normal)
-#include <xtl.h>
-#include <xboxmath.h>
-#include <limits>    // std::numeric_limits (the line family's refined reciprocals)
+#include <cstring>   // std::memcpy
 
 namespace CgsGeometric
 {
-    // ------------------------------------------------------------------------
-    // IntermediateTriangles -- the translation-unit-private SoA accumulator that
-    // ExtractTriangle4ListIntersectingSphere / the Add & Finish helpers fill one
-    // lane (one triangle) at a time before flushing a full batch of four into a
-    // Triangle4 via PolySoupCopyTriangleBufferIntoTriangle4.
-    //
-    // LAYOUT (the accessed portion is proven by the PolySoupAddToTriangleBuffer
-    // asm @ 0x82844B70, which for lane index L in [0,4) stores six 16-byte
-    // registers at byte 16*(L + 4*row) for row in 0..5, and the surface tag at
-    // byte 4*(96 + L) == 0x180 + 4*L):
-    //
-    //   +0x000  Vector3 mVertex0[4]      row 0  (v1) -- per-lane triangle vertex 0
-    //   +0x040  Vector3 mVertex1[4]      row 1  (v2) -- per-lane triangle vertex 1
-    //   +0x080  Vector3 mVertex2[4]      row 2  (v3) -- per-lane triangle vertex 2
-    //   +0x0C0  VecFloat mEdgeCosine0[4] row 3  (v4) -- per-lane edge-0 cosine
-    //   +0x100  VecFloat mEdgeCosine1[4] row 4  (v5) -- per-lane edge-1 cosine
-    //   +0x140  VecFloat mEdgeCosine2[4] row 5  (v6) -- per-lane edge-2 cosine
-    //   +0x180  u32      mauSurfaceTags[4]       -- per-lane surface tag
-    //
-    // ⭐⭐ 2026-08-11: THE OPAQUE TAIL IS RETIRED, AND ITS JUSTIFICATION WAS FALSE.
-    // This struct used to carry `u8 mauOpaqueTail[0x640 - 0x190]` with the note
-    // "consumed exclusively by the un-homed PolySoupCopyTriangleBufferIntoTriangle4".
-    // That function is now decoded in full (all 97 instructions, below) and the
-    // HIGHEST byte it reads from this buffer is +0x180. Nothing anywhere touches
-    // the tail. The 0x640 was never a struct size: it is the distance on the X360
-    // stack from var_17C0 to the next local (the unpacked-vertex buffer at
-    // var_1180), i.e. frame padding. This is a runtime stack local, never
-    // serialised and pointer-free, so shrinking it to its attested extent is
-    // free -- and it takes one more opaque `u8[N]` off a live path.
-    //   sizeof == 0x190 (400).
-    // The class NAME is not inferred: the PS3 DWARF mangle for
-    // PolySoupAddToTriangleBuffer @0xB65074 spells the third parameter
-    // `PNS_21IntermediateTrianglesE`.
-    // ------------------------------------------------------------------------
-    struct CGS_ALIGN(16) IntermediateTriangles
+    // DWARF CgsPolygonSoupTests.cpp:46: four triangles on their way into a Triangle4 (400 bytes: ARTIST 0x82844B8C..0x82844BF4
+    // stores at 0x00 / 0x40 / 0x80 / 0xC0 / 0x100 / 0x140 / 0x180).
+    struct IntermediateTriangles
     {
-        Vector3  mVertex0[4];       // +0x000
-        Vector3  mVertex1[4];       // +0x040
-        Vector3  mVertex2[4];       // +0x080
-        VecFloat mEdgeCosine0[4];   // +0x0C0
-        VecFloat mEdgeCosine1[4];   // +0x100
-        VecFloat mEdgeCosine2[4];   // +0x140
-        u32      mauSurfaceTags[4]; // +0x180
+        Vector3  maV0[4];
+        Vector3  maV1[4];
+        Vector3  maV2[4];
+        VecFloat maEC0[4];
+        VecFloat maEC1[4];
+        VecFloat maEC2[4];
+        rw::math::vpu::detail::VectorIntrinsicUnion mSurfaceTags;
     };
 
-    // Flush of a full batch copies the accumulator into one Triangle4.
-    void PolySoupCopyTriangleBufferIntoTriangle4(Triangle4* lpOutTriangles,
-                                                 IntermediateTriangles* lpBuffer,
-                                                 s32 liWriteIndex);
-
-    namespace
+    // DWARF :81 (the call :88): each quad is the triangles 0-1-2 and 3-2-1.
+    inline rw::math::vpu::VectorIntrinsic PolySoupTestSphereQuad2(const Sphere& lSphere,
+                                                                  rw::math::vpu::VectorIntrinsicInParam lQuad0Vertex0,
+                                                                  rw::math::vpu::VectorIntrinsicInParam lQuad0Vertex1,
+                                                                  rw::math::vpu::VectorIntrinsicInParam lQuad0Vertex2,
+                                                                  rw::math::vpu::VectorIntrinsicInParam lQuad0Vertex3,
+                                                                  rw::math::vpu::VectorIntrinsicInParam lQuad1Vertex0,
+                                                                  rw::math::vpu::VectorIntrinsicInParam lQuad1Vertex1,
+                                                                  rw::math::vpu::VectorIntrinsicInParam lQuad1Vertex2,
+                                                                  rw::math::vpu::VectorIntrinsicInParam lQuad1Vertex3)
     {
-        // Build a Triangle4 per-lane validity mask (Mask4 == Vector4) with the
-        // leading `liCount` lanes marked true. The X360 mask convention (see
-        // rw::math::vpu::MaskScalar) is a full 0xFFFFFFFF word per true lane
-        // (reads as NaN, != 0.0) and +0.0 for a false lane -- the flush asm builds
-        // it with `vspltisw 0 / vnot` (all four lanes, the full-batch case) and
-        // with progressive `vrlimi128 v,~0,{8,0xC,0xE},0` inserts (lanes x, x|y,
-        // x|y|z) for the 1/2/3-lane partial-batch cases.
-        inline Triangle4::Mask4 MakeLeadingLaneMask(s32 liCount)
-        {
-            Triangle4::Mask4 lMask;
-            lMask.SetFalse();
-            const u32 luTrueLane = 0xFFFFFFFFu;
-            if (liCount > 0) std::memcpy(&lMask.mV.x, &luTrueLane, sizeof(u32));
-            if (liCount > 1) std::memcpy(&lMask.mV.y, &luTrueLane, sizeof(u32));
-            if (liCount > 2) std::memcpy(&lMask.mV.z, &luTrueLane, sizeof(u32));
-            if (liCount > 3) std::memcpy(&lMask.mV.w, &luTrueLane, sizeof(u32));
-            return lMask;
-        }
+        return TestSphereTriangle4(lSphere,
+                                   lQuad0Vertex0, lQuad0Vertex1, lQuad0Vertex2,
+                                   lQuad0Vertex3, lQuad0Vertex2, lQuad0Vertex1,
+                                   lQuad1Vertex0, lQuad1Vertex1, lQuad1Vertex2,
+                                   lQuad1Vertex3, lQuad1Vertex2, lQuad1Vertex1);
     }
 
-    // ------------------------------------------------------------------------
-    // PolySoupAddToTriangleBuffer @ 0x82844B70
-    //
-    // Append one triangle (its three vertices, three edge cosines and surface
-    // tag) into lane `lriLaneCount` of the SoA accumulator. When the fourth lane
-    // is filled, flush the batch of four into lpOutTriangles[lriWriteIndex]:
-    // copy the accumulator, mark all four lanes valid, assert the batch, then
-    // reset the lane counter and advance the write index. If the write index has
-    // reached the caller-supplied maximum, the last slot is overwritten and the
-    // "overflowed" flag (the accumulated return value) is set.
-    // ------------------------------------------------------------------------
-    s32 PolySoupAddToTriangleBuffer(Triangle4* lpOutTriangles,
-                                    s32 liMaxTriangles,
-                                    IntermediateTriangles* lpBuffer,
-                                    Vector3 lVertex0,
-                                    Vector3 lVertex1,
-                                    Vector3 lVertex2,
-                                    VecFloat lEdgeCosine0,
-                                    VecFloat lEdgeCosine1,
-                                    VecFloat lEdgeCosine2,
-                                    u32 luSurfaceTag,
-                                    s32& lriWriteIndex,
-                                    s32& lriLaneCount)
+    // DWARF :106: the x lanes of four registers.
+    inline rw::math::vpu::VectorIntrinsic MergeFloatVectors(rw::math::vpu::VectorIntrinsic lV0, rw::math::vpu::VectorIntrinsic lV1,
+                                                            rw::math::vpu::VectorIntrinsic lV2, rw::math::vpu::VectorIntrinsic lV3)
     {
-        s32 liOverflowed = 0;
+        using namespace rw::math::vpl;
 
-        const s32 liLane = lriLaneCount;
-        lpBuffer->mVertex0[liLane]     = lVertex0;
-        lpBuffer->mVertex1[liLane]     = lVertex1;
-        lpBuffer->mVertex2[liLane]     = lVertex2;
-        lpBuffer->mEdgeCosine0[liLane] = lEdgeCosine0;
-        lpBuffer->mEdgeCosine1[liLane] = lEdgeCosine1;
-        lpBuffer->mEdgeCosine2[liLane] = lEdgeCosine2;
-        lpBuffer->mauSurfaceTags[liLane] = luSurfaceTag;
+        VectorIntrinsic l02Merged = VecMergeHigh_Word(lV0, lV2);
+        VectorIntrinsic l13Merged = VecMergeHigh_Word(lV1, lV3);
+        return VecMergeHigh_Word(l02Merged, l13Merged);
+    }
 
-        lriLaneCount = liLane + 1;
-        if (lriLaneCount == 4)
+    // ARTIST 0x82839690, DWARF :127.
+    void PolySoupCopyTriangleBufferIntoTriangle4(Triangle4* lpBuffer, IntermediateTriangles* lpTemp, s32 liBufferEntry)
+    {
+        using rw::math::vpu::VectorIntrinsic;
+        using rw::math::vpl::VecMergeHigh_Word;
+        using rw::math::vpl::VecMergeLow_Word;
+
+        VectorIntrinsic lWTemp;
+
+        Triangle4* lpTriangle4 = &lpBuffer[liBufferEntry];
+
         {
-            if (lriWriteIndex >= liMaxTriangles)
+            VectorIntrinsic temp0 = VecMergeHigh_Word(lpTemp->maV0[0].mV, lpTemp->maV0[2].mV);
+            VectorIntrinsic temp1 = VecMergeHigh_Word(lpTemp->maV0[1].mV, lpTemp->maV0[3].mV);
+            VectorIntrinsic temp2 = VecMergeLow_Word(lpTemp->maV0[0].mV, lpTemp->maV0[2].mV);
+            VectorIntrinsic temp3 = VecMergeLow_Word(lpTemp->maV0[1].mV, lpTemp->maV0[3].mV);
+            lpTriangle4->mVertex0X.mV = VecMergeHigh_Word(temp0, temp1);
+            lpTriangle4->mVertex0Y.mV = VecMergeLow_Word(temp0, temp1);
+            lpTriangle4->mVertex0Z.mV = VecMergeHigh_Word(temp2, temp3);
+            lWTemp = VecMergeLow_Word(temp2, temp3);
+        }
+        {
+            VectorIntrinsic temp0 = VecMergeHigh_Word(lpTemp->maV1[0].mV, lpTemp->maV1[2].mV);
+            VectorIntrinsic temp1 = VecMergeHigh_Word(lpTemp->maV1[1].mV, lpTemp->maV1[3].mV);
+            VectorIntrinsic temp2 = VecMergeLow_Word(lpTemp->maV1[0].mV, lpTemp->maV1[2].mV);
+            VectorIntrinsic temp3 = VecMergeLow_Word(lpTemp->maV1[1].mV, lpTemp->maV1[3].mV);
+            lpTriangle4->mVertex1X.mV = VecMergeHigh_Word(temp0, temp1);
+            lpTriangle4->mVertex1Y.mV = VecMergeLow_Word(temp0, temp1);
+            lpTriangle4->mVertex1Z.mV = VecMergeHigh_Word(temp2, temp3);
+            lWTemp = VecMergeLow_Word(temp2, temp3);
+        }
+        {
+            VectorIntrinsic temp0 = VecMergeHigh_Word(lpTemp->maV2[0].mV, lpTemp->maV2[2].mV);
+            VectorIntrinsic temp1 = VecMergeHigh_Word(lpTemp->maV2[1].mV, lpTemp->maV2[3].mV);
+            VectorIntrinsic temp2 = VecMergeLow_Word(lpTemp->maV2[0].mV, lpTemp->maV2[2].mV);
+            VectorIntrinsic temp3 = VecMergeLow_Word(lpTemp->maV2[1].mV, lpTemp->maV2[3].mV);
+            lpTriangle4->mVertex2X.mV = VecMergeHigh_Word(temp0, temp1);
+            lpTriangle4->mVertex2Y.mV = VecMergeLow_Word(temp0, temp1);
+            lpTriangle4->mVertex2Z.mV = VecMergeHigh_Word(temp2, temp3);
+            lWTemp = VecMergeLow_Word(temp2, temp3);
+        }
+
+        lpTriangle4->mEdge0Cosigns = MergeFloatVectors(lpTemp->maEC0[0].mV, lpTemp->maEC0[1].mV, lpTemp->maEC0[2].mV, lpTemp->maEC0[3].mV);
+        lpTriangle4->mEdge1Cosigns = MergeFloatVectors(lpTemp->maEC1[0].mV, lpTemp->maEC1[1].mV, lpTemp->maEC1[2].mV, lpTemp->maEC1[3].mV);
+        lpTriangle4->mEdge2Cosigns = MergeFloatVectors(lpTemp->maEC2[0].mV, lpTemp->maEC2[1].mV, lpTemp->maEC2[2].mV, lpTemp->maEC2[3].mV);
+
+        lpTriangle4->mSurfaceTags = lpTemp->mSurfaceTags.vector;
+    }
+
+    // ARTIST 0x82844B70, DWARF :172. Returns 1 when the output buffer had no room left and its last entry was overwritten.
+    s32 PolySoupAddToTriangleBuffer(Triangle4* lpBuffer, s32 liBufferLength, IntermediateTriangles* lpTemp,
+                                    Vector3 lV0, Vector3 lV1, Vector3 lV2,
+                                    VecFloat lEC0, VecFloat lEC1, VecFloat lEC2,
+                                    u32 luSurfaceTag, s32& liInOutNextBufferEntry, s32& liInOutNextTempEntry)
+    {
+        using namespace rw::math::vpl;
+
+        s32 liResult = 0;
+
+        lpTemp->maV0[liInOutNextTempEntry] = lV0;
+        lpTemp->maV1[liInOutNextTempEntry] = lV1;
+        lpTemp->maV2[liInOutNextTempEntry] = lV2;
+        lpTemp->maEC0[liInOutNextTempEntry] = lEC0;
+        lpTemp->maEC1[liInOutNextTempEntry] = lEC1;
+        lpTemp->maEC2[liInOutNextTempEntry] = lEC2;
+        lpTemp->mSurfaceTags.scalarUInt[liInOutNextTempEntry] = luSurfaceTag;
+        ++liInOutNextTempEntry;
+
+        if (liInOutNextTempEntry == 4)
+        {
+            if (liInOutNextBufferEntry >= liBufferLength)
             {
-                liOverflowed = 1;
-                --lriWriteIndex;
+                --liInOutNextBufferEntry;
+                liResult = 1;
             }
-            PolySoupCopyTriangleBufferIntoTriangle4(lpOutTriangles, lpBuffer, lriWriteIndex);
-            lpOutTriangles[lriWriteIndex].mValidMasks = MakeLeadingLaneMask(4);
-            lpOutTriangles[lriWriteIndex].AssertIsValid();
-            lriLaneCount = 0;
-            ++lriWriteIndex;
+
+            PolySoupCopyTriangleBufferIntoTriangle4(lpBuffer, lpTemp, liInOutNextBufferEntry);
+
+            lpBuffer[liInOutNextBufferEntry].mValidMasks = Triangle4::Mask4(VecNor(VecGetZero(), VecGetZero()));
+            lpBuffer[liInOutNextBufferEntry].AssertIsValid();
+
+            liInOutNextTempEntry = 0;
+            ++liInOutNextBufferEntry;
         }
 
-        return liOverflowed;
+        return liResult;
     }
 
-    // ------------------------------------------------------------------------
-    // PolySoupFinishTriangleBuffer @ 0x8283B3B8
-    //
-    // Flush a partially-filled accumulator (1..3 lanes) at the end of a sweep.
-    // Copies the accumulator into lpOutTriangles[lriWriteIndex], marks only the
-    // filled lanes valid, resets the lane counter and advances the write index.
-    // Nothing happens (and 0 is returned) if the accumulator is empty. As in Add,
-    // a write index that has reached the maximum overwrites the last slot and
-    // sets the overflow flag.
-    // ------------------------------------------------------------------------
-    s32 PolySoupFinishTriangleBuffer(Triangle4* lpOutTriangles,
-                                     s32 liMaxTriangles,
-                                     IntermediateTriangles* lpBuffer,
-                                     s32& lriWriteIndex,
-                                     s32& lriLaneCount)
+    // ARTIST 0x8283B3B8, DWARF :224: writes the triangles still in the intermediate buffer.
+    s32 PolySoupFinishTriangleBuffer(Triangle4* lpBuffer, s32 liBufferSize, IntermediateTriangles* lpTemp,
+                                     s32& liMainBufferPos, s32& liTempBufferPos)
     {
-        s32 liOverflowed = 0;
+        using namespace rw::math::vpl;
 
-        if (lriLaneCount != 0)
+        s32 liResult = 0;
+
+        if (liTempBufferPos != 0)
         {
-            if (lriWriteIndex >= liMaxTriangles)
+            if (liMainBufferPos >= liBufferSize)
             {
-                liOverflowed = 1;
-                --lriWriteIndex;
+                --liMainBufferPos;
+                liResult = 1;
             }
-            PolySoupCopyTriangleBufferIntoTriangle4(lpOutTriangles, lpBuffer, lriWriteIndex);
-            lpOutTriangles[lriWriteIndex].mValidMasks = MakeLeadingLaneMask(lriLaneCount);
-            lriLaneCount = 0;
-            ++lriWriteIndex;
+
+            PolySoupCopyTriangleBufferIntoTriangle4(lpBuffer, lpTemp, liMainBufferPos);
+
+            VectorIntrinsic lTrue = VecNor(VecGetZero(), VecGetZero());
+            VectorIntrinsic lResultMask = VecGetZero();
+
+            s32 liRemaining = liTempBufferPos;
+
+            lResultMask = VecRotateLeftWithMaskedInsertionImm<8, 0>(VecGetZero(), lTrue);
+            if (--liRemaining > 0)
+            {
+                lResultMask = VecRotateLeftWithMaskedInsertionImm<12, 0>(VecGetZero(), lTrue);
+                if (--liRemaining > 0)
+                {
+                    lResultMask = VecRotateLeftWithMaskedInsertionImm<14, 0>(VecGetZero(), lTrue);
+                }
+            }
+
+            lpBuffer[liMainBufferPos].mValidMasks = Triangle4::Mask4(lResultMask);
+
+            liTempBufferPos = 0;
+            ++liMainBufferPos;
         }
 
-        return liOverflowed;
-    }
-
-    // ------------------------------------------------------------------------
-    // PolySoupCopyTriangleBufferIntoTriangle4 @0x82839690 (97)
-    //
-    // Transpose the four accumulated lanes into one SoA Triangle4.
-    //   dest = lpOutTriangles + liWriteIndex        (`mulli r11, r5, 0xE0`)
-    // Six 4x4 `vmrghw/vmrglw` transposes -- one per accumulator row -- plus a
-    // straight 16-byte copy of the four surface tags:
-    //   +0x00/+0x10/+0x20 <- mVertex0[0..3].x / .y / .z
-    //   +0x30/+0x40/+0x50 <- mVertex1[0..3].x / .y / .z
-    //   +0x60/+0x70/+0x80 <- mVertex2[0..3].x / .y / .z
-    //   +0xA0             <- mauSurfaceTags[0..3]      (verbatim, `lvx128`/`stvx128`)
-    //   +0xB0/+0xC0/+0xD0 <- mEdgeCosineN[0..3].x
-    // ⭐ The three cosine gathers take only lane .x of each source because
-    // LoadEdgeCosines stores splats -- the console's `vmrghw` chain there reads
-    // element 0 of every operand.
-    // ⚠️ +0x90 (mValidMasks) is NOT written here; the two callers stamp it
-    // immediately afterwards. Reproduced as such.
-    //
-    // The store targets are a third independent witness for the Triangle4 layout
-    // in CgsTriangle4.h (which came from the DecFIGS DWARF) and they agree slot
-    // for slot.
-    // ------------------------------------------------------------------------
-    void PolySoupCopyTriangleBufferIntoTriangle4(Triangle4* lpOutTriangles,
-                                                 IntermediateTriangles* lpBuffer,
-                                                 s32 liWriteIndex)
-    {
-        Triangle4& lrDest = lpOutTriangles[liWriteIndex];
-
-        f32* const lapV0[3] = { &lrDest.mVertex0X.mV.x, &lrDest.mVertex0Y.mV.x, &lrDest.mVertex0Z.mV.x };
-        f32* const lapV1[3] = { &lrDest.mVertex1X.mV.x, &lrDest.mVertex1Y.mV.x, &lrDest.mVertex1Z.mV.x };
-        f32* const lapV2[3] = { &lrDest.mVertex2X.mV.x, &lrDest.mVertex2Y.mV.x, &lrDest.mVertex2Z.mV.x };
-
-        for (s32 liLane = 0; liLane < 4; ++liLane)
-        {
-            const Vector3& lrA = lpBuffer->mVertex0[liLane];
-            const Vector3& lrB = lpBuffer->mVertex1[liLane];
-            const Vector3& lrC = lpBuffer->mVertex2[liLane];
-
-            lapV0[0][liLane] = lrA.mV.x;  lapV0[1][liLane] = lrA.mV.y;  lapV0[2][liLane] = lrA.mV.z;
-            lapV1[0][liLane] = lrB.mV.x;  lapV1[1][liLane] = lrB.mV.y;  lapV1[2][liLane] = lrB.mV.z;
-            lapV2[0][liLane] = lrC.mV.x;  lapV2[1][liLane] = lrC.mV.y;  lapV2[2][liLane] = lrC.mV.z;
-
-            (&lrDest.mEdge0Cosigns.mV.x)[liLane] = lpBuffer->mEdgeCosine0[liLane].mV.x;
-            (&lrDest.mEdge1Cosigns.mV.x)[liLane] = lpBuffer->mEdgeCosine1[liLane].mV.x;
-            (&lrDest.mEdge2Cosigns.mV.x)[liLane] = lpBuffer->mEdgeCosine2[liLane].mV.x;
-        }
-
-        // The tag row is moved as one 16-byte register; the destination is typed
-        // Vector4 but holds four u32 bit patterns, so this is a bit copy and not
-        // a float conversion.
-        std::memcpy(&lrDest.mSurfaceTags, lpBuffer->mauSurfaceTags, 4 * sizeof(u32));
+        return liResult;
     }
 
     // ------------------------------------------------------------------------
@@ -317,828 +242,563 @@ namespace CgsGeometric
         }
     }
 
-    // ------------------------------------------------------------------------
-    // TestSphereTriangle4SOA @0x8283FD50 (144)
-    //
-    // A LEAF function: no prologue, no calls (`xrefs_from` is empty), one memory
-    // access (`lvx128 v0, r0, r3` = the sphere). Nine 16-byte vector parameters
-    // hold the four triangles in SoA form and it returns a per-lane mask in v1.
-    //
-    // ⭐⭐ THIS IS A PUBLISHED ALGORITHM: Ericson, *Real-Time Collision Detection*
-    // 5.2.7 `TestSphereTriangle` -- the separating-axis form -- widened to four
-    // triangles. It was DERIVED here, not pattern-matched, and the derivation is
-    // what settles the arithmetic:
-    //
-    //   Ericson's edge-AB test is
-    //       Q1 = (bb-ab)A + (aa-ab)B,   e1 = |A-B|^2,   QC = C*e1 - Q1
-    //       sep = dot(Q1,Q1) > rr*e1*e1  &&  dot(Q1,QC) > 0
-    //   Expanding |Q1|^2 by hand collapses to (aa*bb - ab*ab) * e1 == G*e1, so
-    //       dot(Q1,Q1) > rr*e1*e1   <=>   G > rr*e1
-    //       dot(Q1,QC) = e1*(dot(Q1,C) - G) > 0  <=>  (bb-ab)ac + (aa-ab)bc > G
-    //   and those two ARE the asm, verbatim, at 0x8283FEB4..0x8283FEF8 (edge B-D),
-    //   0x8283FEB8..0x8283FF04 (edge D-A) and 0x8283FF38..0x8283FF64 (edge A-B).
-    //
-    // The rest, instruction by instruction:
-    //   N       = cross(P1-P0, P2-P1)         0x8283FD7C..FDA0 (three vnmsubfp)
-    //   nUnit   = N * rsqrt(|N|^2)            vrsqrtefp + ONE Newton-Raphson step
-    //                                         (0x8283FDB4..FDD0; the constants are
-    //                                          vcfsx(vspltisw 1,1)=0.5f and
-    //                                          vcfsx(vspltisw 1,0)=1.0f, immediate-
-    //                                          derived -- no .rdata is involved)
-    //   A,B,D   = P0-C, P1-C, P2-C            0x8283FDE0..FE04
-    //   plane   = dot(A,nUnit)^2 > r^2        0x8283FF48 / 0x8283FF68
-    //   inside  = r^2 > |A|^2 || > |B|^2 || > |D|^2       0x8283FE54..FE84
-    //   vertexN = (dot(N,M) > |N|^2) for both other vertices
-    //   result  = ~( plane | (!inside && (vertexSep | edgeSep)) )   0x8283FF78..FF88
-    //
-    // ⚠️ PC LOWERING, FLAGGED: `vrsqrtefp` + 1 NR is a ~23-bit reciprocal square
-    // root; a true `1.0f/sqrt` is used. It feeds only a `> r^2` comparison, and an
-    // x86 `rsqrtps` is a DIFFERENT estimate, so imitating the shape would not be
-    // more faithful. The DEGENERATE case still matches: |N|^2 == 0 gives inf on
-    // both, then 0*inf = NaN, and `NaN > r^2` is false on both, so a zero-area
-    // triangle is not plane-separated on either.
-    //
-    // ⛔⛔ AND A REAL CONSOLE BUG, REPRODUCED VERBATIM AND FLAGGED, NOT CORRECTED.
-    // At most one vertex axis can separate (Cauchy-Schwarz), and it must be the
-    // vertex with the smallest |P-C|^2, so the console guards the three vertex
-    // tests with a 3-way minimum cascade. Three arms are right; the fourth ANDs
-    // the "D is closest" region with the vertex-B test:
-    //     0x8283FF50  vand v13, v13, v10   ; (b2<=a2) && (d2<=b2)   -> D is closest
-    //     0x8283FF5C  vand v13, v13, v1    ; ... && Bsep            <- WRONG VERTEX
-    // (raw words checked against the image: 11AD5404 / 11AD0C04 -- IDA is not
-    // misprinting.) Net effect: `vertexSep = Asep | Bsep | (Dsep && b2 > a2)`, so
-    // when |D|^2 <= |B|^2 <= |A|^2 the vertex-D axis is never tested and the
-    // function answers "intersecting" for a sphere that in fact misses near D.
-    // A conservative false positive -- a few extra triangles in the cache -- which
-    // is why it survived shipping. Correcting it would silently diverge from the
-    // console's triangle set.
-    // ------------------------------------------------------------------------
-    rw::math::vpu::VectorIntrinsic TestSphereTriangle4SOA(const Sphere& lSphere,
-                                            rw::math::vpu::VectorIntrinsicInParam lVertex0X, rw::math::vpu::VectorIntrinsicInParam lVertex0Y, rw::math::vpu::VectorIntrinsicInParam lVertex0Z,
-                                            rw::math::vpu::VectorIntrinsicInParam lVertex1X, rw::math::vpu::VectorIntrinsicInParam lVertex1Y, rw::math::vpu::VectorIntrinsicInParam lVertex1Z,
-                                            rw::math::vpu::VectorIntrinsicInParam lVertex2X, rw::math::vpu::VectorIntrinsicInParam lVertex2Y, rw::math::vpu::VectorIntrinsicInParam lVertex2Z)
-    {
-        const f32* const lapP0[3] = { &lVertex0X.x, &lVertex0Y.x, &lVertex0Z.x };
-        const f32* const lapP1[3] = { &lVertex1X.x, &lVertex1Y.x, &lVertex1Z.x };
-        const f32* const lapP2[3] = { &lVertex2X.x, &lVertex2Y.x, &lVertex2Z.x };
-
-        // `lvx128 v0, r0, r3` then three vspltw + one for the radius.
-        const f32 lfCx = lSphere.mData.mV.x;
-        const f32 lfCy = lSphere.mData.mV.y;
-        const f32 lfCz = lSphere.mData.mV.z;
-        const f32 lfR2 = lSphere.mData.mV.w * lSphere.mData.mV.w;
-
-        rw::math::vpu::VectorIntrinsic lResult = __vspltisw(0);
-        f32* const lpaResultLane = &lResult.x;
-
-        const u32 luTrueLane = 0xFFFFFFFFu;
-
-        for (s32 liLane = 0; liLane < 4; ++liLane)
-        {
-            const f32 lfP0x = lapP0[0][liLane], lfP0y = lapP0[1][liLane], lfP0z = lapP0[2][liLane];
-            const f32 lfP1x = lapP1[0][liLane], lfP1y = lapP1[1][liLane], lfP1z = lapP1[2][liLane];
-            const f32 lfP2x = lapP2[0][liLane], lfP2y = lapP2[1][liLane], lfP2z = lapP2[2][liLane];
-
-            // N = cross(P1 - P0, P2 - P1)
-            const f32 lfEax = lfP1x - lfP0x, lfEay = lfP1y - lfP0y, lfEaz = lfP1z - lfP0z;
-            const f32 lfEbx = lfP2x - lfP1x, lfEby = lfP2y - lfP1y, lfEbz = lfP2z - lfP1z;
-
-            const f32 lfNx = lfEay * lfEbz - lfEaz * lfEby;
-            const f32 lfNy = lfEaz * lfEbx - lfEax * lfEbz;
-            const f32 lfNz = lfEax * lfEby - lfEay * lfEbx;
-
-            const f32 lfLenSq  = lfNx * lfNx + lfNy * lfNy + lfNz * lfNz;
-            const f32 lfInvLen = 1.0f / std::sqrt(lfLenSq);   // vrsqrtefp + 1 NR
-
-            const f32 lfUnitNx = lfNx * lfInvLen;
-            const f32 lfUnitNy = lfNy * lfInvLen;
-            const f32 lfUnitNz = lfNz * lfInvLen;
-
-            // A, B, D -- the three vertices relative to the sphere centre.
-            const f32 lfAx = lfP0x - lfCx, lfAy = lfP0y - lfCy, lfAz = lfP0z - lfCz;
-            const f32 lfBx = lfP1x - lfCx, lfBy = lfP1y - lfCy, lfBz = lfP1z - lfCz;
-            const f32 lfDx = lfP2x - lfCx, lfDy = lfP2y - lfCy, lfDz = lfP2z - lfCz;
-
-            const f32 lfA2 = lfAx * lfAx + lfAy * lfAy + lfAz * lfAz;
-            const f32 lfB2 = lfBx * lfBx + lfBy * lfBy + lfBz * lfBz;
-            const f32 lfD2 = lfDx * lfDx + lfDy * lfDy + lfDz * lfDz;
-
-            const f32 lfAB = lfAx * lfBx + lfAy * lfBy + lfAz * lfBz;
-            const f32 lfBD = lfBx * lfDx + lfBy * lfDy + lfBz * lfDz;
-            const f32 lfDA = lfDx * lfAx + lfDy * lfAy + lfDz * lfAz;
-
-            // --- the plane axis (0x8283FE28 / 0x8283FF48 / 0x8283FF68) --------
-            const f32 lfPlaneDistance = lfAx * lfUnitNx + lfAy * lfUnitNy + lfAz * lfUnitNz;
-            const bool lbPlaneSeparates = (lfPlaneDistance * lfPlaneDistance) > lfR2;
-
-            // --- "is any vertex inside the sphere?" (0x8283FE54..FE84) --------
-            const bool lbAnyVertexInside = (lfR2 > lfA2) || (lfR2 > lfB2) || (lfR2 > lfD2);
-
-            // --- the three vertex axes ---------------------------------------
-            const bool lbSepVertexA = (lfAB > lfA2) && (lfDA > lfA2);   // 0x8283FF30
-            const bool lbSepVertexB = (lfAB > lfB2) && (lfBD > lfB2);   // 0x8283FE88
-            const bool lbSepVertexD = (lfDA > lfD2) && (lfBD > lfD2);   // 0x8283FF34
-
-            // The console's minimum cascade, with its fourth arm exactly as
-            // shipped (see the banner: it names Bsep where D is the minimum).
-            const bool lbBGreaterThanA = (lfB2 > lfA2);   // v7
-            const bool lbAGreaterThanD = (lfA2 > lfD2);   // v6
-            const bool lbDGreaterThanB = (lfD2 > lfB2);   // v5
-
-            const bool lbVertexSeparates =
-                  ( lbBGreaterThanA && !lbAGreaterThanD && lbSepVertexA)    // 0x8283FF44
-               || ( lbBGreaterThanA &&  lbAGreaterThanD && lbSepVertexD)    // 0x8283FF4C
-               || (!lbBGreaterThanA &&  lbDGreaterThanB && lbSepVertexB)    // 0x8283FF54
-               || (!lbBGreaterThanA && !lbDGreaterThanB && lbSepVertexB);   // 0x8283FF5C ⛔ bug
-
-            // --- the three edge axes -----------------------------------------
-            // For edge (X,Y) with third vertex Z:  G = x2*y2 - xy*xy
-            //   sep = ( xz*(y2-xy) + yz*(x2-xy) > G ) && ( G > r^2 * |X-Y|^2 )
-            const f32 lfGbd = lfB2 * lfD2 - lfBD * lfBD;                 // 0x8283FEB4
-            const f32 lfGda = lfD2 * lfA2 - lfDA * lfDA;                 // 0x8283FEB8
-            const f32 lfGab = lfA2 * lfB2 - lfAB * lfAB;                 // 0x8283FECC
-
-            const f32 lfLenSqBD = (lfB2 - lfBD) + (lfD2 - lfBD);         // 0x8283FEC8
-            const f32 lfLenSqDA = (lfD2 - lfDA) + (lfA2 - lfDA);         // 0x8283FED4
-            const f32 lfLenSqAB = (lfA2 - lfAB) + (lfB2 - lfAB);         // 0x8283FEFC
-
-            const bool lbSepEdgeBD = ((lfAB * (lfD2 - lfBD) + lfDA * (lfB2 - lfBD)) > lfGbd)
-                                  && (lfGbd > lfR2 * lfLenSqBD);         // 0x8283FEF8
-            const bool lbSepEdgeDA = ((lfBD * (lfA2 - lfDA) + lfAB * (lfD2 - lfDA)) > lfGda)
-                                  && (lfGda > lfR2 * lfLenSqDA);         // 0x8283FF04
-            const bool lbSepEdgeAB = ((lfDA * (lfB2 - lfAB) + lfBD * (lfA2 - lfAB)) > lfGab)
-                                  && (lfGab > lfR2 * lfLenSqAB);         // 0x8283FF64
-
-            const bool lbEdgeSeparates = lbSepEdgeAB || lbSepEdgeBD || lbSepEdgeDA;
-
-            // --- the fold (0x8283FF78..0x8283FF88) ----------------------------
-            const bool lbSeparated =
-                lbPlaneSeparates
-             || (!lbAnyVertexInside && (lbVertexSeparates || lbEdgeSeparates));
-
-            if (!lbSeparated)
-            {
-                // `vnot v1, v0`: an intersecting lane is all-ones, which is what
-                // the caller's `vcmpeqfp` against zero distinguishes.
-                std::memcpy(&lpaResultLane[liLane], &luTrueLane, sizeof(u32));
-            }
-        }
-
-        return lResult;
-    }
-
-    // ------------------------------------------------------------------------
-    // ExtractTriangle4ListIntersectingSphere @0x82844C80 (602)
-    //
-    // The whole body, in four blocks that differ only in trip count and lane
-    // population. Nothing here is math; the 602 instructions are the header
-    // decode, four AoS->SoA transposes and the per-lane dispatch.
-    //
-    //   lbz r11, 0x1B(soup)                     mu8NumQuads
-    //   lbz r10, 0x1A(soup)                     mu8NumPolygons
-    //   srwi  r9,  r11, 1      -> r28  = numQuads >> 1     quad PAIRS   (4 tris)
-    //   subf  r10, r11, r10    -> numTris = numPolys - numQuads
-    //   extrwi r11, r10, 14,16 -> r20  = numTris  >> 2     tri QUADS    (4 tris)
-    //   mullw r9,  r28, 0xFFFE -> r22  = numQuads & 1      the odd quad (2 tris)
-    //   mullw r11, r20, 0xFFFC -> r19  = numTris  & 3      the odd tris (1 each)
-    // (0xFFFE and 0xFFFC are -2 and -4 in 16 bits; these are remainders, not
-    //  magic numbers.)
-    //
-    // Quads come first in the polygon array and each is split into TWO triangles
-    // along its strip diagonal. CgsPolygonSoup.h:25 records, measured over
-    // WORLDCOL.BIN, that the four indices run 0-1-3-2 around the perimeter; the
-    // asm splits them as (V0,V1,V2) and (V3,V2,V1), which is the same pair.
-    // ⭐ THE DIAGONAL IS NOT A REAL EDGE, and the console says so with a
-    // sentinel: both split triangles get `vcfsx(vspltisw 2, 0)` == 2.0f as their
-    // MIDDLE edge cosine (0x82844E64 / 0x82844EC4 / 0x82844F24 / 0x82844F84),
-    // which is outside any legal cosine. Independent corroboration that this is
-    // deliberate: CgsTriangle4.cpp's AOSTriangle::IsValid checks cosine 0 and 2
-    // against (-1.1, 1.1) but cosine 1 against (-1.1, 2.0999999) -- a window
-    // widened for exactly this value, and that literal was read out of a
-    // different function in a different TU months ago.
-    //
-    // Both triangles of a quad carry the quad's own surface tag (`lwz r29, 0(poly)`
-    // is loaded once per quad and passed for both lanes).
-    // ------------------------------------------------------------------------
-    namespace
-    {
-        // The unpacked-vertex scratch. A vertex index is a u8 and 0xFF is the
-        // "no vertex" sentinel, so 256 entries covers the domain exactly; the PS3
-        // twin's frame confirms the same 4096 bytes (`_BYTE v461[4096]`).
-        const s32 KI_MAX_POLYGON_SOUP_VERTICES = 256;
-
-        // `vcfsx v5, vspltisw(2), 0` -- the quad-diagonal edge-cosine sentinel.
-        const f32 KF_QUAD_DIAGONAL_EDGE_COSINE = 2.0f;
-
-        inline VecFloat SplatVecFloat(f32 lfValue)
-        {
-            VecFloat lValue;
-            lValue.mV.x = lfValue; lValue.mV.y = lfValue;
-            lValue.mV.z = lfValue; lValue.mV.w = lfValue;
-            return lValue;
-        }
-
-        // One SoA batch under construction: four triangles' worth of AoS vertices
-        // plus the transposed component arrays TestSphereTriangle4SOA takes.
-        struct ExtractBatch
-        {
-            Vector3  maV0[4];
-            Vector3  maV1[4];
-            Vector3  maV2[4];
-            VecFloat maEdge0[4];
-            VecFloat maEdge1[4];
-            VecFloat maEdge2[4];
-            u32      mauTag[4];
-            s32      miCount;
-
-            void Reset() { miCount = 0; }
-
-            void Push(const Vector3& lrV0, const Vector3& lrV1, const Vector3& lrV2,
-                      const VecFloat& lrE0, const VecFloat& lrE1, const VecFloat& lrE2,
-                      u32 luTag)
-            {
-                const s32 liLane = miCount;
-                maV0[liLane] = lrV0; maV1[liLane] = lrV1; maV2[liLane] = lrV2;
-                maEdge0[liLane] = lrE0; maEdge1[liLane] = lrE1; maEdge2[liLane] = lrE2;
-                mauTag[liLane] = luTag;
-                ++miCount;
-            }
-        };
-
-        // The `vmrghw/vmrglw` cascade, written as what it is: a transpose. The
-        // console fills all four lanes even when only one or two carry a distinct
-        // triangle (it duplicates the last one through self-merges), then tests
-        // only the populated lanes -- which is exactly what looping to
-        // lrBatch.miCount does.
-        inline void RunBatch(ExtractBatch& lrBatch,
-                             const Sphere& lSphere,
-                             Triangle4* lpTriangle4Buffer,
-                             s32 liBufferSize,
-                             IntermediateTriangles* lpAccumulator,
-                             s32& lriWriteIndex,
-                             s32& lriLaneCount,
-                             s32& lriOverrun)
-        {
-            if (lrBatch.miCount == 0)
-            {
-                return;
-            }
-
-            Vector4 lP0X, lP0Y, lP0Z, lP1X, lP1Y, lP1Z, lP2X, lP2Y, lP2Z;
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                // Lanes beyond miCount replay the last triangle, matching the
-                // console's self-merge duplication; their result is discarded.
-                const s32 liSource = (liLane < lrBatch.miCount) ? liLane : (lrBatch.miCount - 1);
-                (&lP0X.mV.x)[liLane] = lrBatch.maV0[liSource].mV.x;
-                (&lP0Y.mV.x)[liLane] = lrBatch.maV0[liSource].mV.y;
-                (&lP0Z.mV.x)[liLane] = lrBatch.maV0[liSource].mV.z;
-                (&lP1X.mV.x)[liLane] = lrBatch.maV1[liSource].mV.x;
-                (&lP1Y.mV.x)[liLane] = lrBatch.maV1[liSource].mV.y;
-                (&lP1Z.mV.x)[liLane] = lrBatch.maV1[liSource].mV.z;
-                (&lP2X.mV.x)[liLane] = lrBatch.maV2[liSource].mV.x;
-                (&lP2Y.mV.x)[liLane] = lrBatch.maV2[liSource].mV.y;
-                (&lP2Z.mV.x)[liLane] = lrBatch.maV2[liSource].mV.z;
-            }
-
-            const Triangle4::Mask4 lHitMask(
-                TestSphereTriangle4SOA(lSphere, lP0X.mV, lP0Y.mV, lP0Z.mV,
-                                                lP1X.mV, lP1Y.mV, lP1Z.mV,
-                                                lP2X.mV, lP2Y.mV, lP2Z.mV));
-
-            for (s32 liLane = 0; liLane < lrBatch.miCount; ++liLane)
-            {
-                // `vspltw v0, mask, lane ; vcmpeqfp. v0, v0, 0 ; mfocrf ; bne`
-                // -- a lane that compares equal to zero is a miss and is skipped.
-                if ((&lHitMask.mV.x)[liLane] == 0.0f)
-                {
-                    continue;
-                }
-
-                lriOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize,
-                                                          lpAccumulator,
-                                                          lrBatch.maV0[liLane],
-                                                          lrBatch.maV1[liLane],
-                                                          lrBatch.maV2[liLane],
-                                                          lrBatch.maEdge0[liLane],
-                                                          lrBatch.maEdge1[liLane],
-                                                          lrBatch.maEdge2[liLane],
-                                                          lrBatch.mauTag[liLane],
-                                                          lriWriteIndex, lriLaneCount);
-            }
-
-            lrBatch.Reset();
-        }
-    }
-
+    // ARTIST 0x82844C80, DWARF :332: the soup's triangles that touch the sphere, four to a Triangle4. Returns the number of batches
+    // written; *lpiOutOverun counts the triangles batches the buffer had no room for.
     s32 ExtractTriangle4ListIntersectingSphere(const PolygonSoup& lPolygonSoup,
                                                const Sphere&      lSphere,
                                                Triangle4*         lpTriangle4Buffer,
                                                s32                liBufferSize,
                                                s32*               lpiOutOverun)
     {
-        // --- the header decode --------------------------------------------------
-        const s32 liNumPolygons = lPolygonSoup.mu8NumPolygons;   // +0x1A
-        const s32 liNumQuads    = lPolygonSoup.mu8NumQuads;      // +0x1B
-        const s32 liNumTriangles = liNumPolygons - liNumQuads;
+        using rw::math::vpu::GetVecFloat_Two;
+        using rw::math::vpu::Mask4;
 
-        // --- the two stack scratch buffers -------------------------------------
-        // ⚠️ alignas is explicit here on purpose. The standing hazard from the
-        // previous wave is that a widened pointer silently moved a 16-aligned
-        // buffer and the first aligned load faulted, with no gate able to see it.
-        // Vector3 already carries alignas(16), but the intent is written down.
-        CGS_ALIGN(16) Vector3 laVertices[KI_MAX_POLYGON_SOUP_VERTICES];
-        CGS_ALIGN(16) IntermediateTriangles lAccumulator;   // var_17C0
+        IntermediateTriangles laTriangleBuffer[4];
+        s32 liMainBufferPos = 0;
+        s32 liTempBufferPos = 0;
 
-        UnpackPolygonSoupVertices(laVertices, lPolygonSoup);
+        u16 luTriIndex, luQuad2Index, luTri4Index;
 
-        // `GetPolygon(0)` then `addi r31, r31, 0xC` per polygon.
-        const PolygonSoupPoly* lpPoly =
-            reinterpret_cast<const PolygonSoupPoly*>(lPolygonSoup.GetPolygon(0));
+        u16 luQuadCount = lPolygonSoup.GetNumQuads();
+        u16 luTriCount = lPolygonSoup.GetNumTriangles();
+        u16 luQuad2Count = luQuadCount / 2;
+        u16 luTri4Count = luTriCount / 4;
+        u16 luQuadRemaining = luQuadCount - luQuad2Count * 2;
+        u16 luTriRemaining = luTriCount - luTri4Count * 4;
 
-        s32 liWriteIndex = 0;   // var_18D0 -- also the return value
-        s32 liLaneCount  = 0;   // var_18CC
-        s32 liOverrun    = 0;   // r30
+        s32 liOverrun = 0;
 
-        ExtractBatch lBatch;
-        lBatch.Reset();
+        Vector3 laVectors[256];
+        UnpackPolygonSoupVertices(laVectors, lPolygonSoup);
 
-        // --- BLOCK 1 + 2: the quads, in pairs, then the odd one ----------------
-        // Loop A (0x82844D34..0x82844FD0) takes two quads per iteration and fills
-        // all four lanes; block 2 (0x82844FE0..0x82845150) handles numQuads & 1
-        // and fills only lanes 0 and 1.
-        for (s32 liQuad = 0; liQuad < liNumQuads; ++liQuad, ++lpPoly)
+        const PolygonSoupPoly* lpPoly = reinterpret_cast<const PolygonSoupPoly*>(lPolygonSoup.GetPolygon(0));
+
+        for (luQuad2Index = 0; luQuad2Index < luQuad2Count; luQuad2Index++)
         {
-            VecFloat lEdge0, lEdge1, lEdge2, lEdge3;
-            lpPoly->LoadEdgeCosines(lEdge0, lEdge1, lEdge2, lEdge3);
+            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            u32 luQ0Flags = lpPoly->GetCollisionTag();
 
-            const Vector3& lrV0 = laVertices[lpPoly->mau8VertexIndex[0]];
-            const Vector3& lrV1 = laVertices[lpPoly->mau8VertexIndex[1]];
-            const Vector3& lrV2 = laVertices[lpPoly->mau8VertexIndex[2]];
-            const Vector3& lrV3 = laVertices[lpPoly->mau8VertexIndex[3]];
-            const u32 luTag = lpPoly->muSurfaceTag;
+            VecFloat lQ0EC0, lQ0EC1, lQ0EC2, lQ0EC3;
+            lpPoly->LoadEdgeCosines(lQ0EC0, lQ0EC1, lQ0EC2, lQ0EC3);
+            ++lpPoly;
 
-            const VecFloat lDiagonal = SplatVecFloat(KF_QUAD_DIAGONAL_EDGE_COSINE);
+            Vector3 lQ1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lQ1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lQ1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lQ1V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            u32 luQ1Flags = lpPoly->GetCollisionTag();
 
-            // triangle 0 = (V0, V1, V2): edges V0->V1 (out0), V1->V2 (DIAGONAL),
-            //                                  V2->V0 (out2)
-            lBatch.Push(lrV0, lrV1, lrV2, lEdge0, lDiagonal, lEdge2, luTag);
-            // triangle 1 = (V3, V2, V1): edges V3->V2 (out3), V2->V1 (DIAGONAL),
-            //                                  V1->V3 (out1)
-            lBatch.Push(lrV3, lrV2, lrV1, lEdge3, lDiagonal, lEdge1, luTag);
+            VecFloat lQ1EC0, lQ1EC1, lQ1EC2, lQ1EC3;
+            lpPoly->LoadEdgeCosines(lQ1EC0, lQ1EC1, lQ1EC2, lQ1EC3);
+            ++lpPoly;
 
-            if (lBatch.miCount == 4)
+            Mask4 lMask(PolySoupTestSphereQuad2(lSphere, lQ0V0.mV, lQ0V1.mV, lQ0V2.mV, lQ0V3.mV, lQ1V0.mV, lQ1V1.mV, lQ1V2.mV, lQ1V3.mV));
+
+            if (lMask.GetX().GetBool())
             {
-                RunBatch(lBatch, lSphere, lpTriangle4Buffer, liBufferSize,
-                         &lAccumulator, liWriteIndex, liLaneCount, liOverrun);
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lQ0V0, lQ0V1, lQ0V2, lQ0EC0, GetVecFloat_Two(), lQ0EC2,
+                                                         luQ0Flags, liMainBufferPos, liTempBufferPos);
+            }
+            if (lMask.GetY().GetBool())
+            {
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lQ0V3, lQ0V2, lQ0V1, lQ0EC3, GetVecFloat_Two(), lQ0EC1,
+                                                         luQ0Flags, liMainBufferPos, liTempBufferPos);
+            }
+            if (lMask.GetZ().GetBool())
+            {
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lQ1V0, lQ1V1, lQ1V2, lQ1EC0, GetVecFloat_Two(), lQ1EC2,
+                                                         luQ1Flags, liMainBufferPos, liTempBufferPos);
+            }
+            if (lMask.GetW().GetBool())
+            {
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lQ1V3, lQ1V2, lQ1V1, lQ1EC3, GetVecFloat_Two(), lQ1EC1,
+                                                         luQ1Flags, liMainBufferPos, liTempBufferPos);
             }
         }
-        RunBatch(lBatch, lSphere, lpTriangle4Buffer, liBufferSize,
-                 &lAccumulator, liWriteIndex, liLaneCount, liOverrun);
 
-        // --- BLOCK 3 + 4: the triangles, four at a time, then the remainder ----
-        // Loop C (0x82845164..0x82845490) and block 4 (0x828454A8..0x828455A8).
-        // A triangle record carries KU8_POLYGON_NO_VERTEX (0xFF) in vertex slot 3
-        // and the console never reads it here; nor does this.
-        for (s32 liTriangle = 0; liTriangle < liNumTriangles; ++liTriangle, ++lpPoly)
+        if (luQuadRemaining)
         {
-            VecFloat lEdge0, lEdge1, lEdge2, lEdge3;
-            lpPoly->LoadEdgeCosines(lEdge0, lEdge1, lEdge2, lEdge3);
-            (void)lEdge3;   // the 4th output is written and discarded (r7/var_17F0)
+            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            u32 luQ0Flags = lpPoly->GetCollisionTag();
 
-            lBatch.Push(laVertices[lpPoly->mau8VertexIndex[0]],
-                        laVertices[lpPoly->mau8VertexIndex[1]],
-                        laVertices[lpPoly->mau8VertexIndex[2]],
-                        lEdge0, lEdge1, lEdge2, lpPoly->muSurfaceTag);
+            VecFloat lQ0EC0, lQ0EC1, lQ0EC2, lQ0EC3;
+            lpPoly->LoadEdgeCosines(lQ0EC0, lQ0EC1, lQ0EC2, lQ0EC3);
+            ++lpPoly;
 
-            if (lBatch.miCount == 4)
+            Mask4 lMask(PolySoupTestSphereQuad2(lSphere, lQ0V0.mV, lQ0V1.mV, lQ0V2.mV, lQ0V3.mV, lQ0V0.mV, lQ0V1.mV, lQ0V2.mV, lQ0V3.mV));
+
+            if (lMask.GetX().GetBool())
             {
-                RunBatch(lBatch, lSphere, lpTriangle4Buffer, liBufferSize,
-                         &lAccumulator, liWriteIndex, liLaneCount, liOverrun);
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lQ0V0, lQ0V1, lQ0V2, lQ0EC0, GetVecFloat_Two(), lQ0EC2,
+                                                         luQ0Flags, liMainBufferPos, liTempBufferPos);
+            }
+            if (lMask.GetY().GetBool())
+            {
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lQ0V3, lQ0V2, lQ0V1, lQ0EC3, GetVecFloat_Two(), lQ0EC1,
+                                                         luQ0Flags, liMainBufferPos, liTempBufferPos);
             }
         }
-        RunBatch(lBatch, lSphere, lpTriangle4Buffer, liBufferSize,
-                 &lAccumulator, liWriteIndex, liLaneCount, liOverrun);
 
-        // --- the tail (0x828455AC..0x828455D4) ---------------------------------
-        liOverrun += PolySoupFinishTriangleBuffer(lpTriangle4Buffer, liBufferSize,
-                                                  &lAccumulator, liWriteIndex, liLaneCount);
+        for (luTri4Index = 0; luTri4Index < luTri4Count; luTri4Index++)
+        {
+            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            u32 luT0Flags = lpPoly->GetCollisionTag();
+
+            VecFloat lT0EC0, lT0EC1, lT0EC2, lT0EC3;
+            lpPoly->LoadEdgeCosines(lT0EC0, lT0EC1, lT0EC2, lT0EC3);
+            ++lpPoly;
+
+            Vector3 lT1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            u32 luT1Flags = lpPoly->GetCollisionTag();
+
+            VecFloat lT1EC0, lT1EC1, lT1EC2, lT1EC3;
+            lpPoly->LoadEdgeCosines(lT1EC0, lT1EC1, lT1EC2, lT1EC3);
+            ++lpPoly;
+
+            Vector3 lT2V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT2V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT2V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            u32 luT2Flags = lpPoly->GetCollisionTag();
+
+            VecFloat lT2EC0, lT2EC1, lT2EC2, lT2EC3;
+            lpPoly->LoadEdgeCosines(lT2EC0, lT2EC1, lT2EC2, lT2EC3);
+            ++lpPoly;
+
+            Vector3 lT3V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT3V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT3V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            u32 luT3Flags = lpPoly->GetCollisionTag();
+
+            VecFloat lT3EC0, lT3EC1, lT3EC2, lT3EC3;
+            lpPoly->LoadEdgeCosines(lT3EC0, lT3EC1, lT3EC2, lT3EC3);
+            ++lpPoly;
+
+            Mask4 lMask(TestSphereTriangle4(lSphere, lT0V0.mV, lT0V1.mV, lT0V2.mV, lT1V0.mV, lT1V1.mV, lT1V2.mV,
+                                            lT2V0.mV, lT2V1.mV, lT2V2.mV, lT3V0.mV, lT3V1.mV, lT3V2.mV));
+
+            if (lMask.GetX().GetBool())
+            {
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lT0V0, lT0V1, lT0V2, lT0EC0, lT0EC1, lT0EC2,
+                                                         luT0Flags, liMainBufferPos, liTempBufferPos);
+            }
+            if (lMask.GetY().GetBool())
+            {
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lT1V0, lT1V1, lT1V2, lT1EC0, lT1EC1, lT1EC2,
+                                                         luT1Flags, liMainBufferPos, liTempBufferPos);
+            }
+            if (lMask.GetZ().GetBool())
+            {
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lT2V0, lT2V1, lT2V2, lT2EC0, lT2EC1, lT2EC2,
+                                                         luT2Flags, liMainBufferPos, liTempBufferPos);
+            }
+            if (lMask.GetW().GetBool())
+            {
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lT3V0, lT3V1, lT3V2, lT3EC0, lT3EC1, lT3EC2,
+                                                         luT3Flags, liMainBufferPos, liTempBufferPos);
+            }
+        }
+
+        for (luTriIndex = 0; luTriIndex < luTriRemaining; luTriIndex++)
+        {
+            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            u32 luT0Flags = lpPoly->GetCollisionTag();
+
+            VecFloat lT0EC0, lT0EC1, lT0EC2, lT0EC3;
+            lpPoly->LoadEdgeCosines(lT0EC0, lT0EC1, lT0EC2, lT0EC3);
+            ++lpPoly;
+
+            Mask4 lMask(TestSphereTriangle4(lSphere, lT0V0.mV, lT0V1.mV, lT0V2.mV, lT0V0.mV, lT0V1.mV, lT0V2.mV,
+                                            lT0V0.mV, lT0V1.mV, lT0V2.mV, lT0V0.mV, lT0V1.mV, lT0V2.mV));
+
+            if (lMask.GetX().GetBool())
+            {
+                liOverrun += PolySoupAddToTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, lT0V0, lT0V1, lT0V2, lT0EC0, lT0EC1, lT0EC2,
+                                                         luT0Flags, liMainBufferPos, liTempBufferPos);
+            }
+        }
+
+        liOverrun += PolySoupFinishTriangleBuffer(lpTriangle4Buffer, liBufferSize, laTriangleBuffer, liMainBufferPos, liTempBufferPos);
 
         if (lpiOutOverun)
         {
             *lpiOutOverun = liOverrun;
         }
 
-        return liWriteIndex;
+        return liMainBufferPos;
     }
 
-    // ------------------------------------------------------------------------
-    // TestSpherePolygonSoup @0x828455E8 (~350) -- ADDED 2026-09-25 (crash parity FX-FOLLOWUPS item
-    // 2). An export HOLE (no 0x828455E8.json); read with tools/re/ppcdis.py. Named by its one
-    // caller, BaseCollisionGenerator::TestSphereAgainstPolySoupList @0x82812950 (`bl 0x828455E8`
-    // at 0x82812A60), and by the PS3 DWARF: CgsPolygonSoupTests.cpp:629
-    //     extern MaskScalar TestSpherePolygonSoup(PolygonSoupArg, SphereArg)
-    // (r3 = the soup, r4 = the sphere, the answer in v1).
-    //
-    // "Does the sphere touch ANY triangle of this soup?" -- the extractor above with its output
-    // stage replaced by an early out. The same header decode, the same unpack, the same four
-    // blocks, the same transposes, the same 4-wide kernel:
-    //   0x82845624..0x82845668  numQuads = +0x1B ; numTris = (u8)(+0x1A - numQuads) (`clrlwi 24`) ;
-    //                           quad PAIRS = numQuads >> 1, the odd quad = numQuads & 1 (`mullw
-    //                           0xFFFE ; add ; clrlwi 16`), triangle QUARTETS = numTris >> 2, the
-    //                           odd triangles = numTris & 3 (`mullw 0xFFFC`) -- all u16 counters
-    //   0x8284566C              UnpackPolygonSoupVertices(sp+0xC0, soup) ; GetPolygon(0)
-    //   0x82845690..0x828457E8  per quad PAIR (A, B): lanes (A0,A1,A2) (A3,A2,A1) (B0,B1,B2)
-    //                           (B3,B2,B1) -- the vmrghw/vmrglw cascade decoded lane by lane into
-    //                           TestSphereTriangle4SOA's v1..v9 (lVertex0X..lVertex2Z)
-    //   0x828457EC..0x828458BC  the odd quad Q: lanes (Q0,Q1,Q2) (Q3,Q2,Q1), lanes 2/3 the
-    //                           self-merge duplicates of 0/1 (never read)
-    //   0x828458C0..0x82845A7C  per triangle QUARTET: lane k = (Tk.0, Tk.1, Tk.2)
-    //   0x82845A80..0x82845B3C  per odd triangle: (T.0, T.1, T.2) splatted to all four lanes
-    // After every kernel call the READ lanes are tested in lane order, `vspltw v0, mask, k ;
-    // vcmpeqfp128. v0, v0, zero` -- 4 per pair / quartet, 2 for the odd quad, 1 per odd triangle --
-    // and the first non-zero lane leaves at once through 0x82845B5C, `vmr v1, v126` with v126 =
-    // `vnot(vspltisw 0)`: ALL FOUR LANES ALL-ONES. A soup with no hit falls out at 0x82845B40,
-    // `vmr v1, v127` (vspltisw 0): all four lanes zero. (The `stw r9 (0), 0xB0(r1)` before every
-    // lane test is a dead stack store; it carries nothing.)
-    //
-    // ⭐ THE LANE / VERTEX ORDER IS LOAD-BEARING, NOT COSMETIC: TestSphereTriangle4SOA carries the
-    // console's own minimum-cascade bug (see its banner -- the fourth arm names vertex B where D is
-    // the closest), so which vertex a triangle presents as P1 and which as P2 changes the answer for
-    // a sphere that misses near a vertex. The orders above are the decode's, and
-    // run_fxfollowups_sphere_soup pins them.
-    // ------------------------------------------------------------------------
-    namespace
-    {
-        // One lane of a TestSphereTriangle4SOA call: the triangle's three unpacked vertices, in the
-        // order the console transposes them into lVertex0 / lVertex1 / lVertex2.
-        struct SphereSoupLane
-        {
-            const Vector3* mpVertex0;
-            const Vector3* mpVertex1;
-            const Vector3* mpVertex2;
-        };
-
-        // The `vmrghw/vmrglw` transpose of four AoS triangles into the kernel's nine SoA
-        // arguments, and the kernel. Only x/y/z are gathered (the unpacked w lane is junk).
-        Triangle4::Mask4 TestSphereLanes(const Sphere& lSphere, const SphereSoupLane laLanes[4])
-        {
-            Vector4 lP0X, lP0Y, lP0Z, lP1X, lP1Y, lP1Z, lP2X, lP2Y, lP2Z;
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                const SphereSoupLane& lrLane = laLanes[liLane];
-                (&lP0X.mV.x)[liLane] = lrLane.mpVertex0->mV.x;
-                (&lP0Y.mV.x)[liLane] = lrLane.mpVertex0->mV.y;
-                (&lP0Z.mV.x)[liLane] = lrLane.mpVertex0->mV.z;
-                (&lP1X.mV.x)[liLane] = lrLane.mpVertex1->mV.x;
-                (&lP1Y.mV.x)[liLane] = lrLane.mpVertex1->mV.y;
-                (&lP1Z.mV.x)[liLane] = lrLane.mpVertex1->mV.z;
-                (&lP2X.mV.x)[liLane] = lrLane.mpVertex2->mV.x;
-                (&lP2Y.mV.x)[liLane] = lrLane.mpVertex2->mV.y;
-                (&lP2Z.mV.x)[liLane] = lrLane.mpVertex2->mV.z;
-            }
-
-            return Triangle4::Mask4(TestSphereTriangle4SOA(lSphere, lP0X.mV, lP0Y.mV, lP0Z.mV,
-                                                   lP1X.mV, lP1Y.mV, lP1Z.mV,
-                                                   lP2X.mV, lP2Y.mV, lP2Z.mV));
-        }
-
-        // `vspltw v0, mask, k ; vcmpeqfp128. v0, v0, zero` -- lane k is a hit unless it compares
-        // equal to zero (a hit lane is 0xFFFFFFFF, which reads as NaN and is != 0.0).
-        inline bool SphereSoupLaneHit(const Triangle4::Mask4& lrMask, s32 liLane)
-        {
-            return (&lrMask.mV.x)[liLane] != 0.0f;
-        }
-
-        // The two answers: v126 (`vnot` of zero, every lane all-ones) and v127 (every lane zero).
-        inline rw::math::vpu::MaskScalar SphereSoupAnswer(bool lbHit)
-        {
-            rw::math::vpu::MaskScalar lAnswer;
-            const u32 luLane = lbHit ? 0xFFFFFFFFu : 0u;
-            std::memcpy(&lAnswer.mV.x, &luLane, sizeof(u32));
-            std::memcpy(&lAnswer.mV.y, &luLane, sizeof(u32));
-            std::memcpy(&lAnswer.mV.z, &luLane, sizeof(u32));
-            std::memcpy(&lAnswer.mV.w, &luLane, sizeof(u32));
-            return lAnswer;
-        }
-    }
-
+    // ARTIST 0x828455E8, DWARF :629.
     rw::math::vpu::MaskScalar TestSpherePolygonSoup(const PolygonSoup& lPolygonSoup,
                                                     const Sphere&      lSphere)
     {
-        // --- the header decode (0x82845624..0x82845668) ------------------------
-        const u16 lu16NumQuads            = lPolygonSoup.mu8NumQuads;                     // +0x1B
-        const u8  lu8NumTriangles         = static_cast<u8>(lPolygonSoup.mu8NumPolygons   // +0x1A
-                                                            - lPolygonSoup.mu8NumQuads);  // `clrlwi 24`
-        const u16 lu16NumQuadPairs        = static_cast<u16>(lu16NumQuads >> 1);
-        const u16 lu16NumOddQuads         = static_cast<u16>(lu16NumQuads & 1);
-        const u16 lu16NumTriangleQuartets = static_cast<u16>(lu8NumTriangles >> 2);
-        const u16 lu16NumOddTriangles     = static_cast<u16>(lu8NumTriangles & 3);
+        using rw::math::vpu::Mask4;
+        using rw::math::vpu::MaskScalar;
+        using rw::math::vpl::VecGetZero;
+        using rw::math::vpl::VecNor;
 
-        CGS_ALIGN(16) Vector3 laVertices[KI_MAX_POLYGON_SOUP_VERTICES];   // sp+0xC0
-        UnpackPolygonSoupVertices(laVertices, lPolygonSoup);
+        u16 luTriIndex, luQuad2Index, luTri4Index;
 
-        const PolygonSoupPoly* lpPoly =
-            reinterpret_cast<const PolygonSoupPoly*>(lPolygonSoup.GetPolygon(0));
+        u16 luQuadCount = lPolygonSoup.GetNumQuads();
+        u16 luTriCount = lPolygonSoup.GetNumTriangles();
+        u16 luQuad2Count = luQuadCount / 2;
+        u16 luTri4Count = luTriCount / 4;
+        u16 luQuadRemaining = luQuadCount - luQuad2Count * 2;
+        u16 luTriRemaining = luTriCount - luTri4Count * 4;
 
-        // --- the quad PAIRS (0x82845690..0x828457E8) ---------------------------
-        for (u16 lu16Pair = 0; lu16Pair < lu16NumQuadPairs; ++lu16Pair, lpPoly += 2)
+        MaskScalar lTrueResult(VecNor(VecGetZero(), VecGetZero()));
+        MaskScalar lFalseResult(VecGetZero());
+
+        Vector3 laVectors[256];
+        UnpackPolygonSoupVertices(laVectors, lPolygonSoup);
+
+        const PolygonSoupPoly* lpPoly = reinterpret_cast<const PolygonSoupPoly*>(lPolygonSoup.GetPolygon(0));
+
+        for (luQuad2Index = 0; luQuad2Index < luQuad2Count; luQuad2Index++)
         {
-            const u8* lpau8A = lpPoly[0].mau8VertexIndex;
-            const u8* lpau8B = lpPoly[1].mau8VertexIndex;
-            const SphereSoupLane laLanes[4] =
-            {
-                { &laVertices[lpau8A[0]], &laVertices[lpau8A[1]], &laVertices[lpau8A[2]] },   // (A0,A1,A2)
-                { &laVertices[lpau8A[3]], &laVertices[lpau8A[2]], &laVertices[lpau8A[1]] },   // (A3,A2,A1)
-                { &laVertices[lpau8B[0]], &laVertices[lpau8B[1]], &laVertices[lpau8B[2]] },   // (B0,B1,B2)
-                { &laVertices[lpau8B[3]], &laVertices[lpau8B[2]], &laVertices[lpau8B[1]] },   // (B3,B2,B1)
-            };
-            const Triangle4::Mask4 lMask = TestSphereLanes(lSphere, laLanes);
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                if (SphereSoupLaneHit(lMask, liLane))
-                {
-                    return SphereSoupAnswer(true);   // 0x82845B5C
-                }
-            }
-        }
-
-        // --- the odd quad (0x828457EC..0x828458BC) ------------------------------
-        if (lu16NumOddQuads != 0)
-        {
-            const u8* lpau8Q = lpPoly->mau8VertexIndex;
-            const SphereSoupLane lLane0 = { &laVertices[lpau8Q[0]], &laVertices[lpau8Q[1]], &laVertices[lpau8Q[2]] };
-            const SphereSoupLane lLane1 = { &laVertices[lpau8Q[3]], &laVertices[lpau8Q[2]], &laVertices[lpau8Q[1]] };
-            const SphereSoupLane laLanes[4] = { lLane0, lLane1, lLane0, lLane1 };   // lanes 2/3: self-merge duplicates
-            const Triangle4::Mask4 lMask = TestSphereLanes(lSphere, laLanes);
-            for (s32 liLane = 0; liLane < 2; ++liLane)
-            {
-                if (SphereSoupLaneHit(lMask, liLane))
-                {
-                    return SphereSoupAnswer(true);
-                }
-            }
-            ++lpPoly;
-        }
-
-        // --- the triangle QUARTETS (0x828458C0..0x82845A7C) ---------------------
-        for (u16 lu16Quartet = 0; lu16Quartet < lu16NumTriangleQuartets; ++lu16Quartet, lpPoly += 4)
-        {
-            SphereSoupLane laLanes[4];
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                const u8* lpau8T = lpPoly[liLane].mau8VertexIndex;
-                laLanes[liLane].mpVertex0 = &laVertices[lpau8T[0]];
-                laLanes[liLane].mpVertex1 = &laVertices[lpau8T[1]];
-                laLanes[liLane].mpVertex2 = &laVertices[lpau8T[2]];
-            }
-            const Triangle4::Mask4 lMask = TestSphereLanes(lSphere, laLanes);
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                if (SphereSoupLaneHit(lMask, liLane))
-                {
-                    return SphereSoupAnswer(true);
-                }
-            }
-        }
-
-        // --- the odd triangles, one kernel call each (0x82845A80..0x82845B3C) ---
-        for (u16 lu16Triangle = 0; lu16Triangle < lu16NumOddTriangles; ++lu16Triangle, ++lpPoly)
-        {
-            const u8* lpau8T = lpPoly->mau8VertexIndex;
-            const SphereSoupLane lLane = { &laVertices[lpau8T[0]], &laVertices[lpau8T[1]], &laVertices[lpau8T[2]] };
-            const SphereSoupLane laLanes[4] = { lLane, lLane, lLane, lLane };   // the triangle splatted
-            const Triangle4::Mask4 lMask = TestSphereLanes(lSphere, laLanes);
-            if (SphereSoupLaneHit(lMask, 0))
-            {
-                return SphereSoupAnswer(true);
-            }
-        }
-
-        return SphereSoupAnswer(false);   // 0x82845B40
-    }
-
-    // ============================================================================
-    // The DOUBLE-SIDED yes/no line-vs-soup family:
-    //   IntersectLinePolySoupTriangleDoubleSided   (112, straight-line VMX)
-    //   IntersectLinePolySoupTriangleDoubleSided4  (58, four calls of the above)
-    //   TestLinePolygonSoupDoubleSided             (326, the soup walk)
-    // under BaseCollisionGenerator::TestLineAgainstPolySoupListDoubleSided.
-    //
-    // The single-triangle kernel, read off its instruction stream (inputs: the three
-    // vertices, the segment's start S and end E, and the t out slot):
-    //   e01 = V1-V0, e12 = V2-V1, e20 = V0-V2 (three vsubfp);
-    //   N   = normalize(e01 x e12): the yzx-permute cross (`vpermwi128 0x63` x2,
-    //         vmulfp128, vnmsubfp, `vpermwi128 0x63`), vmsum3fp128, vrsqrtefp + two
-    //         Newton-Raphson steps (0.5 = `vcfsx 1,1`), a multiply;
-    //   oXY = normalize(eXY x N) for the three edges, the same idiom each;
-    //   denom = E.N - S.N, num = V0.N - S.N, t = num * refine(vrefp(denom)) (two
-    //         Newton-Raphson steps), stored splatted to the out slot;
-    //   P = (E-S)*t + S; fXY = (P - VX).oXY; cXY = (0 >= fXY);
-    //   hit = ((c01&c12&c20) | (!c01&!c12&!c20)) & !(denom == 0) & (t >= 0) & !(t > 1).
-    // There is no facing term: that is the whole difference from the single-sided
-    // kernel (which also leaves its normal and edge vectors unnormalised). The
-    // normalisations are kept, because they decide the degenerate cases: a zero-length
-    // normal or edge vector makes 0 * (1/sqrt(0)) a NaN, and every compare against a
-    // NaN is false.
-    //
-    // Native implementation: the actual estimates and both refinement steps,
-    // cross-product multiply/subtract boundaries, dot instructions and compares
-    // execute as VMX. Whole emitted single/four-call functions are compared with
-    // ARTIST, including complete parameter outputs and IEEE edge cases.
-    // ============================================================================
-    namespace
-    {
-        inline rw::math::vpu::MaskScalar LineSoupMask(bool lbHit)
-        {
-            rw::math::vpu::MaskScalar lMask;
-            const u32 luLane = lbHit ? 0xFFFFFFFFu : 0u;
-            std::memcpy(&lMask.mV.x, &luLane, sizeof(u32));
-            std::memcpy(&lMask.mV.y, &luLane, sizeof(u32));
-            std::memcpy(&lMask.mV.z, &luLane, sizeof(u32));
-            std::memcpy(&lMask.mV.w, &luLane, sizeof(u32));
-            return lMask;
-        }
-
-        // ARTIST 8283983C..8283987C: rounded cross product, native length
-        // estimate and two distinct Newton-Raphson refinement steps.
-        __forceinline __vector4 LineSoupCross(__vector4 a, __vector4 b)
-        {
-            const __vector4 ayzx = __vpermwi(a, 0x63);
-            const __vector4 byzx = __vpermwi(b, 0x63);
-            const __vector4 first = __vmulfp(a, byzx);
-            return __vpermwi(__vnmsubfp(ayzx, b, first), 0x63);
-        }
-        __forceinline __vector4 LineSoupNormalize(__vector4 v)
-        {
-            const __vector4 d = __vmsum3fp(v, v);
-            const __vector4 one = XMVectorReplicate(1.0f);
-            const __vector4 half = XMVectorReplicate(0.5f);
-            __vector4 x = __vrsqrtefp(d);
-            for (int i = 0; i != 2; ++i)
-            {
-                const __vector4 square = __vmulfp(x, x);
-                const __vector4 halfX = __vmulfp(x, half);
-                const __vector4 error = __vnmsubfp(d, square, one);
-                x = __vmaddfp(halfX, error, x);
-            }
-            return __vmulfp(v, x);
-        }
-        __forceinline __vector4 LineSoupReciprocal(__vector4 d)
-        {
-            const __vector4 one = XMVectorReplicate(1.0f);
-            __vector4 x = __vrefp(d);
-            for (int i = 0; i != 2; ++i)
-                x = __vmaddfp(x, __vnmsubfp(x, d, one), x);
-            return x;
-        }
-    }
-
-    rw::math::vpu::MaskScalar IntersectLinePolySoupTriangleDoubleSided(const Vector3& lVertex0,
-                                                                       const Vector3& lVertex1,
-                                                                       const Vector3& lVertex2,
-                                                                       const Vector3& lLineStart,
-                                                                       const Vector3& lLineEnd,
-                                                                       VecFloat&      lrParam)
-    {
-        const __vector4 v0 = __lvx(&lVertex0, 0), v1 = __lvx(&lVertex1, 0), v2 = __lvx(&lVertex2, 0);
-        const __vector4 start = __lvx(&lLineStart, 0), end = __lvx(&lLineEnd, 0);
-        const __vector4 e01 = __vsubfp(v1, v0), e12 = __vsubfp(v2, v1), e20 = __vsubfp(v0, v2);
-        const __vector4 normal = LineSoupNormalize(LineSoupCross(e01, e12));
-        const __vector4 o01 = LineSoupNormalize(LineSoupCross(e01, normal));
-        const __vector4 o12 = LineSoupNormalize(LineSoupCross(e12, normal));
-        const __vector4 o20 = LineSoupNormalize(LineSoupCross(e20, normal));
-        const __vector4 dotStart = __vmsum3fp(start, normal);
-        const __vector4 denom = __vsubfp(__vmsum3fp(end, normal), dotStart);
-        const __vector4 numerator = __vsubfp(__vmsum3fp(v0, normal), dotStart);
-        const __vector4 t = __vmulfp(LineSoupReciprocal(denom), numerator);
-        __stvx(t, &lrParam, 0);
-        const __vector4 point = __vmaddfp(__vsubfp(end, start), t, start);
-        const __vector4 zero = __vzero();
-        const __vector4 c01 = __vcmpgefp(zero, __vmsum3fp(__vsubfp(point, v0), o01));
-        const __vector4 c12 = __vcmpgefp(zero, __vmsum3fp(__vsubfp(point, v1), o12));
-        const __vector4 c20 = __vcmpgefp(zero, __vmsum3fp(__vsubfp(point, v2), o20));
-        const __vector4 all = __vand(__vand(c01, c12), c20);
-        const __vector4 none = __vnor(__vor(__vor(c01, c12), c20), __vor(__vor(c01, c12), c20));
-        const __vector4 onSegment = __vand(__vcmpgefp(t, zero), __vnor(__vcmpgtfp(t, XMVectorReplicate(1.0f)), __vcmpgtfp(t, XMVectorReplicate(1.0f))));
-        const __vector4 nonzero = __vnor(__vcmpeqfp(denom, zero), __vcmpeqfp(denom, zero));
-        rw::math::vpu::MaskScalar result;
-        __stvx(__vand(__vand(__vor(all, none), nonzero), onSegment), &result, 0);
-        return result;
-    }
-
-    u32 IntersectLinePolySoupTriangleDoubleSided4(const Vector3  laV0[4],
-                                                  const Vector3  laV1[4],
-                                                  const Vector3  laV2[4],
-                                                  const Vector3& lLineStart,
-                                                  const Vector3& lLineEnd,
-                                                  f32            lafOutT[4])
-    {
-        u32 lu32HitMask = 0;
-        for (s32 liLane = 0; liLane < 4; ++liLane)
-        {
-            VecFloat lParam;
-            if (IntersectLinePolySoupTriangleDoubleSided(laV0[liLane], laV1[liLane], laV2[liLane],
-                                                         lLineStart, lLineEnd, lParam).GetBool())
-            {
-                lu32HitMask |= (1u << liLane);
-            }
-            lafOutT[liLane] = lParam.mV.x;
-        }
-        return lu32HitMask;
-    }
-
-    // TestLinePolygonSoupDoubleSided. The counts are the all-hits sibling's (the triangle
-    // count a u8 difference, `subf ; clrlwi 24`); the triangle lanes of each batch are the
-    // single-sided family's: a quad pair is (A0,A1,A2) (A3,A2,A1) (B0,B1,B2) (B3,B2,B1),
-    // the odd quad fills lanes 0/1 (2/3 duplicate them and are not read), a quartet is lane
-    // k = poly k, an odd triangle fills every lane and only lane 0 is read. Lanes are read
-    // in order (`vspltw k ; vcmpeqfp128.` against zero) and the first hit returns the
-    // all-ones mask; the walk falling through returns zero.
-    rw::math::vpu::MaskScalar TestLinePolygonSoupDoubleSided(const PolygonSoup& lPolygonSoup,
-                                                             const Vector3&     lLineStart,
-                                                             const Vector3&     lLineEnd)
-    {
-        const u8  lu8NumQuads         = lPolygonSoup.mu8NumQuads;
-        const u8  lu8NumTriangles     = static_cast<u8>(lPolygonSoup.mu8NumPolygons - lPolygonSoup.mu8NumQuads);
-        const u16 lu16NumQuadPairs    = static_cast<u16>(lu8NumQuads >> 1);
-        const u16 lu16NumOddQuads     = static_cast<u16>(lu8NumQuads - 2u * lu16NumQuadPairs);
-        const u16 lu16NumQuartets     = static_cast<u16>(lu8NumTriangles >> 2);
-        const u16 lu16NumOddTriangles = static_cast<u16>(lu8NumTriangles - 4u * lu16NumQuartets);
-
-        CGS_ALIGN(16) Vector3 laVertices[KI_MAX_POLYGON_SOUP_VERTICES];
-        UnpackPolygonSoupVertices(laVertices, lPolygonSoup);
-
-        const PolygonSoupPoly* lpPoly =
-            reinterpret_cast<const PolygonSoupPoly*>(lPolygonSoup.GetPolygon(0));
-
-        Vector3 laV0[4], laV1[4], laV2[4];
-        f32     lafT[4];
-
-        for (u16 lu16Pair = 0; lu16Pair < lu16NumQuadPairs; ++lu16Pair, lpPoly += 2)
-        {
-            const u8* lpau8A = lpPoly[0].mau8VertexIndex;
-            const u8* lpau8B = lpPoly[1].mau8VertexIndex;
-
-            laV0[0] = laVertices[lpau8A[0]]; laV1[0] = laVertices[lpau8A[1]]; laV2[0] = laVertices[lpau8A[2]];
-            laV0[1] = laVertices[lpau8A[3]]; laV1[1] = laVertices[lpau8A[2]]; laV2[1] = laVertices[lpau8A[1]];
-            laV0[2] = laVertices[lpau8B[0]]; laV1[2] = laVertices[lpau8B[1]]; laV2[2] = laVertices[lpau8B[2]];
-            laV0[3] = laVertices[lpau8B[3]]; laV1[3] = laVertices[lpau8B[2]]; laV2[3] = laVertices[lpau8B[1]];
-
-            if (IntersectLinePolySoupTriangleDoubleSided4(laV0, laV1, laV2, lLineStart, lLineEnd, lafT) != 0)
-            {
-                return LineSoupMask(true);
-            }
-        }
-
-        if (lu16NumOddQuads != 0)
-        {
-            const u8* lpau8A = lpPoly->mau8VertexIndex;
+            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
             ++lpPoly;
 
-            laV0[0] = laVertices[lpau8A[0]]; laV1[0] = laVertices[lpau8A[1]]; laV2[0] = laVertices[lpau8A[2]];
-            laV0[1] = laVertices[lpau8A[3]]; laV1[1] = laVertices[lpau8A[2]]; laV2[1] = laVertices[lpau8A[1]];
-            laV0[2] = laV0[0]; laV1[2] = laV1[0]; laV2[2] = laV2[0];
-            laV0[3] = laV0[1]; laV1[3] = laV1[1]; laV2[3] = laV2[1];
+            Vector3 lQ1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lQ1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lQ1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lQ1V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            ++lpPoly;
 
-            if ((IntersectLinePolySoupTriangleDoubleSided4(laV0, laV1, laV2, lLineStart, lLineEnd, lafT) & 3u) != 0)
+            Mask4 lMask(PolySoupTestSphereQuad2(lSphere, lQ0V0.mV, lQ0V1.mV, lQ0V2.mV, lQ0V3.mV, lQ1V0.mV, lQ1V1.mV, lQ1V2.mV, lQ1V3.mV));
+
+            if (lMask.GetX().GetBool())
             {
-                return LineSoupMask(true);
+                return lTrueResult;
+            }
+            if (lMask.GetY().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetZ().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetW().GetBool())
+            {
+                return lTrueResult;
             }
         }
 
-        for (u16 lu16Quartet = 0; lu16Quartet < lu16NumQuartets; ++lu16Quartet, lpPoly += 4)
+        if (luQuadRemaining)
         {
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                const u8* lpau8T = lpPoly[liLane].mau8VertexIndex;
-                laV0[liLane] = laVertices[lpau8T[0]];
-                laV1[liLane] = laVertices[lpau8T[1]];
-                laV2[liLane] = laVertices[lpau8T[2]];
-            }
+            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            ++lpPoly;
 
-            if (IntersectLinePolySoupTriangleDoubleSided4(laV0, laV1, laV2, lLineStart, lLineEnd, lafT) != 0)
+            Mask4 lMask(PolySoupTestSphereQuad2(lSphere, lQ0V0.mV, lQ0V1.mV, lQ0V2.mV, lQ0V3.mV, lQ0V0.mV, lQ0V1.mV, lQ0V2.mV, lQ0V3.mV));
+
+            if (lMask.GetX().GetBool())
             {
-                return LineSoupMask(true);
+                return lTrueResult;
+            }
+            if (lMask.GetY().GetBool())
+            {
+                return lTrueResult;
             }
         }
 
-        for (u16 lu16Odd = 0; lu16Odd < lu16NumOddTriangles; ++lu16Odd, ++lpPoly)
+        for (luTri4Index = 0; luTri4Index < luTri4Count; luTri4Index++)
         {
-            const u8* lpau8T = lpPoly->mau8VertexIndex;
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                laV0[liLane] = laVertices[lpau8T[0]];
-                laV1[liLane] = laVertices[lpau8T[1]];
-                laV2[liLane] = laVertices[lpau8T[2]];
-            }
+            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
 
-            if ((IntersectLinePolySoupTriangleDoubleSided4(laV0, laV1, laV2, lLineStart, lLineEnd, lafT) & 1u) != 0)
+            Vector3 lT1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
+
+            Vector3 lT2V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT2V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT2V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
+
+            Vector3 lT3V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT3V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT3V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
+
+            Mask4 lMask(TestSphereTriangle4(lSphere, lT0V0.mV, lT0V1.mV, lT0V2.mV, lT1V0.mV, lT1V1.mV, lT1V2.mV,
+                                            lT2V0.mV, lT2V1.mV, lT2V2.mV, lT3V0.mV, lT3V1.mV, lT3V2.mV));
+
+            if (lMask.GetX().GetBool())
             {
-                return LineSoupMask(true);
+                return lTrueResult;
+            }
+            if (lMask.GetY().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetZ().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetW().GetBool())
+            {
+                return lTrueResult;
             }
         }
 
-        return LineSoupMask(false);
+        for (luTriIndex = 0; luTriIndex < luTriRemaining; luTriIndex++)
+        {
+            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
+
+            Mask4 lMask(TestSphereTriangle4(lSphere, lT0V0.mV, lT0V1.mV, lT0V2.mV, lT0V0.mV, lT0V1.mV, lT0V2.mV,
+                                            lT0V0.mV, lT0V1.mV, lT0V2.mV, lT0V0.mV, lT0V1.mV, lT0V2.mV));
+
+            if (lMask.GetX().GetBool())
+            {
+                return lTrueResult;
+            }
+        }
+
+        return lFalseResult;
+    }
+
+    // ARTIST 0x82839818, DWARF :890.
+    inline rw::math::vpu::MaskScalar IntersectLinePolySoupTriangleDoubleSided(Vector3 lVert0, Vector3 lVert1, Vector3 lVert2,
+                                                                       Vector3 lLineStart, Vector3 lLineEnd, VecFloat& lOutParam)
+    {
+        using rw::math::vpu::GetVecFloat_One;
+        using rw::math::vpu::GetVecFloat_Zero;
+        using rw::math::vpu::MaskScalar;
+
+        Vector3 lEdge0 = lVert1 - lVert0;
+        Vector3 lEdge1 = lVert2 - lVert1;
+        Vector3 lEdge2 = lVert0 - lVert2;
+        Vector3 lNormal = Normalize(Cross(lEdge0, lEdge1));
+        Vector3 lOut0 = Normalize(Cross(lEdge0, lNormal));
+        Vector3 lOut1 = Normalize(Cross(lEdge1, lNormal));
+        Vector3 lOut2 = Normalize(Cross(lEdge2, lNormal));
+
+        VecFloat lTriPlaneOffset = Dot(lVert0, lNormal);
+        VecFloat lStartPlaneOffset = Dot(lLineStart, lNormal);
+        VecFloat lEndPlaneOffset = Dot(lLineEnd, lNormal);
+        VecFloat lPlaneLength = lEndPlaneOffset - lStartPlaneOffset;
+        VecFloat lParam = (lTriPlaneOffset - lStartPlaneOffset) / lPlaneLength;
+        Vector3 lPosition = lLineStart + (lLineEnd - lLineStart) * lParam;
+
+        VecFloat lrU = Dot(lPosition - lVert0, lOut0);
+        VecFloat lrV = Dot(lPosition - lVert1, lOut1);
+        VecFloat lrW = Dot(lPosition - lVert2, lOut2);
+
+        MaskScalar lAllPositive = And(And(CompLessThan(GetVecFloat_Zero(), lrU), CompLessThan(GetVecFloat_Zero(), lrV)),
+                                      CompLessThan(GetVecFloat_Zero(), lrW));
+        MaskScalar lAllNegative = And(And(CompGreaterEqual(GetVecFloat_Zero(), lrU), CompGreaterEqual(GetVecFloat_Zero(), lrV)),
+                                      CompGreaterEqual(GetVecFloat_Zero(), lrW));
+
+        lOutParam = lParam;
+
+        MaskScalar lRayIntersects = Or(lAllPositive, lAllNegative);
+        MaskScalar lNoneParallel = CompNotEqual(lPlaneLength, GetVecFloat_Zero());
+        MaskScalar lLinePlaneIntersects = And(CompGreaterEqual(lParam, GetVecFloat_Zero()), CompLessEqual(lParam, GetVecFloat_One()));
+
+        return And(And(lRayIntersects, lNoneParallel), lLinePlaneIntersects);
+    }
+
+    // ARTIST 0x828399D8, DWARF :1148.
+    inline rw::math::vpu::Mask4 IntersectLinePolySoupTriangleDoubleSided4(
+        Vector3 lT0Vert0, Vector3 lT0Vert1, Vector3 lT0Vert2, Vector3 lT1Vert0, Vector3 lT1Vert1, Vector3 lT1Vert2,
+        Vector3 lT2Vert0, Vector3 lT2Vert1, Vector3 lT2Vert2, Vector3 lT3Vert0, Vector3 lT3Vert1, Vector3 lT3Vert2,
+        Vector3 lLineStart, Vector3 lLineEnd,
+        VecFloat& lOutT0Result, VecFloat& lOutT1Result, VecFloat& lOutT2Result, VecFloat& lOutT3Result)
+    {
+        rw::math::vpu::Mask4 lResult;
+
+        lResult.SetX(IntersectLinePolySoupTriangleDoubleSided(lT0Vert0, lT0Vert1, lT0Vert2, lLineStart, lLineEnd, lOutT0Result));
+        lResult.SetY(IntersectLinePolySoupTriangleDoubleSided(lT1Vert0, lT1Vert1, lT1Vert2, lLineStart, lLineEnd, lOutT1Result));
+        lResult.SetZ(IntersectLinePolySoupTriangleDoubleSided(lT2Vert0, lT2Vert1, lT2Vert2, lLineStart, lLineEnd, lOutT2Result));
+        lResult.SetW(IntersectLinePolySoupTriangleDoubleSided(lT3Vert0, lT3Vert1, lT3Vert2, lLineStart, lLineEnd, lOutT3Result));
+
+        return lResult;
+    }
+
+    // DWARF :1220: each quad is the triangles 0-1-2 and 3-2-1.
+    inline rw::math::vpu::Mask4 IntersectLinePolySoupQuadDoubleSided2(
+        Vector3 lQuad0Vertex0, Vector3 lQuad0Vertex1, Vector3 lQuad0Vertex2, Vector3 lQuad0Vertex3,
+        Vector3 lQuad1Vertex0, Vector3 lQuad1Vertex1, Vector3 lQuad1Vertex2, Vector3 lQuad1Vertex3,
+        Vector3 lLineStart, Vector3 lLineEnd,
+        VecFloat& lOutT0Result, VecFloat& lOutT1Result, VecFloat& lOutT2Result, VecFloat& lOutT3Result)
+    {
+        return IntersectLinePolySoupTriangleDoubleSided4(lQuad0Vertex0, lQuad0Vertex1, lQuad0Vertex2,
+                                                         lQuad0Vertex3, lQuad0Vertex2, lQuad0Vertex1,
+                                                         lQuad1Vertex0, lQuad1Vertex1, lQuad1Vertex2,
+                                                         lQuad1Vertex3, lQuad1Vertex2, lQuad1Vertex1,
+                                                         lLineStart, lLineEnd,
+                                                         lOutT0Result, lOutT1Result, lOutT2Result, lOutT3Result);
+    }
+
+    // ARTIST 0x8283B780, DWARF :1450.
+    rw::math::vpu::MaskScalar TestLinePolygonSoupDoubleSided(const PolygonSoup& lPolygonSoup, Vector3 lLineStart, Vector3 lLineEnd)
+    {
+        using rw::math::vpu::Mask4;
+        using rw::math::vpu::MaskScalar;
+        using rw::math::vpl::VecGetZero;
+        using rw::math::vpl::VecNor;
+
+        u16 luTriIndex, luQuad2Index, luTri4Index;
+
+        VecFloat lT0Result;
+        VecFloat lT1Result;
+        VecFloat lT2Result;
+        VecFloat lT3Result;
+
+        u16 luQuadCount = lPolygonSoup.GetNumQuads();
+        u16 luTriCount = lPolygonSoup.GetNumTriangles();
+        u16 luQuad2Count = luQuadCount / 2;
+        u16 luTri4Count = luTriCount / 4;
+        u16 luQuadRemaining = luQuadCount - luQuad2Count * 2;
+        u16 luTriRemaining = luTriCount - luTri4Count * 4;
+
+        MaskScalar lTrueResult(VecNor(VecGetZero(), VecGetZero()));
+        MaskScalar lFalseResult(VecGetZero());
+
+        Vector3 laVectors[256];
+        UnpackPolygonSoupVertices(laVectors, lPolygonSoup);
+
+        const PolygonSoupPoly* lpPoly = reinterpret_cast<const PolygonSoupPoly*>(lPolygonSoup.GetPolygon(0));
+
+        for (luQuad2Index = 0; luQuad2Index < luQuad2Count; luQuad2Index++)
+        {
+            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            ++lpPoly;
+
+            Vector3 lQ1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lQ1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lQ1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lQ1V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            ++lpPoly;
+
+            Mask4 lMask = IntersectLinePolySoupQuadDoubleSided2(lQ0V0, lQ0V1, lQ0V2, lQ0V3, lQ1V0, lQ1V1, lQ1V2, lQ1V3,
+                                                                lLineStart, lLineEnd, lT0Result, lT1Result, lT2Result, lT3Result);
+
+            if (lMask.GetX().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetY().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetZ().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetW().GetBool())
+            {
+                return lTrueResult;
+            }
+        }
+
+        if (luQuadRemaining)
+        {
+            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            ++lpPoly;
+
+            Mask4 lMask = IntersectLinePolySoupQuadDoubleSided2(lQ0V0, lQ0V1, lQ0V2, lQ0V3, lQ0V0, lQ0V1, lQ0V2, lQ0V3,
+                                                                lLineStart, lLineEnd, lT0Result, lT1Result, lT1Result, lT1Result);
+
+            if (lMask.GetX().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetY().GetBool())
+            {
+                return lTrueResult;
+            }
+        }
+
+        for (luTri4Index = 0; luTri4Index < luTri4Count; luTri4Index++)
+        {
+            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
+
+            Vector3 lT1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
+
+            Vector3 lT2V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT2V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT2V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
+
+            Vector3 lT3V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT3V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT3V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
+
+            Mask4 lMask = IntersectLinePolySoupTriangleDoubleSided4(lT0V0, lT0V1, lT0V2, lT1V0, lT1V1, lT1V2, lT2V0, lT2V1, lT2V2, lT3V0, lT3V1, lT3V2,
+                                                                    lLineStart, lLineEnd, lT0Result, lT1Result, lT2Result, lT3Result);
+
+            if (lMask.GetX().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetY().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetZ().GetBool())
+            {
+                return lTrueResult;
+            }
+            if (lMask.GetW().GetBool())
+            {
+                return lTrueResult;
+            }
+        }
+
+        for (luTriIndex = 0; luTriIndex < luTriRemaining; luTriIndex++)
+        {
+            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
+            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
+            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            ++lpPoly;
+
+            Mask4 lMask = IntersectLinePolySoupTriangleDoubleSided4(lT0V0, lT0V1, lT0V2, lT0V0, lT0V1, lT0V2, lT0V0, lT0V1, lT0V2, lT0V0, lT0V1, lT0V2,
+                                                                    lLineStart, lLineEnd, lT0Result, lT1Result, lT2Result, lT3Result);
+
+            if (lMask.GetX().GetBool())
+            {
+                return lTrueResult;
+            }
+        }
+
+        return lFalseResult;
     }
 }

@@ -18,6 +18,10 @@
 
 // ARTIST's __FILE__ for this header's inline asserts (0x820C1058, through the GameShared include path).
 #define CGS_ARTIST_CGSFRUSTUM_FILE "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsFrustum.h"
+// GetPlane is expanded with this path in the scene manager and with the absolute one in CgsFrustum.cpp (0x820DF600).
+#ifndef CGS_ARTIST_CGSFRUSTUM_GETPLANE_FILE
+#define CGS_ARTIST_CGSFRUSTUM_GETPLANE_FILE CGS_ARTIST_CGSFRUSTUM_FILE
+#endif
 
 namespace CgsGraphics
 {
@@ -50,7 +54,7 @@ namespace CgsGeometric
         // CalcVertices @ 0x82840DF8 -- solve the eight frustum corners as
         // plane-triple intersections and write them to lapVerts[0..7].
         // Body in CgsFrustum.cpp (reconstructed 2026-08-12, shadow-cascade wave).
-        void CalcVertices(Vector4* lapVerts) const;
+        void CalcVertices(Vector4* lpPointsOut) const;
 
         // ARTIST DebugRender @ 0x82845EC0 and DebugRenderCustomPlanes @ 0x82845BB8.
         // Both publish the original 3D debug draws through DebugInterface.
@@ -62,7 +66,7 @@ namespace CgsGeometric
         {
             CGS_ASSERT_AT(lePlaneId >= PlaneLeft && lePlaneId <= PlaneNear,
                           "lePlaneId >= PlaneLeft && lePlaneId <= PlaneNear",
-                          CGS_ARTIST_CGSFRUSTUM_FILE, 320);
+                          CGS_ARTIST_CGSFRUSTUM_GETPLANE_FILE, 320);
             return GetPlaneByIndex(static_cast<u32>(lePlaneId));
         }
 
@@ -77,6 +81,14 @@ namespace CgsGeometric
         // SoA lane for luPlaneIndex. Asserts luPlaneIndex < 8. Header-inline: body
         // below the class.
         void SetPlaneByIndex(u32 luPlaneIndex, const rw::collision::Plane& lPlane);
+
+        // DWARF :104 / :108: the plane as xyz + distance, without the asserts (inlined at each use in CalcVertices, ARTIST
+        // 0x82840DFC..0x82840FD0: the four swizzled lanes gathered, then the sign flip VectorToPlane also does).
+        rw::math::vpu::Vector3Plus GetPlaneVec3Plus(PlaneId lePlaneId) const
+        {
+            return GetPlaneByIndexVec3Plus(PlaneIdToIndex(lePlaneId));
+        }
+        rw::math::vpu::Vector3Plus GetPlaneByIndexVec3Plus(u32 luPlaneIndex) const;
 
         // IsSphereInFrustum @ 0x828AF020 -- true iff lSphere is on the inside
         // half-space of all 8 stored planes (SoA per-plane signed-distance test).
@@ -112,6 +124,9 @@ namespace CgsGeometric
         // form. Declared here (sibling ledger func, its own TU); called by
         // SetPlaneByIndex @ 0x827BAA48.
         Vector4 PlaneToVector(const rw::collision::Plane& lrPlane);
+
+        // DWARF :149.
+        u32 PlaneIdToIndex(PlaneId lePlaneId) const { return static_cast<u32>(lePlaneId); }
     };
 
     // IsSphereInFrustum @ 0x828AF020 is header-inline in the original: DWARF declares it at CgsFrustum.h:134 and lists its
@@ -168,6 +183,23 @@ namespace CgsGeometric
         {
             return VectorToPlane(Vector4(maSwizzledPlanes[4][luComponent], maSwizzledPlanes[5][luComponent],
                                          maSwizzledPlanes[6][luComponent], maSwizzledPlanes[7][luComponent]));
+        }
+    }
+
+    // DWARF :108.
+    inline rw::math::vpu::Vector3Plus Frustum::GetPlaneByIndexVec3Plus(u32 luPlaneIndex) const
+    {
+        u32 luComponent = luPlaneIndex & 3;
+
+        if (luPlaneIndex < 4)
+        {
+            return rw::math::vpu::Vector3Plus((-Vector4(maSwizzledPlanes[0][luComponent], maSwizzledPlanes[1][luComponent],
+                                                        maSwizzledPlanes[2][luComponent], maSwizzledPlanes[3][luComponent])).mV);
+        }
+        else
+        {
+            return rw::math::vpu::Vector3Plus((-Vector4(maSwizzledPlanes[4][luComponent], maSwizzledPlanes[5][luComponent],
+                                                        maSwizzledPlanes[6][luComponent], maSwizzledPlanes[7][luComponent])).mV);
         }
     }
 

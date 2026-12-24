@@ -25,7 +25,8 @@
 // passes exactly these, six in r5..r10 and ten on the stack.
 // ============================================================================
 
-#include "BrnCommonTypes.h"   // Vector3 / Vector3Plus / VecFloat (rw::math::vpu aliases)
+#include "BrnCommonTypes.h"
+#include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // Vector3 / Vector3Plus / VecFloat (rw::math::vpu aliases)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 
 namespace CgsGeometric
@@ -158,4 +159,59 @@ namespace CgsGeometric
                                                                  Vector3&           lOutTriangleNormal,
                                                                  Vector3Plus&       lOutSphereContactPoint,
                                                                  Vector3Plus&       lOutTriangleContactPoint);
+
+    // DWARF CgsTriangleSphere.cpp:2631 (ARTIST 0x8283FD50).
+    rw::math::vpu::VectorIntrinsic TestSphereTriangle4SOA(
+        const Sphere& lSphere,
+        rw::math::vpu::VectorIntrinsicInParam lVertex0X, rw::math::vpu::VectorIntrinsicInParam lVertex0Y, rw::math::vpu::VectorIntrinsicInParam lVertex0Z,
+        rw::math::vpu::VectorIntrinsicInParam lVertex1X, rw::math::vpu::VectorIntrinsicInParam lVertex1Y, rw::math::vpu::VectorIntrinsicInParam lVertex1Z,
+        rw::math::vpu::VectorIntrinsicInParam lVertex2X, rw::math::vpu::VectorIntrinsicInParam lVertex2Y, rw::math::vpu::VectorIntrinsicInParam lVertex2Z);
+
+    // DWARF CgsTriangleSphere.cpp:2966: the same with whole vertices, inlined by the soup tests (ARTIST 0x82844DF0..0x82844E3C).
+    inline rw::math::vpu::VectorIntrinsic TestSphereTriangle4(
+        const Sphere& lSphere,
+        rw::math::vpu::VectorIntrinsicInParam lTri0Vertex0, rw::math::vpu::VectorIntrinsicInParam lTri0Vertex1, rw::math::vpu::VectorIntrinsicInParam lTri0Vertex2,
+        rw::math::vpu::VectorIntrinsicInParam lTri1Vertex0, rw::math::vpu::VectorIntrinsicInParam lTri1Vertex1, rw::math::vpu::VectorIntrinsicInParam lTri1Vertex2,
+        rw::math::vpu::VectorIntrinsicInParam lTri2Vertex0, rw::math::vpu::VectorIntrinsicInParam lTri2Vertex1, rw::math::vpu::VectorIntrinsicInParam lTri2Vertex2,
+        rw::math::vpu::VectorIntrinsicInParam lTri3Vertex0, rw::math::vpu::VectorIntrinsicInParam lTri3Vertex1, rw::math::vpu::VectorIntrinsicInParam lTri3Vertex2)
+    {
+        using namespace rw::math::vpl;
+
+        VectorIntrinsic lVertex0X, lVertex0Y, lVertex0Z, lVertex0W;
+        VectorIntrinsic lVertex1X, lVertex1Y, lVertex1Z, lVertex1W;
+        VectorIntrinsic lVertex2X, lVertex2Y, lVertex2Z, lVertex2W;
+
+        {
+            VectorIntrinsic temp0 = VecMergeHigh_Word(lTri0Vertex0, lTri2Vertex0);
+            VectorIntrinsic temp1 = VecMergeHigh_Word(lTri1Vertex0, lTri3Vertex0);
+            VectorIntrinsic temp2 = VecMergeLow_Word(lTri0Vertex0, lTri2Vertex0);
+            VectorIntrinsic temp3 = VecMergeLow_Word(lTri1Vertex0, lTri3Vertex0);
+            lVertex0X = VecMergeHigh_Word(temp0, temp1);
+            lVertex0Y = VecMergeLow_Word(temp0, temp1);
+            lVertex0Z = VecMergeHigh_Word(temp2, temp3);
+            lVertex0W = VecMergeLow_Word(temp2, temp3);
+        }
+        {
+            VectorIntrinsic temp0 = VecMergeHigh_Word(lTri0Vertex1, lTri2Vertex1);
+            VectorIntrinsic temp1 = VecMergeHigh_Word(lTri1Vertex1, lTri3Vertex1);
+            VectorIntrinsic temp2 = VecMergeLow_Word(lTri0Vertex1, lTri2Vertex1);
+            VectorIntrinsic temp3 = VecMergeLow_Word(lTri1Vertex1, lTri3Vertex1);
+            lVertex1X = VecMergeHigh_Word(temp0, temp1);
+            lVertex1Y = VecMergeLow_Word(temp0, temp1);
+            lVertex1Z = VecMergeHigh_Word(temp2, temp3);
+            lVertex1W = VecMergeLow_Word(temp2, temp3);
+        }
+        {
+            VectorIntrinsic temp0 = VecMergeHigh_Word(lTri0Vertex2, lTri2Vertex2);
+            VectorIntrinsic temp1 = VecMergeHigh_Word(lTri1Vertex2, lTri3Vertex2);
+            VectorIntrinsic temp2 = VecMergeLow_Word(lTri0Vertex2, lTri2Vertex2);
+            VectorIntrinsic temp3 = VecMergeLow_Word(lTri1Vertex2, lTri3Vertex2);
+            lVertex2X = VecMergeHigh_Word(temp0, temp1);
+            lVertex2Y = VecMergeLow_Word(temp0, temp1);
+            lVertex2Z = VecMergeHigh_Word(temp2, temp3);
+            lVertex2W = VecMergeLow_Word(temp2, temp3);
+        }
+
+        return TestSphereTriangle4SOA(lSphere, lVertex0X, lVertex0Y, lVertex0Z, lVertex1X, lVertex1Y, lVertex1Z, lVertex2X, lVertex2Y, lVertex2Z);
+    }
 }

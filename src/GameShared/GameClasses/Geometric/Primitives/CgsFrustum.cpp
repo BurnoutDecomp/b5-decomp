@@ -1,3 +1,4 @@
+#define CGS_ARTIST_CGSFRUSTUM_GETPLANE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\primitives\\CgsFrustum.h"   // 0x820DF600
 #include "GameShared/GameClasses/Geometric/Primitives/CgsFrustum.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"   // ARTIST: VEC_EPSILON ahead of the debug renderer's defaults (0x82CD2CB8)
@@ -7,7 +8,8 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // ARTIST: NULLResourcePtr between them and K_VERY_SMALL (0x82CD2CCC)
 
 #include "SDKs/EATech/include/rw/math/vpu/detail/vector4_operation_inline.h"
-#include <cmath>   // std::fabs (IntersectionOf3Planes)
+#include "SDKs/EATech/include/rw/math/vpu/matrix33_operation.h"   // Inverse / Transpose (CalcVertices)
+#include "SDKs/EATech/include/rw/math/vpu/detail/matrix33_operation_platform_inline.h"   // Mult(Vector3, Matrix33)
 
 // ============================================================================
 // CgsGeometric::Frustum -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -68,157 +70,7 @@
 
 namespace CgsGeometric
 {
-    namespace
-    {
-        // X360 byte_82F33088: initial image byte 0x01. The custom-plane consumer
-        // keeps a candidate only when it is inside all other planes, unless this
-        // byte is zero. No source-level symbol name is attested.
-        bool sbFrustumDebugClipCustomPlanesToHull = true;
 
-        // X360 dword_830390E4: initial image dword 0. ARTIST
-        // DebugRenderCustomPlanes resets it to zero on entry; no other source
-        // name or semantic use is established.
-        u32 guUnidentifiedFrustumDebugWord_830390E4 = 0;
-
-        inline Vector3 AddFrustumDebugVectors(const Vector3& lrA, const Vector3& lrB)
-        {
-            return Vector3(__vaddfp(lrA.mV, lrB.mV));
-        }
-
-        inline Vector3 ScaleFrustumDebugVector(const Vector3& lrA, f32 lfScale)
-        {
-            return Vector3(__vmulfp(lrA.mV, VecFloat(lfScale).mV));
-        }
-
-        inline Vector3 AddFrustumDebugPlane(const Vector3& lrA, const rw::collision::Plane& lrPlane)
-        {
-            return AddFrustumDebugVectors(lrA,
-                lrPlane.GetNormal());
-        }
-
-        // Preserve the X360 vadd order: (A+B)+C+D, then multiply by 1/4.
-        inline Vector3 AverageFrustumDebugFace(const Vector3& lrA, const Vector3& lrB,
-                                               const Vector3& lrC, const Vector3& lrD)
-        {
-            return ScaleFrustumDebugVector(
-                AddFrustumDebugVectors(AddFrustumDebugVectors(AddFrustumDebugVectors(lrA, lrB), lrC), lrD),
-                0.25f);
-        }
-
-        // The 8 stored lanes are a struct-of-arrays: maSwizzledPlanes[batch + comp]
-        // packs component `comp` of a batch's four planes across the float lanes,
-        // one plane per lane. Selecting plane (index & 3)'s component is picking the
-        // (index & 3)-th float -- the X360 does it with an lvsl-built vperm; these
-        // are the de-swizzled per-lane forms.
-        inline f32 LaneGet(const Vector4& lrLane, u32 luLane)
-        {
-            switch (luLane)
-            {
-            case 0:  return lrLane.mV.x;
-            case 1:  return lrLane.mV.y;
-            case 2:  return lrLane.mV.z;
-            default: return lrLane.mV.w;
-            }
-        }
-
-        inline void LaneSet(Vector4& lrLane, u32 luLane, f32 lfValue)
-        {
-            switch (luLane)
-            {
-            case 0:  lrLane.mV.x = lfValue; break;
-            case 1:  lrLane.mV.y = lfValue; break;
-            case 2:  lrLane.mV.z = lfValue; break;
-            default: lrLane.mV.w = lfValue; break;
-            }
-        }
-
-        // --------------------------------------------------------------------
-        // The 3x3 solve CalcVertices @0x82840DF8 has INLINED eight times.
-        //
-        // ⚠ THIS IS *NOT* THE SIBLING MEMBER Frustum::IntersectionOf3Planes
-        // @0x828415E8, and must not be re-expressed as a call to it. That one
-        // guards the solve with `|det| <= eps -> return false` (vandc against the
-        // sign splat, vcmpgtfp. against *unk_830393B0, an early `return 0` before
-        // the store). CalcVertices has NO branch of any kind -- straight-line from
-        // 0x82840DF8 to the final `stvx128 v0, r4, 112` -- so routing it through
-        // IntersectionOf3Planes would ADD a degeneracy early-out the binary does
-        // not have. IDA's line info attributes CalcVertices to
-        // SDKs/EATech/include/rw/math/vpu/detail/matrix33_operation_platform_inline.h
-        // (vs vector3_operation_inline.h for IntersectionOf3Planes): the original
-        // source solved it as an rwmath Matrix33 inverse-times-vector, which is
-        // why the console form runs in TRANSPOSED (per-component) registers.
-        //
-        // Given three planes with INWARD normals and `dot3(N, p) == D` (the form
-        // VectorToPlane returns and SetFromRwFrustum stores negated), Cramer:
-        //     p = ( D_a*(N_b x N_c) + D_b*(N_c x N_a) + D_c*(N_a x N_b) ) / det
-        //     det = dot3(N_a, N_b x N_c)
-        //
-        // Evaluation shape kept as the asm has it, because it decides the
-        // rounding:
-        //   * det is the COLUMN-0 cofactor expansion
-        //         a.x*(bxc).x + b.x*(cxa).x + c.x*(axb).x
-        //     (vmsum3fp128 v27, X, cross(Y,Z) over the transposed columns X/Y/Z),
-        //     not the row form dot3(a, bxc). Equal in exact arithmetic, and the
-        //     horizontal vmsum3fp's own summation order is not observable anyway.
-        //   * each cofactor is scaled by 1/det FIRST, then by its D and summed
-        //     (vmulfp128 . vmulfp128 . vmaddfp . vmaddfp).
-        //
-        // 1/det: the console does `vrefp` + TWO Newton-Raphson refinements
-        //     e = 1 - d*x ; x = x*e + x     (x2)
-        // which converges the ~12-bit VMX estimate to full float precision, so the
-        // refinement is emulating exact division rather than being relied on as an
-        // approximation -- project convention is then to use exact host math.
-        // ⚠ NO GUARD, deliberately: the X360 divides bare here (unlike
-        // IntersectionOf3Planes), so a degenerate triple yields inf/NaN on console
-        // too. Do not add a clamp. (Only pathological det == 0 differs at all:
-        // host 1/0 = +inf, console vrefp(0)+Newton = NaN. Neither is a defined
-        // result and no caller reaches it with a real frustum.)
-        // --------------------------------------------------------------------
-        inline Vector4 SolvePlaneTriple(const Vector4& lrA, const Vector4& lrB, const Vector4& lrC)
-        {
-            // Cofactor rows of the normal matrix (rows N_a, N_b, N_c).
-            const f32 lfBCx = lrB.mV.y * lrC.mV.z - lrB.mV.z * lrC.mV.y;
-            const f32 lfBCy = lrB.mV.z * lrC.mV.x - lrB.mV.x * lrC.mV.z;
-            const f32 lfBCz = lrB.mV.x * lrC.mV.y - lrB.mV.y * lrC.mV.x;
-
-            const f32 lfCAx = lrC.mV.y * lrA.mV.z - lrC.mV.z * lrA.mV.y;
-            const f32 lfCAy = lrC.mV.z * lrA.mV.x - lrC.mV.x * lrA.mV.z;
-            const f32 lfCAz = lrC.mV.x * lrA.mV.y - lrC.mV.y * lrA.mV.x;
-
-            const f32 lfABx = lrA.mV.y * lrB.mV.z - lrA.mV.z * lrB.mV.y;
-            const f32 lfABy = lrA.mV.z * lrB.mV.x - lrA.mV.x * lrB.mV.z;
-            const f32 lfABz = lrA.mV.x * lrB.mV.y - lrA.mV.y * lrB.mV.x;
-
-            // Cofactor expansion along column 0 -- vmsum3fp128 of the X column
-            // against cross(Ycolumn, Zcolumn).
-            const f32 lfDet    = lrA.mV.x * lfBCx + lrB.mV.x * lfCAx + lrC.mV.x * lfABx;
-            const f32 lfInvDet = 1.0f / lfDet;
-
-            // Accumulation order is the asm's: BC*D_a, then += CA*D_b, then
-            // += AB*D_c (vmulfp128 -> vmaddfp -> vmaddfp).
-            Vector4 lvPoint;
-            lvPoint.mV.x = ((lfBCx * lfInvDet) * lrA.mV.w
-                       + (lfCAx * lfInvDet) * lrB.mV.w)
-                       + (lfABx * lfInvDet) * lrC.mV.w;
-            lvPoint.mV.y = ((lfBCy * lfInvDet) * lrA.mV.w
-                       + (lfCAy * lfInvDet) * lrB.mV.w)
-                       + (lfABy * lfInvDet) * lrC.mV.w;
-            lvPoint.mV.z = ((lfBCz * lfInvDet) * lrA.mV.w
-                       + (lfCAz * lfInvDet) * lrB.mV.w)
-                       + (lfABz * lfInvDet) * lrC.mV.w;
-
-            // The console works four lanes wide and lane 3 of each assembled
-            // cofactor vector is the SoA duplicate of its Y component
-            // (v26/v30/v29 = (CX[k], CY[k], CZ[k], CY[k]) -- vmrghw/vmrglw of a
-            // 3-wide result into a 4-wide register), so the stored W comes out
-            // EQUAL TO Y, not 0 or 1. `stvx128` writes all sixteen bytes, so
-            // reproduce it. (Every reconstructed caller overwrites W with 1.0f
-            // before transforming, so this is inert downstream -- but it is what
-            // the binary leaves there.)
-            lvPoint.mV.w = lvPoint.mV.y;
-            return lvPoint;
-        }
-    }
 
     // ------------------------------------------------------------------------
     // VectorToPlane @ 0x82840DB0
@@ -399,34 +251,34 @@ namespace CgsGeometric
     // unrolled blocks are re-rolled into the loop below over exactly that table;
     // the emitted store offsets (0x00,0x10,...,0x70) fix the output order.
     // ------------------------------------------------------------------------
-    void Frustum::CalcVertices(Vector4* lapVerts) const
+    void Frustum::CalcVertices(Vector4* lpPointsOut) const
     {
-        // Stage 1: the six real planes, AoS, un-negated -- (Nx, Ny, Nz, D) with
-        // N pointing into the view volume and dot3(N, p) == D.
-        Vector4 laPlanes[6];
-        for (u32 luPlane = 0; luPlane < 6; ++luPlane)
-        {
-            const u32 luBatch = (luPlane >= 4) ? 4u : 0u;   // 4 SoA lanes per batch
-            const u32 luLane  = luPlane & 3u;
+        using rw::math::vpu::Matrix33;
+        using rw::math::vpu::Vector3Plus;
 
-            laPlanes[luPlane].mV.x = -LaneGet(maSwizzledPlanes[luBatch + 0], luLane);
-            laPlanes[luPlane].mV.y = -LaneGet(maSwizzledPlanes[luBatch + 1], luLane);
-            laPlanes[luPlane].mV.z = -LaneGet(maSwizzledPlanes[luBatch + 2], luLane);
-            laPlanes[luPlane].mV.w = -LaneGet(maSwizzledPlanes[luBatch + 3], luLane);
-        }
+        Vector3Plus lPlaneLeft = GetPlaneVec3Plus(PlaneLeft);
+        Vector3Plus lPlaneRight = GetPlaneVec3Plus(PlaneRight);
+        Vector3Plus lPlaneBottom = GetPlaneVec3Plus(PlaneBottom);
+        Vector3Plus lPlaneTop = GetPlaneVec3Plus(PlaneTop);
+        Vector3Plus lPlaneNear = GetPlaneVec3Plus(PlaneNear);
+        Vector3Plus lPlaneFar = GetPlaneVec3Plus(PlaneFar);
 
-        // Stage 2: bit 0 picks the horizontal plane, bit 1 the vertical, bit 2
-        // the depth -- exactly the store order the eight inlined blocks emit.
-        for (u32 luVert = 0; luVert < 8; ++luVert)
-        {
-            const PlaneId lHorizontal = ((luVert & 1u) != 0) ? PlaneRight : PlaneLeft;
-            const PlaneId lVertical   = ((luVert & 2u) != 0) ? PlaneTop   : PlaneBottom;
-            const PlaneId lDepth      = ((luVert & 4u) != 0) ? PlaneFar   : PlaneNear;
-
-            lapVerts[luVert] = SolvePlaneTriple(laPlanes[lHorizontal],
-                                                laPlanes[lVertical],
-                                                laPlanes[lDepth]);
-        }
+        lpPointsOut[0].mV = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneBottom.GetPlus(), lPlaneNear.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneBottom.GetVector3(), lPlaneNear.GetVector3())))).mV;
+        lpPointsOut[1].mV = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneBottom.GetPlus(), lPlaneNear.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneBottom.GetVector3(), lPlaneNear.GetVector3())))).mV;
+        lpPointsOut[2].mV = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneTop.GetPlus(), lPlaneNear.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneTop.GetVector3(), lPlaneNear.GetVector3())))).mV;
+        lpPointsOut[3].mV = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneTop.GetPlus(), lPlaneNear.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneTop.GetVector3(), lPlaneNear.GetVector3())))).mV;
+        lpPointsOut[4].mV = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneBottom.GetPlus(), lPlaneFar.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneBottom.GetVector3(), lPlaneFar.GetVector3())))).mV;
+        lpPointsOut[5].mV = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneBottom.GetPlus(), lPlaneFar.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneBottom.GetVector3(), lPlaneFar.GetVector3())))).mV;
+        lpPointsOut[6].mV = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneTop.GetPlus(), lPlaneFar.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneTop.GetVector3(), lPlaneFar.GetVector3())))).mV;
+        lpPointsOut[7].mV = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneTop.GetPlus(), lPlaneFar.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneTop.GetVector3(), lPlaneFar.GetVector3())))).mV;
     }
 
     // ------------------------------------------------------------------------
@@ -441,55 +293,46 @@ namespace CgsGeometric
     void Frustum::DebugRender() const
     {
         CgsDev::DebugInterface lDebugInterface;
-        CgsDev::DebugRender& lRender = lDebugInterface.GetRender();
-        const CgsDev::RGBA lWhite = static_cast<CgsDev::RGBA>(rw::RGBA(255, 255, 255, 255));
+        CgsDev::DebugRender&   lDebugRender = lDebugInterface.GetRender();
 
-        static const u32 KAA_PLANE_TRIPLES[8][3] =
+        // Left / right, bottom / top, near / far.
+        Vector3 lLBF;
+        Vector3 lRBF;
+        Vector3 lLTF;
+        Vector3 lRTF;
+
+        Vector3 lLBK;
+        Vector3 lRBK;
+        Vector3 lLTK;
+        Vector3 lRTK;
+
+        IntersectionOf3Planes(GetPlane(PlaneLeft), GetPlane(PlaneBottom), GetPlane(PlaneNear), lLBF);
+        IntersectionOf3Planes(GetPlane(PlaneRight), GetPlane(PlaneBottom), GetPlane(PlaneNear), lRBF);
+        IntersectionOf3Planes(GetPlane(PlaneLeft), GetPlane(PlaneTop), GetPlane(PlaneNear), lLTF);
+        IntersectionOf3Planes(GetPlane(PlaneRight), GetPlane(PlaneTop), GetPlane(PlaneNear), lRTF);
+        IntersectionOf3Planes(GetPlane(PlaneLeft), GetPlane(PlaneBottom), GetPlane(PlaneFar), lLBK);
+        IntersectionOf3Planes(GetPlane(PlaneRight), GetPlane(PlaneBottom), GetPlane(PlaneFar), lRBK);
+        IntersectionOf3Planes(GetPlane(PlaneLeft), GetPlane(PlaneTop), GetPlane(PlaneFar), lLTK);
+        IntersectionOf3Planes(GetPlane(PlaneRight), GetPlane(PlaneTop), GetPlane(PlaneFar), lRTK);
+
+        lDebugRender.DrawQuad(lLBF, lLTF, lLTK, lLBK, rw::RGBA(255, 255, 255, 255));
+        lDebugRender.DrawQuad(lLTF, lRTF, lRTK, lLTK, rw::RGBA(255, 255, 255, 255));
+        lDebugRender.DrawQuad(lRTF, lRTK, lRBK, lRBF, rw::RGBA(255, 255, 255, 255));
+        lDebugRender.DrawQuad(lRBF, lRBK, lLBK, lLBF, rw::RGBA(255, 255, 255, 255));
+
+        Vector3 laCentrePoints[6];
+        laCentrePoints[PlaneTop]    = (lLTF + lRTF + lLTK + lRTK) / 4.0f;
+        laCentrePoints[PlaneBottom] = (lLBF + lRBF + lLBK + lRBK) / 4.0f;
+        laCentrePoints[PlaneLeft]   = (lLBF + lLTF + lLBK + lLTK) / 4.0f;
+        laCentrePoints[PlaneRight]  = (lRBF + lRTF + lRBK + lRTK) / 4.0f;
+        laCentrePoints[PlaneNear]   = (lLBF + lRBF + lLTF + lRTF) / 4.0f;
+        laCentrePoints[PlaneFar]    = (lLBK + lRBK + lLTK + lRTK) / 4.0f;
+
+        for (u32 luI = 0; luI < 6; luI++)
         {
-            { PlaneNear, PlaneBottom, PlaneLeft  },
-            { PlaneNear, PlaneBottom, PlaneRight },
-            { PlaneNear, PlaneTop,    PlaneLeft  },
-            { PlaneNear, PlaneTop,    PlaneRight },
-            { PlaneFar,  PlaneBottom, PlaneLeft  },
-            { PlaneFar,  PlaneBottom, PlaneRight },
-            { PlaneFar,  PlaneTop,    PlaneLeft  },
-            { PlaneFar,  PlaneTop,    PlaneRight },
-        };
-
-        Vector3 laCorners[8];
-        for (u32 luCorner = 0; luCorner < 8; ++luCorner)
-        {
-            const rw::collision::Plane lPlane0 = GetPlaneByIndex(KAA_PLANE_TRIPLES[luCorner][0]);
-            const rw::collision::Plane lPlane1 = GetPlaneByIndex(KAA_PLANE_TRIPLES[luCorner][1]);
-            const rw::collision::Plane lPlane2 = GetPlaneByIndex(KAA_PLANE_TRIPLES[luCorner][2]);
-            (void)IntersectionOf3Planes(lPlane0, lPlane1, lPlane2, laCorners[luCorner]);
-        }
-
-        // These are the four DrawQuad argument groups at 0x828461C8, 0x828461F4,
-        // 0x82846220 and 0x8284623C. Preserve their vertex order and white colour.
-        lRender.DrawQuad(laCorners[0], laCorners[2], laCorners[6], laCorners[4], lWhite);
-        lRender.DrawQuad(laCorners[2], laCorners[3], laCorners[7], laCorners[6], lWhite);
-        lRender.DrawQuad(laCorners[3], laCorners[7], laCorners[5], laCorners[1], lWhite);
-        lRender.DrawQuad(laCorners[5], laCorners[1], laCorners[4], laCorners[0], lWhite);
-
-        // The four vector adds for each centre retain the X360 accumulation
-        // order; the centre array is consumed in PlaneId order by the arrow loop.
-        const Vector3 laFaceCentres[6] =
-        {
-            AverageFrustumDebugFace(laCorners[0], laCorners[2], laCorners[4], laCorners[6]), // left
-            AverageFrustumDebugFace(laCorners[2], laCorners[3], laCorners[6], laCorners[7]), // top
-            AverageFrustumDebugFace(laCorners[1], laCorners[3], laCorners[5], laCorners[7]), // right
-            AverageFrustumDebugFace(laCorners[0], laCorners[1], laCorners[4], laCorners[5]), // bottom
-            AverageFrustumDebugFace(laCorners[4], laCorners[5], laCorners[6], laCorners[7]), // far
-            AverageFrustumDebugFace(laCorners[0], laCorners[1], laCorners[2], laCorners[3]), // near
-        };
-
-        for (u32 luPlane = 0; luPlane < 6; ++luPlane)
-        {
-            const rw::collision::Plane lPlane = GetPlaneByIndex(luPlane);
-            lRender.DrawArrow(laFaceCentres[luPlane],
-                              AddFrustumDebugPlane(laFaceCentres[luPlane], lPlane),
-                              lWhite);
+            Vector3 lLineStart = laCentrePoints[luI];
+            Vector3 lLineEnd = lLineStart + GetPlane(static_cast<PlaneId>(luI)).GetNormal();
+            lDebugRender.DrawArrow(lLineStart, lLineEnd, rw::RGBA(255, 255, 255, 255));
         }
     }
 
@@ -505,70 +348,60 @@ namespace CgsGeometric
     void Frustum::DebugRenderCustomPlanes() const
     {
         CgsDev::DebugInterface lDebugInterface;
-        CgsDev::DebugRender& lRender = lDebugInterface.GetRender();
-        const CgsDev::RGBA lWhite = static_cast<CgsDev::RGBA>(rw::RGBA(255, 255, 255, 255));
+        CgsDev::DebugRender&   lDebugRender = lDebugInterface.GetRender();
+        Vector3                laIntersectionPoints[42];
+        rw::collision::Plane   laPlanes[8];
 
-        // ARTIST 0x82845BE0..0x82845BF4: this target object is reset on every
-        // entry. The raw global has no proven semantic name or other consumer.
-        guUnidentifiedFrustumDebugWord_830390E4 = 0;
+        s32        liNumIntersectionPoints;
+        static u32 suCount;   // 0x830390E4, written once per call and never read
 
-        rw::collision::Plane laPlanes[8];
-        for (u32 luPlane = 0; luPlane < 8; ++luPlane)
+        suCount = 0;
+
+        for (u32 luI = 0; luI < 8; luI++)
         {
-            laPlanes[luPlane] = GetPlaneByIndex(luPlane);
+            laPlanes[luI] = GetPlaneByIndex(luI);
         }
 
-        for (u32 luPlane0 = 0; luPlane0 < 7; ++luPlane0)
+        // Each edge of the hull: the points where a third plane meets the line of two others, inside every remaining plane.
+        for (u32 luI = 0; luI < 8; luI++)
         {
-            for (u32 luPlane1 = luPlane0 + 1; luPlane1 < 8; ++luPlane1)
+            for (u32 luJ = luI + 1; luJ < 8; luJ++)
             {
-                Vector3 laPointsForPair[6];
-                u32 luPointCount = 0;
-
-                for (u32 luPlane2 = 0; luPlane2 < 8; ++luPlane2)
+                liNumIntersectionPoints = 0;
+                for (u32 luK = 0; luK < 8; luK++)
                 {
-                    if (luPlane2 == luPlane0 || luPlane2 == luPlane1)
+                    if (luK != luI && luK != luJ)
                     {
-                        continue;
-                    }
-
-                    Vector3 lIntersection;
-                    if (!IntersectionOf3Planes(laPlanes[luPlane0], laPlanes[luPlane1],
-                                               laPlanes[luPlane2], lIntersection))
-                    {
-                        continue;
-                    }
-
-                    bool lbInsideOtherPlanes = true;
-                    for (u32 luOtherPlane = 0; luOtherPlane < 8; ++luOtherPlane)
-                    {
-                        if (luOtherPlane == luPlane0 || luOtherPlane == luPlane1
-                            || luOtherPlane == luPlane2)
+                        Vector3 lIPoint;
+                        if (IntersectionOf3Planes(laPlanes[luI], laPlanes[luJ], laPlanes[luK], lIPoint))
                         {
-                            continue;
+                            bool lbIsInHull = true;
+                            for (u32 luPlane = 0; luPlane < 8; luPlane++)
+                            {
+                                if (luPlane != luI && luPlane != luJ && luPlane != luK)
+                                {
+                                    VecFloat lDist = Dot(laPlanes[luPlane].GetNormal(), lIPoint) - laPlanes[luPlane].GetDistance();
+                                    if (lDist < VecFloat(-0.001f /* 0x820BBDD0 */))
+                                    {
+                                        lbIsInHull = false;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            static bool sbCheckIfInHull = true;   // 0x82F33088
+                            if (lbIsInHull || !sbCheckIfInHull)
+                            {
+                                laIntersectionPoints[liNumIntersectionPoints] = lIPoint;
+                                ++liNumIntersectionPoints;
+                            }
                         }
-
-                        const rw::collision::Plane& lrPlane = laPlanes[luOtherPlane];
-                        // ARTIST82845CE4..D20: dot3(plane, point) - plane.w.
-                        const Vector3 lPlaneNormal = lrPlane.GetNormal();
-                        const f32 lfSignedDistance = __vmsum3fp(lPlaneNormal.mV, lIntersection.mV).x - lrPlane.GetDistance();
-
-                        if (-0.001f > lfSignedDistance)
-                        {
-                            lbInsideOtherPlanes = false;
-                            break;
-                        }
-                    }
-
-                    if (lbInsideOtherPlanes || !sbFrustumDebugClipCustomPlanesToHull)
-                    {
-                        laPointsForPair[luPointCount++] = lIntersection;
                     }
                 }
 
-                for (u32 luPoint = 1; luPoint < luPointCount; ++luPoint)
+                for (s32 liLine = 0; liLine < liNumIntersectionPoints - 1; liLine++)
                 {
-                    lRender.DrawLine(laPointsForPair[luPoint - 1], laPointsForPair[luPoint], lWhite);
+                    lDebugRender.DrawLine(laIntersectionPoints[liLine], laIntersectionPoints[liLine + 1], rw::RGBA(255, 255, 255, 255));
                 }
             }
         }
@@ -636,25 +469,20 @@ namespace CgsGeometric
                                         rw::collision::Plane lPlane2,
                                         Vector3&             lIntersectionPointOut) const
     {
-        // ARTIST82841618..82841734: fused crosses and both reciprocal refinements.
-        const Vector3 l0 = lPlane0.GetNormal();
-        const Vector3 l1 = lPlane1.GetNormal();
-        const Vector3 l2 = lPlane2.GetNormal();
-        const Vector3 l12 = rw::math::vpu::Cross(l1, l2);
-        const rw::math::vpu::VectorIntrinsic lDeterminant = __vmsum3fp(l0.mV, l12.mV);
-        if (K_VERY_SMALL.GetFloat() > std::fabs(lDeterminant.x))
-            return false;
+        Vector3  lN2xN3       = rw::math::vpu::Cross(lPlane1.GetNormal(), lPlane2.GetNormal());
+        VecFloat lDenominator = rw::math::vpu::Dot(lPlane0.GetNormal(), lN2xN3);
 
-        const Vector3 l01 = rw::math::vpu::Cross(l0, l1);
-        const Vector3 l20 = rw::math::vpu::Cross(l2, l0);
-        rw::math::vpu::VectorIntrinsic lInverse = __vrefp(lDeterminant);
-        const rw::math::vpu::VectorIntrinsic lOne = __vcfsx(__vspltisw(1), 0);
-        lInverse = __vmaddfp(lInverse, __vnmsubfp(lInverse, lDeterminant, lOne), lInverse);
-        lInverse = __vmaddfp(lInverse, __vnmsubfp(lInverse, lDeterminant, lOne), lInverse);
-        rw::math::vpu::VectorIntrinsic lPoint = __vmulfp(l20.mV, __vspltw(l1.mV, 3));
-        lPoint = __vmaddfp(l12.mV, __vspltw(l0.mV, 3), lPoint);
-        lPoint = __vmaddfp(l01.mV, __vspltw(l2.mV, 3), lPoint);
-        lIntersectionPointOut.mV = __vmulfp(lInverse, lPoint);
+        if (rw::math::vpu::Abs(lDenominator) < K_VERY_SMALL)
+        {
+            return false;
+        }
+
+        Vector3 lNumerator = lPlane0.GetDistance() * lN2xN3
+                           + lPlane1.GetDistance() * rw::math::vpu::Cross(lPlane2.GetNormal(), lPlane0.GetNormal())
+                           + lPlane2.GetDistance() * rw::math::vpu::Cross(lPlane0.GetNormal(), lPlane1.GetNormal());
+
+        lIntersectionPointOut = lNumerator / lDenominator;
+
         return true;
     }
 }

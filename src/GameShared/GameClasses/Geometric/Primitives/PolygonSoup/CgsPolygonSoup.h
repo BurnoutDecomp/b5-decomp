@@ -105,6 +105,7 @@ namespace CgsGeometric
 
         u8 GetNumPolygons() const { return mu8NumPolygons; }
         u8 GetNumQuads()    const { return mu8NumQuads; }
+        u8 GetNumTriangles() const { return mu8NumPolygons - mu8NumQuads; }   // DWARF :136 (ARTIST 0x82844CC0..0x82844CC8)
         u8 GetNumVertices() const { return mu8NumVertices; }
     };
 }

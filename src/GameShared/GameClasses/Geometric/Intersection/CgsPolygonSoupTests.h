@@ -92,32 +92,15 @@ namespace CgsGeometric
     CGS_STATIC_ASSERT((sizeof(IntersectLinePolygonSoupResult) == 112),
                   "IntersectLinePolygonSoupResult is the 112-byte nearest-hit record (14 qwords copied)");
 
-    // IntersectLinePolySoupTriangleSingleSided4 @0x8283B520 (152)
-    //
-    // Four triangles at once (lane k = triangle k of the three arrays), one segment. Plane-crossing
-    // parameter t = ((V0-S).n) / ((E-S).n) with n = (V1-V0) x (V2-V1), then three edge functions
-    // (P-Vi).(ei x n) that must share a sign, single-sided ((E-S).n <= 0), t in [0,1]. Writes lane
-    // k's t to lafOutT[k] (the console writes it splatted to the k'th out slot) and returns the hit
-    // mask, bit k == lane k (the console returns it as a 4-lane all-ones/zeros vector in v1).
-    u32 IntersectLinePolySoupTriangleSingleSided4(const Vector3  laV0[4],
-                                                  const Vector3  laV1[4],
-                                                  const Vector3  laV2[4],
-                                                  const Vector3& lStart,
-                                                  const Vector3& lEnd,
-                                                  f32            lafOutT[4]);
-
     // IntersectLinePolygonSoupNearestSingleSided @0x8283BC98 (575)
     //
     // Nearest single-sided hit of one segment against one soup: unpack the vertices, run the 4-wide
     // kernel over quad pairs / the odd quad / triangle quartets / the odd triangles, keep the lowest
-    // t (seeded 2.0; ties go to the LATER triangle -- `vcmpgefp best, t`), then fill lpOutResult.
-    // Returns true iff 1.0 >= best t (the console returns that compare splatted in v1). The line
+    // t (seeded 2.0; ties go to the LATER triangle -- `vcmpgefp best, t`), then fill lpResult.
+    // Returns the splatted mask 1.0 >= best t. The line
     // arrives in v1 (start) / v2 (end) on the console.
-    // Returns MaskScalar (DWARF CgsPolygonSoupTests.cpp:1691); the callers GetBool it (0x82916818, 0x828138A0).
-    rw::math::vpu::MaskScalar IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup&                lPolygonSoup,
-                                                    Vector3                           lStart,
-                                                    Vector3                           lEnd,
-                                                    IntersectLinePolygonSoupResult*   lpOutResult);
+    rw::math::vpu::MaskScalar IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup& lPolygonSoup, Vector3 lLineStart, Vector3 lLineEnd,
+                                                                         IntersectLinePolygonSoupResult* lpResult);
 
     // IntersectLinePolygonSoupSingleSided @0x8283C598 (849) -- ADDED 2026-09-24 (crash parity
     // FX-GEOMETRIC); no body before, BaseCollisionGenerator::CollideLineAgainstPolySoupList trapped
@@ -133,48 +116,18 @@ namespace CgsGeometric
     // Signature and names from the PS3 DWARF (CgsPolygonSoupTests.cpp:2238, mangle @0xB6C1AC):
     //   int32_t IntersectLinePolygonSoupSingleSided(PolygonSoupArg lPolygonSoup, Vector3 lLineStart,
     //           Vector3 lLineEnd, IntersectLinePolygonSoupResult* lpResultBuffer, int32_t liMaxResults)
-    s32 IntersectLinePolygonSoupSingleSided(const PolygonSoup&              lPolygonSoup,
-                                            const Vector3&                  lLineStart,
-                                            const Vector3&                  lLineEnd,
-                                            IntersectLinePolygonSoupResult* lpResultBuffer,
-                                            s32                             liMaxResults);
+    s32 IntersectLinePolygonSoupSingleSided(const PolygonSoup& lPolygonSoup, Vector3 lLineStart, Vector3 lLineEnd,
+                                            IntersectLinePolygonSoupResult* lpResultBuffer, s32 liMaxResults);
 
     // ------------------------------------------------------------------------------------------
     // The DOUBLE-SIDED yes/no line-vs-soup family under BaseCollisionGenerator::
     // TestLineAgainstPolySoupListDoubleSided. Bodies in CgsPolygonSoupTests.cpp.
     // ------------------------------------------------------------------------------------------
 
-    // One triangle, one segment, either face. Declared as
-    //     extern MaskScalar IntersectLinePolySoupTriangleDoubleSided(Vector3, Vector3, Vector3,
-    //                                                                Vector3, Vector3, VecFloat &)
-    // Plane-crossing parameter t = ((V0-S).N) / ((E-S).N) with N the UNIT normal of
-    // (V1-V0) x (V2-V1); the hit point must lie on the same side of all three unit edge planes
-    // (eXY x N) or on the outside of all three; t in [0,1]; (E-S).N != 0. No facing test. t is
-    // written splatted to lrParam whether or not the triangle is hit.
-    rw::math::vpu::MaskScalar IntersectLinePolySoupTriangleDoubleSided(const Vector3& lVertex0,
-                                                                       const Vector3& lVertex1,
-                                                                       const Vector3& lVertex2,
-                                                                       const Vector3& lLineStart,
-                                                                       const Vector3& lLineEnd,
-                                                                       VecFloat&      lrParam);
-
-    // Four triangles (lane k = triangle k of the three arrays), one segment: the single-triangle
-    // kernel above called once per lane, in lane order, each lane's mask gathered into the result.
-    // Lowered like IntersectLinePolySoupTriangleSingleSided4: bit k of the return is lane k, and
-    // lane k's t goes to lafOutT[k] (the console writes it splatted to the k'th out slot).
-    u32 IntersectLinePolySoupTriangleDoubleSided4(const Vector3  laV0[4],
-                                                  const Vector3  laV1[4],
-                                                  const Vector3  laV2[4],
-                                                  const Vector3& lLineStart,
-                                                  const Vector3& lLineEnd,
-                                                  f32            lafOutT[4]);
-
     // Does the segment cross ANY triangle of one soup, from either side? Declared as
     //     extern MaskScalar TestLinePolygonSoupDoubleSided(PolygonSoupArg, Vector3, Vector3)
     // The soup walk of the single-sided family (quad pairs, the odd quad, triangle quartets, the
     // odd triangles) over the double-sided 4-wide kernel, returning at the first hit lane. Returns
     // every lane all-ones on a hit and every lane zero otherwise.
-    rw::math::vpu::MaskScalar TestLinePolygonSoupDoubleSided(const PolygonSoup& lPolygonSoup,
-                                                             const Vector3&     lLineStart,
-                                                             const Vector3&     lLineEnd);
+    rw::math::vpu::MaskScalar TestLinePolygonSoupDoubleSided(const PolygonSoup& lPolygonSoup, Vector3 lLineStart, Vector3 lLineEnd);
 }

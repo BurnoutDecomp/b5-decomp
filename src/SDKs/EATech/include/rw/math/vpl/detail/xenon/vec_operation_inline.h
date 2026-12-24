@@ -191,6 +191,72 @@ namespace vpl
     {
         return __vctuxs(v0, FRACTIONAL_BITS);
     }
+
+    // The compares, logical operations and constants of DWARF's vec_operation_inline.h call lists (_compile/CgsGeometricUnity.cpp,
+    // TestSphereTriangle4SOA and the other SOA tests), each one VMX instruction in ARTIST TestSphereTriangle4SOA 0x8283FD50:
+    // vcmpgtfp 0x8283FE48, vand 0x8283FE80, vor 0x8283FE50, vnot (vnor) 0x8283FEBC, vrsqrtefp 0x8283FDAC, the two vcfsx splats of 1.
+    __forceinline VectorIntrinsic VecCompGreaterThan(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vcmpgtfp(v0, v1);
+    }
+
+    // vcmpgefp in ARTIST IntersectLinePolySoupTriangleSingleSided4 0x8283B73C / 0x8283B740 (less-equal swaps the operands), vcmpeqfp 0x8283B72C.
+    __forceinline VectorIntrinsic VecCompGreaterEqual(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vcmpgefp(v0, v1);
+    }
+
+    __forceinline VectorIntrinsic VecCompLessEqual(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vcmpgefp(v1, v0);
+    }
+
+    __forceinline VectorIntrinsic VecCompEqual(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vcmpeqfp(v0, v1);
+    }
+
+    __forceinline VectorIntrinsic VecAnd(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vand(v0, v1);
+    }
+
+    __forceinline VectorIntrinsic VecOr(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vor(v0, v1);
+    }
+
+    __forceinline VectorIntrinsic VecNor(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vnor(v0, v1);
+    }
+
+    __forceinline VectorIntrinsic VecRecipSqrtEst(VectorIntrinsicInParam v0)
+    {
+        return __vrsqrtefp(v0);
+    }
+
+    __forceinline VectorIntrinsic VecGetOne()
+    {
+        return __vcfsx(__vspltisw(1), 0);
+    }
+
+    __forceinline VectorIntrinsic VecGetHalf()
+    {
+        return __vcfsx(__vspltisw(1), 1);
+    }
+
+    // vspltisw 2 + vcfsx, ARTIST IntersectLinePolygonSoupNearestSingleSided 0x8283BCB4 / 0x8283BCD4; the choice is vsel (0x8283BE78).
+    __forceinline VectorIntrinsic VecGetTwo()
+    {
+        return __vcfsx(__vspltisw(2), 0);
+    }
+
+    // stvlx, ARTIST 0x8283C57C (the surface tag's word).
+    __forceinline void VecStoreLeftAligned(VectorIntrinsicInParam v0, void* base, int offset)
+    {
+        __stvlx(v0, base, offset);
+    }
 }
 }
 }

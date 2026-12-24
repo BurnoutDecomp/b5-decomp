@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Geometric/Intersection/CgsTriangleSphere.h"
 
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"
+#include "GameShared/GameClasses/Numeric/CgsInverseSquareRoot.h"         // CgsNumeric::NewtonRaphsonInvSqrt
 #include "GameShared/GameClasses/Numeric/CgsVPUConstantInitializers.h"   // CgsNumeric::CreateFloatVector
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSweptSphere.h"  // the swept kernel below
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle.h"     // CgsGeometric::Triangle (IntersectTriangleSweptSphere)
@@ -2112,5 +2113,203 @@ namespace CgsGeometric
         __stvx(__vrlimi(__lvx(&lTriangleContactPoint, 0), XMVectorReplicate(lfResultT), 1, 0), &lOutTriangleContactPoint, 0);
 
         return SweptMask(lPassed);
+    }
+    // ARTIST 0x8283FD50, DWARF CgsTriangleSphere.cpp:2631: the sphere against four triangles, one lane each (all ones where they touch).
+    rw::math::vpu::VectorIntrinsic TestSphereTriangle4SOA(
+        const Sphere& lSphere,
+        rw::math::vpu::VectorIntrinsicInParam lVertex0X, rw::math::vpu::VectorIntrinsicInParam lVertex0Y, rw::math::vpu::VectorIntrinsicInParam lVertex0Z,
+        rw::math::vpu::VectorIntrinsicInParam lVertex1X, rw::math::vpu::VectorIntrinsicInParam lVertex1Y, rw::math::vpu::VectorIntrinsicInParam lVertex1Z,
+        rw::math::vpu::VectorIntrinsicInParam lVertex2X, rw::math::vpu::VectorIntrinsicInParam lVertex2Y, rw::math::vpu::VectorIntrinsicInParam lVertex2Z)
+    {
+        using namespace rw::math::vpl;
+
+        VectorIntrinsic lTriangleNormalX, lTriangleNormalY, lTriangleNormalZ;
+        VectorIntrinsic lEdge01X = VecSub(lVertex1X, lVertex0X);
+        VectorIntrinsic lEdge01Y = VecSub(lVertex1Y, lVertex0Y);
+        VectorIntrinsic lEdge01Z = VecSub(lVertex1Z, lVertex0Z);
+        VectorIntrinsic lEdge12X = VecSub(lVertex2X, lVertex1X);
+        VectorIntrinsic lEdge12Y = VecSub(lVertex2Y, lVertex1Y);
+        VectorIntrinsic lEdge12Z = VecSub(lVertex2Z, lVertex1Z);
+        {
+            VectorIntrinsic lCrossX0, lCrossY0, lCrossZ0, lCrossX, lCrossY, lCrossZ;
+            lCrossX0 = VecMult(lEdge01Y, lEdge12Z);
+            lCrossY0 = VecMult(lEdge01Z, lEdge12X);
+            lCrossZ0 = VecMult(lEdge01X, lEdge12Y);
+            lCrossX = VecNegMultSub(lEdge01Z, lEdge12Y, lCrossX0);
+            lCrossY = VecNegMultSub(lEdge01X, lEdge12Z, lCrossY0);
+            lCrossZ = VecNegMultSub(lEdge01Y, lEdge12X, lCrossZ0);
+
+            VectorIntrinsic lMagSq, lInvSqrt;
+            {
+                VectorIntrinsic lDP0 = VecMult(lCrossX, lCrossX);
+                VectorIntrinsic lDP1 = VecMultAdd(lCrossY, lCrossY, lDP0);
+                lMagSq = VecMultAdd(lCrossZ, lCrossZ, lDP1);
+            }
+            lInvSqrt = CgsNumeric::NewtonRaphsonInvSqrt(lMagSq);
+            lTriangleNormalX = VecMult(lCrossX, lInvSqrt);
+            lTriangleNormalY = VecMult(lCrossY, lInvSqrt);
+            lTriangleNormalZ = VecMult(lCrossZ, lInvSqrt);
+        }
+
+        VectorIntrinsic lSphereVector = lSphere.mData.mV;
+        VectorIntrinsic lSphereX = VecSplat_Word<0>(lSphereVector);
+        VectorIntrinsic lSphereY = VecSplat_Word<1>(lSphereVector);
+        VectorIntrinsic lSphereZ = VecSplat_Word<2>(lSphereVector);
+        VectorIntrinsic lSphereRad = VecSplat_Word<3>(lSphereVector);
+
+        VectorIntrinsic lVc0X = VecSub(lVertex0X, lSphereX);
+        VectorIntrinsic lVc0Y = VecSub(lVertex0Y, lSphereY);
+        VectorIntrinsic lVc0Z = VecSub(lVertex0Z, lSphereZ);
+        VectorIntrinsic lVc1X = VecSub(lVertex1X, lSphereX);
+        VectorIntrinsic lVc1Y = VecSub(lVertex1Y, lSphereY);
+        VectorIntrinsic lVc1Z = VecSub(lVertex1Z, lSphereZ);
+        VectorIntrinsic lVc2X = VecSub(lVertex2X, lSphereX);
+        VectorIntrinsic lVc2Y = VecSub(lVertex2Y, lSphereY);
+        VectorIntrinsic lVc2Z = VecSub(lVertex2Z, lSphereZ);
+
+        VectorIntrinsic lrSphereRadiusSquared = VecMult(lSphereRad, lSphereRad);
+
+        // Outside when the plane is further away than the radius.
+        VectorIntrinsic lrDistToPlane;
+        {
+            VectorIntrinsic lDP0 = VecMult(lVc0X, lTriangleNormalX);
+            VectorIntrinsic lDP1 = VecMultAdd(lVc0Y, lTriangleNormalY, lDP0);
+            lrDistToPlane = VecMultAdd(lVc0Z, lTriangleNormalZ, lDP1);
+        }
+        VectorIntrinsic lrDistToPlaneSq = VecMult(lrDistToPlane, lrDistToPlane);
+        VectorIntrinsic lDistanceFailed = VecCompGreaterThan(lrDistToPlaneSq, lrSphereRadiusSquared);
+
+        // Inside when any vertex is within the radius.
+        VectorIntrinsic lrAA, lrBB, lrCC;
+        {
+            VectorIntrinsic lDP0 = VecMult(lVc0X, lVc0X);
+            VectorIntrinsic lDP1 = VecMultAdd(lVc0Y, lVc0Y, lDP0);
+            lrAA = VecMultAdd(lVc0Z, lVc0Z, lDP1);
+        }
+        {
+            VectorIntrinsic lDP0 = VecMult(lVc1X, lVc1X);
+            VectorIntrinsic lDP1 = VecMultAdd(lVc1Y, lVc1Y, lDP0);
+            lrBB = VecMultAdd(lVc1Z, lVc1Z, lDP1);
+        }
+        {
+            VectorIntrinsic lDP0 = VecMult(lVc2X, lVc2X);
+            VectorIntrinsic lDP1 = VecMultAdd(lVc2Y, lVc2Y, lDP0);
+            lrCC = VecMultAdd(lVc2Z, lVc2Z, lDP1);
+        }
+        VectorIntrinsic lAAInside = VecCompGreaterThan(lrSphereRadiusSquared, lrAA);
+        VectorIntrinsic lBBInside = VecCompGreaterThan(lrSphereRadiusSquared, lrBB);
+        VectorIntrinsic lCCInside = VecCompGreaterThan(lrSphereRadiusSquared, lrCC);
+        VectorIntrinsic lInsidePassTemp0 = VecOr(lAAInside, lBBInside);
+        VectorIntrinsic lInsidePass = VecOr(lInsidePassTemp0, lCCInside);
+        VectorIntrinsic lInsideFail = VecNor(lInsidePass, lInsidePass);
+
+        // The nearest vertex, and whether both of its edges lead away from the sphere.
+        VectorIntrinsic lrAB, lrBC, lrAC;
+        {
+            VectorIntrinsic lDP0 = VecMult(lVc0X, lVc1X);
+            VectorIntrinsic lDP1 = VecMultAdd(lVc0Y, lVc1Y, lDP0);
+            lrAB = VecMultAdd(lVc0Z, lVc1Z, lDP1);
+        }
+        {
+            VectorIntrinsic lDP0 = VecMult(lVc1X, lVc2X);
+            VectorIntrinsic lDP1 = VecMultAdd(lVc1Y, lVc2Y, lDP0);
+            lrBC = VecMultAdd(lVc1Z, lVc2Z, lDP1);
+        }
+        {
+            VectorIntrinsic lDP0 = VecMult(lVc2X, lVc0X);
+            VectorIntrinsic lDP1 = VecMultAdd(lVc2Y, lVc0Y, lDP0);
+            lrAC = VecMultAdd(lVc2Z, lVc0Z, lDP1);
+        }
+        VectorIntrinsic lAA_lte_BB = VecCompGreaterThan(lrBB, lrAA);
+        VectorIntrinsic lCC_lte_AA = VecCompGreaterThan(lrAA, lrCC);
+        VectorIntrinsic lAC_mt_CC = VecCompGreaterThan(lrAC, lrCC);
+        VectorIntrinsic lBC_mt_CC = VecCompGreaterThan(lrBC, lrCC);
+        VectorIntrinsic lAB_mt_AA = VecCompGreaterThan(lrAB, lrAA);
+        VectorIntrinsic lAC_mt_AA = VecCompGreaterThan(lrAC, lrAA);
+        VectorIntrinsic lBB_lte_CC = VecCompGreaterThan(lrCC, lrBB);
+        VectorIntrinsic lAB_mt_BB = VecCompGreaterThan(lrAB, lrBB);
+        VectorIntrinsic lBC_mt_BB = VecCompGreaterThan(lrBC, lrBB);
+
+        VectorIntrinsic lAC_CC_and_BC_CC = VecAnd(lAC_mt_CC, lBC_mt_CC);
+        VectorIntrinsic lAB_AA_and_AC_AA = VecAnd(lAB_mt_AA, lAC_mt_AA);
+        VectorIntrinsic lAB_BB_and_BC_BB = VecAnd(lAB_mt_BB, lBC_mt_BB);
+
+        VectorIntrinsic lEdgeTestFail0Temp0 = VecAnd(lAA_lte_BB, lCC_lte_AA);
+        VectorIntrinsic lEdgeTestFail1Temp0 = VecNor(lCC_lte_AA, lCC_lte_AA);
+        VectorIntrinsic lEdgeTestFail2Temp0 = VecNor(lAA_lte_BB, lAA_lte_BB);
+        VectorIntrinsic lEdgeTestFail3Temp0 = VecNor(lAA_lte_BB, lAA_lte_BB);
+
+        VectorIntrinsic lEdgeTestFail1Temp1 = VecAnd(lAA_lte_BB, lEdgeTestFail1Temp0);
+        VectorIntrinsic lEdgeTestFail2Temp1 = VecAnd(lEdgeTestFail2Temp0, lBB_lte_CC);
+        VectorIntrinsic lEdgeTestFail3Temp1 = VecNor(lBB_lte_CC, lBB_lte_CC);
+
+        VectorIntrinsic lEdgeTestFail3Temp2 = VecAnd(lEdgeTestFail3Temp0, lEdgeTestFail3Temp1);
+
+        // ARTIST tests vertex B in the last region too (0x8283FF5C), where C is the nearest.
+        VectorIntrinsic lEdgeTestFail0 = VecAnd(lEdgeTestFail0Temp0, lAC_CC_and_BC_CC);
+        VectorIntrinsic lEdgeTestFail1 = VecAnd(lEdgeTestFail1Temp1, lAB_AA_and_AC_AA);
+        VectorIntrinsic lEdgeTestFail2 = VecAnd(lEdgeTestFail2Temp1, lAB_BB_and_BC_BB);
+        VectorIntrinsic lEdgeTestFail3 = VecAnd(lEdgeTestFail3Temp2, lAB_BB_and_BC_BB);
+
+        VectorIntrinsic lEdgeTestFailTemp0 = VecOr(lEdgeTestFail0, lEdgeTestFail1);
+        VectorIntrinsic lEdgeTestFailTemp1 = VecOr(lEdgeTestFailTemp0, lEdgeTestFail2);
+        VectorIntrinsic lEdgeTestFail = VecOr(lEdgeTestFailTemp1, lEdgeTestFail3);
+
+        // The three edges: AB, BC, CA.
+        VectorIntrinsic lT0 = VecSub(lrAA, lrAB);
+        VectorIntrinsic lT1 = VecSub(lrBB, lrBC);
+        VectorIntrinsic lT2 = VecSub(lrCC, lrAC);
+
+        VectorIntrinsic lU0 = VecSub(lrBB, lrAB);
+        VectorIntrinsic lU1 = VecSub(lrCC, lrBC);
+        VectorIntrinsic lU2 = VecSub(lrAA, lrAC);
+
+        VectorIntrinsic lV0Temp0 = VecMult(lrAA, lrBB);
+        VectorIntrinsic lV0Temp1 = VecMult(lrAB, lrAB);
+        VectorIntrinsic lV1Temp0 = VecMult(lrBB, lrCC);
+        VectorIntrinsic lV1Temp1 = VecMult(lrBC, lrBC);
+        VectorIntrinsic lV2Temp0 = VecMult(lrCC, lrAA);
+        VectorIntrinsic lV2Temp1 = VecMult(lrAC, lrAC);
+
+        VectorIntrinsic lW0Temp0 = VecMult(lrAC, lU0);
+        VectorIntrinsic lW0Temp1 = VecMult(lrBC, lT0);
+        VectorIntrinsic lW1Temp0 = VecMult(lrAB, lU1);
+        VectorIntrinsic lW1Temp1 = VecMult(lrAC, lT1);
+        VectorIntrinsic lW2Temp0 = VecMult(lrBC, lU2);
+        VectorIntrinsic lW2Temp1 = VecMult(lrAB, lT2);
+
+        VectorIntrinsic lV0 = VecSub(lV0Temp0, lV0Temp1);
+        VectorIntrinsic lV1 = VecSub(lV1Temp0, lV1Temp1);
+        VectorIntrinsic lV2 = VecSub(lV2Temp0, lV2Temp1);
+
+        VectorIntrinsic lW0 = VecAdd(lW0Temp0, lW0Temp1);
+        VectorIntrinsic lW1 = VecAdd(lW1Temp0, lW1Temp1);
+        VectorIntrinsic lW2 = VecAdd(lW2Temp0, lW2Temp1);
+
+        VectorIntrinsic lTUSum0 = VecAdd(lT0, lU0);
+        VectorIntrinsic lTUSum1 = VecAdd(lT1, lU1);
+        VectorIntrinsic lTUSum2 = VecAdd(lT2, lU2);
+
+        VectorIntrinsic lTUSum0Rad = VecMult(lrSphereRadiusSquared, lTUSum0);
+        VectorIntrinsic lTUSum1Rad = VecMult(lrSphereRadiusSquared, lTUSum1);
+        VectorIntrinsic lTUSum2Rad = VecMult(lrSphereRadiusSquared, lTUSum2);
+
+        VectorIntrinsic lV_lte_W0 = VecCompGreaterThan(lW0, lV0);
+        VectorIntrinsic lV_lte_W1 = VecCompGreaterThan(lW1, lV1);
+        VectorIntrinsic lV_lte_W2 = VecCompGreaterThan(lW2, lV2);
+
+        VectorIntrinsic lV_mt_SumRad0 = VecCompGreaterThan(lV0, lTUSum0Rad);
+        VectorIntrinsic lV_mt_SumRad1 = VecCompGreaterThan(lV1, lTUSum1Rad);
+        VectorIntrinsic lV_mt_SumRad2 = VecCompGreaterThan(lV2, lTUSum2Rad);
+
+        VectorIntrinsic lSurfaceTestFail0 = VecAnd(lV_lte_W0, lV_mt_SumRad0);
+        VectorIntrinsic lSurfaceTestFail1 = VecAnd(lV_lte_W1, lV_mt_SumRad1);
+        VectorIntrinsic lSurfaceTestFail2 = VecAnd(lV_lte_W2, lV_mt_SumRad2);
+
+        VectorIntrinsic lSurfaceTestFail = VecOr(VecOr(lSurfaceTestFail0, lSurfaceTestFail1), lSurfaceTestFail2);
+
+        VectorIntrinsic lOverallFail = VecOr(lDistanceFailed, VecAnd(lInsideFail, VecOr(lEdgeTestFail, lSurfaceTestFail)));
+
+        return VecNor(lOverallFail, lOverallFail);
     }
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector_intrinsic_operation_inline.h"   // _asmReciprocal
 #include "SDKs/EATech/include/rw/math/vpu/matrix33.h"
 #include "SDKs/EATech/include/rw/math/vpu/detail/vector_intrinsic_operation_inline.h"   // _asmReciprocal
 

@@ -17,6 +17,10 @@ public:
     MaskScalar GetY() const;
     MaskScalar GetZ() const;
     MaskScalar GetW() const;
+    void SetX(MaskScalar::InParam value);
+    void SetY(MaskScalar::InParam value);
+    void SetZ(MaskScalar::InParam value);
+    void SetW(MaskScalar::InParam value);
     void SetFalse();
 public:
     VectorIntrinsic mV;
