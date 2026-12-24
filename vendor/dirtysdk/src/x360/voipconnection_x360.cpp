@@ -763,11 +763,12 @@ extern "C" void VoipConnectionSetSendMask(VoipConnectionListT* pList, u32 uSendM
     }
 }
 
-extern "C" s32 VoipConnectionSetRecvMask(VoipConnectionListT* pList,
-                                          u32 uRecvMask)
+// Returns nothing: ARTIST 0x82B39E04 goes straight to the epilogue.
+extern "C" void VoipConnectionSetRecvMask(VoipConnectionListT* pList,
+                                           u32 uRecvMask)
 {
     if (pList->uRecvMask == uRecvMask)
-        return 0;
+        return;
 
     for (s32 iConnID = 0; iConnID < pList->iMaxConnections; ++iConnID)
     {
@@ -794,5 +795,4 @@ extern "C" s32 VoipConnectionSetRecvMask(VoipConnectionListT* pList,
 
     NetPrintfCode("voipconnection: updating recv mask to 0x%08x\n", uRecvMask);
     pList->uRecvMask = uRecvMask;
-    return 0;
 }

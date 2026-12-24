@@ -160,7 +160,7 @@ extern "C" s32 VoipConnectionStart(VoipConnectionListT*, s32, VoipUserT*,
 extern "C" s32 VoipConnectionFlush(VoipConnectionListT*, s32);
 extern "C" void VoipConnectionRemove(VoipConnectionListT*, s32);
 extern "C" u32 VoipConnectionRemoveConnFromMask(u32, u32);
-extern "C" s32 VoipConnectionSetRecvMask(VoipConnectionListT*, u32);
+extern "C" void VoipConnectionSetRecvMask(VoipConnectionListT*, u32);
 extern "C" void VoipConnectionSetSendMask(VoipConnectionListT*, u32);
 extern "C" s32 VoipConnectionSend(VoipConnectionListT*, const void*, s32);
 extern "C" void VoipConnectionUpdate(VoipConnectionListT*);
