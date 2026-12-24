@@ -565,7 +565,7 @@ namespace CgsCollision
                 {
                     const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :1110
 
-                    if (CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpPolySoup, &lTempResult, lLineStart, lLineEnd))
+                    if (CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpPolySoup, lLineStart, lLineEnd, &lTempResult).GetBool())
                     {
                         if (lTempResult.mParam < lpResults->mParam)
                         {
@@ -588,7 +588,7 @@ namespace CgsCollision
                 {
                     const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :1142
 
-                    if (CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpPolySoup, &lTempResult, lLineStart, lLineEnd))
+                    if (CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpPolySoup, lLineStart, lLineEnd, &lTempResult).GetBool())
                     {
                         if (lTempResult.mParam < lpResults->mParam)
                         {

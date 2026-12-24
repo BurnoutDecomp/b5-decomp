@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "SDKs/EATech/eajobs/job_types.h"   // EA::Jobs::Param
+#include <ppcintrinsics.h>                   // __vector4
 
 // The colour-cube tint blend job.
 //
@@ -40,6 +41,13 @@ namespace postfx
     // Blend4Cubes and finds none must be able to see why.
     //   [1] 0x82AD4078 SetColour     [2] 0x82AD4170 Blend2Cubes   [3] 0x82AD4280 Blend3Cubes
     //   [4] 0x82AD43D0 Blend4Cubes   [5] 0x82AD4528 Blend5Cubes   [6] 0x82AD46B0 Blend6Cubes
+    // The block kernels the cube loops call (0x82AD2CF0, 0x82AD2F38, 0x82AD3250, 0x82AD3668, 0x82AD3AF8).
+    void VMXBlend(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, __vector4 lvWeight0, __vector4 lvWeight1);
+    void VMXBlend3(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, const u8* lpSource2, __vector4 lvWeight0, __vector4 lvWeight1, __vector4 lvWeight2);
+    void VMXBlend4(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, const u8* lpSource2, const u8* lpSource3, __vector4 lvWeight0, __vector4 lvWeight1, __vector4 lvWeight2, __vector4 lvWeight3);
+    void VMXBlend5(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, const u8* lpSource2, const u8* lpSource3, const u8* lpSource4, __vector4 lvWeight0, __vector4 lvWeight1, __vector4 lvWeight2, __vector4 lvWeight3, __vector4 lvWeight4);
+    void VMXBlend6(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, const u8* lpSource2, const u8* lpSource3, const u8* lpSource4, const u8* lpSource5, __vector4 lvWeight0, __vector4 lvWeight1, __vector4 lvWeight2, __vector4 lvWeight3, __vector4 lvWeight4, __vector4 lvWeight5);
+
     void SetColour  (TintBlendParameters& lrParameters);
     void Blend2Cubes(TintBlendParameters& lrParameters);
     void Blend3Cubes(TintBlendParameters& lrParameters);

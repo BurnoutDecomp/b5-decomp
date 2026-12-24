@@ -24,8 +24,6 @@ namespace CgsResource
         // ARTIST83248280, six contexts at0x180-byte strides.
         Decompressor gaDecompressors[6];
 
-        // The version string passed by ARTIST at 0x82ACCA6C and 0x82ACCB28.
-        const char KAC_ARTIST_ZLIB_VERSION[] = "1.1.3"; // 0x82142708
     }
     CGS_STATIC_ASSERT(sizeof(z_stream) == 0x38, "native zlib stream size");
     CGS_STATIC_ASSERT(sizeof(DecompressionJobStatus) == 0x80, "native decompression status size");
@@ -52,16 +50,16 @@ namespace CgsResource
 
         const CompressedData& lEntry = mpEntries[muCurrentEntry];
 
-        mStatus.mDecompressionStream.opaque = this;
-        mStatus.mDecompressionStream.zfree = &Decompressor::CompressorFreeCallback;
         mStatus.mDecompressionStream.zalloc = &Decompressor::CompressorAllocateCallback;
+        mStatus.mDecompressionStream.zfree = &Decompressor::CompressorFreeCallback;
+        mStatus.mDecompressionStream.opaque = this;
         mStatus.muAmountRead = 0;
         mStatus.muAmountWritten = 0;
         mStatus.miLastInflateResult = Z_STREAM_END;
         mStatus.mDecompressionStream.next_out = static_cast<Bytef*>(lEntry.mpDestinationBuffer);
         mStatus.mDecompressionStream.avail_out = lEntry.muDestinationSize;
 
-        mStatus.miLastInflateResult = inflateInit_(&mStatus.mDecompressionStream, KAC_ARTIST_ZLIB_VERSION, sizeof(z_stream));
+        mStatus.miLastInflateResult = inflateInit_(&mStatus.mDecompressionStream, "1.1.3" /* 0x82142708 */, sizeof(z_stream));
         return mStatus.miLastInflateResult;
     }
 
@@ -73,16 +71,16 @@ namespace CgsResource
 
         const CompressedData& lEntry = mpEntries[muCurrentEntry];
 
-        mStatus.mDecompressionStream.opaque = this;
-        mStatus.miLastInflateResult = Z_STREAM_END;
-        mStatus.mDecompressionStream.zfree = &Decompressor::CompressorFreeCallback;
         mStatus.mDecompressionStream.zalloc = &Decompressor::CompressorAllocateCallback;
+        mStatus.mDecompressionStream.zfree = &Decompressor::CompressorFreeCallback;
+        mStatus.mDecompressionStream.opaque = this;
         mStatus.muAmountRead = 0;
         mStatus.muAmountWritten = 0;
+        mStatus.miLastInflateResult = Z_STREAM_END;
         mStatus.mDecompressionStream.next_out = static_cast<Bytef*>(lEntry.mpDestinationBuffer);
         mStatus.mDecompressionStream.avail_out = lEntry.muDestinationSize;
 
-        mStatus.miLastInflateResult = inflateInit_(&mStatus.mDecompressionStream, KAC_ARTIST_ZLIB_VERSION, sizeof(z_stream));
+        mStatus.miLastInflateResult = inflateInit_(&mStatus.mDecompressionStream, "1.1.3" /* 0x82142708 */, sizeof(z_stream));
         return mStatus.miLastInflateResult;
     }
 

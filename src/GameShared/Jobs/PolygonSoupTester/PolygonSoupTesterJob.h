@@ -20,7 +20,6 @@
 //   PolygonSoupTesterJob::LoadPrimitive                   @0x82916AB8   (8)
 // The streamed line arm (descriptor type 4): ExecuteLineTest, the four LineTest* workers
 // (only the nearest single-sided one has a body on the console) and RunLineQuery.
-// Declared-only (the synchronous fill arm; a named boot gate in the .cpp):
 //   PolygonSoupTesterJob::ExecuteFillTriangleCache        @0x82915AE0 (170)
 //
 // ─── LAYOUT ──────────────────────────────────────────────────────────────────
@@ -96,7 +95,9 @@ struct PolygonSoupTesterJob
 
     // LoadPrimitive @0x82916AB8 -- `*a3 = a2`, eight instructions. On SPU this is the
     // DMA fetch of the primitive; on a shared-memory host it is the pointer itself.
-    void LoadPrimitive(const void* lpvSource, const void** lppvOut);
+    // The callers pass the address of their map local itself (`addi r31,r1,0x54` 0x82915CC0 / 0x82915EF4 / 0x8291643C).
+    void LoadPrimitive(const CgsGeometric::PolygonSoupListSpatialMap*  lpSourceSpatialMap,
+                       const CgsGeometric::PolygonSoupListSpatialMap** lppDestinationSpatialMap);
 
     // The fill arm's other loaders, the same on X360 (the SPU's DMA is a plain copy here;
     // ExecuteFillTriangleCache 0x82915D10 / 0x82915CF4 / 0x82915D6C call them):
@@ -110,9 +111,8 @@ struct PolygonSoupTesterJob
     void SaveResults(const CgsSceneManager::CgsCollision::CollisionResultList* lpSourceResultList,
                      CgsSceneManager::CgsCollision::CollisionResultList*       lpDestinationResultList);
 
-    // The synchronous fill arm (descriptor type 2). Nothing posts a type-2 descriptor, and
-    // FillTriangleCacheJobDesc does not yet type its destination member as the Triangle4
-    // array this arm hands FillTriangleCache; a named boot gate in the .cpp.
+    // ExecuteFillTriangleCache @0x82915AE0 -- the synchronous fill arm (descriptor type 2): one FillTriangleCache into
+    // the descriptor's own destination, the batch count written back into its results list.
     void ExecuteFillTriangleCache();
 
     // ExecuteLineTest -- the streamed line arm (descriptor type 4). Latch the map, bind a

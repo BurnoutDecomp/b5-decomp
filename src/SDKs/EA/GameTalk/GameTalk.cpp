@@ -39,6 +39,17 @@ namespace GameTalk
     // stack slot and one byte-reversed load reads it back.
     inline u32 SwapBytes(u32 luValue) { return __loadwordbytereverse(0, &luValue); }
 
+    // One little-endian word off the wire: the zeroed local, the four-byte XMemCpy and the byte-reversed load that
+    // ReadString 0x82837E88, ReadBinary 0x82837F40, Create (0x82838DA4, 0x82838E64, 0x82838EAC, all three in the slot
+    // 0x50 it shares with the content length) and ReceiverCallback repeat.
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found, no standalone copy in ARTIST.
+    inline u32 ReadWord(const char* lpcCursor)
+    {
+        u32 luValue = 0;
+        XMemCpy(&luValue, lpcCursor, 4);
+        return SwapBytes(luValue);
+    }
+
     // @ 0x82838000 -- allocate luSize bytes from the GameTalk package allocator.
     // r3 = size (compared unsigned: cmplwi); r4 = the allocation's name, which this body never reads: every ARTIST
     // caller loads a string literal into r4 before the call (AllocateDataBuffer 0x82838634 "GameTalkMessage",
@@ -119,11 +130,6 @@ namespace GameTalk
 
     // @ 0x828387A8 -- construct a message bound to the named tool channel. Zeroes the
     // flag/entry/count fields, then eagerly allocates the entry-pointer buffer.
-    void GameTalkMessage::operator delete(void* lpBlock)
-    {
-        EA::GameTalk::Free(lpBlock);
-    }
-
     GameTalkMessage::GameTalkMessage(const char* lpcChannel)
         : mbParsed(false)
         , mppEntries(0)
@@ -138,19 +144,14 @@ namespace GameTalk
     // and content + the slot; built-locally frees only the slots), then the entry table.
     GameTalkMessage::~GameTalkMessage()
     {
-        CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
-            CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator();
-
         if (mbParsed)
         {
-            lpAllocator->Free(const_cast<char*>(mpcChannel));
+            CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Free(const_cast<char*>(mpcChannel));
             for (s32 liIndex = 0; liIndex < miNumKeys; ++liIndex)
             {
-                KeyContent* lpEntry = mppEntries[liIndex];
-                lpAllocator->Free(const_cast<char*>(lpEntry->mpcKey));
-                lpAllocator->Free(const_cast<void*>(lpEntry->mpContent));
-                if (lpEntry)
-                    lpAllocator->Free(lpEntry);
+                CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Free(const_cast<char*>(mppEntries[liIndex]->mpcKey));
+                CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Free(const_cast<void*>(mppEntries[liIndex]->mpContent));
+                delete mppEntries[liIndex];
                 mppEntries[liIndex] = 0;
             }
         }
@@ -158,22 +159,18 @@ namespace GameTalk
         {
             for (s32 liIndex = 0; liIndex < miNumKeys; ++liIndex)
             {
-                KeyContent* lpEntry = mppEntries[liIndex];
-                if (lpEntry)
-                    lpAllocator->Free(lpEntry);
+                delete mppEntries[liIndex];
                 mppEntries[liIndex] = 0;
             }
         }
 
-        if (mppEntries)
-            lpAllocator->Free(mppEntries);
+        EA::GameTalk::Free(mppEntries);
         mppEntries = 0;
     }
 
     // @ 0x82838800 -- attach a key/content entry to the message, growing the entry-pointer
-    // buffer (doubling the shared KsDataBufferCapacity) when it is full. Returns the freshly
-    // package-allocated 16-byte entry (or NULL on allocation failure).
-    void* GameTalkMessage::AddKeyContent(
+    // buffer (doubling the shared KsDataBufferCapacity) when it is full.
+    void GameTalkMessage::AddKeyContent(
         const char* lpcKey, s32 liType, const void* lpContent, s32 liLength)
     {
         if (miNumKeys >= KsDataBufferCapacity)
@@ -186,16 +183,13 @@ namespace GameTalk
             for (s32 liSlot = 0; liSlot < liOldCapacity; ++liSlot)
                 lppNewEntries[liSlot] = mppEntries[liSlot];
 
-            if (mppEntries)
-                EA::GameTalk::Free(mppEntries);
+            EA::GameTalk::Free(mppEntries);
 
             mppEntries = lppNewEntries;
         }
 
-        KeyContent* lpEntry = new KeyContent(lpcKey, liType, lpContent, liLength);
-
-        mppEntries[miNumKeys++] = lpEntry;
-        return lpEntry;
+        mppEntries[miNumKeys] = new KeyContent(lpcKey, liType, lpContent, liLength);
+        ++miNumKeys;
     }
 
     // @ 0x82836DD0 / 0x82836DE8 / 0x82836E00 -- indexed entry accessors.
@@ -236,13 +230,11 @@ namespace GameTalk
     }
 
     // @ 0x82837E88 -- parse a length-prefixed string from the wire cursor. Reads a
-    // big-endian u32 length, advances past it, package-allocates len+1 bytes, copies len
+    // little-endian u32 length, advances past it, package-allocates len+1 bytes, copies len
     // bytes and NUL-terminates, advancing the cursor past the len string bytes.
     char* GameTalkMessage::ReadString(const char*& rlpCursor)
     {
-        u32 luSwap = 0;
-        XMemCpy(&luSwap, rlpCursor, 4);
-        const u32 luLength = SwapBytes(luSwap);
+        const u32 luLength = ReadWord(rlpCursor);
         rlpCursor += 4;
 
         char* lpcString = static_cast<char*>(
@@ -255,13 +247,11 @@ namespace GameTalk
     }
 
     // @ 0x82837F40 -- parse a length-prefixed binary blob from the wire cursor. Reads a
-    // big-endian u32 length into *lpuLength, advances the cursor past it, package-allocates
+    // little-endian u32 length into *lpuLength, advances the cursor past it, package-allocates
     // that many bytes, copies the payload in and advances past it.
     void* GameTalkMessage::ReadBinary(const char*& rlpCursor, u32* lpuLength)
     {
-        u32 luSwap = 0;
-        XMemCpy(&luSwap, rlpCursor, 4);
-        const u32 luLength = SwapBytes(luSwap);
+        const u32 luLength = ReadWord(rlpCursor);
         rlpCursor += 4;
         *lpuLength = luLength;
 
@@ -272,18 +262,17 @@ namespace GameTalk
         return lpBlock;
     }
 
-    // @ 0x82838D98 -- static factory: decode a big-endian wire buffer into a message.
+    // @ 0x82838D98 -- static factory: decode a little-endian wire buffer into a message.
     // Layout: [u32 header][channel string][u32 keyCount] then keyCount *
     // ([key string][u32 type][content]); type 0 = NUL string, type 1 = length-prefixed
     // binary, other = empty.
     GameTalkMessage* GameTalkMessage::Create(const char* lpBuffer)
     {
-        u32 luSwap = 0;
         // The cursor is the parameter itself: ARTIST keeps it in the argument's home slot (`stw r30,0xa4(r1)` at
         // 0x82838DD4, `addi r3,r1,0xa4` for every ReadString / ReadBinary), not in a frame slot of its own.
-        XMemCpy(&luSwap, lpBuffer, 4);
+        const s32 liHeader = static_cast<s32>(ReadWord(lpBuffer));
         lpBuffer += 4;
-        if (static_cast<s32>(SwapBytes(luSwap)) <= 0)
+        if (liHeader <= 0)
             return 0;
 
         GameTalkMessage* lpMessage = new GameTalkMessage(ReadString(lpBuffer));
@@ -292,40 +281,33 @@ namespace GameTalk
         // preserved store-for-store.
         lpMessage->mbParsed = 1;
 
-        luSwap = 0;
-        XMemCpy(&luSwap, lpBuffer, 4);
-        s32 liKeyCount = static_cast<s32>(SwapBytes(luSwap));
+        const s32 liKeyCount = static_cast<s32>(ReadWord(lpBuffer));
         lpBuffer += 4;
-        while (liKeyCount > 0)
+        for (s32 liKey = 0; liKey < liKeyCount; ++liKey)
         {
             const char* lpcKey = ReadString(lpBuffer);
 
-            luSwap = 0;
-            XMemCpy(&luSwap, lpBuffer, 4);
-            u32 luType = SwapBytes(luSwap);
+            const s32 liType = static_cast<s32>(ReadWord(lpBuffer));
             lpBuffer += 4;
 
             const void* lpContent = 0;
-            s32 liSize = 0;
-            if (luType == 0)
+            u32 luLength = 0;
+            if (liType == 0)
             {
                 lpContent = ReadString(lpBuffer);
-                liSize = rw::core::stdc::StringLength(static_cast<const char*>(lpContent));
+                luLength = rw::core::stdc::StringLength(static_cast<const char*>(lpContent));
             }
-            else if (luType == 1)
+            else if (liType == 1)
             {
-                u32 luLength = 0;
                 lpContent = ReadBinary(lpBuffer, &luLength);
-                liSize = static_cast<s32>(luLength);
             }
 
-            lpMessage->AddKeyContent(lpcKey, static_cast<s32>(luType), lpContent, liSize);
-            --liKeyCount;
+            lpMessage->AddKeyContent(lpcKey, liType, lpContent, static_cast<s32>(luLength));
         }
         return lpMessage;
     }
 
-    // @ 0x82837B50 -- serialize the message into a freshly package-allocated big-endian
+    // @ 0x82837B50 -- serialize the message into a freshly package-allocated little-endian
     // wire buffer. Layout mirrors Create().
     u32 GameTalkMessage::CreateBuffer(const char* lpcKey, void** lppOutBuffer)
     {
@@ -497,7 +479,7 @@ namespace GameTalk
     }
 
     // @ 0x82837770 -- serialize a [key][value] keyword message into the shared scratch
-    // buffer (each field a big-endian u32 length prefix + bytes) and Send it. The
+    // buffer (each field a little-endian u32 length prefix + bytes) and Send it. The
     // total length prefixes the buffer: total = keyLen + valueLen + 12 (three u32
     // prefixes).
     bool GameTalkManager::SendKeywordMessage(const char* lpcKey, const char* lpcValue)
@@ -509,16 +491,16 @@ namespace GameTalk
         u8* lpuOut = sacKeywordScratch;
         u32 luSwap;
 
-        // [+0x00] total length (big-endian).
+        // [+0x00] total length (little-endian).
         luSwap = SwapBytes(luTotal);
         XMemCpy(lpuOut, &luSwap, 4);
 
-        // [+0x04] key length (big-endian), [+0x08] key bytes.
+        // [+0x04] key length (little-endian), [+0x08] key bytes.
         luSwap = SwapBytes(luKeyLen);
         XMemCpy(lpuOut + 4, &luSwap, 4);
         rw::core::stdc::StringnCopy(reinterpret_cast<char*>(lpuOut + 8), lpcKey, luKeyLen);
 
-        // [after the key] value length (big-endian) + value bytes.
+        // [after the key] value length (little-endian) + value bytes.
         u8* lpuValue = lpuOut + 8 + luKeyLen;
         luSwap = SwapBytes(luValueLen);
         XMemCpy(lpuValue, &luSwap, 4);
@@ -586,33 +568,30 @@ namespace GameTalk
     }
 
     // @ 0x82836D08 -- hierarchical dotted-name channel match.
-    // Difference left (76.3 / 74.2): ARTIST strength-reduces the compare loop on the PATTERN pointer (`mr r11,r31;
-    // subf r9,r31,r30; lbzx r8,r9,r11`) where the XDK steps the channel; its three `return true` exits share one
-    // `li r3,1` (0x82836DB8) and the final '.' test is an unsigned `cmplwi r11,0x2e` branch, not extsb + cntlzw.
-    // Tried: operand order, pointer walks, an if / return tail, u8 casts of the channel byte (none changes it
-    // without an unevidenced cast).
     bool GameTalkManager::IsMessageMatching(const char* lpcChannel, const char* lpcPattern)
     {
-        const char* lpcPat = lpcPattern ? lpcPattern : "";
-        if (EA::GameTalk::StrIEqual(lpcPat, ""))
-            return true;  // an empty pattern matches every channel
+        if (!lpcPattern)
+            lpcPattern = "";
 
-        const s32 liChannelLen = rw::core::stdc::StringLength(lpcChannel);
-        const s32 liPatternLen = rw::core::stdc::StringLength(lpcPat);
-        if (liPatternLen > liChannelLen)
-            return false;
-
-        // Case-sensitive compare over the pattern length.
-        for (s32 i = 0; i < liPatternLen; ++i)
+        if (!EA::GameTalk::StrIEqual(lpcPattern, ""))   // an empty pattern matches every channel
         {
-            if (lpcChannel[i] != lpcPat[i])
+            const s32 liChannelLen = rw::core::stdc::StringLength(lpcChannel);
+            const s32 liPatternLen = rw::core::stdc::StringLength(lpcPattern);
+            if (liPatternLen > liChannelLen)
+                return false;
+
+            // Case-sensitive compare over the pattern length.
+            for (s32 i = 0; i < liPatternLen; ++i)
+            {
+                if (lpcChannel[i] != lpcPattern[i])
+                    return false;
+            }
+
+            // Exact match, or a dot-delimited prefix ("a.b" matches "a.b.c").
+            if (liPatternLen != liChannelLen && lpcChannel[liPatternLen] != '.')
                 return false;
         }
-
-        // Exact match, or a dot-delimited prefix ("a.b" matches "a.b.c").
-        if (liPatternLen == liChannelLen)
-            return true;
-        return lpcChannel[liPatternLen] == '.';
+        return true;
     }
 
     // @ 0x82838FF0 -- handle a "Server Message". On an "UpdateTargetName" key, adopt
@@ -660,7 +639,8 @@ namespace GameTalk
             MessageHandlerEntry* lpEntry = spInstance->mppHandlers[liSlot];
             if (lpEntry)
             {
-                if (IsMessageMatching(lpMessage->GetChannel(), lpEntry->mpcChannel))
+                const char* lpcChannel = lpEntry->mpcChannel;
+                if (IsMessageMatching(lpMessage->GetChannel(), lpcChannel))
                 {
                     // The registered handlers are void-returning (the X360 Hex-Rays types
                     // them int-returning and captures r3, but the registered callbacks --
@@ -678,7 +658,7 @@ namespace GameTalk
 
     // The transport receive trampoline the manager installs on its protocol at
     // construction. lpacMessage is a raw run of wire records; each record opens with a
-    // big-endian u32 payload length, so the step to the next record is that length plus
+    // little-endian u32 payload length, so the step to the next record is that length plus
     // the four bytes of the prefix itself. Each record is decoded into a message, routed,
     // and released (dtor + the GameTalk package free -- Create package-allocates it, so
     // this is not an operator-delete). The routing call is made even when Create declined
@@ -694,9 +674,7 @@ namespace GameTalk
         {
             const char* lpcRecord = lpacMessage + liOffset;
 
-            u32 luSwap = 0;
-            XMemCpy(&luSwap, lpcRecord, 4);
-            const s32 liStep = static_cast<s32>(SwapBytes(luSwap)) + 4;
+            const s32 liStep = static_cast<s32>(ReadWord(lpcRecord)) + 4;
 
             GameTalkMessage* lpMessage = GameTalkMessage::Create(lpcRecord);
             ReceiveMessage(lpMessage);

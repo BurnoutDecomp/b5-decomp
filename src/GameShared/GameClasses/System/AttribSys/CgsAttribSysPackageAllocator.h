@@ -76,7 +76,15 @@ public:
     void* Malloc(s32 liSize, const char* lpcTag);
     void* MallocAligned(size_t lnSize, size_t lnAlignment, size_t lnOffset, int liFlags);
 
-    void  Free(void* lpBlock);
+    // Header-inline: the assert names this header, line 324 (0x828020F8 in the standalone copy 0x828020C8), and
+    // GameTalkMessage::~GameTalkMessage 0x82837920 / AddKeyContent 0x828388C0 hold the body inline.
+    void  Free(void* lpBlock)
+    {
+        CGS_ASSERT_AT(mbHasAllocator, "mbHasAllocator",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h",
+            324);
+        mpHeapAllocator->Free(lpBlock);
+    }
 
     // Free a block previously returned by this allocator. The byte count is
     // accepted for interface symmetry but unused (the heap tracks block sizes

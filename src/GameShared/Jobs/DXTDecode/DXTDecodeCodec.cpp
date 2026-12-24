@@ -127,22 +127,16 @@ s32 dxt_decode(char* lpDecodedPixels, const char* lpCompressedPixels, s32 liWidt
     u8* lpDstRow = reinterpret_cast<u8*>(lpDecodedPixels);
     const u8* lpSrc = reinterpret_cast<const u8*>(lpCompressedPixels);
 
-    if (liHeight > 0)
+    for (s32 liRow = 0; liRow < liHeight; liRow += 4)
     {
-        for (u32 luRows = ((static_cast<u32>(liHeight) - 1) >> 2) + 1; luRows != 0; --luRows)
+        u8* lpDst = lpDstRow;
+        for (s32 liColumn = 0; liColumn < liWidth; liColumn += 4)
         {
-            u8* lpDst = lpDstRow;
-            if (liWidth > 0)
-            {
-                for (u32 luBlocks = ((static_cast<u32>(liWidth) - 1) >> 2) + 1; luBlocks != 0; --luBlocks)
-                {
-                    DecodeColourBlock(lpDst, liPitch, lpSrc, 0, 0);
-                    lpDst += 16;
-                    lpSrc += 8;
-                }
-            }
-            lpDstRow += liRowStride;
+            DecodeColourBlock(lpDst, liPitch, lpSrc, 0, 0);
+            lpDst += 16;
+            lpSrc += 8;
         }
+        lpDstRow += liRowStride;
     }
     return 0;
 }

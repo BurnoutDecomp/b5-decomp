@@ -38,9 +38,8 @@ namespace CgsGameTalk
     // the "Core/GameTalk" menu path with the "Log" caption (off_82F32FBC / off_82F32FB8).
     CgsDev::DebugUI::LogWindow sLogWindow;
 
-    // .data order 0x82F32FB4 / FB8 / FBC (ARTIST Construct addresses the caption and the path from one
-    // anchor, `lwz r5,-4(r11)` / `lwz r4,0(r11)`): the channel, then the caption, then the path.
-    static const char* KAC_ATTRIBSYS_CHANNEL  = "AttribSys.xenon"; // off_82F32FB4
+    // .data order 0x82F32FB8 / FBC (ARTIST Construct addresses the caption and the path from one
+    // anchor, `lwz r5,-4(r11)` / `lwz r4,0(r11)`): the caption, then the path.
     static const char* KAC_LOG_WINDOW_CAPTION = "Log";             // off_82F32FB8
     static const char* KAC_LOG_WINDOW_PATH    = "Core/GameTalk";   // off_82F32FBC
     static const s32         KI_LOG_WINDOW_LINES     = 20;             // li r4, 0x14
@@ -90,7 +89,7 @@ namespace CgsGameTalk
         EA::GameTalk::GameTalkManager::RegisterMessageHandler(
             mpGameTalkManager,
             &CgsAttribSys::AttribSysModule::AttribulatorGameTalkHandler,
-            KAC_ATTRIBSYS_CHANNEL);
+            KPAC_GAME_EXPLORER_REGISTER);
 
         // Register the debug component with the debug menu.
         mDebugComponent.Register();

@@ -75,7 +75,7 @@ namespace CgsCollision
         void* GetResultsMemory() { return mpResults; }
 
         // SetNumResults @ 0x8280FFE8
-        CollisionResultList* SetNumResults(s32 liNumResults);
+        CollisionResultList* SetNumResults(u16 lu16NumResults);
 
         // GetLineTestResult @ 0x828A9EF8 (DWARF CgsCollisionResultList.h:142; the export is cut at `CollisionResu`) — the lu16Index'th
         // 112-byte line-test result record (asserts in range, :143). Header-inline: the assert names the header and its line 143, ARTIST

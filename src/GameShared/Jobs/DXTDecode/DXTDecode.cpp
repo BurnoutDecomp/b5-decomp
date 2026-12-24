@@ -3,28 +3,25 @@
 #include "GameShared/Jobs/DXTDecode/DXTDecode.h"
 #include "GameShared/Jobs/DXTDecode/DXTDecodeJob.h"   // DXTDecodeJob, gaDXTDecodeJobs
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"    // CGS_ASSERT
+#include "GameShared/Jobs/CgsJobAssertBuffer.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "SDKs/EATech/eathread/BrnEAThreadX360.h"
 
-// Spill the four params, resolve this job thread's context out of the six-entry array and run
-// it over the job data block (the second param).
-void DXTDecodeEntry(EA::Jobs::Param laParam0,
-                    EA::Jobs::Param laParam1,
-                    EA::Jobs::Param laParam2,
-                    EA::Jobs::Param laParam3)
+// ARTIST 0x82C07460: the native thread id picks one of the six contexts; the job data is the second param.
+void DXTDecodeEntry(EA::Jobs::Param, EA::Jobs::Param lParam1, EA::Jobs::Param, EA::Jobs::Param)
 {
-    (void)laParam0;
-    (void)laParam2;
-    (void)laParam3;
-
-    // ---- [PC platform layer] the job-thread index ----
-    // The console derives it from the hardware thread id. This build runs the job body on the
-    // thread that dispatches it (see NetworkTextureDXTCompress::Update), so the index is the
-    // first context. Only that one computation is replaced; the bounds check, the six-entry
-    // context array and the Execute call are the console's. Same precedent as RelocatorEntry
-    // and TrafficJobEntry.
-    const s32 liJobThreadIndex = 0;
-
-    CGS_ASSERT(liJobThreadIndex < KI_NUM_DXT_DECODE_JOBS, "SPU Id out of range: ");
-
-    gaDXTDecodeJobs[liJobThreadIndex].Execute(static_cast<const DXTDecodeData*>(laParam1.mpValue));
+    const u64 luJobThreadIndex =
+        (static_cast<u64>(reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId())) - 0xF8000088ull) >> 2;
+    if (luJobThreadIndex >= KI_NUM_DXT_DECODE_JOBS)
+    {
+        CgsDev::StrStream lMessage(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
+        lMessage << "SPU Id out of range: "
+                 << static_cast<u64>(reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId())) << "\n";
+        CGS_JOB_ASSERT_LOG("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\DXTDecode\\DXTDecode.cpp", 55, lMessage.GetBuffer());
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\DXTDecode\\DXTDecode.cpp", 55, lMessage.GetBuffer());
+        CGS_JOB_ASSERT_BREAK();
+    }
+    gaDXTDecodeJobs[luJobThreadIndex].Execute(static_cast<DXTDecodeData*>(lParam1.mpValue));
 }

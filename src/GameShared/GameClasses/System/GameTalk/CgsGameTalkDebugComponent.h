@@ -13,8 +13,14 @@
 //
 // GameTalk embeds this concrete type; it adds vtable overrides but no data members.
 
+namespace CgsDev { namespace DebugUI { struct LogWindow; } }
+
 namespace CgsGameTalk
 {
+    // The "Core/GameTalk" log window, ARTIST 0x82F32FD4, defined in CgsGameTalk.cpp. The protocol streams its status
+    // text into its mLog member (`addi r11,0x82F32FD4 ; addi r3,r11,0x38` at 0x828371FC, 0x8283760C, 0x82838224, 0x82838710).
+    extern CgsDev::DebugUI::LogWindow sLogWindow;
+
     class GameTalkDebugComponent : public CgsDev::DebugComponent
     {
     public:

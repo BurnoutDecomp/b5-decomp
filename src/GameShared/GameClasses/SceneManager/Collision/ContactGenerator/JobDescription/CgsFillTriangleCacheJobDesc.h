@@ -52,6 +52,9 @@ namespace CgsCollision
         // so the asm returns `this` unchanged).
         const CgsGeometric::Sphere* GetCacheSphere() const;
 
+        // @0x82916EC0 -- the spatial map (+0x10); ExecuteFillTriangleCache 0x82915B74 / 0x82915CC8 call it.
+        const CgsGeometric::PolygonSoupListSpatialMap* GetSpatialMapPointer() const { return GetData()->mpSpatialMap; }
+
         // GetTriangleLis @0x82916F18 — the destination triangle list the job fills.
         CgsGeometric::Triangle4* GetTriangleListMainMemoryDestination();
 

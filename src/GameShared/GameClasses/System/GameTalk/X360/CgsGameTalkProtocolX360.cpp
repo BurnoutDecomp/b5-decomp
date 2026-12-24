@@ -3,11 +3,12 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Windows/CgsLogWindow.h"
+#include "GameShared/GameClasses/System/GameTalk/CgsGameTalkDebugComponent.h"
 
 #include <cstring>   // strlen
 #include <xtl.h>
+#include <ppcintrinsics.h>   // __loadwordbytereverse
 #define CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\gametalk\\X360/CgsGameTalkProtocolX360.cpp"
-#define CGS_ARTIST_FILE_CGSGAMETALKPROTOCOLX360_H "..\\..\\..\\GameShared\\GameClasses\\System/GameTalk/X360/CgsGameTalkProtocolX360.h"
 // =====================================================================================
 // CgsGameTalk::GameTalkProtocol -- Xbox 360 GameTalk transport backend.
 //   Reconstructed from BURNOUT_X360_ARTIST.XEX. Source file (from the asm asserts):
@@ -57,17 +58,9 @@ namespace
     const f32 KF_DEFAULT_UPDATE_STEP       = 0.016666668f;  // 1/60
     const f32 KF_DEFAULT_INACTIVITY_TIMEOUT = 10.0f;
 
-    // GameExplorer ping channel/keys/endpoints (the asm's off_82F32FA8 / FB0 / FB4 / FAC /
-    // FD0 string pointers).
-    const char* KPAC_GAME_EXPLORER_CHANNEL_ID = "AttribSys";
-    const char* KPAC_GAME_EXPLORER_REGISTER   = "AttribSys.xenon";
-    const char* KPAC_GAME_EXPLORER_TARGET     = "Tool.GameExplorer";
-    const char* KPAC_PING_RESPONSE_KEY        = "PingResponse";
-    const char* KPAC_PING_REQUEST_KEY         = "PingRequest";
+    // The key a ping carries, a writable .data slot (0x82F32FD0).
+    static const char* KPAC_PING_REQUEST_KEY = "PingRequest";
 
-    // GameTalk-message content-type for a NUL-terminated string payload (the asm passes 0
-    // as the type word from SendPingResponseToGameExplorer's AddKeyContent call).
-    const s32 KI_GAMETALK_TYPE_DEFAULT = 0;
 }
 
 // File-scope inactivity timer (the asm's &unk_83035760).
@@ -94,32 +87,21 @@ void GameTalkProtocol::Construct(bool /*lbInitialiseNetwork*/, s32 liPort)
     sInactivityTimer.Prepare(KF_DEFAULT_UPDATE_STEP);
     mrInactivityTimeout = KF_DEFAULT_INACTIVITY_TIMEOUT; // stfs 10.0f,0x4010(this)
 
-    // XNetStartup parameters: { sizeofStruct=0x0D, cfgFlags=1, 0, 0, 0 }.
-    XNetStartupParams lXNetParams = { 0 };
+    XNetStartupParams lXNetParams;
+    std::memset(&lXNetParams, 0, sizeof(lXNetParams));
     lXNetParams.cfgSizeOfStruct = sizeof(lXNetParams);
-    lXNetParams.cfgFlags = 1;
+    lXNetParams.cfgFlags = XNET_STARTUP_BYPASS_SECURITY;
     int liXNetError = XNetStartup(&lXNetParams);
-    if (liXNetError)
-    {
-        sLogWindow.mLog << "XNetStartup failed, liError " << liXNetError << "\n";
-        CGS_ASSERT_AT(liXNetError == 0, "XNetStartup failed", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 90);
-    }
+    CGS_ASSERT_STREAM_AT(liXNetError == 0, "XNetStartup failed, liError " << liXNetError << "\n", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 90);
 
     WSADATA lWinsockData;
     int liWsaError = WSAStartup(KU_WINSOCK_VERSION, &lWinsockData);
-    if (liWsaError)
-    {
-        sLogWindow.mLog << "WSAStartup failed (error " << liWsaError << ").\n";
-        CGS_ASSERT_AT(liWsaError == 0, "WSAStartup failed", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 101);
-    }
+    CGS_ASSERT_STREAM_AT(liWsaError == 0, "WSAStartup failed (error " << liWsaError << ").\n", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 101);
 
-    if (lWinsockData.wVersion != static_cast<short>(KU_WINSOCK_VERSION))
-    {
-        sLogWindow.mLog << "Failed to get proper version of Winsock, got "
-                     << (lWinsockData.wVersion & 0xFF) << "." << ((lWinsockData.wVersion >> 8) & 0xFF) << "\n";
-        CGS_ASSERT_AT(lWinsockData.wVersion == static_cast<short>(KU_WINSOCK_VERSION),
-                   "Wrong Winsock version", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 107);
-    }
+    CGS_ASSERT_STREAM_AT(lWinsockData.wVersion == KU_WINSOCK_VERSION,
+                         "Failed to get proper version of Winsock, got " << LOBYTE(lWinsockData.wVersion) << "."
+                         << HIBYTE(lWinsockData.wVersion) << "\n",
+                         CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 107);
 
     sInactivityTimer.Prepare(KF_DEFAULT_UPDATE_STEP);
     mrInactivityTimeout = KF_DEFAULT_INACTIVITY_TIMEOUT;
@@ -130,56 +112,56 @@ void GameTalkProtocol::Construct(bool /*lbInitialiseNetwork*/, s32 liPort)
 // -------------------------------------------------------------------------------------
 void GameTalkProtocol::SetListeningMode(s32 liPort)
 {
-    if (meConnectionState == E_CONNECTIONSTATE_OBTAINING_IP)
-        return; // v4 == 0: nothing to do.
-
-    if (meConnectionState == E_CONNECTIONSTATE_OBTAINED_IP && closesocket(mClientSocket))
+    switch (meConnectionState)
     {
-        sLogWindow.mLog << "Failed to close active client socket (error " << WSAGetLastError() << ").\n";
-        CGS_FAIL_AT("Failed to close active client socket", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 374);
+    case E_CONNECTIONSTATE_OBTAINING_IP:
+        return;
+    case E_CONNECTIONSTATE_OBTAINED_IP:
+        if (closesocket(mClientSocket))
+        {
+            CGS_FAIL_STREAM_AT("Failed to close active client socket (error " << WSAGetLastError() << ").\n",
+                               CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 374);
+        }
+        break;
+    default:
+        break;
     }
 
     sInactivityTimer.Reset();
     sInactivityTimer.Stop();   // asm 0x82837300: disarm the inactivity timer (mbRunning=0)
 
-    // sockaddr_in laid out on the stack: { family=2, port=liPort, addr=0 }.
     sockaddr_in lAddress;
+    std::memset(&lAddress, 0, sizeof(lAddress));
     lAddress.sin_family = KI_AF_INET;
     lAddress.sin_port = static_cast<unsigned short>(liPort);
     lAddress.sin_addr.s_addr = 0;
-    std::memset(lAddress.sin_zero, 0, sizeof(lAddress.sin_zero));
 
     mListeningSocket = socket(KI_AF_INET, KI_SOCK_STREAM, 0);
     if (mListeningSocket == KI_INVALID_SOCKET)
     {
-        sLogWindow.mLog << "Failed to create listening socket (error " << WSAGetLastError() << ").\n";
-        CGS_FAIL_AT("Failed to create listening socket", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 401);
+        CGS_FAIL_STREAM_AT("Failed to create listening socket (error " << WSAGetLastError() << ").\n", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 401);
     }
 
     char lcReuse = 1;
     if (setsockopt(mListeningSocket, KI_SOL_SOCKET, KI_SO_REUSEADDR, &lcReuse, 1))
     {
-        sLogWindow.mLog << "Failed to reuse listening socket address (error " << WSAGetLastError() << ").\n";
-        CGS_FAIL_AT("Failed to reuse listening socket address", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 410);
+        CGS_FAIL_STREAM_AT("Failed to reuse listening socket address (error " << WSAGetLastError() << ").\n", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 410);
     }
 
     if (bind(mListeningSocket, reinterpret_cast<const sockaddr*>(&lAddress), KI_SOCKADDR_LEN) == KI_INVALID_SOCKET)
     {
-        sLogWindow.mLog << "Failed to bind listening socket (error " << WSAGetLastError() << ").\n";
-        CGS_FAIL_AT("Failed to bind listening socket", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 417);
+        CGS_FAIL_STREAM_AT("Failed to bind listening socket (error " << WSAGetLastError() << ").\n", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 417);
     }
 
     if (listen(mListeningSocket, KI_LISTEN_BACKLOG) == KI_INVALID_SOCKET)
     {
-        sLogWindow.mLog << "Listening to client failed.\n";
-        CGS_FAIL_AT("Listening to client failed", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 423);
+        CGS_FAIL_STREAM_AT("Listening to client failed.\n", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 423);
     }
 
     unsigned long luNonBlocking = 1;
     if (ioctlsocket(mListeningSocket, KI_FIONBIO, &luNonBlocking))
     {
-        sLogWindow.mLog << "Failed to set non-blocking listening socket (error " << WSAGetLastError() << ").\n";
-        CGS_FAIL_AT("Failed to set non-blocking listening socket", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 433);
+        CGS_FAIL_STREAM_AT("Failed to set non-blocking listening socket (error " << WSAGetLastError() << ").\n", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 433);
     }
 
     meConnectionState = E_CONNECTIONSTATE_OBTAINING_IP; // stw 0,0x4014(this)
@@ -207,9 +189,8 @@ bool GameTalkProtocol::AcceptIncomingConnection()
 
         if (closesocket(mListeningSocket))
         {
-            sLogWindow.mLog << "Failed to close listening socket after establishing connection (error "
-                         << WSAGetLastError() << ").\n";
-            CGS_FAIL_AT("Failed to close listening socket after connecting", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 332);
+            CGS_FAIL_STREAM_AT("Failed to close listening socket after establishing connection (error "
+                         << WSAGetLastError() << ").\n", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 332);
         }
 
         meConnectionState = E_CONNECTIONSTATE_OBTAINED_IP; // a1[4101] = 1
@@ -258,44 +239,44 @@ bool GameTalkProtocol::IsConnected()
 // -------------------------------------------------------------------------------------
 bool GameTalkProtocol::Send(void* lpaBuffer, s32 liMsgSize)
 {
-    if (!Connect() || liMsgSize <= 0)
-        return true; // LABEL_13: nothing to send / not connected -> success.
-
-    char* lpcBuffer = static_cast<char*>(lpaBuffer);
-    for (;;)
+    if (Connect())
     {
-        int liSent = send(mClientSocket, lpcBuffer, liMsgSize, 0);
-        if (liSent == KI_INVALID_SOCKET)
-            break;
-
-        liMsgSize  -= liSent;
-        lpcBuffer  += liSent;
-        if (liMsgSize <= 0)
-            return true; // fully sent.
-
-        // Block until the socket is writable again.
-        fd_set lSocketDescriptors;
-        lSocketDescriptors.fd_count = 1;
-        lSocketDescriptors.fd_array[0] = mClientSocket;
-        if (!select(0, 0, &lSocketDescriptors, 0, 0))
+        char* lpcBuffer = static_cast<char*>(lpaBuffer);
+        while (liMsgSize > 0)
         {
-            CGS_FAIL_AT("select(0, NULL, &lSocketDescriptors, NULL, NULL)", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 524);
+            int liSent = send(mClientSocket, lpcBuffer, liMsgSize, 0);
+            if (liSent == KI_INVALID_SOCKET)
+            {
+                if (WSAGetLastError() == KI_WSAECONNRESET)
+                {
+                    meConnectionState = E_CONNECTIONSTATE_LISTENING;
+                    sLogWindow.mLog << "Connection reset, returning listening mode\n";
+                    return false;
+                }
+                else if (WSAGetLastError() == KI_WSAENOTCONN)
+                {
+                    CGS_FAIL_STREAM_AT("Attempted to send data when not connected (error " << WSAGetLastError() << ").\n",
+                                       CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 509);
+                }
+                return false;
+            }
+            else
+            {
+                liMsgSize -= liSent;
+                lpcBuffer += liSent;
+                if (liMsgSize > 0)
+                {
+                    fd_set lSocketDescriptors;
+                    FD_ZERO(&lSocketDescriptors);
+                    FD_SET(mClientSocket, &lSocketDescriptors);
+                    CGS_ASSERT_AT(select(0, NULL, &lSocketDescriptors, NULL, NULL),
+                                  "select(0, NULL, &lSocketDescriptors, NULL, NULL)",
+                                  CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 524);
+                }
+            }
         }
     }
-
-    if (WSAGetLastError() == KI_WSAECONNRESET)
-    {
-        meConnectionState = E_CONNECTIONSTATE_LISTENING;
-        sLogWindow.mLog << "Connection reset, returning listening mode\n";
-        return false;
-    }
-
-    if (WSAGetLastError() == KI_WSAENOTCONN)
-    {
-        sLogWindow.mLog << "Attempted to send data when not connected (error " << WSAGetLastError() << ").\n";
-        CGS_FAIL_AT("Attempted to send data when not connected", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 509);
-    }
-    return false;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------
@@ -310,13 +291,11 @@ void GameTalkProtocol::Poll()
     static char sacReceiveScratch[KI_RECV_BUFFER_SIZE];
     int liReceived = recv(mClientSocket, sacReceiveScratch, KI_RECV_BUFFER_SIZE, 0);
 
-    if (liReceived > 0)
+    if (liReceived > 0 && liReceived != KI_INVALID_SOCKET)
     {
         DigestReceivedData(sacReceiveScratch, static_cast<u32>(liReceived));
-        return;
     }
-
-    if (liReceived == KI_INVALID_SOCKET)
+    else if (liReceived == KI_INVALID_SOCKET)
     {
         if (WSAGetLastError() == KI_WSAECONNRESET)
         {
@@ -325,15 +304,14 @@ void GameTalkProtocol::Poll()
         }
         else if (WSAGetLastError() == KI_WSAENOTCONN)
         {
-            sLogWindow.mLog << "Attempted to receive data when not connected (error " << WSAGetLastError() << ").\n";
-            CGS_FAIL_AT("Attempted to receive data when not connected", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 571);
+            CGS_FAIL_STREAM_AT("Attempted to receive data when not connected (error " << WSAGetLastError() << ").\n", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 571);
         }
     }
 }
 
 // -------------------------------------------------------------------------------------
 // DigestReceivedData @ 0x82838318 -- append received bytes and dispatch each complete
-// length-prefixed message (4-byte big-endian length + payload) to the handler.
+// length-prefixed message (4-byte little-endian length + payload) to the handler.
 // -------------------------------------------------------------------------------------
 void GameTalkProtocol::DigestReceivedData(const char* lpacReceivedBytes, u32 luNumReceivedBytes)
 {
@@ -343,68 +321,41 @@ void GameTalkProtocol::DigestReceivedData(const char* lpacReceivedBytes, u32 luN
     XMemCpy(&macReceiveBuffer[muBufferMsgSize], lpacReceivedBytes, luNumReceivedBytes);
     muBufferMsgSize += luNumReceivedBytes;
 
-    u32 luCursor = muBufferMsgStart;
-
-    // Peek the first message: a 4-byte big-endian length prefix; the whole message is
-    // (length + 4) bytes. Fewer than 4 buffered bytes means no complete header yet.
+    // Each message is a 4-byte little-endian length (lwbrx at 0x828383B4 / 0x82838424) and that many bytes. Fewer
+    // than four buffered bytes means no complete header yet.
     bool lbHasMessage;
     u32  luMsgSize = 0;
-    if (muBufferMsgSize - luCursor < 4)
+    if (muBufferMsgSize - muBufferMsgStart >= 4)
     {
-        lbHasMessage = false;
+        luMsgSize = __loadwordbytereverse(0, &macReceiveBuffer[muBufferMsgStart]) + 4;
+        lbHasMessage = true;
     }
     else
     {
-        lbHasMessage = true;
-        const unsigned char* lpucLen =
-            reinterpret_cast<const unsigned char*>(&macReceiveBuffer[luCursor]);
-        u32 luLength = (static_cast<u32>(lpucLen[0]) << 24) |
-                       (static_cast<u32>(lpucLen[1]) << 16) |
-                       (static_cast<u32>(lpucLen[2]) << 8)  |
-                        static_cast<u32>(lpucLen[3]);
-        luMsgSize = luLength + 4;
+        lbHasMessage = false;
     }
 
-    // Dispatch every complete message currently buffered.
-    if (luMsgSize <= muBufferMsgSize - luCursor)
+    while (luMsgSize <= muBufferMsgSize - muBufferMsgStart && lbHasMessage)
     {
-        do
+        if (mpfnMessageHandler)
+            mpfnMessageHandler(&macReceiveBuffer[muBufferMsgStart], luMsgSize);
+
+        muBufferMsgStart += luMsgSize;
+        if (muBufferMsgSize - muBufferMsgStart >= 4)
         {
-            if (!lbHasMessage)
-                break;
-
-            if (mpfnMessageHandler)
-                mpfnMessageHandler(&macReceiveBuffer[luCursor], luMsgSize);
-
-            u32 luNextStart = muBufferMsgStart + luMsgSize;
-            u32 luRemaining = muBufferMsgSize - luNextStart;
-            luCursor          = luNextStart;
-            muBufferMsgStart  = luNextStart;
-
-            if (luRemaining < 4)
-            {
-                lbHasMessage = false;
-            }
-            else
-            {
-                lbHasMessage = true;
-                const unsigned char* lpucLen =
-                    reinterpret_cast<const unsigned char*>(&macReceiveBuffer[luNextStart]);
-                u32 luLength = (static_cast<u32>(lpucLen[0]) << 24) |
-                               (static_cast<u32>(lpucLen[1]) << 16) |
-                               (static_cast<u32>(lpucLen[2]) << 8)  |
-                                static_cast<u32>(lpucLen[3]);
-                luMsgSize = luLength + 4;
-            }
+            luMsgSize = __loadwordbytereverse(0, &macReceiveBuffer[muBufferMsgStart]) + 4;
+            lbHasMessage = true;
         }
-        while (luMsgSize <= muBufferMsgSize - muBufferMsgStart);
+        else
+        {
+            lbHasMessage = false;
+        }
     }
 
-    // Compact any partial trailing message down to the front of the buffer.
-    char lacPartial[KI_GAMETALK_BUFFER_SIZE];   // asm frame stack-probes ~0x4000 (not 32)
-    u32 luLeftover = muBufferMsgSize - muBufferMsgStart;
-    XMemCpy(lacPartial, &macReceiveBuffer[muBufferMsgStart], luLeftover);
-    XMemCpy(macReceiveBuffer, lacPartial, luLeftover);
+    // Move a partial trailing message to the front of the buffer.
+    char lacPartial[KI_GAMETALK_BUFFER_SIZE];
+    XMemCpy(lacPartial, &macReceiveBuffer[muBufferMsgStart], muBufferMsgSize - muBufferMsgStart);
+    XMemCpy(macReceiveBuffer, lacPartial, muBufferMsgSize - muBufferMsgStart);
     muBufferMsgSize  -= muBufferMsgStart;
     muBufferMsgStart  = 0;
 }
@@ -419,68 +370,14 @@ void GameTalkProtocol::DigestReceivedData(const char* lpacReceivedBytes, u32 luN
 // -------------------------------------------------------------------------------------
 void GameTalkProtocol::OnMessageReceived(EA::GameTalk::GameTalkMessage* lpMsg)
 {
-    // The message's key entries are read by offset off the GameTalkMessage; this matches
-    // the asm's *(msg+12) count and *(msg+8) entry array. The GameTalk SDK message layout
-    // is modelled minimally elsewhere; here we mirror the asm's key/value walk.
-    struct KeyEntry
+    for (s32 liEntry = 0; liEntry < lpMsg->GetNumKeys(); ++liEntry)
     {
-        const char* mpcKey;    // [+0]
-        s32         miPad;     // [+4]
-        const char* mpcValue;  // [+8]
-    };
-    struct MessageLayout
-    {
-        char        macHeader[8];  // [+0]
-        KeyEntry**  mppEntries;    // [+8]
-        s32         miEntryCount;  // [+12]
-    };
-
-    MessageLayout* lpLayout = reinterpret_cast<MessageLayout*>(lpMsg);
-    for (s32 liEntry = 0; liEntry < lpLayout->miEntryCount; ++liEntry)
-    {
-        const KeyEntry* lpEntry = lpLayout->mppEntries[liEntry];
-
-        // Case-sensitive C-string compare against the "PingRequest" key.
-        const char* lpcKey  = lpEntry->mpcKey;
-        const char* lpcWant = KPAC_PING_REQUEST_KEY;
-        int liDiff;
-        do
-        {
-            liDiff = static_cast<unsigned char>(*lpcKey) - static_cast<unsigned char>(*lpcWant);
-            if (!*lpcKey)
-                break;
-            ++lpcKey;
-            ++lpcWant;
-        }
-        while (!liDiff);
-
-        if (!liDiff)
+        if (strcmp(lpMsg->GetKey(liEntry), KPAC_PING_REQUEST_KEY) == 0)
         {
             sInactivityTimer.Reset();
-            SendPingResponseToGameExplorer(lpEntry->mpcValue);
+            SendPingResponseToGameExplorer(static_cast<const char*>(lpMsg->GetContent(liEntry)));
         }
     }
-}
-
-// -------------------------------------------------------------------------------------
-// SendPingResponseToGameExplorer @ 0x82838978 -- ship a "PingResponse" to GameExplorer.
-//
-//   The X360 allocates through the GameTalk package and constructs the message;
-//   the constructor allocates its entry buffer.
-// -------------------------------------------------------------------------------------
-void GameTalkProtocol::SendPingResponseToGameExplorer(const char* lpacPingID)
-{
-    CGS_ASSERT_AT(lpacPingID != 0, "lpacPingID != NULL", CGS_ARTIST_FILE_CGSGAMETALKPROTOCOLX360_H, 235);
-
-    EA::GameTalk::GameTalkMessage* lpMessage =
-        new EA::GameTalk::GameTalkMessage(KPAC_GAME_EXPLORER_CHANNEL_ID);
-    CGS_ASSERT_AT(lpMessage != 0, "lpMessage != NULL", CGS_ARTIST_FILE_CGSGAMETALKPROTOCOLX360_H, 240);
-
-    // Length is strlen(lpacPingID): the asm walks to the NUL then subtracts one.
-    s32 liLength = static_cast<s32>(std::strlen(lpacPingID));
-    lpMessage->AddKeyContent(KPAC_PING_RESPONSE_KEY, KI_GAMETALK_TYPE_DEFAULT, lpacPingID, liLength);
-
-    EA::GameTalk::GameTalkManager::SendMessage(KPAC_GAME_EXPLORER_TARGET, lpMessage);
 }
 
 // -------------------------------------------------------------------------------------
@@ -508,4 +405,3 @@ bool GameTalkProtocol::Prepare(f32 lrInactivityTimeout, f32 lrUpdateTimeStep,
 
 } // namespace CgsGameTalk
 
-#undef CGS_ARTIST_FILE_CGSGAMETALKPROTOCOLX360_H

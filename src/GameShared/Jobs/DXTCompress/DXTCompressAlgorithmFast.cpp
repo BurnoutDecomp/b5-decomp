@@ -276,11 +276,13 @@ namespace
 // 0x82142DA4, 2.017232f 0x82142DA0.
 void ConvertYUVPixel(u8* lpDst, f32 lfY, f32 lfU, f32 lfV)
 {
-    const f32 lfScaledLuma = 1.16438305f * (lfY - 16.0f);                 // 0x82142D9C, 0x82004000
-    const f32 lfRed   = 1.59602702f * (lfV - 128.0f) + lfScaledLuma;      // 0x82142DAC, 0x820080E4
-    const f32 lfGreen = lfScaledLuma - 0.391761988f * (lfU - 128.0f)      // 0x82142DA8
-                                     - 0.812968016f * (lfV - 128.0f);     // 0x82142DA4
-    const f32 lfBlue  = 2.01723194f * (lfU - 128.0f) + lfScaledLuma;      // 0x82142DA0
+    lfY -= 16.0f;    // 0x82004000
+    lfU -= 128.0f;   // 0x820080E4
+    lfV -= 128.0f;
+
+    const f32 lfRed   = 1.16438305f * lfY + 1.59602702f * lfV;                        // 0x82142D9C, 0x82142DAC
+    const f32 lfGreen = 1.16438305f * lfY - 0.391761988f * lfU - 0.812968016f * lfV;   // 0x82142DA8, 0x82142DA4
+    const f32 lfBlue  = 1.16438305f * lfY + 2.01723194f * lfU;                        // 0x82142DA0
 
     lpDst[0] = 0xFF;
 

@@ -1,4 +1,5 @@
 #include "GameShared/Jobs/RadixSort/RadixSortJob.h"
+#include "GameShared/Jobs/CgsJobAssertBuffer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <algorithm>
 #include "types.hpp"
@@ -7,11 +8,17 @@
 // std::_Sort<u64*,int>, over the complete unsigned records, in place.
 void RadixSortJob::Execute(SortInfo* lpData)
 {
-    CGS_ASSERT(lpData->mu64KeyInAddress == lpData->mu64KeyOutAddress,
-               "key_in == key_out");
-    u64* lpaKeys = reinterpret_cast<u64*>(static_cast<uintptr_t>(lpData->mu64KeyInAddress));
-    // Avoid null-pointer arithmetic for an empty prepared list. Sorting zero or
-    // one record has no side effects in the original std::_Sort implementation.
-    if (lpData->mu16Count > 1)
-        std::sort(lpaKeys, lpaKeys + lpData->mu16Count);
+    // The two 64-bit addresses are compared as pointers (0x82AD2830 cmplw).
+    u64* lpaKeys    = reinterpret_cast<u64*>(static_cast<uintptr_t>(lpData->mu64KeyInAddress));
+    u64* lpaKeysOut = reinterpret_cast<u64*>(static_cast<uintptr_t>(lpData->mu64KeyOutAddress));
+    if (!(lpaKeys == lpaKeysOut))
+    {
+        CGS_JOB_ASSERT_LOG("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\RadixSort\\RadixSortJob.cpp", 64,
+                           "key_in == key_out");
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG("D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\RadixSort\\RadixSortJob.cpp", 64,
+                           "key_in == key_out");
+        CGS_JOB_ASSERT_BREAK();
+    }
+    std::sort(lpaKeys, lpaKeys + lpData->mu16Count);
 }

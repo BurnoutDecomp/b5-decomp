@@ -239,10 +239,10 @@ namespace CgsGeometric
     }
 
     // @ 0x8283BC98 (575)
-    bool IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup&              lPolygonSoup,
-                                                    IntersectLinePolygonSoupResult* lpOutResult,
-                                                    const Vector3&                  lStart,
-                                                    const Vector3&                  lEnd)
+    rw::math::vpu::MaskScalar IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup&              lPolygonSoup,
+                                                    Vector3                         lStart,
+                                                    Vector3                         lEnd,
+                                                    IntersectLinePolygonSoupResult* lpOutResult)
     {
         // 0x8283BCB4..0x8283BD10: state seeded -- best t 2.0, vertices/tag zero (v127).
         NearestState lState;
@@ -410,7 +410,7 @@ namespace CgsGeometric
         lpOutResult->mu16BytePadding[2] = lState.mu32Tag;
 
         // `vcfsx v13, 1, 0 ; vcmpgefp128 v0, v13, v125 ; vspltw v1, v0, 0` -- 1.0 >= best t.
-        return (1.0f >= lState.mfBestT);
+        return rw::math::vpu::CompGreaterEqual(rw::math::vpu::GetVecFloat_One(), VecFloat(lState.mfBestT));
     }
 
     // =============================================================================================

@@ -2,9 +2,12 @@
 #define GAMESHARED_GAMECLASSES_SYSTEM_GAMETALK_X360_CGSGAMETALKPROTOCOLX360_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/System/Timer/CgsTimer.h"
 #include "SDKs/EA/GameTalk/GameTalk.h"
 #include "SDKs/Packages/GameTalk/1.8.0/include/GameTalk/IGameTalkProtocol.h"
+
+#include <string.h>   // strlen
 
 // ============================================================================
 // GameShared/GameClasses/System/GameTalk/X360/CgsGameTalkProtocolX360.h
@@ -42,6 +45,15 @@ namespace CgsGameTalk
     // buffer member at +0x10, ending exactly at the +0x4010 inactivity-timeout
     // member -- so the buffer is 0x4000 bytes.
     static const s32 KI_GAMETALK_BUFFER_SIZE = 0x4000;
+
+    // The GameExplorer ping channel, endpoint and key, and the channel both GameTalkProtocol::Prepare 0x828392D8 and
+    // GameTalk::Prepare register on: writable .data slots 0x82F32FA8 / FAC / FB0 / FB4, one run addressed from one
+    // anchor (0x82838A04).
+    // PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
+    static const char* KPAC_GAME_EXPLORER_CHANNEL_ID = "AttribSys";
+    static const char* KPAC_GAME_EXPLORER_TARGET     = "Tool.GameExplorer";
+    static const char* KPAC_PING_RESPONSE_KEY        = "PingResponse";
+    static const char* KPAC_GAME_EXPLORER_REGISTER   = "AttribSys.xenon";
 
     // A raw Winsock socket descriptor.
     typedef s32 SOCKET;
@@ -108,7 +120,21 @@ namespace CgsGameTalk
 
         // Build a "PingResponse" GameTalk message carrying lpacPingID and send it
         // to the GameExplorer tool endpoint. X360 @0x82838978.
-        static void SendPingResponseToGameExplorer(const char* lpacPingID);
+        // Header-inline: its two asserts name this header, lines 235 and 240 (0x8283899C, 0x82838A44).
+        static void SendPingResponseToGameExplorer(const char* lpacPingID)
+        {
+            CGS_ASSERT_AT(lpacPingID != 0, "lpacPingID != NULL",
+                "..\\..\\..\\GameShared\\GameClasses\\System/GameTalk/X360/CgsGameTalkProtocolX360.h", 235);
+
+            EA::GameTalk::GameTalkMessage* lpMessage =
+                new EA::GameTalk::GameTalkMessage(KPAC_GAME_EXPLORER_CHANNEL_ID);
+            CGS_ASSERT_AT(lpMessage != 0, "lpMessage != NULL",
+                "..\\..\\..\\GameShared\\GameClasses\\System/GameTalk/X360/CgsGameTalkProtocolX360.h", 240);
+
+            lpMessage->AddKeyContent(KPAC_PING_RESPONSE_KEY, 0, lpacPingID, static_cast<s32>(strlen(lpacPingID)));
+
+            EA::GameTalk::GameTalkManager::SendMessage(KPAC_GAME_EXPLORER_TARGET, lpMessage);
+        }
 
         // --- members (offsets read off the X360 asm) ---
         // +0x00 is the IGameTalkProtocol vtable, +0x04 the inherited

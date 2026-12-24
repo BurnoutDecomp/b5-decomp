@@ -16,16 +16,16 @@ namespace CgsCollision
     // -------------------------------------------------------------------------
     // CollisionResultList::SetNumResults @ 0x8280FFE8
     //
-    //   0x8280FFE8  sth  r4, 0xC(r3)   ; this->mu16NumResults = (u16)liNumResults
+    //   0x8280FFE8  sth  r4, 0xC(r3)   ; this->mu16NumResults = lu16NumResults
     //   0x8280FFEC  blr                ; return this (r3 unchanged)
     //
     // A single 16-bit store of the count into offset 0xC, returning `this`. The arg
     // arrives as a halfword (the caller PolygonSoupTesterJob::ExecuteFillTriangleCache
     // passes the triangle-cache fill count); truncated to u16 by the sth.
     // -------------------------------------------------------------------------
-    CollisionResultList* CollisionResultList::SetNumResults(s32 liNumResults)
+    CollisionResultList* CollisionResultList::SetNumResults(u16 lu16NumResults)
     {
-        mu16NumResults = static_cast<u16>(liNumResults);
+        mu16NumResults = lu16NumResults;
         return this;
     }
 

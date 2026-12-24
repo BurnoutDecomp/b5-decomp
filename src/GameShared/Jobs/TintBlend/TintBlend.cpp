@@ -6,88 +6,95 @@
 namespace rw { namespace graphics { namespace postfx {
 namespace {
 
-// Native zero/ones, four byte-gather masks, three word-pack masks,
-// and four RGB expansion masks from ARTIST 821431A0..8214326F.
-CGS_ALIGN(16) const u8 saTintMasks[13][16] =
-{
-    { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
-    { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF },
-    { 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x11, 0x00, 0x00, 0x00, 0x12, 0x00, 0x00, 0x00, 0x13 },
-    { 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x15, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00, 0x17 },
-    { 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x19, 0x00, 0x00, 0x00, 0x1A, 0x00, 0x00, 0x00, 0x1B },
-    { 0x00, 0x00, 0x00, 0x1C, 0x00, 0x00, 0x00, 0x1D, 0x00, 0x00, 0x00, 0x1E, 0x00, 0x00, 0x00, 0x1F },
-    { 0x00, 0x13, 0x17, 0x1B, 0x04, 0x1F, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F },
-    { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x13, 0x17, 0x08, 0x1B, 0x1F, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F },
-    { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x13, 0x0C, 0x17, 0x1B, 0x1F },
-    { 0x00, 0x10, 0x11, 0x12, 0x07, 0x13, 0x14, 0x15, 0x0A, 0x16, 0x17, 0x18, 0x0F, 0x19, 0x1A, 0x1B },
-    { 0x00, 0x0C, 0x0D, 0x0E, 0x07, 0x0F, 0x10, 0x11, 0x0A, 0x12, 0x13, 0x14, 0x0F, 0x15, 0x16, 0x17 },
-    { 0x00, 0x08, 0x09, 0x0A, 0x07, 0x0B, 0x0C, 0x0D, 0x0A, 0x0E, 0x0F, 0x10, 0x0F, 0x11, 0x12, 0x13 },
-    { 0x00, 0x14, 0x15, 0x16, 0x07, 0x17, 0x18, 0x19, 0x0A, 0x1A, 0x1B, 0x1C, 0x0F, 0x1D, 0x1E, 0x1F },
-};
+// Vector constants, one object each: the console addresses them from the last one a function uses (SetColour from
+// 0x82143260, VMXBlend3 from 0x82143220), never from the start of the run.
+// PROVISIONAL NAMES: no DWARF/PS3/SDK name found; ARTIST 0x821431A0..0x8214326F.
+CGS_ALIGN(16) const u8 KAU8_ZERO[16] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };   // 0x821431A0
+CGS_ALIGN(16) const u8 KAU8_ONES[16] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };   // 0x821431B0
+CGS_ALIGN(16) const u8 KAU8_GATHER_0[16] = { 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x11, 0x00, 0x00, 0x00, 0x12, 0x00, 0x00, 0x00, 0x13 };   // 0x821431C0
+CGS_ALIGN(16) const u8 KAU8_GATHER_1[16] = { 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x15, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00, 0x17 };   // 0x821431D0
+CGS_ALIGN(16) const u8 KAU8_GATHER_2[16] = { 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x19, 0x00, 0x00, 0x00, 0x1A, 0x00, 0x00, 0x00, 0x1B };   // 0x821431E0
+CGS_ALIGN(16) const u8 KAU8_GATHER_3[16] = { 0x00, 0x00, 0x00, 0x1C, 0x00, 0x00, 0x00, 0x1D, 0x00, 0x00, 0x00, 0x1E, 0x00, 0x00, 0x00, 0x1F };   // 0x821431F0
+CGS_ALIGN(16) const u8 KAU8_PACK_0[16] = { 0x00, 0x13, 0x17, 0x1B, 0x04, 0x1F, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F };   // 0x82143200
+CGS_ALIGN(16) const u8 KAU8_PACK_1[16] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x13, 0x17, 0x08, 0x1B, 0x1F, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F };   // 0x82143210
+CGS_ALIGN(16) const u8 KAU8_PACK_2[16] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x13, 0x0C, 0x17, 0x1B, 0x1F };   // 0x82143220
+CGS_ALIGN(16) const u8 KAU8_EXPAND_0[16] = { 0x00, 0x10, 0x11, 0x12, 0x07, 0x13, 0x14, 0x15, 0x0A, 0x16, 0x17, 0x18, 0x0F, 0x19, 0x1A, 0x1B };   // 0x82143230
+CGS_ALIGN(16) const u8 KAU8_EXPAND_1[16] = { 0x00, 0x0C, 0x0D, 0x0E, 0x07, 0x0F, 0x10, 0x11, 0x0A, 0x12, 0x13, 0x14, 0x0F, 0x15, 0x16, 0x17 };   // 0x82143240
+CGS_ALIGN(16) const u8 KAU8_EXPAND_2[16] = { 0x00, 0x08, 0x09, 0x0A, 0x07, 0x0B, 0x0C, 0x0D, 0x0A, 0x0E, 0x0F, 0x10, 0x0F, 0x11, 0x12, 0x13 };   // 0x82143250
+CGS_ALIGN(16) const u8 KAU8_EXPAND_3[16] = { 0x00, 0x14, 0x15, 0x16, 0x07, 0x17, 0x18, 0x19, 0x0A, 0x1A, 0x1B, 0x1C, 0x0F, 0x1D, 0x1E, 0x1F };   // 0x82143260
 
-CGS_STATIC_ASSERT(sizeof(TintBlendParameters) == 0x80, "ARTIST tint parameter block");
-CGS_STATIC_ASSERT(offsetof(TintBlendParameters, numSources) == 4, "ARTIST tint variant");
-CGS_STATIC_ASSERT(offsetof(TintBlendParameters, dst) == 0x10, "ARTIST tint destination");
-CGS_STATIC_ASSERT(offsetof(TintBlendParameters, src) == 0x14, "ARTIST tint sources");
-CGS_STATIC_ASSERT(offsetof(TintBlendParameters, factor) == 0x2C, "ARTIST tint factors");
-
-inline __vector4 ReplicateWeight(f32 lfWeight)
-{
-    // The native wrappers load f32 and store the four replicated weight words.
-    CGS_ALIGN(16) const f32 lafWeight[4] = { lfWeight, lfWeight, lfWeight, lfWeight };
-    return __lvx(lafWeight, 0);
-}
-
-// Each native leaf reads sixteen packed RGB cells and writes sixteen XRGB cells.
-// The twelve vectors are four consecutive channels each. Preserve the native
-// fixed-point conversion, first multiply, successive fused adds, and low-byte
-// extraction after unsigned WORD saturation; there is no byte clamp.
-template <u32 luSources>
-inline void BlendNativeBlock(u8* lpDestination, const u8* const* lapSource,
-                             const __vector4* lavWeight)
-{
-    __vector4 lavSource[luSources][3];
-    for (u32 s = 0; s < luSources; ++s)
-        for (u32 v = 0; v < 3; ++v)
-            lavSource[s][v] = __lvx(lapSource[s], v * 16);
-
-    const __vector4 lvZero = __lvx(saTintMasks[0], 0);
-    __vector4 lavResult[12];
-    for (u32 g = 0; g < 12; ++g)
-    {
-        const __vector4 lvGather = __lvx(saTintMasks[2 + (g & 3)], 0);
-        __vector4 lvSample = __vcfux(__vperm(lvZero, lavSource[0][g >> 2], lvGather), 8);
-        __vector4 lvSum = __vmulfp(lvSample, lavWeight[0]);
-        for (u32 s = 1; s < luSources; ++s)
-        {
-            lvSample = __vcfux(__vperm(lvZero, lavSource[s][g >> 2], lvGather), 8);
-            lvSum = __vmaddfp(lvSample, lavWeight[s], lvSum);
-        }
-        lavResult[g] = __vctuxs(lvSum, 8);
-    }
-
-    const __vector4 lvOnes = __lvx(saTintMasks[1], 0);
-    const __vector4 lvPack0 = __lvx(saTintMasks[6], 0);
-    const __vector4 lvPack1 = __lvx(saTintMasks[7], 0);
-    const __vector4 lvPack2 = __lvx(saTintMasks[8], 0);
-    // The native leaf stores the last three groups, then the first group.
-    for (u32 n = 1; n <= 4; ++n)
-    {
-        const u32 group = n & 3;
-        __vector4 lvOutput = __vperm(lvOnes, lavResult[group * 3], lvPack0);
-        lvOutput = __vperm(lvOutput, lavResult[group * 3 + 1], lvPack1);
-        lvOutput = __vperm(lvOutput, lavResult[group * 3 + 2], lvPack2);
-        __stvx(lvOutput, lpDestination, group * 16);
-    }
-}
 } // anonymous namespace
 
 // ARTIST 82AD2CF0, genuine destination/source-pointer and VMX weight arguments.
 void VMXBlend(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, __vector4 lvWeight0, __vector4 lvWeight1)
 {
-    const u8* const lapSource[2] = { lpSource0, lpSource1 };
-    const __vector4 lavWeight[2] = { lvWeight0, lvWeight1 };
-    BlendNativeBlock<2>(lpDestination, lapSource, lavWeight);
+    const __vector4 lvSource00 = __lvx(lpSource0, 0);
+    const __vector4 lvSource10 = __lvx(lpSource1, 0);
+    const __vector4 lvSource01 = __lvx(lpSource0, 16);
+    const __vector4 lvSource11 = __lvx(lpSource1, 16);
+    const __vector4 lvSource02 = __lvx(lpSource0, 32);
+    const __vector4 lvSource12 = __lvx(lpSource1, 32);
+    const __vector4 lvZero = __lvx(KAU8_ZERO, 0);
+    const __vector4 lvOnes = __lvx(KAU8_ONES, 0);
+    const __vector4 lvGather0 = __lvx(KAU8_GATHER_0, 0);
+    const __vector4 lvGather1 = __lvx(KAU8_GATHER_1, 0);
+    const __vector4 lvGather2 = __lvx(KAU8_GATHER_2, 0);
+    const __vector4 lvGather3 = __lvx(KAU8_GATHER_3, 0);
+    const __vector4 lvPack0 = __lvx(KAU8_PACK_0, 0);
+    const __vector4 lvPack1 = __lvx(KAU8_PACK_1, 0);
+    const __vector4 lvPack2 = __lvx(KAU8_PACK_2, 0);
+    __vector4 lvSum3 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather3), 8), lvWeight0);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather3), 8), lvWeight1, lvSum3);
+    __vector4 lvSum4 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather0), 8), lvWeight0);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather0), 8), lvWeight1, lvSum4);
+    __vector4 lvSum5 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather1), 8), lvWeight0);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather1), 8), lvWeight1, lvSum5);
+    __vector4 lvSum6 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather2), 8), lvWeight0);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather2), 8), lvWeight1, lvSum6);
+    __vector4 lvSum7 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather3), 8), lvWeight0);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather3), 8), lvWeight1, lvSum7);
+    __vector4 lvSum8 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather0), 8), lvWeight0);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather0), 8), lvWeight1, lvSum8);
+    __vector4 lvSum9 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather1), 8), lvWeight0);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather1), 8), lvWeight1, lvSum9);
+    __vector4 lvSum10 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather2), 8), lvWeight0);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather2), 8), lvWeight1, lvSum10);
+    __vector4 lvSum11 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather3), 8), lvWeight0);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather3), 8), lvWeight1, lvSum11);
+    __vector4 lvSum0 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather0), 8), lvWeight0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather0), 8), lvWeight1, lvSum0);
+    __vector4 lvSum1 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather1), 8), lvWeight0);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather1), 8), lvWeight1, lvSum1);
+    __vector4 lvSum2 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather2), 8), lvWeight0);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather2), 8), lvWeight1, lvSum2);
+    lvSum3 = __vctuxs(lvSum3, 8);
+    lvSum4 = __vctuxs(lvSum4, 8);
+    lvSum5 = __vctuxs(lvSum5, 8);
+    lvSum6 = __vctuxs(lvSum6, 8);
+    lvSum7 = __vctuxs(lvSum7, 8);
+    lvSum8 = __vctuxs(lvSum8, 8);
+    lvSum9 = __vctuxs(lvSum9, 8);
+    lvSum10 = __vctuxs(lvSum10, 8);
+    lvSum11 = __vctuxs(lvSum11, 8);
+    lvSum0 = __vctuxs(lvSum0, 8);
+    lvSum1 = __vctuxs(lvSum1, 8);
+    lvSum2 = __vctuxs(lvSum2, 8);
+    __vector4 lvOutput1 = __vperm(lvOnes, lvSum3, lvPack0);
+    lvOutput1 = __vperm(lvOutput1, lvSum4, lvPack1);
+    lvOutput1 = __vperm(lvOutput1, lvSum5, lvPack2);
+    __vector4 lvOutput2 = __vperm(lvOnes, lvSum6, lvPack0);
+    lvOutput2 = __vperm(lvOutput2, lvSum7, lvPack1);
+    lvOutput2 = __vperm(lvOutput2, lvSum8, lvPack2);
+    __vector4 lvOutput3 = __vperm(lvOnes, lvSum9, lvPack0);
+    lvOutput3 = __vperm(lvOutput3, lvSum10, lvPack1);
+    lvOutput3 = __vperm(lvOutput3, lvSum11, lvPack2);
+    __vector4 lvOutput0 = __vperm(lvOnes, lvSum0, lvPack0);
+    lvOutput0 = __vperm(lvOutput0, lvSum1, lvPack1);
+    lvOutput0 = __vperm(lvOutput0, lvSum2, lvPack2);
+    __stvx(lvOutput1, lpDestination, 16);
+    __stvx(lvOutput2, lpDestination, 32);
+    __stvx(lvOutput3, lpDestination, 48);
+    __stvx(lvOutput0, lpDestination, 0);
 }
 
 // ARTIST 82AD2F38, genuine destination/source-pointer and VMX weight arguments.
@@ -96,9 +103,88 @@ void VMXBlend(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, __vec
 // Blend3Cubes. The PS3 build runs this job on the SPU; its embedded job ELF has no symbols.
 void VMXBlend3(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, const u8* lpSource2, __vector4 lvWeight0, __vector4 lvWeight1, __vector4 lvWeight2)
 {
-    const u8* const lapSource[3] = { lpSource0, lpSource1, lpSource2 };
-    const __vector4 lavWeight[3] = { lvWeight0, lvWeight1, lvWeight2 };
-    BlendNativeBlock<3>(lpDestination, lapSource, lavWeight);
+    const __vector4 lvSource00 = __lvx(lpSource0, 0);
+    const __vector4 lvSource10 = __lvx(lpSource1, 0);
+    const __vector4 lvSource20 = __lvx(lpSource2, 0);
+    const __vector4 lvSource01 = __lvx(lpSource0, 16);
+    const __vector4 lvSource11 = __lvx(lpSource1, 16);
+    const __vector4 lvSource21 = __lvx(lpSource2, 16);
+    const __vector4 lvSource02 = __lvx(lpSource0, 32);
+    const __vector4 lvSource12 = __lvx(lpSource1, 32);
+    const __vector4 lvSource22 = __lvx(lpSource2, 32);
+    const __vector4 lvZero = __lvx(KAU8_ZERO, 0);
+    const __vector4 lvOnes = __lvx(KAU8_ONES, 0);
+    const __vector4 lvGather0 = __lvx(KAU8_GATHER_0, 0);
+    const __vector4 lvGather1 = __lvx(KAU8_GATHER_1, 0);
+    const __vector4 lvGather2 = __lvx(KAU8_GATHER_2, 0);
+    const __vector4 lvGather3 = __lvx(KAU8_GATHER_3, 0);
+    const __vector4 lvPack0 = __lvx(KAU8_PACK_0, 0);
+    const __vector4 lvPack1 = __lvx(KAU8_PACK_1, 0);
+    const __vector4 lvPack2 = __lvx(KAU8_PACK_2, 0);
+    __vector4 lvSum3 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather3), 8), lvWeight0);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather3), 8), lvWeight1, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather3), 8), lvWeight2, lvSum3);
+    __vector4 lvSum4 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather0), 8), lvWeight0);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather0), 8), lvWeight1, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather0), 8), lvWeight2, lvSum4);
+    __vector4 lvSum5 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather1), 8), lvWeight0);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather1), 8), lvWeight1, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather1), 8), lvWeight2, lvSum5);
+    __vector4 lvSum6 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather2), 8), lvWeight0);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather2), 8), lvWeight1, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather2), 8), lvWeight2, lvSum6);
+    __vector4 lvSum7 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather3), 8), lvWeight0);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather3), 8), lvWeight1, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather3), 8), lvWeight2, lvSum7);
+    __vector4 lvSum8 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather0), 8), lvWeight0);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather0), 8), lvWeight1, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather0), 8), lvWeight2, lvSum8);
+    __vector4 lvSum9 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather1), 8), lvWeight0);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather1), 8), lvWeight1, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather1), 8), lvWeight2, lvSum9);
+    __vector4 lvSum10 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather2), 8), lvWeight0);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather2), 8), lvWeight1, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather2), 8), lvWeight2, lvSum10);
+    __vector4 lvSum11 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather3), 8), lvWeight0);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather3), 8), lvWeight1, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather3), 8), lvWeight2, lvSum11);
+    __vector4 lvSum0 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather0), 8), lvWeight0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather0), 8), lvWeight1, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather0), 8), lvWeight2, lvSum0);
+    __vector4 lvSum1 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather1), 8), lvWeight0);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather1), 8), lvWeight1, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather1), 8), lvWeight2, lvSum1);
+    __vector4 lvSum2 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather2), 8), lvWeight0);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather2), 8), lvWeight1, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather2), 8), lvWeight2, lvSum2);
+    lvSum3 = __vctuxs(lvSum3, 8);
+    lvSum4 = __vctuxs(lvSum4, 8);
+    lvSum5 = __vctuxs(lvSum5, 8);
+    lvSum6 = __vctuxs(lvSum6, 8);
+    lvSum7 = __vctuxs(lvSum7, 8);
+    lvSum8 = __vctuxs(lvSum8, 8);
+    lvSum9 = __vctuxs(lvSum9, 8);
+    lvSum10 = __vctuxs(lvSum10, 8);
+    lvSum11 = __vctuxs(lvSum11, 8);
+    lvSum0 = __vctuxs(lvSum0, 8);
+    lvSum1 = __vctuxs(lvSum1, 8);
+    lvSum2 = __vctuxs(lvSum2, 8);
+    __vector4 lvOutput1 = __vperm(lvOnes, lvSum3, lvPack0);
+    lvOutput1 = __vperm(lvOutput1, lvSum4, lvPack1);
+    lvOutput1 = __vperm(lvOutput1, lvSum5, lvPack2);
+    __vector4 lvOutput2 = __vperm(lvOnes, lvSum6, lvPack0);
+    lvOutput2 = __vperm(lvOutput2, lvSum7, lvPack1);
+    lvOutput2 = __vperm(lvOutput2, lvSum8, lvPack2);
+    __vector4 lvOutput3 = __vperm(lvOnes, lvSum9, lvPack0);
+    lvOutput3 = __vperm(lvOutput3, lvSum10, lvPack1);
+    lvOutput3 = __vperm(lvOutput3, lvSum11, lvPack2);
+    __vector4 lvOutput0 = __vperm(lvOnes, lvSum0, lvPack0);
+    lvOutput0 = __vperm(lvOutput0, lvSum1, lvPack1);
+    lvOutput0 = __vperm(lvOutput0, lvSum2, lvPack2);
+    __stvx(lvOutput1, lpDestination, 16);
+    __stvx(lvOutput2, lpDestination, 32);
+    __stvx(lvOutput3, lpDestination, 48);
+    __stvx(lvOutput0, lpDestination, 0);
 }
 
 // ARTIST 82AD3250, genuine destination/source-pointer and VMX weight arguments.
@@ -107,9 +193,103 @@ void VMXBlend3(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, cons
 // Blend4Cubes. The PS3 build runs this job on the SPU; its embedded job ELF has no symbols.
 void VMXBlend4(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, const u8* lpSource2, const u8* lpSource3, __vector4 lvWeight0, __vector4 lvWeight1, __vector4 lvWeight2, __vector4 lvWeight3)
 {
-    const u8* const lapSource[4] = { lpSource0, lpSource1, lpSource2, lpSource3 };
-    const __vector4 lavWeight[4] = { lvWeight0, lvWeight1, lvWeight2, lvWeight3 };
-    BlendNativeBlock<4>(lpDestination, lapSource, lavWeight);
+    const __vector4 lvSource00 = __lvx(lpSource0, 0);
+    const __vector4 lvSource10 = __lvx(lpSource1, 0);
+    const __vector4 lvSource20 = __lvx(lpSource2, 0);
+    const __vector4 lvSource30 = __lvx(lpSource3, 0);
+    const __vector4 lvSource01 = __lvx(lpSource0, 16);
+    const __vector4 lvSource11 = __lvx(lpSource1, 16);
+    const __vector4 lvSource21 = __lvx(lpSource2, 16);
+    const __vector4 lvSource31 = __lvx(lpSource3, 16);
+    const __vector4 lvSource02 = __lvx(lpSource0, 32);
+    const __vector4 lvSource12 = __lvx(lpSource1, 32);
+    const __vector4 lvSource22 = __lvx(lpSource2, 32);
+    const __vector4 lvSource32 = __lvx(lpSource3, 32);
+    const __vector4 lvZero = __lvx(KAU8_ZERO, 0);
+    const __vector4 lvOnes = __lvx(KAU8_ONES, 0);
+    const __vector4 lvGather0 = __lvx(KAU8_GATHER_0, 0);
+    const __vector4 lvGather1 = __lvx(KAU8_GATHER_1, 0);
+    const __vector4 lvGather2 = __lvx(KAU8_GATHER_2, 0);
+    const __vector4 lvGather3 = __lvx(KAU8_GATHER_3, 0);
+    const __vector4 lvPack0 = __lvx(KAU8_PACK_0, 0);
+    const __vector4 lvPack1 = __lvx(KAU8_PACK_1, 0);
+    const __vector4 lvPack2 = __lvx(KAU8_PACK_2, 0);
+    __vector4 lvSum3 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather3), 8), lvWeight0);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather3), 8), lvWeight1, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather3), 8), lvWeight2, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather3), 8), lvWeight3, lvSum3);
+    __vector4 lvSum4 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather0), 8), lvWeight0);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather0), 8), lvWeight1, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather0), 8), lvWeight2, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather0), 8), lvWeight3, lvSum4);
+    __vector4 lvSum5 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather1), 8), lvWeight0);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather1), 8), lvWeight1, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather1), 8), lvWeight2, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather1), 8), lvWeight3, lvSum5);
+    __vector4 lvSum6 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather2), 8), lvWeight0);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather2), 8), lvWeight1, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather2), 8), lvWeight2, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather2), 8), lvWeight3, lvSum6);
+    __vector4 lvSum7 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather3), 8), lvWeight0);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather3), 8), lvWeight1, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather3), 8), lvWeight2, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather3), 8), lvWeight3, lvSum7);
+    __vector4 lvSum8 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather0), 8), lvWeight0);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather0), 8), lvWeight1, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather0), 8), lvWeight2, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather0), 8), lvWeight3, lvSum8);
+    __vector4 lvSum9 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather1), 8), lvWeight0);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather1), 8), lvWeight1, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather1), 8), lvWeight2, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather1), 8), lvWeight3, lvSum9);
+    __vector4 lvSum10 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather2), 8), lvWeight0);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather2), 8), lvWeight1, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather2), 8), lvWeight2, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather2), 8), lvWeight3, lvSum10);
+    __vector4 lvSum11 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather3), 8), lvWeight0);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather3), 8), lvWeight1, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather3), 8), lvWeight2, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather3), 8), lvWeight3, lvSum11);
+    __vector4 lvSum0 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather0), 8), lvWeight0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather0), 8), lvWeight1, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather0), 8), lvWeight2, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather0), 8), lvWeight3, lvSum0);
+    __vector4 lvSum1 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather1), 8), lvWeight0);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather1), 8), lvWeight1, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather1), 8), lvWeight2, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather1), 8), lvWeight3, lvSum1);
+    __vector4 lvSum2 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather2), 8), lvWeight0);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather2), 8), lvWeight1, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather2), 8), lvWeight2, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather2), 8), lvWeight3, lvSum2);
+    lvSum3 = __vctuxs(lvSum3, 8);
+    lvSum4 = __vctuxs(lvSum4, 8);
+    lvSum5 = __vctuxs(lvSum5, 8);
+    lvSum6 = __vctuxs(lvSum6, 8);
+    lvSum7 = __vctuxs(lvSum7, 8);
+    lvSum8 = __vctuxs(lvSum8, 8);
+    lvSum9 = __vctuxs(lvSum9, 8);
+    lvSum10 = __vctuxs(lvSum10, 8);
+    lvSum11 = __vctuxs(lvSum11, 8);
+    lvSum0 = __vctuxs(lvSum0, 8);
+    lvSum1 = __vctuxs(lvSum1, 8);
+    lvSum2 = __vctuxs(lvSum2, 8);
+    __vector4 lvOutput1 = __vperm(lvOnes, lvSum3, lvPack0);
+    lvOutput1 = __vperm(lvOutput1, lvSum4, lvPack1);
+    lvOutput1 = __vperm(lvOutput1, lvSum5, lvPack2);
+    __vector4 lvOutput2 = __vperm(lvOnes, lvSum6, lvPack0);
+    lvOutput2 = __vperm(lvOutput2, lvSum7, lvPack1);
+    lvOutput2 = __vperm(lvOutput2, lvSum8, lvPack2);
+    __vector4 lvOutput3 = __vperm(lvOnes, lvSum9, lvPack0);
+    lvOutput3 = __vperm(lvOutput3, lvSum10, lvPack1);
+    lvOutput3 = __vperm(lvOutput3, lvSum11, lvPack2);
+    __vector4 lvOutput0 = __vperm(lvOnes, lvSum0, lvPack0);
+    lvOutput0 = __vperm(lvOutput0, lvSum1, lvPack1);
+    lvOutput0 = __vperm(lvOutput0, lvSum2, lvPack2);
+    __stvx(lvOutput1, lpDestination, 16);
+    __stvx(lvOutput2, lpDestination, 32);
+    __stvx(lvOutput3, lpDestination, 48);
+    __stvx(lvOutput0, lpDestination, 0);
 }
 
 // ARTIST 82AD3668, genuine destination/source-pointer and VMX weight arguments.
@@ -118,9 +298,118 @@ void VMXBlend4(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, cons
 // Blend5Cubes. The PS3 build runs this job on the SPU; its embedded job ELF has no symbols.
 void VMXBlend5(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, const u8* lpSource2, const u8* lpSource3, const u8* lpSource4, __vector4 lvWeight0, __vector4 lvWeight1, __vector4 lvWeight2, __vector4 lvWeight3, __vector4 lvWeight4)
 {
-    const u8* const lapSource[5] = { lpSource0, lpSource1, lpSource2, lpSource3, lpSource4 };
-    const __vector4 lavWeight[5] = { lvWeight0, lvWeight1, lvWeight2, lvWeight3, lvWeight4 };
-    BlendNativeBlock<5>(lpDestination, lapSource, lavWeight);
+    const __vector4 lvSource00 = __lvx(lpSource0, 0);
+    const __vector4 lvSource10 = __lvx(lpSource1, 0);
+    const __vector4 lvSource20 = __lvx(lpSource2, 0);
+    const __vector4 lvSource30 = __lvx(lpSource3, 0);
+    const __vector4 lvSource40 = __lvx(lpSource4, 0);
+    const __vector4 lvSource01 = __lvx(lpSource0, 16);
+    const __vector4 lvSource11 = __lvx(lpSource1, 16);
+    const __vector4 lvSource21 = __lvx(lpSource2, 16);
+    const __vector4 lvSource31 = __lvx(lpSource3, 16);
+    const __vector4 lvSource41 = __lvx(lpSource4, 16);
+    const __vector4 lvSource02 = __lvx(lpSource0, 32);
+    const __vector4 lvSource12 = __lvx(lpSource1, 32);
+    const __vector4 lvSource22 = __lvx(lpSource2, 32);
+    const __vector4 lvSource32 = __lvx(lpSource3, 32);
+    const __vector4 lvSource42 = __lvx(lpSource4, 32);
+    const __vector4 lvZero = __lvx(KAU8_ZERO, 0);
+    const __vector4 lvOnes = __lvx(KAU8_ONES, 0);
+    const __vector4 lvGather0 = __lvx(KAU8_GATHER_0, 0);
+    const __vector4 lvGather1 = __lvx(KAU8_GATHER_1, 0);
+    const __vector4 lvGather2 = __lvx(KAU8_GATHER_2, 0);
+    const __vector4 lvGather3 = __lvx(KAU8_GATHER_3, 0);
+    const __vector4 lvPack0 = __lvx(KAU8_PACK_0, 0);
+    const __vector4 lvPack1 = __lvx(KAU8_PACK_1, 0);
+    const __vector4 lvPack2 = __lvx(KAU8_PACK_2, 0);
+    __vector4 lvSum3 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather3), 8), lvWeight0);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather3), 8), lvWeight1, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather3), 8), lvWeight2, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather3), 8), lvWeight3, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource40, lvGather3), 8), lvWeight4, lvSum3);
+    __vector4 lvSum4 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather0), 8), lvWeight0);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather0), 8), lvWeight1, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather0), 8), lvWeight2, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather0), 8), lvWeight3, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource41, lvGather0), 8), lvWeight4, lvSum4);
+    __vector4 lvSum5 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather1), 8), lvWeight0);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather1), 8), lvWeight1, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather1), 8), lvWeight2, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather1), 8), lvWeight3, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource41, lvGather1), 8), lvWeight4, lvSum5);
+    __vector4 lvSum6 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather2), 8), lvWeight0);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather2), 8), lvWeight1, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather2), 8), lvWeight2, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather2), 8), lvWeight3, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource41, lvGather2), 8), lvWeight4, lvSum6);
+    __vector4 lvSum7 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather3), 8), lvWeight0);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather3), 8), lvWeight1, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather3), 8), lvWeight2, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather3), 8), lvWeight3, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource41, lvGather3), 8), lvWeight4, lvSum7);
+    __vector4 lvSum8 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather0), 8), lvWeight0);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather0), 8), lvWeight1, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather0), 8), lvWeight2, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather0), 8), lvWeight3, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource42, lvGather0), 8), lvWeight4, lvSum8);
+    __vector4 lvSum9 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather1), 8), lvWeight0);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather1), 8), lvWeight1, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather1), 8), lvWeight2, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather1), 8), lvWeight3, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource42, lvGather1), 8), lvWeight4, lvSum9);
+    __vector4 lvSum10 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather2), 8), lvWeight0);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather2), 8), lvWeight1, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather2), 8), lvWeight2, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather2), 8), lvWeight3, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource42, lvGather2), 8), lvWeight4, lvSum10);
+    __vector4 lvSum11 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather3), 8), lvWeight0);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather3), 8), lvWeight1, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather3), 8), lvWeight2, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather3), 8), lvWeight3, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource42, lvGather3), 8), lvWeight4, lvSum11);
+    __vector4 lvSum0 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather0), 8), lvWeight0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather0), 8), lvWeight1, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather0), 8), lvWeight2, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather0), 8), lvWeight3, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource40, lvGather0), 8), lvWeight4, lvSum0);
+    __vector4 lvSum1 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather1), 8), lvWeight0);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather1), 8), lvWeight1, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather1), 8), lvWeight2, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather1), 8), lvWeight3, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource40, lvGather1), 8), lvWeight4, lvSum1);
+    __vector4 lvSum2 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather2), 8), lvWeight0);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather2), 8), lvWeight1, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather2), 8), lvWeight2, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather2), 8), lvWeight3, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource40, lvGather2), 8), lvWeight4, lvSum2);
+    lvSum3 = __vctuxs(lvSum3, 8);
+    lvSum4 = __vctuxs(lvSum4, 8);
+    lvSum5 = __vctuxs(lvSum5, 8);
+    lvSum6 = __vctuxs(lvSum6, 8);
+    lvSum7 = __vctuxs(lvSum7, 8);
+    lvSum8 = __vctuxs(lvSum8, 8);
+    lvSum9 = __vctuxs(lvSum9, 8);
+    lvSum10 = __vctuxs(lvSum10, 8);
+    lvSum11 = __vctuxs(lvSum11, 8);
+    lvSum0 = __vctuxs(lvSum0, 8);
+    lvSum1 = __vctuxs(lvSum1, 8);
+    lvSum2 = __vctuxs(lvSum2, 8);
+    __vector4 lvOutput1 = __vperm(lvOnes, lvSum3, lvPack0);
+    lvOutput1 = __vperm(lvOutput1, lvSum4, lvPack1);
+    lvOutput1 = __vperm(lvOutput1, lvSum5, lvPack2);
+    __vector4 lvOutput2 = __vperm(lvOnes, lvSum6, lvPack0);
+    lvOutput2 = __vperm(lvOutput2, lvSum7, lvPack1);
+    lvOutput2 = __vperm(lvOutput2, lvSum8, lvPack2);
+    __vector4 lvOutput3 = __vperm(lvOnes, lvSum9, lvPack0);
+    lvOutput3 = __vperm(lvOutput3, lvSum10, lvPack1);
+    lvOutput3 = __vperm(lvOutput3, lvSum11, lvPack2);
+    __vector4 lvOutput0 = __vperm(lvOnes, lvSum0, lvPack0);
+    lvOutput0 = __vperm(lvOutput0, lvSum1, lvPack1);
+    lvOutput0 = __vperm(lvOutput0, lvSum2, lvPack2);
+    __stvx(lvOutput1, lpDestination, 16);
+    __stvx(lvOutput2, lpDestination, 32);
+    __stvx(lvOutput3, lpDestination, 48);
+    __stvx(lvOutput0, lpDestination, 0);
 }
 
 // ARTIST 82AD3AF8, genuine destination/source-pointer and VMX weight arguments.
@@ -129,9 +418,133 @@ void VMXBlend5(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, cons
 // Blend6Cubes. The PS3 build runs this job on the SPU; its embedded job ELF has no symbols.
 void VMXBlend6(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, const u8* lpSource2, const u8* lpSource3, const u8* lpSource4, const u8* lpSource5, __vector4 lvWeight0, __vector4 lvWeight1, __vector4 lvWeight2, __vector4 lvWeight3, __vector4 lvWeight4, __vector4 lvWeight5)
 {
-    const u8* const lapSource[6] = { lpSource0, lpSource1, lpSource2, lpSource3, lpSource4, lpSource5 };
-    const __vector4 lavWeight[6] = { lvWeight0, lvWeight1, lvWeight2, lvWeight3, lvWeight4, lvWeight5 };
-    BlendNativeBlock<6>(lpDestination, lapSource, lavWeight);
+    const __vector4 lvSource00 = __lvx(lpSource0, 0);
+    const __vector4 lvSource10 = __lvx(lpSource1, 0);
+    const __vector4 lvSource20 = __lvx(lpSource2, 0);
+    const __vector4 lvSource30 = __lvx(lpSource3, 0);
+    const __vector4 lvSource40 = __lvx(lpSource4, 0);
+    const __vector4 lvSource50 = __lvx(lpSource5, 0);
+    const __vector4 lvSource01 = __lvx(lpSource0, 16);
+    const __vector4 lvSource11 = __lvx(lpSource1, 16);
+    const __vector4 lvSource21 = __lvx(lpSource2, 16);
+    const __vector4 lvSource31 = __lvx(lpSource3, 16);
+    const __vector4 lvSource41 = __lvx(lpSource4, 16);
+    const __vector4 lvSource51 = __lvx(lpSource5, 16);
+    const __vector4 lvSource02 = __lvx(lpSource0, 32);
+    const __vector4 lvSource12 = __lvx(lpSource1, 32);
+    const __vector4 lvSource22 = __lvx(lpSource2, 32);
+    const __vector4 lvSource32 = __lvx(lpSource3, 32);
+    const __vector4 lvSource42 = __lvx(lpSource4, 32);
+    const __vector4 lvSource52 = __lvx(lpSource5, 32);
+    const __vector4 lvZero = __lvx(KAU8_ZERO, 0);
+    const __vector4 lvOnes = __lvx(KAU8_ONES, 0);
+    const __vector4 lvGather0 = __lvx(KAU8_GATHER_0, 0);
+    const __vector4 lvGather1 = __lvx(KAU8_GATHER_1, 0);
+    const __vector4 lvGather2 = __lvx(KAU8_GATHER_2, 0);
+    const __vector4 lvGather3 = __lvx(KAU8_GATHER_3, 0);
+    const __vector4 lvPack0 = __lvx(KAU8_PACK_0, 0);
+    const __vector4 lvPack1 = __lvx(KAU8_PACK_1, 0);
+    const __vector4 lvPack2 = __lvx(KAU8_PACK_2, 0);
+    __vector4 lvSum3 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather3), 8), lvWeight0);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather3), 8), lvWeight1, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather3), 8), lvWeight2, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather3), 8), lvWeight3, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource40, lvGather3), 8), lvWeight4, lvSum3);
+    lvSum3 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource50, lvGather3), 8), lvWeight5, lvSum3);
+    __vector4 lvSum4 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather0), 8), lvWeight0);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather0), 8), lvWeight1, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather0), 8), lvWeight2, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather0), 8), lvWeight3, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource41, lvGather0), 8), lvWeight4, lvSum4);
+    lvSum4 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource51, lvGather0), 8), lvWeight5, lvSum4);
+    __vector4 lvSum5 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather1), 8), lvWeight0);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather1), 8), lvWeight1, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather1), 8), lvWeight2, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather1), 8), lvWeight3, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource41, lvGather1), 8), lvWeight4, lvSum5);
+    lvSum5 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource51, lvGather1), 8), lvWeight5, lvSum5);
+    __vector4 lvSum6 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather2), 8), lvWeight0);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather2), 8), lvWeight1, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather2), 8), lvWeight2, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather2), 8), lvWeight3, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource41, lvGather2), 8), lvWeight4, lvSum6);
+    lvSum6 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource51, lvGather2), 8), lvWeight5, lvSum6);
+    __vector4 lvSum7 = __vmulfp(__vcfux(__vperm(lvZero, lvSource01, lvGather3), 8), lvWeight0);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource11, lvGather3), 8), lvWeight1, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource21, lvGather3), 8), lvWeight2, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource31, lvGather3), 8), lvWeight3, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource41, lvGather3), 8), lvWeight4, lvSum7);
+    lvSum7 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource51, lvGather3), 8), lvWeight5, lvSum7);
+    __vector4 lvSum8 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather0), 8), lvWeight0);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather0), 8), lvWeight1, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather0), 8), lvWeight2, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather0), 8), lvWeight3, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource42, lvGather0), 8), lvWeight4, lvSum8);
+    lvSum8 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource52, lvGather0), 8), lvWeight5, lvSum8);
+    __vector4 lvSum9 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather1), 8), lvWeight0);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather1), 8), lvWeight1, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather1), 8), lvWeight2, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather1), 8), lvWeight3, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource42, lvGather1), 8), lvWeight4, lvSum9);
+    lvSum9 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource52, lvGather1), 8), lvWeight5, lvSum9);
+    __vector4 lvSum10 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather2), 8), lvWeight0);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather2), 8), lvWeight1, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather2), 8), lvWeight2, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather2), 8), lvWeight3, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource42, lvGather2), 8), lvWeight4, lvSum10);
+    lvSum10 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource52, lvGather2), 8), lvWeight5, lvSum10);
+    __vector4 lvSum11 = __vmulfp(__vcfux(__vperm(lvZero, lvSource02, lvGather3), 8), lvWeight0);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource12, lvGather3), 8), lvWeight1, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource22, lvGather3), 8), lvWeight2, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource32, lvGather3), 8), lvWeight3, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource42, lvGather3), 8), lvWeight4, lvSum11);
+    lvSum11 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource52, lvGather3), 8), lvWeight5, lvSum11);
+    __vector4 lvSum0 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather0), 8), lvWeight0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather0), 8), lvWeight1, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather0), 8), lvWeight2, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather0), 8), lvWeight3, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource40, lvGather0), 8), lvWeight4, lvSum0);
+    lvSum0 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource50, lvGather0), 8), lvWeight5, lvSum0);
+    __vector4 lvSum1 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather1), 8), lvWeight0);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather1), 8), lvWeight1, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather1), 8), lvWeight2, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather1), 8), lvWeight3, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource40, lvGather1), 8), lvWeight4, lvSum1);
+    lvSum1 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource50, lvGather1), 8), lvWeight5, lvSum1);
+    __vector4 lvSum2 = __vmulfp(__vcfux(__vperm(lvZero, lvSource00, lvGather2), 8), lvWeight0);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource10, lvGather2), 8), lvWeight1, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource20, lvGather2), 8), lvWeight2, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource30, lvGather2), 8), lvWeight3, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource40, lvGather2), 8), lvWeight4, lvSum2);
+    lvSum2 = __vmaddfp(__vcfux(__vperm(lvZero, lvSource50, lvGather2), 8), lvWeight5, lvSum2);
+    lvSum3 = __vctuxs(lvSum3, 8);
+    lvSum4 = __vctuxs(lvSum4, 8);
+    lvSum5 = __vctuxs(lvSum5, 8);
+    lvSum6 = __vctuxs(lvSum6, 8);
+    lvSum7 = __vctuxs(lvSum7, 8);
+    lvSum8 = __vctuxs(lvSum8, 8);
+    lvSum9 = __vctuxs(lvSum9, 8);
+    lvSum10 = __vctuxs(lvSum10, 8);
+    lvSum11 = __vctuxs(lvSum11, 8);
+    lvSum0 = __vctuxs(lvSum0, 8);
+    lvSum1 = __vctuxs(lvSum1, 8);
+    lvSum2 = __vctuxs(lvSum2, 8);
+    __vector4 lvOutput1 = __vperm(lvOnes, lvSum3, lvPack0);
+    lvOutput1 = __vperm(lvOutput1, lvSum4, lvPack1);
+    lvOutput1 = __vperm(lvOutput1, lvSum5, lvPack2);
+    __vector4 lvOutput2 = __vperm(lvOnes, lvSum6, lvPack0);
+    lvOutput2 = __vperm(lvOutput2, lvSum7, lvPack1);
+    lvOutput2 = __vperm(lvOutput2, lvSum8, lvPack2);
+    __vector4 lvOutput3 = __vperm(lvOnes, lvSum9, lvPack0);
+    lvOutput3 = __vperm(lvOutput3, lvSum10, lvPack1);
+    lvOutput3 = __vperm(lvOutput3, lvSum11, lvPack2);
+    __vector4 lvOutput0 = __vperm(lvOnes, lvSum0, lvPack0);
+    lvOutput0 = __vperm(lvOutput0, lvSum1, lvPack1);
+    lvOutput0 = __vperm(lvOutput0, lvSum2, lvPack2);
+    __stvx(lvOutput1, lpDestination, 16);
+    __stvx(lvOutput2, lpDestination, 32);
+    __stvx(lvOutput3, lpDestination, 48);
+    __stvx(lvOutput0, lpDestination, 0);
 }
 
 // ARTIST 82AD4078: the single-source variant ignores factor[0]. The four
@@ -140,8 +553,8 @@ void VMXBlend6(u8* lpDestination, const u8* lpSource0, const u8* lpSource1, cons
 void SetColour(TintBlendParameters& lrParameters)
 {
     const u32 luBlocks = lrParameters.size >> 4;
-    const u8* lpSource = lrParameters.src[0];
     u8* lpSlice = lrParameters.dst;
+    const u8* lpSource = lrParameters.src[0];
     for (u32 z = 0; z < lrParameters.size; ++z)
     {
         u8* lpRow = lpSlice;
@@ -153,11 +566,14 @@ void SetColour(TintBlendParameters& lrParameters)
                 const __vector4 lv0 = __lvx(lpSource, 0);
                 const __vector4 lv1 = __lvx(lpSource, 16);
                 const __vector4 lv2 = __lvx(lpSource, 32);
-                const __vector4 lvOnes = __lvx(saTintMasks[1], 0);
-                __stvx(__vperm(lvOnes, lv0, __lvx(saTintMasks[9], 0)), lpDestination, 0);
-                __stvx(__vperm(lv0, lv1, __lvx(saTintMasks[10], 0)), lpDestination, 16);
-                __stvx(__vperm(lv1, lv2, __lvx(saTintMasks[11], 0)), lpDestination, 32);
-                __stvx(__vperm(lvOnes, lv2, __lvx(saTintMasks[12], 0)), lpDestination, 48);
+                const __vector4 lvOutput0 = __vperm(__lvx(KAU8_ONES, 0), lv0, __lvx(KAU8_EXPAND_0, 0));
+                const __vector4 lvOutput1 = __vperm(lv0, lv1, __lvx(KAU8_EXPAND_1, 0));
+                const __vector4 lvOutput2 = __vperm(lv1, lv2, __lvx(KAU8_EXPAND_2, 0));
+                const __vector4 lvOutput3 = __vperm(__lvx(KAU8_ONES, 0), lv2, __lvx(KAU8_EXPAND_3, 0));
+                __stvx(lvOutput0, lpDestination, 0);
+                __stvx(lvOutput1, lpDestination, 16);
+                __stvx(lvOutput2, lpDestination, 32);
+                __stvx(lvOutput3, lpDestination, 48);
                 lpSource += 48;
                 lpDestination += 64;
             }
@@ -167,184 +583,6 @@ void SetColour(TintBlendParameters& lrParameters)
     }
 }
 
-void Blend2Cubes(TintBlendParameters& lrParameters)
-{
-    const u32 luBlocks = lrParameters.size >> 4;
-    const u8* lpSource0 = lrParameters.src[0];
-    const __vector4 lvWeight0 = ReplicateWeight(lrParameters.factor[0]);
-    const u8* lpSource1 = lrParameters.src[1];
-    const __vector4 lvWeight1 = ReplicateWeight(lrParameters.factor[1]);
-    u8* lpSlice = lrParameters.dst;
-    for (u32 z = 0; z < lrParameters.size; ++z)
-    {
-        u8* lpRow = lpSlice;
-        for (u32 y = 0; y < lrParameters.size; ++y)
-        {
-            u8* lpDestination = lpRow;
-            for (u32 b = 0; b < luBlocks; ++b)
-            {
-                VMXBlend(lpDestination, lpSource0, lpSource1, lvWeight0, lvWeight1);
-                lpSource0 += 48;
-                lpSource1 += 48;
-                lpDestination += 64;
-            }
-            lpRow += lrParameters.dstStride;
-        }
-        lpSlice += lrParameters.dstSliceStride;
-    }
-}
-
-void Blend3Cubes(TintBlendParameters& lrParameters)
-{
-    const u32 luBlocks = lrParameters.size >> 4;
-    const u8* lpSource0 = lrParameters.src[0];
-    const __vector4 lvWeight0 = ReplicateWeight(lrParameters.factor[0]);
-    const u8* lpSource1 = lrParameters.src[1];
-    const __vector4 lvWeight1 = ReplicateWeight(lrParameters.factor[1]);
-    const u8* lpSource2 = lrParameters.src[2];
-    const __vector4 lvWeight2 = ReplicateWeight(lrParameters.factor[2]);
-    u8* lpSlice = lrParameters.dst;
-    for (u32 z = 0; z < lrParameters.size; ++z)
-    {
-        u8* lpRow = lpSlice;
-        for (u32 y = 0; y < lrParameters.size; ++y)
-        {
-            u8* lpDestination = lpRow;
-            for (u32 b = 0; b < luBlocks; ++b)
-            {
-                VMXBlend3(lpDestination, lpSource0, lpSource1, lpSource2, lvWeight0, lvWeight1, lvWeight2);
-                lpSource0 += 48;
-                lpSource1 += 48;
-                lpSource2 += 48;
-                lpDestination += 64;
-            }
-            lpRow += lrParameters.dstStride;
-        }
-        lpSlice += lrParameters.dstSliceStride;
-    }
-}
-
-void Blend4Cubes(TintBlendParameters& lrParameters)
-{
-    const u32 luBlocks = lrParameters.size >> 4;
-    const u8* lpSource0 = lrParameters.src[0];
-    const __vector4 lvWeight0 = ReplicateWeight(lrParameters.factor[0]);
-    const u8* lpSource1 = lrParameters.src[1];
-    const __vector4 lvWeight1 = ReplicateWeight(lrParameters.factor[1]);
-    const u8* lpSource2 = lrParameters.src[2];
-    const __vector4 lvWeight2 = ReplicateWeight(lrParameters.factor[2]);
-    const u8* lpSource3 = lrParameters.src[3];
-    const __vector4 lvWeight3 = ReplicateWeight(lrParameters.factor[3]);
-    u8* lpSlice = lrParameters.dst;
-    for (u32 z = 0; z < lrParameters.size; ++z)
-    {
-        u8* lpRow = lpSlice;
-        for (u32 y = 0; y < lrParameters.size; ++y)
-        {
-            u8* lpDestination = lpRow;
-            for (u32 b = 0; b < luBlocks; ++b)
-            {
-                VMXBlend4(lpDestination, lpSource0, lpSource1, lpSource2, lpSource3, lvWeight0, lvWeight1, lvWeight2, lvWeight3);
-                lpSource0 += 48;
-                lpSource1 += 48;
-                lpSource2 += 48;
-                lpSource3 += 48;
-                lpDestination += 64;
-            }
-            lpRow += lrParameters.dstStride;
-        }
-        lpSlice += lrParameters.dstSliceStride;
-    }
-}
-
-void Blend5Cubes(TintBlendParameters& lrParameters)
-{
-    const u32 luBlocks = lrParameters.size >> 4;
-    const u8* lpSource0 = lrParameters.src[0];
-    const __vector4 lvWeight0 = ReplicateWeight(lrParameters.factor[0]);
-    const u8* lpSource1 = lrParameters.src[1];
-    const __vector4 lvWeight1 = ReplicateWeight(lrParameters.factor[1]);
-    const u8* lpSource2 = lrParameters.src[2];
-    const __vector4 lvWeight2 = ReplicateWeight(lrParameters.factor[2]);
-    const u8* lpSource3 = lrParameters.src[3];
-    const __vector4 lvWeight3 = ReplicateWeight(lrParameters.factor[3]);
-    const u8* lpSource4 = lrParameters.src[4];
-    const __vector4 lvWeight4 = ReplicateWeight(lrParameters.factor[4]);
-    u8* lpSlice = lrParameters.dst;
-    for (u32 z = 0; z < lrParameters.size; ++z)
-    {
-        u8* lpRow = lpSlice;
-        for (u32 y = 0; y < lrParameters.size; ++y)
-        {
-            u8* lpDestination = lpRow;
-            for (u32 b = 0; b < luBlocks; ++b)
-            {
-                VMXBlend5(lpDestination, lpSource0, lpSource1, lpSource2, lpSource3, lpSource4, lvWeight0, lvWeight1, lvWeight2, lvWeight3, lvWeight4);
-                lpSource0 += 48;
-                lpSource1 += 48;
-                lpSource2 += 48;
-                lpSource3 += 48;
-                lpSource4 += 48;
-                lpDestination += 64;
-            }
-            lpRow += lrParameters.dstStride;
-        }
-        lpSlice += lrParameters.dstSliceStride;
-    }
-}
-
-void Blend6Cubes(TintBlendParameters& lrParameters)
-{
-    const u32 luBlocks = lrParameters.size >> 4;
-    const u8* lpSource0 = lrParameters.src[0];
-    const __vector4 lvWeight0 = ReplicateWeight(lrParameters.factor[0]);
-    const u8* lpSource1 = lrParameters.src[1];
-    const __vector4 lvWeight1 = ReplicateWeight(lrParameters.factor[1]);
-    const u8* lpSource2 = lrParameters.src[2];
-    const __vector4 lvWeight2 = ReplicateWeight(lrParameters.factor[2]);
-    const u8* lpSource3 = lrParameters.src[3];
-    const __vector4 lvWeight3 = ReplicateWeight(lrParameters.factor[3]);
-    const u8* lpSource4 = lrParameters.src[4];
-    const __vector4 lvWeight4 = ReplicateWeight(lrParameters.factor[4]);
-    const u8* lpSource5 = lrParameters.src[5];
-    const __vector4 lvWeight5 = ReplicateWeight(lrParameters.factor[5]);
-    u8* lpSlice = lrParameters.dst;
-    for (u32 z = 0; z < lrParameters.size; ++z)
-    {
-        u8* lpRow = lpSlice;
-        for (u32 y = 0; y < lrParameters.size; ++y)
-        {
-            u8* lpDestination = lpRow;
-            for (u32 b = 0; b < luBlocks; ++b)
-            {
-                VMXBlend6(lpDestination, lpSource0, lpSource1, lpSource2, lpSource3, lpSource4, lpSource5, lvWeight0, lvWeight1, lvWeight2, lvWeight3, lvWeight4, lvWeight5);
-                lpSource0 += 48;
-                lpSource1 += 48;
-                lpSource2 += 48;
-                lpSource3 += 48;
-                lpSource4 += 48;
-                lpSource5 += 48;
-                lpDestination += 64;
-            }
-            lpRow += lrParameters.dstStride;
-        }
-        lpSlice += lrParameters.dstSliceStride;
-    }
-}
-
-namespace {
-typedef void (*TintBlendVariant)(TintBlendParameters&);
-TintBlendVariant const gapTintBlendVariants[7] =
-{
-    0, &SetColour, &Blend2Cubes, &Blend3Cubes, &Blend4Cubes, &Blend5Cubes, &Blend6Cubes
-};
-}
-
-// ARTIST 82AD4860 has no range/null gate or reporting side effect.
-void TintBlend(TintBlendParameters& lrParameters)
-{
-    gapTintBlendVariants[lrParameters.numSources](lrParameters);
-}
 }}} // rw::graphics::postfx
 
 // ARTIST 82AD2CE8: use the second EA::Jobs word as the native descriptor.

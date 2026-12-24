@@ -25,9 +25,15 @@ namespace CgsResource
     // <5> form here, paralleling ResourceDescriptor=<5>). Then it writes ONLY small[0] and small[1].
     void SmallResource::CreateFromRWResource(const rw::BaseResources<5>& lrResource)
     {
-        CGS_ASSERT(lrResource.m_baseResources[3] == 0, "Can not convert from rw resource with unitialized memory\n");
-        CGS_ASSERT(lrResource.m_baseResources[4] == 0, "Can not convert from rw resource with unitialized memory\n");
-        CGS_ASSERT(lrResource.m_baseResources[1] == 0, "Can not convert from rw resource with unitialized memory\n");
+        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[3] == 0,
+            "Can not convert from rw resource with unitialized memory\n",
+            CGS_ARTIST_SMALL_RESOURCE_FILE, 200);
+        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[4] == 0,
+            "Can not convert from rw resource with unitialized memory\n",
+            CGS_ARTIST_SMALL_RESOURCE_FILE, 201);
+        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[1] == 0,
+            "Can not convert from rw resource with unitialized memory\n",
+            CGS_ARTIST_SMALL_RESOURCE_FILE, 202);
         m_baseResources[0] = lrResource.m_baseResources[0];   // main      <- rw[0]
         m_baseResources[1] = lrResource.m_baseResources[2];   // graphics  <- rw[2]
     }

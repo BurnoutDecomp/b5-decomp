@@ -113,10 +113,11 @@ namespace CgsGeometric
     // t (seeded 2.0; ties go to the LATER triangle -- `vcmpgefp best, t`), then fill lpOutResult.
     // Returns true iff 1.0 >= best t (the console returns that compare splatted in v1). The line
     // arrives in v1 (start) / v2 (end) on the console.
-    bool IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup&                lPolygonSoup,
-                                                    IntersectLinePolygonSoupResult*   lpOutResult,
-                                                    const Vector3&              lStart,
-                                                    const Vector3&              lEnd);
+    // Returns MaskScalar (DWARF CgsPolygonSoupTests.cpp:1691); the callers GetBool it (0x82916818, 0x828138A0).
+    rw::math::vpu::MaskScalar IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup&                lPolygonSoup,
+                                                    Vector3                           lStart,
+                                                    Vector3                           lEnd,
+                                                    IntersectLinePolygonSoupResult*   lpOutResult);
 
     // IntersectLinePolygonSoupSingleSided @0x8283C598 (849) -- ADDED 2026-09-24 (crash parity
     // FX-GEOMETRIC); no body before, BaseCollisionGenerator::CollideLineAgainstPolySoupList trapped

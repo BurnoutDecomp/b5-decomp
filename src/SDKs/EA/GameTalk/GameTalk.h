@@ -95,6 +95,9 @@ namespace GameTalk
             {
                 return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(static_cast<u32>(luSize), 0);
             }
+            // ~GameTalkMessage 0x828379C4..0x82837A1C / 0x82837A60..0x82837AB8: Free's null test, the allocator
+            // accessor's assert and the package allocator's Free, inline.
+            static void operator delete(void* lpBlock) { EA::GameTalk::Free(lpBlock); }
 
             const char* mpcKey;
             s32         miType;
@@ -105,28 +108,26 @@ namespace GameTalk
         // Construct a message bound to the named tool channel ("Camera").
         explicit GameTalkMessage(const char* lpcChannel);
         virtual ~GameTalkMessage();
-        // ARTIST has no standalone operator new for the message, the entry or the manager: Create 0x82838E2C,
-        // AddKeyContent 0x8283892C and CreateInstance 0x82839478 hold the allocator accessor's assert and the
-        // package allocator's Malloc(&dword_83011B64, size, 0) inline, so the class operators are header-inline.
-        static void* operator new(size_t luSize)
-        {
-            return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(static_cast<u32>(luSize), 0);
-        }
-        static void operator delete(void* lpBlock);
+        // ARTIST has no standalone operator new for the message, the entry or the manager. The class operators are
+        // header-inline and go through Alloc / Free: NFSLiveLink 0x82B4629C / 0x82B468BC (another unit) call
+        // Alloc(0x14, "GameTalk::GameTalkMessage") before the constructor; in this unit Create 0x82838DEC and
+        // SendPingResponseToGameExplorer 0x828389B4 hold Alloc's body inline.
+        static void* operator new(size_t luSize) { return EA::GameTalk::Alloc(static_cast<u32>(luSize), "GameTalk::GameTalkMessage"); }
+        static void operator delete(void* lpBlock) { EA::GameTalk::Free(lpBlock); }
 
-        // @0x82838D98 -- static factory: decode a big-endian wire buffer into a message.
+        // @0x82838D98 -- static factory: decode a little-endian wire buffer into a message.
         static GameTalkMessage* Create(const char* lpBuffer);
 
-        // @0x82837B50 -- serialize the message into a freshly package-allocated big-endian
+        // @0x82837B50 -- serialize the message into a freshly package-allocated little-endian
         // wire buffer (lpcKey prefixed at the front); *lppOutBuffer receives it. Returns the
         // total buffer size.
         u32 CreateBuffer(const char* lpcKey, void** lppOutBuffer);
 
         // Attach a named content blob to the message. liType is the content
         // type/flags word (0 from FileClose); lpContent/liLength are the raw
-        // payload (the take buffer + its length). Returns an opaque slot
-        // pointer (discarded by FileClose).
-        void* AddKeyContent(const char* lpcKey, s32 liType, const void* lpContent, s32 liLength);
+        // payload (the take buffer + its length). Returns nothing: r3 is left as
+        // the allocator or the assert returned it (0x82838938 copies it to r11).
+        void AddKeyContent(const char* lpcKey, s32 liType, const void* lpContent, s32 liLength);
 
         // GROWN for CgsGameTalk::GameTalkProtocol::SendPingResponseToGameExplorer
         // (X360 @0x82838978). The X360 builds the outgoing GameTalkMessage by
@@ -181,7 +182,7 @@ namespace GameTalk
         static s32 KsDataBufferCapacity;
 
     private:
-        // Wire-cursor parse helpers (X360 statics). Each reads a big-endian u32 length
+        // Wire-cursor parse helpers (X360 statics). Each reads a little-endian u32 length
         // prefix off the cursor, advances past it, package-allocates the payload and copies
         // it in, advancing the cursor past the payload.
         //   ReadString @0x82837E88  NUL-terminated string copy (len+1 bytes).
@@ -287,7 +288,7 @@ namespace GameTalk
         static void operator delete(void* lpBlock);
 
         // X360 @0x82837770. Build a keyword message ([key][value], each length-
-        // prefixed big-endian) in the shared scratch buffer and send it over the
+        // prefixed little-endian) in the shared scratch buffer and send it over the
         // transport. Returns the transport Send result.
         bool SendKeywordMessage(const char* lpcKey, const char* lpcValue);
 

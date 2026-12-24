@@ -77,16 +77,6 @@ void AttribSysPackageAllocator::Free(void* lpBlock, size_t /*lnSize*/)
     Free(lpBlock);
 }
 
-// ARTIST 0x828020C8 also serves the untagged size overload. The heap tracks the
-// block size itself, so this path just checks the allocator and returns the block.
-void AttribSysPackageAllocator::Free(void* lpBlock)
-{
-    CGS_ASSERT_AT(mbHasAllocator,
-        "mbHasAllocator", CGS_ARTIST_PKGALLOC_H_FILE, 324 /* ARTIST 0x828020F8 */);
-
-    mpHeapAllocator->Free(lpBlock);
-}
-
 // @ 0x82803F18 -- AttribSysPackageAllocator::deallocate(void*, size_t): the EASTL container
 // allocator adapter's deallocate hook. Caller: the AttribSys database garbage-collect path
 // with list<Attrib::Collection*, AttribSysPackageAllocator>. Asserts the AttribSys memory
