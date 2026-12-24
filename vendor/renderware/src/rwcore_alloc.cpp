@@ -102,21 +102,22 @@ namespace rw
         Resource lResult;
         for (uint32_t luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
         {
-            const BaseResourceDescriptor& lrLane =
-                lrDescriptor.m_baseResourceDescriptors[luLane];
-            if (lrLane.m_size != 0)
+            // ARTIST 0x82BBCA78 copies the lane's descriptor to the stack and reads both words from the copy.
+            const BaseResourceDescriptor lLane = lrDescriptor.GetBaseResourceDescriptor(luLane);
+            if (lLane.GetSize() > 0)
             {
-                const uint32_t luAlignment = lrLane.m_alignment != 0 ? lrLane.m_alignment : 1u;
                 if (luLane == 2)
                 {
                     const uint32_t luAlignmentAttribute =
-                        KAU_XMEM_ALIGNMENT_ATTRIBUTES[_CountLeadingZeros(static_cast<long>(luAlignment))];
-                    const uint32_t luAttributes =
-                        0x80C00000u | ((luAlignmentAttribute << 24) & 0x7F000000u);
-                    lResult.m_baseResources[luLane] = XMemAlloc(lrLane.m_size, luAttributes);
+                        KAU_XMEM_ALIGNMENT_ATTRIBUTES[_CountLeadingZeros(static_cast<long>(lLane.GetAlignment()))];
+                    // ARTIST 0x82BBCA98 / 0x82BBCAA8: the alignment field is inserted into 0x80C00000.
+                    lResult.GetBaseResource(luLane) = XMemAlloc(lLane.GetSize(),
+                        MAKE_XALLOC_ATTRIBUTES(0, FALSE, FALSE, FALSE, eXALLOCAllocatorId_MiddlewareReservedMin,
+                                               luAlignmentAttribute, XALLOC_MEMPROTECT_WRITECOMBINE_LARGE_PAGES, FALSE,
+                                               XALLOC_MEMTYPE_PHYSICAL));
                 }
                 else
-                    lResult.m_baseResources[luLane] = rwAlignedMemoryFunctions.rwmalloc(lrLane.m_size, luAlignment);
+                    lResult.GetBaseResource(luLane) = rwAlignedMemoryFunctions.rwmalloc(lLane.GetSize(), lLane.GetAlignment());
             }
         }
         return lResult;
@@ -166,17 +167,11 @@ namespace rw
     LinearResourceAllocator* LinearResourceAllocator::Initialize(
         const Resource& lrResource, const ResourceDescriptor& lrCapacity)
     {
-        void* const lpStorage = lrResource.m_baseResources[0];
-        if (lpStorage == 0)
-            return 0;
-        Resource lHeapResource = lrResource;
-        const uint32_t luAlignment = lrCapacity.m_baseResourceDescriptors[0].m_alignment;
-        const uint32_t luStorageSize = luAlignment > 1
-            ? (sizeof(LinearResourceAllocator) + luAlignment - 1u) & ~(luAlignment - 1u)
-            : sizeof(LinearResourceAllocator);
-        lHeapResource.m_baseResources[0] = reinterpret_cast<void*>(
-            reinterpret_cast<uintptr_t>(lpStorage) + luStorageSize);
-        return new (lpStorage) LinearResourceAllocator(lHeapResource, lrCapacity);
+        void* const lpAllocator = lrResource.GetMemoryResource();
+        const ResourceDescriptor lAllocatorDescriptor(
+            SizeAlign(sizeof(LinearResourceAllocator), lrCapacity.GetAlignment()), lrCapacity.GetAlignment());
+        const Resource lHeapResource = lrResource + lAllocatorDescriptor;
+        return new (lpAllocator) LinearResourceAllocator(lHeapResource, lrCapacity);
     }
 
     // ARTIST 0x82BBCC70 receives already-adjusted heap bases.
@@ -187,46 +182,41 @@ namespace rw
     {
     }
 
-    // ARTIST 0x82BBCF50, with five-lane padding differences from 0x82B63FF8 and
-    // descriptor accumulation from 0x8268D9F8. Align absolute cursors, validate the
-    // complete proposed usage, then commit once. Failure changes no allocator state.
+    // ARTIST 0x82BBCF50: advance the heap bases over the current usage, align them to the request, and take the
+    // difference of the two (0x82B63FF8) as padding. The request is granted when usage + padding + request fits the
+    // capacity (0x82BBD038..0x82BBD0A8); otherwise the result is cleared and no allocator state changes.
+    // FLAG (kept from ARTIST 0x82BBD144..0x82BBD150): on failure the lane test after the clearing loop reads and may
+    // write the lane past the last one.
     Resource LinearResourceAllocator::DoAllocate(const ResourceDescriptor& lrDescriptor, const char* /*lpcName*/)
     {
-        Resource lResult;
-        ResourceDescriptor lPadding;
-        for (uint32_t luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
+        const Resource lPreAlignedResource = m_heapResource + m_currentUsage;
+        Resource lResult = lPreAlignedResource;
+        lResult.Align(lrDescriptor);
+        const ResourceDescriptor lPaddingRequired = lResult - lPreAlignedResource;
+
+        if (m_currentUsage + lPaddingRequired + lrDescriptor <= m_heapCapacity)
         {
-            const uintptr_t luCursor = reinterpret_cast<uintptr_t>(m_heapResource.m_baseResources[luLane])
-                + m_currentUsage.m_baseResourceDescriptors[luLane].m_size;
-            const uint32_t luAlignment = lrDescriptor.m_baseResourceDescriptors[luLane].m_alignment;
-            uintptr_t luAlignedCursor = luCursor;
-            if (luAlignment > 1)
+            for (uint32_t luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
             {
-                const uintptr_t luMask = luAlignment - 1u;
-                luAlignedCursor = (luCursor + luMask) & ~luMask;
+                if (lrDescriptor.GetBaseResourceDescriptor(luLane).GetSize() == 0)
+                    lResult.GetBaseResource(luLane) = 0;
             }
-            lResult.m_baseResources[luLane] = reinterpret_cast<void*>(luAlignedCursor);
-            lPadding.m_baseResourceDescriptors[luLane].m_size =
-                static_cast<uint32_t>(luAlignedCursor - luCursor);
+
+            m_currentUsage += lPaddingRequired;
+            m_currentUsage += lrDescriptor;
+            for (uint32_t luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
+                m_currentUsage.GetBaseResourceDescriptor(luLane).SetAlignment(1);
+            m_paddingUsed += lPaddingRequired;
+            ++m_numAllocations;
         }
-
-        ResourceDescriptor lProposedUsage = m_currentUsage;
-        lProposedUsage += lPadding;
-        lProposedUsage += lrDescriptor;
-        for (uint32_t luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
-            if (lProposedUsage.m_baseResourceDescriptors[luLane].m_size
-                > m_heapCapacity.m_baseResourceDescriptors[luLane].m_size)
-                return Resource();
-
-        for (uint32_t luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
-            if (lrDescriptor.m_baseResourceDescriptors[luLane].m_size == 0)
-                lResult.m_baseResources[luLane] = 0;
-        m_currentUsage += lPadding;
-        m_currentUsage += lrDescriptor;
-        for (uint32_t luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
-            m_currentUsage.m_baseResourceDescriptors[luLane].m_alignment = 1;
-        m_paddingUsed += lPadding;
-        ++m_numAllocations;
+        else
+        {
+            uint32_t luLane;
+            for (luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
+                lResult.GetBaseResource(luLane) = 0;
+            if (lrDescriptor.GetBaseResourceDescriptor(luLane).GetSize() == 0)
+                lResult.GetBaseResource(luLane) = 0;
+        }
         return lResult;
     }
 
@@ -327,36 +317,45 @@ namespace core
     {
         ::rw::Resource lResult;
         bool lbFailed = false;
-        for (uint32_t luPool = 0; luPool < KU_RESOURCE_LANE_COUNT; ++luPool)
+        for (uint32_t luPool = 0; luPool <= 4; ++luPool)
         {
-            if (luPool == 2)
-                continue;
-            const uint32_t luSize = lrDescriptor.m_baseResourceDescriptors[luPool].m_size;
-            if (luSize == 0)
-                continue;
-            const uint32_t luAlignment = lrDescriptor.m_baseResourceDescriptors[luPool].m_alignment;
-            const int liAllocationFlags = (luPool == 1 || luPool == 4) ? 1 : 0;
-            lResult.m_baseResources[luPool] =
-                m_mainAllocator.MallocAligned(luSize, luAlignment, 0, liAllocationFlags);
-            if (lResult.m_baseResources[luPool] == 0)
+            if (luPool != 2)
             {
-                lbFailed = true;
-                break;
+                const BaseResourceDescriptor lLane = lrDescriptor.GetBaseResourceDescriptor(luPool);
+                if (lLane.GetSize() > 0)
+                {
+                    void* const lpMemory = m_mainAllocator.MallocAligned(lLane.GetSize(), lLane.GetAlignment(), 0,
+                        ::rw::Resource::IsBaseResourceTypeDisposable(luPool) ? 1 : 0);
+                    if (lpMemory)
+                    {
+                        lResult.GetBaseResource(luPool) = lpMemory;
+                    }
+                    else
+                    {
+                        lbFailed = true;
+                        break;
+                    }
+                }
             }
         }
-        const BaseResourceDescriptor& lrPhysical = lrDescriptor.m_baseResourceDescriptors[2];
-        if (lrPhysical.m_size != 0)
+
+        const BaseResourceDescriptor lPhysical = lrDescriptor.GetBaseResourceDescriptor(2);
+        if (lPhysical.GetSize() > 0)
         {
-            lResult.m_baseResources[2] = m_hasPhysical
-                ? m_physicalAllocator.MallocAligned(lrPhysical.m_size, lrPhysical.m_alignment, 0, 0)
-                : 0;
-            if (lResult.m_baseResources[2] == 0)
+            void* lpMemory = 0;
+            if (m_hasPhysical)
+                lpMemory = m_physicalAllocator.MallocAligned(lPhysical.GetSize(), lPhysical.GetAlignment(), 0, 0);
+            if (lpMemory)
+                lResult.GetPhysicalMemoryResource() = lpMemory;
+            else
                 lbFailed = true;
         }
+
         if (lbFailed)
         {
             DoFree(lResult);
-            return Resource();
+            lResult = Resource();
+            return lResult;
         }
         return lResult;
     }

@@ -59,10 +59,10 @@ namespace stdc
     // standard `va_list`. DECLARATION-ONLY.
     s32 Vsprintf(char* lpcDst, const char* lpcFormat, va_list lvaArgs);
 
-    // vsnprintf wrapper: like Vsprintf, but bounded to liSize bytes of lpcDst
-    // (the size-limited formatter). ICERender::ScrPrintfArg formats the on-screen
+    // Like Vsprintf, but bounded to luSize bytes of lpcDst (the size-limited formatter); returns -1 when the text does
+    // not fit. The size is unsigned (PS3 symbol Vsnprintf(char*, unsigned int, const char*, char*)). ICERender::ScrPrintfArg formats the on-screen
     // debug text into a 256-byte stack buffer through this.
-    s32 Vsnprintf(char* lpcDst, s32 liSize, const char* lpcFormat, va_list lvaArgs);
+    s32 Vsnprintf(char* lpcDst, u32 luSize, const char* lpcFormat, va_list lvaArgs);
 
     // strlen wrapper: number of characters in the NUL-terminated lpcString. The
     // argument is read-only text, modelled as `const char*`. DECLARATION-ONLY.
@@ -89,7 +89,7 @@ namespace stdc
     // first liSize bytes of lpcDst, returning the number of characters written (the
     // size-bounded sibling of the C-library sprintf). ICEAuthor::SaveTake formats the
     // take guid as a decimal string through it before emitting the take XML.
-    s32 Snprintf(char* lpcDst, s32 liSize, const char* lpcFormat, ...);
+    s32 Snprintf(char* lpcDst, u32 luSize, const char* lpcFormat, ...);
 
     // atoi wrapper: parse the leading decimal integer of the NUL-terminated
     // lpcString (@0x82BC7650). BrnDirector::DirectorDevTools::GameTalkMsgHandler
@@ -135,6 +135,13 @@ namespace stdc
     char* ConvertIToA(s32 liValue, char* lpcDst, s32 liRadix);
     char* ConvertI64ToA(s64 llValue, char* lpcDst, s64 llRadix);
     char* ConvertXToA(u32 luValue, char* lpcDst, HexFormat leFormat);
+
+    // The rest of the formatter's converters (PS3 symbols, same names and signatures). ARTIST 0x82BC7A08, 0x82BC7CC8,
+    // 0x82BC7EA8 and 0x82BC80E8; ConverteToA, ConvertEToA and ConvertUI64ToA are local to stdc.cpp.
+    void GetExpValue(double ldValue, double& ldMantissa, s32& liExponent);
+    char* ConvertfToA(char* lpcDst, double ldValue, s32 liPrecision);
+    char* ConvertgToA(char* lpcDst, double ldValue, s32 liPrecision, bool lbCapital);
+    char* ConvertX64ToA(u64 luValue, char* lpcDst, HexFormat leFormat);
 }
 }
 }

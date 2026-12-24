@@ -123,28 +123,27 @@ namespace
 // -------------------------------------------------------------------------------------
 ResourceDescriptor Simulation::GetResourceDescriptor(u32 luMaxBodies, u32 luMaxJoints, u32 luMaxDrives)
 {
-    // The block is the Simulation, then the reaction-force blocks, the rigid bodies and the joint and drive records, each
-    // run aligned to its own record's alignment. ARTIST 0x82BC5094..0x82BC510C default-constructs four five-lane
+    // The block is the Simulation, then the reaction-force blocks, the rigid bodies and the joint and drive records. ARTIST 0x82BC5094..0x82BC510C default-constructs four five-lane
     // descriptors on a dead stack slot and the PS3 body (DecFIGS 0xE65034) names their lane 0: {64, 64}, {body, 16},
     // {joint, 16} and {drive, 16}, whose sizes it multiplies by the counts (`+ 4` bodies and `+ 2` joints / drives are the
-    // list sentinels). On the X360 build they fold to 240 * bodies + 32 * (joints + drives + 32) (0x82BC5110..0x82BC5124).
+    // list sentinels). The PS3 body also rounds each run up to its record's alignment; ARTIST's does not: the sum is
+    // 240 * bodies + 32 * (joints + drives + 32) (0x82BC5110..0x82BC5124).
     const ResourceDescriptor lReactionForceDescriptor(KU_REACTION_FORCE_STRIDE, 64u);
     const ResourceDescriptor lBodyDescriptor(sizeof(RigidBody), 16u);
     const ResourceDescriptor lJointDescriptor(sizeof(Joint), 16u);
     const ResourceDescriptor lDriveDescriptor(sizeof(Drive), 16u);
 
-    u32 luSize = BaseResourceDescriptor::SizeAlign(sizeof(Simulation), lReactionForceDescriptor.GetAlignment());
-    luSize = BaseResourceDescriptor::SizeAlign(lReactionForceDescriptor.GetSize() * luMaxBodies + luSize,
-                                               lBodyDescriptor.GetAlignment());
-    luSize = BaseResourceDescriptor::SizeAlign(lBodyDescriptor.GetSize() * (luMaxBodies + 4u) + luSize,
-                                               lJointDescriptor.GetAlignment());
-    luSize = BaseResourceDescriptor::SizeAlign(lJointDescriptor.GetSize() * (luMaxJoints + 2u) + luSize,
-                                               lDriveDescriptor.GetAlignment());
-    luSize = lDriveDescriptor.GetSize() * (luMaxDrives + 2u) + luSize;
+    const u32 luSize = BaseResourceDescriptor::SizeAlign(sizeof(Simulation), lReactionForceDescriptor.GetAlignment())
+                     + lReactionForceDescriptor.GetSize() * luMaxBodies
+                     + lBodyDescriptor.GetSize() * (luMaxBodies + 4u)
+                     + lJointDescriptor.GetSize() * (luMaxJoints + 2u)
+                     + lDriveDescriptor.GetSize() * (luMaxDrives + 2u);
 
     // {size, 64}: ARTIST 0x82BC513C..0x82BC514C (the descriptor's lane 0 goes through a stack pair, `ld` / `std`).
     return ResourceDescriptor(luSize, 64u);
-}// -------------------------------------------------------------------------------------
+}
+
+// -------------------------------------------------------------------------------------
 // Simulation::RemoveJoint @ 0x82BC2AC8   (21 instructions, all scalar)
 // Simulation::RemoveDrive @ 0x82BC2B20   (21 instructions, all scalar)
 //
@@ -297,68 +296,73 @@ Joint* Simulation::AddJoint(RigidBody* lpA, RigidBody* lpB, void* lpFrames, void
 //
 // ARTIST stores each reaction-force block address in its body's +0x1C slot.
 // -------------------------------------------------------------------------------------
-Simulation* Simulation::Initialize(const Resource& lrMemory, int liNumBodies, int liNumJoints, int liNumDrives)
+Simulation* Simulation::Initialize(const Resource& lrMemory, u32 luMaxBodies, u32 luMaxJoints, u32 luMaxDrives)
 {
     // 1. the alignment, straight back out of the sizer (the console calls it for this alone)
-    const ResourceDescriptor lDescriptor = GetResourceDescriptor(liNumBodies, liNumJoints, liNumDrives);
-    const u32 luAlignment = lDescriptor.GetAlignment();   // 64
+    const ResourceDescriptor lSimulationDescriptor = GetResourceDescriptor(luMaxBodies, luMaxJoints, luMaxDrives);
+
+    // The four record descriptors of GetResourceDescriptor again (0x82BC5170..0x82BC51F0); their sizes place the runs.
+    const ResourceDescriptor lReactionForceDescriptor(KU_REACTION_FORCE_STRIDE, 64u);
+    const ResourceDescriptor lBodyDescriptor(sizeof(RigidBody), 16u);
+    const ResourceDescriptor lJointDescriptor(sizeof(Joint), 16u);
+    const ResourceDescriptor lDriveDescriptor(sizeof(Drive), 16u);
 
     // 2. `lwz r3, 0(r29)` -- the object is the head of its own block.
-    Simulation* const lpSim   = static_cast<Simulation*>(lrMemory.GetMemoryResource());
-    char* const       lpBlock = reinterpret_cast<char*>(lpSim);
+    Simulation* const lpSim = static_cast<Simulation*>(lrMemory.GetMemoryResource());
 
-    lpSim->m_RF_Max = static_cast<u32>(liNumBodies);                                  // +0x88
+    char* const lpReactionForces = reinterpret_cast<char*>(lpSim)
+        + RoundUpTo(static_cast<u32>(sizeof(Simulation)), lSimulationDescriptor.GetAlignment());
+    char* const lpBodies = lpReactionForces + lReactionForceDescriptor.GetSize() * luMaxBodies;
+    char* const lpJoints = lpBodies + lBodyDescriptor.GetSize() * (luMaxBodies + 4u);
+    char* const lpDrives = lpJoints + lJointDescriptor.GetSize() * (luMaxJoints + 2u);
 
-    char* const lpReactionForces =
-        lpBlock + RoundUpTo(static_cast<u32>(sizeof(Simulation)), luAlignment);
-    lpSim->m_RF_Stack = lpReactionForces;                                             // +0x0C
-
-    RigidBody* const lpaBodies = reinterpret_cast<RigidBody*>(
-        lpReactionForces + KU_REACTION_FORCE_STRIDE * static_cast<u32>(liNumBodies));
-    Joint* const lpaJoints = reinterpret_cast<Joint*>(
-        reinterpret_cast<char*>(lpaBodies) + sizeof(RigidBody) * static_cast<u32>(liNumBodies + 4));
-    Drive* const lpaDrives = reinterpret_cast<Drive*>(
-        reinterpret_cast<char*>(lpaJoints) + sizeof(Joint) * static_cast<u32>(liNumJoints + 2));
-
-    // 3. clear the reaction-force blocks
-    if (liNumBodies != 0)
-        memset(lpReactionForces, 0, KU_REACTION_FORCE_STRIDE * static_cast<size_t>(liNumBodies));
+    // 3. the reaction-force blocks, cleared (four vector rows each, 0x82BC5238..0x82BC526C)
+    lpSim->m_RF_Stack = lpReactionForces;                        // +0x0C
+    lpSim->m_RF_Max   = luMaxBodies;                             // +0x88
+    for (u32 luBlock = 0u; luBlock < luMaxBodies; ++luBlock)
+    {
+        rw::math::vpu::Vector4* const lpRows =
+            reinterpret_cast<rw::math::vpu::Vector4*>(lpReactionForces + luBlock * KU_REACTION_FORCE_STRIDE);
+        lpRows[3].mV = __vspltisb(0);
+        lpRows[2].mV = __vspltisb(0);
+        lpRows[1].mV = __vspltisb(0);
+        lpRows[0].mV = __vspltisb(0);
+    }
 
     // ---- rigid bodies -----------------------------------------------------------------
-    lpSim->m_FreeRB_Anchor   = &lpaBodies[0];                    // +0x1C
-    lpSim->m_FreeRB_Count    = static_cast<u32>(liNumBodies);    // +0x3C
+    lpSim->m_FreeRB_Anchor   = reinterpret_cast<RigidBody*>(lpBodies);   // +0x1C
+    lpSim->m_StaticRB_Anchor = lpSim->m_FreeRB_Anchor + 1;       // +0x20
+    lpSim->m_FrozenRB_Anchor = lpSim->m_StaticRB_Anchor + 1;     // +0x24
+    lpSim->m_ActiveRB_Anchor = lpSim->m_FrozenRB_Anchor + 1;     // +0x28
+    lpSim->m_RB_Stack        = lpSim->m_ActiveRB_Anchor + 1;     // +0x00
+    lpSim->m_FreeRB_Count    = luMaxBodies;                      // +0x3C
     lpSim->m_StaticRB_Count  = 0u;                               // +0x40
     lpSim->m_FrozenRB_Count  = 0u;                               // +0x44
     lpSim->m_ActiveRB_Count  = 0u;                               // +0x48
-    lpSim->m_StaticRB_Anchor = &lpaBodies[1];                    // +0x20
-    lpSim->m_FrozenRB_Anchor = &lpaBodies[2];                    // +0x24
-    lpSim->m_ActiveRB_Anchor = &lpaBodies[3];                    // +0x28
-    lpSim->m_RB_Stack        = &lpaBodies[4];                    // +0x00
 
     // The three lists that start empty are self-linked circles.
-    lpaBodies[1].SetRight(&lpaBodies[1]);   // stw r10, 0xDC(r11)  == rb[1] + 0x2C
-    lpaBodies[1].SetLeft(&lpaBodies[1]);
-    lpaBodies[2].SetRight(&lpaBodies[2]);
-    lpaBodies[2].SetLeft(&lpaBodies[2]);
-    lpaBodies[3].SetRight(&lpaBodies[3]);
-    lpaBodies[3].SetLeft(&lpaBodies[3]);
+    lpSim->m_StaticRB_Anchor->SetRight(lpSim->m_StaticRB_Anchor);
+    lpSim->m_StaticRB_Anchor->SetLeft(lpSim->m_StaticRB_Anchor);
+    lpSim->m_FrozenRB_Anchor->SetRight(lpSim->m_FrozenRB_Anchor);
+    lpSim->m_FrozenRB_Anchor->SetLeft(lpSim->m_FrozenRB_Anchor);
+    lpSim->m_ActiveRB_Anchor->SetRight(lpSim->m_ActiveRB_Anchor);
+    lpSim->m_ActiveRB_Anchor->SetLeft(lpSim->m_ActiveRB_Anchor);
 
-    if (liNumBodies != 0)
+    if (luMaxBodies != 0u)
     {
         RigidBody* lpNode = lpSim->m_RB_Stack;
         RigidBody* lpPrev = lpSim->m_FreeRB_Anchor;
-        u32        luId   = 0u;
+        u32        luId;
 
         // `addic. r10,r4,-1 ; beq` -- the walk runs numBodies-1 times, the last node is
         // finished off below (it is the one that closes the circle).
-        for (int liRemaining = liNumBodies - 1; liRemaining != 0; --liRemaining)
+        for (luId = 0u; luId < luMaxBodies - 1u; ++luId)
         {
             lpNode->SetLeft(lpPrev);                             // stw r8, 0x3C(r11)
-            lpPrev          = lpNode;
             lpNode->mId     = reinterpret_cast<u32>(lpReactionForces + luId * KU_REACTION_FORCE_STRIDE);
             lpNode->mState  = FREE_BODY;                         // stw r31,0x8C(r11)
-            ++luId;
             lpNode->mStasis = lpSim;                             // stw r3, 0x4C(r11)
+            lpPrev          = lpNode;
             ++lpNode;                                            // addi r11,r11,0xB0
             lpPrev->SetRight(lpNode);                            // stw r11,0x2C(r8)
         }
@@ -366,7 +370,7 @@ Simulation* Simulation::Initialize(const Resource& lrMemory, int liNumBodies, in
         lpNode->mState  = FREE_BODY;
         lpNode->SetLeft(lpPrev);
         lpNode->mStasis = lpSim;
-        lpNode->mId     = reinterpret_cast<u32>(lpReactionForces + static_cast<u32>(liNumBodies - 1) * KU_REACTION_FORCE_STRIDE);
+        lpNode->mId     = reinterpret_cast<u32>(lpReactionForces + luId * KU_REACTION_FORCE_STRIDE);
         lpNode->SetRight(lpSim->m_FreeRB_Anchor);
 
         lpSim->m_FreeRB_Anchor->SetRight(lpSim->m_RB_Stack);
@@ -379,24 +383,24 @@ Simulation* Simulation::Initialize(const Resource& lrMemory, int liNumBodies, in
     }
 
     // ---- joints -----------------------------------------------------------------------
-    lpSim->m_FreeJT_Anchor   = &lpaJoints[0];                    // +0x2C
-    lpSim->m_FreeJT_Count    = static_cast<u32>(liNumJoints);    // +0x4C
+    lpSim->m_FreeJT_Anchor   = reinterpret_cast<Joint*>(lpJoints);    // +0x2C
+    lpSim->m_ActiveJT_Anchor = lpSim->m_FreeJT_Anchor + 1;       // +0x30
+    lpSim->m_JT_Stack        = lpSim->m_ActiveJT_Anchor + 1;     // +0x04
+    lpSim->m_FreeJT_Count    = luMaxJoints;                      // +0x4C
     lpSim->m_ActiveJT_Count  = 0u;                               // +0x50
-    lpSim->m_ActiveJT_Anchor = &lpaJoints[1];                    // +0x30
-    lpSim->m_JT_Stack        = &lpaJoints[2];                    // +0x04
 
-    lpaJoints[1].SetRight(&lpaJoints[1]);   // stw r11, 0x28(r30)  == jt[1] + 0x08
-    lpaJoints[1].SetLeft(&lpaJoints[1]);
+    lpSim->m_ActiveJT_Anchor->SetRight(lpSim->m_ActiveJT_Anchor);
+    lpSim->m_ActiveJT_Anchor->SetLeft(lpSim->m_ActiveJT_Anchor);
 
-    if (liNumJoints != 0)
+    if (luMaxJoints != 0u)
     {
         Joint* lpNode = lpSim->m_JT_Stack;
         Joint* lpPrev = lpSim->m_FreeJT_Anchor;
 
-        for (int liRemaining = liNumJoints - 1; liRemaining != 0; --liRemaining)
+        for (u32 luNode = 0u; luNode < luMaxJoints - 1u; ++luNode)
         {
             lpNode->SetLeft(lpPrev);
-            lpPrev          = lpNode;
+            lpPrev = lpNode;
             ++lpNode;
             lpPrev->SetRight(lpNode);
         }
@@ -413,25 +417,25 @@ Simulation* Simulation::Initialize(const Resource& lrMemory, int liNumBodies, in
         lpSim->m_FreeJT_Anchor->SetLeft(lpSim->m_FreeJT_Anchor);
     }
 
-    // ---- drives (the identical body, one array over) -----------------------------------
-    lpSim->m_FreeDR_Anchor   = &lpaDrives[0];                    // +0x34
-    lpSim->m_FreeDR_Count    = static_cast<u32>(liNumDrives);    // +0x54
+    // ---- drives (the identical body, one array over) -----------------------------------------------------------------------
+    lpSim->m_FreeDR_Anchor   = reinterpret_cast<Drive*>(lpDrives);    // +0x34
+    lpSim->m_ActiveDR_Anchor = lpSim->m_FreeDR_Anchor + 1;       // +0x38
+    lpSim->m_DR_Stack        = lpSim->m_ActiveDR_Anchor + 1;     // +0x08
+    lpSim->m_FreeDR_Count    = luMaxDrives;                      // +0x54
     lpSim->m_ActiveDR_Count  = 0u;                               // +0x58
-    lpSim->m_ActiveDR_Anchor = &lpaDrives[1];                    // +0x38
-    lpSim->m_DR_Stack        = &lpaDrives[2];                    // +0x08
 
-    lpaDrives[1].SetRight(&lpaDrives[1]);
-    lpaDrives[1].SetLeft(&lpaDrives[1]);
+    lpSim->m_ActiveDR_Anchor->SetRight(lpSim->m_ActiveDR_Anchor);
+    lpSim->m_ActiveDR_Anchor->SetLeft(lpSim->m_ActiveDR_Anchor);
 
-    if (liNumDrives != 0)
+    if (luMaxDrives != 0u)
     {
         Drive* lpNode = lpSim->m_DR_Stack;
         Drive* lpPrev = lpSim->m_FreeDR_Anchor;
 
-        for (int liRemaining = liNumDrives - 1; liRemaining != 0; --liRemaining)
+        for (u32 luNode = 0u; luNode < luMaxDrives - 1u; ++luNode)
         {
             lpNode->SetLeft(lpPrev);
-            lpPrev          = lpNode;
+            lpPrev = lpNode;
             ++lpNode;
             lpPrev->SetRight(lpNode);
         }
@@ -457,11 +461,11 @@ Simulation* Simulation::Initialize(const Resource& lrMemory, int liNumBodies, in
     // through SetGravity two calls later. -600.0f is corroborated independently:
     // BrnGameState::GameStateModule::Construct @0x82380388 is flt_8202CF3C's only other
     // user and Hex-Rays renders it there as `-600.0`.
-    lpSim->m_SpyFlag      = SPY_NOTHING;                                 // +0xB0
+    lpSim->m_Gravity      = rw::math::vpu::Vector3(0.0f, -600.0f, 0.0f);
     lpSim->m_CoolDown     = 30u;                                         // +0xA4  li r8,0x1E
     lpSim->m_MinEnergy    = 1.0f;                                        // +0xA8  flt_82001C98
-    lpSim->m_Gravity = rw::math::vpu::Vector3(0.0f, -600.0f, 0.0f);
     lpSim->m_MaxIteration = 50u;                                         // +0xAC  li r10,0x32
+    lpSim->m_SpyFlag      = SPY_NOTHING;                                 // +0xB0
 
     return lpSim;
 }
@@ -480,7 +484,7 @@ Simulation* Simulation::Initialize(const Resource& lrMemory, int liNumBodies, in
 // (joints, drives, contacts) with the buffers laid out in that same order -- consistent on
 // six independent slots at once. The previous naming made the joint buffer the contact one.
 // -------------------------------------------------------------------------------------
-bool Simulation::SetWorkspace(void* lpWorkspace, int liMaxJoints, int liMaxDrives, int liMaxContacts)
+u32 Simulation::SetWorkspace(void* lpWorkspace, u32 luMaxJoints, u32 luMaxDrives, u32 luMaxContacts)
 {
     // ARTIST 0x82BC54DC..0x82BC5534 runs three five-lane ResourceDescriptor default constructions on one dead stack slot and
     // the PS3 body (DecFIGS 0xE65AC8) names their lane-0 values: the joint jacobian block {384, 128}, the drive jacobian
@@ -489,21 +493,21 @@ bool Simulation::SetWorkspace(void* lpWorkspace, int liMaxJoints, int liMaxDrive
     const ResourceDescriptor lDriveJacobianDescriptor(0x180u, 16u);
     const ResourceDescriptor lContactJacobianDescriptor(0x100u, 128u);
 
+    m_JT_Stride = lJointJacobianDescriptor.GetSize();   // +0x5C
+    m_DR_Stride = lDriveJacobianDescriptor.GetSize();   // +0x60
+    m_JJ_Stack = lpWorkspace;   // +0x14
+    m_DJ_Stack = static_cast<char*>(m_JJ_Stack) + lJointJacobianDescriptor.GetSize() * luMaxJoints;   // +0x18
+    m_CJ_Stack = static_cast<char*>(m_DJ_Stack) + lDriveJacobianDescriptor.GetSize() * luMaxDrives;   // +0x10
+    m_JT_Max = luMaxJoints;     // +0x80
+    m_DR_Max = luMaxDrives;     // +0x84
+    m_CT_Max = luMaxContacts;   // +0x7C
     m_JT_Count = 0u;   // +0x6C
     m_JS_Count = 0u;   // +0x70
     m_DR_Count = 0u;   // +0x74
     m_DS_Count = 0u;   // +0x78
     m_CT_Count = 0u;   // +0x64
     m_CS_Count = 0u;   // +0x68
-    m_JJ_Stack = lpWorkspace;   // +0x14
-    m_JT_Max = static_cast<u32>(liMaxJoints);     // +0x80
-    m_DR_Max = static_cast<u32>(liMaxDrives);     // +0x84
-    m_CT_Max = static_cast<u32>(liMaxContacts);   // +0x7C
-    m_DJ_Stack = static_cast<char*>(lpWorkspace) + lJointJacobianDescriptor.GetSize() * static_cast<u32>(liMaxJoints);   // +0x18
-    m_JT_Stride = lJointJacobianDescriptor.GetSize();   // +0x5C
-    m_DR_Stride = lDriveJacobianDescriptor.GetSize();   // +0x60
-    m_CJ_Stack = static_cast<char*>(m_DJ_Stack) + lDriveJacobianDescriptor.GetSize() * static_cast<u32>(liMaxDrives);   // +0x10
-    return true;
+    return 1u;
 }
 
 // -------------------------------------------------------------------------------------
@@ -901,101 +905,18 @@ using namespace jacobian_detail;
 
 namespace
 {
-    inline rw::math::vpu::Vector4* ReactionRows(void* lpRFStack, s32 liId)
+    inline rw::math::vpu::Vector4* ReactionRows(u32 luAddress)
     {
-        (void)lpRFStack;
-        return reinterpret_cast<rw::math::vpu::Vector4*>(liId);
+        return reinterpret_cast<rw::math::vpu::Vector4*>(luAddress);
     }
 
-    // The relative velocity both jacobian pipelines start from (Osiris @0x82BC26FC..0x82BC279C,
-    // Isis @0x82BC229C..0x82BC2350, Horus's two segments identically):
-    //     vel = (RF_B0 + cross(RF_B2, rB)) - (RF_A0 + cross(RF_A2, rA))     -- B minus A
-    //     omg =  RF_B2 - RF_A2
-    // (XB1 computes A-minus-B and compensates downstream; the two agree term for term.)
-    inline void JacobianRelVel(const rw::physics::Jacobian& lrJ,
-                               const rw::math::vpu::Vector4* lpA,
-                               const rw::math::vpu::Vector4* lpB,
-                               V3& lrVel, V3& lrOmg)
-    {
-        // ARTIST 0x82BC26FC..279C: the two cross-product terms are
-        // fused into each full RF row before subtracting B minus A.
-        const __vector4 lRA = lrJ.mRows[0].mV;
-        const __vector4 lRB = lrJ.mRows[1].mV;
-        const __vector4 lOmegaA = lpA[2].mV;
-        const __vector4 lOmegaB = lpB[2].mV;
-        const __vector4 lMotionA = __vnmsubfp(__vpermwi(lOmegaA, 0x87), __vpermwi(lRA, 0x63),
-            __vmaddfp(__vpermwi(lOmegaA, 0x63), __vpermwi(lRA, 0x87), lpA[0].mV));
-        const __vector4 lMotionB = __vnmsubfp(__vpermwi(lOmegaB, 0x87), __vpermwi(lRB, 0x63),
-            __vmaddfp(__vpermwi(lOmegaB, 0x63), __vpermwi(lRB, 0x87), lpB[0].mV));
-        lrVel = V3(__vsubfp(lMotionB, lMotionA));
-        lrOmg = V3(__vsubfp(lOmegaB, lOmegaA));
-    }
-
-    // J . v through the transposed, PRE-DIVIDED rows the builders store (linear rows 4/6/8,
-    // angular rows 5/7/9): lane i of the result = dot(axis_i, v) / mEff_i.
-    // Osiris 0x82BC27B0..27F0 starts the projection in the existing
-    // impulse row and fuses each of the three products in sequence.
-    inline V3 ProjectRowsAccum(const rw::math::vpu::Vector4& lrRx,
-                               const rw::math::vpu::Vector4& lrRy,
-                               const rw::math::vpu::Vector4& lrRz,
-                               const V3& lrV, const rw::math::vpu::Vector4& lrAccum)
-    {
-        __vector4 lResult = __vmaddfp(lrRx.mV, __vspltw(lrV.mV, 0), lrAccum.mV);
-        lResult = __vmaddfp(lrRy.mV, __vspltw(lrV.mV, 1), lResult);
-        lResult = __vmaddfp(lrRz.mV, __vspltw(lrV.mV, 2), lResult);
-        return V3(lResult);
-    }
-
-    // The 12-product apply tail both jacobian record types share (rows 12..23 have the
-    // identical meaning in JointJacobian::Build and DriveJacobian::Build):
-    //     RF_A0 += invmA * (row12*dL.x + row16*dL.y + row20*dL.z)        (invm in 16.w/20.w)
-    //     RF_B0 -= invmB * (same world impulse)
-    //     RF_A2 += row13*dL.x + row17*dL.y + row21*dL.z                  (I_A^-1.(rA x L_i))
-    //            + row14*dA.x + row18*dA.y + row22*dA.z                  (I_A^-1.axis_i)
-    //     RF_B2 -= row15*dL.x + row19*dL.y + row23*dL.z                  (I_B^-1.(rB x L_i))
-    //            + {13.w,14.w,15.w}*dA.x + {17..19.w}*dA.y + {21..23.w}*dA.z
-    //              (the w-spread I_B^-1.axis_i vectors, gathered on the console with
-    //               vmrglw + vperm 0x82181760 = {a.w, b.w, c.w})
-    // Verified store for store on Osiris AND Isis (and Horus's fused copies).
-    inline void ApplyJacobianDeltas(const rw::physics::Jacobian& lrJ,
-                                    rw::math::vpu::Vector4* lpA,
-                                    rw::math::vpu::Vector4* lpB,
-                                    const V3& lrDLin, const V3& lrDAng)
-    {
-        // ARTIST 0x82BC2830..2938: both linear and angular chains
-        // operate on full rows; the packed W words also participate.
-        static const CGS_ALIGN(16) u32 kGather[4] = {0x08090A0B, 0x0C0D0E0F, 0x1C1D1E1F, 0x1C1D1E1F};
-        const __vector4 lControl = __lvx(kGather, 0);
-        const __vector4 z = __vspltisw(0);
-        const __vector4 lx = __vspltw(lrDLin.mV, 0), ly = __vspltw(lrDLin.mV, 1), lz = __vspltw(lrDLin.mV, 2);
-        const __vector4 ax = __vspltw(lrDAng.mV, 0), ay = __vspltw(lrDAng.mV, 1), az = __vspltw(lrDAng.mV, 2);
-        const __vector4 lOldA0 = lpA[0].mV, lOldB0 = lpB[0].mV;
-        const __vector4 lOldA2 = lpA[2].mV, lOldB2 = lpB[2].mV;
-        __vector4 lWorld = __vmaddfp(lrJ.mRows[12].mV, lx, z);
-        lWorld = __vmaddfp(lrJ.mRows[16].mV, ly, lWorld);
-        lWorld = __vmaddfp(lrJ.mRows[20].mV, lz, lWorld);
-        lpA[0].mV = __vmaddfp(lWorld, __vspltw(lrJ.mRows[16].mV, 3), lOldA0);
-        lpB[0].mV = __vnmsubfp(lWorld, __vspltw(lrJ.mRows[20].mV, 3), lOldB0);
-
-        __vector4 lLinA = __vmaddfp(lrJ.mRows[13].mV, lx, lOldA2);
-        lLinA = __vmaddfp(lrJ.mRows[17].mV, ly, lLinA);
-        lLinA = __vmaddfp(lrJ.mRows[21].mV, lz, lLinA);
-        __vector4 lAngA = __vmaddfp(lrJ.mRows[14].mV, ax, z);
-        lAngA = __vmaddfp(lrJ.mRows[18].mV, ay, lAngA);
-        lAngA = __vmaddfp(lrJ.mRows[22].mV, az, lAngA);
-        lpA[2].mV = __vaddfp(lLinA, lAngA);
-
-        const __vector4 b0 = __vperm(__vmrglw(lrJ.mRows[13].mV, lrJ.mRows[14].mV), lrJ.mRows[15].mV, lControl);
-        const __vector4 b1 = __vperm(__vmrglw(lrJ.mRows[17].mV, lrJ.mRows[18].mV), lrJ.mRows[19].mV, lControl);
-        const __vector4 b2 = __vperm(__vmrglw(lrJ.mRows[21].mV, lrJ.mRows[22].mV), lrJ.mRows[23].mV, lControl);
-        __vector4 lLinB = __vnmsubfp(lrJ.mRows[15].mV, lx, lOldB2);
-        lLinB = __vnmsubfp(lrJ.mRows[19].mV, ly, lLinB);
-        lLinB = __vnmsubfp(lrJ.mRows[23].mV, lz, lLinB);
-        __vector4 lAngB = __vnmsubfp(b0, ax, z);
-        lAngB = __vnmsubfp(b1, ay, lAngB);
-        lAngB = __vnmsubfp(b2, az, lAngB);
-        lpB[2].mV = __vaddfp(lLinB, lAngB);
-    }
+    // The permute controls and vector constants of the solvers, one run of the image: 0x82181670 / 0x82181680 rotate the
+    // first three lanes (zxy, yzx), 0x82181760 gathers {a.w, b.w, c.w, c.w} after a merge of a and b, 0x82181660 selects
+    // the first three lanes.
+    const CGS_ALIGN(16) u32 KAU_SELECT_XYZ[4]  = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0x00000000u};   // 0x82181660
+    const CGS_ALIGN(16) u32 KAU_PERMUTE_ZXY[4] = {0x08090A0Bu, 0x00010203u, 0x04050607u, 0x0C0D0E0Fu};   // 0x82181670
+    const CGS_ALIGN(16) u32 KAU_PERMUTE_YZX[4] = {0x04050607u, 0x08090A0Bu, 0x00010203u, 0x0C0D0E0Fu};   // 0x82181680
+    const CGS_ALIGN(16) u32 KAU_GATHER_W[4]    = {0x08090A0Bu, 0x0C0D0E0Fu, 0x1C1D1E1Fu, 0x1C1D1E1Fu};   // 0x82181760
 
     // ---------------------------------------------------------------------------------
     // One CONTACT record, one iteration -- the per-record body of Anubis_Pipeline
@@ -1010,8 +931,8 @@ namespace
 
     inline void SolveContactRecord(rw::physics::ContactJacobian& lrJ, void* lpRFStack)
     {
-        rw::math::vpu::Vector4* const lpA = ReactionRows(lpRFStack, lrJ.mBodyA);
-        rw::math::vpu::Vector4* const lpB = ReactionRows(lpRFStack, lrJ.mBodyB);
+        rw::math::vpu::Vector4* const lpA = ReactionRows(lrJ.mBodyA);
+        rw::math::vpu::Vector4* const lpB = ReactionRows(lrJ.mBodyB);
         // ARTIST 0x82BC1294..1418. Four-lane controls retain the positional
         // update in W and carry the packed metadata exactly as the loads do.
         static const CGS_ALIGN(16) u32 kJ[4] = {0x00010203,0x04050607,0x08090A0B,0x00010203};
@@ -1073,47 +994,104 @@ namespace
         lpA[0].mV = __vmaddfp(world,__vspltw(tnA,3),a0);
     }
 
+    // The record solvers are force-inlined: ARTIST has no copy of them, although this library is built for size and each
+    // body stands in two pipelines (0x82BC26DC / 0x82BC1D88 and 0x82BC227C / 0x82BC1FD8).
+    //
+    // The impulse deltas of a joint or drive record onto the two bodies' blocks (rows 12..23 have the same meaning in
+    // both builders):
+    //     A0 += invmA * (row12*dL.x + row16*dL.y + row20*dL.z)      (invm in 16.w / 20.w)
+    //     B0 -= invmB * (the same world impulse)
+    //     A2 += row13*dL.x + row17*dL.y + row21*dL.z                (I_A^-1.(rA x L_i))
+    //         + row14*dA.x + row18*dA.y + row22*dA.z                (I_A^-1.axis_i)
+    //     B2 -= row15*dL.x + row19*dL.y + row23*dL.z                (I_B^-1.(rB x L_i))
+    //         + {13.w,14.w,15.w}*dA.x + {17..19.w}*dA.y + {21..23.w}*dA.z
+    // ARTIST 0x82BC281C..0x82BC2938 touches the next record first.
+    __forceinline void ApplyJacobianDeltas(rw::physics::Jacobian* lpJ,
+                                           rw::math::vpu::Vector4* lpA, rw::math::vpu::Vector4* lpB,
+                                           __vector4 lA0, __vector4 lB0, __vector4 lA2, __vector4 lB2,
+                                           __vector4 lDLin, __vector4 lDAng, __vector4 lZero, __vector4 lGather)
+    {
+        __dcbt(0x180, lpJ);
+        __dcbt(0x200, lpJ);
+        __dcbt(0x280, lpJ);
+
+        const __vector4 lRow12 = __lvx(lpJ, 0xC0), lRow13 = __lvx(lpJ, 0xD0), lRow14 = __lvx(lpJ, 0xE0), lRow15 = __lvx(lpJ, 0xF0);
+        const __vector4 lRow16 = __lvx(lpJ, 0x100), lRow17 = __lvx(lpJ, 0x110), lRow18 = __lvx(lpJ, 0x120), lRow19 = __lvx(lpJ, 0x130);
+        const __vector4 lRow20 = __lvx(lpJ, 0x140), lRow21 = __lvx(lpJ, 0x150), lRow22 = __lvx(lpJ, 0x160), lRow23 = __lvx(lpJ, 0x170);
+        const __vector4 lLinX = __vspltw(lDLin, 0), lLinY = __vspltw(lDLin, 1), lLinZ = __vspltw(lDLin, 2);
+        const __vector4 lAngX = __vspltw(lDAng, 0), lAngY = __vspltw(lDAng, 1), lAngZ = __vspltw(lDAng, 2);
+
+        __vector4 lWorld = __vmaddfp(lRow12, lLinX, lZero);
+        lWorld = __vmaddfp(lRow16, lLinY, lWorld);
+        lWorld = __vmaddfp(lRow20, lLinZ, lWorld);
+        __stvx(__vmaddfp(lWorld, __vspltw(lRow16, 3), lA0), &lpA[0], 0);
+        __stvx(__vnmsubfp(lWorld, __vspltw(lRow20, 3), lB0), &lpB[0], 0);
+
+        __vector4 lLinA = __vmaddfp(lRow13, lLinX, lA2);
+        lLinA = __vmaddfp(lRow17, lLinY, lLinA);
+        lLinA = __vmaddfp(lRow21, lLinZ, lLinA);
+        __vector4 lAngA = __vmaddfp(lRow14, lAngX, lZero);
+        lAngA = __vmaddfp(lRow18, lAngY, lAngA);
+        lAngA = __vmaddfp(lRow22, lAngZ, lAngA);
+        __stvx(__vaddfp(lLinA, lAngA), &lpA[2], 0);
+
+        __vector4 lLinB = __vnmsubfp(lRow15, lLinX, lB2);
+        lLinB = __vnmsubfp(lRow19, lLinY, lLinB);
+        lLinB = __vnmsubfp(lRow23, lLinZ, lLinB);
+        __vector4 lAngB = __vnmsubfp(__vperm(__vmrglw(lRow13, lRow14), lRow15, lGather), lAngX, lZero);
+        lAngB = __vnmsubfp(__vperm(__vmrglw(lRow17, lRow18), lRow19, lGather), lAngY, lAngB);
+        lAngB = __vnmsubfp(__vperm(__vmrglw(lRow21, lRow22), lRow23, lGather), lAngZ, lAngB);
+        __stvx(__vaddfp(lLinB, lAngB), &lpB[2], 0);
+    }
+
     // ---------------------------------------------------------------------------------
     // One JOINT jacobian, one iteration -- the per-record body of Osiris_Pipeline
-    // @0x82BC2680 (headless recovery; and Horus's joint segment 0x82BC1D88..0x82BC1FAC).
+    // @0x82BC2680 (and Horus's joint segment 0x82BC1D88..0x82BC1FAC).
     //
-    // ⭐ THE PROJECTION IS A BOX-SHRINK, NOT A CLAMP:  new = max(x+lo,0) + min(x+hi,0)
-    // (X360 `vaddfp/vminfp/vmaxfp/vaddfp` @0x82BC27D8..0x82BC2814). With the limit windows
-    // JointJacobian::Build packs, that one formula covers every joint type: FREE rows have
-    // (lo,hi) = (-FLT_MAX,+FLT_MAX) and the impulse is driven to 0; LOCKED rows have
-    // lo == hi == the error and become equality constraints; CONE's one-sided lo gives a
-    // unilateral row. No gain, no bias row -- unlike the drive, x = L + J.v exactly.
+    // THE PROJECTION IS A BOX-SHRINK, NOT A CLAMP:  new = max(x+lo,0) + min(x+hi,0)
+    // (0x82BC27D8..0x82BC2814). With the limit windows JointJacobian::Build packs, that one
+    // formula covers every joint type: FREE rows have (lo,hi) = (-FLT_MAX,+FLT_MAX) and the
+    // impulse is driven to 0; LOCKED rows have lo == hi == the error and become equality
+    // constraints; CONE's one-sided lo gives a unilateral row. The new row is read from the
+    // bodies' velocity impulses (rows 0 and 2 of the two reaction-force blocks), relative
+    // velocity B minus A, through the pre-divided rows 4..9.
     // ---------------------------------------------------------------------------------
-    inline void SolveJointRecord(rw::physics::Jacobian& lrJ, void* lpRFStack)
+    __forceinline void SolveJointRecord(rw::physics::Jacobian* lpJ, __vector4 lZXY, __vector4 lYZX, __vector4 lGather)
     {
-        rw::math::vpu::Vector4* const lpA = ReactionRows(lpRFStack, static_cast<s32>(lrJ.mRows[0].mV.u[3]));
-        rw::math::vpu::Vector4* const lpB = ReactionRows(lpRFStack, static_cast<s32>(lrJ.mRows[1].mV.u[3]));
-
-        V3 lvVel, lvOmg;
-        JacobianRelVel(lrJ, lpA, lpB, lvVel, lvOmg);
-
-        const V3 lvXLin = ProjectRowsAccum(lrJ.mRows[4], lrJ.mRows[6], lrJ.mRows[8],
-                                          lvVel, lrJ.mRows[2]);
-        const V3 lvXAng = ProjectRowsAccum(lrJ.mRows[5], lrJ.mRows[7], lrJ.mRows[9],
-                                          lvOmg, lrJ.mRows[3]);
-
-        // 0x82BC27C0..2818: the control at 0x82181760 gathers
-        // {row6.w,row7.w,row10.w,row10.w}, and likewise for the high bound.
-        static const CGS_ALIGN(16) u32 kGather[4] = {0x08090A0B, 0x0C0D0E0F, 0x1C1D1E1F, 0x1C1D1E1F};
-        const __vector4 lControl = __lvx(kGather, 0);
-        const __vector4 lAngLo = __vperm(__vmrglw(lrJ.mRows[6].mV, lrJ.mRows[7].mV), lrJ.mRows[10].mV, lControl);
-        const __vector4 lAngHi = __vperm(__vmrglw(lrJ.mRows[8].mV, lrJ.mRows[9].mV), lrJ.mRows[11].mV, lControl);
         const __vector4 lZero = __vspltisw(0);
-        const __vector4 lNewLin = __vaddfp(__vmaxfp(__vaddfp(lrJ.mRows[10].mV, lvXLin.mV), lZero),
-                                           __vminfp(__vaddfp(lrJ.mRows[11].mV, lvXLin.mV), lZero));
-        const __vector4 lNewAng = __vaddfp(__vmaxfp(__vaddfp(lAngLo, lvXAng.mV), lZero),
-                                           __vminfp(__vaddfp(lAngHi, lvXAng.mV), lZero));
-        const V3 lvDLin(__vsubfp(lNewLin, lrJ.mRows[2].mV));
-        const V3 lvDAng(__vsubfp(lNewAng, lrJ.mRows[3].mV));
-        lrJ.mRows[2].mV = lNewLin;
-        lrJ.mRows[3].mV = lNewAng;
+        rw::math::vpu::Vector4* const lpA = ReactionRows(lpJ->mRows[0].mV.u[3]);
+        rw::math::vpu::Vector4* const lpB = ReactionRows(lpJ->mRows[1].mV.u[3]);
+        __dcbt(0, lpA);
+        __dcbt(0, lpB);
 
-        ApplyJacobianDeltas(lrJ, lpA, lpB, lvDLin, lvDAng);
+        const __vector4 lRA = __lvx(lpJ, 0x0), lRB = __lvx(lpJ, 0x10);
+        const __vector4 lA0 = __lvx(&lpA[0], 0), lB0 = __lvx(&lpB[0], 0);
+        const __vector4 lA2 = __lvx(&lpA[2], 0), lB2 = __lvx(&lpB[2], 0);
+        __vector4 lVelA = __vmaddfp(__vperm(lA2, lA2, lYZX), __vperm(lRA, lRA, lZXY), lA0);
+        __vector4 lVelB = __vmaddfp(__vperm(lB2, lB2, lYZX), __vperm(lRB, lRB, lZXY), lB0);
+        lVelA = __vnmsubfp(__vperm(lA2, lA2, lZXY), __vperm(lRA, lRA, lYZX), lVelA);
+        lVelB = __vnmsubfp(__vperm(lB2, lB2, lZXY), __vperm(lRB, lRB, lYZX), lVelB);
+        const __vector4 lVel = __vsubfp(lVelB, lVelA);
+        const __vector4 lOmega = __vsubfp(lB2, lA2);
+
+        const __vector4 lRow4 = __lvx(lpJ, 0x40), lRow5 = __lvx(lpJ, 0x50), lRow6 = __lvx(lpJ, 0x60), lRow7 = __lvx(lpJ, 0x70);
+        const __vector4 lRow8 = __lvx(lpJ, 0x80), lRow9 = __lvx(lpJ, 0x90), lRow10 = __lvx(lpJ, 0xA0), lRow11 = __lvx(lpJ, 0xB0);
+        const __vector4 lOldLin = __lvx(&lpJ->mRows[2], 0), lOldAng = __lvx(&lpJ->mRows[3], 0);
+        __vector4 lLin = __vmaddfp(lRow4, __vspltw(lVel, 0), lOldLin);
+        lLin = __vmaddfp(lRow6, __vspltw(lVel, 1), lLin);
+        lLin = __vmaddfp(lRow8, __vspltw(lVel, 2), lLin);
+        __vector4 lAng = __vmaddfp(lRow5, __vspltw(lOmega, 0), lOldAng);
+        lAng = __vmaddfp(lRow7, __vspltw(lOmega, 1), lAng);
+        lAng = __vmaddfp(lRow9, __vspltw(lOmega, 2), lAng);
+
+        const __vector4 lAngLo = __vperm(__vmrglw(lRow6, lRow7), lRow10, lGather);
+        const __vector4 lAngHi = __vperm(__vmrglw(lRow8, lRow9), lRow11, lGather);
+        lLin = __vaddfp(__vmaxfp(__vaddfp(lRow10, lLin), lZero), __vminfp(__vaddfp(lRow11, lLin), lZero));
+        lAng = __vaddfp(__vmaxfp(__vaddfp(lAngLo, lAng), lZero), __vminfp(__vaddfp(lAngHi, lAng), lZero));
+        __stvx(lLin, &lpJ->mRows[2], 0);
+        __stvx(lAng, &lpJ->mRows[3], 0);
+
+        ApplyJacobianDeltas(lpJ, lpA, lpB, lA0, lB0, lA2, lB2, __vsubfp(lLin, lOldLin), __vsubfp(lAng, lOldAng), lZero, lGather);
     }
 
     // ---------------------------------------------------------------------------------
@@ -1121,39 +1099,50 @@ namespace
     // @0x82BC2218 (and Horus's drive segment 0x82BC1FD8..0x82BC2208).
     //
     // The drive is a leaky-accumulator servo:  new = clamp((L + J.v)*gain + bias, +/-clamp)
-    // with gain = the builder's acceleration gain (mRows[2].w linear / mRows[3].w angular --
+    // with gain = the builder's acceleration gain (row 2.w linear / row 3.w angular --
     // 1.0 for NO/HARD drives, <1 for SOFT), bias = the pre-divided impulse rows 10/11, and
-    // the symmetric clamp triples {6C,7C,AC} / {8C,9C,BC} = mStrength*h^2 (X360 gathers
-    // them with the same vmrglw+vperm as the joint's windows; vminfp-then-vmaxfp
-    // @0x82BC23A0..0x82BC23AC). The stores PRESERVE w (`vsel` with the {F,F,F,0} mask) --
-    // the gains live there.
+    // the symmetric clamp triples {6C,7C,AC} / {8C,9C,BC} = mStrength*h^2. The stores
+    // preserve w (0x82BC23C0 / 0x82BC23C4 after a select): the gains live there.
     // ---------------------------------------------------------------------------------
-    inline void SolveDriveRecord(rw::physics::Jacobian& lrJ, void* lpRFStack)
+    __forceinline void SolveDriveRecord(rw::physics::Jacobian* lpJ, __vector4 lZXY, __vector4 lYZX, __vector4 lGather, __vector4 lSelectXYZ)
     {
-        rw::math::vpu::Vector4* const lpA = ReactionRows(lpRFStack, static_cast<s32>(lrJ.mRows[0].mV.u[3]));
-        rw::math::vpu::Vector4* const lpB = ReactionRows(lpRFStack, static_cast<s32>(lrJ.mRows[1].mV.u[3]));
+        const __vector4 lZero = __vspltisw(0);
+        rw::math::vpu::Vector4* const lpA = ReactionRows(lpJ->mRows[0].mV.u[3]);
+        rw::math::vpu::Vector4* const lpB = ReactionRows(lpJ->mRows[1].mV.u[3]);
+        __dcbt(0, lpA);
+        __dcbt(0, lpB);
 
-        V3 lvVel, lvOmg;
-        JacobianRelVel(lrJ, lpA, lpB, lvVel, lvOmg);
+        const __vector4 lRA = __lvx(lpJ, 0x0), lRB = __lvx(lpJ, 0x10);
+        const __vector4 lA0 = __lvx(&lpA[0], 0), lB0 = __lvx(&lpB[0], 0);
+        const __vector4 lA2 = __lvx(&lpA[2], 0), lB2 = __lvx(&lpB[2], 0);
+        __vector4 lVelA = __vmaddfp(__vperm(lA2, lA2, lYZX), __vperm(lRA, lRA, lZXY), lA0);
+        __vector4 lVelB = __vmaddfp(__vperm(lB2, lB2, lYZX), __vperm(lRB, lRB, lZXY), lB0);
+        lVelA = __vnmsubfp(__vperm(lA2, lA2, lZXY), __vperm(lRA, lRA, lYZX), lVelA);
+        lVelB = __vnmsubfp(__vperm(lB2, lB2, lZXY), __vperm(lRB, lRB, lYZX), lVelB);
+        const __vector4 lVel = __vsubfp(lVelB, lVelA);
+        const __vector4 lOmega = __vsubfp(lB2, lA2);
 
-        const V3 lvPLin = ProjectRowsAccum(lrJ.mRows[4], lrJ.mRows[6], lrJ.mRows[8], lvVel, lrJ.mRows[2]);
-        const V3 lvPAng = ProjectRowsAccum(lrJ.mRows[5], lrJ.mRows[7], lrJ.mRows[9], lvOmg, lrJ.mRows[3]);
-        const __vector4 lXLin = __vmaddfp(lvPLin.mV, __vspltw(lrJ.mRows[2].mV, 3), lrJ.mRows[10].mV);
-        const __vector4 lXAng = __vmaddfp(lvPAng.mV, __vspltw(lrJ.mRows[3].mV, 3), lrJ.mRows[11].mV);
-        static const CGS_ALIGN(16) u32 kGather[4] = {0x08090A0B, 0x0C0D0E0F, 0x1C1D1E1F, 0x1C1D1E1F};
-        static const CGS_ALIGN(16) u32 kXYZ[4] = {0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0};
-        const __vector4 lControl = __lvx(kGather, 0), lZero = __vspltisw(0);
-        const __vector4 lClampL = __vperm(__vmrglw(lrJ.mRows[6].mV, lrJ.mRows[7].mV), lrJ.mRows[10].mV, lControl);
-        const __vector4 lClampA = __vperm(__vmrglw(lrJ.mRows[8].mV, lrJ.mRows[9].mV), lrJ.mRows[11].mV, lControl);
-        const __vector4 lNewLin = __vmaxfp(__vminfp(lXLin, lClampL), __vsubfp(lZero, lClampL));
-        const __vector4 lNewAng = __vmaxfp(__vminfp(lXAng, lClampA), __vsubfp(lZero, lClampA));
-        // Deltas use the computed W result; the subsequent stores preserve the gain.
-        const V3 lvDLin(__vsubfp(lNewLin, lrJ.mRows[2].mV));
-        const V3 lvDAng(__vsubfp(lNewAng, lrJ.mRows[3].mV));
-        lrJ.mRows[2].mV = __vsel(lrJ.mRows[2].mV, lNewLin, __lvx(kXYZ, 0));
-        lrJ.mRows[3].mV = __vsel(lrJ.mRows[3].mV, lNewAng, __lvx(kXYZ, 0));
+        const __vector4 lRow4 = __lvx(lpJ, 0x40), lRow5 = __lvx(lpJ, 0x50), lRow6 = __lvx(lpJ, 0x60), lRow7 = __lvx(lpJ, 0x70);
+        const __vector4 lRow8 = __lvx(lpJ, 0x80), lRow9 = __lvx(lpJ, 0x90), lRow10 = __lvx(lpJ, 0xA0), lRow11 = __lvx(lpJ, 0xB0);
+        const __vector4 lOldLin = __lvx(&lpJ->mRows[2], 0), lOldAng = __lvx(&lpJ->mRows[3], 0);
+        __vector4 lLin = __vmaddfp(lRow4, __vspltw(lVel, 0), lOldLin);
+        lLin = __vmaddfp(lRow6, __vspltw(lVel, 1), lLin);
+        lLin = __vmaddfp(lRow8, __vspltw(lVel, 2), lLin);
+        __vector4 lAng = __vmaddfp(lRow5, __vspltw(lOmega, 0), lOldAng);
+        lAng = __vmaddfp(lRow7, __vspltw(lOmega, 1), lAng);
+        lAng = __vmaddfp(lRow9, __vspltw(lOmega, 2), lAng);
+        lLin = __vmaddfp(lLin, __vspltw(lOldLin, 3), lRow10);
+        lAng = __vmaddfp(lAng, __vspltw(lOldAng, 3), lRow11);
 
-        ApplyJacobianDeltas(lrJ, lpA, lpB, lvDLin, lvDAng);
+        const __vector4 lLinMax = __vperm(__vmrglw(lRow6, lRow7), lRow10, lGather);
+        const __vector4 lAngMax = __vperm(__vmrglw(lRow8, lRow9), lRow11, lGather);
+        lLin = __vmaxfp(__vminfp(lLin, lLinMax), __vsubfp(lZero, lLinMax));
+        lAng = __vmaxfp(__vminfp(lAng, lAngMax), __vsubfp(lZero, lAngMax));
+        // The deltas use the computed w lane; the stores keep the gain.
+        __stvx(__vsel(lOldLin, lLin, lSelectXYZ), &lpJ->mRows[2], 0);
+        __stvx(__vsel(lOldAng, lAng, lSelectXYZ), &lpJ->mRows[3], 0);
+
+        ApplyJacobianDeltas(lpJ, lpA, lpB, lA0, lB0, lA2, lB2, __vsubfp(lLin, lOldLin), __vsubfp(lAng, lOldAng), lZero, lGather);
     }
 } // anonymous namespace
 
@@ -1481,39 +1470,56 @@ void Simulation::Anubis_Pipeline()                      // @ 0x82BC11C0  (contac
 
 void Simulation::Osiris_Pipeline()                      // @ 0x82BC2680  (joints only)
 {
-    for (u32 luIt = m_MaxIteration; luIt != 0u; --luIt)
+    u32       luIteration = m_MaxIteration;                         // +0xAC
+    const u32 luCount     = m_JT_Count;                             // +0x6C
+    const __vector4 lZXY = __lvx(KAU_PERMUTE_ZXY, 0), lYZX = __lvx(KAU_PERMUTE_YZX, 0), lGather = __lvx(KAU_GATHER_W, 0);
+    while (luIteration != 0u)
     {
-        char* lpJ = static_cast<char*>(m_JJ_Stack);                 // +0x14
-        for (u32 luI = m_JT_Count; luI != 0u; --luI, lpJ += JacobianStride())   // +0x6C
-            SolveJointRecord(*reinterpret_cast<Jacobian*>(lpJ), m_RF_Stack);
+        --luIteration;
+        Jacobian* lpJ = static_cast<Jacobian*>(m_JJ_Stack);         // +0x14
+        __dcbt(0x000, lpJ);
+        __dcbt(0x080, lpJ);
+        __dcbt(0x100, lpJ);
+        for (u32 luI = luCount; luI != 0u; --luI, ++lpJ)
+            SolveJointRecord(lpJ, lZXY, lYZX, lGather);
     }
 }
 
 void Simulation::Isis_Pipeline()                        // @ 0x82BC2218  (drives only)
 {
-    for (u32 luIt = m_MaxIteration; luIt != 0u; --luIt)
+    u32       luIteration = m_MaxIteration;                         // +0xAC
+    const u32 luCount     = m_DR_Count;                             // +0x74
+    const __vector4 lZXY = __lvx(KAU_PERMUTE_ZXY, 0), lYZX = __lvx(KAU_PERMUTE_YZX, 0), lGather = __lvx(KAU_GATHER_W, 0);
+    const __vector4 lSelectXYZ = __lvx(KAU_SELECT_XYZ, 0);
+    while (luIteration != 0u)
     {
-        char* lpJ = static_cast<char*>(m_DJ_Stack);                 // +0x18
-        for (u32 luI = m_DR_Count; luI != 0u; --luI, lpJ += JacobianStride())   // +0x74
-            SolveDriveRecord(*reinterpret_cast<Jacobian*>(lpJ), m_RF_Stack);
+        --luIteration;
+        Jacobian* lpJ = static_cast<Jacobian*>(m_DJ_Stack);         // +0x18
+        __dcbt(0x000, lpJ);
+        __dcbt(0x080, lpJ);
+        __dcbt(0x100, lpJ);
+        for (u32 luI = luCount; luI != 0u; --luI, ++lpJ)
+            SolveDriveRecord(lpJ, lZXY, lYZX, lGather, lSelectXYZ);
     }
 }
 
 void Simulation::Horus_Pipeline()                       // @ 0x82BC1A20  (any mix)
 {
+    const __vector4 lZXY = __lvx(KAU_PERMUTE_ZXY, 0), lYZX = __lvx(KAU_PERMUTE_YZX, 0), lGather = __lvx(KAU_GATHER_W, 0);
+    const __vector4 lSelectXYZ = __lvx(KAU_SELECT_XYZ, 0);
     for (u32 luIt = m_MaxIteration; luIt != 0u; --luIt)
     {
         ContactJacobian* lpC = static_cast<ContactJacobian*>(m_CJ_Stack);
         for (u32 luI = m_CT_Count; luI != 0u; --luI, ++lpC)
             SolveContactRecord(*lpC, m_RF_Stack);
 
-        char* lpJ = static_cast<char*>(m_JJ_Stack);
-        for (u32 luI = m_JT_Count; luI != 0u; --luI, lpJ += JacobianStride())
-            SolveJointRecord(*reinterpret_cast<Jacobian*>(lpJ), m_RF_Stack);
+        Jacobian* lpJ = static_cast<Jacobian*>(m_JJ_Stack);
+        for (u32 luI = m_JT_Count; luI != 0u; --luI, ++lpJ)
+            SolveJointRecord(lpJ, lZXY, lYZX, lGather);
 
-        char* lpD = static_cast<char*>(m_DJ_Stack);
-        for (u32 luI = m_DR_Count; luI != 0u; --luI, lpD += JacobianStride())
-            SolveDriveRecord(*reinterpret_cast<Jacobian*>(lpD), m_RF_Stack);
+        Jacobian* lpD = static_cast<Jacobian*>(m_DJ_Stack);
+        for (u32 luI = m_DR_Count; luI != 0u; --luI, ++lpD)
+            SolveDriveRecord(lpD, lZXY, lYZX, lGather, lSelectXYZ);
     }
 }
 

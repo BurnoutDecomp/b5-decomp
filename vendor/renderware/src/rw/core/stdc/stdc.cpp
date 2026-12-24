@@ -1,21 +1,11 @@
 // Canonical RenderWare SDK home for the rwcore standard-C wrappers
 // (EARenderWare rwcore, rw/core/stdc/stdc.cpp). Bodies reconstructed from the
 // Burnout X360 image; see rw/core/stdc/stdc.h for the per-entry-point contracts.
-//
-// SCOPE NOTE: the integer/hex formatters (ConvertIToA / ConvertXToA)
-// are DECLARATION-ONLY in the header. Their console bodies dispatch into private rwcore
-// recursive digit-emit helpers and float/field-padding routines that are not part
-// of this class' function set and have not been reconstructed; reconstructing the
-// bodies here would require fabricating those callees, so they are intentionally
-// left undefined (the per-TU `cl /c` gate is compile-only and does not link).
-// This file homes the fourteen self-contained mem*/string* primitives, each
-// matched against its disassembly, plus Vsprintf / Vsnprintf / Snprintf / StringCopy
-// as the CRT wrappers their own header contracts describe -- see the FLAGs on those
-// bodies.
+// The two formatters (Vsprintf, Vsnprintf) and the digit writers they are made of are rwcore's own.
 
 #include "rw/core/stdc/stdc.h"
 
-#include <cstdio>    // ::vsprintf (the Vsprintf wrapper below)
+#include <cstdarg>   // va_arg (the formatters below)
 
 namespace rw
 {
@@ -99,25 +89,33 @@ void MemFill32(void* lpDst, u32 luValue, u32 luSize)
         while (luSize >= 0x40);
     }
 
-    // 16-byte block.
-    while (luSize >= 0x10)
+    // 16-byte block (ARTIST 0x82BC7140 enters the loop at its test, as it does for a tested do-while built for size).
+    if (luSize >= 0x10)
     {
-        u32* lpWord = static_cast<u32*>(lpDst);
-        lpWord[0] = luValue;
-        luSize -= 16;
-        lpWord[1] = luValue;
-        lpWord[2] = luValue;
-        lpWord[3] = luValue;
-        lpDst = static_cast<u8*>(lpDst) + 16;
+        do
+        {
+            luSize -= 16;
+            u32* lpWord = static_cast<u32*>(lpDst);
+            lpWord[0] = luValue;
+            lpWord[1] = luValue;
+            lpWord[2] = luValue;
+            lpWord[3] = luValue;
+            lpDst = static_cast<u8*>(lpDst) + 16;
+        }
+        while (luSize >= 0x10);
     }
 
     // 4-byte block.
-    while (luSize >= 4)
+    if (luSize >= 4)
     {
-        // ARTIST 0x82BC7168 stores a word at the still-aligned cursor.
-        *static_cast<u32*>(lpDst) = luValue;
-        luSize -= 4;
-        lpDst = static_cast<u8*>(lpDst) + 4;
+        do
+        {
+            luSize -= 4;
+            // ARTIST 0x82BC7168 stores a word at the still-aligned cursor.
+            *static_cast<u32*>(lpDst) = luValue;
+            lpDst = static_cast<u8*>(lpDst) + 4;
+        }
+        while (luSize >= 4);
     }
 
     // At most three bytes remain. ARTIST 0x82BC7184-0x82BC7198 shifts out
@@ -192,17 +190,21 @@ void MemCopy(void* lpDst, const void* lpSrc, u32 luSize)
         // Word fast path only when the destination is also word-aligned.
         if ((reinterpret_cast<usize>(lpDstByte) & 3) == 0)
         {
-            while (luSize >= 0x10)
+            if (luSize >= 0x10)
             {
-                luSize -= 16;
-                const u32* lpSrcWord = reinterpret_cast<const u32*>(lpSrcByte);
-                u32* lpDstWord = reinterpret_cast<u32*>(lpDstByte);
-                lpDstWord[0] = lpSrcWord[0];
-                lpDstWord[1] = lpSrcWord[1];
-                lpDstWord[2] = lpSrcWord[2];
-                lpDstWord[3] = lpSrcWord[3];
-                lpSrcByte += 16;
-                lpDstByte += 16;
+                do
+                {
+                    luSize -= 16;
+                    const u32* lpSrcWord = reinterpret_cast<const u32*>(lpSrcByte);
+                    u32* lpDstWord = reinterpret_cast<u32*>(lpDstByte);
+                    lpDstWord[0] = lpSrcWord[0];
+                    lpDstWord[1] = lpSrcWord[1];
+                    lpDstWord[2] = lpSrcWord[2];
+                    lpDstWord[3] = lpSrcWord[3];
+                    lpSrcByte += 16;
+                    lpDstByte += 16;
+                }
+                while (luSize >= 0x10);
             }
         }
 
@@ -355,70 +357,6 @@ char* StringnCopy(char* lpcDst, const char* lpcSrc, u32 luCount)
     return lpcStart;
 }
 
-// ---------------------------------------------------------------------------
-// Vsprintf -- the vararg formatter (0x82BC3728). See the SCOPE NOTE at the top of
-// this file: the X360 body is rwcore's own printf engine (a recursive digit-emit
-// helper plus float/field-padding routines that are not in this class' function
-// set), so it is NOT transcribed here.
-//
-// This is the header's documented contract -- "vsprintf wrapper: format lpcFormat
-// with the variadic args in lvaArgs into lpcDst, returning the number of characters
-// written" -- expressed as the C library call it wraps. That is the same rule the
-// project applies to every other vendor SDK entry point whose real implementation
-// is a standard-library equivalent: use the library, do not fabricate the engine.
-//
-// FLAG (formatting fidelity): rwcore's own engine and the CRT's can differ on
-// corner cases (%f digit counts, %p spelling, non-standard conversions). The two
-// call sites in this tree -- ICEMath::StringPrintf and ICEFileHandler::FilePrintf
-// -- format debug/diagnostic text only, so a divergence is cosmetic, not
-// behavioural. Revisit if a gameplay path ever formats through here.
-s32 Vsprintf(char* lpcDst, const char* lpcFormat, va_list lvaArgs)
-{
-#if defined(_MSC_VER)
-#pragma warning(suppress : 4996)   // vsprintf is the exact unbounded contract here
-    return static_cast<s32>(::vsprintf(lpcDst, lpcFormat, lvaArgs));
-#else
-    return static_cast<s32>(::vsprintf(lpcDst, lpcFormat, lvaArgs));
-#endif
-}
-
-// ---------------------------------------------------------------------------
-// Vsnprintf -- the bounded vararg formatter. Same story as Vsprintf
-// above: the console body is rwcore's own printf engine, which is not in this class'
-// function set, so this is the header's documented contract -- "like Vsprintf, but
-// bounded to liSize bytes of lpcDst" -- expressed as the C library call it wraps.
-//
-// FLAG (formatting fidelity): as for Vsprintf, rwcore's engine and the CRT's can
-// differ on corner cases. The call sites -- ICERender::ScrPrintfArg and the ICE
-// widget info list -- format on-screen debug text into fixed stack buffers, so a
-// divergence is cosmetic. FLAG (truncation return): the CRT's vsnprintf returns the
-// length the formatted text WOULD have had; both call sites ignore the return value.
-#if defined(_XBOX)
-// ARTIST Snprintf calls this entry point even when the CRT fallback can inline.
-__declspec(noinline)
-#endif
-s32 Vsnprintf(char* lpcDst, s32 liSize, const char* lpcFormat, va_list lvaArgs)
-{
-    return static_cast<s32>(::vsnprintf(lpcDst, static_cast<size_t>(liSize), lpcFormat, lvaArgs));
-}
-
-// ---------------------------------------------------------------------------
-// Snprintf -- the bounded vararg formatter's variadic face. The console body is the
-// same rwcore printf engine Vsnprintf reaches, entered through the vararg prologue,
-// so it is expressed here the way the rest of this family is: the header's contract,
-// routed through the va_list sibling one line above. The two FLAGs on Vsnprintf
-// (formatting fidelity, truncation return) carry over unchanged; its one in-tree
-// caller, ICEAuthor::SaveTake, formats a take guid as decimal text and ignores the
-// return.
-s32 Snprintf(char* lpcDst, s32 liSize, const char* lpcFormat, ...)
-{
-    va_list lvaArgs;
-    va_start(lvaArgs, lpcFormat);
-    const s32 liWritten = Vsnprintf(lpcDst, liSize, lpcFormat, lvaArgs);
-    va_end(lvaArgs);
-    return liWritten;
-}
-
 // ----------------------------------------------------------------------------------------------------------
 // The integer / hex -> ASCII formatters (ARTIST 0x82BC7410..0x82BC79B4). The digit writers are recursive and
 // file-local: each writes the most-significant digits first by recursing on the quotient, then its own digit,
@@ -460,7 +398,7 @@ static char* I64ToARecurse(char* lpcDst, s64 llValue)
 // ARTIST 0x82BC74D0: unsigned 32-bit, any radix (digits '0' + remainder).
 static char* IToARecurse(char* lpcDst, u32 luValue, s32 liRadix)
 {
-    if (luValue != 0)
+    if (luValue > 0)
     {
         lpcDst = IToARecurse(lpcDst, luValue / static_cast<u32>(liRadix), liRadix);
         *lpcDst = static_cast<char>('0' + luValue % static_cast<u32>(liRadix));
@@ -484,11 +422,13 @@ static char* I64ToARecurse(char* lpcDst, u64 luValue, s64 llRadix)
 // ARTIST 0x82BC75A0: hexadecimal, upper-case digits.
 static char* XToARecurseCap(char* lpcDst, u32 luValue)
 {
-    if (luValue != 0)
+    if (luValue > 0)
     {
         lpcDst = XToARecurseCap(lpcDst, luValue >> 4);
-        const u32 luDigit = luValue & 0xF;
-        *lpcDst = static_cast<char>((luDigit < 10) ? ('0' + luDigit) : ('A' + luDigit - 10));
+        if ((luValue & 0xF) < 10)
+            *lpcDst = static_cast<char>('0' + (luValue & 0xF));
+        else
+            *lpcDst = static_cast<char>('A' + (luValue & 0xF) - 10);
         ++lpcDst;
     }
     return lpcDst;
@@ -497,11 +437,13 @@ static char* XToARecurseCap(char* lpcDst, u32 luValue)
 // ARTIST 0x82BC75F8: hexadecimal, lower-case digits.
 static char* XToARecurseNoCap(char* lpcDst, u32 luValue)
 {
-    if (luValue != 0)
+    if (luValue > 0)
     {
         lpcDst = XToARecurseNoCap(lpcDst, luValue >> 4);
-        const u32 luDigit = luValue & 0xF;
-        *lpcDst = static_cast<char>((luDigit < 10) ? ('0' + luDigit) : ('a' + luDigit - 10));
+        if ((luValue & 0xF) < 10)
+            *lpcDst = static_cast<char>('0' + (luValue & 0xF));
+        else
+            *lpcDst = static_cast<char>('a' + (luValue & 0xF) - 10);
         ++lpcDst;
     }
     return lpcDst;
@@ -592,9 +534,10 @@ char* ConvertXToA(u32 luValue, char* lpcDst, HexFormat leFormat)
     char* lpcStart = lpcDst;
     if (luValue == 0)
     {
-        lpcDst[0] = '0';
-        lpcDst[1] = 0;
-        return lpcDst;
+        *lpcDst = '0';
+        ++lpcDst;
+        *lpcDst = 0;
+        return lpcStart;
     }
 
     if (leFormat == HEXFORMAT_CAP)
@@ -607,6 +550,1190 @@ char* ConvertXToA(u32 luValue, char* lpcDst, HexFormat leFormat)
     }
     *lpcDst = 0;
     return lpcStart;
+}
+
+// ----------------------------------------------------------------------------------------------------------
+// The floating-point, 64-bit and formatter half (ARTIST 0x82BC7A08..0x82BC97E4). Names and signatures: the PS3 symbol
+// table (GetExpValue(double, double&, int&), ConvertfToARecurse(char*&, double, int, int, int&), ConvertfToA, ConverteToA,
+// ConvertEToA, RemoveLeadingZeros(char*), ConvertgToA, VSNPrintFProcessFlags / Alignment / Precision, ConvertAToW,
+// WStringLength(const char*), UI64ToARecurse, ConvertUI64ToA, X64ToARecurseCap / NoCap, ConvertX64ToA).
+// ----------------------------------------------------------------------------------------------------------
+
+// ARTIST 0x82BC7A08: the value as a mantissa in [1, 10) and a decimal exponent; 0 and 999 when it has none.
+void GetExpValue(double ldValue, double& ldMantissa, s32& liExponent)
+{
+    bool lbNegative = false;
+    liExponent = 0;
+    if (ldValue < 0.0)
+    {
+        lbNegative = true;
+        ldValue = -ldValue;
+    }
+
+    if (ldValue == 0.0)
+    {
+        ldMantissa = 0.0;
+        return;
+    }
+
+    // A NaN or an infinity has the top eleven bits, with or without the sign, set (0x82BC7A3C..0x82BC7A70).
+    // reinterpret_cast: the bits of the double (stfd / ld, 0x82BC7A3C / 0x82BC7A48).
+    const u64 luBits = *reinterpret_cast<const u64*>(&ldValue);
+    if ((luBits & 0xFFE0000000000000ull) == 0xFFE0000000000000ull || (luBits & 0x7FE0000000000000ull) == 0x7FE0000000000000ull)
+    {
+        ldMantissa = 0.0;
+        liExponent = 999;
+        return;
+    }
+
+    if (ldValue >= 1.0)
+    {
+        while (ldValue >= 1.0e10)
+        {
+            ldValue *= 1.0e-10;
+            liExponent += 10;
+        }
+        while (ldValue >= 10.0)
+        {
+            ldValue *= 0.1;
+            ++liExponent;
+        }
+    }
+    else
+    {
+        while (ldValue <= 1.0e-10)
+        {
+            ldValue *= 1.0e10;
+            liExponent -= 10;
+        }
+        while (ldValue < 1.0)
+        {
+            ldValue *= 10.0;
+            --liExponent;
+        }
+    }
+
+    if (liExponent == -312)
+    {
+        ldMantissa = 0.0;
+        liExponent = 999;
+        return;
+    }
+
+    if (lbNegative)
+        ldMantissa = ldValue * -1.0;
+    else
+        ldMantissa = ldValue;
+}
+
+// ARTIST 0x82BC7B80: the digits of a scaled value, most significant first; the carry rounds the last digit up and the
+// point is written when the precision runs out. More than 45 digits give up.
+char* ConvertfToARecurse(char*& lpcDst, double ldValue, s32 liCarry, s32 liPrecision, s32& liDepth)
+{
+    --liPrecision;
+    ++liDepth;
+    if (liDepth > 45)
+        return lpcDst;
+
+    s64 llDigit;
+    if (ldValue > 9.223372036854775807e18 || ldValue < -9.223372036854775807e18)
+    {
+        llDigit = 0;
+    }
+    else
+    {
+        s64 llValue = static_cast<s64>(ldValue);
+        if (llValue < 0)
+            llValue = 0;
+        llDigit = llValue % 10;
+    }
+
+    if (liCarry != 0)
+    {
+        llDigit += liCarry;
+        if (llDigit != 10)
+            liCarry = 0;
+        else
+            llDigit = 0;
+    }
+
+    if (ldValue < 10.0 && liPrecision < 0)
+    {
+        if (llDigit == 0 && liCarry == 1)
+        {
+            *lpcDst = '1';
+            ++lpcDst;
+        }
+    }
+    else
+    {
+        ConvertfToARecurse(lpcDst, ldValue * 0.1, liCarry, liPrecision, liDepth);
+    }
+
+    if (liPrecision == 0)
+    {
+        *lpcDst = '.';
+        ++lpcDst;
+    }
+    *lpcDst = static_cast<char>('0' + llDigit);
+    ++lpcDst;
+    return lpcDst;
+}
+
+// ARTIST 0x82BC7CC8.
+char* ConvertfToA(char* lpcDst, double ldValue, s32 liPrecision)
+{
+    char* lpcStart = lpcDst;
+    // reinterpret_cast: the bits of the double (stfd / ld, 0x82BC7CE8 / 0x82BC7CEC). Everything the test of GetExpValue
+    // finds except the two infinities.
+    const u64 luBits = *reinterpret_cast<const u64*>(&ldValue);
+    if (((luBits & 0xFFE0000000000000ull) == 0xFFE0000000000000ull || (luBits & 0x7FE0000000000000ull) == 0x7FE0000000000000ull)
+        && luBits != 0xFFF0000000000000ull && luBits != 0x7FF0000000000000ull)
+    {
+        *lpcDst = '#';
+        ++lpcDst;
+        *lpcDst = 'N';
+        ++lpcDst;
+        *lpcDst = 'A';
+        ++lpcDst;
+        *lpcDst = 'N';
+        ++lpcDst;
+        *lpcDst = 0;
+        return lpcDst;
+    }
+
+    if (ldValue < 0.0)
+    {
+        ldValue = -ldValue;
+        *lpcDst = '-';
+        ++lpcDst;
+        lpcStart = lpcDst;
+    }
+
+    double ldScale = 1.0;
+    for (s32 liIndex = liPrecision; liIndex != 0; --liIndex)
+        ldScale *= 10.0;
+    ldValue = ldScale * ldValue;
+
+    s32 liCarry = 0;
+    const s32 liLastDigit = static_cast<s32>(static_cast<u64>(ldValue * 10.0) % 10);
+    if (liLastDigit >= 5)
+        liCarry = 1;
+
+    s32 liDepth = 0;
+    lpcDst = ConvertfToARecurse(lpcDst, ldValue, liCarry, liPrecision, liDepth);
+    if (liDepth > 45)
+    {
+        lpcStart[0] = '?';
+        if (liPrecision > 0)
+        {
+            lpcStart[1] = '.';
+            for (s32 liIndex = 0; liIndex < liPrecision; ++liIndex)
+                lpcStart[liIndex + 2] = '?';
+            lpcStart[liPrecision + 2] = 0;
+        }
+        else
+        {
+            lpcStart[1] = 0;
+        }
+    }
+    *lpcDst = 0;
+    return lpcDst;
+}
+
+// The exponent part of the %e, %E and %g forms: 999 marks a value without one.
+static char* ConverteToA(char* lpcDst, double ldValue, s32 liPrecision)
+{
+    double ldMantissa;
+    s32 liExponent;
+    GetExpValue(ldValue, ldMantissa, liExponent);
+    lpcDst = ConvertfToA(lpcDst, ldMantissa, liPrecision);
+    *lpcDst = 'e';
+    char* lpcExponent = lpcDst + 1;
+    if (liExponent == 999)
+    {
+        lpcExponent[0] = '?';
+        lpcExponent[1] = '?';
+        lpcExponent[2] = 0;
+        return lpcExponent;
+    }
+    return ConvertIToA(liExponent, lpcExponent, 10);
+}
+
+static char* ConvertEToA(char* lpcDst, double ldValue, s32 liPrecision)
+{
+    double ldMantissa;
+    s32 liExponent;
+    GetExpValue(ldValue, ldMantissa, liExponent);
+    lpcDst = ConvertfToA(lpcDst, ldMantissa, liPrecision);
+    *lpcDst = 'E';
+    char* lpcExponent = lpcDst + 1;
+    if (liExponent == 999)
+    {
+        lpcExponent[0] = '?';
+        lpcExponent[1] = '?';
+        lpcExponent[2] = 0;
+        return lpcExponent;
+    }
+    return ConvertIToA(liExponent, lpcExponent, 10);
+}
+
+// The zeros at the end of a written number, and the point when nothing is left behind it. (The name is the PS3's.)
+inline char* RemoveLeadingZeros(char* lpcEnd)
+{
+    while (*(lpcEnd - 1) == '0')
+    {
+        --lpcEnd;
+        *lpcEnd = 0;
+    }
+    if (*(lpcEnd - 1) == '.')
+    {
+        --lpcEnd;
+        *lpcEnd = 0;
+    }
+    return lpcEnd;
+}
+
+// ARTIST 0x82BC7EA8.
+char* ConvertgToA(char* lpcDst, double ldValue, s32 liPrecision, bool lbCapital)
+{
+    double ldMantissa;
+    s32 liExponent;
+    GetExpValue(ldValue, ldMantissa, liExponent);
+    if (liExponent >= -4 && liExponent < liPrecision)
+        return RemoveLeadingZeros(ConvertfToA(lpcDst, ldValue, liPrecision));
+
+    lpcDst = RemoveLeadingZeros(ConvertfToA(lpcDst, ldMantissa, liPrecision));
+    char* lpcExponent = lpcDst + 1;
+    if (lbCapital)
+        *lpcDst = 'E';
+    else
+        *lpcDst = 'e';
+    if (liExponent == 999)
+    {
+        lpcExponent[0] = '?';
+        lpcExponent[1] = '?';
+        lpcExponent[2] = 0;
+        return lpcExponent;
+    }
+    return ConvertIToA(liExponent, lpcExponent, 10);
+}
+
+// ARTIST 0x82BC7FC8: unsigned 64-bit, base 10.
+static char* UI64ToARecurse(char* lpcDst, u64 luValue)
+{
+    if (luValue > 0)
+    {
+        lpcDst = UI64ToARecurse(lpcDst, luValue / 10);
+        *lpcDst = static_cast<char>('0' + luValue % 10);
+        ++lpcDst;
+    }
+    return lpcDst;
+}
+
+static char* ConvertUI64ToA(u64 luValue, char* lpcDst)
+{
+    char* lpcStart = lpcDst;
+    if (luValue == 0)
+    {
+        lpcDst[0] = '0';
+        lpcDst[1] = 0;
+        return lpcDst;
+    }
+
+    lpcDst = UI64ToARecurse(lpcDst, luValue);
+    *lpcDst = 0;
+    return lpcStart;
+}
+
+// ARTIST 0x82BC8028.
+static char* X64ToARecurseCap(char* lpcDst, u64 luValue)
+{
+    if (luValue > 0)
+    {
+        lpcDst = X64ToARecurseCap(lpcDst, luValue >> 4);
+        if ((luValue & 0xF) < 10)
+            *lpcDst = static_cast<char>('0' + (luValue & 0xF));
+        else
+            *lpcDst = static_cast<char>('A' + (luValue & 0xF) - 10);
+        ++lpcDst;
+    }
+    return lpcDst;
+}
+
+// ARTIST 0x82BC8088.
+static char* X64ToARecurseNoCap(char* lpcDst, u64 luValue)
+{
+    if (luValue > 0)
+    {
+        lpcDst = X64ToARecurseNoCap(lpcDst, luValue >> 4);
+        if ((luValue & 0xF) < 10)
+            *lpcDst = static_cast<char>('0' + (luValue & 0xF));
+        else
+            *lpcDst = static_cast<char>('a' + (luValue & 0xF) - 10);
+        ++lpcDst;
+    }
+    return lpcDst;
+}
+
+// ARTIST 0x82BC80E8: the 64-bit form of ConvertXToA.
+char* ConvertX64ToA(u64 luValue, char* lpcDst, HexFormat leFormat)
+{
+    char* lpcStart = lpcDst;
+    if (luValue == 0)
+    {
+        *lpcDst = '0';
+        ++lpcDst;
+        *lpcDst = 0;
+        return lpcStart;
+    }
+
+    if (leFormat == HEXFORMAT_CAP)
+    {
+        lpcDst = X64ToARecurseCap(lpcDst, luValue);
+    }
+    else
+    {
+        lpcDst = X64ToARecurseNoCap(lpcDst, luValue);
+    }
+    *lpcDst = 0;
+    return lpcStart;
+}
+
+inline wchar_t* ConvertAToW(wchar_t* lpwDst, const char* lpcSrc)
+{
+    wchar_t* lpwOut = lpwDst;
+    while (*lpcSrc)
+    {
+        *lpwOut = static_cast<unsigned char>(*lpcSrc);
+        ++lpcSrc;
+        ++lpwOut;
+    }
+    *lpwOut = 0;
+    return lpwDst;
+}
+
+// The length of a wide string handed over as a char pointer (the PS3's WStringLength(const char*)).
+inline s32 WStringLength(const char* lpcString)
+{
+    const wchar_t* lpwString = reinterpret_cast<const wchar_t*>(lpcString);
+    s32 liLength = 0;
+    while (*lpwString)
+    {
+        ++lpwString;
+        ++liLength;
+    }
+    return liLength;
+}
+
+// The six argument writers of the formatters: three for the bounded one (0x82BC8260, 0x82BC8388, 0x82BC8528; what does
+// not fit is counted and dropped), three for the unbounded one (0x82BC86F0, 0x82BC87E0, 0x82BC8948). No build names
+// them: ARTIST exports them unnamed and the PS3 expands them. A null argument is written as "(null)".
+char* WriteString(char* lpcDst, const char* lpcSrc, u32& luSize, s32& liCount, bool lbWide)
+{
+    if (lbWide)
+    {
+        char lacNull[] = "(null)";
+        wchar_t lawNull[7];
+        ConvertAToW(lawNull, lacNull);
+        const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
+        if (!lpwSrc)
+            lpwSrc = lawNull;
+        while (*lpwSrc)
+        {
+            if (luSize > 0)
+            {
+                *lpcDst = static_cast<char>(*lpwSrc);
+                ++lpcDst;
+                --luSize;
+            }
+            ++lpwSrc;
+            ++liCount;
+        }
+    }
+    else
+    {
+        char lacNull[] = "(null)";
+        if (!lpcSrc)
+            lpcSrc = lacNull;
+        while (*lpcSrc)
+        {
+            if (luSize > 0)
+            {
+                *lpcDst = *lpcSrc;
+                ++lpcDst;
+                --luSize;
+            }
+            ++lpcSrc;
+            ++liCount;
+        }
+    }
+    return lpcDst;
+}
+
+char* WriteStringLeft(char* lpcDst, const char* lpcSrc, u32& luSize, s32& liCount, s32 liWidth, bool lbWide)
+{
+    s32 liLength = 0;
+    if (lbWide)
+    {
+        char lacNull[] = "(null)";
+        wchar_t lawNull[7];
+        ConvertAToW(lawNull, lacNull);
+        const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
+        if (!lpwSrc)
+            lpwSrc = lawNull;
+        liLength = WStringLength(reinterpret_cast<const char*>(lpwSrc));
+        while (*lpwSrc)
+        {
+            if (luSize > 0)
+            {
+                *lpcDst = static_cast<char>(*lpwSrc);
+                ++lpcDst;
+                --luSize;
+            }
+            ++lpwSrc;
+            ++liCount;
+        }
+    }
+    else
+    {
+        char lacNull[] = "(null)";
+        if (!lpcSrc)
+            lpcSrc = lacNull;
+        while (*lpcSrc)
+        {
+            if (luSize > 0)
+            {
+                *lpcDst = *lpcSrc;
+                ++lpcDst;
+                --luSize;
+            }
+            ++lpcSrc;
+            ++liLength;
+            ++liCount;
+        }
+    }
+
+    const s32 liPadding = liWidth - liLength;
+    for (s32 liIndex = 0; liIndex < liPadding; ++liIndex)
+    {
+        if (luSize > 0)
+        {
+            *lpcDst = ' ';
+            ++lpcDst;
+            --luSize;
+        }
+        ++liCount;
+    }
+    return lpcDst;
+}
+
+char* WriteStringRight(char* lpcDst, const char* lpcSrc, u32& luSize, s32& liCount, s32 liWidth, bool lbWide, bool lbZeroPad)
+{
+    s32 liLength;
+    if (lbWide)
+    {
+        char lacNull[] = "(null)";
+        wchar_t lawNull[7];
+        ConvertAToW(lawNull, lacNull);
+        if (!lpcSrc)
+            lpcSrc = reinterpret_cast<const char*>(lawNull);
+        liLength = WStringLength(lpcSrc);
+    }
+    else
+    {
+        char lacNull[] = "(null)";
+        if (!lpcSrc)
+            lpcSrc = lacNull;
+        liLength = StringLength(lpcSrc);
+    }
+
+    const s32 liPadding = liWidth - liLength;
+    for (s32 liIndex = 0; liIndex < liPadding; ++liIndex)
+    {
+        if (luSize != 0)
+        {
+            --luSize;
+            if (lbZeroPad)
+                *lpcDst = '0';
+            else
+                *lpcDst = ' ';
+            ++lpcDst;
+        }
+        ++liCount;
+    }
+
+    if (lbWide)
+    {
+        const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
+        while (*lpwSrc)
+        {
+            if (luSize > 0)
+            {
+                *lpcDst = static_cast<char>(*lpwSrc);
+                ++lpcDst;
+                --luSize;
+            }
+            ++lpwSrc;
+            ++liCount;
+        }
+    }
+    else
+    {
+        while (*lpcSrc)
+        {
+            if (luSize > 0)
+            {
+                *lpcDst = *lpcSrc;
+                ++lpcDst;
+                --luSize;
+            }
+            ++lpcSrc;
+            ++liCount;
+        }
+    }
+    return lpcDst;
+}
+
+char* WriteString(char* lpcDst, const char* lpcSrc, s32& liCount, bool lbWide)
+{
+    if (lbWide)
+    {
+        char lacNull[] = "(null)";
+        wchar_t lawNull[7];
+        ConvertAToW(lawNull, lacNull);
+        const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
+        if (!lpwSrc)
+            lpwSrc = lawNull;
+        while (*lpwSrc)
+        {
+            *lpcDst = static_cast<char>(*lpwSrc);
+            ++lpwSrc;
+            ++lpcDst;
+            ++liCount;
+        }
+    }
+    else
+    {
+        char lacNull[] = "(null)";
+        if (!lpcSrc)
+            lpcSrc = lacNull;
+        while (*lpcSrc)
+        {
+            *lpcDst = *lpcSrc;
+            ++lpcSrc;
+            ++lpcDst;
+            ++liCount;
+        }
+    }
+    return lpcDst;
+}
+
+char* WriteStringLeft(char* lpcDst, const char* lpcSrc, s32& liCount, s32 liWidth, bool lbWide)
+{
+    s32 liLength;
+    if (lbWide)
+    {
+        char lacNull[] = "(null)";
+        wchar_t lawNull[7];
+        ConvertAToW(lawNull, lacNull);
+        const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
+        if (!lpwSrc)
+            lpwSrc = lawNull;
+        liLength = WStringLength(reinterpret_cast<const char*>(lpwSrc));
+        while (*lpwSrc)
+        {
+            *lpcDst = static_cast<char>(*lpwSrc);
+            ++lpwSrc;
+            ++lpcDst;
+            ++liCount;
+        }
+    }
+    else
+    {
+        char lacNull[] = "(null)";
+        if (!lpcSrc)
+            lpcSrc = lacNull;
+        liLength = StringLength(lpcSrc);
+        while (*lpcSrc)
+        {
+            *lpcDst = *lpcSrc;
+            ++lpcSrc;
+            ++lpcDst;
+            ++liCount;
+        }
+    }
+
+    const s32 liPadding = liWidth - liLength;
+    for (s32 liIndex = 0; liIndex < liPadding; ++liIndex)
+    {
+        *lpcDst = ' ';
+        ++lpcDst;
+        ++liCount;
+    }
+    return lpcDst;
+}
+
+char* WriteStringRight(char* lpcDst, const char* lpcSrc, s32& liCount, s32 liWidth, bool lbWide, bool lbZeroPad)
+{
+    s32 liLength;
+    if (lbWide)
+    {
+        char lacNull[] = "(null)";
+        wchar_t lawNull[7];
+        ConvertAToW(lawNull, lacNull);
+        if (!lpcSrc)
+            lpcSrc = reinterpret_cast<const char*>(lawNull);
+        liLength = WStringLength(lpcSrc);
+    }
+    else
+    {
+        char lacNull[] = "(null)";
+        if (!lpcSrc)
+            lpcSrc = lacNull;
+        liLength = StringLength(lpcSrc);
+    }
+
+    const s32 liPadding = liWidth - liLength;
+    for (s32 liIndex = 0; liIndex < liPadding; ++liIndex)
+    {
+        if (lbZeroPad)
+            *lpcDst = '0';
+        else
+            *lpcDst = ' ';
+        ++lpcDst;
+        ++liCount;
+    }
+
+    if (lbWide)
+    {
+        const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
+        while (*lpwSrc)
+        {
+            *lpcDst = static_cast<char>(*lpwSrc);
+            ++lpwSrc;
+            ++lpcDst;
+            ++liCount;
+        }
+    }
+    else
+    {
+        while (*lpcSrc)
+        {
+            *lpcDst = *lpcSrc;
+            ++lpcSrc;
+            ++lpcDst;
+            ++liCount;
+        }
+    }
+    return lpcDst;
+}
+
+// The three fields of a conversion specification.
+static const char* VSNPrintFProcessFlags(const char* lpcFormat, bool& lbRight, bool& lbZeroPad)
+{
+    lbZeroPad = false;
+    lbRight = true;
+    switch (*lpcFormat)
+    {
+    case ' ':
+    case '#':
+    case '+':
+        ++lpcFormat;
+        break;
+    case '-':
+        lbRight = false;
+        ++lpcFormat;
+        break;
+    case '0':
+        lbZeroPad = true;
+        ++lpcFormat;
+        break;
+    }
+    return lpcFormat;
+}
+
+static const char* VSNPrintFProcessAlignment(const char* lpcFormat, s32& liWidth)
+{
+    liWidth = 0;
+    if (*lpcFormat != '*')
+    {
+        while (*lpcFormat >= '0' && *lpcFormat <= '9')
+        {
+            liWidth = liWidth * 10 + *lpcFormat - '0';
+            ++lpcFormat;
+        }
+    }
+    else
+    {
+        liWidth = -1;
+        ++lpcFormat;
+    }
+    return lpcFormat;
+}
+
+static const char* VSNPrintFProcessPrecision(const char* lpcFormat, s32& liPrecision)
+{
+    liPrecision = 6;
+    if (*lpcFormat == '.')
+    {
+        ++lpcFormat;
+        liPrecision = 0;
+        while (*lpcFormat >= '0' && *lpcFormat <= '9')
+        {
+            liPrecision = liPrecision * 10 + *lpcFormat - '0';
+            ++lpcFormat;
+        }
+        if (liPrecision > 10)
+            liPrecision = 10;
+    }
+    return lpcFormat;
+}
+
+// ARTIST 0x82BC8AC0.
+s32 Vsprintf(char* lpcDst, const char* lpcFormat, va_list lvaArgs)
+{
+    s32 liCount = 0;
+    if (lpcFormat)
+    {
+        while (*lpcFormat)
+        {
+            if (*lpcFormat == '%')
+            {
+                bool lbRight;
+                bool lbZeroPad;
+                s32 liWidth;
+                s32 liPrecision;
+                lpcFormat = VSNPrintFProcessFlags(lpcFormat + 1, lbRight, lbZeroPad);
+                lpcFormat = VSNPrintFProcessAlignment(lpcFormat, liWidth);
+                if (liWidth == -1)
+                    liWidth = va_arg(lvaArgs, s32);
+                lpcFormat = VSNPrintFProcessPrecision(lpcFormat, liPrecision);
+
+                bool lb64Bit = false;
+                if (*lpcFormat == 'I')
+                {
+                    ++lpcFormat;
+                    if (*lpcFormat == '6')
+                    {
+                        ++lpcFormat;
+                        if (*lpcFormat == '4')
+                        {
+                            ++lpcFormat;
+                            lb64Bit = true;
+                        }
+                    }
+                }
+
+                char lacBuffer[128];
+                bool lbWrite = true;
+                bool lbZeros = false;
+                bool lbWide = false;
+                const char* lpcString = 0;
+                switch (*lpcFormat)
+                {
+                case 'c':
+                    lacBuffer[0] = static_cast<char>(va_arg(lvaArgs, s32));
+                    lacBuffer[1] = 0;
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'd':
+                case 'i':
+                    if (!lb64Bit)
+                    {
+                        s32 liValue = va_arg(lvaArgs, s32);
+                        if (lbZeroPad && lbRight && liWidth > 0 && liValue < 0)
+                        {
+                            *lpcDst = '-';
+                            ++lpcDst;
+                            ++liCount;
+                            liValue = -liValue;
+                            --liWidth;
+                        }
+                        ConvertIToA(liValue, lacBuffer, 10);
+                    }
+                    else
+                    {
+                        s64 llValue = va_arg(lvaArgs, s64);
+                        if (lbZeroPad && lbRight && liWidth > 0 && llValue < 0)
+                        {
+                            *lpcDst = '-';
+                            ++lpcDst;
+                            ++liCount;
+                            llValue = -llValue;
+                            --liWidth;
+                        }
+                        ConvertI64ToA(llValue, lacBuffer, 10);
+                    }
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'f':
+                    ConvertfToA(lacBuffer, va_arg(lvaArgs, double), liPrecision);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'e':
+                    ConverteToA(lacBuffer, va_arg(lvaArgs, double), liPrecision);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'E':
+                    ConvertEToA(lacBuffer, va_arg(lvaArgs, double), liPrecision);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'g':
+                    ConvertgToA(lacBuffer, va_arg(lvaArgs, double), liPrecision, false);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'G':
+                    ConvertgToA(lacBuffer, va_arg(lvaArgs, double), liPrecision, true);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'n':
+                    *va_arg(lvaArgs, s32*) = liCount;
+                    lbWrite = false;
+                    break;
+
+                case 'o':
+                    ConvertIToA(va_arg(lvaArgs, s32), lacBuffer, 8);
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'p':
+                {
+                    ConvertXToA(va_arg(lvaArgs, u32), lacBuffer, HEXFORMAT_CAP);
+                    const s32 liLength = StringLength(lacBuffer);
+                    if (liLength < 8)
+                    {
+                        const s32 liShift = 8 - liLength;
+                        for (s32 liIndex = liLength; liIndex >= 0; --liIndex)
+                            lacBuffer[liIndex + liShift] = lacBuffer[liIndex];
+                        for (s32 liIndex = 0; liIndex < liShift; ++liIndex)
+                            lacBuffer[liIndex] = '0';
+                    }
+                    lpcString = lacBuffer;
+                    break;
+                }
+
+                case 'S':
+                    lpcString = va_arg(lvaArgs, const char*);
+                    lbZeros = lbZeroPad;
+                    lbWide = true;
+                    break;
+
+                case 's':
+                    lpcString = va_arg(lvaArgs, const char*);
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'u':
+                    if (!lb64Bit)
+                        ConvertI64ToA(va_arg(lvaArgs, u32), lacBuffer, 10);
+                    else
+                        ConvertUI64ToA(va_arg(lvaArgs, u64), lacBuffer);
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'x':
+                    if (!lb64Bit)
+                        ConvertXToA(va_arg(lvaArgs, u32), lacBuffer, HEXFORMAT_NOCAP);
+                    else
+                        ConvertX64ToA(va_arg(lvaArgs, u64), lacBuffer, HEXFORMAT_NOCAP);
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'X':
+                    if (!lb64Bit)
+                        ConvertXToA(va_arg(lvaArgs, u32), lacBuffer, HEXFORMAT_CAP);
+                    else
+                        ConvertX64ToA(va_arg(lvaArgs, u64), lacBuffer, HEXFORMAT_CAP);
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case '%':
+                    *lpcDst = '%';
+                    ++lpcDst;
+                    ++liCount;
+                    lbWrite = false;
+                    break;
+
+                default:
+                    lpcString = va_arg(lvaArgs, const char*);
+                    lbWrite = false;
+                    break;
+                }
+
+                if (*lpcFormat)
+                    ++lpcFormat;
+
+                if (lbWrite)
+                {
+                    if (liWidth == 0)
+                        lpcDst = WriteString(lpcDst, lpcString, liCount, lbWide);
+                    else if (lbRight)
+                        lpcDst = WriteStringRight(lpcDst, lpcString, liCount, liWidth, lbWide, lbZeros);
+                    else
+                        lpcDst = WriteStringLeft(lpcDst, lpcString, liCount, liWidth, lbWide);
+                }
+            }
+            else
+            {
+                *lpcDst = *lpcFormat;
+                ++lpcFormat;
+                ++lpcDst;
+                ++liCount;
+            }
+        }
+    }
+
+    *lpcDst = 0;
+    return liCount;
+}
+
+// ARTIST 0x82BC9120: the bounded formatter; -1 when the text does not fit.
+s32 Vsnprintf(char* lpcDst, u32 luSize, const char* lpcFormat, va_list lvaArgs)
+{
+    s32 liCount = 0;
+    const s32 liMaxSize = static_cast<s32>(luSize);
+    if (luSize == 0)
+        return -1;
+
+    if (lpcFormat)
+    {
+        --luSize;
+        while (*lpcFormat && luSize != 0)
+        {
+            if (*lpcFormat == '%')
+            {
+                bool lbRight;
+                bool lbZeroPad;
+                s32 liWidth;
+                s32 liPrecision;
+                lpcFormat = VSNPrintFProcessFlags(lpcFormat + 1, lbRight, lbZeroPad);
+                lpcFormat = VSNPrintFProcessAlignment(lpcFormat, liWidth);
+                // ARTIST 0x82BC91F0..0x82BC91FC reads no argument for a '*' width here, unlike Vsprintf (0x82BC8BA8).
+                lpcFormat = VSNPrintFProcessPrecision(lpcFormat, liPrecision);
+
+                bool lb64Bit = false;
+                if (*lpcFormat == 'I')
+                {
+                    ++lpcFormat;
+                    if (*lpcFormat == '6')
+                    {
+                        ++lpcFormat;
+                        if (*lpcFormat == '4')
+                        {
+                            ++lpcFormat;
+                            lb64Bit = true;
+                        }
+                    }
+                }
+
+                char lacBuffer[128];
+                bool lbWrite = true;
+                bool lbWide = false;
+                bool lbZeros = false;
+                const char* lpcString = 0;
+                switch (*lpcFormat)
+                {
+                case 'c':
+                    lacBuffer[0] = static_cast<char>(va_arg(lvaArgs, s32));
+                    lacBuffer[1] = 0;
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'd':
+                case 'i':
+                    if (!lb64Bit)
+                    {
+                        s32 liValue = va_arg(lvaArgs, s32);
+                        if (lbZeroPad && lbRight && liWidth > 0 && liValue < 0 && luSize > 0)
+                        {
+                            *lpcDst = '-';
+                            ++lpcDst;
+                            ++liCount;
+                            --luSize;
+                            liValue = -liValue;
+                            --liWidth;
+                        }
+                        ConvertIToA(liValue, lacBuffer, 10);
+                    }
+                    else
+                    {
+                        s64 llValue = va_arg(lvaArgs, s64);
+                        if (lbZeroPad && lbRight && liWidth > 0 && llValue < 0 && luSize > 0)
+                        {
+                            *lpcDst = '-';
+                            ++lpcDst;
+                            ++liCount;
+                            --luSize;
+                            llValue = -llValue;
+                            --liWidth;
+                        }
+                        ConvertI64ToA(llValue, lacBuffer, 10);
+                    }
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'f':
+                    ConvertfToA(lacBuffer, va_arg(lvaArgs, double), liPrecision);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'e':
+                    ConverteToA(lacBuffer, va_arg(lvaArgs, double), liPrecision);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'E':
+                    ConvertEToA(lacBuffer, va_arg(lvaArgs, double), liPrecision);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'g':
+                    ConvertgToA(lacBuffer, va_arg(lvaArgs, double), liPrecision, false);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'G':
+                    ConvertgToA(lacBuffer, va_arg(lvaArgs, double), liPrecision, true);
+                    lpcString = lacBuffer;
+                    break;
+
+                case 'n':
+                    *va_arg(lvaArgs, s32*) = liCount;
+                    lbWrite = false;
+                    break;
+
+                case 'o':
+                    ConvertIToA(va_arg(lvaArgs, s32), lacBuffer, 8);
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'p':
+                {
+                    ConvertXToA(va_arg(lvaArgs, u32), lacBuffer, HEXFORMAT_CAP);
+                    const s32 liLength = StringLength(lacBuffer);
+                    if (liLength < 8)
+                    {
+                        const s32 liShift = 8 - liLength;
+                        for (s32 liIndex = liLength; liIndex >= 0; --liIndex)
+                            lacBuffer[liIndex + liShift] = lacBuffer[liIndex];
+                        for (s32 liIndex = 0; liIndex < liShift; ++liIndex)
+                            lacBuffer[liIndex] = '0';
+                    }
+                    lpcString = lacBuffer;
+                    break;
+                }
+
+                case 'S':
+                    lpcString = va_arg(lvaArgs, const char*);
+                    lbZeros = lbZeroPad;
+                    lbWide = true;
+                    break;
+
+                case 's':
+                    lpcString = va_arg(lvaArgs, const char*);
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'u':
+                    if (!lb64Bit)
+                        ConvertI64ToA(va_arg(lvaArgs, u32), lacBuffer, 10);
+                    else
+                        ConvertUI64ToA(va_arg(lvaArgs, u64), lacBuffer);
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'x':
+                    if (!lb64Bit)
+                        ConvertXToA(va_arg(lvaArgs, u32), lacBuffer, HEXFORMAT_NOCAP);
+                    else
+                        ConvertX64ToA(va_arg(lvaArgs, u64), lacBuffer, HEXFORMAT_NOCAP);
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case 'X':
+                    if (!lb64Bit)
+                        ConvertXToA(va_arg(lvaArgs, u32), lacBuffer, HEXFORMAT_CAP);
+                    else
+                        ConvertX64ToA(va_arg(lvaArgs, u64), lacBuffer, HEXFORMAT_CAP);
+                    lpcString = lacBuffer;
+                    lbZeros = lbZeroPad;
+                    break;
+
+                case '%':
+                    *lpcDst = '%';
+                    ++lpcDst;
+                    ++liCount;
+                    --luSize;
+                    lbWrite = false;
+                    break;
+
+                default:
+                    lpcString = va_arg(lvaArgs, const char*);
+                    lbWrite = false;
+                    break;
+                }
+
+                if (*lpcFormat)
+                    ++lpcFormat;
+
+                if (lbWrite)
+                {
+                    if (liWidth == 0)
+                        lpcDst = WriteString(lpcDst, lpcString, luSize, liCount, lbWide);
+                    else if (lbRight)
+                        lpcDst = WriteStringRight(lpcDst, lpcString, luSize, liCount, liWidth, lbWide, lbZeros);
+                    else
+                        lpcDst = WriteStringLeft(lpcDst, lpcString, luSize, liCount, liWidth, lbWide);
+
+                    if (liMaxSize < liCount)
+                    {
+                        liCount = -1;
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                *lpcDst = *lpcFormat;
+                ++lpcFormat;
+                ++lpcDst;
+                ++liCount;
+                --luSize;
+            }
+        }
+    }
+
+    *lpcDst = 0;
+    if (*lpcFormat != 0 || luSize == 0)
+        liCount = -1;
+    return liCount;
+}
+
+// The bounded formatter's variadic face.
+s32 Snprintf(char* lpcDst, u32 luSize, const char* lpcFormat, ...)
+{
+    va_list lvaArgs;
+    va_start(lvaArgs, lpcFormat);
+    const s32 liWritten = Vsnprintf(lpcDst, luSize, lpcFormat, lvaArgs);
+    va_end(lvaArgs);
+    return liWritten;
 }
 
 } // namespace stdc

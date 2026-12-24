@@ -28,12 +28,11 @@ const uint32_t KU_FNV_OFFSET_BASIS = 0x811C9DC5u;
 uint32_t RwHash32String(const char* lpcString, uint32_t luSeed)
 {
     const unsigned char* lpByte = reinterpret_cast<const unsigned char*>(lpcString);
-    uint32_t luHash = luSeed;
-    for (unsigned char luChar = *lpByte; luChar != 0; luChar = *++lpByte)
+    while (*lpByte)
     {
-        luHash = (luHash * 0x01000193u) ^ luChar;
+        luSeed = (luSeed * 0x01000193u) ^ *lpByte++;
     }
-    return luHash;
+    return luSeed;
 }
 
 // --- rw::operator-(ResourceDescriptor) @ 0x82B63E50 ------------------------

@@ -156,7 +156,8 @@ public:
     // SetWorkspace @ 0x82BC54D8 -- carve the three jacobian scratch buffers out of the
     // pre-allocated workspace bump region and reset the per-frame counters. Returns true.
     // Argument names are the DWARF's order as recovered by the cross-check in the banner.
-    bool SetWorkspace(void* lpWorkspace, int liMaxJoints, int liMaxDrives, int liMaxContacts);
+    // DWARF simulation.h:282 returns RwBool, an unsigned 32-bit integer.
+    u32 SetWorkspace(void* lpWorkspace, u32 luMaxJoints, u32 luMaxDrives, u32 luMaxContacts);
 
     // SimulationUpdate @ 0x82BC6B40 -- run one solver tick for the given time step. No-ops
     // (returns false) when no bodies are active. Builds the contact/joint/drive jacobian
@@ -292,7 +293,7 @@ public:
     // -------------------------------------------------------------------------------------
     // DWARF simulation.h:277 takes the allocation by `const Resource&`; ARTIST's caller (AllocateMemoryAndInitialiseRW
     // 0x828A2338) passes the address of its `lSimulationHeap` local (`addi r3,r1,0xc0`).
-    static Simulation* Initialize(const Resource& lrMemory, int liNumBodies, int liNumJoints, int liNumDrives);
+    static Simulation* Initialize(const Resource& lrMemory, u32 luMaxBodies, u32 luMaxJoints, u32 luMaxDrives);
 
     // -------------------------------------------------------------------------------------
     // ⭐ ADDITIVE GROW 2026-08-06 (the game-side closure/spy wave): the DWARF spy/list
@@ -445,8 +446,10 @@ private:
     SpyingFlag m_SpyFlag;            // X360 +0xB0
 
     u32        m_selectedStages;     // X360 +0xB4  (:694)
-    char       m_DMApad[16];         // X360 +0xB8  (:695)
+    // The DWARF's m_DMApad (:695) pads the PS3 object for its SPU transfers. ARTIST's object ends here: GetResourceDescriptor
+    // sizes it as 192 (0x82BC5114) and Initialize places the reaction forces 192 rounded up behind it (0x82BC5204).
 };
+CGS_STATIC_ASSERT(sizeof(Simulation) == 0xC0, "ARTIST Simulation size");
 
 } // namespace physics
 } // namespace rw

@@ -107,9 +107,11 @@ PairSet* PairSet::Initialize(const Resource& lrMemory, int liNumParts, int liMax
 // -------------------------------------------------------------------------------------
 // PairSet::InitializeLink @ 0x82BC6E60
 //
-// File the link at the front of the part's bucket.
+// File the link at the front of the part's bucket. Inline, as ReleaseLink below: the PS3 image has no copy of either (it
+// expands them into LinkParts / UnlinkParts / UnlinkPart), and ARTIST's callers reload every argument around the calls
+// (0x82BC6F54, 0x82BC6F74, 0x82BC6FBC), where a plain function of the same unit would let them keep r3.
 // -------------------------------------------------------------------------------------
-void PairSet::InitializeLink(u32 luLinkIndex, u32 luPart)
+inline void PairSet::InitializeLink(u32 luLinkIndex, u32 luPart)
 {
     Link* lpLink = &mpLinks[luLinkIndex];
     lpLink->partIndex = luPart;
@@ -128,7 +130,7 @@ void PairSet::InitializeLink(u32 luLinkIndex, u32 luPart)
 //
 // Splice the link out of its bucket's doubly-linked list.
 // -------------------------------------------------------------------------------------
-void PairSet::ReleaseLink(u32 luLinkIndex)
+inline void PairSet::ReleaseLink(u32 luLinkIndex)
 {
     Link* lpLink = &mpLinks[luLinkIndex];
     const u32 luPrev = lpLink->prev;

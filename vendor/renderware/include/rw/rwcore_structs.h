@@ -38,6 +38,43 @@ const char* const BASERESOURCE_BASERESOURCETYPENAMES[KU_RESOURCE_LANE_COUNT] =
     "disposable uninitialized"
 };
 
+// DWARF ostypes.h:426 `MemAlign<T>(T*, unsigned int)`, :459 `MemAddOffset<T>(T*, unsigned int)` and :483
+// `MemCalculateOffset(const void*, const void*)`: the pointer helpers the resource operators below are made of
+// (ARTIST 0x82BBCFEC..0x82BBD010, 0x82BBCF9C..0x82BBCFB0 and 0x82B64040..0x82B64050).
+template <typename T>
+inline T* MemAlign(T* lpMemory, uint32_t luAlign)
+{
+    if (luAlign <= 1)
+    {
+        return lpMemory;
+    }
+    const uint32_t luAlignMask = luAlign - 1;
+    return reinterpret_cast<T*>((luAlignMask + reinterpret_cast<uintptr_t>(lpMemory)) & ~luAlignMask);
+}
+
+template <typename T>
+inline T* MemAddOffset(T* lpMemory, uint32_t luOffset)
+{
+    return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lpMemory) + luOffset);
+}
+
+// DWARF ostypes.h:394 `SizeAlign(uint32_t, uint32_t)`, the free function: an alignment of one or none returns first
+// (ARTIST 0x82BBCE4C..0x82BBCE64).
+inline uint32_t SizeAlign(uint32_t luSize, uint32_t luAlign)
+{
+    if (luAlign <= 1)
+    {
+        return luSize;
+    }
+    const uint32_t luAlignMask = luAlign - 1;
+    return (luAlignMask + luSize) & ~luAlignMask;
+}
+
+inline uint32_t MemCalculateOffset(const void* lpTo, const void* lpFrom)
+{
+    return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lpTo) - reinterpret_cast<uintptr_t>(lpFrom));
+}
+
 struct BaseResourceDescriptor {  // sizeof = 8
     uint32_t m_size;       // +0
     uint32_t m_alignment;  // +4
@@ -96,6 +133,16 @@ struct BaseResourceDescriptor {  // sizeof = 8
 };
 RW_SIZE_ASSERT(rw::BaseResourceDescriptor, 8);
 
+// rw::operator<(const BaseResourceDescriptor&, const BaseResourceDescriptor&) (a symbol of the rwcore library): the
+// sizes alone are compared.
+inline bool operator<(const BaseResourceDescriptor& lrLhs, const BaseResourceDescriptor& lrRhs)
+{
+    return lrLhs.GetSize() < lrRhs.GetSize();
+}
+
+template <uint32_t Count>
+struct BaseResourceDescriptors;
+
 template <uint32_t Count>
 struct BaseResources {
     BaseResources()
@@ -107,6 +154,20 @@ struct BaseResources {
     // DecFIGS resource.h:340 / :349; bodies LegacySrc rw/core/resource/resource.h:340-352.
     void* const& GetBaseResource(uint32_t i) const { return m_baseResources[i]; }
     void*& GetBaseResource(uint32_t i) { return m_baseResources[i]; }
+
+    // DWARF resource.h:429 / :446, header-inline: each lane is aligned by, or advanced over, the descriptor's lane
+    // (ARTIST expands both into LinearResourceAllocator::DoAllocate, 0x82BBCFE0 and 0x82BBCF8C).
+    void Align(const BaseResourceDescriptors<Count>& lrDescriptor)
+    {
+        for (uint32_t luIndex = 0; luIndex < Count; ++luIndex)
+            m_baseResources[luIndex] = MemAlign(m_baseResources[luIndex], lrDescriptor.GetBaseResourceDescriptor(luIndex).GetAlignment());
+    }
+
+    void operator+=(const BaseResourceDescriptors<Count>& lrDescriptor)
+    {
+        for (uint32_t luIndex = 0; luIndex < Count; ++luIndex)
+            m_baseResources[luIndex] = MemAddOffset(m_baseResources[luIndex], lrDescriptor.GetBaseResourceDescriptor(luIndex).GetSize());
+    }
 
     void* m_baseResources[Count];
 };
@@ -147,6 +208,21 @@ struct BaseResourceDescriptors {
             m_baseResourceDescriptors[luIndex] += lOther.m_baseResourceDescriptors[luIndex];
     }
 };
+
+// The rwcore library's `unsigned int rw::operator<=<N>(const BaseResourceDescriptors<N>&, const
+// BaseResourceDescriptors<N>&)`: every lane fits (ARTIST 0x82BBD06C..0x82BBD0A8, the 1 / 0 result tested after it).
+template <uint32_t Count>
+uint32_t operator<=(const BaseResourceDescriptors<Count>& lrLhs, const BaseResourceDescriptors<Count>& lrRhs)
+{
+    for (uint32_t luIndex = 0; luIndex < Count; ++luIndex)
+    {
+        if (lrRhs.GetBaseResourceDescriptor(luIndex) < lrLhs.GetBaseResourceDescriptor(luIndex))
+        {
+            return 0;
+        }
+    }
+    return (!0);
+}
 
 struct Resource : public BaseResources<KU_RESOURCE_LANE_COUNT> {
     // DecFIGS resourcetarget.h:298 declares `Resource(const MemoryResource &)` and the
@@ -239,6 +315,34 @@ struct ResourceDescriptor : public BaseResourceDescriptors<KU_RESOURCE_LANE_COUN
     uint32_t GetAlignment() const { return m_baseResourceDescriptors[0].m_alignment; }
 };
 RW_SIZE_ASSERT(rw::ResourceDescriptor, 40);
+
+// The free operators of the two resource types, inline in the rwcore headers (`rw::operator+` / `rw::operator-` in the
+// library's symbols). ARTIST expands the two sums into LinearResourceAllocator::DoAllocate and keeps one copy of the
+// difference of two resources, 0x82B63FF8: {offset, 1} for each lane.
+inline ResourceDescriptor operator+(const ResourceDescriptor& lrLhs, const ResourceDescriptor& lrRhs)
+{
+    ResourceDescriptor lSum = lrLhs;
+    lSum += lrRhs;
+    return lSum;
+}
+
+inline Resource operator+(const Resource& lrResource, const ResourceDescriptor& lrDescriptor)
+{
+    Resource lSum = lrResource;
+    lSum += lrDescriptor;
+    return lSum;
+}
+
+inline ResourceDescriptor operator-(const Resource& lrLhs, const Resource& lrRhs)
+{
+    ResourceDescriptor lDifference;
+    for (uint32_t luIndex = 0; luIndex < KU_RESOURCE_LANE_COUNT; ++luIndex)
+    {
+        const uint32_t luOffset = MemCalculateOffset(lrLhs.GetBaseResource(luIndex), lrRhs.GetBaseResource(luIndex));
+        lDifference.GetBaseResourceDescriptor(luIndex) = BaseResourceDescriptor(luOffset, 1);
+    }
+    return lDifference;
+}
 // --------------------------------------------------------------------------
 
 struct DefaultSystemAllocatorInitializer {  // sizeof = 1
