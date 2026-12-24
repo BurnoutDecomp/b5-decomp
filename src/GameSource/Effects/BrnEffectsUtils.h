@@ -31,6 +31,7 @@
 
 #include "BrnCommonTypes.h"   // Vector3, Vector4, Matrix33, VecFloat (rw::math::vpu float lanes)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"  // CgsNumeric::Random (+ LCG constants)
+#include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_inline.h"  // MaskScalar CompGreaterEqual / Select (BuildMultiFrameUV)
 #include "SDKs/EATech/include/rw/math/vpl/vec_operation.h"                 // VecMult / VecMin / the fixed-point converts
 #include "SDKs/Packages/Lion/Final/eauk_common/Common/Colour.h"            // cColour8
 
@@ -241,6 +242,25 @@ struct BuildUVData
 // Namespace-scoped VMX helpers (the Hex-Rays "BrnEffects::Utils::*" free functions).
 // =============================================================================
 
+// DWARF BrnEffectsUtils.h:428, header-inline: the texture rectangle of one frame.
+inline void BuildMultiFrameUV(const BuildUVData& lUVData, const VecFloat lvfFrame,
+                              VecFloat& lvfOutU0, VecFloat& lvfOutV0, VecFloat& lvfOutU1, VecFloat& lvfOutV1)
+{
+    const rw::math::vpu::MaskScalar lMask = CompGreaterEqual(lvfFrame, lUVData.mvfMaterialFrameCount);   // DWARF h:431
+    const VecFloat lvfActualFrame = Select(lMask, rw::math::vpu::GetVecFloat_Zero(), VecFloat(__vrfim(lvfFrame.mV)));   // DWARF h:432
+
+    const VecFloat lvfMaterialOneOverNumXFrames = lUVData.mvfMaterialOneOverNumXFrames;   // DWARF h:434
+    const VecFloat lvfMaterialOneOverNumYFrames = lUVData.mvfMaterialOneOverNumYFrames;   // DWARF h:435
+
+    const VecFloat lvfRow = VecFloat(__vrfim((lvfActualFrame * lvfMaterialOneOverNumXFrames).mV));   // DWARF h:438
+    const VecFloat lvfColumn = lvfActualFrame - lvfRow * lUVData.mvfMaterialNumXFrames;   // DWARF h:439
+
+    lvfOutU0 = lvfColumn * lvfMaterialOneOverNumXFrames;
+    lvfOutV0 = lvfRow * lvfMaterialOneOverNumYFrames;
+    lvfOutU1 = lvfOutU0 + lvfMaterialOneOverNumXFrames;
+    lvfOutV1 = lvfOutV0 + lvfMaterialOneOverNumYFrames;
+}
+
 // 0x822781E0 (DWARF BrnEffectsUtils.h:453) -- build the four UV-corner vectors for one
 // particle's quad from the material's frame-atlas data and the particle's current/next frame.
 // RECONSTRUCTED (BrnEffectsUtils.cpp).
@@ -257,8 +277,8 @@ struct BuildUVData
 // vector registers are arguments 2 and 3, which is exactly the DWARF's declaration. An f32/
 // vector argument does not consume a GPR slot here, so reading the prototype off the GPRs
 // alone dropped them.
-void BuildUVs(const BuildUVData& arUVData, VecFloat lvfFrame, VecFloat lvfNextFrame,
-              Vector4* lpaUVsOut);
+void BuildUVs(const BuildUVData& lUVData, const VecFloat lvfCurrentFrame, const VecFloat lvfNextFrame,
+              Vector4* laOutputUVs);
 
 // The outlined CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos the DWARF names
 // inside FastMatrix33FromEulerXYZ and inside both draw halves' z-only rotation path. The X360

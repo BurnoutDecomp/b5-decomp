@@ -6,7 +6,9 @@
 // Reconstructed store-for-store from the X360 asm; DWARF-attested shape.
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/States/Shared/BrnScreenShared.h"
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_STREAM_AT
+// The assert carries this header's path (0x82060638).
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\states\\Shared/BrnScreenShared.h"
 
 namespace BrnGui
 {
@@ -32,14 +34,13 @@ namespace BrnGui
 
     // @ 0x824845E8 -- map a game-mode value to its splash-screen resource-id STRING via the
     // static KAC_SPLASH_SCREEN_IDS table. A null entry means the game mode has no splash
-    // screen registered; the X360 fires a (streamed) assert and then returns the (null)
-    // entry anyway. The streamed 'Can't find splash screen Id from game mode (<mode>)'
-    // assert collapses to a single CGS_ASSERT (the runtime index + the ')\n' tail fragment
-    // are dropped per project convention).
+    // screen registered; ARTIST streams the assert (0x82484610..0x824846A8) and then returns the
+    // (null) entry anyway.
     const char* GetSplashScreenIDForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameMode)
     {
-        CGS_ASSERT(KAC_SPLASH_SCREEN_IDS[leGameMode] != 0,
-                   "Can't find splash screen Id from game mode (");
+        CGS_ASSERT_STREAM_AT(KAC_SPLASH_SCREEN_IDS[leGameMode] != 0,
+                             "Can't find splash screen Id from game mode (" << leGameMode << ")\n",
+                             CGS_ARTIST_FILE, 79);
         return KAC_SPLASH_SCREEN_IDS[leGameMode];
     }
 }

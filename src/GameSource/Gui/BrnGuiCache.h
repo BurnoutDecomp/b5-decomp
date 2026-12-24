@@ -1320,6 +1320,15 @@ namespace BrnGui
         // "mpGuiCache->IsReplayInfoVisible()" and "mpGuiCache->GetReplayNumberSlotsUsed()".
         bool IsReplayInfoVisible() const      { return mbReplayInfoVisible; }   // +0x141D4
         s32  GetReplayNumberSlotsUsed() const { return miReplaySlotsUsed; }     // +0x13BB8
+        // The bounds-checked slot read ARTIST inlines in ReplayClips / ReplayClipsOnline::RefreshSlots
+        // (0x824BD224..0x824BD270: this header's path, lines 5556 / 5557). PROVISIONAL NAME: X360-only.
+        const BrnReplays::Reel* GetReplayReelForSlot(s32 liSlotIndex) const
+        {
+            CGS_ASSERT_AT(liSlotIndex >= 0, "liSlotIndex >= 0", "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h", 5556);
+            CGS_ASSERT_AT(liSlotIndex < miReplaySlotsUsed, "liSlotIndex < miReplaySlotsUsed", "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h", 5557);
+            return maReplayReelForSlot[liSlotIndex];
+        }
+
         static s32 _SortReplayPlayersActiveByCount(const void* lpA, const void* lpB); // X360 @0x824EF028 (qsort comparator on entry +0x18 count)
 
         // --- misc setters / sat-nav / car-unlock ---

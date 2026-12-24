@@ -13,8 +13,9 @@
 #include "GameSource/Gui/BrnGuiShared.h"                                    // gGuiResourceIdentifier
 #include "GameSource/Input/GameInputActions.h"                              // EGameInputActions
 #include "GameSource/Replays/BrnReplayReels.h"                              // BrnReplays::Reel
+#include "rw/core/stdc/util.h"                                              // rw::core::stdc::Min / Max
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/Replays/BrnReplayClipsOnline.cpp"
-#define CGS_ARTIST_FILE_BRNGUICACHE_H "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h"
+
 
 namespace BrnGui
 {
@@ -165,26 +166,20 @@ void ReplayClipsOnline::RefreshSlots()
 
     for (s32 liSlotIndex = 0; liSlotIndex < miNumSlotsShown; ++liSlotIndex)
     {
-        // The cache's inline slot accessor (BrnGuiCache.h) bounds-checks the slot.
-        CGS_ASSERT_AT(liSlotIndex >= 0, "liSlotIndex >= 0", CGS_ARTIST_FILE_BRNGUICACHE_H, 5556);
-        CGS_ASSERT_AT(liSlotIndex < mpGuiCache->miReplaySlotsUsed, "liSlotIndex < miReplaySlotsUsed", CGS_ARTIST_FILE_BRNGUICACHE_H, 5557);
-        mSlotMenu.SetText(liSlotIndex, mpGuiCache->maReplayReelForSlot[liSlotIndex]->macName);
+        mSlotMenu.SetText(liSlotIndex, mpGuiCache->GetReplayReelForSlot(liSlotIndex)->macName);
     }
 
-    const char* lpacViewState = "empty";
     if (miNumSlotsShown > 0)
     {
-        s32 liSlot = miNumSlotsShown - 1;
-        if (liSlot >= mpGuiCache->miReplayCurrentSlot)
-            liSlot = mpGuiCache->miReplayCurrentSlot;
-        if (liSlot < 0)
-            liSlot = 0;
-
+        const s32 liSlot = rw::core::stdc::Max(0, rw::core::stdc::Min(miNumSlotsShown - 1, mpGuiCache->miReplayCurrentSlot));
         mSlotMenu.HighlightIndex(liSlot);
-        lpacViewState = "items";
         mpGuiCache->miReplayCurrentSlot = liSlot;
+        mButtonsAnimComponent.AddOutputAptViewState("apt_Transition", "items", false);
     }
-    mButtonsAnimComponent.AddOutputAptViewState("apt_Transition", lpacViewState, false);
+    else
+    {
+        mButtonsAnimComponent.AddOutputAptViewState("apt_Transition", "empty", false);
+    }
 }
 
 bool ReplayClipsOnline::HandleControllerInputPressed(const CgsModule::Event* lpEvent)
@@ -237,4 +232,4 @@ bool ReplayClipsOnline::HandleControllerInputPressed(const CgsModule::Event* lpE
 }
 }
 
-#undef CGS_ARTIST_FILE_BRNGUICACHE_H
+

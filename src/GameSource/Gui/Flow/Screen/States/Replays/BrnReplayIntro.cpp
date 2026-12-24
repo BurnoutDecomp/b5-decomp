@@ -34,8 +34,8 @@ namespace
     // writes no payload byte.
     struct GuiEventReplayIntroOutroWire : public CgsGui::GuiEvent<530>
     {
-        u8 muReserved;   // +0x0C (never written by the console)
-        GuiEventReplayIntroOutroWire() : muReserved(0) {}
+
+
     };
 
     // The view's clear-screen control, { 8, 25, 12, mode, alpha } on the view-state channel.
@@ -171,17 +171,22 @@ void ReplayIntro::UpdateRunning()
         if (lpTrigger->meEventType != CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE)
             continue;
 
-        if (meIntroStage == E_INTROSTAGE_SHOWING)
+        switch (meIntroStage)
+        {
+        case E_INTROSTAGE_SHOWING:
         {
             meIntroStage = E_INTROSTAGE_OUTRO;
             GuiEventReplayIntroOutroWire lOutro;
             mpStateInterface->OutputGuiEvent(lOutro);
+            break;
         }
-        else if (meIntroStage == E_INTROSTAGE_OUTRO)
-        {
+
+        case E_INTROSTAGE_OUTRO:
             meIntroStage = E_INTROSTAGE_DONE;
             SendStateEvent("ADVANCE");
+            break;
         }
+
     }
 }
 }

@@ -32,19 +32,24 @@ void ParticleRenderEntry(EA::Jobs::Param, EA::Jobs::Param param, EA::Jobs::Param
 }
 
 // ARTIST 8291DE88: split the simple batches around the Lion draw.
-void ParticleRenderJob::RenderSimpleParticles(ParticleRenderJobData* data)
+void ParticleRenderJob::RenderSimpleParticles(ParticleRenderJobData* lpData)
 {
-    BrnParticle::Native::SimpleParticleBatchArray& batches = data->mSimpleParticleBatchArray;
-    batches.Clear();
-    BrnParticle::Native::BrnSimpleParticleArray* arrays =
-        const_cast<BrnParticle::Native::BrnSimpleParticleArray*>(data->mpaSimpleParticleArrays);
+    // ARTIST reads the crash flag, the particle arrays, the time and the white level once, before the first build
+    // (0x8291DEB0..0x8291DEC0), and keeps them for both.
+    const bool lbIsCrash = lpData->mbIsCrash;
+    BrnParticle::Native::BrnSimpleParticleArray* const lpaSimpleParticleArrays =
+        const_cast<BrnParticle::Native::BrnSimpleParticleArray*>(lpData->mpaSimpleParticleArrays);
+    const f32 lfCurrentTime = lpData->mfCurrentTime;
+    const f32 lfWhiteLevel  = lpData->mfWhiteLevel;
+
+    lpData->mSimpleParticleBatchArray.Clear();
     BrnParticle::Native::SimpleParticleVertexBufferBuilder::BuildDispatchData(
-        &data->mDestinationVertexBuffer, batches, arrays, kPreLionTypes, 10,
-        data->mfCurrentTime, data->mCamera, data->mfWhiteLevel, data->mbIsCrash);
-    batches.SetPreLionCount();
+        &lpData->mDestinationVertexBuffer, lpData->mSimpleParticleBatchArray, lpaSimpleParticleArrays, kPreLionTypes, 10,
+        lfCurrentTime, lpData->mCamera, lfWhiteLevel, lbIsCrash);
+    lpData->mSimpleParticleBatchArray.SetPreLionCount();
     BrnParticle::Native::SimpleParticleVertexBufferBuilder::BuildDispatchData(
-        &data->mDestinationVertexBuffer, batches, arrays, kPostLionTypes, 2,
-        data->mfCurrentTime, data->mCamera, data->mfWhiteLevel, data->mbIsCrash);
+        &lpData->mDestinationVertexBuffer, lpData->mSimpleParticleBatchArray, lpaSimpleParticleArrays, kPostLionTypes, 2,
+        lfCurrentTime, lpData->mCamera, lfWhiteLevel, lbIsCrash);
 }
 
 // ARTIST 8291DF38: the two flags independently select the worker arms.
@@ -54,10 +59,16 @@ void ParticleRenderJob::Execute(ParticleRenderJobData* data)
         RenderSimpleParticles(data);
     if (data->mbRenderSparks)
     {
-        data->mSparkBatchArray.Clear();
+        // As above, ARTIST reads the arguments before it clears the batches (0x8291DF6C..0x8291DF8C).
+        BrnParticle::Native::SparkBatchArray& lrSparkBatchArray = data->mSparkBatchArray;
+        BrnParticle::Native::SparkArray* const lpaSparkArrays =
+            const_cast<BrnParticle::Native::SparkArray*>(data->mpaSparkArrays);
+        const bool lbIsCrash        = data->mbIsCrash;
+        const f32  lfTimeMultiplier = data->mfTimeMultiplier;
+        const f32  lfWhiteLevel     = data->mfWhiteLevel;
+        lrSparkBatchArray.Clear();
         BrnParticle::Native::SparkVertexBufferBuilder::BuildDispatchData(
-            &data->mDestinationVertexBuffer, data->mSparkBatchArray,
-            const_cast<BrnParticle::Native::SparkArray*>(data->mpaSparkArrays), 4,
-            data->mfTimeMultiplier, data->mSparkFrameDataSet, data->mfWhiteLevel, data->mbIsCrash);
+            &data->mDestinationVertexBuffer, lrSparkBatchArray, lpaSparkArrays, 4,
+            lfTimeMultiplier, data->mSparkFrameDataSet, lfWhiteLevel, lbIsCrash);
     }
 }

@@ -149,79 +149,27 @@ const Vector4  K_VECTOR4_1010(1.0f, 0.0f, 1.0f, 0.0f); // 0x82CD02C4, thunk 0x82
 // same value.
 // =================================================================================================
 
-void BuildUVs(const BuildUVData& arUVData, VecFloat lvfFrame, VecFloat lvfNextFrame,
-              Vector4* lpaUVsOut)
+void BuildUVs(const BuildUVData& lUVData, const VecFloat lvfCurrentFrame, const VecFloat lvfNextFrame,
+              Vector4* laOutputUVs)
 {
-    // asm 0x822781E0..0x822781F0 -- FLAG_MULTIFRAME off means the quad takes the whole texture.
-    if ((arUVData.muMaterialFlags & BuildUVData::KU_MATERIAL_FLAG_MULTIFRAME) == 0u)
+    if ((lUVData.muMaterialFlags & BuildUVData::KU_MATERIAL_FLAG_MULTIFRAME) != 0)
     {
-        // asm 0x822782DC..0x82278318. Both frame slots hold the same pair, so the shader's
-        // cross-fade is a no-op whatever weight it is given.
-        lpaUVsOut[0] = K_VECTOR4_0101;   // unk_82FABA60
-        {
-            const Vector4 lAggregateValue( 0.0f, 0.0f, 0.0f, 0.0f );
-            lpaUVsOut[1] = lAggregateValue;
-        }   // vspltisw v12, 0
-        {
-            const Vector4 lAggregateValue( 1.0f, 1.0f, 1.0f, 1.0f );
-            lpaUVsOut[2] = lAggregateValue;
-        }   // vcfsx(vspltisw 1, 0)
-        lpaUVsOut[3] = K_VECTOR4_1010;   // unk_82FAB880
-        return;
+        VecFloat lU0Set1, lU1Set1, lV0Set1, lV1Set1;   // DWARF h:457..460
+        VecFloat lU0Set2, lU1Set2, lV0Set2, lV1Set2;   // DWARF h:461..464
+        BuildMultiFrameUV(lUVData, lvfCurrentFrame, lU0Set1, lV0Set1, lU1Set1, lV1Set1);
+        BuildMultiFrameUV(lUVData, lvfNextFrame, lU0Set2, lV0Set2, lU1Set2, lV1Set2);
+
+        laOutputUVs[0] = Vector4(lU0Set1, lV1Set1, lU0Set2, lV1Set2);
+        laOutputUVs[1] = Vector4(lU0Set1, lV0Set1, lU0Set2, lV0Set2);
+        laOutputUVs[2] = Vector4(lU1Set1, lV1Set1, lU1Set2, lV1Set2);
+        laOutputUVs[3] = Vector4(lU1Set1, lV0Set1, lU1Set2, lV0Set2);
     }
-
-    // asm 0x822781F4..0x8227822C -- the atlas description.
-    const f32 lfFrameCount = arUVData.mvfMaterialFrameCount.mV.x;
-    const f32 lfNumXFrames = arUVData.mvfMaterialNumXFrames.mV.x;
-    const f32 lfInvNumX    = arUVData.mvfMaterialOneOverNumXFrames.mV.x;
-    const f32 lfInvNumY    = arUVData.mvfMaterialOneOverNumYFrames.mV.x;
-
-    // asm 0x822781F8..0x8227823C -- floor, then snap a past-the-end index back to frame 0.
-    f32 lfFrame0 = floorf(lvfFrame.mV.x);
-    if (lvfFrame.mV.x >= lfFrameCount)
+    else
     {
-        lfFrame0 = 0.0f;
-    }
-    f32 lfFrame1 = floorf(lvfNextFrame.mV.x);
-    if (lvfNextFrame.mV.x >= lfFrameCount)
-    {
-        lfFrame1 = 0.0f;
-    }
-
-    // asm 0x82278240..0x8227827C -- index -> (column, row) -> the cell's four edges.
-    const f32 lfRow0 = floorf(lfFrame0 * lfInvNumX);
-    const f32 lfRow1 = floorf(lfFrame1 * lfInvNumX);
-
-    const f32 lfV0Top = lfRow0 * lfInvNumY;
-    const f32 lfV1Top = lfRow1 * lfInvNumY;
-
-    const f32 lfColumn0 = lfFrame0 - lfRow0 * lfNumXFrames;
-    const f32 lfColumn1 = lfFrame1 - lfRow1 * lfNumXFrames;
-
-    const f32 lfU0Left = lfColumn0 * lfInvNumX;
-    const f32 lfU1Left = lfColumn1 * lfInvNumX;
-
-    const f32 lfV0Bottom = lfV0Top + lfInvNumY;
-    const f32 lfV1Bottom = lfV1Top + lfInvNumY;
-    const f32 lfU0Right  = lfU0Left + lfInvNumX;
-    const f32 lfU1Right  = lfU1Left + lfInvNumX;
-
-    // asm 0x82278280..0x822782D4 -- the four (u, v, u', v') corners.
-    {
-        const Vector4 lAggregateValue( lfU0Left,  lfV0Bottom, lfU1Left,  lfV1Bottom );
-        lpaUVsOut[0] = lAggregateValue;
-    }
-    {
-        const Vector4 lAggregateValue( lfU0Left,  lfV0Top,    lfU1Left,  lfV1Top    );
-        lpaUVsOut[1] = lAggregateValue;
-    }
-    {
-        const Vector4 lAggregateValue( lfU0Right, lfV0Bottom, lfU1Right, lfV1Bottom );
-        lpaUVsOut[2] = lAggregateValue;
-    }
-    {
-        const Vector4 lAggregateValue( lfU0Right, lfV0Top,    lfU1Right, lfV1Top    );
-        lpaUVsOut[3] = lAggregateValue;
+        laOutputUVs[0] = K_VECTOR4_0101;   // 0x82FABA60
+        laOutputUVs[1] = rw::math::vpu::GetVector4_Zero();
+        laOutputUVs[2] = rw::math::vpu::GetVector4_One();
+        laOutputUVs[3] = K_VECTOR4_1010;   // 0x82FAB880
     }
 }
 

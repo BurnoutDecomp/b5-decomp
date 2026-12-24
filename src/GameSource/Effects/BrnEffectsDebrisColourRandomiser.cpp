@@ -56,44 +56,16 @@ namespace Utils
 // PRE-step seed into that one word as a [1, 2) float (inslwi r7,r9,23,9 ==
 // ConvertUnsignedFixed32ToFloatRepresentation), and the index becomes slot + 1.
 // @ 0x8227E698
-Vector4 DebrisColourRandomiser::Randomise(CgsNumeric::Random& lrRandom)
+Vector4 DebrisColourRandomiser::Randomise(CgsNumeric::Random& lRandom)
 {
-    // First vector-slot draw: read word 0 of ((index + 3) & 4) before refilling
-    // that slot. The LCG packs the PRE-step seed's high word into [1, 2).
-    const u64 luSeedA = lrRandom.muSeed;
-    const u32 luSlotA = (lrRandom.muOldestBufferIndex + 3) & 4;
-    const f32 lfA = lrRandom.mafFloatBuffer[luSlotA] - 1.0f;
-    lrRandom.muSeed = luSeedA * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    lrRandom.mauIntegerBuffer[luSlotA] =
-        CgsNumeric::KU_IEEE_754_REPRESENTATION_FLOAT_ONE
-        | (static_cast<u32>(luSeedA >> 32) >> 9);
-    lrRandom.muOldestBufferIndex = luSlotA + 1;
+    const VecFloat lSaturationLerp   = lRandom.RandomVecFloat();   // DWARF BrnEffectsUtils.h:202
+    const VecFloat lBrightnessLerp   = lRandom.RandomVecFloat();   // DWARF h:203
+    const Vector4  lRandomSaturation = mMinSaturationBrightness + mDiffSaturationBrightness * lSaturationLerp;   // DWARF h:204
+    const Vector4  lRandomBrightness = mMinSaturationBrightness + mDiffSaturationBrightness * lBrightnessLerp;   // DWARF h:205
 
-    // The second draw uses the just-stepped seed and the next slot, in the same
-    // read/refill/index order as ARTIST 0x8227E6EC..77C.
-    const u64 luSeedB = lrRandom.muSeed;
-    const u32 luSlotB = (lrRandom.muOldestBufferIndex + 3) & 4;
-    const f32 lfB = lrRandom.mafFloatBuffer[luSlotB] - 1.0f;
-    lrRandom.muSeed = luSeedB * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    lrRandom.mauIntegerBuffer[luSlotB] =
-        CgsNumeric::KU_IEEE_754_REPRESENTATION_FLOAT_ONE
-        | (static_cast<u32>(luSeedB >> 32) >> 9);
-    lrRandom.muOldestBufferIndex = luSlotB + 1;
-
-    // ARTIST @0x8227E788..794: both bounds use fused vector multiply-add; the
-    // w lane of the second is then broadcast as the brightness scale.
-    const __vector4 lvDrawA = __vspltw(__lvlx(&lfA, 0), 0);
-    const __vector4 lvDrawB = __vspltw(__lvlx(&lfB, 0), 0);
-    const __vector4 lvScaledB = __vmaddfp(
-        mDiffSaturationBrightness.mV, lvDrawB, mMinSaturationBrightness.mV);
-    __vector4 lvResult = __vmaddfp(
-        mDiffSaturationBrightness.mV, lvDrawA, mMinSaturationBrightness.mV);
-    lvResult = __vmulfp(lvResult, __vspltw(lvScaledB, 3));
-
-    // ARTIST @0x8227E798 inserts the exact 1.0 splat into alpha.
-    const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-    lvResult = __vrlimi(lvResult, lvOne, 1, 0);
-    return Vector4(lvResult);
+    Vector4 lFinalColour = lRandomSaturation * lRandomBrightness.GetW();   // DWARF h:207
+    lFinalColour.SetW(rw::math::vpu::GetVecFloat_One());
+    return lFinalColour;
 }
 
 } // namespace Utils

@@ -198,11 +198,12 @@ inline void Vector4::SetZero()
 // =====================================================================================
 
 inline Vector4::Vector4(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z, VecFloat::InParam w)
+    : mV(_asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(x.mV, y.mV, z.mV, w.mV))
 {
     // The four-lane create, as ARTIST expands it for rtIntDecEpsilonV4 in BrnCrashTriangleCache::CollideWithTriangleCache
     // (0x82284B5C / 0x82284B6C / 0x82284B74: two vperm with the controls 0x82CDA400 / 0x82CDA3C0, vsldoi 8).
     // ARTIST GuiDebugComponent::RenderHUD 0x824FD254..0x824FD260 builds lv4Offset so: vperm, vperm, vsldoi 8.
-    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(x.mV, y.mV, z.mV, w.mV);
+    // ARTIST BuildUVs 0x82278280..0x822782D4: vperm by 0x82CDA3C0 / 0x82CDA400, then vsldoi 8.
 }
 
 inline Vector4::Vector4(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y,

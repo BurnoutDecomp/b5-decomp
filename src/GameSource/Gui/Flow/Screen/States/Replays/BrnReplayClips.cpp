@@ -3,7 +3,7 @@
 #include "GameSource/Gui/Flow/Screen/States/Replays/BrnReplayClips.h"
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/Replays/BrnReplayClips.cpp"
-#define CGS_ARTIST_FILE_BRNGUICACHE_H "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h"
+
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                         // CgsGui::GuiEvent<N>
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                        // CgsGui::GuiAccessPointers
@@ -14,6 +14,7 @@
 #include "GameSource/Gui/BrnGuiShared.h"                                    // gGuiResourceIdentifier
 #include "GameSource/Input/GameInputActions.h"                              // EGameInputActions
 #include "GameSource/Replays/BrnReplayReels.h"                              // BrnReplays::Reel
+#include "rw/core/stdc/util.h"                                              // rw::core::stdc::Min / Max
 
 namespace BrnGui
 {
@@ -33,35 +34,6 @@ namespace
 
     const s32 KI_NUM_MENU_ROWS = 6;   // one row per replay reel
 
-
-    // GuiReplaySetModeEvent (console id 525): { 4, 525, 12 } + the mode word, 16 bytes.
-    struct GuiReplaySetModeWire : public CgsGui::GuiEvent<525>
-    {
-        s32 miMode;   // +0x0C
-        explicit GuiReplaySetModeWire(s32 liMode) : miMode(liMode) {}
-        GuiReplaySetModeWire() {}
-    };
-
-    // GuiReplayDeleteReelEvent (console id 527): { 4, 527, 12 } + the reel index, 16 bytes.
-    struct GuiReplayDeleteReelWire : public CgsGui::GuiEvent<527>
-    {
-        s32 miReel;   // +0x0C
-        explicit GuiReplayDeleteReelWire(s32 liReel) : miReel(liReel) {}
-        GuiReplayDeleteReelWire() {}
-    };
-
-    // The screen-closed command (console id 533): { 1, 533, 12 }, 16 bytes; no payload written.
-    struct GuiEventScreenClosedWire : public CgsGui::GuiEvent<533>
-    {
-        u8 muReserved;   // +0x0C (never written by the console)
-        GuiEventScreenClosedWire() : muReserved(0) {}
-    };
-
-    template <typename TWire>
-    void PostOut(CgsGui::StateInterface* lpStateInterface, TWire& lrWire)
-    {
-        lpStateInterface->OutputGuiEvent(lrWire);
-    }
 }
 
 const s32 ReplayClips::maiEventToObserve[1] = { KI_EVENT_CONTROLLER_PRESSED };
@@ -193,26 +165,20 @@ void ReplayClips::RefreshSlots()
 
     for (s32 liSlotIndex = 0; liSlotIndex < miNumSlotsShown; ++liSlotIndex)
     {
-        // The cache's inline slot accessor (BrnGuiCache.h) bounds-checks the slot.
-        CGS_ASSERT_AT(liSlotIndex >= 0, "liSlotIndex >= 0", CGS_ARTIST_FILE_BRNGUICACHE_H, 5556);
-        CGS_ASSERT_AT(liSlotIndex < mpGuiCache->miReplaySlotsUsed, "liSlotIndex < miReplaySlotsUsed", CGS_ARTIST_FILE_BRNGUICACHE_H, 5557);
-        mSlotMenu.SetText(liSlotIndex, mpGuiCache->maReplayReelForSlot[liSlotIndex]->macName);
+        mSlotMenu.SetText(liSlotIndex, mpGuiCache->GetReplayReelForSlot(liSlotIndex)->macName);
     }
 
-    const char* lpacViewState = "empty";
     if (miNumSlotsShown > 0)
     {
-        s32 liSlot = miNumSlotsShown - 1;
-        if (liSlot >= mpGuiCache->miReplayCurrentSlot)
-            liSlot = mpGuiCache->miReplayCurrentSlot;
-        if (liSlot < 0)
-            liSlot = 0;
-
+        const s32 liSlot = rw::core::stdc::Max(0, rw::core::stdc::Min(miNumSlotsShown - 1, mpGuiCache->miReplayCurrentSlot));
         mSlotMenu.HighlightIndex(liSlot);
-        lpacViewState = "items";
         mpGuiCache->miReplayCurrentSlot = liSlot;
+        mButtonsAnimComponent.AddOutputAptViewState("apt_Transition", "items", false);
     }
-    mButtonsAnimComponent.AddOutputAptViewState("apt_Transition", lpacViewState, false);
+    else
+    {
+        mButtonsAnimComponent.AddOutputAptViewState("apt_Transition", "empty", false);
+    }
 }
 
 bool ReplayClips::HandleControllerInputPressed(const CgsModule::Event* lpEvent)
@@ -223,30 +189,59 @@ bool ReplayClips::HandleControllerInputPressed(const CgsModule::Event* lpEvent)
     const CgsGui::GuiEventControllerInputPressed* lpPress = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
     switch (lpPress->miButtonId)
     {
+    case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
+    {
+        GuiReplaySetModeEvent lSetMode;
+        lSetMode.miMode = 0;
+        mpStateInterface->OutputGuiEvent(lSetMode);
+
+        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 320);
+        mpStateInterface->PlayAptMovie("", KI_INFO_MOVIE_LEVEL);
+        mpGuiCache->mbReplayInfoVisible = false;
+        mpGuiCache->UnloadResources(maInfoResourcesToLoad, 1);
+        mpGuiCache->miReplayCurrentSlot = -1;
+        SendStateEvent("TOGGLE_LEFT");
+        return true;
+    }
+
+    case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
+    {
+        GuiReplaySetModeEvent lSetMode;
+        lSetMode.miMode = 0;
+        mpStateInterface->OutputGuiEvent(lSetMode);
+
+        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 340);
+        mpStateInterface->PlayAptMovie("", KI_INFO_MOVIE_LEVEL);
+        mpGuiCache->mbReplayInfoVisible = false;
+        mpGuiCache->UnloadResources(maInfoResourcesToLoad, 1);
+        mpGuiCache->miReplayCurrentSlot = -1;
+        SendStateEvent("TOGGLE_RIGHT");
+        return true;
+    }
+
     case E_GAMEINPUTACTIONS_GUI_UP:
         if (mpGuiCache->GetReplayNumberSlotsUsed() > 0 && mSlotMenu.HighlightPrevious() == true)
+        {
             mpGuiCache->miReplayCurrentSlot = mSlotMenu.GetHighlightedIndex();
-        return false;
+            return false;
+        }
+        break;
 
     case E_GAMEINPUTACTIONS_GUI_DOWN:
         if (mpGuiCache->GetReplayNumberSlotsUsed() > 0 && mSlotMenu.HighlightNext() == true)
-            mpGuiCache->miReplayCurrentSlot = mSlotMenu.GetHighlightedIndex();
-        return false;
-
-    case E_GAMEINPUTACTIONS_GUI_SELECT:
-        if (mpGuiCache->GetReplayNumberSlotsUsed() > 0)
         {
             mpGuiCache->miReplayCurrentSlot = mSlotMenu.GetHighlightedIndex();
-            SendStateEvent("ADVANCE");
+            return false;
         }
-        return true;
+        break;
 
     case E_GAMEINPUTACTIONS_GUI_CANCEL:
     {
-        GuiReplaySetModeWire lSetMode(0);
-        PostOut(mpStateInterface, lSetMode);
+        GuiReplaySetModeEvent lSetMode;
+        lSetMode.miMode = 0;
+        mpStateInterface->OutputGuiEvent(lSetMode);
 
-        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 320);
+        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 384);
         mpStateInterface->PlayAptMovie("", KI_INFO_MOVIE_LEVEL);
         mpGuiCache->mbReplayInfoVisible = false;
         mpGuiCache->UnloadResources(maInfoResourcesToLoad, 1);
@@ -259,56 +254,31 @@ bool ReplayClips::HandleControllerInputPressed(const CgsModule::Event* lpEvent)
         GuiEventActivateCrashNav lActivate;
         lActivate.muActivate = 1u;
         lActivate.muParam = 0;
-        PostOut(mpStateInterface, lActivate);
+        mpStateInterface->OutputGuiEvent(lActivate);
 
-        GuiEventScreenClosedWire lClosed;
-        PostOut(mpStateInterface, lClosed);
+        mpStateInterface->OutputGuiEvent(CgsGui::GuiEvent<533>());   // X360-only id, no payload written (0x824D3E88)
 
         SendStateEvent("GO_BACK");
         return true;
     }
 
+    case E_GAMEINPUTACTIONS_GUI_SELECT:
+        if (mpGuiCache->GetReplayNumberSlotsUsed() > 0)
+        {
+            mpGuiCache->miReplayCurrentSlot = mSlotMenu.GetHighlightedIndex();
+            SendStateEvent("ADVANCE");
+        }
+        return true;
+
     case E_GAMEINPUTACTIONS_GUI_OPTION1:
         if (mpGuiCache->GetReplayNumberSlotsUsed() > 0)
         {
-            GuiReplayDeleteReelWire lDelete(
-                mpGuiCache->ReplayConvertGuiSlotIndexToReelIndex(mSlotMenu.GetHighlightedIndex()));
-            PostOut(mpStateInterface, lDelete);
+            GuiReplayDeleteReelEvent lDelete;
+            lDelete.miReel = mpGuiCache->ReplayConvertGuiSlotIndexToReelIndex(mSlotMenu.GetHighlightedIndex());
+            mpStateInterface->OutputGuiEvent(lDelete);
         }
-        return false;
-
-    case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
-    {
-        GuiReplaySetModeWire lSetMode(0);
-        PostOut(mpStateInterface, lSetMode);
-
-        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 384);
-        mpStateInterface->PlayAptMovie("", KI_INFO_MOVIE_LEVEL);
-        mpGuiCache->mbReplayInfoVisible = false;
-        mpGuiCache->UnloadResources(maInfoResourcesToLoad, 1);
-        mpGuiCache->miReplayCurrentSlot = -1;
-        SendStateEvent("TOGGLE_LEFT");
-        return true;
+        break;
     }
-
-    case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
-    {
-        GuiReplaySetModeWire lSetMode(0);
-        PostOut(mpStateInterface, lSetMode);
-
-        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 384);
-        mpStateInterface->PlayAptMovie("", KI_INFO_MOVIE_LEVEL);
-        mpGuiCache->mbReplayInfoVisible = false;
-        mpGuiCache->UnloadResources(maInfoResourcesToLoad, 1);
-        mpGuiCache->miReplayCurrentSlot = -1;
-        SendStateEvent("TOGGLE_RIGHT");
-        return true;
-    }
-
-    default:
-        return false;
-    }
+    return false;
 }
 }
-
-#undef CGS_ARTIST_FILE_BRNGUICACHE_H

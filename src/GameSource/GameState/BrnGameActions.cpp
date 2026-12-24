@@ -7,17 +7,7 @@
 #define CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h"
 // The absolute spelling the linked OnlineRoundResults::GetPosition copy carries (ARTIST 0x8206FA28).
 #define CGS_ARTIST_FILE_ABS "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameActions.h"
-#include <cmath>    // std::fabs
 #include <cstring>  // (OnlineGameResults helpers)
-
-namespace
-{
-// SoundTriggerAction::IsEmpty query-position tolerance: the float IsEmpty @0x82355178 loads from
-// rodata (`lvlx v12, r0, r11` @0x82355198, r11 = unk_82029BA4), image-read 0x34000000 ==
-// 1.1920928955078125e-07f, i.e. FLT_EPSILON. [FX-BRIDGES 2026-09-24] It used to be a 1.0e-4f
-// "UNCONFIRMED stand-in", which called a query position empty up to 1e-4 per lane.
-const float KF_QUERY_POS_EPSILON = 1.1920928955078125e-07f;
-}
 
 // ⛔ RETIRED 2026-08-01 (reset-player-car wave): this TU carried a FILE-LOCAL FORK of the
 // debug-print plumbing -- its own `CgsDev::Message::gxMessageFilterFlags`, its own
@@ -43,25 +33,10 @@ bool ResetPlayerCarAction::HasToChangeLocation() const
 // entity, no result type, and no active-trigger bits.
 bool SoundTriggerAction::IsEmpty()
 {
-    if (std::fabs(static_cast<f32>(mQueryPos.GetX())) > KF_QUERY_POS_EPSILON
-        || std::fabs(static_cast<f32>(mQueryPos.GetY())) > KF_QUERY_POS_EPSILON
-        || std::fabs(static_cast<f32>(mQueryPos.GetZ())) > KF_QUERY_POS_EPSILON)
-    {
-        return false;
-    }
-    if (static_cast<u32>(mEntityId) != 0u)
-    {
-        return false;
-    }
-    if (meResultType != E_TYPE_INVALID)
-    {
-        return false;
-    }
-    if (muActiveTriggers != 0u)
-    {
-        return false;
-    }
-    return true;
+    return rw::math::vpu::IsZero(mQueryPos)
+        && mEntityId == 0u
+        && meResultType == E_TYPE_INVALID
+        && muActiveTriggers == 0;
 }
 
 // X360 0x8230FE98. Range-checked setter for the disconnected player's active-race-car slot.
@@ -160,12 +135,13 @@ void RankInfoResponseAction::SetProgressionRankEventWins(s32 liOfflineRaceRankWi
                                                          s32 liStuntAttackRankWins, s32 liMarkedManRankWins)
 {
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-    {
         *CgsDev::Log::gpDebugPrint << "liOfflineRaceRankWins : " << liOfflineRaceRankWins << "\n";
-        *CgsDev::Log::gpDebugPrint << "liRoadRageRankWins : "    << liRoadRageRankWins    << "\n";
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        *CgsDev::Log::gpDebugPrint << "liRoadRageRankWins : " << liRoadRageRankWins << "\n";
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         *CgsDev::Log::gpDebugPrint << "liStuntAttackRankWins : " << liStuntAttackRankWins << "\n";
-        *CgsDev::Log::gpDebugPrint << "liMarkedManRankWins : "   << liMarkedManRankWins   << "\n";
-    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        *CgsDev::Log::gpDebugPrint << "liMarkedManRankWins : " << liMarkedManRankWins << "\n";
 
     miOfflineRaceRankWins = liOfflineRaceRankWins;
     miRoadRageRankWins    = liRoadRageRankWins;

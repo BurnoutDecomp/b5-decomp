@@ -173,10 +173,6 @@ namespace BrnGui
         // two-integer SetLocalisedText (ARTIST 0x824E7F78, unnamed, DWARF cpp:416) by hand.
         void OutputAptData();
 
-        // @0x824470F0 - copy-assign from lrSource. Reproduces the X360 byte-copy, which copies
-        // everything from +0x04 onward and leaves the +0x00 vtable slot untouched.
-        TextField& operator=(const TextField& lrSource);
-
         // ADDITIVE GROW (ImageGalleryCarouselItem::HandleLoadNotifications @0x82419BF8):
         // the field's current text. The X360 caller reads macText's address directly
         // (field+0xA4) to re-push the stored text through SetText after a load

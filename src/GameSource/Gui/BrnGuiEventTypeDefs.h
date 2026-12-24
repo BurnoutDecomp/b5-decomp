@@ -1445,6 +1445,8 @@ public:
     PlayerName            maFriendLeader[BrnStreetData::E_SCORE_TYPE_COUNT];               // :1074 (X360 +0x4C)
     bool                  mabChallenge[BrnStreetData::E_SCORE_TYPE_COUNT];                 // :1079 (X360 +0x6C)
 
+    static const char* KAC_DEFAULT_RULE_STRINGIDS[BrnStreetData::E_SCORE_TYPE_COUNT];     // ARTIST 0x82F27EE8 (name: the PS3 symbol)
+
     // DWARF :1089 -- its own ledger function (declaration-only; the action-driven form).
     void Construct(const RoadRulesEnterRoadAction* lpAction);
     void SetupRoadRule(const RoadRulesEnterRoadAction* lpAction, BrnStreetData::ScoreType type);

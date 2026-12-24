@@ -70,8 +70,6 @@ CgsSystem::Timer CgsGameTalk::GameTalkProtocol::sInactivityTimer;
 namespace CgsGameTalk
 {
 
-// CgsGameTalk.cpp's log window; its stream takes the status text (ARTIST 0x82F3300C).
-extern CgsDev::DebugUI::LogWindow sLogWindow;
 
 // -------------------------------------------------------------------------------------
 // Construct @ 0x82836E88 -- bring up XNet + Winsock and arm the listening state.

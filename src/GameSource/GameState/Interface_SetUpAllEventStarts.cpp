@@ -11,8 +11,6 @@
 // capacity, same linear-scan-then-Append shape); the EventStart element is 48 bytes.
 //
 //   AddEventStart    X360 0x82361398
-//   AppendEventStart X360 0x8235B7D8  (Hex-Rays truncated symbol "...::EventSta";
-//                                      the inlined generic Array<EventStart,175>::Append)
 //
 // X360-authoritative behaviour. The original streamed the dynamic
 // "Array container out of space, Length: <n>, Capacity: <c>" message into the assert
@@ -25,31 +23,17 @@ namespace BrnGameState
 namespace GameStateModuleIO
 {
 
-// X360 0x8235B7D8 - inlined Array<EventStart,175>::Append (void: CgsArray.h Append asserts
-// the array was Construct/Clear'd and has room, copies the record into the next free slot,
-// bumps the count). The inlined ASM never repoints r3 off its function-entry value on the
-// non-firing path (0x8235B8D0 falls straight through from entry with r3 untouched since the
-// `mr r29, r3` at 0x8235B7E4) -- i.e. the X360 "return" here is a void-Append inlining
-// artifact that yields the SetUpAllEventStartsInterface `this` pointer, NOT the new element.
-// Reproduced verbatim (asm-authoritative) rather than "corrected" to the new element.
-SetUpAllEventStartsInterface::EventStart*
-SetUpAllEventStartsInterface::AppendEventStart(const EventStart& lrEventStart)
-{
-    maEventStarts.Append(lrEventStart);
-    return reinterpret_cast<EventStart*>(this);
-}
-
 // X360 0x82361398 - linear-scan AddEventStart (DWARF BrnGameStateSharedIO.h:844, asserts :1723 /
 // :1728). Its ONE caller, GameStateModule::SendSetUpAllEventStartsMessage @0x823759D0, names every
 // argument at its call setup 0x82375C7C..0x82375CAC (see the EventStart banner in
 // BrnGameStateSharedIO.h).
-SetUpAllEventStartsInterface::EventStart*
-SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 liEventID, BrnTraffic::LightTriggerId lLightTriggerID,
+void
+SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 luEventID, BrnTraffic::LightTriggerId lTrafficLightTriggerId,
                                             Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex)
 {
     // Linear scan of the live elements for a record already keyed to this junction id. ARTIST
     // re-reads the checked length on every pass (the :336 constructed-assert sits inside the loop)
-    // and calls GetItem for the key test, for the event-id assert and for the returned element.
+    // and calls GetItem for the key test and for the event-id assert.
     u32 luEventIndex;                // DWARF BrnGameStateSharedIO.h:1355
     EventStart lNewEventStart;       // DWARF :1356
     for (luEventIndex = 0; luEventIndex < maEventStarts.GetLength(); ++luEventIndex)
@@ -57,9 +41,9 @@ SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 liEventID, Brn
         if (maEventStarts.GetItem(luEventIndex).GetJunctionID() == luJunctionID)
         {
             // Found: the event id must match the one already recorded.
-            CGS_ASSERT_AT(liEventID == maEventStarts.GetItem(luEventIndex).GetEventID(),
+            CGS_ASSERT_AT(luEventID == maEventStarts.GetItem(luEventIndex).GetEventID(),
                        "luEventID == maEventStarts.GetItem( luEventIndex ).GetEventID()", CGS_ARTIST_FILE, 1723);
-            return &maEventStarts.GetItem(luEventIndex);
+            return;
         }
     }
 
@@ -67,11 +51,8 @@ SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 liEventID, Brn
     CGS_ASSERT_AT(maEventStarts.GetLength() < maEventStarts.GetSize(),
                "maEventStarts.GetLength() < maEventStarts.GetCapacity()", CGS_ARTIST_FILE, 1728);
 
-    lNewEventStart.Construct(luJunctionID, liEventID, lLightTriggerID, lPosition, leCounty, lu16SectionIndex);
-    // X360-authoritative: the not-found path returns whatever AppendEventStart/EventSta
-    // returns (0x823614E8 -> LABEL_15 falls straight through to the epilogue with r3
-    // untouched), which per AppendEventStart above is `this`, not the new element.
-    return AppendEventStart(lNewEventStart);
+    lNewEventStart.Construct(luJunctionID, luEventID, lTrafficLightTriggerId, lPosition, leCounty, lu16SectionIndex);
+    maEventStarts.Append(lNewEventStart);
 }
 
 } // namespace GameStateModuleIO

@@ -122,54 +122,64 @@ GuiEventRoadRuleUpcomingRoads::ConvertGamestateEnumToGuiEnum( s32 liCastGamestat
 } // namespace BrnGui
 
 namespace BrnGui {
-// ARTIST 0x82504718. Comparisons use (candidate, current best), except the
+// The name shown when no friend holds the rule, by score type (0x82F27EE8).
+const char* GuiEventRoadRuleEnter::KAC_DEFAULT_RULE_STRINGIDS[BrnStreetData::E_SCORE_TYPE_COUNT] =
+{
+    "HUD_NOTIME",
+    "HUD_NOCRASH",
+};
+
+// ARTIST 0x82504718 (DWARF BrnGuiEventTypeDefs.cpp:113). Comparisons use (candidate, current best), except the
 // online tie test, which deliberately gives a tied personal best to the player.
-void GuiEventRoadRuleEnter::SetupRoadRule(const RoadRulesEnterRoadAction* action, BrnStreetData::ScoreType type)
+void GuiEventRoadRuleEnter::SetupRoadRule(const RoadRulesEnterRoadAction* lpGamePlayAction, BrnStreetData::ScoreType leRoadRuleType)
 {
     using BrnStreetData::ChallengeData;
-    maeRoadRuleLeaderType[type] = E_ROADRULELEADERTYPE_AI;
-    action->mParScores.GetScore(type, &maiBestValues[type], &maAILeaderId[type]);
-    maeOfflineRoadRuleLeaderType[type] = E_ROADRULELEADERTYPE_AI;
-    action->mParScores.GetScore(type, &maiBestOfflineValues[type], &maAILeaderId[type]);
-    maiBestOnlineValues[type] = 0;
-    maeOnlineRoadRuleLeaderType[type] = E_ROADRULELEADERTYPE_FRIEND;
-    maAILeaderId[type] = action->maParRivalIds[type];
-    if (action->mFriendScores.ContainsData(type))
+
+    maeRoadRuleLeaderType[leRoadRuleType] = E_ROADRULELEADERTYPE_AI;
+    lpGamePlayAction->mParScores.GetScore(leRoadRuleType, &maiBestValues[leRoadRuleType], &maAILeaderId[leRoadRuleType]);
+
+    maeOfflineRoadRuleLeaderType[leRoadRuleType] = E_ROADRULELEADERTYPE_AI;
+    lpGamePlayAction->mParScores.GetScore(leRoadRuleType, &maiBestOfflineValues[leRoadRuleType], &maAILeaderId[leRoadRuleType]);
+
+    maeOnlineRoadRuleLeaderType[leRoadRuleType] = E_ROADRULELEADERTYPE_FRIEND;
+    maiBestOnlineValues[leRoadRuleType]         = 0;
+
+    maAILeaderId[leRoadRuleType]                = lpGamePlayAction->maParRivalIds[leRoadRuleType];
+
+    if (lpGamePlayAction->mFriendScores.ContainsData(leRoadRuleType))
     {
-        s32 score; CgsNetwork::PlayerName name;
-        action->mFriendScores.GetScore(type, &score, &name);
-        std::memcpy(&maFriendLeader[type], &name, sizeof(name));
-        if (ChallengeData::CompareScores(type, score, maiBestValues[type]) < 0)
+        s32 liFriendBest;   // DWARF cpp:130
+        lpGamePlayAction->mFriendScores.GetScore(leRoadRuleType, &liFriendBest, &maFriendLeader[leRoadRuleType]);
+        if (ChallengeData::CompareScores(leRoadRuleType, liFriendBest, maiBestValues[leRoadRuleType]) < 0)
         {
-            maiBestValues[type] = score;
-            maeRoadRuleLeaderType[type] = E_ROADRULELEADERTYPE_FRIEND;
+            maiBestValues[leRoadRuleType]         = liFriendBest;
+            maeRoadRuleLeaderType[leRoadRuleType] = E_ROADRULELEADERTYPE_FRIEND;
         }
-        maiBestOnlineValues[type] = score;
+        maiBestOnlineValues[leRoadRuleType] = liFriendBest;
     }
     else
     {
-        CgsNetwork::PlayerName name;
-        name.Construct(type == BrnStreetData::E_SCORE_TYPE_TIME ? "HUD_NOTIME" : "HUD_NOCRASH");
-        std::memcpy(&maFriendLeader[type], &name, sizeof(name));
+        maFriendLeader[leRoadRuleType].Construct(KAC_DEFAULT_RULE_STRINGIDS[leRoadRuleType]);
     }
-    if (action->mUserScores.ContainsData(type))
+
+    if (lpGamePlayAction->mUserScores.ContainsData(leRoadRuleType))
     {
-        const s32 score = action->mUserScores.GetScore(type);
-        if (ChallengeData::CompareScores(type, score, maiBestValues[type]) < 0)
+        const s32 liUserBest = lpGamePlayAction->mUserScores.GetScore(leRoadRuleType);   // DWARF cpp:149
+        if (ChallengeData::CompareScores(leRoadRuleType, liUserBest, maiBestValues[leRoadRuleType]) < 0)
         {
-            maiBestValues[type] = score;
-            maeRoadRuleLeaderType[type] = E_ROADRULELEADERTYPE_PLAYER;
+            maiBestValues[leRoadRuleType]         = liUserBest;
+            maeRoadRuleLeaderType[leRoadRuleType] = E_ROADRULELEADERTYPE_PLAYER;
         }
-        if (ChallengeData::CompareScores(type, score, maiBestOfflineValues[type]) < 0)
+        if (ChallengeData::CompareScores(leRoadRuleType, liUserBest, maiBestOfflineValues[leRoadRuleType]) < 0)
         {
-            maeOfflineRoadRuleLeaderType[type] = E_ROADRULELEADERTYPE_PLAYER;
-            maiBestOfflineValues[type] = score;
+            maeOfflineRoadRuleLeaderType[leRoadRuleType] = E_ROADRULELEADERTYPE_PLAYER;
+            maiBestOfflineValues[leRoadRuleType]         = liUserBest;
         }
-        if (!action->mFriendScores.ContainsData(type) ||
-            ChallengeData::CompareScores(type, maiBestOnlineValues[type], score) >= 0)
+        if (!lpGamePlayAction->mFriendScores.ContainsData(leRoadRuleType) ||
+            ChallengeData::CompareScores(leRoadRuleType, maiBestOnlineValues[leRoadRuleType], liUserBest) >= 0)
         {
-            maeOnlineRoadRuleLeaderType[type] = E_ROADRULELEADERTYPE_PLAYER;
-            maiBestOnlineValues[type] = score;
+            maeOnlineRoadRuleLeaderType[leRoadRuleType] = E_ROADRULELEADERTYPE_PLAYER;
+            maiBestOnlineValues[leRoadRuleType]         = liUserBest;
         }
     }
 }
@@ -183,46 +193,86 @@ void GuiEventRoadRuleEnter::Construct(const RoadRulesEnterRoadAction* action)
     miRoadIndex = action->miRoadIndex;
 }
 
-// ARTIST 0x82504B78.
-void GuiEventRoadRuleUpcomingRoads::FindRoadRuler(ERoadSide side,
-    const UpcomingRoadChangeAction* action, BrnStreetData::ScoreType type)
+// ARTIST 0x82504B78 (DWARF BrnGuiEventTypeDefs.cpp:405).
+void GuiEventRoadRuleUpcomingRoads::FindRoadRuler(ERoadSide leRoadSide,
+    const UpcomingRoadChangeAction* lpGamePlayAction, BrnStreetData::ScoreType leRoadRuleType)
 {
     using BrnStreetData::ChallengeData;
-    const BrnStreetData::ChallengeParScoresEntry& par =
-        side == E_ROAD_LEFT ? action->mLeftParScore : action->mRightParScore;
-    const BrnStreetData::ChallengeHighScoreEntry& friends =
-        side == E_ROAD_LEFT ? action->mLeftFriendHighScore : action->mRightFriendHighScore;
-    const BrnStreetData::ChallengePlayerScoreEntry& user =
-        side == E_ROAD_LEFT ? action->mLeftUserScore : action->mRightUserScore;
-    CGS_ASSERT(par.ContainsData(type), "Failed to find road rule scores for upcoming road");
-    maaeLeaderTypes[side][type] = E_ROADRULELEADERTYPE_AI;
-    s32 parScore; CgsID rival;
-    par.GetScore(type, &parScore, &rival);
-    s32 bestScore = parScore, friendScore = 0;
-    if (friends.ContainsData(type))
+
+    const BrnStreetData::ChallengeParScoresEntry*   lpParScores;      // DWARF cpp:407
+    const BrnStreetData::ChallengeHighScoreEntry*   lpFriendScores;   // DWARF cpp:408
+    const ChallengeData*                            lpUserScores;     // DWARF cpp:409
+    if (leRoadSide == E_ROAD_LEFT)
     {
-        CgsNetwork::PlayerName name;
-        friends.GetScore(type, &friendScore, &name);
-        if (ChallengeData::CompareScores(type, friendScore, bestScore) < 0)
-        {
-            bestScore = friendScore;
-            maaeLeaderTypes[side][type] = E_ROADRULELEADERTYPE_FRIEND;
-        }
-    }
-    if (user.ContainsData(type))
-    {
-        const s32 score = user.GetScore(type);
-        if (ChallengeData::CompareScores(type, score, bestScore) < 0)
-            maaeLeaderTypes[side][type] = E_ROADRULELEADERTYPE_PLAYER;
-        maaeOfflineLeaderTypes[side][type] = ChallengeData::CompareScores(type, score, parScore) < 0
-            ? E_ROADRULELEADERTYPE_PLAYER : E_ROADRULELEADERTYPE_AI;
-        maaeOnlineLeaderTypes[side][type] = friends.ContainsData(type) && ChallengeData::CompareScores(type, friendScore, score) < 0
-            ? E_ROADRULELEADERTYPE_FRIEND : E_ROADRULELEADERTYPE_PLAYER;
+        lpParScores    = &lpGamePlayAction->mLeftParScore;
+        lpFriendScores = &lpGamePlayAction->mLeftFriendHighScore;
+        lpUserScores   = &lpGamePlayAction->mLeftUserScore;
+        CGS_ASSERT_STREAM_AT(lpParScores->ContainsData(leRoadRuleType),
+            "Failed to find road rule type " << leRoadRuleType << " scores for upcoming road on left side: "
+            << lpGamePlayAction->mLeftRoadId << "\n",
+            CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 417);
     }
     else
     {
-        maaeOfflineLeaderTypes[side][type] = E_ROADRULELEADERTYPE_AI;
-        maaeOnlineLeaderTypes[side][type] = E_ROADRULELEADERTYPE_FRIEND;
+        lpParScores    = &lpGamePlayAction->mRightParScore;
+        lpFriendScores = &lpGamePlayAction->mRightFriendHighScore;
+        lpUserScores   = &lpGamePlayAction->mRightUserScore;
+        CGS_ASSERT_STREAM_AT(lpParScores->ContainsData(leRoadRuleType),
+            "Failed to find road rule type " << leRoadRuleType << " scores for upcoming road on right side: "
+            << lpGamePlayAction->mRightRoadId << "\n",
+            CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 424);
+    }
+
+    s32   liBestKnownScore;   // DWARF cpp:428
+    CgsID lTempRivalID;       // DWARF cpp:429
+    maaeLeaderTypes[leRoadSide][leRoadRuleType] = E_ROADRULELEADERTYPE_AI;
+    s32   liParScore;         // DWARF cpp:434
+    lpParScores->GetScore(leRoadRuleType, &liParScore, &lTempRivalID);
+    liBestKnownScore = liParScore;
+
+    s32 liFriendBest = 0;     // DWARF cpp:438
+    if (lpFriendScores->ContainsData(leRoadRuleType))
+    {
+        PlayerName lTempName;   // DWARF cpp:441
+        lpFriendScores->GetScore(leRoadRuleType, &liFriendBest, &lTempName);
+        if (ChallengeData::CompareScores(leRoadRuleType, liFriendBest, liBestKnownScore) < 0)
+        {
+            liBestKnownScore = liFriendBest;
+            maaeLeaderTypes[leRoadSide][leRoadRuleType] = E_ROADRULELEADERTYPE_FRIEND;
+        }
+    }
+
+    if (lpUserScores->ContainsData(leRoadRuleType))
+    {
+        const s32 liUserBest = lpUserScores->GetScore(leRoadRuleType);   // DWARF cpp:454
+        if (ChallengeData::CompareScores(leRoadRuleType, liUserBest, liBestKnownScore) < 0)
+        {
+            maaeLeaderTypes[leRoadSide][leRoadRuleType] = E_ROADRULELEADERTYPE_PLAYER;
+        }
+
+        if (ChallengeData::CompareScores(leRoadRuleType, liUserBest, liParScore) < 0)
+        {
+            maaeOfflineLeaderTypes[leRoadSide][leRoadRuleType] = E_ROADRULELEADERTYPE_PLAYER;
+        }
+        else
+        {
+            maaeOfflineLeaderTypes[leRoadSide][leRoadRuleType] = E_ROADRULELEADERTYPE_AI;
+        }
+
+        if (lpFriendScores->ContainsData(leRoadRuleType) &&
+            ChallengeData::CompareScores(leRoadRuleType, liFriendBest, liUserBest) < 0)
+        {
+            maaeOnlineLeaderTypes[leRoadSide][leRoadRuleType] = E_ROADRULELEADERTYPE_FRIEND;
+        }
+        else
+        {
+            maaeOnlineLeaderTypes[leRoadSide][leRoadRuleType] = E_ROADRULELEADERTYPE_PLAYER;
+        }
+    }
+    else
+    {
+        maaeOfflineLeaderTypes[leRoadSide][leRoadRuleType] = E_ROADRULELEADERTYPE_AI;
+        maaeOnlineLeaderTypes[leRoadSide][leRoadRuleType]  = E_ROADRULELEADERTYPE_FRIEND;
     }
 }
 
@@ -256,27 +306,46 @@ void GuiEventRoadRuleUpcomingRoads::Construct(const UpcomingRoadChangeAction* ac
 }
 
 namespace BrnGui {
-// ARTIST 0x82504A08, scores for the map's current-road panel.
-void GuiEventRoadRuleData::Construct(const BrnGameState::GameStateModuleIO::RoadRulesEnterRoadAction* action)
+// DWARF BrnGuiEventTypeDefs.cpp:247, inlined by the constructor below (0x82504A84..0x82504AA4).
+void GuiEventRoadRuleData::RoadRuleType::Construct()
 {
-    CGS_ASSERT_AT(action != 0, "lpGamePlayAction", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 271);
-    mRoadID = action->mRoadId;
-    for (s32 i = 0; i < 2; ++i)
+    mFriendName.Construct("");
+    mRivalId = 0;
+    for (s32 liIndex = 0; liIndex < 3; ++liIndex)   // DWARF cpp:252
     {
-        const BrnStreetData::ScoreType type = static_cast<BrnStreetData::ScoreType>(i);
-        GuiEventRoadRuleData::RoadRuleType& rule = mRules[i];
-        rule.mFriendName.Construct("");
-        rule.mRivalId = 0;
-        rule.maiScores[0] = rule.maiScores[1] = rule.maiScores[2] = 0;
-        if (action->mParScores.ContainsData(type))
+        maiScores[liIndex] = 0;
+    }
+}
+
+// ARTIST 0x82504A08 (DWARF BrnGuiEventTypeDefs.cpp:269), scores for the map's current-road panel.
+void GuiEventRoadRuleData::Construct(const BrnGameState::GameStateModuleIO::RoadRulesEnterRoadAction* lpGamePlayAction)
+{
+    CGS_ASSERT_AT(lpGamePlayAction, "lpGamePlayAction", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 271);
+    mRoadID = lpGamePlayAction->mRoadId;
+
+    for (BrnStreetData::ScoreType leRuleType = BrnStreetData::E_SCORE_TYPE_TIME; leRuleType < BrnStreetData::E_SCORE_TYPE_COUNT; leRuleType++)   // DWARF cpp:275
+    {
+        s32           liScore;                                       // DWARF cpp:278
+        RoadRuleType* lpBestRoadRules = &mRules[leRuleType];         // DWARF cpp:279
+        lpBestRoadRules->Construct();
+
+        if (lpGamePlayAction->mParScores.ContainsData(leRuleType))
         {
-            CgsID rival;
-            action->mParScores.GetScore(type, &rule.maiScores[0], &rival);
-            rule.mRivalId = action->maParRivalIds[i];
+            CgsID lRivalId;   // DWARF cpp:287
+            lpGamePlayAction->mParScores.GetScore(leRuleType, &liScore, &lRivalId);
+            lpBestRoadRules->mRivalId     = lpGamePlayAction->maParRivalIds[leRuleType];
+            lpBestRoadRules->maiScores[0] = liScore;
         }
-        if (action->mUserScores.ContainsData(type)) rule.maiScores[1] = action->mUserScores.GetScore(type);
-        if (action->mFriendScores.ContainsData(type))
-            action->mFriendScores.GetScore(type, &rule.maiScores[2], &rule.mFriendName);
+        if (lpGamePlayAction->mUserScores.ContainsData(leRuleType))
+        {
+            liScore = lpGamePlayAction->mUserScores.GetScore(leRuleType);
+            lpBestRoadRules->maiScores[1] = liScore;
+        }
+        if (lpGamePlayAction->mFriendScores.ContainsData(leRuleType))
+        {
+            lpGamePlayAction->mFriendScores.GetScore(leRuleType, &liScore, &lpBestRoadRules->mFriendName);
+            lpBestRoadRules->maiScores[2] = liScore;
+        }
     }
 }
 }

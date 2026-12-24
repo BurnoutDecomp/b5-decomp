@@ -138,24 +138,24 @@ void ReplayOutro::UpdateRunning()
     // credits or advance, then post the { 8, 25, 12, 0, 1.0f } option command (ch 40).
     const CgsModule::Event* lpEvent;
     s32 liSize;
-    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent != 0)
+    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+         lpEvent != 0;
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
     {
         if (liEventId == KI_EVENT_ACCEPT)   // 21
         {
             // The cache far flag *(mpGuiCache+0x141DE): non-zero -> the replay ends into the
             // credits sequence; zero -> a plain advance out of the outro.
-            const char* lpacEvent = mpGuiCache->GetReplayShowCredits() != 0
-                                        ? "TO_CREDITS" : "ADVANCE";
-            SendStateEvent(lpacEvent);
+            if (mpGuiCache->GetReplayShowCredits())
+                SendStateEvent("TO_CREDITS");
+            else
+                SendStateEvent("ADVANCE");
+
 
             GuiOptionEvent20 lOption;   // GuiEvent<25> { 8, 25, 12, 0, 1.0f }
             mpStateInterface->OutputGuiEvent(lOption);
         }
 
-        const CgsModule::Event* lpNextEvent = 0;
-        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpNextEvent, &liSize);
-        lpEvent   = lpNextEvent;
     }
 }
 

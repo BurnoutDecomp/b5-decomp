@@ -543,11 +543,11 @@ namespace BrnGameState
 
             // X360 0x82361398. Find the EventStart whose junction id == luJunctionID (linear scan of
             // maEventStarts by EventStart::GetJunctionID); if found, assert its event id matches
-            // liEventID and return that record. Otherwise assert the over-capacity guard
+            // luEventID and return. Otherwise assert the over-capacity guard
             // (maEventStarts.GetLength() < maEventStarts.GetCapacity(), :1728), build a fresh
-            // EventStart from the supplied fields and Append it, returning the new record.
-            EventStart* AddEventStart(u32 luJunctionID, s32 liEventID, BrnTraffic::LightTriggerId lLightTriggerID,
-                                      Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex);
+            // EventStart from the supplied fields and Append it (Array<EventStart,175>::Append, X360 0x8235B7D8).
+            void AddEventStart(u32 luJunctionID, s32 luEventID, BrnTraffic::LightTriggerId lTrafficLightTriggerId,
+                               Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex);
 
             // DWARF :847, header-inline: GuiCache::GetNumEventStarts 0x8241E4C8 and the four lookups
             // inline it (the CgsArray.h:336 guard inside GetLength) and ARTIST holds no copy.
@@ -580,12 +580,6 @@ namespace BrnGameState
             }
 
         private:
-            // X360 0x8235B7D8 (Hex-Rays "...::EventSta"): the inlined generic
-            // Array<EventStart,175>::Append. Asserts the array was Construct/Clear'd and has room
-            // (the streamed "Array container out of space" message, CgsArray.h:225/226), copies the
-            // 48-byte record into the next slot and bumps the count. Returns the newly added record.
-            EventStart* AppendEventStart(const EventStart& lrEventStart);
-
             CgsContainers::Array<EventStart, KU_MAX_EVENT_STARTS> maEventStarts; // +0x00 (EventStart stride 48; miCount @ +0x20D0 == 175*48)
         };
 

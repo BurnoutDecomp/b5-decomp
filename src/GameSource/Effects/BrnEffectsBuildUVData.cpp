@@ -42,36 +42,17 @@ namespace BrnEffects
 namespace Utils
 {
 
-// IEEE-754 1.0f, the shared reciprocal numerator (rodata flt_82001C98).
-static const f32 KF_ONE = 1.0f;
-
-static void BroadcastVecFloat(VecFloat& lrTarget, f32 lfValue)
-{
-    lrTarget.mV.x = lfValue;
-    lrTarget.mV.y = lfValue;
-    lrTarget.mV.z = lfValue;
-    lrTarget.mV.w = lfValue;
-}
-
 // @ 0x822780C8   (DWARF BrnEffectsUtils.h:398)
-void BuildUVData::SetupFromMaterial(const cParticleMaterial& arMaterial)
+void BuildUVData::SetupFromMaterial(const cParticleMaterial& lMaterial)
 {
-    // +0x00: (f32)(s32) frame count, broadcast across all four lanes.
-    BroadcastVecFloat(mvfMaterialFrameCount, static_cast<f32>(arMaterial.mFrameCount));
+    mvfMaterialFrameCount = VecFloat(static_cast<f32>(lMaterial.mFrameCount));
+    mvfMaterialNumXFrames.SetFloat(static_cast<f32>(lMaterial.mXFrames));
+    mvfMaterialOneOverNumXFrames.SetFloat(1.0f / static_cast<f32>(lMaterial.mXFrames));
+    mvfMaterialOneOverNumYFrames.SetFloat(1.0f / static_cast<f32>(lMaterial.mYFrames));
 
-    // +0x10: (f32)(u8) atlas column count, broadcast.
-    const f32 lfNumXFrames = static_cast<f32>(arMaterial.mXFrames);
-    BroadcastVecFloat(mvfMaterialNumXFrames, lfNumXFrames);
-
-    // +0x20 / +0x30: the two reciprocals (1.0f / columns, 1.0f / rows), broadcast.
-    BroadcastVecFloat(mvfMaterialOneOverNumXFrames, KF_ONE / lfNumXFrames);
-    const f32 lfNumYFrames = static_cast<f32>(arMaterial.mYFrames);
-    BroadcastVecFloat(mvfMaterialOneOverNumYFrames, KF_ONE / lfNumYFrames);
-
-    // +0x40 / +0x44 / +0x45: the trailing scalars, copied verbatim.
-    muMaterialFlags        = arMaterial.mFlags;
-    muMaterialUCoordOption = arMaterial.mUCoordOption;
-    muMaterialVCoordOption = arMaterial.mVCoordOption;
+    muMaterialFlags        = lMaterial.mFlags;
+    muMaterialUCoordOption = lMaterial.mUCoordOption;
+    muMaterialVCoordOption = lMaterial.mVCoordOption;
 }
 
 } // namespace Utils

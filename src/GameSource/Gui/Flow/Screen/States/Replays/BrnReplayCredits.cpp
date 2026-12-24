@@ -14,6 +14,12 @@
 
 namespace BrnGui
 {
+// The roll's display time: a base, a slice per listed car and a pause per tier. External
+// linkage: OnEnter @0x824D5200 loads each one through its own address.
+extern const f32 KF_CREDITS_BASE_TIME     = 8.0f;   // 0x82066888
+extern const f32 KF_CREDITS_TIME_PER_CAR  = 0.4f;   // 0x820662EC
+extern const f32 KF_CREDITS_TIME_PER_TIER = 0.9f;   // 0x82066A7C
+
 namespace
 {
     typedef CgsModule::VariableEventQueue<18432, 16> InGuiEventQueue;
@@ -23,11 +29,6 @@ namespace
     // gGuiResourceIdentifier[163] == "ReplaysCredits", played on level 3.
     const u32 KU_REPLAYS_CREDITS_RESOURCE = 163;
     const s32 KI_CREDITS_MOVIE_LEVEL      = 3;
-
-    // The roll's display time: a base, a slice per listed car and a pause per tier.
-    const f32 KF_CREDITS_BASE_TIME     = 8.0f;
-    const f32 KF_CREDITS_TIME_PER_CAR  = 0.4f;
-    const f32 KF_CREDITS_TIME_PER_TIER = 0.9f;
 
     // The three tiers of the sorted active-car table, by its activity count.
     const u32 KU_TIER_1_MIN_ACTIVE_COUNT = 450;   // more than this -> DETAIL_1
@@ -213,9 +214,9 @@ void ReplayCredits::UpdateRunning()
 {
     mfTimeRemaining -= mpGuiCache->GetTimeStep();
 
-    if (mpGuiCache->mReplayStatusInterface.IsSaving())
-        return;
-    if (!(mfTimeRemaining > 0.0f))
+    if (!mpGuiCache->GetReplayStatusInterface().IsSaving() && mfTimeRemaining <= 0.0f)
+
         SendStateEvent("ADVANCE");
+
 }
 }

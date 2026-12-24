@@ -76,7 +76,6 @@ namespace BrnGui
             bool            mbHasTimedOut;          // +0x34  DWARF :2289 (Clear -> 0)
             bool            mbHasDisconnected;      // +0x35  DWARF :2290 (Clear -> 0)
             bool            mbWasEliminated;        // +0x36  DWARF :2291 (Clear -> 0)
-            u8              mPad37;                 // +0x37  pad to the 0x38 stride
         };
 
         // One award (OnlineAward, BrnGuiEventTypeDefs.h; the six +0x1E4.. blocks
@@ -107,9 +106,6 @@ namespace BrnGui
         // the result time to 0 and the scalar/flag tail to 0; seed each award to
         // {-1, -1, 0}; zero the three counts.
         void Clear();
-
-        // @0x82489D28 - member-wise copy assignment of the whole 0x238-byte object.
-        GuiEventOnlinePostEvent& operator=(const GuiEventOnlinePostEvent& lrOther);
     };
 
     // Layout pins from the X360 store/copy sequence (object is 0x238 bytes).

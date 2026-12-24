@@ -3,7 +3,7 @@
 //   class:BrnGui::GuiEventOnlinePostEvent
 //
 //   Clear      @0x82481EA0
-//   operator=  @0x82489D28
+//   operator=  @0x82489D28 is the implicit member-wise one (DWARF declares none)
 //
 // Reconstructed store-for-store from the X360 pseudocode/asm. Member access is by name;
 // the result time reuses the committed CgsSystem::Time value type (Time::SetFloatVal).
@@ -50,35 +50,5 @@ namespace BrnGui
             maOnlineAwards[liIndex].mePlayerActiveRaceCarIndex = -1;  // +0x04
             maOnlineAwards[liIndex].miAwardVariable            = 0;   // +0x08
         }
-    }
-
-    // @0x82489D28
-    GuiEventOnlinePostEvent&
-    GuiEventOnlinePostEvent::operator=(const GuiEventOnlinePostEvent& lrOther)
-    {
-        // The X360 body is a flat member-wise copy of the whole 0x238-byte object. A
-        // default member-wise copy of every field (the 9-word header, the eight 56-byte
-        // records, the six awards and the three counts) reproduces exactly
-        // the load/store run the binary emits.
-        for (s32 li = 0; li < 9; ++li)            // header +0x00..+0x20
-        {
-            maHeader[li] = lrOther.maHeader[li];
-        }
-
-        for (s32 li = 0; li < KI_NUM_RECORDS; ++li) // records +0x24..+0x1E3
-        {
-            maRecords[li] = lrOther.maRecords[li];
-        }
-
-        for (s32 li = 0; li < KI_NUM_ONLINE_AWARDS; ++li)  // awards +0x1E4..+0x22B
-        {
-            maOnlineAwards[li] = lrOther.maOnlineAwards[li];
-        }
-
-        miNumPlayersInEvent       = lrOther.miNumPlayersInEvent;        // +0x22C
-        miNumPlayersFinishedEvent = lrOther.miNumPlayersFinishedEvent;  // +0x230
-        miNumAwardsGiven          = lrOther.miNumAwardsGiven;           // +0x234
-
-        return *this;
     }
 }
