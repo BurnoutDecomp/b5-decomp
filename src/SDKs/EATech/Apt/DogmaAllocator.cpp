@@ -486,16 +486,6 @@ bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
 // (Apt 3.02 DogmaAllocator.cpp) walks the tracked outside-allocation list; ARTIST has no out-of-line copy, it
 // expands both in AptAllocatorShutdown (0x82AE92B4..0x82AE92F4), so these are the bulk unit's inlinable bodies.
 // ---------------------------------------------------------------------------
-// Declared in DWARF's DOGMA_PoolManager; no caller is left in ARTIST. It is what references
-// _DOGMA_MemPool::GetBytesUsed, whose copy ARTIST keeps at 0x82AD4910.
-size_t DOGMA_PoolManager::GetTotalBytesUsed()
-{
-    size_t nBytesUsed = 0;
-    for (DOGMA_MemPool* pPool = mpFirstPool; pPool != 0; pPool = pPool->GetNextPool())
-        nBytesUsed += pPool->GetBytesUsed();
-    return nBytesUsed;
-}
-
 void* DOGMA_PoolManager::GetFirstOutsideAllocation()
 {
     if (!mbTrackOutsideAllocations)
