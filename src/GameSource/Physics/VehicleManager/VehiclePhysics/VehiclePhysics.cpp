@@ -26,6 +26,7 @@
 
 #include <vectorintrinsics.h>
 #include <xboxmath.h>  // XMVectorPow (rw::math::vpu::Pow)
+#include "GameShared/GameClasses/Numeric/CgsVPUConstantInitializers.h"   // CgsNumeric::GetVecFloat_90
 #include <algorithm>  // std::min / std::max (the driving spine's vmaxfp/vminfp lowerings)
 #include <cstring>    // std::memcpy (controls/engine state copies)
 #include <cmath>      // speed magnitudes and scalar arithmetic

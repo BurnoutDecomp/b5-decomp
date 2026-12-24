@@ -20,6 +20,8 @@
 #include "GameSource/Physics/VehicleManager/BrnPotentialContactAverager.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (the streamed asserts)
+#include "rw/math/vpu/vector3_operation.h"   // GetVector3_YAxis
 
 #include <cmath>   // sqrtf (the vrsqrtefp + 2 Newton steps the console inlines)
 #define CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"

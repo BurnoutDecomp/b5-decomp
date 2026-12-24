@@ -9,6 +9,10 @@
 #include <cstddef>   // offsetof
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
+// The XDK headers define min and max as macros.
+#undef min
+#undef max
+
 // ARTIST compiled this file as RaceCarPhysics.cpp through the BrnPhysicsUnity2 unity (string 0x820920D0), so
 // the showtime accessors' asserts name the unity path (RaceCarPhysics.cpp:1196..1534 below).
 #define KAC_RACECARPHYSICS_FILE \

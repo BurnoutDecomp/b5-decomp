@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationModuleIO.h"    // InputBuffer::GetAddRigidBodyQueue (AddToSim)
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationIO_Events.h"   // InAddRigidBody / NewRigidBody (AddToSim)
 #include "rw/physics/inertia.h"                                             // rw::physics::Inertia setters (AddToSim)
+#include "rw/math/vpu/matrix44affine_operation.h"                          // TransformVector
 
 // ============================================================================
 // BrnPhysics::Deformation::PhysicalWheel -- per-frame body for the lean detached-wheel
