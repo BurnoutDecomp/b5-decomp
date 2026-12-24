@@ -57,7 +57,14 @@ public:
     // its callers (mp3Stop 0x82B81E68..0x82B81EA8). The client leaves the list; the caller tests and clears it.
     static void RemoveVariableTimerClient(VariableTimerClient* apClient)
     {
-        gVariableTimerList.Remove(&apClient->ln);
+        if (apClient->pClientFunc != 0)
+        {
+            gVariableTimerList.Remove(&apClient->ln);
+            apClient->ln.SetNext(0);
+            apClient->ln.SetPrev(0);
+            apClient->pClientFunc = 0;
+            apClient->pClientData = 0;
+        }
     }
 };
 

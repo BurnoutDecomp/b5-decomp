@@ -33,6 +33,7 @@
 // ===========================================================================
 
 #include "types.hpp"
+#include "SDKs/EATech/include/NFSMix/MixerMemBase.hpp"
 
 // The bound master-mix channel proc lives in the NFS mix record vocabulary; the
 // channel holds it by pointer only, so a forward declaration suffices here (the
@@ -63,7 +64,7 @@ namespace Nicotine
 // ---------------------------------------------------------------------------
 f32 SnapshotVolumeCurve(f32 lfRatio, int liCurveType);
 
-struct SnapshotChannel
+struct SnapshotChannel : public MixerMemBase
 {
     // ---- layout (offsets verified against the X360 accessors + mixer bodies) ----
     s16   mi16TargetVolume;  // [0x00] target millibel volume
@@ -82,6 +83,23 @@ struct SnapshotChannel
     //   blend = SnapshotVolumeCurve(ratio, curve);
     //   return mi16BaseVolume + (s16)trunc(blend * (mi16TargetVolume - mi16BaseVolume));
     s16 GetCurrentVolume();
+
+    // Start a ramp from the current volume. The name is the X360 audio PDB's; ARTIST inlines it with the
+    // volume and time read before the GetCurrentVolume call (0x82B47868..0x82B4788C, 0x82B47C20..0x82B47C38).
+    void SetNewTarget(s16 li16Volume, f32 lfAttackTime)
+    {
+        mi16BaseVolume   = GetCurrentVolume();
+        mfElapsed        = 0.0f;
+        mfDuration       = lfAttackTime;
+        mi16TargetVolume = li16Volume;
+    }
+
+    // Advance the ramp clock (the PDB's SnapshotChannel::Update; ARTIST 0x82B47D58..0x82B47D74, inlined).
+    void Update(float lfDeltaTime)
+    {
+        if (mfElapsed <= mfDuration)
+            mfElapsed += lfDeltaTime;
+    }
 
     // GetFinalVolume @ 0x82B472B8: this channel's current volume, plus -- when a
     // ceiling channel is linked -- the ceiling's (recursive) final volume,

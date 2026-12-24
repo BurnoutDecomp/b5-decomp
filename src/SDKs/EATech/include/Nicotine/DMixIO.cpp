@@ -59,8 +59,8 @@ int DMixIO::GetDMixOutput(int iSlot, int ePreset)
         return 0;
 
     // Odd slots live in the high 16 bits of the packed int, even in the low.
-    int iShift  = (16 * iSlot) & 0x10;
     int iPacked = lpiOutput[iSlot >> 1];
+    int iShift  = (iSlot & 1) << 4;
 
     switch (ePreset)
     {
@@ -108,7 +108,7 @@ DMixIO* DMixIO::TurnOnMixOutput()
 //   byte +4 is the high half of m_ID, so this selects numeric bits [23:16].
 int DMixIO::GetStateID()
 {
-    return (m_ID >> 16) & 0xFF;
+    return static_cast<u16>(m_ID >> 16) & 0xFF;
 }
 
 // GetSFX_ID @ 0x82B449C8

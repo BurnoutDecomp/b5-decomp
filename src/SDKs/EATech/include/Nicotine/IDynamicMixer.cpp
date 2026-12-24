@@ -3,8 +3,6 @@
 #include "SDKs/EATech/include/NFSMix/NFSLiveLink.hpp"
 #include "SDKs/EATech/include/NFSMix/MixerAllocator.hpp"   // off_83250004 mixer allocator
 #include "SDKs/EATech/include/Nicotine/SnapshotMixer.hpp"  // the snapshot mixer this drives
-#include <new>                                              // placement new
-#include <cstring>
 
 // ===========================================================================
 //  Nicotine::IDynamicMixer -- the CgsSound -> NFS-mix seam. Reconstructed store-for-store
@@ -33,16 +31,12 @@ IDynamicMixer* g_pDynamicMixer = 0;
 //   dword_8324FFFC = this;
 // ---------------------------------------------------------------------------
 IDynamicMixer::IDynamicMixer()
-    : miCamState(-1)        // +0x04
-    , mMixMaster(0)         // +0x08
-    , mLiveLink(0)          // +0x0C
-    , mpSnapshot(0)         // +0x1C
 {
-    mCreateParams.mPrintSelect   = 0; // +0x10
-    mCreateParams.NumMixStates   = 0; // +0x14
-    mCreateParams.MixerAllocator = 0; // +0x18
-
     g_pDynamicMixer = this;           // dword_8324FFFC
+    mMixMaster = 0;
+    mLiveLink  = 0;
+    mpSnapshot = 0;
+    miCamState = -1;
 }
 
 // ---------------------------------------------------------------------------
@@ -56,21 +50,12 @@ IDynamicMixer::IDynamicMixer()
 // ---------------------------------------------------------------------------
 IDynamicMixer::~IDynamicMixer()
 {
-    if (mMixMaster)                       // +0x08
-    {
-        mMixMaster->~NFSMixMaster();
-        g_pMixerAllocator->Free(mMixMaster, 0);
-    }
-
-    if (mpSnapshot)                       // +0x1C -- freed raw (no dtor in the asm)
-        g_pMixerAllocator->Free(mpSnapshot, 0);
-
+    if (mMixMaster)
+        delete mMixMaster;
+    if (mpSnapshot)
+        delete mpSnapshot;
     if (mLiveLink)
-    {
-        // The native destructor call at 0x8284CB38 is an empty body.
-        mLiveLink->~NFSLiveLink();
-        g_pMixerAllocator->Free(mLiveLink, 0);
-    }
+        delete mLiveLink;
 }
 
 // ---------------------------------------------------------------------------
@@ -102,18 +87,13 @@ void IDynamicMixer::CreateInstance(const MAP_CREATE_PARAMS* lpParams)
     // off_83250004 = the create-params' allocator (asm stores it UNCONDITIONALLY).
     g_pMixerAllocator = lpParams->MixerAllocator;
 
-    void* lpMasterMem = g_pMixerAllocator->Alloc(sizeof(NFSMixMaster), "NFSMixMaster", 0);
-    mMixMaster = lpMasterMem ? new (lpMasterMem) NFSMixMaster() : 0;
+    mMixMaster = new ("NFSMixMaster") NFSMixMaster();
     mMixMaster->mNumStates = lpParams->NumMixStates; // *(v4+8) = *(a2+4)
 
-    void* lpSnapMem = g_pMixerAllocator->Alloc(sizeof(SnapshotMixer), "SnapshotMixer", 0);
-    if (lpSnapMem)
-        std::memset(lpSnapMem, 0, sizeof(SnapshotMixer));
-    mpSnapshot = static_cast<SnapshotMixer*>(lpSnapMem);
+    mpSnapshot = new ("SnapshotMixer") SnapshotMixer();
     mpSnapshot->Construct(this);         // owner = this
 
-    void* lpLiveLinkMem = g_pMixerAllocator->Alloc(sizeof(NFSLiveLink), "NFSLiveLink", 0);
-    mLiveLink = lpLiveLinkMem ? new (lpLiveLinkMem) NFSLiveLink(this) : 0;
+    mLiveLink = new ("NFSLiveLink") NFSLiveLink(this);
 }
 
 // ---------------------------------------------------------------------------

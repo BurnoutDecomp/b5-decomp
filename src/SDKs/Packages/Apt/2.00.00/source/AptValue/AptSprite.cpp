@@ -1,5 +1,7 @@
 #include "SDKs/Packages/Apt/2.00.00/source/AptValue/AptSprite.h"
 
+#include <string.h>   // strcmp
+
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   SpriteMembersIndex::in_word_set @ 0x82AD6800
 //   SpriteMembersIndex::hash        @ 0x82AD6798
@@ -19,37 +21,17 @@
 const SpriteMembersIndex::Entry*
 SpriteMembersIndex::in_word_set(const char* lpcStr, unsigned int luLen)
 {
-    // Length gate: only words of length [MIN_WORD_LENGTH .. MAX_WORD_LENGTH].
-    if (luLen - MIN_WORD_LENGTH > MAX_WORD_LENGTH - MIN_WORD_LENGTH)   // (a2 - 2) > 0x12
-        return 0;
-
-    const unsigned int luKey = hash(lpcStr, luLen);                   // v3
-    if (luKey > MAX_HASH_VALUE)                                       // v3 > 0x119
-        return 0;
-
-    // Direct hash index into the wordlist (X360: &off_82F78FD8 + 2 * v3).
-    const Entry* lpEntry = &wordlist[luKey];                          // result
-    const char*  lpcName = lpEntry->mpcName;                          // *result
-
-    if ((unsigned char)lpcStr[0] != (unsigned char)lpcName[0])        // *a1 != **result
-        return 0;
-
-    const char* lpcN = lpcName + 1;                                   // v5 = *result + 1
-    const char* lpcS = lpcStr  + 1;                                   // v6 = a1 + 1
-    int liDiff;                                                       // v7
-    do
+    if (luLen <= MAX_WORD_LENGTH && luLen >= MIN_WORD_LENGTH)
     {
-        liDiff = (unsigned char)*lpcS - (unsigned char)*lpcN;         // v7 = *v6 - *v5
-        if (*lpcS == '\0')                                            // !*v6
-            break;
-        ++lpcS;
-        ++lpcN;
+        const unsigned int luKey = hash(lpcStr, luLen);
+        if (luKey <= MAX_HASH_VALUE)
+        {
+            const char* lpcName = wordlist[luKey].mpcName;
+            if (*lpcStr == *lpcName && !strcmp(lpcStr + 1, lpcName + 1))
+                return &wordlist[luKey];
+        }
     }
-    while (liDiff == 0);                                              // while ( !v7 )
-
-    if (liDiff != 0)                                                  // if ( v7 )
-        return 0;
-    return lpEntry;                                                   // return result
+    return 0;
 }
 
 // --- gperf hash (asso_values[] @ 0x82F725B0) -----------------------------
@@ -58,34 +40,30 @@ SpriteMembersIndex::in_word_set(const char* lpcStr, unsigned int luLen)
 // h += asso_values[str[1]]                  (len >= 2 -- always true past the gate)
 // h += asso_values[str[5]]                  (len >= 6)
 // h += asso_values[str[7]]                  (len >= 8)
-// The X360 control flow (LABEL_5 / LABEL_7 fall-through with the len 1/5/7
-// branch points) is preserved structurally below.
 unsigned int
 SpriteMembersIndex::hash(const char* lpcStr, unsigned int luLen)
 {
-    const unsigned char* lpucStr = (const unsigned char*)lpcStr;     // a1
-    unsigned int luHashVal = luLen;                                  // a2
+    const unsigned char* lpucStr = (const unsigned char*)lpcStr;
+    int liHashVal = luLen;
 
-    if (luLen != 1)
+    // gperf's fall-through switch over the key positions 7, 5, 1 and 0.
+    switch (liHashVal)
     {
-        if (luLen > 1)
-        {
-            if (luLen <= 5)
-            {
-                // len in [2..5]: positions 1 then 0 only.
-                luHashVal += asso_values[lpucStr[1]];
-                return asso_values[lpucStr[0]] + luHashVal;
-            }
-            if (luLen > 7)
-                luHashVal += asso_values[lpucStr[7]];                // len >= 8
-            luHashVal += asso_values[lpucStr[5]];                    // len >= 6
-        }
-        // (len <= 1 with len != 1 is unreachable past the length gate; it would
-        //  fall through to add position 7 -- harmless, omitted.)
-        luHashVal += asso_values[lpucStr[1]];
-        return asso_values[lpucStr[0]] + luHashVal;
+        default:
+            liHashVal += asso_values[lpucStr[7]];
+        case 7:
+        case 6:
+            liHashVal += asso_values[lpucStr[5]];
+        case 5:
+        case 4:
+        case 3:
+        case 2:
+            liHashVal += asso_values[lpucStr[1]];
+        case 1:
+            liHashVal += asso_values[lpucStr[0]];
+            break;
     }
-    return asso_values[lpucStr[0]] + luHashVal;                      // len == 1
+    return liHashVal;
 }
 
 // ===========================================================================

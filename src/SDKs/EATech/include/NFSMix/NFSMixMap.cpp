@@ -1414,7 +1414,7 @@ int NFSMixMap::AllocateMixerMemory()
         lpAlloc->Alloc(sizeof(NFSMixMapState) * m_nStateMapCount, "NFSMixMapState Object Memory", 0));
     m_pStateProcMemBlock = reinterpret_cast<NFSMixMapState**>(lpStateMem);
     for (int li = 0; li < m_nStateMapCount; ++li)   // +0xA8
-        new (&lpStateMem[li]) NFSMixMapState();
+        ::new (&lpStateMem[li]) NFSMixMapState();
 
     m_pScalePtrArray = static_cast<int**>(          // +0x180 (packed ids / object ptrs)
         lpAlloc->Alloc(sizeof(int*) * m_ScaleParamsAdded, "Scale Input Ptr Array Block", 0));

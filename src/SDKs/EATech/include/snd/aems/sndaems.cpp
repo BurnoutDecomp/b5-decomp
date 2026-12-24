@@ -554,6 +554,8 @@ void CsisFunctionCallback(Csis::Parameter* apParameters, void* apClientData)
     lpState->mbTriggered = 1;
 }
 
+SNDAEMS sndaems;   // ARTIST 0x832775EC
+
 namespace Snd9
 {
 
@@ -627,20 +629,9 @@ inline void SetFxBusSubMix(rw::audio::core::PlugIn* apSubMix)
         gpAemsFxBusSubMix = apSubMix;
 }
 
-// The process-global AEMS module-bank registry (0x832775F0, behind gInstanceUpdateList at 0x832775EC): a ListDStack
-// whose head is the address of the first bank's embedded link (bank +0x50), not the bank base. Banks are pushed onto
-// it by SNDAEMS_addmodulebank, removed by RemoveModuleBankHandler.
-rw::audio::core::ListDStack gModuleBankList;
-
 namespace
 {
 
-// ARTIST 0x832775EC: the live instances of every module, newest first (the bank registry head follows it at +4).
-rw::audio::core::ListDStack gInstanceUpdateList;
-
-rw::audio::core::TimerHandle gAemsTimerHandle;
-bool gbAemsTimerAdded = false;
-f32 gfAemsTimerPeriod = -1.0f;
 f32 gfAemsStepMilliseconds = 0.0f;
 
 
@@ -695,20 +686,12 @@ AemsUpdateFunction gapAemsUpdateFunctions[40] =
 
 struct ModuleInstanceHeader
 {
-    rw::audio::core::ListDNode mModuleLink;
-    rw::audio::core::ListDNode mUpdateLink;
+    CListDNode mModuleLink;
+    CListDNode mUpdateLink;
     const u8* mpProgram;
     u8* mpData;
 };
 
-void RemoveAemsTimer()
-{
-    if (!gbAemsTimerAdded)
-        return;
-    rw::audio::core::System::GetInstance()->mTimerManager.RemoveTimer(&gAemsTimerHandle);
-    gbAemsTimerAdded = false;
-    gfAemsTimerPeriod = -1.0f;
-}
 }
 
 // One record slot queued into the audio System's deferred-command ring by
@@ -731,66 +714,56 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
     rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
     lpSystem->Lock();
 
-    // Locate the registered bank whose handle matches (registry is threaded through
-    // each bank's embedded +0x50 link, so recover the owning bank with container-of).
-    ModuleBank* lpBank = 0;
-    for (rw::audio::core::ListDNode* lpLink = gModuleBankList.GetHead(); lpLink; lpLink = lpLink->pnext)
+    s32 liResult = KI_MODULE_BANK_NOT_FOUND;
+    CListDNode* lpLink = sndaems.modulebank.GetHead();
+    while (lpLink)
     {
-        ModuleBank* lpCandidate = ModuleBankFromLink(lpLink);
-        if (lpCandidate->miModuleBankHandle == aiBankHandle)
+        ModuleBank* lpBank = ModuleBankFromLink(lpLink);
+        if (aiBankHandle == lpBank->miModuleBankHandle)
         {
-            lpBank = lpCandidate;
+            ModuleRecord* lpRecord = reinterpret_cast<ModuleRecord*>(
+                reinterpret_cast<u8*>(lpBank) + lpBank->miModuleOffset);
+            for (s32 liModule = 0; liModule < lpBank->muModuleCount; ++liModule)
+            {
+                Csis::Class::UnsubscribeConstructorFast(
+                    &lpRecord->mClassHandle, &lpRecord->mConstructorNode);
+
+                u8* lpInstance = reinterpret_cast<u8*>(lpRecord->mInstanceList.GetHead());
+                while (lpInstance)
+                {
+                    u8* lpNext = *reinterpret_cast<u8**>(lpInstance);
+                    AemsDef::DESTROYSTATE* lpSubscriber =
+                        reinterpret_cast<AemsDef::DESTROYSTATE*>(
+                            lpInstance + lpRecord->miDestroyDataOffset);
+                    lpSubscriber->miDestroyPending = 1;
+                    SNDAEMSI_updatedestroy(lpSubscriber);
+                    lpInstance = lpNext;
+                }
+                lpRecord = NextModuleRecord(lpRecord);
+            }
+
+            // Free the bank's auxiliary allocation, mark it removed, and queue a deferred
+            // RemoveModuleBankHandler command onto the System's command ring (one
+            // RemoveModuleBankCommand slot -- 12 bytes on the X360).
+            if (lpBank->mpStreamFilePath)
+            {
+                rw::audio::core::System::GetInstance()->Free(lpBank->mpStreamFilePath, 0);
+            }
+            lpBank->miBankState = BANKSTATE_REMOVING;
+
+            const u32 luCursor = lpSystem->muDeferredRingCursor;
+            RemoveModuleBankCommand* lpCmd = reinterpret_cast<RemoveModuleBankCommand*>(
+                lpSystem->mpDeferredRingBase + luCursor);
+            // ARTIST 82B72358 advances by the native 12-byte command.
+            lpSystem->muDeferredRingCursor =
+                luCursor + static_cast<u32>(sizeof(RemoveModuleBankCommand)); // X360: +0xC
+            lpCmd->handler  = &Snd9::RemoveModuleBankHandler;
+            lpCmd->pObject   = 0;
+            lpCmd->miBankHandle = aiBankHandle;
+            liResult = RESULT_OK;
             break;
         }
-    }
-
-    s32 liResult;
-    if (!lpBank)
-    {
-        liResult = KI_MODULE_BANK_NOT_FOUND;
-    }
-    else
-    {
-        ModuleRecord* lpRecord = reinterpret_cast<ModuleRecord*>(
-            reinterpret_cast<u8*>(lpBank) + lpBank->miModuleOffset);
-        for (u32 luModule = 0; luModule < lpBank->muModuleCount; ++luModule)
-        {
-            Csis::Class::UnsubscribeConstructorFast(
-                &lpRecord->mClassHandle, &lpRecord->mConstructorNode);
-
-            u8* lpInstance = reinterpret_cast<u8*>(lpRecord->mInstanceList.GetHead());
-            while (lpInstance)
-            {
-                u8* lpNext = *reinterpret_cast<u8**>(lpInstance);
-                AemsDef::DESTROYSTATE* lpSubscriber =
-                    reinterpret_cast<AemsDef::DESTROYSTATE*>(
-                        lpInstance + lpRecord->miDestroyDataOffset);
-                lpSubscriber->miDestroyPending = 1;
-                SNDAEMSI_updatedestroy(lpSubscriber);
-                lpInstance = lpNext;
-            }
-            lpRecord = NextModuleRecord(lpRecord);
-        }
-
-        // Free the bank's auxiliary allocation, mark it removed, and queue a deferred
-        // RemoveModuleBankHandler command onto the System's command ring (one
-        // RemoveModuleBankCommand slot -- 12 bytes on the X360).
-        if (lpBank->mpStreamFilePath)
-        {
-            lpSystem->Free(lpBank->mpStreamFilePath, 0);
-        }
-        lpBank->miBankState = BANKSTATE_REMOVING;
-
-        const u32 luCursor = lpSystem->muDeferredRingCursor;
-        RemoveModuleBankCommand* lpCmd = reinterpret_cast<RemoveModuleBankCommand*>(
-            lpSystem->mpDeferredRingBase + luCursor);
-        // ARTIST 82B72358 advances by the native 12-byte command.
-        lpSystem->muDeferredRingCursor =
-            luCursor + static_cast<u32>(sizeof(RemoveModuleBankCommand)); // X360: +0xC
-        lpCmd->handler  = &Snd9::RemoveModuleBankHandler;
-        lpCmd->pObject   = 0;
-        lpCmd->miBankHandle = aiBankHandle;
-        liResult = 0;
+        lpLink = lpBank->mLn.GetNext();
     }
 
     lpSystem->Unlock();
@@ -810,15 +783,22 @@ bool IsModuleBankRemoved(s32 aiBankHandle)
     rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
     lpSystem->Lock();
 
-    bool lbRemoved = true;
-    for (rw::audio::core::ListDNode* lpLink = gModuleBankList.GetHead(); lpLink; lpLink = lpLink->pnext)
+    // The X360 audio PDB lists the label `removed` in this function.
+    bool lbRemoved;
+    CListDNode* lpLink = sndaems.modulebank.GetHead();
+    while (lpLink)
     {
-        if (aiBankHandle == ModuleBankFromLink(lpLink)->miModuleBankHandle)
+        ModuleBank* lpBank = ModuleBankFromLink(lpLink);
+        if (aiBankHandle == lpBank->miModuleBankHandle)
         {
             lbRemoved = false;
-            break;
+            goto removed;
         }
+        lpLink = lpBank->mLn.GetNext();
     }
+    lbRemoved = true;
+
+removed:
 
     lpSystem->Unlock();
     return lbRemoved;
@@ -1265,27 +1245,29 @@ void InterpretModule(void* apCode, void* apData)
 }
 
 // ----------------------------------------------------------------------------
-// Snd9::RemoveModuleBankHandler @0x82B71650 / XB1 native-8 sub_14096C1F0.
+// Snd9::RemoveModuleBankHandler @0x82B71650. Takes the bank off the registry; with the last bank gone the AEMS node
+// leaves the variable timer list (0x82B716D4..0x82B71714). The X360 audio PDB lists the label `done`.
 // ----------------------------------------------------------------------------
 int RemoveModuleBankHandler(rw::audio::core::Command * apCommand)
 {
     Aems::RemoveModuleBankCommand* lpCommand =
         static_cast<Aems::RemoveModuleBankCommand*>(apCommand);
 
-    for (rw::audio::core::ListDNode* lpLink = Aems::gModuleBankList.GetHead();
-         lpLink; lpLink = lpLink->pnext)
+    CListDNode* lpLink = sndaems.modulebank.GetHead();
+    while (lpLink)
     {
         Aems::ModuleBank* lpBank = Aems::ModuleBankFromLink(lpLink);
-        if (lpBank->miModuleBankHandle != lpCommand->miBankHandle)
-            continue;
+        if (lpCommand->miBankHandle == lpBank->miModuleBankHandle)
+        {
+            sndaems.modulebank.Remove(&lpBank->mLn);
+            if (sndaems.modulebank.GetHead() == 0)
+                gVariableTimerList.Remove(&sndaems.variabletimerclient.ln);
+            goto done;
+        }
+        lpLink = lpBank->mLn.GetNext();
+    }
 
-        Aems::gModuleBankList.Remove(lpLink);
-        break;
-    }
-    if (!Aems::gModuleBankList.GetHead())
-    {
-        Aems::RemoveAemsTimer();
-    }
+done:
     return static_cast<int>(sizeof(Aems::RemoveModuleBankCommand));
 }
 
@@ -1624,7 +1606,7 @@ int SNDAEMSI_updaterandomshuffle(AemsDef::RANDOMSHUFFLESTATE* apState)
         return apState->miCurrent;
 
     const u16 luCursor = apState->muCursor;
-    const u32 luPick = luCursor + iSNDrandom() % static_cast<u32>(apState->muLimit - apState->miCycleComplete - luCursor);
+    const u32 luPick = iSNDrandom() % static_cast<u32>(apState->muLimit - apState->miCycleComplete - luCursor) + luCursor;
     if (apState->muValueWidth == 1)
     {
         apState->miCurrent = apState->maValues[luPick];
@@ -2063,7 +2045,7 @@ void SNDAEMSI_resolvemodulebank(AemsDef::ModuleBank* apModuleBank, AemsDef::FUNC
     sndgs.aemsrestore = &SNDAEMSI_restore;
     SNDSYS_entercritical();
 
-    Snd9::Aems::gModuleBankList.Push(&apModuleBank->mLn);
+    sndaems.modulebank.Push(&apModuleBank->mLn);
     apModuleBank->miBankState = Snd9::BANKSTATE_ADDED;
 
     u8* lpBank = reinterpret_cast<u8*>(apModuleBank);
@@ -2106,8 +2088,8 @@ void SNDAEMSI_resolvemodulebank(AemsDef::ModuleBank* apModuleBank, AemsDef::FUNC
     for (s32 liModule = 0; liModule < apModuleBank->muModuleCount; ++liModule)
     {
         lpModule->mConstructorNode.mpClientData = lpModule;
-        lpModule->mpProgram = lpBank + reinterpret_cast<u32>(lpModule->mpProgram);
-        lpModule->mpInstanceTemplate = lpBank + reinterpret_cast<u32>(lpModule->mpInstanceTemplate);
+        lpModule->mpProgram = reinterpret_cast<u32>(lpModule->mpProgram) + lpBank;
+        lpModule->mpInstanceTemplate = reinterpret_cast<u32>(lpModule->mpInstanceTemplate) + lpBank;
         lpModule->mConstructorNode.mpfnConstructor = &SNDAEMSI_CreateModuleInstance;
         Csis::Class::SubscribeConstructorFast(&lpModule->mClassHandle, &lpModule->mConstructorNode);
         s32* lpOffsets = Snd9::Aems::ModuleRecordOffsets(lpModule);
@@ -2196,9 +2178,9 @@ void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
 
             ModuleInstanceHeader* lpHeader = reinterpret_cast<ModuleInstanceHeader*>(lpInstance);
             lpModule->mInstanceList.Push(&lpHeader->mModuleLink);
-            lpHeader->mpProgram = static_cast<const u8*>(lpModule->mpProgram);
             lpHeader->mpData = lpInstance + sizeof(ModuleInstanceHeader);
-            gInstanceUpdateList.Push(&lpHeader->mUpdateLink);
+            lpHeader->mpProgram = static_cast<const u8*>(lpModule->mpProgram);
+            sndaems.timerclient.Push(&lpHeader->mUpdateLink);
 
             u8* lpCursor = lpHeader->mpData;
             if (lpModule->mbHasDestructor)
@@ -2246,9 +2228,9 @@ int SNDAEMSI_updatedestroy(AemsDef::DESTROYSTATE* apState)
     using namespace Snd9::Aems;
     if (apState->miDestroyPending)
     {
+        apState->mpModule->mInstanceList.Remove(reinterpret_cast<CListDNode*>(apState->mpInstance));
+        sndaems.timerclient.Remove(reinterpret_cast<CListDNode*>(apState->mpInstance + 8));
         u8* lpCursor = apState->mpInstance + 0x18;
-        apState->mpModule->mInstanceList.Remove(reinterpret_cast<rw::audio::core::ListDNode*>(apState->mpInstance));
-        gInstanceUpdateList.Remove(reinterpret_cast<rw::audio::core::ListDNode*>(apState->mpInstance + 8));
 
         if (apState->mpModule->mbHasDestructor)
         {

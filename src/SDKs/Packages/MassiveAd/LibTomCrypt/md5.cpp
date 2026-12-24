@@ -73,7 +73,7 @@ static const ulong32 Korder[64] = {
     0xF7537E82UL, 0xBD3AF235UL, 0x2AD7D2BBUL, 0xEB86D391UL
 };
 
-static int _md5_compress(hash_state* md, unsigned char* buf)
+static void _md5_compress(hash_state* md, unsigned char* buf)
 {
     ulong32 i, W[16], a, b, c, d, t;
 
@@ -117,16 +117,13 @@ static int _md5_compress(hash_state* md, unsigned char* buf)
     md->md5.state[1] = md->md5.state[1] + b;
     md->md5.state[2] = md->md5.state[2] + c;
     md->md5.state[3] = md->md5.state[3] + d;
-
-    return CRYPT_OK;
 }
 
-static int md5_compress(hash_state* md, unsigned char* buf)
+// No result: ARTIST's md5_process tests nothing after the call (0x82BDD040..0x82BDD054).
+static void md5_compress(hash_state* md, unsigned char* buf)
 {
-    int err;
-    err = _md5_compress(md, buf);
+    _md5_compress(md, buf);
     burn_stack(sizeof(ulong32) * 21);
-    return err;
 }
 
 void md5_init(hash_state* md)
@@ -147,7 +144,6 @@ void md5_init(hash_state* md)
 int md5_process(hash_state* md, const unsigned char* in, unsigned long inlen)
 {
     unsigned long n;
-    int err;
     if (!md)
     {
         crypt_argchk("md != NULL", ".\\md5.c", 218);
@@ -164,10 +160,7 @@ int md5_process(hash_state* md, const unsigned char* in, unsigned long inlen)
     {
         if (md->md5.curlen == 0 && inlen >= 64)
         {
-            if ((err = md5_compress(md, (unsigned char*)in)) != CRYPT_OK)
-            {
-                return err;
-            }
+            md5_compress(md, (unsigned char*)in);
             md->md5.length += 64 * 8;
             in += 64;
             inlen -= 64;
@@ -185,10 +178,7 @@ int md5_process(hash_state* md, const unsigned char* in, unsigned long inlen)
             inlen -= n;
             if (md->md5.curlen == 64)
             {
-                if ((err = md5_compress(md, md->md5.buf)) != CRYPT_OK)
-                {
-                    return err;
-                }
+                md5_compress(md, md->md5.buf);
                 md->md5.length += 8 * 64;
                 md->md5.curlen = 0;
             }

@@ -16,6 +16,11 @@ extern NFSMixMaster* g_pNFSMixMaster;
 static float g_fMonitorTime = 0.0f; // flt_83250010
 namespace Nicotine { extern SnapshotMixer* g_pSnapshotMixer; }
 
+// Called by ~IDynamicMixer at 0x82B44E54; the empty body is folded at 0x8284CB38.
+NFSLiveLink::~NFSLiveLink()
+{
+}
+
 NFSLiveLink::NFSLiveLink(Nicotine::IDynamicMixer* apMixer)
     : mpMixer(apMixer), mpRefreshedMap(0), mpRefreshedSnapshots(0)
 {

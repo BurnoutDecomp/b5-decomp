@@ -86,8 +86,7 @@ NFSMixMap* NFSMixMaster::CreateMainMainMap(int* lpMapData, int* lpSBActiveMasks)
     // X360: mixerSystem->Alloc(0x234, "NFSMixMap", 0) + placement ctor. On PC we
     // allocate sizeof(NFSMixMap) (the x64 size; X360 was 0x234 with 4-byte pointers)
     // through the mixer allocator and placement-construct.
-    void* lpMem = g_pMixerAllocator->Alloc(sizeof(NFSMixMap), "NFSMixMap", 0);
-    NFSMixMap* lpMap = lpMem ? new (lpMem) NFSMixMap() : 0;
+    NFSMixMap* lpMap = new ("NFSMixMap") NFSMixMap();
     m_pMainMixMap = lpMap;      // +0x00
 
     if (!lpMap)

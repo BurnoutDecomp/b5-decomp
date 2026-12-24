@@ -2,8 +2,6 @@
 #include "SDKs/EATech/include/Nicotine/IDynamicMixer.hpp"
 
 #include "SDKs/EATech/include/NFSMix/NFSMixMap.hpp"      // NFSMixMap::GetMasterMixChProc
-#include "SDKs/EATech/include/NFSMix/MixerAllocator.hpp" // g_pMixerAllocator (relocated InitSnapshots/DestroySnapshots)
-#include <cstring>                                        // std::memset (relocated InitSnapshots)
 #include "SDKs/EATech/include/NFSMix/NFSMixRecords.hpp"  // stMasterMixChProc / ...SharedData / ...Params
 #include "rw/core/stdc/stdc.h"                            // rw::core::stdc::MemCopy
 
@@ -15,7 +13,8 @@
 //  channel volumes into the bound NFS master-mix channel procs.
 //
 //  Range and type checks use IDynamicMixer::DMixAssert through the mixer owner.
-//  Snapshot timers use -1.0f for an inactive ramp and 0.0f for its completion.
+//  Snapshot timers use -1.0f for an inactive ramp and 0.0f for its completion. ARTIST reads every -1.0f of this file at
+//  0x82147C24, not at the pooled 0x820037C8: a constant of this file that no build names.
 // ===========================================================================
 
 namespace Nicotine
@@ -42,6 +41,84 @@ void SnapshotMixer::Construct(IDynamicMixer* lpOwner)
     mbOverride     = 0;         // +0x1D
 }
 
+// Nicotine::SnapshotMixer::InitSnapshots @0x82B47350 (targeted export 2026-08-07)
+// -- (re)build the per-channel ramp array + per-snapshot status array from the
+// loaded snapshot header. Store-for-store: teardown-if-built, bind the header +
+// counts, allocate/zero each array through the mixer allocator (off_83250004
+// vtbl+8, debug-named), then per-entry init (channels: all-zero + the ceiling
+// link; statuses: timer -1.0 == off, flags 0), and state -> 2 (built).
+//
+void SnapshotMixer::InitSnapshots(SnapshotHeader* lpHdr)
+{
+    if (meState == 2)                    // +0x08: already built -> tear down first
+        DestroySnapshots();
+
+    mpSnapshotHdr = lpHdr;
+    miNumChannels  = lpHdr->miNumChannels;
+    miNumSnapshots = lpHdr->miNumSnapshots;
+
+    if (miNumChannels > 0)
+    {
+        mpChannels = new ("SnapshotChannels") SnapshotChannel[miNumChannels]();
+
+        for (int i = 0; i < miNumChannels; ++i)
+        {
+            // Descriptor word 2 is the index of the ceiling channel, -1 = none.
+            const s32 liCeiling = mpSnapshotHdr->maChannels[i].mField08;
+            SnapshotChannel* lpCeiling = (liCeiling != -1) ? &mpChannels[liCeiling] : 0;
+
+            SnapshotChannel* lpChan = &mpChannels[i];
+            lpChan->mfElapsed        = 0.0f;
+            lpChan->mi16TargetVolume = 0;
+            lpChan->mfDuration       = 0.0f;
+            lpChan->mi16BaseVolume   = 0;
+            lpChan->mi16ProcVolume   = 0;
+            lpChan->mpMixChProc      = 0;
+            lpChan->mpCeiling        = lpCeiling;
+        }
+    }
+
+    if (miNumSnapshots > 0)
+    {
+        mpSnapshots = new ("SnapshotStatuses") SnapshotStatus[miNumSnapshots]();
+
+        for (int i = 0; i < miNumSnapshots; ++i)
+        {
+            SnapshotStatus* lpSnap = &mpSnapshots[i];
+            lpSnap->mfTimeRemaining = -1.0f;
+            lpSnap->mFlags          = 0;
+        }
+    }
+
+    meState = 2;                         // +0x08: built
+}
+
+// Nicotine::SnapshotMixer::DestroySnapshots @0x82B46D20 (targeted export
+// 2026-08-07) -- tear the snapshot/channel arrays back down. Built (state 2):
+// free each non-empty array through the mixer allocator (off_83250004 vtbl+0xC,
+// flag 0), zero the array/count/header fields, state -> 1. Not built: just
+// state -> 1.
+void SnapshotMixer::DestroySnapshots()
+{
+    if (meState == 2)                    // +0x08
+    {
+        if (miNumChannels > 0)           // +0x14
+            g_pMixerAllocator->Free(mpChannels, 0);    // vtbl+0xC
+        if (miNumSnapshots > 0)          // +0x18
+            g_pMixerAllocator->Free(mpSnapshots, 0);   // vtbl+0xC
+        mpChannels     = 0;              // +0x0C
+        mpSnapshots    = 0;              // +0x10
+        miNumChannels  = 0;              // +0x14
+        miNumSnapshots = 0;              // +0x18
+        mpSnapshotHdr  = 0;              // +0x04
+        meState        = 1;              // +0x08
+    }
+    else
+    {
+        meState = 1;                     // +0x08
+    }
+}
+
 // ---------------------------------------------------------------------------
 // GetChannel @0x82B47170 -- the per-channel ramp at liIndex.
 // ---------------------------------------------------------------------------
@@ -51,6 +128,46 @@ SnapshotChannel* SnapshotMixer::GetChannel(int liIndex)
     if (miNumChannels > 0)
         return &mpChannels[liIndex];
     return 0;
+}
+
+s16 SnapshotChannel::GetCurrentVolume()
+{
+    if (mfElapsed < mfDuration)
+    {
+        const f32 lfRatio = mfElapsed / mfDuration;
+        int liCurve = 7;
+        if (mi16BaseVolume <= mi16TargetVolume)
+            liCurve = 1;
+
+        const f32 lfBlend = SnapshotVolumeCurve(lfRatio, liCurve);
+        const f32 lfDelta = static_cast<f32>(mi16TargetVolume - mi16BaseVolume);
+        return static_cast<s16>(mi16BaseVolume + static_cast<s16>(lfDelta * lfBlend));
+    }
+    return mi16TargetVolume;
+}
+
+s16 SnapshotChannel::GetFinalVolume()
+{
+    if (mpCeiling)
+    {
+        int liVolume = static_cast<s16>(mpCeiling->GetFinalVolume() + GetCurrentVolume());
+        if (liVolume <= -10000)
+            liVolume = -10000;
+        return static_cast<s16>(liVolume);
+    }
+    return GetCurrentVolume();
+}
+
+// GetCeilingVolume @ 0x82B47338
+//   if (mpCeiling) return mpCeiling->GetFinalVolume();  else return 0;
+s16 SnapshotChannel::GetCeilingVolume()
+{
+    SnapshotChannel* lpCeiling = mpCeiling;   // lwz r3, 0xC(r3)
+    if (lpCeiling != 0)
+    {
+        return lpCeiling->GetFinalVolume();   // b GetFinalVolume (tail call, this = ceiling)
+    }
+    return 0;                                 // li r3, 0
 }
 
 // ---------------------------------------------------------------------------
@@ -83,20 +200,20 @@ int SnapshotMixer::GetSnapshotChannelId(int liChannelIdx)
 // ---------------------------------------------------------------------------
 SnapshotChannelData* SnapshotMixer::GetSnapshotChannel(int liSnapshotIdx, int liChannelId)
 {
-    // ARTIST guards on (&mpSnapshotHdr->maChannels != 0); a null header never reaches here.
-    if (mpSnapshotHdr == 0)
+    const SnapshotChannelDesc* lpDescs = mpSnapshotHdr->maChannels;
+    int liIndex = KI_CHANNEL_NOT_FOUND;
+    if (lpDescs == 0)
         return 0;
 
-    int liFound = -1;
-    for (int i = 0; i < miNumChannels && liFound < 0; ++i)
+    for (int i = 0; liIndex == KI_CHANNEL_NOT_FOUND && i < miNumChannels; ++i)
     {
-        if (mpSnapshotHdr->maChannels[i].mChannelId == static_cast<u32>(liChannelId))
-            liFound = i;
+        if (lpDescs[i].mChannelId == liChannelId)
+            liIndex = i;
     }
 
-    if (liFound < 0)
+    if (liIndex == KI_CHANNEL_NOT_FOUND)
         return 0;
-    return GetSnapshot(liSnapshotIdx) + liFound;
+    return &GetSnapshot(liSnapshotIdx)[liIndex];
 }
 
 // ---------------------------------------------------------------------------
@@ -191,10 +308,7 @@ void SnapshotMixer::SetSnapshotOverride(bool lbOverride)
         {
             SnapshotStatus* lpSnap = &mpSnapshots[i];
             if (lpSnap->mfTimeRemaining > 0.0f)
-            {
-                lpSnap->mfTimeRemaining = -1.0f;
-                lpSnap->mFlags &= 0xFE;
-            }
+                lpSnap->SetEnabled(false);
             if (lpSnap->mFlags & 1)
                 lpSnap->mFlags |= 4;
             else
@@ -234,16 +348,7 @@ void SnapshotMixer::Recall(int liSnapshotIdx)
     for (int i = 0; i < miNumChannels; ++i)
     {
         if (lpData[i].mTarget >> 16)
-        {
-            const f32 lfDuration = lpData[i].mDuration;
-            const u32 lTarget    = lpData[i].mTarget;
-            SnapshotChannel* lpChan = &mpChannels[i];
-            const int liCurrent = lpChan->GetCurrentVolume();
-            lpChan->mfElapsed        = 0.0f;
-            lpChan->mfDuration       = lfDuration;
-            lpChan->mi16BaseVolume   = static_cast<s16>(liCurrent);
-            lpChan->mi16TargetVolume = static_cast<s16>(lTarget);
-        }
+            mpChannels[i].SetNewTarget(lpData[i].GetVolume(), lpData[i].GetAttackTime());
     }
 }
 
@@ -258,15 +363,7 @@ void SnapshotMixer::Recall(int liSnapshotIdx, float lfDuration)
     for (int i = 0; i < miNumChannels; ++i)
     {
         if (lpData[i].mTarget >> 16)
-        {
-            const u32 luTarget = lpData[i].mTarget;
-            SnapshotChannel* lpChannel = &mpChannels[i];
-            const int liCurrent = lpChannel->GetCurrentVolume();
-            lpChannel->mfElapsed = 0.0f;
-            lpChannel->mfDuration = lfDuration;
-            lpChannel->mi16BaseVolume = static_cast<s16>(liCurrent);
-            lpChannel->mi16TargetVolume = static_cast<s16>(luTarget);
-        }
+            mpChannels[i].SetNewTarget(lpData[i].GetVolume(), lfDuration);
     }
 }
 
@@ -289,9 +386,10 @@ void SnapshotMixer::UpdateSnapshotChannelData(int liSnapshotIdx, const void* lpS
 // ---------------------------------------------------------------------------
 void SnapshotMixer::UpdateNicotineChannelData(int liMixChannelId)
 {
+    const SnapshotChannelDesc* lpDescs = mpSnapshotHdr->maChannels;
     for (int i = 0; i < miNumChannels; ++i)
     {
-        if (mpSnapshotHdr->maChannels[i].mMixChannelId == static_cast<u32>(liMixChannelId))
+        if (lpDescs[i].mMixChannelId == liMixChannelId)
         {
             SnapshotChannel* lpChan = &mpChannels[i];
             stMasterMixChProc* lpProc = lpChan->mpMixChProc;
@@ -309,16 +407,17 @@ void SnapshotMixer::UpdateNicotineChannelData(int liMixChannelId)
 // ---------------------------------------------------------------------------
 void SnapshotMixer::AttachToMixMap(NFSMixMap* lpMixMap)
 {
-    if (meState != 2 || lpMixMap == 0 || miNumSnapshots == 0 || miNumChannels <= 0)
+    if (meState != 2 || lpMixMap == 0 || miNumSnapshots == 0)
         return;
 
+    const SnapshotChannelDesc* lpDescs = mpSnapshotHdr->maChannels;
     for (int i = 0; i < miNumChannels; ++i)
     {
-        const u32 luId = mpSnapshotHdr->maChannels[i].mMixChannelId;
-        if (luId == 0)
+        const s32 liId = lpDescs[i].mMixChannelId;
+        if (liId == 0)
             continue;
 
-        const int liPacked = ((luId << 8) & 0xFF0000) | 0x20000000 | (luId & 0x100000FF);
+        const int liPacked = ((liId << 8) & 0xFF0000) | 0x20000000 | (liId & 0x100000FF);
         stMasterMixChProc* lpProc = lpMixMap->GetMasterMixChProc(liPacked);
 
         SnapshotChannel* lpChan = &mpChannels[i];
@@ -337,18 +436,14 @@ void SnapshotMixer::AttachToMixMap(NFSMixMap* lpMixMap)
 // ---------------------------------------------------------------------------
 void SnapshotMixer::UpdateMixerTargets()
 {
-    // FLAG (capacity unanchored, 2026-08-25 wave 1): the 66-slot stack array has no
-    // recovered X360 anchor (the console body's fixed stack frame implies SOME cap;
-    // 66 was carried over unannotated). Guarded against overrun until the real
-    // capacity is read from the asm frame -- a snapshot blob with more than 66
-    // active snapshots would otherwise smash the stack.
-    const int KI_MAX_ACTIVE_SNAPSHOTS = 66;
-    int laActive[KI_MAX_ACTIVE_SNAPSHOTS];
+    // The X360 audio PDB's name and size (int[64]); at r1+0x50 in ARTIST, which does not
+    // test for a full array (0x82B479E0..0x82B47A08).
+    int laiSnapshots[64];
     int liNumActive = 0;
-    for (int s = 0; s < miNumSnapshots && liNumActive < KI_MAX_ACTIVE_SNAPSHOTS; ++s)
+    for (int s = 0; s < miNumSnapshots; ++s)
     {
         if (mpSnapshots[s].mFlags & 1)
-            laActive[liNumActive++] = s;
+            laiSnapshots[liNumActive++] = s;
     }
     if (liNumActive == 0)
         return;
@@ -360,37 +455,29 @@ void SnapshotMixer::UpdateMixerTargets()
 
         for (int i = 0; i < liNumActive; ++i)
         {
-            const s16 liHi = static_cast<s16>(GetSnapshot(laActive[i])[ch].mTarget >> 16);
-            const s16 liLo = static_cast<s16>(GetSnapshot(laActive[i])[ch].mTarget);
+            const SnapshotChannelData* lpData = GetSnapshot(laiSnapshots[i]);
 
-            if (!lbFound)
+            if (lbFound)
             {
-                if (liHi > 0)
+                if (lpData[ch].GetDominance() > 0)
                 {
-                    lbFound = true;
-                    liBest  = i;
-                }
-                else if (liLo < static_cast<s16>(GetSnapshot(laActive[liBest])[ch].mTarget))
-                {
-                    liBest = i;
+                    if (lpData[ch].GetVolume() > GetSnapshot(laiSnapshots[liBest])[ch].GetVolume())
+                        liBest = i;
                 }
             }
-            else if (liHi > 0)
+            else if (lpData[ch].GetDominance() > 0)
             {
-                if (liLo > static_cast<s16>(GetSnapshot(laActive[liBest])[ch].mTarget))
-                    liBest = i;
+                lbFound = true;
+                liBest  = i;
+            }
+            else if (lpData[ch].GetVolume() < GetSnapshot(laiSnapshots[liBest])[ch].GetVolume())
+            {
+                liBest = i;
             }
         }
 
-        SnapshotChannelData* lpWin = GetSnapshot(laActive[liBest]);
-        const u32 lTarget    = lpWin[ch].mTarget;
-        const f32 lfDuration = lpWin[ch].mDuration;
-        SnapshotChannel* lpChan = &mpChannels[ch];
-        const int liCurrent = lpChan->GetCurrentVolume();
-        lpChan->mfElapsed        = 0.0f;
-        lpChan->mfDuration       = lfDuration;
-        lpChan->mi16BaseVolume   = static_cast<s16>(liCurrent);
-        lpChan->mi16TargetVolume = static_cast<s16>(lTarget);
+        const SnapshotChannelData* lpWin = &GetSnapshot(laiSnapshots[liBest])[ch];
+        mpChannels[ch].SetNewTarget(lpWin->GetVolume(), lpWin->GetAttackTime());
     }
 }
 
@@ -414,163 +501,31 @@ void SnapshotMixer::Update(float lfDeltaTime)
     // (2) snapshot hold timers + active-bit mirror.
     for (int i = 0; i < miNumSnapshots; ++i)
     {
-        SnapshotStatus* lpSnap = &mpSnapshots[i];
-        u8 lFlags = lpSnap->mFlags;
-        lFlags = (lFlags & 1) ? (lFlags | 2) : (lFlags & 0xFD);
-        const f32 lfTimer = lpSnap->mfTimeRemaining;
-        lpSnap->mFlags = lFlags;
-        if (lfTimer > 0.0f)
-        {
-            const f32 lfNext = lfTimer - lfDeltaTime;
-            lpSnap->mfTimeRemaining = lfNext;
-            if (lfNext <= 0.0f)
-            {
-                lpSnap->mfTimeRemaining = -1.0f;
-                lpSnap->mFlags = lFlags & 0xFE;
-            }
-        }
+        mpSnapshots[i].Update(lfDeltaTime);
     }
 
     // (3) advance each channel's ramp clock.
     for (int i = 0; i < miNumChannels; ++i)
     {
-        SnapshotChannel* lpChan = &mpChannels[i];
-        if (lpChan->mfElapsed <= lpChan->mfDuration)
-            lpChan->mfElapsed += lfDeltaTime;
+        mpChannels[i].Update(lfDeltaTime);
     }
 
     // (4) push each channel's resolved volume into its master-mix proc.
     for (int i = 0; i < miNumChannels; ++i)
     {
         SnapshotChannel* lpChan = &mpChannels[i];
-        stMasterMixChProc* lpProc = lpChan->mpMixChProc;
-        if (!lpProc)
-            continue;
-
-        int liVolume;
-        if (lpChan->mpCeiling)
+        if (lpChan->mpMixChProc)
         {
-            const int liCeiling = lpChan->mpCeiling->GetFinalVolume();
-            int liSum = static_cast<s16>(lpChan->GetCurrentVolume() + liCeiling);
-            if (liSum <= -10000)
-                liSum = -10000;
-            liVolume = static_cast<s16>(liSum);
+            const s16 liVolume = lpChan->GetFinalVolume();
+            lpChan->mpMixChProc->pMixChData_S->pMapParams->MixData =
+                (lpChan->mi16ProcVolume + liVolume) << 16;
         }
-        else
-        {
-            liVolume = lpChan->GetCurrentVolume();
-        }
-
-        lpProc->pMixChData_S->pMapParams->MixData =
-            (lpChan->mi16ProcVolume + static_cast<s16>(liVolume)) << 16;
     }
 }
 
 } // namespace Nicotine
 
 namespace Nicotine {
-    // Nicotine::SnapshotMixer::InitSnapshots @0x82B47350 (targeted export 2026-08-07)
-    // -- (re)build the per-channel ramp array + per-snapshot status array from the
-    // loaded snapshot header. Store-for-store: teardown-if-built, bind the header +
-    // counts, allocate/zero each array through the mixer allocator (off_83250004
-    // vtbl+8, debug-named), then per-entry init (channels: all-zero + the ceiling
-    // link; statuses: timer -1.0 == off, flags 0), and state -> 2 (built).
-    //
-    // FLAG (arg plumbing parked): the console entry receives the snapshot header
-    // blob in r4 (stw r30,4(r31) == mpSnapshotHdr = r4), forwarded through
-    // IDynamicMixer::InitSnapshots @0x82B44D68; the in-tree declaration chain is
-    // no-arg (SnapshotMixer.hpp / IDynamicMixer.hpp -- out of this TU's file set),
-    // so this body sources the header from mpSnapshotHdr, null-guarded, until the
-    // argument is threaded through those headers.
-    void SnapshotMixer::InitSnapshots(SnapshotHeader* lpHdr)
-    {
-        if (meState == 2)                    // +0x08: already built -> tear down first
-            DestroySnapshots();
-
-        if (lpHdr == 0)
-            return;                          // FLAG: guard for the un-threaded arg (the console derefs r4)
-        mpSnapshotHdr = lpHdr;               // stw 4(r31) -- re-stored after the teardown
-
-        // The serialized head words: [0] = snapshot count, [1] = channel count (blob +0x00/+0x04).
-        const s32* const lpCounts = reinterpret_cast<const s32*>(lpHdr->maHead);   // serialized blob head
-        miNumChannels  = lpCounts[1];        // +0x14 (serialized blob word 1)
-        miNumSnapshots = lpCounts[0];        // +0x18 (serialized blob word 0)
-
-        if (miNumChannels > 0)
-        {
-            // sizeof stride (console 24 == X360 sizeof SnapshotChannel; x64 widens),
-            // clamped to -1 past the console 0xAAAAAAA overflow guard.
-            const u32 luSize = (miNumChannels > 0xAAAAAAA)
-                ? 0xFFFFFFFFu
-                : static_cast<u32>(sizeof(SnapshotChannel)) * static_cast<u32>(miNumChannels);
-            SnapshotChannel* const lpChannels = static_cast<SnapshotChannel*>(
-                g_pMixerAllocator->Alloc(luSize, "SnapshotChannels", 0));   // off_83250004 vtbl+8
-            if (lpChannels)
-                std::memset(lpChannels, 0, luSize);
-            mpChannels = lpChannels;         // +0x0C (null on alloc failure, as shipped)
-
-            for (s32 li = 0; li < miNumChannels; ++li)
-            {
-                // Descriptor word 2 (serialized blob +0x18 + 12*li) = the CEILING channel index, -1 = none.
-                const s32 liCeiling = static_cast<s32>(lpHdr->maChannels[li].mField08);
-                SnapshotChannel& lrChannel = mpChannels[li];
-                lrChannel.mfElapsed        = 0.0f;   // +0x10 (stfs flt_82001CC0)
-                lrChannel.mi16TargetVolume = 0;      // +0x00 (sth)
-                lrChannel.mfDuration       = 0.0f;   // +0x14
-                lrChannel.mi16BaseVolume   = 0;      // +0x04 (sth)
-                lrChannel.mi16ProcVolume   = 0;      // +0x02 (sth)
-                lrChannel.mpMixChProc      = 0;      // +0x08
-                lrChannel.mpCeiling        = (liCeiling == -1) ? 0 : &mpChannels[liCeiling];   // +0x0C
-            }
-        }
-
-        if (miNumSnapshots > 0)
-        {
-            const u32 luSize = (miNumSnapshots > 0x1FFFFFFF)
-                ? 0xFFFFFFFFu
-                : static_cast<u32>(sizeof(SnapshotStatus)) * static_cast<u32>(miNumSnapshots);
-            SnapshotStatus* const lpStatuses = static_cast<SnapshotStatus*>(
-                g_pMixerAllocator->Alloc(luSize, "SnapshotStatuses", 0));   // off_83250004 vtbl+8
-            if (lpStatuses)
-                std::memset(lpStatuses, 0, luSize);
-            mpSnapshots = lpStatuses;        // +0x10
-
-            for (s32 li = 0; li < miNumSnapshots; ++li)
-            {
-                mpSnapshots[li].mfTimeRemaining = -1.0f;   // stfs flt_82147C24 (hold timer off)
-                mpSnapshots[li].mFlags          = 0;       // stb +4
-            }
-        }
-
-        meState = 2;                         // +0x08: built
-    }
-
-    // Nicotine::SnapshotMixer::DestroySnapshots @0x82B46D20 (targeted export
-    // 2026-08-07) -- tear the snapshot/channel arrays back down. Built (state 2):
-    // free each non-empty array through the mixer allocator (off_83250004 vtbl+0xC,
-    // flag 0), zero the array/count/header fields, state -> 1. Not built: just
-    // state -> 1.
-    void SnapshotMixer::DestroySnapshots()
-    {
-        if (meState == 2)                    // +0x08
-        {
-            if (miNumChannels > 0)           // +0x14
-                g_pMixerAllocator->Free(mpChannels, 0);    // vtbl+0xC
-            if (miNumSnapshots > 0)          // +0x18
-                g_pMixerAllocator->Free(mpSnapshots, 0);   // vtbl+0xC
-            mpChannels     = 0;              // +0x0C
-            mpSnapshots    = 0;              // +0x10
-            miNumChannels  = 0;              // +0x14
-            miNumSnapshots = 0;              // +0x18
-            mpSnapshotHdr  = 0;              // +0x04
-            meState        = 1;              // +0x08
-        }
-        else
-        {
-            meState = 1;                     // +0x08
-        }
-    }
-
     // The 512-entry snapshot volume-curve LUT (X360 rodata unk_82F86F88; dumped
     // bit-exact 2026-08-07, _data_volume_curve_lut: 2048 bytes of big-endian f32).
     // A monotonic 0.0 -> 1.0 ease table sampled at trunc(ratio * 511).
@@ -677,9 +632,8 @@ namespace Nicotine {
             }
             case 5:
             {
-                const f32 lfScale = 511.0f;
-                const s32 liIndex = static_cast<s32>(lfRatio * lfScale - lfScale);
-                return lfOne - *(KF_SnapshotVolumeCurve - liIndex);
+                const s32 liIndex = static_cast<s32>(lfRatio * 511.0f - 511.0f);   // 511.0f: 0x821478B0
+                return lfOne - KF_SnapshotVolumeCurve[-liIndex];
             }
             case 7:
             {

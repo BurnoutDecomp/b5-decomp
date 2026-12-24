@@ -16,55 +16,64 @@ namespace rw
     {
         void VideoRenderable::GetDataBufSizes(unsigned int liWidth, unsigned int liHeight, VideoFormat luFormat, unsigned int liPacked, u32* pOutSizes)
         {
-            if (luFormat < 2)
+            switch (luFormat)
             {
-                u32 luArea = static_cast<u32>(liWidth * liHeight);
+            case VIDEOFORMAT_YV12:
+            case VIDEOFORMAT_YV12_BORDER48:
                 if (liPacked == 1)
                 {
+                    pOutSizes[0] = ((liWidth * liHeight) / 2) * 3;
                     pOutSizes[1] = 0;
                     pOutSizes[2] = 0;
-                    pOutSizes[0] = 3 * (luArea >> 1);
                 }
                 else
                 {
-                    pOutSizes[0] = luArea;
-                    pOutSizes[1] = luArea >> 2;
-                    pOutSizes[2] = luArea >> 2;
+                    pOutSizes[0] = liWidth * liHeight;
+                    pOutSizes[1] = (liWidth * liHeight) / 4;
+                    pOutSizes[2] = (liWidth * liHeight) / 4;
                 }
+                break;
+
+            case VIDEOFORMAT_RGB24:
+                if (liPacked == 1)
+                {
+                    pOutSizes[0] = liWidth * liHeight * 3;
+                    pOutSizes[1] = 0;
+                    pOutSizes[2] = 0;
+                }
+                break;
+
+            case VIDEOFORMAT_ARGB32:
+                if (liPacked == 1)
+                {
+                    pOutSizes[0] = liWidth * liHeight * 4;
+                    pOutSizes[1] = 0;
+                    pOutSizes[2] = 0;
+                }
+                break;
             }
-            else if (luFormat == 2)
-            {
-                if (liPacked != 1)
-                    return;
-                pOutSizes[0] = 3 * liWidth * liHeight;
-                pOutSizes[1] = 0;
-                pOutSizes[2] = 0;
-            }
-            else if (luFormat < 4 && liPacked == 1)
-            {
-                pOutSizes[0] = 4 * liWidth * liHeight;
-                pOutSizes[1] = 0;
-                pOutSizes[2] = 0;
-            }
-            return;
         }
 
         VideoRenderable::VideoRenderable()
         {
             mMagicNumber = KU_MAGIC_NUMBER;
-            for (unsigned int lu = 0; lu < 3; ++lu)
-            {
-                mData[lu] = 0;
-                mSize[lu] = 0;
-                mContext[lu] = 0;
-            }
+            mData[0] = 0;
+            mData[1] = 0;
+            mData[2] = 0;
+            mSize[0] = 0;
+            mSize[1] = 0;
+            mSize[2] = 0;
             // ARTIST leaves the three stride words untouched.
-            mWidth = mHeight = 0;
+            mWidth = 0;
+            mHeight = 0;
             mFormat = VIDEOFORMAT_MAXNUM;
             mFrameNumber = 0;
             mNumBuffersUsed = 0;
             mUseCount = 0;
             mIsReadyToRender = false;
+            mContext[0] = 0;
+            mContext[1] = 0;
+            mContext[2] = 0;
             mDropFrameFlag = false;
             mFlipFlag = false;
         }

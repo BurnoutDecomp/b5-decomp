@@ -6,7 +6,7 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/snd/sndo.h" // Snd9::IAemsSamplePlayerFactory
-#include "rw/audio/core/private/linklist.h" // rw::audio::core::ListDStack (a module's live instances)
+#include "SDKs/EATech/include/snd/sndservice.h" // CListDNode / CListDStack / Snd9::VariableTimerClient
 #include "SDKs/Csis/CsisClass.h"
 
 // ============================================================================
@@ -68,7 +68,7 @@ struct ModuleBank
                                    // values here (0x82B7187C BANKSTATE_ADDED, 0x82B72340 BANKSTATE_REMOVING)
     char* mpStreamFilePath;        // +0x48 streamfilepath
     s32   miStreamFileOffset;      // +0x4C streamfileoffset
-    rw::audio::core::ListDNode mLn; // +0x50 ln: the registry link, the registry head and each pnext point at the next bank's link
+    CListDNode mLn; // +0x50 ln: the registry link, the registry head and each pnext point at the next bank's link
 };
 
 // The audio PDB's AemsDef::FUNCFIXUPHEADER (the bank's function fixup table, at funcfixupoffset).
@@ -154,7 +154,7 @@ struct ModuleRecord
     void*                 mpInstanceTemplate;
     u32                   muInstanceSize;
     s32                   miDestroyDataOffset;
-    rw::audio::core::ListDStack mInstanceList; // +0x38
+    CListDStack mInstanceList; // +0x38
 };
 
 CGS_STATIC_ASSERT((offsetof(ModuleRecord, mClassHandle) == 0x04), "native AEMS class handle");
@@ -176,7 +176,7 @@ inline ModuleRecord* NextModuleRecord(ModuleRecord* apRecord)
 
 // Recover the owning bank from its embedded registry link (container-of). The
 // registry head and every mpNext point at &bank.mLn, not the bank base.
-inline ModuleBank* ModuleBankFromLink(rw::audio::core::ListDNode* apLink)
+inline ModuleBank* ModuleBankFromLink(CListDNode* apLink)
 {
     return reinterpret_cast<ModuleBank*>(
         reinterpret_cast<char*>(apLink) - offsetof(ModuleBank, mLn));
@@ -204,6 +204,17 @@ IAemsSamplePlayerFactory* SetSamplePlayerFactory(IAemsSamplePlayerFactory* apFac
 // The audio MAP's ?SNDAEMS_addmodulebank@@YAHPAXPADHP6APAX0HH@Z@Z (C++ linkage): ARTIST 0x82B71B80, called by
 // AemsContent::DoOnPostLoad. The callback (the PDB's mallocCb) may retain the input allocation or return a separate
 // resident allocation; a stream file name and offset are optional.
+// The X360 audio PDB's global `SNDAEMS sndaems` (0x18 bytes, ARTIST 0x832775EC): the live module instances, the registered
+// module banks and the AEMS node of the variable timer list.
+struct SNDAEMS
+{
+    CListDStack timerclient;                       // +0x00
+    CListDStack modulebank;                        // +0x04
+    Snd9::VariableTimerClient variabletimerclient; // +0x08
+};
+CGS_STATIC_ASSERT((sizeof(SNDAEMS) == 0x18), "native AEMS globals");
+extern SNDAEMS sndaems;
+
 int SNDAEMS_addmodulebank(void* apBank, char* apStreamFileName, int aiStreamFileNameOffset,
                           void* (*apMallocCb)(void*, int, int));
 

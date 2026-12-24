@@ -33,6 +33,13 @@ public:
     // PDB: IDynamicMixer::MAP_CREATE_PARAMS (the mixer-create config, +0x10).
     struct MAP_CREATE_PARAMS
     {
+        MAP_CREATE_PARAMS()             // DWARF DynamicMixer.hpp:76
+        {
+            NumMixStates   = 0;
+            MixerAllocator = 0;
+            mPrintSelect   = 0;
+        }
+
         int             mPrintSelect;    // +0x00
         int             NumMixStates;    // +0x04
         EA::Allocator::ICoreAllocator* MixerAllocator;  // +0x08

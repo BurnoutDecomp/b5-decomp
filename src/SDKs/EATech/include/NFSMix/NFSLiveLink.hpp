@@ -1,15 +1,17 @@
 #pragma once
 
 #include "types.hpp"
+#include "SDKs/EATech/include/NFSMix/MixerMemBase.hpp"
 
 namespace Nicotine { class IDynamicMixer; class SnapshotMixer; }
 namespace EA { namespace GameTalk { class GameTalkMessage; } }
 
 // X360 layout established by 82B46C38, 82B45CB8, 82B46248, 82B465C8.
-class NFSLiveLink
+class NFSLiveLink : public MixerMemBase
 {
 public:
     explicit NFSLiveLink(Nicotine::IDynamicMixer* apMixer);
+    ~NFSLiveLink();
     static void DynMixReceiveGameTalkMessage(EA::GameTalk::GameTalkMessage* apMessage);
     void SetupChannelMonitoring();
     void ReadSnapshots();

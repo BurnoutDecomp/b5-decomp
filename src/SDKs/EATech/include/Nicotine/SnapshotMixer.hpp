@@ -35,8 +35,40 @@ class IDynamicMixer;
 //      +0x00  mfTimeRemaining  hold timer; -1.0 == off, >0 counts down each Update
 //      +0x04  mFlags           bit0 active(requested) / bit1 active-mirror / bit2 override-save
 // ---------------------------------------------------------------------------
-struct SnapshotStatus
+struct SnapshotStatus : public MixerMemBase
 {
+    // The X360 audio PDB lists these inline members (IsEnabled, SetEnabled, SetPrevFrameEnabled, HasChanged, Update).
+    // ARTIST inlines it into SnapshotMixer::Update (0x82B47CDC..0x82B47D2C).
+    void Update(float lfDeltaTime)
+    {
+        SetPrevFrameEnabled(IsEnabled());
+        if (mfTimeRemaining > 0.0f)
+        {
+            mfTimeRemaining -= lfDeltaTime;
+            if (mfTimeRemaining <= 0.0f)
+                SetEnabled(false);
+        }
+    }
+
+    bool IsEnabled() const { return (mFlags & 1) != 0; }
+
+    void SetEnabled(bool lbEnabled)
+    {
+        if (lbEnabled)
+            mFlags |= 1;
+        else
+            mFlags &= 0xFE;
+        mfTimeRemaining = -1.0f;   // 0x82147C24
+    }
+
+    void SetPrevFrameEnabled(bool lbEnabled)
+    {
+        if (lbEnabled)
+            mFlags |= 2;
+        else
+            mFlags &= 0xFD;
+    }
+
     f32 mfTimeRemaining;  // [0x00]
     u8  mFlags;           // [0x04]
     u8  maPad05[3];       // [0x05] pad to the 8-byte stride
@@ -48,6 +80,11 @@ struct SnapshotStatus
 // miNumChannels-long array of these.
 struct SnapshotChannelData
 {
+    // The X360 audio PDB's accessors.
+    s16 GetVolume() const     { return static_cast<s16>(mTarget); }
+    s16 GetDominance() const  { return static_cast<s16>(mTarget >> 16); }
+    f32 GetAttackTime() const { return mDuration; }
+
     // Signed: ARTIST UpdateMixerTargets 0x82B47AB8 reads the priority with `srawi r10,r11,0x10 ; extsh` (an
     // arithmetic shift), and both Recall bodies (0x82B47858, 0x82B47950) test it as `rlwinm 0,0,15 ; cmpwi`.
     s32 mTarget;     // [0x00] hi16 priority / lo16 target millibel volume
@@ -57,9 +94,9 @@ struct SnapshotChannelData
 // The per-channel descriptor table at header +0x10 (miNumChannels 12-byte entries).
 struct SnapshotChannelDesc
 {
-    u32 mMixChannelId;  // [0x00] packed into the MIXCHINID handed to NFSMixMap
-    u32 mChannelId;     // [0x04] logical channel id (GetSnapshotChannel / ...Id lookup)
-    u32 mField08;       // [0x08] (unused by this TU)
+    s32 mMixChannelId;  // [0x00] packed into the MIXCHINID handed to NFSMixMap
+    s32 mChannelId;     // [0x04] logical channel id (GetSnapshotChannel / ...Id lookup)
+    s32 mField08;       // [0x08] index of the ceiling channel, -1 = none (InitSnapshots 0x82B47430)
 };
 
 // The loaded snapshot-mix header blob (serialised MixMap data): a fixed head, then
@@ -69,7 +106,8 @@ struct SnapshotChannelDesc
 class SnapshotHeader
 {
 public:
-    u8  maHead[8];                     // +0x00 (owned by the loader / DMixIO)
+    s32 miNumSnapshots;                // +0x00
+    s32 miNumChannels;                 // +0x04
     s32 meType;                        // +0x08  1 = active-state data, 2 = recall data
     u32 mField0C;                      // +0x0C
     SnapshotChannelDesc maChannels[1]; // +0x10  (miNumChannels entries; flexible)
@@ -84,6 +122,8 @@ public:
     // @0x82B475B0 -- &(snapshot liSnapshotIdx's data) for the channel whose descriptor
     // mChannelId == liChannelId, or null.
     SnapshotChannelData* GetSnapshotChannel(int liSnapshotIdx, int liChannelId);
+
+    static const int KI_CHANNEL_NOT_FOUND = -1;   // the X360 audio PDB's constant
     int  GetSnapshotChannelId(int liChannelIdx);       // @0x82B46F60 (descriptor mChannelId)
     void AttachToMixMap(NFSMixMap* lpMixMap);          // @0x82B47648 (bind each channel's mix proc)
     void Update(float lfDeltaTime);                    // @0x82B47C68 (per-frame ramp -> mix procs)
