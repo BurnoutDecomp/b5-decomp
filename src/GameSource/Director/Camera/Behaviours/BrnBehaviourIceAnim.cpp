@@ -207,56 +207,29 @@ namespace Camera
                            const rw::math::vpu::Matrix44Affine& lrTargetTransform,
                            const AABBox& lrTargetBounds)
     {
-        // The fraction of the target's own bounds the test uses.
-        const f32 KF_TARGET_BOX_SCALE = 0.75f;
-
+        // DWARF Camera.h:256..:265 (sfBoxScale, laCorners); the corner order is ARTIST's (0x82233318..0x82233350).
         CgsGraphics::Camera lCgsCamera;
         lrCamera.CopyToCgsCamera(&lCgsCamera);
 
         CgsGraphics::CameraRwFrustum lFrustum;
         lCgsCamera.GetFrustumPerspective(lFrustum, false);
 
-        // Both bounds are scaled by K as whole 4-lane vectors, so the w lane is scaled too
-        // (it is never read downstream).
-        const rw::math::vpu::Vector3& lrMin = lrTargetBounds.mMin;
-        const rw::math::vpu::Vector3& lrMax = lrTargetBounds.mMax;
-        const f32 lfLoX = lrMin.GetX().GetFloat() * KF_TARGET_BOX_SCALE;
-        const f32 lfLoY = lrMin.GetY().GetFloat() * KF_TARGET_BOX_SCALE;
-        const f32 lfLoZ = lrMin.GetZ().GetFloat() * KF_TARGET_BOX_SCALE;
-        const f32 lfHiX = lrMax.GetX().GetFloat() * KF_TARGET_BOX_SCALE;
-        const f32 lfHiY = lrMax.GetY().GetFloat() * KF_TARGET_BOX_SCALE;
-        const f32 lfHiZ = lrMax.GetZ().GetFloat() * KF_TARGET_BOX_SCALE;
+        static f32 sfBoxScale = 0.75f;   // 0x82CDAD44
+        const AABBox lAABB(lrTargetBounds.mMin * sfBoxScale, lrTargetBounds.mMax * sfBoxScale);
+        const rw::math::vpu::Matrix44Affine lTransform = lrTargetTransform;
 
-        // The console emits the eight corners in this exact order (the store sequence runs
-        // in ascending stack address).
-        const f32 laSelectX[8] = { lfHiX, lfHiX, lfHiX, lfLoX, lfLoX, lfLoX, lfHiX, lfLoX };
-        const f32 laSelectY[8] = { lfHiY, lfHiY, lfLoY, lfHiY, lfLoY, lfHiY, lfLoY, lfLoY };
-        const f32 laSelectZ[8] = { lfHiZ, lfLoZ, lfHiZ, lfHiZ, lfHiZ, lfLoZ, lfLoZ, lfLoZ };
+        rw::math::vpu::Vector3 laCorners[8];
+        laCorners[0] = lTransform.wAxis + lTransform.xAxis * lAABB.mMax.X() + lTransform.yAxis * lAABB.mMax.Y() + lTransform.zAxis * lAABB.mMax.Z();
+        laCorners[1] = lTransform.wAxis + lTransform.xAxis * lAABB.mMax.X() + lTransform.yAxis * lAABB.mMax.Y() + lTransform.zAxis * lAABB.mMin.Z();
+        laCorners[2] = lTransform.wAxis + lTransform.xAxis * lAABB.mMax.X() + lTransform.yAxis * lAABB.mMin.Y() + lTransform.zAxis * lAABB.mMax.Z();
+        laCorners[3] = lTransform.wAxis + lTransform.xAxis * lAABB.mMin.X() + lTransform.yAxis * lAABB.mMax.Y() + lTransform.zAxis * lAABB.mMax.Z();
+        laCorners[4] = lTransform.wAxis + lTransform.xAxis * lAABB.mMin.X() + lTransform.yAxis * lAABB.mMin.Y() + lTransform.zAxis * lAABB.mMax.Z();
+        laCorners[5] = lTransform.wAxis + lTransform.xAxis * lAABB.mMin.X() + lTransform.yAxis * lAABB.mMax.Y() + lTransform.zAxis * lAABB.mMin.Z();
+        laCorners[6] = lTransform.wAxis + lTransform.xAxis * lAABB.mMax.X() + lTransform.yAxis * lAABB.mMin.Y() + lTransform.zAxis * lAABB.mMin.Z();
+        laCorners[7] = lTransform.wAxis + lTransform.xAxis * lAABB.mMin.X() + lTransform.yAxis * lAABB.mMin.Y() + lTransform.zAxis * lAABB.mMin.Z();
 
-        const rw::math::vpu::Vector3& lrX = lrTargetTransform.xAxis;
-        const rw::math::vpu::Vector3& lrY = lrTargetTransform.yAxis;
-        const rw::math::vpu::Vector3& lrZ = lrTargetTransform.zAxis;
-        const rw::math::vpu::Vector3& lrW = lrTargetTransform.wAxis;
-
-        rw::collision::Frustum::Vec4 laCorners[8];
-        for (s32 liCorner = 0; liCorner < 8; ++liCorner)
-        {
-            const f32 lfSX = laSelectX[liCorner];
-            const f32 lfSY = laSelectY[liCorner];
-            const f32 lfSZ = laSelectZ[liCorner];
-
-            const rw::math::vpu::VecFloat lSX(lfSX), lSY(lfSY), lSZ(lfSZ);
-            const rw::math::vpu::Vector3 lCorner(__vmaddfp(lrZ.mV, lSZ.mV,
-                __vmaddfp(lrY.mV, lSY.mV, __vmaddfp(lrX.mV, lSX.mV, lrW.mV))));
-            laCorners[liCorner].x = lCorner.GetX().GetFloat();
-            laCorners[liCorner].y = lCorner.GetY().GetFloat();
-            laCorners[liCorner].z = lCorner.GetZ().GetFloat();
-            laCorners[liCorner].w = lCorner.GetComponent(3).GetFloat();
-        }
-
-        return rw::collision::Frustum::IsBoxInFrustum(
-                   reinterpret_cast<const rw::collision::Frustum::Vec4*>(lFrustum.maPlanes),
-                   laCorners) != 0;
+        // 0x82233354: the member IsBoxInFrustum 0x82BA7FA0 on the six planes (CameraRwFrustum is that array in this tree).
+        return reinterpret_cast<rw::collision::Frustum&>(lFrustum).IsBoxInFrustum(laCorners) != 0;
     }
 
 } // namespace Camera

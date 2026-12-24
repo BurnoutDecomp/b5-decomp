@@ -253,7 +253,7 @@ BehaviourInterpolate::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo
     // The console's tail is the inlined VisibilityCollisionPolicy::SetTarget (0x82244A80..0x82244B10): policy +0x0A = true, the four
     // rows of lToCamera's transform (the Camera copy at stack +0x70) into policy +0x10..+0x40, a zeroed 32-byte AABB into +0x50 and
     // dword_82CDA790 (0xFFFFFFFF, K_INVALID_ENTITY_ID) into +0x230.
-    mCollisionPolicy.SetTarget(lToCamera.mTransform, AABBox(), CgsSceneManager::K_INVALID_ENTITY_ID);
+    mCollisionPolicy.SetTarget(lToCamera.mTransform, AABBox(rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVector3_Zero()), CgsSceneManager::K_INVALID_ENTITY_ID);
 
     return true;
 }

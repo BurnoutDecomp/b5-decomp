@@ -538,7 +538,7 @@ private:
     // roll into a band the two authored LIMIT tunables define, then scale the roll.
     // ⚠️ The band is `+/- PI / limit`, i.e. the tunable is a DIVISOR, not the limit itself:
     // the default mrPitchLimit == mrRollLimit == 8.0f gives +/-22.5 degrees.
-    void ModifyTargetAngles(const Parameters& lrCameraAttribs, Vector3& lrTargetAngles);
+    void ModifyTargetAngles(const Parameters& rCameraAttribs, Vector3& lTargetAnglesInOut);
 
     // ⭐ DECLARED + BODIED 2026-08-02 -- helper 2/8 (DWARF h:315, .cpp:644, X360 @0x8220E5D0
     // / PS3 @0x3A37C). 153 X360 asm lines, ~110 of them the two NaN tripwires.
@@ -568,9 +568,9 @@ private:
     // would just resolve to a different type in TUs that include BrnDirectorTimestep.h than in
     // TUs that do not, i.e. a silent ODR fork on a public signature. BehaviourRig.cpp:246
     // already carries the same qualification for the same reason.
-    void InterpolateLastPlayerTransform(Matrix44Affine lPlayerTransform,
-                                        ::VecFloat lvfCarSpeed,
-                                        ::VecFloat lvfTimestep);
+    void InterpolateLastPlayerTransform(const Matrix44Affine& lPlayerTransform,
+                                        ::VecFloat lvfPlayerSpeed,
+                                        ::VecFloat lvfTimeStep);
 
     // ⭐⭐ DECLARED + BODIED 2026-08-02 (chase-camera helper wave) -- the FOURTH of the eight
     // helpers Update drives (DWARF h:337, .cpp:948, X360 @0x8220EAD0 / PS3 @0x1CFFC), and the
@@ -587,7 +587,7 @@ private:
     //     X360) and EVERY statement matches under that one shift, which is itself the check.
     // ⚠️ NO CALLER YET, by construction: Update is the only one, and Update cannot link until
     //   the remaining four helpers exist. Kept private, as the DWARF declares it.
-    void UpdateJumping(const BehaviourSharedInfo& lrInfo, f32 lfTimestep, Camera& lrCamera);
+    void UpdateJumping(const BehaviourSharedInfo& lrSharedInfo, f32 lfTimestep, Camera& lCamera);
 
     // ⭐⭐ DECLARED + BODIED 2026-08-02 (rotate-helper wave) -- helper 6/8, THE KEYSTONE: the
     // function that decides where the chase camera IS (DWARF h:331, .cpp:813, X360 @0x8220E838
@@ -601,15 +601,15 @@ private:
     // passes them.
     // ⚠️ The body reads `this->mpParameters->mfDownAngle`, NOT the `lrCameraAttribs`
     // reference it is handed -- also verified in both builds.
-    void CalculateCameraTransform(const Parameters& lrCameraAttribs,
-                                  Matrix44Affine& lrCameraMatrix,
-                                  Matrix44Affine lCarMatrix,
-                                  Vector3 lSecondRotationAngles,
+    void CalculateCameraTransform(const Parameters& rCameraAttribs,
+                                  Matrix44Affine& lCameraMatrix,
+                                  const Matrix44Affine& lrCarMatrix,
+                                  Vector3 lTargetCameraAngles,
                                   Vector3 lCarScale,
-                                  Vector3 lPivotOffset,
-                                  Vector3 lFirstRotationAngles,
-                                  Vector3 lUnusedVector,
-                                  Vector3 lCameraOffset,
+                                  Vector3 lCameraPivot,
+                                  Vector3 lCameraDiffAngles,
+                                  Vector3 lInverseSpring,
+                                  Vector3 lCarSpaceOffset,
                                   f32 lfSpeedMPH,
                                   f32 lfTimestep);
 
@@ -626,9 +626,9 @@ private:
     // ⚠️ It reads `mpParameters->mfZAndTiltCutoffSpeedMPH` -- the MEMBER pointer -- while every
     //   other tunable comes from the `lrCameraAttribs` reference it is handed. Same asymmetry
     //   CalculateCameraTransform has with mfDownAngle, verified the same way (both builds).
-    void ApplySlideyEffects(const Parameters& lrCameraAttribs,
-                            Matrix44Affine& lrCameraMatrix,
-                            Matrix44Affine lCarMatrix,
+    void ApplySlideyEffects(const Parameters& rCameraAttribs,
+                            Matrix44Affine& lCamera,
+                            const Matrix44Affine& lrCarMatrix,
                             const BehaviourSharedInfo& lrSharedInfo);
 
     // ⭐⭐ DECLARED + BODIED 2026-08-02 (final-camera wave) -- helper 5/8, THE LAST ONE
@@ -666,23 +666,23 @@ private:
     // NAMES from the DecFIGS PS3 export (which keeps them as named symbols); VALUES read out
     // of the X360 ARTIST image at the address the same statement loads. Anything the PS3
     // shows as an UNNAMED `dword_...` is a source literal and is spelled as one in the body.
-    static const f32 kfJumpParamsBlendFactor;             // 0.1f       flt_82CDA6E8
-    static const f32 kfJumpParamsDutchBlendFactor;        // 0.25f      flt_82CDA6EC
-    static const f32 kfJumpParamsDutchCooloffRate;        // 0.02f      flt_82CDA6F0
-    static const f32 kfJumpParamsDutchInitialVelocity;    // 5.0f       flt_82CDA6F4 (degrees)
-    static const f32 kfJumpParamsTimeDelta;               // 0.2f       flt_82CDA708
-    static const f32 kfJumpParamsTimeDeltaBlendInFactor;  // 0.001f     flt_82CDA70C
-    static const f32 kfJumpParamsTimeDeltaBlendOutFactor; // 0.1f       flt_82CDA710
-    static const f32 kfSlideYScaleScaleUpFactor;          // 0.01f      flt_82CDA714
-    static const f32 kfJumpParamsDutchMax;                // 0.2617994f flt_82CDAD10 (15 degs)
+    static f32 kfJumpParamsBlendFactor;             // 0.1f       flt_82CDA6E8
+    static f32 kfJumpParamsDutchBlendFactor;        // 0.25f      flt_82CDA6EC
+    static f32 kfJumpParamsDutchCooloffRate;        // 0.02f      flt_82CDA6F0
+    static f32 kfJumpParamsDutchInitialVelocity;    // 5.0f       flt_82CDA6F4 (degrees)
+    static f32 kfJumpParamsTimeDelta;               // 0.2f       flt_82CDA708
+    static f32 kfJumpParamsTimeDeltaBlendInFactor;  // 0.001f     flt_82CDA70C
+    static f32 kfJumpParamsTimeDeltaBlendOutFactor; // 0.1f       flt_82CDA710
+    static f32 kfSlideYScaleScaleUpFactor;          // 0.01f      flt_82CDA714
+    static f32 kfJumpParamsDutchMax;                // 0.2617994f flt_82CDAD10 (15 degs)
 
     // ---- the three Update reads (DWARF .cpp:32/:33/:34) ----------------------------------
     // ⚠️ THE LAST TWO ARE SCALES, NOT VALUES: :505 multiplies the timestep by the FreqMul and
     // mfImpactShakeFactor by the MaxAmplitude. The committed statement map read them as the
     // arguments themselves.
-    static const f32 kfShakeDropoffFactor;                // 0.06f      flt_82CDA6FC
-    static const f32 kfJumpParamsImpactShakeMaxAmplitude; // 2.0f       flt_82CDA700
-    static const f32 kfJumpParamsImpactShakeMaxFreqMul;   // 8.0f       flt_82CDA704
+    static f32 kfShakeDropoffFactor;                // 0.06f      flt_82CDA6FC
+    static f32 kfJumpParamsImpactShakeMaxAmplitude; // 2.0f       flt_82CDA700
+    static f32 kfJumpParamsImpactShakeMaxFreqMul;   // 8.0f       flt_82CDA704
 
     // DWARF .cpp:40 / :42, not const: both are filled by CRT initializers and read by Update.
     static ::VecFloat kvfMaxPitchLimit;                   // 5.0f       0x82FAA800

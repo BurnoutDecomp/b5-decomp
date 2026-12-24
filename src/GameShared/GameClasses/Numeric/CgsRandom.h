@@ -164,9 +164,7 @@ public:
     // CgsRandom.h:273/:284, i.e. it is a header inline there too.
     bool RandomBool()
     {
-        const u64 luOldSeed = muSeed;
-        muSeed = luOldSeed * KU_RANDOM_MULTIPLIER + 1;
-        return ((luOldSeed >> 32) & 1u) != 0u;
+        return (RandomUInt() & 1) != 0;
     }
 
     // ARTIST 0x8236D308 and 0x82911BE0 expand the seed and ring refill in place.

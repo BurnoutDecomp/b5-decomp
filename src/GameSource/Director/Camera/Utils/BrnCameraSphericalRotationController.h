@@ -84,8 +84,8 @@ namespace Utils
         // wave). All three are inlined at every console call site -- they have NO standalone
         // symbol on either export -- and BehaviourGameplayExternal::UpdateLooking inlines all
         // three, which is where the shapes below are read from:
-        //   IsRotated()                    X360 @0x82225A3C  `lbz r11, 0x40+2(this)`, i.e.
-        //                                  controller +0x22 == mbIsRotated, tested against 0.
+        //   IsRotated()                    X360 @0x82225A3C  `lbz r11, 0x40+2(this)`, then
+        //                                  +0x20: mbIsRotated || mbIsLookback.
         //   IsEndingLookbackThisFrame()    X360 @0x82225EE8..0x82225F08 AND @0x82225FF4..
         //                                  0x82226018 -- TWO independent inlinings in the one
         //                                  function, identical both times:
@@ -102,7 +102,7 @@ namespace Utils
         // ⇒ the pair is a RISING/FALLING EDGE on mbIsLookback, which Update's own frame
         //   bookkeeping (mbWasLookbackLastFrame, written by ::Update @0x8223F808) provides.
         //   Both are used as "do not smooth across this frame" latches by the chase camera.
-        bool IsRotated() const { return mbIsRotated; }                            // +0x22
+        bool IsRotated() const { return mbIsRotated || mbIsLookback; }            // +0x22 / +0x20 (0x82225A3C)
         bool IsStartingLookbackThisFrame() const                                  // +0x20/+0x21
         {
             return mbIsLookback && !mbWasLookbackLastFrame;

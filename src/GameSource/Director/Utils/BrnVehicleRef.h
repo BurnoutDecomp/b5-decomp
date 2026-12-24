@@ -47,6 +47,13 @@ namespace BrnDirector
 
         VehicleRef* Construct();   // body in BrnVehicleRef.cpp
 
+        // DWARF h:63, header-inline (ARTIST BehaviourGyroCam::Update 0x82244F9C..0x82244FC8 expands it with its assert).
+        const EType GetType() const
+        {
+            CGS_ASSERT_AT(mbSet, "HasBeenSet()", CGS_ARTIST_BRNVEHICLEREF_FILE, 63);
+            return meType;
+        }
+
         // ⭐ Get @0x822335A0 -- resolve the reference to the live vehicle record, BODIED INLINE
         // HERE because that is where the CONSOLE had it: its five asserts all cite
         // BrnVehicleRef.h (:121, :144, :150, :155), exactly like the already-inline IsValid.
@@ -121,38 +128,30 @@ namespace BrnDirector
         // anything calls IsValid. Inline, the body materialises only where a caller needs it.
         bool IsValid(const AllVehicleData& lrWorld) const
         {
-            if (!mbSet)
+            if (mbSet)
             {
-                return false;
+                switch (meType)
+                {
+                case E_PLAYER_CAR:
+                    return lrWorld.GetUsedRaceCarsBitArray().IsBitSet(lrWorld.GetPlayerRCIndex());
+
+                case E_RACE_CAR:
+                    return lrWorld.GetUsedRaceCarsBitArray().IsBitSet(miRaceCarIndex);
+
+                case E_RACE_CAR_NEAREST_PLAYER:
+                    return lrWorld.GetUsedRaceCarsBitArray().IsBitSet(lrWorld.GetNearestRaceCarIndexToPlayer(muRef));
+
+                case E_TRAFFIC_VEHICLE:
+                    CGS_FAIL_AT("not implemented yet", CGS_ARTIST_BRNVEHICLEREF_FILE, 301);    // non-gating
+                    return false;
+
+                default:
+                    CGS_FAIL_AT("unknown type", CGS_ARTIST_BRNVEHICLEREF_FILE, 307);           // non-gating
+                    return false;
+                }
             }
 
-            EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-
-            switch (meType)
-            {
-            case E_PLAYER_CAR:
-                leIndex = lrWorld.GetPlayerRCIndex();
-                break;
-
-            case E_RACE_CAR:
-                leIndex = static_cast<EActiveRaceCarIndex>(miRaceCarIndex);
-                break;
-
-            case E_RACE_CAR_NEAREST_PLAYER:
-                leIndex = lrWorld.GetNearestRaceCarIndexToPlayer(muRef);
-                break;
-
-            case E_TRAFFIC_VEHICLE:
-                CGS_FAIL_AT("not implemented yet", CGS_ARTIST_BRNVEHICLEREF_FILE, 301);    // non-gating
-                return false;
-
-            default:
-                CGS_FAIL_AT("unknown type", CGS_ARTIST_BRNVEHICLEREF_FILE, 307);           // non-gating
-                return false;
-            }
-
-
-            return lrWorld.GetUsedRaceCarsBitArray().IsBitSet(static_cast<u32>(leIndex));
+            return false;
         }
 
         // @0x8252D7F8 (class TU; body in BrnVehicleRef.cpp) -- bind the reference.

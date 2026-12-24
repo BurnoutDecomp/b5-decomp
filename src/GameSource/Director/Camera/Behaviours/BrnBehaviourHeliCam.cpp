@@ -20,18 +20,6 @@ namespace BrnDirector
 namespace Camera
 {
 
-namespace
-{
-    // The authored height and start distances are in kilometres.
-    const f32 KF_METRES_PER_KILOMETRE = 1000.0f;
-
-    // The field of view the shot opens on.
-    const f32 KF_START_FOV_DEGS = 50.0f;
-
-    // The scale on the shake angle.
-    // KF_SHAKE_SCALE: the literal at its uses: no DWARF name, ARTIST loads the value from the shared literal pool, and one name could not be defined in several unity members (0x82001C98)
-}
-
 void BehaviourHeliCam::Construct()
 {
     Behaviour::Construct();
@@ -62,45 +50,40 @@ bool BehaviourHeliCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
 
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
-    const VehicleInfo&    lrPlayer          = lrInfo.mPlayerInfo;
-    const Matrix44Affine& lrPlayerTransform = lrPlayer.mRaceCarState.mTransform;
-    const Vector3         lPlayerPosition   = lrPlayerTransform.wAxis;
+    Matrix44Affine lTransform;
+    Vector3        lTargetPos = lrInfo.mPlayerInfo.mRaceCarState.mTransform.Pos();
 
     if (mbCalculatePosition)
     {
-        const f32 lfDistanceX = mpParameters->mfInitialDistanceX * KF_METRES_PER_KILOMETRE;
-        const f32 lfHeight    = mpParameters->mfHeight * KF_METRES_PER_KILOMETRE;
-        const f32 lfDistanceZ = mpParameters->mfInitialDistanceZ * KF_METRES_PER_KILOMETRE;
+        // The authored height and distances are in kilometres (1000.0f, 0x82009E10).
+        mPosition = lTargetPos + Vector3(0.0f, mpParameters->mfHeight * 1000.0f, 0.0f)
+                  - lrInfo.mPlayerInfo.mRaceCarState.mTransform.xAxis * (mpParameters->mfInitialDistanceX * 1000.0f)
+                  - lrInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis * (mpParameters->mfInitialDistanceZ * 1000.0f);
 
-        const rw::math::vpu::Vector3 lHeightOffset(0.0f, lfHeight, 0.0f);
-        mPosition = ((lPlayerPosition + lHeightOffset) - lrPlayerTransform.xAxis * lfDistanceX)
-                  - lrPlayerTransform.zAxis * lfDistanceZ;
+        mVelocity     = lrInfo.mPlayerInfo.mRaceCarState.mTransform.xAxis + lrInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis;
+        mVelocity.Y() = 0.0f;
+        mVelocity     = rw::math::vpu::Normalize(mVelocity) * mpParameters->mfVelocityMPS;
+        mTarget       = lTargetPos;
 
-        mVelocity   = lrPlayerTransform.xAxis + lrPlayerTransform.zAxis;
-        mVelocity.SetY(0.0f);
-        mTarget     = lPlayerPosition;
-        mVelocity   = rw::math::vpu::Normalize(mVelocity) * mpParameters->mfVelocityMPS;
-
-        lrCamera.SetFOV(KF_START_FOV_DEGS);
+        lrCamera.SetFOV(50.0f);   // 0x82001B04
         mbCalculatePosition = false;
     }
 
-    const f32 lfTimestep = lrInfo.GetTimestep(GetTimestepType());
+    f32 lfTimestep = lrInfo.GetTimestep(GetTimestepType());
 
-    mPosition         = mVelocity * lrInfo.GetTimestep(GetTimestepType()) + mPosition;
-    mTransform.wAxis  = mPosition;
-    lrCamera.mTransform = mTransform;
+    mPosition       += mVelocity * lrInfo.GetTimestep(GetTimestepType());
+    mTransform.Pos() = mPosition;
+    lrCamera.SetTransform(mTransform);
     lrCamera.ValidateTransformWithDebugInfo();
 
-    const AABBox lNoBounds = {};
     mLooker.Update(lfTimestep, mRandom, mpParameters->mLookerParams, lrCamera,
-                   lrPlayerTransform, lrPlayer.mRaceCarState.mLinearVelocity, lNoBounds);
+                   lrInfo.mPlayerInfo.mRaceCarState.mTransform, lrInfo.mPlayerInfo.mRaceCarState.mLinearVelocity, AABBox(rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVector3_Zero()));
     mTransform = lrCamera.mTransform;
 
-    Matrix44Affine lShakenTransform = mTransform;
-    mCameraShake.Update(lShakenTransform, mpParameters->mShakeParams, mRandom, lfTimestep,
-                        1.0f);
-    lrCamera.mTransform = lShakenTransform;
+    // The shake moves the produced camera only; the rig keeps the unshaken look.
+    lTransform = mTransform;
+    mCameraShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lfTimestep, 1.0f);
+    lrCamera.SetTransform(lTransform);
     lrCamera.ValidateTransformWithDebugInfo();
 
     return true;

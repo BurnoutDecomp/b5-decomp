@@ -59,61 +59,91 @@ BehaviourLooseAttachment::Parameters::Construct()
 // detachment then carries the previous eye with a decaying attachment velocity.
 bool BehaviourLooseAttachment::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 {
-    using namespace rw::math::vpu;
-    if (mTarget.mbSet && !mTarget.IsValid(*lrInfo.GetWorld())) Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
-    if (!mAttachment.IsValid(*lrInfo.GetWorld())) Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
+    if (mTarget.mbSet && !mTarget.IsValid(*lrInfo.GetWorld()))
+    {
+        Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
+    }
+    if (!mAttachment.IsValid(*lrInfo.GetWorld()))
+    {
+        Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
+    }
+
     mCollisionPolicy.SetVehicleRef(mAttachment);
     mCollisionPolicy.SetTestAgainstWorldOnly(true);
     mCollisionPolicy.SetUseFrustrumResolver(true);
-    if (HasFailed()) return true;
-    const VehicleInfo& attachment = *mAttachment.Get(lrInfo.GetWorld());
-    if (!IsPrepared())
+
+    if (!HasFailed())
     {
-        if (mTarget.mbSet)
+        if (!IsPrepared())
         {
-            CGS_ASSERT_AT(mTarget != mAttachment, "mTarget != mAttachment", CGS_ARTIST_FILE, 135);
-            const rw::math::vpu::Vector3 target = mTarget.Get(lrInfo.GetWorld())->mRaceCarState.mTransform.Pos();
-            mWorldSpaceOffsetFromCar = attachment.mRaceCarState.mTransform.Pos() - target;
-            if (mpParameters->mbLookFromTarget) mWorldSpaceOffsetFromCar = -mWorldSpaceOffsetFromCar;
-            mWorldSpaceOffsetFromCar.SetY(0.0f);
-            CGS_ASSERT_AT(!IsZero(mWorldSpaceOffsetFromCar, rw::math::fpu::EPSILON), "!IsZero(mWorldSpaceOffsetFromCar)", CGS_ARTIST_FILE, 147);
-            mWorldSpaceOffsetFromCar = Normalize(mWorldSpaceOffsetFromCar) * mpParameters->mfDistance;
-            if (mbTargetVectorLock) SetPrepared();
+            if (mTarget.mbSet)
+            {
+                CGS_ASSERT_AT(mTarget != mAttachment, "mTarget != mAttachment", CGS_ARTIST_FILE, 135);
+
+                if (!mpParameters->mbLookFromTarget)
+                {
+                    mWorldSpaceOffsetFromCar = mAttachment.GetTransform(lrInfo).Pos() - mTarget.GetTransform(lrInfo).Pos();
+                }
+                else
+                {
+                    mWorldSpaceOffsetFromCar = mTarget.GetTransform(lrInfo).Pos() - mAttachment.GetTransform(lrInfo).Pos();
+                }
+
+                mWorldSpaceOffsetFromCar.Y() = 0.0f;
+                CGS_ASSERT_AT(!rw::math::vpu::IsZero(mWorldSpaceOffsetFromCar), "!IsZero(mWorldSpaceOffsetFromCar)", CGS_ARTIST_FILE, 147);
+                mWorldSpaceOffsetFromCar  = rw::math::vpu::NormalizeFast(mWorldSpaceOffsetFromCar);
+                mWorldSpaceOffsetFromCar *= mpParameters->mfDistance;
+
+                if (mbTargetVectorLock)
+                {
+                    SetPrepared();
+                }
+            }
+            else
+            {
+                mWorldSpaceOffsetFromCar = mAttachment.GetTransform(lrInfo).zAxis * mpParameters->mfDistance;
+                SetPrepared();
+            }
+
+            if (mbDetached)
+            {
+                SetPrepared();
+            }
+        }
+
+        lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
+
+        f32 lfTimestep = lrInfo.GetTimestep().Get(GetTimestepType());
+
+        if (!mbDetached || mbFirstFrame)
+        {
+            Matrix44Affine lAttachedToTransform = mAttachment.GetTransform(lrInfo);
+            mPositionLag.Update(mpParameters->mPositionLagParams, lfTimestep, lAttachedToTransform);
+
+            Matrix44Affine lTransform;
+            lTransform = Utils::CreateLookAt(mAttachment.GetTransform(lrInfo).Pos() + mWorldSpaceOffsetFromCar,
+                                             mAttachment.GetTransform(lrInfo).Pos());
+            lTransform.Pos().Y() += mpParameters->mfHeight;
+            lTransform = rw::math::vpu::Matrix44AffineFromZRotationAngle(mpParameters->mfDutch * rw::math::fpu::DEGREES_TO_RADIANS) * lTransform;
+            lTransform = rw::math::vpu::Matrix44AffineFromXRotationAngle(mpParameters->mfPitch * rw::math::fpu::DEGREES_TO_RADIANS) * lTransform;
+
+            mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lfTimestep, 1.0f);
+            lrCamera.SetTransform(lTransform);
+            lrCamera.ValidateTransformWithDebugInfo();
+            lrCamera.SetFOV(mpParameters->mfField54);
         }
         else
         {
-            mWorldSpaceOffsetFromCar = attachment.mRaceCarState.mTransform.zAxis * mpParameters->mfDistance;
-            SetPrepared();
+            // Detached: coast along the car's velocity, on the world's clock (0x82246A7C reads timestep +0x580, E_WORLD).
+            f32 lfLinearVelocityScale = (1.0f - mfDetachedAmount) * lrInfo.GetTimestep(Timestep::E_WORLD);
+            lrCamera.mTransform.Pos() += mAttachment.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity * lfLinearVelocityScale;
+            mfDetachedAmount += (1.0f - mfDetachedAmount) * mpParameters->mfDetachLerpAmount;
         }
-        if (mbDetached) SetPrepared();
+
+        mImpact.Update(lrCamera, mpParameters->mImpact, mRandom, lfTimestep);
+        mbFirstFrame = false;
     }
-    lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
-    const f32 dt = lrInfo.GetTimestep(GetTimestepType());
-    if (mbDetached && !mbFirstFrame)
-    {
-        lrCamera.mTransform.Pos() = lrCamera.mTransform.Pos() + attachment.mRaceCarState.mLinearVelocity
-            * ((1.0f - mfDetachedAmount) * lrInfo.GetTimestep(Timestep::E_WORLD_NO_SLOMO));
-        mfDetachedAmount += (1.0f - mfDetachedAmount) * mpParameters->mfDetachLerpAmount;
-    }
-    else
-    {
-        rw::math::vpu::Matrix44Affine transform = attachment.mRaceCarState.mTransform;
-        mPositionLag.Update(mpParameters->mPositionLagParams, dt, transform);
-        const rw::math::vpu::Vector3 position = attachment.mRaceCarState.mTransform.Pos();
-        transform = Utils::CreateLookAt(position + mWorldSpaceOffsetFromCar, position);
-        transform.Pos().Y() += mpParameters->mfHeight;
-        transform = Mult(MakeRotationZ(mpParameters->mfDutch * rw::math::fpu::DEGREES_TO_RADIANS), transform);
-        transform = Mult(MakeRotationX(mpParameters->mfPitch * rw::math::fpu::DEGREES_TO_RADIANS), transform);
-        mShake.Update(transform, mpParameters->mShakeParams, mRandom, dt, 1.0f);
-        lrCamera.mTransform = transform;
-        lrCamera.ValidateTransformWithDebugInfo();
-        lrCamera.SetFOV(mpParameters->mfField54);
-    }
-    const Utils::CameraImpactEffect::Parameters& impact = mpParameters->mImpact;
-    mImpact.GetCameraShake().Update(lrCamera.mTransform, impact.mShakeParams, mRandom,
-        impact.mfShakeFrequencyScale * dt, impact.mfShakeMagnitude * mImpact.GetImpactFactor());
-    mImpact.SetImpactFactor(mImpact.GetImpactFactor() * (1.0f - impact.mfShakeDecayFactor));
-    mbFirstFrame = false;
+
     return true;
 }
 
@@ -160,31 +190,20 @@ CGS_STATIC_ASSERT((sizeof(BehaviourLooseAttachment) <= 100u * 16u),
 // ----------------------------------------------------------------------------
 void BehaviourLooseAttachment::Construct()
 {
+    // Statement order: PS3 lines .cpp:62..:75.
     Behaviour::Construct();
 
-    // The four rig sub-objects, each seeded by its own Construct -- which is what the console
-    // does too, since every one of them is inlined here rather than called.
-    mPositionLag.Construct();                   // the two flag bytes at the lag's +0x20 / +0x21
-    mRandom.Construct();                        // the ring, the default seed and the index bump
-    mShake.Construct();                         // the four wobble floats
+    mPositionLag.Construct();
+    mImpact.Construct();
+    mShake.Construct();
+    mRandom.Construct();
+    mTarget.Construct();
+    mAttachment.Construct();
 
-    // The impact effect's own Construct is not homed, and the console does not call it either:
-    // it emits the five zero stores directly. Written here through the effect's two named
-    // handles so no byte of it is reached by displacement.
-    mImpact.SetImpactFactor(0.0f);              // effect +0x00
-    mImpact.GetCameraShake().Construct();       // effect +0x04 (the embedded 16-byte shake)
+    mCollisionPolicy.Construct(false);
 
-    // Both vehicle references start unbound. The console writes only the set-flag byte of each
-    // (it does NOT run VehicleRef::Construct here), so only that byte is written.
-    mTarget.mbSet     = false;                  // stb 0, +0x310
-    mAttachment.mbSet = false;                  // stb 0, +0x320
-
-    // The embedded vehicle-attached policy, with the literal false every loose-attachment site
-    // passes (the vehicle-collision flag at the policy's own +0x24F).
-    mCollisionPolicy.Construct(false);           // bl ..., r4 == 0
-
-    mbDetached         = false;                 // stb 0, +0x32C
-    mbTargetVectorLock = false;                 // stb 0, +0x32E
+    mbDetached         = false;
+    mbTargetVectorLock = false;
 }
 
 // ----------------------------------------------------------------------------

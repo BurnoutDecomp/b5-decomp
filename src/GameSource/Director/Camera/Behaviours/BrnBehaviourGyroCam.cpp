@@ -43,175 +43,310 @@ void BehaviourGyroCam::Parameters::Construct()
     mfMaximumBlendFactor = 0.01f;
     mfHeightDistanceBlendFactor = 0.1f;
     mfHeightDistanceVelocityRange = 40.0f;
-    mbUseTruck = mbUseSideVector = mbInvertVector = false;
+    mbUseTruck = false;
+    mbUseSideVector = false;
+    mbInvertVector = false;
     mbStickToGround = true;
 }
 
 
 // ARTIST 821F9F10 / 8220EE08. The truck carries a fixed heading, a smoothed
 // speed and a desired fraction of the subject's velocity along that heading.
-void AttachmentTruck::Set(VecFloat lRatio, rw::math::vpu::Vector3 lVelocity, rw::math::vpu::Vector3 lPosition)
+void AttachmentTruck::Set(const VecFloat lSpeedRatio, const rw::math::vpu::Vector3 lVelocity, const rw::math::vpu::Vector3 lPosition)
 {
-    using namespace rw::math::vpu;
-    mPosition = lPosition;
-    mbFirstFrame = false;
-    if (IsZero(lVelocity, rw::math::fpu::EPSILON))
+    if (!rw::math::vpu::IsZero(lVelocity))
     {
-        mDirection.SetZero();
-        mSpeed = VecFloat(0);
-        mDesiredSpeedRatio = VecFloat(0);
+        mSpeed             = rw::math::vpu::NormalizeReturnMagnitude(lVelocity, mDirection);
+        mPosition          = lPosition;
+        mDesiredSpeedRatio = lSpeedRatio;
+        mbFirstFrame       = false;
     }
     else
     {
-        mDirection = Normalize(lVelocity);
-        const f32 speed = Magnitude(lVelocity);
-        mSpeed = VecFloat(speed);
-        mDesiredSpeedRatio = lRatio;
+        mDirection.SetZero();
+        mDesiredSpeedRatio = 0.0f;
+        mPosition          = lPosition;
+        mSpeed             = rw::math::vpu::GetVecFloat_Zero();
+        mbFirstFrame       = false;
     }
 }
 
 rw::math::vpu::Vector3 AttachmentTruck::GetVelocity() const
 {
-    return rw::math::vpu::Mult(mDirection, static_cast<f32>(mSpeed));
+    return mDirection * mSpeed;
 }
 
-void AttachmentTruck::Update(rw::math::vpu::Vector3 lPosition, rw::math::vpu::Vector3 lVelocity,
-                             VecFloat lTimestep, const Parameters& lrParams)
+void AttachmentTruck::Update(const rw::math::vpu::Vector3 lPosition, const rw::math::vpu::Vector3 lLinearVelocity,
+                             const VecFloat lWorldTimestep, const Parameters& lParams)
 {
-    using namespace rw::math::vpu;
-    CGS_ASSERT_AT(std::fabs(lrParams.mfConvergenceTimeSecs) > rw::math::fpu::EPSILON,
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lParams.mfConvergenceTimeSecs),
                "!rw::math::fpu::IsZero(lParams.mfConvergenceTimeSecs)", CGS_ARTIST_FILE, 76);
+
     if (mbFirstFrame)
     {
-        Set(0.0f, lVelocity, lPosition);
-        if (!IsZero(lVelocity, rw::math::fpu::EPSILON))
+        if (!rw::math::vpu::IsZero(lLinearVelocity))
         {
-            const f32 speed = static_cast<f32>(mSpeed) - lrParams.mfInitialOffsetDist / lrParams.mfConvergenceTimeSecs;
-            // The original clamps the ratio to [0, 1.25] (0.5 * 0.5 + 1.0, built from the splatted
-            // 1.0 and 0.5). Only a negative initial offset (the drive-by blocks, -4 m over 0.125 s)
-            // reaches the upper bound: that truck settles at 1.25x the car's speed and passes it.
-            const f32 ratio = (std::min)(1.25f, (std::max)(0.0f, speed / static_cast<f32>(mSpeed)));
-            mSpeed = VecFloat(speed);
-            mDesiredSpeedRatio = VecFloat(ratio);
-            mPosition = lPosition + mDirection * lrParams.mfInitialOffsetDist;
+            // DWARF :82 / :83 / :95.
+            VecFloat lSpeed         = rw::math::vpu::NormalizeReturnMagnitude(lLinearVelocity, mDirection);
+            VecFloat lOriginalSpeed = lSpeed - VecFloat(lParams.mfInitialOffsetDist / lParams.mfConvergenceTimeSecs);
+
+            mSpeed = lOriginalSpeed;
+            if (!rw::math::vpu::IsZero(lSpeed))
+            {
+                mDesiredSpeedRatio = lOriginalSpeed / lSpeed;
+            }
+            else
+            {
+                mDesiredSpeedRatio = 0.0f;
+            }
+
+            // The truck may settle at up to 1.25x the car's speed (a negative initial offset).
+            const VecFloat kMaxRatio = rw::math::vpu::GetVecFloat_One()
+                                     + rw::math::vpu::GetVecFloat_Half() * rw::math::vpu::GetVecFloat_Half();
+            mDesiredSpeedRatio = rw::math::vpu::Clamp(mDesiredSpeedRatio, rw::math::vpu::GetVecFloat_Zero(), kMaxRatio);
+
+            mPosition = lPosition + mDirection * lParams.mfInitialOffsetDist;
         }
+        else
+        {
+            mDirection.SetZero();
+            mDesiredSpeedRatio = 0.0f;
+            mPosition          = lPosition;
+            mSpeed             = rw::math::vpu::GetVecFloat_Zero();
+        }
+        mbFirstFrame = false;
     }
-    const f32 speed = static_cast<f32>(mSpeed) + 0.1f * (Dot(lVelocity, mDirection) * static_cast<f32>(mDesiredSpeedRatio) - static_cast<f32>(mSpeed));
-    mSpeed = VecFloat(speed);
-    mPosition = mPosition + GetVelocity() * static_cast<f32>(lTimestep);
-    mPosition.mV.y = lPosition.mV.y;
+
+    VecFloat lSpeed      = rw::math::vpu::Dot(lLinearVelocity, mDirection);
+    VecFloat lIdealSpeed = lSpeed * mDesiredSpeedRatio;
+
+    mSpeed        = rw::math::vpu::Lerp(mSpeed, lIdealSpeed, 0.1f);
+    mPosition     = mPosition + mDirection * mSpeed * lWorldTimestep;
+    mPosition.Y() = lPosition.Y();
 }
 
 // ARTIST 82244E40. Camera output is produced on every valid frame, even while
 // the arbitrator is blending to this rig or deciding whether it can cut to it.
 bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 {
-    using namespace rw::math::vpu;
     CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 226);
+
     if (!mAttachedTo.IsValid(*lrInfo.GetWorld()))
     {
         Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
         return true;
     }
-    if (!HasFailed()) lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
-    const VehicleInfo& vehicle = *mAttachedTo.Get(lrInfo.GetWorld());
-    rw::math::vpu::Matrix44Affine target = vehicle.mRaceCarState.mTransform;
+
+    if (!HasFailed())
+    {
+        lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
+    }
+
+    // DWARF .cpp:239..:242.
+    Matrix44Affine lAttachedToTransform = mAttachedTo.GetTransform(lrInfo);
+    Vector3        lNormalisedAttachedToVel;
+    Vector3        lAttachedToVel;
+    f32            lfAttachedToSpeed;
+
     if (mbIsPlanted && mbIsFirstFrameOfPlanted)
     {
         mAttachmentTruck.Construct();
-        mAttachmentTruck.Set(0.5f, vehicle.mRaceCarState.mLinearVelocity, target.Pos());
+        mAttachmentTruck.Set(rw::math::vpu::GetVecFloat_Half(), mAttachedTo.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity,
+                             lAttachedToTransform.Pos());
         mbIsFirstFrameOfPlanted = false;
     }
-    rw::math::vpu::Vector3 velocity = mAttachedTo.meType == BrnDirector::VehicleRef::E_PLAYER_CAR
-        ? lrInfo.GetPlayerTracker()->GetImplicitVelocity() : vehicle.mRaceCarState.mLinearVelocity;
-    const f32 speed = Magnitude(velocity);
+
+    if (mAttachedTo.GetType() == VehicleRef::E_PLAYER_CAR)
+    {
+        lAttachedToVel = lrInfo.GetPlayerTracker()->GetImplicitVelocity();
+    }
+    else
+    {
+        lAttachedToVel = mAttachedTo.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity;
+    }
+    lfAttachedToSpeed = rw::math::vpu::NormalizeReturnMagnitude(lAttachedToVel, lNormalisedAttachedToVel);
+
+    // Trucking shares the subject's slow-motion world clock (0x82245084 reads timestep +0x580, E_WORLD).
     if (mpParameters->mbUseTruck || mbIsPlanted)
     {
-        // ARTIST @0x82245084 reads sharedInfo+0x580: Timestep::mafTimestep[0],
-        // E_WORLD. Trucking shares the subject's slow-motion world clock.
-        const f32 dt = lrInfo.GetTimestep(Timestep::E_WORLD);
-        mAttachmentTruck.Update(target.Pos(), velocity, dt, mpParameters->mAttachmentTruckParams);
-        target.Pos() = mAttachmentTruck.GetPosition();
+        mAttachmentTruck.Update(lAttachedToTransform.Pos(), lAttachedToVel, lrInfo.GetTimestep(Timestep::E_WORLD),
+                                mpParameters->mAttachmentTruckParams);
+        lAttachedToTransform.Pos() = mAttachmentTruck.GetPosition();
     }
-    const f32 dt = lrInfo.GetTimestep(GetTimestepType());
-    mPositionLag.Update(mpParameters->mLagParams, dt, target);
-    mVisibilityCollisionPolicy.SetTarget(vehicle.mRaceCarState.mTransform, vehicle.mAABB, CgsSceneManager::EntityId(static_cast<u32>(vehicle.mRaceCarState.mEntityId)));
+
+    f32 lfTimestep = lrInfo.GetTimestep().Get(GetTimestepType());
+    mPositionLag.Update(mpParameters->mLagParams, lfTimestep, lAttachedToTransform);
+
+    mVisibilityCollisionPolicy.SetTarget(mAttachedTo.GetTransform(lrInfo), mAttachedTo.GetVehicle(lrInfo).mAABB,
+                                         CgsSceneManager::EntityId(static_cast<u32>(mAttachedTo.GetVehicle(lrInfo).mRaceCarState.mEntityId)));
     mVehicleAttachmentCollisionPolicy.SetVehicleRef(mAttachedTo);
-    CGS_ASSERT_AT(std::fabs(mpParameters->mfHeightDistanceVelocityRange) > rw::math::fpu::EPSILON,
+
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(mpParameters->mfHeightDistanceVelocityRange),
                "!rw::math::fpu::IsZero(mpParameters->mfHeightDistanceVelocityRange)", CGS_ARTIST_FILE, 289);
-    const f32 ratio = (std::min)(speed / mpParameters->mfHeightDistanceVelocityRange, 1.0f);
+    f32 lfLerpParameter = lfAttachedToSpeed / mpParameters->mfHeightDistanceVelocityRange;
+    if (lfLerpParameter > 1.0f)
+    {
+        lfLerpParameter = 1.0f;
+    }
+
     if (!mbIsWorldSpaceVectorSet)
     {
-        rw::math::vpu::Vector3 flat = velocity;
-        flat.mV.y = 0;
-        mDesiredWorldSpaceNormalizedVectorFromCar = IsZero(flat, rw::math::fpu::EPSILON) ? target.zAxis : Normalize(flat);
+        Vector3 l2dVelocity = lAttachedToVel;
+        l2dVelocity.Y() = 0.0f;
+        if (!rw::math::vpu::IsZero(l2dVelocity))
+        {
+            mDesiredWorldSpaceNormalizedVectorFromCar = rw::math::vpu::Normalize(l2dVelocity);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(mDesiredWorldSpaceNormalizedVectorFromCar),
+                       "IsValid(mDesiredWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 305);
+        }
+        else
+        {
+            mDesiredWorldSpaceNormalizedVectorFromCar = lAttachedToTransform.zAxis;
+        }
+
         if (mpParameters->mbUseSideVector)
-            mDesiredWorldSpaceNormalizedVectorFromCar = Normalize(Cross(rw::math::vpu::Vector3(0.0f, 1.0f, 0.0f), mDesiredWorldSpaceNormalizedVectorFromCar));
-        if (mpParameters->mbInvertVector) mDesiredWorldSpaceNormalizedVectorFromCar = -mDesiredWorldSpaceNormalizedVectorFromCar;
-        CGS_ASSERT(IsValid(mDesiredWorldSpaceNormalizedVectorFromCar), "IsValid(mDesiredWorldSpaceNormalizedVectorFromCar)");
+        {
+            mDesiredWorldSpaceNormalizedVectorFromCar = rw::math::vpu::Cross(rw::math::vpu::GetVector3_YAxis(), mDesiredWorldSpaceNormalizedVectorFromCar);
+            mDesiredWorldSpaceNormalizedVectorFromCar = rw::math::vpu::Normalize(mDesiredWorldSpaceNormalizedVectorFromCar);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(mDesiredWorldSpaceNormalizedVectorFromCar),
+                       "IsValid(mDesiredWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 317);
+        }
+
+        if (mpParameters->mbInvertVector)
+        {
+            mDesiredWorldSpaceNormalizedVectorFromCar = -mDesiredWorldSpaceNormalizedVectorFromCar;
+        }
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mDesiredWorldSpaceNormalizedVectorFromCar),
+                   "IsValid(mDesiredWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 325);
+
         mWorldSpaceNormalizedVectorFromCar = mDesiredWorldSpaceNormalizedVectorFromCar;
-        mbIsWorldSpaceVectorSet = true;
+        mbIsWorldSpaceVectorSet            = true;
     }
-    const f32 pitch = mpParameters->mfSlowPitch + ratio * (mpParameters->mfFastPitch - mpParameters->mfSlowPitch);
-    const f32 height = mpParameters->mfSlowHeight + ratio * (mpParameters->mfFastHeight - mpParameters->mfSlowHeight);
-    const f32 distance = mpParameters->mfSlowDistance + ratio * (mpParameters->mfFastDistance - mpParameters->mfSlowDistance);
+
     if (!IsPrepared())
     {
-        mOriginalPoint = mCurrentTargetPos = target.Pos() + rw::math::vpu::Vector3(0.0f, -1.0f, 0.0f);
-        mfPitch = pitch; mfHeight = height; mfDistance = distance;
+        mOriginalPoint    = lAttachedToTransform.Pos() + Vector3(0.0f, -1.0f, 0.0f);
+        mCurrentTargetPos = mOriginalPoint;
+
+        mfPitch    = mpParameters->mfSlowPitch + (mpParameters->mfFastPitch - mpParameters->mfSlowPitch) * lfLerpParameter;
+        mfHeight   = mpParameters->mfSlowHeight + (mpParameters->mfFastHeight - mpParameters->mfSlowHeight) * lfLerpParameter;
+        mfDistance = mpParameters->mfSlowDistance + (mpParameters->mfFastDistance - mpParameters->mfSlowDistance) * lfLerpParameter;
     }
-    const rw::math::vpu::Vector3 previousDesired = mDesiredWorldSpaceNormalizedVectorFromCar;
-    if (speed > 1.0f) mDesiredWorldSpaceNormalizedVectorFromCar = Normalize(previousDesired);
-    mfPitch += (pitch - mfPitch) * mpParameters->mfHeightDistanceBlendFactor;
-    mfHeight += (height - mfHeight) * mpParameters->mfHeightDistanceBlendFactor;
-    mfDistance += (distance - mfDistance) * mpParameters->mfHeightDistanceBlendFactor;
+
+    Vector3 lDesiredVector = mDesiredWorldSpaceNormalizedVectorFromCar;
+    if (lfAttachedToSpeed > 1.0f)
+    {
+        mDesiredWorldSpaceNormalizedVectorFromCar = rw::math::vpu::Normalize(lDesiredVector);
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(mDesiredWorldSpaceNormalizedVectorFromCar),
+                   "!IsZero(mDesiredWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 347);
+    }
+
+    mfPitch    += (mpParameters->mfSlowPitch + (mpParameters->mfFastPitch - mpParameters->mfSlowPitch) * lfLerpParameter - mfPitch)
+                * mpParameters->mfHeightDistanceBlendFactor;
+    mfHeight   += (mpParameters->mfSlowHeight + (mpParameters->mfFastHeight - mpParameters->mfSlowHeight) * lfLerpParameter - mfHeight)
+                * mpParameters->mfHeightDistanceBlendFactor;
+    mfDistance += (mpParameters->mfSlowDistance + (mpParameters->mfFastDistance - mpParameters->mfSlowDistance) * lfLerpParameter - mfDistance)
+                * mpParameters->mfHeightDistanceBlendFactor;
+
     if (mpParameters->mbStickToGround)
     {
         mVisibilityCollisionPolicy.SetDesiredHeight(mfHeight);
         mVehicleAttachmentCollisionPolicy.SetDesiredHeight(mfHeight);
     }
-    if (!IsZero(mWorldSpaceNormalizedVectorFromCar - mDesiredWorldSpaceNormalizedVectorFromCar, rw::math::fpu::SMALL_FLOAT))
+
+    f32 lfDesiredVectorLength = rw::math::vpu::Magnitude(lDesiredVector);
+    if (!rw::math::vpu::IsSimilar(mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, rw::math::fpu::SMALL_FLOAT))
     {
-        const f32 blend = Magnitude(previousDesired) < 5.0f ? mpParameters->mfMinimumBlendFactor : mpParameters->mfMaximumBlendFactor;
-        mfBlendFactor += (blend - mfBlendFactor) * mpParameters->mfBlendFactorBlendFactor;
-        mWorldSpaceNormalizedVectorFromCar = Normalize(Utils::SafeSLerp(mWorldSpaceNormalizedVectorFromCar,
-            mDesiredWorldSpaceNormalizedVectorFromCar, mfBlendFactor));
+        if (lfDesiredVectorLength < 5.0f)
+        {
+            mfBlendFactor += (mpParameters->mfMinimumBlendFactor - mfBlendFactor) * mpParameters->mfBlendFactorBlendFactor;
+        }
+        else
+        {
+            mfBlendFactor += (mpParameters->mfMaximumBlendFactor - mfBlendFactor) * mpParameters->mfBlendFactorBlendFactor;
+        }
+
+        mWorldSpaceNormalizedVectorFromCar = Utils::SafeSLerp(mWorldSpaceNormalizedVectorFromCar, mDesiredWorldSpaceNormalizedVectorFromCar, mfBlendFactor);
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(mWorldSpaceNormalizedVectorFromCar), "!IsZero(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 393);
+        mWorldSpaceNormalizedVectorFromCar = rw::math::vpu::Normalize(mWorldSpaceNormalizedVectorFromCar);
     }
-    CGS_ASSERT(!IsZero(mWorldSpaceNormalizedVectorFromCar), "!IsZero(mWorldSpaceNormalizedVectorFromCar)");
-    CGS_ASSERT_AT(std::fabs(mfDistance) > rw::math::fpu::EPSILON, "!rw::math::fpu::IsZero(mfDistance)", CGS_ARTIST_FILE, 400);
-    const rw::math::vpu::Vector3 eye = target.Pos() + mWorldSpaceNormalizedVectorFromCar * mfDistance;
-    if (IsPrepared()) mTransform.Pos() = eye;
-    else { mTransform = Utils::CreateLookAt(eye, target.Pos()); lrCamera.mTransform = mTransform; }
-    if (mpParameters->mbStickToGround) mTransform.Pos().mV.y = lrCamera.mTransform.Pos().mV.y;
-    else mTransform.Pos().mV.y += mfHeight;
+
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(mWorldSpaceNormalizedVectorFromCar), "!IsZero(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 399);
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(mfDistance), "!rw::math::fpu::IsZero(mfDistance)", CGS_ARTIST_FILE, 400);
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(mWorldSpaceNormalizedVectorFromCar * mfDistance), "!IsZero(mWorldSpaceNormalizedVectorFromCar * mfDistance)", CGS_ARTIST_FILE, 401);
+
+    if (IsPrepared())
+    {
+        mTransform.Pos() = lAttachedToTransform.Pos() + mWorldSpaceNormalizedVectorFromCar * mfDistance;
+    }
+    else
+    {
+        mTransform = Utils::CreateLookAt(lAttachedToTransform.Pos() + mWorldSpaceNormalizedVectorFromCar * mfDistance, lAttachedToTransform.Pos());
+        lrCamera.mTransform = mTransform;
+    }
+
+    if (mpParameters->mbStickToGround)
+    {
+        mTransform.Pos().Y() = lrCamera.mTransform.Pos().Y();
+    }
+    else
+    {
+        mTransform.Pos().Y() += mfHeight;
+    }
+
     lrCamera.mTransform = mTransform;
-    AABBox lEmptyBounds;
-    lEmptyBounds.mMin = rw::math::vpu::Vector3(__vspltisw(0));
-    lEmptyBounds.mMax = rw::math::vpu::Vector3(__vspltisw(0));
-    mLooker.Update(dt, mRandom, mpParameters->mLookerParams,
-                   lrCamera, target, velocity, lEmptyBounds);
+    mLooker.Update(lfTimestep, mRandom, mpParameters->mLookerParams, lrCamera, lAttachedToTransform, lAttachedToVel, AABBox(rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVector3_Zero()));
     mTransform = lrCamera.mTransform;
-    mShake.Update(lrCamera.mTransform, mpParameters->mShakeParams, mRandom, dt, 1.0f);
+
+    mShake.Update(lrCamera.mTransform, mpParameters->mShakeParams, mRandom, lfTimestep, 1.0f);
     lrCamera.SetFOV(mpParameters->mfField_B0);
-    lrCamera.mTransform = Mult(MakeRotationX(mfPitch * rw::math::fpu::DEGREES_TO_RADIANS), lrCamera.mTransform);
-    mVisibilityCollisionPolicy.SetVelocity(mpParameters->mbUseTruck ? mAttachmentTruck.GetVelocity() : velocity);
+    lrCamera.mTransform = rw::math::vpu::Matrix44AffineFromXRotationAngle(mfPitch * rw::math::fpu::DEGREES_TO_RADIANS) * lrCamera.mTransform;
+
+    if (mpParameters->mbUseTruck)
+    {
+        mVisibilityCollisionPolicy.SetVelocity(mAttachmentTruck.GetVelocity());
+    }
+    else
+    {
+        mVisibilityCollisionPolicy.SetVelocity(lAttachedToVel);
+    }
+
     if (mbIsPlanted)
     {
         lrCamera.SetRequestedTimeDilation(KF_SLO_MO_FACTOR);   // CameraEffects' header constant, 0x3E924925
-        if (!HasFailed()) SetCantSwitchFromMeNow(lrCamera, ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
+        if (!HasFailed())
+        {
+            SetCantSwitchFromMeNow(lrCamera, ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
+        }
     }
+
     if (!HasFailed() && !mbUseVehicleAttachmentCollision)
     {
         if (mVisibilityCollisionPolicy.WillCollideWithGeometry() && mVisibilityCollisionPolicy.TimeUntilCollisionWithGeometry() < 1.0f)
+        {
             SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_ABOUT_TO_HIT_GEOMETRY);
+        }
         if (mVisibilityCollisionPolicy.WillCollideWithVehicle() && mVisibilityCollisionPolicy.TimeUntilCollisionWithVehicle() < 1.0f)
+        {
             SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_ABOUT_TO_HIT_VEHICLE);
-        f32 time = 0;
-        if (mpParameters->mbUseTruck && Utils::PointWillLeaveFrustrum(lrCamera.mTransform, vehicle.mRaceCarState.mTransform.Pos(),
-                vehicle.mRaceCarState.mLinearVelocity - mAttachmentTruck.GetVelocity(), lrCamera.mfFOV, lrCamera.mfFOV, &time) && time < 1.0f)
-            SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_ABOUT_TO_LEAVE_FRAME);
-        if (mVisibilityCollisionPolicy.IsVisibilityInterrupted()) SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_LEFT_FRAME);
+        }
+        if (mpParameters->mbUseTruck)
+        {
+            f32  lfTimeBeforeLeavingFrustrum;
+            bool lbPointWillLeaveFrustrum = Utils::PointWillLeaveFrustrum(lrCamera.mTransform, mAttachedTo.GetTransform(lrInfo).Pos(),
+                mAttachedTo.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity - mAttachmentTruck.GetVelocity(),
+                lrCamera.mfFOV, lrCamera.mfFOV, &lfTimeBeforeLeavingFrustrum);
+            if (lbPointWillLeaveFrustrum && lfTimeBeforeLeavingFrustrum < 1.0f)
+            {
+                SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_ABOUT_TO_LEAVE_FRAME);
+            }
+        }
+        if (mVisibilityCollisionPolicy.IsVisibilityInterrupted())
+        {
+            SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_LEFT_FRAME);
+        }
     }
+
     SetPrepared();
     return true;
 }

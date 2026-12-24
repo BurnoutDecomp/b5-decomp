@@ -78,16 +78,16 @@ void BehaviourGameplayExternal::Parameters::Serialise(TSerialiser& lrSerialiser)
         mrRollLimit                = 8.0f;
         mrPitchCoeff               = 0.75f;
         mrRollCoeff                = 0.0f;
-        mfFrontInAmount            = 0.0f;
-        mfVelocitySlideZFactor0To1 = 0.0f;
         mrAccelerationPitchAmount  = -0.5f;
         mrAccelerationSensitivity  = 0.015f;
         mrSlideZScale              = 17.0f;
         mrSlideZInputForHalf       = 0.25f;
         mfInFrontFOVMax            = 60.0f;
+        mfFrontInAmount            = 0.0f;
         mfSpeedDisplacementHalf    = 0.01f;
         mfAccelZLerpAmount         = 0.1f;
         mfZLerpAmount              = 0.7f;
+        mfVelocitySlideZFactor0To1 = 0.0f;
         mfZAndTiltCutoffSpeedMPH   = 100.0f;
         mfSlideYScaleJump          = 1.0f;
         mfTiltAroundCarScale       = 1.0f;
@@ -113,16 +113,16 @@ void BehaviourGameplayExternal::Parameters::Serialise(TSerialiser& lrSerialiser)
         mrRollLimit                = 8.0f;
         mrPitchCoeff               = 0.75f;
         mrRollCoeff                = 0.0f;
-        mfFrontInAmount            = 0.0f;
-        mfVelocitySlideZFactor0To1 = 0.0f;
         mrAccelerationPitchAmount  = -0.5f;
         mrAccelerationSensitivity  = 0.015f;
         mrSlideZScale              = 17.0f;
         mrSlideZInputForHalf       = 0.25f;
         mfInFrontFOVMax            = 60.0f;
+        mfFrontInAmount            = 0.0f;
         mfSpeedDisplacementHalf    = 0.01f;
         mfAccelZLerpAmount         = 0.1f;
         mfZLerpAmount              = 0.7f;
+        mfVelocitySlideZFactor0To1 = 0.0f;
 
         lrSerialiser.Serialise("Air Shake Params", mAirShakeParams);
         lrSerialiser.Serialise("Impact Shake Params", mImpactShakeParams);

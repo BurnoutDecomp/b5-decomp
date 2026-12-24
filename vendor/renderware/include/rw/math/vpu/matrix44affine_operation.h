@@ -323,6 +323,50 @@ namespace vpu
         return lResult;
     }
 
+    // DecFIGS detail/ps3/ppu/matrix44affine_operation_platform_inline.h:229 / :246 / :261 (always_inline there): the SDK's own
+    // rotation builders, one paired SinCos and the four rows from VecFloat lanes. ARTIST expands them in
+    // BehaviourGameplayExternal::CalculateCameraTransform (X, 0x8220E8B4..0x8220EA78) and ApplyJumpEffects (Y and Z).
+    __forceinline Matrix44Affine Matrix44AffineFromXRotationAngle(VecFloat::InParam angle)
+    {
+        VecFloat s, c;
+        SinCos(angle, s, c);
+        const VecFloat zero = GetVecFloat_Zero();
+        const VecFloat one  = GetVecFloat_One();
+        return Matrix44Affine(
+            Vector3(one,  zero, zero),
+            Vector3(zero, c,    s),
+            Vector3(zero, -s,   c),
+            Vector3(zero, zero, zero));
+    }
+
+    // DecFIGS :246, always_inline; ARTIST expands it at 0x822250F0 (ApplyJumpEffects).
+    __forceinline Matrix44Affine Matrix44AffineFromYRotationAngle(VecFloat::InParam angle)
+    {
+        VecFloat s, c;
+        SinCos(angle, s, c);
+        const VecFloat zero = GetVecFloat_Zero();
+        const VecFloat one  = GetVecFloat_One();
+        return Matrix44Affine(
+            Vector3(c,    zero, -s),
+            Vector3(zero, one,  zero),
+            Vector3(s,    zero, c),
+            Vector3(zero, zero, zero));
+    }
+
+    // DecFIGS :261, always_inline; ARTIST expands it at 0x82246BBC (BehaviourLooseAttachment::Update).
+    __forceinline Matrix44Affine Matrix44AffineFromZRotationAngle(VecFloat::InParam angle)
+    {
+        VecFloat s, c;
+        SinCos(angle, s, c);
+        const VecFloat zero = GetVecFloat_Zero();
+        const VecFloat one  = GetVecFloat_One();
+        return Matrix44Affine(
+            Vector3(c,    s,    zero),
+            Vector3(-s,   c,    zero),
+            Vector3(zero, zero, one),
+            Vector3(zero, zero, zero));
+    }
+
     // -- general axis-angle rotation builder ---------------------------------------------
 
     // Matrix44AffineFromAxisRotationAngle(axis, angle): the Rodrigues rotation of `angle`

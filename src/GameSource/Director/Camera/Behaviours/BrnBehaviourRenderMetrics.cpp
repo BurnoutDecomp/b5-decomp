@@ -202,10 +202,10 @@ bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo&
                 mCamPosition.Set(lResult.mPosition.mV.x,
                                  lResult.mPosition.mV.y + KF_CAMERA_HEIGHT_ABOVE_GROUND,
                                  lResult.mPosition.mV.z);
-                mbWaitingForLineTest = false;
-                mfYOffset            = 0.0f;
-                mLineTest.Clear();
                 mGroundNormal        = lResult.mNormal;
+                mfYOffset            = 0.0f;
+                mbWaitingForLineTest = false;
+                mLineTest.Clear();
             }
             else if (mfYOffset < KF_MAX_Y_OFFSET)
             {
@@ -216,11 +216,11 @@ bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo&
             }
             else
             {
-                mfYOffset = 0.0f;
-                mLineTest.Clear();
-                mbWaitingForLineTest = false;
-                mCamPosition  = mInitialPosition;
+                mCamPosition = mInitialPosition;
                 mGroundNormal.Set(0.0f, 1.0f, 0.0f);
+                mLineTest.Clear();
+                mfYOffset            = 0.0f;
+                mbWaitingForLineTest = false;
             }
         }
         else

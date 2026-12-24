@@ -443,7 +443,7 @@ void Looker::Update(VecFloat lvTimeStep,
                     Random lRandom,
                     const Parameters& lrParams,
                     Camera& lrCamera,
-                    Matrix44Affine lTarget,
+                    Matrix44Affine::InParam lTarget,
                     Vector3 lTargetVel,
                     AABBox lAABB)
 {

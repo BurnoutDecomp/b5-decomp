@@ -59,61 +59,6 @@
                                                         //   + the VMX sign-bit tie rule (VecFloatMax / Min)
 
 // ----------------------------------------------------------------------------
-// rw::math::vpu Min / Max / Clamp on a VecFloat, one broadcast lane (rwmath 1.02.00
-// vpu/detail/scalar_operation_inline.h:89-120 and :189-192): `vminfp` / `vmaxfp`, and Clamp is
-// Min(max, Max(min, value)). ModifyTargetAngles, InterpolateLastPlayerTransform and two Update
-// statements clamp VecFloats (the DWARF names vpu::Clamp / vpu::Min<VecFloat> there, and the asm is
-// vmaxfp / vminfp, not fsel), so they must NOT go through the fsel rw::math::fpu forms: the VMX
-// pair returns a NaN when EITHER operand is NaN (vA's when both are), and orders the zeros
-// -0 < +0 (AltiVec PEM vmaxfp / vminfp), where fsel returns one operand by the difference's sign.
-// Not modelled: the VMX non-Java mode's flush of denormal operands to zero.
-// ----------------------------------------------------------------------------
-namespace
-{
-    Vector3 MakeVector3WithLanes(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
-    {
-        rw::math::vpu::VectorIntrinsic lvValue;
-        lvValue.x = lfX;
-        lvValue.y = lfY;
-        lvValue.z = lfZ;
-        lvValue.w = lfW;
-        return Vector3(lvValue);
-    }
-
-    bool HasNegativeSign(f32 lfValue)
-    {
-        union FloatBitPattern
-        {
-            f32 mfValue;
-            u32 muBits;
-        } lBits;
-        lBits.mfValue = lfValue;
-        return (lBits.muBits & 0x80000000u) != 0;
-    }
-
-    f32 VecFloatMax(f32 lfA, f32 lfB)
-    {
-        if (lfA != lfA) return lfA;
-        if (lfB != lfB) return lfB;
-        if (lfA == lfB) return HasNegativeSign(lfA) ? lfB : lfA; // +0 is the larger zero
-        return (lfA > lfB) ? lfA : lfB;
-    }
-
-    f32 VecFloatMin(f32 lfA, f32 lfB)
-    {
-        if (lfA != lfA) return lfA;
-        if (lfB != lfB) return lfB;
-        if (lfA == lfB) return HasNegativeSign(lfA) ? lfA : lfB; // -0 is the smaller zero
-        return (lfA < lfB) ? lfA : lfB;
-    }
-
-    f32 VecFloatClamp(f32 lfValue, f32 lfMin, f32 lfMax)
-    {
-        return VecFloatMin(lfMax, VecFloatMax(lfMin, lfValue));
-    }
-}
-
-// ----------------------------------------------------------------------------
 // NOTE -- BehaviourGameplayExternal::Parameters::Serialise<S> (the versioned field-walk visitor:
 //   Serialise<DebugMenuSerialiser> @0x8224BBB0, <TextFileWriteSerialiser> @0x8224D418,
 //   <TextFileReadSerialiser> @0x822312E8) is bodied in the sibling TU file
@@ -152,42 +97,35 @@ namespace Camera
 // ----------------------------------------------------------------------------
 void BehaviourGameplayExternal::Parameters::Set(const Attrib::Gen::cameraexternalbehaviour& lrSource)
 {
-    mType    = eBehaviourGameplayExternal;        // stw r9(=0), 0x00(r31)
+    mType = eBehaviourGameplayExternal;
+    mAirShakeParams.Construct();
+    mImpactShakeParams.Construct();
+    mbIsValid = true;
 
-    // --- fixed default tunables (rodata constant stores) ---
-    mAirShakeParams.mfWobbleCenteringFactor = 0.11f;                             // stfs flt_820047C0, 0x18
-    mAirShakeParams.mfZShakeMagnitudeDegs = 0.0f;                              // stfs flt_82001CC0, 0x10
-    mAirShakeParams.mfXYWobbleMagnitudeDegs = 1.15f;                             // stfs flt_820047BC, 0x14
-    mAirShakeParams.mfXYShakeMagnitudeDegs = 0.06f;                             // stfs flt_820047B8, 0x0C  (0.059999999)
-    mImpactShakeParams.mfWobbleCenteringFactor = 0.11f;                             // stfs flt_820047C0, 0x28  (seed, overridden)
-    mImpactShakeParams.mfXYWobbleMagnitudeDegs = 1.15f;                             // stfs flt_820047BC, 0x24  (seed, overridden)
-    mImpactShakeParams.mfXYShakeMagnitudeDegs = 0.0f;                              // stfs flt_82001CC0, 0x1C
-    mImpactShakeParams.mfZShakeMagnitudeDegs = 0.0f;                              // stfs flt_82001CC0, 0x20
-    mbIsValid = true;                                 // stb  r8(=1), 0xAC
-    mImpactShakeParams.mfWobbleCenteringFactor = 1.0f;                              // stfs flt_82001C98, 0x28  (override)
-    SetDebugName("Gameplay");                        // stw  "Gameplay", 0x04
-    mImpactShakeParams.mfXYWobbleMagnitudeDegs = 3.0f;                              // stfs flt_82004270, 0x24  (override)
-    muVersion.muVersion = 3;                       // stw  r7(=3), 0x08
-    mImpactShakeParams.mfXYShakeMagnitudeDegs = 0.0f;                              // stfs flt_82001CC0, 0x1C
-    mImpactShakeParams.mfZShakeMagnitudeDegs = 0.0f;                              // stfs flt_82001CC0, 0x20
-    mrPitchLimit = 8.0f;                              // stfs flt_82004C88, 0x2C
-    mrRollLimit = 8.0f;                              // stfs flt_82004C88, 0x30
-    mrPitchCoeff = 0.75f;                             // stfs flt_82004018, 0x34
-    mrRollCoeff = 0.0f;                              // stfs flt_82001CC0, 0x38
-    mrAccelerationPitchAmount = -0.5f;                             // stfs flt_82004C78, 0x44
-    mfFrontInAmount = 0.0f;                              // stfs flt_82001CC0, 0x74
-    mrAccelerationSensitivity = 0.015f;                            // stfs flt_82004C74, 0x48
-    mfVelocitySlideZFactor0To1 = 0.0f;                              // stfs flt_82001CC0, 0x98
-    mrSlideZScale = 17.0f;                             // stfs flt_82004C70, 0x60
-    mrSlideZInputForHalf = 0.25f;                             // stfs flt_82003F40, 0x64
-    mfInFrontFOVMax = 60.0f;                             // stfs flt_82004C6C, 0x70
-    mfDropFactor = 0.5f;                              // stfs flt_82001DA0, 0xA8
-    mfSpeedDisplacementHalf = 0.01f;                             // stfs flt_82002138, 0x7C  (0.0099999998)
-    mfAccelZLerpAmount = 0.1f;                              // stfs flt_82004014, 0x80
-    mfZLerpAmount = 0.7f;                              // stfs flt_82004C68, 0x84  (0.69999999)
+    SetDebugName("Gameplay");
+    muVersion.muVersion = 3;
 
-    // --- per-vehicle tunables copied from the attribute-system source array ---
-    // Each field reads the instance's layout pointer afresh (ARTIST `lwz r11,4(r4)` before every `lfs`).
+    mImpactShakeParams.mfWobbleCenteringFactor = 1.0f;
+    mImpactShakeParams.mfXYWobbleMagnitudeDegs = 3.0f;
+    mImpactShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;
+    mImpactShakeParams.mfZShakeMagnitudeDegs   = 0.0f;
+
+    mrPitchLimit               = 8.0f;
+    mrRollLimit                = 8.0f;
+    mrPitchCoeff               = 0.75f;
+    mrRollCoeff                = 0.0f;
+    mrAccelerationPitchAmount  = -0.5f;
+    mrAccelerationSensitivity  = 0.015f;
+    mrSlideZScale              = 17.0f;
+    mrSlideZInputForHalf       = 0.25f;
+    mfInFrontFOVMax            = 60.0f;
+    mfFrontInAmount            = 0.0f;
+    mfDropFactor               = 0.5f;
+    mfSpeedDisplacementHalf    = 0.01f;
+    mfAccelZLerpAmount         = 0.1f;
+    mfZLerpAmount              = 0.7f;
+    mfVelocitySlideZFactor0To1 = 0.0f;
+
     mfBoostFOV                 = lrSource.BoostFieldOfView();      // asserted > 0
     mfBoostFOVZoomCompensation = lrSource.BoostFieldOfViewZoom();
     mfDownAngle                = lrSource.DownAngle();
@@ -249,48 +187,51 @@ void BehaviourGameplayExternal::Parameters::Set(const Attrib::Gen::cameraexterna
 // ============================================================================
 void BehaviourGameplayExternal::Construct()
 {
-    Behaviour::Construct();              // the inlined base head
+    // ARTIST 0x82224A18; the statement order is the PS3 line table's (.cpp:53..:95).
+    Behaviour::Construct();
 
-    mRotationController.Construct();     // stvx128 0,+32 / +48..+66 / +72 / +76
-    mCollisionPolicy.Construct(true);    // 0x82224AB0: Construct(this+0x50, r4 = 1)
-    mCollisionPolicy.SetAutoElevate(false);          // 0x82224AF8: this+0x298
-    mCollisionPolicy.SetTestAgainstWorldOnly(true);  // 0x82224B34: this+0x29C
-    mCollisionPolicy.SetUseFrustrumResolver(true);    // 0x82224B3C: this+0x29D
-    mCollisionPolicy.SetSmoothRadiusChanges(true);   // 0x82224B44: this+0x299
-    mAirShake.Construct();               // *(this + 672/676/680/684) = 0.0f
-    mImpactShake.Construct();            // *(this + 688/692/696/700) = 0.0f
+    mRotationController.Construct();
+    mImpactShake.Construct();
+    mAirShake.Construct();
 
-    mLastCarPos.SetZero();               // stvx128 v13(=0), this+2784
-    mLastDisplacement.SetZero();         // stvx128 v13(=0), this+2800
+    mCollisionPolicy.Construct(true);
+    mCollisionPolicy.SetAutoElevate(false);
+    mCollisionPolicy.SetTestAgainstWorldOnly(true);
+    mCollisionPolicy.SetUseFrustrumResolver(true);
+    mCollisionPolicy.SetSmoothRadiusChanges(true);
 
-    mfCenteringFactor       = 0.0f;      // +2820
-    mfDesiredZDisplacement  = 0.0f;      // +2824
-    mfSmoothedZDisplacement = 0.0f;      // +2828
-    mfSlideYScale           = 1.0f;      // +2832
-    mfDriftScale            = 0.0f;      // +2836
-    mOverrideScale          = 0.0f;      // +2840
-    mfDutchVelocity         = 0.0f;      // +2844
-    mfDutchDrift            = 0.0f;      // +2848
-    mfYawVelocity           = 0.0f;      // +2852
-    mfYawDrift              = 0.0f;      // +2856
-    mfZVelocity             = 0.0f;      // +2860
-    mfZDrift                = 0.0f;      // +2864
-    mfPitchCoefficient      = 1.0f;      // +2868
-    mfYawSpring             = 1.0f;      // +2872
-    mfPitchSpring           = 1.0f;      // +2876
-    mfWobbleScale           = 0.0f;      // +2880
-    mfImpactShakeFactor     = 0.0f;      // +2884
-    mfTimeDelta             = 0.0f;      // +2888
-    mfDropAmount            = 0.0f;      // +2896
-    mfFOVAdjustment         = 0.0f;      // +2900
+    mLastCarPos.SetZero();
+    mLastPlayerTransform.SetIdentity();
+    mLastDisplacement.SetZero();
+    mfCenteringFactor       = 0.0f;
+    mbLastCarPosInitialised = false;
 
-    mbLastCarPosInitialised = false;     // +2908
-    mbEnableDebugRender     = false;     // +2910
-    mbEnableBoostEffects    = true;      // +2911
-    mbJumping               = false;     // +2912
-    // The byte at +2913 (0xB61) is read by Update 0x82240B10 and raised by ReplayDirector::PreSceneQueryUpdate
-    // 0x8225C134, so it is a member (PROVISIONAL NAME in the header).
-    mbReplayCamera          = false;     // +2913
+    mfDesiredZDisplacement  = 0.0f;
+    mfSmoothedZDisplacement = 0.0f;
+    mfDriftScale            = 0.0f;
+    mOverrideScale          = 0.0f;
+    mfSlideYScale           = 1.0f;
+
+    mbJumping               = false;
+    mfDutchVelocity         = 0.0f;
+    mfDutchDrift            = 0.0f;
+    mfYawVelocity           = 0.0f;
+    mfYawDrift              = 0.0f;
+    mfZVelocity             = 0.0f;
+    mfZDrift                = 0.0f;
+    mfPitchCoefficient      = 1.0f;
+    mfYawSpring             = 1.0f;
+    mfPitchSpring           = 1.0f;
+    mfWobbleScale           = 0.0f;
+    mfImpactShakeFactor     = 0.0f;
+    mfTimeDelta             = 0.0f;
+
+    mfDropAmount            = 0.0f;
+    mfFOVAdjustment         = 0.0f;
+
+    mbReplayCamera          = false;     // X360 only (0x82224B94)
+    mbEnableDebugRender     = false;
+    mbEnableBoostEffects    = true;
 }
 
 // ============================================================================
@@ -466,24 +407,16 @@ void BehaviourGameplayExternal::Parameters::Construct()
 // so on a stock car this function kills roll entirely -- worth knowing before reading a
 // "the camera never rolls" symptom as a bug.
 // ============================================================================
-void BehaviourGameplayExternal::ModifyTargetAngles(const Parameters& lrCameraAttribs,
-                                                   Vector3& lrTargetAngles)
+void BehaviourGameplayExternal::ModifyTargetAngles(const Parameters& rCameraAttribs,
+                                                   Vector3& lTargetAnglesInOut)
 {
-    // KF_PI: rwmath's PI (fpu/constants.h:65; the unity's copy 0x8200174C)
+    VecFloat lPitchLimit = rw::math::fpu::PI / rCameraAttribs.mrPitchLimit;
+    VecFloat lRollLimit  = rw::math::fpu::PI / rCameraAttribs.mrRollLimit;
 
-    const f32 lfPitchBound = rw::math::fpu::PI / lrCameraAttribs.mrPitchLimit;
-    const f32 lfRollBound  = rw::math::fpu::PI / lrCameraAttribs.mrRollLimit;
+    lTargetAnglesInOut.X() = rw::math::vpu::Clamp(lTargetAnglesInOut.X(), -lPitchLimit, lPitchLimit);
+    lTargetAnglesInOut.Z() = rw::math::vpu::Clamp(lTargetAnglesInOut.Z(), -lRollLimit, lRollLimit);
 
-    // .cpp:625 / :626 -- Min(+bound, Max(-bound, v)), in that order on both builds. The DWARF's
-    // vpu::Clamp on VecFloats (vmaxfp / vminfp above), so a NaN angle stays NaN.
-    lrTargetAngles.SetX(VecFloatClamp(lrTargetAngles.GetX().GetFloat(), -lfPitchBound, lfPitchBound));
-    lrTargetAngles.SetZ(VecFloatClamp(lrTargetAngles.GetZ().GetFloat(), -lfRollBound,  lfRollBound));
-
-    // A separate statement AFTER both clamps (the X360 stores the clamped vector, then
-    // multiplies and stores lane Z again). Its DecFIGS line is absorbed into the inlined
-    // VecFloat spans -- the own-line set for this function is {625, 626, 634}, and 634 is
-    // the closing brace -- so no .cpp:NNN is claimed for it.
-    lrTargetAngles.SetZ(lrTargetAngles.GetZ().GetFloat() * lrCameraAttribs.mrRollCoeff);
+    lTargetAnglesInOut.Z() *= rCameraAttribs.mrRollCoeff;
 }
 
 // ============================================================================
@@ -532,26 +465,17 @@ void BehaviourGameplayExternal::CalcSpringCoeffs(f32 lfSpeedMPH,
                                                  Vector3& lSpring,
                                                  Vector3& lInverseSpring)
 {
-    // .cpp:646 / :647 -- the console's `fcmpu fN, fN` NaN self-compare, which is exactly
-    // rw::math::fpu::IsValid. Streamed message; the text below names both operands as the
-    // console's buffer does.
-    CGS_ASSERT(rw::math::fpu::IsValid(lfXSpringCoeff), "lfXSpringCoeff / lfYSpringCoeff");
-    CGS_ASSERT(rw::math::fpu::IsValid(lfYSpringCoeff), "lfXSpringCoeff / lfYSpringCoeff");
+    CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lfXSpringCoeff),
+        "lfXSpringCoeff: " << lfXSpringCoeff << " lfYSpringCoeff: " << lfYSpringCoeff << "\n", CGS_ARTIST_FILE, 720);
+    CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lfYSpringCoeff),
+        "lfXSpringCoeff: " << lfXSpringCoeff << " lfYSpringCoeff: " << lfYSpringCoeff << "\n", CGS_ARTIST_FILE, 721);
 
-    // .cpp:653 -- flt_82005574 == 0.02f, flt_82001C98 == 1.0f.
-    const f32 lfSpeedFactor =
-        rw::math::fpu::Min(rw::math::fpu::Abs(lfSpeedMPH) * 0.019999999f, 1.0f);
+    f32 lfSpeedFactor = rw::math::fpu::Min(rw::math::fpu::Abs(lfSpeedMPH) * 0.019999999f, 1.0f);
 
-    lInverseSpring.SetX((1.0f - rw::math::fpu::Clamp(lfXSpringCoeff, 0.0f, 1.0f)) * lfSpeedFactor);
-    lInverseSpring.SetY(1.0f - rw::math::fpu::Clamp(lfYSpringCoeff, 0.0f, 1.0f));
-    lInverseSpring.SetZ(0.0f);
-    lInverseSpring.GetVector().w = 0.0f;
-
-    // .cpp:664 -- one `vsubfp` against a splatted 1.0f, so all four lanes.
-    lSpring.SetX(1.0f - lInverseSpring.GetX().GetFloat());
-    lSpring.SetY(1.0f - lInverseSpring.GetY().GetFloat());
-    lSpring.SetZ(1.0f - lInverseSpring.GetZ().GetFloat());
-    lSpring.GetVector().w = 1.0f - lInverseSpring.GetVector().w;
+    lInverseSpring.Set((1.0f - rw::math::fpu::Clamp(lfXSpringCoeff, 0.0f, 1.0f)) * lfSpeedFactor,
+                       1.0f - rw::math::fpu::Clamp(lfYSpringCoeff, 0.0f, 1.0f),
+                       0.0f);
+    lSpring = rw::math::vpu::GetVector3_One() - lInverseSpring;
 }
 
 // ============================================================================
@@ -669,16 +593,7 @@ namespace
 //   the DWARF's `VecFloat&`, so it is spelled here as a named throwaway local. The value
 //   written back is discarded either way; the reuse is recorded, not reproduced by aliasing.
 //
-// ⚠️ PARAMETER NAMES: `lPlayerTransform` IS the DWARF's own (the PS3 export carries it on r4).
-//   The two VecFloats get no DWARF name -- they arrive in vector registers -- so `lvfCarSpeed`
-//   and `lvfTimestep` are DESCRIPTIONS read off what the asm does with them: the first is what
-//   SPEED_TO_INTERP_MPS is subtracted from, the second is a bare multiplier, and Update's call
-//   site @0x82240E38 builds the second by `vspltw`-broadcasting a scalar stack float. Re-read
-//   them that way rather than trusting the names.
-//
-// ⚠️ VecFloat is a BROADCAST lane here (all four lanes equal), so the body is the portable
-//   scalar math on lane x -- the same de-vectorisation rw::math::vpu::SLerp itself uses for
-//   its blend argument. Never a placeholder: every operation below is one console instruction.
+// The parameter names are the DWARF's: lPlayerTransform, lvfPlayerSpeed, lvfTimeStep.
 //
 // ⚠️⚠️ `::VecFloat` IS QUALIFIED ON PURPOSE -- there are TWO VecFloats in scope here and the
 //   unqualified spelling silently picks the wrong one. See the declaration's note in the
@@ -687,52 +602,30 @@ namespace
 //   shadowed form compiles cleanly in either direction -- it just means a DIFFERENT TYPE in
 //   TUs that pull in the Timestep header than in TUs that do not.
 // ============================================================================
-void BehaviourGameplayExternal::InterpolateLastPlayerTransform(Matrix44Affine lPlayerTransform,
-                                                               ::VecFloat lvfCarSpeed,
-                                                               ::VecFloat lvfTimestep)
+void BehaviourGameplayExternal::InterpolateLastPlayerTransform(const Matrix44Affine& lPlayerTransform,
+                                                               ::VecFloat lvfPlayerSpeed,
+                                                               ::VecFloat lvfTimeStep)
 {
-    // .cpp:579 -- the angle between the two forward axes. Every clamp / max in this body is the
-    // VecFloat (vmaxfp / vminfp) form: 0x82224C84/0x82224C88 here, 0x82224CF8 (:584),
-    // 0x82224D38/0x82224D58 (:589), 0x82224D80/0x82224D90 (:590), 0x82224D50 (:591),
-    // 0x82224EB8/0x82224ED0 (:598). A NaN dot therefore stays NaN into the acos and trips :580.
-    const f32 lfCos = VecFloatClamp(
-        rw::math::vpu::Dot(rw::math::vpu::Normalize(lPlayerTransform.zAxis),
-                           rw::math::vpu::Normalize(mLastPlayerTransform.zAxis)),
-        -1.0f, 1.0f);
-    const f32 lfOutAngle = std::acos(lfCos);
-    CGS_ASSERT_AT(rw::math::fpu::IsValid(lfOutAngle), "IsValid( lvfOutAngle )", CGS_ARTIST_FILE, 654);   // .cpp:580
+    // Locals are the DWARF's (.cpp:579..:590).
+    ::VecFloat lvfOutAngle = rw::math::vpu::AngleBetweenVectors(lPlayerTransform.zAxis, mLastPlayerTransform.zAxis);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lvfOutAngle), "IsValid( lvfOutAngle )", CGS_ARTIST_FILE, 654);
 
-    // .cpp:584 -- how much of the gap to close this frame, as a fraction. Below 3 m/s the
-    // camera does not chase the car's heading at all; the response then grows with the SQUARE
-    // of the excess speed, so it saturates (Clamp below) at about 8 m/s at 60 fps.
-    const f32 lfExcessSpeed =
-        VecFloatMax(lvfCarSpeed.GetFloat() - KVF_LAST_PLAYER_TRANSFORM_SPEED_TO_INTERP_MPS.GetFloat(), 0.0f);
-    f32 lfSpeedMod = (lfExcessSpeed * lfExcessSpeed)
-                   * KVF_LAST_PLAYER_TRANSFORM_CAR_SPEED_FACTOR.GetFloat() * lvfTimestep.GetFloat();
-    CGS_ASSERT_AT(rw::math::fpu::IsValid(lfSpeedMod), "IsValid( lvfSpeedMod )", CGS_ARTIST_FILE, 659);   // .cpp:585
+    ::VecFloat lvfSpeedMod = rw::math::vpu::Max(lvfPlayerSpeed - KVF_LAST_PLAYER_TRANSFORM_SPEED_TO_INTERP_MPS, rw::math::vpu::GetVecFloat_Zero());
+    lvfSpeedMod = lvfSpeedMod * lvfSpeedMod * KVF_LAST_PLAYER_TRANSFORM_CAR_SPEED_FACTOR * lvfTimeStep;
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lvfSpeedMod), "IsValid( lvfSpeedMod )", CGS_ARTIST_FILE, 659);
 
-    // .cpp:589 / :590 -- turn that fraction into an ANGLE, then rate-limit the angle into
-    // [0.01, 0.05] radians per frame (0.57 to 2.9 degrees).
-    const f32 lfAngleToRotate = lfOutAngle * VecFloatClamp(lfSpeedMod, 0.0f, 1.0f);
-    const f32 lfAngleToRotateClamped =
-        VecFloatClamp(lfAngleToRotate,
-                      KVF_LAST_PLAYER_TRANSFORM_MIN_INTERP.GetFloat(),
-                      KVF_LAST_PLAYER_TRANSFORM_MAX_INTERP.GetFloat());
+    ::VecFloat lvfAngleToRotate = lvfOutAngle * rw::math::vpu::Clamp(lvfSpeedMod, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+    ::VecFloat lvfAngleToRotateClamped = rw::math::vpu::Clamp(lvfAngleToRotate, KVF_LAST_PLAYER_TRANSFORM_MIN_INTERP, KVF_LAST_PLAYER_TRANSFORM_MAX_INTERP);
+    lvfSpeedMod = lvfAngleToRotateClamped / rw::math::vpu::Max(lvfOutAngle, KVF_LAST_PLAYER_TRANSFORM_MIN_DIV_ANGLE);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfSpeedMod),
+        "lvfSpeedMod: " << static_cast<f32>(lvfSpeedMod) << " lvfAngleToRotate: " << static_cast<f32>(lvfAngleToRotate)
+                        << " lvfAngleToRotateClamped: " << static_cast<f32>(lvfAngleToRotateClamped) << "\n",
+        CGS_ARTIST_FILE, 666);
 
-    // .cpp:590/:591 -- and back into a blend fraction of the remaining gap.
-    lfSpeedMod = lfAngleToRotateClamped
-               / VecFloatMax(lfOutAngle, KVF_LAST_PLAYER_TRANSFORM_MIN_DIV_ANGLE.GetFloat());
-    CGS_ASSERT(rw::math::fpu::IsValid(lfSpeedMod),                              // .cpp:592
-               "lvfSpeedMod / lvfAngleToRotate / lvfAngleToRotateClamped");
-
-    // .cpp:598 -- drag the lagged frame that far toward the real one.
-    Vector3 lvUnusedAngleOut;   // the console reuses lvfAngleToRotateClamped's slot here
-    mLastPlayerTransform = rw::math::vpu::SLerp(mLastPlayerTransform,
-                                                lPlayerTransform,
-                                                VecFloatClamp(lfSpeedMod, 0.0f, 1.0f),
-                                                &lvUnusedAngleOut);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLastPlayerTransform),                    // .cpp:599
-               "IsValid( mLastPlayerTransform )", CGS_ARTIST_FILE, 673);
+    Vector3 lvUnusedAngleOut;   // ARTIST reuses lvfAngleToRotateClamped's slot for SLerp's angle (0x82224EC0)
+    mLastPlayerTransform = rw::math::vpu::SLerp(mLastPlayerTransform, lPlayerTransform,
+        rw::math::vpu::Clamp(lvfSpeedMod, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()), &lvUnusedAngleOut);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLastPlayerTransform), "IsValid( mLastPlayerTransform )", CGS_ARTIST_FILE, 673);
 }
 
 // ============================================================================
@@ -762,15 +655,15 @@ void BehaviourGameplayExternal::InterpolateLastPlayerTransform(Matrix44Affine lP
 // (i.e. 5 degrees/second) -- two independent sanity checks that these are angular tunables
 // in the units the rest of the class uses.
 // ============================================================================
-const f32 BehaviourGameplayExternal::kfJumpParamsBlendFactor             = 0.1f;
-const f32 BehaviourGameplayExternal::kfJumpParamsDutchBlendFactor        = 0.25f;
-const f32 BehaviourGameplayExternal::kfJumpParamsDutchCooloffRate        = 0.019999999f;
-const f32 BehaviourGameplayExternal::kfJumpParamsDutchInitialVelocity    = 5.0f;
-const f32 BehaviourGameplayExternal::kfJumpParamsTimeDelta               = 0.2f;
-const f32 BehaviourGameplayExternal::kfJumpParamsTimeDeltaBlendInFactor  = 0.001f;
-const f32 BehaviourGameplayExternal::kfJumpParamsTimeDeltaBlendOutFactor = 0.1f;
-const f32 BehaviourGameplayExternal::kfSlideYScaleScaleUpFactor          = 0.0099999998f;
-const f32 BehaviourGameplayExternal::kfJumpParamsDutchMax                = 0.2617994f;
+f32 BehaviourGameplayExternal::kfJumpParamsBlendFactor             = 0.1f;
+f32 BehaviourGameplayExternal::kfJumpParamsDutchBlendFactor        = 0.25f;
+f32 BehaviourGameplayExternal::kfJumpParamsDutchCooloffRate        = 0.019999999f;
+f32 BehaviourGameplayExternal::kfJumpParamsDutchInitialVelocity    = 5.0f;
+f32 BehaviourGameplayExternal::kfJumpParamsTimeDelta               = 0.2f;
+f32 BehaviourGameplayExternal::kfJumpParamsTimeDeltaBlendInFactor  = 0.001f;
+f32 BehaviourGameplayExternal::kfJumpParamsTimeDeltaBlendOutFactor = 0.1f;
+f32 BehaviourGameplayExternal::kfSlideYScaleScaleUpFactor          = 0.0099999998f;
+f32 BehaviourGameplayExternal::kfJumpParamsDutchMax                = 0.2617994f;
 
 // ============================================================================
 // BehaviourGameplayExternal::UpdateJumping @0x8220EAD0 / PS3 @0x1CFFC  (.cpp:948..:1054)
@@ -811,129 +704,97 @@ const f32 BehaviourGameplayExternal::kfJumpParamsDutchMax                = 0.261
 //     airborne, using the mfTimeInJump accumulated up to that frame -- and mfTimeInJump is
 //     only reset when the NEXT jump starts (.cpp:984), never here.
 // ============================================================================
-void BehaviourGameplayExternal::UpdateJumping(const BehaviourSharedInfo& lrInfo,
+void BehaviourGameplayExternal::UpdateJumping(const BehaviourSharedInfo& lrSharedInfo,
                                               f32 lfTimestep,
-                                              Camera& lrCamera)
+                                              Camera& lCamera)
 {
-    const BrnPhysics::Vehicle::RaceCarState& lrCarState = lrInfo.mPlayerInfo.mRaceCarState;
-
-    // .cpp:955/:957 -- X360 unrolls this to four `lbz`/`cmplwi` pairs at +0x88 stride 0x70;
-    // PS3 keeps the `mtctr 4` loop. Same four bytes either way.
+    // DWARF .cpp:951 / :952 / :963; the statement order is the PS3 line table's.
     bool lbAllWheelsOffGround = true;
     for (s32 liWheel = 0; liWheel < 4; ++liWheel)
     {
-        lbAllWheelsOffGround = lbAllWheelsOffGround
-                            && !lrCarState.maWheels[liWheel].mRoadContact.mbIsOnGround;
+        if (lrSharedInfo.mPlayerInfo.mRaceCarState.maWheels[liWheel].mRoadContact.mbIsOnGround)
+        {
+            lbAllWheelsOffGround = false;
+        }
     }
 
-    // .cpp:964 -- flt_82001C98 == 1.0f (one metre of clearance).
-    const bool lbHighEnough = !lrCarState.mAboveGroundTestResult.mbValid
-                            || lrCarState.mAboveGroundTestResult.mfVerticalDistance >= 1.0f;
-
-    // .cpp:970 -- flt_82001CC0 == 0.0f. The three tests are evaluated in this order on X360.
-    if (lrCarState.mfTimeInAir > 0.0f && lbHighEnough && lbAllWheelsOffGround)
+    bool lbHighEnough = true;
+    if (lrSharedInfo.mPlayerInfo.mRaceCarState.mAboveGroundTestResult.mbValid
+        && lrSharedInfo.mPlayerInfo.mRaceCarState.mAboveGroundTestResult.mfVerticalDistance < 1.0f)
     {
-        // .cpp:972
+        lbHighEnough = false;
+    }
+
+    if (lrSharedInfo.mPlayerInfo.mRaceCarState.mfTimeInAir > 0.0f && lbHighEnough && lbAllWheelsOffGround)
+    {
         if (!mbJumping)
         {
-            mbJumping = true;                                            // .cpp:974
+            mbJumping = true;
 
-            // .cpp:975 -- the console INLINES CgsNumeric::Random::RandomBool here (the LCG
-            // step + the old seed's bit 32); see CgsRandom.h for that block's attestation.
-            // KF_DEGS_TO_RADS is flt_82001744 == +0.017453292 on one arm and flt_82006D74 ==
-            // -0.017453292 on the other -- i.e. the coin flip picks the SIGN of the roll.
-            if (lrInfo.mpRandom->RandomBool())
+            if (lrSharedInfo.mpRandom->RandomBool())
             {
-                mfDutchVelocity = kfJumpParamsDutchInitialVelocity * -rw::math::fpu::DEGREES_TO_RADIANS; // .cpp:977
+                mfDutchVelocity = kfJumpParamsDutchInitialVelocity * rw::math::fpu::DEGREES_TO_RADIANS;
             }
             else
             {
-                mfDutchVelocity = kfJumpParamsDutchInitialVelocity *  rw::math::fpu::DEGREES_TO_RADIANS; // .cpp:981
+                mfDutchVelocity = kfJumpParamsDutchInitialVelocity * -rw::math::fpu::DEGREES_TO_RADIANS;
             }
 
-            mfTimeInJump  = 0.0f;                                        // .cpp:984
-            mfYawVelocity = 0.0f;                                        // .cpp:986
+            mfTimeInJump  = 0.0f;
+            mfYawVelocity = 0.0f;
         }
         else
         {
-            mfDutchDrift += mfDutchVelocity * lfTimestep;                // .cpp:990
-
-            if (mfDutchDrift > kfJumpParamsDutchMax)                     // .cpp:991
+            mfDutchDrift += mfDutchVelocity * lfTimestep;
+            if (mfDutchDrift > kfJumpParamsDutchMax)
             {
-                // .cpp:993 -- X360 `fneg f12, f0` then `fmadds f0, f12, rate, f0`, i.e. the
-                // same blend-toward-zero shape the tail below uses everywhere.
                 mfDutchVelocity += (0.0f - mfDutchVelocity) * kfJumpParamsDutchCooloffRate;
             }
 
-            mfYawDrift   += mfYawVelocity * lfTimestep;                  // .cpp:996
-            mfTimeInJump += lfTimestep;                                  // .cpp:997
+            mfYawDrift   += mfYawVelocity * lfTimestep;
+            mfTimeInJump += lfTimestep;
         }
 
-        // .cpp:1000 -- dead in this arm on both builds (we are only here because
-        // mfTimeInAir > 0), and reproduced anyway: the console really does re-test it.
-        if (lrCarState.mfTimeInAir <= 0.0f)
+        if (lrSharedInfo.mPlayerInfo.mRaceCarState.mfTimeInAir <= 0.0f)
         {
-            lrCamera.SetRequestedTimeDilation(1.0f);
+            lCamera.SetRequestedTimeDilation(1.0f);
         }
 
-        // ---- ease the tunables toward their IN-AIR targets ----------------------------
-        // .cpp:1010 -- note the DIFFERENT (much slower) rate for the time delta.
-        mfTimeDelta        += (kfJumpParamsTimeDelta - mfTimeDelta)
-                            * kfJumpParamsTimeDeltaBlendInFactor;
-        // .cpp:1011..:1013 -- the three literal targets are flt_82001C98 / flt_82004744 /
-        // flt_82002138; the PS3 shows all three as unnamed dwords, so they are literals.
-        mfPitchCoefficient += (1.0f  - mfPitchCoefficient) * kfJumpParamsBlendFactor;
-        mfPitchSpring      += (0.2f  - mfPitchSpring)      * kfJumpParamsBlendFactor;
-        mfYawSpring        += (0.01f - mfYawSpring)        * kfJumpParamsBlendFactor;
+        mfTimeDelta        += (kfJumpParamsTimeDelta - mfTimeDelta) * kfJumpParamsTimeDeltaBlendInFactor;
+        mfPitchCoefficient += (1.0f - mfPitchCoefficient) * kfJumpParamsBlendFactor;
+        mfPitchSpring      += (0.2f - mfPitchSpring) * kfJumpParamsBlendFactor;
+        mfYawSpring        += (0.01f - mfYawSpring) * kfJumpParamsBlendFactor;
 
-        // .cpp:1015 -- flt_82006D70 == -2.0f (also an unnamed literal on PS3). Recall
-        // Parameters::Set forces mfSlideYScaleJump to -1.0f as its final store, so the
-        // target here is +2.0 for every authored car.
-        mfSlideYScale      += ((mpParameters->mfSlideYScaleJump * -2.0f) - mfSlideYScale)
-                            * kfSlideYScaleScaleUpFactor;
-
-        mfWobbleScale = 0.0f;                                            // .cpp:1017
-        return;
+        // A jump pushes the slide-Y scale to minus twice the authored value.
+        mfSlideYScale += (mpParameters->mfSlideYScaleJump * -2.0f - mfSlideYScale) * kfSlideYScaleScaleUpFactor;
+        mfWobbleScale  = 0.0f;
     }
-
-    // ---- NOT airborne ------------------------------------------------------------------
-    // .cpp:1024
-    if (mbJumping)
+    else
     {
-        // .cpp:1032 -- both `fsel`s are the console's Min/Max idiom (scalar.h:155/:222 in the
-        // PS3 attribution). flt_82001D9C == 2.0f, flt_82004270 == 3.0f, both unnamed on PS3.
-        const f32 lfImpactForce = ((mfTimeInJump > 2.0f) ? 2.0f : mfTimeInJump) * 3.0f;
+        if (mbJumping)
+        {
+            const f32 kfImpactScale = 3.0f;
+            f32 lfImpactForce = rw::math::fpu::Min(mfTimeInJump, 2.0f) * kfImpactScale;
 
-        // .cpp:1037
-        mfImpactShakeFactor = (mfImpactShakeFactor > lfImpactForce) ? mfImpactShakeFactor
-                                                                    : lfImpactForce;
+            mfImpactShakeFactor = rw::math::fpu::Max(mfImpactShakeFactor, lfImpactForce);
+        }
+
+        mbJumping = false;
+
+        mfDutchDrift       += (0.0f - mfDutchDrift) * kfJumpParamsDutchBlendFactor;
+        mfYawDrift          = 0.0f;
+        mfTimeDelta        += (0.0f - mfTimeDelta) * kfJumpParamsTimeDeltaBlendOutFactor;
+        mfPitchCoefficient += (mpParameters->mrPitchCoeff - mfPitchCoefficient) * kfJumpParamsBlendFactor;
+        mfPitchSpring      += (mpParameters->mrPitchSpring - mfPitchSpring) * kfJumpParamsBlendFactor;
+
+        // The yaw spring eases toward the drift spring as mfDriftScale rises.
+        mfYawSpring   += ((mpParameters->mfDriftYawSpring - mpParameters->mrYawSpring) * mfDriftScale
+                         + mpParameters->mrYawSpring - mfYawSpring) * kfJumpParamsBlendFactor;
+        mfSlideYScale += (mpParameters->mrSlideYScale - mfSlideYScale) * kfJumpParamsBlendFactor;
+        mfWobbleScale += (0.0f - mfWobbleScale) * kfJumpParamsBlendFactor;
+
+        lCamera.SetRequestedTimeDilation(1.0f);
     }
-
-    mbJumping = false;                                                   // .cpp:1040
-
-    // ---- ease everything back toward the AUTHORED parameter block ----------------------
-    mfDutchDrift += (0.0f - mfDutchDrift) * kfJumpParamsDutchBlendFactor;        // .cpp:1041
-    mfYawDrift    = 0.0f;                                                        // .cpp:1042
-    mfTimeDelta  += (0.0f - mfTimeDelta) * kfJumpParamsTimeDeltaBlendOutFactor;  // .cpp:1044
-
-    mfPitchCoefficient += (mpParameters->mrPitchCoeff  - mfPitchCoefficient)     // .cpp:1045
-                        * kfJumpParamsBlendFactor;
-    mfPitchSpring      += (mpParameters->mrPitchSpring - mfPitchSpring)          // .cpp:1046
-                        * kfJumpParamsBlendFactor;
-
-    // .cpp:1051 -- the yaw spring's target is the DRIFT-blended spring: Lerp(mrYawSpring,
-    // mfDriftYawSpring, mfDriftScale). X360 `fmadds f0, f12, f6, f0` with
-    // f12 == mfDriftYawSpring - mrYawSpring, f6 == mfDriftScale, f0 == mrYawSpring.
-    mfYawSpring   += (((mpParameters->mfDriftYawSpring - mpParameters->mrYawSpring)
-                        * mfDriftScale + mpParameters->mrYawSpring) - mfYawSpring)
-                   * kfJumpParamsBlendFactor;
-
-    mfSlideYScale += (mpParameters->mrSlideYScale - mfSlideYScale)               // .cpp:1053
-                   * kfJumpParamsBlendFactor;
-    mfWobbleScale += (0.0f - mfWobbleScale) * kfJumpParamsBlendFactor;           // .cpp:1054
-
-    // The unconditional tail store both builds end on (X360 0x8220EDFC / PS3 0x1D134).
-    lrCamera.SetRequestedTimeDilation(1.0f);
 }
 
 // ============================================================================
@@ -1002,46 +863,36 @@ void BehaviourGameplayExternal::UpdateJumping(const BehaviourSharedInfo& lrInfo,
 //     #4 -> the FIRST rotate's angles       (X360 v4, moved to v1 @0x8220E9F8)
 //     #5 -> DEAD                            (X360 clobbers v5 @0x8220E8CC before any read)
 //     #6 -> the camera arm                  (X360 v6  saved to v125 @0x8220E868)
-// ⚠️ THE NAMES BELOW ARE DESCRIPTIONS, NOT ATTESTATIONS. DWARF records no parameter names for
-//   this function; the only one with outside support is lCarScale, which is what the DWARF
-//   calls the caller's own stack slot for argument #2. Everything else is named for what the
-//   asm demonstrably does with it, and should be re-read that way rather than trusted.
+// The parameter names are the DWARF's (_compile/BrnDirectorUnity.cpp): #1 lTargetCameraAngles, #2 lCarScale,
+//   #3 lCameraPivot, #4 lCameraDiffAngles, #5 lInverseSpring, #6 lCarSpaceOffset.
 // ⚠️ lfSpeedMPH / lfTimestep are DEAD here even though Update genuinely passes them
 //   (PS3 0x6AC70 `lfs f1, 0x42C(lrSharedInfo)` and 0x6AC78). Kept in the signature because
 //   the DWARF declares them.
 // ============================================================================
-void BehaviourGameplayExternal::CalculateCameraTransform(const Parameters& /*lrCameraAttribs*/,
-                                                         Matrix44Affine& lrCameraMatrix,
-                                                         Matrix44Affine lCarMatrix,
-                                                         Vector3 lSecondRotationAngles,
+void BehaviourGameplayExternal::CalculateCameraTransform(const Parameters& /*rCameraAttribs*/,
+                                                         Matrix44Affine& lCameraMatrix,
+                                                         const Matrix44Affine& lrCarMatrix,
+                                                         Vector3 lTargetCameraAngles,
                                                          Vector3 lCarScale,
-                                                         Vector3 lPivotOffset,
-                                                         Vector3 lFirstRotationAngles,
-                                                         Vector3 /*lUnusedVector*/,
-                                                         Vector3 lCameraOffset,
+                                                         Vector3 lCameraPivot,
+                                                         Vector3 lCameraDiffAngles,
+                                                         Vector3 /*lInverseSpring*/,
+                                                         Vector3 lCarSpaceOffset,
                                                          f32 /*lfSpeedMPH*/,
                                                          f32 /*lfTimestep*/)
 {
-    // KF_DEGS_TO_RADS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
+    // .cpp:817. The tilt comes from the behaviour's own block, not the first parameter (0x8220E860).
+    lCameraMatrix = rw::math::vpu::Matrix44AffineFromXRotationAngle(mpParameters->mfDownAngle * rw::math::fpu::DEGREES_TO_RADIANS);
 
-    // .cpp:817 -- seat the frame as a pure rotation about X by the authored down-angle.
-    const f32 lfDownAngleRads = mpParameters->mfDownAngle * rw::math::fpu::DEGREES_TO_RADIANS;
-    lrCameraMatrix = rw::math::vpu::MakeRotationX(lfDownAngleRads);
+    // .cpp:819 / :822.
+    lCameraMatrix.Pos() = lCameraPivot * lCarScale;
+    Utils::RotateMatrix44AffineByEulerAnglesZXY(lCameraMatrix, lCameraDiffAngles);
 
-    // .cpp:819 -- the pivot arm, scaled.
-    lrCameraMatrix.wAxis = rw::math::vpu::Mult(lPivotOffset, lCarScale);
+    // .cpp:828.
+    lCameraMatrix.Pos() += lCarSpaceOffset * lCarScale;
+    Utils::RotateMatrix44AffineByEulerAnglesZXY(lCameraMatrix, lTargetCameraAngles);
 
-    // .cpp:822 -- swing the whole frame (arm included) by the first angles.
-    Utils::RotateMatrix44AffineByEulerAnglesZXY(lrCameraMatrix, lFirstRotationAngles);
-
-    // .cpp:82x -- extend by the camera arm, scaled.
-    lrCameraMatrix.wAxis = lrCameraMatrix.wAxis + rw::math::vpu::Mult(lCameraOffset, lCarScale);
-
-    // .cpp:828 -- swing again by the second angles.
-    Utils::RotateMatrix44AffineByEulerAnglesZXY(lrCameraMatrix, lSecondRotationAngles);
-
-    // .cpp:832 -- and place the result on the car.
-    lrCameraMatrix.wAxis = lrCameraMatrix.wAxis + lCarMatrix.wAxis;
+    lCameraMatrix.Pos() += lrCarMatrix.Pos();
 }
 
 // ============================================================================
@@ -1141,120 +992,77 @@ void BehaviourGameplayExternal::CalculateCameraTransform(const Parameters& /*lrC
 //   Transcribed as the image has it; the name is the DWARF's, the value is the image's, and
 //   they simply disagree.
 // ============================================================================
-namespace
-{
-    // DecFIGS-NAMED function-local statics; X360-VALUED (flt_82CDAD24/28/2C, all 0.01f).
-    // Kept at file scope rather than inside the body only so the banner above can document
-    // them in one place -- they are `static` in the console source and have no other consumer.
-    const f32 KF_SLIDEY_STATIC_MIN_LERP             = 0.01f;   // STATIC_MinLerp
-    const f32 KF_SLIDEY_STATIC_OVERRIDE_MAX_SPEED   = 0.01f;   // STATIC_override_max_speed
-    const f32 KF_SLIDEY_STATIC_OVERRIDE_SCALE_LERP  = 0.01f;   // STATIC_override_scale_lerp
-}
-
-void BehaviourGameplayExternal::ApplySlideyEffects(const Parameters& lrCameraAttribs,
-                                                   Matrix44Affine& lrCameraMatrix,
-                                                   Matrix44Affine lCarMatrix,
+void BehaviourGameplayExternal::ApplySlideyEffects(const Parameters& rCameraAttribs,
+                                                   Matrix44Affine& lCamera,
+                                                   const Matrix44Affine& lrCarMatrix,
                                                    const BehaviourSharedInfo& lrSharedInfo)
 {
-    // The one MUTABLE console static: last frame's speed, shared by both gameplay cameras.
-    static f32 STATIC_last_mph = 0.0f;                         // X360 flt_82FAAD24 (BSS)
-
-    // .cpp:844..:847
     if (!mbLastCarPosInitialised)
     {
-        mLastCarPos = lCarMatrix.wAxis;
+        mLastCarPos             = lrCarMatrix.Pos();
         mbLastCarPosInitialised = true;
     }
 
-    const f32 lfSpeedMPH = lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH;   // info +0x42C
+    Vector3 lSlideyPreScale(rCameraAttribs.mrSlideXScale, 1.0f, rCameraAttribs.mrSlideZScale);
 
-    // .cpp:856 -- the car's implicit velocity in the CAR's own axes (the console's inlined
-    // 3x3 transpose; see the banner -- these three dots ARE that transpose's cascade).
-    const Vector3 lVelocity = lrSharedInfo.mpPlayerTracker->GetImplicitVelocity();
-    Vector3 lDisplacement(0.0f, 0.0f, 0.0f);
-    lDisplacement.SetX(rw::math::vpu::Dot(lCarMatrix.xAxis, lVelocity));
-    lDisplacement.SetY(rw::math::vpu::Dot(lCarMatrix.yAxis, lVelocity));
-    lDisplacement.SetZ(rw::math::vpu::Dot(lCarMatrix.zAxis, lVelocity));
-    CGS_ASSERT(rw::math::vpu::IsValid(lDisplacement), "IsValid(lDisplacement)");  // .cpp:857
+    // The displacement is the car's velocity in its own space, with the world's vertical speed.
+    Matrix44Affine lToCarSpace   = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lrCarMatrix);
+    Vector3        lDisplacement = rw::math::vpu::TransformVector(lrSharedInfo.GetPlayerTracker()->GetImplicitVelocity(), lToCarSpace);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDisplacement), "IsValid(lDisplacement)", CGS_ARTIST_FILE, 931);
+    mLastDisplacement = lDisplacement;
 
-    mLastDisplacement = lDisplacement;                                           // .cpp:859
+    lDisplacement.Y() = lrSharedInfo.GetPlayerTracker()->GetImplicitVelocity().Y();
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDisplacement), "IsValid(lDisplacement)", CGS_ARTIST_FILE, 937);
 
-    // .cpp:862 -- lane Y only, and from a SECOND call: world-space vertical velocity.
-    lDisplacement.SetY(lrSharedInfo.mpPlayerTracker->GetImplicitVelocity().GetY().GetFloat());
-    CGS_ASSERT(rw::math::vpu::IsValid(lDisplacement), "IsValid(lDisplacement)");  // .cpp:863
+    lDisplacement.Y() = Utils::TendToLimits(lDisplacement.Y(), 30.0f, mfSlideYScale, 15.0f, 0.0f);
 
-    // .cpp:869 -- flt_82004F5C == 30.0f, flt_820047C4 == 15.0f, both dumped.
-    lDisplacement.SetY(Utils::TendToLimits(lDisplacement.GetY().GetFloat(),
-                                          30.0f, mfSlideYScale,
-                                          15.0f, 0.0f));
+    // Along the car it is the acceleration instead.
+    static f32 STATIC_last_mph = 0.0f;                         // 0x82FAAD24
+    f32 lrAccel = lrSharedInfo.GetTimestep(GetTimestepType()) * (lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH - STATIC_last_mph);
+    lDisplacement.Z() = lrAccel;
 
-    // .cpp:873 -- the fore/aft term starts life as an acceleration proxy.
-    lDisplacement.SetZ(lrSharedInfo.GetTimestep(GetTimestepType())
-                     * (lfSpeedMPH - STATIC_last_mph));
+    lDisplacement = rw::math::vpu::Mult(lDisplacement, lSlideyPreScale);
+    lDisplacement.Z() = Utils::TendToLimits(lDisplacement.Z(), rCameraAttribs.mrSlideZInputForHalf, 1.0f,
+                                            rCameraAttribs.mrSlideZInputForHalf, -1.0f);
 
-    // .cpp:87x (no own line) -- the authored per-axis slide scales, Y left alone.
-    lDisplacement = rw::math::vpu::Mult(lDisplacement,
-                                        Vector3(lrCameraAttribs.mrSlideXScale,
-                                                1.0f,
-                                                lrCameraAttribs.mrSlideZScale));
+    mfDesiredZDisplacement = rw::math::vpu::Lerp(mfDesiredZDisplacement, lDisplacement.Z(), rCameraAttribs.mfAccelZLerpAmount);
+    lDisplacement.Z() = mfDesiredZDisplacement;
 
-    // .cpp:885
-    lDisplacement.SetZ(Utils::TendToLimits(lDisplacement.GetZ().GetFloat(),
-                                          lrCameraAttribs.mrSlideZInputForHalf,  1.0f,
-                                          lrCameraAttribs.mrSlideZInputForHalf, -1.0f));
-
-    // .cpp:888
-    mfDesiredZDisplacement += (lDisplacement.GetZ().GetFloat() - mfDesiredZDisplacement)
-                            * lrCameraAttribs.mfAccelZLerpAmount;
-    lDisplacement.SetZ(mfDesiredZDisplacement);
-
-    // .cpp:894..:904 -- flt_82004014 == 0.1f. NOTE mpParameters, not lrCameraAttribs.
+    static f32 STATIC_override_scale_lerp = 0.01f;             // 0x82CDAD2C
+    static f32 STATIC_override_max_speed  = 0.01f;             // 0x82CDAD28
     if (lrSharedInfo.mPlayerInfo.mRaceCarState.mfAbsDriftScale > 0.1f)
     {
-        mOverrideScale = 0.0f;                                                   // .cpp:896
+        mOverrideScale = 0.0f;
     }
-    else if (lfSpeedMPH > mpParameters->mfZAndTiltCutoffSpeedMPH)
+    else if (lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH > mpParameters->mfZAndTiltCutoffSpeedMPH)
     {
-        mOverrideScale += (KF_SLIDEY_STATIC_OVERRIDE_MAX_SPEED - mOverrideScale) // .cpp:900
-                        * KF_SLIDEY_STATIC_OVERRIDE_SCALE_LERP;
+        mOverrideScale += (STATIC_override_max_speed - mOverrideScale) * STATIC_override_scale_lerp;
     }
     else
     {
-        mOverrideScale += (1.0f - mOverrideScale)                                // .cpp:904
-                        * KF_SLIDEY_STATIC_OVERRIDE_SCALE_LERP;
+        mOverrideScale += (1.0f - mOverrideScale) * STATIC_override_scale_lerp;
     }
 
-    // .cpp:909 -- above the cutoff speed the fore/aft slide is switched off entirely.
-    if (lfSpeedMPH > mpParameters->mfZAndTiltCutoffSpeedMPH)
+    static f32 STATIC_MinLerp = 0.01f;                         // 0x82CDAD24
+    if (lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH > mpParameters->mfZAndTiltCutoffSpeedMPH)
     {
-        lDisplacement.SetZ(0.0f);
+        lDisplacement.Z() = 0.0f;
     }
 
-    // .cpp:919
-    mfSmoothedZDisplacement += (lDisplacement.GetZ().GetFloat() - mfSmoothedZDisplacement)
-        * (Utils::SineLerp(KF_SLIDEY_STATIC_MIN_LERP, 1.0f,
-                           rw::math::fpu::Abs(lDisplacement.GetZ().GetFloat()) * mOverrideScale)
-           * lrCameraAttribs.mfZLerpAmount);
+    mfSmoothedZDisplacement = rw::math::fpu::Lerp<f32>(mfSmoothedZDisplacement, lDisplacement.Z().GetFloat(),
+        Utils::SineLerp(STATIC_MinLerp, 1.0f, rw::math::vpu::Abs(lDisplacement.Z()) * mOverrideScale) * rCameraAttribs.mfZLerpAmount);
 
-    STATIC_last_mph = lfSpeedMPH;                                                // .cpp:922
+    STATIC_last_mph = lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH;
 
-    // .cpp:927 / :930
-    lDisplacement.SetZ(lrCameraAttribs.mrSlideZOutputMax * mfSmoothedZDisplacement);
-    lDisplacement.SetZ(lDisplacement.GetZ().GetFloat()
-                     + lrCameraAttribs.mfZDistanceScale * lrCameraAttribs.mrSlideZOutputMax);
+    lDisplacement.Z()  = rCameraAttribs.mrSlideZOutputMax * mfSmoothedZDisplacement;
+    lDisplacement.Z() += rCameraAttribs.mfZDistanceScale * rCameraAttribs.mrSlideZOutputMax;
 
-    // .cpp:934 / :935 -- into camera space, then swung by the free-look pitch and yaw.
-    Vector3 lPush = rw::math::vpu::TransformVector(lrCameraMatrix, lDisplacement);
-    lPush = rw::math::vpu::TransformVector(
-                rw::math::vpu::MakeRotationX(mRotationController.GetPitchRotationAngleRads()),
-                lPush);
-    lPush = rw::math::vpu::TransformVector(
-                rw::math::vpu::MakeRotationY(mRotationController.GetYawRotationAngleRads()),
-                lPush);
+    lDisplacement = rw::math::vpu::TransformVector(lDisplacement, lCamera);
+    lDisplacement = rw::math::vpu::Mult(lDisplacement, rw::math::vpu::Matrix33FromXRotationAngle(mRotationController.GetPitchRotationAngleRads()));
+    lDisplacement = rw::math::vpu::Mult(lDisplacement, rw::math::vpu::Matrix33FromYRotationAngle(mRotationController.GetYawRotationAngleRads()));
+    lCamera.Pos() += lDisplacement;
 
-    lrCameraMatrix.wAxis = lrCameraMatrix.wAxis + lPush;
-
-    mLastCarPos = lCarMatrix.wAxis;                                              // .cpp:939
+    mLastCarPos = lrCarMatrix.Pos();
 }
 
 // ============================================================================
@@ -1313,17 +1121,12 @@ void BehaviourGameplayExternal::ApplySlideyEffects(const Parameters& lrCameraAtt
 void BehaviourGameplayExternal::ApplyJumpEffects(Camera& lCameraInOut,
                                                  const BehaviourSharedInfo& lrSharedInfo)
 {
-    lCameraInOut.mTransform = rw::math::vpu::Mult(rw::math::vpu::MakeRotationY(mfYawDrift),
-                                                  lCameraInOut.mTransform);
+    // The camera's 3x3 only turns: both rotations are on the left (.cpp:607..:614).
+    lCameraInOut.mTransform = rw::math::vpu::Matrix44AffineFromYRotationAngle(mfYawDrift) * lCameraInOut.mTransform;
+    lCameraInOut.mTransform = rw::math::vpu::Matrix44AffineFromZRotationAngle(mfDutchDrift) * lCameraInOut.mTransform;
 
-    lCameraInOut.mTransform = rw::math::vpu::Mult(rw::math::vpu::MakeRotationZ(mfDutchDrift),
-                                                  lCameraInOut.mTransform);
-
-    mAirShake.Update(lCameraInOut.mTransform,                                  // .cpp:614
-                     mpParameters->mAirShakeParams,
-                     *lrSharedInfo.mpRandom,
-                     lrSharedInfo.GetTimestep(GetTimestepType()),
-                     mfWobbleScale);
+    mAirShake.Update(lCameraInOut.mTransform, mpParameters->mAirShakeParams, *lrSharedInfo.mpRandom,
+                     lrSharedInfo.GetTimestep(GetTimestepType()), mfWobbleScale);
 }
 
 // ============================================================================
@@ -1427,11 +1230,7 @@ void BehaviourGameplayExternal::ApplyJumpEffects(Camera& lCameraInOut,
 //   the pivot gains the camera's car-space offset while that same offset is faded out. So
 //   "centering" is how far the rig has moved its orbit centre ONTO the car.
 //
-// ⚠️ THE FOUR-ARGUMENT ASSERT MESSAGES ARE OURS. The console builds each of the three
-//   IsValid messages by streaming lRotation's value into the shared assert buffer with no
-//   literal prefix at all (`stb 0, gpcMessageBuffer` then `bl sub_82203F70`), so there is no
-//   console text to copy. The six IsZero asserts DO have literal text and it is quoted
-//   verbatim ("!IsZero(lPivot)", "!rw::math::fpu::IsZero(lfLength)", "...(lfWidth)").
+// The three IsValid asserts stream lRotation with no literal text (0x82203F70); the six IsZero asserts carry literal text.
 //
 // ⚠️ PARAMETER NAMES ARE THE DWARF'S OWN -- the PS3 export carries lfFOVInOut / lRotation /
 //   lPivot / lCarSpaceOffset / lrAABBox on the stack slots arg_38..arg_58, in that order.
@@ -1451,129 +1250,93 @@ void BehaviourGameplayExternal::UpdateLooking(f32& lfFOVInOut,
                                               Vector3& lCarSpaceOffset,
                                               const AABBox& lrAABBox)
 {
-    CGS_ASSERT(rw::math::vpu::IsValid(lRotation), "IsValid( lRotation )");        // .cpp:677
+    // Locals are the DWARF's (.cpp:715..:781); the statement order is the PS3 line table's.
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lRotation), lRotation, CGS_ARTIST_FILE, 751);
 
-    // .cpp:679 -- the two arms fold the look stick in identically and then part ways on how
-    // the centering factor moves. See the banner: the repetition is the console's, not ours.
     if (mRotationController.IsLookback())
     {
-        lRotation.SetY(lRotation.GetY().GetFloat() + mRotationController.GetYawRotationAngleRads());   // .cpp:681
-        lRotation.SetX(lRotation.GetX().GetFloat() + mRotationController.GetPitchRotationAngleRads()); // .cpp:683
-        CGS_ASSERT(rw::math::vpu::IsValid(lRotation), "IsValid( lRotation )");    // .cpp:685
+        lRotation.Y() += mRotationController.GetYawRotationAngleRads();
+        lRotation.X() += mRotationController.GetPitchRotationAngleRads();
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lRotation), lRotation, CGS_ARTIST_FILE, 759);
 
-        mfCenteringFactor = 1.0f;                                                 // .cpp:688
+        mfCenteringFactor = 1.0f;
     }
     else
     {
-        lRotation.SetY(lRotation.GetY().GetFloat() + mRotationController.GetYawRotationAngleRads());   // .cpp:692
-        lRotation.SetX(lRotation.GetX().GetFloat() + mRotationController.GetPitchRotationAngleRads()); // .cpp:694
-        CGS_ASSERT(rw::math::vpu::IsValid(lRotation), "IsValid( lRotation )");    // .cpp:696
+        lRotation.Y() += mRotationController.GetYawRotationAngleRads();
+        lRotation.X() += mRotationController.GetPitchRotationAngleRads();
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lRotation), lRotation, CGS_ARTIST_FILE, 770);
 
-        if (mRotationController.IsRotated() || mRotationController.IsLookback())
+        // Ease onto (1) or off (0) the car's centre as the stick turns the camera.
+        if (mRotationController.IsRotated())
         {
-            mfCenteringFactor += (1.0f - mfCenteringFactor) * 0.2f;               // .cpp:701
+            mfCenteringFactor += (1.0f - mfCenteringFactor) * 0.2f;
         }
         else
         {
-            mfCenteringFactor += (0.0f - mfCenteringFactor) * 0.2f;               // .cpp:705
+            mfCenteringFactor += (0.0f - mfCenteringFactor) * 0.2f;
         }
     }
 
-    // .cpp:710/:713 -- crossfade the camera's car-space offset INTO the orbit centre.
-    lPivot = lPivot + lCarSpaceOffset * mfCenteringFactor;
-    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot),
-               "!IsZero(lPivot)");                                                // .cpp:711
-    lCarSpaceOffset = lCarSpaceOffset * (1.0f - mfCenteringFactor);               // .cpp:713
+    lPivot += lCarSpaceOffset * mfCenteringFactor;
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lPivot), "!IsZero(lPivot)", CGS_ARTIST_FILE, 785);
+    lCarSpaceOffset *= (1.0f - mfCenteringFactor);
 
-    // The free-look direction in the car's ground plane. The console evaluates the accessor
-    // once per trig call (two `lbz`+`fmuls` pairs, 0x82225B48 and 0x82225B6C) and computes
-    // cos before sin; the value is the same either way.
-    const f32 lfYawRads = mRotationController.GetYawRotationAngleRads();
-    const Vector2 lLookDirection(rw::math::fpu::Sin(lfYawRads),
-                                 rw::math::fpu::Cos(lfYawRads));
+    Vector2 lStickVector(rw::math::fpu::Sin(mRotationController.GetYawRotationAngleRads()),
+                         rw::math::fpu::Cos(mRotationController.GetYawRotationAngleRads()));
 
-    // The car's own footprint, from the look-target box Update passes down.
-    f32 lfLength = lrAABBox.mMax.GetZ().GetFloat() - lrAABBox.mMin.GetZ().GetFloat();
-    f32 lfWidth  = lrAABBox.mMax.GetX().GetFloat() - lrAABBox.mMin.GetX().GetFloat();
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfLength),
-               "!rw::math::fpu::IsZero(lfLength)", CGS_ARTIST_FILE, 795);                               // .cpp:721
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfWidth),
-               "!rw::math::fpu::IsZero(lfWidth)", CGS_ARTIST_FILE, 796);                                // .cpp:722
-    lfWidth /= lfLength;   // a WIDTH-TO-LENGTH RATIO from here on (DWARF: lrSideScale)
+    f32 lfLength = lrAABBox.mMax.GetZ() - lrAABBox.mMin.GetZ();
+    f32 lfWidth  = lrAABBox.mMax.GetX() - lrAABBox.mMin.GetX();
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfLength), "!rw::math::fpu::IsZero(lfLength)", CGS_ARTIST_FILE, 795);
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfWidth), "!rw::math::fpu::IsZero(lfWidth)", CGS_ARTIST_FILE, 796);
 
-    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot),
-               "!IsZero(lPivot)");                                                // .cpp:731
+    // Looking sideways brings the camera closer by the car's width-to-length ratio.
+    f32 lrSideScale       = lfWidth / lfLength;
+    f32 lrDotSideways     = rw::math::vpu::Dot(lStickVector, Vector2(1.0f, 0.0f));
+    f32 lrSideScaleAmount = rw::math::fpu::Abs(lrDotSideways);
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lPivot), "!IsZero(lPivot)", CGS_ARTIST_FILE, 805);
+    lPivot *= VecFloat(1.0f + (lrSideScale - 1.0f) * lrSideScaleAmount * 0.25f);
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lPivot), "!IsZero(lPivot)", CGS_ARTIST_FILE, 807);
 
-    // .cpp:732 -- looking sideways widens (or narrows) the orbit by the car's own aspect
-    // ratio, a quarter of the way. lrSideScaleAmount is a NAMED local, not an inline
-    // sub-expression: the console computes it once (X360 `fabs f30` @0x82225CE0) and keeps
-    // it in f30 across all THREE of its uses, here and at :753 and :781.
-    const f32 lrSideScaleAmount =
-        rw::math::fpu::Abs(rw::math::vpu::Dot(lLookDirection,
-                                              Vector2(1.0f, 0.0f)));
-    lPivot = lPivot * (1.0f + (lfWidth - 1.0f) * lrSideScaleAmount * 0.25f);
-    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot),
-               "!IsZero(lPivot)");                                                // .cpp:733
+    // Looking backwards moves it in towards the front of the car.
+    f32 lrDotBackwards = rw::math::fpu::Clamp<f32>(rw::math::vpu::Dot(lStickVector, Vector2(0.0f, -1.0f)), 0.0f, 1.0f);
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lPivot), "!IsZero(lPivot)", CGS_ARTIST_FILE, 819);
 
-    // How far behind the car the player is looking, 0..1.
-    const f32 lrDotBackwards =
-        rw::math::fpu::Clamp(rw::math::vpu::Dot(lLookDirection,
-                                                Vector2(0.0f, -1.0f)).GetFloat(),
-                             0.0f, 1.0f);
-    CGS_ASSERT(!rw::math::vpu::IsZero(lPivot),
-               "!IsZero(lPivot)");                                                // .cpp:745
+    f32 lfPivotLength    = rw::math::vpu::Magnitude(lPivot);
+    f32 lfDistanceToCar  = lfPivotLength - lfLength * 0.5f;
+    f32 lfNewPivotLength = lfPivotLength - lfDistanceToCar * mpParameters->mfFrontInAmount * lrDotBackwards;
+    lPivot *= lfNewPivotLength / lfPivotLength;
 
-    // .cpp:749 -- pull the orbit centre in toward the car's midpoint as the player looks
-    // back, by "Look Front Towards Factor". The divide by the old length is what turns the
-    // scale into a straight SET of the pivot's distance; :745 is the guard that makes it safe.
-    const f32 lfPivotLength = rw::math::vpu::Magnitude(lPivot);
-    const f32 lfNewPivotLength =
-        lfPivotLength - (lfPivotLength - lfLength * 0.5f)
-                      * mpParameters->mfFrontInAmount * lrDotBackwards;
-    lPivot = lPivot * (lfNewPivotLength / lfPivotLength);
-
-    // .cpp:753/:756 -- how much of the vertical drop to ask for this frame.
     f32 lfDesiredDropAmount = (lrDotBackwards > 0.0f) ? 1.0f : lrSideScaleAmount;
     if (mRotationController.IsLookback())
     {
         lfDesiredDropAmount = 0.0f;
     }
 
-    // .cpp:761 -- do not smooth ACROSS a lookback edge or a snap; latch instead.
-    if (mRotationController.IsEndingLookbackThisFrame()
-        || mRotationController.IsStartingLookbackThisFrame()
-        || mbSnapToCar)
+    if (mRotationController.IsEndingLookbackThisFrame() || mRotationController.IsStartingLookbackThisFrame() || mbSnapToCar)
     {
-        mfDropAmount = lfDesiredDropAmount;                                       // .cpp:764
+        mfDropAmount = lfDesiredDropAmount;
     }
     else
     {
-        mfDropAmount += (lfDesiredDropAmount - mfDropAmount) * 0.09f;             // .cpp:772
+        mfDropAmount += (lfDesiredDropAmount - mfDropAmount) * 0.09f;   // 0x820086A4
     }
 
-    // .cpp:776 -- and drop the orbit centre, proportionally to how high it already is.
-    const f32 lfPivotY = lPivot.GetY().GetFloat();
-    lPivot.SetY(lfPivotY - lfPivotY * mpParameters->mfDropFactor * mfDropAmount);
+    lPivot.Y() -= lPivot.Y() * mpParameters->mfDropFactor * mfDropAmount;
 
-    // .cpp:780/:781 -- widen the FOV toward "Look Front FOV Offset" by the same side/back
-    // weighting, then latch or ease it in exactly as the drop above.
-    const f32 lfDesiredFOVAdjustment = mpParameters->mfInFrontFOVMax - lfFOVInOut;
-    const f32 lfDesiredFOVAdjustmentScaled =
-        ((lrDotBackwards > 0.0f) ? 1.0f : lrSideScaleAmount) * lfDesiredFOVAdjustment;
+    const f32 lfDesiredFOVAdjustment       = mpParameters->mfInFrontFOVMax - lfFOVInOut;
+    const f32 lfDesiredFOVAdjustmentScaled = ((lrDotBackwards > 0.0f) ? 1.0f : lrSideScaleAmount) * lfDesiredFOVAdjustment;
 
-    if (mRotationController.IsEndingLookbackThisFrame()                           // .cpp:782
-        || mRotationController.IsStartingLookbackThisFrame()
-        || mbSnapToCar)
+    if (mRotationController.IsEndingLookbackThisFrame() || mRotationController.IsStartingLookbackThisFrame() || mbSnapToCar)
     {
-        mfFOVAdjustment = lfDesiredFOVAdjustmentScaled;                           // .cpp:785
+        mfFOVAdjustment = lfDesiredFOVAdjustmentScaled;
     }
     else
     {
-        mfFOVAdjustment += (lfDesiredFOVAdjustmentScaled - mfFOVAdjustment)       // .cpp:793
-                         * 0.1f;
+        mfFOVAdjustment += (lfDesiredFOVAdjustmentScaled - mfFOVAdjustment) * 0.1f;
     }
 
-    lfFOVInOut += mfFOVAdjustment;                                                // .cpp:796
+    lfFOVInOut += mfFOVAdjustment;
 }
 
 // @0x821F9218.
@@ -1593,15 +1356,6 @@ const char* BehaviourGameplayExternal::GetName() const
 namespace
 {
     // kvfMaxPitchLimit / kvfVelocityTransformSlerpSpeed are class statics, defined above.
-    const f32 KF_MPH_TO_METRES_PER_SECOND      = 0.44704f;     // 0x83017FE0 (byte-scanned)
-
-    const u8  KU8_BOOST_SHAKE_TYPE             = 2;            // byte_82CDAD60
-    const f32 KF_BOOST_SHAKE_FREQUENCY         = 1.0f;         // flt_82CDAD5C
-    const f32 KF_BOOST_SHAKE_AMPLITUDE         = 9.0f;         // flt_82CDAD58
-
-    const f32 KF_CAMERA_DISTANCE_SCALE_MIN     = 2.3f;         // flt_82CDAD64
-    const f32 KF_CAMERA_DISTANCE_SCALE_MAX     = 2.3f;         // flt_82CDAD68 (same value)
-
     const f32 KF_DEGREES_TO_HALF_ANGLE_RADIANS = 0.0087266462f; // flt_82002518 == PI/360
     // KF_DEGREES_TO_RADIANS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
     // KF_RADIANS_TO_DEGREES: rwmath's RADIANS_TO_DEGREES (fpu/constants.h:59; the unity's copy 0x82001748)
@@ -1609,9 +1363,9 @@ namespace
 
 // The three DecFIGS-named file-scope tunables Update reads that the header declares but the
 // UpdateJumping block above does not define (BehaviourGameplayExternal.cpp:32/:33/:34).
-const f32 BehaviourGameplayExternal::kfShakeDropoffFactor                = 0.059999999f; // flt_82CDA6FC
-const f32 BehaviourGameplayExternal::kfJumpParamsImpactShakeMaxAmplitude = 2.0f;         // flt_82CDA700
-const f32 BehaviourGameplayExternal::kfJumpParamsImpactShakeMaxFreqMul   = 8.0f;         // flt_82CDA704
+f32 BehaviourGameplayExternal::kfShakeDropoffFactor                = 0.059999999f; // flt_82CDA6FC
+f32 BehaviourGameplayExternal::kfJumpParamsImpactShakeMaxAmplitude = 2.0f;         // flt_82CDA700
+f32 BehaviourGameplayExternal::kfJumpParamsImpactShakeMaxFreqMul   = 8.0f;         // flt_82CDA704
 
 // ============================================================================
 // BehaviourGameplayExternal::Update @0x82240828 / PS3 @0x6985C   (.cpp:188..:561)
@@ -1668,11 +1422,6 @@ const f32 BehaviourGameplayExternal::kfJumpParamsImpactShakeMaxFreqMul   = 8.0f;
 //  (b) .cpp:392 -- an assert that exists in the DecFIGS build and NOT in the X360 one (the
 //      X360 assert-line set jumps 0x1A6 -> 0x1D9 with nothing between). Not transcribed: the
 //      X360 is this build's target.
-//  (c) every assert's streamed VALUE. The console builds each message by streaming a Vector3
-//      / Matrix44Affine / float into the shared assert buffer; CGS_ASSERT takes a literal, so
-//      the predicate is transcribed and the value is dropped -- the same convention
-//      UpdateLooking and CameraUtils::CreateLookAt already use. Where the console DOES have
-//      literal text ("Spring: ", "FOV is ", " after scaling, was ") it is quoted verbatim.
 //
 // ---- THE CONSTANTS, AND THE TWO THAT READ ZERO IN THE IMAGE ---------------------------
 //   flt_82004C6C 60.0f  flt_82004A20 10.0f  flt_820054CC 20.0f  flt_82001B48 -10.0f
@@ -1718,410 +1467,226 @@ const f32 BehaviourGameplayExternal::kfJumpParamsImpactShakeMaxFreqMul   = 8.0f;
 // ============================================================================
 bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
-    // .cpp:190 -- NON-GATING: the console asserts and then dereferences anyway (X360
-    // 0x82240884 re-loads mpParameters immediately after EndAssert).
     CGS_ASSERT_AT(mpParameters != 0, "Updating with no parameters", CGS_ARTIST_FILE, 251);
 
-    // .cpp:192 -- THE WHOLE BODY sits inside this test (`lbz r11, 0xAC(params)`).
     if (mpParameters->mbIsValid)
     {
-        const Parameters& lrCameraAttribs = *mpParameters;
-        const BrnPhysics::Vehicle::RaceCarState& lrCarState = lrSharedInfo.mPlayerInfo.mRaceCarState;
-
-        // .cpp:197 -- one statement, two effects: sample this behaviour's declared timestep
-        // flavour AND raise the camera's "behaviour ran" state bit (X360
-        // `ld/ori 2/std` at lCamera + 0x140 == CameraState's current-flag word, bit 1).
-        const f32 lfTimestep = lrSharedInfo.GetTimestep(GetTimestepType());
+        f32 lfTimestep = lrSharedInfo.GetTimestep().Get(GetTimestepType());
         lCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
+        f32 lfTimeStepMod = lfTimestep * 60.0f;
 
-        // .cpp:201 -- frames-at-60Hz, the unit every spring rate below is authored in.
-        const f32 lfTimeStepMod = lfTimestep * 60.0f;
+        Vector3          lPlayerMovementDirection;
+        const ::VecFloat lvfPlayerSpeed = rw::math::vpu::NormalizeReturnMagnitude(lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity, lPlayerMovementDirection);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfPlayerSpeed), lvfPlayerSpeed.GetFloat(), CGS_ARTIST_FILE, 270);
 
-        // .cpp:207 -- ONE SDK call publishing both outputs (see the vendored
-        // NormalizeReturnMagnitude); the zero-length guard is the console's own vsel.
-        Vector3 lPlayerDirection;
-        const f32 lfPlayerSpeed =
-            rw::math::vpu::NormalizeReturnMagnitude(lrCarState.mLinearVelocity, lPlayerDirection);
+        // The faster the car, the less the stick may pitch the camera up.
+        const ::VecFloat kvfPitchLimitMaxSpeed  = CgsCore::KVF_MPH_TO_MPS * 100.0f;
+        ::VecFloat       lvfPitchLimitReduction = rw::math::vpu::Min(lvfPlayerSpeed, kvfPitchLimitMaxSpeed) / kvfPitchLimitMaxSpeed * kvfMaxPitchLimit;
+        f32              lfPitchLimitReduction  = lvfPitchLimitReduction;
+        CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lfPitchLimitReduction),
+            "lfPitchLimitReduction: " << lfPitchLimitReduction << " lvfPlayerSpeed: " << static_cast<f32>(lvfPlayerSpeed)
+                << " kvfPitchLimitMaxSpeed: " << static_cast<f32>(kvfPitchLimitMaxSpeed)
+                << " kvfMaxPitchLimit: " << static_cast<f32>(kvfMaxPitchLimit) << "\n", CGS_ARTIST_FILE, 278);
 
-        // .cpp:209 -- `vcmpeqfp128. v124, v124` : the NaN self-compare on the SPEED.
-        CGS_ASSERT(rw::math::fpu::IsValid(lfPlayerSpeed), "IsValid(lvfPlayerSpeed)");
-
-        // .cpp:211/:214 -- how much of the authored pitch band this speed eats. The cap is
-        // 100 MPH expressed in m/s (see the banner); the reduction saturates there.
-        const f32 kfPitchLimitMaxSpeed = 100.0f * KF_MPH_TO_METRES_PER_SECOND;
-        // vpu::Min<VecFloat> (DWARF): vminfp128 0x82240A04, so a NaN speed stays NaN.
-        const f32 lfPitchLimitReduction =
-            (VecFloatMin(lfPlayerSpeed, kfPitchLimitMaxSpeed) / kfPitchLimitMaxSpeed)
-            * kvfMaxPitchLimit.GetFloat();
-
-        // .cpp:217 -- the console streams all four values; only the predicate is transcribed.
-        CGS_ASSERT(rw::math::fpu::IsValid(lfPitchLimitReduction), "IsValid(lfPitchLimitReduction)");
-
-        // .cpp:226 -- the free-look stick integrator. ⚠️ THE PITCH BAND IS ASYMMETRIC AND
-        // SPEED-DEPENDENT: the floor is a flat -10 degrees, the ceiling is 10 degrees MINUS
-        // the reduction above, so the faster you go the less you can look up. When mbJumping
-        // the band is forced to 20 degrees and the "paused" flag is forced true instead of
-        // being read from the shared info (X360 0x82240B30..0x82240B50).
-        // ⚠️ The timestep here is the GAME lane read DIRECTLY (`lfs 0x588` == mTimestep
-        // + 0x38 == mafTimestep[2] == E_GAME), NOT this behaviour's declared flavour -- the
-        // console indexes the array with a constant and the compiler folded the accessor away.
-        mRotationController.Update(
-            lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_GAME),
-            lrSharedInfo.mCameraModifier,
-            lrSharedInfo.mbLookback,
-            mbJumping ? true : lrSharedInfo.mbUseControlPauseBehaviour,
-            -10.0f,
-            mbJumping ? 20.0f : (10.0f - lfPitchLimitReduction));
-
-        // ---- .cpp:230..:240 -- THE VELOCITY FRAME -------------------------------------
-        // A right-handed frame whose forward IS the car's velocity direction. Its up axis is
-        // Lerp(world-up, -car.zAxis, velocity.y): level ground gives world-up, and the more
-        // vertically the car is moving the more the frame rolls onto the car's own back.
-        const Matrix44Affine& lrEyeTarget = lrSharedInfo.GetEyeTarget();
-
-        const Vector3 lUpReference =                                       // .cpp:238
-            rw::math::vpu::Lerp(Vector3(0.0f, 1.0f, 0.0f),
-                                MakeVector3WithLanes(-lrEyeTarget.zAxis.GetX().GetFloat(),
-                                                     -lrEyeTarget.zAxis.GetY().GetFloat(),
-                                                     -lrEyeTarget.zAxis.GetZ().GetFloat(),
-                                                     -lrEyeTarget.zAxis.GetVector().w),
-                                lPlayerDirection.GetY().GetFloat());
-
-        const Vector3 lVelocityRight =                                     // .cpp:238
-            rw::math::vpu::NormalizeFast(rw::math::vpu::Cross(lUpReference, lPlayerDirection));
-        const Vector3 lVelocityUp =                                        // .cpp:239
-            rw::math::vpu::NormalizeFast(rw::math::vpu::Cross(lPlayerDirection, lVelocityRight));
-
-        Matrix44Affine lVelocityFrame;                                     // .cpp:235
-        lVelocityFrame.xAxis = lVelocityRight;
-        lVelocityFrame.yAxis = lVelocityUp;
-        lVelocityFrame.zAxis = lPlayerDirection;
-        lVelocityFrame.wAxis = lrEyeTarget.wAxis;
-
-        // .cpp:240/:246 -- the car's own frame, YAWED 180 DEGREES WHEN THE GEARBOX IS IN
-        // SLOT 0 (`lbz 0x4A4` == mPlayerInfo.mRaceCarState.mi8Gear; the X360 branch at
-        // 0x82240C7C SKIPS the negation when the gear is non-zero). Reversing runs the car
-        // backwards along its own -Z, so the reference frame the camera blends toward has to
-        // flip with it or the chase camera ends up in front of the bonnet.
-        Matrix44Affine lCarFrame = lrEyeTarget;
-        if (lrCarState.mi8Gear == 0)
+        // X360 only: a replay camera always takes the stick (0x82240B10 tests mbReplayCamera, +0xB61).
+        if (mbReplayCamera)
         {
-            lCarFrame.xAxis = rw::math::vpu::Mult(lCarFrame.xAxis, -1.0f);
-            lCarFrame.zAxis = rw::math::vpu::Mult(lCarFrame.zAxis, -1.0f);
+            mRotationController.Update(lrSharedInfo.GetTimestep(Timestep::E_GAME), lrSharedInfo.mCameraModifier,
+                                       lrSharedInfo.mbLookback, true, -10.0f, 20.0f);
         }
-
-        // .cpp:260 -- blend from the car's frame TOWARD the velocity frame, by speed: nothing
-        // below 1 m/s, fully by 11 m/s. .cpp:261 re-orthonormalises the result. The blend is
-        // vpu::Clamp on a VecFloat (DWARF): vmaxfp128 0x82240CC0 / vminfp128 0x82240CC4.
-        Vector3 lUnusedAngle;
-        Matrix44Affine lVelocityTransform =
-            rw::math::vpu::SLerp(lCarFrame, lVelocityFrame,
-                                 VecFloatClamp((lfPlayerSpeed - 1.0f) * kvfVelocityTransformSlerpSpeed.GetFloat(),
-                                               0.0f, 1.0f),
-                                 &lUnusedAngle);
-        lVelocityTransform = rw::math::vpu::OrthoNormalize3x3(lVelocityTransform);   // .cpp:261
-
-        // .cpp:264 -- and blend BACK toward the car's own frame by how hard it is drifting.
-        lVelocityTransform = rw::math::vpu::SLerp(lVelocityTransform, lrEyeTarget,
-                                                  mfDriftScale, &lUnusedAngle);
-
-        // .cpp:267 -- pull the frame's origin back along the car's velocity by one
-        // mfTimeDelta's worth of travel (the rig's lag budget).
-        lVelocityTransform.wAxis =
-            lVelocityTransform.wAxis
-            - rw::math::vpu::Mult(lrCarState.mLinearVelocity, mfTimeDelta);
-
-        // .cpp:269..:273 -- a snap request throws away the accumulated drift and re-seats the
-        // lagged transform on the car, then re-constructs the free-look integrator.
-        if (mbSnapToCar)
-        {
-            mfDriftScale = 0.0f;                                            // .cpp:271
-            mLastPlayerTransform = lCarFrame;                               // .cpp:272
-            mRotationController.Construct();                                // .cpp:273
-        }
-
-        // .cpp:277..:282 -- while the car is CRASHING the rig stops following the velocity
-        // frame's ROTATION and re-uses the lagged one (the translation row keeps updating).
-        if (lrCarState.mbCrashing)
-        {
-            lVelocityTransform.xAxis = mLastPlayerTransform.xAxis;          // .cpp:280
-            lVelocityTransform.yAxis = mLastPlayerTransform.yAxis;          // .cpp:281
-            lVelocityTransform.zAxis = mLastPlayerTransform.zAxis;          // .cpp:282
-        }
-
-        // .cpp:287 -- drag mLastPlayerTransform toward that frame, rate-limited in ANGLE.
-        InterpolateLastPlayerTransform(lVelocityTransform,
-                                       ::VecFloat(lfPlayerSpeed),
-                                       ::VecFloat(lfTimestep));
-
-        // .cpp:290..:296 -- the drift crossfade. Drifting hard drives mfDriftScale to 1 (at
-        // 0.1 per frame), releasing lets it decay to 0 (at 0.05) -- and mfDriftScale is what
-        // :264 above blends the camera frame back onto the car with.
-        if (lrCarState.mfAbsDriftScale < 0.1f)
-            mfDriftScale += (0.0f - mfDriftScale) * 0.05f;                  // .cpp:292
         else
-            mfDriftScale += (1.0f - mfDriftScale) * 0.1f;                   // .cpp:296
+        {
+            mRotationController.Update(lrSharedInfo.GetTimestep(Timestep::E_GAME), lrSharedInfo.mCameraModifier,
+                                       lrSharedInfo.mbLookback, lrSharedInfo.mbUseControlPauseBehaviour, -10.0f, 10.0f - lfPitchLimitReduction);
+        }
 
-        // .cpp:301 -- ⚠️ A FUNCTION-LOCAL STATIC, with a real guard variable on console
-        // (unk_82FAAD40 behind the bit-0 guard at dword_82FAAD50). It is PER-CLASS, not
-        // per-instance: both shared gameplay cameras run through this same storage.
-        static Vector3 sLastCameraAngles(0.0f, 0.0f, 0.0f);
+        // A frame looking along the car's velocity (.cpp:229..:240).
+        Matrix44Affine lPlayerVelocityTransform = rw::math::vpu::GetMatrix44Affine_Identity();
+        lPlayerVelocityTransform.zAxis = lPlayerMovementDirection;
+        lPlayerVelocityTransform.yAxis = rw::math::vpu::Lerp(rw::math::vpu::GetVector3_YAxis(), -lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis, ::VecFloat(lPlayerMovementDirection.Y()));
+        lPlayerVelocityTransform.xAxis = rw::math::vpu::NormalizeFast(rw::math::vpu::Cross(lPlayerVelocityTransform.yAxis, lPlayerVelocityTransform.zAxis));
+        lPlayerVelocityTransform.yAxis = rw::math::vpu::NormalizeFast(rw::math::vpu::Cross(lPlayerVelocityTransform.zAxis, lPlayerVelocityTransform.xAxis));
+        lPlayerVelocityTransform.Pos() = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.Pos();
 
-        // .cpp:307 -- the lagged frame's ZXY Euler angles, disambiguated toward last frame's.
-        Vector3 lTargetAngles =
-            Utils::EulerAnglesZXYFromMatrix44Affine(mLastPlayerTransform, &sLastCameraAngles, 0.01f);
+        // In reverse the car's frame is turned round.
+        Vector3        lvfOutAngle;
+        Matrix44Affine lPlayerCarTransformReverse = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform;
+        if (lrSharedInfo.mPlayerInfo.mRaceCarState.mi8Gear == 0)
+        {
+            lPlayerCarTransformReverse.xAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
+            lPlayerCarTransformReverse.zAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
+        }
+
+        Matrix44Affine lPlayerTransform = rw::math::vpu::SLerp(lPlayerCarTransformReverse, lPlayerVelocityTransform,
+            rw::math::vpu::Clamp((lvfPlayerSpeed - rw::math::vpu::GetVecFloat_One()) * kvfVelocityTransformSlerpSpeed, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()), &lvfOutAngle);
+        lPlayerTransform = rw::math::vpu::OrthoNormalize3x3(lPlayerTransform);
+        lPlayerTransform = rw::math::vpu::SLerp(lPlayerTransform, lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform, mfDriftScale, &lvfOutAngle);
+        lPlayerTransform.Pos() -= lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity * mfTimeDelta;
 
         if (mbSnapToCar)
-            sLastCameraAngles = lTargetAngles;                              // .cpp:309
-        if (lrCarState.mbCrashing)
-            lTargetAngles = sLastCameraAngles;                              // .cpp:317
+        {
+            mfDriftScale         = 0.0f;
+            mLastPlayerTransform = lPlayerCarTransformReverse;
+            mRotationController.Construct();
+        }
 
-        // .cpp:321 -- clamp the pitch/roll into the authored band and scale the roll.
-        ModifyTargetAngles(lrCameraAttribs, lTargetAngles);
+        if (lrSharedInfo.mPlayerInfo.mRaceCarState.mbCrashing)
+        {
+            lPlayerTransform.xAxis = mLastPlayerTransform.xAxis;
+            lPlayerTransform.yAxis = mLastPlayerTransform.yAxis;
+            lPlayerTransform.zAxis = mLastPlayerTransform.zAxis;
+        }
 
-        // .cpp:331 -- ⚠️ THE OUTPUTS ARE THE OTHER WAY ROUND FROM THEIR NAMES (see that
-        // helper's banner): lSpring receives `1 - v` and lInverseSpring receives `v`.
+        InterpolateLastPlayerTransform(lPlayerTransform, lvfPlayerSpeed, lfTimestep);
+
+        if (lrSharedInfo.mPlayerInfo.mRaceCarState.mfAbsDriftScale < 0.1f)
+        {
+            mfDriftScale += (0.0f - mfDriftScale) * 0.05f;
+        }
+        else
+        {
+            mfDriftScale += (1.0f - mfDriftScale) * 0.1f;
+        }
+
+        Matrix44Affine lCameraMatrix;
+        static Vector3 mLastCameraAngles(0.0f, 0.0f, 0.0f);   // DWARF .cpp:301, function-local; 0x82FAAD40, guard 0x82FAAD50
+
+        Vector3 lTargetCameraAngles = Utils::EulerAnglesZXYFromMatrix44Affine(mLastPlayerTransform, &mLastCameraAngles, 0.01f);
+        if (mbSnapToCar)
+        {
+            mLastCameraAngles = lTargetCameraAngles;
+        }
+        if (lrSharedInfo.mPlayerInfo.mRaceCarState.mbCrashing)
+        {
+            lTargetCameraAngles = mLastCameraAngles;
+        }
+        ModifyTargetAngles(*mpParameters, lTargetCameraAngles);
+
         Vector3 lSpring;
         Vector3 lInverseSpring;
-        CalcSpringCoeffs(lrCarState.mfSpeedMPH,
-                         mfPitchSpring * lfTimeStepMod,
-                         mfYawSpring * lfTimeStepMod,
+        CalcSpringCoeffs(lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH, mfPitchSpring * lfTimeStepMod, mfYawSpring * lfTimeStepMod,
                          lSpring, lInverseSpring);
 
-        CGS_ASSERT(rw::math::vpu::IsValid(sLastCameraAngles), "IsValid(mLastCameraAngles)"); // :335
-        CGS_ASSERT(rw::math::vpu::IsValid(lTargetAngles), "IsValid(lTargetAngles)");         // :336
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(mLastCameraAngles), mLastCameraAngles, CGS_ARTIST_FILE, 409);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lTargetCameraAngles), lTargetCameraAngles, CGS_ARTIST_FILE, 410);
+        Vector3 lCameraDiffAngles = Utils::GetSmallestDifferenceBetweenRadAngles(mLastCameraAngles, lTargetCameraAngles);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCameraDiffAngles), lCameraDiffAngles, CGS_ARTIST_FILE, 412);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lInverseSpring), "Spring: " << lSpring << " Inverse Spring: " << lInverseSpring << "\n", CGS_ARTIST_FILE, 414);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lSpring), "Spring: " << lSpring << " Inverse Spring: " << lInverseSpring << "\n", CGS_ARTIST_FILE, 415);
 
-        // .cpp:337 -- the wrapped (shortest-way-round) angular error.
-        const Vector3 lAngleDelta =
-            Utils::GetSmallestDifferenceBetweenRadAngles(sLastCameraAngles, lTargetAngles);
-        CGS_ASSERT(rw::math::vpu::IsValid(lAngleDelta), "IsValid(lAngleDifference)");        // :338
+        mLastCameraAngles += rw::math::vpu::Mult(lCameraDiffAngles, lSpring);
+        lCameraDiffAngles  = rw::math::vpu::Mult(-lCameraDiffAngles, lInverseSpring);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCameraDiffAngles), lCameraDiffAngles, CGS_ARTIST_FILE, 422);
 
-        // .cpp:340/:341 -- both stream "Spring: <lSpring> Inverse Spring: <lInverseSpring>\n";
-        // the PREDICATES are on different vectors and in this order (X360 checks var_380 for
-        // line 414 and var_360 for 415).
-        CGS_ASSERT(rw::math::vpu::IsValid(lInverseSpring),
-                   "Spring / Inverse Spring: IsValid(lInverseSpring)");
-        CGS_ASSERT(rw::math::vpu::IsValid(lSpring),
-                   "Spring / Inverse Spring: IsValid(lSpring)");
+        Vector3 lCameraPivot(0.0f, mpParameters->mrPivotY, -mpParameters->mrPivotZ);
+        Vector3 lCarSpaceOffset(0.0f, 0.0f, mpParameters->mrPivotZOffset);
+        Vector3 lCarScale(1.0f, 1.0f, 1.0f);
 
-        // .cpp:344 -- the spring integrator: the static angles take the sprung share of the
-        // error, and .cpp:346 hands the REMAINDER to the free-look pass as its base rotation.
-        sLastCameraAngles = sLastCameraAngles + rw::math::vpu::Mult(lAngleDelta, lSpring);
-        Vector3 lRotation = rw::math::vpu::Mult(                            // .cpp:346
-            MakeVector3WithLanes(-lAngleDelta.GetX().GetFloat(),
-                                 -lAngleDelta.GetY().GetFloat(),
-                                 -lAngleDelta.GetZ().GetFloat(),
-                                 -lAngleDelta.GetVector().w),
-            lInverseSpring);
-        CGS_ASSERT(rw::math::vpu::IsValid(lRotation), "IsValid(lRotation)");                 // :348
-
-        // .cpp:351/:357 -- the authored orbit arm and the camera arm, in car space.
-        // ⚠️ THE PIVOT'S Z IS NEGATED and its X is dropped: the orbit centre sits ABOVE and
-        // BEHIND the car's origin. The scale vector is a literal (1,1,1) here -- the hook
-        // CalculateCameraTransform multiplies both arms by.
-        Vector3 lPivot(0.0f, lrCameraAttribs.mrPivotY, -lrCameraAttribs.mrPivotZ);
-        const Vector3 lCarScale(1.0f, 1.0f, 1.0f);
-        Vector3 lCarSpaceOffset(0.0f, 0.0f, lrCameraAttribs.mrPivotZOffset);
-
-        // .cpp:364..:375 -- THE DEBUG-RENDER ARM, gated on mbEnableDebugRender (X360
-        // `lbz r7, 0xB5E` then `beq` over the whole arm). Nothing on this build raises that
-        // member, so this never runs; it is transcribed rather than dropped so the two
-        // CgsDev::DebugRender entry points stay on the record (both bodied in
-        // CgsDebugRender.cpp).
         if (mbEnableDebugRender)
         {
             CgsDev::DebugInterface lDebugInterface;
-            lDebugInterface.GetRender().DrawBox(&lrEyeTarget.xAxis.GetVector().x, rw::RGBA(0, 255, 0, 255),
-                                                Vector4(0.0f, lrCameraAttribs.mrPivotY,
-                                                        -lrCameraAttribs.mrPivotZ, 0.0f),
-                                                Vector4(0.0f, 0.0f,
-                                                        lrCameraAttribs.mrPivotZOffset, 0.0f));
+            rw::RGBA               lDebugColour(0, 255, 0, 255);
+            lDebugInterface.GetRender().DrawBox(lrSharedInfo.mPlayerInfo.mAABB.mMin, lrSharedInfo.mPlayerInfo.mAABB.mMax,
+                                                lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform, lDebugColour);
 
-            const Vector3 lDebugFrom = rw::math::vpu::TransformPoint(lrEyeTarget, lPivot);
-            lDebugInterface.GetRender().DrawLine(rw::RGBA(0, 255, 0, 255), lDebugFrom,
-                                                 lDebugFrom + Vector3(0.0f, 2.0f, 0.0f));
+            Vector3 lWorldspacePivotCentre = rw::math::vpu::TransformPoint(lCarSpaceOffset, lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform);
+            lDebugInterface.GetRender().DrawLine(lWorldspacePivotCentre, lWorldspacePivotCentre + Vector3(0.0f, 2.0f, 0.0f), lDebugColour);
         }
 
-        // .cpp:375/:377 -- the FOV this frame: the authored FOV lerped toward the authored
-        // BOOST FOV (plus a temporary offset the effects path can push) by the speed ratio.
-        // ⚠️ mbEnableBoostEffects gates only the OFFSET, not the lerp.
-        const f32 lfBoostFOVOffset =
-            mbEnableBoostEffects
-            ? (lrSharedInfo.mfSpeedRatio * lrSharedInfo.mfTempFOVBoostAmount * 15.0f)
-            : 0.0f;
-        f32 lfFOV = lrCameraAttribs.mrFOV
-                  + ((lrCameraAttribs.mfBoostFOV + lfBoostFOVOffset) - lrCameraAttribs.mrFOV)
-                    * lrSharedInfo.mfSpeedRatio;
+        f32 lfAdditionalBoostFOV = lrSharedInfo.mfSpeedRatio * lrSharedInfo.mfTempFOVBoostAmount * 15.0f;
+        if (!mbEnableBoostEffects)
+        {
+            lfAdditionalBoostFOV = 0.0f;
+        }
 
-        // .cpp:383/:386 -- while the car is airborne the FOV is FROZEN at whatever it was on
-        // take-off; on the ground the latch tracks.
-        if (lrCarState.mfTimeInAir > 0.0f)
+        f32 lfFOV = rw::math::fpu::Lerp<f32>(mpParameters->mrFOV, mpParameters->mfBoostFOV + lfAdditionalBoostFOV, lrSharedInfo.mfSpeedRatio);
+        if (lrSharedInfo.mPlayerInfo.mRaceCarState.mfTimeInAir > 0.0f)
+        {
             lfFOV = mfJumpFOV;
+        }
         else
+        {
             mfJumpFOV = lfFOV;
+        }
 
-        // .cpp:397 -- the free-look pass: folds the stick into lRotation, re-shapes the pivot
-        // and the car-space offset, and adjusts lfFOV through its in/out reference.
-        UpdateLooking(lfFOV, lRotation, lPivot, lCarSpaceOffset, lrSharedInfo.GetLookTarget());
+        UpdateLooking(lfFOV, lCameraDiffAngles, lCameraPivot, lCarSpaceOffset, lrSharedInfo.mPlayerInfo.mAABB);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lTargetCameraAngles), lTargetCameraAngles, CGS_ARTIST_FILE, 473);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCameraDiffAngles), lCameraDiffAngles, CGS_ARTIST_FILE, 474);
 
-        CGS_ASSERT(rw::math::vpu::IsValid(lTargetAngles), "IsValid(lTargetAngles)");         // :399
-        CGS_ASSERT(rw::math::vpu::IsValid(lRotation), "IsValid(lRotation)");                 // :400
+        CalculateCameraTransform(*mpParameters, lCameraMatrix, lPlayerTransform, lTargetCameraAngles, lCarScale, lCameraPivot,
+                                 lCameraDiffAngles, lInverseSpring, lCarSpaceOffset,
+                                 lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH, lfTimestep);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCameraMatrix), lCameraMatrix, CGS_ARTIST_FILE, 485);
 
-        // .cpp:409 -- THE KEYSTONE. ⚠️ ARGUMENT ORDER IS X360 v1..v6 (see that helper's
-        // banner): #1 the SECOND rotate's angles, #2 the scale, #3 the pivot arm, #4 the
-        // FIRST rotate's angles, #5 DEAD, #6 the camera arm. The dead slot really is fed
-        // lInverseSpring by the console (v5 still holds it from :340) -- kept, because the
-        // DWARF declares the parameter and the caller passes it.
-        Matrix44Affine lCameraMatrix;
-        CalculateCameraTransform(lrCameraAttribs, lCameraMatrix, lVelocityTransform,
-                                 lTargetAngles, lCarScale, lPivot,
-                                 lRotation, lInverseSpring, lCarSpaceOffset,
-                                 lrCarState.mfSpeedMPH, lfTimestep);
-        CGS_ASSERT(rw::math::vpu::IsValid(lCameraMatrix.xAxis)                               // :411
-                   && rw::math::vpu::IsValid(lCameraMatrix.yAxis)
-                   && rw::math::vpu::IsValid(lCameraMatrix.zAxis)
-                   && rw::math::vpu::IsValid(lCameraMatrix.wAxis),
-                   "IsValid(lCameraMatrix)");
+        // Keep the car the same size on screen as the field of view opens.
+        static f32 kfDistFOVCompensation      = 2.3f;   // 0x82CDAD64
+        static f32 kfBoostDistFOVCompensation = 2.3f;   // 0x82CDAD68
+        f32 lfDistFOVCompensation = rw::math::fpu::Lerp<f32>(kfDistFOVCompensation, kfBoostDistFOVCompensation, lrSharedInfo.mfTempFOVBoostAmount);
+        {
+            f32 lfNewTan      = rw::math::fpu::Tan(lfFOV * KF_DEGREES_TO_HALF_ANGLE_RADIANS);
+            f32 lfNewDistance = (1.0f / lfNewTan) * lfDistFOVCompensation;
+            lCameraMatrix.Pos() += lCameraMatrix.zAxis * (lfDistFOVCompensation - lfNewDistance);
+        }
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCameraMatrix), lCameraMatrix, CGS_ARTIST_FILE, 501);
 
-        // .cpp:417/:424/:427 -- DOLLY THE RIG TO KEEP THE CAR THE SAME SIZE ON SCREEN. As the
-        // FOV widens, 1/tan(halfFOV) shrinks and the camera is pushed FORWARD along its own
-        // Z by the difference, scaled by a distance constant.
-        // ⚠️ flt_82CDAD64 and flt_82CDAD68 are BOTH 2.3f, so the Lerp between them is a
-        //   constant on the shipped image. Transcribed as the lerp the console evaluates
-        //   rather than folded, because the two ARE separate authored slots.
-        const f32 lfDistanceScale =
-            KF_CAMERA_DISTANCE_SCALE_MIN
-            + (KF_CAMERA_DISTANCE_SCALE_MAX - KF_CAMERA_DISTANCE_SCALE_MIN)
-              * lrSharedInfo.mfTempFOVBoostAmount;
-        const f32 lfHalfFOVRads = lfFOV * KF_DEGREES_TO_HALF_ANGLE_RADIANS;
-        lCameraMatrix.wAxis =                                                // .cpp:427
-            lCameraMatrix.wAxis
-            + rw::math::vpu::Mult(lCameraMatrix.zAxis,
-                                  lfDistanceScale
-                                  - (1.0f / rw::math::fpu::Tan(lfHalfFOVRads)) * lfDistanceScale);
-        CGS_ASSERT(rw::math::vpu::IsValid(lCameraMatrix.wAxis), "IsValid(lCameraMatrix)");   // :427
-
-        // .cpp:435..:445 -- the AUTHORED (ICE) boost shake. ⚠️ Shake type 2, frequency 1.0f
-        // and the 9.0f amplitude scale are the three .data constants the ICE-shake wave
-        // already attested independently. The amplitude falls off to nothing while airborne.
+        static s8  ln8ShakeType     = 2;      // 0x82CDAD60
+        static f32 lfShakeAmplitude = 9.0f;   // 0x82CDAD58
+        static f32 lfShakeFrequency = 1.0f;   // 0x82CDAD5C
         if (mbEnableBoostEffects && !rw::math::fpu::IsZero(lrSharedInfo.mfSpeedRatio))
         {
-            // .cpp:440 -- the DWARF's `lrTimeInAirFactor` is fpu::Clamp<float>: 0x82241C4C
-            // fsel(-t, 0.0, t) then 0x82241C54 fsel(1 - v, v, 1.0), i.e. Min(1, Max(0, t)). In that
-            // operand order a NaN time in air clamps to 1.0 (no shake), not to 0.0.
-            const f32 lfGrounded =
-                1.0f - rw::math::fpu::Clamp(lrCarState.mfTimeInAir, 0.0f, 1.0f);
-            mBoostShake.Update(lrSharedInfo.mpDirectorResourceManager,       // .cpp:445
-                               lfTimestep,
-                               KU8_BOOST_SHAKE_TYPE,
-                               lfGrounded
-                               * (lrSharedInfo.mfSpeedRatio + lrSharedInfo.mfTempFOVBoostAmount)
-                               * lrSharedInfo.mfSpeedRatio * KF_BOOST_SHAKE_AMPLITUDE,
-                               KF_BOOST_SHAKE_FREQUENCY);
-
-            // .cpp:450 -- the shake matrix PRE-multiplies (it is expressed in camera space,
-            // so it rocks the camera about its own axes and leaves the position alone
-            // except for the shake's own translation row).
+            f32 lrTimeInAirFactor = 1.0f - rw::math::fpu::Clamp(lrSharedInfo.mPlayerInfo.mRaceCarState.mfTimeInAir, 0.0f, 1.0f);
+            mBoostShake.Update(lrSharedInfo.mpDirectorResourceManager, lfTimestep, ln8ShakeType,
+                               lrTimeInAirFactor * (lrSharedInfo.mfSpeedRatio + lrSharedInfo.mfTempFOVBoostAmount) * lrSharedInfo.mfSpeedRatio * lfShakeAmplitude,
+                               lfShakeFrequency);
             lCameraMatrix = rw::math::vpu::Mult(mBoostShake.GetMatrix(), lCameraMatrix);
         }
-        CGS_ASSERT(rw::math::vpu::IsValid(lCameraMatrix.wAxis), "IsValid(lCameraMatrix)");   // :450
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCameraMatrix), lCameraMatrix, CGS_ARTIST_FILE, 524);
 
-        // .cpp:453 -- the jump/landing dutch + FOV integrator.
         UpdateJumping(lrSharedInfo, lfTimestep, lCamera);
 
-        // .cpp:460..:469 -- the IMPACT shake request: the hardest impact this frame, ramped
-        // in below 40 MPH (|speed| * 0.025 is exactly 1.0 at 40, so the ramp is continuous),
-        // clamped to 0.8 and LATCHED (only ever raised here; :500 decays it).
-        f32 lfImpactShake =
-            std::sqrt(lrSharedInfo.mPlayerInfo.mfHardestImpact) * 0.0001f;
-        const f32 lfSpeedMPHAbs = rw::math::fpu::Abs(lrCarState.mfSpeedMPH);
-        if (lfSpeedMPHAbs < 40.0f)
-            lfImpactShake = lfSpeedMPHAbs * lfImpactShake * 0.025f;
-        // fpu::Clamp<float> then fpu::Max<float> (DWARF): 0x82241F40 fsel(-s, 0.0, s), 0x82241F4C
-        // fsel(0.8 - v, v, 0.8) (0.8 @0x820054C8), 0x82241F58 fsel(f - v, f, v).
-        mfImpactShakeFactor =
-            rw::math::fpu::Max(mfImpactShakeFactor, rw::math::fpu::Clamp(lfImpactShake, 0.0f, 0.8f));
+        const f32 kfScale                     = 0.0001f;   // 0x82002540
+        const f32 kfMaxImpactOutput           = 0.8f;      // 0x820054C8
+        const f32 kfImpactDampeningSpeedRange = 40.0f;     // 0x82004D0C
+        f32 lfImpactForce = rw::math::fpu::Sqrt(lrSharedInfo.mPlayerInfo.mfHardestImpact) * kfScale;
+        f32 lfAbsSpeed    = rw::math::fpu::Abs(lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH);
+        if (lfAbsSpeed < kfImpactDampeningSpeedRange)
+        {
+            lfImpactForce *= lfAbsSpeed / kfImpactDampeningSpeedRange;
+        }
+        mfImpactShakeFactor = rw::math::fpu::Max(mfImpactShakeFactor, rw::math::fpu::Clamp(lfImpactForce, 0.0f, kfMaxImpactOutput));
 
-        // .cpp:474 -- the slide/drift push.
-        ApplySlideyEffects(lrCameraAttribs, lCameraMatrix, lVelocityTransform, lrSharedInfo);
-        CGS_ASSERT(rw::math::vpu::IsValid(lCameraMatrix.wAxis), "IsValid(lCameraMatrix)");   // :476
+        ApplySlideyEffects(*mpParameters, lCameraMatrix, lPlayerTransform, lrSharedInfo);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCameraMatrix), lCameraMatrix, CGS_ARTIST_FILE, 550);
 
-        // .cpp:479 -- PUBLISH. The anti-zoom compensation pushes the camera along its own Z
-        // proportionally to the speed ratio, cancelling the boost FOV's apparent pull-in.
-        lCamera.mTransform.xAxis = lCameraMatrix.xAxis;
-        lCamera.mTransform.yAxis = lCameraMatrix.yAxis;
-        lCamera.mTransform.zAxis = lCameraMatrix.zAxis;
-        lCamera.mTransform.wAxis =
-            lCameraMatrix.wAxis
-            + rw::math::vpu::Mult(lCameraMatrix.zAxis,
-                                  lrCameraAttribs.mfBoostFOVZoomCompensation
-                                  * lrSharedInfo.mfSpeedRatio);
+        lCameraMatrix.Pos() += lCameraMatrix.zAxis * (mpParameters->mfBoostFOVZoomCompensation * lrSharedInfo.mfSpeedRatio);
+        lCamera.SetTransform(lCameraMatrix);
         lCamera.ValidateTransformWithDebugInfo();
-
-        // .cpp:495 -- flag 3: this behaviour has published a transform this frame.
         lCamera.GetState().SetFlag(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA, true);
-        CGS_ASSERT(lfFOV > 0.0f, "FOV is <value> before scaling");
 
-        lCamera.SetFOV(lfFOV);                                              // .cpp:495 tail
-        ApplyJumpEffects(lCamera, lrSharedInfo);                            // .cpp:498
+        CGS_ASSERT_STREAM_AT(lfFOV > 0.0f, "FOV is " << lfFOV << " before scaling", CGS_ARTIST_FILE, 569);
+        lCamera.SetFOV(lfFOV);
 
-        // .cpp:500 -- the impact-shake latch decays toward zero every frame.
+        ApplyJumpEffects(lCamera, lrSharedInfo);
+
         mfImpactShakeFactor += (0.0f - mfImpactShakeFactor) * kfShakeDropoffFactor;
-
-        // .cpp:505 -- ⚠️ the two constants are SCALES, not values: the frequency argument is
-        // the timestep times 8, the amplitude is the latched factor times 2.
-        mImpactShake.Update(lCamera.mTransform,
-                            lrCameraAttribs.mImpactShakeParams,
-                            *lrSharedInfo.mpRandom,
-                            lrSharedInfo.GetTimestep(GetTimestepType())
-                                * kfJumpParamsImpactShakeMaxFreqMul,
+        mImpactShake.Update(lCamera.mTransform, mpParameters->mImpactShakeParams, *lrSharedInfo.mpRandom,
+                            lrSharedInfo.GetTimestep().Get(GetTimestepType()) * kfJumpParamsImpactShakeMaxFreqMul,
                             mfImpactShakeFactor * kfJumpParamsImpactShakeMaxAmplitude);
 
-        // .cpp:508 -- the snap request is consumed.
-        mbSnapToCar = false;
-
-        // .cpp:512 -- the BOOST-shake amplitude/type request, gated on mbEnableBoostEffects
-        // (X360 `lbz r11, 0xB5F(r20)` @0x82242290 then `beq` over the whole call). `this` is a
-        // STACK TEMPORARY on the console too (`addi r3, r1, var_370`) -- the controller is
-        // stateless and never reads it.
-        // ⭐ NO LONGER OMITTED (2026-08-02, drive-handover wave). The omission was correct
-        // while BrnBoostShakeController.h modelled its three blocks as invented opaque views
-        // over console offsets; that header is re-typed against the DecFIGS DWARF's own
-        // `Update(Camera*, const RaceCarState&, const cameradefaults&)` and every argument
-        // below is now a NAMED member. See the banner there for the per-argument asm.
-        // ⚠️ THE `mpDirectorResourceManager != 0` HALF IS A DEVIATION, and a deliberate one:
-        // the console dereferences it unconditionally (`lwz r11, 0x5A8(r19)`). On this build
-        // that pointer is published by MainDirector::UpdateCameraBehavioursPreScene and has
-        // been non-null in every measured run, so the test is dead weight today -- but the
-        // gate byte it sits next to is console-set and the manager is bring-up-published, and
-        // those two truths have not always agreed here. DELETE the null half with the bring-up
-        // path; the `mbEnableBoostEffects` half is the console's own and stays.
-        if (mbEnableBoostEffects && lrSharedInfo.mpDirectorResourceManager != 0)
+        if (mbEnableBoostEffects)
         {
-            const BoostShakeController lBoostShake;
-            lBoostShake.Update(&lCamera,
-                               lrSharedInfo.mPlayerInfo.mRaceCarState,        // sharedInfo +0x60
-                               lrSharedInfo.mpDirectorResourceManager
-                                   ->GetCameraDefaults());                    // manager  +0x5D8
+            BoostShakeController lBoostShake;
+            lBoostShake.Update(&lCamera, lrSharedInfo.mPlayerInfo.mRaceCarState, lrSharedInfo.mpDirectorResourceManager->GetCameraDefaults());
         }
 
-        // .cpp:515/:522 -- WIDEN THE PUBLISHED FOV BY 1.2x IN TANGENT SPACE (not in degrees),
-        // then clamp to [1, 160] degrees. Reading lCamera's own FOV back is deliberate: it is
-        // the value SetFOV above just committed (and clamped).
-        const f32 lfScaledFOVRads =
-            2.0f * std::atan(rw::math::fpu::Tan(lCamera.mfFOV * KF_DEGREES_TO_HALF_ANGLE_RADIANS)
-                             * 1.2f);
-        CGS_ASSERT(lfFOV > 0.0f, "FOV is <value> after scaling, was <value> before");  // :520
-        lCamera.SetFOV(rw::math::fpu::Clamp(lfScaledFOVRads,
-                                            rw::math::fpu::DEGREES_TO_RADIANS, 2.79252672f)
-                       * rw::math::fpu::RADIANS_TO_DEGREES);
+        mbSnapToCar = false;
 
-        // .cpp:561 -- flag 6 tracks a lookback TRANSITION. ⚠️ The console's two arms are
-        // (!starting && ending) and (starting && !ending), i.e. an EXCLUSIVE test -- both set
-        // at once falls through to the Clear. Transcribed as read; the two are mutually
-        // exclusive in practice, so the XOR and the OR agree on every reachable state.
-        if (mRotationController.IsStartingLookbackThisFrame()
-            != mRotationController.IsEndingLookbackThisFrame())
+        f32 lfFOVHorizontal = 2.0f * std::atan(rw::math::fpu::Tan(lCamera.GetFOV() * KF_DEGREES_TO_HALF_ANGLE_RADIANS) * 1.2f);
+        CGS_ASSERT_STREAM_AT(lfFOV > 0.0f, "FOV is " << lfFOVHorizontal * rw::math::fpu::RADIANS_TO_DEGREES << " after scaling, was " << lfFOV << " before",
+            CGS_ARTIST_FILE, 594);
+        lCamera.SetFOV(rw::math::fpu::Clamp(lfFOVHorizontal, rw::math::fpu::DEGREES_TO_RADIANS, 2.79252672f) * rw::math::fpu::RADIANS_TO_DEGREES);
+
+        if (mRotationController.IsEndingLookbackThisFrame() || mRotationController.IsStartingLookbackThisFrame())
         {
             lCamera.GetState().SetFlag(CameraState::E_FLAG_NEW_THIS_FRAME, true);
         }
@@ -2131,7 +1696,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         }
     }
 
-    return true;                                                            // X360 `li r3, 1`
+    return true;
 }
 
 } // namespace Camera

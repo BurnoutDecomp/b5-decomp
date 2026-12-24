@@ -33,6 +33,10 @@ namespace Camera
     // future consolidation should unify both on the real vendor template.
     struct CGS_ALIGN(16) AABBox
     {
+        // DWARF aabbox.h: AABBoxTemplate() and AABBoxTemplate(const Vector3&, const Vector3&).
+        AABBox() {}
+        AABBox(const Vector3& lMin, const Vector3& lMax) : mMin(lMin), mMax(lMax) {}
+
         Vector3 mMin;   // aabbox.h: m_min
         Vector3 mMax;   // aabbox.h: m_max
     };
