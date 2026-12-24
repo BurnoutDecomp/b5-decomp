@@ -351,7 +351,20 @@ namespace Vehicle
         // @0x825B2FE0: the number of driven wheels currently on the ground (counts the per-wheel
         // road-contact on-ground flags maWheels[i].GetRoadContact().mbIsOnGround). The X360 reads the
         // four flags at +0x158/+0x238/+0x318/+0x3F8 (= maWheels stride 0xE0, RoadContact +0x28).
-        s32 GetNumberOfWheelsOnTheGround() const;
+        // Header-inline: the PS3 line table takes the body from VehiclePhysics.h:2164..:2176 in every caller.
+        s32 GetNumberOfWheelsOnTheGround() const
+        {
+            s32 liNumberOfWheelsOnTheGround = 0;
+            if (maWheels[eFrontLeftWheel].IsOnGround())
+                ++liNumberOfWheelsOnTheGround;
+            if (maWheels[eFrontRightWheel].IsOnGround())
+                ++liNumberOfWheelsOnTheGround;
+            if (maWheels[eRearLeftWheel].IsOnGround())
+                ++liNumberOfWheelsOnTheGround;
+            if (maWheels[eRearRightWheel].IsOnGround())
+                ++liNumberOfWheelsOnTheGround;
+            return liNumberOfWheelsOnTheGround;
+        }
 
         // @0x825E6D50: true while the vehicle is being slammed (mfSlamLife > 0) OR shunted
         // (mShuntEffect.IsActive()).
@@ -1694,10 +1707,7 @@ namespace Vehicle
         // explicitly normalize that Vector3.
         VecFloat GetTimeDrifting() const
         {
-            const f32 lfTimeDrifting =
-                mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.mV.z;
-            { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfTimeDrifting, lfTimeDrifting,
-                             lfTimeDrifting, lfTimeDrifting }; const VecFloat lResult(lResultIntrinsic); return lResult; }
+            return mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.GetZ();
         }
 
         Vector3 GetLinearVelocityDirection() const

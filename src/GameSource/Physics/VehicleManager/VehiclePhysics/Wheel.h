@@ -320,7 +320,9 @@ namespace Vehicle
         // PRE-EXISTING accessor -- UNTOUCHED. Returns by const-ref (the committed RoadContact-only
         // consumers depend on this signature; the DWARF spells it by-value but that is not changed
         // here to avoid breaking the committed callers).
-        const RoadContact& GetRoadContact() const { return mRoadContact; }
+        RoadContact GetRoadContact() const { return mRoadContact; }   // by value: DWARF Wheel.h:354
+        u8 GetSurfaceId() const { return static_cast<u8>(mRoadContact.mCollisionTag.GetSurfaceId()); }   // DWARF Wheel.h
+        bool IsOnGround() const { return mRoadContact.mbIsOnGround; }   // DWARF Wheel.h
 
         // The wheel's
         // road-relative LONGITUDINAL contact speed -- lane .x of mSpeedAndMassOnWheelVariables,

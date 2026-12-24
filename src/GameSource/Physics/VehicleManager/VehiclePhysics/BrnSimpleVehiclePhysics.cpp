@@ -521,7 +521,6 @@ namespace Vehicle
         2.48015876e-5f,  -2.75573188e-7f,  2.08767570e-9f,  -1.14707456e-11f,  // 1/8! .. -1/14!
         4.77947733e-14f, -1.56192070e-16f, 4.11031762e-19f, -8.89679139e-22f   // 1/16! .. -1/22!
     };
-    static const f32 KF_SVP_TWO_PI     = 6.28318548f;   // 0x40C90FDB @0x82000C64
     static const f32 KF_SVP_INV_TWO_PI = 0.159154937f;  // 0x3E22F983 @0x82000C6C
 
     // The shared SinCos kernel: r = angle - 2pi*round(angle/2pi) (the console's vrfin
@@ -531,7 +530,7 @@ namespace Vehicle
     static void SvpSinCos(f32 lfAngle, f32& lrfSin, f32& lrfCos)
     {
         const f32 lfR  = lfAngle
-                       - KF_SVP_TWO_PI * std::floor(lfAngle * KF_SVP_INV_TWO_PI + 0.5f);
+                       - rw::math::fpu::TWO_PI * std::floor(lfAngle * KF_SVP_INV_TWO_PI + 0.5f);
         const f32 lfR2 = lfR * lfR;
 
         f32 lfSinPoly = KAF_SVP_SIN_COEFFS[11];

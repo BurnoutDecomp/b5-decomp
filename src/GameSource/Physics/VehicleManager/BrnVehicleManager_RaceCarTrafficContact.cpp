@@ -97,7 +97,6 @@ namespace
     const f32 KF_RACECAR_IMPACT_ANGULAR_DAMPING = 0.0f;
 
     // flt_82002138 -- the shared "is this normal unit length" tolerance.
-    const f32 KF_UNIT_NORMAL_TOLERANCE_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT = 0.00999999978f;
 
     // flt_82001C98 -- SetTrafficVehicleChecked's own re-check window is one second.
     const f32 KF_CHECK_NOTIFY_WINDOW_SECONDS = 1.0f;
@@ -118,7 +117,7 @@ namespace
     {
         const f32 lfLengthSq = Dot3(lrV, lrV);
         const f32 lfLength   = (lfLengthSq == 0.0f) ? 0.0f : lfLengthSq / sqrtf(lfLengthSq);
-        return !(fabsf(lfLength - 1.0f) > KF_UNIT_NORMAL_TOLERANCE_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT);
+        return !(fabsf(lfLength - 1.0f) > 0.01f /* 0x82002138 */);
     }
     inline u32 EntityWordOf_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(const CgsSceneManager::VolumeInstanceId& lrId)
     {
@@ -693,7 +692,7 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
             // f32 and therefore places the same four one register lower (r6/r7/r8/r9).
             InstantTakedown(lVictimID, lAggressorID,
                             lContactNormal, lPointOnRaceCar,
-                            KF_UNIT_NORMAL_TOLERANCE_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT,          // flt_82002138, shared with the unit test
+                            0.01f /* 0x82002138 */,          // flt_82002138, shared with the unit test
                             lpRequestOutputInterface,
                             lpManagerOutputInterface,
                             lpVehicleOutputInterface,

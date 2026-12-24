@@ -328,7 +328,6 @@ namespace Vehicle
 {
     namespace
     {
-        const f32 KF_SLERP_NORMALISED_TOLERANCE = 0.0099999998f;    // flt_82002138 (0x3C23D70A)
         const f32 KF_SLERP_ORTHOGONAL_TOLERANCE = 1.1920929e-07f;   // flt_8208F620 (0x34000000)
     }
 
@@ -408,7 +407,7 @@ namespace Vehicle
             CGS_ASSERT_AT(vpu::IsValid(mSlerpTransform), "RwMathVPU::IsValid( mSlerpTransform )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 325);     // :325
         }
 
-        CGS_ASSERT_STREAM_AT(vpu::IsNormal3x3(mSlerpTransform, KF_SLERP_NORMALISED_TOLERANCE),
+        CGS_ASSERT_STREAM_AT(vpu::IsNormal3x3(mSlerpTransform, 0.01f /* 0x82002138 */),
             "Slerp transform is not normalised", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 328);                                            // :328
         CGS_ASSERT_STREAM_AT(vpu::IsOrthogonal3x3(mSlerpTransform, KF_SLERP_ORTHOGONAL_TOLERANCE),
             "Slerp transform is not orthogonal", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 329);                                            // :329

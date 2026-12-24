@@ -2078,7 +2078,6 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
 
         // `lfs f0, flt_8208F5F4` @0x8260FC08 == 0.01745329238474369f -- degrees to radians, used
         // only by the mbUseOverides debug path.
-        const f32 KF_DEG_TO_RAD = 0.01745329238474369f;
 
     }
 
@@ -2142,7 +2141,7 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
         VecFloat lMaxAngleCos( lpType->GetLeanCosAngle() );
         if ( mbUseOverides )
         {
-            lMaxAngleCos = VecFloat( std::cos( mfMaxLeanAngleOverride * KF_DEG_TO_RAD ) );
+            lMaxAngleCos = VecFloat( std::cos( mfMaxLeanAngleOverride * rw::math::fpu::DEGREES_TO_RADIANS ) );
         }
 
         // lbRotatedTooFar: `vmsum3fp128 v0, v118, jVector` (dot3 of the prop's UP row with the
@@ -2430,7 +2429,7 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
         VecFloat lMaxAngleCos( lpType->GetLeanCosAngle() );
         if ( mbUseOverides )
         {
-            lMaxAngleCos = VecFloat( std::cos( mfMaxLeanAngleOverride * KF_DEG_TO_RAD ) );
+            lMaxAngleCos = VecFloat( std::cos( mfMaxLeanAngleOverride * rw::math::fpu::DEGREES_TO_RADIANS ) );
         }
 
         // `vmsum3fp128 v0, v118, jVector` -> `vcmpgefp v0, v0, v11` -> `vnot128 v115, v0`

@@ -23,12 +23,10 @@
 // over the four rows (the canonical rw::math::vpu::IsValid(Vector3) = x==x && y==y &&
 // z==z). The matrix copy is a memberwise Matrix44Affine assignment (the four-row vector
 // copy), and the id is stored as the full u64.
-#define CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnArticulatedJoint.h"
 namespace BrnPhysics
 {
 namespace Vehicle
 {
-#define CGS_ARTIST_JOINT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnArticulatedJoint.h"
 
     // ---------------------------------------------------------------------------------------
     // _AssertLayout -- never called; the gate that keeps this class on its console seats.
@@ -68,32 +66,6 @@ namespace Vehicle
     }
 
     // ---------------------------------------------------------------------------------------
-    // ArticulatedJointId::Construct  --  INLINED into ArticulatedJoint::Construct @0x825B8DC0
-    //   (0x825B8E5C..0x825B8E8C). Recovered as its own function because the DWARF declares it
-    //   (BrnArticulatedJoint.h:52) and the project reverses compiler inlining.
-    //
-    // The console writes the 8-byte id FOUR times and every byte of the first write is replaced:
-    //     ld  r10, qword_82F2A3B0 ; std r10, 0x40(r3)   <- seed with the invalid-joint constant
-    //     stw r11(=0),      0x40(r3)                    <- clears bytes 0x40..0x43 (BE: bits 63..32)
-    //     ld  r9, 0x40(r3) ; lwz r10, dword_82F2A3A4 ;
-    //     extldi r10,r10,64,32 ; or r10,r10,r9 ; std   <- KU_INVALID_ENTITY_ID into bits 63..32
-    //     sth r11(=0),      0x44(r3)                    <- bits 31..16 (trailer entity index)
-    //     sth r11(=0),      0x46(r3)                    <- bits 15..0  (vehicle / joint-pool index)
-    // so the whole seed qword_82F2A3B0 is dead and the surviving value is exactly
-    //     (u64)KU_INVALID_ENTITY_ID << 32.
-    //
-    // Written as a SHIFT on the named u64, not as byte stores, because "the first four bytes"
-    // is the HIGH dword on the big-endian console and the LOW dword on the little-endian host.
-    // The shift form is endian-neutral and matches the field packing ArticulatedJointId::Set
-    // (below) already commits to: cab EntityId in bits 63..32, trailer entity index in 31..16,
-    // vehicle index in 15..0. So this is "an invalid cab id and both indices zero".
-    // ---------------------------------------------------------------------------------------
-    void ArticulatedJointId::Construct()
-    {
-        mu64RawId = static_cast<u64>(KU_INVALID_ENTITY_ID) << 32;
-    }
-
-    // ---------------------------------------------------------------------------------------
     // ArticulatedJoint::Construct  @0x825B8DC0  (54 instructions)
     //   Builds an identity Matrix44Affine in a stack frame and stores it as four 16-byte rows
     //   (lvx128/stvx128 to r3+0x00/+0x10/+0x20/+0x30), then constructs the joint id.
@@ -130,43 +102,6 @@ namespace Vehicle
     rw::math::vpu::Matrix44Affine ArticulatedJoint::GetParentToJointTransform() const
     {
         return mParentToJointTransform;
-    }
-
-    // @0x825B4690  BrnPhysics::Vehicle::ArticulatedJointId::Set
-    //   Packs the cab EntityId (high dword), the trailer's 14-bit entity index (bits[29:16]) and
-    //   the vehicle (joint-pool) index (low 16 bits) into mu64RawId. Asserts both halves are
-    //   traffic vehicles (owner byte == 2) and that they are distinct (their 14-bit entity indices
-    //   at bit 10 differ).
-    void ArticulatedJointId::Set(u16 luVehicleIndex, CgsSceneManager::EntityId lCab, CgsSceneManager::EntityId lTrailer)
-    {
-        CGS_ASSERT_AT((static_cast<u32>(lCab) >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-                   "lCabPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 145);
-        CGS_ASSERT_AT((static_cast<u32>(lTrailer) >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-                   "lTrailerPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 146);
-        CGS_ASSERT_AT((((static_cast<u32>(lCab) >> 10) ^ (static_cast<u32>(lTrailer) >> 10)) & 0x3FFF) != 0,
-                   "lCabPhysicsEntityId.GetEntityIndex() != lTrailerPhysicsEntityId.GetEntityIndex()", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 147);
-
-        const u16 lu16TrailerEntityIndex = static_cast<u16>((static_cast<u32>(lTrailer) >> 10) & 0x3FFF);
-
-        mu64RawId = (static_cast<u64>(static_cast<u32>(lCab)) << 32)
-                  | (static_cast<u64>(lu16TrailerEntityIndex) << 16)
-                  | static_cast<u64>(luVehicleIndex);
-    }
-
-    // @0x825B4798  BrnPhysics::Vehicle::ArticulatedJointId::GetCabEntityId
-    //   The cab EntityId is the high 32 bits of the packed 64-bit joint id
-    //   (`ld r11,0(r4); srdi r11,r11,32; stw r11,0(out)`). Asserts the extracted id owns a traffic
-    //   vehicle (owner byte == 2).
-    CgsSceneManager::EntityId ArticulatedJointId::GetCabEntityId() const
-    {
-        CgsSceneManager::EntityId lCabEntityId;
-        lCabEntityId = static_cast<u32>(mu64RawId >> 32);
-
-        const CgsSceneManager::EntityId lSceneCabEntityId(static_cast<u32>(lCabEntityId));
-        CGS_ASSERT_AT(lSceneCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
-                      "lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
-                      CGS_ARTIST_JOINT_FILE, 183);
-        return lCabEntityId;
     }
 }
 }

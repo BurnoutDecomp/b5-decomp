@@ -36,25 +36,26 @@ namespace Vehicle
     {
         CGS_ASSERT_AT(mbVisible, "mbVisible", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1777);
         CgsDev::DebugUI::Window::Render(lpDisplay);
-        rw::math::vpu::Vector2 lLongLocation;
-        lLongLocation.SetZero();
-        lLongLocation.mV.x = GetX() + 20.0f;
-        lLongLocation.mV.y = GetY() + 40.0f;
-        mLongGripCurveGraph.SetLocation(lLongLocation);
-        rw::math::vpu::Vector2 lLatLocation = lLongLocation;
-        lLatLocation.mV.y = (lLongLocation.mV.y + 225.0f) + 60.0f;
-        lLatLocation.mV.z = lLatLocation.mV.w = lLongLocation.mV.x;
-        mLatGripCurveGraph.SetLocation(lLatLocation);
+        // ARTIST 0x8262FF20..0x8262FFE4: the long graph sits inside the window, the lateral graph 225 + 60 (0x82092BC4) below.
+        rw::math::vpu::Vector2 lLocation(GetX() + KF_GRIP_CURVE_GRAPH_BORDER_X, GetY() + 40.0f);   // 0x8208FBD0
+        mLongGripCurveGraph.SetLocation(lLocation);
+        mLatGripCurveGraph.SetLocation(rw::math::vpu::Vector2(lLocation.GetX(), lLocation.GetY() + KF_GRIP_CURVE_GRAPH_SIZE_Y + 60.0f));
         mLongGripCurveGraph.Render(lpDisplay);
         mLatGripCurveGraph.Render(lpDisplay);
-        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, mpLeftWheel->mSlipVariables.GetVector().y, rw::RGBA(255, 0, 0, 255));
-        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, mpRightWheel->mSlipVariables.GetVector().y, rw::RGBA(0, 0, 255, 255));
-        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpLeftWheel->mSlipVariables.GetVector().x, rw::RGBA(255, 0, 0, 255));
-        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpRightWheel->mSlipVariables.GetVector().x, rw::RGBA(0, 0, 255, 255));
-        const rw::math::vpu::Vector2 lLongTitle = mLongGripCurveGraph.GetTitleLocation();
-        lpDisplay->DrawText("Long grip curve", lLongTitle.mV.x, lLongTitle.mV.y, 18.0f, rw::RGBA(0, 0, 0, 255));
-        const rw::math::vpu::Vector2 lLatTitle = mLatGripCurveGraph.GetTitleLocation();
-        lpDisplay->DrawText("Lateral grip curve", lLatTitle.mV.x, lLatTitle.mV.y, 18.0f, rw::RGBA(0, 0, 0, 255));
+
+        // ARTIST guards two function-local statics (0x82630004, bits 0 and 1): red 0x82FBA2B0 for the left wheel and blue
+        // 0x82FBA2AC for the right.
+        static const rw::RGBA lLeftWheelColour(255, 0, 0, 255);
+        static const rw::RGBA lRightWheelColour(0, 0, 255, 255);
+        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, rw::math::vpu::VecFloat(mpLeftWheel->mSlipVariables.GetY()), lLeftWheelColour);
+        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, rw::math::vpu::VecFloat(mpRightWheel->mSlipVariables.GetY()), lRightWheelColour);
+        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, rw::math::vpu::VecFloat(mpLeftWheel->mSlipVariables.GetX()), lLeftWheelColour);
+        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, rw::math::vpu::VecFloat(mpRightWheel->mSlipVariables.GetX()), lRightWheelColour);
+
+        lpDisplay->DrawText("Long grip curve", mLongGripCurveGraph.GetTitleLocation().GetX(),
+                            mLongGripCurveGraph.GetTitleLocation().GetY(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, rw::RGBA(0, 0, 0, 255));
+        lpDisplay->DrawText("Lateral grip curve", mLatGripCurveGraph.GetTitleLocation().GetX(),
+                            mLatGripCurveGraph.GetTitleLocation().GetY(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, rw::RGBA(0, 0, 0, 255));
     }
 
     // Construct: seat both graphs, clear the wheel pair and start hidden. The console inlines the

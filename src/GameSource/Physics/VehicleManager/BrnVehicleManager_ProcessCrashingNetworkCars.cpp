@@ -130,7 +130,7 @@ namespace Vehicle
                 {
                     // The remote peer says this car is driving again: snap it onto the record's
                     // pose, drop the deformation model and reset the vehicle physics.
-                    maRaceCarVehicles[leDriverActiveRaceCarIndex].SetTransform(lpControls->mTransform);
+                    maRaceCarVehicles[leDriverActiveRaceCarIndex].mTransform = lpControls->mTransform;   // row by row: 0x8263CB40..0x8263CB64
                     maRaceCarVehicles[leDriverActiveRaceCarIndex].SetLinearVelocity(lpControls->mLinearVelocity);
                     maRaceCarVehicles[leDriverActiveRaceCarIndex].SetAngularVelocity(Vector3(0.0f, 0.0f, 0.0f));
                     maRaceCarVehicles[leDriverActiveRaceCarIndex].SetMass(

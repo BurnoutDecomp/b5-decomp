@@ -33,6 +33,7 @@
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationIO_Events.h"         // InAddJoint / InRemoveJoint / InAddRigidBody / InRemoveRigidBody / InChangeRigidBodyInertia
 #include "GameShared/GameClasses/System/Input/CgsInputTypes.h"                    // CgsInput::Device::WheelFFSpring
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"          // RaceCarState, ImpactEvent, PhysicalTrafficState + traffic/crash/reset events
+#include "GameShared/GameClasses/Physics/JointId.h"   // CgsPhysics::JointId (AddJoint / RemoveJoint)
 #include "GameSource/GameState/BrnGameEvents.h"                                   // BrnGameState::GameStateModuleIO::GameEventQueue (mGameEventQueue, DWARF :386)
 #define CGS_ARTIST_FILE_BRNVEHICLEOUTPUTINTERFACE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\SharedIO/BrnVehicleOutputInterface.h"
 
@@ -702,7 +703,7 @@ namespace Vehicle
         // Header-inline here, matching that.
         void RemoveJoint(const InRemoveJoint& lRemoveJointEvent)
         {
-            CGS_ASSERT_AT(lRemoveJointEvent.mu64Id != KU64_INVALID_JOINT_ID,
+            CGS_ASSERT_AT(!CgsPhysics::JointId(lRemoveJointEvent.mu64Id).IsInvalid(),
                        "!lRemoveJointEvent.mId.IsInvalid()", CGS_ARTIST_FILE_BRNVEHICLEOUTPUTINTERFACE_H, 730);
             mRemoveJointQueue.AddEvent(lRemoveJointEvent);
         }
@@ -742,18 +743,6 @@ namespace Vehicle
         // static_asserts. Static so it can see the private queue block through offsetof.
         static void _AssertLayout();
 
-        // The invalid-JointId sentinel the two joint asserts compare against (X360 qword_82F2A3B0).
-        // THE REASON RECORDED HERE UNTIL 2026-08-04 WAS FALSE (corrected in task #141). It read:
-        // "CgsPhysics::JointId is one of the names that is currently declared TWICE in this tree
-        // (CgsPhysicsSimulationModule.h:102 vs the CgsRigidBody.h family), so pulling either header
-        // in here would make an open ODR fork meet and fail to compile." CgsRigidBody.h declares
-        // exactly one type -- RigidBodyId -- and no JointId at all, so there was never a JointId
-        // fork to meet. (The RigidBodyId fork WAS real; it is retired, and the .cpp now includes
-        // CgsRigidBody.h and uses the real K_INVALID_RIGID_BODY_ID.)
-        // This constant survives for a different and honest reason: `CgsPhysics::JointId`
-        // (CgsPhysicsSimulationModule.h) carries no sentinel of its own anywhere in the tree, so
-        // there is nothing to include. Give it a real home when a JointId consumer needs one.
-        static const u64 KU64_INVALID_JOINT_ID = 0xFFFFFFFFFFFFFFFFull;
 
     private:
         InAddRigidBodyQueue           mRequiredRigidBodiesQueue;     // @0x0000  (DWARF :263)

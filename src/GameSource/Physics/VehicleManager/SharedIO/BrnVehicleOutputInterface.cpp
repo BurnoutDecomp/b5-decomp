@@ -163,19 +163,10 @@ namespace Vehicle
     //   addis r3,r28,1 ; addi r3,r3,-0x6420 ; bl BaseEventQueue<InAddJoint>::AddEvent
     // The two sentinels are the module-global invalid handles (qword_82F2A3B0 == invalid JointId,
     // qword_82F2A3A8 == CgsPhysics::K_INVALID_RIGID_BODY_ID).
-    // the rigid-body sentinel is now the REAL CgsRigidBody.h one, not a
-    // local mirror. This note used to justify mirroring both with "CgsPhysics::RigidBodyId /
-    // JointId are each declared twice in this tree (CgsRigidBody.h vs CgsPhysicsSimulationModule.h
-    // -- an open ODR fork), so including either header here would turn a latent fork into a hard
-    // C2011". Half of that was true and is now fixed; THE OTHER HALF WAS NEVER TRUE:
-    // CgsRigidBody.h declares no JointId whatsoever, so `CgsPhysics::JointId` was never forked --
-    // the only other JointId in the tree is BrnPhysics::Vehicle::JointId (BrnArticulatedJoint.h:52),
-    // a different namespace. KU64_INVALID_JOINT_ID stays a local constant only because
-    // CgsPhysics::JointId genuinely has no sentinel of its own anywhere in the tree yet.
     // ---------------------------------------------------------------------------------------
     void VehicleOutputRequestInterface::AddJoint(const InAddJoint& lAddJointEvent)
     {
-        CGS_ASSERT_AT(lAddJointEvent.mu64Id != KU64_INVALID_JOINT_ID,
+        CGS_ASSERT_AT(!CgsPhysics::JointId(lAddJointEvent.mu64Id).IsInvalid(),
                    "!lAddJointEvent.mId.IsInvalid()", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_ABS, 718);
         // X360 qword_82F2A3A8 == CgsPhysics::K_INVALID_RIGID_BODY_ID (CgsRigidBody.h:41, ~0ull);
         // the RigidBodyId -> u64 conversion is the class's own `operator u64() const` (:35), which

@@ -4725,7 +4725,6 @@ namespace Vehicle
 
     // rodata 0x8208F5F4 == 0.01745329238f (pi/180). The console reaches it as
     // `lfs -0x3E0(&flt_8208F9D4)`; the DWARF hint spells the operation rw::math::vpu::DegToRad.
-    static const f32 KF_DEG_TO_RAD = 0.01745329238474369f;
 
     // The handbrake-turn crash gate thresholds (both image-read):
     //   flt_8208F9D4 = 20.0f  -- minimum speed for the "sliding, not driving" crash test
@@ -5312,7 +5311,7 @@ namespace Vehicle
             RaceCarPhysics& lrPlayer = maRaceCarVehicles[mePlayerActiveRaceCarIndex];
             const f32 lfAngle =
                 -lrPlayer.GetMaxSteeringAngle() * (-KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE) // flt_8209D0D4 == -1.3
-                * KF_DEG_TO_RAD;
+                * rw::math::fpu::DEGREES_TO_RADIANS;
             const VecFloat lvAngle(lfAngle);
             lrPlayer.OverrideWheelAngle(lvAngle);
         }
@@ -5321,7 +5320,7 @@ namespace Vehicle
             RaceCarPhysics& lrPlayer = maRaceCarVehicles[mePlayerActiveRaceCarIndex];
             const f32 lfAngle =
                 -lrPlayer.GetMaxSteeringAngle() * KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE   // flt_8208FA8C == 1.3
-                * KF_DEG_TO_RAD;
+                * rw::math::fpu::DEGREES_TO_RADIANS;
             const VecFloat lvAngle(lfAngle);
             lrPlayer.OverrideWheelAngle(lvAngle);
         }

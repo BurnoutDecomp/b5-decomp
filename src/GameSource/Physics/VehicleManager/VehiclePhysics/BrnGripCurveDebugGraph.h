@@ -22,6 +22,14 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
+    // DWARF B5PhysicsHandlingDebugComponent.h declares these five without `extern` (internal linkage); ARTIST holds them in a
+    // row at 0x8208F9CC..0x8208F9DC.
+    const f32 KF_GRIP_CURVE_GRAPH_SIZE_X    = 300.0f;
+    const f32 KF_GRIP_CURVE_GRAPH_SIZE_Y    = 225.0f;
+    const f32 KF_GRIP_CURVE_GRAPH_BORDER_X  = 20.0f;
+    const f32 KF_GRIP_CURVE_GRAPH_BORDER_Y  = 20.0f;
+    const f32 KF_GRIP_CURVE_GRAPH_TEXT_SIZE = 18.0f;
+
     class GripCurveDebugGraph
     {
     public:
@@ -31,7 +39,15 @@ namespace Vehicle
         // pointer, the top-left corner and the axis ranges, and seats the axis box at its fixed
         // 300x225 pixel size. The box's unused z/w lanes are deliberately left alone -- the console
         // load-modify-stores only the two lanes it sets.
-        void Construct();
+        // Header-inline: ARTIST expands it twice in GripCurveDebugWindow::Construct (0x825DAE58).
+        void Construct()
+        {
+            mpGripCurve = 0;
+            mAxisTopLeft.SetZero();
+            mAxisRanges.SetZero();
+            mAxisDimensions.SetX(KF_GRIP_CURVE_GRAPH_SIZE_X);
+            mAxisDimensions.SetY(KF_GRIP_CURVE_GRAPH_SIZE_Y);
+        }
 
         // B5PhysicsHandlingDebugComponent.h:173, inlined in GripCurveDebugWindow::Prepare on X360.
         // The caller stores this exact TireGripCurve pointer into the graph's first word. The
@@ -46,7 +62,7 @@ namespace Vehicle
         rw::math::vpu::Vector2 GetTitleLocation() const
         {
             rw::math::vpu::Vector2 lLocation = mAxisTopLeft;
-            lLocation.mV.y -= 36.0f;
+            lLocation.GetY() -= 36.0f;   // 0x82093AB4
             return lLocation;
         }
 

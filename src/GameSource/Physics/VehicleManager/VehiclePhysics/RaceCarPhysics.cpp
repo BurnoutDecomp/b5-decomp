@@ -306,7 +306,6 @@ namespace Vehicle
     static f32 KF_ASSIST_FORCE_CAP         = 14000.0f;     // flt_82F2A320 (fsel min clamp)
     static const f32 KF_FORCESET_HEIGHT          = 2.5f;         // flt_82005548 (force-set bounce height gate)
     static const f32 KF_PITCH_NEAR_GROUND        = 2.0f;         // flt_82001D9C (pitch-up impulse height gate)
-    static const f32 KF_LAUNCH_MIN_SPEED2D       = 0.0099999998f;// inline 0.01 (launch direction fallback)
     static const f32 KF_GRAVITY_RACECARPHYSICS                  = 9.8100004f;   // flt_8208F83C (ballistic arc)
     // UpdateAftertouch reads the separate CRT-initialized vector at 0x82FB9050.
     // Its original initializer 0x82C5C4B0 writes the four lanes {0,1,0,0}.
@@ -986,7 +985,7 @@ namespace Vehicle
                     lvDir.mV.y = 0.0f;                                    // vrlimi mask 4, splat(0)
                     const f32 lfMag2DSq = vpu::MagnitudeSquared(lvDir);
                     const f32 lfMag2D   = (lfMag2DSq > 0.0f) ? std::sqrt(lfMag2DSq) : 0.0f;
-                    if (KF_LAUNCH_MIN_SPEED2D >= lfMag2D)              // vcmpgefp. 0.01 >= |v2D|
+                    if (0.01f /* 0x82002138 */ >= lfMag2D)              // vcmpgefp. 0.01 >= |v2D|
                         lvDir = mTransform.At();                       // lvx128 [this+0x30]
 
                     Vector3 lvPush = vpu::Normalize(lvDir);            // vrsqrte + 2 NR steps

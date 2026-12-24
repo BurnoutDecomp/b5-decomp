@@ -471,23 +471,28 @@ namespace Vehicle
     // followed by the floor plateau. The axes and every tick remain separate.
     void GripCurveDebugGraph::Render(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        const CgsDev::RGBA lAxisColour = rw::RGBA(0, 0, 0, 255);
-        const CgsDev::RGBA lCurveColour = rw::RGBA(0, 0, 255, 255); // dword_82FBA2A4
-        const Vector2 lOrigin = GetPointOnGraph(0.0f, 0.0f);
-        lpDisplay->DrawLine(GetPointOnGraph(0.0f, mAxisRanges.mV.y), lOrigin, lAxisColour);
-        lpDisplay->DrawLine(lOrigin, GetPointOnGraph(mAxisRanges.mV.x, 0.0f), lAxisColour);
-        const Vector4& lrCurve = mpGripCurve->maGripVariables;
-        const Vector2 lPeak = GetPointOnGraph(lrCurve.GetVector().x, lrCurve.GetVector().z);
-        const Vector2 lFloor = GetPointOnGraph(lrCurve.GetVector().y, lrCurve.GetVector().w);
-        lpDisplay->DrawLine(lOrigin, lPeak, lCurveColour);
+        // DWARF's locals: lAxisTopLeft (:1930), lAxisOrigin (:1931), lAxisBottomRight (:1932). ARTIST guards a function-local
+        // static for the blue curve colour (0x826212B8, dword_82FBA2A4) and reads the tyre curve again for every label.
+        Vector2 lAxisTopLeft = GetPointOnGraph(0.0f, mAxisRanges.GetY());
+        Vector2 lAxisOrigin = GetPointOnGraph(0.0f, 0.0f);
+        Vector2 lAxisBottomRight = GetPointOnGraph(mAxisRanges.GetX(), 0.0f);
+        lpDisplay->DrawLine(lAxisTopLeft, lAxisOrigin, rw::RGBA(0, 0, 0, 255));
+        lpDisplay->DrawLine(lAxisOrigin, lAxisBottomRight, rw::RGBA(0, 0, 0, 255));
+
+        static const CgsDev::RGBA lCurveColour(0, 0, 255, 255);
+        Vector2 lPeak = GetPointOnGraph(mpGripCurve->GetPeakSlipRatio(), mpGripCurve->GetPeakCoefficient());
+        Vector2 lFloor = GetPointOnGraph(mpGripCurve->GetFloorSlipRatio(), mpGripCurve->GetFallCoefficient());
+        Vector2 lEnd = GetPointOnGraph(mAxisRanges.GetX(), mpGripCurve->GetFallCoefficient());
+        lpDisplay->DrawLine(lAxisOrigin, lPeak, lCurveColour);
         lpDisplay->DrawLine(lPeak, lFloor, lCurveColour);
-        lpDisplay->DrawLine(lFloor, GetPointOnGraph(mAxisRanges.mV.x, lrCurve.GetVector().w), lCurveColour);
-        PlotSlipRatioLabel(lpDisplay, mAxisRanges.mV.x, lAxisColour);
-        PlotCoefficientLabel(lpDisplay, mAxisRanges.mV.y, lAxisColour);
-        PlotSlipRatioLabel(lpDisplay, lrCurve.GetVector().x, lAxisColour);
-        PlotSlipRatioLabel(lpDisplay, lrCurve.GetVector().y, lAxisColour);
-        PlotCoefficientLabel(lpDisplay, lrCurve.GetVector().z, lAxisColour);
-        PlotCoefficientLabel(lpDisplay, lrCurve.GetVector().w, lAxisColour);
+        lpDisplay->DrawLine(lFloor, lEnd, lCurveColour);
+
+        PlotSlipRatioLabel(lpDisplay, mAxisRanges.GetX(), rw::RGBA(0, 0, 0, 255));
+        PlotCoefficientLabel(lpDisplay, mAxisRanges.GetY(), rw::RGBA(0, 0, 0, 255));
+        PlotSlipRatioLabel(lpDisplay, mpGripCurve->GetPeakSlipRatio(), rw::RGBA(0, 0, 0, 255));
+        PlotSlipRatioLabel(lpDisplay, mpGripCurve->GetFloorSlipRatio(), rw::RGBA(0, 0, 0, 255));
+        PlotCoefficientLabel(lpDisplay, mpGripCurve->GetPeakCoefficient(), rw::RGBA(0, 0, 0, 255));
+        PlotCoefficientLabel(lpDisplay, mpGripCurve->GetFallCoefficient(), rw::RGBA(0, 0, 0, 255));
     }
 
     // ARTIST 82603B28 (raw-image asm; export hole), DWARF h:185.
@@ -503,7 +508,7 @@ namespace Vehicle
         lpDisplay->DrawLine(lTextPos - Vector2(3.0f, 0.0f), lTextPos + Vector2(3.0f, 0.0f), rw::RGBA(0, 0, 0, 255));
         lTextPos.GetX() -= 36.0f;
         lTextPos.GetY() -= 9.0f;   // 0x82004EF8
-        lpDisplay->DrawText(lacLabelText, lTextPos.GetX(), lTextPos.GetY(), 18.0f, lColour);   // 18.0f: 0x8208F9DC
+        lpDisplay->DrawText(lacLabelText, lTextPos.GetX(), lTextPos.GetY(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, lColour);
     }
 
     // ARTIST 82603CA8, DWARF h:192. Tick colour is always the axis colour;
@@ -518,9 +523,9 @@ namespace Vehicle
         // label offsets 18.0 (0x8208F9DC) / 9.0 (0x82004EF8), text size 18.0 (0x8208F9DC).
         Vector2 lTextPos = GetPointOnGraph(lfSlipRatio, 0.0f);
         lpDisplay->DrawLine(lTextPos - Vector2(0.0f, 3.0f), lTextPos + Vector2(0.0f, 3.0f), rw::RGBA(0, 0, 0, 255));
-        lTextPos.GetX() -= 18.0f;
+        lTextPos.GetX() -= KF_GRIP_CURVE_GRAPH_TEXT_SIZE;
         lTextPos.GetY() += 9.0f;   // 0x82004EF8
-        lpDisplay->DrawText(lacLabelText, lTextPos.GetX(), lTextPos.GetY(), 18.0f, lColour);   // 18.0f: 0x8208F9DC
+        lpDisplay->DrawText(lacLabelText, lTextPos.GetX(), lTextPos.GetY(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, lColour);
     }
 
     // ARTIST 82603E20: evaluate the actual curve at the clamped absolute
@@ -655,33 +660,31 @@ namespace Vehicle
     {
         CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics != NULL", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 52);
 
+        CgsDev::DebugComponent::Construct();
+
         mpRaceCarPhysics = lpRaceCarPhysics;
         mfLastFrameRpm   = 0.0f;
 
-        // The last-wall-triangle record: four zero vectors, then the three edge cosines. The
-        // console issues the vectors out of address order (the normal first); they are independent.
+        mLastWallTriangle.mNormal.SetZero();
         mLastWallTriangle.mVertex0.SetZero();
         mLastWallTriangle.mVertex1.SetZero();
         mLastWallTriangle.mVertex2.SetZero();
-        mLastWallTriangle.mNormal.SetZero();
         mLastWallTriangle.mfEdgeCosine0 = 0.0f;
         mLastWallTriangle.mfEdgeCosine1 = 0.0f;
         mLastWallTriangle.mfEdgeCosine2 = 0.0f;
 
-        // Every draw / report toggle the component's render side reads, off. (The two the console
-        // seeds later, interleaved with the crash-velocity scratch, are below where it puts them.)
         mbRenderCOMPosition           = false;
         mbRenderHandlingBody          = false;
-        mbOutputGearStats             = false;
-        mbOutputDeformationStats      = false;
-        mbShowTireFrictions           = false;
-        mbRenderFrontWheelsGripCurves = false;
-        mbRenderRearWheelsGripCurves  = false;
         mbDrawTractionLines           = false;
         mbDrawTractionLineNormals     = false;
         mbDrawAboveGroundLineTest     = false;
         mbDrawLastWallTriangle        = false;
+        mbOutputDeformationStats      = false;
+        mbOutputGearStats             = false;
+        mbShowTireFrictions           = false;
         mbStoredPhysics               = false;
+        mbRenderFrontWheelsGripCurves = false;
+        mbRenderRearWheelsGripCurves  = false;
 
         mFrontWheelsGripCurveWindow.Construct();
         mRearWheelsGripCurveWindow.Construct();

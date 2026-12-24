@@ -4,8 +4,9 @@
 
 #include "types.hpp"             // f32
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Vector3
+#include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::Cos (through trig.h)
 
-namespace BrnPhysics { namespace Vehicle { struct ArticulatedJointPool; } }
+
 
 // ===========================================================================
 // rw::physics::JointLimits -- the limit block a RenderWare physics JOINT points at:
@@ -52,7 +53,7 @@ namespace physics
 
     class JointLimits
     {
-        friend struct ::BrnPhysics::Vehicle::ArticulatedJointPool;
+
 
     public:
         // jointlimits.h:138. X360-ATTESTED BODY, and the attribution is a DEDUCTION rather than
@@ -91,6 +92,18 @@ namespace physics
         const f32& GetTwistAngle() const  { return mTwista; }
         const f32& GetSwingLimit() const  { return mSwingc; }
         const f32& GetTwistLimit() const  { return mTwistc; }
+
+        // DWARF jointlimits.h (declarations :101..:122 of the dump); the PS3 line table inlines the bodies into
+        // ArticulatedJointPool::ConstructArticulatedJoint from jointlimits.h:630, :656, :686/:687, :713/:714, :740, :766,
+        // :792 and :818. An angle is stored with its cosine (ARTIST 0x825D7EBC..0x825D7EE0, 0x825D7F1C..0x825D7FA0).
+        void SetSwingType(SwingType leType) { mSwingf = leType; }
+        void SetTwistType(TwistType leType) { mTwistf = leType; }
+        void SetSwingAngle(f32 lfAngle) { mSwinga = lfAngle; mSwingc = rw::math::vpu::Cos(lfAngle); }
+        void SetTwistAngle(f32 lfAngle) { mTwista = lfAngle; mTwistc = rw::math::vpu::Cos(lfAngle); }
+        void SetPositionLimit(const rw::math::vpu::Vector3& lrLimit)       { mPprism = lrLimit; }
+        void SetLinearVelocityLimit(const rw::math::vpu::Vector3& lrLimit) { mVprism = lrLimit; }
+        void SetTwistVelocityLimit(f32 lfLimit) { mVtwist = lfLimit; }
+        void SetSwingVelocityLimit(f32 lfLimit) { mVswing = lfLimit; }
 
         // jointlimits.h:194 -- the SDK's own accessor, and the one that names the lanes.
         rw::math::vpu::Vector3 GetAngularVelocityLimit() const

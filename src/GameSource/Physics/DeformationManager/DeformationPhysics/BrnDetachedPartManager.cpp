@@ -103,7 +103,6 @@ namespace Deformation
 
     // Transform-validation epsilon (asm: v60[0] = 0.0099999998f, the vcmpgtfp threshold the two
     // MakePartPhysical orthonormal tripwires compare the squared deviation against).
-    static const f32 KF_ORTHONORMAL_EPSILON = 0.0099999998f;
 
     // ------------------------------------------------------------------------------------------
     // MakePartPhysical (X360 "MakePar") @ 0x82626E30
@@ -161,9 +160,9 @@ namespace Deformation
         const f32 lfDotUpAt = __vmsum3fp(lvUp.mV, lvAt.mV).v[0];
         const f32 lfDotAtRight = __vmsum3fp(lvAt.mV, lvRight.mV).v[0];
 
-        CGS_ASSERT(lfDotRightUp * lfDotRightUp <= KF_ORTHONORMAL_EPSILON
-                   && lfDotUpAt * lfDotUpAt <= KF_ORTHONORMAL_EPSILON
-                   && lfDotAtRight * lfDotAtRight <= KF_ORTHONORMAL_EPSILON,
+        CGS_ASSERT(lfDotRightUp * lfDotRightUp <= 0.01f /* 0x82002138 */
+                   && lfDotUpAt * lfDotUpAt <= 0.01f /* 0x82002138 */
+                   && lfDotAtRight * lfDotAtRight <= 0.01f /* 0x82002138 */,
                    "IsOrthogonal3x3( lLocalRenderTransform )");
 
         // ---- (1b) NORMALITY tripwire (BrnDetachedPartManager.cpp:85) -- non-gating ----
@@ -172,9 +171,9 @@ namespace Deformation
         const f32 lfMagSqUp    = rw::math::vpu::MagnitudeSquared(lvUp);
         const f32 lfMagSqAt    = rw::math::vpu::MagnitudeSquared(lvAt);
 
-        CGS_ASSERT((lfMagSqRight - 1.0f) <= KF_ORTHONORMAL_EPSILON
-                   && (lfMagSqUp - 1.0f) <= KF_ORTHONORMAL_EPSILON
-                   && (lfMagSqAt - 1.0f) <= KF_ORTHONORMAL_EPSILON,
+        CGS_ASSERT((lfMagSqRight - 1.0f) <= 0.01f /* 0x82002138 */
+                   && (lfMagSqUp - 1.0f) <= 0.01f /* 0x82002138 */
+                   && (lfMagSqAt - 1.0f) <= 0.01f /* 0x82002138 */,
                    "IsNormal3x3( lLocalRenderTransform )");
 
         // ---- (2) create the pool slot for the part + return it (null when the pool is full) ----

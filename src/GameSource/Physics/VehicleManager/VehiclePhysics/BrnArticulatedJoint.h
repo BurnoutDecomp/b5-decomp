@@ -31,6 +31,11 @@
 #include "BrnCommonTypes.h"                           // EntityId
 #include "rw/math/vpu/types.h"                        // rw::math::vpu::Matrix44Affine
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Physics/JointId.h"            // CgsPhysics::JointId (the base handle)
+#include "GameShared/GameClasses/Core/CgsAssert.h"             // CGS_ASSERT_AT
+#include "GameSource/World/BrnEntityTypes.h"                   // BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
+
+#define CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnArticulatedJoint.h"
 // KU_ENTITYTYPE_TRAFFIC_VEHICLE moved OUT of this header and into
 // BrnVehicleConstants.h. It was defined identically here and in BrnPhysicalTrafficManager.h, and
 // the ArticulatedJointPool de-fork made those two headers meet for the first time -- turning a
@@ -41,33 +46,61 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    // The invalid-EntityId sentinel (X360 dword_82F2A3A4). Local constant mirroring the
-    // same-named value in CgsEntityId.h, which declares it as a PRIVATE static of
-    // CgsSceneManager::EntityId and therefore cannot expose it to this TU; the same mirroring
-    // is already committed at BrnPhysicalTrafficManager.cpp:239, which spells it as a literal.
-    const u32 KU_INVALID_ENTITY_ID = 0xFFFFFFFFu;
-
-    // DWARF BrnArticulatedJoint.h:40 -- the base packed-id handle. Minimal: only the
-    // raw u64 storage is needed here; the engine JointId base supplies the bit layout
-    // in its own home. Modelled as a u64-carrying base so ArticulatedJointId is a u64.
-    struct JointId
-    {
-        u64 mu64RawId;
-    };
-
     // DWARF BrnArticulatedJoint.h:48 -- ArticulatedJointId : JointId.
-    struct ArticulatedJointId : public JointId
+    struct ArticulatedJointId : public CgsPhysics::JointId
     {
         void               Construct();                                   // :52
         void               Set(u16 luVehicleIndex, CgsSceneManager::EntityId lCab, CgsSceneManager::EntityId lTrailer); // :58
-        void               Set(JointId lBase);                            // :62
-        u64                GetRawId() const;                              // :65
-        JointId            GetBaseJointID() const;                        // :68
+        void               Set(CgsPhysics::JointId lBase);                 // :62
+
+        CgsPhysics::JointId GetBaseJointID() const;                        // :68
         CgsSceneManager::EntityId           GetCabEntityId() const;                        // :74
         u16                GetCabVehicleIndex() const;                    // :77
         u16                GetTrailerVehicleIndex() const;                // :80
         u16                GetJointPoolIndex() const;                     // :83
     };
+
+    // Header-inline bodies: ARTIST's asserts name this header at :145..:147 (Set 0x825B4690) and :183 (GetCabEntityId
+    // 0x825B4798), and ArticulatedJoint::Construct / ArticulatedJointPool::CreateJoint inline Construct.
+    inline void ArticulatedJointId::Construct()
+    {
+        SetInvalid();
+        SetEntityId(CgsSceneManager::K_INVALID_ENTITY_ID);
+        SetUserIDA(0);
+        SetUserIDB(0);
+    }
+
+    // Cab entity id, trailer entity index and joint pool index.
+    inline void ArticulatedJointId::Set(u16 luJointPoolIndex, CgsSceneManager::EntityId lCabPhysicsEntityId,
+                                        CgsSceneManager::EntityId lTrailerPhysicsEntityId)
+    {
+        CGS_ASSERT_AT(lCabPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                      "lCabPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 145);
+        CGS_ASSERT_AT(lTrailerPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                      "lTrailerPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 146);
+        CGS_ASSERT_AT(lCabPhysicsEntityId.GetEntityIndex() != lTrailerPhysicsEntityId.GetEntityIndex(),
+                      "lCabPhysicsEntityId.GetEntityIndex() != lTrailerPhysicsEntityId.GetEntityIndex()", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 147);
+
+        CgsPhysics::JointId::Set(lCabPhysicsEntityId, lTrailerPhysicsEntityId.GetEntityIndex(), luJointPoolIndex);
+    }
+
+    inline CgsSceneManager::EntityId ArticulatedJointId::GetCabEntityId() const
+    {
+        CgsSceneManager::EntityId lCabEntityId = GetEntityId();
+        CGS_ASSERT_AT(lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                      "lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 183);
+        return lCabEntityId;
+    }
+
+    inline u16 ArticulatedJointId::GetTrailerVehicleIndex() const
+    {
+        return GetUserIDA();
+    }
+
+    inline u16 ArticulatedJointId::GetJointPoolIndex() const
+    {
+        return GetUserIDB();
+    }
 
     // DWARF BrnArticulatedJoint.h:96.
     struct ArticulatedJoint

@@ -9,10 +9,15 @@
 #include "rw/math/vpu/vector3_operation.h"                                     // rw::math::vpu::{Dot, Add, Subtract, Mult, Normalize, Magnitude, MagnitudeSquared, Max, Abs}
 #include "rw/math/vpu/matrix44affine_operation.h"                             // rw::math::vpu::InverseOfMatrixWithOrthonormal3x3, operator*
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"
+#include "rw/math/vpu/vector2_operation.h"                                     // rw::math::vpu::{Magnitude, Normalize, IsZero, Dot} (Vector2)
+#include "rw/math/fpu/constants.h"                                             // rw::math::fpu::{RADIANS_TO_DEGREES, PI}
+#include "GameSource/GameState/BrnGameEvents.h"                                // InProgressStuntEvent, CompletedStuntEvent, RequestGameTrainingEvent
+#include "SharedClasses/Progression/BrnTrainingTypes.h"                          // BrnProgression::E_TRAINING_TYPE_BARREL_ROLL_FAILED
 #include <cfloat>
 #include <cmath>      // std::atan2, std::fabs, std::sqrt, std::cos, std::floor
 #include <cstddef>    // offsetof
-#include <cstring>    // std::memcpy
+#include <cstring>    // std::memmove
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy
 
 namespace vpu = rw::math::vpu;
 
@@ -23,48 +28,28 @@ namespace vpu = rw::math::vpu;
 // (deg/rad/sec). Every value is from the asm and noted at its use site; the symbolic names mirror
 // the DWARF. None are fabricated -- where a constant was NOT in the exports it is flagged in-line.
 // ============================================================================================
-const f32 KF_MIN_TIME_IN_THE_AIR                      = 0.38f;   // SetCurrentCarInAirStatus: airtime > 0.38s -> count as a jump
-const f32 KF_MIN_ANGLE_FOR_AIR_SPIN                   = 30.0f;   // CheckForRollsAndSpins: spin lane (deg), in progress and completed
-const f32 KF_MIN_ANGLE_FOR_BARREL_ROLL_COMPLETED      = 200.0f;  // CheckForRollsAndSpins: roll lane (deg), completed on landing
-const f32 KF_MIN_ANGLE_FOR_BARREL_ROLL_IN_PROGRESS    = 35.0f;   // CheckForRollsAndSpins: roll lane (deg), in progress
-const f32 KF_MAX_HANDBREAK_HOLD_TIME                  = 1.0f;    // CheckForHandBreakTurns: stabilise window (s)
-const f32 KF_MIN_FOR_HANDBREAK_TURN                   = 90.0f;   // CheckForHandBreakTurns: deg accumulated -> handbrake turn
-const f32 KF_HANDBRAKE_STABLE_END_TIME                = 1.0f;    // CheckForHandBreakTurns: end-of-turn stable time (s)
-const f32 KF_MAX_TIME_FOR_CLEAN_LANDING_CHECK         = 0.2f;    // CheckForCleanLanding: window (s)
-const f32 KF_MAX_TIME_FOR_SUCCESSFUL_LANDING_CHECK    = 1.0f;    // FLAG: successful-landing countdown seed (s); see CheckForSuccessfulLanding
-const f32 KF_MAX_ANGLE_FOR_CLEAN_LANDING              = 0.17453292f; // CheckForCleanLanding: 10deg in rad (cos-cone test)
-const f32 KF_MIN_AMOUNT_AIR_TIME_FOR_CLEAN_LANDING    = 0.75f;   // CheckForCleanLanding: min airtime (s)
-const f32 KF_MIN_AMOUNT_AIR_TIME_FOR_SUCCESSFUL_LANDING = 0.38f; // CheckForSuccessfulLanding: min airtime (s)
+namespace BrnPhysics
+{
+    const f32 StuntOffencesManager::KF_MIN_TIME_IN_THE_AIR = 0.38f;   // SetCurrentCarInAirStatus: airtime > 0.38s -> count as a jump
+    const f32 StuntOffencesManager::KF_MIN_ANGLE_FOR_AIR_SPIN = 30.0f;   // CheckForRollsAndSpins: spin lane (deg), in progress and completed
+    const f32 StuntOffencesManager::KF_MIN_ANGLE_FOR_BARREL_ROLL_COMPLETED = 200.0f;  // CheckForRollsAndSpins: roll lane (deg), completed on landing
+    const f32 StuntOffencesManager::KF_MIN_ANGLE_FOR_BARREL_ROLL_IN_PROGRESS = 35.0f;   // CheckForRollsAndSpins: roll lane (deg), in progress
+    const f32 StuntOffencesManager::KF_MAX_HANDBREAK_HOLD_TIME = 1.0f;    // CheckForHandBreakTurns: stabilise window (s)
+    const f32 StuntOffencesManager::KF_MIN_FOR_HANDBREAK_TURN = 90.0f;   // CheckForHandBreakTurns: deg accumulated -> handbrake turn
+    const f32 StuntOffencesManager::KF_HANDBRAKE_STABLE_END_TIME = 1.0f;    // CheckForHandBreakTurns: end-of-turn stable time (s)
+    const f32 StuntOffencesManager::KF_MAX_TIME_FOR_CLEAN_LANDING_CHECK = 0.2f;    // CheckForCleanLanding: window (s)
+    const f32 StuntOffencesManager::KF_MAX_TIME_FOR_SUCCESSFUL_LANDING_CHECK = 1.0f;    // FLAG: successful-landing countdown seed (s); see CheckForSuccessfulLanding
+    const f32 StuntOffencesManager::KF_MAX_ANGLE_FOR_CLEAN_LANDING = 10.0f;   // CheckForCleanLanding: degrees
+    const f32 StuntOffencesManager::KF_MIN_AMOUNT_AIR_TIME_FOR_CLEAN_LANDING = 0.75f;   // CheckForCleanLanding: min airtime (s)
+    const f32 StuntOffencesManager::KF_MIN_AMOUNT_AIR_TIME_FOR_SUCCESSFUL_LANDING = 0.38f; // CheckForSuccessfulLanding: min airtime (s)
+}
 
 namespace
 {
-    // NOTE: on X360 sizeof(RaceCarPhysics)==5216 and the Update spine indexes the array as
-    // 5216*idx + base. Host pointer width differs, so the bodies index by typed pointer (&array[idx]).
-
-    // GetTailgatee/GetTailgater @0x82613960/@0x82613F68 index VehicleDriver records at
-    // stride 0xE0 and compare the +0xD0 E_DRIVER_TYPE against NETWORK(2) or PLAYER(0).
-    // VehicleDriver's DecFIGS surface names the exact accessor; keep host pointer-width
-    // layout out of this algorithm by indexing the typed array.
-    inline bool DriverIsTailgatable(const BrnPhysics::Vehicle::VehicleDriver* lpaDrivers,
-                                    s32 liIndex)
-    {
-        const BrnPhysics::Vehicle::E_DRIVER_TYPE leType = lpaDrivers[liIndex].GetDriverType();
-        return leType == BrnPhysics::Vehicle::E_DRIVER_TYPE_NETWORK
-            || leType == BrnPhysics::Vehicle::E_DRIVER_TYPE_PLAYER;
-    }
-
     // X360 source file string used by every CgsDev::Assert::FireAssert in this TU.
-    const char* const KPC_SRC =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/StuntOffences/BrnStuntOffencesManager.cpp";
+#define CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE \
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/StuntOffences/BrnStuntOffencesManager.cpp"
 
-    inline void FireAssert(const char* lpcExpr, s32 liLine)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lpcExpr, CGS_ASSERT_LOCATION(KPC_SRC, liLine));
-        CgsDev::Assert::EndAssert();
-    }
-
-    const f32 KF_RAD_TO_DEG = 57.29578f;   // flt_8208F5F8
     // ARTIST initializer 0x82C5EB08 writes the cosine of 0x8209D74C to 0x82FB9E78.
     const f32 KF_TAILGATING_CONE_COS = vpu::Cos(VecFloat(0.346f)).GetFloat();
 }
@@ -81,15 +66,15 @@ namespace BrnPhysics
                                       BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue,
                                       f32 lfTimeStep)
     {
-        if (!lpaRaceCarPhysics) FireAssert("lpaRaceCarPhysics != NULL", 76);
-        if (!lpGameEventQueue)  FireAssert("lpGameEventQueue != NULL", 77);
-        if (!lpUsedRaceCars)    FireAssert("lpUsedRaceCars != NULL", 78);
-        if (lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_0)
-            FireAssert("lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", 79);
+        CGS_ASSERT_AT(lpaRaceCarPhysics != 0, "lpaRaceCarPhysics != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 76);
+        CGS_ASSERT_AT(lpGameEventQueue != 0, "lpGameEventQueue != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 77);
+        CGS_ASSERT_AT(lpUsedRaceCars != 0, "lpUsedRaceCars != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 78);
+        CGS_ASSERT_AT(lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                      "lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 79);
 
         if (lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
         {
-            FireAssert("lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", 80);
+            CGS_FAIL_AT("lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 80);
         }
         else if (lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0)
         {
@@ -121,80 +106,63 @@ namespace BrnPhysics
     void StuntOffencesManager::SetCurrentCarInAirStatus(Vehicle::RaceCarPhysics* lpRaceCarPhysics,
                                                         f32 lfTimeStep)
     {
-        if (!lpRaceCarPhysics) FireAssert("lpRaceCarPhysics != NULL", 268);
+        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 268);
 
-        // count wheels on the ground (per-wheel on-ground bytes @ +0x158/+0x238/+0x318/+0x3F8).
-        s32 liWheelsOnGround = lpRaceCarPhysics->GetNumberOfWheelsOnTheGround();
-        const bool lbIsCrashing = lpRaceCarPhysics->IsCrashing();   // +0x710
+        s32 liNumberOfWheelsOnTheGround = lpRaceCarPhysics->GetNumberOfWheelsOnTheGround();
 
-        // If the car was RESET (bit5, 0x20) or is crashing, clear the air-distance/landing state +
-        // re-snapshot takeoff position. Mask 0xFFFFFFEB clears IN_THE_AIR_NOW(4) | LANDING(16).
-        if ((muCurrentRaceCarState & E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET) != 0 || lbIsCrashing)
+        // Reset or crashing: drop the jump and take the current position as the next takeoff point (0x82613660..0x82613688).
+        if (GetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET) || lpRaceCarPhysics->IsCrashing())
         {
-            // asm zeroes _R31[8]/[40]/[41]/[104]/[105] = +0x20/+0xA0/+0xA4/+0x1A0/+0x1A4.
-            mfTimeInTheAirSoFar    = 0.0f;          // +0x20  _R31[8]
-            mfDistanceInAirSoFar   = 0.0f;          // +0xA0  _R31[40]
-            mfDistanceOfLastJump   = 0.0f;          // +0xA4  _R31[41]
-            mfCompletedAir         = 0.0f;          // +0x1A0 _R31[104]
-            mfCompletedAirDistance = 0.0f;          // +0x1A4 _R31[105]
-            muCurrentRaceCarState &= ~(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW
-                                       | E_CURRENT_CAR_STATE_LANDING);   // 0xFFFFFFEB
+            mfTimeInTheAirSoFar    = 0.0f;
+            mfDistanceInAirSoFar   = 0.0f;
+            mfDistanceOfLastJump   = 0.0f;
+            mfCompletedAir         = 0.0f;
+            mfCompletedAirDistance = 0.0f;
+            UnSetCurrentRaceCarState(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW);
+            UnSetCurrentRaceCarState(E_CURRENT_CAR_STATE_LANDING);
             mvPositionAtTakeoff = BrnMath::Flatten(lpRaceCarPhysics->GetPosition());
         }
 
-        // Decide whether the car is airborne now.
-        bool lbInAirNow = false;
-        if (liWheelsOnGround != 0)
+        if (liNumberOfWheelsOnTheGround == 0 && lpRaceCarPhysics->HasAir() && !lpRaceCarPhysics->IsCrashing())
         {
-            // 1..3 wheels + been airborne > 1.0s + not crashing -> LANDING (touching down).
-            // (asm flt_82001C98 == 1.0; distinct from the 0.38 jump-counts gate below.)
-            if (liWheelsOnGround > 0 && liWheelsOnGround < 4
-                && mfTimeInTheAirSoFar > 1.0f && !lbIsCrashing)
-            {
-                muCurrentRaceCarState |= E_CURRENT_CAR_STATE_LANDING;
-                lbInAirNow = true;   // skip the clear below
-            }
+            SetCurrentRaceCarState(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW);
+        }
+        // Touching down after more than a second in the air (0x82001C98).
+        else if (liNumberOfWheelsOnTheGround > 0 && liNumberOfWheelsOnTheGround < 4
+                 && mfTimeInTheAirSoFar > 1.0f && !lpRaceCarPhysics->IsCrashing())
+        {
+            SetCurrentRaceCarState(E_CURRENT_CAR_STATE_LANDING);
         }
         else
         {
-            // 0 wheels + the physics "should be airborne" gate (+0x1350) + not crashing -> IN_AIR_NOW.
-            if (lpRaceCarPhysics->HasAir() && !lbIsCrashing)
-            {
-                muCurrentRaceCarState |= E_CURRENT_CAR_STATE_IN_THE_AIR_NOW;
-                lbInAirNow = true;
-            }
-        }
-        if (!lbInAirNow)
-        {
-            muCurrentRaceCarState &= ~(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW
-                                       | E_CURRENT_CAR_STATE_LANDING);
+            UnSetCurrentRaceCarState(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW);
+            UnSetCurrentRaceCarState(E_CURRENT_CAR_STATE_LANDING);
             mvPositionAtTakeoff = BrnMath::Flatten(lpRaceCarPhysics->GetPosition());
         }
 
-        if ((muCurrentRaceCarState & E_CURRENT_CAR_STATE_IN_THE_AIR_NOW) != 0)
+        if (GetCurrentRaceCarState(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW))
         {
-            // airborne: accumulate air time; > 0.38s flags JUMP_DISTANCE in progress; accumulate
-            // horizontal distance from the takeoff position.
             mfTimeInTheAirSoFar += lfTimeStep;
-            mfLastAirTime = mfTimeInTheAirSoFar;   // asm stores the post-increment air time to BOTH +0x20 and +0x24
-            muStuntActionInProgress |= E_STUNT_ACTION_IN_PROGRESS_IN_AIR;
+            mfLastAirTime = mfTimeInTheAirSoFar;
+            SetCurrentStuntInProgress(E_STUNT_ACTION_IN_PROGRESS_IN_AIR);
             if (mfTimeInTheAirSoFar >= KF_MIN_TIME_IN_THE_AIR)
-                muStuntActionInProgress |= E_STUNT_ACTION_IN_PROGRESS_JUMP_DISTANCE;
+            {
+                SetCurrentStuntInProgress(E_STUNT_ACTION_IN_PROGRESS_JUMP_DISTANCE);
+            }
 
             Vector2 lvCurrentPosition = BrnMath::Flatten(lpRaceCarPhysics->GetPosition());
-            const Vector3 lvCurrentFlat(lvCurrentPosition.mV.x, lvCurrentPosition.mV.y, 0.0f);
-            const Vector3 lvTakeoffFlat(mvPositionAtTakeoff.mV.x, mvPositionAtTakeoff.mV.y, 0.0f);
-            mfDistanceInAirSoFar = vpu::Magnitude(vpu::Subtract(lvCurrentFlat, lvTakeoffFlat));
+            mfDistanceInAirSoFar = vpu::Magnitude(lvCurrentPosition - mvPositionAtTakeoff);
         }
         else
         {
-            // grounded: if we WERE airborne, commit the jump (flag AIR complete, store air distance).
             if (mfTimeInTheAirSoFar > 0.0f)
             {
-                muStuntActionComplete |= E_STUNT_ACTION_COMPLETE_AIR;
                 mfCompletedAir = mfTimeInTheAirSoFar;
-                if (mfDistanceInAirSoFar > mfDistanceOfLastJump)   // keep the larger of the two lanes
+                SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_AIR);
+                if (mfDistanceInAirSoFar > mfDistanceOfLastJump)
+                {
                     mfDistanceOfLastJump = mfDistanceInAirSoFar;
+                }
             }
             mfTimeInTheAirSoFar  = 0.0f;
             mfDistanceInAirSoFar = 0.0f;
@@ -206,7 +174,7 @@ namespace BrnPhysics
     // ============================================================================================
     void StuntOffencesManager::CheckForTakenOffLanding(Vehicle::RaceCarPhysics* lpRaceCarPhysics)
     {
-        if (!lpRaceCarPhysics) FireAssert("lpRaceCarPhysics != NULL", 367);
+        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 367);
 
         // was-airborne(bit8) && !airborne-now(bit4)  -> JUST_LANDED(bit2)
         // DWARF: GetCurrentRaceCarState x2 / SetCurrentRaceCarState (cpp:52..54 of the dump); ARTIST
@@ -239,8 +207,8 @@ namespace BrnPhysics
                                                     BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue,
                                                     f32 lfTimeStep)
     {
-        if (!lpRaceCarPhysics) FireAssert("lpRaceCarPhysics != NULL", 414);
-        if (!lpGameEventQueue) FireAssert("lpGameEventQueue != NULL", 415);
+        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 414);
+        CGS_ASSERT_AT(lpGameEventQueue != 0, "lpGameEventQueue != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 415);
 
         if (GetCurrentRaceCarState(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW))
         {
@@ -268,89 +236,69 @@ namespace BrnPhysics
                                                      BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue,
                                                      f32 lfTimeStep)
     {
-        if (!lpRaceCarPhysics) FireAssert("lpRaceCarPhysics != NULL", 1182);
-        if (!lpGameEventQueue) FireAssert("lpGameEventQueue != NULL", 1183);
+        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 1182);
+        CGS_ASSERT_AT(lpGameEventQueue != 0, "lpGameEventQueue != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 1183);
 
-        const bool lbIsCrashing = lpRaceCarPhysics->IsCrashing();
-        const bool lbInAirNow   = (muCurrentRaceCarState & E_CURRENT_CAR_STATE_IN_THE_AIR_NOW) != 0;
-        const bool lbReset      = (muCurrentRaceCarState & E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET) != 0;
-
-        if (lbInAirNow && !lbIsCrashing && !lbReset)
+        if (GetCurrentRaceCarState(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW) && !lpRaceCarPhysics->IsCrashing()
+            && !GetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET))
         {
-            // ACTIVELY AIRBORNE: accumulate the abs current rotation into mvStuntRollInProgress
-            // (per-lane max with the running accumulator), then test the in-progress thresholds.
-            mvStuntRollInProgress = vpu::Max(vpu::Abs(mvCurrentInAirRotations), mvStuntRollInProgress);
+            Vector3 lAbsCurrentRotation = vpu::Abs(mvCurrentInAirRotations);
+            mvStuntRollInProgress = vpu::Max(lAbsCurrentRotation, mvStuntRollInProgress);
 
-            const f32 lfSpinDeg = mvStuntRollInProgress.Y() * KF_RAD_TO_DEG;   // _R31[5], air-spin axis
-            const f32 lfRollDeg = mvStuntRollInProgress.Z() * KF_RAD_TO_DEG;   // _R31[6], barrel-roll axis
-
-            // AIR_SPIN in progress takes over from a handbrake turn: the handbrake accumulator and
-            // latch are dropped and so is the HANDBREAK_TURN in-progress bit.
-            if (lfSpinDeg > KF_MIN_ANGLE_FOR_AIR_SPIN)
+            // An air spin takes over from a handbrake turn.
+            if (mvStuntRollInProgress.GetY().GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES > KF_MIN_ANGLE_FOR_AIR_SPIN)
             {
-                muStuntActionInProgress |= E_STUNT_ACTION_IN_PROGRESS_AIR_SPIN;
-                mfHandBreakAngleSoFar = 0.0f;                                     // +0x54
-                mbHandbreakTurnAttempting = false;                               // +0x5C
-                muStuntActionInProgress &= ~E_STUNT_ACTION_IN_PROGRESS_HANDBREAK_TURN;
-                mfInProgressAirSpinAngle = mvStuntRollInProgress.Y();              // +0x1B4
+                SetCurrentStuntInProgress(E_STUNT_ACTION_IN_PROGRESS_AIR_SPIN);
+                mfInProgressAirSpinAngle = mvStuntRollInProgress.GetY().GetFloat();
+                ClearCurrentStuntInProgress(E_STUNT_ACTION_IN_PROGRESS_HANDBREAK_TURN);
+                mfHandBreakAngleSoFar = 0.0f;
+                mbHandbreakTurnAttempting = false;
             }
-            // .z * deg > 35 -> BARREL_ROLL in progress; store barrel-roll angle.
-            if (lfRollDeg > KF_MIN_ANGLE_FOR_BARREL_ROLL_IN_PROGRESS)   // 35.0
+
+            if (mvStuntRollInProgress.GetZ().GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES > KF_MIN_ANGLE_FOR_BARREL_ROLL_IN_PROGRESS)
             {
-                muStuntActionInProgress |= E_STUNT_ACTION_IN_PROGRESS_BARREL_ROLL;   // |= 1
-                mfInProgressBarrelRollAngle = mvStuntRollInProgress.Z();               // +0x1B0 _R31[108]
+                SetCurrentStuntInProgress(E_STUNT_ACTION_IN_PROGRESS_BARREL_ROLL);
+                mfInProgressBarrelRollAngle = mvStuntRollInProgress.GetZ().GetFloat();
             }
         }
         else
         {
-            // NOT actively airborne (grounded / crashing / reset). On the JUST_LANDED frame (asm gates
-            // this whole block additionally on bit1 of muCurrentRaceCarState), finalise the stunt.
-            if (!lbIsCrashing && !lbReset
-                && (muCurrentRaceCarState & E_CURRENT_CAR_STATE_JUST_LANDED) != 0)
+            if (!lpRaceCarPhysics->IsCrashing() && !GetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET)
+                && GetCurrentRaceCarState(E_CURRENT_CAR_STATE_JUST_LANDED))
             {
-                const f32 lfSpinDeg = mvStuntRollInProgress.Y() * KF_RAD_TO_DEG;   // _R31[5], air-spin axis
-                const f32 lfRollDeg = mvStuntRollInProgress.Z() * KF_RAD_TO_DEG;   // _R31[6], barrel-roll axis
+                if (mvStuntRollInProgress.GetY().GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES > KF_MIN_ANGLE_FOR_AIR_SPIN)
+                {
+                    SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_AIR_SPIN);
+                    mfCompletedAirSpinAngle = mvStuntRollInProgress.GetY().GetFloat();
+                }
+                if (mvStuntRollInProgress.GetZ().GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES > KF_MIN_ANGLE_FOR_BARREL_ROLL_COMPLETED)
+                {
+                    SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_BARREL_ROLL);
 
-                // AIR_SPIN complete; store the completed air-spin angle.
-                if (lfSpinDeg > KF_MIN_ANGLE_FOR_AIR_SPIN)
-                {
-                    muStuntActionComplete |= E_STUNT_ACTION_COMPLETE_AIR_SPIN;   // |= 2
-                    mfCompletedAirSpinAngle = mvStuntRollInProgress.Y();           // +0x18C _R31[99]
+                    mfCompletedBarrelRollAngle = mvStuntRollInProgress.GetZ().GetFloat();
+                    miCompletedBarrelRolls = static_cast<s32>(rw::math::fpu::Round(
+                        mfCompletedBarrelRollAngle * rw::math::fpu::RADIANS_TO_DEGREES / 360.0f));   // 0x82004920
                 }
-                // BARREL_ROLL complete; store the angle + the whole-roll count, rounded to nearest
-                // (floor of rollDeg * (1/360) + 0.5 -> miCompletedBarrelRolls +0x19C).
-                if (lfRollDeg > KF_MIN_ANGLE_FOR_BARREL_ROLL_COMPLETED)
-                {
-                    muStuntActionComplete |= E_STUNT_ACTION_COMPLETE_BARREL_ROLL;   // |= 1
-                    mfCompletedBarrelRollAngle = mvStuntRollInProgress.Z();           // +0x188 _R31[98]
-                    const f32 lfTurns = (lfRollDeg * 0.0027777778f) + 0.5f;         // flt_82004920 == 1/360
-                    miCompletedBarrelRolls = static_cast<s32>(lfTurns);            // +0x19C _R31[103] (truncate)
-                }
-                // a counted barrel roll PLUS a >=35deg air-spin latches the "spin training" complete bit.
+                // Not in the PS3 build: a barrel roll with a spin of 35 degrees or more also completes stunt 0x800
+                // (0x8263B730..0x8263B764).
                 if (miCompletedBarrelRolls >= 1
-                    && (mfCompletedAirSpinAngle * KF_RAD_TO_DEG) >= KF_MIN_ANGLE_FOR_BARREL_ROLL_IN_PROGRESS)   // 35.0
+                    && mfCompletedAirSpinAngle * rw::math::fpu::RADIANS_TO_DEGREES >= KF_MIN_ANGLE_FOR_BARREL_ROLL_IN_PROGRESS)
                 {
-                    muStuntActionComplete |= 0x800u;   // FLAG: bit 0x800 (air-spin training) not in the shared enum
-                    miCompletedAirSpinTurns = 1;        // +0x1AC _R31[107]
+                    miCompletedAirSpinTurns = 1;
+                    muStuntActionComplete |= 0x800u;
                 }
             }
 
-            // when crashing or reset and the barrel-roll axis is still spinning (>35deg), fire a
-            // training event.
-            if ((lbIsCrashing || lbReset)
-                && (mvStuntRollInProgress.Z() * KF_RAD_TO_DEG) > KF_MIN_ANGLE_FOR_BARREL_ROLL_IN_PROGRESS)   // 35.0
+            // A roll cut short by a crash or a reset asks for the "barrel roll failed" tip.
+            if ((lpRaceCarPhysics->IsCrashing() || GetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET))
+                && mvStuntRollInProgress.GetZ().GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES > KF_MIN_ANGLE_FOR_BARREL_ROLL_IN_PROGRESS)
             {
-                s32 liTrainingId = 49;   // RequestGameTrainingEvent payload (asm v20 = 49)
-                reinterpret_cast<CgsModule::VariableEventQueue<1536, 16>*>(lpGameEventQueue)
-                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liTrainingId), 113 /*0x71*/, 4);
+                BrnGameState::GameStateModuleIO::RequestGameTrainingEvent lRequestTraining;
+                lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_BARREL_ROLL_FAILED;
+                lpGameEventQueue->AddGameEvent(lRequestTraining);
             }
 
-            // the finalize branch ALWAYS clears the running roll/spin accumulator at its tail
-            // (asm vspltisw v0,0; stvx128 v0,r31,16 -- unconditional).
-            {
-                const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-                mvStuntRollInProgress = lAggregateValue;
-            }   // +0x10 cleared
+            mvStuntRollInProgress.SetZero();
         }
     }
 
@@ -361,8 +309,8 @@ namespace BrnPhysics
                                                       BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue,
                                                       f32 lfTimeStep)
     {
-        if (!lpRaceCarPhysics) FireAssert("lpRaceCarPhysics != NULL", 1088);
-        if (!lpGameEventQueue) FireAssert("lpGameEventQueue != NULL", 1089);
+        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 1088);
+        CGS_ASSERT_AT(lpGameEventQueue != 0, "lpGameEventQueue != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 1089);
 
         // Breaker @0x825E3ACC reads mPreviousControls.mfHandBrake (+0x1090+0x0C).
         // DWARF cpp:605/:606 lfAngleChange / lfBearing, cpp:624/:625 lvRaceCarPosition / lvRaceCarAtVector. ARTIST 0x825E3AB4..
@@ -389,24 +337,25 @@ namespace BrnPhysics
             Vector3 lvRaceCarAtVector = lpRaceCarPhysics->GetTransform().zAxis;
             lfBearing = static_cast<f32>(std::atan2(lvRaceCarAtVector.Z(), lvRaceCarAtVector.X()));
 
-            if (mfBearingLastFrame != 0.0f)
-            {
-                lfAngleChange = lfBearing - mfBearingLastFrame;
-                if (lfAngleChange <= -3.1415927f)
-                {
-                    lfAngleChange += 6.2831855f;
-                }
-                else if (lfAngleChange >= 3.1415927f)
-                {
-                    lfAngleChange -= 6.2831855f;
-                }
-            }
-            else
+            if (mfBearingLastFrame == 0.0f)
             {
                 lfAngleChange = 0.0f;
             }
+            else
+            {
+                lfAngleChange = lfBearing - mfBearingLastFrame;
+            }
 
-            mfHandBreakAngleSoFar += lfAngleChange * KF_RAD_TO_DEG;
+            if (lfAngleChange <= -rw::math::fpu::PI)
+            {
+                lfAngleChange += 2.0f * rw::math::fpu::PI;
+            }
+            else if (lfAngleChange >= rw::math::fpu::PI)
+            {
+                lfAngleChange -= 2.0f * rw::math::fpu::PI;
+            }
+
+            mfHandBreakAngleSoFar += lfAngleChange * rw::math::fpu::RADIANS_TO_DEGREES;
             mfBearingLastFrame     = lfBearing;
             mvRaceCarPositionLastFrame = lvRaceCarPosition;
 
@@ -443,68 +392,68 @@ namespace BrnPhysics
                                                     BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue,
                                                     f32 lfTimeStep)
     {
-        (void)lpGameEventQueue;
-        // CRASHING -> pure no-op early return (asm: bne loc_82614910 = function exit; no writes).
         if (lpRaceCarPhysics->IsCrashing())
-            return;
-
-        // JUST_TAKEN_OFF (bit0) -> clear the landing vector, snapshot the takeoff forward axis
-        // (transform.zAxis @+0x30), reset the clean-landing timer, and EARLY-RETURN this frame.
-        // (asm: if (muCurrentRaceCarState & 1) { mvLandingVector(+0x70)=0; mbKeepChecking(+0x80)=0;
-        //       mvTakeOffVector(+0x60)=transform.zAxis; mfCleanLandingCheckTimeSoFar(+0x84)=0; return; })
-        if ((muCurrentRaceCarState & E_CURRENT_CAR_STATE_JUST_TAKEN_OFF) != 0)
         {
-            {
-                const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-                mvLandingVector = lAggregateValue;
-            }
-            mbKeepCheckingForCleanLanding = false;
+            return;
+        }
+
+        if (GetCurrentRaceCarState(E_CURRENT_CAR_STATE_JUST_TAKEN_OFF))
+        {
             mvTakeOffVector = lpRaceCarPhysics->GetTransform().zAxis;
+            mbKeepCheckingForCleanLanding = false;
+            mvLandingVector.SetZero();
             mfCleanLandingCheckTimeSoFar = 0.0f;
             return;
         }
 
-        // not just-taken-off: proceed only if LANDING (bit4) or already armed.
-        if ((muCurrentRaceCarState & E_CURRENT_CAR_STATE_LANDING) == 0
-            && !mbKeepCheckingForCleanLanding)
-            return;
-
-        // arm once we have been airborne long enough (asm reads mfLastAirTime +0x24 vs 0.75).
-        if (mfLastAirTime > KF_MIN_AMOUNT_AIR_TIME_FOR_CLEAN_LANDING)
-            mbKeepCheckingForCleanLanding = true;
-
-        if (mbKeepCheckingForCleanLanding)
+        if (GetCurrentRaceCarState(E_CURRENT_CAR_STATE_LANDING) || mbKeepCheckingForCleanLanding)
         {
-            // FIX (asm 0x82614684: extrwi bit2 == IN_THE_AIR_NOW, inverted -- NOT JUST_LANDED/bit1).
-            // Re-evaluate the takeoff-vs-landing heading every grounded frame the check stays armed,
-            // not only on the single JUST_LANDED edge frame.
-            if ((muCurrentRaceCarState & E_CURRENT_CAR_STATE_IN_THE_AIR_NOW) == 0)
+            // The heading of the first landing frame is kept (0x82614604..0x82614654).
+            if (vpu::IsZero(mvLandingVector))
+            {
+                mvLandingVector = lpRaceCarPhysics->GetTransform().zAxis;
+            }
+
+            if (mfLastAirTime > KF_MIN_AMOUNT_AIR_TIME_FOR_CLEAN_LANDING)
+            {
+                mbKeepCheckingForCleanLanding = true;
+            }
+            else if (!mbKeepCheckingForCleanLanding)
+            {
+                return;
+            }
+
+            if (!GetCurrentRaceCarState(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW))
             {
                 Vector2 lv2TakeOffAtVector = BrnMath::Flatten(mvTakeOffVector);
-                Vector2 lv2LandingAtVector = BrnMath::Flatten(lpRaceCarPhysics->GetTransform().zAxis);
-                const Vector3 lvTakeOffFlat(lv2TakeOffAtVector.mV.x, lv2TakeOffAtVector.mV.y, 0.0f);
-                const Vector3 lvLandingFlat(lv2LandingAtVector.mV.x, lv2LandingAtVector.mV.y, 0.0f);
-                Vector3 lvTakeOff = vpu::Normalize(lvTakeOffFlat);
-                Vector3 lvLanding = vpu::Normalize(lvLandingFlat);
-                const f32 lfFinalLandingAngle = vpu::Dot(lvTakeOff, lvLanding);
-                const f32 lfLandingDifference = std::cos(KF_MAX_ANGLE_FOR_CLEAN_LANDING);   // cos(10deg)
+                if (vpu::IsZero(lv2TakeOffAtVector))
+                {
+                    return;
+                }
+                lv2TakeOffAtVector = vpu::Normalize(lv2TakeOffAtVector);
+
+                Vector2 lv2LandingAtVector = BrnMath::Flatten(mvLandingVector);
+                if (vpu::IsZero(lv2LandingAtVector))
+                {
+                    return;
+                }
+                lv2LandingAtVector = vpu::Normalize(lv2LandingAtVector);
+
+                f32 lfFinalLandingAngle = vpu::Dot(lv2LandingAtVector, lv2TakeOffAtVector);
+                f32 lfLandingDifference = vpu::Cos(KF_MAX_ANGLE_FOR_CLEAN_LANDING * rw::math::fpu::DEGREES_TO_RADIANS);
                 if (lfFinalLandingAngle > lfLandingDifference)
                 {
+                    SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_CLEANLANDING);
                     mbKeepCheckingForCleanLanding = false;
-                    muStuntActionComplete |= E_STUNT_ACTION_COMPLETE_CLEANLANDING;
-                    {
-                        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-                        mvTakeOffVector = lAggregateValue;
-                    }
-                    {
-                        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-                        mvLandingVector = lAggregateValue;
-                    }
+                    mvTakeOffVector.SetZero();
+                    mvLandingVector.SetZero();
                 }
             }
-            // disarm if the check window expires.
+
             if (mfCleanLandingCheckTimeSoFar > KF_MAX_TIME_FOR_CLEAN_LANDING_CHECK)
+            {
                 mbKeepCheckingForCleanLanding = false;
+            }
             mfCleanLandingCheckTimeSoFar += lfTimeStep;
         }
     }
@@ -515,55 +464,43 @@ namespace BrnPhysics
     void StuntOffencesManager::CheckForSuccessfulLanding(Vehicle::RaceCarPhysics* lpRaceCarPhysics,
                                                          f32 lfTimeStep)
     {
-        const bool lbIsCrashing = lpRaceCarPhysics->IsCrashing();
-
-        // arm when not crashing AND airborne > 0.38s AND all four wheels off the ground.
-        if (!lbIsCrashing && mfTimeInTheAirSoFar > KF_MIN_AMOUNT_AIR_TIME_FOR_SUCCESSFUL_LANDING)
+        if (!lpRaceCarPhysics->IsCrashing() && mfTimeInTheAirSoFar > KF_MIN_AMOUNT_AIR_TIME_FOR_SUCCESSFUL_LANDING
+            && lpRaceCarPhysics->GetNumberOfWheelsOnTheGround() == 0)
         {
-            if (lpRaceCarPhysics->GetNumberOfWheelsOnTheGround() == 0)
-                mbKeepCheckingForSuccessfulLanding = true;
+            mbKeepCheckingForSuccessfulLanding = true;
         }
 
         if (mbKeepCheckingForSuccessfulLanding)
         {
-            // crashing or reset -> abort the check (asm loc_825BB450). Sets mbSuccessfulLanding=0,
-            // ORs SUCCESSFUL_LANDING(0x10) into muStuntActionComplete, resets the jump distance to 0.0
-            // (flt_82001CC0) and disarms the countdown (-1.0, flt_820037C8). It does NOT touch
-            // mfDistanceInAirSoFar. Then falls into the shared LABEL_21 reset.
-            if (lbIsCrashing || (muCurrentRaceCarState & E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET) != 0)
+            if (lpRaceCarPhysics->IsCrashing() || GetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET))
             {
-                mbSuccessfulLanding = false;                                     // +0xAE
-                muStuntActionComplete |= E_STUNT_ACTION_COMPLETE_SUCCESSFUL_LANDING;   // |= 0x10
-                mfDistanceOfLastJump = 0.0f;                                     // +0xA4  flt_82001CC0 == 0.0
-                mfSuccesssfulLandingCheckTimeSoFar = -1.0f;                      // +0xA8  flt_820037C8 == -1.0
-                mbKeepCheckingForSuccessfulLanding = false;                      // +0xAC
+                SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_SUCCESSFUL_LANDING);
+                mbSuccessfulLanding = false;
+                mbKeepCheckingForSuccessfulLanding = false;
+                mfSuccesssfulLandingCheckTimeSoFar = -1.0f;
+                mfDistanceOfLastJump = 0.0f;
                 return;
             }
 
-            // on touchdown (wheels regained) seed the countdown.
-            if (lpRaceCarPhysics->GetNumberOfWheelsOnTheGround() > 0
-                && mfSuccesssfulLandingCheckTimeSoFar < 0.0f)
+            if (lpRaceCarPhysics->GetNumberOfWheelsOnTheGround() > 0 && mfSuccesssfulLandingCheckTimeSoFar < 0.0f)
             {
-                mfSuccesssfulLandingCheckTimeSoFar = 1.0f;   // KF_MAX_TIME_FOR_SUCCESSFUL_LANDING_CHECK (flt_82001C98)
+                mfSuccesssfulLandingCheckTimeSoFar = KF_MAX_TIME_FOR_SUCCESSFUL_LANDING_CHECK;
             }
 
-            // count the countdown down; OR JUMP_DISTANCE(0x40) into muStuntActionInProgress each frame
-            // while counting (asm *(v3+44)=v8|0x40). When the timer crosses 0 the landing is "successful".
             if (mfSuccesssfulLandingCheckTimeSoFar >= 0.0f)
             {
-                const f32 lfPrev = mfSuccesssfulLandingCheckTimeSoFar - lfTimeStep;
                 mfSuccesssfulLandingCheckTimeSoFar -= lfTimeStep;
-                muStuntActionInProgress |= E_STUNT_ACTION_IN_PROGRESS_JUMP_DISTANCE;   // |= 0x40 into +0x2C
-                if (lfPrev < 0.0f)
+                SetCurrentStuntInProgress(E_STUNT_ACTION_IN_PROGRESS_JUMP_DISTANCE);
+
+                if (mfSuccesssfulLandingCheckTimeSoFar < 0.0f)
                 {
-                    mfCompletedAirDistance = mfDistanceOfLastJump;   // +0x1A4 = +0xA4
-                    mbSuccessfulLanding = true;                      // +0xAE
-                    // fire SUCCESSFUL_LANDING|JUMP_DISTANCE (asm v10 = v9 | 0x210).
-                    muStuntActionComplete |= (E_STUNT_ACTION_COMPLETE_SUCCESSFUL_LANDING
-                                              | E_STUNT_ACTION_COMPLETE_JUMP_DISTANCE);   // 0x10 | 0x200 = 0x210
-                    mfDistanceOfLastJump = 0.0f;                     // +0xA4  flt_82001CC0 == 0.0 (LABEL_21 v6)
-                    mfSuccesssfulLandingCheckTimeSoFar = -1.0f;      // +0xA8  flt_820037C8 == -1.0
-                    mbKeepCheckingForSuccessfulLanding = false;      // +0xAC
+                    SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_SUCCESSFUL_LANDING);
+                    mbSuccessfulLanding = true;
+                    mfCompletedAirDistance = mfDistanceOfLastJump;
+                    SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_JUMP_DISTANCE);
+                    mbKeepCheckingForSuccessfulLanding = false;
+                    mfSuccesssfulLandingCheckTimeSoFar = -1.0f;
+                    mfDistanceOfLastJump = 0.0f;
                 }
             }
         }
@@ -578,23 +515,25 @@ namespace BrnPhysics
     {
         if (!lpRaceCarPhysics->IsCrashing())
         {
-            mfTimeDriftingLastFrame = 0.0f;   // 0x82613844 (stfs of flt_82001CC0 = 0.0f)
+            mfTimeDriftingLastFrame = 0.0f;
             // 0x82613848..0x82613864: lvx128 +0x1010, vspltw lane 2 (GetTimeDrifting), vmaxfp against vspltisw 0.
             if (vpu::Max(lpRaceCarPhysics->GetTimeDrifting(), vpu::GetVecFloat_Zero()) > 0.0f)
             {
                 mbWasDriftingLastFrame = true;
-                muStuntActionInProgress |= (E_STUNT_ACTION_IN_PROGRESS_DRIFT | E_STUNT_ACTION_IN_PROGRESS_DRIFT_DISTANCE);   // 0x18
-                // +0xB4, then +0x1BC, then +0x194 (the store order of 0x826138E0..0x826138E8)
-                mfCompletedDriftTime = mfInProgressDriftTime = mfTimeDriftingLastFrame =
-                    vpu::Max(lpRaceCarPhysics->GetTimeDrifting(), vpu::GetVecFloat_Zero());
-                mfCompletedDriftDistance += lpRaceCarPhysics->GetSpeed() * lfTimeStep;   // +0x198 (0x82613900 vmulfp, 0x8261390C fadds)
-                mfInProgressDriftDistance = mfCompletedDriftDistance;  // +0x1C0 mirrors +0x198
+                mfTimeDriftingLastFrame = vpu::Max(lpRaceCarPhysics->GetTimeDrifting(), vpu::GetVecFloat_Zero());
+                SetCurrentStuntInProgress(E_STUNT_ACTION_IN_PROGRESS_DRIFT);
+                mfInProgressDriftTime = mfTimeDriftingLastFrame;
+                mfCompletedDriftTime = mfTimeDriftingLastFrame;
+                SetCurrentStuntInProgress(E_STUNT_ACTION_IN_PROGRESS_DRIFT_DISTANCE);
+                mfCompletedDriftDistance += lpRaceCarPhysics->GetSpeed() * lfTimeStep;
+                mfInProgressDriftDistance = mfCompletedDriftDistance;
             }
             else if (mbWasDriftingLastFrame)
             {
                 // drift ENDED cleanly this frame -> flag DRIFT + DRIFT_DISTANCE complete.
                 mbWasDriftingLastFrame = false;
-                muStuntActionComplete |= (E_STUNT_ACTION_COMPLETE_DRIFT | E_STUNT_ACTION_COMPLETE_DRIFT_DISTANCE);   // 0x60
+                SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_DRIFT);
+                SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_DRIFT_DISTANCE);
             }
         }
         else
@@ -603,7 +542,7 @@ namespace BrnPhysics
             if (mbWasDriftingLastFrame)
             {
                 mbWasDriftingLastFrame = false;
-                muStuntActionComplete |= E_STUNT_ACTION_COMPLETE_FAILED_DRIFT;   // 0x80
+                SetCurrentStuntCompleted(E_STUNT_ACTION_COMPLETE_FAILED_DRIFT);
             }
         }
     }
@@ -636,45 +575,61 @@ namespace BrnPhysics
                                                 Vehicle::VehicleDriver* lpaRaceCarDrivers,
                                                 const CgsContainers::BitArray<8>* lpRaceCarsToCheck)
     {
-        if (!lpRaceCarsToCheck) FireAssert("lpRaceCarsToCheck", 639);
-        if (!lpaRaceCarPhysics) FireAssert("lpaRaceCarPhysics", 640);
-        if (!lpaRaceCarDrivers) FireAssert("lpaRaceCarDrivers", 641);
-        if (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_0)
-            FireAssert("leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", 642);
-        if (leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
-            FireAssert("leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", 643);
+        CGS_ASSERT_AT(lpRaceCarsToCheck != 0, "lpRaceCarsToCheck", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 639);
+        CGS_ASSERT_AT(lpaRaceCarPhysics != 0, "lpaRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 640);
+        CGS_ASSERT_AT(lpaRaceCarDrivers != 0, "lpaRaceCarDrivers", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 641);
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                      "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 642);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                      "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 643);
 
-        Vehicle::RaceCarPhysics* lpCar = &lpaRaceCarPhysics[leActiveRaceCarIndex];
-        if (!lpCar) FireAssert("lpRaceCarPhysics", 646);
-
-        // require the car to be moving forward fast enough (forward speed @+0x6C0 >= 30).
-        if (!(lpCar->GetSpeedMPH().GetFloat() >= 30.0f)) return -1;
+        Vehicle::RaceCarPhysics* lpRaceCarPhysics = &lpaRaceCarPhysics[leActiveRaceCarIndex];
+        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 646);
 
         s32 liBest = -1;
-        f32 lfBestDistSq = FLT_MAX;
-        const Vector3 lvSelfPos = lpCar->GetPosition();
+        f32 lfBestDistSq = rw::math::fpu::MAX_FLOAT;   // 0x8208F5EC
 
-        for (s32 li = 0; li < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++li)
+        const Vector3 lvPosition = lpRaceCarPhysics->GetPosition();
+        if (lpRaceCarPhysics->GetSpeedMPH() >= 30.0f)
         {
-            if (!lpRaceCarsToCheck->IsBitSet(static_cast<u32>(li))) continue;
-            if (li == static_cast<s32>(leActiveRaceCarIndex)) continue;
-            if (!DriverIsTailgatable(lpaRaceCarDrivers, li)) continue;   // driver-state @+0xD0 in {0,2}
 
-            Vehicle::RaceCarPhysics* lpOther = &lpaRaceCarPhysics[li];
-            if (!lpOther) FireAssert("lpRaceCarToCheckPhysics", 687);
-            if (!(lpOther->GetSpeedMPH().GetFloat() >= 30.0f)) continue;
-
-            // Breaker @0x82613C88..0x82613CA0 loads and normalizes the candidate's
-            // cached linear-velocity direction inside this loop.
-            const Vector3 lvOtherForward = vpu::Normalize(lpOther->GetLinearVelocityDirection());
-            const Vector3 lvOtherPos = lpOther->GetPosition();
-            if (IsWithinTailgatingCone(lvOtherForward, lvSelfPos, lvOtherPos))
+            for (s32 li = lpRaceCarsToCheck->GetFirstNonZeroBit(); li != CgsContainers::BitArray<8>::KI_INVALID_BITINDEX;
+                 li = lpRaceCarsToCheck->GetNextNonZeroBit(li))
             {
-                const f32 lfDistSq = vpu::MagnitudeSquared(vpu::Subtract(lvSelfPos, lvOtherPos));
-                if (liBest == -1 || lfDistSq < lfBestDistSq)
+                Vehicle::VehicleDriver* lpRaceCarDriver = &lpaRaceCarDrivers[li];
+                CGS_ASSERT_AT(lpRaceCarDriver != 0, "lpRaceCarDriver", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 671);
+
+                if (li != leActiveRaceCarIndex
+                    && (lpRaceCarDriver->GetDriverType() == Vehicle::E_DRIVER_TYPE_NETWORK
+                        || lpRaceCarDriver->GetDriverType() == Vehicle::E_DRIVER_TYPE_PLAYER))
                 {
-                    liBest = li;
-                    lfBestDistSq = lfDistSq;
+                    Vehicle::RaceCarPhysics* lpRaceCarToCheckPhysics = &lpaRaceCarPhysics[li];
+                    CGS_ASSERT_AT(lpRaceCarToCheckPhysics != 0, "lpRaceCarToCheckPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 687);
+
+                    if (lpRaceCarToCheckPhysics->GetSpeedMPH() < 30.0f)
+                    {
+                        continue;
+                    }
+
+                    // The direction must be a unit vector; the test point is two metres ahead of the candidate
+                    // (0x82613C88..0x82613D48).
+                    const Vector3 lvDirection = lpRaceCarToCheckPhysics->GetLinearVelocityDirection();
+                    Vector3 lvToCheckPosition = lpRaceCarToCheckPhysics->GetPosition();
+                    if (!rw::math::fpu::IsSimilar(vpu::Magnitude(lvDirection).GetFloat(), 1.0f, 0.01f))
+                    {
+                        return -1;
+                    }
+
+                    lvToCheckPosition += lvDirection * 2.0f;
+                    if (IsWithinTailgatingCone(-lvDirection, lvToCheckPosition, lvPosition))
+                    {
+                        const f32 lfDistSq = vpu::MagnitudeSquared(lvPosition - lvToCheckPosition);
+                        if (liBest == -1 || lfDistSq < lfBestDistSq)
+                        {
+                            liBest = li;
+                            lfBestDistSq = lfDistSq;
+                        }
+                    }
                 }
             }
         }
@@ -686,44 +641,58 @@ namespace BrnPhysics
                                                 Vehicle::VehicleDriver* lpaRaceCarDrivers,
                                                 const CgsContainers::BitArray<8>* lpRaceCarsToCheck)
     {
-        if (!lpRaceCarsToCheck) FireAssert("lpRaceCarsToCheck", 757);
-        if (!lpaRaceCarPhysics) FireAssert("lpaRaceCarPhysics", 758);
-        if (!lpaRaceCarDrivers) FireAssert("lpaRaceCarDrivers", 759);
-        if (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_0)
-            FireAssert("leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", 760);
-        if (leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
-            FireAssert("leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", 761);
+        CGS_ASSERT_AT(lpRaceCarsToCheck != 0, "lpRaceCarsToCheck", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 757);
+        CGS_ASSERT_AT(lpaRaceCarPhysics != 0, "lpaRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 758);
+        CGS_ASSERT_AT(lpaRaceCarDrivers != 0, "lpaRaceCarDrivers", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 759);
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                      "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 760);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                      "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 761);
 
-        Vehicle::RaceCarPhysics* lpCar = &lpaRaceCarPhysics[leActiveRaceCarIndex];
-        if (!lpCar) FireAssert("lpRaceCarPhysics", 764);
-
-        if (!(lpCar->GetSpeedMPH().GetFloat() >= 30.0f)) return -1;
+        Vehicle::RaceCarPhysics* lpRaceCarPhysics = &lpaRaceCarPhysics[leActiveRaceCarIndex];
+        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 764);
 
         s32 liBest = -1;
-        f32 lfBestDistSq = FLT_MAX;
-        // Breaker @0x826140F4..0x82614110 loads and normalizes the subject car's
-        // cached direction once before scanning candidates.
-        const Vector3 lvSelfForward = vpu::Normalize(lpCar->GetLinearVelocityDirection());
-        const Vector3 lvSelfPos = lpCar->GetPosition();
+        f32 lfBestDistSq = rw::math::fpu::MAX_FLOAT;   // 0x8208F5EC
 
-        for (s32 li = 0; li < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++li)
+        if (lpRaceCarPhysics->GetSpeedMPH() >= 30.0f)
         {
-            if (!lpRaceCarsToCheck->IsBitSet(static_cast<u32>(li))) continue;
-            if (li == static_cast<s32>(leActiveRaceCarIndex)) continue;
-            if (!DriverIsTailgatable(lpaRaceCarDrivers, li)) continue;   // driver-state @+0xD0 in {0,2}
-
-            Vehicle::RaceCarPhysics* lpOther = &lpaRaceCarPhysics[li];
-            if (!lpOther) FireAssert("lpRaceCarToCheckPhysics", 831);
-            if (!(lpOther->GetSpeedMPH().GetFloat() >= 30.0f)) continue;
-
-            const Vector3 lvOtherPos = lpOther->GetPosition();
-            if (IsWithinTailgatingCone(lvSelfForward, lvOtherPos, lvSelfPos))
+            // The direction must be a unit vector; the test point is two metres ahead of the car (0x826140F4..0x826141D4).
+            const Vector3 lvDirection = lpRaceCarPhysics->GetLinearVelocityDirection();
+            Vector3 lvPosition = lpRaceCarPhysics->GetPosition();
+            if (!rw::math::fpu::IsSimilar(vpu::Magnitude(lvDirection).GetFloat(), 1.0f, 0.01f))
             {
-                const f32 lfDistSq = vpu::MagnitudeSquared(vpu::Subtract(lvOtherPos, lvSelfPos));
-                if (liBest == -1 || lfDistSq < lfBestDistSq)
+                return -1;
+            }
+            const Vector3 lvBackward = -lvDirection;
+            lvPosition += lvDirection * 2.0f;
+
+            for (s32 li = lpRaceCarsToCheck->GetFirstNonZeroBit(); li != CgsContainers::BitArray<8>::KI_INVALID_BITINDEX;
+                 li = lpRaceCarsToCheck->GetNextNonZeroBit(li))
+            {
+                Vehicle::VehicleDriver* lpRaceCarDriver = &lpaRaceCarDrivers[li];
+                CGS_ASSERT_AT(lpRaceCarDriver != 0, "lpRaceCarDriver", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 818);
+
+                if (li != leActiveRaceCarIndex
+                    && (lpRaceCarDriver->GetDriverType() == Vehicle::E_DRIVER_TYPE_NETWORK
+                        || lpRaceCarDriver->GetDriverType() == Vehicle::E_DRIVER_TYPE_PLAYER))
                 {
-                    liBest = li;
-                    lfBestDistSq = lfDistSq;
+                    Vehicle::RaceCarPhysics* lpRaceCarToCheckPhysics = &lpaRaceCarPhysics[li];
+                    CGS_ASSERT_AT(lpRaceCarToCheckPhysics != 0, "lpRaceCarToCheckPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 831);
+
+                    if (lpRaceCarToCheckPhysics->GetSpeedMPH() >= 30.0f)
+                    {
+                        const Vector3 lvToCheckPosition = lpRaceCarToCheckPhysics->GetPosition();
+                        if (IsWithinTailgatingCone(lvBackward, lvPosition, lvToCheckPosition))
+                        {
+                            const f32 lfDistSq = vpu::MagnitudeSquared(lvToCheckPosition - lvPosition);
+                            if (liBest == -1 || lfDistSq < lfBestDistSq)
+                            {
+                                liBest = li;
+                                lfBestDistSq = lfDistSq;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -743,84 +712,75 @@ namespace BrnPhysics
                                               const CgsContainers::BitArray<8>* lpUsedRaceCars,
                                               f32 lfTimeStep)
     {
-        // mutable working copy of the live-car bitset (each linked car is removed as it's consumed).
-        CgsContainers::BitArray<8> lWorkingSet = *lpUsedRaceCars;
+        CgsContainers::BitArray<8> lRaceCarsToCheck = *lpUsedRaceCars;
+        s32 liActiveRaceCarIndex = lePlayerActiveRaceCarIndex;
 
-        s32 laChain[8];
-        s32 liChainLen = 1;
-        laChain[0] = static_cast<s32>(lePlayerActiveRaceCarIndex);
-
-        // FORWARD: cars the player is tailgating (player is their tailgatee). Walk while the cone holds.
-        if (lWorkingSet.IsBitSet(static_cast<u32>(lePlayerActiveRaceCarIndex)))
+        // The chain is built backwards from the end of the array, the player last, then moved to its start.
+        s32 laConvoy[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+        laConvoy[E_ACTIVE_RACE_CAR_INDEX_COUNT - 1] = lePlayerActiveRaceCarIndex;
+        s32 liConvoyCount = 1;
+        if (lRaceCarsToCheck.IsBitSet(lePlayerActiveRaceCarIndex))
         {
-            s32 liCur = static_cast<s32>(lePlayerActiveRaceCarIndex);
-            while (liChainLen < 8)
+            while (liConvoyCount < E_ACTIVE_RACE_CAR_INDEX_COUNT)
             {
-                lWorkingSet.UnSetBit(static_cast<u32>(liCur));
-                s32 liNext = GetTailgateeIndex(static_cast<EActiveRaceCarIndex>(liCur),
-                                               lpaRaceCarPhysics, lpaRaceCarDrivers, &lWorkingSet);
-                if (liNext == -1) break;
-                // prepend (the forward chain grows ahead of the player)
-                for (s32 lj = liChainLen; lj > 0; --lj) laChain[lj] = laChain[lj - 1];
-                laChain[0] = liNext;
-                ++liChainLen;
-                liCur = liNext;
+                lRaceCarsToCheck.UnSetBit(liActiveRaceCarIndex);
+                liActiveRaceCarIndex = GetTailgateeIndex(static_cast<EActiveRaceCarIndex>(liActiveRaceCarIndex),
+                                                         lpaRaceCarPhysics, lpaRaceCarDrivers, &lRaceCarsToCheck);
+                if (liActiveRaceCarIndex == -1)
+                {
+                    break;
+                }
+                laConvoy[E_ACTIVE_RACE_CAR_INDEX_COUNT - 1 - liConvoyCount] = liActiveRaceCarIndex;
+                ++liConvoyCount;
+            }
+        }
+        std::memmove(laConvoy, &laConvoy[E_ACTIVE_RACE_CAR_INDEX_COUNT - liConvoyCount], liConvoyCount * sizeof(laConvoy[0]));
+
+        lRaceCarsToCheck = *lpUsedRaceCars;
+        liActiveRaceCarIndex = lePlayerActiveRaceCarIndex;
+        if (lRaceCarsToCheck.IsBitSet(lePlayerActiveRaceCarIndex))
+        {
+            while (liConvoyCount < E_ACTIVE_RACE_CAR_INDEX_COUNT)
+            {
+                lRaceCarsToCheck.UnSetBit(liActiveRaceCarIndex);
+                liActiveRaceCarIndex = GetTailgaterIndex(static_cast<EActiveRaceCarIndex>(liActiveRaceCarIndex),
+                                                         lpaRaceCarPhysics, lpaRaceCarDrivers, &lRaceCarsToCheck);
+                if (liActiveRaceCarIndex == -1)
+                {
+                    break;
+                }
+                laConvoy[liConvoyCount] = liActiveRaceCarIndex;
+                ++liConvoyCount;
             }
         }
 
-        // BACKWARD: cars tailgating the player (player is their tailgater), appended after the chain.
-        if (lpUsedRaceCars->IsBitSet(static_cast<u32>(lePlayerActiveRaceCarIndex)) && liChainLen < 8)
+        mbConvoyComplete = false;
+        if (liConvoyCount < miConvoyCount)
         {
-            s32 liCur = static_cast<s32>(lePlayerActiveRaceCarIndex);
-            while (liChainLen < 8)
+            for (s32 li = miConvoyCount - 1; li > liConvoyCount - 1; --li)
             {
-                s32 liNext = GetTailgaterIndex(static_cast<EActiveRaceCarIndex>(liCur),
-                                               lpaRaceCarPhysics, lpaRaceCarDrivers, &lWorkingSet);
-                if (liNext == -1) break;
-                laChain[liChainLen] = liNext;
-                ++liChainLen;
-                liCur = liNext;
-            }
-        }
-
-        // when the convoy chain SHRANK vs last frame, finalise the dropped links + flag CONVOY complete.
-        mbConvoyComplete = false;   // +0x1A8 cleared each frame
-        const s32 liPrevLen = miConvoyCount;   // +0x118
-        if (liChainLen < liPrevLen)
-        {
-            for (s32 li = liPrevLen - 1; li > liChainLen - 1; --li)
-            {
-                // move the live timer/distance into the completed slots, flag the link, clear the live.
-                maCompletedTailgateB[li] = maConvoyTimer[li];      // +0x13C[i] <- +0xD8[i]
-                maCompletedTailgateC[li] = maConvoyDistance2[li];  // +0x15C[i] <- +0xF8[i]
-                maCompletedTailgateFlag[li] = 1;                   // +0x17C[i] = 1
+                maCompletedTailgateB[li]    = maConvoyTimer[li];
+                maCompletedTailgateC[li]    = maConvoyDistance2[li];
+                maCompletedTailgateFlag[li] = 1;
                 maConvoyTimer[li]     = 0.0f;
                 maConvoyDistance2[li] = 0.0f;
             }
-            miCompletedConvoyCount = miConvoyCount;   // +0x184 <- +0x118
-            if (liChainLen <= 1) mbConvoyComplete = true;   // convoy fully broken (asm stb 1,+0x1A8)
-            muStuntActionComplete |= 0x400u;   // FLAG: convoy-complete bit (not in the shared EStuntActionComplete enum; asm ORs 0x400 into +0x30)
+            miCompletedConvoyCount = miConvoyCount;
+            if (liConvoyCount <= 1)
+            {
+                mbConvoyComplete = true;
+            }
+            muStuntActionComplete |= 0x400u;   // the convoy bit, not in the PS3 enum
         }
 
-        // commit the new chain length + copy the chain indices into the per-link id block (+0xB8, 32B).
-        // The +0xB8 array (maConvoyDistance) doubles as the chain-index store (asm XMemCpy(a1+184,...)).
-        std::memcpy(maConvoyDistance, laChain, 32);
-        miConvoyCount = liChainLen;
+        CgsCore::MemCpy(maConvoyDistance, laConvoy, sizeof(maConvoyDistance));
+        miConvoyCount = liConvoyCount;
 
-        // when the convoy has >=2 cars, accumulate per-link convoy distance + timer. The asm walks
-        // 1-BASED indices (1..count-1) and -- despite the array names -- stores the DISTANCE increment
-        // into maConvoyTimer[i] (+0xD8) and dt into maConvoyDistance2[i] (+0xF8). The velocity reg is
-        // the PLAYER car's @+0x6C0 (asm _R8 = 5216*playerIndex + raceCarArray + 0x6C0, constant in loop).
-        if (liChainLen > 1)
+        for (s32 li = 1; li < miConvoyCount; ++li)
         {
-            Vehicle::RaceCarPhysics* lpLinkCar = &lpaRaceCarPhysics[lePlayerActiveRaceCarIndex];
-            const f32 lfDistInc = lpLinkCar->GetSpeed().GetFloat() * lfTimeStep;
-            for (s32 li = 1; li < liChainLen; ++li)
-            {
-                maConvoyTimer[li]     += lfDistInc;     // +0xD8[i] += distance increment (asm *(v39-8) += v50)
-                maConvoyDistance2[li] += lfTimeStep;    // +0xF8[i] += dt              (asm *v39 += a6)
-                muStuntActionInProgress |= 0x80u;       // FLAG: asm ORs 0x80 into +0x2C each convoy link; bit 0x80 not in the shared EStuntActionInProgress enum (convoy in-progress)
-            }
+            maConvoyTimer[li]     += lpaRaceCarPhysics[lePlayerActiveRaceCarIndex].GetSpeed() * lfTimeStep;
+            maConvoyDistance2[li] += lfTimeStep;
+            muStuntActionInProgress |= 0x80u;      // the convoy bit, not in the PS3 enum
         }
     }
 
@@ -828,79 +788,40 @@ namespace BrnPhysics
     // @0x8263B278  OutputStuntsInProgress -- mirror live stunt scalars into the RaceCarState + push.
     // ============================================================================================
     void StuntOffencesManager::OutputStuntsInProgress(Vehicle::RaceCarState* lpRaceCarState,
-                                                      CgsModule::VariableEventQueue<1536, 16>* lpGameEventQueue)
+                                                      BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue)
     {
-        if (!lpRaceCarState) FireAssert("lpRaceCarState != NULL", 166);
+        CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 166);
 
-        // Publish the 6 live stunt scalars into the player's RaceCarState. [stunt lane 2026-09-06]
-        // BY NAME, not by offset: the X360 word offsets +0x41C..+0x438 are EXACTLY the six
-        // members below (BrnVehicleEvents.h @1052/@1056/@1060/@1064/@1068/@1080), so the
-        // reinterpret_cast + memcpy block this replaced was the type fork's symptom, not a
-        // serialised-blob access. These six fields are the ONLY input StuntModeScoring's drift and
-        // handbrake detectors have (UpdateDriftStunts @0x8232CAE0 gates on mfInProgressDriftTime,
-        // UpdateDrivingStunts @0x8232CD70 on mfInProgressHandbreakTurnAngle), and this function is
-        // their ONLY writer anywhere in the image.
-        lpRaceCarState->muStuntActionInProgress        = muStuntActionInProgress;         // +0x438
-        lpRaceCarState->mfInProgressBarrelRollAngle    = mfInProgressBarrelRollAngle;     // +0x41C
-        lpRaceCarState->mfInProgressAirSpinAngle       = mfInProgressAirSpinAngle;        // +0x420
-        lpRaceCarState->mfInProgressHandbreakTurnAngle = mfInProgressHandbreakTurnAngle;  // +0x424
-        lpRaceCarState->mfInProgressDriftTime          = mfInProgressDriftTime;           // +0x428
-        lpRaceCarState->mfInProgressDriftDistance      = mfInProgressDriftDistance;       // +0x42C
+        lpRaceCarState->muStuntActionInProgress        = muStuntActionInProgress;
+        lpRaceCarState->mfInProgressBarrelRollAngle    = mfInProgressBarrelRollAngle;
+        lpRaceCarState->mfInProgressAirSpinAngle       = mfInProgressAirSpinAngle;
+        lpRaceCarState->mfInProgressHandbreakTurnAngle = mfInProgressHandbreakTurnAngle;
+        lpRaceCarState->mfInProgressDriftTime          = mfInProgressDriftTime;
+        lpRaceCarState->mfInProgressDriftDistance      = mfInProgressDriftDistance;
 
-        if (!lpGameEventQueue) FireAssert("lpGameEventQueue != NULL", 177);
+        CGS_ASSERT_AT(lpGameEventQueue != 0, "lpGameEventQueue != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 177);
 
         if (muStuntActionInProgress != 0)
         {
-            // pack the InProgressStuntEvent (148 bytes) and push it. Field offsets are the asm stack
-            // layout (event base = &v10 = sp+0x50): the action word, then the THREE 32-byte convoy
-            // blobs (timer/dist2/dist) immediately after it (+0x04/+0x24/+0x44), then miConvoyCount and
-            // the scalars (+0x64..+0x80), then mbTookOffInReverse at +0x90.
-            struct InProgressStuntEvent
-            {
-                u32 muStuntActionInProgress;            // +0x00  v10  = *(this+11)
-                u8  mConvoyTimers[32];                  // +0x04  XMemCpy(this+54  == +0xD8, 32)  [v11]
-                u8  mConvoyDist2[32];                   // +0x24  XMemCpy(this+62  == +0xF8, 32)  [v12]
-                u8  mConvoyDist[32];                    // +0x44  XMemCpy(this+46  == +0xB8, 32)  [v13]
-                s32 miConvoyCount;                      // +0x64  v14  = *(this+70) (+0x118)
-                f32 mfBarrelRollAngle;                  // +0x68  v15  = this[108] (+0x1B0)
-                f32 mfAirSpinAngle;                     // +0x6C  v16  = this[109] (+0x1B4)
-                f32 mfHandbreakTurnAngle;               // +0x70  v17  = this[110] (+0x1B8)
-                f32 mfDriftTime;                        // +0x74  v18  = this[111] (+0x1BC)
-                f32 mfDriftDistance;                    // +0x78  v19  = this[112] (+0x1C0)
-                f32 mfTimeInTheAirSoFar;                // +0x7C  v20  = this[8]   (+0x20)
-                f32 mfMaxJumpDistance;                  // +0x80  v21  = fsel(this[41]-this[40], this[41], this[40])
-                u8  mReserved84[0x90 - 0x84];           // +0x84  (gap to +0x90)
-                u8  mbTookOffInReverse;                 // +0x90  v22  = *(this+175) (+0xAF)
-                u8  mReserved91[148 - 0x91];            // +0x91  (pad to 148 bytes)
-            } lEvent;
-            std::memset(&lEvent, 0, sizeof(lEvent));
-            lEvent.muStuntActionInProgress = muStuntActionInProgress;
-            std::memcpy(lEvent.mConvoyTimers, maConvoyTimer,     32);   // +0xD8
-            std::memcpy(lEvent.mConvoyDist2,  maConvoyDistance2, 32);   // +0xF8
-            std::memcpy(lEvent.mConvoyDist,   maConvoyDistance,  32);   // +0xB8
-            lEvent.miConvoyCount        = miConvoyCount;            // +0x118
-            lEvent.mfBarrelRollAngle    = mfInProgressBarrelRollAngle;
-            lEvent.mfAirSpinAngle       = mfInProgressAirSpinAngle;
-            lEvent.mfHandbreakTurnAngle = mfInProgressHandbreakTurnAngle;
-            lEvent.mfDriftTime          = mfInProgressDriftTime;
-            lEvent.mfDriftDistance      = mfInProgressDriftDistance;
-            lEvent.mfTimeInTheAirSoFar  = mfTimeInTheAirSoFar;
-            // max of the two jump-distance lanes (+0xA4 mfDistanceOfLastJump, +0xA0 mfDistanceInAirSoFar).
-            const f32 lfDiff = mfDistanceOfLastJump - mfDistanceInAirSoFar;
-            lEvent.mfMaxJumpDistance = (lfDiff > 0.0f) ? mfDistanceOfLastJump : mfDistanceInAirSoFar;   // fsel
-            lEvent.mbTookOffInReverse   = mbTookOffInReverse ? 1 : 0;
-            // [stunt lane 2026-09-06] no cast any more: the parameter IS the queue template now.
-            lpGameEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
-                                       120 /*0x78*/, 148 /*0x94*/);
+            BrnGameState::GameStateModuleIO::InProgressStuntEvent lInProgressStuntEvent;
+            lInProgressStuntEvent.muStuntActionInProgress        = muStuntActionInProgress;
+            lInProgressStuntEvent.miConvoyMemberCount            = miConvoyCount;
+            lInProgressStuntEvent.mfInProgressBarrelRollAngle    = mfInProgressBarrelRollAngle;
+            lInProgressStuntEvent.mfInProgressAirSpinAngle       = mfInProgressAirSpinAngle;
+            lInProgressStuntEvent.mfInProgressHandbreakTurnAngle = mfInProgressHandbreakTurnAngle;
+            lInProgressStuntEvent.mfInProgressDriftTime          = mfInProgressDriftTime;
+            lInProgressStuntEvent.mfInProgressDriftDistance      = mfInProgressDriftDistance;
+            lInProgressStuntEvent.mfTimeInAir                    = mfTimeInTheAirSoFar;
+            lInProgressStuntEvent.mbInReverse                    = mbTookOffInReverse;
+            lInProgressStuntEvent.mfDistanceInAir                = rw::math::fpu::Max(mfDistanceOfLastJump, mfDistanceInAirSoFar);
+
+            CgsCore::MemCpy(lInProgressStuntEvent.mafStuntRunScores, maConvoyTimer, sizeof(maConvoyTimer));
+            CgsCore::MemCpy(lInProgressStuntEvent.maConvoyLegDistances, maConvoyDistance2, sizeof(maConvoyDistance2));
+            CgsCore::MemCpy(lInProgressStuntEvent.maConvoyMemberARCIs, maConvoyDistance, sizeof(maConvoyDistance));
+            lpGameEventQueue->AddGameEvent(lInProgressStuntEvent);
         }
 
-        // clear the in-progress block.
-        mfInProgressBarrelRollAngle    = 0.0f;
-        muStuntActionInProgress        = 0;
-        mfInProgressAirSpinAngle       = 0.0f;
-        mfInProgressHandbreakTurnAngle = 0.0f;
-        mfInProgressDriftTime          = 0.0f;
-        mfInProgressDriftDistance      = 0.0f;
+        ResetInProrgessOutputValues();
     }
 
     // ============================================================================================
@@ -908,56 +829,30 @@ namespace BrnPhysics
     // ============================================================================================
     void StuntOffencesManager::OutputStuntsCompleted(BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue)
     {
-        if (!lpGameEventQueue) FireAssert("lpGameEventQueue != NULL", 220);
+        CGS_ASSERT_AT(lpGameEventQueue != 0, "lpGameEventQueue != NULL", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 220);
 
         if (muStuntActionComplete != 0)
         {
-            // pack the CompletedStuntEvent (132 bytes). Field offsets are the asm stack layout
-            // (event base = &v9 = sp+0x50): the action word, then the THREE blobs (tailgate B/A/flag)
-            // immediately after it (+0x04/+0x24/+0x44), then the convoy/roll/spin counts (+0x4C/+0x50/
-            // +0x54), the 7 completed floats (+0x58..+0x70), and the 3 flag bytes (+0x80/+0x81/+0x82).
-            struct CompletedStuntEvent
-            {
-                u32 muStuntActionComplete;     // +0x00  v9   = this[12]   (+0x30)
-                u8  mTailgateB[32];            // +0x04  XMemCpy(this+79 == +0x13C, 32) [v10]
-                u8  mTailgateA[32];            // +0x24  XMemCpy(this+71 == +0x11C, 32) [v11]
-                u8  mTailgateFlag[8];          // +0x44  XMemCpy(this+95 == +0x17C, 8)  [v12]
-                s32 miConvoyCount;             // +0x4C  v13  = this[97]   (+0x184)
-                s32 miBarrelRolls;             // +0x50  v14  = this[103]  (+0x19C)
-                s32 miAirSpinTurns;            // +0x54  v15  = this[107]  (+0x1AC)
-                f32 mfBarrelRollAngle;         // +0x58  v16  = *(this+98) (+0x188)
-                f32 mfAirSpinAngle;            // +0x5C  v17  = *(this+99) (+0x18C)
-                f32 mfHandbreakTurnAngle;      // +0x60  v18  = *(this+100)(+0x190)
-                f32 mfDriftTime;               // +0x64  v19  = *(this+101)(+0x194)
-                f32 mfDriftDistance;           // +0x68  v20  = *(this+102)(+0x198)
-                f32 mfAir;                     // +0x6C  v21  = *(this+104)(+0x1A0)
-                f32 mfAirDistance;             // +0x70  v22  = *(this+105)(+0x1A4)
-                u8  mReserved74[0x80 - 0x74];  // +0x74  (gap to the flag bytes at +0x80)
-                u8  mbSuccessfulLanding;       // +0x80  v23  = *(this+174)(+0xAE)
-                u8  mbTookOffInReverse;        // +0x81  v24  = *(this+175)(+0xAF)
-                u8  mbConvoyComplete;          // +0x82  v25  = *(this+424)(+0x1A8)
-                u8  mReserved83[132 - 0x83];   // +0x83  (pad to 132 bytes)
-            } lEvent;
-            std::memset(&lEvent, 0, sizeof(lEvent));
-            lEvent.muStuntActionComplete = muStuntActionComplete;
-            std::memcpy(lEvent.mTailgateB,    maCompletedTailgateB,    32);   // event+0x04 <- +0x13C
-            std::memcpy(lEvent.mTailgateA,    maCompletedTailgateA,    32);   // event+0x24 <- +0x11C
-            std::memcpy(lEvent.mTailgateFlag, maCompletedTailgateFlag,  8);   // event+0x44 <- +0x17C
-            lEvent.miConvoyCount         = miCompletedConvoyCount;      // +0x184
-            lEvent.miBarrelRolls         = miCompletedBarrelRolls;      // +0x19C
-            lEvent.miAirSpinTurns        = miCompletedAirSpinTurns;     // +0x1AC
-            lEvent.mfBarrelRollAngle     = mfCompletedBarrelRollAngle;  // +0x188
-            lEvent.mfAirSpinAngle        = mfCompletedAirSpinAngle;     // +0x18C
-            lEvent.mfHandbreakTurnAngle  = mfCompletedHandbreakTurnAngle; // +0x190
-            lEvent.mfDriftTime           = mfCompletedDriftTime;        // +0x194
-            lEvent.mfDriftDistance       = mfCompletedDriftDistance;    // +0x198
-            lEvent.mfAir                 = mfCompletedAir;              // +0x1A0
-            lEvent.mfAirDistance         = mfCompletedAirDistance;     // +0x1A4
-            lEvent.mbSuccessfulLanding   = mbSuccessfulLanding ? 1 : 0;
-            lEvent.mbTookOffInReverse    = mbTookOffInReverse ? 1 : 0;
-            lEvent.mbConvoyComplete      = mbConvoyComplete ? 1 : 0;     // +0x1A8
-            reinterpret_cast<CgsModule::VariableEventQueue<1536, 16>*>(lpGameEventQueue)
-                ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent), 119 /*0x77*/, 132 /*0x84*/);
+            BrnGameState::GameStateModuleIO::CompletedStuntEvent lCompletedStuntEvent;
+            lCompletedStuntEvent.muStuntActionComplete         = muStuntActionComplete;
+            lCompletedStuntEvent.mfCompletedBarrelRollAngle    = mfCompletedBarrelRollAngle;
+            lCompletedStuntEvent.mfCompletedAirSpinAngle       = mfCompletedAirSpinAngle;
+            lCompletedStuntEvent.mfCompletedHandbreakTurnAngle = mfCompletedHandbreakTurnAngle;
+            lCompletedStuntEvent.mfCompletedDriftTime          = mfCompletedDriftTime;
+            lCompletedStuntEvent.mfCompletedDriftDistance      = mfCompletedDriftDistance;
+            lCompletedStuntEvent.mfCompletedAirTime            = mfCompletedAir;
+            lCompletedStuntEvent.mbSuccessfulLanding           = mbSuccessfulLanding;
+            lCompletedStuntEvent.miCompletedBarrelRolls        = miCompletedBarrelRolls;
+            lCompletedStuntEvent.mfCompletedAirDistance        = mfCompletedAirDistance;
+            lCompletedStuntEvent.miCompletedSkill37Count       = miCompletedAirSpinTurns;
+            lCompletedStuntEvent.miConvoyMemberCount           = miCompletedConvoyCount;
+            lCompletedStuntEvent.mbInReverse                   = mbTookOffInReverse;
+            lCompletedStuntEvent.mbStuntRunEnded               = mbConvoyComplete;
+            CgsCore::MemCpy(lCompletedStuntEvent.mafStuntRunScores, maCompletedTailgateB, sizeof(maCompletedTailgateB));
+            CgsCore::MemCpy(lCompletedStuntEvent.maConvoyMemberARCIs, maCompletedTailgateA, sizeof(maCompletedTailgateA));
+            CgsCore::MemCpy(lCompletedStuntEvent.mabStuntRunScored, maCompletedTailgateFlag, sizeof(maCompletedTailgateFlag));
+            lpGameEventQueue->AddGameEvent(lCompletedStuntEvent);
+
             ResetCompleteOutputValues();
         }
     }
@@ -1049,10 +944,7 @@ namespace BrnPhysics
     void StuntOffencesManager::Construct()
     {
         mfTimeInTheAirSoFar   = 0.0f;
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mvStuntRollInProgress = lAggregateValue;
-        }
+        mvStuntRollInProgress.SetZero();
         mfLastAirTime         = 0.0f;
         muCurrentRaceCarState = 0;
         mfBearingLastFrame    = 0.0f;
@@ -1061,71 +953,23 @@ namespace BrnPhysics
         mfHandBreakAngleSoFar = 0.0f;
         mbTookOffInReverse    = false;
         mfCleanLandingCheckTimeSoFar  = 0.0f;
-        mfSuccesssfulLandingCheckTimeSoFar = -1.0f;   // flt_820037C8 == -1.0 (countdown disarmed)
+        mfSuccesssfulLandingCheckTimeSoFar = -1.0f;
         mbInAirLastFrame      = false;
         mfTimeDriftingLastFrame = 0.0f;
         mbKeepCheckingForSuccessfulLanding = false;
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mvCurrentInAirRotations = lAggregateValue;
-        }
+        mvCurrentInAirRotations.SetZero();
         mbWasDriftingLastFrame  = false;
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mvRaceCarPositionLastFrame = lAggregateValue;
-        }
+        mvRaceCarPositionLastFrame.SetZero();
         miConvoyCount = 0;
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mvTakeOffVector = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mvLandingVector = lAggregateValue;
-        }
-        // seed the 3 parallel convoy arrays: distance = NaN (no link), timer/dist2 = 0
+        mvTakeOffVector.SetZero();
+        mvLandingVector.SetZero();
         for (s32 li = 0; li < 8; ++li)
         {
+            maConvoyDistance[li]  = -1;
             maConvoyTimer[li]     = 0.0f;
             maConvoyDistance2[li] = 0.0f;
-            std::memset(&maConvoyDistance[li], 0xFF, 4);   // 0xFFFFFFFF == NaN (asm `stw -1`)
         }
         ResetCompleteOutputValues();
-        mfInProgressBarrelRollAngle    = 0.0f;
-        mfInProgressAirSpinAngle       = 0.0f;
-        muStuntActionInProgress        = 0;
-        mfInProgressHandbreakTurnAngle = 0.0f;
-        mfInProgressDriftTime          = 0.0f;
-        mfInProgressDriftDistance      = 0.0f;
-    }
-
-    // ============================================================================================
-    // @0x825C2D80  ResetCompleteOutputValues -- zero the completed-stunt output block.
-    // ============================================================================================
-    void StuntOffencesManager::ResetCompleteOutputValues()
-    {
-        mfCompletedBarrelRollAngle    = 0.0f;
-        mbSuccessfulLanding           = false;   // +0xAE
-        mfCompletedAirSpinAngle       = 0.0f;
-        mbConvoyComplete              = false;   // +0x1A8
-        mfCompletedHandbreakTurnAngle = 0.0f;
-        miCompletedBarrelRolls        = 0;       // +0x19C
-        mfCompletedDriftTime          = 0.0f;
-        miCompletedAirSpinTurns       = 0;       // +0x1AC
-        mfCompletedDriftDistance      = 0.0f;
-        miCompletedConvoyCount        = 0;       // +0x184
-        mfCompletedAir                = 0.0f;
-        mfCompletedAirDistance        = 0.0f;
-        // the 3 parallel completed-tailgate arrays + flag (ARTIST's loop base this+0x13C = the middle array, which the XDK
-        // takes when the stores are written in memory order A, B, C; A is the -1 seed ARTIST stores with `stw`
-        // (li r7,-1 at 0x825C2D90, stw -0x20(r11) at 0x825C2DD0), so it is an integer array, not a float one).
-        for (s32 li = 0; li < 8; ++li)
-        {
-            maCompletedTailgateA[li] = -1;   // asm stw -1 (0x825C2DD0)
-            maCompletedTailgateB[li] = 0.0f;
-            maCompletedTailgateC[li] = 0.0f;
-            maCompletedTailgateFlag[li] = 0;
-        }
-        muStuntActionComplete = 0;
+        ResetInProrgessOutputValues();
     }
 }

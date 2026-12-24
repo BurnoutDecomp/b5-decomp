@@ -175,28 +175,6 @@ namespace Vehicle
     const VecFloat kvfCarImpulseYawDamping(0.75f);               // :6904 0x82004018 -> 0x82FB9B70
     const VecFloat kvfCarImpulsePitchDamping(1.0f);              // :6905 0x82001C98 -> 0x82FB9120
     bool VehiclePhysics::msbInShowtime = false;
-    // @0x825B2FE0  BrnPhysics::Vehicle::VehiclePhysics::GetNumberOfWheelsOnTheGround
-    //   The X360 reads the four driven wheels' road-contact on-ground flags at +0x158/+0x238/+0x318/
-    //   +0x3F8 (maWheels stride 0xE0, RoadContact::mbIsOnGround +0x28) and counts the nonzero ones:
-    //     v1  = maWheels[0].onGround ? 1 : 0
-    //     if (maWheels[1].onGround) ++v1
-    //     if (maWheels[2].onGround) ++v1
-    //     return maWheels[3].onGround ? v1 + 1 : v1
-    //   i.e. the count of driven wheels on the ground.
-    s32 VehiclePhysics::GetNumberOfWheelsOnTheGround() const
-    {
-        s32 liCount = 0;
-        if (maWheels[eFrontLeftWheel].GetRoadContact().mbIsOnGround)
-            ++liCount;
-        if (maWheels[eFrontRightWheel].GetRoadContact().mbIsOnGround)
-            ++liCount;
-        if (maWheels[eRearLeftWheel].GetRoadContact().mbIsOnGround)
-            ++liCount;
-        if (maWheels[eRearRightWheel].GetRoadContact().mbIsOnGround)
-            ++liCount;
-        return liCount;
-    }
-
     // @0x825E6D50  BrnPhysics::Vehicle::VehiclePhysics::IsBeingSlamedOrShunted
     //   lfs f13,0x111C(r3) ; fcmpu f13, 0.0 ; bgt -> return 1     (slam in progress)
     //   addi r3,r3,0x1130 ; bl ShuntEffect::IsActive ; -> result  (otherwise: shunt active?)
@@ -309,7 +287,7 @@ namespace Vehicle
             "Trying to read surface grip before properties have been loaded", CGS_ARTIST_SURFACE_FILE, 7304);
         // DWARF VehiclePhysics.cpp:7303..:7316 locals: luSurfaceId (u32), lvfSurfaceGrip, lfGrip, lvfOne
         // (VecFloat); calls GetVecFloat_One, Get{Front,Rear}SurfaceGripFactor, operator- / operator*.
-        const u32 luSurfaceId = GetWheel(leWheel).GetRoadContact().mCollisionTag.GetSurfaceId();
+        const u32 luSurfaceId = GetWheel(leWheel).GetSurfaceId();
         CGS_ASSERT_AT(static_cast<s32>(luSurfaceId) < KI_NUM_USED_SURFACES,
                    "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_SURFACE_FILE, 7312);
         const VecFloat lvfSurfaceGrip = KAVF_SURFACE_GRIP[luSurfaceId];
@@ -332,7 +310,7 @@ namespace Vehicle
     {
         CGS_ASSERT_STREAM_AT(gbReadSurfaceProperties,
             "Trying to read surface roughness before properties have been loaded", CGS_ARTIST_SURFACE_FILE, 7355);
-        const s32 liSurfaceId = GetWheel(leWheel).GetRoadContact().mCollisionTag.GetSurfaceId();
+        const s32 liSurfaceId = GetWheel(leWheel).GetSurfaceId();
         CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
             "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_SURFACE_FILE, 7360);
         return (KVF_MAX_ROUGHNESS * KAVF_SURFACE_ROUGHNESS[liSurfaceId]) * mpAttribs->mBaseAttribs.GetSurfaceRoughnessFactor();
@@ -2632,7 +2610,6 @@ namespace Vehicle
     //   0.017453292 degrees-to-radians factor.
     void VehiclePhysics::ApplyBoostKickForce(VecFloat lvfTimeStep)
     {
-        static const f32 KF_DEG_TO_RAD_VEHICLEPHYSICS         = 0.017453292f;   // flt_8208F5F4 (deg->rad, findings)
         static const f32 KF_KICK_TIMER_SEED    = 0.0f;           // flt_82001CC0 (image: 0x00000000)
 
         Vector4& lrBoost = mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime;
@@ -2658,7 +2635,7 @@ namespace Vehicle
             // 0x825D3360 `bl XMVectorSin` @0x821F05E0 (out of line; NOT the SinCos inline: the two differ on
             // about 7% of angles). kfMaxWheelieAngle is a code static (0x41300000 = 11.0; only the dev debug
             // slider writes it), and at 11 deg XMVectorSin and std::sin give the same bits, 0x3E43636F.
-            const f32 lfWheelieSin = XboxMath::XMVectorSin(gfMaxWheelieAngle * KF_DEG_TO_RAD_VEHICLEPHYSICS);
+            const f32 lfWheelieSin = XboxMath::XMVectorSin(gfMaxWheelieAngle * rw::math::fpu::DEGREES_TO_RADIANS);
 
             // Pitch = dot(forward axis, the copied contact normal).
             const f32 lfPitch =
@@ -2822,8 +2799,6 @@ namespace Vehicle
     // a consumer. Seated so the number stops being a lie; the NAME stays suspect.
     static const f32  KF_DRIFT_SCALE_GROW_LIMIT    = 90.0f;          // unk_82FB80F0 <- flt_82004F64
     static const f32  KF_HANDBRAKE_STOPPED_EPSILON = 1.1920928955078125e-07f; // stru_8208F620 lane 0 == FLT_EPSILON (UpdateHandBrake's "car has stopped" release arm, 0x825CFB0C)
-    static const f32  KF_RAD_TO_DEG                = 57.29578f;     // inline literal (asm 57.29578)
-    static const f32  KF_DEG_TO_RAD_VEHICLEPHYSICS                = 0.017453292f;  // inline literal (deg->rad)
     static const f32  KF_QUARTIC_STIFFEN           = 1.25f;         // inline literal (s^4 * 1.25)
 
     // @0x825D4028  VehiclePhysics::GetSteeringAngle  (virtual)
@@ -2919,7 +2894,7 @@ namespace Vehicle
         const f32 lfSteeringMagnitude =
             std::fabs(mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y);
         const f32 lfMaxAngle =
-            mpAttribs->mSteeringAttribs.mvMaxAngle_StraightReactionBias.mV.x * KF_DEG_TO_RAD_VEHICLEPHYSICS;
+            mpAttribs->mSteeringAttribs.mvMaxAngle_StraightReactionBias.mV.x * rw::math::fpu::DEGREES_TO_RADIANS;
         f32 lfResult = std::min(
             lfVelocityAngle * lfSteeringMagnitude * KF_DRIFT_STEERING_ANGLE_SCALE,
             lfMaxAngle);
@@ -3339,7 +3314,7 @@ namespace Vehicle
             mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.x =
                 mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y
                 * -mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.z
-                * KF_DRIFT_ENTRY_STEER_ANGLE_SCALE * KF_DEG_TO_RAD_VEHICLEPHYSICS;
+                * KF_DRIFT_ENTRY_STEER_ANGLE_SCALE * rw::math::fpu::DEGREES_TO_RADIANS;
 
             // 0x825FA604-620: EnterDrift(controls, speed, mpAttribs[+0x170].w)
             EnterDrift(lpControls, lfSpeedMPS, mpAttribs->mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.mV.w);
@@ -3529,7 +3504,6 @@ namespace Vehicle
     void VehiclePhysics::UpdateDriftScale(const BrnPlayerDriverControls* lpControls, f32 lfAbsSteering,
                                           f32 lfAbsDriftScale, VecFloat lvfTimeStep)
     {
-        static const f32 KF_TWO_PI = 6.2831855f;                // flt_8208F600
         static const f32 KF_HALF_TURN_DEG = 180.0f;             // flt_820025FC
         static const f32 KF_FULL_TURN_DEG = 360.0f;             // flt_82004928
         static const f32 KF_MIN_STEERING_FOR_SCALE = 0.1f;      // flt_82004014
@@ -3557,9 +3531,9 @@ namespace Vehicle
 
         f32 lfDriftAngle = XboxMath::XMVectorACos(lfCosAngle);
         if (vpu::Dot(vpu::Cross(lForwardDir, lLinearVelocityDir), mTransform.yAxis) < 0.0f)
-            lfDriftAngle = KF_TWO_PI - lfDriftAngle;
+            lfDriftAngle = rw::math::fpu::TWO_PI - lfDriftAngle;
 
-        lfDriftAngle *= KF_RAD_TO_DEG;
+        lfDriftAngle *= rw::math::fpu::RADIANS_TO_DEGREES;
         if (lfDriftAngle > KF_HALF_TURN_DEG)
             lfDriftAngle -= KF_FULL_TURN_DEG;
 
@@ -3647,7 +3621,6 @@ namespace Vehicle
     void VehiclePhysics::ApplyDriftYaw(const BrnPlayerDriverControls* lpControls,
                                         VecFloat lvfAbsSteering, VecFloat lvfAbsDriftScale)
     {
-        static const f32 KF_TWO_PI = 6.2831855f;   // flt_8208F600
         static const f32 KF_HALF_TURN_DEG = 180.0f; // flt_820025FC
         static const f32 KF_FULL_TURN_DEG = 360.0f; // flt_82004928
         static const f32 KF_LOW_STEER = 0.1f;       // flt_82004014
@@ -3663,9 +3636,9 @@ namespace Vehicle
 
         f32 lfDriftAngle = XboxMath::XMVectorACos(lfCosAngle);
         if (vpu::Dot(vpu::Cross(lForwardDir, lLinearVelocityDir), mTransform.yAxis) < 0.0f)
-            lfDriftAngle = KF_TWO_PI - lfDriftAngle;
+            lfDriftAngle = rw::math::fpu::TWO_PI - lfDriftAngle;
 
-        lfDriftAngle *= KF_RAD_TO_DEG;
+        lfDriftAngle *= rw::math::fpu::RADIANS_TO_DEGREES;
         if (lfDriftAngle > KF_HALF_TURN_DEG)
             lfDriftAngle -= KF_FULL_TURN_DEG;
 
@@ -3773,7 +3746,7 @@ namespace Vehicle
         // old std::max(-1, NaN) returned -1). Then 0x825D2BE4 bl XMVectorACos (crash parity FX-GATE).
         if (lfCosAngle < -1.0f) lfCosAngle = -1.0f;
         if (lfCosAngle >  1.0f) lfCosAngle =  1.0f;
-        const f32 lfAngle = XboxMath::XMVectorACos(lfCosAngle) * KF_RAD_TO_DEG;
+        const f32 lfAngle = XboxMath::XMVectorACos(lfCosAngle) * rw::math::fpu::RADIANS_TO_DEGREES;
         mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.w = lfAngle;
 
         f32 lfSideForceFactor = 0.0f;
@@ -4132,7 +4105,7 @@ namespace Vehicle
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
             const Wheel::RoadContact lRoadContact = maWheels[liWheel].GetRoadContact();
-            if (maWheels[liWheel].GetRoadContact().mbIsOnGround)
+            if (maWheels[liWheel].IsOnGround())
             {
                 const Vector3 lWheelContactPoint = rw::math::vpu::TransformPoint(maWheels[liWheel].GetPosition(), mTransform);
                 const VecFloat lfDistanceToRoad = rw::math::vpu::Dot(mTransform.Up(), lWheelContactPoint - lRoadContact.mPosition);
@@ -6449,7 +6422,6 @@ namespace Vehicle
         static const f32 KF_UNDRIVEN_MAX_SPIN   = 10000.0f;  // flt_82005D9C
         static const f32 KF_YAW_RATE_CAP        = 3.0f;      // flt_82004270
         static const f32 KF_REVERSE_SPEED_GATE  = -5.0f;     // flt_82094774
-        static const f32 KF_TWO_PI              = 6.2831854820251465f;    // unk_82FB92A0 <- flt_82001C94
         static const f32 KF_PI                  = 3.1415927410125732f;    // unk_82FB92C0 <- flt_8208F5FC
         static const f32 KF_EPSILON             = 1.1920928955078125e-07f;   // stru_8208F620[0]
 
@@ -6716,9 +6688,9 @@ namespace Vehicle
                 // then the two compare/select steps against +pi / -pi.
                 f32 lfAngle = lrWheel.mIntegrationVariables.mV.z
                             + lrWheel.mIntegrationVariables.mV.x * lvfTimeStep.mV.x;
-                lfAngle -= std::floor(lfAngle * (1.0f / KF_TWO_PI)) * KF_TWO_PI;   // vrfim
-                if (lfAngle >= KF_PI)  lfAngle -= KF_TWO_PI;
-                if (lfAngle < -KF_PI)  lfAngle += KF_TWO_PI;
+                lfAngle -= std::floor(lfAngle * (1.0f / rw::math::fpu::TWO_PI)) * rw::math::fpu::TWO_PI;   // vrfim
+                if (lfAngle >= KF_PI)  lfAngle -= rw::math::fpu::TWO_PI;
+                if (lfAngle < -KF_PI)  lfAngle += rw::math::fpu::TWO_PI;
                 lrWheel.mIntegrationVariables.mV.z = lfAngle;   // vrlimi 2 (z)
             }
         }
@@ -7903,8 +7875,6 @@ namespace Vehicle
     void VehiclePhysics::UpdateSteering(f32 lfSteering, f32 lfGas, VecFloat lvfTimeStep,
                                         bool lbIsSteeringWheel)
     {
-        static const f32 KF_DEG_TO_RAD_VEHICLEPHYSICS        = 0.01745329238474369f;    // flt_8208F5F4
-        static const f32 KF_RAD_TO_DEG        = 57.295780181884766f;     // flt_8208F5F8
         static const f32 KF_REVERSE_SPEED     = -5.0f;                   // flt_82094774
         static const f32 KF_GAS_BLEND_SCALE   = 0.1f;                    // flt_82004014
         static const f32 KF_GAS_BLEND_BASE    = 0.9f;                    // flt_82005450
@@ -7914,7 +7884,7 @@ namespace Vehicle
 
         const VehicleAttribs::SteeringAttribs& lrSteer = mpAttribs->mSteeringAttribs;
         const f32 lfAttribMaxAngleDeg = lrSteer.mvMaxAngle_StraightReactionBias.mV.x;
-        const f32 lfAttribMaxAngleRad = lfAttribMaxAngleDeg * KF_DEG_TO_RAD_VEHICLEPHYSICS;
+        const f32 lfAttribMaxAngleRad = lfAttribMaxAngleDeg * rw::math::fpu::DEGREES_TO_RADIANS;
 
         Vector4& lrReg = mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount;   // +0xFE0
 
@@ -7941,7 +7911,7 @@ namespace Vehicle
         const f32 lfSideSpeed   = vpu::Dot(mLinearVelocity, mTransform.xAxis);
         const f32 lfCurrentRad  =
             mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.z
-            * KF_DEG_TO_RAD_VEHICLEPHYSICS;
+            * rw::math::fpu::DEGREES_TO_RADIANS;
 
         f32 lfDriftSteerScale = 1.0f;
         if (mu8DriftState != 0)
@@ -7963,12 +7933,12 @@ namespace Vehicle
         {
             // a. grow toward the drift max, 0.5 deg per frame.
             lfMaxSteerDeg = std::min(lfCurrentRad + kfChangeInMaxSteerAngleRad.mV.x, std::fabs(lfDriftMaxRad))
-                          * KF_RAD_TO_DEG;
+                          * rw::math::fpu::RADIANS_TO_DEGREES;
         }
         else if (std::fabs(lfCurrentRad) > std::fabs(lfAttribMaxAngleRad))
         {
             // b. shrink back toward the attribs max, 0.5 deg per frame.
-            lfMaxSteerDeg = (lfCurrentRad - kfChangeInMaxSteerAngleRad.mV.x) * KF_RAD_TO_DEG;
+            lfMaxSteerDeg = (lfCurrentRad - kfChangeInMaxSteerAngleRad.mV.x) * rw::math::fpu::RADIANS_TO_DEGREES;
         }
         else if (KF_LOW_SPEED_MPH > lfEffSpeed)
         {
@@ -8008,7 +7978,7 @@ namespace Vehicle
                 lrSteer.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.mV.x;
 
             // headroom to lock, in degrees; e^(headroom/max) speeds the wheel up off-lock.
-            const f32 lfDeficitDeg = lfMaxSteerDeg - std::fabs(lrReg.mV.x) * KF_RAD_TO_DEG;
+            const f32 lfDeficitDeg = lfMaxSteerDeg - std::fabs(lrReg.mV.x) * rw::math::fpu::RADIANS_TO_DEGREES;
             const f32 lfExp = std::exp(lfDeficitDeg / lfMaxSteerDeg);   // exp2 poly + log2(e)
 
             f32 lfStep = lfReactionPerSec * lvfTimeStep.mV.x * lfDriftSteerScale
@@ -8037,14 +8007,14 @@ namespace Vehicle
             if (lfWheel >  1.0f) lfWheel =  1.0f;
             lrReg.mV.y = lfWheel;                           // Steering, clamped [-1,1]
 
-            lrReg.mV.x = lfWheel * -(KF_ANGLE_OVERSTEER * lfMaxSteerDeg * KF_DEG_TO_RAD_VEHICLEPHYSICS);
+            lrReg.mV.x = lfWheel * -(KF_ANGLE_OVERSTEER * lfMaxSteerDeg * rw::math::fpu::DEGREES_TO_RADIANS);
         }
         else
         {
             // --- the WHEEL path: direct drive ---
             lrReg.mV.y = lfSteering;
 
-            const f32 lfLimitRad = KF_ANGLE_OVERSTEER * lfMaxSteerDeg * KF_DEG_TO_RAD_VEHICLEPHYSICS;
+            const f32 lfLimitRad = KF_ANGLE_OVERSTEER * lfMaxSteerDeg * rw::math::fpu::DEGREES_TO_RADIANS;
             f32 lfAngle = lfAttribMaxAngleDeg * lrReg.mV.y;   // +0xF0.x * Steering
             if (lfAngle < -lfLimitRad) lfAngle = -lfLimitRad;
             if (lfAngle >  lfLimitRad) lfAngle =  lfLimitRad;

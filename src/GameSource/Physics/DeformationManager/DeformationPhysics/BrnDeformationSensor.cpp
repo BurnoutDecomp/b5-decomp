@@ -222,7 +222,6 @@ namespace Deformation
 	{
 		// The 0.01f tolerance the normal-magnitude assert + the final accept gates compare against
 		// (v21 / v89 == 0.0099999998 in the asm).
-		static const f32 KF_NORMAL_TOLERANCE = 0.0099999998f;
 
 		// vmsum3fp128 == xyz dot product (the SIMD horizontal sum over the first three lanes).
 		inline f32 Dot3(const Vector3& lA, const Vector3& lB)
@@ -617,7 +616,7 @@ namespace Deformation
 		//                                               * mvfAllowedCompressionFactor
 		// (lvlx + vspltw @0x825E13E0/E4; vmaxfp @0x825E13F0; vmulfp128 @0x825E13F8 / @0x825E1400)
 		const f32 lfSpecLimit = mpSpec ? mpSpec->maDirectionParams[liDir].mCompressionLimits : 0.0f;
-		f32 lfCompressionLimit = lfSpecLimit > KF_NORMAL_TOLERANCE ? lfSpecLimit : KF_NORMAL_TOLERANCE;
+		f32 lfCompressionLimit = lfSpecLimit > 0.01f /* 0x82002138 */ ? lfSpecLimit : 0.01f /* 0x82002138 */;
 		lfCompressionLimit *= AbsorptionTable::GetCompressionLimitFactor(leSet).mV.v[0];
 		lfCompressionLimit *= lpImpulseParams->mvfAllowedCompressionFactor.mV.v[0];
 

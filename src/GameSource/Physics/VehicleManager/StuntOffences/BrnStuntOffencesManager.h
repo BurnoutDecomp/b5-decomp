@@ -60,7 +60,7 @@ namespace BrnPhysics
         // CgsModule::VariableEventQueue<1536,16> the DWARF calls GameEventQueue. Named as that
         // template here so no cast stands between the call site and the body.
         void OutputStuntsInProgress(Vehicle::RaceCarState* lpRaceCarState,
-                                    CgsModule::VariableEventQueue<1536, 16>* lpGameEventQueue);  // @0x8263B278
+                                    BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue);  // @0x8263B278
 
         // DWARF-attested
         // (BrnStuntOffencesManager.h:232 `void SetCurrentRaceCarState(BrnPhysics::ECurrentCarState)`),
@@ -87,7 +87,26 @@ namespace BrnPhysics
             return (muCurrentRaceCarState & static_cast<u32>(leState)) != 0;
         }
 
+        // DWARF BrnStuntOffencesManager.h:64 (PS3 line table: body h:364..h:368, ResetStuntStatusInProgress h:493 inside it).
+        void ResetInProrgessOutputValues()
+        {
+            mfInProgressBarrelRollAngle    = 0.0f;
+            mfInProgressAirSpinAngle       = 0.0f;
+            ResetStuntStatusInProgress();
+            mfInProgressHandbreakTurnAngle = 0.0f;
+            mfInProgressDriftTime          = 0.0f;
+            mfInProgressDriftDistance      = 0.0f;
+        }
+
     private:
+        // DWARF BrnStuntOffencesManager.h:96 / :105 / :110 / :115 / :129; the PS3 line table inlines the bodies from h:493, h:382,
+        // h:394, h:406 and h:443.
+        void ResetStuntStatusInProgress() { muStuntActionInProgress = E_STUNT_ACTION_IN_PROGRESS_CLEAR; }
+        void SetCurrentStuntInProgress(EStuntActionInProgress leStunt) { muStuntActionInProgress |= leStunt; }
+        void ClearCurrentStuntInProgress(EStuntActionInProgress leStunt) { muStuntActionInProgress &= ~leStunt; }
+        void SetCurrentStuntCompleted(EStuntActionComplete leStunt) { muStuntActionComplete |= leStunt; }
+        void UnSetCurrentRaceCarState(ECurrentCarState leState) { muCurrentRaceCarState &= ~leState; }
+
         void SetCurrentCarInAirStatus(Vehicle::RaceCarPhysics* lpRaceCarPhysics, f32 lfTimeStep);   // @0x826135A8
         void CheckForTakenOffLanding(Vehicle::RaceCarPhysics* lpRaceCarPhysics);                    // @0x825BB078
         void UpdateInAirRotations(Vehicle::RaceCarPhysics* lpRaceCarPhysics,
@@ -119,7 +138,8 @@ namespace BrnPhysics
                                Vehicle::RaceCarPhysics* lpaRaceCarPhysics,
                                Vehicle::VehicleDriver* lpaRaceCarDrivers,
                                const CgsContainers::BitArray<8>* lpRaceCarsToCheck);                // @0x82613960
-        static bool IsWithinTailgatingCone(Vector3 lvForward, Vector3 lvFrom, Vector3 lvTo); // @0x825BB290
+        // @0x825BB290; not static: the callers pass `this` in r3 (0x82613D24, 0x82614344).
+        bool IsWithinTailgatingCone(Vector3 lvForward, Vector3 lvFrom, Vector3 lvTo);
 
         // [stuntair] witness -- NOT IN THE X360 BINARY, opt-in on BRN_ROLL_PROBE=1, read-only.
         // Prints the CONSOLE'S OWN barrel-roll/air-spin quantities (the accumulator this class
@@ -128,7 +148,33 @@ namespace BrnPhysics
         // DELETE-WHEN the barrel-roll frequency question is closed and banked.
         void StuntProbe(Vehicle::RaceCarPhysics* lpCar, f32 lfTimeStep);
 
-        void ResetCompleteOutputValues();                                                          // @0x825C2D80
+        // @0x825C2D80. DWARF h:100; the PS3 line table inlines the body from h:341..h:350.
+        void ResetCompleteOutputValues()
+        {
+            mfCompletedBarrelRollAngle    = 0.0f;
+            mbSuccessfulLanding           = false;   // +0xAE
+            mfCompletedAirSpinAngle       = 0.0f;
+            mbConvoyComplete              = false;   // +0x1A8
+            mfCompletedHandbreakTurnAngle = 0.0f;
+            miCompletedBarrelRolls        = 0;       // +0x19C
+            mfCompletedDriftTime          = 0.0f;
+            miCompletedAirSpinTurns       = 0;       // +0x1AC
+            mfCompletedDriftDistance      = 0.0f;
+            miCompletedConvoyCount        = 0;       // +0x184
+            mfCompletedAir                = 0.0f;
+            mfCompletedAirDistance        = 0.0f;
+            // the 3 parallel completed-tailgate arrays + flag (ARTIST's loop base this+0x13C = the middle array, which the XDK
+            // takes when the stores are written in memory order A, B, C; A is the -1 seed ARTIST stores with `stw`
+            // (li r7,-1 at 0x825C2D90, stw -0x20(r11) at 0x825C2DD0), so it is an integer array, not a float one).
+            for (s32 li = 0; li < 8; ++li)
+            {
+                maCompletedTailgateA[li] = -1;   // asm stw -1 (0x825C2DD0)
+                maCompletedTailgateB[li] = 0.0f;
+                maCompletedTailgateC[li] = 0.0f;
+                maCompletedTailgateFlag[li] = 0;
+            }
+            muStuntActionComplete = 0;
+        }
         void OutputStuntsCompleted(BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue); // @0x8263B3E8
 
         static void _AssertLayout();   // never called; pins offsets
@@ -174,7 +220,7 @@ namespace BrnPhysics
         // ---- per-link convoy slots: 3 parallel f32[8] @ +0xB8 / +0xD8 / +0xF8. Construct's stride-4
         //      loop base = this+0xD8, writing *v7 (+0xD8 timer, zero), v7[8] (+0xF8 dist2, zero), and
         //      *(v7-8) (+0xB8 dist, NaN == "no link this slot"). The convoy code fills these per link.
-        f32       maConvoyDistance[8];          // +0x0B8  per-link convoy distance (NaN-seeded == "no link")
+        s32       maConvoyDistance[8];          // +0x0B8  active race car index of each convoy link (-1 == no link; `stw` 0x825E8CB4)
         f32       maConvoyTimer[8];             // +0x0D8  per-link convoy timer  (loop base; zero-seeded)
         f32       maConvoyDistance2[8];         // +0x0F8  per-link convoy second distance (zero-seeded)
         s32       miConvoyCount;                // +0x118  live convoy chain length (abuts maConvoyDistance2)
@@ -203,5 +249,19 @@ namespace BrnPhysics
         f32       mfInProgressHandbreakTurnAngle;// +0x1B8
         f32       mfInProgressDriftTime;        // +0x1BC
         f32       mfInProgressDriftDistance;    // +0x1C0
+
+        // DWARF BrnStuntOffencesManager.h:260..:271 (values: BrnStuntOffencesManager.cpp).
+        static const f32 KF_MIN_TIME_IN_THE_AIR;
+        static const f32 KF_MIN_ANGLE_FOR_AIR_SPIN;
+        static const f32 KF_MIN_ANGLE_FOR_BARREL_ROLL_COMPLETED;
+        static const f32 KF_MIN_ANGLE_FOR_BARREL_ROLL_IN_PROGRESS;
+        static const f32 KF_MAX_HANDBREAK_HOLD_TIME;
+        static const f32 KF_MIN_FOR_HANDBREAK_TURN;
+        static const f32 KF_HANDBRAKE_STABLE_END_TIME;
+        static const f32 KF_MAX_TIME_FOR_CLEAN_LANDING_CHECK;
+        static const f32 KF_MAX_TIME_FOR_SUCCESSFUL_LANDING_CHECK;
+        static const f32 KF_MAX_ANGLE_FOR_CLEAN_LANDING;
+        static const f32 KF_MIN_AMOUNT_AIR_TIME_FOR_CLEAN_LANDING;
+        static const f32 KF_MIN_AMOUNT_AIR_TIME_FOR_SUCCESSFUL_LANDING;
     };
 }

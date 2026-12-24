@@ -1411,9 +1411,12 @@ struct CompletedStuntEvent : public GameEvent<E_EVENT_COMPLETED_STUNT>
                                        //       roll, 0x2 flatspin, 0x10 landing, 0x40/0x80 drift,
                                        //       0x100 air, 0x200 air distance, 0x400 stunt-run,
                                        //       0x800 skill-37 count)
-    f32  mafStuntRunScores[12];        // 0x04..0x33 FLAG: X360-only, 1-based slot K reads [K-1]
-    u8   maReserved0x34[0x10];         // 0x34..0x43 (DWARF-silent gap; true members unrecovered)
-    bool mabStuntRunScored[12];        // 0x44..0x4F FLAG: X360-only ("slot K scored" gate)
+    // The producer OutputStuntsCompleted copies 32, 32 and 8 bytes to +0x04, +0x24 and +0x44 and stores a word at +0x4C
+    // (0x8263B44C..0x8263B4D0).
+    f32  mafStuntRunScores[8];         // 0x04..0x23 FLAG: X360-only, 1-based slot K reads [K-1]
+    s32  maConvoyMemberARCIs[8];       // 0x24..0x43 FLAG: X360-only
+    bool mabStuntRunScored[8];         // 0x44..0x4B FLAG: X360-only ("slot K scored" gate)
+    s32  miConvoyMemberCount;          // 0x4C FLAG: X360-only
     s32  miCompletedBarrelRolls;       // 0x50 (:511; lwz+fcfid, feeds BARREL_ROLL(9)/(10))
     s32  miCompletedSkill37Count;      // 0x54 FLAG: X360-only count (lwz+fcfid, feeds drifted skill 37)
     f32  mfCompletedBarrelRollAngle;   // 0x58 (reference order; ProcessGameEvents case 119 copies it to

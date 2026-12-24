@@ -11,9 +11,11 @@
 #include "GameShared/GameClasses/Physics/CgsRigidBody.h"                           // CgsPhysics::RigidBodyId
 #include "rw/math/vpu/matrix44affine_operation.h"                                  // IsValid(Matrix44Affine)
 #include "rw/math/vpu/vector3_operation.h"                                        // IsValid(Vector3)
+#include "rw/math/fpu/trig.h"                                                     // DegToRad
 #include "vendor/renderware/physics/JointFrames.hpp"                              // real AddJoint frame payload
+#include "vendor/renderware/physics/JointHelper.hpp"                              // ConvertTo3x3
 #include "vendor/renderware/physics/JointLimits.hpp"                              // real AddJoint limit payload
-#include "SDKs/XboxMath/XMVectorCos.h"                                           // ARTIST 0x821F06B0
+
 
 #include <cstddef>       // offsetof (_AssertLayout)
 #include <cmath>
@@ -57,85 +59,8 @@ namespace Vehicle
 
 namespace
 {
-    // Native VMX operations retain the original rounding and denormal behavior.
     template <typename T> long JointFloatType(T);
     char JointFloatType(f32);
-    float JointMultiply(float a, float b)
-    {
-        const __vector4 va = {a,a,a,a}, vb = {b,b,b,b};
-        return __vmulfp(va, vb).x;
-    }
-    float JointSubtract(float a, float b)
-    {
-        const __vector4 va = {a,a,a,a}, vb = {b,b,b,b};
-        return __vsubfp(va, vb).x;
-    }
-    float JointMultiplyAdd(float a, float b, float c)
-    {
-        const __vector4 va = {a,a,a,a}, vb = {b,b,b,b}, vc = {c,c,c,c};
-        return __vmaddfp(va, vb, vc).x;
-    }
-    Vector3 JointRotate(Vector3 lvRow, const Vector3& lvX, const Vector3& lvY, const Vector3& lvZ)
-    {
-        const __vector4 result = {
-            JointMultiplyAdd(lvRow.GetVector().z, lvZ.GetVector().x, JointMultiplyAdd(lvRow.GetVector().y, lvY.GetVector().x, JointMultiply(lvRow.GetVector().x, lvX.GetVector().x))),
-            JointMultiplyAdd(lvRow.GetVector().z, lvZ.GetVector().y, JointMultiplyAdd(lvRow.GetVector().y, lvY.GetVector().y, JointMultiply(lvRow.GetVector().x, lvX.GetVector().y))),
-            JointMultiplyAdd(lvRow.GetVector().z, lvZ.GetVector().z, JointMultiplyAdd(lvRow.GetVector().y, lvY.GetVector().z, JointMultiply(lvRow.GetVector().x, lvX.GetVector().z))),
-            JointMultiplyAdd(lvRow.GetVector().z, lvZ.GetVector().w, JointMultiplyAdd(lvRow.GetVector().y, lvY.GetVector().w, JointMultiply(lvRow.GetVector().x, lvX.GetVector().w)))};
-        return Vector3(result);
-    }
-
-    // ARTIST 0x825D8024..0x825D81AC inlines the orthonormal-body inverse and
-    // affine product. Keep its z/y/x inverse-translation accumulation and its
-    // x/y/z product accumulation; the generic scalar affine helpers do not keep
-    // those fused orders. The transpose has zero fourth lanes, as vmrghw/glw do.
-    Matrix44Affine JointFrameInBodySpace(const Matrix44Affine& lrJoint,
-                                         const Matrix44Affine& lrBody)
-    {
-        const __vector4 lvXVector = {
-            lrBody.xAxis.GetVector().x, lrBody.yAxis.GetVector().x, lrBody.zAxis.GetVector().x, 0.0f};
-        const Vector3 lvX(lvXVector);
-        const __vector4 lvYVector = {
-            lrBody.xAxis.GetVector().y, lrBody.yAxis.GetVector().y, lrBody.zAxis.GetVector().y, 0.0f};
-        const Vector3 lvY(lvYVector);
-        const __vector4 lvZVector = {
-            lrBody.xAxis.GetVector().z, lrBody.yAxis.GetVector().z, lrBody.zAxis.GetVector().z, 0.0f};
-        const Vector3 lvZ(lvZVector);
-        const __vector4 lvNegativePositionVector = {
-            JointSubtract(0.0f, lrBody.wAxis.GetVector().x),
-            JointSubtract(0.0f, lrBody.wAxis.GetVector().y),
-            JointSubtract(0.0f, lrBody.wAxis.GetVector().z),
-            JointSubtract(0.0f, lrBody.wAxis.GetVector().w)};
-        const Vector3 lvNegativePosition(lvNegativePositionVector);
-        const __vector4 lvInversePositionVector = {
-            JointMultiplyAdd(lvNegativePosition.GetVector().x, lvX.GetVector().x,
-                JointMultiplyAdd(lvNegativePosition.GetVector().y, lvY.GetVector().x, JointMultiply(lvNegativePosition.GetVector().z, lvZ.GetVector().x))),
-            JointMultiplyAdd(lvNegativePosition.GetVector().x, lvX.GetVector().y,
-                JointMultiplyAdd(lvNegativePosition.GetVector().y, lvY.GetVector().y, JointMultiply(lvNegativePosition.GetVector().z, lvZ.GetVector().y))),
-            JointMultiplyAdd(lvNegativePosition.GetVector().x, lvX.GetVector().z,
-                JointMultiplyAdd(lvNegativePosition.GetVector().y, lvY.GetVector().z, JointMultiply(lvNegativePosition.GetVector().z, lvZ.GetVector().z))),
-            JointMultiplyAdd(lvNegativePosition.GetVector().x, lvX.GetVector().w,
-                JointMultiplyAdd(lvNegativePosition.GetVector().y, lvY.GetVector().w, JointMultiply(lvNegativePosition.GetVector().z, lvZ.GetVector().w)))};
-        const Vector3 lvInversePosition(lvInversePositionVector);
-        const Vector3 lvPosition = lrJoint.wAxis;
-        Matrix44Affine lResult;
-        lResult.xAxis = JointRotate(lrJoint.xAxis, lvX, lvY, lvZ);
-        lResult.yAxis = JointRotate(lrJoint.yAxis, lvX, lvY, lvZ);
-        lResult.zAxis = JointRotate(lrJoint.zAxis, lvX, lvY, lvZ);
-        {
-            const __vector4 lAggregateValue = {
-            JointMultiplyAdd(lvPosition.GetVector().z, lvZ.GetVector().x, JointMultiplyAdd(lvPosition.GetVector().y, lvY.GetVector().x,
-                JointMultiplyAdd(lvPosition.GetVector().x, lvX.GetVector().x, lvInversePosition.GetVector().x))),
-            JointMultiplyAdd(lvPosition.GetVector().z, lvZ.GetVector().y, JointMultiplyAdd(lvPosition.GetVector().y, lvY.GetVector().y,
-                JointMultiplyAdd(lvPosition.GetVector().x, lvX.GetVector().y, lvInversePosition.GetVector().y))),
-            JointMultiplyAdd(lvPosition.GetVector().z, lvZ.GetVector().z, JointMultiplyAdd(lvPosition.GetVector().y, lvY.GetVector().z,
-                JointMultiplyAdd(lvPosition.GetVector().x, lvX.GetVector().z, lvInversePosition.GetVector().z))),
-            JointMultiplyAdd(lvPosition.GetVector().z, lvZ.GetVector().w, JointMultiplyAdd(lvPosition.GetVector().y, lvY.GetVector().w,
-                JointMultiplyAdd(lvPosition.GetVector().x, lvX.GetVector().w, lvInversePosition.GetVector().w)))};
-            lResult.wAxis = Vector3(lAggregateValue);
-        }
-        return lResult;
-    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -263,129 +188,105 @@ s32 ArticulatedJointPool::CreateJoint(
     ArticulatedJointCreateBuffer* lpJointWorkingBuffer,
     CgsPhysics::RigidBodyId lCabRigidBodyId,
     CgsPhysics::RigidBodyId lTrailerRigidBodyId,
-    const Matrix44Affine& lrCabWorldTransform,
-    const Matrix44Affine& lrTrailerWorldTransform,
+    const Matrix44Affine& lCabWorldTransform,
+    const Matrix44Affine& lTrailerWorldTransform,
     Vector3 lArticulationPointWorldSpace)
 {
-    CGS_ASSERT(lpJointWorkingBuffer != 0, "lpAddJointEvent != NULL"); // :149
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lrCabWorldTransform),
+    CGS_ASSERT_AT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 149);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lCabWorldTransform),
                "RwMathVPU::IsValid( lCabWorldTransform )", KAC_ARTICULATED_JOINT_POOL_FILE, 150);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lrTrailerWorldTransform),
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTrailerWorldTransform),
                "RwMathVPU::IsValid( lTrailerWorldTransform )", KAC_ARTICULATED_JOINT_POOL_FILE, 151);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lArticulationPointWorldSpace),
                "RwMathVPU::IsValid( lArticulationPointWorldSpace )", KAC_ARTICULATED_JOINT_POOL_FILE, 152);
 
-    const s32 liNewJointIndex = mUsedJoints.GetFirstZeroBit();
-    CGS_ASSERT(liNewJointIndex < KI_NUM_JOINTS,
-               "liNewJointIndex < kiMaxArticulatedTrafficVehicles"); // :162
-
+    s32 liNewJointIndex;
     ArticulatedJointId lJointId;
-    const CgsSceneManager::EntityId lCabEntityId = static_cast<u32>(lCabRigidBodyId.GetEntityId());
-    const CgsSceneManager::EntityId lTrailerEntityId = static_cast<u32>(lTrailerRigidBodyId.GetEntityId());
-    lJointId.Set(static_cast<u16>(liNewJointIndex), lCabEntityId, lTrailerEntityId);
+    lJointId.Construct();
 
+    liNewJointIndex = mUsedJoints.GetFirstZeroBit();
+    CGS_ASSERT_STREAM_AT(liNewJointIndex > ArticulatedJointBitArray::KI_INVALID_BITINDEX, "Ran out of articulated joints",
+                         KAC_ARTICULATED_JOINT_POOL_FILE, 162);
+
+    lJointId.Set(static_cast<u16>(liNewJointIndex), lCabRigidBodyId.GetEntityId(), lTrailerRigidBodyId.GetEntityId());
     mUsedJoints.SetBit(static_cast<u32>(liNewJointIndex));
 
     ArticulatedJointCreateBuffer::InAddJoint lAddJointEvent;
-    ConstructArticulatedJoint(&lAddJointEvent, lJointId, lCabRigidBodyId,
-                              lTrailerRigidBodyId, lrCabWorldTransform,
-                              lrTrailerWorldTransform, lArticulationPointWorldSpace);
+    ConstructArticulatedJoint(&lAddJointEvent, lJointId, lCabRigidBodyId, lTrailerRigidBodyId, lCabWorldTransform,
+                              lTrailerWorldTransform, lArticulationPointWorldSpace);
     lpJointWorkingBuffer->FlagJointToBeCreated(liNewJointIndex, lAddJointEvent);
     return liNewJointIndex;
 }
 
-// ConstructArticulatedJoint @0x825D7DD8. The asm keeps this/output/joint/cab/trailer/
-// cab-transform/trailer-transform in r3..r9 and the world hinge in v1. The three
-// handles are full u64 values; the apparent Hex-Rays register pairs are spurious.
+// ConstructArticulatedJoint @0x825D7DD8, DWARF cpp:221. The joint frame is built from the cab's reversed Z axis, its Y axis
+// and the hinge point, then taken into both bodies' spaces.
 void ArticulatedJointPool::ConstructArticulatedJoint(
     CgsPhysics::PhysicsSimulationIO::InAddJoint* lpOutAddJointEvent,
     ArticulatedJointId lJointId,
     CgsPhysics::RigidBodyId lCabRigidBodyId,
     CgsPhysics::RigidBodyId lTrailerRigidBodyId,
-    const Matrix44Affine& lrCabWorldTransform,
-    const Matrix44Affine& lrTrailerWorldTransform,
+    const Matrix44Affine& lCabTransform,
+    const Matrix44Affine& lTrailerTransform,
     Vector3 lWorldSpaceJointPos)
 {
-    CGS_ASSERT_AT(lpOutAddJointEvent != 0, "lpOutAddJointEvent != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 223); // :223
-    CGS_ASSERT_AT(mfSwingAngleDegrees > 0.0f, "mfSwingAngleDegrees > 0.0f", KAC_ARTICULATED_JOINT_POOL_FILE, 224);   // :224
+    CGS_ASSERT_AT(lpOutAddJointEvent != 0, "lpOutAddJointEvent != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 223);
+    CGS_ASSERT_AT(mfSwingAngleDegrees > 0.0f, "mfSwingAngleDegrees > 0.0f", KAC_ARTICULATED_JOINT_POOL_FILE, 224);
 
-    lpOutAddJointEvent->mu64Id = lJointId.mu64RawId;
-    lpOutAddJointEvent->mu64ParentBodyId = static_cast<u64>(lCabRigidBodyId);
-    lpOutAddJointEvent->mu64ChildBodyId = static_cast<u64>(lTrailerRigidBodyId);
+    Vector3 lHingeAxis;
+    Vector3 lHingeCenter;
+    Matrix44Affine lParentToJointTransform;
+    Matrix44Affine lChildToJointTransform;
+    Matrix44Affine lJointTransform;
+    rw::physics::JointFrames* lpJointFrames = lpOutAddJointEvent->mJointFrames.GetObjectPointer();
+    rw::physics::JointLimits* lpJointLimits = lpOutAddJointEvent->mJointLimits.GetObjectPointer();
+    rw::physics::JointHelper lJointHelper;
+
+    lJointTransform.yAxis = lCabTransform.yAxis;
+    lHingeAxis = -lCabTransform.zAxis;
+    lHingeCenter = lWorldSpaceJointPos;
+
+    lpOutAddJointEvent->mu64Id = lJointId;
+    lpOutAddJointEvent->mu64ParentBodyId = lCabRigidBodyId;
+    lpOutAddJointEvent->mu64ChildBodyId = lTrailerRigidBodyId;
     lpOutAddJointEvent->mbSpy = true;
 
-    rw::physics::JointLimits& lrLimits = *lpOutAddJointEvent->mJointLimits.GetObjectPointer();
-    const float kfDegreesToRadians = 0.01745329238474369f; // 0x8208F5F4: 0x3C8EFA35
-    lrLimits.mSwingf = rw::physics::SWING_CONE;
-    lrLimits.mSwinga = mfSwingAngleDegrees * kfDegreesToRadians;
-    lrLimits.mSwingc = XboxMath::XMVectorCos(lrLimits.mSwinga);
-    lrLimits.mVswing = mfMaxSwingVelocityDegrees * kfDegreesToRadians;
-    lrLimits.mTwistf = mfTwistAngleDegrees == 0.0f
-        ? rw::physics::TWIST_LOCKED : rw::physics::TWIST_ARC;
-    lrLimits.mTwista = mfTwistAngleDegrees * kfDegreesToRadians;
-    lrLimits.mTwistc = XboxMath::XMVectorCos(lrLimits.mTwista);
+    lpJointLimits->SetSwingType(rw::physics::SWING_CONE);
+    lpJointLimits->SetSwingAngle(rw::math::fpu::DegToRad(mfSwingAngleDegrees));
+    lpJointLimits->SetSwingVelocityLimit(rw::math::fpu::DegToRad(mfMaxSwingVelocityDegrees));
+
+    if (mfTwistAngleDegrees == 0.0f)
     {
-        const Vector3 lAggregateValue(0.1f, 0.1f, 0.1f);
-        lrLimits.mPprism = lAggregateValue;
+        lpJointLimits->SetTwistType(rw::physics::TWIST_LOCKED);
     }
+    else
     {
-        const Vector3 lAggregateValue(0.1f, 0.1f, 0.1f);
-        lrLimits.mVprism = lAggregateValue;
+        lpJointLimits->SetTwistType(rw::physics::TWIST_ARC);
     }
-    lrLimits.mVtwist = mfMaxTwistVelocityDegrees * kfDegreesToRadians;
+    lpJointLimits->SetTwistAngle(rw::math::fpu::DegToRad(mfTwistAngleDegrees));
+    lpJointLimits->SetTwistVelocityLimit(rw::math::fpu::DegToRad(mfMaxTwistVelocityDegrees));
+    lpJointLimits->SetPositionLimit(Vector3(0.1f, 0.1f, 0.1f));
+    lpJointLimits->SetLinearVelocityLimit(Vector3(0.1f, 0.1f, 0.1f));
 
-    // 0x825D7EA4 / 0x825D7F30..0x825D8018: vxor negation of cab.At(),
-    // y/z/x/w swizzles and a multiply/nmsub cross, then unguarded Normalize.
-    const __vector4 lvCabZ = __lvx(&lrCabWorldTransform.zAxis, 0);
-    CGS_ALIGN(16) const u32 lauSign[4] = {0x80000000u, 0x80000000u, 0x80000000u, 0x80000000u};
-    const __vector4 lvSign = __lvx(lauSign, 0);
-    Vector3 lvHingeAxis;
-    __stvx(__vxor(lvCabZ, lvSign), &lvHingeAxis, 0);
-    const Vector3 lvUp = lrCabWorldTransform.yAxis;
-    const __vector4 ha = __lvx(&lvHingeAxis, 0), up = __lvx(&lvUp, 0);
-    const __vector4 ayzx = {ha.y,ha.z,ha.x,ha.w}, bzxy = {up.z,up.x,up.y,up.w};
-    const __vector4 azxy = {ha.z,ha.x,ha.y,ha.w}, byzx = {up.y,up.z,up.x,up.w};
-    const __vector4 cross = __vnmsubfp(ayzx, bzxy, __vmulfp(azxy, byzx));
-    const __vector4 lengthSquared = __vmsum3fp(cross, cross);
-    const __vector4 half = {0.5f,0.5f,0.5f,0.5f}, one = {1.0f,1.0f,1.0f,1.0f};
-    __vector4 estimate = __vrsqrtefp(lengthSquared);
-    for (s32 i = 0; i < 2; ++i)
     {
-        const __vector4 square = __vmulfp(estimate, estimate);
-        const __vector4 halfEstimate = __vmulfp(estimate, half);
-        const __vector4 residual = __vnmsubfp(lengthSquared, square, one);
-        estimate = __vmaddfp(halfEstimate, residual, estimate);
+        Matrix44Affine lPreRotate;
+        lPreRotate.SetIdentity();
+        lPreRotate.wAxis = lHingeCenter;
+        lPreRotate.yAxis = lJointTransform.yAxis;
+        lPreRotate.xAxis = lHingeAxis;
+        lPreRotate.zAxis = rw::math::vpu::Normalize(rw::math::vpu::Cross(lHingeAxis, lJointTransform.yAxis));
+        lJointTransform = rw::math::vpu::OrthoNormalize3x3(lPreRotate);
     }
-    Vector3 lvCross;
-    __stvx(__vmulfp(cross, estimate), &lvCross, 0);
 
-    Matrix44Affine lJointTransform;
-    lJointTransform.xAxis = lvHingeAxis;
-    lJointTransform.yAxis = lvUp;
-    lJointTransform.zAxis = lvCross;
-    lJointTransform.wAxis = lWorldSpaceJointPos;
-    lJointTransform = rw::math::vpu::OrthoNormalize3x3(lJointTransform); // bl 0x82203B28
+    lParentToJointTransform = lJointTransform * rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lCabTransform);
+    lChildToJointTransform = lJointTransform * rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lTrailerTransform);
 
-    const Matrix44Affine lParentToJointTransform = JointFrameInBodySpace(lJointTransform, lrCabWorldTransform);
-    const Matrix44Affine lChildToJointTransform = JointFrameInBodySpace(lJointTransform, lrTrailerWorldTransform);
-    rw::physics::JointFrames& lrFrames = *lpOutAddJointEvent->mJointFrames.GetObjectPointer();
-    const Matrix33 lChildAngular(lChildToJointTransform.xAxis,
-                                 lChildToJointTransform.yAxis,
-                                 lChildToJointTransform.zAxis);
-    lrFrames.SetChildAngularFrame(lChildAngular);
-    const Matrix33 lParentAngular(lParentToJointTransform.xAxis,
-                                  lParentToJointTransform.yAxis,
-                                  lParentToJointTransform.zAxis);
-    lrFrames.SetParentAngularFrame(lParentAngular);
-    const Matrix33 lParentLinear(lrCabWorldTransform.xAxis,
-                                 lrCabWorldTransform.yAxis,
-                                 lrCabWorldTransform.zAxis);
-    lrFrames.SetParentLinearFrame(lParentLinear);
-    lrFrames.SetChildPosition(lChildToJointTransform.wAxis);
-    lrFrames.SetParentPosition(lParentToJointTransform.wAxis);
+    lpJointFrames->SetChildAngularFrame(lJointHelper.ConvertTo3x3(lChildToJointTransform));
+    lpJointFrames->SetParentAngularFrame(lJointHelper.ConvertTo3x3(lParentToJointTransform));
+    lpJointFrames->SetParentLinearFrame(lJointHelper.ConvertTo3x3(lCabTransform));
+    lpJointFrames->SetChildPosition(lChildToJointTransform.wAxis);
+    lpJointFrames->SetParentPosition(lParentToJointTransform.wAxis);
 
-    const u16 lu16JointIndex = static_cast<u16>(lJointId.mu64RawId); // clrlwi r11,r22,16
-    maJoints[lu16JointIndex].Set(lParentToJointTransform, lJointId);
+    maJoints[lJointId.GetJointPoolIndex()].Set(lParentToJointTransform, lJointId);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -477,7 +378,7 @@ void ArticulatedJointPool::RemoveJoint(ArticulatedJointCreateBuffer* lpJointWork
                          KAC_ARTICULATED_JOINT_POOL_FILE, 324);
 
     ArticulatedJointCreateBuffer::InRemoveJoint lRemoveJointEvent;
-    lRemoveJointEvent.mu64Id = GetJoint(liJointIndex)->GetJointId().mu64RawId;   // ld 0x40 / std
+    lRemoveJointEvent.mu64Id = GetJoint(liJointIndex)->GetJointId();   // ld 0x40 / std
     lpJointWorkingBuffer->FlagJointToBeRemoved(liJointIndex, lRemoveJointEvent);
 
     mUsedJoints.UnSetBit(static_cast<u32>(liJointIndex));
@@ -544,16 +445,6 @@ namespace Vehicle
     ArticulatedJointId ArticulatedJoint::GetJointId() const
     {
         return mJointId;
-    }
-
-    u16 ArticulatedJointId::GetJointPoolIndex() const
-    {
-        return static_cast<u16>(mu64RawId & 0xFFFFull);
-    }
-
-    u16 ArticulatedJointId::GetTrailerVehicleIndex() const
-    {
-        return static_cast<u16>((mu64RawId >> 16) & 0xFFFFull);
     }
 
     // FLAG: leArticulatedType is the caller's PhysicalTrafficVehicle::EArticulatedVehicleType

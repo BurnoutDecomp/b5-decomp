@@ -106,7 +106,6 @@ namespace Vehicle
         const f32 KF_GRINDING_DURATION_FOR_GUI_SECONDS       = 1.0f;   // flt_82001C98 (both grind arms)
         const f32 KF_OTHER_GRINDING_TAKEDOWN_SECONDS         = 2.0f;   // flt_82001D9C (rival-grinds-player arm)
         const f32 KF_RUBBING_DURATION_FOR_GUI_SECONDS        = 0.8f;   // flt_8208F9C8
-        const f32 KF_GRINDING_TAKEDOWN_NORMAL_STRESS_SQ      = 0.01f;  // flt_82002138 (f1 into InstantTakedown)
 
         // 0x82FB7F30 / 0x82FB7FB0 / 0x82FB9C30 (dynamic-init splats, see the file banner) are KVF_SHOW_TIME_PLAYER_SLAM_POWER,
         // KVF_SHOW_TIME_TRAFFIC_SLAM_POWER (BrnVehicleManager.cpp:156 / :158) and KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE (:4569).
@@ -523,7 +522,7 @@ namespace Vehicle
                         InstantTakedown(lVictimId, lAggressorId,
                                         vpu::Normalize(lvOffset),                                  // v1 (vmsum3fp/vrsqrtefp cascade)
                                         lvOffset,                                                  // v2 (the raw difference)
-                                        KF_GRINDING_TAKEDOWN_NORMAL_STRESS_SQ,                     // f1 flt_82002138
+                                        0.01f /* 0x82002138 */,                     // f1 flt_82002138
                                         lpRequestOutputInterface, lpVehicleManagerOutputInterface,
                                         lpVehicleOutputInterface, lpDeformationInterface,
                                         BrnGameState::E_TAKEDOWN_GRINDING);                        // stw 1, var_C4
@@ -558,7 +557,7 @@ namespace Vehicle
                                                            maRaceCarVehicles[liCar].GetPosition());         // v11 lvx128 r25
                     InstantTakedown(lVictimId, lAggressorId,
                                     vpu::Normalize(lvOffset), lvOffset,
-                                    KF_GRINDING_TAKEDOWN_NORMAL_STRESS_SQ,
+                                    0.01f /* 0x82002138 */,
                                     lpRequestOutputInterface, lpVehicleManagerOutputInterface,
                                     lpVehicleOutputInterface, lpDeformationInterface,
                                     BrnGameState::E_TAKEDOWN_GRINDING);                            // stw 1, var_C4
