@@ -34,27 +34,13 @@ namespace BrnGameState
 
 using BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface;
 
-// ============================================================================
-// Perf-monitor handles registered by Construct (X360 dword_82CDB928..938). File-scope to match
-// the binary (the DWARF spells them class-scope statics miPreWorldUpdatePM..miSpikeTrigger2 at
-// BrnTriggerQueryManager.h:261-266, but the X360 emits them as file-scope globals).
-// ============================================================================
-static s32 gsiPreWorldUpdatePM  = -1;
-static s32 gsiPostWorldUpdatePM = -1;
-static s32 gsiUpdateTriggersPM  = -1;
-static s32 gsiSpikeTrigger1     = -1;
-static s32 gsiSpikeTrigger2     = -1;
-
-// ARTIST 0x82364BF0 constructor's monitor registrations. AddMonitor reads r3/r4/r5/f1/r7;
-// r6 is the ABI's FP argument hole, not a parent handle.
-static void RegisterTriggerQueryMonitors()
-{
-    gsiPreWorldUpdatePM  = CgsDev::PerfMonCpu::AddMonitor("TriggerQueryManager PreWorld",  CgsDev::E_PMP_5, false, 1.0f, true);
-    gsiPostWorldUpdatePM = CgsDev::PerfMonCpu::AddMonitor("TriggerQueryManager PostWorld", CgsDev::E_PMP_5, false, 1.0f, true);
-    gsiUpdateTriggersPM  = CgsDev::PerfMonCpu::AddMonitor("Update Triggers",               CgsDev::E_PMP_5, false, 1.0f, true);
-    gsiSpikeTrigger1     = CgsDev::PerfMonCpu::AddMonitor("Spike Trigger 1",               CgsDev::E_PMP_5, false, 1.0f, true);
-    gsiSpikeTrigger2     = CgsDev::PerfMonCpu::AddMonitor("Spike Trigger 2",               CgsDev::E_PMP_5, false, 1.0f, true);
-}
+// The performance monitors Construct registers (ARTIST 0x82CDB928..0x82CDB938), class-scope statics in DWARF
+// (BrnTriggerQueryManager.h:261..:266).
+s32 TriggerQueryManager::miPreWorldUpdatePM  = -1;
+s32 TriggerQueryManager::miPostWorldUpdatePM = -1;
+s32 TriggerQueryManager::miUpdateTriggersPM  = -1;
+s32 TriggerQueryManager::miSpikeTrigger1     = -1;
+s32 TriggerQueryManager::miSpikeTrigger2     = -1;
 
 // One-shot guard: the road-limit-region validation sweep runs only once for the loaded
 // TriggerData (X360 byte_82FAE278). File-scope to match the binary.
@@ -124,45 +110,34 @@ void TriggerQueryManager::Construct(BrnProgression::ProgressionManager* lpProgre
     if (!lpTakedownManager) { CgsDev::Assert::BeginAssert(); CgsDev::Assert::FireAssert("lpTakedownManager != NULL", CGS_ASSERT_LOCATION(lpcFile, 78)); CgsDev::Assert::EndAssert(); }
     if (!lpRoadRulesManager) { CgsDev::Assert::BeginAssert(); CgsDev::Assert::FireAssert("lpRoadRulesManager != NULL", CGS_ASSERT_LOCATION(lpcFile, 79)); CgsDev::Assert::EndAssert(); }
 
-    // Empty every embedded array (live-count word -> 0). The reserved-preamble arrays
-    // (maSoundActions/maLastPlayerTriggers/maLastFrameTriggers) are Construct'd in the full build
-    // at +896/+1492/+1560/+1564; the two modelled here are the ones later code touches.
+    u32 luIndex;   // DWARF cpp:81
+
+    // PS3 cpp:83..:118; the array counts in ARTIST's order (0x82364D14..0x82364D28).
     meTriggerLoadStage = E_TRIGGER_LOAD_NOT_STARTED;
-    maSoundActions.Construct();      // ARTIST82364D14, count at896
-    const Vector3 lZeroPosition(0.0f, 0.0f, 0.0f);
-    for (s32 i = 0; i < 8; ++i) maActiveRaceCarPosLastFrame[i] = lZeroPosition;
-    maActiveTriggers.Construct();      // X360: stw 0 @ +1424
-    mLandmarkIndexArray.Construct();   // X360: stw 0 @ +1864
-    // ⭐ [bugwave 2026-08-23] DEFECT FIX, not an addition. The comment above used to say these
-    // two "are Construct'd in the full build" and leave them alone -- but the X360 Construct's
-    // zero-store loop covers +1492 and +1560 as well, and Array<T,N>'s live-count word carries a
-    // -1 UNCONSTRUCTED sentinel until Construct/Clear runs. With the player-trigger fan-out below
-    // now live, GetLength() on either of these would fire the console's own "Array used before
-    // Construct/Clear was called" assert (CgsArray.h:336) on the very first frame.
-    maLastPlayerTriggers.Construct();  // X360: stw 0 @ +1492
-    maLastFrameTriggers.Construct();   // X360: stw 0 @ +1560
-
-    // Cached refresh position (X360: stvx128 v0 zero store @ +1776).
+    mbTriggersUpdated  = false;
+    for (luIndex = 0; luIndex < 8; ++luIndex)
     {
-        const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-        mLastPlayerPosition = lAggregateValue;
+        maActiveRaceCarPosLastFrame[luIndex].SetZero();
     }
-
-    // Dirty/region flags + invalid traffic-light id.
-    mbTriggersUpdated            = false;   // X360: stb 0 @ +1808
-    mbPlayerInTrafficLightRegion = false;   // X360: stb 0 @ +1809
-    mPlayerCurrentTrafficLightId.SetInvalid(); // X360: stw -1 @ +1812 (DWARF BrnTriggerQueryManager.cpp:34)
-
-    // Injected managers.
-    mpProgressionManager = lpProgressionManager;   // X360: stw a2 @ +1816
-    mpTakedownManager    = lpTakedownManager;        // X360: stw a3 @ +1820
-    mpRoadRulesManager   = lpRoadRulesManager;        // X360: stw a4 @ +1824
-
-    // Look-ahead bools (X360: stb 1 @ +1868 / +1869).
+    maSoundActions.Construct();
+    maLastPlayerTriggers.Construct();
+    maLastFrameTriggers.Construct();
+    maActiveTriggers.Construct();
+    mLastPlayerPosition = Vector3(0.0f, 0.0f, 0.0f);
+    mbPlayerInTrafficLightRegion = false;
+    mPlayerCurrentTrafficLightId.SetInvalid();   // DWARF BrnTriggerQueryManager.cpp:34
+    mpProgressionManager = lpProgressionManager;
+    mpTakedownManager    = lpTakedownManager;
+    mpRoadRulesManager   = lpRoadRulesManager;
+    mLandmarkIndexArray.Construct();
     mbDoSoundLookAheadThisFrame = true;
     mbCarHasTeleported          = true;
 
-    RegisterTriggerQueryMonitors();
+    miPreWorldUpdatePM  = CgsDev::PerfMonCpu::AddMonitor("TriggerQueryManager PreWorld",  CgsDev::E_PMP_5, false, 1.0f, true);
+    miPostWorldUpdatePM = CgsDev::PerfMonCpu::AddMonitor("TriggerQueryManager PostWorld", CgsDev::E_PMP_5, false, 1.0f, true);
+    miUpdateTriggersPM  = CgsDev::PerfMonCpu::AddMonitor("Update Triggers",               CgsDev::E_PMP_5, false, 1.0f, true);
+    miSpikeTrigger1     = CgsDev::PerfMonCpu::AddMonitor("Spike Trigger 1",               CgsDev::E_PMP_5, false, 1.0f, true);
+    miSpikeTrigger2     = CgsDev::PerfMonCpu::AddMonitor("Spike Trigger 2",               CgsDev::E_PMP_5, false, 1.0f, true);
 }
 
 // ============================================================================
@@ -201,7 +176,7 @@ void TriggerQueryManager::UpdateTriggers(
         gsbRoadLimitRegionsValidated = true;
     }
 
-    CgsDev::PerfMonCpu::StartMonitor(gsiUpdateTriggersPM);
+    CgsDev::PerfMonCpu::StartMonitor(miUpdateTriggersPM);
 
     // The world trigger-management input interface (write-locked; X360 GetTriggerManagementInput-
     // Interface returns OutputBuffer+0x9050). AddTriggerRegion is a member of the world-side
@@ -273,7 +248,7 @@ void TriggerQueryManager::UpdateTriggers(
                 lpTriggerInterface->RemoveTrigger(lTriggerId);
             }
 
-            CgsDev::PerfMonCpu::StartMonitor(gsiSpikeTrigger2);
+            CgsDev::PerfMonCpu::StartMonitor(miSpikeTrigger2);
 
             // Empty the active set and rebuild it from the regions near the player.
             maActiveTriggers.Clear();
@@ -313,7 +288,7 @@ void TriggerQueryManager::UpdateTriggers(
                 }
             }
 
-            CgsDev::PerfMonCpu::StopMonitor(gsiSpikeTrigger2);
+            CgsDev::PerfMonCpu::StopMonitor(miSpikeTrigger2);
 
             // Cache the player position used for this rebuild.
             mLastPlayerPosition = lPlayerPosition;
@@ -322,7 +297,7 @@ void TriggerQueryManager::UpdateTriggers(
     }
 
     mbTriggersUpdated = true;
-    CgsDev::PerfMonCpu::StopMonitor(gsiUpdateTriggersPM);
+    CgsDev::PerfMonCpu::StopMonitor(miUpdateTriggersPM);
 }
 
 // ============================================================================
@@ -465,7 +440,7 @@ void TriggerQueryManager::PreWorldUpdate(
 {
     u32 luTriggerIndex;   // DWARF :320, the fan-out's index, declared ahead of the car loop (:327)
 
-    CgsDev::PerfMonCpu::StartMonitor(gsiPreWorldUpdatePM);
+    CgsDev::PerfMonCpu::StartMonitor(miPreWorldUpdatePM);
     UpdateTriggers(lpOutput, lpActiveRaceCarInterface);
     SubmitTriggerQueries(lpOutput, lpActiveRaceCarInterface);
 
@@ -524,7 +499,7 @@ void TriggerQueryManager::PreWorldUpdate(
     maLastFrameTriggers.AppendArray(maLastPlayerTriggers);
     maLastPlayerTriggers.Clear();                         // stw 0, 0x5D4(r29)
 
-    CgsDev::PerfMonCpu::StopMonitor(gsiPreWorldUpdatePM);
+    CgsDev::PerfMonCpu::StopMonitor(miPreWorldUpdatePM);
 }
 
 // ============================================================================
@@ -802,7 +777,7 @@ void TriggerQueryManager::PostWorldUpdate(
 {
     using GameStateModuleIO::SoundTriggerAction;
     using BrnWorld::TriggerEntityModuleIO::OutLineTestResultEvent;
-    CgsDev::PerfMonCpu::StartMonitor(gsiPostWorldUpdatePM);
+    CgsDev::PerfMonCpu::StartMonitor(miPostWorldUpdatePM);
     CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 408);
     const BrnWorld::TriggerEntityModuleIO::TriggerEntityModuleOutputInterface* lpTriggerResults = lpInput->GetTriggerEntityOutputInterface();
     CGS_ASSERT_AT(lpTriggerResults != NULL, "lpTriggerResults != NULL", CGS_ARTIST_FILE, 412);
@@ -909,7 +884,7 @@ void TriggerQueryManager::PostWorldUpdate(
         mCachedLookAheadSoundAction.muActiveTriggers = 0;
     }
     CheckSoundActions(lpActiveRaceCarInterface);
-    CgsDev::PerfMonCpu::StopMonitor(gsiPostWorldUpdatePM);
+    CgsDev::PerfMonCpu::StopMonitor(miPostWorldUpdatePM);
 }
 
 }

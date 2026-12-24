@@ -2336,6 +2336,12 @@ bool ProgressionManager::PlayerHasFinishedLastRank() const
     return static_cast<s32>(mi8ProgressionRank) == liRankCount;
 }
 
+// ProgressionManager::GetLastProgressionRank (DWARF h:196, PS3 0x24D4E4 cpp:3640): inlined at every ARTIST caller.
+s8 ProgressionManager::GetLastProgressionRank() const
+{
+    return static_cast<s8>(mpProgressionData->GetProgressionRankCount() - 1);
+}
+
 // ------------------------------------------------------------------------------------
 // ProgressionManager::SetTrainingManager
 // Installer for the X360 +133440 back-pointer (see the member's banner). No console symbol:
@@ -2442,7 +2448,7 @@ void ProgressionManager::OnEventFinishUpdateProfile(GsmIO::GameActionQueue* lpGa
                     lpCarData->SetUnlockDeformationAmount(KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT);
                     UnlockDerivedCarCollection(lDerivedCarArray);
 
-                    if (static_cast<s8>(mpProgressionData->GetProgressionRankCount() - 1) == static_cast<s8>(mi8ProgressionRank))
+                    if (GetLastProgressionRank() == mi8ProgressionRank)
                     {
                         mbCheckAllWinTypesPending = false;
                         mbCheckAllWinTypesArmed = true;
@@ -2463,7 +2469,7 @@ void ProgressionManager::OnEventFinishUpdateProfile(GsmIO::GameActionQueue* lpGa
                                     ProfileEvent::E_FLAG_WON_EVENT_BEFORE);
                 lpEvent->EnableFlags(ProfileEvent::E_FLAG_RANK_WIN | ProfileEvent::E_FLAG_WON_EVENT_BEFORE);
 
-                if (static_cast<s8>(mpProgressionData->GetProgressionRankCount() - 1) == static_cast<s8>(mi8ProgressionRank))
+                if (GetLastProgressionRank() == mi8ProgressionRank)
                 {
                     mbCheckAllWinTypesPending = false;
                     mbCheckAllWinTypesArmed = true;
@@ -3205,15 +3211,16 @@ void ProgressionManager::Construct(BrnGameState::CarSelectManager* lpCarSelectMa
     mbHackEventNumberActive = false;                     // +0x2096E
     mi8HackEventRankNumber = 0;                          // +0x2096D
     mQueueOfTrophyCarUnLocks.Construct();                     // +0x208C8 (`stwx 0`, the count word)
-    mfTimeTillAllEventTypeCompleteHudMessage = KF_HUD_MESSAGE_HOLD_CLEARED;   // +0x2097C
-    miMaxCarCount            = 0;                     // +0x2095C (DWARF miMaxCarCount -- see below)
-    mbCheckAllWinTypesPending    = false;                 // +0x20975
+    // PS3 cpp:170..:183, in line order.
     ClearRankUpCache();                                  // +0x20970 and +0x20960
+    miMaxCarCount            = 0;                         // +0x2095C
+    mbCheckAllWinTypesPending    = false;                 // +0x20975
     mbCheckAllWinTypesArmed      = false;                 // +0x20976
-    mbNeedToShowAllRivalsBeatenMessage   = false;         // +0x20980
-    mbShowShutDownAllIfNeeded            = false;         // +0x20981
-    mfTimeTillShowAllRivalsBeatenMessage = KF_HUD_MESSAGE_HOLD_CLEARED;       // +0x20984
     meModeToCheckForAllWinTypes  = RaceEventData::E_MODE_INVALID;                    // +0x20978, `li r8, -1` as a WORD
+    mfTimeTillAllEventTypeCompleteHudMessage = KF_HUD_MESSAGE_HOLD_CLEARED;   // +0x2097C
+    mbNeedToShowAllRivalsBeatenMessage   = false;         // +0x20980
+    mfTimeTillShowAllRivalsBeatenMessage = KF_HUD_MESSAGE_HOLD_CLEARED;       // +0x20984
+    mbShowShutDownAllIfNeeded            = false;         // +0x20981
     mbAutosaveRequested          = false;                 // +0x2096F
 
     // 0x8237A8C8 / 0x8237A8F4 -- the two CPU monitors, then the console's own >= 0 asserts.
@@ -3845,15 +3852,18 @@ void ProgressionManager::ClearMedalsOnRankUp()
 {
     // ARTIST 0x823705F0 / 0x823706A8 call ResourcePtr<ProgressionData>::operator-> directly (no
     // HasMemoryResource test), as every other reader of the resource does.
-    if (static_cast<s32>(mi8ProgressionRank) ==
-        static_cast<s32>(mpProgressionData->GetProgressionRankCount()))
+    // DWARF cpp:4248 / :4249.
+    u32 luIndex;
+    u32 luEventCount;
+
+    if (PlayerHasFinishedLastRank())
     {
         return;
     }
 
-    const u32 luEventCount = mProfile.GetEventCount();
+    luEventCount = mProfile.GetEventCount();
 
-    for (u32 luIndex = 0; luIndex < luEventCount; ++luIndex)
+    for (luIndex = 0; luIndex < luEventCount; ++luIndex)
     {
         const ProfileEvent* lpProfileEvent = mProfile.GetEvent(luIndex);
         if (lpProfileEvent == 0)
@@ -3899,6 +3909,15 @@ void ProgressionManager::ClearMedalsOnRankUp()
 // `addi r11, r11, 0x280 / cmplwi r11, 0 / bne` -- a null test on the FOUND record's address, which
 // can never be null. It is the else-arm of the found/not-found fork, nothing more.
 // --------------------------------------------------------------------------------------------
+void ProgressionManager::UnlockCar(CgsID lCarToUnlock)
+{
+    // PS3 0x25ECC0 cpp:2215; ARTIST only holds inlined copies (0x8237C010..0x8237C070, `li r5, 0`).
+    if (!mProfile.FindCar(lCarToUnlock))
+    {
+        AddCar(lCarToUnlock, CarData::E_UNLOCK_TYPE_UNLOCK);
+    }
+}
+
 void ProgressionManager::UnlockDefaultPlayerCars()
 {
     // DWARF BrnProgressionManager.cpp:4322: one local, luFreeCarIndex (:4324); the calls are GetPlayerCarId and
@@ -3906,11 +3925,7 @@ void ProgressionManager::UnlockDefaultPlayerCars()
     // every pass).
     for (u32 luFreeCarIndex = 0; luFreeCarIndex < mpProgressionData->GetPlayerCarIdCount(); ++luFreeCarIndex)
     {
-        if (mProfile.FindCar(mpProgressionData->GetPlayerCarId(luFreeCarIndex)) == 0)
-        {
-            AddCar(mpProgressionData->GetPlayerCarId(luFreeCarIndex), CarData::E_UNLOCK_TYPE_UNLOCK);   // `li r5, 0`
-        }
-
+        UnlockCar(mpProgressionData->GetPlayerCarId(luFreeCarIndex));   // PS3 cpp:4329
         mProfile.SetCarUnlockAlreadyShown(mpProgressionData->GetPlayerCarId(luFreeCarIndex));
     }
 }
@@ -4042,12 +4057,12 @@ void ProgressionManager::UpdatePlayerMedals(GsmIO::GameActionQueue* lpGameAction
     u32 luSpecialEventsWonBefore;
     s32 liWinsForNextRank;
     s8 li8TestRank;
-    const s8 liTopRankIndex = static_cast<s8>(static_cast<s8>(mpProgressionData->GetProgressionRankCount()) - 1);
+    const s8 liTopRankIndex = GetLastProgressionRank();
 
     mProfile.GetTotalWinCount(luRankWin, luNonRankWin, luSpecialEventsWonBefore);
     luTotalWinsForCurrentRank = mi8ProgressionRank == liTopRankIndex
         ? luRankWin + luSpecialEventsWonBefore : luRankWin;
-    li8TestRank = static_cast<s32>(mi8ProgressionRank) == static_cast<s32>(mpProgressionData->GetProgressionRankCount())
+    li8TestRank = PlayerHasFinishedLastRank()
         ? mi8ProgressionRank : CalculateRankFromMedalTotal(luTotalWinsForCurrentRank);
 
     if (li8TestRank > mi8ProgressionRank)
@@ -4076,7 +4091,7 @@ void ProgressionManager::UpdatePlayerMedals(GsmIO::GameActionQueue* lpGameAction
     lSendPlayerMedalAction.mi16Field04 = static_cast<s16>(luSpecialEventsWonBefore);
     CGS_ASSERT_AT(mi8ProgressionRank >= 0, "mi8CurrentProgressionRank >= 0", KAC_PROGMGR_FILE, 723);
 
-    if (static_cast<s32>(mi8ProgressionRank) != static_cast<s32>(mpProgressionData->GetProgressionRankCount()))
+    if (!PlayerHasFinishedLastRank())
     {
         liWinsForNextRank = static_cast<s32>(GetTotalWinsForNextRank() - luTotalWinsForCurrentRank);
         if (liWinsForNextRank < 0)

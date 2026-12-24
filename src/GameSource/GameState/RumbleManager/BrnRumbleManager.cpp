@@ -40,6 +40,7 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h" // BrnPhysics::Vehicle::EVehicleDrivenWheel
 #include "GameSource/World/BrnEntityTypes.h"                                           // BrnWorld::E_ENTITYTYPE_WORLD (UpdateImpacts' world-contact scale)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                     // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                                    // CGS_ASSERT_STREAM_AT's message stream
 #include "rw/math/vpu/vector3_operation.h"                                             // rw::math::vpu::Magnitude (UpdateImpacts)
 #include "rw/math/fpu/scalar_operation.h"                                              // rw::math::fpu::Clamp / Max / Abs (UpdateImpacts, UpdateSurfaceRumble)
 #include "GameSource/AttribSys/Generated/classes/surface.h"                             // Attrib::Gen::surface (UpdateSurfaceRumble)
@@ -70,12 +71,6 @@ namespace BrnGameState
     const s32 KN_RUMBLE_VEHICLE_IMPACT_PRIORITY = 1001;   // 0x3E9 @0x823796DC
     const s32 KN_LANDING_RUMBLE_PRIORITY        = 1002;   // 0x3EA @0x82386B94
     const s32 KN_CRASH_RUMBLE_PRIORITY          = 1010;   // 0x3F2 @0x82386B24
-
-    // The entity word's owner (entity-type) byte is bits [24..31]. UpdateImpacts reads it as a
-    // BIG-ENDIAN byte load of the contact's mEntityIdB (`lbz r11, 4(r3)` @0x82379460 -- +4 is the
-    // word's most significant byte on the X360); on this little-endian host the same byte is the
-    // shift, never a byte-offset read (which would land on the LEAST significant byte).
-    static const u32 KU_ENTITY_ID_OWNER_SHIFT = 24;
 
     // Attrib::DefaultDataArea(0x18) -- the zeroed RefSpec UpdateSurfaceRumble falls back to when the
     // surface list has no element at an index (`li r3, 0x18` @0x82378B60 / 0x82378CF4 / 0x82378EC8 /
@@ -132,11 +127,7 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     bool RumbleManager::Prepare()
     {
-        // The X360 walks the driven-wheel enum front-left..rear-right; the inlined
-        // BrnPhysics::Vehicle::operator++(EVehicleDrivenWheel&) (BrnSimpleVehiclePhysics.h:332)
-        // asserts the post-increment index stays within eNumDrivenWheels. Reproduced inline
-        // here because that operator is not yet homed -- it never trips for the fixed 4-wheel
-        // walk, but the asm fires it, so the assert is preserved.
+        // The driven-wheel enum's operator++ asserts the index stays within eNumDrivenWheels.
         BrnPhysics::Vehicle::EVehicleDrivenWheel leWheelIndex = BrnPhysics::Vehicle::eFrontLeftWheel;
         do
         {
@@ -145,9 +136,7 @@ namespace BrnGameState
             manRumbleID[leWheelIndex]            = -1;
             mafRumbleVolume[leWheelIndex]        = 0.0f;
 
-            leWheelIndex = static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(leWheelIndex + 1);
-            CGS_ASSERT_AT(leWheelIndex <= BrnPhysics::Vehicle::eNumDrivenWheels,
-                       "leEnumIndex <= eNumDrivenWheels", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnSimpleVehiclePhysics.h", 332);
+            leWheelIndex++;
         }
         while (leWheelIndex < BrnPhysics::Vehicle::eNumDrivenWheels);
 
@@ -354,21 +343,20 @@ namespace BrnGameState
                 const_cast<Attrib::Collection*>(static_cast<Attrib::RefSpec*>(lpSampleSurfaceRef)->GetCollection()), 0);
             const Vector4 lSampleColour = lSampleSurface.DebugRenderColor();
             const bool lbSampleColourIsZero = rw::math::vpu::IsZero(lSampleColour);
-            CGS_ASSERT(!lbSampleColourIsZero, "Surface list appears to be corrupt");   // :376
+            // ARTIST 0x82378BC8..0x82378C28: the message is streamed into the assert buffer, line 376.
+            CGS_ASSERT_STREAM_AT(!lbSampleColourIsZero, "Surface list appears to be corrupt", CGS_ARTIST_FILE, 376);
         }
 
         const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
             lpActiveRaceCarInterface->GetRaceCarState(lePlayerCarIndex);
 
-        for (EVehicleDrivenWheel leWheelIndex = eFrontLeftWheel; leWheelIndex < eNumDrivenWheels; )
+        for (EVehicleDrivenWheel leWheelIndex = eFrontLeftWheel; leWheelIndex < eNumDrivenWheels; leWheelIndex++)
         {
             mau8SurfaceID[leWheelIndex]          = 0xFF;
             mau8NumWheelsOnSurface[leWheelIndex] = 0;
-            leWheelIndex = static_cast<EVehicleDrivenWheel>(leWheelIndex + 1);
-            CGS_ASSERT(leWheelIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels");
         }
 
-        for (EVehicleDrivenWheel leWheelIndex = eFrontLeftWheel; leWheelIndex < eNumDrivenWheels; )
+        for (EVehicleDrivenWheel leWheelIndex = eFrontLeftWheel; leWheelIndex < eNumDrivenWheels; leWheelIndex++)
         {
             const BrnPhysics::Vehicle::Wheel::RoadContact& lrRoadContact = lpRaceCarState->maWheels[leWheelIndex].mRoadContact;
             if (lrRoadContact.mbLineTestIsValid && lrRoadContact.mbIsOnGround)
@@ -399,23 +387,20 @@ namespace BrnGameState
                             ++mau8NumWheelsOnSurface[leSurfaceListIndex];
                             break;
                         }
-                        leSurfaceListIndex = static_cast<EVehicleDrivenWheel>(leSurfaceListIndex + 1);
-                        CGS_ASSERT(leSurfaceListIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels");
+                        leSurfaceListIndex++;
                     }
                     CGS_ASSERT_AT(leSurfaceListIndex < eNumDrivenWheels,
                                "leSurfaceListIndex < BrnPhysics::Vehicle::eNumDrivenWheels", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/RumbleManager/BrnRumbleManager.cpp", 433);   // :433
                 }
             }
-            leWheelIndex = static_cast<EVehicleDrivenWheel>(leWheelIndex + 1);
-            CGS_ASSERT(leWheelIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels");
         }
 
-        for (EVehicleDrivenWheel leRumbleListIndex = eFrontLeftWheel; leRumbleListIndex < eNumDrivenWheels; )
+        for (EVehicleDrivenWheel leRumbleListIndex = eFrontLeftWheel; leRumbleListIndex < eNumDrivenWheels; leRumbleListIndex++)
         {
             if (manRumbleID[leRumbleListIndex] >= 0)
             {
                 bool lbRumbleFound = false;
-                for (EVehicleDrivenWheel leSurfaceListIndex = eFrontLeftWheel; leSurfaceListIndex < eNumDrivenWheels; )
+                for (EVehicleDrivenWheel leSurfaceListIndex = eFrontLeftWheel; leSurfaceListIndex < eNumDrivenWheels; leSurfaceListIndex++)
                 {
                     if (mau8NumWheelsOnSurface[leSurfaceListIndex] != 0
                         && manRumbleID[leRumbleListIndex] == static_cast<s32>(mau8SurfaceID[leSurfaceListIndex]))
@@ -423,8 +408,6 @@ namespace BrnGameState
                         lbRumbleFound = true;
                         break;
                     }
-                    leSurfaceListIndex = static_cast<EVehicleDrivenWheel>(leSurfaceListIndex + 1);
-                    CGS_ASSERT(leSurfaceListIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels");
                 }
 
                 if (!lbRumbleFound || mbRumblePaused || mbInPictureParadise
@@ -461,27 +444,23 @@ namespace BrnGameState
                     ChangeRumbleVolume(manRumbleID[leRumbleListIndex], lfVolume, lJoltEffect);
                 }
             }
-            leRumbleListIndex = static_cast<EVehicleDrivenWheel>(leRumbleListIndex + 1);
-            CGS_ASSERT(leRumbleListIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels");
         }
 
         if (!mbRumblePaused && !mbInPictureParadise
             && lpRaceCarState->meDriverType == BrnPhysics::Vehicle::E_DRIVER_TYPE_PLAYER)
         {
-            for (EVehicleDrivenWheel leSurfaceListIndex = eFrontLeftWheel; leSurfaceListIndex < eNumDrivenWheels; )
+            for (EVehicleDrivenWheel leSurfaceListIndex = eFrontLeftWheel; leSurfaceListIndex < eNumDrivenWheels; leSurfaceListIndex++)
             {
                 if (mau8NumWheelsOnSurface[leSurfaceListIndex] != 0)
                 {
                     bool lbRumbleFound = false;
-                    for (EVehicleDrivenWheel leRumbleListIndex = eFrontLeftWheel; leRumbleListIndex < eNumDrivenWheels; )
+                    for (EVehicleDrivenWheel leRumbleListIndex = eFrontLeftWheel; leRumbleListIndex < eNumDrivenWheels; leRumbleListIndex++)
                     {
                         if (manRumbleID[leRumbleListIndex] == static_cast<s32>(mau8SurfaceID[leSurfaceListIndex]))
                         {
                             lbRumbleFound = true;
                             break;
                         }
-                        leRumbleListIndex = static_cast<EVehicleDrivenWheel>(leRumbleListIndex + 1);
-                        CGS_ASSERT(leRumbleListIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels");
                     }
 
                     if (!lbRumbleFound)
@@ -493,8 +472,7 @@ namespace BrnGameState
                             {
                                 break;
                             }
-                            leRumbleListIndex = static_cast<EVehicleDrivenWheel>(leRumbleListIndex + 1);
-                            CGS_ASSERT(leRumbleListIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels");
+                            leRumbleListIndex++;
                         }
                         CGS_ASSERT_AT(leRumbleListIndex < eNumDrivenWheels,
                                    "leRumbleListIndex < BrnPhysics::Vehicle::eNumDrivenWheels", CGS_ARTIST_FILE, 541);   // :541
@@ -527,8 +505,6 @@ namespace BrnGameState
                         PlayRumble(manRumbleID[leRumbleListIndex], lfVolume, lRumbleSurface.RumblePriority(), lJoltEffect);
                     }
                 }
-                leSurfaceListIndex = static_cast<EVehicleDrivenWheel>(leSurfaceListIndex + 1);
-                CGS_ASSERT(leSurfaceListIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels");
             }
         }
     }
@@ -589,30 +565,25 @@ namespace BrnGameState
             return;
         }
 
-        // DWARF :617 `VecFloat lvHardestImpact` (GetVecFloat_Zero, a splat accumulator on the
-        // console); every lane carries the same scalar, so the host keeps the scalar -- the tree's
-        // established reduction for vpu magnitudes (vector3_operation.h Magnitude).
-        f32 lfHardestImpact = 0.0f;
+        // DWARF :600 lfHardestImpact, :614 liIndex, :617 lvHardestImpact, :625 lvImpactMagnitude, :634 lMask.
+        rw::math::vpu::VecFloat lvHardestImpact = rw::math::vpu::GetVecFloat_Zero();
         for (s32 liIndex = 0; liIndex < lpRunData->GetRunLength(); ++liIndex)
         {
             const BrnPhysics::ContactSpy::BaseContact* lpContact =
                 lpCarContacts->GetBaseContact(lpRunData->GetStartIndex() + liIndex);
 
-            f32 lfImpactMagnitude = rw::math::vpu::Magnitude(lpContact->mNormalStress);
-            if ((static_cast<u32>(lpContact->mEntityIdB) >> KU_ENTITY_ID_OWNER_SHIFT) ==
-                static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD))
+            rw::math::vpu::VecFloat lvImpactMagnitude = rw::math::vpu::Magnitude(lpContact->mNormalStress);
+            if (lpContact->IsContactWithWorld())
             {
-                lfImpactMagnitude *= KF_RUMBLE_IMPACT_WORLD_SCALE;
+                lvImpactMagnitude *= rw::math::vpu::VecFloat(KF_RUMBLE_IMPACT_WORLD_SCALE);
             }
 
-            // MaskScalar lMask = lvImpactMagnitude > lvHardestImpact; Select(...) -- vcmpgtfp128 +
-            // vsel @0x823794BC/0x823794D0: only a STRICTLY greater magnitude replaces.
-            if (lfImpactMagnitude > lfHardestImpact)
-            {
-                lfHardestImpact = lfImpactMagnitude;
-            }
+            // vcmpgtfp128 + vsel @0x823794BC / 0x823794D0: only a strictly greater magnitude replaces.
+            rw::math::vpu::MaskScalar lMask = rw::math::vpu::CompGreaterThan(lvImpactMagnitude, lvHardestImpact);
+            lvHardestImpact = rw::math::vpu::Select(lMask, lvImpactMagnitude, lvHardestImpact);
         }
 
+        const f32 lfHardestImpact = lvHardestImpact;
         if (lfHardestImpact > 0.0f)                                         // fcmpu f30, 0.0 @0x823794F0
         {
             // DWARF :647 `JoltEffect kJoltEffect` -- a function static in writable .data

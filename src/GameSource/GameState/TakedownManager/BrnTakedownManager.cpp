@@ -63,7 +63,8 @@ namespace BrnGameState
         static const f32 KF_RESET_PROTECTION_TIME_PROPORTION  = 0.25f;
         static const f32 KF_MIN_NORMAL_RESET_TIME             = KF_RESET_PROTECTION_TIME_PROPORTION * KF_NORMAL_TIME_IN_TAKEDOWN_CAM;   // 0x82CDBDB8
         static const f32 KF_MAX_NORMAL_RESET_TIME             = KF_NORMAL_TIME_IN_TAKEDOWN_CAM - KF_MIN_NORMAL_RESET_TIME;             // 0x82FAE054
-        // KF_PLAYER_CONTROL_RETURN_DELAY_TIME (cpp:38) is read by Update @0x8239FAC0 (the other half).
+        // cpp:38: Update @0x8239FAC0 posts the "player drives again" action once mfPlayerControlTimer passes it.
+        static const f32 KF_PLAYER_CONTROL_RETURN_DELAY_TIME  = 0.5f;     // 0x8202AE94
         // UpdateTakedownCamera @0x823891A0/0x823891C8 (1.0), @0x823891D4 (0.2)
         static const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_MIN_TIME = 1.0f;    // 0x82001C98
         static const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_TIME     = 0.2f;    // 0x8202AC1C
@@ -228,12 +229,23 @@ namespace BrnGameState
         return !mbDoneResetThisTakedown;
     }
 
-    // No out-of-line X360 symbol (DWARF :120, cpp:883): inlined at IsBeingAttacked @0x8236F138..
-    // 0x8236F174, where the contact window is chosen off ModeManager::IsOnlineGameMode() (the
-    // `mpCurrentGameMode ? mpCurrentGameMode->mbIsOnline : false` read of mm+0xD98 / mode+0xAC).
+    // No out-of-line X360 symbol (DWARF :120, cpp:883): the takedown camera time, inlined into StartTakedownCamera
+    // @0x82388E60..0x82388EB8 and UpdateTakedownCamera @0x823890E4..0x8238911C. PS3 keeps it as a function (0x240590,
+    // called by those two): no game mode 1.9, road rage 2.0, any other mode 1.425.
     f32 TakedownManager::GetTakedownTime()
     {
-        return mpModeManager->IsOnlineGameMode() ? KF_TAKEDOWN_TIME_CONTACT_ONLINE : KF_TAKEDOWN_TIME_CONTACT;
+        if (mpModeManager->IsInGameMode())
+        {
+            if (mpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE)
+            {
+                return KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM;
+            }
+            return KF_NORMAL_TIME_IN_TAKEDOWN_CAM;
+        }
+        else
+        {
+            return KF_PURSUIT_TIME_IN_TAKEDOWN_CAM;
+        }
     }
 
     // X360 0x8236F120 (caller DetectStandardTakedown @0x8237A420). A car that is being slammed
@@ -406,19 +418,9 @@ namespace BrnGameState
         lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_AI_MODULE;
         lpOutActionQueue->AddGameAction(lSetPlayerCarDriverAction);
 
-        // The camera time (ARTIST 0x82388E60..0x82388EB8): no game mode 1.9, road rage 2.0, any other
-        // mode 1.425, plus the post-takedown invulnerable time. The in-game arm comes first and the
-        // no-game-mode constant last: ARTIST branches over the road-rage / normal pair to the 1.9 load
-        // (0x82388E6C beq -> 0x82388E98), and reaches KF_NORMAL_TIME_IN_TAKEDOWN_CAM as the static at
-        // 0x8202AE8C - 8 (0x82388E90).
+        // The camera time plus the post-takedown invulnerable time (PS3 cpp:937 calls GetTakedownTime; ARTIST inlines it).
         GameStateModuleIO::PlayerInvulnerableAction lPlayerInvulnerableAction;
-        lPlayerInvulnerableAction.mfInvulnerableTime =
-            (mpModeManager->IsInGameMode()
-                 ? (mpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE
-                        ? KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM
-                        : KF_NORMAL_TIME_IN_TAKEDOWN_CAM)
-                 : KF_PURSUIT_TIME_IN_TAKEDOWN_CAM)
-            + KF_POST_TAKEDOWN_INVULNERABLE_TIME;
+        lPlayerInvulnerableAction.mfInvulnerableTime = GetTakedownTime() + KF_POST_TAKEDOWN_INVULNERABLE_TIME;
         lpOutActionQueue->AddGameAction(lPlayerInvulnerableAction);
 
         mfTimeWithWheelsOffGround = 0.0f;
@@ -472,15 +474,9 @@ namespace BrnGameState
 
         mfTakedownCameraTimer += lfDeltaTime;
 
-        // DWARF BrnTakedownManager.cpp:1040 lbStopCamera, :1053 lfTargetSpeed; the camera time is the
-        // same inline block StartTakedownCamera carries (no helper in DWARF's call list): no game mode
-        // 1.9, road rage 2.0, any other mode 1.425 (ARTIST 0x823890E0..0x8238911C).
+        // DWARF BrnTakedownManager.cpp:1040 lbStopCamera, :1053 lfTargetSpeed (PS3 cpp:1044 calls GetTakedownTime).
         bool lbStopCamera = false;
-        if (mfTakedownCameraTimer > (mpModeManager->IsInGameMode()
-                                         ? (mpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE
-                                                ? KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM
-                                                : KF_NORMAL_TIME_IN_TAKEDOWN_CAM)
-                                         : KF_PURSUIT_TIME_IN_TAKEDOWN_CAM))
+        if (mfTakedownCameraTimer > GetTakedownTime())
         {
             lbStopCamera = true;
         }
@@ -575,10 +571,6 @@ namespace BrnGameState
 
     namespace
     {
-        // DWARF BrnTakedownManager.cpp:38 (file-scope const of the console TU). X360 flt_82001DA0 ==
-        // 0.5: Update posts the "player drives again" action once mfPlayerControlTimer passes it.
-        const f32 KF_PLAYER_CONTROL_RETURN_DELAY_TIME = 0.5f;
-
         // flt_82F31928 -- the engine-wide mph -> m/s scale (0.44704), applied to mfSpeedMPH before the
         // m/s tunables are compared against it.
 
@@ -936,40 +928,38 @@ namespace BrnGameState
                                                  RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
                                                  GameStateModuleIO::OutputBuffer* lpOutput, f32 lfSimTimestep)
     {
-        // EActiveRaceCarIndex stepped by its bounds-checked prefix operator++ (BurnoutConstants.h:39; ARTIST 0x82399C44..58).
-        for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leRaceCarIndex)
+        // DWARF cpp:664 / :665. The index is stepped by its bounds-checked prefix operator++ (BurnoutConstants.h:39;
+        // ARTIST 0x82399C44..58).
+        EActiveRaceCarIndex leRaceCarIndex;
+        f32                 lfTakedownConfirmationTime;
+        for (leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leRaceCarIndex)
         {
             RaceCarData* lpRaceCarData = GetRaceCarData(leRaceCarIndex);
-            if (!lpRaceCarData->mbWaitingOnTakedown)
+            if (lpRaceCarData->mbWaitingOnTakedown)
             {
-                continue;
-            }
+                lpRaceCarData->mfTimeSinceVictimCrashed += lfSimTimestep;
 
-            lpRaceCarData->mfTimeSinceVictimCrashed += lfSimTimestep;
-            // 1.0 s online, 0.1 s offline on the console.
-            const f32 lfTakedownConfirmationTime = mpModeManager->IsOnlineGameMode()
-                                                       ? KF_ONLINE_TAKEDOWN_CONFIRMATION_TIME
-                                                       : KF_TAKEDOWN_CONFIRMATION_TIME;
-            if (lpRaceCarData->mfTimeSinceVictimCrashed <= lfTakedownConfirmationTime)
-            {
-                continue;
-            }
+                // 1.0 s online, 0.1 s offline on the console.
+                lfTakedownConfirmationTime = mpModeManager->IsOnlineGameMode() ? KF_ONLINE_TAKEDOWN_CONFIRMATION_TIME
+                                                                               : KF_TAKEDOWN_CONFIRMATION_TIME;
 
-            if (lpActiveCarInterface->IsRaceCarActive(GlobalIndex(leRaceCarIndex)))
-            {
-                const RaceCarState* lpRaceCarState = lpActiveCarInterface->GetRaceCarState(GlobalIndex(leRaceCarIndex));
-                if (!lpRaceCarState->mbCrashing)
+                if (lpRaceCarData->mfTimeSinceVictimCrashed > lfTakedownConfirmationTime)
                 {
-                    if (lpRaceCarState->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS > KF_MIN_TAKEDOWN_SPEED ||
-                        mpModeManager->IsOnlineGameMode())
+                    if (lpActiveCarInterface->IsRaceCarActive(GlobalIndex(leRaceCarIndex)))
                     {
-                        ProcessTakedownEvent(lpInput, lpActiveCarInterface, lpOutput, &lpRaceCarData->mPendingTakedownEvent);
+                        const RaceCarState* lpRaceCarState = lpActiveCarInterface->GetRaceCarState(GlobalIndex(leRaceCarIndex));
+                        if (!lpRaceCarState->mbCrashing &&
+                            (lpRaceCarState->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS > KF_MIN_TAKEDOWN_SPEED ||
+                             mpModeManager->IsOnlineGameMode()))
+                        {
+                            ProcessTakedownEvent(lpInput, lpActiveCarInterface, lpOutput, &lpRaceCarData->mPendingTakedownEvent);
+                        }
                     }
+
+                    lpRaceCarData->mbWaitingOnTakedown      = false;
+                    lpRaceCarData->mfTimeSinceVictimCrashed = 0.0f;
                 }
             }
-
-            lpRaceCarData->mfTimeSinceVictimCrashed = 0.0f;
-            lpRaceCarData->mbWaitingOnTakedown      = false;
         }
     }
 

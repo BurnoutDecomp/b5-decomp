@@ -95,6 +95,14 @@ namespace CgsDev
             return *this;
         }
 
+        // DWARF CgsStrStream.h:617. ARTIST inlines it (ProgressionDebugComponent::DrawTextWithOffsets 0x8235A238..0x8235A250:
+        // KAC_CHAR at 0x82F31954, the character sign-extended).
+        StrStreamBase& operator<<(char lcChar)
+        {
+            AppendFormat(KAC_CHAR, lcChar);
+            return *this;
+        }
+
         // Formatting overloads (render then forward to the sink).
         // DWARF CgsStrStream.h:534 / :559: both are defined in the header. ARTIST holds out-of-line
         // copies (s32 0x821F0E50, u32 0x821F0EC8) that most sites call, and inlines them inside loops

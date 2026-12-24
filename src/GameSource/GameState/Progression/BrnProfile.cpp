@@ -717,44 +717,40 @@ s32 Profile::AddMugshot(BrnGameState::GameStateModuleIO::EImageGalleryType leMug
 {
     CGS_ASSERT_AT(leMugshotType != BrnGameState::GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT, "leMugshotType != GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 758);  // X360 BrnProfile.cpp:758
 
-    CgsContainers::BitArray<20u>& lrFileIds = maAvailableMugshotFileIDs[leMugshotType];
-    CgsContainers::Array<MugshotInfo, 20u>&      lrGallery = maaMugshotInfo[leMugshotType];
+    // DWARF BrnProfile.cpp:626 / :627.
+    MugshotInfo lMugshotInfoToAdd;
+    s32 liFileID = maAvailableMugshotFileIDs[leMugshotType].GetFirstNonZeroBit();
 
-    MugshotInfo lRecord;
-
-    // X360 0x82370DD8..0x82370E28: the inlined BitArray<20>::GetFirstNonZeroBit (isolate the
-    // lowest set bit with `x - (x & (x-1))`, index == field*64 + 63 - cntlzd), then `>= 20 -> -1`.
-    const s32 liFreeFileIdBit = lrFileIds.GetFirstNonZeroBit();
-    if (liFreeFileIdBit != CgsContainers::BitArray<20u>::KI_INVALID_BITINDEX)
+    if (liFileID != CgsContainers::BitArray<20u>::KI_INVALID_BITINDEX)
     {
-        lrFileIds.UnSetBit(static_cast<u32>(liFreeFileIdBit));                      // X360 `andc`
+        maAvailableMugshotFileIDs[leMugshotType].UnSetBit(static_cast<u32>(liFileID));
 
-        // X360 `mulli r8, r28, 0x3E8 ; add r30, r8, r31` -- the file id is namespaced per gallery.
-        const s32 liFileID = 1000 * leMugshotType + liFreeFileIdBit;
-        lRecord.Construct(lUniqueID, lDateTaken, lRegion, static_cast<u16>(liFileID));
-        lrGallery.Append(lRecord);
-        return liFileID;
+        // The file id is namespaced per gallery (ARTIST 0x82370F08 mulli 0x3E8).
+        liFileID += leMugshotType * 1000;
+        lMugshotInfoToAdd.Construct(lUniqueID, lDateTaken, lRegion, static_cast<u16>(liFileID));
+        maaMugshotInfo[leMugshotType].Append(lMugshotInfoToAdd);
     }
-
-    // No file id left: the gallery must be full (X360 BrnProfile.cpp:784).
-    CGS_ASSERT_AT(lrGallery.IsFull(), "maaMugshotInfo[leMugshotType].IsFull()", CGS_ARTIST_FILE, 784);
-
-    // Evict the first NON-LOCKED record and reuse its file id (X360 0x82370E84..0x82371008).
-    const s32 liCount = static_cast<s32>(lrGallery.GetLength());
-    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+    else
     {
-        MugshotInfo& lrVictim = lrGallery.GetItem(static_cast<u32>(liIndex));
-        if (!lrVictim.mbLocked)                                   // X360 `lbz 0x32 ; beq`
+        // No file id left: the gallery must be full (X360 BrnProfile.cpp:784). The first record that is not locked goes,
+        // and its file id is used again (0x82370E84..0x82371008).
+        CGS_ASSERT_AT(maaMugshotInfo[leMugshotType].IsFull(), "maaMugshotInfo[leMugshotType].IsFull()", CGS_ARTIST_FILE, 784);
+
+        for (s32 liMugshotIndex = 0; liMugshotIndex < static_cast<s32>(maaMugshotInfo[leMugshotType].GetLength()); ++liMugshotIndex)
         {
-            const s32 liFileID = static_cast<s32>(lrVictim.mu16FileID);   // X360 `lhz 0x30`
-            lrGallery.Erase(static_cast<u32>(liIndex));
-            lRecord.Construct(lUniqueID, lDateTaken, lRegion, static_cast<u16>(liFileID));
-            lrGallery.Append(lRecord);
-            return liFileID;
+            MugshotInfo* lpMugshotInfo = &maaMugshotInfo[leMugshotType][liMugshotIndex];
+            if (!lpMugshotInfo->mbLocked)
+            {
+                liFileID = lpMugshotInfo->mu16FileID;
+                maaMugshotInfo[leMugshotType].Erase(static_cast<u32>(liMugshotIndex));
+                lMugshotInfoToAdd.Construct(lUniqueID, lDateTaken, lRegion, static_cast<u16>(liFileID));
+                maaMugshotInfo[leMugshotType].Append(lMugshotInfoToAdd);
+                break;
+            }
         }
     }
 
-    return -1;   // X360 `mr r3, r25` with r25 == -1
+    return liFileID;
 }
 
 // ====================================================================================
@@ -1686,8 +1682,7 @@ void Profile::RemoveEventScoreToUpload(CgsID lEventId)
 // (lpDlc), preserving order; the DLC run is capped at liMaxDlcCount. The id-keyed records
 // (Car/Livery/Rival) classify a record as DLC via ProfileDLC1::IsDLCCarId (the packed 64-bit
 // id at record +0); events classify by an id threshold. De-optimised from the X360 (which
-// open-codes the per-record word copies); the whole-record memcpy reproduces the exact byte
-// stride each body copies (0x18 / 0x18 / 0x38 / 0x08).
+// open-codes the per-record copies); each arm assigns the whole record (0x18 / 0x18 / 0x38 / 0x08).
 // ====================================================================================
 
 // ------------------------------------------------------------------------------------
@@ -1702,22 +1697,19 @@ void SplitArray<CarData, BrnGuiSaveLoad::CarData>(
     s32 liBaseIndex = 0;
     s32 liDlcIndex  = 0;
 
-    for (s32 liRemaining = liCount; liRemaining > 0; --liRemaining)
+    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        BrnGuiSaveLoad::CarData* lpDst;
-        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(*lpSrc))   // reads the packed car id @ +0
+        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(lpSrc[liIndex]))
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
-            lpDst = &lpDlc[liDlcIndex];
+            lpDlc[liDlcIndex] = reinterpret_cast<const BrnGuiSaveLoad::CarData&>(lpSrc[liIndex]);
             ++liDlcIndex;
         }
         else
         {
-            lpDst = &lpBase[liBaseIndex];
+            lpBase[liBaseIndex] = reinterpret_cast<const BrnGuiSaveLoad::CarData&>(lpSrc[liIndex]);
             ++liBaseIndex;
         }
-        memcpy(lpDst, lpSrc, sizeof(BrnGuiSaveLoad::CarData));   // three-qword record copy
-        ++lpSrc;
     }
 
     *lpiBaseCount = liBaseIndex;
@@ -1738,23 +1730,19 @@ void SplitArray<LiveryData, BrnGuiSaveLoad::LiveryData>(
     s32 liBaseIndex = 0;
     s32 liDlcIndex  = 0;
 
-    for (s32 liRemaining = liCount; liRemaining > 0; --liRemaining)
+    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        BrnGuiSaveLoad::LiveryData* lpDst;
-        // The X360 passes the raw record pointer to IsDLCCarId, which reads the id at +0.
-        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(*lpSrc)))
+        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(lpSrc[liIndex])))
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
-            lpDst = &lpDlc[liDlcIndex];
+            lpDlc[liDlcIndex] = reinterpret_cast<const BrnGuiSaveLoad::LiveryData&>(lpSrc[liIndex]);
             ++liDlcIndex;
         }
         else
         {
-            lpDst = &lpBase[liBaseIndex];
+            lpBase[liBaseIndex] = reinterpret_cast<const BrnGuiSaveLoad::LiveryData&>(lpSrc[liIndex]);
             ++liBaseIndex;
         }
-        memcpy(lpDst, lpSrc, sizeof(BrnGuiSaveLoad::LiveryData));   // three-qword record copy
-        ++lpSrc;
     }
 
     *lpiBaseCount = liBaseIndex;
@@ -1774,22 +1762,19 @@ void SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(
     s32 liBaseIndex = 0;
     s32 liDlcIndex  = 0;
 
-    for (s32 liRemaining = liCount; liRemaining > 0; --liRemaining)
+    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        BrnGuiSaveLoad::RivalData* lpDst;
-        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(*lpSrc)))
+        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(lpSrc[liIndex])))
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
-            lpDst = &lpDlc[liDlcIndex];
+            lpDlc[liDlcIndex] = reinterpret_cast<const BrnGuiSaveLoad::RivalData&>(lpSrc[liIndex]);
             ++liDlcIndex;
         }
         else
         {
-            lpDst = &lpBase[liBaseIndex];
+            lpBase[liBaseIndex] = reinterpret_cast<const BrnGuiSaveLoad::RivalData&>(lpSrc[liIndex]);
             ++liBaseIndex;
         }
-        memcpy(lpDst, lpSrc, sizeof(BrnGuiSaveLoad::RivalData));   // seven-qword record copy
-        ++lpSrc;
     }
 
     *lpiBaseCount = liBaseIndex;
@@ -1800,7 +1785,7 @@ void SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(
 // SplitArray<ProfileEvent, BrnGuiSaveLoad::ProfileEvent>  @ 0x82369988
 // 0x08 stride (two-dword copy). Events are NOT classified via IsDLCCarId: a base-game event
 // has an id <= 0x975E0, anything larger is a DLC event (the X360 inlines the compare on the
-// event id at +0). The base branch is taken first; only the DLC branch bounds-checks.
+// event id at +0, 0x823699D8). Only the DLC branch bounds-checks.
 // ------------------------------------------------------------------------------------
 template<>
 void SplitArray<ProfileEvent, BrnGuiSaveLoad::ProfileEvent>(
@@ -1808,27 +1793,22 @@ void SplitArray<ProfileEvent, BrnGuiSaveLoad::ProfileEvent>(
         s32* lpiBaseCount, BrnGuiSaveLoad::ProfileEvent* lpBase,
         s32* lpiDlcCount,  BrnGuiSaveLoad::ProfileEvent* lpDlc, s32 liMaxDlcCount)
 {
-    const u32 KU_DLC_EVENT_ID_THRESHOLD = 0x975E0u;   // X360 cmplwi 0x975E0 on the event id
-
     s32 liBaseIndex = 0;
     s32 liDlcIndex  = 0;
 
-    for (s32 liRemaining = liCount; liRemaining > 0; --liRemaining)
+    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        BrnGuiSaveLoad::ProfileEvent* lpDst;
-        if (lpSrc->GetID() <= KU_DLC_EVENT_ID_THRESHOLD)
+        if (lpSrc[liIndex].GetID() > 0x975E0u)
         {
-            lpDst = &lpBase[liBaseIndex];
-            ++liBaseIndex;
+            CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
+            lpDlc[liDlcIndex] = reinterpret_cast<const BrnGuiSaveLoad::ProfileEvent&>(lpSrc[liIndex]);
+            ++liDlcIndex;
         }
         else
         {
-            CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
-            lpDst = &lpDlc[liDlcIndex];
-            ++liDlcIndex;
+            lpBase[liBaseIndex] = reinterpret_cast<const BrnGuiSaveLoad::ProfileEvent&>(lpSrc[liIndex]);
+            ++liBaseIndex;
         }
-        memcpy(lpDst, lpSrc, sizeof(BrnGuiSaveLoad::ProfileEvent));   // two-dword record copy
-        ++lpSrc;
     }
 
     *lpiBaseCount = liBaseIndex;

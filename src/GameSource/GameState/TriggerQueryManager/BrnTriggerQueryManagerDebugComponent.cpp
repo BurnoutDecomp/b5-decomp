@@ -27,7 +27,11 @@ namespace BrnGameState
     // =============================================================================================
     void TriggerQueryManagerDebugComponent::Construct(TriggerQueryManager* lpTriggerQueryManager)
     {
-        // ARTIST8236E924 ->8284CB38 is blr; it writes no base active/link fields.
+        // DWARF cpp:59 / :60.
+        s32 liTriggerTypeIndex;
+        s32 liGenericRegionTypeIndex;
+
+        CgsDev::DebugComponent::Construct();   // ARTIST 0x8236E924 (folded at 0x8284CB38)
 
         mpTriggerQueryManager = lpTriggerQueryManager;
         mpTriggerData         = lpTriggerQueryManager->GetTriggerData();
@@ -42,22 +46,24 @@ namespace BrnGameState
         mbRenderTriggerIds       = false;
         mbRenderAxis             = false;
 
-        maTriggerTypeNames[0].miValue = 0; maTriggerTypeNames[0].mpcName = "Landmark";
-        maTriggerTypeNames[1].miValue = 1; maTriggerTypeNames[1].mpcName = "Blackspot";
-        maTriggerTypeNames[2].miValue = 2; maTriggerTypeNames[2].mpcName = "GenericRegion";
-        maTriggerTypeNames[3].miValue = 3; maTriggerTypeNames[3].mpcName = "VFXBoxRegion";
-        maTriggerTypeNames[4].miValue = 4; maTriggerTypeNames[4].mpcName = "All";
-
-        for (s32 li = 0; li < BrnTrigger::GenericRegion::E_TYPE_COUNT; ++li)
+        for (liTriggerTypeIndex = 0; liTriggerTypeIndex < BrnTrigger::TriggerRegion::E_TYPE_COUNT; ++liTriggerTypeIndex)
         {
-            maGenericRegionTypeNames[li].miValue = li;
-            maGenericRegionTypeNames[li].mpcName =
-                BrnTrigger::GenericRegion::KAPC_GENERIC_REGION_TYPE_STRINGS[li];
+            maTriggerTypeNames[liTriggerTypeIndex].miValue = liTriggerTypeIndex;
+            maTriggerTypeNames[liTriggerTypeIndex].mpcName = BrnTrigger::TriggerRegion::KPAC_TRIGGER_TYPE_STRINGS[liTriggerTypeIndex];
+        }
+        maTriggerTypeNames[BrnTrigger::TriggerRegion::E_TYPE_COUNT].miValue = BrnTrigger::TriggerRegion::E_TYPE_COUNT;
+        maTriggerTypeNames[BrnTrigger::TriggerRegion::E_TYPE_COUNT].mpcName  = "All";
+
+        for (liGenericRegionTypeIndex = 0; liGenericRegionTypeIndex < BrnTrigger::GenericRegion::E_TYPE_COUNT; ++liGenericRegionTypeIndex)
+        {
+            maGenericRegionTypeNames[liGenericRegionTypeIndex].miValue = liGenericRegionTypeIndex;
+            maGenericRegionTypeNames[liGenericRegionTypeIndex].mpcName =
+                BrnTrigger::GenericRegion::KAPC_GENERIC_REGION_TYPE_STRINGS[liGenericRegionTypeIndex];
         }
         maGenericRegionTypeNames[BrnTrigger::GenericRegion::E_TYPE_COUNT].miValue = BrnTrigger::GenericRegion::E_TYPE_COUNT;
         maGenericRegionTypeNames[BrnTrigger::GenericRegion::E_TYPE_COUNT].mpcName  = "All";
 
-        miTriggerType       = 4;
+        miTriggerType       = BrnTrigger::TriggerRegion::E_TYPE_COUNT;
         miGenericRegionType = BrnTrigger::GenericRegion::E_TYPE_COUNT;
     }
 

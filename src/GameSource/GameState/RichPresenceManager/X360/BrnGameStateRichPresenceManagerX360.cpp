@@ -80,16 +80,17 @@ void RichPresenceManagerX360::CreatePresenceThread()
     mFreePresenceContextQueue.Construct(mapFreePresenceContexts, KU_NUM_PRESENCE_CONTEXTS);
     mPendingPresenceContextQueue.Construct(mapPendingPresenceContexts, KU_NUM_PRESENCE_CONTEXTS);
 
-    for (u16 luContext = 0; luContext < KU_NUM_PRESENCE_CONTEXTS; ++luContext)
+    for (u32 luContext = 0; luContext < KU_NUM_PRESENCE_CONTEXTS; ++luContext)
     {
         PresenceContext* lpContext = &maPresenceContexts[luContext];
         mFreePresenceContextQueue.Post(&lpContext, true, KI_CONTEXT_QUEUE_SLEEP_MS);
     }
 
     EA::Thread::ThreadParameters lThreadParameters;
+    lThreadParameters.mbSuspended = false;                          // ARTIST 0x82372D90
+    lThreadParameters.mpName      = KAC_PRESENCE_THREAD_NAME;
     lThreadParameters.mnPriority  = KI_PRESENCE_THREAD_PRIORITY;
     lThreadParameters.mnProcessor = KI_PRESENCE_THREAD_PROCESSOR;
-    lThreadParameters.mpName      = KAC_PRESENCE_THREAD_NAME;
     mPresenceThread.Begin(&RichPresenceManagerX360::PresenceThread, this, &lThreadParameters,
                           EA::Thread::Thread::GetGlobalRunnableFunctionUserWrapper());
 }

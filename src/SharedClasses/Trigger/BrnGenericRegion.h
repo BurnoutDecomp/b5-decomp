@@ -127,11 +127,16 @@ public:
     // StuntManager::OnPropHit @0x8236EE18 (8 -> SMASH, 12 -> BILLBOARD) and
     // ProcessStuntElement @0x8239CDB0 keys the stunt element on the +0x2C word,
     // falling back to TriggerRegion::GetId() (+0x24) when it is zero.
-    // ⭐ [drive-thru wave 2026-08-27] BODIED in BrnGenericRegion.cpp; the FLAG that parked it is
-    // retired there. The type SET is now attested -- the console inlines the five-way test into
-    // DriveThruManager::Prepare @0x8236E3C0. See the body for the asm and for why it stays a set
-    // rather than becoming a range compare.
-    bool            IsDriveThru() const;
+    // DWARF BrnGenericRegion.h:120, header-inline: ARTIST holds no standalone copy and expands the five equality
+    // tests at every caller (DriveThruManager::Prepare 0x8236E3C0, FindAllDriveThrus 0x8239A2C0..0x8239A2FC).
+    bool            IsDriveThru() const
+    {
+        return meType == E_TYPE_PAINT_SHOP
+            || meType == E_TYPE_BODY_SHOP
+            || meType == E_TYPE_JUNK_YARD
+            || meType == E_TYPE_GAS_STATION
+            || meType == E_TYPE_CAR_PARK;
+    }
 
     // The stunt-element KEY. X360 ProcessStuntElement @0x8239CDB0 does
     // `lwz r11, 0x2C(region); extsw r11, r11` -- a SIGN-EXTENDING word read into the
@@ -158,10 +163,6 @@ public:
     void            FixDown();
     void            FixUp();
 
-    // [RETIRED 2026-08-27] The FLAG that stood here parked IsDriveThru() as
-    // declaration-only because the drive-thru type set was unattested. It is attested
-    // now (DriveThruManager::Prepare @0x8236E3C0 inlines the five-way test); the body
-    // and the full evidence are in BrnGenericRegion.cpp.
 
 private:
     // Layout (DWARF, after the 44-byte TriggerRegion base subobject @ 0x00..0x2B):

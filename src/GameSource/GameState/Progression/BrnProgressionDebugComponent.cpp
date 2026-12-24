@@ -30,8 +30,6 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                         // gpDebugPrint / gxMessageFilterFlags
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
 #define CGS_ARTIST_FILE_BRNPROFILE "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h"
-#include <float.h>
-#include <limits>
 namespace BrnProgression
 {
     namespace
@@ -49,50 +47,11 @@ namespace BrnProgression
         // The text buffer the HUD panels build into.
         const s32 KI_HUD_TEXT_LENGTH = 10240;
 
-        // The profile event list shows at most this many events, from miEventStartIndex.
-        const u32 KU_PROFILE_EVENTS_SHOWN = 30;
+        // DWARF cpp:38: the profile event list shows at most this many events, from miEventStartIndex.
+        const u32 KI_NUM_EVENT_LINES = 30;
 
         // Every drive-thru in the world.
         const s32 KI_DRIVE_THRU_COUNT = 35;
-
-        // The four rank bars are stacked this far apart.
-        const f32 KF_RANK_BAR_SPACING = 50.0f;
-
-        const ProgressionData* GetLoadedProgressionData(const CgsResource::ResourcePtr<ProgressionData>& lrData)
-        {
-            return lrData.HasMemoryResource() ? lrData.GetMemoryResource() : 0;
-        }
-
-        Vector2 MakeVector2(f32 lfX, f32 lfY)
-        {
-            return Vector2(lfX, lfY);
-        }
-
-        f32 FlushRankBarSubnormal(f32 lfValue)
-        {
-            if (lfValue != 0.0f && lfValue > -FLT_MIN && lfValue < FLT_MIN)
-            {
-                return lfValue < 0.0f ? -0.0f : 0.0f;
-            }
-            return lfValue;
-        }
-
-        f32 AddRankBarVectorLane(f32 lfA, f32 lfB)
-        {
-            // ARTIST vaddfp: flush subnormal inputs and the rounded result.
-            return FlushRankBarSubnormal(FlushRankBarSubnormal(lfA) +
-                                         FlushRankBarSubnormal(lfB));
-        }
-
-        s32 TruncateRankBarPercentage(f32 lfValue)
-        {
-            // ARTIST 8237EA2C fctiwz: truncate, saturate, and map NaN to INT_MIN.
-            if (_isnan(lfValue) || lfValue <= -2147483648.0f)
-                return (std::numeric_limits<s32>::min)();
-            if (lfValue >= 2147483648.0f)
-                return (std::numeric_limits<s32>::max)();
-            return static_cast<s32>(lfValue);
-        }
     }
 
     const char* GetModeStringForEventData(RaceEventData::EModeType leEventDataMode)   // DWARF cpp:4, extern
@@ -172,58 +131,59 @@ namespace BrnProgression
     void ProgressionDebugComponent::DrawRankAsBar(
         CgsDev::Debug2DImmediateRender* lpDisplay,
         BrnGameState::GameStateModuleIO::EGameModeType leGameModeType,
-        CgsDev::RGBA lColour, Vector2 lv2Position, const char* lpcName)
+        CgsDev::RGBA lForeColourRGBA, Vector2 lTop, const char* lpcEventName)
     {
-        const f32 lfRank = mpProgressionManager->GetProgressionRankForGameModeNormalised(leGameModeType);
-        lpDisplay->DrawText(lpcName, lv2Position, 16.0f, rw::RGBA(255, 255, 255, 255), false);
+        // DWARF cpp:662..:680.
+        const f32 lfCurrentEventRatio = mpProgressionManager->GetProgressionRankForGameModeNormalised(leGameModeType);
+        lpDisplay->DrawText(lpcEventName, lTop, 16.0f, rw::RGBA(255, 255, 255, 255), false);
 
-        lv2Position.mV.y = AddRankBarVectorLane(lv2Position.mV.y, 15.0f);
-        char lacText[KI_HUD_TEXT_LENGTH];
-        CgsDev::StrStream lText(lacText, sizeof(lacText));
-        lText << "\nDifficulty : " << TruncateRankBarPercentage(lfRank * 100.0f) << "%\n";
-        lpDisplay->DrawText(lText.GetBuffer(), lv2Position, 16.0f, rw::RGBA(255, 255, 255, 255), false);
+        lTop.SetY(lTop.GetY() + 15.0f);
+        char laBuffer[KI_HUD_TEXT_LENGTH];
+        CgsDev::StrStream lString(laBuffer, sizeof(laBuffer));
+        const s32 liEventDifficulty = static_cast<s32>(lfCurrentEventRatio * 100.0f);
+        lString << "\nDifficulty : " << liEventDifficulty << "%\n";
+        lpDisplay->DrawText(lString.GetBuffer(), lTop, 16.0f, rw::RGBA(255, 255, 255, 255), false);
 
-        lv2Position.mV.y = AddRankBarVectorLane(lv2Position.mV.y, 15.0f);
-        const f32 lfMaxX = AddRankBarVectorLane(lv2Position.mV.x, 140.0f);
-        const f32 lfMaxY = AddRankBarVectorLane(lv2Position.mV.y, 10.0f);
-        // ARTIST vperm mask 82CDA350 selects {A.x, B.y, A.x, A.x}.
-        Vector2 lv2Max;
-        lv2Max.mV.x = lfMaxX;
-        lv2Max.mV.y = lfMaxY;
-        lv2Max.mV.z = lfMaxX;
-        lv2Max.mV.w = lfMaxX;
-        lpDisplay->DrawHorizontalBar(lv2Position, lv2Max, lfRank, 1.0f, lColour, rw::RGBA(0, 0, 0, 255));
+        // The bar is 140 wide and 10 high (ARTIST 0x8237EACC / 0x8237EAA4; vperm mask 0x82CDA350 is the Vector2 constructor's).
+        lTop.SetY(lTop.GetY() + 15.0f);
+        const Vector2 lBottom(lTop.GetX() + 140.0f, lTop.GetY() + 10.0f);
+        const CgsDev::RGBA lBackColourRGBA = rw::RGBA(0, 0, 0, 255);
+        lpDisplay->DrawHorizontalBar(lTop, lBottom, lfCurrentEventRatio, 1.0f, lForeColourRGBA, lBackColourRGBA);
     }
+
+    // DWARF BrnProgressionDebugComponent.cpp:698.
+    static const f32 KF_DEBUG_TEXT_SIZE = 12.0f;   // 0x8202AF1C
 
     // ARTIST 8235A1D0: append before checking the current character, retain the
     // breaking newline/space, and always publish the final line (including empty).
     void ProgressionDebugComponent::DrawTextWithOffsets(
         CgsDev::Debug2DImmediateRender* lpDisplay, CgsDev::StrStream* lpStream, f32 lfX, f32 lfY)
     {
-        char lacLine[4096];
-        CgsDev::StrStream lLine(lacLine, sizeof(lacLine));
-        s32 liIndex = 0;
-        s32 liLineLength = 0;
-        s8 liChar = static_cast<s8>(lpStream->GetBuffer()[liIndex]);
-        lLine.AppendFormat("%c", static_cast<s32>(liChar));
+        // DWARF cpp:707..:715.
+        char lacBuffer[4096];
+        CgsDev::StrStream lStream(lacBuffer, sizeof(lacBuffer));
+        s32 liCharIndex = 0;
+        f32 lfYOffset = lfY;
+        s32 liCharCount = 0;
+        char lcChar = lpStream->GetBuffer()[liCharIndex];
+        lStream << lcChar;
 
-        while (liChar != 0)
+        while (lcChar != 0)
         {
-            if (liChar == '\n' || (liLineLength > 128 && liChar == ' '))
+            if (lcChar == '\n' || (liCharCount > 128 && lcChar == ' '))
             {
-                lpDisplay->DrawText(lLine.GetBuffer(), lfX, lfY, 12.0f, rw::RGBA(255, 255, 255, 255));
-                lLine.Reset();
-                lfY += 12.0f;
-                liLineLength = 0;
+                lpDisplay->DrawText(lStream.GetBuffer(), lfX, lfYOffset, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+                lStream.Reset();
+                lfYOffset += KF_DEBUG_TEXT_SIZE;
+                liCharCount = 0;
             }
-            ++liIndex;
-            ++liLineLength;
-            liChar = static_cast<s8>(lpStream->GetBuffer()[liIndex]);
-            lLine.AppendFormat("%c", static_cast<s32>(liChar));
+            ++liCharCount;
+            lcChar = lpStream->GetBuffer()[++liCharIndex];
+            lStream << lcChar;
         }
 
-        lpDisplay->DrawText(lLine.GetBuffer(), lfX, lfY, 12.0f, rw::RGBA(255, 255, 255, 255));
-        lLine.Reset();
+        lpDisplay->DrawText(lStream.GetBuffer(), lfX, lfYOffset, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+        lStream.Reset();
     }
 
     // X360 0x823A0638. Registration order, captions, ranges, option list and callback owners are
@@ -298,41 +258,38 @@ namespace BrnProgression
     }
 
     void ProgressionDebugComponent::AddEventWinsForProfileEvents(
-        s32 liWinsToAdd, RaceEventData::EModeType leModeType)
+        s32 liNumWinsToAdd, RaceEventData::EModeType leModeType)
     {
         Profile* lpProfile = &mpProgressionManager->mProfile;
         CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 862);
 
-        s32 liEventsAdded = 0;
-        for (s32 liEventIndex = 0; liEventIndex < lpProfile->miEventCount; ++liEventIndex)
+        // ARTIST 0x82371BC8..0x82371D40: the index is unsigned (cmplw) and the mode is compared as a word (0x82371C7C).
+        s32 liWinsAddedSoFar = 0;
+        for (u32 liEvent = 0; liEvent < static_cast<u32>(lpProfile->miEventCount); ++liEvent)
         {
-            CGS_ASSERT_AT(static_cast<u32>(liEventIndex) <
-                           static_cast<u32>(lpProfile->miEventCount),
+            CGS_ASSERT_AT(liEvent < static_cast<u32>(lpProfile->miEventCount),
                        "luIndex < static_cast<uint32_t>(miEventCount)", CGS_ARTIST_FILE_BRNPROFILE, 3004);
-            ProfileEvent& lrEvent = lpProfile->maEvents[liEventIndex];
-            const ProgressionData* lpProgressionData =
-                GetLoadedProgressionData(mpProgressionManager->mpProgressionData);
+            ProfileEvent* lpEvent = &lpProfile->maEvents[liEvent];
+            const u32 luEventID = lpEvent->GetID();
             const RaceEventData* lpRaceEventData =
-                lpProgressionData->FindOfflineEvent(lrEvent.GetID());
+                mpProgressionManager->GetProgressionData()->FindOfflineEvent(luEventID);
             CGS_ASSERT_AT(lpRaceEventData, "lpRaceEventData", CGS_ARTIST_FILE, 874);
 
-            if (lpRaceEventData->GetMode() != static_cast<u8>(leModeType))
+            if (static_cast<RaceEventData::EModeType>(lpRaceEventData->GetMode()) == leModeType)
             {
-                continue;
-            }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "Adding event: " << liWinsAddedSoFar << "\n";
+                }
 
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "Adding event: " << liEventsAdded << "\n";
-            }
-
-            --liWinsToAdd;
-            ++liEventsAdded;
-            lrEvent.EnableFlags(static_cast<u16>(ProfileEvent::E_FLAG_DISCOVERED |
-                                                 ProfileEvent::E_FLAG_RANK_WIN));
-            if (liWinsToAdd == 0)
-            {
-                break;
+                --liNumWinsToAdd;
+                ++liWinsAddedSoFar;
+                lpEvent->EnableFlags(static_cast<u16>(ProfileEvent::E_FLAG_DISCOVERED |
+                                                     ProfileEvent::E_FLAG_RANK_WIN));
+                if (liNumWinsToAdd == 0)
+                {
+                    break;
+                }
             }
         }
     }
@@ -434,42 +391,19 @@ namespace BrnProgression
     {
         const BrnTrigger::TriggerData* lpTriggerData =
             static_cast<const BrnTrigger::TriggerData*>(mpProgressionManager->mpTriggerData);
-        Profile& lrProfile = mpProgressionManager->mProfile;
 
-        for (s32 liRegionIndex = 0;
-             liRegionIndex < lpTriggerData->GetGenericRegionCount();
-             ++liRegionIndex)
+        for (s32 liTriggerIndex = 0;
+             liTriggerIndex < lpTriggerData->GetGenericRegionCount();
+             ++liTriggerIndex)
         {
-            const BrnTrigger::GenericRegion* lpRegion =
-                lpTriggerData->GetGenericRegion(liRegionIndex);
-            const BrnTrigger::GenericRegion::Type leType = lpRegion->GetType();
-            if (!lpRegion->IsDriveThru())
+            const BrnTrigger::GenericRegion* lpGenericRegion =
+                lpTriggerData->GetGenericRegion(liTriggerIndex);
+            if (lpGenericRegion->IsDriveThru())
             {
-                continue;
+                // ProgressionManager::OnDriveThru with no action queue, inlined (ARTIST 0x8239A300..0x8239A3C4: the manager stays
+                // in r29 across the calls and the autosave block is gone).
+                mpProgressionManager->OnDriveThru(lpGenericRegion->GetId(), lpGenericRegion->GetType(), 0);
             }
-
-            const CgsID lRegionId = lpRegion->GetId();
-            if (lrProfile.IsDriveThruDiscoverd(lRegionId, leType))
-            {
-                continue;
-            }
-
-            const s32 liTrophyType = lrProfile.AddDriveThru(lRegionId, leType);
-            if (liTrophyType != TrophyUnlockData::E_UNLOCKTYPE_NONE)
-            {
-                mpProgressionManager->OnTrophyUnlock(liTrophyType);
-                if (lrProfile.AreAllDriveThrusCompleted())
-                {
-                    mpProgressionManager->OnTrophyUnlock(
-                        TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_DRIVE_THRUS);
-                }
-            }
-
-            if (lrProfile.AreAllDriveThrusCompleted())
-            {
-                mpProgressionManager->mpAchievementManager->OnFindAllDriveThrus();
-            }
-            mpProgressionManager->mbDriveThrusDirty = true;
         }
 
         mpProgressionManager->OnTrophyUnlock(TrophyUnlockData::E_UNLOCKTYPE_FIND_ALL_PAINTSHOPS);
@@ -735,133 +669,88 @@ namespace BrnProgression
         {
             const Profile* lpProfile = &mpProgressionManager->mProfile;
 
-            char lacText[KI_HUD_TEXT_LENGTH];
-            CgsDev::StrStream lStream(lacText, sizeof(lacText));
+            char laBuffer[KI_HUD_TEXT_LENGTH];
+            CgsDev::StrStream lString(laBuffer, sizeof(laBuffer));
 
-            char lacSpawnCar[16];
-            char lacSpawnWheels[16];
-            char lacCurrentCar[16];
-            char lacCurrentWheels[16];
-            CgsIDUnCompress(lpProfile->GetSpawnCarId(), lacSpawnCar);
-            CgsIDUnCompress(lpProfile->GetSpawnWheelId(), lacSpawnWheels);
-            CgsIDUnCompress(mpModeManager->GetGameStateModule()->GetCurrentCarId(), lacCurrentCar);
-            CgsIDUnCompress(mpModeManager->GetGameStateModule()->GetCurrentWheelId(), lacCurrentWheels);
+            char lacSpawnCarName[KI_CGSID_STRING_LEN];
+            char lacSpawnWheelName[KI_CGSID_STRING_LEN];
+            char lacCurrentCarName[KI_CGSID_STRING_LEN];
+            char lacCurrentWheelName[KI_CGSID_STRING_LEN];
+            CgsIDUnCompress(lpProfile->GetSpawnCarId(), lacSpawnCarName);
+            CgsIDUnCompress(lpProfile->GetSpawnWheelId(), lacSpawnWheelName);
+            CgsIDUnCompress(mpModeManager->GetGameStateModule()->GetCurrentCarId(), lacCurrentCarName);
+            CgsIDUnCompress(mpModeManager->GetGameStateModule()->GetCurrentWheelId(), lacCurrentWheelName);
 
-            lStream << "Completion: ";
-            lStream << mpProgressionManager->ComputeCompletionPercentage() << "%\n";
-            lStream << "Car to spawn in on boot: ";
-            lStream << lacSpawnCar;
-            lStream << "\n";
-            lStream << "Wheels to spawn in on boot: ";
-            lStream << lacSpawnWheels;
-            lStream << "\n";
-            lStream << "Current Car: ";
-            lStream << lacCurrentCar;
-            lStream << "\n";
-            lStream << "Current Wheels: ";
-            lStream << lacCurrentWheels;
-            lStream << "\n";
+            lString << "Completion: " << mpProgressionManager->ComputeCompletionPercentage() << "%\n";
+            lString << "Car to spawn in on boot: " << lacSpawnCarName << "\n";
+            lString << "Wheels to spawn in on boot: " << lacSpawnWheelName << "\n";
+            lString << "Current Car: " << lacCurrentCarName << "\n";
+            lString << "Current Wheels: " << lacCurrentWheelName << "\n";
 
-            if (mpProgressionManager->mi8ProgressionRank ==
-                static_cast<s32>(mpProgressionManager->mpProgressionData->GetProgressionRankCount()))
+            if (mpProgressionManager->PlayerHasFinishedLastRank())
             {
-                lStream << "Final rank complete\n";
+                lString << "Final rank complete\n";
             }
             else
             {
-                const s32 liRank = static_cast<s8>(mpProgressionManager->GetProgressionRank());
-                lStream << "Current Rank: " << liRank << "\n";
+                lString << "Current Rank: " << static_cast<s32>(mpProgressionManager->GetProgressionRank()) << "\n";
             }
 
-            lStream << "\n Race wins: ";
-            lStream << lpProfile->GetNumWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE) << "\n";
-            lStream << "Road Rage wins: ";
-            lStream << lpProfile->GetNumWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE) << "\n";
-            lStream << "Stunt Attack wins: ";
-            lStream << lpProfile->GetNumWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK) << "\n";
-            lStream << "Marked Man wins: ";
-            lStream << lpProfile->GetNumWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN) << "\n";
-            lStream << "\n Event Rank Race wins: ";
-            lStream << lpProfile->GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE) << "\n";
-            lStream << "Event Rank Road Rage wins: ";
-            lStream << lpProfile->GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE) << "\n";
-            lStream << "Event Rank Stunt Attack wins: ";
-            lStream << lpProfile->GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK) << "\n";
-            lStream << "Event Rank Marked Man wins: ";
-            lStream << lpProfile->GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN) << "\n";
+            // Every value is read through the manager again (ARTIST 0x8238B640, 0x8238B684, ...).
+            lString << "\n Race wins: " << mpProgressionManager->mProfile.GetNumWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE) << "\n";
+            lString << "Road Rage wins: " << mpProgressionManager->mProfile.GetNumWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE) << "\n";
+            lString << "Stunt Attack wins: " << mpProgressionManager->mProfile.GetNumWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK) << "\n";
+            lString << "Marked Man wins: " << mpProgressionManager->mProfile.GetNumWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN) << "\n";
+            lString << "\n Event Rank Race wins: " << mpProgressionManager->mProfile.GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE) << "\n";
+            lString << "Event Rank Road Rage wins: " << mpProgressionManager->mProfile.GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE) << "\n";
+            lString << "Event Rank Stunt Attack wins: " << mpProgressionManager->mProfile.GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK) << "\n";
+            lString << "Event Rank Marked Man wins: " << mpProgressionManager->mProfile.GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN) << "\n";
 
-            lStream << "\n Race rank: ";
-            const s32 liRaceRank = mpProgressionManager->GetProgressionRankForGameMode(
-                BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE);
-            lStream << liRaceRank << "\n";
-            lStream << "Road Rage rank: ";
-            const s32 liRoadRageRank = mpProgressionManager->GetProgressionRankForGameMode(
-                BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE);
-            lStream << liRoadRageRank << "\n";
-            const s32 liStuntRank = mpProgressionManager->GetProgressionRankForGameMode(
-                BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK);
-            lStream << "Stunt Attack rank: ";
-            lStream << liStuntRank << "\n";
-            const s32 liMarkedManRank = mpProgressionManager->GetProgressionRankForGameMode(
-                BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN);
-            lStream << "Marked Man rank: ";
-            lStream << liMarkedManRank << "\n";
+            lString << "\n Race rank: " << static_cast<s32>(mpProgressionManager->GetProgressionRankForGameMode(
+                BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE)) << "\n";
+            lString << "Road Rage rank: " << static_cast<s32>(mpProgressionManager->GetProgressionRankForGameMode(
+                BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE)) << "\n";
+            lString << "Stunt Attack rank: " << static_cast<s32>(mpProgressionManager->GetProgressionRankForGameMode(
+                BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK)) << "\n";
+            lString << "Marked Man rank: " << static_cast<s32>(mpProgressionManager->GetProgressionRankForGameMode(
+                BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN)) << "\n";
 
-            BrnGameState::StreetManager* lpStreetManager = mpProgressionManager->mpStreetManager;
-            lStream << "\nPar Show Time Road Rules: ";
-            lStream << lpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer() << "\n";
-            lStream << "Par Time Trail Road Rules: ";
-            lStream << lpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer() << "\n";
-            const s32 liRoadCount = lpStreetManager->GetStreetData()->GetRoadCount();
-            lStream << "Road Count: ";
-            lStream << liRoadCount << "\n";
+            lString << "\nPar Show Time Road Rules: " << mpProgressionManager->mpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer() << "\n";
+            lString << "Par Time Trail Road Rules: " << mpProgressionManager->mpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer() << "\n";
+            lString << "Road Count: " << mpProgressionManager->mpStreetManager->GetStreetData()->GetRoadCount() << "\n";
 
-            const BrnGameState::StuntManager* lpStuntManager = mpProgressionManager->mpStuntManager;
-            lStream << "\nBillBoards done: ";
-            lStream << lpProfile->GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD) << "\n";
-            lStream << "BillBoards count: ";
-            lStream << static_cast<s32>(lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD)) << "\n";
-            lStream << "Jumps done: ";
-            lStream << lpProfile->GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP) << "\n";
-            lStream << "Jumps count: ";
-            lStream << static_cast<s32>(lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP)) << "\n";
-            lStream << "Smashes done: ";
-            lStream << lpProfile->GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH) << "\n";
-            lStream << "Smashes count: ";
-            lStream << static_cast<s32>(lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH)) << "\n";
+            lString << "\nBillBoards done: " << mpProgressionManager->mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD) << "\n";
+            lString << "BillBoards count: "
+                    << mpProgressionManager->mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD) << "\n";
+            lString << "Jumps done: " << mpProgressionManager->mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP) << "\n";
+            lString << "Jumps count: "
+                    << mpProgressionManager->mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP) << "\n";
+            lString << "Smashes done: " << mpProgressionManager->mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH) << "\n";
+            lString << "Smashes count: "
+                    << mpProgressionManager->mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH) << "\n";
 
-            lStream << "\nTrue Number Of Rivals : ";
-            lStream << mpProgressionManager->GetTrueNumberOfRivals() << "\n";
-            lStream << "Number Of Beaten Rivals : ";
-            lStream << mpProgressionManager->GetNumberOfBeatenRivals() << "\n";
-            lStream << "\nDrive Thru Count : ";
-            lStream << KI_DRIVE_THRU_COUNT << "\n";
-            lStream << "Drive Thrus Found : ";
-            lStream << lpProfile->GetDriveThrusFound() << "\n";
+            lString << "\nTrue Number Of Rivals : " << mpProgressionManager->GetTrueNumberOfRivals() << "\n";
+            lString << "Number Of Beaten Rivals : " << mpProgressionManager->GetNumberOfBeatenRivals() << "\n";
+            lString << "\nDrive Thru Count : " << KI_DRIVE_THRU_COUNT << "\n";
+            lString << "Drive Thrus Found : " << mpProgressionManager->mProfile.GetDriveThrusFound() << "\n";
 
-            s32 liDiscoveredEvents = 0;
-            for (s32 liEvent = 0; liEvent < lpProfile->miEventCount; ++liEvent)
-            {
-                if (lpProfile->maEvents[liEvent].IsFlagSet(ProfileEvent::E_FLAG_DISCOVERED))
-                {
-                    ++liDiscoveredEvents;
-                }
-            }
-            lStream << "\nDiscovered Events : ";
-            lStream << liDiscoveredEvents << "\n";
-            lStream << "Event Count : ";
-            lStream << lpProfile->GetEventCount() << "\n";
+            lString << "\nDiscovered Events : " << mpProgressionManager->mProfile.GetDiscoveredEventsCount() << "\n";
+            lString << "Event Count : " << mpProgressionManager->mProfile.GetEventCount() << "\n";
 
-            DrawTextWithOffsets(lpDisplay, &lStream, 60.0f, 40.0f);
+            DrawTextWithOffsets(lpDisplay, &lString, 60.0f, 40.0f);
 
-            Vector2 lv2BarPosition = MakeVector2(1000.0f, 250.0f);
-            DrawRankAsBar(lpDisplay, BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE, rw::RGBA(0, 0, 255, 255), lv2BarPosition, "RACE");
-            lv2BarPosition.mV.y += KF_RANK_BAR_SPACING;
-            DrawRankAsBar(lpDisplay, BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE, rw::RGBA(255, 0, 0, 255), lv2BarPosition, "ROAD RAGE");
-            lv2BarPosition.mV.y += KF_RANK_BAR_SPACING;
-            DrawRankAsBar(lpDisplay, BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN, rw::RGBA(255, 255, 0, 255), lv2BarPosition, "MARKED MAN");
-            lv2BarPosition.mV.y += KF_RANK_BAR_SPACING;
-            DrawRankAsBar(lpDisplay, BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK, rw::RGBA(0, 255, 0, 255), lv2BarPosition, "STUNT RUN");
+            // DWARF cpp:545..:549: the four bars sit 50 apart.
+            const f32 lfTopX   = 1000.0f;   // 0x82009E10
+            const f32 lfTopY   = 250.0f;    // 0x82004A24
+            const f32 lfOffset = 50.0f;     // 0x820138DC
+            Vector2 lTop(lfTopX, lfTopY);
+            DrawRankAsBar(lpDisplay, BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE, rw::RGBA(0, 0, 255, 255), lTop, "RACE");
+            lTop.SetY(lTop.GetY() + lfOffset);
+            DrawRankAsBar(lpDisplay, BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE, rw::RGBA(255, 0, 0, 255), lTop, "ROAD RAGE");
+            lTop.SetY(lTop.GetY() + lfOffset);
+            DrawRankAsBar(lpDisplay, BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN, rw::RGBA(255, 255, 0, 255), lTop, "MARKED MAN");
+            lTop.SetY(lTop.GetY() + lfOffset);
+            DrawRankAsBar(lpDisplay, BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK, rw::RGBA(0, 255, 0, 255), lTop, "STUNT RUN");
 
             RenderProfileEvents(lpDisplay, lpProfile);
             if (mbShowProfileRivalInfo)
@@ -877,54 +766,53 @@ namespace BrnProgression
 
         if (mbShowRivalData)
         {
-            char lacText[KI_HUD_TEXT_LENGTH];
-            CgsDev::StrStream lStream(lacText, sizeof(lacText));
-            lStream.Reset();
-            lStream << "Rivals:\n";
-            lpDisplay->DrawText(lStream.GetBuffer(), 32.0f, 46.0f, 12.0f, rw::RGBA(255, 255, 255, 255));
+            // DWARF cpp:579..:582.
+            char laBuffer[KI_HUD_TEXT_LENGTH];
+            CgsDev::StrStream lString(laBuffer, sizeof(laBuffer));
+            s32 liRivalIndex;
+            const f32 lfYOffset = 46.0f;   // 0x8203183C
+            lString.Reset();
+            lString << "Rivals:\n";
+            lpDisplay->DrawText(lString.GetBuffer(), 32.0f /* 0x82013FA8 */, lfYOffset, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
 
-            for (s32 liRival = 0; liRival < mpProgressionManager->mpProgressionData->GetRivalCount(); ++liRival)
+            for (liRivalIndex = 0; liRivalIndex < mpProgressionManager->mpProgressionData->GetRivalCount(); ++liRivalIndex)
             {
-                const Rival* lpRival = mpProgressionManager->mpProgressionData->GetRival(liRival);
+                const Rival* lpRival = mpProgressionManager->mpProgressionData->GetRival(liRivalIndex);
 
-                char lacCarId[16];
-                CgsIDUnCompress(lpRival->GetCarId(), lacCarId);
-                lStream << "   ";
-                lStream << lpRival->GetName();
-                lStream << ", CarID: ";
-                lStream << lacCarId;
-                lStream << ", District: ";
-                lStream << BrnWorld::WorldRegion::DistrictToString(lpRival->GetDistrict());
-                lStream << "\n";
+                char lacCarName[KI_CGSID_STRING_LEN];
+                CgsIDUnCompress(lpRival->GetCarId(), lacCarName);
+                lString << "   " << lpRival->GetName() << ", CarID: " << lacCarName;
+                lString << ", District: " << BrnWorld::WorldRegion::DistrictToString(lpRival->GetDistrict()) << "\n";
             }
 
-            DrawTextWithOffsets(lpDisplay, &lStream, 60.0f, 40.0f);
+            DrawTextWithOffsets(lpDisplay, &lString, 60.0f, 40.0f);
         }
 
         if (mbShowPlayerOpponents)
         {
-            for (u32 luSet = 0; luSet < GetLoadedProgressionData(mpProgressionManager->mpProgressionData)->muCarOpponentsCount; ++luSet)
+            for (u32 luCarIndex = 0; luCarIndex < mpProgressionManager->GetProgressionData()->muCarOpponentsCount; ++luCarIndex)
             {
-                const CarOpponentSet& lrSet =
-                    GetLoadedProgressionData(mpProgressionManager->mpProgressionData)->GetCarOpponentSets()[luSet];
+                // DWARF cpp:611..:614.
+                const CarOpponentSet* lpCarOpponentSet =
+                    &mpProgressionManager->GetProgressionData()->GetCarOpponentSets()[luCarIndex];
 
-                CgsDev::SimpleStrStream lStream;
-                char lacCarId[16];
-                CgsIDUnCompress(lrSet.GetPlayerCarId(), lacCarId);
-                lStream << lacCarId;
-                lStream << " (";
-                for (s32 liOpponent = 0; liOpponent < lrSet.GetOpponentCount(); ++liOpponent)
+                CgsDev::SimpleStrStream lSimpleStrStream;
+                char lCgsIDString[KI_CGSID_STRING_LEN];
+                CgsIDUnCompress(lpCarOpponentSet->GetPlayerCarId(), lCgsIDString);
+                lSimpleStrStream << lCgsIDString;
+                lSimpleStrStream << " (";
+                for (s32 liOpponentIndex = 0; liOpponentIndex < lpCarOpponentSet->GetOpponentCount(); ++liOpponentIndex)
                 {
-                    CGS_ASSERT_AT(liOpponent >= 0 && liOpponent < lrSet.GetOpponentCount(),
+                    CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < lpCarOpponentSet->GetOpponentCount(),
                                "liCarOpponentIndex >= 0 && liCarOpponentIndex < miOpponentCount", "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\progression\\BrnOpponentData.h", 224);
-                    CgsIDUnCompress(lrSet.GetCarOpponent(liOpponent)->GetCarId(), lacCarId);
-                    lStream << lacCarId;
-                    lStream << " ";
+                    CgsIDUnCompress(lpCarOpponentSet->GetCarOpponent(liOpponentIndex)->GetCarId(), lCgsIDString);
+                    lSimpleStrStream << lCgsIDString;
+                    lSimpleStrStream << " ";
                 }
-                lStream << ")";
+                lSimpleStrStream << ")";
 
-                lpDisplay->DrawText(lStream.GetBuffer(), 100.0f,
-                              static_cast<f32>(luSet) * 20.0f + 100.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
+                lpDisplay->DrawText(lSimpleStrStream.GetBuffer(), 100.0f /* 0x820049E0 */,
+                              static_cast<f32>(luCarIndex) * 20.0f + 100.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
             }
         }
     }
@@ -940,58 +828,51 @@ namespace BrnProgression
         mpProgressionManager->mbPlayerMedalsUpdateRequired = true;
         DefeatAllRivals();
 
-        s32 liWinsToAdd = miNumberOfSpecialEventWinsToAdd;
-        s32 liWinsAdded = 0;
+        s32 liNumWinsToAdd = miNumberOfSpecialEventWinsToAdd;
+        s32 liWinsAddedSoFar = 0;
 
-        for (u32 luEvent = 0; luEvent < static_cast<u32>(lpProfile->miEventCount); ++luEvent)
+        for (u32 liEvent = 0; liEvent < static_cast<u32>(lpProfile->miEventCount); ++liEvent)
         {
-            CGS_ASSERT_AT(luEvent < static_cast<u32>(lpProfile->miEventCount), "luIndex < static_cast<uint32_t>(miEventCount)", CGS_ARTIST_FILE_BRNPROFILE, 3004);
-            ProfileEvent& lrEvent = lpProfile->maEvents[luEvent];
+            CGS_ASSERT_AT(liEvent < static_cast<u32>(lpProfile->miEventCount), "luIndex < static_cast<uint32_t>(miEventCount)", CGS_ARTIST_FILE_BRNPROFILE, 3004);
+            ProfileEvent* lpEvent = &lpProfile->maEvents[liEvent];
+            const u32 luEventID = lpEvent->GetID();
 
-            const ProgressionData* lpProgressionData = GetLoadedProgressionData(mpProgressionManager->mpProgressionData);
-            const RaceEventData* lpRaceEventData = lpProgressionData->FindOfflineEvent(lrEvent.GetID());
-            CGS_ASSERT_AT(lpRaceEventData, "lpRaceEventData", CGS_ARTIST_FILE, 874);
+            const RaceEventData* lpRaceEventData =
+                mpProgressionManager->GetProgressionData()->FindOfflineEvent(luEventID);
+            CGS_ASSERT_AT(lpRaceEventData, "lpRaceEventData", CGS_ARTIST_FILE, 930);   // ARTIST 0x8238C77C
 
-            if (lpRaceEventData->GetSpecialEventCarId() == 0)
+            if (!lpRaceEventData->IsSpecialEvent())
             {
                 continue;
             }
 
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                *CgsDev::Log::gpDebugPrint << "Adding event: " << liWinsAdded << "\n";
+                *CgsDev::Log::gpDebugPrint << "Adding event: " << liWinsAddedSoFar << "\n";
             }
 
             const CgsID lPlayerCarCgsID = lpRaceEventData->GetSpecialEventCarId();
-            ++liWinsAdded;
+            ++liWinsAddedSoFar;
             CGS_ASSERT_AT(lPlayerCarCgsID != 0, "lPlayerCarCgsID != kCGSID_NULL", CGS_ARTIST_FILE, 940);
 
-            DerivedCarArray lDerivedCars;
-            lDerivedCars.ConstructPatternLiveryList(mpProgressionManager->mpVehicleList, lPlayerCarCgsID);
-            mpProgressionManager->UnlockDerivedCarCollection(lDerivedCars);
+            DerivedCarArray lDerivedCarArray;
+            mpProgressionManager->GetDerivedPatternVehicleCollection(lPlayerCarCgsID, lDerivedCarArray);
+            mpProgressionManager->UnlockDerivedCarCollection(lDerivedCarArray);
 
-            lrEvent.SetFlags(static_cast<u16>(lrEvent.GetFlags() | ProfileEvent::E_FLAG_DISCOVERED |
+            lpEvent->SetFlags(static_cast<u16>(lpEvent->GetFlags() | ProfileEvent::E_FLAG_DISCOVERED |
                                               ProfileEvent::E_FLAG_RANK_WIN | ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE));
 
-            for (u32 luCar = 0; luCar < lDerivedCars.GetLength(); ++luCar)
+            for (u32 liIndex = 0; liIndex < lDerivedCarArray.GetLength(); ++liIndex)
             {
-                const CgsID lCarId = lDerivedCars.GetItem(luCar);
-                for (s32 liProfileCar = 0; liProfileCar < lpProfile->miCarCount; ++liProfileCar)
+                CarData* lpCarData = lpProfile->FindCar(lDerivedCarArray[liIndex]);
+                if (lpCarData != 0)
                 {
-                    if (lpProfile->maCars[liProfileCar].GetId() == lCarId)
-                    {
-                        CarData* lpCar = &lpProfile->maCars[liProfileCar];
-                        if (lpCar != 0)
-                        {
-                            lpCar->SetUnlockSequenceAlreadyShown();
-                        }
-                        break;
-                    }
+                    lpCarData->SetUnlockSequenceAlreadyShown();
                 }
             }
 
-            --liWinsToAdd;
-            if (liWinsToAdd == 0)
+            --liNumWinsToAdd;
+            if (liNumWinsToAdd == 0)
             {
                 break;
             }
@@ -1002,91 +883,66 @@ namespace BrnProgression
     // traffic-light region, the offline and online event of the junction that light belongs to.
     void ProgressionDebugComponent::RenderRaceEvents(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        char lacText[KI_HUD_TEXT_LENGTH];
-        CgsDev::StrStream lStream(lacText, sizeof(lacText));
-        lStream << "Events:\n";
+        char laBuffer[KI_HUD_TEXT_LENGTH];
+        CgsDev::StrStream lString(laBuffer, sizeof(laBuffer));
+        lString << "Events:\n";
 
-        const ProgressionData* lpProgressionData = GetLoadedProgressionData(mpProgressionManager->mpProgressionData);
-        CgsDev::StrStreamBase& lrStream = lStream;
+        const ProgressionData* lpProgressionData = mpProgressionManager->GetProgressionData();
 
-        for (u32 luJunction = 0; luJunction < lpProgressionData->muEventJunctionCount; ++luJunction)
+        for (u32 luIndex = 0; luIndex < lpProgressionData->GetEventJunctionCount(); ++luIndex)
         {
-            const RaceEventData* lpOfflineEvent = lpProgressionData->GetEventJunctions()[luJunction].GetOfflineEvent();
-            if (lpOfflineEvent == 0)
+            const RaceEventData* lpEventData = lpProgressionData->GetEventJunction(luIndex)->GetOfflineEvent();
+            if (lpEventData != 0)
             {
-                continue;
+                lString << "ID:  " << lpProgressionData->GetEventJunction(luIndex)->GetID() << "   "
+                        << GetModeStringForEventData(static_cast<RaceEventData::EModeType>(lpEventData->GetMode())) << "\n";
             }
-
-            const char* lpcMode = GetModeStringForEventData(static_cast<RaceEventData::EModeType>(lpOfflineEvent->GetMode()));
-            const u32 luJunctionId = lpProgressionData->GetEventJunction(luJunction)->GetID();
-            lStream << "ID:  ";
-            lrStream << luJunctionId;
-            lStream << "   ";
-            lStream << lpcMode;
-            lStream << "\n";
         }
 
-        DrawTextWithOffsets(lpDisplay, &lStream, 50.0f, 50.0f);
-        lStream.Reset();
+        DrawTextWithOffsets(lpDisplay, &lString, 50.0f, 50.0f);
+        lString.Reset();
 
         const BrnGameState::TriggerQueryManager* lpTriggerQueryManager = mpModeManager->GetTriggerQueryManager();
         const BrnTraffic::TrafficData* lpTrafficData = lpTriggerQueryManager->GetTrafficData();
         if (lpTriggerQueryManager != 0 && lpTriggerQueryManager->IsPlayerInTrafficLightRegion())
         {
-            const BrnTraffic::JunctionLogicBox* lpJunction =
-                lpTrafficData->GetJunctionLogicBoxForTrafficLight(lpTriggerQueryManager->GetPlayerCurrentTrafficLightId());
-            lStream << "*** Junction Event Trigger ***\n\n";
+            // DWARF cpp:1390 / :1391; one lpEventData (:1397) serves both events.
+            const BrnTraffic::LightTriggerId lLightTriggerId = lpTriggerQueryManager->GetPlayerCurrentTrafficLightId();
+            const BrnTraffic::JunctionLogicBox* lpJunctionLogicBox =
+                lpTrafficData->GetJunctionLogicBoxForTrafficLight(lLightTriggerId);
+            lString << "*** Junction Event Trigger ***\n\n";
 
-            const char* lpcTail;
-            if (lpJunction == 0 || lpJunction->GetEventJunctionID() == static_cast<u32>(-1))
+            if (lpJunctionLogicBox != 0 && lpJunctionLogicBox->GetEventJunctionID() != static_cast<u32>(-1))
             {
-                lpcTail = "No Event Data\n";
+                const RaceEventData* lpEventData = lpProgressionData->FindOfflineEvent(lpJunctionLogicBox->GetEventJunctionID());
+                if (lpEventData != 0)
+                {
+                    RenderRaceEventData(lpDisplay, lpEventData, lString);
+                }
+                else
+                {
+                    lString << "\n### The offline event could not be found! ###\n";
+                }
+
+                lpEventData = lpProgressionData->FindOnlineEvent(lpJunctionLogicBox->GetEventJunctionID());
+                if (lpEventData != 0)
+                {
+                    lString << "\n";
+                    RenderRaceEventData(lpDisplay, lpEventData, lString);
+                }
+                else
+                {
+                    lString << "\n### The online event could not be found! ###\n";
+                }
+                lString << "\n";
             }
             else
             {
-                const RaceEventData* lpOfflineEvent = 0;
-                for (u32 luJunction = 0; luJunction < lpProgressionData->muEventJunctionCount; ++luJunction)
-                {
-                    if (lpProgressionData->GetEventJunctions()[luJunction].GetID() == lpJunction->GetEventJunctionID())
-                    {
-                        lpOfflineEvent = lpProgressionData->GetEventJunctions()[luJunction].GetOfflineEvent();
-                        break;
-                    }
-                }
-                if (lpOfflineEvent != 0)
-                {
-                    RenderRaceEventData(lpDisplay, lpOfflineEvent, lStream);
-                }
-                else
-                {
-                    lStream << "\n### The offline event could not be found! ###\n";
-                }
-
-                const RaceEventData* lpOnlineEvent = 0;
-                for (u32 luJunction = 0; luJunction < lpProgressionData->muEventJunctionCount; ++luJunction)
-                {
-                    if (lpProgressionData->GetEventJunctions()[luJunction].GetID() == lpJunction->GetEventJunctionID())
-                    {
-                        lpOnlineEvent = lpProgressionData->GetEventJunctions()[luJunction].GetOnlineEvent();
-                        break;
-                    }
-                }
-                if (lpOnlineEvent != 0)
-                {
-                    lStream << "\n";
-                    RenderRaceEventData(lpDisplay, lpOnlineEvent, lStream);
-                }
-                else
-                {
-                    lStream << "\n### The online event could not be found! ###\n";
-                }
-                lpcTail = "\n";
+                lString << "No Event Data\n";
             }
-
-            lStream << lpcTail;
         }
 
-        DrawTextWithOffsets(lpDisplay, &lStream, 250.0f, 200.0f);
+        DrawTextWithOffsets(lpDisplay, &lString, 250.0f, 200.0f);
     }
 
     // The event's mode and, for a race, its destination landmark, crash-breaker flag and rival
@@ -1122,120 +978,101 @@ namespace BrnProgression
     // d discovered.
     void ProgressionDebugComponent::RenderProfileEvents(CgsDev::Debug2DImmediateRender* lpDisplay, const Profile* lpProfile)
     {
-        char lacText[KI_HUD_TEXT_LENGTH];
-        CgsDev::StrStream lStream(lacText, sizeof(lacText));
+        char laBuffer[KI_HUD_TEXT_LENGTH];
+        CgsDev::StrStream lString(laBuffer, sizeof(laBuffer));
         const u32 luEventCount = static_cast<u32>(lpProfile->miEventCount);
-        lStream << "-------------------------------------------------\n";
+        lString << "-------------------------------------------------\n";
 
-        if (mpProgressionManager->mi8ProgressionRank ==
-            static_cast<s32>(mpProgressionManager->mpProgressionData->GetProgressionRankCount()))
+        if (mpProgressionManager->PlayerHasFinishedLastRank())
         {
-            lStream << "Rank progression complete\n\n";
+            lString << "Rank progression complete\n\n";
         }
         else
         {
-            const s32 liRank = static_cast<s8>(mpProgressionManager->GetProgressionRank());
-            const ProgressionData* lpProgressionData = GetLoadedProgressionData(mpProgressionManager->mpProgressionData);
-            const u32 luRankCount = lpProgressionData->GetProgressionRankCount();
-            lStream << "Current Rank: ";
-            lStream << liRank << "/" << luRankCount << "\n";
-            const s32 liNextRankMedals =
-                lpProgressionData->GetProgressionRankData(static_cast<u32>(liRank))->GetMedalThresholdToNextRank();
-            lStream << "Next rank at ";
-            lStream << liNextRankMedals << " medals\n";
+            const s8 li8Rank = mpProgressionManager->GetProgressionRank();
+            const ProgressionData* lpProgressionData = mpProgressionManager->GetProgressionData();
+            lString << "Current Rank: " << static_cast<s32>(li8Rank) << "/" << lpProgressionData->GetProgressionRankCount() << "\n";
+            lString << "Next rank at " << lpProgressionData->GetProgressionRankData(li8Rank)->GetMedalThresholdToNextRank()
+                    << " medals\n";
         }
 
-        u32 luGoldWins;
-        u32 luSilverWins;
-        u32 luBronzeWins;
-        const u32 luTotalWins = lpProfile->GetTotalWinCount(luGoldWins, luSilverWins, luBronzeWins);
-        const u32 luMedalsFromTheStart = lpProfile->muMedalCountFromTheStart;
-        lStream << "Medals: G: ";
-        lStream << luGoldWins << " S: " << luSilverWins << " B: " << luBronzeWins << " ( " << luTotalWins << " )\n";
-        lStream << "Medal Wins From The Start: ";
-        lStream << luMedalsFromTheStart << "\n";
-        lStream << "\nEvents:\n-------------------------------------------------\n";
+        u32 luRankWin;
+        u32 luNonRankWin;
+        u32 luSpecialEventsWonBefore;
+        const u32 luTotalWinsForCurrentRank = lpProfile->GetTotalWinCount(luRankWin, luNonRankWin, luSpecialEventsWonBefore);
+        const u32 luTotalWinsFromTheStart = lpProfile->muMedalCountFromTheStart;
+        lString << "Medals: G: " << luRankWin << " S: " << luNonRankWin << " B: " << luSpecialEventsWonBefore << " ( " << luTotalWinsForCurrentRank << " )\n";
+        lString << "Medal Wins From The Start: " << luTotalWinsFromTheStart << "\n";
+        lString << "\nEvents:\n-------------------------------------------------\n";
 
         if (mbShowProfileEventInfo)
         {
-            u32 luFirst;
-            if (luEventCount <= KU_PROFILE_EVENTS_SHOWN)
+            u32 luEventStart;
+            if (luEventCount > KI_NUM_EVENT_LINES)
             {
-                luFirst = 0;
+                luEventStart = static_cast<u32>(miEventStartIndex > 0 ? miEventStartIndex : 0);
+                if (luEventStart > luEventCount - KI_NUM_EVENT_LINES)
+                {
+                    luEventStart = luEventCount - KI_NUM_EVENT_LINES;
+                }
             }
             else
             {
-                s32 liFirst = miEventStartIndex;
-                if (!(liFirst > 0))
-                {
-                    liFirst = 0;
-                }
-                luFirst = static_cast<u32>(liFirst);
-                if (luFirst > luEventCount - KU_PROFILE_EVENTS_SHOWN)
-                {
-                    luFirst = luEventCount - KU_PROFILE_EVENTS_SHOWN;
-                }
+                luEventStart = 0;
             }
 
-            u32 luEnd = luFirst + KU_PROFILE_EVENTS_SHOWN;
-            if (luEnd > luEventCount)
+            u32 luEventEnd = luEventStart + KI_NUM_EVENT_LINES;
+            if (luEventEnd > luEventCount)
             {
-                luEnd = luEventCount;
+                luEventEnd = luEventCount;
             }
 
-            CgsDev::StrStreamBase& lrStream = lStream;
-            for (u32 luEvent = luFirst; luEvent < luEnd; ++luEvent)
+            for (u32 luEvent = luEventStart; luEvent < luEventEnd; ++luEvent)
             {
                 CGS_ASSERT_AT(luEvent < static_cast<u32>(lpProfile->miEventCount), "luIndex < static_cast<uint32_t>(miEventCount)", CGS_ARTIST_FILE_BRNPROFILE, 3004);
                 const ProfileEvent* lpEvent = &lpProfile->maEvents[luEvent];
                 CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1615);
 
-                char lacMedal[6] = { '.', '.', '.', '.', '.', '\0' };
+                char lpszMedal[] = ".....";   // copied as six bytes from the literal (ARTIST 0x823722F4..0x82372314)
                 if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_RANK_WIN))
                 {
-                    lacMedal[0] = 'G';
+                    lpszMedal[0] = 'G';
                 }
                 if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_NON_RANK_WIN))
                 {
-                    lacMedal[1] = 'S';
+                    lpszMedal[1] = 'S';
                 }
                 if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
                 {
-                    lacMedal[2] = 'B';
+                    lpszMedal[2] = 'B';
                 }
                 if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_FINISHED))
                 {
-                    lacMedal[3] = 'f';
+                    lpszMedal[3] = 'f';
                 }
                 if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_DISCOVERED))
                 {
-                    lacMedal[4] = 'd';
+                    lpszMedal[4] = 'd';
                 }
 
-                lStream << "ID: ";
-                lrStream << lpEvent->GetID();
-                lStream << "  Medal: ";
-                lStream << lacMedal;
-                lStream << "\n";
+                lString << "ID: " << lpEvent->GetID() << "  Medal: " << lpszMedal << "\n";
             }
         }
 
-        DrawTextWithOffsets(lpDisplay, &lStream, 250.0f, 30.0f);
+        DrawTextWithOffsets(lpDisplay, &lString, 250.0f, 30.0f);
     }
 
     // Every rival the profile has unlocked: id, car, unlock rank, state, district and the
     // takedowns needed to beat it.
     void ProgressionDebugComponent::RenderProfileRivals(CgsDev::Debug2DImmediateRender* lpDisplay, const Profile* lpProfile)
     {
-        char lacText[KI_HUD_TEXT_LENGTH];
-        CgsDev::StrStream lStream(lacText, sizeof(lacText));
-        CgsDev::StrStreamBase& lrStream = lStream;
-        lStream << "Unlocked Rivals:\n----------------------------------\n";
+        char laBuffer[KI_HUD_TEXT_LENGTH];
+        CgsDev::StrStream lString(laBuffer, sizeof(laBuffer));
+        lString << "Unlocked Rivals:\n----------------------------------\n";
 
-        for (s32 liRival = 0; liRival < lpProfile->GetRivalCount(); ++liRival)
+        for (s32 liRivalIndex = 0; liRivalIndex < lpProfile->GetRivalCount(); ++liRivalIndex)
         {
-            const RivalData* lpRivalData =
-                (liRival >= 0 && liRival < lpProfile->GetRivalCount()) ? lpProfile->GetRivalData(liRival) : 0;
+            const RivalData* lpRivalData = lpProfile->GetRivalData(liRivalIndex);
 
             const Rival* lpRival = mpProgressionManager->mpProgressionData->FindRival(lpRivalData->mRivalId);
             const RivalData::EState leState = lpRivalData->meState;
@@ -1246,33 +1083,26 @@ namespace BrnProgression
                 continue;
             }
 
-            const char* lpcState;
+            const char* lpszState;
             switch (leState)
             {
-            case RivalData::E_STATE_UNLOCKED: lpcState = "Unlocked"; break;
-            case RivalData::E_STATE_FLEEING:  lpcState = "Fleeing";  break;
-            case RivalData::E_STATE_BEATEN:   lpcState = "Beaten";   break;
-            default:                          lpcState = "ERROR";    break;
+            case RivalData::E_STATE_UNLOCKED: lpszState = "Unlocked"; break;
+            case RivalData::E_STATE_FLEEING:  lpszState = "Fleeing";  break;
+            case RivalData::E_STATE_BEATEN:   lpszState = "Beaten";   break;
+            default:                          lpszState = "ERROR";    break;
             }
 
-            char lacCarId[16];
-            CgsIDUnCompress(lpRivalData->mCarId, lacCarId);
+            char lacCarName[KI_CGSID_STRING_LEN];
+            CgsIDUnCompress(lpRivalData->mCarId, lacCarName);
 
-            lrStream << static_cast<u64>(lpRivalData->mRivalId);
-            lStream << "  ";
-            lStream << lacCarId;
-            lStream << "  R";
-            lrStream << static_cast<s32>(static_cast<u8>(lpRival->GetUnlockRank()));
-            lStream << "  ";
-            lStream << lpcState;
-            lStream << "   -  ";
-            lStream << BrnWorld::WorldRegion::DistrictToString(lpRival->GetDistrict());
-            lStream << " (";
-            lrStream << static_cast<s32>(static_cast<u16>(lpRival->GetPursuitTarget()));
-            lStream << " TDs to win)\n";
+            // The rank and the target print sign-extended (ARTIST 0x82372704 extsb, 0x823727E4 extsh).
+            lString << static_cast<u64>(lpRivalData->mRivalId) << "  " << lacCarName << "  R"
+                    << static_cast<s32>(lpRival->GetUnlockRank()) << "  " << lpszState << "   -  "
+                    << BrnWorld::WorldRegion::DistrictToString(lpRival->GetDistrict()) << " ("
+                    << static_cast<s32>(lpRival->GetPursuitTarget()) << " TDs to win)\n";
         }
 
-        DrawTextWithOffsets(lpDisplay, &lStream, 550.0f, 30.0f);
+        DrawTextWithOffsets(lpDisplay, &lString, 550.0f, 30.0f);
     }
 }
 

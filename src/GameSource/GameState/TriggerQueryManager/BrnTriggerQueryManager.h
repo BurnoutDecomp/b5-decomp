@@ -280,6 +280,13 @@ private:
     s32 miCurrentTriggerIndex;
     s32 miCurrentNoOfRoundRobinPasses;
 
+    // DWARF BrnTriggerQueryManager.h:261..:266: the performance monitors (ARTIST 0x82CDB928..0x82CDB938).
+    static s32 miPreWorldUpdatePM;
+    static s32 miPostWorldUpdatePM;
+    static s32 miUpdateTriggersPM;
+    static s32 miSpikeTrigger1;
+    static s32 miSpikeTrigger2;
+
     // DWARF BrnTriggerQueryManager.h:199..:202, class-scope statics with external linkage (the dump prints
     // `extern`), defined in BrnTriggerQueryManager.cpp. KF_TRIGGER_MIN_CLIP_DISTANCE (:201) is declared only:
     // ARTIST's unity .rdata holds no word for it.

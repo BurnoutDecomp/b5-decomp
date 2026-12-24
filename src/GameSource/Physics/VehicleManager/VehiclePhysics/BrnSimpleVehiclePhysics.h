@@ -9,6 +9,7 @@
 // are declared-only here so that TU can define them later without an ODR clash.
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Matrix44Affine, CollisionTag, VecFloat
 #include "types.hpp"          // f32, u16, u64, s32
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 #include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::CollisionTag
 
 #include <cstddef>            // offsetof (the SimpleVehicleAttribs interior gate)
@@ -48,6 +49,17 @@ namespace Vehicle
         eRearRightWheel  = 3,
         eNumDrivenWheels = 4,
     };
+
+    // DWARF gives this operator in this header; ARTIST inlines it with the assert at line 332 (file string 0x8202BB50,
+    // RumbleManager::UpdateSurfaceRumble 0x82378C64..0x82378C94).
+    inline EVehicleDrivenWheel operator++(EVehicleDrivenWheel& leEnumIndex, int)
+    {
+        const EVehicleDrivenWheel leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<EVehicleDrivenWheel>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnSimpleVehiclePhysics.h", 332);
+        return leOldEnumIndex;
+    }
 
     struct AboveGroundTestResult
     {

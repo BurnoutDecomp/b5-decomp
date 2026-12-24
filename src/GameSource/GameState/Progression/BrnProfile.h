@@ -953,7 +953,11 @@ public:
     // GetGameStats walks maRivals with an 0x38 stride and reads miTakedownFromCount off each.
     // The DWARF's own FindRival(CgsID) sits above; this is the by-INDEX pair the scan needs.
     s32  GetRivalCount() const                { return miRivalCount; }                   // +0x274
-    const RivalData* GetRivalData(s32 liIndex) const { return &maRivals[liIndex]; }      // +0x6280 + 0x38*i
+    // DWARF h:469; the bounds test is this accessor's (PS3 h:1857, ARTIST RenderProfileRivals 0x82372588..0x8237259C).
+    const RivalData* GetRivalData(s32 liIndex) const
+    {
+        return (liIndex >= 0 && miRivalCount > liIndex) ? &maRivals[liIndex] : 0;      // +0x6280 + 0x38*i
+    }
 
     // ---- [progression wave: completion] ----
     // DWARF BrnProfile.h:844 `void RecordPowerParkingRating(int32_t, bool);`. The X360 emits NO

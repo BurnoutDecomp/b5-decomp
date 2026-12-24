@@ -720,6 +720,14 @@ public:
     // `bool PlayerHasFinishedLastRank() const;`
     bool PlayerHasFinishedLastRank() const;
 
+    // DWARF BrnProgressionManager.h:196: the index of the last authored rank. PS3 0x24D4E4; ARTIST inlines it
+    // (UpdatePlayerMedals 0x8239FE70..0x8239FE94).
+    s8 GetLastProgressionRank() const;
+
+    // DWARF BrnProgressionManager.h:319: add the car as an unlock unless the profile already owns it. PS3 0x25ECC0; ARTIST
+    // inlines it (UnlockDefaultPlayerCars 0x8237C010..0x8237C070).
+    void UnlockCar(CgsID lCarToUnlock);
+
     // Installer for the mpTrainingManager back-pointer below (X360 +133440). Same shape/precedent
     // as SetVehicleList. ⚠️ FLAG (PC bring-up): nothing calls it yet -- see the member's banner.
     void SetTrainingManager(BrnGameState::TrainingManager* lpTrainingManager);
