@@ -283,7 +283,7 @@ namespace CgsInput
             if (luResult != ERROR_SUCCESS)
             {
                 CGS_ASSERT_STREAM_AT(luResult == ERROR_IO_PENDING || luResult == ERROR_DEVICE_NOT_CONNECTED,
-                                     "WHEEL ERROR " << luResult, CGS_ARTIST_CGSINPUTDEVICEX360PAD_FILE, 699);   // line 699
+                                     "WHEEL ERROR " << static_cast<s32>(luResult) /* 0x828E7A20: operator<<(int) */, CGS_ARTIST_CGSINPUTDEVICEX360PAD_FILE, 699);   // line 699
             }
         }
         else
