@@ -73,8 +73,8 @@ void RaceCar::Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex)
     mbIsDispersing               = false;
     mfPersistentDamage           = 0.0f;
     ClearActiveRaceCarIndex();
-    ClearActiveRaceCar();
     SetCanPassThroughTraffic(false);
+    ClearActiveRaceCar();
     mWorldRegion.Construct(E_DISTRICT_INVALID);
 }
 

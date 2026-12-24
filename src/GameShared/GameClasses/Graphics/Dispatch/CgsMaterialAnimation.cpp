@@ -59,7 +59,7 @@ void ICPUShader::SetShaderConstant(const CgsGraphics::MaterialAssembly* lMateria
     {
         const ShaderConstantHandle* lpShaderConstantHandle =
             lpMaterialTechnique->GetVertexShaderConstantsHandles() + luIndex2;
-        if (lpMaterialConsts->mpauNamesHash[lpShaderConstantHandle->muValueIndex] == lConstantNameHash)
+        if (lConstantNameHash == lpMaterialConsts->mpauNamesHash[lpShaderConstantHandle->muValueIndex])
         {
             // ARTIST 0x827E9788-0x827E97F8 marks the register range dirty, then copies the vectors into the device's
             // constant block (+0x780 + 16 * register) one lvx128 / stvx128 at a time.

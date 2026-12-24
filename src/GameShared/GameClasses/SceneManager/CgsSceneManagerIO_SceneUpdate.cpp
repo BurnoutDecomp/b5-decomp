@@ -253,13 +253,6 @@ namespace SceneManagerIO
         mSetVolumeInstanceTransformQueue.AddEvent(lEvent);
     }
 
-    // PropZoneManager::RemoveAllPropsAndParts inlines this at 0x822DF018–0x822DF038.
-    // The call at 0x822DF028 reserves the slot, then the caller stores the owner byte.
-    void InSceneUpdateInterface::RemoveAllEntities(u8 lu8Owner)
-    {
-        mRemoveAllEntitiesQueue.AllocateEvent()->mu8Owner = lu8Owner;
-    }
-
     // ----- Set a volume instance's culling group (X360 0x822B1A98) -----
     void InSceneUpdateInterface::SetVolumeInstanceCullingGroup(VolumeInstanceId lVolumeInstanceId,
                                                                InEventAddForCollision::CullingGroup lCullingGroup)

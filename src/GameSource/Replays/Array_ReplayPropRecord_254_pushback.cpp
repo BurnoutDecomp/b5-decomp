@@ -26,6 +26,6 @@ namespace BrnReplays
     };
 }
 
-template BrnReplays::ReplayPropRecord16&
+template void
 BrnReplays::BrnReplayArray<BrnReplays::ReplayPropRecord16, 254>::PushBack(
     const BrnReplays::ReplayPropRecord16&);

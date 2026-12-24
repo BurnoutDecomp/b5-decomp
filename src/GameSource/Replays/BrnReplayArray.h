@@ -17,12 +17,11 @@
 //     per project convention.
 //
 //   PushBack(const T&)
-//     assert muLength < MaxLength (254, the u8 count domain), "muLength < MaxLength", store the
-//     element at &maElements[muLength] and post-increment the count byte. Returns the slot
-//     (every caller ignores it).
+//     assert muLength < N (254 @0x822AA460, 128 @0x822AA8C8), "muLength < MaxLength", store the
+//     element at &maElements[muLength] and post-increment the count byte.
 //
-// muLength is a u8; MaxLength is the fixed 254 the u8 count domain allows. N is the element
-// capacity, attested per instantiation by muLength's byte offset (== N*sizeof(T)).
+// muLength is a u8. N is the element
+// capacity (the console spells the parameter MaxLength in its asserts), attested per instantiation by muLength's byte offset (== N*sizeof(T)).
 
 // ===== Read / Write : the delta serialisation pair ==============================================
 // The prop serialiser records/plays these arrays delta-encoded against the previous frame.
@@ -92,9 +91,6 @@ namespace BrnReplays
     template <typename T, u32 N, typename TAreDifferent = DefaultAreDifferentFunctor<T> >
     struct BrnReplayArray
     {
-        // Fixed capacity the u8 length can index; the append guard tests against this.
-        static const u8 KU_MAX_LENGTH = 254;
-
         T   maElements[N];   // @0x0000            inline element buffer
         u8  muLength;        // @N*sizeof(T)       live element count (byte, follows the buffer)
 
@@ -115,14 +111,13 @@ namespace BrnReplays
         u8 GetLength() const { return muLength; }
 
         // Append one element. Asserts there is room then stores the element at
-        // maElements[muLength] and post-increments the count.
-        T& PushBack(const T& lrElement)
+        // maElements[muLength] and post-increments the count. No return value: ARTIST leaves no
+        // slot in r3 (0x822AA440, 0x822AA5B8, 0x822AA730); the quaternion instance stores the
+        // incremented count before the element (0x822AA610, 0x822AA618).
+        void PushBack(const T& lrElement)
         {
-            CGS_ASSERT_AT(muLength < KU_MAX_LENGTH, "muLength < MaxLength", "..\\..\\..\\GameSource\\Replays/BrnReplayArray.h", 98);
-            T& lrSlot = maElements[muLength];
-            lrSlot = lrElement;
-            ++muLength;
-            return lrSlot;
+            CGS_ASSERT_AT(muLength < N, "muLength < MaxLength", "..\\..\\..\\GameSource\\Replays/BrnReplayArray.h", 98);
+            maElements[muLength++] = lrElement;
         }
 
         // Record the array to lpSerialiser, delta-encoded against the previous frame's

@@ -193,7 +193,12 @@ namespace SceneManagerIO
         // event at its only call site, PropZoneManager::RemoveAllPropsAndParts @0x822DEF50
         // (0x822DF038). The parameter is the entity-type OWNER whose entities to drop; the
         // matching payload member is InEventRemoveAllEntities::mu8Owner.
-        void RemoveAllEntities(u8 lu8Owner);
+        // Header-inline (DecFIGS line table CgsSceneManagerIO_SceneUpdate.h:842 / :843): ARTIST has no copy,
+        // RemoveAllPropsAndParts expands it at 0x822DF020..0x822DF038.
+        void RemoveAllEntities(u8 lu8Owner)
+        {
+            mRemoveAllEntitiesQueue.AllocateEvent()->mu8Owner = lu8Owner;
+        }
 
         // DWARF CgsSceneManagerIO_SceneUpdate.h:1320 (local lAddPolySoupListEvent :1322, the handle, zone and flag
         // stores :1324 / :1325 / :1326): header-inline, ARTIST has no copy; WorldEntityModule::

@@ -527,7 +527,7 @@ void CrashPlayManager::UpdateTrafficStomp( f32 lfSimTimerTimeStep,
         lCrashBreakerGameEvent.meRaceCarIndex   = lpPlayerActiveRaceCar->GetActiveRaceCarIndex();
         lCrashBreakerGameEvent.mfNormMagnitude  = 1.0f;
         lCrashBreakerGameEvent.mfTimeUntilStart = 0.0f;
-        lCrashBreakerGameEvent.mfDurationTime   = 1.0f;
+        lCrashBreakerGameEvent.mfDurationTime   = KF_TRAFFIC_STOMP_DURATION;
         lpOutput->GetGameEventQueue()->AddGameEvent( lCrashBreakerGameEvent );
 
         miFramesUntilAirRam = KI_TRAFFIC_STOMP_AIR_RAM_FRAME_DELAY;
