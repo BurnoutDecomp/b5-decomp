@@ -27,6 +27,7 @@
 
 #include "SharedClasses/Trigger/BrnKillzone.h"
 #include "SharedClasses/Trigger/BrnGenericRegion.h"   // completes the returned type
+#include "rw/core/base/endianswap.h"
 #include "rw/core/base/rwptr/ptrnative.h"
 
 namespace BrnTrigger
@@ -66,17 +67,24 @@ Killzone::FixUp( void* lpBaseData )
     int32_t liTriggerIndex;
     int32_t liRegionIdIndex;
 
+    rw::EndianSwap( mppTriggers );
+    rw::EndianSwap( miTriggerCount );
+    rw::EndianSwap( mpRegionIds );
+    rw::EndianSwap( miRegionIdCount );
+
     mppTriggers = rw::RwPtrAddBasePtr( mppTriggers, lpBaseData );
     mpRegionIds = rw::RwPtrAddBasePtr( mpRegionIds, lpBaseData );
 
     for ( liTriggerIndex = 0; liTriggerIndex < miTriggerCount; ++liTriggerIndex )
     {
+        rw::EndianSwap( mppTriggers[liTriggerIndex] );
         mppTriggers[liTriggerIndex] = rw::RwPtrAddBasePtr( mppTriggers[liTriggerIndex], lpBaseData );
     }
 
     // The id swaps are empty on the console (PS3 :125 still counts them).
     for ( liRegionIdIndex = 0; liRegionIdIndex < miRegionIdCount; ++liRegionIdIndex )
     {
+        rw::EndianSwap( mpRegionIds[liRegionIdIndex] );
     }
 }
 

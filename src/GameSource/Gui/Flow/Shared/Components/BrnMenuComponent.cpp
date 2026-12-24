@@ -133,7 +133,6 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(GetSelectable(liIndex) != 0, "Invalid selectable specified", CGS_ARTIST_FILE, 156);
         MenuItem* lpItem = GetSelectable(liIndex);
         lpItem->SetId(luId);
-        lpItem->SetDirty();
         return lpItem;
     }
 

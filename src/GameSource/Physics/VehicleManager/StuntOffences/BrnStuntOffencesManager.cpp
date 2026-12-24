@@ -277,7 +277,7 @@ namespace BrnPhysics
 
                     mfCompletedBarrelRollAngle = mvStuntRollInProgress.GetZ().GetFloat();
                     miCompletedBarrelRolls = static_cast<s32>(rw::math::fpu::Round(
-                        mfCompletedBarrelRollAngle * rw::math::fpu::RADIANS_TO_DEGREES / 360.0f));   // 0x82004920
+                        (mfCompletedBarrelRollAngle * rw::math::fpu::RADIANS_TO_DEGREES) * (1.0f / 360.0f)));   // 1/360 at 0x82004920
                 }
                 // Not in the PS3 build: a barrel roll with a spin of 35 degrees or more also completes stunt 0x800
                 // (0x8263B730..0x8263B764).
@@ -337,13 +337,13 @@ namespace BrnPhysics
             Vector3 lvRaceCarAtVector = lpRaceCarPhysics->GetTransform().zAxis;
             lfBearing = static_cast<f32>(std::atan2(lvRaceCarAtVector.Z(), lvRaceCarAtVector.X()));
 
-            if (mfBearingLastFrame == 0.0f)
+            if (mfBearingLastFrame != 0.0f)
             {
-                lfAngleChange = 0.0f;
+                lfAngleChange = lfBearing - mfBearingLastFrame;
             }
             else
             {
-                lfAngleChange = lfBearing - mfBearingLastFrame;
+                lfAngleChange = 0.0f;
             }
 
             if (lfAngleChange <= -rw::math::fpu::PI)

@@ -8,7 +8,7 @@ inline MaskScalar::MaskScalar() {}
 inline MaskScalar::MaskScalar(VectorIntrinsicInParam value) : mV(value) {}
 inline MaskScalar::MaskScalar(bool value)
 {
-    mV = detail::gBooleanConstants[value];   // ARTIST 0x8327F240
+    mV = detail::gBooleanConstants[value ? 1 : 0];   // ARTIST 0x8327F240; the bool is tested, not used as the index (0x8261F7FC..0x8261F82C)
 }
 inline MaskScalar::MaskScalar(unsigned int value)
 {

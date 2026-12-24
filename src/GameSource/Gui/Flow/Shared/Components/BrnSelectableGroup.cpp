@@ -57,7 +57,6 @@ namespace BrnGui
                 maSelectables[liItem]->SetHighlightable(false); // slot 1
                 lpSelectable = maSelectables[liItem];
                 lpSelectable->SetId(KU64_NO_ID);                // id -> none
-                lpSelectable->SetDirty();
                 maSelectables[liItem]->Update();                // slot 5
                 maSelectables[liItem] = NULL;
             }
@@ -342,7 +341,6 @@ namespace BrnGui
                 CGS_ARTIST_FILE, 112 /* ARTIST 0x824E3208 */);
 
         lpSel->SetId(luId);
-        lpSel->SetDirty();
     }
 
     // @ 0x824E3248 -- set every item's id (from the array, or its index when null) + dirty.
@@ -356,12 +354,10 @@ namespace BrnGui
             if (lpIdArray != NULL)
             {
                 lpSelectable->SetId(lpIdArray[liIndex]);
-                lpSelectable->SetDirty();
             }
             else
             {
                 lpSelectable->SetId(static_cast<u64>(liIndex));
-                lpSelectable->SetDirty();
             }
         }
     }

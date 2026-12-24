@@ -868,8 +868,9 @@ namespace Vehicle
         }
         else
         {
-            Vector3 lWheelPosition = maWheels[leWheel].GetPosition();
-            lWheelPosition.GetY() -= maWheels[leWheel].GetRadius();
+            Vector3 lWheelPosition;
+            lWheelPosition = maWheels[leWheel].GetPosition();
+            lWheelPosition.Y() -= maWheels[leWheel].GetRadius();
             lPointVelocityAtWheel = GetLocalVelocity(lWheelPosition, rw::physics::BODY_SPACE);
         }
 
@@ -2569,7 +2570,7 @@ namespace Vehicle
                                                     && !maWheels[eFrontRightWheel].mbBrokenAdhesiveLimit
                                                     && !maWheels[eRearLeftWheel].mbBrokenAdhesiveLimit
                                                     && !maWheels[eRearRightWheel].mbBrokenAdhesiveLimit);
-            SetTimeInDriftWithStaticFriction(vpu::Select(lbNoAdhesiveLimit, GetTimeInDriftWithStaticFriction() + lfTimeStep,
+            SetTimeInDriftWithStaticFriction(vpu::Select(lbNoAdhesiveLimit, lfTimeStep + GetTimeInDriftWithStaticFriction(),
                                                          vpu::GetVecFloat_Zero()));
 
             if (GetPackedTimeDrifting() > vpu::GetVecFloat_One()
@@ -5009,7 +5010,7 @@ namespace Vehicle
 
         Attrib::Gen::burnoutcarasset lBaseCarAsset(mpAttribs->mAttribsKey, NULL);
         Attrib::Gen::physicsvehiclehandling lHandling(
-            const_cast<Attrib::Collection*>(lBaseCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
+            const_cast<Attrib::Collection*>(lBaseCarAsset.PhysicsVehicleHandlingAsset().GetCollection()), NULL);
         mpAttribs->SetupAttribs(lHandling);
         mpAttribs->mBaseAttribs.mCOMOffset += mHandlingBodyOffset;
 
@@ -5216,13 +5217,13 @@ namespace Vehicle
         UpdateSteering(lVehicleControls.mfSteering, lVehicleControls.mfGas, lvfSimTimerTimeStep, lVehicleControls.mbIsSteeringWheel);
         CheckState("After update steering");
 
-        if (lpControls->GetType() == E_DRIVER_TYPE_PLAYER)
+        if (lpControls->GetType() != E_DRIVER_TYPE_PLAYER)
         {
-            UpdateDrift(&lVehicleControls, lvfSimTimerTimeStep);
+            UpdateDrift(lpControls, lvfSimTimerTimeStep);
         }
         else
         {
-            UpdateDrift(lpControls, lvfSimTimerTimeStep);
+            UpdateDrift(&lVehicleControls, lvfSimTimerTimeStep);
         }
         CheckState("After update drift");
 

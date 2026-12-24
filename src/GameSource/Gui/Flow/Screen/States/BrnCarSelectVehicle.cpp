@@ -666,7 +666,6 @@ namespace BrnGui
             // ARTIST 0x824C10E4..0x824C1114 dereferences the lookup result unchecked (GetVehicleData of an unknown id
             // is a null pointer there too): no guard.
             lpSelectable->SetId(lpVehicleData->GetId());
-            lpSelectable->SetDirty();
             lpSelectable->SetActive(true);                             // row slot 0
             lpSelectable->SetSelectable(true);                         // row slot 2
 

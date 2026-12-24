@@ -742,14 +742,12 @@ s32 rwcSphereLineSegIntersect(Fraction* lpDist,
     const rw::math::vpu::Vector3 toCentre = Subtract(*lpCentre, *lpLineStart);
     const f32 radiusSquare = afRadius * afRadius;
     const f32 distanceSquare = Dot(toCentre, toCentre).GetFloat();
-    // No DecFIGS body. ARTIST 0x82BA8218 and 0x82BA82B4 feed the same
-    // numerator store at 0x82BA82B8 with zero or the calculated result.
-    f32 numerator;
+    // No DecFIGS body. The two arms share one numerator store and return, 0x82BA82B8.
     if (distanceSquare < radiusSquare)
     {
-        numerator = 0.0f; // 0x82001CC0
-        // 0x82001C98
-        lpDist->den = 1.0f;
+        lpDist->num = 0.0f; // 0x82001CC0
+        lpDist->den = 1.0f; // 0x82001C98
+        return 1;
     }
     else
     {
@@ -762,11 +760,10 @@ s32 rwcSphereLineSegIntersect(Fraction* lpDist,
         if (discriminant < 0.0f) return 0; // 0x82001CC0
         const f32 remaining = projection - deltaSquare;
         if (remaining > 0.0f && remaining * remaining > discriminant) return 0; // 0x82001CC0
+        lpDist->num = projection - static_cast<f32>(std::sqrt(discriminant));
         lpDist->den = deltaSquare;
-        numerator = projection - static_cast<f32>(std::sqrt(discriminant));
+        return 1;
     }
-    lpDist->num = numerator;
-    return 1;
 }
 
 // ===========================================================================

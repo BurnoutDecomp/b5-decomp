@@ -87,9 +87,9 @@ namespace EnvironmentSettings
         // DecFIGS _compile/BrnSharedClassesUnity.cpp:2177 and :2193 name both RwPtrAddBasePtr instantiations.
         rw::EndianSwap(lpData->muVersion);
         rw::EndianSwap(lpData->muSeasonCnt);
+        rw::EndianSwap(lpData->muLocationCnt);
         rw::EndianSwap(lpData->mpSeasonDatii);
         lpData->mpSeasonDatii = rw::RwPtrAddBasePtr(lpData->mpSeasonDatii, lBaseResource.GetMemoryResource());
-        rw::EndianSwap(lpData->muLocationCnt);
         rw::EndianSwap(lpData->mpLocationDatii);
         lpData->mpLocationDatii = rw::RwPtrAddBasePtr(lpData->mpLocationDatii, lBaseResource.GetMemoryResource());
     }

@@ -1800,7 +1800,7 @@ namespace Vehicle
         void SetSpeedOnLastCrashMPH(VecFloat lvfValue) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetX(lvfValue); }
         void SetTimeCrashing(VecFloat lvfValue) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetY(lvfValue); }
         void IncPackedTimeDrifting(VecFloat lvfTime) { SetPackedTimeDrifting(GetPackedTimeDrifting() + lvfTime); }
-        void IncrementTimeCrashing(VecFloat lvfTime) { SetTimeCrashing(mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetY() + lvfTime); }
+        void IncrementTimeCrashing(VecFloat lvfTime) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.Y() += lvfTime; }
 
         // DWARF VehiclePhysics.h:2138.
         VecFloat GetLinearVelocityMagnitude() const { return mNormLinearVelocityMag.GetPlus(); }

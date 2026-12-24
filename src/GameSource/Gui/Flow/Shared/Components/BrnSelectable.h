@@ -58,7 +58,7 @@ namespace BrnGui
         void SetDirty()              { SetFlag(E_FLAG_DIRTY); }
 
         u64  GetId() const  { return mId; }
-        void SetId(u64 luId) { mId = luId; }
+        void SetId(u64 luId) { mId = luId; SetDirty(); }   // DWARF BrnSelectable.h:59; ARTIST marks the item at every inlined use (0x8248AFF8)
 
     protected:
         const char* mpcSelectionText;   // +0x08 (DWARF)

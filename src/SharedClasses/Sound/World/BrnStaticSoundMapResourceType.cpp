@@ -35,14 +35,15 @@ StaticSoundMapResourceType::GetSerialisedResourceDescriptor(const void* lpResour
 {
     const StaticSoundMap* lpMap = static_cast<const StaticSoundMap*>(lpResource);
 
-    const s32 liNumEntities = lpMap->miNumEntities;
-    const s32 liNumSubRegionsX = lpMap->miNumSubRegionsX;
-    const s32 liNumSubRegionsZ = lpMap->miNumSubRegionsZ;
+    s32 liNumEntities = lpMap->GetNumEntities();
+    u32 luTotalSize = sizeof(StaticSoundMap) + sizeof(StaticSoundEntity) * liNumEntities;
 
-    // X360: 0x40 header + 16-byte entities + 4-byte grid cells.
-    CgsResource::ResourceDescriptor lSerialHierarchyDescriptor(
-        sizeof(StaticSoundMap) + sizeof(StaticSoundEntity) * liNumEntities
-            + sizeof(SubRegionDescriptor) * (liNumSubRegionsX * liNumSubRegionsZ), 0x10u);   // entry0 {size, 16}; entry1..4 {0,1}
+    s32 liNumSubRegionsX;
+    s32 liNumSubRegionsZ;
+    lpMap->GetNumSubRegions(liNumSubRegionsX, liNumSubRegionsZ);
+    luTotalSize += sizeof(SubRegionDescriptor) * (liNumSubRegionsX * liNumSubRegionsZ);
+
+    CgsResource::ResourceDescriptor lSerialHierarchyDescriptor(luTotalSize, 0x10u);   // entry0 {size, 16}; entry1..4 {0,1}
     return lSerialHierarchyDescriptor;
 }
 

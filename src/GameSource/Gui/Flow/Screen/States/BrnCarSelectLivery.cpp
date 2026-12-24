@@ -640,7 +640,6 @@ namespace BrnGui
             CGS_ASSERT_AT(lpSelectable != 0, "lpSelectable", CGS_ARTIST_FILE, 514);     // cpp:514
 
             lpSelectable->SetId(lpVehicleData->GetId());
-            lpSelectable->SetDirty();
             lpSelectable->SetActive(true);       // item slot 0
             lpSelectable->SetSelectable(true);   // item slot 2
 

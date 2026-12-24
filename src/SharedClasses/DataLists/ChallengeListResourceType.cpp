@@ -60,6 +60,7 @@ namespace BrnResource
     void ChallengeListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
         ChallengeListResource* lpListResource = static_cast<ChallengeListResource*>(lpResource);
+        rw::EndianSwap(lpListResource->muNumChallenges);
         rw::EndianSwap(lpListResource->mpEntries);
         lpListResource->mpEntries = rw::RwPtrAddBasePtr(lpListResource->mpEntries, lrResource.GetMemoryResource());
 

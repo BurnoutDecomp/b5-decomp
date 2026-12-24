@@ -1600,12 +1600,10 @@ void VehicleManager::ReadSurfaceProperties(u64 luSurfaceListKey)
 
     for (s32 liSurface = 0; liSurface < KI_NUM_USED_SURFACES; ++liSurface)
     {
-        const Attrib::RefSpec* lpSurfaceRef = static_cast<const Attrib::RefSpec*>(lSurfaceList.Surfaces(static_cast<u32>(liSurface)));
-        if (!lpSurfaceRef)
-            lpSurfaceRef = static_cast<const Attrib::RefSpec*>(Attrib::DefaultDataArea(KU_REF_SPEC_DATA_AREA_BYTES));
-
+        // The generated accessor's choice between the element and the zeroed default area (ARTIST 0x825C7D88..0x825C7DA0).
+        const void* lpSurfaceRef = lSurfaceList.Surfaces(liSurface);
         Attrib::Gen::surface lSurface(
-            *lpSurfaceRef, 0);
+            *static_cast<const Attrib::RefSpec*>(lpSurfaceRef ? lpSurfaceRef : Attrib::DefaultDataArea(KU_REF_SPEC_DATA_AREA_BYTES)), 0);
         // Construction order is gameplay-then-physics, as emitted; the refs are the surface
         // layout's +0x58 and +0x40 RefSpecs.
         Attrib::Gen::gameplaysurface lGameplaySurface(lSurface.GameplaySurface(), 0);

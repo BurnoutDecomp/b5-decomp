@@ -1,3 +1,4 @@
+#include "rw/core/base/endianswap.h"
 #include "SharedClasses/Graphics/TextureNameMapResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "rw/core/base/rwptr/ptrnative.h"
@@ -59,9 +60,12 @@ namespace BrnParticle
 
         lpTextureNameMap->mpEntries = rw::RwPtrAddOffset(lpTextureNameMap->mpEntries, luBaseValue);
         // ARTIST 0x82678414 reloads the rebased table for each entry.
-        for (u32 luIndex = 0; luIndex < lpTextureNameMap->GetEntryCount(); ++luIndex)
-            lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName =
-                rw::RwPtrAddOffset(lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName, luBaseValue);
+        for (u32 luIndex = 0; luIndex < lpTextureNameMap->muEntryCount; ++luIndex)
+        {
+            rw::EndianSwap(lpTextureNameMap->mpEntries[luIndex].mpGDBTextureName);
+            lpTextureNameMap->mpEntries[luIndex].mpGDBTextureName =
+                rw::RwPtrAddOffset(lpTextureNameMap->mpEntries[luIndex].mpGDBTextureName, luBaseValue);
+        }
     }
 
     void TextureNameMapResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const

@@ -1,3 +1,4 @@
+#include "rw/core/base/endianswap.h"
 #include "rw/core/base/rwptr/ptrnative.h"
 #include "SharedClasses/Trigger/BrnTriggerData.h"
 #include "SharedClasses/Trigger/BrnSignatureStunt.h"
@@ -185,6 +186,29 @@ BrnTrigger::TriggerData::FixUp( void* lpBaseData )
         "Trigger data version mismatch. Expected: " << KI_VERSION_NUMBER << ", got: " << miVersionNumber,
         "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Trigger/BrnTriggerData.cpp", 168);
 
+    // The swaps are empty on the console; the PS3 shared-class unity instantiates rw::EndianSwap for each pointer below.
+    rw::EndianSwap(miVersionNumber);
+    rw::EndianSwap(muSize);
+    rw::EndianSwap(mpLandmarks);
+    rw::EndianSwap(miLandmarkCount);
+    rw::EndianSwap(miOnlineLandmarkCount);
+    rw::EndianSwap(mpSignatureStunts);
+    rw::EndianSwap(miSignatureStuntCount);
+    rw::EndianSwap(mpGenericRegions);
+    rw::EndianSwap(miGenericRegionCount);
+    rw::EndianSwap(mpKillzones);
+    rw::EndianSwap(miKillzoneCount);
+    rw::EndianSwap(mpBlackspots);
+    rw::EndianSwap(miBlackspotCount);
+    rw::EndianSwap(mpRoamingLocations);
+    rw::EndianSwap(miRoamingLocationCount);
+    rw::EndianSwap(mpSpawnLocations);
+    rw::EndianSwap(miSpawnLocationCount);
+    rw::EndianSwap(mppRegions);
+    rw::EndianSwap(miRegionCount);
+    rw::EndianSwap(mpVFXBoxRegions);
+    rw::EndianSwap(miVFXBoxRegionCount);
+
     // ---- Nine top-level array base pointers FIRST (X360 fixes the bases before walking arrays).
     mpLandmarks        = rw::RwPtrAddBasePtr(mpLandmarks, lpBaseData);
     mpSignatureStunts  = rw::RwPtrAddBasePtr(mpSignatureStunts, lpBaseData);
@@ -241,7 +265,10 @@ BrnTrigger::TriggerData::FixUp( void* lpBaseData )
 
     // ---- Region table: rebase each TriggerRegion* entry (mppRegions[i]).
     for ( liRegionIndex = 0; liRegionIndex < miRegionCount; ++liRegionIndex )
+    {
+        rw::EndianSwap(mppRegions[liRegionIndex]);
         mppRegions[liRegionIndex] = rw::RwPtrAddBasePtr(mppRegions[liRegionIndex], lpBaseData);
+    }
 
 }
 

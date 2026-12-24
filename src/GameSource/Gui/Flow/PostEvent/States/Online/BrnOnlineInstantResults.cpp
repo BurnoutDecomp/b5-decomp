@@ -1365,9 +1365,7 @@ namespace BrnGui
                 else if (liTablePositionIndex == 1 && lpPostEventOnlinePlayer->miTotalPoints == lpFirstOnlinePlayer->miTotalPoints)
                     lpFirstOnlinePlayer = 0;
                 mTable.GetSelectable(liTablePositionIndex)->SetHighlightable(true);
-                TableRow* lpRow = mTable.GetSelectable(liTablePositionIndex);
-                lpRow->SetId(static_cast<u64>(static_cast<s64>(lpInGamePlayerStatusData->mNetworkPlayerID)));
-                lpRow->SetDirty();
+                mTable.GetSelectable(liTablePositionIndex)->SetId(static_cast<u64>(static_cast<s64>(lpInGamePlayerStatusData->mNetworkPlayerID)));
             }
             if (lpFirstOnlinePlayer)
             {

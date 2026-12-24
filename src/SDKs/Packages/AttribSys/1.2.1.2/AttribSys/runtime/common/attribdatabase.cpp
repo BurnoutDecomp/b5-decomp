@@ -553,7 +553,8 @@ Attrib::DatabasePrivate::~DatabasePrivate()
 // entry of mCompiledTypes (vector::operator[](0), the sentinel the DatabasePrivate ctor seeds first).
 const TypeDesc& Database::GetTypeDesc(u64 luType) const
 {
-    eastl::rbtree_iterator<TypeDesc, const TypeDesc*, const TypeDesc&> iter = mPrivates.mTypes.find(TypeDesc(luType));
+    // The non-const find, whose result ARTIST reads straight from the local's slot (0x82808160).
+    eastl::rbtree_iterator<TypeDesc, const TypeDesc*, const TypeDesc&> iter = const_cast<DatabasePrivate&>(mPrivates).mTypes.find(TypeDesc(luType));
     if (iter != mPrivates.mTypes.end())
         return *iter;
     // DWARF's call list (_compile/CgsAttribSysUnity.cpp:1226) names the checked non-const vector::operator[](n); ARTIST calls it

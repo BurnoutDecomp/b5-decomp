@@ -2965,11 +2965,11 @@ void PropManager::ProcessAddPartInstanceEvents(
     // velocity arguments of every CreatePart call (v1 and v2 are both `vmr128` copies of it).
     // The DWARF's single `Vector3 lVelocity` (:1252) is this. vspltisw zeroes all four lanes,
     // w included, which is exactly Vector3::SetZero's semantics.
-    Vector3 lVelocity;
-    lVelocity.SetZero();
-
     for ( u32 luEventIndex = 0; luEventIndex < luQueueSize; ++luEventIndex )
     {
+        Vector3 lVelocity;
+        lVelocity.SetZero();
+
         const AddPhysicalPartEvent* lpEvent = &lpQueue->GetEvent( static_cast<s32>( luEventIndex ) );
 
         // 0x8262816C -- r7 is the event pointer itself, which IS &lpEvent->mTransform (the event

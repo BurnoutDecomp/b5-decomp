@@ -5,6 +5,8 @@
 #include "rw/rwcore_structs.h"                            // rw::Resource / BaseResourceDescriptors complete
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h" // the stale-asset line (IsUnconvertedPC)
+#include "rw/core/base/endianswap.h"
+#include "rw/core/base/rwptr/ptrnative.h"
 #include "types.hpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -63,11 +65,22 @@ namespace BrnParticle
         CGS_ASSERT_AT(lpBrnVFXMeshCollection->muVersion == KU_VFX_MESH_COLLECTION_VERSION_CURRENT,
             "lpBrnVFXMeshCollection->muVersion == BrnVFXMeshCollection::E_VERSION_CURRENT", CGS_ARTIST_VFX_MESH_COLLECTION_CPP, 294);
 
+        // The swaps are empty on the console. DecFIGS :296 still walks the 32 radii (PS3 mtctr 0x20), and the shared-class
+        // unity instantiates rw::EndianSwap for char, MeshHelper, VertexBuffer and IndexBuffer pointers.
+        for (u32 luCount = 0; luCount < 32; ++luCount)
+        {
+            rw::EndianSwap(lpBrnVFXMeshCollection->mafRadius[luCount]);
+        }
+        rw::EndianSwap(lpBrnVFXMeshCollection->muNumIndices);
+        rw::EndianSwap(lpBrnVFXMeshCollection->muNumVertices);
+
         // DecFIGS :303/:307 place the byte-name and mesh relocations in that order.
         // The PS3 body adds both offsets directly, and ARTIST 0x826784D8–0x826784EC uses the same base.
-        lpBrnVFXMeshCollection->mMaterial.mpTextureName += luBaseOffset;
-        lpBrnVFXMeshCollection->mpMeshHelper = reinterpret_cast<renderengine::MeshHelper*>(
-            reinterpret_cast<u32>(lpBrnVFXMeshCollection->mpMeshHelper) + luBaseOffset);
+        rw::EndianSwap(lpBrnVFXMeshCollection->mMaterial.mpTextureName);
+        lpBrnVFXMeshCollection->mMaterial.mpTextureName =
+            rw::RwPtrAddOffset(lpBrnVFXMeshCollection->mMaterial.mpTextureName, luBaseOffset);
+        rw::EndianSwap(lpBrnVFXMeshCollection->mpMeshHelper);
+        lpBrnVFXMeshCollection->mpMeshHelper = rw::RwPtrAddOffset(lpBrnVFXMeshCollection->mpMeshHelper, luBaseOffset);
         renderengine::MeshHelper* lpMeshHelper = lpBrnVFXMeshCollection->mpMeshHelper;
 
         // ARTIST 0x82678508–0x82678514 retains the vertex equality after validating the counts.
@@ -83,8 +96,8 @@ namespace BrnParticle
             // DWARF :320 and ARTIST 0x82678534 use the typed vertex slot at +0xC in the SDK's protected buffer tail.
             renderengine::VertexBuffer** const lppVertexBuffer = reinterpret_cast<renderengine::VertexBuffer**>(
                 reinterpret_cast<u8*>(lpMeshHelper) + 0xC);
-            *lppVertexBuffer = reinterpret_cast<renderengine::VertexBuffer*>(
-                reinterpret_cast<u32>(*lppVertexBuffer) + luBaseOffset);
+            rw::EndianSwap(*lppVertexBuffer);
+            *lppVertexBuffer = rw::RwPtrAddOffset(*lppVertexBuffer, luBaseOffset);
             renderengine::VertexBuffer* const lpVertexBuffer = *lppVertexBuffer;
             lpVertexBuffer->Format.dword[0] = (lpVertexBuffer->Format.dword[0] & 3u)
                 | (((lpVertexBuffer->Format.dword[0] & ~3u) + reinterpret_cast<u32>(lrResource.GetPhysicalMemoryResource())) & ~3u);
@@ -95,8 +108,8 @@ namespace BrnParticle
             // DWARF :353 and ARTIST 0x8267855C use the typed index slot at +0x8 and reread the physical lane.
             renderengine::IndexBuffer** const lppIndexBuffer = reinterpret_cast<renderengine::IndexBuffer**>(
                 reinterpret_cast<u8*>(lpMeshHelper) + 0x8);
-            *lppIndexBuffer = reinterpret_cast<renderengine::IndexBuffer*>(
-                reinterpret_cast<u32>(*lppIndexBuffer) + luBaseOffset);
+            rw::EndianSwap(*lppIndexBuffer);
+            *lppIndexBuffer = rw::RwPtrAddOffset(*lppIndexBuffer, luBaseOffset);
             renderengine::IndexBuffer* const lpIndexBuffer = *lppIndexBuffer;
             lpIndexBuffer->Address += reinterpret_cast<u32>(lrResource.GetPhysicalMemoryResource());
             lpIndexBuffer->Xbox2CheckPhysicalMemoryFlags();

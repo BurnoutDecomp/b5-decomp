@@ -70,7 +70,8 @@ void PhysicalTrafficManager::WriteOutVehicleStats(Vehicle::VehicleOutputInterfac
         // 0x825F0534. A still-POTENTIAL proxy body is invisible to the world: publish nothing.
         if (!mPotentialTrafficVehicles.IsBitSet(liVehicle))           // :2484
         {
-            const PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liVehicle);   // :2487
+            const PhysicalTrafficVehicle* lpTrafficVehicle =   // :2487; the const accessor (assert line 730, ARTIST 0x825F057C)
+                static_cast<const PhysicalTrafficManager*>(this)->GetTrafficVehicle(liVehicle);
             CgsSceneManager::EntityId lGlobalId = maTrafficEntityIDs[liVehicle];             // :2490
 
             CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpTrafficVehicle->GetPhysics()->GetTransform()),
