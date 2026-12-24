@@ -5,6 +5,7 @@
 // =============================================================================
 
 #include "GameSource/Effects/BrnEffectsUtils.h"
+#include "GameShared/GameClasses/Numeric/CgsTrig.h"
 #include "GameSource/Effects/BrnEffectsDebrisColourRandomiser.h"   // DebrisColourRandomiser (the five statics defined below)
 
 #include <cmath>   // floorf -- the vrfim in the sin/cos fold
@@ -325,36 +326,42 @@ void SinCosCycles(f32 lfRadians, f32& arSin, f32& arCos)
     arCos = Cos4_UnitCycles(__vmaddfp(lvRadians, lvScale, VecFloat(KF_COS_PHASE).mV).x);
 }
 
-Matrix33 FastMatrix33FromEulerXYZ(Vector3 lv3EulerAngles)
+Matrix33 FastMatrix33FromEulerXYZ(Vector3 lAnglesXYZ)
 {
-    // vmrghw(v1,v1) puts (x, x, y, y) in one register and vspltw(v1,2) puts (z, z, z, z) in
-    // another, so the console evaluates all six sines and cosines in two polynomial passes.
-    f32 lfSinX, lfCosX, lfSinY, lfCosY, lfSinZ, lfCosZ;
-    SinCosCycles(lv3EulerAngles.mV.x, lfSinX, lfCosX);
-    SinCosCycles(lv3EulerAngles.mV.y, lfSinY, lfCosY);
-    SinCosCycles(lv3EulerAngles.mV.z, lfSinZ, lfCosZ);
+    // Locals as DWARF BrnEffectsUtils.h:261..:288; the lanes of a SinCos result are (sin, cos, sin, cos).
+    typedef CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5> TrigFunctions;
 
-    Matrix33 lResult;
+    const Vector4 lSinCosXY = TrigFunctions::SinCos2(Vector2(lAnglesXYZ.mV));
+    const Vector4 lSinCosZ  = TrigFunctions::SinCos(lAnglesXYZ.GetZ());
 
-    // row 0 -- 0x8227E8F0..0x8227E8FC gather (cy*cz, cy*sz) and 0x8227E944 the negated sy.
-    lResult.xAxis.mV.x = lfCosY * lfCosZ;
-    lResult.xAxis.mV.y = lfCosY * lfSinZ;
-    lResult.xAxis.mV.z = -lfSinY;
-    lResult.xAxis.mV.w = 0.0f;
+    const VecFloat lCh = lSinCosZ.GetY();
+    const VecFloat lSh = lSinCosZ.GetX();
+    const VecFloat lCj = lSinCosXY.GetW();
+    const VecFloat lSj = lSinCosXY.GetZ();
 
-    // row 1 -- the three vsubfp/vaddfp at 0x8227E8DC..0x8227E8E4 plus sx*cy from 0x8227E8B0.
-    lResult.yAxis.mV.x = lfSinY * lfSinX * lfCosZ - lfCosX * lfSinZ;
-    lResult.yAxis.mV.y = lfSinY * lfSinX * lfSinZ + lfCosX * lfCosZ;
-    lResult.yAxis.mV.z = lfSinX * lfCosY;
-    lResult.yAxis.mV.w = 0.0f;
+    const Vector4 lA = lSinCosXY * lCh;
+    const Vector4 lB = lSinCosXY * lSh;
+    const Vector4 lC = lSinCosXY * lCj;
+    const Vector4 lD = lA * lSj;
+    const Vector4 lE = lB * lSj;
 
-    // row 2 -- the remaining pair at 0x8227E8E0/0x8227E8E8 plus cx*cy from 0x8227E8B4.
-    lResult.zAxis.mV.x = lfSinY * lfCosX * lfCosZ + lfSinX * lfSinZ;
-    lResult.zAxis.mV.y = lfSinY * lfCosX * lfSinZ - lfSinX * lfCosZ;
-    lResult.zAxis.mV.z = lfCosX * lfCosY;
-    lResult.zAxis.mV.w = 0.0f;
+    const VecFloat lCiCh   = lA.GetY();
+    const VecFloat lCiSh   = lB.GetY();
+    const VecFloat lSiCh   = lA.GetX();
+    const VecFloat lSiSh   = lB.GetX();
+    const VecFloat lCjCh   = lA.GetW();
+    const VecFloat lCjSh   = lB.GetW();
+    const VecFloat lSiSjCh = lD.GetX();
+    const VecFloat lCiSjCh = lD.GetY();
+    const VecFloat lSiSjSh = lE.GetX();
+    const VecFloat lCiSjSh = lE.GetY();
+    const VecFloat lSiCj   = lC.GetX();
+    const VecFloat lCiCj   = lC.GetY();
 
-    return lResult;
+    const Matrix33 lMatrix(lCjCh,           lCjSh,           -lSj,
+                           lSiSjCh - lCiSh, lSiSjSh + lCiCh, lSiCj,
+                           lCiSjCh + lSiSh, lCiSjSh - lSiCh, lCiCj);
+    return lMatrix;
 }
 
 } // namespace Utils

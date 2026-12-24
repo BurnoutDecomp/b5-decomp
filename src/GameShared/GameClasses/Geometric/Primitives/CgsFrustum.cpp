@@ -1,8 +1,10 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsFrustum.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // ARTIST: VEC_EPSILON ahead of the debug renderer's defaults (0x82CD2CB8)
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"   // CgsGraphics::CameraRwFrustum (SetFromRwFrustum source)
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // ARTIST: NULLResourcePtr between them and K_VERY_SMALL (0x82CD2CCC)
 
 #include "SDKs/EATech/include/rw/math/vpu/detail/vector4_operation_inline.h"
 #include <cmath>   // std::fabs (IntersectionOf3Planes)

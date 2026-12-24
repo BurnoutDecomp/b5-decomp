@@ -2,6 +2,10 @@
 // containers\./CgsBitArray.h, e.g. ObjectPool<SceneManagerEntity,10000,int>::operator[] 0x828B6C08): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+// The start-up constants of these three open the unit in this order (ARTIST 0x82CD2F70..0x82CD2F88).
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityManager.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/SceneManager/CgsVolumeManager.h"   // VolumeManager::GetVolumeIndexByID

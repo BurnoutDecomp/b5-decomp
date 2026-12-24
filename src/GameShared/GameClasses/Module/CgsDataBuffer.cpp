@@ -1,4 +1,6 @@
 #include "CgsDataBuffer.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // ARTIST: 0x82CD2E24..0x82CD2E30
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // 0x82CD2E34
 
 CgsModule::DataStructure* CgsModule::DataBuffer::GetDataStructure()
 {

@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // VecFloat (rw::math::vpu::Vector4)
+#include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic.h"
 
 // ============================================================================
 // GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupPoly.h
@@ -59,6 +60,13 @@
 
 namespace CgsGeometric
 {
+    // DWARF CgsPolygonSoupPoly.h:43..:47, defined in CgsPolygonSoupPoly.cpp:33..:37.
+    extern const rw::math::vpu::VectorIntrinsic gPolygonSoupPoly_EdgeAngleMask;
+    extern const rw::math::vpu::VectorIntrinsic gPolygonSoupPoly_EdgeDecompressScale;
+    extern const rw::math::vpu::VectorIntrinsic gPolygonSoupPoly_EdgePermuteMask;
+    extern const rw::math::vpu::VectorIntrinsic gPolygonSoupPoly_Eight;
+    extern const rw::math::vpu::VectorIntrinsic gPolygonSoupPoly_MaxShift;
+
     struct PolygonSoupPoly
     {
         // +0x00  the polygon's surface tag, read whole as a u32.

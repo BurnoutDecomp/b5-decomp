@@ -1,4 +1,6 @@
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationModule.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // ARTIST 0x82CD2F44..0x82CD2F50
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // 0x82CD2F54
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"  // AddMonitor
 

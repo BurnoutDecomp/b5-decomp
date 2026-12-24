@@ -2,6 +2,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Windows/CgsLogWindow.h"
 
 #include <cstring>   // strlen
 #include <xtl.h>
@@ -64,12 +65,6 @@ namespace
     const char* KPAC_PING_RESPONSE_KEY        = "PingResponse";
     const char* KPAC_PING_REQUEST_KEY         = "PingRequest";
 
-    // The debug log stream the X360 streams its status text into (asm &off_82F3300C). A
-    // file-scope StrStream over a shared debug buffer; only its operator<< is exercised
-    // here. Modelled with the engine's debug-print buffer.
-    char gacGameTalkDebugBuffer[256];
-    CgsDev::StrStream gDebugStream(gacGameTalkDebugBuffer, sizeof(gacGameTalkDebugBuffer));
-
     // GameTalk-message content-type for a NUL-terminated string payload (the asm passes 0
     // as the type word from SendPingResponseToGameExplorer's AddKeyContent call).
     const s32 KI_GAMETALK_TYPE_DEFAULT = 0;
@@ -81,6 +76,9 @@ CgsSystem::Timer CgsGameTalk::GameTalkProtocol::sInactivityTimer;
 
 namespace CgsGameTalk
 {
+
+// CgsGameTalk.cpp's log window; its stream takes the status text (ARTIST 0x82F3300C).
+extern CgsDev::DebugUI::LogWindow sLogWindow;
 
 // -------------------------------------------------------------------------------------
 // Construct @ 0x82836E88 -- bring up XNet + Winsock and arm the listening state.
@@ -103,7 +101,7 @@ void GameTalkProtocol::Construct(bool /*lbInitialiseNetwork*/, s32 liPort)
     int liXNetError = XNetStartup(&lXNetParams);
     if (liXNetError)
     {
-        gDebugStream << "XNetStartup failed, liError " << liXNetError << "\n";
+        sLogWindow.mLog << "XNetStartup failed, liError " << liXNetError << "\n";
         CGS_ASSERT_AT(liXNetError == 0, "XNetStartup failed", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 90);
     }
 
@@ -111,13 +109,13 @@ void GameTalkProtocol::Construct(bool /*lbInitialiseNetwork*/, s32 liPort)
     int liWsaError = WSAStartup(KU_WINSOCK_VERSION, &lWinsockData);
     if (liWsaError)
     {
-        gDebugStream << "WSAStartup failed (error " << liWsaError << ").\n";
+        sLogWindow.mLog << "WSAStartup failed (error " << liWsaError << ").\n";
         CGS_ASSERT_AT(liWsaError == 0, "WSAStartup failed", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 101);
     }
 
     if (lWinsockData.wVersion != static_cast<short>(KU_WINSOCK_VERSION))
     {
-        gDebugStream << "Failed to get proper version of Winsock, got "
+        sLogWindow.mLog << "Failed to get proper version of Winsock, got "
                      << (lWinsockData.wVersion & 0xFF) << "." << ((lWinsockData.wVersion >> 8) & 0xFF) << "\n";
         CGS_ASSERT_AT(lWinsockData.wVersion == static_cast<short>(KU_WINSOCK_VERSION),
                    "Wrong Winsock version", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 107);
@@ -137,7 +135,7 @@ void GameTalkProtocol::SetListeningMode(s32 liPort)
 
     if (meConnectionState == E_CONNECTIONSTATE_OBTAINED_IP && closesocket(mClientSocket))
     {
-        gDebugStream << "Failed to close active client socket (error " << WSAGetLastError() << ").\n";
+        sLogWindow.mLog << "Failed to close active client socket (error " << WSAGetLastError() << ").\n";
         CGS_FAIL_AT("Failed to close active client socket", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 374);
     }
 
@@ -154,38 +152,38 @@ void GameTalkProtocol::SetListeningMode(s32 liPort)
     mListeningSocket = socket(KI_AF_INET, KI_SOCK_STREAM, 0);
     if (mListeningSocket == KI_INVALID_SOCKET)
     {
-        gDebugStream << "Failed to create listening socket (error " << WSAGetLastError() << ").\n";
+        sLogWindow.mLog << "Failed to create listening socket (error " << WSAGetLastError() << ").\n";
         CGS_FAIL_AT("Failed to create listening socket", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 401);
     }
 
     char lcReuse = 1;
     if (setsockopt(mListeningSocket, KI_SOL_SOCKET, KI_SO_REUSEADDR, &lcReuse, 1))
     {
-        gDebugStream << "Failed to reuse listening socket address (error " << WSAGetLastError() << ").\n";
+        sLogWindow.mLog << "Failed to reuse listening socket address (error " << WSAGetLastError() << ").\n";
         CGS_FAIL_AT("Failed to reuse listening socket address", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 410);
     }
 
     if (bind(mListeningSocket, reinterpret_cast<const sockaddr*>(&lAddress), KI_SOCKADDR_LEN) == KI_INVALID_SOCKET)
     {
-        gDebugStream << "Failed to bind listening socket (error " << WSAGetLastError() << ").\n";
+        sLogWindow.mLog << "Failed to bind listening socket (error " << WSAGetLastError() << ").\n";
         CGS_FAIL_AT("Failed to bind listening socket", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 417);
     }
 
     if (listen(mListeningSocket, KI_LISTEN_BACKLOG) == KI_INVALID_SOCKET)
     {
-        gDebugStream << "Listening to client failed.\n";
+        sLogWindow.mLog << "Listening to client failed.\n";
         CGS_FAIL_AT("Listening to client failed", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 423);
     }
 
     unsigned long luNonBlocking = 1;
     if (ioctlsocket(mListeningSocket, KI_FIONBIO, &luNonBlocking))
     {
-        gDebugStream << "Failed to set non-blocking listening socket (error " << WSAGetLastError() << ").\n";
+        sLogWindow.mLog << "Failed to set non-blocking listening socket (error " << WSAGetLastError() << ").\n";
         CGS_FAIL_AT("Failed to set non-blocking listening socket", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 433);
     }
 
     meConnectionState = E_CONNECTIONSTATE_OBTAINING_IP; // stw 0,0x4014(this)
-    gDebugStream << "Listening on port " << lAddress.sin_port << "\n";
+    sLogWindow.mLog << "Listening on port " << lAddress.sin_port << "\n";
 }
 
 // -------------------------------------------------------------------------------------
@@ -209,13 +207,13 @@ bool GameTalkProtocol::AcceptIncomingConnection()
 
         if (closesocket(mListeningSocket))
         {
-            gDebugStream << "Failed to close listening socket after establishing connection (error "
+            sLogWindow.mLog << "Failed to close listening socket after establishing connection (error "
                          << WSAGetLastError() << ").\n";
             CGS_FAIL_AT("Failed to close listening socket after connecting", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 332);
         }
 
         meConnectionState = E_CONNECTIONSTATE_OBTAINED_IP; // a1[4101] = 1
-        gDebugStream << "Connected to server\n";
+        sLogWindow.mLog << "Connected to server\n";
     }
 
     return meConnectionState == E_CONNECTIONSTATE_OBTAINED_IP;
@@ -288,13 +286,13 @@ bool GameTalkProtocol::Send(void* lpaBuffer, s32 liMsgSize)
     if (WSAGetLastError() == KI_WSAECONNRESET)
     {
         meConnectionState = E_CONNECTIONSTATE_LISTENING;
-        gDebugStream << "Connection reset, returning listening mode\n";
+        sLogWindow.mLog << "Connection reset, returning listening mode\n";
         return false;
     }
 
     if (WSAGetLastError() == KI_WSAENOTCONN)
     {
-        gDebugStream << "Attempted to send data when not connected (error " << WSAGetLastError() << ").\n";
+        sLogWindow.mLog << "Attempted to send data when not connected (error " << WSAGetLastError() << ").\n";
         CGS_FAIL_AT("Attempted to send data when not connected", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 509);
     }
     return false;
@@ -323,11 +321,11 @@ void GameTalkProtocol::Poll()
         if (WSAGetLastError() == KI_WSAECONNRESET)
         {
             meConnectionState = E_CONNECTIONSTATE_LISTENING;
-            gDebugStream << "Connection reset, returning listening mode\n";
+            sLogWindow.mLog << "Connection reset, returning listening mode\n";
         }
         else if (WSAGetLastError() == KI_WSAENOTCONN)
         {
-            gDebugStream << "Attempted to receive data when not connected (error " << WSAGetLastError() << ").\n";
+            sLogWindow.mLog << "Attempted to receive data when not connected (error " << WSAGetLastError() << ").\n";
             CGS_FAIL_AT("Attempted to receive data when not connected", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 571);
         }
     }

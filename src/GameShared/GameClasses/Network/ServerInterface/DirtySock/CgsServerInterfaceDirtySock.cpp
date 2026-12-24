@@ -209,8 +209,7 @@ namespace CgsNetwork
     // Class-static: the heap every DirtySock allocation is carved from.
     CgsMemory::HeapMalloc* ServerInterfaceDirtySock::mpMemoryBlock = 0;
 
-    // Class-static: the network log stream.
-    CgsDev::Log::LogChannelOutput ServerInterfaceDirtySock::mNetStreamLogChannelOutput;
+    // Class-static: the network log stream, mNetStreamLogChannelOutput, is defined in CgsCompressionAndEncryptionUtils.cpp.
 
     void* ServerInterfaceDirtySock::MemAlloc(s32 liSize, s32 /*liAlignment*/, s32 /*liPool*/)
     {

@@ -113,6 +113,7 @@
 #include "vendor/renderware/collision/GPInstance.hpp"   // GPInstance + g_aGPVolumeMethods
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // CgsGraphics::DefaultValues (0x82CD3B8C..3B98)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                 // NULLResourcePtr (0x82CD3B9C)
+#include "GameShared/GameClasses/Geometric/Primitives/CgsEllipsoid.h"               // CgsGeometric::KVF_MIN_DIST (0x82CD3BA0)
 #include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"                    // rw::collision::RTINTSECEPSILON_VecFloat / RTINTSECEDGEEPS_VecFloat (DWARF trianglequery.h:80/:81): 0x82CD3BA4 / 0x82CD3BA8
 
 #include <cmath>     // std::sqrt (the vrsqrtefp lowering) / std::fabs (the vandc sign clear)

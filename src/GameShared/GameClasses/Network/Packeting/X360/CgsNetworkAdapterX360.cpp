@@ -19,7 +19,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceConnection.h"  // ServerInterfaceConnection::GetServerInterface
 #include "lobbyapi.h"   // LobbyApiRefT, LobbyApiDisconnect
-#include "GameSource/Network/BrnNetworkManager.h"   // BrnNetwork::BrnNetworkManager::GetLocalUserControllerPort
+#include "GameShared/GameClasses/Network/CgsNetworkManager.h"   // NetworkManager::GetActiveControllerPort
 
 #include "netconn.h"    // NetConnStartup / Control / Connect / Idle / Status / Disconnect / Shutdown
 
@@ -191,13 +191,8 @@ void NetworkAdapterX360::Update()
     CgsDev::PerfMonCpu::StartMonitor(miConnectPerfMon);
     if (mePrepareState == E_FULLY_PREPARED && !mbConnecting)
     {
-        // mpNetworkManager's active-user index (asm lwz r3,0x60(r11)) is
-        // BrnNetworkManager::GetLocalUserControllerPort() -- the same X360 +0x60 member that
-        // accessor documents (BrnNetworkManager.h), reached here through the concrete Brn
-        // manager type by name instead of a raw offset cast.
-        BrnNetwork::BrnNetworkManager* lpNetworkManager =
-            static_cast<BrnNetwork::BrnNetworkManager*>(mpNetworkManager);
-        const s32 liUserIndex = lpNetworkManager->GetLocalUserControllerPort();
+        // ARTIST reads the manager's miActiveControllerPort (+0x60).
+        const s32 liUserIndex = static_cast<NetworkManager*>(mpNetworkManager)->GetActiveControllerPort();
         if (liUserIndex > -1 && XUserGetSigninState(liUserIndex) == eXUserSigninState_SignedInToLive)
         {
             CGS_ASSERT_AT(mpEnvironment != 0,

@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupPoly.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Numeric/CgsVPUConstantInitializers.h"
 
 // ============================================================================
 // CgsGeometric::PolygonSoupPoly -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -36,24 +37,24 @@ namespace CgsGeometric
     // only the claim that it IS pi^2 is withdrawn. It is deliberately not spelled
     // as a pi expression.
     //
-    // The five VECTOR constants LoadEdgeCosines lvx128-loads all sit in a
-    // zero-filled region (0x83000000..0x83040000 is 256 KB of zeros -- they are
-    // NOT .rdata literals), so each was resolved through its C++ dynamic
-    // initialiser, found by scanning all 30,084 export JSONs for the address:
-    //
-    //   unk_83039350  0x82C6DB00  CreateIntegerVector(0x08080808, 0x09090909,
-    //                                                 0x0A0A0A0A, 0x0B0B0B0B)
-    //                 -> a vperm control that splats byte poly[8+k] across word k
-    //   unk_83039390  0x82C6DA98  splat(0x1F)     -> the 5-bit code mask
-    //   unk_83039360  0x82C6DB90  splat(0x1C)     -> the vminuw shift clamp
-    //   unk_83039210  0x82C6DB50  splat(8)        -> the vslw shift base
-    //   unk_830393C0  0x82C6DAC8  splat(flt_820DF65C)
+    // The five vector constants LoadEdgeCosines loads (DWARF :33..:37) are set at start-up;
+    // each value below is its initializer's argument.
     // ------------------------------------------------------------------------
+    const VectorIntrinsic gPolygonSoupPoly_EdgeAngleMask =          // ARTIST 0x82C6DA98: the 5-bit code mask
+        CgsNumeric::CreateIntegerVector(0x1F);
+    const VectorIntrinsic gPolygonSoupPoly_EdgeDecompressScale =    // ARTIST 0x82C6DAC8, 0x820DF65C
+        CgsNumeric::CreateFloatVector(9.86960506439209f);
+    const VectorIntrinsic gPolygonSoupPoly_EdgePermuteMask =        // ARTIST 0x82C6DB00: byte 8 + k across word k
+        CgsNumeric::CreateIntegerVector(0x08080808, 0x09090909, 0x0A0A0A0A, 0x0B0B0B0B);
+    const VectorIntrinsic gPolygonSoupPoly_Eight =                  // ARTIST 0x82C6DB50: the vslw shift base
+        CgsNumeric::CreateIntegerVector(8, 8, 8, 8);
+    const VectorIntrinsic gPolygonSoupPoly_MaxShift =               // ARTIST 0x82C6DB90: the vminuw shift clamp
+        CgsNumeric::CreateIntegerVector(28, 28, 28, 28);
+
     namespace
     {
-        const u32 KU32_EDGE_COSINE_CODE_MASK  = 0x1Fu;   // unk_83039390
-        const u32 KU32_EDGE_COSINE_CODE_CLAMP = 0x1Cu;   // unk_83039360 (vminuw)
-        const u32 KU32_EDGE_COSINE_SHIFT_BASE = 8u;      // unk_83039210 (vslw)
+        const u32 KU32_EDGE_COSINE_CODE_MASK  = 0x1Fu;
+        const u32 KU32_EDGE_COSINE_SHIFT_BASE = 8u;
 
         const f32 KF_EDGE_COSINE_NUMERATOR = 9.86960506439209f;   // flt_820DF65C
 
@@ -62,15 +63,6 @@ namespace CgsGeometric
         const f32 KF_EDGE_COSINE_TOLERANCE_HI =  1.1920928955078125e-07f;
         const f32 KF_EDGE_COSINE_TOLERANCE_LO = -1.1920928955078125e-07f;
 
-        inline VectorIntrinsic VectorFromWords(u32 lu0, u32 lu1, u32 lu2, u32 lu3)
-        {
-            rw::math::vpu::detail::VectorIntrinsicUnion lValue;
-            lValue.scalarUInt[0] = lu0;
-            lValue.scalarUInt[1] = lu1;
-            lValue.scalarUInt[2] = lu2;
-            lValue.scalarUInt[3] = lu3;
-            return lValue.vector;
-        }
     }
 
     // ------------------------------------------------------------------------
@@ -138,44 +130,29 @@ namespace CgsGeometric
     {
         VecFloat* const lapOut[4] = { &lOutEdge0, &lOutEdge1, &lOutEdge2, &lOutEdge3 };
 
-        // The 12-byte record can start at any four-byte boundary. Match the native
-        // lvlx/lvrx pair, then use the recovered CRT vperm words to gather code bytes
-        // 8..11 into the four VMX lanes.
-        const VectorIntrinsic lvPoly = __loadunalignedvector(this);
-        const VectorIntrinsic lvCodePermute = VectorFromWords(
-            0x08080808u, 0x09090909u, 0x0A0A0A0Au, 0x0B0B0B0Bu);
-        const VectorIntrinsic lvCodeMask = VectorFromWords(
-            KU32_EDGE_COSINE_CODE_MASK, KU32_EDGE_COSINE_CODE_MASK,
-            KU32_EDGE_COSINE_CODE_MASK, KU32_EDGE_COSINE_CODE_MASK);
-        const VectorIntrinsic lvCodeClamp = VectorFromWords(
-            KU32_EDGE_COSINE_CODE_CLAMP, KU32_EDGE_COSINE_CODE_CLAMP,
-            KU32_EDGE_COSINE_CODE_CLAMP, KU32_EDGE_COSINE_CODE_CLAMP);
-        const VectorIntrinsic lvShiftBase = VectorFromWords(
-            KU32_EDGE_COSINE_SHIFT_BASE, KU32_EDGE_COSINE_SHIFT_BASE,
-            KU32_EDGE_COSINE_SHIFT_BASE, KU32_EDGE_COSINE_SHIFT_BASE);
-        const u32 luNumeratorBits = 0x411DE9E7u;
-        const VectorIntrinsic lvNumerator = VectorFromWords(
-            luNumeratorBits, luNumeratorBits, luNumeratorBits, luNumeratorBits);
+        // The record can start at any four-byte boundary, hence the unaligned load; the permute gathers the code
+        // bytes 8..11 into the four lanes (DWARF CgsPolygonSoupPoly.h:192..:221 names the steps).
+        const VectorIntrinsic lPoly = __loadunalignedvector(this);
+        const VectorIntrinsic lPermuted = __vperm(lPoly, lPoly, gPolygonSoupPoly_EdgePermuteMask);
+        const VectorIntrinsic lEdgeCompressed =
+            __vminuw(__vand(lPermuted, gPolygonSoupPoly_EdgeAngleMask), gPolygonSoupPoly_MaxShift);
+        const VectorIntrinsic lFixedPointEdgeCosines = __vslw(gPolygonSoupPoly_Eight, lEdgeCompressed);
+        const VectorIntrinsic lFloatEdgeCosines = __vcuxwfp(lFixedPointEdgeCosines, 0);
         const VectorIntrinsic lvOne = __vcfsx(__vspltisw(1), 0);
 
-        const VectorIntrinsic lvCodes = __vminuw(
-            __vand(__vperm(lvPoly, lvPoly, lvCodePermute), lvCodeMask), lvCodeClamp);
-        const VectorIntrinsic lvIntegerDenominator = __vslw(lvShiftBase, lvCodes);
-        const VectorIntrinsic lvDenominator = __vcuxwfp(lvIntegerDenominator, 0);
-
-        VectorIntrinsic lvReciprocal = __vrefp(lvDenominator);
+        VectorIntrinsic lRecip = __vrefp(lFloatEdgeCosines);
         for (s32 liStep = 0; liStep < 2; ++liStep)
         {
-            const VectorIntrinsic lvResidual = __vnmsubfp(lvReciprocal, lvDenominator, lvOne);
-            lvReciprocal = __vmaddfp(lvReciprocal, lvResidual, lvReciprocal);
+            const VectorIntrinsic lvResidual = __vnmsubfp(lRecip, lFloatEdgeCosines, lvOne);
+            lRecip = __vmaddfp(lRecip, lvResidual, lRecip);
         }
-        const VectorIntrinsic lvProduct = __vmulfp(lvNumerator, lvReciprocal);
-        const VectorIntrinsic lvEdgeCosines = __vsubfp(lvOne, lvProduct);
+        const VectorIntrinsic lDivided = __vmulfp(gPolygonSoupPoly_EdgeDecompressScale, lRecip);
+        const VectorIntrinsic lResult = __vsubfp(lvOne, lDivided);
 
-        lOutEdge0 = VecFloat(lvEdgeCosines, 0);
-        lOutEdge1 = VecFloat(lvEdgeCosines, 1);
-        lOutEdge2 = VecFloat(lvEdgeCosines, 2);
-        lOutEdge3 = VecFloat(lvEdgeCosines, 3);
+        lOutEdge0 = VecFloat(lResult, 0);
+        lOutEdge1 = VecFloat(lResult, 1);
+        lOutEdge2 = VecFloat(lResult, 2);
+        lOutEdge3 = VecFloat(lResult, 3);
 
         // --- the debug half -------------------------------------------------
         // The console recomputes all four scalars first (0x8283A214..0x8283A29C),

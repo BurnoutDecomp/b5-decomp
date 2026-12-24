@@ -1,5 +1,14 @@
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+// The start-up constants of these headers open the unit in this order (ARTIST 0x82CD2D44..0x82CD2DAC).
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiShared.h"
 #define CGS_ARTIST_FILE_CGSGUISHARED_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsGuiShared.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX @ 0x8240E388.

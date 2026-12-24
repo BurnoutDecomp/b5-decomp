@@ -32,6 +32,11 @@
 namespace CgsNetwork
 {
 
+// PS3 defines it in CgsServerInterfaceDirtySock.cpp (DWARF :113). In ARTIST's unity it comes before this file's constants: its
+// start-up slot 0x82CD2E4C precedes K_TIME_FOR_AVERAGE's 0x82CD2E50, and its storage 0x82F335C8 follows KU_TEXT_COLOUR
+// (CgsNetworkVersionDisplay.cpp, 0x82F335C4) and precedes KF_MAX_PING_TIME (0x82F335D4).
+CgsDev::Log::LogChannelOutput ServerInterfaceDirtySock::mNetStreamLogChannelOutput;
+
 namespace
 {
     const CgsSystem::Time K_TIME_FOR_AVERAGE(1.0f);

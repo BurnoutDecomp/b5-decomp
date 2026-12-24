@@ -1,4 +1,6 @@
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiHudMessage.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // ARTIST: 0x82CD2D30
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // 0x82CD2D34..0x82CD2D40
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX @ 0x82846528

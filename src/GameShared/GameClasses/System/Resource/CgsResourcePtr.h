@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsSmallResource.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT_STREAM
 #include "GameShared/GameClasses/Development/CgsStrStream.h"         // the streamed assert messages
+#include "SDKs/EATech/eathread/BrnEAThreadX360.h"                    // EA::Thread::ThreadId (_mUThreadId)
 
 // CgsResource::BaseResourcePtr / ResourcePtr<T>: a typed, relinkable view of a pool resource.
 //
@@ -116,6 +117,9 @@ namespace CgsResource
 
 
         BaseResourcePtr* mpThis;       // +1C; untouched by the ARTIST constructor
+
+        // DWARF :107, set to the start-up thread (ARTIST 0x82C6FA98 -> 0x830EA878).
+        static EA::Thread::ThreadId _mUThreadId;
 
         static void AssertNativeLayout()
         {

@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/Physics/CgsCollisionMeshData.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // ARTIST: VEC_EPSILON after the simulation module's constants (0x82CD2F64)
 #include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddOffset / RwPtrSubtractOffset
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX

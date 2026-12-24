@@ -33,10 +33,10 @@
 
 namespace CgsGameTalk
 {
-    // The "Core/GameTalk" debug log window: a file-scope static in the X360 build
-    // (the asm's off_82F32FD4). Construct sizes it to 20 lines and prepares it under
+    // The "Core/GameTalk" debug log window (ARTIST 0x82F32FD4), shared with GameTalkProtocol, which streams its
+    // status text into the window's mLog (0x82F3300C). Construct sizes it to 20 lines and prepares it under
     // the "Core/GameTalk" menu path with the "Log" caption (off_82F32FBC / off_82F32FB8).
-    static CgsDev::DebugUI::LogWindow sLogWindow;
+    CgsDev::DebugUI::LogWindow sLogWindow;
 
     // .data order 0x82F32FB4 / FB8 / FBC (ARTIST Construct addresses the caption and the path from one
     // anchor, `lwz r5,-4(r11)` / `lwz r4,0(r11)`): the channel, then the caption, then the path.

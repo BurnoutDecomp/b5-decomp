@@ -47,11 +47,11 @@ namespace CgsGeometric
     // X360: `v3 = a2; if (a2 >= *(this+0x1C)) Assert(...); return 6*v3 + *(this+0x14);`
     // Index widened from u16 (clrlwi r,16), compared against the u8 vertex count;
     // stride 6 (slwi/add/slwi == index*3*2).
-    u8* PolygonSoup::GetVertex(u16 lu16VertexIndex) const
+    const PolygonSoupVertex* PolygonSoup::GetVertex(u16 lu16VertexIndex) const
     {
         CGS_ASSERT_AT(lu16VertexIndex < mu8NumVertices,
             "lu8VertexIndex < GetNumVertices()", KAC_ARTIST_ASSERT_FILE, 192 /* ARTIST 0x8283AA20 */);
 
-        return mpVertices + KI_VERTEX_STRIDE * static_cast<s32>(lu16VertexIndex);
+        return reinterpret_cast<const PolygonSoupVertex*>(mpVertices) + lu16VertexIndex;
     }
 }

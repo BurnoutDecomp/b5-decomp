@@ -33,6 +33,7 @@
 #include "CacheManager/CgsCachedTriangleList.cpp"  // in range, 0x828BE520
 #include "TriangleCollision/CgsTriangleCollisionManager.cpp"
 #include "TriangleCollision/CgsTriangleCollisionDebugComponent.cpp"
+#include "ContactGen/CgsContactGenerator.cpp"  // its five jobs are the unit's last start-up constant (0x82CD2FA4)
 #include "ContactGen/CgsIntervalList.cpp"
 #include "ContactGen/CgsIntervalStack.cpp"  // in range, 0x828B8C60
 #include "ContactGen/CgsOverlapCullingModule.cpp"

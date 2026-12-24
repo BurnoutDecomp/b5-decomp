@@ -48,8 +48,12 @@ namespace CgsDev
                 char macText[KI_CONSOLESTRINGLENGTH];
             };
 
-            // ARTIST 0x827DFED0 binds the embedded stream. Construct initializes the ring.
-            LogWindow();
+            // DWARF :129. ARTIST 0x827DFED0 binds the embedded stream (Construct initializes the ring); inline, as the
+            // start-up initializers of the two file-scope log windows hold its body (0x82C6C898, 0x82C6D508).
+            LogWindow()
+            {
+                mLog.SetWindow(this);
+            }
 
             void Construct(s32 liMaxLines);
             bool Prepare(const char* lpcMenuPath, const char* lpcCaption, s32 lxFlags);

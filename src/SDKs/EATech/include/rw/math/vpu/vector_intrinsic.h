@@ -46,6 +46,13 @@ namespace vpu
         // VecFloatRefIndex store indexes it (InterpedParam3::Construct 0x8259CD30).
         extern const VectorIntrinsic gSwizzleStoreConstants[16];
 
+        // DecFIGS vector_intrinsic.h: {0, ~0}, the register a bool selects (ARTIST 0x8327F240, filled by 0x82C74368), and the
+        // three sign masks QuaternionFromMatrix33 xors (0x8327F120 / 0x8327F100 / 0x8327F0F0).
+        extern const VectorIntrinsic gBooleanConstants[2];
+        extern const VectorIntrinsic gQuatFromMat_xSigns;
+        extern const VectorIntrinsic gQuatFromMat_ySigns;
+        extern const VectorIntrinsic gQuatFromMat_zSigns;
+
         // DecFIGS vector_intrinsic.h:22 / :23 (extern const VectorIntrinsic, .bss on the console): the vperm
         // controls that gather each lane's most significant byte into the low word, read by CompAnyTrue /
         // CompAllTrue. ARTIST holds them at 0x8327F0E0 (V3, splat 0x00040808, written by the dynamic

@@ -7,7 +7,10 @@
 // first member: the one PS3's static constructor names (_GLOBAL__I_ of CgsGeometric::CubicSpline::BuildCatmullRom).
 
 #include "Intersection/CgsIntersectionPerfMon.cpp"  // PS3 B54E08 (RegisterPerformanceMonitors), ahead of the first anchor B54E0C
+#include "Primitives/CgsHermiteSpline.cpp"  // ARTIST's first two start-up constants (0x82CD2CB0, 0x82CD2CB4)
 #include "Primitives/CgsFrustum.cpp"
+#include "Primitives/PolygonSoup/CgsPolygonSoupPoly.cpp"  // its five constants follow Frustum's (0x82CD2D00..0x82CD2D10)
+#include "Primitives/PolygonSoup/CgsPolygonSoupVertex.cpp"  // 0x82CD2D14, 0x82CD2D18
 #include "Primitives/PolygonSoup/CgsPolygonSoupList.cpp"
 #include "Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.cpp"
 #include "Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap_Build.cpp"  // holds functions of CgsPolygonSoupListSpatialMap.cpp (x360 tree split)

@@ -2,6 +2,15 @@
 // copies this unit publishes, and they load the relative spelling of CgsGuiModuleIO.h's path (the header's default
 // is the lowercased absolute one the Gui units load): define it before the header's first include.
 #define CGS_ARTIST_CGSGUIMODULEIO_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiModuleIO.h"
+// The start-up constants of these headers are the unit's, in this order (ARTIST 0x82CD2DB4..0x82CD2E1C).
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
 #include "GameShared/GameClasses/Language/CgsSku.h"
 #include "GameShared/GameClasses/System/CgsHardwareSku.h"
 

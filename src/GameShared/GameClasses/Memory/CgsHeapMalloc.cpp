@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // ARTIST: the unit's only start-up constant, NULLResourcePtr (0x82CD2E20)
 
 #define CGS_ARTIST_HEAP_MALLOC_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\CgsHeapMalloc.cpp"

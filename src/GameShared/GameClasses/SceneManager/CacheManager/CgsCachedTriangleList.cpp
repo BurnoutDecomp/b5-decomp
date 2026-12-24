@@ -60,6 +60,9 @@
 
 namespace CgsSceneManager
 {
+    // DWARF :34. ARTIST 0x82C6F870 fills it with 0x820F25AC (pi).
+    const rw::math::vpu::Vector3 VEC3_PI(3.14159274f, 3.14159274f, 3.14159274f);
+
     // ---------------------------------------------------------------------------------------------
     // CachedTriangleList::Prepare @0x828BE520 (79 insns)
     //

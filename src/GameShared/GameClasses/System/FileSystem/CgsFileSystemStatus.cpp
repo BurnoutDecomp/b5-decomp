@@ -2,9 +2,9 @@
 
 namespace CgsFileSystem
 {
-    // ARTIST830EA574; static AtomicInt32 storage is zero-initialized before startup.
-    EA::Thread::AtomicInt32 FileSystem::mDiskErrorOccured;
-    EA::Thread::AtomicInt32 FileSystem::mReleasing;
+    // ARTIST 0x830EA574 / 0x830EA578: each start-up initializer (0x82C70420, 0x82C70448) exchanges a zero in.
+    EA::Thread::AtomicInt32 FileSystem::mDiskErrorOccured(0);
+    EA::Thread::AtomicInt32 FileSystem::mReleasing(0);
 
     // Inlined in ResourceModule::Update82907948; CgsFileSystem.h:246.
     bool FileSystem::HasDiskErrorOccured() const

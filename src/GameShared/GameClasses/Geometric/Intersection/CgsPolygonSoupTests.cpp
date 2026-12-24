@@ -47,6 +47,7 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"     // CgsGeometric::Sphere
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoup.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupPoly.h"
+#include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // rw::math::vpl::VecSplat_Word
 #include "BrnCommonTypes.h"                                            // Vector3 / Vector4 / VecFloat
 
 #include <cstring>   // std::memcpy (mask bit-pattern construction)
@@ -285,15 +286,8 @@ namespace CgsGeometric
     //     vmulfp v11              -> * mfScale
     //     stvx128 -> out[i]       (16-byte stride)
     //
-    // ⭐ THE TWO CONSTANTS DECIDE THE ONE OPEN QUESTION IN THIS FORMULA. Both are
-    // zero in the image and are written at runtime (0x82C6DC10 builds the perm as
-    // CreateIntegerVector(1, 0x203, 0x405, 0); 0x82C6DBD0 builds the mask as
-    // CreateIntegerVector(0xFFFF, 0xFFFF, 0xFFFF, 0)). The perm brings the two
-    // bytes of component k into the low half of word k and the mask clears the
-    // junk above them, so the packed components are **big-endian UNSIGNED 16-bit**
-    // and are ZERO-extended, not sign-extended. The signed part of the sum is the
-    // soup's s32 origin. CgsPolygonSoup.h:20 records the formula; this settles its
-    // signedness from the image.
+    // The two constants (CgsPolygonSoupVertex.cpp) make the packed components
+    // zero-extended big-endian u16; the signed part of the sum is the soup's origin.
     //
     // ⚠️⚠️ AND THE w LANE IS JUNK, ON PURPOSE-BY-ACCIDENT, AND IS REPRODUCED.
     // The addend's lane 3 is the RAW BIT PATTERN of mfScale (it came in with the
@@ -304,57 +298,22 @@ namespace CgsGeometric
     // into Triangle4 through PolySoupAddToTriangleBuffer. Not "cleaned" to zero:
     // that would be a silent divergence from the console for no stated reason.
     //
-    // ⚠️ PC LOWERING, FLAGGED: the console reads 16 bytes at each 6-byte vertex
-    // with lvlx/lvrx, which cannot fault past the record. A 16-byte unaligned host
-    // load could, at the tail of a resource, so the three components are read
-    // directly. Same bytes, same result, no over-read.
-    //
     void UnpackPolygonSoupVertices(Vector3* lpOutVertexPositions,
                                    const PolygonSoup& lPolygonSoup)
     {
-        const u32 lu32NumVertices = lPolygonSoup.mu8NumVertices;
+        u8 luVertIndex;                                            // DWARF :295
+        const u8 luNumVerts = lPolygonSoup.GetNumVertices();       // :298
+        const PolygonSoupVertex* lpInVertex = lPolygonSoup.GetVertex(0);
+        Vector3* lpOutPosition = lpOutVertexPositions;
+        const rw::math::vpu::VectorIntrinsic lSoupOffsets = lPolygonSoup.LoadVertexOffsetsAndCompressionGranularity();
+        const rw::math::vpu::VectorIntrinsic lSoupCompression = rw::math::vpl::VecSplat_Word<3>(lSoupOffsets);
 
-        // `lvlx v12, r0, r31` + `vspltw v11, v12, 3`: the header quad, and the
-        // scale splat taken out of its lane 3.
-        const f32 lfScale = lPolygonSoup.mfScale;
-
-        // The w lane of the integer addend is the scale's own bit pattern.
-        s32 liScaleBits;
-        std::memcpy(&liScaleBits, &lPolygonSoup.mfScale, sizeof(s32));
-
-        const s32 laiOrigin[4] =
+        for (luVertIndex = 0; luVertIndex < luNumVerts; luVertIndex++)
         {
-            lPolygonSoup.miPosX, lPolygonSoup.miPosY, lPolygonSoup.miPosZ, liScaleBits
-        };
-
-        const u8* lpVertex = lPolygonSoup.GetVertex(0);
-
-        for (u32 luIndex = 0; luIndex < lu32NumVertices; ++luIndex)
-        {
-            u16 lau16Packed[3];
-            std::memcpy(lau16Packed, lpVertex, 3 * sizeof(u16));
-
-            const u32 lau32Packed[4] =
-            {
-                static_cast<u32>(lau16Packed[0]),
-                static_cast<u32>(lau16Packed[1]),
-                static_cast<u32>(lau16Packed[2]),
-                0u
-            };
-
-            Vector3& lrOut = lpOutVertexPositions[luIndex];
-
-            // vadduwm (wrapping 32-bit add), vcfsx (SIGNED convert), vmulfp.
-            lrOut.mV.x = static_cast<f32>(static_cast<s32>(
-                          static_cast<u32>(laiOrigin[0]) + lau32Packed[0])) * lfScale;
-            lrOut.mV.y = static_cast<f32>(static_cast<s32>(
-                          static_cast<u32>(laiOrigin[1]) + lau32Packed[1])) * lfScale;
-            lrOut.mV.z = static_cast<f32>(static_cast<s32>(
-                          static_cast<u32>(laiOrigin[2]) + lau32Packed[2])) * lfScale;
-            lrOut.mV.w = static_cast<f32>(static_cast<s32>(
-                          static_cast<u32>(laiOrigin[3]) + lau32Packed[3])) * lfScale;
-
-            lpVertex += KI_VERTEX_STRIDE;   // `addi r3, r3, 6`
+            const rw::math::vpu::VectorIntrinsic lCompressedPosition = lpInVertex->LoadCompressedPosition();
+            *lpOutPosition = PolygonSoupVertex::Decompress16BitVertexPositionWith32BitOffset(lCompressedPosition, lSoupOffsets, lSoupCompression);
+            ++lpInVertex;
+            ++lpOutPosition;
         }
     }
 

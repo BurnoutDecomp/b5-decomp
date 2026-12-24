@@ -162,7 +162,7 @@ namespace
 namespace CgsSceneManager
 {
     DrawCollisionPolyCallbackData
-        TriangleCollisionDebugComponent::saDrawPolyCallbacks[KI_MAX_NUM_COLLISION_POLY_CALLBACKS] = {};
+        TriangleCollisionDebugComponent::saDrawPolyCallbacks[KI_MAX_NUM_COLLISION_POLY_CALLBACKS];   // no start-up initializer in ARTIST
     s32 TriangleCollisionDebugComponent::siNumDrawPolyCallbacks = 0;
 
     void DrawCollisionPolyCallbackData::Construct(DrawCollisionPolyCallback* lpfCallback,

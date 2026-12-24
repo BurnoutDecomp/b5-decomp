@@ -1,8 +1,11 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceBasePool.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // ARTIST 0x82CD2FB4..0x82CD2FC0, ahead of _mUThreadId
 
 namespace CgsResource
 {
+    EA::Thread::ThreadId BaseResourcePtr::_mUThreadId = EA::Thread::GetThreadId();   // ARTIST slot 0x82CD2FC4
+
     // ARTIST828D9418 broadcasts the handle and complete three-word resource value.
     void BaseResourcePtr::Propogate()
     {

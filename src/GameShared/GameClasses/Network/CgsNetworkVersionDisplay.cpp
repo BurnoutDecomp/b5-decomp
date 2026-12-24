@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // ARTIST: NULLResourcePtr right after the debug renderer's defaults (0x82CD2E48)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsNetwork::VersionDisplay::GetName   @ 0x8286FA60

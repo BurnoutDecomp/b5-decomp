@@ -41,6 +41,19 @@ namespace rw { namespace math { namespace vpu { namespace detail {
         }
     }
 
+    // The unit's first start-up constants (ARTIST 0x82C74000, 0x82C74030, 0x82C74060).
+    namespace
+    {
+        VectorIntrinsic CreateIntegerMask(unsigned x, unsigned y, unsigned z, unsigned w)
+        {
+            const VectorIntrinsicUnion mask = {{ x, y, z, w }};
+            return mask.vector;
+        }
+    }
+    const VectorIntrinsic gQuatFromMat_xSigns = CreateIntegerMask(0u, 0u, 0x80000000u, 0x80000000u);
+    const VectorIntrinsic gQuatFromMat_ySigns = CreateIntegerMask(0u, 0x80000000u, 0u, 0x80000000u);
+    const VectorIntrinsic gQuatFromMat_zSigns = CreateIntegerMask(0u, 0x80000000u, 0x80000000u, 0u);
+
     // DecFIGS vector_intrinsic.h:21 gXYZMask: dynamic initialiser 0x82C74090 stores (-1, -1, -1, 0) through the stack into 0x8327F130,
     // ahead of the two gather controls, so it is defined before them.
     namespace
@@ -65,6 +78,11 @@ namespace rw { namespace math { namespace vpu { namespace detail {
         CreateStoreMask<1, 0>(), CreateStoreMask<1, 1>(), CreateStoreMask<1, 2>(), CreateStoreMask<1, 3>(),
         CreateStoreMask<2, 0>(), CreateStoreMask<2, 1>(), CreateStoreMask<2, 2>(), CreateStoreMask<2, 3>(),
         CreateStoreMask<3, 0>(), CreateStoreMask<3, 1>(), CreateStoreMask<3, 2>(), CreateStoreMask<3, 3>()
+    };
+
+    // ARTIST 0x82C74368 fills 0x8327F240, right after the table above.
+    const VectorIntrinsic gBooleanConstants[2] = {
+        CreateIntegerMask(0u, 0u, 0u, 0u), CreateIntegerMask(0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu)
     };
 
 }}}}

@@ -40,6 +40,7 @@
 // by byte stride, so they are not defined in this home.
 #include "types.hpp"
 #include "BrnCommonTypes.h"
+#include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupVertex.h"
 
 namespace CgsGeometric
 {
@@ -92,7 +93,14 @@ namespace CgsGeometric
         // GetVertex @ 0x8283A9F0 — bounds-asserted accessor; returns &vertex[index].
         // The X360 index arg is an unsigned __int16 (clrlwi r,16) compared against the
         // u8 vertex count.
-        u8* GetVertex(u16 lu16VertexIndex) const;
+        const PolygonSoupVertex* GetVertex(u16 lu16VertexIndex) const;
+
+        // The soup's origin and scale in one unaligned load (ARTIST 0x8283B4A8 lvlx).
+        rw::math::vpu::VectorIntrinsic LoadVertexOffsetsAndCompressionGranularity() const
+        {
+            return __lvlx(this, 0);
+        }
+
         Vector3 GetVertexPosition(u8 lu8VertexIndex) const; // DWARF :202; raw ARTIST 828AF0D0
 
         u8 GetNumPolygons() const { return mu8NumPolygons; }

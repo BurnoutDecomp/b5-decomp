@@ -14,13 +14,6 @@ namespace CgsDev
 {
     namespace DebugUI
     {
-        // ARTIST 0x827DFED0-0x827DFF40 constructs the base and stream and binds the
-        // stream to this window. Construct initializes the ring and layout fields.
-        LogWindow::LogWindow()
-        {
-            mLog.SetWindow(this);
-        }
-
         // ARTIST 0x828310C0 forwards directly to the owning window.
         void LogWindowStrStream::Append(const char* lpcText)
         {

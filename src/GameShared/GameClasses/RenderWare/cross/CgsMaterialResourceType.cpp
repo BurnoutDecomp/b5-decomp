@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/RenderWare/cross/CgsMaterialResourceType.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialAnimation.h"   // ARTIST: its name hash is the unit's second start-up constant (0x82CD2F6C)
 #include "GameShared/GameClasses/Graphics/CgsMaterialAssembly.h"          // MaterialAssembly::FixupAnimatedMaterial
 #include "GameShared/GameClasses/Graphics/CgsShaderConstantHashTable.h"   // ShaderConstantHashTable::GetName
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h" // ProgramBuffer::GetVariableHandleByName
