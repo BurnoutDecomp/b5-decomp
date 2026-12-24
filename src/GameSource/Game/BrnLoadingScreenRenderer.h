@@ -52,8 +52,6 @@ namespace BrnGame
     private:
         renderengine::Texture2D* SetupLoadingScreenTexture(f32 lfWidth, f32 lfHeight,
                                                            void* lpcData, s32 liDataSize);
-        CgsGraphics::Basic2dColouredVertex::Vector2 RotatePointAroundAngle(const CgsGraphics::Basic2dColouredVertex::Vector2& lPoint,
-                                                    f32 lfSin, f32 lfCos);
         void Render(CgsGraphics::Im2d* lpIm2dRenderBuffer);
         void RenderBlackOverlay(CgsGraphics::Im2d* lpIm2dRenderBuffer);
 
@@ -77,6 +75,14 @@ namespace BrnGame
         CgsMemory::LinearMalloc  mReusableDataBuffer;
         f32                      mfTimeStep;
         f32                      mfRotateSpeedInterp;
+
+        // DWARF h:141; the PS3 line table expands the body at h:159 / :160 in Render.
+        CgsGraphics::Basic2dColouredVertex::Vector2 RotatePointAroundAngle(
+            const rw::math::fpu::Vector2Template<f32>& lPoint, f32 lfSin, f32 lfCos)
+        {
+            return CgsGraphics::Basic2dColouredVertex::Vector2(lPoint.X() * lfCos - lPoint.Y() * lfSin,
+                                                               lPoint.X() * lfSin + lPoint.Y() * lfCos);
+        }
     };
     CGS_STATIC_ASSERT((sizeof(LoadingScreenRenderer) == 0x60), "ARTIST loading renderer");
 }

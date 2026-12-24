@@ -6,147 +6,96 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/System/Timer/CgsTimeUtils.h"
 #include <cstring>
-#include <cmath>
+#include "rw/math/vpu/vector2_operation.h"
+#include "rw/math/vpu/vector4_operation.h"
+#include "rw/math/fpu/vector2_operation.h"
+#include "rw/math/fpu/trig.h"
+#include "rw/core/base/detail/hosttype.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"
 #include <ppcintrinsics.h>
 
-// ARTIST owns the native loading path and layout. The four embedded tiled
-// DXT5 arrays are linked from the original data; their symbols retain the
-// DecFIGS names. The car staging region becomes the reusable scratch allocator.
+// DWARF BrnLoadingScreenRenderer.cpp:28..:38: the four embedded tiled DXT5 pictures. ARTIST keeps them in this unit's .data
+// (0x82CDC078, 0x82CE0078, 0x82EE0078, 0x82F20078), directly before the texture sizes below. The include is extracted from
+// ARTIST by tools/extract_x360_loading_textures.py; the car array becomes the reusable scratch allocator after its upload.
 namespace BrnGame
 {
-    extern u8 gpLoadingScreenTextureArrow[0x4000];
-    extern u8 gpLoadingScreenTextureCar[0x200000];
-    extern u8 gpLoadingScreenTextureText[0x40000];
-    extern u8 gpLoadingScreenTextureBox[0x4000];
-    bool gbUseRotatingLoadingArrow = true; // ARTIST byte_82F241FC
+#include "../../../build/x360/generated/BrnLoadingScreenTextures.generated.inc"
 }
 
 // DWARF BrnLoadingScreenRenderer.cpp:80..87 and :89..:96: the texture sizes and the part of each texture the picture fills are plain
 // file-scope floats (the dump prints no extern: internal linkage, non-const). ARTIST keeps the sixteen in .data, the filled parts
 // first (0x82F24078..0x82F24094, then 0x82F24098..0x82F240B4), so they are defined in that order here; values read from the image.
-static f32 KF_ARROW_PADDED_WIDTH    = 53.5f;    // 0x82F24078
-static f32 KF_ARROW_PADDED_HEIGHT   = 53.5f;    // 0x82F2407C
-static f32 KF_CAR_PADDED_WIDTH      = 1280.0f;  // 0x82F24080
-static f32 KF_CAR_PADDED_HEIGHT     = 720.0f;   // 0x82F24084
-static f32 KF_TEXT_PADDED_WIDTH     = 427.0f;   // 0x82F24088
-static f32 KF_TEXT_PADDED_HEIGHT    = 57.0f;    // 0x82F2408C
-static f32 KF_BOX_PADDED_WIDTH      = 51.0f;    // 0x82F24090
-static f32 KF_BOX_PADDED_HEIGHT     = 51.0f;    // 0x82F24094
-static f32 KF_ARROW_TEXTURE_WIDTH  = 64.0f;     // 0x82F24098
-static f32 KF_ARROW_TEXTURE_HEIGHT = 64.0f;     // 0x82F2409C
-static f32 KF_CAR_TEXTURE_WIDTH    = 2048.0f;   // 0x82F240A0
-static f32 KF_CAR_TEXTURE_HEIGHT   = 1024.0f;   // 0x82F240A4
-static f32 KF_TEXT_TEXTURE_WIDTH   = 512.0f;    // 0x82F240A8
-static f32 KF_TEXT_TEXTURE_HEIGHT  = 512.0f;    // 0x82F240AC
-static f32 KF_BOX_TEXTURE_WIDTH    = 64.0f;     // 0x82F240B0
-static f32 KF_BOX_TEXTURE_HEIGHT   = 64.0f;     // 0x82F240B4
+static f32 KF_ARROW_TEXTURE_WIDTH    = 53.5f;    // 0x82F24078
+static f32 KF_ARROW_TEXTURE_HEIGHT   = 53.5f;    // 0x82F2407C
+static f32 KF_CAR_TEXTURE_WIDTH      = 1280.0f;  // 0x82F24080
+static f32 KF_CAR_TEXTURE_HEIGHT     = 720.0f;   // 0x82F24084
+static f32 KF_TEXT_TEXTURE_WIDTH     = 427.0f;   // 0x82F24088
+static f32 KF_TEXT_TEXTURE_HEIGHT    = 57.0f;    // 0x82F2408C
+static f32 KF_BOX_TEXTURE_WIDTH      = 51.0f;    // 0x82F24090
+static f32 KF_BOX_TEXTURE_HEIGHT     = 51.0f;    // 0x82F24094
+static f32 KF_ARROW_PADDED_WIDTH  = 64.0f;     // 0x82F24098
+static f32 KF_ARROW_PADDED_HEIGHT = 64.0f;     // 0x82F2409C
+static f32 KF_CAR_PADDED_WIDTH    = 2048.0f;   // 0x82F240A0
+static f32 KF_CAR_PADDED_HEIGHT   = 1024.0f;   // 0x82F240A4
+static f32 KF_TEXT_PADDED_WIDTH   = 512.0f;    // 0x82F240A8
+static f32 KF_TEXT_PADDED_HEIGHT  = 512.0f;    // 0x82F240AC
+static f32 KF_BOX_PADDED_WIDTH    = 64.0f;     // 0x82F240B0
+static f32 KF_BOX_PADDED_HEIGHT   = 64.0f;     // 0x82F240B4
 
 // DWARF :98..:105, the share of the whole: start-up initialisers 0x82C4E320..0x82C4E400 (table slots 0x82CD078C..0x82CD07A8), one load
 // of each pair and an fdivs.
-static f32 KF_ARROW_MAX_U = KF_ARROW_PADDED_WIDTH / KF_ARROW_TEXTURE_WIDTH;
-static f32 KF_ARROW_MAX_V = KF_ARROW_PADDED_HEIGHT / KF_ARROW_TEXTURE_HEIGHT;
-static f32 KF_CAR_MAX_U   = KF_CAR_PADDED_WIDTH / KF_CAR_TEXTURE_WIDTH;
-static f32 KF_CAR_MAX_V   = KF_CAR_PADDED_HEIGHT / KF_CAR_TEXTURE_HEIGHT;
-static f32 KF_TEXT_MAX_U  = KF_TEXT_PADDED_WIDTH / KF_TEXT_TEXTURE_WIDTH;
-static f32 KF_TEXT_MAX_V  = KF_TEXT_PADDED_HEIGHT / KF_TEXT_TEXTURE_HEIGHT;
-static f32 KF_BOX_MAX_U   = KF_BOX_PADDED_WIDTH / KF_BOX_TEXTURE_WIDTH;
-static f32 KF_BOX_MAX_V   = KF_BOX_PADDED_HEIGHT / KF_BOX_TEXTURE_HEIGHT;
+static f32 KF_ARROW_MAX_U = KF_ARROW_TEXTURE_WIDTH / KF_ARROW_PADDED_WIDTH;
+static f32 KF_ARROW_MAX_V = KF_ARROW_TEXTURE_HEIGHT / KF_ARROW_PADDED_HEIGHT;
+static f32 KF_CAR_MAX_U   = KF_CAR_TEXTURE_WIDTH / KF_CAR_PADDED_WIDTH;
+static f32 KF_CAR_MAX_V   = KF_CAR_TEXTURE_HEIGHT / KF_CAR_PADDED_HEIGHT;
+static f32 KF_TEXT_MAX_U  = KF_TEXT_TEXTURE_WIDTH / KF_TEXT_PADDED_WIDTH;
+static f32 KF_TEXT_MAX_V  = KF_TEXT_TEXTURE_HEIGHT / KF_TEXT_PADDED_HEIGHT;
+static f32 KF_BOX_MAX_U   = KF_BOX_TEXTURE_WIDTH / KF_BOX_PADDED_WIDTH;
+static f32 KF_BOX_MAX_V   = KF_BOX_TEXTURE_HEIGHT / KF_BOX_PADDED_HEIGHT;
 // DWARF :107, indexed by E_LOADINGLANGUAGE (the Japanese entry uses the English strip). Initialiser 0x82C4E420: one reciprocal of the
 // texture height, then a product each.
 static f32 KAF_TEXT_MIN_V[BrnGame::LoadingScreenRenderer::E_LOADINGLANGUAGE_COUNT] =
 {
-    28.0f  / KF_TEXT_TEXTURE_HEIGHT,   // 0x82038B1C
-    28.0f  / KF_TEXT_TEXTURE_HEIGHT,   // 0x82038B1C
-    428.0f / KF_TEXT_TEXTURE_HEIGHT,   // 0x8203B5E4
-    128.0f / KF_TEXT_TEXTURE_HEIGHT,   // 0x820080E4
-    328.0f / KF_TEXT_TEXTURE_HEIGHT,   // 0x8203B5E0
-    228.0f / KF_TEXT_TEXTURE_HEIGHT   // 0x8203B5DC
+    28.0f  / KF_TEXT_PADDED_HEIGHT,   // 0x82038B1C
+    28.0f  / KF_TEXT_PADDED_HEIGHT,   // 0x82038B1C
+    428.0f / KF_TEXT_PADDED_HEIGHT,   // 0x8203B5E4
+    128.0f / KF_TEXT_PADDED_HEIGHT,   // 0x820080E4
+    328.0f / KF_TEXT_PADDED_HEIGHT,   // 0x8203B5E0
+    228.0f / KF_TEXT_PADDED_HEIGHT   // 0x8203B5DC
 };
 
-namespace
-{
-    CgsGraphics::Basic2dColouredVertex::Vector2 Point(f32 x, f32 y)
-    {
-        CgsGraphics::Basic2dColouredVertex::Vector2 point(x, y);
-        return point;
-    }
+// DWARF :117..:148: the screen's tunables, plain file-scope floats in .data (0x82F240B8..0x82F24118) in this order.
+static f32 KF_ROTATE_MIN_SPEED        = 550.0f;   // 0x82F240B8
+static f32 KF_ROTATE_MAX_SPEED        = 550.0f;   // 0x82F240BC
+static f32 KF_ROTATE_ACCELERATION     = 0.5f;     // 0x82F240C0
+static f32 KF_ROTATION_CENTRE_X       = 700.0f;   // 0x82F240C4
+static f32 KF_ROTATION_CENTRE_Y       = 625.0f;   // 0x82F240C8
+static f32 KF_ROTATION_SCALE          = 1.0f;     // 0x82F240CC
+static f32 KF_ROTATION_RED            = 1.0f;     // 0x82F240D0
+static f32 KF_ROTATION_GREEN          = 1.0f;     // 0x82F240D4
+static f32 KF_ROTATION_BLUE           = 1.0f;     // 0x82F240D8
 
-    void SetScreenTransform(CgsGraphics::Im2d* renderer)
-    {
-        CgsGraphics::Im2dTransform transform;
-        const rw::math::vpu::Vector4 origin(-1.0f, 1.0f, 0.0f, 0.0f);
-        const rw::math::vpu::Vector4 rightUp(0.0015625f, 0.0f, -0.0f, -0.0027777778f);
-        const rw::math::vpu::Vector4 shift(0.0f, 0.0f, 0.0f, 0.0f);
-        const rw::math::vpu::Vector4 scale(1.0f, 1.0f, 1.0f, 1.0f);
-        transform.mOriginXYZ = origin;
-        transform.mRightUp = rightUp;
-        transform.mColourShift = shift;
-        transform.mColourScale = scale;
-        transform.TransformByAspectRatio();
-        renderer->SetTransform(transform);
-    }
-    // Real loading-screen layout constants (.rdata @0x82F240xx, recovered from the XEX).
-    const f32 KF_SCREEN_W = 1280.0f;
-    const f32 KF_SCREEN_H = 720.0f;
-    // Centres (real .rdata). Arrow: flt_82F240C4/C8. Box: flt_82F240DC/E0.
-    // Text: box centre + offset flt_82F240FC/24100 (220, -32) -> (920, 593).
-    const f32 KF_ARROW_CX = 700.0f, KF_ARROW_CY = 625.0f;          // flt_82F240C4/C8
-    const f32 KF_BOX_CX = 700.0f,   KF_BOX_CY = 625.0f;            // flt_82F240DC/E0
-    const f32 KF_TEXT_CX = 700.0f + 220.0f, KF_TEXT_CY = 625.0f + (-32.0f);  // +flt_82F240FC/24100
-    const f32 KF_TEXT_SCALE = 0.9f;            // flt_82F24104
-    // Arrow spin: speed oscillates between MIN and MAX via sin(mfRotateSpeedInterp), which
-    // advances at KF_ROTATE_ACCELERATION. Here MIN==MAX==550, so the speed is a constant
-    // 550 deg/sec (the oscillation is a no-op, but kept faithful to the source).
-    const f32 KF_ROTATE_MIN_SPEED    = 550.0f; // flt_82F240B8
-    const f32 KF_ROTATE_MAX_SPEED    = 550.0f; // flt_82F240BC
-    const f32 KF_ROTATE_ACCELERATION = 0.5f;   // flt_82F240C0
-    const f32 KF_TWO_PI = 6.2831855f;
-    // Fade: one mfFade drives two staged outputs. The bg ("black") fade completes by
-    // KF_BLACK_FADE_POINT; the foreground alpha only starts at KF_ALPHA_FADE_POINT.
-    const f32 KF_FADE_IN_SPEED    = 1.0f;       // flt_82F2410C
-    const f32 KF_FADE_OUT_SPEED   = 2.0f;       // flt_82F24110
-    const f32 KF_BLACK_FADE_POINT = 0.5f;       // flt_82F24114
-    const f32 KF_ALPHA_FADE_POINT = 0.5f;       // flt_82F24118
-    const f32 KF_DEG2RAD = 0.017453292f;
-    const f32 KF_TILT_DEG = -8.0f;             // flt_82F240F8/24108 (box/text tilt)
-    // Build a textured quad (4 verts, triangle-strip order TL,TR,BL,BR) from 4 logical
-    // 1280x720 points + a UV rect + colour. ImRenderer<V>::Render does the single
-    // logical->backbuffer map, so DO NOT scale here (that double-scales: stretched + off
-    // screen).
-    void EmitQuad(CgsGraphics::Im2d* lpIm2d,
-                  CgsGraphics::Basic2dColouredVertex::Vector2 lTL, CgsGraphics::Basic2dColouredVertex::Vector2 lTR,
-                  CgsGraphics::Basic2dColouredVertex::Vector2 lBL, CgsGraphics::Basic2dColouredVertex::Vector2 lBR,
-                  f32 lfU0, f32 lfV0, f32 lfU1, f32 lfV1,
-                  CgsGraphics::RGBA8 lColour)
-    {
-        CgsGraphics::Basic2dColouredTexturedVertex laVerts[4];
-        const CgsGraphics::Basic2dColouredVertex::Vector2 laPos[4] = { lTL, lBL, lTR, lBR };
-        const f32 laUV[4][2] = { {lfU0,lfV0}, {lfU0,lfV1}, {lfU1,lfV0}, {lfU1,lfV1} };
-        for (s32 i = 0; i < 4; ++i)
-        {
-            laVerts[i].mv2Pos = laPos[i];
-            laVerts[i].mv2Tex0UV.x = laUV[i][0];
-            laVerts[i].mv2Tex0UV.y = laUV[i][1];
-            laVerts[i].mv4Colour = lColour;
-        }
-        lpIm2d->Render(static_cast<renderengine::PrimitiveType>(6), laVerts, 4);
-    }
+static f32 KF_BOX_CENTRE_X            = 700.0f;   // 0x82F240DC
+static f32 KF_BOX_CENTRE_Y            = 625.0f;   // 0x82F240E0
+static f32 KF_BOX_SCALE               = 1.0f;     // 0x82F240E4
 
-    // The four corners of a centre+half-size box, rotated by angleRad, in TL,TR,BL,BR order.
-    void RotatedCorners(CgsGraphics::Basic2dColouredVertex::Vector2 (&laOut)[4], f32 lfCx, f32 lfCy,
-                        f32 lfHalfW, f32 lfHalfH, f32 lfAngleRad)
-    {
-        const f32 lfSin = std::sin(lfAngleRad);
-        const f32 lfCos = std::cos(lfAngleRad);
-        const f32 laHx[4] = { -lfHalfW, lfHalfW, -lfHalfW, lfHalfW };
-        const f32 laHy[4] = { -lfHalfH, -lfHalfH, lfHalfH, lfHalfH };
-        for (s32 i = 0; i < 4; ++i)
-        {
-            laOut[i].x = lfCx + laHx[i] * lfCos - laHy[i] * lfSin;
-            laOut[i].y = lfCy + laHx[i] * lfSin + laHy[i] * lfCos;
-        }
-    }
-}
+static f32 KF_ARROW_BOX_OFFSET_X      = 0.0f;     // 0x82FAE4B4 (.bss)
+static f32 KF_ARROW_BOX_OFFSET_Y      = 5.0f;     // 0x82F240E8
+static f32 KF_ARROW_SCALE             = 1.0f;     // 0x82F240EC
+static f32 KF_ARROW_MAX_TRANSLATION   = 10.0f;    // 0x82F240F0
+static f32 KF_ARROW_SPEED             = 30.0f;    // 0x82F240F4
+
+static f32 KF_ARROW_AND_BOX_ROTATION  = -8.0f;    // 0x82F240F8
+
+static f32 KF_TEXT_OFFSET_FROM_ARROW_X = 220.0f;  // 0x82F240FC
+static f32 KF_TEXT_OFFSET_FROM_ARROW_Y = -32.0f;  // 0x82F24100
+static f32 KF_TEXT_SCALE              = 0.9f;     // 0x82F24104
+static f32 KF_TEXT_ROTATION           = -8.0f;    // 0x82F24108
+
+static f32 KF_FADE_IN_SPEED           = 1.0f;     // 0x82F2410C
+static f32 KF_FADE_OUT_SPEED          = 2.0f;     // 0x82F24110
+static f32 KF_BLACK_FADE_POINT        = 0.5f;     // 0x82F24114
+static f32 KF_ALPHA_FADE_POINT        = 0.5f;     // 0x82F24118
 
 namespace BrnGame
 {
@@ -154,21 +103,29 @@ namespace BrnGame
     renderengine::Texture2D* LoadingScreenRenderer::SetupLoadingScreenTexture(
         f32 lfWidth, f32 lfHeight, void* lpcData, s32 liDataSize)
     {
-        renderengine::Texture2D::Parameters lParams;
-        lParams.muFlags = 0;
-        lParams.muWidth = static_cast<u32>(lfWidth + 0.5f);
-        lParams.muHeight = static_cast<u32>(lfHeight + 0.5f);
-        lParams.muNumLevels = 1;
-        lParams.meFormat = renderengine::PIXELFORMAT_DXT5;
+        BrnResource::LinearResourceAllocator* lpAllocator = BrnResource::GetEmbeddedTextureAllocator();
 
-        const rw::ResourceDescriptor lDesc = renderengine::Texture2D::GetResourceDescriptor(lParams);
-        rw::IResourceAllocator* lpAllocator = BrnResource::GetEmbeddedTextureAllocator();
-        const rw::Resource lResource = lpAllocator->DoAllocate(lDesc, 0);
-        renderengine::Texture2D* lpTexture = renderengine::Texture2D::Initialize(lResource, lParams);
-        renderengine::Texture::Locked lLocked;
-        lpTexture->Lock(0, 0, 0, lLocked);
-        XMemCpy(lLocked.mpPixelData, lpcData, static_cast<size_t>(liDataSize));
-        lpTexture->Unlock(lLocked);
+        renderengine::Texture2D::Parameters lTextureParams;
+        lTextureParams.SetFlags(0);
+        lTextureParams.SetHeight(static_cast<u32>(static_cast<s32>(lfHeight + 0.5f)));
+        lTextureParams.SetWidth(static_cast<u32>(static_cast<s32>(lfWidth + 0.5f)));
+        lTextureParams.SetFormat(renderengine::PIXELFORMAT_DXT5);
+        lTextureParams.SetMipLevels(1);
+
+        rw::ResourceDescriptor lTextureDesc;
+        lTextureDesc = renderengine::Texture2D::GetResourceDescriptor(lTextureParams);
+
+        rw::Resource lResource;
+        lResource = lpAllocator->Allocate(lTextureDesc, 0);
+
+        renderengine::Texture2D* lpTexture;
+        lpTexture = renderengine::Texture2D::Initialize(lResource, lTextureParams);
+
+        renderengine::Texture::Locked lLockedTexture;
+        lpTexture->Lock(0, 0, 0, lLockedTexture);
+        CgsCore::MemCpy(lLockedTexture.mpPixelData, lpcData, static_cast<u32>(liDataSize));
+        lpTexture->Unlock(lLockedTexture);
+
         return lpTexture;
     }
 
@@ -179,10 +136,10 @@ namespace BrnGame
         if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Sizes: Arrow=" << 0x4000
                 << ", Car=" << 0x200000 << ", Text=" << 0x40000 << ", Box=" << 0x4000 << "\n";
-        mpArrowTexture = SetupLoadingScreenTexture(KF_ARROW_TEXTURE_WIDTH, KF_ARROW_TEXTURE_HEIGHT, gpLoadingScreenTextureArrow, 0x4000);
-        mpCarTexture = SetupLoadingScreenTexture(KF_CAR_TEXTURE_WIDTH, KF_CAR_TEXTURE_HEIGHT, gpLoadingScreenTextureCar, 0x200000);
-        mpTextTexture = SetupLoadingScreenTexture(KF_TEXT_TEXTURE_WIDTH, KF_TEXT_TEXTURE_HEIGHT, gpLoadingScreenTextureText, 0x40000);
-        mpBoxTexture = SetupLoadingScreenTexture(KF_BOX_TEXTURE_WIDTH, KF_BOX_TEXTURE_HEIGHT, gpLoadingScreenTextureBox, 0x4000);
+        mpArrowTexture = SetupLoadingScreenTexture(KF_ARROW_PADDED_WIDTH, KF_ARROW_PADDED_HEIGHT, gpLoadingScreenTextureArrow, 0x4000);
+        mpCarTexture = SetupLoadingScreenTexture(KF_CAR_PADDED_WIDTH, KF_CAR_PADDED_HEIGHT, gpLoadingScreenTextureCar, 0x200000);
+        mpTextTexture = SetupLoadingScreenTexture(KF_TEXT_PADDED_WIDTH, KF_TEXT_PADDED_HEIGHT, gpLoadingScreenTextureText, 0x40000);
+        mpBoxTexture = SetupLoadingScreenTexture(KF_BOX_PADDED_WIDTH, KF_BOX_PADDED_HEIGHT, gpLoadingScreenTextureBox, 0x4000);
         mReusableDataBuffer.Construct();
         mReusableDataBuffer.Create(gpLoadingScreenTextureCar, 0x200000);
         if (CgsDev::Message::gxMessageFilterFlags & 1)
@@ -192,10 +149,10 @@ namespace BrnGame
         {
         case 7: case 8: meLanguage = E_LOADINGLANGUAGE_ENGLISH; break;
         case 10: meLanguage = E_LOADINGLANGUAGE_FRENCH; break;
-        case 11: meLanguage = E_LOADINGLANGUAGE_GERMAN; break;
         case 15: meLanguage = E_LOADINGLANGUAGE_ITALIAN; break;
-        case 16: meLanguage = E_LOADINGLANGUAGE_JAPANESE; break;
+        case 11: meLanguage = E_LOADINGLANGUAGE_GERMAN; break;
         case 22: meLanguage = E_LOADINGLANGUAGE_SPANISH; break;
+        case 16: meLanguage = E_LOADINGLANGUAGE_JAPANESE; break;
         default:
             CgsDev::Assert::BeginAssert();
             {
@@ -254,207 +211,395 @@ namespace BrnGame
         }
     }
 
-    // @ BrnLoadingScreenRenderer.cpp - rotate a point about the origin by (sin, cos).
-    CgsGraphics::Basic2dColouredVertex::Vector2 LoadingScreenRenderer::RotatePointAroundAngle(
-        const CgsGraphics::Basic2dColouredVertex::Vector2& lPoint, f32 lfSin, f32 lfCos)
-    {
-        CgsGraphics::Basic2dColouredVertex::Vector2 lResult;
-        lResult.x = lPoint.x * lfCos - lPoint.y * lfSin;
-        lResult.y = lPoint.x * lfSin + lPoint.y * lfCos;
-        return lResult;
-    }
-
     // @ 0x823E79C8 - draw the background, the box/text panels and the spinning arrow.
-    void LoadingScreenRenderer::Render(CgsGraphics::Im2d* lpIm2d)
+    void LoadingScreenRenderer::Render(CgsGraphics::Im2d* lpIm2dRenderBuffer)
     {
         using namespace CgsGraphics;
 
         // DWARF :422..:429. ARTIST 0x823E79EC..0x823E7B14: eight function statics behind one guard word (0x82FAEBC0), each a size times
         // the 0.5 at 0x82001DA0; the arrow pair halves the same two sizes as the rotation pair.
-        static f32 KF_HALF_ROTATION_WIDTH  = KF_ARROW_PADDED_WIDTH * 0.5f;
-        static f32 KF_HALF_ROTATION_HEIGHT = KF_ARROW_PADDED_HEIGHT * 0.5f;
-        static f32 KF_HALF_TEXT_WIDTH      = KF_TEXT_PADDED_WIDTH * 0.5f;
-        static f32 KF_HALF_TEXT_HEIGHT     = KF_TEXT_PADDED_HEIGHT * 0.5f;
-        static f32 KF_HALF_BOX_WIDTH       = KF_BOX_PADDED_WIDTH * 0.5f;
-        static f32 KF_HALF_BOX_HEIGHT      = KF_BOX_PADDED_HEIGHT * 0.5f;
-        static f32 KF_HALF_ARROW_WIDTH     = KF_ARROW_PADDED_WIDTH * 0.5f;
-        static f32 KF_HALF_ARROW_HEIGHT    = KF_ARROW_PADDED_HEIGHT * 0.5f;
+        static f32 KF_HALF_ROTATION_WIDTH  = KF_ARROW_TEXTURE_WIDTH * 0.5f;
+        static f32 KF_HALF_ROTATION_HEIGHT = KF_ARROW_TEXTURE_HEIGHT * 0.5f;
+        static f32 KF_HALF_TEXT_WIDTH      = KF_TEXT_TEXTURE_WIDTH * 0.5f;
+        static f32 KF_HALF_TEXT_HEIGHT     = KF_TEXT_TEXTURE_HEIGHT * 0.5f;
+        static f32 KF_HALF_BOX_WIDTH       = KF_BOX_TEXTURE_WIDTH * 0.5f;
+        static f32 KF_HALF_BOX_HEIGHT      = KF_BOX_TEXTURE_HEIGHT * 0.5f;
+        static f32 KF_HALF_ARROW_WIDTH     = KF_ARROW_TEXTURE_WIDTH * 0.5f;
+        static f32 KF_HALF_ARROW_HEIGHT    = KF_ARROW_TEXTURE_HEIGHT * 0.5f;
 
         // ARTIST 0x823E7B1C..0x823E7B3C works the arrow's share out again on every call, before the visibility test.
-        KF_ARROW_MAX_U = KF_ARROW_PADDED_WIDTH / KF_ARROW_TEXTURE_WIDTH;
-        KF_ARROW_MAX_V = KF_ARROW_PADDED_HEIGHT / KF_ARROW_TEXTURE_HEIGHT;
+        KF_ARROW_MAX_U = KF_ARROW_TEXTURE_WIDTH / KF_ARROW_PADDED_WIDTH;
+        KF_ARROW_MAX_V = KF_ARROW_TEXTURE_HEIGHT / KF_ARROW_PADDED_HEIGHT;
 
-        // ARTIST 823E871C: the hidden path refreshes the timer and clears the
-        // old foreground fade/rotation before returning without an Im2d pass.
-        if (!mbVisible)
+        if (mbVisible)
+        {
+            CgsGraphics::Basic2dColouredTexturedVertex lWVertexList[4];
+
+            lpIm2dRenderBuffer->BeginRendering();
+
+            CgsGraphics::Im2dTransform lScreenXForm;
+            lScreenXForm.Construct(rw::math::vpu::Vector2(-1.0f, 1.0f),
+                                   rw::math::vpu::GetVector2_XAxis() * (2.0f / 1280.0f),
+                                   rw::math::vpu::GetVector2_YAxis() * (-2.0f / 720.0f),
+                                   0.0f,
+                                   rw::math::vpu::GetVector4_Zero(),
+                                   rw::math::vpu::GetVector4_One());
+            lScreenXForm.TransformByAspectRatio();
+            lpIm2dRenderBuffer->SetTransform(lScreenXForm);
+
+            lpIm2dRenderBuffer->SetState(ImRendererBase::mgStateLibrary.mpRasterizerState_CullNone);
+            lpIm2dRenderBuffer->SetState(ImRendererBase::mgStateLibrary.mpBlendState_Standard);
+            lpIm2dRenderBuffer->SetState(ImRendererBase::mgStateLibrary.mpDepthStencilState_ZBufferOff);
+            lpIm2dRenderBuffer->SetState(ImRendererBase::mgStateLibrary.mpSamplerState_Linear_MipNearest_ClampUV);
+
+            // Behind the save / load prompt the picture stops at 35% brightness and nothing else is drawn.
+            f32 lfFadeMax = 1.0f;
+            if (mbRenderInBackground)
+            {
+                lfFadeMax = KF_BLACK_FADE_POINT * 0.35f;   // 0x8203A470
+            }
+
+            if (mbHiding)
+            {
+                mfFade -= mfTimeStep * KF_FADE_OUT_SPEED;
+                if (mfFade < 0.0f)
+                {
+                    mfFade = 0.0f;
+                    mbVisible = false;
+                    mbHiding = false;
+                }
+            }
+            else
+            {
+                mfFade += mfTimeStep * KF_FADE_IN_SPEED;
+                if (mfFade >= lfFadeMax)
+                {
+                    mfFade = lfFadeMax;
+                }
+            }
+
+            // One fade drives two stages: the picture comes up from black first, then the arrow and the text fade in over it.
+            f32 lfBlackFade, lfFGAlphaFade;
+            lfBlackFade = (mfFade < KF_BLACK_FADE_POINT) ? (mfFade / KF_BLACK_FADE_POINT) : 1.0f;
+            lfFGAlphaFade = (mfFade < KF_ALPHA_FADE_POINT) ? 0.0f : ((mfFade - KF_ALPHA_FADE_POINT) / (1.0f - KF_ALPHA_FADE_POINT));
+
+            const s32 liColour = static_cast<s32>(lfBlackFade * 255.0f + 0.5f);
+            const s32 liAlpha = static_cast<s32>(lfFGAlphaFade * 255.0f + 0.5f);
+
+            {
+                lpIm2dRenderBuffer->SetTexture(mpCarTexture);
+
+                const f32 lfCarTextureHeight = (KF_CAR_TEXTURE_WIDTH * 720.0f) / 1280.0f;
+                const f32 lfCarTextureOffset = (720.0f - lfCarTextureHeight) * 0.5f;
+
+                lWVertexList[0].mv2Pos.Set(0.0f, lfCarTextureOffset);
+                lWVertexList[1].mv2Pos.Set(0.0f, lfCarTextureHeight + lfCarTextureOffset);
+                lWVertexList[2].mv2Pos.Set(1280.0f, lfCarTextureOffset);
+                lWVertexList[3].mv2Pos.Set(1280.0f, lfCarTextureHeight + lfCarTextureOffset);
+
+                lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+                lWVertexList[1].mv2Tex0UV.Set(0.0f, KF_CAR_MAX_V);
+                lWVertexList[2].mv2Tex0UV.Set(KF_CAR_MAX_U, 0.0f);
+                lWVertexList[3].mv2Tex0UV.Set(KF_CAR_MAX_U, KF_CAR_MAX_V);
+
+                lWVertexList[0].mv4Colour = rw::RGBA(static_cast<u8>(liColour), static_cast<u8>(liColour), static_cast<u8>(liColour), 255);
+                lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[2].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[3].mv4Colour = lWVertexList[0].mv4Colour;
+
+                lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lWVertexList, 4);
+
+                // The strips above and below the picture, both submitted even when they have no height.
+                lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+                lWVertexList[1].mv2Tex0UV.Set(0.0f, 0.0f);
+                lWVertexList[2].mv2Tex0UV.Set(0.0f, 0.0f);
+                lWVertexList[3].mv2Tex0UV.Set(0.0f, 0.0f);
+
+                lWVertexList[0].mv4Colour = rw::RGBA(0, 0, 0, 255);
+                lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[2].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[3].mv4Colour = lWVertexList[0].mv4Colour;
+
+                lWVertexList[0].mv2Pos.Set(0.0f, 0.0f);
+                lWVertexList[1].mv2Pos.Set(0.0f, lfCarTextureOffset);
+                lWVertexList[2].mv2Pos.Set(1280.0f, 0.0f);
+                lWVertexList[3].mv2Pos.Set(1280.0f, lfCarTextureOffset);
+
+                lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lWVertexList, 4);
+
+                lWVertexList[0].mv2Pos.Set(0.0f, lfCarTextureHeight + lfCarTextureOffset);
+                lWVertexList[1].mv2Pos.Set(0.0f, 720.0f);
+                lWVertexList[2].mv2Pos.Set(1280.0f, lfCarTextureHeight + lfCarTextureOffset);
+                lWVertexList[3].mv2Pos.Set(1280.0f, 720.0f);
+                lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lWVertexList, 4);
+            }
+
+            // DWARF :569; ARTIST 0x82F241FC, read again before each of the three blocks.
+            static bool _lbRotationAnimation = true;
+
+            if (!mbRenderInBackground && _lbRotationAnimation)
+            {
+                lpIm2dRenderBuffer->SetTexture(mpArrowTexture);
+
+                mfRotateSpeedInterp += KF_ROTATE_ACCELERATION * mfTimeStep;
+                if (mfRotateSpeedInterp > 2.0f * rw::math::fpu::PI)
+                {
+                    mfRotateSpeedInterp -= 2.0f * rw::math::fpu::PI;
+                }
+
+                const f32 mfSpeed = (KF_ROTATE_MAX_SPEED - KF_ROTATE_MIN_SPEED) * (rw::math::fpu::Sin(mfRotateSpeedInterp) + 1.0f) * 0.5f
+                                    + KF_ROTATE_MIN_SPEED;
+                mfArrowRotation += mfSpeed * mfTimeStep;
+                if (mfArrowRotation > 180.0f)
+                {
+                    mfArrowRotation -= 360.0f;
+                }
+
+                f32 lfSin, lfCos;
+                rw::math::fpu::SinCos(mfArrowRotation * rw::math::fpu::DEGREES_TO_RADIANS, lfSin, lfCos);
+
+                Basic2dColouredVertex::Vector2 lXMinYMin(-KF_HALF_ROTATION_WIDTH, -KF_HALF_ROTATION_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMaxYMin(KF_HALF_ROTATION_WIDTH, -KF_HALF_ROTATION_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMinYMax(-KF_HALF_ROTATION_WIDTH, KF_HALF_ROTATION_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMaxYMax(KF_HALF_ROTATION_WIDTH, KF_HALF_ROTATION_HEIGHT);
+                Basic2dColouredVertex::Vector2 lOffset(KF_ROTATION_CENTRE_X, KF_ROTATION_CENTRE_Y);
+
+                lXMinYMin = RotatePointAroundAngle(lXMinYMin, lfSin, lfCos) * KF_ROTATION_SCALE;
+                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin, lfSin, lfCos) * KF_ROTATION_SCALE;
+                lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_ROTATION_SCALE;
+                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_ROTATION_SCALE;
+
+                lWVertexList[0].mv2Pos.Set(lXMinYMin.X() + lOffset.X(), lXMinYMin.Y() + lOffset.Y());
+                lWVertexList[1].mv2Pos.Set(lXMinYMax.X() + lOffset.X(), lXMinYMax.Y() + lOffset.Y());
+                lWVertexList[2].mv2Pos.Set(lXMaxYMin.X() + lOffset.X(), lXMaxYMin.Y() + lOffset.Y());
+                lWVertexList[3].mv2Pos.Set(lXMaxYMax.X() + lOffset.X(), lXMaxYMax.Y() + lOffset.Y());
+
+                lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+                lWVertexList[1].mv2Tex0UV.Set(0.0f, KF_ARROW_MAX_V);
+                lWVertexList[2].mv2Tex0UV.Set(KF_ARROW_MAX_U, 0.0f);
+                lWVertexList[3].mv2Tex0UV.Set(KF_ARROW_MAX_U, KF_ARROW_MAX_V);
+
+                const s32 liRotationRed = static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_RED + 0.5f);
+                const s32 liRotationGreen = static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_GREEN + 0.5f);
+                const s32 liRotationBlue = static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_BLUE + 0.5f);
+
+                lWVertexList[0].mv4Colour = rw::RGBA(static_cast<u8>(liRotationRed), static_cast<u8>(liRotationGreen), static_cast<u8>(liRotationBlue), static_cast<u8>(liAlpha));
+                lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[2].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[3].mv4Colour = lWVertexList[0].mv4Colour;
+
+                lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lWVertexList, 4);
+            }
+
+            if (!mbRenderInBackground && !_lbRotationAnimation)
+            {
+                lpIm2dRenderBuffer->SetTexture(mpBoxTexture);
+
+                f32 lfSin, lfCos;
+                rw::math::fpu::SinCos(KF_ARROW_AND_BOX_ROTATION * rw::math::fpu::DEGREES_TO_RADIANS, lfSin, lfCos);
+
+                Basic2dColouredVertex::Vector2 lXMinYMin(-KF_HALF_BOX_WIDTH, -KF_HALF_BOX_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMaxYMin(KF_HALF_BOX_WIDTH, -KF_HALF_BOX_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMinYMax(-KF_HALF_BOX_WIDTH, KF_HALF_BOX_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMaxYMax(KF_HALF_BOX_WIDTH, KF_HALF_BOX_HEIGHT);
+                Basic2dColouredVertex::Vector2 lOffset(KF_BOX_CENTRE_X, KF_BOX_CENTRE_Y);
+
+                lXMinYMin = RotatePointAroundAngle(lXMinYMin, lfSin, lfCos) * KF_BOX_SCALE;
+                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin, lfSin, lfCos) * KF_BOX_SCALE;
+                lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_BOX_SCALE;
+                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_BOX_SCALE;
+
+                lWVertexList[0].mv2Pos.Set(lXMinYMin.X() + lOffset.X(), lXMinYMin.Y() + lOffset.Y());
+                lWVertexList[1].mv2Pos.Set(lXMinYMax.X() + lOffset.X(), lXMinYMax.Y() + lOffset.Y());
+                lWVertexList[2].mv2Pos.Set(lXMaxYMin.X() + lOffset.X(), lXMaxYMin.Y() + lOffset.Y());
+                lWVertexList[3].mv2Pos.Set(lXMaxYMax.X() + lOffset.X(), lXMaxYMax.Y() + lOffset.Y());
+
+                lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+                lWVertexList[1].mv2Tex0UV.Set(0.0f, KF_BOX_MAX_V);
+                lWVertexList[2].mv2Tex0UV.Set(KF_BOX_MAX_U, 0.0f);
+                lWVertexList[3].mv2Tex0UV.Set(KF_BOX_MAX_U, KF_BOX_MAX_V);
+
+                lWVertexList[0].mv4Colour = rw::RGBA(static_cast<u8>(liColour), static_cast<u8>(liColour), static_cast<u8>(liColour), static_cast<u8>(liAlpha));
+                lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[2].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[3].mv4Colour = lWVertexList[0].mv4Colour;
+
+                lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lWVertexList, 4);
+            }
+
+            if (!mbRenderInBackground && !_lbRotationAnimation)
+            {
+                lpIm2dRenderBuffer->SetTexture(mpArrowTexture);
+
+                mfArrowTranslation += mfArrowDirection * mfTimeStep * KF_ARROW_SPEED;
+                if (mfArrowTranslation > KF_ARROW_MAX_TRANSLATION)
+                {
+                    mfArrowTranslation = KF_ARROW_MAX_TRANSLATION - (mfArrowTranslation - KF_ARROW_MAX_TRANSLATION);
+                    mfArrowDirection = -mfArrowDirection;
+                }
+                if (mfArrowTranslation < 0.0f)
+                {
+                    mfArrowTranslation = -mfArrowTranslation;
+                    mfArrowDirection = -mfArrowDirection;
+                }
+
+                f32 lfSin, lfCos;
+                rw::math::fpu::SinCos(KF_ARROW_AND_BOX_ROTATION * rw::math::fpu::DEGREES_TO_RADIANS, lfSin, lfCos);
+
+                Basic2dColouredVertex::Vector2 lXMinYMin(-KF_HALF_ARROW_WIDTH, -KF_HALF_ARROW_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMaxYMin(KF_HALF_ARROW_WIDTH, -KF_HALF_ARROW_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMinYMax(-KF_HALF_ARROW_WIDTH, KF_HALF_ARROW_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMaxYMax(KF_HALF_ARROW_WIDTH, KF_HALF_ARROW_HEIGHT);
+                Basic2dColouredVertex::Vector2 lPreRotateOffset(KF_ARROW_BOX_OFFSET_X, KF_ARROW_BOX_OFFSET_Y - mfArrowTranslation);
+                Basic2dColouredVertex::Vector2 lOffset(KF_BOX_CENTRE_X, KF_BOX_CENTRE_Y);
+
+                lXMinYMin = RotatePointAroundAngle(lXMinYMin + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
+                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
+                lXMinYMax = RotatePointAroundAngle(lXMinYMax + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
+                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
+
+                lWVertexList[0].mv2Pos.Set(lXMinYMin.X() + lOffset.X(), lXMinYMin.Y() + lOffset.Y());
+                lWVertexList[1].mv2Pos.Set(lXMinYMax.X() + lOffset.X(), lXMinYMax.Y() + lOffset.Y());
+                lWVertexList[2].mv2Pos.Set(lXMaxYMin.X() + lOffset.X(), lXMaxYMin.Y() + lOffset.Y());
+                lWVertexList[3].mv2Pos.Set(lXMaxYMax.X() + lOffset.X(), lXMaxYMax.Y() + lOffset.Y());
+
+                // ARTIST 0x823E84D8 / 0x823E84E4 reads the box's share here, not the arrow's.
+                lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+                lWVertexList[1].mv2Tex0UV.Set(0.0f, KF_BOX_MAX_V);
+                lWVertexList[2].mv2Tex0UV.Set(KF_BOX_MAX_U, 0.0f);
+                lWVertexList[3].mv2Tex0UV.Set(KF_BOX_MAX_U, KF_BOX_MAX_V);
+
+                lWVertexList[0].mv4Colour = rw::RGBA(static_cast<u8>(liColour), static_cast<u8>(liColour), static_cast<u8>(liColour), static_cast<u8>(liAlpha));
+                lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[2].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[3].mv4Colour = lWVertexList[0].mv4Colour;
+
+                lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lWVertexList, 4);
+            }
+
+            if (!mbRenderInBackground)
+            {
+                lpIm2dRenderBuffer->SetTexture(mpTextTexture);
+
+                f32 lfSin, lfCos;
+                rw::math::fpu::SinCos(KF_TEXT_ROTATION * rw::math::fpu::DEGREES_TO_RADIANS, lfSin, lfCos);
+
+                Basic2dColouredVertex::Vector2 lXMinYMin(-KF_HALF_TEXT_WIDTH, -KF_HALF_TEXT_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMaxYMin(KF_HALF_TEXT_WIDTH, -KF_HALF_TEXT_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMinYMax(-KF_HALF_TEXT_WIDTH, KF_HALF_TEXT_HEIGHT);
+                Basic2dColouredVertex::Vector2 lXMaxYMax(KF_HALF_TEXT_WIDTH, KF_HALF_TEXT_HEIGHT);
+                Basic2dColouredVertex::Vector2 lOffset(KF_TEXT_OFFSET_FROM_ARROW_X + KF_BOX_CENTRE_X, KF_TEXT_OFFSET_FROM_ARROW_Y + KF_BOX_CENTRE_Y);
+
+                lXMinYMin = RotatePointAroundAngle(lXMinYMin, lfSin, lfCos) * KF_TEXT_SCALE;
+                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin, lfSin, lfCos) * KF_TEXT_SCALE;
+                lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_TEXT_SCALE;
+                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_TEXT_SCALE;
+
+                lWVertexList[0].mv2Pos.Set(lXMinYMin.X() + lOffset.X(), lXMinYMin.Y() + lOffset.Y());
+                lWVertexList[1].mv2Pos.Set(lXMinYMax.X() + lOffset.X(), lXMinYMax.Y() + lOffset.Y());
+                lWVertexList[2].mv2Pos.Set(lXMaxYMin.X() + lOffset.X(), lXMaxYMin.Y() + lOffset.Y());
+                lWVertexList[3].mv2Pos.Set(lXMaxYMax.X() + lOffset.X(), lXMaxYMax.Y() + lOffset.Y());
+
+                lWVertexList[0].mv2Tex0UV.Set(0.0f, KAF_TEXT_MIN_V[meLanguage]);
+                lWVertexList[1].mv2Tex0UV.Set(0.0f, KAF_TEXT_MIN_V[meLanguage] + KF_TEXT_MAX_V);
+                lWVertexList[2].mv2Tex0UV.Set(KF_TEXT_MAX_U, KAF_TEXT_MIN_V[meLanguage]);
+                lWVertexList[3].mv2Tex0UV.Set(KF_TEXT_MAX_U, KAF_TEXT_MIN_V[meLanguage] + KF_TEXT_MAX_V);
+
+                lWVertexList[0].mv4Colour = rw::RGBA(static_cast<u8>(liColour), static_cast<u8>(liColour), static_cast<u8>(liColour), static_cast<u8>(liAlpha));
+                lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[2].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[3].mv4Colour = lWVertexList[0].mv4Colour;
+
+                lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lWVertexList, 4);
+            }
+
+            lpIm2dRenderBuffer->EndRendering();
+        }
+        else
         {
             muLastTime = CgsSystem::GetSystemTimerBaseTime();
             mfArrowRotation = 0.0f;
             mbHiding = false;
             mfFade = 0.0f;
-            return;
         }
-
-        lpIm2d->BeginRendering();
-
-        SetScreenTransform(lpIm2d);
-        lpIm2d->SetState(ImRendererBase::mgStateLibrary.mpRasterizerState_CullNone);
-        lpIm2d->SetState(ImRendererBase::mgStateLibrary.mpBlendState_Standard);
-        lpIm2d->SetState(ImRendererBase::mgStateLibrary.mpDepthStencilState_ZBufferOff);
-        lpIm2d->SetState(ImRendererBase::mgStateLibrary.mpSamplerState_Linear_MipNearest_ClampUV);
-
-        // --- Fade: one mfFade, two staged outputs (exactly as the source) -------------
-        // mfFade ramps IN at KF_FADE_IN_SPEED, OUT at KF_FADE_OUT_SPEED, clamped to
-        // lfFadeMax. X360 0x823E79C8: in save/load-background mode the cap is
-        // KF_BLACK_FADE_POINT * 0.35 (= 0.175), which dims the background art to 35%
-        // (0.175 / 0.5) with the foreground spinner/text alpha held at 0 - the dimmed
-        // backdrop the autosave prompt draws over. The bg ("black") fade completes by
-        // KF_BLACK_FADE_POINT, while the foreground alpha only begins at
-        // KF_ALPHA_FADE_POINT - so the background reveals from black first, then the
-        // spinner + text fade in. ARTIST 823E7D98..823E7E58 retains alpha 255
-        // while inserting the three brightness bytes: bg = (b,b,b,255).
-        // foreground = (b,b,b,fg) i.e. white once b==1, alpha-gated by the fg fade.
-        const f32 lfFadeMax = mbRenderInBackground ? (KF_BLACK_FADE_POINT * 0.35f) : 1.0f;
-        if (mbHiding)
-        {
-            mfFade -= mfTimeStep * KF_FADE_OUT_SPEED;
-            if (mfFade < 0.0f) { mfFade = 0.0f; mbVisible = false; mbHiding = false; }
-        }
-        else if (mbVisible)
-        {
-            mfFade += mfTimeStep * KF_FADE_IN_SPEED;
-            if (mfFade > lfFadeMax) { mfFade = lfFadeMax; }
-        }
-        const f32 lfBlackFade = (mfFade >= KF_BLACK_FADE_POINT)
-                                ? 1.0f : (mfFade / KF_BLACK_FADE_POINT);
-        const f32 lfFGAlphaFade = (mfFade >= KF_ALPHA_FADE_POINT)
-                                ? ((mfFade - KF_ALPHA_FADE_POINT) / (1.0f - KF_ALPHA_FADE_POINT)) : 0.0f;
-        const u8 luBlack = static_cast<u8>(lfBlackFade * 255.0f + 0.5f);
-        const u8 luFgA   = static_cast<u8>(lfFGAlphaFade * 255.0f + 0.5f);
-        const RGBA8 lBgCol = RGBA8(luBlack, luBlack, luBlack, 255);
-        const RGBA8 lFgCol = RGBA8(luBlack, luBlack, luBlack, luFgA);
-        CgsGraphics::Basic2dColouredVertex::Vector2 laC[4];
-
-        // Background / car: full-screen quad, sampling only the 1280x720 image region of
-        // the 2048x1024 texture; greys up from black during the first fade stage.
-        lpIm2d->SetTexture(mpCarTexture);
-        EmitQuad(lpIm2d, Point(0.0f,0.0f), Point(KF_SCREEN_W,0.0f), Point(0.0f,KF_SCREEN_H), Point(KF_SCREEN_W,KF_SCREEN_H),
-                 0.0f, 0.0f, KF_CAR_MAX_U, KF_CAR_MAX_V, lBgCol);
-
-        // ARTIST submits both letterbox strips even for the original 1280-wide
-        // background, where each strip has zero height.
-        const RGBA8 lBlack = RGBA8(0, 0, 0, 255);
-        EmitQuad(lpIm2d, Point(0.0f,0.0f), Point(KF_SCREEN_W,0.0f), Point(0.0f,0.0f), Point(KF_SCREEN_W,0.0f),
-                 0.0f, 0.0f, 0.0f, 0.0f, lBlack);
-        EmitQuad(lpIm2d, Point(0.0f,KF_SCREEN_H), Point(KF_SCREEN_W,KF_SCREEN_H), Point(0.0f,KF_SCREEN_H), Point(KF_SCREEN_W,KF_SCREEN_H),
-                 0.0f, 0.0f, 0.0f, 0.0f, lBlack);
-        if (mbRenderInBackground)
-        {
-            lpIm2d->EndRendering();
-            return;
-        }
-
-        if (gbUseRotatingLoadingArrow)
-        {
-        // The native toggle selects rotating versus translated-arrow animation.
-        mfRotateSpeedInterp += KF_ROTATE_ACCELERATION * mfTimeStep;
-        if (mfRotateSpeedInterp > KF_TWO_PI) { mfRotateSpeedInterp -= KF_TWO_PI; }
-        const f32 lfSpeed = (KF_ROTATE_MAX_SPEED - KF_ROTATE_MIN_SPEED)
-                            * (std::sin(mfRotateSpeedInterp) + 1.0f) * 0.5f + KF_ROTATE_MIN_SPEED;
-        mfArrowRotation += lfSpeed * mfTimeStep;
-        if (mfArrowRotation > 180.0f) { mfArrowRotation -= 360.0f; }
-        lpIm2d->SetTexture(mpArrowTexture);
-        RotatedCorners(laC, KF_ARROW_CX, KF_ARROW_CY, KF_HALF_ROTATION_WIDTH, KF_HALF_ROTATION_HEIGHT, mfArrowRotation * KF_DEG2RAD);
-        EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3], 0.0f, 0.0f, KF_ARROW_MAX_U, KF_ARROW_MAX_V, lFgCol);
-        }
-        else
-        {
-            lpIm2d->SetTexture(mpBoxTexture);
-            RotatedCorners(laC, KF_BOX_CX, KF_BOX_CY, KF_HALF_BOX_WIDTH, KF_HALF_BOX_HEIGHT, KF_TILT_DEG * KF_DEG2RAD);
-            EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3], 0.0f, 0.0f, KF_BOX_MAX_U, KF_BOX_MAX_V, lFgCol);
-
-            lpIm2d->SetTexture(mpArrowTexture);
-            mfArrowTranslation += (mfArrowDirection * mfTimeStep) * 30.0f;
-            if (mfArrowTranslation > 10.0f)
-            {
-                mfArrowDirection = -mfArrowDirection;
-                mfArrowTranslation = 10.0f - (mfArrowTranslation - 10.0f);
-            }
-            if (mfArrowTranslation < 0.0f)
-            {
-                mfArrowTranslation = -mfArrowTranslation;
-                mfArrowDirection = -mfArrowDirection;
-            }
-            const f32 lfAngle = KF_TILT_DEG * KF_DEG2RAD;
-            const f32 lfSin = static_cast<f32>(std::sin(lfAngle));
-            const f32 lfCos = static_cast<f32>(std::cos(lfAngle));
-            const f32 lfOffsetY = 5.0f - mfArrowTranslation;
-            RotatedCorners(laC, KF_BOX_CX, KF_BOX_CY, KF_HALF_ARROW_WIDTH, KF_HALF_ARROW_HEIGHT, lfAngle);
-            for (u32 i = 0; i != 4; ++i)
-            {
-                laC[i].x -= lfSin * lfOffsetY;
-                laC[i].y += lfCos * lfOffsetY;
-            }
-            // ARTIST's alternate arrow intentionally uses the box UV extent.
-            EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3], 0.0f, 0.0f, KF_BOX_MAX_U, KF_BOX_MAX_V, lFgCol);
-        }
-
-        // Text bar (tilted): sample only the current language's V-strip (flt_82FAE970).
-        const s32 liLang = meLanguage;
-        const f32 lfTextV0 = KAF_TEXT_MIN_V[liLang];
-        lpIm2d->SetTexture(mpTextTexture);
-        RotatedCorners(laC, KF_TEXT_CX, KF_TEXT_CY,
-                       KF_HALF_TEXT_WIDTH * KF_TEXT_SCALE, KF_HALF_TEXT_HEIGHT * KF_TEXT_SCALE, KF_TILT_DEG * KF_DEG2RAD);
-        EmitQuad(lpIm2d, laC[0], laC[1], laC[2], laC[3],
-                 0.0f, lfTextV0, KF_TEXT_MAX_U, lfTextV0 + KF_TEXT_MAX_V, lFgCol);
-
-        lpIm2d->EndRendering();
     }
 
+    // DWARF :774 / :775.
+    static f32 KF_BLACK_FADE_IN_SPEED  = 2.0f;   // 0x82F2411C
+    static f32 KF_BLACK_FADE_OUT_SPEED = 2.0f;   // 0x82F24120
+
     // @ 0x823E8750 - the fading full-screen black overlay.
-    void LoadingScreenRenderer::RenderBlackOverlay(CgsGraphics::Im2d* lpIm2d)
+    void LoadingScreenRenderer::RenderBlackOverlay(CgsGraphics::Im2d* lpIm2dRenderBuffer)
     {
         using namespace CgsGraphics;
-        if (!mbBlackOverlayVisible) { return; }
 
-        lpIm2d->BeginRendering();
-        SetScreenTransform(lpIm2d);
-        lpIm2d->SetState(ImRendererBase::mgStateLibrary.mpRasterizerState_CullNone);
-        lpIm2d->SetState(ImRendererBase::mgStateLibrary.mpBlendState_Standard);
-        lpIm2d->SetState(ImRendererBase::mgStateLibrary.mpDepthStencilState_ZBufferOff);
-
-        if (mbBlackOverlayHiding)
+        if (mbBlackOverlayVisible)
         {
-            mfBlackOverlayFade -= mfTimeStep * 2.0f;
-            if (mfBlackOverlayFade < 0.0f)
+            CgsGraphics::Basic2dColouredTexturedVertex lWVertexList[4];
+
+            lpIm2dRenderBuffer->BeginRendering();
+
+            CgsGraphics::Im2dTransform lScreenXForm;
+            lScreenXForm.Construct(rw::math::vpu::Vector2(-1.0f, 1.0f),
+                                   rw::math::vpu::GetVector2_XAxis() * (2.0f / 1280.0f),
+                                   rw::math::vpu::GetVector2_YAxis() * (-2.0f / 720.0f),
+                                   0.0f,
+                                   rw::math::vpu::GetVector4_Zero(),
+                                   rw::math::vpu::GetVector4_One());
+            lScreenXForm.TransformByAspectRatio();
+            lpIm2dRenderBuffer->SetTransform(lScreenXForm);
+
+            lpIm2dRenderBuffer->SetState(ImRendererBase::mgStateLibrary.mpRasterizerState_CullNone);
+            lpIm2dRenderBuffer->SetState(ImRendererBase::mgStateLibrary.mpBlendState_Standard);
+            lpIm2dRenderBuffer->SetState(ImRendererBase::mgStateLibrary.mpDepthStencilState_ZBufferOff);
+
+            if (mbBlackOverlayHiding)
             {
-                mfBlackOverlayFade = 0.0f;
-                mbBlackOverlayHiding = false;
-                mbBlackOverlayVisible = false;
+                mfBlackOverlayFade -= mfTimeStep * KF_BLACK_FADE_IN_SPEED;
+                if (mfBlackOverlayFade < 0.0f)
+                {
+                    mfBlackOverlayFade = 0.0f;
+                    mbBlackOverlayHiding = false;
+                    mbBlackOverlayVisible = false;
+                }
             }
-        }
-        else
-        {
-            mfBlackOverlayFade += mfTimeStep * 2.0f;
-            if (!(mfBlackOverlayFade < 3.0f) && mbKillBlackOverlayWhenDone)
-                mbBlackOverlayVisible = false;
-        }
+            else
+            {
+                mfBlackOverlayFade += mfTimeStep * KF_BLACK_FADE_OUT_SPEED;
+                if (mfBlackOverlayFade >= 3.0f && mbKillBlackOverlayWhenDone)
+                {
+                    mbBlackOverlayVisible = false;
+                }
+            }
 
-        const f32 lfAlpha = static_cast<f32>(__fsel(mfBlackOverlayFade - 1.0f, 1.0f, mfBlackOverlayFade));
-        const RGBA8 lBlack = RGBA8(0, 0, 0, static_cast<u8>(static_cast<s32>(lfAlpha * 255.0f + 0.5f)));
-        lpIm2d->SetTexture(mpCarTexture);
-        // ARTIST computes these from the 1280-by-720 source constants with
-        // single-precision multiplies; the resulting bounds are exactly 0 and 720.
-        const f32 lfTop = 0.0f;
-        const f32 lfBottom = KF_SCREEN_H;
-        const Basic2dColouredTexturedVertex laVerts[4] = {
-            { Basic2dColouredVertex::Vector2(0.0f, lfTop),        lBlack, Basic2dColouredVertex::Vector2(0.0f,    0.0f) },
-            { Basic2dColouredVertex::Vector2(0.0f, lfBottom),     lBlack, Basic2dColouredVertex::Vector2(0.0f,    KF_CAR_MAX_V) },
-            { Basic2dColouredVertex::Vector2(KF_SCREEN_W, lfTop), lBlack, Basic2dColouredVertex::Vector2(KF_CAR_MAX_U, 0.0f) },
-            { Basic2dColouredVertex::Vector2(KF_SCREEN_W, lfBottom), lBlack, Basic2dColouredVertex::Vector2(KF_CAR_MAX_U, KF_CAR_MAX_V) }
-        };
-        lpIm2d->Render(static_cast<renderengine::PrimitiveType>(6), laVerts, 4);
-        lpIm2d->EndRendering();
+            const s32 liAlpha = static_cast<s32>(rw::math::fpu::Min(mfBlackOverlayFade, 1.0f) * 255.0f + 0.5f);
+
+            {
+                lpIm2dRenderBuffer->SetTexture(mpCarTexture);
+
+                const f32 lfCarTextureHeight = (KF_CAR_TEXTURE_WIDTH * 720.0f) / 1280.0f;
+                const f32 lfCarTextureOffset = (720.0f - lfCarTextureHeight) * 0.5f;
+
+                lWVertexList[0].mv2Pos.Set(0.0f, lfCarTextureOffset);
+                lWVertexList[1].mv2Pos.Set(0.0f, lfCarTextureHeight + lfCarTextureOffset);
+                lWVertexList[2].mv2Pos.Set(1280.0f, lfCarTextureOffset);
+                lWVertexList[3].mv2Pos.Set(1280.0f, lfCarTextureHeight + lfCarTextureOffset);
+
+                lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+                lWVertexList[1].mv2Tex0UV.Set(0.0f, KF_CAR_MAX_V);
+                lWVertexList[2].mv2Tex0UV.Set(KF_CAR_MAX_U, 0.0f);
+                lWVertexList[3].mv2Tex0UV.Set(KF_CAR_MAX_U, KF_CAR_MAX_V);
+
+                lWVertexList[0].mv4Colour = rw::RGBA(0, 0, 0, static_cast<u8>(liAlpha));
+                lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[2].mv4Colour = lWVertexList[0].mv4Colour;
+                lWVertexList[3].mv4Colour = lWVertexList[0].mv4Colour;
+
+                lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lWVertexList, 4);
+            }
+
+            lpIm2dRenderBuffer->EndRendering();
+        }
     }
 
     // @ 0x823EDE18 - foreground path: advance the frame timestep, draw the loading

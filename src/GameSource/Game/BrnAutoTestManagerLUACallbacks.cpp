@@ -64,11 +64,8 @@ namespace BrnGame
     s32 AutoTestManager::LUACBRecordLog(lua_State* lpLua)
     {
         LUACallbackHelper lHelper(lpLua);
-        // ARTIST keeps the count in r31 across the assert (0x823C60C8..0x823C6100), not a reload
-        // of lHelper.miNumParams; the local is the tree's baseline shape (78.6), no DWARF local.
-        const s32 liNumParams = lHelper.GetNumParams();
-        CGS_ASSERT_AT(liNumParams <= 1, "lHelper.GetNumParams() <= 1", CGS_ARTIST_FILE, 605);
-        gpBurnoutGame->mAutoTestManager.DumpGameState(liNumParams ? lHelper.GetStringParam(0) : 0);
+        CGS_ASSERT_AT(lHelper.GetNumParams() <= 1, "lHelper.GetNumParams() <= 1", CGS_ARTIST_FILE, 605);
+        gpBurnoutGame->mAutoTestManager.DumpGameState((lHelper.GetNumParams() != 0) ? lHelper.GetStringParam(0) : 0);
         lua_settop(lpLua, 0);
         return 0;
     }

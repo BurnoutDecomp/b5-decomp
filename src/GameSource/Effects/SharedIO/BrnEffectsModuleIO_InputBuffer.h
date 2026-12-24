@@ -117,7 +117,9 @@ namespace EffectsIO
         void SetTimerStatusInterface(const CgsSystem::TimerStatusInterface* lpTimer);   // 0x823BA548 :109 (48-byte copy)
         void SetContactSpyInterface(const BrnPhysics::ContactSpy::ContactSpyInterface* lpInterface); // 0x823BA658 :118
         void SetDeformationInterface(const BrnPhysics::Deformation::DeformationOutputInterface* lpInterface); // 0x823C9820 :127 (operator=)
-        void SetBoostInfoN(s32 liIndex, const BoostOutputInfo* lpBoostInfo);          // (:136)
+        // DWARF :136, header-inline: ARTIST holds no copy and expands the nine-word copy in BridgeEntityToEffects
+        // (0x823CDFF4..0x823CE014), with no lock test and no index test.
+        void SetBoostInfoN(s32 liIndex, const BoostOutputInfo* lpBoostInfo) { maBoostInfos[liIndex] = *lpBoostInfo; }
         void SetReplayStatusInterface(const ReplayStatusInterface* lpStatus);          // 0x823BA7B0 :151 (operator=)
         void SetEffectsEnvironmentInterface(const EffectsEnvironmentInterface* lpEnv); // 0x823BA868 :154 (16-byte copy)
         void SetPropVFXLocatorQueue(const PropVFXLocatorQueue* lpQueue);               // 0x823C98D0 :163 (clear + Append)

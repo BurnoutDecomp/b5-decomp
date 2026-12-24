@@ -120,7 +120,8 @@ namespace BrnDirector
                 f32 GetButtonsLeftRightAxis() const;
                 rw::math::vpu::Vector2 GetLeftStick() const;
                 rw::math::vpu::Vector2 GetRightStick() const;
-                void SetControllerInfo(const DebugControllerInfo& lrInfo);
+                // PS3 line table: header-inline, h:172, one block copy (ARTIST memcpy of 0xAC, 0x823C1148 and 0x823CDC88).
+                void SetControllerInfo(const DebugControllerInfo& lrInfo) { mDebugControllerInfo = lrInfo; }
 
                 // The embedded snapshot. Every call site the original build has is inlined
                 // straight onto the info block (the controller IS its info block), so this

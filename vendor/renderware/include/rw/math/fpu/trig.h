@@ -32,8 +32,9 @@ namespace fpu
 
     // DWARF trig.h:131 `SinCos<float>(float, float &, float &)`: the scalar build computes the two in turn
     // (ARTIST's expansion in CgsResource::DebugPoolWindow::CalculateColour calls sin then cos on one angle,
-    // 0x828E3B28 / 0x828E3B38).
-    template <class T> inline void SinCos(T lAngle, T& lrSin, T& lrCos)
+    // 0x828E3B28 / 0x828E3B38). ARTIST expands it at every use, also four times in LoadingScreenRenderer::Render
+    // (0x823E7FD0, 0x823E81CC, 0x823E83B8, 0x823E8570), where a plain inline stays a call.
+    template <class T> __forceinline void SinCos(T lAngle, T& lrSin, T& lrCos)
     {
         lrSin = Sin(lAngle);
         lrCos = Cos(lAngle);

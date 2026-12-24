@@ -293,11 +293,6 @@ namespace BrnResource
         Construct(rw::core::GeneralResourceAllocator::Initialize(lMemory, lDescriptor), lpcName, liPrintLevel);
     }
 
-    LinearResourceAllocator* GetEmbeddedTextureAllocator()
-    {
-        return &Allocators::mEmbeddedTextureAllocator;
-    }
-
     rw::core::GeneralResourceAllocator* Allocators::mpInternalDebugAllocator = 0;
     rw::core::GeneralResourceAllocator* Allocators::mpInternalGlobalSystemAllocator = 0;
     rw::LinearResourceAllocator* Allocators::mpInternalResourceAllocator = 0;

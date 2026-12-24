@@ -256,6 +256,11 @@ namespace vpu
         }
         return Vector2(ret);
     }
+    // DecFIGS constants_operation_inline.h:191 / :150 `Vector2 GetVector2_XAxis()` / `GetVector2_YAxis()`: the same basis registers as
+    // the Vector3 forms (vector3_operation.h). ARTIST LoadingScreenRenderer::RenderBlackOverlay loads 0x82181500 and 0x82181510
+    // (0x823E8828 / 0x823E8814) and scales each by one float.
+    inline Vector2 GetVector2_XAxis() { return Vector2(detail::gIVector); }
+    inline Vector2 GetVector2_YAxis() { return Vector2(detail::gJVector); }
 }
 }
 }

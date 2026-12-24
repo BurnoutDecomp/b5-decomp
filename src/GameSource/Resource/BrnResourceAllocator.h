@@ -142,7 +142,7 @@ inline LinearResourceAllocator* GetGraphicsAllocator();
 // accessor at every caller, GameDataModule::Construct 0x82671D98 loads the GlobalResource wrapper 0x82F2C848 directly).
 inline LinearResourceAllocator* GetResourceAllocator();
 // DecFIGS h405; ARTIST loading-screen allocation uses 82F2C870.
-LinearResourceAllocator* GetEmbeddedTextureAllocator();
+inline LinearResourceAllocator* GetEmbeddedTextureAllocator();
 void ClearResource(rw::Resource& lrResource, const rw::ResourceDescriptor& lrDescriptor);
 
 // Logs the message (when given) and the platform memory status to the debug print, one line per
@@ -221,6 +221,12 @@ inline LinearResourceAllocator* GetResourceAllocator()
 inline HeapResourceAllocator* GetRuntimeAllocator()
 {
     return &Allocators::mRuntimeAllocator;
+}
+
+// DWARF BrnResourceAllocator.h:405, header-inline: ARTIST holds no copy and SetupLoadingScreenTexture loads the object at 0x823C6BC0.
+inline LinearResourceAllocator* GetEmbeddedTextureAllocator()
+{
+    return &Allocators::mEmbeddedTextureAllocator;
 }
 
 // LegacySrc BrnResourceAllocator.h:278 defines this inline. ARTIST Prepare

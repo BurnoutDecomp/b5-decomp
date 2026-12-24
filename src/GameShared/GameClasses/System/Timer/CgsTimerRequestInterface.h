@@ -80,6 +80,14 @@ namespace CgsSystem
         const TimerRequests* GetSimTimerRequests() const  { return &mSimTimer; }
         TimerRequests*       GetSimTimerRequests()        { return &mSimTimer; }
 
+        // Header-inline (DWARF lists it, with TimerRequests::Append under it, in BrnGameModule::UpdateTimers): ARTIST
+        // 0x823BD00C..0x823BD020 folds the game timer's requests, then the sim timer's.
+        void Append(const TimerRequestInterface& lrOther)
+        {
+            mGameTimer.Append(lrOther.mGameTimer);
+            mSimTimer.Append(lrOther.mSimTimer);
+        }
+
         // @0x828D7468 (this TU) -- fold the queued requests onto the two timers.
         void ApplyToTimers(Timer* lpGameTimer, Timer* lpSimTimer) const;   // const per DWARF
 

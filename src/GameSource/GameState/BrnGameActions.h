@@ -4155,6 +4155,18 @@ struct ResetPlayerCarOnTrackAction : public GameAction<E_ACTION_RESET_PLAYER_CAR
 };
 CGS_STATIC_ASSERT((sizeof(ResetPlayerCarOnTrackAction) == 4), "X360 posts action 3 with size 4");
 
+// DWARF BrnGameActions.h:1994..2000. Producer BrnGameModule::BridgeControllerToWorld: AddEvent(.., 97, 0x90) 0x823CDC50, the car's
+// entity id at +0x80 (0x823CDC3C) and the two flags at +0x84 / +0x85 (0x823CDC20 / 0x823CDC28).
+struct BodyShopDriveThruAction : public GameAction<E_ACTION_BODY_SHOP_DRIVE_THRU>
+{
+    Matrix44Affine            mTransform;         // +0x00
+    Matrix44Affine            mBaseTransform;     // +0x40
+    CgsSceneManager::EntityId mCarEntityID;       // +0x80
+    bool                      mbDoPresentation;   // +0x84
+    bool                      mbEffective;        // +0x85
+};
+CGS_STATIC_ASSERT((sizeof(BodyShopDriveThruAction) == 0x90), "X360 posts action 97 with size 0x90");
+
 // DWARF BrnGameActions.h:1627-1633 names the four members; the X360 producer puts the INDEX FIRST
 // (the DWARF lists the three bools before it): StartTakedownCamera @0x82388E30 `stw victim, +0x00`,
 // @0x82388E20 `stb 1, +0x04`, @0x82388E28 `stb 0, +0x05`, @0x82388E38 `stb (type == E_TAKEDOWN_REVENGE),

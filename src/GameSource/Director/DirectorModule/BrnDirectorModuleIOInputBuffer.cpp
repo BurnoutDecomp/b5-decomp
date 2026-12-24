@@ -269,15 +269,6 @@ namespace DirectorIO
         return miPlayerTeam;
     }
 
-    // @0x7AB0 -- BridgeGameStateToDirector's `stw r11, 0x7AB0(r23)` (0x823CD454). The console
-    // stores it inline with no lock-bit test; the tripwire here is this TU's convention for every
-    // mutator and never fires on the bridge's write-locked buffer.
-    void InputBuffer::SetPlayerTeam(s32 liPlayerTeam)
-    {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-        miPlayerTeam = liPlayerTeam;
-    }
-
     const CgsSystem::TimerStatusInterface* InputBuffer::GetTimerStatusInterface() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),

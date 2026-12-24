@@ -3,7 +3,8 @@
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"
 
-namespace BrnWorldIO { struct DebugController; }
+namespace BrnDirector { namespace Camera { namespace Utils { struct DebugController; } } }
+namespace BrnWorldIO { typedef BrnDirector::Camera::Utils::DebugController DebugController; }
 struct WorldModule;   // global scope, DWARF BrnWorldModule.h:124
 
 namespace CgsDev

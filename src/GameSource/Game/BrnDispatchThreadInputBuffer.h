@@ -211,6 +211,14 @@ namespace BrnGame
         bool GetIsRenderingAtFullFrameRate() const   { return mbIsRenderingAtFullFrameRate; }   // h:181
         void SetIsRenderingAtFullFrameRate(bool lbFullRate) { mbIsRenderingAtFullFrameRate = lbFullRate; } // h:185
 
+        // PS3 line table h:255..:257 in BrnGameModule::OnEndOfUpdateFrame; ARTIST 0x823DBCF4..0x823DBCFC stores the three bytes there.
+        void SetThreadsOverBudget(bool lbUpdateThreadOver, bool lbDispatchThreadOver, bool lbGpuOver)
+        {
+            mabThreeThreadsOverBudget[0] = lbUpdateThreadOver;
+            mabThreeThreadsOverBudget[1] = lbDispatchThreadOver;
+            mabThreeThreadsOverBudget[2] = lbGpuOver;
+        }
+
         // ARTIST 8240E1D4..8240E1DC; DecFIGS h:182.
         void GetThreadsOverBudget(bool& thread0, bool& thread1, bool& thread2) const
         {

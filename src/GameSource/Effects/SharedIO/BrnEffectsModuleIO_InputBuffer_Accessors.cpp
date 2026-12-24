@@ -186,15 +186,6 @@ void InputBuffer::SetDeformationInterface(const BrnPhysics::Deformation::Deforma
     mDeformationInterface = *lpInterface;
 }
 
-// DWARF :136 -- one BoostOutputInfo slot (the bridge copies all eight inline instead).
-// No assert: ARTIST's inlined copy in BridgeEntityToEffects 0x823CDF00 carries only the two GetBoostOutputInfoN bound
-// asserts (0x823CDFCC / 0x823CDFEC, BrnRaceCarEntityModuleOutputInterface.h:1157 / :1158), no lock test and no index
-// test, so the lock assert and the KU_NUM_BOOST_INFOS bound this body held (an `__FILE__` leak) were PC-era additions.
-void InputBuffer::SetBoostInfoN(s32 liIndex, const BoostOutputInfo* lpBoostInfo)
-{
-    maBoostInfos[liIndex] = *lpBoostInfo;
-}
-
 // X360 0x823BA7B0 (:151) -- mReplayStatusInterface = *lpStatus (its operator=).
 void InputBuffer::SetReplayStatusInterface(const ReplayStatusInterface* lpStatus)
 {

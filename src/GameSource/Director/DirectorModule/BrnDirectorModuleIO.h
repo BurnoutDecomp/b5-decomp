@@ -286,7 +286,8 @@ bool                                               IsSimPaused() const { return 
         // stwx r11, r31, 0x339AC`), which is miPlayerTeam there. InputBuffer::Construct seeds it
         // to 0 (`stw r30, 0x7AB0`), E_PLAYER_TEAM_NONE.
         s32                                                GetPlayerTeam() const;
-        void                                               SetPlayerTeam(s32 liPlayerTeam);
+        // Header-inline, no lock test: ARTIST holds no copy; the bridge stores it plainly at 0x823CD454.
+        void                                               SetPlayerTeam(s32 liPlayerTeam) { miPlayerTeam = liPlayerTeam; }
 
         bool HasGotHookEnumeration() const;
         bool HasGotShortcutMenuEvent() const;

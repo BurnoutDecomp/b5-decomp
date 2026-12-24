@@ -58,6 +58,10 @@ static const int LUA_GLOBALSINDEX = -10002;
 
 namespace BrnGame
 {
+    // DWARF BrnAutoTestManager.cpp:70 / :72. ARTIST keeps the name pointer in .data (0x82CDBF3C, "gamestate.xml" 0x82034CC0).
+    static const char* gacGameStateDumpFile = "gamestate.xml";
+    const s32 KI_DUMP_FRAMES_COUNT = 600;
+
     AutoTestManager::AutoTestManager()
     {
     }
@@ -80,32 +84,14 @@ namespace BrnGame
 
     // ARTIST @0x823A95B8. While the test harness owns the controller, publish its
     // 61 values into the value half of the port's ActionInfo table; status words are untouched.
-    void AutoTestManager::FillKeyBindings(CgsInput::InputIO::ActionInfo* lpActionInfo)
+    void AutoTestManager::FillKeyBindings(CgsInput::InputIO::ActionInfo* lpBindingInfo)
     {
         if (!mbControlPad)
             return;
 
-        const f32* lpSource = maActions;
-        CgsInput::InputIO::ActionInfo* lpDestination = lpActionInfo;
-        for (u32 luGroup = 0; luGroup < 7; ++luGroup)
+        for (s32 lnCount = 0; lnCount < 61; ++lnCount)
         {
-            lpDestination[0].mfValue = lpSource[0];
-            lpDestination[1].mfValue = lpSource[1];
-            lpDestination[2].mfValue = lpSource[2];
-            lpDestination[3].mfValue = lpSource[3];
-            lpDestination[4].mfValue = lpSource[4];
-            lpDestination[5].mfValue = lpSource[5];
-            lpDestination[6].mfValue = lpSource[6];
-            lpDestination[7].mfValue = lpSource[7];
-            lpSource += 8;
-            lpDestination += 8;
-        }
-
-        for (u32 luTail = 0; luTail < 5; ++luTail)
-        {
-            lpDestination->mfValue = *lpSource;
-            ++lpSource;
-            ++lpDestination;
+            lpBindingInfo[lnCount].SetValue(maActions[lnCount]);
         }
     }
 
@@ -320,16 +306,15 @@ namespace BrnGame
     {
         // The GUI page the game is on while driving; the gamestate dump only runs there.
         const CgsID KN_IN_GAME_GUI_PAGE = 0xC80400007E1706CEull;
-
-        // miFramesSinceLastGameStateSave wraps at this count.
-        const s32 KI_GAMESTATE_SAVE_FRAME_WRAP = 600;
-
-        const s32 KI_GAMESTATE_PATH_LENGTH = 1024;
     }
 
     bool AutoTestManager::IsInGame()
     {
-        return gpBurnoutGame->GuiAcceptsControllerInput() && mnCurrentGuiPage == KN_IN_GAME_GUI_PAGE;
+        if (!gpBurnoutGame->GuiAcceptsControllerInput())
+        {
+            return false;
+        }
+        return mnCurrentGuiPage == KN_IN_GAME_GUI_PAGE;
     }
 
     void AutoTestManager::PerfMonCpuReportCallback(const CgsDev::PerfMonCpuMonitorData& lrData, void* lpUserData)
@@ -423,59 +408,49 @@ namespace BrnGame
 
     // The capture time is the game timer's whole ticks plus its accumulator. The build date and
     // time are the compiler's.
-    void AutoTestManager::DumpGameState(const char* lpcName)
+    void AutoTestManager::DumpGameState(const char* lpcFileName)
     {
-        if (!IsInGame())
+        if (IsInGame())
         {
-            return;
+            const char* lpcFileNameToUse = (lpcFileName != 0) ? lpcFileName : gacGameStateDumpFile;
+
+            ++miFramesSinceLastGameStateSave;
+            if (miFramesSinceLastGameStateSave >= KI_DUMP_FRAMES_COUNT)
+            {
+                miFramesSinceLastGameStateSave = 0;
+            }
+
+            mAutoTestLogChannel << "\n------------BEGGINING LOG-------------\n";
+
+            char lacFileName[1024];
+            CgsCore::StrCpy(lacFileName, sizeof(lacFileName), CgsSystem::HardwareInit::GetFOPENDirectory());
+            CgsCore::StrCat(lacFileName, sizeof(lacFileName), lpcFileNameToUse);
+            mAutoTestLogFile.Open(lacFileName, true);
+
+            mAutoTestLog << "<capture>\n";
+            mAutoTestLog << "    <buildconfiguration>artist</buildconfiguration>\n";
+            mAutoTestLog << "    <platform>X360</platform>\n";
+            mAutoTestLog << "    <builddate>" << __DATE__ << "</builddate>\n";
+            mAutoTestLog << "    <buildtime>" << __TIME__ << "</buildtime>\n";
+            mAutoTestLog << "    <capturetime>" << mpGameModule->GetGameTimer().GetTime() << "</capturetime>\n";
+
+            mAutoTestLog << "    <cpumonitors>\n";
+            CgsDev::PerfMonCpu::ReportMonitors(&AutoTestManager::PerfMonCpuReportCallback, &mAutoTestLog, CgsDev::E_PMP_MAX);
+            mAutoTestLog << "    </cpumonitors>\n";
+
+            mAutoTestLog << "    <gpumonitors>\n";
+            CgsDev::PerfMonGpu::ReportMonitors(&AutoTestManager::PerfMonGpuReportCallback, &mAutoTestLog, true);
+            mAutoTestLog << "    </gpumonitors>\n";
+
+            mAutoTestLog << "    <pools>\n";
+            mpGameModule->GetGameDataModule().DebugReportPools(&AutoTestManager::PoolReportCallback, &mAutoTestLog);
+            mAutoTestLog << "    </pools>\n";
+
+            mAutoTestLog << "</capture>\n";
+            mAutoTestLogFile.Close();
+
+            mAutoTestLogChannel << "\n------------LOG COMPLETE-------------\n";
         }
-
-        const char* lpcFileName = (lpcName != 0) ? lpcName : "gamestate.xml";
-
-        ++miFramesSinceLastGameStateSave;
-        if (miFramesSinceLastGameStateSave >= KI_GAMESTATE_SAVE_FRAME_WRAP)
-        {
-            miFramesSinceLastGameStateSave = 0;
-        }
-
-        mAutoTestLogChannel << "\n------------BEGGINING LOG-------------\n";
-
-        char lacPath[KI_GAMESTATE_PATH_LENGTH];
-        CgsCore::StrCpy(lacPath, sizeof(lacPath), CgsSystem::HardwareInit::GetFOPENDirectory());
-        CgsCore::StrCat(lacPath, sizeof(lacPath), lpcFileName);
-        mAutoTestLogFile.Open(lacPath, true);
-
-        mAutoTestLog << "<capture>\n";
-        mAutoTestLog << "    <buildconfiguration>artist</buildconfiguration>\n";
-        mAutoTestLog << "    <platform>X360</platform>\n";
-        mAutoTestLog << "    <builddate>";
-        mAutoTestLog << __DATE__;
-        mAutoTestLog << "</builddate>\n";
-        mAutoTestLog << "    <buildtime>";
-        mAutoTestLog << __TIME__;
-        mAutoTestLog << "</buildtime>\n";
-
-        const CgsSystem::Timer& lrGameTimer = mpGameModule->GetGameTimer();
-        CgsDev::StrStreamBase& lrLog = mAutoTestLog;
-        mAutoTestLog << "    <capturetime>";
-        lrLog << lrGameTimer.GetTime() << "</capturetime>\n";
-
-        mAutoTestLog << "    <cpumonitors>\n";
-        CgsDev::PerfMonCpu::ReportMonitors(&AutoTestManager::PerfMonCpuReportCallback, &mAutoTestLog, CgsDev::E_PMP_MAX);
-        mAutoTestLog << "    </cpumonitors>\n";
-
-        mAutoTestLog << "    <gpumonitors>\n";
-        CgsDev::PerfMonGpu::ReportMonitors(&AutoTestManager::PerfMonGpuReportCallback, &mAutoTestLog, true);
-        mAutoTestLog << "    </gpumonitors>\n";
-
-        mAutoTestLog << "    <pools>\n";
-        mpGameModule->GetGameDataModule().DebugReportPools(&AutoTestManager::PoolReportCallback, &mAutoTestLog);
-        mAutoTestLog << "    </pools>\n";
-
-        mAutoTestLog << "</capture>\n";
-        mAutoTestLogFile.Close();
-
-        mAutoTestLogChannel << "\n------------LOG COMPLETE-------------\n";
     }
 }
 

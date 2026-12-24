@@ -2,6 +2,8 @@
 
 // Order from ARTIST: the game unity's start-up table opens with the player/vehicle headers' constants (0x82CD0698).
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"
+#include "GameSource/Director/Camera/Utils/BrnDebugController.h"   // DebugController::DebugControllerInfo / EControl
+#include "GameSource/Input/GameInputActions.h"                    // EGameInputActions
 #include "types.hpp"
 
 // Real member types (reconstructed). The renderer module owns the loading-screen renderer;
@@ -86,7 +88,6 @@ namespace EA { namespace GameTalk { class GameTalkMessage; } }
 namespace CgsInput { namespace InputIO { struct PadOutputInformation; struct ActionInfo; struct PostWorldInputBuffer; } }
 namespace BrnDirector { namespace DirectorIO { struct InputBuffer; } }
 namespace BrnWorldIO { struct UpdateInputBuffer; struct UpdateOutputBuffer; struct DispatchOutputBuffer; }
-namespace BrnGame { struct DebugControllerImage; }
 namespace CgsGui { class GuiModule; }
 // Replay-bridge family (GameSource/Unity/../Game/GameBridgeReplayToX.cpp) parameter type:
 // the committed replay pre-sim OUTPUT buffer (home GameSource/Replays/BrnReplayModuleIO.h).
@@ -611,8 +612,12 @@ namespace BrnGame
             const CgsInput::InputIO::OutputBuffer* lpInputOutputBuffer, s32* lpOutPort);
 
         // X360 0x823AA580 -- copy the player's 22 pad ActionInfo slots into a debug-controller image.
-        void MapActionInfoToDebugController(BrnGame::DebugControllerImage* lpImage,
+        void MapActionInfoToDebugController(BrnDirector::Camera::Utils::DebugController::DebugControllerInfo& lrDebugController,
                                             const CgsInput::InputIO::ActionInfo* lpActionInfo);
+        // DWARF BrnGameModule.h:763; ARTIST expands all 22 calls in the function above.
+        void MapActionToDebugControl(BrnDirector::Camera::Utils::DebugController::DebugControllerInfo& lrDebugController,
+                                     BrnDirector::Camera::Utils::DebugController::EControl leControl,
+                                     const CgsInput::InputIO::ActionInfo* lpActionInfo, EGameInputActions leAction);
 
         // X360 0x823C0F70 -- publish player-0 controller state into the Director input buffer.
         void BridgeControllerToDirector(BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,

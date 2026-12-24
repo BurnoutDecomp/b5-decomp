@@ -169,145 +169,128 @@ namespace BrnGame
         return 0;
     }
 
+    // DWARF BrnGameModule.h:763: one control of the debug controller's snapshot from one input action.
+    inline void BrnGameModule::MapActionToDebugControl(
+        BrnDirector::Camera::Utils::DebugController::DebugControllerInfo& lrDebugController,
+        BrnDirector::Camera::Utils::DebugController::EControl leControl,
+        const CgsInput::InputIO::ActionInfo* lpActionInfo, EGameInputActions leAction)
+    {
+        lrDebugController.mafControlValue[leControl] = lpActionInfo[leAction].GetValue();
+        lrDebugController.mabControlState[leControl] = lpActionInfo[leAction].IsDown();
+        lrDebugController.mabControlJustPressed[leControl] = lpActionInfo[leAction].IsPressed();
+        lrDebugController.mabControlJustReleased[leControl] = lpActionInfo[leAction].IsReleased();
+    }
+
     // =========================================================================
-    // MapActionInfoToDebugController  (X360 0x823AA580)
-    // Copies the player's 22 pad ActionInfo slots into the 172-byte debug-controller image:
-    // per action i -> value (f32), then three status bools (bit0, bit1, bit2). Store-for-store.
+    // MapActionInfoToDebugController  (X360 0x823AA580, DWARF GameBridgeControllerToX.cpp:260)
     // =========================================================================
     void BrnGameModule::MapActionInfoToDebugController(
-        DebugControllerImage* lpImage, const CgsInput::InputIO::ActionInfo* lpActionInfo)
+        BrnDirector::Camera::Utils::DebugController::DebugControllerInfo& lrDebugController,
+        const CgsInput::InputIO::ActionInfo* lpActionInfo)
     {
-        // The X360 reads its SOURCE action table starting at lpActionInfo+0x70 -- i.e. ActionInfo
-        // SLOT 14 (0x70/sizeof(ActionInfo) = 0x70/8 = 14) -- and copies 22 groups (slots 14..35).
-        // The image-write side (value @ +0x00 stride 4, bit0 @ +0x58, bit1 @ +0x6E, bit2 @ +0x84)
-        // is unchanged.
-        static const s32 KI_SOURCE_SLOT_BASE = 0x70 / static_cast<s32>(sizeof(CgsInput::InputIO::ActionInfo));
-        for (s32 i = 0; i < DebugControllerImage::KI_NUM_ACTIONS; ++i)
-        {
-            const CgsInput::InputIO::ActionInfo& lrAction = lpActionInfo[KI_SOURCE_SLOT_BASE + i];
-            lpImage->mafValue[i] = lrAction.mfValue;
-            lpImage->mabFlagA[i] = static_cast<u8>(lrAction.muStatus & 1);
-            lpImage->mabFlagB[i] = static_cast<u8>((lrAction.muStatus & 2) != 0);
-            lpImage->mabFlagC[i] = static_cast<u8>((lrAction.muStatus & 4) != 0);
-        }
+        using BrnDirector::Camera::Utils::DebugController;
+
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_UP_DPAD, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_UP_PAD);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_DOWN_DPAD, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_DOWN_PAD);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_LEFT_DPAD, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_LEFT_PAD);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_RIGHT_DPAD, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_RIGHT_PAD);
+
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_UP_BUTTON, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_UP_BUTTON);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_DOWN_BUTTON, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_DOWN_BUTTON);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_LEFT_BUTTON, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_LEFT_BUTTON);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_RIGHT_BUTTON, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_RIGHT_BUTTON);
+
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_LOWER_TRIGGER_LEFT, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_LOWER_TRIGGER_LEFT);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_LOWER_TRIGGER_RIGHT, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_LOWER_TRIGGER_RIGHT);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_UPPER_TRIGGER_LEFT, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_UPPER_TRIGGER_LEFT);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_UPPER_TRIGGER_RIGHT, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_UPPER_TRIGGER_RIGHT);
+
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_LEFT_STICK_UP, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_LEFT_STICK_UP);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_LEFT_STICK_DOWN, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_LEFT_STICK_DOWN);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_LEFT_STICK_LEFT, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_LEFT_STICK_LEFT);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_LEFT_STICK_RIGHT, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_LEFT_STICK_RIGHT);
+
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_RIGHT_STICK_UP, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_RIGHT_STICK_UP);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_RIGHT_STICK_DOWN, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_RIGHT_STICK_DOWN);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_RIGHT_STICK_LEFT, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_RIGHT_STICK_LEFT);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_RIGHT_STICK_RIGHT, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_RIGHT_STICK_RIGHT);
+
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_LEFT_STICK_BUTTON, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_LEFT_STICK_BUTTON);
+        MapActionToDebugControl(lrDebugController, DebugController::E_CONTROL_RIGHT_STICK_BUTTON, lpActionInfo, E_GAMEINPUTACTIONS_DEBUG_RIGHT_STICK_BUTTON);
     }
+
+    // DWARF GameBridgeControllerToX.cpp:85, a plain float: ARTIST 0x82CDC074 (.data).
+    static f32 KF_MIN_LOOKBACK_TIME = 0.1f;
 
     // =========================================================================
     // BridgeControllerToDirector  (X360 0x823C0F70)
     // =========================================================================
     void BrnGameModule::BridgeControllerToDirector(
-        BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,
-        const CgsInput::InputIO::OutputBuffer* lpInputOutputBuffer)
+        BrnDirector::DirectorIO::InputBuffer* lpDirectorInputBuffer,
+        const CgsInput::InputIO::OutputBuffer* lpInputModuleOutput)
     {
-        s32 liPort = 0;
-        const CgsInput::InputIO::PadOutputInformation* lpPad =
-            GetPadInfoForPlayer0(lpInputOutputBuffer, &liPort);
-        if (!lpPad)
-            return;
+        s32 liPlayerPort = 0;
+        const CgsInput::InputIO::PadOutputInformation* lpPad0Info;
+        const CgsInput::InputIO::ActionInfo* lpAction0Info;
+        const CgsInput::InputIO::AnalogueAxisInformation* lpAxis0Info;
 
-        // The secondary controller port's pad record supplies the debug-controller action source.
-        const CgsInput::InputIO::PadOutputInformation* lpSecondaryPad =
-            lpInputOutputBuffer->GetPadInfo(miSecondaryControllerPort);
-
-        const CgsInput::InputIO::ActionInfo* lpActions = lpPad->maActionInfo;
-
-        // Build the 16-byte controller-state flag block (X360 v31) from the pad action bits.
-        DirectorControllerInfoImage lImage;
-        std::memset(&lImage, 0, sizeof(lImage));
-
-        // FLAG: flag-slot identities named from their source ActionInfo status bits.
-        lImage.mabFlags[0]  = static_cast<u8>(((~0u) >> 31) & 0); // placeholder for the cntlzw(connection) bit
-        lImage.mabFlags[0]  = static_cast<u8>((lpPad->mbDisconnected == 0) ? 1 : 0); // cntlzw(connWord)&0x20 -> connected
-        lImage.mabFlags[1]  = static_cast<u8>((lpActions[7].muStatus & 2) != 0); // +0x54
-        lImage.mabFlags[2]  = static_cast<u8>(lpActions[5].muStatus & 1);        // +0x44 bit0
-        lImage.mabFlags[3]  = static_cast<u8>((lpActions[5].muStatus & 2) != 0); // +0x44 bit1
-        lImage.mabFlags[5]  = 0;
-        lImage.mabFlags[7]  = static_cast<u8>((lpActions[2].muStatus & 2) != 0); // +0x2C
-        lImage.mabFlags[8]  = static_cast<u8>(lpActions[3].muStatus & 1);        // +0x34 bit0
-        lImage.mabFlags[9]  = static_cast<u8>(lpActions[2].mfValue > 0.1f);      // +0x28 throttle
-
-        // ---- THE LOOKBACK DEBOUNCE (X360 0x823C1040..0x823C10C8) ---------------------
-        // This is the producer of ControllerInfo::mbLookback -- the rear-view camera's ONE
-        // input. It was previously described as a "steering-curve latch" and read its timer
-        // out of the PAD record (lpPad->GetAxisInfo()->GetValue(CgsInput::E_WHEELAXIS_STEERING)) without ever storing it back. Two things
-        // were wrong with that and both are fixed here:
-        //   * the console's timer is a GAME-MODULE field (r28 = r29 + 0x9A12B0, i.e.
-        //     gm+10097328) that it READS AND WRITES each frame -- it has to persist, or the
-        //     countdown restarts from scratch every frame and can never expire;
-        //   * the NOT-HELD arm was missing entirely. The console branches to 0x823C1084 and
-        //     stores flt_82CDC074 == 0.1f whenever the action is not held. Without that
-        //     reset the latch had no way back, and with the pad-axis source reading 0 it sat
-        //     permanently expired: mbLookback was TRUE on every frame of every session
-        //     (measured -- 23 of 23 [cam-input] samples over 120 s, including before the
-        //     first bumper press ever fired).
-        //
-        // The console's shape, branch for branch:
-        //   0x823C1048  beq  -> reset      (action 6 not held)
-        //   0x823C1054  bne  -> reset      (action 7 held)
-        //   0x823C1068  ble  -> skip       (timer already <= 0: leave it, do not store)
-        //   0x823C107C  fsubs timer, delta (GetTimerStatusInterface()+0x1C)
-        //   0x823C1094  stfs  timer        (both arms land here)
-        //   0x823C10A4  flags[4] = (timer <= 0)
-        // On PC action 6 is E_PADBUTTON_L1, which CgsInputPadsPC's binding table names
-        // LOOKBACK -- so this is "hold L1 for 0.1 s".
-        const bool lbLookbackHeld = (lpActions[6].muStatus & 1) != 0
-                                 && (lpActions[7].muStatus & 1) == 0;
-        if (lbLookbackHeld)
+        lpPad0Info = GetPadInfoForPlayer0(lpInputModuleOutput, &liPlayerPort);
+        if (lpPad0Info != 0)
         {
-            if (mfLookbackHoldTimer > 0.0f)
+            // ARTIST reads every status word once across the stores into this record: its scope opens after the pad lookup.
+            BrnDirector::DirectorIO::ControllerInfo lInfo;
+
+            lpAction0Info = lpPad0Info->GetActionInfo();
+            lpAxis0Info = lpPad0Info->GetAxisInfo();
+
+            const CgsInput::InputIO::PadOutputInformation* lpPad1Info;
+            const CgsInput::InputIO::ActionInfo* lpAction1Info;
+            const CgsInput::InputIO::AnalogueAxisInformation* lpAxis1Info;
+
+            lpPad1Info = lpInputModuleOutput->GetPadInfo(miSecondaryControllerPort);
+            lpAction1Info = lpPad1Info->GetActionInfo();
+            lpAxis1Info = lpPad1Info->GetAxisInfo();
+
+            lInfo.mbAnyInput = !lpPad0Info->mbDisconnected;
+            lInfo.mbGameTalkRefreshRequest = lpAction0Info[E_GAMEINPUTACTIONS_RESET].IsPressed();
+            lInfo.mbCycleCameras = lpAction0Info[E_GAMEINPUTACTIONS_CHANGEVIEW].IsPressed();
+            lInfo.mbCameraButtonHeldDown = lpAction0Info[E_GAMEINPUTACTIONS_CHANGEVIEW].IsDown();
+            lInfo.mbRequestSloMo = false;
+            lInfo.mbTempBoosting = lpAction0Info[E_GAMEINPUTACTIONS_BOOST].IsDown();
+            lInfo.mbTempBoredOfCamera = lpAction0Info[E_GAMEINPUTACTIONS_HANDBRAKE].IsPressed();
+            lInfo.mbHandbrake = lpAction0Info[E_GAMEINPUTACTIONS_HANDBRAKE].GetValue() > 0.1f;
+
+            // The look-back camera needs the button held for KF_MIN_LOOKBACK_TIME, without the reset button.
+            if (lpAction0Info[E_GAMEINPUTACTIONS_LOOKBACK].IsDown() && !lpAction0Info[E_GAMEINPUTACTIONS_RESET].IsDown())
             {
-                // GetTimerStatusInterface()+28 holds the delta the timer is decremented by.
-                const void* lpTimer = lpDirectorInput->GetTimerStatusInterface();
-                const f32 lfDelta =
-                    *(reinterpret_cast<const f32*>(static_cast<const u8*>(lpTimer) + 28));
-                mfLookbackHoldTimer = mfLookbackHoldTimer - lfDelta;
+                if (mfLookbackHoldTimer > 0.0f)
+                {
+                    const f32 lfWorldNoSlomoTimestep =
+                        lpDirectorInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetBaseTimeStep();
+                    mfLookbackHoldTimer -= lfWorldNoSlomoTimestep;
+                }
             }
-        }
-        else
-        {
-            // flt_82CDC074, dumped = 0.1f.
-            const f32 KF_LOOKBACK_HOLD_SECONDS = 0.1f;
-            mfLookbackHoldTimer = KF_LOOKBACK_HOLD_SECONDS;
-        }
-        lImage.mabFlags[4] = static_cast<u8>(mfLookbackHoldTimer <= 0.0f);
-        lImage.mabFlags[6] = static_cast<u8>(lpSecondaryPad->maActionInfo[100 / 8].muStatus & 1); // asm *(r26+0x64), r26=secondary maActionInfo base -> slot 12 status
+            else
+            {
+                mfLookbackHoldTimer = KF_MIN_LOOKBACK_TIME;
+            }
+            lInfo.mbLookback = mfLookbackHoldTimer <= 0.0f;
 
-        // Fill the debug-controller image from the player's action slots, then append the 4 axis
-        // floats from the secondary pad. The X360 writes v35[39..42] = secondaryPad[0..3] (the
-        // secondary pad's first 4 floats -- its stick quad LX/LY/RX/RY) at image byte offsets
-        // +0x9C/+0xA0/+0xA4/+0xA8 (39*4 .. 42*4), past the 22 action-value floats, then memcpy 0xAC.
-        // asm passes r5 = secondaryPad->maActionInfo (the SECONDARY controller port pad), not the
-        // primary -- matching the sibling ToWorld bridge.
-        // ---- THE TWO ANALOGUE STICKS -------------------------------------------------
-        // X360 0x823C10E8..0x823C1114: two 16-byte vector moves out of the bridge's own
-        // stack pairs into image+0x10 and image+0x20.
-        //     r1+0x70 = { pad+0x00, pad+0x04 }  ->  image+0x10  (mCarModifier)
-        //     r1+0x60 = { pad+0x08, pad+0x0C }  ->  image+0x20  (mCameraModifier)
-        // THESE WERE NEVER STORED. Their absence is why no camera in the game could be
-        // moved by the player: BehaviourGameplayExternal::Update feeds
-        // lrSharedInfo.mCameraModifier straight into CameraSphericalRotationController
-        // ::Update as its stick vector, and BehaviourRotateAboutVehicle (the orbit camera)
-        // reads the same value back out through mSphericalRotationController
-        // .GetRawStickVector(). A zero stick means the yaw integrator is fed nothing, so
-        // mfYawDegs never leaves 0 and the camera never rotates.
-        // The z/w lanes are the console's: the stvx128 moves whatever the two stfs pairs
-        // left in the other half of each quadword, and only x/y are ever read (Vector2's
-        // consumers are 2-lane dots and the yaw/pitch integrators). Zeroed here.
-        // DWARF GameBridgeControllerToX.cpp:148 lpAxis0Info; the call list holds two Vector2::Vector2 constructions.
-        lImage.mCarModifier = Vector2(lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_X), lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_Y));
-        lImage.mCameraModifier = Vector2(lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_X), lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_Y));
+            lInfo.mbTakeScreenshot = lpAction1Info[E_GAMEINPUTACTIONS_SCREENSHOT].IsDown();
 
-        MapActionInfoToDebugController(&lImage.mDebugController, lpSecondaryPad->maActionInfo);
-        {
-            f32* lpTail = reinterpret_cast<f32*>(
-                reinterpret_cast<u8*>(&lImage.mDebugController) + 39 * 4);
-            lpTail[0] = lpSecondaryPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_X); // v35[39] = *v12      (secondaryPad +0x00)
-            lpTail[1] = lpSecondaryPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_Y); // v35[40] = v12[1]    (secondaryPad +0x04)
-            lpTail[2] = lpSecondaryPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_X); // v35[41] = v12[2]    (secondaryPad +0x08)
-            lpTail[3] = lpSecondaryPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_Y); // v35[42] = v12[3]    (secondaryPad +0x0C)
+            lInfo.mCarModifier = Vector2(lpAxis0Info->GetValue(CgsInput::E_PADAXIS_0_X), lpAxis0Info->GetValue(CgsInput::E_PADAXIS_0_Y));
+            lInfo.mCameraModifier = Vector2(lpAxis0Info->GetValue(CgsInput::E_PADAXIS_1_X), lpAxis0Info->GetValue(CgsInput::E_PADAXIS_1_Y));
+
+            BrnDirector::Camera::Utils::DebugController::DebugControllerInfo lDebugControllerInfo;
+            MapActionInfoToDebugController(lDebugControllerInfo, lpAction1Info);
+            lDebugControllerInfo.mfLeftStickXAxis = lpAxis1Info->GetValue(CgsInput::E_PADAXIS_0_X);
+            lDebugControllerInfo.mfLeftStickYAxis = lpAxis1Info->GetValue(CgsInput::E_PADAXIS_0_Y);
+            lDebugControllerInfo.mfRightStickXAxis = lpAxis1Info->GetValue(CgsInput::E_PADAXIS_1_X);
+            lDebugControllerInfo.mfRightStickYAxis = lpAxis1Info->GetValue(CgsInput::E_PADAXIS_1_Y);
+            lInfo.mDebugController.SetControllerInfo(lDebugControllerInfo);
+
+            lpDirectorInputBuffer->SetControllerInfo(&lInfo);
         }
-
-        lpDirectorInput->SetControllerInfo(&lImage);
     }
 
     // =========================================================================
@@ -315,143 +298,102 @@ namespace BrnGame
     // =========================================================================
     void BrnGameModule::BridgeControllerToWorld(
         BrnWorldIO::UpdateInputBuffer* lpWorldInput,
-        const CgsInput::InputIO::OutputBuffer* lpInputOutputBuffer)
+        const CgsInput::InputIO::OutputBuffer* lpInputModuleOutput)
     {
-        s32 liPort = 0;
-        const CgsInput::InputIO::PadOutputInformation* lpPad =
-            GetPadInfoForPlayer0(lpInputOutputBuffer, &liPort);
-        if (!lpPad)
-            return;
+        s32 liPortIndex = 0;
+        const CgsInput::InputIO::PadOutputInformation* lpPadInfo;
+        const CgsInput::InputIO::ActionInfo* lpActionInfo;
+        const CgsInput::InputIO::AnalogueAxisInformation* lpAxisInfo;
 
-        const CgsInput::InputIO::ActionInfo* lpActions = lpPad->maActionInfo;
-
-        // The controls record is the real 60-byte BrnWorld::PlayerVehicleControls (DWARF
-        // BrnPlayerVehicleControls.h, 13 float32_t + 8 bool) -- the very type
-        // UpdateInputBuffer::SetPlayerVehicleControls copies. (It used to be a bridge-local
-        // "WorldVehicleControlsImage" with offset-derived names; every offset below is unchanged,
-        // only the names are now the DWARF's.) The console stores all 60 bytes one by one; the
-        // memset is the PC's belt-and-braces and is overwritten field by field.
-        BrnWorld::PlayerVehicleControls lControls;
-        std::memset(&lControls, 0, sizeof(lControls));
-
-        // Steering: sign(stickLX) * |stickLX|^e, the X360 VMX pow (vlogefp / vexptefp with the
-        // polynomial tables at 0x82014AC0..0x82014AF0) whose exponent e is the float at 0x82035228
-        // (`lvlx v0` @0x823CD9BC) -- image-read 0x3F800000 == 1.0f. So the curve is the identity on
-        // the magnitude (to the VMX approximation's last bits), and `fmuls` by flt_820037C8 (-1.0f)
-        // restores the sign for a negative stick (@0x823CDB20..0x823CDB2C).
-        const CgsInput::InputIO::AnalogueAxisInformation* lpAxisInfo = lpPad->GetAxisInfo();   // DWARF GameBridgeControllerToX.cpp:1046
-        f32 lfSteering;
-        bool lbControllerStateNotTwo = (lpPad->meControllerState - 2) != 0;
-        if (!lbControllerStateNotTwo)
+        lpPadInfo = GetPadInfoForPlayer0(lpInputModuleOutput, &liPortIndex);
+        if (lpPadInfo != 0)
         {
-            lfSteering = lpPad->GetAxisInfo()->GetValue(CgsInput::E_WHEELAXIS_STEERING); // controller-state==2 (wheel) path uses the raw steering axis
+            // ARTIST reads every status word once across the stores into this record: its scope opens after the pad lookup.
+            BrnWorld::PlayerVehicleControls lWorldInput;
+
+            lpActionInfo = lpPadInfo->GetActionInfo();
+            lpAxisInfo = lpPadInfo->GetAxisInfo();
+
+            lWorldInput.mfAcceleration = lpActionInfo[E_GAMEINPUTACTIONS_ACCELERATE].GetValue();
+            lWorldInput.mfBraking = lpActionInfo[E_GAMEINPUTACTIONS_BRAKE].GetValue();
+            lWorldInput.mfHandBrake = lpActionInfo[E_GAMEINPUTACTIONS_HANDBRAKE].GetValue();
+            lWorldInput.mbBoost = lpActionInfo[E_GAMEINPUTACTIONS_BOOST].IsDown();
+            lWorldInput.mbBoostBounce = lpActionInfo[E_GAMEINPUTACTIONS_BOOST].IsPressed();
+            lWorldInput.mbStart = lpActionInfo[E_GAMEINPUTACTIONS_START].IsPressed();
+            lWorldInput.mbReset = lpActionInfo[E_GAMEINPUTACTIONS_RESET].IsDown();
+            lWorldInput.mbToggle = lpActionInfo[E_GAMEINPUTACTIONS_POWERSWERVE_R].IsDown();
+            lWorldInput.mbChangeView = lpActionInfo[E_GAMEINPUTACTIONS_CHANGEVIEW].IsPressed();
+            lWorldInput.mbHorn = lpActionInfo[E_GAMEINPUTACTIONS_HORN].IsDown();
+
+            lWorldInput.mbIsWheel = lpPadInfo->meControllerState == CgsInput::Device::E_WHEEL_DEVICE_TYPE;
+            if (lWorldInput.mbIsWheel)
+            {
+                lWorldInput.mfSteering = lpAxisInfo->GetValue(CgsInput::E_WHEELAXIS_STEERING);
+            }
+            else
+            {
+                // The steering curve is vpu::Pow(|x|, 1.0f /* 0x82035228 */) with the sign put back (0x823CD960..0x823CDB30). The SDK's Pow
+                // has no body in the tree; its value at this exponent is |x|.
+                lWorldInput.mfSteering = rw::math::fpu::Abs(lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X));
+                if (lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X) < 0.0f)
+                {
+                    lWorldInput.mfSteering *= -1.0f;
+                }
+            }
+
+            lWorldInput.mfXAxis0 = lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X);
+            lWorldInput.mfYAxis0 = lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_Y);
+            lWorldInput.mfXAxis1 = lpAxisInfo->GetValue(CgsInput::E_PADAXIS_1_X);
+            lWorldInput.mfYAxis1 = lpAxisInfo->GetValue(CgsInput::E_PADAXIS_1_Y);
+            lWorldInput.mfXSensor = 0.0f;
+            lWorldInput.mfYSensor = 0.0f;
+            lWorldInput.mfZSensor = 0.0f;
+            lWorldInput.mfGSensor = 0.0f;
+            lWorldInput.mfSpin = lpActionInfo[E_GAMEINPUTACTIONS_GUI_RSHOULDER].GetValue() - lpActionInfo[E_GAMEINPUTACTIONS_GUI_LSHOULDER].GetValue();
+
+            // During the half second of the Showtime intro the bridge drives the car: full throttle and handbrake, the intro's steering.
+            if (mGameStateModule.IsInShowtimeIntro())
+            {
+                lWorldInput.mfBraking = 0.0f;
+                lWorldInput.mfAcceleration = 1.0f;
+                lWorldInput.mfHandBrake = 1.0f;
+                lWorldInput.mfSteering = mGameStateModule.GetShowtimeIntroSteering();
+                lWorldInput.mfXAxis0 = 0.0f;
+                lWorldInput.mfXAxis1 = 0.0f;
+                lWorldInput.mfYAxis0 = 0.0f;
+                lWorldInput.mfYAxis1 = 0.0f;
+                lWorldInput.mfXSensor = 0.0f;
+                lWorldInput.mfYSensor = 0.0f;
+                lWorldInput.mfZSensor = 0.0f;
+                lWorldInput.mfGSensor = 0.0f;
+            }
+
+            lpWorldInput->SetPlayerVehicleControls(&lWorldInput);
+
+            // ARTIST 0x823CDBDC..0x823CDC50 (not in the PS3 build): option 2 pressed while the right shoulder is held resets the player's car
+            // on the track and repairs it.
+            if (lpActionInfo[E_GAMEINPUTACTIONS_GUI_OPTION2].IsPressed() && lpActionInfo[E_GAMEINPUTACTIONS_GUI_RSHOULDER].IsDown())
+            {
+                BrnGameState::GameStateModuleIO::ResetPlayerCarOnTrackAction lResetAction;
+                lResetAction.mfSpeed = 0.0f;
+                lpWorldInput->GetGameActionQueue()->AddGameAction(lResetAction);
+
+                BrnGameState::GameStateModuleIO::BodyShopDriveThruAction lBodyShopAction;
+                lBodyShopAction.mbDoPresentation = false;
+                lBodyShopAction.mbEffective = true;
+                lBodyShopAction.mCarEntityID = mGameStateModule.GetLastActiveRaceCarInterface()->GetPlayerRaceCarState()->mEntityId;
+                lpWorldInput->GetGameActionQueue()->AddGameAction(lBodyShopAction);
+            }
+
+            const CgsInput::InputIO::PadOutputInformation* lpPad1Info;
+            const CgsInput::InputIO::ActionInfo* lpAction1Info;
+            BrnDirector::Camera::Utils::DebugController::DebugControllerInfo lDebugControllerInfo;
+
+            lpPad1Info = lpInputModuleOutput->GetPadInfo(miSecondaryControllerPort);
+            lpAction1Info = lpPad1Info->GetActionInfo();
+            MapActionInfoToDebugController(lDebugControllerInfo, lpAction1Info);
+            lpWorldInput->GetDebugController()->SetControllerInfo(lDebugControllerInfo);
         }
-        else
-        {
-            f32 lfShaped = std::fabs(lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X));  // |x|^1.0 (exponent @0x82035228)
-            lfSteering = (lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X) < 0.0f) ? (lfShaped * -1.0f) : lfShaped;
-        }
-
-        // Axis block, store-for-store against the asm (controls offsets are var_140-relative):
-        //   +0x00 mfXAxis1 = *(pad+0x08)      +0x04 mfXAxis0 = *(pad+0x00) (stickLX)
-        //   +0x08 mfYAxis1 = *(pad+0x0C)      +0x0C mfYAxis0 = *(pad+0x04) (stickLY)
-        //   +0x10..+0x1C the four sensors = f31 (0.0)
-        //   +0x20 mfAcceleration = *(pad+0x18)   +0x24 mfBraking = *(pad+0x20)   +0x28 mfHandBrake = *(pad+0x28)
-        lControls.mfXAxis1       = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_X);     // var_140 = *(pad+0x08)
-        lControls.mfXAxis0       = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_X);     // var_13C = *(pad+0x00)
-        lControls.mfYAxis1       = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_Y);     // var_138 = *(pad+0x0C)
-        lControls.mfYAxis0       = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_Y);     // var_134 = *(pad+0x04)
-        lControls.mfXSensor      = 0.0f;                 // var_130 = f31 (flt_82001CC0 0.0)
-        lControls.mfYSensor      = 0.0f;                 // var_12C
-        lControls.mfZSensor      = 0.0f;                 // var_128
-        lControls.mfGSensor      = 0.0f;                 // var_124
-        lControls.mfAcceleration = lpActions[0].mfValue; // var_120 = *(pad+0x18) = maActionInfo[0].mfValue
-        lControls.mfBraking      = lpActions[1].mfValue; // var_11C = *(pad+0x20) = maActionInfo[1].mfValue
-        lControls.mfHandBrake    = lpActions[2].mfValue; // var_118 = *(pad+0x28) = maActionInfo[2].mfValue
-
-        lControls.mfSteering = lfSteering;  // var_114 = curve(stickX)  @ +0x2C
-        lControls.mfSpin = lpActions[(464 - 24) / 8].mfValue - lpActions[(456 - 24) / 8].mfValue; // var_110 @ +0x30 = action[55].value - action[54].value
-
-        // Eight status bytes @ controls+0x34..+0x3B (X360 var_10C..var_105), each from a pad status
-        // bit (the status words live inside maActionInfo at pad+0x34/0x44/0x54/0x5C/0x6C/0x84).
-        lControls.mbHorn        = (lpActions[13].muStatus & 1) != 0;          // var_10C = *(pad+0x84) & 1
-        lControls.mbChangeView  = ((lpActions[5].muStatus >> 1) & 1) != 0;    // var_10B = (*(pad+0x44)>>1)&1
-        lControls.mbStart       = ((lpActions[8].muStatus >> 1) & 1) != 0;    // var_10A = (*(pad+0x5C)>>1)&1
-        lControls.mbReset       = (lpActions[7].muStatus & 1) != 0;           // var_109 = *(pad+0x54) & 1
-        lControls.mbToggle      = (lpActions[10].muStatus & 1) != 0;          // var_108 = *(pad+0x6C) & 1
-        lControls.mbBoost       = (lpActions[3].muStatus & 1) != 0;           // var_107 = *(pad+0x34) & 1
-        lControls.mbIsWheel     = lpPad->meControllerState == 2;              // var_106 = (controllerState == 2)
-        lControls.mbBoostBounce = ((lpActions[3].muStatus >> 1) & 1) != 0;    // var_105 = (*(pad+0x34)>>1)&1
-
-        // ---- the Showtime-intro override, X360 0x823CDB80..0x823CDBCC (2026-09-24, crash parity
-        // FX-BRIDGES CC-9) ---------------------------------------------------------------------
-        // While GameStateModule::IsInShowtimeIntro() @0x82356A60 (the 0.5 s window DetectModeStarts
-        // opens when both bumpers are held) the bridge takes the car away from the pad: full
-        // throttle and full handbrake (flt_82001C98, image-read 0x3F800000 == 1.0f), no brake, the
-        // steering GetShowtimeIntroSteering() @0x82356A90 latched from the sign of the car's yaw
-        // rate (+/-1.0f), and every stick / sensor lane zeroed (f31 == flt_82001CC0 0.0f). The
-        // spin into Showtime is this override; without it the player simply kept driving.
-        // Console store order: +0x24, +0x20, +0x28, call, +0x2C, +0x04, +0x00, +0x0C, +0x08,
-        // +0x10, +0x14, +0x18, +0x1C. mfSpin and the eight bools are left as read from the pad.
-        if (mGameStateModule.IsInShowtimeIntro())                 // r30 = this + 0x669500 (the embedded module)
-        {
-            lControls.mfBraking      = 0.0f;                      // stfs f31, var_11C  @0x823CDB94
-            lControls.mfAcceleration = 1.0f;                      // stfs flt_82001C98, var_120 @0x823CDBA0
-            lControls.mfHandBrake    = 1.0f;                      // stfs flt_82001C98, var_118 @0x823CDBA4
-            lControls.mfSteering     = mGameStateModule.GetShowtimeIntroSteering();   // @0x823CDBA8 / 0x823CDBAC
-            lControls.mfXAxis0       = 0.0f;                      // var_13C @0x823CDBB0
-            lControls.mfXAxis1       = 0.0f;                      // var_140 @0x823CDBB4
-            lControls.mfYAxis0       = 0.0f;                      // var_134 @0x823CDBB8
-            lControls.mfYAxis1       = 0.0f;                      // var_138 @0x823CDBBC
-            lControls.mfXSensor      = 0.0f;                      // var_130 @0x823CDBC0
-            lControls.mfYSensor      = 0.0f;                      // var_12C @0x823CDBC4
-            lControls.mfZSensor      = 0.0f;                      // var_128 @0x823CDBC8
-            lControls.mfGSensor      = 0.0f;                      // var_124 @0x823CDBCC
-
-            // [DIAG] NOT IN THE X360 BINARY -- BRN_PROP_DIAG, the gate of the showtime arm's own
-            // [showtime] witnesses (GameStateModule_gSR_00.cpp ShowtimeDiagEnabled): the forced
-            // controls as published (first 20 frames, then silent).
-            static s32 siShowtimeIntroLinesLeft = 20;
-        }
-
-        lpWorldInput->SetPlayerVehicleControls(&lControls);
-
-        // Camera/replay control events: when the relevant action bits are set, push two events onto
-        // the world game-action queue (X360 AddEvent type 3 size 4, then a 144-byte type-97 event).
-        // ⚠️ SLOTS RE-DERIVED 2026-08-29 alongside the ToGui repair. The old `(452 - 24) / 8` /
-        // `(468 - 24) / 8` expressions are the mfValue-offset formula applied to a muStatus offset:
-        // they truncate to 53 and 55 only by accident. The console (r31 = padRecord base here, NOT
-        // maActionInfo) reads
-        //     0x823CDBDC  lwz r11, 0x1C4(r31) ; extrwi 1,30 -> maActionInfo[53].muStatus PRESSED
-        //     0x823CDBEC  lwz r11, 0x1D4(r31) ; clrlwi  31  -> maActionInfo[55].muStatus HELD
-        // -- the SAME 53-pressed-while-55-held gesture BridgeControllerToGui turns into
-        // GuiEventToggleChangeCarMessage. Values unchanged; the addressing is now real.
-        if (((lpActions[KI_GUI_ACTION_OPTION2].muStatus >> 1) & 1) != 0 &&
-            (lpActions[KI_GUI_ACTION_RSHOULDER].muStatus & 1) != 0)
-        {
-            f32 lfZero = 0.0f;
-            BrnWorldIO::GameActionQueue* lpQueue = lpWorldInput->GetGameActionQueue();
-            lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lfZero), 3, 4);
-
-            // Second event: a 144-byte payload whose word[32] is sourced from the world entity at
-            // +0x3C8 (X360 sub_82310240(a1+6958304)+968). FLAG: that world-entity getter is un-homed;
-            // modelled with a zero-filled payload + the flag word the X360 sets (HIWORD(payload[33])=1).
-            u32 laPayload[44];
-            std::memset(laPayload, 0, sizeof(laPayload));
-            laPayload[33] = (1u << 16);  // HIWORD = 1
-            // laPayload[32] = mWorldEntity.GetField0x3C8();  // FLAG: un-homed world-entity source
-            lpQueue = lpWorldInput->GetGameActionQueue();
-            lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(laPayload), 97, 144);
-        }
-
-        // Debug-controller image into the world buffer's DebugController member (from the SECONDARY pad).
-        const CgsInput::InputIO::PadOutputInformation* lpSecondaryPad =
-            lpInputOutputBuffer->GetPadInfo(miSecondaryControllerPort);
-        DebugControllerImage lDebugImage;
-        std::memset(&lDebugImage, 0, sizeof(lDebugImage));
-        MapActionInfoToDebugController(&lDebugImage, lpSecondaryPad->maActionInfo);
-        BrnWorldIO::DebugController* lpDebug = lpWorldInput->GetDebugController();
-        std::memcpy(lpDebug, &lDebugImage, 172);
     }
 
     // =========================================================================

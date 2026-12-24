@@ -61,6 +61,8 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"          // BrnPhysics::Deformation::DeformationOutputInterface
 #include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"                                 // BrnPhysics::Props::PropUpdateNotification
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"                                  // BrnResource::GameDataIO::RequestInterface<N>
+#include "GameSource/GameState/BrnBaseGameActionQueue.h"                                               // BaseGameActionQueue<13312>
+#include "GameSource/Director/Camera/Utils/BrnDebugController.h"                                     // BrnDirector::Camera::Utils::DebugController
 #include "GameSource/Director/SharedIO/BrnDirectorVehicleInputInterface.h"                         // BrnDirector::BrnDirectorVehicleInputInterface
 #include "GameSource/Effects/SharedIO/BrnEffectsEnvironmentInterface.h"                            // BrnEffects::EffectsEnvironmentInterface
 #include "GameSource/Replays/BrnReplayRequestInterface.h"                                          // BrnReplays::ReplayIO::RequestInterface
@@ -188,15 +190,10 @@ namespace BrnWorldIO
     // The player controls are the real 60-byte BrnWorld::PlayerVehicleControls.
     typedef BrnWorld::PlayerVehicleControls PlayerVehicleControls;
 
-    // DebugController (X360 Get const at +317324 read-lock, Get non-const at +317324 write-lock).
-    // Size 172 == the X360 span +317324..+317496 (Construct's DebugController::Clear target
-    // followed by the RaceCarRaceDistanceInterface::Clear target). Was 212 (NOMINAL guess).
-    struct DebugController
-    {
-        // X360 Construct calls BrnDirector::Camera::Utils::DebugController::Clear here.
-        void Clear() { std::memset(maData, 0, sizeof(maData)); }
-        u8 maData[172];      // X360 span +317324 .. +317496
-    };
+    // DebugController (X360 Get const at +317324 read-lock, Get non-const at +317324 write-lock): the camera utilities' controller
+    // snapshot (PS3 BridgeControllerToWorld ends in BrnDebugController.h:172 SetControllerInfo on the getter's result), 172 bytes,
+    // +317324..+317496.
+    typedef BrnDirector::Camera::Utils::DebugController DebugController;
 
     // ReplayStatusInterface: canonical home is committed (GameSource/Replays/
     // BrnReplayStatusInterface.h). X360 SetReplayStatusInterface forwards to
@@ -217,7 +214,9 @@ namespace BrnWorldIO
 
     // GameActionQueue / TakedownEventQueue are large variable-size queues whose Append merges a
     // source queue. GameActionQueue = VariableEventQueue<13312,16> (X360 +147572 Append).
-    typedef CgsModule::VariableEventQueue<13312, 16> GameActionQueue;
+    // The game state's own queue type: DWARF lists AddGameAction<..> on UpdateInputBuffer::GetGameActionQueue()'s result
+    // (TranslateNetworkEventsToWorld, GameBridgeNetworkToX.cpp:359).
+    typedef BrnGameState::GameStateModuleIO::BaseGameActionQueue<13312> GameActionQueue;
 
     // TakedownEventQueue: X360 +160952 Append dispatches BrnGameState::TakedownEvent_::Append,
     // which is the committed CgsModule::EventQueue<BrnGameState::TakedownEvent, 8> instantiation's

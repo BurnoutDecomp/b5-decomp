@@ -8,6 +8,8 @@
 #include "GameSource/Gui/Events/BrnGuiPFXEvents.h"                     // BrnGui::GuiPFXHookEnumeration (case 501 size pin)
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameSource/Game/BrnGameModule.hpp"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy
+#include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/SpatialPartitions/CgsLooseOctree.h"   // sizeof (CheckClassSizes)
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"   // ARTIST 0x82CD0780..0x82CD0788
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 #include "GameSource/Input/GameInputActions.h" // E_GAMEINPUTACTIONS_START (X360 action slot 8)
@@ -23,6 +25,7 @@
 #include "GameSource/Gui/CustomRenderer/Renderers/BrnProgressBarRenderer.h" // BrnGui::GuiEventRenderProgressBar (event 225, DoUpdate_GUI's lRenderProgressBarEvent)
 #include "GameSource/Game/GameBridgeGameStateToX.h"  // BrnGame::BridgeGameStateToGui_EventStatus (the GUI-leg status seam)
 #include "GameSource/GameState/Progression/BrnProfile.h" // BrnProgression::Profile (the action-193 payload's first word)
+#define CGS_ARTIST_GAMEBRIDGEGAMESTATETOX_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeGameStateToX.cpp"
 #define CGS_ARTIST_GAMEBRIDGENETWORKTOX_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeNetworkToX.cpp"
 #include <cstring>   // memset
 #include <string.h>  // _stricmp (RenderMetricsMessageHandler; MSVC canonical, not declared by <cstring>)
@@ -86,10 +89,11 @@ static bool _gbHACKIsOnline;
 
 namespace BrnGame
 {
+    s32 siNativeValue82CDBEB4 = -1;   // 0x82CDBEB4, directly before the table
     // ARTIST 0x823BCF40 passes the exact 28-row console table at 0x82CDBEB8 to
     // PostMappingRequest(port=-1). These bytes match the recovered rows in CgsInputPadsPC.cpp;
     // keep them typed as the ActionMapping records consumed by the real IO.
-    static const CgsInput::InputIO::ActionMapping KA_CONSOLE_DEFAULT_GAME_INPUT_MAPPING[28] =
+    static CgsInput::InputIO::ActionMapping KA_CONSOLE_DEFAULT_GAME_INPUT_MAPPING[28] =
     {
         { { 37, 41, 58, 14 } }, { { 38, 42, 60, 15 } },
         { { 39, 43, 59, 16 } }, { { 40, 44, -1, 17 } },
@@ -109,8 +113,7 @@ namespace BrnGame
     static char sacMapFileName[512]; // ARTIST82FAE990.
     // The three native data homes below are only named by address in ARTIST.
     // These exact initialization/store sites have no other exported references.
-    s32 siNativeValue82CDBEB4 = -1;
-    s32 siNativeValue82CDBF28 = -1;
+    s32 siNativeValue82CDBF28 = -1;   // 0x82CDBF28, directly after the table
     u8 suNativeValue82FAE280;
     static bool sbDiskErrorThreadStarted; // ARTIST byte_82FAE988, set once after Begin.
 
@@ -244,98 +247,306 @@ namespace BrnGame
     // Main and DebugMemoryInit retain their strict native size/offset gates.
     void BrnGameModule::CheckClassSizes()
     {
-        struct SizeRecord { const char* mpcIndent; const char* mpcType; u32 muSize; };
-        static const SizeRecord kaRecords[] =
+        // One filtered line per module, 0x823BD4F4 onwards; each size is the compiler's own (ARTIST's immediates equal them).
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            {"", "BrnGame::BrnGameModule", 10097408u},
-            {"  ", "WorldModule", 6175872u},
-            {"    ", "BrnWorld::WorldEntityModule", 31216u},
-            {"      ", "BrnWorld::PVSModule", 8128u},
-            {"    ", "BrnTraffic::TrafficEntityModule", 497664u},
-            {"    ", "BrnWorld::RaceCarEntityModule", 100352u},
-            {"      ", "BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface", 10480u},
-            {"      ", "BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface", 2416u},
-            {"      ", "BrnWorld::ActiveRaceCar::RenderParams", 5280u},
-            {"    ", "BrnWorld::PropEntityModule", 865280u},
-            {"    ", "BrnWorld::TriggerEntityModule", 66208u},
-            {"    ", "BrnWorld::CrashModule", 5800u},
-            {"    ", "BrnAI::AIModule", 322848u},
-            {"      ", "BrnAI::RouteMapModule", 26144u},
-            {"      ", "BrnAI::AStar", 25464u},
-            {"    ", "BrnPhysics::PhysicsModule", 433216u},
-            {"      ", "CgsPhysics::PhysicsSimulationModule", 18544u},
-            {"      ", "BrnPhysics::Vehicle::VehicleManager", 172624u},
-            {"      ", "BrnPhysics::MappingManager", 524296u},
-            {"      ", "BrnPhysics::Deformation::DeformationManager", 76752u},
-            {"        ", "BrnPhysics::Deformation::DeformableObject", 26496u},
-            {"        ", "BrnPhysics::Deformation::DeformationInputInterface", 5072u},
-            {"        ", "BrnPhysics::Deformation::DeformationOutputInterface", 10992u},
-            {"      ", "BrnPhysics::Props::PropManager", 25984u},
-            {"    ", "CgsSceneManager::SceneManagerModule", 3835264u},
-            {"      ", "CgsSceneManager::SpatialPartitionManager", 24u},
-            {"      ", "CgsSceneManager::OverlapGenerationModule", 902928u},
-            {"      ", "CgsSceneManager::OverlapCullingModule", 443040u},
-            {"      ", "CgsSceneManager::FineIntersectionTestModule", 366624u},
-            {"      ", "CgsSceneManager::EntityManager", 1201024u},
-            {"      ", "CgsSceneManager::VolumeManager", 915104u},
-            {"        ", "CgsSceneManager::LooseOctree", 592768u},
-            {"        ", "CgsSceneManager::LooseOctreeNode", 96u},
-            {"        ", "CgsSceneManager::SpatialPartitionEntity", 4u},
-            {"  ", "BrnRendererModule", 51840u},
-            {"  ", "BrnResource::GameDataModule", 477696u},
-            {"    ", "BrnResource::ChallengeListEntry", 216u},
-            {"    ", "CgsResource::ResourceModule", 361088u},
-            {"      ", "CgsResource::PoolModule", 107008u},
-            {"        ", "CgsResource::Pool", 464u},
-            {"        ", "CgsResource::Entry", 88u},
-            {"        ", "CgsResource::BaseResourcePtr", 32u},
-            {"      ", "CgsResource::BundleLoaderModule", 180480u},
-            {"    ", "CgsAttribSys::AttribSysModule", 624u},
-            {"  ", "BrnGameState::GameStateModule", 292368u},
-            {"    ", "BrnGameState::TakedownManager", 712u},
-            {"    ", "BrnGameState::MugshotManager", 112u},
-            {"    ", "BrnGameState::PaybackManager", 640u},
-            {"    ", "BrnGameState::GameStateInviteManager", 2096u},
-            {"    ", "BrnGameState::ModeManager", 38192u},
-            {"    ", "BrnGameState::FlybyManager", 672u},
-            {"    ", "BrnGameState::TriggerQueryManager", 1920u},
-            {"    ", "BrnGameState::DriveThruManager", 2400u},
-            {"    ", "BrnGameState::NetworkRoundManager", 312u},
-            {"    ", "BrnProgression::ProgressionManager", 133536u},
-            {"  ", "CgsInput::InputModule", 5096u},
-            {"  ", "BrnGui::GuiModule", 1629392u},
-            {"    ", "CgsGui::ModelModule", 111064u},
-            {"    ", "CgsGui::ViewModule", 167088u},
-            {"    ", "CgsGui::GuiEventQueue", 18448u},
-            {"    ", "BrnFlapt::FlaptManager", 2256u},
-            {"    ", "BrnGui::CustomRendererManager", 128208u},
-            {"    ", "BrnGui::GuiTracker", 413936u},
-            {"    ", "BrnGui::BrnBaseFlow", 66124u},
-            {"    ", "BrnGui::BrnHudFlow", 66180u},
-            {"    ", "BrnGui::BrnOverlayFlow", 66184u},
-            {"    ", "BrnGui::BrnScreenFlow", 66368u},
-            {"  ", "CgsDev::DebugManager", 33176u},
-            {"      ", "CgsSceneManager::SceneManagerDebugComponent", 96u},
-            {"  ", "BrnEffects::EffectsModule", 194048u},
-            {"    ", "BrnParticle::ParticleModule", 178176u},
-            {"  ", "BrnSound::Module::RootSoundModule", 87552u},
-            {"    ", "CgsSound::Playback::Module::Module", 10000u},
-            {"    ", "BrnSound::Module::SoundLogicModule", 79488u},
-            {"  ", "BrnNetwork::BrnNetworkModule", 866560u},
-        };
-        u32 lxFilters = CgsDev::Message::gxMessageFilterFlags;
-        for (u32 luIndex = 0; luIndex < sizeof(kaRecords) / sizeof(kaRecords[0]); ++luIndex)
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "" << "BrnGame::BrnGameModule" << "\t\t" << sizeof(BrnGame::BrnGameModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            if ((lxFilters & 1u) != 0)
-            {
-                CgsDev::StrStreamBase& lStream = *CgsDev::Log::gpDebugPrint;
-                lStream << "Size of \t";
-                lStream << kaRecords[luIndex].mpcIndent;
-                lStream << kaRecords[luIndex].mpcType;
-                lStream << "\t\t";
-                lStream << kaRecords[luIndex].muSize << "\n";
-                lxFilters = CgsDev::Message::gxMessageFilterFlags;
-            }
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "WorldModule" << "\t\t" << sizeof(WorldModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnWorld::WorldEntityModule" << "\t\t" << sizeof(BrnWorld::WorldEntityModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnWorld::PVSModule" << "\t\t" << sizeof(BrnWorld::PVSModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnTraffic::TrafficEntityModule" << "\t\t" << sizeof(BrnTraffic::TrafficEntityModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnWorld::RaceCarEntityModule" << "\t\t" << sizeof(BrnWorld::RaceCarEntityModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface" << "\t\t" << sizeof(BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface" << "\t\t" << sizeof(BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnWorld::ActiveRaceCar::RenderParams" << "\t\t" << sizeof(BrnWorld::ActiveRaceCar::RenderParams) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnWorld::PropEntityModule" << "\t\t" << sizeof(BrnWorld::PropEntityModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnWorld::TriggerEntityModule" << "\t\t" << sizeof(BrnWorld::TriggerEntityModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnWorld::CrashModule" << "\t\t" << sizeof(BrnWorld::CrashModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnAI::AIModule" << "\t\t" << sizeof(BrnAI::AIModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnAI::RouteMapModule" << "\t\t" << sizeof(BrnAI::RouteMapModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnAI::AStar" << "\t\t" << sizeof(BrnAI::AStar) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnPhysics::PhysicsModule" << "\t\t" << sizeof(BrnPhysics::PhysicsModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsPhysics::PhysicsSimulationModule" << "\t\t" << sizeof(CgsPhysics::PhysicsSimulationModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnPhysics::Vehicle::VehicleManager" << "\t\t" << sizeof(BrnPhysics::Vehicle::VehicleManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnPhysics::MappingManager" << "\t\t" << static_cast<u32>(524296) /* no such class in the tree */ << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnPhysics::Deformation::DeformationManager" << "\t\t" << sizeof(BrnPhysics::Deformation::DeformationManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "        " << "BrnPhysics::Deformation::DeformableObject" << "\t\t" << sizeof(BrnPhysics::Deformation::DeformableObject) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "        " << "BrnPhysics::Deformation::DeformationInputInterface" << "\t\t" << sizeof(BrnPhysics::Deformation::DeformationInputInterface) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "        " << "BrnPhysics::Deformation::DeformationOutputInterface" << "\t\t" << sizeof(BrnPhysics::Deformation::DeformationOutputInterface) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "BrnPhysics::Props::PropManager" << "\t\t" << sizeof(BrnPhysics::Props::PropManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "CgsSceneManager::SceneManagerModule" << "\t\t" << sizeof(CgsSceneManager::SceneManagerModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsSceneManager::SpatialPartitionManager" << "\t\t" << sizeof(CgsSceneManager::SpatialPartitionManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsSceneManager::OverlapGenerationModule" << "\t\t" << sizeof(CgsSceneManager::OverlapGenerationModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsSceneManager::OverlapCullingModule" << "\t\t" << sizeof(CgsSceneManager::OverlapCullingModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsSceneManager::FineIntersectionTestModule" << "\t\t" << sizeof(CgsSceneManager::FineIntersectionTestModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsSceneManager::EntityManager" << "\t\t" << sizeof(CgsSceneManager::EntityManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsSceneManager::VolumeManager" << "\t\t" << sizeof(CgsSceneManager::VolumeManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "        " << "CgsSceneManager::LooseOctree" << "\t\t" << sizeof(CgsSceneManager::LooseOctree) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "        " << "CgsSceneManager::LooseOctreeNode" << "\t\t" << sizeof(CgsSceneManager::LooseOctreeNode) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "        " << "CgsSceneManager::SpatialPartitionEntity" << "\t\t" << sizeof(CgsSceneManager::SpatialPartitionEntity) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "BrnRendererModule" << "\t\t" << sizeof(BrnRendererModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "BrnResource::GameDataModule" << "\t\t" << sizeof(BrnResource::GameDataModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnResource::ChallengeListEntry" << "\t\t" << sizeof(BrnResource::ChallengeListEntry) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "CgsResource::ResourceModule" << "\t\t" << sizeof(CgsResource::ResourceModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsResource::PoolModule" << "\t\t" << sizeof(CgsResource::PoolModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "        " << "CgsResource::Pool" << "\t\t" << sizeof(CgsResource::Pool) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "        " << "CgsResource::Entry" << "\t\t" << sizeof(CgsResource::Entry) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "        " << "CgsResource::BaseResourcePtr" << "\t\t" << sizeof(CgsResource::BaseResourcePtr) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsResource::BundleLoaderModule" << "\t\t" << sizeof(CgsResource::BundleLoaderModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "CgsAttribSys::AttribSysModule" << "\t\t" << sizeof(CgsAttribSys::AttribSysModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "BrnGameState::GameStateModule" << "\t\t" << sizeof(BrnGameState::GameStateModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGameState::TakedownManager" << "\t\t" << sizeof(BrnGameState::TakedownManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGameState::MugshotManager" << "\t\t" << sizeof(BrnGameState::MugshotManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGameState::PaybackManager" << "\t\t" << sizeof(BrnGameState::PaybackManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGameState::GameStateInviteManager" << "\t\t" << sizeof(BrnGameState::GameStateInviteManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGameState::ModeManager" << "\t\t" << sizeof(BrnGameState::ModeManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGameState::FlybyManager" << "\t\t" << sizeof(BrnGameState::FlybyManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGameState::TriggerQueryManager" << "\t\t" << sizeof(BrnGameState::TriggerQueryManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGameState::DriveThruManager" << "\t\t" << sizeof(BrnGameState::DriveThruManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGameState::NetworkRoundManager" << "\t\t" << sizeof(BrnGameState::NetworkRoundManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnProgression::ProgressionManager" << "\t\t" << sizeof(BrnProgression::ProgressionManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "CgsInput::InputModule" << "\t\t" << sizeof(CgsInput::InputModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "BrnGui::GuiModule" << "\t\t" << sizeof(BrnGui::GuiModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "CgsGui::ModelModule" << "\t\t" << sizeof(CgsGui::ModelModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "CgsGui::ViewModule" << "\t\t" << sizeof(CgsGui::ViewModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "CgsGui::GuiEventQueue" << "\t\t" << static_cast<u32>(18448) /* the tree's class of this name is another one */ << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnFlapt::FlaptManager" << "\t\t" << sizeof(BrnFlapt::FlaptManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGui::CustomRendererManager" << "\t\t" << sizeof(BrnGui::CustomRendererManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGui::GuiTracker" << "\t\t" << sizeof(BrnGui::GuiTracker) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGui::BrnBaseFlow" << "\t\t" << sizeof(BrnGui::BrnBaseFlow) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGui::BrnHudFlow" << "\t\t" << sizeof(BrnGui::BrnHudFlow) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGui::BrnOverlayFlow" << "\t\t" << sizeof(BrnGui::BrnOverlayFlow) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnGui::BrnScreenFlow" << "\t\t" << sizeof(BrnGui::BrnScreenFlow) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "CgsDev::DebugManager" << "\t\t" << sizeof(CgsDev::DebugManager) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "      " << "CgsSceneManager::SceneManagerDebugComponent" << "\t\t" << sizeof(CgsSceneManager::SceneManagerDebugComponent) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "BrnEffects::EffectsModule" << "\t\t" << sizeof(BrnEffects::EffectsModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnParticle::ParticleModule" << "\t\t" << sizeof(BrnParticle::ParticleModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "BrnSound::Module::RootSoundModule" << "\t\t" << sizeof(BrnSound::Module::RootSoundModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "CgsSound::Playback::Module::Module" << "\t\t" << sizeof(CgsSound::Playback::Module::Module) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "    " << "BrnSound::Module::SoundLogicModule" << "\t\t" << sizeof(BrnSound::Module::SoundLogicModule) << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Size of \t" << "  " << "BrnNetwork::BrnNetworkModule" << "\t\t" << sizeof(BrnNetwork::BrnNetworkModule) << "\n";
         }
     }
 
@@ -927,11 +1138,10 @@ namespace BrnGame
     {
         using namespace BrnGameState::GameStateModuleIO;
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState);
-        CgsModule::IOHelper<PreWorldInputBuffer> lInput(lpInputBufferStack, "GameStatePreWorld");
-        PreWorldInputBuffer* const lpInput = lInput;
+        CgsModule::IOHelper<PreWorldInputBuffer> lpGameStatePreWorldInputBuffer(lpInputBufferStack, "GameStatePreWorld");
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState_Bridge);
-        CgsModule::LockBuffersForIO(lpInput, lpInputModuleOutput);
-        const bool lbWasStalled = mbStreamingStalled;
+        CgsModule::LockBuffersForIO(lpGameStatePreWorldInputBuffer, lpInputModuleOutput);
+        const bool lbWasStreamingStalled = mbStreamingStalled;
 
         if (mbSteppingFrames)
         {
@@ -939,12 +1149,11 @@ namespace BrnGame
             {
                 if (mbSimPaused)
                 {
-                    PlayerPauseStateChangedEvent lEvent;
-                    lEvent.mbActivated = false;
-                    lEvent.mbStalled = false;
-                    lEvent.mbWasStalled = lbWasStalled;
-                    lpInput->GetGameEventQueue()->AddEvent(lEvent,
-                        E_EVENT_PLAYER_PAUSE_STATE_CHANGED);
+                    PlayerPauseStateChangedEvent lPauseStateEvent;
+                    lPauseStateEvent.mbActivated = false;
+                    lPauseStateEvent.mbStalled = false;
+                    lPauseStateEvent.mbWasStalled = lbWasStreamingStalled;
+                    lpGameStatePreWorldInputBuffer->GetGameEventQueue()->AddGameEvent(lPauseStateEvent);
                 }
                 mbStopStepping = false;
                 mbSteppingFrames = false;
@@ -952,81 +1161,81 @@ namespace BrnGame
             }
             else if (mbDoStep)
             {
-                PlayerPauseStateChangedEvent lEvent;
-                lEvent.mbActivated = !mbSimPaused;
-                lEvent.mbStalled = false;
-                lEvent.mbWasStalled = lbWasStalled;
+                PlayerPauseStateChangedEvent lPauseStateEvent;
+                lPauseStateEvent.mbStalled = false;
+                lPauseStateEvent.mbWasStalled = lbWasStreamingStalled;
                 if (!mbSimPaused)
+                {
+                    lPauseStateEvent.mbActivated = true;
                     mbDoStep = false;
-                lpInput->GetGameEventQueue()->AddEvent(lEvent,
-                    E_EVENT_PLAYER_PAUSE_STATE_CHANGED);
+                }
+                else
+                {
+                    lPauseStateEvent.mbActivated = false;
+                }
+                lpGameStatePreWorldInputBuffer->GetGameEventQueue()->AddGameEvent(lPauseStateEvent);
             }
         }
 
-        if (mbWorldStreamingRequestedStall)
-        {
-            if (!mbSimPaused)
-            {
-                if (!mbOnline)
-                {
-                    PlayerPauseStateChangedEvent lEvent;
-                    lEvent.mbActivated = true;
-                    lEvent.mbStalled = true;
-                    lEvent.mbWasStalled = lbWasStalled;
-                    lpInput->GetGameEventQueue()->AddEvent(lEvent,
-                        E_EVENT_PLAYER_PAUSE_STATE_CHANGED);
-                }
-                mbStreamingStalled = true;
-            }
-        }
-        else if (mbStreamingStalled)
+        if (mbWorldStreamingRequestedStall && !mbSimPaused)
         {
             if (!mbOnline)
             {
-                PlayerPauseStateChangedEvent lEvent;
-                lEvent.mbActivated = false;
-                lEvent.mbStalled = false;
-                lEvent.mbWasStalled = lbWasStalled;
-                lpInput->GetGameEventQueue()->AddEvent(lEvent,
-                    E_EVENT_PLAYER_PAUSE_STATE_CHANGED);
+                PlayerPauseStateChangedEvent lPauseStateEvent;
+                lPauseStateEvent.mbActivated = true;
+                lPauseStateEvent.mbStalled = true;
+                lPauseStateEvent.mbWasStalled = lbWasStreamingStalled;
+                lpGameStatePreWorldInputBuffer->GetGameEventQueue()->AddGameEvent(lPauseStateEvent);
+            }
+            mbStreamingStalled = true;
+        }
+        // ARTIST 0x823EE2C4 tests the request again on the paused path.
+        else if (!mbWorldStreamingRequestedStall && mbStreamingStalled)
+        {
+            if (!mbOnline)
+            {
+                PlayerPauseStateChangedEvent lPauseStateEvent;
+                lPauseStateEvent.mbActivated = false;
+                lPauseStateEvent.mbStalled = false;
+                lPauseStateEvent.mbWasStalled = lbWasStreamingStalled;
+                lpGameStatePreWorldInputBuffer->GetGameEventQueue()->AddGameEvent(lPauseStateEvent);
             }
             mbStreamingStalled = false;
         }
 
         if (mbStreamingStalled && sbShowStreamStallMessage)
         {
-            CgsDev::DebugInterface lDebug;
-            const Vector2 lPosition(200.0f, 40.0f);
-            lDebug.Get2dRender().Draw2DText(
-                "STREAM STALL: Stalling game while streaming catches up",
-                lPosition, 16.0f, rw::RGBA(255, 0, 0, 255));
+            CgsDev::DebugInterface lInterface;
+            CgsDev::DebugRender& lRender = lInterface.Get2dRender();
+            lRender.Draw2DText("STREAM STALL: Stalling game while streaming catches up",
+                               Vector2(200.0f, 40.0f), 16.0f, rw::RGBA(255, 0, 0, 255));
         }
 
         lpNetworkOutput->LockForRead();
-        BridgeNetworkToGameState(lpInput, lpNetworkOutput);
-        BridgeControllerToGameState(lpInput, lpInputModuleOutput, lpNetworkOutput->IsPlaying());
+        BridgeNetworkToGameState(lpGameStatePreWorldInputBuffer, lpNetworkOutput);
+        BridgeControllerToGameState(lpGameStatePreWorldInputBuffer, lpInputModuleOutput, lpNetworkOutput->IsPlaying());
         lpNetworkOutput->UnlockForRead();
-        if (mMainFlowStateMachine.IsVideoState())
-        {
-            CgsModule::UnlockBuffersForIO(lpInput, lpInputModuleOutput);
-            CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState_Bridge);
-        }
-        else
+        if (!mMainFlowStateMachine.IsVideoState())
         {
             if (mbRequestStreamingWait)
             {
                 mbRequestStreamingWait = false;
                 // The original empty game-start tag copies one unspecified byte.
-                GameEvent<E_EVENT_GAME_START> lEvent;
-                lpInput->GetGameEventQueue()->AddEvent(lEvent, E_EVENT_GAME_START);
+                GameEvent<E_EVENT_GAME_START> lGameStartEvent;
+                lpGameStatePreWorldInputBuffer->GetGameEventQueue()->AddGameEvent(lGameStartEvent);
             }
-            lpInput->SetTimerStatusInterface(&mTimerStatusInterface);
-            CgsModule::UnlockBuffersForIO(lpInput, lpInputModuleOutput);
+            lpGameStatePreWorldInputBuffer->SetTimerStatusInterface(&mTimerStatusInterface);
+            CgsModule::UnlockBuffersForIO(lpGameStatePreWorldInputBuffer, lpInputModuleOutput);
             CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState_Bridge);
             if (!mbDiskError)
                 mGameStateModule.PreWorldUpdate(lpInputBufferStack, lpOutputBufferStack,
-                    lpInput, lpGameStateOutput, lUpdateSet);
+                    lpGameStatePreWorldInputBuffer, lpGameStateOutput, lUpdateSet);
             CheckGameActions(lpGameStateOutput);
+        }
+        else
+        {
+            CgsModule::UnlockBuffersForIO(lpGameStatePreWorldInputBuffer, lpInputModuleOutput);
+            CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState_Bridge);
         }
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState);
     }
@@ -1429,20 +1638,11 @@ namespace BrnGame
     {
         lpGameStateOutput->LockForRead();
         lpDirectorOutput->LockForRead();
-        const CgsSystem::TimerRequestInterface* const lpGameStateRequests =
-            lpGameStateOutput->GetTimerRequestInterface();
-        mTimerRequestInterface.GetGameTimerRequests()->Append(
-            *lpGameStateRequests->GetGameTimerRequests());
-        mTimerRequestInterface.GetSimTimerRequests()->Append(
-            *lpGameStateRequests->GetSimTimerRequests());
+        mTimerRequestInterface.Append(*lpGameStateOutput->GetTimerRequestInterface());
+        // A time-step request of the game state wins over the director's.
         if (!lpGameStateOutput->GetTimerRequestInterface()->GetSimTimerRequests()->IsMultiplierRequested())
         {
-            const CgsSystem::TimerRequestInterface* const lpDirectorRequests =
-                lpDirectorOutput->GetTimerRequestInterface();
-            mTimerRequestInterface.GetGameTimerRequests()->Append(
-                *lpDirectorRequests->GetGameTimerRequests());
-            mTimerRequestInterface.GetSimTimerRequests()->Append(
-                *lpDirectorRequests->GetSimTimerRequests());
+            mTimerRequestInterface.Append(*lpDirectorOutput->GetTimerRequestInterface());
         }
         lpDirectorOutput->UnlockForRead();
         lpGameStateOutput->UnlockForRead();
@@ -1494,157 +1694,89 @@ namespace BrnGame
         BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,
         const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput)
     {
-        const char* const lpcSource =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeGameStateToX.cpp";
-        BrnReplays::DirectorBridgeStaticLayout* const lpStatic =
-            mDirectorBridgeSerialiser.GetStaticLayout();
+        BrnReplays::DirectorBridgeStaticLayout* lpStaticLayout = mDirectorBridgeSerialiser.GetStaticLayout();
         mDirectorBridgeSerialiser.Lock();
 
-        switch (mDirectorBridgeSerialiser.GetMode())
+        if (mDirectorBridgeSerialiser.GetMode() == BrnReplays::BaseSerialiser::E_MODE_IDLE || mDirectorBridgeSerialiser.IsRecording())
         {
-        case BrnReplays::BaseSerialiser::E_MODE_IDLE:
-        case BrnReplays::BaseSerialiser::E_MODE_RECORDING_PREPARING:
-        case BrnReplays::BaseSerialiser::E_MODE_RECORDING:
-        case BrnReplays::BaseSerialiser::E_MODE_RECORDING_STALLED:
-        {
-            const BrnGameState::GameStateModuleIO::ScoringOutputInterface* const lpScoringOutput =
-                lpGameStateOutput->GetScoringOutputInterface();
-            const EActiveRaceCarIndex lePlayerRaceCarIndex = lpScoringOutput->mePlayerRaceCarIndex;
-            const bool lbPlayerUnbound = lePlayerRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID;
-            const BrnGameState::GameStateModuleIO::TakedownEventOutputQueueType* const lpTakedowns =
-                lpGameStateOutput->GetTakedownEventOutputQueue();
-
+            // With no player car the index is -1 and ARTIST reads the slot before each array (0x823CD42C..0x823CD450, no test).
+            const EActiveRaceCarIndex lePlayerRaceCarIndex = lpGameStateOutput->GetScoringOutputInterface()->mePlayerRaceCarIndex;
+            const s32 liNoTakedowns = lpGameStateOutput->GetTakedownEventOutputQueue()->GetLength();
             bool lbPlayerWasTakenDown = false;
             EActiveRaceCarIndex lePlayerKillerRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-            const s32 liNumTakedowns = lpTakedowns->GetLength();
-            for (s32 liTakedown = 0; liTakedown < liNumTakedowns; ++liTakedown)
+
+            for (s32 liIndex = 0; liIndex < liNoTakedowns; ++liIndex)
             {
-                const BrnGameState::TakedownEvent& lrTakedownEvent = lpTakedowns->GetEvent(liTakedown);
-                if (lrTakedownEvent.meVictimIndex == lePlayerRaceCarIndex)
+                const BrnGameState::TakedownEvent& lTakedown = lpGameStateOutput->GetTakedownEventOutputQueue()->GetEvent(liIndex);
+                if (lTakedown.meVictimIndex == lePlayerRaceCarIndex)
                 {
                     lbPlayerWasTakenDown = true;
-                    lePlayerKillerRaceCarIndex = lrTakedownEvent.meAggressorIndex;
-                    if (lePlayerKillerRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                    {
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert(
-                            "lePlayerKillerRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ASSERT_LOCATION(lpcSource, 228));
-                        CgsDev::Assert::EndAssert();
-                    }
-                    lpDirectorInput->SetPlayerKiller(lrTakedownEvent.meAggressorIndex);
+                    lePlayerKillerRaceCarIndex = lTakedown.meAggressorIndex;
+                    CGS_ASSERT_AT(lePlayerKillerRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                                  "lePlayerKillerRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_GAMEBRIDGEGAMESTATETOX_FILE, 228);
+                    lpDirectorInput->SetPlayerKiller(lTakedown.meAggressorIndex);
                 }
             }
 
-            if (BrnReplays::DirectorBridgeStaticLayout* lpTakedownLayout =
-                    mDirectorBridgeSerialiser.GetStaticLayout())
+            if (BrnReplays::DirectorBridgeStaticLayout* lpTakedownLayout = mDirectorBridgeSerialiser.GetStaticLayout())
             {
                 lpTakedownLayout->mbPlayerTakenDown = lbPlayerWasTakenDown;
                 lpTakedownLayout->miPlayerKiller = static_cast<s8>(lePlayerKillerRaceCarIndex);
             }
 
             lpDirectorInput->GetGameActionQueue()->Append(*lpGameStateOutput->GetGameActionQueue());
-            if (lpStatic != 0)
+            if (lpStaticLayout != 0)
             {
-                lpStatic->mGameActionQueue.Construct();
-                lpStatic->mGameActionQueue.Append(*lpGameStateOutput->GetGameActionQueue());
+                lpStaticLayout->mGameActionQueue.Construct();
+                lpStaticLayout->mGameActionQueue.Append(*lpGameStateOutput->GetGameActionQueue());
             }
 
-            const BrnGameState::GameStateModuleIO::OnlineScoringOutputInterface* const lpOnlineScoring =
-                lpGameStateOutput->GetOnlineScoringOutputInterface();
-            const s32 liPlayerTeam = lbPlayerUnbound
-                ? lpOnlineScoring->maiOnlineAwardVariables[7]
-                : static_cast<s32>(lpOnlineScoring->maePlayerTeam[lePlayerRaceCarIndex]);
-            lpDirectorInput->SetPlayerTeam(liPlayerTeam);
+            lpDirectorInput->SetPlayerTeam(static_cast<s32>(lpGameStateOutput->GetOnlineScoringOutputInterface()->maePlayerTeam[lePlayerRaceCarIndex]));
+            lpDirectorInput->SetPlayerScoreData(&lpGameStateOutput->GetScoringOutputInterface()->maCarScoreData[lePlayerRaceCarIndex]);
+            lpDirectorInput->SetPlayerComboWarningActive(lpGameStateOutput->GetScoringOutputInterface()->mbComboWarningActive);
 
-            // ARTIST's -1 slot reads the bytes preceding the score array.
-            const u8* const lpUnboundScore = lbPlayerUnbound
-                ? lpGameStateOutput->GetUnboundPlayerScoreBytes() : 0;
-            if (lbPlayerUnbound)
-                lpDirectorInput->SetPlayerScoreFromNativeRecord(lpUnboundScore);
-            else
-                lpDirectorInput->SetPlayerScoreData(&lpScoringOutput->maCarScoreData[lePlayerRaceCarIndex]);
-            lpDirectorInput->SetPlayerComboWarningActive(lpScoringOutput->mbComboWarningActive);
-
-            if (BrnReplays::DirectorBridgeStaticLayout* lpScoreLayout =
-                    mDirectorBridgeSerialiser.GetStaticLayout())
+            if (BrnReplays::DirectorBridgeStaticLayout* lpScoreLayout = mDirectorBridgeSerialiser.GetStaticLayout())
             {
-                if (lbPlayerUnbound)
-                    lpScoreLayout->mPlayerScoreData.CopyFromNativeRecord(lpUnboundScore);
-                else
-                    lpScoreLayout->mPlayerScoreData = lpScoringOutput->maCarScoreData[lePlayerRaceCarIndex];
+                lpScoreLayout->mPlayerScoreData = lpGameStateOutput->GetScoringOutputInterface()->maCarScoreData[lePlayerRaceCarIndex];
             }
-            const bool lbComboWarningActive = lpScoringOutput->mbComboWarningActive;
-            if (BrnReplays::DirectorBridgeStaticLayout* lpComboLayout =
-                    mDirectorBridgeSerialiser.GetStaticLayout())
+            const bool lbComboWarningActive = lpGameStateOutput->GetScoringOutputInterface()->mbComboWarningActive;
+            if (BrnReplays::DirectorBridgeStaticLayout* lpComboLayout = mDirectorBridgeSerialiser.GetStaticLayout())
             {
                 lpComboLayout->mbPlayerComboWarningActive = lbComboWarningActive;
             }
 
-            const BrnGameState::GameStateModuleIO::ScoringOutputInterface* const lpEventScoring =
-                lpGameStateOutput->GetScoringOutputInterface();
-            if (lpEventScoring == 0)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpGameStateOutput->GetScoringOutputInterface()", CGS_ASSERT_LOCATION(lpcSource, 256));
-                CgsDev::Assert::EndAssert();
-            }
-            const u8 luPlayerEliminated = lbPlayerUnbound
-                ? static_cast<u8>(static_cast<u64>(lpEventScoring->maCarIds[E_ACTIVE_RACE_CAR_INDEX_COUNT - 1]))
-                : *reinterpret_cast<const u8*>(&lpEventScoring->mabPlayerEliminated[lePlayerRaceCarIndex]);
-            lpDirectorInput->SetPlayerEliminated(luPlayerEliminated);
-            lpDirectorInput->SetModeTimeExpired(
-                !(lpEventScoring->mfModeTimeRemaining > 0.0f) && lpEventScoring->mbTimerActive);
+            CGS_ASSERT_AT(lpGameStateOutput->GetScoringOutputInterface(), "lpGameStateOutput->GetScoringOutputInterface()",
+                          CGS_ARTIST_GAMEBRIDGEGAMESTATETOX_FILE, 256);
+            lpDirectorInput->SetPlayerEliminated(lpGameStateOutput->GetScoringOutputInterface()->mabPlayerEliminated[lePlayerRaceCarIndex]);
+            lpDirectorInput->SetModeTimeExpired(!(lpGameStateOutput->GetScoringOutputInterface()->mfModeTimeRemaining > 0.0f) &&
+                                                lpGameStateOutput->GetScoringOutputInterface()->mbTimerActive);
 
-            s32 liCar = E_ACTIVE_RACE_CAR_INDEX_0;
-            do
+            for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 ++leActiveRaceCarIndex)
             {
-                lpDirectorInput->SetVehicleTeam(static_cast<EActiveRaceCarIndex>(liCar),
-                    static_cast<s32>(lpOnlineScoring->maePlayerTeam[liCar]));
-                ++liCar;
-                if (liCar > E_ACTIVE_RACE_CAR_INDEX_COUNT)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                        CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\BurnoutConstants.h", 39));
-                    CgsDev::Assert::EndAssert();
-                }
+                lpDirectorInput->SetVehicleTeam(leActiveRaceCarIndex,
+                    static_cast<s32>(lpGameStateOutput->GetOnlineScoringOutputInterface()->maePlayerTeam[leActiveRaceCarIndex]));
             }
-            while (liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT);
-            break;
         }
-
-        case BrnReplays::BaseSerialiser::E_MODE_PLAYING_PREPARING:
-        case BrnReplays::BaseSerialiser::E_MODE_RESTORING:
+        else if (mDirectorBridgeSerialiser.IsPreparing() || mDirectorBridgeSerialiser.IsRestoring())
+        {
             mDirectorBridgeSerialiser.SetDataReady(true);
             mDirectorBridgeSerialiser.SetDataRestored(true);
-            break;
-
-        case BrnReplays::BaseSerialiser::E_MODE_PLAYING:
-            if (lpStatic != 0)
+        }
+        else if (mDirectorBridgeSerialiser.IsPlaying() && !mDirectorBridgeSerialiser.IsStalled() && lpStaticLayout != 0)
+        {
+            bool lbPlayerWasTakenDown = false;
+            s32 lePlayerKillerRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+            mDirectorBridgeSerialiser.GetPlayerTakedownInfo(&lbPlayerWasTakenDown, &lePlayerKillerRaceCarIndex);
+            if (lbPlayerWasTakenDown)
             {
-                bool lbPlayerWasTakenDown = false;
-                s32 liKillerIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-                mDirectorBridgeSerialiser.GetPlayerTakedownInfo(&lbPlayerWasTakenDown, &liKillerIndex);
-                if (lbPlayerWasTakenDown)
-                {
-                    if (liKillerIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                    {
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert(
-                            "lePlayerKillerRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ASSERT_LOCATION(lpcSource, 285));
-                        CgsDev::Assert::EndAssert();
-                    }
-                    lpDirectorInput->SetPlayerKiller(static_cast<EActiveRaceCarIndex>(liKillerIndex));
-                }
-                lpDirectorInput->GetGameActionQueue()->Append(lpStatic->mGameActionQueue);
-                const BrnGameState::GameStateModuleIO::CarScoreData& lrReplayScore =
-                    mDirectorBridgeSerialiser.GetPlayerScoreData();
-                lpDirectorInput->SetPlayerScoreFromNativeRecord(reinterpret_cast<const u8*>(&lrReplayScore));
+                CGS_ASSERT_AT(lePlayerKillerRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                              "lePlayerKillerRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_GAMEBRIDGEGAMESTATETOX_FILE, 285);
+                lpDirectorInput->SetPlayerKiller(static_cast<EActiveRaceCarIndex>(lePlayerKillerRaceCarIndex));
             }
-            break;
-
-        default:
-            break;
+            lpDirectorInput->GetGameActionQueue()->Append(lpStaticLayout->mGameActionQueue);
+            lpDirectorInput->SetPlayerScoreData(&mDirectorBridgeSerialiser.GetPlayerScoreData());
         }
 
         mDirectorBridgeSerialiser.Unlock();
@@ -2262,6 +2394,8 @@ namespace BrnGame
             return;
         BrnUpdateSet lUpdateSet = ConstructUpdateSetFromFsm();
         BrnResource::GameDataIO::InputBuffer* lpGDMInput = mpGameDataModuleInputBuffer;
+        // ARTIST 0x823DC518 also takes the output buffer here and keeps it to the live-update test; named as in DoUpdate (DWARF :1983).
+        const BrnResource::GameDataIO::OutputBuffer* lpGDMOutput = mpGameDataModuleOutputBuffer;
         CgsModule::IOHelper<BrnWorldIO::DispatchInputBuffer> lpWorldDispatchInputBuffer(mpUpdateInputBufferStack, "WorldDispatch");
         CgsModule::IOHelper<BrnWorldIO::DispatchOutputBuffer> lpWorldDispatchOutputBuffer(mpUpdateOutputBufferStack, "WorldDispatch");
         CgsModule::IOHelper<RendererIO::InputBuffer> lpRendererInputBuffer(mpUpdateInputBufferStack, "Render");
@@ -2301,10 +2435,10 @@ namespace BrnGame
         CgsModule::LockBuffersForIO(lpEffectsDispatchInputBuffer, mpDirectorOutputBuffer);
         lpEffectsDispatchInputBuffer->SetCameraInput(mpDirectorOutputBuffer->GetCameraOutput());
         CgsModule::UnlockBuffersForIO(lpEffectsDispatchInputBuffer, mpDirectorOutputBuffer);
-        mpGameDataModuleOutputBuffer->LockForRead();
-        if (*mpGameDataModuleOutputBuffer->GetLiveUpdateStatus())
+        lpGDMOutput->LockForRead();
+        if (*lpGDMOutput->GetLiveUpdateStatus())
             lUpdateSet &= static_cast<BrnUpdateSet>(~0x80u);
-        mpGameDataModuleOutputBuffer->UnlockForRead();
+        lpGDMOutput->UnlockForRead();
         mWorldModule.GenerateFrustumQueries(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             lpWorldDispatchInputBuffer, lpWorldDispatchOutputBuffer, &lUpdateSet);
         if (!mbSteppingFrames)
@@ -2742,28 +2876,178 @@ namespace BrnGame
     // bytes are the actual mbStalled and mbPrevStalled, after that base shift.
     void BrnGameModule::OnEndOfUpdateFrame()
     {
-        const bool lbStalled = mbStalled || mbPrevStalled;
-        mEffectsModule.ParticleModuleRef().EndOfFrame(lbStalled);
+        bool lbStallModules = mbStalled || mbPrevStalled;
+        CgsDev::PerfMonCpuMonitorData lMonitorDataDT;
+
+        {
+            DispatchThreadInputBuffer* const lpDispatchThreadInputBuffer = mDispatchThreadInputBufferManager.GetWriteBuffer();
+            CgsDev::PerfMonCpuMonitorData lMonitorDataUT_Sim;
+            CgsDev::PerfMonCpuMonitorData lMonitorDataUT_Render;
+            CgsDev::PerfMonCpuMonitorData lMonitorDataUT_Debug;
+            CgsDev::PerfMonCpuMonitorData lMonitorDataUT_Resource;
+            f32 lfUT_Total;
+            f32 lfDT_Total;
+            f32 lfGpuTotal;
+            bool lbUpdateThreadOver = false;
+            bool lbDispatchThreadOver = false;
+            bool lbGpuOver = false;
+
+            const f32 lfMaxCpuPercentage = 98.0f;   // 0x82039314
+            const f32 lfMaxGpuPercentage = 94.0f;   // 0x82039310
+
+            CgsDev::PerfMonCpu::GetMonitorData(mCpuMonitors.miUT_EachUpdate, &lMonitorDataUT_Sim);
+            CgsDev::PerfMonCpu::GetMonitorData(mCpuMonitors.miUT_RenderAll, &lMonitorDataUT_Render);
+            CgsDev::PerfMonCpu::GetMonitorData(mCpuMonitors.miUT_DebugManager, &lMonitorDataUT_Debug);
+            CgsDev::PerfMonCpu::GetMonitorData(mCpuMonitors.miUT_Resource, &lMonitorDataUT_Resource);
+            CgsDev::PerfMonCpu::GetMonitorData(mCpuMonitors.miDT_DispatchToGpu, &lMonitorDataDT);
+            lfGpuTotal = CgsDev::PerfMonGpu::GetLastTotal();
+
+            lfUT_Total = lMonitorDataUT_Resource.mfCurrentValue + lMonitorDataUT_Debug.mfCurrentValue
+                       + lMonitorDataUT_Render.mfCurrentValue + lMonitorDataUT_Sim.mfCurrentValue;
+            lfDT_Total = lMonitorDataDT.mfCurrentValue;
+
+            if (lfUT_Total > lfMaxCpuPercentage)
+            {
+                lbUpdateThreadOver = true;
+            }
+            if (lfDT_Total > lfMaxCpuPercentage)
+            {
+                lbDispatchThreadOver = true;
+            }
+            if (lfGpuTotal > lfMaxGpuPercentage)
+            {
+                lbGpuOver = true;
+            }
+
+            lpDispatchThreadInputBuffer->SetThreadsOverBudget(lbUpdateThreadOver, lbDispatchThreadOver, lbGpuOver);
+        }
+
+        // One screenshot per performance-monitor page: step to the page, let it settle, take it (DWARF :1355..:1388).
+        if (mbTakeScreenShots)
+        {
+            static s32 _liPerfMonCaptureCountdown = 3;   // 0x82F241F4
+            if (_liPerfMonCaptureCountdown == 3)
+            {
+                CgsDev::DebugInterface lInterface;
+                _liPerfMonCaptureCountdown = 3;
+                if (!lInterface.GetDebugManager().mDebugComponentPerfMonCpu.SetNextPage())
+                {
+                    mbTakeScreenShots = false;
+                    _liPerfMonCaptureCountdown = 3;
+                }
+                else
+                {
+                    --_liPerfMonCaptureCountdown;
+                }
+            }
+            else if (_liPerfMonCaptureCountdown > 0)
+            {
+                --_liPerfMonCaptureCountdown;
+            }
+            else
+            {
+                CgsDev::DebugInterface lInterface;
+                char lacNameBuffer[128];
+                s32 liPageIndex;
+                lInterface.GetDebugManager().mDebugComponentPerfMonCpu.GetCurrentPage(&liPageIndex, lacNameBuffer, sizeof(lacNameBuffer));
+                mRenderModule.DEBUGTriggerScreenShot(lacNameBuffer);
+                _liPerfMonCaptureCountdown = 3;
+            }
+        }
+
+        // The render-metrics camera (X360 only): one sample of the camera, the machine, the build and the render monitors, 0x823DBDEC.
+        if (mbTakeMetrics)
+        {
+            CGS_ASSERT_AT(muRenderMetricsCount < 8, "muRenderMetricsCount < KU_MAX_RENDERMETRICS_SAMPLES", CGS_ARTIST_FILE, 1415);
+
+            maRenderMetricsSamples[muRenderMetricsCount].mCameraPosition = mRecordMetricsCamMatrix.wAxis;
+            maRenderMetricsSamples[muRenderMetricsCount].mLookAt = mRecordMetricsCamMatrix.zAxis;
+            CgsCore::StrCpy(maRenderMetricsSamples[muRenderMetricsCount].macBuildDate, sizeof(maRenderMetricsSamples[muRenderMetricsCount].macBuildDate), __DATE__);
+            CgsCore::StrCpy(maRenderMetricsSamples[muRenderMetricsCount].macBuildTime, sizeof(maRenderMetricsSamples[muRenderMetricsCount].macBuildTime), __TIME__);
+
+            XNADDR lTitleAddress;
+            XNetGetTitleXnAddr(&lTitleAddress);
+            const u8* lauTitleAddress = reinterpret_cast<const u8*>(&lTitleAddress.ina);
+            maRenderMetricsSamples[muRenderMetricsCount].muIP = (static_cast<u32>(lauTitleAddress[0]) << 24) | (static_cast<u32>(lauTitleAddress[1]) << 16) |
+                       (static_cast<u32>(lauTitleAddress[2]) << 8) | static_cast<u32>(lauTitleAddress[3]);
+
+            CgsDev::PerfMonCpuMonitorData lMonitorDataShadowmapNear;
+            CgsDev::PerfMonCpuMonitorData lMonitorDataShadowmapFar;
+            CgsDev::PerfMonCpuMonitorData lMonitorDataEnvmap;
+            CgsDev::PerfMonCpuMonitorData lMonitorDataPreZ;
+            CgsDev::PerfMonCpuMonitorData lMonitorDataWorldOpaque;
+            CgsDev::PerfMonCpuMonitorData lMonitorDataWorldTransparent;
+            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderShadowmapNear, &lMonitorDataShadowmapNear);
+            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderShadowmapFar, &lMonitorDataShadowmapFar);
+            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderEnvmap, &lMonitorDataEnvmap);
+            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderPreZ, &lMonitorDataPreZ);
+            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderWorldOpaque, &lMonitorDataWorldOpaque);
+            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderWorldTransparent, &lMonitorDataWorldTransparent);
+            const f32 lfGpuShadowmap = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderShadowmaps);
+            const f32 lfGpuEnvmap = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderEnvmap);
+            const f32 lfGpuPreZ = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderPreZ);
+            const f32 lfGpuWorldOpaque = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderWorldOpaque);
+            const f32 lfGpuWorldTransparent = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderWorldTransparent);
+
+            maRenderMetricsSamples[muRenderMetricsCount].mfCPUDispatchThread = lMonitorDataDT.mfCurrentValue;
+            maRenderMetricsSamples[muRenderMetricsCount].mfCPUShadowmapNear = lMonitorDataShadowmapNear.mfCurrentValue;
+            maRenderMetricsSamples[muRenderMetricsCount].mfCPUShadowmapFar = lMonitorDataShadowmapFar.mfCurrentValue;
+            maRenderMetricsSamples[muRenderMetricsCount].mfCPUEnvmap = lMonitorDataEnvmap.mfCurrentValue;
+            maRenderMetricsSamples[muRenderMetricsCount].mfCPUPreZ = lMonitorDataPreZ.mfCurrentValue;
+            maRenderMetricsSamples[muRenderMetricsCount].mfCPUWorldOpaque = lMonitorDataWorldOpaque.mfCurrentValue;
+            maRenderMetricsSamples[muRenderMetricsCount].mfCPUWorldTransparent = lMonitorDataWorldTransparent.mfCurrentValue;
+            maRenderMetricsSamples[muRenderMetricsCount].mfGPUShadowmap = lfGpuShadowmap;
+            maRenderMetricsSamples[muRenderMetricsCount].mfGPUEnvmap = lfGpuEnvmap;
+            maRenderMetricsSamples[muRenderMetricsCount].mfGPUPreZ = lfGpuPreZ;
+            maRenderMetricsSamples[muRenderMetricsCount].mfGPUWorldOpaque = lfGpuWorldOpaque;
+            maRenderMetricsSamples[muRenderMetricsCount].mfGPUWorldTransparent = lfGpuWorldTransparent;
+
+            mbTakeMetrics = false;
+            ++muRenderMetricsCount;
+        }
+
+        // Send the samples to the tool's listener, 0x823DC0E8..0x823DC374.
+        if (mbSendMetrics)
+        {
+            EA::GameTalk::GameTalkMessage lMessage("Camera");
+            for (u32 luSample = 0; luSample < muRenderMetricsCount; ++luSample)
+            {
+                lMessage.AddKeyContent("NewRecord", 1, 0, 0);
+                lMessage.AddKeyContent("IP", 1, &maRenderMetricsSamples[luSample].muIP, 4);
+                lMessage.AddKeyContent("LookAt", 1, &maRenderMetricsSamples[luSample].mLookAt, 12);
+                lMessage.AddKeyContent("CameraPos", 1, &maRenderMetricsSamples[luSample].mCameraPosition, 12);
+                lMessage.AddKeyContent("CPUDispatchThreadPercentage", 1, &maRenderMetricsSamples[luSample].mfCPUDispatchThread, 4);
+                lMessage.AddKeyContent("CPUDispatchThreadShadowmapNear", 1, &maRenderMetricsSamples[luSample].mfCPUShadowmapNear, 4);
+                lMessage.AddKeyContent("CPUDispatchThreadShadowmapFar", 1, &maRenderMetricsSamples[luSample].mfCPUShadowmapFar, 4);
+                lMessage.AddKeyContent("CPUDispatchThreadEnvmap", 1, &maRenderMetricsSamples[luSample].mfCPUEnvmap, 4);
+                lMessage.AddKeyContent("CPUDispatchThreadPreZ", 1, &maRenderMetricsSamples[luSample].mfCPUPreZ, 4);
+                lMessage.AddKeyContent("CPUDispatchThreadWorldOpaque", 1, &maRenderMetricsSamples[luSample].mfCPUWorldOpaque, 4);
+                lMessage.AddKeyContent("CPUDispatchThreadWorldTransparent", 1, &maRenderMetricsSamples[luSample].mfCPUWorldTransparent, 4);
+                lMessage.AddKeyContent("GPURenderShadowMap", 1, &maRenderMetricsSamples[luSample].mfGPUShadowmap, 4);
+                lMessage.AddKeyContent("GPURenderEnvmap", 1, &maRenderMetricsSamples[luSample].mfGPUEnvmap, 4);
+                lMessage.AddKeyContent("GPURenderPreZ", 1, &maRenderMetricsSamples[luSample].mfGPUPreZ, 4);
+                lMessage.AddKeyContent("GPURenderWorldOpaque", 1, &maRenderMetricsSamples[luSample].mfGPUWorldOpaque, 4);
+                lMessage.AddKeyContent("GPURenderWorldTransparent", 1, &maRenderMetricsSamples[luSample].mfGPUWorldTransparent, 4);
+            }
+            EA::GameTalk::GameTalkManager::GetInstance()->SendMessage("Tool.RenderMetricsListener", lMessage);
+            muRenderMetricsCount = 0;
+            mbSendMetrics = false;
+        }
+
+        mEffectsModule.ParticleModuleRef().EndOfFrame(lbStallModules);
 
         mDispatchThreadInputBufferManager.Swap();
+        mGuiModule.EndOfFrame();
+        mRenderModule.EndOfFrame(lbStallModules);
+        CgsDev::PerfMonGpu::Swap();
 
-        // ⭐⭐⭐ THE GUI END-OF-FRAME NOTIFY, restored 2026-09-07 -- the SIBLING of the
-        // particle hole above, named by the very same stale banner line, and found the same
-        // way: `BrnGui::GuiModule::EndOfFrame @0x824F1008` was DECLARED NOWHERE, DEFINED
-        // NOWHERE and CALLED BY NOTHING in this tree, which links in silence. The console
-        // calls it HERE, after the dispatch swap and before the renderer's own end-of-frame,
-        // exactly as the pseudocode above shows.
-        //
-        // It is three tail calls: GuiModule::EndOfFrame -> CustomRendererManager::EndOfFrame
-        // (+311952) -> NetworkPlayerImageRenderer::SwapBuffers (+112192), and it is the ONLY
-        // writer of that renderer's two ring cursors. Frozen, they sit at render=1 / copyTo=2
-        // for the life of the process, so a picture RecvEvent copies into slot 2 is read back
-        // from slot 1 and can never appear. Full derivation on the body in BrnGuiModule.cpp.
-        mGuiModule.EndOfFrame();   // X360 @0x823DBBA0 calls it HERE, before mRenderModule's
-
-        mRenderModule.EndOfFrame(lbStalled);
-        CgsDev::PerfMonGpu::Swap(); // ARTIST823DC3F4, after renderer EndOfFrame.
         mbPrevStalled = mbStalled;
+
+        // ARTIST 0x823DC41C calls a folded `return false` leaf (0x827E2F38) when no shutdown is forced; its name is not known, so only
+        // the flag is read here.
+        mbHasGameTerminated = mbForceShutdown;
+
+        // ARTIST 0x823DC444 ends with AutoTestManager::Update (0x823CBD80). It has no body in this tree yet, so the call waits for it.
     }
 
     void BrnGameModule::ResourceUpdateThread(Mutex* /*lpMutex*/)
@@ -2811,11 +3095,9 @@ namespace BrnGame
 
         // 4. the fps state (@0x823BCC24-D44).
         const u64 luNow  = CgsSystem::GetSystemTimerBaseTime();
-        const u64 luFrequency = CgsSystem::GetSystemTimerFrequency();
-
         const f32 lfThreeFrameSeconds =
             static_cast<f32>(luNow - mau64DebugFpsFrameStamps[mu8DebugFpsFrameStampIndex]) /
-            static_cast<f32>(luFrequency);
+            static_cast<f32>(CgsSystem::GetSystemTimerFrequency());
         const f32 lfCurrentFps = 1.0f / (lfThreeFrameSeconds * 0.33333334f);   // flt_820065E0
 
         mfDebugFpsSampleCount = mfDebugFpsSampleCount + 1.0f;
@@ -2824,7 +3106,7 @@ namespace BrnGame
         mu8DebugFpsFrameStampIndex = static_cast<u8>((mu8DebugFpsFrameStampIndex + 1) % 3);
 
         const f32 lfWindowSeconds =
-            static_cast<f32>(luNow - mu64DebugFpsAverageWindowStamp) / static_cast<f32>(luFrequency);
+            static_cast<f32>(luNow - mu64DebugFpsAverageWindowStamp) / static_cast<f32>(CgsSystem::GetSystemTimerFrequency());
         if (lfWindowSeconds > 60.0f)   // flt_82004C6C
         {
             mu64DebugFpsAverageWindowStamp = luNow;
@@ -2836,6 +3118,12 @@ namespace BrnGame
         // 5. queue the overlay under the debug lock (@0x823BCD48: Enter(dword_83019264) -- the
         // same per-manager section ThreadSafeAquire brackets).
         CgsDev::DebugManager* lpDebugManager = CgsDev::DebugManager::ThreadSafeAquire();
+
+        // ARTIST 823BCD48..CF14 inlines the general affine inverse of the
+        // director module's actual graphics view, then records both debug banks below; the inverse comes before
+        // RenderBuildInfo (0x823BCD58..0x823BCE68).
+        const CgsGraphics::Camera& lrCamera = mDirectorModule.GetGraphicsCameraForDebug();
+        const Matrix44Affine lInverseViewMatrix = rw::math::vpu::Inverse(lrCamera.mView);
 
         lpDebugManager->RenderBuildInfo();
 
@@ -2852,10 +3140,6 @@ namespace BrnGame
 
         lpDebugManager->RenderMemory();
 
-        // ARTIST 823BCD48..CF14 inlines the general affine inverse of the
-        // director module's actual graphics view, then records both debug banks.
-        const CgsGraphics::Camera& lrCamera = mDirectorModule.GetGraphicsCameraForDebug();
-        const Matrix44Affine lInverseViewMatrix = rw::math::vpu::Inverse(lrCamera.mView);
         lpDebugManager->Render(lrCamera.GetViewProjectionMatrix(), lInverseViewMatrix.wAxis,
                                lpIm3dDebug, lpIm2dDebug);
 
@@ -3693,10 +3977,6 @@ namespace BrnGame
     void BrnGameModule::BridgeWorldToNetwork(BrnNetwork::BrnNetworkModuleIO::PostSimulationInputBuffer* lpNetworkInput,
                                              const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput)
     {
-        // The console's network in-event ids for the two records posted below.
-        static const s32 KI_NETWORK_IN_EVENT_TELEMETRY             = 16;
-        static const s32 KI_NETWORK_IN_EVENT_LOCAL_PLAYER_CRASHES  = 54;
-
         CGS_STATIC_ASSERT((sizeof(BrnWorld::PlayerVehicleControls) == 60), "PlayerVehicleControls is the console's 60-byte record");
         CGS_STATIC_ASSERT((sizeof(BrnWorldIO::PlayerVehicleControls) == sizeof(BrnWorld::PlayerVehicleControls)),
                       "the world output's PlayerVehicleControls slice spans the real record");
@@ -3710,71 +3990,63 @@ namespace BrnGame
         lpNetworkInput->SetTrafficOutputInterface(lpWorldOutput->GetTrafficNetworkOutputInterface());
         lpNetworkInput->SetCrashOutputInterface(lpWorldOutput->GetCrashNetworkOutputInterface());
 
-        const BrnWorldIO::UpdateOutputBuffer::VehicleManagerOutputInterface::RaceCarCrashEventQueue* lpCrashQueue =
+        const BrnWorldIO::UpdateOutputBuffer::VehicleManagerOutputInterface::RaceCarCrashEventQueue* lpRaceCarCrashQueue =
             lpWorldOutput->GetVehicleManagerOutputInterface()->GetRaceCarCrashEventQueue();
 
-        for (s32 liCrash = 0; liCrash < lpCrashQueue->GetLength(); ++liCrash)
+        for (s32 liRaceCarCrashIndex = 0; liRaceCarCrashIndex < lpRaceCarCrashQueue->GetLength(); ++liRaceCarCrashIndex)
         {
-            const BrnPhysics::Vehicle::RaceCarCrashEvent& lrCrash = lpCrashQueue->GetEvent(liCrash);
-            const EActiveRaceCarIndex leVictimIndex =
-                static_cast<EActiveRaceCarIndex>(lrCrash.mRaceCarVolumeInstanceID.GetEntityIDEntityIndex());
+            const BrnPhysics::Vehicle::RaceCarCrashEvent* lpRaceCarCrashEvent = &lpRaceCarCrashQueue->GetEvent(liRaceCarCrashIndex);
+            const EActiveRaceCarIndex leActiveRaceCarIndex =
+                static_cast<EActiveRaceCarIndex>(lpRaceCarCrashEvent->mRaceCarVolumeInstanceID.GetEntityIDEntityIndex());
 
-            if (leVictimIndex != lpWorldOutput->GetPlayerActiveRaceCarIndex() || !lrCrash.mbIsPrimaryCrash)
+            if (leActiveRaceCarIndex == lpWorldOutput->GetPlayerActiveRaceCarIndex() && lpRaceCarCrashEvent->mbIsPrimaryCrash)
             {
-                continue;
-            }
+                BrnNetwork::BrnNetworkModuleIO::NetworkInLocalPlayerCrashesEvent lLocalPlayerCrashesEvent;
+                BrnNetwork::BrnNetworkModuleIO::NetworkInTelemetryEvent lTeleEvent;
 
-            const CgsSceneManager::EntityId lCrasherId(static_cast<u32>(lrCrash.mCrasherEntityID));
-
-            EActiveRaceCarIndex                         leCrasherIndex;
-            BrnNetwork::BrnNetworkModuleIO::TelemetryData lTelemetry;
-
-            switch (lCrasherId.GetOwner())
-            {
-                case BrnWorld::E_ENTITYTYPE_WORLD:
-                case BrnWorld::E_ENTITYTYPE_WORLD_GRAPHICS:
-                    lTelemetry.Construct(BrnNetwork::E_TELEMETRY_CRASHED_INTO_WORLD);
-                    leCrasherIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-                    break;
-
-                case BrnWorld::E_ENTITYTYPE_RACECAR:
+                switch (CgsSceneManager::EntityId(static_cast<u32>(lpRaceCarCrashQueue->GetEvent(liRaceCarCrashIndex).mCrasherEntityID)).GetOwner())
                 {
-                    const EActiveRaceCarIndex leRaceCarIndex =
-                        static_cast<EActiveRaceCarIndex>(lCrasherId.GetEntityIndex());
-                    if (leRaceCarIndex == leVictimIndex)
+                    case BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE:
+                        lLocalPlayerCrashesEvent.meCrasherRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_CRASHED_INTO_TRAFFIC);
+                        break;
+
+                    case BrnWorld::E_ENTITYTYPE_WORLD:
+                    case BrnWorld::E_ENTITYTYPE_WORLD_GRAPHICS:
+                        lLocalPlayerCrashesEvent.meCrasherRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_CRASHED_INTO_WORLD);
+                        break;
+
+                    case BrnWorld::E_ENTITYTYPE_RACECAR:
                     {
-                        leCrasherIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-                        lTelemetry.Construct(BrnNetwork::E_TELEMETRY_CRASHED_STARTED_SHOWTIME);
+                        const EActiveRaceCarIndex leCrasherActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(
+                            CgsSceneManager::EntityId(static_cast<u32>(lpRaceCarCrashEvent->mCrasherEntityID)).GetEntityIndex());
+                        if (leActiveRaceCarIndex == leCrasherActiveRaceCarIndex)
+                        {
+                            lLocalPlayerCrashesEvent.meCrasherRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                            lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_CRASHED_STARTED_SHOWTIME);
+                        }
+                        else
+                        {
+                            lLocalPlayerCrashesEvent.meCrasherRaceCarIndex = leCrasherActiveRaceCarIndex;
+                            lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_CRASHED_INTO_RACE_CAR);
+                        }
+                        break;
                     }
-                    else
-                    {
-                        leCrasherIndex = leRaceCarIndex;
-                        lTelemetry.Construct(BrnNetwork::E_TELEMETRY_CRASHED_INTO_RACE_CAR);
-                    }
-                    break;
+
+                    default:
+                        // The console leaves the telemetry record unconstructed on this arm.
+                        lLocalPlayerCrashesEvent.meCrasherRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                        CGS_FAIL_AT("Unknown crash type", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeWorldToX.cpp", 437);
+                        break;
                 }
 
-                case BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE:
-                    lTelemetry.Construct(BrnNetwork::E_TELEMETRY_CRASHED_INTO_TRAFFIC);
-                    leCrasherIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-                    break;
+                lTeleEvent.mEventData.AddParameter(lpWorldOutput->GetActiveRaceCarOutputInterface()->GetPlayerPosition());
 
-                default:
-                    // The console leaves the telemetry record unconstructed on this arm.
-                    leCrasherIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-                    CGS_FAIL_AT("Unknown crash type", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeWorldToX.cpp", 437);
-                    break;
+                lpNetworkInput->GetNetworkEventQueue()->AddEvent(lLocalPlayerCrashesEvent);
+                lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent);
+                break;
             }
-
-            lTelemetry.AddParameter(lpWorldOutput->GetActiveRaceCarOutputInterface()->GetPlayerPosition());
-
-            lpNetworkInput->GetNetworkEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&leCrasherIndex),
-                KI_NETWORK_IN_EVENT_LOCAL_PLAYER_CRASHES, static_cast<s32>(sizeof(leCrasherIndex)));
-            lpNetworkInput->GetNetworkEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lTelemetry),
-                KI_NETWORK_IN_EVENT_TELEMETRY, static_cast<s32>(sizeof(lTelemetry)));
-            return;
         }
     }
 }
@@ -3896,27 +4168,24 @@ namespace BrnGame
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_NetworkAIRaceCar);
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_Network);
 
-        CgsModule::IOHelper<BrnNetwork::BrnNetworkModuleIO::PostSimulationInputBuffer> lNetworkInput(
+        CgsModule::IOHelper<BrnNetwork::BrnNetworkModuleIO::PostSimulationInputBuffer> lpNetworkPostSimulationInputBuffer(
             lpInputBufferStack, "NetworkPostSim");
-        BrnNetwork::BrnNetworkModuleIO::PostSimulationInputBuffer* lpNetworkInput = lNetworkInput;
 
-        CgsModule::LockBuffersForIO(lpNetworkInput, lpGameStateOutputBuffer, lpWorldOutputBuffer, lpGuiOutputBuffer);
+        CgsModule::LockBuffersForIO(lpNetworkPostSimulationInputBuffer, lpGameStateOutputBuffer, lpWorldOutputBuffer, lpGuiOutputBuffer);
 
         if ((lUpdateSet & 0x20) == 0)
         {
-            BridgeWorldToNetwork(lpNetworkInput, lpWorldOutputBuffer);
+            BridgeWorldToNetwork(lpNetworkPostSimulationInputBuffer, lpWorldOutputBuffer);
         }
-        BridgeGameStateToNetwork(lpNetworkInput, lpGameStateOutputBuffer);
+        BridgeGameStateToNetwork(lpNetworkPostSimulationInputBuffer, lpGameStateOutputBuffer);
 
-        lpNetworkInput->GetGuiEventQueue()->Append(*lpGuiOutputBuffer->GetOutEventQueue());
-        // [PC HARNESS, not console code] the two-instance LAN test harness posts its next GUI event into
-        // the same queue; inert unless BRN_NET_HOST or BRN_NET_JOIN is set.
-        TranslateGuiEventsToNetworkEvents(lpNetworkInput->GetNetworkEventQueue(),
+        lpNetworkPostSimulationInputBuffer->GetGuiEventQueue()->Append(*lpGuiOutputBuffer->GetOutEventQueue());
+        TranslateGuiEventsToNetworkEvents(lpNetworkPostSimulationInputBuffer->GetNetworkEventQueue(),
                                           lpGuiOutputBuffer->GetOutEventQueue());
 
-        CgsModule::UnlockBuffersForIO(lpNetworkInput, lpGameStateOutputBuffer, lpWorldOutputBuffer, lpGuiOutputBuffer);
+        CgsModule::UnlockBuffersForIO(lpNetworkPostSimulationInputBuffer, lpGameStateOutputBuffer, lpWorldOutputBuffer, lpGuiOutputBuffer);
 
-        mNetworkModule.ProcessAfterSimulation(lpInputBufferStack, lpOutputBufferStack, lpNetworkInput, lUpdateSet);
+        mNetworkModule.ProcessAfterSimulation(lpInputBufferStack, lpOutputBufferStack, lpNetworkPostSimulationInputBuffer, lUpdateSet);
 
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Network);
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_NetworkAIRaceCar);
@@ -3989,14 +4258,37 @@ namespace BrnGame
         const NetIO::NetworkEventQueue* lpNetworkEventQueue = lpNetworkOutput->GetNetworkEventQueue();
         CGS_ASSERT_AT(lpNetworkEventQueue, "lpNetworkEventQueue", CGS_ARTIST_GAMEBRIDGENETWORKTOX_FILE, 349);
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventType = lpNetworkEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        for (s32 liEventType = lpNetworkEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventType = lpNetworkEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventType = lpNetworkEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             switch (liEventType)
             {
+                case NetIO::NetworkOutRestartTrafficEvent::KI_EVENT_TYPE:                   // 43
+                {
+                    const NetIO::NetworkOutRestartTrafficEvent* lpRestartTrafficEvent =
+                        reinterpret_cast<const NetIO::NetworkOutRestartTrafficEvent*>(lpEvent);
+                    CGS_ASSERT_AT(lpRestartTrafficEvent, "lpRestartTrafficEvent", CGS_ARTIST_GAMEBRIDGENETWORKTOX_FILE, 365);
+                    GsIO::RestartTrafficAction lRestartTrafficAction;
+                    CgsCore::MemCpy(lRestartTrafficAction.mau16ActveHulls, lpRestartTrafficEvent->mau16ActveHulls,
+                                sizeof(lRestartTrafficAction.mau16ActveHulls));
+                    lpWorldInput->GetGameActionQueue()->AddGameAction(lRestartTrafficAction);
+                    break;
+                }
+                case NetIO::NetworkOutLocalPlayerDisconnected::KI_EVENT_TYPE:               // 40
+                {
+                    GsIO::LocalPlayerDisconnectedAction lDisconnectedAction;
+                    lpWorldInput->GetGameActionQueue()->AddGameAction(lDisconnectedAction);
+                    break;
+                }
+                case NetIO::NetworkOutPlayerLeftGame::KI_EVENT_TYPE:                        // 24
+                {
+                    GsIO::LocalPlayerLeftGameAction lLeftGameAction;
+                    lpWorldInput->GetGameActionQueue()->AddGameAction(lLeftGameAction);
+                    break;
+                }
                 case NetIO::NetworkOutPlayerChangedCarColourEvent::KI_EVENT_TYPE:           // 19
                 {
                     const NetIO::NetworkOutPlayerChangedCarColourEvent* lpPlayerChangedCarColourEvent =
@@ -4014,47 +4306,18 @@ namespace BrnGame
                 }
                 case NetIO::NetworkPlayerDisconnectedEvent::KI_EVENT_TYPE:                  // 23
                 {
-                    const NetIO::NetworkPlayerDisconnectedEvent* lpPlayerDisconnectedEvent =
+                    const NetIO::NetworkPlayerDisconnectedEvent* lpDisconnected =
                         reinterpret_cast<const NetIO::NetworkPlayerDisconnectedEvent*>(lpEvent);
-                    if (lpPlayerDisconnectedEvent->GetDisconnectStatus() ==
+                    if (lpDisconnected->GetDisconnectStatus() ==
                         NetIO::NetworkPlayerDisconnectedEvent::E_DISCONNECT_STATUS_LOST_CONTACT)
                     {
-                        lpWorldInput->SetLostContact(lpPlayerDisconnectedEvent->GetActiveRaceCarIndex());
+                        lpWorldInput->SetLostContact(lpDisconnected->GetActiveRaceCarIndex());
                     }
-                    else if (lpPlayerDisconnectedEvent->GetDisconnectStatus() ==
+                    else if (lpDisconnected->GetDisconnectStatus() ==
                              NetIO::NetworkPlayerDisconnectedEvent::E_DISCONNECT_STATUS_CONNECTED)
                     {
-                        lpWorldInput->SetRegainedContact(lpPlayerDisconnectedEvent->GetActiveRaceCarIndex());
+                        lpWorldInput->SetRegainedContact(lpDisconnected->GetActiveRaceCarIndex());
                     }
-                    break;
-                }
-                case NetIO::NetworkOutPlayerLeftGame::KI_EVENT_TYPE:                        // 24
-                {
-                    GsIO::LocalPlayerLeftGameAction lLeftGameAction;
-                    lpWorldInput->GetGameActionQueue()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lLeftGameAction),
-                        GsIO::E_ACTION_LOCAL_PLAYER_LEFT_GAME, static_cast<s32>(sizeof(lLeftGameAction)));
-                    break;
-                }
-                case NetIO::NetworkOutLocalPlayerDisconnected::KI_EVENT_TYPE:               // 40
-                {
-                    GsIO::LocalPlayerDisconnectedAction lDisconnectedAction;
-                    lpWorldInput->GetGameActionQueue()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lDisconnectedAction),
-                        GsIO::E_ACTION_LOCAL_PLAYER_DISCONNECTED, static_cast<s32>(sizeof(lDisconnectedAction)));
-                    break;
-                }
-                case NetIO::NetworkOutRestartTrafficEvent::KI_EVENT_TYPE:                   // 43
-                {
-                    const NetIO::NetworkOutRestartTrafficEvent* lpRestartTrafficEvent =
-                        reinterpret_cast<const NetIO::NetworkOutRestartTrafficEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpRestartTrafficEvent, "lpRestartTrafficEvent", CGS_ARTIST_GAMEBRIDGENETWORKTOX_FILE, 365);
-                    GsIO::RestartTrafficAction lRestartTrafficAction;
-                    std::memcpy(lRestartTrafficAction.mau16ActveHulls, lpRestartTrafficEvent->mau16ActveHulls,
-                                sizeof(lRestartTrafficAction.mau16ActveHulls));
-                    lpWorldInput->GetGameActionQueue()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lRestartTrafficAction),
-                        GsIO::E_ACTION_RESTART_TRAFFIC, static_cast<s32>(sizeof(lRestartTrafficAction)));
                     break;
                 }
                 case NetIO::NetworkOutPlayerCarSelectStatus::KI_EVENT_TYPE:                 // 48
