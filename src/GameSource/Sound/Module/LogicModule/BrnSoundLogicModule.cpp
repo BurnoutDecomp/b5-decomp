@@ -139,17 +139,16 @@ namespace
 
 }
 
+// DWARF BrnSoundLogicModule.cpp:108: the collection key of BurnoutGlobalData.bin (ARTIST 0x82F2C9FC -> "292859").
+const char* KPC_GLOBAL_DATA_KEY = "292859";
+
 // ARTIST 0x826978D0. The registrar calls this through the requester vtable.
 void SoundLogicModule::ResourcesAreReady()
 {
-    CGS_ASSERT(meBrnPrepareStage == E_PREPSTAGE_BRIDGE,
-               "mePrepareStage == E_PREPARESTAGE_LOADING_GLOBAL_DATA");
+    CGS_ASSERT_AT(meBrnPrepareStage == E_PREPSTAGE_BRIDGE,
+                  "mePrepareStage == E_PREPARESTAGE_LOADING_GLOBAL_DATA", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 953);
     meBrnPrepareStage = E_PREPSTAGE_STATEMANAGERS;
-    const bool lbResolved = mBurnoutGlobalData.ResolveLoadedCollection();
-    CGS_ASSERT(lbResolved, "mBurnoutGlobalData.IsValid()");
-
-    // Construct establishes the global collection key before resource loading.
-
+    mBurnoutGlobalData.ChangeWithDefault(Attrib::StringToKey(KPC_GLOBAL_DATA_KEY));
 }
 
 // X360 0x826AFF88. Search the per-frame trigger-action table for the entry whose
@@ -265,7 +264,7 @@ void SoundLogicModule::Construct()
     mPreUpdateOutput.mAudioEffectsMessageQueue.Construct();
 
     Io::EaTraxHelper lEaTraxHelper;
-    lEaTraxHelper.SetGlobalDataKey(Attrib::StringToKey("292859"));
+    lEaTraxHelper.SetGlobalDataKey(Attrib::StringToKey(KPC_GLOBAL_DATA_KEY));
     miCommandStreamUsage = 0;
     mFreedStreamBufferIds.Clear();
     mbSeenAnyRivals = false;
@@ -1361,7 +1360,7 @@ void SoundLogicModule::Update(f32 af32GameDt, f32 af32SimDt,
     UpdateFrameInformation(af32SimDt, lpInput, aeUpdateSet, lePlayerCarIndex);
     const Io::RootInputBuffer* lpReadInput = lpInput;
     ProcessGameActionQueue(lePlayerCarIndex, lpReadInput->GetGameActionQueue());
-    ProcessCarDataLoadingQueue(lePlayerCarIndex, lpInput->GetAudioCarDataLoadedQueueForRead());
+    ProcessCarDataLoadingQueue(lePlayerCarIndex, lpInput->GetAudioCarLoadedDataQueue());
     ProcessGameEventQueue(lePlayerCarIndex, lpReadInput->GetGameEventQueue());
     const Io::RootInputBuffer::GuiEventQueue* lpGuiQueue = lpInput->GetGuiEventQueue();
     ProcessGuiEvents(reinterpret_cast<const CgsModule::VariableEventQueue<18432, 16>*>(

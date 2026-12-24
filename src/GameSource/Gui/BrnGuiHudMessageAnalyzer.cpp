@@ -3529,9 +3529,9 @@ void HudMessageAnalyzer::HandleStuntInfo(const GuiEventStuntInfo* lpEvent)
 void HudMessageAnalyzer::HandleStuntsComplete(const GuiEventStuntAllComplete* lpEvent)
 {
     // Non-gating tripwires (cpp:5164/5168; both streamed on the X360, folded static).
-    CGS_ASSERT(lpEvent != NULL, "lpStuntAllCompleteEvent");
+    CGS_ASSERT_AT(lpEvent != NULL, "lpStuntAllCompleteEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5164);
     CGS_ASSERT_AT(lpEvent->meStuntElementType < E_STUNTTYPE_COUNT,
-               "lpStuntAllCompleteEvent->meStuntElementType < E_STUNTTYPE_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3480);
+               "lpStuntAllCompleteEvent->meStuntElementType < E_STUNTTYPE_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5168);
 
     GuiHudMessage lMessage;
     lMessage.Construct("StntAllDone");
@@ -3606,8 +3606,8 @@ namespace
 const char* HudMessageAnalyzer::GetOnlineName(s32 liNetworkPlayerID, bool* lpbValid) const
 {
     // Non-gating tripwires (h:827/828).
-    CGS_ASSERT(liNetworkPlayerID != -1, "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
-    CGS_ASSERT(mpGuiCache != NULL, "mpGuiCache");
+    CGS_ASSERT_AT(liNetworkPlayerID != -1, "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 827);
+    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 828);
 
     const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
         mpGuiCache->GetOnlinePlayerInfo(liNetworkPlayerID);

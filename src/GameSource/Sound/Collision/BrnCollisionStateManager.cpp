@@ -1234,8 +1234,8 @@ BrnSound::Logic::Collision::ScrapeInfo* CollisionStateManager::FindOldestScrapeI
             liOldestIndex = liIndex;
         }
     }
-    CGS_ASSERT(liOldestIndex >= 0 && liOldestIndex < E_MAX_SCRAPE_HISTORY,
-               "liOldestIndex >= 0 && liOldestIndex < E_MAX_SCRAPE_HISTORY");
+    CGS_ASSERT_AT(liOldestIndex >= 0 && liOldestIndex < E_MAX_SCRAPE_HISTORY,
+               "liOldestIndex >= 0 && liOldestIndex < E_MAX_SCRAPE_HISTORY", CGS_ARTIST_FILE, 2992);
     return &maScrapeHistory[liOldestIndex];
 }
 

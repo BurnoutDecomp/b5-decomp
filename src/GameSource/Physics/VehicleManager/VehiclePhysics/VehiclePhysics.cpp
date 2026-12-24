@@ -5595,25 +5595,11 @@ namespace Vehicle
     // ==============================================================================================
     void VehiclePhysics::ClearCrashing()
     {
-        // 0x825D5464..0x825D548C -- the console's own assert, kept verbatim. It is also a genuine
-        // tripwire on this build: it says the only legal caller is a reset that FOLLOWS a crash.
-        CGS_ASSERT(IsCrashing(), "IsCrashing()");
+        CGS_ASSERT_AT(IsCrashing(), "IsCrashing()", CGS_ARTIST_SURFACE_FILE, 7408);   // ARTIST 0x825D5478
 
-        // 0x825D54B0 / 0x825D54B4 -- SimpleVehiclePhysics::ClearCrashing's two stores, which
-        // Breaker inlined here rather than chaining to the base body.
-        mbCrashing               = false;   // +0x710
-        mbStartedFatallyCrashing = false;   // +0x711
-
-        // The intentionally partial effect clears -- see the banner.
-        mSlamEffect.mfSteering         = 0.0f;   // +0x1114
-        mSlamEffect.mfOriginalSteering = 0.0f;   // +0x1118
-        mSlamEffect.mfSlamLife         = 0.0f;   // +0x111C
-        mSlamEffect.mfTotalSlamTime    = 0.0f;   // +0x1120
-        mSlamEffect.mi8SlamNumber      = -1;     // +0x1128
-
-        mShuntEffect.mDirectionPlusDesiredSpeed.SetZero();     // +0x1130 (whole register)
-        mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.y =  0.0f;   // +0x1140 vrlimi128 mask 4 == .y
-        mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x = -1.0f;   // +0x1140 vrlimi128 mask 8 == .x
+        SimpleVehiclePhysics::ClearCrashing();
+        mSlamEffect.Clear();
+        mShuntEffect.Clear();
     }
 
     // the vtable-closure gate `IsIgnoringPassedOnImpulses`
@@ -6866,7 +6852,7 @@ namespace Vehicle
         SimpleVehiclePhysics::SetAttributes(lpAttribs, lpaWheelPositions, lpafWheelRadii);
 
         // ---- this function's own body ----------------------------------------------------------
-        CGS_ASSERT(lpAttribs != 0, "lpAttribs");                 // VehiclePhysics.cpp:410 (0x19A)
+        CGS_ASSERT_AT(lpAttribs != 0, "lpAttribs", CGS_ARTIST_SURFACE_FILE, 410);                 // VehiclePhysics.cpp:410 (0x19A)
         mpAttribs = lpAttribs;                                   // stw r30, 0x720(r31)
         SimpleVehiclePhysics::SetAttributes(lpaWheelPositions, lpafWheelRadii);   // bl @0x8262E1D8
 

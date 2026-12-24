@@ -60,6 +60,7 @@ namespace renderengine
 
 
     class RenderTargetState;
+    class DepthStencilState;
     enum PrimitiveType;
 
     // DWARF device.h:54 (the PS3 dump of renderengine::DrawParameters: m_startVertex, m_vertexCount, m_primitiveType; SetStartVertex
@@ -368,6 +369,8 @@ namespace renderengine
 
         // ARTIST 82B61B38 and the inlined default-state load at 823F926C.
         static void SetState(const RenderTargetState* lpState);
+        // ARTIST 82B61B50, called from ImRendererBase::SetState 827DB5AC.
+        static void SetState(const DepthStencilState* lpState, unsigned int luStencilRef);
         static const RenderTargetState* GetDefaultRenderTargetState() { return m_renderTargetState; }
 
         // ARTIST 82B61F08: remove every texture binding of this resource.

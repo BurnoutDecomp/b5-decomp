@@ -109,7 +109,8 @@ void ChallengeHighScoreEntry::Construct(ChallengeData* lpData)
             SetScore(leScoreType, lpData->GetScore(leScoreType), &lLocalPlayerName);
         }
 
-        CGS_ASSERT(liScoreType + 1 <= E_SCORE_TYPE_COUNT, "leEnumIndex <= E_SCORE_TYPE_COUNT");
+        CGS_ASSERT_AT(liScoreType + 1 <= E_SCORE_TYPE_COUNT, "leEnumIndex <= E_SCORE_TYPE_COUNT",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\streetdata\\BrnChallengeData.h", 56 /* ARTIST 0x823367C0 */);
     }
 }
 

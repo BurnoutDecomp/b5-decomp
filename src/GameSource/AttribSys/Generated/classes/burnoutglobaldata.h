@@ -84,10 +84,9 @@ namespace Gen
         // and every EaTraxHelper accessor asserts on it.
         static const u64 KU_COLLECTION_KEY = 0x34690FE28DBD2FEFull;
 
-        // The sound module is constructed before BurnoutGlobalData.bin is
-        // registered. Rebind the generated instance after the AttribSys load
-        // completion callback, matching SoundLogicModule::ResourcesAreReady.
-        bool ResolveLoadedCollection();
+        // DWARF burnoutglobaldata.h:40 ChangeWithDefault(Attribute::Key): rebinds the instance to the collection of that
+        // key, or to the class's default one (ARTIST 0x82697930..0x82697958, inlined in SoundLogicModule::ResourcesAreReady).
+        void ChangeWithDefault(u64 luCollectionKey);
     };
 
     // The class key as ARTIST builds it (0x827DC9DC.. `lis 0x52e5 / ori 0x1383 / lis 0x3fa / ori 0xc7f3 /
@@ -252,18 +251,10 @@ namespace Gen
         return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
     }
 
-    inline bool burnoutglobaldata::ResolveLoadedCollection()
+    inline void burnoutglobaldata::ChangeWithDefault(u64 luCollectionKey)
     {
-        static const u64 KU_BURNOUTGLOBALDATA_CLASS_KEY =
-            0x03FAC7F352E51383ull;
-        // BurnoutGlobalData.bin contains one collection for this class.  The
-        // X360 constructor receives this key through r4 (the runtime
-        // mGlobalDataKey); it is not the zero/default collection.  The value is
-        // read directly from that vault's CollectionLoadData export.
-        Collection* lpCollection =
-            FindCollection(KU_BURNOUTGLOBALDATA_CLASS_KEY, KU_COLLECTION_KEY);
-        Change(lpCollection);
-        return lpCollection != 0;
+        static const u64 KU_BURNOUTGLOBALDATA_CLASS_KEY = 0x03FAC7F352E51383ull;
+        Change(FindCollectionWithDefault(KU_BURNOUTGLOBALDATA_CLASS_KEY, luCollectionKey));
     }
 }
 }

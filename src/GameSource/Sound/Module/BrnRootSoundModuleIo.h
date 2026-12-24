@@ -391,7 +391,7 @@ namespace Io
         // root input's own audio-car-loaded queue @ +0xED50 -- BridgeWorldToSound's
         // append target. DWARF name GetAudioCarLoadedDataQueue (h:186).
         AudioCarLoadedDataQueue* GetAudioCarLoadedDataQueue();
-        const AudioCarLoadedDataQueue* GetAudioCarDataLoadedQueueForRead() const;
+        const AudioCarLoadedDataQueue* GetAudioCarLoadedDataQueue() const;
 
     private:
         u8 maPad0[0x004 - sizeof(CgsModule::IOBuffer)];                               // base end -> +0x00004

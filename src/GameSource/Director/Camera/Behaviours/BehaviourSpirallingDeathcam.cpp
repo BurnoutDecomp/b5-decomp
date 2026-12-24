@@ -327,8 +327,9 @@ void BehaviourSpirallingDeathcam::SetParameters(const Parameters* lpParameters)
 // ----------------------------------------------------------------------------
 void BehaviourSpirallingDeathcam::SetParameters(const Behaviour::Parameters* lpParameters)
 {
-    CGS_ASSERT(lpParameters->GetType() == eBehaviourSpirallingDeathcam,
-               "lpParameters->GetType() == eBehaviourSpirallingDeathcam");   // .cpp:254
+    CGS_ASSERT_AT(lpParameters->GetType() == eBehaviourSpirallingDeathcam,
+                  "lpParameters->GetType() == eBehaviourSpirallingDeathcam",
+                  "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourSpirallingDeathCam.cpp", 254 /* ARTIST 0x821FB5C8 */);
     mpParameters = static_cast<const Parameters*>(lpParameters);
 }
 

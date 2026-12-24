@@ -183,7 +183,7 @@ OutputBuffer_PreScene::GetSceneInputInterface()
 const OutputBuffer_PreScene::SceneInputInterface*
 OutputBuffer_PreScene::GetSceneInputInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 285);
     return &mSceneInputInterface;
 }
 
@@ -305,7 +305,7 @@ OutputBuffer_PostScene::Construct()
 const OutputBuffer_PostScene::SceneCoarseQueryQueue*
 OutputBuffer_PostScene::GetSceneCoarseQueryQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 382);
     return &mSceneCoarseQueryQueue;
 }
 
@@ -322,7 +322,7 @@ OutputBuffer_PostScene::GetSceneCoarseQueryQueue()
 const OutputBuffer_PostScene::SceneFineLineTestQueue*
 OutputBuffer_PostScene::GetSceneFineLineTestQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 385);
     return &mSceneFineLineTestQueue;
 }
 
@@ -365,7 +365,7 @@ OutputBuffer_PostScene::GetAIModuleRequestInterface() const
 const RaceCarToTrafficInterface*
 OutputBuffer_PostScene::GetRaceCarToTrafficInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 391);
     return &mRaceCarToTrafficInterface;
 }
 
@@ -500,7 +500,7 @@ OutputBuffer_PrePhysics::GetVehicleInputInterface()
 const OutputBuffer_PreScene::VehicleInputInterface*
 OutputBuffer_PrePhysics::GetVehicleInputInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 479);
     return &mVehicleInputInterface;
 }
 
@@ -928,7 +928,7 @@ InputBuffer_PreScene::GetActivePaybackAggressor() const
 const BrnWorld::PlayerVehicleControls*
 InputBuffer_PreScene::GetPlayerVehicleControls() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 160);
     return &mPlayerVehicleControls;
 }
 

@@ -120,9 +120,9 @@ namespace ModelIO
     // X360 0x824F75E0: write-lock (bit 3) handle to the load-notification queue (this+0x15034)
     // -- the accessor GuiModule::Update @0x82527A58 uses for its single-record notification
     // forwards (events 14/16/481) and the update-tail Clear.
-    OutputBuffer::GuiNotificationQueue* OutputBuffer::GetLoadNotificationsNonConst()
+    OutputBuffer::GuiNotificationQueue* OutputBuffer::GetLoadNotifications()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 331);
         return &mLoadNotifications;
     }
 

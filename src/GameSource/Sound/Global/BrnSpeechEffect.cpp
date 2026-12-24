@@ -310,6 +310,9 @@ bool SpeechEffect::PlaySpeech(const Attrib::RefSpec& lSpeechStream, bool lbSendV
 
 bool SpeechEffect::PlaySpeech(const Attrib::Gen::languagestreamconfiguration& lSpeechStream, bool lbSendVOFinishedMessage)
 {
+    CGS_ASSERT_AT(lSpeechStream.IsValid(), "lSpeechStream.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 952);
+    CGS_ASSERT_AT(lSpeechStream.Num_ContentSpecs() == AttribSys::Enums::eLanguage::Count,
+        "lSpeechStream.Num_ContentSpecs() == AttribSys::Enums::eLanguage::Count", BRN_SPEECHEFFECT_CPP_FILE, 953);
     const u32 luContentSpec = lSpeechStream.ContentSpecs(static_cast<u32>(meLanguage));
     if (luContentSpec != 0)
     {

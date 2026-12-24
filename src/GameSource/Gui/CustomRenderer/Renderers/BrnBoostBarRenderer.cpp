@@ -167,20 +167,6 @@ const f32 BoostBarRenderer::KF_BOOST_2X_THRESHOLD              = 40.0f;         
 const f32 BoostBarRenderer::KF_BOOST_3X_THRESHOLD              = 70.0f;         // 0x82054EF8
 const f32 BoostBarRenderer::KF_BOOST_ADDITION_HACK             = 1.5f;          // 0x82054EFC
 
-// The per-type constant pairs, boost-type indexed (the ForceSet(EBoostType) switch).
-static const Vector3* const KAPV3_INNER_BY_TYPE[3] =
-{
-    &KV3_BOOSTTYPE_DANGER_INNER_COLOUR,
-    &KV3_BOOSTTYPE_AGGRESSION_INNER_COLOUR,
-    &KV3_BOOSTTYPE_STUNT_INNER_COLOUR,
-};
-static const Vector3* const KAPV3_OUTER_BY_TYPE[3] =
-{
-    &KV3_BOOSTTYPE_DANGER_OUTER_COLOUR,
-    &KV3_BOOSTTYPE_AGGRESSION_OUTER_COLOUR,
-    &KV3_BOOSTTYPE_STUNT_OUTER_COLOUR,
-};
-
 // ---------------------------------------------------------------------------------------------
 // BoostBarRenderer -- construction / lifecycle
 // ---------------------------------------------------------------------------------------------
@@ -470,10 +456,31 @@ void BoostBarRenderer::HandleFirstEvent(const GuiEventBoostInfo* lpBoostBarInfo)
 // overload's stores. A type outside danger/aggression/stunt is a no-op.
 void BoostBarRenderer::ForceSetBoostBarColours(BrnWorld::EBoostType leType)
 {
-    if (leType < BrnWorld::E_BOOST_TYPE_DANGER || leType > BrnWorld::E_BOOST_TYPE_STUNT)
-        return;
+    Vector3 lv3OuterColour;
+    Vector3 lv3InnerColour;
 
-    ForceSetBoostBarColours(*KAPV3_INNER_BY_TYPE[leType], *KAPV3_OUTER_BY_TYPE[leType]);
+    switch (leType)
+    {
+    case BrnWorld::E_BOOST_TYPE_AGGRESSION:
+        lv3OuterColour = KV3_BOOSTTYPE_AGGRESSION_OUTER_COLOUR;
+        lv3InnerColour = KV3_BOOSTTYPE_AGGRESSION_INNER_COLOUR;
+        break;
+
+    case BrnWorld::E_BOOST_TYPE_DANGER:
+        lv3OuterColour = KV3_BOOSTTYPE_DANGER_OUTER_COLOUR;
+        lv3InnerColour = KV3_BOOSTTYPE_DANGER_INNER_COLOUR;
+        break;
+
+    case BrnWorld::E_BOOST_TYPE_STUNT:
+        lv3OuterColour = KV3_BOOSTTYPE_STUNT_OUTER_COLOUR;
+        lv3InnerColour = KV3_BOOSTTYPE_STUNT_INNER_COLOUR;
+        break;
+
+    default:
+        return;
+    }
+
+    ForceSetBoostBarColours(lv3InnerColour, lv3OuterColour);
 }
 
 // Faithful port of X360 @0x82446970: all three outer slots take the outer colour, all three

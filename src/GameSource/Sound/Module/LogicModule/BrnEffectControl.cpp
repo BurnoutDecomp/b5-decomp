@@ -56,8 +56,8 @@ const char* BrnEffectControl::GetTypeName() const
 void BrnEffectControl::ResourcesAreReady()
 {
     mbHasLoadedData = true;
-    CGS_ASSERT(GetAttachState() == CgsSound::Logic::EffectBase::E_ATTACH_STATE_WAITING_FOR_DATA,
-               "GetAttachState() == E_ATTACH_STATE_WAITING_FOR_DATA");
+    CGS_ASSERT_AT(GetAttachState() == CgsSound::Logic::EffectBase::E_ATTACH_STATE_WAITING_FOR_DATA,
+               "GetAttachState() == E_ATTACH_STATE_WAITING_FOR_DATA", "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnEffectControl.h", 223);
     meAttachState = CgsSound::Logic::EffectBase::E_ATTACH_STATE_PREPARING;
 }
 

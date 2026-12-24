@@ -446,16 +446,16 @@ PassbyStateManager::DynamicPropByCache::Find( const CgsSceneManager::EntityId& l
 PassbyStateManager::DynamicPropByCache::Item*
 PassbyStateManager::DynamicPropByCache::Insert( f32 lfTimeStamp, const CgsSceneManager::EntityId& lId )
 {
-    CGS_ASSERT( Find( lId ) == 0, "Find( lEntity ) == 0" );
+    CGS_ASSERT_AT( Find( lId ) == 0, "Find( lEntity ) == 0",
+        "..\\..\\..\\GameSource\\Sound/Passby/BrnPassbyStateManager.h", 163 );   // ARTIST 0x82697604
     for( u32 luIndex = 0; luIndex < PassbyStateManager::KU_DYNAMIC_PROP_CACHE_SIZE; ++luIndex )
     {
-        Item& lrItem = maItems[ luIndex ];
-        if( !lrItem.mbActive )
+        if( !maItems[ luIndex ].mbActive )
         {
-            lrItem.mfTimeStamp = lfTimeStamp;
-            lrItem.mbActive = true;
-            lrItem.mId = lId;
-            return &lrItem;
+            maItems[ luIndex ].mfTimeStamp = lfTimeStamp;
+            maItems[ luIndex ].mId = lId;
+            maItems[ luIndex ].mbActive = true;
+            return &maItems[ luIndex ];
         }
     }
     return 0;

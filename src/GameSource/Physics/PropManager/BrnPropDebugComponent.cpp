@@ -54,6 +54,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // ARTIST assert locations
 #include "GameShared/GameClasses/Development/CgsStrStream.h"           // CgsDev::StrStream
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"
 #include "GameSource/Physics/PropManager/BrnPropManager.h"
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"      // GetNumberOfPropTypes, KU_MAX_PROP_TYPES
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/PropManager/BrnPropDebugComponent.cpp"
@@ -197,6 +198,35 @@ namespace Props
     }
 
     // X360 0x82628EB0.
+    // DWARF BrnPropDebugComponent.cpp:126; ARTIST 0x825BADE0: the world contacts of the last frame, two points, the line
+    // between them and the normal.
+    void PropDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDebug3DRender)
+    {
+        if (mbRenderWorldContacts)
+        {
+            if (mpPropManager->mpDebugWorldContacts != 0)
+            {
+                s32 liIndex;
+                s32 liNumToRender = rw::core::stdc::Min(PropManager::KI_MAX_DEBUG_WORLD_CONTACTS,
+                                                        mpPropManager->miNumDebugWorldContacts);
+                for (liIndex = 0; liIndex < liNumToRender; ++liIndex)
+                {
+                    lpDebug3DRender->DrawPoint(mpPropManager->mpDebugWorldContacts[liIndex].mPoint0,
+                                               rw::RGBA(255, 255, 0, 255));
+                    lpDebug3DRender->DrawPoint(mpPropManager->mpDebugWorldContacts[liIndex].mPoint1,
+                                               rw::RGBA(255, 0, 255, 255));
+                    lpDebug3DRender->DrawLine(mpPropManager->mpDebugWorldContacts[liIndex].mPoint0,
+                                              mpPropManager->mpDebugWorldContacts[liIndex].mPoint1,
+                                              rw::RGBA(255, 255, 255, 255));
+                    lpDebug3DRender->DrawArrow(mpPropManager->mpDebugWorldContacts[liIndex].mPoint0,
+                                               mpPropManager->mpDebugWorldContacts[liIndex].mPoint0 +
+                                                   mpPropManager->mpDebugWorldContacts[liIndex].mNormal,
+                                               rw::RGBA(255, 0, 0, 255));
+                }
+            }
+        }
+    }
+
     void PropDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
     {
         if (mbRenderStats)

@@ -1108,7 +1108,9 @@ const Behaviour::Parameters* BehaviourRoadRunner::GetParameters() const
 
 void BehaviourRoadRunner::SetParameters(const Behaviour::Parameters* lpParameters)
 {
-    SetParameters(static_cast<const Parameters*>(lpParameters));
+    CGS_ASSERT_AT(lpParameters->GetType() == eBehaviourRoadRunner,
+                  "lpParameters->GetType() == eBehaviourRoadRunner", CGS_ARTIST_FILE, 1187 /* ARTIST 0x821FB0F8 */);
+    mpParameters = static_cast<const Parameters*>(lpParameters);
 }
 
 // ARTIST 0x821F5550: the tag assert (BrnBehaviourRoadRunner.h:314, the header inline) and the

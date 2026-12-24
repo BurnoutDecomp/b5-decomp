@@ -96,7 +96,7 @@ void CameraReference::Setup(BehaviourHelperIndex lBehaviourHelperIndex,
 // ----------------------------------------------------------------------------
 void CameraReference::Setup(Camera lCamera)
 {
-    CGS_ASSERT(meType == E_TYPE_INVALID, "meType == E_TYPE_INVALID");
+    CGS_ASSERT_AT(meType == E_TYPE_INVALID, "meType == E_TYPE_INVALID", CGS_ARTIST_FILE, 79);   // ARTIST 0x8223EA38
 
     meType  = E_TYPE_CACHED;
     mCamera = lCamera;

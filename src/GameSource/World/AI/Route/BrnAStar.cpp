@@ -502,15 +502,15 @@ void AStar::Compute()
 // named worker BuildRoute(AStarNode*, Route*); RouteMapModule::ProcessRaceRoute calls it.)
 void AStar::BuildRoute(Route* lpOutRoute)
 {
-    CGS_ASSERT(meRouteStatus != Route::E_STATUS_UNINITIALISED,
-               "meRouteStatus != Route::E_STATUS_UNINITIALISED");
-    CGS_ASSERT(!mbInProgress, "!mbInProgress");
+    CGS_ASSERT_AT(meRouteStatus != Route::E_STATUS_UNINITIALISED,
+               "meRouteStatus != Route::E_STATUS_UNINITIALISED", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 434);
+    CGS_ASSERT_AT(!mbInProgress, "!mbInProgress", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 435);
 
     lpOutRoute->SetStatus(static_cast<Route::Status>(meRouteStatus));
 
     if (meRouteStatus != Route::E_STATUS_BLOCKED)
     {
-        CGS_ASSERT(mpBestNode != 0, "mpBestNode != NULL");
+        CGS_ASSERT_AT(mpBestNode != 0, "mpBestNode != NULL", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 441);
         BuildRoute(mpBestNode, lpOutRoute);
     }
 }

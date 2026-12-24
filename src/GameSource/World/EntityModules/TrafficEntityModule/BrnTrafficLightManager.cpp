@@ -297,20 +297,20 @@ void TrafficLightManager::RenderLightsForHull(const Hull* lpHull, const TrafficL
                                               Vector3 lCameraPosition, Vector3 lCameraDirection,
                                               VecFloat lfCullDistSq) const
 {
-    CGS_ASSERT(lpHull, "lpHull");                                                        // .cpp:296
-    CGS_ASSERT(lpTrafficLightData, "lpTrafficLightData");                                // .cpp:297
+    CGS_ASSERT_AT(lpHull, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 296);                                                        // .cpp:296
+    CGS_ASSERT_AT(lpTrafficLightData, "lpTrafficLightData", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 297);                                // .cpp:297
 
     if (mbCountdownLights)
     {
-        CGS_ASSERT(meCountdownState != E_TRAFFICLIGHTSTATE_COUNT,
-                   "meCountdownState != E_TRAFFICLIGHTSTATE_COUNT");                      // .cpp:301
+        CGS_ASSERT_AT(meCountdownState != E_TRAFFICLIGHTSTATE_COUNT,
+                   "meCountdownState != E_TRAFFICLIGHTSTATE_COUNT", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 301);                      // .cpp:301
         const u32 luActiveStates = 1u << meCountdownState;
 
         for (u32 luInstance = lpHull->muFirstTrafficLight; luInstance < lpHull->muLastTrafficLight; ++luInstance)
         {
             const TrafficLightRuntimeState* lpLightState =
                 GetLightState(luInstance);
-            CGS_ASSERT(lpLightState, "lpLightState");                                      // .cpp:309
+            CGS_ASSERT_AT(lpLightState, "lpLightState", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 309);                                      // .cpp:309
             if (!lpLightState->IsSmashed())
             {
                 lpTrafficLightData->RenderCoronasForInstance(luInstance, luActiveStates, lpCoronaSubmissionInterface,
@@ -324,7 +324,7 @@ void TrafficLightManager::RenderLightsForHull(const Hull* lpHull, const TrafficL
         {
             const TrafficLightRuntimeState* lpLightState =
                 GetLightState(luInstance);
-            CGS_ASSERT(lpLightState, "lpLightState");                                      // .cpp:327
+            CGS_ASSERT_AT(lpLightState, "lpLightState", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 327);                                      // .cpp:327
             if (!lpLightState->IsSmashed())
             {
                 lpTrafficLightData->RenderCoronasForInstance(luInstance, lpLightState->GetLightState(),

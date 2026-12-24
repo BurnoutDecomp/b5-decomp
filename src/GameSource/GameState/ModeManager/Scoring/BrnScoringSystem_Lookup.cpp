@@ -83,11 +83,11 @@ CarData* ScoringSystem::GetCarData(BrnNetwork::NetworkPlayerID lID)
     return NULL;
 }
 
-// X360 0x8231DD88 (const twin, by network id).
+// X360 0x823633A0 (const twin, by network id).
 const CarData* ScoringSystem::GetCarData(BrnNetwork::NetworkPlayerID lID) const
 {
     CGS_ASSERT_AT(lID != CgsNetwork::K_INVALID_PLAYER_ID,
-                  "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2832);
+                  "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2851);
 
     for (GameStateModuleIO::EPlayerScoringIndex leSlot = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
          leSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leSlot++)

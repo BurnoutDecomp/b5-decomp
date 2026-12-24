@@ -264,7 +264,7 @@ namespace PropEntityIO
     // X360 0x827A1D60 (R, line 734) -- read-lock; the hit-overhead-sign queue (console +0x7B0).
     const OutputBuffer_PostPhysics::HitOverheadSignQueue* OutputBuffer_PostPhysics::GetHitOverheadSignQueue() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 734);
         return &mHitOverheadSignQueue;
     }
 

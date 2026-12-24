@@ -4748,6 +4748,39 @@ namespace Vehicle
         return maRaceCarVehicles[liRaceCarIndex].IsCrashing();                     // lbz 0xE50(rec)
     }
 
+    // =============================================================================================
+    // ForceRaceCarCrash (6-arg overload)  @0x82635B00  (28 insns; DWARF h:1242)
+    //
+    //   0x82635B10..B28  lbz 0xE50(this + 0x1460*r8) -> maRaceCarVehicles[idx].mbCrashing ; bne -> return
+    //   0x82635B2C..B58  ld (this + 8*(idx + 0x155C)) ; srdi 32 -> r4 = maRaceCarHandlingBodyIDs[idx] high word (the victim)
+    //                    r5 = r9 (the EntityId argument -- the WORLD id, as the aggressor)
+    //                    v1 = v2 = 0 ; r6..r9 = the four interfaces ; r10 = -1 (E_TAKEDOWN_NONE)
+    //   0x82635B5C       bl SetRaceCarCrashing
+    // The 5-arg overload (BrnVehicleManager_UpdateVehiclePhysics.cpp) is the same commit with the
+    // car as its own aggressor plus the two invulnerability clears; this one has neither.
+    // =============================================================================================
+    void VehicleManager::ForceRaceCarCrash(
+        BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
+        VehicleManagerOutputInterface* lpVehicleManagerOutputInterface,
+        VehicleOutputInterface* lpVehicleOutputInterface,
+        BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
+        EActiveRaceCarIndex leRaceCarIndex,
+        CgsSceneManager::EntityId lAggressorEntityId)
+    {
+        if (!maRaceCarVehicles[leRaceCarIndex].IsCrashing())                                       // lbz 0xE50 gate
+        {
+            SetRaceCarCrashing(CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[leRaceCarIndex]).GetEntityId(),
+                               lAggressorEntityId,                                                 // mr r5, r9
+                               rw::math::vpu::GetVector3_Zero(),                                   // v1 (vmr)
+                               rw::math::vpu::GetVector3_Zero(),                                   // v2 (vspltisw 0)
+                               lpRequestOutputInterface,
+                               lpVehicleManagerOutputInterface,
+                               lpVehicleOutputInterface,
+                               lpDeformationInterface,
+                               BrnGameState::E_TAKEDOWN_NONE);                                     // li r10, -1
+        }
+    }
+
     // ------------------------------------------------------------------------------------
     // ForceRaceCarCrash (5-arg overload)  @0x82635B78  (34 insns) -- see the identity
     // banner at the top of this file.
@@ -4774,35 +4807,9 @@ namespace Vehicle
         maRaceCarDrivers[leRaceCarIndex].SetInvulnerableToVehicles(false);   // stb 0, +0x7C
         maRaceCarDrivers[leRaceCarIndex].SetInvulnerableToWorld(false);      // stb 0, +0x7D
 
-        if (!maRaceCarVehicles[leRaceCarIndex].IsCrashing())                 // lbz 0xE50 gate
-        {
-            // RigidBodyId keeps the EntityId in its HIGH 32 bits (ld ; srdi 32).
-            const u32 luEntityId =
-                static_cast<u32>(maRaceCarHandlingBodyIDs[leRaceCarIndex] >> 32);
-
-            // CAST RETIRED 2026-08-11 (consolidation wave). SetRaceCarCrashing's committed
-            // declaration used to type its output-interface parameter
-            // BrnGameState::GameStateModuleIO::VehicleOutputInterface* -- a fork type that does
-            // not exist in the DWARF at all -- while the DWARF (BrnVehicleManager.h:1218) and
-            // this function's own signature use the BrnPhysics::Vehicle::VehicleOutputInterface
-            // this TU carries (mangle `...PNS0_22VehicleOutputInterfaceE...`, NS0_ ==
-            // BrnPhysics::Vehicle). The declaration is re-typed, so the pointer passes straight
-            // through.
-            // The manager decl's EntityId is BrnCommonTypes' packed-id POD (`{ u32 muValue; }`).
-            CgsSceneManager::EntityId lVictimId;
-            lVictimId = luEntityId;
-            const Vector3 lvZero(0.0f, 0.0f, 0.0f);
-            SetRaceCarCrashing(
-                lVictimId,
-                lVictimId,
-                lvZero,
-                lvZero,
-                lpRequestOutputInterface,
-                lpVehicleManagerOutputInterface,
-                lpVehicleOutputInterface,
-                lpDeformationInterface,
-                static_cast<BrnGameState::ETakedownType>(-1));               // li r10, -1
-        }
+        ForceRaceCarCrash(lpRequestOutputInterface, lpVehicleManagerOutputInterface, lpVehicleOutputInterface,
+                          lpDeformationInterface, leRaceCarIndex,
+                          CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[leRaceCarIndex]).GetEntityId());   // its own entity id
     }
 
     // ------------------------------------------------------------------------------------

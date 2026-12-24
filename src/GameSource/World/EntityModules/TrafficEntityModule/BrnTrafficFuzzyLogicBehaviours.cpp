@@ -231,8 +231,8 @@ namespace Fuzzy
     // Case-insensitive index of lpcString in the list, or -1.
     s32 _FindStringInList(const char* lpcString, const char** lpacStringList, s32 liNumStrings)
     {
-        CGS_ASSERT(lpcString != 0, "lpcString");
-        CGS_ASSERT(lpacStringList != 0, "lpacStringList");
+        CGS_ASSERT_AT(lpcString != 0, "lpcString", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 440);
+        CGS_ASSERT_AT(lpacStringList != 0, "lpacStringList", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 441);
 
         for (s32 liIndex = 0; liIndex < liNumStrings; ++liIndex)
         {

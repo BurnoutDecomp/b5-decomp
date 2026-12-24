@@ -46,6 +46,7 @@ namespace BrnResource
         DLCManager* const lpManager = static_cast<DLCManager*>(lpContext);
         CGS_STATIC_ASSERT((__alignof(XCONTENT_DATA) == 4), "XCONTENT_DATA alignment");
         CGS_ALIGN(4) u8 lacTempBuffer[0x2000];
+        DWORD luRequiredBufferSize = 0;
         u32 luPriorPackageCount;
 
         {
@@ -56,82 +57,78 @@ namespace BrnResource
         if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Creating DLC enumerator\n";
 
-        DWORD luRequiredBufferSize = 0;
         HANDLE lhEnumerator;
         const DWORD luEnumeratorError = XContentCreateEnumerator(
             0, 0, 2, 0, 1, &luRequiredBufferSize, &lhEnumerator);
 
-        if (luEnumeratorError == 0)
+        if (luEnumeratorError != 0)
         {
-            CGS_ASSERT(luRequiredBufferSize <= static_cast<DWORD>(sizeof(lacTempBuffer)),
-                       "luRequiredBufferSize <= sizeof(lacTempBuffer)");
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "Failed to create enumerator with error: "
+                                            << static_cast<s32>(luEnumeratorError) << "\n";
+            return 0;
+        }
 
-            u32 luQualifiedPackageCount = 0;
-            do
+        CGS_ASSERT_AT(luRequiredBufferSize <= sizeof(lacTempBuffer), "luRequiredBufferSize <= sizeof(lacTempBuffer)",
+                      "..\\..\\..\\GameSource\\Resource/BrnDLCManager.cpp", 735);   // ARTIST 0x82665B48
+
+        u32 luQualifiedPackageCount = 0;
+        DWORD luItemsReturned;
+        do
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "Enumerating DLC\n";
+
+            XEnumerate(lhEnumerator, lacTempBuffer,
+                       static_cast<u32>(sizeof(lacTempBuffer)),
+                       &luItemsReturned, 0);
+            XCONTENT_DATA* const lpContentRecords =
+                reinterpret_cast<XCONTENT_DATA*>(lacTempBuffer);
+            for (u32 liRecord = 0; liRecord < luItemsReturned; ++liRecord)
             {
-                if (CgsDev::Message::gxMessageFilterFlags & 1)
-                    *CgsDev::Log::gpDebugPrint << "Enumerating DLC\n";
+                XCONTENT_DATA& lContent = lpContentRecords[liRecord];
+                char lacFileName[43];
+                std::memcpy(lacFileName, lContent.szFileName, sizeof(lacFileName));
+                lacFileName[42] = 0;
 
-                DWORD luItemsReturned;
-                XEnumerate(lhEnumerator, lacTempBuffer,
-                           static_cast<u32>(sizeof(lacTempBuffer)),
-                           &luItemsReturned, 0);
-                if (luItemsReturned == 0)
-                    break;
-
-                XCONTENT_DATA* const lpContentRecords =
-                    reinterpret_cast<XCONTENT_DATA*>(lacTempBuffer);
-                for (u32 liRecord = 0; liRecord < luItemsReturned; ++liRecord)
+                if (lContent.dwContentType == 2)
                 {
-                    XCONTENT_DATA& lContent = lpContentRecords[liRecord];
-                    char lacFileName[43];
-                    std::memcpy(lacFileName, lContent.szFileName, sizeof(lContent.szFileName));
-                    lacFileName[42] = 0;
-
-                    if (lContent.dwContentType == 2)
+                    XDEVICE_DATA lDeviceData;
+                    XContentGetDeviceData(lContent.DeviceID, &lDeviceData);
+                    if (lDeviceData.DeviceType == 1)
                     {
-                        XDEVICE_DATA lDeviceData;
-                        XContentGetDeviceData(lContent.DeviceID, &lDeviceData);
-                        if (lDeviceData.DeviceType == 1)
-                        {
-                            if (CgsDev::Message::gxMessageFilterFlags & 1)
-                                *CgsDev::Log::gpDebugPrint
-                                    << "Marketplace content found on hard disk at "
-                                    << lacFileName << "\n";
+                        if (CgsDev::Message::gxMessageFilterFlags & 1)
+                            *CgsDev::Log::gpDebugPrint
+                                << "Marketplace content found on hard disk at "
+                                << lacFileName << "\n";
 
-                            if (luQualifiedPackageCount >= luPriorPackageCount)
+                        if (luQualifiedPackageCount >= luPriorPackageCount)
+                        {
+                            char lacContainerName[16];
+                            CgsCore::SPrintf(lacContainerName,
+                                             static_cast<u32>(sizeof(lacContainerName)),
+                                             "dlc%u", luQualifiedPackageCount);
+                            if (XContentCreate(0, lacContainerName,
+                                               &lContent, 3, 0, 0, 0) != 0)
                             {
-                                char lacContainerName[16];
-                                CgsCore::SPrintf(lacContainerName,
-                                                 static_cast<u32>(sizeof(lacContainerName)),
-                                                 "dlc%u", luQualifiedPackageCount);
-                                if (XContentCreate(0, lacContainerName,
-                                                   &lContent, 3, 0, 0, 0) != 0)
-                                {
-                                    if (CgsDev::Message::gxMessageFilterFlags & 1)
-                                        *CgsDev::Log::gpDebugPrint << "XContentCreate failed\n";
-                                }
+                                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                                    *CgsDev::Log::gpDebugPrint << "XContentCreate failed\n";
                             }
-                            ++luQualifiedPackageCount;
                         }
+                        ++luQualifiedPackageCount;
                     }
                 }
             }
-            while (true);
-
-            CloseHandle(lhEnumerator);
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "Enumeration complete - num items="
-                                            << luQualifiedPackageCount << "\n";
-
-            EA::Thread::AutoFutex lLock(lpManager->mMonitorLock);
-            lpManager->muMonitorPackageCount = static_cast<s32>(luQualifiedPackageCount);
         }
-        else if (CgsDev::Message::gxMessageFilterFlags & 1)
-        {
-            *CgsDev::Log::gpDebugPrint << "Failed to create enumerator with error: "
-                                        << static_cast<s32>(luEnumeratorError) << "\n";
-        }
+        while (luItemsReturned != 0);
+
+        CloseHandle(lhEnumerator);
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
+            *CgsDev::Log::gpDebugPrint << "Enumeration complete - num items="
+                                        << luQualifiedPackageCount << "\n";
+
+        EA::Thread::AutoFutex lLock(lpManager->mMonitorLock);
+        lpManager->muMonitorPackageCount = static_cast<s32>(luQualifiedPackageCount);
 
         return 0;
     }

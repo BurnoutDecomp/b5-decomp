@@ -38,7 +38,7 @@ void ImRendererBase::SetState(const renderengine::TextureState* lpTextureState, 
 
 void ImRendererBase::SetTexture(renderengine::Texture* lpTexture, u32 luStage)
 {
-    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE_CGSIMRENDERER_H, 900);
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE_CGSIMRENDERER_H, 919);
     shadow::Device::SetResource(lpTexture, luStage);
 }
 

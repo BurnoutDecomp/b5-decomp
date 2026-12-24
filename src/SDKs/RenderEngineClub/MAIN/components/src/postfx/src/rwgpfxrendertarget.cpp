@@ -140,20 +140,24 @@ void Target::Resolve()
 // multiple sections use a vertical atlas and the real XDK surface dimensions.
 void Target::Resolve(u32 section)
 {
-    if (!mpTexture) return;
-    if (mu8NumSections <= 1)
+    if (mpTexture)
     {
-        mpPixelBuffer[0]->Xbox2ResolveTo(mpTexture, 0, 0, 0, 0, section, 0, 1.0f, 0);
-        return;
+        if (mu8NumSections > 1)
+        {
+            D3DRECT source;
+            source.x1 = 0; source.y1 = 0;
+            source.x2 = mpPixelBuffer[0]->Width + 1;
+            source.y2 = mpPixelBuffer[0]->Height + 1;
+            D3DPOINT destination;
+            destination.x = 0;
+            destination.y = (mpPixelBuffer[0]->Height + 1) * section;
+            D3DDevice_Resolve(gpD3DDevice, 4, &source, mpTexture, &destination, 0, 0, 0, 1.0f, 0, 0);
+        }
+        else
+        {
+            mpPixelBuffer[0]->Xbox2ResolveTo(mpTexture, 0, 0, 0, 0, section, 0, 1.0f, 0);
+        }
     }
-    D3DRECT source;
-    source.x1 = 0; source.y1 = 0;
-    source.x2 = mpPixelBuffer[0]->Width + 1;
-    source.y2 = mpPixelBuffer[0]->Height + 1;
-    D3DPOINT destination;
-    destination.x = 0;
-    destination.y = (mpPixelBuffer[0]->Height + 1) * section;
-    D3DDevice_Resolve(gpD3DDevice, 4, &source, mpTexture, &destination, 0, 0, 0, 1.0f, 0, 0);
 }
 
 // ARTIST 8240A548/5D8/5E0 and 8240A5E4 inline these accessors.

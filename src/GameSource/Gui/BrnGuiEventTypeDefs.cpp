@@ -99,26 +99,27 @@ void GuiAudioTriggerEvent::Construct(s32 leAction, const char* lpComponentName,
 void GuiAudioTriggerEvent::Construct(const char* lpComponentName,
     const char* lpActionName, const char* lpLabel, const char* lpMovieName)
 {
-    CGS_ASSERT(lpActionName != NULL, "lpActionName");
-    s32 liAction = 14;
-    for (s32 liIndex = 0; liIndex < 14; ++liIndex)
+    CGS_ASSERT_AT(lpActionName != NULL, "lpActionName",
+                  "..\\..\\..\\GameSource\\Gui/Events/BrnGuiAudioEvent.cpp", 49 /* ARTIST 0x824FB9D8 */);
+    s32 liFoundAction = 14;
+    for (s32 liAction = 0; liAction < 14; ++liAction)
     {
-        if (std::strcmp(lpActionName, KAPC_AUDIO_ACTIONS[liIndex]) == 0)
+        if (std::strcmp(lpActionName, KAPC_AUDIO_ACTIONS[liAction]) == 0)
         {
-            liAction = liIndex;
+            liFoundAction = liAction;
             break;
         }
     }
-    Construct(liAction, lpComponentName, lpLabel, lpMovieName);
-    if (liAction >= 14 && ::gbLogGuiAudioTriggers &&
+    Construct(liFoundAction, lpComponentName, lpLabel, lpMovieName);
+    if ((liFoundAction < 0 || liFoundAction >= 14) && ::gbLogGuiAudioTriggers &&
         (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint << "\nGUI AUDIO TRIGGERS: "
             << "Received invalid sound action. Component: "
-            << (lpComponentName ? lpComponentName : "<NULLSTRING>")
-            << " Action: " << (lpActionName ? lpActionName : "<NULLSTRING>")
-            << " Label: " << (lpLabel ? lpLabel : "<NULLSTRING>")
-            << " Movie: " << (lpMovieName ? lpMovieName : "<NULLSTRING>") << "\n";
+            << lpComponentName
+            << " Action: " << lpActionName
+            << " Label: " << lpLabel
+            << " Movie: " << lpMovieName << "\n";
     }
 }
 

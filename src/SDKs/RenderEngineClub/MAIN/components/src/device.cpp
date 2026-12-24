@@ -9,6 +9,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelbuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/texture2d.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/rendertargetstate.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/states/depthstencilstate.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
 #include "rw/rwcore_structs.h"
 #include <xgraphics.h>
@@ -356,6 +357,35 @@ namespace renderengine
     void Device::SetState(const RenderTargetState* lpState)
     {
         D3DDevice_SetSurfaces(gpD3DDevice, reinterpret_cast<const D3DSURFACES*>(lpState), 0);
+    }
+
+    // ARTIST 82B61B50..82B61C87: the whole depth-stencil state with an explicit stencil reference.
+    void Device::SetState(const DepthStencilState* lpState, unsigned int luStencilRef)
+    {
+        D3DDevice* d = gpD3DDevice;
+        D3DDevice_SetRenderState_ZEnable(d, lpState->muZEnable);
+        D3DDevice_SetRenderState_ZWriteEnable(d, lpState->muZWriteEnable);
+        D3DDevice_SetRenderState_ZFunc(d, lpState->muZFunc);
+        D3DDevice_SetRenderState_StencilEnable(d, lpState->muStencilEnable);
+        D3DDevice_SetRenderState_TwoSidedStencilMode(d, lpState->muTwoSidedStencilMode);
+        D3DDevice_SetRenderState_StencilFunc(d, lpState->muStencilFunc);
+        D3DDevice_SetRenderState_StencilFail(d, lpState->muStencilFail);
+        D3DDevice_SetRenderState_StencilZFail(d, lpState->muStencilZFail);
+        D3DDevice_SetRenderState_StencilPass(d, lpState->muStencilPass);
+        D3DDevice_SetRenderState_CCWStencilFunc(d, lpState->muCcwStencilFunc);
+        D3DDevice_SetRenderState_CCWStencilFail(d, lpState->muCcwStencilFail);
+        D3DDevice_SetRenderState_CCWStencilZFail(d, lpState->muCcwStencilZFail);
+        D3DDevice_SetRenderState_CCWStencilPass(d, lpState->muCcwStencilPass);
+        D3DDevice_SetRenderState_StencilRef(d, luStencilRef);
+        D3DDevice_SetRenderState_StencilMask(d, lpState->muStencilMask);
+        D3DDevice_SetRenderState_StencilWriteMask(d, lpState->muStencilWriteMask);
+        D3DDevice_SetRenderState_CCWStencilRef(d, lpState->muCcwStencilRef);
+        D3DDevice_SetRenderState_CCWStencilMask(d, lpState->muCcwStencilMask);
+        D3DDevice_SetRenderState_CCWStencilWriteMask(d, lpState->muCcwStencilWriteMask);
+        D3DDevice_SetRenderState_HiStencilEnable(d, lpState->muHiStencilEnable);
+        D3DDevice_SetRenderState_HiStencilWriteEnable(d, lpState->muHiStencilWriteEnable);
+        D3DDevice_SetRenderState_HiStencilFunc(d, lpState->muHiStencilFunc);
+        D3DDevice_SetRenderState_HiStencilRef(d, lpState->muHiStencilRef);
     }
 
 

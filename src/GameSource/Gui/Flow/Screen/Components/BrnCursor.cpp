@@ -120,18 +120,12 @@ bool GuiCursor::ClampPosition()
 void GuiCursor::SetDelta(f32 lfXDelta, f32 lfYDelta, f32 lfTimeStep)
 {
     // BrnCursor.cpp:94 / :95 on the console. Non-fatal: the body proceeds either way.
-    CGS_ASSERT(std::fabs(lfXDelta) <= 1.0f,
-               "Invalid x delta send to GuiCursor::SetDelta");
-    CGS_ASSERT(std::fabs(lfYDelta) <= 1.0f,
-               "Invalid y delta send to GuiCursor::SetDelta");
+    CGS_ASSERT_STREAM_AT(std::fabs(lfXDelta) <= 1.0f,
+                         "Invalid x delta send to GuiCursor::SetDelta", CGS_ARTIST_BRNCURSOR_FILE, 94);
+    CGS_ASSERT_STREAM_AT(std::fabs(lfYDelta) <= 1.0f,
+                         "Invalid y delta send to GuiCursor::SetDelta", CGS_ARTIST_BRNCURSOR_FILE, 95);
 
-    Vector2 lv2Delta;
-    lv2Delta.mV.x = mfMovementScalar * lfXDelta;                     // fmuls f0, f0, f31
-    lv2Delta.mV.y = (mfMovementScalar * lfYDelta) * -1.0f;  // fmuls f13, then * flt_820037C8 (-1.0f)
-    lv2Delta.mV.z = 0.0f;                                            // std r25(0), 0(r11)
-    lv2Delta.mV.w = 0.0f;
-
-    SetDelta(lv2Delta, lfTimeStep);
+    SetDelta(Vector2(mfMovementScalar * lfXDelta, mfMovementScalar * lfYDelta * -1.0f), lfTimeStep);
 }
 
 // @ 0x82410BF0

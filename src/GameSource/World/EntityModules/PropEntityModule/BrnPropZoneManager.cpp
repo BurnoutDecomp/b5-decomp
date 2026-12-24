@@ -423,20 +423,17 @@ namespace BrnWorld
     // below is the faithful form; the pins in _AssertLayout() keep the element stride honest.
     PropEntityInstance* PropZoneManager::GetProp(PropEntityID lEntityId)
     {
-        // "!lEntityId.IsPart()" -- a whole-prop id must carry a zero part index
-        // (asm 0x822CDA3C: `clrlwi r11, r31, 22` == muValue & KU_PART_INDEX_MASK).
-        CGS_ASSERT(lEntityId.GetPartIndex() == 0, "!lEntityId.IsPart()");
-        lEntityId.AssertIsProp();
+        CGS_ASSERT_AT(!lEntityId.IsPart(), "!lEntityId.IsPart()", CGS_ARTIST_FILE, 534 /* ARTIST 0x822CDA64 */);
+        CGS_ASSERT_AT(lEntityId.GetEntityIndex() < KU_MAX_LOADED_PROP_INSTANCES,
+                      "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES",
+                      CGS_ARTIST_FILE, 537 /* ARTIST 0x822CDAC4 */);
 
-        const u32 luEntityIndex = lEntityId.GetEntityIndex();
-        CGS_ASSERT(luEntityIndex < KU_MAX_LOADED_PROP_INSTANCES,
-                   "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES");
+        PropEntityInstance* lpProp = &maProps[lEntityId.GetEntityIndex()];
+        CGS_ASSERT_AT(GetZone(lEntityId) != -1, "GetZone( lEntityId ) != -1", CGS_ARTIST_FILE, 540 /* ARTIST 0x822CDB30 */);
+        CGS_ASSERT_AT(IsZoneLoaded(GetZone(lEntityId)), "IsZoneLoaded( GetZone( lEntityId ) )",
+                      CGS_ARTIST_FILE, 541 /* ARTIST 0x822CDB70 */);
 
-        const s16 li16Zone = GetZone(lEntityId);
-        CGS_ASSERT(li16Zone != -1, "GetZone( lEntityId ) != -1");
-        CGS_ASSERT(IsZoneLoaded(static_cast<u16>(li16Zone)), "IsZoneLoaded( GetZone( lEntityId ) )");
-
-        return &maProps[luEntityIndex];
+        return lpProp;
     }
 
     // ========================================================================
@@ -462,18 +459,17 @@ namespace BrnWorld
     // its 80-byte stride are absent by design; this indexes maParts by name.
     PropPartEntityInstance* PropZoneManager::GetPart(PropEntityID lEntityId)
     {
-        lEntityId.AssertIsProp();
+        CGS_ASSERT_AT(lEntityId.GetEntityIndex() < KU_MAX_LOADED_PROP_INSTANCES,
+                      "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES",
+                      CGS_ARTIST_FILE, 578 /* ARTIST 0x822CDBF8 */);
 
-        const u32 luEntityIndex = lEntityId.GetEntityIndex();
-        CGS_ASSERT(luEntityIndex < KU_MAX_LOADED_PROP_INSTANCES,
-                   "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES");
+        PropEntityInstance* lpParentProp = &maProps[lEntityId.GetEntityIndex()];
+        CGS_ASSERT_AT(GetZone(lEntityId) != -1, "GetZone( lEntityId ) != -1", CGS_ARTIST_FILE, 581 /* ARTIST 0x822CDC60 */);
 
-        CGS_ASSERT(GetZone(lEntityId) != -1, "GetZone( lEntityId ) != -1");
-
-        const u16 lu16FirstPart = maProps[luEntityIndex].mu16PartsIndex;
-        const u16 lu16PartSlot  = static_cast<u16>(lu16FirstPart + lEntityId.GetPartIndex() - 1u);
-
-        return &maParts[lu16PartSlot];
+        u16 luPartIndex = lpParentProp->mu16PartsIndex;
+        luPartIndex += lEntityId.GetPartIndex() - 1;
+        PropPartEntityInstance* lpPart = &maParts[luPartIndex];
+        return lpPart;
     }
 
     // ========================================================================
@@ -770,31 +766,19 @@ namespace BrnWorld
     // The `cmplwi r5, 0x258` gate is UNSIGNED, so a negative (below-base) index also fails it.
     bool PropZoneManager::HasPropBeenHit(PropEntityID lEntityId) const
     {
-        const s16 li16ZoneId = GetZone(lEntityId);
-        // GetEntityIndex() carries the owner tripwire the asm fires here
-        // ("mEntityId.GetOwner() == E_ENTITYTYPE_PROP", BrnPropEntityID.h:278) -- it is the
-        // SAME check, inlined; do not add a second AssertIsProp().
-        const u32 luPropIndexInZone =
-            lEntityId.GetEntityIndex() - static_cast<u32>(mauStartIndexOfZone[static_cast<u16>(li16ZoneId)]);
-        if (luPropIndexInZone >= KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE)
-        {
-            return false;
-        }
-        return HasPropBeenHit(static_cast<u32>(li16ZoneId), luPropIndexInZone);
+        u32 luZoneIndex = GetZone(lEntityId);
+        u32 luPropIndex = lEntityId.GetEntityIndex() - GetStartIndexOfZone(luZoneIndex);
+        return luPropIndex < KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE && HasPropBeenHit(luZoneIndex, luPropIndex);
     }
 
     // DWARF :189 -- X360 0x822CDCD0 (unnamed `sub_822CDCD0`). Note the asm loads
     // mauStartIndexOfZone[zone] BEFORE the owner tripwire and applies NO 0x258 gate.
     void PropZoneManager::RecordHitProp(PropEntityID lEntityId)
     {
-        const s16 li16ZoneId       = GetZone(lEntityId);
-        // The asm loads mauStartIndexOfZone[zone] BEFORE the owner tripwire (0x822CDCF4..
-        // 0x822CDD04 precede the `beq` at 0x822CDD08), so the read is hoisted here too. The
-        // tripwire itself is GetEntityIndex()'s, inlined -- not a second, separate assert.
-        const u16 lu16ZoneStart    = mauStartIndexOfZone[static_cast<u16>(li16ZoneId)];
-
-        RecordHitProp(static_cast<s32>(li16ZoneId),
-                      static_cast<s32>(lEntityId.GetEntityIndex()) - static_cast<s32>(lu16ZoneStart));
+        u32 luZone            = GetZone(lEntityId);
+        u32 luStartIndex      = GetStartIndexOfZone(luZone);   // read before the owner tripwire (0x822CDD04)
+        u32 luPropIndexInZone = lEntityId.GetEntityIndex() - luStartIndex;
+        RecordHitProp(luZone, luPropIndexInZone);
     }
 
     // DWARF :208 (park P5) -- folded into PreSceneUpdate @0x8230ADF4.

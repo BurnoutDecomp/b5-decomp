@@ -276,32 +276,49 @@ void GuiEventRoadRuleUpcomingRoads::FindRoadRuler(ERoadSide leRoadSide,
     }
 }
 
-// ARTIST sub_8250BA98.
-void GuiEventRoadRuleUpcomingRoads::Construct(const UpcomingRoadChangeAction* action)
+// ARTIST 0x8250BA98.
+void GuiEventRoadRuleUpcomingRoads::Construct(const UpcomingRoadChangeAction* lpGamePlayAction)
 {
-    CGS_ASSERT(action != 0, "lpGamePlayAction");
-    mRoadIds[0] = action->mLeftRoadId;
-    mRoadIds[1] = action->mRightRoadId;
-    for (s32 i = 0; i < 2; ++i)
+    CGS_ASSERT_AT(lpGamePlayAction, "lpGamePlayAction", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 348);
+
+    mRoadIds[E_ROAD_LEFT] = lpGamePlayAction->mLeftRoadId;
+    if (!lpGamePlayAction->mu8LeftRoadIsInterstate)
     {
-        const bool interstate = i == 0 ? action->mu8LeftRoadIsInterstate != 0 : action->mu8RightRoadIsInterstate != 0;
-        if (interstate) meRoadStates[i] = E_ROADSTATE_NORMAL;
-        else
+        meRoadStates[E_ROAD_LEFT] = ConvertGamestateEnumToGuiEnum(lpGamePlayAction->miLeftRoadHighlightState);
+        if (mRoadIds[E_ROAD_LEFT] != 0)
         {
-            meRoadStates[i] = ConvertGamestateEnumToGuiEnum(i == 0 ? action->miLeftRoadHighlightState : action->miRightRoadHighlightState);
-            if (mRoadIds[i] != 0)
-            {
-                FindRoadRuler(static_cast<ERoadSide>(i), action, BrnStreetData::E_SCORE_TYPE_TIME);
-                FindRoadRuler(static_cast<ERoadSide>(i), action, BrnStreetData::E_SCORE_TYPE_CRASH);
-            }
+            FindRoadRuler(E_ROAD_LEFT, lpGamePlayAction, BrnStreetData::E_SCORE_TYPE_TIME);
+            FindRoadRuler(E_ROAD_LEFT, lpGamePlayAction, BrnStreetData::E_SCORE_TYPE_CRASH);
         }
     }
-    meCurrentSignState = ConvertGamestateEnumToGuiEnum(action->miCurrentRoadHighlightState);
-    maRoadEntrancePosition[0] = action->mJunctionPosition;
-    maRoadEntrancePosition[1] = action->mSecondJunctionPosition;
-    miCurrentRoadIndex = action->miCurrentRoadIndex;
-    maiTurningRoadIndices[0] = action->miLeftRoadIndex;
-    maiTurningRoadIndices[1] = action->miRightRoadIndex;
+    else
+    {
+        meRoadStates[E_ROAD_LEFT] = E_ROADSTATE_NORMAL;
+    }
+
+    mRoadIds[E_ROAD_RIGHT] = lpGamePlayAction->mRightRoadId;
+    if (!lpGamePlayAction->mu8RightRoadIsInterstate)
+    {
+        meRoadStates[E_ROAD_RIGHT] = ConvertGamestateEnumToGuiEnum(lpGamePlayAction->miRightRoadHighlightState);
+        if (mRoadIds[E_ROAD_RIGHT] != 0)
+        {
+            FindRoadRuler(E_ROAD_RIGHT, lpGamePlayAction, BrnStreetData::E_SCORE_TYPE_TIME);
+            FindRoadRuler(E_ROAD_RIGHT, lpGamePlayAction, BrnStreetData::E_SCORE_TYPE_CRASH);
+        }
+    }
+    else
+    {
+        meRoadStates[E_ROAD_RIGHT] = E_ROADSTATE_NORMAL;
+    }
+
+    meCurrentSignState = ConvertGamestateEnumToGuiEnum(lpGamePlayAction->miCurrentRoadHighlightState);
+
+    maRoadEntrancePosition[E_ROAD_LEFT]  = lpGamePlayAction->mJunctionPosition;
+    maRoadEntrancePosition[E_ROAD_RIGHT] = lpGamePlayAction->mSecondJunctionPosition;
+
+    miCurrentRoadIndex                  = lpGamePlayAction->miCurrentRoadIndex;
+    maiTurningRoadIndices[E_ROAD_LEFT]  = lpGamePlayAction->miLeftRoadIndex;
+    maiTurningRoadIndices[E_ROAD_RIGHT] = lpGamePlayAction->miRightRoadIndex;
 }
 }
 

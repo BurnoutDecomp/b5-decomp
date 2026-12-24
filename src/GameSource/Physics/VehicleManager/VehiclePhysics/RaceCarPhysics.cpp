@@ -143,8 +143,8 @@ namespace Vehicle
             lOnRoadTransform, lLinearVelocity, lAngularVelocity, lHandlingBodyOffset,
             lHalfExtent, lrAABB, lpAttribs, lpaWheelPositions, lpafWheelRadii);
 
-        CGS_ASSERT(lu8StrengthStat < KU8_MAX_STRENGTH,
-                   "lu8StrengthStat < KU8_MAX_STRENGTH");                            // :192
+        CGS_ASSERT_AT(lu8StrengthStat < KU8_MAX_STRENGTH,
+                   "lu8StrengthStat < KU8_MAX_STRENGTH", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.cpp", 192);                            // :192
 
         mu8StrengthStat = lu8StrengthStat;                                           // stb  0x140E
 
@@ -154,10 +154,7 @@ namespace Vehicle
         mbIsWedgedInWorld                      = false;                              // stb  0x135F
         mfBeachedTime                          = 0.0f;                               // stfs 0x1408
         mbWroteIntoRWInSlowMo                  = false;                              // stb  0x1435
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mPropCollisionImpulseSum = lAggregateValue;
-        }  // stvx128 0x13F0
+        mPropCollisionImpulseSum.SetZero();                                          // stvx128 0x13F0
         mbAISlowMo                             = false;                              // stb  0x1434
         mbDeformedBeyondDriveTimeLimitsInCrash = false;                              // stb  0x1436
 

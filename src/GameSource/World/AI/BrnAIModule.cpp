@@ -366,8 +366,8 @@ AIModule::EReleaseStage operator++(AIModule::EReleaseStage& leEnumIndex, int)
 {
     AIModule::EReleaseStage leOldValue = leEnumIndex;
     leEnumIndex = static_cast<AIModule::EReleaseStage>(static_cast<int>(leEnumIndex) + 1);
-    CGS_ASSERT(leEnumIndex <= AIModule::E_RELEASESTAGE_DONE,
-               "leEnumIndex <= AIModule::E_RELEASESTAGE_DONE");
+    CGS_ASSERT_AT(leEnumIndex <= AIModule::E_RELEASESTAGE_DONE,
+               "leEnumIndex <= AIModule::E_RELEASESTAGE_DONE", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModule.h", 419);
     return leOldValue;
 }
 

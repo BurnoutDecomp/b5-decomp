@@ -1046,40 +1046,30 @@ namespace Vehicle
     // COPY (@0x825BDB88, the by-value argument) -> SimpleVehicleAttribs::SetupAttribs.
     bool SimpleVehiclePhysics::SetAttributes()
     {
-        // ---- capture the pre-refresh state ----------------------------------------------------
-        f32 lafRadii[eNumDrivenWheels];
-        Vector3 laPositions[eNumDrivenWheels];
+        Vector3 laWheelPositions[eNumDrivenWheels];
+        f32     lafWheelRadii[eNumDrivenWheels];
+        for (u32 luWheelIdx = 0; luWheelIdx < eNumDrivenWheels; ++luWheelIdx)
         {
-            const f32 lfFrontOffset =
-                mSimpleAttribs.mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.mV.v[2];
-            const f32 lfRearOffset =
-                mSimpleAttribs.mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.mV.v[3];
-            for (s32 li = 0; li < eNumDrivenWheels; ++li)
-            {
-                lafRadii[li] = maWheels[li].mSlipVariables.mV.v[3];
-                laPositions[li] = vpu::Add(maWheels[li].mStreamedPositionPlusTwistAmount.GetVector3(),
-                                           mSimpleAttribs.mCOMOffset);
-                laPositions[li].mV.v[1] -= (li < 2) ? lfFrontOffset : lfRearOffset;   // vrlimi(4)
-            }
+            laWheelPositions[luWheelIdx] = maWheels[luWheelIdx].GetStreamedPosition() + mSimpleAttribs.mCOMOffset;
+            lafWheelRadii[luWheelIdx]    = maWheels[luWheelIdx].GetRadius();
         }
 
-        CGS_ASSERT(mSimpleAttribs.IsValid(), "mSimpleAttribs.IsValid()");   // console line 0x10D
+        laWheelPositions[0].Y() -= mSimpleAttribs.GetFrontWheelHeightOffset();
+        laWheelPositions[1].Y() -= mSimpleAttribs.GetFrontWheelHeightOffset();
+        laWheelPositions[2].Y() -= mSimpleAttribs.GetRearWheelHeightOffset();
+        laWheelPositions[3].Y() -= mSimpleAttribs.GetRearWheelHeightOffset();
 
-        // ---- the AttribSys chase (each generated ctor is the console's inlined sequence) ------
-        {
-            Attrib::Gen::burnoutcarasset lCarAsset(mSimpleAttribs.mAttribsKey, NULL);
-            Attrib::Gen::physicsvehiclehandling lHandling(
-                const_cast<Attrib::Collection*>(
-                    lCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
-            // By value (DWARF VehicleAttribs.h:1322): the checked copy-ctor @0x825BDB88 builds the argument and
-            // the callee destroys it.
-            mSimpleAttribs.SetupAttribs(lHandling);
-        }
+        CGS_ASSERT_AT(mSimpleAttribs.IsValid(), "mSimpleAttribs.IsValid()", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 269);
 
-        // mCOMOffset += mHandlingBodyOffset ([this+0x670] += [this+0x690]).
-        mSimpleAttribs.mCOMOffset = vpu::Add(mSimpleAttribs.mCOMOffset, mHandlingBodyOffset);
+        Attrib::Gen::burnoutcarasset        lBaseCarAsset(mSimpleAttribs.mAttribsKey, NULL);
+        Attrib::Gen::physicsvehiclehandling lHandling(
+            const_cast<Attrib::Collection*>(lBaseCarAsset.PhysicsVehicleHandlingAsset().GetCollection()), NULL);
+        // By value (DWARF VehicleAttribs.h:1322): the checked copy-ctor 0x825BDB88 builds the argument.
+        mSimpleAttribs.SetupAttribs(lHandling);
 
-        return SetAttributes(laPositions, lafRadii);
+        mSimpleAttribs.mCOMOffset += mHandlingBodyOffset;
+
+        return SetAttributes(laWheelPositions, lafWheelRadii);
     }
 
     // ===========================================================================================
@@ -1224,7 +1214,7 @@ namespace Vehicle
                                              const Vector3* lpWheelPositions,
                                              const f32* lpafWheelRadii)
     {
-        CGS_ASSERT(lpAttribs != 0, "lpAttribs");                 // BrnSimpleVehiclePhysics.cpp:299
+        CGS_ASSERT_AT(lpAttribs != 0, "lpAttribs", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 299);                 // BrnSimpleVehiclePhysics.cpp:299
         mSimpleAttribs.SetupAttribs(lpAttribs);                  // bl @0x8262E190
         return SetAttributes(lpWheelPositions, lpafWheelRadii);  // bl @0x8262E1A0 (the 2-arg)
     }

@@ -204,9 +204,9 @@ namespace BrnGui
     // the icon's name-table entry, and forward to the label overload.
     void FlaptRoadSignIconComponent::DisplayRoad(ERoadIcon leRoadIcon, bool lbVisible)
     {
-        CGS_ASSERT(static_cast<s32>(leRoadIcon) >= 0
-                       && static_cast<s32>(leRoadIcon) < E_ROADICON_COUNT,
-                   "Unable to find a valid icon name");   // cpp:177 (non-gating)
+        CGS_ASSERT_STREAM_AT(static_cast<s32>(leRoadIcon) >= 0
+                                 && static_cast<s32>(leRoadIcon) < E_ROADICON_COUNT,
+                             "Unable to find a valid icon name", CGS_ARTIST_FILE, 177);   // non-gating
 
         char lacRoadName[KU_ROAD_NAME_BUFFER_LEN];
         CgsCore::SPrintf(lacRoadName, KU_ROAD_NAME_BUFFER_LEN, "%s%s",

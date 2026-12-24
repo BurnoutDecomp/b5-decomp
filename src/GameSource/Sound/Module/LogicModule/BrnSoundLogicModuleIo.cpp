@@ -72,7 +72,7 @@ const RootOutputBuffer::ReplayRequestInterface* LogicOutputBuffer::GetReplayRequ
 }
 RootOutputBuffer::ReplayRequestInterface* LogicOutputBuffer::GetReplayRequestInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 80);
     return &mReplayRequestInterface;
 }
 

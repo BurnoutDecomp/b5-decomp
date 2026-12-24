@@ -311,41 +311,12 @@ void ImRendererBase::SetState(const DepthStencilState* lpState)
     shadow::Device::SetState(reinterpret_cast<const renderengine::DepthStencilState*>(lpState));
 }
 
-// ARTIST827DB558 / 82B61B50: apply the complete depth state with an
-// explicit stencil reference, then invalidate its ordinary shadow cache.
+// ARTIST 827DB558: renderengine::Device::SetState (82B61B50) applies the complete depth state with an
+// explicit stencil reference, then the ordinary shadow cache is invalidated.
 void ImRendererBase::SetState(const DepthStencilState* p, u32 luStencilRef)
 {
-    if (mgpActiveRenderer != this)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mgpActiveRenderer == this",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 754));
-        CgsDev::Assert::EndAssert();
-    }
-    D3DDevice* d = gpD3DDevice;
-    D3DDevice_SetRenderState_ZEnable(d, p->muZEnable);
-    D3DDevice_SetRenderState_ZWriteEnable(d, p->muZWriteEnable);
-    D3DDevice_SetRenderState_ZFunc(d, p->muZFunc);
-    D3DDevice_SetRenderState_StencilEnable(d, p->muStencilEnable);
-    D3DDevice_SetRenderState_TwoSidedStencilMode(d, p->muTwoSidedStencilMode);
-    D3DDevice_SetRenderState_StencilFunc(d, p->muStencilFunc);
-    D3DDevice_SetRenderState_StencilFail(d, p->muStencilFail);
-    D3DDevice_SetRenderState_StencilZFail(d, p->muStencilZFail);
-    D3DDevice_SetRenderState_StencilPass(d, p->muStencilPass);
-    D3DDevice_SetRenderState_CCWStencilFunc(d, p->muCcwStencilFunc);
-    D3DDevice_SetRenderState_CCWStencilFail(d, p->muCcwStencilFail);
-    D3DDevice_SetRenderState_CCWStencilZFail(d, p->muCcwStencilZFail);
-    D3DDevice_SetRenderState_CCWStencilPass(d, p->muCcwStencilPass);
-    D3DDevice_SetRenderState_StencilRef(d, luStencilRef);
-    D3DDevice_SetRenderState_StencilMask(d, p->muStencilMask);
-    D3DDevice_SetRenderState_StencilWriteMask(d, p->muStencilWriteMask);
-    D3DDevice_SetRenderState_CCWStencilRef(d, p->muCcwStencilRef);
-    D3DDevice_SetRenderState_CCWStencilMask(d, p->muCcwStencilMask);
-    D3DDevice_SetRenderState_CCWStencilWriteMask(d, p->muCcwStencilWriteMask);
-    D3DDevice_SetRenderState_HiStencilEnable(d, p->muHiStencilEnable);
-    D3DDevice_SetRenderState_HiStencilWriteEnable(d, p->muHiStencilWriteEnable);
-    D3DDevice_SetRenderState_HiStencilFunc(d, p->muHiStencilFunc);
-    D3DDevice_SetRenderState_HiStencilRef(d, p->muHiStencilRef);
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE, 754);
+    renderengine::Device::SetState(p, luStencilRef);
     shadow::Device::m_Shadow.m_pDepthStencilState = 0;
 }
 
@@ -436,7 +407,7 @@ void ImRendererBase::SetTexture(renderengine::Texture* lpTexture)
 // The indexed twin is homed in CgsIm2d_wBT_01.cpp; both reach the one shadow.
 void ImRendererBase::SetState(const renderengine::TextureState* lpTextureState)
 {
-    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE, 881);
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE, 859);
     shadow::Device::SetState(lpTextureState, 0);
 }
 

@@ -1140,7 +1140,7 @@ void GuiModule::Destruct()
                 const CgsGui::GuiEventLoadNotification* lpLoadNotification =
                     static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
                 CgsModule::LockBuffersForIO(lpModelOutputBuffer);
-                lpModelOutputBuffer->GetLoadNotificationsNonConst()->AddEvent(lpLoadNotification, liEventType, liEventSize);
+                lpModelOutputBuffer->GetLoadNotifications()->AddEvent(lpLoadNotification, liEventType, liEventSize);
                 CgsModule::UnlockBuffersForIO(lpModelOutputBuffer);
                 break;
             }
@@ -1647,7 +1647,7 @@ void GuiModule::Destruct()
         mGuiEffectsArbitrator.EventUpdate(luUpdateSet, lpInput, lpOutput);
         lpInput->UnlockForRead();
         CgsModule::LockBuffersForIO(lpModelOutputBuffer);
-        lpModelOutputBuffer->GetLoadNotificationsNonConst()->Clear();
+        lpModelOutputBuffer->GetLoadNotifications()->Clear();
         CgsModule::UnlockBuffersForIO(lpModelOutputBuffer);
         mSystemUserProfile.Update();
         mGuiKeyboard.Update();

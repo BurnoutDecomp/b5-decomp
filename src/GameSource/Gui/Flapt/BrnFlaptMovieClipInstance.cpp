@@ -260,10 +260,10 @@ void MovieClipInstance::GetParent(MovieClipRef* lpOutRef)
 
 MovieClipInstance* MovieClipInstance::GetNthChild(u32 luChild) const
 {
-    CGS_ASSERT(mpMovieClip != 0, "mpMovieClip");
-    CGS_ASSERT(mpaChildInstances != 0, "mpaChildInstances");
-    CGS_ASSERT(luChild < mpMovieClip->muNumChildren,
-               "luChild < mpMovieClip->muNumChildren");
+    CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1280);
+    CGS_ASSERT_AT(mpaChildInstances != 0, "mpaChildInstances", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1281);
+    CGS_ASSERT_AT(luChild < mpMovieClip->muNumChildren,
+               "luChild < mpMovieClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1282);
     return &mpaChildInstances[luChild];
 }
 

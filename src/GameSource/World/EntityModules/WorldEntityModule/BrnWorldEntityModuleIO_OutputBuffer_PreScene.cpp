@@ -60,7 +60,7 @@ namespace WorldEntityIO
     // @0x827ADD78 appends the queue into the world update output's game event queue).
     const OutputBuffer_PreScene::GameEventQueue* OutputBuffer_PreScene::GetGameEventQueue() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 123);
         return &mGameEventQueue;
     }
 

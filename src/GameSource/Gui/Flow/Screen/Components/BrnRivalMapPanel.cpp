@@ -61,15 +61,8 @@ namespace BrnGui
     static const char* const KAC_STATE_TRANS_OUT_PLAYER   = "transOutPlayer";
     static const char* const KAC_STATE_TRANS_OUT_RIVAL    = "transOutRival";
 
-    // The build's shared empty-string literal (X360 &unk_820046A7).
-    static const char KAC_EMPTY_STRING[] = "";
-
     // The scratch capacities the console hard-codes: SPrintf is always called with 32 and the
     // stack buffer's byte 31 is cleared right after (`stb 0, var_XX+31`).
-
-    // Localisation keys the panel formats for the rival's car.
-    static const char KAC_CAR_CAPS_KEY_FORMAT[] = "CAR_CAPS_%s";   // -> the car-name text field
-    static const char KAC_CAR_STATE_FORMAT[]    = "CAR_%s";        // -> the car-image icon state
 
     // ---------------------------------------------------------------------------------
     // The {1, 435, 12} "setup done" command Construct posts on the state interface's output
@@ -206,32 +199,6 @@ namespace BrnGui
         mCarImageIcon.SetState(KAC_STATE_INVISIBLE);
     }
 
-    // ---------------------------------------------------------------------------------
-    // Shared by both SetRivalData overloads: resolve a car id to the id whose CAR_* artwork
-    // should actually be shown. A livery variant (livery type != 2) displays under its PARENT
-    // car's id; everything else displays under its own.
-    // X360 (@0x824307D0.. and @0x82430C78..):
-    //     lbz r11, 0xE9(entry)     ; muLiveryType
-    //     cmplwi r11, 2 ; beq      -> keep the requested id
-    //     ld  r11, 8(entry)        ; mParentId
-    //     cmpldi r11, 0 ; beq      -> keep the requested id
-    //     mr  <id>, r11            ; otherwise display the parent
-    // ---------------------------------------------------------------------------------
-    static CgsID ResolveDisplayCarId(const BrnResource::VehicleListEntry* lpVehicleData,
-                                     CgsID lRequestedCarId)
-    {
-        if (lpVehicleData == 0)
-        {
-            return lRequestedCarId;
-        }
-        if (lpVehicleData->GetLiveryType() == 2)
-        {
-            return lRequestedCarId;
-        }
-        const CgsID lParentId = lpVehicleData->GetParentId();
-        return (lParentId != 0) ? lParentId : lRequestedCarId;
-    }
-
     // @ 0x82430430 -------------------------------------------------------------------
     // DWARF (_compile/BrnGuiComponentUnity.cpp): parameter lRivalCarID, locals
     // TEMP_STRING_LENGTH (cpp:182), lpVehicleData (cpp:189), lacCarIdString (cpp:201),
@@ -301,79 +268,79 @@ namespace BrnGui
     }
 
     // @ 0x82430888 -------------------------------------------------------------------
-    void RivalMapPanel::SetRivalData(const CgsNetwork::PlayerName* lpName, CgsID lRivalId,
+    void RivalMapPanel::SetRivalData(const CgsNetwork::PlayerName* lpPlayerName, CgsID lRivalCarId,
                                      GuiCache* lpGuiCache)
     {
-        CGS_ASSERT(meCurrentRivalType == E_RIVAL_TYPE_ONLINE_RIVAL,
-                   "E_RIVAL_TYPE_ONLINE_RIVAL == meCurrentRivalType");   // cpp:242
-        CGS_ASSERT(lRivalId != 0, "kCGSID_NULL != lRivalCarId");         // cpp:243
-        CGS_ASSERT(lpGuiCache != 0, "lpGuiCache");                       // cpp:244
+        CGS_ASSERT_AT(E_RIVAL_TYPE_ONLINE_RIVAL == meCurrentRivalType,
+                      "E_RIVAL_TYPE_ONLINE_RIVAL == meCurrentRivalType", CGS_ARTIST_FILE, 242);
+        CGS_ASSERT_AT(lRivalCarId != 0, "kCGSID_NULL != lRivalCarId", CGS_ARTIST_FILE, 243);
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 244);
 
-        if (lRivalId == 0)   // the console gates the whole body on the id, assert or not
+        // The car half is gated on the id (0x82430920); the name half below runs either way.
+        if (lRivalCarId != 0)
         {
-            return;
+            const bool lbWasActive = mbActive;   // lbz 0x7A1, read BEFORE the store
+            mOnlineRivalID = lRivalCarId;        // std 0x5E8
+
+            if (lbWasActive)
+            {
+                SetState(KAC_STATE_RIVAL);
+            }
+
+            const int32_t TEMP_STRING_LENGTH = 32;
+            char lacCarIdString[TEMP_STRING_LENGTH];
+
+            CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE, 258);
+            CGS_ASSERT_AT(mpStateInterface->GetAccessPointers(),
+                          "mpStateInterface->GetAccessPointers()", CGS_ARTIST_FILE, 259);
+            CGS_ASSERT_AT(mpStateInterface->GetAccessPointers()->GetGuiCache(),
+                          "mpStateInterface->GetAccessPointers()->GetGuiCache()", CGS_ARTIST_FILE, 260);
+            CGS_ASSERT_AT(mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController(),
+                          "mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController()",
+                          CGS_ARTIST_FILE, 261);
+            CGS_ASSERT_AT(mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController()->GetVehicleList(),
+                          "mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController()->GetVehicleList()",
+                          CGS_ARTIST_FILE, 262);
+
+            const BrnResource::VehicleListEntry* lpVehicleData =
+                mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController()->GetVehicleList()
+                    ->GetVehicleData(mOnlineRivalID);
+            CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 264);
+
+            // A livery variant (livery type != 2) displays under its parent car's id.
+            if (lpVehicleData->GetLiveryType() != 2 && lpVehicleData->GetParentId() != 0)
+            {
+                CgsIDConvertToString(lpVehicleData->GetParentId(), lacCarIdString);
+                lacCarIdString[TEMP_STRING_LENGTH - 1] = 0;
+            }
+            else
+            {
+                CgsIDConvertToString(mOnlineRivalID, lacCarIdString);
+                lacCarIdString[TEMP_STRING_LENGTH - 1] = 0;
+            }
+
+            char lacTempString[TEMP_STRING_LENGTH];
+            CgsCore::SPrintf(lacTempString, TEMP_STRING_LENGTH, "CAR_CAPS_%s", lacCarIdString);
+            lacTempString[TEMP_STRING_LENGTH - 1] = 0;
+            maTextfields[E_TEXTFIELD_RIVAL_NAME].SetLocalisedText(lacTempString, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+
+            CgsCore::SPrintf(lacTempString, TEMP_STRING_LENGTH, "CAR_%s", lacCarIdString);
+            lacTempString[TEMP_STRING_LENGTH - 1] = 0;
+            mCarImageIcon.SetState(lacTempString);
+
+            // Rows 2 and 3 are blanked; row 1 carries the rival's NAME (see below).
+            maTextfields[E_TEXTFIELD_TEXT2].ClearText();
+            maTextfields[E_TEXTFIELD_TEXT3].ClearText();
         }
 
-        const bool lbWasActive = mbActive;
-        mOnlineRivalID = lRivalId;   // std 0x5E8
-
-        if (lbWasActive)
+        // Only re-adopt the name when it actually changed (LobbyNameCmp answers 0 on a match).
+        if (LobbyNameCmp(mPlayerName.GetPlayerName(), lpPlayerName->GetPlayerName()) != 0)
         {
-            SetState(KAC_STATE_RIVAL);
-        }
+            mPlayerName.Construct(lpPlayerName->GetPlayerName());
 
-        CGS_ASSERT(mpStateInterface != 0, "mpStateInterface");                          // cpp:258
-        CGS_ASSERT(mpStateInterface->GetAccessPointers() != 0,
-                   "mpStateInterface->GetAccessPointers()");                            // cpp:259
-        CGS_ASSERT(mpStateInterface->GetAccessPointers()->GetGuiCache() != 0,
-                   "mpStateInterface->GetAccessPointers()->GetGuiCache()");             // cpp:260
-        CGS_ASSERT(mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController() != 0,
-                   "mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController()"); // cpp:261
-        CGS_ASSERT(mpStateInterface->GetAccessPointers()->GetGuiCache()
-                       ->GetWorldDataController()->GetVehicleList() != 0,
-                   "mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController()->GetVehicleList()"); // cpp:262
-
-        const BrnResource::VehicleList* const lpVehicleList =
-            mpStateInterface->GetAccessPointers()->GetGuiCache()
-                ->GetWorldDataController()->GetVehicleList();
-
-        const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(mOnlineRivalID);
-        const BrnResource::VehicleListEntry* const lpVehicleData =
-            (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
-        CGS_ASSERT(lpVehicleData != 0, "lpVehicleData");   // cpp:264
-
-        const CgsID lDisplayCarId = ResolveDisplayCarId(lpVehicleData, mOnlineRivalID);
-
-        char lacCarId[KI_SCRATCH_LEN];
-        char lacScratch[KI_SCRATCH_LEN];
-
-        CgsIDConvertToString(lDisplayCarId, lacCarId);
-        lacCarId[KI_SCRATCH_LEN - 1] = 0;
-
-        CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_CAR_CAPS_KEY_FORMAT, lacCarId);
-        lacScratch[KI_SCRATCH_LEN - 1] = 0;
-        maTextfields[E_TEXTFIELD_RIVAL_NAME].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-
-        CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_CAR_STATE_FORMAT, lacCarId);
-        lacScratch[KI_SCRATCH_LEN - 1] = 0;
-        mCarImageIcon.SetState(lacScratch);
-
-        // Rows 2 and 3 are blanked; row 1 carries the rival's NAME (see below).
-        maTextfields[E_TEXTFIELD_TEXT2].ClearText();
-        maTextfields[E_TEXTFIELD_TEXT3].ClearText();
-
-        // Only re-adopt the name when it actually changed (LobbyNameCmp answers 0 on a match,
-        // and the console SKIPS the whole tail then -- @0x82430D18/@0x82430D20).
-        if (LobbyNameCmp(mPlayerName.GetPlayerName(), lpName->GetPlayerName()) != 0)
-        {
-            mPlayerName.Construct(lpName->GetPlayerName());
-
-            // An empty stored name displays as the build's shared "" literal; otherwise the
-            // stored name itself is pushed (the console reads the FIRST byte of mPlayerName to
-            // pick the arm, @0x82430D30).
             if (mPlayerName.macName[0] == 0)
             {
-                maTextfields[E_TEXTFIELD_TEXT1].SetText(KAC_EMPTY_STRING);
+                maTextfields[E_TEXTFIELD_TEXT1].SetText("");
             }
             else
             {

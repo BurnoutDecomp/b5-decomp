@@ -331,8 +331,8 @@ Module::EModuleReleaseStage operator++(Module::EModuleReleaseStage& leEnumIndex,
     const Module::EModuleReleaseStage leOldEnumIndex = leEnumIndex;
     leEnumIndex = static_cast<Module::EModuleReleaseStage>(static_cast<s32>(leEnumIndex) + 1);
 
-    CGS_ASSERT(leEnumIndex <= Module::eModuleReleaseDone,
-               "leEnumIndex <= Module::eModuleReleaseDone");
+    CGS_ASSERT_AT(leEnumIndex <= Module::eModuleReleaseDone,
+               "leEnumIndex <= Module::eModuleReleaseDone", "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsSoundLogicModule.h", 278);
 
     return leOldEnumIndex;
 }

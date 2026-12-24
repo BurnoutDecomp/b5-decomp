@@ -89,8 +89,9 @@ bool DynamicMixer::ConnectDMixIO(Nicotine::DMixIO* apDMixIO)
 
 int DynamicMixer::GetStateCount(int aiState)
 {
-    StateManager* lpManager = mpEnvironment->GetStateManager(aiState);
-    return lpManager ? lpManager->GetStateObjCount() : 0;
+    if (mpEnvironment->GetStateManager(aiState) != 0)
+        return mpEnvironment->GetStateManager(aiState)->GetStateObjCount();
+    return 0;
 }
 
 int DynamicMixer::DMixPrintf(const char* apFormat, ...)

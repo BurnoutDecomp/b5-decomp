@@ -47,22 +47,23 @@ namespace Vehicle
     // menu values are not applied back to the car by this update.
     void DebugComponent::Update()
     {
-        mafInertia[0] = mpRaceCarPhysics->mLocalInverseInertia.xAxis.GetVector().x * 100.0f;
-        mafInertia[1] = mpRaceCarPhysics->mLocalInverseInertia.yAxis.GetVector().y * 100.0f;
-        mafInertia[2] = mpRaceCarPhysics->mLocalInverseInertia.zAxis.GetVector().z * 100.0f;
-        // ARTIST loads the same COM-offset X lane three times at 825DA59C,
-        // 825DA5A8 and 825DA5B4; retain that original aliasing.
-        for (s32 liAxis = 0; liAxis < 3; ++liAxis)
-            mafHackComOffset[liAxis] = mpRaceCarPhysics->mpAttribs->mBaseAttribs.mCOMOffset.GetVector().x;
-        const Engine& lrEngine = mpRaceCarPhysics->mEngine;
-        const Vector4& lrDrive = lrEngine.mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay;
-        const Vector4& lrClutch = lrEngine.mvClutchFactor_RPM_CurrentGearChangeTime;
-        mfRPM = lrClutch.GetVector().y;
-        mfEngineDrive = lrDrive.GetVector().x;
-        mfReactionTorque = lrDrive.GetVector().y;
-        mfFlyWheelAngularVelocity = lrDrive.GetVector().z;
-        mfClutchDelay = lrDrive.GetVector().w;
-        mfClutchFactor = lrClutch.GetVector().x;
+        mafInertia[0] = mpRaceCarPhysics->mLocalInverseInertia.xAxis.X() * 100.0f;
+        mafInertia[1] = mpRaceCarPhysics->mLocalInverseInertia.yAxis.Y() * 100.0f;
+        mafInertia[2] = mpRaceCarPhysics->mLocalInverseInertia.zAxis.Z() * 100.0f;
+
+        // ARTIST loads the same COM-offset X lane three times (825DA59C, 825DA5A8, 825DA5B4).
+        mafHackComOffset[0] = mpRaceCarPhysics->mpAttribs->mBaseAttribs.mCOMOffset.X();
+        mafHackComOffset[1] = mpRaceCarPhysics->mpAttribs->mBaseAttribs.mCOMOffset.X();
+        mafHackComOffset[2] = mpRaceCarPhysics->mpAttribs->mBaseAttribs.mCOMOffset.X();
+
+        Engine* lpEngine = &mpRaceCarPhysics->mEngine;
+        mfRPM                     = lpEngine->GetRPM();
+        mfEngineDrive             = lpEngine->GetEngineDrive();
+        mfReactionTorque          = lpEngine->GetReactionTorque();
+        mfFlyWheelAngularVelocity = lpEngine->GetFlyWheelAngularVelocity();
+        mfClutchDelay             = lpEngine->GetClutchDelay();
+        mfClutchFactor            = lpEngine->GetClutchFactor();
+
         if (mbRenderFrontWheelsGripCurves)
             mFrontWheelsGripCurveWindow.Show();
         else

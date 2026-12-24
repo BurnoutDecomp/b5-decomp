@@ -177,37 +177,26 @@ bool CollisionEffect::Prepare(CgsSound::Logic::State* apState)
     switch (mePrepareState)
     {
     case E_PREPARE_STATE_CONSTRUCT_VOICE:
+        mePrepareState = E_PREPARE_STATE_CONSTRUCT_VOICE;
         if (!CgsSound::Logic::EffectBase::Prepare(apState))
             return false;
 
-        mCrashVoice.Construct(
-            GetLogicModule(), GetLogicModule()->GetUniqueId(),
-            static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue()),
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-                "SplicerVoiceSpec")));
-        mePrepareState = E_PREPARE_STATE_CONNECT_VOICE;
+        mCrashVoice.Construct(GetLogicModule(), CgsSound::Playback::SplicerFactory::SK_NAME.GetValue(),
+                              CgsSound::Playback::Name("SplicerVoiceSpec").GetValue());
         // ARTIST falls through: a voice created synchronously can be connected on
         // this pass; an asynchronously created voice returns false until ready.
     case E_PREPARE_STATE_CONNECT_VOICE:
     {
+        mePrepareState = E_PREPARE_STATE_CONNECT_VOICE;
         if (!mCrashVoice.IsReady())
             return false;
 
         BrnSound::Logic::GlobalStateManager* lpGlobalStateManager =
             static_cast<BrnSound::Logic::GlobalStateManager*>(
                 GetLogicModule()->GetEnvironment().GetStateManager(0));
-        CGS_ASSERT(lpGlobalStateManager != 0, "lpGlobalStateManager");
-        if (!lpGlobalStateManager)
-            return false;
-
-        const s32 liCollisionSubmixIdent =
-            lpGlobalStateManager->GetSubmixVoice(
-                BrnSound::Logic::GlobalStateManager::E_SUBMIX_VOICE_COLLISION)
-                .GetIdent();
-        mCrashVoice.Connect(
-            static_cast<u32>(
-                CgsSound::Playback::K_DefaultSendName.GetValue()),
-            static_cast<u32>(liCollisionSubmixIdent));
+        mCrashVoice.Connect(CgsSound::Playback::K_DefaultSendName.GetValue(),
+                            lpGlobalStateManager->GetSubmixVoice(
+                                BrnSound::Logic::GlobalStateManager::E_SUBMIX_VOICE_COLLISION).GetIdent());
         return true;
     }
     default:

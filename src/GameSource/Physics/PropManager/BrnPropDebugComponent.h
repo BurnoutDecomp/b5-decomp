@@ -70,6 +70,9 @@ namespace Props
         // 0x82628EB0 -- `if (mbRenderStats) RenderStats(lpRender);`, verbatim.
         void RenderHUD(CgsDev::Debug2DImmediateRender* lpRender) ;
 
+        // DWARF BrnPropDebugComponent.cpp:126; ARTIST 0x825BADE0 (vtable 0x820CDF60, slot +0x0C).
+        void RenderWorld(CgsDev::Debug3DImmediateRender* lpDebug3DRender) ;
+
     protected:
         // 0x825BADD0 -- returns "Prop Manager".
         const char* GetName() const ;

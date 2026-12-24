@@ -121,7 +121,7 @@ InputBuffer_PreScene::GetPropGraphicsLoadedQueue() const
 InputBuffer_PreScene::PropGraphicsLoadedQueue*
 InputBuffer_PreScene::GetPropGraphicsLoadedQueue()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 453);
     return &mPropGraphicsLoadedQueue;
 }
 
@@ -138,7 +138,7 @@ InputBuffer_PreScene::GetPropGraphicsUnloadedQueue() const
 InputBuffer_PreScene::PropGraphicsUnloadedQueue*
 InputBuffer_PreScene::GetPropGraphicsUnloadedQueue()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 456);
     return &mPropGraphicsUnloadedQueue;
 }
 
@@ -156,7 +156,7 @@ InputBuffer_PreScene::GetPropInstancesNeededForZoneQueue() const
 InputBuffer_PreScene::PropInstancesNeededForZoneQueue*
 InputBuffer_PreScene::GetPropInstancesNeededForZoneQueue()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 459);
     return &mPropInstancesNeededForZoneQueue;
 }
 

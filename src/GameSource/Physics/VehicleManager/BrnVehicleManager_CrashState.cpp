@@ -592,42 +592,6 @@ namespace Vehicle
     }
 
     // =============================================================================================
-    // ForceRaceCarCrash (6-arg overload)  @0x82635B00  (28 insns; DWARF h:1242)
-    //
-    //   0x82635B10..B28  lbz 0xE50(this + 0x1460*r8) -> maRaceCarVehicles[idx].mbCrashing ; bne -> return
-    //   0x82635B2C..B58  ld (this + 8*(idx + 0x155C)) ; srdi 32 -> r4 = maRaceCarHandlingBodyIDs[idx] high word (the victim)
-    //                    r5 = r9 (the EntityId argument -- the WORLD id, as the aggressor)
-    //                    v1 = v2 = 0 ; r6..r9 = the four interfaces ; r10 = -1 (E_TAKEDOWN_NONE)
-    //   0x82635B5C       bl SetRaceCarCrashing
-    // The 5-arg overload (BrnVehicleManager_UpdateVehiclePhysics.cpp) is the same commit with the
-    // car as its own aggressor plus the two invulnerability clears; this one has neither.
-    // =============================================================================================
-    void VehicleManager::ForceRaceCarCrash(
-        BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
-        VehicleManagerOutputInterface* lpVehicleManagerOutputInterface,
-        VehicleOutputInterface* lpVehicleOutputInterface,
-        BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
-        EActiveRaceCarIndex leRaceCarIndex,
-        CgsSceneManager::EntityId lAggressorEntityId)
-    {
-        if (maRaceCarVehicles[leRaceCarIndex].IsCrashing())                                        // lbz 0xE50 gate
-            return;
-
-        CgsSceneManager::EntityId lVictimId;
-        lVictimId = static_cast<u32>(maRaceCarHandlingBodyIDs[leRaceCarIndex] >> 32);      // ld ; srdi 32
-        const Vector3 lvZero(0.0f, 0.0f, 0.0f);
-        SetRaceCarCrashing(lVictimId,
-                           lAggressorEntityId,                                                     // mr r5, r9
-                           lvZero,                                      // v1 (vspltisw 0)
-                           lvZero,                                      // v2 (vmr)
-                           lpRequestOutputInterface,
-                           lpVehicleManagerOutputInterface,
-                           lpVehicleOutputInterface,
-                           lpDeformationInterface,
-                           BrnGameState::E_TAKEDOWN_NONE);                                         // li r10, -1
-    }
-
-    // =============================================================================================
     // CrashFatalRaceCars  @0x826361C0  (280 insns; DWARF h:1287)  -- EXPORT HOLE, decoded from image.bin
     //
     // Called every frame by UpdateVehiclePhysics behind mbCrashRaceCarWhenFatal (Construct-seeded

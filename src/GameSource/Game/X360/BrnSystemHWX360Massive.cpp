@@ -42,8 +42,9 @@ namespace BrnMassive
     {
         System360HWMassive::EReleaseStage lePrevious = reStage;
         reStage = static_cast<System360HWMassive::EReleaseStage>(reStage + 1);
-        CGS_ASSERT(reStage <= System360HWMassive::E_RELEASESTAGE_DONE,
-                   "leEnumIndex <= System360HWMassive::E_RELEASESTAGE_DONE");
+        CGS_ASSERT_AT(reStage <= System360HWMassive::E_RELEASESTAGE_DONE,
+            "leEnumIndex <= System360HWMassive::E_RELEASESTAGE_DONE",
+                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\x360\\BrnSystemHWX360Massive.h", 99 /* ARTIST 0x823A89E4 */);
         return lePrevious;
     }
 

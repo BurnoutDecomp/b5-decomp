@@ -141,16 +141,18 @@ s32 ReverbEffect::GetController(s32 aiIndex)
 
 void ReverbEffect::AttachController(CgsSound::Logic::EffectBase* apController)
 {
-    const s32 liEffectId = apController->GetEffectID();
-    if (liEffectId == 0)
+    switch (apController->GetEffectID())
     {
-        mpPhysicsControl =
-            static_cast<const BrnSound::Vehicles::Engines::PhysicsControl*>(apController);
-        return;
-    }
-    CGS_ASSERT(liEffectId == 10, "Unexpected control.");
-    if (liEffectId == 10)
+    case 0:
+        mpPhysicsControl = static_cast<const BrnSound::Vehicles::Engines::PhysicsControl*>(apController);
+        break;
+    case 10:
         mpEnclosureControl = static_cast<const EnclosureControl*>(apController);
+        break;
+    default:
+        CGS_FAIL_AT("Unexpected control.", BRN_REVERBEFFECT_CPP_FILE, 166);   // ARTIST 0x826864B8
+        break;
+    }
 }
 
 // ---------------------------------------------------------------------------

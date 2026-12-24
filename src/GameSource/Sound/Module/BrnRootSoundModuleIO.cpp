@@ -140,6 +140,7 @@ RootInputBuffer::GetPhysicalTrafficStates() const
 const RootInputBuffer::InputContactSpyQueueInterface&
 RootInputBuffer::GetContactSpyQueueInterface() const
 {
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 381);   // X360 0x82694BE0
     return mContactSpyQueueInterface;
 }
 
@@ -276,8 +277,10 @@ const RootInputBuffer::UpdateInfo* RootInputBuffer::GetUpdateInfo() const
     return &mUpdateInfo;
 }
 
-const AudioCarLoadedDataQueue* RootInputBuffer::GetAudioCarDataLoadedQueueForRead() const
+// X360 0x826946A0 -- the read-lock twin of the write-lock accessor above (DWARF BrnRootSoundModuleIo.h:208).
+const AudioCarLoadedDataQueue* RootInputBuffer::GetAudioCarLoadedDataQueue() const
 {
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 185);
     return &mAudioCarDataLoadedQueue;
 }
 

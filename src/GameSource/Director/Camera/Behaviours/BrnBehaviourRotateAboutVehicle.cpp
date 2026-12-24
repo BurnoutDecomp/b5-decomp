@@ -652,7 +652,7 @@ void BehaviourRotateAboutVehicle::BecomeSimilarTo(const Camera& lCamera,
 void BehaviourRotateAboutVehicle::SetParameters(const Behaviour::Parameters* lpParameters)
 {
     CGS_ASSERT_AT(lpParameters->GetType() == 18u,
-               "lpParameters->GetType() == eBehaviourRotateAboutVehicle", CGS_ARTIST_FILE_BRNBEHAVIOURROTATEABOUTVEHICLE_H, 150);   // .cpp:299
+               "lpParameters->GetType() == eBehaviourRotateAboutVehicle", CGS_ARTIST_FILE, 299 /* ARTIST 0x821FB450 */);
 
     mpParameters = static_cast<const Parameters*>(lpParameters);
 }

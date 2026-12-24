@@ -860,12 +860,10 @@ f32 ProgressionManager::GetProgressionRankNormalised(f32 lfRank) const
 // --------------------------------------------------------------------------------------------
 f32 ProgressionManager::GetProgressionRankNormalised() const
 {
-    const s32 liRankCount = static_cast<s32>(mpProgressionData->GetProgressionRankCount());
-
     f32 lfCurrentRank;                                                    // DWARF BrnProgressionManager.cpp:3761
-    if (static_cast<s32>(mi8ProgressionRank) == liRankCount)
+    if (mi8ProgressionRank == static_cast<s32>(mpProgressionData->GetProgressionRankCount()))
     {
-        lfCurrentRank = static_cast<f32>(static_cast<s8>(liRankCount - 1));
+        lfCurrentRank = static_cast<f32>(static_cast<s8>(mpProgressionData->GetProgressionRankCount() - 1));
     }
     else
     {
