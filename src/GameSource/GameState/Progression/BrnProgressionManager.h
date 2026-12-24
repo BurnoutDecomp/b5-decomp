@@ -669,6 +669,19 @@ public:
     void SetCheckForAllEventTypeComplete() { mbCheckAllWinTypesPending = true; }
     void ShowShutDownAllIfNeeded()         { mbShowShutDownAllIfNeeded = true; }
     void OnMugshotSent();
+    // DWARF :424 and :403 (body h:1234), header-inline: the stunt manager's way to the profile's stunt element records.
+    void AddStuntElement(BrnGameState::StuntElementType leStuntElementType, CgsID lId, BrnWorld::ECounty leCounty)
+    {
+        mProfile.AddStuntElement(leStuntElementType, lId, leCounty);
+    }
+    void OnPropHit(u16 luZoneId, u16 luPropId) { mProfile.RecordPropHit(luZoneId, luPropId); }
+    // DWARF h:480 / h:483: the image manager's way to the profile's mugshots.
+    s32 AddMugshot(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType, MugshotInfo::UniquePlayerID lUniquePlayerID,
+                   CgsSystem::DateAndTime lCaptureDate, BrnWorld::WorldRegion lWorldRegion);
+    s32 DeleteMugshot(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType, s32 liMugshotIndex);
+    bool LockOrUnlockMugshot(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType, s32 liMugshotIndex);
+    s32 GetNumMugshots(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType);
+    MugshotInfo* GetMugshotInfo(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType, s32 liMugshotIndex);
 
     // X360 UpdateExitState de-inlined byte poke at ProgressionManager+133512 (`stbx 1`) -- a
     // drive-thrus/rivals dirty flag. FLAG: de-inlined byte poke, not a named member in the exports.

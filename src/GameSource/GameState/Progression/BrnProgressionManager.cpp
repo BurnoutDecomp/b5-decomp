@@ -5570,6 +5570,42 @@ void ProgressionManager::OnMugshotSent()
     mpAchievementManager->OnMugshotSent(mProfile.GetNumMugshotsSent());
 }
 
+// DWARF cpp:3918. ARTIST inlines it into GameStateImageManagerBase::HandleImageSaveEvent (0x82391BF0..0x82391C44), where
+// OnTrophyUnlock's argument (0x22) and the achievement call are read from; PS3 only stores the mugshot.
+s32 ProgressionManager::AddMugshot(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType,
+                                   MugshotInfo::UniquePlayerID lUniquePlayerID, CgsSystem::DateAndTime lCaptureDate,
+                                   BrnWorld::WorldRegion lWorldRegion)
+{
+    const s32 liFileID = mProfile.AddMugshot(leMugshotType, lUniquePlayerID, lCaptureDate, lWorldRegion);   // DWARF :3921
+
+    OnTrophyUnlock(34);
+    mpAchievementManager->OnMugshotAdded(static_cast<u32>(mProfile.GetNumAllMugshots()));
+
+    return liFileID;
+}
+
+// DWARF cpp:3942. ARTIST inlines it into GameStateImageManagerBase::ProcessDeleteRequest (0x8238549C..0x823854AC).
+s32 ProgressionManager::DeleteMugshot(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType, s32 liMugshotIndex)
+{
+    return mProfile.DeleteMugshot(leMugshotType, liMugshotIndex);
+}
+
+// DWARF cpp:3981 / :3998 / :4016. ARTIST inlines all three into the image manager's workers (0x823841A4, 0x82385688).
+bool ProgressionManager::LockOrUnlockMugshot(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType, s32 liMugshotIndex)
+{
+    return mProfile.LockOrUnlockMugshot(leMugshotType, liMugshotIndex);
+}
+
+s32 ProgressionManager::GetNumMugshots(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType)
+{
+    return mProfile.GetNumMugshots(leMugshotType);
+}
+
+MugshotInfo* ProgressionManager::GetMugshotInfo(BrnGameState::GameStateModuleIO::EImageGalleryType leMugshotType, s32 liMugshotIndex)
+{
+    return mProfile.GetMugshotInfo(leMugshotType, liMugshotIndex);
+}
+
 }
 
 #undef CGS_ARTIST_FILE

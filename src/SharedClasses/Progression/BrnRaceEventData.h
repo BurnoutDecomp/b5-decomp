@@ -353,7 +353,7 @@ struct RaceEventData
     // ADDITIVE GROW (declare-only; body in the RaceEventData TU).
     // The car id this event unlocks (X360 word +0x14 -- the value DriveThruManager::
     // UnlockCarChallengeForCar matches each junction against the repaired car id). Declare-only.
-    CgsID GetUnlockCarId() const;
+    CgsID GetUnlockCarId() const { return mSpecialEventCarId; }   // inlined at 0x82386958
 
     // ARTIST0x823291FC reads the authored A* choice; DWARF owns these enum names.
     enum AStarType

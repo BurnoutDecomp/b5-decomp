@@ -764,10 +764,9 @@ MugshotInfo* Profile::GetMugshotInfo(BrnGameState::GameStateModuleIO::EImageGall
 {
     CGS_ASSERT_AT(leMugshotType < BrnGameState::GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT, "leMugshotType < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 999);  // X360 BrnProfile.cpp:999
 
-    CgsContainers::Array<MugshotInfo, 20u>& lrGallery = maaMugshotInfo[leMugshotType];
-    if (liImageIndex < static_cast<s32>(lrGallery.GetLength()))
+    if (liImageIndex < static_cast<s32>(maaMugshotInfo[leMugshotType].GetLength()))
     {
-        return &lrGallery.GetItem(static_cast<u32>(liImageIndex));
+        return &maaMugshotInfo[leMugshotType][static_cast<u32>(liImageIndex)];
     }
     return NULL;
 }

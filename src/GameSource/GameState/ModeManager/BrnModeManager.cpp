@@ -150,6 +150,17 @@ s32 ModeManager::CountCheckpointsRemaining(EGlobalRaceCarIndex leGlobalRaceCarIn
     return maCarCheckpointData[leGlobalRaceCarIndex].GetNumCheckpointsRemaining();
 }
 
+// X360 0x8231EA70 (the ARTIST map names the EActiveRaceCarIndex overload): the active car's global index, then the count above.
+s32 ModeManager::CountCheckpointsRemaining(EActiveRaceCarIndex leActiveRaceCarIndex) const
+{
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5565 /* ARTIST 0x8231EA9C */);
+    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5566 /* ARTIST 0x8231EAC0 */);
+
+    return CountCheckpointsRemaining(mpGameStateModule->GetLastGlobalRaceCarInterface()->GetGlobalRaceCarIndex(leActiveRaceCarIndex));
+}
+
 // X360 0x8231E800. Mark a checkpoint as reached by the given car.
 void ModeManager::MarkCarHittingCheckpoint(u32 luCheckpointIndex, EGlobalRaceCarIndex leGlobalRaceCarIndex)
 {
@@ -3437,7 +3448,7 @@ void ModeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventType,
         // The in-progress stunt goes to the scorer of the current kind of mode (ARTIST 0x82340AE8..0x82340B30).
         StuntModeScoring* lpStuntModeScoring = mScoringSystem.GetStuntScorer(IsOnlineGameMode());
         lpStuntModeScoring->DealWithInProgressStunt(
-            reinterpret_cast<const GameStateModuleIO::OnStuntElementCompleteAction*>(lpEvent),
+            reinterpret_cast<const GameStateModuleIO::InProgressStuntEvent*>(lpEvent),
             lfDelta,
             mpGameStateModule->GetPlayerActiveRaceCarIndex());
     }

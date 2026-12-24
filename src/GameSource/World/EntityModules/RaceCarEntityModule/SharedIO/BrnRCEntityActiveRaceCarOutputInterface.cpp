@@ -199,14 +199,7 @@ bool RCEntityActiveRaceCarOutputInterface::HasCrashedIntoWater(EActiveRaceCarInd
 // ⚠️ Written against the FLAG WORD by name; the console's high-byte trick is a big-endian
 // micro-optimisation that does not survive a byte-order change and must not be transcribed
 // literally.
-bool RCEntityActiveRaceCarOutputInterface::IsCarInShowtime(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
-    return (maxRaceCarFlags[leActiveRaceCarIndex] & E_RACE_CAR_OUTPUT_FLAG_IN_SHOWTIME) != 0;
-}
+// IsCarInShowtime itself is header-inline now (DWARF h:276).
 
 // IsRaceCarRival (X360 0x82705690, bit 2 of the per-car flags word) is header-inline now (the output
 // interface's header, DWARF h:252; its asserts name the header at lines 876 / 877).

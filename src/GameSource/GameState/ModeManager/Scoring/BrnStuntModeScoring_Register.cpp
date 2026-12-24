@@ -1,5 +1,6 @@
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoring.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnStuntModeScoring.cpp"
+#include "GameSource/GameState/BrnGameEvents.h"         // InProgressStuntEvent
 #include "GameSource/GameState/BrnGameActions.h"        // WorldStuntAction / PowerParkResultAction (the action types these bodies deref)
 #include "GameSource/GameState/BrnGameStateTypes.h"      // EStuntType, StuntElementType
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"       // CGS_ASSERT
@@ -365,7 +366,7 @@ void StuntModeScoring::UpdateStuntRating(EStuntType leStuntType, f32 lfA, f32 lf
 // tuning floats DealWithInProgressStunt's asm (0x82321710) references, matching the two use sites
 // mapped above.
 // ----------------------------------------------------------------------------
-void StuntModeScoring::DealWithInProgressStunt(const GameStateModuleIO::OnStuntElementCompleteAction* lpAction,
+void StuntModeScoring::DealWithInProgressStunt(const GameStateModuleIO::InProgressStuntEvent* lpAction,
                                                f32 lfDelta, s32 liPlayerActiveRaceCarIndex)
 {
     // Rodata magnitudes recovered from the X360 image (see header note).
@@ -410,7 +411,7 @@ void StuntModeScoring::DealWithInProgressStunt(const GameStateModuleIO::OnStuntE
     // (0x82321838); the loop's exit falls into the streamed assert.
     for (s32 liMemberIndex = 0; liMemberIndex < 8; ++liMemberIndex)
     {
-        if (lpAction->maConvoyMemberIds[liMemberIndex] == liPlayerActiveRaceCarIndex)
+        if (lpAction->maConvoyMemberARCIs[liMemberIndex] == liPlayerActiveRaceCarIndex)
         {
             // Award a score scaled by the player's convoy slot index and the frame delta. Stunt type 17 ==
             // E_STUNT_TYPE_RATING_GOOD (li r5,0x11), awesome == true (li r6,1).

@@ -17,6 +17,7 @@
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"   // BitArray<64u> (RoadRulesNewRulersAction)
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h" // FastBitArray<30> (ImageGalleryDataAction)
 #include "GameShared/GameClasses/System/Timer/PS3/CgsDateAndTimePS3.h" // DateAndTime (ImageGalleryImageInfoAction)
+#include "GameShared/GameClasses/Gui/CgsImageFileInfo.h"     // CgsGui::ImageFileInfo (SaveImageAndAutoSaveAction / LoadImageFilesAction)
 #include "GameSource/GameState/BrnCgsPlayerName.h"          // CgsNetwork::PlayerName (the road-rule score records)
 #include "GameSource/GameState/Offences/BrnDriveThruManager.h"  // BrnTrigger::GenericRegion::Type (DriveThruInfo::meType)
 #include "SharedClasses/Trigger/BrnRegion.h"                  // BrnTrigger::BoxRegion (BroadcastModeFinishLinesAction::mBoxRegion)
@@ -294,6 +295,14 @@ enum EGameActionType
     // BrnDriveThruManager.cpp's TU-local KI_ACTION_STOP_DRIVE_THRU_PRES) now that both ends
     // exist in the tree.
     E_ACTION_STOP_DRIVE_THRU_PRESENTATION = 101, // size 1
+    // DriveThruManager's own posts (the console number is DWARF's + 5, or + 7 for the HUD messages).
+    E_ACTION_DRIVE_THRU_CLOSED            = 101,  // DWARF 96; 0x8239B724 (the enumerator above is this action's older name here)
+    E_ACTION_DRIVE_THRU_STOP_PRESENTATION = 102,  // DWARF 97; 0x8239F0E0
+    E_ACTION_DRIVE_THRU_DISCOVERED        = 104,  // DWARF 99; 0x8239F2B4, size 12
+    E_ACTION_ALL_DRIVE_THRUS_DISCOVERED   = 105,  // DWARF 100; 0x8239F524
+    E_ACTION_CLOSE_DRIVE_THRU             = 46,   // DWARF 41; 0x8239F59C, size 8
+    E_ACTION_HUD_MESSAGE_CANT_PAINT       = 263,  // DWARF 256; 0x8239F550
+    E_ACTION_HUD_MESSAGE_MUST_FIX         = 264,  // DWARF 257; 0x8239F574
     // =============================================================================================
     // ⭐⭐⭐ [boost-ticker wave 2026-09-14] THE EIGHT BOOST-TICKER ACTIONS. Every id below is taken
     // from the `li r5,<id>` / `li r6,<size>` pair at its ONE producer -- the arms of
@@ -1123,6 +1132,8 @@ enum EGameActionType
     E_ACTION_IMAGE_GALLERY_COUNT_ACTION                  = 291,
     E_ACTION_IMAGE_GALLERY_DATA_ACTION                   = 292,
     E_ACTION_IMAGE_GALLERY_LOAD_COMPLETE                 = 293,
+    E_ACTION_SAVE_IMAGE_AND_AUTOSAVE                     = 294,
+    E_ACTION_LOAD_IMAGES                                 = 295,
     //   296 band +14: the bridge copies {texture pointer, player name} into event 48.
     E_ACTION_DXT_DECODE_IMAGE                            = 296,
     // X360-only debug flow: PreWorldUpdate posts maCompletedChallenges as one FastBitArray<15>
@@ -2430,6 +2441,56 @@ struct SetUpAllDriveThrusAction : public GameAction<E_ACTION_SET_UP_ALL_DRIVE_TH
     CgsContainers::Array<DriveThruInfo, 46> maDriveThrus;            // 0x00  (DWARF BrnGameActions.h:1723)
 };
 
+// The drive-thru records (DWARF BrnGameActions.h:1990..:2196, :1735). ProcessDriveThru 0x8239B6E8 fills the three shop
+// records field by field; the paint record keeps the presentation flag last on the X360 (`stb 0x128(r1)`, 0x8239BCE8).
+struct BodyShopDriveThruAction : public GameAction<E_ACTION_BODY_SHOP_DRIVE_THRU>
+{
+    Matrix44Affine            mTransform;         // +0x00
+    Matrix44Affine            mBaseTransform;     // +0x40
+    CgsSceneManager::EntityId mCarEntityID;       // +0x80
+    bool                      mbDoPresentation;   // +0x84
+    bool                      mbEffective;        // +0x85
+};
+CGS_STATIC_ASSERT((sizeof(BodyShopDriveThruAction) == 144), "action 97 is posted with size 144");
+
+struct PaintShopDriveThruAction : public GameAction<E_ACTION_PAINT_SHOP_DRIVE_THRU>
+{
+    Matrix44Affine mTransform;         // +0x00
+    Matrix44Affine mBaseTransform;     // +0x40
+    uint32_t       muColourIndex;      // +0x80
+    uint32_t       muPaletteIndex;     // +0x84
+    bool           mbDoPresentation;   // +0x88
+};
+CGS_STATIC_ASSERT((sizeof(PaintShopDriveThruAction) == 144), "action 98 is posted with size 144");
+
+struct GasStationDriveThruAction : public GameAction<E_ACTION_GAS_STATION_DRIVE_THRU>
+{
+    Matrix44Affine mTransform;         // +0x00
+    Matrix44Affine mBaseTransform;     // +0x40
+    bool           mbDoPresentation;   // +0x80
+};
+CGS_STATIC_ASSERT((sizeof(GasStationDriveThruAction) == 144), "action 100 is posted with size 144");
+
+struct ClosedDriveThruAction : public GameAction<E_ACTION_DRIVE_THRU_CLOSED> {};
+struct StopDriveThruPresentationAction : public GameAction<E_ACTION_DRIVE_THRU_STOP_PRESENTATION> {};
+struct AllDriveThrusDiscoveredAction : public GameAction<E_ACTION_ALL_DRIVE_THRUS_DISCOVERED> {};
+struct HUDMessageCantPaintAction : public GameAction<E_ACTION_HUD_MESSAGE_CANT_PAINT> {};
+struct HUDMessageMustFixCarAction : public GameAction<E_ACTION_HUD_MESSAGE_MUST_FIX> {};
+
+struct DriveThruDiscoveredAction : public GameAction<E_ACTION_DRIVE_THRU_DISCOVERED>
+{
+    BrnTrigger::GenericRegion::Type meDriveThruType;                   // +0x00
+    int32_t                         miTotalDriveThrusOfType;           // +0x04
+    int32_t                         miNumDiscoveredDriveThrusOfType;   // +0x08
+};
+CGS_STATIC_ASSERT((sizeof(DriveThruDiscoveredAction) == 12), "action 104 is posted with size 12");
+
+struct CloseDriveThruAction : public GameAction<E_ACTION_CLOSE_DRIVE_THRU>
+{
+    CgsID mDriveThruId;   // +0x00
+};
+CGS_STATIC_ASSERT((sizeof(CloseDriveThruAction) == 8), "action 46 is posted with size 8");
+
 // X360 0x8231CA38 (SetPosition) / 0x82558580 (GetPosition). Per-player online-round result action:
 // a position-indexed table of finishing slots plus a list of mid-round disconnects. DWARF
 // BrnGameActions.h:5227 (true owning home). Minimal slice -- only the members the two reconstructed
@@ -2871,27 +2932,22 @@ CGS_STATIC_ASSERT((offsetof(SetBoostAction, mbInfiniteBoost) == 0x10), "infinite
 // modelled here per the DWARF SHAPE -- the five named members the PS3 DecFIGS DWARF lists. The
 // GameAction<T> base is the empty tag, so mID is at +0x00.
 //
-// GROWN -- X360/DWARF LAYOUT DIVERGENCE (consumer now LANDED): the X360 consumer that dereferences
-// the in-progress stunt-element action, StuntModeScoring::DealWithInProgressStunt (0x82321710),
-// reads a LARGER, convoy-shaped record that the lean 5-member DWARF layout does NOT express. The
-// three convoy members below were GROWN ADDITIVELY (after the DWARF tail) at their X360-asm-proven
-// offsets so the body can name them; the DWARF-named members above are NOT reordered/retyped:
-//   +0x24  f32[8]  maConvoyLegDistances  (walked until a value >= flt_82CDB778)
-//   +0x44  s32[8]  maConvoyMemberIds     (linear-searched for the player id; miss asserts
-//                                         "Player not in this convoy!", BrnStuntModeScoring.cpp:1666)
-//   +0x64  s32     miConvoyMemberCount   (the loop gate `count > 1`)
-// The asm offsets are absolute (r31 = action base): 0x24, 0x44, 0x64. They are X360-only and
-// DWARF-silent (the PS3 DecFIGS DWARF lists only the lean 5 members), so each carries an X360-proven
-// FLAG. The 5 DWARF members end at +0x18 (mID@0x00 [u64,8B], meStuntElementType@0x08 [enum,4B],
-// miCurrentCount@0x0C, miTotalCount@0x10, meCurrentGameMode@0x14 -- tail at +0x18); the convoy block
-// starts at +0x24, leaving a 12-byte (+0x18..+0x23) DWARF-silent gap, modelled here as an explicit
-// reserved pad so the convoy arrays land exactly at the asm-proven offsets. A static_assert below
-// locks the three offsets.
-//
-// FLAG: maConvoyLegDistances / maConvoyMemberIds / miConvoyMemberCount + the +0x18 pad are
-// X360-asm-proven and DWARF-silent (provisionally named per CXX_NAMING_CONVENTIONS); the +0x18..+0x23
-// reserved region's true member(s) are unrecovered. Re-confirm names/extent when the full
-// stunt-element action family is reconstructed against the X360 layout.
+// 56 -- StuntManager::UpdateJumps (0x8239D6F0, 24 bytes). DWARF h:3806.
+struct OnJumpStartAction : public GameAction<E_ACTION_ON_JUMP_START>
+{
+    CgsID                                      mID;                // +0x00
+    BrnTrigger::GenericRegion::StuntCameraType meStuntCameraType;  // +0x08
+    s32                                        miCameraShot;       // +0x0C
+    bool                                       mbFirstTimeJumped;  // +0x10
+};
+
+// 57 -- StuntManager::UpdateJumps (0x8239D754, 8 bytes). DWARF h:3824.
+struct ShowJumpNameAction : public GameAction<E_ACTION_SHOW_JUMP_NAME>
+{
+    CgsID mJumpID;                                                 // +0x00
+};
+
+// The convoy record that StuntModeScoring::DealWithInProgressStunt walks is event 120's InProgressStuntEvent (BrnGameEvents.h).
 struct OnStuntElementCompleteAction : public GameAction<E_ACTION_ON_STUNT_ELEMENT_COMPLETE>
 {
     CgsID            mID;                  // +0x00  (DWARF BrnGameActions.h:3839)
@@ -2900,12 +2956,6 @@ struct OnStuntElementCompleteAction : public GameAction<E_ACTION_ON_STUNT_ELEMEN
     s32              miTotalCount;          // +0x10  (DWARF BrnGameActions.h:3842)
     EGameModeType    meCurrentGameMode;     // +0x14  (DWARF BrnGameActions.h:3843; EGameModeType is
                                             //        nested in this GameStateModuleIO namespace)
-
-    // ---- X360-only convoy block (GROWN additively; DWARF-silent; offsets asm-proven) ----
-    u8               maReserved0x18[0x0C];  // +0x18 (X360-proven gap; DWARF-silent -- true member(s) unrecovered)
-    f32              maConvoyLegDistances[8];   // +0x24 (X360-proven; DWARF-silent; walked vs flt_82CDB778)
-    s32              maConvoyMemberIds[8];      // +0x44 (X360-proven; DWARF-silent; searched for player index)
-    s32              miConvoyMemberCount;       // +0x64 (X360-proven; DWARF-silent; the count>1 gate)
 };
 
 // X360 BrnNetwork::StandingsManager::HandlePlayerFinishedMode (0x82550BB8) reads it; the per-player
@@ -2941,12 +2991,7 @@ struct FinishedModeAction : public GameAction<E_ACTION_FINISHED_MODE>
     bool                mbWonRound;              // +0x2E      X360-attested, DWARF-omitted (FLAGGED name) (a3+46)
 };
 
-// Lock the X360-asm-proven convoy offsets (0x24 / 0x44 / 0x64). The GameAction<T> base is the empty
-// tag (no instance data/vtable), so member offsets are measured from the struct base == action base.
-CGS_STATIC_ASSERT((offsetof(OnStuntElementCompleteAction, maConvoyLegDistances) == 0x24),
-              "OnStuntElementCompleteAction::maConvoyLegDistances must be at X360 offset +0x24");
-CGS_STATIC_ASSERT((offsetof(OnStuntElementCompleteAction, maConvoyMemberIds) == 0x44),
-              "OnStuntElementCompleteAction::maConvoyMemberIds must be at X360 offset +0x44");
+CGS_STATIC_ASSERT((sizeof(OnStuntElementCompleteAction) == 24), "action 58 is posted with size 24 (0x8239D384)");
 
 // ===== Freeburn-challenge actions (ChallengeManager keystone) =====
 
@@ -4520,6 +4565,18 @@ struct ImageSaveRequestAction
 };
 CGS_STATIC_ASSERT((offsetof(ImageSaveRequestAction, mpTextureBuffer) == 0x08),
               "action294 image pointer follows id and size");
+
+// 294 -- GameStateImageManagerBase::RequestImageSave (0x82384A44, 16 bytes). DWARF h:5370.
+struct SaveImageAndAutoSaveAction : public GameAction<E_ACTION_SAVE_IMAGE_AND_AUTOSAVE>
+{
+    CgsGui::ImageFileInfo mImageFileInfo;                      // +0x00
+};
+
+// 295 -- the image files to read (0x82384304, 48 bytes). DWARF h:5384.
+struct LoadImageFilesAction : public GameAction<E_ACTION_LOAD_IMAGES>
+{
+    CgsGui::ImageFileInfo maImageFileInfo[3];                  // +0x00
+};
 
 // 296 -- decode a received DXT image. Console 20 bytes; the texture pointer is 8 bytes on the
 // host, so the name lands at +0x08 here.

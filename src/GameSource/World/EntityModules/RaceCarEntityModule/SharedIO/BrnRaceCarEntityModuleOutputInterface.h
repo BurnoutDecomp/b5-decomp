@@ -287,7 +287,16 @@ namespace RaceCarEntityModuleIO
         bool IsCarConnecting(EActiveRaceCarIndex) const;                                     // :264 (own TU)
         bool HaveWeLostContactWithThisCar(EActiveRaceCarIndex) const;                        // :268 (own TU)
         bool IsCarDisconnected(EActiveRaceCarIndex) const;                                   // :272 (own TU)
-        bool IsCarInShowtime(EActiveRaceCarIndex) const;                                     // :276 (own TU)
+        // :276 -- header-inline: CrashModule::TickCrashes 0x827C6650..0x827C66A4 expands it with the asserts of
+        // lines 938 / 939. Bit 8 of the per-car flag halfword.
+        bool IsCarInShowtime(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 938);
+            CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 939);
+            return ((maxRaceCarFlags[leActiveRaceCarIndex] >> 8) & 1) != 0;
+        }
         u32  GetActiveRaceCarColourIndex(EActiveRaceCarIndex) const;                         // :280 (own TU)
         s32  GetActiveRaceCarPaintFinishIndex(EActiveRaceCarIndex) const;                    // :284 (own TU)
         // :287 -- header-inline in the original (49 inlined copies of its h:967 assert; the

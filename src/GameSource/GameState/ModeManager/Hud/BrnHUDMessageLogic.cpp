@@ -58,7 +58,7 @@ namespace
     // DetectOnlineCrashes' buffer time: `lfs f0, -0x60E8(r25)` @0x8239468C == flt_82029F18, which
     // the image holds as 0x3FC00000 == 1.5f. The same word seeds mTimeSinceNewLeader in Prepare
     // (`lfs f1, -4(r29)` @0x82366508).
-    const f32 KF_CRASH_MESSAGE_BUFFER_SECONDS = 1.5f;   // 0x82029F18
+    const f32 KF_TIME_TO_BUFFER_CRASHING_CAR_MESSAGES = 1.5f;   // 0x82029F18
 
     // The buffered-crash pool's capacity; DetectOnlineCrashes' second loop and
     // RemoveCrashingMessagesForTakendownPlayers both walk every slot (`cmpwi r31, 8`).
@@ -75,26 +75,24 @@ namespace
     const f32 KF_LEADER_SPLIT_SPEED         = CgsCore::KF_MPH_TO_MPS * KF_LEADER_SPLIT_SPEED_MPH; // flt_82FADF1C
     // The split is announced only between 1 s and 1000 s: flt_82001C98 (0x3F800000) and
     // flt_82009E10 (0x447A0000), `blt` / `bgt` @0x82394204 / @0x82394214.
-    const f32 KF_MIN_LEADER_SPLIT_SECONDS   = 1.0f;                                       // flt_82001C98
-    const f32 KF_MAX_LEADER_SPLIT_SECONDS   = 1000.0f;                                    // flt_82009E10
+    const f32 KF_MIN_TIME_SEPARATION_FOR_LEADER_MESSAGES   = 1.0f;                                       // flt_82001C98
+    const f32 KF_MAX_TIME_SEPARATION_FOR_LEADER_MESSAGES   = 1000.0f;                                    // flt_82009E10
     // GenerateRivalCheckpointMessage announces a rival only this far ahead of the player
     // (`lfs flt_8200A034` @0x823943CC, 0x43FA0000); GenerateDistanceToFinishMessage steps its next
     // mark down by the same word (@0x82395B90).
-    const f32 KF_RIVAL_CHECKPOINT_MIN_LEAD_METRES = 500.0f;                               // flt_8200A034
-    const f32 KF_DISTANCE_MESSAGE_STEP_METRES     = 500.0f;                               // flt_8200A034
+    const f32 KF_MIN_CHECKPOINT_MESSAGE_SEPARATION = 500.0f;                               // flt_8200A034
     // GenerateFirstOrLastMessage's debounce: a new leader is announced once it has held the lead
-    // for flt_82029F18 (0x3FC00000, 1.5 s -- KF_CRASH_MESSAGE_BUFFER_SECONDS's word), a new last
+    // for flt_82029F18 (0x3FC00000, 1.5 s -- KF_TIME_TO_BUFFER_CRASHING_CAR_MESSAGES's word), a new last
     // place after flt_82029F1C (0x40F00000, 7.5 s). Prepare seeds the two clocks with the same words.
     const f32 KF_NEW_LEADER_MESSAGE_SECONDS = 1.5f;                                       // flt_82029F18
     const f32 KF_NEW_LAST_MESSAGE_SECONDS   = 7.5f;                                       // flt_82029F1C
     // GenerateDistanceToFinishMessage forms its first mark from distance minus 100 m
     // and a 500 m modulus (the first word of unk_8202AEE0, 0x43FA0000). The quotient
     // is rounded toward zero by vrfiz, including for negative inputs. A distance of FLT_MAX (flt_82CDB9AC,
-    // 0x7F7FFFFF) means "no distance yet"; -1.0 (flt_820037C8, 0xBF800000) is Prepare's "not set".
-    const f32 KF_DISTANCE_MESSAGE_MODULUS_METRES = 500.0f;                                // unk_8202AEE0[0]
-    const f32 KF_DISTANCE_MESSAGE_OFFSET_METRES  = 100.0f;                                // flt_820049E0
+    // 0x7F7FFFFF) means "no distance yet"; the literal -1.0 (flt_820037C8, 0xBF800000) is Prepare's "not set".
+    const f32 KF_DISTANCE_TO_FINISH_MESSAGE_SEPARATION = 500.0f;                                // unk_8202AEE0[0]
+    const f32 KF_RACE_START_NO_DISTANCE_MESSAGE_DISTANCE  = 100.0f;                                // flt_820049E0
     const f32 KF_NO_RACE_DISTANCE                = 3.4028234663852886e+38f;               // flt_82CDB9AC (FLT_MAX)
-    const f32 KF_DISTANCE_MESSAGE_UNSET          = -1.0f;                                 // flt_820037C8
 
     // X360 HUDMessageLogic's online Road Rage generators (0x82395218, 0x823953B0,
     // 0x82395548). Values are confirmed by the named ARTIST loads and bounded x360rd reads.
@@ -165,35 +163,42 @@ void HUDMessageLogic::Construct()
 // Prepare deliberately leaves the two score-sample fields untouched, as in ARTIST.
 void HUDMessageLogic::Prepare()
 {
+    // Statement order: PS3's OnGameModeChange (:312..:342, the same resets) plus the X360-only members,
+    // in the order ARTIST stores them (0x823664AC..0x82366578).
+    mfTimeInMode = 0.0f;                                                // +0x1C4
+
     meFinishedRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
     miFinishPosition = 0;
+
     mCurrentPlayerCheckpointID = 0;
     mNextPlayerCheckpointID = 0;
     mbIsLastCheckpoint = false;
     mbPlayerHasJustTriggeredCheckpoint = false;
-    miNextRivalCheckpoint = 1;
-    meCheckpointTriggeringRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    mRivalCheckpointID = 0;
-    mbDoneNeckAndNeck = false;
-    mfWrongWayTime = 0.0f;
-    meBurningHomeRunRunnerCrashRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID; // +0x248
-    miBurningHomeRunCrashesToGo = 0;                                           // +0x24C
-    mfTimeInMode               = 0.0f;                                  // +0x1C4
-    miScoreMessageRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);  // +0x1D0
-    meEliminationRaceCarIndex  = static_cast<EActiveRaceCarIndex>(-1);  // +0x1DC
+
+    miScoreMessageRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;       // +0x1D0
+    meEliminationRaceCarIndex  = E_ACTIVE_RACE_CAR_INDEX_INVALID;       // +0x1DC
     miLastLeadingTeam          = 0;                                     // +0x1E0
     miLastVictoryTeam          = 0;                                     // +0x1E4
     mfLastTimeWarningAnnounced = -1.0f;                                 // +0x1E8
+
+    miNextRivalCheckpoint = 1;
+    meCheckpointTriggeringRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+    meBurningHomeRunRunnerCrashRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID; // +0x248
+    mRivalCheckpointID = 0;
+    miBurningHomeRunCrashesToGo = 0;                                    // +0x24C
+
     mfNextMileBoundaryForMessage = KF_INITIAL_DISTANCE_BOUNDARY;        // +0x204
     mfNextKMBoundaryForMessage   = KF_INITIAL_DISTANCE_BOUNDARY;        // +0x208
     mfBlueTeamIsAheadTime        = 0.0f;                                // +0x20C
     mfBlueTeamIsBehindTime       = 0.0f;                                // +0x210
-    // [FX-FLOW 2026-09-24] the race-arm generators' three members: `bl Time::SetFloatVal` on +0x214
-    // with flt_82029F18 (@0x82366518) and on +0x21C with flt_82029F1C (@0x82366524);
-    // `stfs f30(flt_820037C8), 0x250` @0x82366530.
-    mTimeSinceNewLeader.SetFloatVal(KF_NEW_LEADER_MESSAGE_SECONDS);    // +0x214  1.5 s
-    mTimeSinceNewLast.SetFloatVal(KF_NEW_LAST_MESSAGE_SECONDS);        // +0x21C  7.5 s
-    mfNextDistanceToFinishMessage = KF_DISTANCE_MESSAGE_UNSET;         // +0x250  -1.0
+
+    mTimeSinceNewLeader.SetFloatVal(KF_NEW_LEADER_MESSAGE_SECONDS);     // +0x214  1.5 s
+    mTimeSinceNewLast.SetFloatVal(KF_NEW_LAST_MESSAGE_SECONDS);         // +0x21C  7.5 s
+
+    mbDoneNeckAndNeck = false;                                          // +0x238
+    mfNextDistanceToFinishMessage = -1.0f;                              // +0x250
+    mfWrongWayTime = 0.0f;                                              // +0x254
+
     mBufferedCrashingCars.Clear();                                      // +0x190..+0x1B8
 }
 
@@ -248,8 +253,8 @@ void HUDMessageLogic::PostWorldUpdate(
                                      lpTakedownQueue, lePlayerActiveRaceCarIndex, lfDelta);
             break;
 
-        case GameStateModuleIO::E_MODE_ROAD_RAGE:           // case 3
-            GenerateCriticalDamageMessage(lpActiveRaceCarInterface, lpScoringSystem);
+        case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:  // case 13
+            GenerateBurningHomeRunMessages(lpModeManager, lpScoringSystem);
             break;
 
         case GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:    // case 11
@@ -259,8 +264,8 @@ void HUDMessageLogic::PostWorldUpdate(
                                                  lbIsGameModeInProgress);
             break;
 
-        case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:  // case 13
-            GenerateBurningHomeRunMessages(lpModeManager, lpScoringSystem);
+        case GameStateModuleIO::E_MODE_ROAD_RAGE:           // case 3
+            GenerateCriticalDamageMessage(lpActiveRaceCarInterface, lpScoringSystem);
             break;
 
         case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:  // case 15
@@ -272,10 +277,21 @@ void HUDMessageLogic::PostWorldUpdate(
             GenerateStuntMessage(lpScoringSystem);
             break;
 
+        // The online stunt run arm, 0x8239DB74..0x8239DC14: the victory and leading messages are left out in mode 17.
         case GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:     // case 12
         case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:    // case 14
         case GameStateModuleIO::E_MODE_ONLINE_MODE_END:     // case 17
             GenerateStuntMessage(lpScoringSystem);
+            if (meCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_MODE_END)
+            {
+                GenerateOnlineStuntRunVictoryMessages(lpScoringSystem, lePlayerActiveRaceCarIndex);
+                GenerateOnlineStuntRunLeadingMessages(lpScoringSystem, lePlayerActiveRaceCarIndex,
+                    lpModeManager->mTimerStatusInterface.GetSimTimerStatus()->GetTime().GetFloatVal());
+            }
+            GenerateOnlineStuntRunEliminationMessages(lpScoringSystem, lePlayerActiveRaceCarIndex);
+            GenerateOnlineStuntRunTimeMessages(lpScoringSystem,
+                lpModeManager->mTimerStatusInterface.GetSimTimerStatus()->GetTime().GetFloatVal(), lfDelta);
+            GenerateOnlineStuntRunScoreMessages(lpScoringSystem);
             break;
 
         default:
@@ -430,11 +446,11 @@ void HUDMessageLogic::GenerateLeaderMessages(
 
     const f32 lfDistanceSeparation = lfSecondDistanceToFinish - lfLeaderDistanceToFinish;
     const f32 lfTimeSeparation     = lfDistanceSeparation / KF_LEADER_SPLIT_SPEED;
-    if (lfTimeSeparation < KF_MIN_LEADER_SPLIT_SECONDS)
+    if (lfTimeSeparation < KF_MIN_TIME_SEPARATION_FOR_LEADER_MESSAGES)
     {
         return;
     }
-    if (lfTimeSeparation > KF_MAX_LEADER_SPLIT_SECONDS)
+    if (lfTimeSeparation > KF_MAX_TIME_SEPARATION_FOR_LEADER_MESSAGES)
     {
         return;
     }
@@ -516,7 +532,7 @@ void HUDMessageLogic::GenerateRivalCheckpointMessage(
     const f32 lfRaceCarDistToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(leRaceCarIndex);
     const f32 lfPlayerDistToFinish  = lpScoringSystem->GetRaceCarDistanceToFinish(lePlayerCarIndex);
     const f32 lfCarSeparation       = lfPlayerDistToFinish - lfRaceCarDistToFinish;
-    if (lfCarSeparation < KF_RIVAL_CHECKPOINT_MIN_LEAD_METRES)
+    if (lfCarSeparation < KF_MIN_CHECKPOINT_MESSAGE_SEPARATION)
     {
         return;
     }
@@ -553,9 +569,9 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
         {
             mTimeSinceNewLeader.SetFloatVal(0.0f);
         }
-        if (mTimeSinceNewLeader < CgsSystem::Time(KF_NEW_LEADER_MESSAGE_SECONDS))
+        if (mTimeSinceNewLeader < KF_NEW_LEADER_MESSAGE_SECONDS)
         {
-            if (mTimeSinceNewLeader + CgsSystem::Time(lfTimeStep) >= CgsSystem::Time(KF_NEW_LEADER_MESSAGE_SECONDS))
+            if (mTimeSinceNewLeader + lfTimeStep >= KF_NEW_LEADER_MESSAGE_SECONDS)
             {
                 const EActiveRaceCarIndex leLeadCarIndex = lpScoringSystem->GetLead();
                 if (leLeadCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID && leLeadCarIndex != lePlayerActiveRaceCarIndex)
@@ -569,16 +585,16 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
                 }
             }
         }
-        mTimeSinceNewLeader += CgsSystem::Time(lfTimeStep);
+        mTimeSinceNewLeader += lfTimeStep;
     }
 
     if (lpScoringSystem->GetNewLast() && lpScoringSystem->GetLast() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
         mTimeSinceNewLast.SetFloatVal(0.0f);
     }
-    if (mTimeSinceNewLast < CgsSystem::Time(KF_NEW_LAST_MESSAGE_SECONDS))
+    if (mTimeSinceNewLast < KF_NEW_LAST_MESSAGE_SECONDS)
     {
-        if (mTimeSinceNewLast + CgsSystem::Time(lfTimeStep) >= CgsSystem::Time(KF_NEW_LAST_MESSAGE_SECONDS))
+        if (mTimeSinceNewLast + lfTimeStep >= KF_NEW_LAST_MESSAGE_SECONDS)
         {
             const EActiveRaceCarIndex leLastCarIndex = lpScoringSystem->GetLast();
             if (leLastCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID && leLastCarIndex != lePlayerActiveRaceCarIndex)
@@ -592,7 +608,7 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
             }
         }
     }
-    mTimeSinceNewLast += CgsSystem::Time(lfTimeStep);
+    mTimeSinceNewLast += lfTimeStep;
 }
 
 // X360 0x82395A88 (DWARF BrnHUDMessageLogic.h:224 / .cpp:1387). The 500 m distance-to-finish marks:
@@ -618,17 +634,14 @@ void HUDMessageLogic::GenerateDistanceToFinishMessage(ScoringSystem* lpScoringSy
         return;
     }
 
-    if (!(mfNextDistanceToFinishMessage > KF_DISTANCE_MESSAGE_UNSET))
+    if (!(mfNextDistanceToFinishMessage > -1.0f))
     {
         // DWARF BrnHUDMessageLogic.cpp:1408 / :1409 list lfModRaceDist and lfEarliestMessageDistance, and the block's
         // call list is VecFloat::VecFloat x2, rw::math::vpu::Modulo, VecFloat::operator float: the distance minus
         // 100 m taken modulo 500 m (ARTIST inlines Modulo, 0x82395AE8..0x82395B44), subtracted from itself.
-        const f32 lfModRaceDist =
-            rw::math::vpu::Modulo(rw::math::vpu::VecFloat(lfPlayerDistanceToFinish - KF_DISTANCE_MESSAGE_OFFSET_METRES),
-                                  rw::math::vpu::VecFloat(KF_DISTANCE_MESSAGE_MODULUS_METRES));
-        const f32 lfEarliestMessageDistance =
-            (lfPlayerDistanceToFinish - KF_DISTANCE_MESSAGE_OFFSET_METRES) - lfModRaceDist;
-        mfNextDistanceToFinishMessage       = lfEarliestMessageDistance;
+        const f32 lfEarliestMessageDistance = lfPlayerDistanceToFinish - KF_RACE_START_NO_DISTANCE_MESSAGE_DISTANCE;
+        const f32 lfModRaceDist = rw::math::vpu::Modulo(lfEarliestMessageDistance, KF_DISTANCE_TO_FINISH_MESSAGE_SEPARATION);
+        mfNextDistanceToFinishMessage = lfEarliestMessageDistance - lfModRaceDist;
     }
 
     if (lfPlayerDistanceToFinish < mfNextDistanceToFinishMessage)
@@ -641,7 +654,7 @@ void HUDMessageLogic::GenerateDistanceToFinishMessage(ScoringSystem* lpScoringSy
         // The typed overload: liSize == sizeof(HUDMessageDistanceToFinishAction) == 8 == `li r6, 8`.
         mActionQueue.AddEvent(&lDistToFinishAction, GameStateModuleIO::E_ACTION_HUD_MESSAGE_DIST_TO_FINISH, sizeof(lDistToFinishAction));
 
-        mfNextDistanceToFinishMessage -= KF_DISTANCE_MESSAGE_STEP_METRES;
+        mfNextDistanceToFinishMessage -= KF_DISTANCE_TO_FINISH_MESSAGE_SEPARATION;
     }
 }
 
@@ -724,7 +737,7 @@ void HUDMessageLogic::DetectOnlineCrashes(
                 mBufferedCrashingCars[liAllocatedIndex].mRivalID =
                     lpActiveRaceCarInterface->GetRivalId(leCrashedCarIndex);
                 mBufferedCrashingCars[liAllocatedIndex].meActiveRaceCarIndex  = leCrashedCarIndex;
-                mBufferedCrashingCars[liAllocatedIndex].mfTimeUntilUnbuffered = KF_CRASH_MESSAGE_BUFFER_SECONDS;
+                mBufferedCrashingCars[liAllocatedIndex].mfTimeUntilUnbuffered = KF_TIME_TO_BUFFER_CRASHING_CAR_MESSAGES;
             }
         }
     }
@@ -1321,41 +1334,17 @@ void HUDMessageLogic::GenerateBurningHomeRunCheckpointMessage(ModeManager* lpMod
 {
     CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem", CGS_ARTIST_FILE, 1189);
 
-    const EActiveRaceCarIndex leRaceCarIndex = meCheckpointTriggeringRaceCarIndex;
-    if (leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+    if (meCheckpointTriggeringRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
-        // sub_8231EA70 performs these non-fatal checks before the named getter/count calls.
-        if (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_BRNMODEMANAGER,
-                5565));
-            CgsDev::Assert::EndAssert();
-        }
-        if (leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_BRNMODEMANAGER,
-                5566));
-            CgsDev::Assert::EndAssert();
-        }
+        BurningHomeRunCheckpointMessage lBHRCheckpointAction;   // DWARF :910
 
-        const EGlobalRaceCarIndex leGlobalRaceCarIndex =
-            lpModeManager->GetGlobalRaceCarOutputInterface()->GetGlobalRaceCarIndex(leRaceCarIndex);
-        const s32 liNumCheckpointsToGo =
-            static_cast<s32>(lpModeManager->CountCheckpointsRemaining(leGlobalRaceCarIndex));
-
-        BurningHomeRunCheckpointMessage lMessage;
-        lMessage.meActiveRaceCarIndex = leRaceCarIndex;
-        lMessage.miNumCheckpointsToGo = liNumCheckpointsToGo;
+        lBHRCheckpointAction.meActiveRaceCarIndex = meCheckpointTriggeringRaceCarIndex;
+        lBHRCheckpointAction.miNumCheckpointsToGo =
+            lpModeManager->CountCheckpointsRemaining(meCheckpointTriggeringRaceCarIndex);
         meCheckpointTriggeringRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        mActionQueue.AddEvent(&lMessage,
+        mActionQueue.AddEvent(&lBHRCheckpointAction,
                               E_HUD_MESSAGE_BHR_CHECKPOINT,
-                              static_cast<s32>(sizeof(lMessage)));
+                              static_cast<s32>(sizeof(lBHRCheckpointAction)));
     }
 }
 

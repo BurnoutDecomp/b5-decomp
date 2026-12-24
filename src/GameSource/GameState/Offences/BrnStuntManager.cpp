@@ -65,8 +65,6 @@ namespace
     // GameStateModuleIO action-event enum; only the ones this TU still posts raw are named here
     // (Update's 265 is the typed DWARF HUDMessageJumpFailedAction now).
     // FLAG: enumerator NAMES not recovered (the X360 passes the raw integer); ids are asm-exact.
-    const s32 KI_EVENT_ON_JUMP_START   = 56;    // UpdateJumps      (size 24)
-    const s32 KI_EVENT_SHOW_JUMP_NAME  = 57;    // UpdateJumps      (size 8)
 
     // The console's own Districts.dat literals, off LoadDistrictMap @0x82399458:
     //   case 0  LoadBundle(&mReceiverQueue, 1, 5, "Districts.dat", 0)
@@ -236,194 +234,111 @@ void StuntManager::Clear()
 // ----------------------------------------------------------------------------
 bool StuntManager::Prepare(GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    static const int32_t KI_MAX_GROUPS = 200;   // X360 lnCompressedGroupIdCount < KI_MAX_GROUPS
+    // DWARF :106..:115.
+    const int32_t KI_MAX_GROUPS = 200;   // 0xC8 @0x8239CC10
+    int32_t laCompressedGroupIds[KI_MAX_GROUPS];
+    int32_t lnCompressedGroupIdCount = 0;
+    int32_t liGenericRegionIndex;
+    const BrnTrigger::TriggerData* lpTriggerData;
+    const CgsResource::BinaryFileResource* lpBinaryFileResource;
+    StuntElementType leStuntElementType;
 
     if (!LoadDistrictMap(lpOutput))
     {
         return false;   // still streaming the district map
     }
 
-    // ARTIST 0x8239C9C0: assertions fall through to the resource dereference.
-    if (!mDistrictMapResourceHandle.mpResourceMemory)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mDistrictMapResourceHandle.GetResource() != NULL", CGS_ASSERT_LOCATION(KAC_FILE, 124));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!*reinterpret_cast<void* const*>(mDistrictMapResourceHandle.mpResourceMemory))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mDistrictMapResourceHandle.GetResource()->GetMemoryResource() != NULL", CGS_ASSERT_LOCATION(KAC_FILE, 125));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mDistrictMapResourceHandle.GetResource() != NULL, "mDistrictMapResourceHandle.GetResource() != NULL", KAC_FILE, 124);
+    CGS_ASSERT_AT(mDistrictMapResourceHandle.GetResource()->GetMemoryResource() != NULL,
+                  "mDistrictMapResourceHandle.GetResource()->GetMemoryResource() != NULL", KAC_FILE, 125);
 
-    // Bind the 2D map over the streamed blob. Console @0x8239CA50..0x8239CA80:
-    //     lvx128 v2 <- unk_82FAE140            ; lWorldSize
-    //     lvx128 v1 <- unk_82FADED0            ; lWorldOrigin
-    //     lwz  r10, 0x3A0(this)                ; mDistrictMapResourceHandle.mpResourceMemory
-    //     lwz  r11, 0(r10)                     ; -> the SmallResource's main-memory base   (M)
-    //     lwz  r10, 4(r11)                     ; -> the blob's own header offset           (*(M+4))
-    //     add  r4, r10, r11                    ; lpData == M + *(M+4)
-    //     WorldMap2D::Construct(this+0x370, r4, v1, v2)
-    //
-    // ⛔ [gateui] TWO FIXES HERE, both live defects in the committed body:
-    //  (1) THE `+ *(M+4)` HEADER SKIP WAS MISSING -- the old line handed WorldMap2D the resource's
-    //      main-memory BASE, so muWidth/muHeight/mpValues were read off the blob's header words
-    //      instead of the packed grid. (SendSetUpAllEventStartsMessage @0x82375A80..0x82375A88
-    //      does the identical two-load-and-add on the same resource, so the +4 offset is attested
-    //      twice.) The read IS a serialised-blob walk (AGENTS.md's documented exception): the
-    //      bytes are a Districts.dat file image, not a C++ object.
-    //  (2) THE WORLD RECT WAS TWO FLAGGED ZERO VECTORS -- see K_WORLD_ORIGIN /
-    //      _SIZE above for the dyn-init recovery and for why the two are the OPPOSITE way round
-    //      from the way the wave scout mapped them.
-    const u8* lpResourceMemoryBase =
-        *reinterpret_cast<u8* const*>(mDistrictMapResourceHandle.mpResourceMemory);
-    const void* lpMapBlob =
-        lpResourceMemoryBase + *reinterpret_cast<const u32*>(lpResourceMemoryBase + 4);  // serialised Districts.dat blob header
-    mWorldMap2D.Construct(lpMapBlob, K_WORLD_ORIGIN, K_WORLD_SIZE);
+    // The district map is a binary file resource; the map's grid is its data (0x8239CA74..0x8239CA80).
+    lpBinaryFileResource = static_cast<const CgsResource::BinaryFileResource*>(mDistrictMapResourceHandle.GetResource()->GetMemoryResource());
+    mWorldMap2D.Construct(lpBinaryFileResource->GetData(), K_WORLD_ORIGIN, K_WORLD_SIZE);
 
-    const BrnTrigger::TriggerData* lpTriggerData = mpTriggerQueryManager->GetTriggerData();
+    lpTriggerData = mpTriggerQueryManager->GetTriggerData();
 
-    // Zero both totals tables (the X360 nested loops bound-assert leEnumIndex against the county /
-    // element-type counts as it clears).
-    for (int32_t liElementType = 0; liElementType < 3; ++liElementType)
+    for (leStuntElementType = E_STUNT_ELEMENT_TYPE_JUMP; leStuntElementType < E_STUNT_ELEMENT_TYPE_COUNT; leStuntElementType++)
     {
-        maiTotalStuntElementCounts[liElementType] = 0;
-        for (int32_t liCounty = 0; liCounty < 5; ++liCounty)
+        BrnWorld::ECounty leCounty;   // DWARF :136
+
+        maiTotalStuntElementCounts[leStuntElementType] = 0;
+        for (leCounty = static_cast<BrnWorld::ECounty>(0); leCounty < BrnWorld::E_COUNTY_VALID_COUNT; leCounty++)
         {
-            maaiTotalStuntElementCountsPerCounty[liElementType][liCounty] = 0;
+            maaiTotalStuntElementCountsPerCounty[leStuntElementType][leCounty] = 0;
         }
     }
 
     miSignatureTakedownCount = 0;
 
-    int32_t laCompressedGroupIds[KI_MAX_GROUPS];
-    int32_t lnCompressedGroupIdCount = 0;
-
-    const int32_t liGenericRegionCount = lpTriggerData->GetGenericRegionCount();
-    for (int32_t liGenericRegionIndex = 0; liGenericRegionIndex < liGenericRegionCount; ++liGenericRegionIndex)
+    for (liGenericRegionIndex = 0; liGenericRegionIndex < lpTriggerData->GetGenericRegionCount(); ++liGenericRegionIndex)
     {
+        // DWARF :151 / :152.
         const BrnTrigger::GenericRegion* lpGenericRegion = lpTriggerData->GetGenericRegion(liGenericRegionIndex);
-        const BrnTrigger::GenericRegion::Type leType = lpGenericRegion->GetType();
+        BrnWorld::ECounty leCounty;
 
-        // Signature-takedown / jump groups (region types 5 / 7) de-dupe by group id so a multi-region
-        // stunt counts ONCE.
-        //
-        // ⛔⛔ BANNER CORRECTION (measured 2026-08-29, from the ASM -- the previous banner here said
-        // "the recovered pseudocode never consumes lnCompressedGroupIdCount ... its consumer was
-        // either inlined away or dropped by the decompiler". THAT WAS WRONG, and it cost the pause
-        // screen's stat panel a wrong denominator: it printed JUMPS 0/68 against Paradise City's 50.)
-        // The consumer is a BRANCH, not a statement, which is why reading the pseudocode alone missed
-        // it. X360 @0x8239CBE8:
-        //     0x8239CBE8  lwz   r9, 0(r10)        ; laCompressedGroupIds[i]
-        //     0x8239CBEC  cmpw  cr6, r9, r31
-        //     0x8239CBF0  beq   cr6, loc_8239CC08 ;   found
-        //     ...
-        //     0x8239CC04  b     loc_8239CC10      ;   not found -> fall through and ADD
-        //     0x8239CC08  cmpw  cr6, r11, r16
-        //     0x8239CC0C  blt   cr6, def_8239CCDC ; ⭐ FOUND -> jump to the tally switch's DEFAULT
-        //                                         ;   arm, i.e. count NOTHING for this region and
-        //                                         ;   skip the county classify with it.
-        // So an already-seen group id `continue`s the loop. Only types 5 and 7 pass through the
-        // filter, which is exactly why SMASHES (type 8) already totalled the retail 400 while JUMPS
-        // (type 7) over-counted: 68 type-7 regions, 50 distinct jump groups.
-        if (leType == BrnTrigger::GenericRegion::E_TYPE_SIGNATURE_TAKEDOWN ||
-            leType == BrnTrigger::GenericRegion::E_TYPE_JUMP)
+        // Several regions can make up one signature takedown or one jump: a group counts once.
+        if (lpGenericRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_SIGNATURE_TAKEDOWN
+            || lpGenericRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_JUMP)
         {
-            CgsID lnGroupId = lpGenericRegion->GetGroupId();
-            int32_t lnRawGroupId = static_cast<int32_t>(lnGroupId);
-            if (lnRawGroupId == 0)
-                lnRawGroupId = static_cast<int32_t>(lpGenericRegion->GetId());
+            const CgsID lnGroupId = lpGenericRegion->GetGroupId();   // DWARF :158
 
-            // A region with no group of its own (group id 0, or a group id equal to its own id)
-            // never enters the list and is always counted -- the `cmpld`/`beq` at 0x8239CBCC.
-            if (lnRawGroupId != static_cast<int32_t>(lpGenericRegion->GetId()))
+            if (lnGroupId != lpGenericRegion->GetId())
             {
-                bool lbAlreadySeen = false;
-                for (int32_t liExisting = 0; liExisting < lnCompressedGroupIdCount; ++liExisting)
+                const int32_t lnCompressedGroupId = static_cast<int32_t>(lnGroupId);   // DWARF :163
+                int32_t lnGroupIndex;                                                   // DWARF :164
+
+                for (lnGroupIndex = 0; lnGroupIndex < lnCompressedGroupIdCount; ++lnGroupIndex)
                 {
-                    if (laCompressedGroupIds[liExisting] == lnRawGroupId)
+                    if (laCompressedGroupIds[lnGroupIndex] == lnCompressedGroupId)
                     {
-                        lbAlreadySeen = true;
                         break;
                     }
                 }
-                if (lbAlreadySeen)
+
+                if (lnGroupIndex < lnCompressedGroupIdCount)
                 {
-                    continue;   // ⭐ `blt cr6, def_8239CCDC` -- this region's group is already tallied
+                    continue;
                 }
 
-                if (lnCompressedGroupIdCount >= KI_MAX_GROUPS)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("lnCompressedGroupIdCount < KI_MAX_GROUPS", CGS_ASSERT_LOCATION(KAC_FILE, 183));
-                    CgsDev::Assert::EndAssert();
-                }
-                laCompressedGroupIds[lnCompressedGroupIdCount] = lnRawGroupId;
-                ++lnCompressedGroupIdCount;
+                CGS_ASSERT_AT(lnCompressedGroupIdCount < KI_MAX_GROUPS, "lnCompressedGroupIdCount < KI_MAX_GROUPS", KAC_FILE, 183);
+                laCompressedGroupIds[lnCompressedGroupIdCount++] = lnCompressedGroupId;
             }
         }
 
-        // County-classify this region's box centre (the inlined FindTriggersCounty).
-        const Vector2 lPosition2D = lpGenericRegion->GetBoxRegion()->GetPosition2D();
-        const uint8_t luDistrictValue = mWorldMap2D.GetValue(lPosition2D);
+        leCounty = FindTriggersCounty(lpGenericRegion);
 
-        BrnWorld::ECounty leCounty;
-        if (luDistrictValue == CgsWorld::KU_INVALID_WORLD_MAP_VALUE)   // 255 -> off-map
+        switch (lpGenericRegion->GetType())
         {
-            leCounty = BrnWorld::E_COUNTY_INVALID;   // == 5
-        }
-        else
-        {
-            if (luDistrictValue >= BrnWorld::E_DISTRICT_COUNT)
+        case BrnTrigger::GenericRegion::E_TYPE_JUMP:
+            if (leCounty != BrnWorld::E_COUNTY_INVALID)
             {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("leDistrict < E_DISTRICT_COUNT",
-                                           CGS_ASSERT_LOCATION("..\\..\\..\\SharedClasses\\World/BrnWorldRegion.h", 155));
-                CgsDev::Assert::EndAssert();
+                ++maiTotalStuntElementCounts[E_STUNT_ELEMENT_TYPE_JUMP];
+                ++maaiTotalStuntElementCountsPerCounty[E_STUNT_ELEMENT_TYPE_JUMP][leCounty];
             }
-            leCounty = BrnWorld::WorldRegion::DistrictToCounty(static_cast<BrnWorld::EDistrict>(luDistrictValue));
-        }
+            break;
 
-        switch (leType)
-        {
-            case BrnTrigger::GenericRegion::E_TYPE_SIGNATURE_TAKEDOWN:   // 5
-                ++miSignatureTakedownCount;
-                break;
+        case BrnTrigger::GenericRegion::E_TYPE_SMASH:
+            if (leCounty != BrnWorld::E_COUNTY_INVALID)
+            {
+                ++maiTotalStuntElementCounts[E_STUNT_ELEMENT_TYPE_SMASH];
+                ++maaiTotalStuntElementCountsPerCounty[E_STUNT_ELEMENT_TYPE_SMASH][leCounty];
+            }
+            break;
 
-            case BrnTrigger::GenericRegion::E_TYPE_JUMP:                 // 7 -> JUMP
-                if (leCounty != BrnWorld::E_COUNTY_INVALID)
-                {
-                    ++maiTotalStuntElementCounts[E_STUNT_ELEMENT_TYPE_JUMP];
-                    ++maaiTotalStuntElementCountsPerCounty[E_STUNT_ELEMENT_TYPE_JUMP][leCounty];
-                }
-                break;
+        case BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_BOOST:     // the billboards
+            if (leCounty != BrnWorld::E_COUNTY_INVALID)
+            {
+                ++maiTotalStuntElementCounts[E_STUNT_ELEMENT_TYPE_BILLBOARD];
+                ++maaiTotalStuntElementCountsPerCounty[E_STUNT_ELEMENT_TYPE_BILLBOARD][leCounty];
+            }
+            break;
 
-            case BrnTrigger::GenericRegion::E_TYPE_SMASH:               // 8 -> SMASH
-                if (leCounty != BrnWorld::E_COUNTY_INVALID)
-                {
-                    ++maiTotalStuntElementCounts[E_STUNT_ELEMENT_TYPE_SMASH];
-                    ++maaiTotalStuntElementCountsPerCounty[E_STUNT_ELEMENT_TYPE_SMASH][leCounty];
-                }
-                break;
-
-            case BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_BOOST:     // 12 -> BILLBOARD (see FLAG above)
-                if (leCounty != BrnWorld::E_COUNTY_INVALID)
-                {
-                    ++maiTotalStuntElementCounts[E_STUNT_ELEMENT_TYPE_BILLBOARD];
-                    ++maaiTotalStuntElementCountsPerCounty[E_STUNT_ELEMENT_TYPE_BILLBOARD][leCounty];
-                }
-                break;
-
-            default:
-                break;
+        case BrnTrigger::GenericRegion::E_TYPE_SIGNATURE_TAKEDOWN:
+            ++miSignatureTakedownCount;
+            break;
         }
     }
-
-    // [DIAG] NOT IN THE X360 BINARY. The `[UI-gate]` ladder's rung 0: the census this Prepare just
-    // built. It is the ONLY direct read-out of whether the district map bound to a real grid --
-    // an all-zero tally means either the map blob is wrong or the world rect is (see
-    // K_WORLD_ORIGIN above), and every downstream count/total is then garbage.
 
     return true;
 }
@@ -614,20 +529,6 @@ void StuntManager::OnPropHit(uint16_t luZoneId, uint16_t luPropId, Vector3 lPosi
 
 }
 
-// Helper for the OnJumpStart camera-cut/type selection (X360: forwards picks CameraType1/Cut1,
-// backwards CameraType2/Cut2). Mirrors the inlined X360 selection; writes the cut into *lpiCut and
-// returns the camera type. FLAG: exact field choice (cut1/type1 vs cut2/type2) per entry direction.
-static s32 lSelectJumpCameraTypeCut(const BrnTrigger::GenericRegion* lpRegion, bool lbForwards, s32* lpiCut)
-{
-    if (lbForwards)
-    {
-        *lpiCut = lpRegion->GetCameraCut1();
-        return static_cast<s32>(lpRegion->GetCameraType1());
-    }
-    *lpiCut = lpRegion->GetCameraCut2();
-    return static_cast<s32>(lpRegion->GetCameraType2());
-}
-
 // ----------------------------------------------------------------------------
 // UpdateJumps @ 0x8239D460
 //
@@ -655,231 +556,111 @@ void StuntManager::UpdateJumps(const BrnWorld::RaceCarEntityModuleIO::RCEntityAc
                                GameStateModuleIO::GameActionQueue* lpActionQueue,
                                f32 lfTimeStep, bool lbIsAGameModeActive)
 {
-    typedef BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState RaceCarState;
+    // DWARF :802 / :803.
+    s32 liWheelIndex;
+    bool lbPlayerInAir;
 
-    if (!mpLastJumpElement)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpLastJumpElement != NULL", CGS_ASSERT_LOCATION(KAC_FILE, 820));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mpLastJumpElement != NULL, "mpLastJumpElement != NULL", KAC_FILE, 820);
+    CGS_ASSERT_AT(lpActiveRaceCarInterface->IsPlayerCarActive(), "How the hell did the player do a jump whilst inactive?", KAC_FILE, 822);
 
-    if (!lpActiveRaceCarInterface->IsPlayerCarActive())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("How the hell did the player do a jump whilst inactive?", CGS_ASSERT_LOCATION(KAC_FILE, 822));
-        CgsDev::Assert::EndAssert();
-    }
-
-
-
-    // The X360 reads a per-car "is crashing" byte (the same 1120*idx + 1914 RaceCarState bit). When the
-    // player is crashing mid-jump, abandon the jump.
+    // A crash abandons the jump.
     if (lpActiveRaceCarInterface->IsPlayerCarCrashing())
     {
-        mpLastJumpElement = 0;   // +1544
-        mbJumpActive = false;    // +1556
+        ClearActiveJump();
         return;
     }
 
     if (!mbJumpActive)
     {
-        // --- jump take-off evaluation -------------------------------------------------------------
-        // The pending jump's stunt-element key: its group id (or its own id when grouped to 0).
-        const CgsID lJumpGroupId = mpLastJumpElement->GetGroupId();
-        CgsID lJumpKey = lJumpGroupId;
-        if (lJumpGroupId == 0)
-            lJumpKey = mpLastJumpElement->GetId();
+        const bool lbHasBeenDoneBefore =   // DWARF :819
+            mpProgressionManager->IsStuntElementDone(E_STUNT_ELEMENT_TYPE_JUMP, mpLastJumpElement->GetGroupId());
 
-        // Already-completed? ProgressionManager keeps a PER-TYPE done-set of completed
-        // stunt-element keys. X360 @0x8239D460 line 99: `Find(v18 + 30568, &key)` -- 30568 is the
-        // array BASE, i.e. index `4104 * type` with type == E_STUNT_ELEMENT_TYPE_JUMP (0), which
-        // is why the type does not appear in the pseudocode here at all.
-        // [gateui] RE-POINTED at the TYPED query (DWARF BrnProgressionManager.h:447
-        // `bool IsStuntElementDone(BrnGameState::StuntElementType, CgsID) const`). The type-less
-        // form this used to call had no body anywhere and no way to pick a set.
-        const bool lbHasBeenDoneBefore =
-            mpProgressionManager->IsStuntElementDone(E_STUNT_ELEMENT_TYPE_JUMP, lJumpKey);
-
-        // Speed gate: |speed| < 40 mph (== KF_MIN_JUMP_SPEED_MPH) -> too slow, no jump.
-        //
-        // ⭐⭐ [bugwave 2026-08-23] FIELD-NAME DEFECT FIXED, and the old FLAG RETIRED. This read
-        // used to be `mfMaxSpeedMPH`, justified by a FLAG that said "the X360 reads +0x3CC, which
-        // the committed RaceCarState layout names mfMaxSpeedMPH ... semantically it reads more
-        // like mfSpeedMPH @ +0x3C8". BOTH halves of that FLAG were wrong by exactly one field.
-        // The producer settles it -- BrnVehicleOutputInterface_UpdateRaceCarState.cpp:50-51 (and
-        // the identical map in BrnVehicleEvents.h:72) transcribe the only writer of this struct,
-        // VehicleOutputInterface::UpdateRaceCarState @0x825EC808:
-        //     +0x3CC  972  mfSpeedMPH      <- physics+0x6C0 lane .x   (the CURRENT speed)
-        //     +0x3D0  976  mfMaxSpeedMPH   <- spec+0x70   lane .z     (the car's SPEC top speed)
-        // and three independent consumers agree that +0x3CC is mfSpeedMPH (GameBridgeWorldToX.cpp
-        // :103, BrnGameModule.cpp:1967/:2000, BrnBehaviourGameplayExternal.cpp:1604).
-        // So the console's take-off gate tests the CURRENT speed, and reading mfMaxSpeedMPH here
-        // compared a car's ~150 mph spec top speed against the 40 mph gate -- i.e. the gate could
-        // never reject, and a jump region would arm a take-off at a standstill.
-        // (This is the recurring "X360 number used on the host" class in its offset-arithmetic
-        // form: the offset was right, the field it was mapped to was one slot off.)
-        const RaceCarState* lpPlayerRaceCarState = lpActiveRaceCarInterface->GetPlayerRaceCarState();
-        const f32 lfPlayerSpeed = lpPlayerRaceCarState->mfSpeedMPH;   // X360 +0x3CC == 972
-        if (std::fabs(lfPlayerSpeed) < 40.0f || (lbHasBeenDoneBefore && !mbAlwaysToJumpCameras))
+        // Too slow, or done before without the jump cameras asked for: no jump.
+        if (rw::math::vpu::Abs<f32>(lpActiveRaceCarInterface->GetPlayerRaceCarState()->mfSpeedMPH) < 40.0f /* 0x82004D0C */
+            || (lbHasBeenDoneBefore && !mbAlwaysToJumpCameras))
         {
-            mpLastJumpElement = 0;   // drop the jump
+            mpLastJumpElement = NULL;
             return;
         }
 
-        // Direction gate: did the player enter the jump region facing forwards? dot(playerDir,
-        // jumpDir) >= 0. If the region is one-way (miIsOneWay @+0x37) and the player entered backwards,
-        // also drop the jump.
-        // FLAG: BoxRegion::ComputeDirection is a foreign TU returning the region's forward vector; the
-        // X360 dots it with the player's facing (vmsum3fp128). Reconstructed by name; the player facing
-        // comes from the player RaceCarState transform.
-        const Vector3 lTriggerDir = mpLastJumpElement->GetBoxRegion()->ComputeDirection();
-        const Vector3 lPlayerDir  = lpActiveRaceCarInterface->GetPlayerDirection();
-        const f32 lfDot = __vmsum3fp(lPlayerDir.mV, lTriggerDir.mV).v[0];
-        const bool lbEnteredJumpForwards = (lfDot >= 0.0f);
+        // DWARF :832..:836. The player's direction is the way the car moves (+0x330, 0x8239D618), not the way it faces.
+        Vector3 lPlayerDir;
+        Vector3 lTriggerDir;
+        f32 lfDot;
+        bool lbEnteredJumpForwards;
 
-        // ⭐ [bugwave 2026-08-23] THE ONE-WAY GATE READ THE WRONG FIELD. The console loads a
-        // BYTE at region +0x37 and tests it signed-greater-than-zero
-        // (UpdateJumps @0x8239D650 `lbz r11, 0x37(r10)` / `extsb` / `cmpwi r11, 0` / `bgt`),
-        // and +0x37 is `miIsOneWay` in the DWARF-gated layout (BrnGenericRegion.h:175).
-        // This tested `GetCameraCut1()`, the int16 at +0x30 -- a different member entirely,
-        // and one that is non-zero on every region that has an authored camera. The effect was
-        // to treat ordinary two-way jumps as one-way and silently drop them whenever the player
-        // crossed the region facing 'backwards' by the ComputeDirection convention.
-        if (mpLastJumpElement->IsOneWay() && lfDot < 0.0f)
+        lPlayerDir  = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mLinearVelocity;
+        lTriggerDir = mpLastJumpElement->GetBoxRegion()->ComputeDirection();
+        lfDot       = rw::math::vpu::Dot(lPlayerDir, lTriggerDir);
+        lbEnteredJumpForwards = (lfDot >= 0.0f);
+
+        if (mpLastJumpElement->IsOneWay() && !lbEnteredJumpForwards)
         {
-            mpLastJumpElement = 0;   // one-way jump entered backwards -> drop
+            mpLastJumpElement = NULL;
             return;
         }
 
         if (!lbIsAGameModeActive)
         {
-            // Post the jump-start action (type 56, 24 bytes). VERIFIED field ORDER against the X360
-            // asm (UpdateJumps 0x8239D460, the !a6 block building &v34): the stack record is
-            //   v34 @+0  (8B)        = the stunt key (group id, or own id when grouped to 0)
-            //   v35 @+8  (4B, extsb) = the camera-TYPE byte: lbz @+0x34 forwards / @+0x35 backwards
-            //   v36 @+12 (4B, extsh) = the camera-CUT  half: lhz @+0x30 forwards / @+0x32 backwards
-            //   v37 @+16 (word)      = the FIRST-TIME flag == !doneBefore
-            //                          (X360 v37 = (cntlzw(doneBefore) & 0x20) != 0)
-            //   pad @+20 (4B)        rounds the record to 24 bytes.
-            // This corrects the prior reconstruction, which mis-ordered the three non-key fields
-            // (mbDoneBefore@+8 / cut@+12 / type@+16) AND wrote the INVERTED 'doneBefore' at +8 where
-            // the X360 actually writes the !doneBefore first-time flag (at +16).
-            // FLAG: the OnJumpStartAction struct shape is not committed; built as this X360 raw record.
-            //
-            // ⭐⭐ [bugwave 2026-08-23] CORRECTION: THE FIRST-TIME FIELD AT +0x10 IS A BYTE.
-            // The previous shape declared it `s32 miFirstTimeFlag`. The asm says otherwise at
-            // BOTH ends, and on the console the difference is total:
-            //   producer @0x8239D6B4  `stb  r30, 0xE0+var_80(r1)`   -- a BYTE store at +0x10
-            //   consumer @0x822381CC  `lbz  r11, 0x10(r30)`         -- a BYTE load  at +0x10
-            //     (MainDirector::ProcessInputQueue case 56, bodied this same wave)
-            // Had the producer really stored a word, the consumer's `lbz` would have read the
-            // MOST-SIGNIFICANT byte of a big-endian 0/1 -- i.e. always 0 -- and the authored
-            // super-jump camera could never have taken its first-time arm. This is the
-            // X360-numbers-on-the-x64-host bug class in its endianness form: on this
-            // little-endian host an s32 1 at +0x10 happens to read back as byte 1, so the
-            // mismatch would have been invisible here and wrong on the console. Modelled as the
-            // byte it is, with the record explicitly zeroed (the console leaves +0x11..+0x17 as
-            // stale stack; nothing reads them).
-            struct OnJumpStartActionPayload
+            GameStateModuleIO::OnJumpStartAction lJumpStartAction;   // DWARF :852
+
+            lJumpStartAction.mID               = mpLastJumpElement->GetGroupId();
+            lJumpStartAction.mbFirstTimeJumped = !lbHasBeenDoneBefore;
+            if (lbEnteredJumpForwards)
             {
-                CgsID mKey;            // +0x00 (8)  -- std  (the stunt-element key)
-                // ⭐⭐ [bugwave 2026-08-23] THESE TWO WERE IN EACH OTHER'S SLOTS. The offsets
-                // the previous banner quoted are right; the LABELS on them were guesses, and
-                // the wiring below followed the labels instead of the offsets. Settled by the
-                // DWARF-gated layout in BrnGenericRegion.h:169-175 --
-                //     0x30/0x32  int16_t miCameraCut1/2     (the authored camera INDEX)
-                //     0x34/0x35  int8_t  miCameraType1/2    (a StuntCameraType: 0/1/2)
-                // and the console reads the BYTE into +0x08 and the HALF into +0x0C
-                // (UpdateJumps @0x8239D6BC-0x8239D6EC: `lbz 0x34` -> stw var_88 == +0x08,
-                //  `lhz 0x30` -> stw var_84 == +0x0C). So +0x08 is the TYPE and +0x0C the CUT.
-                // The consumer proves it independently: MainDirector::ProcessInputQueue case 56
-                // @0x822381B4 tests `+0x08 == 1` -- i.e. E_STUNT_CAMERA_TYPE_CUSTOM -- and then
-                // publishes `+0x0C` as miActionRequestedCamera, the camera id. A cut INDEX can
-                // never equal the enum, which is exactly what the boot-drive measured:
-                // `[jump-ladder] action=56 OnJumpStart posted cut=42 type=1` fell through every
-                // arm and left miThisFramesActionFlags at 0, so no jump camera was ever
-                // requested. Swapping the two declarations puts each value in its own slot.
-                s32   miCameraType;    // +0x08      -- stw  (TYPE byte: 0x34 fwd / 0x35 bwd, extsb)
-                s32   miCameraCut;     // +0x0C      -- stw  (CUT  half: 0x30 fwd / 0x32 bwd, extsh)
-                u8    mbFirstTime;     // +0x10      -- stb  (== !doneBefore)
-                u8    mauPad[7];       // +0x11..+0x17 (console: stale stack; zeroed here)
-            } lJumpStartAction;
-            std::memset(&lJumpStartAction, 0, sizeof(lJumpStartAction));
+                lJumpStartAction.meStuntCameraType = mpLastJumpElement->GetCameraType1();
+                lJumpStartAction.miCameraShot      = mpLastJumpElement->GetCameraCut1();
+            }
+            else
+            {
+                lJumpStartAction.meStuntCameraType = mpLastJumpElement->GetCameraType2();
+                lJumpStartAction.miCameraShot      = mpLastJumpElement->GetCameraCut2();
+            }
+            lpActionQueue->AddGameAction(lJumpStartAction);
 
-            lJumpStartAction.mKey = lJumpKey;
-            lJumpStartAction.miCameraType =
-                lSelectJumpCameraTypeCut(mpLastJumpElement, lbEnteredJumpForwards, &lJumpStartAction.miCameraCut);
-            lJumpStartAction.mbFirstTime = lbHasBeenDoneBefore ? 0u : 1u;   // X360: extrwi(cntlzw(doneBefore),1,26)
-
-            lpActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lJumpStartAction), KI_EVENT_ON_JUMP_START, 24);
-
-            mbShowJumpNameNextFrame = true;                    // +1558
-            mbIsAttemptingJumpForFirstTime = !lbHasBeenDoneBefore; // +1559
+            mbShowJumpNameNextFrame        = true;
+            mbIsAttemptingJumpForFirstTime = !lbHasBeenDoneBefore;
         }
 
-        mfJumpLandingTime = 0.0f;       // +1548
-        mbJumpActive = true;            // +1556
-        mbHasPlayerLeftGround = false;  // +1557
+        mfJumpLandingTime     = 0.0f;
+        mbJumpActive          = true;
+        mbHasPlayerLeftGround = false;
     }
-    else
+    else if (mbShowJumpNameNextFrame)
     {
-        // --- already in the jump: emit the deferred ShowJumpName once ------------------------------
-        if (mbShowJumpNameNextFrame)
+        GameStateModuleIO::ShowJumpNameAction lShowJumpNameAction;   // DWARF :889
+
+        lShowJumpNameAction.mJumpID = mpLastJumpElement->GetGroupId();
+        lpActionQueue->AddGameAction(lShowJumpNameAction);
+
+        mbShowJumpNameNextFrame = false;
+    }
+
+    // In the air means no wheel on the ground.
+    lbPlayerInAir = true;
+    for (liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
+    {
+        if (lpActiveRaceCarInterface->GetPlayerRaceCarState()->maWheels[liWheelIndex].mRoadContact.mbIsOnGround)
         {
-            // type 57, size 8: ShowJumpName carries the jump's stunt-element key.
-            const CgsID lJumpGroupId = mpLastJumpElement->GetGroupId();
-            CgsID lJumpKey = lJumpGroupId;
-            if (lJumpGroupId == 0)
-                lJumpKey = mpLastJumpElement->GetId();
-
-            lpActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lJumpKey), KI_EVENT_SHOW_JUMP_NAME, 8);
-            mbShowJumpNameNextFrame = false;
+            lbPlayerInAir = false;
         }
     }
 
-    // --- landing settle: once every wheel is grounded, run the post-landing timer -----------------
-    // VERIFIED against the X360 asm (the `for(i=0;i<112;i+=28)` loop): the X360 walks the player
-    // RaceCarState's four per-wheel ground-contact bytes via GetPlayerRaceCarState() (sub_82310240),
-    // reading HIBYTE(result[i+10]) for i in {0,28,56,84} float-strides == the byte @ +0x28 of each
-    // WheelLite (stride 112B). On big-endian PPC HIBYTE is the lowest-address byte of the word @0x28,
-    // i.e. WheelLite.mRoadContact.mbIsOnGround. v29 (airborne) starts 1 and is cleared to 0 if ANY of
-    // the four bytes is non-zero; the airborne branch (reset timer + mbHasPlayerLeftGround=1) runs
-    // only when ALL FOUR wheels report mbIsOnGround == 0 (fully airborne).
-    // NOTE: this REPLACES the prior `!IsPlayerInAir()` projection, whose flagged semantics
-    // ('any wheel off ground == in air') were the OPPOSITE predicate and would have shifted the
-    // >0.5s landing-completion window for a 1-3-wheel-airborne car. The explicit 4-wheel scan IS
-    // fully recoverable from the asm, so we reproduce it byte-faithfully.
-    const RaceCarState* lpLandingState = lpActiveRaceCarInterface->GetPlayerRaceCarState();
-    bool lbAnyWheelGrounded = false;
-    for (int liWheel = 0; liWheel < 4; ++liWheel)
+    if (!lbPlayerInAir)
     {
-        if (lpLandingState->maWheels[liWheel].mRoadContact.mbIsOnGround)
-        {
-            lbAnyWheelGrounded = true;   // X360: clears v29 (airborne) to 0
-        }
-    }
-    const bool lbAllWheelsGrounded = lbAnyWheelGrounded;   // v29 == 0  ->  treat as on the ground
-    if (!lbAllWheelsGrounded)                              // v29 == 1  ->  fully airborne
-    {
-        mfJumpLandingTime = 0.0f;       // still airborne
-        mbHasPlayerLeftGround = true;   // +1557
-    }
-    else
-    {
-        const bool lbLeftGround = mbHasPlayerLeftGround;
         mfJumpLandingTime = lfTimeStep + mfJumpLandingTime;
-        // flt_82001DA0 == 0.5: 0.5s settle after the player has left + returned to the ground.
-        if (lbLeftGround && mfJumpLandingTime > 0.5f)
+
+        if (mbHasPlayerLeftGround && mfJumpLandingTime > 0.5f)
         {
-            // X360 0x8239D7C0 `mr r6, r24` / 0x8239D7C4 `li r5, 1` -- four arguments.
-            ProcessStuntElement(lpActionQueue, /*lbIsJump*/true, lbIsAGameModeActive);
-            mpLastJumpElement = 0;   // +1544
-            mbJumpActive = false;    // +1556
-            mbIsAttemptingJumpForFirstTime = false; // +1559
+            ProcessStuntElement(lpActionQueue, true, lbIsAGameModeActive);
+            ClearActiveJump();
+            mbIsAttemptingJumpForFirstTime = false;
         }
+    }
+    else
+    {
+        mfJumpLandingTime     = 0.0f;
+        mbHasPlayerLeftGround = true;
     }
 }
 
@@ -1251,347 +1032,118 @@ void StuntManager::ProcessStuntElement(GameStateModuleIO::GameActionQueue* lpAct
                                        bool lbIsJump,
                                        bool lbIsAGameModeActive)
 {
-    // The console's callee never reads its fourth argument (the X360 prologue keeps only
-    // r3/r4/r5), even though both call sites pass it -- the compiler optimised its single use
-    // away. Reproduced literally: accepted, unread.
-    (void)lbIsAGameModeActive;
-
-
-
-    // ---- 1) pick the latch ---------------------------------------------------------------
-    const BrnTrigger::GenericRegion* lpElement;
-    StuntElementType                 leElementType;
+    // DWARF :607..:611, :627. Neither PS3 nor ARTIST reads lbIsAGameModeActive.
+    GameStateModuleIO::OnStuntElementCompleteAction lOnStuntElementAction;
+    const BrnTrigger::GenericRegion* lpStuntElement;
+    StuntElementType leElementType;
+    BrnWorld::ECounty leCounty;
+    bool lbHasBeenDoneBefore;
 
     if (lbIsJump)
     {
-        if (!mpLastJumpElement)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpLastJumpElement != NULL", CGS_ASSERT_LOCATION(KAC_FILE, 618));
-            CgsDev::Assert::EndAssert();
-        }
-        lpElement     = mpLastJumpElement;                  // X360 lwz r22, 0x608(r31)
-        leElementType = E_STUNT_ELEMENT_TYPE_JUMP;          // X360 li r24, 0 -- forced, not read
+        CGS_ASSERT_AT(mpLastJumpElement != NULL, "mpLastJumpElement != NULL", KAC_FILE, 618);
+        lpStuntElement = mpLastJumpElement;
+        leElementType  = E_STUNT_ELEMENT_TYPE_JUMP;
     }
     else
     {
-        lpElement     = mpLastStuntOrSmashElement;          // X360 lwz r22, 0x5FC(r31)
-        leElementType = meLastStuntElementType;             // X360 lwz r24, 0x600(r31)
+        lpStuntElement = mpLastStuntOrSmashElement;
+        leElementType  = meLastStuntElementType;
     }
 
-    // ---- 2) the element key ---------------------------------------------------------------
-    // X360 `lwz r11, 0x2C(r22)` (GenericRegion::mGroupId) / `lwz r11, 0x24(r22)` (::mId) with an
-    // `extsw` sign extension to 64 bits. Read by name; the group-id-or-own-id fallback is the
-    // console's, repeated verbatim at each of its seven read sites.
-    const CgsID lElementGroupId = lpElement->GetGroupId();
-    const CgsID lElementKey     = (lElementGroupId != 0) ? lElementGroupId : lpElement->GetId();
+    GameStateModuleIO::WorldStuntAction lStuntAction;
+    lStuntAction.meStuntElementType = leElementType;
+    lStuntAction.mId                = lpStuntElement->GetGroupId();
+    lpActionQueue->AddGameAction(lStuntAction);
 
-    // ---- 3) action 127: "a world stunt was performed" -------------------------------------
-    // 16-byte record; the layout (key@+0x00, type@+0x08) is the asm-attested one -- see the
-    // long correction note on WorldStuntAction in BrnGameActions.h.
-    GameStateModuleIO::WorldStuntAction lWorldStuntAction;
-    lWorldStuntAction.mId                = lElementKey;
-    lWorldStuntAction.meStuntElementType = leElementType;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lWorldStuntAction),
-                                GameStateModuleIO::E_ACTION_WORLD_STUNT_PERFORMED, 16);
+    // X360 only: the stunt scorer (0x8239CE44..0x8239CEC0).
+    CGS_ASSERT_AT(mpModeManager, "mpModeManager", KAC_FILE, 636);
+    CGS_ASSERT_AT(mpModeManager->GetScoringSystem(), "mpModeManager->GetScoringSystem()", KAC_FILE, 637);
+    mpModeManager->GetScoringSystem()->DealWithStunt(lStuntAction.meStuntElementType, lStuntAction.mId, mpModeManager->IsOnlineGameMode());
 
-    // ---- 4) the scorer --------------------------------------------------------------------
-    if (!mpModeManager)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpModeManager", CGS_ASSERT_LOCATION(KAC_FILE, 636));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!mpModeManager->GetScoringSystem())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpModeManager->GetScoringSystem()", CGS_ASSERT_LOCATION(KAC_FILE, 637));
-        CgsDev::Assert::EndAssert();
-    }
-
-    // X360: `v10 = *(modeManager + 3480)`  (mpCurrentGameMode)
-    //       `v11 = v10 ? *(v10 + 172) : 0` (GameMode::mbIsOnline @+0xAC, `lbz r6, 0xAC(r11)`)
-    const GameMode* lpCurrentGameMode = mpModeManager->GetCurrentGameMode();
-    const bool      lbIsOnline        = (lpCurrentGameMode != 0) && lpCurrentGameMode->IsOnline();
-
-    // ⭐⭐⭐ [stuntrace frontier D2, 2026-08-27] THE PARK IS LIFTED -- THIS IS THE CONSOLE CALL.
-    //     mpModeManager->GetScoringSystem()->DealWithStunt(&lWorldStuntAction, lbIsOnline);
-    // (X360 ScoringSystem::DealWithStunt @0x823384F0 -- the ABI splits the small WorldStuntAction
-    // across r4/r5; the tree models it by pointer in the scorer's home, so the record built at
-    // step 3 above is reused verbatim, exactly as the console reuses the r4/r5 pair it just posted.)
-    //
-    // ⛔ ROOT CAUSE OF "SMASH GATES DO NOT COUNT DURING A STUNT RUN" -- it was THIS ONE LINE.
-    // Everything on both sides of it is live and was live before this change:
-    //   * the PRODUCER reaches here on every gate. RUN EVIDENCE build/game/BrnGame.log (mode=7 ==
-    //     E_MODE_STUNT_ATTACK, i.e. inside the offline Stunt Run):
-    //         [UI-gate] stunt-element type=1 action=58 count=1/400 county=4 mode=7
-    //         [UI-gate] stunt-element type=1 action=58 count=4/400 county=4 mode=7
-    //     -- four SMASH gates (StuntElementType 1) completed mid-run, each posting action 58 and
-    //     popping the "Smashes 4/400" banner, and NOT ONE of them reaching a scorer.
-    //   * the CONSUMER is bodied AND mounted. `ScoringSystem::DealWithStunt` is real at
-    //     Scoring/BrnScoringSystem_UpdateB.cpp and its callee `StuntModeScoring::DealWithStunt`
-    //     @0x8232CEB0 is real at Scoring/BrnStuntModeScoring_Register.cpp (the SMASH arm being
-    //     `if (RegisterStunt()) UpdateScore(100.0f, E_STUNT_TYPE_SUPER_SMASH, false);`).
-    //   * the LINK the round-3 park measured as impossible is now CLOSED: every one of the 22
-    //     `GameState/ModeManager/Scoring/*.cpp` this park listed as unmountable is mounted by
-    //     tools/build/build_game_exe.bat today (BrnScoringSystem_UpdateB.cpp and
-    //     BrnStuntModeScoring_Register.cpp among them), and the same scorer object is already
-    //     ticking on this very run -- `[stunt-boost] boost link armed -- ... combo 1 mult 4` in
-    //     the same log is StuntModeScoring::UpdateBoostStunts calling RegisterStunt/UpdateScore.
-    // The park's own RESTORE-WHEN ("the Scoring subsystem mounts; the call is one line and the
-    // record it needs is already built") is therefore satisfied to the letter. Restored as one line.
-    //
-    // ⓘ WHAT THE PLAYER NOW GETS, per the console's own arms in StuntModeScoring::DealWithStunt:
-    //   SMASH(1)     -> RegisterStunt() + UpdateScore(100.0f, E_STUNT_TYPE_SUPER_SMASH) -- and
-    //                   NOT de-duped into mRecentStuntElementSet, so re-smashing a respawned gate
-    //                   scores again (the console's asm gotos past the Insert; see that body).
-    //   JUMP(0)      -> 2000.0f as E_STUNT_TYPE_SUPER_JUMP + UpdateStuntRating, de-duped.
-    //   BILLBOARD(2) -> 1000.0f as E_STUNT_TYPE_BILLBOARD  + UpdateStuntRating, de-duped.
-    // RegisterStunt() is the combo lifeline: it opens a combo when none is running and holds
-    // mbStuntInProgress, so a gate both scores AND keeps the chain from lapsing -- the second half
-    // of the retail behaviour this build was missing.
-    // ⚠️ STATED PRECISELY so nobody over-claims off this comment: the award goes in with
-    // lbAwesome == FALSE, so it lands in mfPendingNonGuaranteedScore and sets bit 5 in
-    // muStuntTypesInProgress (which IS in ShouldBankScore's 0x11EF7 bankable mask). It does NOT
-    // enter muAwesomeStuntTypesInProgress, and CalculateMultiplier's base term is the popcount of
-    // the AWESOME mask -- so a smash raises the SCORE and sustains the combo, it does not by itself
-    // raise miComboMultiplier. SUPER_SMASH is also absent from UpdateScore's 0x20308 repetition-
-    // falloff mask, so every gate is worth the full 100, not a decaying share.
-    // (All three magnitudes were re-verified big-endian out of the decrypted image this round:
-    //  flt_82CDB718=2000.0f, flt_82CDB71C=100.0f, flt_82CDB720=1000.0f.)
-    ScoringSystem* lpScoringSystem = mpModeManager->GetScoringSystem();
-    lpScoringSystem->DealWithStunt(leElementType, lElementKey, lbIsOnline);
-
-
-    // ---- 5) the training-tip arm ----------------------------------------------------------
-    // One inlined tip-request guard per element type, each with its own tutorial tip:
-    // JUMP -> SUPER_JUMP(12), SMASH -> SMASH(14), BILLBOARD -> BILLBOARD(13). The guard is the
-    // one the tree names on TrainingManager (IsTipPending / IsInPictureParadise /
-    // IsTipAllowedInGameMode / GetProfile / GetTimeSinceLastTip / RequestTip), the same shape
-    // GameStateModule::ProcessTakedownEvents uses for its Marked Man tip. The type-count value
-    // asserts and skips the tip; anything past it skips without asserting.
-    BrnProgression::ETrainingType leTrainingType = BrnProgression::E_TRAINING_TYPE_INVALID;
     switch (leElementType)
     {
-    case E_STUNT_ELEMENT_TYPE_JUMP:
-        leTrainingType = BrnProgression::E_TRAINING_TYPE_SUPER_JUMP;
-        break;
-    case E_STUNT_ELEMENT_TYPE_SMASH:
-        leTrainingType = BrnProgression::E_TRAINING_TYPE_SMASH;
-        break;
     case E_STUNT_ELEMENT_TYPE_BILLBOARD:
-        leTrainingType = BrnProgression::E_TRAINING_TYPE_BILLBOARD;
+        mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_BILLBOARD);
         break;
-    case E_STUNT_ELEMENT_TYPE_COUNT:
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("leElementType != E_STUNT_ELEMENT_TYPE_COUNT", CGS_ASSERT_LOCATION(KAC_FILE, 665));
-        CgsDev::Assert::EndAssert();
+
+    case E_STUNT_ELEMENT_TYPE_SMASH:
+        mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_SMASH);
         break;
+
+    case E_STUNT_ELEMENT_TYPE_JUMP:
+        mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_SUPER_JUMP);
+        break;
+
     default:
+        CGS_ASSERT_AT(leElementType != E_STUNT_ELEMENT_TYPE_COUNT, "leElementType != E_STUNT_ELEMENT_TYPE_COUNT", KAC_FILE, 665);
         break;
     }
 
-    if (leTrainingType != BrnProgression::E_TRAINING_TYPE_INVALID
-        && !mpTrainingManager->IsTipPending()
-        && !mpTrainingManager->IsInPictureParadise()
-        && mpTrainingManager->IsTipAllowedInGameMode(leTrainingType))
-    {
-        BrnProgression::Profile* lpProfile = mpTrainingManager->GetProfile();
-        if (!lpProfile)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpProfile", CGS_ASSERT_LOCATION(KAC_TRAINING_MANAGER_FILE, 382));
-            CgsDev::Assert::EndAssert();
-        }
-        // The console skips the request on `blt`, so an unordered (NaN) gap still requests.
-        if (!lpProfile->HasPlayerSeenTrainingType(leTrainingType)
-            && !(mpTrainingManager->GetTimeSinceLastTip() < 5.0f))
-        {
-            mpTrainingManager->RequestTip(leTrainingType);
+    CGS_ASSERT_AT(mpModeManager, "mpModeManager", KAC_FILE, 671);
+    mpModeManager->HandleWorldStunt(leElementType, lpStuntElement->GetGroupId());
 
-        }
-    }
-
-    // ---- 6) the mode manager's own hook ---------------------------------------------------
-    // Forwards to the embedded freeburn-challenge manager, which scores the BILLBOARDS skill the
-    // first time each billboard is smashed.
-    if (!mpModeManager)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpModeManager", CGS_ASSERT_LOCATION(KAC_FILE, 671));
-        CgsDev::Assert::EndAssert();
-    }
-    mpModeManager->HandleWorldStunt(leElementType, lElementKey);
-
-    // ---- 7) the per-prop census (smash / billboard only) ----------------------------------
     if (!lbIsJump)
     {
-        // X360 `Profile::RecordPropHit(mpProgressionManager + 368, muLastZoneId, muLastPropId)` --
-        // the +368 is the ProgressionManager's embedded Profile, reached by name here.
-        mpProgressionManager->GetProfile()->RecordPropHit(static_cast<s32>(muLastZoneId),
-                                                          static_cast<s32>(muLastPropId));
+        mpProgressionManager->OnPropHit(muLastZoneId, muLastPropId);
     }
 
-    // ---- 8) has the player already collected this element? --------------------------------
-    // X360: `Set<__int64,512>::Find(mpProgressionManager + 4104*type + 30568, &key)`, whose
-    // "not found" answer is -1; the `cntlzw(-1 - result) & 0x20` dance is the compiler's sign
-    // test, so `lbAlreadyDone` means FOUND and the first-completion block below is its negation.
-    // ⛔ [gateui] THE QUERY IS PER TYPE (`4104 * HIDWORD(v8)`), and round 1 dropped that
-    // discriminant onto a type-less facade with no body. Re-pointed at the DWARF shape
-    // (BrnProgressionManager.h:447 `IsStuntElementDone(StuntElementType, CgsID) const`), whose
-    // byte-exact sibling Profile::IsStuntElementDone(type, id) is already bodied in BrnProfile.cpp.
-    const bool lbAlreadyDone = mpProgressionManager->IsStuntElementDone(leElementType, lElementKey);
+    lbHasBeenDoneBefore = mpProgressionManager->IsStuntElementDone(leElementType, lpStuntElement->GetGroupId());
 
-    // ---- 9) action 61: the boost award ----------------------------------------------------
-    // Billboards re-award boost on EVERY smash; jumps and super smashes only the first time.
-    const bool lbPostedBoostAction =
-        (!lbAlreadyDone || leElementType == E_STUNT_ELEMENT_TYPE_BILLBOARD);
-    if (lbPostedBoostAction)
+    // Billboards give their boost every time; jumps and smashes only the first time.
+    if (!lbHasBeenDoneBefore || leElementType == E_STUNT_ELEMENT_TYPE_BILLBOARD)
     {
-        GameStateModuleIO::StuntElementBoostAction lBoostAction;
-        lBoostAction.meStuntElementType = leElementType;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lBoostAction),
-                                    GameStateModuleIO::E_ACTION_STUNT_ELEMENT_BOOST, 4);
+        GameStateModuleIO::StuntElementBoostAction lStuntBoostAction;   // DWARF :675
+
+        lStuntBoostAction.meStuntElementType = leElementType;
+        lpActionQueue->AddGameAction(lStuntBoostAction);
     }
 
-    // ---- 10) county classify + the developer-challenge census ------------------------------
-    const BrnWorld::ECounty leCounty = FindTriggersCounty(lpElement);
+    leCounty = FindTriggersCounty(lpStuntElement);
 
-    if (!mpGameStateModule)
+    // X360 only: the developer challenges count every stunt element, new or not (0x8239D1C4..0x8239D240).
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", KAC_FILE, 694);
+    CGS_ASSERT_AT(mpGameStateModule->GetDeveloperChallengeManager(), "mpGameStateModule->GetDeveloperChallengeManager()", KAC_FILE, 695);
+    mpGameStateModule->GetDeveloperChallengeManager()->OnCollectStunt(leElementType, lpStuntElement->GetGroupId());
+
+    if (!lbHasBeenDoneBefore)
     {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpGameStateModule", CGS_ASSERT_LOCATION(KAC_FILE, 694));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!mpGameStateModule->GetDeveloperChallengeManager())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpGameStateModule->GetDeveloperChallengeManager()", CGS_ASSERT_LOCATION(KAC_FILE, 695));
-        CgsDev::Assert::EndAssert();
-    }
-    // Runs for every completion, repeat or first (outside the first-completion block below).
-    mpGameStateModule->GetDeveloperChallengeManager()->OnCollectStunt(leElementType,
-                                                                      lElementKey);
+        CGS_ASSERT_AT(mpProgressionManager, "mpProgressionManager", KAC_FILE, 706);
+        mpProgressionManager->AddStuntElement(leElementType, lpStuntElement->GetGroupId(), leCounty);
 
-    // ---- 11) the first-completion block ----------------------------------------------------
-    if (lbAlreadyDone)
-    {
-        return;
-    }
+        CGS_ASSERT_AT(mpProgressionManager->GetAchievementManager(), "mpProgressionManager->GetAchievementManager()", KAC_FILE, 710);
+        mpProgressionManager->GetAchievementManager()->OnCollectStunt(leElementType);
 
-    if (!mpProgressionManager)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpProgressionManager", CGS_ASSERT_LOCATION(KAC_FILE, 706));
-        CgsDev::Assert::EndAssert();
-    }
-    mpProgressionManager->GetProfile()->AddStuntElement(leElementType, lElementKey, leCounty);
+        mpProgressionManager->CheckForSpecialCarUnlocks();
+        mpProgressionManager->SendGameCompletionResults(lpActionQueue);
 
-    if (!mpProgressionManager->GetAchievementManager())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpProgressionManager->GetAchievementManager()", CGS_ASSERT_LOCATION(KAC_FILE, 710));
-        CgsDev::Assert::EndAssert();
-    }
-    mpProgressionManager->GetAchievementManager()->OnCollectStunt(leElementType);
+        lOnStuntElementAction.mID                = lpStuntElement->GetGroupId();
+        lOnStuntElementAction.meStuntElementType = leElementType;
+        lOnStuntElementAction.miCurrentCount     = mpProgressionManager->GetCollectedStuntElementCount(leElementType);
+        lOnStuntElementAction.miTotalCount       = maiTotalStuntElementCounts[leElementType];
+        lOnStuntElementAction.meCurrentGameMode  = mpModeManager->GetCurrentGameModeType();
+        CheckForTrophyUnlocks(&lOnStuntElementAction);
+        lpActionQueue->AddGameAction(lOnStuntElementAction);
 
-    // The console's next two calls, in the console's order. X360 0x8239D2E0..0x8239D2F0:
-    //     lwz r3, 0x5E8(r31) ; bl CheckForSpecialCarUnlocks       (this only)
-    //     mr  r4, r20 ; lwz r3, 0x5E8(r31) ; bl SendGameCompletionResults
-    // r20 is this function's own second argument (`mr r20, r4` in the prologue @0x8239CDC8),
-    // i.e. the game-action queue -- the same sink actions 58/59/60 go to below.
-    //
-    // ⭐ UN-PARKED 2026-09-07. The 2026-08-20 park here claimed neither symbol had a body in
-    // b5-decomp/src (a hard LNK2019 on the gsm mount). Both do now:
-    //     CheckForSpecialCarUnlocks  BrnProgressionManager_Completion.cpp:405, with its
-    //                                ComputeCompletionPercentage (:254) and UnlockSpecialCars
-    //                                (BrnProgressionManager_Unlocks.cpp:123)
-    //     SendGameCompletionResults  BrnProgressionManager_Completion.cpp:462 -- and its cited
-    //                                blocker, "an mpModeManager back-pointer that nothing in the
-    //                                tree models or installs", is stale too: the member is
-    //                                declared (BrnProgressionManager.h) and Prepare2 installs it
-    //                                (BrnProgressionManager.cpp:335).
-    // Both partfiles are mounted in tools/build/build_game_exe.bat.
-    // ⓘ Position is the console's and it is load-bearing in one direction only: both run BEFORE
-    // `lCompleteAction` is built below and neither writes any of its five fields, so the action-58
-    // HUD popup is unaffected either way.
-    mpProgressionManager->CheckForSpecialCarUnlocks();                    // X360 0x82396058
-    mpProgressionManager->SendGameCompletionResults(lpActionQueue);   // X360 0x82395C28
-
-
-    // ---- the action-58 record: THE HUD POPUP ----------------------------------------------
-    // Both counts are read AFTER AddStuntElement above, so `current` already includes this
-    // element -- that is what makes the popup read "12/45" and not "11/45".
-    //   miCurrentCount  X360 `*(progressionManager + 4104*type + 30568 + 4096)` == the completed
-    //                   Set's element count for this type == GetCollectedStuntElementCount(type)
-    //                   (its own body carries the console's "Set used before Construct/Clear was
-    //                    called" sentinel check, CgsSet.h:227).
-    //   miTotalCount    X360 `*(this + 2*(type + 738))` == this + 1476 + 2*type ==
-    //                   maiTotalStuntElementCounts[type] (Prepare's census).
-    //   meCurrentGameMode  X360 `*(modeManager + 3476)` == ModeManager::meCurrentGameModeType --
-    //                   the discriminant TranslateGameActionsToGuiEvents case 58 switches on to
-    //                   choose GuiEventBoostBarStuntInfo(218) vs GuiEventStuntInfo(217).
-    GameStateModuleIO::OnStuntElementCompleteAction lCompleteAction;
-    std::memset(&lCompleteAction, 0, sizeof(lCompleteAction));
-    lCompleteAction.mID                = lElementKey;
-    lCompleteAction.meStuntElementType = leElementType;
-    lCompleteAction.miCurrentCount     = mpProgressionManager->GetCollectedStuntElementCount(leElementType);
-    lCompleteAction.miTotalCount       = maiTotalStuntElementCounts[leElementType];
-    lCompleteAction.meCurrentGameMode  = mpModeManager->GetCurrentGameModeType();
-
-    CheckForTrophyUnlocks(&lCompleteAction);
-
-    // ⚠️ POSTED AT THE CONSOLE'S LITERAL 24 BYTES, not sizeof(). That is NOT a console-literal
-    // transcription bug of the kind this tree keeps hitting: the five DWARF members occupy
-    // +0x00..+0x17 == exactly 24 bytes on the x64 host too (the leading CgsID is 8 bytes and
-    // 8-aligned on both), and everything past +0x18 is the X360-only convoy block that belongs to
-    // a DIFFERENT action's consumer (StuntModeScoring::DealWithInProgressStunt). Posting sizeof()
-    // here would copy 0x68 bytes of zeroed convoy padding the case-58 consumer never reads.
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCompleteAction),
-                                GameStateModuleIO::E_ACTION_ON_STUNT_ELEMENT_COMPLETE, 24);
-
-
-    // ---- action 59: every element of this type in this county is collected -----------------
-    // X360 total: `*(this + 2*(5*type + county + 741))` == this + 1482 + 2*(5*type + county) ==
-    // maaiTotalStuntElementCountsPerCounty[type][county].
-    //
-    // ⛔ [gateui] OFF-MAP GUARD (not in the X360). FindTriggersCounty answers
-    // BrnWorld::E_COUNTY_INVALID (== E_COUNTY_VALID_COUNT == 5) for a region whose world position
-    // samples off the district map -- and with the map's world rect only recovered this wave, an
-    // off-map answer is a live possibility, not a theoretical one. The console then indexes
-    // maaiTotalStuntElementCountsPerCounty[type][5] (an s16[3][5]) OUT OF BOUNDS and calls
-    // Profile::GetStuntElementCountByCounty(type, 5), which asserts
-    // `leCounty < E_COUNTY_VALID_COUNT` (BrnProfile.cpp :: GetStuntElementCountByCounty) and then
-    // reads OOB itself. Guarded the way THIS FILE'S OWN SIBLINGS already guard it: Prepare's
-    // census skips an invalid county (`if (leCounty != E_COUNTY_INVALID)`) and
-    // Profile::AddStuntElement guards too -- the asymmetry was only in this body.
-    if (leCounty != BrnWorld::E_COUNTY_INVALID)
-    {
-        if (mpProgressionManager->GetProfile()->GetStuntElementCountByCounty(leElementType, leCounty)
+        if (mpProgressionManager->GetStuntElementCountByCounty(leElementType, leCounty)
             >= maaiTotalStuntElementCountsPerCounty[leElementType][leCounty])
         {
-            GameStateModuleIO::OnStuntElementCompleteForCountyAction lCountyAction;
-            lCountyAction.meStuntElementType = leElementType;
-            lCountyAction.meCounty           = leCounty;
-            lpActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lCountyAction),
-                GameStateModuleIO::E_ACTION_ON_STUNT_ELEMENT_COMPLETE_FOR_COUNTY, 8);
+            GameStateModuleIO::OnStuntElementCompleteForCountyAction lAllStuntsForCountyAction;   // DWARF :719
 
+            lAllStuntsForCountyAction.meCounty           = leCounty;
+            lAllStuntsForCountyAction.meStuntElementType = leElementType;
+            lpActionQueue->AddGameAction(lAllStuntsForCountyAction);
         }
-    }
 
-    // ---- action 60: every element of this type in the whole city is collected --------------
-    if (mpProgressionManager->GetCollectedStuntElementCount(leElementType)
-        >= maiTotalStuntElementCounts[leElementType])
-    {
-        GameStateModuleIO::OnStuntElementCompleteByTypeAction lAllAction;
-        lAllAction.meStuntElementType = leElementType;
-        lpActionQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lAllAction),
-            GameStateModuleIO::E_ACTION_ON_STUNT_ELEMENT_COMPLETE_BY_TYPE, 4);
+        if (mpProgressionManager->GetCollectedStuntElementCount(leElementType) >= maiTotalStuntElementCounts[leElementType])
+        {
+            GameStateModuleIO::OnStuntElementCompleteByTypeAction lAllStuntsOfTypeAction;   // DWARF :731
 
-        mpProgressionManager->GetAchievementManager()->OnCollectAllStunts(leElementType);
+            lAllStuntsOfTypeAction.meStuntElementType = leElementType;
+            lpActionQueue->AddGameAction(lAllStuntsOfTypeAction);
 
+            mpProgressionManager->GetAchievementManager()->OnCollectAllStunts(leElementType);
+        }
     }
 }
 
@@ -1671,68 +1223,52 @@ namespace
 void StuntManager::CompleteAllStuntType(StuntElementType                    leStuntElementType,
                                         GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
-    BrnTrigger::GenericRegion::Type leRegionType;
-    s32                             liTrophyId;
+    // DWARF :399 / :400.
+    BrnTrigger::GenericRegion::Type leType;
+    BrnProgression::TrophyUnlockData::UnlockType leUnlockType;
 
-    if (leStuntElementType == E_STUNT_ELEMENT_TYPE_JUMP)
+    switch (leStuntElementType)
     {
-        leRegionType = BrnTrigger::GenericRegion::E_TYPE_JUMP;              // X360 li r26, 7
-        liTrophyId   = 2;                                                   // X360 `v7 = 7; v8 = 2;`
-    }
-    else if (leStuntElementType == E_STUNT_ELEMENT_TYPE_SMASH)
-    {
-        leRegionType = BrnTrigger::GenericRegion::E_TYPE_SMASH;             // X360 li r26, 8
-        liTrophyId   = 3;                                                   // X360 li r22, 3
-    }
-    else if (static_cast<u32>(leStuntElementType) >= static_cast<u32>(E_STUNT_ELEMENT_TYPE_COUNT))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("Unknown stunt type.", CGS_ASSERT_LOCATION(KAC_FILE, 427));
-        CgsDev::Assert::EndAssert();
-        return;   // X360 `goto LABEL_5` -- straight to the epilogue, nothing else runs
-    }
-    else
-    {
-        leRegionType = BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_BOOST;   // X360 li r26, 12
-        liTrophyId   = 1;                                                   // X360 li r22, 1
+    case E_STUNT_ELEMENT_TYPE_BILLBOARD:
+        leType       = BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_BOOST;
+        leUnlockType = BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_STUNTS;
+        break;
+
+    case E_STUNT_ELEMENT_TYPE_SMASH:
+        leType       = BrnTrigger::GenericRegion::E_TYPE_SMASH;
+        leUnlockType = BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_SMASHES;
+        break;
+
+    case E_STUNT_ELEMENT_TYPE_JUMP:
+        leType       = BrnTrigger::GenericRegion::E_TYPE_JUMP;
+        leUnlockType = BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_JUMPS;
+        break;
+
+    default:
+        CGS_FAIL_AT("Unknown stunt type.", KAC_FILE, 427);
+        return;
     }
 
-    // X360 `TriggerData_::GetMemor(mpTriggerQueryManager + 1568)` == the ResourcePtr<TriggerData>
-    // main-memory pointer, i.e. TriggerQueryManager::GetTriggerData().
-    const BrnTrigger::TriggerData* lpTriggerData = mpTriggerQueryManager->GetTriggerData();
-
-    const s32 liGenericRegionCount = lpTriggerData->GetGenericRegionCount();
-    for (s32 liGenericRegionIndex = 0; liGenericRegionIndex < liGenericRegionCount; ++liGenericRegionIndex)
+    const BrnTrigger::TriggerData* lpTriggerData = mpTriggerQueryManager->GetTriggerData();   // DWARF :430
+    for (int32_t liGenericRegionIndex = 0; liGenericRegionIndex < lpTriggerData->GetGenericRegionCount(); ++liGenericRegionIndex)
     {
-        const BrnTrigger::GenericRegion* lpGenericRegion =
-            lpTriggerData->GetGenericRegion(liGenericRegionIndex);
-
-        // The console classifies EVERY region, then tests the kind (the FindTriggersCounty call is
-        // above the `if` in the asm). Kept in that order.
+        const BrnTrigger::GenericRegion* lpGenericRegion = lpTriggerData->GetGenericRegion(liGenericRegionIndex);
         const BrnWorld::ECounty leCounty = FindTriggersCounty(lpGenericRegion);
 
-        if (lpGenericRegion->GetType() != leRegionType)
-            continue;
-
-        const CgsID lElementGroupId = lpGenericRegion->GetGroupId();
-        const CgsID lElementKey     =
-            (lElementGroupId != 0) ? lElementGroupId : lpGenericRegion->GetId();
-
-        mpProgressionManager->GetProfile()->AddStuntElement(leStuntElementType, lElementKey, leCounty);
+        if (lpGenericRegion->GetType() == leType)
+        {
+            mpProgressionManager->AddStuntElement(leStuntElementType, lpGenericRegion->GetGroupId(), leCounty);
+        }
     }
 
-
-
-    GameStateModuleIO::OnStuntElementCompleteByTypeAction lAllAction;
-    lAllAction.meStuntElementType = leStuntElementType;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAllAction),
-                                GameStateModuleIO::E_ACTION_ON_STUNT_ELEMENT_COMPLETE_BY_TYPE, 4);
+    GameStateModuleIO::OnStuntElementCompleteByTypeAction lAllStuntsOfTypeAction;   // DWARF :442
+    lAllStuntsOfTypeAction.meStuntElementType = leStuntElementType;
+    lpActionQueue->AddGameAction(lAllStuntsOfTypeAction);
 
     mpProgressionManager->GetAchievementManager()->OnCollectAllStunts(leStuntElementType);
-    mpProgressionManager->OnTrophyUnlock(liTrophyId);
+    mpProgressionManager->OnTrophyUnlock(leUnlockType);
     mpProgressionManager->CheckForSpecialCarUnlocks();
     mpProgressionManager->SendGameCompletionResults(lpActionQueue);
-
 }
 
 }

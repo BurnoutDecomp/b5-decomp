@@ -82,6 +82,7 @@ struct ImageFilesLoadedEvent : public GameStateModuleIO::GameEvent<static_cast<G
         s32  miSize;     // +0x04
         char* mpBuffer;  // +0x08
         s32  miWord0C;   // +0x0C
+        bool IsValid() const { return miFileID > -1; }   // CgsImageFileInfo.h:46 (0x8238468C..0x82384698)
     };
     ImageFileInfo maFileInfos[3];    // +0x00 (3 * 0x10)
 };

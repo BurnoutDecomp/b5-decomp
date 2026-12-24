@@ -127,8 +127,11 @@ public:
     // StuntManager::OnPropHit @0x8236EE18 (8 -> SMASH, 12 -> BILLBOARD) and
     // ProcessStuntElement @0x8239CDB0 keys the stunt element on the +0x2C word,
     // falling back to TriggerRegion::GetId() (+0x24) when it is zero.
-    // DWARF BrnGenericRegion.h:120, header-inline: ARTIST holds no standalone copy and expands the five equality
-    // tests at every caller (DriveThruManager::Prepare 0x8236E3C0, FindAllDriveThrus 0x8239A2C0..0x8239A2FC).
+    // ⭐ [drive-thru wave 2026-08-27] BODIED in BrnGenericRegion.cpp; the FLAG that parked it is
+    // retired there. The type SET is now attested -- the console inlines the five-way test into
+    // DriveThruManager::Prepare @0x8236E3C0. See the body for the asm and for why it stays a set
+    // rather than becoming a range compare.
+    // Header body h:294. ARTIST expands it at 0x8236E4C4..0x8236E4F4, testing the set in this order.
     bool            IsDriveThru() const
     {
         return meType == E_TYPE_PAINT_SHOP
@@ -143,7 +146,15 @@ public:
     // 64-bit CgsID. `static_cast<CgsID>(int32_t)` reproduces that exactly (the
     // int32 -> uint64 conversion is 2's-complement, i.e. sign extension), and it is
     // the same idiom TriggerRegion::GetId() already uses for its own int32 storage.
-    CgsID           GetGroupId() const     { return static_cast<CgsID>( miGroupID ); }
+    // Header body h:238..244 on PS3: a region without a group answers with its own id (ARTIST 0x8239D10C..0x8239D11C).
+    CgsID           GetGroupId() const
+    {
+        if ( miGroupID == 0 )
+        {
+            return GetId();
+        }
+        return static_cast<CgsID>( miGroupID );
+    }
 
     // Stunt-camera cut indices. DWARF returns int32_t over int16_t storage, so the
     // console read is the sign-extending `lha`; the implicit int16 -> int32
@@ -156,13 +167,12 @@ public:
     StuntCameraType GetCameraType1() const { return static_cast<StuntCameraType>( miCameraType1 ); }
     StuntCameraType GetCameraType2() const { return static_cast<StuntCameraType>( miCameraType2 ); }
 
-    bool            IsOneWay() const       { return miIsOneWay != 0; }
+    bool            IsOneWay() const       { return miIsOneWay > 0; }   // signed test, 0x8239D650..0x8239D664
 
     // BrnGenericRegion.h:141-144 -- own TUs (FixDown @ BrnGenericRegion.cpp:89);
     // declaration only.
     void            FixDown();
     void            FixUp();
-
 
 private:
     // Layout (DWARF, after the 44-byte TriggerRegion base subobject @ 0x00..0x2B):

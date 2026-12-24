@@ -176,6 +176,12 @@ struct ProgressionData
     const EventJunction* GetEventJunction(u32 luEventJunctionIndex) const
     {
         CGS_ASSERT_AT(luEventJunctionIndex < GetEventJunctionCount(), "luEventJunctionIndex < GetEventJunctionCount()",
+                      BRN_PROGRESSION_ARTIST_HEADER, 386);   // 0x823868F8, DriveThruManager::UnlockCarChallengeForCar
+        return &GetEventJunctions()[luEventJunctionIndex];
+    }
+    EventJunction* GetEventJunction(u32 luEventJunctionIndex)
+    {
+        CGS_ASSERT_AT(luEventJunctionIndex < GetEventJunctionCount(), "luEventJunctionIndex < GetEventJunctionCount()",
                       BRN_PROGRESSION_ARTIST_HEADER, 410);
         return &GetEventJunctions()[luEventJunctionIndex];
     }

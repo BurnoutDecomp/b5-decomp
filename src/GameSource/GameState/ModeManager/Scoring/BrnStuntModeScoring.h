@@ -71,10 +71,8 @@ namespace BrnGameState
         // Used by pointer only in DealWithStunt / DealWithPowerPark.
         struct WorldStuntAction;
         struct PowerParkResultAction;
-        // Used by pointer only in DealWithInProgressStunt (reconciled signature). The in-progress
-        // stunt-element action the X360 body (0x82321710) dereferences for its convoy-shaped record;
-        // homed lean in BrnGameActions.h (see the DealWithInProgressStunt reconciliation note below).
-        struct OnStuntElementCompleteAction;
+        // Used by pointer only in DealWithInProgressStunt.
+        struct InProgressStuntEvent;
     }
 
     // The X360 constructor chain passes AchievementManagerX360 through ModeManager and
@@ -399,11 +397,10 @@ namespace BrnGameState
         // stunt-element action pointer, f1 = the frame delta (f32), r6 = the player's active-race-car
         // index (GameStateModule::GetPlayerActiveRaceCarIndex, used as a plain s32 in the convoy id
         // search). IDA's a4(r5) is uninitialised garbage at the call site (never loaded) -> dropped.
-        // The action type is the convoy-shaped OnStuntElementCompleteAction (the action behind
-        // E_ACTION_ON_STUNT_ELEMENT_COMPLETE the body walks at +0x24/+0x44/+0x64), NOT WorldStuntAction.
+        // The record is event 120's InProgressStuntEvent (the body walks +0x24/+0x44/+0x64).
         // Player index typed s32 (not EActiveRaceCarIndex) to avoid pulling the race-car-interface
         // enum into this keystone; the asm compares it as a 32-bit word against the convoy id array.
-        void       DealWithInProgressStunt(const GameStateModuleIO::OnStuntElementCompleteAction* lpAction,
+        void       DealWithInProgressStunt(const GameStateModuleIO::InProgressStuntEvent* lpAction,
                                            f32 lfDelta, s32 liPlayerActiveRaceCarIndex);  // X360 0x82321710 (reconciled; call-site 0x82340AB8 proved arg count/types)
         void       UpdateStunts(const ActiveRaceCarOutputInterface* lpRaceCar, f32 lfDelta);     // X360 0x82338908 (best-effort; mirrors UpdateAirStunts driver)
 

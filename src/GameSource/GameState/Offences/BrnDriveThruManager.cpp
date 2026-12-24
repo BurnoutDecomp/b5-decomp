@@ -294,17 +294,16 @@ bool DriveThruManager::Release()
 bool DriveThruManager::Prepare(const BrnTrigger::TriggerData* lpTriggerData,
                                CgsResource::ResourcePtr<BrnWorld::GlobalColourPalette> lpPlayerCarColours)
 {
-    if (lpTriggerData == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "lpTriggerData != NULL",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-            191));
-        CgsDev::Assert::EndAssert();
-    }
+    // DWARF :187..:189.
+    const BrnTrigger::GenericRegion* lpGenericRegion;
+    int32_t liRegionCount;
+    int32_t liRegionIndex;
+
+    CGS_ASSERT_AT(lpTriggerData != NULL, "lpTriggerData != NULL", CGS_ARTIST_FILE, 191);
 
     mpPlayerCarColours = lpPlayerCarColours;
+
+    liRegionCount = lpTriggerData->GetGenericRegionCount();
 
     miTotalCarParks    = 0;
     miTotalGasStations = 0;
@@ -313,61 +312,59 @@ bool DriveThruManager::Prepare(const BrnTrigger::TriggerData* lpTriggerData,
     miTotalJunkYards   = 0;
     miTotalDriveThrus  = 0;
 
-    std::memset(&mBoxRegionCache, 0, sizeof(mBoxRegionCache));
+    mBoxRegionCache.Construct();
 
-    const s32 liRegionCount = lpTriggerData->GetGenericRegionCount();
-    for (s32 liRegionIndex = 0; liRegionIndex < liRegionCount; ++liRegionIndex)
+    for (liRegionIndex = 0; liRegionIndex < liRegionCount; ++liRegionIndex)
     {
-        const BrnTrigger::GenericRegion* lpGenericRegion = lpTriggerData->GetGenericRegion(liRegionIndex);
-        if (lpGenericRegion == 0)
+        lpGenericRegion = lpTriggerData->GetGenericRegion(liRegionIndex);
+        CGS_ASSERT_AT(lpGenericRegion != NULL, "lpGenericRegion != NULL", CGS_ARTIST_FILE, 213);
+
+        if (lpGenericRegion->IsDriveThru())
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "lpGenericRegion != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                213));
-            CgsDev::Assert::EndAssert();
-        }
+            CGS_ASSERT_AT(static_cast<uint32_t>( miTotalDriveThrus ) < KI_MAX_DRIVE_THRUS_IN_THE_WORLD,
+                          "static_cast<uint32_t>( miTotalDriveThrus ) < KI_MAX_DRIVE_THRUS_IN_THE_WORLD",
+                          CGS_ARTIST_FILE, 217);
 
-        if (!lpGenericRegion->IsDriveThru())
-            continue;
+            maDriveThruTriggerData[miTotalDriveThrus].mpGenericRegion     = lpGenericRegion;
+            maDriveThruTriggerData[miTotalDriveThrus].mPosition           = lpGenericRegion->GetBoxRegion()->GetPosition();
+            maDriveThruTriggerData[miTotalDriveThrus].mfTimeToActiveation = -1.0f;   // 0x820037C8
+            miTotalDriveThrus++;
 
-        if (static_cast<u32>(miTotalDriveThrus) >= KI_MAX_DRIVE_THRUS_IN_THE_WORLD)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "static_cast<uint32_t>( miTotalDriveThrus ) < KI_MAX_DRIVE_THRUS_IN_THE_WORLD",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                217));
-            CgsDev::Assert::EndAssert();
-        }
+            switch (lpGenericRegion->GetType())
+            {
+            case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
+                miTotalJunkYards++;
+                break;
 
-        DriveThruTriggerData& lrEntry = maDriveThruTriggerData[miTotalDriveThrus];
-        lrEntry.mpGenericRegion     = lpGenericRegion;
-        // X360 reads the region's leading BoxRegion position; GenericRegion's BoxRegion subobject is
-        // at offset 0 (TriggerRegion::mBoxRegion), reached by name via GetBoxRegion() (no derivation
-        // of GenericRegion from BoxRegion in the committed tree, so the X360 cast-to-leading-subobject
-        // becomes the GetBoxRegion() accessor -- same address, identical behaviour).
-        lrEntry.mPosition           = lpGenericRegion->GetBoxRegion()->GetPosition();
-        lrEntry.mfTimeToActiveation = -1.0f;
-        ++miTotalDriveThrus;
+            case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
+                miTotalGasStations++;
+                break;
 
-        switch (lpGenericRegion->GetType())
-        {
-            case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:   ++miTotalJunkYards;    break;
-            case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION: ++miTotalGasStations;  break;
-            case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:   ++miTotalBodyShops;    break;
-            case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:  ++miTotalPaintShops;   break;
-            case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:    ++miTotalCarParks;     break;
-            default:                                                                   break;
+            case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
+                miTotalBodyShops++;
+                break;
+
+            case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
+                miTotalPaintShops++;
+                break;
+
+            case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
+                miTotalCarParks++;
+                break;
+            }
         }
     }
 
-    // The X360 then emits a "Num drive thrus = <n>" debug print gated on the message filter;
-    // omitted (pure logging, no game-state effect).
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "Num drive thrus = " << miTotalDriveThrus << "\n";
+    }
 
-    mRepairedCarID = static_cast<CgsID>(-1);   // *(this+2360)
-    mbIsClosed     = false;                     // *(this+2336)
+    // 0x8236E6D8 / 0x8236E6DC: BitArray::Prepare is PS3 :271's call, then its own clear again.
+    maDriveThroughClosed.Prepare();
+    maDriveThroughClosed.UnSetAll();
+    mbIsClosed = false;
+
     return true;
 }
 
@@ -375,177 +372,133 @@ bool DriveThruManager::Prepare(const BrnTrigger::TriggerData* lpTriggerData,
 // HandleDriveThru (X360 0x8239B010).
 // ============================================================================
 void DriveThruManager::HandleDriveThru(
-        const BrnTrigger::GenericRegion*                lpRegion,
-        const RCEntityActiveRaceCarOutputInterface*     lpActiveRaceCarInterface,
+        const BrnTrigger::GenericRegion*                lpGenericRegion,
+        const RCEntityActiveRaceCarOutputInterface*     lpRcOutputInterface,
         const BrnResource::VehicleList*                 lpVehicleList,
         GameStateModuleIO::OutputBuffer*                lpOutput)
 {
-    if (lpRegion == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "lpGenericRegion != NULL",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-            610));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!lpRegion->IsDriveThru())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "lpGenericRegion->IsDriveThru()",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-            611));
-        CgsDev::Assert::EndAssert();
-    }
+    // DWARF :607 / :608.
+    BrnTrigger::GenericRegion::Type leTriggerType;
+    int32_t liDriveThruIndex;
 
-    mbIsClosed = false;   // *(this+2336)
+    CGS_ASSERT_AT(lpGenericRegion != NULL, "lpGenericRegion != NULL", CGS_ARTIST_FILE, 610);
+    CGS_ASSERT_AT(lpGenericRegion->IsDriveThru(), "lpGenericRegion->IsDriveThru()", CGS_ARTIST_FILE, 611);
 
-    if (!mbPlayerCanUseDriveThrus)   // *(this+2378)
+    mbIsClosed = false;
+
+    if (!mbPlayerCanUseDriveThrus)
+    {
         return;
+    }
 
-    const BrnTrigger::GenericRegion::Type leTriggerType = lpRegion->GetType();
-    const u8 leType = static_cast<u8>(leTriggerType);
-    BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-    const CgsID lRegionId = lpRegion->GetId();
+    leTriggerType = lpGenericRegion->GetType();
 
-    // ---- first-time discovery ---------------------------------------------
-    if (!lpProfile->IsDriveThruDiscoverd(lRegionId, leTriggerType))
+    // The first visit discovers it.
+    if (!mpProgressionManager->GetProfile()->IsDriveThruDiscoverd(lpGenericRegion->GetId(), leTriggerType))
     {
-        // OnDriveThru records the discovery + posts via the output buffer's queue
-        // (X360 derives the queue from BrnGameState::GameStateModuleIO::Ou(output)).
-        GameStateModuleIO::GameActionQueue* lpQueueHandle =
-            reinterpret_cast<GameStateModuleIO::GameActionQueue*>(lpOutput->GetGameActionQueue());
-        mpProgressionManager->OnDriveThru(lRegionId, leTriggerType, lpQueueHandle);
+        mpProgressionManager->OnDriveThru(lpGenericRegion->GetId(), leTriggerType, lpOutput->GetGameActionQueue());
 
-        const s32 liNumDiscovered = lpProfile->GetNumDriveThrusDiscovered(leTriggerType);
-        meDiscoveredDriveThruType      = leTriggerType;            // *(this+2240)
-        mbCurrentDriveThruJustFound    = true;                     // *(this+2252)
-        miNumDriveThrusOfThisTypeFound = liNumDiscovered;          // *(this+2244)
-        miTotalDriveThrusOfThisType    = GetTotalDriveThrusOfType(leTriggerType); // *(this+2248)
+        meDiscoveredDriveThruType      = leTriggerType;
+        miNumDriveThrusOfThisTypeFound = mpProgressionManager->GetProfile()->GetNumDriveThrusDiscovered(leTriggerType);
+        mbCurrentDriveThruJustFound    = true;
+        miTotalDriveThrusOfThisType    = GetTotalDriveThrusOfType(leTriggerType);
 
-        if (leTriggerType == BrnTrigger::GenericRegion::E_TYPE_CAR_PARK &&
-            miTotalCarParks == liNumDiscovered)
+        if (leTriggerType == BrnTrigger::GenericRegion::E_TYPE_CAR_PARK
+            && miTotalCarParks == miNumDriveThrusOfThisTypeFound)
         {
             mpProgressionManager->GetAchievementManager()->OnFindAllCarParks();
         }
     }
 
-    // ---- locate this region's entry ---------------------------------------
-    s32 liDriveThruIndex = 0;
-    for (; liDriveThruIndex < miTotalDriveThrus; ++liDriveThruIndex)
+    for (liDriveThruIndex = 0; liDriveThruIndex < miTotalDriveThrus; ++liDriveThruIndex)
     {
-        if (maDriveThruTriggerData[liDriveThruIndex].mpGenericRegion == lpRegion)
+        if (maDriveThruTriggerData[liDriveThruIndex].mpGenericRegion == lpGenericRegion)
+        {
             break;
+        }
     }
-    if (liDriveThruIndex >= miTotalDriveThrus)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "Failed to find drive thru",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-            652));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(liDriveThruIndex < miTotalDriveThrus, "Failed to find drive thru", CGS_ARTIST_FILE, 652);
 
-    // Junkyards (type 0) only proceed when junkyards are enabled; shops proceed unconditionally.
-    if (!mbPlayerCanUseJunkyards && leType == 0)
+    if (!mbPlayerCanUseJunkyards && leTriggerType == BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD)
+    {
         return;
-
-    // ---- auto-repair (the X360 v14==3 branch) pre-checks -------------------
-    // FLAG: the asm compares meType against the literal 3. In the committed GenericRegion enum
-    // value 3 == E_TYPE_PAINT_SHOP, yet the body does auto-repair/vehicle-list/deform work (a
-    // body-shop concern). The enum<->shop mapping past the queue dispatch is NOT fully pinned by
-    // the exports; the literal is reproduced faithfully and flagged.
-    if (leType == 3)
-    {
-        // EActiveRaceCarIndex is a global-scope enum (GameSource/BurnoutConstants.h), NOT a member
-        // of the interface: GetPlayerActiveRaceCarIndex() returns it and GetCarModelId() consumes it.
-        const ::EActiveRaceCarIndex leCarIndex =
-            lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
-        const CgsID lPlayerCarID = lpActiveRaceCarInterface->GetCarModelId(leCarIndex);
-
-        const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lPlayerCarID);
-        const BrnResource::VehicleListEntry* lpVehicleData =
-            (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
-        if (lpVehicleData == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "lpVehicleList->GetVehicleData( lPlayerCarID ) != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                666));
-            CgsDev::Assert::EndAssert();
-        }
-
-        // X360 reads VehicleListEntry word +0x94 bit 6 ("can be auto-repaired?"):
-        // `lwz r11,0x94(r3); extrwi r11,r11,1,25` == `(word_0x94 >> 6) & 1` (LSB-numbered bit 6),
-        // NOT bit 1 as previously flagged. CanAutoRepair() is bodied in VehicleListEntry's own home.
-        if (!lpVehicleData->CanAutoRepair())   // FLAG: VehicleListEntry word +0x94 bit 6 (>>6 & 1) (name not in exports)
-        {
-            mbNeedToSendCantPaintMessage = true;   // *(this+2381)
-            return;
-        }
-        if (lpProfile->GetPlayerBaseDeformAmount(lPlayerCarID) > 0.0f)
-        {
-            mbNeedToSendMustFixMessage = true;     // *(this+2382)
-            return;
-        }
-        // X360: optional ModeManager virtual hook (*(*(this+2348)+3480)->vtbl+0x64)().
-        mpModeManager->OnDriveThruRepairAvailable();  // FLAG: ModeManager hook (name/dispatch not in exports)
     }
 
-    // ---- arm / cache the region timer -------------------------------------
-    DriveThruTriggerData& lrEntry = maDriveThruTriggerData[liDriveThruIndex];
-    bool lbCachedForProcessing = false;
-
-    if (lrEntry.mfTimeToActiveation < 0.0f)   // not currently armed
+    if (leTriggerType == BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP)
     {
-        if (!maDriveThroughClosed.IsBitSet(static_cast<u32>(liDriveThruIndex)))
+        const CgsID lPlayerCarID = lpRcOutputInterface->GetCarModelId(lpRcOutputInterface->GetPlayerActiveRaceCarIndex());   // DWARF :662
+
+        CGS_ASSERT_AT(lpVehicleList->GetVehicleData( lPlayerCarID ) != NULL,
+                      "lpVehicleList->GetVehicleData( lPlayerCarID ) != NULL", CGS_ARTIST_FILE, 666);
+        CGS_ASSERT_AT(lpVehicleList->GetVehicleData( lPlayerCarID )->GetGamePlayData() != NULL,
+                      "lpVehicleList->GetVehicleData( lPlayerCarID )->GetGamePlayData() != NULL", CGS_ARTIST_FILE, 667);
+
+        if (!lpVehicleList->GetVehicleData( lPlayerCarID )->GetGamePlayData()->CanBePainted())
         {
-            if (leType != 0)   // non-junkyard
+            mbNeedToSendCantPaintMessage = true;
+            return;
+        }
+
+        if (mpProgressionManager->GetProfile()->GetPlayerBaseDeformAmount(lPlayerCarID) > 0.0f)
+        {
+            mbNeedToSendMustFixMessage = true;
+            return;
+        }
+
+        if (mpModeManager->GetCurrentGameMode() != NULL)
+        {
+            mpModeManager->GetCurrentGameMode()->OnPlayerUsesPaintShop();
+        }
+    }
+
+    if (maDriveThruTriggerData[liDriveThruIndex].mfTimeToActiveation < 0.0f
+        && !maDriveThroughClosed.IsBitSet(liDriveThruIndex))
+    {
+        if (leTriggerType != BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD)
+        {
+            maDriveThruTriggerData[liDriveThruIndex].mfTimeToActiveation = KF_DRIVE_THRU_PRESENTATION_TIME;
+
+            if (mbDriveThroughsCloseWhenUsed && leTriggerType == BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP)
             {
-                lrEntry.mfTimeToActiveation = KF_DRIVE_THRU_PRESENTATION_TIME;   // 3.0
-                if (mbDriveThroughsCloseWhenUsed && leType == 2)   // body shop closes-when-used
-                {
-                    maDriveThroughClosed.SetBit(static_cast<u32>(liDriveThruIndex));
-                    mbNeedToSendDriveThruOffMessage = true;      // *(this+2377)
-                    mDriveThruToTurnOffId = lpRegion->GetId();   // *(this+2368)
-                }
+                maDriveThroughClosed.SetBit(liDriveThruIndex);
+                mbNeedToSendDriveThruOffMessage = true;
+                mDriveThruToTurnOffId = maDriveThruTriggerData[liDriveThruIndex].mpGenericRegion->GetId();
             }
-            mBoxRegionCache  = *lpRegion->GetBoxRegion();   // 9-word copy of the leading BoxRegion subobject  // 9-word copy
-            meDriveThruCache = leTriggerType;                                          // *(this+2324)
-            mIdCache         = lpRegion->GetId();                                      // *(this+2328)
-            lbCachedForProcessing = true;
         }
-    }
 
-    if (!lbCachedForProcessing)
+        meDriveThruCache = leTriggerType;
+        mBoxRegionCache  = *lpGenericRegion->GetBoxRegion();
+        mIdCache         = lpGenericRegion->GetId();
+    }
+    else
     {
-        if (maDriveThroughClosed.IsBitSet(static_cast<u32>(liDriveThruIndex)))
+        if (maDriveThroughClosed.IsBitSet(liDriveThruIndex))
         {
-            mbIsClosed       = true;     // *(this+2336)
+            mbIsClosed       = true;
             meDriveThruCache = leTriggerType;
-            mBoxRegionCache  = *lpRegion->GetBoxRegion();   // 9-word copy of the leading BoxRegion subobject
-            mIdCache         = lpRegion->GetId();
+            mBoxRegionCache  = *lpGenericRegion->GetBoxRegion();
+            mIdCache         = lpGenericRegion->GetId();
         }
         else
         {
             mbIsClosed = false;
         }
 
-        // 0x8239B690..0x8239B6BC: `lfs flt_82FADEC8 ; fcmpu ; bge` / `cmpwi r17(type), 0 ; beq` /
-        // `lfs flt_82001C98 ; fcmpu ; bge` / `stfs f13, 0x20(r19)`. This runs on the entry frame
-        // (ProcessPlayerTriggers' lbFirstFrame gate): a car that re-enters a shop whose countdown is
-        // still in [0, 1.0) has it pushed back up to 1.0, so the shop stays un-armable for at least a
-        // second after the re-entry. With the old 0.0 bound only a negative countdown qualified.
-        const f32 lfTimer = lrEntry.mfTimeToActiveation;
-        if (lfTimer < KF_DRIVE_THRU_JUST_ARMED_BOUND && leType != 0 && lfTimer < KF_DRIVE_THRU_SLOW_MO_DEACTIVATE_TIME)
-            lrEntry.mfTimeToActiveation = KF_DRIVE_THRU_SLOW_MO_DEACTIVATE_TIME;   // 1.0
+        // Coming back while the last second runs restarts that second (0x8239B690..0x8239B6BC).
+        if (maDriveThruTriggerData[liDriveThruIndex].mfTimeToActiveation < KF_DRIVE_THRU_JUST_ARMED_BOUND
+            && leTriggerType != BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD)
+        {
+            if (maDriveThruTriggerData[liDriveThruIndex].mfTimeToActiveation < KF_DRIVE_THRU_SLOW_MO_DEACTIVATE_TIME)
+            {
+                maDriveThruTriggerData[liDriveThruIndex].mfTimeToActiveation = KF_DRIVE_THRU_SLOW_MO_DEACTIVATE_TIME;
+            }
+        }
     }
 
-    if (leType == 2)   // body shop -> auto-repair training
-        PlayAutoRepairTraining(lpActiveRaceCarInterface, lpVehicleList);
+    if (leTriggerType == BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP)
+    {
+        PlayAutoRepairTraining(lpRcOutputInterface, lpVehicleList);
+    }
 }
 
 // ============================================================================
@@ -558,121 +511,112 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
                                         bool  lbIsOnline,
                                         bool* lpbIsInJunkyard)
 {
-    (void)lpRcOutputInterface;
-    GameActionQueueImpl* lpQueue = AsActionQueue(lpActionQueue);
-
-    if (mbIsClosed)   // *(this+2336): a closed drive-thru cancels the presentation
+    if (mbIsClosed)
     {
+        GameStateModuleIO::ClosedDriveThruAction lClosedDriveThroughAction;   // DWARF :772
         mbIsClosed = false;
-        u8 lac[1] = { 0 };
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lac), KI_ACTION_STOP_DRIVE_THRU_PRES, 1);
+        lpActionQueue->AddGameAction(lClosedDriveThroughAction);
         return;
     }
 
     switch (leTriggerType)
     {
-        case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:   // case 0
+    case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
+        if (!mpCarSelectManager->IsInJunkyard())
         {
-            // Hand the cached junkyard id to the car-select junkyard flow.
             mpCarSelectManager->EnterJunkyard(lpActionQueue, mIdCache);
             mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_ENTERS_JUNKYARD);
-            *lpbIsInJunkyard = true;
-            break;
         }
-        case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION: // case 1
+        *lpbIsInJunkyard = true;
+        break;
+
+    case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
         {
-            PostShopAction(lpQueue, mBoxRegionCache, KI_ACTION_GAS_STATION_DRIVE_THRU, lbIsOnline,
-                           0u, 0, 0);   // action 100 carries no scalars past the offline flag
+            GameStateModuleIO::GasStationDriveThruAction lGasStationAction;   // DWARF :802
+
+            lGasStationAction.mTransform = mBoxRegionCache.ComputeTransform();
+            lGasStationAction.mBaseTransform.SetIdentity();
+            lGasStationAction.mbDoPresentation = !lbIsOnline;
+            lpActionQueue->AddGameAction(lGasStationAction);
+
             if (!lbIsOnline)
-                SetPlayerCarDriver(lpActionQueue, lpTimerRequestInterface, &mBoxRegionCache, false, 0.0f);
-            mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_GAS_STATION);
-            break;
-        }
-        case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:   // case 2 (auto-repair)
-        {
-            BrnProgression::CarData* lpCarData = mpProgressionManager->GetCurrentCarData();
-            if (lpCarData != 0)
             {
-                // X360 @0x8239BB90: `bl sub_82310240` (== GetPlayerRaceCarState, it returns
-                // `1120 * mePlayerActiveRaceCarIndex + iface + 816`) then `lwz r11, 0x3C8(r11)`
-                // == RaceCarState +968 == mEntityId (BrnVehicleEvents.h:107). That entity id is
-                // the ONLY way the repair consumer finds the car:
-                // DeformationManager::ProcessResetDeformationModelEvent @0x82641D50 does
-                // FindModelIndexByEntityID(mgr, payload+128) and asserts "Failed to find
-                // deformation model to deactivate" when it comes back -1.
-                const RCEntityActiveRaceCarOutputInterface::RaceCarState* lpPlayerState =
-                    lpRcOutputInterface->GetPlayerRaceCarState();
-                // EntityId is the 32-bit packed handle struct (BrnCommonTypes.h:28); the console
-                // stores the raw word, so the word is what goes on the wire.
-                const u32 luPlayerEntityId =
-                    (lpPlayerState != 0) ? static_cast<u32>(lpPlayerState->mEntityId) : 0u;
-                PostShopAction(lpQueue, mBoxRegionCache, KI_ACTION_BODY_SHOP_DRIVE_THRU, lbIsOnline,
-                               luPlayerEntityId, 0, 0);
+                SetPlayerCarDriver(lpActionQueue, lpTimerRequestInterface, &mBoxRegionCache, false, 0.0f);
+            }
+
+            mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_GAS_STATION);
+        }
+        break;
+
+    case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
+        {
+            const BrnProgression::CarData* lpCurrentCarData = mpProgressionManager->GetCurrentCarData();   // DWARF :828
+            CgsID lPlayerCarID;                                                                             // DWARF :829
+
+            if (lpCurrentCarData != NULL)
+            {
+                GameStateModuleIO::BodyShopDriveThruAction lBodyShopAction;   // DWARF :837
+
+                lBodyShopAction.mTransform = mBoxRegionCache.ComputeTransform();
+                lBodyShopAction.mBaseTransform.SetIdentity();
+                lBodyShopAction.mbDoPresentation = !lbIsOnline;
+                lBodyShopAction.mbEffective      = true;
+                lBodyShopAction.mCarEntityID     = lpRcOutputInterface->GetPlayerRaceCarState()->mEntityId;
+                lpActionQueue->AddGameAction(lBodyShopAction);
+
                 mpProgressionManager->GetAchievementManager()->OnBodyShop(mpModeManager->GetCurrentGameModeType());
                 mpModeManager->GetScoringSystem()->ResetRoadRageCrashesForPlayer();
 
-                if (!lbIsOnline)
+                if (!lbIsOnline && lBodyShopAction.mbEffective)
+                {
                     SetPlayerCarDriver(lpActionQueue, lpTimerRequestInterface, &mBoxRegionCache, false, 0.0f);
+                }
 
-                const CgsID lCarId = lpCarData->GetId();
-                BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-                mbCurrentCarJustRepaired = (lpProfile->GetPlayerBaseDeformAmount(lCarId) > 0.0f);  // *(this+2376)
-                mRepairedCarID = lCarId;                                                            // *(this+2360)
-                mpProgressionManager->RepairUnlockedVehicle(lCarId);
+                lPlayerCarID             = lpCurrentCarData->GetId();
+                mbCurrentCarJustRepaired = mpProgressionManager->GetProfile()->GetPlayerBaseDeformAmount(lPlayerCarID) > 0.0f;
+                mRepairedCarID           = lPlayerCarID;
+                mpProgressionManager->RepairUnlockedVehicle(lPlayerCarID);
 
-                u8 lacAuto[1] = { 0 };
-                lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacAuto), KI_ACTION_REQUEST_AUTO_SAVE, 1);
+                lpActionQueue->AddGameAction(GameStateModuleIO::RequestAutoSaveAction());
             }
-            break;
         }
-        case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:  // case 3 (paint)
+        break;
+
+    case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
         {
-            BrnProgression::CarData* lpCarData = mpProgressionManager->GetCurrentCarData();
-            if (lpCarData != 0)
+            GameStateModuleIO::PaintShopDriveThruAction lPaintShopAction;                      // DWARF :885
+            BrnProgression::CarData* lpCarData = mpProgressionManager->GetCurrentCarData();    // DWARF :886
+
+            if (lpCarData != NULL)
             {
-                const CgsID lCarId = lpCarData->GetId();
+                lPaintShopAction.mTransform       = mBoxRegionCache.ComputeTransform();
+                lPaintShopAction.mbDoPresentation = !lbIsOnline;
+                mpProgressionManager->GetCarColourAndPalette(lpCarData->GetId(), lPaintShopAction.muColourIndex, lPaintShopAction.muPaletteIndex);
 
-                u32 liColourIndex  = 0;
-                u32 liPaletteIndex = 0;
-                mpProgressionManager->GetCarColourAndPalette(lCarId, liColourIndex, liPaletteIndex);
-                liPaletteIndex = 2;   // X360 forces palette index 2 (the paint-shop palette)
+                // Always the paint shop's palette, and the car's next colour in it (an unsigned modulo, 0x8239BD1C).
+                lPaintShopAction.muPaletteIndex = 2;
+                lPaintShopAction.muColourIndex  = (lPaintShopAction.muColourIndex + 1) % mpPlayerCarColours->maPalettes[2].miNumColours;
+                lPaintShopAction.mBaseTransform.SetIdentity();
+                lpActionQueue->AddGameAction(lPaintShopAction);
 
-                // Advance the colour by one within palette 2's colour count (wrap-around).
-                // [FX-FLOW 2026-09-24] Console form, @0x8239BCFC..0x8239BD34: `addi r26, colour, 1`,
-                // `lwz r7, 0x20(palette)` (maPalettes[2].miNumColours), `divwu` / `mullw` / subtract --
-                // an UNSIGNED modulo (DWARF GetCarColourAndPalette hands out uint32_t&), with the
-                // compiler's divide-by-zero trap `twllei r7, 0` as the only check. The invented
-                // "colour count > 0" assert + skip that stood here (assert line 0, a FLAG) is gone:
-                // a zero count traps on both builds (integer divide fault on x64).
-                const u32 luNumColours = static_cast<u32>(mpPlayerCarColours->maPalettes[2].miNumColours);
-                liColourIndex = static_cast<s32>((static_cast<u32>(liColourIndex) + 1u) % luNumColours);
+                lpCarData->SetColourIndex(lPaintShopAction.muColourIndex);
+                lpCarData->SetPaletteIndex(lPaintShopAction.muPaletteIndex);
 
-                // X360 stores the (already advanced) colour index at payload+128 and the forced
-                // palette index 2 at payload+132; RaceCarEntityModule::HandleGameActions case 98
-                // reads both back onto the global race car (+148 colour, +152 palette).
-                PostShopAction(lpQueue, mBoxRegionCache, KI_ACTION_PAINT_SHOP_DRIVE_THRU, lbIsOnline,
-                               0u, liColourIndex, liPaletteIndex);
-
-                lpCarData->SetColourIndex(liColourIndex);
-                lpCarData->SetPaletteIndex(liPaletteIndex);
-
-                u8 lacAuto[1] = { 0 };
-                lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacAuto), KI_ACTION_REQUEST_AUTO_SAVE, 1);
+                lpActionQueue->AddGameAction(GameStateModuleIO::RequestAutoSaveAction());
 
                 if (!lbIsOnline)
+                {
                     SetPlayerCarDriver(lpActionQueue, lpTimerRequestInterface, &mBoxRegionCache, false, 0.0f);
+                }
 
                 mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_PAINT_SHOP);
             }
-            break;
         }
-        case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:    // case 4
-        {
-            mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_FINDS_CAR_PARK);
-            break;
-        }
-        default:
-            break;
+        break;
+
+    case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
+        mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_FINDS_CAR_PARK);
+        break;
     }
 }
 
@@ -691,92 +635,54 @@ void DriveThruManager::Update(GameStateModuleIO::GameActionQueue*  lpActionQueue
                               bool lbInviteInProgress,
                               const BrnResource::VehicleList* lpVehicleList)
 {
-    GameActionQueueImpl* lpQueue = AsActionQueue(lpActionQueue);
+    // DWARF :334 / :335.
+    uint32_t luDriveThruIndex;
+    const BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
 
-    BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-    if (lpProfile == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "lpProfile",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-            338));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 338);
 
-    // ---- recompute the can-use flags --------------------------------------
-    // ⭐⭐ [drive-thru wave 2026-08-27] CORRECTED. This block had lbIsFreeburn and lbIsShowtiming
-    // SWAPPED, and that swap is what would have kept the whole chain dead even with every call
-    // site restored: open-world driving IS freeburn, so `!lbIsFreeburn` made
-    // mbPlayerCanUseDriveThrus permanently FALSE, and HandleDriveThru's second statement is
-    // `if (!mbPlayerCanUseDriveThrus) return;`. It compiled, it linked, it ran, and it did
-    // nothing -- the failure mode this project keeps paying for.
-    //
-    // THE CONSOLE EXPRESSION, re-derived from the asm rather than the pseudocode's argument
-    // numbering. At the call site (PreWorldUpdate @0x823A5328, 0x823A56C0..0x823A5708) the float
-    // timestep goes in f1 and CONSUMES THE r6 PARAMETER SLOT, so the integer arguments land
-    // r4,r5,[r6 skipped],r7,r8,r9,r10 then stack. That shift is why Hex-Rays invents a phantom
-    // `a5` and renumbers everything after it. Pinned by the last argument: the stack slot
-    // var_6F4 is loaded from r31+0x456E8, which is the module's mpVehicleList -- i.e. exactly
-    // this signature's trailing lpVehicleList. So Hex-Rays a7 == lbIsOnline, a8 == lbIsFreeburn,
-    // a9 == lbIsShowtiming, a29 == lbIsAnythingPaused, a31 == lbIsInJunkyard,
-    // a33 == lbInviteInProgress. The two lines the console emits are then:
-    //     *(v35 + 2378) = (a9 == 0) & v46;                       // != a8
-    //     *(v35 + 2379) = v48 && a8 && !a9 && !a33 && (!a29 || !a7);
-    //
-    // v46 is the console's own two-term car check (lines 87-93):
-    //     v44 = (idx == -1) ? 0 : *(1120*idx + iface + 1914);    // mbCrashing
-    //     v45 = (idx != -1) ? (*(1120*idx + iface + 1908) == 0) : 0;   // mi8Gear == 0
-    //     v46 = !(v44 || v45)
-    // The `mi8Gear != 0` term was DROPPED by the previous reconstruction; it is restored here.
-    // (element +1908/+1914 == RaceCarState mi8Gear @1092 / mbCrashing @1098, BrnVehicleEvents.h.)
-    // 0x8239EF84..0x8239EFEC: IsPlayerCarCrashing (+0x77A), then the in-gear byte (+0x774, `extsb ; cntlzw`)
-    // == IsPlayerInReverseGear() (header inline, DWARF call list), then the plain showtiming flag ANDed in.
     mbPlayerCanUseDriveThrus = !lpRcOutputInterface->IsPlayerCarCrashing() &&
                                !lpRcOutputInterface->IsPlayerInReverseGear() &&
-                               !lbIsShowtiming;                       // *(this+2378)
-    mbPlayerCanUseJunkyards =                                         // *(this+2379)
+                               !lbIsShowtiming;
+    mbPlayerCanUseJunkyards =
         mbPlayerCanUseDriveThrus && lbIsFreeburn && (!lbIsShowtiming) && (!lbInviteInProgress) &&
         ((!lbIsAnythingPaused) || (!lbIsOnline));
 
-    // ---- run any cached drive-thru ----------------------------------------
-    if (meDriveThruCache != BrnTrigger::GenericRegion::E_TYPE_COUNT)  // *(this+2324) != 32
+    if (meDriveThruCache != BrnTrigger::GenericRegion::E_TYPE_COUNT)
     {
-        // [drive-thru wave 2026-08-27] CORRECTED 5th argument. The console passes a7 ==
-        // lbIsOnline here (`ProcessDriveThru(v35, v50, a2, a3, a6, a7, &a31)`); the previous
-        // reconstruction passed lbIsInJunkyard, which is a DIFFERENT parameter and drives the
-        // `if (!lbIsOnline) SetPlayerCarDriver(...)` branch inside every shop arm.
         ProcessDriveThru(meDriveThruCache, lpActionQueue, lpTimerRequestInterface,
                          lpRcOutputInterface, lbIsOnline, &lbIsInJunkyard);
-        meDriveThruCache = BrnTrigger::GenericRegion::E_TYPE_COUNT;   // reset to 32
+        meDriveThruCache = BrnTrigger::GenericRegion::E_TYPE_COUNT;
     }
 
-    // ---- age timers + run proximity discovery over every entry ------------
-    // KAF_MAX_DRIVE_THRU_EXIT_SPEEDS[46] is the DecFIGS-named table at ARTIST rodata
-    // unk_8202AD38. The table pointer advances in lock-step with the trigger-entry pointer.
-    for (s32 liIndex = 0; liIndex < static_cast<s32>(KI_MAX_DRIVE_THRUS_IN_THE_WORLD); ++liIndex)
+    for (luDriveThruIndex = 0; luDriveThruIndex < KI_MAX_DRIVE_THRUS_IN_THE_WORLD; ++luDriveThruIndex)
     {
-        DriveThruTriggerData& lrEntry = maDriveThruTriggerData[liIndex];
-        const f32 lfTimerBefore = lrEntry.mfTimeToActiveation;
-        const u8  leType = lrEntry.mpGenericRegion ? static_cast<u8>(lrEntry.mpGenericRegion->GetType())
-                                                   : static_cast<u8>(BrnTrigger::GenericRegion::E_TYPE_COUNT);
+        // DWARF :364 / :365.
+        DriveThruTriggerData* lpDriveThruTriggerData = &maDriveThruTriggerData[luDriveThruIndex];
+        const BrnTrigger::GenericRegion::Type leTriggerType = lpDriveThruTriggerData->mpGenericRegion->GetType();
 
-        if (lfTimerBefore >= 0.0f && leType != 4)   // armed, non-car-park
+        if (lpDriveThruTriggerData->mfTimeToActiveation >= 0.0f
+            && leTriggerType != BrnTrigger::GenericRegion::E_TYPE_CAR_PARK)
         {
-            const f32 lfTimerAfter = lfTimerBefore - lfTimeStep;
-            lrEntry.mfTimeToActiveation = lfTimerAfter;
-            if (lfTimerBefore > KF_DRIVE_THRU_CLOSED_MESSAGE_TIME && lfTimerAfter <= KF_DRIVE_THRU_CLOSED_MESSAGE_TIME)
+            const f32 lfTimeBefore = lpDriveThruTriggerData->mfTimeToActiveation;   // DWARF :373
+            lpDriveThruTriggerData->mfTimeToActiveation -= lfTimeStep;
+
+            if (lfTimeBefore > KF_DRIVE_THRU_CLOSED_MESSAGE_TIME
+                && lpDriveThruTriggerData->mfTimeToActiveation <= KF_DRIVE_THRU_CLOSED_MESSAGE_TIME)
             {
-                u8 lac[1] = { 0 };
-                lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lac), KI_ACTION_STOPPED_DRIVE_THRU, 1);
+                // DWARF :381..:383.
+                GameStateModuleIO::StopDriveThruPresentationAction lStopPresentationAction;
+                const BrnTrigger::GenericRegion* lpGenericRegion = lpDriveThruTriggerData->mpGenericRegion;
+                const BrnTrigger::BoxRegion* lpBoxRegion = lpGenericRegion->GetBoxRegion();
+
+                lpActionQueue->AddGameAction(lStopPresentationAction);
+
                 if (!lbIsOnline)
                 {
-                    const f32 lfExitSpeed =
-                        KAF_MAX_DRIVE_THRU_EXIT_SPEEDS[liIndex] * CgsCore::KF_MPH_TO_MPS;   // 0x82F31928 (CgsCoreConstants.h:58)
-                    SetPlayerCarDriver(lpActionQueue, lpTimerRequestInterface,
-                                       lrEntry.mpGenericRegion->GetBoxRegion(),   // leading BoxRegion subobject
-                                       true, lfExitSpeed);
-                    if (mbCurrentCarJustRepaired)   // *(this+2376)
+                    SetPlayerCarDriver(lpActionQueue, lpTimerRequestInterface, lpBoxRegion, true,
+                                       KAF_MAX_DRIVE_THRU_EXIT_SPEEDS[luDriveThruIndex] * CgsCore::KF_MPH_TO_MPS);
+
+                    if (mbCurrentCarJustRepaired)
                     {
                         UnlockCarChallengeForCar(mRepairedCarID, lpActionQueue);
                         mbCurrentCarJustRepaired = false;
@@ -785,110 +691,142 @@ void DriveThruManager::Update(GameStateModuleIO::GameActionQueue*  lpActionQueue
             }
         }
 
-        // ARTIST 8239F144..8239F15C tests r17 (the freeburn argument),
-        // not r19 (online). Both offline and online freeburn discover services.
-        // Car parks still require entry.
-        // Proximity discovery (only when not in a junkyard and the player car is active).
-        if (!lbIsInJunkyard && lbIsFreeburn && leType != 4)
+        // Driving past a drive-thru discovers it; a car park has to be entered.
+        if (!lbIsInJunkyard && lbIsFreeburn && leTriggerType != BrnTrigger::GenericRegion::E_TYPE_CAR_PARK
+            && lpRcOutputInterface->IsPlayerCarActive())
         {
-            if (lpRcOutputInterface->IsPlayerCarActive())
-            {
-                const Vector3 lPlayerPos = lpRcOutputInterface->GetPlayerPosition();
-                const Vector3 lDelta = rw::math::vpu::operator-(lrEntry.mPosition, lPlayerPos);
-                // vmsum3fp128 at 8239F1C0 includes the vertical component.
-                const f32 lfSeparationSq = __vmsum3fp(lDelta.mV, lDelta.mV).v[0];
-                const f32 lfSeparationY    = (lDelta.mV.y < 0.0f) ? -lDelta.mV.y : lDelta.mV.y;
+            // DWARF :409..:413.
+            CgsID lDriveThruID;
+            f32 lfSeparationFromPlayerSq;
+            f32 lfSeparationFromPlayerY;
+            const Vector3 lPlayerPos = lpRcOutputInterface->GetPlayerPosition();
 
-                if (lfSeparationSq < KF_DRIVE_THRU_DISCOVERY_DISTANCE_SQ &&
-                    lfSeparationY < KF_DRIVE_THRU_DISCOVERY_MAX_Y_SEPARATION)
+            lfSeparationFromPlayerSq = rw::math::vpu::MagnitudeSquared(lPlayerPos - lpDriveThruTriggerData->mPosition);
+            lfSeparationFromPlayerY  = rw::math::vpu::Abs(lPlayerPos.GetY() - lpDriveThruTriggerData->mPosition.GetY());
+
+            if (lfSeparationFromPlayerSq < KF_DRIVE_THRU_DISCOVERY_DISTANCE_SQ
+                && lfSeparationFromPlayerY < KF_DRIVE_THRU_DISCOVERY_MAX_Y_SEPARATION)
+            {
+                lDriveThruID = lpDriveThruTriggerData->mpGenericRegion->GetId();
+                if (!lpProfile->IsDriveThruDiscoverd(lDriveThruID, leTriggerType))
                 {
-                    const BrnTrigger::GenericRegion::Type leRegionType =
-                        static_cast<BrnTrigger::GenericRegion::Type>(leType);
-                    const CgsID lDriveThruID = lrEntry.mpGenericRegion->GetId();
-                    if (!lpProfile->IsDriveThruDiscoverd(lDriveThruID, leRegionType))
-                    {
-                        mpProgressionManager->OnDriveThru(lDriveThruID, leRegionType, lpActionQueue);
-                        mbCurrentDriveThruJustFound    = true;
-                        miNumDriveThrusOfThisTypeFound = lpProfile->GetNumDriveThrusDiscovered(leRegionType);
-                        miTotalDriveThrusOfThisType    = GetTotalDriveThrusOfType(leRegionType);
-                        meDiscoveredDriveThruType      = leRegionType;
-                    }
+                    mpProgressionManager->OnDriveThru(lDriveThruID, leTriggerType, lpActionQueue);
+                    mbCurrentDriveThruJustFound    = true;
+                    miNumDriveThrusOfThisTypeFound = lpProfile->GetNumDriveThrusDiscovered(leTriggerType);
+                    miTotalDriveThrusOfThisType    = GetTotalDriveThrusOfType(leTriggerType);
+                    meDiscoveredDriveThruType      = leTriggerType;
                 }
             }
         }
     }
 
-    // ---- post the "discovered" HUD action + per-type training tips --------
-    // X360 also gates on (player active) AND (player engine state == 2 / engine on).
-    if (mbCurrentDriveThruJustFound && !lbIsInJunkyard &&
-        lpRcOutputInterface->IsPlayerCarActive() && lpRcOutputInterface->IsPlayerEngineOn())
+    if (mbCurrentDriveThruJustFound && !lbIsInJunkyard && lpRcOutputInterface->IsPlayerEngineOn())
     {
-        s32 lacDiscovered[3];
-        lacDiscovered[0] = static_cast<s32>(meDiscoveredDriveThruType);  // *(this+2240) -> [0]
-        lacDiscovered[1] = miTotalDriveThrusOfThisType;                  // *(this+2248) -> [2]
-        lacDiscovered[2] = miNumDriveThrusOfThisTypeFound;              // *(this+2244) -> [1]
-        // NOTE: the X360 writes v80[0]=type, v80[2]=found, v80[1]=total; the slot order is preserved
-        // here (the payload struct's exact field names are not in the exports).
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacDiscovered), KI_ACTION_DRIVE_THRU_DISCOVERED, 12);
+        GameStateModuleIO::DriveThruDiscoveredAction lDriveThruDiscoveredAction;   // DWARF :446
+
+        lDriveThruDiscoveredAction.meDriveThruType                 = meDiscoveredDriveThruType;
+        lDriveThruDiscoveredAction.miNumDiscoveredDriveThrusOfType = miNumDriveThrusOfThisTypeFound;
+        lDriveThruDiscoveredAction.miTotalDriveThrusOfType         = miTotalDriveThrusOfThisType;
+        lpActionQueue->AddGameAction(lDriveThruDiscoveredAction);
 
         switch (meDiscoveredDriveThruType)
         {
-            case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION: mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_GAS_STATION); break;
-            case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:   PlayAutoRepairTraining(lpRcOutputInterface, lpVehicleList); break;
-            case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:  mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_PAINT_SHOP); break;
-            default: break;
+        case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
+            mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_GAS_STATION);
+            break;
+
+        case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
+            PlayAutoRepairTraining(lpRcOutputInterface, lpVehicleList);
+            break;
+
+        case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
+            mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_USES_PAINT_SHOP);
+            break;
         }
 
-        // "All drive-thrus found" check (skipped for car parks).
+        // Car parks are counted apart (HandleDriveThru).
         if (meDiscoveredDriveThruType != BrnTrigger::GenericRegion::E_TYPE_CAR_PARK)
         {
+            // DWARF :486 / :487.
+            int32_t liTriggerTypeIndex;
             bool lbAreAllDriveThrusFound = true;
-            for (s32 liTriggerTypeIndex = 0; liTriggerTypeIndex <= 3 && lbAreAllDriveThrusFound; ++liTriggerTypeIndex)
+
+            for (liTriggerTypeIndex = 0; liTriggerTypeIndex <= BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP; ++liTriggerTypeIndex)
             {
-                const s32 liFound = lpProfile->GetNumDriveThrusDiscovered(
-                    static_cast<BrnTrigger::GenericRegion::Type>(liTriggerTypeIndex));
-                switch (liTriggerTypeIndex)
+                // DWARF :492 / :493.
+                const BrnTrigger::GenericRegion::Type leTriggerType = static_cast<BrnTrigger::GenericRegion::Type>(liTriggerTypeIndex);
+                const int32_t liNumDriveThrusOfThisTypeFound = lpProfile->GetNumDriveThrusDiscovered(leTriggerType);
+
+                switch (leTriggerType)
                 {
-                    case 0: if (liFound < miTotalJunkYards)   lbAreAllDriveThrusFound = false; break;
-                    case 1: if (liFound < miTotalGasStations) lbAreAllDriveThrusFound = false; break;
-                    case 2: if (liFound < miTotalBodyShops)   lbAreAllDriveThrusFound = false; break;
-                    case 3: if (liFound < miTotalPaintShops)  lbAreAllDriveThrusFound = false; break;
-                    default:
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert(
-                            "Unknown trigger type \n",
-                            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                            535));
-                        CgsDev::Assert::EndAssert();
-                        break;
+                case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
+                    if (liNumDriveThrusOfThisTypeFound < miTotalJunkYards)
+                    {
+                        lbAreAllDriveThrusFound = false;
+                    }
+                    break;
+
+                case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
+                    if (liNumDriveThrusOfThisTypeFound < miTotalGasStations)
+                    {
+                        lbAreAllDriveThrusFound = false;
+                    }
+                    break;
+
+                case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
+                    if (liNumDriveThrusOfThisTypeFound < miTotalBodyShops)
+                    {
+                        lbAreAllDriveThrusFound = false;
+                    }
+                    break;
+
+                case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
+                    if (liNumDriveThrusOfThisTypeFound < miTotalPaintShops)
+                    {
+                        lbAreAllDriveThrusFound = false;
+                    }
+                    break;
+
+                default:
+                    CGS_FAIL_AT("Unknown trigger type \n", CGS_ARTIST_FILE, 535);
+                    break;
+                }
+
+                if (!lbAreAllDriveThrusFound)
+                {
+                    break;
                 }
             }
+
             if (lbAreAllDriveThrusFound)
             {
-                u8 lac[1] = { 0 };
-                lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lac), KI_ACTION_ALL_DRIVE_THRUS_FOUND, 1);
+                GameStateModuleIO::AllDriveThrusDiscoveredAction lAllDriveThrusDiscoveredAction;   // DWARF :550
+                lpActionQueue->AddGameAction(lAllDriveThrusDiscoveredAction);
             }
         }
-        mbCurrentDriveThruJustFound = false;   // *(this+2252)
+
+        mbCurrentDriveThruJustFound = false;
     }
 
-    // ---- drain the deferred HUD / close messages --------------------------
-    if (mbNeedToSendCantPaintMessage)          // *(this+2381)
+    if (mbNeedToSendCantPaintMessage)
     {
-        u8 lac[1] = { 0 };
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lac), KI_ACTION_HUD_CANT_PAINT, 1);
+        GameStateModuleIO::HUDMessageCantPaintAction lCantPaintAction;   // DWARF :563
+        lpActionQueue->AddGameAction(lCantPaintAction);
         mbNeedToSendCantPaintMessage = false;
     }
-    if (mbNeedToSendMustFixMessage)            // *(this+2382)
+
+    if (mbNeedToSendMustFixMessage)
     {
-        u8 lac[1] = { 0 };
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lac), KI_ACTION_HUD_MUST_FIX_CAR, 1);
+        GameStateModuleIO::HUDMessageMustFixCarAction lMustFixAction;   // DWARF :572
+        lpActionQueue->AddGameAction(lMustFixAction);
         mbNeedToSendMustFixMessage = false;
     }
-    if (mbNeedToSendDriveThruOffMessage)       // *(this+2377)
+
+    if (mbNeedToSendDriveThruOffMessage)
     {
-        CgsID lTurnOffId = mDriveThruToTurnOffId;   // *(this+2368), 8-byte payload
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTurnOffId), KI_ACTION_CLOSE_DRIVE_THRU, 8);
+        GameStateModuleIO::CloseDriveThruAction lCloseAction;   // DWARF :582
+        lCloseAction.mDriveThruId = mDriveThruToTurnOffId;
+        lpActionQueue->AddGameAction(lCloseAction);
         mbNeedToSendDriveThruOffMessage = false;
     }
 }
@@ -999,129 +937,53 @@ void DriveThruManager::PlayAutoRepairTraining(
 // ============================================================================
 void DriveThruManager::UnlockCarChallengeForCar(CgsID lRepairedCarID, GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
-    GameActionQueueImpl* lpQueue = AsActionQueue(lpActionQueue);
-
+    // DWARF :996 / :997.
     const BrnProgression::ProgressionData* lpProgressionData = mpProgressionManager->GetProgressionData();
-    if (lpProgressionData == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "lpProgressionData",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-            999));
-        CgsDev::Assert::EndAssert();
-    }
+    u32 luEventJunctionIndex;
 
-    const u32 luEventJunctionCount = lpProgressionData->GetEventJunctionCount();
-    const BrnProgression::EventJunction* lpEventJunction = 0;
-    const BrnProgression::RaceEventData* lpRaceEventData = 0;
+    CGS_ASSERT_AT(lpProgressionData, "lpProgressionData", CGS_ARTIST_FILE, 999);
 
-    u32 luEventJunctionIndex = 0;
-    for (; luEventJunctionIndex < luEventJunctionCount; ++luEventJunctionIndex)
+    for (luEventJunctionIndex = 0; luEventJunctionIndex < lpProgressionData->GetEventJunctionCount(); ++luEventJunctionIndex)
     {
-        lpEventJunction = lpProgressionData->GetEventJunction(luEventJunctionIndex);
-        if (lpEventJunction == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "lpEventJunction",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                1008));
-            CgsDev::Assert::EndAssert();
-        }
+        const BrnProgression::EventJunction* lpEventJunction = lpProgressionData->GetEventJunction(luEventJunctionIndex);   // DWARF :1004
+        const BrnProgression::RaceEventData* lpRaceEventData;                                                               // DWARF :1005
+
+        CGS_ASSERT_AT(lpEventJunction, "lpEventJunction", CGS_ARTIST_FILE, 1008);
         lpRaceEventData = lpEventJunction->GetOfflineEvent();
-        if (lpRaceEventData == 0)
+        CGS_ASSERT_AT(lpRaceEventData, "lpRaceEventData", CGS_ARTIST_FILE, 1011);
+
+        // The burning route of this car (the whole CgsID at +0x10, 0x82386958).
+        if (lpRaceEventData->GetUnlockCarId() == lRepairedCarID)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "lpRaceEventData",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                1011));
-            CgsDev::Assert::EndAssert();
+            BrnProgression::ProfileEvent* lpProfileEvent =   // DWARF :1016
+                mpProgressionManager->GetProfile()->FindProfileEventByRaceEventId(lpEventJunction->GetID());
+
+            CGS_ASSERT_AT(lpProfileEvent, "lpProfileEvent", CGS_ARTIST_FILE, 1021);
+
+            if (!lpProfileEvent->IsFound())
+            {
+                GameStateModuleIO::JunctionInfoAction lJunctionAction;   // DWARF :1026
+
+                lpProfileEvent->SetFound(true);
+                mpProgressionManager->GetProfile()->AddGameModeTypeToDiscovered(GameStateModuleIO::E_MODE_BURNING_ROUTE);
+
+                // ARTIST leaves the record's other bytes unwritten (0x82386A08..0x82386A58).
+                lJunctionAction.muEventJunctionID         = lpEventJunction->GetID();
+                lJunctionAction.mbCanEnterEvent           = false;
+                lJunctionAction.mbOnEntry                 = false;
+                lJunctionAction.mbIsNewlyDiscovered       = true;
+                lJunctionAction.mbEventUnlocked           = true;
+                lJunctionAction.mbSpecificCarEventValid   = true;
+                lJunctionAction.mbIsAutoUnlockedChallenge = true;
+                lJunctionAction.meGameModeType            = GameStateModuleIO::E_MODE_BURNING_ROUTE;
+                lpActionQueue->AddGameAction(lJunctionAction);
+
+                lpActionQueue->AddGameAction(GameStateModuleIO::RequestAutoSaveAction());
+
+                mpGameStateModule->CheckForAllEventsBeingFound(mpProgressionManager->GetProfile(), lpActionQueue);
+            }
+            return;
         }
-        if (lpRaceEventData->GetUnlockCarId() == lRepairedCarID)   // ARTIST 82386958: whole CgsID at +0x10
-            break;
-    }
-    if (luEventJunctionIndex >= luEventJunctionCount)
-        return;
-
-    // Resolve the ProfileEvent for this junction (X360 linear search of the profile's race-event
-    // id table; word +1000 == count, +29168 == id table base).
-    // ⭐ THE SEARCH KEY IS A 32-BIT WORD. @0x82386988 `lwz r7, 0(r30)` loads the junction's muID
-    // and @0x823869A0/A4 compares it with `lwz r6, 0(r10)` / `cmplw` -- a WORD compare, not a
-    // doubleword one. (Was `GetEventId()`, a CgsID-returning alias for the same muID; that
-    // widening is not in the binary and the accessor is retired with this call site.)
-    BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-    BrnProgression::ProfileEvent* lpProfileEvent =
-        lpProfile->FindProfileEventByRaceEventId(lpEventJunction->GetID());
-    if (lpProfileEvent == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "lpProfileEvent",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-            1021));
-        CgsDev::Assert::EndAssert();
-    }
-
-    if (!lpProfileEvent->IsFound())   // ProfileEvent flag bit 0 (X360 lhz +4, bit0)
-    {
-        lpProfileEvent->SetFound(true);
-
-        // ⭐⭐ THE OBJECT IS THE MANAGER, NOT THE PROFILE. @0x82386A40 `lwz r10, 0x950(r22)`
-        // reloads mpProgressionManager and @0x82386A48..A50 does `lwz/addi/stw 0x244(r10)` --
-        // i.e. ProgressionManager+580. The Profile sits at ProgressionManager+368, so the word
-        // is Profile+212 == 192 + 4*5, element FIVE of maGameModeTypeAmountDiscovered. The
-        // previous comment here said `*(Profile + 580)++`, which is a DIFFERENT word (it would
-        // be ProgressionManager+948) -- a comment naming the wrong object is how a later reader
-        // "fixes" the code onto the wrong member.
-        // ⭐ 5 == E_MODE_BURNING_ROUTE, and the SAME 5 is stored into the record's
-        // meGameModeType below (`li r11, 5` @0x82386A38 -> record+0x18), which is the
-        // independent corroboration that the folded index is a game-mode type and not a
-        // nameless counter. Spelled with the DWARF-attested owner (Profile::
-        // AddGameModeTypeToDiscovered @0x82354AA0) rather than the caller-invented
-        // `IncrementNumDiscoveredEvents` alias.
-        lpProfile->AddGameModeTypeToDiscovered(GameStateModuleIO::E_MODE_BURNING_ROUTE);
-
-        // ⭐⭐ THE ACTION-201 RECORD IS `JunctionInfoAction`, AND THE CONSOLE FILLS SIX FIELDS.
-        // This used to be a bare `u8[40]` with an 8-byte CgsID memcpy'd to +0x14 and everything
-        // else zero. Both the width and the offset were wrong, and five stores were missing.
-        // The X360 frame is `addi r4, r1, 0x100+var_A0` (record base = var_A0 = r1+0x60,
-        // `li r6,0x28 / li r5,0xC9` -> AddEvent(q, rec, 201, 40)); every store below is cited:
-        //     stw  r11, var_9C  (r1+0x64 == rec+0x04)  <- lwz r11, 0(r30), the junction muID
-        //     stw  r11, var_88  (r1+0x78 == rec+0x18)  <- li r11, 5
-        //     stb  r20, var_82  (r1+0x7E == rec+0x1E)  <- r20 == 0
-        //     stb  r20, var_81  (r1+0x7F == rec+0x1F)  <- r20 == 0
-        //     stb  r11, var_80  (r1+0x80 == rec+0x20)  <- r11 == 1
-        //     stb  r11, var_7F  (r1+0x81 == rec+0x21)  <- r11 == 1
-        //     stb  r11, var_7E  (r1+0x82 == rec+0x22)  <- r11 == 1
-        //     stb  r11, var_7D  (r1+0x83 == rec+0x23)  <- r11 == 1
-        // ⚠️⚠️ [[serialized-slots-stay-32-bit]]: muEventJunctionID is FOUR bytes because the
-        // junction record's id IS four bytes (EventJunction is the 16-byte serialised
-        // {muID, muOfflineEventOffset, muOnlineEventOffset, miShotGroup} that
-        // ProgressionData::FixUp rebases). Widening it to a CgsID did not merely move the
-        // field -- it overwrote rec+0x14..0x1B, i.e. the tail of maPad0C and the low half of
-        // mSpecialEventCarId, and left muEventJunctionID itself at zero. The GUI arm
-        // @0x823EA810 reads muEventJunctionID into GuiEventJunctionInfo::miEventID, so the
-        // event this posts identified itself as event 0.
-        // ARTIST leaves the other record bytes untouched; initialize only its stores.
-        GameStateModuleIO::JunctionInfoAction lJunctionInfo;
-        lJunctionInfo.muEventJunctionID        = lpEventJunction->GetID();
-        lJunctionInfo.meGameModeType           = GameStateModuleIO::E_MODE_BURNING_ROUTE;  // 5
-        lJunctionInfo.mbOnEntry                = false;
-        lJunctionInfo.mbCanEnterEvent          = false;
-        lJunctionInfo.mbEventUnlocked          = true;
-        lJunctionInfo.mbSpecificCarEventValid  = true;
-        lJunctionInfo.mbIsNewlyDiscovered      = true;
-        lJunctionInfo.mbIsAutoUnlockedChallenge = true;
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lJunctionInfo),
-                          KI_ACTION_SEND_JUNCTION_PLAYER_AT,
-                          static_cast<s32>(sizeof(lJunctionInfo)));   // the console's `li r6,0x28`
-
-        u8 lacAuto[1] = { 0 };
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacAuto), KI_ACTION_REQUEST_AUTO_SAVE, 1);
-
-        mpGameStateModule->CheckForAllEventsBeingFound(lpProfile, lpActionQueue);
     }
 }
 

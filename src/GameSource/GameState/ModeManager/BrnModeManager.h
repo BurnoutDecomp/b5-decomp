@@ -663,6 +663,7 @@ public:
     void ResetCheckpointDataForNextLap(EGlobalRaceCarIndex leGlobalRaceCarIndex);                    // X360 0x8231E8D8
     bool HasRaceCarHitValidCheckpoint(s16 luLandmarkId, EGlobalRaceCarIndex leGlobalRaceCarIndex);   // X360 0x82329910
     bool HasPlayerWon();                                                                             // X360 0x823283E8
+    s32  CountCheckpointsRemaining(EActiveRaceCarIndex leActiveRaceCarIndex) const;                  // X360 0x8231EA70
     void SetupStuntChallenge();                                                                      // X360 0x8231EB00
     void EndStuntChallenge();                                                                        // X360 0x823120E8
     void SetNetworkStuntScore(BrnNetwork::NetworkPlayerID lNetworkPlayerID, s32 liScore);            // X360 0x82363540
@@ -738,6 +739,7 @@ private:
     friend class ModeManagerDebugComponent;
     friend class GameStateModule; // FinishStreaming clears the original +0x9503 latch
     friend class GameStateDebugComponent; // original HUD reads the private timer and landmark table
+    friend class HUDMessageLogic; // PostWorldUpdate 0x8239DB9C / 0x8239DBDC reads the sim time (+0x6DC8) itself; DWARF declares no accessor
     friend class IntroState; // OnEnter 0x82316420 reads +0x9508 itself; DWARF declares no accessor for it
     // ===============================================================================================
     // PRIVATE SPINE (agents 3, 6, 7, 8)

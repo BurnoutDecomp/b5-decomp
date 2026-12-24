@@ -48,16 +48,6 @@ u64 RaceEventData::GetEventInstanceId() const
     return mSpecialEventCarId;
 }
 
-// [stuntrace wave D, D3] GetUnlockCarId -- was DECLARE-ONLY with a live caller
-// (BrnDriveThruManager.cpp:827 `lpRaceEventData->GetUnlockCarId() == lRepairedCarID`) and no body
-// anywhere, which BrnProgressionManager_EventFinish.cpp:352 had to work around by calling
-// GetEventInstanceId() and casting. Both names mean the same DWARF member; bodied here as the
-// straight read so the workaround can retire.
-CgsID RaceEventData::GetUnlockCarId() const
-{
-    return mSpecialEventCarId;
-}
-
 // ---------------------------------------------------------------------------------------------
 // [stuntrace waveB MOUNT-CLOSURE round, 2026-08-26] The two start-grid rival counts. Both were
 // declare-only ("their backing fields are not in this minimal slice"); the fields are carved now,

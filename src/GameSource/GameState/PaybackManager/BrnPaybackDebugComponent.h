@@ -21,6 +21,14 @@ namespace BrnGameState
     public:
         PaybackDebugComponent() {}
 
+        // Header-inline like Destruct: PaybackManager::Construct 0x82377494..0x823774A4 calls the base Construct, then
+        // stores the manager through the component pointer (`stw r31,0xC(r30)`).
+        void Construct(PaybackManager* lpPaybackManager)
+        {
+            CgsDev::DebugComponent::Construct();
+            mpPaybackManager = lpPaybackManager;
+        }
+
         // Header-inline, no out-of-line copy in ARTIST and no DWARF (X360-only class): PaybackManager::Destruct
         // 0x8236D12C..0x8236D134 stores the back-pointer through the component pointer (`addi r3,r31,0x26C /
         // stw r30,0xC(r3)`) and calls the base Destruct with the same r3; written in the manager as
