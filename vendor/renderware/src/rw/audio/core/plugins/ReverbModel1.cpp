@@ -873,10 +873,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
 // CreateInstance @0x82BA67F8 -- placement-init a ReverbModel1 over `self`.
 //
 // Initialize<ReverbModel1>(self, 0x28) constructs the plug-in and bases its attribute table
-// at self+0x28 (mAttribute[ATTRIBUTE_SETREVERBTIME].f32). The templated PlugIn::Initialize helper lives in another TU;
-// its locally-observable effect (construct + attribute base) is reproduced inline here, as
-// the Gain / Iir2* shapes do. FLAGGED: the real Initialize<T> body (and the base
-// mpSystem/mpVoice wiring it performs from the voice/factory) lives in the PlugIn TU.
+// at self+0x28 (mAttribute[ATTRIBUTE_SETREVERBTIME].f32); the template is PlugIn's (plugin.h).
 //
 // Then the reverb sets its own defaults, sizes each comb / all-pass delay line from the
 // section's read-length (miMode), computes the shared all-pass mix gain, and registers the
@@ -884,8 +881,10 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
 // -------------------------------------------------------------------------------------
 bool ReverbModel1::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    ReverbModel1* self = ::new (instance) ReverbModel1;
-    self->mpAttribute = self->mAttribute; // +0x28
+    ReverbModel1* self = static_cast<ReverbModel1*>(instance);
+    // Reference plugin.h:1776 Initialize<T>: placement construction and the attribute table at +0x28
+    // (ARTIST li r4,0x28; bl PlugIn::Initialize<ReverbModel1> 0x82BA15A0, which calls the out-of-line ctor 0x82B9E938).
+    Initialize(self, offsetof(ReverbModel1, mAttribute));
 
     self->mbTimerAdded = 0;
 

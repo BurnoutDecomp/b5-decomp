@@ -415,7 +415,7 @@ ExportManager& Database::GetExportPolicies()
         gExportPolicies->AddExportPolicy(gDatabaseType, gDatabaseExportPolicy);
         gExportPolicies->AddExportPolicy(gClassType, gClassExportPolicy);
         gExportPolicies->AddExportPolicy(gCollectionType, gCollectionExportPolicy);
-        gExportPolicies->SortPolicies();
+        gExportPolicies->Seal();
     }
     return *gExportPolicies;
 }

@@ -102,7 +102,7 @@ StateManager::StateManager()
 {
 }
 
-Content* StateManager::GetContent(CgsSound::Playback::Name lName)
+const Content* StateManager::GetContent(CgsSound::Playback::Name lName) const
 {
     // DWARF CgsStateManager.h:495 local liCount. ARTIST 0x826AC9F8 indexes the pool again for
     // the result (a second operator[] call); Name::operator== compares the argument first.

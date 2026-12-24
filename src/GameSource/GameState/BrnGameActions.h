@@ -3590,8 +3590,9 @@ CGS_STATIC_ASSERT((offsetof(StopModeAction, miField0C) == 0x0C &&
 // 37, 232)). The record is the whole offline post-event results block. ONLY the fields the
 // @0x823EA984 consumer arm loads are named here; the rest is explicit padding, so the struct is
 // byte-exact at 232 without inventing members. FLAG: this is a SLICE, not the full DWARF record.
-struct ShowModeResultsAction : public GameAction<E_ACTION_SHOW_MODE_RESULTS>
+class ShowModeResultsAction : public GameAction<E_ACTION_SHOW_MODE_RESULTS>
 {
+public:   // class key: ARTIST mangles it `V` (AddEvent<Message<ShowModeResultsAction>> 0x826DE6F8)
     EGameModeType meGameModeType; // +0x00 ModeManager+3476 (0xD94): producer stw @0x823437AC into the
                               //       record BASE; the @0x823EA984 consumer gates on +0x00 against the
                               //       showtime pair {2,16}, and the producer itself re-reads +0x00

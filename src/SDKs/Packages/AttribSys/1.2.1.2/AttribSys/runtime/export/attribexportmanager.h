@@ -138,15 +138,28 @@ namespace Attrib
         // One (TypeID -> policy) row of the sorted policy table. Members from the
         // DecFIGS DWARF (attribloadandgo.cpp:29/30). The table is kept sorted on
         // mType so a Vault can binary-search it by attribute type.
-        struct ExportPolicyPair
+        class ExportPolicyPair   // class key: ARTIST mangles every eastl instance with VExportPolicyPair
         {
+        public:
             TypeID         mType;    // attribute type this policy serialises
             IExportPolicy* mPolicy;  // the policy object (owned by the Database)
 
             // The search key GetExportPolicyIndex builds on the stack (ARTIST 0x8280AA14: the type, a null policy).
             ExportPolicyPair(TypeID luType, IExportPolicy* lpPolicy) : mType(luType), mPolicy(lpPolicy) {}
 
+            // DWARF attribloadandgo.cpp:26 / :28: a user-declared copy and assignment. ARTIST's sort helpers copy the pair
+            // member by member (ld/std mType, lwz/stw mPolicy; e.g. insertion_sort_simple 0x82803EB0..0x82803F08), not as
+            // one 16-byte block.
+            ExportPolicyPair(const ExportPolicyPair& lrOther) : mType(lrOther.mType), mPolicy(lrOther.mPolicy) {}
+
             bool operator<(const ExportPolicyPair& lrOther) const;
+
+            const ExportPolicyPair& operator=(const ExportPolicyPair& lrOther)
+            {
+                mType   = lrOther.mType;
+                mPolicy = lrOther.mPolicy;
+                return *this;
+            }
         };
 
         // Reserve a fixed policy table of luReserve rows (Database::GetExportPolicies
@@ -187,7 +200,7 @@ namespace Attrib
         // @0x8280DC70 runs the eastl::quick_sort<ExportPolicyPair*> instantiation
         // after registering the three granularity policies). Body:
         // attribloadandgo.cpp.
-        void SortPolicies();
+        void Seal();
 
     private:
         ExportPolicyPair* mpPolicies;    // X360 +0 : reserved, TypeID-sorted table

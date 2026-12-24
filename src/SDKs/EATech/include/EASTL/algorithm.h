@@ -132,4 +132,34 @@ namespace eastl
         }
         return first;
     }
+    // algorithm.h:817 -- 0x82804078 (median<ExportPolicyPair>, quick_sort_impl's pivot): the middle of three by operator<.
+    template <typename T>
+    inline const T& median(const T& a, const T& b, const T& c)
+    {
+        if (a < b)
+        {
+            if (b < c)
+                return b;
+            else if (a < c)
+                return c;
+            else
+                return a;
+        }
+        else if (a < c)
+            return a;
+        else if (b < c)
+            return c;
+        return b;
+    }
+
+    // algorithm.h:923 -- inlined in get_partition 0x8280AC30 (the element swap).
+    template <typename ForwardIterator1, typename ForwardIterator2>
+    inline void iter_swap(ForwardIterator1 a, ForwardIterator2 b)
+    {
+        typedef typename eastl::iterator_traits<ForwardIterator1>::value_type value_type_a;
+
+        value_type_a temp(*a);
+        *a = *b;
+        *b = temp;
+    }
 }

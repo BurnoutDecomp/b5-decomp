@@ -200,7 +200,7 @@ bool RoadnoiseEffect::Attach()
 
     mSurfaceList.ChangeWithDefault(BrnWorld::K_SURFACE_LIST_KEY);
 
-    CgsSound::Logic::Content* lpSurfaceContent = 0;
+    const CgsSound::Logic::Content* lpSurfaceContent = 0;   // const: GetContent is const (DWARF CgsStateManager.h:247); CreateParams::mpContent is const Content* (DWARF CgsVoice.h:385)
     if (GetStateBase() && GetStateBase()->GetStateManager())
     {
         const CgsSound::Playback::Name lContentName("surface_patch_bank.abi");

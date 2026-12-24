@@ -213,7 +213,7 @@ public:
     // element +4.
     // DWARF takes the Name by value (h:493 / h:471): ARTIST's RegisterContent copies it to a stack slot
     // and passes the slot's address to GetContent (0x826C7750..0x826C7760).
-    Content* GetContent(CgsSound::Playback::Name lName);
+    const Content* GetContent(CgsSound::Playback::Name lName) const;   // DWARF CgsStateManager.h:247
     Content* RegisterContent(CgsSound::Playback::Name lName);
 
     // CgsStateManager.h:363 (DWARF) @ 0x8268DFE8 is ClassTypeInfo<StateManager>::AddToClassTypeInfoArray

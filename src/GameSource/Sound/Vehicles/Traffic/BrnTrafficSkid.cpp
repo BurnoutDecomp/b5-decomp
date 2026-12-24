@@ -132,7 +132,7 @@ bool TrafficSkid::Attach()
     CgsSound::Logic::StateManager* lpPlayerStateMan = GetLogicModule()->GetEnvironment().GetStateManager( 1 );
     CGS_ASSERT_AT( lpPlayerStateMan != 0, "lpPlayerStateMan", KAC_TRAFFIC_SKID_FILE, 166);
     // ARTIST 0x826F0B8C..0x826F0B9C: the skids content name is the file-scope Name object 0x82FFBF74.
-    CgsSound::Logic::Content* lpSkidsContent = lpPlayerStateMan->GetContent( BrnSound::Vehicles::K_SKIDS_CONTENT_NAME );
+    const CgsSound::Logic::Content* lpSkidsContent = lpPlayerStateMan->GetContent( BrnSound::Vehicles::K_SKIDS_CONTENT_NAME );
     CGS_ASSERT_AT( lpSkidsContent != 0, "lpSkidsContent", KAC_TRAFFIC_SKID_FILE, 169);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;

@@ -55,7 +55,7 @@ namespace BrnGameState    { class CarSelectManager; }
 // which this header must NOT pull in (it would drag the whole GameModeParams closure into every
 // progression TU); the console body never dereferences the GameModeParams* at all.
 namespace BrnGameState    { class GameModeParams; class StartGameModeParams; }
-namespace BrnGameState    { namespace GameStateModuleIO { struct ShowModeResultsAction; } }
+namespace BrnGameState    { namespace GameStateModuleIO { class ShowModeResultsAction; } }
 // [pause-stats wave 2026-08-29] GetGameStats' out-record. POINTER-ONLY here; its owning header
 // (GameSource/GameState/SharedIO/BrnGameActionData.h) is included by
 // BrnProgressionManager_GameStats.cpp, which is the only TU that fills one.

@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"       // CgsCore::SPrintf
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribformatbuffer.h" // gacFormatBuffer
 #include "SDKs/EATech/include/EASTL/algorithm.h"           // eastl::lower_bound
+#include "SDKs/EATech/include/EASTL/sort.h"                // eastl::sort (Seal)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // HashMapTablePolicy
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/export/attribexportmanager.h" // Attrib::ExportManager
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"          // Attrib::Database (Initialize/Deinitialize GC pass)
@@ -438,22 +439,11 @@ bool Attrib::ExportManager::ExportPolicyPair::operator<(const ExportPolicyPair& 
     return mType < lrOther.mType;
 }
 
-// SortPolicies -- the eastl::quick_sort<ExportPolicyPair*> instantiation
-// Database::GetExportPolicies runs over the (tiny) pair table; an insertion
-// sort is the same observable ordering for the sorted-table contract.
-void Attrib::ExportManager::SortPolicies()
+// Seal (DWARF attribloadandgo.cpp:50) -- sort the policy table by TypeID: eastl::sort<ExportPolicyPair*>, the
+// quick_sort family ARTIST keeps out of line (quick_sort 0x8280C1C0, called from Database::GetExportPolicies 0x8280DC70).
+void Attrib::ExportManager::Seal()
 {
-    for (unsigned int luIndex = 1; luIndex < mNumPolicies; ++luIndex)
-    {
-        const ExportPolicyPair lPair = mpPolicies[luIndex];
-        unsigned int luSlot = luIndex;
-        while (luSlot > 0 && lPair < mpPolicies[luSlot - 1])
-        {
-            mpPolicies[luSlot] = mpPolicies[luSlot - 1];
-            --luSlot;
-        }
-        mpPolicies[luSlot] = lPair;
-    }
+    eastl::sort(mpPolicies, mpPolicies + mNumPolicies);
 }
 
 // GetExportPolicyIndex (DWARF attribloadandgo.h:112) -- the eastl::lower_bound

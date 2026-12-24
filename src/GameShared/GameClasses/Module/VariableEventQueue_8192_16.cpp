@@ -15,6 +15,7 @@
 #include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"   // GuiEventAudioTraxUpdate (moved out of the demangled header)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"          // real home of GuiAudioTriggerEvent / GuiEventRunFsm               // BrnGui GUI audio-event payloads (read-only reuse)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // CgsGui::GuiEventPlayMusicOnMenuStream (read-only reuse)
+#include "GameSource/Sound/Global/BrnMusicEffect.h"                    // BrnSound::Logic::MusicEffect::EJunkyardAmbience
 #include "GameSource/Sound/Module/LogicModule/Brn3DEffectControl.h"      // BrnSound::Logic::Brn3DEffectControl::DrawSphere
 
 // Explicit per-method instantiation of CgsModule::VariableEventQueue<8192, 16>.
@@ -110,6 +111,18 @@ template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Me
 CGS_STATIC_ASSERT((sizeof(CgsSound::Io::Message<BrnSound::Logic::Brn3DEffectControl::DrawSphere>) == 0x20),
               "Message<Brn3DEffectControl::DrawSphere> must be 32 bytes (X360 AddEvent li r6,0x20)");
 template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnSound::Logic::Brn3DEffectControl::DrawSphere> >(const CgsSound::Io::Message<BrnSound::Logic::Brn3DEffectControl::DrawSphere>&, s32);
+
+// Three enum-payload instances, each Message<E> == 0x14(20): 16-byte MessageHeader + a 4-byte enum.
+// The record-size arg baked in each X360 thunk is li r6,0x14: Message<GameStateModuleIO::EGameActionType>
+// @0x826DE248, Message<MusicEffect::EJunkyardAmbience> @0x826DE888 (enum home BrnMusicEffect.h),
+// Message<ResetPlayerCarAction::CarSelectType> @0x826DEBA8 (enum home BrnGameActions.h).
+template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnGameState::GameStateModuleIO::EGameActionType> >(const CgsSound::Io::Message<BrnGameState::GameStateModuleIO::EGameActionType>&, s32);
+template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnSound::Logic::MusicEffect::EJunkyardAmbience> >(const CgsSound::Io::Message<BrnSound::Logic::MusicEffect::EJunkyardAmbience>&, s32);
+template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnGameState::GameStateModuleIO::ResetPlayerCarAction::CarSelectType> >(const CgsSound::Io::Message<BrnGameState::GameStateModuleIO::ResetPlayerCarAction::CarSelectType>&, s32);
+
+// Message<GameStateModuleIO::ShowModeResultsAction> == 0xF8(248): 16-byte MessageHeader + the 232-byte action
+// record (BrnGameActions.h). Matches the baked record-size arg in the X360 thunk @0x826DE6F8 (li r6,0xF8).
+template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnGameState::GameStateModuleIO::ShowModeResultsAction> >(const CgsSound::Io::Message<BrnGameState::GameStateModuleIO::ShowModeResultsAction>&, s32);
 
 // BLOCKED (2, precise -- NOT fabricated): the two remaining Message<InnerT> instances whose
 // InnerT is a genuinely un-homed BrnGui payload type. Homing them requires either editing the
