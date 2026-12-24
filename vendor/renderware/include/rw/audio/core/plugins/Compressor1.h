@@ -131,6 +131,15 @@ public:
 
 private:
     void Configure(f32 sampleRate); // @0x82B96B28
+
+    // The class constants of the X360 audio PDB.
+    static const f32 INIT_ATTACKTIME;
+    static const f32 MAX_ATTACKTIME;
+    static const f32 INIT_RELEASETIME;
+    static const f32 MAX_RELEASETIME;
+    static const s16 MIN_THRESHOLD = -500; // 0x8217F31C
+    static const u8 INIT_RATIO = 1;
+    static const u8 INIT_THRESHOLD = 120;
 };
 
 } // namespace core

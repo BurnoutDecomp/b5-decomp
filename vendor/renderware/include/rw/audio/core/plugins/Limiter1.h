@@ -113,11 +113,6 @@ public:
         NUM_STATES = 2
     };
 
-    // Vendor constants (limiter1.h). LIMITER_RATIO/ATTACKTIME/... are declared there as
-    // out-of-line `const static float`s; the ARTIST Configure inlines their VALUES, and the
-    // recovered rodata identifies them (see Limiter1.cpp's constant block).
-    enum { KU_INIT_THRESHOLD = 120, KU_MAX_THRESHOLD = 20, KU_FILTER_ORDER = 2 };
-
     static char **GetPlugInDescRunTime();                            // @0x82B97AA0
     static int    GetSize();                                         // @0x82B97DA8 -> 168
     static bool CreateInstance(PlugIn* instance, void* context);                    // @0x82BA2F28
@@ -137,6 +132,13 @@ public:
 private:
     void Configure(f32 sampleRate); // @0x82B97AB0
 
+    // The class constants of the X360 audio PDB.
+    static const u8 INIT_THRESHOLD = 120;
+    static const u8 MAX_THRESHOLD = 20;
+    static const f32 LIMITER_RATIO;
+    static const f32 ATTACKTIME;
+    static const f32 INIT_RELEASETIME;
+    static const f32 MAX_RELEASETIME;
 };
 
 } // namespace core

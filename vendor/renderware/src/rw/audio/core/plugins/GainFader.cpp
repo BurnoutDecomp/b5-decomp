@@ -22,6 +22,8 @@
 #include "rw/audio/core/Mixer.h"      // the process context (mdStreamTime, src/dst, mpFormat)
 #include "rw/audio/core/MixKernels.h" // the three GainVector* fade curves
 
+#include <xtl.h>
+#include <vectorintrinsics.h>
 #include <new> // placement new (the vtable install in CreateInstance)
 
 namespace rw
@@ -36,11 +38,8 @@ namespace core
 // honest placeholder only for the teardown reinstall convention the siblings use.
 static void *const KGF_BasePlugInVTable = 0;   // off_820AA810
 
-static const f32 KF_ONE = 1.0f;    // flt_82001C98
 static const f32 KF_ZERO = 0.0f;   // flt_82001CC0
-static const f64 KD_ZERO = 0.0;    // dbl_82001CA8
 
-enum { KI_FRAME_SAMPLES = 256 };   // the console's hard-coded frame
 
 namespace
 {
@@ -98,9 +97,9 @@ bool GainFader::CreateInstance(PlugIn* instance, void* /*context*/)
     GainFader* self = static_cast<GainFader*>(instance);
     if (self)
         ::new (static_cast<void *>(self)) GainFader;
-    self->mLastGain = KF_ONE;                                     // stfs +0x64
+    self->mLastGain = 1.0f;                                     // stfs +0x64
     self->mpAttribute = &self->mAttribute[0];                     // stw  +0x0C
-    self->mAttribute[ATTRIBUTE_GETCURRENTGAIN].f32 = KF_ONE;  // stfs +0x28
+    self->mAttribute[ATTRIBUTE_GETCURRENTGAIN].f32 = 1.0f;  // stfs +0x28
     self->mUnservicedRequest = 0;                                 // stb  +0x68
     self->mFadeState = FADESTATE_FINISHED;                        // stb  +0x69
     return true;
@@ -185,107 +184,101 @@ int GainFader::StartFadeHandler(Command *apCommand)
 // -------------------------------------------------------------------------------------
 int GainFader::Process(GainFader *self, AudioProcessContext *ctx, bool /*discontinuity*/)
 {
-    const f32 lfSampleRate = ctx->mpFormat->mfSampleRate;   // lfs 0xC(ctx->+0x30018)
+    const f32 lfSampleRate = ctx->mpFormat->mfSampleRate;
 
-    // ---- stage 1: adopt the latched request --------------------------------------------
+    // Adopt the latched request.
     if (self->mUnservicedRequest == 1)
     {
-        self->mStartGain = self->mLastGain;                  // the ramp starts where we are
-        self->mFadeTime = self->mLastRequest.fadeTime;
-        self->mFadeSamplesTotal = PpcFctiwz(self->mFadeTime * lfSampleRate);
-        if (self->mFadeSamplesTotal <= 0)
-            self->mFadeSamplesTotal = 1;                     // never a zero-length divisor
+        self->mStartGain = self->mLastGain;
         self->mStartTime = self->mLastRequest.startTime;
-        self->mFadeType = static_cast<u8>(self->mLastRequest.fadeType);
+        self->mFadeTime = self->mLastRequest.fadeTime;
         self->mEndGain = self->mLastRequest.endGain;
+        self->mFadeType = static_cast<u8>(self->mLastRequest.fadeType);
+        self->mFadeSamplesTotal = static_cast<s32>(self->mFadeTime * lfSampleRate);
+        if (self->mFadeSamplesTotal <= 0)
+            self->mFadeSamplesTotal = 1;
         self->mFadeState = FADESTATE_PENDING;
         self->mUnservicedRequest = 0;
     }
 
-    // ---- stage 2: arm the pending fade when its start falls inside this frame -----------
+    // Arm the pending fade when it starts before the end of this frame. A start time of zero
+    // means now.
     if (self->mFadeState == FADESTATE_PENDING)
     {
-        // A zero start time means "now" -- the delta is left at 0 rather than measured
-        // against the stream clock. The compare is ordered, so a NaN start time is NOT
-        // treated as zero.
-        f64 ldDelta = KD_ZERO;
-        if (self->mStartTime != KD_ZERO)
-            ldDelta = self->mStartTime - ctx->mdStreamTime;
+        f64 ldTimeUntilStart = 0.0;
+        if (self->mStartTime != 0.0)
+            ldTimeUntilStart = self->mStartTime - ctx->mdStreamTime;
 
-        const s32 liUntilStart = PpcFctiwz(static_cast<f64>(lfSampleRate) * ldDelta);
-        if (liUntilStart < KI_FRAME_SAMPLES)
+        const s32 liSamplesUntilStart = static_cast<s32>(ldTimeUntilStart * lfSampleRate);
+        if (liSamplesUntilStart < 256)
         {
-            // A start already in the past gives a POSITIVE index into the fade (the fade is
-            // resumed mid-way); one inside this frame gives a negative index, which is
-            // clamped to 0 so the curve starts at the frame boundary.
-            const s32 liFrameIndex = -liUntilStart;
-            self->mCurrentFadeSample = liFrameIndex;
-            if (liFrameIndex > (self->mFadeSamplesTotal - 1))
+            self->mCurrentFadeSample = -liSamplesUntilStart;
+            if (self->mCurrentFadeSample <= self->mFadeSamplesTotal - 1)
             {
-                self->mFadeState = FADESTATE_FINISHED;   // already elapsed entirely
-            }
-            else
-            {
-                if (liFrameIndex > 0)
+                if (self->mCurrentFadeSample > 0)
                     self->mCurrentFadeSample = 0;
                 self->mFadeState = FADESTATE_FADING;
             }
+            else
+            {
+                self->mFadeState = FADESTATE_FINISHED;
+            }
         }
     }
 
-    // ---- stage 3: render the gain vector into the destination scratch -------------------
-    f32 *lpGainVector = ctx->mpDstBuffer->mpSamples;
+    // Render the gain curve into the destination buffer.
+    SampleBuffer *lpSrc = ctx->mpSrcBuffer;
+    f32 *lpGainVector = ctx->mpDstBuffer->LockChannel(0);
 
-    if (self->mFadeState != FADESTATE_FINISHED && self->mFadeState != FADESTATE_PENDING)
+    if (self->mFadeState == FADESTATE_FINISHED || self->mFadeState == FADESTATE_PENDING)
     {
-        if (self->mFadeType == FADETYPE_LINEARAMPLITUDE)
-        {
-            GainVectorLinearAmplitude(lpGainVector, KI_FRAME_SAMPLES, self->mStartGain,
-                                      self->mEndGain, self->mCurrentFadeSample,
-                                      self->mFadeSamplesTotal);
-        }
-        else if (self->mFadeType == FADETYPE_LINEARPOWER)
-        {
-            GainVectorLinearPower(lpGainVector, KI_FRAME_SAMPLES, self->mStartGain,
-                                  self->mEndGain, self->mCurrentFadeSample,
-                                  self->mFadeSamplesTotal);
-        }
-        else
-        {
-            // The console's final arm is an ELSE, not an == 2 test: ANY other byte value
-            // selects the sine curve.
-            GainVectorSine(lpGainVector, KI_FRAME_SAMPLES, self->mStartGain,
-                           self->mEndGain, self->mCurrentFadeSample,
-                           self->mFadeSamplesTotal);
-        }
+        if (self->mLastGain == 1.0f)
+            return 1;
 
-        self->mCurrentFadeSample += KI_FRAME_SAMPLES;
-        if (self->mCurrentFadeSample >= self->mFadeSamplesTotal)
-            self->mFadeState = FADESTATE_FINISHED;
+        for (s32 liSample = 0; liSample < 256; ++liSample)
+            lpGainVector[liSample] = self->mLastGain;
     }
     else
     {
-        // Holding flat. Unity gain is a no-op, so the console returns immediately WITHOUT
-        // writing the vector or touching the samples -- the ordered compare means a NaN
-        // hold level does not take this fast path.
-        if (self->mLastGain == KF_ONE)
-            return 1;
-        for (s32 liSample = 0; liSample != KI_FRAME_SAMPLES; ++liSample)
-            lpGainVector[liSample] = self->mLastGain;
+        // Any type but the first two selects the sine curve.
+        if (self->mFadeType == FADETYPE_LINEARAMPLITUDE)
+        {
+            GainVectorLinearAmplitude(lpGainVector, 256, self->mStartGain, self->mEndGain,
+                                      self->mCurrentFadeSample, self->mFadeSamplesTotal);
+        }
+        else if (self->mFadeType == FADETYPE_LINEARPOWER)
+        {
+            GainVectorLinearPower(lpGainVector, 256, self->mStartGain, self->mEndGain,
+                                  self->mCurrentFadeSample, self->mFadeSamplesTotal);
+        }
+        else
+        {
+            GainVectorSine(lpGainVector, 256, self->mStartGain, self->mEndGain,
+                           self->mCurrentFadeSample, self->mFadeSamplesTotal);
+        }
+
+        self->mCurrentFadeSample += 256;
+        if (self->mCurrentFadeSample >= self->mFadeSamplesTotal)
+            self->mFadeState = FADESTATE_FINISHED;
     }
 
-    // ---- apply, in place on the SOURCE, and publish the level ---------------------------
-    SampleBuffer *lpSrc = ctx->mpSrcBuffer;
+    // Apply it to every source channel.
     for (u32 luChannel = 0; luChannel < self->mInputChannels; ++luChannel)
     {
-        f32 *lpSamples = lpSrc->mpSamples + lpSrc->muStride * luChannel;
-        for (s32 liSample = 0; liSample != KI_FRAME_SAMPLES; ++liSample)
-            lpSamples[liSample] *= lpGainVector[liSample];
+        __vector4 *lpSamples = reinterpret_cast<__vector4 *>(lpSrc->LockChannel(luChannel));
+        const __vector4 *lpGains = reinterpret_cast<const __vector4 *>(lpGainVector);
+        for (s32 i = 0; i < 64; i += 4)
+        {
+            lpSamples[i] = __vmulfp(lpGains[i], lpSamples[i]);
+            lpSamples[i + 1] = __vmulfp(lpGains[i + 1], lpSamples[i + 1]);
+            lpSamples[i + 2] = __vmulfp(lpGains[i + 2], lpSamples[i + 2]);
+            lpSamples[i + 3] = __vmulfp(lpGains[i + 3], lpSamples[i + 3]);
+        }
     }
 
-    // The frame's final gain becomes both the hold level and the readable attribute.
-    self->mLastGain = lpGainVector[KI_FRAME_SAMPLES - 1];
-    self->mAttribute[ATTRIBUTE_GETCURRENTGAIN].f32 = lpGainVector[KI_FRAME_SAMPLES - 1];
+    // The frame's last gain becomes the hold level and the readable attribute.
+    self->mLastGain = lpGainVector[255];
+    self->mAttribute[ATTRIBUTE_GETCURRENTGAIN].f32 = self->mLastGain;
     return 1;   // BUFFERSTATUS_AVAILABLE
 }
 

@@ -52,17 +52,21 @@ namespace
 // The MPEG bitrate table (word_82156658 @0x82156658 in the X360 rodata, dumped 2026-08-04;
 // the standard ISO 11172-3 / 13818-3 table, mpg123's `tabsel_123`, read with `lhax` --
 // signed s16). Carries no symbol in the X360 audio PDB (internal linkage there too), so it
-// homes here as a file-static. Rows: [3*lsf + layerValue - 1][bitrateIndex]; index 0 is
+// homes here as a file-static. Indexed [lsf][layerValue - 1][bitrateIndex]; index 0 is
 // the unsupported "free format" slot and index 15 the reserved one, both 0.
-static const s16 KI_BitRateTable[6][16] = {
+static const s16 KI_BitRateTable[2][3][16] = {
     // MPEG-1 Layer I / II / III (kbps)
-    { 0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0 },
-    { 0, 32, 48, 56,  64,  80,  96, 112, 128, 160, 192, 224, 256, 320, 384, 0 },
-    { 0, 32, 40, 48,  56,  64,  80,  96, 112, 128, 160, 192, 224, 256, 320, 0 },
+    {
+        { 0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0 },
+        { 0, 32, 48, 56,  64,  80,  96, 112, 128, 160, 192, 224, 256, 320, 384, 0 },
+        { 0, 32, 40, 48,  56,  64,  80,  96, 112, 128, 160, 192, 224, 256, 320, 0 },
+    },
     // MPEG-2 / 2.5 (LSF) Layer I / II / III
-    { 0, 32, 48, 56,  64,  80,  96, 112, 128, 144, 160, 176, 192, 224, 256, 0 },
-    { 0,  8, 16, 24,  32,  40,  48,  56,  64,  80,  96, 112, 128, 144, 160, 0 },
-    { 0,  8, 16, 24,  32,  40,  48,  56,  64,  80,  96, 112, 128, 144, 160, 0 },
+    {
+        { 0, 32, 48, 56,  64,  80,  96, 112, 128, 144, 160, 176, 192, 224, 256, 0 },
+        { 0,  8, 16, 24,  32,  40,  48,  56,  64,  80,  96, 112, 128, 144, 160, 0 },
+        { 0,  8, 16, 24,  32,  40,  48,  56,  64,  80,  96, 112, 128, 144, 160, 0 },
+    },
 };
 
 } // namespace
@@ -252,94 +256,71 @@ s32 HELPER_CMpegBase::OpenLayer()
 // -------------------------------------------------------------------------------------
 s32 HELPER_CMpegBase::ProcessHeader(u32 uHeader)
 {
-    // 11-bit frame sync must be all ones.
+    s32 iResult;
+
+    // Eleven sync bits.
     if ((uHeader & 0xFFE00000u) != 0xFFE00000u)
         return -1;
 
-    const u8 ucLayerValue = static_cast<u8>(4 - ((uHeader >> 17) & 3));
-    const u8 ucVersionLow = static_cast<u8>((uHeader >> 19) & 1);
-    const u8 ucBitRateIndex = static_cast<u8>((uHeader >> 12) & 0xF);
-    const u8 ucPadding = static_cast<u8>((uHeader >> 9) & 1);
+    mucLayerValue = 4 - ((uHeader >> 17) & 3);
+    mucVersionLowBit = (uHeader >> 19) & 1;
+    mucProtectionBit = (uHeader >> 16) & 1;
+    mucBitRateIndex = (uHeader >> 12) & 0xF;
+    mucPaddingBit = (uHeader >> 9) & 1;
+    mucMode = (uHeader >> 6) & 3;
+    mucModeExtension = (uHeader >> 4) & 3;
+    mucCopyright = (uHeader >> 3) & 1;
+    mucOriginal = (uHeader >> 2) & 1;
 
-    mucProtectionBit = static_cast<u8>((uHeader >> 16) & 1);
-    mucVersionLowBit = ucVersionLow;
-    mucLayerValue = ucLayerValue;
-    mucBitRateIndex = ucBitRateIndex;
-    mucPaddingBit = ucPadding;
-    mucMode = static_cast<u8>((uHeader >> 6) & 3);
-    mucModeExtension = static_cast<u8>((uHeader >> 4) & 3);
-    mucCopyright = static_cast<u8>((uHeader >> 3) & 1);
-    mucOriginal = static_cast<u8>((uHeader >> 2) & 1);
-
-    // Reserved layer id, or reserved bitrate index => invalid.
-    if (ucLayerValue == 4 || ucBitRateIndex == 0xF)
+    if (mucLayerValue == 4)
+        return -1;
+    if (mucBitRateIndex == 0xF)
         return -1;
 
-    // MPEG version -> MPEG-2.5 / low-sampling-frequency flags (version bit 20).
-    bool bLsf;
-    if ((uHeader & 0x100000u) != 0)
+    if (uHeader & 0x100000u)
     {
+        mucIsLsf = mucVersionLowBit == 0;
         mucIsMpeg25 = 0;
-        bLsf = (ucVersionLow == 0);
     }
     else
     {
+        mucIsLsf = 1;
         mucIsMpeg25 = 1;
-        bLsf = true;
     }
-    mucIsLsf = bLsf ? 1 : 0;
 
-    // Sample-rate table index (combined MPEG-1 / 2 / 2.5 space).
-    const u8 ucSampleRateRaw = static_cast<u8>((uHeader >> 10) & 3);
     if (mucIsMpeg25)
     {
-        mucSampleRateIndex = static_cast<u8>(ucSampleRateRaw + 6);
+        mucSampleRateIndex = ((uHeader >> 10) & 3) + 6;
     }
     else
     {
-        const u8 ucLsf = mucIsLsf;
-        mucSampleRateIndex = static_cast<u8>(3 * ucLsf + ucSampleRateRaw);
-        mucSampleRateIndex2 = static_cast<u8>((ucLsf == 0 ? 3 : 0) + ucSampleRateRaw);
+        mucSampleRateIndex = ((uHeader >> 10) & 3) + mucIsLsf * 3;
+        mucSampleRateIndex2 = ((uHeader >> 10) & 3) + (mucIsLsf ? 0 : 3);
     }
 
-    // Mono when channel mode == 3, stereo otherwise.
-    mucChannelCount = static_cast<u8>((mucMode == 3) ? 1 : 2);
+    mucChannelCount = mucMode == 3 ? 1 : 2;
+    muSampleRate = muSampleRateCopy = sSampleRateTable[mucSampleRateIndex];
 
-    const u32 uSampleRate = sSampleRateTable[mucSampleRateIndex];
-    muSampleRate = uSampleRate;
-    muSampleRateCopy = uSampleRate;
-
-    // "free format" bitrate index (0) is not supported here.
-    if (ucBitRateIndex == 0)
+    if (mucBitRateIndex == 0)
         return -1;
 
-    // (The asm computes the flat slot 48*lsf + 16*layerValue - 16 + index into the
-    // 96-entry table -- identical to this [3*lsf + layerValue - 1][index] row/col form.)
-    const u8 ucLsf = mucIsLsf;
-    const s32 iBitRate = KI_BitRateTable[3 * ucLsf + ucLayerValue - 1][ucBitRateIndex];
-    miBitRate = iBitRate;
-
-    s32 iResult;
-    if (ucLayerValue == 1) // Layer I
+    miBitRate = KI_BitRateTable[mucIsLsf][mucLayerValue - 1][mucBitRateIndex];
+    if (mucLayerValue == 1)
     {
-        miFrameSize =
-            4 * (12000 * iBitRate / static_cast<s32>(muSampleRate) + ucPadding);
+        miFrameSize = (miBitRate * 12000 / static_cast<s32>(muSampleRate) + mucPaddingBit) * 4;
         iResult = 384;
     }
-    else // Layer II / III
+    else
     {
-        const s32 iFrameSize = 144000 * iBitRate / static_cast<s32>(muSampleRate);
-        miFrameSize = iFrameSize;
+        miFrameSize = miBitRate * 144000 / static_cast<s32>(muSampleRate);
         iResult = 1152;
-
-        if (ucLayerValue == 3 && bLsf) // Layer III LSF
+        if (mucLayerValue == 3 && mucIsLsf)
         {
+            miFrameSize >>= 1;
             iResult = 576;
-            miFrameSize = iFrameSize >> 1;
         }
-
-        if (ucPadding)
-            ++miFrameSize;
+        if (mucPaddingBit)
+            miFrameSize++;
     }
 
     miFrameSize -= 4;
@@ -600,7 +581,9 @@ void Dct32Split(f32 *apBlock, s32 iCount, s32 iStage, f32 *apTemp)
 // direct O(N^2) transform to ~2e-6 relative in f32, i.e. to rounding); the scatter and the
 // arithmetic itself are measured.
 // -------------------------------------------------------------------------------------
-void Dct32(f32 *pOutA, f32 *pOutB, const f32 *pIn)
+} // namespace
+
+void HELPER_dct64(f32 *pOutA, f32 *pOutB, f32 *pIn) // the PDB's name and prototype
 {
     for (s32 n = 0; n < 32; ++n)
         s_afDct32Scratch[n] = pIn[n];
@@ -612,7 +595,6 @@ void Dct32(f32 *pOutA, f32 *pOutB, const f32 *pIn)
     for (s32 r = 0; r < 16; ++r)
         pOutB[16 * r] = s_afDct32Scratch[16 + r];
 }
-} // namespace
 
 // -------------------------------------------------------------------------------------
 // PolySynth @0x82B87080
@@ -649,71 +631,74 @@ void Dct32(f32 *pOutA, f32 *pOutB, const f32 *pIn)
 // -------------------------------------------------------------------------------------
 void HELPER_CMpegBase::PolySynth(s32 iChannel, f32 *pOutSamples, f32 *pInSamples)
 {
-    // Rotate this channel's band offset down and store it back before anything reads it
-    // (the asm re-loads the byte it just stored).
-    const s32 iOffset = (static_cast<s32>(mucBandOffset[iChannel]) - 1) & 0xF;
-    mucBandOffset[iChannel] = static_cast<u8>(iOffset);
+    // Step the write column back; the bank it lands in alternates.
+    mucBandOffset[iChannel] = (mucBandOffset[iChannel] - 1) & 0xF;
+    const s32 iBandOffset = mucBandOffset[iChannel];
+    const s32 iOdd = iBandOffset & 1;
+    const s32 iEven = iOdd ^ 1;
+    const s32 iColumn = iBandOffset + iEven;
 
-    const s32 iOdd = iOffset & 1;
-    const s32 iNotOdd = iOdd ^ 1;
-    const s32 iCol = iOffset + iNotOdd; // always odd, and always in [1..15] -- never 0/16
+    f32 (*pHistory)[288] = mpPolySynthHistoryF[iChannel];
+    f32 *pBand = pHistory[iEven];
+    HELPER_dct64(&pHistory[iOdd][(iBandOffset + iOdd) & 0xF], &pBand[iColumn], pInSamples);
 
-    f32 *const pColumnA = &mpPolySynthHistoryF[iChannel][iOdd][(iOffset + iOdd) & 0xF];
-    f32 *const pColumnB = &mpPolySynthHistoryF[iChannel][iNotOdd][iCol];
-
-    Dct32(pColumnA, pColumnB, pInSamples);
-
-    // The windowing pass always walks the bank the odd column just landed in.
-    const f32 *const pBank = &mpPolySynthHistoryF[iChannel][iNotOdd][0];
-    const f32 *const pWindow = &KAF_SynthWindow[16 - iCol];
-
-    // out[0..15]: 16 taps each, alternating sign; window row stride 32, history stride 16.
-    for (s32 j = 0; j < 16; ++j)
+    const f32 *pWindow = KAF_SynthWindow + 16 - iColumn;
+    for (s32 i = 16; i != 0; --i)
     {
-        const f32 *const pW = &pWindow[32 * j];
-        const f32 *const pH = &pBank[16 * j];
-
-        f32 lfAcc = pW[1] * pH[1];     // fmuls
-        lfAcc = pW[0] * pH[0] - lfAcc; // fmsubs
-        for (s32 t = 2; t < 16; ++t)
-        {
-            const f32 lfTerm = pW[t] * pH[t];
-            lfAcc = ((t & 1) != 0) ? (lfAcc - lfTerm)  // fnmsubs
-                                   : (lfTerm + lfAcc); // fmadds
-        }
-        pOutSamples[j] = lfAcc;
+        f32 sum = pWindow[0] * pBand[0];
+        sum -= pWindow[1] * pBand[1];
+        sum += pWindow[2] * pBand[2];
+        sum -= pWindow[3] * pBand[3];
+        sum += pWindow[4] * pBand[4];
+        sum -= pWindow[5] * pBand[5];
+        sum += pWindow[6] * pBand[6];
+        sum -= pWindow[7] * pBand[7];
+        sum += pWindow[8] * pBand[8];
+        sum -= pWindow[9] * pBand[9];
+        sum += pWindow[10] * pBand[10];
+        sum -= pWindow[11] * pBand[11];
+        sum += pWindow[12] * pBand[12];
+        sum -= pWindow[13] * pBand[13];
+        sum += pWindow[14] * pBand[14];
+        sum -= pWindow[15] * pBand[15];
+        *pOutSamples++ = sum;
+        pBand += 16;
+        pWindow += 32;
     }
 
-    // out[16]: the centre sample -- the 8 even-indexed taps of row 16, all added.
+    f32 sum = pWindow[0] * pBand[0];
+    sum += pWindow[2] * pBand[2];
+    sum += pWindow[4] * pBand[4];
+    sum += pWindow[6] * pBand[6];
+    sum += pWindow[8] * pBand[8];
+    sum += pWindow[10] * pBand[10];
+    sum += pWindow[12] * pBand[12];
+    sum += pWindow[14] * pBand[14];
+    *pOutSamples++ = sum;
+    pBand -= 16;
+    pWindow += iColumn * 2 - 32;
+
+    for (s32 i = 15; i != 0; --i)
     {
-        const f32 *const pW = &pWindow[512];
-        const f32 *const pH = &pBank[256];
-
-        f32 lfAcc = pW[0] * pH[0];
-        for (s32 t = 2; t < 16; t += 2)
-            lfAcc = pW[t] * pH[t] + lfAcc;
-        pOutSamples[16] = lfAcc;
-    }
-
-    // out[17..31]: the mirrored half. The window is rebased to KAF_SynthWindow[496 + iCol]
-    // (the asm forms it as `windowAfterLoop1 + 8 * (iCol - 16)` bytes) and walks backwards
-    // 32 floats per output; the history walks backwards from row 15 down to row 1; every
-    // term is subtracted. NOTE the last term pairs pW2[0] -- not pW2[-16] -- with pH[15];
-    // that is verbatim from the asm (`lfs f17, 0(r10)` against `lfs f18, 0x3C(r11)`), not a
-    // transcription slip.
-    const f32 *const pWindowRev = &KAF_SynthWindow[496 + iCol];
-    for (s32 k = 0; k < 15; ++k)
-    {
-        const f32 *const pW2 = &pWindowRev[-32 * k];
-        const f32 *const pH = &pBank[240 - 16 * k];
-
-        f32 lfAcc = pW2[-1] * pH[0]; // fmuls
-        lfAcc = -lfAcc;              // fneg
-        for (s32 t = 1; t < 15; ++t)
-            lfAcc = lfAcc - pW2[-1 - t] * pH[t]; // fnmsubs
-        lfAcc = lfAcc - pW2[0] * pH[15];         // fnmsubs -- the pW2[0] quirk noted above
-
-        pOutSamples[17 + k] = lfAcc;
+        f32 sum = -(pWindow[-1] * pBand[0]);
+        sum -= pWindow[-2] * pBand[1];
+        sum -= pWindow[-3] * pBand[2];
+        sum -= pWindow[-4] * pBand[3];
+        sum -= pWindow[-5] * pBand[4];
+        sum -= pWindow[-6] * pBand[5];
+        sum -= pWindow[-7] * pBand[6];
+        sum -= pWindow[-8] * pBand[7];
+        sum -= pWindow[-9] * pBand[8];
+        sum -= pWindow[-10] * pBand[9];
+        sum -= pWindow[-11] * pBand[10];
+        sum -= pWindow[-12] * pBand[11];
+        sum -= pWindow[-13] * pBand[12];
+        sum -= pWindow[-14] * pBand[13];
+        sum -= pWindow[-15] * pBand[14];
+        sum -= pWindow[0] * pBand[15];
+        *pOutSamples++ = sum;
+        pBand -= 16;
+        pWindow -= 32;
     }
 }
 

@@ -28,15 +28,11 @@ namespace core
 // -------------------------------------------------------------------------------------
 // DelayFilter::DelayFilter @0x82B67D10 -- clear the record, mark the read-length slot.
 // -------------------------------------------------------------------------------------
-DelayFilter *DelayFilter::DelayFilter_ctor(DelayFilter *self)
+DelayFilter::DelayFilter()
 {
-    self->mfFeedback = 0.0f;     // stfs flt @ +0x10
-    self->mpApplyFunc = 0;          // stw r11 (0) @ +0x00
-    self->mfPrevFeedback = 0.0f; // stfs flt @ +0x14
-    self->mpResetFunc = 0;          // stw r11 (0) @ +0x04
-    self->miChannels = 0;           // stw r11 (0) @ +0x0C
-    self->miReadLength = 1;         // stw r10 (1) @ +0x08
-    return self;
+    mfFeedback = 0.0f;
+    mfPrevFeedback = 0.0f;
+    miReadLength = 1;
 }
 
 // -------------------------------------------------------------------------------------

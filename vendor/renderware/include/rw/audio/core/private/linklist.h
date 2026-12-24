@@ -85,6 +85,55 @@ struct ListDStack
     ListDNode *phead;
 };
 
+// The X360 audio PDB's doubly linked queue (EaXmaDec's free contexts).
+struct ListDQueue
+{
+    ListDQueue() : phead(0), ptail(0), entries(0) {}
+
+    void Reset()
+    {
+        phead = 0;
+        ptail = 0;
+        entries = 0;
+    }
+
+    ListDNode *GetHead()
+    {
+        return phead;
+    }
+
+    void PushTail(ListDNode *node)
+    {
+        node->SetNext(0);
+        node->SetPrev(ptail);
+        if (!phead)
+            phead = node;
+        else
+            ptail->SetNext(node);
+        ptail = node;
+        ++entries;
+    }
+
+    ListDNode *Pop()
+    {
+        ListDNode *node = phead;
+        if (phead)
+        {
+            phead = phead->GetNext();
+            if (!phead)
+                ptail = 0;
+            else
+                phead->SetPrev(0);
+            --entries;
+        }
+        return node;
+    }
+
+    ListDNode *phead;
+    ListDNode *ptail;
+    int entries;
+};
+
 struct ListQueue
 {
     ListQueue() : phead(0), ptail(0), entries(0) {}

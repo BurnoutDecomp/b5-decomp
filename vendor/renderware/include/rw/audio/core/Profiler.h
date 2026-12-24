@@ -17,11 +17,7 @@ class Profiler
 {
 public:
     f32 GetCpuLastSecond();
-    void Start()
-    {
-        mStartCycle = GetCpuCycle();
-    }
-
+    void Start();
     void End();
 
 private:

@@ -58,6 +58,13 @@ namespace core
 class Pan2D : public PlugIn
 {
 public:
+    // The X360 audio PDB's constructor parameters and default-angle setters.
+    struct ConstructorParams
+    {
+        f32 frontAngle;
+        f32 rearAngle;
+    };
+
     enum Attribute
     {
         ATTRIBUTE_SETAZIMUTH = 0,
@@ -71,36 +78,34 @@ public:
     static int    GetSize();                                                 // @0x82B982C0 -> 240
     static PlugInDescRunTime *GetPlugInDescRunTime();                                    // @0x82B984E8
     static bool CreateInstance(PlugIn* instance, void* context);           // @0x82BA34A0
-    static void   ComputeLevels(Pan2D *self);                               // @0x82B999B0
-    static int    RampPanOutput(Pan2D *self, AudioChannelBuffer *dstBuffer,
-                                AudioChannelBuffer *srcBuffer,
-                                const f32 *pOldLevel);                       // @0x82B99D18
-    static int    Process(Pan2D *self, AudioProcessContext *ctx,
-                          char recompute);                                   // @0x82B99ED8
+    void ComputeLevels();                               // @0x82B999B0
+    void RampPanOutput(SampleBuffer *pDstSampleBuffer, SampleBuffer *pSrcSampleBuffer,
+                       f32 *oldLevels);                                    // @0x82B99D18
+    static BufferStatus Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity); // @0x82B99ED8
 
     // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Pan2D@core@audio@rw@@6B@); the five
     // attributes as the reference rwaudiocore 2.11.00 plugins/pan2d.h declares them.
     Attribute_t mAttribute[ATTRIBUTE_MAX];     // +0x28 .. +0x4F (8-byte stride)
     // ---- cached last-applied input snapshot (packed f32[5]) ----
-    f32        mfLastAzimuthRad;              // +0x50 -- last azimuth (radians)
-    f32        mfLastRadius;                  // +0x54
-    f32        mfLastSpread;                  // +0x58
-    f32        mfLastGain;                    // +0x5C
-    f32        mfLastLfeSend;                 // +0x60
+    f32        mPreviousAzimuth;              // +0x50 -- last azimuth (radians)
+    f32        mPreviousRadius;                  // +0x54
+    f32        mPreviousCenterLevel;                  // +0x58
+    f32        mPreviousMainLevel;                    // +0x5C
+    f32        mPreviousLfeLevel;                 // +0x60
     // ---- speaker geometry ----
-    f32        mfConfigAzimuth;              // +0x64 -- configured front half-angle (degrees)
-    f32        mfConfigSpread;               // +0x68 -- configured rear half-angle (degrees)
-    f32        mfSpeakerAngle;               // +0x6C -- front half-angle (radians)
-    f32        mfSpeakerAngle2;              // +0x70 -- rear half-angle (radians)
-    f32        mfFrontWidth;                 // +0x74 -- 2*cos(mfSpeakerAngle)
-    f32        mfRearWidth;                  // +0x78 -- 2*cos(PI - mfSpeakerAngle2)
+    f32        mConstructorFrontAngle;              // +0x64 -- configured front half-angle (degrees)
+    f32        mConstructorRearAngle;               // +0x68 -- configured rear half-angle (degrees)
+    f32        mFrontAngle;               // +0x6C -- front half-angle (radians)
+    f32        mRearAngle;              // +0x70 -- rear half-angle (radians)
+    f32        mFrontProjection;                 // +0x74 -- 2*cos(mFrontAngle)
+    f32        mRearProjection;                  // +0x78 -- 2*cos(PI - mRearAngle)
     // ---- four 2x2 per-sector rotation matrices (ComputeTransform) ----
     f32        mfSectorMatrix[4][4];         // +0x7C .. +0xBB
     // The audio PDB declares six levels at +0xBC. ARTIST 0x82B99930 sets the five spatial levels.
-    f32        mfZeroRadiusLevel[6];         // +0xBC .. +0xD3
+    f32        mR0Level[6];         // +0xBC .. +0xD3
     // ---- final per-output-channel levels (ComputeLevels; [0..4] spatial, [5] LFE) ----
-    f32        mfLevel[6];                    // +0xD4 .. +0xEB
-    u8         mbHasConfig;                   // +0xEC -- an explicit speaker config was supplied
+    f32        mLevel[6];                    // +0xD4 .. +0xEB
+    u8         mConstructorPresent;                   // +0xEC -- an explicit speaker config was supplied
 
 private:
     void SpeakerConfig();                                // @0x82B985D0

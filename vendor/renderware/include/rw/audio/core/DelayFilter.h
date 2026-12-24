@@ -36,7 +36,7 @@ namespace core
 class DelayFilter : public IFilter
 {
 public:
-    static DelayFilter *DelayFilter_ctor(DelayFilter *self);                // @0x82B67D10
+    DelayFilter();                                                          // @0x82B67D10
     static void DelayFilterApplyFunc(IFilter *filter, s32 count, FilterOutputMode mode,
                                      s32 channel, LocationParams *ctx);      // @0x82B67DD0
     static void DelayFilterResetFunc(IFilter *filter);                      // @0x82B67E88

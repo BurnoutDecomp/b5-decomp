@@ -23,6 +23,12 @@ f32 Profiler::GetCpuLastSecond()
     return mCurrentCpu;
 }
 
+// ARTIST 0x82B6A9C8, called out of line by Dac::XenonThread.
+void Profiler::Start()
+{
+    mStartCycle = GetCpuCycle();
+}
+
 void Profiler::End()
 {
     const u32 cycle = GetCpuCycle();

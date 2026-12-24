@@ -42,6 +42,7 @@
 #include "types.hpp" // u8, s16, s32, u32, f32
 
 #include "rw/audio/core/Decoder.h" // rw::audio::core::Decoder (base), DecoderBuffer/Request
+#include "rw/audio/core/private/linklist.h"
 
 struct XmaContext; // opaque XMA hardware context (SDKs/XAudio/XmaHardware.h)
 
@@ -74,15 +75,6 @@ class EaXmaDec : public Decoder
 public:
     // ----- shared hardware-context pool types ------------------------------------------
 
-    // Intrusive free/in-use list node, embedded in each ContextRecord at X360 +0x14. The
-    // pool lists link NODES (the asm stores the +0x14 address); the owning record is
-    // recovered by subtracting the node's host offset (see the .cpp).
-    struct PoolNode
-    {
-        PoolNode *mpNext; // +0x00 (X360 record +0x14)
-        PoolNode *mpPrev; // +0x04 (X360 record +0x18)
-    };
-
     // One shared hardware-context record (X360 28 bytes / 0x1C stride; the host stride is
     // sizeof(ContextRecord) -- pointers widen). Built by AllocateResources.
     struct ContextRecord
@@ -92,7 +84,7 @@ public:
         u8 *mpInputBuffer1;     // +0x08  2048-byte encoded-input packet buffer 1
         u8 *mpOutputBuffer;     // +0x0C  6144-byte decoded s16 PCM output ring
         u8 *mpOverlapBuffer;    // +0x10  512-byte decoder overlap/scratch buffer
-        PoolNode mNode;         // +0x14  free/in-use list linkage
+        ListDNode mNode;        // +0x14  free/in-use list linkage; the lists hold this node's address
     };
 
     // Per-instance stereo-pair decode state (X360 28 bytes / 0x1C stride), laid out in the
@@ -101,7 +93,7 @@ public:
     {
         ContextRecord *mpRecord;    // +0x00  the claimed pool record (null = claim failed)
         const u8 *mpInputCursor;    // +0x04  next encoded byte to feed (StartPair/Service)
-        s32 miInputBytesRemaining;  // +0x08  encoded bytes still to feed this request
+        u32 miInputBytesRemaining;  // +0x08  encoded bytes still to feed this request
         u32 muRingReadOffset;       // +0x0C  software read cursor into the output ring, bytes
         u32 muSamplesQueued;        // +0x10  frames queued to skip/consume before output
         s32 miPendingBitOffset;     // +0x14  first-frame bit offset to program on next feed
@@ -139,17 +131,17 @@ public:
     // pair from the free list (under the pool mutex), assigning 2 channels to each full
     // pair and 1 to a trailing mono pair. On any claim failure every claimed record is
     // returned to the free list and false is returned; true on success.
-    static bool CreateInstanceEvent(EaXmaDec *pSelf);
+    static bool CreateInstanceEvent(Decoder *pDecoder);
 
     // @0x82B8F7C0 -- desc release-instance callback: under the pool mutex, unlink every
     // pair's record from the in-use list and append it to the free-list tail.
-    void ReleaseEvent();
+    static void ReleaseEvent(Decoder *pDecoder);
 
     // @0x82B96380 -- desc decode callback: produce up to iNumSamples planar f32 samples
     // per channel into pOutput, draining the hardware output rings via CopySamplesOut,
     // pumping Service, re-arming the hardware read offsets, and entering recovery mode
     // (zero-filling the output) when the hardware stalls. Returns samples produced.
-    s32 DecodeEvent(DecoderBuffer *pOutput, s32 iNumSamples);
+    static s32 DecodeEvent(Decoder *pDecoder, DecoderBuffer *pOutput, s32 iNumSamples);
 
     // ----- virtuals, in X360 vtable-slot order (off_8215A928) --------------------------
 
@@ -233,6 +225,8 @@ private:
     // No-op for iNumBits <= 0.
     static void LeftShiftInBits(u32 *puAccum, const u8 *pStream, s32 iBitPos, s32 iNumBits);
 
+    static s32 ParseFirstFrameOffset(const u8 *pXmaPacket); // inlined twice in StartPair
+
     // @0x82B8FB88 -- advance a (byte-cursor, bit-offset) pair across one XMA frame, decoding
     // the frame-length field with LeftShiftInBits and wrapping the cursor onto the next
     // 2048-byte XMA packet when the bit offset crosses a packet boundary.
@@ -248,7 +242,7 @@ public:
 
     DecPair *mpPairs;                 // +0x34  pair table in the aligned instance tail
     DecoderRequest *mpCurrentRequest; // +0x38  request currently being decoded
-    s32 miPendingInputBytes;          // +0x3C  encoded bytes queued across all pairs
+    u32 miPendingInputBytes;          // +0x3C  encoded bytes queued across all pairs
     u8 mPad40[4];                     // +0x40  (untouched by every reconstructed body)
     u32 muPairCount;                  // +0x44  ceil(mucChannelCount / 2)
     s32 miSamplesRemaining;           // +0x48  samples left in the current request
@@ -271,10 +265,8 @@ public:
     static u8 *spInputMemory;              // dword_8327A308 physical input+overlap range
     static u8 *spOutputMemory;             // dword_8327A30C physical output-ring range
     static EA::Thread::Mutex *spPoolMutex; // dword_8327A310 guards the pool lists
-    static PoolNode *spInUseHead;          // off_8327A314   in-use list head
-    static PoolNode *spFreeHead;           // off_8327A318   free list head
-    static PoolNode *spFreeTail;           // off_8327A31C   free list tail
-    static u32 suFreeCount;                // dword_8327A320 free-list length
+    static ListDStack mXmaContextAllocatedList; // 0x8327A314
+    static ListDQueue mXmaContextFreeList;      // 0x8327A318
 };
 
 } // namespace core

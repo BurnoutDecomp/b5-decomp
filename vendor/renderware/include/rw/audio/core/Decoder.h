@@ -272,6 +272,7 @@ private:
     // @0x82B679D8 -- advance the decode cursor, rolling to the next completed slot.
     void AdvanceDecodeState(s32 count);
 
+protected:
     DecoderRequest *RequestAt(u32 index)
     {
         return &RequestQueue()[index];

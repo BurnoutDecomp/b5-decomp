@@ -13,6 +13,7 @@
 
 #include "ReverbFilters.cpp"
 #include "Butterworth.cpp"
+#include "ClipFloats.cpp"
 #include "Collection.cpp"
 #include "CompressorLimiter1.cpp"
 #include "MixKernels.cpp"

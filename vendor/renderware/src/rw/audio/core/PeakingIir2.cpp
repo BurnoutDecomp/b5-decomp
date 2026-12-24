@@ -52,8 +52,6 @@ static PlugInDescRunTime g_PeakingIir2Desc = {
     0
 };
 
-static inline f64 Fsqrts(f64 x) { return static_cast<f32>(sqrt(x)); }
-
 // -------------------------------------------------------------------------------------
 // GetPlugInDescRunTime @0x82B9A460 -- return &off_82F8F5AC.
 // -------------------------------------------------------------------------------------
@@ -76,32 +74,23 @@ int PeakingIir2::GetSize()
 
 // -------------------------------------------------------------------------------------
 // CalculateFilterCoefficients @0x82B9A470
-// omega = pre-warped centre; gain = linear peak gain; q = quality factor. With
-// s = sin(omega), c = cos(omega), A = sqrt(gain), alpha = (s/(2*q)) / A,
-// v13 = A * (s/(2*q)), denom = alpha + 1, k = 1/denom, the asm stores (block at +0xA4,
-// a1[41..45] -> a1,a2,b0,b1,b2):
-//   a2 = (1 - alpha) * k
-//   b0 = (v13 + 1) * k
-//   a1 = k * (-2*c)
-//   b1 = k * (-2*c)
-//   b2 = (1 - v13) * k
+// w = pre-warped centre; gainLinear = linear peak gain; Q = quality factor. The RBJ peaking
+// coefficients with A = sqrt(gainLinear) and alpha = sin(w) / (2 * Q), normalised by
+// 1 / (1 + alpha / A). The sine and cosine results are narrowed before the arithmetic.
 // -------------------------------------------------------------------------------------
-void PeakingIir2::CalculateFilterCoefficients(f64 omega, f64 gain, f64 q)
+void PeakingIir2::CalculateFilterCoefficients(f32 w, f32 gainLinear, f32 Q)
 {
-    const f32 s = static_cast<f32>(sin(omega)); // fp31 (frsp'd)
-    const f64 c = cos(omega);
-    const f64 A = Fsqrts(gain);
+    const f32 sine = static_cast<f32>(sin(static_cast<f64>(w)));
+    const f32 cosine = static_cast<f32>(cos(static_cast<f64>(w)));
+    const f32 alpha = sine / (2.0f * Q);
+    const f32 A = sqrtf(gainLinear);
+    const f32 a0 = 1.0f + alpha / A;
 
-    const f64 sOver2Q = s / (q * 2.0);
-    const f64 alpha = sOver2Q / A;
-    const f64 v13 = A * sOver2Q;
-    const f64 k = 1.0 / (alpha + 1.0);
-
-    mCoefficients.a2 = static_cast<f32>((1.0 - alpha) * k);
-    mCoefficients.b0 = static_cast<f32>((v13 + 1.0) * k);
-    mCoefficients.a1 = static_cast<f32>(k * (c * -2.0));
-    mCoefficients.b1 = static_cast<f32>(k * (c * -2.0));
-    mCoefficients.b2 = static_cast<f32>((1.0 - v13) * k);
+    mCoefficients.a1 = (-2.0f * cosine) / a0;
+    mCoefficients.a2 = (1.0f - alpha / A) / a0;
+    mCoefficients.b0 = (1.0f + alpha * A) / a0;
+    mCoefficients.b1 = (-2.0f * cosine) / a0;
+    mCoefficients.b2 = (1.0f - alpha * A) / a0;
 }
 
 // -------------------------------------------------------------------------------------
@@ -118,22 +107,15 @@ bool PeakingIir2::CreateInstance(PlugIn* instance, void* /*context*/)
     // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
     Initialize(self, offsetof(PeakingIir2, mAttribute));
 
-    const f32 oldAttr = self->mDecaySamples;       // lfs 0x18
-
-    self->mFilterState = FILTERSTATE_OFF;                               // stw 0 -> 0xA0
     self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 96000.0f;                    // stfs flt_820AA8F0 -> 0x28
-    self->mLastNormalizedFrequency = 96000.0f;                     // stfs -> 0xB8
     self->mAttribute[ATTRIBUTE_SETGAIN].f32 = 1.0f;                              // stfs flt_82001C98 -> 0x30
-    self->mLastGain = 1.0f;                          // stfs -> 0xBC
     self->mAttribute[ATTRIBUTE_SETQ].f32 = 3.0f;                                 // stfs flt_82004270 -> 0x38
+
+    self->mLastNormalizedFrequency = 96000.0f;                     // stfs -> 0xB8
+    self->mLastGain = 1.0f;                          // stfs -> 0xBC
     self->mLastQ = 3.0f;                             // stfs -> 0xC0
-
-    // Fold this shape's decay-tail delta into the owning voice's accumulator:
-    // voice+0x28 == Voice::mfFadeStart, BY NAME (2026-08-25 wave 4; was a raw
-    // reinterpret over the old void* mpInput misreading).
-    self->mpVoice->mfFadeStart = (1500.0f - oldAttr) + self->mpVoice->mfFadeStart;
-
-    self->mDecaySamples = 1500.0f;                  // stfs flt_820266C4 -> 0x18
+    self->mFilterState = FILTERSTATE_OFF;                               // stw 0 -> 0xA0
+    self->SetDecay(1500.0f);
     return true;
 }
 

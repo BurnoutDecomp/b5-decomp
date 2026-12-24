@@ -165,6 +165,8 @@ public:
     static int SetPriorityHandler(Command *cmd);
 
     bool IsExpelled() const { return mucState == 2; }   // DWARF voice.h:489 (inlined in 0x8268A7E8)
+    // The X360 audio PDB's Voice::AdjustDecaySamples(float) (its mDecaySamples is +0x28).
+    void AdjustDecaySamples(f32 adjustment) { mfFadeStart += adjustment; }
 
     // ---- layout (X360 byte offsets in the file-header comment; x64 widths, by-name access) ----
     // The per-voice mix-cost stat block (semantics grounded by Mixer::Execute
@@ -193,6 +195,14 @@ public:
     u8 mPad4A[2];          // +0x4A -- align the trailing pointer array
     PlugIn *mpPlugIns[1];  // +0x4C -- trailing flexible array: mucNumStages entries
 };
+
+// Every ARTIST CreateInstance that changes its decay carries this body inline, e.g.
+// LowPassIir2::CreateInstance 0x82BA3130.
+inline void PlugIn::SetDecay(f32 decay)
+{
+    mpVoice->AdjustDecaySamples(decay - mDecaySamples);
+    mDecaySamples = decay;
+}
 
 } // namespace core
 } // namespace audio

@@ -25,11 +25,6 @@ namespace audio
 namespace core
 {
 
-// s16 -> f32 normalisation scale (flt_820ADBE8 in the X360 rodata): the PCM full-scale
-// reciprocal 1/32768, exactly representable in f32 (the asm loads it once per call and
-// multiplies each fcfid/frsp-converted sample by it).
-static const f32 KF_PCM16_SCALE = 1.0f / 32768.0f;
-
 // This codec's static registration descriptor (off_82F893CC, .data). DEFINED here
 // (2026-08-25, faithful-audio-engine phase A2). XEX recovery (big-endian):
 //   +0x00 0x82B91E48 Pcm16BigDec::GetSize   +0x04 0x82B91E58 CreateInstanceEvent
@@ -111,42 +106,37 @@ s32 Pcm16BigDec::DecodeEvent(DecoderBuffer *pOutput, s32 iNumSamples)
     {
         DecoderRequest *pDesc = GetCurrentRequestDesc();
 
-        // Flag byte at Request+0x10: when clear, reset the streaming state for a fresh
-        // request (immediately re-seeded below, matching the console code).
         if (!pDesc->mucContinue)
         {
             mpSampleCursor = 0;
             miRemainingSamples = 0;
         }
 
-        // Request+0x00 holds the base pointer of this request's interleaved PCM data.
-        s16 *pBase = const_cast<s16 *>(static_cast<const s16 *>(pDesc->mpFedData));
-        mpSampleCursor = pBase;
+        mpSampleCursor = const_cast<s16 *>(static_cast<const s16 *>(pDesc->mpFedData));
         miRemainingSamples = pDesc->miEndSample;
-
-        s32 iStart = pDesc->miStartSample;
+        const s32 iStart = pDesc->miStartSample;
         if (iStart != 0)
         {
-            miRemainingSamples = pDesc->miEndSample - iStart;
-            mpSampleCursor = pBase + mucChannelCount * iStart;
+            miRemainingSamples -= iStart;
+            mpSampleCursor += mucChannelCount * pDesc->miStartSample;
         }
     }
 
-    // De-interleave + normalise raw s16 PCM into planar f32, one channel at a time.
     for (u32 uChannel = 0; uChannel < mucChannelCount; ++uChannel)
     {
-        s16 *pSample = mpSampleCursor + uChannel;
         f32 *pChannelOut = pOutput->mpData + pOutput->muStride * uChannel;
+        const s16 *pSample = mpSampleCursor + uChannel;
+        const s32 iStride = mucChannelCount;
 
         for (s32 i = 0; i < iNumSamples; ++i)
         {
-            *pChannelOut++ = static_cast<f32>(*pSample) * KF_PCM16_SCALE;
-            pSample += mucChannelCount;
+            pChannelOut[i] = static_cast<f32>(*pSample) * (1.0f / 32768.0f);
+            pSample += iStride;
         }
     }
 
-    miRemainingSamples -= iNumSamples;
     mpSampleCursor += mucChannelCount * iNumSamples;
+    miRemainingSamples -= iNumSamples;
     return iNumSamples;
 }
 

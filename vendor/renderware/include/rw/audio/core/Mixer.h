@@ -179,7 +179,7 @@ public:
                                              PlugIn *apPlugIn, int aiNumSamples);
 
     // ---- layout (X360 offsets in comments; x64 widths, by-name access) ----
-    f32 mBuffer[KU_NUM_REGIONS][KU_CHANNEL_CAPACITY * KU_FRAME_SIZE]; // +0x00000 (PDB: mBuffer;
+    __declspec(align(128)) f32 mBuffer[KU_NUM_REGIONS][KU_CHANNEL_CAPACITY * KU_FRAME_SIZE]; // +0x00000 (PDB: mBuffer;
                                             //   the Iir2Filters.h "opaque graph buffers" span)
     f64 mdStreamTime;                       // +0x30000 (PDB: mCurrentMixTime; Execute refreshes
                                             //   it from the params clock around every voice --

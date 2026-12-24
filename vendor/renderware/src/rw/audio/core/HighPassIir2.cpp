@@ -82,17 +82,10 @@ bool HighPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
     // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
     Initialize(self, offsetof(HighPassIir2, mAttribute));
 
-    const f32 oldDecay = self->mDecaySamples;   // lfs 0x18 -> f12
-
     self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 0.0f;                        // stfs flt_82001CC0 -> 0x28
     self->mLastNormalizedFrequency = 0.0f;                   // stfs -> 0xA4
 
-    // Fold this shape's decay-tail delta into the owning voice's accumulator:
-    // voice+0x28 == Voice::mfFadeStart; the console adds (450.0 - oldDecay), a rebase.
-    self->mpVoice->mfFadeStart =
-        (450.0f - oldDecay) + self->mpVoice->mfFadeStart;
-
-    self->mDecaySamples = 450.0f;               // stfs flt_8203869C -> 0x18
+    self->SetDecay(450.0f);
     return true;                                          // li r3,1 (set early, kept)
 }
 

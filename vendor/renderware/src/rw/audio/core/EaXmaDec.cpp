@@ -40,6 +40,7 @@
 #include "rw/audio/core/EaXmaDec.h"
 #include <ppcintrinsics.h>
 #include <vectorintrinsics.h>
+#include "rw/audio/core/ibase.h"
 #include "rw/audio/core/DecoderRegistry.h" // complete DecoderDesc (the descriptor is DEFINED in this TU)
 
 #include "rw/audio/core/PlugIn.h"                 // rw::audio::core::System (Alloc/PhysicalAlloc/Free)
@@ -69,10 +70,8 @@ EaXmaDec::ContextRecord *EaXmaDec::spRecords = 0;         // off_8327A304
 u8 *EaXmaDec::spInputMemory = 0;                          // dword_8327A308
 u8 *EaXmaDec::spOutputMemory = 0;                         // dword_8327A30C
 EA::Thread::Mutex *EaXmaDec::spPoolMutex = 0;             // dword_8327A310
-EaXmaDec::PoolNode *EaXmaDec::spInUseHead = 0;            // off_8327A314
-EaXmaDec::PoolNode *EaXmaDec::spFreeHead = 0;             // off_8327A318
-EaXmaDec::PoolNode *EaXmaDec::spFreeTail = 0;             // off_8327A31C
-u32 EaXmaDec::suFreeCount = 0;                            // dword_8327A320
+ListDStack EaXmaDec::mXmaContextAllocatedList;            // 0x8327A314
+ListDQueue EaXmaDec::mXmaContextFreeList;                 // 0x8327A318
 
 // This codec's static registration descriptor (off_82F89394, .data). DEFINED here
 // (2026-08-25, faithful-audio-engine phase A2 -- the mounted build links it). XEX
@@ -80,26 +79,11 @@ u32 EaXmaDec::suFreeCount = 0;                            // dword_8327A320
 //   +0x00 0x82B93C78 EaXmaDec::GetSize            +0x04 0x82B93C98 CreateInstanceEvent
 //   +0x08 0x82B8F7C0 ReleaseEvent                 +0x0C 0x82B96380 DecodeEvent
 //   +0x10 mpNext = 0                              +0x14 muId = 0x45586D30 'EXm0'
-static bool EaXmaDecCreateThunk(Decoder *decoder)
-{
-    return EaXmaDec::CreateInstanceEvent(static_cast<EaXmaDec *>(decoder));
-}
-
-static void EaXmaDecReleaseThunk(Decoder *decoder)
-{
-    static_cast<EaXmaDec *>(decoder)->ReleaseEvent();
-}
-
-static s32 EaXmaDecDecodeThunk(Decoder *decoder, DecoderBuffer *buffer, s32 count)
-{
-    return static_cast<EaXmaDec *>(decoder)->DecodeEvent(buffer, count);
-}
-
 DecoderDesc EaXmaDec::sDecoderDesc = {   // ARTIST 0x82F89394 (IDA off_82F89394)
     &EaXmaDec::GetSize,
-    &EaXmaDecCreateThunk,
-    &EaXmaDecReleaseThunk,
-    &EaXmaDecDecodeThunk,
+    &EaXmaDec::CreateInstanceEvent,
+    &EaXmaDec::ReleaseEvent,
+    &EaXmaDec::DecodeEvent,
     0,
     0x45586D30u, // 'EXm0'
     0
@@ -164,65 +148,36 @@ void EaXmaDec::AllocateResources()
 
     spInputMemory = 0;
     spInputMemory = static_cast<u8 *>(
-        System::PhysicalAlloc(lpSystem, KU_XMA_INPUT_BYTES_PER_CONTEXT * suNumContexts,
-                              2048, 0x404, "XMA input buffers"));
+        System::PhysicalAlloc(lpSystem, suNumContexts * KU_XMA_INPUT_BYTES_PER_CONTEXT, 2048, 0x404,
+                              "XMA input buffers"));
     spOutputMemory = static_cast<u8 *>(
-        System::PhysicalAlloc(lpSystem, KU_XMA_OUTPUT_RING_BYTES * suNumContexts,
-                              2048, 4, "XMA output buffers"));
+        System::PhysicalAlloc(lpSystem, suNumContexts * KU_XMA_OUTPUT_RING_BYTES, 2048, 4,
+                              "XMA output buffers"));
 
-    // ---- mutex + record-table block (host sizes; see the header comment) -------------
-    const usize kuMutexSlot = (sizeof(EA::Thread::Mutex) + 7) & ~static_cast<usize>(7);
-    const u32 luBlockSize =
-        static_cast<u32>(kuMutexSlot + sizeof(ContextRecord) * suNumContexts);
-
-    u8 *lpBlock =
-        static_cast<u8 *>(lpSystem->Alloc(luBlockSize, "Snd Xma Resources", 16, 0));
-
-    // The X360's null test around the construction is the compiler's placement-new guard,
-    // which `new (p) T` re-emits; on the null path the store leaves spPoolMutex null, which
-    // is exactly what the asm's other branch does. asm: Mutex(p, r4 = 0, r5 = 1).
+    // The pool mutex, then the context records.
+    u8 *lpBlock = static_cast<u8 *>(
+        lpSystem->Alloc(sizeof(EA::Thread::Mutex) + suNumContexts * sizeof(ContextRecord), "Snd Xma Resources", 16, 0));
     spPoolMutex = new (lpBlock) EA::Thread::Mutex(0, true);
-
-    // asm: MutexParameters(&stack, r4 = 1, r5 = 0), then Init through the (possibly null)
-    // pool-mutex pointer with no guard -- faithful.
     EA::Thread::MutexParameters lMutexParams(true, 0);
     spPoolMutex->Init(&lMutexParams);
 
-    spFreeHead = 0;
-    spFreeTail = 0;
-    suFreeCount = 0;
-    spInUseHead = 0;
-    spRecords = reinterpret_cast<ContextRecord *>(AlignUp8(lpBlock + sizeof(EA::Thread::Mutex)));
+    mXmaContextFreeList.Reset();
+    mXmaContextAllocatedList.Reset();
+    spRecords = reinterpret_cast<ContextRecord *>(lpBlock + sizeof(EA::Thread::Mutex));
 
     for (u32 luIndex = 0; luIndex < suNumContexts; ++luIndex)
     {
-        ContextRecord &lRecord = spRecords[luIndex];
+        spRecords[luIndex].mpContext = 0;
+        XMACreateContext(&spRecords[luIndex].mpContext);
 
-        lRecord.mpContext = 0;
-        XMACreateContext(&lRecord.mpContext);
+        // Both packet buffers of every context come first, then every work buffer.
+        spRecords[luIndex].mpInputBuffer0 = spInputMemory + luIndex * (2 * KU_XMA_PACKET_BYTES);
+        spRecords[luIndex].mpInputBuffer1 = spInputMemory + luIndex * (2 * KU_XMA_PACKET_BYTES) + KU_XMA_PACKET_BYTES;
+        spRecords[luIndex].mpOverlapBuffer = spInputMemory + (suNumContexts * 8 + luIndex) * KU_XMA_OVERLAP_BYTES;
+        spRecords[luIndex].mpOutputBuffer = spOutputMemory + luIndex * KU_XMA_OUTPUT_RING_BYTES;
 
-        // Buffer carve out of the two physical ranges. The input range holds every
-        // context's two packet buffers first (4096 bytes each context), then every
-        // context's overlap area -- asm: ((8 * n + i) << 9) == 4096 * n + 512 * i.
-        lRecord.mpInputBuffer0 = spInputMemory + 2 * KU_XMA_PACKET_BYTES * luIndex;
-        lRecord.mpInputBuffer1 = lRecord.mpInputBuffer0 + KU_XMA_PACKET_BYTES;
-        lRecord.mpOverlapBuffer = spInputMemory +
-                                  2 * KU_XMA_PACKET_BYTES * suNumContexts +
-                                  KU_XMA_OVERLAP_BYTES * luIndex;
-        lRecord.mpOutputBuffer = spOutputMemory + KU_XMA_OUTPUT_RING_BYTES * luIndex;
-
-        XMADisableContext(lRecord.mpContext, 1);
-
-        // Append the record's node to the TAIL of the free list.
-        PoolNode *lpNode = &lRecord.mNode;
-        lpNode->mpNext = 0;
-        lpNode->mpPrev = spFreeTail;
-        if (spFreeHead)
-            spFreeTail->mpNext = lpNode;
-        else
-            spFreeHead = lpNode;
-        spFreeTail = lpNode;
-        ++suFreeCount;
+        XMADisableContext(spRecords[luIndex].mpContext, 1);
+        mXmaContextFreeList.PushTail(&spRecords[luIndex].mNode);
     }
 }
 
@@ -512,121 +467,65 @@ namespace core
 // Returns true when every pair got a record; on any failure every record claimed by this
 // instance is returned to the free list and false is returned.
 // -------------------------------------------------------------------------------------
-bool EaXmaDec::CreateInstanceEvent(EaXmaDec *pSelf)
+bool EaXmaDec::CreateInstanceEvent(Decoder *pDecoder)
 {
-    // r27 -- read before the vptr store (see above).
-    u32 uChannelBudget = pSelf->mucChannelCount;
+    EaXmaDec *pSelf = static_cast<EaXmaDec *>(pDecoder);
+    new (pSelf) EaXmaDec;
 
-    // The asm's lone `stw off_8215A928, 0(r31)`: install the EaXmaDec vtable over the
-    // raw allocation. EaXmaDec's implicit default constructor writes nothing else (the
-    // Decoder base has no constructor body and no member is initialised), so this is
-    // store-for-store the single word the binary writes.
-    new (static_cast<void *>(pSelf)) EaXmaDec;
-
-    const u32 uPairCount = (uChannelBudget + 1) >> 1; // ceil(channels / 2)
-
-    // Host form of `(this + 0x5F) & 0xFFFFFFF8`.
-    pSelf->mpPairs = reinterpret_cast<DecPair *>(
-        (reinterpret_cast<usize>(pSelf) + sizeof(EaXmaDec) + 7) & ~static_cast<usize>(7));
-
-    pSelf->miSamplesRemaining = 0;    // +0x48
-    pSelf->miPendingInputBytes = 0;   // +0x3C
-    pSelf->miOutputSampleBias = 0;    // +0x4C
-    pSelf->mbFirstDecode = true;      // +0x55
-    pSelf->mbRecoveryMode = false;    // +0x54
-    pSelf->muPairCount = uPairCount;  // +0x44
-
-    // X360: `memset(pairs, 0, 0x1C * uPairCount)` -- host stride.
-    std::memset(pSelf->mpPairs, 0, sizeof(DecPair) * uPairCount);
+    u32 uChannels = pSelf->mucChannelCount;
+    const u32 uPairCount = (uChannels + 1) >> 1;
 
     bool bFailed = false;
-    for (u32 uPairIndex = 0; uPairIndex < uPairCount; ++uPairIndex)
+    // The pair table follows the object.
+    u32 uMemBlock = reinterpret_cast<u32>(pSelf) + sizeof(EaXmaDec);
+    LinearAlloc(pSelf->mpPairs, uMemBlock, sizeof(DecPair) * uPairCount, 8);
+    pSelf->miSamplesRemaining = 0;
+    pSelf->miPendingInputBytes = 0;
+    pSelf->miOutputSampleBias = 0;
+    pSelf->mbFirstDecode = true;
+    pSelf->mbRecoveryMode = false;
+    pSelf->muPairCount = uPairCount;
+    std::memset(pSelf->mpPairs, 0, sizeof(DecPair) * uPairCount);
+
+    // Claim a hardware context for each pair.
+    for (u32 i = 0; i < uPairCount; ++i)
     {
-        spPoolMutex->Lock(); // kTimeoutNone (see the file header)
-
-        // Pop the free-list HEAD.
-        PoolNode *lpNode = spFreeHead;
-        if (lpNode)
-        {
-            PoolNode *lpNext = lpNode->mpNext;
-            spFreeHead = lpNext;
-            if (lpNext)
-                lpNext->mpPrev = 0;
-            else
-                spFreeTail = 0;
-            --suFreeCount;
-        }
-
-        if (lpNode)
-        {
-            // Push it onto the in-use list HEAD.
-            lpNode->mpPrev = 0;
-            lpNode->mpNext = spInUseHead;
-            if (spInUseHead)
-                spInUseHead->mpPrev = lpNode;
-            spInUseHead = lpNode;
-
-            spPoolMutex->Unlock();
-
-            DecPair &lPair = pSelf->mpPairs[uPairIndex];
-
-            // Recover the owning record from the linked node (console: `node - 0x14`).
-            lPair.mpRecord = reinterpret_cast<ContextRecord *>(
-                reinterpret_cast<u8 *>(lpNode) - offsetof(ContextRecord, mNode));
-
-            // Spend the channel budget: a full stereo pair takes two, a trailing mono
-            // pair takes the last one (and leaves the budget alone).
-            if (uChannelBudget <= 1)
-            {
-                lPair.mucChannels = 1;
-            }
-            else
-            {
-                uChannelBudget -= 2;
-                lPair.mucChannels = 2;
-            }
-        }
-        else
+        spPoolMutex->Lock();
+        ListDNode *lpNode = mXmaContextFreeList.Pop();
+        if (!lpNode)
         {
             spPoolMutex->Unlock();
             bFailed = true;
         }
+        else
+        {
+            mXmaContextAllocatedList.Push(lpNode);
+            spPoolMutex->Unlock();
+
+            pSelf->mpPairs[i].mpRecord = reinterpret_cast<ContextRecord *>(
+                reinterpret_cast<u8 *>(lpNode) - offsetof(ContextRecord, mNode));
+            if (uChannels > 1)
+            {
+                pSelf->mpPairs[i].mucChannels = 2;
+                uChannels -= 2;
+            }
+            else
+            {
+                pSelf->mpPairs[i].mucChannels = 1;
+            }
+        }
     }
 
+    // Give every claimed context back when one is missing.
     if (bFailed)
     {
-        // Unwind: hand every record this instance did claim back to the pool. The lock is
-        // taken and released once per record, exactly as the asm does it.
-        for (u32 uPairIndex = 0; uPairIndex < uPairCount; ++uPairIndex)
+        for (u32 i = 0; i < uPairCount; ++i)
         {
-            DecPair &lPair = pSelf->mpPairs[uPairIndex];
-            if (lPair.mpRecord)
+            if (pSelf->mpPairs[i].mpRecord)
             {
                 spPoolMutex->Lock();
-
-                PoolNode *lpNode = &lPair.mpRecord->mNode;
-
-                // Unlink from the in-use list: fix the head first, then the generic
-                // neighbour relinking.
-                if (lpNode == spInUseHead)
-                    spInUseHead = spInUseHead->mpNext;
-                if (lpNode->mpPrev)
-                    lpNode->mpPrev->mpNext = lpNode->mpNext;
-                if (lpNode->mpNext)
-                    lpNode->mpNext->mpPrev = lpNode->mpPrev;
-
-                // Append to the free-list TAIL. The emptiness test reads spFreeHead while
-                // the link is written through spFreeTail -- faithful to the asm's five
-                // stores (the same idiom AllocateResources and ReleaseEvent use).
-                lpNode->mpNext = 0;
-                lpNode->mpPrev = spFreeTail;
-                if (spFreeHead)
-                    spFreeTail->mpNext = lpNode;
-                else
-                    spFreeHead = lpNode;
-                spFreeTail = lpNode;
-                ++suFreeCount;
-
+                mXmaContextAllocatedList.Remove(&pSelf->mpPairs[i].mpRecord->mNode);
+                mXmaContextFreeList.PushTail(&pSelf->mpPairs[i].mpRecord->mNode);
                 spPoolMutex->Unlock();
             }
         }
@@ -644,35 +543,15 @@ bool EaXmaDec::CreateInstanceEvent(EaXmaDec *pSelf)
 // WITHOUT a null check -- both are what the binary does, and both are reproduced here.
 // The pair's mpRecord is not cleared afterwards (the instance is being torn down).
 // -------------------------------------------------------------------------------------
-void EaXmaDec::ReleaseEvent()
+void EaXmaDec::ReleaseEvent(Decoder *pDecoder)
 {
-    spPoolMutex->Lock(); // kTimeoutNone (see the file header)
-
-    for (u32 uPairIndex = 0; uPairIndex < muPairCount; ++uPairIndex)
+    EaXmaDec *pSelf = static_cast<EaXmaDec *>(pDecoder);
+    spPoolMutex->Lock();
+    for (u32 i = 0; i < pSelf->muPairCount; ++i)
     {
-        PoolNode *lpNode = &mpPairs[uPairIndex].mpRecord->mNode;
-
-        // Unlink from the in-use list (head fix, then generic relinking).
-        if (lpNode == spInUseHead)
-            spInUseHead = spInUseHead->mpNext;
-        if (lpNode->mpPrev)
-            lpNode->mpPrev->mpNext = lpNode->mpNext;
-        if (lpNode->mpNext)
-            lpNode->mpNext->mpPrev = lpNode->mpPrev;
-
-        // Append to the free-list TAIL (same five stores as above: the test reads
-        // spFreeHead, the link is written through spFreeTail).
-        lpNode->mpNext = 0;
-        lpNode->mpPrev = spFreeTail;
-        if (spFreeHead)
-            spFreeTail->mpNext = lpNode;
-        else
-            spFreeHead = lpNode;
-        spFreeTail = lpNode;
-
-        ++suFreeCount;
+        mXmaContextAllocatedList.Remove(&pSelf->mpPairs[i].mpRecord->mNode);
+        mXmaContextFreeList.PushTail(&pSelf->mpPairs[i].mpRecord->mNode);
     }
-
     spPoolMutex->Unlock();
 }
 
@@ -840,26 +719,17 @@ void EaXmaDec::EnterRecoveryMode()
     mbRecoveryMode = true;
     Reset(muStreamMode);
 
-    // The asm walks the pair table by pointer, re-deriving `mpPairs + 0x1C * muPairCount`
-    // as the loop bound on every iteration; neither operand is written in the loop, so the
-    // index form below is the same walk (and avoids the console stride -- see the header
-    // note). Store order is exactly the asm's.
-    for (u32 uPair = 0; uPair < muPairCount; ++uPair)
+    for (DecPair *pPair = mpPairs; pPair < mpPairs + muPairCount; ++pPair)
     {
-        DecPair &lPair = mpPairs[uPair];
-        lPair.miInputBytesRemaining = 0;
-        lPair.muRingReadOffset = 0;
-        lPair.mbNextInputIsBuffer1 = false;
-        lPair.muSamplesQueued = 0;
-        lPair.mpInputCursor = 0;
+        pPair->miInputBytesRemaining = 0;
+        pPair->muRingReadOffset = 0;
+        pPair->mbNextInputIsBuffer1 = false;
+        pPair->muSamplesQueued = 0;
+        pPair->mpInputCursor = 0;
     }
 
-    // The asm stores mucRequestDecodeIndex into mucRequestReadIndex and then immediately
-    // stores the incremented byte over it (@0x82B961B8 / @0x82B961CC) -- the intermediate
-    // value is never observable, so the two stores are collapsed into one.
-    mucRequestReadIndex = static_cast<u8>(mucRequestDecodeIndex + 1);
-    if (mucRequestReadIndex >= mucRequestCount)
-        mucRequestReadIndex = 0;
+    mucRequestReadIndex = mucRequestDecodeIndex;
+    AdvanceSlot(&mucRequestReadIndex);
 
     miPendingInputBytes = 0;
     Service();
@@ -881,123 +751,79 @@ void EaXmaDec::EnterRecoveryMode()
 // `iProduced += iCounted` when a chunk copies nothing, and r18 latches the recovery reason
 // across chunks. Both are function-scope here to match.
 // -------------------------------------------------------------------------------------
-s32 EaXmaDec::DecodeEvent(DecoderBuffer *pOutput, s32 iNumSamples)
+s32 EaXmaDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pOutput, s32 iNumSamples)
 {
-    if (!iNumSamples)
-        return 0;
+    EaXmaDec *pSelf = static_cast<EaXmaDec *>(pDecoder);
+    s32 iProduced = 0;
+    s32 iDecoded = 0;
+    s32 iRecoveryReason = 0; // 1: no output within the time limit, 2: the hardware reported an error
 
-    s32 iProduced = 0;           // r20 -- total samples handed back
-    s32 iCounted = 0;            // r29 -- samples the last chunk actually produced
-    s32 iRecoveryReason = 0;     // r18 -- 1 = stall timeout, 2 = wedged context
-    s32 iRemaining = iNumSamples; // r19
+    s32 iSamplesLeft = iNumSamples;
+
+    if (iNumSamples == 0)
+        return 0;
 
     do
     {
-        if (!miSamplesRemaining)
+        if (pSelf->miSamplesRemaining == 0)
         {
-            // Pull the request at the decode cursor. The asm nulls the pointer when the
-            // slot is empty (miEndSample == 0) and then dereferences it UNCONDITIONALLY
-            // three instructions later (`lbz r11, 0x10(r7)` @0x82B963EC, `lwz r11, 8(r7)`
-            // @0x82B96408). That is the shape the binary ships -- the null is only ever a
-            // marker for the mpCurrentRequest store below, and the caller is expected never
-            // to reach here with an empty slot -- so it is reproduced verbatim rather than
-            // "fixed" with a guard the hardware build does not have.
-            DecoderRequest *lpRequest = &RequestQueue()[mucRequestDecodeIndex];
-            if (!lpRequest->miEndSample)
-                lpRequest = 0;
+            // Start the next request: skip up to its first sample inside the frame.
+            DecoderRequest *pRequest = pSelf->RequestAt(pSelf->mucRequestDecodeIndex);
+            if (pRequest->miEndSample == 0)
+                pRequest = 0;
 
-            // ⭐ CONFIRMED AND NAMED 2026-08-28 (phase E). This TU had already deduced from
-            // its own `lbz` that +0x10 is a single BYTE, and noted that the then-frozen
-            // Decoder.h modelled it as the ring slot's word. Raw-decoding the ring's
-            // producer, Decoder::Feed @0x82B67920, settles both the width (it writes it
-            // with `stb`) and the meaning: the sound players pass "this is NOT a decoder
-            // reset", i.e. mucContinue means the chunk continues the current stream.
-            // That reading is exactly what this arithmetic wants -- a continuing stream is
-            // already primed, and only a fresh one needs the XMA priming samples added.
-            const s32 iBias = lpRequest->mucContinue ? 0 : KI_XMA_PRIME_SAMPLES;
-            const s32 iStartSample = lpRequest->miStartSample;
+            s32 iPrime = 0;
+            if (!pRequest->mucContinue)
+                iPrime = 384;
+            s32 iSkip = pRequest->miStartSample - (pRequest->miStartSample + iPrime) / 512 * 512 + iPrime + pSelf->miOutputSampleBias;
+            for (u32 i = 0; i < pSelf->muPairCount; ++i)
+                pSelf->mpPairs[i].muSamplesQueued += iSkip;
 
-            // Signed division (`srawi`+`addze`+`slwi`): the offset of the request's start
-            // sample inside its 512-sample XMA frame, plus the bias carried over from the
-            // previous request's tail.
-            const s32 iQueueDelta =
-                iStartSample -
-                ((iStartSample + iBias) / KI_XMA_FRAME_SAMPLES) * KI_XMA_FRAME_SAMPLES +
-                iBias + miOutputSampleBias;
-
-            for (u32 uPair = 0; uPair < muPairCount; ++uPair)
-                mpPairs[uPair].muSamplesQueued += static_cast<u32>(iQueueDelta);
-
-            miOutputSampleBias = 0;
-            mpCurrentRequest = lpRequest;
-            mbRecoveryMode = false;
-            miSamplesRemaining = lpRequest->miEndSample - lpRequest->miStartSample;
+            pSelf->miOutputSampleBias = 0;
+            pSelf->miSamplesRemaining = pRequest->miEndSample - pRequest->miStartSample;
+            pSelf->mpCurrentRequest = pRequest;
+            pSelf->mbRecoveryMode = false;
         }
 
-        // This chunk: whatever is left of the request, capped by what the caller still wants.
-        s32 iChunk = miSamplesRemaining; // r26
-        if (iRemaining <= iChunk)
-            iChunk = iRemaining;
+        const s32 iChunk = iSamplesLeft > pSelf->miSamplesRemaining ? pSelf->miSamplesRemaining : iSamplesLeft;
+        u32 uPairIndex = 0;
+        u32 uRetry = 0;
 
-        u32 uPairIndex = 0; // r24
-        u32 uRetry = 0;     // r27 -- 0 or 1 only; see the tick anchor note below
-
-        if (!mbRecoveryMode)
+        if (!pSelf->mbRecoveryMode)
         {
-            // The pair walk does not advance while uRetry is set: a pair whose ring was
-            // short is re-examined after Service until it fills, wedges or times out.
-            while (uPairIndex < muPairCount || uRetry)
+            while (uPairIndex < pSelf->muPairCount || uRetry != 0)
             {
-                DecPair &lPair = mpPairs[uPairIndex];
-                XmaContext *lpContext = lPair.mpRecord->mpContext;
+                DecPair *pPair = &pSelf->mpPairs[uPairIndex];
 
-                // Bytes the hardware has written past the software read cursor. The write
-                // offset is reported in 256-byte units (`slwi r11, r3, 8`).
-                s32 iAvailableBytes = static_cast<s32>(XMAGetOutputBufferWriteOffset(lpContext) << 8) -
-                                      static_cast<s32>(lPair.muRingReadOffset);
-                const u32 uHardwareReadOffset = XMAGetOutputBufferReadOffset(lpContext);
-
-                // Wrapped (or exactly full) ring: the writer is behind the reader in the
-                // linear sense, so add a whole ring. Not on the very first decode, and not
-                // when a zero difference is merely an invalidated (drained) buffer.
-                if (iAvailableBytes <= 0 && !mbFirstDecode &&
-                    (iAvailableBytes != 0 || !XMAIsOutputBufferValid(lpContext)))
+                // The decoded bytes waiting in the output ring.
+                s32 iAvailableBytes = XMAGetOutputBufferWriteOffset(pPair->mpRecord->mpContext) << 8;
+                iAvailableBytes -= pPair->muRingReadOffset;
+                const s32 iHardwareReadOffset = XMAGetOutputBufferReadOffset(pPair->mpRecord->mpContext);
+                if (iAvailableBytes <= 0 && !pSelf->mbFirstDecode)
                 {
-                    iAvailableBytes += KI_OUTPUT_RING_BYTES;
+                    if (iAvailableBytes != 0 || !XMAIsOutputBufferValid(pPair->mpRecord->mpContext))
+                        iAvailableBytes += KI_OUTPUT_RING_BYTES;
                 }
 
-                // Discard frames the request-pull queued up for skipping (the start-sample
-                // offset inside the first XMA frame), as far as the ring allows.
-                if (lPair.muSamplesQueued != 0 && iAvailableBytes != 0)
+                if (pPair->muSamplesQueued != 0 && iAvailableBytes != 0)
                 {
-                    const u32 uChannels = lPair.mucChannels;
-                    const u32 uQueuedBytes = 2 * uChannels * lPair.muSamplesQueued;
+                    u32 uSkipBytes = iAvailableBytes;
+                    if (uSkipBytes > pPair->mucChannels * pPair->muSamplesQueued * 2)
+                        uSkipBytes = pPair->mucChannels * pPair->muSamplesQueued * 2;
 
-                    u32 uSkipBytes = static_cast<u32>(iAvailableBytes);
-                    if (uSkipBytes > uQueuedBytes)
-                        uSkipBytes = uQueuedBytes;
-
-                    const u32 uAdvanced = lPair.muRingReadOffset + uSkipBytes;
-                    lPair.muRingReadOffset = uAdvanced;
-                    if (uAdvanced >= static_cast<u32>(KI_OUTPUT_RING_BYTES))
-                        lPair.muRingReadOffset = uAdvanced - KI_OUTPUT_RING_BYTES;
-
-                    iAvailableBytes -= static_cast<s32>(uSkipBytes);
-                    lPair.muSamplesQueued -= uSkipBytes / (2 * uChannels);
+                    pPair->muRingReadOffset = uSkipBytes + pPair->muRingReadOffset;
+                    if (pPair->muRingReadOffset >= KI_OUTPUT_RING_BYTES)
+                        pPair->muRingReadOffset -= KI_OUTPUT_RING_BYTES;
+                    iAvailableBytes -= uSkipBytes;
+                    pPair->muSamplesQueued -= uSkipBytes / (pPair->mucChannels * 2);
                 }
 
-                const s32 iChannels = lPair.mucChannels;
-                if (iAvailableBytes >= 2 * iChannels * iChunk && iChunk != 0)
+                if (iAvailableBytes >= pPair->mucChannels * iChunk * 2 && iChunk != 0)
                 {
-                    const u32 uRingOffset = lPair.muRingReadOffset;
+                    // Copy in two parts when the ring wraps.
                     uRetry = 0;
-
-                    // Frames available before the ring wraps; anything past that is read
-                    // from the ring base as a second segment.
                     const s32 iFramesToWrap =
-                        static_cast<s32>((static_cast<u32>(KI_OUTPUT_RING_BYTES) - uRingOffset) /
-                                         static_cast<u32>(2 * iChannels));
-
+                        (KI_OUTPUT_RING_BYTES - pPair->muRingReadOffset) / static_cast<u32>(pPair->mucChannels * 2);
                     s32 iFramesSecond = 0;
                     s32 iFramesFirst = iChunk;
                     if (iChunk > iFramesToWrap)
@@ -1006,148 +832,95 @@ s32 EaXmaDec::DecodeEvent(DecoderBuffer *pOutput, s32 iNumSamples)
                         iFramesFirst = iFramesToWrap;
                     }
 
-                    // Planar destination for this pair's channels. A pair carries 1 or 2
-                    // channels (CreateInstanceEvent), which is why two slots suffice; the
-                    // console reserves a larger stack scratch array and fills mucChannels
-                    // of it. NOTE the attested asymmetry: these pointers take NO iProduced
-                    // offset, while the recovery memset below DOES -- so on a chunk that
-                    // decodes, the second and later chunks of one call overwrite the first.
-                    // The asm builds them from pOutput alone (@0x82B965D8..@0x82B96608).
-                    f32 *alpChannelOut[2] = {0, 0};
-                    if (lPair.mucChannels != 0)
-                    {
-                        f32 *lpChannel = pOutput->mpData + 2u * pOutput->muStride * uPairIndex;
-                        for (u32 uChannel = 0; uChannel < lPair.mucChannels; ++uChannel)
-                        {
-                            alpChannelOut[uChannel] = lpChannel;
-                            lpChannel += pOutput->muStride;
-                        }
-                    }
+                    f32 *apDecodedSample[2];
+                    for (u32 i = 0; i < pPair->mucChannels; ++i)
+                        apDecodedSample[i] = pOutput->mpData + (uPairIndex * 2 + i) * pOutput->muStride;
 
-                    CopySamplesOut(alpChannelOut[0], alpChannelOut[1],
-                                   reinterpret_cast<const s16 *>(lPair.mpRecord->mpOutputBuffer),
-                                   static_cast<s32>(uRingOffset), iChannels, iFramesFirst,
-                                   iFramesSecond);
+                    pSelf->CopySamplesOut(apDecodedSample[0], apDecodedSample[1],
+                                          reinterpret_cast<const s16 *>(pPair->mpRecord->mpOutputBuffer),
+                                          pPair->muRingReadOffset, pPair->mucChannels, iFramesFirst, iFramesSecond);
 
-                    if (iFramesSecond)
-                        lPair.muRingReadOffset = static_cast<u32>(2 * lPair.mucChannels * iFramesSecond);
+                    if (iFramesSecond != 0)
+                        pPair->muRingReadOffset = pPair->mucChannels * iFramesSecond * 2;
                     else
-                        lPair.muRingReadOffset =
-                            uRingOffset + static_cast<u32>(2 * lPair.mucChannels * iFramesFirst);
-
-                    iCounted = iChunk;
+                        pPair->muRingReadOffset += pPair->mucChannels * iFramesFirst * 2;
+                    iDecoded = iChunk;
                 }
                 else
                 {
                     uRetry = 1;
-                    Service();
+                    pSelf->Service();
                 }
 
-                // Re-sync the hardware read offset to the software cursor. The hardware
-                // counts in subframes: 4 * (bytes / (channels * 1024)) * channels.
-                const u32 uCurrentOffset = lPair.muRingReadOffset;
-                u32 uNewReadOffset;
-                if (uCurrentOffset == static_cast<u32>(KI_OUTPUT_RING_BYTES))
+                // Tell the hardware how much of the ring is free again.
+                s32 iNewReadOffset;
+                if (pPair->muRingReadOffset == KI_OUTPUT_RING_BYTES)
                 {
-                    uNewReadOffset = 0;
-                    lPair.muRingReadOffset = 0;
+                    iNewReadOffset = 0;
+                    pPair->muRingReadOffset = 0;
                 }
                 else
                 {
-                    const u32 uChannels = lPair.mucChannels;
-                    uNewReadOffset = 4 * (uCurrentOffset / (uChannels * 1024)) * uChannels;
+                    iNewReadOffset = pPair->muRingReadOffset / (pPair->mucChannels * 1024) * pPair->mucChannels * 4;
                 }
-
-                if (uHardwareReadOffset != uNewReadOffset)
+                if (iHardwareReadOffset != iNewReadOffset)
                 {
-                    XMADisableContext(lpContext, 1);
-                    XMASetOutputBufferReadOffset(lpContext, uNewReadOffset);
-                    XMASetOutputBufferValid(lpContext);
-                    XMAEnableContext(lpContext);
+                    XMADisableContext(pPair->mpRecord->mpContext, 1);
+                    XMASetOutputBufferReadOffset(pPair->mpRecord->mpContext, iNewReadOffset);
+                    XMASetOutputBufferValid(pPair->mpRecord->mpContext);
+                    XMAEnableContext(pPair->mpRecord->mpContext);
                 }
 
-                if (uRetry)
-                {
-                    // PROBABLE SHIPPED BUG, reproduced: the elapsed-time anchor is uRetry
-                    // itself, which is the constant 1 on this path, so the binary computes
-                    // GetTickCount() - 1 (`subf r30, r27, r3` @0x82B966F8) rather than the
-                    // difference from a start tick. The stall timeout below therefore fires
-                    // on the very first retry (tick-1 >= 4 ms is true for any live tick).
-                    // The asm has no other write to r27, so this is what shipped.
-                    const u32 uElapsedMs = GetTickCount() - uRetry;
-
-                    XMAEnableContext(lpContext);
-
-                    // Hardware-wedge probe: a released context, or either input-buffer
-                    // status byte with bit 0x80 set (`clrrwi.` keeps only that bit).
-                    XmaContext *lpProbe = lPair.mpRecord->mpContext;
-                    bool bWedged = true;
-                    if (lpProbe && !(lpProbe->mucStatus08 & 0x80) && !(lpProbe->mucStatus0C & 0x80))
-                        bWedged = false;
-
-                    if (bWedged)
-                    {
-                        iRecoveryReason = 2;
-                        EnterRecoveryMode();
-                        break;
-                    }
-
-                    if (uElapsedMs >= suRecoveryTimeoutMs)
-                        iRecoveryReason = 1;
-
-                    if (iRecoveryReason)
-                    {
-                        EnterRecoveryMode();
-                        break;
-                    }
-                    // Otherwise retry this same pair -- uPairIndex is deliberately not
-                    // advanced (the asm branches straight back to the loop head).
-                }
-                else
+                if (uRetry == 0)
                 {
                     ++uPairIndex;
                 }
+                else
+                {
+                    // ARTIST subtracts the retry flag itself, not a start time (0x82B966F8).
+                    const u32 uElapsedMs = GetTickCount() - uRetry;
+                    XMAEnableContext(pPair->mpRecord->mpContext);
+
+                    const XmaContext *pContext = pPair->mpRecord->mpContext;
+                    const bool bError = !pContext || (pContext->mucStatus08 & 0x80) || (pContext->mucStatus0C & 0x80);
+                    if (bError)
+                        iRecoveryReason = 2;
+                    else if (uElapsedMs >= suRecoveryTimeoutMs)
+                        iRecoveryReason = 1;
+
+                    if (iRecoveryReason != 0)
+                    {
+                        pSelf->EnterRecoveryMode();
+                        break;
+                    }
+                }
             }
         }
 
-        if (mbRecoveryMode)
+        if (pSelf->mbRecoveryMode)
         {
-            // Nothing was decoded: claim the whole chunk and hand back silence. Unlike the
-            // copy path above, this one DOES bias the destination by iProduced -- the
-            // asymmetry is in the binary (`add r11, r11, r20` @0x82B9679C).
-            iCounted = iChunk;
-            for (u32 uChannel = 0; uChannel < mucChannelCount; ++uChannel)
-            {
-                std::memset(pOutput->mpData + pOutput->muStride * uChannel + iProduced, 0,
-                            static_cast<usize>(iChunk) * sizeof(f32));
-            }
+            iDecoded = iChunk;
+            for (u32 i = 0; i < pSelf->mucChannelCount; ++i)
+                std::memset(pOutput->mpData + (pOutput->muStride * i + iProduced), 0, iChunk * sizeof(f32));
         }
 
-        iProduced += iCounted;
-        iRemaining -= iChunk;
-        miSamplesRemaining -= iChunk;
-
-        // Request boundary: carry the alignment slack of the request's end sample into the
-        // next request, so the next start lands on an XMA frame boundary again.
-        if (miSamplesRemaining == 0 && iChunk != 0)
+        iProduced += iDecoded;
+        iSamplesLeft -= iChunk;
+        pSelf->miSamplesRemaining -= iChunk;
+        if (pSelf->miSamplesRemaining == 0 && iChunk != 0)
         {
-            DecoderRequest *lpRequest = mpCurrentRequest;
-            s32 iEndSample = lpRequest->miEndSample;
-            // Same rule as above: only a chunk that does NOT continue the current stream
-            // carries the XMA priming samples (see Decoder::Feed's mucContinue).
-            if (!lpRequest->mucContinue)
-                iEndSample += KI_XMA_PRIME_SAMPLES;
-
-            const s32 iFramePhase = iEndSample & (KI_XMA_FRAME_SAMPLES - 1); // `clrlwi. r11,r11,23`
-            if (iFramePhase)
-                miOutputSampleBias = KI_XMA_FRAME_SAMPLES - iFramePhase;
-
-            if (mbRecoveryMode)
-                miOutputSampleBias = 0;
+            // The request is done: the rest of its last frame is skipped by the next one.
+            s32 iEndSample = pSelf->mpCurrentRequest->miEndSample;
+            if (!pSelf->mpCurrentRequest->mucContinue)
+                iEndSample += 384;
+            if ((iEndSample & 511) != 0)
+                pSelf->miOutputSampleBias = 512 - (iEndSample & 511);
+            if (pSelf->mbRecoveryMode)
+                pSelf->miOutputSampleBias = 0;
         }
 
-        Service();
-    } while (iRemaining);
+        pSelf->Service();
+    } while (iSamplesLeft != 0);
 
     return iProduced;
 }
@@ -1247,123 +1020,88 @@ void EaXmaDec::Service()
 {
     for (;;)
     {
-        // ---- feed pass over every stereo pair -----------------------------------------
-        // (the console re-reads muPairCount each turn; the pair table is walked by the
-        // console 0x1C stride, expressed here as the host mpPairs[] index.)
-        for (u32 uPair = 0; uPair < muPairCount; ++uPair)
+        // Keep both input buffers of every pair full.
+        for (u32 i = 0; i < muPairCount; ++i)
         {
-            DecPair &lPair = mpPairs[uPair];
-
-            // No null check on mpRecord anywhere in this pump -- faithful to the asm.
-            if (XMAIsInputBuffer0Valid(lPair.mpRecord->mpContext) &&
-                XMAIsInputBuffer1Valid(lPair.mpRecord->mpContext))
+            DecPair *pPair = &mpPairs[i];
+            if (XMAIsInputBuffer0Valid(pPair->mpRecord->mpContext) && XMAIsInputBuffer1Valid(pPair->mpRecord->mpContext))
             {
-                // Both packet buffers are still loaded: nothing to feed, just keep the
-                // hardware context running.
-                XMAEnableContext(lPair.mpRecord->mpContext);
+                XMAEnableContext(pPair->mpRecord->mpContext);
             }
             else
             {
-                while (lPair.miInputBytesRemaining)
+                while (pPair->miInputBytesRemaining != 0)
                 {
-                    XmaContext *lpContext = lPair.mpRecord->mpContext;
-
-                    if (lPair.mbNextInputIsBuffer1)
+                    u32 uChunk;
+                    if (!pPair->mbNextInputIsBuffer1)
                     {
-                        // The buffer next in line has not been consumed yet: stop feeding
-                        // this pair (the console `bne loc_82B95F1C` leaves the while).
-                        if (XMAIsInputBuffer1Valid(lpContext))
+                        if (XMAIsInputBuffer0Valid(pPair->mpRecord->mpContext))
                             break;
 
-                        // 2048 = one XMA packet, the hardware input-buffer size. The
-                        // console compares UNSIGNED (`cmplwi 0x800`).
-                        u32 uChunk = static_cast<u32>(lPair.miInputBytesRemaining);
-                        if (uChunk >= 2048u)
-                            uChunk = 2048u;
+                        uChunk = pPair->miInputBytesRemaining;
+                        if (uChunk >= 2048)
+                            uChunk = 2048;
 
-                        XMAmemcpy(lPair.mpRecord->mpInputBuffer1, lPair.mpInputCursor,
-                                  static_cast<s32>(uChunk));
-                        XMADisableContext(lPair.mpRecord->mpContext, 1);
-                        XMASetInputBuffer1Valid(lPair.mpRecord->mpContext);
-
-                        // A pending first-frame bit offset belongs to the packet that has
-                        // just been loaded; +32 skips the packet's own 4-byte header.
-                        if (lPair.miPendingBitOffset > 0)
+                        XMAmemcpy(pPair->mpRecord->mpInputBuffer0, pPair->mpInputCursor, uChunk);
+                        XMADisableContext(pPair->mpRecord->mpContext, 1);
+                        XMASetInputBuffer0Valid(pPair->mpRecord->mpContext);
+                        if (pPair->miPendingBitOffset > 0)
                         {
-                            XMASetInputBufferReadOffset(
-                                lPair.mpRecord->mpContext,
-                                static_cast<u32>(lPair.miPendingBitOffset + 32));
-                            lPair.miPendingBitOffset = 0;
+                            XMASetInputBufferReadOffset(pPair->mpRecord->mpContext, pPair->miPendingBitOffset + 32);
+                            pPair->miPendingBitOffset = 0;
                         }
+                        XMAEnableContext(pPair->mpRecord->mpContext);
 
-                        XMAEnableContext(lPair.mpRecord->mpContext);
-
-                        lPair.miInputBytesRemaining -= static_cast<s32>(uChunk);
-                        miPendingInputBytes -= static_cast<s32>(uChunk);
-                        lPair.mbNextInputIsBuffer1 = false;
-                        lPair.mpInputCursor += uChunk;
+                        pPair->miInputBytesRemaining -= uChunk;
+                        miPendingInputBytes -= uChunk;
+                        pPair->mbNextInputIsBuffer1 = true;
                     }
                     else
                     {
-                        if (XMAIsInputBuffer0Valid(lpContext))
+                        if (XMAIsInputBuffer1Valid(pPair->mpRecord->mpContext))
                             break;
 
-                        u32 uChunk = static_cast<u32>(lPair.miInputBytesRemaining);
-                        if (uChunk >= 2048u)
-                            uChunk = 2048u;
+                        uChunk = pPair->miInputBytesRemaining;
+                        if (uChunk >= 2048)
+                            uChunk = 2048;
 
-                        XMAmemcpy(lPair.mpRecord->mpInputBuffer0, lPair.mpInputCursor,
-                                  static_cast<s32>(uChunk));
-                        XMADisableContext(lPair.mpRecord->mpContext, 1);
-                        XMASetInputBuffer0Valid(lPair.mpRecord->mpContext);
-
-                        if (lPair.miPendingBitOffset > 0)
+                        XMAmemcpy(pPair->mpRecord->mpInputBuffer1, pPair->mpInputCursor, uChunk);
+                        XMADisableContext(pPair->mpRecord->mpContext, 1);
+                        XMASetInputBuffer1Valid(pPair->mpRecord->mpContext);
+                        if (pPair->miPendingBitOffset > 0)
                         {
-                            XMASetInputBufferReadOffset(
-                                lPair.mpRecord->mpContext,
-                                static_cast<u32>(lPair.miPendingBitOffset + 32));
-                            lPair.miPendingBitOffset = 0;
+                            XMASetInputBufferReadOffset(pPair->mpRecord->mpContext, pPair->miPendingBitOffset + 32);
+                            pPair->miPendingBitOffset = 0;
                         }
+                        XMAEnableContext(pPair->mpRecord->mpContext);
 
-                        XMAEnableContext(lPair.mpRecord->mpContext);
-
-                        lPair.miInputBytesRemaining -= static_cast<s32>(uChunk);
-                        miPendingInputBytes -= static_cast<s32>(uChunk);
-                        lPair.mbNextInputIsBuffer1 = true;
-                        lPair.mpInputCursor += uChunk;
+                        pPair->miInputBytesRemaining -= uChunk;
+                        miPendingInputBytes -= uChunk;
+                        pPair->mbNextInputIsBuffer1 = false;
                     }
+                    pPair->mpInputCursor += uChunk;
                 }
             }
         }
 
-        // ---- pull the next request once everything queued has been handed over --------
-        if (miPendingInputBytes)
-            break;
+        if (miPendingInputBytes != 0)
+            return;
 
-        DecoderRequest *lpRequest = GetCurrentRequestDesc();
-        if (!lpRequest)
-            break;
+        // Everything queued is fed: start the next request on every pair.
+        DecoderRequest *pRequest = GetCurrentRequestDesc();
+        if (!pRequest)
+            return;
 
-        // Request+0x00 holds the pointer to this request's encoded XMA payload (the ring
-        // entry used to be pinned to 20 bytes, which forced the pointer through a 32-bit word;
-        // that wrinkle is retired -- the field is a real host pointer now, named by Decoder::Feed).
-        const u8 *lpData =
-            static_cast<const u8 *>(lpRequest->mpFedData);
-
+        const u8 *pData = static_cast<const u8 *>(pRequest->mpFedData);
         if (mbFirstDecode)
         {
-            // The stream's leading serialized word carries the XMA stream mode in its low
-            // two bits; the hardware is programmed with it once, on the first request.
-            Reset(ReadU32BE(lpData) & 3u);
+            Reset(*reinterpret_cast<const u32 *>(pData) & 3);
             mbFirstDecode = false;
         }
-
-        // Each pair owns a consecutive slice of the payload; StartPair returns the slice's
-        // byte size, by which the cursor advances to the next pair's slice.
-        for (u32 uPair = 0; uPair < muPairCount; ++uPair)
+        for (u32 i = 0; i < muPairCount; ++i)
         {
-            lpData += StartPair(&mpPairs[uPair], uPair, lpRequest, lpData);
-            miPendingInputBytes += mpPairs[uPair].miInputBytesRemaining;
+            pData += StartPair(&mpPairs[i], i, pRequest, pData);
+            miPendingInputBytes += mpPairs[i].miInputBytesRemaining;
         }
     }
 }
@@ -1385,84 +1123,60 @@ void EaXmaDec::Service()
 // be programmed by Service with the feed that carries this packet) and the number of
 // encoded bytes still to feed -- the slice size less whatever the seek/parse walk skipped.
 // -------------------------------------------------------------------------------------
-s32 EaXmaDec::StartPair(DecPair *pPair, u32 uPairIndex, const DecoderRequest *pRequest,
-                        const u8 *pPairData)
+// The bit offset of the first frame in a packet, or -1 when the packet starts none.
+inline s32 EaXmaDec::ParseFirstFrameOffset(const u8 *pXmaPacket)
 {
-    // Leading serialized word (big-endian): this pair's slice size in bytes, in the top
-    // 30 bits.
-    const u32 uSliceBytes = ReadU32BE(pPairData) >> 2;
+    s32 iHeader;
+    u8 *pHeader = reinterpret_cast<u8 *>(&iHeader);
+    pHeader[0] = pXmaPacket[0];
+    pHeader[1] = pXmaPacket[1];
+    pHeader[2] = pXmaPacket[2];
+    pHeader[3] = pXmaPacket[3];
 
-    // Target XMA frame within the stream. Signed division by the 512-sample frame (the
-    // asm's `srawi 9` + `addze` is the compiler's round-toward-zero idiom, written here
-    // as the plain division it came from). The flag word at Request+0x10 is read as a
-    // BYTE by the console (`lbz 0x10`), i.e. the field is byte-sized in the source and
-    // the modelled u32 only ever holds a 0/1 flag -- so the test is a plain truthiness
-    // test (same reading as the committed Pcm16BigDec::DecodeEvent).
+    s32 iFrameOffset = (iHeader >> 11) & 0x7FFF;
+    if (iFrameOffset >= 0x3FE0)
+        iFrameOffset = -1;
+    return iFrameOffset;
+}
+
+s32 EaXmaDec::StartPair(DecPair *pPair, u32 uPairIndex, const DecoderRequest *pRequest, const u8 *pPairData)
+{
+    // The slice starts with its size, whose low two bits select the decoder table.
+    const s32 iSliceBytes = *reinterpret_cast<const u32 *>(pPairData) >> 2;
     s32 iTargetFrame = pRequest->miStartSample / 512;
     if (!pRequest->mucContinue)
         iTargetFrame = (pRequest->miStartSample + 384) / 512;
 
-    const u8 *const lpSliceBase = pPairData + 4; // past the 4-byte serialized size word
-    const u8 *lpCursor = lpSliceBase;
+    pPairData += 4;
+    const u8 *pXmaPacket = pPairData;
+    s32 iFrameOffset = ParseFirstFrameOffset(pXmaPacket);
 
-    // First-frame bit offset out of the XMA packet header: bits 11..25 of the packet's
-    // leading big-endian word. 0x3FE0 is the packet's payload size in bits, so a header
-    // pointing at or past it means "no frame starts in this packet" -> -1.
-    s32 iBitOffset = static_cast<s32>((ReadU32BE(lpCursor) >> 11) & 0x7FFFu);
-    if (iBitOffset >= 0x3FE0)
-        iBitOffset = -1;
-
-    if (pRequest->mpSeekData)
+    const u8 *pSeekTable = pRequest->mpSeekData;
+    if (pSeekTable)
     {
-        // Request+0x04 holds the seek table's base pointer, whose first words are per-pair
-        // byte offsets into the packed frame-count runs.
-        // ⭐ 2026-08-29: this used to read `muReserved04`, a u32, and launder it back with
-        // `static_cast<usize>`. The comment here already knew it was a pointer ("again in a
-        // 32-bit ring word") -- but on x64 the store side truncated it, so this base was
-        // only ever going to be correct by accident. The field is a real `const u8 *` now
-        // and the cast is gone; see the mpSeekData note in Decoder.h for the full chain.
-        const u8 *const lpSeekBase = pRequest->mpSeekData;
-        const u8 *lpPacked = lpSeekBase + ReadU32BE(lpSeekBase + 4 * uPairIndex);
-
-        // Skip whole 2048-byte packets while the target frame lies beyond the running
-        // frame total. The comparisons are SIGNED (`cmpw`).
-        s32 iFramesSkipped = 0;
-        u32 uFramesInPacket = 0;
-        lpPacked += Unpack0::UnpackUInt32(lpPacked, &uFramesInPacket);
-        if (iTargetFrame >= static_cast<s32>(uFramesInPacket))
+        // The seek table lists the frame count of each packet.
+        const u8 *pFrameCounts = pSeekTable + reinterpret_cast<const u32 *>(pSeekTable)[uPairIndex];
+        s32 iFrameBase = 0;
+        for (;;)
         {
-            do
-            {
-                iFramesSkipped += static_cast<s32>(uFramesInPacket);
-                lpCursor += 2048;
-                lpPacked += Unpack0::UnpackUInt32(lpPacked, &uFramesInPacket);
-            }
-            while (iTargetFrame >= static_cast<s32>(uFramesInPacket) + iFramesSkipped);
+            u32 uFrames;
+            pFrameCounts += Unpack0::UnpackUInt32(pFrameCounts, &uFrames);
+            if (iTargetFrame < static_cast<s32>(uFrames) + iFrameBase)
+                break;
+            iFrameBase += uFrames;
+            pXmaPacket += 2048;
         }
-        iTargetFrame -= iFramesSkipped;
-
-        // Re-read the packet header at the (possibly advanced) cursor. The console does
-        // this unconditionally inside the seek-table branch -- even when no packet was
-        // skipped, in which case it recomputes the same value -- so it is kept as-is.
-        iBitOffset = static_cast<s32>((ReadU32BE(lpCursor) >> 11) & 0x7FFFu);
-        if (iBitOffset >= 0x3FE0)
-            iBitOffset = -1;
+        iTargetFrame -= iFrameBase;
+        iFrameOffset = ParseFirstFrameOffset(pXmaPacket);
     }
 
-    // Walk the rest of the way frame by frame.
-    while (iTargetFrame > 0)
-    {
-        ParseToNextFrame(&lpCursor, &iBitOffset);
-        --iTargetFrame;
-    }
+    for (s32 i = 0; i < iTargetFrame; ++i)
+        ParseToNextFrame(&pXmaPacket, &iFrameOffset);
 
-    pPair->mpInputCursor = lpCursor;
-    pPair->miPendingBitOffset = iBitOffset;
-    // Bytes still to feed: the slice, less the 4-byte size word, less whatever the walk
-    // skipped (lpSliceBase - lpCursor is <= 0).
-    pPair->miInputBytesRemaining = static_cast<s32>(lpSliceBase - lpCursor) +
-                                   static_cast<s32>(uSliceBytes) - 4;
-    return static_cast<s32>(uSliceBytes);
+    pPair->mpInputCursor = pXmaPacket;
+    pPair->miInputBytesRemaining = (pPairData - pXmaPacket) + iSliceBytes - 4;
+    pPair->miPendingBitOffset = iFrameOffset;
+    return iSliceBytes;
 }
 
 // -------------------------------------------------------------------------------------
@@ -1479,32 +1193,28 @@ void EaXmaDec::Reset(u32 uStreamMode)
 {
     muStreamMode = uStreamMode;
 
-    for (u32 uPair = 0; uPair < muPairCount; ++uPair)
+    for (u32 i = 0; i < muPairCount; ++i)
     {
-        DecPair &lPair = mpPairs[uPair];
-        ContextRecord *lpRecord = lPair.mpRecord;
+        XmaContextInit contextInit;
+        std::memset(&contextInit, 0, sizeof(contextInit));
+        contextInit.muStreamMode = uStreamMode;
+        contextInit.muUnknown20 = 4;
+        contextInit.muUnknown10 = 0x20;
+        contextInit.muChannelsMinusOne = mpPairs[i].mucChannels - 1;
+        contextInit.mpOutputBuffer = mpPairs[i].mpRecord->mpOutputBuffer;
+        contextInit.muOutputBufferBlocks = 0x18;
+        contextInit.mpOverlapBuffer = mpPairs[i].mpRecord->mpOverlapBuffer;
+        contextInit.muInputBuffer0Packets = 1;
+        contextInit.muInputBuffer1Packets = 1;
+        contextInit.mpInputBuffer0 = mpPairs[i].mpRecord->mpInputBuffer0;
+        contextInit.mpInputBuffer1 = mpPairs[i].mpRecord->mpInputBuffer1;
 
-        XmaContextInit lInit;
-        std::memset(&lInit, 0, sizeof(lInit)); // console: 0x38 bytes
-
-        lInit.mpInputBuffer0 = lpRecord->mpInputBuffer0;
-        lInit.muInputBuffer0Packets = 1;
-        lInit.mpInputBuffer1 = lpRecord->mpInputBuffer1;
-        lInit.muInputBuffer1Packets = 1;
-        lInit.muUnknown10 = 0x20;
-        lInit.mpOutputBuffer = lpRecord->mpOutputBuffer;
-        lInit.muOutputBufferBlocks = 0x18; // the 6144-byte ring in 256-byte blocks
-        lInit.mpOverlapBuffer = lpRecord->mpOverlapBuffer;
-        lInit.muUnknown20 = 4;
-        lInit.muChannelsMinusOne = static_cast<u32>(lPair.mucChannels) - 1;
-        lInit.muStreamMode = uStreamMode;
-
-        XMADisableContext(lpRecord->mpContext, 1);
-        XMAInitializeContext(lpRecord->mpContext, &lInit);
-        XMASetOutputBufferValid(lpRecord->mpContext);
-        XMASetInputBuffer0(lpRecord->mpContext, lpRecord->mpInputBuffer0, 1);
-        XMASetInputBuffer1(lpRecord->mpContext, lpRecord->mpInputBuffer1, 1);
-        XMAEnableContext(lpRecord->mpContext);
+        XMADisableContext(mpPairs[i].mpRecord->mpContext, 1);
+        XMAInitializeContext(mpPairs[i].mpRecord->mpContext, &contextInit);
+        XMASetOutputBufferValid(mpPairs[i].mpRecord->mpContext);
+        XMASetInputBuffer0(mpPairs[i].mpRecord->mpContext, mpPairs[i].mpRecord->mpInputBuffer0, 1);
+        XMASetInputBuffer1(mpPairs[i].mpRecord->mpContext, mpPairs[i].mpRecord->mpInputBuffer1, 1);
+        XMAEnableContext(mpPairs[i].mpRecord->mpContext);
     }
 }
 

@@ -70,15 +70,6 @@ PlugInDescRunTime HighPassButterworth::sPlugInDescRunTime = {
     0
 };
 
-// CreateInstance immediates (single numeric rodata constants; values grounded by the
-// pseudocode's direct stores and the shared rwaudio plug-in family).
-static const f32 KF_ZERO = 0.0f;             // flt_82001CC0
-static const f32 KF_FILTER_ORDER = 4.0f;     // flt_82004EF4 (4th-order Butterworth)
-static const f32 KF_PARAM3 = 1.0f;           // flt_82001C98
-static const f32 KF_LAST_CUTOFF_INIT = 15000.0f; // flt_8217F5AC
-static const f32 KF_LATENCY = 450.0f;        // flt_8203869C
-
-
 // -------------------------------------------------------------------------------------
 // GetPlugInDescRunTime @0x82B976D0 -- return the address of the registered descriptor record
 // (its label is the string "HighPassButterworth").
@@ -97,7 +88,7 @@ PlugInDescRunTime *HighPassButterworth::GetPlugInDescRunTime()
 u32 HighPassButterworth::GetSize(PlugInConfig *config)
 {
     return Butterworth::GetSize(config->outputChannels)
-        + offsetof(HighPassButterworth, mButterworth);
+        + sizeof(HighPassButterworth);
 }
 
 // -------------------------------------------------------------------------------------
@@ -113,35 +104,22 @@ u32 HighPassButterworth::GetSize(PlugInConfig *config)
 bool HighPassButterworth::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
 {
     HighPassButterworth *const self = static_cast<HighPassButterworth *>(pPlugIn);
-    // Reference plugin.h:1776 Initialize<T>, inlined here by ARTIST (vtable under the null test,
-    // attribute table at +0x28).
     Initialize(self, offsetof(HighPassButterworth, mAttribute));
 
-    const u8 order = self->mOutputChannels; // *(self+0x21) -- channel/section count
+    self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 = 0.0f;
+    self->mAttribute[ATTRIBUTE_FILTERORDER].f32 = 4.0f;
+    self->mAttribute[ATTRIBUTE_PARAM3].f32 = 1.0f;
+    self->mAttributePrevious[ATTRIBUTE_CUTOFFFREQUENCY].f32 = 15000.0f; // 0x8217F5AC
 
-    self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 = KF_ZERO;                    // stfs +0x28 (0.0)
-    self->mAttribute[ATTRIBUTE_FILTERORDER].f32 = KF_FILTER_ORDER;           // stfs +0x30 (4.0)
-    self->mAttribute[ATTRIBUTE_PARAM3].f32 = KF_PARAM3;                      // stfs +0x38 (1.0)
-    self->mfLastCutoffFreq = KF_LAST_CUTOFF_INIT;    // stfs +0x40 (15000.0)
+    // ARTIST sizes the kernel here and drops the result.
+    Butterworth::GetSize(self->mOutputChannels);
 
-    // GetSize(order) is evaluated and discarded here in the X360 build -- its result is
-    // overwritten before use (a size query the release build kept). Reproduced for parity.
-    (void)Butterworth::GetSize(order);
+    // The kernel follows the object, aligned to eight bytes.
+    const u32 butterworthAddress = (reinterpret_cast<u32>(self + 1) + 7u) & ~7u;
+    Butterworth::CreateInstance(self->mpSystemUseGetSystemAccessor, self->mOutputChannels, butterworthAddress);
+    self->mButterworthOffset = static_cast<u16>(butterworthAddress - reinterpret_cast<u32>(self));
 
-    // ARTIST 0x82BA2D1C–0x82BA2D30 aligns the kernel carve to eight bytes.
-    const u32 baseAddress = reinterpret_cast<u32>(self);
-    const u32 carveAddress =
-        (baseAddress + offsetof(HighPassButterworth, mButterworth) + 7u) & ~7u;
-    Butterworth::CreateInstance(self->mpSystemUseGetSystemAccessor,
-                                order, carveAddress);
-    self->muButterworthOffset = static_cast<u16>(carveAddress - baseAddress);
-
-    // Fold this node's decay-tail delta into the owning voice's accumulator
-    // (voice+0x28 == Voice::mfFadeStart, by name), then park mDecaySamples at 450
-    // (same idiom as the Iir2* shapes).           // *(*(self+8)+0x28)
-    const f32 oldDecay = self->mDecaySamples; // lfs 0x18
-    self->mpVoice->mfFadeStart = (KF_LATENCY - oldDecay) + self->mpVoice->mfFadeStart;
-    self->mDecaySamples = KF_LATENCY; // stfs +0x18 (450.0)
+    self->SetDecay(450.0f);
     return true;
 }
 
@@ -154,54 +132,44 @@ bool HighPassButterworth::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorP
 // the Butterworth filter. Below the low guard band it flushes the running state on the first
 // frame the cutoff drops out of band, and parks the last-cutoff. Returns 1.
 // -------------------------------------------------------------------------------------
-BufferStatus HighPassButterworth::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinuity*/)
+BufferStatus HighPassButterworth::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*discontinuity*/)
 {
     HighPassButterworth *const self = static_cast<HighPassButterworth *>(pPlugIn);
-    Butterworth *bw = reinterpret_cast<Butterworth *>(
-        reinterpret_cast<char *>(self) + self->muButterworthOffset); // v7 = self + *(self+0x58)
+    Butterworth *const butterworth = reinterpret_cast<Butterworth *>(
+        reinterpret_cast<char *>(self) + self->mButterworthOffset);
 
-    const f32 cutoff = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32; // v6 = *(self+0x28)
+    const f32 sampleRate = pMixer->mpFormat->mfSampleRate;
+    const f32 nyquist = sampleRate * 0.5f;
+    const f32 lowGuard = nyquist * 0.01f; // 0x82002138
+    const f32 highGuard = nyquist - lowGuard;
 
-    // The guard-band factors are plain literals: ARTIST loads 0.5 and 0.01 from the exe's shared literal pool
-    // (0x82001DA0 / 0x82002138, one `lis ; lfs` pair each), where a named static const is addressed as one object.
-    const f32 nyquist = ctx->mpFormat->mfSampleRate * 0.5f;    // sampleRate * 0.5
-    const f32 lowGuard = nyquist * 0.01f;                      // v8 = Nyquist * margin
-    const f32 highGuard = nyquist - lowGuard;                  // Nyquist * (1 - margin)
-
-    // NaN POLARITY (phase-E fix): the console tests the IN-BAND side with fcmpu + a
-    // "not less-than" branch, so an unordered (NaN) cutoff falls to the BYPASS arm. Writing
-    // it as the negated ordered predicate reproduces that; a plain `cutoff >= lowGuard`
-    // would send NaN the other way.
-    if (!(cutoff < lowGuard))
+    if (self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 < lowGuard)
     {
-        // Clamp the live cutoff down into the upper guard band.
-        if (cutoff > highGuard)
-            self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 = highGuard;
-
-        // Recompute coefficients only when a design parameter actually changed.
-        if (self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 != self->mfLastCutoffFreq ||
-            self->mAttribute[ATTRIBUTE_FILTERORDER].f32 != self->mfLastFilterOrder ||
-            self->mAttribute[ATTRIBUTE_PARAM3].f32 != self->mfLastParam3)
-        {
-            // ARTIST: cutoff/order/rate/type/shape use f1/r5/f2/r7/f3.
-            bw->CalculateFilterCoefficients(
-                self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32, static_cast<u32>(self->mAttribute[ATTRIBUTE_FILTERORDER].f32), ctx->mpFormat->mfSampleRate,
-                Butterworth::KFILTER_HIGHPASS, self->mAttribute[ATTRIBUTE_PARAM3].f32);
-            self->mfLastCutoffFreq = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32;   // stfs +0x40
-            self->mfLastFilterOrder = self->mAttribute[ATTRIBUTE_FILTERORDER].f32; // stfs +0x48  (note: +0x50/self->mfLastParam3 NOT latched)
-        }
-
-        bw->Filter(ctx);
+        // Out of band: flush the running state on the first frame that leaves it.
+        if (self->mAttributePrevious[ATTRIBUTE_CUTOFFFREQUENCY].f32 >= lowGuard)
+            butterworth->ClearBuffer();
+        self->mAttributePrevious[ATTRIBUTE_CUTOFFFREQUENCY].f32 = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32;
     }
     else
     {
-        // Cutoff below the guard band: flush the filter state the first frame it drops out.
-        // NaN POLARITY (phase-E fix): the console skips the clear only on an ORDERED
-        // less-than, so an unordered cached cutoff DOES clear. The negated form preserves
-        // that; the previous `self->mfLastCutoffFreq >= lowGuard` inverted it for NaN.
-        if (!(self->mfLastCutoffFreq < lowGuard))
-            bw->ClearBuffer();
-        self->mfLastCutoffFreq = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32; // stfs +0x40
+        if (self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 > highGuard)
+            self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 = highGuard;
+
+        if (self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 != self->mAttributePrevious[ATTRIBUTE_CUTOFFFREQUENCY].f32 ||
+            self->mAttribute[ATTRIBUTE_FILTERORDER].f32 != self->mAttributePrevious[ATTRIBUTE_FILTERORDER].f32 ||
+            self->mAttribute[ATTRIBUTE_PARAM3].f32 != self->mAttributePrevious[ATTRIBUTE_PARAM3].f32)
+        {
+            butterworth->CalculateFilterCoefficients(
+                self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32,
+                static_cast<u32>(self->mAttribute[ATTRIBUTE_FILTERORDER].f32), sampleRate,
+                Butterworth::KFILTER_HIGHPASS, self->mAttribute[ATTRIBUTE_PARAM3].f32);
+
+            // ARTIST never stores the third previous value.
+            self->mAttributePrevious[ATTRIBUTE_CUTOFFFREQUENCY].f32 = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32;
+            self->mAttributePrevious[ATTRIBUTE_FILTERORDER].f32 = self->mAttribute[ATTRIBUTE_FILTERORDER].f32;
+        }
+
+        butterworth->Filter(pMixer);
     }
     return BUFFERSTATUS_AVAILABLE;
 }

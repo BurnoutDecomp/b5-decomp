@@ -235,7 +235,7 @@ public:
 
     static char **GetPlugInDescRunTime();                            // @0x82B97E70
     static bool CreateInstance(PlugIn* instance, void* context);         // @0x82BA3198
-    void CalculateFilterCoefficients(f64 omega, f64 gain);           // @0x82B97E80
+    void CalculateFilterCoefficients(f32 w, f32 gainLinear);           // @0x82B97E80
     int  Process(AudioProcessContext *ctx);                          // @0x82B9E720
 
 private:
@@ -266,7 +266,7 @@ public:
 
     static char **GetPlugInDescRunTime();                            // @0x82B97978
     static bool CreateInstance(PlugIn* instance, void* context);       // @0x82BA2EA8
-    void CalculateFilterCoefficients(f64 omega, f64 gain);           // @0x82B97988
+    void CalculateFilterCoefficients(f32 w, f32 gainLinear);         // @0x82B97988
     int  Process(AudioProcessContext *ctx);                          // @0x82B9E1F8
 
 private:
@@ -299,7 +299,7 @@ public:
     static char **GetPlugInDescRunTime();                             // @0x82B9A460
     static bool CreateInstance(PlugIn* instance, void* context);            // @0x82BA3708
     static int  GetSize();                                            // @0x82B982D8 -> 200
-    void CalculateFilterCoefficients(f64 omega, f64 gain, f64 q);     // @0x82B9A470
+    void CalculateFilterCoefficients(f32 w, f32 gainLinear, f32 Q);   // @0x82B9A470
     int  Process(AudioProcessContext *ctx);                           // @0x82B9F168
 
 private:

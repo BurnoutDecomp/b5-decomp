@@ -2,23 +2,13 @@
 // rw::audio::core::Delay bodies -- the "Delay" feedback delay-line audio plug-in.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// X360 audio PDB entry exist for this type. See plugins/Delay.h for the byte-exact
+// authoritative for every store/branch. See plugins/Delay.h for the byte-exact
 // layout and the per-function X360 addresses.
 //
 // The plug-in runs a single feedback DelayLine (mDelayLine) coloured by a DelayFilter
-// (mFilter), reconfigured by a profiling TimerHandle (mTimer). It reuses the committed
+// (mDelayFilter), reconfigured by a profiling TimerHandle (mTimerHandle). It reuses the committed
 // audio-core homes DelayLine (W22), DelayFilter (W21), TimerHandle / TimerManager / System
 // (W25) -- it does NOT fork them.
-//
-// All nine functions are now reconstructed. The `vector deleting destructor' @0x82B9DDE8 was
-// previously left blocked on an "un-homed STUB" teardown of the embedded TimerHandle: that
-// STUB resolves to 0x82AD5078, which is the image's shared empty thunk (a lone `blr` that the
-// X360 identical-code-folder collapses every trivial function onto). i.e. ~TimerHandle is a
-// TRIVIAL destructor (all TimerHandle members are POD -- pointers, ints, bytes -- so it owns
-// nothing to release), and the compiler folded it to that no-op. The destructor is therefore
-// faithfully reconstructed: the empty ~TimerHandle call, the real ~DelayLine, the base-vtable
-// reinstall, and the flag-gated free -- store-for-store with the asm.
 // =====================================================================================
 
 #include "rw/audio/core/plugins/Delay.h"
@@ -37,15 +27,39 @@ namespace audio
 namespace core
 {
 
-// off_8217F58C -- the Delay v-table installed at construction. off_820AA810 -- the base
-// PlugIn v-table the destructor reinstalls before any free. These are opaque data symbols in
-// the XEX (no exported contents); modelled as honest placeholder storage so the ctor / dtor
-// link without fabricating their contents.
-static void *const KDL_DelayVTable      = 0; // off_8217F58C
-static void *const KDL_BasePlugInVTable = 0; // off_820AA810
+// The records at 0x82F8CA20 (channel maps), 0x82F8CA24 (descriptor) and 0x82F8CA58 (parameters:
+// the constructor's maximum delay, then the two attributes).
+ChannelMapPair Delay::sChannelMaps[] = {
+    { CHANNELMAPVALUE_STANDARD, CHANNELMAPVALUE_SAMEASINPUT },
+    { CHANNELMAPVALUE_TERMINATOR, CHANNELMAPVALUE_TERMINATOR }
+};
 
-// The delay targets the fixed 48 kHz internal rate (flt_820AA808); the latency form uses the
-// shared 5.0 scale (flt_8200426C, grounded == 5.0 across the image); flt_82001CC0 == 0.0.
+ParameterDescRunTime Delay::sParameterDescRunTime[] = {
+    { PARAMETERDIRECTION_INPUT, PARAMETERTYPE_FLOAT32, 0.0, 20.0, 0 },
+    { PARAMETERDIRECTION_INPUT, PARAMETERTYPE_FLOAT32, 0.0, 20.0, 0 },
+    { PARAMETERDIRECTION_INPUT, PARAMETERTYPE_FLOAT32, -0.99, 0.99, 0 }
+};
+
+PlugInDescRunTime Delay::sPlugInDescRunTime = {
+    "Delay",
+    reinterpret_cast<void *>(&Delay::GetSize),
+    &Delay::CreateInstance,
+    0,
+    reinterpret_cast<void *>(&Delay::Process),
+    sChannelMaps,
+    sParameterDescRunTime,
+    0, 0,
+    0,
+    0x44656C30u, // 'Del0'
+    4, 1, ATTRIBUTE_MAX, 0, 0, 0,
+    0
+};
+
+PlugInDescRunTime *Delay::GetPlugInDescRunTime()
+{
+    return &sPlugInDescRunTime;
+}
+
 static const f32 KF_INTERNAL_RATE = 48000.0f; // flt_820AA808
 
 // The per-frame scratch local buffer Process reserves for the delay line: 704 f32 samples
@@ -53,111 +67,37 @@ static const f32 KF_INTERNAL_RATE = 48000.0f; // flt_820AA808
 static const s32 KI_SCRATCH_SAMPLES = 704; // li r5, 0x2C0
 
 // -------------------------------------------------------------------------------------
-// GetSize @0x82B96A38 -- the plug-in instance footprint (X360 constant).
+// CreateInstance @0x82BA2918 -- construct, seed the attributes (optionally overriding the maximum
+// delay from the constructor parameters), size the ring and register the reconfigure timer.
 // -------------------------------------------------------------------------------------
-int Delay::GetSize()
+bool Delay::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
 {
-    // X360-LITERAL TRAP (the stage-carve audit, phase-D follow-up): the console
-    // immediate under-allocates the widened host object -- GetSize is the stage
-    // factory's allocation stride, so return host sizeof (the RawPuller2/Send/
-    // SinePlayer precedent).
-    return static_cast<int>(sizeof(Delay));   // X360: li r3, 0xB8 (184)
-}
+    Delay *self = static_cast<Delay *>(pPlugIn);
+    Initialize(self, offsetof(Delay, mAttribute));
 
-// -------------------------------------------------------------------------------------
-// GetPpuTicksEvent @0x82B9DDE0 -- the CPU cycles the last timer callback took (the timer's
-// recorded tick count). lwz r3, 0xA8(r3) == mTimer.mCpuTicks (mTimer @+0x98, +0x10).
-// -------------------------------------------------------------------------------------
-u32 Delay::GetPpuTicksEvent(Delay *self)
-{
-    return self->mTimer.mCpuTicks;
-}
+    self->mTimerAdded = 0;
+    self->mAttribute[ATTRIBUTE_SETDELAYTIME].f32 = 0.0f;
+    self->mAttribute[ATTRIBUTE_SETFEEDBACK].f32 = 0.0f;
+    self->mFilterState = FILTERSTATE_OFF;
+    self->mSampleRate = 48000.0f;
+    self->mMaxDelaySeconds = 0.0f;
+    if (pConstructorParams)
+        self->mMaxDelaySeconds = static_cast<ConstructorParams *>(pConstructorParams)->maxDelaySeconds;
 
-// -------------------------------------------------------------------------------------
-// Delay::Delay @0x82B9DD90 -- install the v-table, then default-construct the embedded
-// filter / delay-line / timer in the asm's order. (Invoked through PlugIn::Initialize<Delay>;
-// the base-field wiring is done by that helper, reproduced in CreateInstance below.)
-// -------------------------------------------------------------------------------------
-Delay *Delay::Delay_ctor(Delay *self)
-{
-    self->mBase.mpVTable = KDL_DelayVTable;   // stw off_8217F58C @ +0x00
+    const s32 maxSamples = static_cast<s32>(self->mMaxDelaySeconds * self->mSampleRate);
+    if (!self->mDelayLine.Init(self->mInputChannels, maxSamples, self->mDelayFilter.miReadLength))
+        goto abort;
 
-    DelayFilter::DelayFilter_ctor(&self->mFilter); // addi r3,r31,0x44 -> &mFilter
-    new (&self->mDelayLine) DelayLine();           // addi r3,r31,0x5C -> &mDelayLine (real ctor)
-    ::new (&self->mTimer) TimerHandle;            // ctor at self+0x98
+    if (self->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+            &self->mTimerHandle, &Delay::RwacTimerClient, self, "Delay",
+            TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
+        goto abort;
 
-    return self;
-}
+    self->mTimerAdded = 1;
+    return true;
 
-// -------------------------------------------------------------------------------------
-// `vector deleting destructor' @0x82B9DDE8 -- destruct then conditionally free.
-//
-//   ~TimerHandle(&mTimer); ~DelayLine(&mDelayLine);
-//   mBase.mpVTable = off_820AA810;                 // reinstall the base PlugIn v-table
-//   if (flags & 1) operator delete(self);
-//   return self;
-//
-// The leading teardown call (r3 = self+0x98 = &mTimer -> "STUB") targets 0x82AD5078, the
-// image's shared empty thunk (a lone `blr`): ~TimerHandle is trivial (POD members), folded to
-// the no-op, so the call is reproduced but does nothing. ~DelayFilter (mFilter @+0x44) is
-// likewise trivial and the compiler elided its call entirely -- so, per the asm, none is made
-// here. Only mTimer and mDelayLine get explicit destructor calls, in asm order.
-// -------------------------------------------------------------------------------------
-void *Delay::VectorDeletingDestructor(Delay *self, char flags)
-{
-    self->mTimer.~TimerHandle();  // bl STUB (0x82AD5078) -- trivial/no-op ~TimerHandle
-    self->mDelayLine.~DelayLine(); // bl ~DelayLine (0x82B6E498)
-
-    self->mBase.mpVTable = KDL_BasePlugInVTable; // stw off_820AA810 @ +0x00
-
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
-}
-
-// -------------------------------------------------------------------------------------
-// CreateInstance @0x82BA2918 -- placement-init a Delay over `self`.
-//
-// Initialize<Delay>(self, 0x28) constructs the plug-in and bases its attribute table at
-// self+0x28 (mfDelayTime). The templated PlugIn::Initialize helper lives in the PlugIn TU;
-// its locally-observable effect (construct + attribute base) is reproduced inline here, as
-// the Gain / Iir2* / ReverbModel1 shapes do. FLAGGED: the real Initialize<T> body (and the
-// base mpSystem/mpInput wiring it performs from the voice/factory) lives in the PlugIn TU.
-//
-// Then the delay sets its own defaults (optionally overriding the max delay time from the
-// `pMaxDelayTime` param), sizes the ring, and registers the per-frame reconfigure timer.
-// Returns 0 if the ring alloc or the timer registration fails, else 1.
-// -------------------------------------------------------------------------------------
-int Delay::CreateInstance(Delay *self, f32 *pMaxDelayTime)
-{
-    Delay_ctor(self);
-    self->mBase.mpAttributes = &self->mfDelayTime; // attribute table base @ self+0x28
-
-    self->mfDelayTime    = 0.0f;          // +0x28
-    self->mbActive       = 0;                // +0xB0 (byte)
-    self->mfFeedback     = 0.0f;          // +0x30
-    self->mState         = 0;                // +0x38 (word)
-    self->mfMaxDelayTime = 0.0f;          // +0x40
-    self->mfSampleRate   = KF_INTERNAL_RATE; // +0x3C = 48000
-    if (pMaxDelayTime)
-        self->mfMaxDelayTime = *pMaxDelayTime;
-
-    // Size the ring: input-channel count, max delay in samples, and the filter's read length.
-    const s32 channels    = self->mBase.mbFlag20; // lbz r4, 0x20(r31)
-    const s32 maxSamples  = static_cast<s32>(self->mfMaxDelayTime * KF_INTERNAL_RATE);
-    const s32 readLength  = self->mFilter.miReadLength; // lwz r6, 0x4C(r31)
-
-    System *pSystem = reinterpret_cast<System *>(self->mBase.mpSystem);
-    if (!self->mDelayLine.Init(channels, maxSamples, readLength)
-        || pSystem->mTimerManager.AddTimer(
-               &self->mTimer, &Delay::RwacTimerClient, self, "Delay",
-               TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
-    {
-        return 0;
-    }
-
-    self->mbActive = 1;
-    return 1;
+abort: // the audio PDB's label
+    return false;
 }
 
 // -------------------------------------------------------------------------------------
@@ -174,8 +114,8 @@ int Delay::CreateInstance(Delay *self, f32 *pMaxDelayTime)
 // -------------------------------------------------------------------------------------
 BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
 {
-    Delay *self = reinterpret_cast<Delay *>(plugIn);
-    DelayFilter *pFilter    = &self->mFilter;
+    Delay *self = static_cast<Delay *>(plugIn);
+    DelayFilter *pFilter    = &self->mDelayFilter;
     DelayLine   *pDelayLine = &self->mDelayLine;
 
     pFilter->mpApplyFunc = &DelayFilter::DelayFilterApplyFunc;
@@ -183,7 +123,7 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
     pDelayLine->SetFilter(pFilter);
 
     // Reserve a 704-sample region from the System scratch stack.
-    System *system = static_cast<System *>(self->mBase.mpSystem);
+    System *system = self->mpSystemUseGetSystemAccessor;
     StackAllocator *scratch = static_cast<StackAllocator *>(system->mpObjectTable);
     u8 *scratchTop = scratch->mpTop;
     u8 *localBuffer = scratchTop - KI_SCRATCH_SAMPLES * sizeof(f32);
@@ -192,26 +132,26 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
 
     // The requested delay this frame, in samples (output sample rate * live delay time).
     const s32 requestedDelay =
-        static_cast<s32>(ctx->mpFormat->mfSampleRate * self->mfDelayTime); // v13
-    const f32 feedback = self->mfFeedback;                                 // v9 (f31)
+        static_cast<s32>(ctx->mpFormat->mfSampleRate * self->mAttribute[ATTRIBUTE_SETDELAYTIME].f32); // v13
+    const f32 feedback = self->mAttribute[ATTRIBUTE_SETFEEDBACK].f32;                                 // v9 (f31)
 
-    switch (self->mState)
+    switch (self->mFilterState)
     {
-    case 0: // idle / priming -- go live once a delay is requested
+    case FILTERSTATE_OFF: // idle / priming -- go live once a delay is requested
         if (requestedDelay > 0)
         {
             pFilter->mpResetFunc(pFilter);
             pFilter->SetFeedback(feedback);
             pDelayLine->Reset(requestedDelay);
-            self->mState = 1;
+            self->mFilterState = FILTERSTATE_ON;
         }
         break;
 
-    case 1: // running
+    case FILTERSTATE_ON: // running
         if (requestedDelay <= 0)
-            self->mState = 0;
+            self->mFilterState = FILTERSTATE_OFF;
         else if (pDelayLine->GetValidDelaySamples() < requestedDelay)
-            self->mState = 2;
+            self->mFilterState = FILTERSTATE_PENDING;
         else
         {
             pFilter->SetFeedback(feedback);
@@ -219,14 +159,14 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
         }
         break;
 
-    case 2: // waiting until the new delay becomes valid
+    case FILTERSTATE_PENDING: // waiting until the new delay becomes valid
         if (requestedDelay <= 0)
-            self->mState = 0;
+            self->mFilterState = FILTERSTATE_OFF;
         else if (requestedDelay <= pDelayLine->GetValidDelaySamples())
         {
             pFilter->SetFeedback(feedback);
             pDelayLine->SetDelay(requestedDelay);
-            self->mState = 1;
+            self->mFilterState = FILTERSTATE_ON;
         }
         break;
 
@@ -235,7 +175,7 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
     }
 
     // When the delay is live, filter one frame through the ring and ping-pong the buffers.
-    if (self->mState)
+    if (self->mFilterState)
     {
         pDelayLine->ApplyFilter(256, ctx->mpSrcBuffer, ctx->mpDstBuffer, IFilter::OVERWRITE);
         ctx->SwapBuffers();
@@ -243,7 +183,7 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
 
     self->UpdateLatencyAndDecay();
 
-    System *owner = static_cast<System *>(self->mBase.mpSystem);
+    System *owner = self->mpSystemUseGetSystemAccessor;
     static_cast<StackAllocator *>(owner->mpObjectTable)->mpTop = scratchTop;
     return BUFFERSTATUS_AVAILABLE;
 }
@@ -260,32 +200,22 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
 // -------------------------------------------------------------------------------------
 void Delay::UpdateLatencyAndDecay()
 {
-    f32 newDecay;   // v5
-    f32 decayDelta; // v7
-
-    if (mState == 1)
+    if (mFilterState == FILTERSTATE_ON)
     {
-        const f32 delaySamples = static_cast<f32>(mDelayLine.miReadPosition); // v4
-        const f32 feedback     = mFilter.mfFeedback;                          // v3
-        newDecay = delaySamples;                                                    // v5 = v4
+        const f32 delaySamples = static_cast<f32>(mDelayLine.miReadPosition);
+        const f32 feedback = mDelayFilter.mfFeedback;
+        f32 decaySamples = delaySamples;
         if (feedback != 0.0f)
-            newDecay = delaySamples - static_cast<f32>(
-                (delaySamples * 5.0f)
-                / static_cast<f32>(log10(std::fabs(feedback))));
-        decayDelta = newDecay - mBase.mDecaySamples; // v5 - v6 (old +0x18)
-        mBase.mLatencyInSamples = delaySamples;      // *(this+0x14) = v4
+            decaySamples = delaySamples - (delaySamples * 5.0f) / static_cast<f32>(log10(fabs(feedback)));
+
+        SetLatency(delaySamples);
+        SetDecay(decaySamples);
     }
     else
     {
-        decayDelta = -mBase.mDecaySamples;       // v7 = -*(this+0x18)
-        newDecay = 0.0f;                            // v5 = 0
-        mBase.mLatencyInSamples = 0.0f;       // *(this+0x14) = 0
+        SetLatency(0.0f);
+        SetDecay(0.0f);
     }
-
-    // Fold the decay change into the owning voice's decay accumulator
-    // (voice+0x28 == Voice::mfFadeStart, by name), then latch it.
-    mBase.mpVoice->mfFadeStart = decayDelta + mBase.mpVoice->mfFadeStart;
-    mBase.mDecaySamples = newDecay; // *(this+0x18) = v5
 }
 
 // -------------------------------------------------------------------------------------
@@ -298,16 +228,16 @@ void Delay::UpdateLatencyAndDecay()
 void Delay::RwacTimerClient(void *context, f32)
 {
     Delay *self = static_cast<Delay *>(context);
-    if (self->mfMaxDelayTime < self->mfDelayTime)
-        self->mfMaxDelayTime = self->mfDelayTime;
+    if (self->mMaxDelaySeconds < self->mAttribute[ATTRIBUTE_SETDELAYTIME].f32)
+        self->mMaxDelaySeconds = self->mAttribute[ATTRIBUTE_SETDELAYTIME].f32;
 
-    if (self->mfSampleRate != KF_INTERNAL_RATE)
+    if (self->mSampleRate != KF_INTERNAL_RATE)
     {
-        self->mfSampleRate = KF_INTERNAL_RATE;
-        self->mState = 0;
+        self->mSampleRate = KF_INTERNAL_RATE;
+        self->mFilterState = FILTERSTATE_OFF;
     }
 
-    const s32 required = static_cast<s32>(self->mfMaxDelayTime * self->mfSampleRate);
+    const s32 required = static_cast<s32>(self->mMaxDelaySeconds * self->mSampleRate);
     if (self->mDelayLine.miMaxDelaySamples < required)
         self->mDelayLine.Resize(required);
 }
@@ -321,8 +251,8 @@ void Delay::ReleaseEvent()
 {
     mDelayLine.Release();
 
-    if (mbActive)
-        System::RemoveTimer(System::GetInstance(), &mTimer);
+    if (mTimerAdded)
+        System::RemoveTimer(System::GetInstance(), &mTimerHandle);
 
 }
 

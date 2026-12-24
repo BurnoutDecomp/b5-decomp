@@ -38,14 +38,14 @@ CGS_STATIC_ASSERT((sizeof(Dac) == 0x3108), "ARTIST Dac size");
 CGS_STATIC_ASSERT((offsetof(Dac, mpXAudioVoice) == 0x40), "ARTIST voice offset");
 CGS_STATIC_ASSERT((offsetof(Dac, mpPacketEvent) == 0x304C), "ARTIST event offset");
 CGS_STATIC_ASSERT((offsetof(Dac, maPacketDesc) == 0x3050), "ARTIST packet offset");
-CGS_STATIC_ASSERT((offsetof(Dac, mauPacketState) == 0x3100), "ARTIST packet-state offset");
+CGS_STATIC_ASSERT((offsetof(Dac, mXAudioPacketStatus) == 0x3100), "ARTIST packet-state offset");
 
-// The PPC timebase read. The X360 audio MAP lists it in the plug-ins bulk object
-// (BB_runtime.rwaudiocore_plugins.cpp); the other common members declare it locally.
-u32 GetCpuCycle()
-{
-    return __mftb32();
-}
+u32 GetCpuCycle();
+
+// Only 48 kHz is populated (0x8215D010).
+const f32 Dac::sPossibleSampleRates[7] = { 48000.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+// Mode to channel count (0x8215D078).
+const u8 Dac::sDacModeToChannelMap[MODE_MAX] = { 1, 2, 4, 6, 8, 2 };
 
 // =====================================================================================
 // The Dac static cluster (the console .data/.bss block at 0x8327A580..0x8327EE8F and
@@ -55,7 +55,7 @@ namespace
 {
     // ARTIST dword_8327EE58 is a mutable 32-bit shared-XAudio mode word; its
     // initial image is zero. All four observed consumers are in this TU.
-    s32 sExternalDacMode = 0;
+    s32 sProcessingMode = 0;
 
     // ARTIST 0x82108F08 / 0x82108F38, native XAudio effect table.
     const XAUDIOFXTABLEENTRY sEffects[4] = {
@@ -85,7 +85,7 @@ namespace
 
     // byte_8327A588 -- the worker-loop run flag (console: XenonThread's lifetime; PC:
     // set/cleared at the same sites, read by the external fill as its "engine up" gate).
-    u8 sThreadRunning = 0;
+    volatile bool gXenonThreadActive = false; // PDB: volatile bool
 
     // dword_8327EE04 -- the supported-mode list (capacity 6; entry 0 = mode 3 == 5.1).
     int sCapModes[6] = { 0, 0, 0, 0, 0, 0 };
@@ -104,49 +104,8 @@ namespace
     // 0x1800 bytes): XenonDownMix's destination, the external fill's source.
     f32 sInterleaveBuffer[Mixer::KU_FRAME_SIZE * 6];
 
-    // unk_8215D010 -- the rate candidate table CreateInstance compacts (only 48 kHz is
-    // populated on the ARTIST image; XEX-recovered).
-    const f32 SKAF_RATE_CANDIDATES[7] = { 48000.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-
-    // byte_8215D078 -- mode index -> channel count (XEX-recovered {1,2,4,6,8,2}).
-    const u8 SKAU8_MODE_CHANNELS[6] = { 1, 2, 4, 6, 8, 2 };
-
-    // ---- the deferred-command records EventEvent enqueues (ring contract: the
-    // producer's cursor advance == the handler's return == the HOST sizeof; the
-    // console literals are 8 and 12) ----
-    struct DacValueCommand : Command
-    {
-        f32 mfValue;              // +0x08 -- the copied event parameter word
-    };
-
-    // The event-0 (mode query) parameter block the caller supplies: mode index in,
-    // supported flag + name out (console stores at param +0/+4/+8).
-    struct DacModeQuery
-    {
-        f32 mfModeIndex;      // +0x00 (in)
-        f32 mfSupported;      // +0x04 (out: 0.0 / 1.0)
-        const char *mpcName;  // +0x08 (out)
-    };
-}
-
-// =====================================================================================
-// ClipFloats @0x82B64B68 -- clamp samples in place using ordered comparisons.
-// The X360 audio PDB declares a void return, and the ARTIST caller XenonDownMix
-// uses the updated samples directly.
-// =====================================================================================
-
-void ClipFloats(f32 *apValues, f32 afMin, f32 afMax, int aiCount)
-{
-    f32 *lpValue = apValues;
-    f32 *lpEnd = apValues + aiCount;
-    for (; lpValue < lpEnd; ++lpValue)
-    {
-        f32 lfSample = *lpValue;
-        if (lfSample < afMin)
-            *lpValue = afMin;
-        else if (lfSample > afMax)
-            *lpValue = afMax;
-    }
+    // ARTIST 0x82F8C664: the name of each mode.
+    const char *sModeNames[Dac::MODE_MAX] = { "Mono", "Stereo", "Quad", "5.1", "7.1", "Dolby Pro Logic II" };
 }
 
 // =====================================================================================
@@ -266,109 +225,104 @@ int Dac::GetSize()
 // preserved; the XAudio/worker block at the tail is the external-DAC-guarded console
 // device creation (see the file header).
 // =====================================================================================
-bool Dac::CreateInstance(PlugIn* instance, void* /*context*/)
+bool Dac::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
 {
-    Dac* self = ::new (static_cast<void*>(instance)) Dac;
-    self->mpMixer = 0;                        // stw 0 -> +0x24
-    self->mpAttribute = self->maAttributes;   // stw a1+0x28 -> +0x0C (the inline table)
+    Dac *self = static_cast<Dac *>(pPlugIn);
+    XAUDIOENGINEINIT engineInit = {0};
+    XAUDIOSOURCEVOICEINIT sourceVoiceInit = {0};
 
-    sCpuLoadBalancer.mOverheadAverager.mSlotSwitcher = 0;      // dword_8327EE88 = 0
+    Initialize(self, offsetof(Dac, mAttribute));
+
+    self->mpMixer = 0;
+    sCpuLoadBalancer.mOverheadAverager.mSlotSwitcher = 0;
     sCpuLoadBalancer.Init(self->mpSystemUseGetSystemAccessor);
 
     spProfiler = self->mpSystemUseGetSystemAccessor->GetProfiler();
     if (!spProfiler)
         return false;
 
-    // The Mixer block: console 0x30080 bytes @128 == the host sizeof(Mixer) @128.
-    System *lpSystem = self->mpSystemUseGetSystemAccessor;
-    void *lpMixerBlock = lpSystem->Alloc(static_cast<u32>(sizeof(Mixer)), 0, 128, 0);
-    self->mpMixer = static_cast<Mixer *>(lpMixerBlock);
-    if (lpMixerBlock)
-    {
-        self->mpMixer = Mixer::Mixer_ctor(static_cast<Mixer *>(lpMixerBlock));
-    }
+    self->mpMixer = static_cast<Mixer *>(self->mpSystemUseGetSystemAccessor->Alloc(sizeof(Mixer), 0, 128, 0));
+    if (self->mpMixer)
+        self->mpMixer = Mixer::Mixer_ctor(self->mpMixer);
     if (!self->mpMixer)
         return false;
 
-    self->mpMixer->mpSystem = lpSystem;       // stwx -> mixer+0x30008
+    self->mpMixer->mpSystem = self->mpSystemUseGetSystemAccessor;
 
-    // The capability/state seed block (console store order).
     sStarted = 0;
     sStartRequested = 0;
-    self->maAttributes[2].f32 = 0.0f;     // stfs flt_82001CC0 -> +0x38
+    self->mAttribute[ATTRIBUTE_GETLATENCY].f32 = 0.0f;
     sCapNumModes = 0;
     sCapNumSampleRates = 0;
-    self->maAttributes[1].f32 = 48000.0f; // stfs flt_820AA808 -> +0x30 (the rate)
-    self->maAttributes[0].f32 = 3.0f;     // stfs flt_82004270 -> +0x28 (mode 3 == 5.1)
+    self->mAttribute[ATTRIBUTE_GETSAMPLERATE].f32 = 48000.0f;
+    self->mAttribute[ATTRIBUTE_GETMODE].f32 = MODE_5POINT1;
     sChannels = 6;
-    sCapModes[sCapNumModes] = 3;              // the one supported mode
-    sCapNumModes = static_cast<u8>(sCapNumModes + 1);
-    for (u32 luRate = 0; luRate < 7; ++luRate)
+
+    // The one supported mode.
+    sCapModes[sCapNumModes] = MODE_5POINT1;
+    ++sCapNumModes;
+
+    for (int i = 0; i < 7; ++i)
     {
-        // Compact the positive candidates (the console's pointer walk over
-        // unk_8215D010..flt_8215D02C; only 48 kHz is populated).
-        if (SKAF_RATE_CANDIDATES[luRate] > 0.0f)
+        if (sPossibleSampleRates[i] > 0.0f)
         {
-            sCapSampleRates[sCapNumSampleRates] = SKAF_RATE_CANDIDATES[luRate];
-            sCapNumSampleRates = static_cast<u8>(sCapNumSampleRates + 1);
+            sCapSampleRates[sCapNumSampleRates] = sPossibleSampleRates[i];
+            ++sCapNumSampleRates;
         }
     }
 
-    // Publish the frame period into the System: rate at +0x10C4, 256/rate at +0x10C0
-    // AND into the TimerManager's callback-time slot (+0x60 + 0x38 == the v8[38]
-    // store -- the manager hands it to every due timer).
-    f32 lfRate = self->maAttributes[1].f32;
-    f32 lfPeriod = 256.0f / lfRate;                       // flt_820ADBFC / rate
-    lpSystem->mfSampleRate = lfRate;                      // +0x10C4
-    lpSystem->mfSystemTimerPeriod = lfPeriod;             // +0x10C0
-    lpSystem->mTimerManager.mfCallbackTime = lfPeriod;    // +0x98
+    // One mix frame of 256 samples paces the system timer.
+    System *pSystem = self->mpSystemUseGetSystemAccessor;
+    const f32 sampleRate = self->mAttribute[ATTRIBUTE_GETSAMPLERATE].f32;
+    const f32 period = 256.0f / sampleRate;
+    pSystem->mfSampleRate = sampleRate;
+    pSystem->mfSystemTimerPeriod = period;
+    pSystem->mTimerManager.mfCallbackTime = period;
 
-    sThreadRunning = 1;
+    gXenonThreadActive = true;
 
-    if (!sExternalDacMode)
+    if (sProcessingMode == 0)
     {
-        XAUDIOENGINEINIT lEngineInit = {};
-        lEngineInit.pEffectTable = &sEffectTable;
-        XAudioInitialize(&lEngineInit);
+        engineInit.pEffectTable = &sEffectTable;
+        XAudioInitialize(&engineInit);
 
-        XAUDIOSOURCEVOICEINIT lVoiceInit = {};
-        lVoiceInit.Format.SampleType = 0;
-        lVoiceInit.Format.ChannelCount = 6;
-        lVoiceInit.Format.SampleRate = 48000;
-        lVoiceInit.MaxPacketCount = 2;
-        lVoiceInit.MaxPitchShift = 0.0f;
-        lVoiceInit.Flags = 1;
-        lVoiceInit.pfnProcessCallback = &Dac::XenonProcessCb;
-        lVoiceInit.pfnPacketCompletionCallback = &Dac::XenonPacketCompleteCb;
-        lVoiceInit.pContext = self;
-        XAudioCreateSourceVoice(&lVoiceInit, &self->mpXAudioVoice);
+        sourceVoiceInit.Format.SampleType = XAUDIOSAMPLETYPE_FLOAT;
+        sourceVoiceInit.Format.ChannelCount = 6;
+        sourceVoiceInit.Format.SampleRate = 48000;
+        sourceVoiceInit.MaxPacketCount = 2;
+        sourceVoiceInit.MaxPitchShift = 0.0f;
+        sourceVoiceInit.pContext = self;
+        sourceVoiceInit.Flags = 1;
+        sourceVoiceInit.pfnPacketCompletionCallback = &Dac::XenonPacketCompleteCb;
+        sourceVoiceInit.pfnProcessCallback = &Dac::XenonProcessCb;
+        XAudioCreateSourceVoice(&sourceVoiceInit, &self->mpXAudioVoice);
 
-        std::memset(self->maPacketDesc, 0, sizeof(self->maPacketDesc));
+        XMemSet(self->maPacketDesc, 0, sizeof(self->maPacketDesc));
         for (int i = 0; i < 2; ++i)
         {
-            self->mauPacketState[i] = 0;
-            self->maPacketDesc[i].pContext = &self->mauPacketState[i];
             self->maPacketDesc[i].pBuffer = self->mau8PacketPcm[i];
             self->maPacketDesc[i].BufferSize = 0x1800;
+            self->maPacketDesc[i].pContext = const_cast<PACKET_STATUS *>(&self->mXAudioPacketStatus[i]);
+            self->mXAudioPacketStatus[i] = STATUS_FREE;
         }
         XMemSet(self->mau8PacketPcm, 0, sizeof(self->mau8PacketPcm));
         self->miSubmitPacketIndex = 0;
         self->miWritePacketIndex = 0;
-        self->mpPacketEvent = XAudioCreateEvent(0, 1);
+        self->mpPacketEvent = XAudioCreateEvent(FALSE, TRUE);
 
         {
-        EA::Thread::Thread lThread;
-        EA::Thread::ThreadParameters lParameters;
-        lParameters.mnPriority = lpSystem->miThreadPriority;
-        lParameters.mnStackSize = lpSystem->muThreadStackSize;
-        lParameters.mnProcessor = lpSystem->mucThreadProcessor;
-        lParameters.mbSuspended = false;
-        lParameters.mpName = "RWAudioCore Dac";
-        EA::Thread::ThreadId lId = lThread.Begin(&Dac::XenonThreadFunc, self,
-            &lParameters, EA::Thread::Thread::GetGlobalRunnableFunctionUserWrapper());
-        u32 luThreadId = reinterpret_cast<u32>(lId);
-        System::SetRwAudioCoreThreadId(lpSystem, &luThreadId);
+            EA::Thread::Thread xenonThreadObject;
+            EA::Thread::ThreadParameters threadParam;
+            threadParam.mnPriority = self->mpSystemUseGetSystemAccessor->miThreadPriority;
+            threadParam.mnStackSize = self->mpSystemUseGetSystemAccessor->muThreadStackSize;
+            threadParam.mnProcessor = self->mpSystemUseGetSystemAccessor->mucThreadProcessor;
+            threadParam.mbSuspended = false;
+            threadParam.mpName = "RWAudioCore Dac";
+            u32 threadId = reinterpret_cast<u32>(xenonThreadObject.Begin(&Dac::XenonThreadFunc, self, &threadParam,
+                EA::Thread::Thread::GetGlobalRunnableFunctionUserWrapper()));
+            System::SetRwAudioCoreThreadId(self->mpSystemUseGetSystemAccessor, &threadId);
         }
+
         XAudioSourceVoice_Start(self->mpXAudioVoice, 0);
     }
     return true;
@@ -377,80 +331,84 @@ bool Dac::CreateInstance(PlugIn* instance, void* /*context*/)
 // =====================================================================================
 // Event (vt[1]) == EventEvent @0x82BA27F0 -- the engine event entry.
 // =====================================================================================
-void Dac::EventEvent(int aiEventId, void *apParam)
+void Dac::EventEvent(int event, void *pParameterBuffer)
 {
-    System *lpSystem = mpSystemUseGetSystemAccessor;   // lwz 4(r3)
+    System *pSystem = mpSystemUseGetSystemAccessor;
 
-    if (aiEventId == 0)
+    if (event == EVENT_ENUMERATEMODE)
     {
-        // Mode query (in place, no deferral): support flag + name for a mode index.
-        DacModeQuery *lpQuery = static_cast<DacModeQuery *>(apParam);
-        int liMode = static_cast<int>(lpQuery->mfModeIndex);   // fctiwz
-        lpQuery->mfSupported = 0.0f;
-   // no bounds check -- console
-        for (u32 luEntry = 0; luEntry < sCapNumModes; ++luEntry)
+        EnumerateModeParams *pParams = static_cast<EnumerateModeParams *>(pParameterBuffer);
+        pParams->pModeName = sModeNames[static_cast<int>(pParams->mode)];
+        pParams->isSupported = 0.0f;
+        for (int i = 0; i < sCapNumModes; ++i)
         {
-            if (liMode == sCapModes[luEntry])
+            if (pParams->mode == sCapModes[i])
             {
-                lpQuery->mfSupported = 1.0f;
+                pParams->isSupported = 1.0f;
                 break;
             }
         }
-        // (The console leaves its r3 passthrough; every caller discards it.)
-        return;
     }
-
-    if (aiEventId == 1 || aiEventId == 2)
+    else if (event == EVENT_SETMODE)
     {
-        // Deferred value command (console 12 bytes): {handler, this, *param}.
-        DacValueCommand *lpCommand = reinterpret_cast<DacValueCommand *>(
-            lpSystem->mpDeferredRingBase + lpSystem->muDeferredRingCursor);
-        lpSystem->muDeferredRingCursor += static_cast<u32>(sizeof(DacValueCommand));
-        lpCommand->handler = (aiEventId == 1) ? &Dac::SetModeHandler
-                                                : &Dac::SetSampleRateHandler;
-        lpCommand->pObject = this;
-        lpCommand->mfValue = *static_cast<f32 *>(apParam);   // the copied word
-        return;
+        SetModeCommand *pCommand = static_cast<SetModeCommand *>(pSystem->GetCommandSlot(sizeof(SetModeCommand)));
+        pCommand->handler = &Dac::SetModeHandler;
+        pCommand->pObject = this;
+        *static_cast<SetModeParams *>(pCommand) = *static_cast<SetModeParams *>(pParameterBuffer);
     }
-
-    // Every other id (console: 3 == start, else stop): deferred 8-byte command.
-    Command *lpCommand = reinterpret_cast<Command *>(
-        lpSystem->mpDeferredRingBase + lpSystem->muDeferredRingCursor);
-    lpSystem->muDeferredRingCursor += static_cast<u32>(sizeof(Command));
-    lpCommand->pObject = this;
-    lpCommand->handler = (aiEventId == 3) ? &Dac::StartHandler : &Dac::StopHandler;
+    else if (event == EVENT_SETSAMPLERATE)
+    {
+        SetSampleRateCommand *pCommand =
+            static_cast<SetSampleRateCommand *>(pSystem->GetCommandSlot(sizeof(SetSampleRateCommand)));
+        pCommand->handler = &Dac::SetSampleRateHandler;
+        pCommand->pObject = this;
+        *static_cast<SetSampleRateParams *>(pCommand) = *static_cast<SetSampleRateParams *>(pParameterBuffer);
+    }
+    else
+    {
+        if (event == EVENT_START)
+        {
+            Command *pCommand = pSystem->GetCommandSlot(sizeof(Command));
+            pCommand->handler = &Dac::StartHandler;
+            pCommand->pObject = this;
+        }
+        else
+        {
+            Command *pCommand = pSystem->GetCommandSlot(sizeof(Command));
+            pCommand->handler = &Dac::StopHandler;
+            pCommand->pObject = this;
+        }
+    }
 }
 
 // =====================================================================================
 // StartImmediate @0x82B96DC8 (raw-XEX recovery) / StopImmediate @0x82B96E38.
 // =====================================================================================
-Dac *Dac::StartImmediate(Dac *self)
+void Dac::StartImmediate()
 {
     if (!sStarted)
     {
-        sStartRequested = 1;   // arm the 128-frame up-ramp
-        if (!sExternalDacMode)
+        sStartRequested = 1;   // arms the 128-sample ramp
+        if (!sProcessingMode)
         {
-            if (self->mpXAudioVoice)
-                XAudioSourceVoice_SetVolume(self->mpXAudioVoice, 1.0f);
+            if (mpXAudioVoice)
+                XAudioSourceVoice_SetVolume(mpXAudioVoice, 1.0f);
         }
         sStarted = 1;
     }
-    return self;
 }
 
-Dac *Dac::StopImmediate(Dac *self)
+void Dac::StopImmediate()
 {
     if (sStarted)
     {
         sStarted = 0;
-        if (!sExternalDacMode)
+        if (!sProcessingMode)
         {
-            if (self->mpXAudioVoice)
-                XAudioSourceVoice_SetVolume(self->mpXAudioVoice, 0.0f);
+            if (mpXAudioVoice)
+                XAudioSourceVoice_SetVolume(mpXAudioVoice, 0.0f);
         }
     }
-    return self;
 }
 
 // =====================================================================================
@@ -461,7 +419,7 @@ int Dac::StartHandler(Command *apCommand)   // @0x82B9DCF0 (raw-XEX recovery)
 {
     if (!sStarted)
     {
-        StartImmediate(static_cast<Dac *>(apCommand->pObject));
+        static_cast<Dac *>(apCommand->pObject)->StartImmediate();
         sCpuLoadBalancer.Reset();
         sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart = GetCpuCycle();
     }
@@ -472,7 +430,7 @@ int Dac::StopHandler(Command *apCommand)    // @0x82B9DD48
 {
     if (sStarted)
     {
-        StopImmediate(static_cast<Dac *>(apCommand->pObject));
+        static_cast<Dac *>(apCommand->pObject)->StopImmediate();
         sCpuLoadBalancer.Balance();
     }
     return static_cast<int>(sizeof(Command));   // console li r3, 8
@@ -481,61 +439,58 @@ int Dac::StopHandler(Command *apCommand)    // @0x82B9DD48
 // SetModeHandler @0x82B9DB78 -- pick the best supported mode for the request, walking
 // the preference order {3, 2, 1, 0} from the requested mode's own preference slot;
 // republish the channel count; bounce the output (stop + start) if live.
-int Dac::SetModeHandler(Command *apCommand)
+int Dac::SetModeHandler(Command *pCommand)
 {
-    DacValueCommand *lpCommand = static_cast<DacValueCommand *>(apCommand);
-    Dac *lpDac = static_cast<Dac *>(lpCommand->pObject);
+    SetModeCommand *pSetModeCommand = static_cast<SetModeCommand *>(pCommand);
+    Dac *pDac = static_cast<Dac *>(pSetModeCommand->pObject);
 
-    if (!sCapNumModes)
+    if (sCapNumModes == 0)
     {
-        lpDac->maAttributes[0].f32 = 1.0f;   // no capabilities: park stereo
+        pDac->mAttribute[ATTRIBUTE_GETMODE].f32 = MODE_STEREO;
     }
     else
     {
-        const f32 lfRequested = lpCommand->mfValue;   // lfs 8(r3)
-        const int KAI_PREFERENCE[4] = { 3, 2, 1, 0 };
+        Mode preferredModeOrder[4] = { MODE_5POINT1, MODE_QUAD, MODE_STEREO, MODE_MONO };
 
-        // The requested mode's slot in the preference order (0 when absent).
-        int liStart = 0;
-        for (int liSlot = 0; liSlot < 4; ++liSlot)
+        // The requested mode's place in the preference order, the first when it has none.
+        bool found = false;
+        int start = 0;
+        for (int i = 0; i < 4; ++i)
         {
-            if (lfRequested == static_cast<f32>(KAI_PREFERENCE[liSlot]))
+            if (pSetModeCommand->mode == preferredModeOrder[i])
             {
-                liStart = liSlot;
+                start = i;
                 break;
             }
         }
 
-        // First preference from that slot onward that the capability list carries.
-        bool lbMatched = false;
-        for (int liSlot = liStart; liSlot < 4 && !lbMatched; ++liSlot)
+        for (; start < 4 && !found; ++start)
         {
-            for (u32 luEntry = 0; luEntry < sCapNumModes; ++luEntry)
+            for (int j = 0; j < sCapNumModes; ++j)
             {
-                if (KAI_PREFERENCE[liSlot] == sCapModes[luEntry])
+                if (preferredModeOrder[start] == sCapModes[j])
                 {
-                    lpDac->maAttributes[0].f32 =
-                        static_cast<f32>(KAI_PREFERENCE[liSlot]);
-                    lbMatched = true;
+                    pDac->mAttribute[ATTRIBUTE_GETMODE].f32 = preferredModeOrder[start];
+                    found = true;
                     break;
                 }
             }
         }
 
-        sChannels = SKAU8_MODE_CHANNELS[static_cast<int>(lpDac->maAttributes[0].f32)];
+        sChannels = sDacModeToChannelMap[static_cast<int>(pDac->mAttribute[ATTRIBUTE_GETMODE].f32)];
         if (sStarted)
         {
-            StopImmediate(lpDac);
-            StartImmediate(lpDac);
+            pDac->StopImmediate();
+            pDac->StartImmediate();
         }
     }
-    return static_cast<int>(sizeof(DacValueCommand));   // console li r3, 0xC
+    return sizeof(SetModeCommand);
 }
 
 // SetSampleRateHandler @0x82B9DCE8 -- consume the record (only 48 kHz exists).
 int Dac::SetSampleRateHandler(Command * /*apCommand*/)
 {
-    return static_cast<int>(sizeof(DacValueCommand));   // console li r3, 0xC
+    return sizeof(SetSampleRateCommand);   // console li r3, 0xC
 }
 
 // =====================================================================================
@@ -545,23 +500,31 @@ int Dac::SetSampleRateHandler(Command * /*apCommand*/)
 // (it can change under SetModeHandler) -- reproduced. (The console r3 return is
 // address-materialisation residue; dropped.)
 // =====================================================================================
-void Dac::RampOutput(Dac * /*self*/, f32 *apFrame, int aiFrames, u8 au8RampUp)
+void Dac::RampOutput(f32 *pData, int numSamples, bool rampUp)
 {
-    u8 lu8Channels = sChannels;
-    f32 *lpEnd = apFrame + static_cast<int>(lu8Channels) * aiFrames;
-    const f32 lfInvFrames = 1.0f / static_cast<f32>(aiFrames);
-    f32 lfCounter = au8RampUp ? 0.0f : static_cast<f32>(aiFrames);
+    f32 *const pEnd = pData + sChannels * numSamples;
+    const f32 step = 1.0f / static_cast<f32>(numSamples);
+    f32 sample = rampUp ? 0.0f : static_cast<f32>(numSamples);
 
-    while (apFrame < lpEnd)
+    if (rampUp)
     {
-        const f32 lfGain = lfCounter * lfInvFrames;
-        for (int liChannel = 0; liChannel < lu8Channels; ++liChannel)
+        while (pData < pEnd)
         {
-            apFrame[liChannel] *= lfGain;
-            lu8Channels = sChannels;   // the console's per-sample re-read
+            for (int channel = 0; channel < sChannels; ++channel)
+                pData[channel] = pData[channel] * (sample * step);
+            pData += sChannels;
+            sample += 1.0f;
         }
-        lfCounter += au8RampUp ? 1.0f : -1.0f;
-        apFrame += lu8Channels;
+    }
+    else
+    {
+        while (pData < pEnd)
+        {
+            for (int channel = 0; channel < sChannels; ++channel)
+                pData[channel] = pData[channel] * (sample * step);
+            pData += sChannels;
+            sample -= 1.0f;
+        }
     }
 }
 
@@ -571,48 +534,44 @@ void Dac::RampOutput(Dac * /*self*/, f32 *apFrame, int aiFrames, u8 au8RampUp)
 // name is the console's; despite it, NO 6->2 fold happens here -- the fold belongs to
 // the platform output leaf.
 // =====================================================================================
-void Dac::XenonDownMix(Dac *self)
+void Dac::XenonDownMix()
 {
-    ReOrderRwAudioCoreToWave(sInterleaveBuffer, self->mpMixer->mpSrcBuffer,
-                             sChannels, Mixer::KU_FRAME_SIZE);
+    ReOrderRwAudioCoreToWave(sInterleaveBuffer, mpMixer->mpSrcBuffer, sChannels, 256);
     if (sStartRequested)
     {
-        RampOutput(self, sInterleaveBuffer, 128, 1);
+        RampOutput(sInterleaveBuffer, 128, true);
         sStartRequested = 0;
     }
-    // The console clips ALL 0x600 floats regardless of the live channel count.
-    ClipFloats(sInterleaveBuffer, -1.0f, 1.0f, 0x600);
+    ClipFloats(sInterleaveBuffer, -1.0f, 1.0f, 256 * 6);
 }
 
 // Process @0x82B97250 -- the descriptor's pProcess (the DAC voice's terminal stage).
 int Dac::Process(Dac *self)
 {
-    XenonDownMix(self);
+    self->XenonDownMix();
     return 1;
 }
 
 // =====================================================================================
 // Mix @0x82B96E80 (raw-XEX recovery) -- one engine mix frame; see Dac.h.
 // =====================================================================================
-int Dac::Mix(Dac *self)
+BufferStatus Dac::Mix()
 {
     sCpuLoadBalancer.Balance();
 
-    System *lpSystem = self->mpSystemUseGetSystemAccessor;
-    sMixerExecuteParams.mfSystemTime = lpSystem->mfSystemTime;         // lfd +0x08
-    sMixerExecuteParams.mpVoiceListNodes = lpSystem->mppVoiceListNodes; // lwz +0x58
-    sMixerExecuteParams.mfSampleRate = 48000.0f;                       // flt_820AA808
-    sMixerExecuteParams.muNumVoices = lpSystem->muActiveVoiceCount;    // lhz +0x10F4
-    // (mu8NumPlugInsRegistered is NOT written -- faithful.)
-    sMixerExecuteParams.mbVerifyFloats =
-        (System::GetInstance()->maucDebugFeatures[2] != 0) ? 1 : 0;             // lbz +0x10FD fold
+    sMixerExecuteParams.mfSystemTime = mpSystemUseGetSystemAccessor->mfSystemTime;
+    sMixerExecuteParams.mpVoiceListNodes = mpSystemUseGetSystemAccessor->mppVoiceListNodes;
+    sMixerExecuteParams.mfSampleRate = 48000.0f;
+    sMixerExecuteParams.muNumVoices = mpSystemUseGetSystemAccessor->muActiveVoiceCount;
+    sMixerExecuteParams.mbVerifyFloats = System::GetInstance()->maucDebugFeatures[2] != 0;
 
-    int liStatus = Mixer::Execute(self->mpMixer, &sMixerExecuteParams);
+    const BufferStatus status = static_cast<BufferStatus>(Mixer::Execute(mpMixer, &sMixerExecuteParams));
 
-    lpSystem->muMixerCpuTicks = self->mpMixer->muMixerCpuCycles;       // +0x3001C -> +0x10D0
-    lpSystem->mfSystemTime = lpSystem->mfSystemTimerPeriod + lpSystem->mfSystemTime;
+    mpSystemUseGetSystemAccessor->muMixerCpuTicks = mpMixer->muMixerCpuCycles;
+    System *pSystem = mpSystemUseGetSystemAccessor;
+    pSystem->mfSystemTime = pSystem->mfSystemTime + pSystem->mfSystemTimerPeriod;
     sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart = GetCpuCycle();
-    return liStatus;
+    return status;
 }
 
 // =====================================================================================
@@ -620,8 +579,8 @@ int Dac::Mix(Dac *self)
 // =====================================================================================
 void Dac::ReleaseEvent()
 {
-    sThreadRunning = 0;
-    if (!sExternalDacMode)
+    gXenonThreadActive = false;
+    if (!sProcessingMode)
     {
         XAudioVoice_Release(mpXAudioVoice);
         mpXAudioVoice = 0;
@@ -631,7 +590,7 @@ void Dac::ReleaseEvent()
     }
     u32 luZeroThreadId = 0;
     System::SetRwAudioCoreThreadId(mpSystemUseGetSystemAccessor, &luZeroThreadId);
-    StopImmediate(this);
+    StopImmediate();
     if (mpMixer)
         mpSystemUseGetSystemAccessor->Free(mpMixer, 0);
 }
@@ -639,7 +598,7 @@ void Dac::ReleaseEvent()
 // ARTIST 82B97208 / 82B97228: XAudio supplies the voice and packet contexts.
 void CALLBACK Dac::XenonProcessCb(LPCXAUDIOVOICEPROCESSCALLBACK pData)
 {
-    if (sThreadRunning)
+    if (gXenonThreadActive)
         XAudioSetEvent(static_cast<Dac *>(pData->pVoiceContext)->mpPacketEvent);
 }
 
@@ -660,59 +619,74 @@ intptr_t Dac::XenonThreadFunc(void *pContext)
 // ARTIST 82B96F40: one execute-commands lock around the packet worker.
 void Dac::XenonThread()
 {
-    System *system = mpSystemUseGetSystemAccessor;
-    system->ExecuteCommandsLock();
-    while (sThreadRunning)
+    System *pSystem = mpSystemUseGetSystemAccessor;
+    pSystem->ExecuteCommandsLock();
+
+    while (gXenonThreadActive)
     {
         XAudioWaitForSingleObject(mpPacketEvent, static_cast<DWORD>(-1), 0);
-        while (mauPacketState[miWritePacketIndex] == 0)
+
+        while (mXAudioPacketStatus[miWritePacketIndex] == STATUS_FREE)
         {
-            if (!sThreadRunning)
+            if (!gXenonThreadActive)
                 break;
-            // 82B6A9C8: Profiler::Start stores GetCpuCycle at +0x1C.
+
             spProfiler->Start();
-            const bool wasStarted = sStarted != 0;
-            if (wasStarted)
-                sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart = GetCpuCycle();
-            system->ExecuteCommands();
-            if (!sThreadRunning)
-                goto unlock;
-            if (wasStarted && sStarted)
+
+            if (!sStarted)
             {
-                int status = Mix(this);
-                XAUDIOPACKET &packet = maPacketDesc[miWritePacketIndex];
-                if (status == 1)
-                    XMemCpy(packet.pBuffer, sInterleaveBuffer, 0x1800);
-                else
-                    XMemSet(packet.pBuffer, 0, 0x1800);
-                mauPacketState[miWritePacketIndex] = 1;
-                while (mauPacketState[miSubmitPacketIndex] == 1)
-                {
-                    XAUDIOSOURCESTATE state;
-                    XAudioVoice_GetVoiceState(mpXAudioVoice, &state);
-                    if (!(state & XAUDIOSOURCESTATE_READYPACKET))
-                        break;
-                    mauPacketState[miSubmitPacketIndex] = 2;
-                    XAudioSourceVoice_SubmitPacket(mpXAudioVoice,
-                        &maPacketDesc[miSubmitPacketIndex], 0);
-                    if (++miSubmitPacketIndex == 2)
-                        miSubmitPacketIndex = 0;
-                }
-                if (++miWritePacketIndex == 2)
-                    miWritePacketIndex = 0;
+                pSystem->ExecuteCommands();
+                if (!gXenonThreadActive)
+                    goto xenonterminate;
             }
+            else
+            {
+                sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart = GetCpuCycle();
+                pSystem->ExecuteCommands();
+                if (!gXenonThreadActive)
+                    goto xenonterminate;
+
+                if (sStarted)
+                {
+                    const BufferStatus status = Mix();
+                    void *pBuffer = const_cast<void *>(maPacketDesc[miWritePacketIndex].pBuffer);
+                    if (status == BUFFERSTATUS_AVAILABLE)
+                        XMemCpy(pBuffer, sInterleaveBuffer, 0x1800);
+                    else
+                        XMemSet(pBuffer, 0, 0x1800);
+                    mXAudioPacketStatus[miWritePacketIndex] = STATUS_READY;
+
+                    while (mXAudioPacketStatus[miSubmitPacketIndex] == STATUS_READY)
+                    {
+                        XAUDIOSOURCESTATE voiceState;
+                        XAudioVoice_GetVoiceState(mpXAudioVoice, &voiceState);
+                        if (!(voiceState & XAUDIOSOURCESTATE_READYPACKET))
+                            break;
+
+                        mXAudioPacketStatus[miSubmitPacketIndex] = STATUS_SUBMITTED;
+                        XAudioSourceVoice_SubmitPacket(mpXAudioVoice, &maPacketDesc[miSubmitPacketIndex], 0);
+                        if (++miSubmitPacketIndex == 2)
+                            miSubmitPacketIndex = 0;
+                    }
+
+                    if (++miWritePacketIndex == 2)
+                        miWritePacketIndex = 0;
+                }
+            }
+
             if (!sStarted)
             {
                 spProfiler->End();
                 break;
             }
-            const u32 now = GetCpuCycle();
-            sCpuLoadBalancer.mOverheadCounter.mCpuCycles += now - sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart;
+
+            sCpuLoadBalancer.mOverheadCounter.mCpuCycles += GetCpuCycle() - sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart;
             spProfiler->End();
         }
     }
-unlock:
-    system->ExecuteCommandsUnlock();
+
+xenonterminate: // the audio PDB's label
+    pSystem->ExecuteCommandsUnlock();
 }
 
 // =====================================================================================
@@ -720,7 +694,7 @@ unlock:
 // PC-home accessors over this TU's statics -- the console equivalents are the direct
 // static reads XenonThread performs in-TU.
 // =====================================================================================
-u8 DacIsEngineRunning() { return sThreadRunning; }
+u8 DacIsEngineRunning() { return gXenonThreadActive; }
 u8 DacIsStarted() { return sStarted; }
 const f32 *DacGetInterleaveBuffer() { return sInterleaveBuffer; }
 u8 DacGetChannelCount() { return sChannels; }

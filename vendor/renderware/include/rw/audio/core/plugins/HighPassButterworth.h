@@ -35,7 +35,7 @@
 // so the +0xNN annotations below are the X360 (32-bit) offsets and are DOCUMENTARY only --
 // only the member ORDER is load-bearing and every access is by name (same rule the Iir2*
 // shapes and Limiter1 state). The embedded Butterworth is located at run time through the
-// stored relative offset muButterworthOffset, so it stays self-consistent on x64. GetSize
+// stored relative offset mButterworthOffset, so it stays self-consistent on x64. GetSize
 // returns the X360-faithful `Butterworth::GetSize(order) + 96` (96 = the X360 header size),
 // exactly as the sibling GetSize functions return their X360 size constants.
 // =====================================================================================
@@ -70,11 +70,11 @@ struct PlugInConfig;
 //   +0x30  mfFilterOrder           -- filter order (init 4.0; truncated to int for the
 //                                     Butterworth coefficient design order).
 //   +0x38  mfParam3                -- third design scalar (init 1.0).
-//   +0x40  mfLastCutoffFreq        -- last-applied cutoff (init 15000.0; recompute guard).
-//   +0x48  mfLastFilterOrder       -- last-applied order (recompute guard).
-//   +0x50  mfLastParam3            -- last-applied param3 (recompute guard; note Process
+//   +0x40  mAttributePrevious[0]        -- last-applied cutoff (init 15000.0; recompute guard).
+//   +0x48  mAttributePrevious[1]       -- last-applied order (recompute guard).
+//   +0x50  mAttributePrevious[2]            -- last-applied param3 (recompute guard; note Process
 //                                     never re-latches it -- reproduced faithfully).
-//   +0x58  muButterworthOffset     -- relative offset (from `this`) to the embedded Butterworth.
+//   +0x58  mButterworthOffset     -- relative offset (from `this`) to the embedded Butterworth.
 //   +0x60  mButterworth            -- the embedded cascaded-Butterworth DSP kernel + buffers.
 // -------------------------------------------------------------------------------------
 class PlugInDescRunTime;
@@ -100,15 +100,9 @@ public:
     // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7HighPassButterworth@core@audio@rw@@6B@).
     // The three design attributes: the 8-byte Attribute_t table CreateInstance points mpAttribute at.
     Attribute_t mAttribute[ATTRIBUTE_MAX];     // +0x28 .. +0x3F
-    f32         mfLastCutoffFreq;              // +0x40
-    char        mPad44[0x48 - 0x44];          // +0x44 .. +0x47
-    f32         mfLastFilterOrder;             // +0x48
-    char        mPad4C[0x50 - 0x4C];          // +0x4C .. +0x4F
-    f32         mfLastParam3;                  // +0x50
-    char        mPad54[0x58 - 0x54];          // +0x54 .. +0x57
-    u16         muButterworthOffset;           // +0x58
-    char        mPad5A[0x60 - 0x5A];          // +0x5A .. +0x5F
-    Butterworth mButterworth;                  // +0x60 (LAST member; trailing runtime work buffers)
+    // The X360 audio PDB's Attribute_t mAttributePrevious[ATTRIBUTE_MAX], the last designed values.
+    Attribute_t mAttributePrevious[ATTRIBUTE_MAX]; // +0x40 .. +0x57
+    u16         mButterworthOffset;            // +0x58 -- the kernel follows the object, 8-byte aligned
 
 private:
     static u32 GetSize(PlugInConfig *config);

@@ -30,7 +30,7 @@
 #include "rw/audio/core/Mixer.h"    // the process context (mpFormat -> mfSampleRate)
 
 #include <cmath>
-#include <cstddef> // offsetof // std::pow (the console's sub_82C09970 == the CRT pow core)
+#include <cstddef> // offsetof
 
 namespace rw
 {
@@ -39,40 +39,23 @@ namespace audio
 namespace core
 {
 
-
-// CreateInstance immediates. The first two are the vendor's INIT_THRESHOLD (120 dB) and
-// INIT_RELEASETIME; the third is CHANNELMODE_GROUPED as a float.
-static const f32 KF_INIT_THRESHOLD = 120.0f;   // flt_82004A28 (vendor INIT_THRESHOLD)
-static const f32 KF_INIT_RELEASETIME = 0.1f;   // flt_8215BF00 (vendor INIT_RELEASETIME)
-static const f32 KF_ONE = 1.0f;                // flt_82001C98
-static const f32 KF_ZERO = 0.0f;               // flt_82001CC0
-
-// Process/Configure immediates, every one re-read from the decrypted XEX big-endian at
-// file_off = 0x3000 + vaddr - 0x82000000 (bytes in the decode report):
-static const f32 KF_MAX_THRESHOLD = 20.0f;     // flt_820054CC -- vendor MAX_THRESHOLD; at or
-                                               //   above this dB the limiter switches OFF
-static const f32 KF_MAX_RELEASETIME = 10.0f;   // flt_8215BF14 -- vendor MAX_RELEASETIME
-static const f32 KF_DB_SCALE_AND_ATTACK = 0.05f; // flt_820047C8 -- ONE constant serving two
-                                               //   roles: the 1/20 dB exponent scale AND the
-                                               //   vendor ATTACKTIME (a fixed 50 ms attack)
-static const f64 KD_TEN = 10.0;                // dbl_8202D7F8 -- the pow base
-static const f32 KF_THRESHOLD_OFF_SCALE = 0.95f; // flt_82004FDC (0x3F733333) -- the
-                                               //   threshold-off hysteresis multiplier
-static const f32 KF_COMP_EXPONENT = -0.9f;     // flt_8200D5A4 (0xBF666666) -- the fixed
-                                               //   LIMITER_RATIO exponent: 1/10 - 1
-static const f32 KF_HALF = 0.5f;               // flt_82001DA0 -- the round-half bias
+const f32 Limiter1::LIMITER_RATIO = 10.0f;
+const f32 Limiter1::ATTACKTIME = 0.05f;         // 0x820047C8
+const f32 Limiter1::INIT_RELEASETIME = 0.1f;    // 0x8215BF00
+const f32 Limiter1::MAX_RELEASETIME = 10.0f;    // 0x8215BF14
 
 namespace
 {
-    // The console's round-half-away-from-zero idiom: bias by +/-0.5 then fctiwz (truncate
-    // toward zero). NaN takes the +0.5 arm because `blt` is false when unordered.
-    // CONSOLE-SEMANTICS NOTE: fctiwz saturates on out-of-range/NaN where a C++ cast is
-    // undefined; over Limiter1's real domain (a finite positive sample rate and a clamped
-    // finite attribute) the two agree exactly.
+    // Rounds half away from zero. The audio PDB's line table gives each rounding in Configure one source line
+    // (limiter1process.cpp 111 and 112), so it is an inline function; no build gives its name.
     s32 RoundHalfAwayFromZero(f32 afValue)
     {
-        const f32 lfBiased = (afValue < 0.0f) ? (afValue - KF_HALF) : (afValue + KF_HALF);
-        return static_cast<s32>(lfBiased);
+        s32 result;
+        if (afValue >= 0.0f)
+            result = static_cast<s32>(afValue + 0.5f);
+        else
+            result = static_cast<s32>(afValue - 0.5f);
+        return result;
     }
 }
 
@@ -140,17 +123,14 @@ bool Limiter1::CreateInstance(PlugIn* instance, void* /*context*/)
     // Reference plugin.h:1776; ARTIST calls the out-of-line instance (li r4,0x28; bl 0x82BA1418).
     Initialize(self, offsetof(Limiter1, mAttribute));
 
-    // Each attribute's initial value is ALSO written to its Process-side cache (+0x90..) so
-    // the first Process sees "unchanged" only if the sample rate matches too -- the caches
-    // are the change-detect snapshot, not defaults.
-    self->mAttribute[ATTRIBUTE_SETTHRESHOLD].f32   = KF_INIT_THRESHOLD;   // stfs @ +0x28 (120.0)
-    self->mLastThreshold                                = KF_INIT_THRESHOLD;   // stfs @ +0x90
-    self->mState                                        = STATE_OFF;           // stw  @ +0xA0
-    self->mAttribute[ATTRIBUTE_SETCHANNELMODE].f32  = KF_ONE;              // stfs @ +0x38 (GROUPED)
-    self->mAttribute[ATTRIBUTE_SETRELEASETIME].f32  = KF_INIT_RELEASETIME; // stfs @ +0x30 (0.1)
-    self->mLastReleaseTime                              = KF_INIT_RELEASETIME; // stfs @ +0x94
-    self->mLastChannelMode                              = KF_ONE;              // stfs @ +0x98
-    self->mLastSampleRate                               = KF_ZERO;             // stfs @ +0x9C
+    self->mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 = INIT_THRESHOLD;
+    self->mAttribute[ATTRIBUTE_SETRELEASETIME].f32 = INIT_RELEASETIME;
+    self->mAttribute[ATTRIBUTE_SETCHANNELMODE].f32 = 1.0f;
+    self->mLastThreshold = INIT_THRESHOLD;
+    self->mLastReleaseTime = INIT_RELEASETIME;
+    self->mLastChannelMode = 1.0f;
+    self->mLastSampleRate = 0.0f;
+    self->mState = STATE_OFF;
     return true;
 }
 
@@ -163,43 +143,29 @@ bool Limiter1::CreateInstance(PlugIn* instance, void* /*context*/)
 // the 0.95 hysteresis for the off threshold, a FIXED 50 ms attack, the attribute-driven
 // release, and the grouped/independent channel flag.
 // -------------------------------------------------------------------------------------
-void Limiter1::Configure(f32 afSampleRate)
+void Limiter1::Configure(f32 sampleRate)
 {
-    // Clamp mAttribute[1] into [0, 10]. Both compares are fcmpu + a "not LT"/"not GT"
-    // branch, so a NaN release time takes BOTH branch-arounds and is left UNCHANGED.
-    const f32 lfReleaseSeconds = mAttribute[ATTRIBUTE_SETRELEASETIME].f32;
-    if (lfReleaseSeconds < KF_ZERO)
-        mAttribute[ATTRIBUTE_SETRELEASETIME].f32 = KF_ZERO;            // stfs @ +0x30
-    else if (lfReleaseSeconds > KF_MAX_RELEASETIME)
-        mAttribute[ATTRIBUTE_SETRELEASETIME].f32 = KF_MAX_RELEASETIME; // stfs @ +0x30
+    if (mAttribute[ATTRIBUTE_SETRELEASETIME].f32 < 0.0f)
+        mAttribute[ATTRIBUTE_SETRELEASETIME].f32 = 0.0f;
+    else if (mAttribute[ATTRIBUTE_SETRELEASETIME].f32 > MAX_RELEASETIME)
+        mAttribute[ATTRIBUTE_SETRELEASETIME].f32 = MAX_RELEASETIME;
 
-    // thresholdOn = 10 ^ (thresholdDb / 20), through the CRT's DOUBLE pow core with the
-    // exponent single-rounded first (fmuls) and the result narrowed after (frsp). The two
-    // rounding points are load-bearing -- do not fold this into an algebraically equal exp.
-    const f32 lfDbExponent =
-        mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 * KF_DB_SCALE_AND_ATTACK; // fmuls
-    const f32 lfThresholdOn =
-        static_cast<f32>(std::pow(KD_TEN, static_cast<f64>(lfDbExponent)));        // pow + frsp
-    const f32 lfThresholdOff = lfThresholdOn * KF_THRESHOLD_OFF_SCALE;             // fmuls (0.95)
+    const f32 thresholdOn = static_cast<f32>(pow(10.0, static_cast<f64>(mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 * 0.05f)));
+    const f32 thresholdOff = thresholdOn * 0.95f;
+    const f32 compExponent = 1.0f / LIMITER_RATIO - 1.0f;
 
-    // The FIXED 50 ms attack. NOTE (divergence from the sibling Compressor1::Configure):
-    // Limiter1 does NOT promote a zero attack to one -- only the release below is repaired.
-    const s32 liAttackSamples =
-        RoundHalfAwayFromZero(afSampleRate * KF_DB_SCALE_AND_ATTACK);
+    const s32 attackSamples = RoundHalfAwayFromZero(sampleRate * ATTACKTIME);
+    s32 releaseSamples = RoundHalfAwayFromZero(sampleRate * mAttribute[ATTRIBUTE_SETRELEASETIME].f32);
+    if (releaseSamples == 0)
+        releaseSamples = 1;
 
-    // The attribute-driven release, re-read AFTER the clamp above. A zero result becomes 1
-    // so the callee's `exponent / releaseSamples` step cannot divide by zero.
-    s32 liReleaseSamples = RoundHalfAwayFromZero(
-        afSampleRate * mAttribute[ATTRIBUTE_SETRELEASETIME].f32);
-    if (liReleaseSamples == 0)
-        liReleaseSamples = 1;
+    bool groupChannels;
+    if (mAttribute[ATTRIBUTE_SETCHANNELMODE].f32 == CHANNELMODE_GROUPED)
+        groupChannels = true;
+    else
+        groupChannels = false;
 
-    // CHANNELMODE_GROUPED is an EXACT 1.0 test: any other value -- NaN included -- is
-    // CHANNELMODE_INDEPENDENT (the console's `beq` is false when unordered).
-    const bool groupChannels = mAttribute[ATTRIBUTE_SETCHANNELMODE].f32 == KF_ONE;
-
-    mCompressorLimiter1.Configure(lfThresholdOn, lfThresholdOff,
-                                  KF_COMP_EXPONENT, liAttackSamples, liReleaseSamples,
+    mCompressorLimiter1.Configure(thresholdOn, thresholdOff, compExponent, attackSamples, releaseSamples,
                                   groupChannels);
 }
 

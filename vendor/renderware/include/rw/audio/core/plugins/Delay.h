@@ -14,9 +14,7 @@
 // pre-roll (Schroeder RT60 form d - d*5/log10(g)).
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
-// authoritative for every member offset and store. There is NO LegacySrc reference source, NO
-// DecFIGS DWARF, and NO X360 audio PDB entry for this TU, so each offset below is
-// grounded directly in the disassembly of the bodied member functions:
+// authoritative for every member offset and store; the X360 audio PDB gives the class shape:
 //   GetSize                @0x82B96A38 -> 184 (0xB8)
 //   Delay (ctor)           @0x82B9DD90
 //   GetPpuTicksEvent       @0x82B9DDE0
@@ -30,23 +28,18 @@
 // Lowercase rw::audio:: namespaces match the third-party middleware API (per
 // CXX_NAMING_CONVENTIONS: lowercase namespaces are acceptable to match a third-party API).
 //
-// The PlugIn base sub-object is embedded (composition, not inheritance) as a PlugInBaseView
-// at +0x00..+0x23 -- the same idiom Gain / the Iir2* shapes / ReverbModel1 use so the data
-// offsets are not shifted by a compiler-inserted vptr. +0x00 is the installed v-table word;
-// mBase.mpAttributes (+0x0C) is pointed at the first input attribute (mfDelayTime @+0x28) so
-// the base SetAttribute writes land there; the input-channel count lives in mBase.mbFlag20
-// (+0x20). mBase.mLatencyInSamples/mDecaySamples (+0x14/+0x18) cache the latency + decay tail (see
-// UpdateLatencyAndDecay).
+// It derives from PlugIn: the constructor installs the vtable 0x8217F58C, and the X360 audio PDB
+// gives the class, its members and its virtual overrides.
 //
 // The embedded DelayFilter / DelayLine / TimerHandle widen on the x64 PC target (they carry
 // pointer members), so the +0xNN annotations below are the X360 (32-bit) offsets and are
 // documentary only -- only the member ORDER is load-bearing, and every access is by name.
-// GetSize returns the X360 constant 184, not sizeof(Delay).
 // =====================================================================================
 
 #include "types.hpp" // f32, s32, u8, u32
 
-#include "rw/audio/core/Iir2Filters.h" // PlugInBaseView / AudioProcessContext
+#include "rw/audio/core/Mixer.h"
+#include "rw/audio/core/PlugIn.h"
 #include "rw/audio/core/DelayFilter.h" // DelayFilter
 #include "rw/audio/core/DelayLine.h"   // DelayLine
 #include "rw/audio/core/TimerHandle.h" // TimerHandle
@@ -58,54 +51,55 @@ namespace audio
 namespace core
 {
 
-class System; // owning rwaudio sub-system (PlugIn.h) -- used only through the .cpp
+struct PlugInConfig;
 
-// -------------------------------------------------------------------------------------
-// Delay -- the X360 layout (console sizeof 0xB8 == 184; the host widens the base
-// view's pointers, and GetSize returns host sizeof -- the stage-carve audit).
-//
-// One feedback DelayLine (mDelayLine) coloured by one DelayFilter (mFilter), reconfigured by
-// a profiling TimerHandle (mTimer). mState is the crossfade machine: 0 = idle/priming,
-// 1 = running, 2 = re-delaying (waiting for enough valid samples), >=3 = inert.
-// -------------------------------------------------------------------------------------
-class Delay
+class Delay : public PlugIn
 {
 public:
-    // ---- factory / v-table surface ----
-    static int    GetSize();                                       // @0x82B96A38 (X360 184; host sizeof)
-    static Delay *Delay_ctor(Delay *self);                         // @0x82B9DD90
-    static u32    GetPpuTicksEvent(Delay *self);                   // @0x82B9DDE0
-    static int    CreateInstance(Delay *self, f32 *pMaxDelayTime); // @0x82BA2918
+    enum Attribute
+    {
+        ATTRIBUTE_SETDELAYTIME = 0,
+        ATTRIBUTE_SETFEEDBACK = 1,
+        ATTRIBUTE_MAX = 2
+    };
 
-    // `vector deleting destructor' @0x82B9DDE8 -- destruct the embedded TimerHandle (trivial /
-    // folded to the image's shared empty thunk 0x82AD5078) and DelayLine, reinstall the base
-    // PlugIn v-table, then free when (flags & 1). See the .cpp for the STUB resolution.
-    static void  *VectorDeletingDestructor(Delay *self, char flags);
+    struct ConstructorParams
+    {
+        f32 maxDelaySeconds;
+    };
 
-    // ---- per-frame processing / configuration ----
-    static BufferStatus Process(PlugIn *plugIn, Mixer *ctx, bool discontinuity);  // @0x82BA2A08
-    void UpdateLatencyAndDecay();              // @0x82B9DE50
-    static void   RwacTimerClient(void *context, f32 time);       // @0x82B972C8
-    void ReleaseEvent();                      // @0x82B97278
+    enum FilterState
+    {
+        FILTERSTATE_OFF = 0,
+        FILTERSTATE_ON = 1,
+        FILTERSTATE_PENDING = 2, // waits until the line holds enough valid samples
+        MAX_STATES = 3
+    };
 
-    // ---- layout (X360 offsets documentary; access by name) ----
-    PlugInBaseView mBase;                 // +0x00 .. +0x23 (mbFlag20 @+0x20 = input channels)
-    char       mPad24[0x28 - 0x24];       // +0x24 .. +0x27
-    // ---- input attributes (8-byte-stride attribute table; base = &mfDelayTime) ----
-    f32        mfDelayTime;               // +0x28 -- live delay time, seconds (attribute 0)
-    char       mPad2C[0x30 - 0x2C];       // +0x2C
-    f32        mfFeedback;                // +0x30 -- feedback gain (attribute 1)
-    char       mPad34[0x38 - 0x34];       // +0x34
-    // ---- crossfade / run state ----
-    s32        mState;                    // +0x38 -- crossfade machine (0/1/2, >=3 inert)
-    f32        mfSampleRate;              // +0x3C -- internal rate, 48000 (RwacTimerClient latch)
-    f32        mfMaxDelayTime;            // +0x40 -- max delay time, seconds (ctor param / sizing)
-    // ---- embedded processing objects ----
-    DelayFilter mFilter;                  // +0x44 -- feedback filter (mfFeedback @+0x54)
-    DelayLine   mDelayLine;               // +0x5C -- delay ring (miReadPosition @+0x84)
-    TimerHandle mTimer;                   // +0x98 -- profiling / reconfigure timer (mCpuTicks @+0xA8)
-    u8         mbActive;                  // +0xB0 -- the reconfigure timer is registered
-    char       mPadB1[0xB8 - 0xB1];       // +0xB1 (X360 sizeof 0xB8 == 184)
+    static PlugInDescRunTime *GetPlugInDescRunTime();
+    static u32 GetSize(PlugInConfig *) { return sizeof(Delay); }  // @0x82B96A38 (184)
+    static bool CreateInstance(PlugIn *pPlugIn, void *pConstructorParams); // @0x82BA2918
+    static BufferStatus Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity);  // @0x82BA2A08
+    static void RwacTimerClient(void *context, f32 time);         // @0x82B972C8
+
+    virtual void ReleaseEvent();                                  // @0x82B97278
+    virtual unsigned int GetPpuTicksEvent() const { return mTimerHandle.mCpuTicks; } // @0x82B9DDE0
+
+private:
+    static ChannelMapPair sChannelMaps[];
+    static ParameterDescRunTime sParameterDescRunTime[];
+    static PlugInDescRunTime sPlugInDescRunTime;
+
+    void UpdateLatencyAndDecay();                                 // @0x82B9DE50
+
+    Attribute_t mAttribute[ATTRIBUTE_MAX]; // +0x28
+    FilterState mFilterState;              // +0x38
+    f32 mSampleRate;                       // +0x3C
+    f32 mMaxDelaySeconds;                  // +0x40
+    DelayFilter mDelayFilter;              // +0x44
+    DelayLine mDelayLine;                  // +0x5C
+    TimerHandle mTimerHandle;              // +0x98
+    u8 mTimerAdded;                        // +0xB0
 };
 
 } // namespace core

@@ -29,6 +29,7 @@
 #include "types.hpp"
 #include <xtl.h>
 #include <xaudio.h>
+#include "rw/audio/core/Mixer.h" // BufferStatus
 #include "rw/audio/core/PlugIn.h" // PlugIn (the base header the console instance shares)
 
 namespace rw
@@ -51,6 +52,63 @@ class Mixer;
 class Dac : public PlugIn
 {
 public:
+    // The X360 audio PDB's enums and event records.
+    enum Mode
+    {
+        MODE_MONO = 0,
+        MODE_STEREO = 1,
+        MODE_QUAD = 2,
+        MODE_5POINT1 = 3,
+        MODE_7POINT1 = 4,
+        MODE_PROLOGIC2 = 5,
+        MODE_MAX = 6
+    };
+
+    enum Attribute
+    {
+        ATTRIBUTE_GETMODE = 0,
+        ATTRIBUTE_GETSAMPLERATE = 1,
+        ATTRIBUTE_GETLATENCY = 2,
+        ATTRIBUTE_MAX = 3
+    };
+
+    enum EventId
+    {
+        EVENT_ENUMERATEMODE = 0,
+        EVENT_SETMODE = 1,
+        EVENT_SETSAMPLERATE = 2,
+        EVENT_START = 3,
+        EVENT_STOP = 4
+    };
+
+    enum PACKET_STATUS
+    {
+        STATUS_FREE = 0,
+        STATUS_READY = 1,
+        STATUS_SUBMITTED = 2,
+        STATUS_MAX = 3
+    };
+
+    struct EnumerateModeParams
+    {
+        f32 mode;
+        f32 isSupported;
+        const char *pModeName;
+    };
+
+    struct SetModeParams
+    {
+        f32 mode;
+    };
+
+    struct SetSampleRateParams
+    {
+        f32 sampleRate;
+    };
+
+    struct SetModeCommand : Command, SetModeParams {};
+    struct SetSampleRateCommand : Command, SetSampleRateParams {};
+
     // vt[1] == EventEvent @0x82BA27F0 -- the engine event entry (PlugIn::Event
     // dispatches here). Event 0 = mode query (writes support + name through apParam);
     // 1/2 = deferred SetMode/SetSampleRate commands; 3/4 = deferred Start/Stop
@@ -89,25 +147,25 @@ public:
     // publish the mixer cycle cost, advance the System sample clock by the frame
     // period, stamp the governor. Returns Execute's status (1 = the interleave buffer
     // will hold a valid frame after the stage walk ran Process; 0 = emit silence).
-    static int Mix(Dac *self);
+    BufferStatus Mix();
 
     // @0x82B97178 -- interleave the Mixer's master SampleBuffer into the static
     // output frame (WAVE speaker order), apply the 128-frame start ramp once after
     // each start, clip to [-1, 1].
-    static void XenonDownMix(Dac *self);
+    void XenonDownMix();
 
     // @0x82B96CB8 -- linear gain ramp over the first `aiFrames` frames of `apFrame`
     // (all live channels): up (0/N..) after a start, down (N/N..) toward a stop. (The
     // console r3 return is address-materialisation residue -- dropped.)
-    static void RampOutput(Dac *self, f32 *apFrame, int aiFrames, u8 au8RampUp);
+    void RampOutput(f32 *pData, int numSamples, bool rampUp);
 
     // @0x82B96DC8 (raw-XEX recovery) -- if stopped: arm the start ramp, (console,
     // non-external: voice volume 1.0), mark started.
-    static Dac *StartImmediate(Dac *self);
+    void StartImmediate();
 
     // @0x82B96E38 -- if started: mark stopped, (console, non-external: voice volume
     // 0.0).
-    static Dac *StopImmediate(Dac *self);
+    void StopImmediate();
 
     // The four deferred-command handlers (replayed by System::ExecuteCommands; each
     // returns its own record's size -- the HOST sizeof, matching the producer's
@@ -123,8 +181,12 @@ public:
     static void CALLBACK XenonPacketCompleteCb(LPCXAUDIOVOICEPACKETCALLBACK pData);
 
     // ---- layout (X360 offsets in comments; x64 widths, by-name access) ----
+    // 0x8215D010 and 0x8215D078.
+    static const f32 sPossibleSampleRates[7];
+    static const u8 sDacModeToChannelMap[MODE_MAX];
+
     Mixer *mpMixer;               // +0x24 -- the 0x30080 mix block (CreateInstance allocates)
-    Attribute_t maAttributes[3];  // +0x28 -- the inline attribute table CreateInstance
+    Attribute_t mAttribute[ATTRIBUTE_MAX];  // +0x28 -- the inline attribute table CreateInstance
                                   //   repoints PlugIn::mpAttribute at: [0] +0x28 the
                                   //   output mode (3.0 == 5.1), [1] +0x30 the sample
                                   //   rate (48000.0), [2] +0x38 (0.0)
@@ -134,7 +196,7 @@ public:
     s32 miWritePacketIndex;       // +0x3048 -- console packet-ring write cursor
     XAUDIOEVENT mpPacketEvent;      // +0x304C -- XAudio packet event
     XAUDIOPACKET maPacketDesc[2];  // +0x3050 -- packet pair
-    u32 mauPacketState[2];        // +0x3100 -- console packet states (0 free / 1
+    volatile PACKET_STATUS mXAudioPacketStatus[2];        // +0x3100 -- console packet states (0 free / 1
                                   //   ready / 2 submitted)
 };
 

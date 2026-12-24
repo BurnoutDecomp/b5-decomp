@@ -57,16 +57,16 @@ bool HighPassFir64::CreateInstance(PlugIn *plugIn, void *)
     CGS_STATIC_ASSERT(sizeof(HighPassFir64) == 0xC0, "ARTIST FIR allocation header");
     CGS_STATIC_ASSERT(offsetof(HighPassFir64, mCoefficients) == 0x30, "ARTIST coefficient table");
     CGS_STATIC_ASSERT(offsetof(HighPassFir64, mFir64Offset) == 0xB8, "ARTIST FIR offset");
-    HighPassFir64 *filter = new (plugIn) HighPassFir64;
-    filter->mpAttribute = filter->mAttribute;
+    HighPassFir64 *filter = static_cast<HighPassFir64 *>(plugIn);
+    Initialize(filter, offsetof(HighPassFir64, mAttribute));
+
     filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 0.0f;
     filter->mLastNormalizedFrequency = 0.0f;
+    filter->SetLatency(FILTER_ORDER / 2);
+    filter->SetDecay(FILTER_ORDER);
 
-    const f32 decay = static_cast<f32>(FILTER_ORDER);
-    const f32 decayDelta = decay - filter->mDecaySamples;
-    filter->mLatencyInSamples = FILTER_ORDER / 2;
-    filter->mpVoice->mfFadeStart = decayDelta + filter->mpVoice->mfFadeStart;
-    filter->mDecaySamples = decay;
+    // ARTIST sizes the kernel here and drops the result.
+    Fir64::GetSize(filter->mOutputChannels, FILTER_ORDER);
 
     // ARTIST aligns the kernel following the derived object to eight bytes.
     const uintptr_t start = reinterpret_cast<uintptr_t>(filter + 1);

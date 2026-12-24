@@ -45,24 +45,11 @@ static PlugInDescRunTime g_Pan2DDesc = {
     0
 };
 
-// Recovered rodata float constants (identified from the pseudocode literals / asm usage).
-static const f32 KF_DEG2RAD     = 0.017453292f; // flt_8217F364 (PI/180)
-static const f32 KF_INV_TWO_PI  = 0.15915494f;  // flt_82001C90 (1 / 2*PI)
-static const f32 KF_TWO_PI      = 6.2831855f;   // flt_82001C94 (2*PI)
-static const f32 KF_PI          = 3.1415927f;   // flt_8215A980
-static const f32 KF_DECLICK_STEP = 0.015625f;   // flt_820ADC00 (1 / GAIN_DECLICK_FRAME_SIZE)
+// The default speaker angles in degrees (0x82F8EEC8 / 0x82F8EECC, the PDB's names).
+static f32 gFrontAngle = 45.0f;
+static f32 gRearAngle = 135.0f;
 
-// The full mixer frame is processed per copy (li r6/r7, 0x100 == MIXER_FRAME_SIZE).
-enum { KI_MIXER_FRAME_SIZE = 256 };
-
-// flt_82F8EEC8 / flt_82F8EECC -- the default speaker azimuth / rear-spread angles (degrees)
-// used by SpeakerConfig when no explicit config was supplied. RECOVERED 2026-08-25
-// (audio-faithfulness wave 4) from the decrypted XEX rodata (file_off 0x3000 + vaddr -
-// 0x82000000 -> 0xF91EC8/0xF91ECC; BE bytes 42 34 00 00 / 43 07 00 00): 45 and 135
-// degrees -- the classic front-pair / rear-pair speaker azimuths. (Formerly declared-only
-// unresolved externals, an honest refusal that also made the TU unlinkable.)
-static const f32 KF_PAN2D_DEFAULT_AZIMUTH = 45.0f;  // flt_82F8EEC8
-static const f32 KF_PAN2D_DEFAULT_SPREAD  = 135.0f; // flt_82F8EECC
+static const f32 KF_DEG2RAD = 0.017453292f; // 0x8217F364
 
 // -------------------------------------------------------------------------------------
 // GetSize @0x82B982C0 -- the plug-in's instance size in bytes.
@@ -115,26 +102,24 @@ void Pan2D::ComputeTransform(int sector, f32 angleA, f32 angleB)
 // -------------------------------------------------------------------------------------
 void Pan2D::SpeakerConfig()
 {
-    f32 spreadRad;
-    if (mbHasConfig)
+    if (mConstructorPresent)
     {
-        mfSpeakerAngle = mfConfigAzimuth * KF_DEG2RAD; // +0x6C
-        spreadRad      = mfConfigSpread * KF_DEG2RAD;
+        mFrontAngle = mConstructorFrontAngle * KF_DEG2RAD;
+        mRearAngle = mConstructorRearAngle * KF_DEG2RAD;
     }
     else
     {
-        mfSpeakerAngle = KF_PAN2D_DEFAULT_AZIMUTH * KF_DEG2RAD;
-        spreadRad      = KF_PAN2D_DEFAULT_SPREAD * KF_DEG2RAD;
+        mFrontAngle = gFrontAngle * KF_DEG2RAD;
+        mRearAngle = gRearAngle * KF_DEG2RAD;
     }
-    mfSpeakerAngle2 = spreadRad; // +0x70
 
-    mfFrontWidth = static_cast<f32>(cos(mfSpeakerAngle)) * 2.0f;              // +0x74
-    mfRearWidth  = static_cast<f32>(cos(KF_PI - mfSpeakerAngle2)) * 2.0f;     // +0x78
+    mFrontProjection = 2.0f * std::cos(mFrontAngle);
+    mRearProjection = 2.0f * std::cos(3.1415927f - mRearAngle); // 0x8215A980
 
-    ComputeTransform(0, -mfSpeakerAngle,  mfSpeakerAngle);
-    ComputeTransform(1,  mfSpeakerAngle,  mfSpeakerAngle2);
-    ComputeTransform(2,  mfSpeakerAngle2, -mfSpeakerAngle2);
-    ComputeTransform(3, -mfSpeakerAngle2, -mfSpeakerAngle);
+    ComputeTransform(0, -mFrontAngle, mFrontAngle);
+    ComputeTransform(1, mFrontAngle, mRearAngle);
+    ComputeTransform(2, mRearAngle, -mRearAngle);
+    ComputeTransform(3, -mRearAngle, -mFrontAngle);
 }
 
 // -------------------------------------------------------------------------------------
@@ -148,15 +133,15 @@ void Pan2D::ComputeZeroRadiusLevels()
     if (mOutputChannels == 6)
         centre = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32; // +0x38
 
-    const f32 front = (1.0f - centre) / mfFrontWidth;     // +0x74
-    const f32 rear  = 1.0f / mfRearWidth;                 // +0x78
+    const f32 front = (1.0f - centre) / mFrontProjection;     // +0x74
+    const f32 rear  = 1.0f / mRearProjection;                 // +0x78
 
     const f32 pairPower = ((front * front) * 2.0f) + ((rear * rear) * 2.0f);
     const f32 norm = 1.0f / sqrtf(pairPower + (centre * centre));
 
-    mfZeroRadiusLevel[0] = mfZeroRadiusLevel[1] = norm * front;
-    mfZeroRadiusLevel[2] = mfZeroRadiusLevel[3] = norm * rear;
-    mfZeroRadiusLevel[4] = norm * centre;
+    mR0Level[0] = mR0Level[1] = norm * front;
+    mR0Level[2] = mR0Level[3] = norm * rear;
+    mR0Level[4] = norm * centre;
 }
 
 // -------------------------------------------------------------------------------------
@@ -166,156 +151,144 @@ void Pan2D::ComputeZeroRadiusLevels()
 // contribution steered through the per-sector rotation matrices (scaled by radius), then
 // renormalises to constant power * master gain.
 // -------------------------------------------------------------------------------------
-void Pan2D::ComputeLevels(Pan2D *self)
+void Pan2D::ComputeLevels()
 {
-    const u8  channels    = self->mOutputChannels; // +0x21
-    const f32 radius      = self->mAttribute[ATTRIBUTE_SETRADIUS].f32;             // +0x30
-    const f32 spread      = self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;             // +0x38
-    const f32 masterLevel = self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;              // +0x40
+    const u32 numOutputChannels = mOutputChannels;
+    const f32 azimuth = mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD;
+    const f32 radius = mAttribute[ATTRIBUTE_SETRADIUS].f32;
+    const f32 centerLevel = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
+    const f32 mainLevel = mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;
+    const f32 lfeLevel = mAttribute[ATTRIBUTE_SETLFELEVEL].f32;
 
-    if (channels == 2)
+    if (numOutputChannels == 2)
     {
-        const f32 pan = static_cast<f32>(sin(self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD));
-        self->mfLevel[0] = sqrtf(1.0f - ((pan + 1.0f) * 0.5f)) * masterLevel;
-        self->mfLevel[1] = sqrtf((pan + 1.0f) * 0.5f) * masterLevel;
+        // Constant-power stereo.
+        const f32 right = (std::sin(azimuth) + 1.0f) * 0.5f;
+        mLevel[0] = sqrtf(1.0f - right) * mainLevel;
+        mLevel[1] = sqrtf(right) * mainLevel;
         return;
     }
 
-    const f32 azimuthRad = self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD;
+    mLevel[5] = lfeLevel;
 
-    // Direct LFE/6th-channel pass-through and the sqrt(1-radius^2) omnidirectional blend.
-    self->mfLevel[5] = self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32;                  // +0xE8 = +0x48
-    const f32 dirScale = sqrtf(1.0f - (radius * radius));
-    self->mfLevel[0] = self->mfZeroRadiusLevel[0] * dirScale;
-    self->mfLevel[1] = self->mfZeroRadiusLevel[1] * dirScale;
-    self->mfLevel[2] = self->mfZeroRadiusLevel[2] * dirScale;
-    self->mfLevel[3] = self->mfZeroRadiusLevel[3] * dirScale;
-    self->mfLevel[4] = self->mfZeroRadiusLevel[4] * dirScale;
+    // The part of the signal without direction.
+    const f32 r0Scale = sqrtf(1.0f - radius * radius);
+    mLevel[0] = mR0Level[0] * r0Scale;
+    mLevel[1] = mR0Level[1] * r0Scale;
+    mLevel[2] = mR0Level[2] * r0Scale;
+    mLevel[3] = mR0Level[3] * r0Scale;
+    mLevel[4] = mR0Level[4] * r0Scale;
 
-    // Wrap the steering angle into [0, 2*PI) relative to the front speaker, then locate the
-    // output sector it falls in and mix the directional contribution through that sector's
-    // rotation matrix.
-    const f32 wrapped = (azimuthRad + self->mfSpeakerAngle) * KF_INV_TWO_PI;
-    const f32 theta   = ((wrapped - static_cast<f32>(floor(static_cast<f64>(wrapped)))) * KF_TWO_PI)
-                        - self->mfSpeakerAngle;
-    const f32 s = static_cast<f32>(sin(theta));
-    const f32 c = static_cast<f32>(cos(theta));
+    // Bring the angle into [-front, 2 pi - front), then add the directional part between the two
+    // speakers around it.
+    const f32 turns = (azimuth + mFrontAngle) * 0.15915494f; // 0x82001C90
+    const f32 angle = (turns - static_cast<f32>(floor(turns))) * 6.2831855f - mFrontAngle; // 0x82001C94
+    const f32 sine = std::sin(angle);
+    const f32 cosine = std::cos(angle);
 
-    if (theta >= self->mfSpeakerAngle)
+    if (angle < mFrontAngle)
     {
-        if (theta >= self->mfSpeakerAngle2)
+        f32 left = mfSectorMatrix[0][0] * sine + mfSectorMatrix[0][1] * cosine;
+        f32 right = mfSectorMatrix[0][2] * sine + mfSectorMatrix[0][3] * cosine;
+        f32 center = 0.0f;
+        if (numOutputChannels == 6)
         {
-            if (theta >= (KF_TWO_PI - self->mfSpeakerAngle2))
-            {
-                // Sector 3 (front-left return).
-                const f32 base0 = self->mfLevel[0];
-                const f32 x = (self->mfSectorMatrix[3][1] * c) + (self->mfSectorMatrix[3][0] * s);
-                const f32 y = (self->mfSectorMatrix[3][3] * c) + (self->mfSectorMatrix[3][2] * s);
-                const f32 inv = 1.0f / sqrtf((y * y) + (x * x));
-                self->mfLevel[2] = (x * inv * radius) + self->mfLevel[2];
-                self->mfLevel[0] = (y * inv * radius) + base0;
-            }
+            // Move the part both sides share to the center speaker.
+            if (left < right)
+                center = left;
             else
-            {
-                // Sector 2 (rear-right).
-                const f32 base2 = self->mfLevel[2];
-                const f32 x = (self->mfSectorMatrix[2][1] * c) + (self->mfSectorMatrix[2][0] * s);
-                const f32 y = (self->mfSectorMatrix[2][3] * c) + (self->mfSectorMatrix[2][2] * s);
-                const f32 inv = 1.0f / sqrtf((y * y) + (x * x));
-                self->mfLevel[3] = (x * inv * radius) + self->mfLevel[3];
-                self->mfLevel[2] = (y * inv * radius) + base2;
-            }
+                center = right;
+            center *= centerLevel;
+            left -= center;
+            right -= center;
+            center *= mFrontProjection;
         }
-        else
-        {
-            // Sector 1 (front-right to rear-right).
-            const f32 base3 = self->mfLevel[3];
-            const f32 x = (self->mfSectorMatrix[1][1] * c) + (self->mfSectorMatrix[1][0] * s);
-            const f32 y = (self->mfSectorMatrix[1][3] * c) + (self->mfSectorMatrix[1][2] * s);
-            const f32 inv = 1.0f / sqrtf((y * y) + (x * x));
-            self->mfLevel[1] = (x * inv * radius) + self->mfLevel[1];
-            self->mfLevel[3] = (y * inv * radius) + base3;
-        }
+        const f32 magnitude = sqrtf(left * left + right * right + center * center);
+        left /= magnitude;
+        right /= magnitude;
+        center /= magnitude;
+        mLevel[0] += left * radius;
+        mLevel[1] += right * radius;
+        mLevel[4] += center * radius;
+    }
+    else if (angle < mRearAngle)
+    {
+        f32 gainA = mfSectorMatrix[1][0] * sine + mfSectorMatrix[1][1] * cosine;
+        f32 gainB = mfSectorMatrix[1][2] * sine + mfSectorMatrix[1][3] * cosine;
+        const f32 magnitude = sqrtf(gainA * gainA + gainB * gainB);
+        gainA /= magnitude;
+        gainB /= magnitude;
+        mLevel[1] += gainA * radius;
+        mLevel[3] += gainB * radius;
+    }
+    else if (angle < 6.2831855f - mRearAngle)
+    {
+        f32 gainA = mfSectorMatrix[2][0] * sine + mfSectorMatrix[2][1] * cosine;
+        f32 gainB = mfSectorMatrix[2][2] * sine + mfSectorMatrix[2][3] * cosine;
+        const f32 magnitude = sqrtf(gainA * gainA + gainB * gainB);
+        gainA /= magnitude;
+        gainB /= magnitude;
+        mLevel[3] += gainA * radius;
+        mLevel[2] += gainB * radius;
     }
     else
     {
-        // Sector 0 (front centre span). 6-ch folds the shared component into the centre.
-        f32 centre = 0.0f;
-        f32 x = (self->mfSectorMatrix[0][1] * c) + (self->mfSectorMatrix[0][0] * s);
-        f32 y = (self->mfSectorMatrix[0][3] * c) + (self->mfSectorMatrix[0][2] * s);
-        if (channels == 6)
-        {
-            const f32 fold = ((x >= y) ? y : x) * spread;
-            x -= fold;
-            y -= fold;
-            centre = self->mfFrontWidth * fold;
-        }
-        const f32 base0 = self->mfLevel[0];
-        const f32 base4 = self->mfLevel[4];
-        const f32 inv = 1.0f / sqrtf((x * x) + ((centre * centre) + (y * y)));
-        self->mfLevel[1] = (y * inv * radius) + self->mfLevel[1];
-        self->mfLevel[0] = (x * inv * radius) + base0;
-        self->mfLevel[4] = (centre * inv * radius) + base4;
+        f32 gainA = mfSectorMatrix[3][0] * sine + mfSectorMatrix[3][1] * cosine;
+        f32 gainB = mfSectorMatrix[3][2] * sine + mfSectorMatrix[3][3] * cosine;
+        const f32 magnitude = sqrtf(gainA * gainA + gainB * gainB);
+        gainA /= magnitude;
+        gainB /= magnitude;
+        mLevel[2] += gainA * radius;
+        mLevel[0] += gainB * radius;
     }
 
-    // Renormalise the five spatial levels to constant power, scaled by the master gain.
-    const f32 l4 = self->mfLevel[4];
-    const f32 l3 = self->mfLevel[3];
-    const f32 l0 = self->mfLevel[0];
-    const f32 l2 = self->mfLevel[2];
-    const f32 gain = (1.0f / sqrtf((self->mfLevel[2] * self->mfLevel[2])
-                       + ((self->mfLevel[0] * self->mfLevel[0])
-                       + ((self->mfLevel[1] * self->mfLevel[1])
-                       + ((self->mfLevel[3] * self->mfLevel[3])
-                       + (self->mfLevel[4] * self->mfLevel[4])))))) * masterLevel;
-    self->mfLevel[1] = self->mfLevel[1] * gain;
-    self->mfLevel[0] = l0 * gain;
-    self->mfLevel[2] = l2 * gain;
-    self->mfLevel[3] = l3 * gain;
-    self->mfLevel[4] = l4 * gain;
+    // Constant power, then the main level.
+    f32 scale = 1.0f / sqrtf(mLevel[0] * mLevel[0] + mLevel[1] * mLevel[1] + mLevel[2] * mLevel[2]
+                             + mLevel[3] * mLevel[3] + mLevel[4] * mLevel[4]);
+    scale *= mainLevel;
+    mLevel[0] *= scale;
+    mLevel[1] *= scale;
+    mLevel[2] *= scale;
+    mLevel[3] *= scale;
+    mLevel[4] *= scale;
 }
 
 // -------------------------------------------------------------------------------------
 // RampPanOutput @0x82B99D18 -- de-clicked apply of freshly-computed levels: ramp each
 // output channel from its previous level (pOldLevel, snapshotted by Process before
-// ComputeLevels) toward the new mfLevel over the 64-sample window via CopyWithGainRamp.
+// ComputeLevels) toward the new mLevel over the 64-sample window via CopyWithGainRamp.
 // The internal level order is remapped to WAV channel order (6-ch: ch1<-4, ch2<-1, ...).
 // -------------------------------------------------------------------------------------
-int Pan2D::RampPanOutput(Pan2D *self, AudioChannelBuffer *dstBuffer,
-                         AudioChannelBuffer *srcBuffer, const f32 *pOldLevel)
+void Pan2D::RampPanOutput(SampleBuffer *pDstSampleBuffer, SampleBuffer *pSrcSampleBuffer, f32 *oldLevels)
 {
-    const u32 channelCount = self->mOutputChannels; // +0x21
+    f32 increments[6];
+    const u32 numOutputChannels = mOutputChannels;
+    for (u32 i = 0; i < numOutputChannels; ++i)
+        increments[i] = (mLevel[i] - oldLevels[i]) * (1.0f / 64.0f); // 0x820ADC00
 
-    f32 step[6];
-    for (u32 i = 0; i < channelCount; ++i)
-        step[i] = (self->mfLevel[i] - pOldLevel[i]) * KF_DECLICK_STEP;
+    f32 *pSrc = pSrcSampleBuffer->LockChannel(0);
 
-    f32       *srcSamples = srcBuffer->mpSamples; // a3->mpSamples
-    f32       *dstSamples = dstBuffer->mpSamples; // a2->mpSamples
-    const u16  stride     = dstBuffer->muStride;
-
-    // Channel 0 is always emitted first.
-    CopyWithGainRamp(dstSamples, srcSamples, pOldLevel[0], step[0], KI_MIXER_FRAME_SIZE);
-
-    if (channelCount == 6)
+    if (numOutputChannels == 6)
     {
-        CopyWithGainRamp(dstSamples + stride * 1, srcSamples, pOldLevel[4], step[4], KI_MIXER_FRAME_SIZE);
-        CopyWithGainRamp(dstSamples + stride * 2, srcSamples, pOldLevel[1], step[1], KI_MIXER_FRAME_SIZE);
-        CopyWithGainRamp(dstSamples + stride * 3, srcSamples, pOldLevel[2], step[2], KI_MIXER_FRAME_SIZE);
-        CopyWithGainRamp(dstSamples + stride * 4, srcSamples, pOldLevel[3], step[3], KI_MIXER_FRAME_SIZE);
-        CopyWithGainRamp(dstSamples + stride * 5, srcSamples, pOldLevel[5], step[5], KI_MIXER_FRAME_SIZE);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(0), pSrc, oldLevels[0], increments[0], 256);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(1), pSrc, oldLevels[4], increments[4], 256);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(2), pSrc, oldLevels[1], increments[1], 256);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(3), pSrc, oldLevels[2], increments[2], 256);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(4), pSrc, oldLevels[3], increments[3], 256);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(5), pSrc, oldLevels[5], increments[5], 256);
     }
-    else if (channelCount == 4)
+    else if (numOutputChannels == 4)
     {
-        CopyWithGainRamp(dstSamples + stride * 1, srcSamples, pOldLevel[1], step[1], KI_MIXER_FRAME_SIZE);
-        CopyWithGainRamp(dstSamples + stride * 2, srcSamples, pOldLevel[2], step[2], KI_MIXER_FRAME_SIZE);
-        CopyWithGainRamp(dstSamples + stride * 3, srcSamples, pOldLevel[3], step[3], KI_MIXER_FRAME_SIZE);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(0), pSrc, oldLevels[0], increments[0], 256);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(1), pSrc, oldLevels[1], increments[1], 256);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(2), pSrc, oldLevels[2], increments[2], 256);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(3), pSrc, oldLevels[3], increments[3], 256);
     }
     else
     {
-        CopyWithGainRamp(dstSamples + stride * 1, srcSamples, pOldLevel[1], step[1], KI_MIXER_FRAME_SIZE);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(0), pSrc, oldLevels[0], increments[0], 256);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(1), pSrc, oldLevels[1], increments[1], 256);
     }
-    return 1; // (dead: the X360 tail-returns the last CopyWithGainRamp; the sole caller ignores it)
 }
 
 // -------------------------------------------------------------------------------------
@@ -325,115 +298,104 @@ int Pan2D::RampPanOutput(Pan2D *self, AudioChannelBuffer *dstBuffer,
 // (CopyWithGain). Otherwise recompute and de-click-ramp from the previous levels
 // (RampPanOutput). Finally ping-pong the context's src/dst channel-buffer slots.
 // -------------------------------------------------------------------------------------
-int Pan2D::Process(Pan2D *self, AudioProcessContext *ctx, char recompute)
+BufferStatus Pan2D::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity)
 {
-    if (recompute)
+    Pan2D *self = static_cast<Pan2D *>(pPlugIn);
+    if (discontinuity)
     {
         self->ComputeZeroRadiusLevels();
-        ComputeLevels(self);
+        self->ComputeLevels();
     }
 
-    const u8  channels    = self->mOutputChannels;        // +0x21
-    const f32 azimuthRad  = self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD;      // +0x28
-    const f32 radius      = self->mAttribute[ATTRIBUTE_SETRADIUS].f32;                    // +0x30
-    const f32 spread      = self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;                    // +0x38
-    const f32 gain        = self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;                     // +0x40
-    const f32 lfe         = self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32;                  // +0x48
+    const u32 numOutputChannels = self->mOutputChannels;
+    const f32 azimuth = self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD;
+    const f32 radius = self->mAttribute[ATTRIBUTE_SETRADIUS].f32;
+    const f32 centerLevel = self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
+    const f32 mainLevel = self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;
+    const f32 lfeLevel = self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32;
+    SampleBuffer *pSrcSampleBuffer = pMixer->mpSrcBuffer;
+    SampleBuffer *pDstSampleBuffer = pMixer->mpDstBuffer;
 
-    AudioChannelBuffer *srcBuffer = ctx->mpSrcBuffer; // +0x3000C
-    AudioChannelBuffer *dstBuffer = ctx->mpDstBuffer; // +0x30010
-
-    if (azimuthRad == self->mfLastAzimuthRad && radius == self->mfLastRadius
-        && spread == self->mfLastSpread && gain == self->mfLastGain
-        && lfe == self->mfLastLfeSend)
+    if (azimuth != self->mPreviousAzimuth || radius != self->mPreviousRadius
+        || centerLevel != self->mPreviousCenterLevel || mainLevel != self->mPreviousMainLevel
+        || lfeLevel != self->mPreviousLfeLevel)
     {
-        // Fast path: inputs unchanged, apply the cached per-channel levels.
-        f32       *srcSamples = srcBuffer->mpSamples;
-        f32       *dstSamples = dstBuffer->mpSamples;
-        const u16  stride     = dstBuffer->muStride;
+        if (centerLevel != self->mPreviousCenterLevel)
+            self->ComputeZeroRadiusLevels();
 
-        CopyWithGain(dstSamples, srcSamples, self->mfLevel[0], KI_MIXER_FRAME_SIZE);
-        if (channels == 6)
-        {
-            CopyWithGain(dstSamples + stride * 1, srcSamples, self->mfLevel[4], KI_MIXER_FRAME_SIZE);
-            CopyWithGain(dstSamples + stride * 2, srcSamples, self->mfLevel[1], KI_MIXER_FRAME_SIZE);
-            CopyWithGain(dstSamples + stride * 3, srcSamples, self->mfLevel[2], KI_MIXER_FRAME_SIZE);
-            CopyWithGain(dstSamples + stride * 4, srcSamples, self->mfLevel[3], KI_MIXER_FRAME_SIZE);
-            CopyWithGain(dstSamples + stride * 5, srcSamples, self->mfLevel[5], KI_MIXER_FRAME_SIZE);
-        }
-        else if (channels == 4)
-        {
-            CopyWithGain(dstSamples + stride * 1, srcSamples, self->mfLevel[1], KI_MIXER_FRAME_SIZE);
-            CopyWithGain(dstSamples + stride * 2, srcSamples, self->mfLevel[2], KI_MIXER_FRAME_SIZE);
-            CopyWithGain(dstSamples + stride * 3, srcSamples, self->mfLevel[3], KI_MIXER_FRAME_SIZE);
-        }
-        else
-        {
-            CopyWithGain(dstSamples + stride * 1, srcSamples, self->mfLevel[1], KI_MIXER_FRAME_SIZE);
-        }
+        f32 oldLevels[6];
+        for (u32 i = 0; i < numOutputChannels; ++i)
+            oldLevels[i] = self->mLevel[i];
+
+        self->ComputeLevels();
+
+        self->mPreviousAzimuth = azimuth;
+        self->mPreviousRadius = radius;
+        self->mPreviousCenterLevel = centerLevel;
+        self->mPreviousMainLevel = mainLevel;
+        self->mPreviousLfeLevel = lfeLevel;
+
+        self->RampPanOutput(pDstSampleBuffer, pSrcSampleBuffer, oldLevels);
     }
     else
     {
-        // Slow path: an input changed -- recompute and de-click-ramp from the old levels.
-        if (spread != self->mfLastSpread)
-            self->ComputeZeroRadiusLevels();
+        f32 *pSrc = pSrcSampleBuffer->LockChannel(0);
 
-        f32 oldLevel[6];
-        if (channels)
-            memcpy(oldLevel, &self->mfLevel[0], 4u * channels); // blkmov
-
-        ComputeLevels(self);
-
-        self->mfLastAzimuthRad = azimuthRad;
-        self->mfLastRadius     = radius;
-        self->mfLastSpread     = spread;
-        self->mfLastGain       = gain;
-        self->mfLastLfeSend    = lfe;
-
-        RampPanOutput(self, dstBuffer, srcBuffer, oldLevel);
+        if (numOutputChannels == 6)
+        {
+            CopyWithGain(pDstSampleBuffer->LockChannel(0), pSrc, self->mLevel[0], 256);
+            CopyWithGain(pDstSampleBuffer->LockChannel(1), pSrc, self->mLevel[4], 256);
+            CopyWithGain(pDstSampleBuffer->LockChannel(2), pSrc, self->mLevel[1], 256);
+            CopyWithGain(pDstSampleBuffer->LockChannel(3), pSrc, self->mLevel[2], 256);
+            CopyWithGain(pDstSampleBuffer->LockChannel(4), pSrc, self->mLevel[3], 256);
+            CopyWithGain(pDstSampleBuffer->LockChannel(5), pSrc, self->mLevel[5], 256);
+        }
+        else if (numOutputChannels == 4)
+        {
+            CopyWithGain(pDstSampleBuffer->LockChannel(0), pSrc, self->mLevel[0], 256);
+            CopyWithGain(pDstSampleBuffer->LockChannel(1), pSrc, self->mLevel[1], 256);
+            CopyWithGain(pDstSampleBuffer->LockChannel(2), pSrc, self->mLevel[2], 256);
+            CopyWithGain(pDstSampleBuffer->LockChannel(3), pSrc, self->mLevel[3], 256);
+        }
+        else
+        {
+            CopyWithGain(pDstSampleBuffer->LockChannel(0), pSrc, self->mLevel[0], 256);
+            CopyWithGain(pDstSampleBuffer->LockChannel(1), pSrc, self->mLevel[1], 256);
+        }
     }
 
-    // Ping-pong the src/dst channel-buffer slots for the next stage.
-    AudioChannelBuffer *swapTmp = ctx->mpSrcBuffer;
-    ctx->mpSrcBuffer = ctx->mpDstBuffer;
-    ctx->mpDstBuffer = swapTmp;
-    return 1;
+    pMixer->SwapBuffers();
+    return BUFFERSTATUS_AVAILABLE;
 }
 
 // -------------------------------------------------------------------------------------
 // CreateInstance @0x82BA34A0 -- placement-init a Pan2D over `self`. `pConfig` (optional) is
 // the {front half-angle, rear half-angle} pair (degrees); when null the defaults apply.
 // -------------------------------------------------------------------------------------
-bool Pan2D::CreateInstance(PlugIn* instance, void* context)
+bool Pan2D::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
 {
-    Pan2D* self = static_cast<Pan2D*>(instance);
-    const f32* pConfig = static_cast<const f32*>(context);
-    // Reference plugin.h:1776 Initialize<T>, inlined here by ARTIST (vtable under the null test,
-    // then the attribute table at +0x28).
+    Pan2D *self = static_cast<Pan2D *>(pPlugIn);
     Initialize(self, offsetof(Pan2D, mAttribute));
 
-    if (pConfig)
+    if (pConstructorParams)
     {
-        self->mfConfigAzimuth = pConfig[0]; // +0x64
-        self->mfConfigSpread  = pConfig[1]; // +0x68
-        self->mbHasConfig     = 1;
+        const ConstructorParams *pParams = static_cast<const ConstructorParams *>(pConstructorParams);
+        const f32 frontAngle = pParams->frontAngle;
+        const f32 rearAngle = pParams->rearAngle;
+        self->mConstructorFrontAngle = frontAngle;
+        self->mConstructorRearAngle = rearAngle;
+        self->mConstructorPresent = 1;
     }
     else
     {
-        self->mbHasConfig = 0;
+        self->mConstructorPresent = 0;
     }
 
-    // Inputs and their cached snapshot: azimuth/LFE start at 0, radius/spread/gain at 1.
-    self->mfLastAzimuthRad = 0.0f; // +0x50
-    self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32        = 0.0f; // +0x28
-    self->mfLastLfeSend    = 0.0f; // +0x60
-    self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32        = 0.0f; // +0x48
-    self->mfLastRadius     = 1.0f; // +0x54
-    self->mAttribute[ATTRIBUTE_SETRADIUS].f32         = 1.0f; // +0x30
-    self->mfLastSpread     = 1.0f; // +0x58
-    self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32         = 1.0f; // +0x38
-    self->mfLastGain       = 1.0f; // +0x5C
-    self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32           = 1.0f; // +0x40
+    self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 = self->mPreviousAzimuth = 0.0f;
+    self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32 = self->mPreviousLfeLevel = 0.0f;
+    self->mAttribute[ATTRIBUTE_SETRADIUS].f32 = self->mPreviousRadius = 1.0f;
+    self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32 = self->mPreviousCenterLevel = 1.0f;
+    self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32 = self->mPreviousMainLevel = 1.0f;
 
     self->SpeakerConfig();
     return true;

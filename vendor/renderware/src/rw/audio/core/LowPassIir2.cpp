@@ -90,8 +90,8 @@ void LowPassIir2::CalculateFilterCoefficients(f32 omega)
 
     mCoefficients.a1 = (cosine * -2.0f) * reciprocal;
     mCoefficients.a2 = (1.0f - halfSine) * reciprocal;
-    mCoefficients.b1 = (1.0f - cosine) * reciprocal;
     mCoefficients.b0 = (1.0f - cosine) / (denominator * 2.0f);
+    mCoefficients.b1 = (1.0f - cosine) * reciprocal;
     mCoefficients.b2 = (1.0f - cosine) / (denominator * 2.0f);
 }
 
@@ -111,17 +111,10 @@ bool LowPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
     // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
     Initialize(self, offsetof(LowPassIir2, mAttribute));
 
-    const f32 oldAttr = self->mDecaySamples;       // lfs 0x18
-
     self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 1000000.0f;                  // stfs flt_820068C0 -> 0x28
     self->mLastNormalizedFrequency = 1000000.0f;             // stfs -> 0xA4
 
-    // Fold this shape's decay-tail delta into the owning voice's accumulator:
-    // voice+0x28 == Voice::mfFadeStart, BY NAME (2026-08-25 wave 4; was a raw
-    // reinterpret over the old void* mpInput misreading).  // *(*(self+8)+0x28)
-    self->mpVoice->mfFadeStart = (450.0f - oldAttr) + self->mpVoice->mfFadeStart;
-
-    self->mDecaySamples = 450.0f;                   // stfs flt_8203869C -> 0x18
+    self->SetDecay(450.0f);
     return true;
 }
 

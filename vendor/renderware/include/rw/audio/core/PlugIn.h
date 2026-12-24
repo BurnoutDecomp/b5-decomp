@@ -149,6 +149,11 @@ protected:
     // Reference rwaudiocore 2.11.00 plugin.h:2151 (protected): the user-declared inline constructor.
     PlugIn() {}
 
+    // The X360 audio PDB declares both setters protected (plugin.h). SetDecay needs the complete
+    // Voice, so its inline body follows that class in Voice.h.
+    void SetLatency(f32 latency) { mLatencyInSamples = latency; }
+    void SetDecay(f32 decay);
+
     // Reference rwaudiocore 2.11.00 plugin.h:1776 (protected): placement-construct the plug-in
     // (its vtable and member constructors), then point the attribute table at the first
     // attribute. ARTIST keeps the instantiations out of line, e.g. PlugIn::Initialize<LowPassIir2>

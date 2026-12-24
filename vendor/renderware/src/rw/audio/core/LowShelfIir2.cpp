@@ -57,9 +57,6 @@ static PlugInDescRunTime g_LowShelfIir2Desc = {
     0
 };
 
-// sqrtf helper matching the X360 fsqrts (single-precision square root).
-static inline f64 Fsqrts(f64 x) { return static_cast<f32>(sqrt(x)); }
-
 // -------------------------------------------------------------------------------------
 // GetPlugInDescRunTime @0x82B97E70 -- return &off_82F8D4A0.
 // -------------------------------------------------------------------------------------
@@ -70,34 +67,24 @@ char **LowShelfIir2::GetPlugInDescRunTime()
 
 // -------------------------------------------------------------------------------------
 // CalculateFilterCoefficients @0x82B97E80
-// omega = pre-warped cutoff; gain = linear shelf gain. With s = sin(omega),
-// c = cos(omega), A = sqrt(gain), and the constant 0.70710653 (= 1/sqrt(2)) the asm
-// builds the RBJ low-shelf coefficients, normalising by k = 1/denominator. Stores
-// (block at +0x9C, a1[39..43] -> a1,a2,b0,b1,b2):
-//   beta  = 2 * sqrt(A) * (s*0.70710653)
-//   denom = beta + (A-1)*c + (A+1)
-//   k     = 1/denom
-//   a2 = -(beta - ((A-1)*c + (A+1))) * k
-//   a1 = ((A+1)*c + (A-1)) * k * -2
-//   b0 = ( beta - ((A-1)*c - (A+1)) ) * k * A
-//   b2 = (-(beta + ((A-1)*c - (A+1))) ) * k * A   [fnmsubs form: -(beta - -((A-1)c-(A+1)))]
-//   b1 = (-((A+1)*c - (A-1)) * k * A) * 2
-// (single-precision rounding matches the asm's frsp/fsqrts.)
+// w = pre-warped cutoff; gainLinear = linear shelf gain. The RBJ low-shelf coefficients with
+// A = sqrt(gainLinear) and alpha = sin(w) * 0.70710653 (0x8217F320), normalised by 1 / a0.
+// The sine and cosine results are narrowed before the arithmetic, and each coefficient takes
+// its own square root (five fsqrts in ARTIST).
 // -------------------------------------------------------------------------------------
-void LowShelfIir2::CalculateFilterCoefficients(f64 omega, f64 gain)
+void LowShelfIir2::CalculateFilterCoefficients(f32 w, f32 gainLinear)
 {
-    const f32 s = static_cast<f32>(sin(omega)); // fp31 (frsp'd)
-    const f64 c = cos(omega);
-    const f64 A = Fsqrts(gain);
+    const f32 sine = static_cast<f32>(sin(static_cast<f64>(w)));
+    const f32 cosine = static_cast<f32>(cos(static_cast<f64>(w)));
+    const f32 alpha = sine * 0.70710653f;
+    const f32 A = sqrtf(gainLinear);
+    const f32 reciprocal = 1.0f / ((A + 1.0f) + (A - 1.0f) * cosine + 2.0f * sqrtf(A) * alpha);
 
-    const f64 beta = (Fsqrts(A) * (s * 0.70710653)) * 2.0;
-    const f64 k = 1.0 / ((beta + ((A - 1.0) * c)) + (A + 1.0));
-
-    mCoefficients.a2 = static_cast<f32>(-(beta - (((A - 1.0) * c) + (A + 1.0))) * k);
-    mCoefficients.a1 = static_cast<f32>((((A + 1.0) * c) + (A - 1.0)) * k * -2.0);
-    mCoefficients.b0 = static_cast<f32>(((beta - (((A - 1.0) * c) - (A + 1.0))) * k) * A);
-    mCoefficients.b2 = static_cast<f32>((-(beta - -(((A - 1.0) * c) - (A + 1.0))) * k) * A);
-    mCoefficients.b1 = static_cast<f32>(((-(((A + 1.0) * c) - (A - 1.0)) * k) * A) * 2.0);
+    mCoefficients.a1 = -2.0f * ((A - 1.0f) + (A + 1.0f) * cosine) * reciprocal;
+    mCoefficients.a2 = ((A + 1.0f) + (A - 1.0f) * cosine - 2.0f * sqrtf(A) * alpha) * reciprocal;
+    mCoefficients.b0 = A * ((A + 1.0f) - (A - 1.0f) * cosine + 2.0f * sqrtf(A) * alpha) * reciprocal;
+    mCoefficients.b1 = 2.0f * A * ((A - 1.0f) - (A + 1.0f) * cosine) * reciprocal;
+    mCoefficients.b2 = A * ((A + 1.0f) - (A - 1.0f) * cosine - 2.0f * sqrtf(A) * alpha) * reciprocal;
 }
 
 // -------------------------------------------------------------------------------------
@@ -114,20 +101,13 @@ bool LowShelfIir2::CreateInstance(PlugIn* instance, void* /*context*/)
     // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
     Initialize(self, offsetof(LowShelfIir2, mAttribute));
 
-    const f32 oldAttr = self->mDecaySamples;       // lfs 0x18
-
-    self->mFilterState = FILTERSTATE_OFF;                               // stw 0 -> 0x98
     self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 0.0f;                        // stfs flt_82001CC0 -> 0x28
-    self->mLastNormalizedFrequency = 0.0f;                         // stfs -> 0xB0
     self->mAttribute[ATTRIBUTE_SETGAIN].f32 = 1.0f;                              // stfs flt_82001C98 -> 0x30
+
+    self->mLastNormalizedFrequency = 0.0f;                         // stfs -> 0xB0
     self->mLastGain = 1.0f;                          // stfs -> 0xB4
-
-    // Fold this shape's decay-tail delta into the owning voice's accumulator:
-    // voice+0x28 == Voice::mfFadeStart, BY NAME (2026-08-25 wave 4; was a raw
-    // reinterpret over the old void* mpInput misreading).
-    self->mpVoice->mfFadeStart = (700.0f - oldAttr) + self->mpVoice->mfFadeStart;
-
-    self->mDecaySamples = 700.0f;                   // stfs flt_8205820C -> 0x18
+    self->mFilterState = FILTERSTATE_OFF;                               // stw 0 -> 0x98
+    self->SetDecay(700.0f);
     return true;
 }
 

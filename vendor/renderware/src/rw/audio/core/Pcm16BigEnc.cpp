@@ -20,13 +20,6 @@ namespace audio
 namespace core
 {
 
-namespace
-{
-const f32 KF_ZERO = 0.0f;               // the +0x08 seed
-const s32 KI_FIELD0C_SEED = 4000;       // the +0x0C seed
-const f32 KF_BYTES_PER_SAMPLE = 2.0f;   // 16-bit PCM
-const f32 KF_PCM16_FULL_SCALE = 32767.0f;
-} // namespace
 
 // -------------------------------------------------------------------------------------
 // CreateInstance -- pSystem->Alloc(size, no name, align 16), then on success install
@@ -36,16 +29,18 @@ const f32 KF_PCM16_FULL_SCALE = 32767.0f;
 // -------------------------------------------------------------------------------------
 Pcm16BigEnc *Pcm16BigEnc::CreateInstance(s32 iNumChannels, s32 iSampleRate, System *pSystem)
 {
-    void *lpMem = pSystem->Alloc(static_cast<u32>(sizeof(Pcm16BigEnc)), 0, 16,
-                                0);
-    if (!lpMem)
-        return 0;
+    Pcm16BigEnc *pThis;
+    pSystem->New2(&pThis, 0, 0, 16, 0);
+    if (!pThis)
+        goto abort;
 
-    Pcm16BigEnc *lpEnc = ::new (lpMem) Pcm16BigEnc; // the v-table store, nothing else
-    lpEnc->mVbrQuality = KF_ZERO;
-    lpEnc->mCbrRate = KI_FIELD0C_SEED;
-    lpEnc->mAverageDataRate = static_cast<f32>(iNumChannels * iSampleRate) * KF_BYTES_PER_SAMPLE;
-    return lpEnc;
+    pThis->mAverageDataRate = static_cast<f32>(iNumChannels * iSampleRate) * 2.0f;
+    pThis->mVbrQuality = 0.0f;
+    pThis->mCbrRate = 4000;
+    return pThis;
+
+abort: // the audio PDB's label
+    return 0;
 }
 
 // -------------------------------------------------------------------------------------
@@ -61,7 +56,10 @@ s32 Pcm16BigEnc::Encode(f32 *pafInput, u8 *pOutput, s32 iNumSamples,
     s16 *lpOut = reinterpret_cast<s16 *>(pOutput);
     const s32 liTotal = mNumChannels * iNumSamples;
     for (s32 i = 0; i < liTotal; ++i)
-        lpOut[i] = static_cast<s16>(static_cast<s32>(pafInput[i] * KF_PCM16_FULL_SCALE));
+    {
+        const s16 sample = static_cast<s16>(*pafInput++ * 32767.0f /* 0x820AD310 */);
+        *lpOut++ = sample;
+    }
 
     *piBytesWritten = 2 * liTotal;
     if (piAuxOut)
