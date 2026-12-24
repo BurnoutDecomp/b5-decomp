@@ -359,11 +359,17 @@ namespace Camera
         //     behaviour->mbCanSwitchFromMeNow = true;
         void PreUpdate()                                                              // :368
         {
+            // PS3 lines :370 / :374 / :375 / :380 / :381: both arms set the pair.
             if (!mbHasFailed)
-                mbCanSwitchToMeNow = true;
+            {
+                mbCanSwitchFromMeNow = true;
+                mbCanSwitchToMeNow   = true;
+            }
             else
-                mbCanSwitchToMeNow = false;
-            mbCanSwitchFromMeNow = true;
+            {
+                mbCanSwitchFromMeNow = true;
+                mbCanSwitchToMeNow   = false;
+            }
         }
 
         void        SetTweakerAttached(bool lbAttached) { mbTweakerAttached = lbAttached; } // :413

@@ -321,7 +321,7 @@ const f32 GroundConstraint::KF_MIN_TEST_ABOVE_LENGTH = 1.0f;   // flt_82001C98 =
 // with up = (0, 1, 0, 0) (unk_82181510), flags 2 (world), volume flags 0xFF, no excluded entity
 // (0xFFFFFFFF @0x82CDA790) and E_EXCLUDE_ENTITY_ONLY. The timestep is part of the DWARF signature
 // and unused.
-void GroundConstraint::GenerateSceneQueries(const Camera& lrCamera, f32 lfTimestep,
+void GroundConstraint::GenerateSceneQueries(const Camera& lCamera, f32 lfTimestep,
                                             const SceneQueryInterface* lpRequestInterface)
 {
     (void)lfTimestep;
@@ -331,16 +331,10 @@ void GroundConstraint::GenerateSceneQueries(const Camera& lrCamera, f32 lfTimest
     // `h >= 0.0f`, which fires on NaN.)
     CGS_ASSERT_AT(!(mfDesiredHeight < 0.0f), "mfDesiredHeight >= 0.0f", CGS_ARTIST_FILE, 719);               // :719
 
-    const rw::math::vpu::Vector3& lrCameraPosition = lrCamera.mTransform.wAxis;
-
-    const rw::math::vpu::Vector3 lvUp(0.0f, 1.0f, 0.0f);
-    const __vector4 lvAbove = __vspltw(__lvlx(&KF_MIN_TEST_ABOVE_LENGTH, 0), 0);
-    const rw::math::vpu::Vector3 lStart(__vmaddfp(lvUp.mV, lvAbove, lrCameraPosition.mV));
-
-    const f32 lfBelow = ((KF_MIN_TEST_BELOW_LENGTH - mfDesiredHeight) >= 0.0f) ? KF_MIN_TEST_BELOW_LENGTH
-                                                                              : mfDesiredHeight;
-    const __vector4 lvBelow = __vspltw(__lvlx(&lfBelow, 0), 0);
-    const rw::math::vpu::Vector3 lEnd(__vsubfp(lStart.mV, __vmulfp(lvUp.mV, lvBelow)));
+    const rw::math::vpu::Vector3 lStart =
+        lCamera.GetTransform().GetW() + rw::math::vpu::GetVector3_YAxis() * KF_MIN_TEST_ABOVE_LENGTH;        // DWARF :721
+    const rw::math::vpu::Vector3 lEnd = lStart
+        - rw::math::vpu::GetVector3_YAxis() * rw::math::fpu::Max(KF_MIN_TEST_BELOW_LENGTH, mfDesiredHeight);  // :722
 
     lpRequestInterface->LineTestNearest(mLineTest, 2u, 0xFFu, lStart, lEnd,
                                         CgsSceneManager::K_INVALID_ENTITY_ID,

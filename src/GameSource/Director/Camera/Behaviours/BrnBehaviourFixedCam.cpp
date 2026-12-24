@@ -44,7 +44,6 @@ namespace
 
     // Parameters::Construct's authored defaults, read off the bank's inlined copy
     // (0x8223DC90: stfs 70.0 -> +9020, stfs 10.0 -> +9024).
-    const f32 KF_DEFAULT_FOV       = 70.0f;
     const f32 KF_DEFAULT_MAX_DUTCH = 10.0f;
 
     // SetupTweaker's scale (stfs 0.5 into both mappings' mfScale).
@@ -61,7 +60,7 @@ void BehaviourFixedCam::Parameters::Construct()
 {
     Behaviour::Parameters::Construct();
     mType      = eBehaviourFixedCam;
-    mfFOV      = KF_DEFAULT_FOV;
+    mfFOV      = 70.0f /* 0x820051BC */;
     mfMaxDutch = KF_DEFAULT_MAX_DUTCH;
 }
 

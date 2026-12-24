@@ -123,7 +123,7 @@ public:
     // camera blend. NOT a numeric interpolation: the flag sets are combined with AND, so a
     // flag survives only while BOTH endpoints hold it -- EXCEPT five bits that are OR-ed, so
     // they propagate if EITHER endpoint has them. See the .cpp for which and why.
-    static CameraState Interpolate(const CameraState& lrFrom, const CameraState& lrTo, f32 lfT);
+    static CameraState Interpolate(const CameraState& lLhs, const CameraState& lRhs, f32 lfT);
 
     // ADDITIVE GROW (BrnDirector::InertiaController::Update @0x8221ECD0): read one
     // current flag. The X360 inlines it as the 64-bit field load + mask test (the

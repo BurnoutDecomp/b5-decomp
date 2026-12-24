@@ -122,10 +122,6 @@ namespace BrnDirector
             return maLookAroundCarCamParameters;
         }
 
-        // Seeds the record: the per-block Parameters::Construct calls and the authored re-tunes
-        // of BehaviourParameterBank::Construct. Body: BrnBehaviourParameterBank.cpp.
-        void Construct();
-
         // The spiralling-deathcam parameter block ArbStateCrashing::Prepare hands to
         // BehaviourSpirallingDeathcam::SetParameters (the console's record +0x23B4, 0x80 past the
         // look-around block).
@@ -388,13 +384,6 @@ namespace BrnDirector
             // eight-byte member of THIS class -- the banner's derivation from
             // ProcessNewVehicleEvents' `std` and UpdateAttribSys' `ldx` is corroborated here
             // by the bank's own zeroing of the same slot at the same width.
-            //
-            // [FLAG, PC-only] the two ZeroBlock calls are NOT console behaviour: the console
-            // leaves the rest of each block at whatever the manager's storage held and relies
-            // on Parameters::Set writing every 4-byte slot before mbIsValid goes true. They
-            // are here so no PC consumer can read an indeterminate f32 in the window before
-            // the first Set. Strict superset of the console's stores; remove if the bank ever
-            // gets a zero-initialised home of its own.
             void Construct();
 
             // The named-parameter record this bank owns, at bank +0x10. The arbitrator states
@@ -504,23 +493,11 @@ namespace BrnDirector
             static void _AssertBankLayout();
 
         private:
-            // Byte zero-fill helper for the two blocks -- see Construct's FLAG. Kept as a
-            // named helper so no caller memsets a class type in place.
-            static void ZeroBlock(void* lpBlock, u32 luBytes)
-            {
-                u8* lpBytes = static_cast<u8*>(lpBlock);
-                for (u32 luByte = 0; luByte < luBytes; ++luByte)
-                {
-                    lpBytes[luByte] = 0;
-                }
-            }
-
             // ---- the record, by value at its attested offset ------------------------------
             // The bank's head is its version word (the bank walks stamp it with the current file
             // version) and the pad up to the record's alignment; the offsetof ratchet below
             // fails the build if the record ever stops starting at +0x10.
             Utils::VersionNumber muVersion;                                         // +0x0000
-            u8                   maReservedBankHead[0x10 - sizeof(Utils::VersionNumber)];  // +0x0004 .. +0x000F
             NamedParameters      mNamedParameters;                                  // +0x0010
 
             // ---- the three homed slots (see the banner for the pin) -----------------------

@@ -60,12 +60,8 @@ void GeometryCollisionPredictor::GenerateSceneQueries(const Camera& lrCamera, f3
 {
     (void)lfTimestep;
 
-    const rw::math::vpu::Vector3& lrStart = lrCamera.mTransform.wAxis;
-
-    // The VecFloat twin 0x82FAA9A0 (DWARF :209), not the float cell: ARTIST loads the splat from the .bss slot.
-    const rw::math::vpu::Vector3 lEnd(__vmaddfp(mVelocity.mV, KF_LOOKAHEAD_TIME_VECFLOAT.mV, lrStart.mV));
-
-    lpRequestInterface->LineTestNearest(mLineTest, 2u, 0xFFu, lrStart, lEnd,
+    lpRequestInterface->LineTestNearest(mLineTest, 2u, 0xFFu, lrCamera.GetTransform().GetW(),
+                                        lrCamera.GetTransform().GetW() + mVelocity * KF_LOOKAHEAD_TIME_VECFLOAT,
                                         CgsSceneManager::K_INVALID_ENTITY_ID,
                                         CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
 }

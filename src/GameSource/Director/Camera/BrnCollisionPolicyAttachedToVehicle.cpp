@@ -87,84 +87,6 @@ namespace
     // KF_HALF_PI: rwmath's HALF_PI (fpu/constants.h:71; the unity's copy 0x82001754)
 
 
-    // A VMX result in the denormal range reads as zero (the console's non-Java mode flushes denormal VMX operands and
-    // results, sign kept -- ROUNDING_RULE 6).
-    f32 FlushDenormal(f32 value)
-    {
-        return __vmulfp(XMVectorReplicate(value), XMVectorReplicate(1.0f)).x;
-    }
-
-    // The refined vrsqrtefp of a squared length, as both |v| (ProcessSceneQueryResults 0x82252904..0x822529A8) and
-    // Normalize (RequestFrustumLineTests, e.g. 0x8223FDFC..0x8223FE64) run it:
-    //   e = vrsqrtefp(d)                           rule 5: FLAG (model) the correctly rounded 1 / sqrt(d)
-    //   twice: e = vmaddfp(e * 0.5, vnmsubfp(d, e * e, 1), e)    rule 3: each fused, the products rounded (vmulfp128)
-    f32 RefinedReciprocalSquareRoot(f32 lfSquared)
-    {
-        const __vector4 value = XMVectorReplicate(lfSquared);
-        const __vector4 one = XMVectorReplicate(1.0f);
-        const __vector4 half = XMVectorReplicate(0.5f);
-        __vector4 estimate = __vrsqrtefp(value);
-        for (s32 i = 0; i < 2; ++i)
-        {
-            const __vector4 square = __vmulfp(estimate, estimate);
-            const __vector4 halfEstimate = __vmulfp(estimate, half);
-            const __vector4 residual = __vnmsubfp(value, square, one);
-            estimate = __vmaddfp(halfEstimate, residual, estimate);
-        }
-        return estimate.x;
-    }
-
-    // |lV| as ProcessSceneQueryResults computes both radii (0x82252904..0x822529A8, one lane of each):
-    //   d = vmsum3fp128(v, v)                      rule 1: one rounding of the f64 sum (flushed, rule 6)
-    //   |v| = d * RefinedReciprocalSquareRoot(d) (vmulfp128), and `vcmpeqfp 0, d ; vsel` gives 0 for a zero d (else
-    //   0 * inf).
-    f32 ConsoleLength(const Vector3& lrV)
-    {
-        const f32 lfSquared  = FlushDenormal(Utils::ConsoleVpu::Dot3(lrV, lrV));
-        const f32 lfEstimate = RefinedReciprocalSquareRoot(lfSquared);
-        return (lfSquared == 0.0f) ? 0.0f : lfSquared * lfEstimate;
-    }
-
-    // vsubfp / vaddfp over four lanes, each rounded once.
-    Vector3 LaneSubtract(const Vector3& a, const Vector3& b) { return Vector3(__vsubfp(a.mV, b.mV)); }
-    Vector3 LaneAdd(const Vector3& a, const Vector3& b) { return Vector3(__vaddfp(a.mV, b.mV)); }
-    Vector3 LaneScale(const Vector3& v, f32 scale) { return Vector3(__vmulfp(v.mV, XMVectorReplicate(scale))); }
-
-    // rw::math::vpu::Normalize as RequestFrustumLineTests runs it, eight times (e.g. 0x8223FDEC..0x8223FE6C):
-    // d = vmsum3fp128(v, v) (flushed), the refined estimate above, then v * e (vmulfp128). NO zero guard: a zero v
-    // gives e = +inf and NaN lanes, as on the console.
-    Vector3 NormalizeRefined(const Vector3& lrV)
-    {
-        return LaneScale(lrV, RefinedReciprocalSquareRoot(FlushDenormal(Utils::ConsoleVpu::Dot3(lrV, lrV))));
-    }
-
-    // rw::math::vpu::IsValid of a transform, as CalculateFrustumLineTests inlines it (0x8220DFAC..0x8220E13C): the x,
-    // y and z lanes of all four rows compare equal to themselves (vspltw ; vcmpeqfp.) -- no NaN; an infinity passes
-    // and w is not read.
-    bool IsValidRows(const rw::math::vpu::Matrix44Affine& lrTransform)
-    {
-        const Vector3* const lapRows[4] = { &lrTransform.xAxis, &lrTransform.yAxis, &lrTransform.zAxis,
-                                            &lrTransform.wAxis };
-        for (u32 i = 0; i < 4; ++i)
-        {
-            const Vector3* lpRow = lapRows[i];
-            if (lpRow->mV.x != lpRow->mV.x || lpRow->mV.y != lpRow->mV.y || lpRow->mV.z != lpRow->mV.z)
-                return false;
-        }
-        return true;
-    }
-
-    Vector3 LaneAbs(const Vector3& v)
-    {
-        const __vector4 ones = __vspltisw(-1);
-        return Vector3(__vandc(v.mV, __vslw(ones, ones)));
-    }
-
-    f32 VmxMax(f32 a, f32 b) { return __vmaxfp(XMVectorReplicate(a), XMVectorReplicate(b)).x; }
-    f32 VmxMin(f32 a, f32 b) { return __vminfp(XMVectorReplicate(a), XMVectorReplicate(b)).x; }
-    Vector3 LaneMax(const Vector3& v, f32 floor)
-    { return Vector3(__vmaxfp(v.mV, XMVectorReplicate(floor))); }
-
     // rw::math::vpu::Matrix44AffineFromXRotationAngle as ResolveVehicleCollisions inlines it (0x82223ECC..
     // 0x822240AC): the XMVectorSinCos inline (SDKs/XboxMath/XMVectorSinCos.h -- the same tables, the same powers
     // and terms), then the rows packed by the vperm control 0x82CDA350 (lanes a.x, b.y, a.x, a.x) and vrlimi128 into
@@ -434,64 +356,61 @@ void CollisionPolicyAttachedToVehicle::UpdateRadius(Camera& lCamera, f32 lfOrigi
 //   0x82240710  t = (new - 3) / (old - 3) ; force = (1 - t)^6 as ((1-t)^2)^2 * (1-t)^2 (fmuls, fmuls, fmuls)
 //   0x822406D4  SmoothMover::Update(this + 0x230, f28, force, &parameters)
 // ----------------------------------------------------------------------------
-void CollisionPolicyAttachedToVehicle::UpdateMinElevation(const CollisionPolicySharedInfo& lrSharedInfo,
-                                                          f32 lfOldRadius, f32 lfNewRadius, Camera& lrCamera)
+void CollisionPolicyAttachedToVehicle::UpdateMinElevation(const CollisionPolicySharedInfo& lSharedInfo,
+                                                          f32 lfOriginalDistance, f32 lfAdjustedDistance, Camera& lCamera)
 {
-    Utils::SmoothMover::Parameters lParameters;
-    lParameters.mfMaxValue           = 70.0f;      // flt_820051BC, lfs 0x82240644
-    lParameters.mfMinValue           = -70.0f;     // flt_82009D54, lfs 0x82240638
-    lParameters.mfDampeningRange     = 35.0f;      // flt_82009D58, lfs 0x8224062C
-    lParameters.mfMaxSpeed           = 180.0f;     // flt_820025FC, lfs 0x82240650
-    lParameters.mfDeadZoneHalfSize   = 0.0f;       // flt_82001CC0, lfs 0x8224065C
-    lParameters.mfBrakingLag         = 0.5f;       // flt_82001DA0, lfs 0x82240600
-    lParameters.mfNormalLag          = 0.5f;
-    lParameters.mfCenteringRate      = 0.05f;      // flt_820047C8, lfs 0x8224061C
-    lParameters.mfCenteringRateBlend = 0.05f;      // flt_820047C8, lfs 0x8224061C
-    lParameters.mbUseCentering       = false;                  // stb 0, var_3C
-    lParameters.mbUseLimits          = true;                   // stb 1, var_3B
+    Utils::SmoothMover::Parameters lPitchMoverParams;
+    lPitchMoverParams.mbUseCentering       = false;
+    lPitchMoverParams.mbUseLimits          = true;
+    lPitchMoverParams.mfBrakingLag         = 0.5f;       // flt_82001DA0, lfs 0x82240600
+    lPitchMoverParams.mfNormalLag          = 0.5f;
+    lPitchMoverParams.mfCenteringRate      = 0.05f;      // flt_820047C8, lfs 0x8224061C
+    lPitchMoverParams.mfCenteringRateBlend = 0.05f;
+    lPitchMoverParams.mfDampeningRange     = 35.0f;      // flt_82009D58, lfs 0x8224062C
+    lPitchMoverParams.mfMinValue           = -70.0f;     // flt_82009D54, lfs 0x82240638
+    lPitchMoverParams.mfMaxValue           = 70.0f;      // flt_820051BC, lfs 0x82240644
+    lPitchMoverParams.mfMaxSpeed           = 180.0f;     // flt_820025FC, lfs 0x82240650
+    lPitchMoverParams.mfDeadZoneHalfSize   = 0.0f;       // flt_82001CC0, lfs 0x8224065C
 
     const f32 kfMinAllowedDistance = 3.0f /* 0x82004270 */;                              // DWARF :267
-    const f32 lfTimestep           = lrSharedInfo.mTimestep.Get(Timestep::E_GAME);         // DWARF :268 (f28, 0x822405E0)
+    const f32 lfTimestep           = lSharedInfo.mTimestep.Get(Timestep::E_GAME);         // DWARF :268 (f28, 0x822405E0)
     const f32 lfAllPurposeEpsilon  = 0.01f /* 0x82002138 */;                                   // DWARF :269 (f29, 0x822405EC)
 
-    f32 lfForce = 0.0f /* 0x82001CC0 */;
-    if (lfNewRadius + lfAllPurposeEpsilon < lfOldRadius)
+    if (lfAdjustedDistance + lfAllPurposeEpsilon < lfOriginalDistance)
     {
         const VecFloat lElevation = Utils::GetPitchAboutPointRads(
-            mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mTransform.GetW(), lrCamera.mTransform.GetW());   // DWARF :275
-        mPitchMover.mfCurrentValue =
-            ((lElevation.GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES - mPitchMover.mfCurrentValue) >= 0.0f)
-                ? lElevation.GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES : mPitchMover.mfCurrentValue;
+            mAttachedTo.Get(lSharedInfo.mpAllVehicleData)->mRaceCarState.mTransform.GetW(), lCamera.mTransform.GetW());   // DWARF :275
+        mPitchMover.SetCurrentValue(rw::math::fpu::Max(lElevation.GetFloat() * rw::math::fpu::RADIANS_TO_DEGREES,
+                                                       mPitchMover.GetCurrentValue()));
 
-        if (lfNewRadius < kfMinAllowedDistance)
+        if (lfAdjustedDistance < kfMinAllowedDistance)
         {
-            lfForce = 1.0f /* 0x82001C98 */;
+            mPitchMover.Update(lfTimestep, 1.0f /* 0x82001C98 */, lPitchMoverParams);
         }
         else
         {
-            const f32 lfMovementRange = lfOldRadius - kfMinAllowedDistance;                          // DWARF :291
+            const f32 lfMovementRange = lfOriginalDistance - kfMinAllowedDistance;                          // DWARF :291
             if (lfMovementRange > lfAllPurposeEpsilon)
             {
-                const f32 lfIncreaseForce   = 1.0f /* 0x82001C98 */ - (lfNewRadius - kfMinAllowedDistance) / lfMovementRange;   // :294
+                const f32 lfIncreaseForce   = 1.0f /* 0x82001C98 */ - (lfAdjustedDistance - kfMinAllowedDistance) / lfMovementRange;   // :294
                 const f32 lfIncreaseForceSq = lfIncreaseForce * lfIncreaseForce;                                       // :295
-                lfForce = lfIncreaseForceSq * lfIncreaseForceSq * lfIncreaseForceSq;
+                mPitchMover.Update(lfTimestep, lfIncreaseForceSq * lfIncreaseForceSq * lfIncreaseForceSq, lPitchMoverParams);
             }
             else
             {
-                lfForce = 1.0f /* 0x82001C98 */;
+                mPitchMover.Update(lfTimestep, 1.0f /* 0x82001C98 */, lPitchMoverParams);
             }
         }
     }
-
-    mPitchMover.Update(lfTimestep, lfForce, lParameters);
+    else
+    {
+        const float kfLoweringRate = 0.0f /* 0x82001CC0 */;                                                   // :307
+        mPitchMover.Update(lfTimestep, kfLoweringRate, lPitchMoverParams);
+    }
 }
 
 // ============================================================================
 // FrustrumCollisionResolver (DWARF BrnCollisionPolicy.cpp) -- piece 6a.
-// Every VecFloat these bodies take or read is a splat (the policy's lvlx / vspltw at 0x82252820..0x8225282C, the
-// tunables' start-up vspltw, the resolver's own lvlx / vspltw of mfMinDistance), so each is taken as its scalar and
-// the ALL / ANY lane tests are the scalar tests. FLAG (rule 6): the VMX flush of denormal operands and results is
-// modelled only on the squared lengths (Normalize's zero case); the camera's distances and extents are metres.
 // ============================================================================
 
 // ----------------------------------------------------------------------------
@@ -514,23 +433,25 @@ void FrustrumCollisionResolver::GenerateSceneQueries(const CollisionPolicyShared
                                                      Vector3 lTarget, VecFloat lVehicleResolveAmount,
                                                      VecFloat lDesiredNearClip, bool lbResolveVehicleCollisions)
 {
+    Vector3 lForward;   // DWARF :100
+    Vector3 lUp;        // :101
+    Vector3 lLeft;      // :102
+    Vector3 lStart;     // :103
+    Vector3 lEnd;       // :104
+
     if (lbResolveVehicleCollisions)
     {
-        const f32 lfResolveAmount = static_cast<f32>(lVehicleResolveAmount);
-        if (std::fabs(lfResolveAmount) > static_cast<f32>(kvfMinVehicleResolveAmount))
-            ResolveVehicleCollisions(lSharedInfo.mpAllVehicleData, lCamera.mTransform.wAxis, lCamera, lTarget);
-        mVehicleResolveVector = LaneScale(mVehicleResolveVector, lfResolveAmount);
+        if (!rw::math::vpu::IsZero(lVehicleResolveAmount, kvfMinVehicleResolveAmount))
+        {
+            ResolveVehicleCollisions(lSharedInfo.mpAllVehicleData, lCamera.mTransform.GetW(), lCamera, lTarget);
+        }
+        mVehicleResolveVector *= lVehicleResolveAmount;
     }
     else
     {
         mVehicleResolveVector.SetZero();
     }
 
-    Vector3 lForward;
-    Vector3 lUp;
-    Vector3 lLeft;
-    Vector3 lStart;
-    Vector3 lEnd;
     CalculateFrustumLineTests(lDesiredNearClip, lCamera, lTarget, lForward, lUp, lLeft, lStart, lEnd);
     RequestFrustumLineTests(lSharedInfo.mpRequestInterface, lStart, lLeft, lUp, lEnd, lForward);
 }
@@ -559,36 +480,34 @@ void FrustrumCollisionResolver::CalculateFrustumLineTests(VecFloat lDesiredNearC
                                                           Vector3& lForward, Vector3& lUp, Vector3& lLeft,
                                                           Vector3& lStart, Vector3& lEnd)
 {
-    f32 lfNewClipDistance = static_cast<f32>(lDesiredNearClip) * 2.0f /* 0x82001D9C */;
-    const f32 lfFieldOfView = (lCamera.mfFOV + kfFOVBodgeAmount) * rw::math::fpu::DEGREES_TO_RADIANS;
-    const f32 lfTanHalfFOV  = XboxMath::XMVectorTan(0.5f /* 0x82001DA0 */ * lfFieldOfView);
-
-    f32 lfViewportHalfWidth = lfTanHalfFOV * lfNewClipDistance;
-    if (lfViewportHalfWidth > static_cast<f32>(sMaxViewportHalfWidth))
+    VecFloat lNewClipDistance = lDesiredNearClip * rw::math::vpu::GetVecFloat_Two();                          // DWARF :361
+    const VecFloat lHorizontalHalfFOV = rw::math::vpu::Tan(rw::math::vpu::GetVecFloat_Half()
+        * ((lCamera.mfFOV + kfFOVBodgeAmount) * rw::math::fpu::DEGREES_TO_RADIANS));                  // :364
+    VecFloat lViewportHalfWidth = lHorizontalHalfFOV * lNewClipDistance;                                      // :365
+    if (lViewportHalfWidth > sMaxViewportHalfWidth)
     {
-        lfNewClipDistance   = lfNewClipDistance * Utils::ConsoleVpu::Divide(sMaxViewportHalfWidth, lfViewportHalfWidth);
-        lfViewportHalfWidth = sMaxViewportHalfWidth;
+        lNewClipDistance   = lNewClipDistance * (sMaxViewportHalfWidth / lViewportHalfWidth);
+        lViewportHalfWidth = sMaxViewportHalfWidth;
     }
 
-    const f32 lfInverseAspectRatio = 1.0f /* 0x82001C98 */ / lCamera.mfAspectRatio;
-    f32 lfViewportHalfHeight = (lfTanHalfFOV * lfInverseAspectRatio) * lfNewClipDistance;
-    if (lfViewportHalfHeight > static_cast<f32>(sMaxViewportHalfHeight))
+    VecFloat lViewportHalfHeight = lHorizontalHalfFOV * (1.0f /* 0x82001C98 */ / lCamera.mfAspectRatio)
+                                 * lNewClipDistance;                                                          // :373
+    if (lViewportHalfHeight > sMaxViewportHalfHeight)
     {
-        lfNewClipDistance    = lfNewClipDistance
-                             * Utils::ConsoleVpu::Divide(sMaxViewportHalfHeight, lfViewportHalfHeight);
-        lfViewportHalfHeight = sMaxViewportHalfHeight;
+        lNewClipDistance    = lNewClipDistance * (sMaxViewportHalfHeight / lViewportHalfHeight);
+        lViewportHalfHeight = sMaxViewportHalfHeight;
     }
 
-    lCamera.mbHasCustomNearClipDistance = true;
-    lCamera.mfCustomNearClipDistance    = lfNewClipDistance * 0.5f /* 0x82001DA0 */;
+    lCamera.SetCustomNearClipDistance(lNewClipDistance * rw::math::vpu::GetVecFloat_Half());
 
-    lForward = LaneScale(lCamera.mTransform.zAxis, lfNewClipDistance);
-    lUp      = LaneScale(lCamera.mTransform.yAxis, lfViewportHalfHeight);
-    lLeft    = LaneScale(lCamera.mTransform.xAxis, lfViewportHalfWidth);
+    lForward = lCamera.GetTransform().GetZ() * lNewClipDistance;
+    lUp      = lCamera.GetTransform().GetY() * lViewportHalfHeight;
+    lLeft    = lCamera.GetTransform().GetX() * lViewportHalfWidth;
     lStart   = lTarget;
-    lEnd     = lCamera.mTransform.wAxis;
+    lEnd     = lCamera.GetTransform().GetW();
 
-    CGS_ASSERT(IsValidRows(lCamera.mTransform), "IsValid(lCamera.GetTransform())");
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCamera.GetTransform()), lCamera.GetTransform(),
+                         "..\\..\\..\\GameSource\\Director/Camera/BrnCollisionPolicy.cpp", 390);
 }
 
 // ----------------------------------------------------------------------------
@@ -605,38 +524,39 @@ void FrustrumCollisionResolver::CalculateFrustumLineTests(VecFloat lDesiredNearC
 //                     dword_82CDA790 == 0xFFFFFFFF (K_INVALID_ENTITY_ID), 0 (E_EXCLUDE_ENTITY_ONLY))
 //   at 0x8223FE74 / 0x8223FF30 / 0x8223FFE4 / 0x82240098.
 // ----------------------------------------------------------------------------
-namespace
-{
-    void RequestFrustumCorner(const SceneQueryInterface* request, LineTestNearestPostBox& box,
-                              const Vector3& start, const Vector3& lineStart, const Vector3& lineEnd,
-                              f32 startPadding, f32 endPadding)
-    {
-        const Vector3 paddedStart = Utils::ConsoleVpu::MultiplyAdd(
-            NormalizeRefined(LaneSubtract(lineStart, start)), startPadding, lineStart);
-        const Vector3 paddedEnd = Utils::ConsoleVpu::MultiplyAdd(
-            NormalizeRefined(LaneSubtract(lineEnd, lineStart)), endPadding, lineEnd);
-        request->LineTestNearest(box, KU_FRUSTUM_TEST_ENTITY_TYPES, 0xFFu, paddedStart, paddedEnd,
-            CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
-    }
-}
-
 void FrustrumCollisionResolver::RequestFrustumLineTests(const SceneQueryInterface* lpRequestInterface, Vector3 lStart,
                                                         Vector3 lLeft, Vector3 lUp, Vector3 lEnd, Vector3 lForward)
 {
-    const Vector3 lNearPlaneCentre = LaneAdd(lEnd, lForward);
+    Vector3 lLineStart;   // DWARF :404
+    Vector3 lLineEnd;     // :405
 
-    RequestFrustumCorner(lpRequestInterface, mTopLeft, lStart,
-        LaneAdd(LaneAdd(lStart, lLeft), lUp), LaneAdd(LaneAdd(lNearPlaneCentre, lLeft), lUp),
-        static_cast<f32>(sTestStartWidthPadding), static_cast<f32>(sTestLengthPadding));
-    RequestFrustumCorner(lpRequestInterface, mTopRight, lStart,
-        LaneAdd(LaneSubtract(lStart, lLeft), lUp), LaneAdd(LaneSubtract(lNearPlaneCentre, lLeft), lUp),
-        static_cast<f32>(sTestStartWidthPadding), static_cast<f32>(sTestLengthPadding));
-    RequestFrustumCorner(lpRequestInterface, mBottomLeft, lStart,
-        LaneSubtract(LaneAdd(lStart, lLeft), lUp), LaneSubtract(LaneAdd(lNearPlaneCentre, lLeft), lUp),
-        static_cast<f32>(sTestStartWidthPadding), static_cast<f32>(sTestLengthPadding));
-    RequestFrustumCorner(lpRequestInterface, mBottomRight, lStart,
-        LaneSubtract(LaneSubtract(lStart, lLeft), lUp), LaneSubtract(LaneSubtract(lNearPlaneCentre, lLeft), lUp),
-        static_cast<f32>(sTestStartWidthPadding), static_cast<f32>(sTestLengthPadding));
+    lLineStart = lStart + lLeft + lUp;
+    lLineEnd   = lEnd + lForward + lLeft + lUp;
+    lpRequestInterface->LineTestNearest(mTopLeft, KU_FRUSTUM_TEST_ENTITY_TYPES, 0xFFu,
+        rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding + lLineStart,
+        rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding + lLineEnd,
+        CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
+
+    lLineStart = lStart - lLeft + lUp;
+    lLineEnd   = lEnd + lForward - lLeft + lUp;
+    lpRequestInterface->LineTestNearest(mTopRight, KU_FRUSTUM_TEST_ENTITY_TYPES, 0xFFu,
+        rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding + lLineStart,
+        rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding + lLineEnd,
+        CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
+
+    lLineStart = lStart + lLeft - lUp;
+    lLineEnd   = lEnd + lForward + lLeft - lUp;
+    lpRequestInterface->LineTestNearest(mBottomLeft, KU_FRUSTUM_TEST_ENTITY_TYPES, 0xFFu,
+        rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding + lLineStart,
+        rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding + lLineEnd,
+        CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
+
+    lLineStart = lStart - lLeft - lUp;
+    lLineEnd   = lEnd + lForward - lLeft - lUp;
+    lpRequestInterface->LineTestNearest(mBottomRight, KU_FRUSTUM_TEST_ENTITY_TYPES, 0xFFu,
+        rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding + lLineStart,
+        rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding + lLineEnd,
+        CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
 }
 
 // ----------------------------------------------------------------------------
@@ -660,51 +580,57 @@ void FrustrumCollisionResolver::RequestFrustumLineTests(const SceneQueryInterfac
 bool FrustrumCollisionResolver::ProcessSceneQueryResults(const CollisionPolicySharedInfo& lSharedInfo, Camera& lCamera,
                                                          Vector3 lTarget, Vector3& lPlaneNormalOut)
 {
-    (void)lSharedInfo;
     lPlaneNormalOut.SetZero();
+    bool lbHasResolvedAnything = false;                                                                       // DWARF :447
 
-    const f32 lfTwiceNearClip      = lCamera.GetNearClipDistance() * 2.0f /* 0x82001D9C */;
-    const f32 lfFieldOfView        = (lCamera.mfFOV + kfFOVBodgeAmount) * rw::math::fpu::DEGREES_TO_RADIANS;
-    const f32 lfInverseAspectRatio = 1.0f /* 0x82001C98 */ / lCamera.mfAspectRatio;
-    const Vector3 lForward         = LaneScale(lCamera.mTransform.zAxis, lfTwiceNearClip);
-    const f32 lfTanHalfFOV         = XboxMath::XMVectorTan(0.5f /* 0x82001DA0 */ * lfFieldOfView);
-    const f32 lfViewportWidth      = lfTanHalfFOV * lfTwiceNearClip;
-    const f32 lfViewportHeight     = (lfTanHalfFOV * lfInverseAspectRatio) * lfTwiceNearClip;
-    const Vector3 lLeft            = LaneScale(lCamera.mTransform.xAxis, lfViewportWidth);
-    const Vector3 lUp              = LaneScale(lCamera.mTransform.yAxis, lfViewportHeight);
-    const VecFloat lvMinDistance(mfMinDistance);
+    const VecFloat kNearClip(lCamera.GetNearClipDistance() * 2.0f /* 0x82001D9C */);                          // :449
+    const VecFloat lHorizontalHalfFOV = rw::math::vpu::GetVecFloat_Half()
+        * ((lCamera.mfFOV + kfFOVBodgeAmount) * rw::math::fpu::DEGREES_TO_RADIANS);                           // :451
+    const VecFloat lViewportWidth  = rw::math::vpu::Tan(lHorizontalHalfFOV) * kNearClip;                                          // :452
+    const VecFloat lViewportHeight = rw::math::vpu::Tan(lHorizontalHalfFOV) * (1.0f /* 0x82001C98 */ / lCamera.mfAspectRatio)
+                                   * kNearClip;                                                               // :453
 
-    bool lbHasResolvedAnything = false;
-    {
-        const Vector3 lPos = lCamera.mTransform.wAxis;
-        lbHasResolvedAnything |= Utils::ResolveLineTestNearestUsingDisplacementAndVector(
-            mTopLeft, LaneAdd(LaneAdd(LaneAdd(lPos, lForward), lLeft), lUp), lCamera.mTransform.wAxis,
-            LaneSubtract(lTarget, lPos), lvMinDistance);
-    }
-    {
-        const Vector3 lPos = lCamera.mTransform.wAxis;
-        lbHasResolvedAnything |= Utils::ResolveLineTestNearestUsingDisplacementAndVector(
-            mTopRight, LaneAdd(LaneSubtract(LaneAdd(lPos, lForward), lLeft), lUp), lCamera.mTransform.wAxis,
-            LaneSubtract(lTarget, lPos), lvMinDistance);
-    }
-    {
-        const Vector3 lPos = lCamera.mTransform.wAxis;
-        lbHasResolvedAnything |= Utils::ResolveLineTestNearestUsingDisplacementAndVector(
-            mBottomLeft, LaneSubtract(LaneAdd(LaneAdd(lPos, lForward), lLeft), lUp), lCamera.mTransform.wAxis,
-            LaneSubtract(lTarget, lPos), lvMinDistance);
-    }
-    {
-        const Vector3 lPos = lCamera.mTransform.wAxis;
-        lbHasResolvedAnything |= Utils::ResolveLineTestNearestUsingDisplacementAndVector(
-            mBottomRight, LaneSubtract(LaneSubtract(LaneAdd(lPos, lForward), lLeft), lUp), lCamera.mTransform.wAxis,
-            LaneSubtract(lTarget, lPos), lvMinDistance);
-    }
+    const Vector3 lForward = lCamera.GetTransform().GetZ() * kNearClip;                                       // :455
+    const Vector3 lUp      = lCamera.GetTransform().GetY() * lViewportHeight;                                 // :456
+    const Vector3 lLeft    = lCamera.GetTransform().GetX() * lViewportWidth;                                  // :457
+    Vector3 lPos;                                                                                             // :458
+    Vector3 lPosToTarget;                                                                                     // :459
+
+    lPos         = lCamera.GetTransform().GetW();
+    lPosToTarget = lTarget - lPos;
+    lbHasResolvedAnything |= Resolve(lSharedInfo, mTopLeft, lPos + lForward + lLeft + lUp, lPosToTarget,
+                                     lPlaneNormalOut, lCamera);
+
+    lPos         = lCamera.GetTransform().GetW();
+    lPosToTarget = lTarget - lPos;
+    lbHasResolvedAnything |= Resolve(lSharedInfo, mTopRight, lPos + lForward - lLeft + lUp, lPosToTarget,
+                                     lPlaneNormalOut, lCamera);
+
+    lPos         = lCamera.GetTransform().GetW();
+    lPosToTarget = lTarget - lPos;
+    lbHasResolvedAnything |= Resolve(lSharedInfo, mBottomLeft, lPos + lForward + lLeft - lUp, lPosToTarget,
+                                     lPlaneNormalOut, lCamera);
+
+    lPos         = lCamera.GetTransform().GetW();
+    lPosToTarget = lTarget - lPos;
+    lbHasResolvedAnything |= Resolve(lSharedInfo, mBottomRight, lPos + lForward - lLeft - lUp, lPosToTarget,
+                                     lPlaneNormalOut, lCamera);
 
     mTopLeft.Clear();
     mTopRight.Clear();
     mBottomLeft.Clear();
     mBottomRight.Clear();
     return lbHasResolvedAnything;
+}
+
+// DWARF BrnCollisionPolicy.cpp:503, inlined at the four calls above (0x82224460 / 0x8222448C / 0x822244C4 /
+// 0x822244FC): mfMinDistance is splatted for each one.
+bool FrustrumCollisionResolver::Resolve(const CollisionPolicySharedInfo& lSharedInfo, LineTestNearestPostBox& lPostBox,
+                                        Vector3 lFrustrumPoint, Vector3 lPosToTarget, Vector3& lPlaneNormalInOut,
+                                        Camera& lCamera)
+{
+    return Utils::ResolveLineTestNearestUsingDisplacementAndVector(lPostBox, lFrustrumPoint, lCamera.mTransform.wAxis,
+                                                                   lPosToTarget, VecFloat(mfMinDistance));
 }
 
 // ----------------------------------------------------------------------------
@@ -740,44 +666,45 @@ bool FrustrumCollisionResolver::ProcessSceneQueryResults(const CollisionPolicySh
 void FrustrumCollisionResolver::ResolveVehicleCollisions(const AllVehicleData* lpAllVehicles, Vector3 lCameraPos,
                                                          Camera& lCamera, Vector3 lTarget)
 {
-    Vector3 lCurrentCameraPos = lCameraPos;
+    Vector3 lCurrentCameraPos = lCameraPos;   // DWARF :169
+    Vector3 lStartPosition    = lCameraPos;   // :170
 
-    const CgsContainers::Array<BrnTraffic::BrnTrafficIO::TrafficDirectorEntity, 32u>* lpAllTraffic = lpAllVehicles->GetTraffic();
+    const CgsContainers::Array<BrnTraffic::BrnTrafficIO::TrafficDirectorEntity, 32u>* lpAllTraffic = lpAllVehicles->GetTraffic();   // :171
     CGS_ASSERT_AT(lpAllTraffic != 0, "mpTrafficVehicleArray != NULL", "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorAllVehicleData.h", 96);
-    const s32 liNumTrafficVehicles = static_cast<s32>(lpAllTraffic->GetLength());
+    const s32 liNumTrafficVehicles = static_cast<s32>(lpAllTraffic->GetLength());                             // :172
     for (s32 liTrafficIndex = 0; liTrafficIndex < liNumTrafficVehicles; ++liTrafficIndex)
     {
-        const BrnTraffic::BrnTrafficIO::TrafficDirectorEntity& lrTrafficVehicle =
-            lpAllTraffic->GetItem(static_cast<u32>(liTrafficIndex));
-        ResolveVehicleCollision(lrTrafficVehicle.mLocalTransform, lrTrafficVehicle.mHalfExtents, lCurrentCameraPos);
+        const BrnTraffic::BrnTrafficIO::TrafficDirectorEntity* lpTrafficVehicle =
+            &lpAllTraffic->GetItem(static_cast<u32>(liTrafficIndex));                                         // :177
+        ResolveVehicleCollision(lpTrafficVehicle->mLocalTransform, lpTrafficVehicle->mHalfExtents, lCurrentCameraPos);
     }
 
-    const CgsContainers::BitArray<8u>& lrUsedRaceCars = lpAllVehicles->GetUsedRaceCarsBitArray();
-    for (s32 liRaceCarIndex = lrUsedRaceCars.GetFirstNonZeroBit(); liRaceCarIndex != -1;
-         liRaceCarIndex = lrUsedRaceCars.GetNextNonZeroBit(liRaceCarIndex))
+    for (s32 liRaceCarIndex = lpAllVehicles->GetUsedRaceCarsBitArray().GetFirstNonZeroBit(); liRaceCarIndex != -1;
+         liRaceCarIndex = lpAllVehicles->GetUsedRaceCarsBitArray().GetNextNonZeroBit(liRaceCarIndex))
     {
-        const VehicleInfo& lrRaceCar = lpAllVehicles->GetRaceCar(static_cast<EActiveRaceCarIndex>(liRaceCarIndex));
-        ResolveVehicleCollision(lrRaceCar.mRaceCarState.mTransform, lrRaceCar.mRaceCarState.mHalfExtent,
+        const VehicleInfo* lpRaceCar = &lpAllVehicles->GetRaceCar(static_cast<EActiveRaceCarIndex>(liRaceCarIndex));   // :184
+        ResolveVehicleCollision(lpRaceCar->mRaceCarState.mTransform, lpRaceCar->mRaceCarState.mHalfExtent,
                                 lCurrentCameraPos);
     }
 
-    const Vector3 lResolveVector = LaneSubtract(lCurrentCameraPos, lCameraPos);
-    mVehicleResolveVector = LaneAdd(mVehicleResolveVector,
-                                    LaneMax(LaneSubtract(lResolveVector, mVehicleResolveVector), 0.0f));
-    mVehicleResolveVector = Utils::ConsoleVpu::MultiplyAdd(LaneSubtract(lResolveVector, mVehicleResolveVector),
-                                                           kvfVehicleCollisionReturnSpeed, mVehicleResolveVector);
+    const Vector3 lResolveVector = lCurrentCameraPos - lStartPosition;                                        // :189
+    mVehicleResolveVector += rw::math::vpu::Max(lResolveVector - mVehicleResolveVector, rw::math::vpu::GetVector3_Zero());
+    mVehicleResolveVector = rw::math::vpu::Lerp(mVehicleResolveVector, lResolveVector, kvfVehicleCollisionReturnSpeed);
 
-    lCamera.mTransform.wAxis = LaneAdd(lCamera.mTransform.wAxis, mVehicleResolveVector);
-    const f32 lfDist = VmxMax(FlushDenormal(Utils::ConsoleVpu::Dot3(lCamera.mTransform.zAxis,
-                                                                    LaneSubtract(lTarget, lCamera.mTransform.wAxis))),
-                              KVF_MIN_CAMERA_DIST);
-    const f32 lfAngle = XboxMath::XMVectorATan(Utils::ConsoleVpu::Divide(mVehicleResolveVector.mV.y, lfDist));
-    CGS_ASSERT(lfAngle == lfAngle, "IsValid(lvfAngle)");                                   // BrnCollisionPolicy.cpp:207
-    CGS_ASSERT(lfAngle == lfAngle, "IsValid(lvfAngle)");                                   // :208
-    CGS_ASSERT(lfAngle == lfAngle, "IsValid(lvfAngle)");                                   // :209
+    lCamera.mTransform.Pos() += mVehicleResolveVector;
+    const VecFloat lvfDist = rw::math::vpu::Max(
+        rw::math::vpu::Dot(lCamera.GetTransform().GetZ(), lTarget - lCamera.GetTransform().GetW()), KVF_MIN_CAMERA_DIST);   // :200
+    const VecFloat lvfAngle = rw::math::vpu::ATan(mVehicleResolveVector.Y() / lvfDist);                       // :205
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfAngle), static_cast<f32>(lvfAngle),
+                         "..\\..\\..\\GameSource\\Director/Camera/BrnCollisionPolicy.cpp", 207);
+    CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsNaN(lvfAngle), static_cast<f32>(lvfAngle),
+                         "..\\..\\..\\GameSource\\Director/Camera/BrnCollisionPolicy.cpp", 208);
+    CGS_ASSERT_STREAM_AT(lvfAngle == lvfAngle, static_cast<f32>(lvfAngle),
+                         "..\\..\\..\\GameSource\\Director/Camera/BrnCollisionPolicy.cpp", 209);
 
-    lCamera.mTransform = Utils::ConsoleVpu::Mult(XRotation(lfAngle), lCamera.mTransform);
-    CGS_ASSERT(IsValidRows(lCamera.mTransform), "IsValid(lCamera.GetTransform())");        // :214
+    lCamera.SetTransform(XRotation(static_cast<f32>(lvfAngle)) * lCamera.GetTransform());
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCamera.GetTransform()), lCamera.GetTransform(),
+                         "..\\..\\..\\GameSource\\Director/Camera/BrnCollisionPolicy.cpp", 214);
 }
 
 // ----------------------------------------------------------------------------
@@ -807,53 +734,52 @@ void FrustrumCollisionResolver::ResolveVehicleCollisions(const AllVehicleData* l
 void FrustrumCollisionResolver::ResolveVehicleCollision(const Matrix44Affine& lTrafficTransform,
                                                         Vector3 lTrafficExtentsIn, Vector3& lCurrentCameraPos)
 {
-    const Vector3& lTrafficPos = lTrafficTransform.wAxis;
-    if ((lTrafficPos.mV.y - lTrafficExtentsIn.mV.y) - static_cast<f32>(kvfDistBelowCarToIgnoreCollision) > lCurrentCameraPos.mV.y)
+    VecFloat lvfDistanceSq;        // DWARF :225
+    VecFloat lvfMinDistance;       // :226, no use left in ARTIST
+    VecFloat lvfTrafficRadiusSq;   // :227
+    Vector3  lTrafficAxisUp;       // :228
+    Vector3  lTrafficExtents;      // :229
+
+    if (lTrafficTransform.Pos().Y() - lTrafficExtentsIn.Y() - kvfDistBelowCarToIgnoreCollision > lCurrentCameraPos.Y())
+    {
         return;
+    }
 
-    Vector3 lTrafficAxisUp;
-    lTrafficAxisUp.mV.x = lTrafficTransform.xAxis.mV.y;
-    lTrafficAxisUp.mV.y = lTrafficTransform.yAxis.mV.y;
-    lTrafficAxisUp.mV.z = lTrafficTransform.zAxis.mV.y;
-    lTrafficAxisUp.mV.w = lTrafficTransform.wAxis.mV.y;
+    lvfDistanceSq   = rw::math::vpu::MagnitudeSquared(lTrafficTransform.Pos() - lCurrentCameraPos);
+    // The console reads this through Matrix44Affine::GetYColumn (0x8220DC6C..0x8220DC84), which the vendor header does not hold.
+    lTrafficAxisUp  = Vector3(lTrafficTransform.Right().Y(), lTrafficTransform.Up().Y(), lTrafficTransform.At().Y());
+    lTrafficExtents = lTrafficExtentsIn;
+    lTrafficExtents *= (rw::math::vpu::GetVector3_One() - lTrafficAxisUp) * kvfHorizontalExtentsScale + rw::math::vpu::GetVector3_One();
+    lvfTrafficRadiusSq = rw::math::vpu::MagnitudeSquared(lTrafficExtents * rw::math::vpu::GetVecFloat_Two());
 
-    const Vector3 lToTraffic   = LaneSubtract(lTrafficPos, lCurrentCameraPos);
-    const f32     lfDistanceSq = FlushDenormal(Utils::ConsoleVpu::Dot3(lToTraffic, lToTraffic));
+    if (lvfDistanceSq < lvfTrafficRadiusSq)
+    {
+        Vector3        lWorldYInTrafficSpace;      // :254
+        VecFloat       lTrafficExtentAlongY;       // :255
+        Vector3        lSphereToEllipsoid;         // :256, no use left in ARTIST
+        Vector3        lClosestSpherePos;          // :257, the same
+        Vector3        lCameraPosFlattened;        // :258
+        Matrix44Affine lInverseTrafficTransform;   // :259
+        Vector3        lLocalCameraPosFlattened;   // :260
+        VecFloat       lvfDist;                    // :261
+        VecFloat       lvfHeight;                  // :262
+        rw::math::vpu::MaskScalar lbAboveCar;      // :263, no use left in ARTIST
+        Vector3        lPos;                       // :264
 
-    const f32 lfHorizontalScale = kvfHorizontalExtentsScale;
-    Vector3 lTrafficExtents;
-    lTrafficExtents.mV.x = lTrafficExtentsIn.mV.x
-                      * Utils::ConsoleVpu::MultiplyAdd(1.0f /* 0x82001C98 */ - lTrafficAxisUp.mV.x, lfHorizontalScale, 1.0f /* 0x82001C98 */);
-    lTrafficExtents.mV.y = lTrafficExtentsIn.mV.y
-                      * Utils::ConsoleVpu::MultiplyAdd(1.0f /* 0x82001C98 */ - lTrafficAxisUp.mV.y, lfHorizontalScale, 1.0f /* 0x82001C98 */);
-    lTrafficExtents.mV.z = lTrafficExtentsIn.mV.z
-                      * Utils::ConsoleVpu::MultiplyAdd(1.0f /* 0x82001C98 */ - lTrafficAxisUp.mV.z, lfHorizontalScale, 1.0f /* 0x82001C98 */);
-    lTrafficExtents.mV.w = lTrafficExtentsIn.mV.w
-                      * Utils::ConsoleVpu::MultiplyAdd(1.0f /* 0x82001C98 */ - lTrafficAxisUp.mV.w, lfHorizontalScale, 1.0f /* 0x82001C98 */);
-
-    const Vector3 lTwiceExtents      = LaneScale(lTrafficExtents, 2.0f /* 0x82001D9C */);
-    const f32     lfTrafficRadiusSq  = FlushDenormal(Utils::ConsoleVpu::Dot3(lTwiceExtents, lTwiceExtents));
-    if (!(lfDistanceSq < lfTrafficRadiusSq))
-        return;
-
-    Vector3 lCameraPosFlattened = lCurrentCameraPos;
-    lCameraPosFlattened.mV.y = lTrafficPos.mV.y;
-    const rw::math::vpu::Matrix44Affine lInverseTrafficTransform =
-        Utils::ConsoleVpu::InverseOfMatrixWithOrthonormal3x3(lTrafficTransform);
-    const Vector3 lLocal = Utils::ConsoleVpu::TransformPoint(lInverseTrafficTransform, lCameraPosFlattened);
-    Vector3 lLocalCameraPosFlattened;
-    lLocalCameraPosFlattened.mV.x = Utils::ConsoleVpu::Divide(lLocal.mV.x, lTrafficExtents.mV.x);
-    lLocalCameraPosFlattened.mV.y = Utils::ConsoleVpu::Divide(lLocal.mV.y, lTrafficExtents.mV.y);
-    lLocalCameraPosFlattened.mV.z = Utils::ConsoleVpu::Divide(lLocal.mV.z, lTrafficExtents.mV.z);
-    lLocalCameraPosFlattened.mV.w = Utils::ConsoleVpu::Divide(lLocal.mV.w, lTrafficExtents.mV.w);
-    const f32 lfDist = ConsoleLength(lLocalCameraPosFlattened);
-
-    const f32 lfTrafficExtentAlongY =
-        FlushDenormal(Utils::ConsoleVpu::Dot3(LaneAbs(lInverseTrafficTransform.yAxis), lTrafficExtents));
-    const f32 lfHeight = GetHeightAboveTraffic(lfTrafficExtentAlongY * static_cast<f32>(kvfVehicleCollisionCurveTopScale),
-                                               lfTrafficExtentAlongY * static_cast<f32>(kvfVehicleCollisionCurveBottomScale),
-                                               lfDist);
-    lCurrentCameraPos.mV.y = VmxMax(lCurrentCameraPos.mV.y, lTrafficPos.mV.y + lfHeight);
+        lPos                      = lCurrentCameraPos;
+        lCameraPosFlattened       = lPos;
+        lCameraPosFlattened.Y()   = lTrafficTransform.Pos().Y();
+        lInverseTrafficTransform  = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lTrafficTransform);
+        lLocalCameraPosFlattened  = rw::math::vpu::TransformPoint(lCameraPosFlattened, lInverseTrafficTransform);
+        lLocalCameraPosFlattened /= lTrafficExtents;
+        lvfDist                   = rw::math::vpu::Magnitude(lLocalCameraPosFlattened);
+        lWorldYInTrafficSpace     = lInverseTrafficTransform.GetY();
+        lTrafficExtentAlongY      = rw::math::vpu::Dot(rw::math::vpu::Abs(lWorldYInTrafficSpace), lTrafficExtents);
+        lvfHeight = GetHeightAboveTraffic(lTrafficExtentAlongY * kvfVehicleCollisionCurveTopScale,
+                                          lTrafficExtentAlongY * kvfVehicleCollisionCurveBottomScale, lvfDist);
+        lPos.Y() = rw::math::vpu::Max(VecFloat(lPos.Y()), lTrafficTransform.Pos().Y() + lvfHeight);
+        lCurrentCameraPos = lPos;
+    }
 }
 
 // ----------------------------------------------------------------------------

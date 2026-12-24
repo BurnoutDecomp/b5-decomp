@@ -20,11 +20,14 @@ namespace Utils
     void Camera2DRotationController::Construct()
     {
         mStickVector.SetZero();
-        mfRotationAngleDegs = mfTimeSinceRotation = 0.0f;
+        mfTimeSinceRotation = 0.0f;
         mfMinRotationTime = kfDefaultMinRotationTime;
+        mfRotationAngleDegs = 0.0f;
         mfRotationBlendFactor = kfDefaultBlendFactor;
         mfRotationReturnBlendFactor = kfDefaultReturnBlendFactor;
-        mbIsLookback = mbIsLookbackLastFrame = mbIsRotated = false;
+        mbIsRotated = false;
+        mbIsLookbackLastFrame = false;
+        mbIsLookback = false;
     }
 
     // @ 0x8220BFE0

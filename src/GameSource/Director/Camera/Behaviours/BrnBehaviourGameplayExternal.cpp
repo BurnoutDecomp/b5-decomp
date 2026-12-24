@@ -361,20 +361,19 @@ void BehaviourGameplayExternal::SetParameters(const Behaviour::Parameters* lpPar
 // ----------------------------------------------------------------------------
 void BehaviourGameplayExternal::Parameters::Construct()
 {
-    mType = eBehaviourGameplayExternal;    // stw r30(=0), 0x00
-    SetDebugName(0);                       // stw r30(=0), 0x04
+    Behaviour::Parameters::Construct();
+    mType     = eBehaviourGameplayExternal;              // stw r30(=0), 0x00
+    mbIsValid = false;                                   // stb r30(=0), 0xAC
 
-    mAirShakeParams.Construct();           // 0.06f / 0.0f / 1.15f / 0.11f, no override
-
+    mAirShakeParams.Construct();                         // 0.06f / 0.0f / 1.15f / 0.11f, no override
     mImpactShakeParams.Construct();
+
+    mImpactShakeParams.mfWobbleCenteringFactor = 1.0f;   // stfs flt_82001C98, 0x28
+    mImpactShakeParams.mfXYWobbleMagnitudeDegs = 3.0f;   // stfs flt_82004270, 0x24
     mImpactShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;   // stfs flt_82001CC0, 0x1C
     mImpactShakeParams.mfZShakeMagnitudeDegs   = 0.0f;   // stfs flt_82001CC0, 0x20
-    mImpactShakeParams.mfXYWobbleMagnitudeDegs = 3.0f;   // stfs flt_82004270, 0x24
-    mImpactShakeParams.mfWobbleCenteringFactor = 1.0f;   // stfs flt_82001C98, 0x28
 
-    mfDropFactor = 0.5f;                   // stfs flt_82001DA0, 0xA8
-
-    mbIsValid = false;                     // stb r30(=0), 0xAC
+    mfDropFactor = 0.5f;                                 // stfs flt_82001DA0, 0xA8
 }
 
 // ============================================================================

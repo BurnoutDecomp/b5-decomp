@@ -4,6 +4,7 @@
 #include "BrnCommonTypes.h"                                            // Vector3, VecFloat
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"   // CgsModule::EventReceiverQueue<128,16>
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"     // CgsResource::ResourcePtr
+#include "SharedClasses/Traffic/BrnTrafficDataResourceType.h"          // BrnTraffic::TrafficData (the inline hull accessors)
 
 // =============================================================================
 // BrnDirector::WorldMap - the director's queryable world map (safe camera
@@ -120,12 +121,20 @@ namespace BrnDirector
         //  pointer return is a no-op for callers -> `const TrafficData*`.)
         const BrnTraffic::TrafficData* GetTrafficData() const;
 
-        // DWARF BrnBehaviourRoadRunner.cpp's call list names both of these. The console
-        // inlines them everywhere it walks the lane graph (e.g. MoveAlongTrafficLaneForwards
-        // @0x8222A728: `lwzx r25, 4*lpPositionInOut->muHullIndex, trafficData[+0xC]` after the
-        // same LOADED assert, and `lhz r11, 2(trafficData)` for the count).
-        const BrnTraffic::Hull* GetTrafficHullData(u32 luHull) const;
-        u32                     GetNumTrafficHulls() const;
+        // DWARF BrnDirectorWorldMap.h:93 / :96, header-inline (ARTIST expands both, with their loading assert, at
+        // every lane walk: 0x8222A784 and 0x8222AC50).
+        const BrnTraffic::Hull* const* GetTrafficHullData() const
+        {
+            CGS_ASSERT_AT(meLoadingState == E_LOADING_STATE_LOADED, "meLoadingState == E_LOADING_STATE_LOADED",
+                          "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorWorldMap.h", 93);
+            return mpTrafficData->mpapHulls;
+        }
+        const u16 GetNumTrafficHulls() const
+        {
+            CGS_ASSERT_AT(meLoadingState == E_LOADING_STATE_LOADED, "meLoadingState == E_LOADING_STATE_LOADED",
+                          "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorWorldMap.h", 96);
+            return mpTrafficData->muNumHulls;
+        }
 
         // BrnDirectorWorldMap.h:67 -- find the nearest safe position to lPosition
         // along lDisplacement; true on success with the result written into lOut.

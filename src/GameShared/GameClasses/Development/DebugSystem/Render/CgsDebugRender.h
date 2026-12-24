@@ -123,7 +123,7 @@ namespace CgsDev
         void DrawSolidQuad(Vector3 lv3A, Vector3 lv3B, Vector3 lv3C, Vector3 lv3D, RGBA lColour);
         void DrawAngleDeg(Vector3 lv3Position, f32 lfAngle, RGBA lColour);
         void DrawAngleRad(Vector3 lv3Position, f32 lfAngle, RGBA lColour);
-        void DrawAxis(Matrix44Affine lTransform);
+        void DrawAxis(Matrix44Affine::InParam lTransform);
         void DrawSphere(Vector3 lv3Centre, f32 lfRadius, RGBA lColour);
         void DrawSolidSphere(Vector3 lv3Centre, f32 lfRadius, RGBA lColour);
         void DrawHollowSphere(Vector3 lv3Centre, f32 lfRadius, RGBA lColour);

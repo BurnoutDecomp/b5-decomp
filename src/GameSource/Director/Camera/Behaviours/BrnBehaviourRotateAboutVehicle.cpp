@@ -130,36 +130,6 @@ BehaviourRotateAboutVehicle_GetCollisionPolicyAnchor(BehaviourRotateAboutVehicle
 
 namespace
 {
-    // ------------------------------------------------------------------------
-    // The two lane-wise primitives BecomeSimilarTo's VMX block reduces to.
-    // rw::math::vpu::Vector3 carries NO operators (project rule), so the multiply-accumulate
-    // that the console spells `vmaddfp` over a splatted scalar is written out by lane.
-    // ------------------------------------------------------------------------
-
-    // `vmulfp128 vD, splat(lfScale), lrColumn` -- the first term of an accumulation chain.
-    rw::math::vpu::Vector3 ScaleVector(f32 lfScale, const rw::math::vpu::Vector3& lrColumn)
-    {
-        return rw::math::vpu::Vector3(__vmulfp(XMVectorReplicate(lfScale), lrColumn.mV));
-    }
-
-    // `vmaddfp vD, splat(lfScale), vD, lrColumn` -- IDA prints vmaddfp in RAW FIELD ORDER
-    // (VD, VA, VB, VC) and the semantic is VD = VA * VC + VB, so e.g.
-    // `vmaddfp v0, v4, v0, v9` is v0 = v4 * v9 + v0: scale-by-splat then accumulate.
-    void ScaleAndAdd(rw::math::vpu::Vector3& lrAccumulator, f32 lfScale,
-                     const rw::math::vpu::Vector3& lrColumn)
-    {
-        lrAccumulator.mV = __vmaddfp(XMVectorReplicate(lfScale), lrColumn.mV, lrAccumulator.mV);
-    }
-
-    // `vcmpeqfp. v0, v0, v0` + the CR6 "all four lanes compared equal" bit: a float compares
-    // unequal to ITSELF only when it is a NaN, so the self-compare is the console's NaN test.
-    // (The three `stw r10, 0x70+var_20(r1)` in among the tests are dead spills of the bool
-    // accumulator to its stack home, not logic.)
-    bool IsNotNaN(f32 lfValue)
-    {
-        return lfValue == lfValue;
-    }
-
     // NOTE -- `IsValid(...)`, the console's debug validity predicate that Update's five
     // asserts expand inline (a three-lane x==x self-compare per Vector3, ANDed over the four
     // rows for a matrix), is NOT redeclared here: rw::math::vpu already owns both overloads
@@ -286,36 +256,25 @@ void BehaviourRotateAboutVehicle::Construct()
     // `addi r3, r31, 0x50 ; li r4, 0` -- the embedded policy, with vehicle collision OFF.
     mCollisionPolicy.Construct(false);
 
-    // The four flags this camera re-tunes once the policy's own Construct has returned. The
-    // policy seeds mbAutoElevate = 1 and mbSmoothRadiusChanges = 0; this camera wants the
-    // opposite of both (it orbits a parked car, so there is nothing to elevate over, and the
-    // radius must ease rather than snap while the player spins the stick).
-    mCollisionPolicy.SetAutoElevate(false);           // stb 0, 0x298(r31)  -- policy +0x248
-    mCollisionPolicy.SetSmoothRadiusChanges(true);    // stb 1, 0x299(r31)  -- policy +0x249
-    mCollisionPolicy.SetTestAgainstWorldOnly(true);   // stb 1, 0x29C(r31)  -- policy +0x24C
-    mCollisionPolicy.SetUseFrustrumResolver(true);    // stb 1, 0x29D(r31)  -- policy +0x24D
+    // stb 0, 0x298 / stb 1, 0x29C / stb 1, 0x29D / stb 1, 0x299 (policy +0x248..+0x24D): the orbit neither elevates
+    // over the car nor lets its radius snap.
+    mCollisionPolicy.SetTestAgainstWorldOnly(true);
+    mCollisionPolicy.SetUseFrustrumResolver(true);
+    mCollisionPolicy.SetSmoothRadiusChanges(true);
+    mCollisionPolicy.SetAutoElevate(false);
 
-    // stw 0,+0x2A0 / stw -1,+0x2A4 / stw 0,+0x2A8 / stb 1,+0x2AC. The E_PLAYER_CAR arm of
-    // VehicleRef::Set forces miRaceCarIndex to -1 regardless of the argument, which is what
-    // the console's `li r8, -1` store is; the argument is passed as INVALID to say so.
-    mAttachedTo.Set(BrnDirector::VehicleRef::E_PLAYER_CAR,
-                    E_ACTIVE_RACE_CAR_INDEX_INVALID, 0u);
+    mAttachedTo.Construct();
+    mAttachedTo.SetToPlayer();                        // +0x2AC = 1, +0x2A0 = 0, +0x2A8 = 0, +0x2A4 = -1
 
     mRotationController.Construct();
     mLooker.Construct();
 
-    // The un-rotated orbit seed: 22.5 degrees off the car's forward, taken as the "at" row of
-    // a Y rotation. (Only the DIRECTION matters -- every reader normalises again.)
-    mNormalisedOffsetDir = XMMatrixRotationY(-rw::math::fpu::HALF_PI * 0.5f * 0.5f).zAxis;
+    // The un-rotated orbit seed: 22.5 degrees off the car's forward, the "at" row of a Y rotation.
+    const VecFloat lDefaultOffsetAngle = rw::math::vpu::GetVecFloat_Half() * -rw::math::fpu::HALF_PI
+                                       * rw::math::vpu::GetVecFloat_Half();                                   // DWARF :102
+    mNormalisedOffsetDir = Vector3(::XMMatrixRotationY(static_cast<f32>(lDefaultOffsetAngle)).r[2]);
 
-    mLastShakeTransform.xAxis.mV.x = 1.0f; mLastShakeTransform.xAxis.mV.y = 0.0f;
-    mLastShakeTransform.xAxis.mV.z = 0.0f; mLastShakeTransform.xAxis.mV.w = 0.0f;
-    mLastShakeTransform.yAxis.mV.x = 0.0f; mLastShakeTransform.yAxis.mV.y = 1.0f;
-    mLastShakeTransform.yAxis.mV.z = 0.0f; mLastShakeTransform.yAxis.mV.w = 0.0f;
-    mLastShakeTransform.zAxis.mV.x = 0.0f; mLastShakeTransform.zAxis.mV.y = 0.0f;
-    mLastShakeTransform.zAxis.mV.z = 1.0f; mLastShakeTransform.zAxis.mV.w = 0.0f;
-    mLastShakeTransform.wAxis.mV.x = 0.0f; mLastShakeTransform.wAxis.mV.y = 0.0f;
-    mLastShakeTransform.wAxis.mV.z = 0.0f; mLastShakeTransform.wAxis.mV.w = 0.0f;
+    mLastShakeTransform.SetIdentity();
 
     mpParameters = 0;
 }
@@ -663,75 +622,26 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lrCamera, const BehaviourShared
 //   would break parity. If a future reader of mNormalisedOffsetDir needs a unit vector, normalise
 //   AT THAT READER and note it there.
 // ============================================================================
-void BehaviourRotateAboutVehicle::BecomeSimilarTo(const Camera& lrSourceCamera,
-                                                  const AllVehicleData& lrAllVehicleData)
+void BehaviourRotateAboutVehicle::BecomeSimilarTo(const Camera& lCamera,
+                                                  const AllVehicleData& lAllVehicleData)
 {
-    // ---- the anchored car's world space -------------------------------------
-    const VehicleInfo&    lrVehicle      = *mAttachedTo.Get(&lrAllVehicleData);
-    const Matrix44Affine& lrVehicleSpace = lrVehicle.mRaceCarState.mTransform;   // vehicle +0x1F0
+    const Matrix44Affine lWorldToVehicle = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(
+        mAttachedTo.Get(&lAllVehicleData)->mRaceCarState.mTransform);                                        // DWARF :343
+    const Vector3 lCarSpaceOffset = rw::math::vpu::TransformPoint(lCamera.GetTransform().GetW(), lWorldToVehicle);   // :344
+    const Vector3 lFlatCarSpaceOffset(lCarSpaceOffset.X(), rw::math::vpu::GetVecFloat_Zero(), lCarSpaceOffset.Z());   // :345
+    const Vector3 lNormalizedFlatCarSpaceOffset = rw::math::vpu::Normalize(lFlatCarSpaceOffset);              // :346
 
-    // ---- the 3x3 transpose (== the inverse rotation; the basis is orthonormal) ----
-    // Columns of the vehicle basis, i.e. the rows of its transpose. Lane 3 is zero in all
-    // three (the six vmrghw/vmrglw merge the basis rows against a zeroed register), which is
-    // what keeps the w lane out of the accumulation below.
-    const Vector3 lColumn0(XMVectorSet( lrVehicleSpace.xAxis.mV.x, lrVehicleSpace.yAxis.mV.x, lrVehicleSpace.zAxis.mV.x, 0.0f ));
-    const Vector3 lColumn1(XMVectorSet( lrVehicleSpace.xAxis.mV.y, lrVehicleSpace.yAxis.mV.y, lrVehicleSpace.zAxis.mV.y, 0.0f ));
-    const Vector3 lColumn2(XMVectorSet( lrVehicleSpace.xAxis.mV.z, lrVehicleSpace.yAxis.mV.z, lrVehicleSpace.zAxis.mV.z, 0.0f ));
-
-    const Vector3& lrVehiclePosition = lrVehicleSpace.wAxis;
-    const Vector3& lrCameraPosition  = lrSourceCamera.mTransform.wAxis;   // camera +0x30
-
-    // ---- the source camera's world position, expressed in the car's local frame ----
-    // Kept as the console's TWO accumulation groups (inverse translation first, then the
-    // camera term) rather than folded to `transpose * (camera - vehicle)`, so the order of
-    // operations matches the asm.
-    Vector3 lLocalOffset = ScaleVector(-lrVehiclePosition.mV.z, lColumn2);   // vmulfp128 v0, v8, v10
-    ScaleAndAdd(lLocalOffset, -lrVehiclePosition.mV.y, lColumn1);            // vmaddfp   v0, v4, v0, v9
-    ScaleAndAdd(lLocalOffset, -lrVehiclePosition.mV.x, lColumn0);            // vmaddfp   v0, v11, v0, v12
-    ScaleAndAdd(lLocalOffset,  lrCameraPosition.mV.x,  lColumn0);            // vmaddfp   v0, v12, v0, v7
-    ScaleAndAdd(lLocalOffset,  lrCameraPosition.mV.y,  lColumn1);            // vmaddfp   v0, v9, v0, v6
-    ScaleAndAdd(lLocalOffset,  lrCameraPosition.mV.z,  lColumn2);            // vmaddfp   v0, v10, v0, v5
-
-    // ---- flatten onto the car's horizontal plane ----------------------------
-    // Lane 1 of the local offset is the component along the car's UP axis; dropping it keeps
-    // the orbit level with the car. The console leaves lLocalOffset.mV.x in the w lane (the
-    // vperm mask @0x82CDA350 broadcasts lane 0 into lanes 0/2/3 before the vrlimi128 overwrites
-    // lane 2). Preserve the copied X value in the fourth lane.
-    const Vector3 lFlatOffset(XMVectorSet(lLocalOffset.mV.x, 0.0f, lLocalOffset.mV.z, lLocalOffset.mV.x));
-
-    // ---- normalise, purely to detect the degenerate case --------------------
-    // The console runs vrsqrtefp + two Newton-Raphson steps, which converges to the true
-    // reciprocal square root; folded to the scalar divide per the rw vpu reconstruction
-    // precedent. The DEGENERATE behaviour is preserved: a zero-length offset (the camera
-    // exactly above/below the car) yields an infinite scale, and the y lane's 0 * inf is a NaN
-    // on both targets, so the test below fails identically.
-    const f32 lfLengthSquared = lFlatOffset.mV.x * lFlatOffset.mV.x
-                              + lFlatOffset.mV.y * lFlatOffset.mV.y
-                              + lFlatOffset.mV.z * lFlatOffset.mV.z;         // vmsum3fp128 v0, v12, v12
-    const f32 lfReciprocalLength = 1.0f / sqrtf(lfLengthSquared);
-
-    const Vector3 lNormalised(XMVectorSet( lFlatOffset.mV.x * lfReciprocalLength,   // vmulfp128 v11, v12, v0
-                                  lFlatOffset.mV.y * lfReciprocalLength,
-                                  lFlatOffset.mV.z * lfReciprocalLength,
-                                  lFlatOffset.mV.w * lfReciprocalLength ));
-
-    if (IsNotNaN(lNormalised.mV.x) && IsNotNaN(lNormalised.mV.y) && IsNotNaN(lNormalised.mV.z))
+    if (rw::math::vpu::IsValid(lNormalizedFlatCarSpaceOffset))
     {
-        // ⚠️ the RAW flattened offset, NOT lNormalised -- see the SHIPPED-CONSOLE QUIRK banner.
-        mNormalisedOffsetDir = lFlatOffset;                                 // stvx128 v12, r31, 0x360
+        // The raw flattened offset, not the normalised one (see the banner above).
+        mNormalisedOffsetDir = lFlatCarSpaceOffset;
     }
     else
     {
-        mNormalisedOffsetDir = Vector3(0.0f, 0.0f, 1.0f);                  // .rdata @0x82181520
+        mNormalisedOffsetDir = rw::math::vpu::GetVector3_ZAxis();                                             // 0x82181520
     }
 
-    // ---- wipe the free-look rotation state ----------------------------------
-    // CameraSphericalRotationController::Construct (ten stores, in
-    // Camera/Utils/BrnCameraSphericalRotationController.cpp). BecomeSimilarTo runs on a
-    // behaviour that has been live for many frames, and the whole point of these ten stores is to
-    // throw away the accumulated stick yaw / pitch / lookback state so the re-seated orbit starts
-    // neutral.
-    mRotationController.Construct();   // stvx128 0,+0x20 / +0x30..+0x42 / +0x48 / +0x4C
+    mRotationController.Construct();
 }
 
 // ----------------------------------------------------------------------------

@@ -1,8 +1,7 @@
 // ============================================================================
 // GameSource/Director/Camera/BrnBehaviourParameterBank.cpp
 //
-// BrnDirector::Camera::BehaviourParameterBank -- Construct (with the record's own seed,
-// NamedParameters::Construct), the bank's serialiser walks, SaveParameters / LoadParameters, the
+// BrnDirector::Camera::BehaviourParameterBank -- Construct, the bank's serialiser walks, SaveParameters / LoadParameters, the
 // SerialiseBehaviourParameters type-tag dispatch and the two bank-only serialisers' visitors.
 // ============================================================================
 
@@ -16,284 +15,6 @@
 
 namespace BrnDirector
 {
-
-// ----------------------------------------------------------------------------
-// NamedParameters::Construct -- the record half of the bank's Construct, in the console's order:
-// each block's own Parameters::Construct (or the console's inlined copy of it), then the bank's
-// authored re-tunes and the block copies they are built from.
-// ----------------------------------------------------------------------------
-void NamedParameters::Construct()
-{
-    mAftertouchCamDefault.Construct();
-    mAftertouchCrashParams.Construct();
-    mCrashDebugParams.Construct();
-    mHeliCamDefaultParams.Construct();
-
-    mGyroCamDefaultParams.Construct();
-    mGyroCamTruckFront.Construct();
-    mGyroCamLeft.Construct();
-    mGyroCamRight.Construct();
-    mGyroCamDefaultSideTruckingLeftParams.Construct();
-    mGyroCamDefaultSideTruckingRightParams.Construct();
-    mGyroCamFollow.Construct();
-    mGyroCamAlwaysLowParams.Construct();
-    mGyroCamTakedownParams.Construct();
-    mGyroCamTakedownZoomedOutParams.Construct();
-    mGyroCamHighParams.Construct();
-    mGyroCamHelicamParams.Construct();
-    mGyroCamDriveByLParams.Construct();
-    mGyroCamDriveByRParams.Construct();
-
-    mBystanderJumpLeftParameters.Construct();
-    mBystanderJumpParameters2.Construct();
-    mBystanderJumpFromBehindParameters.Construct();
-    mBystanderCloseParameters.Construct();
-    mBystanderMediumParameters.Construct();
-    mBystanderFarParameters.Construct();
-    mBystanderFarTallParameters.Construct();
-
-    mRigBonnetLowRight.Construct();
-    mRigRearQFwd.Construct();
-    mRigFrontQCuFwd.Construct();
-    mRigFrontQBwd.Construct();
-    mRigFrontRearview.Construct();
-    mRigBootViewFwd.Construct();
-    mRigUnderbelly.Construct();
-    mRigFrontQLowBwd.Construct();
-    mRigRoofFwd.Construct();
-    mRigBootFwd.Construct();
-    mRigFrontQCuFwd2.Construct();
-    mRigDropUnderbelly.Construct();
-    mRigDropFrontQCuFwd.Construct();
-    mRigDropBootViewFwd.Construct();
-
-    mFailsafe.Construct();
-
-    mPassengerDefault.Construct();
-
-    mLooseAttachmentTakedown1.Construct();
-    mLooseAttachmentTakedown2.Construct();
-    mLooseAttachmentTakedown3.Construct();
-
-    mFixedDefault.Construct();
-    maLookAroundCarCamParameters.Construct();
-    maSpirallingDeathcamParameters.Construct();
-    mRoadRunnerDefault.Construct();
-
-    // ---- the gyro run ----
-    mGyroCamDefaultParams.mLookerParams.mfTrackingTolerance            = 0.1f;
-    mGyroCamDefaultParams.mShakeParams.mfWobbleCenteringFactor         = 1.0f;
-    mGyroCamDefaultParams.mLookerParams.mbInitialiseToLookingAtTarget  = true;
-    mGyroCamDefaultParams.mLookerParams.mbUseZoom                      = false;
-    mGyroCamDefaultParams.mfSlowDistance                               = 3.5f;
-    mGyroCamDefaultParams.mfSlowPitch                                  = -4.0f;
-
-    mGyroCamDefaultSideTruckingLeftParams                 = mGyroCamDefaultParams;
-    mGyroCamDefaultSideTruckingLeftParams.mbUseTruck      = true;
-    mGyroCamDefaultSideTruckingLeftParams.mbUseSideVector = true;
-    mGyroCamDefaultSideTruckingRightParams                = mGyroCamDefaultSideTruckingLeftParams;
-    mGyroCamDefaultSideTruckingRightParams.mbInvertVector = true;
-
-    mGyroCamFollow                = mGyroCamDefaultParams;
-    mGyroCamFollow.mbInvertVector = true;
-
-    mGyroCamAlwaysLowParams                = mGyroCamDefaultParams;
-    mGyroCamAlwaysLowParams.mfFastPitch    = -4.0f;
-    mGyroCamAlwaysLowParams.mfSlowPitch    = -4.0f;
-    mGyroCamAlwaysLowParams.mfFastDistance = 9.0f;
-    mGyroCamAlwaysLowParams.mfSlowDistance = 9.0f;
-    mGyroCamAlwaysLowParams.mfFastHeight   = 0.2f;
-    mGyroCamAlwaysLowParams.mfSlowHeight   = 0.2f;
-
-    mGyroCamTakedownParams.mLookerParams.mfTrackingTolerance           = 0.1f;
-    mGyroCamTakedownParams.mShakeParams.mfWobbleCenteringFactor        = 1.0f;
-    mGyroCamTakedownParams.mLookerParams.mbInitialiseToLookingAtTarget = true;
-    mGyroCamTakedownParams.mShakeParams.mfXYShakeMagnitudeDegs         = 0.15f;
-    mGyroCamTakedownParams.mLookerParams.mbUseZoom                     = false;
-    mGyroCamTakedownParams.mShakeParams.mfZShakeMagnitudeDegs          = 0.05f;
-    mGyroCamTakedownParams.mbStickToGround                             = false;
-    mGyroCamTakedownParams.mShakeParams.mfXYWobbleMagnitudeDegs        = 4.0f;
-    mGyroCamTakedownParams.mfSlowDistance                              = 4.0f;
-    mGyroCamTakedownParams.mfFastDistance                              = 8.0f;
-    mGyroCamTakedownParams.mfSlowHeight                                = 1.0f;
-    mGyroCamTakedownParams.mfSlowPitch                                 = -1.0f;
-    mGyroCamTakedownParams.mfFastHeight                                = 1.5f;
-
-    mGyroCamTakedownZoomedOutParams                = mGyroCamTakedownParams;
-    mGyroCamTakedownZoomedOutParams.mfSlowDistance = 8.0f;
-    mGyroCamTakedownZoomedOutParams.mfFastDistance = 8.0f;
-
-    mGyroCamHighParams.mShakeParams.mfWobbleCenteringFactor        = 1.0f;
-    mGyroCamHighParams.mLookerParams.mfTrackingTolerance           = 0.1f;
-    mGyroCamHighParams.mfSlowHeight                                = 5.0f;
-    mGyroCamHighParams.mLookerParams.mbInitialiseToLookingAtTarget = true;
-    mGyroCamHighParams.mfSlowDistance                              = 9.0f;
-    mGyroCamHighParams.mLookerParams.mbUseZoom                     = false;
-    mGyroCamHighParams.mfFastHeight                                = 5.0f;
-    mGyroCamHighParams.mbStickToGround                             = false;
-    mGyroCamHighParams.mfFastDistance                              = 18.0f;
-
-    mGyroCamHelicamParams.mLookerParams.mbInitialiseToLookingAtTarget = true;
-    mGyroCamHelicamParams.mLookerParams.mfTrackingTolerance           = 0.1f;
-    mGyroCamHelicamParams.mLookerParams.mbUseZoom                     = false;
-    mGyroCamHelicamParams.mbStickToGround                             = false;
-    mGyroCamHelicamParams.mfSlowHeight                                = 20.0f;
-    mGyroCamHelicamParams.mfFastHeight                                = 20.0f;
-
-    mGyroCamDriveByLParams                                             = mGyroCamDefaultParams;
-    mGyroCamDriveByLParams.mAttachmentTruckParams.mfInitialOffsetDist   = -4.0f;
-    mGyroCamDriveByLParams.mbUseTruck                                   = true;
-    mGyroCamDriveByLParams.mbUseSideVector                              = true;
-    mGyroCamDriveByLParams.mAttachmentTruckParams.mfConvergenceTimeSecs = 0.125f;
-    mGyroCamDriveByRParams                                              = mGyroCamDriveByLParams;
-    mGyroCamDriveByRParams.mbInvertVector                               = true;
-
-    // ---- the bystander run ----
-    mBystanderJumpLeftParameters.mLookerParams.mfDesiredPerceivedDistance = 5.0f;
-    mBystanderJumpLeftParameters.mfTargetSpaceZ                           = 4.0f;
-    mBystanderJumpLeftParameters.mLookerParams.mfTrackingTolerance        = 0.2f;
-    mBystanderJumpLeftParameters.mLookerParams.mbUseZoom                  = false;
-    mBystanderJumpLeftParameters.mLookerParams.mfTrackingSpeed            = 0.1f;
-    mBystanderJumpLeftParameters.mbUseTargetSpaceInsteadOfPositionFinder  = true;
-    mBystanderJumpLeftParameters.mfDistanceForFailKM                      = 0.0125f;
-    mBystanderJumpLeftParameters.mfTargetSpaceY                           = -2.0f;
-    mBystanderJumpLeftParameters.mbUseRangeTesting                        = false;
-    mBystanderJumpLeftParameters.mfTargetSpaceX                           = 2.0f;
-
-    mBystanderJumpParameters2.mLookerParams.mfDesiredPerceivedDistance = 5.0f;
-    mBystanderJumpParameters2.mfDistanceForFailKM                      = 0.0125f;
-    mBystanderJumpParameters2.mfTargetSpaceX                           = 0.0f;
-    mBystanderJumpParameters2.mfTargetSpaceZ                           = 4.0f;
-    mBystanderJumpParameters2.mfTargetSpaceY                           = -2.0f;
-    mBystanderJumpParameters2.mLookerParams.mfTrackingTolerance        = 0.2f;
-    mBystanderJumpParameters2.mLookerParams.mfTrackingSpeed            = 0.1f;
-    mBystanderJumpParameters2.mLookerParams.mbUseZoom                  = false;
-    mBystanderJumpParameters2.mbUseTargetSpaceInsteadOfPositionFinder  = true;
-    mBystanderJumpParameters2.mbUseRangeTesting                        = false;
-
-    mBystanderJumpFromBehindParameters.mfDistanceForFailKM                      = 0.0125f;
-    mBystanderJumpFromBehindParameters.mLookerParams.mfTrackingTolerance        = 0.2f;
-    mBystanderJumpFromBehindParameters.mLookerParams.mfDesiredPerceivedDistance = 5.0f;
-    mBystanderJumpFromBehindParameters.mfTargetSpaceX                           = 1.1f;
-    mBystanderJumpFromBehindParameters.mfTargetSpaceY                           = -0.78f;
-    mBystanderJumpFromBehindParameters.mfTargetSpaceZ                           = -3.31f;
-    mBystanderJumpFromBehindParameters.mLookerParams.mbUseZoom                  = false;
-    mBystanderJumpFromBehindParameters.mLookerParams.mfTrackingSpeed            = 0.1f;
-    mBystanderJumpFromBehindParameters.mbUseTargetSpaceInsteadOfPositionFinder  = true;
-    mBystanderJumpFromBehindParameters.mbUseRangeTesting                        = false;
-
-    mBystanderMediumParameters.mLookerParams.mfDesiredPerceivedDistance = 5.0f;
-    mBystanderMediumParameters.mfMaxInitialDistanceKM                   = 0.03f;
-    mBystanderMediumParameters.mfVelocityInfluenceOnPosition            = 0.5f;
-    mBystanderMediumParameters.mfDistanceForFailKM                      = 0.06f;
-
-    mBystanderFarParameters.mLookerParams.mfDesiredPerceivedDistance       = 8.0f;
-    mBystanderFarParameters.mLookerParams.mfTrackingTolerance              = 0.5f;
-    mBystanderFarParameters.mLookerParams.mfMinFOVVelocity                 = 120.0f;
-    mBystanderFarParameters.mLookerParams.mfMaxFOVVelocity                 = 130.0f;
-    mBystanderFarParameters.mLookerParams.mfToleranceForDistanceFromIdeal  = 20.0f;
-    mBystanderFarParameters.mLookerParams.mfToleranceForDistanceFromTarget = 0.1f;
-    mBystanderFarParameters.mfMaxInitialDistanceKM                         = 0.04f;
-    mBystanderFarParameters.mfDistanceForFailKM                            = 0.06f;
-    mBystanderFarParameters.mfVelocityInfluenceOnPosition                  = 0.75f;
-
-    mBystanderCloseParameters                                         = mBystanderFarParameters;
-    mBystanderCloseParameters.mLookerParams.mfDesiredPerceivedDistance = 4.0f;
-
-    mBystanderFarTallParameters.mLookerParams.mfDesiredPerceivedDistance = 4.0f;
-    mBystanderFarTallParameters.mfMaxInitialDistanceKM                   = 0.06f;
-    mBystanderFarTallParameters.mfDistanceForFailKM                      = 1.2f;
-    mBystanderFarTallParameters.mfHeight                                 = 2.5f;
-    mBystanderFarTallParameters.mfVelocityInfluenceOnPosition            = 0.75f;
-
-    // ---- the rig run: every rig after the first two is a copy of RearQFwd (the three "Drop" rigs
-    // of DropUnderbelly) with its own authored rig preset ----
-    mRigBonnetLowRight.mbUseAccelSpring = false;
-    mRigBonnetLowRight.mRigParams       = Camera::Utils::CameraRig::ParamsBonnetLow;
-    mRigBonnetLowRight.mbUseShake       = false;
-
-    mRigRearQFwd.mbUseAccelSpring                    = false;
-    mRigRearQFwd.mRigParams                          = Camera::Utils::CameraRig::ParamsRearQFwd;
-    mRigRearQFwd.mPositionLagParams.mfXResponse      = 0.5f;
-    mRigRearQFwd.mPositionLagParams.mfYResponse      = 0.5f;
-    mRigRearQFwd.mPositionLagParams.mfZResponse      = 0.5f;
-    mRigRearQFwd.mOrientationLagParams.mfSlerpSpring = 0.15f;
-    mRigRearQFwd.mbUseOrientationLag                 = true;
-    mRigRearQFwd.mbUsePositionLag                    = true;
-
-    mRigFrontQCuFwd            = mRigRearQFwd;
-    mRigFrontQCuFwd.mRigParams = Camera::Utils::CameraRig::ParamsFrontQCuFwd;
-    mRigFrontQBwd              = mRigRearQFwd;
-    mRigFrontQBwd.mRigParams   = Camera::Utils::CameraRig::ParamsRigFrontQBwd;
-    mRigFrontRearview          = mRigRearQFwd;
-    mRigFrontRearview.mRigParams = Camera::Utils::CameraRig::ParamsFrontRearview;
-    mRigBootViewFwd            = mRigRearQFwd;
-    mRigBootViewFwd.mRigParams = Camera::Utils::CameraRig::ParamsBootViewFwd;
-    mRigFrontQLowBwd           = mRigRearQFwd;
-    mRigFrontQLowBwd.mbUseAccelSpring = false;
-    mRigRoofFwd                = mRigRearQFwd;
-    mRigRoofFwd.mRigParams     = Camera::Utils::CameraRig::ParamsRoofFwd;
-    mRigBootFwd                = mRigRearQFwd;
-    mRigBootFwd.mbUseAccelSpring = false;
-    mRigFrontQCuFwd2           = mRigRearQFwd;
-    mRigFrontQCuFwd2.mRigParams = Camera::Utils::CameraRig::ParamsFrontQCuFwd2;
-    mRigUnderbelly             = mRigRearQFwd;
-    mRigUnderbelly.mRigParams  = Camera::Utils::CameraRig::ParamsUnderbelly;
-
-    mRigDropUnderbelly                                   = mRigRearQFwd;
-    mRigDropUnderbelly.mRigParams                        = Camera::Utils::CameraRig::ParamsUnderbelly;
-    mRigDropUnderbelly.mShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;
-    mRigDropUnderbelly.mShakeParams.mfWobbleCenteringFactor = 0.11f;
-    mRigDropUnderbelly.mShakeParams.mfXYWobbleMagnitudeDegs = 1.15f;
-    mRigDropFrontQCuFwd            = mRigDropUnderbelly;
-    mRigDropFrontQCuFwd.mRigParams = Camera::Utils::CameraRig::ParamsFrontQCuFwd;
-    mRigDropBootViewFwd            = mRigDropUnderbelly;
-    mRigDropBootViewFwd.mRigParams = Camera::Utils::CameraRig::ParamsBootViewFwd;
-
-    // ---- the three shutdown-takedown loose-attachment beats ----
-    Camera::BehaviourLooseAttachment::Parameters* const lapBeats[] = {
-        &mLooseAttachmentTakedown1, &mLooseAttachmentTakedown2, &mLooseAttachmentTakedown3};
-    for (u32 luBeat = 0; luBeat < 3; ++luBeat)
-    {
-        Camera::BehaviourLooseAttachment::Parameters& lrBeat = *lapBeats[luBeat];
-        lrBeat.mImpact.mShakeParams.mfXYShakeMagnitudeDegs  = 0.1f;
-        lrBeat.mImpact.mShakeParams.mfXYWobbleMagnitudeDegs = 0.0f;
-        lrBeat.mImpact.mfShakeDecayFactor                   = 0.15f;
-        lrBeat.mImpact.mfShakeMagnitude                     = 45.0f;
-        lrBeat.mImpact.mfShakeFrequencyScale                = 2.5f;
-        lrBeat.mfDutch                                      = 10.0f * static_cast<f32>(luBeat + 1);
-        lrBeat.mfField54                                    = luBeat == 0 ? 90.0f : (luBeat == 1 ? 60.0f : 40.0f);
-        lrBeat.mfDistance                                   = luBeat == 0 ? 6.0f : 5.0f;
-        lrBeat.mfHeight                                     = 0.25f;
-        lrBeat.mbLookFromTarget                             = true;
-    }
-
-    mGyroCamTruckFront                                       = mGyroCamDefaultParams;
-    mGyroCamTruckFront.mAttachmentTruckParams.mfInitialOffsetDist   = 7.5f;
-    mGyroCamTruckFront.mAttachmentTruckParams.mfConvergenceTimeSecs = 2.0f;
-    mGyroCamTruckFront.mbUseTruck                            = true;
-    mGyroCamLeft                 = mGyroCamDefaultParams;
-    mGyroCamLeft.mbUseSideVector = true;
-    mGyroCamRight                 = mGyroCamDefaultParams;
-    mGyroCamRight.mbUseSideVector = true;
-    mGyroCamRight.mbInvertVector  = true;
-
-    // ---- the two aftertouch-crash blocks ----
-    mAftertouchCrashParams.mfFastHeight = 0.5f;
-    mAftertouchCrashParams.mfSlowHeight = 0.5f;
-    mCrashDebugParams.mfSlowDistance    = 3.75f;
-    mCrashDebugParams.mfFastDistance    = 15.0f;
-    mCrashDebugParams.mfSlowHeight      = 1.875f;
-    mCrashDebugParams.mfFastHeight      = 7.5f;
-    mCrashDebugParams.mfFOV             = 50.0f;
-    mCrashDebugParams.mfPitch           = 25.0f;
-
-    // ---- the look-around (rotate-about-vehicle) block: target-subject size and screen offset ----
-    maLookAroundCarCamParameters.mLookerParams.mfTargetSubjectXScreenOffset =  0.125f;
-    maLookAroundCarCamParameters.mLookerParams.mfTargetSubjectXSize         =  0.75f;
-    maLookAroundCarCamParameters.mLookerParams.mfTargetSubjectYScreenOffset = -0.125f;
-    maLookAroundCarCamParameters.mLookerParams.mfTargetSubjectYSize         =  0.75f;
-}
 
 namespace Camera
 {
@@ -312,44 +33,46 @@ void BehaviourParameterBank::Serialise(T& lrSerialiser)
 
     switch (muVersion.muVersion)
     {
-    case 1:
+    case 5:
         SerialiseBehaviourParameters("Aftertouch", mNamedParameters.mAftertouchCamDefault, lrSerialiser);
         SerialiseBehaviourParameters("Aftertouch Crash", mNamedParameters.mAftertouchCrashParams, lrSerialiser);
+        SerialiseBehaviourParameters("Crash Debug", mNamedParameters.mCrashDebugParams, lrSerialiser);
         SerialiseBehaviourParameters("HeliCam Default", mNamedParameters.mHeliCamDefaultParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Default", mNamedParameters.mGyroCamDefaultParams, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Truck Front", mNamedParameters.mGyroCamTruckFront, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Truck Left", mNamedParameters.mGyroCamDefaultSideTruckingLeftParams, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Truck Right", mNamedParameters.mGyroCamDefaultSideTruckingRightParams, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Follow", mNamedParameters.mGyroCamFollow, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Always Low", mNamedParameters.mGyroCamAlwaysLowParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Takedown", mNamedParameters.mGyroCamTakedownParams, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Takedown Zoomed Out", mNamedParameters.mGyroCamTakedownZoomedOutParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam High", mNamedParameters.mGyroCamHighParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Helicam", mNamedParameters.mGyroCamHelicamParams, lrSerialiser);
-        SerialiseBehaviourParameters("Bystander Jump", mNamedParameters.mBystanderJumpLeftParameters, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam DriveBy L", mNamedParameters.mGyroCamDriveByLParams, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam DriveBy R", mNamedParameters.mGyroCamDriveByRParams, lrSerialiser);
         SerialiseBehaviourParameters("Bystander Close", mNamedParameters.mBystanderCloseParameters, lrSerialiser);
-        SerialiseBehaviourParameters("Bystander Medium", mNamedParameters.mBystanderMediumParameters, lrSerialiser);
         SerialiseBehaviourParameters("Bystander Far", mNamedParameters.mBystanderFarParameters, lrSerialiser);
-        SerialiseBehaviourParameters("Bystander Far Tall", mNamedParameters.mBystanderFarTallParameters, lrSerialiser);
         SerialiseBehaviourParameters("Rig Bonnet Low Right", mNamedParameters.mRigBonnetLowRight, lrSerialiser);
         SerialiseBehaviourParameters("Rig Rear Q Fwd", mNamedParameters.mRigRearQFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Cu Fwd", mNamedParameters.mRigFrontQCuFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Bwd", mNamedParameters.mRigFrontQBwd, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Front Rearview", mNamedParameters.mRigFrontRearview, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Boot View Fwd", mNamedParameters.mRigBootViewFwd, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Front Q Low Bwd", mNamedParameters.mRigFrontQLowBwd, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Roof Fwd", mNamedParameters.mRigRoofFwd, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Boot Fwd", mNamedParameters.mRigBootFwd, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Front Q Cu Fwd 2", mNamedParameters.mRigFrontQCuFwd2, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Underbelly", mNamedParameters.mRigUnderbelly, lrSerialiser);
         SerialiseBehaviourParameters("Failsafe", mNamedParameters.mFailsafe, lrSerialiser);
-        SerialiseBehaviourParameters("Passenger", mNamedParameters.mPassengerDefault, lrSerialiser);
-        SerialiseBehaviourParameters("Loose Attachment Takedown1", mNamedParameters.mLooseAttachmentTakedown1, lrSerialiser);
-        SerialiseBehaviourParameters("Loose Attachment Takedown2", mNamedParameters.mLooseAttachmentTakedown2, lrSerialiser);
-        SerialiseBehaviourParameters("Loose Attachment Takedown3", mNamedParameters.mLooseAttachmentTakedown3, lrSerialiser);
+        SerialiseBehaviourParameters("Fixed Cam Default", mNamedParameters.mFixedDefault, lrSerialiser);
+        SerialiseBehaviourParameters("Rotate About Vehicle Default", mNamedParameters.maLookAroundCarCamParameters, lrSerialiser);
+        SerialiseBehaviourParameters("Spiralling Deathcam Default", mNamedParameters.maSpirallingDeathcamParameters, lrSerialiser);
+        SerialiseBehaviourParameters("Road Runner Default", mNamedParameters.mRoadRunnerDefault, lrSerialiser);
         break;
-    case 2:
+    case 4:
         SerialiseBehaviourParameters("Aftertouch", mNamedParameters.mAftertouchCamDefault, lrSerialiser);
         SerialiseBehaviourParameters("Aftertouch Crash", mNamedParameters.mAftertouchCrashParams, lrSerialiser);
+        SerialiseBehaviourParameters("Crash Debug", mNamedParameters.mCrashDebugParams, lrSerialiser);
         SerialiseBehaviourParameters("HeliCam Default", mNamedParameters.mHeliCamDefaultParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Default", mNamedParameters.mGyroCamDefaultParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Default Truck Left", mNamedParameters.mGyroCamDefaultSideTruckingLeftParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Default Truck Right", mNamedParameters.mGyroCamDefaultSideTruckingRightParams, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Truck Front", mNamedParameters.mGyroCamTruckFront, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Left", mNamedParameters.mGyroCamLeft, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Right", mNamedParameters.mGyroCamRight, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Truck Left", mNamedParameters.mGyroCamDefaultSideTruckingLeftParams, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Truck Right", mNamedParameters.mGyroCamDefaultSideTruckingRightParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Follow", mNamedParameters.mGyroCamFollow, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Always Low", mNamedParameters.mGyroCamAlwaysLowParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Takedown", mNamedParameters.mGyroCamTakedownParams, lrSerialiser);
@@ -367,7 +90,7 @@ void BehaviourParameterBank::Serialise(T& lrSerialiser)
         SerialiseBehaviourParameters("Rig Front Q Cu Fwd", mNamedParameters.mRigFrontQCuFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Bwd", mNamedParameters.mRigFrontQBwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Rearview", mNamedParameters.mRigFrontRearview, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Boot View Fwd", mNamedParameters.mRigBootViewFwd, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Boot View Fwd ", mNamedParameters.mRigBootViewFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Low Bwd", mNamedParameters.mRigFrontQLowBwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Roof Fwd", mNamedParameters.mRigRoofFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Boot Fwd", mNamedParameters.mRigBootFwd, lrSerialiser);
@@ -410,7 +133,7 @@ void BehaviourParameterBank::Serialise(T& lrSerialiser)
         SerialiseBehaviourParameters("Rig Front Q Cu Fwd", mNamedParameters.mRigFrontQCuFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Bwd", mNamedParameters.mRigFrontQBwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Rearview", mNamedParameters.mRigFrontRearview, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Boot View Fwd", mNamedParameters.mRigBootViewFwd, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Boot View Fwd ", mNamedParameters.mRigBootViewFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Low Bwd", mNamedParameters.mRigFrontQLowBwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Roof Fwd", mNamedParameters.mRigRoofFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Boot Fwd", mNamedParameters.mRigBootFwd, lrSerialiser);
@@ -426,17 +149,13 @@ void BehaviourParameterBank::Serialise(T& lrSerialiser)
         SerialiseBehaviourParameters("Loose Attachment Takedown3", mNamedParameters.mLooseAttachmentTakedown3, lrSerialiser);
         SerialiseBehaviourParameters("Fixed Cam Default", mNamedParameters.mFixedDefault, lrSerialiser);
         break;
-    case 4:
+    case 2:
         SerialiseBehaviourParameters("Aftertouch", mNamedParameters.mAftertouchCamDefault, lrSerialiser);
         SerialiseBehaviourParameters("Aftertouch Crash", mNamedParameters.mAftertouchCrashParams, lrSerialiser);
-        SerialiseBehaviourParameters("Crash Debug", mNamedParameters.mCrashDebugParams, lrSerialiser);
         SerialiseBehaviourParameters("HeliCam Default", mNamedParameters.mHeliCamDefaultParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Default", mNamedParameters.mGyroCamDefaultParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Truck Front", mNamedParameters.mGyroCamTruckFront, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Left", mNamedParameters.mGyroCamLeft, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Right", mNamedParameters.mGyroCamRight, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Truck Left", mNamedParameters.mGyroCamDefaultSideTruckingLeftParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Truck Right", mNamedParameters.mGyroCamDefaultSideTruckingRightParams, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Default Truck Left", mNamedParameters.mGyroCamDefaultSideTruckingLeftParams, lrSerialiser);
+        SerialiseBehaviourParameters("GyroCam Default Truck Right", mNamedParameters.mGyroCamDefaultSideTruckingRightParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Follow", mNamedParameters.mGyroCamFollow, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Always Low", mNamedParameters.mGyroCamAlwaysLowParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Takedown", mNamedParameters.mGyroCamTakedownParams, lrSerialiser);
@@ -454,7 +173,7 @@ void BehaviourParameterBank::Serialise(T& lrSerialiser)
         SerialiseBehaviourParameters("Rig Front Q Cu Fwd", mNamedParameters.mRigFrontQCuFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Bwd", mNamedParameters.mRigFrontQBwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Rearview", mNamedParameters.mRigFrontRearview, lrSerialiser);
-        SerialiseBehaviourParameters("Rig Boot View Fwd", mNamedParameters.mRigBootViewFwd, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Boot View Fwd ", mNamedParameters.mRigBootViewFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Low Bwd", mNamedParameters.mRigFrontQLowBwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Roof Fwd", mNamedParameters.mRigRoofFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Boot Fwd", mNamedParameters.mRigBootFwd, lrSerialiser);
@@ -470,34 +189,36 @@ void BehaviourParameterBank::Serialise(T& lrSerialiser)
         SerialiseBehaviourParameters("Loose Attachment Takedown3", mNamedParameters.mLooseAttachmentTakedown3, lrSerialiser);
         SerialiseBehaviourParameters("Fixed Cam Default", mNamedParameters.mFixedDefault, lrSerialiser);
         break;
-    case 5:
+    case 1:
         SerialiseBehaviourParameters("Aftertouch", mNamedParameters.mAftertouchCamDefault, lrSerialiser);
         SerialiseBehaviourParameters("Aftertouch Crash", mNamedParameters.mAftertouchCrashParams, lrSerialiser);
-        SerialiseBehaviourParameters("Crash Debug", mNamedParameters.mCrashDebugParams, lrSerialiser);
         SerialiseBehaviourParameters("HeliCam Default", mNamedParameters.mHeliCamDefaultParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Default", mNamedParameters.mGyroCamDefaultParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Truck Front", mNamedParameters.mGyroCamTruckFront, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Truck Left", mNamedParameters.mGyroCamDefaultSideTruckingLeftParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Truck Right", mNamedParameters.mGyroCamDefaultSideTruckingRightParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Follow", mNamedParameters.mGyroCamFollow, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Always Low", mNamedParameters.mGyroCamAlwaysLowParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Takedown", mNamedParameters.mGyroCamTakedownParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam Takedown Zoomed Out", mNamedParameters.mGyroCamTakedownZoomedOutParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam High", mNamedParameters.mGyroCamHighParams, lrSerialiser);
         SerialiseBehaviourParameters("GyroCam Helicam", mNamedParameters.mGyroCamHelicamParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam DriveBy L", mNamedParameters.mGyroCamDriveByLParams, lrSerialiser);
-        SerialiseBehaviourParameters("GyroCam DriveBy R", mNamedParameters.mGyroCamDriveByRParams, lrSerialiser);
+        SerialiseBehaviourParameters("Bystander Jump", mNamedParameters.mBystanderJumpLeftParameters, lrSerialiser);
         SerialiseBehaviourParameters("Bystander Close", mNamedParameters.mBystanderCloseParameters, lrSerialiser);
+        SerialiseBehaviourParameters("Bystander Medium", mNamedParameters.mBystanderMediumParameters, lrSerialiser);
         SerialiseBehaviourParameters("Bystander Far", mNamedParameters.mBystanderFarParameters, lrSerialiser);
+        SerialiseBehaviourParameters("Bystander Far Tall", mNamedParameters.mBystanderFarTallParameters, lrSerialiser);
         SerialiseBehaviourParameters("Rig Bonnet Low Right", mNamedParameters.mRigBonnetLowRight, lrSerialiser);
         SerialiseBehaviourParameters("Rig Rear Q Fwd", mNamedParameters.mRigRearQFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Cu Fwd", mNamedParameters.mRigFrontQCuFwd, lrSerialiser);
         SerialiseBehaviourParameters("Rig Front Q Bwd", mNamedParameters.mRigFrontQBwd, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Front Rearview", mNamedParameters.mRigFrontRearview, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Boot View Fwd ", mNamedParameters.mRigBootViewFwd, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Front Q Low Bwd", mNamedParameters.mRigFrontQLowBwd, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Roof Fwd", mNamedParameters.mRigRoofFwd, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Boot Fwd", mNamedParameters.mRigBootFwd, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Front Q Cu Fwd 2", mNamedParameters.mRigFrontQCuFwd2, lrSerialiser);
+        SerialiseBehaviourParameters("Rig Underbelly", mNamedParameters.mRigUnderbelly, lrSerialiser);
         SerialiseBehaviourParameters("Failsafe", mNamedParameters.mFailsafe, lrSerialiser);
-        SerialiseBehaviourParameters("Fixed Cam Default", mNamedParameters.mFixedDefault, lrSerialiser);
-        SerialiseBehaviourParameters("Rotate About Vehicle Default", mNamedParameters.maLookAroundCarCamParameters, lrSerialiser);
-        SerialiseBehaviourParameters("Spiralling Deathcam Default", mNamedParameters.maSpirallingDeathcamParameters, lrSerialiser);
-        SerialiseBehaviourParameters("Road Runner Default", mNamedParameters.mRoadRunnerDefault, lrSerialiser);
+        SerialiseBehaviourParameters("Passenger", mNamedParameters.mPassengerDefault, lrSerialiser);
+        SerialiseBehaviourParameters("Loose Attachment Takedown1", mNamedParameters.mLooseAttachmentTakedown1, lrSerialiser);
+        SerialiseBehaviourParameters("Loose Attachment Takedown2", mNamedParameters.mLooseAttachmentTakedown2, lrSerialiser);
+        SerialiseBehaviourParameters("Loose Attachment Takedown3", mNamedParameters.mLooseAttachmentTakedown3, lrSerialiser);
         break;
     default:
         break;
@@ -577,44 +298,313 @@ void SerialiseBehaviourParameters(const char* lpcName, Behaviour::Parameters& lr
         lrSerialiser.Serialise(lpcName, static_cast<BehaviourRoadRunner::Parameters&>(lrParameters));
         break;
     default:
-    {
-        CgsDev::Assert::BeginAssert();
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Params type needs to be added to Serialise: ";
-        const char* const lpcDebugName = lrParameters.GetDebugName();
-        lStrStream << (lpcDebugName ? lpcDebugName : "<NULLSTRING>");
-        CgsDev::Assert::FireAssert(
-            lacMessage,
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Director/Camera/Behaviours/Serialisation.h",
-            958));
-        CgsDev::Assert::EndAssert();
+        CGS_FAIL_STREAM_AT("Params type needs to be added to Serialise: " << lrParameters.GetDebugName(),
+                           "..\\..\\..\\GameSource\\Director/Camera/Behaviours/Serialisation.h", 958);
         break;
-    }
     }
 }
 
 // ----------------------------------------------------------------------------
-// BehaviourParameterBank::Construct -- the latched car key and the two gameplay blocks, the record,
-// then the naming pass that gives every block of the current walk its debug name. The bank leaves
-// both gameplay blocks' mbIsValid false; only Parameters::Set raises them.
-//
-// [FLAG, PC-only] the ZeroBlock calls are not console behaviour: the console leaves those bytes
-// at whatever the manager's storage held. They keep every PC consumer off indeterminate storage.
+// BehaviourParameterBank::Construct @0x8223DC90 -- the latched car key, the two gameplay blocks and every named
+// block, the authored re-tunes, then the naming pass that gives every block of the current walk its debug name.
 // ----------------------------------------------------------------------------
 void BehaviourParameterBank::Construct()
 {
-    muVersion.muVersion = 0;
-    ZeroBlock(maReservedBankHead, sizeof(maReservedBankHead));
-    ZeroBlock(&mGameplayExternalCameraParamsForCar, sizeof(mGameplayExternalCameraParamsForCar));
-    ZeroBlock(&mGameplayBumperCameraParamsForCar, sizeof(mGameplayBumperCameraParamsForCar));
-    ZeroBlock(&mNamedParameters.mFailsafe, sizeof(mNamedParameters.mFailsafe));
-
+    // PS3 gives one statement a line (:34..:336); every value is the one ARTIST stores (0x8223DCCC..0x8223E6C8).
     mxGameplayCameraCarAttribsKey = 0;
     mGameplayExternalCameraParamsForCar.Construct();
     mGameplayBumperCameraParamsForCar.Construct();
 
-    mNamedParameters.Construct();
+    mNamedParameters.mAftertouchCamDefault.Construct();
+    mNamedParameters.mAftertouchCrashParams.Construct();
+    mNamedParameters.mCrashDebugParams.Construct();
+    mNamedParameters.mHeliCamDefaultParams.Construct();
+    mNamedParameters.mGyroCamDefaultParams.Construct();
+    mNamedParameters.mGyroCamTruckFront.Construct();
+    mNamedParameters.mGyroCamLeft.Construct();
+    mNamedParameters.mGyroCamRight.Construct();
+    mNamedParameters.mGyroCamDefaultSideTruckingLeftParams.Construct();
+    mNamedParameters.mGyroCamDefaultSideTruckingRightParams.Construct();
+    mNamedParameters.mGyroCamFollow.Construct();
+    mNamedParameters.mGyroCamAlwaysLowParams.Construct();
+    mNamedParameters.mGyroCamTakedownParams.Construct();
+    mNamedParameters.mGyroCamTakedownZoomedOutParams.Construct();
+    mNamedParameters.mGyroCamHighParams.Construct();
+    mNamedParameters.mGyroCamHelicamParams.Construct();
+    mNamedParameters.mGyroCamDriveByLParams.Construct();
+    mNamedParameters.mGyroCamDriveByRParams.Construct();
+    mNamedParameters.mBystanderJumpLeftParameters.Construct();
+    mNamedParameters.mBystanderJumpParameters2.Construct();
+    mNamedParameters.mBystanderJumpFromBehindParameters.Construct();
+    mNamedParameters.mBystanderCloseParameters.Construct();
+    mNamedParameters.mBystanderMediumParameters.Construct();
+    mNamedParameters.mBystanderFarParameters.Construct();
+    mNamedParameters.mBystanderFarTallParameters.Construct();
+    mNamedParameters.mRigBonnetLowRight.Construct();
+    mNamedParameters.mRigRearQFwd.Construct();
+    mNamedParameters.mRigFrontQCuFwd.Construct();
+    mNamedParameters.mRigFrontQBwd.Construct();
+    mNamedParameters.mRigFrontRearview.Construct();
+    mNamedParameters.mRigBootViewFwd.Construct();
+    mNamedParameters.mRigUnderbelly.Construct();
+    mNamedParameters.mRigFrontQLowBwd.Construct();
+    mNamedParameters.mRigRoofFwd.Construct();
+    mNamedParameters.mRigBootFwd.Construct();
+    mNamedParameters.mRigFrontQCuFwd2.Construct();
+    mNamedParameters.mRigDropUnderbelly.Construct();
+    mNamedParameters.mRigDropFrontQCuFwd.Construct();
+    mNamedParameters.mRigDropBootViewFwd.Construct();
+    mNamedParameters.mFailsafe.Construct();
+    mNamedParameters.mPassengerDefault.Construct();
+    mNamedParameters.mLooseAttachmentTakedown1.Construct();
+    mNamedParameters.mLooseAttachmentTakedown2.Construct();
+    mNamedParameters.mLooseAttachmentTakedown3.Construct();
+    mNamedParameters.mFixedDefault.Construct();
+    mNamedParameters.maLookAroundCarCamParameters.Construct();
+    mNamedParameters.maSpirallingDeathcamParameters.Construct();
+    mNamedParameters.mRoadRunnerDefault.Construct();
+
+    mNamedParameters.mGyroCamDefaultParams.mLookerParams.mbInitialiseToLookingAtTarget = true;
+    mNamedParameters.mGyroCamDefaultParams.mLookerParams.mfTrackingTolerance = 0.1f;
+    mNamedParameters.mGyroCamDefaultParams.mLookerParams.mbUseZoom = false;
+    mNamedParameters.mGyroCamDefaultParams.mShakeParams.mfWobbleCenteringFactor = 1.0f;
+    mNamedParameters.mGyroCamDefaultParams.mfSlowDistance = 3.5f;
+    mNamedParameters.mGyroCamDefaultParams.mfSlowPitch = -4.0f;
+
+    mNamedParameters.mGyroCamDefaultSideTruckingLeftParams = mNamedParameters.mGyroCamDefaultParams;
+    mNamedParameters.mGyroCamDefaultSideTruckingLeftParams.mbUseTruck = true;
+    mNamedParameters.mGyroCamDefaultSideTruckingLeftParams.mbUseSideVector = true;
+
+    mNamedParameters.mGyroCamDefaultSideTruckingRightParams = mNamedParameters.mGyroCamDefaultSideTruckingLeftParams;
+    mNamedParameters.mGyroCamDefaultSideTruckingRightParams.mbInvertVector = true;
+
+    mNamedParameters.mGyroCamFollow = mNamedParameters.mGyroCamDefaultParams;
+    mNamedParameters.mGyroCamFollow.mbInvertVector = true;
+
+    mNamedParameters.mGyroCamAlwaysLowParams = mNamedParameters.mGyroCamDefaultParams;
+    mNamedParameters.mGyroCamAlwaysLowParams.mfFastDistance = 9.0f;
+    mNamedParameters.mGyroCamAlwaysLowParams.mfSlowDistance = 9.0f;
+    mNamedParameters.mGyroCamAlwaysLowParams.mfFastHeight = 0.2f;
+    mNamedParameters.mGyroCamAlwaysLowParams.mfSlowHeight = 0.2f;
+    mNamedParameters.mGyroCamAlwaysLowParams.mfFastPitch = -4.0f;
+    mNamedParameters.mGyroCamAlwaysLowParams.mfSlowPitch = -4.0f;
+
+    mNamedParameters.mGyroCamTakedownParams.mLookerParams.mbInitialiseToLookingAtTarget = true;
+    mNamedParameters.mGyroCamTakedownParams.mLookerParams.mfTrackingTolerance = 0.1f;
+    mNamedParameters.mGyroCamTakedownParams.mLookerParams.mbUseZoom = false;
+    mNamedParameters.mGyroCamTakedownParams.mShakeParams.mfWobbleCenteringFactor = 1.0f;
+    mNamedParameters.mGyroCamTakedownParams.mShakeParams.mfXYShakeMagnitudeDegs = 0.15f;
+    mNamedParameters.mGyroCamTakedownParams.mShakeParams.mfZShakeMagnitudeDegs = 0.05f;
+    mNamedParameters.mGyroCamTakedownParams.mShakeParams.mfXYWobbleMagnitudeDegs = 4.0f;
+    mNamedParameters.mGyroCamTakedownParams.mfSlowDistance = 4.0f;
+    mNamedParameters.mGyroCamTakedownParams.mfFastDistance = 8.0f;
+    mNamedParameters.mGyroCamTakedownParams.mfSlowPitch = -1.0f;
+    mNamedParameters.mGyroCamTakedownParams.mfSlowHeight = 1.0f;
+    mNamedParameters.mGyroCamTakedownParams.mfFastHeight = 1.5f;
+    mNamedParameters.mGyroCamTakedownParams.mbStickToGround = false;
+
+    mNamedParameters.mGyroCamTakedownZoomedOutParams = mNamedParameters.mGyroCamTakedownParams;
+    mNamedParameters.mGyroCamTakedownZoomedOutParams.mfSlowDistance = 8.0f;
+    mNamedParameters.mGyroCamTakedownZoomedOutParams.mfFastDistance = 8.0f;
+
+    mNamedParameters.mGyroCamHighParams.mLookerParams.mbInitialiseToLookingAtTarget = true;
+    mNamedParameters.mGyroCamHighParams.mLookerParams.mfTrackingTolerance = 0.1f;
+    mNamedParameters.mGyroCamHighParams.mLookerParams.mbUseZoom = false;
+    mNamedParameters.mGyroCamHighParams.mShakeParams.mfWobbleCenteringFactor = 1.0f;
+    mNamedParameters.mGyroCamHighParams.mfSlowHeight = 5.0f;
+    mNamedParameters.mGyroCamHighParams.mfSlowDistance = 9.0f;
+    mNamedParameters.mGyroCamHighParams.mfFastHeight = 5.0f;
+    mNamedParameters.mGyroCamHighParams.mfFastDistance = 18.0f;
+    mNamedParameters.mGyroCamHighParams.mbStickToGround = false;
+
+    mNamedParameters.mGyroCamHelicamParams.mLookerParams.mbInitialiseToLookingAtTarget = true;
+    mNamedParameters.mGyroCamHelicamParams.mLookerParams.mfTrackingTolerance = 0.1f;
+    mNamedParameters.mGyroCamHelicamParams.mLookerParams.mbUseZoom = false;
+    mNamedParameters.mGyroCamHelicamParams.mfSlowHeight = 20.0f;
+    mNamedParameters.mGyroCamHelicamParams.mfFastHeight = 20.0f;
+    mNamedParameters.mGyroCamHelicamParams.mbStickToGround = false;
+
+    mNamedParameters.mGyroCamDriveByLParams = mNamedParameters.mGyroCamDefaultParams;
+    mNamedParameters.mGyroCamDriveByLParams.mbUseTruck = true;
+    mNamedParameters.mGyroCamDriveByLParams.mbUseSideVector = true;
+    mNamedParameters.mGyroCamDriveByLParams.mAttachmentTruckParams.mfConvergenceTimeSecs = 0.125f;
+    mNamedParameters.mGyroCamDriveByLParams.mAttachmentTruckParams.mfInitialOffsetDist = -4.0f;
+
+    mNamedParameters.mGyroCamDriveByRParams = mNamedParameters.mGyroCamDriveByLParams;
+    mNamedParameters.mGyroCamDriveByRParams.mbInvertVector = true;
+
+    mNamedParameters.mBystanderJumpLeftParameters.mLookerParams.mfDesiredPerceivedDistance = 5.0f;
+    mNamedParameters.mBystanderJumpLeftParameters.mLookerParams.mbUseZoom = false;
+    mNamedParameters.mBystanderJumpLeftParameters.mbUseTargetSpaceInsteadOfPositionFinder = true;
+    mNamedParameters.mBystanderJumpLeftParameters.mfDistanceForFailKM = 0.0125f;
+    mNamedParameters.mBystanderJumpLeftParameters.mbUseRangeTesting = false;
+    mNamedParameters.mBystanderJumpLeftParameters.mfTargetSpaceX = 4.0f;   // replaced below (PS3 :161, :189); ARTIST keeps the last store
+    mNamedParameters.mBystanderJumpLeftParameters.mfTargetSpaceY = -2.0f;
+    mNamedParameters.mBystanderJumpLeftParameters.mfTargetSpaceZ = 4.0f;
+    mNamedParameters.mBystanderJumpLeftParameters.mLookerParams.mfTrackingTolerance = 0.2f;
+    mNamedParameters.mBystanderJumpLeftParameters.mLookerParams.mfTrackingSpeed = 0.1f;
+
+    mNamedParameters.mBystanderJumpParameters2.mLookerParams.mfDesiredPerceivedDistance = 5.0f;
+    mNamedParameters.mBystanderJumpParameters2.mLookerParams.mbUseZoom = false;
+    mNamedParameters.mBystanderJumpParameters2.mbUseTargetSpaceInsteadOfPositionFinder = true;
+    mNamedParameters.mBystanderJumpParameters2.mfDistanceForFailKM = 0.0125f;
+    mNamedParameters.mBystanderJumpParameters2.mbUseRangeTesting = false;
+    mNamedParameters.mBystanderJumpParameters2.mfTargetSpaceX = 0.0f;
+    mNamedParameters.mBystanderJumpParameters2.mfTargetSpaceY = -2.0f;
+    mNamedParameters.mBystanderJumpParameters2.mfTargetSpaceZ = 4.0f;
+    mNamedParameters.mBystanderJumpParameters2.mLookerParams.mfTrackingTolerance = 0.2f;
+    mNamedParameters.mBystanderJumpParameters2.mLookerParams.mfTrackingSpeed = 0.1f;
+
+    mNamedParameters.mBystanderJumpFromBehindParameters.mLookerParams.mfDesiredPerceivedDistance = 5.0f;
+    mNamedParameters.mBystanderJumpFromBehindParameters.mLookerParams.mbUseZoom = false;
+    mNamedParameters.mBystanderJumpFromBehindParameters.mbUseTargetSpaceInsteadOfPositionFinder = true;
+    mNamedParameters.mBystanderJumpFromBehindParameters.mfDistanceForFailKM = 0.0125f;
+    mNamedParameters.mBystanderJumpFromBehindParameters.mbUseRangeTesting = false;
+    mNamedParameters.mBystanderJumpFromBehindParameters.mfTargetSpaceX = 1.1f;
+    mNamedParameters.mBystanderJumpFromBehindParameters.mfTargetSpaceY = -0.78f;
+    mNamedParameters.mBystanderJumpFromBehindParameters.mfTargetSpaceZ = -3.31f;
+    mNamedParameters.mBystanderJumpFromBehindParameters.mLookerParams.mfTrackingTolerance = 0.2f;
+    mNamedParameters.mBystanderJumpFromBehindParameters.mLookerParams.mfTrackingSpeed = 0.1f;
+
+    mNamedParameters.mBystanderJumpLeftParameters.mfTargetSpaceX = 2.0f;
+
+    mNamedParameters.mBystanderMediumParameters.mLookerParams.mfDesiredPerceivedDistance = 5.0f;
+    mNamedParameters.mBystanderMediumParameters.mfVelocityInfluenceOnPosition = 0.5f;
+    mNamedParameters.mBystanderMediumParameters.mfMaxInitialDistanceKM = 0.03f;
+    mNamedParameters.mBystanderMediumParameters.mfDistanceForFailKM = 0.06f;
+
+    mNamedParameters.mBystanderFarParameters.mLookerParams.mfDesiredPerceivedDistance = 8.0f;
+    mNamedParameters.mBystanderFarParameters.mLookerParams.mfTrackingTolerance = 0.5f;
+    mNamedParameters.mBystanderFarParameters.mLookerParams.mfMinFOVVelocity = 120.0f;
+    mNamedParameters.mBystanderFarParameters.mLookerParams.mfMaxFOVVelocity = 130.0f;
+    mNamedParameters.mBystanderFarParameters.mLookerParams.mfToleranceForDistanceFromIdeal = 20.0f;
+    mNamedParameters.mBystanderFarParameters.mLookerParams.mfToleranceForDistanceFromTarget = 0.1f;
+
+    mNamedParameters.mBystanderFarParameters.mfMaxInitialDistanceKM = 0.04f;
+    mNamedParameters.mBystanderFarParameters.mfDistanceForFailKM = 0.06f;
+    mNamedParameters.mBystanderFarParameters.mfVelocityInfluenceOnPosition = 0.75f;
+
+    mNamedParameters.mBystanderCloseParameters = mNamedParameters.mBystanderFarParameters;
+    mNamedParameters.mBystanderCloseParameters.mLookerParams.mfDesiredPerceivedDistance = 4.0f;
+
+    mNamedParameters.mBystanderFarTallParameters.mLookerParams.mfDesiredPerceivedDistance = 4.0f;
+
+    mNamedParameters.mBystanderFarTallParameters.mfMaxInitialDistanceKM = 0.06f;
+    mNamedParameters.mBystanderFarTallParameters.mfDistanceForFailKM = 1.2f;
+    mNamedParameters.mBystanderFarTallParameters.mfHeight = 2.5f;
+    mNamedParameters.mBystanderFarTallParameters.mfVelocityInfluenceOnPosition = 0.75f;
+
+    mNamedParameters.mRigBonnetLowRight.mbUseAccelSpring = false;
+    mNamedParameters.mRigBonnetLowRight.mRigParams = Utils::CameraRig::ParamsBonnetLow;
+    mNamedParameters.mRigBonnetLowRight.mbUseShake = false;
+
+    mNamedParameters.mRigRearQFwd.mbUseAccelSpring = false;
+    mNamedParameters.mRigRearQFwd.mRigParams = Utils::CameraRig::ParamsRearQFwd;
+    mNamedParameters.mRigRearQFwd.mPositionLagParams.mfXResponse = 0.5f;
+    mNamedParameters.mRigRearQFwd.mPositionLagParams.mfYResponse = 0.5f;
+    mNamedParameters.mRigRearQFwd.mPositionLagParams.mfZResponse = 0.5f;
+    mNamedParameters.mRigRearQFwd.mOrientationLagParams.mfSlerpSpring = 0.15f;
+    mNamedParameters.mRigRearQFwd.mbUseOrientationLag = true;
+    mNamedParameters.mRigRearQFwd.mbUsePositionLag = true;
+
+    mNamedParameters.mRigFrontQCuFwd = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigFrontQCuFwd.mRigParams = Utils::CameraRig::ParamsFrontQCuFwd;
+
+    mNamedParameters.mRigFrontQBwd = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigFrontQBwd.mRigParams = Utils::CameraRig::ParamsRigFrontQBwd;
+
+    mNamedParameters.mRigFrontRearview = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigFrontRearview.mRigParams = Utils::CameraRig::ParamsFrontRearview;
+
+    mNamedParameters.mRigBootViewFwd = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigBootViewFwd.mRigParams = Utils::CameraRig::ParamsBootViewFwd;
+
+    mNamedParameters.mRigFrontQLowBwd = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigFrontQLowBwd.mbUseAccelSpring = false;
+
+    mNamedParameters.mRigRoofFwd = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigRoofFwd.mRigParams = Utils::CameraRig::ParamsRoofFwd;
+
+    mNamedParameters.mRigBootFwd = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigBootFwd.mbUseAccelSpring = false;
+
+    mNamedParameters.mRigFrontQCuFwd2 = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigFrontQCuFwd2.mRigParams = Utils::CameraRig::ParamsFrontQCuFwd2;
+
+    mNamedParameters.mRigUnderbelly = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigUnderbelly.mRigParams = Utils::CameraRig::ParamsUnderbelly;
+
+    mNamedParameters.mRigDropUnderbelly = mNamedParameters.mRigRearQFwd;
+    mNamedParameters.mRigDropUnderbelly.mRigParams = Utils::CameraRig::ParamsUnderbelly;
+    mNamedParameters.mRigDropUnderbelly.mShakeParams.mfXYShakeMagnitudeDegs = 0.0f;
+    mNamedParameters.mRigDropUnderbelly.mShakeParams.mfWobbleCenteringFactor = 0.11f;
+    mNamedParameters.mRigDropUnderbelly.mShakeParams.mfXYWobbleMagnitudeDegs = 1.15f;
+
+    mNamedParameters.mRigDropFrontQCuFwd = mNamedParameters.mRigDropUnderbelly;
+    mNamedParameters.mRigDropFrontQCuFwd.mRigParams = Utils::CameraRig::ParamsFrontQCuFwd;
+
+    mNamedParameters.mRigDropBootViewFwd = mNamedParameters.mRigDropUnderbelly;
+    mNamedParameters.mRigDropBootViewFwd.mRigParams = Utils::CameraRig::ParamsBootViewFwd;
+
+    mNamedParameters.mLooseAttachmentTakedown1.mImpact.mShakeParams.mfXYShakeMagnitudeDegs = 0.1f;
+    mNamedParameters.mLooseAttachmentTakedown1.mImpact.mShakeParams.mfXYWobbleMagnitudeDegs = 0.0f;
+    mNamedParameters.mLooseAttachmentTakedown1.mImpact.mfShakeDecayFactor = 0.15f;
+    mNamedParameters.mLooseAttachmentTakedown1.mImpact.mfShakeMagnitude = 45.0f;
+    mNamedParameters.mLooseAttachmentTakedown1.mImpact.mfShakeFrequencyScale = 2.5f;
+    mNamedParameters.mLooseAttachmentTakedown1.mfDutch = 10.0f;
+    mNamedParameters.mLooseAttachmentTakedown1.mfField54 = 90.0f;
+    mNamedParameters.mLooseAttachmentTakedown1.mfDistance = 6.0f;
+    mNamedParameters.mLooseAttachmentTakedown1.mfHeight = 0.25f;
+    mNamedParameters.mLooseAttachmentTakedown1.mbLookFromTarget = true;
+
+    mNamedParameters.mLooseAttachmentTakedown2.mImpact.mShakeParams.mfXYShakeMagnitudeDegs = 0.1f;
+    mNamedParameters.mLooseAttachmentTakedown2.mImpact.mShakeParams.mfXYWobbleMagnitudeDegs = 0.0f;
+    mNamedParameters.mLooseAttachmentTakedown2.mImpact.mfShakeDecayFactor = 0.15f;
+    mNamedParameters.mLooseAttachmentTakedown2.mImpact.mfShakeMagnitude = 45.0f;
+    mNamedParameters.mLooseAttachmentTakedown2.mImpact.mfShakeFrequencyScale = 2.5f;
+    mNamedParameters.mLooseAttachmentTakedown2.mfDutch = 20.0f;
+    mNamedParameters.mLooseAttachmentTakedown2.mfField54 = 60.0f;
+    mNamedParameters.mLooseAttachmentTakedown2.mfDistance = 5.0f;
+    mNamedParameters.mLooseAttachmentTakedown2.mfHeight = 0.25f;
+    mNamedParameters.mLooseAttachmentTakedown2.mbLookFromTarget = true;
+
+    mNamedParameters.mLooseAttachmentTakedown3.mImpact.mShakeParams.mfXYShakeMagnitudeDegs = 0.1f;
+    mNamedParameters.mLooseAttachmentTakedown3.mImpact.mShakeParams.mfXYWobbleMagnitudeDegs = 0.0f;
+    mNamedParameters.mLooseAttachmentTakedown3.mImpact.mfShakeDecayFactor = 0.15f;
+    mNamedParameters.mLooseAttachmentTakedown3.mImpact.mfShakeMagnitude = 45.0f;
+    mNamedParameters.mLooseAttachmentTakedown3.mImpact.mfShakeFrequencyScale = 2.5f;
+    mNamedParameters.mLooseAttachmentTakedown3.mfDutch = 30.0f;
+    mNamedParameters.mLooseAttachmentTakedown3.mfField54 = 40.0f;
+    mNamedParameters.mLooseAttachmentTakedown3.mfDistance = 5.0f;
+    mNamedParameters.mLooseAttachmentTakedown3.mfHeight = 0.25f;
+    mNamedParameters.mLooseAttachmentTakedown3.mbLookFromTarget = true;
+
+    mNamedParameters.mGyroCamTruckFront = mNamedParameters.mGyroCamDefaultParams;
+    mNamedParameters.mGyroCamTruckFront.mAttachmentTruckParams.mfInitialOffsetDist = 7.5f;
+    mNamedParameters.mGyroCamTruckFront.mAttachmentTruckParams.mfConvergenceTimeSecs = 2.0f;
+    mNamedParameters.mGyroCamTruckFront.mbUseTruck = true;
+
+    mNamedParameters.mGyroCamLeft = mNamedParameters.mGyroCamDefaultParams;
+    mNamedParameters.mGyroCamLeft.mbUseSideVector = true;
+
+    mNamedParameters.mGyroCamRight = mNamedParameters.mGyroCamDefaultParams;
+    mNamedParameters.mGyroCamRight.mbUseSideVector = true;
+    mNamedParameters.mGyroCamRight.mbInvertVector = true;
+
+    mNamedParameters.mAftertouchCrashParams.mfFastHeight = 0.5f;
+    mNamedParameters.mAftertouchCrashParams.mfSlowHeight = 0.5f;
+
+    mNamedParameters.mCrashDebugParams.mfSlowDistance = 3.75f;
+    mNamedParameters.mCrashDebugParams.mfFastDistance = 15.0f;
+    mNamedParameters.mCrashDebugParams.mfSlowHeight = 1.875f;
+    mNamedParameters.mCrashDebugParams.mfFastHeight = 7.5f;
+    mNamedParameters.mCrashDebugParams.mfFOV = 50.0f;
+    mNamedParameters.mCrashDebugParams.mfPitch = 25.0f;
+
+    mNamedParameters.maLookAroundCarCamParameters.mLookerParams.mfTargetSubjectXScreenOffset = 0.125f;
+    mNamedParameters.maLookAroundCarCamParameters.mLookerParams.mfTargetSubjectXSize = 0.75f;
+    mNamedParameters.maLookAroundCarCamParameters.mLookerParams.mfTargetSubjectYScreenOffset = -0.125f;
+    mNamedParameters.maLookAroundCarCamParameters.mLookerParams.mfTargetSubjectYSize = 0.75f;
 
     BehaviourParameterNamingSerialiser lSerialiser;
     Serialise(lSerialiser);

@@ -182,16 +182,17 @@ const char* BehaviourGameplayBumper::GetName() const
 // ----------------------------------------------------------------------------
 void BehaviourGameplayBumper::Parameters::Construct()
 {
-    mType = eBehaviourGameplayBumper;      // stw r29(=1), 0x00
-    SetDebugName(0);                       // stw r30(=0), 0x04
+    Behaviour::Parameters::Construct();
+    mType = eBehaviourGameplayBumper;                    // stw r29(=1), 0x00
 
-    mImpactShakeParams.Construct();        // the inlined CameraShake::Parameters::Construct
+    mImpactShakeParams.Construct();                      // the inlined CameraShake::Parameters::Construct
+
+    mImpactShakeParams.mfWobbleCenteringFactor = 1.0f;   // stfs flt_82001C98, 0x44
+    mImpactShakeParams.mfXYWobbleMagnitudeDegs = 3.0f;   // stfs flt_82004270, 0x40
     mImpactShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;   // stfs flt_82001CC0, 0x38
     mImpactShakeParams.mfZShakeMagnitudeDegs   = 0.0f;   // stfs flt_82001CC0, 0x3C
-    mImpactShakeParams.mfXYWobbleMagnitudeDegs = 3.0f;   // stfs flt_82004270, 0x40
-    mImpactShakeParams.mfWobbleCenteringFactor = 1.0f;   // stfs flt_82001C98, 0x44
 
-    mbIsValid = false;                     // stb r30(=0), 0x34
+    mbIsValid = false;                                   // stb r30(=0), 0x34
 }
 
 // Out-of-line anchor: forces BehaviourGameplayBumper::SetParameters (inline in the header) to

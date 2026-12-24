@@ -351,6 +351,9 @@ public:
                                   Vector3& lPlaneNormalOut);
 
 private:
+    // DWARF :125 -- inlined at its four calls in ProcessSceneQueryResults (0x82224460..0x822244FC).
+    bool Resolve(const CollisionPolicySharedInfo& lSharedInfo, LineTestNearestPostBox& lPostBox, Vector3 lFrustrumPoint,
+                 Vector3 lPosToTarget, Vector3& lPlaneNormalInOut, Camera& lCamera);
     // DWARF :149 -- @0x821F9098 (piece 6b): the roof's height at a normalised distance from the vehicle's centre:
     // cos(clamp(d, 0, 2) * pi / 2) scaled by the top factor above zero and by the bottom factor below it.
     VecFloat GetHeightAboveTraffic(VecFloat lvfTopCurveFactor, VecFloat lvfBottomCurveFactor,

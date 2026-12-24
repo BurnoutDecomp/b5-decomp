@@ -70,34 +70,22 @@ bool VisibilityTest::IsOnScreen() const
 // The timestep and the Random are part of the DWARF signature and unused by the ARTIST body
 // (mfTimeSinceLastTest / mfMaxTimeBetweenTests are never read here).
 // ----------------------------------------------------------------------------
-void VisibilityTest::GenerateSceneQueries(const Camera& lrCamera, f32 lfTimestep, CgsNumeric::Random& lrRandom,
+void VisibilityTest::GenerateSceneQueries(const Camera& lCamera, f32 lfTimestep, CgsNumeric::Random& lrRandom,
                                           const SceneQueryInterface* lpRequestInterface,
-                                          const rw::math::vpu::Matrix44Affine& lrTargetTransform,
-                                          const AABBox& lrTargetAABB, bool lbDoTest,
+                                          const rw::math::vpu::Matrix44Affine& lTargetTransform,
+                                          const AABBox& lTargetBox, bool lbDoTests,
                                           CgsSceneManager::EntityId lTargetEntityId)
 {
-    (void)lfTimestep;
+    static f32 sfMaxPerceivedDistance = 25.0f;                                            // DWARF :605, .data 0x82CDAD54
+    const VecFloat kMaxPerceivedDistanceSq(sfMaxPerceivedDistance * sfMaxPerceivedDistance);   // :606
 
-    const f32 KF_MAX_ON_SCREEN_DISTANCE = 25.0f;                                     // flt_82CDAD54 == 0x41C80000
-    const f32 lfMaxDistanceSq = KF_MAX_ON_SCREEN_DISTANCE * KF_MAX_ON_SCREEN_DISTANCE;
-
-    const rw::math::vpu::Vector3& lrCameraPosition = lrCamera.mTransform.wAxis;
-    const rw::math::vpu::Vector3& lrTargetPosition = lrTargetTransform.wAxis;
-
-    if (mbTestLookingAt && lbDoTest)
+    if (mbTestLookingAt && lbDoTests)
     {
-        bool lbOnScreen = false;
-        if (IsLookingAtTarget(lrCamera, lrTargetTransform, lrTargetAABB))
+        if (IsLookingAtTarget(lCamera, lTargetTransform, lTargetBox)
+            && !(rw::math::vpu::MagnitudeSquared(lCamera.GetTransform().GetW() - lTargetTransform.GetW())
+                 > kMaxPerceivedDistanceSq * lCamera.GetZoomFactor()))
         {
-            const f32 lfZoom = Utils::GetZoomFromFOVDegs(lrCamera.mfFOV);
-            const __vector4 lvDelta = __vsubfp(lrCameraPosition.mV, lrTargetPosition.mV);
-            const f32 lfDistanceSq = __vmsum3fp(lvDelta, lvDelta).x;
-            lbOnScreen = !(lfDistanceSq > lfMaxDistanceSq * lfZoom);
-        }
-
-        if (lbOnScreen)
-        {
-            mfOffscreenTime = 0.0f;                                                   // flt_82001CC0
+            mfOffscreenTime = 0.0f;                                                       // flt_82001CC0
             mbIsOnScreen    = true;
         }
         else
@@ -106,13 +94,13 @@ void VisibilityTest::GenerateSceneQueries(const Camera& lrCamera, f32 lfTimestep
         }
     }
 
-    if (lbDoTest)
+    if (lbDoTests)
     {
-        lpRequestInterface->LineTestNearest(mLineTestA, 0x1Eu, 0xFFu, lrCameraPosition, lrTargetPosition,
-                                            lTargetEntityId,
+        lpRequestInterface->LineTestNearest(mLineTestA, 0x1Eu, 0xFFu, lCamera.GetTransform().GetW(),
+                                            lTargetTransform.GetW(), lTargetEntityId,
                                             CgsSceneManager::SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
-        lpRequestInterface->LineTestNearest(mLineTestB, 0x1Eu, 0xFFu, lrTargetPosition, lrCameraPosition,
-                                            lTargetEntityId,
+        lpRequestInterface->LineTestNearest(mLineTestB, 0x1Eu, 0xFFu, lTargetTransform.GetW(),
+                                            lCamera.GetTransform().GetW(), lTargetEntityId,
                                             CgsSceneManager::SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
     }
 }

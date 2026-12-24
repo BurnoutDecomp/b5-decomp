@@ -122,7 +122,7 @@ public:
     //     count N. That is exactly ObjectPool::Clear().
     // Forwarded to the named ObjectPool operations so no owner reaches the queue by offset.
     void Construct() { mObjectPool.Construct(); }
-    bool Prepare()   { mObjectPool.Clear(); return true; }
+    bool Prepare()   { return mObjectPool.Prepare(); }
     bool Release()   { return true; }
     void Destruct()  { mObjectPool.Construct(); }   // the owner's Destruct clears occupancy only
 

@@ -68,8 +68,8 @@ const char* BehaviourPassengerCam::GetName() const
 void BehaviourPassengerCam::Parameters::Construct()
 {
     Behaviour::Parameters::Construct();
-    mType = eBehaviourPassengerCam;
     mImpactParams.Construct();
+    mType = eBehaviourPassengerCam;
 }
 
 // Adopt an authored passenger-cam parameter block: assert the block's type tag (a non-gating

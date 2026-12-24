@@ -113,13 +113,6 @@ namespace BrnDirector
         const char* const KPC_EVENT_WIN_HOOK = "Event_Win(50)";
         const f32   KF_EVENT_WIN_HOOK_BLEND = 0.75f;
 
-        // The crash window ProcessInputQueue reloads GameState::mfCrashTimeRemaining to on
-        // every frame the player's car is NOT crashing (X360 @0x822372F8, the `else` of the
-        // mbCrashActive leg). ArbStateCrashing::Update compares what is left of it against 1.0
-        // to decide whether the director may still cut to a different camera, so it is the
-        // "how long a crash is allowed to run before we stop re-framing it" budget.
-        const f32 KF_CRASH_TIME_WINDOW = 6.0f;
-
         // The record ProcessInputQueue case 42 (E_ACTION_IMPACT_TIME_START) reads: DWARF
         // BrnGameActions.h:1662 ImpactTimeStartAction {f32 mfTimestepMultiplier; bool
         // mbDoForceAdditiveAftertouch; bool mbEnteringShowtime;}, 8 bytes on the wire (the
@@ -1858,7 +1851,7 @@ namespace BrnDirector
                 // lbTooLateToSwitchCameras (`<= 1.0f`), so the countdown is load-bearing, not
                 // cosmetic -- it is what stops the director cutting to a fresh camera in the
                 // last second of a crash.
-                maGameState.mfCrashTimeRemaining = KF_CRASH_TIME_WINDOW;
+                maGameState.mfCrashTimeRemaining = 6.0f /* 0x820095C0 */;
             }
         }
 

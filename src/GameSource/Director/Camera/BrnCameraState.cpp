@@ -148,86 +148,48 @@ void CameraState::Construct()
 // The flag-set half of a camera blend. CameraInterpolationController::Update @0x822513D8
 // calls it once per frame and copies all three qwords back over the live camera's state.
 //
-// IT IS A MERGE, NOT AN INTERPOLATION -- lfT only chooses between two merge modes:
-//   lfT >= 1.0 : the result IS lrTo, wholesale (all three fields).
-//   otherwise  : head = lrFrom's; current = lrFrom.current AND lrTo.current; and previous is
-//                set to that same merged current, NOT carried from either input's previous.
-// The AND is the conservative choice for a blend: a flag only one endpoint asserts is not
-// true of the in-between camera.
-//
-// FIVE BITS ARE OR-ed INSTEAD, and none is arbitrary -- every one is a VALIDITY bit, where
-// "either endpoint says so" is the safe direction:
-//   bit 0  (mask 0x1)         within ValidityAccount's FAILED range   [0, 14)
-//   bit 3  (mask 0x8)         within the FAILED range
-//   bit 13 (mask 0x2000)      the last of the FAILED range
-//   bit 27 (mask 0x8000000)   == ValidityAccount::E_FIRST_NOCUTFROM_FLAG
-//   bit 28 (mask 0x10000000)  within the NOCUTFROM range [27, 31)
-// Bits 0 and 13 are merged INSIDE the `lfT < 1` arm (asm 0x82220C48 / 0x82220C88, each with
-// a matching else-branch that CLEARS the bit); bits 3, 27 and 28 are OR-ed AFTER the
-// if/else, so they apply on the `lfT >= 1` path too (0x82220CC0 / 0x82220CE8 / 0x82220D10,
-// no clear branch). That asymmetry is the console's, which is why this is two groups.
-//
-// THE MASKS MAP STRAIGHT TO BIT INDICES. The console reads them from `*(state + 12)` -- the
-// LOW dword of the 8-byte field on big-endian PPC -- and CgsBitArray's own bit math is
-// `1 << index` into a u64, so mask 0x8000000 is index 27, not 27+32. That the two highest
-// land exactly on E_FIRST_NOCUTFROM_FLAG and its neighbour is the cross-check.
+// It merges, it does not interpolate: lfT only chooses between two modes.
+//   lfT >= 1.0 : the result is lRhs (0x82220D40..0x82220D54).
+//   otherwise  : the validity account is lLhs's; the current flags are the AND of both sides
+//                (0x82220C44..0x82220C50), except E_FLAG_WIDESCREEN and E_FLAG_DONT_UPDATE_SCENESPACE, which are
+//                the OR of both sides, set or cleared (0x82220C54..0x82220D3C); the previous flags become the same
+//                merged set (both branches at 0x82220D2C / 0x82220D3C fall into the store to +0x10, 0x82220D54).
+// E_FLAG_RACING_GAMEPLAY_CAMERA, E_FLAG_ROAD_FOLLOWING_CAM and E_FLAG_SHOWING_ONLINE_INTRO are raised afterwards
+// when either side has them (0x82220D58..0x82220E50), on both arms.
 // ----------------------------------------------------------------------------
-CameraState CameraState::Interpolate(const CameraState& lrFrom, const CameraState& lrTo, f32 lfT)
+CameraState CameraState::Interpolate(const CameraState& lLhs, const CameraState& lRhs, f32 lfT)
 {
     CGS_ASSERT_AT(lfT >= 0.0f && lfT <= 1.0f, "lfT >= 0.0f && lfT <= 1.0f", CGS_ARTIST_FILE, 121);   // .cpp:121
 
-    // The FAILED-range bits merged inside the `lfT < 1` arm (set OR clear).
-    static const u32 KAU_MERGED_IN_ARM[2] = { 0u, 13u };
-    // The bits OR-ed unconditionally, on both arms.
-    static const u32 KAU_MERGED_ALWAYS[3] =
-        { 3u, static_cast<u32>(ValidityAccount::E_FIRST_NOCUTFROM_FLAG), 28u };
+    CameraState lResult = lLhs;   // DWARF .cpp:123
 
-    CameraState lResult = lrFrom;   // asm 0x82220C00: all three qwords seeded from lrFrom
-
-    if (lfT >= 1.0f)
+    if (lfT < 1.0f)
     {
-        lResult = lrTo;
+        lResult.mFlags.ANDArrays(&lLhs.mFlags, &lRhs.mFlags);
+
+        lResult.SetFlag(E_FLAG_WIDESCREEN, lLhs.IsFlagSet(E_FLAG_WIDESCREEN) || lRhs.IsFlagSet(E_FLAG_WIDESCREEN));
+        lResult.SetFlag(E_FLAG_DONT_UPDATE_SCENESPACE,
+                        lLhs.IsFlagSet(E_FLAG_DONT_UPDATE_SCENESPACE) || lRhs.IsFlagSet(E_FLAG_DONT_UPDATE_SCENESPACE));
+
+        lResult.CopyFlagsToPrevious(lResult);
     }
     else
     {
-        for (u32 luIndex = 0; luIndex < KU_NUM_FLAGS; ++luIndex)
-        {
-            if (lrFrom.mFlags.IsBitSet(luIndex) && lrTo.mFlags.IsBitSet(luIndex))
-            {
-                lResult.mFlags.SetBit(luIndex);
-            }
-            else
-            {
-                lResult.mFlags.UnSetBit(luIndex);
-            }
-        }
-
-        for (u32 luSlot = 0; luSlot < 2; ++luSlot)
-        {
-            const u32 luIndex = KAU_MERGED_IN_ARM[luSlot];
-            if (lrFrom.mFlags.IsBitSet(luIndex) || lrTo.mFlags.IsBitSet(luIndex))
-            {
-                lResult.mFlags.SetBit(luIndex);
-            }
-            else
-            {
-                lResult.mFlags.UnSetBit(luIndex);
-            }
-        }
-
-        // asm `a1[2] = v13` with v13 == the merged current: the PREVIOUS set is overwritten
-        // with the merged CURRENT one, not carried from either input.
-        lResult.mPreviousFlags = lResult.mFlags;
+        lResult = lRhs;
     }
 
-    // The three that apply on both arms -- OR only, never cleared.
-    for (u32 luSlot = 0; luSlot < 3; ++luSlot)
+    // Raised on both arms, never cleared.
+    if (lLhs.IsFlagSet(E_FLAG_RACING_GAMEPLAY_CAMERA) || lRhs.IsFlagSet(E_FLAG_RACING_GAMEPLAY_CAMERA))
     {
-        const u32 luIndex = KAU_MERGED_ALWAYS[luSlot];
-        if (lrFrom.mFlags.IsBitSet(luIndex) || lrTo.mFlags.IsBitSet(luIndex))
-        {
-            lResult.mFlags.SetBit(luIndex);
-        }
+        lResult.SetFlag(E_FLAG_RACING_GAMEPLAY_CAMERA, true);
+    }
+    if (lLhs.IsFlagSet(E_FLAG_ROAD_FOLLOWING_CAM) || lRhs.IsFlagSet(E_FLAG_ROAD_FOLLOWING_CAM))
+    {
+        lResult.SetFlag(E_FLAG_ROAD_FOLLOWING_CAM, true);
+    }
+    if (lLhs.IsFlagSet(E_FLAG_SHOWING_ONLINE_INTRO) || lRhs.IsFlagSet(E_FLAG_SHOWING_ONLINE_INTRO))
+    {
+        lResult.SetFlag(E_FLAG_SHOWING_ONLINE_INTRO, true);
     }
 
     return lResult;

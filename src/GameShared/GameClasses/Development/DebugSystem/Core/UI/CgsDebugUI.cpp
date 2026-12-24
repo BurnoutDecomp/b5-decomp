@@ -341,8 +341,6 @@ namespace CgsDev
             return 0;
         }
 
-        bool DebugUI::IsVisible() { return mbVisible; }
-
         void DebugUI::ShowErrorMessage(const char* lpcMessage)
         {
             mbVisible = true;

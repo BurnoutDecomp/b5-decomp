@@ -110,7 +110,7 @@ namespace CgsDev
             LogWindow&       GetLogWindow()       { return mConsole; }
             CommandWindow&   GetCommandWindow()   { return mCommandWindow; }
             CgsDev::DebugController& GetController() { return mController; }
-            bool             IsVisible();
+            bool             IsVisible() { return mbVisible; }   // ARTIST expands it (0x822522C0)
 
             void ShowErrorMessage(const char* lpcMessage);
             // ARTIST 0x82815FB8 and 0x82816018 receive the destination in r3.

@@ -135,7 +135,7 @@ namespace CgsDev
         m3DQueue.AddEventSafe(lEvent, Internal::E_INEVENT_3D_ANGLE);
     }
 
-    void DebugRender::DrawAxis(Matrix44Affine lTransform)
+    void DebugRender::DrawAxis(Matrix44Affine::InParam lTransform)
     {
         Internal::CInEventDrawAxis lEvent;
         lEvent.mfAtX = lTransform.zAxis.mV.x;

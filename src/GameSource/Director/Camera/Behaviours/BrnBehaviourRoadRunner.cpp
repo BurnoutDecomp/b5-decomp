@@ -12,7 +12,7 @@
 //   BehaviourRoadRunner::Update              @0x82247E98   -- seed + advance + placement + BANK
 //                                                            (the fixation / collision-probe /
 //                                                             shake refinements are still gated)
-//   BehaviourRoadRunner::PostCollisionUpdate @0x8220F850   -- ⚠️ gated
+//   BehaviourRoadRunner::PostCollisionUpdate @0x8220F850
 //   TrafficLaneTruck::GetTransform           @0x821F53D8
 //   TrafficLaneTruck::GetLocalAngularVelocity@0x821F5470
 //   TrafficLaneTruck::GetLinearVelocity      @0x821F54E0
@@ -29,6 +29,7 @@
 #include "SharedClasses/Traffic/BrnTrafficDataResourceType.h"   // BrnTraffic::TrafficData::GetHull
 #include "SharedClasses/Traffic/BrnTrafficSection.h"            // BrnTraffic::Section::CalcDirectionAtParameter
 #include "SharedClasses/Traffic/BrnTrafficHull.h"               // BrnTraffic::Hull::GetSection / mpaRungs
+#include "SharedClasses/World/BrnCollisionTag.h"                // BrnWorld::CollisionTag
 #include "rw/math/vpu/vector3_operation.h"                      // operator+ (lane point + direction)
 #include "rw/math/vpu/matrix44affine_operation.h"               // SLerp / Mult / InverseOfMatrixWithOrthonormal3x3
 #include "rw/math/fpu/scalar_operation.h"                       // rw::math::fpu::IsZero (the timestep guard)
@@ -66,26 +67,26 @@ CGS_STATIC_ASSERT((offsetof(TrafficLaneTruck, mbPrepared)            == 0x8C), "
 //     (the vaddfp of v1 = *this+0 and v0 = lDirection feeds CreateLookAt's second vector arg;
 //      its 4-row sret is then copied row-by-row into this+0x20..0x50)
 // ----------------------------------------------------------------------------
-void TrafficLaneTruck::CalcTransformFromLanePosition(const BrnDirector::WorldMap& lrWorldMap)
+void TrafficLaneTruck::CalcTransformFromLanePosition(const BrnDirector::WorldMap& lWorldMap)
 {
-    const BrnTraffic::TrafficData* lpTrafficData = lrWorldMap.GetTrafficData();
-    const BrnTraffic::Hull*        lpHull        = lpTrafficData->GetHull(mLanePosition.muHullIndex);
-    const BrnTraffic::Section*     lpSection     = lpHull->GetSection(mLanePosition.muSection);
-
-    // ::VecFloat -- the GLOBAL broadcast-lane type BrnTraffic::Section takes. Unqualified
-    // `VecFloat` in this namespace would bind to BrnDirector::VecFloat (the Timestep register),
-    // which is a different type.
-    const f32        lfParam = mLanePosition.mfParamAlongSection;
-    const ::VecFloat lParam (lfParam);
+    const BrnTraffic::Hull*    lpHull    = lWorldMap.GetTrafficHullData()[mLanePosition.muHullIndex];
+    const BrnTraffic::Section* lpSection = lpHull->GetSection(mLanePosition.muSection);
 
     rw::math::vpu::Vector3 lDirection;
-    lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, lParam, mLanePosition.muRung, lDirection);
+    lpSection->CalcDirectionAtParameter(lpHull->mpaRungs, mLanePosition.mfParamAlongSection, mLanePosition.muRung,
+                                        lDirection);
 
-    // The look-at build (asm 0x8222A6CC..0x8222A70C): v1 = *this+0 == mLanePosition.mPosition,
-    // v0 = the sampled lane direction, `vaddfp v2, v1, v0` makes the target, and the four rows
-    // of CreateLookAt's sret are copied into this+0x20..0x50.
-    mTransform = Utils::CreateLookAt(mLanePosition.mPosition,
-                                     rw::math::vpu::Add(mLanePosition.mPosition, lDirection));
+    mTransform = Utils::CreateLookAt(mLanePosition.mPosition, mLanePosition.mPosition + lDirection);
+}
+
+// ============================================================================
+// TrafficLaneTruck::Construct (DWARF .cpp:44), inlined in BehaviourRoadRunner::Construct (0x8222BD84..0x8222BD90).
+// ============================================================================
+void TrafficLaneTruck::Construct()
+{
+    mbPrepared            = false;
+    mLanePosition.mbValid = false;
+    mfSpeed               = 0.0f;
 }
 
 // ----------------------------------------------------------------------------
@@ -232,40 +233,6 @@ void TrafficLaneTruck::PickSplitToTakeBackwards(const BrnTraffic::Section& lrSec
     *lpOutDirection = static_cast<u8>(lePreferredDirection);
 }
 
-namespace
-{
-    // flt_82008984 == 0.99900001. The walkers never let the local parameter reach the far rung
-    // exactly; a segment is "used up" at 0.999 of the way across it. Dumped from the shipped
-    // image (headless IDA 9.3), not guessed.
-    const f32 KF_SEGMENT_END_PARAM = 0.99900001f;
-
-    // flt_82001CC0 == 0.0f -- the dispatch threshold in MoveAlongTrafficLane and the
-    // `lfDistToMove >= 0.0f` assert's comparand.
-    // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0; one name could not be defined in several unity members)
-
-    // flt_82002540 == 0x38D1B717 (9.9999997e-05) -- the BACKWARD walk's guard, read with x360rd
-    // (OWNERLIST 2026-09-27, lane L5). MoveAlongTrafficLaneBackwards @0x8222B100 keeps the parameter
-    // 0.0001 short of the rung it is leaving: `fsubs f0, f0, f29` in the remaining-distance term
-    // (0x8222B474), and `fsubs f31, f0, f29` after the rung decrement (0x8222B4B4) and on a new
-    // section (0x8222B944). The forward walk's mirror of it is KF_SEGMENT_END_PARAM.
-    const f32 KF_BACKWARD_END_PARAM_GUARD = 9.9999997e-05f;
-
-    // The 0xFF / 0xFFFF sentinels PickSplitToTake writes into a dead end.
-    const u8  KU_INVALID_SECTION = 0xFF;
-    const u16 KU_INVALID_HULL_ID = 0xFFFF;
-
-    // The lane walkers' shared "we ran off the end" exit (asm 0x8222B050 / 0x8222BB90):
-    // hand back an identity frame whose translation row is the lane position we started from,
-    // and invalidate the lane position so the caller stops walking it.
-    void EndOfLane(BrnDirector::WorldMap::LanePosition* lpPositionInOut,
-                   rw::math::vpu::Matrix44Affine* lpTransformOut)
-    {
-        lpTransformOut->SetIdentity();
-        lpTransformOut->wAxis = lpPositionInOut->mPosition;   // lvx128 r19 -> stvx128 r6+0x30
-        lpPositionInOut->mbValid = false;                      // stb r26, 0x1E(r19)
-    }
-}
-
 // ----------------------------------------------------------------------------
 // MoveAlongTrafficLaneForwards @0x8222A728
 //
@@ -328,55 +295,71 @@ namespace
 // ----------------------------------------------------------------------------
 void TrafficLaneTruck::MoveAlongTrafficLaneForwards(
         BrnTraffic::Directions lePreferredDirection,
-        const BrnDirector::WorldMap& lrWorldMap,
+        const BrnDirector::WorldMap& lWorldMap,
         f32 lfDistToMove,
         BrnDirector::WorldMap::LanePosition* lpPositionInOut,
         rw::math::vpu::Matrix44Affine* lpTransformOut)
 {
     CGS_ASSERT_AT(lpPositionInOut->mbValid, "lpPositionInOut->mbValid", CGS_ARTIST_FILE, 275);
 
-    const BrnTraffic::Hull*    lpHull    = lrWorldMap.GetTrafficHullData(lpPositionInOut->muHullIndex);
+    const BrnTraffic::Hull*    lpHull    = lWorldMap.GetTrafficHullData()[lpPositionInOut->muHullIndex];
     const BrnTraffic::Section* lpSection = lpHull->GetSection(lpPositionInOut->muSection);
 
     f32        lfParamAlong         = lpPositionInOut->mfParamAlongSection;
     u32        luCurrentRung        = lpPositionInOut->muRung;
     const f32* lpaCumulativeLengths = lpHull->GetRungLengthsForSection(lpPositionInOut->muSection);
-    f32        lfSegmentLength      = lpaCumulativeLengths[luCurrentRung + 1]
-                                    - lpaCumulativeLengths[luCurrentRung];
+    f32        lfSegmentLength      = lpaCumulativeLengths[luCurrentRung + 1] - lpaCumulativeLengths[luCurrentRung];
     u32        luNumSegments        = lpSection->GetNumSegments();
 
     CGS_ASSERT_AT(lfDistToMove >= 0.0f, "lfDistToMove >= 0.0f", CGS_ARTIST_FILE, 286);
 
     for (;;)
     {
-        CGS_ASSERT(luCurrentRung == static_cast<u32>(static_cast<s32>(lfParamAlong)),
-                   "Current rung got out of sync: r=");
+        CGS_ASSERT_STREAM_AT(luCurrentRung == static_cast<u32>(lfParamAlong),
+                             "Current rung got out of sync: r=" << luCurrentRung << ", p=" << lfParamAlong,
+                             CGS_ARTIST_FILE, 290);
 
-        const f32 lfLocalParam = lfParamAlong - std::floor(lfParamAlong);
-        const f32 lfRemainingInCurrentSegment =
-            (KF_SEGMENT_END_PARAM - lfLocalParam) * lfSegmentLength;
+        const f32 lfLocalParam                = lfParamAlong - rw::math::fpu::Floor(lfParamAlong);
+        const f32 lfRemainingInCurrentSegment = (0.999f /* 0x82008984 */ - lfLocalParam) * lfSegmentLength;
 
         if (lfRemainingInCurrentSegment > lfDistToMove)
+        {
+            const f32 lfLocalParamDelta = lfDistToMove / lfSegmentLength;
+            const f32 lfNewParam        = lfLocalParamDelta + lfParamAlong;
+
+            rw::math::vpu::Vector3 lNewPosition;
+            rw::math::vpu::Vector3 lNewAt;
+            rw::math::vpu::Vector3 lNewRight;
+            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lfNewParam, luCurrentRung,
+                                                lNewPosition, lNewAt, lNewRight);
+
+            lfParamAlong = lfNewParam;
+            CGS_ASSERT_AT(lfParamAlong < static_cast<f32>(lpSection->GetNumSegments()),
+                          "lfParamAlong < (float32_t) lpSection->GetNumSegments()", CGS_ARTIST_FILE, 315);
+
+            *lpTransformOut = Utils::CreateLookAt(lNewPosition, lNewPosition + lNewAt);
             break;
+        }
 
         lfDistToMove -= lfRemainingInCurrentSegment;
         ++luCurrentRung;
-        lfParamAlong = std::floor(lfParamAlong + 1.0f);
-
-        CGS_ASSERT(luCurrentRung == static_cast<u32>(static_cast<s32>(lfParamAlong)),
-                   "Current rung got out of sync(2): r=");
+        lfParamAlong = rw::math::fpu::Floor(lfParamAlong + 1.0f);
+        CGS_ASSERT_STREAM_AT(luCurrentRung == static_cast<u32>(lfParamAlong),
+                             "Current rung got out of sync(2): r=" << luCurrentRung << ", p=" << lfParamAlong,
+                             CGS_ARTIST_FILE, 328);
 
         if (luCurrentRung >= luNumSegments)
         {
-            u8  luNewSection   = 0;
-            u16 luNewHull      = 0;
-            u8  luNewDirection = 0;
-            PickSplitToTake(*lpSection, lePreferredDirection,
-                            &luNewSection, &luNewHull, &luNewDirection);
+            u8  luNewSection;
+            u16 luNewHull;
+            u8  luNewDirection;
+            PickSplitToTake(*lpSection, lePreferredDirection, &luNewSection, &luNewHull, &luNewDirection);
 
-            if (luNewSection == KU_INVALID_SECTION || luNewHull == KU_INVALID_HULL_ID)
+            if (luNewSection == 0xFF || luNewHull == 0xFFFF)
             {
-                EndOfLane(lpPositionInOut, lpTransformOut);
+                lpTransformOut->SetIdentity();
+                lpTransformOut->wAxis = lpPositionInOut->mPosition;
+                lpPositionInOut->mbValid = false;
                 return;
             }
 
@@ -387,43 +370,26 @@ void TrafficLaneTruck::MoveAlongTrafficLaneForwards(
             if (luNewHull != lpPositionInOut->muHullIndex)
             {
                 lpPositionInOut->muHullIndex = luNewHull;
-                CGS_ASSERT(luNewHull < lrWorldMap.GetNumTrafficHulls(),
-                           "New hull is out of bounds:");
-                lpHull = lrWorldMap.GetTrafficHullData(lpPositionInOut->muHullIndex);
+                CGS_ASSERT_STREAM_AT(luNewHull < lWorldMap.GetNumTrafficHulls(),
+                                     "New hull is out of bounds:" << luNewHull << " max:" << lWorldMap.GetNumTrafficHulls(),
+                                     CGS_ARTIST_FILE, 360);
+                lpHull = lWorldMap.GetTrafficHullData()[lpPositionInOut->muHullIndex];
             }
 
-            CGS_ASSERT(luNewSection < lpHull->muNumSections, "New section is out of bounds:");
+            CGS_ASSERT_STREAM_AT(luNewSection < lpHull->muNumSections,
+                                 "New section is out of bounds:" << luNewSection << " max:" << lpHull->muNumSections,
+                                 CGS_ARTIST_FILE, 365);
             lpSection            = lpHull->GetSection(luNewSection);
             lpaCumulativeLengths = lpHull->GetRungLengthsForSection(luNewSection);
             luNumSegments        = lpSection->GetNumSegments();
         }
 
-        lfSegmentLength = lpaCumulativeLengths[luCurrentRung + 1]
-                        - lpaCumulativeLengths[luCurrentRung];
+        lfSegmentLength = lpaCumulativeLengths[luCurrentRung + 1] - lpaCumulativeLengths[luCurrentRung];
     }
 
-    const f32 lfLocalParamDelta = lfDistToMove / lfSegmentLength;
-    const f32 lfNewParam        = lfLocalParamDelta + lfParamAlong;
-
-    rw::math::vpu::Vector3 lNewPosition;
-    rw::math::vpu::Vector3 lNewAt;
-    rw::math::vpu::Vector3 lNewRight;
-    {
-        const ::VecFloat lParam(lfNewParam);
-        lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lParam, luCurrentRung,
-                                            lNewPosition, lNewAt, lNewRight);
-    }
-
-    CGS_ASSERT_AT(lfNewParam < static_cast<f32>(lpSection->GetNumSegments()),
-               "lfParamAlong < (float32_t) lpSection->GetNumSegments()", CGS_ARTIST_FILE, 315);
-
-    *lpTransformOut = Utils::CreateLookAt(lNewPosition,
-                                          rw::math::vpu::Add(lNewPosition, lNewAt));
-
-    CGS_ASSERT_AT(lfNewParam >= 0.0f, "lfParamAlong >= 0.0f", CGS_ARTIST_FILE, 375);
-
-    lpPositionInOut->mfParamAlongSection = lfNewParam;
-    lpPositionInOut->muRung              = static_cast<u8>(static_cast<s64>(lfNewParam));
+    CGS_ASSERT_AT(lfParamAlong >= 0.0f, "lfParamAlong >= 0.0f", CGS_ARTIST_FILE, 375);
+    lpPositionInOut->mfParamAlongSection = lfParamAlong;
+    lpPositionInOut->muRung              = static_cast<u8>(lfParamAlong);
 }
 
 // ----------------------------------------------------------------------------
@@ -456,116 +422,106 @@ void TrafficLaneTruck::MoveAlongTrafficLaneForwards(
 // ----------------------------------------------------------------------------
 void TrafficLaneTruck::MoveAlongTrafficLaneBackwards(
         BrnTraffic::Directions lePreferredDirection,
-        const BrnDirector::WorldMap& lrWorldMap,
+        const BrnDirector::WorldMap& lWorldMap,
         f32 lfDistToMove,
         BrnDirector::WorldMap::LanePosition* lpPositionInOut,
         rw::math::vpu::Matrix44Affine* lpTransformOut)
 {
     CGS_ASSERT_AT(lpPositionInOut->mbValid, "lpPositionInOut->mbValid", CGS_ARTIST_FILE, 394);
 
-    const BrnTraffic::Hull*    lpHull    = lrWorldMap.GetTrafficHullData(lpPositionInOut->muHullIndex);
+    const BrnTraffic::Hull*    lpHull    = lWorldMap.GetTrafficHullData()[lpPositionInOut->muHullIndex];
     const BrnTraffic::Section* lpSection = lpHull->GetSection(lpPositionInOut->muSection);
 
     f32        lfParamAlong         = lpPositionInOut->mfParamAlongSection;
     u32        luCurrentRung        = lpPositionInOut->muRung;
     const f32* lpaCumulativeLengths = lpHull->GetRungLengthsForSection(lpPositionInOut->muSection);
-    f32        lfSegmentLength      = lpaCumulativeLengths[luCurrentRung + 1]
-                                    - lpaCumulativeLengths[luCurrentRung];
+    f32        lfSegmentLength      = lpaCumulativeLengths[luCurrentRung + 1] - lpaCumulativeLengths[luCurrentRung];
+    u32        luNumSegments        = lpSection->GetNumSegments();
 
     CGS_ASSERT_AT(lfDistToMove >= 0.0f, "lfDistToMove >= 0.0f", CGS_ARTIST_FILE, 405);
 
     for (;;)
     {
-        CGS_ASSERT(luCurrentRung == static_cast<u32>(static_cast<s32>(lfParamAlong)),
-                   "Current rung got out of sync: r=");
+        CGS_ASSERT_STREAM_AT(luCurrentRung == static_cast<u32>(lfParamAlong),
+                             "Current rung got out of sync: r=" << luCurrentRung << ", p=" << lfParamAlong,
+                             CGS_ARTIST_FILE, 409);
 
-        // 0x8222B450..0x8222B478: ((param - Floor(param)) - 0.0001) * segment length -- three
-        // single-precision ops (fsubs, fsubs, fmuls) after the two-fsel double floor.
-        const f32 lfLocalParam                = lfParamAlong - std::floor(lfParamAlong);
-        const f32 lfRemainingInCurrentSegment =
-            (lfLocalParam - KF_BACKWARD_END_PARAM_GUARD) * lfSegmentLength;
+        const f32 lfLocalParam                = lfParamAlong - rw::math::fpu::Floor(lfParamAlong);
+        const f32 lfRemainingInCurrentSegment = (lfLocalParam - 0.0001f /* 0x82002540 */) * lfSegmentLength;
 
         if (lfRemainingInCurrentSegment > lfDistToMove)
+        {
+            const f32 lfLocalParamDelta = lfDistToMove / lfSegmentLength;
+            const f32 lfNewParam        = lfParamAlong - lfLocalParamDelta;
+
+            rw::math::vpu::Vector3 lNewPosition;
+            rw::math::vpu::Vector3 lNewAt;
+            rw::math::vpu::Vector3 lNewRight;
+            lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lfNewParam, luCurrentRung,
+                                                lNewPosition, lNewAt, lNewRight);
+
+            lfParamAlong = lfNewParam;
+            CGS_ASSERT_AT(lfParamAlong < static_cast<f32>(lpSection->GetNumSegments()),
+                          "lfParamAlong < (float32_t) lpSection->GetNumSegments()", CGS_ARTIST_FILE, 435);
+
+            *lpTransformOut = Utils::CreateLookAt(lNewPosition, lNewPosition - lNewAt);
             break;
+        }
 
         lfDistToMove -= lfRemainingInCurrentSegment;
+        lfParamAlong = rw::math::fpu::Floor(lfParamAlong) - 0.0001f;
 
-        // 0x8222B488..0x8222B4B4: the rung is decremented BEFORE the off-end test (cntlzw of the old
-        // rung), and the parameter drops to 0.0001 below the rung it is leaving -- Floor(param) -
-        // 0.0001 -- so it lies inside the segment it is entering.
         const bool lbOffEnd = (luCurrentRung == 0);
         --luCurrentRung;
-        lfParamAlong = std::floor(lfParamAlong) - KF_BACKWARD_END_PARAM_GUARD;
+        CGS_ASSERT_STREAM_AT(lbOffEnd || luCurrentRung == static_cast<u32>(lfParamAlong),
+                             "Current rung got out of sync(2): r=" << luCurrentRung << ", p=" << lfParamAlong,
+                             CGS_ARTIST_FILE, 450);
+
         if (lbOffEnd)
         {
-            u8  luNewSection   = 0;
-            u16 luNewHull      = 0;
-            u8  luNewDirection = 0;
-            PickSplitToTakeBackwards(*lpSection, lePreferredDirection,
-                                     &luNewSection, &luNewHull, &luNewDirection);
+            u8  luNewSection;
+            u16 luNewHull;
+            u8  luNewDirection;
+            PickSplitToTakeBackwards(*lpSection, lePreferredDirection, &luNewSection, &luNewHull, &luNewDirection);
 
-            if (luNewSection == KU_INVALID_SECTION || luNewHull == KU_INVALID_HULL_ID)
+            if (luNewSection == 0xFF || luNewHull == 0xFFFF)
             {
-                EndOfLane(lpPositionInOut, lpTransformOut);
+                lpTransformOut->SetIdentity();
+                lpTransformOut->wAxis = lpPositionInOut->mPosition;
+                lpPositionInOut->mbValid = false;
                 return;
             }
-
-            lpPositionInOut->muSection = luNewSection;
 
             if (luNewHull != lpPositionInOut->muHullIndex)
             {
                 lpPositionInOut->muHullIndex = luNewHull;
-                CGS_ASSERT(luNewHull < lrWorldMap.GetNumTrafficHulls(),
-                           "New hull is out of bounds:");
-                lpHull = lrWorldMap.GetTrafficHullData(lpPositionInOut->muHullIndex);
+                CGS_ASSERT_STREAM_AT(luNewHull < lWorldMap.GetNumTrafficHulls(),
+                                     "New hull is out of bounds:" << luNewHull << " max:" << lWorldMap.GetNumTrafficHulls(),
+                                     CGS_ARTIST_FILE, 476);
+                lpHull = lWorldMap.GetTrafficHullData()[lpPositionInOut->muHullIndex];
             }
 
-            CGS_ASSERT(luNewSection < lpHull->muNumSections, "New section is out of bounds:");
+            CGS_ASSERT_STREAM_AT(luNewSection < lpHull->muNumSections,
+                                 "New section is out of bounds:" << luNewSection << " max:" << lpHull->muNumSections,
+                                 CGS_ARTIST_FILE, 481);
             lpSection            = lpHull->GetSection(luNewSection);
             lpaCumulativeLengths = lpHull->GetRungLengthsForSection(luNewSection);
+            luNumSegments        = lpSection->GetNumSegments();
 
-            // 0x8222B91C..0x8222B944: resume on the new section's LAST segment, 0.0001 short of its
-            // far rung -- rung = muNumRungs - 2, param = (f32)(muNumRungs - 1) - 0.0001 -- and check
-            // the pair ("Current rung got out of sync(3)", 0x8222B948..0x8222B958).
-            luCurrentRung = lpSection->GetNumSegments() - 1;
-            lfParamAlong  = static_cast<f32>(luCurrentRung + 1) - KF_BACKWARD_END_PARAM_GUARD;
-
-            CGS_ASSERT(luCurrentRung == static_cast<u32>(static_cast<s64>(lfParamAlong)),
-                       "Current rung got out of sync(3): r=");
-        }
-        else
-        {
-            // 0x8222B4BC..0x8222B4CC: fctidz(param) against the decremented rung.
-            CGS_ASSERT(luCurrentRung == static_cast<u32>(static_cast<s64>(lfParamAlong)),
-                       "Current rung got out of sync(2): r=");
+            luCurrentRung              = luNumSegments - 1;
+            lpPositionInOut->muSection = luNewSection;
+            lfParamAlong               = static_cast<f32>(luNumSegments) - 0.0001f;
+            CGS_ASSERT_STREAM_AT(luCurrentRung == static_cast<u32>(lfParamAlong),
+                                 "Current rung got out of sync(3): r=" << luCurrentRung << ", p=" << lfParamAlong,
+                                 CGS_ARTIST_FILE, 491);
         }
 
-        lfSegmentLength = lpaCumulativeLengths[luCurrentRung + 1]
-                        - lpaCumulativeLengths[luCurrentRung];
+        lfSegmentLength = lpaCumulativeLengths[luCurrentRung + 1] - lpaCumulativeLengths[luCurrentRung];
     }
 
-    const f32 lfLocalParamDelta = lfDistToMove / lfSegmentLength;
-    const f32 lfNewParam        = lfParamAlong - lfLocalParamDelta;
-
-    rw::math::vpu::Vector3 lNewPosition;
-    rw::math::vpu::Vector3 lNewAt;
-    rw::math::vpu::Vector3 lNewRight;
-    {
-        const ::VecFloat lParam(lfNewParam);
-        lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lParam, luCurrentRung,
-                                            lNewPosition, lNewAt, lNewRight);
-    }
-
-    CGS_ASSERT_AT(lfNewParam < static_cast<f32>(lpSection->GetNumSegments()),
-               "lfParamAlong < (float32_t) lpSection->GetNumSegments()", CGS_ARTIST_FILE, 435);
-
-    *lpTransformOut = Utils::CreateLookAt(lNewPosition,
-                                          rw::math::vpu::Subtract(lNewPosition, lNewAt));
-
-    CGS_ASSERT_AT(lfNewParam >= 0.0f, "lfParamAlong >= 0.0f", CGS_ARTIST_FILE, 498);
-
-    lpPositionInOut->mfParamAlongSection = lfNewParam;
-    lpPositionInOut->muRung              = static_cast<u8>(static_cast<s64>(lfNewParam));
+    CGS_ASSERT_AT(lfParamAlong >= 0.0f, "lfParamAlong >= 0.0f", CGS_ARTIST_FILE, 498);
+    lpPositionInOut->mfParamAlongSection = lfParamAlong;
+    lpPositionInOut->muRung              = static_cast<u8>(lfParamAlong);
 }
 
 // ----------------------------------------------------------------------------
@@ -634,63 +590,55 @@ void TrafficLaneTruck::MoveAlongTrafficLane(BrnTraffic::Directions lePreferredDi
 // last gate in this body and it is bodied (CameraUtils.cpp); mLocalAngularVelocity is filled
 // every frame, which is what feeds BehaviourRoadRunner::Update's camera BANK.
 // ----------------------------------------------------------------------------
-void TrafficLaneTruck::Update(const BrnDirector::WorldMap& lrWorldMap, f32 lfTimestep,
+void TrafficLaneTruck::Update(const BrnDirector::WorldMap& lWorldMap, f32 lfTimestep,
                               void* /*lpRandom*/)
 {
     CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_FILE, 95);
 
-    if (!mLanePosition.mbValid)
-        return;
-
-    const f32 lfDistToMove    = mfSpeed * lfTimestep;
-    const f32 lfBlendDistance = (lfDistToMove < 0.0f) ? -mfBlendDistance : mfBlendDistance;
-
-    rw::math::vpu::Matrix44Affine        lTransformA;
-    rw::math::vpu::Matrix44Affine        lTransformB;
-    BrnDirector::WorldMap::LanePosition  lLanePositionA = mLanePosition;
-    BrnDirector::WorldMap::LanePosition  lLanePositionB = mLanePosition;
-
-    MoveAlongTrafficLane(BrnTraffic::E_DIR_LEFT, lrWorldMap, lfDistToMove,
-                         &lLanePositionA, &lTransformA);
-    MoveAlongTrafficLane(BrnTraffic::E_DIR_LEFT, lrWorldMap, lfDistToMove + lfBlendDistance,
-                         &lLanePositionB, &lTransformB);
-
-    rw::math::vpu::Vector3 lUnusedAngle;
-    const rw::math::vpu::Matrix44Affine lNewTransform =
-        rw::math::vpu::SLerp(mTransform,
-                             Utils::CreateLookAt(lTransformA.wAxis, lTransformB.wAxis),
-                             mfTransformBlendAmount,
-                             &lUnusedAngle);
-
-    if (!rw::math::fpu::IsZero(lfTimestep))
+    if (mLanePosition.mbValid)
     {
-        const f32 lfFramesPerSec = 1.0f / lfTimestep;
+        const f32 lfDistToMove = mfSpeed * lfTimestep;
+        f32       lfBlendDistance;
+        if (lfDistToMove >= 0.0f)
+        {
+            lfBlendDistance = mfBlendDistance;
+        }
+        else
+        {
+            lfBlendDistance = -mfBlendDistance;
+        }
 
-        mLinearVelocity = rw::math::vpu::Mult(lNewTransform.wAxis - mTransform.wAxis,
-                                              lfFramesPerSec);
+        rw::math::vpu::Matrix44Affine       lTransformA;
+        rw::math::vpu::Matrix44Affine       lTransformB;
+        BrnDirector::WorldMap::LanePosition lLanePositionA = mLanePosition;
+        BrnDirector::WorldMap::LanePosition lLanePositionB = mLanePosition;
+        MoveAlongTrafficLane(BrnTraffic::E_DIR_LEFT, lWorldMap, lfDistToMove, &lLanePositionA, &lTransformA);
+        MoveAlongTrafficLane(BrnTraffic::E_DIR_LEFT, lWorldMap, lfDistToMove + lfBlendDistance, &lLanePositionB,
+                             &lTransformB);
 
-        // The rotation this frame applied, expressed in the PREVIOUS frame's basis (mTransform
-        // is still last frame's here -- see the ordering note above), decomposed into ZXY Euler
-        // rates and eased into the stored angular velocity at HALF the transform blend amount
-        // (flt_82001DA0 == 0.5f). flt_82002138 == 0.01f is the near-vertical epsilon; the null
-        // lpLastAngles is the console's own literal 0 -- this call site does NOT carry a previous
-        // angle set, so at the poles it takes the degenerate arm rather than holding.
-        const rw::math::vpu::Matrix44Affine lRelative =
-            rw::math::vpu::Mult(lNewTransform,
-                                rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(mTransform));
+        rw::math::vpu::Vector3 lUnusedAngle;
+        const rw::math::vpu::Matrix44Affine lNewTransform =
+            rw::math::vpu::SLerp(mTransform, Utils::CreateLookAt(lTransformA.wAxis, lTransformB.wAxis),
+                                 mfTransformBlendAmount, &lUnusedAngle);
 
-        const rw::math::vpu::Vector3 lNewAngularVelocity =
-            rw::math::vpu::Mult(Utils::EulerAnglesZXYFromMatrix44Affine(lRelative, 0, 0.01f),
-                                lfFramesPerSec);
+        if (!rw::math::fpu::IsZero(lfTimestep))
+        {
+            const VecFloat lFramesPerSec = 1.0f / lfTimestep;
+            mLinearVelocity = (lNewTransform.wAxis - mTransform.wAxis) * lFramesPerSec;
 
-        mLocalAngularVelocity = rw::math::vpu::Lerp(mLocalAngularVelocity, lNewAngularVelocity,
-                                                    mfTransformBlendAmount * 0.5f);
+            const rw::math::vpu::Vector3 lNewAngularVelocity =
+                Utils::EulerAnglesZXYFromMatrix44Affine(
+                    rw::math::vpu::Mult(lNewTransform, rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(mTransform)),
+                    0, 0.01f) * lFramesPerSec;
+            mLocalAngularVelocity = rw::math::vpu::Lerp(mLocalAngularVelocity, lNewAngularVelocity,
+                                                        VecFloat(mfTransformBlendAmount * 0.5f));
+        }
+
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mLocalAngularVelocity), "IsValid(mLocalAngularVelocity)", CGS_ARTIST_FILE, 139);
+
+        mTransform    = lNewTransform;
+        mLanePosition = lLanePositionA;
     }
-
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLocalAngularVelocity), "IsValid(mLocalAngularVelocity)", CGS_ARTIST_FILE, 139);
-
-    mTransform    = lNewTransform;
-    mLanePosition = lLanePositionA;
 }
 
 // ----------------------------------------------------------------------------
@@ -735,41 +683,31 @@ rw::math::vpu::Vector3 TrafficLaneTruck::GetLinearVelocity() const
 // ============================================================================
 void BehaviourRoadRunner::Construct()
 {
-    Behaviour::Construct();                        // *(this+4)=0, +8..+12=0, +16=0
+    Behaviour::Construct();                             // *(this+4)=0, +8..+12=0, +16=0
 
-    mpParameters = 0;                              // *(this+20) = 0   (the LAST store in the asm)
+    mTrafficLaneTruck.Construct();                      // truck +0x80 = 0.0f, +0x8C / +0x1E = false
 
-    mTrafficLaneTruck.mLanePosition.mbValid = false;   // *(this+62)  == truck +0x1E
-    mTrafficLaneTruck.mfSpeed               = 0.0f;    // *(this+160) == truck +0x80
-    mTrafficLaneTruck.mbPrepared            = false;   // *(this+172) == truck +0x8C
+    mTopLeftBottomRight.Construct();                    // *(this+176) = 0
+    mTopRightBottomLeft.Construct();                    // *(this+256) = 0
 
-    // The two near-clip diagonal post boxes start idle (`*(this+176)` / `*(this+256)` -- the
-    // post box's own head word). Reached through the named sub-objects; the interiors are
-    // un-homed (see the header FLAG), so the console's single head store is expressed as a
-    // whole-object reset.
-    mTopLeftBottomRight.Construct();               // *(this+176) = 0
-    mTopRightBottomLeft.Construct();               // *(this+256) = 0
-    mLineTestFineA.Construct();                     // *(this+336) = 0
-    mLineTestFineB.Construct();                     // *(this+344) = 0
+    mfDirection             = 1.0f;                     // *(this+668)
+    mbIsColliding           = false;                    // *(this+692)
+    mbWasCollidingLastFrame = false;                    // *(this+693)
 
-    // The shake transform the console builds with four stvx128s at +0x200/+0x210/+0x220/+0x230
-    // (r10 = this+512, offsets 0/16/32/48) from two register constants.
-    mLastShakeTransform.SetIdentity();
+    mLineTestFineA.Construct();                         // *(this+336) = 0
+    mLineTestFineB.Construct();                         // *(this+344) = 0
 
-    // ⚠️ QUIET GATE: the shake seeds. The asm's `*(this+576..588) = 0.0` (mShake) and
-    //   `*(this+592..604) = {0.0, 0.0, 1.0, 0.25}` (mShakeParams, written twice -- 0.06/1.15/
-    //   0.11 first, then overwritten) land inside the two sub-objects this header models
-    //   opaquely because Utils::CameraShake has no home outside BehaviourRig.h (see the header
-    //   FLAG). Writing them would mean fabricating that type's field order.
-    //   CONSEQUENCE: the fly-by's camera shake starts zeroed rather than at the authored
-    //   amplitude -- cosmetic on a camera that cannot move yet anyway.
-    //   DELETE-WHEN: Utils::CameraShake gets its own header.
+    mShake.Construct();                                 // +0x240..+0x24C = 0.0f
+    mShakeParams.Construct();                           // +0x25C / +0x258 / +0x250 / +0x254, then re-tuned:
+    mShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;        // stfs flt_82001CC0, 0x250
+    mShakeParams.mfWobbleCenteringFactor = 0.25f;       // stfs flt_82003F40, 0x25C
+    mShakeParams.mfXYWobbleMagnitudeDegs = 1.0f;        // stfs flt_82001C98, 0x258
 
-    mfDirection             = 1.0f;                // *(this+668)
-    mbIsColliding           = false;               // *(this+692)
-    mbWasCollidingLastFrame = false;               // *(this+693)
-    mbFixationsAllowed      = false;               // *(this+700)
-    mbOccluded              = false;               // *(this+701)
+    mLastShakeTransform.SetIdentity();                  // the four rows at +0x200
+
+    mbOccluded         = false;                         // *(this+701)
+    mbFixationsAllowed = false;                         // *(this+700)
+    mpParameters       = 0;                             // *(this+20) = 0
 }
 
 // ============================================================================
@@ -1066,22 +1004,87 @@ bool BehaviourRoadRunner::Update(Camera& lrCamera, const BehaviourSharedInfo& lr
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_ROAD_FOLLOWING_CAM, true);
 
     return true;                                       // every console exit is `li r3, 1`
-}// ============================================================================
-// BehaviourRoadRunner::PostCollisionUpdate @0x8220F850 -- vtable slot 3. Drains the two fine
-// line-test post boxes, transforms each hit into the fixation's unit box through
-// mWorldToFixation and raises mbOccluded, then ages mfFixationOccludedTime and drops
-// mbFixationIsValid once the fixation has been occluded for too long.
-//
-// ⚠️ QUIET GATE, same three reasons as Update (post-box interiors + a VMX abs/compare block +
-// no fixation can exist while Update fails). It only ever NARROWS the fixation state, so a
-// no-op leaves the behaviour consistent. The one unconditional store at the tail of the console
-// body -- clearing mbStartingFixation -- is reproduced.
-// DELETE-WHEN: with Update's prepared leg.
+}
+
+f32 BehaviourRoadRunner::KF_MAX_OCCLUSION_TIME = 4.0f;   // .data 0x82CDA760
+
 // ============================================================================
-bool BehaviourRoadRunner::PostCollisionUpdate(Camera& /*lrCamera*/,
-                                              const BehaviourSharedInfo& /*lrInfo*/)
+// BehaviourRoadRunner::PostCollisionUpdate @0x8220F850 -- vtable slot 3. Reads the two fine line tests: a hit on a
+// surface other than the invisible one (0x820A37DF) and outside the fixation's unit box occludes the fixation. An
+// occluded fixation is dropped at once while it starts, or after KF_MAX_OCCLUSION_TIME.
+// ============================================================================
+bool BehaviourRoadRunner::PostCollisionUpdate(Camera& /*lrCamera*/, const BehaviourSharedInfo& lrSharedInfo)
 {
+    bool lbOccludedThisFrame = false;   // DWARF :914
+
+    if (mLineTestFineA.HasPackage() && mLineTestFineA.GetPackage()->GetNumIntersections() > 0)
+    {
+        const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult& lResult = *mLineTestFineA.GetPackage();   // DWARF :925
+        for (s32 liLoop = 0; liLoop < lResult.GetNumIntersections(); ++liLoop)
+        {
+            BrnWorld::CollisionTag lTag;
+            lTag.Construct(lResult.GetIntersection(liLoop).mu16MaterialTag, lResult.GetIntersection(liLoop).mu16GroupTag);
+            if (lTag.GetSurfaceId() != BrnWorld::KU8_COLLISION_INVISIBLE_SURFACE_ID)
+            {
+                const rw::math::vpu::Vector3 lPoint = lResult.GetIntersection(liLoop).mPosition;
+                const rw::math::vpu::Vector3 lPointInFixationSpace = rw::math::vpu::TransformPoint(lPoint, mWorldToFixation);
+                const bool lbPointInBoundingBox = rw::math::vpu::CompAllTrue(rw::math::vpu::CompLessEqual(
+                    rw::math::vpu::Abs(lPointInFixationSpace), rw::math::vpu::GetVector3_One())).GetBool();
+                if (!lbPointInBoundingBox)
+                {
+                    lbOccludedThisFrame = true;
+                }
+            }
+        }
+    }
+
+    if (mLineTestFineB.HasPackage() && mLineTestFineB.GetPackage()->GetNumIntersections() > 0)
+    {
+        const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult& lResult = *mLineTestFineB.GetPackage();   // DWARF :996
+        for (s32 liLoop = 0; liLoop < lResult.GetNumIntersections(); ++liLoop)
+        {
+            BrnWorld::CollisionTag lTag;
+            lTag.Construct(lResult.GetIntersection(liLoop).mu16MaterialTag, lResult.GetIntersection(liLoop).mu16GroupTag);
+            if (lTag.GetSurfaceId() != BrnWorld::KU8_COLLISION_INVISIBLE_SURFACE_ID)
+            {
+                const rw::math::vpu::Vector3 lPoint = lResult.GetIntersection(liLoop).mPosition;
+                const rw::math::vpu::Vector3 lPointInFixationSpace = rw::math::vpu::TransformPoint(lPoint, mWorldToFixation);
+                const bool lbPointInBoundingBox = rw::math::vpu::CompAllTrue(rw::math::vpu::CompLessEqual(
+                    rw::math::vpu::Abs(lPointInFixationSpace), rw::math::vpu::GetVector3_One())).GetBool();
+                if (!lbPointInBoundingBox)
+                {
+                    lbOccludedThisFrame = true;
+                }
+            }
+        }
+    }
+
+    if (mLineTestFineA.HasPackage() && mLineTestFineB.HasPackage())
+    {
+        mbOccluded = lbOccludedThisFrame;
+    }
+
+    if (mbOccluded)
+    {
+        if (mbStartingFixation)
+        {
+            mbFixationIsValid = false;
+        }
+
+        mfFixationOccludedTime += lrSharedInfo.GetTimestep().Get(GetTimestepType());
+        if (mfFixationOccludedTime > KF_MAX_OCCLUSION_TIME && lbOccludedThisFrame)
+        {
+            mbFixationIsValid = false;
+        }
+    }
+    else
+    {
+        mfFixationOccludedTime = 0.0f;
+    }
+
     mbStartingFixation = false;
+    mLineTestFineA.Clear();
+    mLineTestFineB.Clear();
     return true;
 }
 

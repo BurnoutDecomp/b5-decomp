@@ -194,19 +194,16 @@ void CameraSphericalRotationController::Update(f32 lfTimestep, Vector2 lStick,
 void CameraSphericalRotationController::Construct()
 {
     mStickVector.SetZero();
-
-    mfYawDegs       = 0.0f;
-    mfYawVelocity   = 0.0f;
-    mfYawReturnRate = 0.0f;
-    mfUnRotatedTime = 0.0f;
-
+    mfYawDegs              = 0.0f;
     mbIsLookback           = false;
     mbWasLookbackLastFrame = false;
     mbIsRotated            = false;
 
-    // NOT mPitchMover.mfCenteringRate -- see the banner.
-    mPitchMover.mfCurrentSpeed = 0.0f;
-    mPitchMover.mfCurrentValue = 0.0f;
+    mfYawVelocity   = 0.0f;
+    mfYawReturnRate = 0.0f;
+    mfUnRotatedTime = 0.0f;
+
+    mPitchMover.Construct(0.0f);
 }
 }
 }

@@ -36,8 +36,13 @@ namespace Utils
         };
 
         // DWARF h:73/h:82 -- declaration-only (their own ledger functions).
-        void Construct(f32 lfInitialValue);
-        void SetCurrentValue(f32 lfValue);
+        // DWARF h:74, header-inline (ARTIST 0x82251888 / 0x82251890: the value, then the speed).
+        void Construct(f32 lfInitialValue)
+        {
+            mfCurrentValue = lfInitialValue;
+            mfCurrentSpeed = 0.0f;
+        }
+        void SetCurrentValue(f32 lfValue) { mfCurrentValue = lfValue; }   // h:82 (inlined, 0x822406BC)
 
         // ⭐ DWARF h:77 -- BODIED INLINE 2026-08-01 (orbit-camera wave). A single load off
         // the member this header already names at +0x08. The console inlines it at every

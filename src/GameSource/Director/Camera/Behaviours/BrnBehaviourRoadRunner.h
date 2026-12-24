@@ -5,6 +5,7 @@
 #include "rw/math/vpu/types.h"                                     // Matrix44Affine / Vector3
 #include "GameShared/GameClasses/Core/CgsAssert.h"                  // CGS_ASSERT (the mbPrepared guards)
 #include "GameSource/Director/Camera/Behaviours/Behaviour.h"        // THE Behaviour base
+#include "GameSource/Director/Camera/Utils/BrnCameraShake.h"         // Utils::CameraShake (mShake / mShakeParams)
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"           // Utils::TransitionSmoother (mHeight)
 #include "GameSource/Director/Utils/BrnDirectorWorldMap.h"          // WorldMap::LanePosition (the truck's lane)
 #include "SharedClasses/Traffic/BrnTrafficSharedConstants.h"        // BrnTraffic::Directions (the lane walkers' first arg)
@@ -73,6 +74,9 @@ enum EBehaviourTypeRoadRunner
 class TrafficLaneTruck
 {
 public:
+    // DWARF BrnBehaviourRoadRunner.cpp:44; ARTIST expands it in BehaviourRoadRunner::Construct (0x8222BD84..0x8222BD90).
+    void Construct();
+
     // Seed the truck from the lane nearest a world point. @0x82247A08:
     //     WorldMap::GetLanePositionNearestPoint(&mLanePosition, lrWorldMap, lPoint);
     //     if (!mLanePosition.mbValid) return false;                 // lbz 0x1E; li r3,0
@@ -260,6 +264,8 @@ public:
     void ReverseTravelDirection()      { Reverse(); }
 
 private:
+    static f32 KF_MAX_OCCLUSION_TIME;                 // DWARF class static; .data 0x82CDA760
+
     void PickNewMode();                               // :1113 (declaration-only)
 
     // ===== LAYOUT (DWARF :230..:280; console offsets are provenance) =====
@@ -276,18 +282,8 @@ private:
     rw::math::vpu::Matrix44Affine  mWorldToFixation;                // :243  +0x1C0
     rw::math::vpu::Matrix44Affine  mLastShakeTransform;             // :245  +0x200
 
-    // FLAG (opaque, console-sized): Utils::CameraShake and its Parameters are homed -- but
-    //   only inside BehaviourRig.h, which also carries a private CollisionPolicy fork that
-    //   collides with BrnBehaviourIceAnim.h's in any TU pulling both (a PRE-EXISTING defect;
-    //   BrnBehaviourManager.cpp is exactly such a TU). Including BehaviourRig.h here would
-    //   propagate that collision to every road-runner consumer. Modelled as named sub-objects
-    //   at their console-pinned sizes (shake 0x10, params 0x10) until CameraShake gets a home
-    //   of its own; the .cpp NEVER reaches inside either.
-    //   DELETE-WHEN: Utils::CameraShake moves to Camera/Utils/BrnCameraShake.h.
-    struct OpaqueShake       { u8 maOpaque[0x10]; };
-    struct OpaqueShakeParams { u8 maOpaque[0x10]; };
-    OpaqueShake                    mShake;                          // :247  +0x240
-    OpaqueShakeParams              mShakeParams;                    // :248  +0x250
+    Utils::CameraShake             mShake;                          // :247  +0x240
+    Utils::CameraShake::Parameters mShakeParams;                    // :248  +0x250
 
     f32                            mfFixationAmount;                // :250  +0x260
     f32                            mfFixationBlendTimeReciprocal;   // :251  +0x264

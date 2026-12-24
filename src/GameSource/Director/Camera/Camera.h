@@ -237,6 +237,13 @@ namespace BrnDirector
             const Behaviour* GetDebugInfoBehaviour() const { return mpDebugInfoBehaviour; }
             void SetTransform(const rw::math::vpu::Matrix44Affine& lrTransform) { mTransform = lrTransform; }
 
+            // DWARF Camera.h:180 (header-inline: CalculateFrustumLineTests 0x8220DF68..0x8220DF80 expands it).
+            void SetCustomNearClipDistance(f32 lfNearClipDistance)
+            {
+                mbHasCustomNearClipDistance = true;
+                mfCustomNearClipDistance    = lfNearClipDistance;
+            }
+
             // DWARF Camera.h:170 / :198 (header-inline: ARTIST holds no function of either name; MomentHardStop::Update
             // 0x82271438 expands both: the 8-byte ShotSelectionInfo copy to +0x154, the pointer store to +0x64).
             void SetAnalysis(const CrashAnalysis* lpCrashAnalysis) { mpCrashAnalysis = lpCrashAnalysis; }

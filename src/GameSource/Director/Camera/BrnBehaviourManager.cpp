@@ -14,6 +14,7 @@
 #include "GameSource/Director/Camera/Behaviours/Behaviour.h"      // Behaviour::GetDebugParametersName / GetName
 #include "GameSource/Director/Camera/BrnCollisionPolicy.h"        // CollisionPolicy / CollisionPolicySharedInfo (the scene-query pair)
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"   // DebugUI::IsVisible
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"           // CgsCore::SPrintf
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"        // gpDebugPrint / gxMessageFilterFlags
@@ -104,55 +105,50 @@ namespace Camera
     //
     void BehaviourManager::Construct()
     {
-        mpDirectorResourceManager = 0;                       // +91068
-
-        // ⭐ REAL as of 2026-08-02 -- the console's own call (X360 `this + 75056`). It leaves
-        // both gameplay blocks' mbIsValid FALSE, which is the console's shape: only
-        // Parameters::Set ever raises them.
+        mpDirectorResourceManager = 0;
         mBehaviourParameterBank.Construct();
 
-        // The three pools: occupancy cleared only (the free queues are refilled by Prepare).
-        mLargeBehaviourPool.Construct();                     // occupancy @+32056
-        mSmallBehaviourPool.Construct();                     // occupancy @+64168
-        mBehaviourHelperPool.Construct();                    // occupancy @+75048
-
-        mBehaviourHelperIndexArray.Clear();                  // length word @+91064
+        mLargeBehaviourPool.Construct();
+        mSmallBehaviourPool.Construct();
+        mBehaviourHelperPool.Construct();
+        mBehaviourHelperIndexArray.Construct();
 
         mTempCameraBoostResponder.Construct();
         mSpeedResponder.Construct();
         mRotationController.Construct();
         mSphericalRotationController.Construct();
 
-        mBehaviourNeedsPreparingFlags.UnSetAll();            // +84656
-        mBehaviourNeedsReleasingFlags.UnSetAll();            // +84664
-        mBehaviourUsedByHandleFlags.UnSetAll();              // +84680
-        mBehaviourUpdateDuringPauseFlags.UnSetAll();         // +84672
+        // ARTIST clears three of the sets twice (0x82251898 / 0x822518B8 / 0x822518C0, then 0x822518C4..0x822518D0 with
+        // the pause set): the PS3 build calls BitArray<28>::Construct on them at :56..:58 and clears all four after.
+        mBehaviourNeedsPreparingFlags.Construct();
+        mBehaviourNeedsReleasingFlags.Construct();
+        mBehaviourUsedByHandleFlags.Construct();
 
-        mfLastHandbrakeTime      = FLT_MAX;            // +91072 (FLT_MAX)
-        mbDebugDisplayAllCameras = false;                    // +91076
+        mBehaviourNeedsPreparingFlags.UnSetAll();
+        mBehaviourNeedsReleasingFlags.UnSetAll();
+        mBehaviourUsedByHandleFlags.UnSetAll();
+        mBehaviourUpdateDuringPauseFlags.UnSetAll();
 
-        // Every ref count present and zero (the X360 Append-grows the array to full length
-        // rather than using SetFullCount, so the length word ends at 28).
-        mBehaviourRefCounts.Clear();                         // length word @+84800
-        for (s32 liSlot = 0; liSlot < 28; ++liSlot)
+        mTweakerHelper.mbAttached = false;                   // 0x822518E0
+        mfLastHandbrakeTime = FLT_MAX;
+        mbDebugDisplayAllCameras = false;
+
+        mBehaviourRefCounts.Construct();
+        s32 liLoop;
+        for (liLoop = 0; liLoop < KI_MAX_BEHAVIOURS; ++liLoop)
         {
             mBehaviourRefCounts.Append(0);
         }
 
-        // `memcpy(this + 88056, this + 84688, 116)` -- both are Array<s32,28> (112 bytes of
-        // elements + the 4-byte length word), so this is the whole-array copy.
-        mDebugBehaviourRefCountLimits.Clear();               // length word @+88168
+        mDebugBehaviourRefCountLimits.Construct();
         mDebugBehaviourRefCountLimits = mBehaviourRefCounts;
 
-        // 28 empty per-behaviour ref-count audit logs.
-        mDebugBehaviourRefCountIndexLog.Clear();             // length word @+88052
+        CgsContainers::Array<BehaviourHelperIndex, 28u> lBehaviourIndexArray;
+        lBehaviourIndexArray.Construct();
+        mDebugBehaviourRefCountIndexLog.Construct();
+        for (liLoop = 0; liLoop < KI_MAX_BEHAVIOURS; ++liLoop)
         {
-            CgsContainers::Array<BehaviourHelperIndex, 28u> lEmptyLog;
-            lEmptyLog.Clear();
-            for (s32 liSlot = 0; liSlot < 28; ++liSlot)
-            {
-                mDebugBehaviourRefCountIndexLog.Append(lEmptyLog);
-            }
+            mDebugBehaviourRefCountIndexLog.Append(lBehaviourIndexArray);
         }
     }
 
@@ -172,7 +168,7 @@ namespace Camera
     {
         mLargeBehaviourPool.Prepare();      // free queue @+32016, count @+32048
         mSmallBehaviourPool.Prepare();      // free queue @+64080, count @+64160
-        mBehaviourHelperPool.Clear();       // free queue @+74928, count @+75040
+        mBehaviourHelperPool.Prepare();     // free queue @+74928, count @+75040
 
         mfLastHandbrakeTime = FLT_MAX;   // +91072 (FLT_MAX)
         return true;
@@ -215,19 +211,21 @@ namespace Camera
     {
         CGS_ASSERT_AT(lpArbitratorState != 0, "lpArbitratorState != NULL", CGS_ARTIST_FILE_BRNBEHAVIOURMANAGER, 484);
 
+        u32 luLoop;
         const u32 luNumBehaviours = mBehaviourHelperIndexArray.GetLength();
-        for (u32 luLoop = 0; luLoop < luNumBehaviours; ++luLoop)
+        for (luLoop = 0; luLoop < luNumBehaviours; ++luLoop)
         {
-            const BehaviourHelperIndex lCurrentHelperIndex = mBehaviourHelperIndexArray[luLoop];
-
-            if (mBehaviourHelperPool.IsObjectAllocated(lCurrentHelperIndex))
+            const BehaviourHelperIndex luCurrentHelperIndex = mBehaviourHelperIndexArray[luLoop];
+            if (mBehaviourHelperPool.IsObjectAllocated(luCurrentHelperIndex))
             {
-                const BehaviourHelper& lrBehaviourHelper = mBehaviourHelperPool[lCurrentHelperIndex];
-
-                if (lrBehaviourHelper.GetDebugArbitratorStateOwner() == lpArbitratorState)
+                const BehaviourHelper& lBehaviourHelper = mBehaviourHelperPool[luCurrentHelperIndex];
+                if (lBehaviourHelper.GetDebugArbitratorStateOwner() == lpArbitratorState)
                 {
-                    CGS_ASSERT(!mBehaviourUsedByHandleFlags.IsBitSet(static_cast<u32>(lCurrentHelperIndex)),
-                               "State has a behaviour allocated at Release");
+                    // ARTIST 0x822203C4..0x822204B8, line 500.
+                    CGS_ASSERT_STREAM_AT(!mBehaviourUsedByHandleFlags.IsBitSet(luCurrentHelperIndex),
+                                         "State \"" << lpArbitratorState->GetName() << "\" has behaviour \""
+                                                    << lBehaviourHelper.GetBehaviour()->GetName() << "\" allocated",
+                                         CGS_ARTIST_FILE_BRNBEHAVIOURMANAGER, 500);
                 }
             }
         }
@@ -676,10 +674,10 @@ namespace Camera
     // block PrepareBehaviours / ReleaseBehaviours build on their own stack and re-stamp before
     // each dispatch (X360: `v43[1] = manager` once, `v43[0] = lHelperIndex` per behaviour).
     // ------------------------------------------------------------------------
-    void BehaviourControllerLockInterface::Construct(BehaviourManager* lpManager)
+    void BehaviourControllerLockInterface::Construct(BehaviourManager* lpBehaviourController)
     {
-        mCurrentBehaviourHelper = BehaviourHelperIndex(-1);
-        mpBehaviourManager      = lpManager;
+        CGS_ASSERT_AT(lpBehaviourController != 0, "lpBehaviourController != NULL", CGS_ARTIST_FILE, 825);
+        mpBehaviourManager = lpBehaviourController;
     }
 
     void BehaviourControllerLockInterface::SetBehaviourHelperIndex(BehaviourHelperIndex lHelper)
@@ -713,35 +711,27 @@ namespace Camera
     // polls IsBehaviourWaitingToPrepare (== this bit) every frame, and MainDirector::Update
     // calls PrepareBehaviours unconditionally at the end of the frame.
     // ------------------------------------------------------------------------
-    void BehaviourManager::PrepareBehaviours(const DirectorResourceManager* lpResourceManager)
+    void BehaviourManager::PrepareBehaviours(const DirectorResourceManager* lpDirectorResourceManager)
     {
-        if (mBehaviourNeedsPreparingFlags.GetFirstNonZeroBit() < 0)
+        if (!mBehaviourNeedsPreparingFlags.IsZero())
         {
-            return;   // nothing queued -- the console's leading bit scan
-        }
+            BehaviourControllerLockInterface lInterpolateLockInterface;
+            lInterpolateLockInterface.Construct(this);
 
-        BehaviourControllerLockInterface lLockInterface;
-        lLockInterface.Construct(this);
+            BehaviourSharedPrepareReleaseInfo lSharedInfo;
+            lSharedInfo.mpInterpolateLockInterface = &lInterpolateLockInterface;
+            lSharedInfo.mpDirectorResourceManager  = lpDirectorResourceManager;
 
-        BehaviourSharedPrepareReleaseInfo lSharedInfo;
-        lSharedInfo.mpInterpolateLockInterface = &lLockInterface;
-        lSharedInfo.mpDirectorResourceManager  = lpResourceManager;
-
-        for (s32 liHelper = mBehaviourNeedsPreparingFlags.GetFirstNonZeroBit();
-             liHelper >= 0;
-             liHelper = mBehaviourNeedsPreparingFlags.GetFirstNonZeroBit())
-        {
-            const BehaviourHelperIndex lHelper(liHelper);
-
-            lLockInterface.SetBehaviourHelperIndex(lHelper);
-
-            const bool lbPrepared = mBehaviourHelperPool[lHelper].GetBehaviour()->Prepare(lSharedInfo);
-            CGS_ASSERT_AT(lbPrepared,
-                       "mBehaviourHelperPool[lBehaviourHelperIndex].Get().Prepare(lSharedInfo)", CGS_ARTIST_FILE_BRNBEHAVIOURMANAGER, 162); // .cpp:162
-            (void)lbPrepared;
-
-            mBehaviourNeedsPreparingFlags.UnSetBit(static_cast<u32>(liHelper));
-
+            BehaviourHelperIndex lBehaviourHelperIndex = mBehaviourNeedsPreparingFlags.GetFirstNonZeroBit();
+            while (lBehaviourHelperIndex != -1)
+            {
+                lInterpolateLockInterface.SetBehaviourHelperIndex(lBehaviourHelperIndex);
+                CGS_ASSERT_AT(mBehaviourHelperPool[lBehaviourHelperIndex].GetBehaviour()->Prepare(lSharedInfo),
+                              "mBehaviourHelperPool[lBehaviourHelperIndex].Get().Prepare(lSharedInfo)",
+                              CGS_ARTIST_FILE_BRNBEHAVIOURMANAGER, 162);
+                mBehaviourNeedsPreparingFlags.UnSetBit(lBehaviourHelperIndex);
+                lBehaviourHelperIndex = mBehaviourNeedsPreparingFlags.GetNextNonZeroBit(lBehaviourHelperIndex);
+            }
         }
     }
 
@@ -763,156 +753,139 @@ namespace Camera
     // ------------------------------------------------------------------------
     void BehaviourManager::ReleaseBehaviours()
     {
-        if (mBehaviourNeedsReleasingFlags.GetFirstNonZeroBit() < 0)
+        if (!mBehaviourNeedsReleasingFlags.IsZero())
         {
-            return;
-        }
+            BehaviourControllerLockInterface lInterpolateLockInterface;
+            lInterpolateLockInterface.Construct(this);
 
-        BehaviourControllerLockInterface lLockInterface;
-        lLockInterface.Construct(this);
+            // ARTIST 0x8221FE68 stores a null resource manager for the release pass.
+            BehaviourSharedPrepareReleaseInfo lSharedInfo;
+            lSharedInfo.mpInterpolateLockInterface = &lInterpolateLockInterface;
+            lSharedInfo.mpDirectorResourceManager  = 0;
 
-        BehaviourSharedPrepareReleaseInfo lSharedInfo;
-        lSharedInfo.mpInterpolateLockInterface = &lLockInterface;
-        lSharedInfo.mpDirectorResourceManager  = mpDirectorResourceManager;
-
-        for (s32 liHelper = mBehaviourNeedsReleasingFlags.GetFirstNonZeroBit();
-             liHelper >= 0;
-             liHelper = mBehaviourNeedsReleasingFlags.GetFirstNonZeroBit())
-        {
-            const BehaviourHelperIndex lHelper(liHelper);
-
-            BehaviourHelper& lrHelper = mBehaviourHelperPool[lHelper];
-
-
-            lLockInterface.SetBehaviourHelperIndex(lHelper);
-
-            lrHelper.GetBehaviour()->Release(lSharedInfo);
-
-            lrHelper.SetDebugArbitratorStateOwner(0);
-            lrHelper.SetMomentOwner(0);
-
-            // Hand the BEHAVIOUR's slot back to whichever AbstractPool served it...
-            lrHelper.GetPoolHandle().Release();
-            // ...and the HELPER's slot back to the helper pool.
-            mBehaviourHelperPool.FreeObject(lHelper);
-
-            mBehaviourHelperIndexArray.EraseInstancesOf(lHelper);
-
-            mBehaviourNeedsReleasingFlags.UnSetBit(static_cast<u32>(liHelper));
-
+            BehaviourHelperIndex lBehaviourHelperIndex = mBehaviourNeedsReleasingFlags.GetFirstNonZeroBit();
+            while (lBehaviourHelperIndex != -1)
+            {
+                BehaviourHelper& lrBehaviourHelper = mBehaviourHelperPool[lBehaviourHelperIndex];
+                lInterpolateLockInterface.SetBehaviourHelperIndex(lBehaviourHelperIndex);
+                lrBehaviourHelper.GetBehaviour()->Release(lSharedInfo);
+                lrBehaviourHelper.Release();
+                mBehaviourHelperPool.FreeObject(lBehaviourHelperIndex);
+                mBehaviourHelperIndexArray.EraseInstancesOf(lBehaviourHelperIndex);
+                mBehaviourNeedsReleasingFlags.UnSetBit(lBehaviourHelperIndex);
+                lBehaviourHelperIndex = mBehaviourNeedsReleasingFlags.GetNextNonZeroBit(lBehaviourHelperIndex);
+            }
         }
     }
 
-    // ARTIST 82251AC4..82251BF8 / 8221F8E0..8221F9F0. The VMX CR6
-    // all-false result tests that every velocity component is within one unit.
-    static void PublishControllerState(bool paused, BehaviourSharedInfo& info,
-                                       const ControllerInfo& controller)
+    // DWARF BrnBehaviourManager.cpp:596. ARTIST expands it in ReleaseBehaviours (0x8221FF5C..0x8221FF78).
+    bool BehaviourManager::BehaviourHelper::Release()
     {
-        info.mCameraModifier = controller.mCameraModifier;
-        info.mbUseControlPauseBehaviour = paused;
-        info.mbLookback = controller.mbLookback;
-        const VehicleTracker::Vector3Journal& velocityJournal = info.mpPlayerTracker->GetLinearVelocityJournal();
-        if (velocityJournal.GetSize() > 0)
-        {
-            const Vector3 velocity = velocityJournal[0];
-            // ARTIST 82251B00..2C subtracts zero, clears the sign bits, then tests
-            // whether any XYZ lane is greater than one. Its fourth compare lane is X.
-            const __vector4 allOnes = __vspltisw(-1);
-            const __vector4 signBits = __vslw(allOnes, allOnes);
-            const __vector4 absolute = __vandc(__vsubfp(velocity.GetVector(), __vspltisw(0)), signBits);
-            const __vector4 greater = __vcmpgtfp(absolute, __vcfsx(__vspltisw(1), 0));
-            const bool stationary = (greater.u[0] | greater.u[1] | greater.u[2]) == 0;
-            const bool crashing = info.mpAllVehicleData->GetPlayer().mRaceCarState.mbCrashing;
-            info.mbUseControlPauseBehaviour = paused || stationary || crashing;
-            info.mbLookback = controller.mbLookback && !crashing;
-        }
-        // VMX vperm 82CDA350 selects {-x, y, -x, -x}.
-        Vector2 carModifier;
-        carModifier.mV = XMVectorSet(-controller.mCarModifier.mV.x, controller.mCarModifier.mV.y,
-                                     -controller.mCarModifier.mV.x, -controller.mCarModifier.mV.x);
-        info.mCarModifier = carModifier;
-
-
+        mpDebugArbitratorStateOwner = 0;
+        mpDebugMomentOwner          = 0;
+        return mBehaviourPoolHandle.Release();
     }
 
     // ARTIST 82251960: responders, controllers, then every live behaviour.
-    void BehaviourManager::UpdateAllBehaviours(bool lbPaused, BehaviourSharedInfo& lrSharedInfo,
-                                               const ControllerInfo& lrControllerInfo, bool lbArg,
-                                               DebugPrinter& lrDebugPrinter)
+    void BehaviourManager::UpdateAllBehaviours(bool lbPaused, BehaviourSharedInfo& lSharedInfo,
+                                               const ControllerInfo& lrControllerInfo, bool lbCanHaveDebugControllerFocus,
+                                               DebugPrinter& lInstructionsDebugPrinter)
     {
-        (void)lbArg;
-        const BrnPhysics::Vehicle::RaceCarState& player = lrSharedInfo.mPlayerInfo.mRaceCarState;
-        mTempCameraBoostResponder.Update(player.mfTimeBoosting > 0.0f && player.mfSpeedMPH > 100.0f,
-            lrSharedInfo.mTimestep.Get(Timestep::E_WORLD));
-        mSpeedResponder.Update(player.mfSpeedMPH, player.mfMaxBoostSpeedMPH);
-        const f32 gameDt = lrSharedInfo.mTimestep.Get(Timestep::E_GAME);
-        mRotationController.Update(gameDt, lrControllerInfo.mCameraModifier, lrControllerInfo.mbLookback, lbPaused);
-        PublishControllerState(lbPaused, lrSharedInfo, lrControllerInfo);
-        if (lrSharedInfo.mpPlayerTracker->GetLinearVelocityJournal().GetSize() > 0)
-            mSphericalRotationController.Update(gameDt, lrControllerInfo.mCameraModifier,
-                lrSharedInfo.mbLookback, lrSharedInfo.mbUseControlPauseBehaviour, -10.0f, 10.0f);
-        lrSharedInfo.mpBehaviourManager = this;
-        lrSharedInfo.mRotationController = mRotationController;
-        lrSharedInfo.mSphericalRotationController = mSphericalRotationController;
-        lrSharedInfo.mfTempFOVBoostAmount = mTempCameraBoostResponder.GetFOVBoostAmount();
-        lrSharedInfo.mfSpeedRatio = mSpeedResponder.GetSpeedRatio();
-        if (lrControllerInfo.mbHandbrake)
-            mfLastHandbrakeTime = 0.0f;
-        else if (mfLastHandbrakeTime < rw::math::fpu::MAX_FLOAT)
-            mfLastHandbrakeTime += lrSharedInfo.mTimestep.Get(Timestep::E_WORLD_NO_SLOMO);
-        lrSharedInfo.mfLastHandbrakeTime = mfLastHandbrakeTime;
-
-        // (3) Every live behaviour, in helper-index-array order.
+        u32 luLoop;
         const u32 luNumBehaviours = mBehaviourHelperIndexArray.GetLength();
-        for (u32 luEntry = 0; luEntry < luNumBehaviours; ++luEntry)
+
+        // ARTIST 0x822519EC..0x82251A20 stores the first test before it tests the speed.
+        bool lbApplyBoostEffect = lSharedInfo.mPlayerInfo.mRaceCarState.mfTimeBoosting > 0.0f;
+        lbApplyBoostEffect = lbApplyBoostEffect && lSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH > 100.0f;
+        mTempCameraBoostResponder.Update(lbApplyBoostEffect, lSharedInfo.mTimestep.Get(Timestep::E_WORLD));
+        mSpeedResponder.Update(lSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH,
+                               lSharedInfo.mPlayerInfo.mRaceCarState.mfMaxBoostSpeedMPH);
+        mRotationController.Update(lSharedInfo.mTimestep.Get(Timestep::E_GAME), lrControllerInfo.mCameraModifier,
+                                   lrControllerInfo.mbLookback, lbPaused);
+
+        lSharedInfo.mCameraModifier = lrControllerInfo.mCameraModifier;
+        lSharedInfo.mbLookback = lrControllerInfo.mbLookback;
+        lSharedInfo.mbUseControlPauseBehaviour = lbPaused;
+
+        if (lSharedInfo.mpPlayerTracker->GetLinearVelocityJournal().GetSize() > 0)
         {
-            const BehaviourHelperIndex lHelper = mBehaviourHelperIndexArray[luEntry];
-            const u32 luHelper = static_cast<u32>(static_cast<s32>(lHelper));
+            const bool lbPlayerStationary = rw::math::vpu::IsSimilar(lSharedInfo.mpPlayerTracker->GetLinearVelocityJournal().GetCurrent(),
+                                                                     rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVecFloat_One());
+            const bool lbPlayerCrashing = lSharedInfo.mpAllVehicleData->GetPlayer().mRaceCarState.mbCrashing;
 
-            // X360 0x82251D00..0x82251EB0. Print the helper's full name and 16-byte pool
-            // size in behaviour-debug-printer colors, then append its current validity reasons.
-            const BehaviourHelper& lrHelper = mBehaviourHelperPool[lHelper];
-            char lacDebugFullName[64];
-            const char* lpcDebugFullName = lrHelper.GetDebugFullName(lacDebugFullName);
-            char lacBehaviourDisplayName[64];
-            CgsCore::SPrintf(lacBehaviourDisplayName, sizeof(lacBehaviourDisplayName), "%s:%i",
-                             lpcDebugFullName, lrHelper.GetBehaviourSize());
+            mSphericalRotationController.Update(lSharedInfo.mTimestep.Get(Timestep::E_GAME), lrControllerInfo.mCameraModifier,
+                                                lrControllerInfo.mbLookback && !lbPlayerCrashing,
+                                                lbPaused || lbPlayerStationary || lbPlayerCrashing, -10.0f, 10.0f);
+            lSharedInfo.mbLookback = lrControllerInfo.mbLookback && !lbPlayerCrashing;
+            lSharedInfo.mbUseControlPauseBehaviour = lbPaused || lbPlayerStationary || lbPlayerCrashing;
+        }
 
-            const Behaviour* const lpBehaviour = lrHelper.GetBehaviour();
-            const bool lbActive = lpBehaviour->CanSwitchToMeNow() && !lpBehaviour->HasFailed() &&
-                                  lrHelper.GetCamera().GetState().IsFlagSet(CameraState::E_FLAG_VALID);
-            if (lbActive)
-                lrDebugPrinter.PrintActive(lacBehaviourDisplayName);
-            else
-                lrDebugPrinter.PrintInactive(lacBehaviourDisplayName);
-            lrHelper.GetCamera().GetState().GetValidityAccount().Print(lrDebugPrinter);
+        lSharedInfo.mpBehaviourManager = this;
+        lSharedInfo.mCarModifier = Vector2(-lrControllerInfo.mCarModifier.GetX(), lrControllerInfo.mCarModifier.GetY());
+        lSharedInfo.mRotationController = mRotationController;
+        lSharedInfo.mSphericalRotationController = mSphericalRotationController;
+        lSharedInfo.mfTempFOVBoostAmount = mTempCameraBoostResponder.GetFOVBoostAmount();
+        lSharedInfo.mfSpeedRatio = mSpeedResponder.GetSpeedRatio();
 
-            CGS_ASSERT_AT(!mBehaviourNeedsPreparingFlags.IsBitSet(luHelper),
-                       "!mBehaviourNeedsPreparingFlags.IsBitSet(luCurrentHelperIndex)", CGS_ARTIST_FILE_BRNBEHAVIOURMANAGER, 270);  // .cpp:270
+        if (lrControllerInfo.mbHandbrake)
+        {
+            mfLastHandbrakeTime = 0.0f;
+        }
+        else if (mfLastHandbrakeTime < rw::math::fpu::MAX_FLOAT)
+        {
+            mfLastHandbrakeTime += lSharedInfo.mTimestep.Get(Timestep::E_WORLD_NO_SLOMO);
+        }
+        lSharedInfo.mfLastHandbrakeTime = mfLastHandbrakeTime;
 
-            if (!lbPaused || mBehaviourUpdateDuringPauseFlags.IsBitSet(luHelper))
+        for (luLoop = 0; luLoop < luNumBehaviours; ++luLoop)
+        {
+            const BehaviourHelperIndex luCurrentHelperIndex = mBehaviourHelperIndexArray[luLoop];
+
+            char lBehaviourName[64];
+            char lacMessage[64];
+            mBehaviourHelperPool[luCurrentHelperIndex].GetDebugFullName(lBehaviourName);
+            CgsCore::SPrintf(lacMessage, sizeof(lacMessage), "%s:%i", lBehaviourName,
+                             mBehaviourHelperPool[luCurrentHelperIndex].GetBehaviourSize());
+            if (!mBehaviourHelperPool[luCurrentHelperIndex].GetBehaviour()->CanSwitchToMeNow()
+                || mBehaviourHelperPool[luCurrentHelperIndex].GetBehaviour()->HasFailed()
+                || !mBehaviourHelperPool[luCurrentHelperIndex].GetCamera().GetState().IsFlagSet(CameraState::E_FLAG_VALID))
             {
-                mBehaviourHelperPool[lHelper].Update(lrSharedInfo);
+                lSharedInfo.GetDebugPrinter()->PrintInactive(lacMessage);
+            }
+            else
+            {
+                lSharedInfo.GetDebugPrinter()->PrintActive(lacMessage);
+            }
+            mBehaviourHelperPool[luCurrentHelperIndex].GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugPrinter);
+
+            CGS_ASSERT_AT(!mBehaviourNeedsPreparingFlags.IsBitSet(luCurrentHelperIndex),
+                       "!mBehaviourNeedsPreparingFlags.IsBitSet(luCurrentHelperIndex)", CGS_ARTIST_FILE_BRNBEHAVIOURMANAGER, 270);
+            if (!lbPaused || mBehaviourUpdateDuringPauseFlags.IsBitSet(luCurrentHelperIndex))
+            {
+                mBehaviourHelperPool[luCurrentHelperIndex].Update(lSharedInfo);
             }
 
-            // ARTIST 0x82252170..0x82252234. The registered display-all flag draws each
-            // live helper camera's axes and name at Camera::mSubject (+0x40), whether or not
-            // this helper was updated in the current paused frame.
             if (mbDebugDisplayAllCameras)
             {
-                const BehaviourHelper& lrHelper = mBehaviourHelperPool[lHelper];
-                char lacDebugFullName[64];
-                lrHelper.GetDebugFullName(lacDebugFullName);
-
-                CgsDev::DebugInterface lDebugInterface;
-                const Camera& lrCamera = lrHelper.GetCamera();
-                lDebugInterface.Get2dRender().DrawAxis(lrCamera.GetTransform());
-                lDebugInterface.Get2dRender().DrawText(lrCamera.mSubject, lacDebugFullName,
-                                                       16.0f, rw::RGBA(255, 255, 255, 255));
+                CgsDev::DebugInterface lDebug;
+                char lFullname[64];
+                mBehaviourHelperPool[luCurrentHelperIndex].GetDebugFullName(lFullname);
+                lDebug.Get2dRender().DrawAxis(mBehaviourHelperPool[luCurrentHelperIndex].GetCamera().GetTransform());
+                lDebug.Get2dRender().DrawText(mBehaviourHelperPool[luCurrentHelperIndex].GetCamera().GetTransform().GetW(), lFullname,
+                                              16.0f, rw::RGBA(255, 255, 255, 255));
             }
         }
 
-        // ⚠️ GATE (4): the attached tweaker's Update/Render tail (see the banner).
+        // ARTIST 0x8225228C..0x82252328.
+        if (mTweakerHelper.mbAttached && lbCanHaveDebugControllerFocus)
+        {
+            CgsDev::DebugInterface lDebugInterface;
+            if (!lDebugInterface.GetUI().IsVisible())
+            {
+                mTweakerHelper.mTweaker.Update(lrControllerInfo.mDebugController);
+                mTweakerHelper.mTweaker.Render(lInstructionsDebugPrinter);
+            }
+        }
     }
 
     // ------------------------------------------------------------------------
@@ -982,64 +955,74 @@ namespace Camera
         }
     }
 
-    void BehaviourManager::ProcessSceneQueryResults(bool lbPaused, const CollisionPolicySharedInfo& lrSharedInfo,
-                                                    DebugPrinter& lrDebugPrinter)
+    void BehaviourManager::ProcessSceneQueryResults(bool lbPaused, const CollisionPolicySharedInfo& lSharedInfo,
+                                                    DebugPrinter& lDebugPrinter)
     {
-        (void)lrDebugPrinter;
+        (void)lDebugPrinter;
+        u32 luLoop;
         const u32 luNumBehaviours = mBehaviourHelperIndexArray.GetLength();
-        for (u32 luEntry = 0; luEntry < luNumBehaviours; ++luEntry)
+        for (luLoop = 0; luLoop < luNumBehaviours; ++luLoop)
         {
-            const BehaviourHelperIndex lHelper = mBehaviourHelperIndexArray[luEntry];
-            if (!lbPaused || mBehaviourUpdateDuringPauseFlags.IsBitSet(static_cast<u32>(static_cast<s32>(lHelper))))
-                mBehaviourHelperPool[lHelper].ProcessSceneQueryResults(lrSharedInfo);
+            const BehaviourHelperIndex luCurrentHelperIndex = mBehaviourHelperIndexArray[luLoop];
+            if (!lbPaused || mBehaviourUpdateDuringPauseFlags.IsBitSet(luCurrentHelperIndex))
+            {
+                mBehaviourHelperPool[luCurrentHelperIndex].ProcessSceneQueryResults(lSharedInfo);
+            }
 
-            // ARTIST 0x8221F748..0x8221F800. This display is outside the pause-filtered
-            // ProcessSceneQueryResults call and uses the same transform/subject pair as UpdateAllBehaviours.
             if (mbDebugDisplayAllCameras)
             {
-                const BehaviourHelper& lrHelper = mBehaviourHelperPool[lHelper];
-                char lacDebugFullName[64];
-                lrHelper.GetDebugFullName(lacDebugFullName);
-
-                CgsDev::DebugInterface lDebugInterface;
-                const Camera& lrCamera = lrHelper.GetCamera();
-                lDebugInterface.Get2dRender().DrawAxis(lrCamera.GetTransform());
-                lDebugInterface.Get2dRender().DrawText(lrCamera.mSubject, lacDebugFullName,
-                                                       16.0f, rw::RGBA(255, 255, 255, 255));
+                CgsDev::DebugInterface lDebug;
+                char lFullname[64];
+                mBehaviourHelperPool[luCurrentHelperIndex].GetDebugFullName(lFullname);
+                lDebug.Get2dRender().DrawAxis(mBehaviourHelperPool[luCurrentHelperIndex].GetCamera().GetTransform());
+                lDebug.Get2dRender().DrawText(mBehaviourHelperPool[luCurrentHelperIndex].GetCamera().GetTransform().GetW(), lFullname,
+                                              16.0f, rw::RGBA(255, 255, 255, 255));
             }
         }
     }
 
     // ARTIST 8221F870: publish the current controller state without advancing it.
-    void BehaviourManager::PostCollisionUpdateAllBehaviours(bool lbPaused,
-                                                            BehaviourSharedInfo& lrSharedInfo,
+    void BehaviourManager::PostCollisionUpdateAllBehaviours(bool lbPaused, BehaviourSharedInfo& lSharedInfo,
                                                             const ControllerInfo& lrControllerInfo,
-                                                            bool lbArg,
-                                                            DebugPrinter& lrDebugPrinter)
+                                                            bool lbCanHaveDebugControllerFocus,
+                                                            DebugPrinter& lInstructionsDebugPrinter)
     {
-        (void)lbArg;
-        (void)lrDebugPrinter;
-        PublishControllerState(lbPaused, lrSharedInfo, lrControllerInfo);
-        lrSharedInfo.mpBehaviourManager = this;
-        lrSharedInfo.mRotationController = mRotationController;
-        lrSharedInfo.mSphericalRotationController = mSphericalRotationController;
-        lrSharedInfo.mfTempFOVBoostAmount = mTempCameraBoostResponder.GetFOVBoostAmount();
-        lrSharedInfo.mfSpeedRatio = mSpeedResponder.GetSpeedRatio();
-        lrSharedInfo.mfLastHandbrakeTime = mfLastHandbrakeTime;
-
+        (void)lbCanHaveDebugControllerFocus;
+        (void)lInstructionsDebugPrinter;
+        u32 luLoop;
         const u32 luNumBehaviours = mBehaviourHelperIndexArray.GetLength();
-        for (u32 luEntry = 0; luEntry < luNumBehaviours; ++luEntry)
+
+        lSharedInfo.mCameraModifier = lrControllerInfo.mCameraModifier;
+        lSharedInfo.mbLookback = lrControllerInfo.mbLookback;
+        lSharedInfo.mbUseControlPauseBehaviour = lbPaused;
+
+        if (lSharedInfo.mpPlayerTracker->GetLinearVelocityJournal().GetSize() > 0)
         {
-            const BehaviourHelperIndex lHelper = mBehaviourHelperIndexArray[luEntry];
-            const u32 luHelper = static_cast<u32>(static_cast<s32>(lHelper));
+            const bool lbPlayerStationary = rw::math::vpu::IsSimilar(lSharedInfo.mpPlayerTracker->GetLinearVelocityJournal().GetCurrent(),
+                                                                     rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVecFloat_One());
+            const bool lbPlayerCrashing = lSharedInfo.mpAllVehicleData->GetPlayer().mRaceCarState.mbCrashing;
 
-            if (!lbPaused || mBehaviourUpdateDuringPauseFlags.IsBitSet(luHelper))
+            lSharedInfo.mbLookback = lrControllerInfo.mbLookback && !lbPlayerCrashing;
+            lSharedInfo.mbUseControlPauseBehaviour = lbPaused || lbPlayerStationary || lbPlayerCrashing;
+        }
+
+        lSharedInfo.mpBehaviourManager = this;
+        lSharedInfo.mCarModifier = Vector2(-lrControllerInfo.mCarModifier.GetX(), lrControllerInfo.mCarModifier.GetY());
+        lSharedInfo.mRotationController = mRotationController;
+        lSharedInfo.mSphericalRotationController = mSphericalRotationController;
+        lSharedInfo.mfTempFOVBoostAmount = mTempCameraBoostResponder.GetFOVBoostAmount();
+        lSharedInfo.mfSpeedRatio = mSpeedResponder.GetSpeedRatio();
+        lSharedInfo.mfLastHandbrakeTime = mfLastHandbrakeTime;
+
+        for (luLoop = 0; luLoop < luNumBehaviours; ++luLoop)
+        {
+            const BehaviourHelperIndex luCurrentHelperIndex = mBehaviourHelperIndexArray[luLoop];
+            CGS_ASSERT_AT(!mBehaviourNeedsPreparingFlags.IsBitSet(luCurrentHelperIndex),
+                          "!mBehaviourNeedsPreparingFlags.IsBitSet(luCurrentHelperIndex)", CGS_ARTIST_FILE_BRNBEHAVIOURMANAGER, 429);
+            if (!lbPaused || mBehaviourUpdateDuringPauseFlags.IsBitSet(luCurrentHelperIndex))
             {
-                mBehaviourHelperPool[lHelper].PostCollisionUpdate(lrSharedInfo);
+                mBehaviourHelperPool[luCurrentHelperIndex].PostCollisionUpdate(lSharedInfo);
             }
-
-            // ⚠️ GATE: the per-behaviour debug readout (the StrStreamBase::AppendFormat name
-            //   build + its .cpp:203 assert path), same as UpdateAllBehaviours'.
         }
     }
 
