@@ -410,26 +410,22 @@ namespace BrnAI
     // ------------------------------------------------------------------------
     // BuzzOccured @0x82771BA8
     // ------------------------------------------------------------------------
-    bool BuzzBy::BuzzOccured(const AICar* lpPlayerCar, const AICar* lpAICar)
+    bool BuzzBy::BuzzOccured(const AICar* lpPlayerCar, const AICar* lpCloseCar)
     {
-        if (lpAICar == NULL)
+        if (lpCloseCar == NULL)                                                             // PS3 :488
         {
             return false;
         }
 
-        // flt_820C3FA8 = 30.0f (the TU's pooled 30): too far from the player for the buzz to register.
-        if (lpAICar->mfBuzzDistanceToPlayer > KF_CLOSE_ENOUGH_TO_SEE_BUZZ)
+        // :493, flt_820C3FA8 = 30.0f (the TU's pooled 30): too far from the player for the buzz to register.
+        if (lpCloseCar->mfBuzzDistanceToPlayer > KF_CLOSE_ENOUGH_TO_SEE_BUZZ)
         {
             return false;
         }
 
-        // dot(playerPos - aiPos, playerDir): negative once the AI car is behind the player's
-        // facing. The buzz "occured" when that projection drops below flt_8200D5FC (-0.7f).
-        // vcmpgtfp. splat(-0.7) > dot (0x82771C60): the SDK's VecFloat compare, constant built through the stack.
-        const Vector3 lRelativePosition =
-            rw::math::vpu::operator-(lpPlayerCar->GetPosition(), lpAICar->GetPosition());
-        return rw::math::vpu::VecFloat(-0.7f)
-             > rw::math::vpu::Dot(lRelativePosition, lpPlayerCar->GetDirection());
+        // The separation along the player's facing: the buzz "occured" when it drops below flt_8200D5FC (-0.7f).
+        const Vector3 lvRelativePosition = lpPlayerCar->GetPosition() - lpCloseCar->GetPosition();   // DWARF :498
+        return rw::math::vpu::Dot(lvRelativePosition, lpPlayerCar->GetDirection()) < -0.7f /* 0x8200D5FC */;          // :501
     }
 
     // ------------------------------------------------------------------------

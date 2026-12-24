@@ -99,6 +99,9 @@ namespace vpu
     // lvx128, vspltw, vmulfp128 size * scale) and Debug2DImmediateRender::DrawText 0x82823FDC..0x82824030.
     inline Vector2 operator * (Vector2::InParam v, float s) { return Vector2(__vmulfp(v.mV, RW_MATH_VPU_CreateVectorFromScalar_R(s))); }
     inline Vector2 operator * (VecFloat::InParam s, Vector2::InParam v) { return Vector2(__vmulfp(v.mV, s.mV)); }
+    // DecFIGS vector2_operation_inline.h:441 `Vector2 operator*(float, Vector2)` (the world AI unity's own copy; AIDebugComponent::
+    // DrawAISectionEdge's call list): the same scalar path. ARTIST DrawAISectionEdge 0x8277F590..0x8277F5DC.
+    inline Vector2 operator * (float s, Vector2::InParam v) { return Vector2(__vmulfp(v.mV, RW_MATH_VPU_CreateVectorFromScalar_R(s))); }
     inline Vector2& operator *= (Vector2& v, VecFloat::InParam s) { v.mV = __vmulfp(v.mV, s.mV); return v; }
 
     // DecFIGS vector2_operation_inline.h:299 `Vector2 Min(Vector2, Vector2)` and :306 `Vector2 Max(Vector2, Vector2)`:

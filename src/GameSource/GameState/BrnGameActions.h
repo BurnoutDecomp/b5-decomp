@@ -3746,6 +3746,13 @@ struct StopModeAction : public GameAction<E_ACTION_STOP_MODE>
                                    //       mbStartingGameDueToPlayerJoin
                                    //       (`lbz r10, 0x130(r10) / stb r10, var_FB` @0x8234BF20/2C).
     u8   maPad16[2];               // +0x16 tail padding to the attested 24
+
+    // DWARF (body h:1477), inlined in AIModule::HandleGameActions 0x8279232C..0x82792364: an online mode that is not
+    // stopping for good and has a round left.
+    bool IsNextRoundAvailable() const
+    {
+        return mu8Field10 && !mu8Field12 && !mu8Field11 && !mu8Field13;
+    }
 };
 CGS_STATIC_ASSERT((sizeof(StopModeAction) == 24),
               "X360 SendModeStopMessages posts action 39 with size 24");

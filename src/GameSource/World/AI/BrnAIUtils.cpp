@@ -18,6 +18,15 @@ namespace BrnAI
         l2DVector.SetY(l3DVector.Z());
     }
 
+    // DWARF BrnAIUtils.cpp:154 (SetX<VectorAxisX>, SetY, SetZ<VectorAxisY>; PS3 0x9B7FB4). No ARTIST copy: inlined in
+    // AIDebugComponent::DrawNearbyVehicles (0x82773F08..0x82773F38).
+    void Convert2DVectorTo3D(Vector2 l2DVector, f32 lfYValue, Vector3& l3DVector)
+    {
+        l3DVector.SetX(l2DVector.X());
+        l3DVector.SetY(lfYValue);
+        l3DVector.SetZ(l2DVector.Y());
+    }
+
     // 0x82766BA8 - move lfCurrent toward lfTarget, capping the move at lfStep.
     // asm: f31=current, f29=target, f30=step; f28 = fabs(target-current). Assert step >= 0.
     // If step > |target-current| the move overshoots, so return the target. Otherwise step toward

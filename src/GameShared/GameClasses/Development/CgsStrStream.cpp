@@ -28,6 +28,14 @@ namespace CgsDev
     const char* StrStreamBase::KAC_MATRIX44 =
         "\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n";
     const char* StrStreamBase::KAC_LF = "\n";
+    // DWARF CgsStrStream.h:299..:304; ARTIST .data 0x82F31978..0x82F3198C.
+    const char* SimpleStrStream::KAC_SIMPLE_FLOAT = "%.02f";
+    const char* SimpleStrStream::KAC_SIMPLE_VECTOR2 = "(%.02f, %.02f)";
+    const char* SimpleStrStream::KAC_SIMPLE_VECTOR3 = "(%.02f, %.02f, %.02f)";
+    const char* SimpleStrStream::KAC_SIMPLE_VECTOR4 = "(%.02f, %.02f, %.02f, %.02f)";
+    const char* SimpleStrStream::KAC_SIMPLE_MATRIX33 = "\n(%.02f, %.02f, %.02f)\n(%.02f, %.02f, %.02f)\n(%.02f, %.02f, %.02f)\n";
+    const char* SimpleStrStream::KAC_SIMPLE_MATRIX44 =
+        "\n(%.02f, %.02f, %.02f, %.02f)\n(%.02f, %.02f, %.02f, %.02f)\n(%.02f, %.02f, %.02f, %.02f)\n(%.02f, %.02f, %.02f, %.02f)\n";
     const s32 StrStreamBase::KI_FORMAT_BUFFER_SIZE = 256;
 
     // The StrStreamBase vtable at 0x82000D00 points to 0x82815E58.

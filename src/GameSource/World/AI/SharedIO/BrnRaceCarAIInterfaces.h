@@ -305,6 +305,7 @@ namespace BrnAI
             bool                  IsActiveRaceCarDrifting(EActiveRaceCarIndex leActiveRaceCarIndex) const;   // :181
             bool                  IsActiveRaceCarTouchingAnother(EActiveRaceCarIndex leActiveRaceCarIndex) const; // :182
             bool                  IsActiveRaceCarTouchingPlayer(EActiveRaceCarIndex leActiveRaceCarIndex) const;  // :184
+            bool                  IsActiveRaceCarDataValid(EActiveRaceCarIndex leActiveRaceCarIndex) const;       // :189, ARTIST 0x8276CFF0
 
             // ---- data members; byte offsets in the header comment above ----
             Matrix44Affine        maMatrices[8];              // :193  0x000

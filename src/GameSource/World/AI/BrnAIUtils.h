@@ -23,6 +23,9 @@ namespace BrnAI
     // the XZ ground plane of a 3D vector written into lanes x / y of l2DVector. Bodied in BrnAIUtils.cpp.
     void Convert3DVectorTo2D(Vector3 l3DVector, Vector2& l2DVector);
 
+    // DWARF BrnAIUtils.cpp:154: a ground position with its height, x / height / y into lanes x / y / z.
+    void Convert2DVectorTo3D(Vector2 l2DVector, f32 lfYValue, Vector3& l3DVector);
+
     // 0x82771800 - solve the 2D line-line intersection parameters for segments (lP1->lP2) and
     // (lQ1->lQ2). Writes the two scalar intersection parameters to *lpfParamA / *lpfParamB and
     // returns true; if the lines are parallel (zero determinant) writes 0 to both and returns false.

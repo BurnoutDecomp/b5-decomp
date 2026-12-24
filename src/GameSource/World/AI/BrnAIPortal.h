@@ -17,6 +17,8 @@
 // declared here and bodied in their own TUs.
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                       // Vector2 / Vector3
 #include "GameSource/World/AI/BrnAIBoundaryLine.h" // BrnAI::BoundaryLine (16-byte line)
 
@@ -33,7 +35,14 @@ namespace BrnAI
         // then returns &mpaBoundaryLines[lu8BoundryIndex]. Called by
         // AIDebugComponent::DrawChevrons and
         // ResetOnTrackManager::ConvertNodesToPositionAndDirection.
-        const BoundaryLine* GetBoundaryLine(u8 lu8BoundryIndex) const;
+        // DWARF AISectionsData.h:811/:812, header-inline: ARTIST inlines it in DrawPortalGeometry (0x82774534).
+        const BoundaryLine* GetBoundaryLine(u8 lu8BoundryIndex) const
+        {
+            CGS_ASSERT_AT(lu8BoundryIndex < mu8NumBoundaryLines, "lu8BoundryIndex < mu8NumBoundaryLines",
+                          "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 811 /* ARTIST 0x827644B0 */);
+
+            return &mpaBoundaryLines[lu8BoundryIndex];
+        }
 
         // Load-time pointer relocation of mpaBoundaryLines. On the console this is INLINED
         // into AISection::FixUp @0x8267D8C8 / FixDown @0x8267D978 (under a null guard, and

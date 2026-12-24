@@ -74,12 +74,12 @@ void RaceBalancingManager::_AssertLayout()
 // ARTIST AIModule::Construct 0x82794D44..0x82794D8C.
 void RaceBalancingManager::Construct(AIModule* lpAIModule)
 {
-    maRaceBalancingGraphs.Construct();
     maRaceBalancingRoutes.Construct();
-    mfRaceTime = 0.0f;
-    miCheckpointCount = 0;
-    mbInRace = false;
-    mbOnStartLine = false;
+    maRaceBalancingGraphs.Construct();
+    mbInRace = false;                                       // PS3 :60
+    mbOnStartLine = false;                                  // :61
+    mfRaceTime = 0.0f;                                      // :62
+    miCheckpointCount = 0;                                  // :63
     mRaceBalancingDebugComponent.Construct(lpAIModule, this);
     mRaceBalancingDebugComponent.Register();
 }

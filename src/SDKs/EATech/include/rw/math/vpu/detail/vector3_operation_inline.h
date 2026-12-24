@@ -394,10 +394,11 @@ inline VecFloat CosAngleBetweenNormalizedVectors(Vector3::InParam v0, Vector3::I
 
 // DecFIGS vector3_operation_inline.h:332 (_compile/BrnGameStateScoringAndModesUnity.cpp:2865): both inputs go through
 // the one-step normalisation (nv0 / nv1, :334; each block :335 / :336 is NormalizeFast's: temp_one_over_rqrt_dot with a
-// single estimate / vZero / vOne / vHalf step), then the angle is Abs(ACos(CosAngleBetweenNormalizedVectors(nv0, nv1)))
-// (the call list names CosAngleBetweenNormalizedVectors, ACos and Abs<VecFloat>). ARTIST
-// OnlineRaceMode::GetBestStartGridID 0x82330D78..0x82330E3C: vrsqrtefp, one vmaddfp refinement per vector, vmulfp,
-// vmsum3fp128, vmaxfp128 / vminfp128, `bl XMVectorACos` (0x821F0980), vandc128 with the vspltisw(-1) << itself mask.
+// single estimate / vZero / vOne / vHalf step), then the angle is ACos(CosAngleBetweenNormalizedVectors(nv0, nv1)).
+// ARTIST OnlineRaceMode::GetBestStartGridID 0x82330D78..0x82330E38: vrsqrtefp, one vmaddfp refinement per vector, vmulfp,
+// vmsum3fp128, vmaxfp128 / vminfp128, `bl XMVectorACos` (0x821F0980). The absolute value after it there is the caller's:
+// BrnAI::AIDebugComponent::DrawChevrons scales this angle at 0x8278BEC0 with no vandc (its DWARF call list has one Abs, for
+// the second angle, after the operator*).
 inline VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1)
 {
     VectorIntrinsic nv0;
@@ -434,7 +435,7 @@ inline VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1)
         }
         nv1 = __vmulfp(v1.mV, temp_one_over_rqrt_dot);
     }
-    return Abs(ACos(CosAngleBetweenNormalizedVectors(Vector3(nv0), Vector3(nv1))));
+    return ACos(CosAngleBetweenNormalizedVectors(Vector3(nv0), Vector3(nv1)));
 }
 
 // The wind-axis overload (LegacySrc rwmath 1.02.00 vector3_operation_inline.h:319; always_inline): the two inputs are

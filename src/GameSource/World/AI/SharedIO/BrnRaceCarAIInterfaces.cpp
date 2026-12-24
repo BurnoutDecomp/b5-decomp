@@ -271,6 +271,15 @@ namespace AIModuleIO
         return mPlayerContactBits.IsBitSet(leActiveRaceCarIndex);
     }
 
+    // IsActiveRaceCarDataValid @0x8276CFF0, DWARF BrnRaceCarAIInterfaces.h:189.
+    bool RaceCarAIInterface::IsActiveRaceCarDataValid(EActiveRaceCarIndex leActiveRaceCarIndex) const
+    {
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 874);
+
+        return mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex);
+    }
+
     // File-scope helper: the console emits each of the eight state bits as its own
     // `flag ? SetBit(index) : UnSetBit(index)` pair behind the same CgsBitArray.h:203
     // tripwire. Written once here rather than eight times.

@@ -257,22 +257,6 @@
 
 namespace BrnAI
 {
-// X360 0x82765A10 -- BrnAI::operator++(AIModule::EPrepareStage&, int)
-// DWARF BrnAIModule.h:417. Post-increment over the AI prepare-stage enum: caches
-// the current stage, advances it by one, asserts the result has not walked past
-// E_PREPARESTAGE_DONE (5), and returns the pre-increment value. Called by
-// AIModule::Prepare to step through the multi-frame prepare state machine.
-AIModule::EPrepareStage operator++(AIModule::EPrepareStage& leEnumIndex, int)
-{
-    AIModule::EPrepareStage leOldValue = leEnumIndex;
-    leEnumIndex = static_cast<AIModule::EPrepareStage>(static_cast<int>(leEnumIndex) + 1);
-    CGS_ASSERT_AT(leEnumIndex <= AIModule::E_PREPARESTAGE_DONE,
-        "leEnumIndex <= AIModule::E_PREPARESTAGE_DONE",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModule.h", 418 /* ARTIST 0x82765A3C */);
-
-    return leOldValue;
-}
-
 s32 AIModule::miUpdatePM = 0;
 s32 AIModule::miUpdateCarsPM = 0;
 s32 AIModule::miUpdateDriversPM = 0;
@@ -469,95 +453,73 @@ const AISectionsData* AIModule::GetLoadedAISectionsData() const
 //
 void AIModule::Construct()
 {
-    CgsModule::ModuleSingleBuffered::Construct();
+    CgsModule::ModuleSingleBuffered::Construct();                                            // PS3 :117
 
-    mePrepareStage     = E_PREPARESTAGE_START;
-    meLoadMapDataStage = E_LOADMAPDATA_REQUEST_BUNDLE;
-    meReleaseStage     = E_RELEASESTAGE_DONE;
+    mePrepareStage     = E_PREPARESTAGE_START;                                               // :119
+    meReleaseStage     = E_RELEASESTAGE_DONE;                                                // :120
+    meLoadMapDataStage = E_LOADMAPDATA_REQUEST_BUNDLE;                                       // :121
 
-    mRaceBalancingManager.Construct(this);
-    mRouteRequestManager.Construct();
-    mResourceReceiverQueue.Construct();
+    mRaceBalancingManager.Construct(this);                                                   // :123
+    mRouteRequestManager.Construct();                                                        // :124
+    mResourceReceiverQueue.Construct();                                                      // :126
+    mRouteMapModule.Construct(this);                                                         // :127
+    mRandom.Construct();                                                                     // :128
 
-    // ARTIST inlines RouteMapModule::Construct(this) here: base init, ids,
-    // embedded Route Map debug owner, then the module's new-module flag.
-    mRouteMapModule.Construct(this);
-
-    mRandom.Construct();
-    // ARTIST 0x82794FEC..0x82795198: six registrations, then five checks.
-    miUpdatePM = CgsDev::PerfMonCpu::AddMonitor("AI Module, Update", CgsDev::E_PMP_7, false, 5.0f, true);
+    miUpdatePM = CgsDev::PerfMonCpu::AddMonitor("AI Module, Update", CgsDev::E_PMP_7, false, 5.0f, true);   // :131, 0x82794FEC..
     miUpdateCarsPM = CgsDev::PerfMonCpu::AddMonitor("AI Module, Update Cars", CgsDev::E_PMP_7, false, 5.0f, true);
     miUpdateDriversPM = CgsDev::PerfMonCpu::AddMonitor("AI Module, Update Drivers", CgsDev::E_PMP_7, false, 5.0f, true);
     miUpdateDriverPM = CgsDev::PerfMonCpu::AddMonitor("Driver, Update", CgsDev::E_PMP_7, false, 3.0f, true);
     miUpdateDriversRoundRobinPM = CgsDev::PerfMonCpu::AddMonitor("AI Module, Round Robin ", CgsDev::E_PMP_7, false, 5.0f, true);
     miResetOnTrackPM = CgsDev::PerfMonCpu::AddMonitor("AI Module, Reset On Track", CgsDev::E_PMP_7, false, 2.0f, true);
+
     CGS_ASSERT_AT(miUpdatePM >= 0, "miUpdatePM >= 0", CGS_ARTIST_FILE, 138);
     CGS_ASSERT_AT(miUpdateCarsPM >= 0, "miUpdateCarsPM >= 0", CGS_ARTIST_FILE, 139);
     CGS_ASSERT_AT(miUpdateDriversPM >= 0, "miUpdateDriversPM >= 0", CGS_ARTIST_FILE, 140);
     CGS_ASSERT_AT(miUpdateDriverPM >= 0, "miUpdateDriverPM >= 0", CGS_ARTIST_FILE, 141);
     CGS_ASSERT_AT(miResetOnTrackPM >= 0, "miResetOnTrackPM >= 0", CGS_ARTIST_FILE, 142);
-    mAIDebugComponent.Construct(this);
 
-    // THE 35 AI CARS. AICar::Construct @0x82792620 NOW RUNS (2026-09-04, R1 lane): the
-    // function was parked here as an "ARTIST export HOLE", which it is -- it has no JSON in
-    // the export set and is named only through THIS function's xrefs_from -- but the body is
-    // recoverable from image.bin and has been, store for store, into BrnAICar_Update.cpp.
-    //
-    // The console's loop, 0x827951BC..0x827951F8:
-    //     mr r4,r29 ; mr r3,r31 ; bl AIModule::GetAICar ; mr r4,r29 ; bl AICar::Construct
-    //     addi r29,r29,1 ; cmpwi r29,0x23 ; <the BurnoutConstants.h:84 operator++ range
-    //     assert "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT"> ; blt
-    // i.e. `for (EGlobalRaceCarIndex i = 0; i < COUNT; i++) GetAICar(i)->Construct(i);`, and
-    // it runs BEFORE the 8 AIDriver::Constructs below (0x82795208..0x82795240), which is the
-    // order kept here.
-    //
-    // WHAT THE PARK COST, and why the two hand-rolled stores it left behind are gone: the
-    // console's Construct is the ONLY writer of miRaceCarIndex @+0x14C4 (DWARF :676
-    // meGlobalRaceCarIndex) -- `stw r28,0x14C4(r31)` with r28 == the loop index. Parked, all
-    // 35 cars read slot 0, so every route request went out stamped owner 0 (RouteRequest
-    // Manager keys on GetRaceCarIndex()), every RouteResponse came back and was applied to
-    // car 0 by `GetAICar(lpRouteResponse->GetEventId())`, the `[rival] slot S global G`
-    // witness printed `global 0` for every slot, and HandleManagementEvents' assert
-    // `lpDriver->GetGlobalRaceCarIndex() == leGlobalRaceCarIndex` failed for every slot but 0.
-    // The two stand-ins that stood here (meCarState = INACTIVE and miRaceCarIndex = 0) are
-    // both subsumed: Construct writes `stw r7(2),0x14C8` (INACTIVE) and the real index.
-    for( EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+    mAIDebugComponent.Construct(this);                                                       // :146
+
+    EGlobalRaceCarIndex leGlobalRaceCarIndex;                                                // DWARF :150
+    for (leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
          leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
-         leGlobalRaceCarIndex++ )
+         leGlobalRaceCarIndex++)
     {
-        maAICars[leGlobalRaceCarIndex].Construct(leGlobalRaceCarIndex);
+        GetAICar(leGlobalRaceCarIndex)->Construct(leGlobalRaceCarIndex);                     // :153
     }
 
+    EActiveRaceCarIndex leActiveRaceCarIndex;                                                // DWARF :157
+    for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++)
+    {
+        GetAIDriver(leActiveRaceCarIndex)->Construct();                                      // :160
+    }
 
-    // The rest of the console Construct: the +322400..+322435 flag block, the +294784 Random prime,
-    // RouteRequestManager::Construct(+270952) and the 8x AIDriver::Construct.
-    miLineUpdateTokenCounter = 0;
-    muNumAggressiveCars      = 3;
+    // 0x82795244..0x82795318. The console leaves mbDonutStart (+0x4EB80) alone.
+    miLineUpdateTokenCounter = 0;                                                            // :163
+    muNumAggressiveCars      = 3;                                                            // :165
     mbDoInRangeCatchup       = true;
     mbDoOutOfRangeCatchup    = true;
     mbDoAggressiveDriving    = true;
     mbEnableDrivingInput     = true;
     mbIsInOnlineGameMode     = false;
     mbIsInGameMode           = false;
-    mbFullRollingStart       = false;
-    mbHighTakenDownPenalty   = false;
     mbAIDrivesPlayer         = false;
     mbAIPlayerInvulnerable   = true;
-    for (s32 liDriver = 0; liDriver < KI_MAX_ACTIVE_RACE_CARS; ++liDriver)
-    {
-        maAIDrivers[liDriver].Construct();
-    }
+    mbFullRollingStart       = false;
+    mbHighTakenDownPenalty   = false;                                                        // :176
 
-    mbIsNewModule = true;
-    mePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-    mePlayerGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
-    meSpeedSelectionMethod = static_cast<EAISpeedSelectionMethod>(0);
-    meDefaultPlayerRouteFindingStyle = static_cast<ERouteFindingStyle>(0);
-    meDefaultAIRouteFindingStyle = static_cast<ERouteFindingStyle>(0);
-    mContactSpyInterface.Construct();
-    mMasterRoute.meStatus = Route::E_STATUS_UNINITIALISED;
-    mMasterRoute.miNodeCount = 0;
-    mMasterRoute.miDefaultStartNode = 0;
+    mbIsNewModule = true;                                                                    // :182
+
+    mePlayerActiveRaceCarIndex       = E_ACTIVE_RACE_CAR_INDEX_0;                            // :184
+    mePlayerGlobalRaceCarIndex       = E_GLOBAL_RACE_CAR_INDEX_0;
+    meSpeedSelectionMethod           = E_AI_SPEED_SELECTION_METHOD_FREE_ROAM;
+    meDefaultPlayerRouteFindingStyle = E_ROUTE_FINDING_FREE_ROAM;
+    meDefaultAIRouteFindingStyle     = E_ROUTE_FINDING_FREE_ROAM;                            // :188
+
+    mContactSpyInterface.Construct();                                                        // :189
+    mMasterRoute.Construct();                                                                // :190
 }
 
 // =================================================================================================
@@ -573,43 +535,34 @@ void AIModule::Construct()
 // =================================================================================================
 void AIModule::SetupRaceBalancingManager(const BrnGameState::GameModeParams* lpGameModeParams)
 {
-    if (!lpGameModeParams->GetFlag(0x8000u))                                  // rlwinm 0,16,16
+    if (lpGameModeParams->GetFlag(0x8000u))                                                  // PS3 :204, rlwinm 0,16,16
     {
-        return;
-    }
+        CgsContainers::Array<RaceBalancingGraph, 7u> lRaceBalancingGraphArray;               // DWARF :206
+        s32 liOpponentIndex;                                                                 // DWARF :207
 
-    // 448-byte stack array + its count word; the console clears the count in place before the
-    // opponent loop (`stw r10(0), graphs+0x1C0`) -- Append does the rest.
-    CgsContainers::Array<RaceBalancingGraph, 7u> laRaceBalancingGraphs;
-    laRaceBalancingGraphs.Clear();
+        lRaceBalancingGraphArray.Construct();
 
-    // The opponent count is re-read from the params every iteration on the console
-    // (`lbz r11,0(r21) ; extsb r9,r11` at both the loop head and the loop tail).
-    for (s32 liOpponent = 0; liOpponent < lpGameModeParams->GetOpponentCount(); ++liOpponent)
-    {
-        const BrnProgression::OpponentBalanceData* const lpBalanceData =
-            lpGameModeParams->GetOpponentData(liOpponent)->GetRaceBalanceData();
-
-        RaceBalancingGraph lRaceBalancingGraph;
-        lRaceBalancingGraph.Construct();
-
-        for (s32 liPoint = 0; liPoint < RaceBalancingGraph::KI_GRAPH_POINT_COUNT; ++liPoint)
+        for (liOpponentIndex = 0; liOpponentIndex < lpGameModeParams->GetOpponentCount(); ++liOpponentIndex)   // :211
         {
-            // Source-side bounds asserts are OpponentBalanceData's own (the two baked
-            // "liPointIndex>= 0 && liPointIndex < KI_GRAPH_POINTS" lines); the graph stores are
-            // bare indexed writes.
-            lRaceBalancingGraph.SetPoint(E_GRAPH_TYPE_AHEAD,  liPoint,
-                                         lpBalanceData->GetAheadTime(liPoint));
-            lRaceBalancingGraph.SetPoint(E_GRAPH_TYPE_BEHIND, liPoint,
-                                         lpBalanceData->GetBehindTime(liPoint));
+            s32                liPointIndex;                                                 // DWARF :213
+            RaceBalancingGraph lRaceBalancingGraph;                                          // DWARF :214
+            const BrnProgression::OpponentBalanceData* lpRaceBalanceData =
+                lpGameModeParams->GetOpponentData(liOpponentIndex)->GetRaceBalanceData();    // DWARF :215
+
+            lRaceBalancingGraph.Construct();
+
+            for (liPointIndex = 0; liPointIndex < RaceBalancingGraph::KI_GRAPH_POINT_COUNT; ++liPointIndex)   // :219
+            {
+                lRaceBalancingGraph.SetPoint(E_GRAPH_TYPE_AHEAD, liPointIndex, lpRaceBalanceData->GetAheadTime(liPointIndex));
+                lRaceBalancingGraph.SetPoint(E_GRAPH_TYPE_BEHIND, liPointIndex, lpRaceBalanceData->GetBehindTime(liPointIndex));
+            }
+
+            lRaceBalancingGraphArray.Append(lRaceBalancingGraph);
         }
 
-        laRaceBalancingGraphs.Append(lRaceBalancingGraph);
+        mRaceBalancingManager.OnRaceStart(&lRaceBalancingGraphArray, lpGameModeParams->GetCheckpointCount(),
+                                          mbHighTakenDownPenalty);                           // :228, lbzx r6, +0x4EB81
     }
-
-    mRaceBalancingManager.OnRaceStart(&laRaceBalancingGraphs,
-                                      lpGameModeParams->GetCheckpointCount(),
-                                      mbHighTakenDownPenalty);                 // lbzx r6, +0x4EB81
 }
 
 // =================================================================================================
@@ -644,86 +597,86 @@ void AIModule::SetupRaceBalancingManager(const BrnGameState::GameModeParams* lpG
 bool AIModule::Prepare( const BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
                         AIModuleIO::OutputBuffer* lpOutputBuffer )
 {
-    CGS_ASSERT_AT( lpAllocatorList != 0, "lpAllocatorList != NULL" , CGS_ARTIST_FILE, 248);
-    CGS_ASSERT_AT( lpOutputBuffer != 0, "lpOutputBuffer != NULL" , CGS_ARTIST_FILE, 249);
+    CGS_ASSERT_AT( lpAllocatorList != NULL, "lpAllocatorList != NULL" , CGS_ARTIST_FILE, 248);
+    CGS_ASSERT_AT( lpOutputBuffer != NULL, "lpOutputBuffer != NULL" , CGS_ARTIST_FILE, 249);
 
-    switch ( mePrepareStage )
+    switch ( mePrepareStage )                                                                // PS3 :250
     {
         case E_PREPARESTAGE_START:
-        {
-            mePrepareStage++;
+            mePrepareStage++;                                                                // :254
             mResourceReceiverQueue.Clear();
-            mAIDebugComponent.Register();
-        }
-        // fall through
+            mAIDebugComponent.Register();                                                    // :259
+            // fall through
 
         case E_PREPARESTAGE_MANAGER:
-        {
-            if ( !CgsModule::ModuleSingleBuffered::Prepare() )
+            if ( !CgsModule::ModuleSingleBuffered::Prepare() )                               // :266
             {
-                return false;
+                break;
             }
-            mePrepareStage++;
-        }
-        // fall through
+            mePrepareStage++;                                                                // :270
+            // fall through
 
         case E_PREPARESTAGE_RESOURCES:
-        {
-            if ( !LoadMapData( lpOutputBuffer ) )
+            if ( !LoadMapData( lpOutputBuffer ) )                                            // :276
             {
-                return false;
+                break;
             }
-            mePrepareStage++;
-        }
-        // fall through
+            mePrepareStage++;                                                                // :281
+            // fall through
 
         case E_PREPARESTAGE_ROUTEMAP:
-        {
-            if ( !mRouteMapModule.Prepare( mMapDataHandle ) )
+            if ( !mRouteMapModule.Prepare( mMapDataHandle ) )                                // :287
             {
-                return false;
+                break;
             }
 
-            mePrepareStage++;
-        }
-        // fall through
+            maWayPointDistance.Construct();
+            mResetOnTrackManager.Construct( CgsResource::ResourcePtr<AISectionsData>( mMapDataHandle ), maAICars );   // :294
+            mePrepareStage++;                                                                // :296
+            // fall through
 
         case E_PREPARESTAGE_AICARS:
         {
-            // ⭐ 2026-09-03 (aiwave): stage 4 un-parked -- AIDriver::Prepare over the 8 active race cars
-            // (BrnAIDriver.cpp is mounted), the round-robin / proximity cursors, the closest-car pair and
-            // BuzzBy::Prepare (lane A1's member map of the +322400..+322832 block).
-            meAggressorIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-            meVictimIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-            for (s32 liDriver = 0; liDriver < KI_MAX_ACTIVE_RACE_CARS; ++liDriver)
+            EActiveRaceCarIndex leActiveRaceCarIndex;                                        // DWARF :302
+            AISectionsData*     lpAISectionsData = GetAISectionsData();                      // DWARF :303
+            s32                 liRoundRobinIndex;                                           // DWARF :304
+
+            meAggressorIndex = E_ACTIVE_RACE_CAR_INDEX_0;                                    // :307
+            meVictimIndex    = E_ACTIVE_RACE_CAR_INDEX_0;
+
+            for ( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;                          // :311
+                  leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                  leActiveRaceCarIndex++ )
             {
-                maAIDrivers[liDriver].Prepare(GetAISectionsData(), liDriver, &mRandom);
+                GetAIDriver( leActiveRaceCarIndex )->Prepare( lpAISectionsData, leActiveRaceCarIndex, &mRandom );   // :313
             }
-            // The stage-4 tail, 0x8279827C..0x8279838C (every store r30 == 0 unless noted):
-            miLineUpdateTokenCounter = 0;                                   // 0x8279829C stwx +0x4EB60
-            meCurrentRoundRobin[0] = E_ACTIVE_RACE_CAR_INDEX_0;             // 0x827982BC (this+0x4EBC8)
-            meCurrentRoundRobin[1] = E_ACTIVE_RACE_CAR_INDEX_0;             // 0x827982C4
-            meProximityGlobalRaceCarIndexRoundRobin = E_GLOBAL_RACE_CAR_INDEX_0;   // 0x827982E0 +0x4EBD8
-            mBuzzBy.Prepare(maAICars, &mResetOnTrackManager);               // 0x827982EC..0x82798380 (inlined)
-            mfClosestDistance = 3.4028234663852886e+38f;                              // 0x82798384 flt_8204F664 (FLT_MAX)
-            mpClosestCar      = 0;                                          // 0x82798388
-            mbHighTakenDownPenalty = false;                                 // 0x8279838C stbx +0x4EB81
+
+            miLineUpdateTokenCounter = 0;                                                    // :317
+
+            for ( liRoundRobinIndex = 0; liRoundRobinIndex < E_ROUND_ROBIN_COUNT; ++liRoundRobinIndex )   // :320
+            {
+                meCurrentRoundRobin[liRoundRobinIndex] = E_ACTIVE_RACE_CAR_INDEX_0;          // :322
+            }
+
+            meProximityGlobalRaceCarIndexRoundRobin = E_GLOBAL_RACE_CAR_INDEX_0;             // :327
+            mBuzzBy.Prepare( maAICars, &mResetOnTrackManager );                              // :331
+            mfClosestDistance      = FLT_MAX;                                                // :335, flt_8204F664
+            mpClosestCar           = NULL;                                                   // :336
+            mbHighTakenDownPenalty = false;                                                  // :338
             mePrepareStage++;
+            // fall through
         }
-        // fall through
 
         case E_PREPARESTAGE_DONE:
-        {
-            meReleaseStage = E_RELEASESTAGE_START;
+            meReleaseStage = E_RELEASESTAGE_START;                                           // :344
             return true;
-        }
 
         default:
-        {
-            CGS_ASSERT( false, "0" );
-            return false;
-        }
+            CGS_FAIL_AT( "0", CGS_ARTIST_FILE, 353 );                                        // :351
+            break;
     }
+
+    return false;                                                                            // :355
 }
 
 // =================================================================================================
@@ -965,35 +918,8 @@ void AIModule::Destruct()
 void AIModule::OnRaceCarReachedFinish(
         const BrnGameState::GameStateModuleIO::RaceCarReachedFinishAction* lpAction)
 {
-
-    AICar* const lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);       // 0x8277B8E4
-    AICar* const lpCar       = GetAICar(lpAction->meGlobalRaceCarIndex);   // 0x8277B8F4
-
-    const bool lbIsPlayer = lpCar->mbIsPlayer;                                               // 0x8277B8FC
-    lpCar->mfWrongWayTime = 0.0f;                                                            // 0x8277B908
-    InvalidateRouteInline(lpCar);                                                            // 0x8277B90C/10
-
-    if (lbIsPlayer)
-    {
-        return;
-    }
-
-    if (lpCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)                                  // 0x8277B920
-    {
-        lpCar->mfWrongWayTime = 0.0f;                                                        // 0x8277B93C
-        InvalidateRouteInline(lpCar);                                                        // 0x8277B940/4C
-        ++lpCar->miRouteTimeStamp;                                                           // 0x8277B950
-        // ARTIST 0x8277B934 reads lpPlayerCar's style with no null test (cf. 0x8276E594).
-        if (lpPlayerCar->meRouteFindingStyle == E_ROUTE_FINDING_RACE)                        // 0x8277B944
-        {
-            lpCar->meRouteFindingStyle = E_ROUTE_FINDING_AVOID_PLAYER;                       // `li r9, 4`
-        }
-        else
-        {
-            lpCar->meRouteFindingStyle = E_ROUTE_FINDING_ALWAYS_STRAIGHT;                    // `li r9, 5`
-        }
-    }
-    lpCar->meSpeedSelectionMethod = E_AI_SPEED_SELECTION_METHOD_FREE_ROAM;                    // 0x8277B95C
+    // PS3 :823. The player's car is fetched first (0x8277B8F0), then the finisher (0x8277B900).
+    GetAICar(lpAction->meGlobalRaceCarIndex)->OnCrossedFinishLine(GetAICar(mePlayerGlobalRaceCarIndex));
 }
 
 // =================================================================================================
@@ -1018,19 +944,17 @@ void AIModule::OnRaceCarReachedFinish(
 void AIModule::OnRaceCarReachedCheckpoint(
         const BrnGameState::GameStateModuleIO::RaceCarReachedCheckpointAction* lpRaceCarReachedCheckpointAction)
 {
-    AICar* const lpAICar =
-        GetAICar(lpRaceCarReachedCheckpointAction->meGlobalRaceCarIndex);     // 0x8278A678
+    AICar* const lpAICar = GetAICar(lpRaceCarReachedCheckpointAction->meGlobalRaceCarIndex);   // PS3 :837
 
-    lpAICar->OnReachedCheckpoint(lpRaceCarReachedCheckpointAction->miCheckPointIndex,
+    lpAICar->InvalidateRoute();                                                                // :839
+    lpAICar->OnReachedCheckpoint(lpRaceCarReachedCheckpointAction->miCheckPointIndex,          // :842
                                  lpRaceCarReachedCheckpointAction->muNextCheckpointAISectionIndex);
 
     if (lpAICar->IsOpponent())
     {
         mRaceBalancingManager.OnOpponentReachedCheckpoint(
-            lpAICar, lpRaceCarReachedCheckpointAction->miCheckPointIndex);                       // 0x8278A700
+            lpAICar, lpRaceCarReachedCheckpointAction->miCheckPointIndex);                     // :846, 0x8278A700
     }
-
-
 }
 
 // =================================================================================================
@@ -1045,36 +969,16 @@ void AIModule::OnRaceCarReachedCheckpoint(
 // =================================================================================================
 void AIModule::OnModeFinished(const BrnGameState::GameStateModuleIO::FinishedModeNotifyAction* lpFinishedModeAction)
 {
-    for (EGlobalRaceCarIndex leIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+    for (EGlobalRaceCarIndex leIndex = E_GLOBAL_RACE_CAR_INDEX_0;                             // PS3 :864
          leIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
          leIndex++)
     {
         AICar* const lpAICar = GetAICar(leIndex);
-        if (!lpAICar->IsActive())                                                             // 0x8277B994..0x8277B9A8
+        if (lpAICar->IsActive())                                                              // :868
         {
-            continue;
+            // :870, ARTIST 0x8277B9E8 reads the action with no null test.
+            lpAICar->OnFinishedMode(lpFinishedModeAction->mbPlayerWon);
         }
-
-        lpAICar->mfWrongWayTime = 0.0f;                                                       // 0x8277B9C8
-        InvalidateRouteInline(lpAICar);                                                       // 0x8277B9CC/D0
-
-        if (!lpAICar->mbIsPlayer)                                                             // 0x8277B9AC
-        {
-            continue;
-        }
-
-        // ARTIST 0x8277B9E8 reads lpFinishedModeAction->mbPlayerWon (lbz 0(r26)) with no null test of the
-        // action, and 0x8277BA14..0x8277BA20 stores 9 (WIN, r24) or 10 (LOSE, r25) after one
-        // shared previous-behaviour copy: two arms of the inline SetBehaviour.
-        if (lpFinishedModeAction->mbPlayerWon)
-            SetBehaviourInline(lpAICar, E_AI_BEHAVIOUR_POST_RACE_WIN);
-        else
-            SetBehaviourInline(lpAICar, E_AI_BEHAVIOUR_POST_RACE_LOSE);
-        lpAICar->mfWrongWayTime = 0.0f;                                                       // 0x8277BA00
-        InvalidateRouteInline(lpAICar);                                                       // 0x8277BA04/08
-        lpAICar->meRouteFindingStyle    = E_ROUTE_FINDING_FREE_ROAM;                           // 0x8277BA0C (stw 0, 0x14C0)
-        lpAICar->meSpeedSelectionMethod = E_AI_SPEED_SELECTION_METHOD_FREE_ROAM;               // 0x8277BA10 (stw 0, 0x14BC)
-        ++lpAICar->miRouteTimeStamp;                                                           // 0x8277BA18
     }
 }
 
@@ -1163,9 +1067,7 @@ void AIModule::OnModeStart(const BrnGameState::GameModeParams* lpGameModeParams)
     mbDonutStart       = lpGameModeParams->GetFlag(0x08000000u);                              // rlwinm 0,4,4
 
     // asm 0x82791FB4..0x82791FBC: the master route is dropped (all three head words).
-    mMasterRoute.miNodeCount       = 0;                                                       // +0x1400
-    mMasterRoute.miDefaultStartNode = 0;                                                      // +0x1404
-    mMasterRoute.meStatus          = Route::E_STATUS_UNINITIALISED;                           // +0x1408
+    mMasterRoute.Construct();
 
     mBuzzBy.SetInGameMode(true);                                                              // 0x82791FC0 (stb 1, 0x4EBE0)
 }
@@ -1413,264 +1315,172 @@ void AIModule::HandleGameActions(const AIModuleIO::InputBuffer* lpInputBuffer,
 
     (void)lpOutputBuffer;   // carried for the prototype; the console body never reads r5.
 
+    // DWARF :1556 / :1559 / :1560 / :1561.
+    const AIModuleIO::InputBuffer::GameActionQueue* const lpGameActionQueue = lpInputBuffer->GetGameActionQueue();
+    const CgsModule::Event* lpAction;
+    s32 liActionSize;
+    s32 liActionType = lpGameActionQueue->GetFirstEvent(&lpAction, &liActionSize);
 
-    const AIModuleIO::InputBuffer::GameActionQueue* const lpGameActionQueue =
-        lpInputBuffer->GetGameActionQueue();                                                // 0x8276D530
-
-    const CgsModule::Event* lpAction = 0;
-    s32 liSize = 0;
-    s32 liType = lpGameActionQueue->GetFirstEvent(&lpAction, &liSize);
-
-    while (lpAction != 0)
+    while (lpAction != NULL)                                                                 // PS3 :1563
     {
-        switch (liType)
+        switch (liActionType)                                                                // :1565, 0x82792084
         {
-        // ---- 7  E_ACTION_SET_PLAYER_CAR_DRIVER  (jump-table case 0, asm 0x82792538) --------
-        // Only the DRIVE-THRU posts of this action reach the AI (`lbz 0x2C` == mbIsDriveThru).
-        // When the drive-thru hands the car to the AI module the car runs the DRIVE_THRU
-        // behaviour on a straight-line route; when it hands it back the car returns to CRUISING
-        // and, if a mode is running, gets the player's default route style and a fresh route.
-        case E_ACTION_SET_PLAYER_CAR_DRIVER:
-        {
-            const SetPlayerCarDriverAction* const lpSetDriver =
-                reinterpret_cast<const SetPlayerCarDriverAction*>(lpAction);
-            if (!lpSetDriver->mbIsDriveThru)                                                // 0x82792538
+            case E_ACTION_RACE_CAR_REACHED_FINISH:                                           // 114, 0x8279229C
+                OnRaceCarReachedFinish(static_cast<const RaceCarReachedFinishAction*>(lpAction));
+                break;
+
+            case E_ACTION_RACE_CAR_REACHED_CHECKPOINT:                                       // 113, 0x827922AC
+                OnRaceCarReachedCheckpoint(static_cast<const RaceCarReachedCheckpointAction*>(lpAction));
+                break;
+
+            // A donut start swallows the intro-stop entirely; a full rolling start jumps straight to
+            // racing; otherwise the cars roll off the line.
+            case E_ACTION_STOP_MODE_INTRO:                                                   // 30, 0x827922BC
+                if (!mbDonutStart)                                                           // :1583
+                {
+                    if (mbFullRollingStart)                                                  // :1585
+                    {
+                        OnModeStartRacing(true);
+                    }
+                    else
+                    {
+                        OnRollingStart();                                                    // :1591
+                    }
+                }
+                break;
+
+            case E_ACTION_FINISHED_MODE_NOTIFY:                                              // 35, 0x827922FC
+                OnModeFinished(static_cast<const FinishedModeNotifyAction*>(lpAction));      // :1600
+                break;
+
+            case E_ACTION_PREPARE_FOR_MODE:                                                  // 23, 0x8279230C
+                OnModeStart(static_cast<const PrepareForModeAction*>(lpAction)->GetGameModeParams());   // :1606
+                break;
+
+            case E_ACTION_START_PLAYING_MODE:                                                // 34, 0x8279231C
+                OnModeStartRacing(false);                                                    // :1612
+                break;
+
+            // An online round that is not the last one does not restore the module's driving-input / online flags.
+            case E_ACTION_STOP_MODE:                                                         // 39, 0x8279232C
             {
+                const StopModeAction* lpStopModeAction = static_cast<const StopModeAction*>(lpAction);   // DWARF :1619
+                OnModeEnd(!lpStopModeAction->IsNextRoundAvailable());                        // :1621
                 break;
             }
 
-            AICar* const lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
-            CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_FILE, 1731);                                    // :1731
-
-            lpPlayerCar->mfBehaviourTimer = 0.0f;                                           // 0x82792578
-
-            ERouteFindingStyle leRouteFindingStyle;
-            if (lpSetDriver->meCarControl == BrnWorld::E_CAR_CONTROL_AI_MODULE)             // 0x8279257C
+            case E_ACTION_UPDATE_ROAD_RAGE_MADNESS:                                          // 131, 0x8279237C
             {
-                lpPlayerCar->mePreviousBehaviour = lpPlayerCar->meBehaviour;                 // 0x82792590
-                ++lpPlayerCar->miRouteTimeStamp;                                             // 0x82792598
-                lpPlayerCar->meBehaviour         = E_AI_BEHAVIOUR_DRIVE_THRU;                // 0x827925A0
-                leRouteFindingStyle              = E_ROUTE_FINDING_ALWAYS_STRAIGHT;          // `li r11, 5`
-            }
-            else
-            {
-                lpPlayerCar->mePreviousBehaviour = lpPlayerCar->meBehaviour;                 // 0x827925B8
-                lpPlayerCar->meBehaviour         = E_AI_BEHAVIOUR_CRUISING;                  // 0x827925B0
-                if (!mbIsInGameMode)                                                          // 0x827925BC
+                const UpdateRoadRageMadnessAction* lpUpdateRoadRageMadnessAction =
+                    static_cast<const UpdateRoadRageMadnessAction*>(lpAction);               // DWARF :1627
+                AIDriver* lpDriver = GetAIDriver(lpUpdateRoadRageMadnessAction->mActiveRaceCarID);   // DWARF :1629
+
+                if (lpDriver->IsActive())                                                    // :1631, no null test (0x82792388)
                 {
-                    break;   // no mode running: the console leaves the rest alone.
+                    AICar* lpCar = lpDriver->GetCar();                                       // DWARF :1633
+                    lpCar->SetRoadRageMadness(lpUpdateRoadRageMadnessAction->mRoadRageMadnesss);   // :1634
                 }
-                lpPlayerCar->mfWrongWayTime = 0.0f;                                           // 0x827925CC
-                InvalidateRouteInline(lpPlayerCar);                                           // 0x827925D0/D8
-                ++lpPlayerCar->miRouteTimeStamp;                                              // 0x827925E0
-                leRouteFindingStyle = meDefaultPlayerRouteFindingStyle;                       // 0x827925DC
+                break;
             }
 
-            lpPlayerCar->mfWrongWayTime      = 0.0f;                                          // 0x827925E4
-            lpPlayerCar->meRouteFindingStyle = leRouteFindingStyle;                           // 0x827925E8
-            InvalidateRouteInline(lpPlayerCar);                                               // 0x827925EC/F0
-
-
-            break;
-        }
-
-        // ---- 14  E_ACTION_ON_PLAYER_TAKEDOWN  (jump-table case 7, asm 0x82792448) ----------
-        case E_ACTION_ON_PLAYER_TAKEDOWN:
-            OnPlayerTakedown(reinterpret_cast<const OnPlayerTakedownAction*>(lpAction));
-
-            break;
-
-        // ---- 23  E_ACTION_PREPARE_FOR_MODE  (jump-table case 16, asm 0x8279230C) -----------
-        // `addi r4, r27, 0x30` -- the embedded GameModeParams at action+0x30
-        // (BrnGameActions.h: PrepareForModeAction::mGameModeParams, X360 +0x0030).
-        case E_ACTION_PREPARE_FOR_MODE:
-        {
-            const PrepareForModeAction* const lpPrepare =
-                reinterpret_cast<const PrepareForModeAction*>(lpAction);
-            OnModeStart(lpPrepare->GetGameModeParams());
-
-            break;
-        }
-
-        // ---- 30  E_ACTION_STOP_MODE_INTRO  (jump-table case 23, asm 0x827922BC) ------------
-        // A donut start swallows the intro-stop entirely; a full rolling start jumps straight to
-        // racing; otherwise the cars roll off the line.
-        case E_ACTION_STOP_MODE_INTRO:
-            if (!mbDonutStart)                                                              // 0x827922C4
+            // Forward somebody else's route question into the route input buffer. The record's own owner and event
+            // ids are carried through, unlike every AI-side builder, which stamps E_OWNER_AI.
+            case E_ACTION_REQUEST_ROUTE_INFO:                                                // 50, 0x827923A4
             {
-                if (mbFullRollingStart)                                                      // 0x827922DC
+                CGS_ASSERT_AT(lpRouteInputBuffer != NULL, "lpRouteInputBuffer", CGS_ARTIST_FILE, 1644);
+                const RequestRouteInfoAction* lpRouteRequest = static_cast<const RequestRouteInfoAction*>(lpAction);
+                RouteMapModuleIO::RaceRouteRequest lRouteRequest;
+                CGS_ASSERT_AT(lpRouteRequest != NULL, "lpRouteRequest", CGS_ARTIST_FILE, 1649);
+
+                lRouteRequest.Construct(static_cast<u16>(lpRouteRequest->meRequestOwner), lpRouteRequest->mu16EventID,   // :1654
+                                        lpRouteRequest->maPositions[0], lpRouteRequest->maPositions[1],
+                                        lpRouteRequest->maSectionIndices[0], lpRouteRequest->maSectionIndices[1]);
+                lpRouteInputBuffer->GetRaceRouteRequestQueue()->AddEventSafe(lRouteRequest);   // :1656
+                break;
+            }
+
+            case E_ACTION_ON_PLAYER_TAKEDOWN:                                                // 14, 0x82792448
+                OnPlayerTakedown(static_cast<const OnPlayerTakedownAction*>(lpAction));      // :1662
+                break;
+
+            // The player car stops dead and one more car is queued for BuzzBy collection.
+            case E_ACTION_SHUTDOWN:                                                          // 120, 0x82792458
+                GetPlayerCar()->SetBehaviour(E_AI_BEHAVIOUR_STOP);
+                mBuzzBy.AddCarAwaitingCollection();                                          // :1672
+                break;
+
+            case E_ACTION_AWARD_SEQUENCE_START:                                              // 122, 0x82792488
+                GetPlayerCar()->SetBehaviour(E_AI_BEHAVIOUR_STOP);
+                break;
+
+            case E_ACTION_AWARD_SEQUENCE_END:                                                // 123, 0x827924A8
+                GetPlayerCar()->SetBehaviour(E_AI_BEHAVIOUR_CRUISING);
+                break;
+
+            case E_ACTION_DRIVE_THRU_JUNK_YARD_ON_GAME_START:                                // 106, 0x827924C8
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)                        // :1693
                 {
-                    OnModeStartRacing(true);                                                 // `li r4, 1`
+                    *CgsDev::Log::gpDebugPrint << "<AI> Is in startup junkyard\n";
+                }
+                GetPlayerCar()->SetIsInJunkyard(true);
+                mBuzzBy.ClearCarsAwaitingCollection();                                       // :1698
+                mBuzzBy.SetInJunkyard(true);
+                break;
+
+            case E_ACTION_DRIVE_THRU_JUNK_YARD:                                              // 99, 0x82792504
+            {
+                const DriveThruJunkYardAction* lpJunkYardDriveThruAction =
+                    static_cast<const DriveThruJunkYardAction*>(lpAction);                   // DWARF :1705
+
+                if (lpJunkYardDriveThruAction->mbIsInJunkYard)                               // :1707
+                {
+                    mBuzzBy.SetInJunkyard(true);
                 }
                 else
                 {
-                    OnRollingStart();
+                    mBuzzBy.SetInJunkyard(false);
                 }
-            }
 
-            break;
-
-        // ---- 34  E_ACTION_START_PLAYING_MODE  (jump-table case 27, asm 0x8279231C) ---------
-        case E_ACTION_START_PLAYING_MODE:
-            OnModeStartRacing(false);                                                        // `li r4, 0`
-
-            break;
-
-        // ---- 35  E_ACTION_FINISHED_MODE_NOTIFY  (jump-table case 28, asm 0x827922FC) -------
-        case E_ACTION_FINISHED_MODE_NOTIFY:
-            OnModeFinished(reinterpret_cast<const FinishedModeNotifyAction*>(lpAction));
-
-            break;
-
-        // ---- 39  E_ACTION_STOP_MODE  (jump-table case 32, asm 0x8279232C) ------------------
-        // asm 0x8279232C..0x82792374: OnModeEnd's argument is the NEGATION of
-        // (isOnline && !field11 && !lastRound && !field13) -- i.e. an online round that is not the
-        // last one does NOT restore the module's driving-input/online flags.
-        case E_ACTION_STOP_MODE:
-        {
-            const StopModeAction* const lpStopMode = reinterpret_cast<const StopModeAction*>(lpAction);
-            const bool lbHoldModeState = (lpStopMode->mu8Field10 != 0) &&
-                                         (lpStopMode->mu8Field12 == 0) &&
-                                         (lpStopMode->mu8Field11 == 0) &&
-                                         (lpStopMode->mu8Field13 == 0);
-            OnModeEnd(!lbHoldModeState);
-
-            break;
-        }
-
-        // ---- 50  E_ACTION_REQUEST_ROUTE_INFO  (jump-table case 43, asm 0x827923A4) ---------
-        // Forward somebody else's route question into the transient "Route" input buffer as a
-        // RaceRouteRequest. The record's own owner/event ids are carried through -- unlike every
-        // AI-side builder, which stamps muOwnerId = E_OWNER_AI.
-        case E_ACTION_REQUEST_ROUTE_INFO:
-        {
-            CGS_ASSERT_AT(lpRouteInputBuffer != 0, "lpRouteInputBuffer", CGS_ARTIST_FILE, 1644);                      // :1644
-            CGS_ASSERT_AT(lpAction != 0, "lpRouteRequest", CGS_ARTIST_FILE, 1649);                                    // :1649
-
-            const RequestRouteInfoAction* const lpRouteInfo =
-                reinterpret_cast<const RequestRouteInfoAction*>(lpAction);
-
-            RouteMapModuleIO::RaceRouteRequest lRequest;
-            lRequest.mStartPosition      = lpRouteInfo->maPositions[0];                     // 0x827923E8/0x82792400
-            lRequest.mEndPosition        = lpRouteInfo->maPositions[1];                     // 0x82792424/0x8279242C
-            lRequest.muStartSectionIndex = lpRouteInfo->maSectionIndices[0];                // 0x827923E4/0x827923F8
-            lRequest.muEndSectionIndex   = lpRouteInfo->maSectionIndices[1];                // 0x8279240C/0x82792420
-            lRequest.mauBlockSections.Construct();                                          // 0x82792434 (count word = 0)
-            lRequest.muOwnerId           = static_cast<u16>(lpRouteInfo->meRequestOwner);   // 0x827923EC/0x82792404 (lwz -> sth)
-            lRequest.muEventId           = lpRouteInfo->mu16EventID;                        // 0x82792408/0x82792418
-            lRequest.meQuality           = E_ASTAR_QUALITY_LOW;                             // 0x82792410 (stw 0)
-            lRequest.meDistanceFunction  = E_ASTAR_DISTANCE_EUCLIDEAN;                      // 0x82792414 (stw 0)
-            lRequest.mbUseAIShortcuts    = false;                                           // 0x82792430 (stb 0)
-
-            lpRouteInputBuffer->GetRaceRouteRequestQueue()->AddEventSafe(lRequest);         // 0x82792438/0x82792440
-
-
-            break;
-        }
-
-        // ---- 99  E_ACTION_DRIVE_THRU_JUNK_YARD  (jump-table case 92, asm 0x82792504) -------
-        case E_ACTION_DRIVE_THRU_JUNK_YARD:
-        {
-            const DriveThruJunkYardAction* const lpJunkYard =
-                reinterpret_cast<const DriveThruJunkYardAction*>(lpAction);
-
-            mBuzzBy.SetInJunkyard(lpJunkYard->mbIsInJunkYard);                              // 0x82792510/0x82792518
-
-            AICar* const lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
-            if (lpPlayerCar != 0)
-            {
-                lpPlayerCar->SetIsInJunkyard(lpJunkYard->mbIsInJunkYard);                   // 0x8279252C
-            }
-            mBuzzBy.ClearCarsAwaitingCollection();                                          // 0x82792530
-
-
-            break;
-        }
-
-        // ---- 106  E_ACTION_DRIVE_THRU_JUNK_YARD_ON_GAME_START (case 99, asm 0x827924C8) ---
-        case E_ACTION_DRIVE_THRU_JUNK_YARD_ON_GAME_START:
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "<AI> Is in startup junkyard\n";              // 0x827924E0
-            }
-
-            AICar* const lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
-            if (lpPlayerCar != 0)
-            {
-                lpPlayerCar->SetIsInJunkyard(true);                                         // 0x827924F4
-            }
-            mBuzzBy.ClearCarsAwaitingCollection();                                          // 0x827924F8
-            mBuzzBy.SetInJunkyard(true);                                                    // 0x827924FC
-
-
-            break;
-        }
-
-        // ---- 113  E_ACTION_RACE_CAR_REACHED_CHECKPOINT  (case 106, asm 0x827922AC) --------
-        case E_ACTION_RACE_CAR_REACHED_CHECKPOINT:
-            OnRaceCarReachedCheckpoint(reinterpret_cast<const RaceCarReachedCheckpointAction*>(lpAction));
-
-            break;
-
-        // ---- 114  E_ACTION_RACE_CAR_REACHED_FINISH  (case 107, asm 0x8279229C) ------------
-        case E_ACTION_RACE_CAR_REACHED_FINISH:
-            OnRaceCarReachedFinish(reinterpret_cast<const RaceCarReachedFinishAction*>(lpAction));
-
-            break;
-
-        // ---- 120  E_ACTION_SHUTDOWN  (jump-table case 113, asm 0x82792458) ----------------
-        // The player car stops dead and one more car is queued for BuzzBy collection.
-        case E_ACTION_SHUTDOWN:
-        {
-            AICar* const lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
-            SetBehaviourInline(lpPlayerCar, E_AI_BEHAVIOUR_STOP);                           // 0x82792464..0x82792474
-            mBuzzBy.AddCarAwaitingCollection();                                             // 0x82792478..0x82792480
-
-            break;
-        }
-
-        // ---- 122  E_ACTION_AWARD_SEQUENCE_START  (case 115, asm 0x82792488) ---------------
-        case E_ACTION_AWARD_SEQUENCE_START:
-        {
-            AICar* const lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
-            SetBehaviourInline(lpPlayerCar, E_AI_BEHAVIOUR_STOP);                           // 0x82792494..0x827924A0
-
-            break;
-        }
-
-        // ---- 123  E_ACTION_AWARD_SEQUENCE_END  (case 116, asm 0x827924A8) -----------------
-        case E_ACTION_AWARD_SEQUENCE_END:
-        {
-            AICar* const lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
-            SetBehaviourInline(lpPlayerCar, E_AI_BEHAVIOUR_CRUISING);                       // `stw r14(3), 0x14B4`
-
-            break;
-        }
-
-        // ---- 131  E_ACTION_UPDATE_ROAD_RAGE_MADNESS  (case 124, asm 0x8279237C) -----------
-        case E_ACTION_UPDATE_ROAD_RAGE_MADNESS:
-        {
-            const UpdateRoadRageMadnessAction* const lpMadness =
-                reinterpret_cast<const UpdateRoadRageMadnessAction*>(lpAction);
-
-            AIDriver* const lpDriver = GetAIDriver(lpMadness->mActiveRaceCarID);
-            if (lpDriver == 0 || !lpDriver->IsActive())                                     // 0x82792388
-            {
+                GetPlayerCar()->SetIsInJunkyard(lpJunkYardDriveThruAction->mbIsInJunkYard);  // :1716
+                mBuzzBy.ClearCarsAwaitingCollection();                                       // :1717
                 break;
             }
-            AICar* const lpCar = lpDriver->GetCar();                                        // 0x82792398
-            lpCar->SetRoadRageMadness(lpMadness->mRoadRageMadnesss);                                // 0x8279239C
 
+            // Only the drive-thru posts of this action reach the AI. When the drive-thru hands the car to the AI
+            // module the car runs the DRIVE_THRU behaviour on a straight-line route; when it hands it back the car
+            // returns to CRUISING and, if a mode is running, gets the player's default route style.
+            case E_ACTION_SET_PLAYER_CAR_DRIVER:                                             // 7, 0x82792538
+            {
+                const SetPlayerCarDriverAction* lpPlayerCarDriverAction =
+                    static_cast<const SetPlayerCarDriverAction*>(lpAction);                  // DWARF :1723
 
-            break;
+                if (lpPlayerCarDriverAction->mbIsDriveThru)                                  // :1725
+                {
+                    AICar* lpPlayerCar = GetPlayerCar();                                     // DWARF :1727
+                    CGS_ASSERT_AT(lpPlayerCar != NULL, "lpPlayerCar", CGS_ARTIST_FILE, 1731);
+
+                    if (lpPlayerCarDriverAction->meCarControl == BrnWorld::E_CAR_CONTROL_AI_MODULE)   // :1732
+                    {
+                        lpPlayerCar->SetBehaviour(E_AI_BEHAVIOUR_DRIVE_THRU);
+                        lpPlayerCar->InvalidateRoute();                                      // :1737
+                        lpPlayerCar->SetRouteFindingStyle(E_ROUTE_FINDING_ALWAYS_STRAIGHT);
+                    }
+                    else
+                    {
+                        lpPlayerCar->SetBehaviour(E_AI_BEHAVIOUR_CRUISING);
+
+                        if (mbIsInGameMode)                                                  // :1744
+                        {
+                            lpPlayerCar->InvalidateRoute();                                  // :1747
+                            lpPlayerCar->SetRouteFindingStyle(meDefaultPlayerRouteFindingStyle);   // :1748
+                        }
+                    }
+                }
+                break;
+            }
         }
 
-        default:
-            break;   // the console's default arm is the loop tail; 109 of the 125 slots land here.
-        }
-
-        liType = lpGameActionQueue->GetNextEvent(lpAction, &lpAction, &liSize);              // 0x82792604
+        liActionType = lpGameActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);  // :1762
     }
 }
 
@@ -1687,329 +1497,212 @@ void AIModule::HandleGameActions(const AIModuleIO::InputBuffer* lpInputBuffer,
 // =================================================================================================
 void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE, 1784);                              // :1784
+    CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", CGS_ARTIST_FILE, 1784);
 
-    const AIModuleIO::RaceCarAIInterface* const lpCarInterface = lpInputBuffer->GetRaceCarAIInterface();
-    CGS_ASSERT_AT(lpCarInterface != 0, "lpCarInterface != NULL", CGS_ARTIST_FILE, 1789);                            // :1789
+    const AIModuleIO::RaceCarAIInterface* lpCarInterface = lpInputBuffer->GetRaceCarAIInterface();   // DWARF :1776
+    CGS_ASSERT_AT(lpCarInterface != NULL, "lpCarInterface != NULL", CGS_ARTIST_FILE, 1789);
 
-    // asm 0x82798694 `addi r31, r31, 0x2F8` -- the management queue is the interface's own member.
-    const CgsModule::VariableEventQueue<16384, 16>* const lpManagementQueue =
-        &lpCarInterface->mManagementQueue;
-    CGS_ASSERT_AT(lpManagementQueue != 0, "lpManagementQueue != NULL", CGS_ARTIST_FILE, 1793);                      // :1793
+    const CgsModule::VariableEventQueue<16384, 16>* lpManagementQueue = &lpCarInterface->mManagementQueue;   // DWARF :1777
+    CGS_ASSERT_AT(lpManagementQueue != NULL, "lpManagementQueue != NULL", CGS_ARTIST_FILE, 1793);
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liType = lpManagementQueue->GetFirstEvent(&lpEvent, &liSize);
+    const CgsModule::Event* lpBaseEvent;                                                     // DWARF :1778
+    s32 liEventSize;                                                                         // DWARF :1779
+    AIModuleIO::EEvent leEventType =
+        static_cast<AIModuleIO::EEvent>(lpManagementQueue->GetFirstEvent(&lpBaseEvent, &liEventSize));   // DWARF :1780
 
-    while (lpEvent != 0)
+    while (lpBaseEvent != NULL)                                                              // PS3 :1796
     {
-        switch (liType)
+        switch (leEventType)                                                                 // :1798
         {
-        // ---- 0  E_EVENT_ATTACH_AI_CONTROL  (asm 0x82798810) --------------------------------
-        // The car joins the AI module's roster: reset it to the event's personality, put it in
-        // OUT_OF_RANGE, remember its car-asset key, and ask BuzzBy to restart its timers.
-        case AIModuleIO::E_EVENT_ATTACH_AI_CONTROL:
-        {
-            const AIModuleIO::AttachAIControlEvent* const lpAttach =
-                static_cast<const AIModuleIO::AttachAIControlEvent*>(lpEvent);
-            const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpAttach->meGlobalRaceCarIndex;
-
-            CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1807);              // :1807
-            CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1808);           // :1808
-
-            AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
-
-            // asm 0x82798864..0x82798884: the assert fires when meCarState is IN_RANGE(0) or
-            // OUT_OF_RANGE(1) -- i.e. exactly AICar::IsActive().
-            CGS_ASSERT_AT(!lpCar->IsActive(), "!lpCar->IsActive()", CGS_ARTIST_FILE, 1812);                         // :1812
-
-            lpCar->Reset(static_cast<EPersonalityType>(lpAttach->mePersonalityType),
-                         lpAttach->mbKeepResetSection);                                   // 0x827988B0
-            lpCar->meCarState        = E_AI_CAR_STATE_OUT_OF_RANGE;                       // 0x827988B4
-            lpCar->mCarAssetAttribKey = lpAttach->mCarAssetAttribKey;                     // 0x827988B8 ld/std
-            mBuzzBy.RequestResetBuzzTimers();                                             // 0x827988C0
-
-
-            break;
-        }
-
-        // ---- 1  E_EVENT_ACTIVATE_RACE_CAR  (asm 0x827988C8) --------------------------------
-        // ⭐ THE ACTIVATION. Binds an out-of-range car to a free driver slot; AIDriver::SetAICar
-        // raises mbIsActive and drops the car into IN_RANGE.
-        case AIModuleIO::E_EVENT_ACTIVATE_RACE_CAR:
-        {
-            const AIModuleIO::ActivateRaceCarEvent* const lpActivate =
-                static_cast<const AIModuleIO::ActivateRaceCarEvent*>(lpEvent);
-            const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpActivate->meGlobalRaceCarIndex;
-            const EActiveRaceCarIndex leDriverActiveRaceCarIndex = lpActivate->meActiveRaceCarIndex;
-
-            CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1831);              // :1831
-            CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1832);           // :1832
-            CGS_ASSERT_AT(leDriverActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                       "leDriverActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1834);        // :1834
-            CGS_ASSERT_AT(leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1835);     // :1835
-
-            AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
-            CGS_ASSERT(lpCar->meCarState == E_AI_CAR_STATE_OUT_OF_RANGE,
-                       "lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE");               // :1838
-
-            AIDriver* const lpDriver = GetAIDriver(leDriverActiveRaceCarIndex);
-            CGS_ASSERT_AT(!lpDriver->IsActive(), "!lpDriver->IsActive()", CGS_ARTIST_FILE, 1841);                   // :1841
-
-            lpDriver->SetAICar(lpCar);                                                    // 0x827989C0
-
-
-            break;
-        }
-
-        // ---- 2  E_EVENT_DEACTIVATE_RACE_CAR  (asm 0x827989C8) ------------------------------
-        // The inverse of 1. A car that is ALREADY out of range only logs a warning; an IN_RANGE
-        // car is unbound from its driver and put back to OUT_OF_RANGE.
-        case AIModuleIO::E_EVENT_DEACTIVATE_RACE_CAR:
-        {
-            const AIModuleIO::DeactivateRaceCarEvent* const lpDeactivate =
-                static_cast<const AIModuleIO::DeactivateRaceCarEvent*>(lpEvent);
-            const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpDeactivate->meGlobalRaceCarIndex;
-            // (mbIsInAMode is on the wire but this consumer never reads it -- asm 0x827989C8..
-            //  0x82798B6C touches only word 0.)
-
-            CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1852);              // :1852
-            CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1853);           // :1853
-
-            AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
-
-            if (lpCar->meCarState == E_AI_CAR_STATE_OUT_OF_RANGE)                         // 0x82798A20
+            // The car joins the AI module's roster: reset it to the event's personality and put it out of range.
+            case AIModuleIO::E_EVENT_ATTACH_AI_CONTROL:                                      // 0x82798810
             {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                const AIModuleIO::AttachAIControlEvent* lpEvent =
+                    static_cast<const AIModuleIO::AttachAIControlEvent*>(lpBaseEvent);       // DWARF :1802
+                const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpEvent->meGlobalRaceCarIndex;   // DWARF :1804
+                CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
+                              "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1807);
+                CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                              "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1808);
+
+                AICar* lpCar = GetAICar(leGlobalRaceCarIndex);                               // DWARF :1808
+                CGS_ASSERT_AT(!lpCar->IsActive(), "!lpCar->IsActive()", CGS_ARTIST_FILE, 1812);
+
+                lpCar->Reset(static_cast<EPersonalityType>(lpEvent->mePersonalityType), lpEvent->mbKeepResetSection);   // :1813
+                lpCar->SetState(E_AI_CAR_STATE_OUT_OF_RANGE);
+                lpCar->SetCarAssetAttribKey(lpEvent->mCarAssetAttribKey);
+                mBuzzBy.RequestResetBuzzTimers();
+                break;
+            }
+
+            // Bind an out-of-range car to a free driver slot; AIDriver::SetAICar drops the car into range.
+            case AIModuleIO::E_EVENT_ACTIVATE_RACE_CAR:                                      // 0x827988C8
+            {
+                const AIModuleIO::ActivateRaceCarEvent* lpEvent =
+                    static_cast<const AIModuleIO::ActivateRaceCarEvent*>(lpBaseEvent);       // DWARF :1826
+                const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpEvent->meGlobalRaceCarIndex;   // DWARF :1828
+                CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
+                              "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1831);
+                CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                              "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1832);
+                const EActiveRaceCarIndex leDriverActiveRaceCarIndex = lpEvent->meActiveRaceCarIndex;   // DWARF :1831
+                CGS_ASSERT_AT(leDriverActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                              "leDriverActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1834);
+                CGS_ASSERT_AT(leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                              "leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1835);
+
+                AICar* lpCar = GetAICar(leGlobalRaceCarIndex);                               // DWARF :1835
+                CGS_ASSERT_AT(lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE,
+                              "lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE", CGS_ARTIST_FILE, 1838);
+                AIDriver* lpDriver = GetAIDriver(leDriverActiveRaceCarIndex);                // DWARF :1838
+                CGS_ASSERT_AT(!lpDriver->IsActive(), "!lpDriver->IsActive()", CGS_ARTIST_FILE, 1841);
+
+                lpDriver->SetAICar(lpCar);                                                   // :1841
+                break;
+            }
+
+            // The inverse: a car that is already out of range only logs a warning.
+            case AIModuleIO::E_EVENT_DEACTIVATE_RACE_CAR:                                    // 0x827989C8
+            {
+                const AIModuleIO::DeactivateRaceCarEvent* lpEvent =
+                    static_cast<const AIModuleIO::DeactivateRaceCarEvent*>(lpBaseEvent);     // DWARF :1847
+                const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpEvent->meGlobalRaceCarIndex;   // DWARF :1849
+                CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
+                              "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1852);
+                CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                              "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1853);
+
+                AICar* lpCar = GetAICar(leGlobalRaceCarIndex);                               // DWARF :1853
+
+                if (lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE)                        // :1854
                 {
-                    *CgsDev::Log::gpDebugPrint
-                        << "WARNING: AI car " << static_cast<s32>(leGlobalRaceCarIndex)
-                        << " deactivated when already out of range.\n";                   // 0x82798A48
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)                    // :1856
+                    {
+                        *CgsDev::Log::gpDebugPrint << "WARNING: AI car " << static_cast<s32>(leGlobalRaceCarIndex)
+                                                   << " deactivated when already out of range.\n";
+                    }
+                }
+                else
+                {
+                    CGS_ASSERT_STREAM_AT(lpCar->GetState() == E_AI_CAR_STATE_IN_RANGE,       // :1860
+                                         "AI car in unknown state " << static_cast<s32>(lpCar->GetState()) << "\n",
+                                         CGS_ARTIST_FILE, 1862);
+
+                    AIDriver* lpDriver = lpCar->GetDriver();                                 // DWARF :1862
+                    CGS_ASSERT_AT(lpDriver != NULL, "lpDriver", CGS_ARTIST_FILE, 1865);
+                    CGS_ASSERT_AT(lpDriver->IsActive(), "lpDriver->IsActive()", CGS_ARTIST_FILE, 1866);
+                    CGS_ASSERT_AT(lpDriver->GetGlobalRaceCarIndex() == leGlobalRaceCarIndex,
+                                  "lpDriver->GetGlobalRaceCarIndex() == leGlobalRaceCarIndex", CGS_ARTIST_FILE, 1867);
+
+                    lpDriver->Deactiveate(lpEvent->mbIsInAMode);
                 }
                 break;
             }
 
-            if (lpCar->meCarState != E_AI_CAR_STATE_IN_RANGE)                             // 0x82798A60
+            // The car leaves the mode and goes back to free-roam cruising.
+            case AIModuleIO::E_EVENT_REMOVE_CAR_FROM_MODE:                                   // 0x82798B70
             {
-                // ARTIST 0x82798A90 calls the signed StrStream overload.
-                CGS_FAIL_STREAM_AT("AI car in unknown state " << static_cast<s32>(lpCar->meCarState) << "\n",
-                                   CGS_ARTIST_FILE, 1862);
-            }
-
-            // asm 0x82798AB0..0x82798B28: lpDriver is the car's driver ONLY while IN_RANGE;
-            // otherwise the console carries a literal NULL into the assert below.
-            AIDriver* const lpDriver =
-                (lpCar->meCarState == E_AI_CAR_STATE_IN_RANGE) ? lpCar->GetDriver() : 0;
-            CGS_ASSERT_AT(lpDriver != 0, "lpDriver", CGS_ARTIST_FILE, 1865);                                        // :1865
-
-            CGS_ASSERT_AT(lpDriver->IsActive(), "lpDriver->IsActive()", CGS_ARTIST_FILE, 1866);                     // :1866
-            // AIDriver::GetGlobalRaceCarIndex() is inlined on the console as
-            // `(mpCar && mbIsActive) ? mpCar->miRaceCarIndex : -1` (asm 0x82798B50..0x82798B2C).
-            {
-                const s32 liDriverGlobalRaceCarIndex =
-                    (lpDriver->GetCar() != 0 && lpDriver->IsActive())
-                        ? lpDriver->GetCar()->miRaceCarIndex
-                        : -1;
-                CGS_ASSERT_AT(liDriverGlobalRaceCarIndex == static_cast<s32>(leGlobalRaceCarIndex),
-                           "lpDriver->GetGlobalRaceCarIndex() == leGlobalRaceCarIndex", CGS_ARTIST_FILE, 1867);  // :1867
-            }
-
-            if (lpDriver->GetCar() != 0)                                                  // 0x82798B50
-            {
-                lpDriver->GetCar()->meCarState = E_AI_CAR_STATE_OUT_OF_RANGE;             // 0x82798B5C
-                lpDriver->SetCar(0);                                                      // 0x82798B60
-            }
-            lpDriver->mbIsRacingLineInitialised = 0;                                      // 0x82798B64
-            lpDriver->mbIsActive                = 0;                                      // 0x82798B68
-
-
-            break;
-        }
-
-        // ---- 3  E_EVENT_DETACH_AI_CONTROL  (asm 0x82798BD0) --------------------------------
-        case AIModuleIO::E_EVENT_DETACH_AI_CONTROL:
-        {
-            const AIModuleIO::DetachAIControlEvent* const lpDetach =
-                static_cast<const AIModuleIO::DetachAIControlEvent*>(lpEvent);
-            const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpDetach->meGlobalRaceCarIndex;
-
-            CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1886);              // :1886
-            CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1887);           // :1887
-
-            AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
-            CGS_ASSERT(lpCar->meCarState == E_AI_CAR_STATE_OUT_OF_RANGE,
-                       "lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE");               // :1890
-
-            lpCar->meCarState = E_AI_CAR_STATE_INACTIVE;                                  // 0x82798C4C
-            mBuzzBy.RequestResetBuzzTimers();                                             // 0x82798C50
-
-
-            break;
-        }
-
-        // ---- 4  E_EVENT_PLAYER_TAKEN_OVER  (asm 0x82798C58) --------------------------------
-        // "the player took the wheel back / handed it over". Only meaningful while the PLAYER's
-        // own driver slot is active; the console calls GetAIDriver TWICE (once for the gate, once
-        // for the store) and that is reproduced.
-        case AIModuleIO::E_EVENT_PLAYER_TAKEN_OVER:
-        {
-            const AIModuleIO::PlayerControlChangedEvent* const lpControlChanged =
-                static_cast<const AIModuleIO::PlayerControlChangedEvent*>(lpEvent);
-
-            AIDriver* const lpPlayerDriverGate = GetAIDriver(mePlayerActiveRaceCarIndex);
-            if (lpPlayerDriverGate == 0 || !lpPlayerDriverGate->IsActive())                // 0x82798C6C
-            {
+                const AIModuleIO::RemoveCarFromCurrentModeEvent* lpEvent =
+                    static_cast<const AIModuleIO::RemoveCarFromCurrentModeEvent*>(lpBaseEvent);   // DWARF :1874
+                GetAICar(lpEvent->meGlobalRaceCarIndex)->OnModeEnd();                        // :1875
                 break;
             }
 
-            AIDriver* const lpPlayerDriver = GetAIDriver(mePlayerActiveRaceCarIndex);      // 0x82798C80
-            if (lpPlayerDriver != 0)
+            case AIModuleIO::E_EVENT_DETACH_AI_CONTROL:                                      // 0x82798BD0
             {
-                lpPlayerDriver->mbIsRacingLineInitialised = 0;                             // 0x82798C94
-            }
+                const AIModuleIO::DetachAIControlEvent* lpEvent =
+                    static_cast<const AIModuleIO::DetachAIControlEvent*>(lpBaseEvent);       // DWARF :1881
+                const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpEvent->meGlobalRaceCarIndex;   // DWARF :1883
+                CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
+                              "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1886);
+                CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                              "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1887);
 
-            AICar* const lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
+                AICar* lpCar = GetAICar(leGlobalRaceCarIndex);                               // DWARF :1887
+                CGS_ASSERT_AT(lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE,
+                              "lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE", CGS_ARTIST_FILE, 1890);
 
-            const EAICarState leState = lpPlayerCar->meCarState;                           // 0x82798CA4
-            lpPlayerCar->mbIsDrivenByPlayer = lpControlChanged->mbPlayerIsInControl;        // 0x82798CAC
-
-            if (leState != E_AI_CAR_STATE_IN_RANGE)                                        // 0x82798CB0
-            {
+                lpCar->SetState(E_AI_CAR_STATE_INACTIVE);
+                mBuzzBy.RequestResetBuzzTimers();
                 break;
             }
 
-            AIDriver* const lpCarDriver = lpPlayerCar->GetDriver();                         // 0x82798CB4
-            lpCarDriver->ResetPIDTuningState();                                             // 0x82798CB8
-
-
-            break;
-        }
-
-        // ---- 5  E_EVENT_SET_UP_OUT_OF_RANGE_RACE_CAR  (asm 0x82798CC0) ---------------------
-        // The per-frame position/heading refresh for a car the AI is simulating out of range.
-        case AIModuleIO::E_EVENT_SET_UP_OUT_OF_RANGE_RACE_CAR:
-        {
-            const AIModuleIO::SetUpOutOfRangeRaceCarEvent* const lpSetUp =
-                static_cast<const AIModuleIO::SetUpOutOfRangeRaceCarEvent*>(lpEvent);
-            const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpSetUp->meGlobalRaceCarIndex;
-
-            CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 &&
-                       leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "lpEvent->meGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 && "
-                       "lpEvent->meGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1917);   // :1917
-
-            AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
-            CGS_ASSERT(lpCar->meCarState == E_AI_CAR_STATE_OUT_OF_RANGE,
-                       "lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE");                // :1921
-
-            // asm 0x82798D28..0x82798D84: three `vspltw` + `vcmpeqfp. v,v` self-compares over the
-            // x/y/z lanes of the event's POSITION (r31 == event + 0x10).
-            CGS_ASSERT_AT(IsNotNaN(static_cast<float>(lpSetUp->mPosition.GetX())) &&
-                       IsNotNaN(static_cast<float>(lpSetUp->mPosition.GetY())) &&
-                       IsNotNaN(static_cast<float>(lpSetUp->mPosition.GetZ())),
-                       "Invalid car position being passed", CGS_ARTIST_FILE, 1925);                                // :1925
-
-            // asm 0x82798DA8..0x82798DC0: v1 = event+0x10 (position), v2 = event+0x20 (at),
-            // r4 = lhz event+0x30 (section), r5 = lbz event+0x38 (the record's medal count --
-            // AICar::UpdateOutOfRangeData's fourth parameter is spelled luSectionSpeed there).
-            lpCar->UpdateOutOfRangeData(lpSetUp->mPosition,
-                                        lpSetUp->mAt,
-                                        lpSetUp->muSection,
-                                        lpSetUp->muNumberOfMedalsToUnlock);
-            mBuzzBy.RequestResetBuzzTimers();                                               // 0x82798DC4
-
-
-            break;
-        }
-
-        // ---- 6  E_EVENT_ADD_CAR_TO_MODE  (asm 0x82798DCC) ----------------------------------
-        // The rival joins the running game mode. This is the arm RaceCarEntityModule::
-        // SetUpAIForMode @0x82301620 feeds (BrnRaceCarEntityModule_Rivals.cpp).
-        case AIModuleIO::E_EVENT_ADD_CAR_TO_MODE:
-        {
-            const AIModuleIO::AddCarToCurrentModeEvent* const lpAddCar =
-                static_cast<const AIModuleIO::AddCarToCurrentModeEvent*>(lpEvent);
-
-            AICar* const lpCar = GetAICar(lpAddCar->meGlobalRaceCarIndex);
-
-            // asm 0x82798DD8..0x82798DF8: deviating from the route is only permitted in a RACE.
-            bool lbCanDeviateFromRoute = false;
-            if (lpAddCar->mbDeviateFromRoute)
+            // The player took the wheel back or handed it over: only while the player's own driver slot is active.
+            case AIModuleIO::E_EVENT_PLAYER_TAKEN_OVER:                                      // 0x82798C58
             {
-                lbCanDeviateFromRoute =
-                    (meDefaultAIRouteFindingStyle == E_ROUTE_FINDING_RACE);
-            }
-            // asm 0x82798DFC..0x82798E18: the player's car gets the player style, everyone else
-            // the AI style.
-            const ERouteFindingStyle leRouteFindingStyle =
-                lpCar->mbIsPlayer ? meDefaultPlayerRouteFindingStyle
-                                  : meDefaultAIRouteFindingStyle;
+                const AIModuleIO::PlayerControlChangedEvent* lpEvent =
+                    static_cast<const AIModuleIO::PlayerControlChangedEvent*>(lpBaseEvent);  // DWARF :1899
 
-            lpCar->OnModeStart(meSpeedSelectionMethod,                                      // r4
-                               lpAddCar->miOpponentIndex,                                   // r5
-                               leRouteFindingStyle,                                         // r6
-                               lbCanDeviateFromRoute,                                       // r7
-                               false,                                                       // r8 == `li r8, 0`
-                               lpAddCar->muDestinationAISection,                             // r9
-                               lpAddCar->mfProgressionRankAsRatio);                          // f1
-
-            // asm 0x82798E40..0x82798E8C: the two start-mechanism overrides. Both are the inlined
-            // SetBehaviour, and DONUT wins because it is applied second.
-            if (mbFullRollingStart)
-            {
-                SetBehaviourInline(lpCar, E_AI_BEHAVIOUR_ROLLING_START);
-            }
-            if (mbDonutStart)
-            {
-                SetBehaviourInline(lpCar, E_AI_BEHAVIOUR_DONUT);
+                if (GetPlayerDriver()->IsActive())                                           // :1902
+                {
+                    GetPlayerDriver()->ResetRacingLine();
+                    GetPlayerCar()->SetCurrentlyDrivenByPlayer(lpEvent->mbPlayerIsInControl);   // :1905
+                }
+                break;
             }
 
+            // The per-frame position and heading refresh for a car the AI is simulating out of range.
+            case AIModuleIO::E_EVENT_SET_UP_OUT_OF_RANGE_RACE_CAR:                           // 0x82798CC0
+            {
+                const AIModuleIO::SetUpOutOfRangeRaceCarEvent* lpEvent =
+                    static_cast<const AIModuleIO::SetUpOutOfRangeRaceCarEvent*>(lpBaseEvent);   // DWARF :1912
+                CGS_ASSERT_AT(lpEvent->meGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 && lpEvent->meGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                              "lpEvent->meGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 && lpEvent->meGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT",
+                              CGS_ARTIST_FILE, 1917);
 
-            break;
+                AICar* lpCar = GetAICar(lpEvent->meGlobalRaceCarIndex);                      // DWARF :1918
+                CGS_ASSERT_AT(lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE,
+                              "lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE", CGS_ARTIST_FILE, 1921);
+                CGS_ASSERT_AT(rw::math::vpu::IsValid(lpEvent->mPosition), "Invalid car position being passed", CGS_ARTIST_FILE, 1925);
+
+                lpCar->UpdateOutOfRangeData(lpEvent->mPosition, lpEvent->mAt, lpEvent->muSection, lpEvent->muNumberOfMedalsToUnlock);   // :1925
+                mBuzzBy.RequestResetBuzzTimers();
+                break;
+            }
+
+            case AIModuleIO::E_EVENT_ADD_CAR_TO_MODE:                                        // 0x82798DCC
+            {
+                const AIModuleIO::AddCarToCurrentModeEvent* lpEvent =
+                    static_cast<const AIModuleIO::AddCarToCurrentModeEvent*>(lpBaseEvent);   // DWARF :1935
+                AICar* lpAICar = GetAICar(lpEvent->meGlobalRaceCarIndex);                    // DWARF :1936
+                // DWARF :1937, deviating from the route is only permitted in a race.
+                bool lbDeviateFromRoute = false;
+                if (lpEvent->mbDeviateFromRoute && meDefaultAIRouteFindingStyle == E_ROUTE_FINDING_RACE)   // :1941
+                {
+                    lbDeviateFromRoute = true;
+                }
+                ERouteFindingStyle leRouteFindingStyle;                                      // DWARF :1938
+
+                if (lpAICar->IsPlayerCar())                                                  // :1947
+                {
+                    leRouteFindingStyle = meDefaultPlayerRouteFindingStyle;
+                }
+                else
+                {
+                    leRouteFindingStyle = meDefaultAIRouteFindingStyle;
+                }
+
+                lpAICar->OnModeStart(meSpeedSelectionMethod, lpEvent->miOpponentIndex, leRouteFindingStyle, lbDeviateFromRoute,
+                                     false, lpEvent->muDestinationAISection, lpEvent->mfProgressionRankAsRatio);   // :1963
+
+                if (mbFullRollingStart)                                                      // :1966
+                {
+                    lpAICar->OnRollingStart();                                               // :1968
+                }
+
+                if (mbDonutStart)                                                            // :1972
+                {
+                    lpAICar->SetBehaviour(E_AI_BEHAVIOUR_DONUT);
+                }
+                break;
+            }
+
+            default:
+                CGS_FAIL_STREAM_AT("Unknown RaceCar->AI management event: " << leEventType, CGS_ARTIST_FILE, 1983);
+                break;
         }
 
-        // ---- 7  E_EVENT_REMOVE_CAR_FROM_MODE  (asm 0x82798B70) -----------------------------
-        // The car leaves the mode and goes back to free-roam cruising: route invalidated + a fresh
-        // timestamp, mode flags cleared, aggression zeroed.
-        case AIModuleIO::E_EVENT_REMOVE_CAR_FROM_MODE:
-        {
-            const AIModuleIO::RemoveCarFromCurrentModeEvent* const lpRemoveCar =
-                static_cast<const AIModuleIO::RemoveCarFromCurrentModeEvent*>(lpEvent);
-
-            AICar* const lpCar = GetAICar(lpRemoveCar->meGlobalRaceCarIndex);
-
-            lpCar->mfWrongWayTime            = 0.0f;                                        // 0x82798B8C
-            InvalidateRouteInline(lpCar);                                                   // 0x82798B94/98
-            lpCar->meRouteFindingStyle       = E_ROUTE_FINDING_FREE_ROAM;                   // 0x82798B9C
-            lpCar->muDestinationSectionIndex = 0x7FFF;                                      // 0x82798BA0
-            ++lpCar->miRouteTimeStamp;                                                      // 0x82798BA4
-            lpCar->meSpeedSelectionMethod    = E_AI_SPEED_SELECTION_METHOD_FREE_ROAM;       // 0x82798BAC
-            SetBehaviourInline(lpCar, E_AI_BEHAVIOUR_CRUISING);                             // 0x82798B90/BB0/BBC
-            lpCar->mbIsInGameMode            = false;                                       // 0x82798BB4
-            lpCar->mbUseAIShortcuts          = 0;                                           // 0x82798BB8
-            lpCar->mbWantsAlternativeRoute   = 0;                                           // 0x82798BC0
-            lpCar->mAggressiveness.SetAggression(0.0f);                                     // 0x82798BC4/BC8
-
-
-            break;
-        }
-
-        // ---- default  (asm 0x82798E90) -----------------------------------------------------
-        default:
-            CGS_FAIL_STREAM_AT("Unknown RaceCar->AI management event: " << liType, CGS_ARTIST_FILE, 1983);
-            break;
-        }
-
-        liType = lpManagementQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);               // 0x82798F44
+        leEventType = static_cast<AIModuleIO::EEvent>(lpManagementQueue->GetNextEvent(lpBaseEvent, &lpBaseEvent, &liEventSize));   // :1987
     }
 }
 

@@ -3,6 +3,7 @@
 
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
 #include "BrnCommonTypes.h"   // Vector3 (rw::math::vpu alias)
+#include "GameSource/World/AI/BrnAIBoundaryLine.h"   // BoundaryLine (GetHNGLine indexes the array)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (GetAISection's header-inline assert)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // GetMiddle's streamed range assert
 
@@ -103,6 +104,18 @@ struct AISection
     // luPortalIndex against mu8NumPortals (+20) firing a streamed dev-assert on overrun,
     // then returns &mpaPortals[luPortalIndex] (Portal is a 20-byte struct).
     const Portal* GetPortal(u8 luPortalIndex) const;
+
+    // DWARF AISectionsData.h:362 / :365, header-inline (:894/:895): ARTIST inlines both in
+    // BrnAIDebugUtils::DrawSectionHNGGeometry (0x82774684..0x827746B8 and 0x827745DC).
+    const BoundaryLine* GetHNGLine(u16 luHNGLineIndex) const
+    {
+        CGS_ASSERT_AT(luHNGLineIndex < muNumNoGoLines, "luHNGLineIndex < muNumNoGoLines",
+                      "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 894);
+
+        return &mpaNoGoLines[luHNGLineIndex];
+    }
+    s32 GetHNGLineCount() const { return muNumNoGoLines; }
+    u8  GetPortalCount() const { return mu8NumPortals; }     // DWARF AISectionsData.h dump line 251
 
     // DWARF AISectionsData.h:311 / :314 (bodies :1109/:1110 and :1125/:1126), header-inline: ARTIST inlines both in
     // AIDebugComponent::DrawAISectionEdge (0x8277F48C..0x8277F508). The packed corner's second word is the ground Z.

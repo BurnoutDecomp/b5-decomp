@@ -182,6 +182,24 @@ namespace BrnAI
         static const u16 KU_COST_EMPTY     = 999;    // ClearSectionCache sth 0x3E7 -> mCachedSectionIndex
         static const s32 KI_DISTANCE_EMPTY = 9999;   // ClearSectionCache stw 0x270F -> mHardNoGoMap.miSectionIndex
     };
+
+    // @0x8276E090, DWARF BrnRacingLine.h:452 (PS3 inlines it from here into AIDriver::Prepare and InitialiseRacingLine);
+    // ARTIST keeps one shared copy, called at 0x82792CF8 and 0x82792E64. Per section it writes 9999 / 0 through
+    // HardNoGoMap::Prepare (0x8276E0B4 / 0x8276E0BC), 999 at +0xA8 and 0 at +0xAA, and clears the spread cursor on every pass.
+    inline void RacingLine::ClearSectionCache()
+    {
+        int32_t lu32SectionIndex;
+        for (lu32SectionIndex = 0; lu32SectionIndex < KI_RACING_LINE_MAX_AVAILABLE_SECTIONS; ++lu32SectionIndex)
+        {
+            const int32_t KI_CACHE_ENTRY_UNUSED = 999;                       // DWARF h:456
+            maSectionCache[lu32SectionIndex].mCachedSectionIndex = KI_CACHE_ENTRY_UNUSED;
+            maSectionCache[lu32SectionIndex].mbTargetUpToDate = false;
+            maSectionCache[lu32SectionIndex].mHardNoGoMap.Prepare(KI_NO_SECTION);
+            miSectionToSpread = 0;
+            miBackwardsStep = -1;
+            miHNGLineStart = 0;
+        }
+    }
 }
 
 #endif

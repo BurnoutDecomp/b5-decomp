@@ -60,7 +60,7 @@ public:
     //   return ModuleSingleBuffered::Prepare(this)
     // The console takes the handle BY VALUE in one 64-bit GPR (`ld r4, 0(...)` at the call
     // site) -- two 32-bit pointers packed; kept by value here for the same reason.
-    bool Prepare(CgsResource::ResourceHandle lHandle);
+    virtual bool Prepare(CgsResource::ResourceHandle lHandle);   // DWARF: virtual; AIModule::Prepare 0x8279819C..0x827981AC (vtbl+0x40)
 
     // ARTIST @0x82767E20 / @0x827750D0, DecFIGS .cpp:140 / :152.
     bool Release() ;

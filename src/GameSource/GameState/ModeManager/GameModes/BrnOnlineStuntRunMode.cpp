@@ -349,7 +349,7 @@ LightTriggerId OnlineStuntRunMode::GetBestStartGridID(LightTriggerId lLightTrigg
     for (liLightIndex = 0; liLightIndex < liNumLightsFound; ++liLightIndex)
     {
         const Vector3 lStartToTarget = rw::math::vpu::Normalize(lv3Reference - laLightPositions[liLightIndex]);
-        const f32     lfCurrentAngle = rw::math::vpu::AngleBetweenVectors(lStartToTarget, laLightDirections[liLightIndex]);
+        const f32     lfCurrentAngle = rw::math::vpu::Abs(rw::math::vpu::AngleBetweenVectors(lStartToTarget, laLightDirections[liLightIndex]));
 
         if (lfCurrentAngle < lfMinAngleFound)
         {

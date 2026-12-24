@@ -417,45 +417,33 @@ namespace BrnAI
     void AIDriver::Prepare(AISectionsData* lpSectionsData, s32 leRelatedActiveCarIndex,
                            CgsNumeric::Random* lpRandom)
     {
-        mpSectionsData = lpSectionsData;            // 0x1CE4
-        ResetAttribSysValues();
-        meRelatedActiveCarIndex = leRelatedActiveCarIndex; // 0x1CF4
-        mfPerpendicularTarget   = 0.0f;             // 0x1D48
-        mNearbyVehicles.Reset();                    // stw 0, 0x700(this)
-        mfHandBrake             = 0.0f;             // 0x1D30
-        mbWantToEnterDrift      = 0;                // 0x1D65
-        mActiveRouteTimeStamp   = 0;                // 0x1D5C
-        SetDriftState(E_DRIFT_STATE_NORMAL_DRIVING);   // stw 0, 0x1CEC(this)
+        mpSectionsData = lpSectionsData;                                   // PS3 :252
+        ResetAttribSysValues();                                            // :254
+        SetRelatedActiveCarIndex(leRelatedActiveCarIndex);
+        ClearNearbyVehicles();                                             // :256
+        SetPerpendicularTarget(0.0f);
+        DontDrift();                                                       // :264
+        SetDriftState(E_DRIFT_STATE_NORMAL_DRIVING);                       // :265
 
-        GetRacingLine().ClearSectionCache();           // mRacingLine.ClearSectionCache() (this+0xF20)
+        GetRacingLine().ClearSectionCache();                               // :269
+        GetRacingLine().SetInitialised(false);
+        GetRacingLine().mbCentreLineHereKnown = false;                     // :271
 
-        // stb 0, 0x1AF0 / 0x1AF1 == mRacingLine.mbIsInitialised / mbCentreLineHereKnown
-        // (RacingLine +0xBD0 / +0xBD1).
-        GetRacingLine().mbIsInitialised       = false;
-        GetRacingLine().mbCentreLineHereKnown = false;
+        // :274, the draw picks a spot between KF_CENTRE_LINE_AHEAD_CLOSE (0x820C3DDC) and _FAR (0x820C3DE0). The only other
+        // writer is AICar::OnModeStart's player-only pair (0x8277BEBC / 0x8277BEC4), the only reader is
+        // SteeringFan::IncludeCentreLineTracking (0x82786D00 / 0x82786D04).
+        GetRacingLine().SetCentreLineAhead(rw::math::vpu::Lerp(KF_CENTRE_LINE_AHEAD_CLOSE, KF_CENTRE_LINE_AHEAD_FAR, lpRandom->RandomFloat()));
 
-        // 0x82792D10..0x82792DB8: CgsNumeric::Random::RandomFloat(CLOSE, FAR) inlined on lpRandom
-        // (r30 = r6): lwz oldest +0x28 ; ld seed +0x20 ; lfsx f13 = ring[oldest] ; stwx
-        // ring[oldest] = 0x3F800000 | (oldSeed.hi >> 9) (inslwi 23,9) ; std seed*0x5851F42D4C957F2D
-        // + 1 ; stw (oldest+1)&7 ; fsubs t = f13 - 1.0 (flt_82001C98) ; then vsubfp FAR - CLOSE and
-        // vmaddfp (FAR - CLOSE)*t + CLOSE (raw fields vD=0 vA=12 vB=0 vC=13). CLOSE = flt_820C3DDC
-        // (0x3F7F5C29, 0.9975), FAR = 0x820C3DE0 (0x3F7C28F6, 0.985); the PS3 twin @0x9C30D4 names
-        // them KF_CENTRE_LINE_AHEAD_CLOSE / _FAR. The embedded RacingLine is r28 = this+0xF20:
-        //   0x82792DB0 stfs f13, 0xC04(r28)                    mfCentreLineAhead
-        //   0x82792DAC fsubs 1.0 - v ; 0x82792DB4 fdivs ; 0x82792DB8 stfs 0xC08(r28)  mfCentreLineAheadRecip
-        // The only other writer is AICar::OnModeStart's player-only pair (0x8277BEBC/0x8277BEC4),
-        // and the only reader is SteeringFan::IncludeCentreLineTracking (0x82786D00/0x82786D04).
-        GetRacingLine().SetCentreLineAhead(lpRandom->RandomFloat(KF_CENTRE_LINE_AHEAD_CLOSE, KF_CENTRE_LINE_AHEAD_FAR));
+        mActiveRouteTimeStamp = 0;                                         // :276
+        mSteeringFan.Prepare();                                            // :278
 
-        mSteeringFan.Prepare();                      // @0x82778E40
-
-        mfBoostTimeRemaining      = 0.0f;            // 0x1D44
-        mfPlayerTimeSinceCrash    = 0.0f;            // 0x1D34
-        mbBoosting                = 0;               // 0x1D6B
-        mfPlayerTimeSinceAIDriven = 0.0f;            // 0x1D38
-        mfPlayerSlowSpeedTime     = 0.0f;            // 0x1D58
-        SetAggressionVictimCar(0);             // 0x1CE8 -- mpAggressionVictim = NULL
-        meAggressionVictim        = -1;             // 0x1CF0 -- EGlobalRaceCarIndex victim = none
+        mfBoostTimeRemaining      = 0.0f;                                  // :280
+        mbBoosting                = 0;                                     // :281
+        mfPlayerTimeSinceCrash    = 0.0f;                                  // :283
+        mfPlayerTimeSinceAIDriven = 0.0f;                                  // :284
+        mfPlayerSlowSpeedTime     = 0.0f;                                  // :285
+        SetAggressionVictimCar(NULL);
+        SetAggressionVictim(-1);
     }
 
     // ================================================================================
@@ -544,6 +532,12 @@ namespace BrnAI
         }
 
         return liIterations;
+    }
+
+    // DWARF BrnAIDriver.cpp:401; no ARTIST copy, inlined everywhere.
+    AIAggression* AIDriver::GetAggression()
+    {
+        return &mAggression;
     }
 
     // ================================================================================
@@ -651,10 +645,10 @@ namespace BrnAI
             || mpCar->meRelativeLocation == E_RELATIVE_BEHIND_APPROACHING)                     // :600
             return eBiasMode_Race;
 
-        if (mpCar->mfScheduleOffset0 > 0.0f)                                                   // :607
+        if (mpCar->mafScheduleOffsets[E_GRAPH_TYPE_AHEAD] > 0.0f)                                                   // :607
         {
             const f32 lfCrashFactor = rw::math::vpu::Clamp(
-                (mpCar->mfScheduleOffset0 - KF_SCHEDULE_CRASH_OFFSET) * KF_SCHEDULE_CRASH_FACTOR, 0.0f, 1.0f);   // :609
+                (mpCar->mafScheduleOffsets[E_GRAPH_TYPE_AHEAD] - KF_SCHEDULE_CRASH_OFFSET) * KF_SCHEDULE_CRASH_FACTOR, 0.0f, 1.0f);   // :609
             if (mpCar->mfDistanceAheadOfPlayer > 0.0f
                 && mpCar->mfDistanceAheadOfPlayer < lfCrashFactor * KF_CRASH_DISTANCE)         // :611
                 return eBiasMode_RaceDangerous;
@@ -862,55 +856,54 @@ namespace BrnAI
     // ================================================================================
     void AIDriver::InitialiseRacingLine()
     {
-        AICar* lpCar = mpCar;
+        mbIsRacingLineInitialised = 0;                                     // PS3 :879
+        mbCurrentRouteComplete    = 0;                                     // :880
+        GetRacingLine().SetInitialised(false);                             // :881
+        GetRacingLine().miLastKnownSectionID = 0x7FFF;   // :882
 
-        mbIsRacingLineInitialised = 0;                        // stb 0, 0x1D68
-        mbCurrentRouteComplete    = 0;                        // stb 0, 0x1D6A
-        GetRacingLine().mbIsInitialised = false;              // stb 0, 0x1AF0
-        GetRacingLine().miLastKnownSectionID = 0x7FFF;        // stw 0x7FFF, 0x1B20 (RacingLine +0xC00)
+        const Route* lpRoute;                                              // DWARF :884
 
-        const Route* lpRoute = lpCar->GetRoute();
-        // v3[1282] / v3[1280]: meStatus (car+0x1408) != UNINITIALISED and miNodeCount > 0.
-        if (!(lpRoute->GetStatus() != Route::E_STATUS_UNINITIALISED && lpRoute->GetNodeCount() > 0))
-            return;
-
-        if (lpCar->miRouteTimeStamp != mActiveRouteTimeStamp)  // lwz 0x1528(car) vs 0x1D5C
+        if (mpCar->HasValidRoute())                                        // :887
         {
-            GetRacingLine().ClearSectionCache();               // @0x8276E090
-            GetRacingLine().mbIsInitialised = false;
-            mActiveRouteTimeStamp = lpCar->miRouteTimeStamp;
+            if (mpCar->miRouteTimeStamp != mActiveRouteTimeStamp)          // :893
+            {
+                GetRacingLine().ClearSectionCache();
+                GetRacingLine().SetInitialised(false);
+                mActiveRouteTimeStamp = mpCar->miRouteTimeStamp;           // :899
+            }
+
+            lpRoute = mpCar->GetRoute();
+            CGS_ASSERT_AT(lpRoute != NULL, "AI car doesn't have a route", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 905);
+
+            if (lpRoute->GetStatus() != Route::E_STATUS_UNINITIALISED)     // :908
+            {
+                miCurrentRacingLineNodeIndex = 0;                          // :915
+
+                mTargetRacingLinePos.SetZero();
+                mTargetRoadDir.SetZero();
+                mBrakingAnticipationPos.SetZero();
+                mBrakingRoadDir.SetZero();
+                mfAngleToBrakingTarget = 0.0f;                             // :922
+
+                const s32 liRouteNode = mpCar->GetNextRouteNodeIndex() - 2;   // DWARF :926
+
+                if (mpCar->meBehaviour == static_cast<EAIBehaviour>(4) && GetAggression()->IsTargetPosValid())   // :933
+                {
+                    GetRacingLine().mfSpreadDistance = K_ROAD_RAGE_SPREAD_HNG;   // :935, 25.0
+                }
+                else
+                {
+                    GetRacingLine().mfSpreadDistance = K_NORMAL_SPREAD_HNG;      // :939, 50.0
+                }
+
+                mRacingLineGenerator.InitialiseRacingLine(&GetRacingLine(), mpCar, liRouteNode, mpSectionsData);   // :947
+
+                mbIsRacingLineInitialised = 1;                             // :950
+                mSteeringTargetVector.SetZero();
+
+                CGS_ASSERT_AT(GetRacingLine().IsInitialised(), "Racing line not initialised properly", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 954);
+            }
         }
-
-        CGS_ASSERT_AT(lpCar != 0, "AI car doesn't have a route", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 905);   // :905
-
-        if (lpRoute->GetStatus() == Route::E_STATUS_UNINITIALISED)
-            return;
-
-        miCurrentRacingLineNodeIndex = 0;                      // stw 0, 0x1D60
-        mfAngleToBrakingTarget       = 0.0f;                   // stfs 0x1CFC
-
-        mTargetRacingLinePos.SetZero();                        // stvx 0x1C80
-        mBrakingAnticipationPos.SetZero();                     // stvx 0x1CA0
-        mBrakingRoadDir.SetZero();                             // stvx 0x1CB0
-        mTargetRoadDir.SetZero();                              // stvx 0x1C90
-
-        // this+7236 == mAggression.mbTargetPosValid (AIAggression +0x44).
-        if (lpCar->meBehaviour == static_cast<EAIBehaviour>(4) && GetAggression()->IsTargetPosValid())
-            GetRacingLine().mfSpreadDistance = K_ROAD_RAGE_SPREAD_HNG;   // 25.0 -> 0x1AEC
-        else
-            GetRacingLine().mfSpreadDistance = K_NORMAL_SPREAD_HNG;      // 50.0
-
-        // X360 @0x82792EE8..0x82792F30: r3 = this+0x1B30 (generator), r4 = this+0xF20 (line),
-        // r5 = mpCar (0x1CE0), r6 = mpCar->miNextRouteNodeIndex (car+0x1524) - 2,
-        // r7 = mpSectionsData (0x1CE4).
-        mRacingLineGenerator.InitialiseRacingLine(&GetRacingLine(), lpCar,
-                                                  lpCar->miNextRouteNodeIndex - 2,
-                                                  mpSectionsData);   // @0x8278FB20
-
-        mSteeringTargetVector.SetZero();                       // stvx 0x1C70
-        mbIsRacingLineInitialised = 1;                         // stb 1, 0x1D68
-
-        CGS_ASSERT_AT(GetRacingLine().mbIsInitialised, "Racing line not initialised properly", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 954);  // :954
     }
 
     // ================================================================================
@@ -960,22 +953,19 @@ namespace BrnAI
     void AIDriver::UpdateBrakingAnticipationData()
     {
         if (!FindPositionInFuture(mBrakingAnticipationPos, mBrakingRoadDir,
-                                  KF_BRAKING_ANTICIPATION_TIME,        // flt_82004D04 == 1.5
-                                  KF_BRAKING_MAX_LOOK_AHEAD_DIST,      // flt_820C41F0 == 75
-                                  KF_BRAKING_MIN_LOOK_AHEAD_DIST))     // flt_82004000 == 16
+                                  KF_BRAKING_ANTICIPATION_TIME,            // 1.5
+                                  KF_BRAKING_MAX_LOOK_AHEAD_DIST,          // 75
+                                  KF_BRAKING_MIN_LOOK_AHEAD_DIST))         // PS3 :1050, 16
         {
-            CGS_ASSERT_AT(mpCar != 0, "No car available", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1058);            // :1058
+            CGS_ASSERT_AT(mpCar != NULL, "No car available", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1058);
 
-            const Vector3 lUseful   = mpCar->GetUsefulDirection();  // @0x82770028
-            const Vector3 lPosition = mpCar->GetPosition();         // @0x8276B1F0
-
-            // Calibrated ARTIST 0x82796568..80: store all four lanes and
-            // call GetUsefulDirection a second time for the road direction.
-            mBrakingAnticipationPos.mV = __vaddfp(lPosition.mV, lUseful.mV);
-            mBrakingRoadDir.mV = mpCar->GetUsefulDirection().mV;
+            // The console copies the whole registers: X and Y (up) into the two lanes (0x82796570 / 0x82796580).
+            // DWARF: Vector2::operator=(VectorIntrinsicInParam), twice.
+            mBrakingAnticipationPos.mV = (GetCar()->GetPosition() + GetCar()->GetUsefulDirection()).mV;   // :1060
+            mBrakingRoadDir.mV = GetCar()->GetUsefulDirection().mV;        // :1061
         }
 
-        mBrakingRoadDir = rw::math::vpu::Normalize(mBrakingRoadDir);
+        mBrakingRoadDir = rw::math::vpu::Normalize(mBrakingRoadDir);       // :1064
     }
 
     // ================================================================================
@@ -1069,6 +1059,17 @@ namespace BrnAI
         }
     }
 
+    // DWARF BrnAIDriver.cpp:1200; no ARTIST copy, inlined in UpdateBehaviour (the materialised bool at 0x8279A728 and 0x8279A784).
+    bool AIDriver::SwapToFighting()
+    {
+        if (GetAggression()->IsSuitableForAggression())                    // PS3 :1202
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     // ====================================================================================
     // UpdateBehaviour @0x8279A680
     //
@@ -1093,75 +1094,66 @@ namespace BrnAI
     // ====================================================================================
     void AIDriver::UpdateBehaviour(f32 lfTimeStep, AICar* lpPlayerCar)
     {
-        AICar* lpThisCar = mpCar;
+        AICar* lpThisCar = GetCar();                                       // DWARF :1226
 
-        if (lpThisCar->IsCrashing())
+        if (lpThisCar->IsCrashing())                                       // PS3 :1228
         {
-            lpThisCar->mfBehaviourTimer    = 0.0f;                 // stfs 0x14E0
-            lpThisCar->mePreviousBehaviour = lpThisCar->meBehaviour;   // lwz 0x14B4 ; stw 0x14B8
-            lpThisCar->meBehaviour         = E_AI_BEHAVIOUR_CRASHING;   // stw 0x14B4, 7
+            lpThisCar->SetBehaviour(E_AI_BEHAVIOUR_CRASHING);
         }
 
-        switch (lpThisCar->meBehaviour)
+        switch (lpThisCar->meBehaviour)                                    // :1234
         {
             case 0:
             case 9:
             case 10:
-                mfStuckTime = 0.0f;                          // 0x1D04
+                ResetStuckTime();
                 break;
 
             case 1:
             case 2:
             case 8:
-                return;
+                break;
 
             case 3:
-                // lbz 0x1C60(this) == mAggression.mbIsSuitableForAggression (AIAggression +0x60).
-                // The X360 spells the test `(_cntlzw(byte) & 0x20) == 0`, which for a byte load
-                // is exactly "the byte is non-zero".
-                if (GetAggression()->IsSuitableForAggression())
+                if (SwapToFighting())                                      // :1256
                 {
-                    lpThisCar->mfBehaviourTimer    = 0.0f;                     // stfs 0x14E0
-                    lpThisCar->mePreviousBehaviour = E_AI_BEHAVIOUR_CRUISING;   // stw 0x14B8, 3
-                    lpThisCar->meBehaviour         = E_AI_BEHAVIOUR_FIGHTING;   // stw 0x14B4, 4
+                    lpThisCar->SetBehaviour(E_AI_BEHAVIOUR_FIGHTING);
                 }
-                if (meAggressionVictim != -1)   // lwz 0x1CF0 != -1
-                    GetAggression()->Update(lfTimeStep, GetAggressionVictimCar());
-                UpdateStuck(lfTimeStep);
+
+                if (meAggressionVictim != -1)                              // :1261
+                {
+                    GetAggression()->Update(lfTimeStep, GetAggressionVictimCar());   // :1263
+                }
+
+                UpdateStuck(lfTimeStep);                                   // :1267
                 break;
 
             case 4:
-                if (!GetAggression()->IsSuitableForAggression())
+                if (!SwapToFighting())                                     // :1273
                 {
-                    lpThisCar->mfBehaviourTimer    = 0.0f;
-                    lpThisCar->mePreviousBehaviour = E_AI_BEHAVIOUR_FIGHTING;   // stw 0x14B8, 4
-                    lpThisCar->meBehaviour         = E_AI_BEHAVIOUR_CRUISING;   // stw 0x14B4, 3
+                    lpThisCar->SetBehaviour(E_AI_BEHAVIOUR_CRUISING);
                 }
-                GetAggression()->Update(lfTimeStep, lpPlayerCar);
-                UpdateStuck(lfTimeStep);
+
+                GetAggression()->Update(lfTimeStep, lpPlayerCar);          // :1278
+                UpdateStuck(lfTimeStep);                                   // :1281
                 break;
 
             case 5:
-                UpdateQuickTurn();
+                UpdateQuickTurn();                                         // :1288
                 break;
 
             case 6:
-                DoSlowTurnBehaviour();
-                UpdateStuck(lfTimeStep);
+                DoSlowTurnBehaviour();                                     // :1294
+                UpdateStuck(lfTimeStep);                                   // :1295
                 break;
 
             case 7:
-                mfAccelerator = 0.0f;  mfBrake = 0.0f;
-                mfForcedSpeed = 0.0f;  mfHandBrake = 0.0f;
-                mbUseForcedSpeed = 0;  mbBoosting = 0;
-                mbWantToExitDrift = 0; mbWantToEnterDrift = 0;
-                UpdateSteeringAngle(0.0f);
-                mfStuckTime = 0.0f;
-                if (!lpThisCar->IsCrashing())
+                ClearAIControls();
+                UpdateSteeringAngle(0.0f);                                 // :1304
+                ResetStuckTime();
+                if (!lpThisCar->IsCrashing())                              // :1307
                 {
-                    lpThisCar->mfBehaviourTimer    = 0.0f;
-                    lpThisCar->mePreviousBehaviour = lpThisCar->meBehaviour;
-                    lpThisCar->meBehaviour         = E_AI_BEHAVIOUR_CRUISING;
+                    lpThisCar->SetBehaviour(E_AI_BEHAVIOUR_CRUISING);
                 }
                 break;
 
@@ -1287,6 +1279,22 @@ namespace BrnAI
         }
     }
 
+    // DWARF BrnAIDriver.cpp:1433 and :1505; no ARTIST copies, inlined in Prepare (0x82792CEC) and DoDrivingBehaviour (0x82799808).
+    void AIDriver::DontDrift()
+    {
+        mbWantToEnterDrift = 0;                                            // PS3 :1435, 0x1D65
+        mfHandBrake        = 0.0f;                                         // :1436, 0x1D30
+    }
+
+    void AIDriver::AttemptToSlowDownFromDrift()
+    {
+        mbUseForcedSpeed = 0;                                              // PS3 :1507, 0x1D66
+        mbBoosting       = 0;                                              // :1511, 0x1D6B
+        mfBrake          = 0.0f;                                           // :1512, 0x1D2C
+        mfAccelerator    = 0.0f;                                           // :1513, 0x1D28
+        mfHandBrake      = 0.0f;                                           // :1514, 0x1D30
+    }
+
     // ================================================================================
     // CheckForSpeedMatch @0x82793020
     //
@@ -1329,23 +1337,44 @@ namespace BrnAI
     // ================================================================================
     bool AIDriver::CheckForBoosting()
     {
-        const f32 lfSpeed = mpCar->GetSpeed();
+        const f32 lfCarSpeed = mpCar->GetSpeed();                          // DWARF :1574
 
-        if (mbUseForcedSpeed)                                              // lbz 0x1D66
+        if (mbUseForcedSpeed)                                              // PS3 :1577
         {
-            return lfSpeed > KF_FORCED_BOOST_SPEED                          // flt_8300D7A4 == 150 mph
-                || mfForcedSpeed > (KF_BOOST_TO_CLOSE_SPEED_GAP + lfSpeed); // flt_8300DB20 == 5 mph
+            if (lfCarSpeed > KF_FORCED_BOOST_SPEED)                        // :1580, flt_8300D7A4 == 150 mph
+            {
+                return true;
+            }
+
+            if (mfForcedSpeed > lfCarSpeed + KF_BOOST_TO_CLOSE_SPEED_GAP)  // :1586, flt_8300DB20 == 5 mph
+            {
+                return true;
+            }
+
+            return false;
         }
 
-        const f32 lfDesired = mfDesiredSpeed;                              // 0x1D10
-        if (lfSpeed < lfDesired && lfSpeed > KF_NO_BOOST_SPEED)            // flt_8300D81C == 40 mph
+        if (lfCarSpeed < mfDesiredSpeed && lfCarSpeed > KF_NO_BOOST_SPEED)   // :1596, flt_8300D81C == 40 mph
         {
-            return lfDesired > KF_ALWAYS_BOOST_SPEED                        // flt_8300D750 == 130 mph
-                || lfSpeed < (mfDesiredSpeed - KF_BOOST_UP_TO_DESIRED_SPEED_OFFSET);  // flt_8300DB24 == 50 mph
+            if (mfDesiredSpeed > KF_ALWAYS_BOOST_SPEED)                    // :1599, flt_8300D750 == 130 mph
+            {
+                return true;
+            }
+
+            if (lfCarSpeed < mfDesiredSpeed - KF_BOOST_UP_TO_DESIRED_SPEED_OFFSET)   // :1605, flt_8300DB24 == 50 mph
+            {
+                return true;
+            }
+
+            return false;
         }
 
-        // lwz 0x1C00(this) == mAggression.meAggressionState
-        return GetAggression()->GetAggressionState() == E_AI_AGGRESSION_STATE_SPURT_FORWARD;
+        if (GetAggression()->BoostWouldLookGood())                         // :1615
+        {
+            return true;
+        }
+
+        return false;                                                      // :1621
     }
 
     // ====================================================================================
@@ -1406,6 +1435,12 @@ namespace BrnAI
         }
     }
 
+    // DWARF BrnAIDriver.cpp:1699; no ARTIST copy, the `stw N, 0x1CEC(this)` stores.
+    void AIDriver::SetDriftState(EDriftState leState)
+    {
+        meDriftState = leState;
+    }
+
     // ================================================================================
     // DoDrivingBehaviour @0x82799660 .. 0x827998BC  (NO IDA export -- image bytes)
     //
@@ -1424,61 +1459,69 @@ namespace BrnAI
     // ================================================================================
     void AIDriver::DoDrivingBehaviour(f32 lfTimeStep)
     {
-        CalculateSteeringAngle(lfTimeStep);                       // 0x82799678
+        CalculateSteeringAngle(lfTimeStep);                                // PS3 :1718, 0x82799678
 
-        switch (GetDriftState())                                  // lwz 0x1CEC
+        switch (GetDriftState())                                           // :1720, lwz 0x1CEC
         {
-            case E_DRIFT_STATE_NORMAL_DRIVING:                    // 0x827996B0
-                CheckForSpeedMatch(lfTimeStep);
-                AttemptToDriveAtDesiredSpeed(lfTimeStep);
-                if (mpCar->mbIsDrifting)                      // lbz 0x1544
-                    SetDriftState(E_DRIFT_STATE_DRIFTING);
-                if (EstimateNeedForDrifting())
-                    SetDriftState(E_DRIFT_STATE_START_DRIFT);
-                Determine180Turn();
-                break;
+            case E_DRIFT_STATE_NORMAL_DRIVING:                             // 0x827996B0
+                CheckForSpeedMatch(lfTimeStep);                            // :1726
+                AttemptToDriveAtDesiredSpeed(lfTimeStep);                  // :1728
 
-            case E_DRIFT_STATE_START_DRIFT:                       // 0x82799710
-                CheckForSpeedMatch(lfTimeStep);
-                AttemptToDriveAtDesiredSpeed(lfTimeStep);
-                if (mpCar->mbIsDrifting)
+                if (mpCar->IsDrifting())                                   // :1731
                 {
-                    SetDriftState(E_DRIFT_STATE_DRIFTING);
-                    break;
+                    SetDriftState(E_DRIFT_STATE_DRIFTING);                 // :1733
                 }
-                if (!EstimateNeedForDrifting())
+
+                if (EstimateNeedForDrifting())                             // :1736
+                {
+                    SetDriftState(E_DRIFT_STATE_START_DRIFT);              // :1738
+                }
+
+                Determine180Turn();                                        // :1741
+                break;
+
+            case E_DRIFT_STATE_START_DRIFT:                                // 0x82799710
+                CheckForSpeedMatch(lfTimeStep);                            // :1749
+                AttemptToDriveAtDesiredSpeed(lfTimeStep);                  // :1750
+
+                if (mpCar->IsDrifting())                                   // :1754
+                {
+                    SetDriftState(E_DRIFT_STATE_DRIFTING);                 // :1757
+                }
+                else if (!EstimateNeedForDrifting())                       // :1759
                 {
                     SetDriftState(E_DRIFT_STATE_NORMAL_DRIVING);
-                    break;
                 }
-                StartDrift();
+                else
+                {
+                    StartDrift();                                          // :1771
+                }
                 break;
 
-            case E_DRIFT_STATE_DRIFTING:                          // 0x82799784
-            {
-                mbWantToEnterDrift = 1;                           // stb 1, 0x1D65
-                mbWantToExitDrift  = 0;                           // stb 0, 0x1D64
-                AttemptToDriveAtDesiredSpeedInDrift();
-                if (!mpCar->mbIsDrifting)
-                    SetDriftState(E_DRIFT_STATE_NORMAL_DRIVING);
+            case E_DRIFT_STATE_DRIFTING:                                   // 0x82799784
+                mbWantToEnterDrift = 1;                                    // :1781, 0x1D65
+                mbWantToExitDrift  = 0;                                    // :1782, 0x1D64
+                AttemptToDriveAtDesiredSpeedInDrift();                     // :1784
 
-                if (ExitDriftIfAlligned())                        // bool temp r30 @0x827997D0..D4
-                    SetDriftState(E_DRIFT_STATE_EXIT_DRIFTING);
+                if (!mpCar->IsDrifting())                                  // :1786
+                {
+                    SetDriftState(E_DRIFT_STATE_NORMAL_DRIVING);           // :1789
+                }
+
+                if (ExitDriftIfAlligned())                                 // :1792, bool temp r30 @0x827997D0..D4
+                {
+                    SetDriftState(E_DRIFT_STATE_EXIT_DRIFTING);            // :1795
+                }
                 break;
-            }
 
-            case E_DRIFT_STATE_EXIT_DRIFTING:                     // 0x827997F4
-                mfBrake            = 0.0f;   // 0x1D2C
-                mbUseForcedSpeed   = 0;      // 0x1D66
-                mfAccelerator      = 0.0f;   // 0x1D28
-                mbBoosting         = 0;      // 0x1D6B
-                mfHandBrake        = 0.0f;   // 0x1D30
-                mbDriftingRequired = 0;      // 0x1D67
-                mfAngleForDrift    = 0.0f;   // 0x1D4C
-                mbWantToEnterDrift = 0;      // 0x1D65
-                mbWantToExitDrift  = 1;      // 0x1D64
-                if (!mpCar->mbIsDrifting)
-                    SetDriftState(E_DRIFT_STATE_NORMAL_DRIVING);
+            case E_DRIFT_STATE_EXIT_DRIFTING:                              // 0x827997F4
+                AttemptToSlowDownFromDrift();                              // :1803
+                NoDriftRequired();                                         // :1804
+
+                if (!mpCar->IsDrifting())                                  // :1806
+                {
+                    SetDriftState(E_DRIFT_STATE_NORMAL_DRIVING);           // :1809
+                }
                 break;
 
             default:
@@ -1775,8 +1818,7 @@ namespace BrnAI
         Vector2 l2dTargetPos;                                    // DWARF :2105
         l2dTargetPos = GetTargetPosition();
         mSteeringTargetVector = l2dTargetPos - m2DCarPos;        // 0x1C70 (raw)
-        // HEADER LEAD: DWARF has rw::math::vpu::IsValid(Vector2) (BrnWorldAIUnity :5244); ARTIST 0x8277CED4..0x8277CF18 materialises it as a bool (91.1 with it).
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(mSteeringTargetVector.X()) && rw::math::vpu::IsValid(mSteeringTargetVector.Y()), "Invalid target vector", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2112);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mSteeringTargetVector), "Invalid target vector", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2112);
 
         // The SAME per-lane epsilon test on the delta (@0x8277CF48..0x8277CFE0), but here a
         // degenerate delta SKIPS the normalise AND the angle call entirely: the asm branches to
@@ -1792,19 +1834,19 @@ namespace BrnAI
         }
         mfCalculatedSteeringAngle = lfAngleToTarget;             // 0x1D50
 
-        // 4. PID controller (the drift controller while the car is drifting, else the normal
-        //    one). X360 @0x8277CE.. `addi r3, this, 0x1B98` vs `addi r3, this, 0x1B34`.
-        PIDController& lrPid = GetCar()->mbIsDrifting ? mPIDControllerDrift : mPIDController;
-        lrPid.Record(lfAngleToTarget, lfTimeStep);
-        const f32 lfPidOut = lrPid.GetOutput();
+        // 4. Each arm records and clamps its own controller (PS3 :2132..:2140; ARTIST 0x8277D080..0x8277D0C8 merges the tails).
+        //    fpu::Clamp<float> (DWARF) is the fsel ladder 0x8277D0B8..0x8277D0C4: a NaN output steers +1.0.
+        if (GetCar()->IsDrifting())
+        {
+            mPIDControllerDrift.Record(lfAngleToTarget, lfTimeStep);                                       // 0x1B98
+            mfPIDOutput = rw::math::fpu::Clamp(mPIDControllerDrift.GetOutput(), -1.0f, 1.0f);              // 0x1D54
+        }
+        else
+        {
+            mPIDController.Record(lfAngleToTarget, lfTimeStep);                                            // 0x1B34
+            mfPIDOutput = rw::math::fpu::Clamp(mPIDController.GetOutput(), -1.0f, 1.0f);
+        }
 
-        // 5. clamp(pidOut, -1, +1) -> mfPIDOutput; steer toward it. The X360 stores the PID
-        // output clamped DIRECTLY (asm: f0=flt_820037C8=-1.0; fsubs/fsel max(out,-1) then
-        // min(.,+1); stfs 0x1D54). There is NO negation of the PID output.
-        // fpu::Clamp<float> (DWARF) is the fsel ladder 0x8277D0B8..0x8277D0C4: a NaN output --
-        // and a NaN recorded error keeps the PID integral NaN for good -- steers +1.0 on the
-        // console. The old `if (< -1) ..; if (> 1) ..` passed the NaN on to the actuator.
-        mfPIDOutput = rw::math::fpu::Clamp(lfPidOut, -1.0f, 1.0f);   // 0x1D54
         UpdateSteeringAngle(mfPIDOutput);
     }
 
@@ -1831,26 +1873,21 @@ namespace BrnAI
     // lfMinSpeed*0.5 ). Returns the lerp v + (lfMinSpeed - v) * t (drops toward lfMinSpeed as the
     // proximity ref grows; asm @0x827708C4/0x827708C8: vsubfp minSpeed-v, vmaddfp (minSpeed-v)*t+v).
     // ====================================================================================
-    f32 AIDriver::ProximitySpeed(f32 lfMinSpeed)
+    f32 AIDriver::ProximitySpeed(f32 lfTopSpeed)
     {
-        // this+0x1A3C / +0x1A40 == mRacingLine.mfImmediateDistanceToTrafficImpact /
-        // mfImmmediateApproachSpeedOfTrafficAhead (RacingLine +0xB1C / +0xB20).
-        const f32 lfProxRef  = GetRacingLine().mfImmediateDistanceToTrafficImpact;
-        const f32 lfSpeedRef = GetRacingLine().mfImmmediateApproachSpeedOfTrafficAhead;
+        const f32 lfProximity = rw::math::fpu::Clamp((GetRacingLine().mfImmediateDistanceToTrafficImpact - K_PROXIMITY_CLOSE)
+                                                     / (K_PROXIMITY_FAR - K_PROXIMITY_CLOSE), 0.0f, 1.0f);          // DWARF :2179
 
-        const f32 lfProximity = rw::math::fpu::Clamp((lfProxRef - K_PROXIMITY_CLOSE)       // pooled 4.0 0x820C41C0
-                                             / (K_PROXIMITY_FAR - K_PROXIMITY_CLOSE),   // folded: * 0.25 (0x82003F40)
-                                             0.0f, 1.0f);
+        f32 lfSlowerThanTrafficAhead = mpCar->GetSpeed() - GetRacingLine().mfImmmediateApproachSpeedOfTrafficAhead
+                                     - K_PROXIMITY_SPEED_REDUCTION;                                                 // DWARF :2189
+        const f32 lfMinimumSpeed = lfTopSpeed * 0.5f;                                                               // DWARF :2193
+        if (lfSlowerThanTrafficAhead < lfMinimumSpeed)                                                              // :2195
+        {
+            lfSlowerThanTrafficAhead = lfMinimumSpeed;                                                              // :2197
+        }
 
-        const f32 lfSpeed = mpCar->GetSpeed();
-        f32 lfV = (lfSpeed - lfSpeedRef) - K_PROXIMITY_SPEED_REDUCTION;   // flt_8300DC34 == 10 mph
-        const f32 lfFloor = lfMinSpeed * 0.5f;    // flt_820C4168 == 0.5
-        if (lfV < lfFloor)
-            lfV = lfFloor;
-
-        // 0x827708C8 `vmaddfp v0, v13, v0, v12` (raw D,A,B,C: v0 = v13*v12 + v0 = (minSpeed - v) * t + v), ONE
-        // rounding (ROUNDING_RULE 3; the vsubfp at 0x827708C4 is rule 4).
-        return NativeVmxMadd(NativeVmxSub(lfMinSpeed, lfV), lfProximity, lfV);
+        const f32 lfProximityTopSpeed = rw::math::vpu::Lerp(lfSlowerThanTrafficAhead, lfTopSpeed, lfProximity);     // DWARF :2200
+        return lfProximityTopSpeed;                                                                                 // :2205
     }
 
     // ================================================================================
@@ -1875,6 +1912,15 @@ namespace BrnAI
                                                      lDummy, lrOutDirection) != false;   // ARTIST normalises the result (0x827931A8)
     }
 
+    // DWARF BrnAIDriver.cpp:2252; no ARTIST copy, inlined in DoDrivingBehaviour (0x8279981C).
+    void AIDriver::NoDriftRequired()
+    {
+        mfAngleForDrift    = 0.0f;                                         // PS3 :2254, 0x1D4C
+        mbDriftingRequired = 0;                                            // :2255, 0x1D67
+        mbWantToExitDrift  = 1;                                            // :2259, 0x1D64
+        mbWantToEnterDrift = 0;                                            // :2260, 0x1D65
+    }
+
     // ====================================================================================
     // ComputeRouteDirection @0x82766500
     //
@@ -1885,47 +1931,34 @@ namespace BrnAI
     // ====================================================================================
     bool AIDriver::ComputeRouteDirection(Vector2& lrOutDirection)
     {
-        AICar* lpCar = mpCar;
+        const AICar* lpAICar = mpCar;                                      // DWARF :2277
 
-        // 0x82766518..0x82766540: route validity == (meStatus (car+0x1408) != UNINITIALISED &&
-        // miNodeCount (car+0x1400) > 0) -- HasValidRoute(), `cmpwi r11,0 ; bgt`, strictly > 0.
-        const Route* lpRoute = lpCar->GetRoute();   // mRoute is the AICar's own base
-        if (!(lpRoute->GetStatus() != Route::E_STATUS_UNINITIALISED && lpRoute->GetNodeCount() > 0))
+        if (lpAICar->HasValidRoute())
         {
-            return false;
+            const Route* lpRoute = lpAICar->GetRoute();                    // DWARF :2281
+
+            // :2283, 0x82766548: a one-node route has no direction.
+            if (lpRoute->GetNodeCount() > 1)
+            {
+                const s32        liNextRouteNodeIndex = lpAICar->GetNextRouteNodeIndex();       // DWARF :2285
+                const RouteNode* lpNextNode = lpRoute->GetNode(liNextRouteNodeIndex);           // DWARF :2286
+                Vector2          lRouteVector;                                                  // DWARF :2287
+
+                if (liNextRouteNodeIndex > 0)                              // :2290
+                {
+                    lRouteVector = lpNextNode->GetPosition() - lpRoute->GetNode(liNextRouteNodeIndex - 1)->GetPosition();
+                }
+                else
+                {
+                    lRouteVector = lpRoute->GetNode(1)->GetPosition() - lpNextNode->GetPosition();
+                }
+
+                lrOutDirection = rw::math::vpu::Normalize(lRouteVector);   // :2298
+                return true;                                               // :2299
+            }
         }
 
-        // ⛔ ADDED 2026-09-04 (aiwave R7): the console then takes a SECOND, tighter bound the host
-        // was missing -- `0x82766544 lwz r11,0x1400(r30) ; 0x82766548 cmpwi cr6,r11,1 ;
-        // 0x8276654C ble cr6, loc_82766660` -- a one-node route returns false. Without it the
-        // liNextNode <= 0 arm below reads Route::GetNode(1) off the end of a single-node route.
-        if (lpRoute->GetNodeCount() <= 1)
-        {
-            return false;
-        }
-
-        const s32 liNextNode = lpCar->miNextRouteNodeIndex;   // lwz 0x1524(car)
-
-        const RouteNode* lpNext = lpRoute->GetNode(liNextNode);
-        const RouteNode* lpFrom;
-        const RouteNode* lpTo;
-        if (liNextNode <= 0)
-        {
-            lpFrom = lpNext;                 // node 0 -> aim at node 1
-            lpTo   = lpRoute->GetNode(1);
-        }
-        else
-        {
-            lpFrom = lpRoute->GetNode(liNextNode - 1);
-            lpTo   = lpNext;
-        }
-
-        const Vector2 lTo(lpTo->GetX(), lpTo->GetY());
-        const Vector2 lFrom(lpFrom->GetX(), lpFrom->GetY());
-        Vector2 lDir;
-        lDir.mV = __vsubfp(lTo.mV, lFrom.mV); // ARTIST 0x82766604
-        lrOutDirection = rw::math::vpu::Normalize(lDir);
-        return true;
+        return false;
     }
 
     // ================================================================================
@@ -2077,20 +2110,21 @@ namespace BrnAI
     // ================================================================================
     bool AIDriver::IsStuck()
     {
-        CGS_ASSERT_AT(mpCar != 0, "mpCar != NULL", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2519);                       // :2519
-
         f32 lfStuckTime = KF_AI_TIME_FOR_BEING_STUCK;                      // DWARF :2517, 5.0 (f31 loaded at 0x82766690, before the assert)
 
-        if (mpCar->GetRouteFindingStyle() != static_cast<ERouteFindingStyle>(0)
-            && mpCar->mfRaceTimer < KF_RACE_STUCK_FREE_TIME)               // flt_820C4150 == 10.0
+        CGS_ASSERT_AT(mpCar != NULL, "mpCar != NULL", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2519);
+
+        if (!mpCar->IsInFreeRoam() && mpCar->mfRaceTimer < KF_RACE_STUCK_FREE_TIME)   // :2522, flt_820C4150 == 10.0
         {
             return false;
         }
 
-        if (mpCar->IsPlayerCar() && !mpCar->mbIsDrivenByPlayer)
+        if (mpCar->IsPlayerCar() && !mpCar->IsDrivenByPlayer())            // :2527
+        {
             lfStuckTime = KF_PLAYER_TIME_FOR_BEING_STUCK;                  // flt_820C41FC == 0.75
+        }
 
-        return mbIsActive && mfStuckTime > lfStuckTime;                    // lbz 0x1D69, fcmpu 0x1D04
+        return mbIsActive && mfStuckTime > lfStuckTime;                    // :2533
     }
 
     // ================================================================================
@@ -2154,25 +2188,27 @@ namespace BrnAI
         CGS_ASSERT_AT(mNearbyVehicles.GetCount() <= NearbyVehicles::KI_MAX_NEARBY_VEHICLES,
                    "mNearbyVehicles.GetCount() <= KI_MAX_NEARBY_TRAFFIC", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2592);                // :2592
 
-        s32 liIndex;
-        if (mNearbyVehicles.miCount < NearbyVehicles::KI_MAX_NEARBY_VEHICLES)   // lwz 0x700
+        s32 lNewIndex;                                                          // DWARF :2594
+        if (mNearbyVehicles.IsFull())                                           // PS3 :2596
         {
-            liIndex = mNearbyVehicles.GetCount();
-            mNearbyVehicles.Next();
+            lNewIndex = GetIndexOfFurthestVehicle(lpEntity->mCentre);           // :2600, v1 = entity+16
+            if (lNewIndex == -1)                                                // :2602
+            {
+                return false;
+            }
         }
         else
         {
-            liIndex = GetIndexOfFurthestVehicle(lpEntity->mCentre);             // v1 = entity+16
-            if (liIndex == -1)
-                return false;
+            lNewIndex = mNearbyVehicles.GetCount();                             // :2610
+            mNearbyVehicles.Next();                                             // :2612
         }
 
-        NearbyVehicle* lpVehicle = mNearbyVehicles.GetVehiclePointer(liIndex);
+        NearbyVehicle* lpVehicle = mNearbyVehicles.GetVehiclePointer(lNewIndex);   // DWARF :2615
 
         lpVehicle->mCentre   = lpEntity->mCentre;                 // stvx v0, r3, 16
         lpVehicle->mVelocity = lpEntity->mVelocity;               // stvx v0, r0, r3
-        lpVehicle->meGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(-1);   // stw -1, +36
         lpVehicle->mType                = E_NEARBY_TRAFFIC;                       // stw  0, +32
+        lpVehicle->meGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(-1);   // stw -1, +36
 
         // DWARF :2624 laFlattenedCorners; the four lines are SetVerts inlined (ARTIST 0x8277D5CC..)
         Vector2 laFlattenedCorners[4];
@@ -2219,16 +2255,18 @@ namespace BrnAI
         Convert3DVectorTo2D(lpCar->GetPosition(), lCentrePos);       // the console re-fetches it (ARTIST 0x8277D7EC..14)
 
         s32 lNewIndex;                                              // DWARF :2680
-        if (mNearbyVehicles.miCount < NearbyVehicles::KI_MAX_NEARBY_VEHICLES)
+        if (mNearbyVehicles.IsFull())                               // PS3 :2682
         {
-            lNewIndex = mNearbyVehicles.GetCount();
-            mNearbyVehicles.Next();
+            lNewIndex = GetIndexOfFurthestVehicle(lCentrePos);      // :2686
+            if (lNewIndex == -1)                                    // :2688
+            {
+                return false;
+            }
         }
         else
         {
-            lNewIndex = GetIndexOfFurthestVehicle(lCentrePos);
-            if (lNewIndex == -1)
-                return false;
+            lNewIndex = mNearbyVehicles.GetCount();                 // :2696
+            mNearbyVehicles.Next();                                 // :2698
         }
 
         NearbyVehicle* lpNearby = mNearbyVehicles.GetVehiclePointer(lNewIndex);   // DWARF :2701
@@ -2239,16 +2277,23 @@ namespace BrnAI
             Convert3DVectorTo2D(lpCar->GetUsefulDirection(), lpNearby->mVelocity);   // stvx r31 (0x8277D910)
         else
             Convert3DVectorTo2D(lpCar->GetVelocity(), lpNearby->mVelocity);
-        lpNearby->mCentre = lCentrePos;                            // stvx v127, r31, 16
-
-        lpNearby->mType = lpCar->mbIsPlayer ? E_NEARBY_PLAYER : E_NEARBY_AI;      // stw +32 (2 / 1)
-        lpNearby->meGlobalRaceCarIndex =
-            static_cast<EGlobalRaceCarIndex>(lpCar->miRaceCarIndex);               // stw +36 (car+0x14C4)
 
         // DWARF :2715/:2716 local statics, built on first use (.bss 0x8300DC90 / 0x8300DC80, guard
         // bits 1 / 2 of 0x8300DCA0; 0x8277D8F8..0x8277D974).
         static const Vector2 K_BB_X_OFFSET(2.0f, 0.0f);
         static const Vector2 K_BB_Z_OFFSET(0.0f, 2.0f);
+
+        lpNearby->mCentre = lCentrePos;                            // PS3 :2719, stvx v127, r31, 16
+        if (lpCar->IsPlayerCar())                                  // :2721
+        {
+            lpNearby->mType = E_NEARBY_PLAYER;                     // :2723, stw +32
+        }
+        else
+        {
+            lpNearby->mType = E_NEARBY_AI;                         // :2727
+        }
+        lpNearby->meGlobalRaceCarIndex =
+            static_cast<EGlobalRaceCarIndex>(lpCar->miRaceCarIndex);   // stw +36 (car+0x14C4)
 
         // ARTIST 0x8277D9B4..D4 computes the four corners in full registers (DWARF :2733).
         Vector2 laFlattenedCorners[4];
@@ -2262,6 +2307,12 @@ namespace BrnAI
         lpNearby->maHNGLines[2].SetVerts(laFlattenedCorners[2], laFlattenedCorners[3]);
         lpNearby->maHNGLines[3].SetVerts(laFlattenedCorners[3], laFlattenedCorners[0]);
         return true;
+    }
+
+    // DWARF BrnAIDriver.cpp:2755; no ARTIST copy, inlined in Prepare (0x82792CE8).
+    void AIDriver::ClearNearbyVehicles()
+    {
+        mNearbyVehicles.Reset();
     }
 
     // ================================================================================
@@ -2378,6 +2429,18 @@ namespace BrnAI
         }
     }
 
+    // NearbyVehicles::GetCount @0x82766748, DWARF BrnAIDriver.cpp:2910.
+    s32 NearbyVehicles::GetCount() const
+    {
+        CGS_ASSERT_AT(miCount >= 0,
+            "miCount >= 0",
+                CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2912 /* ARTIST 0x8276677C */);
+        CGS_ASSERT_AT(miCount <= KI_MAX_NEARBY_VEHICLES,
+            "miCount <= KI_MAX_NEARBY_TRAFFIC",
+                CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2913 /* ARTIST 0x827667A4 */);
+        return miCount;
+    }
+
     // ================================================================================
     // NearbyVehicles::Next @0x827667D8
     //
@@ -2388,6 +2451,18 @@ namespace BrnAI
         CGS_ASSERT_AT(miCount >= 0, "miCount >= 0", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2921);
         CGS_ASSERT_AT(miCount < KI_MAX_NEARBY_VEHICLES, "miCount < KI_MAX_NEARBY_TRAFFIC", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2922);
         ++miCount;                                                                // stw 0x700
+    }
+
+    // DWARF BrnAIDriver.cpp:2934; no ARTIST copy, inlined in AddNearbyTrafficToAvoidance (0x8277D568..0x8277D584, the
+    // materialised bool) and AddNearbyAIToAvoidance (0x8277D800..0x8277D828).
+    bool NearbyVehicles::IsFull() const
+    {
+        if (miCount >= KI_MAX_NEARBY_VEHICLES)
+        {
+            return true;
+        }
+
+        return false;
     }
 
     // ================================================================================

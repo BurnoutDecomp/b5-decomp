@@ -5,26 +5,9 @@
 #include "rw/core/base/rwptr/ptrnative.h"              // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (FixUp / FixDown)
 #include "rw/rwcore_structs.h"                         // rw::Resource::GetMemoryResource (FixUp)
 
-// BrnAI::Portal::GetBoundaryLine @0x82764480.
-//
-// The X360 build:
-//   - reads mu8NumBoundaryLines (this+0x12, lbz) and asserts the requested index is
-//     below it ("lu8BoundryIndex < mu8NumBoundaryLines"; the baked d:\p4 file/line is
-//     dropped in favour of __FILE__/__LINE__ by CGS_ASSERT);
-//   - reads mpaBoundaryLines (this+0xC, lwz) and returns the element at the index:
-//     r3 = mpaBoundaryLines + 16 * index. BoundaryLine is a 16-byte line, so this is
-//     plain &mpaBoundaryLines[lu8BoundryIndex] (no raw pointer math needed).
+// BrnAI::Portal::GetBoundaryLine @0x82764480 is header-inline (BrnAIPortal.h).
 namespace BrnAI
 {
-    const BoundaryLine* Portal::GetBoundaryLine(u8 lu8BoundryIndex) const
-    {
-        CGS_ASSERT_AT(lu8BoundryIndex < mu8NumBoundaryLines,
-            "lu8BoundryIndex < mu8NumBoundaryLines",
-                "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 811 /* ARTIST 0x827644B0 */);
-
-        return &mpaBoundaryLines[lu8BoundryIndex];
-    }
-
     // Trivial position accessors (:256 / :259 / :262). AISection::GetMiddle @0x826771D0 uses
     // GetPositionY to lift the corner mean to the portal's height; the X360 inlines the
     // `lfs f0, 4(portal)` read, so these have no standalone symbol -- de-inlined here to the

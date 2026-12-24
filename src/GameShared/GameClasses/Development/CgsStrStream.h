@@ -322,6 +322,7 @@ namespace CgsDev
         StrStreamBase& operator<<(const char* lpcText);
         StrStreamBase& operator<<(s32 liValue);
         StrStreamBase& operator<<(f32 lfValue);
+        StrStreamBase& operator<<(bool lbValue);
 
         char* GetBuffer() { return macCharBuffer; }
 
@@ -335,6 +336,12 @@ namespace CgsDev
         virtual void Append(const char* lpcText);
 
     private:
+        static const char* KAC_SIMPLE_FLOAT;      // DWARF CgsStrStream.h:299
+        static const char* KAC_SIMPLE_VECTOR2;    // :300
+        static const char* KAC_SIMPLE_VECTOR3;    // :301
+        static const char* KAC_SIMPLE_VECTOR4;    // :302
+        static const char* KAC_SIMPLE_MATRIX33;   // :303
+        static const char* KAC_SIMPLE_MATRIX44;   // :304
         static const s32 KI_BUFFER_SIZE = 256;   // DWARF CgsStrStream.h:306
         char macCharBuffer[KI_BUFFER_SIZE];
     };
@@ -362,9 +369,25 @@ namespace CgsDev
         return StrStreamBase::operator<<(liValue);
     }
 
-    // DWARF CgsStrStream.h:1025, header-inline (no ARTIST out-of-line copy): the base's formatting.
+    // DWARF CgsStrStream.h:1025, header-inline (no ARTIST out-of-line copy): two decimals in decimal mode, the base's
+    // formatting otherwise (AIDebugComponent::DrawAIStatesOnCar 0x8277EE80..0x8277EEB0).
     inline StrStreamBase& SimpleStrStream::operator<<(f32 lfValue)
     {
-        return StrStreamBase::operator<<(lfValue);
+        if (meCurrentPrintMode == E_PRINTMODE_DECIMAL)
+        {
+            AppendFormat(KAC_SIMPLE_FLOAT, lfValue);
+        }
+        else
+        {
+            StrStreamBase::operator<<(lfValue);
+        }
+
+        return *this;
+    }
+
+    // DWARF `SimpleStrStream::operator<<(bool)` (BrnWorldAIUnity), header-inline: DrawAIStatesOnCar 0x8277F0E8..0x8277F118.
+    inline StrStreamBase& SimpleStrStream::operator<<(bool lbValue)
+    {
+        return StrStreamBase::operator<<(lbValue);
     }
 }

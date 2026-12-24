@@ -25,7 +25,7 @@ namespace BrnAI
 namespace
 {
     const s32 KI_AI_CAR_COUNT = 35;
-    const f32 KF_DEGREES_PER_RADIAN = 57.295780181884766f; // flt_820C3B48
+
 
     // K_WHITE / K_GREEN / K_BLUE: BrnAIDebugUtils.h (shared with the RaceBalancing component).
     // K_CYAN retired (no DWARF name): its 3 use(s) spell rw::RGBA(255, 255, 0, 255), the immediate the u32 constant gave
@@ -310,7 +310,7 @@ void ResetOnTrackDebugComponent::PushResetInfo(
     ResetEntry lEntry;
     lEntry.mRequest = *lpRequest;
     lEntry.mResult = *lpResult;
-    lEntry.mfAngle = acosf(lfClampedDot) * KF_DEGREES_PER_RADIAN;
+    lEntry.mfAngle = acosf(lfClampedDot) * rw::math::fpu::RADIANS_TO_DEGREES;   // 0x820C3B48
     lEntry.mfDistanceToPlayer = sqrtf(lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ);
     lEntry.miHngTestCount = miLastHngTestCount;
     lEntry.mbHasDriver = lpRequestCar->meCarState == E_AI_CAR_STATE_IN_RANGE;

@@ -46,7 +46,7 @@
 //   mCarAssetAttribKey     @+0x14D8 (5336)  :682  -- SetDriver `ld r4,0x14D8`
 //   mfPlaceOnTrackSpeed    @+0x150C (5388)  :695
 //   mfBuzzFrequencyRatio   @+0x1510 (5392)  :696  -- UpdateOutOfRangeData writes min(1, speed/130)
-//   mfScheduleOffset0      @+0x1518 (5400)  == mafScheduleOffsets[0] :698 (CalculateScheduleOffset out)
+//   mafScheduleOffsets     @+0x1518 (5400)  :698 (CalculateScheduleOffset out)
 //   muResetOnTrackSectionIndex @+0x1530 (5424) :706
 //   muResetOnTrackStartPortal  @+0x1538 (5432) :712
 //   muResetOnTrackEndPortal    @+0x1539 (5433) :713
@@ -99,6 +99,7 @@
 #include "GameSource/World/AI/BrnAIAggressiveness.h"   // BrnAI::Aggressiveness (embedded by value)
 #include "GameSource/World/AI/BrnAISharedConstants.h"  // BrnAI::ERouteFindingStyle, BrnAI::EAICarState, EAISpeedSelectionMethod, EPersonalityType
 #include "SharedClasses/AI/AISectionsResourceType.h"   // BrnAI::AISectionsData (full type: Update's callees index its sections), EResetSpeedType
+#include "GameSource/World/AI/RaceBalancing/BrnRaceBalancingRoute.h"   // GraphType (mafScheduleOffsets, GetScheduleOffset)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // the inline setters' streamed asserts
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"     // CgsDev::Log::gpDebugPrint (SetIsInJunkyard)
@@ -218,6 +219,9 @@ namespace BrnAI
         bool             IsAheadOfPlayer() const;             // DWARF BrnAICar.h:332 (== mbIsAheadOfPlayer @+0x153B)
         // DWARF BrnAICar.h:272, no ARTIST copy (AIDriver::SetAICar stores +0x14C8 in line, 0x8279643C).
         void             SetState(EAICarState leState) { meCarState = leState; }
+        f32              GetScheduleOffset(GraphType leGraphType) const { return mafScheduleOffsets[leGraphType]; }   // DWARF dump line 625, PS3 h:1361
+        s32              GetProximityIndex() const { return miProximityIndex; }          // DWARF dump line 628
+        bool             IsInJunkYard() const { return mbIsInJunkYard; }                 // DWARF (BrnWorldAIUnity call list)
         EAICarState      GetState() const { return meCarState; }                         // DWARF BrnAICar.h:275 (== meCarState @+0x14C8)
         f32              GetDistanceToCheckpoint() const { return mfDistanceToCheckpoint; }   // DWARF BrnAICar.h:346, header-inline (== mfDistanceToCheckpoint @+0x14F0; ExportCarData 0x8276EBF8 lfs)
         bool             IsInShortCut() const { return mbIsInShortcut; }                 // DWARF BrnAICar.h:128, header-inline (== mbIsInShortcut @+0x154C; ExportCarData 0x8276EC64 lbz)
@@ -239,11 +243,26 @@ namespace BrnAI
         // `lbz 0x1549 == 0` bool.
         bool IsOpponent() const { return miOpponentIndex != -1 && !mbIsPlayer; }
         void InvalidateRoute();                                                      // DWARF BrnAICar.h:388
+        void ResetTimeInInvalidSection();                                            // DWARF BrnAICar.h:611, BrnAICar.cpp:352
         void ClearAllSectionData();                                                  // DWARF BrnAICar.cpp:367
         void IncrementRouteNodeIndex();                                              // DWARF BrnAICar.cpp:1263
         void SetUnderCarSectionIndex(u16 lu16UnderCarSectionIndex);                  // DWARF BrnAICar.cpp:1326
         void SetCurrentSectionIndex(u16 lu16CurrentCarSectionIndex);                 // DWARF BrnAICar.cpp:1342
         void OnReachedCheckpoint(s32 liCheckpointIndex, u16 luDestinationAISectionIndex);   // DWARF BrnAICar.h:507
+        void OnFinishedMode(bool lbWinner);                                          // DWARF BrnAICar.cpp:556
+        void OnRollingStart();                                                       // DWARF BrnAICar.cpp:505
+        void OnModeEnd();                                                            // DWARF BrnAICar.cpp:586
+        void SetCurrentlyDrivenByPlayer(bool lbSetDrivenByPlayer);                   // DWARF BrnAICar.cpp:2317
+        void SetCarAssetAttribKey(u64 lKey) { mCarAssetAttribKey = lKey; }           // DWARF BrnAICar.h dump line 541
+        void OnCrossedFinishLine(const AICar* lpPlayerCar);                          // DWARF BrnAICar.cpp:522
+        // DWARF BrnAICar.h:447 / :454, header-inline (PS3 h:1229 and h:1242..:1247).
+        void SetSpeedSelectionMethod(EAISpeedSelectionMethod leMethod) { meSpeedSelectionMethod = leMethod; }
+        void SetRouteFindingStyle(ERouteFindingStyle leRouteFindingStyle)
+        {
+            InvalidateRoute();
+            ++miRouteTimeStamp;
+            meRouteFindingStyle = leRouteFindingStyle;
+        }
 
         // ---- accessors the RaceBalancingDebugComponent (debug HUD) reads (its own TU) ----------
         // The car's embedded route (mRoute is at AICar+0; the X360 passes the AICar pointer straight
@@ -286,6 +305,7 @@ namespace BrnAI
                    meCarState == E_AI_CAR_STATE_OUT_OF_RANGE;
         }
         bool IsCrashing() const { return mbIsCrashing; }      // DWARF BrnAICar.h:302 (== mbIsCrashing @+0x1542)
+        bool IsDrifting() { return mbIsDrifting; }            // DWARF BrnAICar.h dump line 406 (== mbIsDrifting @+0x1544)
 
         // ComputeDistanceToCheckpoint @ (separate TU; declare-only). Fills *lpfOutDistance with
         // this car's distance-to-checkpoint along the route; returns false when it cannot be
@@ -332,6 +352,7 @@ namespace BrnAI
             }
             return muDefaultSectionIndex;
         }
+        bool HasValidSection() const { return GetBestSectionIndex() != KI_INVALID_SECTION_INDEX; }   // DWARF h:634 / :886, inlined into NeedsNewRoute 0x82765F80
 
         // The destination section the route-request brain wrote (==muDestinationSectionIndex
         // @+0x1536; GenerateFreeRoamingDestination stores into it, the standard/alternative
@@ -357,17 +378,13 @@ namespace BrnAI
 
         // Inlined-away discriminators the route-request brain reads directly.
         ERouteFindingStyle GetRouteFindingStyle() const { return meRouteFindingStyle; }   // +0x14C0
-        // DWARF BrnAICar.h:510; header-inline (ARTIST has no copy: GetMaxOvertakeSpeed
-        // 0x8277162C inlines `cmpwi meRouteFindingStyle, 6`; PS3 body 0x9B8BE0 is the == test).
-        bool               IsInMarkedMan() const        { return meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN; }
-        // DWARF BrnAICar.h:513 / :516 / :519 / :522 / :525, header-inline (ARTIST has no copy; PS3 0x9B8C30 is
-        // IsInAggressiveGameMode == IsInRoadRage() || IsInMarkedMan()). Callers test the style through a
-        // materialised bool, e.g. UpdateAggressionStateFallPast 0x827939E0..0x827939F8 (cmpwi 2 / cmpwi 6, li 1 / li 0, clrlwi).
-        bool               IsInRoadRage() const         { return meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE; }
-        bool               IsInPursuit() const          { return meRouteFindingStyle == E_ROUTE_FINDING_PURSUIT; }
-        bool               IsInRace() const             { return meRouteFindingStyle == E_ROUTE_FINDING_RACE; }
-        bool               IsInFreeRoam() const         { return meRouteFindingStyle == E_ROUTE_FINDING_FREE_ROAM; }
-        bool               IsInAggressiveGameMode() const { return IsInRoadRage() || IsInMarkedMan(); }
+        // DWARF BrnAICar.h:510 / :513 / :516 / :519 / :522 / :525, defined at BrnAICar.cpp:2199..:2233.
+        bool               IsInMarkedMan() const;
+        bool               IsInRoadRage() const;
+        bool               IsInPursuit() const;
+        bool               IsInRace() const;
+        bool               IsInFreeRoam() const;
+        bool               IsInAggressiveGameMode() const;
         bool               IsDrivenByPlayer() const     { return mbIsDrivenByPlayer; }     // +0x154A
         s32                GetCurrentCheckpoint() const  { return miCurrentCheckpoint; }    // +0x1520
 
@@ -424,7 +441,16 @@ namespace BrnAI
         void UpdateOutOfRangeData(Vector3 lPosition, Vector3 lAtVector, u16 luSectionIndex,
                                   u8 luNumberOfMedalsToUnlock);                             // @0x8276F398 (DWARF :240)
         void SetDriver(AIDriver* lpDriver);                                                 // @0x8276EF20 (DWARF :125)
-        AIDriver* GetDriver() const { return mpDriver; }                                // DWARF :131 (inlined-away getter)
+        // DWARF :131, PS3 h:829..:831: a car has a driver only while it is in range (HandleManagementEvents 0x82798AB0..0x82798B28).
+        AIDriver* GetDriver() const
+        {
+            if (meCarState == E_AI_CAR_STATE_IN_RANGE)
+            {
+                return mpDriver;
+            }
+
+            return NULL;
+        }
         // @0x8276B2C0 (DWARF :532): header-inline, the asserts name this header (847 / 848).
         void SetDirection(Vector3 lDirection)
         {
@@ -508,8 +534,7 @@ namespace BrnAI
         f32 mfPlaceOnTrackSpeed;                        // +0x150C (5388) DWARF :695
         f32 mfBuzzFrequencyRatio;                       // +0x1510 (5392) DWARF :696 -- UpdateOutOfRangeData: min(1, sectionSpeed/130)
         f32 mfTimeInInvalidSection;                     // +0x1514 (5396) DWARF :697
-        f32 mfScheduleOffset0;                          // +0x1518 (5400) == mafScheduleOffsets[0] (DWARF :698) -- Update passes &mafScheduleOffsets[0] to CalculateScheduleOffset
-        f32 mfScheduleOffset1;                          // +0x151C (5404) == mafScheduleOffsets[1] (DWARF :698)
+        f32 mafScheduleOffsets[E_GRAPH_TYPE_COUNT];      // +0x1518 (5400) DWARF :698 -- Update passes &mafScheduleOffsets[0] to CalculateScheduleOffset
         s32 miCurrentCheckpoint;                        // +0x1520 (5408) DWARF :700
         s32 miNextRouteNodeIndex;                       // +0x1524 (5412) DWARF :701
         s32 miRouteTimeStamp;                           // +0x1528 (5416) DWARF :702
@@ -708,17 +733,34 @@ namespace BrnAI
 
     inline void AICar::SetIsInJunkyard(bool lbIsInJunkYard)
     {
-        if (CgsDev::Message::gxMessageFilterFlags & 1)
+        if (mbIsPlayer)                                                      // 0x82764ED8
         {
-            if (mbIsPlayer)
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
                 *CgsDev::Log::gpDebugPrint << "<AI> Player -> ";
-            else
+            }
+        }
+        else
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
                 *CgsDev::Log::gpDebugPrint << "<AI> AI -> ";
+            }
+        }
 
-            if (lbIsInJunkYard)
+        if (lbIsInJunkYard)                                                  // 0x82764F24
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
                 *CgsDev::Log::gpDebugPrint << "<AI> In junkyard\n";
-            else
+            }
+        }
+        else
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
                 *CgsDev::Log::gpDebugPrint << "<AI> Exit junkyard\n";
+            }
         }
 
         mbIsInJunkYard = lbIsInJunkYard;
@@ -730,13 +772,10 @@ namespace BrnAI
 
     inline void AICar::OnReachedCheckpoint(s32 liCheckpointIndex, u16 luDestinationAISectionIndex)
     {
-        InvalidateRoute();                                                   // 0x8278A698..0x8278A6A0
-        muDestinationSectionIndex = luDestinationAISectionIndex;             // 0x8278A6C8 sth 0x1536
-        miCurrentCheckpoint       = liCheckpointIndex + 1;                   // 0x8278A6B4 addi 1 / 0x8278A6CC stw 0x1520
-        mfDistanceToCheckpoint    = BrnWorld::KF_INVALID_DISTANCE;                       // 0x8278A6C0 stfs flt_82F302F4, 0x14F0
-        // 0x8278A694 `addi style,-1` / 0x8278A6A4 cntlzw / 0x8278A6BC extrwi 1,27 == (style == 1),
-        // stored as a byte at 0x8278A6D0 (stb 0x153D).
-        mbHasBlockCheckpoints     = (meRouteFindingStyle == E_ROUTE_FINDING_RACE) ? 1 : 0;
+        miCurrentCheckpoint       = liCheckpointIndex + 1;                   // PS3 h:1442, 0x8278A6CC stw 0x1520
+        muDestinationSectionIndex = luDestinationAISectionIndex;             // h:1443, 0x8278A6C8 sth 0x1536
+        mbHasBlockCheckpoints     = IsInRace();                              // h:1444, 0x8278A6D0 stb 0x153D
+        mfDistanceToCheckpoint    = BrnWorld::KF_INVALID_DISTANCE;           // h:1445, 0x8278A6C0 stfs flt_82F302F4, 0x14F0
     }
 
     // Pin every touched offset -- the compile gate fails if the slice ever drifts.
@@ -764,7 +803,6 @@ namespace BrnAI
     CGS_STATIC_ASSERT((offsetof(AICar, mfAlternativeRouteTimer) == 0x1500), "AICar::mfAlternativeRouteTimer @ +0x1500");
     CGS_STATIC_ASSERT((offsetof(AICar, mfMaxPlayerSpeed)     == 0x1504), "AICar::mfMaxPlayerSpeed @ +0x1504");
     CGS_STATIC_ASSERT((offsetof(AICar, mfTimeInInvalidSection) == 0x1514), "AICar::mfTimeInInvalidSection @ +0x1514");
-    CGS_STATIC_ASSERT((offsetof(AICar, mfScheduleOffset1)    == 0x151C), "AICar::mfScheduleOffset1 @ +0x151C");
     CGS_STATIC_ASSERT((offsetof(AICar, miCurrentCheckpoint)  == 0x1520), "AICar::miCurrentCheckpoint @ +0x1520");
     CGS_STATIC_ASSERT((offsetof(AICar, miNextRouteNodeIndex) == 0x1524), "AICar::miNextRouteNodeIndex @ +0x1524");
     CGS_STATIC_ASSERT((offsetof(AICar, miRouteTimeStamp)     == 0x1528), "AICar::miRouteTimeStamp @ +0x1528");
@@ -798,7 +836,7 @@ namespace BrnAI
     CGS_STATIC_ASSERT((offsetof(AICar, mfBuzzDistanceToPlayer) == 0x1508), "AICar::mfBuzzDistanceToPlayer @ +0x1508");
     CGS_STATIC_ASSERT((offsetof(AICar, mfPlaceOnTrackSpeed)  == 0x150C), "AICar::mfPlaceOnTrackSpeed @ +0x150C");
     CGS_STATIC_ASSERT((offsetof(AICar, mfBuzzFrequencyRatio) == 0x1510), "AICar::mfBuzzFrequencyRatio @ +0x1510");
-    CGS_STATIC_ASSERT((offsetof(AICar, mfScheduleOffset0)    == 0x1518), "AICar::mfScheduleOffset0 @ +0x1518");
+    CGS_STATIC_ASSERT((offsetof(AICar, mafScheduleOffsets)    == 0x1518), "AICar::mafScheduleOffsets @ +0x1518");
     CGS_STATIC_ASSERT((offsetof(AICar, muResetOnTrackSectionIndex) == 0x1530), "AICar::muResetOnTrackSectionIndex @ +0x1530");
     CGS_STATIC_ASSERT((offsetof(AICar, muResetOnTrackStartPortal) == 0x1538), "AICar::muResetOnTrackStartPortal @ +0x1538");
     CGS_STATIC_ASSERT((offsetof(AICar, muResetOnTrackEndPortal) == 0x1539), "AICar::muResetOnTrackEndPortal @ +0x1539");

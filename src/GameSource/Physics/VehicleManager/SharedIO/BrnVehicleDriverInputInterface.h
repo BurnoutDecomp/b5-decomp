@@ -196,6 +196,11 @@ namespace Vehicle
         {
             mDriverUpdateQueue.AddEvent<BrnTrafficDriverControls>(*lpDriverControls, E_DRIVER_TYPE_TRAFFIC);
         }
+        // DWARF; inlined in AIModule::ProcessAIVehicleInputs (0x82796028..0x82796034).
+        void UpdateAIDriver(const BrnAIDriverControls* lpDriverControls)
+        {
+            mDriverUpdateQueue.AddEvent<BrnAIDriverControls>(*lpDriverControls, E_DRIVER_TYPE_AI);
+        }
 
     private:
         // Compile-time layout oracle (never called): pins the X360-authoritative member offsets so

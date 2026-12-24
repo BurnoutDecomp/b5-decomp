@@ -64,8 +64,8 @@ namespace BrnAI
         void DrawBoundryLineWithY(CgsDev::Debug3DImmediateRender* lpRenderer,
                                   const BoundaryLine* lpLine,
                                   RGBA lColour,
-                                  const f32* lapfTopY,
-                                  const f32* lapfBottomY);
+                                  f32* lapfTopY,
+                                  f32* lapfBottomY);
 
         // @0x827745C8 -- draw the section's HNG (hard-no-go) boundary lines, windowed
         // KI_HNG_LINES_PER_FRAME at a time, with the optional one-line highlight.

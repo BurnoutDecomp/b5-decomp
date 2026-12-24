@@ -524,6 +524,17 @@ void AIAggression::SetSlowFallbackSpeed()
     }
 }
 
+// DWARF BrnAIAggression.cpp:677 (PS3 0x9B4FE4: state == 12); no ARTIST copy, inlined in AIDriver::CheckForBoosting (0x827706A4).
+bool AIAggression::BoostWouldLookGood()
+{
+    if (meAggressionState == E_AI_AGGRESSION_STATE_SPURT_FORWARD)
+    {
+        return true;
+    }
+
+    return false;
+}
+
 // BrnAI::AIAggression::UpdateAggressionStateFallPast @0x82793568.
 //
 // FALL_PAST handler: the AI deliberately drops behind the player. Forces speed-match
@@ -829,7 +840,7 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
             const f32 lfSeparation = GetLeadingSeparation(lpPlayerCar, mpCar);
 
             // `fcmpu lead, 0.0 ; bge -> 0x827967D8` @0x82796798/0x8279679C and, for a racer,
-            // `fcmpu mfScheduleOffset1, 0.0 ; bge -> 0x82796840` (PASSIVE) @0x827967E8/0x827967EC:
+            // `fcmpu mafScheduleOffsets[E_GRAPH_TYPE_BEHIND], 0.0 ; bge -> 0x82796840` (PASSIVE) @0x827967E8/0x827967EC:
             // both TAKEN on an unordered compare, so a NaN lead is "ahead" and a NaN schedule
             // offset goes PASSIVE (FX-AINAN2; the `>= 0` spellings sent both the other way). The
             // checkpoint test is `blt` @0x8279680C, which a NaN distance falls through, as `<` does.
@@ -848,7 +859,7 @@ void BrnAI::AIAggression::UpdateAggressionStateOutOfRange(const AICar* lpPlayerC
             {
                 if (IsInRace())                                             // PS3 :1086
                 {
-                    if (mpCar->mfScheduleOffset1 < 0.0f && !mpCar->IsNearRaceFinish())   // :1088, inlined 0x827967F0..0x82796818
+                    if (mpCar->mafScheduleOffsets[E_GRAPH_TYPE_BEHIND] < 0.0f && !mpCar->IsNearRaceFinish())   // :1088, inlined 0x827967F0..0x82796818
                     {
                         SetSlowFallbackSpeed();
                         SetState(E_AI_AGGRESSION_STATE_FALL_PAST, 8.0f);

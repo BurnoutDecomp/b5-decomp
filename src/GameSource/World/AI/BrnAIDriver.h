@@ -120,18 +120,8 @@ namespace BrnAI
         // :104 @0x82766748 -- the console body asserts before the load (BrnAIDriver.cpp:2912 /
         // :2913, `li r5, 0xB60` / `0xB61`); LineTestTrafficHNG inlines the same two asserts
         // (0x8277A910..0x8277A974). Restored 2026-09-23 (crash parity G07-D1).
-        s32  GetCount() const
-        {
-            // ARTIST compiled this body from BrnAIDriver.cpp (unity TU), so the tripwires carry
-            // that file and its lines rather than this header's.
-            CGS_ASSERT_AT(miCount >= 0,
-                "miCount >= 0",
-                    CGS_ARTIST_BRNAIDRIVER_FILE, 2912 /* ARTIST 0x8276677C */);
-            CGS_ASSERT_AT(miCount <= KI_MAX_NEARBY_VEHICLES,
-                "miCount <= KI_MAX_NEARBY_TRAFFIC",
-                    CGS_ARTIST_BRNAIDRIVER_FILE, 2913 /* ARTIST 0x827667A4 */);
-            return miCount;
-        }
+        s32  GetCount() const;                                          // BrnAIDriver.cpp:2910
+        bool IsFull() const;                                            // BrnAIDriver.cpp:2934
         void Reset()          { miCount = 0; }                          // :110 (inlined)
 
         // @0x827667D8 -- claim the next free slot. Both asserts are the console's
@@ -192,6 +182,11 @@ namespace BrnAI
         f32  DetermineDriftSteeringAngle(EDriftDirectionSelection leSelection); // @0x827931D0 (DWARF :371)
         bool FindFinalDriftDirection(Vector2& lrOutDirection);  // @0x82793138 (DWARF :473)
         bool ExitDriftIfAlligned();                             // DWARF :476 (inlined into DoDrivingBehaviour @0x82799660; no out-of-line copy)
+        // DWARF members ARTIST only inlines (UpdateBehaviour, DoDrivingBehaviour, Prepare); bodies in BrnAIDriver.cpp.
+        bool SwapToFighting();                                  // BrnAIDriver.cpp:1200
+        void DontDrift();                                       // BrnAIDriver.cpp:1433
+        void AttemptToSlowDownFromDrift();                      // BrnAIDriver.cpp:1505
+        void NoDriftRequired();                                 // BrnAIDriver.cpp:2252
         bool FindPositionInFuture(Vector2& lrOutPosition, Vector2& lrOutDirection,
                                   f32 lfTime, f32 lfMaxDistance, f32 lfMinDistance); // @0x82792F80 (DWARF :431)
         void StartDrift();                                      // @0x8277C870 (DWARF :295)
@@ -235,7 +230,7 @@ namespace BrnAI
         s32  GetRelatedActiveCarIndex() const { return meRelatedActiveCarIndex; }   // :216
         void SetRelatedActiveCarIndex(s32 leIndex) { meRelatedActiveCarIndex = leIndex; } // :220
         f32  GetCalcualtedSteeringAngle() const { return mfCalculatedSteeringAngle; }   // :318 (sic)
-        AIAggression*       GetAggression()       { return &mAggression; }          // :333
+        AIAggression*       GetAggression();                                        // :333, BrnAIDriver.cpp:401
         const AIAggression* GetAggression() const { return &mAggression; }
         RacingLine&         GetRacingLine()       { return mRacingLine; }
         RacingLineGenerator& GetRacingLineGenerator() { return mRacingLineGenerator; }  // :315
@@ -245,7 +240,7 @@ namespace BrnAI
         void SetPerpendicularTarget(f32 lfTarget) { mfPerpendicularTarget = lfTarget; } // :289
         f32  GetPerpendicularTarget() const       { return mfPerpendicularTarget; }     // :292
         const NearbyVehicles* GetNearbyVehicles() const { return &mNearbyVehicles; }    // :286
-        void ClearNearbyVehicles()                { mNearbyVehicles.Reset(); }           // :275
+        void ClearNearbyVehicles();                                                      // :275, BrnAIDriver.cpp:2755
 
         // DWARF :458 ClearAIControls -- the eight-store block Update / UpdateBehaviour /
         // CalculateCarControls emit inline (@0x8279B104..B128 etc.).
@@ -257,7 +252,7 @@ namespace BrnAI
             mfHandBrake   = 0.0f;  mbWantToEnterDrift = 0;
         }
         // DWARF :480 SetDriftState -- the `stw N, 0x1CEC(this)` stores.
-        void        SetDriftState(EDriftState leState) { meDriftState = leState; }
+        void        SetDriftState(EDriftState leState);                       // BrnAIDriver.cpp:1699
         EDriftState GetDriftState() const              { return meDriftState; }
 
         // ---- storage (declaration order == layout order; pinned by the static_asserts) ------
@@ -325,6 +320,11 @@ namespace BrnAI
         AICar* GetCar() const               { return mpCar; }
         Vector3 GetDirectVector3D();        // DWARF h:242, header-inline (body h:898, below)
         void   SetCar(AICar* lpCar)         { mpCar = lpCar; }
+        // DWARF BrnAIDriver.h, header-inline: PS3 h:726..:733, h:881 and h:962; inlined in
+        // AIModule::HandleManagementEvents (0x82798B50..0x82798B68, 0x82798B04..0x82798B2C, 0x82798C94).
+        void   Deactiveate(bool lbIsInGameMode);
+        EGlobalRaceCarIndex GetGlobalRaceCarIndex();
+        void   ResetRacingLine()            { mbIsRacingLineInitialised = 0; }
         s32    GetAggressionVictim() const  { return meAggressionVictim; }
         void   SetAggressionVictim(s32 li)  { meAggressionVictim = li; }
         AICar* GetAggressionVictimCar() const     { return mpAggressionVictimCar; }
@@ -434,6 +434,30 @@ namespace BrnAI
     CGS_STATIC_ASSERT((offsetof(AIDriver, mbIsActive)            == 0x1D69), "AIDriver::mbIsActive @ +0x1D69");
     CGS_STATIC_ASSERT((offsetof(AIDriver, mbCurrentRouteComplete) == 0x1D6A), "AIDriver::mbCurrentRouteComplete @ +0x1D6A");
     CGS_STATIC_ASSERT((offsetof(AIDriver, mbBoosting)           == 0x1D6B), "AIDriver::mbBoosting @ +0x1D6B");
+
+    inline void AIDriver::Deactiveate(bool lbIsInGameMode)
+    {
+        (void)lbIsInGameMode;   // DWARF's parameter; neither console reads it.
+
+        if (mpCar != NULL)                                                   // PS3 h:726
+        {
+            mpCar->SetState(E_AI_CAR_STATE_OUT_OF_RANGE);
+            mpCar = NULL;                                                    // h:729
+        }
+
+        mbIsRacingLineInitialised = 0;                                       // h:732
+        mbIsActive = 0;                                                      // h:733
+    }
+
+    inline EGlobalRaceCarIndex AIDriver::GetGlobalRaceCarIndex()
+    {
+        if (mpCar != NULL && mbIsActive)                                     // PS3 h:881
+        {
+            return mpCar->GetGlobalRaceCarIndex();
+        }
+
+        return E_GLOBAL_RACE_CAR_INDEX_INVALID;
+    }
 }
 
 #undef CGS_ARTIST_BRNAIDRIVER_FILE

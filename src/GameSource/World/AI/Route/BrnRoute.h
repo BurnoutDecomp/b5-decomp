@@ -56,6 +56,12 @@ struct Route
         E_STATUS_BLOCKED = 3,
     };
 
+    void Construct() // DecFIGS :113, PS3 h:256..:258; inlined in AIModule::OnModeStart 0x82791FB4
+    {
+        meStatus = E_STATUS_UNINITIALISED;
+        miNodeCount = 0;
+        miDefaultStartNode = 0;
+    }
     void Construct(const Route* lpRoute); // ARTIST 82767B28; DecFIGS :124
     bool Prepare(s32 liDefaultStartNode); // ARTIST 82767B98
     // DecFIGS BrnRoute.h:120. ARTIST OnModeEnd 0x8277BBE4–0x8277BBE8.

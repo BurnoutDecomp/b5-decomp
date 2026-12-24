@@ -289,6 +289,7 @@ public:
     // DWARF BrnAIModule.h:435, no ARTIST copy (every caller inlines it): the player's slot through
     // GetAICar (OnModeStartRacing 0x8276E58C..0x8276E590: lwzx mePlayerGlobalRaceCarIndex; bl GetAICar).
     AICar*          GetPlayerCar() { return GetAICar(mePlayerGlobalRaceCarIndex); }
+    AIDriver*       GetPlayerDriver() { return GetAIDriver(mePlayerActiveRaceCarIndex); }   // DWARF dump line 359; HandleManagementEvents 0x82798C58 / 0x82798C78
     AISectionsData* GetAISectionsData() const;            // BrnAI::AIModule::GetAISectionsData(this)
 
     // RenderHUD reads this scalar at 0x82796EDC and displays it as the difficulty percentage.
@@ -376,7 +377,17 @@ private:
 
 };
 
-// Free post-increment over the AI prepare-stage enum (DWARF BrnAIModule.h:417). X360 0x82765A10.
-AIModule::EPrepareStage operator++(AIModule::EPrepareStage& leEnumIndex, int);
+// Free post-increment over the AI prepare-stage enum (DWARF BrnAIModule.h:417), header-inline: AIModule::Prepare calls the
+// shared copy 0x82765A10 five times and inlines the last one (0x82798390..0x827983C0).
+inline AIModule::EPrepareStage operator++(AIModule::EPrepareStage& leEnumIndex, int)
+{
+    AIModule::EPrepareStage leOldValue = leEnumIndex;
+    leEnumIndex = static_cast<AIModule::EPrepareStage>(static_cast<int>(leEnumIndex) + 1);
+    CGS_ASSERT_AT(leEnumIndex <= AIModule::E_PREPARESTAGE_DONE,
+        "leEnumIndex <= AIModule::E_PREPARESTAGE_DONE",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModule.h", 418 /* ARTIST 0x82765A3C */);
+
+    return leOldValue;
+}
 AIModule::EReleaseStage operator++(AIModule::EReleaseStage& leEnumIndex, int);   // the release-stage twin
 }

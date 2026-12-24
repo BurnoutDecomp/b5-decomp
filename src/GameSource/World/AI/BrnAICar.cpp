@@ -397,9 +397,9 @@ namespace BrnAI
         mfMaxPlayerSpeed                = 0.0f;                                  // 0x827927CC stfs f31,0x1504
         mfRouteTimer                    = 0.0f;                                  // 0x827927D0 0x14EC
         muDestinationSectionIndex       = KI_INVALID_SECTION_INDEX;              // 0x827927D4 sth r10(0x7FFF),0x1536
-        mfScheduleOffset0               = 0.0f;                                  // 0x827927D8 0x1518
+        mafScheduleOffsets[E_GRAPH_TYPE_AHEAD]               = 0.0f;                                  // 0x827927D8 0x1518
         miCurrentCheckpoint             = 0;                                     // 0x827927DC stw r30,0x1520
-        mfScheduleOffset1               = 0.0f;                                  // 0x827927E0 0x151C
+        mafScheduleOffsets[E_GRAPH_TYPE_BEHIND]               = 0.0f;                                  // 0x827927E0 0x151C
         mbRouteRequested                = false;                                 // 0x827927E4 0x154D
         SetBuzzFrequencyRatio(0.0f);                                             // 0x827927E8 stfs 0x1510
 
@@ -471,8 +471,8 @@ namespace BrnAI
         mfDistanceToCheckpoint  = BrnWorld::KF_INVALID_DISTANCE;                                        // 0x14F0
         mfRouteTimer            = 0.0f;                                                     // 0x14EC
         mbIsInMasterRoute       = false;                                                    // 0x154E
-        mfScheduleOffset0       = 0.0f;                                                     // 0x1518
-        mfScheduleOffset1       = 0.0f;                                                     // 0x151C
+        mafScheduleOffsets[E_GRAPH_TYPE_AHEAD]       = 0.0f;                                                     // 0x1518
+        mafScheduleOffsets[E_GRAPH_TYPE_BEHIND]       = 0.0f;                                                     // 0x151C
         {
             const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
             mLastRoutePosition = lAggregateValue;
@@ -492,10 +492,14 @@ namespace BrnAI
     // 0x8278A69C `stw 0, 0x1408` and 0x8278A6A0 `stw 0, 0x1400`.
     void AICar::InvalidateRoute()
     {
-        Route* const lpThisRoute = GetRoute();
-        mfWrongWayTime           = 0.0f;                                     // 0x14F4 <- flt_82001CC0
-        lpThisRoute->meStatus    = Route::E_STATUS_UNINITIALISED;            // 0x1408
-        lpThisRoute->miNodeCount = 0;                                        // 0x1400
+        mRoute.Destruct();                                                   // PS3 BrnRoute.h:271 / :272: 0x1408, 0x1400
+        mfWrongWayTime = 0.0f;                                               // PS3 :338, 0x14F4 <- flt_82001CC0
+    }
+
+    // DWARF BrnAICar.cpp:352; no ARTIST copy, inlined in CheckForSectionChange (0x8277BFF8).
+    void AICar::ResetTimeInInvalidSection()
+    {
+        mfTimeInInvalidSection = 0.0f;
     }
 
     // DWARF BrnAICar.cpp:367; no ARTIST copy, inlined in OnModeStart (0x8277BE3C / 0x8277BE74).
@@ -503,6 +507,56 @@ namespace BrnAI
     {
         SetCurrentSectionIndex(KI_INVALID_SECTION_INDEX);                                   // :373
         mfWrongWayTime = 0.0f;                                                              // :374
+    }
+
+    // DWARF BrnAICar.cpp:522 (PS3 0x9BBE04); no ARTIST copy, inlined in AIModule::OnRaceCarReachedFinish (0x8277B904).
+    void AICar::OnCrossedFinishLine(const AICar* lpPlayerCar)
+    {
+        InvalidateRoute();                                                                  // PS3 :524
+
+        if (!mbIsPlayer)                                                                    // :526
+        {
+            if (IsInRace())                                                                 // :528
+            {
+                if (lpPlayerCar->IsInRace())                                                // :530
+                {
+                    SetRouteFindingStyle(E_ROUTE_FINDING_AVOID_PLAYER);
+                }
+                else
+                {
+                    SetRouteFindingStyle(E_ROUTE_FINDING_ALWAYS_STRAIGHT);
+                }
+            }
+
+            SetSpeedSelectionMethod(E_AI_SPEED_SELECTION_METHOD_FREE_ROAM);
+        }
+    }
+
+    // DWARF BrnAICar.cpp:505 (PS3 0x9C8144); no ARTIST copy.
+    void AICar::OnRollingStart()
+    {
+        SetBehaviour(E_AI_BEHAVIOUR_ROLLING_START);
+    }
+
+    // DWARF BrnAICar.cpp:556 (PS3 0x9C8160); no ARTIST copy, inlined in AIModule::OnModeFinished (0x8277B9E4).
+    void AICar::OnFinishedMode(bool lbWinner)
+    {
+        InvalidateRoute();                                                                  // PS3 :558
+
+        if (mbIsPlayer)                                                                     // :560
+        {
+            if (lbWinner)                                                                   // :563
+            {
+                SetBehaviour(E_AI_BEHAVIOUR_POST_RACE_WIN);
+            }
+            else
+            {
+                SetBehaviour(E_AI_BEHAVIOUR_POST_RACE_LOSE);
+            }
+
+            SetRouteFindingStyle(E_ROUTE_FINDING_FREE_ROAM);
+            SetSpeedSelectionMethod(E_AI_SPEED_SELECTION_METHOD_FREE_ROAM);
+        }
     }
 
     // ==================================================================================
@@ -609,6 +663,21 @@ namespace BrnAI
         mAggressiveness.SetAcclerationRateForSpeedMatch(1.0f);
     }
 
+    // DWARF BrnAICar.cpp:586 (PS3 0x9C8200); no ARTIST copy, inlined in AIModule::HandleManagementEvents (0x82798B70) and
+    // AIModule::OnModeEnd (0x8277BB08).
+    void AICar::OnModeEnd()
+    {
+        InvalidateRoute();                                                                  // PS3 :588
+        SetDestinationSectionIndex(KI_INVALID_SECTION_INDEX);
+        SetRouteFindingStyle(E_ROUTE_FINDING_FREE_ROAM);
+        SetSpeedSelectionMethod(E_AI_SPEED_SELECTION_METHOD_FREE_ROAM);
+        SetBehaviour(E_AI_BEHAVIOUR_CRUISING);
+        mbIsInGameMode          = false;                                                    // :594
+        mbUseAIShortcuts        = 0;                                                        // :595
+        mbWantsAlternativeRoute = 0;                                                        // :596
+        mAggressiveness.SetAggression(0.0f);                                                // :599
+    }
+
     // ==================================================================================
     // OnModeStartRacing @0x82765C50 -- the race-start gun: behaviour -> CRUISING (the inlined
     // SetBehaviour: previous <- current, timer <- 0) and the starting-race flag drops.
@@ -658,34 +727,43 @@ namespace BrnAI
     void AICar::CheckForSectionChange(f32 lfTimeStep, AISectionsData* lpAISectionsData,
                                       const Route* lpRoute)
     {
-        if (mbForceStandardRoute || mbIsCrashing || CurrentSectionIsOK())
+        if (mbForceStandardRoute)                                                           // PS3 :682
         {
-            mfTimeInInvalidSection = 0.0f;
+            ResetTimeInInvalidSection();
             return;
         }
 
-        if (MoveToSectionOnRoute(muBestSectionIndex, lpRoute))
+        if (mbIsCrashing)                                                                   // :688
         {
-            muDefaultSectionIndex  = muBestSectionIndex;
-            mfTimeInInvalidSection = 0.0f;
+            ResetTimeInInvalidSection();
             return;
         }
 
-        // mRoute.miNodeCount @+0x1400; miNextRouteNodeIndex @+0x1524.
-        const Route* lpThisRoute = GetRoute();
-        if (miNextRouteNodeIndex >= lpThisRoute->GetNodeCount())
-            mfTimeInInvalidSection = KF_MAX_TIME_IN_BAD_SECTION;
+        if (CurrentSectionIsOK())                                                           // :695
+        {
+            ResetTimeInInvalidSection();                                                    // :697
+            return;
+        }
 
-        const f32 lfNewTime = mfTimeInInvalidSection + lfTimeStep;
-        mfTimeInInvalidSection = lfNewTime;
+        if (MoveToSectionOnRoute(muBestSectionIndex, lpRoute))                              // :701
+        {
+            SetCurrentSectionIndex(muBestSectionIndex);                                     // :706
+            ResetTimeInInvalidSection();                                                    // :707
+            return;
+        }
+
+        if (miNextRouteNodeIndex >= GetRoute()->GetNodeCount())                             // :711
+        {
+            mfTimeInInvalidSection = KF_MAX_TIME_IN_BAD_SECTION;                            // :715
+        }
+
+        mfTimeInInvalidSection += lfTimeStep;                                               // :719
+
         // `fcmpu t, flt_82001C98 (1.0) ; blt` 0x8277C084/0x8277C088 skips only an ordered t < 1,
         // so a NaN dwell time drops the route (FX-AINAN2; `>=` kept it).
-        if (!(lfNewTime < KF_MAX_TIME_IN_BAD_SECTION))
+        if (!(mfTimeInInvalidSection < KF_MAX_TIME_IN_BAD_SECTION))                         // :721
         {
-            mfWrongWayTime = 0.0f;
-            Route* lpMutableRoute = GetRoute();
-            lpMutableRoute->meStatus     = Route::E_STATUS_UNINITIALISED;
-            lpMutableRoute->miNodeCount  = 0;
+            InvalidateRoute();                                                              // :724
         }
 
         (void)lpAISectionsData; // present in the signature; the X360 body does not read it here.
@@ -838,7 +916,7 @@ namespace BrnAI
 
             // 0x82799138  opponents only (miOpponentIndex != -1 && !mbIsPlayer)
             if (IsOpponent())
-                lpRaceBalancingManager->CalculateScheduleOffset(this, &mfScheduleOffset0);  // &mafScheduleOffsets[0] (+0x1518)
+                lpRaceBalancingManager->CalculateScheduleOffset(this, &mafScheduleOffsets[0]);  // &mafScheduleOffsets[0] (+0x1518)
         }
 
         const EAICarState leCarState = meCarState;                                          // 0x82799174 (read BEFORE the store below)
@@ -1262,61 +1340,42 @@ namespace BrnAI
     // ==================================================================================
     f32 AICar::CalcPersonalitySpeed(const AICar* lpPlayerCar)
     {
-        // NOTE: the X360 body reads the VELOCITY of the passed car (r27, the const AICar* arg),
-        // not `this` -- the speed being tracked is lpPlayerCar's.
-        //
-        // The cached "minimum personality speed" (X360 flt_8300DC68 guarded by dword_8300DC6C):
-        // computed once on first use, then reused. Modelled as a function-local one-time init.
-        static bool sbMinSpeedInitialised = false;
-        static f32  sfCachedMinSpeed = 0.0f;
+        f32 lfDesiredSpeed;                                                                 // DWARF :1485
 
         // X360 streams "Unknown relative position\n" into the assert buffer on a bad enum.
         CGS_ASSERT_STREAM_AT(meRelativeLocation != E_RELATIVE_UNKNOWN, "Unknown relative position\n", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1487);
 
-        const ELocationRelativeToPlayer leRelative = meRelativeLocation;
-        f32 lfSpeed;
-
-        if (meCarState != E_AI_CAR_STATE_IN_RANGE)
+        if (meCarState == E_AI_CAR_STATE_IN_RANGE)                                          // :1489
         {
-            // NOT IN_RANGE branch (X360 loc_8276F7BC).
-            if (leRelative == E_RELATIVE_BEHIND_APPROACHING ||
-                leRelative == E_RELATIVE_INFRONT_APPROACHING)
+            if (meRelativeLocation == E_RELATIVE_INFRONT_SEPARATING)                        // :1491
             {
-                const Vector3 lVelocity = lpPlayerCar->GetVelocity();
-                lfSpeed = std::sqrt(vpu::Dot(lVelocity, lVelocity)) + KF_OVERTAKE_FROM_BEHIND;
+                lfDesiredSpeed = CgsCore::KF_MPH_TO_MPS * 80.0f /* 0x82004A18 */;                            // :1494
             }
             else
             {
-                lfSpeed = CgsCore::KF_MPH_TO_MPS * 50.0f;
+                lfDesiredSpeed = vpu::Magnitude(lpPlayerCar->GetVelocity()) + KF_OVERTAKE_FROM_BEHIND;
+
+                // :1501, a function static (PS3 names it; ARTIST guard 0x8300DC6C, value 0x8300DC68).
+                static const f32 KF_MIN_FREE_ROAM_SPEED = CgsCore::KF_MPH_TO_MPS * 100.0f /* 0x820C3FAC */;
+                if (lfDesiredSpeed < KF_MIN_FREE_ROAM_SPEED)                                 // :1503
+                {
+                    lfDesiredSpeed = KF_MIN_FREE_ROAM_SPEED;
+                }
             }
-        }
-        else if (leRelative == E_RELATIVE_INFRONT_SEPARATING)
-        {
-            lfSpeed = CgsCore::KF_MPH_TO_MPS * 80.0f;
         }
         else
         {
-            const Vector3 lVelocity = lpPlayerCar->GetVelocity();
-            lfSpeed = std::sqrt(vpu::Dot(lVelocity, lVelocity)) + KF_OVERTAKE_FROM_BEHIND;
-
-            f32 lfMinSpeed;
-            if (sbMinSpeedInitialised)
+            if (meRelativeLocation == E_RELATIVE_BEHIND_APPROACHING || meRelativeLocation == E_RELATIVE_INFRONT_APPROACHING)   // :1511
             {
-                lfMinSpeed = sfCachedMinSpeed;
+                lfDesiredSpeed = vpu::Magnitude(lpPlayerCar->GetVelocity()) + KF_OVERTAKE_FROM_BEHIND;
             }
             else
             {
-                sbMinSpeedInitialised = true;
-                lfMinSpeed = CgsCore::KF_MPH_TO_MPS * 100.0f;
-                sfCachedMinSpeed = lfMinSpeed;
+                lfDesiredSpeed = CgsCore::KF_MPH_TO_MPS * 50.0f /* 0x820C4244 */;                            // :1521
             }
-            if (lfSpeed < lfMinSpeed)
-                lfSpeed = lfMinSpeed;
         }
 
-        // Final clamp: min(KF_MAXIMUM_PERSONALITY_SPEED, max(KF_MINIMUM_PERSONALITY_SPEED, lfSpeed)).
-        f32 lfClamped = (KF_MINIMUM_PERSONALITY_SPEED >= lfSpeed) ? KF_MINIMUM_PERSONALITY_SPEED : lfSpeed;
-        return (KF_MAXIMUM_PERSONALITY_SPEED >= lfClamped) ? lfClamped : KF_MAXIMUM_PERSONALITY_SPEED;
+        return rw::math::fpu::Clamp(lfDesiredSpeed, KF_MINIMUM_PERSONALITY_SPEED, KF_MAXIMUM_PERSONALITY_SPEED);   // :1526
     }
 
     // ==================================================================================
@@ -1545,32 +1604,33 @@ namespace BrnAI
     // ==================================================================================
     void AICar::UpdateRelativePositionToPlayer(const AICar* lpPlayerCar)
     {
-        const Vector3 lThisPos   = GetPosition();
-        const Vector3 lPlayerPos = lpPlayerCar->GetPosition();
-        const Vector3 lPlayerDir = lpPlayerCar->GetDirection();
+        const Vector3 lRelativePosition = lpPlayerCar->GetPosition() - GetPosition();       // DWARF :1774
+        f32 lfAheadness = vpu::Dot(lRelativePosition, lpPlayerCar->GetDirection());         // DWARF :1778
 
-        const f32 lfForwardSep = vpu::Dot(lPlayerPos - lThisPos, lPlayerDir);
-
-        s32 liRelative;
-        if (!(lfForwardSep > 0.0f))                                // ble 0x8276FB18
+        if (lfAheadness > 0.0f)                                                             // :1780, ble 0x8276FB18
         {
-            const Vector3 lPlayerDir2 = lpPlayerCar->GetDirection();
-            const Vector3 lThisDir    = GetDirection();
-            const f32 lfFacingDot = vpu::Dot(lThisDir, lPlayerDir2);
-            liRelative = E_RELATIVE_INFRONT_SEPARATING;            // 3
-            if (!(lfFacingDot > 0.0f))                             // bgt 0x8276FB94 keeps 3
-                liRelative = E_RELATIVE_INFRONT_APPROACHING;       // 2
+            lfAheadness = vpu::Dot(GetDirection(), lpPlayerCar->GetDirection());
+            if (lfAheadness > 0.0f)                                                         // :1786, ble 0x8276FB4C
+            {
+                meRelativeLocation = E_RELATIVE_BEHIND_APPROACHING;
+            }
+            else
+            {
+                meRelativeLocation = E_RELATIVE_BEHIND_SEPARATING;
+            }
         }
         else
         {
-            const Vector3 lPlayerDir2 = lpPlayerCar->GetDirection();
-            const Vector3 lThisDir    = GetDirection();
-            const f32 lfFacingDot = vpu::Dot(lThisDir, lPlayerDir2);
-            liRelative = !(lfFacingDot > 0.0f) ? E_RELATIVE_BEHIND_SEPARATING   // 1 (ble 0x8276FB4C)
-                                               : E_RELATIVE_BEHIND_APPROACHING; // 0
+            lfAheadness = vpu::Dot(GetDirection(), lpPlayerCar->GetDirection());
+            if (lfAheadness > 0.0f)                                                         // :1803, bgt 0x8276FB94
+            {
+                meRelativeLocation = E_RELATIVE_INFRONT_SEPARATING;
+            }
+            else
+            {
+                meRelativeLocation = E_RELATIVE_INFRONT_APPROACHING;
+            }
         }
-
-        meRelativeLocation = static_cast<ELocationRelativeToPlayer>(liRelative);
     }
 
     // ==================================================================================
@@ -1589,85 +1649,77 @@ namespace BrnAI
     bool AICar::ComputeDistanceToCheckpoint(const AISectionsData* lpAISectionsData,
                                             const AICar* lpPlayerCar, f32* lpfOutDistance) const
     {
-        bool         lbFound = false;
-        const Route* lpRoute = 0;
-        s32          liNode  = 0;
+        f32          lfDistance = 0.0f;                                                     // DWARF :1894
+        s32          liRouteNodeIndex;                                                      // DWARF :1895
+        bool         lbRouteFound = false;                                                  // DWARF :1896
+        const Route* lpRoute = NULL;                                                        // DWARF :1897
+        const Route* lpPlayerRoute;                                                         // DWARF :1898
 
-        // 0x8277C158..0x8277C1D0  search the player's route for this car's best section
-        if (!mbIsPlayer && lpPlayerCar != 0 && lpPlayerCar->GetRoute()->GetNodeCount() > 1)
+        // :1901, search the player's route for this car's best section (0x8277C158..0x8277C1D0).
+        if (!mbIsPlayer && lpPlayerCar != NULL && lpPlayerCar->GetRoute()->GetNodeCount() > 1)
         {
-            const u16    luSection     = GetBestSectionIndex();
-            const Route* lpPlayerRoute = lpPlayerCar->GetRoute();
-            for (liNode = 0; liNode < lpPlayerRoute->GetNodeCount(); ++liNode)
+            const u16 luBestSectionIndex = GetBestSectionIndex();                           // DWARF :1903
+            lpPlayerRoute = lpPlayerCar->GetRoute();
+            for (liRouteNodeIndex = 0; liRouteNodeIndex < lpPlayerRoute->GetNodeCount(); ++liRouteNodeIndex)
             {
-                if (lpPlayerRoute->GetNode(liNode)->GetSectionIndex() == luSection)
+                if (lpPlayerRoute->GetNode(liRouteNodeIndex)->GetSectionIndex() == luBestSectionIndex)
                 {
-                    lbFound = true;
+                    lbRouteFound = true;
                     lpRoute = lpPlayerRoute;
                     break;
                 }
             }
         }
 
-        // 0x8277C1EC  fall back to this car's own route at its next node
-        if (!lbFound && GetRoute()->GetNodeCount() > 1)
+        // :1917, fall back to this car's own route at its next node (0x8277C1EC).
+        if (!lbRouteFound && GetRoute()->GetNodeCount() > 1)
         {
-            liNode  = miNextRouteNodeIndex;
+            liRouteNodeIndex = miNextRouteNodeIndex;
             lpRoute = GetRoute();
-            lbFound = true;
+            lbRouteFound = true;
         }
 
-        if (!lbFound)                                                                       // 0x8277C214
-            return false;
-
-        CGS_ASSERT_AT(lpRoute != 0, "lpRoute != NULL", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1927);                                        // :1927
-
-        const RouteNode* lpNode = lpRoute->GetNode(liNode);                                 // 0x8277C24C
-        f32 lfSegX;
-        f32 lfSegZ;
-        if (liNode <= 0)
+        if (lbRouteFound)
         {
-            const RouteNode* lpNext = lpRoute->GetNode(1);                                  // 0x8277C27C
-            lfSegX = lpNode->GetX() - lpNext->GetX();                                       // node0 - node1
-            lfSegZ = lpNode->GetY() - lpNext->GetY();
+            CGS_ASSERT_AT(lpRoute != NULL, "lpRoute != NULL", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1927);
+
+            const RouteNode* lpNextNode = lpRoute->GetNode(liRouteNodeIndex);               // DWARF :1929
+            Vector2 lRouteVector;                                                           // DWARF :1930
+            Vector2 lCarVector;                                                             // DWARF :1931
+            Vector2 lRouteDirection;                                                        // DWARF :1932
+            f32     lProjectedDistance;                                                     // DWARF :1933
+
+            if (liRouteNodeIndex > 0)                                                       // :1936
+            {
+                lRouteVector = lpRoute->GetNode(liRouteNodeIndex - 1)->GetPosition() - lpNextNode->GetPosition();
+            }
+            else
+            {
+                lRouteVector = lpNextNode->GetPosition() - lpRoute->GetNode(1)->GetPosition();
+            }
+
+            lRouteDirection = vpu::Normalize(lRouteVector);
+            lCarVector = Vector2(mPosition.X(), mPosition.Z()) - lpNextNode->GetPosition();
+            lProjectedDistance = rw::math::vpu::Max<f32>(0.0f, vpu::Dot(lCarVector, lRouteDirection));
+            lfDistance = lpNextNode->GetDistanceLeft() + lProjectedDistance;                // :1951
+
+            // :1954, a partial route: add the flat gap from its last node to the destination section.
+            if (lpRoute->GetStatus() == Route::E_STATUS_PARTIAL && muDestinationSectionIndex != KI_INVALID_SECTION_INDEX)
+            {
+                lRouteVector = BrnMath::Flatten(lpAISectionsData->GetAISection(muDestinationSectionIndex)->GetMiddle())
+                             - lpRoute->GetNode(lpRoute->GetNodeCount() - 1)->GetPosition();
+                lfDistance += vpu::Magnitude(lRouteVector);
+            }
         }
-        else
+
+        if (lbRouteFound)                                                                   // 0x8277C488
         {
-            const RouteNode* lpPrev = lpRoute->GetNode(liNode - 1);                         // 0x8277C2AC
-            lfSegX = lpPrev->GetX() - lpNode->GetX();                                       // prev - node
-            lfSegZ = lpPrev->GetY() - lpNode->GetY();
+            // `fcmpu f31, 0.0 ; bge` 0x8277C490/0x8277C494 skips the assert on an unordered compare.
+            CGS_ASSERT_AT(!(lfDistance < 0.0f), "lfDistance >= 0.0f", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1966);
+            *lpfOutDistance = lfDistance;                                                   // :1967
         }
 
-        // 0x8277C2F0..0x8277C3B8  along = max(0, dot2D(pos.xz - node, seg / |seg|))
-        const f32 lfToNodeX = mPosition.X().GetFloat() - lpNode->GetX();
-        const f32 lfToNodeZ = mPosition.Z().GetFloat() - lpNode->GetY();
-        const f32 lfInvSegLength = 1.0f / std::sqrt(lfSegX * lfSegX + lfSegZ * lfSegZ);      // vrsqrtefp + 2 refinements, no zero guard
-        f32 lfAlong = (lfToNodeX * lfSegX + lfToNodeZ * lfSegZ) * lfInvSegLength;
-        if (-lfAlong >= 0.0f)                                                               // fneg / fsel -> 0
-            lfAlong = 0.0f;
-        f32 lfDistance = lfAlong + lpNode->GetDistanceToCheckpoint();                       // fadds f31,f0,f13(node+8)
-
-        // 0x8277C3BC  partial route: add the flat gap from the last node to the destination
-        if (lpRoute->GetStatus() == Route::E_STATUS_PARTIAL &&
-            muDestinationSectionIndex != KI_INVALID_SECTION_INDEX)
-        {
-            // AISectionsData::GetMiddle(dest) is inlined on the console as
-            // GetAISection(dest)->GetMiddle() (0x8277C3D0 / 0x8277C3DC), then BrnMath::Flatten.
-            const AISection* lpDestination = lpAISectionsData->GetAISection(muDestinationSectionIndex);
-            const Vector2 lMiddle = BrnMath::Flatten(lpDestination->GetMiddle());           // 0x8277C3E4
-            const RouteNode* lpLast = lpRoute->GetNode(lpRoute->GetNodeCount() - 1);        // 0x8277C3F8
-            const f32 lfGapX = lMiddle.mV.x - lpLast->GetX();
-            const f32 lfGapZ = lMiddle.mV.y - lpLast->GetY();
-            const f32 lfGapSq = lfGapX * lfGapX + lfGapZ * lfGapZ;
-            // vcmpeqfp v12, 0, lenSq @0x8277C44C ; vsel v0, lenSq*rsqrt, 0, mask @0x8277C478: only an
-            // EXACT zero selects 0, a NaN gap stays NaN (FX-AINAN2; `lenSq > 0 ? .. : 0` gave 0).
-            lfDistance = lfDistance + ((lfGapSq == 0.0f) ? 0.0f : std::sqrt(lfGapSq));
-        }
-
-        // `fcmpu f31, 0.0 ; bge` 0x8277C490/0x8277C494 skips the assert on an unordered compare.
-        CGS_ASSERT_AT(!(lfDistance < 0.0f), "lfDistance >= 0.0f", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1966);                             // :1966
-        *lpfOutDistance = lfDistance;
-        return true;
+        return lbRouteFound;                                                                // :1971
     }
 
     // ==================================================================================
@@ -1761,30 +1813,53 @@ namespace BrnAI
     // ==================================================================================
     bool AICar::NeedsNewRoute() const
     {
-        u16 luSection = muBestSectionIndex;
-        if (luSection == KI_INVALID_SECTION_INDEX)
-            luSection = muDefaultSectionIndex;
-        if (luSection == KI_INVALID_SECTION_INDEX)
+        if (!HasValidSection())                                                             // :2161
             return false;
 
-        if (mbIsCrashing)
+        if (mbIsCrashing)                                                                   // :2167
             return false;
 
-        // mRoute.meStatus @+0x1408 == E_STATUS_BLOCKED(3) is the pursuit/extrapolated case.
-        const Route* lpRoute = GetRoute();
-        if (lpRoute->GetStatus() != Route::E_STATUS_BLOCKED)
-            return mbRouteRequested != false;
-
-        // Distance-squared between where the route was built (mLastRoutePosition @+0x1480)
-        // and the car now (mPosition @+0x1430): when the car has NOT moved far enough the route
-        // is still good -> do not re-ask. (Named members since the Update wave, 2026-09-03.)
-        const Vector3 lDelta = mLastRoutePosition - mPosition;
-        // vcmpgtfp. (0x82766004): branch taken when the retry distance squared (10000, the folded
-        // __real 0x82005D9C, splatted through the stack at 0x82765FE0) > the dot product.
-        if (vpu::VecFloat(KF_BLOCKED_ROUTE_RETRY_DISTANCE * KF_BLOCKED_ROUTE_RETRY_DISTANCE) > vpu::Dot(lDelta, lDelta))
+        // :2173, a blocked route is kept while the car is within 100 m of where it was built (10000 = 0x82005D9C).
+        if (GetRoute()->GetStatus() == Route::E_STATUS_BLOCKED
+            && vpu::MagnitudeSquared(mLastRoutePosition - mPosition) < KF_BLOCKED_ROUTE_RETRY_DISTANCE * KF_BLOCKED_ROUTE_RETRY_DISTANCE)
+        {
             return false;
+        }
 
-        return mbRouteRequested != false;
+        return mbRouteRequested != false;                                                   // :2180
+    }
+
+    // DWARF BrnAICar.cpp:2199 / :2206 / :2213 / :2220 / :2226 / :2233; no ARTIST copies, all inlined. PS3 0x9B8BE0 is the
+    // marked man == test and 0x9B8C30 is IsInAggressiveGameMode. Callers test the style through a materialised bool, e.g.
+    // UpdateAggressionStateFallPast 0x827939E0..0x827939F8 (cmpwi 2 / cmpwi 6, li 1 / li 0, clrlwi).
+    bool AICar::IsInMarkedMan() const
+    {
+        return meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN;
+    }
+
+    bool AICar::IsInRoadRage() const
+    {
+        return meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE;
+    }
+
+    bool AICar::IsInPursuit() const
+    {
+        return meRouteFindingStyle == E_ROUTE_FINDING_PURSUIT;
+    }
+
+    bool AICar::IsInFreeRoam() const
+    {
+        return meRouteFindingStyle == E_ROUTE_FINDING_FREE_ROAM;
+    }
+
+    bool AICar::IsInRace() const
+    {
+        return meRouteFindingStyle == E_ROUTE_FINDING_RACE;
+    }
+
+    bool AICar::IsInAggressiveGameMode() const
+    {
+        return IsInRoadRage() || IsInMarkedMan();
     }
 
     Vector3 AICar::GetVelocityDirection() const
@@ -1814,22 +1889,40 @@ namespace BrnAI
     // ==================================================================================
     Vector3 AICar::GetUsefulDirection() const
     {
-        Vector3 lXZSpeed = GetVelocity();
-        lXZSpeed.SetY(0.0f);                                                                  // 0x827700A4
-        if (vpu::Magnitude(lXZSpeed) >= KF_MIN_SPEED_FOR_VELOCITY_USEFULNESS)                      // 0x827700FC
-            return vpu::Normalize(GetVelocity());                                           // 0x82770118
+        Vector3 lXZSpeed;                                                                   // DWARF :2270
+
+        lXZSpeed = GetVelocity();
+        lXZSpeed.SetY(0.0f);                                                                // 0x827700A4
+        if (vpu::Magnitude(lXZSpeed) >= KF_MIN_SPEED_FOR_VELOCITY_USEFULNESS)               // :2277, 0x827700FC
+        {
+            return vpu::Normalize(GetVelocity());                                           // :2279, 0x82770118
+        }
 
         lXZSpeed = GetDirection();
-        lXZSpeed.SetY(0.0f);                                                                  // 0x827701A0
-        if (vpu::Magnitude(lXZSpeed) > 0.01f)                      // 0x827701F4
+        lXZSpeed.SetY(0.0f);                                                                // 0x827701A0
+        if (vpu::Magnitude(lXZSpeed) > 0.01f /* 0x82002138 */)                                               // :2287, 0x827701F4
+        {
             return GetDirection();                                                          // 0x82770210
+        }
 
-        const Vector3 lRight = GetRight();
-        const Vector3 lCross = vpu::Cross(GetDirection(), lRight);
-        if (vpu::Magnitude(lCross) > 0.01f)
-            return lCross;                                                                  // NOT normalised on the console
+        lXZSpeed = vpu::Cross(GetDirection(), GetRight());                                  // :2291
+        if (vpu::Magnitude(lXZSpeed) > 0.01f /* 0x82002138 */)                                               // :2298
+        {
+            return lXZSpeed;                                                                // NOT normalised on the console
+        }
 
-        { const Vector3 lResult(1.0f, 0.0f, 0.0f); return lResult; }
+        return Vector3(1.0f, 0.0f, 0.0f);                                                   // :2307
+    }
+
+    // DWARF BrnAICar.cpp:2317 (PS3 0x9BB534); no ARTIST copy, inlined in AIModule::HandleManagementEvents (0x82798CA0).
+    void AICar::SetCurrentlyDrivenByPlayer(bool lbSetDrivenByPlayer)
+    {
+        mbIsDrivenByPlayer = lbSetDrivenByPlayer;                                           // PS3 :2319
+
+        if (meCarState == E_AI_CAR_STATE_IN_RANGE)                                          // :2322
+        {
+            mpDriver->ResetPIDTuningState();                                                // :2324
+        }
     }
 
     // ==================================================================================

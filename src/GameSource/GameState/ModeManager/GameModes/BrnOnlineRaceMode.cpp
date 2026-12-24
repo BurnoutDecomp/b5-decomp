@@ -326,7 +326,7 @@ LightTriggerId OnlineRaceMode::GetBestStartGridID(LightTriggerId             lLi
     for (liLightIndex = 0; liLightIndex < liNumLightsFound; ++liLightIndex)
     {
         const Vector3 lStartToTarget    = rw::math::vpu::Normalize(lFirstCheckpointPosition - laLightPositions[liLightIndex]);
-        const f32     lfCurrentAngle    = rw::math::vpu::AngleBetweenVectors(lStartToTarget, laLightDirections[liLightIndex]);
+        const f32     lfCurrentAngle    = rw::math::vpu::Abs(rw::math::vpu::AngleBetweenVectors(lStartToTarget, laLightDirections[liLightIndex]));
 
         if (lfCurrentAngle < lfMinAngleFound)
         {

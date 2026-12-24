@@ -156,6 +156,36 @@ namespace Vehicle
         // declaration to revisit -- the member stays protected precisely so there is one door.
         void ResetType() { meDriverType = E_DRIVER_TYPE_PLAYER; }
 
+        // DWARF BrnVehicleDriverControls.h:67 (PS3 h:222..:244, in this order; mfBoostMaxSpeedScale is the X360's own
+        // field). Header-inline: AIModule::ProcessAIVehicleInputs 0x82795EE8..0x82795F48 through the AI record's Clear.
+        void Clear()
+        {
+            miVehicleID                = -1;
+            mfGas                      = 0.0f;
+            mfBrake                    = 0.0f;
+            mfHandBrake                = 0.0f;
+            mfSteering                 = 0.0f;
+            mfForwardSteering          = 0.0f;
+            mfAftertouchLevel          = 0.0f;
+            mfSpin                     = 0.0f;
+            mfRequestedGas             = 0.0f;
+            mbReset                    = false;
+            mbBoost                    = false;
+            mbIsInvulnerableToVehicles = false;
+            mbIsInvulnerableToWorld    = false;
+            mbForceDrift               = false;
+            mbBoostBounce              = false;
+            mbHorn                     = false;
+            mbIsOnStartLine            = false;
+            mbIsSteeringWheel          = false;
+            mfXSensor                  = 0.0f;
+            mfYSensor                  = 0.0f;
+            mfZSensor                  = 0.0f;
+            mfGSensor                  = 0.0f;
+            mfBoostMaxSpeedScale       = 1.0f;
+            miVehicleIDToMerge         = -1;
+        }
+
         // ----- Project-local convenience accessors (NOT console functions). They existed as
         //       declare-only stubs while the interior of this struct was unrecovered; every one of
         //       them is now a plain read of a NAMED member at the console offset it documents, so
@@ -247,6 +277,16 @@ namespace Vehicle
         // base stamps PLAYER: AIModule::ProcessAIVehicleInputs @0x82795E10 builds one per active AI car
         // and physics gates every AI read on `meDriverType == 1` (the three sites above).
         BrnAIDriverControls() { meDriverType = E_DRIVER_TYPE_AI; }
+
+        // DWARF BrnVehicleDriverControls.h:164 (PS3 h:322..:325).
+        void Clear()
+        {
+            BrnPlayerDriverControls::Clear();
+            mfSpeedMatchSpeed     = 0.0f;
+            mbDoSpeedMatch        = false;
+            mbForceComeOutOfDrift = false;
+            mbSlamPlayer          = false;
+        }
 
         // DWARF BrnVehicleDriverControls.h:171 (body :173..:175 in the PS3 line table): installing a plain controller
         // record copies the 0x48-byte base and clears the two AI fields that record does not carry. VehicleDriver's

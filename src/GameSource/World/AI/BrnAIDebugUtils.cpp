@@ -35,40 +35,15 @@ namespace BrnAIDebugUtils
     // literal 0x82004D0C, PS3 `a4 - 40.0`).
     const f32 KF_BLINE_HALF_HEIGHT = 20.0f;
 
-    // ---- Mutable module colour / counter words (read as data, not immediates). ----
-    // Modelled as raw u32 colour words -- the X360 reads/writes them with plain
-    // lwz/stw + oris/clrlwi bit-ops, i.e. as the packed RGBA8 word (rw::RGBA::m_rgba),
-    // not as a struct; the word is wrapped into an rw::RGBA at the draw call. Packing is
-    // AARRGGBB, alpha in the top byte, corroborated by the highlight edits below (the
-    // code clears the top byte and ORs 0xFF00/0x4600 into it -- an ALPHA edit).
-    //
-    // ⭐ 2026-09-06 CONSTANT AUDIT. These three were carried as flagged zeros under the
-    // claim "actual RGBA8 values live in the shipped .data and are NOT present in the asm
-    // immediates ... value NOT recoverable from this TU's asm". That was false in the way
-    // that matters: they are not immediates, but they are not .bss either -- they are
-    // PLAIN INITIALISED .data, so the values are readable straight out of the image and
-    // there is no CRT writer thunk to chase. And 0 is not the identity element for a
-    // colour word: 0x00000000 is alpha 0, so all three overlays drew FULLY TRANSPARENT.
-    //   dword_82F303E0 image 0xFF0000FF (blue)    read @0x827745F8 -> r27, the highlight arm
-    //   dword_82F303E4 image 0xFF00FF00 (green)   read @0x82774560 -> r5, DrawPortalGeometry's
-    //                                             lColour argument to the boundary-line draw
-    //   dword_82F303EC image 0xFFFF00FF (magenta) read @0x82774604 -> r27, the normal arm
-    // The two genuinely-zero words below them (_guLineToHighlight, _guHNGWindowCounter)
-    // are the .bss half of the same block and DO ship 0 -- that is the distinction the
-    // old comment collapsed.
-    u32  _guHNGColourHighlight = 0xFF0000FFu; // dword_82F303E0 (blue,    .data image word)
-    u32  _guPortalColour       = 0xFF00FF00u; // dword_82F303E4 (green,   .data image word)
-    u32  _guHNGColourNormal    = 0xFFFF00FFu; // dword_82F303EC (magenta, .data image word)
-    u32  _guHNGWindowCounter   = 0;           // dword_8300DC70 (.bss; ships 0)
-
-    // Number of HNG lines drawn per frame; the window cycles across the section's
-    // mpaNoGoLines list on _guHNGWindowCounter. asm: li r28,0x7D0.
-    static const s32 KI_HNG_LINES_PER_FRAME = 2000;
-
-    // Alpha edits applied to the base colour word for the one-line highlight.
-    static const u32 KU_HIGHLIGHT_ALPHA_MASK = 0xFF000000u; // oris 0xFF00
-    static const u32 KU_HIGHLIGHT_DIM_ALPHA  = 0x46000000u; // oris 0x4600
-    static const u32 KU_RGB_MASK             = 0x00FFFFFFu; // clrlwi ..,8
+    // DWARF BrnAIDebugUtils.cpp, in declaration order; the words are ARTIST's .data 0x82F303E0..0x82F303F8 (packed ABGR),
+    // read from storage at each use.
+    const RGBA KU_RED_COLOUR(255, 0, 0, 255);         // 0x82F303E0
+    const RGBA KU_GREEN_COLOUR(0, 255, 0, 255);       // 0x82F303E4
+    const RGBA KU_BLUE_COLOUR(0, 0, 255, 255);        // 0x82F303E8
+    const RGBA KU_PURPLE_COLOUR(255, 0, 255, 255);    // 0x82F303EC
+    const RGBA KU_ORANGE_COLOUR(255, 100, 0, 255);    // 0x82F303F0
+    const RGBA KU_YELLOW_COLOUR(255, 255, 0, 255);    // 0x82F303F4
+    const RGBA KU_BROWN_COLOUR(91, 35, 11, 255);      // 0x82F303F8
 
     // BrnAI::BrnAIDebugUtils::DrawBoundryLine @0x82767608.
     //
@@ -92,158 +67,91 @@ namespace BrnAIDebugUtils
         DrawBoundryLineWithY(lpRenderer, lpLine, lColour, lafTopY, lafBottomY);
     }
 
-    // BrnAI::BrnAIDebugUtils::DrawBoundryLineWithY @0x827674F8.
-    //
-    // The core boundary-line draw: emit a single vertical quad spanning the boundary
-    // line's two 2D endpoints, with a per-endpoint top height (lapfTopY[0..1]) and
-    // bottom height (lapfBottomY[0..1]). The line's 2D endpoints map to the world
-    // ground plane as (x, z); the Y arrays supply the world height (y). The four quad
-    // corners handed to DrawQuad in winding order: top-start, top-end, bottom-end,
-    // bottom-start.
-    //
-    // X360: the line is loaded whole as one 16-byte register (startX, startY, endX,
-    // endY) and re-read lane-by-lane while building each corner: for endpoint i (0 =
-    // start, 1 = end) the boundary X comes from lane 2*i and the boundary Y (world z)
-    // from lane 2*i+1. Each Vector3's w lane is cleared to 0.
-    void DrawBoundryLineWithY(CgsDev::Debug3DImmediateRender* lpRenderer,
-                              const BoundaryLine* lpLine,
-                              RGBA lColour,
-                              const f32* lapfTopY,
-                              const f32* lapfBottomY)
+    // BrnAI::BrnAIDebugUtils::DrawBoundryLineWithY @0x827674F8 (DWARF :485).
+    // One vertical quad over the line's two endpoints, with a top and a bottom height for each.
+    void DrawBoundryLineWithY(CgsDev::Debug3DImmediateRender* lpDisplay,
+                              const BoundaryLine* lpBoundryLine,
+                              RGBA luColour,
+                              f32* lpafTopY,
+                              f32* lpafBottomY)
     {
-        // The two boundary-line endpoints as (x, z) ground positions.
-        const f32 lafX[2] = { lpLine->GetX(0), lpLine->GetX(1) };
-        const f32 lafZ[2] = { lpLine->GetY(0), lpLine->GetY(1) };
+        Vector3 laTopEdge[2];                                                              // DWARF :487
+        Vector3 laBottomEdge[2];                                                           // DWARF :488
 
-        Vector3 laTop[2];
-        Vector3 laBottom[2];
-        for (u32 lu = 0; lu < 2; ++lu)
+        for (u8 luVertIndex = 0; luVertIndex < 2; luVertIndex++)                           // DWARF :490
         {
-            laTop[lu].mV.x = lafX[lu];
-            laTop[lu].mV.y = lapfTopY[lu];
-            laTop[lu].mV.z = lafZ[lu];
-            laTop[lu].mV.w = 0.0f;
-
-            laBottom[lu].mV.x = lafX[lu];
-            laBottom[lu].mV.y = lapfBottomY[lu];
-            laBottom[lu].mV.z = lafZ[lu];
-            laBottom[lu].mV.w = 0.0f;
+            laTopEdge[luVertIndex].Set(lpBoundryLine->GetX(luVertIndex), lpafTopY[luVertIndex], lpBoundryLine->GetY(luVertIndex));         // PS3 :497
+            laBottomEdge[luVertIndex].Set(lpBoundryLine->GetX(luVertIndex), lpafBottomY[luVertIndex], lpBoundryLine->GetY(luVertIndex));   // :501
         }
 
-        lpRenderer->DrawQuad(laTop[0], laTop[1], laBottom[1], laBottom[0], lColour);
+        lpDisplay->DrawQuad(laTopEdge[0], laTopEdge[1], laBottomEdge[1], laBottomEdge[0], luColour);   // :504
     }
 
-    // BrnAI::BrnAIDebugUtils::DrawSectionHNGGeometry @0x827745C8.
-    void DrawSectionHNGGeometry(CgsDev::Debug3DImmediateRender* lpRender,
-                                const AISection* lpSection, bool lbHighlightPlanes)
+    // BrnAI::BrnAIDebugUtils::DrawSectionHNGGeometry @0x827745C8 (DWARF :114).
+    // The section's hard-no-go lines, at most 2000 a frame, in turn.
+    void DrawSectionHNGGeometry(CgsDev::Debug3DImmediateRender* lpDisplay,
+                                const AISection* lpSection,
+                                bool lbPlayerSection)
     {
-        const s32 liNumHNGLines = lpSection->muNumNoGoLines;   // lhz 0x12(section) -- +18
-        if (liNumHNGLines == 0)
+        u16  luHNGLineIndex;                                                               // DWARF :116
+        s32  liNumHNGLines = lpSection->GetHNGLineCount();                                 // DWARF :117
+        RGBA lColour;                                                                      // DWARF :118
+
+        if (liNumHNGLines == 0)                                                            // PS3 :120
         {
             return;
         }
 
-        // Base colour word for this section's HNG lines (raw packed RGBA8; bit-twiddled below).
-        u32 luColour = lbHighlightPlanes ? _guHNGColourHighlight : _guHNGColourNormal;
-
-        // Window this frame: ceil(count / perFrame) chunks, cycled on the rolling counter.
-        // The X360 signed divisions carry twllei/twlgei div-by-zero / INT_MIN traps; those
-        // are compiler-emitted PPC traps with no observable behaviour and are not reproduced.
-        const s32 liNumChunks   = (liNumHNGLines + (KI_HNG_LINES_PER_FRAME - 1)) / KI_HNG_LINES_PER_FRAME;
-        const u32 luCounter     = _guHNGWindowCounter + 1;
-        _guHNGWindowCounter     = luCounter;
-        const s32 liWindowStart = KI_HNG_LINES_PER_FRAME * (static_cast<s32>(luCounter) % liNumChunks);
-
-        s32 liWindowCount = KI_HNG_LINES_PER_FRAME;
-        if ((liNumHNGLines - liWindowStart) <= KI_HNG_LINES_PER_FRAME)
+        if (lbPlayerSection)                                                               // :126
         {
-            liWindowCount = liNumHNGLines - liWindowStart;
+            lColour = KU_RED_COLOUR;
+        }
+        else
+        {
+            lColour = KU_PURPLE_COLOUR;
         }
 
-        if (liWindowCount <= 0)
+        static s32 liFrame = 0;                                                            // DWARF :136, ARTIST .bss 0x8300DC70
+        const s32  liNumLinesToDrawPerFrame = 2000;                                        // DWARF :137
+        liFrame++;
+        s32 liNumGroupsToDraw        = (liNumHNGLines + liNumLinesToDrawPerFrame - 1) / liNumLinesToDrawPerFrame;   // DWARF :139
+        s32 liGroupToDrawThisFrame   = liFrame % liNumGroupsToDraw;                        // DWARF :140
+        s32 liGroupToDrawOffset      = liGroupToDrawThisFrame * liNumLinesToDrawPerFrame;  // DWARF :141
+        s32 liNumLinesToDrawThisFrame = rw::math::vpu::Min<s32>(liNumLinesToDrawPerFrame, liNumHNGLines - liGroupToDrawOffset);   // DWARF :142
+
+        for (luHNGLineIndex = 0; luHNGLineIndex < liNumLinesToDrawThisFrame; luHNGLineIndex++)   // :143
         {
-            return;
-        }
+            const BoundaryLine* lpLine = lpSection->GetHNGLine(static_cast<u16>(luHNGLineIndex + liGroupToDrawOffset));   // DWARF :145
 
-        for (s32 liIndex = 0; liIndex < liWindowCount; ++liIndex)
-        {
-            const u32 luLine = static_cast<u32>(liIndex + liWindowStart);
-            CGS_ASSERT_AT(luLine < lpSection->muNumNoGoLines, "luHNGLineIndex < muNumNoGoLines", CGS_ARTIST_FILE_AISECTIONSDATA_H, 894);
-
-            const BoundaryLine* lpLine = &lpSection->mpaNoGoLines[luLine];   // *(+4) + 16*luLine
-
-            // One-line highlight: the selected loop index becomes opaque, the rest dim. The
-            // colour word is mutated in place (matching the X360 -- the mutation carries to
-            // later lines).
-            if (_gbHighlightOneLine)
+            if (_gbHighlightOneLine)                                                       // :147
             {
-                if (static_cast<u32>(liIndex) == _guLineToHighlight)
+                if (luHNGLineIndex == _guLineToHighlight)                                  // :149
                 {
-                    luColour |= KU_HIGHLIGHT_ALPHA_MASK;
+                    lColour.SetAlpha(255);
                 }
                 else
                 {
-                    luColour = (luColour & KU_RGB_MASK) | KU_HIGHLIGHT_DIM_ALPHA;
+                    lColour.SetAlpha(70);
                 }
             }
 
-            // Reference Y for the quad is the section's first portal's Y position. (The X360
-            // builds a full (x,y,z,0) vector on the stack and consumes only lane 1 = Y.)
-            const Portal* lpPortal = lpSection->GetPortal(0);
-            const f32 lfPortalY = lpPortal->GetPositionY();
-
-            // Wrap the packed word into an rw::RGBA (its sole field is the u32 word).
-            RGBA lLineColour;
-            lLineColour.m_rgba = luColour;
-            DrawBoundryLine(lpRender, lpLine, lLineColour, lfPortalY);
+            f32 lfY = lpSection->GetPortal(0)->GetPosition().GetY();                       // DWARF :210
+            DrawBoundryLine(lpDisplay, lpLine, lColour, lfY);                              // :211
         }
     }
 
-    // BrnAI::BrnAIDebugUtils::DrawPortalGeometry @0x827744C0.
-    //
-    // Draw a portal's boundary lines: each drivable-gap line becomes a vertical quad
-    // whose top edge sits at the portal's Y height and whose bottom edge sits
-    // KF_BLINE_HALF_HEIGHT below it. The X360 assembles the portal's full (x, y, z, 0)
-    // position on the stack but the quad build consumes only the Y lane; the reference Y
-    // is taken from the portal position (lfs 4(portal)). The third DWARF bool arg is set
-    // up by the caller but the body never reads it.
-    void DrawPortalGeometry(CgsDev::Debug3DImmediateRender* lpRender,
+    // BrnAI::BrnAIDebugUtils::DrawPortalGeometry @0x827744C0 (DWARF :88). lbPlayerSection is not read.
+    void DrawPortalGeometry(CgsDev::Debug3DImmediateRender* lpDisplay,
                             const Portal* lpPortal,
-                            bool /*lbDebugFlag*/)
+                            bool /*lbPlayerSection*/)
     {
-        const u32 luNumBoundaryLines = lpPortal->GetNumBoundryLines(); // lbz 0x12(portal)
+        f32 lfY = lpPortal->GetPosition().GetY();                                          // DWARF :90
+        u8  lu8NumBoundryLines = lpPortal->GetNumBoundryLines();                           // DWARF :91
 
-        // Reference Y for every quad on this portal (lane 1 of the portal position).
-        const f32 lfPortalY = lpPortal->GetPositionY();               // lfs 4(portal)
-
-        if (luNumBoundaryLines == 0)
+        for (u8 lu8BoundryLineIndex = 0; lu8BoundryLineIndex < lu8NumBoundryLines; lu8BoundryLineIndex++)   // DWARF :92
         {
-            return;
-        }
-
-        const f32 lfBottomY = lfPortalY - KF_BLINE_HALF_HEIGHT * 2.0f; // fsubs f31, 40.0
-
-        for (u32 lu = 0; lu < luNumBoundaryLines; ++lu)
-        {
-            // GetBoundaryLine folds the inlined bounds-assert
-            // ("lu8BoundryIndex < mu8NumBoundaryLines") and returns &mpaBoundaryLines[lu].
-            const BoundaryLine* lpLine = lpPortal->GetBoundaryLine(static_cast<u8>(lu));
-
-            // Portal boundary-line colour word (mutable module word; read fresh each line).
-            u32 luColour = _guPortalColour;
-
-            // Per-endpoint top / bottom height arrays (both endpoints share this portal's Y).
-            f32 lafTopY[2];
-            f32 lafBottomY[2];
-            for (u32 luv = 0; luv < 2; ++luv)
-            {
-                lafTopY[luv]    = lfPortalY;
-                lafBottomY[luv] = lfBottomY;
-            }
-
-            RGBA lLineColour;
-            lLineColour.m_rgba = luColour;
-            DrawBoundryLineWithY(lpRender, lpLine, lLineColour, lafTopY, lafBottomY);
+            const BoundaryLine* lpLine = lpPortal->GetBoundaryLine(lu8BoundryLineIndex);   // DWARF :96
+            DrawBoundryLine(lpDisplay, lpLine, KU_GREEN_COLOUR, lfY);                      // PS3 :98
         }
     }
 
