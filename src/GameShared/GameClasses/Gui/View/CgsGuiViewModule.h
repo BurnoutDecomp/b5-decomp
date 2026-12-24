@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // GetMovieNameByLevel
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
@@ -134,7 +135,14 @@ namespace CgsGui
         // arithmetic `return 32*(liLevel+1783) + this` is &macCurrentlyPlayingMovies
         // [liLevel] (the array base sits at [c:+57056] == 32*1783, stride 32); the
         // level is asserted in [0, KI_NUM_MOVIE_LEVELS). DWARF return: const char*.
-        const char* GetMovieNameByLevel(int liLevel) const;
+        const char* GetMovieNameByLevel(int liLevel) const
+        {
+            CGS_ASSERT_AT(liLevel >= 0 && liLevel < KI_NUM_MOVIE_LEVELS,
+                "liLevel>=0 && liLevel < KI_NUM_MOVIE_LEVELS",
+                    "..\\..\\..\\GameShared\\GameClasses\\Gui/View/CgsGuiViewModule.h", 498 /* ARTIST 0x824EBCDC */);
+
+            return macCurrentlyPlayingMovies[liLevel];
+        }
 
         // X360 0x82847500. Sets the per-frame clear-screen alpha (asserted in [0,1]).
         void SetClearScreenAlpha(f32 lfAlpha);

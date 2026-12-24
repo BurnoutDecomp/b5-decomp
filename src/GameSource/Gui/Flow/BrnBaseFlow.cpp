@@ -49,13 +49,9 @@ namespace BrnGui
     void BrnBaseFlow::Construct(GuiCache* lpGuiCache)
     {
         EventObserver::Construct();
-        mStateMachine.Construct();      // ScriptedFsm::Construct: mpCurrentState=0, mLuaState.Construct(), seq=0
-        // @0x824F1C04 -- the X360 seeds the state machine's sequence number to 1 here, so the
-        // FIRST Update sees seq(1) != muFsmSequenceNumber(0) and kicks streaming once.
-        // ScriptedFsm::Construct leaves it 0; restore the seed (boot audit F-P8b-10). Harmless
-        // while the mode word is OFF -- UpdateStreaming returns immediately -- but it is the
-        // console's initial condition and it matters the moment the SCREEN flow is armed.
-        mStateMachine.SetSequenceNumber(1);
+        // The machine's sequence starts at 1, so the first Update sees it differ from muFsmSequenceNumber (0)
+        // and kicks streaming once.
+        mStateMachine.Construct();
         mpGuiCache          = lpGuiCache;
         mReleaseStage       = E_RELEASESTAGE_DONE;
         muFsmSequenceNumber = 0;

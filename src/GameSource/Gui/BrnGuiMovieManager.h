@@ -120,11 +120,8 @@ namespace BrnGui
         // KI_VIDEO_DATA_RESOURCE_EVENT_ID (DWARF + ARTIST Update assert 0x1AFFEED).
         enum { KI_VIDEO_DATA_RESOURCE_EVENT_ID = 28311277 };
 
-        // The X360 C++ constructor (ARTIST @0x827DEFF0) -- sets the initial state-machine/collision/car-pool
-        // states and zeroes the members. (Construct() below is the explicit re-init the GUI calls each boot;
-        // both seed the same initial values, faithful to the ARTIST build.)
-        MovieManager();
-
+        // No constructor is declared: DWARF gives MovieManager() no line of its own (implicit). ARTIST 0x827DEFF0 runs the
+        // member constructors only; Construct() sets the state machine.
         void Construct();
         // ARTIST82514780; receiver queue owns the asynchronous completion.
         bool Prepare(BrnResource::GameDataIO::InputBuffer* lpGameDataInput,
@@ -174,7 +171,15 @@ namespace BrnGui
         }
         void SetCollisionWorldValid(bool lbValid)
         {
-            meCollisionWorldState = lbValid ? E_COLLISIONWORLDSTATE_VALID : E_COLLISIONWORLDSTATE_INVALID;
+            // Two assignments (PS3 lines h:727 and h:731).
+            if (lbValid)
+            {
+                meCollisionWorldState = E_COLLISIONWORLDSTATE_VALID;
+            }
+            else
+            {
+                meCollisionWorldState = E_COLLISIONWORLDSTATE_INVALID;
+            }
         }
         bool PendingCarPoolInvalidate()
         {
@@ -249,7 +254,7 @@ namespace BrnGui
         void RequestValidationOfCollisionWorldState();
         void RequestInvalidationOfCarPool();            // [stub: car-pool memory reclaim]
         void RequestValidationOfCarPool();
-        bool PrepareMovieAllocator();
+        void CreateMemoryResourceAndDescriptor();
         void DestroyMemoryResourceAndDescriptor();
 
         // ---- members (DecFIGS order; x64-laid-out, not the X360 32-bit offsets) ---------------------

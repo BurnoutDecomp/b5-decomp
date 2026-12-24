@@ -10,7 +10,7 @@ namespace CgsFsm
 {
     struct Fsm
     {
-        void Construct();
+        void Construct() { mpCurrentState = 0; }   // h:96, inlined in ARTIST (0x824F1BE8)
         bool Release();
         void SetState(State* lpState);
         void Update();

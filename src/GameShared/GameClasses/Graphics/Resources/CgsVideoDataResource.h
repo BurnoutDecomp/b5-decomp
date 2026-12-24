@@ -35,7 +35,7 @@ namespace CgsResource
         {
         public:
             const char* GetName() const { return mpcName; }
-            bool        IsLocalisedSoundAvailable(EVideoLanguage leLanguage) const;
+            bool        IsLocalisedSoundAvailable(EVideoLanguage leVideoLanguage) const { return mabAvailableLanguages[leVideoLanguage]; }   // ARTIST inlines it (0x824FFACC)
             u32         GetSoundStreamCount() const;
             void        FixUp();   // rebase mpcName (self-relative offset -> absolute pointer)
 

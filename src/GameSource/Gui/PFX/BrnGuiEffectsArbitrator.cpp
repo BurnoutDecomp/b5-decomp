@@ -66,34 +66,16 @@ namespace BrnGui
         mpBackgroundCurrent->Construct();
         mpBackgroundOutgoing->Construct();
         mfLastTime         = 0.0f;
-        mfForcedTime       = 0.0f;
         meHookState        = E_NORMAL;
-        mfBackgroundWeight = 0.2f;
+
         mbForceTime        = false;
+        mfForcedTime       = 0.0f;
+
+        mfBackgroundWeight = 0.2f;
         miPfxHookIndex     = 0;
-        // ARTIST 0x825175A0..0x8251765C stores none of the members below: on the console they keep the
-        // 0x7FFFFFFF fill BrnGameModule::DebugMemoryInit (0x823A8ED8: memset 0, then DebugSetMemoryToInt
-        // over the whole GuiModule, 0x18DCD0 bytes) leaves, and UpdateHooks reads meBackgroundHookState
-        // before any write. Kept zeroed here (review AF): the carve is not zero, so dropping the stores
-        // is not a proven no-op. This block is the 97.2 -> 59.6 gap of this function.
-        meStateBeforeMenu           = E_NORMAL;
-        meBackgroundHookState       = E_BACKGROUND_INACTIVE;
-        mfMenuPhaseTimeExpired      = 0.0f;
-        mfMenuPhaseTimeToEnd        = 0.0f;
-        mfCrossFadeTimeExpired      = 0.0f;
-        mfCrossFadeTimeToEnd        = 0.0f;
-        mfBackgroundFadeTimeExpired = 0.0f;
-        mfBackgroundFadeTimeToEnd   = 0.0f;
-        for (u32 luCube = 0; luCube < KU_MAX_NUM_COLOURCUBES; ++luCube)
-        {
-            mauColourCubeRequestIds[luCube] = 0;
-            maColourCubes[luCube].muResourceId = 0;
-        }
-        for (s32 liHook = 0; liHook < 100; ++liHook)
-        {
-            maPfxHookList[liHook].miValue = 0;
-            maPfxHookList[liHook].mpcName = 0;
-        }
+        // As ARTIST 0x825175A0..0x8251765C and the PS3 lines cpp:42..:70, the remaining members (the state before the
+        // menu, the background state, the fade clocks, the cube and hook tables) are not set here: they keep the
+        // 0x7FFFFFFF fill BrnGameModule::DebugMemoryInit (0x823A8ED8) leaves.
 
         // The "PFX" debug-menu group, in the console's registration order.
         CgsDev::DebugInterface lDebugInterface;
@@ -264,104 +246,102 @@ namespace BrnGui
     // ------------------------------------------------------------------------------------
     // StartHook @0x8250B618 (BrnGuiEffectsArbitrator.cpp:592)
     // ------------------------------------------------------------------------------------
-    void EffectsArbitrator::StartHook(const GuiPFXHookEvent* lpGuiPFXHookEvent)
+    void EffectsArbitrator::StartHook(const GuiPFXHookEvent* lpHookStartEvent)
     {
         // ARTIST 0x8250B62C..0x8250B74C: id lookup, name lookup, then the "2dflash" fallback with the filtered log
         // line and the streamed line-596 assert (0x8250B6E0..0x8250B74C), inline in the original.
-        const PFXHook* lpHook = GetHookFromGUID(lpGuiPFXHookEvent->muGuid);
+        const PFXHook* lpHook = GetHookFromGUID(lpHookStartEvent->muGuid);
         if (lpHook == 0)
         {
-            lpHook = GetHookFromName(lpGuiPFXHookEvent->macName);
-            if (lpHook == 0)
+            lpHook = GetHookFromName(lpHookStartEvent->macName);
+        }
+        // Two tests in sequence and the assert after them (PS3 lines :583, :589, :596).
+        if (lpHook == 0)
+        {
+            lpHook = GetHookFromName("2dflash");
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                lpHook = GetHookFromName("2dflash");
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint << "EffectsArbitrator::StartHook: Effect name: \""
-                                               << lpGuiPFXHookEvent->macName << "\" or ID \"" << lpGuiPFXHookEvent->muGuid
-                                               << "\" not found in bundle\n";
-                }
-                CGS_ASSERT_STREAM_AT(lpHook != 0, "2dflash effect is missing!", CGS_ARTIST_FILE, 596);   // :596
+                *CgsDev::Log::gpDebugPrint << "EffectsArbitrator::StartHook: Effect name: \""
+                                           << lpHookStartEvent->macName << "\" or ID \"" << lpHookStartEvent->muGuid
+                                           << "\" not found in bundle\n";
             }
         }
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache != NULL", CGS_ARTIST_FILE, 598);                         // :598
-        PFXHookNodeBlender* lpCurrent  = mpCurrent;
-        const bool          lbActive   = lpCurrent->IsActive();
+        CGS_ASSERT_STREAM_AT(lpHook != 0, "2dflash effect is missing!", CGS_ARTIST_FILE, 596);   // :596
 
-        if (!lpHook->IsMenu())
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache != NULL", CGS_ARTIST_FILE, 598);                         // :598
+        bool lbCurrentActive = mpCurrent->IsActive();   // :600
+
+        if (lpHook->IsMenu())
         {
-            // A running hook with a stronger (numerically lower) priority keeps the screen.
-            if (lpCurrent->IsActive() && lpHook->miPriority > lpCurrent->GetHook()->miPriority)
+            mpMenu->Initialise(lpHook, maColourCubes, muColourCubeCount,
+                               lpHookStartEvent->mfMaximumBloomWeight,
+                               lpHookStartEvent->mfMaximumVignetteWeight,
+                               lpHookStartEvent->mfMaximumBlurWeight,
+                               lpHookStartEvent->mfMaximumDepthOfFieldWeight,
+                               lpHookStartEvent->mfMaximum2DTintWeight,
+                               lpHookStartEvent->mfMaximum3DTintWeight);
+            mfMenuPhaseTimeExpired = 0.0f;
+            if (lpHook->meTransitionMode == 1)
             {
-                return;
+                if (lpHook->mfTransitionTime < 0.01f && lpHook->mfTransitionTime > -0.01f)
+                {
+                    CGS_ASSERT_AT(lpHook->mpaNodes[0], "lpHook->mpaNodes[0]", CGS_ARTIST_FILE, 620);
+                    CGS_ASSERT_AT(lpHook->mpaNodes[0]->mpGroup, "lpHook->mpaNodes[0]->mpGroup", CGS_ARTIST_FILE, 621);
+                    mfMenuPhaseTimeToEnd = lpHook->mpaNodes[0]->mpGroup->GetFadeIn();
+                }
+                else
+                {
+                    mfMenuPhaseTimeToEnd = lpHook->mfTransitionTime;
+                }
+                if (meHookState != E_FADE_TO_MENU && meHookState != E_FULL_MENU && meHookState != E_FADE_FROM_MENU)
+                {
+                    meStateBeforeMenu = meHookState;
+                }
+                meHookState = E_FADE_TO_MENU;
             }
-            mpOutgoing = lpCurrent;
-            mpCurrent  = (lpCurrent == &mBlender1) ? &mBlender2 : &mBlender1;   // the swap @0x8250B6F8
-            if (lbActive)
+            else if (lpHook->meTransitionMode == 0)
             {
-                const u32 luMode = lpHook->meTransitionMode;
-                if (luMode == 1)
+                if (meHookState != E_FADE_TO_MENU && meHookState != E_FULL_MENU && meHookState != E_FADE_FROM_MENU)
+                {
+                    meStateBeforeMenu = meHookState;
+                }
+                meHookState = E_FULL_MENU;
+            }
+        }
+        // A running hook with a stronger (numerically lower) priority keeps the screen (:648).
+        else if (!mpCurrent->IsActive() || lpHook->miPriority <= mpCurrent->GetHook()->miPriority)
+        {
+            PFXHookNodeBlender* lpTemp = mpOutgoing;   // :651..:653
+            mpOutgoing = mpCurrent;
+            mpCurrent  = lpTemp;
+            if (lbCurrentActive)
+            {
+                if (lpHook->meTransitionMode == 1)
                 {
                     mfCrossFadeTimeExpired = 0.0f;
                     mfCrossFadeTimeToEnd   = lpHook->mfTransitionTime;
                     meHookState            = E_CROSSFADE;
-                    mpCurrent->Initialise(lpHook, maColourCubes, muColourCubeCount,
-                                          lpGuiPFXHookEvent->mfMaximumBloomWeight,
-                                          lpGuiPFXHookEvent->mfMaximumVignetteWeight,
-                                          lpGuiPFXHookEvent->mfMaximumBlurWeight,
-                                          lpGuiPFXHookEvent->mfMaximumDepthOfFieldWeight,
-                                          lpGuiPFXHookEvent->mfMaximum2DTintWeight,
-                                          lpGuiPFXHookEvent->mfMaximum3DTintWeight);
-                    return;
                 }
-                CGS_ASSERT_AT(luMode == 0, "Bad transition mode in Hook", CGS_ARTIST_FILE, 669);            // :669
+                else if (lpHook->meTransitionMode == 0)
+                {
+                    meHookState = E_NORMAL;
+                }
+                else
+                {
+                    CGS_FAIL_AT("Bad transition mode in Hook", CGS_ARTIST_FILE, 669);
+                }
             }
-            meHookState = E_NORMAL;
+            else
+            {
+                meHookState = E_NORMAL;
+            }
             mpCurrent->Initialise(lpHook, maColourCubes, muColourCubeCount,
-                                  lpGuiPFXHookEvent->mfMaximumBloomWeight,
-                                  lpGuiPFXHookEvent->mfMaximumVignetteWeight,
-                                  lpGuiPFXHookEvent->mfMaximumBlurWeight,
-                                  lpGuiPFXHookEvent->mfMaximumDepthOfFieldWeight,
-                                  lpGuiPFXHookEvent->mfMaximum2DTintWeight,
-                                  lpGuiPFXHookEvent->mfMaximum3DTintWeight);
-            return;
-        }
-
-        // ---- a MENU hook ------------------------------------------------------------------
-        mpMenu->Initialise(lpHook, maColourCubes, muColourCubeCount,
-                           lpGuiPFXHookEvent->mfMaximumBloomWeight,
-                           lpGuiPFXHookEvent->mfMaximumVignetteWeight,
-                           lpGuiPFXHookEvent->mfMaximumBlurWeight,
-                           lpGuiPFXHookEvent->mfMaximumDepthOfFieldWeight,
-                           lpGuiPFXHookEvent->mfMaximum2DTintWeight,
-                           lpGuiPFXHookEvent->mfMaximum3DTintWeight);
-        mfMenuPhaseTimeExpired = 0.0f;
-        const u32 luMode = lpHook->meTransitionMode;
-        if (luMode == 1)
-        {
-            f32 lfTime = lpHook->mfTransitionTime;
-            if (lfTime < 0.0099999998f && lfTime > -0.0099999998f)
-            {
-                CGS_ASSERT_AT(lpHook->mpaNodes[0], "lpHook->mpaNodes[0]", CGS_ARTIST_FILE, 620);
-                CGS_ASSERT_AT(lpHook->mpaNodes[0]->mpGroup, "lpHook->mpaNodes[0]->mpGroup", CGS_ARTIST_FILE, 621);
-                lfTime = lpHook->mpaNodes[0]->mpGroup->GetFadeIn();
-            }
-            const EHookState leState = meHookState;
-            mfMenuPhaseTimeToEnd = lfTime;
-            if (leState != E_FADE_TO_MENU && leState != E_FULL_MENU && leState != E_FADE_FROM_MENU)
-            {
-                meStateBeforeMenu = leState;
-            }
-            meHookState = E_FADE_TO_MENU;
-        }
-        else if (luMode == 0)
-        {
-            const EHookState leState = meHookState;
-            if (leState != E_FADE_TO_MENU && leState != E_FULL_MENU && leState != E_FADE_FROM_MENU)
-            {
-                meStateBeforeMenu = leState;
-            }
-            meHookState = E_FULL_MENU;
+                                  lpHookStartEvent->mfMaximumBloomWeight,
+                                  lpHookStartEvent->mfMaximumVignetteWeight,
+                                  lpHookStartEvent->mfMaximumBlurWeight,
+                                  lpHookStartEvent->mfMaximumDepthOfFieldWeight,
+                                  lpHookStartEvent->mfMaximum2DTintWeight,
+                                  lpHookStartEvent->mfMaximum3DTintWeight);
         }
     }
 
@@ -670,33 +650,33 @@ namespace BrnGui
     }
 
     // ------------------------------------------------------------------------------------
-    // GenerateEffectFrameEvents @0x82503060 (:860)
+    // GenerateEffectFrameEvents @0x82503060 (:857)
     //
-    // Frame 0 (lpFrame1) carries the current hook, crossfaded against the outgoing one; frame
-    // 1 (lpFrame2) carries the menu hook while a menu phase runs, else the background hook
-    // (crossfaded against the outgoing background one), weighted by what frame 0 left over.
-    // Each of the six effect types walks the same three arms; the 3D tint is a pointer, not a
-    // blend, so it is set outright and its two "frame has a cube" flags clear the slots left
-    // unwritten at the end.
+    // Frame 1 carries the current hook, crossfaded against the outgoing one; frame 2 carries the
+    // menu hook while a menu phase runs, else the background hook (crossfaded against the
+    // outgoing background one), weighted by what frame 1 left over. The 3D tint is a pointer, not
+    // a blend: its two "used" flags clear the slots left unwritten at the end.
+    // Statements, locals and callees: DWARF cpp:862..:1161 and the PS3 line table.
     // ------------------------------------------------------------------------------------
     void EffectsArbitrator::GenerateEffectFrameEvents(RendererIO::OutputBuffer* lpRenderOutput)
     {
         CGS_ASSERT_AT(lpRenderOutput != 0, "lpRenderOutput != NULL", CGS_ARTIST_FILE, 860);                  // :860
-        BrnEffectsFrame* lpFrame1 = lpRenderOutput->GetFXEventsEffectsFrame(0);
-        BrnEffectsFrame* lpFrame2 = lpRenderOutput->GetFXEventsEffectsFrame(1);
+        BrnEffectsFrame* lpEffectsFrame1 = lpRenderOutput->GetFXEventsEffectsFrame(0);
+        BrnEffectsFrame* lpEffectsFrame2 = lpRenderOutput->GetFXEventsEffectsFrame(1);
 
-        PfxContainer<BrnEffects::BloomData>        lBloom;        lBloom.Construct();
-        PfxContainer<BrnEffects::VignetteData>     lVignette;     lVignette.Construct();
-        PfxContainer<BrnEffects::BlurData>         lBlur;         lBlur.Construct();
-        PfxContainer<BrnEffects::DepthOfFieldData> lDepthOfField; lDepthOfField.Construct();
-        PfxContainer<BrnEffects::TintData2d>       lTint2d;       lTint2d.Construct();
-        bool lbFrame1HasTint = false;
-        bool lbFrame2HasTint = false;
+        PfxContainer<BrnEffects::BloomData>        lFinalBloomData;        lFinalBloomData.Construct();
+        PfxContainer<BrnEffects::VignetteData>     lFinalVignetteData;     lFinalVignetteData.Construct();
+        PfxContainer<BrnEffects::BlurData>         lFinalBlurData;         lFinalBlurData.Construct();
+        PfxContainer<BrnEffects::DepthOfFieldData> lFinalDepthOfFieldData; lFinalDepthOfFieldData.Construct();
+        PfxContainer<BrnEffects::TintData2d>       lFinal2DTintData;       lFinal2DTintData.Construct();
+        PfxContainer<BrnEffects::TintData>         lDefault3DTintData;     lDefault3DTintData.Construct();
 
-        const EHookState leState = meHookState;
+        bool lbUsed3DTint1 = false;
+        bool lbUsed3DTint2 = false;
+
         f32 lfFrame1Weight = 0.0f;
         f32 lfFrame2Weight = 0.0f;
-        switch (leState)
+        switch (meHookState)
         {
         case E_NORMAL:
         case E_CROSSFADE:
@@ -719,277 +699,295 @@ namespace BrnGui
             lfFrame1Weight = 0.0f;
             lfFrame2Weight = 0.0f;
             break;
-        default:
-            break;
         }
 
-        // ---- frame 1: the current hook, crossfaded against the outgoing one ---------------
-        f32 lfFrame1TintWeight = 0.0f;
-        if (leState != E_FULL_MENU && mpCurrent->IsActive())
-        {
-            const PFXHookNodeBlender& lrCurrent  = *mpCurrent;
-            const PFXHookNodeBlender& lrOutgoing = *mpOutgoing;
-            const f32 lfCrossFade = mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd;
-            const bool lbCrossFading = (meHookState == E_CROSSFADE);
+        f32 lfFrame1BloomWeight;
+        f32 lfFrame1VignetteWeight;
+        f32 lfFrame1BlurWeight;
+        f32 lfFrame1DepthOfFieldWeight;
+        f32 lfFrame1Tint2DWeight;
+        f32 lfFrame1Tint3DWeight = 0.0f;
 
-            if (lrCurrent.GetBloom().GetCount() > 0.0f)
+        if (meHookState != E_FULL_MENU && mpCurrent->IsActive())
+        {
+            if (mpCurrent->HasActiveBloom())
             {
-                if (lbCrossFading && lrOutgoing.GetBloom().GetCount() > 0.0f)
+                if (meHookState == E_CROSSFADE && mpOutgoing->HasActiveBloom())
                 {
-                    lBloom.Add(&lrCurrent.GetBloom().GetData(), lfCrossFade * lrCurrent.GetBloom().GetWeight());
-                    lBloom.Add(&lrOutgoing.GetBloom().GetData(), (1.0f - lfCrossFade) * lrOutgoing.GetBloom().GetWeight());
+                    lFinalBloomData.Add(&mpCurrent->GetBloom().GetData(),
+                        (mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpCurrent->GetBloom().GetWeight());
+                    lFinalBloomData.Add(&mpOutgoing->GetBloom().GetData(),
+                        (1.0f - mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpOutgoing->GetBloom().GetWeight());
                 }
                 else
                 {
-                    lBloom.Add(&lrCurrent.GetBloom().GetData(), lrCurrent.GetBloom().GetWeight());
+                    lFinalBloomData.Add(&mpCurrent->GetBloom().GetData(), mpCurrent->GetBloom().GetWeight());
                 }
             }
-            if (lrCurrent.GetVignette().GetCount() > 0.0f)
+            if (mpCurrent->HasActiveVignette())
             {
-                if (lbCrossFading && lrOutgoing.GetVignette().GetCount() > 0.0f)
+                if (meHookState == E_CROSSFADE && mpOutgoing->HasActiveVignette())
                 {
-                    lVignette.Add(&lrCurrent.GetVignette().GetData(), lfCrossFade * lrCurrent.GetVignette().GetWeight());
-                    lVignette.Add(&lrOutgoing.GetVignette().GetData(), (1.0f - lfCrossFade) * lrOutgoing.GetVignette().GetWeight());
+                    lFinalVignetteData.Add(&mpCurrent->GetVignette().GetData(),
+                        (mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpCurrent->GetVignette().GetWeight());
+                    lFinalVignetteData.Add(&mpOutgoing->GetVignette().GetData(),
+                        (1.0f - mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpOutgoing->GetVignette().GetWeight());
                 }
                 else
                 {
-                    lVignette.Add(&lrCurrent.GetVignette().GetData(), lrCurrent.GetVignette().GetWeight());
+                    lFinalVignetteData.Add(&mpCurrent->GetVignette().GetData(), mpCurrent->GetVignette().GetWeight());
                 }
             }
-            if (lrCurrent.GetBlur().GetCount() > 0.0f)
+            if (mpCurrent->HasActiveBlur())
             {
-                if (lbCrossFading && lrOutgoing.GetBlur().GetCount() > 0.0f)
+                if (meHookState == E_CROSSFADE && mpOutgoing->HasActiveBlur())
                 {
-                    lBlur.Add(&lrCurrent.GetBlur().GetData(), lfCrossFade * lrCurrent.GetBlur().GetWeight());
-                    lBlur.Add(&lrOutgoing.GetBlur().GetData(), (1.0f - lfCrossFade) * lrOutgoing.GetBlur().GetWeight());
+                    lFinalBlurData.Add(&mpCurrent->GetBlur().GetData(),
+                        (mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpCurrent->GetBlur().GetWeight());
+                    lFinalBlurData.Add(&mpOutgoing->GetBlur().GetData(),
+                        (1.0f - mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpOutgoing->GetBlur().GetWeight());
                 }
                 else
                 {
-                    lBlur.Add(&lrCurrent.GetBlur().GetData(), lrCurrent.GetBlur().GetWeight());
+                    lFinalBlurData.Add(&mpCurrent->GetBlur().GetData(), mpCurrent->GetBlur().GetWeight());
                 }
             }
-            if (lrCurrent.GetDepthOfField().GetCount() > 0.0f)
+            if (mpCurrent->HasActiveDepthOfField())
             {
-                if (lbCrossFading && lrOutgoing.GetDepthOfField().GetCount() > 0.0f)
+                if (meHookState == E_CROSSFADE && mpOutgoing->HasActiveDepthOfField())
                 {
-                    lDepthOfField.Add(&lrCurrent.GetDepthOfField().GetData(), lfCrossFade * lrCurrent.GetDepthOfField().GetWeight());
-                    lDepthOfField.Add(&lrOutgoing.GetDepthOfField().GetData(), (1.0f - lfCrossFade) * lrOutgoing.GetDepthOfField().GetWeight());
+                    lFinalDepthOfFieldData.Add(&mpCurrent->GetDepthOfField().GetData(),
+                        (mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpCurrent->GetDepthOfField().GetWeight());
+                    lFinalDepthOfFieldData.Add(&mpOutgoing->GetDepthOfField().GetData(),
+                        (1.0f - mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpOutgoing->GetDepthOfField().GetWeight());
                 }
                 else
                 {
-                    lDepthOfField.Add(&lrCurrent.GetDepthOfField().GetData(), lrCurrent.GetDepthOfField().GetWeight());
+                    lFinalDepthOfFieldData.Add(&mpCurrent->GetDepthOfField().GetData(), mpCurrent->GetDepthOfField().GetWeight());
                 }
             }
-            if (lrCurrent.Get2DTint().GetCount() > 0.0f)
+            if (mpCurrent->HasActive2DTint())
             {
-                if (lbCrossFading && lrOutgoing.Get2DTint().GetCount() > 0.0f)
+                if (meHookState == E_CROSSFADE && mpOutgoing->HasActive2DTint())
                 {
-                    lTint2d.Add(&lrCurrent.Get2DTint().GetData(), lfCrossFade * lrCurrent.Get2DTint().GetWeight());
-                    lTint2d.Add(&lrOutgoing.Get2DTint().GetData(), (1.0f - lfCrossFade) * lrOutgoing.Get2DTint().GetWeight());
+                    lFinal2DTintData.Add(&mpCurrent->Get2DTint().GetData(),
+                        (mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpCurrent->Get2DTint().GetWeight());
+                    lFinal2DTintData.Add(&mpOutgoing->Get2DTint().GetData(),
+                        (1.0f - mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpOutgoing->Get2DTint().GetWeight());
                 }
                 else
                 {
-                    lTint2d.Add(&lrCurrent.Get2DTint().GetData(), lrCurrent.Get2DTint().GetWeight());
+                    lFinal2DTintData.Add(&mpCurrent->Get2DTint().GetData(), mpCurrent->Get2DTint().GetWeight());
                 }
             }
-            if (lrCurrent.Get3DTint().GetCount() > 0.0f)
+            if (mpCurrent->HasActive3DTint())
             {
-                if (lbCrossFading && lrOutgoing.Get3DTint().GetCount() > 0.0f)
+                if (meHookState == E_CROSSFADE && mpOutgoing->HasActive3DTint())
                 {
-                    lbFrame1HasTint    = true;
-                    lfFrame1TintWeight = lrCurrent.Get3DTint().GetWeight() * lfCrossFade;
-                    lpFrame1->SetTintData(lrCurrent.Get3DTint().GetData(), lfFrame1TintWeight);
-                    lbFrame2HasTint = true;
-                    lpFrame2->SetTintData(lrOutgoing.Get3DTint().GetData(),
-                                          (1.0f - lfCrossFade) * lrOutgoing.Get3DTint().GetWeight());
+                    lbUsed3DTint1 = true;
+                    lfFrame1Tint3DWeight = (mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpCurrent->Get3DTint().GetWeight();
+                    lpEffectsFrame1->SetTintData(mpCurrent->Get3DTint().GetData(), lfFrame1Tint3DWeight);
+                    lpEffectsFrame2->SetTintData(mpOutgoing->Get3DTint().GetData(),
+                        (1.0f - mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpOutgoing->Get3DTint().GetWeight());
+                    lbUsed3DTint2 = true;
                 }
                 else
                 {
-                    lbFrame1HasTint    = true;
-                    lfFrame1TintWeight = lrCurrent.Get3DTint().GetWeight();
-                    lpFrame1->SetTintData(lrCurrent.Get3DTint().GetData(), lfFrame1TintWeight);
+                    lbUsed3DTint1 = true;
+                    lfFrame1Tint3DWeight = mpCurrent->Get3DTint().GetWeight();
+                    lpEffectsFrame1->SetTintData(mpCurrent->Get3DTint().GetData(), lfFrame1Tint3DWeight);
                 }
             }
         }
 
-        // ---- LABEL_48: publish frame 1 -------------------------------------------------------
-        const f32 lfFrame1Bloom        = lBloom.GetWeight() * lfFrame1Weight;
-        const f32 lfFrame1Vignette     = lVignette.GetWeight() * lfFrame1Weight;
-        const f32 lfFrame1Blur         = lBlur.GetWeight() * lfFrame1Weight;
-        const f32 lfFrame1DepthOfField = lDepthOfField.GetWeight() * lfFrame1Weight;
-        const f32 lfFrame1Tint2d       = lTint2d.GetWeight() * lfFrame1Weight;
-        lpFrame1->SetBloomData(lBloom.GetData(), lfFrame1Bloom);
-        lpFrame1->SetVignetteData(lVignette.GetData(), lfFrame1Vignette);
-        lpFrame1->SetBlurData(lBlur.GetData(), lfFrame1Blur);
-        {
-            lpFrame1->SetDepthOfFieldData(lDepthOfField.GetData(), lfFrame1DepthOfField);
-        }
-        lpFrame1->SetTintData2d(lTint2d.GetData(), lfFrame1Tint2d);
+        lfFrame1BloomWeight = lFinalBloomData.GetWeight() * lfFrame1Weight;
+        lfFrame1VignetteWeight = lFinalVignetteData.GetWeight() * lfFrame1Weight;
+        lfFrame1BlurWeight = lFinalBlurData.GetWeight() * lfFrame1Weight;
+        lfFrame1DepthOfFieldWeight = lFinalDepthOfFieldData.GetWeight() * lfFrame1Weight;
+        lfFrame1Tint2DWeight = lFinal2DTintData.GetWeight() * lfFrame1Weight;
 
-        // ---- frame 2: the menu hook, else the background pair ---------------------------------
-        const bool lbMenuPhase = (leState == E_FADE_TO_MENU || leState == E_FULL_MENU || leState == E_FADE_FROM_MENU);
-        const PFXHookNodeBlender& lrMenu   = *mpMenu;
-        const PFXHookNodeBlender& lrBgCur  = *mpBackgroundCurrent;
-        const PFXHookNodeBlender& lrBgOut  = *mpBackgroundOutgoing;
-        const EBackgroundHookState leBackground = meBackgroundHookState;
-        const bool lbBackgroundCrossFading = (leBackground == E_BACKGROUND_CROSSFADING);
-        const f32  lfBackgroundFade = lbBackgroundCrossFading
-                                    ? mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd : 0.0f;
+        lpEffectsFrame1->SetBloomData(lFinalBloomData.GetData(), lfFrame1BloomWeight);
+        lpEffectsFrame1->SetVignetteData(lFinalVignetteData.GetData(), lfFrame1VignetteWeight);
+        lpEffectsFrame1->SetBlurData(lFinalBlurData.GetData(), lfFrame1BlurWeight);
+        lpEffectsFrame1->SetDepthOfFieldData(lFinalDepthOfFieldData.GetData(), lfFrame1DepthOfFieldWeight);
+        lpEffectsFrame1->SetTintData2d(lFinal2DTintData.GetData(), lfFrame1Tint2DWeight);
 
-        // bloom
-        if (lbMenuPhase && lrMenu.GetBloom().GetCount() > 0.0f)
+        bool lbInMenu = (meHookState == E_FADE_TO_MENU || meHookState == E_FULL_MENU || meHookState == E_FADE_FROM_MENU);
+
+        if (lbInMenu && mpMenu->HasActiveBloom())
         {
-            lpFrame2->SetBloomData(lrMenu.GetBloom().GetData(), lrMenu.GetBloom().GetWeight() * lfFrame2Weight);
+            lpEffectsFrame2->SetBloomData(mpMenu->GetBloom().GetData(), mpMenu->GetBloom().GetWeight() * lfFrame2Weight);
         }
-        else if (leBackground != E_BACKGROUND_INACTIVE && lrBgCur.GetBloom().GetCount() > 0.0f)
+        else if (meBackgroundHookState != E_BACKGROUND_INACTIVE && mpBackgroundCurrent->HasActiveBloom())
         {
-            if (lbBackgroundCrossFading && lrBgOut.GetBloom().GetCount() > 0.0f)
+            if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActiveBloom())
             {
-                lBloom.Construct();
-                lBloom.Add(&lrBgCur.GetBloom().GetData(), lfBackgroundFade * lrBgCur.GetBloom().GetWeight());
-                lBloom.Add(&lrBgOut.GetBloom().GetData(), (1.0f - lfBackgroundFade) * lrBgOut.GetBloom().GetWeight());
-                lpFrame2->SetBloomData(lBloom.GetData(), (1.0f - lfFrame1Bloom) * lBloom.GetWeight());
+                lFinalBloomData.Construct();
+                lFinalBloomData.Add(&mpBackgroundCurrent->GetBloom().GetData(),
+                    (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->GetBloom().GetWeight());
+                lFinalBloomData.Add(&mpBackgroundOutgoing->GetBloom().GetData(),
+                    (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->GetBloom().GetWeight());
+                lpEffectsFrame2->SetBloomData(lFinalBloomData.GetData(), (1.0f - lfFrame1BloomWeight) * lFinalBloomData.GetWeight());
             }
             else
             {
-                lpFrame2->SetBloomData(lrBgCur.GetBloom().GetData(), (1.0f - lfFrame1Bloom) * lrBgCur.GetBloom().GetWeight());
+                lpEffectsFrame2->SetBloomData(mpBackgroundCurrent->GetBloom().GetData(),
+                    (1.0f - lfFrame1BloomWeight) * mpBackgroundCurrent->GetBloom().GetWeight());
             }
         }
         else
         {
-            BrnEffects::BloomData lDefault; lDefault.Construct();
-            lpFrame2->SetBloomData(lDefault, 0.0f);
+            BrnEffects::BloomData lDefault;
+            lDefault.Construct();
+            lpEffectsFrame2->SetBloomData(lDefault, 0.0f);
         }
-        // vignette
-        if (lbMenuPhase && lrMenu.GetVignette().GetCount() > 0.0f)
+
+        if (lbInMenu && mpMenu->HasActiveVignette())
         {
-            lpFrame2->SetVignetteData(lrMenu.GetVignette().GetData(), lrMenu.GetVignette().GetWeight() * lfFrame2Weight);
+            lpEffectsFrame2->SetVignetteData(mpMenu->GetVignette().GetData(), mpMenu->GetVignette().GetWeight() * lfFrame2Weight);
         }
-        else if (leBackground != E_BACKGROUND_INACTIVE && lrBgCur.GetVignette().GetCount() > 0.0f)
+        else if (meBackgroundHookState != E_BACKGROUND_INACTIVE && mpBackgroundCurrent->HasActiveVignette())
         {
-            if (lbBackgroundCrossFading && lrBgOut.GetVignette().GetCount() > 0.0f)
+            if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActiveVignette())
             {
-                lVignette.Construct();
-                lVignette.Add(&lrBgCur.GetVignette().GetData(), lfBackgroundFade * lrBgCur.GetVignette().GetWeight());
-                lVignette.Add(&lrBgOut.GetVignette().GetData(), (1.0f - lfBackgroundFade) * lrBgOut.GetVignette().GetWeight());
-                lpFrame2->SetVignetteData(lVignette.GetData(), (1.0f - lfFrame1Vignette) * lVignette.GetWeight());
+                lFinalVignetteData.Construct();
+                lFinalVignetteData.Add(&mpBackgroundCurrent->GetVignette().GetData(),
+                    (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->GetVignette().GetWeight());
+                lFinalVignetteData.Add(&mpBackgroundOutgoing->GetVignette().GetData(),
+                    (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->GetVignette().GetWeight());
+                lpEffectsFrame2->SetVignetteData(lFinalVignetteData.GetData(), (1.0f - lfFrame1VignetteWeight) * lFinalVignetteData.GetWeight());
             }
             else
             {
-                lpFrame2->SetVignetteData(lrBgCur.GetVignette().GetData(), (1.0f - lfFrame1Vignette) * lrBgCur.GetVignette().GetWeight());
+                lpEffectsFrame2->SetVignetteData(mpBackgroundCurrent->GetVignette().GetData(),
+                    (1.0f - lfFrame1VignetteWeight) * mpBackgroundCurrent->GetVignette().GetWeight());
             }
         }
         else
         {
-            BrnEffects::VignetteData lDefault; lDefault.Construct();
-            lpFrame2->SetVignetteData(lDefault, 0.0f);
+            BrnEffects::VignetteData lDefault;
+            lDefault.Construct();
+            lpEffectsFrame2->SetVignetteData(lDefault, 0.0f);
         }
-        // blur
-        if (lbMenuPhase && lrMenu.GetBlur().GetCount() > 0.0f)
+
+        if (lbInMenu && mpMenu->HasActiveBlur())
         {
-            lpFrame2->SetBlurData(lrMenu.GetBlur().GetData(), lrMenu.GetBlur().GetWeight() * lfFrame2Weight);
+            lpEffectsFrame2->SetBlurData(mpMenu->GetBlur().GetData(), mpMenu->GetBlur().GetWeight() * lfFrame2Weight);
         }
-        else if (leBackground != E_BACKGROUND_INACTIVE && lrBgCur.GetBlur().GetCount() > 0.0f)
+        else if (meBackgroundHookState != E_BACKGROUND_INACTIVE && mpBackgroundCurrent->HasActiveBlur())
         {
-            if (lbBackgroundCrossFading && lrBgOut.GetBlur().GetCount() > 0.0f)
+            if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActiveBlur())
             {
-                lBlur.Construct();
-                lBlur.Add(&lrBgCur.GetBlur().GetData(), lfBackgroundFade * lrBgCur.GetBlur().GetWeight());
-                lBlur.Add(&lrBgOut.GetBlur().GetData(), (1.0f - lfBackgroundFade) * lrBgOut.GetBlur().GetWeight());
-                lpFrame2->SetBlurData(lBlur.GetData(), (1.0f - lfFrame1Blur) * lBlur.GetWeight());
+                lFinalBlurData.Construct();
+                lFinalBlurData.Add(&mpBackgroundCurrent->GetBlur().GetData(),
+                    (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->GetBlur().GetWeight());
+                lFinalBlurData.Add(&mpBackgroundOutgoing->GetBlur().GetData(),
+                    (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->GetBlur().GetWeight());
+                lpEffectsFrame2->SetBlurData(lFinalBlurData.GetData(), (1.0f - lfFrame1BlurWeight) * lFinalBlurData.GetWeight());
             }
             else
             {
-                lpFrame2->SetBlurData(lrBgCur.GetBlur().GetData(), (1.0f - lfFrame1Blur) * lrBgCur.GetBlur().GetWeight());
+                lpEffectsFrame2->SetBlurData(mpBackgroundCurrent->GetBlur().GetData(),
+                    (1.0f - lfFrame1BlurWeight) * mpBackgroundCurrent->GetBlur().GetWeight());
             }
         }
         else
         {
-            BrnEffects::BlurData lDefault; lDefault.Construct();
-            lpFrame2->SetBlurData(lDefault, 0.0f);
+            BrnEffects::BlurData lDefault;
+            lDefault.Construct();
+            lpEffectsFrame2->SetBlurData(lDefault, 0.0f);
         }
-        // depth of field
+
+        if (lbInMenu && mpMenu->HasActiveDepthOfField())
         {
-            PfxContainer<BrnEffects::DepthOfFieldData> lFrame2Dof; lFrame2Dof.Construct();
-            f32 lfWeight = 0.0f;
-            if (lbMenuPhase && lrMenu.GetDepthOfField().GetCount() > 0.0f)
-            {
-                lFrame2Dof = lrMenu.GetDepthOfField();
-                lfWeight   = lrMenu.GetDepthOfField().GetWeight() * lfFrame2Weight;
-            }
-            else if (leBackground != E_BACKGROUND_INACTIVE && lrBgCur.GetDepthOfField().GetCount() > 0.0f)
-            {
-                if (lbBackgroundCrossFading && lrBgOut.GetDepthOfField().GetCount() > 0.0f)
-                {
-                    lFrame2Dof.Add(&lrBgCur.GetDepthOfField().GetData(), lfBackgroundFade * lrBgCur.GetDepthOfField().GetWeight());
-                    lFrame2Dof.Add(&lrBgOut.GetDepthOfField().GetData(), (1.0f - lfBackgroundFade) * lrBgOut.GetDepthOfField().GetWeight());
-                    lfWeight = (1.0f - lfFrame1DepthOfField) * lFrame2Dof.GetWeight();
-                }
-                else
-                {
-                    lFrame2Dof = lrBgCur.GetDepthOfField();
-                    lfWeight   = (1.0f - lfFrame1DepthOfField) * lrBgCur.GetDepthOfField().GetWeight();
-                }
-            }
-            lpFrame2->SetDepthOfFieldData(lFrame2Dof.GetData(), lfWeight);
+            lpEffectsFrame2->SetDepthOfFieldData(mpMenu->GetDepthOfField().GetData(), mpMenu->GetDepthOfField().GetWeight() * lfFrame2Weight);
         }
-        // 2D tint
-        if (lbMenuPhase && lrMenu.Get2DTint().GetCount() > 0.0f)
+        else if (meBackgroundHookState != E_BACKGROUND_INACTIVE && mpBackgroundCurrent->HasActiveDepthOfField())
         {
-            CGS_ASSERT_AT(lrMenu.Get2DTint().GetWeight() <= 1.0f, "mpMenu->Get2DTint().GetWeight() <= 1.0f", CGS_ARTIST_FILE, 1138);   // :1138
-            CGS_ASSERT_AT(lfFrame2Weight <= 1.0f, "lfFrame2Weight <= 1.0f", CGS_ARTIST_FILE, 1139);                                    // :1139
-            lpFrame2->SetTintData2d(lrMenu.Get2DTint().GetData(), lrMenu.Get2DTint().GetWeight() * lfFrame2Weight);
-        }
-        else if (leBackground != E_BACKGROUND_INACTIVE && lrBgCur.Get2DTint().GetCount() > 0.0f)
-        {
-            if (lbBackgroundCrossFading && lrBgOut.Get2DTint().GetCount() > 0.0f)
+            if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActiveDepthOfField())
             {
-                lTint2d.Construct();
-                lTint2d.Add(&lrBgCur.Get2DTint().GetData(), lfBackgroundFade * lrBgCur.Get2DTint().GetWeight());
-                lTint2d.Add(&lrBgOut.Get2DTint().GetData(), (1.0f - lfBackgroundFade) * lrBgOut.Get2DTint().GetWeight());
-                lpFrame2->SetTintData2d(lTint2d.GetData(), (1.0f - lfFrame1Tint2d) * lTint2d.GetWeight());
+                lFinalDepthOfFieldData.Construct();
+                lFinalDepthOfFieldData.Add(&mpBackgroundCurrent->GetDepthOfField().GetData(),
+                    (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->GetDepthOfField().GetWeight());
+                lFinalDepthOfFieldData.Add(&mpBackgroundOutgoing->GetDepthOfField().GetData(),
+                    (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->GetDepthOfField().GetWeight());
+                lpEffectsFrame2->SetDepthOfFieldData(lFinalDepthOfFieldData.GetData(), (1.0f - lfFrame1DepthOfFieldWeight) * lFinalDepthOfFieldData.GetWeight());
             }
             else
             {
-                lpFrame2->SetTintData2d(lrBgCur.Get2DTint().GetData(), (1.0f - lfFrame1Tint2d) * lrBgCur.Get2DTint().GetWeight());
+                lpEffectsFrame2->SetDepthOfFieldData(mpBackgroundCurrent->GetDepthOfField().GetData(),
+                    (1.0f - lfFrame1DepthOfFieldWeight) * mpBackgroundCurrent->GetDepthOfField().GetWeight());
             }
         }
         else
         {
-            BrnEffects::TintData2d lDefault; lDefault.Construct();
-            lpFrame2->SetTintData2d(lDefault, 0.0f);
+            BrnEffects::DepthOfFieldData lDefault;
+            lDefault.Construct();
+            lpEffectsFrame2->SetDepthOfFieldData(lDefault, 0.0f);
         }
-        // 3D tint
-        if (lbMenuPhase && lrMenu.Get3DTint().GetCount() > 0.0f)
+
+        if (lbInMenu && mpMenu->HasActive2DTint())
         {
-            lbFrame2HasTint = true;
-            lpFrame2->SetTintData(lrMenu.Get3DTint().GetData(), lrMenu.Get3DTint().GetWeight() * lfFrame2Weight);
+            CGS_ASSERT_AT(mpMenu->Get2DTint().GetWeight() <= 1.0f, "mpMenu->Get2DTint().GetWeight() <= 1.0f", CGS_ARTIST_FILE, 1138);   // :1138
+            CGS_ASSERT_AT(lfFrame2Weight <= 1.0f, "lfFrame2Weight <= 1.0f", CGS_ARTIST_FILE, 1139);                                      // :1139
+            lpEffectsFrame2->SetTintData2d(mpMenu->Get2DTint().GetData(), mpMenu->Get2DTint().GetWeight() * lfFrame2Weight);
         }
-        else if (leBackground != E_BACKGROUND_INACTIVE && lrBgCur.Get3DTint().GetCount() > 0.0f)
+        else if (meBackgroundHookState != E_BACKGROUND_INACTIVE && mpBackgroundCurrent->HasActive2DTint())
         {
-            if (lbBackgroundCrossFading && lrBgOut.Get3DTint().GetCount() > 0.0f && !lbFrame1HasTint)
+            if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActive2DTint())
             {
-                // The outgoing background cube rides frame 1's free tint slot.
-                lbFrame1HasTint = true;
-                lpFrame1->SetTintData(lrBgOut.Get3DTint().GetData(), (1.0f - lfBackgroundFade) * lrBgOut.Get3DTint().GetWeight());
-                lbFrame2HasTint = true;
-                lpFrame2->SetTintData(lrBgCur.Get3DTint().GetData(), lfBackgroundFade * lrBgCur.Get3DTint().GetWeight());
+                lFinal2DTintData.Construct();
+                lFinal2DTintData.Add(&mpBackgroundCurrent->Get2DTint().GetData(),
+                    (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->Get2DTint().GetWeight());
+                lFinal2DTintData.Add(&mpBackgroundOutgoing->Get2DTint().GetData(),
+                    (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->Get2DTint().GetWeight());
+                lpEffectsFrame2->SetTintData2d(lFinal2DTintData.GetData(), (1.0f - lfFrame1Tint2DWeight) * lFinal2DTintData.GetWeight());
             }
             else
             {
-                lbFrame2HasTint = true;
-                lpFrame2->SetTintData(lrBgCur.Get3DTint().GetData(), (1.0f - lfFrame1TintWeight) * lrBgCur.Get3DTint().GetWeight());
+                lpEffectsFrame2->SetTintData2d(mpBackgroundCurrent->Get2DTint().GetData(),
+                    (1.0f - lfFrame1Tint2DWeight) * mpBackgroundCurrent->Get2DTint().GetWeight());
             }
         }
-        if (!lbFrame1HasTint)
+        else
         {
-            BrnEffects::TintData lNone; lNone.Construct();
-            lpFrame1->SetTintData(lNone, 0.0f);
+            BrnEffects::TintData2d lDefault;
+            lDefault.Construct();
+            lpEffectsFrame2->SetTintData2d(lDefault, 0.0f);
         }
-        if (!lbFrame2HasTint)
+
+        if (lbInMenu && mpMenu->HasActive3DTint())
         {
-            BrnEffects::TintData lNone; lNone.Construct();
-            lpFrame2->SetTintData(lNone, 0.0f);
+            lpEffectsFrame2->SetTintData(mpMenu->Get3DTint().GetData(), mpMenu->Get3DTint().GetWeight() * lfFrame2Weight);
+            lbUsed3DTint2 = true;
+        }
+        else if (meBackgroundHookState != E_BACKGROUND_INACTIVE && mpBackgroundCurrent->HasActive3DTint())
+        {
+            // The outgoing background cube rides frame 1's tint slot when that is free.
+            if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActive3DTint() && !lbUsed3DTint1)
+            {
+                lbUsed3DTint1 = true;
+                lpEffectsFrame1->SetTintData(mpBackgroundOutgoing->Get3DTint().GetData(),
+                    (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->Get3DTint().GetWeight());
+                lpEffectsFrame2->SetTintData(mpBackgroundCurrent->Get3DTint().GetData(),
+                    (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->Get3DTint().GetWeight());
+                lbUsed3DTint2 = true;
+            }
+            else
+            {
+                lpEffectsFrame2->SetTintData(mpBackgroundCurrent->Get3DTint().GetData(),
+                    (1.0f - lfFrame1Tint3DWeight) * mpBackgroundCurrent->Get3DTint().GetWeight());
+                lbUsed3DTint2 = true;
+            }
+        }
+
+        if (!lbUsed3DTint1)
+        {
+            lpEffectsFrame1->SetTintData(lDefault3DTintData.GetData(), 0.0f);
+        }
+        if (!lbUsed3DTint2)
+        {
+            lpEffectsFrame2->SetTintData(lDefault3DTintData.GetData(), 0.0f);
         }
     }
 

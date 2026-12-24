@@ -154,6 +154,9 @@ namespace BrnGui
         // save/load system. Defined after the class.
         bool Release();
 
+        // BrnGuiProfile.h:524 (header-inline in GuiModule::Destruct). Defined after the class.
+        void Destruct();
+
         // BrnGuiProfile.h:616 (header-inline; ARTIST inlines it into GuiModule::Update @0x82527A58,
         // which pumps the embedded save/load system at manager+4200 == module+685896).
         void Update();
@@ -462,6 +465,13 @@ namespace BrnGui
         mpSystemUserProfile->DetachListener(*this);
         mSaveLoadSystem.Release();
         return true;
+    }
+
+    // h:524. ARTIST GuiModule::Destruct 0x825077D8 (the out queue at +0x50) and 0x825077E0 (the save/load system at +0x1068).
+    inline void ProfileManager::Destruct()
+    {
+        mEventQueue.Destruct();
+        mSaveLoadSystem.Destruct();
     }
 
     inline void ProfileManager::Update()

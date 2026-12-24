@@ -28,6 +28,13 @@ namespace CgsGraphics
         const u32 KU_MOVIE_BUFFER_SIZE = 0x100000;
 
     }
+    const char* MoviePlayer::KPC_LANGUAGE_CODE_ENGLISH = "EN";   // 0x82F30F74
+    const char* MoviePlayer::KPC_LANGUAGE_CODE_FRENCH = "FR";   // 0x82F30FB8
+    const char* MoviePlayer::KPC_LANGUAGE_CODE_GERMAN = "GE";   // 0x82F30FBC
+    const char* MoviePlayer::KPC_LANGUAGE_CODE_SPANISH = "SP";   // 0x82F30FC0
+    const char* MoviePlayer::KPC_LANGUAGE_CODE_ITALIAN = "IT";   // 0x82F30FC4
+    const char* MoviePlayer::KPC_LANGUAGE_CODE_JAPANESE = "JA";   // 0x82F30FC8
+
     // ARTIST 0x827DD390. The stream, allocator and resource records initialize themselves.
     MoviePlayer::MoviePlayer()
         : mRwVideoRendererResource(0), mRwVideoRenderableOperationsResource(0)

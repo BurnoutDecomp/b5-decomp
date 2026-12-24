@@ -22,8 +22,8 @@ namespace BrnGui
         // -----------------------------------------------------------------------------
         // ⭐ FIX1 (2026-08-29). The five ids RecEvent's switch arms on, exactly as the
         // X360 `cmpwi`/jump table gives them. Named for what each arm does with the
-        // record; FLAG consumer-named -- none of the five has a recovered event TYPE in
-        // the tree except 232 (GuiEventSetTracker, which does have one).
+        // record. DWARF's types for them: 64 GuiEventCache, 165 GuiEventEnterLandmarkArea,
+        // 211 GuiEventRouteInformation, 232 GuiEventSetTracker, 233 GuiEventForceUpdateTracker.
         // -----------------------------------------------------------------------------
         const s32 KI_EVENT_CACHE_POINTER     = 64;    // the GuiCache handoff
         const s32 KI_EVENT_LANDMARK_REACHED  = 165;   // one landmark reached
@@ -51,14 +51,7 @@ namespace BrnGui
         // a u16 -- so the field is a landmark index.
         struct GuiEventLandmarkReached
         {
-            u16 muLandmarkIndex;   // +0x00
-        };
-
-        // case 233: the arm reads one value at +0x00 and stores it into
-        // mPlayersTrackerInfo.muTargetSectionId, a u16 section index.
-        struct GuiEventPlayerSection
-        {
-            u16 muSectionId;   // +0x00
+            BrnGameState::LandmarkIndex mLandmarkIndex;   // +0x00 (ARTIST 0x82502200: a halfword, compared as one)
         };
     }
 
@@ -274,200 +267,122 @@ namespace BrnGui
     //
     // The console asserts the event pointer through the streamed-message path
     // (StrStream "Invalid event pointer", BrnGuiTracker.cpp:104) and then falls into a
-    // five-arm switch; unknown ids do nothing at all (`default: break`). liEventSizeBytes
+    // five-arm switch; unknown ids do nothing at all. liEventSize
     // is accepted and unused by the console body -- every arm knows its own record size --
     // so it is deliberately not consulted here either.
-    void GuiTracker::RecEvent(const CgsModule::Event* lpEvent, s32 liEventId,
-                              s32 liEventSizeBytes)
+    void GuiTracker::RecEvent(const CgsModule::Event* lpEvent, s32 liEventId, s32 liEventSize)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "Invalid event pointer", CGS_ARTIST_FILE, 104);   // cpp:104
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event pointer", CGS_ARTIST_FILE, 104);   // cpp:104
 
-        (void)liEventSizeBytes;   // the X360 body never reads it (see above)
-
+        // The arms stand in ARTIST's block order (0x82502090, 0x825021F0, 0x8250228C, 0x82502324, 0x825023AC),
+        // which is the order of DWARF's local lines.
         switch (liEventId)
         {
-            // -------------------------------------------------------------------------
-            // 64 -- "here is the GuiCache". Refresh the player's own tracker record from
-            // the cache's world-camera lane, and latch the cache pointer the FIRST time
-            // one arrives (`if (!*(this + 0x650EC)) *(this + 0x650EC) = *a2`).
-            // -------------------------------------------------------------------------
-            case KI_EVENT_CACHE_POINTER:
+            // 232: the whole tracked set. An empty set is a teardown; any other is adopted and arms the route
+            // receive (mbHasRoute stays false until GenerateRouteData raises it).
+            case KI_EVENT_SET_TRACKER:
             {
-                const GuiEventCachePointer* lpCacheEvent =
-                    reinterpret_cast<const GuiEventCachePointer*>(lpEvent);
+                const GuiEventSetTracker* lpSetTrackerEvent = reinterpret_cast<const GuiEventSetTracker*>(lpEvent);   // cpp:110
 
-                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0,
-                           "lpcacheEvent->mpCachePointer", CGS_ARTIST_FILE, 189);                  // cpp:189
-                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 192); // cpp:192
+                CGS_ASSERT_STREAM_AT(lpSetTrackerEvent->miNumTrackedItems >= 0 && lpSetTrackerEvent->miNumTrackedItems < KI_TRACKER_STACK_SIZE,
+                    "Invalid number of trackers", CGS_ARTIST_FILE, 112);   // cpp:112
 
-                // `_R30 = *a2 + 19168` then `lvx v0, r0, r30` / `stvx v0, this, 0xC20`:
-                // 19168 == 0x4AE0 == GuiCache::mv4WorldCameraPosition, the very member
-                // GuiCache::GetPlayerInfo()->mv3PlayerCarPosition exposes. The console's second assert
-                // ("lpPlayerInfo") is the null test on that same interior address, which is
-                // why it renders as the nonsense `*a2 == -19168` in the export.
-                mPlayersTrackerInfo.meIconType =
-                    GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR;  // stw 0, 0xC10
-
-                // The console moves the WHOLE 16-byte register (lvx/stvx), w lane and all,
-                // so the copy is byte-exact rather than a three-component assignment --
-                // Vector4 and Vector3 are both the 16-byte VPU type here.
-                const Vector3& lrv4Camera =
-                    lpCacheEvent->mpCachePointer->GetPlayerInfo()->mv3PlayerCarPosition;
-                std::memcpy(&mPlayersTrackerInfo.mv3Position, &lrv4Camera, 0x10);
-
-                if (mpGuiCache == 0)
+                if (lpSetTrackerEvent->miNumTrackedItems == 0)
                 {
-                    mpGuiCache = lpCacheEvent->mpCachePointer;
+                    ClearTracker();
+                }
+                else
+                {
+                    miTrackerCount          = lpSetTrackerEvent->miNumTrackedItems;
+                    mbIsEntireRoute         = lpSetTrackerEvent->mbIsEntireRoute;
+                    miNumRouteInfoReceived  = 0;
+                    mbTrackingActive        = true;
+                    mbRouteDataPending      = (lpSetTrackerEvent->miNumTrackedItems > 1);
+                    mbHasRoute              = false;
+                    mfRouteDistance         = 0.0f;
+                    miCurrentlyTrackedIndex = lpSetTrackerEvent->miCurrentlyTrackedIndex;
+
+                    for (s32 liIndex = 0; liIndex < lpSetTrackerEvent->miNumTrackedItems; ++liIndex)   // cpp:131
+                    {
+                        maTrackerRecords[liIndex] = lpSetTrackerEvent->mTrackedDataInfo[liIndex];
+                    }
                 }
                 break;
             }
 
-            // -------------------------------------------------------------------------
-            // 165 -- "a landmark was reached". Only acts while a set is being tracked and
-            // only when the reached landmark is the one currently being headed for; then
-            // advance to the next tracker. Advancing off the end tears the whole set down;
-            // otherwise the route is regenerated for the new leg (the console literally
-            // branches into case 211's GenerateRouteData tail).
-            // -------------------------------------------------------------------------
+            // 165: a landmark was reached. Only the one currently headed for counts; advancing past the last
+            // tracker tears the set down, otherwise the route is regenerated for the new leg.
             case KI_EVENT_LANDMARK_REACHED:
             {
-                if (!mbTrackingActive)
+                const GuiEventLandmarkReached* lpEnterLandmarkArea = reinterpret_cast<const GuiEventLandmarkReached*>(lpEvent);   // cpp:141
+
+                if (mbTrackingActive &&
+                    lpEnterLandmarkArea->mLandmarkIndex == maTrackerRecords[miCurrentlyTrackedIndex].mTargetLandmarkIndex)
                 {
-                    break;
+                    ++miCurrentlyTrackedIndex;
+                    if (miCurrentlyTrackedIndex == miTrackerCount)
+                    {
+                        ClearTracker();
+                    }
+                    else
+                    {
+                        GenerateRouteData();
+                    }
                 }
-
-                const GuiEventLandmarkReached* lpReached =
-                    reinterpret_cast<const GuiEventLandmarkReached*>(lpEvent);
-
-                const s32 liTracked = miCurrentlyTrackedIndex;
-                if (lpReached->muLandmarkIndex
-                        != maTrackerRecords[liTracked].mTargetLandmarkIndex)
-                {
-                    break;   // `*a2 == *(48*v19 + this + 56)` -- +0x10 + +0x28
-                }
-
-                const s32 liNext = liTracked + 1;
-                miCurrentlyTrackedIndex = liNext;
-
-                if (liNext != miTrackerCount)
-                {
-                    GenerateRouteData();   // the shared LABEL_19 tail
-                    break;
-                }
-
-                // The last tracker was consumed: drop everything.
-                mbTrackingActive        = false;   // stb 0, 0(this)
-                mbRouteDataPending      = false;   // stb 0, 1(this)
-                mbIsEntireRoute         = false;   // stb 0, 2(this)
-                miTrackerCount          = 0;       // stw 0, 4(this)
-                mRoutePoints.Clear();              // stw 0, this+0x65050
-                miCurrentlyTrackedIndex = -1;      // stw -1, this+0x65060
-                mfRouteDistance         = 0.0f;    // stfs 0.0f, this+0x65068
                 break;
             }
 
-            // -------------------------------------------------------------------------
-            // 211 -- one route record has arrived. File it by its own event id, add its
-            // distance to the running total, and generate once the expected number have
-            // landed. The expected number is `miTrackerCount - 1` (there is no leg into
-            // the first tracker -- the player is already at it).
-            // -------------------------------------------------------------------------
+            // 211: one route record. The first tracker has no leg into it, so miTrackerCount - 1 records are due.
             case KI_EVENT_ROUTE_INFORMATION:
             {
-                const RouteInformation* lpRoute =
-                    reinterpret_cast<const RouteInformation*>(lpEvent);
+                const RouteInformation* lpRouteInformaton = reinterpret_cast<const RouteInformation*>(lpEvent);   // cpp:165
 
-                CGS_ASSERT_AT(static_cast<u32>(lpRoute->miEventId)
-                               < static_cast<u32>(KI_TRACKER_STACK_SIZE),
-                           "lpRouteInformaton->miEventId >= 0 && "
-                           "lpRouteInformaton->miEventId < KI_TRACKER_STACK_SIZE", CGS_ARTIST_FILE, 166);  // cpp:166
+                CGS_ASSERT_AT(lpRouteInformaton->miEventId >= 0 && lpRouteInformaton->miEventId < KI_TRACKER_STACK_SIZE,
+                    "lpRouteInformaton->miEventId >= 0 && lpRouteInformaton->miEventId < KI_TRACKER_STACK_SIZE", CGS_ARTIST_FILE, 166);
 
-                std::memcpy(&maRouteInformation[lpRoute->miEventId], lpRoute,
-                            sizeof(RouteInformation));   // memcpy(.., .., 5136)
+                maRouteInformation[lpRouteInformaton->miEventId] = *lpRouteInformaton;
+                ++miNumRouteInfoReceived;
+                mfRouteDistance += lpRouteInformaton->mfRouteDistance;
 
-                const s32 liExpected = miTrackerCount - 1;          // v22
-                const s32 liReceived = miNumRouteInfoReceived + 1;  // v23
-
-                miNumRouteInfoReceived = liReceived;
-                mfRouteDistance       += lpRoute->mfRouteDistance;
-
-                if (liReceived >= liExpected)
+                if (miNumRouteInfoReceived < miTrackerCount - 1)
+                {
+                    mbRouteDataPending = true;
+                }
+                else
                 {
                     GenerateRouteData();
                 }
-                else
-                {
-                    mbRouteDataPending = true;   // stb 1, 1(this)
-                }
                 break;
             }
 
-            // -------------------------------------------------------------------------
-            // 232 -- "here is the whole tracked set" (GuiEventSetTracker, 3088 bytes).
-            // An empty set is a teardown; a non-empty one adopts the records and arms the
-            // route receive. NOTE mbHasRoute is CLEARED here: the set is not drawable
-            // until GenerateRouteData raises it again.
-            // -------------------------------------------------------------------------
-            case KI_EVENT_SET_TRACKER:
+            // 64: the GuiCache hand-off: refresh the player's own record and keep the first cache pointer.
+            case KI_EVENT_CACHE_POINTER:
             {
-                const GuiEventSetTracker* lpSet =
-                    reinterpret_cast<const GuiEventSetTracker*>(lpEvent);
+                const GuiEventCachePointer* lpcacheEvent = reinterpret_cast<const GuiEventCachePointer*>(lpEvent);   // cpp:188
+                CGS_ASSERT_AT(lpcacheEvent->mpCachePointer != 0, "lpcacheEvent->mpCachePointer", CGS_ARTIST_FILE, 189);
 
-                // ⚠️ The console's test is `cmplwi count, 0x40 / bge -> assert`, i.e. it
-                // rejects a count of exactly 64 even though the record array holds 64.
-                // That off-by-one is the CONSOLE's; reproduced rather than "corrected".
-                // (The same shape appears in the case-211 event-id bound below.)
-                CGS_ASSERT(static_cast<u32>(lpSet->miNumTrackedItems)
-                               < static_cast<u32>(KI_TRACKER_STACK_SIZE),
-                           "Invalid number of trackers");   // cpp:112 (streamed on the console)
+                const GuiPlayerInfo* lpPlayerInfo = lpcacheEvent->mpCachePointer->GetPlayerInfo();   // cpp:191
+                CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 192);
 
-                const s32 liNumTracked = lpSet->miNumTrackedItems;
-                if (liNumTracked != 0)
+                mPlayersTrackerInfo.meIconType  = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR;
+                mPlayersTrackerInfo.mv3Position = lpPlayerInfo->mv3PlayerCarPosition;
+
+                if (mpGuiCache == 0)
                 {
-                    miTrackerCount          = liNumTracked;
-                    miNumRouteInfoReceived  = 0;
-                    mbTrackingActive        = true;                      // stb 1, 0(this)
-                    mbIsEntireRoute         = lpSet->mbIsEntireRoute;    // from record +0xC08
-                    mbHasRoute              = false;                     // stb 0, 3(this)
-                    mbRouteDataPending      = (liNumTracked > 1);        // stb (count>1), 1(this)
-                    mfRouteDistance         = 0.0f;
-                    miCurrentlyTrackedIndex = lpSet->miCurrentlyTrackedIndex;  // record +0xC04
-
-                    // The console's 48-byte-per-record copy loop (six 8-byte moves each).
-                    for (s32 liRecord = 0; liRecord < liNumTracked; ++liRecord)
-                    {
-                        maTrackerRecords[liRecord] = lpSet->mTrackedDataInfo[liRecord];
-                    }
-                }
-                else
-                {
-                    mbTrackingActive        = false;
-                    mbRouteDataPending      = false;
-                    mbIsEntireRoute         = false;
-                    miTrackerCount          = 0;
-                    mRoutePoints.Clear();              // stw 0, this+0x65050
-                    mfRouteDistance         = 0.0f;
-                    miCurrentlyTrackedIndex = -1;
+                    mpGuiCache = lpcacheEvent->mpCachePointer;
                 }
                 break;
             }
 
-            // -------------------------------------------------------------------------
-            // 233 -- "the player moved to a new section". Latch the section id and
-            // re-base the set around the player.
-            // -------------------------------------------------------------------------
+            // 233: the player moved to a new section; re-base the set around the player.
             case KI_EVENT_PLAYER_SECTION:
             {
-                const GuiEventPlayerSection* lpSection =
-                    reinterpret_cast<const GuiEventPlayerSection*>(lpEvent);
+                const GuiEventForceUpdateTracker* lpForceUpdateEvent = reinterpret_cast<const GuiEventForceUpdateTracker*>(lpEvent);   // cpp:206
 
-                muPlayersNewSection = lpSection->muSectionId;   // stw -> this+0x65064
+                muPlayersNewSection = lpForceUpdateEvent->muPlayersNewSection;
                 RegenerateRouteData();
                 break;
             }
-
-            default:
-                break;   // the console's `default: break` -- unknown ids are ignored
         }
     }
 }

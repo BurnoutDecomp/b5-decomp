@@ -37,7 +37,13 @@ namespace CgsFsm
         virtual ScriptedState* GetState(s32 liIndex);
         virtual s32 GetStateCount();
 
-        void Construct();
+        // h:186..:188, inlined in BrnBaseFlow::Construct (ARTIST 0x824F1BE4..0x824F1C04): the sequence starts at 1.
+        void Construct()
+        {
+            Fsm::Construct();
+            mLuaState.Construct();
+            muSequenceNumber = 1;
+        }
         void Destruct();
 
         // @ 0x82836668 -- bring the Lua script up (mLuaState.Prepare) then enter the initial
@@ -60,10 +66,6 @@ namespace CgsFsm
 
         bool IsLuaResourceValid() { return mLuaState.IsLuaResourceValid(); }
         u32  GetSequenceNumber() const { return muSequenceNumber; }
-        // BrnBaseFlow::Construct @0x824F1C04 seeds this to 1 (so the owner's first Update
-        // sees a sequence change and kicks its streaming pass once). Construct itself
-        // leaves it 0, so the seed is a store by the owner, not by this class.
-        void SetSequenceNumber(u32 luSequenceNumber) { muSequenceNumber = luSequenceNumber; }
 
     private:
         static const char* KPC_SET_EVENT_VARIABLE_FUNCTION_NAME;

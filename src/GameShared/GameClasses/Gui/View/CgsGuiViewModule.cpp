@@ -595,14 +595,7 @@ namespace CgsGui
     // GetMovieNameByLevel @0x824EBCA8. The guest arithmetic `32*(liLevel+1783) + this`
     // is exactly &macCurrentlyPlayingMovies[liLevel] (the array sits at [c:+57056] ==
     // 32*1783, stride 32); DWARF declares the const char* return.
-    const char* ViewModule::GetMovieNameByLevel(int liLevel) const
-    {
-        CGS_ASSERT_AT(liLevel >= 0 && liLevel < KI_NUM_MOVIE_LEVELS,
-            "liLevel>=0 && liLevel < KI_NUM_MOVIE_LEVELS",
-                CGS_ARTIST_FILE, 498 /* ARTIST 0x824EBCDC */);
-
-        return macCurrentlyPlayingMovies[liLevel];
-    }
+    // Its body is in the header (the assert names CgsGuiViewModule.h).
 
     void ViewModule::SetClearScreenAlpha(f32 lfAlpha)
     {

@@ -74,7 +74,12 @@ namespace CgsGui
         u32 GetUserIndex() const { return miUserIndex; }
 
         // DecFIGS CgsGuideIntegration.h:472; inlined by ARTIST82518798/A0/A8.
-        void Construct();
+        void Construct()
+        {
+            mpListener = 0;
+            mhNotifyListener = 0;
+            miUserIndex = KU_USERINDEX_NONE;
+        }
 
         // X360 0x8284CCF8 -- one-time setup: no user (miUserIndex=4), not ready (miState=0),
         // create the Xbox system-area notification listener. Returns true.

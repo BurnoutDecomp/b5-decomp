@@ -116,6 +116,7 @@ namespace BrnGui
         static void GameTalkMsgHandler(EA::GameTalk::GameTalkMessage* lpMessage);
         void UpdateCollisionWorldValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
         void UpdateCarPoolValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
+        bool CheckForceFreeburnLobbyStartPreconditions();
         bool PendingCollisionWorldInvalidateForNetworking();
         bool PendingCollisionWorldValidateForNetworking();
         void AutosaveProfile(const CgsGui::ImageFileInfo* lpImageFileInfo);

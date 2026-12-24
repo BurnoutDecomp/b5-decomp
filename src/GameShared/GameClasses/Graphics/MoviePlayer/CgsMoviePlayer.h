@@ -45,6 +45,14 @@ namespace CgsGraphics
 
         static const s32 KI_MAX_VIDEOS = 4;   // CgsMoviePlayer.h
 
+        // CgsMoviePlayer.h:209..:214 (non-const pointers: ARTIST reads them from .data)
+        static const char* KPC_LANGUAGE_CODE_ENGLISH;
+        static const char* KPC_LANGUAGE_CODE_FRENCH;
+        static const char* KPC_LANGUAGE_CODE_GERMAN;
+        static const char* KPC_LANGUAGE_CODE_SPANISH;
+        static const char* KPC_LANGUAGE_CODE_ITALIAN;
+        static const char* KPC_LANGUAGE_CODE_JAPANESE;
+
         // CgsMoviePlayer.h -- a stream's "MVhd" chunk, copied whole (tag and length
         // included) and converted to host byte order by AddVideoStream.
         struct VP6ChunkHeader

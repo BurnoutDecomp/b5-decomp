@@ -298,8 +298,8 @@ namespace BrnGui
                 }
                 break;
             case E_FADEIN:
+                mfWeight      += lfTimeStep / lfFadeIn;   // PS3 line cpp:397, before the time at :398
                 mfExpiredTime += lfTimeStep;
-                mfWeight      += lfTimeStep / lfFadeIn;
                 if (mfExpiredTime > lfFadeIn || mfWeight >= 1.0f)
                 {
                     mfWeight      = 1.0f;
@@ -433,9 +433,9 @@ namespace BrnGui
 
             for (int32_t liIndex = 0; liIndex < mpHook->miNodeCount; ++liIndex)
             {
-                maNodeStates[liIndex].Update(mfTime, lfTimeStep);
+                PFXNodeFader& lMyFader = maNodeStates[liIndex];   // PS3 lines cpp:583, then the call at :586
 
-                const PFXNodeFader& lMyFader = maNodeStates[liIndex];
+                lMyFader.Update(mfTime, lfTimeStep);
                 if (lMyFader.IsActive())
                 {
                     f32 lfWeight = lMyFader.GetWeight();

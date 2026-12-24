@@ -311,14 +311,18 @@ void ProfileManager::Construct(GuiCache& lrGuiCache, CgsGui::SystemUserProfile& 
 
     mpGuiCache           = &lrGuiCache;                         // X360 +52
     mpSystemUserProfile  = &lrSystemUserProfile;                // X360 +56
-    mpTaskResultHandler  = 0;                                   // X360 +267308
-    mbAutosaveEnabled    = false;                               // X360 +267288
-    mpOptionFunc         = 0;                                   // X360 +72
-    mbSilentMode         = false;                               // X360 +267296
+
+    // The order of the PS3 line table (cpp:98..:108).
     mpHeapMalloc         = 0;                                   // X360 +4192
+    mpTaskResultHandler  = 0;                                   // X360 +267308
     mpTaskResultFunc     = 0;                                   // X360 +64
-    mpMessageDisplay     = 0;                                   // X360 +267304
+    mpOptionFunc         = 0;                                   // X360 +72
     mpOptionHandler      = 0;                                   // X360 +4796
+
+    mbAutosaveEnabled    = false;                               // X360 +267288
+    mbSilentMode         = false;                               // X360 +267296
+
+    mpMessageDisplay     = 0;                                   // X360 +267304
     muOptionCount        = 0;                                   // X360 +4792
 
     // The save/load system: this manager IS its MessageDisplay (X360 passes the +4
@@ -1047,13 +1051,13 @@ void ProfileManager::BufferProfileOperation(EProfileOperation leProfileOperation
 
     if (meBufferedOperation == E_PROFILEOPERATION_NONE)
     {
+        // PS3 lines cpp:863..:868: six statements, one Construct per slot (three slots, no loop).
         meBufferedOperation          = leProfileOperation;
         miBufferedNumberOfImageFiles = 0;
         mpBufferedTaskResultHandler  = lpTaskResultHandler;
-        for (s32 liIndex = 0; liIndex < CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION; ++liIndex)
-        {
-            maBufferedImageFileInfo[liIndex].Construct();
-        }
+        maBufferedImageFileInfo[0].Construct();
+        maBufferedImageFileInfo[1].Construct();
+        maBufferedImageFileInfo[2].Construct();
     }
 
     if (liNumberOfImageFiles > 0)

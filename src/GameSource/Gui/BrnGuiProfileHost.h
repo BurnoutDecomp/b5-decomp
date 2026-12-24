@@ -25,7 +25,18 @@ namespace BrnGui
         }
 
         // DecFIGS BrnGuiModule.h:903 (header-inline): forward the choice to the embedded manager (host + 0x10).
-        void HandleMessageChoice(u32 luChoice) { mProfileManager.HandleMessageChoice(luChoice); }
+        // The running test is this body's own (PS3 line h:905 inside HandleControllerPressed's two arms; ARTIST
+        // 0x824F1080..0x824F10B8 keeps the host address for both the compare and the manager).
+        void HandleMessageChoice(u32 luChoice)
+        {
+            if (TaskIsRunning())
+            {
+                mProfileManager.HandleMessageChoice(luChoice);
+            }
+        }
+
+        // DecFIGS BrnGuiModule.h:755 (header-inline in GuiModule::Destruct, ARTIST 0x825077C8..0x825077E0).
+        void Destruct() { mProfileManager.Destruct(); }
 
         // Original byte-result Release and void task commands.
         bool Release();

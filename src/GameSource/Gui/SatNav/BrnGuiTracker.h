@@ -243,7 +243,7 @@ namespace BrnGui
         //     mpGuiCache and mPlayersTrackerInfo are bound once at boot; the console
         //     re-posts 64 per cache update and this build does not, so the player's own
         //     record does not follow the camera yet.
-        void RecEvent(const CgsModule::Event* lpEvent, s32 liEventId, s32 liEventSizeBytes);
+        void RecEvent(const CgsModule::Event* lpEvent, s32 liEventId, s32 liEventSize);
 
         // @ 0x824FA008 -- flatten every received route record's live points into
         // mRoutePoints (in record order), then publish: mbRouteDataPending = false,
@@ -421,6 +421,13 @@ namespace BrnGui
         bool mbIsEntireRoute;           // +0xC08
 
         s32 GetEventType() const { return 232; }   // X360 `li r5, 0xE8`
+    };
+
+    // DWARF BrnGuiTracker.h:211 `struct GuiEventForceUpdateTracker : public GuiEvent<230>`; ARTIST's id is 233
+    // (RecEvent's last arm, 0x825023AC, reads the halfword at +0x00). No GuiEvent base, as GuiEventSetTracker above.
+    struct GuiEventForceUpdateTracker
+    {
+        u16 muPlayersNewSection;   // +0x00
     };
 
     // The published byte count is the console's own literal.

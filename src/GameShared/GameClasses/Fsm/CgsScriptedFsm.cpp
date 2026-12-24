@@ -28,13 +28,6 @@ const char* ScriptedFsm::KPC_GET_CURRENT_STATE_INDEX_FUNCTION_NAME = "GetCurrent
 
 
 
-void ScriptedFsm::Construct()
-{
-    mpCurrentState   = 0;
-    mLuaState.Construct();
-    muSequenceNumber = 0;
-}
-
 void ScriptedFsm::Destruct()
 {
     if (mLuaState.IsLuaResourceValid())

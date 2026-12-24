@@ -15,11 +15,6 @@ CGS_STATIC_ASSERT((sizeof(CgsSystem::CgsXOverlapped) == sizeof(XOVERLAPPED)),
 
 namespace CgsGui
 {
-    void GuiKeyboard::Construct()
-    {
-        mpListener = 0;
-    }
-
     // @ 0x8284CFD8
     u32 GuiKeyboard::Show(u32 luUserIndex, const CgsUtf16* lpDefaultText,
                           const CgsUtf16* lpTitleText, const CgsUtf16* lpDescriptionText,

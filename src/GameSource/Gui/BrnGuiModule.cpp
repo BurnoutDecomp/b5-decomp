@@ -434,26 +434,20 @@ namespace BrnGui
     {
         switch (muPrepare2State)
         {
+        // One tail for "prepared" (ARTIST 0x82519558): state 1 falls into state 2.
         case 0:
         case 1:
             muPrepare2State = 1;
             if (!mWorldDataController.Prepare2(lpGameDataInput))
-                return false;
-            muPrepare2State = 2;
-            return true;
-
+                break;
         case 2:
             muPrepare2State = 2;
             return true;
 
         default:
-            // ARTIST dispatches `cmplwi 1; blt; beq` (states 0 and 1 to one arm), then `cmplwi 3; blt` for
-            // state 2 (0x825194D4..0x825194E4), and keeps this failure as the fall-through (0x825194E8); the
-            // stacked labels compile to one `cmplwi 2` range test here (91.5), and a separate arm per label
-            // (88.9) matches the dispatch but merges the two `return false` epilogues ARTIST keeps apart.
             CGS_FAIL_AT("Invalid prepare state", CGS_ARTIST_FILE, 658);
-            return false;
         }
+        return false;
     }
 
     bool GuiModule::Release()
@@ -774,6 +768,13 @@ namespace BrnGui
         }
     }
 
+    // DWARF BrnGuiModule.cpp:3127, PS3 line :3133; ARTIST inlines it in Update (0x82529704..0x82529758).
+    bool GuiModule::CheckForceFreeburnLobbyStartPreconditions()
+    {
+        return mScreenFlow.GetStateMachine().GetCurrentState() && !mGuiCache.mbImageExportInProgress &&
+            meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE;
+    }
+
     // DWARF BrnGuiModule.h:728 / BrnGuiModule.cpp:1539: read-and-clear the networking invalidate request.
     bool GuiModule::PendingCollisionWorldInvalidateForNetworking()
     {
@@ -907,10 +908,10 @@ void GuiModule::Destruct()
         mHudMessageDebugComponent.Destruct();
         mSatNavDebugComponent.Destruct();
         mGuiCacheDebugComponent.Destruct();
+        mGuiModuleSerialiser.Destruct();   // ARTIST 0x825077A8: +0x18DC64
         mKeyboardHost.Destruct();
         mGuiKeyboard.Destruct();
-        // ARTIST 0x825077CC..0x825077D8: the host's embedded manager drops its 4096-byte out queue.
-        mProfileHost.GetProfileManager().GetOutEventQueue().Destruct();
+        mProfileHost.Destruct();
         mColourCalibrationScreen.Destruct();
         CgsGui::GuiModule::Destruct();
     }
@@ -993,16 +994,10 @@ void GuiModule::Destruct()
         switch (lpControllerEvent->miButtonId)
         {
         case 50:
-            if (mProfileHost.TaskIsRunning())
-            {
-                mProfileHost.HandleMessageChoice(1);
-            }
+            mProfileHost.HandleMessageChoice(1);
             break;
         case 49:
-            if (mProfileHost.TaskIsRunning())
-            {
-                mProfileHost.HandleMessageChoice(0);
-            }
+            mProfileHost.HandleMessageChoice(0);
             break;
         }
     }
@@ -1116,8 +1111,8 @@ void GuiModule::Destruct()
         }
         mDebugComponent.UpdateWorstCaseHUD(lpInput);
 
-        const CgsModule::Event* lpEvent = NULL;
-        s32 liEventSize = 0;
+        const CgsModule::Event* lpEvent;   // set by GetFirstEvent / GetNextEvent (no initialising stores, ARTIST 0x82527FDC)
+        s32 liEventSize;
         s32 liEventType = lpEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent)
         {
@@ -1454,7 +1449,7 @@ void GuiModule::Destruct()
                 break;
             case 30:
             {
-                CGS_ASSERT_AT(lpEvent != NULL, "NULL != lpEvent", CGS_ARTIST_FILE, 2592);
+                CGS_ASSERT_AT(NULL != lpEvent, "NULL != lpEvent", CGS_ARTIST_FILE, 2592);
                 CGS_ASSERT_STREAM_AT(mGuiCache.mLanguage != CgsLanguage::E_LANGUAGE_INVALID,
                     "Language NOT set yet.Test later in exectution", CGS_ARTIST_FILE, 2593);
                 CgsGui::GuiEventGetLanguage lLanguageEvent;
@@ -1530,21 +1525,15 @@ void GuiModule::Destruct()
             {
                 if (lbAutosaveImageFile == true)
                     AutosaveProfile(&lSaveImageFileInfo);
-                else if (mSystemUserProfile.miState == 1 && mProfileHost.GetProfileManager().AutosaveIsEnabled())
-                {
-                    mProfileHost.GetProfileManager().Autosave(&mProfileHost, 0, NULL);
-                    mbProfileAutosavePending = false;
-                    mfLastProfileAutosaveTime = mGuiCache.GetTime();
-                }
+                else
+                    AutosaveProfile(NULL);   // inlined with the null picture at 0x82529658
             }
         }
         else if (mGuiCache.mpProfile && mGuiCache.mpProfile->AreGoldCarsUnlocked() == true &&   // ARTIST 0x825296C8 cmplwi 1
             mGuiCache.GetTime() > mfLastProfileAutosaveTime + 300.0f)
             mbProfileAutosavePending = true;
 
-        if (mScreenFlow.GetStateMachine().GetCurrentState() && !mGuiCache.mbImageExportInProgress &&
-            meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE &&
-            mbStartLobbyDueToPlayerJoin)
+        if (CheckForceFreeburnLobbyStartPreconditions() && mbStartLobbyDueToPlayerJoin)
         {
             CGS_ASSERT_AT(mScreenFlow.GetStateMachine().GetCurrentState() != NULL,
                 "mScreenFlow.GetStateMachine().GetCurrentState()", CGS_ARTIST_FILE, 2737);

@@ -51,13 +51,6 @@ namespace CgsGui
     // ARTIST82427AEC..B18: the original assertion is followed by the
     // load even if the assert handler continues. No readiness fallback.
 
-    // DecFIGS CgsGuiShared.h:102; ARTIST82527BC4 installs the actual
-    // GameData input for the typed Update call. Its epilogue clears it.
-    void GuiAccessPointers::SetGDMInput(BrnResource::GameDataIO::InputBuffer* lpInput)
-    {
-        mpGDMInput = lpInput;
-    }
-
     // DecFIGS CgsGuiShared.h:106; ARTIST82518CE8 binds the contained
     // receiver queue. This store has no null assertion.
     void GuiAccessPointers::SetGDMReceiverQueue(GuiEventReceiverQueue* lpReceiverQueue)

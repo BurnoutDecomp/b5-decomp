@@ -17,11 +17,6 @@
 
 namespace CgsFsm
 {
-    void Fsm::Construct()
-    {
-        mpCurrentState = 0;
-    }
-
     // Swap the active state, running the leaving state's OnLeave and the entering state's
     // OnEnter (the standard FSM transition; CgsFsm::ScriptedFsm uses its own id-based SetState).
     // The X360 inlines these tiny base methods; reconstructed from the FSM semantics.

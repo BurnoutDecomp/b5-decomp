@@ -101,6 +101,9 @@ bool SaveLoadSystem::Release()
     return true;
 }
 
+// 8284CB38 (folded `blr`): ProfileManager::Destruct calls it from GuiModule::Destruct 0x825077E0.
+void SaveLoadSystem::Destruct() {}
+
 // 8284C4E0
 void SaveLoadSystem::Update()
 {

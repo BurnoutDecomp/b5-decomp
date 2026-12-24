@@ -69,22 +69,6 @@ namespace BrnGui
             lpOther->miCrossfadeOutFrames, lpOther->miCrossfadeInFrames);
     }
 
-    // ---- constructor (ARTIST MovieManager::MovieManager @0x827DEFF0) ----------------------------------
-    // The X360 ctor does NOT write meState/meCollisionWorldState/meCarPoolState/meLanguage
-    // (+0x4/+0x8/+0xC) -- those are seeded by Construct(). Its (r31)-relative stores target only the
-    // 0x8D0-0x908 block (the owned MovieAllocator/GeneralAllocator free-list + its three =1 flag fields
-    // @+0x8E4/0x8EC/0x8F4, plus the GeneralAllocator(...,1,...) ctor + vtable off_820CEA44) and the
-    // 0xDB0-0xDD0 car-pool region (the three SmallResource base pointers = 0 and the three descriptor
-    // {size=0, alignment=1} pairs). The allocator internals are the [omitted, stubbed] subsystem (header);
-    // they are intentionally not fabricated here -- only the deterministic car-pool seeding is reproduced.
-    MovieManager::MovieManager()
-    {
-        // ARTIST827DEFF0 initializes only the resource/descriptor owners here;
-        // the state machine is initialized by Construct, then Prepare.
-        for (u32 li = 0; li < CgsResource::E_MEMTYPE_NUMTYPES; ++li)
-            mCarPoolResource.m_baseResources[li] = 0;
-    }
-
     // ---- lifecycle (ARTIST Construct 0x824F9598 / Prepare 0x82514780) --------------------------------
     void MovieManager::Construct()
     {
@@ -115,7 +99,7 @@ namespace BrnGui
         case E_MOVIEMANAGERSTATE_PREPARING_LOADING_BUNDLE:
             meState = E_MOVIEMANAGERSTATE_PREPARING_LOADING_BUNDLE;
             if (mReceiverQueue.GetLength() < 1)
-                return false;
+                break;
             mReceiverQueue.Clear();
             mPlayingMovie.Prepare();
             mQueuedMovie.Prepare();
@@ -127,9 +111,9 @@ namespace BrnGui
         default:
         {
             CGS_FAIL_STREAM_AT("Unhandled state [" << static_cast<s32>(meState) << "] in MovieManager::Prepare", CGS_ARTIST_FILE, 155);
-            return false;
         }
         }
+        return false;
     }
 
     bool MovieManager::Release()
@@ -295,6 +279,21 @@ namespace BrnGui
         mCarPoolResourceDescriptor = lResourceDescriptor;
     }
 
+    // cpp:503, inlined in Update (ARTIST 0x82507E44..0x82507E8C): the returned car-pool storage becomes the movie
+    // allocator's; the main heap takes the 16 MB behind the graphics lane.
+    void MovieManager::CreateMemoryResourceAndDescriptor()
+    {
+        const u32 KU_MAIN_ALLOCATION_SIZE = 0x1000000;   // DWARF cpp:508; ARTIST 0x82507E48
+
+        mCarPoolResource.ConvertToRWResource(mResourceAllocatorResource);
+        mDescriptor.GetBaseResourceDescriptor(0).SetSize(KU_MAIN_ALLOCATION_SIZE);
+        mDescriptor.GetBaseResourceDescriptor(0).SetAlignment(128);
+        mDescriptor.GetBaseResourceDescriptor(2).SetSize(mCarPoolResourceDescriptor.m_baseResourceDescriptors[1].m_size);
+        mDescriptor.GetBaseResourceDescriptor(2).SetAlignment(128);
+        mResourceAllocatorResource.GetMemoryResource() =
+            static_cast<u8*>(mCarPoolResource.m_baseResources[1]) + KU_MAIN_ALLOCATION_SIZE;
+    }
+
     void MovieManager::DestroyMemoryResourceAndDescriptor()
     {
         CGS_ASSERT_AT(mResourceAllocatorResource.m_baseResources[0] != 0,
@@ -330,7 +329,7 @@ namespace BrnGui
     // ---- QueueNextMovie (ARTIST 0x824FF898) ----------------------------------------------------------
     bool MovieManager::QueueNextMovie()
     {
-        CGS_ASSERT_STREAM_AT(mQueuedMovie.mVideoResourceId.GetHash() != 0,
+        CGS_ASSERT_STREAM_AT(IsMovieQueued(),
     " no movie queued, but we are attempting to queue one up?", CGS_ARTIST_FILE, 759);
         CGS_ASSERT_STREAM_AT(mMoviePlayer.IsFinished(),
     " we're attempting to queue a movie when the current one has not finished playing!", CGS_ARTIST_FILE, 760);
@@ -339,54 +338,52 @@ namespace BrnGui
         mQueuedMovie.Prepare();
         std::memset(macMovieNameBuffer, 0, sizeof(macMovieNameBuffer));
 
-        mMoviePlayer.SetRectangle(mPlayingMovie.mv4Rectangle.mV.x, mPlayingMovie.mv4Rectangle.mV.y,
-                                  mPlayingMovie.mv4Rectangle.mV.z, mPlayingMovie.mv4Rectangle.mV.w);
+        mMoviePlayer.SetRectangle(mPlayingMovie.mv4Rectangle.GetComponent(0), mPlayingMovie.mv4Rectangle.GetComponent(1),
+                                  mPlayingMovie.mv4Rectangle.GetComponent(2), mPlayingMovie.mv4Rectangle.GetComponent(3));
         mMoviePlayer.SetCrossfade(mPlayingMovie.miCrossfadeInFrames, mPlayingMovie.miCrossfadeOutFrames);
 
-        // The original .data pointers resolve to these exact code strings. The language table below
-        // controls the video selection; the per-file sound flag controls whether that code replaces EN.
         // ARTIST 0x824FFA38..0x824FFC5C: the language selects one arm; every arm fetches its own VideoFile,
         // asserts it (lines 786 / 798 / 810 / 822 / 834 / 846) and replaces the English code with its own when the
         // file carries localised sound. The code words are the .data pointers 0x82F30F74 .. 0x82F30FC8.
         CgsResource::VideoDataResource::VideoFile* lpVideoFile;
-        mpcLanguageCode = "EN";
+        mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_ENGLISH;
         switch (static_cast<CgsLanguage::ELanguage>(meLanguage))
         {
             case CgsLanguage::E_LANGUAGE_FRENCH:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_FRENCH);
                 CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 798);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_FRENCH))
-                    mpcLanguageCode = "FR";
+                    mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_FRENCH;
                 break;
             case CgsLanguage::E_LANGUAGE_GERMAN:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_GERMAN);
                 CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 810);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_GERMAN))
-                    mpcLanguageCode = "GE";
+                    mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_GERMAN;
                 break;
             case CgsLanguage::E_LANGUAGE_ITALIAN:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ITALIAN);
                 CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 822);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ITALIAN))
-                    mpcLanguageCode = "IT";
+                    mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_ITALIAN;
                 break;
             case CgsLanguage::E_LANGUAGE_JAPANESE:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_JAPANESE);
                 CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 834);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_JAPANESE))
-                    mpcLanguageCode = "JA";
+                    mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_JAPANESE;
                 break;
             case CgsLanguage::E_LANGUAGE_SPANISH:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_SPANISH);
                 CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 846);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_SPANISH))
-                    mpcLanguageCode = "SP";
+                    mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_SPANISH;
                 break;
             default:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ENGLISH);
                 CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 786);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ENGLISH))
-                    mpcLanguageCode = "EN";
+                    mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_ENGLISH;
                 break;
         }
 
@@ -500,22 +497,9 @@ namespace BrnGui
             if (meCollisionWorldState != E_COLLISIONWORLDSTATE_INVALID ||
                 meCarPoolState != E_CARPOOLSTATE_INVALID)
                 return;
-            // ARTIST 0x82507E38..0x82507ECC: the returned car-pool storage is adopted inline, then
-            // MovieAllocator::Prepare (0x824F9780) is called out of line from the assert (0x82507ED0).
-            if (mResourceAllocatorResource.m_baseResources[0] == 0)
+            if (mResourceAllocatorResource.GetMemoryResource() == 0)
             {
-                mResourceAllocatorResource.m_baseResources[0] = mCarPoolResource.m_baseResources[0];
-                mResourceAllocatorResource.m_baseResources[1] = 0;
-                mResourceAllocatorResource.m_baseResources[2] = mCarPoolResource.m_baseResources[1];
-                mResourceAllocatorResource.m_baseResources[3] = 0;
-                mResourceAllocatorResource.m_baseResources[4] = 0;
-                mDescriptor.m_baseResourceDescriptors[0].m_size = 0x1000000;
-                mDescriptor.m_baseResourceDescriptors[0].m_alignment = 128;
-                mDescriptor.m_baseResourceDescriptors[2].m_size =
-                    mCarPoolResourceDescriptor.m_baseResourceDescriptors[1].m_size;
-                mDescriptor.m_baseResourceDescriptors[2].m_alignment = 128;
-                mResourceAllocatorResource.m_baseResources[0] =
-                    static_cast<u8*>(mCarPoolResource.m_baseResources[1]) + 0x1000000;
+                CreateMemoryResourceAndDescriptor();   // cpp:422
             }
             CGS_ASSERT_AT(mAllocator.Prepare(mResourceAllocatorResource, mDescriptor), "mAllocator.Prepare(mResourceAllocatorResource, mDescriptor)", CGS_ARTIST_FILE, 425);
             QueueNextMovie();

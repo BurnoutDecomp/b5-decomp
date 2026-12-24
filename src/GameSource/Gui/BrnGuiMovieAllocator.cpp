@@ -14,14 +14,14 @@ namespace BrnGui
     // ARTIST 824F9780, DWARF: both five-lane arguments are passed by value.
     bool MovieAllocator::Prepare(rw::Resource lResource, rw::ResourceDescriptor lDescriptor)
     {
-        mMainAllocator.Construct(lResource.m_baseResources[0],
-            static_cast<s32>(lDescriptor.m_baseResourceDescriptors[0].m_size));
-        miMainAlignment = static_cast<s32>(lDescriptor.m_baseResourceDescriptors[0].m_alignment);
+        mMainAllocator.Construct(lResource.GetMemoryResource(),
+            static_cast<s32>(lDescriptor.GetBaseResourceDescriptor(0).GetSize()));
+        miMainAlignment = static_cast<s32>(lDescriptor.GetBaseResourceDescriptor(0).GetAlignment());
         // ARTIST824F97C8..97DC always creates the graphics arena, including
         // a zero-length region, before setting its requested alignment.
-        mGraphicsAllocator.Create(lResource.m_baseResources[2],
-            lDescriptor.m_baseResourceDescriptors[2].m_size);
-        mGraphicsAllocator.SetAlignment(lDescriptor.m_baseResourceDescriptors[2].m_alignment);
+        mGraphicsAllocator.Create(lResource.GetPhysicalMemoryResource(),
+            lDescriptor.GetBaseResourceDescriptor(2).GetSize());
+        mGraphicsAllocator.SetAlignment(lDescriptor.GetBaseResourceDescriptor(2).GetAlignment());
         return true;
     }
 

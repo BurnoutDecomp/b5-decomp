@@ -16,11 +16,6 @@
 namespace CgsResource
 {
     // ---- VideoFile ---------------------------------------------------------------------
-    bool VideoDataResource::VideoFile::IsLocalisedSoundAvailable(EVideoLanguage leLanguage) const
-    {
-        return (leLanguage >= 0 && leLanguage < E_VIDEOLANGUAGE_COUNT) && mabAvailableLanguages[leLanguage];
-    }
-
     u32 VideoDataResource::VideoFile::GetSoundStreamCount() const
     {
         u32 luCount = 0;

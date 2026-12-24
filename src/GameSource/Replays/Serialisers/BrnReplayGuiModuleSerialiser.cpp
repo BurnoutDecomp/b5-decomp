@@ -11,6 +11,10 @@ namespace BrnReplays
         mbStaticLayoutReset = false;
     }
 
+    void GuiModuleSerialiser::Destruct()
+    {
+    }
+
     GuiModuleStaticLayout* GuiModuleSerialiser::GetStaticLayout()
     {
         CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= 992, "Static buffer size is too small\n", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayGuiModuleSerialiser.h", 155);

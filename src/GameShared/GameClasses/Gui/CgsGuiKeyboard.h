@@ -37,7 +37,7 @@ namespace CgsGui
     {
     public:
         // ARTIST825187D0; do not clear result/overlapped bytes before Show.
-        void Construct();
+        void Construct() { mpListener = 0; }
         // DWARF CgsGuiKeyboard.h:95, in-class: ARTIST has no copy (BrnGuiKeyboard::Show reads
         // mpListener in line at 0x824F5B20).
         bool IsShown() const { return mpListener != 0; }

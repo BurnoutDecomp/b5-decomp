@@ -156,6 +156,12 @@ namespace BrnGui
         const PfxContainer<BrnEffects::DepthOfFieldData>& GetDepthOfField() const { return mBlendedDepthOfFieldData; } // :268
         const PfxContainer<BrnEffects::TintData2d>&       Get2DTint() const       { return mBlendedTint2DData; }       // :272
         const PfxContainer<BrnEffects::TintData>&         Get3DTint() const       { return mBlendedTint3DData; }       // :276
+        bool HasActiveBloom() const        { return mBlendedBloomData.GetCount() > 0.0f; }          // :280
+        bool HasActiveVignette() const     { return mBlendedVignetteData.GetCount() > 0.0f; }       // :284
+        bool HasActiveBlur() const         { return mBlendedBlurData.GetCount() > 0.0f; }           // :288
+        bool HasActiveDepthOfField() const { return mBlendedDepthOfFieldData.GetCount() > 0.0f; }   // :292
+        bool HasActive2DTint() const       { return mBlendedTint2DData.GetCount() > 0.0f; }         // :296
+        bool HasActive3DTint() const       { return mBlendedTint3DData.GetCount() > 0.0f; }         // :300
 
     private:
         const PFXHook*    mpHook;                                   // :302  +0x000

@@ -131,16 +131,12 @@ namespace BrnGui
 void WorldDataController::Construct()
 {
     meState = E_WORLDDATACONTROLLERSTATE_CONSTRUCTED;   // X360 `*(gm + 307836) = 1`
-    // [event-starts wave 2026-08-27] Prepare2's own state word (WDC+0x04). The X360 Construct
-    // inline does not store it -- the console GuiModule is BSS-resident so it is already 0, and 0
-    // is E_WORLDDATACONTROLLERSTATE_DESTRUCTED, which is Prepare2's first case anyway. On the host
-    // this controller is a by-value sub-object of BrnGuiModule, so it is seeded explicitly to the
-    // same starting value. Initialisation-site difference only.
+    // ARTIST 0x825188CC..0x825188E8 (inlined in GuiModule::Construct): the two states, the two lists, then the
+    // receiver queue; miResourceCount is not set here.
     meState2 = E_WORLDDATACONTROLLERSTATE_DESTRUCTED;
-    mReceiverQueue.Construct();                         // capacity 1024 / alignment 16, then Clear
-    miResourceCount  = 0;
     mpVehicleList    = 0;                               // X360 `*(gm + 308960) = 0`
     mpChallengeList  = 0;                               // X360 `*(gm + 309028) = 0`
+    mReceiverQueue.Construct();                         // capacity 1024 / alignment 16, then Clear
 }
 
 // X360 0x82516770 (DWARF BrnGuiWorldDataController.cpp:75). The resumable acquire machine. The asserts

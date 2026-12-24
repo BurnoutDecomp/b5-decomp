@@ -57,7 +57,7 @@ namespace CgsGui
         void SetFlaptManager(BrnFlapt::FlaptManager* lpFlaptManager);
         void SetGuiCache(BrnGui::GuiCache* lpGuiCache);
         void SetSerialiser(BrnReplays::GuiModuleSerialiser* lpSerialiser);
-        void SetGDMInput(BrnResource::GameDataIO::InputBuffer* lpInput);
+        void SetGDMInput(BrnResource::GameDataIO::InputBuffer* lpInput) { mpGDMInput = lpInput; }   // h:102, inlined in ARTIST (0x82527BC4)
         void SetGDMReceiverQueue(GuiEventReceiverQueue* lpReceiverQueue);
 
         BrnFlapt::FileRef*      GetFlaptFile();

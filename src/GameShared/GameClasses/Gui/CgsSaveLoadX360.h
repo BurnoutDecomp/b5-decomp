@@ -59,6 +59,7 @@ public:
                    const char*, const char*, s32, s32, u32);
     bool Prepare(CgsMemory::HeapMalloc*, CgsMemory::LinearMalloc*, SystemUserProfile*);
     bool Release();
+    void Destruct();   // DWARF CgsSaveLoadPS3.h:432
     void Update();
     // Header-inline: DWARF CgsSaveLoadPS3.h:443 declares it inside the class; ARTIST keeps one out-of-line copy
     // (0x82473110, in BrnGuiHUDUnity) called from BootProfile::HandleProfileTaskResult.
