@@ -6,6 +6,11 @@
 #include "SDKs/EATech/include/rw/math/vpu/detail/vec_float_operation_platform_inline.h"
 #include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_platform_inline.h"
 
+// xboxmath.h `XMVECTOR XMVectorPow(XMVECTOR V1, XMVECTOR V2)`, an XMFINLINE function: ARTIST expands it where Pow is used. The body
+// is xmvector.inl's; a source that reaches Pow includes <xboxmath.h>.
+__forceinline __vector4 XMVectorPow(__vector4 V1, __vector4 V2);
+__inline __vector4 XMVectorExp(__vector4 V);   // two to the power of each lane
+
 namespace rw { namespace math { namespace vpu {
 // Floor, DWARF scalar_operation_inline.h:22, local `result` (:24): one vrfim on the broadcast register. ARTIST expands it in the
 // traffic lane samplers (BrnTraffic::Section::CalcTransformAtParameter 0x82207998, CalcPositionAtParameter 0x821F4BD8).
@@ -253,5 +258,18 @@ inline bool IsNaN(VecFloat::InParam value)
 inline bool IsValid(VecFloat::InParam value)
 {
     return !IsNaN(value);
+}
+// DecFIGS scalar_operation_inline.h `VecFloat Pow(VecFloat, VecFloat)`: the platform's four-lane power. ARTIST
+// VehiclePhysics::StabiliseAfterHardLanding 0x825D1A1C..0x825D1BC8.
+__forceinline VecFloat Pow(VecFloat::InParam base, VecFloat::InParam exponent)
+{
+    return VecFloat(::XMVectorPow(base.mV, exponent.mV));
+}
+// DecFIGS scalar_operation_inline.h `VecFloat Exp(VecFloat)`: the platform's exponential is to the base two, so the exponent is
+// scaled by log2(e) first (ARTIST 0x82181570). ARTIST VehiclePhysics::UpdateSteering 0x825D3C78..0x825D3D9C.
+__forceinline VecFloat Exp(VecFloat::InParam exponent)
+{
+    const VectorIntrinsic log2e = { 1.4426950f, 1.4426950f, 1.4426950f, 1.4426950f };
+    return VecFloat(::XMVectorExp(__vmulfp(exponent.mV, log2e)));
 }
 }}}

@@ -173,29 +173,13 @@ namespace Vehicle
             // not float returns. Breaker UpdateInAirBehaviour @0x825D0C88-0x825D0C98 and
             // @0x825D0F5C-0x825D106C/@0x825D113C-0x825D1158 loads the packed +0xC0 row and
             // splats lanes 0/1/2/3 respectively, which is the SDK VecFloat accessor lowering.
-            VecFloat GetPitchDampingOnTakeOff() const
-            {
-                const f32 lfValue = mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.mV.x;
-                { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfValue, lfValue, lfValue, lfValue }; const VecFloat lResult(lResultIntrinsic); return lResult; }
-            }
+            VecFloat GetPitchDampingOnTakeOff() const { return mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.X(); }
 
-            VecFloat GetYawDampingOnTakeOff() const
-            {
-                const f32 lfValue = mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.mV.y;
-                { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfValue, lfValue, lfValue, lfValue }; const VecFloat lResult(lResultIntrinsic); return lResult; }
-            }
+            VecFloat GetYawDampingOnTakeOff() const { return mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.Y(); }
 
-            VecFloat GetRollDampingOnTakeOff() const
-            {
-                const f32 lfValue = mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.mV.z;
-                { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfValue, lfValue, lfValue, lfValue }; const VecFloat lResult(lResultIntrinsic); return lResult; }
-            }
+            VecFloat GetRollDampingOnTakeOff() const { return mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.Z(); }
 
-            VecFloat GetRollLimitOnTakeOff() const
-            {
-                const f32 lfValue = mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.mV.w;
-                { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfValue, lfValue, lfValue, lfValue }; const VecFloat lResult(lResultIntrinsic); return lResult; }
-            }
+            VecFloat GetRollLimitOnTakeOff() const { return mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.W(); }
         };
 
         // ---- +0x0E0 (0x20) -------------------------------------------------------------------

@@ -482,37 +482,16 @@ namespace Vehicle
         // BrnSimpleVehiclePhysics.cpp and the name is simply INHERITED here (same rule as the
         // IsCrashing/AddWorldSpace* retirements above: a derived redeclaration would shadow it).
 
-        // @ ExternallySimulatedBody: the world-space linear velocity (mLinearVelocity, base +0x40,
-        // == VehiclePhysics frame +0x50). The member now comes from the base.
-        const Vector3& GetLinearVelocity() const { return mLinearVelocity; }
-        void SetLinearVelocity(const Vector3& lvVelocity) { mLinearVelocity = lvVelocity; }
 
         // The body world-transform up row. The C10 launch builds its push direction from worldUp.
         // Same row as GetUpAxis (mTransform.yAxis) -- these two were separately-named views of the
         // one console register (+0x20) and are now both expressed over the base's mTransform.
         const Vector3& GetWorldUpRow() const { return mTransform.yAxis; }
 
-        // ----- ADDITIVE GROW (stunt-offences group): three transform/velocity accessors over the
-        //       already-pinned members, mirroring GetLinearVelocity/GetWorldUpRow. BrnPhysics::
-        //       StuntOffencesManager reads the car transform (+0x10), its position column (wAxis,
-        //       +0x40) and the +0x60 angular-velocity register through these (the host vptr is 8
-        //       bytes wide -- the stunt code must NOT touch raw console byte offsets). -----
-        // (GetTransform and GetAngularVelocity are ExternallySimulatedBody's, by value: DWARF VehiclePhysics.h declares neither.)
         // DecFIGS VehiclePhysics.h:1228 declares this BY VALUE. Breaker inlines the
         // same +0x40 transform-row load throughout StuntOffencesManager.
         Vector3 GetPosition() const { return mTransform.wAxis; }
-        // The +0x60 angular-velocity register. This slice used to call it mLocalVelocity and declare
-        // its own copy; +0x60 is base+0x50 == ExternallySimulatedBody::mAngularVelocity, so the
-        // duplicate is retired and this reads the base member. UpdateInAirRotations integrates it
-        // (transposed into car space) to score rolls/spins.
 
-        // ----- [teleport] ADDED 2026-08-21 (gateui r9, the reset-drain wave). The WRITE twin of
-        //       GetAngularVelocity, and the read of the live attribute set, both needed by
-        //       VehicleManager::ProcessResetEvents @0x82617820 -- the console reaches the same two
-        //       places by raw offset there (`stvx128 v126, r31, r23` with r23 == 96 == the +0x60
-        //       register, and `lwz r11, 0x720(r31)` == mpAttribs) because it is inside the class's
-        //       own friend/member scope. Same members, reached BY NAME. -----
-        void SetAngularVelocity(const Vector3& lvAngularVelocity) { mAngularVelocity = lvAngularVelocity; }
         const VehicleAttribs* GetAttribs() const { return mpAttribs; }
 
         // ----- [stuck] ADDED 2026-09-03 (aiwave lane P2b, the player-stuck leg). Additive, header-only
@@ -839,7 +818,7 @@ namespace Vehicle
         // slot +0x30 on maRaceCarPhysics[i] (VERIFIED in the pseudocode: `(*(vtbl+48))(...)` on the
         // 0x1460-stride array at VehicleManager+0x740).
         // ==========================================================================================
-        void SetTransformFromPositionOnRoad(const Matrix44Affine& lrTransform);
+        void SetTransformFromPositionOnRoad(const Matrix44Affine lTransform);
 
         // ----- ADDITIVE GROW (C04 wheels/tire group): two per-frame wheel-geometry funcs bodied in
         //       VehiclePhysics.cpp (CalculateBodyVelocityAtWheelContact, StoreLocalWheelPositions).
@@ -908,7 +887,15 @@ namespace Vehicle
         // `mfCarGroundCheckExtent * KF_CAR_GROUND_DISTANCE_INVERTED_SCALE + 0.5`, accounting for the
         // car's own vertical extent when it is upside down. Spelled f64 to match the X360 ABI (the
         // value comes back in f1 as a double; the source return type is float32_t).
-        f32 GetCarGroundDistanceCheck();
+        // @0x825C0100 (DWARF VehiclePhysics.h:2315): how close to the ground still counts as being on it. An upside-down car
+        // rests on its roof, a body height higher.
+        f32 GetCarGroundDistanceCheck()
+        {
+            f32 lfCarGroundDistanceCheck = 0.5f;
+            if (rw::math::vpu::GetVecFloat_Zero() > mTransform.yAxis.Y())
+                lfCarGroundDistanceCheck += mHalfExtent.mV.y * 2.0f;
+            return lfCarGroundDistanceCheck;
+        }
 
         // ==========================================================================================
         // THE DRIVING SPINE (orchestrator wave, 2026-08-07). The per-car frame chain that
@@ -1210,7 +1197,18 @@ namespace Vehicle
         // the vsel/vcmpeqfp-against-zero one makes a zero-speed |v| exactly 0, and the direction is
         // written only when |v| > FLT_EPSILON (stru_8208F620; `beqlr` at 0x825C00C0) -- below that
         // the xyz lanes stay 0 (G51-D2).
-        void UpdateLinearVelocityMagnitude();
+        // @0x825C0000 (DWARF VehiclePhysics.h:2211): caches the speed in the plus lane and, for a car that moves at all, the
+        // unit direction in xyz.
+        void UpdateLinearVelocityMagnitude()
+        {
+            mNormLinearVelocityMag.SetZero();
+            mNormLinearVelocityMag.SetPlus(rw::math::vpu::Magnitude(mLinearVelocity));
+
+            if (!rw::math::vpu::IsZero(mNormLinearVelocityMag.GetPlus()))
+            {
+                mNormLinearVelocityMag.SetVector3(mLinearVelocity / mNormLinearVelocityMag.GetPlus());
+            }
+        }
 
         // DWARF VehiclePhysics.h:1838 `void RecordWorldCollision()`: no .cpp entry in the dump, so it is
         // header-inline, and ARTIST expands it in ApplyCrashedContactImpulse (0x825D4D90..0x825D4DAC: the
@@ -1230,50 +1228,24 @@ namespace Vehicle
         // RaceCarPhysics; the base VehiclePhysics simply returns 1.0f. Declared on the canonical
         // virtual surface above with DecFIGS' float32_t return type.
 
-        // @0x825BFEF0: true when the car is being counter-steered while moving slowly -- used by
-        // UpdateWheels / ApplyEngineForces to soften the handling at low speed. Logic recovered
-        // store-for-store from the asm:
-        //   * requires LOW forward speed: `vcmpgtfp. unk_82FB9FC0, v1` -- the VecFloat arg is the
-        //     forward speed and the gate is a lazily-cached splat of flt_8208F9D4 == 20.0
-        //     (x360rd-read 2026-08-07 -- the old "un-homed rodata" enable-flag FLAG is RETIRED,
-        //     another absence banner down). fwdSpeed >= 20.0 -> false.
-        //   * requires throttle: `fcmpu f2 vs flt_82004744(0.2); ble -> false` -- the second f32
-        //     arg is the GAS input (the caller's `lfs f2, 4(controls)`), not a speed.
-        //   * if the yaw rate (mAngularVelocity.y) is clearly positive (> 0.5) and steering is not
-        //     strongly opposite (>= -0.1) -> counter-steering: true.
-        //   * else if the yaw rate is NOT below -0.5 -> false.
-        //   * else (yaw < -0.5) counter-steering iff steering is mild (<= 0.1).
-        //
-        // SIGNATURE CONFORMED 2026-08-07 (wheel-cluster wave). The old 2-arg (steering, speed)
-        // form was a slice artifact: DWARF VehiclePhysics.h:2069 spells (VecFloat, float32_t,
-        // float32_t), and UpdateWheels' call site @0x8261F19C-0x8261F1C4 maps v1 = splat(dot3(
-        // mLinearVelocity, At)) [the forward speed], f1 = controls->mfSteering, f2 = controls->
-        // mfGas. The old body's `lfSpeed <= 0.2f` was really the GAS test; the true low-SPEED gate
-        // (vs 20.0) was mis-filed as an un-homed feature enable.
-        //
-        // FLAG (rodata, resolved): 20.0 (flt_8208F9D4 via unk_82FB9FC0) / 0.2 (flt_82004744) /
-        // -0.1 (flt_8200D530) / 0.1 (flt_82004014) / 0.5 (flt_82001DA0) / -0.5 (flt_82004C78 --
-        // a DISTINCT symbol from the +0.5, confirmed by its other homes in this codebase).
-        bool IsCounterSteeringAtLowSpeed(VecFloat lvfForwardSpeed, f32 lfSteering, f32 lfGas) const
+        // @0x825BFEF0 (DWARF VehiclePhysics.h:2069): true while a slow car with the gas on yaws one way and is not steered
+        // hard into that yaw.
+        bool IsCounterSteeringAtLowSpeed(const VecFloat lvfVehicleSpeedMPS, f32 lfSteering, f32 lfGas) const
         {
-            static const f32 KF_LOW_SPEED_GATE = 20.0f;   // unk_82FB9FC0 <- flt_8208F9D4
+            static VecFloat lvfLowSpeedCounterSteerThreshold(20.0f);   // 0x82FB9FC0 <- 0x8208F9D4
 
-            if (lvfForwardSpeed.mV.x >= KF_LOW_SPEED_GATE)   // !(gate > fwdSpeed) -> false
-                return false;
-            if (lfGas <= 0.2f)                            // flt_82004744
-                return false;
+            if (lvfVehicleSpeedMPS < lvfLowSpeedCounterSteerThreshold && lfGas > 0.2f)
+            {
+                const VecFloat lvfVehicleYaw = GetAngularVelocity().Y();
 
-            // lane 1 of the +0x60 register == base+0x50 == mAngularVelocity.y == the YAW RATE
-            // (asm @0x825BFF6C-0x825BFF84: `li r9,0x60 ; lvx128 v0,r3,r9 ; vspltw v0,v0,1`).
-            const f32 lfLateral = mAngularVelocity.mV.y;
+                if ((lvfVehicleYaw > VecFloat(0.5f) && lfSteering >= -0.1f)
+                    || (lvfVehicleYaw < VecFloat(-0.5f) && lfSteering <= 0.1f))
+                {
+                    return true;
+                }
+            }
 
-            if (lfLateral > 0.5f && lfSteering >= -0.1f)
-                return true;
-
-            if (!(-0.5f > lfLateral))                 // lfLateral >= -0.5 -> not counter-steering
-                return false;
-
-            return lfSteering <= 0.1f;
+            return false;
         }
 
         // ----- ADDITIVE GROW (C06 steering/drift/handbrake group): the signature steering+drift+
@@ -1611,8 +1583,7 @@ namespace Vehicle
         //   `vrlimi128 v13, v0, 8, 0 ; stvx128`).
         VecFloat GetMaxSteeringAngle() const
         {
-            const f32 lfAngle = mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.z;
-            { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfAngle, lfAngle, lfAngle, lfAngle }; const VecFloat lResult(lResultIntrinsic); return lResult; }
+            return mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.GetZ();
         }
         void OverrideWheelAngle(VecFloat lvfAngleRadians)
         {
@@ -1728,6 +1699,105 @@ namespace Vehicle
         void SetTimeSinceHardLanding(VecFloat lvfTime)
         {
             mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.SetX(lvfTime);
+        }
+
+        // DWARF VehiclePhysics.h:1373..:1721 (:717 for the traction time): the named lanes of the packed registers.
+        VecFloat GetPackedSteeringAngle() const { return mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.GetX(); }
+        VecFloat GetSteering() const { return mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.GetY(); }
+        VecFloat GetPrevSteering() const { return mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.GetZ(); }
+        VecFloat GetDriftGasLetOffAmount() const { return mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.GetW(); }
+        VecFloat GetPlayerStatSpeed() const { return mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.GetX(); }
+        VecFloat GetPlayerStatStrength() const { return mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.GetY(); }
+        VecFloat GetPlayerStatControl() const { return mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.GetZ(); }
+        VecFloat GetPlayerStatBoost() const { return mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.GetW(); }
+        VecFloat GetTimeHandbrakeHasBeenOn() const { return mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.GetZ(); }
+        VecFloat GetTimeSinceLastHandbrakePress() const { return mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.GetW(); }
+        VecFloat GetMaintainedSpeed() const { return mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.GetY(); }
+        VecFloat GetNeutralControlTime() const { return mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.GetZ(); }
+        VecFloat GetDriftScale() const { return mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.GetW(); }
+        VecFloat GetTimeToReachTargetDriftSlipRecip() const { return mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.GetX(); }
+        VecFloat GetStartSlip() const { return mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.GetY(); }
+        VecFloat GetPackedTimeDrifting() const { return mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.GetZ(); }
+        VecFloat GetBrakeScale() const { return mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.GetW(); }
+        VecFloat GetDesiredDriftAngleScale() const { return mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.GetX(); }
+        VecFloat GetCappedDriftScale() const { return mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.GetY(); }
+        VecFloat GetDesiredDriftSlip() const { return mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.GetZ(); }
+        VecFloat GetTimeInFrictionState() const { return mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.GetW(); }
+        VecFloat GetLatDriftForceFactor() const { return mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.GetX(); }
+        VecFloat GetDriftPushTime() const { return mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.GetY(); }
+        VecFloat GetCurrentDriftAngle() const { return mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.GetW(); }
+        VecFloat GetSideForceMag() const { return mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.GetX(); }
+        VecFloat GetTimeBoosting() const { return mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.GetY(); }
+        VecFloat GetTimeSinceLastBoostKick() const { return mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.GetZ(); }
+        VecFloat GetCurrentBoostKickTime() const { return mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.GetW(); }
+        VecFloat GetPropSpeedMaintainAlongZ() const { return mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetX(); }
+        VecFloat GetPropSpeedMaintainAlongVel() const { return mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetY(); }
+        VecFloat GetTimeStandingStill() const { return mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetX(); }
+        VecFloat GetCoolDown() const { return mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetY(); }
+        VecFloat GetTimeWithoutTraction() const { return mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ(); }
+        VecFloat GetTimeWithTraction() const { return mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetW(); }
+        VecFloat GetSteeringOverride() const { return mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.GetY(); }
+        VecFloat GetCarCarResponse() const { return mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.GetZ(); }
+        VecFloat GetSecondsSinceLastWallContact() const { return mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.GetW(); }
+        VecFloat GetDampRollVel() const { return mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.GetX(); }
+        VecFloat GetTimeInDriftWithStaticFriction() const { return mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.GetY(); }
+        VecFloat GetCounterSteerSideMag() const { return mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetZ(); }
+        void SetPackedSteeringAngle(VecFloat lvfValue) { mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.SetX(lvfValue); }
+        void SetSteering(VecFloat lvfValue) { mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.SetY(lvfValue); }
+        void SetPrevSteering(VecFloat lvfValue) { mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.SetZ(lvfValue); }
+        void SetDriftGasLetOffAmount(VecFloat lvfValue) { mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.SetW(lvfValue); }
+        void SetPlayerStatSpeed(VecFloat lvfValue) { mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.SetX(lvfValue); }
+        void SetPlayerStatStrength(VecFloat lvfValue) { mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.SetY(lvfValue); }
+        void SetPlayerStatControl(VecFloat lvfValue) { mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.SetZ(lvfValue); }
+        void SetPlayerStatBoost(VecFloat lvfValue) { mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.SetW(lvfValue); }
+        void SetTimeHandbrakeHasBeenOn(VecFloat lvfValue) { mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.SetZ(lvfValue); }
+        void SetTimeSinceLastHandbrakePress(VecFloat lvfValue) { mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.SetW(lvfValue); }
+        void SetMaintainedSpeed(VecFloat lvfValue) { mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.SetY(lvfValue); }
+        void SetNeutralControlTime(VecFloat lvfValue) { mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.SetZ(lvfValue); }
+        void SetDriftScale(VecFloat lvfValue) { mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.SetW(lvfValue); }
+        void SetTimeToReachTargetDriftSlipRecip(VecFloat lvfValue) { mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.SetX(lvfValue); }
+        void SetStartSlip(VecFloat lvfValue) { mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.SetY(lvfValue); }
+        void SetPackedTimeDrifting(VecFloat lvfValue) { mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.SetZ(lvfValue); }
+        void SetBrakeScale(VecFloat lvfValue) { mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.SetW(lvfValue); }
+        void SetDesiredDriftAngleScale(VecFloat lvfValue) { mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.SetX(lvfValue); }
+        void SetCappedDriftScale(VecFloat lvfValue) { mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.SetY(lvfValue); }
+        void SetDesiredDriftSlip(VecFloat lvfValue) { mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.SetZ(lvfValue); }
+        void SetTimeInFrictionState(VecFloat lvfValue) { mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.SetW(lvfValue); }
+        void SetLatDriftForceFactor(VecFloat lvfValue) { mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetX(lvfValue); }
+        void SetDriftPushTime(VecFloat lvfValue) { mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetY(lvfValue); }
+        void SetMaxSteeringAngle(VecFloat lvfValue) { mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetZ(lvfValue); }
+        void SetCurrentDriftAngle(VecFloat lvfValue) { mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetW(lvfValue); }
+        void SetSideForceMag(VecFloat lvfValue) { mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.SetX(lvfValue); }
+        void SetTimeBoosting(VecFloat lvfValue) { mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.SetY(lvfValue); }
+        void SetTimeSinceLastBoostKick(VecFloat lvfValue) { mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.SetZ(lvfValue); }
+        void SetCurrentBoostKickTime(VecFloat lvfValue) { mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.SetW(lvfValue); }
+        void SetPropSpeedMaintainAlongZ(VecFloat lvfValue) { mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.SetX(lvfValue); }
+        void SetPropSpeedMaintainAlongVel(VecFloat lvfValue) { mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.SetY(lvfValue); }
+        void SetTimeStandingStill(VecFloat lvfValue) { mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetX(lvfValue); }
+        void SetCoolDown(VecFloat lvfValue) { mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetY(lvfValue); }
+        void SetTimeWithoutTraction(VecFloat lvfValue) { mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetZ(lvfValue); }
+        void SetTimeWithTraction(VecFloat lvfValue) { mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetW(lvfValue); }
+        void SetSteeringOverride(VecFloat lvfValue) { mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.SetY(lvfValue); }
+        void SetCarCarResponse(VecFloat lvfValue) { mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.SetZ(lvfValue); }
+        void SetSecondsSinceLastWallContact(VecFloat lvfValue) { mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.SetW(lvfValue); }
+        void SetDampRollVel(VecFloat lvfValue) { mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.SetX(lvfValue); }
+        void SetTimeInDriftWithStaticFriction(VecFloat lvfValue) { mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.SetY(lvfValue); }
+        void SetCounterSteerSideMag(VecFloat lvfValue) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetZ(lvfValue); }
+        void SetSpeedOnLastCrashMPH(VecFloat lvfValue) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetX(lvfValue); }
+        void SetTimeCrashing(VecFloat lvfValue) { mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetY(lvfValue); }
+        void IncPackedTimeDrifting(VecFloat lvfTime) { SetPackedTimeDrifting(GetPackedTimeDrifting() + lvfTime); }
+        void IncrementTimeCrashing(VecFloat lvfTime) { SetTimeCrashing(mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetY() + lvfTime); }
+
+        // DWARF VehiclePhysics.h:2138.
+        VecFloat GetLinearVelocityMagnitude() const { return mNormLinearVelocityMag.GetPlus(); }
+
+        // DWARF VehiclePhysics.h:1871. ARTIST tests the rear axle first (UpdateInAirStats 0x825D0A78..0x825D0AA8).
+        bool HasAtLeastOneWheelOnGround() const
+        {
+            return maWheels[eRearLeftWheel].IsOnGround()
+                || maWheels[eRearRightWheel].IsOnGround()
+                || maWheels[eFrontLeftWheel].IsOnGround()
+                || maWheels[eFrontRightWheel].IsOnGround();
         }
 
         // DecFIGS VehiclePhysics.h:1180/:1267/:1318. Breaker inlines all three

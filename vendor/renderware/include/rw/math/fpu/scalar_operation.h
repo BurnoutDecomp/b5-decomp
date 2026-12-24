@@ -22,6 +22,7 @@
 #include <ppcintrinsics.h>
 #include <cmath>
 #include "rw/math/fpu/constants.h"   // EPSILON (IsZero's default tolerance)
+#include "rw/math/fpu/maskscalar.h"   // MaskScalarTemplate (Select)
 
 namespace rw
 {
@@ -160,6 +161,13 @@ namespace fpu
     inline float Cos(float lfRadians) { return std::cos(lfRadians); }
     inline float Sin(float lfRadians) { return std::sin(lfRadians); }
     inline float Tan(float lfRadians) { return std::tan(lfRadians); }
+
+    // DecFIGS scalar.h:525 Select<float>: one fsel on the mask (VehiclePhysics::ModifyControlsForDrift 0x825CFCA8).
+    template <class T> inline T Select(const MaskScalarTemplate<T>& mask, T trueValue, T falseValue);
+    template <> inline float Select<float>(const MaskScalarTemplate<float>& mask, float trueValue, float falseValue)
+    {
+        return static_cast<float>(__fsel(mask.mS, trueValue, falseValue));
+    }
 
     // True when |value| is within FLT_EPSILON of zero. scalar.h:390 spells it `(value <= tolerance) &&
     // (value >= -tolerance)`, and the X360 compiler turns each `<=` / `>=` into ONE condition bit of an

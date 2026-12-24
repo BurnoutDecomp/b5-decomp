@@ -372,6 +372,27 @@ inline VecFloat NormalizeReturnMagnitude(Vector3::InParam v, Vector3& result)
     return magnitude;
 }
 
+// DecFIGS vector3_operation_inline.h:216..:224 (_compile/BrnPhysicsUnity2.cpp:17992, whose locals these are): the zero vector and a
+// zero magnitude for a vector without length. ARTIST VehiclePhysics::ApplyShowtimeContactImpulse 0x825D4FDC..0x825D5018.
+inline VecFloat CheckedNormalizeReturnMagnitude(Vector3::InParam v, Vector3& result)
+{
+    VectorIntrinsic normalized;
+    VectorIntrinsic magnitude;
+    VectorIntrinsic zero = __vspltisw(0);
+    VectorIntrinsic minMagnitude = zero;
+    VectorIntrinsic magnitudeSufficientMask;
+    VectorIntrinsic magResult;
+    {
+        VecFloat result_mag;
+        normalized = Normalize(v, result_mag).mV;
+        magnitude = result_mag.mV;
+    }
+    magnitudeSufficientMask = __vcmpgtfp(magnitude, minMagnitude);
+    result = Vector3(__vsel(zero, normalized, magnitudeSufficientMask));
+    magResult = __vsel(zero, magnitude, magnitudeSufficientMask);
+    return VecFloat(magResult);
+}
+
 // DecFIGS vector3_operation_inline.h:229 (_compile/BrnGameStateScoringAndModesUnity.cpp:2947): the dot product of two
 // normalised vectors clamped into [-1, 1]. Locals dotProduct / temp0 / result (:231) and one / negOne (:232); the dot is
 // a nested block (:235, xx_yy_zz / yy / zz). ARTIST OnlineRaceMode::GetBestStartGridID 0x82330D70..0x82330E28: one

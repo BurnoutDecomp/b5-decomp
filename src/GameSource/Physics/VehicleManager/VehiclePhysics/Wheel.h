@@ -436,6 +436,9 @@ namespace Vehicle
         // DecFIGS Wheel.h `VecFloat GetMass() const`, header-inline (no .cpp entry): the wheel's own mass, lane w of
         // mIntegrationVariables (+0x30). ARTIST UpdateSuspensionSprings 0x825F89F4 / 0x825F89F8 reads it (`lvx128` of wheel+0x30,
         // `vspltw` lane 3) as the airborne spring's mass.
+        bool HasTraction() const { return mbHasTraction; }                       // DWARF Wheel.h
+        bool HasBrokenAdhesiveLimit() const { return mbBrokenAdhesiveLimit; }   // DWARF Wheel.h
+        void SetInertiaType(EWheelInertiaType leInertiaType);   // DWARF Wheel.cpp:605
         VecFloat GetMass() const { return mIntegrationVariables.GetW(); }
 
         // DecFIGS Wheel.h `VecFloat GetSuspensionLength() const`, header-inline (no .cpp entry): how far the wheel sits above its

@@ -52,6 +52,7 @@ namespace BrnPhysics
         // the input vector is finite (RwMathVPU::IsValid) then adds it to the matching
         // accumulator (vaddfp the member by the input). @0x825BE710 / .9D0 / .8F8 / .EAA8.
         void AddWorldSpaceForce(Vector3 lvForce);            // h:87  @0x825BE710
+        void AddWorldSpaceLinearForce(Vector3 lvForce) { mTotalLinearForce += lvForce; }   // ARTIST expands it at 0x825D47F0..0x825D47FC
         void AddWorldSpaceTorque(Vector3 lvTorque);          // h:93  @0x825BE9D0
         void AddWorldSpaceImpulse(Vector3 lvImpulse);        // h:90  @0x825BE8F8
         void AddWorldSpaceAngularImpulse(Vector3 lvImpulse); // h:96  @0x825BEAA8
@@ -273,6 +274,15 @@ namespace BrnPhysics
         Vector3 GetLinearMomentum(VecFloat lvfTimeStep) const;
 
     protected:
+        // DWARF ExternalPhysicsBody.h:256. ARTIST expands it at 0x825A1E04..0x825A1E14 (CalculateNewVelocity).
+        void ZeroForces()
+        {
+            mTotalLinearImpulse.SetZero();
+            mTotalAngularImpulse.SetZero();
+            mTotalLinearForce.SetZero();
+            mTotalTorque.SetZero();
+        }
+
         Matrix33 mLocalInverseInertia;   // :241
         Matrix33 mWorldInverseInertia;   // :242
         VecFloat mfMass;                 // :243
