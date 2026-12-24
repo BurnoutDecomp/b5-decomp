@@ -8133,7 +8133,7 @@ namespace Props
 //   * The two `srwi r11, <id>, 24 ; cmplwi cr6, r11, 3 ; beq` guards (@0x82605EF4 on the QUERY id
 //     reloaded from arg_1C, @0x82605F28 on the STORED id) are PropEntityID's baked owner tripwire
 //     "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", BrnPropEntityID.h:278 (`li r5, 0x116`) -> the
-//     two AssertIsProp() calls below, in the console's own order (query first, stored second).
+//     two AssertIsProp() calls of PropEntityID::operator==, in the console's own order (query first, stored second).
 //   * `lwz r10, 0x8C(r31)` @0x82605F18 + `slwi r11, r30, 6` + `lwz r31, 0x30(r11)` -- the stored id
 //     is mpaPartInstances (console +0x8C) indexed at STRIDE 64 with mEntityId at +0x30, i.e.
 //     PropPartInstance::GetEntityId(). Console offsets are quoted in this comment only; the code
@@ -8157,11 +8157,8 @@ s32 PropManager::FindPartIndex( PropEntityID lEntityId ) const
           liPartIndex != CgsContainers::BitArray<30>::KI_INVALID_BITINDEX;
           liPartIndex = mUsedParts.GetNextNonZeroBit( liPartIndex ) )
     {
-        lEntityId.AssertIsProp();
-        PropEntityID lStoredEntityId = mpaPartInstances[liPartIndex].GetEntityId();
-        lStoredEntityId.AssertIsProp();
-
-        if ( lStoredEntityId == lEntityId )
+        // PropEntityID::operator== makes both owner asserts: lEntityId's in its conversion to EntityId, then the stored id's.
+        if ( mpaPartInstances[liPartIndex].GetEntityId() == lEntityId )
         {
             return liPartIndex;
         }
@@ -8362,11 +8359,8 @@ namespace Props
               liPropIndex != CgsContainers::BitArray<15>::KI_INVALID_BITINDEX;
               liPropIndex = mUsedProps.GetNextNonZeroBit( liPropIndex ) )
         {
-            lEntityId.AssertIsProp();
-            PropEntityID lStoredEntityId = mpaPropInstances[liPropIndex].mEntityId;
-            lStoredEntityId.AssertIsProp();
-
-            if ( lStoredEntityId == lEntityId )
+            // PropEntityID::operator== makes both owner asserts: lEntityId's in its conversion to EntityId, then the stored id's.
+            if ( mpaPropInstances[liPropIndex].GetEntityId() == lEntityId )
             {
                 return liPropIndex;
             }
