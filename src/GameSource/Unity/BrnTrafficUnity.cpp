@@ -8,5 +8,4 @@
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule_ProcessDeformationData.cpp"  // holds functions of BrnTrafficEntityModule.cpp (x360 tree split)
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule_ProcessTrafficTypeRequests.cpp"  // holds functions of BrnTrafficEntityModule.cpp (x360 tree split)
-#include "../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule_SympatheticCrash.cpp"  // holds functions of BrnTrafficEntityModule.cpp (x360 tree split)
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule_Render.cpp"  // holds functions of BrnTrafficEntityModule.cpp (x360 tree split)

@@ -44,11 +44,6 @@
 // BrnTraffic::KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC / _LENGTH_PERC. Both are 0.1 -- a
 // traffic car whose largest skin offset reaches a tenth of its full width (x) or length (z)
 // is fatally crashing.
-//
-// WHAT IS DELIBERATELY NOT HERE. Nothing: every store the asm makes has a line below. The
-// assert texts are the console's (the streamed "Traffic vehicle N is physical but has no
-// parts data" / "invalid index : N < 25" messages are spelled as their static prefixes; the
-// CGS_ASSERT macro carries no formatter).
 // ============================================================================
 
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
@@ -61,7 +56,6 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                       // CGS_ASSERT
 #include "rw/math/vpu/vector4_operation.h"                                               // rw::math::vpu::Max
 #define CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.cpp"
-#define CGS_ARTIST_FILE_CGSBITARRAY_H "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsBitArray.h"
 
 
 // The global runtime shader-constant register (X360 symbol mShaderConstantTable; bodied by the
@@ -70,19 +64,6 @@ namespace CgsGraphics { extern ::ShaderConstantTable mShaderConstantTable; }
 
 namespace BrnTraffic
 {
-
-// ----------------------------------------------------------------------------------------
-// FILE-SCOPE CONSTANTS
-// ----------------------------------------------------------------------------------------
-
-// Scene EntityId geometry, exactly as every reader in this module spells it
-// (`srwi r10, id, 24` for the owner byte; `extrwi idx, id, 14, 8` == (id >> 10) & 0x3FFF).
-static const u32 KU_ENTITY_TYPE_SHIFT  = 24u;
-// (KU_ENTITY_INDEX_SHIFT / KU_ENTITY_INDEX_MASK: BrnTrafficConstants.h.)
-
-// The glass panes are body parts 16..23 (`addi r31, part, -0x10 ; cmplwi 8`).
-static const s32 KI_FIRST_GLASS_BODY_PART = 16;
-
 
 // ----------------------------------------------------------------------------------------
 // BrnTraffic::SetGlassFractureConstants  @0x82714848 (53 instructions)  -- COMPLETE
@@ -123,87 +104,80 @@ void SetGlassFractureConstants( f32 lfFractureStrength,
 void TrafficEntityModule::ProcessDeformationData(
     const BrnPhysics::Deformation::DeformationOutputInterfaceForEntityModules* lpDefInterface )
 {
-    using BrnPhysics::Deformation::SkinData;
-    using BrnPhysics::Deformation::VehicleLocatorData;
-    using BrnPhysics::Deformation::VehicleLocatorOutput;
-    using BrnPhysics::Deformation::WheelPhysicalStates;
-    using BrnPhysics::Deformation::DetachedPartRenderEvent;
-    using BrnPhysics::Deformation::GlassSmashOrCrackEvent;
-    using BrnPhysics::Deformation::DeformationOutputInterfaceForEntityModules;
-    using BrnPhysics::Deformation::DeformationOutputInterface;
-
-    // A. `lwz r3, 0x72A10(this) ; bl StartMonitor` -- module +469520 == miPerfMon_ProcessDeformation.
     CgsDev::PerfMonCpu::StartMonitor( miPerfMon_ProcessDeformation );
 
-    // ====================================================================================
-    // B. THE PER-MODEL PASS. One index walks three parallel tables of the interface: the
-    // skin records (miNumSkinnedModels bounds the loop; the :276 assert is inside
-    // GetSkinData), the wheel-state entries (maBaseIDs / maWheelStates) and the locator
-    // records (the :292 assert is inside GetLocatorOutput). The producer, DeformationManager::
-    // OutputData, pushes all three per model in the same order, which is what makes the
-    // shared index valid.
-    // ====================================================================================
-    const s32 liNumSkinnedModels = lpDefInterface->GetNumSkinnedModels();
-    for ( s32 liModel = 0; liModel < liNumSkinnedModels; ++liModel )
+    // One index walks the interface's three parallel tables: skin records, wheel states and locator records.
+    s32 liNumModels = lpDefInterface->GetNumSkinnedModels();
+    for ( s32 liIndex = 0; liIndex < liNumModels; ++liIndex )
     {
-        // ---- B1. THE SKIN OFFSETS (0x8271DFF0..0x8271E340) --------------------------------
+        const BrnPhysics::Deformation::SkinData* lpSkinData = &lpDefInterface->GetSkinData( liIndex );
+
+        if ( lpSkinData->mEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
         {
-            const SkinData& lrSkin = lpDefInterface->GetSkinData( liModel );   // :276
-            const u32 luSkinEntityWord = static_cast<u32>(lrSkin.mEntityId);
+            u32      luTrafficIndex = lpSkinData->mEntityId.GetEntityIndex();
+            Vehicle* lpVehicle      = GetVehicle( luTrafficIndex );
+            CGS_ASSERT_AT( lpVehicle != 0, "lpVehicle", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3145 );
 
-            if ( ( luSkinEntityWord >> KU_ENTITY_TYPE_SHIFT ) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+            if ( lpVehicle->IsPhysical() )
             {
-                const u32 luVehicle = ( luSkinEntityWord >> KU_ENTITY_INDEX_SHIFT ) & KU_ENTITY_INDEX_MASK;
-                CGS_ASSERT( luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC" ); // header :2459
+                s8 liPhysicalIndex = lpVehicle->GetPhysicalPartsIndex();
+                CGS_ASSERT_STREAM_AT( liPhysicalIndex >= 0,
+                                      "Traffic vehicle " << luTrafficIndex << " is physical but has no parts data", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3149 );
+                CGS_ASSERT_AT( maTrafficPhysicsInfoListBits.IsBitSet( liPhysicalIndex ),
+                               "maTrafficPhysicsInfoListBits.IsBitSet( liPhysicalIndex )", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3150 );
 
-                const Vehicle* lpVehicle = GetVehicle( luVehicle );
-                CGS_ASSERT_AT( lpVehicle != 0, "lpVehicle" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3145);                                       // :3145
+                TrafficPhysicsInfo* lpPhysInfo = &maTrafficPhysicsInfoList[ liPhysicalIndex ];
+                CGS_ASSERT_AT( lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3153 );
 
-                if ( lpVehicle->IsPhysical() )
+                Vector3 lMaxOffset = rw::math::vpu::GetVector3_Zero();
+                for ( s32 liVecLoop = 0; liVecLoop < 128; ++liVecLoop )
                 {
-                    // The console reads the raw s8 here (`GetPhysicalPartsIndex` @0x8270F928
-                    // returns it) and asserts on the sign itself -- the index is used below
-                    // even when the assert fires, so it is read once and kept.
-                    const s32 liPhysicalIndex = static_cast< s8 >( lpVehicle->GetPhysicalPartsIndex() );   // `extsb` after every call
-                    CGS_ASSERT( liPhysicalIndex >= 0,
-                                "Traffic vehicle  is physical but has no parts data" );         // :3149
-                    CGS_ASSERT( maTrafficPhysicsInfoListBits.IsBitSet( static_cast< u32 >( liPhysicalIndex ) ),
-                                "maTrafficPhysicsInfoListBits.IsBitSet( liPhysicalIndex )" );   // :3150
+                    lpPhysInfo->maSkinningOffsets_Scratch[ liVecLoop ] =
+                        static_cast<const Vector3Plus*>( lpSkinData->mpSkinOffsets_Scratch )[ liVecLoop ];
+                    lMaxOffset = rw::math::vpu::Max( lMaxOffset, lpPhysInfo->maSkinningOffsets_Scratch[ liVecLoop ].GetVector3() );
+                }
 
-                    TrafficPhysicsInfo* lpPhysInfo = &maTrafficPhysicsInfoList[ liPhysicalIndex ];
-                    CGS_ASSERT( lpPhysInfo != 0, "lpPhysInfo" );                                 // :3153
+                if ( lpVehicle->IsAlive() )
+                {
+                    const VehicleTypeRuntime* lpVehicleRuntime = GetVehicleTypeRuntime( lpVehicle->GetVehicleType() );
+                    CGS_ASSERT_AT( lpVehicleRuntime != 0, "lpVehicleRuntime", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3169 );
 
-                    // 128 quadwords: `lvx128 v0, r11, src ; stvx128 v0, dst ; vmaxfp acc, acc, v0`
-                    // over 0x800 bytes (0x8271E254..0x8271E280). The accumulator starts at
-                    // `vspltisw v0, 0`.
-                    const Vector3Plus* lpSrc =
-                        static_cast< const Vector3Plus* >( lrSkin.mpSkinOffsets_Scratch );
-                    XMVECTOR lMaxOffset = XMVectorZero();
-                    for ( u32 luPoint = 0; luPoint < TrafficPhysicsInfo::KU_NUM_SKINNING_OFFSETS; ++luPoint )
+                    Vector3  lVehicleBBox            = lpVehicleRuntime->GetBBoxHalfSize() * rw::math::vpu::GetVecFloat_Two();
+                    VecFloat lVehicleMaxWidthOffset  = lVehicleBBox.GetX() * KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC;
+                    VecFloat lVehicleMaxLengthOffset = lVehicleBBox.GetZ() * KF_MAX_DEFORMATION_FOR_FATAL_LENGTH_PERC;
+
+                    if ( lMaxOffset.GetX() >= lVehicleMaxWidthOffset || lMaxOffset.GetZ() >= lVehicleMaxLengthOffset )
                     {
-                        const XMVECTOR lOffset = __lvx(&lpSrc[luPoint], 0);
-                        __stvx(lOffset, &lpPhysInfo->maSkinningOffsets_Scratch[luPoint], 0);
-                        lMaxOffset = __vmaxfp(lMaxOffset, lOffset);
+                        lpPhysInfo->mbIsFatallyCrashing = true;
                     }
-                    Vector4 lv4MaxOffset;
-                    __stvx(lMaxOffset, &lv4MaxOffset, 0);
+                }
+            }
+        }
 
-                    if ( lpVehicle->IsAlive() )
+        // The owner test is on the wheel states' base id, the index on the skin record's id (0x8271E344..0x8271E35C).
+        if ( ( static_cast<u32>( lpDefInterface->GetBaseId( liIndex ) >> 32 ) >> 24 ) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+        {
+            u32 luTrafficIndex = lpSkinData->mEntityId.GetEntityIndex();
+            if ( GetVehicle( luTrafficIndex )->IsPhysical() )
+            {
+                s8 liPhysicalIndex = GetVehicle( luTrafficIndex )->GetPhysicalPartsIndex();
+                if ( liPhysicalIndex >= 0 )
+                {
+                    TrafficPhysicsInfo* lpPhysInfo = &maTrafficPhysicsInfoList[ liPhysicalIndex ];
+                    CGS_ASSERT_AT( lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3195 );
+
+                    const BrnPhysics::Deformation::WheelPhysicalStates* lpWheelStates =
+                        static_cast<const BrnPhysics::Deformation::WheelPhysicalStates*>( lpDefInterface->GetWheelStateSlot( liIndex ) );
+
+                    for ( s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )
                     {
-                        const VehicleTypeRuntime* lpVehicleRuntime =
-                            GetVehicleTypeRuntime( lpVehicle->GetVehicleType() );
-                        CGS_ASSERT_AT( lpVehicleRuntime != 0, "lpVehicleRuntime" , CGS_ARTIST_FILE_CGSBITARRAY_H, 203);                 // :3169
+                        CGS_ASSERT_AT( maTrafficPhysicsInfoListBits.IsBitSet( liPhysicalIndex ),
+                                       "maTrafficPhysicsInfoListBits.IsBitSet(liPhysicalIndex)", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3199 );
 
-                        // `lvx128 v11, runtime, 0x10 ; vmulfp128 v0, v11, splat(2.0)` -- the
-                        // type's full extent (twice mBBoxHalfSize, element +0x10).
-                        const Vector3 lBBoxHalfSize = lpVehicleRuntime->GetBBoxHalfSize();
-                        const f32 lfVehicleWidth  = lBBoxHalfSize.GetX().GetFloat() * 2.0f;
-                        const f32 lfVehicleLength = lBBoxHalfSize.GetZ().GetFloat() * 2.0f;
+                        lpPhysInfo->maWheelTransforms[ liWheelIndex ] = lpWheelStates->maStates[ liWheelIndex ].mWorldSpaceTransform;
+                        lpPhysInfo->mabWheelExists[ liWheelIndex ]    = lpWheelStates->mabWheelExists[ liWheelIndex ];
 
-                        // Two `vcmpgefp.` on the splatted lanes; the first true one stores
-                        // `stb 1, 0xFE6(info)` (0x8271E300 / 0x8271E32C / 0x8271E340).
-                        if ( lv4MaxOffset.GetX() >= lfVehicleWidth  * KF_MAX_DEFORMATION_FOR_FATAL_WIDTH_PERC
-                          || lv4MaxOffset.GetZ() >= lfVehicleLength * KF_MAX_DEFORMATION_FOR_FATAL_LENGTH_PERC )
+                        if ( lpWheelStates->mabWheelExists[ liWheelIndex ] && !lpWheelStates->mabWheelAttached[ liWheelIndex ] )
                         {
                             lpPhysInfo->mbIsFatallyCrashing = true;
                         }
@@ -212,217 +186,103 @@ void TrafficEntityModule::ProcessDeformationData(
             }
         }
 
-        // ---- B2. THE WHEEL STATES (0x8271E344..0x8271E5FC) --------------------------------
-        // The owner test is on the wheel-state entry's base id (`ld r11, 8(entry) ; srdi 32 ;
-        // srwi 24`), the index on the SKIN record's id (`lwz r11, 0(skin) ; extrwi 14,8`) --
-        // the console leans on the two tables being parallel. Reproduced as written.
+        const BrnPhysics::Deformation::VehicleLocatorOutput* lpLocatorOutput = &lpDefInterface->GetLocatorOutput( liIndex );
+        const BrnPhysics::Deformation::VehicleLocatorData*   lpLocatorData   = lpLocatorOutput->mpLocatorData;
+
+        if ( lpLocatorOutput->mEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
         {
-            const u32 luBaseEntityWord =
-                static_cast< u32 >( lpDefInterface->GetBaseId( static_cast< u32 >( liModel ) ) >> 32 );
-
-            if ( ( luBaseEntityWord >> KU_ENTITY_TYPE_SHIFT ) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+            u32 luTrafficIndex = lpLocatorOutput->mEntityId.GetEntityIndex();
+            if ( GetVehicle( luTrafficIndex )->IsPhysical() )
             {
-                const u32 luSkinEntityWord = static_cast<u32>(lpDefInterface->GetSkinData( liModel ).mEntityId);
-                const u32 luVehicle = ( luSkinEntityWord >> KU_ENTITY_INDEX_SHIFT ) & KU_ENTITY_INDEX_MASK;
-                CGS_ASSERT( luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC" ); // header :2459
+                s8 liPhysicalIndex = GetVehicle( luTrafficIndex )->GetPhysicalPartsIndex();
+                CGS_ASSERT_STREAM_AT( liPhysicalIndex >= 0,
+                                      "Traffic vehicle " << luTrafficIndex << " is physical but has no parts data", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3224 );
+                CGS_ASSERT_AT( maTrafficPhysicsInfoListBits.IsBitSet( liPhysicalIndex ),
+                               "maTrafficPhysicsInfoListBits.IsBitSet( liPhysicalIndex )", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3225 );
 
-                const Vehicle* lpVehicle = GetVehicle( luVehicle );
-                if ( lpVehicle->IsPhysical() )
+                maTrafficPhysicsInfoList[ liPhysicalIndex ].miNumLightLocators = static_cast<s8>( lpLocatorData->miNumLightLocators );
+                for ( s32 liLightLoop = 0; liLightLoop < lpLocatorData->miNumLightLocators; ++liLightLoop )
                 {
-                    // Here the sign IS the branch (`cmpwi cr6, r3, 0 ; blt` -> skip), unlike B1.
-                    const s32 liPhysicalIndex = static_cast< s8 >( lpVehicle->GetPhysicalPartsIndex() );   // `extsb` after every call
-                    if ( liPhysicalIndex >= 0 )
-                    {
-                        TrafficPhysicsInfo* lpPhysInfo = &maTrafficPhysicsInfoList[ liPhysicalIndex ];
-                        CGS_ASSERT( lpPhysInfo != 0, "lpPhysInfo" );                             // :3195
-
-                        const WheelPhysicalStates* lpWheelStates =
-                            static_cast< const WheelPhysicalStates* >(
-                                lpDefInterface->GetWheelStateSlot( static_cast< u32 >( liModel ) ) );
-
-                        for ( u32 luWheel = 0; luWheel < TrafficPhysicsInfo::KU_NUM_WHEELS; ++luWheel )
-                        {
-                            // Both bit-array tripwires are re-run PER WHEEL on the console
-                            // (0x8271E430..0x8271E59C) -- the IsBitSet inline was not hoisted.
-                            CGS_ASSERT_AT( maTrafficPhysicsInfoListBits.IsBitSet( static_cast< u32 >( liPhysicalIndex ) ),
-                                        "maTrafficPhysicsInfoListBits.IsBitSet(liPhysicalIndex)" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3199); // :3199
-
-                            // Four rows from entry+0xF0+0x60*w -> info+0xD30+0x40*w.
-                            lpPhysInfo->maWheelTransforms[ luWheel ] =
-                                lpWheelStates->maStates[ luWheel ].mWorldSpaceTransform;
-
-                            // `lbzx exists ; stbx info+0xFC8+w` then, if it exists,
-                            // `lbz attached (entry+0x184+w) ; beq -> stb 1, 0xFE6(info)`.
-                            const bool lbWheelExists = lpWheelStates->mabWheelExists[ luWheel ];
-                            lpPhysInfo->mabWheelExists[ luWheel ] = lbWheelExists;
-                            if ( lbWheelExists && !lpWheelStates->mabWheelAttached[ luWheel ] )
-                            {
-                                lpPhysInfo->mbIsFatallyCrashing = true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ---- B3. THE LIGHT LOCATORS (0x8271E600..0x8271E958) -------------------------------
-        {
-            const VehicleLocatorOutput& lrLocator = lpDefInterface->GetLocatorOutput( liModel ); // :292
-            const u32 luLocatorEntityWord = static_cast<u32>(lrLocator.mEntityId);
-
-            if ( ( luLocatorEntityWord >> KU_ENTITY_TYPE_SHIFT ) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
-            {
-                const u32 luVehicle = ( luLocatorEntityWord >> KU_ENTITY_INDEX_SHIFT ) & KU_ENTITY_INDEX_MASK;
-                CGS_ASSERT( luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC" ); // header :2459
-
-                const Vehicle* lpVehicle = GetVehicle( luVehicle );
-                if ( lpVehicle->IsPhysical() )
-                {
-                    const s32 liPhysicalIndex = static_cast< s8 >( lpVehicle->GetPhysicalPartsIndex() );   // `extsb` after every call
-                    CGS_ASSERT( liPhysicalIndex >= 0,
-                                "Traffic vehicle  is physical but has no parts data" );         // :3224
-                    CGS_ASSERT( maTrafficPhysicsInfoListBits.IsBitSet( static_cast< u32 >( liPhysicalIndex ) ),
-                                "maTrafficPhysicsInfoListBits.IsBitSet( liPhysicalIndex )" );   // :3225
-
-                    TrafficPhysicsInfo*      lpPhysInfo    = &maTrafficPhysicsInfoList[ liPhysicalIndex ];
-                    const VehicleLocatorData* lpLocatorData = lrLocator.mpLocatorData;
-
-                    // `lwz r10, 0x6B0(data) ; stbx info+0xFE4` -- the s32 count into the s8.
-                    const s32 liNumLightLocators = lpLocatorData->miNumLightLocators;
-                    lpPhysInfo->miNumLightLocators = static_cast< s8 >( liNumLightLocators );
-
-                    // Per locator: the TRANSLATION row only (`lvx128 v0, data+0x80+0x40*i` is
-                    // maLightLocators[i] row 3) and the tag type (`lwz data+0x650+4*i ; stbx`).
-                    for ( s32 liLocator = 0; liLocator < liNumLightLocators; ++liLocator )
-                    {
-                        lpPhysInfo->maLightLocatorPositions[ liLocator ] =
-                            lpLocatorData->maLightLocators[ liLocator ].wAxis;
-                        // `stbx` -- the 32-bit enum read is TRUNCATED into the record's byte
-                        // lane (destination stride 1 @0x8271E948/0x8271E94C).
-                        lpPhysInfo->maLightTagPointTypes[ liLocator ] =
-                            static_cast< u8 >( lpLocatorData->maLightLocatorTypes[ liLocator ] );
-                    }
+                    maTrafficPhysicsInfoList[ liPhysicalIndex ].maLightLocatorPositions[ liLightLoop ] =
+                        lpLocatorData->maLightLocators[ liLightLoop ].Pos();
+                    maTrafficPhysicsInfoList[ liPhysicalIndex ].maLightTagPointTypes[ liLightLoop ] =
+                        static_cast<u8>( lpLocatorData->maLightLocatorTypes[ liLightLoop ] );   // stbx at 0x8271E948
                 }
             }
         }
     }
 
-    // ====================================================================================
-    // C. RESET THE DETACHED-PART RECORDS. `li r11, 25 ; stb 0, 0(record) ; addi 0x1010`
-    // over every slot, live or not (0x8271E974..0x8271E990).
-    // ====================================================================================
-    for ( u32 luSlot = 0; luSlot < KU_MAX_PHYSICAL_TRAFFIC_VEHICLES; ++luSlot )
+    for ( u32 luPhysLoop = 0; luPhysLoop < 25; ++luPhysLoop )
     {
-        maTrafficPhysicsInfoList[ luSlot ].mDetachedPartQueue.muNumParts = 0;
+        maTrafficPhysicsInfoList[ luPhysLoop ].mDetachedPartQueue.muNumParts = 0;
     }
 
-    // ====================================================================================
-    // D. THE DETACHED-PART RENDER EVENTS (0x8271E99C..0x8271EB20). The queue accessor
-    // BrnPhysi @0x822ACC30 is BaseEventQueue<DetachedPartRenderEvent>::GetEvent (80-byte
-    // stride). The four transform rows are held in v124..v127 across the owner test.
-    // ====================================================================================
+    s32 liNumParts = lpDefInterface->GetDetachedPartRenderQueue().GetLength();
+    BrnPhysics::Deformation::DetachedPartRenderEvent lEvent;
+    for ( s32 liPartLoop = 0; liPartLoop < liNumParts; ++liPartLoop )
     {
-        const DeformationOutputInterfaceForEntityModules::DetachedPartRenderQueue& lrPartQueue =
-            lpDefInterface->GetDetachedPartRenderQueue();
+        lEvent = lpDefInterface->GetDetachedPartRenderQueue().GetEvent( liPartLoop );
 
-        const s32 liNumParts = lrPartQueue.GetLength();
-        for ( s32 liPart = 0; liPart < liNumParts; ++liPart )
+        if ( lEvent.mVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
         {
-            const DetachedPartRenderEvent& lrEvent = lrPartQueue.GetEvent( liPart );
-            const u32 luEntityWord = static_cast<u32>(lrEvent.mVehicleEntityId);
-
-            if ( ( luEntityWord >> KU_ENTITY_TYPE_SHIFT ) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+            u32      luIndex   = lEvent.mVehicleEntityId.GetEntityIndex();
+            Vehicle* lpVehicle = GetVehicle( luIndex );
+            if ( lpVehicle->IsPhysical() )
             {
-                continue;
+                s32 liPhysicalIndex = lpVehicle->GetPhysicalPartsIndex();
+                u32 luSlot          = maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.muNumParts;
+                CGS_ASSERT_AT( luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE,
+                               "luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3258 );
+                CGS_ASSERT_AT( lEvent.miPartIndex <= 0xff, "lEvent.miPartIndex <= 0xff", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3259 );
+
+                maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.mau8PartIndex[ luSlot ] = static_cast<u8>( lEvent.miPartIndex );
+                maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.maTransforms[ luSlot ]  = lEvent.mTransform;
+                ++maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.muNumParts;
             }
-            const u32 luVehicle = ( luEntityWord >> KU_ENTITY_INDEX_SHIFT ) & KU_ENTITY_INDEX_MASK;
-            CGS_ASSERT( luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC" );     // header :2459
-
-            const Vehicle* lpVehicle = GetVehicle( luVehicle );
-            if ( !lpVehicle->IsPhysical() )
-            {
-                continue;
-            }
-
-            // The inline GetPhysicalPartsIndex (`lbz 6(vehicle) ; cmplwi 0x80` -> the
-            // BrnTrafficVehicle.h:1092 "miPhysicalPartsIndex >= 0" tripwire, then `extsb`).
-            const s32 liPhysicalIndex = static_cast< s8 >( lpVehicle->GetPhysicalPartsIndex() );   // `extsb` after every call
-            TrafficPhysicsInfo::DetachedPartRenderQueue& lrRecord =
-                maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue;
-
-            const u32 luSlot = lrRecord.muNumParts;
-            CGS_ASSERT_AT( luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE,
-                        "luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3258); // :3258
-            CGS_ASSERT_AT( lrEvent.miPartIndex <= 0xFF, "lEvent.miPartIndex <= 0xff" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3259);             // :3259
-
-            lrRecord.mau8PartIndex[ luSlot ] = static_cast< u8 >( lrEvent.miPartIndex );
-            lrRecord.maTransforms[ luSlot ]  = lrEvent.mTransform;
-            ++lrRecord.muNumParts;
         }
     }
 
-    // ====================================================================================
-    // E. THE GLASS SMASH / CRACK EVENTS (0x8271EB24..0x8271EC54). BrnPhysic @0x8227BF00 is
-    // BaseEventQueue<GlassSmashOrCrackEvent>::GetEvent (192-byte stride). Event fields read:
-    // +0xA0 mVehicleEntityId, +0xA4 meGlassPart, +0xA8 meNewState, +0xAC mfCrackAmount.
-    // ====================================================================================
+    s32 liNumGlassEvents = lpDefInterface->GetGlassSmashOrCrackQueue().GetLength();
+    BrnPhysics::Deformation::GlassSmashOrCrackEvent lGlassEvent;
+    for ( s32 liGlassLoop = 0; liGlassLoop < liNumGlassEvents; ++liGlassLoop )
     {
-        const DeformationOutputInterface::GlassSmashOrCrackQueue& lrGlassQueue =
-            lpDefInterface->GetGlassSmashOrCrackQueue();
+        lGlassEvent = lpDefInterface->GetGlassSmashOrCrackQueue().GetEvent( liGlassLoop );
 
-        const s32 liNumGlassEvents = lrGlassQueue.GetLength();
-        for ( s32 liEvent = 0; liEvent < liNumGlassEvents; ++liEvent )
+        if ( lGlassEvent.mVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
         {
-            const GlassSmashOrCrackEvent& lrEvent = lrGlassQueue.GetEvent( liEvent );
-            const u32 luEntityWord = static_cast<u32>(lrEvent.mVehicleEntityId);
-
-            if ( ( luEntityWord >> KU_ENTITY_TYPE_SHIFT ) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+            u32      luIndex   = lGlassEvent.mVehicleEntityId.GetEntityIndex();
+            Vehicle* lpVehicle = GetVehicle( luIndex );
+            if ( lpVehicle->IsPhysical() )
             {
-                continue;
-            }
-            const u32 luVehicle = ( luEntityWord >> KU_ENTITY_INDEX_SHIFT ) & KU_ENTITY_INDEX_MASK;
-            CGS_ASSERT( luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC" );     // header :2459
+                // The glass panes are the body parts 16..23.
+                u32 luOffset = lGlassEvent.meGlassPart - 16;
+                CGS_ASSERT_AT( luOffset < 8, "luOffset < 8", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3293 );
 
-            // `lbz r11, 0x2A85(this + idx*0x80) ; rlwinm bit 3` -- GetVehicle(idx)->IsPhysical().
-            if ( !GetVehicle( luVehicle )->IsPhysical() )
-            {
-                continue;
-            }
-
-            const s32 liPane = static_cast< s32 >( lrEvent.meGlassPart ) - KI_FIRST_GLASS_BODY_PART;
-            CGS_ASSERT_AT( static_cast< u32 >( liPane ) < TrafficPhysicsInfo::KU_NUM_GLASS_PANES,
-                        "luOffset < 8" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3293);                                                          // :3293
-
-            TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl( luVehicle );
-
-            if ( lrEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_CRACKED )
-            {
-                // fracture = min( max( old, crackAmount ), 1.0 ) -- the two fsel folds
-                // (0x8271EBF8..0x8271EC10), then `or` the pane bit into the damage flags.
-                const f32 lfOld = lpPhysInfo->mafGlassPaneFractureAmounts[ liPane ];
-                f32 lfFracture = ( lrEvent.mfCrackAmount - lfOld >= 0.0f ) ? lrEvent.mfCrackAmount : lfOld;
-                if ( lfFracture - 1.0f >= 0.0f )
+                TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl( luIndex );
+                if ( lGlassEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_CRACKED )
                 {
-                    lfFracture = 1.0f;
+                    f32 lfPreviousCrackAmount = lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ];
+                    f32 lfNewCrackAmount      = lGlassEvent.mfCrackAmount;
+                    lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ] =
+                        rw::math::fpu::Min( rw::math::fpu::Max( lfNewCrackAmount, lfPreviousCrackAmount ), 1.0f );
+
+                    u8 lu8GlassPaneOffset = static_cast<u8>( 1 << luOffset );
+                    lpPhysicsInfo->mu8RenderDamageFlags |= lu8GlassPaneOffset;
                 }
-                lpPhysInfo->mafGlassPaneFractureAmounts[ liPane ] = lfFracture;
-                lpPhysInfo->mu8RenderDamageFlags |= static_cast< u8 >( 1u << liPane );
+                else if ( lGlassEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_SMASHED )
+                {
+                    u8 lu8GlassPaneOffset = static_cast<u8>( 1 << luOffset );
+                    lpPhysicsInfo->mu8RenderDamageFlags |= lu8GlassPaneOffset;
+                    lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ] = 2.0f;   // 0x820BA86C
+                }
             }
-            else if ( lrEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_SMASHED )
-            {
-                // Flag first, then `stfsx f29` (2.0f) -- 0x8271EC2C..0x8271EC48.
-                lpPhysInfo->mu8RenderDamageFlags |= static_cast< u8 >( 1u << liPane );
-                lpPhysInfo->mafGlassPaneFractureAmounts[ liPane ] = 2.0f /* 0x820BA86C */;
-            }
-            // Any other state (INTACT) falls through to the next event.
         }
     }
 
-    // F. `lwz r3, 0(&miPerfMon_ProcessDeformation) ; bl StopMonitor`.
     CgsDev::PerfMonCpu::StopMonitor( miPerfMon_ProcessDeformation );
 }
 
 } // namespace BrnTraffic
 
 #undef CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP
-#undef CGS_ARTIST_FILE_CGSBITARRAY_H
+

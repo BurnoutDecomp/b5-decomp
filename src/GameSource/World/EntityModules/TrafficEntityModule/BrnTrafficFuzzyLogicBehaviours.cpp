@@ -112,11 +112,6 @@ namespace Fuzzy
 
     // The two debug position caches. Console-inlined at every call site (the caller stores
     // the quadword itself), which is why neither has its own X360 symbol.
-    void FuzzyBehaviourLogic::DEBUGSetLastCameraPos(Vector3 lCameraPos) const
-    {
-        mDEBUGLastCameraPos = lCameraPos;
-    }
-
     void FuzzyBehaviourLogic::DEBUGSetCurrentParamPos(Vector3 lParamPos) const
     {
         mDEBUGCurrentParamPos = lParamPos;

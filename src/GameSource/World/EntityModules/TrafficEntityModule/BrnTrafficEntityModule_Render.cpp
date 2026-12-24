@@ -48,6 +48,7 @@
 
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #define CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.cpp"
+#include "GameShared/GameClasses/Numeric/CgsBranchlessOperations.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 
@@ -196,71 +197,6 @@ static Matrix44Affine ScaleWheelTransform(const Vector3& lrScale, const Matrix44
     return MultiplyWheelTransform(lScale, lrTransform);
 }
 
-// ============================================================================
-// PreDispatchUpdate  @ 0x8274D900   (EXPORT HOLE -- reconstructed from the reference's
-//                                    GenerateDispatchLists prologue re-shaped to the ship
-//                                    split, plus the ship's own member promotions)
-//
-// Walk the frustum-filtered traffic entity ids the world module published, keep the ones
-// whose vehicle is alive and inside the render cull radius, and hand the dispatch leg a
-// near-to-far sorted, capped Array<VehicleRenderInfo,64>.
-//
-// Ship vs reference, two real divergences: the reference reads a file-scope KF_RENDER_CULL_DISTANCE_SQ
-// and KU_MAX_VEHICLES_TO_RENDER where the ship promoted both to members,
-// mfRenderCullDistanceSq (DWARF :690, shipped 62500.0f == 250 m squared, lane 2 of the vector
-// at 0x8300CF10 seeded by the dyn-init thunk @0x82C66F18) and muMaxVehiclesToRender (:689);
-// and the reference's second output, a corona list culled at KF_CORONA_CULL_DISTANCE_SQ, has no
-// counterpart here because the ship's corona pass re-walks this array.
-//
-// mLOD is NOT written here. WorldModule::CalculateVehicleLODs writes it afterwards
-// (`stw r9, 8(r3)` @0x827C3C34) into these same records, between the two locks, which is why
-// BrnWorldModule.cpp brackets PreDispatchUpdate and CalculateVehicleLODs together.
-//
-// @0x8274D900 is an export hole: the nearest neighbours in
-// .ida-exports/BURNOUT_X360_ARTIST.XEX are 0x8274C870 and 0x8274E508, so there is no
-// pseudocode and no assembly for this body. The DecFIGS DWARF is therefore the highest rung
-// available, and its scope/callee tree at dwarfdump/_compile/BrnTrafficUnity.cpp
-// :19315-:19425 is the specification. Transcribed in source order:
-//
-//   Array<EntityId,650u>::GetLength
-//   FastBitArray<601>::UnSetAll                          <-- cleared once per call
-//   { luIndex                                            <-- the visible-id loop
-//     { luVehicleIndex
-//       Array<EntityId,650u>::operator[]
-//       FastBitArray<601>::IsBitSet                      <-- skip an id already seen
-//       { lPosition; lfDistanceSq
-//         GetVehicleTransform / operator- / MagnitudeSquared
-//         { bool lbAboutToDie                            <-- body of the distance-cull `if`
-//           FastBitArray<601>::SetBit                    <-- set BEFORE the liveness test
-//           GetVehicleSpecies
-//           { const Param* lpParam;            Param::IsAlive }                    // :13768
-//           { const StaticTrafficParam* lpParam;
-//             GetStaticTrafficParamFromFullVehicleIndex; StaticTrafficParam::IsAlive } // :13776
-//           { uint32_t luCab; GetVehicleSpecies; GetVehicle }                      // :13786
-//           Vehicle::GetCabIndex; { const Param* lpParam; GetParam; Param::IsAlive } // :13789
-//           { const VehicleRenderInfo& lRenderInfo } } } } }                        // :13800
-//   { luVisibleCount; CgsNumeric::Min; std::sort<...>; Array<VehicleRenderInfo,64u>::Append }
-//
-// Two console behaviours worth calling out:
-//
-// (1) The duplicate suppression. maTrafficEntityIds is filled by
-//     WorldModule::FilterFrustumTestResults from the scene manager's coarse-test results, and
-//     an entity landing in more than one result appears more than once. The reference has no bit
-//     array; the ship spends a 601-bit one per call. Without it a duplicated id is appended
-//     twice, the same parked car is submitted twice into dispatch lists 12/19/20, and it burns
-//     two muMaxVehiclesToRender slots, silently.
-//     The DWARF instantiation is FastBitArray<601>, DecFIGS' KU_MAX_TOTAL_TRAFFIC, but the ship
-//     value is 600 (GetVehicleSpecies @0x821F4648 asserts `luIndex < 0x258`), so this is
-//     <KU_MAX_TOTAL_TRAFFIC>, not <601>.
-//
-// (2) The species-dispatched liveness predicate `lbAboutToDie`. The ship does not ask the
-//     Vehicle, it asks the vehicle's param, and which param depends on species:
-//       E_SPECIES_STANDARD -> GetParam(luVehicle)->IsAlive()
-//       E_SPECIES_STATIC   -> GetStaticTrafficParamFromFullV(luVehicle)->IsAlive()
-//       E_SPECIES_TRAILER  -> GetVehicle(luVehicle)->GetCabIndex(), then GetParam(cab)->IsAlive()
-//     GetStaticTrafficParamFromFullV @0x827078D0 is the console's own truncation of the DWARF's
-//     GetStaticTrafficParamFromFullVehicleIndex, not a different function.
-// ============================================================================
 // DWARF BrnTrafficEntityModule.cpp:13722 `bool BrnTraffic::_CompareRenderInfos(const VehicleRenderInfo&,
 // const VehicleRenderInfo&)` (file-local: the dump does not mark it extern; PS3 0x914494 names the
 // parameters). std::sort takes it as a plain function pointer: ARTIST's instances are
@@ -272,356 +208,376 @@ static bool _CompareRenderInfos(const VehicleRenderInfo& lRenderInfo0, const Veh
     return lRenderInfo0.mfDistanceSq < lRenderInfo1.mfDistanceSq;
 }
 
+// ============================================================================
+// PreDispatchUpdate  @ 0x8274D900 (DWARF BrnTrafficEntityModule.cpp:13736)
+//
+// Keep the visible traffic vehicles that are inside the render cull radius and not about to die, nearest first,
+// up to muMaxVehiclesToRender. The rendered-last-frame set drops an id seen twice. X360 only: in replay playback
+// the vehicles come from the recorded frame. mLOD is written afterwards by WorldModule::CalculateVehicleLODs.
+// ============================================================================
 void
 TrafficEntityModule::PreDispatchUpdate( const BrnTrafficIO::InputBuffer_PreDispatch* lpInput,
                                         BrnTrafficIO::OutputBuffer_PreDispatch* lpOutput )
 {
-    CGS_ASSERT( lpInput != 0, "lpInput" );
-    CGS_ASSERT( lpOutput != 0, "lpOutput" );
+    u32               luCount = lpInput->maTrafficEntityIds.GetLength();
+    VehicleRenderInfo laRenderInfos[ 650 ];
+    const Vector3&    lCameraPosition = lpInput->mCameraPosition;
+    u32               luRenderInfoCount = 0;
 
-    CgsContainers::Array< VehicleRenderInfo, 64u >& lrRenderInfos = lpOutput->maTrafficRenderInfos;
-    lrRenderInfos.Clear();
+    lpOutput->Clear();
 
-    const Vector3 lCameraPosition = lpInput->mCameraPosition;
-    const CgsContainers::Array< CgsSceneManager::EntityId, 650u >& lrVisible = lpInput->maTrafficEntityIds;
-
-    // DWARF :19315 -- `FastBitArray<601>::UnSetAll` at the top of the body, before the walk.
-    // See note (1) in this function's header for the ship-vs-DWARF extent.
-    //
-    // ⭐⭐ IT IS THE SoA MEMBER, NOT A LOCAL (fixed 2026-09-06, traffic-demotion wave).
-    // This body was reconstructed from the DWARF alone because @0x8274D900 is an export hole,
-    // and the DWARF names only the TYPE -- so "a FastBitArray is cleared here and bits are set
-    // in it" was modelled as a stack-local duplicate filter. The image says otherwise. Read
-    // with tools/re/ppcdis.py, the console's clear is
-    //     0x8274D998  slwi r10, r11, 0
-    //     0x8274D9A0  addi r10, r10, 0x508C        ; 8 * 0x508C == 164960
-    //     0x8274D9A8  slwi r10, r10, 3
-    //     0x8274D9AC  stdx r22(0), r10, r30        ; ten doublewords, r30 == this
-    // and its set is
-    //     0x8274DBF4  addis r28, r29, 3 ; addi r28, r28, -0x7BA0   ; this + 0x28460 == 164960
-    //     0x8274DCC4  stdx  r10, r11, r28
-    // 164960 == mVehicleSoaData + 400 == mVehiclesRenderedLastFrame (the sixth 80-byte set;
-    // TryClearupOffscreenTraffic @0x8273CAB8 names it in its own baked assert string). So the
-    // duplicate filter and "which cars did the render pass touch last frame" are ONE bit set,
-    // and the console publishes it. WHAT THE LOCAL COST: four readers saw a permanently empty
-    // array -- TryClearupOffscreenTraffic (which then treats every car as never-rendered),
-    // ClearupCrashedTraffic and NukeTrafficJams' kill selection (_wT5_01.cpp / _wT6_01.cpp),
-    // and PostPhysicsUpdate's 80-byte copy into the crash-traffic input interface (+0xCA8).
-    if (mbReplayPlayback)
+    if ( !mbReplayPlayback )
     {
-        // ARTIST 0x8274DDE0..E0AC walks recorded vehicle bits and poses,
-        // independently of live scene IDs and the live rendered-last-frame set.
-        const BrnReplays::TrafficEntitySerialiserStaticLayout* lpFrame =
-            mTrafficEntitySerialiser.GetStaticLayout();
-        VehicleRenderInfo laVisible[600];
-        u32 luVisible = 0;
-        for (s32 liVehicle = lpFrame->mVehicleUpdateBits.GetFirstBitSet();
-             liVehicle >= 0;
-             liVehicle = lpFrame->mVehicleUpdateBits.GetNextBitSet(liVehicle))
-        {
-            const u32 luVehicle = static_cast<u32>(liVehicle);
-            const Vector3& lrPos = mTrafficEntitySerialiser.GetVehicleTransform(luVehicle)->mTransform.Pos();
-            const __vector4 lvDelta = __vsubfp(lrPos.mV, lCameraPosition.mV);
-            const f32 lfDistanceSq = __vmsum3fp(lvDelta, lvDelta).x;
-            if (!(lfDistanceSq < mfRenderCullDistanceSq))
-                continue;
+        mVehicleSoaData.mVehiclesRenderedLastFrame.UnSetAll();
 
-            VehicleRenderInfo& lrInfo = laVisible[luVisible++];
-            lrInfo.muEntityIndex = luVehicle;
-            lrInfo.mfDistanceSq = lfDistanceSq;
-            lrInfo.mLOD = CgsGraphics::Model::E_STATE_LOD_0;
+        for ( u32 luIndex = 0; luIndex < luCount; ++luIndex )
+        {
+            u32 luVehicleIndex = lpInput->maTrafficEntityIds[ luIndex ].GetEntityIndex();
+
+            if ( !mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet( luVehicleIndex ) )
+            {
+                Vector3 lPosition    = GetVehicleTransform( luVehicleIndex ).Pos();
+                f32     lfDistanceSq = rw::math::vpu::MagnitudeSquared( lPosition - lCameraPosition );
+
+                if ( lfDistanceSq < mfRenderCullDistanceSq )
+                {
+                    mVehicleSoaData.mVehiclesRenderedLastFrame.SetBit( luVehicleIndex );
+
+                    bool lbAboutToDie = false;
+                    if ( GetVehicleSpecies( luVehicleIndex ) == Vehicle::E_SPECIES_STANDARD )
+                    {
+                        const Param* lpParam = GetParam( luVehicleIndex );
+                        if ( lpParam->IsAlive() && lpParam->ShouldBeRemoved() )
+                        {
+                            lbAboutToDie = true;
+                        }
+                    }
+                    else if ( GetVehicleSpecies( luVehicleIndex ) == Vehicle::E_SPECIES_STATIC )
+                    {
+                        const StaticTrafficParam* lpParam = GetStaticTrafficParamFromFullV( luVehicleIndex );
+                        if ( lpParam->IsAlive() && lpParam->ShouldBeRemoved() )
+                        {
+                            lbAboutToDie = true;
+                        }
+                    }
+                    else
+                    {
+                        CGS_ASSERT_STREAM_AT( GetVehicleSpecies( luVehicleIndex ) == Vehicle::E_SPECIES_TRAILER,
+                                              "Unknown vehicle species for vehicle " << luVehicleIndex, CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 13912 );
+
+                        u32 luCab = GetVehicle( luVehicleIndex )->GetCabIndex();
+                        if ( luCab != 0xFFFF )
+                        {
+                            const Param* lpParam = GetParam( luCab );
+                            if ( lpParam->IsAlive() && lpParam->ShouldBeRemoved() )
+                            {
+                                lbAboutToDie = true;
+                            }
+                        }
+                    }
+
+                    if ( !lbAboutToDie )
+                    {
+                        VehicleRenderInfo& lRenderInfo = laRenderInfos[ luRenderInfoCount ];
+
+                        lRenderInfo.muEntityIndex = luVehicleIndex;
+                        lRenderInfo.mfDistanceSq  = lfDistanceSq;
+                        lRenderInfo.mLOD          = CgsGraphics::Model::E_STATE_LOD_0;
+
+                        ++luRenderInfoCount;
+                    }
+                }
+            }
         }
-        std::sort(laVisible, laVisible + luVisible, _CompareRenderInfos);
-        const u32 luCount = luVisible < muMaxVehiclesToRender ? luVisible : muMaxVehiclesToRender;
-        for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
-            lrRenderInfos.Append(laVisible[luIndex]);
     }
     else
     {
-    mVehicleSoaData.mVehiclesRenderedLastFrame.UnSetAll();
+        const TrafficBitArray* lpAliveVehicles = &mTrafficEntitySerialiser.GetStaticLayout()->mVehicleUpdateBits;
+        CGS_ASSERT_AT( lpAliveVehicles != 0, "lpAliveVehicles", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 13944 );
 
-    // The producer (WorldModule::FilterFrustumTestResults) has already kept only the
-    // owner-byte-2 (traffic) ids, so every entry here names a traffic vehicle slot.
-    const u32 luVisibleCount = lrVisible.GetLength();
-    for ( u32 luVisible = 0; luVisible < luVisibleCount; ++luVisible )
-    {
-        const u32 luVehicle = lrVisible[ luVisible ].GetEntityIndex();
-
-        // The console's own bound, asserted inside GetVehicle / GetVehicleTransform
-        // ("luIndex < KU_MAX_TOTAL_TRAFFIC", GetVehicleSpecies @0x821F4648 `cmplwi 0x258`).
-        // The console traps here; the host skips the record, because every read below --
-        // the bit array, maVehicleTransforms and the param pools -- is indexed by it.
-        CGS_ASSERT( luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC" );
-        if ( luVehicle >= KU_MAX_TOTAL_TRAFFIC )
+        for ( TrafficBitArray::Iterator lItVehicle = lpAliveVehicles->Begin(); lItVehicle != 600; ++lItVehicle )
         {
-            continue;
-        }
+            u32      luVehicleIndex = lItVehicle.GetIndex();
+            Vector3  lPosition      = mTrafficEntitySerialiser.GetVehicleTransform( luVehicleIndex )->mTransform.Pos();
+            VecFloat lfDistanceSq   = rw::math::vpu::MagnitudeSquared( lPosition - lCameraPosition );
 
-        // DWARF :19315 -- `FastBitArray<601>::IsBitSet` guards the whole per-vehicle block.
-        if ( mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet( luVehicle ) )
-        {
-            continue;
-        }
+            if ( lfDistanceSq < mfRenderCullDistanceSq )
+            {
+                CGS_ASSERT_AT( luRenderInfoCount < 650,   // cmplwi 0x28A at 0x8274E070
+                               "luRenderInfoCount < (uint32_t)BrnWorld::KI_MAX_VISIBLE_TRAFFIC_ENTITIES", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 13959 );
 
-        // Distance cull. maVehicleTransforms is read directly rather than through
-        // GetVehicleTransform because the console inlines that accessor here (it is a bare
-        // indexed read plus a validity assert), and no declaration for it exists in the tree.
-        const Vector3& lrPos = maVehicleTransforms[ luVehicle ].Pos();
-        const __vector4 lvDelta = __vsubfp(lrPos.mV, lCameraPosition.mV);
-        const f32 lfDistanceSq = __vmsum3fp(lvDelta, lvDelta).x;
+                VehicleRenderInfo& lRenderInfo = laRenderInfos[ luRenderInfoCount ];
 
-        if ( lfDistanceSq >= mfRenderCullDistanceSq )
-        {
-            continue;
-        }
+                lRenderInfo.muEntityIndex = luVehicleIndex;
+                lRenderInfo.mfDistanceSq  = lfDistanceSq;
+                lRenderInfo.mLOD          = CgsGraphics::Model::E_STATE_LOD_0;
 
-        // DWARF :19315 -- `SetBit` is the FIRST call inside the `{ bool lbAboutToDie }` scope,
-        // i.e. inside the body of the distance-cull `if` and BEFORE the liveness dispatch. So
-        // a vehicle that passed the cull marks itself seen whether or not it is then kept: the
-        // bit means "considered this frame", not "appended this frame". Reproduced exactly.
-        mVehicleSoaData.mVehiclesRenderedLastFrame.SetBit( luVehicle );
-
-        // ---- the species-dispatched liveness predicate (DWARF :13765-:13789) -------------
-        // NOT `Vehicle::IsAlive()`. The ship asks the vehicle's PARAM, and the pool the param
-        // lives in is chosen by species. See "(2)" in the header comment.
-        bool lbAboutToDie;
-        const Vehicle::Species leSpecies = GetVehicleSpecies( luVehicle );
-        if ( leSpecies == Vehicle::E_SPECIES_STANDARD )
-        {
-            // DWARF :13768. GetParam is inline; the console folds it in.
-            const Param* lpParam = GetParam( luVehicle );
-            lbAboutToDie = !lpParam->IsAlive();
+                ++luRenderInfoCount;
+            }
         }
-        else if ( leSpecies == Vehicle::E_SPECIES_STATIC )
-        {
-            // DWARF :13776. This is the parked-car arm.
-            const StaticTrafficParam* lpParam = GetStaticTrafficParamFromFullV( luVehicle );
-            lbAboutToDie = !lpParam->IsAlive();
-        }
-        else
-        {
-            // The trailer arm, DWARF :13786-:13789. GetCabIndex is X360 @0x8270E4C8, fourteen
-            // instructions (an IsOfTrailerSpecies() assert plus `lhz 2(this)`), DWARF-declared
-            // at BrnTrafficVehicle.h:339. The console asks the CAB's param, not the trailer's
-            // own alive flag; the two can differ for a frame while a cab is dying.
-            const u32 luCab = GetVehicle( luVehicle )->GetCabIndex();
-            lbAboutToDie = !GetParam( luCab )->IsAlive();
-        }
-
-        if ( lbAboutToDie )
-        {
-            continue;
-        }
-
-        // The array is structurally 64 slots and the console's cap, muMaxVehiclesToRender, is
-        // applied after the sort. Appending past capacity fires Array's "out of space" assert,
-        // so this is a bounded near-to-far insertion sort rather than append-then-qsort: same
-        // ordering, same kept set (the nearest N), no slot the container does not have. The
-        // console can append freely because its pre-sort scratch is the caller's 600-entry
-        // stack array; here the 64-entry output array is the object being sorted into.
-        VehicleRenderInfo lInfo;
-        lInfo.muEntityIndex = luVehicle;
-        lInfo.mfDistanceSq  = lfDistanceSq;
-        lInfo.mLOD          = CgsGraphics::Model::E_STATE_LOD_0;   // written by CalculateVehicleLODs
-
-        u32 luInsertAt = lrRenderInfos.GetLength();
-        while ( luInsertAt > 0
-                && lrRenderInfos[ luInsertAt - 1u ].mfDistanceSq > lfDistanceSq )
-        {
-            --luInsertAt;
-        }
-
-        if ( lrRenderInfos.GetLength() < lrRenderInfos.GetCapacity() )
-        {
-            lrRenderInfos.Append( lInfo );
-        }
-        else if ( luInsertAt >= lrRenderInfos.GetLength() )
-        {
-            // Full, and this vehicle is farther than every kept one -- drop it.
-            continue;
-        }
-
-        for ( u32 luShift = lrRenderInfos.GetLength() - 1u; luShift > luInsertAt; --luShift )
-        {
-            lrRenderInfos[ luShift ] = lrRenderInfos[ luShift - 1u ];
-        }
-        lrRenderInfos[ luInsertAt ] = lInfo;
     }
 
-    }
-
-    // The console's cap, applied last (`muMaxVehiclesToRender`, DWARF :689). Because the list
-    // is already near-to-far the truncation keeps the nearest N, which is what the qsort +
-    // clamp does on the console.
-    if ( lrRenderInfos.GetLength() > muMaxVehiclesToRender )
+    if ( luRenderInfoCount > 0 )
     {
-        const u32 luKeep = muMaxVehiclesToRender;
-        VehicleRenderInfo laKept[ 64 ];
-        for ( u32 luCopy = 0; luCopy < luKeep; ++luCopy )
+        u32 luVisibleCount = CgsNumeric::Min( luRenderInfoCount, muMaxVehiclesToRender );
+
+        std::sort( laRenderInfos, laRenderInfos + luRenderInfoCount, _CompareRenderInfos );
+
+        for ( u32 luIndex = 0; luIndex < luVisibleCount; ++luIndex )
         {
-            laKept[ luCopy ] = lrRenderInfos[ luCopy ];
-        }
-        lrRenderInfos.Clear();
-        for ( u32 luCopy = 0; luCopy < luKeep; ++luCopy )
-        {
-            lrRenderInfos.Append( laKept[ luCopy ] );
+            lpOutput->maTrafficRenderInfos.Append( laRenderInfos[ luIndex ] );
         }
     }
 }
 
-// ARTIST 82727E3C..F08: magnitude with two Newton steps, then
-// 1 + max(distance - 8, 0) * flt_820BE730 (1/142).
-static f32 TrafficCoronaScale(Vector3 lPosition, Vector3 lCameraPosition)
+// ============================================================================
+// SubmitCoronasForVehicle  @ 0x82727BB0 (DWARF BrnTrafficEntityModule.cpp:14366)
+//
+// X360 only: replay playback reads the pose, the type and the light state from the recorded frame
+// (0x82727D54..0x82727E2C).
+// ============================================================================
+void
+TrafficEntityModule::SubmitCoronasForVehicle( BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface,
+                                              u32 luVehicle,
+                                              Vector3 lCameraPosition,
+                                              Vector3 /*lCameraDirection*/,
+                                              Vector4& lFrontLights,
+                                              Vector4& lRearLights )
 {
-    const __vector4 delta = __vsubfp(lPosition.mV, lCameraPosition.mV);
-    const __vector4 squared = __vmsum3fp(delta, delta);
-    const __vector4 zero = __vspltisw(0);
-    const __vector4 one = __vcfsx(__vspltisw(1), 0);
-    const __vector4 half = __vcfsx(__vspltisw(1), 1);
-    __vector4 reciprocal = __vrsqrtefp(squared);
-    for (s32 i = 0; i != 2; ++i)
-        reciprocal = __vmaddfp(__vmulfp(reciprocal, half),
-                               __vnmsubfp(squared, __vmulfp(reciprocal, reciprocal), one),
-                               reciprocal);
-    const __vector4 distance = __vsel(__vmulfp(squared, reciprocal), zero, __vcmpeqfp(zero, squared));
-    const VecFloat eight(KF_CORONA_SCALE_DIST_AT_ONE);
-    const VecFloat factor(1.0f / (KF_CORONA_SCALE_DIST_AT_TWO - KF_CORONA_SCALE_DIST_AT_ONE));
-    Vector4 result;
-    result.mV = __vmaddfp(__vsubfp(__vcfsx(__vspltisw(2), 0), one),
-        __vmulfp(__vmaxfp(__vsubfp(distance, eight.mV), zero), factor.mV), one);
-    return result.mV.x;
-}
-
-// ARTIST 82727BB0. Replay records have the same 4112-byte physical snapshot
-// as TrafficPhysicsInfo (SetPhysicsData copies that entire array).
-void TrafficEntityModule::SubmitCoronasForVehicle(
-    BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface,
-    u32 luVehicle, Vector3 lCameraPosition, Vector3 /*lCameraDirection*/,
-    Vector4& lFrontLights, Vector4& lRearLights)
-{
-    if (mbTrafficIsHidden)
+    if ( mbTrafficIsHidden )
+    {
         return;
-    CGS_ASSERT_AT(lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface != NULL", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14525);
+    }
+
+    Vector3 lCoronaDirection;
+    CGS_ASSERT_AT( lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface != NULL", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14525 );
 
     const TrafficPhysicsInfo* lpPhysicsInfo = 0;
-    Matrix44Affine lTransform;
-    u32 luVehicleType;
-    f32 lfHeadlightWarmth;
-    f32 lfSpotHeadlightWarmth;
-    f32 lfIndicatorWarmth;
-    bool lbBrake, lbLeft, lbRight, lbAlarm;
-    if (mbReplayPlayback)
+    Matrix44Affine            lTransform;
+    s32                       liModelId;
+    f32                       lfHiBeamLightOpacity;
+    f32                       lfIndicatorLightOpacity;
+    f32                       lfSpotLightOpacity;
+    bool                      lbShouldHaveBrakeLightsOn;
+    bool                      lbShouldHaveLeftIndicatorOn;
+    bool                      lbShouldHaveRightIndicatorOn;
+    bool                      lbAlarmFlash;
+
+    if ( !mbReplayPlayback )
     {
-        const BrnReplays::TrafficVehicleDataRecord* lpData = mTrafficEntitySerialiser.GetVehicleData(luVehicle);
-        const s8 liPhysics = lpData->miPhysicsIndex;
-        if (liPhysics >= 0)
-            lpPhysicsInfo = mTrafficEntitySerialiser.GetPhysicsInfo(liPhysics);
-        lTransform = mTrafficEntitySerialiser.GetVehicleTransform(luVehicle)->mTransform;
-        luVehicleType = lpData->muVehicleType;
-        const u8 flags = lpData->muFlags;
-        lfHeadlightWarmth = (flags & 1) ? 1.0f : 0.0f;
-        lfIndicatorWarmth = 1.0f;
-        lfSpotHeadlightWarmth = lfHeadlightWarmth;
-        lbBrake = (flags & 2) != 0;
-        lbLeft = (flags & 4) != 0;
-        lbRight = (flags & 8) != 0;
-        lbAlarm = (flags & 16) != 0;
+        const Vehicle* lpVehicle = GetVehicle( luVehicle );
+        if ( !lpVehicle->HasEntity() )
+        {
+            return;
+        }
+
+        if ( lpVehicle->IsPhysical() )
+        {
+            lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl( luVehicle );
+            if ( lpPhysicsInfo->mbIsFatallyCrashing )
+            {
+                return;
+            }
+        }
+
+        lTransform = GetVehicleTransform( luVehicle );
+        liModelId  = lpVehicle->GetVehicleType();
+
+        lfHiBeamLightOpacity    = 1.0f - lpVehicle->GetHeadlightWarmth();
+        lfIndicatorLightOpacity = lpVehicle->GetIndicatorBulbWarmth();
+        lfSpotLightOpacity      = rw::math::fpu::Clamp( 0.8f /* 0x820BA5B4 */ - lpVehicle->GetHeadlightWarmth(), 0.0f, 0.8f );
+
+        lbShouldHaveBrakeLightsOn    = lpVehicle->AreBrakelightsOn();
+        lbShouldHaveLeftIndicatorOn  = lpVehicle->IsLeftIndicatorOn();
+        lbShouldHaveRightIndicatorOn = lpVehicle->IsRightIndicatorOn();
+        lbAlarmFlash                 = lpVehicle->IsAlarmOn();
     }
     else
     {
-        const Vehicle* lpVehicle = GetVehicle(luVehicle);
-        if (!lpVehicle->HasEntity())
-            return;
-        if (lpVehicle->IsPhysical())
+        const BrnReplays::TrafficVehicleDataRecord* lpVehicleData = mTrafficEntitySerialiser.GetVehicleData( luVehicle );
+        if ( lpVehicleData->miPhysicsIndex >= 0 )
         {
-            lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
-            if (lpPhysicsInfo->mbIsFatallyCrashing)
-                return;
+            lpPhysicsInfo = mTrafficEntitySerialiser.GetPhysicsInfo( lpVehicleData->miPhysicsIndex );
         }
-        lTransform = GetVehicleTransform(luVehicle);
-        luVehicleType = lpVehicle->GetVehicleType();
-        lfHeadlightWarmth = lpVehicle->GetHeadlightWarmth();
-        lfIndicatorWarmth = lpVehicle->GetIndicatorBulbWarmth();
-        lfSpotHeadlightWarmth = lpVehicle->GetHeadlightWarmth();
-        lbBrake = lpVehicle->AreBrakelightsOn();
-        lbLeft = lpVehicle->IsLeftIndicatorOn();
-        lbRight = lpVehicle->IsRightIndicatorOn();
-        lbAlarm = lpVehicle->IsAlarmOn();
+
+        lTransform = mTrafficEntitySerialiser.GetVehicleTransform( luVehicle )->mTransform;
+        liModelId  = lpVehicleData->muVehicleType;
+
+        lfHiBeamLightOpacity    = 1.0f - ( ( lpVehicleData->muFlags & 1 ) == 1 ? 1.0f : 0.0f );
+        lfIndicatorLightOpacity = 1.0f;
+        lfSpotLightOpacity      = rw::math::fpu::Clamp( 0.8f /* 0x820BA5B4 */ - ( ( lpVehicleData->muFlags & 1 ) == 1 ? 1.0f : 0.0f ), 0.0f, 0.8f );
+
+        lbShouldHaveBrakeLightsOn    = ( lpVehicleData->muFlags & 2 ) != 0;
+        lbShouldHaveLeftIndicatorOn  = ( lpVehicleData->muFlags & 4 ) != 0;
+        lbShouldHaveRightIndicatorOn = ( lpVehicleData->muFlags & 8 ) != 0;
+        lbAlarmFlash                 = ( lpVehicleData->muFlags & 16 ) != 0;
     }
 
-    const f32 lfFrontRunningOpacity = 1.0f - lfHeadlightWarmth;
-    const f32 lfDifference = 0.8f - lfSpotHeadlightWarmth;
-    const f32 lfNonNegative = static_cast<f32>(__fsel(-lfDifference, 0.0f, lfDifference));
-    const f32 lfSpotOpacity = static_cast<f32>(__fsel(0.8f - lfNonNegative, lfNonNegative, 0.8f));
-    const f32 lfScale = TrafficCoronaScale(lTransform.wAxis, lCameraPosition);
-    bool lbRunning = true;
-    bool lbRear = true;
-    if (GetVehicleSpecies(luVehicle) == Vehicle::E_SPECIES_STATIC)
-    {
-        if (lbAlarm)
-            lbRunning = lbRear = lbBrake = lbLeft = lbRight = false;
-        else
-        {
-            lbRunning = lbLeft && ((luVehicle & 4) == 4);
-            lbRear = lbBrake = lbRight = lbLeft;
-        }
-    }
-    if (lbRunning) lRearLights.SetY(1.0f);
-    if (lbBrake) lRearLights.SetX(1.0f);
+    // Double the coronas' size by the far end of the scaling range.
+    VecFloat lfDistFromCamera = rw::math::vpu::Magnitude( lTransform.Pos() - lCameraPosition );
+    VecFloat lfClampedDist    = rw::math::vpu::Max<VecFloat>( lfDistFromCamera - KF_CORONA_SCALE_DIST_AT_ONE, rw::math::vpu::GetVecFloat_Zero() );
+    VecFloat lfSizeParam      = lfClampedDist * ( 1.0f / ( KF_CORONA_SCALE_DIST_AT_TWO - KF_CORONA_SCALE_DIST_AT_ONE ) );   // 0x820BE730
+    VecFloat lfSizeScale      = rw::math::vpu::Lerp( rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Two(), lfSizeParam );
+    f32      lfLightScale     = lfSizeScale;
 
-    const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec> lSpec(
-        maTrafficVehiclePhysicsSpecs[luVehicleType].GetResourceHandle());
-    const BrnPhysics::Deformation::StreamedDeformationSpec* lpSpec = lSpec.operator->();
-    const Matrix44Affine lLocatorToWorld = rw::math::vpu::Mult(
-        rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lpSpec->mCarModelSpaceToHandlingBodySpaceTransform),
-        lTransform);
-    const BrnPhysics::Deformation::LocatorPointSpecList& lrLocators = lpSpec->mLightTags;
-    const u32 luCount = lpPhysicsInfo ? static_cast<u32>(lpPhysicsInfo->miNumLightLocators) : lrLocators.GetNumLocatorPoints();
-    const Vector3 lForward = lTransform.zAxis;
-    const Vector3 lBackward = rw::math::vpu::Negate(lForward);
-    for (u32 i = 0; i < luCount; ++i)
+    f32 lfBrakeLightOpacity        = 1.0f;
+    f32 lfFrontRunningLightOpacity = 1.0f;
+    f32 lfTailRunningLightOpacity  = 1.0f;
+
+    bool lbShouldHaveRunningLightsOn = true;
+    bool lbShouldHaveRearLightsOn    = true;
+
+    if ( GetVehicleSpecies( luVehicle ) == Vehicle::E_SPECIES_STATIC )
     {
-        s32 liType;
-        Vector3 lPosition;
-        if (lpPhysicsInfo)
+        if ( lbAlarmFlash )
         {
-            liType = static_cast<s8>(lpPhysicsInfo->maLightTagPointTypes[i]);
-            CGS_ASSERT_AT(liType <= BrnPhysics::Deformation::E_TAGPOINT_COUNT,
-                       "lpPhysicsInfo->maLightTagPointTypes[luTagPoint] <= BrnPhysics::Deformation::E_TAGPOINT_COUNT", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14663);
-            lPosition = lpPhysicsInfo->maLightLocatorPositions[i];
+            lbShouldHaveRunningLightsOn  = false;
+            lbShouldHaveRearLightsOn     = false;
+            lbShouldHaveBrakeLightsOn    = false;
+            lbShouldHaveLeftIndicatorOn  = false;
+            lbShouldHaveRightIndicatorOn = false;
         }
         else
         {
-            liType = lrLocators.GetLocatorTy(i);
-            lPosition = lrLocators.GetLocatorXf(i)->wAxis;
+            lbShouldHaveRunningLightsOn  = lbShouldHaveLeftIndicatorOn && ( luVehicle & 4 ) == 4;
+            lbShouldHaveRearLightsOn     = lbShouldHaveLeftIndicatorOn;
+            lbShouldHaveBrakeLightsOn    = lbShouldHaveLeftIndicatorOn;
+            lbShouldHaveRightIndicatorOn = lbShouldHaveLeftIndicatorOn;
         }
-        BrnCoronaType leType = eCoronaTypeTrafficHeadLight;
-        Vector3 lDirection = lForward;
-        f32 lfOpacity = 1.0f;
-        bool lbSubmit = true;
-        switch (liType)
+    }
+
+    if ( lbShouldHaveRunningLightsOn )
+    {
+        lRearLights.SetY( rw::math::vpu::GetVecFloat_One() );
+    }
+    if ( lbShouldHaveBrakeLightsOn )
+    {
+        lRearLights.SetX( rw::math::vpu::GetVecFloat_One() );
+    }
+
+    CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec> lpPhysicsSpec(
+        maTrafficVehiclePhysicsSpecs[ liModelId ].GetResourceHandle() );
+
+    Matrix44Affine lHandlingToModelTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(
+        lpPhysicsSpec->mCarModelSpaceToHandlingBodySpaceTransform );
+    Matrix44Affine lTagPointToWorldMat = rw::math::vpu::Mult( lHandlingToModelTransform, lTransform );
+
+    const BrnPhysics::Deformation::LocatorPointSpecList& lLightLocators = lpPhysicsSpec->GetLightLocators();
+    u32 luTagPoint;
+    s32 liNumLocators;
+
+    if ( lpPhysicsInfo == 0 )
+    {
+        liNumLocators = lLightLocators.GetNumLocatorPoints();
+    }
+    else
+    {
+        liNumLocators = lpPhysicsInfo->miNumLightLocators;
+    }
+
+    for ( luTagPoint = 0; luTagPoint < static_cast<u32>( liNumLocators ); ++luTagPoint )
+    {
+        BrnPhysics::Deformation::ETagPointType leLocatorType;
+        Vector3                                lLocatorPos;
+
+        if ( lpPhysicsInfo != 0 )
         {
-        case 1: case 2:
-            if (lbRunning)
+            CGS_ASSERT_AT( static_cast<s8>( lpPhysicsInfo->maLightTagPointTypes[ luTagPoint ] ) <= BrnPhysics::Deformation::E_TAGPOINT_COUNT,
+                           "lpPhysicsInfo->maLightTagPointTypes[luTagPoint] <= BrnPhysics::Deformation::E_TAGPOINT_COUNT", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14663 );
+            leLocatorType = static_cast<BrnPhysics::Deformation::ETagPointType>( static_cast<s8>( lpPhysicsInfo->maLightTagPointTypes[ luTagPoint ] ) );
+            lLocatorPos   = lpPhysicsInfo->maLightLocatorPositions[ luTagPoint ];
+        }
+        else
+        {
+            leLocatorType = lLightLocators.GetLocatorTy( luTagPoint );
+            lLocatorPos   = lLightLocators.GetLocatorXf( luTagPoint )->Pos();
+        }
+
+        switch ( leLocatorType )
+        {
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BRAKELEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BRAKERIGHT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BRAKECENTRE:
+            if ( lbShouldHaveBrakeLightsOn )
             {
-                const Vector3 lWorld = rw::math::vpu::TransformPoint(lLocatorToWorld, lPosition);
-                lpCoronaSubmissionInterface->AddCorona(lWorld, lForward, lfScale, 1.0f, eCoronaTypeTrafficHeadLight);
-                lpCoronaSubmissionInterface->AddCorona(lWorld, lForward, lfScale, lfFrontRunningOpacity, eCoronaTypeTrafficHeadLight);
-                lFrontLights.SetY(1.0f);
+                Vector3 lCoronaPosition = rw::math::vpu::TransformPoint( lLocatorPos, lTagPointToWorldMat );
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, -lTransform.At(), lfLightScale,
+                                                        lfBrakeLightOpacity, eCoronaTypeTrafficBrakeLight );
             }
-            continue;
-        case 3: case 4: lbSubmit = lbRear; leType = eCoronaTypeTrafficRearLight; lDirection = lBackward; break;
-        case 5: case 6:
-            lbSubmit = lbRunning; leType = eCoronaTypeTrafficSpotlights; lfOpacity = lfSpotOpacity;
-            if (lbSubmit) lPosition = lrLocators.GetLocatorXf(i)->wAxis;
             break;
-        case 7: case 9: lbSubmit = lbLeft; leType = eCoronaTypeTrafficIndicator; lfOpacity = lfIndicatorWarmth; if (liType == 9) lDirection = lBackward; break;
-        case 8: case 10: lbSubmit = lbRight; leType = eCoronaTypeTrafficIndicator; lfOpacity = lfIndicatorWarmth; if (liType == 10) lDirection = lBackward; break;
-        case 11: case 12: case 13: lbSubmit = lbBrake; leType = eCoronaTypeTrafficBrakeLight; lDirection = lBackward; break;
-        default: lbSubmit = false; break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTLEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORREARLEFT:
+            if ( lbShouldHaveLeftIndicatorOn )
+            {
+                if ( leLocatorType == BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTLEFT )
+                {
+                    lCoronaDirection = lTransform.At();
+                }
+                else
+                {
+                    lCoronaDirection = -lTransform.At();
+                }
+
+                Vector3 lCoronaPosition = rw::math::vpu::TransformPoint( lLocatorPos, lTagPointToWorldMat );
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfLightScale,
+                                                        lfIndicatorLightOpacity, eCoronaTypeTrafficIndicator );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTRIGHT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORREARRIGHT:
+            if ( lbShouldHaveRightIndicatorOn )
+            {
+                if ( leLocatorType == BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTRIGHT )
+                {
+                    lCoronaDirection = lTransform.At();
+                }
+                else
+                {
+                    lCoronaDirection = -lTransform.At();
+                }
+
+                Vector3 lCoronaPosition = rw::math::vpu::TransformPoint( lLocatorPos, lTagPointToWorldMat );
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfLightScale,
+                                                        lfIndicatorLightOpacity, eCoronaTypeTrafficIndicator );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTRUNNINGLEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTRUNNINGRIGHT:
+            if ( lbShouldHaveRunningLightsOn )
+            {
+                Vector3 lCoronaPosition = rw::math::vpu::TransformPoint( lLocatorPos, lTagPointToWorldMat );
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lTransform.At(), lfLightScale,
+                                                        lfFrontRunningLightOpacity, eCoronaTypeTrafficHeadLight );
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lTransform.At(), lfLightScale,
+                                                        lfHiBeamLightOpacity, eCoronaTypeTrafficHeadLight );
+                lFrontLights.SetY( 1.0f );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REARRUNNINGLEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REARRUNNINGRIGHT:
+            if ( lbShouldHaveRearLightsOn )
+            {
+                Vector3 lCoronaPosition = rw::math::vpu::TransformPoint( lLocatorPos, lTagPointToWorldMat );
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, -lTransform.At(), lfLightScale,
+                                                        lfTailRunningLightOpacity, eCoronaTypeTrafficRearLight );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTSPOTLEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTSPOTRIGHT:
+            if ( lbShouldHaveRunningLightsOn )
+            {
+                Vector3 lCoronaPosition = rw::math::vpu::TransformPoint( lLightLocators.GetLocatorXf( luTagPoint )->Pos(),
+                                                                         lTagPointToWorldMat );
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lTransform.At(), lfLightScale,
+                                                        lfSpotLightOpacity, eCoronaTypeTrafficSpotlights );
+            }
+            break;
         }
-        if (lbSubmit)
-            lpCoronaSubmissionInterface->AddCorona(rw::math::vpu::TransformPoint(lLocatorToWorld, lPosition), lDirection, lfScale, lfOpacity, leType);
     }
 }
 
@@ -658,105 +614,69 @@ TrafficEntityModule::GenerateDispatchLists( const BrnTrafficIO::InputBuffer_Disp
                                             s32 liTransparentList,
                                             const BrnDirector::Camera::Camera& lBrnCamera )
 {
-    // ---- step 1 -------------------------------------------------------------
-    // Camera::operator= @0x8273B2C8 (module +0x72890, DWARF :881), before the state gates.
-    // Its Pos row is the +0x728C0 lane the two proximity culls and UpdateVehicles' job split
-    // read, so this store must stay ahead of them.
+    // Camera::operator= @0x8273B2C8, before the state gates: the culls and UpdateVehicles read its Pos row.
     mCameraLastFrame = lBrnCamera;
-
-    // ---- step 2 --------------------------------------------------------------
-    // ARTIST 0x8273B2DC unconditionally stores the camera position to module +0x71870,
-    // FuzzyBehaviourLogic::mDEBUGLastCameraPos, before either state gate.
     mFuzzyBehaviours.DEBUGSetLastCameraPos(lCameraPosition);
 
-    // ---- step 3: the two state gates ---------------------------------------
-    if ( meState != E_STATE_RUNNING
-         || meEmptyTrafficPoolState != E_EMPTYTRAFFICPOOLSTATE_IDLE )
+    if ( meState != E_STATE_RUNNING )
     {
         return;
     }
 
-    CGS_ASSERT_AT( lpInput != 0, "lpInput" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14038);
+    if ( meEmptyTrafficPoolState != E_EMPTYTRAFFICPOOLSTATE_IDLE )
+    {
+        return;
+    }
 
-    // ---- step 4/5 ----------------------------------------------------------
+    CGS_ASSERT_AT( lpInput != 0, "lpInput", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14038 );
     lpInput->LockForRead();
 
-    const u32 luLength = laTrafficRenderInfos.GetLength();
+    s32 liVisibleEntityCount = laTrafficRenderInfos.GetLength();
 
     CgsGraphics::DispatchFrame* lpDispatchFrame = lpInput->GetDispatchFrame();
     BrnWorld::ShadowMap*        lpShadowMap     = lpInput->GetShadowMap();
-    BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobbyShadowRenderer =
-        lpInput->GetBlobbyShadowBuffer();
-    BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface =
-        lpInput->GetCoronaSubmissionInterface();
-    CGS_ASSERT(lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface");
+    Vector4                     laFrontLights[ 64 ];
+    Vector4                     laRearLights[ 64 ];
 
-    CGS_ASSERT_AT( lpDispatchFrame != 0, "lpDispatchFrame" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14049);
-    CGS_ASSERT_AT( lpShadowMap != 0, "lpShadowMap" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14050);
-    // X360 :14055 asserts lpBlobbyShadowRenderer. Renderer Update publishes the external
-    // BrnBlobbyShadowManager buffer and the renderer/world/entity bridges forward it to this
-    // input; preserve the console's nonnull precondition now that that typed handoff is present.
-    CGS_ASSERT_AT( lpBlobbyShadowRenderer != 0, "lpBlobbyShadowRenderer" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14055);
+    CGS_ASSERT_AT( lpDispatchFrame != 0, "lpDispatchFrame", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14049 );
+    CGS_ASSERT_AT( lpShadowMap != 0, "lpShadowMap", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14050 );
 
-    if ( lpDispatchFrame == 0 || lpShadowMap == 0 )
+    BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobbyShadowRenderer = lpInput->GetBlobbyShadowBuffer();
+    CGS_ASSERT_AT( lpBlobbyShadowRenderer != 0, "lpBlobbyShadowRenderer", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14055 );
+
+    BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface = lpInput->GetCoronaSubmissionInterface();
+    CGS_ASSERT_AT( lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface != NULL", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14060 );
+
+    const Vector4 lZero = rw::math::vpu::GetVector4_Zero();
+    for ( s32 liEntity = 0; liEntity < liVisibleEntityCount; ++liEntity )
     {
-        lpInput->UnlockForRead();
-        return;
+        laFrontLights[ liEntity ] = lZero;
+        laRearLights[ liEntity ]  = lZero;
     }
 
-    // ---- step 6 ------------------------------------------------------------
-    // The two per-vehicle light vectors, zero-filled exactly as the console zero-fills its two
-    // stack Vector4[length] arrays before the corona pass. Sized to the array's structural
-    // capacity rather than to `length` -- same values, no variable-length stack array.
-    //
-    // These are not a stub. They are the console's own state whenever the corona pass is skipped,
-    // which it is on every shadow-map pass, and they are out params of SubmitCoronasForVehicle
-    // that RenderTrafficCar consumes.
-    Vector4 laFrontLights[ 64 ];
-    Vector4 laRearLights[ 64 ];
-    for ( u32 luZero = 0; luZero < luLength && luZero < 64u; ++luZero )
-    {
-        laFrontLights[ luZero ].SetZero();
-        laRearLights[ luZero ].SetZero();
-    }
-
-    // ---- step 7: the corona pass (0x8273B438..0x8273B4C4) --------------------
-    // The console's shape:
-    //   if ( !lpShadowMap->IsRenderingShadowMap() )                     lbz 0(r23) ; bne -> step 8
-    //   {
-    //       CgsDev::PerfMonCpu::StartMonitor( <ship-only monitor id at module +0x72A38> );
-    //       for ( i = 0; i < luLength; ++i )
-    //           SubmitCoronasForVehicle( lpInput->GetCoronaSubmissionInterface(),
-    //                                    laTrafficRenderInfos[i].muEntityIndex,
-    //                                    lCameraPosition, lCameraDirection,
-    //                                    laFrontLights[i], laRearLights[i] );   // r6/r7 OUT
-    //       CgsDev::PerfMonCpu::StopMonitor( ... );
-    //       RenderTrafficLightCoronas( lpInput->GetCoronaSubmissionInterface(),
-    //                                  lCameraPosition, lCameraDirection );  // bl 0x8271EC80 at 0x8273B4C4
-    //   }
-    // The monitor at +0x72A38 remains unnamed; submit the light data before drawing.
     if ( !lpShadowMap->IsRenderingShadowMap() )
     {
-        for (u32 i = 0; i < luLength; ++i)
-            SubmitCoronasForVehicle(lpCoronaSubmissionInterface,
-                                    laTrafficRenderInfos[i].muEntityIndex,
-                                    lCameraPosition, lCameraDirection,
-                                    laFrontLights[i], laRearLights[i]);
+        CgsDev::PerfMonCpu::StartMonitor( miPerfMon_RenderCoronas_Vehicles );
+        for ( s32 liEntityIdx = 0; liEntityIdx < liVisibleEntityCount; ++liEntityIdx )
+        {
+            SubmitCoronasForVehicle( lpCoronaSubmissionInterface,
+                                     laTrafficRenderInfos[ liEntityIdx ].muEntityIndex,
+                                     lCameraPosition, lCameraDirection,
+                                     laFrontLights[ liEntityIdx ], laRearLights[ liEntityIdx ] );
+        }
+        CgsDev::PerfMonCpu::StopMonitor( miPerfMon_RenderCoronas_Vehicles );
+
         RenderTrafficLightCoronas( lpCoronaSubmissionInterface, lCameraPosition, lCameraDirection );
     }
 
-    // ---- step 8/9 ----------------------------------------------------------
-    // ONE budget for the whole loop. The console seeds it to 0 before the loop and passes its
-    // ADDRESS to every vehicle, so at most five damaged traffic cars per frame take the
-    // expensive damaged-mesh path (the `*a52 < 5` gate at pseudocode :1254).
+    // One budget for the whole loop: RenderTrafficCar gives five damaged cars a frame the expensive path.
     s32 liNumDamagedVehiclesRendered = 0;
-
-    for ( u32 luRender = 0; luRender < luLength; ++luRender )
+    for ( s32 liEntityIdx = 0; liEntityIdx < liVisibleEntityCount; ++liEntityIdx )
     {
-        const VehicleRenderInfo& lrInfo = laTrafficRenderInfos[ luRender ];
+        const VehicleRenderInfo& lRenderInfo = laTrafficRenderInfos[ liEntityIdx ];
 
         RenderTrafficCar( lpDispatchFrame,
-                          lrInfo.muEntityIndex,
+                          lRenderInfo.muEntityIndex,
                           lCameraPosition,
                           lFogScattering,
                           lFogColourPlusWhiteLevel,
@@ -765,13 +685,12 @@ TrafficEntityModule::GenerateDispatchLists( const BrnTrafficIO::InputBuffer_Disp
                           liOpaqueList,
                           liTransparentList,
                           lpShadowMap,
-                          lrInfo.mLOD,
-                          laFrontLights[ luRender ],
-                          laRearLights[ luRender ],
+                          lRenderInfo.mLOD,
+                          laFrontLights[ liEntityIdx ],
+                          laRearLights[ liEntityIdx ],
                           &liNumDamagedVehiclesRendered );
     }
 
-    // ---- step 10 -----------------------------------------------------------
     lpInput->UnlockForRead();
 }
 
@@ -813,96 +732,79 @@ TrafficEntityModule::GenerateDispatchLists( const BrnTrafficIO::InputBuffer_Disp
 //          VecFloat(KF_RENDER_CULL_CORONA_DISTANCE_SQ)) (bl 0x8275DE50 at 0x8271F25C).
 //      So every light that no active hull simulates shows GREEN.
 // ============================================================================
-namespace
-{
-    // DWARF BrnTrafficTweakConstants.h:177 KF_RENDER_CULL_CORONA_DISTANCE: the frustum camera's far plane --
-    // flt_8200A034 == 500.0f (0x43FA0000), loaded at 0x8271EECC.
-    // (now defined in its DWARF home, BrnTrafficTweakConstants.h)
-
-    // DWARF BrnTrafficTweakConstants.h:232 KF_RENDER_CULL_CORONA_DISTANCE_SQ: the coronas' distance cull --
-    // 0x82F2FE60 == 250000.0f (0x48742400), splatted by lvlx + vspltw128 at 0x8271EE54 / 0x8271F1D0. Its one
-    // reference in the image is this function (tools/re/findinit.py: no writer).
-    // (now defined in its DWARF home, BrnTrafficTweakConstants.h)
-
-    // The frustum bounds' starting values: flt_820BA23C == 3.40282347e+38f (0x7F7FFFFF, FLT_MAX), negated by
-    // flt_82035570 (0xFF7FFFFF).
-
-    u32 guTrafficLightCoronaPassCount     = 0;
-    s32 giTrafficLightCoronaPassLinesLeft = 24;
-}
-
 void
 TrafficEntityModule::RenderTrafficLightCoronas( BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface,
                                                 Vector3 lCameraPosition,
                                                 Vector3 lCameraDirection )
 {
-    const TrafficLightManager* lpTrafficLightManager = &mTrafficLightManager;
-    const ActiveHullSet* lpActiveHulls = &mActiveHullsForLocalPlayer;
-    if ( mbReplayPlayback )
+    // X360 only (0x8271ECAC..0x8271ED08): replay playback reads both from the recorded frame.
+    const TrafficLightManager* lpTrafficLightManager;
+    const ActiveHullSet*       lpActiveHulls;
+    if ( !mbReplayPlayback )
     {
-        // ARTIST 0x8271ECD8–0x8271ED08 selects both recorded inputs.
-        const BrnReplays::TrafficEntitySerialiserStaticLayout* lpFrame =
-            mTrafficEntitySerialiser.GetStaticLayout();
-        lpTrafficLightManager = &lpFrame->mTrafficLightManager;
-        lpActiveHulls = &lpFrame->mActiveHullsForLocalPlayer;
+        lpTrafficLightManager = &mTrafficLightManager;
+        lpActiveHulls         = &mActiveHullsForLocalPlayer;
     }
-    const ActiveHullSet& lrActiveHulls = *lpActiveHulls;
-    CGS_ASSERT_AT( lpTrafficLightManager != 0, "lpTrafficLightManager" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 3359);              // .cpp:3359
-
-    const Vector4 lvCullDistance(KF_RENDER_CULL_CORONA_DISTANCE_SQ, KF_RENDER_CULL_CORONA_DISTANCE_SQ,
-                                 KF_RENDER_CULL_CORONA_DISTANCE_SQ, KF_RENDER_CULL_CORONA_DISTANCE_SQ);
-    const rw::math::vpu::VecFloat lfCullDistSq(lvCullDistance.mV);
-
-    // ---- step 3: the active hulls ------------------------------------------
-    for ( u32 luActiveHull = 0; luActiveHull < lrActiveHulls.GetLength(); ++luActiveHull )
+    else
     {
-        const Hull* lpHull = GetHull( lrActiveHulls[ luActiveHull ] );
+        lpTrafficLightManager = &mTrafficEntitySerialiser.GetStaticLayout()->mTrafficLightManager;
+        lpActiveHulls         = &mTrafficEntitySerialiser.GetStaticLayout()->mActiveHullsForLocalPlayer;
+    }
+    CGS_ASSERT_AT( lpTrafficLightManager != 0, "lpTrafficLightManager", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 3359 );
+
+    // The active hulls: the lights in their own states.
+    CgsDev::PerfMonCpu::StartMonitor( miPerfMon_RenderCoronas_ActiveHulls );
+    for ( u32 luActiveHull = 0; luActiveHull < lpActiveHulls->GetLength(); ++luActiveHull )
+    {
+        const Hull* lpHull = GetHull( ( *lpActiveHulls )[ luActiveHull ] );
         lpTrafficLightManager->RenderLightsForHull( lpHull, &mpData->mTrafficLights, lpCoronaSubmissionInterface,
-                                                    lCameraPosition, lCameraDirection, lfCullDistSq );
+                                                    lCameraPosition, lCameraDirection, KF_RENDER_CULL_CORONA_DISTANCE_SQ );
     }
+    CgsDev::PerfMonCpu::StopMonitor( miPerfMon_RenderCoronas_ActiveHulls );
 
-    // ---- step 4: every other hull in the camera frustum, GREEN ----------------
+    // Every other hull in the camera frustum: all its lights GREEN.
+    CgsDev::PerfMonCpu::StartMonitor( miPerfMon_RenderCoronas_InactiveHulls );
+
+    Vector3             laFrustrumPoints[ 8 ];
+    Vector3             lFrustrumMin;
+    Vector3             lFrustrumMax;
     CgsGraphics::Camera lCamera;
+    u32                 luIndex;
+
     mCameraLastFrame.CopyToCgsCamera( &lCamera );
     lCamera.SetFarClipPlane( KF_RENDER_CULL_CORONA_DISTANCE );
-
-    Vector3 laFrustrumPoints[ 8 ];
     lCamera.GetFrustumPerspectiveVertices( laFrustrumPoints );
 
-    Vector3 lFrustrumMin(rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT);
-    Vector3 lFrustrumMax(-rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT);
-    for ( u32 luIndex = 0; luIndex < 8; ++luIndex )
+    lFrustrumMin.Set( FLT_MAX, FLT_MAX, FLT_MAX );
+    lFrustrumMax.Set( -FLT_MAX, -FLT_MAX, -FLT_MAX );
+    for ( luIndex = 0; luIndex < 8; ++luIndex )
     {
-        const Vector3& lrPoint = laFrustrumPoints[ luIndex ];
-        lFrustrumMin.mV = __vminfp(lFrustrumMin.mV, lrPoint.mV);
-        lFrustrumMax.mV = __vmaxfp(lFrustrumMax.mV, lrPoint.mV);
+        lFrustrumMin = rw::math::vpu::Min( lFrustrumMin, laFrustrumPoints[ luIndex ] );
+        lFrustrumMax = rw::math::vpu::Max( lFrustrumMax, laFrustrumPoints[ luIndex ] );
     }
 
-    s32 liHullIndexMinX = 0;
-    s32 liHullIndexMinZ = 0;
-    s32 liHullIndexMaxX = 0;
-    s32 liHullIndexMaxZ = 0;
+    s32 liHullIndexMinX;
+    s32 liHullIndexMinZ;
+    s32 liHullIndexMaxX;
+    s32 liHullIndexMaxZ;
     mpData->mpPvs->GetHullIndexForPoint( lFrustrumMin, liHullIndexMinX, liHullIndexMinZ );
     mpData->mpPvs->GetHullIndexForPoint( lFrustrumMax, liHullIndexMaxX, liHullIndexMaxZ );
 
-    u32 luDiagOtherHulls = 0;   // [DIAG] NOT X360
     for ( s32 liHullZ = liHullIndexMinZ; liHullZ <= liHullIndexMaxZ; ++liHullZ )
     {
         for ( s32 liHullX = liHullIndexMinX; liHullX <= liHullIndexMaxX; ++liHullX )
         {
-            const u32   luHullIndex = mpData->mpPvs->GetHullIndexForIndices( liHullX, liHullZ );
+            u32         luHullIndex = mpData->mpPvs->GetHullIndexForIndices( liHullX, liHullZ );
             const Hull* lpHull      = GetHull( luHullIndex );
-            if ( !lrActiveHulls.Contains( static_cast<u16>( luHullIndex ) ) )
+            if ( !lpActiveHulls->Contains( static_cast<u16>( luHullIndex ) ) )
             {
                 lpTrafficLightManager->RenderAllLightsToBeInStateForHull(
                     lpHull, &mpData->mTrafficLights, 1u << E_TRAFFICLIGHTSTATE_GREEN, lpCoronaSubmissionInterface,
-                    lCameraPosition, lCameraDirection, lfCullDistSq );
-                ++luDiagOtherHulls;
+                    lCameraPosition, lCameraDirection, KF_RENDER_CULL_CORONA_DISTANCE_SQ );
             }
         }
     }
-
-    // [DIAG] NOT X360 -- see TrafficLightCoronaPassDiagEnabled.
+    CgsDev::PerfMonCpu::StopMonitor( miPerfMon_RenderCoronas_InactiveHulls );
 }
 
 // ============================================================================

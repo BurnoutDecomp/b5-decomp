@@ -346,11 +346,10 @@ public:
     void SetSympCrashTime(f32 lfTime) { mfSympCrashTime = lfTime; }
     // DWARF h:396; body :1357 / :1358: a new state restarts the state timer.
     void SetSympatheticCrashState(SympatheticCrashState leState) { meSympCrashState = leState; mfSympCrashTime = 0.0f; }
-    // The reading halves of the pair above, added 2026-08-29 with UpdateSympatheticCrashing
-    // @0x8273D378 -- the console reaches both members with a bare `lfs 0x4C(veh)` /
-    // `lwz 0x48(veh)` inside that function, so these are the inlined accessors it used.
-    f32                   GetSympCrashTime() const  { return mfSympCrashTime; }
-    SympatheticCrashState GetSympCrashState() const { return meSympCrashState; }
+    // DWARF h:411 / h:531 / h:534 (body :1890): the state and its timer, inlined in UpdateSympatheticCrashing (0x8273D560..0x8273D578).
+    SympatheticCrashState GetSympatheticCrashState() const { return meSympCrashState; }
+    f32  GetSympatheticTime() const { return mfSympCrashTime; }
+    void AddSympatheticTime(f32 lfTime) { mfSympCrashTime += lfTime; }
     void StartGiveUpManoeuvre();
     void CopyEffectsFromCab(const Vehicle* lpCab);
 

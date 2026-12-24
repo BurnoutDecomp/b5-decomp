@@ -49,7 +49,7 @@ namespace Fuzzy
         void ReloadBehaviours();
 
         // Debug accessors (const; cache camera / param-eval positions for on-screen render).
-        void DEBUGSetLastCameraPos(Vector3 lCameraPos) const;
+        void DEBUGSetLastCameraPos(Vector3 lCameraPos) const { mDEBUGLastCameraPos = lCameraPos; }   // DWARF h:92, inlined at 0x8273B2DC
         void DEBUGSetCurrentParamPos(Vector3 lParamPos) const;
 
     private:

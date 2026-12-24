@@ -6,7 +6,7 @@
 //   BrnTraffic::Pvs::GetHullIndexForPoint(Vector3, s32&, s32&) @ 0x827106B8
 //   BrnTraffic::Pvs::GetHullPvs                               @ 0x82705FB0
 //   BrnTraffic::Pvs::FixUp / FixDown            @ 0x827623E8 / @ 0x827624A0
-// GetHullIndexForIndices has no standalone symbol; see its body below.
+// GetHullIndexForIndices has no standalone symbol: header-inline.
 // =============================================================================
 
 #include "SharedClasses/Traffic/BrnTrafficPvs.h"
@@ -99,25 +99,6 @@ u32 Pvs::GetHullIndexForPoint(Vector3 lPoint, s32& lriOutX, s32& lriOutZ) const
     return luIndex;
 }
 
-// ----------------------------------------------------------------------------
-// Pvs::GetHullIndexForIndices(s32, s32) (DWARF BrnTrafficPvs.h:70). NO standalone X360
-// symbol -- every caller inlines it, so this is an inlining reversal recovered from
-// TrafficEntityModule::UpdateRaceCarHulls' rectangle walk at 0x827216A4..0x827216D4.
-// Assert baked at BrnTrafficPvs.h:188.
-//
-// No clamp here, matching the console: callers arrive with coordinates the :64 overload
-// already clamped, and the assert catches one that has not.
-// ----------------------------------------------------------------------------
-u32 Pvs::GetHullIndexForIndices(s32 liX, s32 liZ) const
-{
-    const u32 luIndex = muNumCells_X * static_cast<u32>(liZ) + static_cast<u32>(liX);
-
-    CGS_ASSERT(luIndex < muNumCells, "luIndex < muNumCells");
-
-    return luIndex;
-}
-
-// (GetHullPvs is header-inline: BrnTrafficPvs.h.)
 
 // -----------------------------------------------------------------------------
 // Pvs::FixUp @0x827623E8 / Pvs::FixDown @0x827624A0 -- load-time pointer relocation.

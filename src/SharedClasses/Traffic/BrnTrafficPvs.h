@@ -55,7 +55,13 @@ namespace BrnTraffic
         // UpdateRaceCarHulls' rectangle walk at 0x827216A4..0x827216D4. Assert baked at
         // BrnTrafficPvs.h:188, between the :171 form above and GetHullPvs' :204 below,
         // which is the order the DWARF declares the three in (:64 / :70 / :75).
-        u32 GetHullIndexForIndices(s32 liX, s32 liZ) const;
+        u32 GetHullIndexForIndices(s32 liX, s32 liZ) const
+        {
+            const u32 luIndex = muNumCells_X * static_cast<u32>(liZ) + static_cast<u32>(liX);
+            CGS_ASSERT_AT(luIndex < muNumCells, "luIndex < muNumCells",
+                "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficPvs.h", 188 /* ARTIST 0x8271F080 */);
+            return luIndex;
+        }
 
         // BrnTrafficPvs.h:75 -- the visible-hull set for a cell index.
         // X360 @ 0x82705FB0. asm: assert(luIndex < muNumCells);

@@ -928,8 +928,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // caller at 0x8273E150: a car wedged past KF_MIN_TIME_FOR_STUCK (3.2 s) at its nose
         // may start STUCK_REVERSE (UpdateStuckReverseManoeuvre @0x82719430), at both ends gives up.
         bool CheckIfPhysicalVehicleIsStuck(u32 luVehicle);
-        // @0x8273D378 (594). DWARF :1394. BODIED 2026-08-29 in
-        // BrnTrafficEntityModule_SympatheticCrash.cpp -- the four-state chain-crash driver
+        // @0x8273D378 (594). DWARF :1394. The four-state chain-crash driver
         // (HEADON / ACCELERATE / HANDBRAKE / LOCKUP) that aims a nearby traffic car at a wreck
         // and then crashes it.
         void UpdateSympatheticCrashing(u32 luVehicle, CgsSceneManager::EntityId lEntityId,
@@ -942,15 +941,6 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // PhysicalTrafficManager::ProcessSetTrafficCrashingEvents drains. Same TU.
         void CrashVehicleForSympatheticCrashState(u32 luVehicle,
                                                   BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput);
-
-        // FLAG: OUTLINED, NOT A CONSOLE SYMBOL. The X360 emits this 45-instruction block TWICE
-        // inside UpdateSympatheticCrashing (0x8273D754..0x8273D860 and 0x8273DAD8..0x8273DBDC),
-        // instruction-identical apart from the stack slots -- i.e. the compiler inlined one
-        // helper at two call sites. Restored as that helper per AGENTS.md "Inlining reversal".
-        // It adds no behaviour: it is the camera-facing test, CalculateDriverGasBrake, and the
-        // [0,1] gas/brake split, in the console's own order.
-        void ApplyDriverGasBrake(u32 luVehicle, f32 lfForwardDistance, Vector3 lvVehiclePos,
-                                 BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls);
 
         // @0x82718E48 (153). DWARF :1365.
         void CalculateAndSetSteering(u32 luVehicle, Vector3 lTargetDirection,

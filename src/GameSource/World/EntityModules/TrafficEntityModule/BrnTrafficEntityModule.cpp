@@ -17709,6 +17709,242 @@ void TrafficEntityModule::DEBUG_ValidateEmDriverControls(
                           KAC_ARTIST_ASSERT_SOURCE, 18051 );
 }
 
+// =================================================================================================
+// CrashVehicleForSympatheticCrashState @0x8272BA08 (95)  -- DWARF :1587
+//
+// The commit. Every arm of UpdateSympatheticCrashing that decides the car has finished lining
+// itself up ends here, and this is the ONLY producer of a SetTrafficCrashingEvent on the
+// offline path.
+//
+// The asm, in order:
+//   0x8272BA20  assert luVehicle < KU_MAX_TOTAL_TRAFFIC            (.h:2459)
+//   0x8272BA48  lpVehicle = GetVehicle(luVehicle)   ((idx+0x55) << 7) + this
+//   0x8272BA54  assert lpVehicle->IsPhysical()                     (.cpp:17094; mxFlags bit 3)
+//   0x8272BA84  assert lpVehicle->IsAlive()                        (BrnTrafficVehicle.h:1798)
+//   0x8272BAC0  miPhysicalReason (+0x39) = E_PHYSICALREASON_CRASHED(0)  -- an INLINED
+//               SetPhysicalReason: the console stores the byte directly here, it does not call
+//               the out-of-line setter it used four instructions earlier in its caller.
+//   0x8272BAC4  if (IsRecoveringFromSlam())
+//                   RecordTrafficVehicleIsPhysical(luVehicle, MakeTrafficEntityId(luVehicle),
+//                                                  K_INVALID_ENTITY_ID, Standard(0), 0.0f, 0.0f)
+//               -- r6 = -1 (`li r31,-1`), r7 = 0, and BOTH float arguments take flt_82001CC0
+//               (`fmr f1, f2` after `lfs f2, flt_82001CC0`), i.e. 0.0f twice.
+//   0x8272BB0C  assert luVehicle < (1 << KU_NUM_BITS_FOR_ENTITY_NUM)  (CgsEntityId.h:116)
+//   0x8272BB34  id = (luVehicle << 10) | (TRAFFIC_VEHICLE << 24)
+//   0x8272BB40  lpOutput->GetVehicleInputInterface()->SetTrafficCrashing(id)
+//   0x8272BB4C  assert lpVehicle->IsAlive()                        (BrnTrafficVehicle.h:1831 --
+//               the message is SetCrashTrafficType's own, so the store below is that setter
+//               inlined)
+//   0x8272BB78  muCrashTrafficType (+0x01) = eCrashTrafficType_Standard(0)
+//
+// ⚠️ THE GLOBAL id IS BUILT FROM luVehicle, NOT FROM THE PHYSICS SLOT. That is deliberate and
+// it is what makes the un-gated ProcessSetTrafficCrashingEvents drain work: the drain maps a
+// GLOBAL traffic entity index through mu8GlobalToPhysicalEntityIndexMap to reach the 20-slot
+// physical pool.
+// =================================================================================================
+void TrafficEntityModule::CrashVehicleForSympatheticCrashState(
+        u32 luVehicle,
+        BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput)
+{
+    Vehicle* lpVehicle = GetVehicle(luVehicle);
+
+    CGS_ASSERT_AT(lpVehicle->IsPhysical(), "lpVehicle->IsPhysical()", CGS_ARTIST_FILE, 17094);   // .cpp:17094
+
+    lpVehicle->SetPhysicalReason(E_PHYSICALREASON_CRASHED);
+
+    if (lpVehicle->IsRecoveringFromSlam())
+    {
+        CgsSceneManager::EntityId lInvalidId;
+        lInvalidId = 0xFFFFFFFFu;   // `li r31, -1`
+        RecordTrafficVehicleIsPhysical(luVehicle,
+                                       MakeTrafficEntityId(luVehicle),
+                                       lInvalidId,
+                                       BrnPhysics::Vehicle::eCrashTrafficType_Standard,
+                                       0.0f, 0.0f);
+    }
+
+    lpOutput->GetVehicleInputInterface()->SetTrafficCrashing(MakeTrafficEntityId(luVehicle));
+
+    lpVehicle->SetCrashTrafficType(BrnPhysics::Vehicle::eCrashTrafficType_Standard);
+}
+
+// =================================================================================================
+// UpdateSympatheticCrashing @0x8273D378 (DWARF BrnTrafficEntityModule.cpp:16069). The chain crash: a traffic
+// car that sees a wreck inside its cone aims at it and then crashes itself.
+// =================================================================================================
+void TrafficEntityModule::UpdateSympatheticCrashing(
+        u32 luVehicle,
+        CgsSceneManager::EntityId lTarget,
+        BrnTrafficIO::OutputBuffer_PrePhysics* lpOutputBuffer,
+        BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls,
+        f32 lfSimTimeStep)
+{
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 16288);
+    CGS_ASSERT_AT(lpOutControls != 0, "lpOutControls", CGS_ARTIST_FILE, 16289);
+    CGS_ASSERT_AT(lTarget.IsValid(), "lTarget.IsValid()", CGS_ARTIST_FILE, 16290);
+
+    Vehicle* lpVehicle = GetVehicle(luVehicle);
+
+    // A target that has been recycled leaves the car driving at the position it already had.
+    Vector3 lTargetPos = lpVehicle->GetTargetPos();
+    GetSympCrashingTargetPos(lTarget, &lTargetPos);
+    lpVehicle->SetTargetPos(lTargetPos);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpVehicle->GetTargetPos()),
+                  "RwMath::IsValid( lpVehicle->GetTargetPos() )", CGS_ARTIST_FILE, 16298);
+
+    Vector3  lVehiclePos = GetVehicleTransform(luVehicle).Pos();
+    Vector3  lVehicleDir = GetVehicleTransform(luVehicle).At();
+    Vector3  lMoveVector = lpVehicle->GetTargetPos() - lVehiclePos;
+    VecFloat lfDistAhead = rw::math::vpu::Dot(lMoveVector, lVehicleDir);
+    VecFloat lfGasBrake;
+
+    lpVehicle->AddSympatheticTime(lfSimTimeStep);
+
+    TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+    CGS_ASSERT_AT(lpPhysicsInfo != 0, "lpPhysicsInfo", CGS_ARTIST_FILE, 16310);
+
+    // The give-up arm: below 2 mph (0x8300CB90) the car goes back to normal driving.
+    if (lpVehicle->GetSpeed() < KF_MIN_SPEED_TO_RECOVER && !lpPhysicsInfo->mbIsFatallyCrashing)
+    {
+        lpVehicle->SetPhysicalReason(E_PHYSICALREASON_NORMAL);
+        lpVehicle->SetCrashTrafficType(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
+        lpOutputBuffer->GetVehicleInputInterface()->SetTrafficNotCrashing(MakeTrafficEntityId(luVehicle));
+        return;
+    }
+
+    Param* lpParam = GetParam(luVehicle);
+    CGS_ASSERT_AT(lpParam != 0, "lpParam", CGS_ARTIST_FILE, 16324);
+
+    // Bit 0 of the param's extra behaviour flags (lbz +0x6C, 0x8273D68C) turns an accelerating car into a head-on one.
+    if ((lpParam->muExtraBehaviourFlags & 1) != 0
+        && lpVehicle->GetSympatheticCrashState() == Vehicle::E_SYMPATHETIC_ACCELERATE)
+    {
+        lpVehicle->SetSympatheticCrashState(Vehicle::E_SYMPATHETIC_HEADON);
+    }
+
+    switch (lpVehicle->GetSympatheticCrashState())
+    {
+    case Vehicle::E_SYMPATHETIC_ACCELERATE:
+        {
+            Vector3 lNewDirection = rw::math::vpu::Normalize(lMoveVector);
+            CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls, rw::math::vpu::GetVecFloat_Zero());
+
+            Vector3 lCameraToVehicle = lVehiclePos - mCameraLastFrame.GetTransform().Pos();
+            if (mbPlayingShowtimeMode
+                || rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lCameraToVehicle) < 0.0f)
+            {
+                lfGasBrake = CalculateDriverGasBrake(luVehicle, lfDistAhead, rw::math::vpu::GetVector3_Zero());
+            }
+            else
+            {
+                ParamTransform* lpParamTransform = GetParamTransform(luVehicle);
+                lfGasBrake = CalculateDriverGasBrake(luVehicle, lfDistAhead,
+                                                     lpParamTransform->GetDirection() * lpParamTransform->GetSpeed());
+            }
+            lpOutControls->mfGas   = rw::math::vpu::Clamp(lfGasBrake, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+            lpOutControls->mfBrake = rw::math::vpu::Clamp(-lfGasBrake, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+
+            // Close enough, or out of patience: pick the way this car is going to lose it.
+            bool lbDistanceForFlipOut;
+            if (mbPlayingShowtimeMode)
+            {
+                lbDistanceForFlipOut = lfDistAhead <= 40.0f;   // 0x820BA590
+            }
+            else
+            {
+                lbDistanceForFlipOut = lfDistAhead <= 15.0f;   // 0x820BA2A8
+            }
+
+            if (lbDistanceForFlipOut || lpVehicle->GetSympatheticTime() >= KF_SYMPATHETIC_TIMEOUT)
+            {
+                if (mEffectRand.RandomInt(0, 100) < 50)
+                {
+                    lpVehicle->SetSympatheticCrashState(Vehicle::E_SYMPATHETIC_HANDBRAKE);
+                }
+                else
+                {
+                    lpVehicle->SetSympatheticCrashState(Vehicle::E_SYMPATHETIC_LOCKUP);
+                }
+            }
+        }
+        break;
+
+    case Vehicle::E_SYMPATHETIC_HANDBRAKE:
+        {
+            // Full lock against whichever way the car is already steering: the spin.
+            f32 lfSteering = lpVehicle->GetSteering() > 0.0f ? -1.0f : 1.0f;
+
+            lpOutControls->mfSteering  = lfSteering;
+            lpOutControls->mfGas       = 1.0f;
+            lpOutControls->mfBrake     = 0.0f;
+            lpOutControls->mfHandBrake = 1.0f;
+
+            if (lpVehicle->GetSympatheticTime() >= KF_VEHICLE_HANDBRAKE_TILL_CRASH_TIME)
+            {
+                if (lpVehicle->GetPhysicalReason() != E_PHYSICALREASON_CRASHED)
+                {
+                    CrashVehicleForSympatheticCrashState(luVehicle, lpOutputBuffer);
+                }
+            }
+        }
+        break;
+
+    case Vehicle::E_SYMPATHETIC_HEADON:
+        {
+            Vector3 lNewDirection = rw::math::vpu::Normalize(lMoveVector);
+            CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls, rw::math::vpu::GetVecFloat_Zero());
+
+            // Nose first into something for long enough: the crash has happened.
+            if (lpPhysicsInfo->mfStuckTimeFront >= KF_VEHICLE_STUCK_TIME_MIN)
+            {
+                lpOutControls->mfGas   = 0.0f;
+                lpOutControls->mfBrake = 0.0f;
+
+                if (lpVehicle->GetPhysicalReason() != E_PHYSICALREASON_CRASHED)
+                {
+                    CrashVehicleForSympatheticCrashState(luVehicle, lpOutputBuffer);
+                }
+            }
+            else
+            {
+                Vector3 lCameraToVehicle = lVehiclePos - mCameraLastFrame.GetTransform().Pos();
+                if (mbPlayingShowtimeMode
+                    || rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lCameraToVehicle) < 0.0f)
+                {
+                    lfGasBrake = CalculateDriverGasBrake(luVehicle, lfDistAhead, rw::math::vpu::GetVector3_Zero());
+                }
+                else
+                {
+                    ParamTransform* lpParamTransform = GetParamTransform(luVehicle);
+                    lfGasBrake = CalculateDriverGasBrake(luVehicle, lfDistAhead,
+                                                         lpParamTransform->GetDirection() * lpParamTransform->GetSpeed());
+                }
+                lpOutControls->mfGas   = rw::math::vpu::Clamp(lfGasBrake, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+                lpOutControls->mfBrake = rw::math::vpu::Clamp(-lfGasBrake, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+            }
+        }
+        break;
+
+    case Vehicle::E_SYMPATHETIC_LOCKUP:
+        lpOutControls->mfGas       = 1.0f;
+        lpOutControls->mfBrake     = 0.0f;
+        lpOutControls->mfHandBrake = 1.0f;
+
+        if (lpVehicle->GetSympatheticTime() >= KF_VEHICLE_HANDBRAKE_TILL_CRASH_TIME_LOCKUP)
+        {
+            if (lpVehicle->GetPhysicalReason() != E_PHYSICALREASON_CRASHED)
+            {
+                CrashVehicleForSympatheticCrashState(luVehicle, lpOutputBuffer);
+            }
+        }
+        break;
+
+    default:
+        CGS_FAIL_STREAM_AT("Invalid sympathetic crashing state.", CGS_ARTIST_FILE, 16475);
+        break;
+    }
+}
+
 } // namespace BrnTraffic
 
 #undef CGS_ARTIST_FILE
