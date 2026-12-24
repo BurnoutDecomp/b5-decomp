@@ -54,6 +54,18 @@ namespace BrnDirector
                     E_AXIS_COUNT = 9
                 };
 
+                // DWARF :77..:87: the axis captions and the table Render prints them from.
+                static const char* KAC_AXIS_LEFT_STICK_X;
+                static const char* KAC_AXIS_LEFT_STICK_Y;
+                static const char* KAC_AXIS_RIGHT_STICK_X;
+                static const char* KAC_AXIS_RIGHT_STICK_Y;
+                static const char* KAC_AXIS_DPAD_Y;
+                static const char* KAC_AXIS_DPAD_X;
+                static const char* KAC_AXIS_LOWER_TRIGGERS;
+                static const char* KAC_AXIS_UPPER_TRIGGERS;
+                static const char* KAC_AXIS_BUTTONS_LEFT_RIGHT;
+                static const char* KAAC_AXIS_NAMES[E_AXIS_COUNT];
+
                 // One axis->variable binding (20 bytes).
                 struct AxisMapping
                 {

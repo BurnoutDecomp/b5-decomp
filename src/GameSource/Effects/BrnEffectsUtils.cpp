@@ -1,20 +1,7 @@
 // =============================================================================
-// BrnEffectsUtils.cpp  (definitions for BrnEffects::Utils::Vector3Randomiser
-//                       and BrnEffects::Utils::Vector4Randomiser)
-//
-// Out-of-line home for the two asm-attested per-call vector randomisers:
-//   Vector3Randomiser::RandomiseXYZ  @ 0x82277EC8
-//   Vector4Randomiser::RandomiseXYZW @ 0x82277FB8
-// Reconstructed store-for-store. The Prepare / RandomInterpolate surface is owned
-// by other TUs and is declared-only in the header.
-//
-// THE DRAW (both): advance the Random's 64-bit LCG (seed = seed * MULTIPLIER + 1)
-// once per output component, pack the high 32 bits of each step into the mantissa
-// of an IEEE-754 float in [1, 2) and write those float-bits into the Random's ring
-// at a Vector-slot chosen by ((index + 3) & 4). It RETURNS the slot primed on the
-// PREVIOUS call (a 1-deep pipeline): load the slot BEFORE writing new bits,
-// subtract 1.0 (components -> [0, 1)), result = mVecA + mVecB * (prev - 1.0)  --
-// i.e. BASE + RANGE * r.  See the note on the vmaddfp field order in RandomiseXYZ.
+// BrnEffectsUtils.cpp: the file's start-up constants (DWARF BrnEffectsUtils.cpp:31..:43) and the bodies the header
+// only declares. The per-lane randomisers (RandomiseXYZ 0x82277EC8, RandomiseXYZW 0x82277FB8) are header-inline
+// (BrnEffectsUtils.h:121 / :163).
 // =============================================================================
 
 #include "GameSource/Effects/BrnEffectsUtils.h"
@@ -26,60 +13,6 @@ namespace BrnEffects
 {
 namespace Utils
 {
-
-// @ 0x82277EC8
-Vector3 Vector3Randomiser::RandomiseXYZ(CgsNumeric::Random &lrRandom)
-{
-    // -- advance the LCG twice; capture the high words of each state used --
-    const u64 luSeed0 = lrRandom.muSeed;            // pre-draw state
-    const u64 luSeed1 = luSeed0 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    const u64 luSeed2 = luSeed1 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-
-    const u32 luS0Hi  = static_cast<u32>(luSeed0 >> 32);
-    const u32 luS1Hi  = static_cast<u32>(luSeed1 >> 32);
-
-    // Vector-slot for this draw: ((index + 3) & 4) selects ring half {0..3} or {4..7}.
-    const u32 luSlot  = (lrRandom.muOldestBufferIndex + 3) & 4;
-    lrRandom.muOldestBufferIndex = luSlot;
-
-    // Load the slot's PREVIOUS contents (the draw primed last call) before we
-    // overwrite it. Subtract 1.0 to map each [1, 2) component into [0, 1).
-    Vector3 lvPrev;
-    lvPrev.mV = __vsubfp(__lvx(&lrRandom.mafFloatBuffer[luSlot], 0), __vcfsx(__vspltisw(1), 0));
-
-    // Commit the advanced seed.
-    lrRandom.muSeed = luSeed2;
-
-    // Pack the new draw's float-bits into the ring (consumed next call).
-    const u32 luOne = CgsNumeric::KU_IEEE_754_REPRESENTATION_FLOAT_ONE;
-    lrRandom.mauIntegerBuffer[luSlot + 0] = luOne | ((luS1Hi << 2) & 0x7FFFFC);
-    lrRandom.mauIntegerBuffer[luSlot + 1] = luOne | ((luS0Hi << 13) & 0x7FE000) | (luS1Hi >> 19);
-    lrRandom.mauIntegerBuffer[luSlot + 2] = luOne | (luS0Hi >> 9);
-    lrRandom.muOldestBufferIndex = luSlot + 3;
-
-    // ⭐⭐ result = mVecA + mVecB * (previousDraw - 1.0), per lane -- i.e. BASE + RANGE * r,
-    // r in [0, 1). The tail is
-    //     0x82277FA0  lvx128  v13, r4, r30   ; v13 = *(this + 16) == mVecB
-    //     0x82277FA4  lvx128  v12, r0, r4    ; v12 = *(this +  0) == mVecA
-    //     0x82277FA8  vmaddfp v0, v13, v12, v0
-    // and IDA prints vmaddfp in RAW FIELD ORDER D,A,B,C, so that is D = A*C + B ==
-    // mVecB * (prev - 1.0) + mVecA. The first committed reading took the printed order at face
-    // value and wrote `mVecA * mVecB + prev`, which multiplies the two bound vectors together
-    // and then adds an unscaled [0,1) — a different function entirely (it collapses to `prev`
-    // whenever either bound is 0, and it never lands between the bounds).
-    //
-    // The caller proves the same thing independently: ParticleModule::
-    // HandleSpawnSparksAlongLineEvent @0x8229A138 builds its two randomisers as
-    //     mVecA = min * speedScale                      (stvx128 v11 -> var_150)
-    //     mVecB = max * speedScale - min * speedScale   (vsubfp v11, v10, v11 -> var_140)
-    // which is base+range and is only meaningful under this reading.
-    Vector3 lvResult;
-    // FX-CRASHVFX 2026-09-24: the combine is ONE `vmaddfp` -- FUSED, rounded once -- so it is
-    // native VMX, not `a + b * r` (MSVC rounds the product first; that differs from the console in
-    // the last bit of 28 of the 192 lanes tests/run_fxcrashvfx_randomisers.py draws).
-    lvResult.mV = __vmaddfp(mVecB.mV, lvPrev.mV, mVecA.mV);
-    return lvResult;
-}
 
 // =============================================================================================
 // Vector3Randomiser::Prepare / ::RandomInterpolate -- ⭐ BODIED 2026-09-06 (spark-producer wave).
@@ -153,47 +86,6 @@ void Vector4Randomiser::Prepare(Vector4 lvA, Vector4 lvB)
     mVecB.mV.y = lvB.mV.y - lvA.mV.y;
     mVecB.mV.z = lvB.mV.z - lvA.mV.z;
     mVecB.mV.w = lvB.mV.w - lvA.mV.w;
-}
-
-// @ 0x82277FB8
-Vector4 Vector4Randomiser::RandomiseXYZW(CgsNumeric::Random &lrRandom)
-{
-    // -- advance the LCG three times (four components packed from three steps) --
-    const u64 luSeed0 = lrRandom.muSeed;
-    const u64 luSeed1 = luSeed0 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    const u64 luSeed2 = luSeed1 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    const u64 luSeed3 = luSeed2 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-
-    const u32 luS0Hi  = static_cast<u32>(luSeed0 >> 32);
-    const u32 luS1Hi  = static_cast<u32>(luSeed1 >> 32);
-    const u32 luS2Hi  = static_cast<u32>(luSeed2 >> 32);
-
-    const u32 luSlot  = (lrRandom.muOldestBufferIndex + 3) & 4;
-    lrRandom.muOldestBufferIndex = luSlot;
-
-    Vector4 lvPrev;
-    lvPrev.mV = __vsubfp(__lvx(&lrRandom.mafFloatBuffer[luSlot], 0), __vcfsx(__vspltisw(1), 0));
-
-    lrRandom.muSeed = luSeed3;
-
-    const u32 luOne = CgsNumeric::KU_IEEE_754_REPRESENTATION_FLOAT_ONE;
-    lrRandom.mauIntegerBuffer[luSlot + 0] = luOne | (luS0Hi >> 9);
-    lrRandom.mauIntegerBuffer[luSlot + 1] = luOne | ((luS0Hi << 14) & 0x7FC000) | (luS1Hi >> 18);
-    lrRandom.mauIntegerBuffer[luSlot + 2] = luOne | ((luS1Hi << 5) & 0x7FFFE0) | (luS2Hi >> 27);
-    lrRandom.mauIntegerBuffer[luSlot + 3] = luOne | ((luS2Hi >> 4) & 0x7FFFFF);
-
-    // Next call swaps to the other ring half.
-    lrRandom.muOldestBufferIndex = luSlot ^ 4u;
-
-    // Same correction as RandomiseXYZ above -- 0x822780BC `vmaddfp v0, v13, v12, v0` with
-    // v13 == *(this + 16) == mVecB and v12 == *(this + 0) == mVecA, raw field order D,A,B,C
-    // => mVecB * (prev - 1.0) + mVecA.
-    Vector4 lvResult;
-    // FX-CRASHVFX 2026-09-24: the combine is ONE `vmaddfp` -- FUSED, rounded once -- so it is
-    // native VMX, not `a + b * r` (MSVC rounds the product first; that differs from the console in
-    // the last bit of 28 of the 192 lanes tests/run_fxcrashvfx_randomisers.py draws).
-    lvResult.mV = __vmaddfp(mVecB.mV, lvPrev.mV, mVecA.mV);
-    return lvResult;
 }
 
 // =============================================================================

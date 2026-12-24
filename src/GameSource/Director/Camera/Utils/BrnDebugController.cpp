@@ -17,6 +17,58 @@ namespace BrnDirector
     {
         namespace Utils
         {
+            // The control captions (DWARF BrnDebugController.h:82..:108), writable pointers at 0x82CDA688..0x82CDA6DC; CRT slot
+            // 0x82CD0154, initializer 0x82C48FE0, copies them into KAAC_CONTROL_NAMES (0x82FAAC90), which Tweaker::Render
+            // reads. The four right-stick directions carry the left stick's captions in the image too.
+            const char* DebugController::KAC_CONTROL_UP_DPAD = "DPad Up";
+            const char* DebugController::KAC_CONTROL_DOWN_DPAD = "DPad Down";
+            const char* DebugController::KAC_CONTROL_LEFT_DPAD = "DPad Left";
+            const char* DebugController::KAC_CONTROL_RIGHT_DPAD = "DPad Right";
+            const char* DebugController::KAC_CONTROL_UP_BUTTON = "Y Button";
+            const char* DebugController::KAC_CONTROL_DOWN_BUTTON = "A Button";
+            const char* DebugController::KAC_CONTROL_LEFT_BUTTON = "X Button";
+            const char* DebugController::KAC_CONTROL_RIGHT_BUTTON = "B Button";
+            const char* DebugController::KAC_CONTROL_LOWER_TRIGGER_LEFT = "Left Trigger";
+            const char* DebugController::KAC_CONTROL_LOWER_TRIGGER_RIGHT = "Right Trigger";
+            const char* DebugController::KAC_CONTROL_UPPER_TRIGGER_LEFT = "L1";
+            const char* DebugController::KAC_CONTROL_UPPER_TRIGGER_RIGHT = "R1";
+            const char* DebugController::KAC_CONTROL_LEFT_STICK_UP = "Left Stick Up";
+            const char* DebugController::KAC_CONTROL_LEFT_STICK_DOWN = "Left Stick Down";
+            const char* DebugController::KAC_CONTROL_LEFT_STICK_LEFT = "Left Stick Left";
+            const char* DebugController::KAC_CONTROL_LEFT_STICK_RIGHT = "Left Stick Right";
+            const char* DebugController::KAC_CONTROL_RIGHT_STICK_UP = "Left Stick Up";
+            const char* DebugController::KAC_CONTROL_RIGHT_STICK_DOWN = "Left Stick Down";
+            const char* DebugController::KAC_CONTROL_RIGHT_STICK_LEFT = "Left Stick Left";
+            const char* DebugController::KAC_CONTROL_RIGHT_STICK_RIGHT = "Left Stick Right";
+            const char* DebugController::KAC_CONTROL_LEFT_STICK_BUTTON = "Left Stick Pressed";
+            const char* DebugController::KAC_CONTROL_RIGHT_STICK_BUTTON = "Right Stick Pressed";
+
+            const char* DebugController::KAAC_CONTROL_NAMES[E_CONTROL_COUNT] =
+            {
+                KAC_CONTROL_UP_DPAD,
+                KAC_CONTROL_DOWN_DPAD,
+                KAC_CONTROL_LEFT_DPAD,
+                KAC_CONTROL_RIGHT_DPAD,
+                KAC_CONTROL_UP_BUTTON,
+                KAC_CONTROL_DOWN_BUTTON,
+                KAC_CONTROL_LEFT_BUTTON,
+                KAC_CONTROL_RIGHT_BUTTON,
+                KAC_CONTROL_LOWER_TRIGGER_LEFT,
+                KAC_CONTROL_LOWER_TRIGGER_RIGHT,
+                KAC_CONTROL_UPPER_TRIGGER_LEFT,
+                KAC_CONTROL_UPPER_TRIGGER_RIGHT,
+                KAC_CONTROL_LEFT_STICK_UP,
+                KAC_CONTROL_LEFT_STICK_DOWN,
+                KAC_CONTROL_LEFT_STICK_LEFT,
+                KAC_CONTROL_LEFT_STICK_RIGHT,
+                KAC_CONTROL_RIGHT_STICK_UP,
+                KAC_CONTROL_RIGHT_STICK_DOWN,
+                KAC_CONTROL_RIGHT_STICK_LEFT,
+                KAC_CONTROL_RIGHT_STICK_RIGHT,
+                KAC_CONTROL_LEFT_STICK_BUTTON,
+                KAC_CONTROL_RIGHT_STICK_BUTTON,
+            };
+
             // @0x821F8738. Zero the four parallel per-control arrays in a single 22-pass
             // loop, then clear the four analogue stick axes. The X360 walks a byte cursor
             // (state/justPressed/justReleased) alongside the float value cursor.

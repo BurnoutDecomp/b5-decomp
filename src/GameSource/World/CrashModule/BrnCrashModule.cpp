@@ -513,6 +513,7 @@ void CrashModule::Reset()
 #include "GameSource/BurnoutConstants.h"                            // E_ACTIVE_RACE_CAR_INDEX_*
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"   // BrnNetworkDriverControls, E_DRIVER_TYPE_NETWORK
+#include "GameSource/Gui/Flow/PostEvent/States/Showtime/BrnShowtimeInstantResults.h" // the results screen's durations (KF_PLAYER_SHOWTIME_CAR_RESET_SECONDS)
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h" // BrnTraffic::MakeTrafficVolumeInstanceId
 namespace BrnWorld
 {
@@ -521,8 +522,12 @@ namespace
 {
     // BrnCrashModule.cpp:53 (DWARF). A dynamically initialised .bss float on the console: CRT thunk
     // 0x82C6AC28 sums 0x82065B70 (1.0f) + 0x82065B6C (3.0f) + 0x82065B68 (10.0f) + 0x82001C98 (1.0f)
-    // and stfs's the result into 0x8300E9B0 at 0x82C6AC58. Read at 0x827CAEE0.
-    const f32 KF_PLAYER_SHOWTIME_CAR_RESET_SECONDS = 1.0f + 3.0f + 10.0f + 1.0f;   // == 15.0f
+    // and stfs's the result into 0x8300E9B0 at 0x82C6AC58. Read at 0x827CAEE0. The first three are the results
+    // screen's durations (DWARF BrnShowtimeInstantResults.cpp:33 / :34 / :35 at 0x82065B68 / 6C / 70), which only their own file defines.
+    const f32 KF_PLAYER_SHOWTIME_CAR_RESET_SECONDS = BrnGui::ShowtimeInstantResultsState::KF_TOTALLING_DURATION
+                                                   + BrnGui::ShowtimeInstantResultsState::KF_SUMMARY_DURATION
+                                                   + BrnGui::ShowtimeInstantResultsState::KF_TRANS_OUT_DURATION
+                                                   + 1.0f;   // == 15.0f
 
     // BrnCrashModule.cpp:35 (DWARF): the network wreck timeout, flt_820CA5A8 == 20.0f (.rdata).
     // Refreshed by RaceCarCrash / TrafficCrash::ResetNetworkTimeout below.
@@ -711,6 +716,11 @@ void CrashModule::TickCrashes( const CrashIO::InputBuffer_PreScene* lpInput )
         mTrafficCrashes.GetItem(luCrash).Tick(lfTimeStep);
 
 }
+
+// DWARF BrnCrashModule.cpp:1773..:1775, CRT slots 0x82CD29B8..0x82CD29C0 (bodies 0x82C6AC60 / 0x82C6AC88 / 0x82C6ACB0).
+const VecFloat KVF_DIST_TO_ALLOW_CLEANUP_BEHIND(5.0f);   // 0x8200426C
+const VecFloat KVF_MIN_DIST_TO_RESPORN_AI(40.0f);        // 0x82004D0C
+const VecFloat KVF_MIN_DIST_TO_RESPORN_AI_SQ = KVF_MIN_DIST_TO_RESPORN_AI * KVF_MIN_DIST_TO_RESPORN_AI;
 
 // =================================================================================================
 // ClearupCrashes @ 0x827CDE98   (475 insns) -- the RACE-CAR arm

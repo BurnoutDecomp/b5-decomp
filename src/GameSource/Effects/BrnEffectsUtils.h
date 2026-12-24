@@ -26,8 +26,7 @@
 // double-buffer over the 8-entry f32 ring). It then RETURNS the slot that was
 // primed on the PREVIOUS call (a 1-deep pipeline): the slot is loaded BEFORE the
 // new bits are written, 1.0 is subtracted (giving components in [0, 1)), and the
-// result is  mVecA + mVecB * (previousDraw - 1.0)  computed per lane (BASE + RANGE * r);
-// see the vmaddfp raw-field-order note in BrnEffectsUtils.cpp.
+// result is  mVecA + mVecB * (previousDraw - 1.0)  computed per lane (BASE + RANGE * r).
 // =============================================================================
 
 #include "BrnCommonTypes.h"   // Vector3, Vector4, Matrix33, VecFloat (rw::math::vpu float lanes)
@@ -166,8 +165,13 @@ public:
     // Returns the interpolant in [0, 1) -- the value primed by the PREVIOUS draw.
     static f32 DrawInterpolant(CgsNumeric::Random &lrRandom);
 
-    // DWARF BrnEffectsUtils.h:121 / asm @ 0x82277EC8. Defined in BrnEffectsUtils.cpp.
-    Vector3 RandomiseXYZ(CgsNumeric::Random &lrRandom);
+    // DWARF BrnEffectsUtils.h:121 (local lRandomVec :123): header-inline, one draw per lane. ARTIST keeps one
+    // out-of-line copy, 0x82277EC8: RandomVector3 expanded, then `vmaddfp` mVecB * lRandomVec + mVecA (0x82277FA8).
+    Vector3 RandomiseXYZ(CgsNumeric::Random &lRandom)
+    {
+        const Vector3 lRandomVec = lRandom.RandomVector3();
+        return mVecA + mVecB * lRandomVec;
+    }
 };
 
 struct Vector4Randomiser
@@ -182,8 +186,13 @@ public:
     void    Prepare(Vector4 lvA, Vector4 lvB);
     Vector4 RandomInterpolate(CgsNumeric::Random &lrRandom);
 
-    // DWARF BrnEffectsUtils.h:163 / asm @ 0x82277FB8. Defined in BrnEffectsUtils.cpp.
-    Vector4 RandomiseXYZW(CgsNumeric::Random &lrRandom);
+    // DWARF BrnEffectsUtils.h:163: header-inline like RandomiseXYZ, on RandomVector4. ARTIST's out-of-line copy is
+    // 0x82277FB8 (`vmaddfp` mVecB * lRandomVec + mVecA, 0x822780BC).
+    Vector4 RandomiseXYZW(CgsNumeric::Random &lRandom)
+    {
+        const Vector4 lRandomVec = lRandom.RandomVector4();
+        return mVecA + mVecB * lRandomVec;
+    }
 };
 
 // =============================================================================

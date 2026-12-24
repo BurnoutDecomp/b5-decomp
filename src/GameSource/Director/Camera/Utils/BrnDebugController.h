@@ -56,6 +56,31 @@ namespace BrnDirector
                     E_CONTROL_COUNT = 22
                 };
 
+                // DWARF :82..:110: the control captions and the table Tweaker::Render prints them from.
+                static const char* KAC_CONTROL_UP_DPAD;
+                static const char* KAC_CONTROL_DOWN_DPAD;
+                static const char* KAC_CONTROL_LEFT_DPAD;
+                static const char* KAC_CONTROL_RIGHT_DPAD;
+                static const char* KAC_CONTROL_UP_BUTTON;
+                static const char* KAC_CONTROL_DOWN_BUTTON;
+                static const char* KAC_CONTROL_LEFT_BUTTON;
+                static const char* KAC_CONTROL_RIGHT_BUTTON;
+                static const char* KAC_CONTROL_LOWER_TRIGGER_LEFT;
+                static const char* KAC_CONTROL_LOWER_TRIGGER_RIGHT;
+                static const char* KAC_CONTROL_UPPER_TRIGGER_LEFT;
+                static const char* KAC_CONTROL_UPPER_TRIGGER_RIGHT;
+                static const char* KAC_CONTROL_LEFT_STICK_UP;
+                static const char* KAC_CONTROL_LEFT_STICK_DOWN;
+                static const char* KAC_CONTROL_LEFT_STICK_LEFT;
+                static const char* KAC_CONTROL_LEFT_STICK_RIGHT;
+                static const char* KAC_CONTROL_RIGHT_STICK_UP;
+                static const char* KAC_CONTROL_RIGHT_STICK_DOWN;
+                static const char* KAC_CONTROL_RIGHT_STICK_LEFT;
+                static const char* KAC_CONTROL_RIGHT_STICK_RIGHT;
+                static const char* KAC_CONTROL_LEFT_STICK_BUTTON;
+                static const char* KAC_CONTROL_RIGHT_STICK_BUTTON;
+                static const char* KAAC_CONTROL_NAMES[E_CONTROL_COUNT];
+
                 // Four parallel per-control arrays followed by the analogue stick axes.
                 struct DebugControllerInfo
                 {

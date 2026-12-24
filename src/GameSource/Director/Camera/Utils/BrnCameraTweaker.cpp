@@ -21,52 +21,30 @@ namespace BrnDirector
     {
         namespace Utils
         {
-            // ----------------------------------------------------------------
-            // The two name tables Render prints. Recovered verbatim from the shipped
-            // image's own tables (the original build fills them from a pointer table at
-            // start-up; a plain initialised table is the same thing with less ceremony; it stays NON-const because the console's tables are
-            // .data words (0x82FAAC90 / 0x82FAACE8, read through memory by Render at 0x8220BF98 `lwz r6, 0x14(r25)`)).
-            // ----------------------------------------------------------------
-            extern const char* KAAC_AXIS_NAMES[Tweaker::E_AXIS_COUNT] =
-            {
-                "Left Stick Left/Right",   // E_AXIS_LEFT_STICK_X
-                "Left Stick Up/Down",      // E_AXIS_LEFT_STICK_Y
-                "Right Stick Left/Right",  // E_AXIS_RIGHT_STICK_X
-                "Right Stick Up/Down",     // E_AXIS_RIGHT_STICK_Y
-                "DPad Up/Down",            // E_AXIS_DPAD_Y
-                "DPad Left/Right",         // E_AXIS_DPAD_X
-                "Lower Triggers",          // E_AXIS_LOWER_TRIGGERS
-                "Upper Triggers",          // E_AXIS_UPPER_TRIGGERS
-                "Square/Circle or X/B",    // E_AXIS_BUTTONS_LEFT_RIGHT
-            };
+            // The axis captions (DWARF BrnCameraTweaker.h:77..:85) are writable pointers in ARTIST's .data (0x82CDA5E4 and
+            // 0x82CDA668..0x82CDA684), so the table that lists them is filled at start-up: CRT slot 0x82CD0150,
+            // initializer 0x82C48F68, into 0x82FAACE8, which Render reads.
+            const char* Tweaker::KAC_AXIS_LEFT_STICK_X = "Left Stick Left/Right";
+            const char* Tweaker::KAC_AXIS_LEFT_STICK_Y = "Left Stick Up/Down";
+            const char* Tweaker::KAC_AXIS_RIGHT_STICK_X = "Right Stick Left/Right";
+            const char* Tweaker::KAC_AXIS_RIGHT_STICK_Y = "Right Stick Up/Down";
+            const char* Tweaker::KAC_AXIS_DPAD_Y = "DPad Up/Down";
+            const char* Tweaker::KAC_AXIS_DPAD_X = "DPad Left/Right";
+            const char* Tweaker::KAC_AXIS_LOWER_TRIGGERS = "Lower Triggers";
+            const char* Tweaker::KAC_AXIS_UPPER_TRIGGERS = "Upper Triggers";
+            const char* Tweaker::KAC_AXIS_BUTTONS_LEFT_RIGHT = "Square/Circle or X/B";
 
-            extern const char* KAAC_CONTROL_NAMES[DebugController::E_CONTROL_COUNT] =
+            const char* Tweaker::KAAC_AXIS_NAMES[E_AXIS_COUNT] =
             {
-                "DPad Up",              // E_CONTROL_UP_DPAD
-                "DPad Down",            // E_CONTROL_DOWN_DPAD
-                "DPad Left",            // E_CONTROL_LEFT_DPAD
-                "DPad Right",           // E_CONTROL_RIGHT_DPAD
-                "Y Button",             // E_CONTROL_UP_BUTTON
-                "A Button",             // E_CONTROL_DOWN_BUTTON
-                "X Button",             // E_CONTROL_LEFT_BUTTON
-                "B Button",             // E_CONTROL_RIGHT_BUTTON
-                "Left Trigger",         // E_CONTROL_LOWER_TRIGGER_LEFT
-                "Right Trigger",        // E_CONTROL_LOWER_TRIGGER_RIGHT
-                "L1",                   // E_CONTROL_UPPER_TRIGGER_LEFT
-                "R1",                   // E_CONTROL_UPPER_TRIGGER_RIGHT
-                "Left Stick Up",        // E_CONTROL_LEFT_STICK_UP
-                "Left Stick Down",      // E_CONTROL_LEFT_STICK_DOWN
-                "Left Stick Left",      // E_CONTROL_LEFT_STICK_LEFT
-                "Left Stick Right",     // E_CONTROL_LEFT_STICK_RIGHT
-                // The shipped table repeats the four LEFT stick captions for the RIGHT
-                // stick directions -- an authoring slip in the original table, carried
-                // verbatim so the debug overlay reads the way it shipped.
-                "Left Stick Up",        // E_CONTROL_RIGHT_STICK_UP
-                "Left Stick Down",      // E_CONTROL_RIGHT_STICK_DOWN
-                "Left Stick Left",      // E_CONTROL_RIGHT_STICK_LEFT
-                "Left Stick Right",     // E_CONTROL_RIGHT_STICK_RIGHT
-                "Left Stick Pressed",   // E_CONTROL_LEFT_STICK_BUTTON
-                "Right Stick Pressed",  // E_CONTROL_RIGHT_STICK_BUTTON
+                KAC_AXIS_LEFT_STICK_X,
+                KAC_AXIS_LEFT_STICK_Y,
+                KAC_AXIS_RIGHT_STICK_X,
+                KAC_AXIS_RIGHT_STICK_Y,
+                KAC_AXIS_DPAD_Y,
+                KAC_AXIS_DPAD_X,
+                KAC_AXIS_LOWER_TRIGGERS,
+                KAC_AXIS_UPPER_TRIGGERS,
+                KAC_AXIS_BUTTONS_LEFT_RIGHT,
             };
 
             // Reset the tweaker to an empty, "instructions-shown" state. Walks the mbUsed
@@ -277,14 +255,14 @@ namespace BrnDirector
                         if (mJustPressedMapping[luMap][luControl].mbUsed)
                         {
                             CgsCore::SPrintf(lacMessage, kiMessageLength, lacFormat,
-                                             KAAC_CONTROL_NAMES[luControl], mJustPressedMapping[luMap][luControl].mpcName);
+                                             DebugController::KAAC_CONTROL_NAMES[luControl], mJustPressedMapping[luMap][luControl].mpcName);
                             lrDebugPrinter.Print(lacMessage);
                         }
                     }
                 }
 
                 CgsCore::SPrintf(lacMessage, kiMessageLength, "Press the %s to hide instructions",
-                                 KAAC_CONTROL_NAMES[DebugController::E_CONTROL_DOWN_BUTTON]);
+                                 DebugController::KAAC_CONTROL_NAMES[DebugController::E_CONTROL_DOWN_BUTTON]);
                 lrDebugPrinter.Print("");
                 lrDebugPrinter.Print(lacMessage);
             }

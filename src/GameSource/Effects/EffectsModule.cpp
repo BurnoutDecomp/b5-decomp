@@ -73,6 +73,10 @@
 //
 // ============================================================================
 
+// DWARF EffectsModule.cpp:97, at global scope; ParticleModule.cpp reads it through the unity. CRT slot 0x82CD02CC, initializer 0x82C4A228: three lanes of 0.15
+// (0x82004E58) into 0x82FAB950, read by ParticleModule::HandleSpawnSparksAlongLineEvent (0x8229A32C).
+const rw::math::vpu::Vector3 kvPositionOffset(0.15f, 0.15f, 0.15f);
+
 namespace BrnEffects
 {
 // ------------------------------------------------------------------------------------------------

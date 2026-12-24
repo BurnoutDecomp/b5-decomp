@@ -9,21 +9,27 @@
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero
 #include "rw/math/vpu/vector2_operation.h"                   // Vector2 * VecFloat
 
-// ARTIST82FAFC10 is zero in the image; CRT82C4EDD8 constructs48 native vectors.
+// DWARF BrnCoronaManager.cpp:28..:30, the atlas cells' edges. ARTIST keeps them in the unity's .rdata at 0x8203DAA4,
+// 0x8203DBFC and 0x8203DCEC; the table's initializer 0x82C4EDD8 reads the first and the third there.
+static const f32 kfOneThird = 0.33333334f;
+static const f32 kfTwoThirds = 0.66666669f;
+static const f32 kfTwoThirdsPlusASixth = 0.83333331f;
+
+// 0x82FAFC10 is zero in the image; the initializer 0x82C4EDD8 constructs the 48 vectors.
 Vector2 BrnCoronaManager::s_atlasUVs[12][4] =
 {
-    { Vector2(0.0f, 0.0f), Vector2(0.33333334f, 0.0f), Vector2(0.33333334f, 0.33333334f), Vector2(0.0f, 0.33333334f) },
-    { Vector2(0.33333334f, 0.0f), Vector2(0.66666669f, 0.0f), Vector2(0.66666669f, 0.33333334f), Vector2(0.33333334f, 0.33333334f) },
-    { Vector2(0.66666669f, 0.0f), Vector2(1.0f, 0.0f), Vector2(1.0f, 0.33333334f), Vector2(0.66666669f, 0.33333334f) },
-    { Vector2(0.0f, 0.33333334f), Vector2(0.33333334f, 0.33333334f), Vector2(0.33333334f, 0.66666669f), Vector2(0.0f, 0.66666669f) },
-    { Vector2(0.33333334f, 0.33333334f), Vector2(0.66666669f, 0.33333334f), Vector2(0.66666669f, 0.66666669f), Vector2(0.33333334f, 0.66666669f) },
-    { Vector2(0.66666669f, 0.33333334f), Vector2(1.0f, 0.33333334f), Vector2(1.0f, 0.66666669f), Vector2(0.66666669f, 0.66666669f) },
-    { Vector2(0.0f, 0.66666669f), Vector2(0.33333334f, 0.66666669f), Vector2(0.33333334f, 1.0f), Vector2(0.0f, 1.0f) },
-    { Vector2(0.33333334f, 0.66666669f), Vector2(0.66666669f, 0.66666669f), Vector2(0.66666669f, 1.0f), Vector2(0.33333334f, 1.0f) },
-    { Vector2(0.66666669f, 0.66666669f), Vector2(0.83333331f, 0.66666669f), Vector2(0.83333331f, 0.83333331f), Vector2(0.66666669f, 0.83333331f) },
-    { Vector2(0.83333331f, 0.66666669f), Vector2(1.0f, 0.66666669f), Vector2(1.0f, 0.83333331f), Vector2(0.83333331f, 0.83333331f) },
-    { Vector2(0.66666669f, 0.83333331f), Vector2(0.83333331f, 0.83333331f), Vector2(0.83333331f, 1.0f), Vector2(0.66666669f, 1.0f) },
-    { Vector2(0.83333331f, 0.83333331f), Vector2(1.0f, 0.83333331f), Vector2(1.0f, 1.0f), Vector2(0.83333331f, 1.0f) }
+    { Vector2(0.0f, 0.0f), Vector2(kfOneThird, 0.0f), Vector2(kfOneThird, kfOneThird), Vector2(0.0f, kfOneThird) },
+    { Vector2(kfOneThird, 0.0f), Vector2(kfTwoThirds, 0.0f), Vector2(kfTwoThirds, kfOneThird), Vector2(kfOneThird, kfOneThird) },
+    { Vector2(kfTwoThirds, 0.0f), Vector2(1.0f, 0.0f), Vector2(1.0f, kfOneThird), Vector2(kfTwoThirds, kfOneThird) },
+    { Vector2(0.0f, kfOneThird), Vector2(kfOneThird, kfOneThird), Vector2(kfOneThird, kfTwoThirds), Vector2(0.0f, kfTwoThirds) },
+    { Vector2(kfOneThird, kfOneThird), Vector2(kfTwoThirds, kfOneThird), Vector2(kfTwoThirds, kfTwoThirds), Vector2(kfOneThird, kfTwoThirds) },
+    { Vector2(kfTwoThirds, kfOneThird), Vector2(1.0f, kfOneThird), Vector2(1.0f, kfTwoThirds), Vector2(kfTwoThirds, kfTwoThirds) },
+    { Vector2(0.0f, kfTwoThirds), Vector2(kfOneThird, kfTwoThirds), Vector2(kfOneThird, 1.0f), Vector2(0.0f, 1.0f) },
+    { Vector2(kfOneThird, kfTwoThirds), Vector2(kfTwoThirds, kfTwoThirds), Vector2(kfTwoThirds, 1.0f), Vector2(kfOneThird, 1.0f) },
+    { Vector2(kfTwoThirds, kfTwoThirds), Vector2(kfTwoThirdsPlusASixth, kfTwoThirds), Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth), Vector2(kfTwoThirds, kfTwoThirdsPlusASixth) },
+    { Vector2(kfTwoThirdsPlusASixth, kfTwoThirds), Vector2(1.0f, kfTwoThirds), Vector2(1.0f, kfTwoThirdsPlusASixth), Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth) },
+    { Vector2(kfTwoThirds, kfTwoThirdsPlusASixth), Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth), Vector2(kfTwoThirdsPlusASixth, 1.0f), Vector2(kfTwoThirds, 1.0f) },
+    { Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth), Vector2(1.0f, kfTwoThirdsPlusASixth), Vector2(1.0f, 1.0f), Vector2(kfTwoThirdsPlusASixth, 1.0f) }
 };
 
 // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form (gszSourceFile, which a second

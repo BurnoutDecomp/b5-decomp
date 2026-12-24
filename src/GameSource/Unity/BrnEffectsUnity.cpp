@@ -12,6 +12,7 @@
 // (string 0x82007258), so the unit reads the header with the relative selector.
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../Effects/BrnEffectsDebugComponent.cpp"
+#include "../Effects/BrnEffectsUtils.cpp"
 #include "../Effects/ActiveRaceCarData.cpp"
 // ARTIST's `../Effects/BrnEffectsFrame.cpp` member (UNITY_MAP.md BrnEffectsUnity member 2; one function:
 // BrnEffectsFrame::Construct 0x822791E8, DWARF Effects/BrnEffectsFrame.cpp:36). `../Graphics/BrnEffectsArbitrator.cpp`

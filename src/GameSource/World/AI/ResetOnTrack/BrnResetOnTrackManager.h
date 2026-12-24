@@ -375,6 +375,8 @@ namespace BrnAI
         // Defined in BrnResetOnTrackManager.cpp (slot 0x82CD2774, initialiser 0x82C691A8); read by
         // UpdateResetOnTrackSectionUsingRoute at 0x827862CC.
         static const f32 KF_CAR_ROUTE_DIRECTION_TOLERANCE;
+        // DWARF :316 (the PS3 body of GetResetDistanceBehindPlayer reads it; no ARTIST function does).
+        static const f32 K_SLOW_ENOUGH_FOR_DISTANT_RESET;
 
         // Pointer-free spine offset pin (never called; offsetof reaches the private member from
         // inside the class).
