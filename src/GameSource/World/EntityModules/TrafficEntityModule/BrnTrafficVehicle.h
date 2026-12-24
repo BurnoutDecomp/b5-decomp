@@ -561,7 +561,7 @@ inline void Vehicle::SetAlarmOn(bool lbOn)
         if (lbOn)
         {
             mxEffectState |= 0x10;
-            mfIndicatorTimeToFlash = 0.4f;   // 0x8200473C (0x8270FCB0), the pooled literal: BrnTrafficUnity holds no word for tweak constant :113
+            mfIndicatorTimeToFlash = KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
             SetHeadlightsFlashed(false);
             SetLeftIndicatorOn(false);
             SetRightIndicatorOn(false);
@@ -589,7 +589,7 @@ inline void Vehicle::StartGiveUpManoeuvre()
     }
     mfManoeuvreTime = 0.0f;
     miManoeuvre = E_MANOEUVRE_GIVE_UP;
-    mfIndicatorTimeToFlash = 0.4f;   // 0x8200473C (0x8271BAF8), as in SetAlarmOn
+    mfIndicatorTimeToFlash = KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
     SetHeadlightsFlashed(false);
     SetLeftIndicatorOn(false);
     SetRightIndicatorOn(false);
