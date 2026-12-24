@@ -48,14 +48,8 @@ namespace CgsDev
     // leaves it. DebugManager::Construct @0x828332C0 Creates it (the console's own bring-up order).
     rw::core::debug::detail::DebugCriticalSection DebugManager::mMutex;   // 0x82CD2C88 registers its destructor
 
-    namespace
-    {
-
-        // X360 KU_STACK_STRING_LENGTH (the fps text stack buffers; both SPrintf results are
-        // asserted under it, CgsDebugManager.cpp:559/582).
-        const u32 KU_STACK_STRING_LENGTH = 48;
-
-    }
+    // DWARF CgsDebugManager.cpp: the assert overlay's text colour (0x82F32268, FF32FFFF).
+    const RGBA gAssertTextColour(255, 255, 50, 255);
 
     // Lerp the RGB of two rw::RGBA colours (DWARF cpp:4; Xenon word 0xAABBGGRR) by lfInLerp,
     // clamped to [0,1]; each channel is clamped to [0,255] and truncated. The result is always
@@ -431,61 +425,75 @@ namespace CgsDev
         mp2dRender->End();
     }
 
-    // Faithful port of X360 0x8282D998. Three queued text lines in the bottom debug bar
-    // (x = width*0.33, lineHeight = metrics' bottom border, text size 20):
-    //   1. the CURRENT frame rate at y = height-(lineHeight+10) - "%d fps" (or
-    //      "%d fps & simulation not real time"), coloured low->mid->high about the ramp midpoint;
-    //   2. the AVERAGE "%d fps %s" (lpcAverageText) one line below (y = height-(lineHeight-10)),
-    //      coloured on the same ramp;
-    //   3. "UPDATED" just left of it (x - textSize*5), in the average colour with alpha =
-    //      lfAverageHighlight*255 - the flash that fades as the average ages.
-    // Both SPrintf results are asserted under KU_STACK_STRING_LENGTH (:559/:582).
+    // @ 0x8282D998 (DWARF CgsDebugManager.cpp:514; locals :519-:587): the current rate, the average below it, and "UPDATED"
+    // beside the average, fading with the highlight. Both rates run from the low to the mid to the high colour.
     void DebugManager::RenderFrameRateColouredWithAverage(f32 lfFramerate, f32 lfAverageFramerate,
             const RGBA& lHighColour, const RGBA& lLowColour, const RGBA& lMidColour,
             f32 lfHighFramerate, f32 lfLowFramerate,
-            const char* lpcAverageText, f32 lfAverageHighlight, bool lbIsRealtime)
+            char* lpacAverageFramerateString, f32 lfAverageFramerateHighlight, bool lbIsSimulationRunningInRealTime)
     {
-        const DebugUI::Metrics& lrMetrics = mpUI->GetMetrics();
-        const f32 lfLineHeight = lrMetrics.mfScreenBorderBottom;    // X360 UI+124
-        const f32 lfX          = lrMetrics.mfScreenWidth * 0.33f;   // X360 UI+104 * 0.33
+        f32 lfYOffset;
+        f32 lfXMiddle;
+        f32 lfTextSize = 20.0f;     // 0x820054CC
+        f32 lfTextOffset = 10.0f;   // 0x82004A20
 
+        lfYOffset = mpUI->GetMetrics().mfScreenBorderBottom;
+        lfXMiddle = mpUI->GetMetrics().mfScreenWidth * 0.33f;   // 0x820AFCDC
+
+        RGBA lFramerateColour;
         CGS_ASSERT_AT(lfLowFramerate < lfHighFramerate, "lfLowFramerate < lfHighFramerate", CGS_ARTIST_FILE, 529);
+        f32 lfFramerateMidPoint = rw::math::fpu::Lerp(lfLowFramerate, lfHighFramerate, 0.5f);
+        f32 lfRange = (lfHighFramerate - lfLowFramerate) * 0.5f;
 
-        const f32 lfRange    = (lfHighFramerate - lfLowFramerate) * 0.5f;
-        const f32 lfMidpoint = lfLowFramerate + lfRange;
+        if (lfFramerate < lfFramerateMidPoint)
+        {
+            f32 lfLerp = (lfFramerate - lfLowFramerate) / lfRange;
+            lFramerateColour = _InterpolateColour(lLowColour, lMidColour, lfLerp);
+        }
+        else
+        {
+            f32 lfLerp = (lfFramerate - lfFramerateMidPoint) / lfRange;
+            lFramerateColour = _InterpolateColour(lMidColour, lHighColour, lfLerp);
+        }
 
-        // 1. the current frame rate.
-        const RGBA luColour = (lfFramerate >= lfMidpoint)
-            ? _InterpolateColour(lMidColour, lHighColour, (lfFramerate - lfMidpoint) / lfRange)
-            : _InterpolateColour(lLowColour, lMidColour, (lfFramerate - lfLowFramerate) / lfRange);
-
+        s32 liFrameRate = static_cast<s32>(lfFramerate + 0.5f);
+        const u32 KU_STACK_STRING_LENGTH = 48;
         char lacFramerate[KU_STACK_STRING_LENGTH];
-        CgsCore::SPrintf(lacFramerate, KU_STACK_STRING_LENGTH,
-                         lbIsRealtime ? "%d fps" : "%d fps & simulation not real time",
-                         static_cast<s32>(lfFramerate + 0.5f));
+        if (!lbIsSimulationRunningInRealTime)
+            CgsCore::SPrintf(lacFramerate, KU_STACK_STRING_LENGTH, "%d fps & simulation not real time", liFrameRate);
+        else
+            CgsCore::SPrintf(lacFramerate, KU_STACK_STRING_LENGTH, "%d fps", liFrameRate);
         CGS_ASSERT_AT(std::strlen(lacFramerate) < KU_STACK_STRING_LENGTH,
-                   "strlen( lacFramerate ) < KU_STACK_STRING_LENGTH", CGS_ARTIST_FILE, 559);
-        mBufferedRenderer.Draw2DText(lacFramerate, lfX,
-                                     lrMetrics.mfScreenHeight - (lfLineHeight + 10.0f), 20.0f, luColour);
+                      "strlen( lacFramerate ) < KU_STACK_STRING_LENGTH", CGS_ARTIST_FILE, 559);
 
-        // 2. the average, one line below.
-        const RGBA luAverageColour = (lfAverageFramerate >= lfMidpoint)
-            ? _InterpolateColour(lMidColour, lHighColour, (lfAverageFramerate - lfMidpoint) / lfRange)
-            : _InterpolateColour(lLowColour, lMidColour, (lfAverageFramerate - lfLowFramerate) / lfRange);
+        mBufferedRenderer.Draw2DText(lacFramerate, Vector2(lfXMiddle, mpUI->GetMetrics().mfScreenHeight - (lfYOffset + lfTextOffset)),
+                                     lfTextSize, lFramerateColour);
+
+        if (lfAverageFramerate < lfFramerateMidPoint)
+        {
+            f32 lfLerp = (lfAverageFramerate - lfLowFramerate) / lfRange;
+            lFramerateColour = _InterpolateColour(lLowColour, lMidColour, lfLerp);
+        }
+        else
+        {
+            f32 lfLerp = (lfAverageFramerate - lfFramerateMidPoint) / lfRange;
+            lFramerateColour = _InterpolateColour(lMidColour, lHighColour, lfLerp);
+        }
 
         CgsCore::SPrintf(lacFramerate, KU_STACK_STRING_LENGTH, "%d fps %s",
-                         static_cast<s32>(lfAverageFramerate + 0.5f), lpcAverageText);
+                         static_cast<s32>(lfAverageFramerate + 0.5f), lpacAverageFramerateString);
         CGS_ASSERT_AT(std::strlen(lacFramerate) < KU_STACK_STRING_LENGTH,
-                   "strlen( lacFramerate ) < KU_STACK_STRING_LENGTH", CGS_ARTIST_FILE, 582);
-        mBufferedRenderer.Draw2DText(lacFramerate, lfX,
-                                     lrMetrics.mfScreenHeight - (lfLineHeight - 10.0f), 20.0f, luAverageColour);
+                      "strlen( lacFramerate ) < KU_STACK_STRING_LENGTH", CGS_ARTIST_FILE, 582);
 
-        // 3. the "UPDATED" flash: the average colour's RGB under an alpha driven by the highlight.
-        RGBA luUpdatedColour = luAverageColour;
-        luUpdatedColour.SetAlpha(static_cast<u8>(static_cast<s32>(lfAverageHighlight * 255.0f)));
-        // (the average colour's RGB under the highlight alpha)
-        mBufferedRenderer.Draw2DText("UPDATED", lfX - lrMetrics.mfTextSize * 5.0f,
-                                     lrMetrics.mfScreenHeight - (lfLineHeight - 10.0f), 20.0f, luUpdatedColour);
+        mBufferedRenderer.Draw2DText(lacFramerate, Vector2(lfXMiddle, mpUI->GetMetrics().mfScreenHeight - (lfYOffset - lfTextOffset)),
+                                     lfTextSize, lFramerateColour);
+
+        RGBA lUpdatedColour = lFramerateColour;
+        lUpdatedColour.SetAlpha(static_cast<u8>(static_cast<s32>(lfAverageFramerateHighlight * 255.0f)));   // 0x82010C20
+        mBufferedRenderer.Draw2DText("UPDATED",
+                                     Vector2(lfXMiddle - mpUI->GetMetrics().mfTextSize * 5.0f,   // 0x8200426C
+                                             mpUI->GetMetrics().mfScreenHeight - (lfYOffset - lfTextOffset)),
+                                     lfTextSize, lUpdatedColour);
     }
 
     // X360 0x8282D8F8. Queue the build-info string (bottom-left debug readout): the macBuildDate
@@ -519,43 +527,42 @@ namespace CgsDev
                                      16.0f, rw::RGBA(255, 255, 255, 255));
     }
 
-    // X360 0x8282DE28 DebugManager::RenderAssert - the on-screen assert OVERLAY (what the real ARTIST
-    // build shows): "line:file", then the failed expression, then one call-stack line per frame - the
-    // map-resolved function name (mpMapReader->GetStackEntryName), falling back to "    0x%08X". Queued
-    // into the buffered renderer at x=50, text size 16, 18px line advance, in the carved assert colour
-    // (dword_82F32268). The X360 reaches the call-stack + map reader through the AssertData record.
-    static void QueueAssertText(DebugRender& lrRenderer, const Assert::AssertData* lpData)
-    {
-        if (!lpData)
-            return;
-
-        const RGBA luColour(255, 255, 50, 255);   // carved (dword_82F32268)
-        char lacBuffer[1024];
-
-        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d:%s",
-                         lpData->miLine, lpData->mpcFile);
-        lrRenderer.Draw2DText(lacBuffer, 50.0f, 50.0f, 16.0f, luColour);
-
-        lrRenderer.Draw2DText(lpData->macAssertMessage, 50.0f, 68.0f, 16.0f, luColour);
-
-        f32 lfY = 93.0f;
-        const s32 liCount = lpData->mStack.GetStackSize();
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
-        {
-            char lacAddr[16];
-            CgsCore::SPrintf(lacAddr, sizeof(lacAddr), "    0x%08X",
-                             static_cast<u32>(lpData->mStack.GetStackAddress(liIndex)));
-            const char* lpcName = lpData->mpMapReader ? lpData->mpMapReader->GetStackEntryName(liIndex) : 0;
-            if (!lpcName)
-                lpcName = lacAddr;
-            lrRenderer.Draw2DText(lpcName, 50.0f, lfY, 16.0f, luColour);
-            lfY += 18.0f;
-        }
-    }
-
+    // @ 0x8282DE28 (DWARF CgsDebugManager.cpp:660; locals lfYOffset :662, lacLineFileBuffer :664, liIndex :678, lpcString :683,
+    // lacBuffer :686, lpcDecodedString :694): the on-screen assert overlay. File and line, the message, then one line per
+    // stack entry, by name when the map file knows it.
     void DebugManager::RenderAssert(const Assert::AssertData* lpData)
     {
-        QueueAssertText(mBufferedRenderer, lpData);
+        f32 lfYOffset = 50.0f;   // 0x820138DC
+
+        char lacLineFileBuffer[1024];
+        CgsCore::SPrintf(lacLineFileBuffer, 1024, "%d:%s", lpData->miLine, lpData->mpcFile);
+
+        mBufferedRenderer.Draw2DText(lacLineFileBuffer, Vector2(50.0f, lfYOffset), 16.0f, gAssertTextColour);
+        lfYOffset += 18.0f;
+        mBufferedRenderer.Draw2DText(lpData->macAssertMessage, Vector2(50.0f, lfYOffset), 16.0f, gAssertTextColour);   // 68.0f 0x82058188
+
+        lfYOffset += 25.0f;   // 93.0f 0x820DDD2C
+
+        if (lpData->mStack.IsStackAvailable())
+        {
+            for (s32 liIndex = 0; liIndex < lpData->mStack.GetStackSize(); ++liIndex)
+            {
+                const char* lpcString;
+                char lacBuffer[16];
+                CgsCore::SPrintf(lacBuffer, 16, "    0x%08X", lpData->mStack.GetStackAddress(liIndex));
+                lpcString = lacBuffer;
+
+                if (lpData->mpMapReader)
+                {
+                    const char* lpcDecodedString = lpData->mpMapReader->GetStackEntryName(liIndex);
+                    if (lpcDecodedString)
+                        lpcString = lpcDecodedString;
+                }
+
+                mBufferedRenderer.Draw2DText(lpcString, Vector2(50.0f, lfYOffset), 16.0f, gAssertTextColour);
+                lfYOffset += 18.0f;   // 0x82009B9C
+            }
+        }
     }
 
     // Faithful port of X360 Render @0x8282F770: assert both renderers exist, point them at this

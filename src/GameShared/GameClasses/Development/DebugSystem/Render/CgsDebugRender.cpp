@@ -22,61 +22,9 @@ namespace CgsDev
 {
     namespace
     {
-        rw::RGBA MakeImmediateColour(RGBA lColour)
-        {
-            // CgsDev::RGBA is rw::RGBA itself (DWARF CgsDebugRenderCommon.h): the queued
-            // event colour passes straight through.
-            return lColour;
-        }
-
         Vector3 MakeVector3(f32 lfX, f32 lfY, f32 lfZ)
         {
             { const Vector3 lResult(rw::math::vpu::Vector4(lfX, lfY, lfZ, 0.0f).mV); return lResult; }
-        }
-
-        Matrix44Affine MakeTransform(const Internal::CInEventDrawAxis& lrEvent)
-        {
-            Matrix44Affine lTransform;
-            {
-                const Vector3 lAggregateValue(rw::math::vpu::Vector4(lrEvent.mfRtX, lrEvent.mfRtY, lrEvent.mfRtZ, 0.0f).mV);
-                lTransform.xAxis = lAggregateValue;
-            }
-            {
-                const Vector3 lAggregateValue(rw::math::vpu::Vector4(lrEvent.mfUpX, lrEvent.mfUpY, lrEvent.mfUpZ, 0.0f).mV);
-                lTransform.yAxis = lAggregateValue;
-            }
-            {
-                const Vector3 lAggregateValue(rw::math::vpu::Vector4(lrEvent.mfAtX, lrEvent.mfAtY, lrEvent.mfAtZ, 0.0f).mV);
-                lTransform.zAxis = lAggregateValue;
-            }
-            {
-                const Vector3 lAggregateValue(rw::math::vpu::Vector4(lrEvent.mfPosX, lrEvent.mfPosY, lrEvent.mfPosZ, 1.0f).mV);
-                lTransform.wAxis = lAggregateValue;
-            }
-            return lTransform;
-        }
-
-        template <typename BoxEvent>
-        Matrix44Affine MakeBoxTransform(const BoxEvent& lrEvent)
-        {
-            Matrix44Affine lTransform;
-            {
-                const Vector3 lAggregateValue(rw::math::vpu::Vector4(lrEvent.mfRtX, lrEvent.mfRtY, lrEvent.mfRtZ, 0.0f).mV);
-                lTransform.xAxis = lAggregateValue;
-            }
-            {
-                const Vector3 lAggregateValue(rw::math::vpu::Vector4(lrEvent.mfUpX, lrEvent.mfUpY, lrEvent.mfUpZ, 0.0f).mV);
-                lTransform.yAxis = lAggregateValue;
-            }
-            {
-                const Vector3 lAggregateValue(rw::math::vpu::Vector4(lrEvent.mfAtX, lrEvent.mfAtY, lrEvent.mfAtZ, 0.0f).mV);
-                lTransform.zAxis = lAggregateValue;
-            }
-            {
-                const Vector3 lAggregateValue(rw::math::vpu::Vector4(lrEvent.mfPosX, lrEvent.mfPosY, lrEvent.mfPosZ, 1.0f).mV);
-                lTransform.wAxis = lAggregateValue;
-            }
-            return lTransform;
         }
 
         template <typename BoxEvent>
@@ -463,154 +411,246 @@ namespace CgsDev
         DrawSolidQuad(lA, lB, lC, lD, lColour);
     }
 
-    // ARTIST 0x8282A6F0: complete replay switch for all world-space event IDs.
-    void DebugRender::Dispatch3D(Debug3DImmediateRender* lpRenderer, bool lbClear)
+    // @ 0x8282A6F0 (DWARF CgsDebugRender.cpp:171; locals lpcCachedString :175, lpEventData :178, liSize :179, liId :180 and one
+    // lpEvent per case), the 3D twin of Dispatch2D.
+    void DebugRender::Dispatch3D(Debug3DImmediateRender* lpRender, bool lbClear)
     {
-        const char* lpcPendingString = "";
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liType = m3DQueue.GetFirstEvent(&lpEvent, &liSize);
+        const char* lpcCachedString = "";
+        const CgsModule::Event* lpEventData;
+        s32 liSize;
+        s32 liId = m3DQueue.GetFirstEvent(&lpEventData, &liSize);
 
-        while (liType >= 0)
+        while (liId >= 0)
         {
-            switch (liType)
+            switch (liId)
             {
                 case Internal::E_INEVENT_3D_STRING:
-                    lpcPendingString = reinterpret_cast<const char*>(lpEvent);
+                    lpcCachedString = reinterpret_cast<const char*>(lpEventData);
                     break;
+
                 case Internal::E_INEVENT_3D_TEXT:
                 {
-                    const Internal::CInEventDrawText& e = *reinterpret_cast<const Internal::CInEventDrawText*>(lpEvent);
-                    lpRenderer->DrawText(MakeVector3(e.mfX, e.mfY, e.mfZ), lpcPendingString,
-                                         e.mfSize, MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawText* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawText*>(lpEventData);
+                    lpRender->DrawText(Vector3(lpEvent->mfX, lpEvent->mfY, lpEvent->mfZ),
+                                       lpcCachedString,
+                                       lpEvent->mfSize,
+                                       lpEvent->mColour);
                     break;
                 }
+
                 case Internal::E_INEVENT_3D_LINE:
                 {
-                    const Internal::CInEventDrawLine& e = *reinterpret_cast<const Internal::CInEventDrawLine*>(lpEvent);
-                    lpRenderer->DrawLine(MakeVector3(e.mfX1, e.mfY1, e.mfZ1),
-                                         MakeVector3(e.mfX2, e.mfY2, e.mfZ2), MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawLine* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawLine*>(lpEventData);
+                    lpRender->DrawLine(Vector3(lpEvent->mfX1, lpEvent->mfY1, lpEvent->mfZ1),
+                                       Vector3(lpEvent->mfX2, lpEvent->mfY2, lpEvent->mfZ2),
+                                       lpEvent->mColour);
                     break;
                 }
+
                 case Internal::E_INEVENT_3D_POINT:
                 {
-                    const Internal::CInEventDrawPoint& e = *reinterpret_cast<const Internal::CInEventDrawPoint*>(lpEvent);
-                    lpRenderer->DrawPoint(MakeVector3(e.mfX, e.mfY, e.mfZ), MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawPoint* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawPoint*>(lpEventData);
+                    lpRender->DrawPoint(Vector3(lpEvent->mfX, lpEvent->mfY, lpEvent->mfZ),
+                                        lpEvent->mColour);
                     break;
                 }
+
                 case Internal::E_INEVENT_3D_QUAD:
+                {
+                    const Internal::CInEventDrawQuad* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawQuad*>(lpEventData);
+                    lpRender->DrawQuad(Vector3(lpEvent->mfX1, lpEvent->mfY1, lpEvent->mfZ1),
+                                       Vector3(lpEvent->mfX2, lpEvent->mfY2, lpEvent->mfZ2),
+                                       Vector3(lpEvent->mfX3, lpEvent->mfY3, lpEvent->mfZ3),
+                                       Vector3(lpEvent->mfX4, lpEvent->mfY4, lpEvent->mfZ4),
+                                       lpEvent->mColour);
+                    break;
+                }
+
                 case Internal::E_INEVENT_3D_SOLID_QUAD:
                 {
-                    const Internal::CInEventDrawQuad& e = *reinterpret_cast<const Internal::CInEventDrawQuad*>(lpEvent);
-                    const Vector3 a = MakeVector3(e.mfX1, e.mfY1, e.mfZ1);
-                    const Vector3 b = MakeVector3(e.mfX2, e.mfY2, e.mfZ2);
-                    const Vector3 c = MakeVector3(e.mfX3, e.mfY3, e.mfZ3);
-                    const Vector3 d = MakeVector3(e.mfX4, e.mfY4, e.mfZ4);
-                    if (liType == Internal::E_INEVENT_3D_QUAD)
-                        lpRenderer->DrawQuad(a, b, c, d, MakeImmediateColour(e.mColour));
-                    else
-                        lpRenderer->DrawSolidQuad(a, b, c, d, MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawQuad* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawQuad*>(lpEventData);
+                    lpRender->DrawSolidQuad(Vector3(lpEvent->mfX1, lpEvent->mfY1, lpEvent->mfZ1),
+                                            Vector3(lpEvent->mfX2, lpEvent->mfY2, lpEvent->mfZ2),
+                                            Vector3(lpEvent->mfX3, lpEvent->mfY3, lpEvent->mfZ3),
+                                            Vector3(lpEvent->mfX4, lpEvent->mfY4, lpEvent->mfZ4),
+                                            lpEvent->mColour);
                     break;
                 }
+
                 case Internal::E_INEVENT_3D_ANGLE:
                 {
-                    const Internal::CInEventDrawAngle& e = *reinterpret_cast<const Internal::CInEventDrawAngle*>(lpEvent);
-                    lpRenderer->DrawAngleRad(MakeVector3(e.mfX, e.mfY, e.mfZ), e.mfAngle,
-                                             MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawAngle* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawAngle*>(lpEventData);
+                    lpRender->DrawAngleRad(Vector3(lpEvent->mfX, lpEvent->mfY, lpEvent->mfZ),
+                                           lpEvent->mfAngle,
+                                           lpEvent->mColour);
                     break;
                 }
+
                 case Internal::E_INEVENT_3D_AXIS:
                 {
-                    const Internal::CInEventDrawAxis& e = *reinterpret_cast<const Internal::CInEventDrawAxis*>(lpEvent);
-                    lpRenderer->DrawAxis(MakeTransform(e));
+                    const Internal::CInEventDrawAxis* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawAxis*>(lpEventData);
+                    lpRender->DrawAxis(Matrix44Affine(lpEvent->mfRtX, lpEvent->mfRtY, lpEvent->mfRtZ,
+                                                      lpEvent->mfUpX, lpEvent->mfUpY, lpEvent->mfUpZ,
+                                                      lpEvent->mfAtX, lpEvent->mfAtY, lpEvent->mfAtZ,
+                                                      lpEvent->mfPosX, lpEvent->mfPosY, lpEvent->mfPosZ));
                     break;
                 }
+
                 case Internal::E_INEVENT_3D_SPHERE:
+                {
+                    const Internal::CInEventDrawSphere* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawSphere*>(lpEventData);
+                    lpRender->DrawSphere(Vector3(lpEvent->mfX, lpEvent->mfY, lpEvent->mfZ),
+                                         lpEvent->mfRadius,
+                                         lpEvent->mColour);
+                    break;
+                }
+
                 case Internal::E_INEVENT_3D_SOLID_SPHERE:
+                {
+                    const Internal::CInEventDrawSolidSphere* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawSolidSphere*>(lpEventData);
+                    lpRender->DrawSolidSphere(Vector3(lpEvent->mfX, lpEvent->mfY, lpEvent->mfZ),
+                                              lpEvent->mfRadius,
+                                              lpEvent->mColour);
+                    break;
+                }
+
                 case Internal::E_INEVENT_3D_HOLLOW_SPHERE:
                 {
-                    const Internal::CInEventDrawSphere& e = *reinterpret_cast<const Internal::CInEventDrawSphere*>(lpEvent);
-                    const Vector3 lCentre = MakeVector3(e.mfX, e.mfY, e.mfZ);
-                    const rw::RGBA lColour = MakeImmediateColour(e.mColour);
-                    if (liType == Internal::E_INEVENT_3D_SPHERE)
-                        lpRenderer->DrawSphere(lCentre, e.mfRadius, lColour);
-                    else if (liType == Internal::E_INEVENT_3D_SOLID_SPHERE)
-                        lpRenderer->DrawSolidSphere(lCentre, e.mfRadius, lColour);
-                    else
-                        lpRenderer->DrawHollowSphere(lCentre, e.mfRadius, lColour);
+                    const Internal::CInEventDrawHollowSphere* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawHollowSphere*>(lpEventData);
+                    lpRender->DrawHollowSphere(Vector3(lpEvent->mfX, lpEvent->mfY, lpEvent->mfZ),
+                                               lpEvent->mfRadius,
+                                               lpEvent->mColour);
                     break;
                 }
+
                 case Internal::E_INEVENT_3D_CIRCLE:
                 {
-                    const Internal::CInEventDrawCircle& e = *reinterpret_cast<const Internal::CInEventDrawCircle*>(lpEvent);
-                    lpRenderer->DrawCircle(MakeVector3(e.mfPosX, e.mfPosY, e.mfPosZ),
-                                           MakeVector3(e.mfDirX, e.mfDirY, e.mfDirZ), e.mfRadius,
-                                           MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawCircle* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawCircle*>(lpEventData);
+                    lpRender->DrawCircle(Vector3(lpEvent->mfPosX, lpEvent->mfPosY, lpEvent->mfPosZ),
+                                         Vector3(lpEvent->mfDirX, lpEvent->mfDirY, lpEvent->mfDirZ),
+                                         lpEvent->mfRadius,
+                                         lpEvent->mColour);
                     break;
                 }
+
                 case Internal::E_INEVENT_3D_BOX:
+                {
+                    const Internal::CInEventDrawBox* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawBox*>(lpEventData);
+                    lpRender->DrawBox(Vector3(lpEvent->mfInfX, lpEvent->mfInfY, lpEvent->mfInfZ),
+                                      Vector3(lpEvent->mfSupX, lpEvent->mfSupY, lpEvent->mfSupZ),
+                                      Matrix44Affine(lpEvent->mfRtX, lpEvent->mfRtY, lpEvent->mfRtZ,
+                                                     lpEvent->mfUpX, lpEvent->mfUpY, lpEvent->mfUpZ,
+                                                     lpEvent->mfAtX, lpEvent->mfAtY, lpEvent->mfAtZ,
+                                                     lpEvent->mfPosX, lpEvent->mfPosY, lpEvent->mfPosZ),
+                                      lpEvent->mColour);
+                    break;
+                }
+
+                case Internal::E_INEVENT_3D_BOX_AA:
+                {
+                    const Internal::CInEventDrawBoxAA* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawBoxAA*>(lpEventData);
+                    lpRender->DrawBox(Vector3(lpEvent->mfInfX, lpEvent->mfInfY, lpEvent->mfInfZ),
+                                      Vector3(lpEvent->mfSupX, lpEvent->mfSupY, lpEvent->mfSupZ),
+                                      lpEvent->mColour);
+                    break;
+                }
+
                 case Internal::E_INEVENT_3D_SOLID_BOX:
                 {
-                    const Internal::CInEventDrawBox& e = *reinterpret_cast<const Internal::CInEventDrawBox*>(lpEvent);
-                    const Vector3 lMin = MakeVector3(e.mfInfX, e.mfInfY, e.mfInfZ);
-                    const Vector3 lMax = MakeVector3(e.mfSupX, e.mfSupY, e.mfSupZ);
-                    if (liType == Internal::E_INEVENT_3D_BOX)
-                        lpRenderer->DrawBox(lMin, lMax, MakeBoxTransform(e), MakeImmediateColour(e.mColour));
-                    else
-                        lpRenderer->DrawSolidBox(lMin, lMax, MakeBoxTransform(e), MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawSolidBox* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawSolidBox*>(lpEventData);
+                    lpRender->DrawSolidBox(Vector3(lpEvent->mfInfX, lpEvent->mfInfY, lpEvent->mfInfZ),
+                                           Vector3(lpEvent->mfSupX, lpEvent->mfSupY, lpEvent->mfSupZ),
+                                           Matrix44Affine(lpEvent->mfRtX, lpEvent->mfRtY, lpEvent->mfRtZ,
+                                                          lpEvent->mfUpX, lpEvent->mfUpY, lpEvent->mfUpZ,
+                                                          lpEvent->mfAtX, lpEvent->mfAtY, lpEvent->mfAtZ,
+                                                          lpEvent->mfPosX, lpEvent->mfPosY, lpEvent->mfPosZ),
+                                           lpEvent->mColour);
                     break;
                 }
-                case Internal::E_INEVENT_3D_BOX_AA:
+
                 case Internal::E_INEVENT_3D_SOLID_BOX_AA:
                 {
-                    const Internal::CInEventDrawBoxAA& e = *reinterpret_cast<const Internal::CInEventDrawBoxAA*>(lpEvent);
-                    const Vector3 lMin = MakeVector3(e.mfInfX, e.mfInfY, e.mfInfZ);
-                    const Vector3 lMax = MakeVector3(e.mfSupX, e.mfSupY, e.mfSupZ);
-                    if (liType == Internal::E_INEVENT_3D_BOX_AA)
-                        lpRenderer->DrawBox(lMin, lMax, MakeImmediateColour(e.mColour));
-                    else
-                        lpRenderer->DrawSolidBox(lMin, lMax, MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawSolidBoxAA* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawSolidBoxAA*>(lpEventData);
+                    lpRender->DrawSolidBox(Vector3(lpEvent->mfInfX, lpEvent->mfInfY, lpEvent->mfInfZ),
+                                           Vector3(lpEvent->mfSupX, lpEvent->mfSupY, lpEvent->mfSupZ),
+                                           lpEvent->mColour);
                     break;
                 }
+
                 case Internal::E_INEVENT_3D_ARROW:
+                {
+                    const Internal::CInEventDrawArrow* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawArrow*>(lpEventData);
+                    lpRender->DrawArrow(Vector3(lpEvent->mfX1, lpEvent->mfY1, lpEvent->mfZ1),
+                                        Vector3(lpEvent->mfX2, lpEvent->mfY2, lpEvent->mfZ2),
+                                        lpEvent->mColour);
+                    break;
+                }
+
                 case Internal::E_INEVENT_3D_SOLID_ARROW:
                 {
-                    const Internal::CInEventDrawArrow& e = *reinterpret_cast<const Internal::CInEventDrawArrow*>(lpEvent);
-                    const Vector3 lFrom = MakeVector3(e.mfX1, e.mfY1, e.mfZ1);
-                    const Vector3 lTo = MakeVector3(e.mfX2, e.mfY2, e.mfZ2);
-                    if (liType == Internal::E_INEVENT_3D_ARROW)
-                        lpRenderer->DrawArrow(lFrom, lTo, MakeImmediateColour(e.mColour));
-                    else
-                        lpRenderer->DrawSolidArrow(lFrom, lTo, MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawSolidArrow* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawSolidArrow*>(lpEventData);
+                    lpRender->DrawSolidArrow(Vector3(lpEvent->mfX1, lpEvent->mfY1, lpEvent->mfZ1),
+                                             Vector3(lpEvent->mfX2, lpEvent->mfY2, lpEvent->mfZ2),
+                                             lpEvent->mColour);
                     break;
                 }
-                case Internal::E_INEVENT_3D_TRIANGLE:
-                {
-                    const Internal::CInEventDrawTriangle& e = *reinterpret_cast<const Internal::CInEventDrawTriangle*>(lpEvent);
-                    lpRenderer->DrawTriangle(MakeVector3(e.mfX1, e.mfY1, e.mfZ1),
-                                             MakeVector3(e.mfX2, e.mfY2, e.mfZ2),
-                                             MakeVector3(e.mfX3, e.mfY3, e.mfZ3),
-                                             MakeImmediateColour(e.mColour));
-                    break;
-                }
+
                 case Internal::E_INEVENT_3D_CYLINDER:
+                {
+                    const Internal::CInEventDrawCylinder* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawCylinder*>(lpEventData);
+                    lpRender->DrawCylinder(Vector3(lpEvent->mfX1, lpEvent->mfY1, lpEvent->mfZ1),
+                                           Vector3(lpEvent->mfX2, lpEvent->mfY2, lpEvent->mfZ2),
+                                           lpEvent->mfRadius,
+                                           lpEvent->mColour);
+                    break;
+                }
+
                 case Internal::E_INEVENT_3D_CAPSULE:
                 {
-                    const Internal::CInEventDrawCylinder& e = *reinterpret_cast<const Internal::CInEventDrawCylinder*>(lpEvent);
-                    const Vector3 lFrom = MakeVector3(e.mfX1, e.mfY1, e.mfZ1);
-                    const Vector3 lTo = MakeVector3(e.mfX2, e.mfY2, e.mfZ2);
-                    if (liType == Internal::E_INEVENT_3D_CYLINDER)
-                        lpRenderer->DrawCylinder(lFrom, lTo, e.mfRadius, MakeImmediateColour(e.mColour));
-                    else
-                        lpRenderer->DrawCapsule(lFrom, lTo, e.mfRadius, MakeImmediateColour(e.mColour));
+                    const Internal::CInEventDrawCapsule* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawCapsule*>(lpEventData);
+                    lpRender->DrawCapsule(Vector3(lpEvent->mfX1, lpEvent->mfY1, lpEvent->mfZ1),
+                                          Vector3(lpEvent->mfX2, lpEvent->mfY2, lpEvent->mfZ2),
+                                          lpEvent->mfRadius,
+                                          lpEvent->mColour);
                     break;
                 }
+
+                case Internal::E_INEVENT_3D_TRIANGLE:
+                {
+                    const Internal::CInEventDrawTriangle* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawTriangle*>(lpEventData);
+                    lpRender->DrawTriangle(Vector3(lpEvent->mfX1, lpEvent->mfY1, lpEvent->mfZ1),
+                                           Vector3(lpEvent->mfX2, lpEvent->mfY2, lpEvent->mfZ2),
+                                           Vector3(lpEvent->mfX3, lpEvent->mfY3, lpEvent->mfZ3),
+                                           lpEvent->mColour);
+                    break;
+                }
+
                 default:
                     CGS_FAIL_AT("unknown event", CGS_ARTIST_CGSDEBUGRENDER_FILE, 383);
                     break;
             }
 
-            liType = m3DQueue.GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liId = m3DQueue.GetNextEvent(lpEventData, &lpEventData, &liSize);
         }
 
         if (lbClear)
@@ -636,14 +676,15 @@ namespace CgsDev
         Draw2DLine(lStart.mV.x, lStart.mV.y, lEnd.mV.x, lEnd.mV.y, lColour);
     }
 
-    // X360 0x8282B340. The line angle is counter-clockwise in the logical screen plane;
-    // screen Y grows downward, so the endpoint subtracts sin(angle) from the starting Y.
-    void DebugRender::Draw2DLineAtAngle(Vector2 lv2Start, f32 lfAngleRad,
-                                        f32 lfLength, RGBA lColour)
+    // @ 0x8282B340 (DWARF cpp:557; locals lSinCos :563, lEndPosition :566). Screen Y grows downward.
+    void DebugRender::Draw2DLineAtAngle(const Vector2 lStartPosition, f32 lfAngleRad,
+                                        f32 lfLength, RGBA lColourRGBA)
     {
-        const Vector2 lv2End = rw::math::vpu::Vector2(lv2Start.mV.x + (std::cos(lfAngleRad) * lfLength),
-            lv2Start.mV.y - (std::sin(lfAngleRad) * lfLength));
-        Draw2DLine(lv2Start, lv2End, lColour);
+        Vector4 lSinCos = rw::math::vpu::SinCosFast(lfAngleRad);
+        Vector2 lEndPosition(lStartPosition.X() + lSinCos.Y() * lfLength,
+                             lStartPosition.Y() - lSinCos.X() * lfLength);
+
+        Draw2DLine(lStartPosition, lEndPosition, lColourRGBA);
     }
 
     // X360 0x8282B5C8. Both wing lines start at the arrow tip and differ by +/-135 degrees.
@@ -655,18 +696,16 @@ namespace CgsDev
         Draw2DLineAtAngle(lv2Tip, lfAngleRad - lfWingAngle, lfLength, lColour);
     }
 
-    // X360 0x8282B658. Draw the shaft, then the arrow head at its endpoint; the original scales
-    // the head length by 0.25 (ARTIST flt_82003F40 == 0x3E800000).
-    void DebugRender::Draw2DArrow(Vector2 lv2Start, f32 lfAngleRad,
-                                  f32 lfLength, RGBA lColour)
+    // @ 0x8282B658 (DWARF locals lSinCos :619, lEndPosition :622): the shaft, then a head a quarter as long (0x82003F40).
+    void DebugRender::Draw2DArrow(const Vector2 lStartPosition, f32 lfAngleRad,
+                                  f32 lfLength, RGBA lColourRGBA)
     {
-        const f32 lfDirectionX = std::cos(lfAngleRad);
-        const f32 lfDirectionY = std::sin(lfAngleRad);
-        const Vector2 lv2End = rw::math::vpu::Vector2(lv2Start.mV.x + lfLength * lfDirectionX,
-            lv2Start.mV.y - lfLength * lfDirectionY);
+        Vector4 lSinCos = rw::math::vpu::SinCosFast(lfAngleRad);
+        Vector2 lEndPosition(lStartPosition.X() + lSinCos.Y() * lfLength,
+                             lStartPosition.Y() - lSinCos.X() * lfLength);
 
-        Draw2DLine(lv2Start, lv2End, lColour);
-        Draw2DArrowHead(lv2End, lfAngleRad, lfLength * 0.25f, lColour);
+        Draw2DLine(lStartPosition, lEndPosition, lColourRGBA);
+        Draw2DArrowHead(lEndPosition, lfAngleRad, lfLength * 0.25f, lColourRGBA);
     }
 
     // @ 0x8282B940. DWARF CgsDebugRender.cpp:650 lDisplacement, :651 lfLength, :652 lfAngleRad (the Y component is

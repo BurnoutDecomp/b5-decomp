@@ -112,7 +112,8 @@ namespace CgsDev
             {
                 lfWidth = 0.0f;
                 lfHeight = 0.0f;
-                for (MenuItem* lpMenuItem = mpMenu->mMenuItems.GetFirst(); lpMenuItem;
+                MenuItem* lpMenuItem;
+                for (lpMenuItem = mpMenu->mMenuItems.GetFirst(); lpMenuItem;
                      lpMenuItem = mpMenu->mMenuItems.GetNext(lpMenuItem))
                 {
                     if (lpMenuItem->IsVisible())
@@ -135,7 +136,8 @@ namespace CgsDev
                 lfWidth = GetWidth();
             SetSize(lfWidth, lfHeight + lfBorder);
 
-            for (MenuItem* lpMenuItem = mpMenu->mMenuItems.GetFirst(); lpMenuItem;
+            MenuItem* lpMenuItem;
+            for (lpMenuItem = mpMenu->mMenuItems.GetFirst(); lpMenuItem;
                  lpMenuItem = mpMenu->mMenuItems.GetNext(lpMenuItem))
                 if (lpMenuItem != mpMenu->mpCurrentMenuItem)
                     lpMenuItem->Update(lfTimeStep, E_INPUTEVENT_NONE);

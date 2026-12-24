@@ -16,6 +16,16 @@ namespace math
 {
 namespace vpu
 {
+    // DecFIGS call lists of Debug3DImmediateRender::DrawAngleRad and DebugRender::Draw2DLineAtAngle: sine in X, cosine in Y
+    // and two zero lanes. ARTIST expands the paired routine and the four-lane pack at 0x8281D678..0x8281D844. A
+    // trigonometry operation; its text is here because trig.h is parsed before Vector4 is complete.
+    __forceinline Vector4 SinCosFast(VecFloat::InParam a)
+    {
+        VecFloat s, c;
+        SinCos(a, s, c);
+        return Vector4(s, c, GetVecFloat_Zero(), GetVecFloat_Zero());
+    }
+
     inline Vector4 SLerp(Vector4::InParam v0, Vector4::InParam v1, VecFloat::InParam t)
     {
         VecFloat dp = Dot(v0, v1);

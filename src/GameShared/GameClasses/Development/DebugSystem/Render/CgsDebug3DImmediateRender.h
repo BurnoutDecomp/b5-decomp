@@ -164,8 +164,13 @@ namespace CgsDev
         // measure prop distance from). X360: read by RenderProps/RenderPropStats/RenderInertiaBoxes/
         // RenderTrafficLights as the first lane group of the renderer's view state (+0x7DB0).
     private:
+        static const s32 KI_NUMCIRCLESEGMENTS = 8;       // DWARF h:188; DrawCircle steps 45 degrees (0x82009B80)
+        static const s32 KI_NUMCYLINDERSEGMENTS = 20;    // DWARF h:189; DrawCylinder steps 18 degrees (0x82009B9C)
+        static const s32 KI_NUMCAPSULESEGMENTS = 20;     // DWARF h:190; DrawCapsule, the same step
         static const s8 KAI_WIREFRAMECUBEINDICES[24];   // DWARF h:191
         static const s8 KAI_SOLIDCUBEINDICES[32];
+        static const f32 KF_ARROWHEAD_SIZE_RATIO;       // DWARF h:194
+        static const f32 KF_ARROWHEAD_MAX_SIZE;         // DWARF h:195
         void SetProjectionMode(ProjectionMode leMode);
         void SetDrawingMode(DrawingMode leMode);
         void BuildSphereIndices();

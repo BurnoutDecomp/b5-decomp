@@ -55,8 +55,9 @@ namespace CgsDev
 
         // ARTIST83018270..83018CE7 and83018CE8. Callback/CPU accesses retain the
         // original repeated loads; DecFIGS corroborates the volatile bank.
-        volatile PerfMonGpuX360_Buffer gValues;
-        f32 gfCyclesToPercent;
+        // File statics: ARTIST reaches both from one base (0x82825C24, 0x8282631C).
+        static volatile PerfMonGpuX360_Buffer gValues;
+        static f32 gfCyclesToPercent;
 
         // ARTIST828259B8; exact native SDK D3DCALLBACK signature is void(DWORD).
         void GpuTimerCallback(DWORD luContext)
@@ -244,20 +245,22 @@ namespace CgsDev
 
     f32 PerfMonGpu::ComputeValueFromTimer(s32 liMonitorId)
     {
-        f32 lfRefreshRate;
+        f32 lfCycleCostToPercentageConvertor;
         switch (meGameFrequency)
         {
-        case E_PMF_25HZ: lfRefreshRate = 25.0f; break;
-        case E_PMF_30HZ: lfRefreshRate = 29.97f; break;
-        case E_PMF_50HZ: lfRefreshRate = 50.0f; break;
+        case E_PMF_25HZ: lfCycleCostToPercentageConvertor = 25.0f; break;
+        case E_PMF_30HZ: lfCycleCostToPercentageConvertor = 29.97f; break;
+        case E_PMF_50HZ: lfCycleCostToPercentageConvertor = 50.0f; break;
         default:
             Assert::BeginAssert();
             Assert::FireAssert("invalid FPS, assuming 60hz", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x1C8));
             Assert::EndAssert();
-        case E_PMF_60HZ: lfRefreshRate = 59.94f; break;
+        case E_PMF_60HZ: lfCycleCostToPercentageConvertor = 59.94f; break;
         }
-        const f32 lfCost = static_cast<f32>(gValues.maValues[gValues.miCurrentCPUReadBuffer].mau64Cost[liMonitorId]);
-        return lfCost * gfCyclesToPercent * lfRefreshRate;
+        f32 lfCost;
+        lfCost = static_cast<f32>(gValues.maValues[gValues.miCurrentCPUReadBuffer].mau64Cost[liMonitorId]) *
+                 gfCyclesToPercent * lfCycleCostToPercentageConvertor;
+        return lfCost;
     }
 }
 

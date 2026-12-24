@@ -148,7 +148,8 @@ namespace CgsDev
         void RenderFrameRateColouredWithAverage(f32 lfFramerate, f32 lfAverageFramerate,
                                                 const RGBA& lHighColour, const RGBA& lLowColour, const RGBA& lMidColour,
                                                 f32 lfHighFramerate, f32 lfLowFramerate,
-                                                const char* lpcAverageText, f32 lfAverageHighlight, bool lbIsRealtime);
+                                                char* lpacAverageFramerateString, f32 lfAverageFramerateHighlight,
+                                                bool lbIsSimulationRunningInRealTime);
 
         // X360 0x8282D8F8 / 0x8282DD28. The other two bottom-bar debug readouts (queued into the buffered
         // renderer): the build-info string (left) and the available-memory line (centre-right).

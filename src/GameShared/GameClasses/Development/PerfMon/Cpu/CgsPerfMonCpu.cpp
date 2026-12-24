@@ -28,7 +28,7 @@ namespace CgsDev
     namespace
     {
         // ARTIST83018F14, refreshed by StartProfiling's frequency query.
-        f32 gfCounterScale = 0.0f;
+        static f32 gfCounterScale = 0.0f;   // file static: ARTIST hoists its load out of StopProfiling's loop (0x82825450)
 #define CGS_ARTIST_PERFMON_CPU_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/CgsPerfMonCpu.cpp"
         const char* const gpcSource = CGS_ARTIST_PERFMON_CPU_FILE;
         const char* const gpcX360Source = "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/X360/CgsPerfMonCpuX360.cpp";
@@ -125,9 +125,10 @@ namespace CgsDev
                              CGS_ARTIST_PERFMON_CPU_X360_FILE, 64);
         LARGE_INTEGER lNow;
         QueryPerformanceCounter(&lNow);
+        u64 lu64Counter = lNow.QuadPart;
         // ARTIST 0x821F12D0-0x821F12FC reloads the array for each update.
         mpMonitorsArray[liMonitorID].mbActive = true;
-        mpMonitorsArray[liMonitorID].mu64StartValue = static_cast<u64>(lNow.QuadPart);
+        mpMonitorsArray[liMonitorID].mu64StartValue = lu64Counter;
         ++mpMonitorsArray[liMonitorID].miNumCalls;
     }
 
@@ -138,9 +139,10 @@ namespace CgsDev
                       "mpMonitorsArray[liMonitorID].mbActive == true", CGS_ARTIST_PERFMON_CPU_X360_FILE, 97);
         LARGE_INTEGER lNow;
         QueryPerformanceCounter(&lNow);
+        // ARTIST reads the start value (0x821F1378) ahead of clearing the flag (0x821F137C).
+        u64 lu64Counter = lNow.QuadPart - mpMonitorsArray[liMonitorID].mu64StartValue;
         mpMonitorsArray[liMonitorID].mbActive = false;
-        mpMonitorsArray[liMonitorID].mu64Value += static_cast<u64>(lNow.QuadPart) -
-                                                mpMonitorsArray[liMonitorID].mu64StartValue;
+        mpMonitorsArray[liMonitorID].mu64Value += lu64Counter;
     }
 
 #undef CGS_ARTIST_PERFMON_CPU_X360_FILE
@@ -178,6 +180,8 @@ namespace CgsDev
     // to the X360 timer API and 0x828253A8-0x82825400 selects the refresh rate.
     void PerfMonCpu::StopProfiling()
     {
+        s32 liIndex;
+        f32 lfRecipNumIterations;
         LARGE_INTEGER lNow;
         QueryPerformanceCounter(&lNow);
         f32 lfGameFrequency;
@@ -192,18 +196,15 @@ namespace CgsDev
             lfGameFrequency = 59.94f; // ARTIST 0x820DD46C
             break;
         }
-        f32 lfRecipNumIterations = 1.0f / static_cast<f32>(miNumIterations); // ARTIST 0x82001C98
-        // The PS3 cost convertor is f64. ARTIST 0x82825450 loads the X360
-        // convertor as f32 once for the monitor loop.
-        const f32 lfCostToPercentageConvertor = gfCounterScale;
-        for (s32 liIndex = 0; liIndex < miMonitorCount; ++liIndex)
+        lfRecipNumIterations = 1.0f / static_cast<f32>(miNumIterations); // ARTIST 0x82001C98
+        for (liIndex = 0; liIndex < miMonitorCount; ++liIndex)
         {
             // ARTIST 0x82825460-0x82825560 rereads the array between updates.
             if (mpMonitorsArray[liIndex].miNumCalls > mpMonitorsArray[liIndex].miMaxCalls)
                 mpMonitorsArray[liIndex].miMaxCalls = mpMonitorsArray[liIndex].miNumCalls;
             // ARTIST 0x82825490-0x828254A0 rounds the Xbox 360 value to f32.
             f32 lfValue = static_cast<f32>(static_cast<double>(mpMonitorsArray[liIndex].mu64Value))
-                          * lfCostToPercentageConvertor * lfGameFrequency;
+                          * gfCounterScale * lfGameFrequency;
             if (mpMonitorsArray[liIndex].mbScaled)
             {
                 mpMonitorsArray[liIndex].miNumCalls /= miNumIterations;
@@ -262,6 +263,9 @@ namespace CgsDev
     void PerfMonCpu::AddPIXCounters()
     {
         for (s32 liIndex = 0; liIndex < miMonitorCount; ++liIndex)
-            PIXAddNamedCounter(mpMonitorsArray[liIndex].mfCurrentValue, mpMonitorsArray[liIndex].macName);
+        {
+            if (mpMonitorsArray[liIndex].macName)   // 0x82817318
+                PIXAddNamedCounter(mpMonitorsArray[liIndex].mfCurrentValue, mpMonitorsArray[liIndex].macName);
+        }
     }
 }

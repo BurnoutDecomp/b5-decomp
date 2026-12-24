@@ -458,6 +458,28 @@ namespace vpu
         return lResult;
     }
 
+    // DecFIGS lists the SDK's own builder under Debug3DImmediateRender::DrawCircle / DrawCylinder / DrawCapsule: one paired
+    // SinCos on the vector register, t = 1 - c, and the nine terms packed row by row. ARTIST expands it at
+    // 0x8281DB18..0x8281DD64 (DrawCircle), with the zero translation row packed from the VecFloat zero (0x8281DCC8).
+    __forceinline Matrix44Affine Matrix44AffineFromAxisRotationAngle(Vector3::InParam inputAxis, VecFloat::InParam angle)
+    {
+        VecFloat s, c;
+        SinCos(angle, s, c);
+        VecFloat t = GetVecFloat_One() - c;
+        VecFloat tx = t * inputAxis.X();
+        VecFloat ty = t * inputAxis.Y();
+        VecFloat tz = t * inputAxis.Z();
+        VecFloat sx = s * inputAxis.X();
+        VecFloat sy = s * inputAxis.Y();
+        VecFloat sz = s * inputAxis.Z();
+        const VecFloat zero = GetVecFloat_Zero();
+        return Matrix44Affine(
+            Vector3(tx * inputAxis.X() + c,  tx * inputAxis.Y() + sz, tx * inputAxis.Z() - sy),
+            Vector3(ty * inputAxis.X() - sz, ty * inputAxis.Y() + c,  ty * inputAxis.Z() + sx),
+            Vector3(tz * inputAxis.X() + sy, tz * inputAxis.Y() - sx, tz * inputAxis.Z() + c),
+            Vector3(zero, zero, zero));
+    }
+
     // -- orthonormalisation -------------------------------------------------------------
 
     // OrthoNormalize3x3(m): rebuild the three rotation rows (xAxis/yAxis/zAxis) as a genuinely

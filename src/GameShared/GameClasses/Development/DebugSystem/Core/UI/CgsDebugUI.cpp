@@ -241,6 +241,16 @@ namespace CgsDev
 
             switch (leDockEdge)
             {
+            case E_DOCKEDGE_TOP:
+            default:
+                lfStartX = mMetrics.mfScreenBorderLeft;
+                lfStartY = mMetrics.mfScreenBorderTop;
+                lfDx = 1.0f;
+                lfDy = 0.0f;
+                lfAlignX = 0.0f;
+                lfAlignY = 0.0f;
+                lfStepSign = 1.0f;
+                break;
             case E_DOCKEDGE_BOTTOM:
                 lfStartX = mMetrics.mfScreenBorderLeft;
                 lfStartY = lfMaxY;
@@ -267,16 +277,6 @@ namespace CgsDev
                 lfAlignX = 1.0f;
                 lfAlignY = 0.0f;
                 lfStepSign = -1.0f;
-                break;
-            case E_DOCKEDGE_TOP:
-            default:
-                lfStartX = mMetrics.mfScreenBorderLeft;
-                lfStartY = mMetrics.mfScreenBorderTop;
-                lfDx = 1.0f;
-                lfDy = 0.0f;
-                lfAlignX = 0.0f;
-                lfAlignY = 0.0f;
-                lfStepSign = 1.0f;
                 break;
             }
 
@@ -314,8 +314,9 @@ namespace CgsDev
                     lfStartY += lfDx * lfMaxHeight * lfStepSign;
                     lfX = lfStartX;
                     lfY = lfStartY;
-                    lbFailed = lfX < mMetrics.mfScreenBorderLeft || lfX > lfMaxX ||
-                               lfY < mMetrics.mfScreenBorderTop || lfY > lfMaxY;
+                    if (lfX < mMetrics.mfScreenBorderLeft || lfX > lfMaxX ||
+                        lfY < mMetrics.mfScreenBorderTop || lfY > lfMaxY)
+                        lbFailed = true;
                 }
             }
         }

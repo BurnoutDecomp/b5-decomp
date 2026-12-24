@@ -259,31 +259,30 @@ namespace CgsDev
             RGBA lColourCaptionText;
             RGBA lColourBorder;
             RGBA lColourWindow;
+            // DWARF CgsWindow.cpp:112; PS3 lines :128-:155 set the four colours in each arm.
             if (mxFlags & KX_FLAGDISABLED)
             {
-                lColourCaptionText = lPalette.mColourDisabledText;
                 lColourCaption = lPalette.mColourDisabled;
+                lColourCaptionText = lPalette.mColourDisabledText;
                 lColourWindow = lPalette.mColourWindow;
                 lColourBorder = lPalette.mColourDisabledText;
+            }
+            else if (mxFlags & KX_FLAGPINNED)
+            {
+                lColourBorder = lPalette.mColourBorder;
+                lColourCaptionText = lPalette.mColourPinnedText;
+                lColourWindow = lPalette.mColourPinned;
+                lColourCaption = lPalette.mColourPinned;
             }
             else
             {
                 lColourBorder = lPalette.mColourBorder;
-                if (mxFlags & KX_FLAGPINNED)
-                {
-                    lColourWindow = lPalette.mColourPinned;
-                    lColourCaptionText = lPalette.mColourPinnedText;
-                    lColourCaption = lColourWindow;
-                }
+                lColourCaptionText = lPalette.mColourCaptionText;
+                lColourWindow = lPalette.mColourWindow;
+                if (IsActiveWindow())
+                    lColourCaption = lPalette.mColourActiveCaption;
                 else
-                {
-                    lColourCaptionText = lPalette.mColourCaptionText;
-                    lColourWindow = lPalette.mColourWindow;
-                    if (IsActiveWindow())
-                        lColourCaption = lPalette.mColourActiveCaption;
-                    else
-                        lColourCaption = lPalette.mColourCaption;
-                }
+                    lColourCaption = lPalette.mColourCaption;
             }
 
             // Only the caption and client background pass through ScaleColour.

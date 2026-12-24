@@ -303,6 +303,16 @@ namespace vpu
             zAxis.mV = row2;
             wAxis.mV = row3;
         }
+        // DecFIGS matrix44affine.h:43, the twelve-float constructor: DebugRender::Dispatch3D's call list has one of it and
+        // four Vector3::Set per transform. ARTIST expands it at 0x8282AA5C..0x8282AB20 (the axis event).
+        __forceinline Matrix44Affine(float m0, float m1, float m2, float m3, float m4, float m5,
+                                     float m6, float m7, float m8, float m9, float m10, float m11)
+        {
+            xAxis.Set(m0, m1, m2);
+            yAxis.Set(m3, m4, m5);
+            zAxis.Set(m6, m7, m8);
+            wAxis.Set(m9, m10, m11);
+        }
         void SetZero() { xAxis.SetZero(); yAxis.SetZero(); zAxis.SetZero(); wAxis.SetZero(); }
         // rwmath matrix44affine_type_inline.h:47 / :72 (DecFIGS matrix44affine.h:64; always_inline in the SDK): the
         // identity is the twelve-float Set, each row a Vector3::Set (ARTIST inlines it, four three-lane fills with

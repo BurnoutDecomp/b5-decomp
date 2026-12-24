@@ -64,35 +64,35 @@ namespace CgsDev
 
         void CommandWindow::ToggleShow()
         {
-            Console* lpConsole = &GetUI().GetConsole();
-            if (!lpConsole->IsEnabled())
-                return;
-
-            if (GetUI().GetController().IsKeyboardPresent())
+            Console* lpConsole = &GetUI().GetConsole();   // DWARF CgsCommandWindow.cpp:141
+            if (lpConsole->IsEnabled())
             {
-                if (GetUI().IsWindowAdded(this))
+                if (GetUI().GetController().IsKeyboardPresent())
                 {
-                    if (GetUI().GetActiveWindow() == this)
+                    if (GetUI().IsWindowAdded(this))
                     {
-                        lpConsole->ToggleShow();
-                        GetUI().RemoveWindow(this);
+                        if (GetUI().GetActiveWindow() == this)
+                        {
+                            lpConsole->ToggleShow();
+                            GetUI().RemoveWindow(this);
+                        }
+                        else
+                        {
+                            GetUI().SetActiveWindow(this);
+                        }
+                        return;
                     }
-                    else
-                    {
-                        GetUI().SetActiveWindow(this);
-                    }
-                    return;
-                }
 
-                // ARTIST 0x82830970 loads the 2.0f border multiplier from 0x82001D9C.
-                Window::Prepare(GetMetrics().mfScreenWidth,
-                                GetMetrics().mfTextSize + GetMetrics().mfWindowBorderSize * 2.0f,
-                                0,
-                                KX_FLAGNOCAPTION | KX_FLAGNOCASCADE | KX_FLAGNOCLAMPTOSCREEN);
-                UpdatePosition();
-                GetUI().AddWindow(this);
+                    // ARTIST 0x82830970 loads the 2.0f border multiplier from 0x82001D9C.
+                    Window::Prepare(GetMetrics().mfScreenWidth,
+                                    GetMetrics().mfTextSize + GetMetrics().mfWindowBorderSize * 2.0f,
+                                    0,
+                                    KX_FLAGNOCAPTION | KX_FLAGNOCASCADE | KX_FLAGNOCLAMPTOSCREEN);
+                    UpdatePosition();
+                    GetUI().AddWindow(this);
+                }
+                lpConsole->ToggleShow();
             }
-            lpConsole->ToggleShow();
         }
 
         bool CommandWindow::IsVisible()

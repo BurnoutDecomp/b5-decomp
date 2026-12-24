@@ -80,10 +80,13 @@ namespace CgsDev
         // consecutive values index the binding table directly.
         void ScriptInterface::Update(CgsDev::DebugController::SpecialKey leSpecialKey)
         {
-            const s32 liBinding = static_cast<s32>(leSpecialKey) -
-                                  static_cast<s32>(CgsDev::DebugController::E_KEY_F1);
-            if (liBinding >= 0 && liBinding < KI_MAX_BINDINGS)
-                Execute(maBindingTable[liBinding].macBinding);
+            // ARTIST 0x82834354-0x82834360 joins the two bounds with an "or": every key passes here.
+            if (leSpecialKey >= CgsDev::DebugController::E_KEY_F1 || leSpecialKey < CgsDev::DebugController::E_KEY_F12)
+            {
+                s32 liBinding = leSpecialKey - CgsDev::DebugController::E_KEY_F1;
+                if (liBinding >= 0 && liBinding < KI_MAX_BINDINGS)
+                    Execute(maBindingTable[liBinding].macBinding);
+            }
         }
 
         // -- alias / variable / function lookup -------------------------------------------------
@@ -120,29 +123,31 @@ namespace CgsDev
             return GetUI().GetFunctionManager().FindFunctionFromPath(lpcPath);
         }
 
-        void ScriptInterface::GetAliasString(Alias* lpAlias, char* lpcBuffer, s32 liBufferLen)
+        // @ 0x828237E0 (DWARF CgsScriptInterface.cpp:319; locals lpMenuItemVariable :328, lpMenuItemFunction :342).
+        void ScriptInterface::GetAliasString(Alias* lpAlias, char* lpcStringOut, s32 liSize)
         {
-            lpcBuffer[0] = '\0';
+            lpcStringOut[0] = '\0';
 
-            MenuItem* lpMenuItem = 0;
-            const char* lpcName = 0;
             if (lpAlias->mpVariable)
             {
-                lpMenuItem = GetUI().GetVariableManager().FindMenuItem(lpAlias->mpVariable);
-                lpcName = lpAlias->mpVariable->GetName();
+                MenuItemVariable* lpMenuItemVariable = GetUI().GetVariableManager().FindMenuItem(lpAlias->mpVariable);
+                if (lpMenuItemVariable)
+                {
+                    GetUI().GetMenuManager().GetMenuItemPath(lpMenuItemVariable, lpcStringOut, liSize);
+                    CgsCore::StrCat(lpcStringOut, liSize, "/");
+                    CgsCore::StrCat(lpcStringOut, liSize, lpMenuItemVariable->GetVariable()->GetName());
+                }
             }
             else if (lpAlias->mpFunction)
             {
-                lpMenuItem = GetUI().GetFunctionManager().FindMenuItem(lpAlias->mpFunction);
-                lpcName = lpAlias->mpFunction->GetName();
+                MenuItemFunction* lpMenuItemFunction = GetUI().GetFunctionManager().FindMenuItem(lpAlias->mpFunction);
+                if (lpMenuItemFunction)
+                {
+                    GetUI().GetMenuManager().GetMenuItemPath(lpMenuItemFunction, lpcStringOut, liSize);
+                    CgsCore::StrCat(lpcStringOut, liSize, "/");
+                    CgsCore::StrCat(lpcStringOut, liSize, lpMenuItemFunction->GetFunction()->GetName());
+                }
             }
-
-            if (!lpMenuItem)
-                return;
-
-            GetUI().GetMenuManager().GetMenuItemPath(lpMenuItem, lpcBuffer, liBufferLen);
-            DebugUI::SafeStringCat(lpcBuffer, "/", liBufferLen);
-            DebugUI::SafeStringCat(lpcBuffer, lpcName, liBufferLen);
         }
 
         void ScriptInterface::OutputMessage(const char* lpcMessage)

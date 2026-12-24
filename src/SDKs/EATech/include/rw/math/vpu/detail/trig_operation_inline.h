@@ -20,7 +20,12 @@ __vector4 XMVectorSin(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorSin(XMVEC
 __vector4 XMVectorTan(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorTan(XMVECTOR V)` (ARTIST 0x821F0788)
 __vector4 XMVectorATan(__vector4 V);  // xboxmath.h, `XMVECTOR XMVectorATan(XMVECTOR V)` (ARTIST 0x821F0A70)
 __vector4 XMVectorASin(__vector4 V);  // xboxmath.h, `XMVECTOR XMVectorASin(XMVECTOR V)` (ARTIST 0x821F08B0)
-void XMVectorSinCos(__vector4* pSin, __vector4* pCos, __vector4 V);   // xboxmath.h:1860, `VOID XMVectorSinCos(XMVECTOR*, XMVECTOR*, XMVECTOR)`
+// xboxmath.h:1860, `VOID XMVectorSinCos(XMVECTOR*, XMVECTOR*, XMVECTOR)`. The body is XMINLINE
+// (xmvector.inl:3546), which xboxmath.h:52-:57 defines as __inline or __forceinline. ARTIST expands the paired routine at
+// every site and keeps no out-of-line copy (DrawAngleRad 0x8281D678, DrawCircle 0x8281DB18, DrawCylinder 0x8281EC60, DrawCapsule
+// 0x8281F484, Draw2DLineAtAngle 0x8282B358, CameraRig::Construct 0x8220B0E8), while XMVectorSin / Cos / Tan stay calls.
+// A source that reaches SinCos includes <xboxmath.h>.
+__forceinline void XMVectorSinCos(__vector4* pSin, __vector4* pCos, __vector4 V);
 
 namespace rw
 {
@@ -76,13 +81,16 @@ namespace vpu
 
     // DecFIGS trig_operation_inline.h:85 `extern void SinCos(VecFloat, VecFloat &, VecFloat &)` (the PS3 text is sincosf4 into
     // the two outputs): the XDK's own paired routine on the vector register, XMVectorSinCos (xboxmath.h:1860), which
-    // ARTIST's callers expand inline (CameraRig::Construct 0x8220B0E8, Matrix44Affine SLerp 0x82216BB8). The two outputs are the
-    // VecFloat registers themselves, written through a vector pointer as the SDK's text does (LegacySrc
-    // ps3/ppu/trig_operation_inline.h:87: `sincosf4(a.mV, (VectorIntrinsic *)&s_out, (VectorIntrinsic *)&c_out)`); DWARF
-    // lists no locals for it (a, s_out, c_out).
+    // ARTIST's callers expand inline (CameraRig::Construct 0x8220B0E8, Matrix44Affine SLerp 0x82216BB8). The two results are
+    // vector registers first and VecFloats after: with the VecFloat outputs passed by pointer the XDK evaluates the cosine
+    // tables first, where ARTIST's DrawCircle loads the sine tables first (0x82000BD0 / 0x82000BE0 at 0x8281DB4C / 0x8281DB68).
+    // DWARF describes the PS3 body only (a, s_out, c_out, no locals), so the two registers' names are not attested.
     __forceinline void SinCos(VecFloat::InParam a, VecFloat& s_out, VecFloat& c_out)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
     {
-        ::XMVectorSinCos((__vector4*)&s_out, (__vector4*)&c_out, a.mV);
+        VectorIntrinsic s, c;
+        ::XMVectorSinCos(&s, &c, a.mV);
+        s_out = VecFloat(s);
+        c_out = VecFloat(c);
     }
 
     // DecFIGS trig_operation_inline.h:53 ATan(VecFloat), a header-inline wrapper like ACos above (always_inline in the SDK;

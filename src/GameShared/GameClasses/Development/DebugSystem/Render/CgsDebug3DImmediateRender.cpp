@@ -4,13 +4,15 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "rw/core/debug/DebugCriticalSection.h"
 #include "rw/math/fpu/scalar_operation.h"
+#include "rw/math/vpu/matrix44_operation.h"          // TransformPoint(Vector3, Matrix44) (DrawText)
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm3dRenderBuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/blendstate.h"
 #include "rw/rwcore_structs.h"
 #if defined(_XBOX)
-#include <vectorintrinsics.h>
+#include <xtl.h>
+#include <xboxmath.h>   // XMVectorSinCos, inlined in DrawAngleRad / DrawCircle / DrawCylinder / DrawCapsule
 #include <d3d9.h>
 #endif
 
@@ -25,96 +27,12 @@
 
 namespace
 {
-
-    Vector3 Make3(f32 x, f32 y, f32 z, f32 w)
-    { const rw::math::vpu::VectorIntrinsic value = {x, y, z, w}; return Vector3(value); }
     rw::math::vpu::Vector2 Make2(f32 x, f32 y, f32 z, f32 w)
     {
         const rw::math::vpu::VectorIntrinsic raw = {x, y, z, w};
         rw::math::vpu::Vector2 value;
         value.mV = raw;
         return value;
-    }
-
-    const f32 KF_PI = 3.14159265358979323846f;
-    const f32 KF_TWO_PI = KF_PI * 2.0f;
-
-    Vector3 Add3(Vector3 lA, Vector3 lB)
-    {
-        const rw::math::vpu::VectorIntrinsic value = { lA.mV.x + lB.mV.x, lA.mV.y + lB.mV.y, lA.mV.z + lB.mV.z, 0.0f }; return Vector3(value);
-    }
-
-    Vector3 Subtract3(Vector3 lA, Vector3 lB)
-    {
-        const rw::math::vpu::VectorIntrinsic value = { lA.mV.x - lB.mV.x, lA.mV.y - lB.mV.y, lA.mV.z - lB.mV.z, 0.0f }; return Vector3(value);
-    }
-
-    Vector3 Scale3(Vector3 lValue, f32 lfScale)
-    {
-        const rw::math::vpu::VectorIntrinsic value = { lValue.mV.x * lfScale, lValue.mV.y * lfScale, lValue.mV.z * lfScale, 0.0f }; return Vector3(value);
-    }
-
-    f32 Dot3(Vector3 lA, Vector3 lB)
-    {
-        return lA.mV.x * lB.mV.x + lA.mV.y * lB.mV.y + lA.mV.z * lB.mV.z;
-    }
-
-    Vector3 Cross3(Vector3 lA, Vector3 lB)
-    {
-        const rw::math::vpu::VectorIntrinsic value = {
-            lA.mV.y * lB.mV.z - lA.mV.z * lB.mV.y,
-            lA.mV.z * lB.mV.x - lA.mV.x * lB.mV.z,
-            lA.mV.x * lB.mV.y - lA.mV.y * lB.mV.x,
-            0.0f,
-        }; return Vector3(value);
-    }
-
-    f32 Length3(Vector3 lValue)
-    {
-        return std::sqrt(Dot3(lValue, lValue));
-    }
-
-    Vector3 Normalise(Vector3 lValue)
-    {
-        const f32 lfLength = Length3(lValue);
-        return lfLength > 0.000001f ? Scale3(lValue, 1.0f / lfLength)
-                                    : Make3( 0.0f, 1.0f, 0.0f, 0.0f );
-    }
-
-    Matrix44Affine IdentityAffine()
-    {
-        Matrix44Affine lResult;
-        lResult.SetIdentity();
-        return lResult;
-    }
-
-    void MakePerpendicularBasis(Vector3 lNormal, Vector3& lrRight, Vector3& lrUp)
-    {
-        lNormal = Normalise(lNormal);
-        const Vector3 lReference = std::fabs(lNormal.mV.y) < 0.75f
-            ? Make3( 0.0f, 1.0f, 0.0f, 0.0f )
-            : Make3( 1.0f, 0.0f, 0.0f, 0.0f );
-        lrRight = Normalise(Cross3(lReference, lNormal));
-        lrUp = Normalise(Cross3(lNormal, lrRight));
-    }
-
-    struct ClipPoint
-    {
-        f32 x, y, z, w;
-    };
-
-    ClipPoint TransformToClip(const Matrix44& lrMatrix,
-                              const CgsGraphics::BasicColouredTexturedVertex& lrVertex)
-    {
-        const f32 x = lrVertex.mv3Pos.mV.x;
-        const f32 y = lrVertex.mv3Pos.mV.y;
-        const f32 z = lrVertex.mv3Pos.mV.z;
-        const ClipPoint value = {
-            lrMatrix.xAxis.mV.x * x + lrMatrix.yAxis.mV.x * y + lrMatrix.zAxis.mV.x * z + lrMatrix.wAxis.mV.x,
-            lrMatrix.xAxis.mV.y * x + lrMatrix.yAxis.mV.y * y + lrMatrix.zAxis.mV.y * z + lrMatrix.wAxis.mV.y,
-            lrMatrix.xAxis.mV.z * x + lrMatrix.yAxis.mV.z * y + lrMatrix.zAxis.mV.z * z + lrMatrix.wAxis.mV.z,
-            lrMatrix.xAxis.mV.w * x + lrMatrix.yAxis.mV.w * y + lrMatrix.zAxis.mV.w * z + lrMatrix.wAxis.mV.w,
-        }; return value;
     }
 }
 
@@ -129,6 +47,10 @@ namespace CgsDev
         renderengine::DepthStencilState* gpDepthStencilState2D;
         renderengine::RasterizerState* gpRasteriserState;
     }
+
+    // DWARF CgsDebug3DImmediateRender.h:194 / :195, read by DrawArrow and DrawSolidArrow (0x820DC2D0, 0x82001DA0).
+    const f32 Debug3DImmediateRender::KF_ARROWHEAD_SIZE_RATIO = 0.2f;
+    const f32 Debug3DImmediateRender::KF_ARROWHEAD_MAX_SIZE = 0.5f;
 
     void Debug3DImmediateRender::Construct(rw::IResourceAllocator* lpAllocator,
                                            f32 lfVirtualScreenWidth, f32 lfVirtualScreenHeight)
@@ -272,25 +194,6 @@ namespace CgsDev
                 mpRenderBuffer->SetState(lrStates.mpDepthStencilState_ZBufferOn);
             }
             meZTestEnable = leEnable;
-        }
-    }
-
-    inline void Debug3DImmediateRender::SetDrawingMode(DrawingMode leMode)
-    {
-        if (meDrawingMode != leMode)
-        {
-            DispatchVertices();
-            meDrawingMode = leMode;
-            // ARTIST inlines this mapping in the draw entry points. The quad
-            // list consumes four vertices on Xenon (8281D478–8281D498).
-            switch (leMode)
-            {
-            case E_DRAWING_LINES: mePrimitiveType = D3DPT_LINELIST; break;
-            case E_DRAWING_QUADS: mePrimitiveType = D3DPT_QUADLIST; break;
-            case E_DRAWING_TRISTRIP_SOLID: mePrimitiveType = D3DPT_TRIANGLESTRIP; break;
-            case E_DRAWING_TRISTRIP_LINES: mePrimitiveType = D3DPT_LINESTRIP; break;
-            default: mePrimitiveType = D3DPT_TRIANGLELIST; break;
-            }
         }
     }
 
@@ -516,26 +419,34 @@ namespace CgsDev
         }
     }
 
-    void Debug3DImmediateRender::DrawSolidBox(rw::math::vpu::Vector3 lMin,
-                                              rw::math::vpu::Vector3 lMax,
-                                              rw::math::vpu::Matrix44Affine lTransform,
-                                              rw::RGBA lColour)
+    // @ 0x8281E2A0 (DWARF cpp:1037; locals liIndex :1043, laVertices :1046).
+    void Debug3DImmediateRender::DrawSolidBox(const Vector3 lInf, const Vector3 lSup,
+                                              const rw::math::vpu::Matrix44Affine lTransform, rw::RGBA lColourRGBA)
     {
-        Vector3 c[8];
-        for (s32 i = 0; i < 8; ++i)
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_QUADS);
+
+        s32 liIndex;
+        Vector3 laVertices[8];
+        laVertices[0].Set(lInf.X(), lInf.Y(), lInf.Z());
+        laVertices[1].Set(lSup.X(), lInf.Y(), lInf.Z());
+        laVertices[2].Set(lSup.X(), lInf.Y(), lSup.Z());
+        laVertices[3].Set(lInf.X(), lInf.Y(), lSup.Z());
+        laVertices[4].Set(lInf.X(), lSup.Y(), lInf.Z());
+        laVertices[5].Set(lSup.X(), lSup.Y(), lInf.Z());
+        laVertices[6].Set(lSup.X(), lSup.Y(), lSup.Z());
+        laVertices[7].Set(lInf.X(), lSup.Y(), lSup.Z());
+
+        for (liIndex = 0; liIndex < 8; ++liIndex)
+            laVertices[liIndex] = rw::math::vpu::TransformPoint(laVertices[liIndex], lTransform);
+
+        for (liIndex = 0; liIndex < 32; liIndex += 4)
         {
-            const rw::math::vpu::VectorIntrinsic lvLocal = { (i & 1) ? lMax.mV.x : lMin.mV.x,
-                                     (i & 2) ? lMax.mV.y : lMin.mV.y,
-                                     (i & 4) ? lMax.mV.z : lMin.mV.z, 0.0f };
-            const Vector3 lLocal(lvLocal);
-            c[i] = rw::math::vpu::TransformPoint(lTransform, lLocal);
+            AddQuad(laVertices[KAI_SOLIDCUBEINDICES[liIndex]],
+                    laVertices[KAI_SOLIDCUBEINDICES[liIndex + 1]],
+                    laVertices[KAI_SOLIDCUBEINDICES[liIndex + 2]],
+                    laVertices[KAI_SOLIDCUBEINDICES[liIndex + 3]], lColourRGBA);
         }
-        DrawSolidQuad(c[0], c[1], c[3], c[2], lColour);
-        DrawSolidQuad(c[4], c[6], c[7], c[5], lColour);
-        DrawSolidQuad(c[0], c[4], c[5], c[1], lColour);
-        DrawSolidQuad(c[2], c[3], c[7], c[6], lColour);
-        DrawSolidQuad(c[0], c[2], c[6], c[4], lColour);
-        DrawSolidQuad(c[1], c[5], c[7], c[3], lColour);
     }
 
     // DWARF CgsDebug3DImmediateRender.h:191. ARTIST 0x8281E640 uses the 32 bytes at 0x820DC2AC.
@@ -587,16 +498,19 @@ namespace CgsDev
     void Debug3DImmediateRender::DrawAngleDeg(rw::math::vpu::Vector3 lPosition,
                                               f32 lfAngle, rw::RGBA lColour)
     {
-        DrawAngleRad(lPosition, lfAngle * (KF_PI / 180.0f), lColour);
+        DrawAngleRad(lPosition, lfAngle * rw::math::fpu::DEGREES_TO_RADIANS, lColour);
     }
 
-    void Debug3DImmediateRender::DrawAngleRad(rw::math::vpu::Vector3 lPosition,
-                                              f32 lfAngle, rw::RGBA lColour)
+    // @ 0x8281D620 (DWARF cpp:700; locals lDir4 :707, lDir :710): sine and cosine become X and Z.
+    void Debug3DImmediateRender::DrawAngleRad(const Vector3 lPosition, f32 lfAngle, rw::RGBA lColourRGBA)
     {
-        // ARTIST 0x8281D620: its inlined SinCos is packed into X/Z as {sin, 0, cos}.
-        const rw::math::vpu::VectorIntrinsic lvDirection = { std::sin(lfAngle), 0.0f, std::cos(lfAngle), 0.0f };
-        const Vector3 lDirection(lvDirection);
-        DrawLine(lPosition, Add3(lPosition, lDirection), lColour);
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
+
+        Vector4 lDir4 = rw::math::vpu::SinCosFast(lfAngle);
+        Vector3 lDir(lDir4.X(), 0.0f, lDir4.Y());
+
+        AddLine(lPosition, lPosition + lDir, lColourRGBA);
     }
 
     void Debug3DImmediateRender::DrawAxis(rw::math::vpu::Matrix44Affine::InParam lMatrix)
@@ -615,22 +529,32 @@ namespace CgsDev
         DrawAxis(lTransform);
     }
 
-    void Debug3DImmediateRender::DrawCircle(rw::math::vpu::Vector3 lCentre,
-                                            rw::math::vpu::Vector3 lNormal,
-                                            f32 lfRadius, rw::RGBA lColour)
+    // @ 0x8281DAB0 (DWARF cpp:895; locals KR_ANGLEDELTA :902, lRotMatrix :905, lOtherVec :908, lPosition1 :919,
+    // lPosition2 :920, lfAngle :923). The angle runs in degrees: 360.0f 0x82004928, step 45.0f 0x82009B80.
+    void Debug3DImmediateRender::DrawCircle(const Vector3 lPosition, const Vector3 lDirection,
+                                            f32 lfRadius, rw::RGBA lColourRGBA)
     {
-        Vector3 lRight, lUp;
-        MakePerpendicularBasis(lNormal, lRight, lUp);
-        const s32 KI_SEGMENTS = 16;
-        Vector3 lPrevious = Add3(lCentre, Scale3(lRight, lfRadius));
-        for (s32 i = 1; i <= KI_SEGMENTS; ++i)
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
+
+        const f32 KR_ANGLEDELTA = 360.0f / KI_NUMCIRCLESEGMENTS;
+        const Matrix44Affine lRotMatrix = rw::math::vpu::Matrix44AffineFromAxisRotationAngle(
+            lDirection, KR_ANGLEDELTA * rw::math::fpu::DEGREES_TO_RADIANS);
+
+        Vector3 lOtherVec;
+        if (rw::math::vpu::Abs(lDirection.Y()) > 0.5f)
+            lOtherVec = rw::math::vpu::Normalize(rw::math::vpu::Cross(lDirection, Vector3(1.0f, 0.0f, 0.0f)));
+        else
+            lOtherVec = rw::math::vpu::Normalize(rw::math::vpu::Cross(lDirection, Vector3(0.0f, 1.0f, 0.0f)));
+
+        Vector3 lPosition1 = lOtherVec * lfRadius;
+        Vector3 lPosition2 = rw::math::vpu::TransformPoint(lPosition1, lRotMatrix);
+
+        for (f32 lfAngle = 0.0f; lfAngle < 360.0f; lfAngle += KR_ANGLEDELTA)
         {
-            const f32 lfAngle = KF_TWO_PI * static_cast<f32>(i) / static_cast<f32>(KI_SEGMENTS);
-            const Vector3 lCurrent = Add3(lCentre,
-                Add3(Scale3(lRight, std::cos(lfAngle) * lfRadius),
-                    Scale3(lUp, std::sin(lfAngle) * lfRadius)));
-            DrawLine(lPrevious, lCurrent, lColour);
-            lPrevious = lCurrent;
+            AddLine(lPosition + lPosition1, lPosition + lPosition2, lColourRGBA);
+            lPosition1 = lPosition2;
+            lPosition2 = rw::math::vpu::TransformPoint(lPosition2, lRotMatrix);
         }
     }
 
@@ -651,6 +575,42 @@ namespace CgsDev
         for (s32 liIndex = 0; liIndex < 192; ++liIndex)
             AddVertex(laVertices[maSphereIndices[liIndex]], lColour);
         DispatchVertices();
+    }
+
+    // DWARF CgsDebug3DImmediateRender.cpp:1613; the PS3 line table has five cases in this order (:1633, :1642, :1649, :1655,
+    // :1661) and no code for any other mode. ARTIST inlines it in the draw entry points (0x8281D478-0x8281D498). The switch reads the
+    // member: with it the corner loops of DrawBox and DrawSolidBox (PS3 :968) unroll as in ARTIST (0x8281DFA8-0x8281E100).
+    inline void Debug3DImmediateRender::SetDrawingMode(DrawingMode leDrawingMode)
+    {
+        if (meDrawingMode != leDrawingMode)
+        {
+            DispatchVertices();
+
+            meDrawingMode = leDrawingMode;
+
+            switch (meDrawingMode)
+            {
+                case E_DRAWING_LINES:
+                    mePrimitiveType = D3DPT_LINELIST;
+                    break;
+
+                case E_DRAWING_QUADS:
+                    mePrimitiveType = D3DPT_QUADLIST;
+                    break;
+
+                case E_DRAWING_TRIANGLES:
+                    mePrimitiveType = D3DPT_TRIANGLELIST;
+                    break;
+
+                case E_DRAWING_TRISTRIP_SOLID:
+                    mePrimitiveType = D3DPT_TRIANGLESTRIP;
+                    break;
+
+                case E_DRAWING_TRISTRIP_LINES:
+                    mePrimitiveType = D3DPT_LINESTRIP;
+                    break;
+            }
+        }
     }
 
     // ARTIST 82816EC0: two pole fans and three bands, with each seam wrapped
@@ -676,26 +636,27 @@ namespace CgsDev
                 maSphereIndices[liBaseIndex + 2] = 2;
             }
         }
-        liIndexOffset = 24;
-        for (liVertexOffset = 2; liVertexOffset < 26; liVertexOffset += 8)
+        liVertexOffset = 2;
+        for (liIndexOffset = 24; liIndexOffset < 168; liIndexOffset += 48)
         {
             for (liIndex2 = 0; liIndex2 < 8; ++liIndex2)
             {
                 const s32 liBaseIndex = liIndexOffset + liIndex2 * 6;
+                // Written in this order by both builds (0x82816F7C-0x82816F90, PS3 lines :1759-:1764).
                 maSphereIndices[liBaseIndex] = static_cast<u8>(liVertexOffset + liIndex2);
-                maSphereIndices[liBaseIndex + 1] = static_cast<u8>(liVertexOffset + liIndex2 + 8);
                 maSphereIndices[liBaseIndex + 2] = static_cast<u8>(liVertexOffset + liIndex2 + 1);
+                maSphereIndices[liBaseIndex + 1] = static_cast<u8>(liVertexOffset + liIndex2 + 8);
                 maSphereIndices[liBaseIndex + 3] = static_cast<u8>(liVertexOffset + liIndex2 + 8);
-                maSphereIndices[liBaseIndex + 4] = static_cast<u8>(liVertexOffset + liIndex2 + 9);
                 maSphereIndices[liBaseIndex + 5] = static_cast<u8>(liVertexOffset + liIndex2 + 1);
+                maSphereIndices[liBaseIndex + 4] = static_cast<u8>(liVertexOffset + liIndex2 + 9);
                 if (liIndex2 == 7)
                 {
-                    maSphereIndices[liBaseIndex + 4] = static_cast<u8>(liVertexOffset + liIndex2 + 1);
-                    maSphereIndices[liBaseIndex + 2] = static_cast<u8>(liVertexOffset + liIndex2 + 1 - 8);
-                    maSphereIndices[liBaseIndex + 5] = static_cast<u8>(liVertexOffset + liIndex2 + 1 - 8);
+                    maSphereIndices[liBaseIndex + 2] = static_cast<u8>(liVertexOffset + liIndex2 + 1) - 8;
+                    maSphereIndices[liBaseIndex + 5] = static_cast<u8>(liVertexOffset + liIndex2 + 1) - 8;
+                    maSphereIndices[liBaseIndex + 4] = static_cast<u8>(liVertexOffset + liIndex2 + 9) - 8;
                 }
             }
-            liIndexOffset += 48;
+            liVertexOffset += 8;
         }
         for (liIndex = 0; liIndex < 8; ++liIndex)
         {
@@ -738,10 +699,15 @@ namespace CgsDev
         }
     }
 
-    void Debug3DImmediateRender::DrawHollowSphere(rw::math::vpu::Vector3 lCentre,
-                                                  f32 lfRadius, rw::RGBA lColour)
+    // @ 0x8281F338 (DWARF cpp:825; local lDirection :832): the outline seen from the camera.
+    void Debug3DImmediateRender::DrawHollowSphere(const Vector3 lPosition, f32 lfRadius, rw::RGBA lColourRGBA)
     {
-        DrawSphere(lCentre, lfRadius, lColour);
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
+
+        Vector3 lDirection = rw::math::vpu::Normalize(mCameraPosition - lPosition);
+
+        DrawCircle(lPosition, lDirection, lfRadius, lColourRGBA);
     }
 
     void Debug3DImmediateRender::DrawSolidSphere(rw::math::vpu::Vector3 lCentre,
@@ -758,183 +724,162 @@ namespace CgsDev
         DispatchVertices();
     }
 
-    void Debug3DImmediateRender::DrawArrow(rw::math::vpu::Vector3 lFrom,
-                                           rw::math::vpu::Vector3 lTo, rw::RGBA lColour)
+    // @ 0x8281E6C0 (DWARF cpp:1129; locals lDiff :1139, lfLength :1140, lArrowRoot :1146, lCross :1149, lRight :1160,
+    // lUp :1161). The head is two crossed fins and a circle at its root.
+    void Debug3DImmediateRender::DrawArrow(const Vector3 lPoint1, const Vector3 lPoint2, rw::RGBA lColourRGBA)
     {
-        DrawLine(lFrom, lTo, lColour);
-        const Vector3 lDelta = Subtract3(lTo, lFrom);
-        const f32 lfLength = Length3(lDelta);
-        if (lfLength <= 0.000001f)
-            return;
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
 
-        const Vector3 lDirection = Scale3(lDelta, 1.0f / lfLength);
-        const f32 lfHeadSize = (lfLength * 0.2f < 0.5f) ? lfLength * 0.2f : 0.5f;
-        const Vector3 lHeadBase = Subtract3(lTo, Scale3(lDirection, lfHeadSize));
-        Vector3 lRight, lUp;
-        MakePerpendicularBasis(lDirection, lRight, lUp);
-        lRight = Scale3(lRight, lfHeadSize * 0.5f);
-        lUp = Scale3(lUp, lfHeadSize * 0.5f);
-        const Vector3 a = Add3(lHeadBase, lRight);
-        const Vector3 b = Subtract3(lHeadBase, lRight);
-        const Vector3 c = Add3(lHeadBase, lUp);
-        const Vector3 d = Subtract3(lHeadBase, lUp);
-        DrawLine(a, lTo, lColour); DrawLine(b, lTo, lColour);
-        DrawLine(c, lTo, lColour); DrawLine(d, lTo, lColour);
-        DrawLine(a, c, lColour); DrawLine(c, b, lColour);
-        DrawLine(b, d, lColour); DrawLine(d, a, lColour);
+        AddLine(lPoint1, lPoint2, lColourRGBA);
+
+        Vector3 lDiff = lPoint2 - lPoint1;
+        f32 lfLength = rw::math::vpu::NormalizeReturnMagnitude(lDiff, lDiff);
+
+        lfLength = rw::math::vpu::Min(lfLength * KF_ARROWHEAD_SIZE_RATIO, KF_ARROWHEAD_MAX_SIZE);
+
+        Vector3 lArrowRoot = lPoint2 - lDiff * lfLength;
+
+        Vector3 lCross;
+        if (rw::math::vpu::Abs(lDiff.Y()) > 0.75f)
+            lCross = rw::math::vpu::GetVector3_XAxis();
+        else
+            lCross = rw::math::vpu::GetVector3_YAxis();
+
+        Vector3 lRight = rw::math::vpu::Cross(lCross, lDiff);
+        Vector3 lUp = rw::math::vpu::Cross(lDiff, lRight);
+        lRight *= lfLength * 0.5f;
+        lUp *= lfLength * 0.5f;
+
+        AddLine(lArrowRoot + lRight, lPoint2, lColourRGBA);
+        AddLine(lArrowRoot - lRight, lPoint2, lColourRGBA);
+        AddLine(lArrowRoot + lUp, lPoint2, lColourRGBA);
+        AddLine(lArrowRoot - lUp, lPoint2, lColourRGBA);
+
+        AddLine(lArrowRoot + lRight, lArrowRoot - lRight, lColourRGBA);
+        AddLine(lArrowRoot + lUp, lArrowRoot - lUp, lColourRGBA);
+        DrawCircle(lArrowRoot, lDiff, lfLength * 0.5f, lColourRGBA);
     }
 
-    void Debug3DImmediateRender::DrawSolidArrow(rw::math::vpu::Vector3 lFrom,
-                                                rw::math::vpu::Vector3 lTo,
-                                                rw::RGBA lColour)
+    // @ 0x8281E968 (DWARF cpp:1193, the same locals at :1203-:1225): each fin is drawn in both windings.
+    void Debug3DImmediateRender::DrawSolidArrow(const Vector3 lPoint1, const Vector3 lPoint2, rw::RGBA lColourRGBA)
     {
-        // ARTIST 0x8281E968: line shaft, then a capped head whose length is
-        // min(totalLength*0.2, 0.5) and half-width is half that length. Each of the two
-        // perpendicular fins is emitted in both windings so it remains visible with culling.
-        DrawLine(lFrom, lTo, lColour);
-        const Vector3 lDelta = Subtract3(lTo, lFrom);
-        const f32 lfLength = Length3(lDelta);
-        if (lfLength <= 0.000001f)
-            return;
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
 
-        const Vector3 lDirection = Scale3(lDelta, 1.0f / lfLength);
-        const f32 lfHeadSize = (lfLength * 0.2f < 0.5f) ? lfLength * 0.2f : 0.5f;
-        const Vector3 lHeadBase = Subtract3(lTo, Scale3(lDirection, lfHeadSize));
-        Vector3 lRight, lUp;
-        MakePerpendicularBasis(lDirection, lRight, lUp);
-        lRight = Scale3(lRight, lfHeadSize * 0.5f);
-        lUp = Scale3(lUp, lfHeadSize * 0.5f);
+        AddLine(lPoint1, lPoint2, lColourRGBA);
 
-        const Vector3 lRightA = Add3(lHeadBase, lRight);
-        const Vector3 lRightB = Subtract3(lHeadBase, lRight);
-        DrawSolidTriangle(lRightA, lRightB, lTo, lColour);
-        DrawSolidTriangle(lRightB, lRightA, lTo, lColour);
+        Vector3 lDiff = lPoint2 - lPoint1;
+        f32 lfLength = rw::math::vpu::NormalizeReturnMagnitude(lDiff, lDiff);
 
-        const Vector3 lUpA = Add3(lHeadBase, lUp);
-        const Vector3 lUpB = Subtract3(lHeadBase, lUp);
-        DrawSolidTriangle(lUpA, lUpB, lTo, lColour);
-        DrawSolidTriangle(lUpB, lUpA, lTo, lColour);
+        lfLength = rw::math::vpu::Min(lfLength * KF_ARROWHEAD_SIZE_RATIO, KF_ARROWHEAD_MAX_SIZE);
+
+        Vector3 lArrowRoot = lPoint2 - lDiff * lfLength;
+
+        Vector3 lCross;
+        if (rw::math::vpu::Abs(lDiff.Y()) > 0.75f)
+            lCross = rw::math::vpu::GetVector3_XAxis();
+        else
+            lCross = rw::math::vpu::GetVector3_YAxis();
+
+        Vector3 lRight = rw::math::vpu::Cross(lCross, lDiff);
+        Vector3 lUp = rw::math::vpu::Cross(lDiff, lRight);
+        lRight *= lfLength * 0.5f;
+        lUp *= lfLength * 0.5f;
+
+        SetDrawingMode(E_DRAWING_TRIANGLES);
+        AddTriangle(lArrowRoot + lRight, lArrowRoot - lRight, lPoint2, lColourRGBA);
+        AddTriangle(lArrowRoot - lRight, lArrowRoot + lRight, lPoint2, lColourRGBA);
+        AddTriangle(lArrowRoot + lUp, lArrowRoot - lUp, lPoint2, lColourRGBA);
+        AddTriangle(lArrowRoot - lUp, lArrowRoot + lUp, lPoint2, lColourRGBA);
     }
 
-    void Debug3DImmediateRender::DrawCylinder(rw::math::vpu::Vector3 lStart,
-                                              rw::math::vpu::Vector3 lEnd,
-                                              f32 lfRadius, rw::RGBA lColour)
+    // @ 0x8281EBF8 (DWARF cpp:1315; locals lDirection :1322, KR_ANGLEDELTA :1325, lRotMatrix :1328, lOtherVec :1331,
+    // lPosition1 :1342, lPosition2 :1343, lfAngle :1346). Step 18.0f 0x82009B9C.
+    void Debug3DImmediateRender::DrawCylinder(const Vector3 lPoint1, const Vector3 lPoint2,
+                                              f32 lfRadius, rw::RGBA lColourRGBA)
     {
-        const Vector3 lAxis = Normalise(Subtract3(lEnd, lStart));
-        Vector3 lRight, lUp;
-        MakePerpendicularBasis(lAxis, lRight, lUp);
-        const s32 KI_SEGMENTS = 16;
-        Vector3 lPreviousStart = Add3(lStart, Scale3(lRight, lfRadius));
-        Vector3 lPreviousEnd = Add3(lEnd, Scale3(lRight, lfRadius));
-        for (s32 i = 1; i <= KI_SEGMENTS; ++i)
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
+
+        Vector3 lDirection = rw::math::vpu::Normalize(lPoint2 - lPoint1);
+
+        const f32 KR_ANGLEDELTA = 360.0f / KI_NUMCYLINDERSEGMENTS;
+        const Matrix44Affine lRotMatrix = rw::math::vpu::Matrix44AffineFromAxisRotationAngle(
+            lDirection, KR_ANGLEDELTA * rw::math::fpu::DEGREES_TO_RADIANS);
+
+        Vector3 lOtherVec;
+        if (rw::math::vpu::Abs(lDirection.Y()) > 0.5f)
+            lOtherVec = rw::math::vpu::Normalize(rw::math::vpu::Cross(lDirection, Vector3(1.0f, 0.0f, 0.0f)));
+        else
+            lOtherVec = rw::math::vpu::Normalize(rw::math::vpu::Cross(lDirection, Vector3(0.0f, 1.0f, 0.0f)));
+
+        Vector3 lPosition1 = lOtherVec * lfRadius;
+        Vector3 lPosition2 = rw::math::vpu::TransformPoint(lPosition1, lRotMatrix);
+
+        for (f32 lfAngle = 0.0f; lfAngle < 360.0f; lfAngle += KR_ANGLEDELTA)
         {
-            const f32 lfAngle = KF_TWO_PI * static_cast<f32>(i) / KI_SEGMENTS;
-            const Vector3 lOffset = Add3(Scale3(lRight, std::cos(lfAngle) * lfRadius),
-                                         Scale3(lUp, std::sin(lfAngle) * lfRadius));
-            const Vector3 lCurrentStart = Add3(lStart, lOffset);
-            const Vector3 lCurrentEnd = Add3(lEnd, lOffset);
-            DrawLine(lPreviousStart, lCurrentStart, lColour);
-            DrawLine(lPreviousEnd, lCurrentEnd, lColour);
-            DrawLine(lPreviousStart, lPreviousEnd, lColour);
-            lPreviousStart = lCurrentStart;
-            lPreviousEnd = lCurrentEnd;
+            AddLine(lPoint1 + lPosition1, lPoint1 + lPosition2, lColourRGBA);
+            AddLine(lPoint2 + lPosition1, lPoint2 + lPosition2, lColourRGBA);
+            AddLine(lPoint1 + lPosition1, lPoint2 + lPosition1, lColourRGBA);
+            lPosition1 = lPosition2;
+            lPosition2 = rw::math::vpu::TransformPoint(lPosition2, lRotMatrix);
         }
     }
 
-    void Debug3DImmediateRender::DrawCapsule(rw::math::vpu::Vector3 lStart,
-                                             rw::math::vpu::Vector3 lEnd,
-                                             f32 lfRadius, rw::RGBA lColour)
+    // @ 0x8281F420 (DWARF cpp:1254; locals lDirection :1261, KR_ANGLEDELTA :1264, lRotMatrix :1267, lOtherVec :1270,
+    // lPosition1 :1281, lPosition2 :1282, lfAngle :1285): the side lines, then an outline sphere at each end.
+    void Debug3DImmediateRender::DrawCapsule(const Vector3 lPoint1, const Vector3 lPoint2,
+                                             f32 lfRadius, rw::RGBA lColourRGBA)
     {
-        DrawCylinder(lStart, lEnd, lfRadius, lColour);
-        DrawSphere(lStart, lfRadius, lColour);
-        DrawSphere(lEnd, lfRadius, lColour);
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
+
+        Vector3 lDirection = rw::math::vpu::Normalize(lPoint2 - lPoint1);
+
+        const f32 KR_ANGLEDELTA = 360.0f / KI_NUMCAPSULESEGMENTS;
+        const Matrix44Affine lRotMatrix = rw::math::vpu::Matrix44AffineFromAxisRotationAngle(
+            lDirection, KR_ANGLEDELTA * rw::math::fpu::DEGREES_TO_RADIANS);
+
+        Vector3 lOtherVec;
+        if (rw::math::vpu::Abs(lDirection.Y()) > 0.5f)
+            lOtherVec = rw::math::vpu::Normalize(rw::math::vpu::Cross(lDirection, Vector3(1.0f, 0.0f, 0.0f)));
+        else
+            lOtherVec = rw::math::vpu::Normalize(rw::math::vpu::Cross(lDirection, Vector3(0.0f, 1.0f, 0.0f)));
+
+        Vector3 lPosition1 = lOtherVec * lfRadius;
+        Vector3 lPosition2 = rw::math::vpu::TransformPoint(lPosition1, lRotMatrix);
+
+        for (f32 lfAngle = 0.0f; lfAngle < 360.0f; lfAngle += KR_ANGLEDELTA)
+        {
+            AddLine(lPoint1 + lPosition1, lPoint2 + lPosition1, lColourRGBA);
+            lPosition1 = lPosition2;
+            lPosition2 = rw::math::vpu::TransformPoint(lPosition2, lRotMatrix);
+        }
+
+        DrawHollowSphere(lPoint1, lfRadius, lColourRGBA);
+        DrawHollowSphere(lPoint2, lfRadius, lColourRGBA);
     }
 
-    void Debug3DImmediateRender::DrawText(rw::math::vpu::Vector3 lWorldPosition,
-                                          const char* lpcText, f32 lfScale,
-                                          rw::RGBA lColour)
+    // @ 0x8281FC88 (DWARF cpp:441; local lScreenPoint :451): project the point, drop it in front of the near plane, and
+    // print with the vector font. lTextObject :445 and lBottomRight :446 belong to the bitmap font path, which has no
+    // code in ARTIST.
+    void Debug3DImmediateRender::DrawText(const Vector3 lPoint, const char* lpcText, f32 lfSize, rw::RGBA lColourRGBA)
     {
-        // ARTIST 8281FCB8..8281FE78: project to the vector font's normalised
-        // coordinates and record its strokes in this renderer's existing block.
         SetProjectionMode(E_PROJECTION_2D);
-#if defined(_XBOX)
-        // ARTIST 8281FCDC..8281FDD8: three VMX fused projection steps and
-        // vrefp followed by two Newton refinements for each projected lane.
-        const __vector4 world = __lvx(&lWorldPosition, 0);
-        const __vector4 x = __vspltw(world, 0);
-        const __vector4 y = __vspltw(world, 1);
-        const __vector4 z = __vspltw(world, 2);
-        const __vector4 row0 = __lvx(&mViewProjectionMatrix.xAxis, 0);
-        const __vector4 row1 = __lvx(&mViewProjectionMatrix.yAxis, 0);
-        const __vector4 row2 = __lvx(&mViewProjectionMatrix.zAxis, 0);
-        const __vector4 row3 = __lvx(&mViewProjectionMatrix.wAxis, 0);
-        const __vector4 clip = __vmaddfp(row2, z, __vmaddfp(row1, y, __vmaddfp(row0, x, row3)));
-        __declspec(align(16)) f32 values[4];
-        __stvx(clip, values, 0);
-        if (values[2] < 0.001f) return;
-        const __vector4 depth = __vspltw(clip, 2);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        __vector4 inv = __vrefp(depth);
-        inv = __vmaddfp(inv, __vnmsubfp(inv, depth, one), inv);
-        inv = __vmaddfp(inv, __vnmsubfp(inv, depth, one), inv);
-        const __vector4 projected = __vmulfp(clip, inv);
-        __stvx(projected, values, 0);
-        const f32 lfProjectedX = values[0];
-        __declspec(align(16)) f32 negative[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
-        __stvx(__vmulfp(projected, __lvx(negative, 0)), values, 0);
-        const f32 lfProjectedY = values[1];
-        const f32 lfTextSize = lfScale / (mfVirtualScreenHeight * 0.5f);
-#else
-        const auto Flush = [](f32 lfValue)
-        {
-            return std::fpclassify(lfValue) == FP_SUBNORMAL
-                ? std::copysign(0.0f, lfValue) : lfValue;
-        };
-        const auto MultiplyAdd = [&](f32 lfA, f32 lfB, f32 lfC)
-        {
-            return Flush(std::fmaf(Flush(lfA), Flush(lfB), Flush(lfC)));
-        };
-        // 8281FCEC/FD14/FD20 fuse each row in x, y, z order, starting at row3.
-        const auto ProjectLane = [&](f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
-        {
-            return MultiplyAdd(lfZ, lWorldPosition.z,
-                MultiplyAdd(lfY, lWorldPosition.y, MultiplyAdd(lfX, lWorldPosition.x, lfW)));
-        };
-        const Matrix44& lrMatrix = mViewProjectionMatrix;
-        const ClipPoint lClip = {
-            ProjectLane(lrMatrix.xAxis.x, lrMatrix.yAxis.x, lrMatrix.zAxis.x, lrMatrix.wAxis.x),
-            ProjectLane(lrMatrix.xAxis.y, lrMatrix.yAxis.y, lrMatrix.zAxis.y, lrMatrix.wAxis.y),
-            ProjectLane(lrMatrix.xAxis.z, lrMatrix.yAxis.z, lrMatrix.zAxis.z, lrMatrix.wAxis.z),
-            ProjectLane(lrMatrix.xAxis.w, lrMatrix.yAxis.w, lrMatrix.zAxis.w, lrMatrix.wAxis.w),
-        };
-        if (lClip.z < 0.001f)
+
+        Vector3 lScreenPoint = rw::math::vpu::TransformPoint(lPoint, mViewProjectionMatrix);
+        if (lScreenPoint.Z() < 0.001f)
             return;
-        // 8281FD48..FDA8 and FDC4..FDD4 independently refine vrefp twice.
-        // Keep the unconditional refinements for zero, infinity and NaN too.
-        const auto RefinedReciprocal = [&](f32 lfValue)
-        {
-            lfValue = Flush(lfValue);
-            // FLAG (model): correctly rounded vrefp seed; hardware estimate ULPs
-            // and NaN payloads remain unverified. VMX operands/results flush.
-            f32 lfEstimate = Flush(static_cast<f32>(1.0 / static_cast<f64>(lfValue)));
-            for (s32 liStep = 0; liStep < 2; ++liStep)
-            {
-                const f32 lfDifference = MultiplyAdd(lfEstimate, lfValue, -1.0f);
-                const f32 lfError = lfDifference != lfDifference ? lfDifference : -lfDifference;
-                lfEstimate = MultiplyAdd(lfEstimate, lfError, lfEstimate);
-            }
-            return lfEstimate;
-        };
-        const f32 lfInvZForX = RefinedReciprocal(lClip.z);
-        const f32 lfInvZForY = RefinedReciprocal(lClip.z);
-        const f32 lfTextSize = lfScale / (mfVirtualScreenHeight * 0.5f);
-        const f32 lfProjectedX = Flush(lClip.x * lfInvZForX);
-        const f32 lfProjectedY = -Flush(lClip.y * lfInvZForY);
-#endif
+        lScreenPoint.X() /= lScreenPoint.Z();
+        lScreenPoint.Y() /= lScreenPoint.Z();
+        lScreenPoint.Y() *= -1.0f;
+
+        lfSize /= mfVirtualScreenHeight * 0.5f;
+
         SetDrawingMode(E_DRAWING_LINES);
-        mVectorFont.SetSize(Make2(lfTextSize, lfTextSize, 0.0f, 0.0f));
-        mVectorFont.Print(lfProjectedX, lfProjectedY,
-                          lpcText, lColour);
+        mVectorFont.SetSize(Vector2(lfSize, lfSize));
+        mVectorFont.Print(lScreenPoint.X(), lScreenPoint.Y(), lpcText, lColourRGBA);
     }
 
     void Debug3DImmediateRender::Draw2DLineForVectorFont(rw::math::vpu::Vector3 lFrom,
