@@ -466,21 +466,6 @@ s32 ProgressionManager::GetOnlineEventModeTypeFromRaceEventData(u32 luGameType)
 }
 
 // ------------------------------------------------------------------------------------
-// ProgressionManager::IsCarUnlocked  @ 0x823635C0
-//
-// True when the player already owns lCarId. The X360 scans the embedded Profile's owned-car
-// list (Profile +0x26C count word, Profile +0x280 maCars[] with a 0x18 stride, comparing the
-// 8-byte id at each record's +0). Reconstructed through the named Profile car accessors.
-// ------------------------------------------------------------------------------------
-bool ProgressionManager::IsCarUnlocked(CgsID lCarId) const
-{
-    // DWARF (BrnGameStateUnity.cpp compile unit) lists only lCarId: the car scan is Profile::FindCar,
-    // which ARTIST inlines here (0x823635C0..0x82363628: count at Profile+0x26C, records from +0x280, stride 0x18,
-    // no assert) and returns `found != NULL`.
-    return mProfile.FindCar(lCarId) != 0;
-}
-
-// ------------------------------------------------------------------------------------
 // ProgressionManager::RepairUnlockedVehicle  @ 0x82363630
 //
 // Clear the just-repaired car's stored deform/damage. Asserts lCarId is non-null then delegates
@@ -2428,7 +2413,7 @@ void ProgressionManager::OnEventFinishUpdateProfile(GsmIO::GameActionQueue* lpGa
                 // flags load (rlwinm 0,27,27 at 0x823A0210) and reloads it for EnableFlags (0x823A021C); ours extracts the
                 // bit (srwi / clrlwi) and keeps the load. `(GetFlags() & X) == 0` gives the mask but swaps the
                 // lpEvent / lpRaceEventData registers (91.7), so IsFlagSet, the DWARF accessor, stays.
-                if (!lpEvent->IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
+                if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) == false)
                 {
                     lpEvent->EnableFlags(ProfileEvent::E_FLAG_RANK_WIN | ProfileEvent::E_FLAG_WON_EVENT_BEFORE);
 

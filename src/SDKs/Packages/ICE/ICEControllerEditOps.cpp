@@ -18,12 +18,12 @@ namespace ICE
 // held it gathers the acceleration, within +-lfSpeed. ARTIST expands it twice in ChangeKeyElementValue
 // (0x825327C0..0x82532834 and 0x8253283C..0x82532898).
 // ---------------------------------------------------------------------------
-static inline f32 InputNewVelocity(f32 lfInput, f32 lfVelocity, f32 lfSpeed, f32 lfAccel, f32 lfDecel)
+static inline f32 InputNewVelocity(f32 lfInput, f32 lfSpeed, f32 lfAccel, f32 lfDecel, f32 lfVelocity)
 {
     if (lfInput == 0.0f)
     {
         if (lfVelocity < 0.0f)
-            return rw::math::vpu::Min(0.0f, lfDecel + lfVelocity);
+            return rw::math::vpu::Min(0.0f, lfVelocity + lfDecel);
         if (lfVelocity > 0.0f)
             return rw::math::vpu::Max(0.0f, lfVelocity - lfDecel);
         return 0.0f;
@@ -56,10 +56,10 @@ void ICEController::ChangeKeyElementValue(s32 liChangeIndex)
     }
     else if (ICEElementDescriptions[liChangeIndex].mInputType == eICE_INPUT_ACCELERATED)
     {
-        const f32 lfNewInc = InputNewVelocity(lfIncVelocity, maRampAccum[ICEElementDescriptions[liChangeIndex].miIncButton],
-                                              ICEElementDescriptions[liChangeIndex].mfIncDecSpeed, ICEElementDescriptions[liChangeIndex].mfIncDecAccel, ICEElementDescriptions[liChangeIndex].mfIncDecDecel);
-        const f32 lfNewDec = InputNewVelocity(lfDecVelocity, maRampAccum[ICEElementDescriptions[liChangeIndex].miDecButton],
-                                              ICEElementDescriptions[liChangeIndex].mfIncDecSpeed, ICEElementDescriptions[liChangeIndex].mfIncDecAccel, ICEElementDescriptions[liChangeIndex].mfIncDecDecel);
+        const f32 lfNewInc = InputNewVelocity(lfIncVelocity, ICEElementDescriptions[liChangeIndex].mfIncDecSpeed, ICEElementDescriptions[liChangeIndex].mfIncDecAccel,
+                                              ICEElementDescriptions[liChangeIndex].mfIncDecDecel, maRampAccum[ICEElementDescriptions[liChangeIndex].miIncButton]);
+        const f32 lfNewDec = InputNewVelocity(lfDecVelocity, ICEElementDescriptions[liChangeIndex].mfIncDecSpeed, ICEElementDescriptions[liChangeIndex].mfIncDecAccel,
+                                              ICEElementDescriptions[liChangeIndex].mfIncDecDecel, maRampAccum[ICEElementDescriptions[liChangeIndex].miDecButton]);
         lfDelta = (lfNewDec + lfNewInc) * mpMenuB->GetTimestep();
         maRampAccum[ICEElementDescriptions[liChangeIndex].miIncButton] = lfNewInc;
         maRampAccum[ICEElementDescriptions[liChangeIndex].miDecButton] = lfNewDec;
@@ -77,10 +77,9 @@ void ICEController::ChangeKeyElementValue(s32 liChangeIndex)
             const u16 lu16Key = (u16)(GetIntervalKey(lu16Interval) + lbEndKey);
 
             const s32 liOldValue = mEditTake.GetValueInt(liChangeIndex, lu16Key);
-            const s32 liValue = ICEMath::Clamp(
+            mEditTake.SetValue(liChangeIndex, lu16Key, ICEMath::Clamp(
                 liOldValue + (s32)ICEElementDescriptions[liChangeIndex].mfIncDecSpeed * liDirection,
-                ICEElementDescriptions[liChangeIndex].mMin.GetSignedInt(), ICEElementDescriptions[liChangeIndex].mMax.GetSignedInt());
-            mEditTake.SetValue(liChangeIndex, lu16Key, liValue);
+                ICEElementDescriptions[liChangeIndex].mMin.GetSignedInt(), ICEElementDescriptions[liChangeIndex].mMax.GetSignedInt()));
         }
     }
 }

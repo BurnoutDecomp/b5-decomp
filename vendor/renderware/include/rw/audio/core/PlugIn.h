@@ -57,11 +57,7 @@ class Voice;              // rwaudio PDB: PlugIn::mpVoice (+0x08)
 struct StackAllocator;    // System::GetStackAllocator; defined in StackAllocator.h
 struct VoiceActiveNode;   // one entry of System::mppVoiceListNodes (defined in Voice.h)
 class DecoderRegistry;    // System::mpDecoderRegistry (+0x2C); defined in DecoderRegistry.h
-class EncoderRegistry;    // System::mpEncoderRegistry (+0x30); audio PDB [sizeof=16]:
-                          //   ListQueue mEncoderDescList {phead,ptail,entries} + System* mpSystem @+0x0C.
-                          //   No ARTIST body touches its interior beyond the teardown in
-                          //   System::Release (frees it via its +0x0C back-pointer), so it is
-                          //   forward-declared only until an encoder TU needs the layout.
+class EncoderRegistry;    // System::mpEncoderRegistry (+0x30); defined in EncoderRegistry.h
 class Profiler;           // System::mpProfiler (+0x34); defined in Profiler.h
 
 // The System's swappable lock/unlock/is-locked hooks (function slots @+0x3C/+0x40/+0x44).
@@ -477,7 +473,8 @@ public:
     // DWARF system.h:343 `int GetCommandBufferHighWater() const` (ARTIST Environment::Update 0x826D75D8).
     int GetCommandBufferHighWater() const { return muDeferredRingHighWater; }
     // Audio PDB system.h:3073; Release inlines it at ARTIST 0x82B6FA2C.
-    bool CommandBufferEmpty() const { return muDeferredRingCursor == 0; }
+    // Two returns: Release builds the bool before testing it (cntlzw / rlwinm., 0x82B6FA30).
+    bool CommandBufferEmpty() const { if (muDeferredRingCursor == 0) return true; return false; }
     // DWARF system.h:1240, header-inline (PS3 system.h:1249).
     void Assert(const char *pExpression, const char *pInfo, const char *pFile, int line) const
     {

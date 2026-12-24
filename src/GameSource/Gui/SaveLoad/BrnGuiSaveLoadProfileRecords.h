@@ -28,29 +28,33 @@
 namespace BrnGuiSaveLoad
 {
     // Save-image twin of BrnProgression::CarData (0x18 stride, three-qword copy).
-    struct CarData
+    class CarData
     {
+    public:
         u64 maRaw[3];
     };
     CGS_STATIC_ASSERT((sizeof(CarData) == 0x18), "BrnGuiSaveLoad::CarData must be the 0x18 SplitArray stride");
 
     // Save-image twin of BrnProgression::LiveryData (0x18 stride, three-qword copy).
-    struct LiveryData
+    class LiveryData
     {
+    public:
         u64 maRaw[3];
     };
     CGS_STATIC_ASSERT((sizeof(LiveryData) == 0x18), "BrnGuiSaveLoad::LiveryData must be the 0x18 SplitArray stride");
 
     // Save-image twin of BrnProgression::RivalData (0x38 stride, seven-qword copy).
-    struct RivalData
+    class RivalData
     {
+    public:
         u64 maRaw[7];
     };
     CGS_STATIC_ASSERT((sizeof(RivalData) == 0x38), "BrnGuiSaveLoad::RivalData must be the 0x38 SplitArray stride");
 
     // Save-image twin of BrnProgression::ProfileEvent (0x08 stride, two-dword copy).
-    struct ProfileEvent
+    class ProfileEvent
     {
+    public:
         u32 maRaw[2];
     };
     CGS_STATIC_ASSERT((sizeof(ProfileEvent) == 0x08), "BrnGuiSaveLoad::ProfileEvent must be the 0x08 SplitArray stride");

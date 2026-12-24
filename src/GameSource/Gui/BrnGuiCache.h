@@ -50,7 +50,7 @@ namespace CgsGui { namespace ModelIO { struct InputBuffer; } }
 namespace CgsDev { struct StrStream; }            // StateLoadingHelper::AppendResourceInfo arg (by reference)
 namespace BrnResource { class ChallengeList; } // GetFreeburnChallengeList return (pointer only)
 namespace BrnGui { struct WorldDataController; }  // GetWorldDataController return (pointer only)
-namespace BrnProgression { struct ProfileEvent; } // GetProfileEvent return (pointer only)
+namespace BrnProgression { class ProfileEvent; } // GetProfileEvent return (pointer only)
 namespace BrnProgression { struct Race; }         // GetPresetRace return (pointer only; home SharedClasses/Progression/BrnRace.h)
 namespace BrnProgression { class Profile; }       // DetermineCarUnlockPending arg (pointer only; class per BrnProfile.h:208)
 namespace BrnGameState { class LandmarkIndex; }    // GetLandmarkInfoFromIndex arg (by value)

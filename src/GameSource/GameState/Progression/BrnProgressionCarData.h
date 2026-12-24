@@ -22,8 +22,9 @@
 
 namespace BrnProgression
 {
-    struct CarData
+    class CarData   // class: ARTIST 0x823696F0..0x82369988 mangle the records with V
     {
+    public:
         // DWARF BrnProfile.h:92 (UnlockType enum).
         enum UnlockType
         {

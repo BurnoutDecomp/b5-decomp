@@ -50,6 +50,10 @@
 namespace BrnGameState
 {
 
+// ARTIST 0x8202AE34, then 0x8202AE38 (DWARF h:156 and cpp:35).
+const f32 StuntManager::KF_MIN_JUMP_SPEED_MPH = 40.0f;
+static const f32 KF_JUMP_LANDING_TIME = 0.5f;
+
 namespace
 {
     // Verbatim X360-baked source path for this TU's asserts.
@@ -585,15 +589,10 @@ void StuntManager::UpdateJumps(const BrnWorld::RaceCarEntityModuleIO::RCEntityAc
         }
 
         // DWARF :832..:836. The player's direction is the way the car moves (+0x330, 0x8239D618), not the way it faces.
-        Vector3 lPlayerDir;
-        Vector3 lTriggerDir;
-        f32 lfDot;
-        bool lbEnteredJumpForwards;
-
-        lPlayerDir  = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mLinearVelocity;
-        lTriggerDir = mpLastJumpElement->GetBoxRegion()->ComputeDirection();
-        lfDot       = rw::math::vpu::Dot(lPlayerDir, lTriggerDir);
-        lbEnteredJumpForwards = (lfDot >= 0.0f);
+        Vector3 lPlayerDir  = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mLinearVelocity;
+        Vector3 lTriggerDir = mpLastJumpElement->GetBoxRegion()->ComputeDirection();
+        f32 lfDot = rw::math::vpu::Dot(lPlayerDir, lTriggerDir);
+        bool lbEnteredJumpForwards = (lfDot >= 0.0f);
 
         if (mpLastJumpElement->IsOneWay() && !lbEnteredJumpForwards)
         {
@@ -651,7 +650,7 @@ void StuntManager::UpdateJumps(const BrnWorld::RaceCarEntityModuleIO::RCEntityAc
     {
         mfJumpLandingTime = lfTimeStep + mfJumpLandingTime;
 
-        if (mbHasPlayerLeftGround && mfJumpLandingTime > 0.5f)
+        if (mbHasPlayerLeftGround && mfJumpLandingTime > KF_JUMP_LANDING_TIME)
         {
             ProcessStuntElement(lpActionQueue, true, lbIsAGameModeActive);
             ClearActiveJump();
@@ -914,11 +913,6 @@ BrnWorld::ECounty StuntManager::FindTriggersCounty(const BrnTrigger::GenericRegi
     return BrnWorld::E_COUNTY_INVALID;   // == E_COUNTY_VALID_COUNT == 5
 }
 
-// f32 KF_MIN_JUMP_SPEED_MPH (DWARF :156). The X360 take-off speed gate is |speed| < 40 mph (see
-// UpdateJumps), so the published constant is 40.0 mph.
-// FLAG: value 40.0f inferred from the UpdateJumps comparison immediate (flt_82004D0C); the rodata
-// symbol's exact stored value is not in the exports.
-const f32 StuntManager::KF_MIN_JUMP_SPEED_MPH = 40.0f;
 
 }
 

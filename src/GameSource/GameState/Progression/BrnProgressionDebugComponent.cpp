@@ -267,9 +267,7 @@ namespace BrnProgression
         s32 liWinsAddedSoFar = 0;
         for (u32 liEvent = 0; liEvent < static_cast<u32>(lpProfile->miEventCount); ++liEvent)
         {
-            CGS_ASSERT_AT(liEvent < static_cast<u32>(lpProfile->miEventCount),
-                       "luIndex < static_cast<uint32_t>(miEventCount)", CGS_ARTIST_FILE_BRNPROFILE, 3004);
-            ProfileEvent* lpEvent = &lpProfile->maEvents[liEvent];
+            ProfileEvent* lpEvent = const_cast<ProfileEvent*>(lpProfile->GetEvent(liEvent));
             const u32 luEventID = lpEvent->GetID();
             const RaceEventData* lpRaceEventData =
                 mpProgressionManager->GetProgressionData()->FindOfflineEvent(luEventID);
@@ -833,8 +831,7 @@ namespace BrnProgression
 
         for (u32 liEvent = 0; liEvent < static_cast<u32>(lpProfile->miEventCount); ++liEvent)
         {
-            CGS_ASSERT_AT(liEvent < static_cast<u32>(lpProfile->miEventCount), "luIndex < static_cast<uint32_t>(miEventCount)", CGS_ARTIST_FILE_BRNPROFILE, 3004);
-            ProfileEvent* lpEvent = &lpProfile->maEvents[liEvent];
+            ProfileEvent* lpEvent = const_cast<ProfileEvent*>(lpProfile->GetEvent(liEvent));
             const u32 luEventID = lpEvent->GetID();
 
             const RaceEventData* lpRaceEventData =
@@ -1029,8 +1026,7 @@ namespace BrnProgression
 
             for (u32 luEvent = luEventStart; luEvent < luEventEnd; ++luEvent)
             {
-                CGS_ASSERT_AT(luEvent < static_cast<u32>(lpProfile->miEventCount), "luIndex < static_cast<uint32_t>(miEventCount)", CGS_ARTIST_FILE_BRNPROFILE, 3004);
-                const ProfileEvent* lpEvent = &lpProfile->maEvents[luEvent];
+                const ProfileEvent* lpEvent = lpProfile->GetEvent(luEvent);
                 CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1615);
 
                 char lpszMedal[] = ".....";   // copied as six bytes from the literal (ARTIST 0x823722F4..0x82372314)

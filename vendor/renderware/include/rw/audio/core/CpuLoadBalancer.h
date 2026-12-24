@@ -60,7 +60,7 @@ struct CpuCycleAverager
 
     void Average(f32 value)
     {
-        mAverage = (mHistory[1] + mHistory[0] + value) * 0.33333334f; // ARTIST 0x820065E0
+        mAverage = (mHistory[0] + mHistory[1] + value) * 0.33333334f; // ARTIST 0x820065E0
         mHistory[mSlotSwitcher] = value;
         mSlotSwitcher = (mSlotSwitcher == 0) ? 1 : 0;
     }

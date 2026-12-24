@@ -1228,4 +1228,33 @@ namespace BrnGameState
         }
         return lpCarData->GetScoreData()->GetTakedownsAgainst();
     }
+
+    // Header-inline (PS3 line table h:1600..1604 and h:1620..1627, expanded in GameStateDebugComponent::RenderHUD).
+    // X360 0x82310A80. Remaining time until the deadline (mEndTime - lTime); also caches the result
+    // in mTimeRemaining and returns it by value.
+    inline const CgsSystem::Time ScoringSystem::GetModeTimeRemaining(const CgsSystem::Time& lTime)
+    {
+        CGS_ASSERT_AT(IsTimeLimitActive(), "IsTimeLimitActive()", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 1600);
+
+        mTimeRemaining = mEndTime - lTime;
+        return mTimeRemaining;
+    }
+
+    // X360 0x82310B20. True once the mode deadline has passed. The X360 body offsets lTime back by
+    // 0.99s before measuring the remaining time, then reports expired when the remaining time has
+    // fallen to zero or below. Returns false outright when no time limit is active.
+    inline bool ScoringSystem::HasModeTimeExpired(const CgsSystem::Time& lTime)
+    {
+        // DWARF's one local, `Time lCurrentTimePlusASecond` (BrnScoringSystem.h:1620), is declared first: ARTIST stores its default
+        // value before the IsTimeLimitActive test (0x82310B38..0x82310B54) and builds the zero as a temporary through the
+        // out-of-line Time(float) (0x82310BC0), before the GetModeTimeRemaining call.
+        CgsSystem::Time lCurrentTimePlusASecond;
+        if (!IsTimeLimitActive())
+        {
+            return false;
+        }
+
+        lCurrentTimePlusASecond.SetFloatVal(lTime.GetFloatVal() - 0.99f);
+        return GetModeTimeRemaining(lCurrentTimePlusASecond) <= CgsSystem::Time(0.0f);
+    }
 }

@@ -75,7 +75,7 @@ struct ProfileUpgradeTable
 // SplitArray<TSrc, TDst>  -- Profile::Serialise's save-image splitter.
 //
 // Walk liCount live progression records (lpSrc) and copy each into either the "base game"
-// run (lpBase / *lpiBaseCount) or the "DLC" run (lpDlc / *lpiDlcCount), preserving order
+// run (lpBase / lriBaseCount) or the "DLC" run (lpDlc / lriDlcCount), preserving order
 // within each run. A record is classified as DLC by BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId
 // (its packed id at +0) for the id-keyed records, or by its id threshold for events; the DLC
 // run is capped at liMaxDlcCount (asserted "liDLCIndex < liMaxDlcCount", BrnProfile.cpp:56).
@@ -84,12 +84,13 @@ struct ProfileUpgradeTable
 // intentionally left undefined.
 // ------------------------------------------------------------------------------------
 template<typename TSrc, typename TDst>
-void SplitArray(s32 liCount, const TSrc* lpSrc,
-                s32* lpiBaseCount, TDst* lpBase,
-                s32* lpiDlcCount,  TDst* lpDlc, s32 liMaxDlcCount);
+void SplitArray(s32 liCount, TSrc* lpSrc,
+                s32& lriBaseCount, TDst* lpBase,
+                s32& lriDlcCount,  TDst* lpDlc, s32 liMaxDlcCount);
 
-struct ProfileEvent
+class ProfileEvent
 {
+public:
     // DWARF BrnProfile.h:296 (Flags enum).
     enum Flags
     {
@@ -125,21 +126,21 @@ private:
 // the save-image codec TU that calls them binds to the specialisation rather than implicitly
 // instantiating the (deliberately undefined) primary template.
 template<> void SplitArray<CarData, BrnGuiSaveLoad::CarData>(
-        s32 liCount, const CarData* lpSrc,
-        s32* lpiBaseCount, BrnGuiSaveLoad::CarData* lpBase,
-        s32* lpiDlcCount,  BrnGuiSaveLoad::CarData* lpDlc, s32 liMaxDlcCount);
+        s32 liCount, CarData* lpSrc,
+        s32& lriBaseCount, BrnGuiSaveLoad::CarData* lpBase,
+        s32& lriDlcCount,  BrnGuiSaveLoad::CarData* lpDlc, s32 liMaxDlcCount);
 template<> void SplitArray<LiveryData, BrnGuiSaveLoad::LiveryData>(
-        s32 liCount, const LiveryData* lpSrc,
-        s32* lpiBaseCount, BrnGuiSaveLoad::LiveryData* lpBase,
-        s32* lpiDlcCount,  BrnGuiSaveLoad::LiveryData* lpDlc, s32 liMaxDlcCount);
+        s32 liCount, LiveryData* lpSrc,
+        s32& lriBaseCount, BrnGuiSaveLoad::LiveryData* lpBase,
+        s32& lriDlcCount,  BrnGuiSaveLoad::LiveryData* lpDlc, s32 liMaxDlcCount);
 template<> void SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(
-        s32 liCount, const RivalData* lpSrc,
-        s32* lpiBaseCount, BrnGuiSaveLoad::RivalData* lpBase,
-        s32* lpiDlcCount,  BrnGuiSaveLoad::RivalData* lpDlc, s32 liMaxDlcCount);
+        s32 liCount, RivalData* lpSrc,
+        s32& lriBaseCount, BrnGuiSaveLoad::RivalData* lpBase,
+        s32& lriDlcCount,  BrnGuiSaveLoad::RivalData* lpDlc, s32 liMaxDlcCount);
 template<> void SplitArray<ProfileEvent, BrnGuiSaveLoad::ProfileEvent>(
-        s32 liCount, const ProfileEvent* lpSrc,
-        s32* lpiBaseCount, BrnGuiSaveLoad::ProfileEvent* lpBase,
-        s32* lpiDlcCount,  BrnGuiSaveLoad::ProfileEvent* lpDlc, s32 liMaxDlcCount);
+        s32 liCount, ProfileEvent* lpSrc,
+        s32& lriBaseCount, BrnGuiSaveLoad::ProfileEvent* lpBase,
+        s32& lriDlcCount,  BrnGuiSaveLoad::ProfileEvent* lpDlc, s32 liMaxDlcCount);
 
 // BrnProgression::MugshotInfo -- one persisted gallery photo record; the element type of
 // Array<BrnProgression::MugshotInfo, 20>. N==20 and the 56-byte stride are X360-proven
@@ -1277,6 +1278,43 @@ inline f32 Profile::GetPlayerBaseDeformAmount(CgsID lCarId) const
         return lpCarData->mfUnlockDeformedAmount;
 
     return 0.0f;
+}
+
+// ARTIST 0x82354DA0, header-inline (DWARF h:837; its line 3004 is expanded in the debug component's event loops, 0x823722B0).
+inline const ProfileEvent* Profile::GetEvent(u32 luIndex) const
+{
+    CGS_ASSERT_AT(luIndex < static_cast<u32>(miEventCount),
+        "luIndex < static_cast<uint32_t>(miEventCount)",
+            "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h", 3004 /* ARTIST 0x82354DD0 */);
+    return &maEvents[luIndex];
+}
+
+// ARTIST 0x82354E10, header-inline (PS3 line table BrnProfile.h:2971..2979, expanded in UpdatePlayerMedals): every event's best
+// medal into the three out-params. ARTIST's callers keep nothing in volatile registers over the call (0x8239FE8C).
+inline u32 Profile::GetTotalWinCount(u32& lruRankWins, u32& lruNonRankWins, u32& lruSpecialEventWins) const
+{
+    lruRankWins        = 0;
+    lruNonRankWins     = 0;
+    lruSpecialEventWins = 0;
+
+    for (s32 liIndex = 0; liIndex < miEventCount; ++liIndex)
+    {
+        const ProfileEvent& lEvent = maEvents[liIndex];
+        if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_RANK_WIN))
+        {
+            ++lruRankWins;
+        }
+        else if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_NON_RANK_WIN))
+        {
+            ++lruNonRankWins;
+        }
+        else if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
+        {
+            ++lruSpecialEventWins;
+        }
+    }
+
+    return lruRankWins;
 }
 
 } // namespace BrnProgression

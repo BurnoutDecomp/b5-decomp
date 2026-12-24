@@ -314,7 +314,11 @@ namespace BrnGame
         {
             return false;
         }
-        return mnCurrentGuiPage == KN_IN_GAME_GUI_PAGE;
+        if (mnCurrentGuiPage == KN_IN_GAME_GUI_PAGE)
+        {
+            return true;
+        }
+        return false;
     }
 
     void AutoTestManager::PerfMonCpuReportCallback(const CgsDev::PerfMonCpuMonitorData& lrData, void* lpUserData)

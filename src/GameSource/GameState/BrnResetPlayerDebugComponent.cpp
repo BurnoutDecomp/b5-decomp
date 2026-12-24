@@ -43,14 +43,14 @@ namespace BrnGameState
     // ARTIST pointer tables at 0x82CDB8D4 (labels) and 0x82CDB8FC (ID prefixes).
     static const s32 KI_CAR_FILTER_COUNT = 10;
 
-    static const char* const KAPC_CAR_FILTER_STRINGS[KI_CAR_FILTER_COUNT] =
+    static const char* KAPC_CAR_FILTER_STRINGS[KI_CAR_FILTER_COUNT] =
     {
         "All cars",   // filter 0 (X360 off_82CDB8D4[0])
         "Race cars", "Traffic cars", "US race cars", "Euro race cars", "Asian race cars",
         "Special race cars", "US Trophy race cars", "Euro Trophy race cars", "Asian Trophy race cars",
     };
 
-    static const char* const KAPC_CAR_FILTER_PREFIXES[KI_CAR_FILTER_COUNT] =
+    static const char* KAPC_CAR_FILTER_PREFIXES[KI_CAR_FILTER_COUNT] =
     {
         "",   // filter 0: no prefix -> every car passes (X360 off_82CDB8FC[0])
         "P", "T", "PUS", "PEU", "PAS",

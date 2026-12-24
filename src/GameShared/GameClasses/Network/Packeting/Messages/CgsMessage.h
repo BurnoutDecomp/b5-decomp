@@ -146,16 +146,11 @@ namespace CgsNetwork
         ::EMessageType GetType() const       { return static_cast<::EMessageType>(mi8Type); }
         u16  GetU16Frame() const            { return mu16Frame; }
         bool IsMessageValid() const         { return (mx8Flags & KX8_FLAGS_VALID) != 0; }
-        // UNRESOLVED DIFFERENCE (net r48-r51). DWARF CgsMessage.h:696 / :717 declare IsAck / IsNack as bool accessors
-        // header-inline, mx8Flags a uint8_t (h:983), KX8_FLAGS_* plain uint8_t constants (h:10..19); ARTIST keeps no
-        // copy. ARTIST's NetworkPlayer::ReceiveAckOrNack 0x82872480, CheckForNack 0x8289A890 and ReceiveMessage
-        // 0x8289B670 read each flag as a 0/1 value (rlwinm r10,r11,30,31,31 / 29,31,31, CheckForNack then clrlwi 24),
-        // where the XDK tests the bit in place (rlwinm r10,r11,0,29,29) for every form tried: mask != 0, == mask,
-        // (f >> 2) & 1, (f & 4) >> 2 [== 1], ternary, !!, static_cast<bool>, a bool local, a u32 copy, a u8:1
-        // bit-field, > 0, (f / ACK) % 2. The last two change the size. The original source shape is not recovered;
-        // the mask form stays (the faithful reading of the DWARF declaration). STUCK 77.5 / 86.9 / 76.0.
-        bool IsAck() const                  { return (mx8Flags & KX8_FLAGS_ACK) != 0; }
-        bool IsNack() const                 { return (mx8Flags & KX8_FLAGS_NACK) != 0; }
+        // DWARF CgsMessage.h:696 / :717, header-inline. The two returns make the 0/1 value ARTIST tests (rlwinm r10,r11,30,31,31 /
+        // 29,31,31 in ReceiveAckOrNack 0x82872480, CheckForNack 0x8289A890 and ReceiveMessage 0x8289B670); `return (f & X) != 0`
+        // is folded to a test of the bit in place.
+        bool IsAck() const                  { if (mx8Flags & KX8_FLAGS_ACK) return true; return false; }
+        bool IsNack() const                 { if (mx8Flags & KX8_FLAGS_NACK) return true; return false; }
         // DWARF CgsMessage.h:838 (header-inline, no ARTIST copy); defined after UInt16IsLargerWrapped below.
         bool IsNewerThan(u16 lu16Frame) const;
         void SetMessageValid()              { mx8Flags |=  KX8_FLAGS_VALID; }

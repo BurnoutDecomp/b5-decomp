@@ -49,33 +49,6 @@ u64 RaceEventData::GetEventInstanceId() const
 }
 
 // ---------------------------------------------------------------------------------------------
-// [stuntrace waveB MOUNT-CLOSURE round, 2026-08-26] The two start-grid rival counts. Both were
-// declare-only ("their backing fields are not in this minimal slice"); the fields are carved now,
-// so these are plain named reads of bytes +0xEE / +0xEF -- see the accessor banner in the header
-// for the DWARF lines, the transcoder run and, decisively, RaceMode::Start @0x82330018's own
-// `lbz r11, 0xEE(r23)` / `lbz r11, 0xEF(r23)`.
-//
-// Bodied here rather than inline for the same reason GetMode / GetOnlineMode above are: the X360
-// inlines them at every call site (no standalone symbol in the ledger), and this file is where
-// this record's inlined-on-console reads already live. No assert on either -- the console has
-// none, and neither byte is indexed.
-// ---------------------------------------------------------------------------------------------
-
-// The rivals placed on the grid at the lights. RaceMode::Start clamps this against the per-rank
-// ProgressionRankData::GetRaceRivalsNumber (rank+0x5C) before writing the grid.
-u8 RaceEventData::GetStartRivalCount() const
-{
-    return mu8StartRivalCount;
-}
-
-// The rivals joined mid-event. RaceMode::Start adds it to the start count to get the mode's total
-// opponent count (`add r11,r11,r10` @0x82330420, stored at params+0xBC).
-u8 RaceEventData::GetAddRivalCount() const
-{
-    return mu8AddRivalCount;
-}
-
-// ---------------------------------------------------------------------------------------------
 // ⛔ EventJunction::GetEventId / EventJunction::GetId -- DELETED 2026-08-27.
 //
 // The RETIRE-WHEN below is discharged: DriveThruManager::UnlockCarChallengeForCar, their only

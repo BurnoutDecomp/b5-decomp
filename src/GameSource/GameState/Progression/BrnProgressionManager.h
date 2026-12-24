@@ -35,7 +35,7 @@ namespace BrnWorld { namespace RaceCarEntityModuleIO { struct RCEntityActiveRace
 // to avoid a struct/class mismatch (C4099).
 namespace BrnTrigger { struct TriggerData; }
 
-namespace BrnProgression  { struct CarData; struct ProgressionData; }
+namespace BrnProgression  { class CarData; struct ProgressionData; }
 namespace BrnGameState    { class AchievementManagerBase; }
 // [stuntrace waveB / agent 10] the event-finish progression writer's two foreign types.
 // Both are POINTER-ONLY here (BrnTrainingManager.h itself includes THIS header, so pulling it
@@ -421,10 +421,10 @@ public:
 
     // The loaded ProgressionData resource (the event-junction table UnlockCarChallengeForCar walks).
     // DWARF h:415, header-inline: no ARTIST copy; StreetManager::FindRivalsByDistrict 0x82336378
-    // inlines the HasMemoryResource test and the operator-> call.
+    // inlines the IsNull test and the operator-> call.
     const ProgressionData* GetProgressionData() const
     {
-        if (!mpProgressionData.HasMemoryResource())
+        if (mpProgressionData.IsNull())
         {
             return 0;
         }
@@ -840,7 +840,9 @@ public:
 
     // X360 0x823635C0. True when the player already owns lCarId (linear scan of the embedded Profile's
     // owned-car list). Routes through the named Profile car accessors.
-    bool IsCarUnlocked(CgsID lCarId) const;
+    // DWARF h:381, header-inline (no .cpp dump defines it; PS3 expands it everywhere): the car scan is Profile::FindCar,
+    // expanded at 0x823635C0..0x82363628 (count at Profile+0x26C, records from +0x280, stride 0x18, no assert).
+    bool IsCarUnlocked(CgsID lCarId) const { return mProfile.FindCar(lCarId) != 0; }
 
     // RepairUnlockedVehicle(CgsID) (X360 0x82363630) is declared once above (the DriveThruManager
     // additive grow); its body is reconstructed in this TU's .cpp.

@@ -221,11 +221,11 @@ void Voice::ExpelImmediate(ExpelReason reason)
     if (mucState != 2)
     {
         mucExpelImmediate = static_cast<u8>(reason);
+        mucState = 2;
         miLastFrameCpuTicks = 0;
         mfAverageCpuTicks = 0.0f;
         mafCpuTickHistory[0] = 0.0f;
         mafCpuTickHistory[1] = 0.0f;
-        mucState = 2;
 
         // ARTIST 0x82B6E0A0 reloads the stage count each pass and compares unsigned.
         for (u32 i = 0; i < mucNumStages; ++i)

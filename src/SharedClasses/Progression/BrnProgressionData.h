@@ -125,7 +125,7 @@ struct ProgressionData
     {
         CGS_ASSERT_AT(luIndex < muPersonalityCount, "luIndex < muPersonalityCount",
                       BRN_PROGRESSION_ARTIST_HEADER, 497);
-        return &GetPersonalities()[luIndex];
+        return &mpaPersonalities[luIndex];
     }
 
     // X360 0x82676820. Blends the ahead/behind graphs of two AI-balance entries and
@@ -177,14 +177,14 @@ struct ProgressionData
     {
         CGS_ASSERT_AT(luEventJunctionIndex < GetEventJunctionCount(), "luEventJunctionIndex < GetEventJunctionCount()",
                       BRN_PROGRESSION_ARTIST_HEADER, 386);   // 0x823868F8, DriveThruManager::UnlockCarChallengeForCar
-        return &GetEventJunctions()[luEventJunctionIndex];
+        return &mpaEventJunctions[luEventJunctionIndex];
     }
     // DWARF BrnProgressionData.h:99, header-inline: GameStateModule::CheckForAllEventsOfATypeFound carries its line 410 (0x82382388).
     const RaceEventData* GetOfflineEvent(u32 luEventJunctionIndex) const
     {
         CGS_ASSERT_AT(luEventJunctionIndex < GetEventJunctionCount(), "luEventJunctionIndex < GetEventJunctionCount()",
                       BRN_PROGRESSION_ARTIST_HEADER, 410);
-        return GetEventJunctions()[luEventJunctionIndex].GetOfflineEvent();
+        return mpaEventJunctions[luEventJunctionIndex].GetOfflineEvent();
     }
 
     // ---- Other X360-attested methods this header owns (bodies are separate TUs) ------------
@@ -218,7 +218,7 @@ struct ProgressionData
     {
         CGS_ASSERT_AT(luIndex < muPlayerCarIdCount, "luIndex < muPlayerCarIdCount",
                       BRN_PROGRESSION_ARTIST_HEADER, 310);
-        return TableFromSlot<CgsID>(muaPlayerCarIds)[luIndex];
+        return mpaPlayerCarIds[luIndex];
     }
     const RaceEventData* FindOfflineEvent(u32 luEventID) const
     {
@@ -276,50 +276,41 @@ private:
     // ========================================================================================
     u32 muVersionNumber;         // 0x00  (DWARF :249)  word 0
     u32 muSize;                  // 0x04  (DWARF :250)  word 1
-    u32 muaPlayerCarIds;         // 0x08  (DWARF :252)  word 2   CgsID[]
+    CgsID* mpaPlayerCarIds;      // 0x08  (DWARF :252)  word 2   CgsID[]
     u32 muPlayerCarIdCount;      // 0x0C  (DWARF :253)  word 3
 
-    u32 muaProgressionRanks;     // 0x10  (DWARF :255)  word 4   ProgressionRankData[]
+    ProgressionRankData* mpaProgressionRanks; // 0x10  (DWARF :255)  word 4   ProgressionRankData[]
     u32 muProgressionRankCount;  // 0x14  (DWARF :256)  word 5
 
-    u32 muaEventJunctions;       // 0x18  (DWARF :258)  word 6   EventJunction[]
+    EventJunction* mpaEventJunctions; // 0x18  (DWARF :258)  word 6   EventJunction[]
     u32 muEventJunctionCount;    // 0x1C  (DWARF :259)  word 7
 
-    u32 muaEvents;               // 0x20  (DWARF :261)  word 8   RaceEventData[]
+    RaceEventData* mpaEvents;    // 0x20  (DWARF :261)  word 8   RaceEventData[]
     u32 muEventCount;            // 0x24  (DWARF :262)  word 9
 
-    u32 muaRivals;               // 0x28  (DWARF :264)  word 10  Rival[]
+    Rival* mpaRivals;            // 0x28  (DWARF :264)  word 10  Rival[]
     s32 miRivalCount;            // 0x2C  (DWARF :265)  word 11
 
-    u32 muaAIBalances;           // 0x30  (DWARF :267)  word 12  OpponentBalanceData[]
+    OpponentBalanceData* mpaAIBalances; // 0x30  (DWARF :267)  word 12  OpponentBalanceData[]
     u32 muAIBalanceCount;        // 0x34  (DWARF :268)  word 13
 
-    u32 muaPersonalities;        // 0x38  (DWARF :270)  word 14  EventRacerPersonality[]
+    EventRacerPersonality* mpaPersonalities; // 0x38  (DWARF :270)  word 14  EventRacerPersonality[]
     u32 muPersonalityCount;      // 0x3C  (DWARF :271)  word 15
 
-    u32 muaTrophyUnlocks;        // 0x40  (DWARF :273)  word 16  TrophyUnlockData[]
+    TrophyUnlockData* mpaTrophyUnlocks; // 0x40  (DWARF :273)  word 16  TrophyUnlockData[]
     u32 muTrophyUnlockCount;     // 0x44  (DWARF :274)  word 17
 
-    u32 muaCarOpponentSet;       // 0x48  (DWARF :276)  word 18  CarOpponentSet[]
+    CarOpponentSet* mpaCarOpponentSet; // 0x48  (DWARF :276)  word 18  CarOpponentSet[]
     u32 muCarOpponentsCount;     // 0x4C  (DWARF :277)  word 19
 
-    // Serialised slot -> host address. Post-FixUp each slot holds the absolute address of its
-    // table; the GameData heap is carved below 4 GB, which is the same guarantee
-    // VehicleListResource::GetEntry and the ICE take dictionary already rely on.
-    template <typename T>
-    static T* TableFromSlot(u32 luSlot)
-    {
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(luSlot));
-    }
-
-    ProgressionRankData*   GetProgressionRanks() const { return TableFromSlot<ProgressionRankData>(muaProgressionRanks); }
-    EventJunction*         GetEventJunctions() const   { return TableFromSlot<EventJunction>(muaEventJunctions); }
-    RaceEventData*         GetEvents() const           { return TableFromSlot<RaceEventData>(muaEvents); }
-    Rival*                 GetRivals() const           { return TableFromSlot<Rival>(muaRivals); }
-    OpponentBalanceData*   GetAIBalances() const       { return TableFromSlot<OpponentBalanceData>(muaAIBalances); }
-    EventRacerPersonality* GetPersonalities() const    { return TableFromSlot<EventRacerPersonality>(muaPersonalities); }
-    TrophyUnlockData*      GetTrophyUnlocks() const    { return TableFromSlot<TrophyUnlockData>(muaTrophyUnlocks); }
-    CarOpponentSet*        GetCarOpponentSets() const  { return TableFromSlot<CarOpponentSet>(muaCarOpponentSet); }
+    ProgressionRankData*   GetProgressionRanks() const { return mpaProgressionRanks; }
+    EventJunction*         GetEventJunctions() const   { return mpaEventJunctions; }
+    RaceEventData*         GetEvents() const           { return mpaEvents; }
+    Rival*                 GetRivals() const           { return mpaRivals; }
+    OpponentBalanceData*   GetAIBalances() const       { return mpaAIBalances; }
+    EventRacerPersonality* GetPersonalities() const    { return mpaPersonalities; }
+    TrophyUnlockData*      GetTrophyUnlocks() const    { return mpaTrophyUnlocks; }
+    CarOpponentSet*        GetCarOpponentSets() const  { return mpaCarOpponentSet; }
 };
 
 // DecFIGS BrnProgressionData.h:482–483. ARTIST inlines the same range check at 0x8267686C and 0x8267689C.

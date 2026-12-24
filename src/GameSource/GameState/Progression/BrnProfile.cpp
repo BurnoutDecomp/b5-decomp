@@ -1284,19 +1284,6 @@ s32 Profile::GetTotalCarsToShutDown() const
     return liTotal;
 }
 
-// ====================================================================================
-// Profile::GetEvent  @ 0x82354DA0
-// Checked indexed access into the discovered-event records.
-// ====================================================================================
-const ProfileEvent* Profile::GetEvent(u32 luIndex) const
-{
-    CGS_ASSERT_AT(luIndex < static_cast<u32>(miEventCount),
-        "luIndex < static_cast<uint32_t>(miEventCount)",
-            CGS_ARTIST_FILE_BRNPROFILE, 3004 /* ARTIST 0x82354DD0 */);
-
-
-    return &maEvents[luIndex];
-}
 
 // ====================================================================================
 // Profile::GetMedalAchievedForEventWithID  @ 0x82354EB0
@@ -1321,38 +1308,6 @@ s32 Profile::GetMedalAchievedForEventWithID(s32 liEventID) const
         }
     }
     return -1;
-}
-
-// ====================================================================================
-// Profile::GetTotalWinCount  @ 0x82354E10
-// Tally every event's best medal into the three out-params (rank win beats non-rank win
-// beats special-event win, mirroring the X360's else-if chain) and return the rank-win
-// count.
-// ====================================================================================
-u32 Profile::GetTotalWinCount(u32& lruRankWins, u32& lruNonRankWins, u32& lruSpecialEventWins) const
-{
-    lruRankWins        = 0;
-    lruNonRankWins     = 0;
-    lruSpecialEventWins = 0;
-
-    for (s32 liIndex = 0; liIndex < miEventCount; ++liIndex)
-    {
-        const ProfileEvent& lEvent = maEvents[liIndex];
-        if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_RANK_WIN))
-        {
-            ++lruRankWins;
-        }
-        else if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_NON_RANK_WIN))
-        {
-            ++lruNonRankWins;
-        }
-        else if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
-        {
-            ++lruSpecialEventWins;
-        }
-    }
-
-    return lruRankWins;
 }
 
 // Profile::GetPlayerBaseDeformAmount (0x8230FBA8) is header-inline now: see BrnProfile.h.
@@ -1676,30 +1631,31 @@ void Profile::RemoveEventScoreToUpload(CgsID lEventId)
 // ------------------------------------------------------------------------------------
 template<>
 void SplitArray<CarData, BrnGuiSaveLoad::CarData>(
-        s32 liCount, const CarData* lpSrc,
-        s32* lpiBaseCount, BrnGuiSaveLoad::CarData* lpBase,
-        s32* lpiDlcCount,  BrnGuiSaveLoad::CarData* lpDlc, s32 liMaxDlcCount)
+        s32 liCount, CarData* lpSrc,
+        s32& lriBaseCount, BrnGuiSaveLoad::CarData* lpBase,
+        s32& lriDlcCount,  BrnGuiSaveLoad::CarData* lpDlc, s32 liMaxDlcCount)
 {
     s32 liBaseIndex = 0;
     s32 liDlcIndex  = 0;
 
     for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(lpSrc[liIndex]))
+        const CarData* lpItem = &lpSrc[liIndex];
+        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(*lpItem))
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
-            lpDlc[liDlcIndex] = reinterpret_cast<const BrnGuiSaveLoad::CarData&>(lpSrc[liIndex]);
+            lpDlc[liDlcIndex] = *reinterpret_cast<const BrnGuiSaveLoad::CarData*>(lpItem);
             ++liDlcIndex;
         }
         else
         {
-            lpBase[liBaseIndex] = reinterpret_cast<const BrnGuiSaveLoad::CarData&>(lpSrc[liIndex]);
+            lpBase[liBaseIndex] = *reinterpret_cast<const BrnGuiSaveLoad::CarData*>(lpItem);
             ++liBaseIndex;
         }
     }
 
-    *lpiBaseCount = liBaseIndex;
-    *lpiDlcCount  = liDlcIndex;
+    lriBaseCount = liBaseIndex;
+    lriDlcCount  = liDlcIndex;
 }
 
 // ------------------------------------------------------------------------------------
@@ -1709,30 +1665,31 @@ void SplitArray<CarData, BrnGuiSaveLoad::CarData>(
 // ------------------------------------------------------------------------------------
 template<>
 void SplitArray<LiveryData, BrnGuiSaveLoad::LiveryData>(
-        s32 liCount, const LiveryData* lpSrc,
-        s32* lpiBaseCount, BrnGuiSaveLoad::LiveryData* lpBase,
-        s32* lpiDlcCount,  BrnGuiSaveLoad::LiveryData* lpDlc, s32 liMaxDlcCount)
+        s32 liCount, LiveryData* lpSrc,
+        s32& lriBaseCount, BrnGuiSaveLoad::LiveryData* lpBase,
+        s32& lriDlcCount,  BrnGuiSaveLoad::LiveryData* lpDlc, s32 liMaxDlcCount)
 {
     s32 liBaseIndex = 0;
     s32 liDlcIndex  = 0;
 
     for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(lpSrc[liIndex])))
+        const LiveryData* lpItem = &lpSrc[liIndex];
+        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(*reinterpret_cast<const CarData*>(lpItem)))
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
-            lpDlc[liDlcIndex] = reinterpret_cast<const BrnGuiSaveLoad::LiveryData&>(lpSrc[liIndex]);
+            lpDlc[liDlcIndex] = *reinterpret_cast<const BrnGuiSaveLoad::LiveryData*>(lpItem);
             ++liDlcIndex;
         }
         else
         {
-            lpBase[liBaseIndex] = reinterpret_cast<const BrnGuiSaveLoad::LiveryData&>(lpSrc[liIndex]);
+            lpBase[liBaseIndex] = *reinterpret_cast<const BrnGuiSaveLoad::LiveryData*>(lpItem);
             ++liBaseIndex;
         }
     }
 
-    *lpiBaseCount = liBaseIndex;
-    *lpiDlcCount  = liDlcIndex;
+    lriBaseCount = liBaseIndex;
+    lriDlcCount  = liDlcIndex;
 }
 
 // ------------------------------------------------------------------------------------
@@ -1741,30 +1698,31 @@ void SplitArray<LiveryData, BrnGuiSaveLoad::LiveryData>(
 // ------------------------------------------------------------------------------------
 template<>
 void SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(
-        s32 liCount, const RivalData* lpSrc,
-        s32* lpiBaseCount, BrnGuiSaveLoad::RivalData* lpBase,
-        s32* lpiDlcCount,  BrnGuiSaveLoad::RivalData* lpDlc, s32 liMaxDlcCount)
+        s32 liCount, RivalData* lpSrc,
+        s32& lriBaseCount, BrnGuiSaveLoad::RivalData* lpBase,
+        s32& lriDlcCount,  BrnGuiSaveLoad::RivalData* lpDlc, s32 liMaxDlcCount)
 {
     s32 liBaseIndex = 0;
     s32 liDlcIndex  = 0;
 
     for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(lpSrc[liIndex])))
+        const RivalData* lpItem = &lpSrc[liIndex];
+        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(*reinterpret_cast<const CarData*>(lpItem)))
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
-            lpDlc[liDlcIndex] = reinterpret_cast<const BrnGuiSaveLoad::RivalData&>(lpSrc[liIndex]);
+            lpDlc[liDlcIndex] = *reinterpret_cast<const BrnGuiSaveLoad::RivalData*>(lpItem);
             ++liDlcIndex;
         }
         else
         {
-            lpBase[liBaseIndex] = reinterpret_cast<const BrnGuiSaveLoad::RivalData&>(lpSrc[liIndex]);
+            lpBase[liBaseIndex] = *reinterpret_cast<const BrnGuiSaveLoad::RivalData*>(lpItem);
             ++liBaseIndex;
         }
     }
 
-    *lpiBaseCount = liBaseIndex;
-    *lpiDlcCount  = liDlcIndex;
+    lriBaseCount = liBaseIndex;
+    lriDlcCount  = liDlcIndex;
 }
 
 // ------------------------------------------------------------------------------------
@@ -1775,30 +1733,31 @@ void SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(
 // ------------------------------------------------------------------------------------
 template<>
 void SplitArray<ProfileEvent, BrnGuiSaveLoad::ProfileEvent>(
-        s32 liCount, const ProfileEvent* lpSrc,
-        s32* lpiBaseCount, BrnGuiSaveLoad::ProfileEvent* lpBase,
-        s32* lpiDlcCount,  BrnGuiSaveLoad::ProfileEvent* lpDlc, s32 liMaxDlcCount)
+        s32 liCount, ProfileEvent* lpSrc,
+        s32& lriBaseCount, BrnGuiSaveLoad::ProfileEvent* lpBase,
+        s32& lriDlcCount,  BrnGuiSaveLoad::ProfileEvent* lpDlc, s32 liMaxDlcCount)
 {
     s32 liBaseIndex = 0;
     s32 liDlcIndex  = 0;
 
     for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        if (lpSrc[liIndex].GetID() > 0x975E0u)
+        const ProfileEvent* lpItem = &lpSrc[liIndex];
+        if (lpItem->GetID() > 0x975E0u)
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
-            lpDlc[liDlcIndex] = reinterpret_cast<const BrnGuiSaveLoad::ProfileEvent&>(lpSrc[liIndex]);
+            lpDlc[liDlcIndex] = *reinterpret_cast<const BrnGuiSaveLoad::ProfileEvent*>(lpItem);
             ++liDlcIndex;
         }
         else
         {
-            lpBase[liBaseIndex] = reinterpret_cast<const BrnGuiSaveLoad::ProfileEvent&>(lpSrc[liIndex]);
+            lpBase[liBaseIndex] = *reinterpret_cast<const BrnGuiSaveLoad::ProfileEvent*>(lpItem);
             ++liBaseIndex;
         }
     }
 
-    *lpiBaseCount = liBaseIndex;
-    *lpiDlcCount  = liDlcIndex;
+    lriBaseCount = liBaseIndex;
+    lriDlcCount  = liDlcIndex;
 }
 
 // ------------------------------------------------------------------------------------
@@ -2292,33 +2251,33 @@ void Profile::Serialise(BrnGuiSaveLoad::Profile* lpImage,
     // a copy-paste of the car/livery cap. Kept verbatim -- the cap is the console's.
     SplitArray<CarData, BrnGuiSaveLoad::CarData>(
         miCarCount, maCars,
-        ImageObjectAt<s32>(lpaImage, SaveImage::KU_CAR_COUNT),
+        *ImageObjectAt<s32>(lpaImage, SaveImage::KU_CAR_COUNT),
         ImageObjectAt<BrnGuiSaveLoad::CarData>(lpaImage, SaveImage::KU_CARS),
-        ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_CAR_COUNT),
+        *ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_CAR_COUNT),
         ImageObjectAt<BrnGuiSaveLoad::CarData>(lpaImageDLC, SaveImageDLC1::KU_DLC_CARS),
         SaveImageDLC1::KI_MAX_DLC_CARS);
 
     SplitArray<LiveryData, BrnGuiSaveLoad::LiveryData>(
         miLiveryDataCount, maLiveryChoices,
-        ImageObjectAt<s32>(lpaImage, SaveImage::KU_LIVERY_COUNT),
+        *ImageObjectAt<s32>(lpaImage, SaveImage::KU_LIVERY_COUNT),
         ImageObjectAt<BrnGuiSaveLoad::LiveryData>(lpaImage, SaveImage::KU_LIVERIES),
-        ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_LIVERY_COUNT),
+        *ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_LIVERY_COUNT),
         ImageObjectAt<BrnGuiSaveLoad::LiveryData>(lpaImageDLC, SaveImageDLC1::KU_DLC_LIVERIES),
         SaveImageDLC1::KI_MAX_DLC_LIVERIES);
 
     SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(
         miRivalCount, maRivals,
-        ImageObjectAt<s32>(lpaImage, SaveImage::KU_RIVAL_COUNT),
+        *ImageObjectAt<s32>(lpaImage, SaveImage::KU_RIVAL_COUNT),
         ImageObjectAt<BrnGuiSaveLoad::RivalData>(lpaImage, SaveImage::KU_RIVALS),
-        ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_RIVAL_COUNT),
+        *ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_RIVAL_COUNT),
         ImageObjectAt<BrnGuiSaveLoad::RivalData>(lpaImageDLC, SaveImageDLC1::KU_DLC_RIVALS),
         SaveImageDLC1::KI_MAX_DLC_RIVALS);
 
     SplitArray<ProfileEvent, BrnGuiSaveLoad::ProfileEvent>(
         miEventCount, maEvents,
-        ImageObjectAt<s32>(lpaImage, SaveImage::KU_EVENT_COUNT),
+        *ImageObjectAt<s32>(lpaImage, SaveImage::KU_EVENT_COUNT),
         ImageObjectAt<BrnGuiSaveLoad::ProfileEvent>(lpaImage, SaveImage::KU_EVENTS),
-        ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_EVENT_COUNT),
+        *ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_EVENT_COUNT),
         ImageObjectAt<BrnGuiSaveLoad::ProfileEvent>(lpaImageDLC, SaveImageDLC1::KU_DLC_EVENTS),
         SaveImageDLC1::KI_MAX_DLC_EVENTS);
 

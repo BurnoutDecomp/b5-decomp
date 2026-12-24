@@ -23,6 +23,7 @@
 #include "rw/audio/core/Profiler.h"     // rw::audio::core::Profiler
 #include "rw/audio/core/Decoder.h"
 #include "rw/audio/core/DecoderRegistry.h" // DecoderRegistry (Release frees it via its +0x0C back-pointer)
+#include "rw/audio/core/EncoderRegistry.h" // EncoderRegistry (freed the same way)
 #include "rw/audio/core/EaXmaDec.h"        // EaXmaDec::DeallocateResources (nullary; the XMA contexts)
 // (2026-08-25, faithful-audio-engine phase A: the SDKs/EATech X360-aligned
 // eathread_mutex.h is DECLARATION-ONLY -- its Mutex bodies have no TU -- while the
@@ -583,17 +584,7 @@ void System::Release(System *self)
 
     EncoderRegistry *encoderRegistry = self->mpEncoderRegistry;
     if (encoderRegistry)
-    {
-        // FLAG (semantic parity, not a literal transcription): the asm walks
-        // encoderRegistry->mpSystem (@+0x0C, the same shape as DecoderRegistry) to reach
-        // the allocator. EncoderRegistry is forward-declared only (PlugIn.h) -- it has no
-        // reconstructed layout yet -- so that member is not reachable by name, and a raw
-        // +0x0C cast would be an offset hack. Every registry's back-pointer is this very
-        // System by construction (CreateInstance is the only producer), so the System's own
-        // allocator is the identical object. Re-point this at
-        // `encoderRegistry->mpSystem->mpAllocator` when the EncoderRegistry layout is homed.
-        self->mpAllocator->Free(encoderRegistry, 0);
-    }
+        encoderRegistry->mpSystem->mpAllocator->Free(encoderRegistry, 0);
 
     // Release dispatches through the profiler's original virtual interface.
     Profiler *profiler = self->mpProfiler;

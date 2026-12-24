@@ -69,9 +69,10 @@ static const f32 KF_ON_TAIL_DISTANCE  = 20.0f;
 static const f32 KF_ON_TAIL_MIN_SPEED = 50.0f;
 static const f32 KF_TIME_FOR_START_RACE_ACTION   = 0.35f;   // 0x82029F20
 static const f32 KF_TIME_FOR_START_CRASH_MODE_ACTION = 0.01f;   // 0x82029F24
-// KF_MINIMUM_TIME_BETWEEN_SHOWTIME_ATTEMPTS (2.0, 0x82029F28) and KF_MAX_SPEED_FOR_EVENT_INFO_MPH (40.0, 0x82029F2C)
-// sit between these in ARTIST (DWARF cpp:146/:147), but no function of the image reads either address: an unreferenced
-// static is not emitted by the XDK, so they are left undeclared.
+// DWARF cpp:146 / :147. The XDK emits a static only when the source names it, and loads another word of the same value when it
+// pools them: no function reads these two addresses, but their words are in ARTIST's run.
+static const f32 KF_MINIMUM_TIME_BETWEEN_SHOWTIME_ATTEMPTS = 2.0f;   // 0x82029F28
+static const f32 KF_MAX_SPEED_FOR_EVENT_INFO_MPH = 40.0f;   // 0x82029F2C
 static const f32 KF_MAX_SPEED_FOR_START_RACE_MPH = 30.0f;   // 0x82029F30
 #define CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 // ----------------------------------------------------------------------------
@@ -176,7 +177,7 @@ void GameStateModule::Construct()
     mbToggleShowtimeBehaviour = false;
     mfTimeSpentDoingCrashStartAction = KF_TIME_FOR_START_CRASH_MODE_ACTION;
     mbIsUpdating = false;
-    mfTimeSinceLastCrashMode = 2.0f;
+    mfTimeSinceLastCrashMode = KF_MINIMUM_TIME_BETWEEN_SHOWTIME_ATTEMPTS;
     muDebugSigTDRegionIndex = 0;
     mfSimTimeStep = 0.0f;
     meShowtimeBehaviour = static_cast<EShowtimeBehaviour>(2);
@@ -2147,8 +2148,7 @@ void GameStateModule::ProcessContacts(const GameStateModuleIO::PostWorldInputBuf
 
         CrashModeScoring* lpCrashScorer = mModeManager.GetScoringSystem()->GetCrashScorer();
         // ARTIST 0x8236BD1C..0x8236BD30: online, the second stunt scorer (scoring system +0x2620).
-        StuntModeScoring* lpStuntScorer = IsOnlineGameMode() ? mModeManager.GetScoringSystem()->GetOnlineStuntScorer()
-                                                             : mModeManager.GetScoringSystem()->GetStuntScorer();
+        StuntModeScoring* lpStuntScorer = mModeManager.GetScoringSystem()->GetStuntScorer(IsOnlineGameMode());
         CGS_ASSERT_AT(lpCrashScorer != 0, "lpCrashScorer != NULL", CGS_ARTIST_FILE, 6760);
         CGS_ASSERT_AT(lpStuntScorer != 0, "lpStuntScorer != NULL", CGS_ARTIST_FILE, 6761);
 
@@ -3319,7 +3319,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
     const bool lbJunctionPopupConditions =
         mbJunctionNewlyDiscovered ||
         !lpInput->GetControllerInput()->mbAcceleratePressed ||
-        (lpPlayerRaceCarState->mfSpeedMPH < 40.0f) ||
+        (lpPlayerRaceCarState->mfSpeedMPH < KF_MAX_SPEED_FOR_EVENT_INFO_MPH) ||
         lbPlayerIsInCorrectCarForSpecialEvent;
 
     if (mTriggerQueryManager.IsPlayerInTrafficLightRegion() &&
@@ -4156,7 +4156,7 @@ void GameStateModule::OnModeEnd(bool lbResetState)
 
     if (mModeManager.IsShowtimeGameMode())
     {
-        mfTimeSinceLastCrashMode        = 2.0f;
+        mfTimeSinceLastCrashMode        = KF_MINIMUM_TIME_BETWEEN_SHOWTIME_ATTEMPTS;
         mShowtimePendingTrafficIndexStack.Clear();
         muShowtimeRequestedTrafficIndex = 0xFFFFu;
     }

@@ -26,7 +26,7 @@
 //   +0x70..+0x78 the nine trailing bool flags (see members below)
 
 namespace BrnGameState     { class GameStateModule; class TriggerQueryManager; }
-namespace BrnProgression   { class ProgressionManager; struct CarData; }
+namespace BrnProgression   { class ProgressionManager; class CarData; }
 namespace BrnResource      { struct VehicleList; class WheelList; }
 namespace BrnTrigger       { struct SpawnLocation; }
 

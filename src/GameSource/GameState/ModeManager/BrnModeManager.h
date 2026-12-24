@@ -478,8 +478,7 @@ public:
     void OnDriveThruRepairAvailable();                             // FLAG: X360 vtbl+0x64 hook; name is conservative (DriveThruManager TU)
 
     GameStateModuleIO::EGameModeType GetCurrentGameModeType() const { return meCurrentGameModeType; }
-    const GameMode* GetCurrentGameMode() const                      { return mpCurrentGameMode; }
-    GameMode*       GetCurrentGameMode()                            { return mpCurrentGameMode; }
+    GameMode*       GetCurrentGameMode() const                      { return mpCurrentGameMode; }   // DWARF: this one overload
 
     // DWARF :522 -- the embedded current-mode parameter block. HEADER INLINE on the X360: every
     // reader folds it to `ldx this+0x8BE0` (== &mCurrentGameModeParams + muFlags @0x860), e.g.

@@ -204,6 +204,8 @@ namespace CgsResource
         inline ResourcePtr<Type>& operator=(const ResourceHandle& lrHandle);
 
         bool HasMemoryResource() const { return mResourceMemory.m_baseResources[0] != 0; }
+        // Name ours (as ResourceHandle::IsNull; no build names it). ARTIST builds the bool before testing it: 0x82336388, 0x823A0904, 0x82386868.
+        bool IsNull() const { if (mResourceMemory.m_baseResources[0] == 0) return true; return false; }
 
         inline Type* operator->();
         inline const Type* operator->() const;
@@ -219,8 +221,6 @@ namespace CgsResource
         inline bool operator!=(const BaseResourcePtr& lrOther) const;
         inline bool operator!=(const ResourceHandle& lrHandle) const;
     };
-
-
 
 
 

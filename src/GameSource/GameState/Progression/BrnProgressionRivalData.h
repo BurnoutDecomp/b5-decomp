@@ -16,8 +16,9 @@
 
 namespace BrnProgression
 {
-    struct RivalData
+    class RivalData   // class: ARTIST 0x823696F0..0x82369988 mangle the records with V
     {
+    public:
         // DWARF BrnProfile.h:195 (EState enum).
         enum EState
         {

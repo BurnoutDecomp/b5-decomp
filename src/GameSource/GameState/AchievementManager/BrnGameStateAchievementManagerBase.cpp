@@ -221,7 +221,7 @@ void AchievementManagerBase::OnEventWin(GameStateModuleIO::EGameModeType leModeT
             CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 356);
             CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 357);
 
-            if ((mpGameStateModule->IsOnlineGameMode() ? mpScoringSystem->GetOnlineStuntScorer() : mpScoringSystem->GetStuntScorer())->GetCurrentScore() >= KI_MILLIONAIRE_SCORE)
+            if (mpScoringSystem->GetStuntScorer(mpGameStateModule->IsOnlineGameMode())->GetCurrentScore() >= KI_MILLIONAIRE_SCORE)
             {
                 AchievementEarnt(E_X360_ACHIEVEMENT_MILLIONAIRES_CLUB);
             }

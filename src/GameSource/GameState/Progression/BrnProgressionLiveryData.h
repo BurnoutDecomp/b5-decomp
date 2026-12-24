@@ -20,8 +20,9 @@
 
 namespace BrnProgression
 {
-    struct LiveryData
+    class LiveryData   // class: ARTIST 0x823696F0..0x82369988 mangle the records with V
     {
+    public:
         CgsID mBaseCarId;          // +0x00  base car this livery choice is keyed on
         CgsID mChosenLiveryCarId;  // +0x08  the chosen livery-variant car id
         f32   mfDistanceDriven;    // +0x10  distance driven in this livery

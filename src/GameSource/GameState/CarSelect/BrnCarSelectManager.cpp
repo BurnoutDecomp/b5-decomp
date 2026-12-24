@@ -49,7 +49,7 @@ namespace BrnGameState
 // ----------------------------------------------------------------------------
 static const f32 KF_CARSELECT_TRANSITION_IN_MIN_TIME_WITH_CARS = 6.0f;    // :30
 static const f32 KF_CARSELECT_TRANSITION_IN_MIN_TIME_NO_CARS   = 2.0f;    // :31
-static const f32 KF_CARSELECT_TRANSITION_IN_REQUEST_STREAMING  = 0.5f;    // :33  (unreferenced: Update compares the literal, below)
+static const f32 KF_CARSELECT_TRANSITION_IN_REQUEST_STREAMING  = 0.5f;    // :33, 0x8202AE18
 static const f32 KF_CARSELECT_DELAY_BEFORE_CHANGE_CAR          = 1.5f;    // :35  (UpdateRequestCarChangeState, car select)
 static const f32 KF_LIVERYSELECT_DELAY_BEFORE_CHANGE_CAR       = 0.85f;   // :36  (UpdateRequestCarChangeState, livery select)
 static const f32 KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY        = 1.0f;    // :37  (UpdateChangeCarState)
@@ -273,7 +273,7 @@ void CarSelectManager::Update(GameStateModuleIO::GameActionQueue* lpActionQueue,
         {
             if (mbTransitionInRequestStreaming)
             {
-                if (lfTimer >= 0.5f)   // KF_CARSELECT_TRANSITION_IN_REQUEST_STREAMING: ARTIST loads the pooled 0.5 (0x82001DA0); naming the const here makes the standalone object load its own word (Update 90.3)
+                if (lfTimer >= KF_CARSELECT_TRANSITION_IN_REQUEST_STREAMING)
                 {
                     RequestStreamingForUnlock(lpActionQueue);
                     mbTransitionInRequestStreaming = false;

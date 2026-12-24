@@ -67,13 +67,11 @@ struct EventJunction
     u32 GetID() const { return muID; }
     const RaceEventData* GetOfflineEvent() const
     {
-        // Serialised slot -> host address (post-FixUp the slot holds the absolute address; the
-        // GameData heap is carved below 4 GB, the same guarantee VehicleListResource relies on).
-        return reinterpret_cast<const RaceEventData*>(static_cast<uintptr_t>(muOfflineEventOffset));
+        return mpOfflineEvent;
     }
     const RaceEventData* GetOnlineEvent() const
     {
-        return reinterpret_cast<const RaceEventData*>(static_cast<uintptr_t>(muOnlineEventOffset));
+        return mpOnlineEvent;
     }
     s32 GetShotGroup() const { return miShotGroup; }
 
@@ -89,8 +87,8 @@ struct EventJunction
     // be written as an 8-byte field. Sole caller now uses GetID(); do not re-mint these.
 
     u32 muID;                    // 0x00 (DWARF :80)
-    u32 muOfflineEventOffset;    // 0x04 (DWARF :82)  serialised 32-bit slot (FixUp-rebased)
-    u32 muOnlineEventOffset;     // 0x08 (DWARF :83)  serialised 32-bit slot (FixUp-rebased)
+    const RaceEventData* mpOfflineEvent;    // 0x04 (DWARF :82)  FixUp-rebased
+    const RaceEventData* mpOnlineEvent;     // 0x08 (DWARF :83)  FixUp-rebased
     s32 miShotGroup;             // 0x0C (DWARF :85)
 };
 
@@ -347,8 +345,9 @@ struct RaceEventData
     //     The pairing of +0xEE with the rank record's +0x5C is what makes the START/ADD split
     //     unambiguous: only the START count is the one clamped by the per-rank rival number.
     // Both are `lbz` with no `extsb`, hence the u8 returns the DWARF also declares.
-    u8 GetStartRivalCount() const;
-    u8 GetAddRivalCount() const;
+    // Header-inline (DWARF h:375 / h:378): expanded at 0x82371E90 and 0x82371ED0 too.
+    u8 GetStartRivalCount() const { return mu8StartRivalCount; }
+    u8 GetAddRivalCount() const { return mu8AddRivalCount; }
 
     // ADDITIVE GROW (declare-only; body in the RaceEventData TU).
     // The car id this event unlocks (X360 word +0x14 -- the value DriveThruManager::

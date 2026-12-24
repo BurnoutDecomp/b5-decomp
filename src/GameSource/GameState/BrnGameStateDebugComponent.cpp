@@ -347,8 +347,8 @@ namespace
             else if (mpGameStateModule->mModeManager.GetScoringSystem()->IsTimeLimitActive())
             {
                 CgsSystem::Time lTimeDisplay;
-                CgsSystem::Time lCurrentTime = mpGameStateModule->mTimerStatusInterface.GetSimTimerStatus()->GetTime();
-                lTimeDisplay = mpGameStateModule->mModeManager.GetScoringSystem()->GetModeTimeRemaining(lCurrentTime);
+                lTimeDisplay = mpGameStateModule->mModeManager.GetScoringSystem()->GetModeTimeRemaining(
+                    mpGameStateModule->mTimerStatusInterface.GetSimTimerStatus()->GetTime());
                 CgsCore::SPrintf(macScoreText, KI_SCORE_TEXT_LENGTH, "Time remaining %d.%d",
                                  lTimeDisplay.GetSeconds() / 60, lTimeDisplay.GetSeconds() % 60);
                 lpDisplay->DrawText(macScoreText, Vector2(120.0f, 80.0f), 20.0f, K_START_ROAD_RAGE_MESSAGE_COLOUR, false);
@@ -465,7 +465,7 @@ namespace
         u32 luNextPlayerLandmark = static_cast<u8>(lModeManager.GetNextLandmarkIndex(
             static_cast<EGlobalRaceCarIndex>(mpGameStateModule->GetPlayerGlobalRaceCarIndex())));
 
-        if (lModeManager.GetCurrentGameMode() != 0 && lModeManager.muNumLandmarks != 0 && luNextPlayerLandmark < lModeManager.muNumLandmarks)
+        if (lModeManager.IsInGameMode() && lModeManager.muNumLandmarks != 0 && luNextPlayerLandmark < lModeManager.muNumLandmarks)
         {
             const BrnTrigger::TriggerData* lpTriggerData = mpGameStateModule->mTriggerQueryManager.GetTriggerData();
             s32 liLandmarkIndex = lpTriggerData->GetLandmarkFromRegionIndex(lModeManager.maLandmarkIndices[luNextPlayerLandmark])->GetDesignIndex();
@@ -498,8 +498,9 @@ namespace
             Vector2 lArrowStart = lCentre * 2.0f - lArrowHead;
             lDebugRender.Draw2DArrow(lArrowStart, lArrowHead, rw::RGBA(255, 255, 0, 255));
 
+            f32 lfDistance = rw::math::vpu::Magnitude(lDisplacement);
             CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%s: %d M", lbNextIsFinish ? "Finish" : "Next",
-                             static_cast<s32>(static_cast<f32>(rw::math::vpu::Magnitude(lDisplacement))));
+                             static_cast<s32>(lfDistance));
             lDebugRender.Draw2DTextJustified(lacBuffer, Vector2(rw::math::vpu::VecFloat(lMetrics.mfScreenWidth - 50.0f), lCentre.GetY() + 45.0f),
                                              CgsDev::DebugRender::E_JUSTIFY_CENTRE,
                                              18.0f, rw::RGBA(255, 128, 0, 255));

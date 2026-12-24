@@ -69,6 +69,7 @@ struct cTime
     // The U32 one is what cParticleEmitter::IsGenerating
     // @0x8290D65C emits as `fctiwz` + `stfiwx` -- a float seconds value converted to ticks.
     cTime() {}
+    ~cTime() {}   // cTime.h:25: ParticleModule::Construct registers it for its static stamp (atexit at 0x82294510, body 0x82C74930)
     explicit cTime(u32 auTicks) : mTicks(static_cast<s32>(auTicks)) {}
 
     // cTime.h:31. The raw signed tick count. Attested by the `lwz` + `extsw` pair at

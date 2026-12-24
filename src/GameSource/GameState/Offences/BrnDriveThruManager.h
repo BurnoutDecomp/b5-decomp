@@ -128,7 +128,21 @@ public:
     bool Release();                                             // own TU; declared-only
     void Destruct() { maDriveThroughClosed.UnSetAll(); } // ARTIST82375420
 
-    s32  GetTotalDriveThrusOfType(BrnTrigger::GenericRegion::Type leTriggerType);  // X360 0x82356468
+    // X360 0x82356468, header-inline (DWARF h only, PS3 has no copy).
+    s32  GetTotalDriveThrusOfType(BrnTrigger::GenericRegion::Type leTriggerType)
+    {
+        s32 liResult;
+        switch (leTriggerType)
+        {
+            case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:   liResult = miTotalJunkYards;    break;
+            case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION: liResult = miTotalGasStations;  break;
+            case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:   liResult = miTotalBodyShops;    break;
+            case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:  liResult = miTotalPaintShops;   break;
+            case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:    liResult = miTotalCarParks;     break;
+            default:                                            liResult = 0;                   break;
+        }
+        return liResult;
+    }
 
 private:
     // X360 0x82386840. When a body-shop repair unlocks a car that gates an event junction,

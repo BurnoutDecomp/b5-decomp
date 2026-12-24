@@ -277,7 +277,7 @@ inline GenericRegion* TriggerData::GetGenericRegion(int liIndex)
 {
     CGS_ASSERT_AT(liIndex < miGenericRegionCount, "liGenericRegionIndex < miGenericRegionCount",
                   CGS_TRIGGER_DATA_ARTIST_FILE, 503);
-    return &mpGenericRegions[liIndex];
+    return mpGenericRegions + liIndex;
 }
 
 inline VFXBoxRegion* TriggerData::GetVFXBoxRegion(int liIndex)

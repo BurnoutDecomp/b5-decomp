@@ -325,7 +325,7 @@ bool AchievementManagerX360::GetAchievementsFromX360Api(GameStateModuleIO::Outpu
         // A signed index: ARTIST 0x8238CD70 closes the loop with a signed pointer compare (cmpw).
         for (s32 liId = 0; liId < static_cast<s32>(KU_NUM_ACHIEVEMENTS); ++liId)
         {
-            if (KAU_ACHIEVEMENT_IDS[liId] == lrDetails.dwId)
+            if (static_cast<s32>(KAU_ACHIEVEMENT_IDS[liId]) == static_cast<s32>(lrDetails.dwId))
             {
                 liIndex = liId;
                 break;

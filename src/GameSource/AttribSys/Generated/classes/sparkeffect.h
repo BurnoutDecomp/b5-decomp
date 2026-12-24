@@ -9,9 +9,8 @@
 // pattern as the sibling generated classes shotgroup / debrisparams / iceanim. The X360
 // build inlines the generated accessor / `using Instance::...` API away, so the
 // constructor is the only sparkeffect function in the ledger (minimal, X360-faithful
-// recon). Unlike debrisparams/iceanim/surfacelist, the X360 ctor body has NO
-// AssertOnClassCheck call -- it resolves its own collection via FindCollection (like
-// shotgroup) and only guards the default data area. Derives from Attrib::Instance.
+// recon). 0x8227EC10 is the keyed constructor; 0x827DCA68 is the (Collection *, void *) one with the class check.
+// Derives from Attrib::Instance.
 #include "types.hpp"                                                          // u32
 #include "rw/math/vpu/types.h"                                                // Vector4 (the colour / lifetime slots)
 #include <cstring>                                                            // std::memcpy (TextAt)
@@ -97,7 +96,8 @@ namespace Gen
         using Instance::IsValid;
 
         // Construct over the sparkeffect collection, optionally owned by lpOwner.
-        explicit sparkeffect(void* lpOwner = 0);
+        // ARTIST 0x827DCA68, called for the four sparkeffect members of EffectsModule (0x827E36EC..0x827E36F8, both arguments 0).
+        explicit sparkeffect(Collection* lpCollection = 0, void* lpOwner = 0);
         // The X360 ctor's r4 IS the collection key (it is passed straight through to
         // FindCollection(class, key)); EffectsModule::Prepare @0x8229E690 hands it
         // Attrib::StringToKey("376835"/"376836"/"376837"/"554431"). Additive (2026-09-02).
@@ -140,18 +140,12 @@ namespace Gen
             mpAttributeData = DefaultDataArea(0x90u);
     }
 
-    // X360 ctor @0x8227EC10: Collection = FindCollection(KI_SPARKEFFECT_CLASS); chain the
-    // Instance ctor over it; then give the instance a default data area (0x90 bytes) if
-    // it has none. No class-check assert in this ctor (unlike debrisparams/iceanim).
-    inline sparkeffect::sparkeffect(void* lpOwner)
-                // FLAG (collection key): the X360 ctor never writes r4, so the CALLER's key
-        // argument passes straight through to FindCollection as the collection key.
-        // This ctor does not model that parameter yet (no call site in this repo
-        // supplies one), so it resolves the class's collection key 0 -- exactly what
-        // the previous `FindCollection(KI_..., nullptr)` form did. Add the parameter
-        // when a real call site needs a named collection.
-    : Instance(FindCollection(KU_SPARKEFFECT_CLASS_KEY, 0), lpOwner)
+    // The Instance chain, the class check and the default data area (0x90 bytes), as debrisparams.
+    inline sparkeffect::sparkeffect(Collection* lpCollection, void* lpOwner)
+        : Instance(lpCollection, lpOwner)
     {
+        if (GetClass() != KU_SPARKEFFECT_CLASS_KEY && GetClass() != 0)
+            AssertOnClassCheck(GetClass(), KU_SPARKEFFECT_CLASS_KEY, GetCollection());
         if (!mpAttributeData)
             mpAttributeData = DefaultDataArea(0x90u);
     }

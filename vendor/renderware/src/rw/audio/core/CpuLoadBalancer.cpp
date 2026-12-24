@@ -125,13 +125,13 @@ Voice *CpuLoadBalancer::FindLowestPriorityVoice()
             if (lfPriority < lfBestPriority)
             {
                 lfBestPriority = lfPriority;
-                lpBest = voice;
                 luBestIndex = luIndex;
+                lpBest = voice;
             }
             else if (lfPriority == lfBestPriority && luIndex < luBestIndex)
             {
-                lpBest = voice;
                 luBestIndex = luIndex;
+                lpBest = voice;
             }
         }
     }

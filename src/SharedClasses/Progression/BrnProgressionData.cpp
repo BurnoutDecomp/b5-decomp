@@ -155,7 +155,7 @@ CarOpponentSet* ProgressionData::FindCarOpponentSet(CgsID lCarModelId, s32 liPla
 // EVERY RELOCATED SLOT IS A 32-BIT SERIALISED WORD (see the banner in BrnProgressionData.h): the
 // console reads the whole root as `result[N]` u32 words, `v3 += 16` strides the junction table and
 // `v8 += 248` the event table, touching `+4`/`+8` and `+24` respectively. So the arithmetic below
-// is plain u32 arithmetic on named members -- no host-pointer casts, no relocation views.
+// is plain u32 arithmetic on the words of the named pointer members.
 //
 // ORDER MATTERS AND MATCHES THE CONSOLE: the array walks run FIRST (while the base slots are still
 // absolute addresses and the tables are therefore reachable), and only then are the nine bases
@@ -169,13 +169,13 @@ void ProgressionData::FixDown(void* lpBase)
     for (u32 luEventJunctionIndex = 0; luEventJunctionIndex < muEventJunctionCount; ++luEventJunctionIndex)
     {
         EventJunction& lrJunction = GetEventJunctions()[luEventJunctionIndex];
-        if (lrJunction.muOfflineEventOffset != 0)
+        if (lrJunction.mpOfflineEvent != 0)
         {
-            lrJunction.muOfflineEventOffset -= luDelta;
+            reinterpret_cast<u32&>(lrJunction.mpOfflineEvent) -= luDelta;
         }
-        if (lrJunction.muOnlineEventOffset != 0)
+        if (lrJunction.mpOnlineEvent != 0)
         {
-            lrJunction.muOnlineEventOffset -= luDelta;
+            reinterpret_cast<u32&>(lrJunction.mpOnlineEvent) -= luDelta;
         }
     }
 
@@ -187,15 +187,15 @@ void ProgressionData::FixDown(void* lpBase)
     }
 
     // The nine top-level array bases (X360 words 2/4/6/8/10/12/14/16/18).
-    muaPlayerCarIds     -= luDelta;
-    muaProgressionRanks -= luDelta;
-    muaEventJunctions   -= luDelta;
-    muaEvents           -= luDelta;
-    muaRivals           -= luDelta;
-    muaAIBalances       -= luDelta;
-    muaPersonalities    -= luDelta;
-    muaTrophyUnlocks    -= luDelta;
-    muaCarOpponentSet   -= luDelta;
+    reinterpret_cast<u32&>(mpaPlayerCarIds)     -= luDelta;
+    reinterpret_cast<u32&>(mpaProgressionRanks) -= luDelta;
+    reinterpret_cast<u32&>(mpaEventJunctions)   -= luDelta;
+    reinterpret_cast<u32&>(mpaEvents)           -= luDelta;
+    reinterpret_cast<u32&>(mpaRivals)           -= luDelta;
+    reinterpret_cast<u32&>(mpaAIBalances)       -= luDelta;
+    reinterpret_cast<u32&>(mpaPersonalities)    -= luDelta;
+    reinterpret_cast<u32&>(mpaTrophyUnlocks)    -= luDelta;
+    reinterpret_cast<u32&>(mpaCarOpponentSet)   -= luDelta;
 }
 
 // X360 0x8267F338: the version check, then FixDown's slots with the load base added. The nine base slots go first, since
@@ -207,27 +207,27 @@ void ProgressionData::FixUp(void* lpBase)
     CGS_ASSERT_AT(muVersionNumber == KU_VERSION_NUMBER, "Progression data version mismatch", BRN_PROGRESSION_ARTIST_CPP, 353 /* ARTIST 0x8267F360 */);
 
     // The nine top-level array bases first -- everything else is reached through them.
-    muaPlayerCarIds     += luDelta;
-    muaProgressionRanks += luDelta;
-    muaEventJunctions   += luDelta;
-    muaEvents           += luDelta;
-    muaRivals           += luDelta;
-    muaAIBalances       += luDelta;
-    muaPersonalities    += luDelta;
-    muaTrophyUnlocks    += luDelta;
-    muaCarOpponentSet   += luDelta;
+    reinterpret_cast<u32&>(mpaPlayerCarIds)     += luDelta;
+    reinterpret_cast<u32&>(mpaProgressionRanks) += luDelta;
+    reinterpret_cast<u32&>(mpaEventJunctions)   += luDelta;
+    reinterpret_cast<u32&>(mpaEvents)           += luDelta;
+    reinterpret_cast<u32&>(mpaRivals)           += luDelta;
+    reinterpret_cast<u32&>(mpaAIBalances)       += luDelta;
+    reinterpret_cast<u32&>(mpaPersonalities)    += luDelta;
+    reinterpret_cast<u32&>(mpaTrophyUnlocks)    += luDelta;
+    reinterpret_cast<u32&>(mpaCarOpponentSet)   += luDelta;
 
     // Per-EventJunction: the two event slots, null-preserving (FixDown's null test).
     for (u32 luEventJunctionIndex = 0; luEventJunctionIndex < muEventJunctionCount; ++luEventJunctionIndex)
     {
         EventJunction& lrJunction = GetEventJunctions()[luEventJunctionIndex];
-        if (lrJunction.muOfflineEventOffset != 0)
+        if (lrJunction.mpOfflineEvent != 0)
         {
-            lrJunction.muOfflineEventOffset += luDelta;
+            reinterpret_cast<u32&>(lrJunction.mpOfflineEvent) += luDelta;
         }
-        if (lrJunction.muOnlineEventOffset != 0)
+        if (lrJunction.mpOnlineEvent != 0)
         {
-            lrJunction.muOnlineEventOffset += luDelta;
+            reinterpret_cast<u32&>(lrJunction.mpOnlineEvent) += luDelta;
         }
     }
 

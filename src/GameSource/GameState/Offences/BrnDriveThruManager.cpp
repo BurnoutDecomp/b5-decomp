@@ -445,7 +445,7 @@ void DriveThruManager::HandleDriveThru(
             return;
         }
 
-        if (mpModeManager->GetCurrentGameMode() != NULL)
+        if (mpModeManager->IsInGameMode())
         {
             mpModeManager->GetCurrentGameMode()->OnPlayerUsesPaintShop();
         }
@@ -987,23 +987,6 @@ void DriveThruManager::UnlockCarChallengeForCar(CgsID lRepairedCarID, GameStateM
     }
 }
 
-// ============================================================================
-// GetTotalDriveThrusOfType (X360 0x82356468).
-// ============================================================================
-s32 DriveThruManager::GetTotalDriveThrusOfType(BrnTrigger::GenericRegion::Type leTriggerType)
-{
-    s32 liResult;
-    switch (leTriggerType)
-    {
-        case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:   liResult = miTotalJunkYards;    break;
-        case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION: liResult = miTotalGasStations;  break;
-        case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:   liResult = miTotalBodyShops;    break;
-        case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:  liResult = miTotalPaintShops;   break;
-        case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:    liResult = miTotalCarParks;     break;
-        default:                                            liResult = 0;                   break;
-    }
-    return liResult;
-}
 }
 
 #undef CGS_ARTIST_FILE
