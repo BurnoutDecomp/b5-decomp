@@ -31,6 +31,7 @@
 #include "rw/math/vpu/types.h"             // rw::math::vpu::Matrix44Affine / Vector3
 #include "rw/math/vpu/vector3_operation.h" // Vector3 operator+/-, Mult, Lerp
 #include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/trig_operation_inline.h"   // SinCos
 
 namespace rw
 {
@@ -1256,6 +1257,30 @@ namespace vpu
             }
         }
         return Matrix44Affine(x, y, z, __vspltisw(0));
+    }
+
+    // DecFIGS matrix44affine_operation_inline.h:692 / :714 / :737 (locals `s`, `c` of each): the matrix turned about its own
+    // X, Y or Z axis by an angle in radians. BrnTrigger::BoxRegion::ComputeDirection 0x821F2CA8 expands the first two and
+    // ComputeTransform 0x821F2FD0 all three (e.g. 0x821F31F4..0x821F3208: y * c + z * s, z * c - y * s).
+    __forceinline Matrix44Affine RotateAroundXAxis(const Matrix44Affine& m, VecFloat angle)
+    {
+        VecFloat s, c;
+        SinCos(angle, s, c);
+        return Matrix44Affine(m.xAxis, m.yAxis * c + m.zAxis * s, m.zAxis * c - m.yAxis * s, m.wAxis);
+    }
+
+    __forceinline Matrix44Affine RotateAroundYAxis(const Matrix44Affine& m, VecFloat angle)
+    {
+        VecFloat s, c;
+        SinCos(angle, s, c);
+        return Matrix44Affine(m.xAxis * c - m.zAxis * s, m.yAxis, m.xAxis * s + m.zAxis * c, m.wAxis);
+    }
+
+    __forceinline Matrix44Affine RotateAroundZAxis(const Matrix44Affine& m, VecFloat angle)
+    {
+        VecFloat s, c;
+        SinCos(angle, s, c);
+        return Matrix44Affine(m.xAxis * c + m.yAxis * s, m.yAxis * c - m.xAxis * s, m.zAxis, m.wAxis);
     }
 
 }

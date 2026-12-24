@@ -25,18 +25,13 @@ struct ProfileUpgradeResource
 
 // X360 0x8267D870. Build the single-block serialised descriptor. entry[0] sizes the whole block
 // at (elementCount + 1) * 8 bytes with 16-byte alignment; the four trailing entries are unused
-// ({ m_size = 0, m_alignment = 1 }). The X360 forms entry[0]'s 8-byte {size,align} pair via a
-// std of a 64-bit value (big-endian +0 = (count+1)*8, +4 = 16), overwriting the {0,1} it first
-// wrote into that slot.
+// ({ m_size = 0, m_alignment = 1 }): the two-argument ResourceDescriptor constructor (DecFIGS
+// resourcetarget.h:105), whose lane-zero temporary is the only one on the stack (0x8267D89C..0x8267D8A4).
 CgsResource::ResourceDescriptor
 ProfileUpgradeResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
 {
     const ProfileUpgradeResource* lpUpgrade = static_cast<const ProfileUpgradeResource*>(lpResource);
-    const u32 luBlockSize = (lpUpgrade->muElementCount + 1u) * 8u;   // X360: ((*lpResource) + 1) << 3
-
-    CgsResource::ResourceDescriptor lDescriptor;
-    lDescriptor.GetBaseResourceDescriptor(0) = rw::BaseResourceDescriptor(luBlockSize, 16);
-    return lDescriptor;
+    return CgsResource::ResourceDescriptor((lpUpgrade->muElementCount + 1u) * 8u, 16);
 }
 
 // X360 0x8267DF60. Relocate-on-load: the table offset stored at +4 is self-relative to the record

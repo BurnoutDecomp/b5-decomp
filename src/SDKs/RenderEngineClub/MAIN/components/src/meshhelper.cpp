@@ -22,28 +22,29 @@ u32 MeshHelper::Parameters::CountVertexBuffers() const
 }
 
 // ARTIST 82B64070..82B64104, recovered from raw bytes (export set has a hole).
+// Size optimization, as the other resource descriptors of this library: the loops enter at their test (0x82B6407C) and the
+// descriptor constructor counts down with a record form (0x82B640DC); Initialize 82B63EB8 is the speed form.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
 rw::ResourceDescriptor MeshHelper::GetResourceDescriptor(const Parameters& parameters)
 {
     const u32 countVertex = parameters.CountVertexBuffers();
     const u32 countIndex = parameters.CountIndexBuffers();
-    rw::ResourceDescriptor descriptor;
-    for (u32 i = 0; i != 5; ++i)
-    {
-        descriptor.m_baseResourceDescriptors[i].m_size = 0;
-        descriptor.m_baseResourceDescriptors[i].m_alignment = 1;
-    }
-    descriptor.m_baseResourceDescriptors[0].m_size = (2 + countIndex + countVertex) * 4;
-    descriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-    return descriptor;
+    const u32 size = (2 + countIndex + countVertex) * 4;
+    return rw::ResourceDescriptor(size, 4);
 }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", off)
+#endif
 
 // ARTIST 82B63EB8.
 MeshHelper* MeshHelper::Initialize(const rw::Resource& resource, const Parameters& parameters)
 {
     MeshHelper* const mesh = static_cast<MeshHelper*>(resource.m_baseResources[0]);
+    u32 buffer = 0;
     mesh->m_numIndexBuffers = parameters.CountIndexBuffers();
     mesh->m_numVertexBuffers = parameters.CountVertexBuffers();
-    u32 buffer = 0;
     for (u32 i = 0; i < mesh->m_numIndexBuffers; ++i)
         mesh->m_buffers[buffer++] = parameters.indexBuffers[i];
     for (u32 i = 0; i < mesh->m_numVertexBuffers; ++i)

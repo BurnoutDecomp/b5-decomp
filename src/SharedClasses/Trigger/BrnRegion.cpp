@@ -105,18 +105,13 @@ void BoxRegion::Construct()
 Matrix44Affine
 BoxRegion::ComputeTransform() const
 {
-    // Stage 1 -> stage 2 -> stage 3, in the console's own order. Parenthesised to
-    // mirror the asm's accumulation (Mult is associative, so the grouping is a
-    // readability choice, not a behavioural one).
-    Matrix44Affine lTransform =
-        rw::math::vpu::MakeRotationZ( mRotationZ ) *
-            ( rw::math::vpu::MakeRotationY( mRotationY ) *
-              rw::math::vpu::MakeRotationX( mRotationX ) );
-
-    // 0x821F33BC..0x821F3430: the centre, W lane zeroed.
-    lTransform.wAxis = GetPosition();
-
-    return lTransform;
+    Matrix44Affine lMatrix;
+    lMatrix.SetIdentity();
+    lMatrix = rw::math::vpu::RotateAroundXAxis( lMatrix, mRotationX );
+    lMatrix = rw::math::vpu::RotateAroundYAxis( lMatrix, mRotationY );
+    lMatrix = rw::math::vpu::RotateAroundZAxis( lMatrix, mRotationZ );
+    lMatrix.SetW( GetPosition() );
+    return lMatrix;
 }
 
 // ====================================================================================
@@ -128,11 +123,11 @@ BoxRegion::ComputeTransform() const
 Vector3
 BoxRegion::ComputeDirection() const
 {
-    const Matrix44Affine lRotation =
-        rw::math::vpu::MakeRotationY( mRotationY ) *
-        rw::math::vpu::MakeRotationX( mRotationX );
-
-    return lRotation.At();
+    Matrix44Affine lMatrix;
+    lMatrix.SetIdentity();
+    lMatrix = rw::math::vpu::RotateAroundXAxis( lMatrix, mRotationX );
+    lMatrix = rw::math::vpu::RotateAroundYAxis( lMatrix, mRotationY );
+    return lMatrix.GetZ();
 }
 
 } // namespace BrnTrigger

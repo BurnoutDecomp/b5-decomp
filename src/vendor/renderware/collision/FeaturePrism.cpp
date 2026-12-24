@@ -1379,76 +1379,58 @@ RwBool FindFeatureIntersectionPrism(rwc_FeatureIntersectionPrism& arRes,
                                     Feature& arFeature1, Feature& arFeature2,
                                     const rw::math::vpu::Vector3& arSepDir)
 {
-    const s32 liCount1 = arFeature1.numedges;   // lwz r10, 0x230(r4)
-    const s32 liCount2 = arFeature2.numedges;   // lwz r9,  0x230(r5)
-
-    // add. r7, r9, r10 -- both features are points: the intersection is the
-    // single pair of the two feature points.
-    if (liCount2 + liCount1 == 0)
+    // The edge counts are read from the features at each test: ARTIST repeats a compare it already knows the answer of
+    // (0x82BB9C94, 0x82BB9CFC, 0x82BB9D24), which it does not do for counts held in locals.
+    if (arFeature2.numedges + arFeature1.numedges == 0)
     {
-        arRes.m_numpts = 1;                     // stw r9(=1), 0x210(r11)
-        arRes.m_ptsOn1[0] = arFeature1.pt;      // lvx128 v0, r4, r10 / stvx128
-        arRes.m_ptsOn2[0] = arFeature2.pt;      // lvx128 v0, r5, r10 / stvx128
+        arRes.m_numpts = 1;
+        arRes.m_ptsOn1[0] = arFeature1.pt;
+        arRes.m_ptsOn2[0] = arFeature2.pt;
         return 1;
     }
 
-    // mullw. r7, r9, r10 -- zero iff exactly one of the two is a point.
-    if (liCount2 * liCount1 != 0)
+    if (arFeature1.numedges * arFeature2.numedges == 0)
     {
-        if (liCount1 == 1)
+        if (arFeature1.numedges == 0)
         {
-            if (liCount2 == 1)
+            if (arFeature2.numedges == 1)
             {
-                return FindEdgeEdgePrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2,
-                                         arFeature1, arFeature2, arSepDir);
+                return FindEdgePointPrism(arRes, arRes.m_ptsOn2, arRes.m_ptsOn1, arFeature2, arFeature1, arSepDir);
             }
-            // Edge vs face: the face feature (2) takes the face slot.
-            return FindFaceEdgePrism(arRes, arRes.m_ptsOn2, arRes.m_ptsOn1,
-                                     arFeature2, arFeature1, arSepDir);
+            return FindFacePointPrism(arRes, arRes.m_ptsOn2, arRes.m_ptsOn1, arFeature2, arFeature1, arSepDir);
         }
-        if (liCount2 == 1)
+        if (arFeature1.numedges == 1)
         {
-            return FindFaceEdgePrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2,
-                                     arFeature1, arFeature2, arSepDir);
+            return FindEdgePointPrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2, arFeature1, arFeature2, arSepDir);
         }
-        if (liCount1 == 4 && liCount2 == 3)
-        {
-            return FindFaceFacePrism4x3(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2,
-                                        arFeature1, arFeature2, arSepDir);
-        }
-        if (liCount1 == 3 && liCount2 == 4)
-        {
-            // The 4-edge face takes the first slot.
-            return FindFaceFacePrism4x3(arRes, arRes.m_ptsOn2, arRes.m_ptsOn1,
-                                        arFeature2, arFeature1, arSepDir);
-        }
-        if (liCount1 == 4 && liCount2 == 4)
-        {
-            return FindFaceFacePrism4x4(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2,
-                                        arFeature1, arFeature2, arSepDir);
-        }
-        return FindFaceFacePrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2,
-                                 arFeature1, arFeature2, arSepDir);
+        return FindFacePointPrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2, arFeature1, arFeature2, arSepDir);
     }
 
-    // Exactly one point feature: the non-point feature takes the first slot.
-    if (liCount1 != 0)
+    if (arFeature1.numedges == 1 && arFeature2.numedges == 1)
     {
-        if (liCount1 == 1)
-        {
-            return FindEdgePointPrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2,
-                                      arFeature1, arFeature2, arSepDir);
-        }
-        return FindFacePointPrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2,
-                                  arFeature1, arFeature2, arSepDir);
+        return FindEdgeEdgePrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2, arFeature1, arFeature2, arSepDir);
     }
-    if (liCount2 == 1)
+    if (arFeature1.numedges == 1)
     {
-        return FindEdgePointPrism(arRes, arRes.m_ptsOn2, arRes.m_ptsOn1,
-                                  arFeature2, arFeature1, arSepDir);
+        return FindFaceEdgePrism(arRes, arRes.m_ptsOn2, arRes.m_ptsOn1, arFeature2, arFeature1, arSepDir);
     }
-    return FindFacePointPrism(arRes, arRes.m_ptsOn2, arRes.m_ptsOn1,
-                              arFeature2, arFeature1, arSepDir);
+    if (arFeature2.numedges == 1)
+    {
+        return FindFaceEdgePrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2, arFeature1, arFeature2, arSepDir);
+    }
+    if (arFeature1.numedges == 4 && arFeature2.numedges == 3)
+    {
+        return FindFaceFacePrism4x3(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2, arFeature1, arFeature2, arSepDir);
+    }
+    if (arFeature1.numedges == 3 && arFeature2.numedges == 4)
+    {
+        return FindFaceFacePrism4x3(arRes, arRes.m_ptsOn2, arRes.m_ptsOn1, arFeature2, arFeature1, arSepDir);
+    }
+    if (arFeature1.numedges == 4 && arFeature2.numedges == 4)
+    {
+        return FindFaceFacePrism4x4(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2, arFeature1, arFeature2, arSepDir);
+    }
+    return FindFaceFacePrism(arRes, arRes.m_ptsOn1, arRes.m_ptsOn2, arFeature1, arFeature2, arSepDir);
 }
 
 } // namespace collision

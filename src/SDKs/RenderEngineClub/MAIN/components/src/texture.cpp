@@ -277,8 +277,8 @@ void Texture::GetParameters(Parameters& parameters) const
     parameters.muFlags = 0;
     parameters.muWidth = desc.Width;
     parameters.muHeight = desc.Height;
-    parameters.meFormat = static_cast<PixelFormat>(desc.Format);
     parameters.muNumLevels = Format.MaxMipLevel + 1;
+    parameters.meFormat = static_cast<PixelFormat>(desc.Format);
 }
 
 u32 Texture::GetPixelDataSize(Type type, u32 width, u32 height, u32 depth, PixelFormat format, u32 levels)

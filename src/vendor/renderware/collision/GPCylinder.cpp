@@ -269,42 +269,25 @@ void GPCylinder::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir,
 //   interval.min/max = lane-0 broadcasts (padding words NOT touched).
 // Hex-Rays's "int result" return is the r3 pass-through artifact -- void.
 // ===========================================================================
-namespace
-{
-    // ARTIST 82BAD7F8/82BAD938: scalar fnmsubs precedes two VMX
-    // reciprocal-root refinements; scalar fsubs/fadds form the bounds.
-    inline void CylinderInterval(const GPCylinder& cylinder, __vector4 direction, Interval& interval)
-    {
-        const f32 centre = __vmsum3fp(cylinder.mPos.mV, direction).x;
-        const f32 axial = __vmsum3fp(cylinder.mEdgeDirections[0].mV, direction).x;
-        const f32 square = std::fabs(linemath::ScalarNmsub(axial, axial, 1.0f));
-        const f32 absoluteAxial = std::fabs(axial);
-        const __vector4 x = {square, square, square, square};
-        const __vector4 axialV = {absoluteAxial, absoluteAxial, absoluteAxial, absoluteAxial};
-        const __vector4 zero = __vspltisw(0);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        __vector4 estimate = __vrsqrtefp(x);
-        __vector4 correction = __vnmsubfp(x, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-        correction = __vnmsubfp(x, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-        const __vector4 root = __vsel(__vmulfp(x, estimate), zero, __vcmpeqfp(zero, x));
-        const __vector4 radial = __vmulfp(__vspltw(cylinder.mDimensions.mV, 1), root);
-        const __vector4 extent = __vmaddfp(__vspltw(cylinder.mDimensions.mV, 0), axialV, radial);
-        const f32 absoluteExtent = std::fabs(extent.x);
-        const f32 lo = centre - absoluteExtent;
-        const f32 hi = absoluteExtent + centre;
-        const __vector4 minV = {lo, lo, lo, lo};
-        const __vector4 maxV = {hi, hi, hi, hi};
-        interval.min.mV = minV;
-        interval.max.mV = maxV;
-    }
-}
-
 void GPCylinder::GetInterval(rw::math::vpu::Vector3 arDir, Interval& arInterval) const
 {
-    CylinderInterval(*this, arDir.mV, arInterval);
+    // The single-direction form of GetIntervals below (0x82BAD938), statement for statement.
+    using namespace math::vpu;
+    const VecFloat center = Dot(mPos, arDir);
+    const VecFloat axisProjection = Dot(mEdgeDirections[0], arDir);
+    const VecFloat radius = mDimensions.GetY();
+    const VecFloat halfHeight = mDimensions.GetX();
+    const f32 axial = axisProjection.GetFloat();
+    const f32 square = std::fabs(1.0f - axial * axial);
+    const f32 absoluteAxial = std::fabs(axial);
+    const VecFloat squareVector(square);
+    const __vector4 zero = __vspltisw(0);
+    const __vector4 reciprocal = ReciprocalRootTwice(squareVector.mV);
+    const __vector4 root = __vsel(__vmulfp(squareVector.mV, reciprocal), zero, __vcmpeqfp(zero, squareVector.mV));
+    const VecFloat radial = radius * VecFloat(root);
+    const VecFloat extent = halfHeight * absoluteAxial + radial;
+    arInterval.min = center.GetFloat() - std::fabs(extent.GetFloat());
+    arInterval.max = std::fabs(extent.GetFloat()) + center.GetFloat();
 }
 
 void GPCylinder::GetIntervals(const rw::math::vpu::Vector3* lapDirs, u32 auNumDirs, Interval* lapIntervals) const

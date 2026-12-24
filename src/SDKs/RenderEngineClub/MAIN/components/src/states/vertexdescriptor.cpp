@@ -43,15 +43,16 @@ D3DVertexDeclaration* VertexDescriptor::CreateD3DObject(VertexDescriptorData* lp
     // Sixteen elements and the terminator: ARTIST's frame is 0x140 (stwu 0x82B611A8), which holds exactly 17 declarations of 12 bytes,
     // and every field is addressed through the array (indexed stores 0x82B61230..0x82B61248 for the terminator).
     D3DVERTEXELEMENT9 laElements[17];
+    const VertexElement* lpElements = lpData->maElements;
     u32 luIndex = 0;
     do
     {
-        laElements[luIndex].Stream = lpData->maElements[luIndex].muStream;
-        laElements[luIndex].Offset = lpData->maElements[luIndex].muOffset;
-        laElements[luIndex].Type = lpData->maElements[luIndex].muType;
-        laElements[luIndex].Method = lpData->maElements[luIndex].mauTail[0];
-        laElements[luIndex].Usage = lpData->maElements[luIndex].mauTail[1];
-        laElements[luIndex].UsageIndex = lpData->maElements[luIndex].mauTail[2];
+        laElements[luIndex].Stream = lpElements[luIndex].muStream;
+        laElements[luIndex].Offset = lpElements[luIndex].muOffset;
+        laElements[luIndex].Type = lpElements[luIndex].muType;
+        laElements[luIndex].Method = lpElements[luIndex].mauTail[0];
+        laElements[luIndex].Usage = lpElements[luIndex].mauTail[1];
+        laElements[luIndex].UsageIndex = lpElements[luIndex].mauTail[2];
         ++luIndex;
     }
     while (luIndex < lpData->muElementCount);
@@ -61,7 +62,8 @@ D3DVertexDeclaration* VertexDescriptor::CreateD3DObject(VertexDescriptorData* lp
     laElements[luIndex].Type = D3DDECLTYPE_UNUSED;
     laElements[luIndex].Method = D3DDECLMETHOD_DEFAULT;
     laElements[luIndex].Usage = D3DDECLUSAGE_POSITION;
-    laElements[luIndex].UsageIndex = 0;    lpData->mpDeclaration = D3DDevice_CreateVertexDeclaration(laElements);
+    laElements[luIndex].UsageIndex = 0;
+    lpData->mpDeclaration = D3DDevice_CreateVertexDeclaration(laElements);
     return lpData->mpDeclaration;
 }
 
@@ -75,69 +77,47 @@ VertexDescriptorData* VertexDescriptor::Initialize(rw::Resource* lpResource,
     memset(lpData, 0, 0x20);
     lpData->muType2Mask = 0;
     u32 lauStreamStrides[16];
-    for (u32 luStream = 0; luStream < 16; ++luStream)
-        lauStreamStrides[luStream] = 0;
     u32 luCount = 0;
-    const Parameters::Element* lpSource = lpParameters->maElements;
-    VertexElement* lpDest = lpData->maElements;
-    u32 luRemaining = sizeof(lpParameters->maElements) / sizeof(*lpSource);
-    do
+    u32 luIndex;
+    for (luIndex = 0; luIndex < 16; ++luIndex)
+        lauStreamStrides[luIndex] = 0;
+    for (luIndex = 0; luIndex < 16; ++luIndex)
     {
-        if (lpSource->miOffset != VERTEXFORMAT_NA)
+        if (lpParameters->maElements[luIndex].miOffset != VERTEXFORMAT_NA)
         {
-            // ARTIST 82B630CC–82B630EC transfers the whole compact element.
+            // ARTIST 82B630CC..82B630EC transfers the whole compact element.
             CGS_STATIC_ASSERT((sizeof(VertexElement) == sizeof(Parameters::Element)), "ARTIST vertex element width");
-            std::memcpy(lpDest, lpSource, sizeof(*lpDest));
-            lpData->muStreamMask |= 1u << lpSource->mu8UsageIndex;
+            lpData->maElements[luCount] = reinterpret_cast<const VertexElement&>(lpParameters->maElements[luIndex]);
+            lpData->muStreamMask |= 1u << lpParameters->maElements[luIndex].mu8UsageIndex;
 
-            const u32 luSize = VertexFormatGetStride(static_cast<VertexFormat>(lpSource->miOffset));
-            if (lpDest->muOffset < 0x100)
+            const u32 luSize = VertexFormatGetStride(static_cast<VertexFormat>(lpParameters->maElements[luIndex].miOffset));
+            if (lpData->maElements[luCount].muOffset >= 0x100)
             {
-                const u32 luEnd = lpDest->muOffset + luSize;
-                if (lauStreamStrides[lpSource->mu16Stream] < luEnd)
-                    lauStreamStrides[lpSource->mu16Stream] = luEnd;
+                // ARTIST 82B6312C keeps the low byte of the stream's running stride.
+                lpData->maElements[luCount].muOffset = static_cast<u8>(lauStreamStrides[lpParameters->maElements[luIndex].mu16Stream]);
+                lauStreamStrides[lpParameters->maElements[luIndex].mu16Stream] += luSize;
             }
             else
             {
-                // ARTIST 82B63130 writes an unsigned halfword, including offsets past 0xFF.
-                lpDest->muOffset = static_cast<u16>(lauStreamStrides[lpSource->mu16Stream]);
-                lauStreamStrides[lpSource->mu16Stream] += luSize;
+                const u32 luEnd = lpData->maElements[luCount].muOffset + luSize;
+                if (lauStreamStrides[lpParameters->maElements[luIndex].mu16Stream] < luEnd)
+                    lauStreamStrides[lpParameters->maElements[luIndex].mu16Stream] = luEnd;
             }
 
-            u8 luUsage = lpSource->mu8Pad1;
-            if (luUsage == 0xFF)
-                luUsage = gauVertexFormatDefaults[lpSource->mu8UsageIndex * 2];
-            lpDest->mauTail[1] = luUsage;
+            lpData->maElements[luCount].mauTail[1] = lpParameters->maElements[luIndex].mu8Pad1 == 0xFF ? gauVertexFormatDefaults[lpParameters->maElements[luIndex].mu8UsageIndex * 2] : lpParameters->maElements[luIndex].mu8Pad1;
+            lpData->maElements[luCount].mauTail[2] = lpParameters->maElements[luIndex].mu8Usage == 0xFF ? gauVertexFormatDefaults[lpParameters->maElements[luIndex].mu8UsageIndex * 2 + 1] : lpParameters->maElements[luIndex].mu8Usage;
 
-            u8 luUsageIndex = lpSource->mu8Usage;
-            if (luUsageIndex == 0xFF)
-                luUsageIndex = gauVertexFormatDefaults[lpSource->mu8UsageIndex * 2 + 1];
-            lpDest->mauTail[2] = luUsageIndex;
-
-            if (lpSource->muElementClass == 2)
-                lpData->muType2Mask = static_cast<u16>(lpData->muType2Mask | (1u << lpSource->mu16Stream));
+            if (lpParameters->maElements[luIndex].muElementClass == 2)
+                lpData->muType2Mask |= 1u << lpParameters->maElements[luIndex].mu16Stream;
             ++luCount;
-            ++lpDest;
         }
-        ++lpSource;
     }
-    while (--luRemaining != 0);
 
-    lpData->muElementCount = static_cast<u16>(luCount);
+    // ARTIST 82B631D8 keeps the low byte of the count.
+    lpData->muElementCount = static_cast<u8>(luCount);
     u8* lpElementStrides = lpData->GetElementStrides();
-    if (luCount != 0)
-    {
-        const u8* lpOverriddenStrides = lpParameters->maElementFlags;
-        const VertexElement* lpElement = lpData->maElements;
-        do
-        {
-            const u8 luOverride = *lpOverriddenStrides++;
-            *lpElementStrides++ = luOverride ? luOverride :
-                static_cast<u8>(lauStreamStrides[lpElement->muStream]);
-            ++lpElement;
-        }
-        while (--luCount != 0);
-    }
+    for (luIndex = 0; luIndex < luCount; ++luIndex)
+        lpElementStrides[luIndex] = static_cast<u8>(lpParameters->GetElementStride(luIndex) ? lpParameters->GetElementStride(luIndex) : lauStreamStrides[lpData->maElements[luIndex].muStream]);
     lpData->muInitialised = 1;
     CreateD3DObject(lpData);
     return lpData;
@@ -159,33 +139,21 @@ void VertexDescriptor::Release(VertexDescriptorData* lpData)
 void VertexDescriptor::GetParameters(const void* lpData, Parameters* lpParamsOut)
 {
     const VertexDescriptorData* lpDescriptor = static_cast<const VertexDescriptorData*>(lpData);
-    u32 luIndex = 0;
-    if (lpDescriptor->muElementCount != 0)
-    {
-        const VertexElement* lpSource = lpDescriptor->maElements;
-        Parameters::Element* lpDest = lpParamsOut->maElements;
-        do
-        {
-            std::memcpy(lpDest++, lpSource++, sizeof(Parameters::Element));
-            ++luIndex;
-        }
-        while (luIndex < lpDescriptor->muElementCount);
+    u32 luIndex;
+    for (luIndex = 0; luIndex < lpDescriptor->muElementCount; ++luIndex)
+        reinterpret_cast<VertexElement&>(lpParamsOut->maElements[luIndex]) = lpDescriptor->maElements[luIndex];
 
-        if (luIndex >= 16)
-            return;
-    }
-
-    Parameters::Element* lpDest = lpParamsOut->maElements + luIndex;
-    for (u32 luRemaining = 16 - luIndex; luRemaining != 0; --luRemaining, ++lpDest)
+    for (; luIndex < 16; ++luIndex)
     {
-        lpDest->mu16Stream = 0;
-        lpDest->mu8Type = 0;
-        lpDest->mu8Pad1 = 0xFF;
-        lpDest->mu8Usage = 0xFF;
-        lpDest->mu8UsageIndex = 0;
-        lpDest->mu16Pad0 = 0xFFFF;
-        lpDest->miOffset = VERTEXFORMAT_NA;
-        lpDest->muElementClass = 0;
+        Parameters::Element& lrElement = lpParamsOut->maElements[luIndex];
+        lrElement.mu16Stream = 0;
+        lrElement.mu16Pad0 = 0xFFFF;
+        lrElement.miOffset = VERTEXFORMAT_NA;
+        lrElement.mu8Type = 0;
+        lrElement.mu8Pad1 = 0xFF;
+        lrElement.mu8Usage = 0xFF;
+        lrElement.mu8UsageIndex = 0;
+        lrElement.muElementClass = 0;
     }
 }
 
@@ -216,24 +184,55 @@ u32 VertexFormatGetStride(VertexFormat format)
 {
     switch (static_cast<D3DDECLTYPE>(format))
     {
-    case KU_VERTEX_RGBA: case D3DDECLTYPE_D3DCOLOR:
-    case D3DDECLTYPE_UBYTE4N: case D3DDECLTYPE_UDEC4N: case D3DDECLTYPE_BYTE4N: case D3DDECLTYPE_DEC4N:
-    case D3DDECLTYPE_UBYTE4: case D3DDECLTYPE_UDEC4: case D3DDECLTYPE_BYTE4: case D3DDECLTYPE_DEC4:
-    case D3DDECLTYPE_UDEC3N: case D3DDECLTYPE_UHEND3N: case D3DDECLTYPE_UDHEN3N: case D3DDECLTYPE_DEC3N:
-    case D3DDECLTYPE_HEND3N: case D3DDECLTYPE_DHEN3N: case D3DDECLTYPE_UDEC3: case D3DDECLTYPE_UHEND3:
-    case D3DDECLTYPE_UDHEN3: case D3DDECLTYPE_DEC3: case D3DDECLTYPE_HEND3: case D3DDECLTYPE_DHEN3:
-    case D3DDECLTYPE_USHORT2N: case D3DDECLTYPE_SHORT2N: case D3DDECLTYPE_USHORT2: case D3DDECLTYPE_SHORT2: case D3DDECLTYPE_FLOAT16_2:
-    case D3DDECLTYPE_UINT1N: case D3DDECLTYPE_INT1N: case D3DDECLTYPE_UINT1: case D3DDECLTYPE_INT1: case D3DDECLTYPE_FLOAT1:
-        return 4;
-    case D3DDECLTYPE_USHORT4N: case D3DDECLTYPE_SHORT4N: case D3DDECLTYPE_USHORT4: case D3DDECLTYPE_SHORT4: case D3DDECLTYPE_FLOAT16_4:
-    case D3DDECLTYPE_UINT2N: case D3DDECLTYPE_INT2N: case D3DDECLTYPE_UINT2: case D3DDECLTYPE_INT2: case D3DDECLTYPE_FLOAT2:
-        return 8;
-    case D3DDECLTYPE_FLOAT3:
-        return 12;
-    case D3DDECLTYPE_UINT4N: case D3DDECLTYPE_INT4N: case D3DDECLTYPE_UINT4: case D3DDECLTYPE_INT4: case D3DDECLTYPE_FLOAT4:
-        return 16;
-    default:
-        return 0;
+    case D3DDECLTYPE_FLOAT1: return 4;
+    case D3DDECLTYPE_FLOAT2: return 8;
+    case D3DDECLTYPE_FLOAT3: return 12;
+    case D3DDECLTYPE_FLOAT4: return 16;
+    case D3DDECLTYPE_INT1: return 4;
+    case D3DDECLTYPE_INT2: return 8;
+    case D3DDECLTYPE_INT4: return 16;
+    case D3DDECLTYPE_UINT1: return 4;
+    case D3DDECLTYPE_UINT2: return 8;
+    case D3DDECLTYPE_UINT4: return 16;
+    case D3DDECLTYPE_INT1N: return 4;
+    case D3DDECLTYPE_INT2N: return 8;
+    case D3DDECLTYPE_INT4N: return 16;
+    case D3DDECLTYPE_UINT1N: return 4;
+    case D3DDECLTYPE_UINT2N: return 8;
+    case D3DDECLTYPE_UINT4N: return 16;
+    case D3DDECLTYPE_D3DCOLOR: return 4;
+    case D3DDECLTYPE_UBYTE4: return 4;
+    case D3DDECLTYPE_BYTE4: return 4;
+    case D3DDECLTYPE_UBYTE4N: return 4;
+    case D3DDECLTYPE_BYTE4N: return 4;
+    case D3DDECLTYPE_SHORT2: return 4;
+    case D3DDECLTYPE_SHORT4: return 8;
+    case D3DDECLTYPE_USHORT2: return 4;
+    case D3DDECLTYPE_USHORT4: return 8;
+    case D3DDECLTYPE_SHORT2N: return 4;
+    case D3DDECLTYPE_SHORT4N: return 8;
+    case D3DDECLTYPE_USHORT2N: return 4;
+    case D3DDECLTYPE_USHORT4N: return 8;
+    case D3DDECLTYPE_UDEC3: return 4;
+    case D3DDECLTYPE_DEC3: return 4;
+    case D3DDECLTYPE_UDEC3N: return 4;
+    case D3DDECLTYPE_DEC3N: return 4;
+    case D3DDECLTYPE_UDEC4: return 4;
+    case D3DDECLTYPE_DEC4: return 4;
+    case D3DDECLTYPE_UDEC4N: return 4;
+    case D3DDECLTYPE_DEC4N: return 4;
+    case D3DDECLTYPE_UHEND3: return 4;
+    case D3DDECLTYPE_HEND3: return 4;
+    case D3DDECLTYPE_UHEND3N: return 4;
+    case D3DDECLTYPE_HEND3N: return 4;
+    case D3DDECLTYPE_UDHEN3: return 4;
+    case D3DDECLTYPE_DHEN3: return 4;
+    case D3DDECLTYPE_UDHEN3N: return 4;
+    case D3DDECLTYPE_DHEN3N: return 4;
+    case D3DDECLTYPE_FLOAT16_2: return 4;
+    case D3DDECLTYPE_FLOAT16_4: return 8;
+    case KU_VERTEX_RGBA: return 4;
+    default: return 0;
     }
 }
 

@@ -23,12 +23,7 @@ namespace renderengine
 {
     Device::State Device::m_currentState = Device::STATE_COLD;
     Device::Parameters Device::m_parameterCopy;
-    struct PresentationFences
-    {
-        u32 current;
-        u32 previous;
-    };
-    PresentationFences gPresentationFences; // ARTIST 832716A8 and 832716AC.
+    u32 gPresentationFences[2]; // ARTIST 832716A8 (the current fence) and 832716AC (the previous one).
     LARGE_INTEGER gDevicePerformanceCounter832716B0;
     VertexProgramState* gpCurrentVertexProgramState = 0;
     __declspec(align(16)) PixelBuffer gOriginalColorBuffer;
@@ -59,13 +54,13 @@ namespace renderengine
         gDeviceTileCount83271620 = 0;
         memset(gDeviceTileRects83271628, 0, sizeof(gDeviceTileRects83271628));
         gDeviceFrameCounter83271624 = 0;
-        gPresentationFences.current = 0;
-        gPresentationFences.previous = 0;
+        for (u32 i = 0; i < 2; ++i) gPresentationFences[i] = 0;
         gDevicePerformanceCounter832716B0.QuadPart = 0;
         gFrontBufferIndex832716B8 = 0;
         gFrontBufferCount832716BC = 0;
-        memset(&gOriginalColorBuffer, 0, sizeof(gOriginalColorBuffer));
-        memset(&gOriginalDepthStencilBuffer, 0, sizeof(gOriginalDepthStencilBuffer));
+        // Each surface sits in a 64-byte slot (0x83271100, 0x83271140) and is cleared with its padding: 0x82B618CC, 0x82B61904.
+        memset(&gOriginalColorBuffer, 0, 64);
+        memset(&gOriginalDepthStencilBuffer, 0, 64);
         memset(gFrontBuffers83271580, 0, sizeof(gFrontBuffers83271580));
         m_parameterCopy.Initialize(6);
         m_currentState = STATE_INITIALIZE;
@@ -82,8 +77,8 @@ namespace renderengine
         lpBuffer->Xbox2ResolveTo(gpFrontBuffer83271618, 0, 0, 0, 0, 0, 0, 1.0f, 0);
         guTilingEnabled = 0;
         gFrontBufferIndex832716B8 = (gFrontBufferIndex832716B8 + 1) % gFrontBufferCount832716BC;
-        gPresentationFences.previous = gPresentationFences.current;
-        gPresentationFences.current = D3DDevice_InsertFence(lpDevice);
+        gPresentationFences[1] = gPresentationFences[0];
+        gPresentationFences[0] = D3DDevice_InsertFence(lpDevice);
         if (gFrontBufferCount832716BC != 1)
             D3DDevice_SynchronizeToPresentationInterval(lpDevice);
         D3DDevice_Swap(lpDevice, gpFrontBuffer83271618, &m_parameterCopy.videoScalerParameters);
@@ -134,29 +129,32 @@ namespace renderengine
         const D3DMULTISAMPLE_TYPE multiSampleType = m_parameterCopy.multiSampleType;
         const bool createDepthStencil = m_parameterCopy.depthStencilAutoCreate;
         const PixelFormat colorFormat = m_parameterCopy.backBufferFormat;
-        u32 tileHeight = height;
+        u32 tileHeight = m_parameterCopy.backBufferHeight;
         u32 size = XGSurfaceSize(width, tileHeight, static_cast<D3DFORMAT>(colorFormat), multiSampleType);
         const PixelFormat depthFormat = m_parameterCopy.depthStencilFormat;
         if (createDepthStencil)
             size += XGSurfaceSize(width, tileHeight, static_cast<D3DFORMAT>(depthFormat), multiSampleType);
 
-        if (size <= GPU_EDRAM_TILES)
-        {
-            gDeviceTileCount83271620 = 0;
-        }
-        else
+        if (size > GPU_EDRAM_TILES)
         {
             u32 tileCount = 1;
             do
             {
                 ++tileCount;
-                const u32 heightPerTile = height / tileCount;
-                const u32 alignedHeight =
-                    (multiSampleType == D3DMULTISAMPLE_2_SAMPLES ||
-                     multiSampleType == D3DMULTISAMPLE_4_SAMPLES)
-                    ? (heightPerTile + GPU_EDRAM_TILE_HEIGHT_2X - 1) & ~(GPU_EDRAM_TILE_HEIGHT_2X - 1)
-                    : (heightPerTile + GPU_EDRAM_TILE_HEIGHT_1X - 1) & ~(GPU_EDRAM_TILE_HEIGHT_1X - 1);
-                tileHeight = (alignedHeight + 31) & ~31u;
+                tileHeight = height / tileCount;
+                switch (multiSampleType)
+                {
+                case D3DMULTISAMPLE_2_SAMPLES:
+                    tileHeight = (tileHeight + GPU_EDRAM_TILE_HEIGHT_2X - 1) & ~(GPU_EDRAM_TILE_HEIGHT_2X - 1);
+                    break;
+                case D3DMULTISAMPLE_4_SAMPLES:
+                    tileHeight = (tileHeight + GPU_EDRAM_TILE_HEIGHT_4X - 1) & ~(GPU_EDRAM_TILE_HEIGHT_4X - 1);
+                    break;
+                default:
+                    tileHeight = (tileHeight + GPU_EDRAM_TILE_HEIGHT_1X - 1) & ~(GPU_EDRAM_TILE_HEIGHT_1X - 1);
+                    break;
+                }
+                tileHeight = (tileHeight + 31) & ~31u;
                 size = XGSurfaceSize(width, tileHeight, static_cast<D3DFORMAT>(colorFormat), multiSampleType);
                 if (createDepthStencil)
                     size += XGSurfaceSize(width, tileHeight, static_cast<D3DFORMAT>(depthFormat), multiSampleType);
@@ -164,22 +162,23 @@ namespace renderengine
             while (size > GPU_EDRAM_TILES);
 
             gDeviceTileCount83271620 = tileCount;
-            D3DRECT* tile = gDeviceTileRects83271628;
-            tile->x1 = 0;
-            tile->y1 = 0;
-            tile->x2 = width;
-            tile->y2 = tileHeight;
-            for (u32 remaining = tileCount - 1; remaining != 0; --remaining)
+            gDeviceTileRects83271628[0].x1 = 0;
+            gDeviceTileRects83271628[0].y1 = 0;
+            gDeviceTileRects83271628[0].x2 = width;
+            gDeviceTileRects83271628[0].y2 = tileHeight;
+            for (u32 tile = 1; tile < tileCount; ++tile)
             {
-                const LONG top = tile->y2;
-                ++tile;
-                tile->x1 = 0;
-                tile->x2 = width;
-                tile->y1 = top;
-                tile->y2 = top + tileHeight;
+                gDeviceTileRects83271628[tile].x1 = 0;
+                gDeviceTileRects83271628[tile].x2 = width;
+                gDeviceTileRects83271628[tile].y1 = gDeviceTileRects83271628[tile - 1].y2;
+                gDeviceTileRects83271628[tile].y2 = gDeviceTileRects83271628[tile].y1 + tileHeight;
             }
-            if (static_cast<u32>(tile->y2) > height)
-                tile->y2 = height;
+            if (static_cast<u32>(gDeviceTileRects83271628[tileCount - 1].y2) > height)
+                gDeviceTileRects83271628[tileCount - 1].y2 = height;
+        }
+        else
+        {
+            gDeviceTileCount83271620 = 0;
         }
 
         {
@@ -246,8 +245,7 @@ namespace renderengine
         InitPresentParameters(lPresent, lrParameters);
         if (Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, 0, lrParameters.behaviorFlags, &lPresent, &gpD3DDevice) != 0)
             return false;
-        gPresentationFences.current = 0;
-        gPresentationFences.previous = 0;
+        for (u32 i = 0; i < 2; ++i) gPresentationFences[i] = 0;
         InitializeGlobalBuffers();
         D3DDevice_SetVertexDeclaration(gpD3DDevice, 0);
         RenderTargetState::Parameters lTargetParameters;

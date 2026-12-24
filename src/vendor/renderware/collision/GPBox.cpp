@@ -295,17 +295,18 @@ void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir,
 // ===========================================================================
 void GPBox::GetInterval(math::vpu::Vector3 arDir, Interval& arInterval) const
 {
-    const __vector4 centre = __vmsum3fp(mPos.mV, arDir.mV);
-    arInterval.max.mV = centre;
-    arInterval.min.mV = centre;
-    const __vector4 ones = __vspltisw(-1);
-    const __vector4 sign = __vslw(ones, ones);
-    const __vector4 x = __vandc(__vmulfp(__vspltw(mDimensions.mV, 0), __vmsum3fp(mFaceNormals[0].mV, arDir.mV)), sign);
-    const __vector4 y = __vandc(__vmulfp(__vspltw(mDimensions.mV, 1), __vmsum3fp(mFaceNormals[1].mV, arDir.mV)), sign);
-    const __vector4 z = __vandc(__vmulfp(__vspltw(mDimensions.mV, 2), __vmsum3fp(mFaceNormals[2].mV, arDir.mV)), sign);
-    const __vector4 extent = __vaddfp(__vaddfp(x, y), z);
-    arInterval.min.mV = __vsubfp(centre, extent);
-    arInterval.max.mV = __vaddfp(centre, extent);
+    using namespace math::vpu;
+    const VecFloat projected = Dot(mPos, arDir);
+    arInterval.max = projected;
+    arInterval.min = projected;
+    // ARTIST 0x82BA86D0..0x82BA8724 passes the three axis projections through scalar registers, and 0x82BA8798 the extent.
+    const f32 projectionZ = Dot(mFaceNormals[2], arDir).GetFloat();
+    const f32 projectionY = Dot(mFaceNormals[1], arDir).GetFloat();
+    const f32 projectionX = Dot(mFaceNormals[0], arDir).GetFloat();
+    const f32 extent = (Abs(mDimensions.GetComponent(0) * projectionX) + Abs(mDimensions.GetComponent(1) * projectionY)
+        + Abs(mDimensions.GetComponent(2) * projectionZ)).GetFloat();
+    arInterval.min -= extent;
+    arInterval.max += extent;
 }
 
 // ===========================================================================

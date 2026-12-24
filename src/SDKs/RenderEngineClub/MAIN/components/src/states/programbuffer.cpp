@@ -24,26 +24,28 @@ namespace renderengine
         {
             luCount = lpUCodeTable->Constants;
             luTotalSize = sizeof(ProgramVariableDescriptor) * luCount;
-            const char* lpTable = reinterpret_cast<const char*>(lpUCodeTable);
-            const D3DXSHADER_CONSTANTINFO* lpConstant =
-                reinterpret_cast<const D3DXSHADER_CONSTANTINFO*>(lpTable + lpUCodeTable->ConstantInfo);
+            const D3DXSHADER_CONSTANTINFO* lpConstants = reinterpret_cast<const D3DXSHADER_CONSTANTINFO*>(
+                reinterpret_cast<const char*>(lpUCodeTable) + lpUCodeTable->ConstantInfo);
             ProgramVariableDescriptor* lpVariables = static_cast<ProgramVariableDescriptor*>(lpDestTable);
-            for (u32 luIndex = 0; luIndex < luCount; ++luIndex, ++lpConstant)
+            char* lpDestName = static_cast<char*>(lpDestTable) + luTotalSize;
+            for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
             {
-                const char* lpName = lpTable + lpConstant->Name;
+                const char* lpName = reinterpret_cast<const char*>(lpUCodeTable) + lpConstants[luIndex].Name;
                 const u32 luNameLength = static_cast<u32>(std::strlen(lpName));
                 if (lpDestTable != 0)
                 {
-                    ProgramVariableDescriptor* lpVariable = &lpVariables[luIndex];
-                    char* lpDestName = static_cast<char*>(lpDestTable) + luTotalSize;
-                    lpVariable->mpcName.muSlot = reinterpret_cast<u32>(lpDestName);
-                    lpVariable->mu8RegisterSet = static_cast<u8>(lpConstant->RegisterSet);
-                    lpVariable->mu8RegisterCount = static_cast<u8>(lpConstant->RegisterCount);
-                    lpVariable->mu8RegisterIndex = static_cast<u8>(lpConstant->RegisterIndex);
+                    // ARTIST 82B60950..82B6096C reads the three register words first, then stores the descriptor.
+                    const u8 lu8RegisterSet = static_cast<u8>(lpConstants[luIndex].RegisterSet);
+                    const u8 lu8RegisterCount = static_cast<u8>(lpConstants[luIndex].RegisterCount);
+                    const u8 lu8RegisterIndex = static_cast<u8>(lpConstants[luIndex].RegisterIndex);
+                    lpVariables[luIndex].mpcName.muSlot = reinterpret_cast<u32>(lpDestName);
+                    lpVariables[luIndex].mu8RegisterIndex = lu8RegisterIndex;
+                    lpVariables[luIndex].mu8RegisterSet = lu8RegisterSet;
+                    lpVariables[luIndex].mu8RegisterCount = lu8RegisterCount;
                     std::memcpy(lpDestName, lpName, luNameLength + 1);
-                    lpTable = reinterpret_cast<const char*>(lpUCodeTable);
                 }
                 luTotalSize += luNameLength + 1;
+                lpDestName = static_cast<char*>(lpDestTable) + luTotalSize;
             }
         }
 

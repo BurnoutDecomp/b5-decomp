@@ -34,8 +34,8 @@ PixelBuffer* PixelBuffer::Initialize(const rw::Resource& resource, const Paramet
             static_cast<D3DFORMAT>(parameters.format), parameters.multiSampleType);
         u32 base = nextEDRAM;
         if (base + size > 0x800) base = 0;
-        sdkParameters.Base = base;
         nextEDRAM = base + size;
+        sdkParameters.Base = base;
         if (parameters.type == TYPE_DEPTHSTENCIL)
         {
             u32 width = parameters.width;
@@ -104,12 +104,10 @@ bool PixelBuffer::Xbox2ResolveTo(Texture* texture, u32 flags, u32 x, u32 y,
         D3DRECT rectangle;
         rectangle.x1 = x;
         rectangle.y1 = y;
-        u32 width = Width + 1;
-        if (texture->GetWidth() < width) width = texture->GetWidth();
-        rectangle.x2 = x + width;
-        u32 height = Height + 1;
-        if (texture->GetHeight() < height) height = texture->GetHeight();
-        rectangle.y2 = y + height;
+        const u32 width = Width + 1;
+        rectangle.x2 = x + (texture->GetWidth() < width ? texture->GetWidth() : width);
+        const u32 height = Height + 1;
+        rectangle.y2 = y + (texture->GetHeight() < height ? texture->GetHeight() : height);
         D3DDevice_Resolve(device, flags, &rectangle, texture, 0, destLevel,
             destSlice, clearColor, clearZ, clearStencil, 0);
     }

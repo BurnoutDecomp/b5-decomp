@@ -163,34 +163,24 @@ namespace
 // ---------------------------------------------------------------------------
 RwBool CapsuleVolume::CreateGPInstance(GPInstance& arInst, const Matrix44Affine* lpTransform) const
 {
-    // ARTIST 0x82BAF6F4-0x82BAF760 composes the capsule's matrix with the caller's (rwmath Mult(Matrix44Affine,
-    // Matrix44Affine): the capsule row's x / y / z splats multiply the caller's rows, splat first, 0x82BAF730 mulfp128 v8,v8,v12)
-    // and keeps only the z axis and the translation row, as GetBBox 0x82BAF9C8 does; the rows it drops are dead code (71.9 with a
-    // TransformVector / TransformPoint pair, 80.6 composed).
-    Vector3 axis;
-    Vector3 centre;
+    Matrix44Affine lTransform;
     if (lpTransform)
     {
-        const math::vpu::Matrix44Affine lCombined = math::vpu::Mult(mTransform, *lpTransform);
-        axis = lCombined.zAxis;
-        centre = lCombined.wAxis;
+        lTransform = math::vpu::Mult(mTransform, *lpTransform);
     }
     else
     {
-        axis = mTransform.GetZ();
-        centre = mTransform.GetW();
+        lTransform = mTransform;
     }
     const u32 flags = muFlags; // ARTIST 0x82BAF768, used at 0x82BAF7D4.
-    // ARTIST 0x82BAF770 stores the owning Volume pointer in the 32-bit tag.
+    arInst.mPos = lTransform.GetW();
     arInst.mVolumeTag = static_cast<u32>(reinterpret_cast<uintptr_t>(this));
-    arInst.mPos = centre;
+    arInst.mVolumeType = GPInstance::CAPSULE;
     arInst.mNumFaceNormals = 0;
     arInst.mUserTag = 0;
-    arInst.mVolumeType = GPInstance::CAPSULE;
     arInst.mNumEdgeDirections = 1;
     arInst.mFatness = mfRadius;
-    arInst.mEdgeDirections[0] = axis;
-    // ARTIST 0x82BAF7B0-0x82BAF7CC updates X through a Vector3 lane write.
+    arInst.mEdgeDirections[0] = lTransform.GetZ();
     arInst.mDimensions.SetX(mCapsuleData.mfHalfHeight);
     arInst.mFlags = flags;
     arInst.mMethods = g_aGPVolumeMethods[arInst.mVolumeType];

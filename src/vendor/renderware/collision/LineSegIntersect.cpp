@@ -753,11 +753,10 @@ s32 rwcSphereLineSegIntersect(Fraction* lpDist,
     }
     else
     {
-        const rw::math::vpu::Vector3 delta = *lpLineDelta;
-        const f32 projection = Dot(toCentre, delta).GetFloat();
+        const f32 projection = Dot(toCentre, *lpLineDelta).GetFloat();
         if (!(projection > 0.0f)) return -1; // 0x82001CC0
-        const f32 deltaSquare = Dot(delta, delta).GetFloat();
-        const rw::math::vpu::Vector3 cross = Cross(toCentre, delta);
+        const f32 deltaSquare = Dot(*lpLineDelta, *lpLineDelta).GetFloat();
+        const rw::math::vpu::Vector3 cross = Cross(toCentre, *lpLineDelta);
         const f32 crossSquare = Dot(cross, cross).GetFloat();
         const f32 discriminant = deltaSquare * radiusSquare - crossSquare;
         if (discriminant < 0.0f) return 0; // 0x82001CC0

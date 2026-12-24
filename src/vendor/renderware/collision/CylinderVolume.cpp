@@ -5,6 +5,7 @@
                                                         //   TUs can include the header; see its banner
 #include <new>
 #include "rw/rwcore_structs.h"
+#include "rw/math/vpu/matrix44affine_operation.h"   // Mult (CreateGPInstance)
 #include "vendor/renderware/collision/GPInstance.hpp"   // GPInstance + g_aGPVolumeMethods
 
 #include <cmath>     // sqrt, fabs
@@ -260,44 +261,33 @@ math::vpu::Vector3 CylinderVolume::GetBBoxDiag() const
 // ---------------------------------------------------------------------------
 RwBool CylinderVolume::CreateGPInstance(GPInstance& arInst, const Matrix44Affine* lpTransform) const
 {
-    __vector4 lx = mTransform.xAxis.mV;
-    __vector4 ly = mTransform.yAxis.mV;
-    __vector4 lz = mTransform.zAxis.mV;
-    __vector4 lw = mTransform.wAxis.mV;
+    Matrix44Affine lTransform;
     if (lpTransform)
     {
-        const __vector4 tx = lpTransform->xAxis.mV;
-        const __vector4 ty = lpTransform->yAxis.mV;
-        const __vector4 tz = lpTransform->zAxis.mV;
-        const __vector4 tw = lpTransform->wAxis.mV;
-        __vector4 x = __vmulfp(__vspltw(lx, 0), tx);
-        __vector4 y = __vmulfp(__vspltw(ly, 0), tx);
-        __vector4 z = __vmulfp(__vspltw(lz, 0), tx);
-        __vector4 w = __vmaddfp(__vspltw(lw, 0), tx, tw);
-        x = __vmaddfp(__vspltw(lx, 1), ty, x);
-        y = __vmaddfp(__vspltw(ly, 1), ty, y);
-        z = __vmaddfp(__vspltw(lz, 1), ty, z);
-        w = __vmaddfp(__vspltw(lw, 1), ty, w);
-        lx = __vmaddfp(__vspltw(lx, 2), tz, x);
-        ly = __vmaddfp(__vspltw(ly, 2), tz, y);
-        lz = __vmaddfp(__vspltw(lz, 2), tz, z);
-        lw = __vmaddfp(__vspltw(lw, 2), tz, w);
+        lTransform = math::vpu::Mult(mTransform, *lpTransform);
     }
+    else
+    {
+        lTransform = mTransform;
+    }
+    const f32 halfHeight = mCylinderData.mfHalfHeight;    // 0x82BAC8B0, stored at 0x82BAC914
+    const f32 innerRadius = mCylinderData.mfInnerRadius;  // 0x82BAC8B8, stored at 0x82BAC92C
+    const u32 flags = muFlags;                            // 0x82BAC8C0, stored at 0x82BAC944
+    arInst.mPos = lTransform.GetW();
     arInst.mVolumeTag = static_cast<u32>(reinterpret_cast<uintptr_t>(this));
-    arInst.mPos.mV = lw;
     arInst.mNumFaceNormals = 1;
     arInst.mVolumeType = GPInstance::CYLINDER;
     arInst.mNumEdgeDirections = 1;
     arInst.mUserTag = 0;
-    arInst.mFaceNormals[1].mV = ly;
-    arInst.mFaceNormals[2].mV = lx;
-    arInst.mEdgeDirections[0].mV = lz;
-    arInst.mFaceNormals[0].mV = lz;
-    arInst.mDimensions.mV.x = mCylinderData.mfHalfHeight;
-    arInst.mDimensions.mV.y = mCylinderData.mfInnerRadius;
-    arInst.mFlags = muFlags;
+    arInst.mFaceNormals[1] = lTransform.GetY();
+    arInst.mFaceNormals[2] = lTransform.GetX();
+    arInst.mEdgeDirections[0] = lTransform.GetZ();
+    arInst.mFaceNormals[0] = lTransform.GetZ();
+    arInst.mDimensions.SetX(halfHeight);
+    arInst.mDimensions.SetY(innerRadius);
     arInst.mFatness = mfRadius;
-    arInst.mMethods = g_aGPVolumeMethods[GPInstance::CYLINDER];
+    arInst.mFlags = flags;
+    arInst.mMethods = g_aGPVolumeMethods[arInst.mVolumeType];
     return 1;
 }
 
