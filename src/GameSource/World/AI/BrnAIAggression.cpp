@@ -206,6 +206,18 @@ f32 CurveToKeepLarge(f32 lfInput)
         return mTargetPos;
     }
 
+// DWARF BrnAIAggression.cpp:168 (PS3), inlined into AIDriver::UpdateBehaviour (lbz +0x60, 0x8279A784).
+bool AIAggression::IsSuitableForAggression()
+{
+    return mbIsSuitableForAggression;
+}
+
+// DWARF BrnAIAggression.cpp:184 (PS3 0x9B4E58), inlined into AIModule::SetSuitabilityForAggression (stb +0x60, 0x8276E87C / 0x8276E900).
+void AIAggression::SetSuitabilityForAggression(bool lbSuitablityForAggression)
+{
+    mbIsSuitableForAggression = lbSuitablityForAggression;
+}
+
 // ====================================================================================
 // BrnAI::AIAggression::Construct @0x8278B390  (called by AIDriver::Construct @0x82792C60)
 //

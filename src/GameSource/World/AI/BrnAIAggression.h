@@ -109,12 +109,8 @@ namespace BrnAI
 
         // Aggression suitability / mode queries.
         bool    NotSuitableForAggression();
-        bool    IsSuitableForAggression() { return mbIsSuitableForAggression; }   // DWARF h:151; PS3 defines it in BrnAIAggression.cpp:168 (no ARTIST copy; 0x8279A784 reads +0x60), inline here as SetSuitabilityForAggression
-        // The console has NO out-of-line AIAggression::SetSuitabilityForAggression (names.tsv
-        // carries only AIModule::SetSuitabilityForAggression @0x8276E7C0, whose body ends in a
-        // plain `stb` to driver+0x1C60 == this+0x60). Restored inline here so the module body
-        // can make the call by name instead of poking the offset.
-        void    SetSuitabilityForAggression(bool lbSuitable) { mbIsSuitableForAggression = lbSuitable; }
+        bool    IsSuitableForAggression();                                  // DWARF BrnAIAggression.cpp:168
+        void    SetSuitabilityForAggression(bool lbSuitablityForAggression);  // DWARF BrnAIAggression.cpp:184
         bool    IsInAggressiveMode();
         bool    IsInMarkedMan();
         bool    IsInPursuit();

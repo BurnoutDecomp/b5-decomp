@@ -476,39 +476,61 @@ void AIModule::SetSuitabilityForAggression(EActiveRaceCarIndex leDriverActiveRac
 {
     (void)lpCarInterface;   // console r5 -- unused by the body
 
+    AICar*    lpCar;
     AIDriver* lpDriver = GetAIDriver(leDriverActiveRaceCarIndex);
-    CGS_ASSERT_AT(lpDriver != 0, "Missing Driver in aggression check\n", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 1251);   // BrnAIModule.cpp:1251
+    CGS_ASSERT_STREAM_AT(lpDriver != 0, "Missing Driver in aggression check\n", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 1251);
 
-    AICar* lpCar = lpDriver->GetCar();
+    AIAggression* lpAggression;
+
+    lpCar = lpDriver->GetCar();
     if (lpCar == 0)
     {
         return;
     }
 
-    bool lbSuitable;
-    if (lpCar->GetRouteFindingStyle() == static_cast<ERouteFindingStyle>(2))
+    lpAggression = lpDriver->GetAggression();
+
+    // Each failed test leaves the function (PS3 BrnAIModule.cpp:1278..:1310). NaN polarity: both float tests are `fcmpu ; blt -> return`
+    // (0x8276E8D4 and 0x8276E8F4), so an unordered compare falls through to "suitable".
+    if (!lpCar->IsInRoadRage())
     {
-        lbSuitable = true;
+        lpAggression->SetSuitabilityForAggression(false);
+
+        if (mbIsInOnlineGameMode)
+        {
+            return;
+        }
+
+        if (!lpDriver->mbIsActive)
+        {
+            return;
+        }
+
+        if (!mbDoAggressiveDriving)
+        {
+            return;
+        }
+
+        if (mePlayerActiveRaceCarIndex == leDriverActiveRaceCarIndex)
+        {
+            return;
+        }
+
+        if (lpCar->GetSpeed() < KF_MIN_SPEED_FOR_AGGRESSION)
+        {
+            return;
+        }
+
+        if (lpCar->GetRouteFindingStyle() != E_ROUTE_FINDING_FREE_ROAM)
+        {
+            if (lpCar->mfRaceTimer < KF_RACE_START_NO_FIGHTING_TIME)
+            {
+                return;
+            }
+        }
     }
-    else
-    {
-        lpDriver->GetAggression()->SetSuitabilityForAggression(false);
-        // NaN polarity (FX-AINAN2): both float tests are `fcmpu ; blt -> not suitable` -- the speed
-        // at 0x8276E8D4/0x8276E8D8 and the race timer against flt_820C4150 (10.0) at
-        // 0x8276E8F4/0x8276E8F8 -- so an unordered compare falls through to "suitable"; `>=`
-        // answered no. Spelt as the negated strict compares.
-        lbSuitable = !mbIsInOnlineGameMode
-                  && lpDriver->mbIsActive != 0
-                  && mbDoAggressiveDriving
-                  && mePlayerActiveRaceCarIndex != leDriverActiveRaceCarIndex
-                  && !(lpCar->GetSpeed() < KF_MIN_SPEED_FOR_AGGRESSION)
-                  && (lpCar->GetRouteFindingStyle() == static_cast<ERouteFindingStyle>(0)
-                      || !(lpCar->mfRaceTimer < 10.0f));
-    }
-    if (lbSuitable)
-    {
-        lpDriver->GetAggression()->SetSuitabilityForAggression(true);
-    }
+
+    lpAggression->SetSuitabilityForAggression(true);
 }
 
 // =================================================================================================
