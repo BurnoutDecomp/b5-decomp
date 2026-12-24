@@ -188,8 +188,10 @@ namespace CgsGui
 
             default:
                 CGS_FAIL_AT("Unknown release stage", CGS_ARTIST_FILE, 241);
-                return false;
+                break;
         }
+
+        return false;
     }
 
     // X360 0x8284FE50.
@@ -246,8 +248,8 @@ namespace CgsGui
         else
         {
             lpBundleToLoad->mpcBundleNameToLoad    = 0;
-            lpBundleToLoad->muBundleNameToLoadHash = 0;
             lpBundleToLoad->muResourceId           = lpRequest->muResourceId;
+            lpBundleToLoad->muBundleNameToLoadHash = 0;
         }
 
         // The statements follow the PS3 line table (CgsGuiResourceModule.cpp:776..:783) and ARTIST 0x8284818C..0x828481B8:
@@ -260,7 +262,7 @@ namespace CgsGui
         lpBundleToLoad->mbLoaded             = false;
 
         // The case groups follow ARTIST's source order (jump table 0x828481D8: 18, 16, 11, 4..6, 7, 10, 12, 20, 22).
-        switch (static_cast<s32>(lpRequest->meRequestType))
+        switch (static_cast<s32>(lpBundleToLoad->meResourceType))
         {
             case 18:   // fsm -> the fsm bundle (the flow-controller load path)
                 lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[17];
@@ -662,7 +664,7 @@ namespace CgsGui
                 // lResourceUnloaded. ARTIST 0x8285FBB8..0x8285FC5C copies the handle (one 8-byte ld / std) before it tests it.
                 for (s32 liPendingResourceIndex = 0; liPendingResourceIndex < miNumPendingResources; ++liPendingResourceIndex)
                 {
-                    const GuiBundleToLoad& lBundle = maBundlesPending[liPendingResourceIndex];
+                    GuiBundleToLoad& lBundle = maBundlesPending[liPendingResourceIndex];
 
                     CGS_ASSERT_AT(lBundle.mbParsed, "lBundle.mbParsed", CGS_ARTIST_FILE, 623);
                     if (lBundle.meLoadUnload == E_GUI_RESOURCEREQUEST_LOAD)
@@ -677,9 +679,11 @@ namespace CgsGui
 
                         GuiEventLoadNotification lLoadedEvent;
                         lLoadedEvent.mResourceHandle = lResourceHandle;
-                        lLoadedEvent.meRequestType   = lBundle.meResourceType;
                         lLoadedEvent.muLoadRequestId = lBundle.muRequestId;
+                        lLoadedEvent.meRequestType   = lBundle.meResourceType;
                         lpOutput->AddLoadNotification(&lLoadedEvent);
+
+                        lBundle.mbParsed = true;
                     }
                     else
                     {
@@ -688,9 +692,9 @@ namespace CgsGui
                         lResourceUnloaded.muLoadRequestId = lBundle.muRequestId;
                         lResourceUnloaded.muFileNameHash  = lBundle.muBundleNameToLoadHash;
                         lpOutput->AddUnloadNotification(&lResourceUnloaded);
-                    }
 
-                    maBundlesPending[liPendingResourceIndex].mbParsed = true;
+                        lBundle.mbParsed = true;
+                    }
                 }
                 meAcquireStage = E_AQUIRESTAGE_INITIAL_REQUEST_RESOURCES;
                 break;

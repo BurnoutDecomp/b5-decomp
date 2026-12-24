@@ -69,13 +69,13 @@ namespace CgsGui
     // The priority-removal / priority-blocking on-queue records. Each is a GUI event header
     // followed by the single event id the observer wants removed / blocked (LegacySrc
     // CgsGuiEventTypeDefs.h). They are stored inline in each ObjectEventObserver and pushed
-    // verbatim (size 4 payload) by ProcessInEvents.
-    struct GuiEventPriorityRemoval : public CgsModule::Event
+    // verbatim (size 4 payload) by ProcessInEvents. Bases: DWARF CgsGuiEventTypeDefs.h:64 / :71.
+    struct GuiEventPriorityRemoval : public GuiEvent<2>
     {
         s32 miRemovedEventId;
     };
 
-    struct GuiEventPriorityBlocking : public CgsModule::Event
+    struct GuiEventPriorityBlocking : public GuiEvent<3>
     {
         s32 miBlockingEventId;
     };

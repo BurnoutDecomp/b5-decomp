@@ -1,12 +1,11 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"
 #include "CgsBillboardRenderer.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/ParticleSystem2d/CgsBillboardRenderer.cpp"
-#include <cmath>
-
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsGuiBillboardInfo.h"                 // CgsGui::BillboardInfo
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBufferTemplate.h" // CgsGraphics::ImRenderBuffer<V> / Im2dTransform
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [DIAG] bring-up probes                                                // CGS_ASSERT
+#include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm2dRenderBuffer.h"       // Im2dRenderBuffer
+#include "rw/math/fpu/scalar_operation.h"                                                           // rw::math::fpu::Cos / Sin
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. The three in-scope bodies of the billboard batcher:
 //   Construct  @ 0x82852C38
@@ -19,18 +18,6 @@
 
 namespace CgsGui
 {
-namespace
-{
-    // Repack a billboard's stored RGBA colour word into the vertex colour word. The X360 swaps the
-    // outermost bytes and keeps the middle two -- verbatim the pseudocode expression
-    //   ((((c << 8) | BYTE2(c)) << 8 | BYTE1(c)) << 8) | HIBYTE(c)   ==  new = [b0 b2 b1 b3].
-    inline u32 PackVertexColour(u32 luColour)
-    {
-        return (((((luColour << 8) | ((luColour >> 16) & 0xFFu)) << 8)
-                 | ((luColour >> 8) & 0xFFu)) << 8) | ((luColour >> 24) & 0xFFu);
-    }
-}
-
 // The shared default UV set (ARTIST .rdata 0x820E08B8, 32 bytes read from the image): the four corners of the
 // texture in the same [u,v, u,v2, u2,v, u2,v2] corner order SetUVTable's grid generator emits, inset by
 // 1/128 of the texture on each side: 0x3C000000 = 0.0078125 and 0x3F7E0000 = 0.9921875.
@@ -110,14 +97,17 @@ void BillboardRenderer::Construct(rw::IResourceAllocator* lpAllocator, s32 liMax
                                   const renderengine::BlendState* lpBlendState,
                                   s32 liFramesX, s32 liFramesY, s32 liNumFrames)
 {
-    mpUVTable       = 0;          // +8
-    miVertexCount   = 0;               // +0x2014
-    miMaxBillboards = liMaxBillboards; // +0x200C
-    mpTextureState  = lpTextureState;  // +0x2030
+    // PS3 line table: :52 allocator, :53 maximum, :55 texture, :56 blend, :58..:61 the four defaults.
     mpAllocator     = lpAllocator;     // +0x2018
+    miMaxBillboards = liMaxBillboards; // +0x200C
+
+    mpTextureState  = lpTextureState;  // +0x2030
     mpBlendState    = lpBlendState;    // +0x2048
+
     miNumFrames     = 1;               // +0     (SetUVTable resets it below)
     meAnimMode      = E_REPEAT;        // +4     default playback mode
+    mpUVTable       = 0;               // +8
+    miVertexCount   = 0;               // +0x2014
 
     // Allocate the owned strip vertex buffer: 120 bytes (six 20-byte vertices) per billboard,
     // 32-byte aligned, named "BillboardRenderer". The X360 builds a serialised BaseResourceDescriptors<5>
@@ -127,7 +117,7 @@ void BillboardRenderer::Construct(rw::IResourceAllocator* lpAllocator, s32 liMax
     // DWARF's call list for Construct (CgsBillboardRenderer.cpp:45): ResourceDescriptor::ResourceDescriptor,
     // IResourceAllocator::Allocate, ~ResourceDescriptor.
     maVertexList = reinterpret_cast<CgsGraphics::Basic2dColouredTexturedVertex*>(
-        lpAllocator->Allocate(rw::ResourceDescriptor(120 * liMaxBillboards, 32), "BillboardRenderer").m_baseResources[0]);
+        mpAllocator->Allocate(rw::ResourceDescriptor(120 * liMaxBillboards, 32), "BillboardRenderer").m_baseResources[0]);
 
     SetUVTable(liFramesX, liFramesY, liNumFrames);
 }
@@ -135,164 +125,142 @@ void BillboardRenderer::Construct(rw::IResourceAllocator* lpAllocator, s32 liMax
 // -------------------------------------------------------------------------------------------------
 // Render @ 0x828577E0  (const)
 //
-// DWARF signature: Render(CgsGraphics::Im2dRenderBuffer*, const BillboardInfo*, int) const. The X360
-// passes an Im2dRenderBuffer base and reaches its command buffer at `base + 4` (an
-// ImRenderBuffer<Basic2dColouredTexturedVertex>) for every command, stamping the transform on the
-// base (Im2dRenderBuffer::SetTransform, which itself does +4). On the x64 gate that +4 offset is not
-// load-bearing, so -- like AptRenderHandler::Render -- the parameter is reduced to the command buffer
-// directly and every op (including the transform) goes through it (the committed ImRenderBuffer<V>).
+// DWARF CgsBillboardRenderer.cpp:163 (locals :178..:286); the statements follow the PS3 line table. Six vertices per drawn
+// billboard: the quad's four corners, then the two degenerate vertices that bridge to the next quad of the strip.
 // -------------------------------------------------------------------------------------------------
-void BillboardRenderer::Render(
-    CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>* lpRenderBuffer,
-    const BillboardInfo* laBillboards, s32 liNumBillboards) const
+void BillboardRenderer::Render(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
+                               const BillboardInfo* laBillboards, s32 liNumBillboards) const
 {
-    // Nothing to draw, or no bound texture state -> skip entirely.
     if (liNumBillboards <= 0 || mpTextureState == 0)
         return;
 
-    // [DIAG] NOT IN THE X360 BINARY -- boost-bar bring-up guard: a renderer whose vertex
-    // carve failed (or that was never Constructed) must report, not fault on the fill below.
-    if (maVertexList == 0)
-    {
-        static s32 siNullDiagLeft = 4;
-        if (siNullDiagLeft > 0 && CgsDev::Log::gpDebugPrint != 0)
-        {
-            --siNullDiagLeft;
-            *CgsDev::Log::gpDebugPrint << "[billboard] Render SKIPPED: null maVertexList (n="
-                                       << liNumBillboards << ")\n";
-        }
-        return;
-    }
-
     CGS_ASSERT_AT(liNumBillboards <= miMaxBillboards, "liNumBillboards<=miMaxBillboards", CGS_ARTIST_FILE, 173); // :173
 
-    s32 liRenderedCount = 0;
-    for (s32 liIndex = 0; liIndex < liNumBillboards; ++liIndex)
+    s32 liRenderedParticleIndex = 0;
+
+    for (s32 i = 0; i < liNumBillboards; ++i)
     {
-        const BillboardInfo& lrBillboard = laBillboards[liIndex];
-        s32 liTexFrame = lrBillboard.miTextureFrame;
+        const BillboardInfo& Billboard = laBillboards[i];
+        const CgsGraphics::Basic2dColouredVertex::Vector2 lv2BillboardPos(Billboard.mv2Pos.X(), Billboard.mv2Pos.Y());
+        const CgsGraphics::Basic2dColouredVertex::Vector2 lv2BillboardSize(Billboard.mv2Size.X(), Billboard.mv2Size.Y());
 
-        // Draw this billboard only when the frame index is valid: >= 0, and either the mode is not
-        // E_BLANK (an animated mode remaps out-of-range frames) or the frame is already in range.
-        if (liTexFrame < 0 || (meAnimMode == E_BLANK && liTexFrame >= miNumFrames))
-            continue;
+        s32 TexFrame = Billboard.miTextureFrame;
+        bool bOutOfRange = TexFrame >= miNumFrames;
+        bool bBlank = (TexFrame < 0) || (meAnimMode == E_BLANK && bOutOfRange);
 
-        // Remap an out-of-range frame per the playback mode.
-        if (liTexFrame >= miNumFrames)
+        if (!bBlank)
         {
-            switch (meAnimMode)
+            if (bOutOfRange)
             {
-            case E_BLANK:
-                CGS_ASSERT_AT(false, "false", CGS_ARTIST_FILE, 197); // :197 (a blank billboard should never reach here)
-                break;
-            case E_REPEAT:
-                liTexFrame %= miNumFrames;
-                break;
-            case E_CLAMP:
-                liTexFrame = miNumFrames - 1;
-                break;
-            case E_SHUTTLE:
+                switch (meAnimMode)
+                {
+                case E_BLANK:
+                    CGS_FAIL_AT("false", CGS_ARTIST_FILE, 197); // :197 (a blank billboard never reaches this)
+                    break;
+                case E_REPEAT:
+                    TexFrame = TexFrame % miNumFrames;
+                    break;
+                case E_CLAMP:
+                    TexFrame = miNumFrames - 1;
+                    break;
+                case E_SHUTTLE:
+                {
+                    const int RepeatEvery = miNumFrames * 2 - 2;
+                    TexFrame = TexFrame % RepeatEvery;
+                    if (TexFrame >= miNumFrames)
+                        TexFrame = RepeatEvery - TexFrame;
+                    break;
+                }
+                }
+            }
+
+            CGS_ASSERT_AT(TexFrame >= 0 && TexFrame < miNumFrames,
+                       "TexFrame >= 0 && TexFrame < miNumFrames", CGS_ARTIST_FILE, 209); // :209
+
+            const f32* uv = &mpUVTable[TexFrame * 8];
+
+            CgsGraphics::Basic2dColouredTexturedVertex* QuadVert = &maVertexList[liRenderedParticleIndex * 6];
+
+            // The two half-axes of the quad: (lfX1, lfY1) along its width, (lfX2, lfY2) along its height.
+            f32 lfX1;
+            f32 lfX2;
+            f32 lfY1;
+            f32 lfY2;
+
+            if (Billboard.mfRotation == 0.0f)
             {
-                const s32 liPeriod = 2 * miNumFrames - 2;
-                liTexFrame %= liPeriod;
-                if (liTexFrame >= miNumFrames)
-                    liTexFrame = liPeriod - liTexFrame;
-                break;
+                lfX1 = lv2BillboardSize.X() * 0.5f;
+                lfY1 = 0.0f;
+                lfX2 = 0.0f;
+                lfY2 = lv2BillboardSize.Y() * -0.5f;
             }
-            default:
-                break;
+            else
+            {
+                f32 dx = rw::math::fpu::Cos(-Billboard.mfRotation) * 0.5f;
+                f32 dy = rw::math::fpu::Sin(-Billboard.mfRotation) * 0.5f;
+
+                lfX1 = lv2BillboardSize.X() * dx;
+                lfY1 = lv2BillboardSize.X() * -dy;
+                lfX2 = lv2BillboardSize.Y() * -dy;
+                lfY2 = lv2BillboardSize.Y() * -dx;
             }
+
+            QuadVert[0].mv2Pos.x = lv2BillboardPos.X() - lfX1 - lfX2;
+            QuadVert[0].mv2Pos.y = lv2BillboardPos.Y() + lfY2 + lfY1;
+            QuadVert[0].mv4Colour = renderengine::RGBA8(Billboard.mcDiffuse);
+            QuadVert[0].mv2Tex0UV.x = uv[0];
+            QuadVert[0].mv2Tex0UV.y = uv[1];
+
+            QuadVert[1].mv2Pos.x = lv2BillboardPos.X() + lfX2 - lfX1;
+            QuadVert[1].mv2Pos.y = lv2BillboardPos.Y() - lfY2 + lfY1;
+            QuadVert[1].mv4Colour = renderengine::RGBA8(Billboard.mcDiffuse);
+            QuadVert[1].mv2Tex0UV.x = uv[2];
+            QuadVert[1].mv2Tex0UV.y = uv[3];
+
+            QuadVert[2].mv2Pos.x = lv2BillboardPos.X() + lfX1 - lfX2;
+            QuadVert[2].mv2Pos.y = lv2BillboardPos.Y() - lfY1 + lfY2;
+            QuadVert[2].mv4Colour = renderengine::RGBA8(Billboard.mcDiffuse);
+            QuadVert[2].mv2Tex0UV.x = uv[4];
+            QuadVert[2].mv2Tex0UV.y = uv[5];
+
+            QuadVert[3].mv2Pos.x = lv2BillboardPos.X() + lfX2 + lfX1;
+            QuadVert[3].mv2Pos.y = lv2BillboardPos.Y() - lfY1 - lfY2;
+            QuadVert[3].mv4Colour = renderengine::RGBA8(Billboard.mcDiffuse);
+            QuadVert[3].mv2Tex0UV.x = uv[6];
+            QuadVert[3].mv2Tex0UV.y = uv[7];
+
+            // Bridge from the previous quad: its last corner again, then this quad's first corner.
+            if (liRenderedParticleIndex > 0)
+            {
+                QuadVert[-2] = QuadVert[-3];
+                QuadVert[-1] = QuadVert[0];
+            }
+
+            ++liRenderedParticleIndex;
         }
-
-        CGS_ASSERT_AT(liTexFrame >= 0 && liTexFrame < miNumFrames,
-                   "TexFrame >= 0 && TexFrame < miNumFrames", CGS_ARTIST_FILE, 209); // :209
-
-        const f32* lpUV = &mpUVTable[8 * liTexFrame];
-
-        // The four real corners of this quad occupy the leading four vertices of this billboard's
-        // six-vertex block (the trailing two are filled as degenerate strip bridges below / by the
-        // next drawn billboard). Stride is six vertices per drawn billboard.
-        CgsGraphics::Basic2dColouredTexturedVertex* lpQuad = &maVertexList[6 * liRenderedCount];
-
-        const f32 lfPosX     = lrBillboard.mv2Pos.mV.v[0];
-        const f32 lfPosY     = lrBillboard.mv2Pos.mV.v[1];
-        const f32 lfSizeX    = lrBillboard.mv2Size.mV.v[0];
-        const f32 lfSizeY    = lrBillboard.mv2Size.mV.v[1];
-        const f32 lfRotation = lrBillboard.mfRotation;
-        const u32 luColour   = PackVertexColour(lrBillboard.mcDiffuse.m_rgba);
-
-        // Half-extents rotated into screen space. The unrotated case skips the trig (and uses exact
-        // zeros for the cross terms). lfDx/lfDy are the along-axis half-extents, lfSx/lfSy the
-        // cross-axis ones; the corner formulas below combine them (matching the X360 add/sub tree).
-        f32 lfDx, lfDy, lfSx, lfSy;
-        if (lfRotation == 0.0f)
-        {
-            lfDx = lfSizeX *  0.5f;
-            lfDy = lfSizeY * -0.5f;
-            lfSx = 0.0f;
-            lfSy = 0.0f;
-        }
-        else
-        {
-            const f32 lfHalfCos = static_cast<f32>(std::cos(-static_cast<f64>(lfRotation))) * 0.5f;
-            const f32 lfHalfSin = static_cast<f32>(std::sin(-static_cast<f64>(lfRotation))) * 0.5f;
-            lfDx = lfSizeX * lfHalfCos;
-            lfDy = -(lfSizeY * lfHalfCos);
-            lfSx = -(lfSizeX * lfHalfSin);
-            lfSy = -(lfSizeY * lfHalfSin);
-        }
-
-        // Corner 0 (top-left) .. corner 3 (bottom-right).
-        lpQuad[0].mv2Pos.x = (lfPosX - lfDx) - lfSy;
-        lpQuad[0].mv2Pos.y = (lfPosY + lfDy) + lfSx;
-        lpQuad[1].mv2Pos.x = (lfPosX + lfSy) - lfDx;
-        lpQuad[1].mv2Pos.y = (lfPosY - lfDy) + lfSx;
-        lpQuad[2].mv2Pos.x = (lfPosX + lfDx) - lfSy;
-        lpQuad[2].mv2Pos.y = (lfPosY - lfSx) + lfDy;
-        lpQuad[3].mv2Pos.x = (lfPosX + lfSy) + lfDx;
-        lpQuad[3].mv2Pos.y = (lfPosY - lfSx) - lfDy;
-
-        // Colour (the packed word is stored straight into the vertex's RGBA8 slot) + corner UVs.
-        for (s32 liCorner = 0; liCorner < 4; ++liCorner)
-            reinterpret_cast<u32&>(lpQuad[liCorner].mv4Colour) = luColour;
-
-        lpQuad[0].mv2Tex0UV.x = lpUV[0]; lpQuad[0].mv2Tex0UV.y = lpUV[1];
-        lpQuad[1].mv2Tex0UV.x = lpUV[2]; lpQuad[1].mv2Tex0UV.y = lpUV[3];
-        lpQuad[2].mv2Tex0UV.x = lpUV[4]; lpQuad[2].mv2Tex0UV.y = lpUV[5];
-        lpQuad[3].mv2Tex0UV.x = lpUV[6]; lpQuad[3].mv2Tex0UV.y = lpUV[7];
-
-        // Stitch this quad into the strip: fill the previous billboard's two trailing vertices with
-        // degenerate bridge vertices (dup of the previous quad's last corner, then dup of this quad's
-        // first corner). Only after the first drawn billboard.
-        if (liRenderedCount > 0)
-        {
-            lpQuad[-2] = lpQuad[-3];  // prev block slot 4 = prev quad's last corner (corner 3)
-            lpQuad[-1] = lpQuad[0];   // prev block slot 5 = this quad's first corner (corner 0)
-        }
-
-        ++liRenderedCount;
     }
 
-    if (liRenderedCount <= 0)
-        return;
+    if (liRenderedParticleIndex > 0)
+    {
+        bool lbIsInARenderingBlock = lpIm2dRenderBuffer->IsInARenderingBlock();
+        if (!lbIsInARenderingBlock)
+        {
+            lpIm2dRenderBuffer->BeginRendering();
+        }
 
-    // Submit the assembled triangle strip. Open a rendering block only if the buffer was not already
-    // inside one (and close it symmetrically). The strip has (6 * drawn - 2) vertices: six per drawn
-    // billboard minus the last block's two unused bridge slots.
-    const bool lbWasInRenderingBlock = lpRenderBuffer->IsInARenderingBlock();
-    if (!lbWasInRenderingBlock)
-        lpRenderBuffer->BeginRendering();
+        lpIm2dRenderBuffer->SetState(mpTextureState);
+        lpIm2dRenderBuffer->SetState(mpBlendState);
+        lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
+        lpIm2dRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());
 
-    lpRenderBuffer->SetState(mpTextureState);
-    lpRenderBuffer->SetState(mpBlendState);
-    lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
-    lpRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());
+        s32 liNumVerts = liRenderedParticleIndex * 6 - 2;
+        lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), maVertexList, liNumVerts);
 
-    lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), // PRIMITIVETYPE_TRIANGLESTRIPS
-                           maVertexList, static_cast<u32>(6 * liRenderedCount - 2));
-
-    if (!lbWasInRenderingBlock)
-        lpRenderBuffer->EndRendering();
+        if (!lbIsInARenderingBlock)
+        {
+            lpIm2dRenderBuffer->EndRendering();
+        }
+    }
 }
 }
 

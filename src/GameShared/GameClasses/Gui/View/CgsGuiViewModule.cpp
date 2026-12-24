@@ -23,12 +23,12 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h" // Im2dTransform::GetDefault (ARTIST 0x830112D0)
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // the clear-quad vertices
 
-// DWARF's file-scope `static KF_NUM_MILLISECONDS_PER_TIMER_TIME` (no `extern` in the dump: internal linkage); the 1000.0f
-// literal ARTIST's Update loads at 0x828607A4 (.rdata 0x820E07DC).
-static const f32 KF_NUM_MILLISECONDS_PER_TIMER_TIME = 1000.0f;
-
 namespace CgsGui
 {
+    // DWARF CgsGui::KF_NUM_MILLISECONDS_PER_TIMER_TIME (no `extern` in the dump: internal linkage); ARTIST's Update and
+    // RenderInternal load 1000.0f from .rdata 0x820E07DC (0x828607A4, 0x82858B60).
+    static const f32 KF_NUM_MILLISECONDS_PER_TIMER_TIME = 1000.0f;
+
     // ⛔ `struct CustomRendererManagerWiring` DELETED (2026-08-16).
     //
     // It was a locally-invented, declaration-only interface with three PURE VIRTUALS of
@@ -656,12 +656,13 @@ namespace CgsGui
             mImRenderers.mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
 
             lWVertexList[0].mv2Pos.Set(0.0f, 0.0f);
-            lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
             lWVertexList[1].mv2Pos.Set(0.0f, 1.0f);
-            lWVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
             lWVertexList[2].mv2Pos.Set(1.0f, 0.0f);
-            lWVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
             lWVertexList[3].mv2Pos.Set(1.0f, 1.0f);
+
+            lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+            lWVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+            lWVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
             lWVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
 
             // DWARF's call list holds one rw::RGBA and one RGBA8 construction and no colour local, and the
@@ -699,7 +700,7 @@ namespace CgsGui
 
         // DWARF CgsGuiViewModule.cpp:903 luElapsedTime; the render time delta in milliseconds
         // (0x82858B5C..0x82858B78: lfs 0x240, the 1000.0f at 0x820E07DC, fmuls, fctidz, stfiwx).
-        uint32_t luElapsedTime = static_cast<uint32_t>(mfRenderTimeDelta * 1000.0f);
+        uint32_t luElapsedTime = static_cast<uint32_t>(mfRenderTimeDelta * KF_NUM_MILLISECONDS_PER_TIMER_TIME);
 
         mImRenderers.mpIm2dRenderBuffer->BeginRendering();
         // ARTIST @ 0x82858B80-88 brackets the MenusAndHud Im3d buffer.
@@ -756,11 +757,8 @@ namespace CgsGui
         // overrides it with the black-screen + base + Flapt chain).
         RenderInternal(lpViewInput);
 
-        // Re-null the copied renderer slots (0/2/3/4; slot 1 is left as copied).
-        mImRenderers.mpIm2dRenderBuffer             = 0;
-        mImRenderers.mpIm3dRenderBufferUntex        = 0;
-        mImRenderers.mpIm3dRenderBufferRacePosition = 0;
-        mImRenderers.mpIm3dRenderBufferMenusAndHud  = 0;
+        // DecFIGS CgsGuiViewModule.cpp:840 calls ImRendererSet::Clear; ARTIST inlines its four stores (0x8285896C..0x82858978).
+        mImRenderers.Clear();
 
         lpViewInput->UnlockForRead();
     }

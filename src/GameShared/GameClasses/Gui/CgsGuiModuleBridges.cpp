@@ -43,7 +43,7 @@ namespace CgsGui
         if (lpModelOutput->GetGuiResourceRequestQueue()->GetLength() > 0)
             lpOutput->SetGuiResourceRequestQueue(lpModelOutput->GetGuiResourceRequestQueue());
         lpOutput->AddGuiOutEvents(lpModelOutput->GetGuiOutEvents());
-        mStoredGuiEvents.Append<4096, 16>(*lpModelOutput->GetLoadNotifications());
+        mStoredGuiEvents.AppendGuiQueue(*lpModelOutput->GetLoadNotifications());
     }
 
     // ARTIST8285DE10..E90, recovered from the bounded image, not a one-feed

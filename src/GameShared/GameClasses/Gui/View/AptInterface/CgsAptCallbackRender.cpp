@@ -144,6 +144,9 @@ namespace CgsGui
                 CGS_ASSERT_STREAM_AT(lpTex != 0, "Invalid texture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 483);
                 AptRenderHandler::Im2dRendererType* lpImRenderer = lpRenderHandler->GetIm2dRendererType();   // DWARF :489
                 Im2dVertex* lpVertices = lpGuiMesh->mppVerticies[0];                                        // DWARF :490
+                Im2dVertex lVertices[2];                                                                    // DWARF :491
+                Im2dVertex* lpMinVert = lpVertices;                                                         // DWARF :492
+                Im2dVertex* lpMaxVert = lpVertices;                                                         // DWARF :493
                 CGS_ASSERT_STREAM_AT(lpImRenderer != 0, "Invalid Renderer", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 495);
                 CGS_ASSERT_STREAM_AT(lpVertices != 0, "No vertices to mask from", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 496);
                 CGS_ASSERT_STREAM_AT(lpGuiMesh->muNumberOfVerticies == 6, "Expecting two triangles, making up one quad here!", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 497);
@@ -154,9 +157,6 @@ namespace CgsGui
                         *CgsDev::Log::gpDebugPrint << "Expecting two triangles, making up one quad here!";
                     }
                 }
-                Im2dVertex lVertices[2];                                                                    // DWARF :491
-                Im2dVertex* lpMinVert = lpVertices;                                                         // DWARF :492
-                Im2dVertex* lpMaxVert = lpVertices;                                                         // DWARF :493
                 const s32 liVertexCount = static_cast<s32>(lpGuiMesh->muNumberOfVerticies);                 // DWARF :504
                 for (s32 liIndex = 1; liIndex < liVertexCount; ++liIndex)                                    // DWARF :503
                 {
@@ -177,10 +177,10 @@ namespace CgsGui
                 const CgsGraphics::Im2dTransform& lTransform = lpRenderHandler->GetVertexTransform();      // DWARF :525
                 lVertices[0] = *lpMinVert;
                 lVertices[1] = *lpMaxVert;
-                lVertices[0].mv2Pos.Set(lTransform.mRightUp.GetX() * lpMinVert->mv2Pos.x + lTransform.mOriginXYZ.GetX(),
-                                        lTransform.mRightUp.GetW() * lpMinVert->mv2Pos.y + lTransform.mOriginXYZ.GetY());
-                lVertices[1].mv2Pos.Set(lTransform.mRightUp.GetX() * lpMaxVert->mv2Pos.x + lTransform.mOriginXYZ.GetX(),
-                                        lTransform.mRightUp.GetW() * lpMaxVert->mv2Pos.y + lTransform.mOriginXYZ.GetY());
+                lVertices[0].mv2Pos.Set(lTransform.mRightUp.GetX() * lVertices[0].mv2Pos.x + lTransform.mOriginXYZ.GetX(),
+                                        lTransform.mRightUp.GetW() * lVertices[0].mv2Pos.y + lTransform.mOriginXYZ.GetY());
+                lVertices[1].mv2Pos.Set(lTransform.mRightUp.GetX() * lVertices[1].mv2Pos.x + lTransform.mOriginXYZ.GetX(),
+                                        lTransform.mRightUp.GetW() * lVertices[1].mv2Pos.y + lTransform.mOriginXYZ.GetY());
                 lpImRenderer->PushMask(lpTex, lVertices);
             }
             break;

@@ -19,10 +19,9 @@
 #include "SDKs/Realmc/RealmcTitleInfo.h"
 #include <cstring>
 
-// ARTIST 0x8305A6F8 (.bss): written by Prepare, read by Prepare and Release only. File-scope static: no DWARF
-// names it (PS3-only class), and internal linkage is the form that gives Prepare ARTIST's anchor-register use
-// (the anonymous-namespace form scores 76.5, this one 87.4).
-static EA::Allocator::ICoreAllocator* gpMemcardAllocator = 0;
+// ARTIST 0x8305A6F8 (.bss): written by Prepare, read by Prepare and Release only. No DWARF names it (X360-only class).
+// External linkage: Prepare reloads it after the member store at 0x82852148, which a file-scope static would not need.
+EA::Allocator::ICoreAllocator* gpMemcardAllocator = 0;
 // ARTIST's assert location string (the class lives in CgsSaveLoadX360.cpp there): one macro, each site records its line.
 #define CGS_ARTIST_SAVELOAD_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsSaveLoadX360.cpp"
 
@@ -64,11 +63,11 @@ bool SaveLoadSystem::Prepare(CgsMemory::HeapMalloc* pHeap,
     CGS_ASSERT_AT(pLinear != 0, "lpLinearMalloc", CGS_ARTIST_SAVELOAD_FILE, 227);
     CGS_ASSERT_AT(pProfile != 0, "lpSystemUserProfile", CGS_ARTIST_SAVELOAD_FILE, 228);
     mMemcardAllocator.SetHeap(pHeap);
+    gpMemcardAllocator = &mMemcardAllocator;
     RealmcIface::MemcardInterface::CreateParams params;
     params.mpAllocator = &mMemcardAllocator;
     params.mpfnGetStr = &SaveLoadSystem::LocaleGetStrCallback;
     params.mpThreadParams = 0;
-    gpMemcardAllocator = &mMemcardAllocator;
     mpSystemUserProfile = pProfile;
     RealmcIface::GameInfo gameInfo(macwTitle);
     mpMemcardInterface = RealmcIface::MemcardInterface::CreateInstance(&params, this, gameInfo);
@@ -78,9 +77,9 @@ bool SaveLoadSystem::Prepare(CgsMemory::HeapMalloc* pHeap,
     CGS_ASSERT_AT(mpMugshotBufferData != 0, "mpMugshotBufferData", CGS_ARTIST_SAVELOAD_FILE, 247);
     HANDLE file = CreateFileA(mpacSaveFilePath, GENERIC_READ, FILE_SHARE_READ,
                              0, OPEN_EXISTING, 0, 0);
+    XenonFileInputStream stream(file);
     if (file != INVALID_HANDLE_VALUE)
     {
-        XenonFileInputStream stream(file);
         miContentInfoFileSize = stream.GetSize();
         mpContentInfoFileBuffer = gpMemcardAllocator->Alloc(miContentInfoFileSize, "", 0);
         stream.Read(mpContentInfoFileBuffer, miContentInfoFileSize);
@@ -104,14 +103,6 @@ bool SaveLoadSystem::Release()
 // 8284CB38 (folded `blr`): ProfileManager::Destruct calls it from GuiModule::Destruct 0x825077E0.
 void SaveLoadSystem::Destruct() {}
 
-// 8284C4E0
-void SaveLoadSystem::Update()
-{
-    if (mbAsyncOpState == 1 && !mOverlapped.IsOperationInProgress())
-        mbAsyncOpState = 0;
-    if (mpMemcardInterface)
-        mpMemcardInterface->Update(0);
-}
 
 // 8284C240: source 30/34 and destination 200/204 are one OpaqueBuffer.
 void SaveLoadSystem::SetMetadata(const void* pMetadata, const void* pSaveInfo)
@@ -157,26 +148,6 @@ void SaveLoadSystem::Bootup(SaveLoadTaskResultHandler* handler, const void* meta
     }
 }
 
-// 82856040
-void SaveLoadSystem::Save()
-{
-    RealmcIface::LoadEntryInfo entries[2];
-    mpMemcardInterface->SetAutosave(0, RealmcIface::SaveCheckParams(0, 0));
-    RealmcIface::DataBuffer empty, data;
-    data.mpData = mStoredData.mpData;
-    data.muSize = mStoredData.miSize;
-    // lEntryInfo is a named local, not an unnamed temporary: ARTIST passes its own address to operator=
-    // (`addi r4,r1,0x110` at 0x828560D8) where a temporary would use the constructor's returned r3
-    // (`mr r4,r3`), and keeps it in a slot apart from the mugshot temporary. No DWARF block covers this body.
-    RealmcIface::LoadEntryInfo lEntryInfo(macTitle, &empty, &data);
-    entries[0] = lEntryInfo;
-    entries[1] = CreateRealmcMugshotLoadEntryInfo();
-    // The interface and its vtable are read before the arguments: the SaveInfo / TitleInfo arguments are the
-    // calls themselves (CreateRealmcSaveInfo, TitleInfo::Empty), as ARTIST's order shows (0x82856070..0x82856154).
-    mpMemcardInterface->Save(CreateRealmcSaveInfo(), 2, entries, 0, &RealmcIface::TitleInfo::Empty());
-    Update();
-}
-
 // 8285F268. The pre-boot path parks BootupStart/SignIn instead of writing.
 void SaveLoadSystem::Save(SaveLoadTaskResultHandler* handler,
                          const SaveLoadMetadata& metadata, const SaveInfo& info)
@@ -194,37 +165,6 @@ void SaveLoadSystem::Save(SaveLoadTaskResultHandler* handler,
             : &SaveLoadSystem::SignIn;
     }
     WaitForUIClosed(continuation);
-}
-
-// 82855BC0. The native loop deliberately reuses the first image descriptor:
-// there is no increment of r22 between its iterations at 82855D3C..82855D8C.
-void SaveLoadSystem::Autosave(SaveLoadTaskResultHandler* handler,
-    const SaveLoadMetadata& metadata, const SaveInfo& info, s32 count, const ImageFileInfo* images)
-{
-    CGS_ASSERT_STREAM_AT(mbField180, "SaveLoad: can't call Autosave while autosave is disabled",
-                         CGS_ARTIST_SAVELOAD_FILE, 599);
-    CGS_ASSERT_STREAM_AT(miField210 >= 0, "SaveLoad: user must be signed in before Autosave task can run",
-                         CGS_ARTIST_SAVELOAD_FILE, 600);
-    CGS_ASSERT_AT(count <= KI_MAX_IMAGE_FILES_PER_OPERATION,
-                  "liNumberOfImageFiles <= KI_MAX_IMAGE_FILES_PER_OPERATION", CGS_ARTIST_SAVELOAD_FILE, 601);
-    RealmcIface::LoadEntryInfo entries[2];
-    mpResultHandler = handler;
-    SetMetadata(&metadata, &info);
-    for (s32 i = 0; i < count; ++i)
-    {
-        CGS_ASSERT_AT(images->miSize == miExtraFilesSizeBytes,
-                      "lpImageFile->miSize == miExtraFilesSizeBytes", CGS_ARTIST_SAVELOAD_FILE, 614);
-        CgsCore::MemCpy(GetMugshotBufferFromImageId(images->miId), images->mpBuffer, miExtraFilesSizeBytes);
-    }
-    RealmcIface::DataBuffer empty, data;
-    data.mpData = mStoredData.mpData;
-    data.muSize = mStoredData.miSize;
-    RealmcIface::LoadEntryInfo lEntryInfo(macTitle, &empty, &data);
-    entries[0] = lEntryInfo;
-    entries[1] = CreateRealmcMugshotLoadEntryInfo();
-    mpMemcardInterface->Save(CreateRealmcSaveInfo(), 2, entries, 1, &RealmcIface::TitleInfo::Empty());
-    Update();
-    ShowAutosaveIcon(true);
 }
 
 // 8284CA78
@@ -288,6 +228,37 @@ void SaveLoadSystem::BootupStart(u32)
     }
     Update();
 }
+// 82855BC0. The native loop deliberately reuses the first image descriptor:
+// there is no increment of r22 between its iterations at 82855D3C..82855D8C.
+void SaveLoadSystem::Autosave(SaveLoadTaskResultHandler* handler,
+    const SaveLoadMetadata& metadata, const SaveInfo& info, s32 count, const ImageFileInfo* images)
+{
+    CGS_ASSERT_STREAM_AT(mbField180, "SaveLoad: can't call Autosave while autosave is disabled",
+                         CGS_ARTIST_SAVELOAD_FILE, 599);
+    CGS_ASSERT_STREAM_AT(miField210 >= 0, "SaveLoad: user must be signed in before Autosave task can run",
+                         CGS_ARTIST_SAVELOAD_FILE, 600);
+    CGS_ASSERT_AT(count <= KI_MAX_IMAGE_FILES_PER_OPERATION,
+                  "liNumberOfImageFiles <= KI_MAX_IMAGE_FILES_PER_OPERATION", CGS_ARTIST_SAVELOAD_FILE, 601);
+    RealmcIface::LoadEntryInfo entries[2];
+    mpResultHandler = handler;
+    SetMetadata(&metadata, &info);
+    for (s32 i = 0; i < count; ++i)
+    {
+        CGS_ASSERT_AT(images->miSize == miExtraFilesSizeBytes,
+                      "lpImageFile->miSize == miExtraFilesSizeBytes", CGS_ARTIST_SAVELOAD_FILE, 614);
+        CgsCore::MemCpy(GetMugshotBufferFromImageId(images->miId), images->mpBuffer, miExtraFilesSizeBytes);
+    }
+    RealmcIface::DataBuffer empty, data;
+    data.mpData = mStoredData.mpData;
+    data.muSize = mStoredData.miSize;
+    RealmcIface::LoadEntryInfo lEntryInfo(macTitle, &empty, &data);
+    entries[0] = lEntryInfo;
+    entries[1] = CreateRealmcMugshotLoadEntryInfo();
+    mpMemcardInterface->Save(CreateRealmcSaveInfo(), 2, entries, 1, &RealmcIface::TitleInfo::Empty());
+    Update();
+    ShowAutosaveIcon(true);
+}
+
 // 82855EC0
 void SaveLoadSystem::LoadHandleConfirmLoad(u32 option)
 {
@@ -310,6 +281,26 @@ void SaveLoadSystem::LoadHandleConfirmLoad(u32 option)
         mpResultHandler->HandleSaveLoadTaskResult(E_SAVELOADTASKRESULT_FAILURE);
     }
 }
+// 82856040
+void SaveLoadSystem::Save()
+{
+    RealmcIface::LoadEntryInfo entries[2];
+    mpMemcardInterface->SetAutosave(0, RealmcIface::SaveCheckParams(0, 0));
+    RealmcIface::DataBuffer empty, data;
+    data.mpData = mStoredData.mpData;
+    data.muSize = mStoredData.miSize;
+    // lEntryInfo is a named local, not an unnamed temporary: ARTIST passes its own address to operator=
+    // (`addi r4,r1,0x110` at 0x828560D8) where a temporary would use the constructor's returned r3
+    // (`mr r4,r3`), and keeps it in a slot apart from the mugshot temporary. No DWARF block covers this body.
+    RealmcIface::LoadEntryInfo lEntryInfo(macTitle, &empty, &data);
+    entries[0] = lEntryInfo;
+    entries[1] = CreateRealmcMugshotLoadEntryInfo();
+    // The interface and its vtable are read before the arguments: the SaveInfo / TitleInfo arguments are the
+    // calls themselves (CreateRealmcSaveInfo, TitleInfo::Empty), as ARTIST's order shows (0x82856070..0x82856154).
+    mpMemcardInterface->Save(CreateRealmcSaveInfo(), 2, entries, 0, &RealmcIface::TitleInfo::Empty());
+    Update();
+}
+
 // 82859C30
 void SaveLoadSystem::SaveDone(u32 result, u32, const char*)
 {
@@ -429,4 +420,14 @@ void* SaveLoadSystem::GetMugshotBufferFromImageId(s32 liImageId)
 
         return reinterpret_cast<u8*>(mpMugshotBufferData) + miExtraFilesSizeBytes * liIndex;
     }
+
+// 8284C4E0. Defined after its callers, as DWARF has it (Autosave cpp:868, Save :1037, Load :1142, Update :1495): ARTIST calls it
+// out of line from all four (0x82855B74, 0x82855E98, 0x82855FB0, 0x82856178).
+void SaveLoadSystem::Update()
+{
+    if (mbAsyncOpState == 1 && !mOverlapped.IsOperationInProgress())
+        mbAsyncOpState = 0;
+    if (mpMemcardInterface)
+        mpMemcardInterface->Update(0);
+}
 }

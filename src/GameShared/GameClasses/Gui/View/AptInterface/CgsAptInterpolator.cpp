@@ -51,15 +51,15 @@ namespace CgsGui
         {
             mfCurrentValue = mfEndValue;
         }
-        else if (lfScalar > mfStartLambda)
+        else if (lfScalar <= mfStartLambda)
         {
-            f32 lTimeDiff = lfScalar - mfStartLambda;
-            f32 lfLambda = lTimeDiff / (mfEndLambda - mfStartLambda);
-            mfCurrentValue = mfStartValue + (mfEndValue - mfStartValue) * lfLambda;
+            mfCurrentValue = mfStartValue;
         }
         else
         {
-            mfCurrentValue = mfStartValue;
+            f32 lTimeDiff = mfEndLambda - mfStartLambda;
+            f32 lfLambda = (lfScalar - mfStartLambda) / lTimeDiff;
+            mfCurrentValue = mfStartValue + lfLambda * (mfEndValue - mfStartValue);
         }
         return mfCurrentValue;
     }

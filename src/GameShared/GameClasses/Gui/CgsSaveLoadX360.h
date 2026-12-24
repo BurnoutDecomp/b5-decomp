@@ -23,7 +23,11 @@ class XenonFileInputStream
 public:
     // The size is read inside the constructor: ARTIST's Prepare stores mhFile (`stw r29,0x50(r1)`, 0x8285211C)
     // before the GetFileSize call and the size after it (0x8285212C); no DWARF covers this X360-only class.
-    XenonFileInputStream(HANDLE hFile) : mhFile(hFile), miSize(static_cast<s32>(GetFileSize(hFile, 0))) {}
+    XenonFileInputStream(HANDLE hFile) : mhFile(hFile)
+    {
+        if (hFile != INVALID_HANDLE_VALUE)
+            miSize = static_cast<s32>(GetFileSize(hFile, 0));
+    }
     s32 GetSize() const;                         // 8284BD88
     s32 Read(void* lpBuffer, u32 luBytesToRead); // 8284BE28
 private:

@@ -28,7 +28,7 @@ namespace renderengine { class Texture; class TextureState; class BlendState; cl
 
 // The immediate-mode render buffer the draw submits through is used pointer-only in this header
 // (the full template lives in ImRenderBuffer/CgsImRenderBufferTemplate.h, pulled in by the .cpp).
-namespace CgsGraphics { template <typename V> struct ImRenderBuffer; struct Im2dTransform; }
+namespace CgsGraphics { struct Im2dRenderBuffer; }
 
 namespace CgsGui
 {
@@ -61,9 +61,8 @@ namespace CgsGui
 
         // 0x828577E0. Expand laBillboards[0..liNumBillboards) into rotated/scaled textured quads,
         // stitch them into one triangle strip in maVertexList, and submit the strip through the
-        // immediate-mode render buffer. See the .cpp for the DWARF-vs-reduced-parameter note on the
-        // render-buffer argument.
-        void Render(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>* lpRenderBuffer,
+        // immediate-mode render buffer (DWARF CgsBillboardRenderer.h:93).
+        void Render(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
                     const BillboardInfo* laBillboards, s32 liNumBillboards) const;
 
         // The valid animation-frame count. The X360 BoostBarRenderer::RenderComponent reads the

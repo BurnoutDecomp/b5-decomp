@@ -9,7 +9,7 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBufferTemplate.h" // ImRenderBuffer<V> (SetTransform/SetProgram/SetTextureState/SetTexture/RenderFromStaticVertexBuffer)
 #include "rw/rwcore_structs.h"                        // rw::ResourceAllocatorRegistry::GetDefaultAllocator + rw::Resource
 
-#include <cmath>   // std::fabs
+#include "rw/math/fpu/scalar_operation.h"             // rw::math::fpu::Abs
 #include <vectorintrinsics.h>
 
 // CgsGui::AptRenderHandler member functions.
@@ -52,56 +52,47 @@ namespace CgsGui
         const FontCollection* lpFonts, f32 lfAspectRatio,
         const ::RGBA* lpAlternateTextColours, s32 liNumAlternateColours)
     {
-        CGS_ASSERT(lpImRenderers != 0, "Invalid renderer sent to AptRenderHandler::Construct");
+        CGS_ASSERT_STREAM_AT(lpImRenderers != 0, "Invalid renderer sent to AptRenderHandler::Construct", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 859);
         mpImRenderers = lpImRenderers;
-        CGS_ASSERT(lpTextRenderer != 0, "Invalid text renderer sent to AptRenderHandler::Construct");
+
+        // ARTIST reports a missing text renderer with the same text as the renderer set (0x820E3A14).
+        CGS_ASSERT_STREAM_AT(lpTextRenderer != 0, "Invalid renderer sent to AptRenderHandler::Construct", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 863);
         mpTextRenderer = lpTextRenderer;
+
         CGS_ASSERT_AT(lpFonts != 0, "lpFonts", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 866);
         mpFontCollection = lpFonts;
-        CGS_ASSERT(lpLanguageManager != 0, "Invalid language manager sent to AptRenderHandler::Construct");
+
+        CGS_ASSERT_STREAM_AT(lpLanguageManager != 0, "Invalid language manager sent to AptRenderHandler::Construct", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 869);
         mpLanguageManager = lpLanguageManager;
 
-        CGS_ALIGN(16) const f32 laResolution[4] = {1280.0f, 720.0f, 0.0f, 0.0f};
-        const __vector4 lvResolution = __lvx(laResolution, 0);
-        __stvx(lvResolution, &mAptResolution, 0);
-        const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lvWidth = __vspltw(lvResolution, 0);
-        const __vector4 lvHeight = __vspltw(lvResolution, 1);
-        __vector4 lvInverseHeight = __vrefp(lvHeight);
-        for (int i = 0; i < 2; ++i)
-            lvInverseHeight = __vmaddfp(lvInverseHeight,
-                __vnmsubfp(lvInverseHeight, lvHeight, lvOne), lvInverseHeight);
-        CGS_ALIGN(16) f32 laRatio[4];
-        __stvx(__vmulfp(lvInverseHeight, lvWidth), laRatio, 0);
-        const f32 lfScale = lfAspectRatio / laRatio[0];
-        CGS_ALIGN(16) const f32 laInputs[4] = {1.0f / 1280.0f, -1.0f / 720.0f, lfScale, 2.0f};
-        const __vector4 lvInputs = __lvx(laInputs, 0);
-        const __vector4 lvInvWidth = __vspltw(lvInputs, 0);
-        const __vector4 lvNegHeight = __vmulfp(__vspltw(lvInputs, 1), __vspltw(lvInputs, 2));
-        static const CGS_ALIGN(16) u32 kauMaskA[4] = {0x08090A0B, 0x1C1D1E1F, 0x00010203, 0x00010203};
-        static const CGS_ALIGN(16) u32 kauMaskB[4] = {0x00010203, 0x00010203, 0x00010203, 0x14151617};
-        const __vector4 lvA = __vperm(lvInvWidth, lvNegHeight, __lvx(kauMaskA, 0));
-        const __vector4 lvB = __vperm(lvInvWidth, lvNegHeight, __lvx(kauMaskB, 0));
-        __stvx(__vmulfp(__vsldoi(lvB, lvA, 8), __vspltw(lvInputs, 3)), &mPlatformTransform, 0);
-        CGS_ASSERT_AT(mPlatformTransform.mV.x == mPlatformTransform.mV.x && mPlatformTransform.mV.y == mPlatformTransform.mV.y &&
-                   mPlatformTransform.mV.z == mPlatformTransform.mV.z && mPlatformTransform.mV.w == mPlatformTransform.mV.w,
-                   "IsValid(mPlatformTransform)", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 882);
-        const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
-        __stvx(__vmulfp(lvResolution, lvHalf), &mOriginTransform, 0);
-        CGS_ASSERT_AT(mOriginTransform.mV.x == mOriginTransform.mV.x && mOriginTransform.mV.y == mOriginTransform.mV.y &&
-                   mOriginTransform.mV.z == mOriginTransform.mV.z && mOriginTransform.mV.w == mOriginTransform.mV.w,
-                   "IsValid(mOriginTransform)", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 888);
-        for (u32 i = 0; i < KU_NUM_APT_STRINGS; ++i)
+        // Apt works on a 1280 x 720 stage (0x8201A7A8 / 0x8201A7A4); the vertical scale corrects it for the display.
+        mAptResolution = rw::math::vpu::Vector2(1280.0f, 720.0f);
+        f32 lAptAspectRadio = mAptResolution.GetX() / mAptResolution.GetY();
+        f32 lYScale = lfAspectRatio / lAptAspectRadio;
+
+        mPlatformTransform = rw::math::vpu::Vector4(rw::math::vpu::VecFloat(1.0f / mAptResolution.GetX()), -1.0f / mAptResolution.GetY() * lYScale,
+                                                    rw::math::vpu::VecFloat(1.0f / mAptResolution.GetX()), -1.0f / mAptResolution.GetY() * lYScale) * 2.0f;
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mPlatformTransform), "IsValid(mPlatformTransform)", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 882);
+
+        mOriginTransform.SetZero();
+        mOriginTransform.SetX(mAptResolution.GetX() / 2.0f);
+        mOriginTransform.SetY(mAptResolution.GetY() / 2.0f);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mOriginTransform), "IsValid(mOriginTransform)", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 888);
+
+        for (s32 liAptStringIndex = 0; liAptStringIndex < static_cast<s32>(KU_NUM_APT_STRINGS); ++liAptStringIndex)
         {
-            mabUnusedAptStrings[i] = 1;
-            maAptStrings[i].Construct(lpAlternateTextColours, liNumAlternateColours);
+            mabUnusedAptStrings[liAptStringIndex] = true;
+            maAptStrings[liAptStringIndex].Construct(lpAlternateTextColours, liNumAlternateColours);
         }
+
         maWrapTextureStateTableElements.Construct();
         mWrapTextureStateTable.Init();
         maClampTextureStateTableElements.Construct();
         mClampTextureStateTable.Init();
+
         miTextEffect = 0;
         mfFontSizeScale = 1.0f;
+
         SetWhiteTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White);
     }
 
@@ -130,152 +121,162 @@ namespace CgsGui
         return mpImRenderers->mpIm2dRenderBuffer;
     }
 
-    // ARTIST82859704..798 / 82859844..8D0: key is the native texture pointer.
-    static renderengine::TextureState* ResolveTextureState(
-        AptRenderHandler::TextureStateTable& lrTable,
-        CgsContainers::Array<AptRenderHandler::TextureStateElement, 256>& lrElements,
-        renderengine::Texture* lpTexture, bool lbClamp)
+    // -------------------------------------------------------------------------
+    // GetIm3dRendererType - DWARF CgsAptRender.h:234. ARTIST expands it once, in Render (assert line 443 at 0x82859468,
+    // then the set's fifth slot at 0x82859484).
+    // -------------------------------------------------------------------------
+    AptRenderHandler::Im3dRendererType* AptRenderHandler::GetIm3dRendererType() const
     {
-        const u32 luKey = static_cast<u32>(reinterpret_cast<uintptr_t>(lpTexture));
-        renderengine::TextureState** lppState = lrTable.Get(luKey);
-        if (lppState)
-            return *lppState;
-        renderengine::TextureState::Parameters lParams;
-        lParams.muAddressU = lbClamp ? 2 : 0;
-        lParams.muAddressV = lbClamp ? 2 : 0;
-        lParams.muMagFilter = 1;
-        lParams.muMinFilter = 1;
-        lParams.mpTexture = lpTexture;
-        rw::IResourceAllocator* lpAllocator = rw::ResourceAllocatorRegistry::GetDefaultAllocator();
-        rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(lParams);
-        rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, 0);
-        renderengine::TextureState* lpState = renderengine::TextureState::Initialize(lResource, lParams);
-        AptRenderHandler::TextureStateElement lElement;
-        lrElements.Append(lElement);
-        AptRenderHandler::TextureStateElement* lpElement = &lrElements[lrElements.GetLength() - 1];
-        lpElement->Set(luKey, lpState);
-        lrTable.Insert(lpElement);
-        return lpState;
+        CGS_ASSERT_AT(mpImRenderers != 0, "mpImRenderers", CGS_ARTIST_FILE, 443 /* ARTIST 0x8285946C */);
+
+        return mpImRenderers->mpIm3dRenderBufferMenusAndHud;
     }
 
     // -------------------------------------------------------------------------
-    // Render - PS3 0x5CB230.
+    // Render - ARTIST 0x82859300 (DWARF CgsAptRender.cpp:658, locals :662..:800; the statements follow the PS3 line table).
+    // Draws a shape's meshes. The texture state of each mesh is kept in one of two tables keyed by the texture's address:
+    // texture mode 1 clamps, mode 2 wraps, mode 0 draws with the white texture.
     // -------------------------------------------------------------------------
     void AptRenderHandler::Render(CgsResource::GuiGeometryFile* lpGeometry, int liShaderIndex)
     {
-        CgsDev::PerfMonCpu::StartMonitor(AptRenderHandler::miCgsAptFlashRender);
-        // Validate the render set up front (the X360 fires these five debug asserts BEFORE the
-        // alpha early-out): the set pointer (this+108588), the 2D renderer (*set), and the 3D
-        // renderer (*(set+16)) must all be non-null. (The duplicate "mpImRenderers" asserts are the
-        // inlined GetIm2dRendererType null-checks the guest emits at CgsAptRender.h:424/443.)
-        CGS_ASSERT(mpImRenderers != 0, "Invalid renderer set in AptRenderHandler::Render");
-        CGS_ASSERT(mpImRenderers != 0, "mpImRenderers");
-        CGS_ASSERT(mpImRenderers->mpIm2dRenderBuffer != 0, "Invalid 2D renderer in AptRenderHandler::Render");
-        CGS_ASSERT(mpImRenderers != 0, "mpImRenderers");
-        CGS_ASSERT(mpImRenderers->mpIm3dRenderBufferMenusAndHud != 0, "Invalid 3D renderer in AptRenderHandler::Render");
+        CgsDev::PerfMonCpu::StartMonitor(miCgsAptFlashRender);
 
-        // Skip a fully-transparent batch: the colour-scale ALPHA below the epsilon means nothing
-        // this batch draws is visible. Channel order is (Red, Green, Blue, Alpha) in
-        // (x, y, z, w) -- alpha is .w. CORRECTED 2026-07-30: this read .x, so the test was
-        // gating on RED, and any batch that merely had no red was skipped as if it were
-        // fully transparent. AptCallbackRender::SetColourTransform does NOT copy the CXForm
-        // through unchanged -- the CXForm's mfVal[0..3] are (A,R,G,B) and it explicitly
-        // ROTATES them into (R,G,B,A). The X360 original reads +0xC here, i.e. the fourth
-        // lane, which is the direct attestation. Full evidence: CgsIm2d.cpp's
-        // FoldIm2dColourChannel note.
-        if (!(std::fabs(mVertexTransform.mColourScale.mV.w) >= 0.00000011920929f))
+        CgsResource::GuiGeometryMesh* lpGuiMesh;
+
+        CGS_ASSERT_STREAM_AT(mpImRenderers != 0, "Invalid renderer set in AptRenderHandler::Render", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 664);
+        CGS_ASSERT_STREAM_AT(GetIm2dRendererType() != 0, "Invalid 2D renderer in AptRenderHandler::Render", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 665);
+        CGS_ASSERT_STREAM_AT(GetIm3dRendererType() != 0, "Invalid 3D renderer in AptRenderHandler::Render", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 666);
+
+        // Nothing to draw when the batch is transparent: the fourth lane of the colour scale is alpha (0x828594E8..0x8285950C).
+        if (rw::math::fpu::Abs<f32>(mVertexTransform.mColourScale.GetComponent(3)) < rw::math::fpu::EPSILON)
         {
-            CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptFlashRender);
+            CgsDev::PerfMonCpu::StopMonitor(miCgsAptFlashRender);
             return;
         }
 
-        // Fetch the active 2D renderer base (GetIm2dRendererType == **(this+108588)) and reach its
-        // command buffer at `base + 4` (the ImRenderBuffer<V> base). The guest stamps the transform on the base
-        // (Im2dRenderBuffer::SetTransform, which itself does +4) and the per-mesh ops on base+4
-        // (v18 = ret + 4); the committed ImRenderBuffer<V> template is that base+4 command object, so
-        // every command here goes through it. REUSE: the committed ImRenderBuffer<V> command API.
-        AptIm2dRenderBuffer* lpRenderer = GetIm2dRendererType();
-        CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>* lpBuffer =
-            lpRenderer;
+        Im2dRendererType* lpImRenderer = GetIm2dRendererType();
+        lpImRenderer->SetTransform(mVertexTransform);
+        lpImRenderer->SetProgram(static_cast<s8>(liShaderIndex));
 
-        // Stamp the per-batch transform (the inlined 80-byte SET_TRANSFORM command writer).
-        lpRenderer->SetTransform(mVertexTransform);
-
-        // Bind the shader program for this batch (sub_4F6DB4 == ImRenderBuffer<V>::SetProgram).
-        lpBuffer->SetProgram(static_cast<s8>(liShaderIndex));
-
-        // The per-mesh primitive topology (X360 v37 @ [sp+50h]). The guest initialises it to 4
-        // (0x82859548: `li r10, 4; stw r10, var_250`) BEFORE the loop and carries it across
-        // iterations, only restoring it where the meshtype dispatch stores -- so a meshtype that
-        // hits the assert leaves it at its prior value (the init 4, or the previous mesh's value).
         renderengine::PrimitiveType lePrimitiveType = static_cast<renderengine::PrimitiveType>(4);
 
-        for (u32 luMesh = 0; luMesh < lpGeometry->muNumberOfMeshes; ++luMesh)
+        for (u32 liMeshIndex = 0; liMeshIndex < lpGeometry->muNumberOfMeshes; ++liMeshIndex)
         {
-            CgsResource::GuiGeometryMesh* lpMesh =
-                lpGeometry->mppGeometryMeshes[luMesh];
-            CGS_ASSERT(lpMesh != 0, "Invalid Mesh in AptRenderHandler::Render");
+            lpGuiMesh = lpGeometry->mppGeometryMeshes[liMeshIndex];
+            CGS_ASSERT_STREAM_AT(lpGuiMesh != 0, "Invalid Mesh in AptRenderHandler::Render", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 692);
 
-            // Pick the primitive topology from the mesh type (miMeshType == mesh+0). The X360
-            // (0x82859300 @0x8285962C) dispatch stores: type 0 -> 4, type 1 -> 6 (TRIANGLESTRIPS),
-            // type 2 -> 2 (LINES). A type >= 3 fires the "Unexpected meshtype" assert and stores
-            // NOTHING -- the asm branches past the store (0x8285965C `b loc_82859678`), so the
-            // primitive type is LEFT UNCHANGED (it keeps whatever the prior iteration / the init 4
-            // left in v37). Faithfully reproduced: assert, then leave lePrimitiveType alone.
-            const s32 liMeshType = lpMesh->mMeshHeader.miMeshType;
-            if (liMeshType == 0)
+            // A type past 2 asserts and keeps the previous mesh's primitive type (0x8285965C branches past the store).
+            switch (static_cast<u32>(lpGuiMesh->mMeshHeader.miMeshType))
             {
-                lePrimitiveType = static_cast<renderengine::PrimitiveType>(4);
-            }
-            else if (liMeshType == 1)
-            {
-                lePrimitiveType = static_cast<renderengine::PrimitiveType>(6); // PRIMITIVETYPE_TRIANGLESTRIPS
-            }
-            else if (static_cast<u32>(liMeshType) < 3u)
-            {
-                lePrimitiveType = static_cast<renderengine::PrimitiveType>(2); // PRIMITIVETYPE_LINES (type 2)
-            }
-            else
-            {
-                // meshType >= 3: assert and leave lePrimitiveType at its prior value (the asm
-                // skips the v37 store on this path).
-                CGS_ASSERT_AT(static_cast<u32>(liMeshType) < 3u, "Unexpected meshtype in AptRenderHandler::Render", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 714);
+                case 0:
+                    lePrimitiveType = static_cast<renderengine::PrimitiveType>(4);
+                    break;
+                case 1:
+                    lePrimitiveType = static_cast<renderengine::PrimitiveType>(6);
+                    break;
+                case 2:
+                    lePrimitiveType = static_cast<renderengine::PrimitiveType>(2);
+                    break;
+                default:
+                    CGS_FAIL_AT("Unexpected meshtype in AptRenderHandler::Render", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 714);
+                    break;
             }
 
-            // Resolve the bound texture/state from the mesh's texture mode (miTextureMode == mesh+4):
-            //   1 -> CLAMP-addressed cache, 2 -> WRAP-addressed cache, 0 -> white fallback texture,
-            //   >= 3 -> invalid. (X360 routes mode 1/2 through SetState(TextureState*), mode 0
-            //   through SetTexture(white).)
-            const s32 liTextureMode = lpMesh->mMeshHeader.miTextureMode;
+            switch (static_cast<u32>(lpGuiMesh->mMeshHeader.miTextureMode))
+            {
+                case 0:
+                    lpImRenderer->SetTexture(mpWhiteTexture);
+                    break;
 
-            if (liTextureMode == 1 || liTextureMode == 2)
-            {
-                renderengine::Texture* lpTexture = lpMesh->mMeshHeader.mpTexture;
-                CGS_ASSERT_AT(lpTexture != 0, "lpGuiMesh->mMeshHeader.mpTexture!=NULL", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 729);
-                renderengine::TextureState* lpState = liTextureMode == 1
-                    ? ResolveTextureState(mClampTextureStateTable, maClampTextureStateTableElements, lpTexture, true)
-                    : ResolveTextureState(mWrapTextureStateTable, maWrapTextureStateTableElements, lpTexture, false);
-                lpBuffer->SetState(lpState);
-            }
-            else if (liTextureMode == 0)
-            {
-                // SetTexture: bind the white fallback (guest +128).
-                lpBuffer->SetTexture(mpWhiteTexture);
-            }
-            else
-            {
-                CGS_ASSERT(static_cast<u32>(liTextureMode) < 3u, "Unexpected texturemode in AptRenderHandler::Render");
+                case 2:
+                {
+                    CGS_ASSERT_AT(lpGuiMesh->mMeshHeader.mpTexture != 0, "lpGuiMesh->mMeshHeader.mpTexture!=NULL", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 729);
+
+                    renderengine::Texture* lpTexture = lpGuiMesh->mMeshHeader.mpTexture;
+                    TexturePointerAddress lTexturePointerAddress;
+                    lTexturePointerAddress.mpTexture = lpTexture;
+
+                    renderengine::TextureState* const* lppTextureState = mWrapTextureStateTable.Get(lTexturePointerAddress.muTexturePointerAddress);
+                    renderengine::TextureState* lpTextureState;
+
+                    if (lppTextureState)
+                    {
+                        lpTextureState = *lppTextureState;
+                    }
+                    else
+                    {
+                        renderengine::TextureState::Parameters lTextureStateParams;
+                        lTextureStateParams.SetTexture(lpTexture);
+                        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+                        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+                        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_WRAP);
+                        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_WRAP);
+
+                        rw::Resource lTextureStateResource = rw::GetDefaultAllocator().Allocate(
+                            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+                        lpTextureState = renderengine::TextureState::Initialize(lTextureStateResource, lTextureStateParams);
+
+                        TextureStateElement lElement;
+                        maWrapTextureStateTableElements.Append(lElement);
+                        TextureStateElement* lpElement = &maWrapTextureStateTableElements[maWrapTextureStateTableElements.GetLength() - 1];
+                        lpElement->Set(lTexturePointerAddress.muTexturePointerAddress, lpTextureState);
+                        mWrapTextureStateTable.Insert(lpElement);
+                    }
+
+                    lpImRenderer->SetState(lpTextureState);
+                    break;
+                }
+
+                case 1:
+                {
+                    CGS_ASSERT_AT(lpGuiMesh->mMeshHeader.mpTexture != 0, "lpGuiMesh->mMeshHeader.mpTexture!=NULL", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 770);
+
+                    renderengine::Texture* lpTexture = lpGuiMesh->mMeshHeader.mpTexture;
+                    TexturePointerAddress lTexturePointerAddress;
+                    lTexturePointerAddress.mpTexture = lpTexture;
+
+                    renderengine::TextureState* const* lppTextureState = mClampTextureStateTable.Get(lTexturePointerAddress.muTexturePointerAddress);
+                    renderengine::TextureState* lpTextureState;
+
+                    if (lppTextureState)
+                    {
+                        lpTextureState = *lppTextureState;
+                    }
+                    else
+                    {
+                        renderengine::TextureState::Parameters lTextureStateParams;
+                        lTextureStateParams.SetTexture(lpTexture);
+                        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+                        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+                        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+                        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+
+                        rw::Resource lTextureStateResource = rw::GetDefaultAllocator().Allocate(
+                            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+                        lpTextureState = renderengine::TextureState::Initialize(lTextureStateResource, lTextureStateParams);
+
+                        TextureStateElement lElement;
+                        maClampTextureStateTableElements.Append(lElement);
+                        TextureStateElement* lpElement = &maClampTextureStateTableElements[maClampTextureStateTableElements.GetLength() - 1];
+                        lpElement->Set(lTexturePointerAddress.muTexturePointerAddress, lpTextureState);
+                        mClampTextureStateTable.Insert(lpElement);
+                    }
+
+                    lpImRenderer->SetState(lpTextureState);
+                    break;
+                }
+
+                default:
+                    CGS_FAIL_AT("Unexpected texture mode in AptRenderHandler::Render", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 811);
+                    break;
             }
 
-            const CgsGraphics::Basic2dColouredTexturedVertex* lpVertices =
-                lpMesh->mppVerticies[0];
-            lpBuffer->RenderFromStaticVertexBuffer(lePrimitiveType, lpVertices,
-                                                   lpMesh->muNumberOfVerticies);
+            lpImRenderer->RenderFromStaticVertexBuffer(lePrimitiveType, lpGuiMesh->mppVerticies[0], lpGuiMesh->muNumberOfVerticies);
         }
 
-        // Reset the program to 0 at the end of the batch (sub_4F6DB4 with 0).
-        lpBuffer->SetProgram(static_cast<s8>(0));
-        CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptFlashRender);
+        lpImRenderer->SetProgram(0);
+
+        CgsDev::PerfMonCpu::StopMonitor(miCgsAptFlashRender);
     }
 
     // -------------------------------------------------------------------------

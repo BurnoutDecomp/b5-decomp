@@ -44,6 +44,7 @@ namespace CgsGraphics
 {
     template <typename V> struct ImRenderBuffer;
     struct Basic2dColouredTexturedVertex;
+    class Im3dRenderBuffer;
     struct TextRenderer;   // DrawString hands the glyph batcher a TextObject (CgsFontRenderer.h)
 }
 
@@ -118,6 +119,17 @@ namespace CgsGui
         // `lwz r11, 0(this+108588)` (the set ptr) then `lwz r3, 0(r11)` (the renderer base ptr).
         // Render then uses (base + 4) as the command-buffer sub-object (see AptIm2dRenderBuffer).
         AptIm2dRenderBuffer* GetIm2dRendererType() const;
+
+        // DWARF CgsAptRender.h:156: a texture's address as the key of the two state tables.
+        union TexturePointerAddress
+        {
+            u32 muTexturePointerAddress;
+            renderengine::Texture* mpTexture;
+        };
+
+        // DWARF CgsAptRender.h:59 / :234: the set's MenusAndHud Im3d buffer.
+        typedef CgsGraphics::Im3dRenderBuffer Im3dRendererType;
+        Im3dRendererType* GetIm3dRendererType() const;
 
         // PS3 0x5CB230. Walk a GUI shape geometry's meshes and submit each as a textured 2D
         // primitive batch through the Im2d render buffer: choose the primitive topology, resolve

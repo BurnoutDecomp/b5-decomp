@@ -963,7 +963,7 @@ namespace
 
     // Resolve the set's slot-0 2D command buffer (the console's **(this+1468); the same double
     // deref RenderQuad below spells inline).
-    CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>*
+    CgsGraphics::Im2dRenderBuffer*
     ResolveBoostBarBuffer(CgsGui::ImRendererSet* lpImRenderers)
     {
         if (lpImRenderers == 0)
@@ -973,18 +973,14 @@ namespace
         return (lpAptBuffer != 0) ? lpAptBuffer : 0;
     }
 
-    // Pack a 0..1 colour into the BillboardInfo::muDiffuse word. The billboard draw
-    // (CgsGui::BillboardRenderer::Render) runs every stored word through its own X360-verbatim
-    // PackVertexColour byte shuffle ([A B C D] -> [D B C A]) before it lands in the vertex, so
-    // the stored word here is that shuffle's PREIMAGE: the shuffled result must be the
-    // dispatch's little-endian [r,g,b,a] vertex word (the same convention RenderQuad packs
-    // directly). Solving: store (r<<24)|(b<<16)|(g<<8)|a.
+    // Pack a 0..1 colour into BillboardInfo::mcDiffuse: an rw::RGBA word (alpha on top, red in the low byte).
+    // CgsGui::BillboardRenderer::Render (0x828577E0) converts it to the vertex's RGBA8.
     u32 PackBillboardDiffuse(const rw::math::vpu::Vector4& lrv4Colour)
     {
-        return (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetX().GetFloat())) << 24) |
+        return (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetW().GetFloat())) << 24) |
                (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetZ().GetFloat())) << 16) |
                (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetY().GetFloat())) << 8)  |
-               (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetW().GetFloat())));
+               (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetX().GetFloat())));
     }
 }
 

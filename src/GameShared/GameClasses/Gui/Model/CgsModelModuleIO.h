@@ -49,7 +49,7 @@ namespace ModelIO
         typedef CgsGui::GuiEventQueueBase<65536, 16> GuiViewEventQueue;
         // The small load-notification queue (4096; AddLoadNotifications appends an 18432-byte
         // source into it via VariableEventQueue<4096,16>::Append<18432,16>).
-        typedef CgsModule::VariableEventQueue<4096, 16>  GuiNotificationQueue;
+        typedef CgsGui::GuiEventQueueBase<4096, 16>      GuiNotificationQueue;
 
         // ARTIST 0x82857D80 / 0x82852D50 / 0x82857DF8. The lifecycle covers
         // all four queues; Clear preserves the IOBuffer status and locks.

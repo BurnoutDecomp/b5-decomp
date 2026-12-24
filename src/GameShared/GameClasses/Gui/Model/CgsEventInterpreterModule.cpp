@@ -74,14 +74,14 @@ bool EventInterpreterModule::Prepare()
         }
         mePrepareStage++;
     case E_PREPARE_DONE:
-        break;
+        meReleaseStage = E_RELEASE_START;
+        return true;
     default:
         CGS_FAIL_AT("Unkown prepare stage", CGS_ARTIST_FILE, 109);
-        return false;
+        break;
     }
 
-    meReleaseStage = E_RELEASE_START;
-    return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -102,14 +102,14 @@ bool EventInterpreterModule::Release()
         }
         meReleaseStage++;
     case E_RELEASE_DONE:
-        break;
+        mePrepareStage = E_PREPARE_START;
+        return true;
     default:
         CGS_FAIL_AT("Unkown release stage", CGS_ARTIST_FILE, 154);
-        return false;
+        break;
     }
 
-    mePrepareStage = E_PREPARE_START;
-    return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -298,10 +298,11 @@ void EventInterpreterModule::ProcessInEvents(GuiEventInputQueue* lpCurrentEvents
 
     for (liIndex = 0; liIndex < mnNumberEventObservers; ++liIndex)
     {
+        // PS3 line table: :746 the queue, :747 the observer slot, :749 the assert.
+        lpCurrentProcessQueue = &mInProcessQueues[liIndex];
         lObjectEventObserver = &laEventObservers[liIndex];
         CGS_ASSERT_STREAM_AT(lObjectEventObserver->mpObserver != 0, "Invalid Observer within an ObjectEventObserver", CGS_ARTIST_FILE, 749);
 
-        lpCurrentProcessQueue = &mInProcessQueues[liIndex];
         lpCurrentProcessQueue->Clear();
 
         liEventId = lpCurrentEvents->GetFirstEvent(&lpEvent, &liEventSize);
@@ -309,50 +310,48 @@ void EventInterpreterModule::ProcessInEvents(GuiEventInputQueue* lpCurrentEvents
         {
             ObjectEventObserver* lpOwnerObjectEventObserver = 0;
             bool lbPriorityEvent = IsPriorityEvent(liEventId, &lpOwnerObjectEventObserver);
-            bool lbEventOwner = lbPriorityEvent ? (lpOwnerObjectEventObserver->mpObserver == lObjectEventObserver->mpObserver)
+            bool lbEventOwner = lbPriorityEvent ? (lObjectEventObserver->mpObserver == lpOwnerObjectEventObserver->mpObserver)
                                                 : false;
 
             if (lObjectEventObserver->IsRegisteredForEvent(liEventId))
             {
-                EventObserver* lpBlockingObserver = 0;
                 if (!lbPriorityEvent)
                 {
+                    EventObserver* lpBlockingObserver = 0;
                     if (IsEventBlocked(liEventId, lpBlockingObserver))
                     {
                         if (lObjectEventObserver->mpObserver == lpBlockingObserver)
                         {
-                            // The observer owns the block: emit a blocking record, then the event itself. DWARF types
-                            // lBlockingEvent / lRemovalEvent `const &`; writing the id through a non-const reference
-                            // (the store ARTIST makes through the reference's register, 0x8285B5DC / 0x8285B630 /
-                            // 0x8285B640) scores 88.5 against this form's 78.6 but contradicts DWARF's qualifier, so
-                            // it is not used. The remaining differences are the saved-register numbering (this r24 /
-                            // zero constant r25 in ARTIST, swapped here).
-                            const GuiEventPriorityBlocking& lBlockingEvent = lObjectEventObserver->mBlockingEvent;
-                            lObjectEventObserver->mBlockingEvent.miBlockingEventId = liEventId;
-                            lpCurrentProcessQueue->AddEvent(&lBlockingEvent, E_GUI_PRIORITY_BLOCKING, 4);
-                            lpCurrentProcessQueue->AddEvent(lpEvent, liEventId, liEventSize);
+                            // The observer owns the block: emit a blocking record, then the event itself. ARTIST stores the
+                            // id through the reference (0x8285B5DC / 0x8285B630 / 0x8285B640). The DWARF dump prints a plain
+                            // reference local as `const T &` and a reference to const as `const const T &`.
+                            GuiEventPriorityBlocking& lBlockingEvent = lObjectEventObserver->mBlockingEvent;
+                            lBlockingEvent.miBlockingEventId = liEventId;
+                            lpCurrentProcessQueue->AddGuiEvent(lBlockingEvent);
+                            lpCurrentProcessQueue->AddGuiEvent(lpEvent, liEventId, liEventSize);
                         }
                         else if (lObjectEventObserver->mEventListBitArray.IsBitSet(static_cast<u32>(E_GUI_PRIORITY_REMOVAL)))
                         {
                             // Tell the observer the event was removed from under it.
-                            const GuiEventPriorityRemoval& lRemovalEvent = lObjectEventObserver->mRemovedEvent;
-                            lObjectEventObserver->mRemovedEvent.miRemovedEventId = liEventId;
-                            lpCurrentProcessQueue->AddEvent(&lRemovalEvent, E_GUI_PRIORITY_REMOVAL, 4);
+                            GuiEventPriorityRemoval& lRemovalEvent = lObjectEventObserver->mRemovedEvent;
+                            lRemovalEvent.miRemovedEventId = liEventId;
+                            lpCurrentProcessQueue->AddGuiEvent(lRemovalEvent);
                         }
                     }
                     else
                     {
-                        lpCurrentProcessQueue->AddEvent(lpEvent, liEventId, liEventSize);
+                        lpCurrentProcessQueue->AddGuiEvent(lpEvent, liEventId, liEventSize);
                     }
                 }
                 else
                 {
-                    const GuiEventPriorityRemoval& lRemovalEvent = lObjectEventObserver->mRemovedEvent;
-                    lObjectEventObserver->mRemovedEvent.miRemovedEventId = liEventId;
+                    GuiEventPriorityRemoval& lRemovalEvent = lObjectEventObserver->mRemovedEvent;
+                    lRemovalEvent.miRemovedEventId = liEventId;
+                    EventObserver* lpBlockingObserver = 0;
                     bool lbBlockedEvent = IsEventBlocked(liEventId, lpBlockingObserver);
                     if (lbEventOwner || !lbBlockedEvent)
                     {
-                        lpCurrentProcessQueue->AddEvent(lpEvent, liEventId, liEventSize);
+                        lpCurrentProcessQueue->AddGuiEvent(lpEvent, liEventId, liEventSize);
                         if (lbEventOwner)
                         {
                             SetBlocking(lObjectEventObserver);
@@ -361,7 +360,7 @@ void EventInterpreterModule::ProcessInEvents(GuiEventInputQueue* lpCurrentEvents
                     else if (lObjectEventObserver->mEventListBitArray.IsBitSet(static_cast<u32>(E_GUI_PRIORITY_REMOVAL)))
                     {
                         // Tell the observer the priority event was removed from under it.
-                        lpCurrentProcessQueue->AddEvent(&lRemovalEvent, E_GUI_PRIORITY_REMOVAL, 4);
+                        lpCurrentProcessQueue->AddGuiEvent(lRemovalEvent);
                     }
                 }
             }

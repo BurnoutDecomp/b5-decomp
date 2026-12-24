@@ -160,7 +160,7 @@ namespace BrnGui
         // buffer (the console reaches it as **(this+1468); the PS3 signatures spell it
         // CgsGraphics::Im2dRenderBuffer*, whose command stream on this build is the
         // ImRenderBuffer<Basic2dColouredTexturedVertex> the Apt/GUI dispatch consumes).
-        typedef CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex> Im2dCommandBuffer;
+        typedef CgsGraphics::Im2dRenderBuffer Im2dCommandBuffer;
 
         void InitResources();                                                       // 0x8244A508
         // PS3 export: RenderFire(Vector4 const& rect, Vector4 const& colour, float timeNow).

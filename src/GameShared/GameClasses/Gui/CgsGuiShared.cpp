@@ -9,6 +9,7 @@
 #include "SharedClasses/Physics/Props/BrnPropConstants.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
 #include "GameSource/World/AI/BrnAISharedConstants.h"
+#include <rw/math/vpu/vector3_operation.h>   // GetVector3_YAxis
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiShared.h"
 #define CGS_ARTIST_FILE_CGSGUISHARED_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsGuiShared.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX @ 0x8240E388.
@@ -97,36 +98,41 @@ namespace CgsGui
     }
 
     // ARTIST 0x82857468..0x82857740, recovered from raw image instructions.
-    // Function-local initialization caches hold aspect 1.0 (8305F268), near
-    // 0.1 (8305F264, source 820E07D8), far 1000 (8305F260, source 820E07DC),
-    // and the LookAt vectors below. Their guard word is 8305F26C.
+    // The function-statics are guarded by 8305F26C: the three floats (cells 8305F268 / 264 / 260) are read from
+    // CgsCamera.h's constants, the near and far planes at 0x820E07D8 / 0x820E07DC in that header's run (DWARF
+    // CgsGuiShared.cpp:193..:225 names every local).
     CgsGraphics::Camera GetGuiCamera()
     {
-        static const f32 KF_GUI_ASPECT_RATIO = 1.0f; // 82001C98 -> 8305F268
-        static const f32 KF_GUI_NEAR_CLIP = 0.1f;    // 820E07D8 -> 8305F264
-        static const f32 KF_GUI_FAR_CLIP = 1000.0f;  // 820E07DC -> 8305F260
         CgsGraphics::Camera lCamera;
+
+        static const f32 lfAspectRatio = KF_ASPECTRATIO_SQUARE;
+        static const f32 lfNearClipPlane = KF_DEFAULT_NEARCLIPPLANE;
+        static const f32 lfFarClipPlane = KF_DEFAULT_FARCLIPPLANE;
 
         switch (mCurrentGuiCamera)
         {
-        case E_GUICAMERA_PERSPECTIVE:
-        {
-            lCamera.Construct(0.9f, KF_GUI_ASPECT_RATIO, KF_GUI_NEAR_CLIP, KF_GUI_FAR_CLIP); // 820E3E70
-            static const Vector3 sEye(-0.4f, 0.0f, 2.0f);       // 8305F250; 82012EF8/82001D9C
-            static const Vector3 sUp(0.0f, 1.0f, 0.0f);         // 8305F240; vector 82181510
-            static const Vector3 sTarget(-0.08f, 0.0f, 0.0f);   // 8305F230; 8200D5B0
-            lCamera.LookAt(sEye, sUp, sTarget);
-            break;
-        }
         case E_GUICAMERA_ORTHO:
         {
             // DecFIGS names selector 0 ORTHO, but ARTIST calls the same perspective
             // constructor with the narrow 0.02-radian FOV. No orthogonal setter runs.
-            lCamera.Construct(0.02f, KF_GUI_ASPECT_RATIO, KF_GUI_NEAR_CLIP, KF_GUI_FAR_CLIP); // 820E3E6C
-            static const Vector3 sEye(0.0f, 0.0f, 100.0f);  // 8305F220; 820049E0
-            static const Vector3 sUp(0.0f, 1.0f, 0.0f);      // 8305F210; vector 82181510
-            static const Vector3 sTarget(0.0f, 0.0f, 0.0f);  // 8305F200
-            lCamera.LookAt(sEye, sUp, sTarget);
+            const f32 lfFovHorizontal = 0.02f; // 820E3E6C
+            lCamera.Construct(lfFovHorizontal, lfAspectRatio, lfNearClipPlane, lfFarClipPlane);
+
+            static const Vector3 lv3EyePos(0.0f, 0.0f, 100.0f);  // 8305F220; 820049E0
+            static const Vector3 lv3UpVector = rw::math::vpu::GetVector3_YAxis(); // 8305F210; vector 82181510
+            static const Vector3 lv3TargetPos(0.0f, 0.0f, 0.0f);  // 8305F200
+            lCamera.LookAt(lv3EyePos, lv3UpVector, lv3TargetPos);
+            break;
+        }
+        case E_GUICAMERA_PERSPECTIVE:
+        {
+            const f32 lfFovHorizontal = 0.9f; // 820E3E70
+            lCamera.Construct(lfFovHorizontal, lfAspectRatio, lfNearClipPlane, lfFarClipPlane);
+
+            static const Vector3 lv3EyePos(-0.4f, 0.0f, 2.0f);       // 8305F250; 82012EF8/82001D9C
+            static const Vector3 lv3UpVector = rw::math::vpu::GetVector3_YAxis(); // 8305F240; vector 82181510
+            static const Vector3 lv3TargetPos(-0.08f, 0.0f, 0.0f);   // 8305F230; 8200D5B0
+            lCamera.LookAt(lv3EyePos, lv3UpVector, lv3TargetPos);
             break;
         }
         default:

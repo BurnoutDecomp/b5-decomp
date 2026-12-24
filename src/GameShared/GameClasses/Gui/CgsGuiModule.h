@@ -43,7 +43,8 @@ namespace CgsGui
     class GuiModule : public CgsModule::ModuleSingleBuffered
     {
     public:
-        typedef CgsModule::VariableEventQueue<18432, 16> GuiNotificationQueue;
+        // DWARF CgsGuiModule.h:194 types mStoredGuiEvents as the IO buffers' GuiEventQueue, a GuiEventQueueBase.
+        typedef CgsGui::GuiEventQueueBase<18432, 16> GuiNotificationQueue;
 
         // Original monitor handles, published by the real registration owner
         // BrnGui::GuiPerfmons::Initialise (ARTIST824EF050).

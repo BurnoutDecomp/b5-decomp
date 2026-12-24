@@ -28,6 +28,12 @@ namespace CgsGui
     void ImRendererSet::Construct()
     {
         mCamera.Construct();
+        Clear();
+    }
+
+    // DecFIGS CgsCustomRenderer.cpp:38, called by Construct (:34) and ViewModule::Render (CgsGuiViewModule.cpp:840).
+    void ImRendererSet::Clear()
+    {
         mpIm2dRenderBuffer = 0;
         mpIm3dRenderBufferUntex = 0;
         mpIm3dRenderBufferRacePosition = 0;

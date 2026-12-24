@@ -489,6 +489,10 @@ struct ResourceAllocatorRegistry {  // sizeof = 1
 };
 RW_SIZE_ASSERT(rw::ResourceAllocatorRegistry, 1);
 
+// DecFIGS resourceallocatorregistry.h: the default allocator as a reference (header inline). ARTIST's callers fetch it before they
+// evaluate Allocate's arguments (CgsGui::AptRenderHandler::Render 0x8285975C, 0x8285989C).
+inline ::rw::IResourceAllocator& GetDefaultAllocator() { return *ResourceAllocatorRegistry::GetDefaultAllocator(); }
+
 // ARTIST's process default is Xbox2NativeSystemAllocator. Its allocation/free
 // bodies are 0x82BBCA38/0x82BBCAE8 and lane two uses XMem physical memory.
 struct Xbox2NativeSystemAllocator : IResourceAllocator {

@@ -79,6 +79,8 @@ namespace CgsGui
 
         // ARTIST 0x8284F430: reset Camera and slots 0/2/3/4; slot 1 is retained.
         void Construct();
+        // DecFIGS 0xB71FD0 (CgsCustomRenderer.cpp:39..46): null slots 0/2/3/4, slot 1 is left alone.
+        void Clear();
     };
 
     // DWARF CgsCustomRenderer.h:95
