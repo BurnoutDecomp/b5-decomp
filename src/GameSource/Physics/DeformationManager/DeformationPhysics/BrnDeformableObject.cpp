@@ -943,14 +943,6 @@ namespace Deformation
 		// The continuous-collision minimum speed (asm-visible literal `v11[0] = 6.0`).
 		static const f32 KF_MIN_SWEPT_SPHERE_SPEED = 6.0f;
 
-		// ⭐⭐ RECOVERED 2026-08-03, and this one identifies ITSELF. unk_83017FE0 is a static-init splat
-		// (@0x82C6D160) of flt_82F31928, and flt_82F31928 is 0.447039992 -- the MPH->m/s constant this
-		// image uses in ~300 places. So the "speed-scale vector" is a UNIT CONVERSION: the asm splats
-		// lane 0 of (mfSpeedMPH * 0.44704), i.e. the speed in m/s, and compares it against
-		// KF_MIN_SWEPT_SPHERE_SPEED = 6.0 just above -- 6 m/s, not 6 MPH. The two constants only make
-		// sense together, and they agree.
-		static const Vector4 KVF_SWEPT_SPHERE_SPEED_SCALE(0.447039992f, 0.447039992f, 0.447039992f, 0.447039992f);
-
 		// unk_82FB9B30 <- flt_82002138 = 0.01, static-init splat @0x82C5DAA0.
 
 
@@ -2586,7 +2578,7 @@ namespace Deformation
         // ⛔ WHY IT MATTERS: neither Apply* caller sets this field, so without the store here the
         // absorption SET index is uninitialised stack -- an out-of-bounds read of a 5-row table by
         // GetAbsorption / GetSpeedForMaxAbsorbtion / GetProportionToSpeed and of the 5-row
-        // KsaAbsorptionScale in the sensor's RecievePassedOnImpulse.
+        // AbsorptionTable::savfCompressionLimitFactor in the sensor's RecievePassedOnImpulse.
         // ⚠️ CORRECTED 2026-09-05 (momentum wave): this note used to end "(The world path set it in
         // the caller, so this is also the console's own single point of truth for both paths.)" --
         // the parenthesis was WRONG in its premise and right in its conclusion. ApplyCarWorldImpulse
@@ -6518,11 +6510,10 @@ namespace Deformation
 
 		const BrnPhysics::Vehicle::VehiclePhysics* lpPhysics = mVehicleBody.GetVehiclePhysics();
 
-        const __vector4 vSpeed = __vmulfp(lpPhysics->GetSpeedMPH().mV, KVF_SWEPT_SPHERE_SPEED_SCALE.mV);
-        unsigned int luSpeedCR = 0;
-        __vcmpgtfpR(vSpeed, XMVectorReplicate(KF_MIN_SWEPT_SPHERE_SPEED), &luSpeedCR);
-        if (!XMComparisonAllTrue(luSpeedCR))
-            return false;
+		if ( !( lpPhysics->GetSpeed() > KF_MIN_SWEPT_SPHERE_SPEED ) )
+		{
+			return false;
+		}
 
 		// return !IsCrashing()  (`*(vehiclePhysics + 0x710)`).
 		return !lpPhysics->IsCrashing();

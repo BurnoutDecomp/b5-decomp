@@ -25,9 +25,8 @@
 //                              direction's saDirectionSpeedModifier row.
 // X360 addrs: GetAbsorption 0x825C0E70, GetSpeedForMaxAbsorbtion 0x825C0F08,
 //             GetProportionToSpeed 0x825C0FB8.
-// savfCompressionLimitFactor / GetCompressionLimitFactor (DWARF :83 / :88) have no ARTIST
-// function (the compression-limit scale lives as a local table in DeformationSensor), so they are
-// not declared here.
+//   GetCompressionLimitFactor -> the set's savfCompressionLimitFactor row, inlined by ARTIST in
+//                              DeformationSensor::RecievePassedOnImpulse 0x825E11F8 and ApplyLocalImpulse 0x825E1320.
 
 namespace BrnPhysics
 {
@@ -53,7 +52,8 @@ namespace Deformation
     struct AbsorptionTable
     {
     private:
-        // DWARF BrnAbsorptionTable.h:89 / :90.
+        // DWARF BrnAbsorptionTable.h:88 / :89 / :90.
+        static VecFloat savfCompressionLimitFactor[E_ABSORPTIONSETS_NUM];
         static Vector4 saaAbsorptionSets[E_ABSORPTIONSETS_NUM][KU_NUM_ABSORPTION_VALUES];
         static VecFloat saDirectionSpeedModifier[E_NSD_NUM];
 
@@ -87,6 +87,12 @@ namespace Deformation
             CGS_ASSERT_AT(luValue < KU_NUM_ABSORPTION_VALUES, "luValue < KU_NUM_ABSORPTION_VALUES",
                           "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.h", 78);
             return saaAbsorptionSets[leSet][luValue].GetZ();
+        }
+
+        // DWARF BrnAbsorptionTable.h:83.
+        static VecFloat GetCompressionLimitFactor(EAbsorptionSets leSet)
+        {
+            return savfCompressionLimitFactor[leSet];
         }
     };
 }

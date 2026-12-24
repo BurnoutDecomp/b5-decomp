@@ -6,6 +6,9 @@
 // TrafficPhysics.cpp sits between BrnVehicleDriver.cpp and RaceCarPhysics.cpp: ARTIST's startup table registers the constants
 // of Wheel.cpp (slots 0x82CD17F4..0x82CD1818) before that of BrnVehicleDriver.cpp (0x82CD181C,
 // read by StartCatchupInterpolation), those of TrafficPhysics.cpp (0x82CD1820..0x82CD1838) and RaceCarPhysics.cpp (0x82CD183C..).
+// The same table places BrnVehicleConstants.cpp first (0x82CD1538..0x82CD1540), BrnCollidableBody.cpp (0x82CD1894) before
+// BrnDeformableObject.cpp, and BrnPhysicalWheel.cpp (0x82CD1984..0x82CD1990) and BrnAbsorptionTable.cpp (0x82CD1994..0x82CD199C)
+// between BrnPhysicalBodyPart.cpp and BrnPropManager.cpp.
 //
 // Compiles as one TU since the members' file-local names stopped colliding (each member still compiles on its own):
 // the per-file KAC_ARTIST_ASSERT_FILE constants, the duplicated anonymous-namespace constants and helpers of the
@@ -24,6 +27,7 @@
 // loads the header's absolute default.
 #define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 
+#include "../Physics/VehicleManager/BrnVehicleConstants.cpp"
 #include "../Physics/VehicleManager/BrnVehicleManager.cpp"
 #include "../Physics/VehicleManager/BrnVehicleManagerPlayerStats.cpp"  // holds functions of BrnVehicleManager.cpp (x360 tree split)
 #include "../Physics/VehicleManager/BrnVehicleManager_CrashState.cpp"  // holds functions of BrnVehicleManager.cpp (x360 tree split)
@@ -53,7 +57,6 @@
 #include "../Physics/VehicleManager/BrnPhysicalTrafficManager_CrashResponse.cpp"  // holds functions of BrnPhysicalTrafficManager.cpp (x360 tree split)
 #include "../Physics/VehicleManager/BrnPhysicalTrafficManager_TractionLineTests.cpp"  // holds functions of BrnPhysicalTrafficManager.cpp (x360 tree split)
 #include "../Physics/VehicleManager/BrnPhysicalTrafficManager_WriteOutVehicleStats.cpp"  // holds functions of BrnPhysicalTrafficManager.cpp (x360 tree split)
-#include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalWheel.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPartPool.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPartPool_Remove.cpp"  // holds functions of BrnPhysicalBodyPartPool.cpp (x360 tree split)
 #include "../Physics/DeformationManager/DeformationPhysics/BrnVehicleRigidBody.cpp"
@@ -75,12 +78,15 @@
 #include "../Physics/DeformationManager/BrnDeformationManager_ContactFixups.cpp"  // holds functions of BrnDeformationManager.cpp (x360 tree split)
 #include "../Physics/DeformationManager/BrnDeformationManager_Output.cpp"  // holds functions of BrnDeformationManager.cpp (x360 tree split)
 #include "../Physics/DeformationManager/BrnDeformationDebugComponent.cpp"
+#include "../Physics/DeformationManager/DeformationPhysics/BrnCollidableBody.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDetachedWheelManager.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart_Remove.cpp"  // holds functions of BrnPhysicalBodyPart.cpp (x360 tree split)
+#include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalWheel.cpp"
+#include "../Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPenetrationSolver.cpp"
 #include "../Physics/PropManager/BrnPropManager.cpp"

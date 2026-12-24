@@ -71,6 +71,36 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
+    // ⭐ THE REAL secondary scale table -- X360 &unk_82FB9C50, recovered from its initialiser thunk
+    // at 0x82C5DE90..0x82C5DF3C. ⚠️ THE OLD BOUND WAS WRONG: it was modelled at
+    // E_ABSORPTIONSETS_NUM (5) rows on the guess that liScaleIndex is set-shaped. The initialiser
+    // writes SIX rows (`stvx128` at +0x00,0x10,0x20,0x30,0x40,0x50) -- so the index is an
+    // ENextSensorDirection, not a set, and a 5-row array was one element short of the real bound.
+    // Every row is a single float splatted to all four lanes (`vspltw vN,vN,0` before each store).
+    // ⭐ Semantic cross-check with KA_IMPULSE_DIRECTIONS {+X,-X,+Y,-Y,+Z,-Z}: sides 0.5/0.5,
+    // UP 1.0, DOWN 0.2, front/back 1.0/1.0 -- the car resists deformation most from underneath,
+    // which is the physically right answer and not something a mis-strided read produces.
+    VecFloat AbsorptionTable::saDirectionSpeedModifier[E_NSD_NUM] =
+    {
+        VecFloat(0.5f),   // [0] @0x82FB9C50  flt_82001DA0 = 0.5
+        VecFloat(0.5f),   // [1] @0x82FB9C60  flt_82001DA0 = 0.5
+        VecFloat(1.0f),   // [2] @0x82FB9C70  flt_82001C98 = 1.0
+        VecFloat(0.200000003f),  // [3] @0x82FB9C80  flt_82004744 = 0.2
+        VecFloat(1.0f),   // [4] @0x82FB9C90  flt_82001C98 = 1.0
+        VecFloat(1.0f),   // [5] @0x82FB9CA0  flt_82001C98 = 1.0
+    };
+
+    // The per-set scale of a sensor's compression limit, 0x82FB9560 (initializer 0x82C5DF40, ARTIST table slot 0x82CD1998,
+    // between the other two tables): five splatted rows.
+    VecFloat AbsorptionTable::savfCompressionLimitFactor[E_ABSORPTIONSETS_NUM] =
+    {
+        VecFloat(1.0f),    // E_ABSORPTIONSET_NORMAL                0x82001C98
+        VecFloat(1.0f),    // E_ABSORPTIONSET_AI_CRASHING           0x82001C98
+        VecFloat(1.5f),    // E_ABSORPTIONSET_PLAYER_EXTREME_CRASH  0x820945DC
+        VecFloat(1.25f),   // E_ABSORPTIONSET_SHUTDOWN              0x820092CC
+        VecFloat(1.0f),    // E_ABSORPTIONSET_INVINCIBLE            0x82001C98
+    };
+
     // ⭐ THE REAL absorption curve -- X360 &unk_82FB9780, recovered from its static initialiser
     // sub_82C5DFD8 (see the TU banner). Layout `160*set + 16*value` == [5][10] Vector4.
     // Every row below carries the image address of the 16 bytes it reproduces.
@@ -143,25 +173,6 @@ namespace Deformation
             Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [8]  @0x82FB9A80
             Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [9]  @0x82FB9A90
         },
-    };
-
-    // ⭐ THE REAL secondary scale table -- X360 &unk_82FB9C50, recovered from its initialiser thunk
-    // at 0x82C5DE90..0x82C5DF3C. ⚠️ THE OLD BOUND WAS WRONG: it was modelled at
-    // E_ABSORPTIONSETS_NUM (5) rows on the guess that liScaleIndex is set-shaped. The initialiser
-    // writes SIX rows (`stvx128` at +0x00,0x10,0x20,0x30,0x40,0x50) -- so the index is an
-    // ENextSensorDirection, not a set, and a 5-row array was one element short of the real bound.
-    // Every row is a single float splatted to all four lanes (`vspltw vN,vN,0` before each store).
-    // ⭐ Semantic cross-check with KA_IMPULSE_DIRECTIONS {+X,-X,+Y,-Y,+Z,-Z}: sides 0.5/0.5,
-    // UP 1.0, DOWN 0.2, front/back 1.0/1.0 -- the car resists deformation most from underneath,
-    // which is the physically right answer and not something a mis-strided read produces.
-    VecFloat AbsorptionTable::saDirectionSpeedModifier[E_NSD_NUM] =
-    {
-        VecFloat(0.5f),   // [0] @0x82FB9C50  flt_82001DA0 = 0.5
-        VecFloat(0.5f),   // [1] @0x82FB9C60  flt_82001DA0 = 0.5
-        VecFloat(1.0f),   // [2] @0x82FB9C70  flt_82001C98 = 1.0
-        VecFloat(0.200000003f),  // [3] @0x82FB9C80  flt_82004744 = 0.2
-        VecFloat(1.0f),   // [4] @0x82FB9C90  flt_82001C98 = 1.0
-        VecFloat(1.0f),   // [5] @0x82FB9CA0  flt_82001C98 = 1.0
     };
 
 }

@@ -50,6 +50,16 @@ namespace vpu
     {
         return VecFloat(__vmulfp(a.mV, b.mV));
     }
+
+    // DWARF `Mult(VecFloat, const float &)`: the float operand is splatted as in Subtract(VecFloat, const float&) above.
+    // ARTIST 0x82C5CA28 (DegToRad of a file constant): stfs 0x82C5CA3C, stw 0 x3 0x82C5CA4C..0x82C5CA54,
+    // lvx128 0x82C5CA64, vspltw 0x82C5CA6C, vmulfp128 0x82C5CA74.
+    inline VecFloat Mult(VecFloat::InParam a, const float& b)
+    {
+        VectorIntrinsic bVec;
+        { VectorIntrinsic u = { b }; bVec = __vspltw(u, 0); };
+        return VecFloat(__vmulfp(a.mV, bVec));
+    }
 }
 }
 }

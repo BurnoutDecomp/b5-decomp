@@ -39,8 +39,10 @@ namespace Vehicle
     namespace vpu = rw::math::vpu;
 
     // ---- DWARF RaceCarPhysics.cpp:39..:86: the file-scope Vector3 / VecFloat constants (ARTIST initializers 0x82C5CF38..0x82C5D008) ----
+    static f32 KF_INITIAL_BOOST_AIR_RAM_DECAY = 0.2f;                         // :35 .data 0x82F2A298
     static Vector3 K_V3D_INITIAL_BOOST_ANGULAR_VELOCITY(40.0f, 0.0f, 0.0f);   // :39 0x8208FBD0, 0x82001CC0 -> 0x82FB8840
     static VecFloat KF_SHOWTIME_BOUNCE_BOOST_FORCE_SCALE(2.5f);               // :51 0x82005548 -> 0x82FB8830
+    static f32 KF_SHOWTIME_BOUNCE_RAM_DECAY = KF_INITIAL_BOOST_AIR_RAM_DECAY;   // :61 0x82F2A298 -> 0x82FB9140 (initializer 0x82C5CFA0)
     static VecFloat KVF_TARGET_ASSIST_MAX_LERP_FACTOR(0.015f);                // :84 0x82004C74 -> 0x82FB92B0
     static VecFloat KVF_TARGET_ASSIST_MIN_LERP_FACTOR(0.001f);                // :85 0x82013F90 -> 0x82FB8AF0
     static VecFloat KVF_TARGET_ASSIST_LERP_FALLOFF(0.01f);                    // :86 0x82002138 -> 0x82FB9320
@@ -252,7 +254,6 @@ namespace Vehicle
     static const f32 KF_BOUNCE_AIRRAM_FACTOR_NB  = 0.001f;       // flt_82F2A2F0 (non-boosted bounce)
     static const f32 KF_BOUNCE_VELOCITY_SCALE    = 3.0f;         // flt_82F2A2EC (+1.0 added inline)
     static const f32 KF_PUSH_AIRRAM_FACTOR       = 0.01f;        // flt_82F2A29C
-    static const f32 KF_PUSH_AIRRAM_ARG          = 0.2f;         // flt_82F2A298
     static const f32 KF_PUSH_SPIN_SCALE          = 500.0f;       // flt_82F2A2A8
     // RENAMED, NOT JUST FILLED. The five CapShowtimeVelocities caps were carried as a single
     // "speed then vertical" ladder, and the numbers made that reading impossible (an "uncapped"
@@ -275,9 +276,6 @@ namespace Vehicle
     // value below was either already in rodata_bulk from the physics11 audit or freshly read
     // with idat off the ARTIST i64 copy; the .data splats cite their static-init writer). ----
     static const f32 KF_BOUNCE_SPIN_SCALE        = 10000.0f;     // flt_82F2A2CC (good-bounce camX spin)
-    static const f32 KF_BOUNCE_AIRRAM_DECAY      = 0.2f;         // flt_82FB9140 <- flt_82F2A298 (init
-                                                                 // @0x82C5CFA0; the static image byte
-                                                                 // reads 0.0 -- literal-scan trap)
     static const f32 KF_BOUNCE_AIRRAM_FACTOR_DEV = 0.0f;         // flt_82FB7E2C: NO static-init writer
                                                                  // (dev-watch block, ships 0) -- the
                                                                  // not-boosting bounce AirRam factor
@@ -614,6 +612,7 @@ namespace Vehicle
     // from 0.0015f (0x82058318), 1.0f (0x82F2A2C0) and 4.0f (0x82F2A2C4)); the body (:1391) calls
     // VehicleBaseAttribs::GetMass, vpu::operator*, vpu::Clamp and VecFloat::operator float.
     // ---------------------------------------------------------------------------------------
+    const VecFloat KVF_BEACHED_TIME_TO_FORCE_TRACTION(0.5f);   // :361 0x82001DA0 -> 0x82FB9180 (initializer 0x82C5D030)
     const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MASSSCALE(0.0015f);
     const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MIN_SCALE(KF_MIN_SHOWTIME_DEFORMATION_SCALE);
     const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MAX_SCALE(KF_MAX_SHOWTIME_DEFORMATION_SCALE);
@@ -778,10 +777,6 @@ namespace Vehicle
     //     0x825FFB90      maWheels[leWheel].mRoadContact.mbIsOnGround (+0x158 rel this) = 1
     //   i.e. after the beached/launch window, a merely CLOSE wheel is promoted to grounded.
     // ---------------------------------------------------------------------------------------
-    // DWARF RaceCarPhysics.cpp:361 `const VecFloat KVF_BEACHED_TIME_TO_FORCE_TRACTION`: the file-scope splat the
-    // console fills at startup (static-init @0x82C5D030, global unk_82FB9180 <- flt_82001DA0 = 0.5f).
-    const VecFloat KVF_BEACHED_TIME_TO_FORCE_TRACTION(0.5f);
-
     void RaceCarPhysics::AddTractionPoint(EVehicleDrivenWheel leWheel, Vector3 lvPosition,
                                           Vector3 lvNormal, u32 lu32CollisionTag)
     {
@@ -1252,7 +1247,7 @@ namespace Vehicle
                 }
             }
             if (lfAirRamFactor > 0.0f)
-                AddAirRam(1u, lfAirRamFactor, KF_BOUNCE_AIRRAM_DECAY /* flt_82FB9140 = 0.2 */,
+                AddAirRam(1u, lfAirRamFactor, KF_SHOWTIME_BOUNCE_RAM_DECAY,
                           lvAirRamDir, Vector3(0.0f, 0.0f, 0.0f), 0.0f);
         }
 
@@ -1267,7 +1262,7 @@ namespace Vehicle
                     // pop: AddAirRam along normalize(worldUp + mAimDirection) -- the +0x20 slot
                     // SetShowtimeAimDirection stores (asm 0x82600030-94).
                     Vector3 lvDir = vpu::Normalize(vpu::Add(vpu::GetVector3_YAxis(), msPlayerParams.mAimDirection));
-                    AddAirRam(1u, KF_PUSH_AIRRAM_FACTOR, KF_PUSH_AIRRAM_ARG,
+                    AddAirRam(1u, KF_PUSH_AIRRAM_FACTOR, KF_INITIAL_BOOST_AIR_RAM_DECAY,
                               lvDir, Vector3(0.0f, 0.0f, 0.0f), 0.0f);
                     // pop spin: cameraX * splat(flt_82F2A2A8 = 500).
                     AddWorldSpaceAngularImpulse(vpu::Mult(lvCameraX, KF_PUSH_SPIN_SCALE));
@@ -1784,7 +1779,7 @@ namespace Vehicle
 {
     // The module-static showtime singleton (X360 msPlayerParams; base symbol lbBounceBoosting). One
     // car at a time. Defined here (its tentative storage); the per-process instance.
-    PlayerParameters msPlayerParams = {};
+    PlayerParameters msPlayerParams;
 
 
     // ---------------------------------------------------------------------------------------

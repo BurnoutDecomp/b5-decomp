@@ -182,36 +182,6 @@ namespace Deformation
 const Vector3 KV_POS_X_HIT_DIRECTION(-0.7f, 0.0f, -1.0f);   // &unk_82FB82C0 (init 0x82C5DAC8: flt_8200D5FC, flt_82001CC0, flt_820037C8)
 const Vector3 KV_NEG_X_HIT_DIRECTION(+0.7f, 0.0f, -1.0f);   // &unk_82FB9F20 (init 0x82C5DB10: flt_82004C68, flt_82001CC0, flt_820037C8)
 
-namespace BrnPhysics
-{
-namespace Deformation
-{
-	namespace
-	{
-		// ⭐ REAL 2026-08-15 (walls leg 8). &unk_82FB9560, indexed 16*absorptionSet -- the PS3 exports
-		// name it `AbsorptionTable::savfCompressionLimitFactor` (that is what it scales: the
-		// per-direction compression limit, NOT the absorption). It reads zero in both images because
-		// it is a DYNAMIC-INIT global; its values live only in its initialiser, which is branch-free
-		// and was executed off the image: 0x82C5DF40..0x82C5DFD4 stores five splatted rows from
-		// flt_82001C98 / flt_82001C98 / flt_820945DC / flt_820092CC / flt_82001C98.
-		// ⚠️⚠️ THE OLD ZERO WAS NOT INERT -- this term is a MULTIPLIER, so its identity element is
-		// 1.0, not 0.0. With zeros the compression limit was identically zero and every sensor had
-		// zero room to deform, for every absorption set. (Third instance of this shape this week,
-		// after the AbsorptionTable rows and the oversteer grip lerp.)
-		// ⭐ The recovered values line up with the enum they index: the player's extreme crash is
-		// allowed the MOST compression (1.5) and shutdown next (1.25).
-		static const VecFloat KsaAbsorptionScale[E_ABSORPTIONSETS_NUM] =
-		{
-			VecFloat(1.0f),   // E_ABSORPTIONSET_NORMAL               flt_82001C98 = 1.0
-			VecFloat(1.0f),   // E_ABSORPTIONSET_AI_CRASHING          flt_82001C98 = 1.0
-			VecFloat(1.5f),   // E_ABSORPTIONSET_PLAYER_EXTREME_CRASH flt_820945DC = 1.5
-			VecFloat(1.25f),   // E_ABSORPTIONSET_SHUTDOWN             flt_820092CC = 1.25
-			VecFloat(1.0f),   // E_ABSORPTIONSET_INVINCIBLE           flt_82001C98 = 1.0
-		};
-	}
-}
-}
-
 // DWARF BrnDeformationSensor.cpp:198/264 -- the two file-static VecFloats.
 // ⭐ KVF_60_HTZ REAL 2026-08-15 (walls leg 8): &unk_82FB7F60, likewise dynamic-init. Its
 // initialiser @0x82C5DB58..0x82C5DB7C loads flt_82092BC4 (== 60.0), splats it (vspltw v0,v0,0)
@@ -520,7 +490,7 @@ namespace Deformation
 		const __vector4 limit = VecFloat(mpSpec->maDirectionParams[liDir].mCompressionLimits).mV;
 		const __vector4 tolerance = VecFloat(KF_NORMAL_TOLERANCE).mV;
 		const __vector4 scaledLimit = __vmulfp(
-		    __vmulfp(__vmaxfp(limit, tolerance), KsaAbsorptionScale[lpImpulseParams->meAbsorptionSet].mV),
+		    __vmulfp(__vmaxfp(limit, tolerance), AbsorptionTable::GetCompressionLimitFactor(lpImpulseParams->meAbsorptionSet).mV),
 		    lpImpulseParams->mvfAllowedCompressionFactor.mV);
 		const __vector4 used = __vmaxfp(__vmsum3fp(axis, offset), __vspltisw(0));
 		const VecFloat absorption = AbsorptionTable::GetAbsorption(
@@ -704,7 +674,7 @@ namespace Deformation
 		// (lvlx + vspltw @0x825E13E0/E4; vmaxfp @0x825E13F0; vmulfp128 @0x825E13F8 / @0x825E1400)
 		const f32 lfSpecLimit = mpSpec ? mpSpec->maDirectionParams[liDir].mCompressionLimits : 0.0f;
 		f32 lfCompressionLimit = lfSpecLimit > KF_NORMAL_TOLERANCE ? lfSpecLimit : KF_NORMAL_TOLERANCE;
-		lfCompressionLimit *= KsaAbsorptionScale[leSet].mV.v[0];
+		lfCompressionLimit *= AbsorptionTable::GetCompressionLimitFactor(leSet).mV.v[0];
 		lfCompressionLimit *= lpImpulseParams->mvfAllowedCompressionFactor.mV.v[0];
 
 		// vmsum3fp128 v12 (@0x825E13FC) then vmaxfp128 v12,v12,v127 (@0x825E1404): how far the

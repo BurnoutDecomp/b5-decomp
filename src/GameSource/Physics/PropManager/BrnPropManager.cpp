@@ -305,9 +305,6 @@ const ::VecFloat KVF_MAX_LINEAR_ACCELERATION_SQ  = KVF_MAX_LINEAR_ACCELERATION *
 const ::VecFloat KVF_MAX_ANGULAR_ACCELERATION_SQ = KVF_MAX_ANGULAR_ACCELERATION * KVF_MAX_ANGULAR_ACCELERATION;   // :1177 -> 0x82FB94D0 (slot 0x82CD19CC)
 const ::VecFloat KVF_MAX_LEAN_PROP_WORLD_PENETRATION = ::VecFloat( 0.01f );   // :1288 0x82002138 -> 0x82FB93B0 (slot 0x82CD19D0)
 ::VecFloat       KVF_MAX_PROP_SPEED_MPS = ::VecFloat( 10.0f );   // :1678 0x82004A20 -> 0x82FB9470 (slot 0x82CD19D4); the DWARF address/name pairing is by order
-// (2.0f, 1.0f, 2.0f), w == 0: x/z <- 0x82001D9C, y <- 0x82001C98. DWARF :2675 sits after :1755.. in the original; the tree's
-// GetPropInertia reads it earlier in this file, so it stays here (its table slot 0x82CD1A04 is out of order: open).
-const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 -> 0x82FB9420
 
 // =========================================================================================
 // BrnPhysics::Props::PropManager::Construct @ 0x82627390 (82 asm).
@@ -2103,6 +2100,7 @@ const VecFloat KVF_MOMENTUM_RESOLUTION_FACTOR    = VecFloat( 0.5f );
 ::VecFloat KVF_ANTI_HERD_HIGH_SPEED_SIDE_SCALE = ::VecFloat( 1.5f );     // :2100 0x820945DC -> 0x82FB9D70
 ::VecFloat KVF_MAX_SPEED_FOR_SIDE_FORCE        = ::VecFloat( 60.0f );    // :2101 0x82092BC4 -> 0x82FB93A0
 ::VecFloat KVF_SPEED_CLAMP                     = ::VecFloat( 120.0f );   // :2102 0x82092BC8 -> 0x82FB94A0
+const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0x82001D9C, 0x82001C98 -> 0x82FB9420 (slot 0x82CD1A04)
 
     namespace
     {
@@ -2110,17 +2108,6 @@ const VecFloat KVF_MOMENTUM_RESOLUTION_FACTOR    = VecFloat( 0.5f );
         // `lfs f0, flt_8208F5F4` @0x8260FC08 == 0.01745329238474369f -- degrees to radians, used
         // only by the mbUseOverides debug path.
         const f32 KF_DEG_TO_RAD = 0.01745329238474369f;
-
-        // The lazily-built function-local statics of the Lean body, behind the guard word
-        // dword_82FBA2A0 (bit 0 for K_EPSILON @unk_82FBA290, bit 1 for K_EPSILON3
-        // @unk_82FBA280) -- the classic MSVC magic-static pattern, MEASURED
-        // @0x8260FF58..0x8260FFE8, seeded from `flt_82013F90 == 0.001f`. DWARF locals
-        // K_EPSILON @BrnPropManager.cpp:1841 / K_EPSILON3 @:1842. Hoisted to TU scope because
-        // the host has no reason to pay the guard word; the VALUES are what matter.
-        // ⚠️ The console keeps the scalar K_EPSILON only to BUILD the Vector3 (the `vperm` +
-        // `vrlimi128` pair @0x8260FFCC/D4 packs the splat into {e,e,e,0}); it is never compared
-        // against anything, so only the Vector3 form is reproduced.
-const Vector3 K_EPSILON3 = Vector3( 0.001f, 0.001f, 0.001f );
 
     }
 
@@ -2329,6 +2316,10 @@ const Vector3 K_EPSILON3 = Vector3( 0.001f, 0.001f, 0.001f );
         // Under PPC polarity (gotcha 4) a NaN lane reads TRUE from CompLessThan and FALSE from
         // CompGreaterThan -- the vendor helpers reproduce both, so a NaN axis lands in the
         // "degenerate" arm below rather than propagating into the rotation matrix.
+        // The two function-local statics (DWARF :1841 / :1842) behind the guard word 0x82FBA2A0, built at
+        // 0x8260FF58..0x8260FFE8 from 0x82013F90 (0.001f) into 0x82FBA290 and 0x82FBA280.
+        static const VecFloat K_EPSILON( 0.001f );   // 0x82013F90
+        static const Vector3 K_EPSILON3( K_EPSILON, K_EPSILON, K_EPSILON );
         const vpu::Mask3 lLessThan    = vpu::CompLessThan( lRotationAxis, K_EPSILON3 );
         const vpu::Mask3 lGreaterThan = vpu::CompGreaterThan( lRotationAxis, -K_EPSILON3 );
 
@@ -6714,24 +6705,6 @@ namespace Props
 //  onto those header declarations verbatim.)
 
 // =================================================================================================
-// The three SDK basis vectors UpdateJointedProps' orthogonality tripwire subtracts.
-//
-// ⭐ MEASURED, NOT ASSUMED -- byte-dumped this round (scratchpad/waveQ2/probe_wQ2_05/ida_basis.txt):
-//     0x82181500  rw::math::vpu::detail::gIVector   3f800000 00000000 00000000 00000000  (1,0,0,0)
-//     0x82181510  (unnamed in the .i64)             00000000 3f800000 00000000 00000000  (0,1,0,0)
-//     0x82181520  (unnamed in the .i64)             00000000 00000000 3f800000 00000000  (0,0,1,0)
-//     0x82181530  (unnamed in the .i64)             00000000 00000000 00000000 3f800000  (0,0,0,1)
-// i.e. the SDK's I/J/K/L basis run, of which the first three are read here. Only gIVector carries
-// a symbol in the database; the other two are named by position in that run and by the role the
-// asm gives them (each is subtracted from the Gram-matrix row that must equal it). They are
-// file-local `static` (internal linkage) here because rw::math::vpu::detail has no home in this
-// tree -- reported as a header request rather than left as three bare literals inside the assert.
-// =================================================================================================
-static const Vector3 K_RW_I_VECTOR = Vector3( 1.0f, 0.0f, 0.0f );   // X360 0x82181500
-static const Vector3 K_RW_J_VECTOR = Vector3( 0.0f, 1.0f, 0.0f );   // X360 0x82181510
-static const Vector3 K_RW_K_VECTOR = Vector3( 0.0f, 0.0f, 1.0f );   // X360 0x82181520
-
-// =================================================================================================
 // BrnPhysics::Props::PropManager::AddPropToSim @ 0x826274D8   (167 instructions)
 // DWARF: class decl BrnPropManager.h:313, body scope BrnPropManager.cpp:568.
 //
@@ -7336,45 +7309,9 @@ void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuff
                 CgsDev::Assert::EndAssert();
             }
 
-            // :393. 0x82631CFC..0x82631DD8 -- the ORTHOGONALITY tripwire, which the DWARF names
-            // `rw::math::vpu::IsOrthogonal3x3` and whose body it also names piecewise
-            // (SelfSubtract, MagnitudeSquared x4, IsZero). That helper has NO home in this tree
-            // (matrix44affine_operation.h has IsValid / OrthoNormalize3x3 but no predicate), and
-            // this lander may not add one, so it is spelled inline here -- with a header request to
-            // fold it into the vendor home. Nothing is invented: what follows is the emission.
-            //
-            // DECODED, instruction by instruction:
-            //   0x82631CFC..0x82631D44  three vmrghw/vmrglw pairs that transpose the 3x3 into its
-            //       COLUMNS: (r0.x,r1.x,r2.x), (r0.y,r1.y,r2.y), (r0.z,r1.z,r2.z).
-            //   0x82631D48..0x82631D7C  three vmulfp + six vmaddfp: each column set is combined
-            //       with the splatted components of ONE row, so lane i of each result is
-            //       Dot(row_i, that row) -- the three rows of M * transpose(M).
-            //   0x82631D80..0x82631D8C  each of those is subtracted from one basis vector:
-            //       the row-0 product from gIVector (1,0,0), the row-1 product from
-            //       0x82181510 (0,1,0), the row-2 product from 0x82181520 (0,0,1). All three
-            //       constants were BYTE-DUMPED this round, they are not inferred.
-            //   0x82631D90..0x82631DB0  three vmsum3fp128 (== MagnitudeSquared) reassembled into
-            //       one vector by `vperm` with unk_82CDA350 plus `vrlimi128 ..,2,0`.
-            //   0x82631DB4..0x82631DC4  a FOURTH vmsum3fp128 over that vector, `vandc` (abs) and
-            //       `vcmpgtfp` against KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE -- i.e. IsZero(.., tol)
-            //       inlined again, on a broadcast scalar.
-            const Vector3 lGramErrorX = Vector3( Dot( lLerpMatrix.xAxis, lLerpMatrix.xAxis ),
-                                                  Dot( lLerpMatrix.yAxis, lLerpMatrix.xAxis ),
-                                                  Dot( lLerpMatrix.zAxis, lLerpMatrix.xAxis ) ) - K_RW_I_VECTOR;
-            const Vector3 lGramErrorY = Vector3( Dot( lLerpMatrix.xAxis, lLerpMatrix.yAxis ),
-                                                  Dot( lLerpMatrix.yAxis, lLerpMatrix.yAxis ),
-                                                  Dot( lLerpMatrix.zAxis, lLerpMatrix.yAxis ) ) - K_RW_J_VECTOR;
-            const Vector3 lGramErrorZ = Vector3( Dot( lLerpMatrix.xAxis, lLerpMatrix.zAxis ),
-                                                  Dot( lLerpMatrix.yAxis, lLerpMatrix.zAxis ),
-                                                  Dot( lLerpMatrix.zAxis, lLerpMatrix.zAxis ) ) - K_RW_K_VECTOR;
-
-            const Vector3 lOrthogonalError( MagnitudeSquared( lGramErrorX ),
-                                            MagnitudeSquared( lGramErrorY ),
-                                            MagnitudeSquared( lGramErrorZ ) );
-            const f32 lfOrthogonalError = MagnitudeSquared( lOrthogonalError );
-
-            if ( !IsZero( Vector3( lfOrthogonalError, lfOrthogonalError, lfOrthogonalError ),
-                          KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE.GetVector().x ) )
+            // :393. 0x82631CFC..0x82631DD8: DWARF's rw::math::vpu::IsOrthogonal3x3 inlined (its Matrix33 identity rows are the
+            // SDK's 0x82181500 / 0x82181510 / 0x82181520), against KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE.
+            if ( !rw::math::vpu::IsOrthogonal3x3( lLerpMatrix, KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE ) )
             {
                 // 0x82631DDC..0x82631E60 -- the same StrStream message and the same un-homed matrix
                 // printer as the :392 arm; see that block's flag.

@@ -127,6 +127,7 @@ namespace Vehicle
     static VecFloat KF_SHOWTIME_HIGHEST_INPUT_MASS(3250.0f);     // :106 0x8209D714 -> 0x82FB9DC0
     static VecFloat KF_SHOWTIME_LOWEST_OUTPUT_MASS(1400.0f);     // :107 0x8209D718 -> 0x82FB9030
     static VecFloat KF_SHOWTIME_HIGHEST_OUTPUT_MASS(2100.0f);    // :108 0x8209D71C -> 0x82FB9EA0
+    const Vector3 K_UP_VECTOR(0.0f, 1.0f, 0.0f);          // :126  0x82001CC0, 0x82001C98 -> 0x82FB9050 (initializer 0x82C5C4B0)
     const VecFloat KVF_60_HTZ(60.0f);                     // :170 0x82092BC4 -> 0x82FB8470
     const VecFloat KVF_TIME_TO_LOCK_HANDBRAKE_ON(0.275f); // :655 0x8209D720 -> 0x82FB8B00
     const VecFloat KF_MIN_TIME_SINCE_LAST_CONTACT(100.0f);   // :704 0x820049E0 -> 0x82FB9BE0
@@ -5201,11 +5202,9 @@ namespace Vehicle
             lvAngularJ = vpu::Subtract(lvAngularJ, vpu::Mult(lProjection, KF_SHOWTIME_ANGULAR_DAMPING));
         }
 
-        // unk_82FB9050 is world up: its initializer 0x82C5C4B0..0x82C5C4EC
-        // writes {0,1,0,0}. The cross at 0x825D4FBC..D8 is velocity x up.
+        // The cross at 0x825D4FBC..D8 is velocity x K_UP_VECTOR (0x82FB9050).
         // Normalize's zero-vector result reproduces the vsel guard at 0x825D5010..18.
-        const Vector3 lWorldUp(Vector4(0.0f, 1.0f, 0.0f, 0.0f).mV);
-        const Vector3 lPitchAxis = vpu::Normalize(vpu::Cross(mLinearVelocity, lWorldUp));
+        const Vector3 lPitchAxis = vpu::Normalize(vpu::Cross(mLinearVelocity, K_UP_VECTOR));
         const f32 lfProjection = vpu::Dot(lvAngularJ, lPitchAxis);
         const f32 lfDamping = lfProjection < 0.0f ? KF_SHOWTIME_NEGATIVE_PROJECTION_DAMPING
                                                  : KF_SHOWTIME_POSITIVE_PROJECTION_DAMPING;

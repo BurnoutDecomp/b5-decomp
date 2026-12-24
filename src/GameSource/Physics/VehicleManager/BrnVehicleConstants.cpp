@@ -11,9 +11,27 @@ namespace Vehicle
     bool gbReadSurfaceProperties = false;
     s32  KI_NUM_USED_SURFACES = 20;
 
-    VecFloat KAVF_SURFACE_ROUGHNESS[KI_MAX_NUM_SURFACES] = {};
-    VecFloat KAVF_SURFACE_GRIP[KI_MAX_NUM_SURFACES] = {};
-    VecFloat KAVF_SURFACE_LINEAR_DRAG[KI_MAX_NUM_SURFACES] = {};
+    VecFloat KAVF_SURFACE_ROUGHNESS[KI_MAX_NUM_SURFACES] =   // DWARF :37, 32 x 0x82001CC0
+    {
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    };
+    VecFloat KAVF_SURFACE_GRIP[KI_MAX_NUM_SURFACES] =   // DWARF :74, 32 x 0x82001CC0
+    {
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    };
+    VecFloat KAVF_SURFACE_LINEAR_DRAG[KI_MAX_NUM_SURFACES] =   // DWARF :111, 32 x 0x82001CC0
+    {
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    };
     bool KAB_SURFACE_IS_WATER[KI_MAX_NUM_SURFACES] = {};
 }
 }

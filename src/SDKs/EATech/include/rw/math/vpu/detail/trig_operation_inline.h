@@ -34,12 +34,12 @@ namespace vpu
     // parses rwmath emits DEGREES_TO_RADIANS and RADIANS_TO_DEGREES for them (ARTIST's 13-word run, e.g. 0x820DE388).
     __forceinline VecFloat DegToRad(VecFloat::InParam angle_degrees)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
     {
-        return Mult(angle_degrees, VecFloat(::rw::math::fpu::DEGREES_TO_RADIANS));
+        return Mult(angle_degrees, ::rw::math::fpu::DEGREES_TO_RADIANS);
     }
 
     __forceinline VecFloat RadToDeg(VecFloat::InParam angle_radians)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
     {
-        return Mult(angle_radians, VecFloat(::rw::math::fpu::RADIANS_TO_DEGREES));
+        return Mult(angle_radians, ::rw::math::fpu::RADIANS_TO_DEGREES);
     }
 
     __forceinline VecFloat ACos(VecFloat::InParam a)

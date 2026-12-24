@@ -2050,9 +2050,6 @@ namespace Deformation
 {
     namespace
     {
-        // gJVector @0x82181510 == (0, 1, 0, 0) -- the world up axis the roll gates dot against.
-        const Vector3 KV_AXIS_Y(0.0f, 1.0f, 0.0f);
-
         // rw::math::fpu::EPSILON, lane 0 of stru_8208F620 == FLT_EPSILON (1.1920929e-07f).
         const f32 KF_RW_EPSILON = 1.1920928955078125e-07f;
 
@@ -2435,9 +2432,9 @@ namespace Deformation
         const Matrix44Affine& lRaceCarTransform = lpRaceCarModel->GetVehiclePhysics()->GetTransform();
         const Matrix44Affine& lTrafficTransform = lpTrafficModel->GetVehiclePhysics()->GetTransform();
 
-        // Roll gate: either car's up row dotted with world up (yAxis.y) under 0.5 -> boxes.
-        if (rw::math::vpu::Dot(lRaceCarTransform.yAxis, KV_AXIS_Y) < 0.5f ||
-            rw::math::vpu::Dot(lTrafficTransform.yAxis, KV_AXIS_Y) < 0.5f)
+        // Roll gate: either car's up row dotted with world up (0x82181510, read at 0x82604F50) under 0.5 -> boxes.
+        if (rw::math::vpu::Dot(lRaceCarTransform.yAxis, rw::math::vpu::GetVector3_YAxis()) < 0.5f ||
+            rw::math::vpu::Dot(lTrafficTransform.yAxis, rw::math::vpu::GetVector3_YAxis()) < 0.5f)
         {
             FixUpVehicleContactWithBoxes(lrContact, lRaceCarVolInstId, lTrafficVolInstId);
             CgsDev::PerfMonCpu::StopMonitor(miFixUpRaceCarTrafficContact);
