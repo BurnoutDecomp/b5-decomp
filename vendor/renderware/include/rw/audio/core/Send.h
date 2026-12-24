@@ -52,46 +52,27 @@ namespace core
 
 class Send; // fwd -- the ring records carry the Send instance
 
-// A queued pointer-connect command pushed into the System command ring by EventEvent when
-// the connect event carries a SubMix pointer (12 bytes / 3 words on the X360): handler /
-// send / target SubMix. ConnectByPointerHandler reads the Send from X360 cmd+4 and the
-// target SubMix from X360 cmd+8. Grounded in EventEvent @0x82BA3F00 (pointer path) and
-// ConnectByPointerHandler @0x82B9FEF8.
-// RECORD-STRIDE RULE (X360-literal trap): the producer's cursor advance and the handler's
-// return are BOTH this record's size, and on the host that is
-// sizeof(SendConnectByPointerCommand) (24 on x64 -- three pointers widened), never the
-// console literal 12. The ring consumer (System::ExecuteCommands) calls the leading field
-// through int (*)(void *), so the handler slot carries exactly that type.
-struct SendConnectByPointerCommand : Command
-{
-    SubMix *mpSubMix;         // +0x08 (X360) -- target SubMix (connect event word 0)
-};
-
-// The variable-length name-connect command EventEvent queues when the connect event
-// carries a SubMix NAME instead of a pointer: a fixed header (handler / send / the
-// record's own byte size) then the NUL-terminated name copied inline. The X360 record is
-// (strlen + 16) & ~3 bytes (12-byte header + name + NUL, rounded up to its 4-byte pointer
-// align); the host analogue is offsetof(SendConnectByNameCommand, maName) + strlen + 1
-// rounded up to 8 so the next record's leading handler pointer stays aligned, and
-// muRecordSize stores THAT host size (ConnectByNameHandler returns it as the ring
-// advance). Grounded in EventEvent @0x82BA3F00 (name path, `clrrwi r8,r8,2` + the
-// `v10[2] = size` store) and ConnectByNameHandler @0x82B9FF80 (returns *(cmd+8)).
-struct SendConnectByNameCommand : Command
-{
-    u32   muRecordSize;       // +0x08 (X360) -- this record's byte size (the ring advance)
-    char  maName[1];          // +0x0C (X360) -- the NUL-terminated target SubMix name
-};
-
 class Send : public PlugIn
 {
 public:
     // DecFIGS send.h:25 (the plug-in's registration id, 1399156272, 'Sen0').
     static const u32 GUID = 0x53656E30u;
 
+    enum EventId
+    {
+        EVENT_CONNECTBYPOINTER,
+        EVENT_CONNECTBYNAME
+    };
+
     // DecFIGS send.h:42: the pointer-connect event Event(0, &params) carries (the target SubMix plug-in).
     struct ConnectByPointerParams
     {
         PlugIn *pSubMix;
+    };
+
+    struct ConnectByNameParams
+    {
+        const char *pName;
     };
 
     // ---- bodied in Send.cpp (X360 offsets above are authoritative) ----
@@ -169,6 +150,11 @@ public:
     f32             mDeClickValue[6];    // +0x44 (X360) -- foldback gain array
     f32             mPreviousGain;       // +0x5C (X360) -- ramp start / latched current gain
     u8              mDiscontinuity;         // +0x60 (X360) -- restart-ramp flag
+};
+
+// X360 audio PDB: Send::ConnectByPointerCommand, the command header and its parameter block.
+struct SendConnectByPointerCommand : Command, Send::ConnectByPointerParams
+{
 };
 
 } // namespace core

@@ -40,7 +40,7 @@ public:
 
     // Allocate and seed an instance from pSystem; the data rate is the product of the first
     // two arguments times 76/128 bytes per sample. Returns null when the allocation fails.
-    static Xas1Enc *CreateInstance(s32 iNumChannels, s32 iSampleRate, System *pSystem);
+    static Encoder *CreateInstance(s32 iNumChannels, s32 iSampleRate, System *pSystem);
 
     s32 Encode(f32 *pafInput, u8 *pOutput, s32 iNumSamples, s32 *piBytesWritten,
                void *pSeekData, s32 *piAuxOut) ;

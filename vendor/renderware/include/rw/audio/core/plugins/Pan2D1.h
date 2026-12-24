@@ -37,7 +37,7 @@
 
 #include "types.hpp"                     // f32, f64, s32, u32
 #include "rw/audio/core/PlugIn.h"
-#include "rw/audio/core/Iir2Filters.h"   // PlugInBaseView, AudioChannelBuffer, AudioProcessContext
+#include "rw/audio/core/Mixer.h"
 
 namespace rw
 {
@@ -46,130 +46,111 @@ namespace audio
 namespace core
 {
 
-// -------------------------------------------------------------------------------------
-// Pan2D1 -- layout grounded in the disassembly (X360 sizeof 0x1B8 == 440; GetSize is the
-// hard-coded 440):
-//   +0x00  mBase (PlugInBaseView)  -- installed v-table + graph wiring. +0x20/+0x21 hold the
-//                                      input/output channel counts (mbFlag20 / mbChannelCount).
-//   +0x28  mfAzimuthDeg            -- emitter graph attributes (8-byte-strided table):
-//   +0x30  mfRadius                    azimuth (deg), radius, width, spread (deg),
-//   +0x38  mfWidth                      focus, level, centre level.
-//   +0x40  mfSpreadDeg
-//   +0x48  mfFocus
-//   +0x50  mfLevel
-//   +0x58  mfCentreLevel
-//   +0x60  mfCached[7]             -- packed snapshot of the 7 attributes above (change guard).
-//   +0x7C  mfSpeakerAngle0         -- speaker half-angles used to build the pan matrix.
-//   +0x80  mfSpeakerAngle1
-//   +0x84  mfNormGain              -- per-source normalisation gain.
-//   +0x88  mfSpeakerScale          -- 2*cos(mfSpeakerAngle0) (SpeakerConfig).
-//   +0x8C  mfPanMatrix[16]         -- four inverse 2x2 speaker-pair matrices (SpeakerConfig).
-//   +0xCC  miNumSources            -- active virtual-source count (EmitterConfig switch 1/2/4/5).
-//   +0xD0  miNumSpeakers           -- active output-speaker count (2 == stereo fast path).
-//   +0xD4  mfGains[25]             -- per-source gain vectors: 5 floats x up to 5 sources.
-//   +0x138 mfCentreGain            -- centre/LFE gain (snapshot of mfCentreLevel).
-//   +0x13C mSpeakerDir[5]          -- five unit speaker-direction pairs (SpeakerConfig).
-//   +0x164 mPanTarget[5]           -- five {x, y, mag, angle} pan targets (EmitterConfig).
-// The +0x24../+0x2C../.. gaps are alignment padding preserved so the named members land at
-// the observed X360 offsets; only the ORDER is load-bearing (see header note).
-// -------------------------------------------------------------------------------------
+// Names, layout and signatures: X360 audio PDB (Pan2D1, 0x1B8 bytes; Emitter, Speaker).
 class Pan2D1 : public PlugIn
 {
 public:
-    enum Attribute
+    enum NormalizationMode
     {
-        ATTRIBUTE_SETPANANGLE = 0,
-        ATTRIBUTE_SETPANDISTANCE = 1,
-        ATTRIBUTE_SETPANSIZE = 2,
-        ATTRIBUTE_SETPANTWIST = 3,
-        ATTRIBUTE_SETCENTERLEVEL = 4,
-        ATTRIBUTE_SETMAINLEVEL = 5,
-        ATTRIBUTE_SETLFELEVEL = 6,
-        ATTRIBUTE_MAX = 7
+        NORMALIZATIONMODE_UNIT,
+        NORMALIZATIONMODE_NUM_INPUT_CHANNELS,
+        NORMALIZATIONMODE_SQRT_NUM_INPUT_CHANNELS,
+        NORMALIZATIONMODE_MAX
     };
 
-    // Plug-in registration id from the DecFIGS DWARF (pan2d1.h:48).
-    enum { KU_GUID = 1349399089u };
-
-    // One output speaker's constant-power stereo gain pair. Two single-precision floats;
-    // Set() writes cos(theta) to the first and sin(theta) to the second.
-    // FLAG (rwaudio PDB reconcile): Pan2D1::Speaker [sizeof=8] confirmed; PDB names the pair
-    // x/y (float +0x00, float +0x04); guessed mfGainA/mfGainB renamed to x/y.
-    struct Speaker
-    {
-        f32 x; // +0x00 -- cos(theta)
-        f32 y; // +0x04 -- sin(theta)
-
-        // @0x82B986F0 -- set the pair from a pan angle `theta` (radians).
-        void Set(f64 theta);
-    };
-
-    // One EmitterConfig pan target: a clamped position {x,y} in the speaker plane, its
-    // squared magnitude (clamped to 1.0), and its atan2 angle. 16 bytes (stride matches the
-    // asm's `16 * index + this` addressing).
-    struct PanTarget
-    {
-        f32 x;     // +0x00
-        f32 y;     // +0x04
-        f32 mag;   // +0x08 -- squared magnitude, clamped to <= 1.0
-        f32 angle; // +0x0C -- atan2(y, x)
-    };
-
-    // The 12-byte constructor-parameter record CreateInstance @0x82BA3540 consumes (the
-    // stage config's mpContext; null selects the 45/135/mode-2 defaults). Grounded in the
-    // three lfs loads at params +0x00/+0x04/+0x08.
     struct ConstructorParams
     {
         f32 frontAngle;        // +0x00 -- degrees
         f32 rearAngle;         // +0x04 -- degrees
-        f32 normalizationMode; // +0x08 -- NormalizationMode encoded as a float
+        f32 normalizationMode; // +0x08 -- NormalizationMode, as a float
     };
 
-    // Normalization-mode selector (debug-type-confirmed): how mfNormGain derives from the
-    // post-clamp emitter count. Any OTHER value (NaN included) leaves mfNormGain UNTOUCHED.
-    enum NormalizationMode
+    enum Attribute
     {
-        KNORM_UNIT       = 0, // mfNormGain = 1.0
-        KNORM_NUMCHANNELS = 1, // mfNormGain = 1 / emitters
-        KNORM_SQRTNUMCHANNELS = 2, // mfNormGain = 1 / sqrt(emitters)
-        KNORM_MAX        = 3
+        ATTRIBUTE_SETPANANGLE,
+        ATTRIBUTE_SETPANDISTANCE,
+        ATTRIBUTE_SETPANSIZE,
+        ATTRIBUTE_SETPANTWIST,
+        ATTRIBUTE_SETCENTERLEVEL,
+        ATTRIBUTE_SETMAINLEVEL,
+        ATTRIBUTE_SETLFELEVEL,
+        ATTRIBUTE_MAX
     };
 
-    // ---- entry points (asm addresses above) --------------------------------------------
-    static char **GetPlugInDescRunTime();                       // @0x82B98748
-    static int    GetSize();                                    // @0x82B982C8 -> 440
-    static bool CreateInstance(PlugIn* instance, void* context); // @0x82BA3540
+    enum { KU_GUID = 1349399089u };
 
-    int  SpeakerConfig();                                       // @0x82B98758
-    int  EmitterConfig();                                       // @0x82B98900
-    void ComputePerimeterTerm(int index);                      // @0x82B98F78
-    int  ComputeLevels();                                       // @0x82B991D8
-    int  PanOutput(AudioChannelBuffer *pDst,
-                   AudioChannelBuffer *pSrc);                   // @0x82B995C8
-    int  RampPanOutput(AudioChannelBuffer *pDst, AudioChannelBuffer *pSrc,
-                       const f32 *pOldGains, f32 fOldCentreGain); // @0x82B99340
-    int  Process(AudioProcessContext *ctx, bool bImmediate);   // @0x82B997C8
+    static char **GetPlugInDescRunTime();                                  // @0x82B98748
+    static int GetSize();                                                  // @0x82B982C8 -> 440
+    static bool CreateInstance(PlugIn *pPlugIn, void *pConstructorParams);          // @0x82BA3540
+    static BufferStatus Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity); // @0x82B997C8
 
-    // Declared-only: body lives in the sibling ComputeInteriorTerm TU. Called by
-    // ComputeLevels (r3=this, r4=source index); its return is discarded.
-    int  ComputeInteriorTerm(int index);
+private:
+    // Channel order of the five panned speakers.
+    enum
+    {
+        FRONTLEFT,
+        CENTER,
+        FRONTRIGHT,
+        REARLEFT,
+        REARRIGHT,
+        MAX_PANNED
+    };
 
-    // ---- layout (X360 sizeof 0x1B8 == 440; offsets documentary, order load-bearing) ----
-    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Pan2D1@core@audio@rw@@6B@); the seven
-    // attributes as the reference rwaudiocore 2.11.00 plugins/pan2d1.h declares them.
-    Attribute_t mAttribute[ATTRIBUTE_MAX];     // +0x28 .. +0x5F (8-byte stride)
-    f32   mfCached[7];                         // +0x60 .. +0x7B -- attribute change-guard snapshot
-    f32   mfSpeakerAngle0;                     // +0x7C
-    f32   mfSpeakerAngle1;                     // +0x80
-    f32   mfNormGain;                          // +0x84
-    f32   mfSpeakerScale;                      // +0x88 -- 2*cos(mfSpeakerAngle0)
-    f32   mfPanMatrix[16];                     // +0x8C .. +0xCB -- 4 inverse 2x2 speaker-pair matrices
-    s32   miNumSources;                        // +0xCC
-    s32   miNumSpeakers;                       // +0xD0
-    f32   mfGains[25];                         // +0xD4 .. +0x137 -- 5 gains x up to 5 sources
-    f32   mfCentreGain;                        // +0x138
-    Speaker   mSpeakerDir[5];                  // +0x13C .. +0x163
-    PanTarget mPanTarget[5];                   // +0x164 .. +0x1B3
+    struct Emitter
+    {
+        void Set(f32 newX, f32 newY);
+        void ComputeAngle();
+
+        f32 x;
+        f32 y;
+        f32 dist; // squared distance, held at 1.0
+        f32 angle;
+    };
+
+    struct Speaker
+    {
+        void Set(f32 angle);                                               // @0x82B986F0
+
+        f32 x;
+        f32 y;
+    };
+
+    void ComputeTransform(f32 (*xform)[2], Speaker &startSpeaker, Speaker &endSpeaker);
+    void SpeakerConfig();                                                  // @0x82B98758
+    void EmitterConfig();                                                  // @0x82B98900
+    void ComputeInteriorTerm(int emitter);                                 // @0x82B98DB8
+    void ComputePerimeterTerm(int emitter);                                // @0x82B98F78
+    void ComputeLevels();                                                  // @0x82B991D8
+    void RampPanOutput(SampleBuffer *pDstSampleBuffer, SampleBuffer *pSrcSampleBuffer,
+                       f32 (*oldLevels)[MAX_PANNED], f32 oldLFELevel);     // @0x82B99340
+    void PanOutput(SampleBuffer *pDstSampleBuffer, SampleBuffer *pSrcSampleBuffer); // @0x82B995C8
+
+    static f32 mDefaultConstructorFrontAngle;
+    static f32 mDefaultConstructorRearAngle;
+    static f32 mDefaultConstructorNormMode;
+
+    Attribute_t mAttribute[ATTRIBUTE_MAX]; // +0x28
+    f32 mPreviousPanAngle;                 // +0x60
+    f32 mPreviousPanDistance;              // +0x64
+    f32 mPreviousPanSize;                  // +0x68
+    f32 mPreviousPanTwist;                 // +0x6C
+    f32 mPreviousCenterLevel;              // +0x70
+    f32 mPreviousMainLevel;                // +0x74
+    f32 mPreviousLfeLevel;                 // +0x78
+    f32 mConstructorFrontAngle;            // +0x7C
+    f32 mConstructorRearAngle;             // +0x80
+    f32 mNormalizationFactor;              // +0x84
+    f32 mFrontProjection;                  // +0x88
+    f32 mFrontXForm[2][2];                 // +0x8C
+    f32 mRightXForm[2][2];                 // +0x9C
+    f32 mRearXForm[2][2];                  // +0xAC
+    f32 mLeftXForm[2][2];                  // +0xBC
+    int mNumEmitters;                      // +0xCC
+    int mNumSpeakers;                      // +0xD0
+    f32 mLevel[MAX_PANNED][MAX_PANNED];    // +0xD4
+    f32 mLFELevel;                         // +0x138
+    Speaker mSpeakers[MAX_PANNED];         // +0x13C
+    Emitter mEmitters[MAX_PANNED];         // +0x164
 };
 
 } // namespace core

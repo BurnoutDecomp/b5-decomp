@@ -1,29 +1,19 @@
 // =====================================================================================
-// rw::audio::core::Snd9Service bodies -- the Snd9 (Xbox/Win32) hardware audio service.
+// rw::audio::core::Snd9Service
 //
-// EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// X360 audio PDB entry exist for this type.
-//   CreateInstance                @0x82BA0130 -- store-for-store placement init
-//   GetPlugInDescRunTime          @0x82B9BB28 -- returns the registered "Snd9Service" desc
-//   Process                       @0x82B9BD80 -- 6-channel interleave + block ping-pong
-//   ReleaseEvent                  @0x82B9BB38 -- unregister timer / restore / free
-//   RwacTimerClient               @0x82B9BC38 -- branch-for-branch 100 Hz mixer pump
-//   UpdateSnd9SampleRate          @0x82B9BB98 -- destroy+recreate the Snd9 mixer at a rate
-//   `vector deleting destructor'  @0x82BA00D0 -- reinstall base vtable, conditional free
-// See Snd9Service.h for the byte-exact layout.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX. The X360 audio PDB gives the class, the names
+// and the line table (snd9.cpp:30-260) the statements below follow.
 // =====================================================================================
 
 #include "rw/audio/core/Snd9Service.h"
-#include "rw/audio/core/PlugIn.h"        // rw::audio::core::System (mpSystem->mTimerManager, Alloc/Free/RemoveTimer)
-#include "rw/audio/core/TimerManager.h"  // rw::audio::core::TimerManager::AddTimer
-#include "rw/audio/core/Iir2Filters.h"   // AudioProcessContext / AudioChannelBuffer (Process context)
+
+#include "rw/audio/core/TimerManager.h"
 #include "SDKs/EATech/include/snd/sndmix.h"
 #include "SDKs/EATech/include/snd/sndpacket.h"
 #include "SDKs/EATech/include/snd/sndsys.h"
 
-#include <cstring> // std::memcpy (models the Xbox XMemCpy block-copy intrinsic)
 #include <new>
+#include <xtl.h>
 
 namespace rw
 {
@@ -32,255 +22,163 @@ namespace audio
 namespace core
 {
 
-// -------------------------------------------------------------------------------------
-// Opaque data symbols in the XEX (no exported contents); modelled as honest placeholder
-// storage so the bodies below link without fabricating their contents.
-//   off_8217F384 -- the Snd9Service v-table installed by CreateInstance.
-//   off_820AA810 -- the base-Service v-table the deleting destructor reinstalls (the same
-//                   base v-table the PlugIn family's deleting destructors reinstall).
-//   off_82F90158 -- the registered run-time descriptor record (its +0x00 label is the
-//                   string "Snd9Service").
-// -------------------------------------------------------------------------------------
-static void *const KSND9_ServiceVTable = 0; // off_8217F384
-static void *const KSND9_BaseVTable    = 0; // off_820AA810
-static char       *g_Snd9ServiceDesc   = 0; // off_82F90158 (the "Snd9Service" record)
-
-// The mixer rate every path forces (flt_820AA808) and the per-channel copy span (0x400
-// bytes == a 256-sample f32 frame).
-static const f32 KF_SND9_SAMPLE_RATE   = 48000.0f;
-enum { KU_SND9_MIX_CHANNEL_BYTES = 0x400 }; // 1024 bytes == 256 f32 samples
-
-// The RwacTimerClient 100 Hz pacing constants: pump a full 256-sample frame per iteration,
-// meter 48000 samples across 100 ticks, wrap the tick accumulator at 30000, and align each
-// owed-sample count down to a 16-sample boundary (mask 0x0FFFFFF0).
-enum
-{
-    KI_SND9_FRAME_SAMPLES   = 0x100,       // 256 -- samples pumped per service iteration
-    KI_SND9_SAMPLE_RATE_HZ  = 48000,       // metered against the 100 Hz tick counter
-    KI_SND9_TICKS_PER_SEC   = 100,
-    KI_SND9_COUNTER_WRAP    = 0x7530,      // 30000
-    KI_SND9_SAMPLE_ALIGN    = 0x0FFFFFF0,
+ChannelMapPair Snd9Service::sChannelMaps[] = {
+    { 0, 6 },
+    { CHANNELMAPVALUE_TERMINATOR, CHANNELMAPVALUE_TERMINATOR }
 };
 
-// -------------------------------------------------------------------------------------
-// Snd9 low-level mixer / voice / packet-player driver API. These are un-exported C-linkage
-// driver entry points (no disassembly available); declared here and left to link (trap-stub
-// semantics) rather than reconstructed. The r3 threading the ARTIST asm shows between the
-// void-ish service calls is preserved via int returns so the observable data flow matches.
-// -------------------------------------------------------------------------------------
-// -------------------------------------------------------------------------------------
-// GetPlugInDescRunTime @0x82B9BB28 -- return the address of the registered descriptor
-// record (its label is the string "Snd9Service").
-// -------------------------------------------------------------------------------------
-char **Snd9Service::GetPlugInDescRunTime()
+PlugInDescRunTime Snd9Service::sPlugInDescRunTime = {
+    "Snd9Service",
+    reinterpret_cast<void *>(&Snd9Service::GetSize),
+    &Snd9Service::CreateInstance,
+    0,
+    reinterpret_cast<void *>(&Snd9Service::Process),
+    sChannelMaps,
+    0, 0, 0, 0,
+    GUID,
+    4, 0, 0, 0, 0, 0, 0
+};
+
+BufferStatus Snd9Service::Process(PlugIn *pPlugIn, Mixer *pMixer, bool)
 {
-    return &g_Snd9ServiceDesc; // &off_82F90158
+    Snd9Service *pThis = static_cast<Snd9Service *>(pPlugIn);
+    SampleBuffer *pDstBuffer = pMixer->mpDstBuffer;
+
+    XMemCpy(pDstBuffer->LockChannel(0), pThis->mpMixBuf[4], MIXBUFSIZE * sizeof(f32));
+    XMemCpy(pDstBuffer->LockChannel(1), pThis->mpMixBuf[0], MIXBUFSIZE * sizeof(f32));
+    XMemCpy(pDstBuffer->LockChannel(2), pThis->mpMixBuf[1], MIXBUFSIZE * sizeof(f32));
+    XMemCpy(pDstBuffer->LockChannel(3), pThis->mpMixBuf[3], MIXBUFSIZE * sizeof(f32));
+    XMemCpy(pDstBuffer->LockChannel(4), pThis->mpMixBuf[2], MIXBUFSIZE * sizeof(f32));
+    XMemCpy(pDstBuffer->LockChannel(5), pThis->mpMixBuf[5], MIXBUFSIZE * sizeof(f32));
+
+    pMixer->SwapBuffers();
+    return BUFFERSTATUS_AVAILABLE;
 }
 
-// -------------------------------------------------------------------------------------
-// CreateInstance @0x82BA0130 -- placement-init a Snd9Service over `self`.
-//   If self is present, install the service vtable and construct its timer.
-//   self->mbTimerCreated = 0;
-//   buf = self->mpSystem->Alloc(6144, "...mpMixBufStart", 128, 0);
-//   self->mpMixBufStart = buf;  if (!buf) return 0;
-//   carve the six channel sub-buffers, seed rate + counters,
-//   register the pump timer; on failure return 0, else mbTimerCreated = 1, return 1.
-// -------------------------------------------------------------------------------------
-int Snd9Service::CreateInstance(Snd9Service *self)
+PlugInDescRunTime *Snd9Service::GetPlugInDescRunTime()
 {
-    if (self)
-    {
-        self->mpVTable = KSND9_ServiceVTable;              // off_8217F384 -> +0x00
-        ::new (&self->mTimerHandle) TimerHandle;
-    }
-
-    self->mbTimerCreated = 0; // stb 0 -> +0x68 (before the alloc)
-
-    void *buf = self->mpSystem->Alloc(6144,
-                              "rw::audio::core::Snd9Service::mpMixBufStart", 128, 0);
-    self->mpMixBufStart = buf; // +0x3C
-    if (!buf)
-        return 0;
-
-    // Carve six 1024-byte channel sub-buffers out of the single 6144-byte allocation.
-    // The stored order matches the asm's displacements exactly (not a simple ascending map).
-    unsigned char *base = static_cast<unsigned char *>(buf);
-    self->mpMixChannels[0] = base + 0x400;  // +0x40
-    self->mpMixChannels[1] = base + 0x800;  // +0x44
-    self->mpMixChannels[2] = base + 0x1000; // +0x48
-    self->mpMixChannels[3] = base + 0xC00;  // +0x4C
-    self->mpMixChannels[4] = base + 0x000;  // +0x50
-    self->mpMixChannels[5] = base + 0x1400; // +0x54
-
-    self->mfSampleRate      = KF_SND9_SAMPLE_RATE; // +0x58  48000.0
-    self->miSampleCounter   = 0;                   // +0x5C
-    self->miSampleAccum     = 0;                   // +0x60
-    self->miSamplesRemaining = 0;                  // +0x64
-
-    // Register the 100 Hz pump before the mixer runs.
-    if (self->mpSystem->mTimerManager.AddTimer(
-            &self->mTimerHandle, &Snd9Service::RwacTimerClient,
-            self, "Snd9Service", TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
-    {
-        return 0;
-    }
-
-    self->mbTimerCreated = 1; // stb 1 -> +0x68
-    return 1;
+    return &sPlugInDescRunTime;
 }
 
-// -------------------------------------------------------------------------------------
-// Process @0x82B9BD80 -- interleave the six internal mix channels into the context's
-// destination output block, then ping-pong the src/dst block slots.
-//   dst = ctx->mpDstBuffer(+0x30010);
-//   for the six channels: memcpy(dst->mpSamples + dst->muStride*k, mMixChannels[perm(k)], 1024);
-//   swap(ctx->mpSrcBuffer, ctx->mpDstBuffer);  return 1;
-// The destination stride step matches the asm (base + 4*stride*k bytes == mpSamples[stride*k]).
-// -------------------------------------------------------------------------------------
-int Snd9Service::Process(Snd9Service *self, AudioProcessContext *ctx)
+bool Snd9Service::CreateInstance(PlugIn *pPlugIn, void *)
 {
-    AudioChannelBuffer *dstBuffer = ctx->mpDstBuffer; // *(ctx+0x30010)
-    f32 *base = dstBuffer->mpSamples;                 // *(dst+0x04)
-    const u32 stride = dstBuffer->muStride;           // *(u16*)(dst+0x0E)
+    Snd9Service *pThis = static_cast<Snd9Service *>(pPlugIn);
+    new (pThis) Snd9Service;
 
-    // Fixed source->slot permutation (mMixChannels index per destination channel k).
-    std::memcpy(base + stride * 0, self->mpMixChannels[4], KU_SND9_MIX_CHANNEL_BYTES);
-    std::memcpy(base + stride * 1, self->mpMixChannels[0], KU_SND9_MIX_CHANNEL_BYTES);
-    std::memcpy(base + stride * 2, self->mpMixChannels[1], KU_SND9_MIX_CHANNEL_BYTES);
-    std::memcpy(base + stride * 3, self->mpMixChannels[3], KU_SND9_MIX_CHANNEL_BYTES);
-    std::memcpy(base + stride * 4, self->mpMixChannels[2], KU_SND9_MIX_CHANNEL_BYTES);
-    std::memcpy(base + stride * 5, self->mpMixChannels[5], KU_SND9_MIX_CHANNEL_BYTES);
+    pThis->mTimerAdded = false;
+    pThis->mpMixBufStart = static_cast<f32 *>(pThis->mpSystemUseGetSystemAccessor->Alloc(
+        OUTPUT_CHANNELS * MIXBUFSIZE * sizeof(f32), "rw::audio::core::Snd9Service::mpMixBufStart",
+        128, 0));
+    if (!pThis->mpMixBufStart)
+        return false;
 
-    // Ping-pong the src/dst channel-buffer slots for the next stage.
-    AudioChannelBuffer *swapTmp = ctx->mpSrcBuffer;
-    ctx->mpSrcBuffer = ctx->mpDstBuffer;
-    ctx->mpDstBuffer = swapTmp;
-    return 1;
+    pThis->mpMixBuf[4] = pThis->mpMixBufStart;
+    pThis->mpMixBuf[0] = pThis->mpMixBufStart + MIXBUFSIZE;
+    pThis->mpMixBuf[1] = pThis->mpMixBufStart + 2 * MIXBUFSIZE;
+    pThis->mpMixBuf[3] = pThis->mpMixBufStart + 3 * MIXBUFSIZE;
+    pThis->mpMixBuf[2] = pThis->mpMixBufStart + 4 * MIXBUFSIZE;
+    pThis->mpMixBuf[5] = pThis->mpMixBufStart + 5 * MIXBUFSIZE;
+
+    pThis->mSampleRate = 48000.0f;
+    pThis->mTimerTick = 0;
+    pThis->mTimerSamplesMixed = 0;
+    pThis->mSamplesToTimer = 0;
+
+    if (pThis->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+            &pThis->mTimerHandle, &Snd9Service::RwacTimerClient, pThis, "Snd9Service",
+            TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
+        goto abort;
+
+    pThis->mTimerAdded = true;
+    return true;
+
+abort:
+    return false;
 }
 
-// -------------------------------------------------------------------------------------
-// ReleaseEvent @0x82B9BB38 -- unregister the pump timer (only if it was created), restore
-// the Snd9 driver, then free the mix buffer if it exists.
-// void, like every other plug-in ReleaseEvent: ARTIST keeps no value across the calls
-// (SNDSYS_restore's r3 is dropped at 0x82B9BB68).
-// -------------------------------------------------------------------------------------
-void Snd9Service::ReleaseEvent(Snd9Service *self)
+void Snd9Service::ReleaseEvent()
 {
-    if (self->mbTimerCreated == 1)
-        System::RemoveTimer(self->mpSystem, &self->mTimerHandle);
+    if (mTimerAdded == 1)
+        System::RemoveTimer(mpSystemUseGetSystemAccessor, &mTimerHandle);
 
     SNDSYS_restore();
 
-    if (self->mpMixBufStart)
-        System::GetInstance()->Free(self->mpMixBufStart, 0);
+    if (mpMixBufStart)
+        System::GetInstance()->Free(mpMixBufStart, 0);
 }
 
-// -------------------------------------------------------------------------------------
-// RwacTimerClient @0x82B9BC38 -- the registered pump callback.
-//   snapshot the six channel cursors; if the mixer drifted off 48 kHz, retune + reset;
-//   then for one 256-sample service window: when the owed-sample count runs out, tick the
-//   100 Hz meter and refill it; pump min(owed, remaining) samples through MIX_audio +
-//   the packet player, advance the cursors, and repeat until the window is drained.
-// (The timer's time value is ignored -- the asm uses only r3 = the service context.)
-// -------------------------------------------------------------------------------------
-void Snd9Service::RwacTimerClient(void* apContext, f32)
+// 0x82B9BB98. The Snd9 mixer is rebuilt at the new rate, rounded to the nearest integer.
+void Snd9Service::UpdateSnd9SampleRate(f32 sampleRate)
 {
-    Snd9Service* self = static_cast<Snd9Service*>(apContext);
-    // Advance local sample cursors, leaving the member pointers at their buffer starts.
-    f32* channelCursors[6];
-    for (int i = 0; i < 6; ++i)
-        channelCursors[i] = static_cast<f32*>(self->mpMixChannels[i]);
+    MIXCONFIG mc;
 
-    if (self->mfSampleRate != KF_SND9_SAMPLE_RATE)
+    MIX_destroy();
+
+    mc.inputchannels = sndgs.sso.set.voicesmaincpu;
+    mc.outputchannels = sndgs.sso.set.outputchannels + sndgs.sso.set.outputlfe;
+    int outputRate;
+    if (sampleRate >= 0.0f)
+        outputRate = static_cast<int>(sampleRate + 0.5f);
+    else
+        outputRate = static_cast<int>(sampleRate - 0.5f);
+    mc.outputrate = outputRate;
+    mc.chanovercallback = SNDVOICEI_free;
+    mc.outputinterleaved = 0;
+    MIX_create(&mc);
+}
+
+// 0x82B9BC38. Mixes one frame, running the 100 Hz server each time a tick's samples are used up.
+void Snd9Service::RwacTimerClient(void *pContext, f32)
+{
+    Snd9Service *pThis = static_cast<Snd9Service *>(pContext);
+    void *pmixbuf[OUTPUT_CHANNELS] = { pThis->mpMixBuf[0], pThis->mpMixBuf[1], pThis->mpMixBuf[2],
+                                       pThis->mpMixBuf[3], pThis->mpMixBuf[4], pThis->mpMixBuf[5] };
+    int samplesRequired;
+
+    if (pThis->mSampleRate != 48000.0f)
     {
-        UpdateSnd9SampleRate(48000.0);
-        self->mfSampleRate       = KF_SND9_SAMPLE_RATE; // +0x58
-        self->miSampleCounter    = 0;                   // +0x5C
-        self->miSampleAccum      = 0;                   // +0x60
-        self->miSamplesRemaining = 0;                   // +0x64
+        pThis->UpdateSnd9SampleRate(48000.0f);
+        pThis->mSampleRate = 48000.0f;
+        pThis->mTimerTick = 0;
+        pThis->mTimerSamplesMixed = 0;
+        pThis->mSamplesToTimer = 0;
     }
 
     SNDSYS_service();
-    int remaining = KI_SND9_FRAME_SAMPLES; // 256
-    do
+
+    samplesRequired = MIXBUFSIZE;
+    while (samplesRequired > 0)
     {
-        if (self->miSamplesRemaining <= 0)
+        if (pThis->mSamplesToTimer <= 0)
         {
-            ++self->miSampleCounter;
+            pThis->mTimerTick++;
             SNDSYSI_100hzserver();
             SNDSYSI_variabletimerservice();
 
-            int counter = self->miSampleCounter;
-            int accum   = self->miSampleAccum;
-            bool wrap   = counter > KI_SND9_COUNTER_WRAP;
-            int owed = (KI_SND9_SAMPLE_RATE_HZ * counter / KI_SND9_TICKS_PER_SEC - accum)
-                       & KI_SND9_SAMPLE_ALIGN;
-            self->miSamplesRemaining = owed;
-            self->miSampleAccum      = owed + accum;
-            if (wrap)
+            pThis->mSamplesToTimer =
+                (pThis->mTimerTick * 48000 / 100 - pThis->mTimerSamplesMixed) & 0x0FFFFFF0 /* 0x82B9BCF8 */;
+            pThis->mTimerSamplesMixed += pThis->mSamplesToTimer;
+            if (pThis->mTimerTick > 30000)
             {
-                self->miSampleCounter = 0;
-                self->miSampleAccum   = 0;
+                pThis->mTimerTick = 0;
+                pThis->mTimerSamplesMixed = 0;
             }
         }
 
-        int owed = self->miSamplesRemaining;
-        int chunk = (owed >= remaining) ? remaining : owed;
-        remaining -= chunk;
-        self->miSamplesRemaining = owed - chunk;
+        int samples;
+        if (pThis->mSamplesToTimer < samplesRequired)
+            samples = pThis->mSamplesToTimer;
+        else
+            samples = samplesRequired;
+        samplesRequired -= samples;
+        pThis->mSamplesToTimer -= samples;
 
-        MIX_audio(reinterpret_cast<void**>(channelCursors), chunk);
+        MIX_audio(pmixbuf, samples);
         SNDPKTPLAYI_flushcallbackdata();
 
-        for (int i = 0; i < 6; ++i)
-            channelCursors[i] += chunk;
-    } while (remaining > 0);
-}
-
-// -------------------------------------------------------------------------------------
-// UpdateSnd9SampleRate @0x82B9BB98 -- destroy the current Snd9 mixer and recreate it at
-// `sampleRate` (rounded to nearest), wiring the voice-free callback and the driver's
-// channel-config bytes into the MIX_create parameter block.
-//   MIX_destroy();
-//   params.inputchannels comes from the current Snd9 options.
-//   params.outputchannels is the sum of direct and auxiliary output counts.
-//   params.outputrate    = the signed integer conversion of the rounded single-precision rate;
-//   params.chanovercallback = &SNDVOICEI_free;   params.outputinterleaved = 0;
-//   MIX_create(&params);
-// (The asm passes the rate in f1 only; r3 into MIX_destroy is a stale caller register.)
-// -------------------------------------------------------------------------------------
-void Snd9Service::UpdateSnd9SampleRate(f64 sampleRate)
-{
-    MIX_destroy();
-
-    MIXCONFIG params;
-    const SNDSYSSET& lrOptions = sndgs.sso.set;
-    params.inputchannels = lrOptions.voicesmaincpu;
-    params.outputchannels = lrOptions.outputchannels + lrOptions.outputlfe;
-
-    // ARTIST uses a single-precision sum before truncating with fctiwz.
-    const f32 rounded = static_cast<f32>((sampleRate < 0.0) ? (sampleRate - 0.5) : (sampleRate + 0.5));
-    params.outputrate = static_cast<s32>(rounded);
-    params.chanovercallback = SNDVOICEI_free;
-    params.outputinterleaved = 0;
-
-    MIX_create(&params);
-}
-
-// -------------------------------------------------------------------------------------
-// `vector deleting destructor' @0x82BA00D0
-//   Snd9Service_DestructTimerHandle(&self->mTimerHandle); // STUB(self+0x24)
-//   self->mpVTable = off_820AA810;   // reinstall the base-Service v-table
-//   if (flags & 1) operator delete(self);
-//   return self;
-// -------------------------------------------------------------------------------------
-void *Snd9Service::VectorDeletingDestructor(Snd9Service *self, char flags)
-{
-    // ARTIST 82AD5078 is a single blr: the embedded handle destructor has no effect.
-    self->mpVTable = KSND9_BaseVTable;                    // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
+        for (int i = 0; i < OUTPUT_CHANNELS; i++)
+            pmixbuf[i] = static_cast<f32 *>(pmixbuf[i]) + samples;
+    }
 }
 
 } // namespace core

@@ -121,39 +121,15 @@ int Route::Process(Route *self, AudioProcessContext *ctx, char /*resetRamp*/)
     return 1;
 }
 
-// -------------------------------------------------------------------------------------
-// EventEvent @0x82BA3DC8 -- queue a connect command (ConnectByPointerHandler) into the
-// owning System's deferred-command ring (24 bytes / 6 words).
-//   v3 = *(result+4)                          ; mpSystem
-//   cursor = *(v3+0x10B8) ; slot = *(v3+0x20) + cursor ; *(v3+0x10B8) = cursor + 24
-//   slot[0] = ConnectByPointerHandler ; slot[1] = result
-//   slot[2..5] = a3[0..3]                      ; the 4-word connect event payload
-// -------------------------------------------------------------------------------------
-void Route::EventEvent(int /*event*/, void* parameters)
+// Route::EventEvent @0x82BA3DC8. The parameter block is copied whole into the command.
+void Route::EventEvent(int, void *pParameterBuffer)
 {
-    const RouteConnectEvent* pEvent = static_cast<const RouteConnectEvent*>(parameters);
-    System* lpSystem = mpSystemUseGetSystemAccessor;
-    char* lpRingBase = lpSystem->mpDeferredRingBase;               // *(v3+0x20)
-
-    u32 luCursor = lpSystem->muDeferredRingCursor;                 // *(v3+0x10B8)
-    RouteConnectCommand* lpCmd =
-        reinterpret_cast<RouteConnectCommand*>(lpRingBase + luCursor);
-    // RECORD STRIDE (X360-literal trap): the asm's `addi r9,r9,0x18` IS the console
-    // sizeof(RouteConnectCommand) ({int(*)(Command*), Route*, SubMix*, f32 x3} = 4+4+4+4+4+4).
-    // On the host the three widened pointers make the same record 40 bytes, and
-    // ExecuteCommands advances the ring by the handler's return -- ConnectByPointerHandler
-    // below likewise returns sizeof(RouteConnectCommand) -- so the enqueue stride must be
-    // the HOST sizeof, never the literal 24. The cursor is advanced before the fields are
-    // written, exactly as the asm orders the stores.
-    lpSystem->muDeferredRingCursor =
-        luCursor + static_cast<u32>(sizeof(RouteConnectCommand)); // X360: addi r9,r9,0x18 @0x82BA3DE0
-
-    lpCmd->handler = &Route::ConnectByPointerHandler; // cmd[0]
-    lpCmd->pObject = this;                             // cmd[1]
-    lpCmd->mpSubMix = pEvent->mpSubMix;                 // cmd[2] = event word 0
-    lpCmd->mfGain0 = pEvent->mfGain0;                   // cmd[3] = event word 1
-    lpCmd->mfGain1 = pEvent->mfGain1;                   // cmd[4] = event word 2
-    lpCmd->mfGain2 = pEvent->mfGain2;                   // cmd[5] = event word 3
+    System *pSystem = mpSystemUseGetSystemAccessor;
+    RouteConnectCommand *pCommand =
+        static_cast<RouteConnectCommand *>(pSystem->GetCommandSlot(sizeof(RouteConnectCommand)));
+    pCommand->handler = &Route::ConnectByPointerHandler;
+    pCommand->pObject = this;
+    static_cast<RouteConnectEvent &>(*pCommand) = *static_cast<const RouteConnectEvent *>(pParameterBuffer);
 }
 
 } // namespace core

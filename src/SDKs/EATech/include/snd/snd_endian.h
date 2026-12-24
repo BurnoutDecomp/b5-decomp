@@ -131,6 +131,38 @@ public:
         // The T is loaded from the slot (ARTIST lhz 0x82B81CB0).
         dst = *reinterpret_cast<T*>(lacBytes);
     }
+
+    // endian.h:337. Puts src into a big-endian field; on this big-endian console that is the plain byte copy. The X360 audio
+    // PDB lists it beside CopyU, and DWARF names it under SndPlayer1's SubmitChunk (ARTIST 0x82BA458C..0x82BA4608: lbz from
+    // the chunk header, stb into the local's slot). It picks the width by sizeof: the eight-byte arm is never taken there,
+    // but it is why ARTIST gives each of the two int locals an eight-byte slot (0x50 and 0x58).
+    template <class T, class U>
+    static inline void PutUB(T& dst, U& src)
+    {
+        if (sizeof(T) == 2)
+        {
+            reinterpret_cast<unsigned char*>(&dst)[0] = reinterpret_cast<const unsigned char*>(&src)[0];
+            reinterpret_cast<unsigned char*>(&dst)[1] = reinterpret_cast<const unsigned char*>(&src)[1];
+        }
+        else if (sizeof(T) == 4)
+        {
+            reinterpret_cast<unsigned char*>(&dst)[0] = reinterpret_cast<const unsigned char*>(&src)[0];
+            reinterpret_cast<unsigned char*>(&dst)[1] = reinterpret_cast<const unsigned char*>(&src)[1];
+            reinterpret_cast<unsigned char*>(&dst)[2] = reinterpret_cast<const unsigned char*>(&src)[2];
+            reinterpret_cast<unsigned char*>(&dst)[3] = reinterpret_cast<const unsigned char*>(&src)[3];
+        }
+        else if (sizeof(T) == 8)
+        {
+            reinterpret_cast<unsigned char*>(&dst)[0] = reinterpret_cast<const unsigned char*>(&src)[0];
+            reinterpret_cast<unsigned char*>(&dst)[1] = reinterpret_cast<const unsigned char*>(&src)[1];
+            reinterpret_cast<unsigned char*>(&dst)[2] = reinterpret_cast<const unsigned char*>(&src)[2];
+            reinterpret_cast<unsigned char*>(&dst)[3] = reinterpret_cast<const unsigned char*>(&src)[3];
+            reinterpret_cast<unsigned char*>(&dst)[4] = reinterpret_cast<const unsigned char*>(&src)[4];
+            reinterpret_cast<unsigned char*>(&dst)[5] = reinterpret_cast<const unsigned char*>(&src)[5];
+            reinterpret_cast<unsigned char*>(&dst)[6] = reinterpret_cast<const unsigned char*>(&src)[6];
+            reinterpret_cast<unsigned char*>(&dst)[7] = reinterpret_cast<const unsigned char*>(&src)[7];
+        }
+    }
 };
 
 #endif

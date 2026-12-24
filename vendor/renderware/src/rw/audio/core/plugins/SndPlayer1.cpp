@@ -24,6 +24,8 @@
 #include "rw/audio/core/Decoder.h"      // Decoder::Decode / GetSamplesRemaining + DecoderBuffer
 #include "rw/audio/core/DecoderRegistry.h"
 #include "rw/audio/core/BitGetter.h"
+#include "rw/audio/core/private/ibase.h"
+#include "SDKs/EATech/include/snd/snd_endian.h" // ENDIAN
 #include "rw/audio/core/SeekTableParser.h"
 #include "rw/audio/core/StreamPool.h"
 #include "rw/audio/core/Voice.h"
@@ -45,22 +47,7 @@ namespace core
 
 namespace
 {
-    // Rodata, each recomputed at file_off = 0x3000 + vaddr - 0x82000000 and re-read
-    // big-endian out of the decrypted XEX:
-    const f32 KF_ZERO = 0.0f;             // flt_82001CC0
-    const f64 KD_ZERO = 0.0;              // dbl_82001CA8
-    const f32 KF_INTERNAL_RATE = 48000.0f;// flt_820AA808
     const f32 KF_MIX_FRAME = 256.0f;      // flt_820ADBFC
-
-    // The allocation tag the console passes to System::Alloc (rodata @0x82174598).
-    const char KSZ_ALLOC_NAME[] = "SndPlayer1 RequestHandle and RequestExternal array";
-    // The timer's name (rodata @0x821745CC).
-    const char KSZ_TIMER_NAME[] = "SndPlayer";
-
-    inline u32 AlignUp(u32 auValue, u32 auAlign)
-    {
-        return (auValue + (auAlign - 1u)) & ~(auAlign - 1u);
-    }
 
     struct SndPlayer1IsRequestDoneParams
     {
@@ -88,12 +75,19 @@ namespace
         f64 seekTime;
         const char *pStreamFilePath;
         void *pRamData;
-        const void *pSeekData;
+        void *pSeekTable;
         u32 streamPoolGuid;
         f32 expelMode;
         f32 requestHandle;
     };
 
+
+    // rwaudiocore/3.03.00/source/plugins/sndplayerfileformat.h:108
+    struct SndPlayerChunkHeader
+    {
+        unsigned int bytes;
+        unsigned int samples;
+    };
 
     struct SndPlayer1ModifyStartTimeCommand : Command
     {
@@ -101,6 +95,7 @@ namespace
         f32 requestHandle;
     };
 
+    // X360 audio PDB: 0x38 bytes, the stream path follows it in the command buffer.
     struct SndPlayer1PlayCommand : Command
     {
         f64 startTime;
@@ -108,226 +103,106 @@ namespace
         f64 seekTime;
         u32 streamPoolGuid;
         void *pRamData;
-        const void *pSeekData;
-        u16 recordSize;
+        void *pSeekTable;
+        u16 sizeOfCommand;
         u8 expelMode;
+        char pad;
         f32 requestHandle;
-        char path[1];
     };
-
-    inline size_t AlignUpSize(size_t value, size_t alignment)
-    {
-        return (value + alignment - 1u) & ~(alignment - 1u);
-    }
-
-    u64 PpcFctidzBits(f64 value)
-    {
-        if (value != value)
-            return 0x8000000000000000ULL;
-        if (value >= 9223372036854775808.0)
-            return 0x7FFFFFFFFFFFFFFFULL;
-        if (value <= -9223372036854775808.0)
-            return 0x8000000000000000ULL;
-        return static_cast<u64>(static_cast<s64>(value));
-    }
-
-    s32 PpcFctiwz(f64 value)
-    {
-        if (value != value || value >= 2147483648.0 || value < -2147483648.0)
-            return (std::numeric_limits<s32>::min)();
-        return static_cast<s32>(value);
-    }
-
-    u32 ReadBe32(const u8 *p)
-    {
-        return (static_cast<u32>(p[0]) << 24) |
-               (static_cast<u32>(p[1]) << 16) |
-               (static_cast<u32>(p[2]) << 8)  |
-                static_cast<u32>(p[3]);
-    }
-
-    void WriteBe32(u8 *p, u32 value)
-    {
-        p[0] = static_cast<u8>(value >> 24);
-        p[1] = static_cast<u8>(value >> 16);
-        p[2] = static_cast<u8>(value >> 8);
-        p[3] = static_cast<u8>(value);
-    }
-
-    u8 AdvanceRequestIndex(u8 index, u8 maxRequests)
-    {
-        u8 next = static_cast<u8>(index + 1u);
-        if (next == maxRequests)
-            next = 0;
-        return next;
-    }
 }
 
-// -------------------------------------------------------------------------------------
-// TruncateRequestCount -- the console's `fctidz` + `stfiwx` pair.
-//
-// fctidz converts to a 64-bit integer rounding TOWARD ZERO and SATURATES (NaN gives
-// 0x8000000000000000, a huge positive gives 0x7FFFFFFFFFFFFFFF); stfiwx then stores only
-// the LOW 32 BITS. So NaN yields 0 and a huge positive yields 0xFFFFFFFF -- neither of
-// which an x64 `(int)f` produces (it gives INT_MIN for both).
-//
-// GetSize and CreateInstance both convert the SAME constructor parameter and must agree
-// exactly, or CreateInstance's request ring overruns the buffer GetSize asked for; sharing
-// this helper is what guarantees that.
-// -------------------------------------------------------------------------------------
-u32 SndPlayer1::TruncateRequestCount(f32 afValue)
+// GetSize @0x82BA0220. DWARF sndplayer1.cpp:930/948: locals maxRequests and size, summed
+// through LinearAllocAddSize.
+u32 SndPlayer1::GetSize(PlugInConfig *pPlugInConfig)
 {
-    // Saturating 64-bit truncate-toward-zero, then keep the low word.
-    s64 lSaturated;
-    if (afValue != afValue)                                   // NaN
-        lSaturated = static_cast<s64>(0x8000000000000000LL);
-    else if (afValue >= 9223372036854775808.0f)               // >= 2^63
-        lSaturated = 0x7FFFFFFFFFFFFFFFLL;
-    else if (afValue <= -9223372036854775808.0f)
-        lSaturated = static_cast<s64>(0x8000000000000000LL);
+    unsigned int maxRequests;
+    if (pPlugInConfig->pConstructorParams)
+        maxRequests = static_cast<unsigned int>(
+            static_cast<ConstructorParams *>(pPlugInConfig->pConstructorParams)->maxRequests);
     else
-        lSaturated = static_cast<s64>(afValue);
-    return static_cast<u32>(static_cast<u64>(lSaturated) & 0xFFFFFFFFu);
+        maxRequests = 1;
+
+    unsigned int size = 0;
+    LinearAllocAddSize(size, sizeof(SndPlayer1), 8);
+    LinearAllocAddSize(size, sizeof(f32) * pPlugInConfig->outputChannels, 8);
+    LinearAllocAddSize(size, sizeof(RequestInternal) * maxRequests, 8);
+    return size;
 }
 
-// -------------------------------------------------------------------------------------
-// ComputeLayout -- where the two variable-length tails live, computed from HOST sizes.
-//
-// Console: declick at 0x1D8, requests at align_up(0x1D8 + 4*channels, 8), total plus
-// 0x30 per request. 0x1D8 is align_up(console sizeof, 8) and spans about 49 pointer slots;
-// 0x30 is the console sizeof(RequestInternal) and holds a Decoder*. Neither survives.
-// -------------------------------------------------------------------------------------
-SndPlayer1Layout SndPlayer1::ComputeLayout(u8 au8Channels, u32 auMaxRequests)
+// CreateInstance @0x82BA6C80. DWARF sndplayer1.cpp:1041-1172 gives the locals and the abort
+// label; a failure leaves the clean-up to the generic caller.
+bool SndPlayer1::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
 {
-    SndPlayer1Layout lLayout;
+    unsigned int maxRequests;
+    if (pConstructorParams)
+        maxRequests = static_cast<unsigned int>(
+            static_cast<ConstructorParams *>(pConstructorParams)->maxRequests);
+    else
+        maxRequests = 1;
 
-    // The console's `addi this,0x1DF ; clrrwi 3` is align_up(fixed-header extent, 8); the
-    // host's own trailing padding is already inside sizeof, and the align_up is kept
-    // because it documents the console's 8 and costs nothing.
-    const u32 luDeclick = AlignUp(static_cast<u32>(sizeof(SndPlayer1)), 8u);
+    SndPlayer1 *pThis = static_cast<SndPlayer1 *>(pPlugIn);
+    Initialize<SndPlayer1>(pThis, offsetof(SndPlayer1, mAttribute));
 
-    // The console's 8 here IS alignof(RequestInternal) -- the record leads with an f64 --
-    // so the host uses alignof(RequestInternal) for exactly the same reason.
-    const u32 luRequest = AlignUp(luDeclick + static_cast<u32>(sizeof(f32)) * au8Channels,
-                                  static_cast<u32>(__alignof(RequestInternal)));
+    uintptr_t pMemBlock = reinterpret_cast<uintptr_t>(pThis) + sizeof(SndPlayer1);
+    uintptr_t pDeclickBuffer;
+    uintptr_t pRequestInternalArray;
+    pThis->mbTimerAdded = false;
+    LinearAlloc(pDeclickBuffer, pMemBlock, sizeof(f32) * pThis->mOutputChannels, 8);
+    pThis->mDeclickBufferOffset =
+        static_cast<u16>(pDeclickBuffer - reinterpret_cast<uintptr_t>(pThis));
+    LinearAlloc(pRequestInternalArray, pMemBlock, sizeof(RequestInternal) * maxRequests, 8);
+    pThis->mRequestInternalOffset =
+        static_cast<u16>(pRequestInternalArray - reinterpret_cast<uintptr_t>(pThis));
 
-    lLayout.muDeclickBufferOffset   = static_cast<u16>(luDeclick);
-    lLayout.muRequestInternalOffset = static_cast<u16>(luRequest);
-    lLayout.muTotalSize =
-        luRequest + static_cast<u32>(sizeof(RequestInternal)) * auMaxRequests;
-    return lLayout;
-}
+    // One block holds the request handle counter, then the RequestExternal array at +4.
+    pThis->mpRequestHandle = static_cast<f32 *>(pThis->mpSystemUseGetSystemAccessor->Alloc(
+        sizeof(f32) + sizeof(RequestExternal) * maxRequests,
+        "SndPlayer1 RequestHandle and RequestExternal array", 16, 0));
+    if (!pThis->mpRequestHandle)
+        goto abort;
+    pThis->mpRequestExternal = reinterpret_cast<RequestExternal *>(pThis->mpRequestHandle + 1);
+    pThis->mMaxRequests = static_cast<u8>(maxRequests);
 
-// -------------------------------------------------------------------------------------
-// GetSize @0x82BA0220 -- the stage-carve stride.
-//
-// ⚠️ The channel count comes from the config's outputChannels. The console reads it as
-// `lbz r9, 8(r3)`, but +8 on x64 lands INSIDE the widened plugInHandle -- that mis-read is
-// exactly what caused the phase-D mixer-scribble crash, so this goes by name.
-// -------------------------------------------------------------------------------------
-int SndPlayer1::GetSize(const PlugInConfig *apConfig)
-{
-    const ConstructorParams *lpParams =
-        static_cast<const ConstructorParams *>(apConfig->pConstructorParams);
-    const u32 luMaxRequests = lpParams ? TruncateRequestCount(lpParams->maxRequests) : 1u;
-    const u8 lu8Channels = apConfig->outputChannels;
-    return static_cast<int>(ComputeLayout(lu8Channels, luMaxRequests).muTotalSize);
-}
+    for (unsigned int i = 0; i < maxRequests; i++)
+        pThis->GetRequestInternal(i)->state = REQUESTSTATE_FREE;
 
-// -------------------------------------------------------------------------------------
-// CreateInstance @0x82BA6C80 -- 27 init stores in the assembly's exact order.
-//
-// The generic PlugIn::CreateInstance has already run the base init and passes the config's
-// pConstructorParams as the constructor params; only the LOW BYTE of the return is tested, and on
-// failure the generic caller runs vt[0] then vt[3] and returns null -- which is why nothing
-// here unwinds its own allocation.
-// -------------------------------------------------------------------------------------
-bool SndPlayer1::CreateInstance(PlugIn* instance, void* context)
-{
-    SndPlayer1* self = ::new (static_cast<void*>(instance)) SndPlayer1;
-    const ConstructorParams* apParams = static_cast<const ConstructorParams*>(context);
-    // [phase 1] the request-ring depth, defaulting to one.
-    const u32 luMaxRequests = apParams ? TruncateRequestCount(apParams->maxRequests) : 1u;
+    pThis->mMaxChannels = pThis->mOutputChannels;
+    pThis->mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32 = 0.0f;
+    pThis->mAttribute[ATTRIBUTE_GETSAMPLELENGTH].f64 = 0.0;
+    pThis->mAttribute[ATTRIBUTE_GETSAMPLEPOSITION].f64 = 0.0;
+    *pThis->mpRequestHandle = 0.0f;
+    pThis->mCurrentRequest = 0;
+    pThis->mLastRequestHandleProcessed = 0.0f;
+    pThis->mNextRequestToFree = 0;
+    pThis->mNextFreeRequest = 0;
+    pThis->mLastRequestHandleSuccessfullyProcessed = 0.0f;
+    pThis->mCurrentRequestHandle = 0.0f;
+    pThis->mCurrentRequestSamplesPlayed = 0;
+    pThis->mCurrentRequestSampleRate = 48000.0f;
+    pThis->mCurrentRequestNumSamples = 0;
+    pThis->mPreviousSampleRate = 48000.0f;
+    pThis->mNumDeclickSamples = 0;
+    pThis->mDcOffsetsGathered = 0;
+    pThis->mNextFeedSlotToFill = 0;
+    pThis->mNextFeedSlotToFree = 0;
+    pThis->mNextFeedSlotToCleanup = 0;
 
-    // [phase 2] PlugIn::Initialize<SndPlayer1>(self, 0x28) -- installs the vtable (the host
-    // compiler's construction), constructs the TimerHandle, and bases the attribute table.
-    self->mpAttribute = self->mAttribute;
-
-    // [phase 3] compute and publish the layout. mbTimerAdded is cleared FIRST, before any
-    // fallible work, so the teardown path can trust it.
-    const SndPlayer1Layout lLayout =
-        ComputeLayout(self->mOutputChannels, luMaxRequests);
-    self->mbTimerAdded = 0;                                       // [1]
-    self->mDeclickBufferOffset   = lLayout.muDeclickBufferOffset; // [2]
-    self->mRequestInternalOffset = lLayout.muRequestInternalOffset; // [3]
-
-    // [phase 4] the ONE private allocation: a leading f32 handle counter followed by the
-    // RequestExternal array.
-    //
-    // ⚠️ The console asks for `0x50*n + 4` and puts the array at base+4. Both halves break
-    // on the host: 0x50 is a console sizeof holding seven pointers, and the +4 head would
-    // leave RequestExternal's leading f64 at 4-mod-16. The host therefore reserves an
-    // ALIGNED head for the counter and starts the array on its natural alignment. The
-    // observable state is identical -- a counter plus n records -- and the pointer stored
-    // at mpRequestHandle is still the block base, which the destructor frees.
-    const size_t luHead = AlignUp(static_cast<u32>(sizeof(f32)),
-                                  static_cast<u32>(__alignof(RequestExternal)));
-    const size_t luBytes = luHead + sizeof(RequestExternal) * luMaxRequests;
-    void *lpBlock = self->mpSystemUseGetSystemAccessor->Alloc(
-                                  static_cast<u32>(luBytes), KSZ_ALLOC_NAME, 16, 0);
-    self->mpRequestHandle = static_cast<f32 *>(lpBlock);           // [4] the BASE
-    if (!lpBlock)
-        return false;   // the generic caller's vt[0]/vt[3] path does the teardown
-
-    self->mMaxRequests = static_cast<u8>(luMaxRequests);           // [5] ⚠️ LOW BYTE ONLY
-    self->mpRequestExternal = reinterpret_cast<RequestExternal *>(
-        static_cast<char *>(lpBlock) + luHead);                    // [6]
-
-    // [phase 5] only the state byte of each request, and only for i < n. Nothing else in
-    // RequestInternal is initialised -- not startTime, not pDecoder.
-    for (u32 luRequest = 0; luRequest < luMaxRequests; ++luRequest)
-        self->GetRequestInternal(luRequest)->state = REQUESTSTATE_FREE;    // [7]
-
-    // [phase 6] the flat seeding, in the assembly's store order.
-    self->mMaxChannels = self->mOutputChannels;                              // [8]
-    self->mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32 = KF_ZERO;         // [9]
-    self->SetSampleLengthAttribute(KD_ZERO);                                 // [10] f64
-    self->SetSamplePositionAttribute(KD_ZERO);                               // [11] f64
-    *self->mpRequestHandle = KF_ZERO;                                        // [12]
-    self->mCurrentRequest = 0;                                               // [13]
-    self->mLastRequestHandleProcessed = KF_ZERO;                             // [14]
-    self->mNextRequestToFree = 0;                                            // [15]
-    self->mNextFreeRequest = 0;                                              // [16]
-    self->mLastRequestHandleSuccessfullyProcessed = KF_ZERO;                 // [17]
-    self->mCurrentRequestHandle = KF_ZERO;                                   // [18]
-    self->mCurrentRequestSamplesPlayed = 0;                                  // [19]
-    self->mCurrentRequestSampleRate = KF_INTERNAL_RATE;                      // [20]
-    self->mCurrentRequestNumSamples = 0;                                     // [21]
-    self->mPreviousSampleRate = KF_INTERNAL_RATE;                            // [22]
-    self->mNumDeclickSamples = 0;                                            // [23]
-    self->mDcOffsetsGathered = 0;                                            // [24]
-    self->mNextFeedSlotToFill = 0;                                           // [25]
-    self->mNextFeedSlotToFree = 0;                                           // [26]
-    self->mNextFeedSlotToCleanup = 0;                                        // [27]
-
-    // [phase 7] the feed ring: only these two fields, for all 20 slots. (The console's
-    // 32-bit clear of pChunkInfo is a by-name null here -- on the host that member is
-    // 8 bytes and a 4-byte clear would leave half a pointer.)
-    for (u32 luFeed = 0; luFeed < KU_MAX_DECODERFEEDS; ++luFeed)
+    for (int i = 0; i < KU_MAX_DECODERFEEDS; i++)
     {
-        self->mFeedDesc[luFeed].feedState = FEEDSTATE_FREE;
-        self->mFeedDesc[luFeed].pChunkInfo = 0;
+        pThis->mFeedDesc[i].feedState = FEEDSTATE_FREE;
+        pThis->mFeedDesc[i].pChunkInfo = 0;
     }
 
-    // [phase 8] register the per-frame timer. AddTimer returns 0 on SUCCESS (only its low
-    // byte is tested). A failure returns 0 WITHOUT freeing -- the teardown path frees.
-    if (self->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
-            &self->mTimerClient, &SndPlayer1::RwacTimerClient,
-            self, KSZ_TIMER_NAME, TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
-        return false;
+    if (pThis->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+            &pThis->mTimerClient, &SndPlayer1::RwacTimerClient, pThis, "SndPlayer",
+            TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
+        goto abort;
 
-    self->mbTimerAdded = 1;
+    pThis->mbTimerAdded = true;
     return true;
+
+abort:
+    return false;
 }
 
 // -------------------------------------------------------------------------------------
@@ -368,61 +243,36 @@ bool SndPlayer1::WaitForStartTime(AudioProcessContext *ctx, f64 adStartTime,
     return true;
 }
 
-// -------------------------------------------------------------------------------------
-// Declick @0x82B9C1C0 -- ramp every channel's last emitted sample down to silence, a slice
-// per mix frame. Armed by Process when a request stopped mid-waveform. Always returns
-// BUFFERSTATUS_AVAILABLE.
-//
-// ⚠️ The remaining count is reduced by the count just PUBLISHED, not decremented by one.
-// And the ramp step is taken over the FULL remaining count, never over this frame's slice
-// -- that is what keeps the ramp one straight line across the several frames it spans.
-// -------------------------------------------------------------------------------------
-int SndPlayer1::Declick(AudioProcessContext *ctx)
+// Declick @0x82B9C1C0 -- ramps the last sample of the previous request to silence. ARTIST reads
+// the channel count and the stride once, ahead of the loop that stores samples
+// (0x82B9C200..0x82B9C20C), and sinks the declick store out of the sample loop (0x82B9C258):
+// both need the two sample pointers to be restrict.
+BufferStatus SndPlayer1::Declick(Mixer *pMixer)
 {
-    SampleBuffer *lpDst = ctx->mpDstBuffer;      // read BEFORE the swap
-    f32 *lpDeclick = GetDeclickBuffer();
+    SampleBuffer *pDstBuffer = pMixer->mpDstBuffer;
+    f32 *__restrict pDeclickBuffer = GetDeclickBuffer();
+    const u32 numSamples =
+        mNumDeclickSamples < mSamplesRequested ? mNumDeclickSamples : mSamplesRequested;
 
-    const u32 luRemaining = mNumDeclickSamples;
-
-    // An UNSIGNED min of the remaining ramp against this frame's request.
-    u32 luCount = mSamplesRequested;
-    if (luRemaining < luCount)
-        luCount = luRemaining;
-
-    // The channel bound here is the PlugIn base's mOutputChannels, NOT mMaxChannels.
-    if (mOutputChannels != 0)
+    for (int channel = 0; channel < mOutputChannels; channel++)
     {
-        const f32 lfStep = 1.0f / static_cast<f32>(static_cast<s32>(luRemaining));
-
-        for (u32 luChannel = 0; luChannel < mOutputChannels; ++luChannel)
+        f32 *__restrict pDst = pDstBuffer->LockChannel(channel);
+        const f32 delta = pDeclickBuffer[channel] * (1.0f / static_cast<f32>(mNumDeclickSamples));
+        for (u32 sample = 0; sample < numSamples; sample++)
         {
-            f32 lfValue = lpDeclick[luChannel];
-            const f32 lfDelta = lfValue * lfStep;   // computed ONCE, before the inner loop
-
-            if (luCount != 0)   // a zero slice skips the ramp AND the store-back
-            {
-                f32 *lpChannel = lpDst->mpSamples + lpDst->muStride * luChannel;
-                for (u32 luSample = 0; luSample < luCount; ++luSample)
-                {
-                    lfValue -= lfDelta;
-                    lpChannel[luSample] = lfValue;
-                }
-                lpDeclick[luChannel] = lfValue;     // the resume point for the next frame
-            }
+            pDeclickBuffer[channel] -= delta;
+            pDst[sample] = pDeclickBuffer[channel];
         }
     }
 
-    mNumDeclickSamples = static_cast<u8>(luRemaining - luCount);   // SUBTRACT, not decrement
+    mNumDeclickSamples = static_cast<u8>(mNumDeclickSamples - numSamples);
+    pMixer->SwapBuffers();
+    pMixer->mbChannelCount = mOutputChannels;
+    pMixer->mfSampleRate = mPreviousSampleRate;
+    pMixer->mNumSamples = numSamples;
     if (mNumDeclickSamples == 0)
-        mDcOffsetsGathered = 0;   // disarm Process's declick dispatch
-
-    SampleBuffer *lpTemp = ctx->mpSrcBuffer;
-    ctx->mpSrcBuffer = ctx->mpDstBuffer;
-    ctx->mpDstBuffer = lpTemp;
-    ctx->mNumSamples = luCount;
-    ctx->mfSampleRate = mPreviousSampleRate;
-    ctx->mbChannelCount = mOutputChannels;
-    return 1;   // BUFFERSTATUS_AVAILABLE
+        mDcOffsetsGathered = 0;
+    return BUFFERSTATUS_AVAILABLE;
 }
 
 // -------------------------------------------------------------------------------------
@@ -536,283 +386,275 @@ f64 SndPlayer1::GetSampleLengthAttribute() const
     return lValue;
 }
 
-void SndPlayer1::EventEvent(int aiEventId, void *apParam)
+// EventEvent @0x82BA5C48 (vtable slot 1). The two play events share one path: the older parameter
+// block is widened into a PlayParams1 first.
+void SndPlayer1::EventEvent(int event, void *pParameterBuffer)
 {
-    System *system = mpSystemUseGetSystemAccessor;
-    SndPlayer1PlayParams expanded;
-    SndPlayer1PlayParams *play = 0;
+    System *pSystem = mpSystemUseGetSystemAccessor;
 
-    switch (aiEventId)
+    if (event == EVENT_PLAY || event == EVENT_PLAY1)
     {
-    case 1:
-    {
-        Command *command = reinterpret_cast<Command *>(
-            system->mpDeferredRingBase + system->muDeferredRingCursor);
-        system->muDeferredRingCursor += static_cast<u32>(sizeof(*command));
-        command->handler = &SndPlayer1::StopHandler;
-        command->pObject = this;
-        return;
-    }
-    case 2:
-    {
-        SndPlayer1IsRequestDoneParams *query =
-            static_cast<SndPlayer1IsRequestDoneParams *>(apParam);
-        const f32 handle = query->requestHandle;
-        const f32 current = mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32;
-        bool done = handle < current;
-        if (!done)
+        SndPlayer1PlayParams tempParams;
+        SndPlayer1PlayParams *pPlayParams;
+        if (event == EVENT_PLAY)
         {
-            const bool inWindow =
-                (handle == current) ||
-                (!(handle > mLastRequestHandleProcessed) &&
-                 !(handle <= mLastRequestHandleSuccessfullyProcessed));
-            done = inWindow &&
-                   mAttribute[ATTRIBUTE_GETSAMPLELENGTH].f64 == 0.0;
+            const PlayLegacyParams *pOldParams = static_cast<const PlayLegacyParams *>(pParameterBuffer);
+            tempParams.startTime = pOldParams->startTime;
+            tempParams.streamFileOffset = pOldParams->streamFileOffset;
+            tempParams.seekTime = 0.0;
+            tempParams.pStreamFilePath = pOldParams->pStreamFilePath;
+            tempParams.pRamData = pOldParams->pRamData;
+            tempParams.pSeekTable = 0;
+            tempParams.streamPoolGuid = pOldParams->streamPoolGuid;
+            tempParams.expelMode = pOldParams->expelMode;
+            tempParams.requestHandle = pOldParams->requestHandle;
+            pPlayParams = &tempParams;
         }
-        query->isRequestDone = done ? 1.0f : 0.0f;
-        return;
-    }
-    case 3:
-    {
-        SndPlayer1GetRequestBufferedParams *query =
-            static_cast<SndPlayer1GetRequestBufferedParams *>(apParam);
-        if (mMaxRequests == 0)
-            return;
-
-        const f32 handle = query->requestHandle;
-        for (u32 index = 0; index < mMaxRequests; ++index)
+        else
         {
-            RequestInternal *request = GetRequestInternal(index);
-            if (request->requestHandle == handle && IsRequestActive(request->state))
+            pPlayParams = static_cast<SndPlayer1PlayParams *>(pParameterBuffer);
+        }
+
+        *mpRequestHandle += 1.0f;
+        if (*mpRequestHandle > static_cast<f32>(KI_MAX_REQUEST_HANDLE_VALUE))
+            *mpRequestHandle = 1.0f;
+        pPlayParams->requestHandle = *mpRequestHandle;
+        if (event == EVENT_PLAY)
+            static_cast<PlayLegacyParams *>(pParameterBuffer)->requestHandle = pPlayParams->requestHandle;
+
+        size_t pathSize;
+        if (pPlayParams->pStreamFilePath)
+            pathSize = strlen(pPlayParams->pStreamFilePath) + 1;
+        else
+            pathSize = 1;
+
+        const u32 sizeOfCommand = AlignUp<u32>(sizeof(SndPlayer1PlayCommand) + pathSize, 4);
+        SndPlayer1PlayCommand *pCommand =
+            static_cast<SndPlayer1PlayCommand *>(pSystem->GetCommandSlot(sizeOfCommand));
+        pCommand->pObject = this;
+        pCommand->handler = &SndPlayer1::PlayHandler;
+        pCommand->requestHandle = *mpRequestHandle;
+        pCommand->startTime = pPlayParams->startTime;
+        pCommand->streamFileOffset = pPlayParams->streamFileOffset;
+        pCommand->seekTime = pPlayParams->seekTime;
+        pCommand->pRamData = pPlayParams->pRamData;
+        pCommand->pSeekTable = pPlayParams->pSeekTable;
+        pCommand->streamPoolGuid = pPlayParams->streamPoolGuid;
+        pCommand->expelMode = static_cast<u8>(pPlayParams->expelMode);
+        pCommand->sizeOfCommand = static_cast<u16>(sizeOfCommand);
+        if (pathSize == 1)
+            *reinterpret_cast<char *>(pCommand + 1) = '\0';
+        else
+            strcpy(reinterpret_cast<char *>(pCommand + 1), pPlayParams->pStreamFilePath);
+    }
+    else if (event == EVENT_STOP)
+    {
+        Command *pCommand = pSystem->GetCommandSlot(sizeof(Command));
+        pCommand->handler = &SndPlayer1::StopHandler;
+        pCommand->pObject = this;
+    }
+    else if (event == EVENT_ISREQUESTDONE)
+    {
+        SndPlayer1IsRequestDoneParams *pParams =
+            static_cast<SndPlayer1IsRequestDoneParams *>(pParameterBuffer);
+        f32 isRequestDone = 0.0f;
+        if (pParams->requestHandle < mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32)
+        {
+            isRequestDone = 1.0f;
+        }
+        else if (pParams->requestHandle == mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32 ||
+                 (pParams->requestHandle <= mLastRequestHandleProcessed &&
+                  pParams->requestHandle > mLastRequestHandleSuccessfullyProcessed))
+        {
+            if (mAttribute[ATTRIBUTE_GETSAMPLELENGTH].f64 == 0.0)
+                isRequestDone = 1.0f;
+        }
+        pParams->isRequestDone = isRequestDone;
+    }
+    else if (event == EVENT_GETREQUESTBUFFERED)
+    {
+        SndPlayer1GetRequestBufferedParams *pParams =
+            static_cast<SndPlayer1GetRequestBufferedParams *>(pParameterBuffer);
+        for (unsigned int i = 0; i < mMaxRequests; i++)
+        {
+            RequestInternal *pRequestInternal = GetRequestInternal(i);
+            if (pRequestInternal->requestHandle == pParams->requestHandle &&
+                IsRequestActive(pRequestInternal->state))
             {
-                RequestExternal &external = mpRequestExternal[index];
-                if (external.playType == 0)
+                RequestExternal *pRequestExternal = &mpRequestExternal[i];
+                if (pRequestExternal->playType == 1 || pRequestExternal->playType == 2)
                 {
-                    query->streamBytesBuffered = 0.0f;
-                    query->isFullyBuffered = 1.0f;
-                    return;
-                }
-                if (external.playType == 1 || external.playType == 2)
-                {
-                    query->isFullyBuffered = 0.0f;
-                    query->streamBytesBuffered =
-                        static_cast<f32>(static_cast<f64>(external.numBytesFed));
-                    rw::core::filesys::Stream *stream = external.pRwCoreStream;
-                    if (stream != 0)
+                    pParams->streamBytesBuffered = static_cast<f32>(pRequestExternal->numBytesFed);
+                    pParams->isFullyBuffered = 0.0f;
+                    if (pRequestExternal->pRwCoreStream)
                     {
-                        s32 bytes;
-                        if (request->loopStart >= 0 &&
-                            static_cast<f32>(static_cast<f64>(static_cast<u64>(index))) ==
-                                mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32)
+                        if (pRequestInternal->loopStart >= 0 &&
+                            static_cast<f32>(i) == mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32)
                         {
-                            bytes = stream->Gettable();
+                            pParams->streamBytesBuffered +=
+                                static_cast<f32>(pRequestExternal->pRwCoreStream->Gettable());
                         }
                         else
                         {
-                            bytes = stream->Gettable(external.streamerRequestId);
+                            pParams->streamBytesBuffered += static_cast<f32>(
+                                pRequestExternal->pRwCoreStream->Gettable(pRequestExternal->streamerRequestId));
                         }
-                        query->streamBytesBuffered =
-                            static_cast<f32>(static_cast<f64>(bytes)) +
-                            query->streamBytesBuffered;
-                        if (stream->GetRequestState(external.streamerRequestId) != rw::core::filesys::Stream::REQUESTSTATE_COMPLETED &&
-                            stream->GetState() != rw::core::filesys::Stream::STATE_STOPPED)
+                        if (pRequestExternal->pRwCoreStream->GetRequestState(
+                                pRequestExternal->streamerRequestId) !=
+                                rw::core::filesys::Stream::REQUESTSTATE_COMPLETED &&
+                            pRequestExternal->pRwCoreStream->GetState() !=
+                                rw::core::filesys::Stream::STATE_STOPPED)
                             return;
                     }
-                    query->isFullyBuffered = 1.0f;
+                    pParams->isFullyBuffered = 1.0f;
+                    return;
+                }
+                else if (pRequestExternal->playType == 0)
+                {
+                    pParams->isFullyBuffered = 1.0f;
+                    pParams->streamBytesBuffered = 0.0f;
                     return;
                 }
             }
-            query->streamBytesBuffered = 0.0f;
-            query->isFullyBuffered = 0.0f;
+            pParams->streamBytesBuffered = 0.0f;
+            pParams->isFullyBuffered = 0.0f;
         }
-        return;
     }
-    case 4:
+    else if (event == EVENT_MODIFYSTARTTIME)
     {
-        const SndPlayer1ModifyStartTimeParams *input =
-            static_cast<const SndPlayer1ModifyStartTimeParams *>(apParam);
-        SndPlayer1ModifyStartTimeCommand *command =
-            reinterpret_cast<SndPlayer1ModifyStartTimeCommand *>(
-                system->mpDeferredRingBase + system->muDeferredRingCursor);
-        system->muDeferredRingCursor += static_cast<u32>(sizeof(*command));
-        command->handler = &SndPlayer1::ModifyStartTimeHandler;
-        command->pObject = this;
-        command->startTime = input->newStartTime;
-        command->requestHandle = input->requestHandle;
-        return;
+        const SndPlayer1ModifyStartTimeParams *pParams =
+            static_cast<const SndPlayer1ModifyStartTimeParams *>(pParameterBuffer);
+        SndPlayer1ModifyStartTimeCommand *pCommand = static_cast<SndPlayer1ModifyStartTimeCommand *>(
+            pSystem->GetCommandSlot(sizeof(SndPlayer1ModifyStartTimeCommand)));
+        pCommand->handler = &SndPlayer1::ModifyStartTimeHandler;
+        pCommand->pObject = this;
+        pCommand->startTime = pParams->newStartTime;
+        pCommand->requestHandle = pParams->requestHandle;
     }
-    case 0:
-    {
-        const PlayLegacyParams *legacy =
-            static_cast<const PlayLegacyParams *>(apParam);
-        expanded.startTime = legacy->startTime;
-        expanded.streamFileOffset = legacy->streamFileOffset;
-        expanded.seekTime = 0.0;
-        expanded.pStreamFilePath = legacy->pStreamFilePath;
-        expanded.pRamData = legacy->pRamData;
-        expanded.pSeekData = 0;
-        expanded.streamPoolGuid = legacy->streamPoolGuid;
-        expanded.expelMode = legacy->expelMode;
-        expanded.requestHandle = legacy->requestHandle;
-        play = &expanded;
-        break;
-    }
-    case 5:
-        play = static_cast<SndPlayer1PlayParams *>(apParam);
-        break;
-    default:
-        return;
-    }
-
-    *mpRequestHandle = *mpRequestHandle + 1.0f;
-    if (!(*mpRequestHandle <= static_cast<f32>(KI_MAX_REQUEST_HANDLE_VALUE)))
-        *mpRequestHandle = 1.0f;
-    const f32 handle = *mpRequestHandle;
-    play->requestHandle = handle;
-    if (aiEventId == 0)
-        static_cast<PlayLegacyParams *>(apParam)->requestHandle = handle;
-
-    size_t nameBytes = 1;
-    if (play->pStreamFilePath != 0)
-        nameBytes = std::strlen(play->pStreamFilePath) + 1;
-    const size_t recordSize = AlignUpSize(
-        offsetof(SndPlayer1PlayCommand, path) + nameBytes,
-        __alignof(SndPlayer1PlayCommand));
-    assert(recordSize <= (std::numeric_limits<u16>::max)());
-
-    SndPlayer1PlayCommand *command = reinterpret_cast<SndPlayer1PlayCommand *>(
-        system->mpDeferredRingBase + system->muDeferredRingCursor);
-    system->muDeferredRingCursor += static_cast<u32>(recordSize);
-    command->pObject = this;
-    command->handler = &SndPlayer1::PlayHandler;
-    command->requestHandle = *mpRequestHandle;
-    command->startTime = play->startTime;
-    command->streamFileOffset = play->streamFileOffset;
-    command->seekTime = play->seekTime;
-    command->pRamData = play->pRamData;
-    command->pSeekData = play->pSeekData;
-    command->streamPoolGuid = play->streamPoolGuid;
-    command->recordSize = static_cast<u16>(recordSize);
-    command->expelMode = static_cast<u8>(PpcFctidzBits(play->expelMode));
-
-    if (nameBytes == 1)
-        command->path[0] = '\0';
-    else
-        XMemCpy(command->path, play->pStreamFilePath, nameBytes);
 }
 
-int SndPlayer1::PlayHandler(Command *rawCommand)
+// PlayHandler @0x82BA41D8. DWARF sndplayer1.cpp:1487-1775 gives the locals, the scopes and the
+// abort label.
+int SndPlayer1::PlayHandler(Command *pCommand)
 {
-    SndPlayer1PlayCommand *command = static_cast<SndPlayer1PlayCommand *>(rawCommand);
-    SndPlayer1 *self = static_cast<SndPlayer1 *>(command->pObject);
-    System *system = self->mpSystemUseGetSystemAccessor;
+    SndPlayer1PlayCommand *pPlayCommand = static_cast<SndPlayer1PlayCommand *>(pCommand);
+    SndPlayer1 *pThis = static_cast<SndPlayer1 *>(pPlayCommand->pObject);
 
-    self->mLastRequestHandleProcessed = command->requestHandle;
-    const u8 index = self->mNextFreeRequest;
-    RequestInternal *request = self->GetRequestInternal(index);
-    if (request->state != REQUESTSTATE_FREE)
-        return command->recordSize;
-
-    RequestExternal &external = self->mpRequestExternal[index];
-    request->requestHandle = command->requestHandle;
-    request->pDecoder = 0;
-    request->startTime = command->startTime;
-    external.streamFileOffset = command->streamFileOffset;
-    external.expelMode = command->expelMode;
-    request->state = REQUESTSTATE_QUEUED;
-    external.numSamplesFed = 0;
-    external.numBytesFed = 0;
-    external.streamHandle = 0;
-    external.streamerRequestId = 0;
-    external.pStreamLoopFileName = 0;
-
-    self->UnpackHeader(self->mNextFreeRequest, command->pRamData);
-
-    s32 skipSamples = PpcFctiwz(
-        static_cast<f64>(request->sampleRate) * command->seekTime);
-    if (skipSamples > 0)
+    pThis->mLastRequestHandleProcessed = pPlayCommand->requestHandle;
+    RequestInternal *pRequestInternal = pThis->GetRequestInternal(pThis->mNextFreeRequest);
+    System *pSystem = pThis->mpSystemUseGetSystemAccessor;
+    if (pRequestInternal->state == REQUESTSTATE_FREE)
     {
-        if (external.playType == 2)
-            skipSamples = 0;
-        if (request->loopStart >= 0)
-            skipSamples = 0;
-    }
-    else
-    {
-        skipSamples = 0;
-    }
-    if (request->numSamples <= skipSamples)
-        goto fail;
+        RequestExternal *pRequestExternal = &pThis->mpRequestExternal[pThis->mNextFreeRequest];
+        int seekSample;
 
-    SetSeekData(self, self->mNextFreeRequest,
-                static_cast<const u8 *>(command->pSeekData), skipSamples);
+        pRequestInternal->requestHandle = pPlayCommand->requestHandle;
+        pRequestInternal->pDecoder = 0;
+        pRequestInternal->startTime = pPlayCommand->startTime;
+        pRequestExternal->streamFileOffset = pPlayCommand->streamFileOffset;
+        pRequestExternal->expelMode = pPlayCommand->expelMode;
+        pRequestInternal->state = REQUESTSTATE_QUEUED;
+        pRequestExternal->numSamplesFed = 0;
+        pRequestExternal->numBytesFed = 0;
+        pRequestExternal->streamHandle = 0;
+        pRequestExternal->streamerRequestId = 0;
+        pRequestExternal->pStreamLoopFileName = 0;
 
-    if (external.playType == 1 || external.playType == 2)
-    {
-        external.pStreamPool = StreamPool::GetInstance(command->streamPoolGuid);
-        external.streamHandle = external.pStreamPool->AcquireStream(
-            self->mpVoice->mfPriority, &SndPlayer1::StreamLostCallback, self);
-        if (external.streamHandle == 0)
-            goto fail;
-        external.pRwCoreStream =
-            external.pStreamPool->GetRwCoreStream(external.streamHandle);
+        pThis->UnpackHeader(pThis->mNextFreeRequest, pPlayCommand->pRamData);
 
-        if (request->loopStart >= 0)
+        // 0x82BA4278..0x82BA428C: fctiwz stored whole.
+        seekSample = static_cast<int>(pRequestInternal->sampleRate * pPlayCommand->seekTime);
+        if (seekSample <= 0)
+            seekSample = 0;
+        if (seekSample != 0)
         {
-            const u32 bytes = static_cast<u32>(std::strlen(command->path)) + 1u;
-            external.pStreamLoopFileName = static_cast<char *>(
-                system->Alloc(bytes, "SndPlayer1 StreamLoopFileName", 16, 0));
-            if (external.pStreamLoopFileName == 0)
-                goto fail;
-            std::memcpy(external.pStreamLoopFileName, command->path, bytes);
+            if (pRequestExternal->playType == 2)
+                seekSample = 0;
+            if (pRequestInternal->loopStart >= 0)
+                seekSample = 0;
+        }
+        if (pRequestInternal->numSamples <= seekSample)
+        {
+            pRequestInternal->numSamples = 0;
+            goto abort;
         }
 
-        bool queueHead = true;
-        if (external.playType == 2 && request->loopStart >= 0 &&
-            external.gigaSamplesInRam > request->loopStart)
-            queueHead = false;
-        if (queueHead)
-        {
-            const u64 offset = PpcFctidzBits(external.streamFileOffset) +
-                               static_cast<u32>(external.mChunkOffset);
-            external.streamerRequestId = static_cast<u32>(
-                external.pRwCoreStream->QueueFile(
-                    command->path, offset, &SndPlayer1::SndPlayer1ChunkParser, self));
-        }
+        pThis->SetSeekData(pThis->mNextFreeRequest, pPlayCommand->pSeekTable, seekSample);
 
-        if (request->loopStart >= 0)
+        if (pRequestExternal->playType == 1 || pRequestExternal->playType == 2)
         {
-            bool queueLoop = true;
-            if (external.playType == 2 &&
-                external.gigaSamplesInRam >= request->numSamples)
-                queueLoop = false;
-            if (queueLoop)
+            bool queueHead;
+
+            pRequestExternal->pStreamPool = StreamPool::GetInstance(pPlayCommand->streamPoolGuid);
+            pRequestExternal->streamHandle = pRequestExternal->pStreamPool->AcquireStream(
+                pThis->mpVoice->mfPriority, &SndPlayer1::StreamLostCallback, pThis);
+            if (!pRequestExternal->streamHandle)
             {
-                for (int count = 2; count != 0; --count)
+                pRequestInternal->numSamples = 0;
+                goto abort;
+            }
+            pRequestExternal->pRwCoreStream =
+                pRequestExternal->pStreamPool->GetRwCoreStream(pRequestExternal->streamHandle);
+
+            // The path follows the fixed command (PDB PlayCommand is 0x38 bytes).
+            const char *pFileName = reinterpret_cast<const char *>(pPlayCommand + 1);
+            if (pRequestInternal->loopStart >= 0)
+            {
+                size_t stringLength = strlen(pFileName) + 1;
+                pRequestExternal->pStreamLoopFileName = static_cast<char *>(
+                    pSystem->Alloc(stringLength, "SndPlayer1 StreamLoopFileName", 16, 0));
+                if (!pRequestExternal->pStreamLoopFileName)
                 {
-                    const f64 offsetValue =
-                        static_cast<f64>(static_cast<s64>(external.loopStartStreamOffset)) +
-                        external.streamFileOffset;
-                    const u32 id = static_cast<u32>(external.pRwCoreStream->QueueFile(
-                        command->path, PpcFctidzBits(offsetValue),
-                        &SndPlayer1::SndPlayer1ChunkParser, self));
-                    if (external.streamerRequestId == 0)
-                        external.streamerRequestId = id;
+                    pRequestInternal->numSamples = 0;
+                    goto abort;
+                }
+                MemCpy(pRequestExternal->pStreamLoopFileName, pFileName, stringLength);
+            }
+
+            queueHead = true;
+            if (pRequestExternal->playType == 2 && pRequestInternal->loopStart >= 0 &&
+                pRequestExternal->gigaSamplesInRam > pRequestInternal->loopStart)
+                queueHead = false;
+            if (queueHead)
+            {
+                pRequestExternal->streamerRequestId = pRequestExternal->pRwCoreStream->QueueFile(
+                    pFileName,
+                    static_cast<s64>(pRequestExternal->streamFileOffset) + pRequestExternal->mChunkOffset,
+                    &SndPlayer1::SndPlayer1ChunkParser, pThis);
+            }
+
+            if (pRequestInternal->loopStart >= 0)
+            {
+                bool queueTail = true;
+                if (pRequestExternal->playType == 2 &&
+                    pRequestExternal->gigaSamplesInRam >= pRequestInternal->numSamples)
+                    queueTail = false;
+                if (queueTail)
+                {
+                    for (int i = 0; i < 2; i++)
+                    {
+                        const int requestId = pRequestExternal->pRwCoreStream->QueueFile(
+                            pFileName,
+                            static_cast<s64>(pRequestExternal->loopStartStreamOffset +
+                                             pRequestExternal->streamFileOffset),
+                            &SndPlayer1::SndPlayer1ChunkParser, pThis);
+                        if (pRequestExternal->streamerRequestId == 0)
+                            pRequestExternal->streamerRequestId = requestId;
+                    }
                 }
             }
         }
+
+        pRequestInternal->state = REQUESTSTATE_QUEUED;
+        pThis->mNextFreeRequest =
+            IncrementCircularIndex(pThis->mNextFreeRequest, pThis->mMaxRequests);
+        pThis->mLastRequestHandleSuccessfullyProcessed = pPlayCommand->requestHandle;
+        return pPlayCommand->sizeOfCommand;
+
+    abort:
+        pRequestInternal->state = REQUESTSTATE_FREE;
     }
-
-    request->state = REQUESTSTATE_QUEUED;
-    self->mNextFreeRequest = AdvanceRequestIndex(self->mNextFreeRequest,
-                                                 self->mMaxRequests);
-    self->mLastRequestHandleSuccessfullyProcessed = command->requestHandle;
-    return command->recordSize;
-
-fail:
-    request->numSamples = 0;
-    request->state = REQUESTSTATE_FREE;
-    return command->recordSize;
+    return pPlayCommand->sizeOfCommand;
 }
 
 int SndPlayer1::StopHandler(Command *rawCommand)
@@ -911,41 +753,35 @@ void SndPlayer1::RequestCleanup()
     while (GetRequestInternal(mNextRequestToFree)->state == REQUESTSTATE_COMPLETE)
     {
         RemoveRequest(mNextRequestToFree);
-        mNextRequestToFree = AdvanceRequestIndex(mNextRequestToFree, mMaxRequests);
+        mNextRequestToFree = IncrementCircularIndex(mNextRequestToFree, mMaxRequests);
     }
 }
 
-void SndPlayer1::FeedCleanup(SndPlayer1 *self)
+// FeedCleanup @0x82BA0268 -- hands decoded chunks back to their stream.
+void SndPlayer1::FeedCleanup()
 {
-    if (self->mNextFeedSlotToCleanup == self->mNextFeedSlotToFree)
-        return;
-    do
+    while (mNextFeedSlotToCleanup != mNextFeedSlotToFree)
     {
-        SndPlayer1FeedDesc &feed = self->mFeedDesc[self->mNextFeedSlotToCleanup];
-        if (feed.feedState == FEEDSTATE_DECODECOMPLETED)
+        SndPlayer1FeedDesc *pFeedDesc = &mFeedDesc[mNextFeedSlotToCleanup];
+        if (pFeedDesc->feedState == FEEDSTATE_DECODECOMPLETED)
         {
-            Decoder *decoder = self->GetRequestInternal(feed.requestIndex)->pDecoder;
-            if (decoder->GetSamplesRemaining(feed.decoderRequestHandle) == 0)
+            RequestInternal *pRequestInternal = GetRequestInternal(pFeedDesc->requestIndex);
+            if (pRequestInternal->pDecoder->GetSamplesRemaining(pFeedDesc->decoderRequestHandle) == 0)
             {
-                rw::core::filesys::Chunk *chunk = feed.pChunkInfo;
-                feed.feedState = FEEDSTATE_FREE;
-                if (chunk != 0)
+                pFeedDesc->feedState = FEEDSTATE_FREE;
+                if (pFeedDesc->pChunkInfo)
                 {
-                    RequestExternal &external = self->mpRequestExternal[feed.requestIndex];
-                    external.numBytesFed = static_cast<s32>(
-                        static_cast<u32>(external.numBytesFed) - chunk->muSize);
-                    if (feed.pRwCoreStream != 0)
-                        feed.pRwCoreStream->ReleaseChunk(chunk);
-                    feed.pChunkInfo = 0;
+                    RequestExternal *pRequestExternal = &mpRequestExternal[pFeedDesc->requestIndex];
+                    pRequestExternal->numBytesFed -= pFeedDesc->pChunkInfo->muSize;
+                    if (pFeedDesc->pRwCoreStream)
+                        pFeedDesc->pRwCoreStream->ReleaseChunk(pFeedDesc->pChunkInfo);
+                    pFeedDesc->pChunkInfo = 0;
                 }
             }
         }
-        u8 next = static_cast<u8>(self->mNextFeedSlotToCleanup + 1u);
-        if (next == KU_MAX_DECODERFEEDS)
-            next = 0;
-        self->mNextFeedSlotToCleanup = next;
+        mNextFeedSlotToCleanup =
+            IncrementCircularIndex(mNextFeedSlotToCleanup, static_cast<u8>(KU_MAX_DECODERFEEDS));
     }
-    while (self->mNextFeedSlotToCleanup != self->mNextFeedSlotToFree);
 }
 
 rw::core::filesys::Stream::ParseReturnValue SndPlayer1::SndPlayer1ChunkParser(
@@ -1013,630 +849,581 @@ void SndPlayer1::UnpackHeader(u32 auRequestIndex, void *apPacked)
     external.pSampleData = static_cast<char *>(apPacked) + (bits.GetBitPosition() >> 3);
 }
 
-void SndPlayer1::SetSeekData(SndPlayer1 *self, u32 index,
-                             const u8 *seekTable, s32 targetSample)
+void SndPlayer1::SetSeekData(unsigned int requestIndex, void *pSeekTable, int seekSample)
 {
-    RequestInternal *request = self->GetRequestInternal(index);
-    RequestExternal &external = self->mpRequestExternal[index];
-    if (targetSample > 0 && seekTable != 0)
+    RequestInternal *pRequestInternal = GetRequestInternal(requestIndex);
+    RequestExternal *pRequestExternal = &mpRequestExternal[requestIndex];
+    if (seekSample > 0 && pSeekTable)
     {
-        SeekTableParser parser;
-        parser.Parse(const_cast<u8 *>(seekTable), targetSample);
-        request->numSamplesToSkipDecoder = parser.GetDecoderSkip();
-        request->numSamplesToSkipStream = parser.GetStreamSkip();
-        external.mPlayerSkip = parser.GetPlayerSkip();
-        external.mChunkOffset = parser.GetChunkOffset();
-        external.pSeekData = static_cast<u8 *>(parser.GetSeekData());
-        external.mSeekDataVersion = parser.GetSeekDataVersion();
-        external.mIsNewFeedChunk = parser.IsNewFeedChunk();
-        request->numSamplesToSkipPlayer = 0;
-        external.numSamplesFed = request->numSamplesToSkipStream;
+        SeekTableParser seekTableParser;
+        seekTableParser.Parse(pSeekTable, seekSample);
+        pRequestInternal->numSamplesToSkipDecoder = seekTableParser.GetDecoderSkip();
+        pRequestInternal->numSamplesToSkipStream = seekTableParser.GetStreamSkip();
+        pRequestExternal->mPlayerSkip = seekTableParser.GetPlayerSkip();
+        pRequestExternal->mChunkOffset = seekTableParser.GetChunkOffset();
+        pRequestExternal->pSeekData = seekTableParser.GetSeekData();
+        pRequestExternal->mSeekDataVersion = seekTableParser.GetSeekDataVersion();
+        pRequestExternal->mIsNewFeedChunk = seekTableParser.IsNewFeedChunk();
+        pRequestInternal->numSamplesToSkipPlayer = 0;
+        pRequestExternal->numSamplesFed = pRequestInternal->numSamplesToSkipStream;
     }
     else
     {
-        request->numSamplesToSkipDecoder = 0;
-        external.mPlayerSkip = 0;
-        external.mChunkOffset = 0;
-        external.pSeekData = 0;
-        external.mIsNewFeedChunk = 1;
-        request->numSamplesToSkipPlayer = 0;
-        request->numSamplesToSkipStream = 0;
+        pRequestInternal->numSamplesToSkipDecoder = 0;
+        pRequestExternal->mPlayerSkip = 0;
+        pRequestExternal->mChunkOffset = 0;
+        pRequestExternal->pSeekData = 0;
+        pRequestExternal->mIsNewFeedChunk = true;
+        pRequestInternal->numSamplesToSkipPlayer = 0;
+        pRequestInternal->numSamplesToSkipStream = 0;
     }
 }
 
-u8 SndPlayer1::StartRequest(SndPlayer1 *self, u32 index)
+// X360 audio PDB: sndplayer1.cpp:1918, inlined at 0x82BA647C..0x82BA6494.
+void *SndPlayer1::GetDecoderHandle(DecoderRegistry *pDecoderRegistry, int codec)
 {
-    static const u32 kDecoderLookupWords[16] = {
-        0x58617330u, 0x454C3330u, 0x50364230u, 0x45586D30u,
-        0x58617331u, 0x454C3331u, 0x4C333250u, 0x4C333253u,
-        0x536E6450u, 0x6C617965u, 0x72312052u, 0x65717565u,
-        0x73744861u, 0x6E646C65u, 0x20616E64u, 0x20526571u
-    };
+    void *decoderHandle = pDecoderRegistry->GetDecoderHandle(sDecoderGuidLut[codec].guid);
+    return decoderHandle;
+}
 
-    RequestInternal *request = self->GetRequestInternal(index);
-    RequestExternal &external = self->mpRequestExternal[index];
-    System *lockedSystem = self->mpSystemUseGetSystemAccessor;
-    lockedSystem->Lock();
+// StartRequest @0x82BA6438. DWARF sndplayer1.cpp:2367-2439 gives the locals and the abort label.
+bool SndPlayer1::StartRequest(unsigned int requestIndex)
+{
+    System *pSystem = mpSystemUseGetSystemAccessor;
+    RequestInternal *pRequestInternal = GetRequestInternal(requestIndex);
+    RequestExternal *pRequestExternal = &mpRequestExternal[requestIndex];
 
-    DecoderRegistry *registry =
-        System::GetDecoderRegistry(self->mpSystemUseGetSystemAccessor);
-    DecoderRegistry::DecoderHandle descriptor = registry->GetDecoderHandle(kDecoderLookupWords[external.codec]);
+    pSystem->Lock();
 
-    request->pDecoder = registry->DecoderFactory(
-        descriptor, request->numChannels, KU_MAX_DECODERFEEDS,
-        self->mpSystemUseGetSystemAccessor);
-    if (request->pDecoder == 0)
+    DecoderRegistry *pDecoderRegistry = System::GetDecoderRegistry(mpSystemUseGetSystemAccessor);
+    void *decoderHandle =
+        GetDecoderHandle(pDecoderRegistry, pRequestExternal->codec);
+    pRequestInternal->pDecoder = pDecoderRegistry->DecoderFactory(
+        decoderHandle, pRequestInternal->numChannels, KU_MAX_DECODERFEEDS,
+        mpSystemUseGetSystemAccessor);
+    if (!pRequestInternal->pDecoder)
+        goto abort;
+
     {
-        lockedSystem->Unlock();
-        return 0;
+        pRequestInternal->decoderInstanceSize =
+            static_cast<u16>(pRequestInternal->pDecoder->GetInstanceSize());
+        bool isSeeking = pRequestInternal->numSamplesToSkipStream != 0 ||
+                         pRequestInternal->numSamplesToSkipDecoder != 0 ||
+                         pRequestExternal->mPlayerSkip != 0;
+
+        if (pRequestExternal->playType == 0 || pRequestExternal->playType == 2)
+        {
+            int slot;
+            GetFeedSlot(&slot);
+            pRequestExternal->feedSlotLatest = static_cast<u8>(slot);
+            pRequestExternal->pNextChunk = SubmitChunk(
+                pRequestExternal->pSampleData + pRequestExternal->mChunkOffset, requestIndex,
+                pRequestExternal->mIsNewFeedChunk, isSeeking);
+        }
+        else
+        {
+            if (!StreamNextChunk(requestIndex, pRequestExternal->mIsNewFeedChunk, isSeeking))
+            {
+                if (pRequestInternal->pDecoder)
+                {
+                    pRequestInternal->pDecoder->Release();
+                    pRequestInternal->pDecoder = 0;
+                }
+                goto abort;
+            }
+        }
     }
 
-    request->decoderInstanceSize =
-        static_cast<u16>(request->pDecoder->GetInstanceSize());
-    const u8 seekActive =
-        (request->numSamplesToSkipStream != 0 ||
-         request->numSamplesToSkipDecoder != 0 ||
-         external.mPlayerSkip != 0) ? 1u : 0u;
+    pSystem->Unlock();
+    return true;
 
-    if (external.playType != 0 && external.playType != 2)
+abort:
+    pSystem->Unlock();
+    return false;
+}
+
+// SubmitChunk @0x82BA4570
+char *SndPlayer1::SubmitChunk(char *pChunk, unsigned int requestIndex, bool resetDecoder,
+                              bool isSeeking)
+{
+    SndPlayerChunkHeader *pChunkHeader = reinterpret_cast<SndPlayerChunkHeader *>(pChunk);
+    RequestInternal *pRequestInternal = GetRequestInternal(requestIndex);
+    RequestExternal *pRequestExternal = &mpRequestExternal[requestIndex];
+    int numBytes;
+    int numSamples;
+    ENDIAN::PutUB(numBytes, pChunkHeader->bytes);
+    ENDIAN::PutUB(numSamples, pChunkHeader->samples);
+
+    SndPlayer1FeedDesc *pSndPlayer1FeedDesc = &mFeedDesc[pRequestExternal->feedSlotLatest];
+    pSndPlayer1FeedDesc->feedState = FEEDSTATE_FED;
+    pSndPlayer1FeedDesc->chunkSamplesPlayed = 0;
+    pSndPlayer1FeedDesc->requestIndex = static_cast<u8>(requestIndex);
+    pSndPlayer1FeedDesc->pRwCoreStream = pRequestExternal->pRwCoreStream;
+
+    if (!isSeeking)
     {
-        if (!StreamNextChunk(self, index, external.mIsNewFeedChunk, seekActive))
+        pSndPlayer1FeedDesc->decoderRequestHandle = pRequestInternal->pDecoder->Feed(
+            pChunkHeader + 1, numSamples,
+            resetDecoder ? Decoder::FEEDTYPE_NEW : Decoder::FEEDTYPE_CONTINUE, 0, 0, 0);
+    }
+    else
+    {
+        pSndPlayer1FeedDesc->chunkSamplesPlayed = pRequestInternal->numSamplesToSkipDecoder;
+        pSndPlayer1FeedDesc->decoderRequestHandle = pRequestInternal->pDecoder->Feed(
+            pChunkHeader + 1, numSamples,
+            resetDecoder ? Decoder::FEEDTYPE_NEW : Decoder::FEEDTYPE_CONTINUE,
+            pRequestInternal->numSamplesToSkipDecoder,
+            static_cast<const u8 *>(pRequestExternal->pSeekData), pRequestExternal->mSeekDataVersion);
+    }
+
+    pRequestExternal->numSamplesFed += numSamples;
+    return pChunk + numBytes;
+}
+
+// StreamNextChunk @0x82BA6080
+bool SndPlayer1::StreamNextChunk(unsigned int requestIndex, bool resetDecoder, bool isSeeking)
+{
+    RequestInternal *pRequestInternal = GetRequestInternal(requestIndex);
+    RequestExternal *pRequestExternal = &mpRequestExternal[requestIndex];
+    if (pRequestInternal->state == REQUESTSTATE_QUEUED && pRequestExternal->streamerRequestId != 0)
+    {
+        if (pRequestExternal->pRwCoreStream->GetRequestState(pRequestExternal->streamerRequestId) ==
+            rw::core::filesys::Stream::REQUESTSTATE_FREE)
         {
-            if (request->pDecoder != 0)
+            pRequestInternal->numSamples = 0;
+            return false;
+        }
+    }
+
+    rw::core::filesys::Chunk *pChunkInfo = pRequestExternal->pRwCoreStream->GetChunk();
+    if (pChunkInfo)
+    {
+        int slot;
+        bool slotObtained = GetFeedSlot(&slot);
+        pRequestExternal->numBytesFed += pChunkInfo->muSize;
+        if (slotObtained)
+        {
+            pRequestExternal->feedSlotLatest = static_cast<u8>(slot);
+            mFeedDesc[slot].pChunkInfo = pChunkInfo;
+            SubmitChunk(reinterpret_cast<char *>(pChunkInfo->mpData), requestIndex, resetDecoder,
+                        isSeeking);
+            return true;
+        }
+    }
+    return false;
+}
+
+// HandleLoopStart @0x82BA6160
+bool SndPlayer1::HandleLoopStart(unsigned int requestIndex)
+{
+    RequestInternal *pRequestInternal = GetRequestInternal(requestIndex);
+    RequestExternal *pRequestExternal = &mpRequestExternal[requestIndex];
+    if (pRequestExternal->playType == 0)
+    {
+        int slot;
+        pRequestExternal->pLoopStartChunk = pRequestExternal->pNextChunk;
+        GetFeedSlot(&slot);
+        pRequestExternal->feedSlotLatest = static_cast<u8>(slot);
+        pRequestExternal->pNextChunk =
+            SubmitChunk(pRequestExternal->pNextChunk, requestIndex, true, false);
+    }
+    else if (pRequestExternal->playType == 1)
+    {
+        if (!StreamNextChunk(requestIndex, true, false))
+            return false;
+    }
+    else
+    {
+        if (pRequestInternal->loopStart < pRequestExternal->gigaSamplesInRam)
+        {
+            int slot;
+            pRequestExternal->pLoopStartChunk = pRequestExternal->pNextChunk;
+            GetFeedSlot(&slot);
+            pRequestExternal->feedSlotLatest = static_cast<u8>(slot);
+            pRequestExternal->pNextChunk =
+                SubmitChunk(pRequestExternal->pNextChunk, requestIndex, true, false);
+        }
+        else
+        {
+            if (!StreamNextChunk(requestIndex, true, false))
+                return false;
+        }
+    }
+    return true;
+}
+
+// HandleSampleEnd @0x82BA6248
+bool SndPlayer1::HandleSampleEnd(unsigned int requestIndex, bool *requestCompleted)
+{
+    RequestInternal *pRequestInternal = GetRequestInternal(requestIndex);
+    RequestExternal *pRequestExternal = &mpRequestExternal[requestIndex];
+    if (pRequestInternal->loopStart >= 0)
+    {
+        *requestCompleted = false;
+        if (pRequestExternal->playType == 0)
+        {
+            int slot;
+            if (pRequestInternal->loopStart == 0)
+                pRequestExternal->pLoopStartChunk = pRequestExternal->pSampleData;
+            GetFeedSlot(&slot);
+            pRequestExternal->feedSlotLatest = static_cast<u8>(slot);
+            pRequestExternal->numSamplesFed = pRequestInternal->loopStart;
+            pRequestExternal->pNextChunk =
+                SubmitChunk(pRequestExternal->pLoopStartChunk, requestIndex, true, false);
+        }
+        else if (pRequestExternal->playType == 1)
+        {
+            pRequestExternal->pRwCoreStream->QueueFile(
+                pRequestExternal->pStreamLoopFileName,
+                static_cast<s64>(pRequestExternal->loopStartStreamOffset +
+                                 pRequestExternal->streamFileOffset),
+                &SndPlayer1::SndPlayer1ChunkParser, this);
+            pRequestExternal->numSamplesFed = pRequestInternal->loopStart;
+            if (!StreamNextChunk(requestIndex, true, false))
+                return false;
+        }
+        else
+        {
+            bool queueTail;
+            pRequestExternal->numSamplesFed = pRequestInternal->loopStart;
+            if (pRequestInternal->loopStart < pRequestExternal->gigaSamplesInRam)
             {
-                request->pDecoder->Release();
-                request->pDecoder = 0;
+                int slot;
+                if (pRequestInternal->loopStart == 0)
+                    pRequestExternal->pLoopStartChunk = pRequestExternal->pSampleData;
+                GetFeedSlot(&slot);
+                pRequestExternal->feedSlotLatest = static_cast<u8>(slot);
+                pRequestExternal->pNextChunk =
+                    SubmitChunk(pRequestExternal->pLoopStartChunk, requestIndex, true, false);
             }
-            lockedSystem->Unlock();
-            return 0;
+
+            queueTail = true;
+            if (pRequestExternal->gigaSamplesInRam >= pRequestInternal->numSamples)
+                queueTail = false;
+            if (queueTail)
+            {
+                pRequestExternal->pRwCoreStream->QueueFile(
+                    pRequestExternal->pStreamLoopFileName,
+                    static_cast<s64>(pRequestExternal->loopStartStreamOffset +
+                                     pRequestExternal->streamFileOffset),
+                    &SndPlayer1::SndPlayer1ChunkParser, this);
+                if (pRequestInternal->loopStart >= pRequestExternal->gigaSamplesInRam)
+                {
+                    if (!StreamNextChunk(requestIndex, true, false))
+                        return false;
+                }
+            }
         }
     }
     else
     {
-        s32 slot;
-        self->GetFeedSlot(&slot);
-        external.feedSlotLatest = static_cast<u8>(slot);
-        external.pNextChunk = SubmitChunk(
-            self, external.pSampleData + external.mChunkOffset, index,
-            external.mIsNewFeedChunk, seekActive);
+        *requestCompleted = true;
     }
-
-    lockedSystem->Unlock();
-    return 1;
+    return true;
 }
 
-char *SndPlayer1::SubmitChunk(SndPlayer1 *self, char *block, u32 index,
-                              u8 isNewFeedChunk, u8 seekActive)
-{
-    RequestInternal *request = self->GetRequestInternal(index);
-    RequestExternal &external = self->mpRequestExternal[index];
-    const u32 blockBytes = ReadBe32(reinterpret_cast<const u8 *>(block));
-    const u32 numSamples = ReadBe32(reinterpret_cast<const u8 *>(block + 4));
-    const void *payload = block + 8;
-
-    SndPlayer1FeedDesc &feed = self->mFeedDesc[external.feedSlotLatest];
-    feed.requestIndex = static_cast<u8>(index);
-    feed.feedState = FEEDSTATE_FED;
-    feed.chunkSamplesPlayed = 0;
-    feed.pRwCoreStream = external.pRwCoreStream;
-
-    const Decoder::FeedType continueStream = isNewFeedChunk == 0 ? Decoder::FEEDTYPE_CONTINUE : Decoder::FEEDTYPE_NEW;
-    u8 decoderHandle;
-    if (seekActive == 0)
-    {
-        decoderHandle = request->pDecoder->Feed(
-            payload, static_cast<s32>(numSamples), continueStream, 0, 0, 0);
-    }
-    else
-    {
-        feed.chunkSamplesPlayed = request->numSamplesToSkipDecoder;
-        decoderHandle = request->pDecoder->Feed(
-            payload, static_cast<s32>(numSamples), continueStream,
-            request->numSamplesToSkipDecoder, external.pSeekData,
-            external.mSeekDataVersion);
-    }
-    feed.decoderRequestHandle = decoderHandle;
-    external.numSamplesFed = static_cast<s32>(
-        static_cast<u32>(external.numSamplesFed) + numSamples);
-    return block + blockBytes;
-}
-
-u8 SndPlayer1::StreamNextChunk(SndPlayer1 *self, u32 index,
-                               u8 isNewFeedChunk, u8 seekActive)
-{
-    RequestInternal *request = self->GetRequestInternal(index);
-    RequestExternal &external = self->mpRequestExternal[index];
-    if (request->state == REQUESTSTATE_QUEUED && external.streamerRequestId != 0 &&
-        external.pRwCoreStream->GetRequestState(external.streamerRequestId) == rw::core::filesys::Stream::REQUESTSTATE_FREE)
-    {
-        request->numSamples = 0;
-        return 0;
-    }
-
-    rw::core::filesys::Chunk *chunk = external.pRwCoreStream->GetChunk();
-    if (chunk == 0)
-        return 0;
-    s32 slot;
-    const bool gotSlot = self->GetFeedSlot(&slot);
-    external.numBytesFed = static_cast<s32>(
-        static_cast<u32>(external.numBytesFed) + chunk->muSize);
-    if (!gotSlot)
-        return 0;
-
-    external.feedSlotLatest = static_cast<u8>(slot);
-    self->mFeedDesc[slot].pChunkInfo = chunk;
-    (void)SubmitChunk(self, reinterpret_cast<char *>(chunk->mpData), index,
-                      isNewFeedChunk, seekActive);
-    return 1;
-}
-
-u8 SndPlayer1::HandleLoopStart(SndPlayer1 *self, u32 index)
-{
-    RequestExternal &external = self->mpRequestExternal[index];
-    if (external.playType == 1)
-        return StreamNextChunk(self, index, 1, 0) ? 1u : 0u;
-    if (external.playType != 0)
-    {
-        RequestInternal *request = self->GetRequestInternal(index);
-        if (request->loopStart >= external.gigaSamplesInRam)
-            return StreamNextChunk(self, index, 1, 0) ? 1u : 0u;
-    }
-
-    external.pLoopStartChunk = external.pNextChunk;
-    s32 slot;
-    self->GetFeedSlot(&slot);
-    external.feedSlotLatest = static_cast<u8>(slot);
-    external.pNextChunk = SubmitChunk(self, external.pNextChunk, index, 1, 0);
-    return 1;
-}
-
-u8 SndPlayer1::HandleSampleEnd(SndPlayer1 *self, u32 index, u8 *finished)
-{
-    RequestInternal *request = self->GetRequestInternal(index);
-    RequestExternal &external = self->mpRequestExternal[index];
-    if (request->loopStart < 0)
-    {
-        *finished = 1;
-        return 1;
-    }
-    *finished = 0;
-
-    if (external.playType == 0)
-    {
-        if (request->loopStart == 0)
-            external.pLoopStartChunk = external.pSampleData;
-        s32 slot;
-        self->GetFeedSlot(&slot);
-        external.feedSlotLatest = static_cast<u8>(slot);
-        external.numSamplesFed = request->loopStart;
-        external.pNextChunk = SubmitChunk(self, external.pLoopStartChunk, index, 1, 0);
-        return 1;
-    }
-
-    if (external.playType == 1)
-    {
-        const f64 offsetValue =
-            static_cast<f64>(static_cast<s64>(external.loopStartStreamOffset)) +
-            external.streamFileOffset;
-        (void)external.pRwCoreStream->QueueFile(
-            external.pStreamLoopFileName, PpcFctidzBits(offsetValue),
-            &SndPlayer1::SndPlayer1ChunkParser, self);
-        external.numSamplesFed = request->loopStart;
-        return StreamNextChunk(self, index, 1, 0) ? 1u : 0u;
-    }
-
-    external.numSamplesFed = request->loopStart;
-    if (request->loopStart < external.gigaSamplesInRam)
-    {
-        if (request->loopStart == 0)
-            external.pLoopStartChunk = external.pSampleData;
-        s32 slot;
-        self->GetFeedSlot(&slot);
-        external.feedSlotLatest = static_cast<u8>(slot);
-        external.pNextChunk = SubmitChunk(self, external.pLoopStartChunk, index, 1, 0);
-    }
-    if (external.gigaSamplesInRam >= request->numSamples)
-        return 1;
-
-    const f64 offsetValue =
-        static_cast<f64>(static_cast<s64>(external.loopStartStreamOffset)) +
-        external.streamFileOffset;
-    (void)external.pRwCoreStream->QueueFile(
-        external.pStreamLoopFileName, PpcFctidzBits(offsetValue),
-        &SndPlayer1::SndPlayer1ChunkParser, self);
-    if (request->loopStart < external.gigaSamplesInRam)
-        return 1;
-
-    external.numSamplesFed = request->loopStart;
-    return StreamNextChunk(self, index, 1, 0) ? 1u : 0u;
-}
-
-// -------------------------------------------------------------------------------------
-// Decoder::Decode takes a DecoderBuffer*; the console hands it the Mixer's SampleBuffer
-// directly, because on the X360 the two records alias over the three fields Decode
-// touches: the sample pointer at +0x04, the cursor at +0x0C and the stride at +0x0E.
-//
-// ⭐ THAT ALIASING SURVIVES x64, but only by arithmetic that is easy to break. SampleBuffer
-// leads with a System* (8 bytes) where DecoderBuffer leads with a u32 that the ABI then pads
-// to 8, so BOTH land their sample pointer at +8, their 16-bit cursor at +20 and their stride
-// at +22. The pins below exist so that a future field edit to either record fails the build
-// instead of silently handing the decoder a misaligned view of the mix buffer.
-// -------------------------------------------------------------------------------------
-CGS_STATIC_ASSERT((offsetof(SampleBuffer, mpSamples) == offsetof(DecoderBuffer, mpData)),
-              "SampleBuffer/DecoderBuffer: the sample pointer must alias (console +0x04)");
-CGS_STATIC_ASSERT((offsetof(SampleBuffer, muStride) == offsetof(DecoderBuffer, muStride)),
-              "SampleBuffer/DecoderBuffer: the stride must alias (console +0x0E)");
-CGS_STATIC_ASSERT((offsetof(SampleBuffer, muUnk0C) == offsetof(DecoderBuffer, muSampleCursor)),
-              "SampleBuffer/DecoderBuffer: the sample cursor must alias (console +0x0C)");
-
+// Decode takes the mixer's SampleBuffer (PDB: Decoder::Decode( SampleBuffer *, int )); this
+// tree still names its view of that record DecoderBuffer.
 static DecoderBuffer *AsDecoderBuffer(SampleBuffer *apBuffer)
 {
     return reinterpret_cast<DecoderBuffer *>(apBuffer);
 }
 
-// -------------------------------------------------------------------------------------
-// SndPlayer1::Process @0x82BA0568 -- 428 instructions.
-//
-// This body reaches the Decoder, the Mixer, the System's
-// StackAllocator and rw::core::filesys::Stream -- every one of them homed. It does NOT touch
-// StreamPool; only the event surface does. See the streaming-half note above.
-//
-// Faithfulness notes that a reader will otherwise "fix" into being wrong:
-//   * The third parameter really is unused: r5 is overwritten with 0 at 0x82BA05C4 before any
-//     read.
-//   * The format handshake compares with `!=`, which is what the console's `bne` after `fcmpu`
-//     gives -- a NaN sample rate is UNORDERED, takes the not-equal path, and re-handshakes.
-//   * The StackAllocator dereference is NOT hoisted to entry. The console reads
-//     System::mpObjectTable only at the carve and again at each restore/re-carve; hoisting it
-//     would add reads on the invalid, no-feed and future-start paths.
-//   * There is no null check before `mpLoadedDecoder = request->pDecoder`, and none is added.
-//   * When `produced == 0` and nothing was skipped and samples were requested, the function
-//     returns 0 leaving ctx->mNumSamples STALE. That is the console's own behaviour and the
-//     caller's contract; zeroing it here would be a silent divergence.
-//   * The feed-retire loop below can retire every consecutive FED record when the loaded
-//     decoder is null. Reproduced, not guarded.
-// -------------------------------------------------------------------------------------
-int SndPlayer1::Process(SndPlayer1 *self, AudioProcessContext *ctx, bool /*abUnused*/)
+// Process @0x82BA0568. The scratch the decoder instance needs is carved off the system's stack
+// allocator (rounded up to 128 bytes) for as long as mpLoadedDecoder is set.
+BufferStatus SndPlayer1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*discontinuity*/)
 {
-    // === 1. DECLICK DISPATCH (0x82BA057C..0x82BA0598) -- BOTH bytes must be non-zero ===
-    if (self->mNumDeclickSamples != 0 && self->mDcOffsetsGathered != 0)
-        return self->Declick(ctx);
+    SndPlayer1 *pThis = static_cast<SndPlayer1 *>(pPlugIn);
+    if (pThis->mNumDeclickSamples && pThis->mDcOffsetsGathered)
+        return pThis->Declick(pMixer);
 
-    // === 2. ENTRY STATE (0x82BA059C..0x82BA05C4) ===
-    self->mpLoadedDecoder = 0;                                   // EVERY entry
-    RequestInternal *lpRequest = self->GetRequestInternal(self->mCurrentRequest);
-    s32 liSkipped = 0;
-    s32 liProduced = 0;
-    s32 liRemainingInFeed = 0;
-    u8 *lpCarveNew = 0;    // doubles as the console's "a carve is outstanding" flag (r21)
-    u8 *lpCarveSaved = 0;  // the saved scratch top (r22)
+    pThis->mpLoadedDecoder = 0;
+    RequestInternal *pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+    u8 *pMem = 0;
+    u8 *pLastTop = 0;
+    int samplesSkipped = 0;
+    int samplesDecoded = 0;
 
-    if (self->IsRequestActive(lpRequest->state))
+    if (!pThis->IsRequestActive(pRequestInternal->state))
+        goto abort;
+
     {
-        // === 3. ZERO-LENGTH RETIRE SCAN (0x82BA05C8..0x82BA0660) ===
-        // Zero-length requests are RETIRED, not played. Termination is guaranteed: the ring
-        // is finite and every retired slot becomes COMPLETE, which the validity test rejects.
-        while (lpRequest->numSamples == 0)
+        while (pRequestInternal->numSamples == 0)
         {
-            lpRequest->state = REQUESTSTATE_COMPLETE;
-            self->AdvanceCurrentRequest();
-            lpRequest = self->GetRequestInternal(self->mCurrentRequest);  // recomputed
-            if (!self->IsRequestActive(lpRequest->state))
-                goto epilogue;
+            pRequestInternal->state = REQUESTSTATE_COMPLETE;
+            pThis->AdvanceCurrentRequest();
+            pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+            if (!pThis->IsRequestActive(pRequestInternal->state))
+                goto abort;
         }
 
-        // === 4. FORMAT HANDSHAKE (0x82BA0664..0x82BA0680 -> 0x82BA0BD0) ===
-        if (lpRequest->sampleRate != self->mPreviousSampleRate ||
-            lpRequest->numChannels != self->mOutputChannels)
+        if (pRequestInternal->sampleRate != pThis->mPreviousSampleRate ||
+            pRequestInternal->numChannels != pThis->mOutputChannels)
         {
-            ctx->mNumSamples = 0;                       // publish an EMPTY available frame
-            ctx->mbChannelCount = lpRequest->numChannels;
-            ctx->mfSampleRate = lpRequest->sampleRate;
-            self->mPreviousSampleRate = lpRequest->sampleRate;
-            self->mOutputChannels = lpRequest->numChannels;
-            return 1;                                   // BUFFERSTATUS_AVAILABLE
+            pMixer->mNumSamples = 0;
+            pMixer->mbChannelCount = pRequestInternal->numChannels;
+            pMixer->mfSampleRate = pRequestInternal->sampleRate;
+            pThis->mPreviousSampleRate = pRequestInternal->sampleRate;
+            pThis->mOutputChannels = pRequestInternal->numChannels;
+            return BUFFERSTATUS_AVAILABLE;
         }
 
-        // === 5. FEED CONSUME SCAN (0x82BA0684..0x82BA06F8) ===
-        // The fill cursor is snapshotted ONCE; every advance of the free cursor is committed
-        // to the object as it happens (the console stores it inside the loop, not after).
-        if (self->mFeedDesc[self->mNextFeedSlotToFree].feedState == FEEDSTATE_FREE)
+        while (pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState == FEEDSTATE_FREE &&
+               pThis->mNextFeedSlotToFree != pThis->mNextFeedSlotToFill)
         {
-            const u8 lu8Fill = self->mNextFeedSlotToFill;
-            while (self->mNextFeedSlotToFree != lu8Fill)
-            {
-                u8 lu8Next = static_cast<u8>(self->mNextFeedSlotToFree + 1u);
-                if (lu8Next == KU_MAX_DECODERFEEDS)
-                    lu8Next = 0;
-                self->mNextFeedSlotToFree = lu8Next;
-                if (self->mFeedDesc[lu8Next].feedState != FEEDSTATE_FREE)
-                    break;
-            }
+            pThis->mNextFeedSlotToFree = IncrementCircularIndex(
+                pThis->mNextFeedSlotToFree, static_cast<u8>(KU_MAX_DECODERFEEDS));
         }
-        if (self->mFeedDesc[self->mNextFeedSlotToFree].feedState != FEEDSTATE_FED)
-            goto epilogue;
 
-        // === 6. START-TIME GATE (0x82BA0700..0x82BA07E4) ===
-        if (lpRequest->startTime != 0.0)
+        if (pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState == FEEDSTATE_FED)
         {
-            u32 luFrames = 0;
-            if (!self->WaitForStartTime(ctx, lpRequest->startTime, &luFrames))
+            if (pRequestInternal->startTime != 0.0)
             {
-                self->mCurrentRequestSamplesPlayed = 0;
-                goto epilogue;
-            }
-            if (luFrames != 0)
-            {
-                // A near-future start silences the gap. The cap is UNSIGNED (`cmplw`).
-                if (luFrames >= self->mSamplesRequested)
-                    luFrames = self->mSamplesRequested;
-                SampleBuffer *lpDst = ctx->mpDstBuffer;
-                for (u32 luChannel = 0; luChannel < lpRequest->numChannels; ++luChannel)
+                u32 silentSamples;
+                if (!pThis->WaitForStartTime(pMixer, pRequestInternal->startTime, &silentSamples))
                 {
-                    XMemSet(lpDst->mpSamples + lpDst->muStride * luChannel, 0,
-                            luFrames * sizeof(f32));
+                    pThis->mCurrentRequestSamplesPlayed = 0;
+                    goto abort;
                 }
-                ctx->mNumSamples = luFrames;
-                SampleBuffer *lpOldSrc = ctx->mpSrcBuffer;   // the console's buffer SWAP
-                ctx->mpSrcBuffer = lpDst;
-                ctx->mpDstBuffer = lpOldSrc;
-                ctx->mbChannelCount = lpRequest->numChannels;
-                ctx->mfSampleRate = lpRequest->sampleRate;
-                self->mCurrentRequestSamplesPlayed = 0;
-                return 1;
-            }
-            lpRequest->startTime = 0.0;                  // start reached: disarm it
-        }
-
-        // === 7. SCRATCH CARVE (0x82BA07EC..0x82BA0828) -- no decoder-null guard ===
-        {
-            StackAllocator *lpStack = static_cast<StackAllocator *>(
-                self->mpSystemUseGetSystemAccessor->mpObjectTable);
-            const u32 luBytes =
-                (static_cast<u32>(lpRequest->decoderInstanceSize) + 0x7Fu) & ~0x7Fu;
-            lpCarveSaved = lpStack->mpTop;
-            lpCarveNew = lpCarveSaved - luBytes;
-            lpStack->mpTop = lpCarveNew;
-        }
-
-        self->mpLoadedDecoder = lpRequest->pDecoder;
-        Decoder *lpDecoder = self->mpLoadedDecoder;
-        s32 liAvailable = lpDecoder->GetSamplesRemaining(
-            self->mFeedDesc[self->mNextFeedSlotToFree].decoderRequestHandle);
-
-        // === 8. SKIP / DECODE BUDGET (0x82BA0870..0x82BA08F4) -- SIGNED comparisons ===
-        s32 liToSkip = lpRequest->numSamplesToSkipPlayer;
-        if (liAvailable < liToSkip)
-            liToSkip = liAvailable;
-        s32 liToDecode = static_cast<s32>(self->mSamplesRequested);
-        if (liToDecode >= liAvailable - liToSkip)
-            liToDecode = liAvailable - liToSkip;
-
-        lpRequest = self->GetRequestInternal(self->mCurrentRequest);  // re-materialised
-        SampleBuffer *lpDst = ctx->mpDstBuffer;
-        while (liToSkip != 0)                            // `!= 0`, not `> 0`
-        {
-            const s32 liCount = (liToSkip < 256) ? liToSkip : 256;
-            liToSkip -= liCount;
-            liSkipped += lpDecoder->Decode(AsDecoderBuffer(lpDst), liCount);
-        }
-
-        // The main decode runs even at count zero -- the console does not guard it.
-        liProduced = lpDecoder->Decode(AsDecoderBuffer(lpDst), liToDecode);
-
-        SampleBuffer *lpOldSrc = ctx->mpSrcBuffer;
-        ctx->mpSrcBuffer = lpDst;
-        ctx->mNumSamples = liProduced;
-        ctx->mpDstBuffer = lpOldSrc;
-        ctx->mbChannelCount = lpRequest->numChannels;
-        ctx->mfSampleRate = lpRequest->sampleRate;
-
-        // === 9. PUBLISH / ACCOUNT (0x82BA0924..0x82BA0988) ===
-        self->mCurrentRequestHandle = lpRequest->requestHandle;
-        if (self->mCurrentRequestSamplesPlayed == 0)
-        {
-            // Seeded from the STREAM skip plus the DECODER skip (loads +0x24 then +0x20).
-            self->mCurrentRequestSamplesPlayed =
-                lpRequest->numSamplesToSkipStream + lpRequest->numSamplesToSkipDecoder;
-        }
-        liRemainingInFeed = (liAvailable - liProduced) - liSkipped;
-        self->mCurrentRequestSamplesPlayed += liProduced + liSkipped;
-        self->mCurrentRequestSampleRate = lpRequest->sampleRate;
-        self->mCurrentRequestNumSamples = lpRequest->numSamples;
-        self->mFeedDesc[self->mNextFeedSlotToFree].chunkSamplesPlayed += liProduced + liSkipped;
-
-        // === 10. END OF REQUEST: loop, or retire and pre-load the next (0x82BA098C..) ===
-        if (self->mCurrentRequestSamplesPlayed == lpRequest->numSamples)
-        {
-            if (lpRequest->loopStart >= 0)
-            {
-                self->mCurrentRequestSamplesPlayed = lpRequest->loopStart;
-            }
-            else
-            {
-                lpRequest->state = REQUESTSTATE_COMPLETE;
-                if (self->mpLoadedDecoder != 0)
+                if (silentSamples)
                 {
-                    self->mpLoadedDecoder = 0;
-                    static_cast<StackAllocator *>(
-                        self->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = lpCarveSaved;
+                    if (silentSamples >= pThis->mSamplesRequested)
+                        silentSamples = pThis->mSamplesRequested;
+                    SampleBuffer *pDstBuffer = pMixer->mpDstBuffer;
+                    const u32 numBytes = silentSamples * sizeof(f32);
+                    for (u32 channel = 0; channel < pRequestInternal->numChannels; ++channel)
+                        XMemSet(pDstBuffer->LockChannel(channel), 0, numBytes);
+
+                    pMixer->mNumSamples = silentSamples;
+                    pMixer->SwapBuffers();
+                    pMixer->mbChannelCount = pRequestInternal->numChannels;
+                    pMixer->mfSampleRate = pRequestInternal->sampleRate;
+                    pThis->mCurrentRequestSamplesPlayed = 0;
+                    return BUFFERSTATUS_AVAILABLE;
                 }
-                self->AdvanceCurrentRequest();
-                RequestInternal *lpNext = self->GetRequestInternal(self->mCurrentRequest);
-                // The RE-CARVE is guarded where the first carve was not.
-                if (self->IsRequestActive(lpNext->state) && lpNext->pDecoder != 0)
+                pRequestInternal->startTime = 0.0;
+            }
+
+            {
+                StackAllocator *pStackAllocator = static_cast<StackAllocator *>(
+                    pThis->mpSystemUseGetSystemAccessor->mpObjectTable);
+                pLastTop = pStackAllocator->mpTop;
+                pStackAllocator->mpTop -= (pRequestInternal->decoderInstanceSize + 127) & ~127;
+                pMem = pStackAllocator->mpTop;
+            }
+
+            pThis->mpLoadedDecoder = pRequestInternal->pDecoder;
+            int samplesRemaining = pThis->mpLoadedDecoder->GetSamplesRemaining(
+                pThis->mFeedDesc[pThis->mNextFeedSlotToFree].decoderRequestHandle);
+
+            int samplesToSkip = samplesRemaining < pRequestInternal->numSamplesToSkipPlayer
+                                    ? samplesRemaining
+                                    : pRequestInternal->numSamplesToSkipPlayer;
+            int samplesToDecode = pThis->mSamplesRequested < samplesRemaining - samplesToSkip
+                                      ? pThis->mSamplesRequested
+                                      : samplesRemaining - samplesToSkip;
+
+            pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+            SampleBuffer *pDstBuffer = pMixer->mpDstBuffer;
+            while (samplesToSkip != 0)
+            {
+                int samples = samplesToSkip < Mixer::KU_FRAME_SIZE ? samplesToSkip : Mixer::KU_FRAME_SIZE;
+                samplesToSkip -= samples;
+                samplesSkipped += pThis->mpLoadedDecoder->Decode(AsDecoderBuffer(pDstBuffer), samples);
+            }
+            samplesDecoded = pThis->mpLoadedDecoder->Decode(AsDecoderBuffer(pDstBuffer), samplesToDecode);
+
+            pMixer->SwapBuffers();
+            pMixer->mNumSamples = samplesDecoded;
+            pMixer->mbChannelCount = pRequestInternal->numChannels;
+            pMixer->mfSampleRate = pRequestInternal->sampleRate;
+
+            pThis->mCurrentRequestHandle = pRequestInternal->requestHandle;
+            if (pThis->mCurrentRequestSamplesPlayed == 0)
+            {
+                pThis->mCurrentRequestSamplesPlayed =
+                    pRequestInternal->numSamplesToSkipStream + pRequestInternal->numSamplesToSkipDecoder;
+            }
+            samplesRemaining = samplesRemaining - samplesDecoded - samplesSkipped;
+            pThis->mCurrentRequestSamplesPlayed += samplesDecoded + samplesSkipped;
+            pThis->mCurrentRequestSampleRate = pRequestInternal->sampleRate;
+            pThis->mCurrentRequestNumSamples = pRequestInternal->numSamples;
+            pThis->mFeedDesc[pThis->mNextFeedSlotToFree].chunkSamplesPlayed +=
+                samplesDecoded + samplesSkipped;
+
+            if (pThis->mCurrentRequestSamplesPlayed == pRequestInternal->numSamples)
+            {
+                if (pRequestInternal->loopStart >= 0)
                 {
-                    StackAllocator *lpStack = static_cast<StackAllocator *>(
-                        self->mpSystemUseGetSystemAccessor->mpObjectTable);
-                    const u32 luBytes =
-                        (static_cast<u32>(lpNext->decoderInstanceSize) + 0x7Fu) & ~0x7Fu;
-                    lpCarveSaved = lpStack->mpTop;
-                    lpCarveNew = lpCarveSaved - luBytes;
-                    lpStack->mpTop = lpCarveNew;
-                    self->mpLoadedDecoder = lpNext->pDecoder;
+                    pThis->mCurrentRequestSamplesPlayed = pRequestInternal->loopStart;
+                }
+                else
+                {
+                    pRequestInternal->state = REQUESTSTATE_COMPLETE;
+                    if (pThis->mpLoadedDecoder)
+                    {
+                        pThis->mpLoadedDecoder = 0;
+                        static_cast<StackAllocator *>(
+                            pThis->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = pLastTop;
+                    }
+                    pThis->AdvanceCurrentRequest();
+                    pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+                    if (pThis->IsRequestActive(pRequestInternal->state) && pRequestInternal->pDecoder)
+                    {
+                        StackAllocator *pStackAllocator = static_cast<StackAllocator *>(
+                            pThis->mpSystemUseGetSystemAccessor->mpObjectTable);
+                        pLastTop = pStackAllocator->mpTop;
+                        pStackAllocator->mpTop -= (pRequestInternal->decoderInstanceSize + 127) & ~127;
+                        pMem = pStackAllocator->mpTop;
+                        pThis->mpLoadedDecoder = pRequestInternal->pDecoder;
+                    }
                 }
             }
-        }
 
-        // === 11. FEED ROLL (0x82BA0A50..0x82BA0AF4) ===
-        while (liRemainingInFeed == 0)
-        {
-            SndPlayer1FeedDesc &lFeed = self->mFeedDesc[self->mNextFeedSlotToFree];
-            if (lFeed.feedState != FEEDSTATE_FED)
-                break;
-            lFeed.feedState = FEEDSTATE_DECODECOMPLETED;
-            u8 lu8Next = static_cast<u8>(self->mNextFeedSlotToFree + 1u);
-            if (lu8Next == KU_MAX_DECODERFEEDS)
-                lu8Next = 0;
-            Decoder *lpLoaded = self->mpLoadedDecoder;   // read BEFORE the cursor store
-            self->mNextFeedSlotToFree = lu8Next;
-            if (lpLoaded != 0 && self->mFeedDesc[lu8Next].feedState == FEEDSTATE_FED)
+            while (samplesRemaining == 0 &&
+                   pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState == FEEDSTATE_FED)
             {
-                liRemainingInFeed = lpLoaded->GetSamplesRemaining(
-                    self->mFeedDesc[lu8Next].decoderRequestHandle);
+                pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState = FEEDSTATE_DECODECOMPLETED;
+                pThis->mNextFeedSlotToFree = IncrementCircularIndex(
+                    pThis->mNextFeedSlotToFree, static_cast<u8>(KU_MAX_DECODERFEEDS));
+                if (pThis->mpLoadedDecoder &&
+                    pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState == FEEDSTATE_FED)
+                {
+                    samplesRemaining = pThis->mpLoadedDecoder->GetSamplesRemaining(pThis->mFeedDesc[pThis->mNextFeedSlotToFree].decoderRequestHandle);
+                }
             }
-            // Otherwise the count stays zero and the console loops again -- so a NULL loaded
-            // decoder retires every consecutive FED record. Reproduced, not repaired.
         }
     }
 
-epilogue:
-    // === 12. EPILOGUE (0x82BA0AFC..0x82BA0BCC) ===
-    if (self->mpLoadedDecoder != 0)
+abort:
+    if (pThis->mpLoadedDecoder)
     {
-        self->mpLoadedDecoder = 0;
-        if (lpCarveNew != 0)                             // only when a carve is outstanding
-        {
+        pThis->mpLoadedDecoder = 0;
+        if (pMem)
             static_cast<StackAllocator *>(
-                self->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = lpCarveSaved;
-        }
+                pThis->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = pLastTop;
     }
 
-    // The cached format is published on EVERY exit, including the unavailable one.
-    ctx->mbChannelCount = self->mOutputChannels;
-    ctx->mfSampleRate = self->mPreviousSampleRate;
-    if (liProduced == 0)
-    {
-        if (liSkipped == 0 && self->mSamplesRequested != 0)
-            return 0;          // ⚠️ ctx->mNumSamples DELIBERATELY left stale (console)
-        ctx->mNumSamples = 0;
-        return 1;
-    }
+    pMixer->mbChannelCount = pThis->mOutputChannels;
+    pMixer->mfSampleRate = pThis->mPreviousSampleRate;
+    if (samplesDecoded == 0 && samplesSkipped == 0 && pThis->mSamplesRequested != 0)
+        return BUFFERSTATUS_UNAVAILABLE;
 
-    // === 13. LAST-SAMPLE CAPTURE for the declick ramp -- min(output, max) channels ===
-    u32 luChannels = ctx->mbChannelCount;
-    if (luChannels >= self->mMaxChannels)
-        luChannels = self->mMaxChannels;
-    SampleBuffer *lpSrc = ctx->mpSrcBuffer;
-    f32 *lpDeclick = self->GetDeclickBuffer();
-    for (u32 luChannel = 0; luChannel < luChannels; ++luChannel)
+    if (samplesDecoded != 0)
     {
-        lpDeclick[luChannel] =
-            lpSrc->mpSamples[lpSrc->muStride * luChannel + liProduced - 1];
+        SampleBuffer *pSrcBuffer = pMixer->mpSrcBuffer;
+        const u8 channels = pMixer->mbChannelCount < pThis->mMaxChannels ? pMixer->mbChannelCount
+                                                                         : pThis->mMaxChannels;
+        f32 *pDeclickBuffer = pThis->GetDeclickBuffer();
+        for (u32 channel = 0; channel < channels; ++channel)
+            pDeclickBuffer[channel] = pSrcBuffer->LockChannel(channel)[samplesDecoded - 1];
+        pThis->mDcOffsetsGathered = 1;
+        return BUFFERSTATUS_AVAILABLE;
     }
-    self->mDcOffsetsGathered = 1;   // arms ONLY this byte; mNumDeclickSamples is untouched
-    return 1;
+    pMixer->mNumSamples = 0;
+    return BUFFERSTATUS_AVAILABLE;
 }
 
-void SndPlayer1::RwacTimerClient(void *apContext, f32 /*afTimeToNextCall*/)
+// RwacTimerClient @0x82BA6980. DWARF sndplayer1.cpp:632-648 gives the locals.
+void SndPlayer1::RwacTimerClient(void *pContext, f32 /*timeToNextCall*/)
 {
-    SndPlayer1 *self = static_cast<SndPlayer1 *>(apContext);
-    if (self->mpVoice->mucState == 2)
+    SndPlayer1 *pThis = static_cast<SndPlayer1 *>(pContext);
+    if (pThis->mpVoice->mucState == 2)
         return;
 
-    FeedCleanup(self);
-    self->RequestCleanup();
+    pThis->FeedCleanup();
+    pThis->RequestCleanup();
 
-    u8 index = self->mCurrentRequest;
-    RequestInternal *request = self->GetRequestInternal(index);
-    self->mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32 = self->mCurrentRequestHandle;
-    if (!self->IsRequestActive(request->state))
+    RequestInternal *pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+    RequestExternal *pRequestExternal;
+    u8 requestIndex = pThis->mCurrentRequest;
+
+    if (!pThis->IsRequestActive(pRequestInternal->state))
     {
-        self->SetSampleLengthAttribute(0.0);
-        self->SetSamplePositionAttribute(0.0);
+        pThis->mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32 = pThis->mCurrentRequestHandle;
+        pThis->mAttribute[ATTRIBUTE_GETSAMPLELENGTH].f64 = 0.0;
+        pThis->mAttribute[ATTRIBUTE_GETSAMPLEPOSITION].f64 = 0.0;
         return;
     }
 
-    const f32 rate = self->mCurrentRequestSampleRate;
-    self->SetSampleLengthAttribute(
-        static_cast<f64>(static_cast<s64>(self->mCurrentRequestNumSamples)) / rate);
-    self->SetSamplePositionAttribute(
-        static_cast<f64>(static_cast<s64>(self->mCurrentRequestSamplesPlayed)) / rate);
+    pThis->mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32 = pThis->mCurrentRequestHandle;
+    pThis->mAttribute[ATTRIBUTE_GETSAMPLELENGTH].f64 =
+        static_cast<f64>(pThis->mCurrentRequestNumSamples) / pThis->mCurrentRequestSampleRate;
+    pThis->mAttribute[ATTRIBUTE_GETSAMPLEPOSITION].f64 =
+        static_cast<f64>(pThis->mCurrentRequestSamplesPlayed) / pThis->mCurrentRequestSampleRate;
 
-    if (request->numSamples == 0)
+    while (pRequestInternal->numSamples == 0)
     {
-        const u8 zeroScanMaxRequests = self->mMaxRequests;
-        do
-        {
-            index = AdvanceRequestIndex(index, zeroScanMaxRequests);
-            request = self->GetRequestInternal(index);
-            if (!self->IsRequestActive(request->state))
-                return;
-        }
-        while (request->numSamples == 0);
+        requestIndex = IncrementCircularIndex(requestIndex, pThis->mMaxRequests);
+        pRequestInternal = pThis->GetRequestInternal(requestIndex);
+        if (!pThis->IsRequestActive(pRequestInternal->state))
+            return;
     }
 
-    for (;;)
+    while (pThis->IsRequestActive(pRequestInternal->state) &&
+           pThis->mFeedDesc[pThis->mNextFeedSlotToFill].feedState == FEEDSTATE_FREE)
     {
-        if (!self->IsRequestActive(request->state))
-            return;
-        if (self->mFeedDesc[self->mNextFeedSlotToFill].feedState != FEEDSTATE_FREE)
-            return;
+        pRequestExternal = &pThis->mpRequestExternal[requestIndex];
+        if (pRequestExternal->streamHandle)
+            pRequestExternal->pStreamPool->SetStreamPriority(
+                pRequestExternal->streamHandle, pThis->mpVoice->mfPriority);
 
-        const u8 requestIndex = index;
-        RequestExternal &external = self->mpRequestExternal[requestIndex];
-        if (external.streamHandle != 0)
+        if (pRequestInternal->state == REQUESTSTATE_QUEUED)
         {
-            external.pStreamPool->SetStreamPriority(
-                external.streamHandle, self->mpVoice->mfPriority);
-        }
-
-        if (request->state == REQUESTSTATE_QUEUED)
-        {
-            if (!StartRequest(self, requestIndex))
+            if (!pThis->StartRequest(requestIndex))
                 return;
-            request->state = REQUESTSTATE_FEEDING;
-            if (external.codec == 3 && request->startTime == 0.0 &&
-                requestIndex == self->mCurrentRequest)
+            pRequestInternal->state = REQUESTSTATE_FEEDING;
+            if (pRequestExternal->codec == 3 && pRequestInternal->startTime == 0.0 &&
+                requestIndex == pThis->mCurrentRequest)
             {
-                request->startTime =
-                    self->mpSystemUseGetSystemAccessor->mfSystemTime +
-                    0.005333333333333333;
+                pRequestInternal->startTime = pThis->mpSystemUseGetSystemAccessor->mfSystemTime +
+                                              0.005333333333333333 /* 0x820B6460 */;
             }
         }
 
-        if (request->state == REQUESTSTATE_FEEDING &&
-            self->mFeedDesc[self->mNextFeedSlotToFill].feedState == FEEDSTATE_FREE)
+        if (pRequestInternal->state == REQUESTSTATE_FEEDING &&
+            pThis->mFeedDesc[pThis->mNextFeedSlotToFill].feedState == FEEDSTATE_FREE)
         {
-            if (external.numSamplesFed == request->loopStart)
+            if (pRequestExternal->numSamplesFed == pRequestInternal->loopStart)
             {
-                if (!HandleLoopStart(self, requestIndex))
+                if (!pThis->HandleLoopStart(requestIndex))
                     return;
-                continue;
             }
-            if (external.numSamplesFed == request->numSamples)
+            else if (pRequestExternal->numSamplesFed == pRequestInternal->numSamples)
             {
-                u8 finished;
-                if (!HandleSampleEnd(self, requestIndex, &finished))
+                bool requestCompleted;
+                if (!pThis->HandleSampleEnd(requestIndex, &requestCompleted))
                     return;
-                if (finished == 0)
-                    continue;
-                request->state = REQUESTSTATE_FEEDCOMPLETE;
+                if (requestCompleted)
+                {
+                    pRequestInternal->state = REQUESTSTATE_FEEDCOMPLETE;
+                    requestIndex = IncrementCircularIndex(requestIndex, pThis->mMaxRequests);
+                    if (requestIndex == pThis->mCurrentRequest)
+                        return;
+                    pRequestInternal = pThis->GetRequestInternal(requestIndex);
+                }
             }
             else
             {
-                if (!StreamNextChunk(self, requestIndex, 0, 0))
+                if (!pThis->StreamNextChunk(requestIndex, false, false))
                     return;
-                continue;
             }
         }
-
-        index = AdvanceRequestIndex(requestIndex, self->mMaxRequests);
-        if (index == self->mCurrentRequest)
-            return;
-        request = self->GetRequestInternal(index);
+        else
+        {
+            requestIndex = IncrementCircularIndex(requestIndex, pThis->mMaxRequests);
+            if (requestIndex == pThis->mCurrentRequest)
+                return;
+            pRequestInternal = pThis->GetRequestInternal(requestIndex);
+        }
     }
 }
+
+// The codec index to decoder guid table (ARTIST 0x82174578, eight entries).
+const SndPlayer1::DecoderIndexToGuidDesc SndPlayer1::sDecoderGuidLut[] = {
+    { 0x58617330u }, { 0x454C3330u }, { 0x50364230u }, { 0x45586D30u },
+    { 0x58617331u }, { 0x454C3331u }, { 0x4C333250u }, { 0x4C333253u }
+};
 
 static PlugInDescRunTime g_SndPlayer1Desc = {
     "SndPlayer1",

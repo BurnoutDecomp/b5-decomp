@@ -176,33 +176,6 @@ int SubMix::CreateInstanceHandler(Command *apCommand)
 }
 
 // -------------------------------------------------------------------------------------
-// EnumerateSubMixReset / EnumerateSubMix -- the by-name registry walk.
-//
-// Both were INLINED into Send::ConnectByNameHandler @0x82B9FF80 by the X360 build, so
-// neither has a standalone ARTIST address; their bodies ARE the decoded inline ranges
-// there (@0x82B9FFB4-B8 for the reset, @0x82B9FFFC-0x82BA0004 for the step). They are
-// bodied here because the state they walk is SubMix-owned, and Send_wL_01.cpp keeps its
-// own open-coded copy exactly where the console inlined it.
-// -------------------------------------------------------------------------------------
-void SubMix::EnumerateSubMixReset()
-{
-    spSubMixNextNode = sSubMixList.phead;
-}
-
-SubMix *SubMix::EnumerateSubMix()
-{
-    ListDNode *lpNode = spSubMixNextNode;
-    if (!lpNode)
-        return 0;
-    // Node-to-owner. The console's literal -0x2C is offsetof on the host, never the
-    // constant -- SubMix's leading members widen on LLP64.
-    SubMix *lpSubMix = reinterpret_cast<SubMix *>(
-        reinterpret_cast<char *>(lpNode) - offsetof(SubMix, mSubMixListNode));
-    spSubMixNextNode = lpNode->pnext;
-    return lpSubMix;
-}
-
-// -------------------------------------------------------------------------------------
 // Process @0x82B9C480 -- publish the bus.
 //
 // Everything that feeds this bus (the connected Sends and Routes) has already accumulated
@@ -232,40 +205,6 @@ BufferStatus SubMix::Process(PlugIn *plugIn, Mixer *mixer, bool)
 
     XMemSet(self->mpSubMixBuffer, 0, self->mOutputChannels * KI_FRAME_SAMPLES * sizeof(f32));
     return BUFFERSTATUS_AVAILABLE;
-}
-
-// -------------------------------------------------------------------------------------
-// ReleaseEvent @0x82BA0C18 -- vt[0], modelled here as the destructor (the Dac precedent).
-//
-// Three steps: drain every inbound connector (each Disconnect unlinks itself, so the loop
-// re-reads the head each time), unlink this bus from the global registry if it was ever
-// added, and free the accumulation buffer.
-// -------------------------------------------------------------------------------------
-void SubMix::ReleaseEvent()
-{
-    // Drain the inbound connector list without fold-back. The bus
-    // is going away, so there is nothing to fold the gains into.
-    while (SubMixConnector *lpConnector = GetSendListHead())
-        lpConnector->Disconnect();
-
-    if (mSubMixAdded)
-    {
-        // The full doubly-linked remove, guarded on being the head.
-        ListDNode *lpNode = &mSubMixListNode;
-        if (lpNode == sSubMixList.phead)
-            sSubMixList.phead = lpNode->pnext;
-        if (lpNode->pprev)
-            lpNode->pprev->pnext = lpNode->pnext;
-        if (lpNode->pnext)
-            lpNode->pnext->pprev = lpNode->pprev;
-    }
-
-    if (mpSubMixBuffer)
-        mpSystemUseGetSystemAccessor->Free(mpSubMixBuffer, 0);
-
-    // FAITHFUL: the console does NOT clear mpSubMixBuffer or mSubMixAdded after freeing
-    // and unlinking, so both are left stale. Clearing them would be safer but is behaviour
-    // the console does not have; documented rather than silently added.
 }
 
 } // namespace core

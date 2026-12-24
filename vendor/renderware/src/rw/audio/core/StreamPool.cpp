@@ -177,20 +177,6 @@ void StreamPool::ReleaseStream(StreamHandle apStreamHandle)
     }
 }
 
-// -------------------------------------------------------------------------------------
-// The vendor's two inline handle accessors. No ARTIST body of their own -- they are
-// inlined wherever used -- but they are the vendor's public surface for a StreamHandle.
-// -------------------------------------------------------------------------------------
-void StreamPool::SetStreamPriority(StreamHandle apStreamHandle, f32 afPriority)
-{
-    static_cast<StreamDesc *>(apStreamHandle)->priority = afPriority;
-}
-
-rw::core::filesys::Stream *StreamPool::GetRwCoreStream(StreamHandle apStreamHandle)
-{
-    return static_cast<StreamDesc *>(apStreamHandle)->pRwCoreStream;
-}
-
 } // namespace core
 } // namespace audio
 } // namespace rw

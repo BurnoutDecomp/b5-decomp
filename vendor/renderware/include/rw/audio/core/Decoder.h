@@ -193,9 +193,12 @@ public:
         if (iEnd == 0)
             return 0;
 
+        s32 iSamplesRemaining;
         if (ucIndex == mucRequestDecodeIndex)
-            return iEnd - miCurrentSampleOffset;
-        return iEnd - request.miStartSample;
+            iSamplesRemaining = iEnd - miCurrentSampleOffset;
+        else
+            iSamplesRemaining = iEnd - request.miStartSample;
+        return iSamplesRemaining;
     }
 
     // @0x82B67920 -- hand the decoder one more chunk to decode. Fills the request slot at

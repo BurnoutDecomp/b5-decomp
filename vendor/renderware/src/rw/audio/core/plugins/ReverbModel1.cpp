@@ -44,7 +44,8 @@
 #include "rw/audio/core/TimerManager.h"  // rw::audio::core::TimerManager::AddTimer
 #include "rw/audio/core/IFilter.h"       // rw::audio::core::IFilter (filter apply/reset install)
 
-#include <cmath>   // log10
+#include <cstddef>
+#include <math.h>
 #include <cstring> // memcpy / memset (the X360 XMemCpy / XMemSet)
 #include <new>     // placement new (DelayLine sub-object construction)
 
@@ -75,56 +76,18 @@ static PlugInDescRunTime KRV_ReverbModel1Desc = {
     0
 };
 
-// The full mixer frame is processed per Process call; the reverb targets a 48 kHz internal
-// rate (flt_820AA808) and its section maths use these fixed immediates.
-static const f32 KF_ZERO = 0.0f;                 // flt_82001CC0
-static const f32 KF_INTERNAL_RATE = 48000.0f;    // flt_820AA808
-static const f32 KF_COMB_MIX = 0.16666667f;      // flt_8206C7DC (1/6 comb sum)
-static const f32 KF_DECAY_FLOOR = 0.366f;        // flt_8217F380 (G2 decay-time floor)
+// 0x82170534. X360 audio PDB: ReverbModel1::G1_SAMPLERATES.
+const f32 ReverbModel1::G1_SAMPLERATES[3] = { 10000.0f, 25000.0f, 50000.0f };
 
-// -------------------------------------------------------------------------------------
-// Recovered rodata (idat big-endian dump from BURNOUT_X360_ARTIST.XEX; raw dump kept in
-// the workflow repo, scratchpad/waveE/ReverbModel1.rodata.txt).
-// -------------------------------------------------------------------------------------
-
-// flt_8217F374 -- metres -> seconds: 1/344.8 (the neighbouring rodata word 0x82170530
-// holds the 344.8 m/s speed-of-sound constant this is the reciprocal of).
-static const f32 KF_DIST_TO_SECONDS = 0.0029002321f;
-// flt_82109EE4 == 1/48000 -- the delay rate-scale for above-internal-rate output.
-static const f32 KF_INV_INTERNAL_RATE = 0.000020833333f;
-// flt_82013F90 -- the damping floor bias over the largest comb G1.
-static const f32 KF_DAMPING_EPSILON = 0.001f;
-// flt_82170534 / flt_82170538 / flt_8217053C -- the G1 sample-rate band edges.
-static const f32 KF_G1_RATE_LO  = 10000.0f;
-static const f32 KF_G1_RATE_MID = 25000.0f;
-static const f32 KF_G1_RATE_HI  = 50000.0f;
-// flt_8217F378 == 1/15000 (the 10k..25k band span), flt_8217F37C == 1/25000 (25k..50k).
-static const f32 KF_G1_INV_LO_SPAN = 0.000066666667f;
-static const f32 KF_G1_INV_HI_SPAN = 0.000039999999f;
-
-// flt_82170540[9] -- the comb reflection-distance knots (metres, 0..100 in 12.5 steps)
-// the G1 interpolation walks; CalculateCombDistances clamps every distance to <= 100.
-static const f32 KF_G1_DISTANCE_KNOTS[9] = {
-    0.0f, 12.5f, 25.0f, 37.5f, 50.0f, 62.5f, 75.0f, 87.5f, 100.0f
-};
-
-// unk_82170564 -- the G1 gain knot rows, one row per band edge (row0 = 10 kHz,
-// row1 = 25 kHz, row2 = 50 kHz), 9 gain knots per distance knot. The on-image row
-// stride is 0x48 (18 f32): each of the first two rows carries its 9 gains followed by
-// a repeat of the 9 distance knots; the last row carries only its 9 gains (the
-// "ReverbModel1" descriptor strings begin at 0x82170618, ending the table). The
-// asm indexes rows at +0x48*band and the next row at +0x48 more, so the 18-float
-// stride (KI_G1_ROW_STRIDE) is load-bearing and the flat 45-entry image is kept.
-enum { KI_G1_ROW_STRIDE = 18 };
-static const f32 KF_G1_GAIN_ROWS[45] = {
-    // row 0 (10 kHz): gains, then the distance-knot echo
-    0.0f, 0.03f, 0.07f, 0.11f, 0.14f, 0.16f, 0.18f, 0.22f, 0.24f,
-    0.0f, 12.5f, 25.0f, 37.5f, 50.0f, 62.5f, 75.0f, 87.5f, 100.0f,
-    // row 1 (25 kHz): gains, then the distance-knot echo
-    0.0f, 0.12f, 0.23f, 0.3f, 0.35f, 0.4f, 0.43f, 0.46f, 0.5f,
-    0.0f, 12.5f, 25.0f, 37.5f, 50.0f, 62.5f, 75.0f, 87.5f, 100.0f,
-    // row 2 (50 kHz): gains only (the table ends here)
-    0.0f, 0.31f, 0.45f, 0.53f, 0.57f, 0.61f, 0.64f, 0.67f, 0.7f
+// 0x82170540. X360 audio PDB: ReverbModel1::mG1Values[3][2][9]; per sample rate the distances,
+// then the gain at each distance.
+const f32 ReverbModel1::mG1Values[3][2][9] = {
+    { { 0.0f, 12.5f, 25.0f, 37.5f, 50.0f, 62.5f, 75.0f, 87.5f, 100.0f },
+      { 0.0f, 0.03f, 0.07f, 0.11f, 0.14f, 0.16f, 0.18f, 0.22f, 0.24f } },
+    { { 0.0f, 12.5f, 25.0f, 37.5f, 50.0f, 62.5f, 75.0f, 87.5f, 100.0f },
+      { 0.0f, 0.12f, 0.23f, 0.3f, 0.35f, 0.4f, 0.43f, 0.46f, 0.5f } },
+    { { 0.0f, 12.5f, 25.0f, 37.5f, 50.0f, 62.5f, 75.0f, 87.5f, 100.0f },
+      { 0.0f, 0.31f, 0.45f, 0.53f, 0.57f, 0.61f, 0.64f, 0.67f, 0.7f } }
 };
 
 // flt_82170638[1652] -- the comb delay quantisation table: the primes 2..13999, in
@@ -133,8 +96,8 @@ static const f32 KF_G1_GAIN_ROWS[45] = {
 // sections) and rounds each computed delay UP to the next prime strictly greater than
 // it. The table ends at 0x82172008 (the "ATTRIBUTE_SETREVERBTIME" string), observed in
 // the image; the asm's bound check is the matching index bound 1652 (0x674).
-enum { KI_COMB_DELAY_TABLE_COUNT = 1652 };
-static const f32 KF_COMB_DELAY_TABLE[KI_COMB_DELAY_TABLE_COUNT] = {
+enum { NUM_PRIMES_TO_14000 = 1652 };
+const f32 ReverbModel1::mPrimesTo14000[NUM_PRIMES_TO_14000] = {
     2.0f, 3.0f, 5.0f, 7.0f, 11.0f, 13.0f, 17.0f, 19.0f, 23.0f, 29.0f,
     31.0f, 37.0f, 41.0f, 43.0f, 47.0f, 53.0f, 59.0f, 61.0f, 67.0f, 71.0f,
     73.0f, 79.0f, 83.0f, 89.0f, 97.0f, 101.0f, 103.0f, 107.0f, 109.0f, 113.0f,
@@ -329,32 +292,13 @@ char **ReverbModel1::GetPlugInDescRunTime()
 }
 
 // -------------------------------------------------------------------------------------
-// GetPpuTicksEvent @0x82B9E9D8 -- the CPU cycles the last timer callback took (the timer's
-// recorded tick count). lwz r3, 0x14C(r3) == mTimer.mCpuTicks (mTimer @+0x13C, +0x10).
-// -------------------------------------------------------------------------------------
-unsigned int ReverbModel1::GetPpuTicksEvent() const
-{
-    return mTimer.mCpuTicks;
-}
-
-// ARTIST 0x82B9E938 constructs the filter, delay-line and timer members in
-// declaration order. The deleting destructor at 0x82B9EA48 releases the
-// embedded delay-line members through their ordinary destructors.
-ReverbModel1::ReverbModel1()
-{
-}
-
-// -------------------------------------------------------------------------------------
 // CalculateCombDistances @0x82B9AE30 -- map the room-size attribute (clamped to [2, 83.3])
 // to the six comb reflection distances. The nearest wall is 0.8*room; the farthest is
 // 1.5*that (capped at 100, which pins the room to its max and the near tap to 66.67), and
 // the middle four taps are linearly spaced across the [near, far] span in 0.2 steps.
 // -------------------------------------------------------------------------------------
-int ReverbModel1::CalculateCombDistances(ReverbModel1 *self, f32 *pRoomSize,
-                                         f32 *pCombDistances)
+int ReverbModel1::CalculateCombDistances(f32 *pRoomSize, f32 *pCombDistances)
 {
-    (void)self; // `this` is passed (r3) but unused by the body
-
     if (*pRoomSize > 83.300003f)
         *pRoomSize = 83.300003f;
     else if (*pRoomSize < 2.0f)
@@ -382,165 +326,107 @@ int ReverbModel1::CalculateCombDistances(ReverbModel1 *self, f32 *pRoomSize,
     return 1;
 }
 
-// -------------------------------------------------------------------------------------
-// CalculateCombDelays @0x82B9AEE0 -- quantise the six comb reflection distances into
-// integer delay lengths.
-//
-// Each distance is turned into a delay in samples (metres -> seconds -> samples) and then
-// rounded UP to the first entry of the prime table strictly greater than it. The table
-// index PERSISTS across the six sections (the distances are ascending, so the scan sweeps
-// the table once and every section lands on a DIFFERENT prime -- the mutually-prime comb
-// delays that keep the reflections from coinciding). Above the 48 kHz internal rate the
-// delays are computed at 48 kHz and then scaled by rate/48000.
-//
-// `self` is passed (r3) but unused by the body. Only pCombDelays[5] is pre-zeroed; when the
-// scan runs off the end of the table the section keeps whatever it already held (faithful --
-// the asm simply skips the store).
-// -------------------------------------------------------------------------------------
-int ReverbModel1::CalculateCombDelays(ReverbModel1 *self, f64 sampleRate,
-                                      const f32 *pCombDistances, s32 *pCombDelays)
+// 0x82B9AEE0. Each distance becomes the first prime above its delay, so no two combs share one.
+int ReverbModel1::CalculateCombDelays(const f32 *combDistances, int *combDelays, f32 sampleRate)
 {
-    (void)self; // `this` is passed (r3) but unused by the body
+    int primeIndex = 0;
+    combDelays[5] = 0;
 
-    pCombDelays[5] = 0; // stw r11(0), 0x14(r5) at entry -- the only pre-zeroed section
-
-    s32 tableIndex = 0; // r11 -- persists across the six sections
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 6; i++)
     {
-        // Above 48 kHz the delay is computed at the internal rate and scaled afterwards.
-        f64 rate;      // f0
-        f32 rateScale; // f13
-        if (sampleRate > KF_INTERNAL_RATE)
+        f32 delay = combDistances[i] * 0.0029002321f /* 0x8217F374, 1 / 344.8 */;
+        f32 rate;
+        f32 scale;
+        if (sampleRate > 48000.0f /* 0x820AA808 */)
         {
-            rate = KF_INTERNAL_RATE;
-            rateScale = static_cast<f32>(sampleRate * KF_INV_INTERNAL_RATE);
+            rate = 48000.0f /* 0x820AA808 */;
+            scale = sampleRate * 0.000020833333f /* 0x82109EE4, 1 / 48000 */;
         }
         else
         {
             rate = sampleRate;
-            rateScale = 1.0f;
+            scale = 1.0f;
         }
+        delay = rate * delay;
 
-        const f32 delay = static_cast<f32>(rate * (pCombDistances[i] * KF_DIST_TO_SECONDS));
-
-        if (tableIndex < KI_COMB_DELAY_TABLE_COUNT)
+        for (; primeIndex < NUM_PRIMES_TO_14000; primeIndex++)
         {
-            // Walk to the first prime strictly greater than the computed delay; the bound is
-            // re-tested after every step, and an exhausted table skips the store.
-            while (tableIndex < KI_COMB_DELAY_TABLE_COUNT
-                   && KF_COMB_DELAY_TABLE[tableIndex] <= delay)
+            if (mPrimesTo14000[primeIndex] > delay)
             {
-                ++tableIndex;
+                combDelays[i] = static_cast<int>(mPrimesTo14000[primeIndex]);
+                primeIndex++;
+                break;
             }
-            if (tableIndex < KI_COMB_DELAY_TABLE_COUNT)
-                pCombDelays[i] = static_cast<s32>(KF_COMB_DELAY_TABLE[tableIndex++]); // fctiwz
         }
 
-        if (rateScale > 1.0f)
-            pCombDelays[i] = static_cast<s32>(static_cast<f32>(pCombDelays[i]) * rateScale);
+        if (scale > 1.0f)
+            combDelays[i] = static_cast<int>(static_cast<f32>(combDelays[i]) * scale);
     }
     return 1;
 }
 
-// -------------------------------------------------------------------------------------
-// CalculateG1Values @0x82B9AFD0 -- the six comb decay gains.
-//
-// The gain knot rows are tabulated per sample-rate band (10 k / 25 k / 50 kHz); the rate is
-// clamped into its band and the two bracketing rows are blended into a nine-entry gain
-// frame. Each comb distance is then located between two distance knots and its gain read by
-// linear interpolation across that span.
-//
-// The blended frame is built as ONE contiguous 18-float stack frame -- the nine distance
-// knots followed by the nine blended gains -- and the asm's knot scan is UNGUARDED (it walks
-// forward until a knot is >= the distance and would read into the gain half if it ever ran
-// off the end). CalculateCombDistances clamps every distance to <= 100 == the last knot, so
-// the scan always stops inside the knot half; the adjacency is reproduced (a single array),
-// and NO bound check is added, exactly as the asm has none.
-//
-// Finally, if the damping attribute has moved since the last configure, it is floored just
-// above the largest comb gain and every comb section is reset / re-sized / re-primed, its
-// gain divided down by the (possibly just-floored) damping.
-// -------------------------------------------------------------------------------------
-int ReverbModel1::CalculateG1Values(ReverbModel1 *self, f32 *pCombG1, f64 sampleRate)
+// 0x82B9AFD0. The gain rows are blended for the sample rate, then read at each comb's distance.
+int ReverbModel1::CalculateG1Values(f32 *combG1Values, f32 sampleRate)
 {
-    // ---- band select: clamp the rate into its band and derive the blend fraction --------
-    f64 clamped; // f0 -- the rate clamped into the band being interpolated over
-    s32 band;    // r31 -- the lower gain row of the band
-    f32 edge;    // f12 / f13 -- the band's upper rate knot
-    f32 invSpan; // f0 -- the reciprocal of the band's rate span
-    if (sampleRate >= KF_G1_RATE_HI)
+    int rateIndex;
+    f32 rate;
+    f32 fraction;
+
+    if (sampleRate >= G1_SAMPLERATES[2])
+        rate = G1_SAMPLERATES[2];
+    else if (sampleRate <= G1_SAMPLERATES[0])
+        rate = G1_SAMPLERATES[0];
+    else
+        rate = sampleRate;
+
+    if (rate <= G1_SAMPLERATES[1])
     {
-        clamped = KF_G1_RATE_HI;
-        band    = 1;
-        edge    = KF_G1_RATE_HI;
-        invSpan = KF_G1_INV_HI_SPAN;
-    }
-    else if (sampleRate > KF_G1_RATE_MID)
-    {
-        clamped = sampleRate;
-        band    = 1;
-        edge    = KF_G1_RATE_HI;
-        invSpan = KF_G1_INV_HI_SPAN;
+        rateIndex = 0;
+        fraction = (G1_SAMPLERATES[1] - rate) * 0.000066666667f /* 0x8217F378, 1 / 15000 */;
     }
     else
     {
-        clamped = (sampleRate > KF_G1_RATE_LO) ? sampleRate : static_cast<f64>(KF_G1_RATE_LO);
-        band    = 0;
-        edge    = KF_G1_RATE_MID;
-        invSpan = KF_G1_INV_LO_SPAN;
-    }
-    const f32 frac = static_cast<f32>(edge - clamped) * invSpan; // f31 -- weight of the LOW row
-    const f32 w    = 1.0f - frac;                                // f29 -- weight of the HIGH row
-
-    // ---- build the interpolation frame: knots [0..8] then blended gains [9..17] ---------
-    // The two halves are ONE contiguous frame on the X360 stack (var_A0 .. var_A0+0x44) and
-    // that adjacency is what the unguarded scan below relies on -- keep them in one array.
-    f32 lTable[18];
-    lTable[0] = KF_ZERO;         // stfs flt_82001CC0
-    memset(&lTable[1], 0, 0x44); // XMemSet -- the asm's 68-byte clear (every word is
-                                 // overwritten by the loop below; reproduced as-is)
-
-    const f32 *pLowRow = &KF_G1_GAIN_ROWS[KI_G1_ROW_STRIDE * band]; // r10
-    for (int k = 0; k < 9; ++k)
-    {
-        lTable[k]     = KF_G1_DISTANCE_KNOTS[k];
-        lTable[9 + k] = pLowRow[KI_G1_ROW_STRIDE + k] * w + pLowRow[k] * frac; // fmadds
+        rateIndex = 1;
+        fraction = (G1_SAMPLERATES[2] - rate) * 0.000039999999f /* 0x8217F37C, 1 / 25000 */;
     }
 
-    // ---- per-section interpolation ------------------------------------------------------
-    const f32 invStep = 1.0f / (lTable[1] - lTable[0]); // fdivs (== 1/12.5)
-    for (int i = 0; i < 6; ++i)
+    const f32 inverseFraction = 1.0f - fraction;
+    f32 g1Values[2][9] = { 0.0f };
+    for (int j = 0; j < 9; j++)
     {
-        const f32 dist = self->mfCombDistances[i];
+        g1Values[0][j] = mG1Values[0][0][j];
+        g1Values[1][j] = mG1Values[rateIndex][1][j] * fraction +
+                         mG1Values[rateIndex + 1][1][j] * inverseFraction;
+    }
 
-        // Walk to the first knot at or above the distance (unguarded, as in the asm).
-        s32  idx   = 0;    // r11
-        bool found = false; // r6
-        do
+    const f32 inverseStep = 1.0f / (g1Values[0][1] - g1Values[0][0]);
+    for (int i = 0; i < 6; i++)
+    {
+        const f32 distance = mfCombDistances[i];
+        int j = 0;
+        int found = 0;
+        while (found == 0)
         {
-            ++idx;
-            if (dist <= lTable[idx])
-                found = true;
-        } while (!found);
-
-        const f32 t = (lTable[idx] - dist) * invStep;
-        pCombG1[i] = lTable[9 + idx] * (1.0f - t) + lTable[8 + idx] * t;
+            j++;
+            if (distance <= g1Values[0][j])
+                found = 1;
+        }
+        fraction = (g1Values[0][j] - distance) * inverseStep;
+        combG1Values[i] = g1Values[1][j - 1] * fraction + g1Values[1][j] * (1.0f - fraction);
     }
 
-    // ---- damping epilogue ---------------------------------------------------------------
-    if (self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != self->mfLastDamping)
+    if (mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != mfLastDamping)
     {
-        // Floor the damping just above the largest comb gain so the loop stays stable.
-        const f32 dampingFloor = pCombG1[5] + KF_DAMPING_EPSILON;
-        if (self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 < dampingFloor)
-            self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 = dampingFloor;
+        const f32 minimumBrightness = combG1Values[5] + 0.001f /* 0x82013F90 */;
+        if (mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 < minimumBrightness)
+            mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 = minimumBrightness;
 
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < 6; i++)
         {
-            CombFilter::CombFilterResetFunc(&self->mComb[i]);
-            self->mCombDelay[i].Resize(self->miCombDelays[i] + 3); // return ignored (asm)
-            self->mCombDelay[i].Reset(self->miCombDelays[i] + 1);
-            pCombG1[i] = pCombG1[i] / self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32; // damping re-read every iteration
+            CombFilter::CombFilterResetFunc(&mComb[i]);
+            mCombDelay[i].Resize(miCombDelays[i] + 3);
+            mCombDelay[i].Reset(miCombDelays[i] + 1);
+            combG1Values[i] = combG1Values[i] / mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32;
         }
     }
     return 1;
@@ -552,128 +438,109 @@ int ReverbModel1::CalculateG1Values(ReverbModel1 *self, f32 *pCombG1, f64 sample
 // -------------------------------------------------------------------------------------
 int ReverbModel1::CalculateG2Values(f32 *pCombG2)
 {
-    if (mAttribute[ATTRIBUTE_SETREVERBTIME].f32 < KF_DECAY_FLOOR)
-        mAttribute[ATTRIBUTE_SETREVERBTIME].f32 = KF_DECAY_FLOOR;
+    if (mAttribute[ATTRIBUTE_SETREVERBTIME].f32 < 0.366f /* 0x8217F380 */)
+        mAttribute[ATTRIBUTE_SETREVERBTIME].f32 = 0.366f;
 
-    const f32 damp = 1.0f - (KF_DECAY_FLOOR / mAttribute[ATTRIBUTE_SETREVERBTIME].f32); // v5
+    const f32 damp = 1.0f - (0.366f / mAttribute[ATTRIBUTE_SETREVERBTIME].f32); // v5
     for (int i = 0; i < 6; ++i)
         pCombG2[i] = (1.0f - mfCombG1[i]) * damp;
     return 1;
 }
 
-// -------------------------------------------------------------------------------------
-// ConfigureModel @0x82BA3A10 -- (re)build the reverb network. Depending on which attribute
-// changed since the last configure, recompute the comb distances / delays / gains, re-tune
-// and re-size every comb section, then (unless only a live-parameter tweak) rebuild the
-// all-pass network from the reverb mode, and finally latch the applied state and refresh the
-// latency. Returns 0 if any delay-line resize fails, else 1.
-// -------------------------------------------------------------------------------------
-int ReverbModel1::ConfigureModel(ReverbModel1 *self, System *pSystem)
+// 0x82BA3A10
+int ReverbModel1::ConfigureModel(System *)
 {
-    (void)pSystem; // passed (r4 = mpSystemUseGetSystemAccessor) but unused by the body
+    int spaceSizeChanged = 0;
+    int sampleRateChanged = 0;
 
-    bool recomputedRoom = false; // v2 -- the room size changed (comb geometry rebuilt)
-    bool recomputedRate = false; // v3 -- the sample rate changed (delays rebuilt)
-
-    if (self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32 != self->mfLastRoomSize)
+    if (mAttribute[ATTRIBUTE_SETSPACESIZE].f32 != mfLastRoomSize)
     {
-        CalculateCombDistances(self, &self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32, self->mfCombDistances);
-        CalculateCombDelays(self, KF_INTERNAL_RATE, self->mfCombDistances, self->miCombDelays);
-        CalculateG1Values(self, self->mfCombG1, KF_INTERNAL_RATE);
-        self->CalculateG2Values(self->mfCombG2);
-        recomputedRoom = true;
+        CalculateCombDistances(&mAttribute[ATTRIBUTE_SETSPACESIZE].f32, mfCombDistances);
+        CalculateCombDelays(mfCombDistances, miCombDelays, 48000.0f /* 0x820AA808 */);
+        CalculateG1Values(mfCombG1, 48000.0f /* 0x820AA808 */);
+        CalculateG2Values(mfCombG2);
+        spaceSizeChanged = 1;
     }
-    else if (self->mfLastSampleRate != KF_INTERNAL_RATE)
+    else if (mfLastSampleRate != 48000.0f /* 0x820AA808 */)
     {
-        CalculateCombDelays(self, KF_INTERNAL_RATE, self->mfCombDistances, self->miCombDelays);
-        CalculateG1Values(self, self->mfCombG1, KF_INTERNAL_RATE);
-        self->CalculateG2Values(self->mfCombG2);
-        recomputedRate = true;
+        CalculateCombDelays(mfCombDistances, miCombDelays, 48000.0f /* 0x820AA808 */);
+        CalculateG1Values(mfCombG1, 48000.0f /* 0x820AA808 */);
+        CalculateG2Values(mfCombG2);
+        sampleRateChanged = 1;
+    }
+    else if (mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != mfLastDamping)
+    {
+        CalculateG1Values(mfCombG1, 48000.0f /* 0x820AA808 */);
+        CalculateG2Values(mfCombG2);
     }
     else
     {
-        if (self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != self->mfLastDamping)
-            CalculateG1Values(self, self->mfCombG1, KF_INTERNAL_RATE);
-        self->CalculateG2Values(self->mfCombG2);
+        CalculateG2Values(mfCombG2);
     }
 
-    // Re-tune every comb section and, when its target delay changed, re-size + re-prime it.
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 6; i++)
     {
-        CombFilter::SetGains(&self->mComb[i], -self->mfCombG1[i], -self->mfCombG2[i],
-                             -self->mfCombG1[i], KF_COMB_MIX);
-        if (self->mCombDelay[i].miReadPosition != self->miCombDelays[i] + 1)
+        const int maxDelay = miCombDelays[i] + 3;
+        CombFilter::SetGains(&mComb[i], -mfCombG1[i], -mfCombG2[i], -mfCombG1[i], 0.16666667f /* 0x8206C7DC */);
+        if (mCombDelay[i].miReadPosition != miCombDelays[i] + 1)
         {
-            if (!self->mCombDelay[i].Resize(self->miCombDelays[i] + 3))
-                return 0;
-            self->mCombDelay[i].Reset(self->miCombDelays[i] + 1);
+            if (!mCombDelay[i].Resize(maxDelay))
+                goto abort;
+            mCombDelay[i].Reset(miCombDelays[i] + 1);
         }
     }
 
-    if (self->mbAllPassConfigured && !recomputedRate)
+    if (!mbAllPassConfigured || sampleRateChanged == 1)
     {
-        // Network already sized: on a geometry change just re-prime the existing lines.
-        if (recomputedRoom)
+        if (mOutputChannels == 1)
         {
-            for (int i = 0; i < self->mbAllPassCount; ++i)
-                self->mAllPassDelay[i].Reset(self->miAllPassDelaySamples[i]);
+            mbAllPassCount = 1;
+            mfAllPassGain[0] = 0.7f; // 0x8216F8EC
+            miAllPassDelaySamples[0] = 288;
         }
-    }
-    else
-    {
-        // Size the all-pass network from the reverb mode (1 / 2|4 / other).
-        f32 gain0; // v17 -- section-0 gain, shared as the base of the gain array
-        const u8 mode = self->mOutputChannels;
-        if (mode == 1)
+        else if (mOutputChannels == 2 || mOutputChannels == 4)
         {
-            self->mbAllPassCount = 1;
-            self->miAllPassDelaySamples[0] = 288;
-            gain0 = 0.7f;
+            mbAllPassCount = 2;
+            mfAllPassGain[0] = 0.63f; // 0x82109E88
+            mfAllPassGain[1] = 0.77777779f; // 0x8217F5B0
+            miAllPassDelaySamples[0] = 320;
+            miAllPassDelaySamples[1] = 259;
         }
         else
         {
-            u8  count;  // v18
-            f32 gain1;  // v19 -- section-1 gain
-            if (mode == 2 || mode == 4)
-            {
-                count = 2;
-                gain0 = 0.63f;
-                gain1 = 0.77777779f;
-                self->miAllPassDelaySamples[1] = 259;
-            }
-            else
-            {
-                count = 3;
-                gain0 = 0.63f;
-                self->miAllPassDelaySamples[1] = 288;
-                self->miAllPassDelaySamples[2] = 259;
-                gain1 = 0.7f;
-                self->mfAllPassGain[2] = 0.77777779f;
-            }
-            self->mfAllPassGain[1] = gain1;
-            self->mbAllPassCount = count;
-            self->miAllPassDelaySamples[0] = 320;
+            mbAllPassCount = 3;
+            mfAllPassGain[0] = 0.63f; // 0x82109E88
+            mfAllPassGain[1] = 0.7f; // 0x8216F8EC
+            mfAllPassGain[2] = 0.77777779f; // 0x8217F5B0
+            miAllPassDelaySamples[0] = 320;
+            miAllPassDelaySamples[1] = 288;
+            miAllPassDelaySamples[2] = 259;
         }
-        self->mfAllPassGain[0] = gain0;
 
-        for (int i = 0; i < self->mbAllPassCount; ++i)
+        for (int i = 0; i < mbAllPassCount; i++)
         {
-            AllPassFilter::SetGains(&self->mAllPass[i], self->mfAllPassGain[i],
-                                    self->mfAllPassMixGain);
-            if (!self->mAllPassDelay[i].Resize(self->miAllPassDelaySamples[i] + 2))
-                return 0;
-            self->mAllPassDelay[i].Reset(self->miAllPassDelaySamples[i]);
+            AllPassFilter::SetGains(&mAllPass[i], mfAllPassGain[i], mfAllPassMixGain);
+            if (!mAllPassDelay[i].Resize(miAllPassDelaySamples[i] + 2))
+                goto abort;
+            mAllPassDelay[i].Reset(miAllPassDelaySamples[i]);
         }
-        self->mbAllPassConfigured = 1;
+        mbAllPassConfigured = 1;
+    }
+    else if (spaceSizeChanged)
+    {
+        for (int i = 0; i < mbAllPassCount; i++)
+            mAllPassDelay[i].Reset(miAllPassDelaySamples[i]);
     }
 
-    // Latch the applied attribute snapshot and refresh the reverb latency.
-    self->mfLastDecayTime  = self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32;
-    self->mfLastRoomSize   = self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32;
-    self->mfLastDamping    = self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32;
-    self->mfLastSampleRate = KF_INTERNAL_RATE;
-    self->UpdateLatencyAndDecay();
+    mfLastDecayTime = mAttribute[ATTRIBUTE_SETREVERBTIME].f32;
+    mfLastRoomSize = mAttribute[ATTRIBUTE_SETSPACESIZE].f32;
+    mfLastDamping = mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32;
+    mfLastSampleRate = 48000.0f /* 0x820AA808 */;
+    UpdateLatencyAndDecay();
     return 1;
+
+abort:
+    return 0;
 }
 
 // -------------------------------------------------------------------------------------
@@ -712,34 +579,32 @@ void ReverbModel1::UpdateLatencyAndDecay()
     mDecaySamples = newDecay;
 }
 
-// -------------------------------------------------------------------------------------
-// RwacTimerClient @0x82BA5720 -- the per-frame timer callback. While the reverb is active it
-// reconfigures the network whenever a cached attribute (reverb time / room / damping) or the
-// sample rate diverges from the applied snapshot; on the frame the reverb time drops to zero
-// it flushes every comb / all-pass delay line and clears the comb loop state.
-// -------------------------------------------------------------------------------------
-void ReverbModel1::RwacTimerClient(void *context, f32)
+// 0x82BA5720. A zero reverb time clears the lines once; any other change reconfigures the model.
+void ReverbModel1::RwacTimerClient(void *pContext, f32)
 {
-    ReverbModel1 *self = static_cast<ReverbModel1 *>(context);
-    if (self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 > 0.0f)
+    ReverbModel1 *pThis = static_cast<ReverbModel1 *>(pContext);
+    if (pThis->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 <= 0.0f)
     {
-        if (self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 != self->mfLastDecayTime
-            || self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32 != self->mfLastRoomSize
-            || self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != self->mfLastDamping
-            || self->mfLastSampleRate != KF_INTERNAL_RATE)
+        if (pThis->mfLastDecayTime > 0.0f)
         {
-            ConfigureModel(self, self->mpSystemUseGetSystemAccessor);
+            for (int i = 0; i < 6; i++)
+            {
+                pThis->mCombDelay[i].Reset(pThis->miCombDelays[i] + 1);
+                CombFilter::CombFilterResetFunc(&pThis->mComb[i]);
+            }
+            for (int i = 0; i < pThis->mbAllPassCount; i++)
+                pThis->mAllPassDelay[i].Reset(pThis->miAllPassDelaySamples[i]);
         }
     }
-    else if (self->mfLastDecayTime > 0.0f)
+    else
     {
-        for (int i = 0; i < 6; ++i)
+        if (pThis->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 != pThis->mfLastDecayTime ||
+            pThis->mAttribute[ATTRIBUTE_SETSPACESIZE].f32 != pThis->mfLastRoomSize ||
+            pThis->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != pThis->mfLastDamping ||
+            pThis->mfLastSampleRate != 48000.0f /* 0x820AA808 */)
         {
-            self->mCombDelay[i].Reset(self->miCombDelays[i] + 1);
-            CombFilter::CombFilterResetFunc(&self->mComb[i]);
+            pThis->ConfigureModel(pThis->mpSystemUseGetSystemAccessor);
         }
-        for (int i = 0; i < self->mbAllPassCount; ++i)
-            self->mAllPassDelay[i].Reset(self->miAllPassDelaySamples[i]);
     }
 }
 
@@ -807,7 +672,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
         self->mAllPassDelay[i].SetLocalBuffer(pLocalBuffer, KI_REVERB_SCRATCH_SAMPLES);
     }
 
-    if (!(self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 > KF_ZERO))
+    if (!(self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 > 0.0f))
     {
         // Reverb time has fallen to zero: silence every channel of the frame's src buffer.
         for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
@@ -869,67 +734,58 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
     return BUFFERSTATUS_AVAILABLE;
 }
 
-// -------------------------------------------------------------------------------------
-// CreateInstance @0x82BA67F8 -- placement-init a ReverbModel1 over `self`.
-//
-// Initialize<ReverbModel1>(self, 0x28) constructs the plug-in and bases its attribute table
-// at self+0x28 (mAttribute[ATTRIBUTE_SETREVERBTIME].f32); the template is PlugIn's (plugin.h).
-//
-// Then the reverb sets its own defaults, sizes each comb / all-pass delay line from the
-// section's read-length (miMode), computes the shared all-pass mix gain, and registers the
-// per-frame reconfigure timer. Returns 0 if the timer registration fails, else 1.
-// -------------------------------------------------------------------------------------
-bool ReverbModel1::CreateInstance(PlugIn* instance, void* /*context*/)
+// X360 audio PDB: ReverbModel1::CalculateNumAllPasses, inlined at 0x82BA681C..0x82BA6844.
+inline int ReverbModel1::CalculateNumAllPasses(int outputChannels)
 {
-    ReverbModel1* self = static_cast<ReverbModel1*>(instance);
-    // Reference plugin.h:1776 Initialize<T>: placement construction and the attribute table at +0x28
-    // (ARTIST li r4,0x28; bl PlugIn::Initialize<ReverbModel1> 0x82BA15A0, which calls the out-of-line ctor 0x82B9E938).
-    Initialize(self, offsetof(ReverbModel1, mAttribute));
-
-    self->mbTimerAdded = 0;
-
-    // The all-pass section count follows the reverb mode (1 / 2|4 / other).
-    const u8 mode = self->mOutputChannels;
-    u8 allPassCount;
-    if (mode == 1)
-        allPassCount = 1;
-    else if (mode == 2 || mode == 4)
-        allPassCount = 2;
+    if (outputChannels == 1)
+        return 1;
+    else if (outputChannels == 2 || outputChannels == 4)
+        return 2;
     else
-        allPassCount = 3;
-    self->mbAllPassCount = allPassCount;
+        return 3;
+}
 
-    // Attribute / cache defaults.
-    self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32      = KF_ZERO;   // reverb off until an attribute drives it
-    self->mfLastDecayTime  = KF_ZERO;
-    self->mfLastSampleRate = KF_ZERO;
-    self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32       = 15.0f;     // flt_820047C4
-    self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32        = 1.0f;      // flt_82001C98
-    self->mfLastDamping    = 1.0f;
+// 0x82BA67F8
+bool ReverbModel1::CreateInstance(PlugIn *pPlugIn, void *)
+{
+    ReverbModel1 *pThis = static_cast<ReverbModel1 *>(pPlugIn);
+    f32 numReverbChannels;
+    Initialize<ReverbModel1>(pThis, offsetof(ReverbModel1, mAttribute));
 
-    // Size each delay line from its section's read-length descriptor (miMode).
-    for (int i = 0; i < 6; ++i)
-        self->mCombDelay[i].Init(1, 0, self->mComb[i].miReadLength);
-    for (int i = 0; i < allPassCount; ++i)
-        self->mAllPassDelay[i].Init(1, 0, self->mAllPass[i].miReadLength);
+    pThis->mbTimerAdded = 0;
+    const int numAllPasses = CalculateNumAllPasses(pThis->mOutputChannels);
+    pThis->mbAllPassCount = static_cast<u8>(numAllPasses);
 
-    // Shared all-pass mix gain = 2 / (mode>4 ? mode-1 : mode).
-    const s32 modeS = self->mOutputChannels;
-    const f32 denom = (modeS > 4) ? static_cast<f32>(modeS - 1) : static_cast<f32>(modeS);
-    self->mbAllPassConfigured = 0;
-    self->mfAllPassMixGain = 2.0f / denom; // flt_82001D9C == 2.0
+    pThis->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 = 0.0f;
+    pThis->mfLastDecayTime = 0.0f;
+    pThis->mfLastSampleRate = 0.0f;
+    pThis->mAttribute[ATTRIBUTE_SETSPACESIZE].f32 = 15.0f; // 0x820047C4
+    pThis->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 = 1.0f;
+    pThis->mfLastDamping = 1.0f;
 
-    // Register the per-frame reconfigure timer on the System's TimerManager (collection 1).
-    System *pSystem = self->mpSystemUseGetSystemAccessor;
-    if (pSystem->mTimerManager.AddTimer(
-            &self->mTimer, &ReverbModel1::RwacTimerClient, self, "ReverbModel1",
+    for (int i = 0; i < 6; i++)
+        pThis->mCombDelay[i].Init(1, 0, pThis->mComb[i].miReadLength);
+    for (int i = 0; i < numAllPasses; i++)
+        pThis->mAllPassDelay[i].Init(1, 0, pThis->mAllPass[i].miReadLength);
+
+    if (pThis->mOutputChannels <= 4)
+        numReverbChannels = static_cast<f32>(pThis->mOutputChannels);
+    else
+        numReverbChannels = static_cast<f32>(pThis->mOutputChannels) - 1.0f;
+
+    pThis->mbAllPassConfigured = 0;
+    pThis->mfAllPassMixGain = 2.0f / numReverbChannels;
+
+    if (pThis->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+            &pThis->mTimer, &ReverbModel1::RwacTimerClient, pThis, "ReverbModel1",
             TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
-    {
-        return false;
-    }
+        goto abort;
 
-    self->mbTimerAdded = 1;
+    pThis->mbTimerAdded = 1;
     return true;
+
+abort:
+    return false;
 }
 
 } // namespace core

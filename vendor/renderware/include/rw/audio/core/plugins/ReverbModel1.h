@@ -84,19 +84,15 @@ public:
     // ---- factory / v-table surface ----
     static int           GetSize();                                         // @0x82B9ADA8 -> 1088
     static char        **GetPlugInDescRunTime();                            // @0x82B9AD98
-    virtual unsigned int GetPpuTicksEvent() const;                         // @0x82B9E9D8
-    ReverbModel1();                                                        // @0x82B9E938
-    static bool CreateInstance(PlugIn* instance, void* context);                // @0x82BA67F8
+    virtual unsigned int GetPpuTicksEvent() const { return mTimer.mCpuTicks; } // @0x82B9E9D8
+    static bool CreateInstance(PlugIn *pPlugIn, void *pConstructorParams);  // @0x82BA67F8
 
-    // ---- reverb network maths / configuration ----
-    static int  CalculateCombDistances(ReverbModel1 *self, f32 *pRoomSize,
-                                       f32 *pCombDistances);                // @0x82B9AE30
-    static int  CalculateCombDelays(ReverbModel1 *self, f64 sampleRate,
-                                    const f32 *pCombDistances,
-                                    s32 *pCombDelays);                       // @0x82B9AEE0
-    static int  CalculateG1Values(ReverbModel1 *self, f32 *pCombG1,
-                                  f64 sampleRate);                          // @0x82B9AFD0
-    static int  ConfigureModel(ReverbModel1 *self, System *pSystem);        // @0x82BA3A10
+    static int CalculateNumAllPasses(int outputChannels);
+    int CalculateCombDistances(f32 *pRoomSize, f32 *pCombDistances);        // @0x82B9AE30
+    int CalculateCombDelays(const f32 *combDistances, int *combDelays,
+                            f32 sampleRate);                                // @0x82B9AEE0
+    int CalculateG1Values(f32 *combG1Values, f32 sampleRate);               // @0x82B9AFD0
+    int ConfigureModel(System *pSystem);                                    // @0x82BA3A10
     static void RwacTimerClient(void *context, f32 time);                  // @0x82BA5720
     virtual void ReleaseEvent();                         // @0x82B9ADB0
     static BufferStatus Process(PlugIn *plugIn, Mixer *ctx, bool discontinuity);     // @0x82B9F7D0
@@ -110,6 +106,10 @@ public:
         ATTRIBUTE_SETBRIGHTNESS,
         ATTRIBUTE_MAX
     };
+    static const f32 mPrimesTo14000[1652]; // 0x82170638
+    static const f32 G1_SAMPLERATES[3];    // 0x82170534
+    static const f32 mG1Values[3][2][9];   // 0x82170540
+
     Attribute_t mAttribute[ATTRIBUTE_MAX]; // +0x28
 
     // ---- filter banks ----

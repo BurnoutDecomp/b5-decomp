@@ -64,9 +64,11 @@ bool ReverbIR1::CreateInstance(PlugIn *plugIn, void *)
     CGS_STATIC_ASSERT(offsetof(ReverbIR1, mFilterState) == 0xE0, "ARTIST filter state");
     new (plugIn) ReverbIR1;
     ReverbIR1 *reverb = static_cast<ReverbIR1 *>(plugIn);
-    FastFirEngine *engine = &reverb->mFastFirEngine[0];
-    reverb->mFilter[0].pFilter = 0;
-    engine->SetChannels(reverb->mInputChannels, reverb->mOutputChannels);
+    for (int i = 0; i < MAX_NUMBER_OF_FASTFIRS; i++)
+    {
+        reverb->mFilter[i].pFilter = 0;
+        reverb->mFastFirEngine[i].SetChannels(reverb->mInputChannels, reverb->mOutputChannels);
+    }
     reverb->mFilterState = FILTERSTATE_OFF;
     return true;
 }
@@ -96,9 +98,8 @@ void ReverbIR1::EventEvent(int event, void *parameterBuffer)
 int ReverbIR1::ApplyReverbHandler(Command *command)
 {
     ReverbIR1 *reverb = static_cast<ReverbIR1 *>(command->pObject);
-    void *file = static_cast<ApplyReverbCommand *>(command)->pReverbIRFile;
-    reverb->mRequest.pReverbIRFile = file;
-    s32 *field = static_cast<s32 *>(file);
+    s32 *field = static_cast<s32 *>(static_cast<ApplyReverbCommand *>(command)->pReverbIRFile);
+    reverb->mRequest.pReverbIRFile = field;
     FilterInfo &filter = reverb->mFilter[0];
     filter.id = *field++;
     filter.version = *field++;
@@ -111,8 +112,9 @@ int ReverbIR1::ApplyReverbHandler(Command *command)
     reverb->mpFilterBigEndianField = field;
     filter.bigEndian = *field;
 
-    const f32 budget = reverb->mFastFirEngine[0].EstimateLoad(filter.numSamplesPerChannel,
-                     filter.samplesPerBlock, filter.samplesPerBlockRetained, Mixer::KU_FRAME_SIZE);
+    const f32 budget = reverb->mFastFirEngine[0].EstimateLoad(
+        reverb->mFilter[0].numSamplesPerChannel, reverb->mFilter[0].samplesPerBlock,
+        reverb->mFilter[0].samplesPerBlockRetained, Mixer::KU_FRAME_SIZE);
     Voice *voice = reverb->mpVoice;
     if (voice->mfAverageCpuTicks * 64.0f < budget)
     {

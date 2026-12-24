@@ -42,7 +42,9 @@
 #include "rw/audio/core/PlugIn.h"      // rw::audio::core::System (deferred-command ring)
 #include "rw/audio/core/MixKernels.h"  // ReChannelGainWrite / ReChannelGainMix / ...RampMix
 
-#include <cstddef> // offsetof -- the name-command record's header size on the host
+#include "rw/audio/core/private/ibase.h" // AlignUp
+
+#include <string.h>
 
 namespace rw
 {
@@ -278,7 +280,7 @@ int Send::ConnectByPointerHandler(Command * cmd)
 
     lpSend->DisconnectImmediate();
 
-    SubMix* lpSubMix = lpCmd->mpSubMix; // subMix = *(cmd+8)
+    SubMix* lpSubMix = static_cast<SubMix*>(lpCmd->pSubMix); // subMix = *(cmd+8)
     if (lpSubMix)
     {
         SubMixConnector* lpConn = &lpSend->mSubMixConnector; // conn = send+0x30
@@ -361,75 +363,31 @@ int Send::ConnectByPointerHandler(Command * cmd)
 // command; the handler body itself is in Send_wL_01.cpp.
 // -------------------------------------------------------------------------------------
 
-// -------------------------------------------------------------------------------------
-// EventEvent @0x82BA3F00 -- queue a connect command into the owning System's deferred-
-// command ring (base @ System+0x20, byte cursor @ System+0x10B8).
-//   sys = self->mpSystem(+0x04)
-//   if (useName) {                                  // variable-length name command
-//       len = strlen(payload[0])
-//       size = (len + 16) & ~3                       ; 12-byte header + name+NUL, 4-aligned
-//       cmd  = sys->ring + cursor ; cursor += size
-//       cmd[0] = &ConnectByNameHandler ; cmd[1] = self ; cmd[2] = size
-//       strcpy((char*)cmd + 12, payload[0])
-//   } else {                                        // 12-byte pointer command
-//       cmd = sys->ring + cursor ; cursor += 12
-//       cmd[0] = &ConnectByPointerHandler ; cmd[1] = self ; cmd[2] = payload[0]  (SubMix*)
-//   }
-//   return self
-//
-// RECORD STRIDE (X360-literal trap): both cursor advances are the record's OWN size, so
-// they are host sizeof/offsetof expressions here -- the console immediates (`addi r9,r9,0xC`
-// @0x82BA3F20 and the `(len + 16) & ~3` sequence @0x82BA3F74-7C) are the 32-bit sizes and
-// would under-advance the ring once the handler/target pointers widen to 8 bytes.
-// -------------------------------------------------------------------------------------
-void Send::EventEvent(int useName, void* parameters)
+// Send::EventEvent @0x82BA3F00
+void Send::EventEvent(int event, void *pParameterBuffer)
 {
-    void* const* payload = static_cast<void* const*>(parameters);
-    System* lpSystem = mpSystemUseGetSystemAccessor;
-    char* lpRingBase = lpSystem->mpDeferredRingBase;   // *(sys+0x20)
-    u32 luCursor = lpSystem->muDeferredRingCursor;     // *(sys+0x10B8)
-
-    if (useName)
+    System *pSystem = mpSystemUseGetSystemAccessor;
+    if (event == EVENT_CONNECTBYPOINTER)
     {
-        // strlen of the queued name (payload[0] points at the source string).
-        const char* lpName = static_cast<const char*>(payload[0]);
-        u32 luLen = 0;
-        while (lpName[luLen])
-            ++luLen;
-
-        // The record's own byte size: header + name + NUL, rounded up so the NEXT record's
-        // ARTIST 0x82BA3F74–0x82BA3F7C rounds the 12-byte header and terminated
-        // name up to the ring's four-byte alignment.
-        const u32 luSize =
-            (static_cast<u32>(offsetof(SendConnectByNameCommand, maName)) + luLen + 4) & ~3u;
-
-        SendConnectByNameCommand* lpCmd =
-            reinterpret_cast<SendConnectByNameCommand*>(lpRingBase + luCursor);
-        lpSystem->muDeferredRingCursor = luCursor + luSize;
-
-        lpCmd->handler = &Send::ConnectByNameHandler; // cmd[0]
-        lpCmd->pObject = this;                         // cmd[1]
-        lpCmd->muRecordSize = luSize;                   // cmd[2]
-
-        char* lpDst = lpCmd->maName; // cmd + 0xC (X360)
-        const char* lpSrc = lpName;
-        char lch;
-        do
-        {
-            lch = *lpSrc++;
-            *lpDst++ = lch;
-        } while (lch);
+        SendConnectByPointerCommand *pCommand = static_cast<SendConnectByPointerCommand *>(
+            pSystem->GetCommandSlot(sizeof(SendConnectByPointerCommand)));
+        pCommand->handler = &Send::ConnectByPointerHandler;
+        pCommand->pObject = this;
+        static_cast<ConnectByPointerParams &>(*pCommand) =
+            *static_cast<const ConnectByPointerParams *>(pParameterBuffer);
     }
     else
     {
-        SendConnectByPointerCommand* lpCmd =
-            reinterpret_cast<SendConnectByPointerCommand*>(lpRingBase + luCursor);
-        lpSystem->muDeferredRingCursor =
-            luCursor + static_cast<u32>(sizeof(SendConnectByPointerCommand)); // X360: +0xC
-
-        lpCmd->handler = &Send::ConnectByPointerHandler; // cmd[0]
-        lpCmd->pObject = this;                            // cmd[1]
-        lpCmd->mpSubMix = static_cast<SubMix*>(payload[0]); // cmd[2] -- connect event word 0
+        // The command carries its own size, then the name itself (0x82BA3F78..0x82BA3FB0).
+        const ConnectByNameParams *pParams = static_cast<const ConnectByNameParams *>(pParameterBuffer);
+        const u32 nameSize = strlen(pParams->pName) + 1;
+        const u32 sizeOfCommand = AlignUp<u32>(sizeof(Command) + sizeof(u32) + nameSize, 4);
+        Command *pCommand = pSystem->GetCommandSlot(sizeOfCommand);
+        u32 *pData = reinterpret_cast<u32 *>(pCommand + 1);
+        pCommand->handler = &Send::ConnectByNameHandler;
+        pCommand->pObject = this;
+        *pData = sizeOfCommand;
+        strcpy(reinterpret_cast<char *>(pData + 1), pParams->pName);
     }
 }
 
@@ -518,7 +476,7 @@ void Send::EventEvent(int useName, void* parameters)
 // callee. Send::DisconnectImmediate is already bodied in Send.cpp.
 // =====================================================================================
 
-#include "rw/audio/core/Send.h"            // Send, SendConnectByNameCommand
+#include "rw/audio/core/Send.h"            // Send
 #include "rw/audio/core/SubMixConnector.h" // SubMixConnector, ListDNode, ListDStack
 #include "rw/audio/core/SubMix.h"          // SubMix (the real class; moved out of SubMixConnector.h)
 
@@ -532,114 +490,24 @@ namespace audio
 namespace core
 {
 
-// -------------------------------------------------------------------------------------
-// ConnectByNameHandler @0x82B9FF80 -- replay a queued NAME-connect command off the
-// owning System's deferred-command ring (the consumer calls it through int (*)(void *)
-// with the record's own address; EventEvent @0x82BA3F00 wrote the record).
-//
-// Annotated asm walk (raw listing: .ida-exports/BURNOUT_X360_ARTIST.XEX/0x82B9FF80.json):
-//   r31 = cmd ; r30 = *(cmd+4) = send ; bl Send::DisconnectImmediate(send)
-//   r11 = off_8327EE68            ; sSubMixList.phead
-//   dword_8327EE00 = r11          ; spSubMixNextNode = head  (EnumerateSubMixReset inlined)
-//   r3  = cmd+8 (kept live for the return) ; r4 = r3+4 = cmd+0xC (the queued name)
-//   b loc_82B9FFF4                ; the loop's node-null test is at the TOP
-// loc_82B9FFF4:
-//   cmplwi cr6, r11, 0 ; beq -> done          ; end of list
-//   addic. r10, r11, -0x2C                    ; node -> owning SubMix (CR0 <- owner)
-//   lwz r11, 0(r11)                           ; node = node->pnext
-//   stw r11, dword_8327EE00                   ; spSubMixNextNode = node  (EnumerateSubMix inlined)
-//   bne loc_82B9FFC0 ; else b done            ; owner == NULL -> stop
-// loc_82B9FFC0 .. loc_82B9FFEC:               ; inlined strcmp(cmd+0xC, subMix+0x4C)
-//   r8 = r10+0x4C ; r9 = r4 ; per char: r7=*r9, r5=*r8, r5 = r7 - r5
-//   exit when *r9 == 0 or r5 != 0 ; then `cmpwi r5,0 ; beq loc_82BA0010` == equal strings
-//   not equal -> fall through to loc_82B9FFF4 (next node)
-// loc_82BA0010 (MATCH -- the same tail as ConnectByPointerHandler @0x82BA0010..0x82BA0048):
-//   r11 = r30+0x30 = &send->mSubMixConnector
-//   stw r10, 0xC(r11)                         ; conn->mpSubMix = subMix
-//   lwz r8, 0x24(r10) ; stw r8, 8(r11)        ; conn->mpSubMixBuffer = subMix->mpSubMixBuffer
-//   lbz r8, 0x21(r10) ; stb r8, 0x10(r11)     ; conn->mNumSubMixChannels = subMix->mbNumChannels
-//   lwz r8, 0x28(r10) ; stw 0, 4(r11) ; stw r8, 0(r11)
-//   lwz r9, 0x28(r10) ; if (r9) stw r11, 4(r9)  ; head->mppPrev = conn
-//   stw r11, 0x28(r10)                        ; subMix->mpConnectorHead = conn
-//   (falls through to done -- stops after the FIRST match)
-// done: lwz r3, 0(r3) ; blr                   ; return *(cmd+8) == muRecordSize
-//
-// MEASURED. Every offset/width/side-effect above, the loop shape, the first-match break
-// and the return operand come from the asm. The NAMES and TYPES are measured too, from
-// LegacySrc plugins/submix.h (see the provenance block at the top) and corroborated by the
-// DecFIGS dwarfdump of the same header: `static ListDStack sSubMixList` and
-// `static ListDNode *spSubMixNextNode` are SubMix's own private statics, and
-// `mSubMixListNode` / `mName` are the members the asm's -0x2C and +0x4C reach.
-//
-// The two cursor writes are the inlined enumerator pair, also MEASURED rather than
-// guessed: submix.h spells `static void EnumerateSubMixReset() { spSubMixNextNode =
-// sSubMixList.GetHead(); }` -- which is exactly `dword_8327EE00 = *off_8327EE68`
-// @0x82B9FFB4-B8 -- and declares `static SubMix *EnumerateSubMix();`, whose
-// node->owner + advance + return-NULL contract is exactly the `addic. r10,r11,-0x2C /
-// lwz r11,0(r11) / stw r11,cursor / bne` group @0x82B9FFFC-0x82BA0008.
-//
-// Still INFERRED (identification only, unaffected by the code): that the specific data
-// addresses off_8327EE68 / dword_8327EE00 in THIS image are those two statics. The
-// correspondence is exact in shape, offsets and order, and the X360 audio map manglings
-// ?sSubMixList@SubMix@core@audio@rw@@0VListDStack@234@A /
-// ?spSubMixNextNode@SubMix@core@audio@rw@@0PAVListDNode@234@A agree; either way the
-// cursor writes are reproduced, because they are real stores to class-owned state.
-//
-// X360-LITERAL TRAPS handled: (a) the console `-0x2C` is offsetof(SubMix,
-// mSubMixListNode) on the host, never the literal -- SubMix carries host-width pointers
-// so the byte offset differs; (b) the console `+0x4C` name offset is `mName` by member
-// access, not arithmetic; (c) the return is the record's stored muRecordSize, which
-// EventEvent already wrote as the HOST record size, NOT the console `(len + 16) & ~3`.
-// No floating point anywhere in this function, so no fcmpu/NaN-polarity concern.
-// -------------------------------------------------------------------------------------
-int Send::ConnectByNameHandler(Command * cmd)
+// Send::ConnectByNameHandler @0x82B9FF80 -- connects to the first submix of that name.
+int Send::ConnectByNameHandler(Command *pCommand)
 {
-    SendConnectByNameCommand* lpCmd = static_cast<SendConnectByNameCommand*>(cmd);
-    Send* lpSend = static_cast<Send *>(lpCmd->pObject); // lwz r30, 4(r31)
+    Send *pThis = static_cast<Send *>(pCommand->pObject);
+    pThis->DisconnectImmediate();
 
-    lpSend->DisconnectImmediate(); // bl @0x82B9FFA0
-
-    // Walk the global by-name SubMix registry. The X360 build inlined
-    // SubMix::EnumerateSubMixReset()/EnumerateSubMix() here (both declared in LegacySrc
-    // plugins/submix.h), so the class-static cursor SubMix::spSubMixNextNode is advanced
-    // exactly where the asm advances it (a real side effect on SubMix-owned state -- kept).
-    ListDNode* lpNode = SubMix::sSubMixList.phead; // lwz off_8327EE68
-    SubMix::spSubMixNextNode = lpNode;             // stw dword_8327EE00
-    while (lpNode)                                 // cmplwi cr6, r11, 0 @0x82B9FFF4
+    const u32 *pData = reinterpret_cast<const u32 *>(pCommand + 1);
+    const char *pName = reinterpret_cast<const char *>(pData + 1);
+    SubMix::EnumerateSubMixReset();
+    for (SubMix *pSubMix = SubMix::EnumerateSubMix(); pSubMix; pSubMix = SubMix::EnumerateSubMix())
     {
-        // Node-to-owner (EnumerateSubMix's body). The console form is
-        // `addic. r10, r11, -0x2C`; its CR0 side effect is the owner-is-NULL test consumed
-        // by the `bne` below. The host form must use offsetof -- the console byte offset is
-        // not the host one, because SubMix's leading members widen on LLP64.
-        SubMix* lpSubMix = reinterpret_cast<SubMix*>(
-            reinterpret_cast<char*>(lpNode) - offsetof(SubMix, mSubMixListNode));
-
-        lpNode = lpNode->pnext;            // lwz r11, 0(r11)
-        SubMix::spSubMixNextNode = lpNode; // stw r11, dword_8327EE00
-
-        // `bne loc_82B9FFC0 / b done` -- NOT a degenerate guard. LegacySrc submix.h
-        // declares `static SubMix *EnumerateSubMix();`, so this is the caller's
-        // `while ((pSubMix = EnumerateSubMix()) != NULL)` test: the enumerator's own
-        // node-is-NULL exit is the `cmplwi cr6,r11,0` at the top of the loop, and this is
-        // the returned-owner test the compiler could not fold away across the offsetof
-        // subtraction. Kept because the asm keeps it.
-        if (!lpSubMix)
-            break;
-
-        // Inlined strcmp @0x82B9FFC8..0x82B9FFE8, de-inlined per the de-optimization rule.
-        // The asm's exit conditions (*name == 0, or a non-zero difference) plus the final
-        // `difference == 0` test are exactly strcmp(...) == 0 for every prefix case.
-        if (std::strcmp(lpCmd->maName, lpSubMix->mName) == 0)
+        if (strcmp(pName, pSubMix->GetName()) == 0)
         {
-            SubMixConnector* lpConn = &lpSend->mSubMixConnector; // r11 = r30 + 0x30
-            lpConn->Connect(lpSend->mpVoice, lpSubMix);
-            break; // the asm falls straight through to the epilogue: FIRST match only
+            pThis->mSubMixConnector.Connect(pThis->mpVoice, pSubMix);
+            break;
         }
     }
-
-    // The record's own byte size == the ring advance. EventEvent stored the HOST size
-    // here, so this is NOT the console `(strlen + 16) & ~3`.
-    return static_cast<int>(lpCmd->muRecordSize); // lwz r3, 0(r3) where r3 == cmd+8
+    return *pData;
 }
 
 } // namespace core

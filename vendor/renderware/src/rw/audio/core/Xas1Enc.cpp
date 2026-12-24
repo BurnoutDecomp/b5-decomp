@@ -30,8 +30,6 @@ namespace core
 namespace
 {
 const f32 KF_ZERO = 0.0f;                 // the +0x08 seed; the error zero
-const s32 KI_FIELD0C_SEED = 4000;         // the +0x0C seed
-const f32 KF_BYTES_PER_SAMPLE = 0.59375f; // 76 bytes per 128 samples
 const f32 KF_FULL_SCALE = 32767.0f;
 const f32 KF_HEADER_ROUND = 8.0f;         // rounds a header sample to its 12-bit grid
 const f32 KF_BEST_ERROR_INIT = 1.0e9f;
@@ -99,23 +97,22 @@ s32 QuantiseResidual(f32 afScaled)
 }
 } // namespace
 
-// -------------------------------------------------------------------------------------
-// CreateInstance -- pSystem->Alloc(size, no name, align 16), then on success install
-// the v-table and seed +0x20 / +0x08 / +0x0C / +0x04 in the console's store order. The
-// console asks for its own sizeof (0x8024); the host asks for the host sizeof.
-// -------------------------------------------------------------------------------------
-Xas1Enc *Xas1Enc::CreateInstance(s32 iNumChannels, s32 iSampleRate, System *pSystem)
+// ARTIST 0x82BA7D28. System::New2 allocates and constructs.
+Encoder *Xas1Enc::CreateInstance(s32 iNumChannels, s32 iSampleRate, System *pSystem)
 {
-    void *lpMem = pSystem->Alloc(static_cast<u32>(sizeof(Xas1Enc)), 0, 16, 0);
-    if (!lpMem)
-        return 0;
+    Xas1Enc *pThis;
+    pSystem->New2(&pThis, 0, 0, 16, 0);
+    if (!pThis)
+        goto abort;
 
-    Xas1Enc *lpEnc = ::new (lpMem) Xas1Enc; // the v-table store, nothing else
-    lpEnc->miBufferedSamples = 0;
-    lpEnc->mVbrQuality = KF_ZERO;
-    lpEnc->mCbrRate = KI_FIELD0C_SEED;
-    lpEnc->mAverageDataRate = static_cast<f32>(iNumChannels * iSampleRate) * KF_BYTES_PER_SAMPLE;
-    return lpEnc;
+    pThis->mAverageDataRate = static_cast<f32>(iNumChannels * iSampleRate) * 0.59375f /* 0x820580BC, 76 bytes per 128 samples */;
+    pThis->mCbrRate = 4000;
+    pThis->miBufferedSamples = 0;
+    pThis->mVbrQuality = 0.0f;
+    return pThis;
+
+abort:
+    return 0;
 }
 
 // -------------------------------------------------------------------------------------

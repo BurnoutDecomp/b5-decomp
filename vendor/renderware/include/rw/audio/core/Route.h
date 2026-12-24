@@ -68,12 +68,8 @@ struct RouteConnectEvent
 // (40 on x64 -- the handler/Route/SubMix pointers widened), never the console literal 24.
 // The ring consumer (System::ExecuteCommands) calls the leading field through
 // int (*)(void *), so the handler slot carries exactly that type.
-struct RouteConnectCommand : Command
+struct RouteConnectCommand : Command, RouteConnectEvent
 {
-    SubMix *mpSubMix;         // +0x08 (X360) -- target SubMix (connect event word 0)
-    f32     mfGain0;          // +0x0C (X360) -- connect gain 0
-    f32     mfGain1;          // +0x10 (X360) -- connect gain 1
-    f32     mfGain2;          // +0x14 (X360) -- connect gain 2
 };
 
 class Route : public PlugIn

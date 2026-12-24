@@ -13,9 +13,8 @@
 #include "rw/audio/core/MixKernels.h" // CopyWithGain / MixWithGain / CopyWithGainRamp / MixWithGainRamp
 #include "rw/audio/core/PlugIn.h"     // PlugInDescRunTime (the real descriptor record)
 
-#include <cmath>
+#include <math.h>
 #include <cstddef> // offsetof
-#include <cstring> // memcpy (the X360 blkmov intrinsic)
 
 namespace rw
 {
@@ -24,84 +23,43 @@ namespace audio
 namespace core
 {
 
-// ---------------------------------------------------------------------------
-// Pan2D1::Speaker::Set @0x82B986F0
-//
-// r3=this, f1=theta. theta is preserved across the cos call, then reused as the argument to
-// sin. Both results are narrowed to f32 (frsp) before storage.
-// ---------------------------------------------------------------------------
-void Pan2D1::Speaker::Set(f64 theta)
+void Pan2D1::Speaker::Set(f32 angle)
 {
-    x = static_cast<f32>(cos(theta)); // FLAG (rwaudio PDB reconcile): mfGainA -> x
-    y = static_cast<f32>(sin(theta)); // FLAG (rwaudio PDB reconcile): mfGainB -> y
+    x = cosf(angle);
+    y = sinf(angle);
 }
 
-// ---- rodata immediates (well-known math constants; grounded by the asm's flt_* loads) ----
-namespace
+inline void Pan2D1::Emitter::Set(f32 newX, f32 newY)
 {
-const f64 KF_NEG_DEG2RAD = -0.017453292; // flt_82006D74 (-pi/180: emitter angles are negated)
-const f64 KF_INV_TWO_PI  = 0.15915494;   // flt_82001C90 (1 / 2pi)
-const f64 KF_TWO_PI      = 6.2831855;    // flt_82001C94 (2pi)
-const f64 KF_HALF_PI     = 1.5707964;    // flt_82047B38 (pi/2)
-const f64 KF_PI          = 3.1415927;    // flt_8215A980 (pi)
-const f64 KF_HALF        = 0.5;          // flt_82001DA0
-const f64 KF_ONE         = 1.0;          // flt_82001C98
-const f64 KF_ZERO        = 0.0;          // flt_82001CC0
-const f64 KF_TWO         = 2.0;          // flt_82001D9C
-const f64 KF_RAMP_STEP   = 0.015625;     // flt_820ADC00 (1 / GAIN_DECLICK_FRAME_SIZE == 1/64)
-const s32 KI_FRAME       = 256;          // MIXER_FRAME_SIZE (r6/r7 == 0x100 at every kernel call)
-
-// off_8217F4B4 -- the Pan2D1 v-table CreateInstance installs. off_820AA810 -- the base
-// PlugIn v-table the deleting destructor reinstalls (shared with Gain / Limiter1 /
-// ReverbModel1). These are opaque data symbols in the XEX; modelled as honest placeholders
-// so the bodies link without fabricating their contents.
-
-// The CreateInstance defaults (rodata, re-read big-endian from the decrypted XEX):
-const f32 KF_DEG2RAD          = 0.017453292f; // flt_8217F364
-const f32 KF_DEFAULT_FRONT_DEG = 45.0f;       // flt_82F8EFEC -- vendor mDefaultConstructorFrontAngle
-const f32 KF_DEFAULT_REAR_DEG  = 135.0f;      // flt_82F8EFF0 -- vendor mDefaultConstructorRearAngle
-const f32 KF_DEFAULT_NORM_MODE = 2.0f;        // flt_82F8EFF4 -- vendor mDefaultConstructorNormMode
-                                              //   (== NORMALIZATIONMODE_SQRT_NUM_INPUT_CHANNELS)
-
-// Finish one EmitterConfig pan target: store the position, clamp its squared magnitude to
-// 1.0 (renormalising the position when it exceeds the unit circle), then set the angle from
-// the *stored* (f32-narrowed) coordinates. Reproduces the shared LABEL_23/LABEL_24 tail.
-void FinishTarget(Pan2D1::PanTarget &t, f64 x, f64 y)
-{
-    const f64 mag = (y * y) + (x * x);
-    t.x   = static_cast<f32>(x);
-    t.y   = static_cast<f32>(y);
-    t.mag = static_cast<f32>(mag);
-    if (mag > KF_ONE)
+    x = newX;
+    y = newY;
+    dist = x * x + y * y;
+    if (dist > 1.0f)
     {
-        t.mag = static_cast<f32>(KF_ONE);
-        const f64 inv = KF_ONE / std::sqrt(mag);
-        t.x = static_cast<f32>(x * inv);
-        t.y = static_cast<f32>(y * inv);
+        const f32 scale = 1.0f / sqrtf(dist);
+        dist = 1.0f;
+        x *= scale;
+        y *= scale;
     }
-    t.angle = static_cast<f32>(std::atan2(static_cast<f64>(t.y), static_cast<f64>(t.x)));
 }
-} // namespace
 
-// The dispatch thunk for the record's Process slot: the console callback takes the instance
-// in r3 and the PC body is a member, so this static forward IS the dispatched shape. (The
-// console's r5 flag is Process's `bImmediate` -- an immediate re-pan with no de-click ramp.)
-static int Pan2D1ProcessThunk(Pan2D1 *self, AudioProcessContext *ctx, bool bImmediate)
+inline void Pan2D1::Emitter::ComputeAngle()
 {
-    return self->Process(ctx, bImmediate);
+    angle = atan2f(y, x);
 }
 
-// off_82F8F140 -- the "Pan2D1" runtime descriptor, REAL (descriptor-record wave; record
-// dump progress/scratch_dossiers/plugindesc_layout_codex.md). Metadata FLAG'd null per the
-// descriptor-wave convention. The tail's numConstructorParameters == 3 matches the
-// three-float ConstructorParams record CreateInstance reads, and numAttributes == 7 the
-// attribute block at +0x28.
+static const f32 KF_DEG2RAD = 0.017453292f; // 0x8217F364
+
+f32 Pan2D1::mDefaultConstructorFrontAngle = 45.0f; // 0x82F8EFEC
+f32 Pan2D1::mDefaultConstructorRearAngle = 135.0f; // 0x82F8EFF0
+f32 Pan2D1::mDefaultConstructorNormMode = 2.0f;    // 0x82F8EFF4
+
 static PlugInDescRunTime g_Pan2D1Desc = {
     "Pan2D1",
     reinterpret_cast<void *>(&Pan2D1::GetSize),        // @0x82B982C8
     &Pan2D1::CreateInstance, // @0x82BA3540
     0,
-    reinterpret_cast<void *>(&Pan2D1ProcessThunk),     // @0x82B997C8
+    reinterpret_cast<void *>(&Pan2D1::Process),     // @0x82B997C8
     0, 0, 0, 0,
     0,
     0x506E3231u,       // 'Pn21'
@@ -131,611 +89,502 @@ int Pan2D1::GetSize()
     return static_cast<int>(sizeof(Pan2D1));   // X360: li r3, 0x1B8 (440)
 }
 
-// ---------------------------------------------------------------------------
-// CreateInstance @0x82BA3540 -- placement-init a Pan2D1 over `self` (phase-E callback wave).
-//
-// Installs the vtable, bases the attribute table, derives the emitter/speaker counts from
-// the base channel counts (each independently folded 6 -> 5, because the 6th channel is the
-// LFE and is not a panned position), takes the speaker half-angles and the normalization
-// mode from the constructor record (or the 45/135/sqrt defaults when it is null), seeds the
-// seven live attributes and their change-guard caches, and builds the speaker matrices.
-// Returns true unconditionally.
-// ---------------------------------------------------------------------------
-bool Pan2D1::CreateInstance(PlugIn* instance, void* context)
+// 0x82BA3540. Six channels are panned as five: the LFE channel has its own level.
+bool Pan2D1::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
 {
-    Pan2D1* self = static_cast<Pan2D1*>(instance);
-    const ConstructorParams* params = static_cast<const ConstructorParams*>(context);
-    // Reference plugin.h:1776 Initialize<T>, inlined here by ARTIST (vtable under the null test,
-    // then the attribute table at +0x28).
-    Initialize(self, offsetof(Pan2D1, mAttribute));
+    Pan2D1 *pThis = static_cast<Pan2D1 *>(pPlugIn);
+    f32 normalizationMode;
+    Initialize<Pan2D1>(pThis, offsetof(Pan2D1, mAttribute));
 
-    // The two counts are clamped SEPARATELY (the asm does two independent lbz + test pairs).
-    // Six input channels pan as five emitters; six output channels drive five speakers.
-    s32 liEmitters = self->mInputChannels;         // lbz +0x20 (input channels)
-    if (liEmitters == 6)
-        liEmitters = 5;
-    self->miNumSources = liEmitters;               // stw +0xCC
+    pThis->mNumEmitters = pThis->mInputChannels == 6 ? 5 : pThis->mInputChannels;
+    pThis->mNumSpeakers = pThis->mOutputChannels == 6 ? 5 : pThis->mOutputChannels;
 
-    s32 liSpeakers = self->mOutputChannels;   // lbz +0x21 (output channels)
-    if (liSpeakers == 6)
-        liSpeakers = 5;
-    self->miNumSpeakers = liSpeakers;              // stw +0xD0
-
-    f32 lfNormMode;
-    if (params)
+    if (pConstructorParams)
     {
-        self->mfSpeakerAngle0 = static_cast<f32>(params->frontAngle * KF_DEG2RAD); // stfs +0x7C
-        self->mfSpeakerAngle1 = static_cast<f32>(params->rearAngle * KF_DEG2RAD);  // stfs +0x80
-        lfNormMode = params->normalizationMode;
+        ConstructorParams *pParams = static_cast<ConstructorParams *>(pConstructorParams);
+        pThis->mConstructorFrontAngle = pParams->frontAngle * KF_DEG2RAD;
+        pThis->mConstructorRearAngle = pParams->rearAngle * KF_DEG2RAD;
+        normalizationMode = pParams->normalizationMode;
     }
     else
     {
-        self->mfSpeakerAngle0 = KF_DEFAULT_FRONT_DEG * KF_DEG2RAD; // 45 deg
-        self->mfSpeakerAngle1 = KF_DEFAULT_REAR_DEG * KF_DEG2RAD;  // 135 deg
-        lfNormMode = KF_DEFAULT_NORM_MODE;                          // sqrt(N)
+        pThis->mConstructorFrontAngle = mDefaultConstructorFrontAngle * KF_DEG2RAD;
+        pThis->mConstructorRearAngle = mDefaultConstructorRearAngle * KF_DEG2RAD;
+        normalizationMode = mDefaultConstructorNormMode;
     }
 
-    // The normalization gain. Each test is an EXACT float compare, so an out-of-range mode
-    // -- NaN included -- leaves mfNormGain UNWRITTEN (the console stores nothing on that
-    // path; it is not defaulted to 1.0). The count used is the POST-CLAMP emitter count, so
-    // a 6-channel input normalizes as five emitters.
-    if (lfNormMode == static_cast<f32>(KNORM_UNIT))
-    {
-        self->mfNormGain = static_cast<f32>(KF_ONE);                       // stfs +0x84
-    }
-    else if (lfNormMode == static_cast<f32>(KNORM_NUMCHANNELS))
-    {
-        self->mfNormGain = static_cast<f32>(KF_ONE / static_cast<f64>(liEmitters));
-    }
-    else if (lfNormMode == static_cast<f32>(KNORM_SQRTNUMCHANNELS))
-    {
-        self->mfNormGain =
-            static_cast<f32>(KF_ONE / std::sqrt(static_cast<f64>(liEmitters)));
-    }
+    if (normalizationMode == static_cast<f32>(NORMALIZATIONMODE_UNIT))
+        pThis->mNormalizationFactor = 1.0f;
+    else if (normalizationMode == static_cast<f32>(NORMALIZATIONMODE_NUM_INPUT_CHANNELS))
+        pThis->mNormalizationFactor = 1.0f / static_cast<f32>(pThis->mNumEmitters);
+    else if (normalizationMode == static_cast<f32>(NORMALIZATIONMODE_SQRT_NUM_INPUT_CHANNELS))
+        pThis->mNormalizationFactor = 1.0f / sqrtf(static_cast<f32>(pThis->mNumEmitters));
 
-    // The seven attribute/cache pairs, in the console's exact store order (cache first,
-    // then the live value, for each).
-    self->mfCached[0] = static_cast<f32>(KF_ZERO); self->mAttribute[ATTRIBUTE_SETPANANGLE].f32  = static_cast<f32>(KF_ZERO); // +0x60/+0x28
-    self->mfCached[1] = static_cast<f32>(KF_ONE);  self->mAttribute[ATTRIBUTE_SETPANDISTANCE].f32      = static_cast<f32>(KF_ONE);  // +0x64/+0x30
-    self->mfCached[2] = static_cast<f32>(KF_ONE);  self->mAttribute[ATTRIBUTE_SETPANSIZE].f32       = static_cast<f32>(KF_ONE);  // +0x68/+0x38
-    self->mfCached[3] = static_cast<f32>(KF_ZERO); self->mAttribute[ATTRIBUTE_SETPANTWIST].f32   = static_cast<f32>(KF_ZERO); // +0x6C/+0x40
-    self->mfCached[4] = static_cast<f32>(KF_ONE);  self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32       = static_cast<f32>(KF_ONE);  // +0x70/+0x48
-    self->mfCached[5] = static_cast<f32>(KF_ONE);  self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32       = static_cast<f32>(KF_ONE);  // +0x74/+0x50
-    self->mfCached[6] = static_cast<f32>(KF_ZERO); self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32 = static_cast<f32>(KF_ZERO); // +0x78/+0x58
+    pThis->mPreviousPanAngle = 0.0f;
+    pThis->mAttribute[ATTRIBUTE_SETPANANGLE].f32 = 0.0f;
+    pThis->mPreviousPanDistance = 1.0f;
+    pThis->mAttribute[ATTRIBUTE_SETPANDISTANCE].f32 = 1.0f;
+    pThis->mPreviousPanSize = 1.0f;
+    pThis->mAttribute[ATTRIBUTE_SETPANSIZE].f32 = 1.0f;
+    pThis->mPreviousPanTwist = 0.0f;
+    pThis->mAttribute[ATTRIBUTE_SETPANTWIST].f32 = 0.0f;
+    pThis->mPreviousCenterLevel = 1.0f;
+    pThis->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32 = 1.0f;
+    pThis->mPreviousMainLevel = 1.0f;
+    pThis->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32 = 1.0f;
+    pThis->mPreviousLfeLevel = 0.0f;
+    pThis->mAttribute[ATTRIBUTE_SETLFELEVEL].f32 = 0.0f;
 
-    self->SpeakerConfig();   // result discarded
+    pThis->SpeakerConfig();
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// SpeakerConfig @0x82B98758 -- build the five speaker-direction unit vectors from the two
-// half-angles, then the four inverse 2x2 matrices that map an arbitrary in-plane direction
-// onto adjacent speaker pairs. (r3 == this; the pseudocode treats it as a float* `a1`.)
-// ---------------------------------------------------------------------------
-int Pan2D1::SpeakerConfig()
+inline void Pan2D1::ComputeTransform(f32 (*xform)[2], Speaker &startSpeaker, Speaker &endSpeaker)
 {
-    mfSpeakerScale = static_cast<f32>(std::cos(static_cast<f64>(mfSpeakerAngle0)) * KF_TWO);
+    const f32 startY = startSpeaker.y;
+    const f32 startX = startSpeaker.x;
+    const f32 endY = endSpeaker.y;
+    const f32 endX = endSpeaker.x;
+    const f32 scale = 1.0f / (endX * startY - endY * startX);
 
-    mSpeakerDir[0].Set(mfSpeakerAngle0);          // Set(a1+79,  a1[31])
-    mSpeakerDir[2].Set(-mfSpeakerAngle0);         // Set(a1+83, -a1[31])
-    mSpeakerDir[3].Set(mfSpeakerAngle1);          // Set(a1+85,  a1[32])
-    mSpeakerDir[4].Set(-mfSpeakerAngle1);         // Set(a1+87, -a1[32])
-    mSpeakerDir[1].x = static_cast<f32>(KF_ONE);  // a1[81]
-    mSpeakerDir[1].y = static_cast<f32>(KF_ZERO); // a1[82]
-
-    // Matrix block 0 (mfPanMatrix[0..3]) -- inverse of [dir0, dir2].
-    {
-        const f64 inv = KF_ONE / ((mSpeakerDir[0].x * mSpeakerDir[2].y) -
-                                  (mSpeakerDir[0].y * mSpeakerDir[2].x));
-        mfPanMatrix[0] = static_cast<f32>(inv * mSpeakerDir[0].x);
-        mfPanMatrix[3] = static_cast<f32>(inv * mSpeakerDir[2].y);
-        mfPanMatrix[1] = static_cast<f32>(-(inv * mSpeakerDir[0].y));
-        mfPanMatrix[2] = static_cast<f32>(-(inv * mSpeakerDir[2].x));
-    }
-
-    // Matrix block 3 (mfPanMatrix[12..15]) -- inverse of [dir3, dir0].
-    {
-        const f64 inv = KF_ONE / ((mSpeakerDir[3].x * mSpeakerDir[0].y) -
-                                  (mSpeakerDir[3].y * mSpeakerDir[0].x));
-        mfPanMatrix[12] = static_cast<f32>(inv * mSpeakerDir[3].x);
-        mfPanMatrix[15] = static_cast<f32>(inv * mSpeakerDir[0].y);
-        mfPanMatrix[13] = static_cast<f32>(-(inv * mSpeakerDir[3].y));
-        mfPanMatrix[14] = static_cast<f32>(-(inv * mSpeakerDir[0].x));
-    }
-
-    // Matrix block 2 (mfPanMatrix[8..11]) -- inverse of [dir4, dir3].
-    {
-        const f64 inv = KF_ONE / ((mSpeakerDir[4].x * mSpeakerDir[3].y) -
-                                  (mSpeakerDir[4].y * mSpeakerDir[3].x));
-        mfPanMatrix[8]  = static_cast<f32>(inv * mSpeakerDir[4].x);
-        mfPanMatrix[11] = static_cast<f32>(inv * mSpeakerDir[3].y);
-        mfPanMatrix[9]  = static_cast<f32>(-(inv * mSpeakerDir[4].y));
-        mfPanMatrix[10] = static_cast<f32>(-(inv * mSpeakerDir[3].x));
-    }
-
-    // Matrix block 1 (mfPanMatrix[4..7]) -- inverse of [dir2, dir4].
-    {
-        const f64 inv = KF_ONE / ((mSpeakerDir[2].x * mSpeakerDir[4].y) -
-                                  (mSpeakerDir[2].y * mSpeakerDir[4].x));
-        mfPanMatrix[4] = static_cast<f32>(inv * mSpeakerDir[2].x);
-        mfPanMatrix[7] = static_cast<f32>(inv * mSpeakerDir[4].y);
-        mfPanMatrix[5] = static_cast<f32>(-(inv * mSpeakerDir[2].y));
-        mfPanMatrix[6] = static_cast<f32>(-(inv * mSpeakerDir[4].x));
-    }
-
-    return 0; // asm tail is the last Speaker::Set return (discarded by CreateInstance)
+    xform[0][0] = scale * endX;
+    xform[0][1] = -(scale * endY);
+    xform[1][0] = -(scale * startX);
+    xform[1][1] = scale * startY;
 }
 
-// ---------------------------------------------------------------------------
-// EmitterConfig @0x82B98900 -- map the emitter azimuth/spread/radius/width attributes into a
-// set of pan targets (one per virtual source), by mode (miNumSources 1/2/4/5). The negative
-// deg->rad constant negates the angles. Each target is finished (clamp + atan2) by
-// FinishTarget, except the mode-1 single source whose angle is taken directly from azimuth.
-// ---------------------------------------------------------------------------
-int Pan2D1::EmitterConfig()
+// 0x82B98758
+void Pan2D1::SpeakerConfig()
 {
-    f64 azRad         = mAttribute[ATTRIBUTE_SETPANANGLE].f32 * KF_NEG_DEG2RAD; // v1
-    const f64 radius  = mAttribute[ATTRIBUTE_SETPANDISTANCE].f32;                       // v2
-    const f64 spread  = mAttribute[ATTRIBUTE_SETPANTWIST].f32 * KF_NEG_DEG2RAD;   // v3
-    const f64 width   = mAttribute[ATTRIBUTE_SETPANSIZE].f32;                         // v4
-    const f64 baseX   = std::cos(azRad) * radius;        // v5
-    const f64 baseY   = std::sin(azRad) * radius;        // v8 (= sin(azRad) * radius)
+    mFrontProjection = cosf(mConstructorFrontAngle) * 2.0f;
 
-    switch (miNumSources)
-    {
-    case 1:
-    {
-        // Single source at the emitter position; magnitude clamp, angle straight from azimuth.
-        PanTarget &t = mPanTarget[0];
-        const f64 mag = (baseY * baseY) + (baseX * baseX);
-        t.x   = static_cast<f32>(baseX);
-        t.y   = static_cast<f32>(baseY);
-        t.mag = static_cast<f32>(mag);
-        if (mag > KF_ONE)
-        {
-            const f64 inv = KF_ONE / std::sqrt(mag);
-            t.mag = static_cast<f32>(KF_ONE);
-            t.x   = static_cast<f32>(inv * baseX);
-            t.y   = static_cast<f32>(inv * baseY);
-        }
-        if (radius <= KF_ZERO)
-            azRad += KF_PI;
-        t.angle = static_cast<f32>(azRad);
-        break;
-    }
-    case 2:
-    {
-        // A rotated pair straddling the emitter: sum and difference of a pi/2-offset vector.
-        const f64 ang  = (spread + azRad) + KF_HALF_PI;
-        const f64 offX = std::cos(ang) * width; // v57
-        const f64 offY = std::sin(ang) * width; // v60 (= sin(ang) * width)
-        FinishTarget(mPanTarget[0], offX + baseX, offY + baseY);
-        FinishTarget(mPanTarget[1], baseX - offX, baseY - offY);
-        break;
-    }
-    case 5:
-    {
-        // Mode 5 first lays down mPanTarget[1] from the centre spread vector, then falls
-        // through to the mode-4 fan (which uses the {2,3,4} index set for miNumSources == 5).
-        const f64 ang = spread + azRad;
-        FinishTarget(mPanTarget[1], (std::cos(ang) * width) + baseX,
-                                    (std::sin(ang) * width) + baseY);
-    }
-    // fallthrough
-    case 4:
-    {
-        int i0, i1, i2;
-        if (miNumSources == 4) { i0 = 1; i1 = 2; i2 = 3; }
-        else                   { i0 = 2; i1 = 3; i2 = 4; }
+    mSpeakers[FRONTLEFT].Set(mConstructorFrontAngle);
+    mSpeakers[FRONTRIGHT].Set(-mConstructorFrontAngle);
+    mSpeakers[REARLEFT].Set(mConstructorRearAngle);
+    mSpeakers[REARRIGHT].Set(-mConstructorRearAngle);
+    mSpeakers[CENTER].x = 1.0f;
+    mSpeakers[CENTER].y = 0.0f;
 
-        const f64 a = (mfSpeakerAngle0 + spread) + azRad;
-        FinishTarget(mPanTarget[0], (std::cos(a) * width) + baseX,
-                                    (std::sin(a) * width) + baseY);
-
-        const f64 b = (spread + azRad) - mfSpeakerAngle0;
-        FinishTarget(mPanTarget[i0], (std::cos(b) * width) + baseX,
-                                     (std::sin(b) * width) + baseY);
-
-        const f64 c = (mfSpeakerAngle1 + spread) + azRad;
-        FinishTarget(mPanTarget[i1], (std::cos(c) * width) + baseX,
-                                     (std::sin(c) * width) + baseY);
-
-        const f64 d = (spread + azRad) - mfSpeakerAngle1;
-        FinishTarget(mPanTarget[i2], (std::cos(d) * width) + baseX,
-                                     (std::sin(d) * width) + baseY);
-        break;
-    }
-    default:
-        break;
-    }
-
-    return 0; // asm tail is the restfpr trampoline return (discarded by Process)
+    ComputeTransform(mFrontXForm, mSpeakers[FRONTRIGHT], mSpeakers[FRONTLEFT]);
+    ComputeTransform(mLeftXForm, mSpeakers[FRONTLEFT], mSpeakers[REARLEFT]);
+    ComputeTransform(mRearXForm, mSpeakers[REARLEFT], mSpeakers[REARRIGHT]);
+    ComputeTransform(mRightXForm, mSpeakers[REARRIGHT], mSpeakers[FRONTRIGHT]);
 }
 
-// ---------------------------------------------------------------------------
-// ComputePerimeterTerm @0x82B98F78 -- for one virtual source `index`, wrap its target angle
-// into [0, 2pi) relative to the speaker half-angles, pick the angular sector, and accumulate
-// the source's contribution into that sector's two speaker gains (via the inverse pan matrix
-// for the sector). (r3 == this, r4 == index.)
-// ---------------------------------------------------------------------------
-void Pan2D1::ComputePerimeterTerm(int index)
+// 0x82B98900
+void Pan2D1::EmitterConfig()
 {
-    const PanTarget &t = mPanTarget[index];
-    const f64 wrapped  = (t.angle + mfSpeakerAngle0) * KF_INV_TWO_PI;
-    const f64 theta    = ((wrapped - std::floor(wrapped)) * KF_TWO_PI) - mfSpeakerAngle0; // v6
-    const f64 s        = std::sin(theta); // v7
-    const f64 c        = std::cos(theta); // v8
-    const f64 mag      = t.mag;           // *(v4 + 364)
+    f32 panAngle = mAttribute[ATTRIBUTE_SETPANANGLE].f32 * -0.017453292f /* 0x82006D74 */;
+    f32 panDistance = mAttribute[ATTRIBUTE_SETPANDISTANCE].f32;
+    f32 panSize = mAttribute[ATTRIBUTE_SETPANSIZE].f32;
+    f32 panTwist = mAttribute[ATTRIBUTE_SETPANTWIST].f32 * -0.017453292f;
+    f32 centerX = cosf(panAngle) * panDistance;
+    f32 centerY = sinf(panAngle) * panDistance;
+    f32 angle;
+    f32 x;
+    f32 y;
 
-    f32 *g = &mfGains[5 * index];
-
-    if (theta >= mfSpeakerAngle0)
+    switch (mNumEmitters)
     {
-        if (theta >= mfSpeakerAngle1)
+        case 1:
+            mEmitters[0].Set(centerX, centerY);
+            if (panDistance <= 0.0f)
+                panAngle += 3.1415927f /* 0x8215A980 */;
+            mEmitters[0].angle = panAngle;
+            break;
+
+        case 2:
+            angle = panTwist + panAngle + 1.5707964f /* 0x82047B38 */;
+            x = cosf(angle) * panSize;
+            y = sinf(angle) * panSize;
+            mEmitters[0].Set(x + centerX, y + centerY);
+            mEmitters[0].ComputeAngle();
+            mEmitters[1].Set(centerX - x, centerY - y);
+            mEmitters[1].ComputeAngle();
+            break;
+
+        case 5:
+            angle = panTwist + panAngle;
+            x = cosf(angle) * panSize;
+            y = sinf(angle) * panSize;
+            mEmitters[CENTER].Set(x + centerX, y + centerY);
+            mEmitters[CENTER].ComputeAngle();
+            // fall through
+
+        case 4:
         {
-            if (theta >= (KF_TWO_PI - mfSpeakerAngle1))
+            int frontRight;
+            int rearLeft;
+            int rearRight;
+            if (mNumEmitters == 4)
             {
-                // Sector using mfPanMatrix[4..7].
-                const f64 p = (mfPanMatrix[5] * c) + (mfPanMatrix[4] * s); // v30
-                const f64 q = (mfPanMatrix[7] * c) + (mfPanMatrix[6] * s); // v31
-                const f64 k = mag / std::sqrt((q * q) + (p * p));          // v33
-                g[4] = static_cast<f32>((p * k) + g[4]);
-                g[2] = static_cast<f32>((q * k) + g[2]);
+                frontRight = 1;
+                rearLeft = 2;
+                rearRight = 3;
             }
             else
             {
-                // Sector using mfPanMatrix[8..11].
-                const f64 p = (mfPanMatrix[9] * c) + (mfPanMatrix[8] * s);   // v25
-                const f64 q = (mfPanMatrix[11] * c) + (mfPanMatrix[10] * s); // v26
-                const f64 k = mag / std::sqrt((q * q) + (p * p));           // v28
-                g[3] = static_cast<f32>((p * k) + g[3]);
-                g[4] = static_cast<f32>((q * k) + g[4]);
+                frontRight = 2;
+                rearLeft = 3;
+                rearRight = 4;
             }
+
+            angle = panAngle + (mConstructorFrontAngle + panTwist);
+            x = cosf(angle) * panSize;
+            y = sinf(angle) * panSize;
+            mEmitters[0].Set(x + centerX, y + centerY);
+            mEmitters[0].ComputeAngle();
+
+            angle = panTwist + panAngle - mConstructorFrontAngle;
+            x = cosf(angle) * panSize;
+            y = sinf(angle) * panSize;
+            mEmitters[frontRight].Set(x + centerX, y + centerY);
+            mEmitters[frontRight].ComputeAngle();
+
+            angle = panAngle + (mConstructorRearAngle + panTwist);
+            x = cosf(angle) * panSize;
+            y = sinf(angle) * panSize;
+            mEmitters[rearLeft].Set(x + centerX, y + centerY);
+            mEmitters[rearLeft].ComputeAngle();
+
+            angle = panTwist + panAngle - mConstructorRearAngle;
+            x = cosf(angle) * panSize;
+            y = sinf(angle) * panSize;
+            mEmitters[rearRight].Set(x + centerX, y + centerY);
+            mEmitters[rearRight].ComputeAngle();
+            break;
         }
-        else
-        {
-            // Sector using mfPanMatrix[12..15].
-            const f64 p = (mfPanMatrix[13] * c) + (mfPanMatrix[12] * s); // v21
-            const f64 q = (mfPanMatrix[15] * c) + (mfPanMatrix[14] * s); // v22
-            const f64 k = mag / std::sqrt((q * q) + (p * p));           // v24
-            g[0] = static_cast<f32>((p * k) + g[0]);
-            g[3] = static_cast<f32>((q * k) + g[3]);
-        }
-    }
-    else
-    {
-        // Interior sector using mfPanMatrix[0..3], with an optional mode-5 focus fold.
-        f64 focus = KF_ZERO;                                       // v9
-        f64 u     = (mfPanMatrix[1] * c) + (mfPanMatrix[0] * s);    // v10
-        f64 v     = (mfPanMatrix[3] * c) + (mfPanMatrix[2] * s);    // v11
-        if (miNumSpeakers == 5)
-        {
-            const f64 lesser = (u >= v) ? v : u;                   // v12
-            const f64 fold   = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32 * lesser;                   // v13
-            u    -= fold;
-            v    -= fold;
-            focus = mfSpeakerScale * fold;                          // v9
-        }
-        const f64 k = mag / std::sqrt((u * u) + ((focus * focus) + (v * v))); // v18/v19
-        g[0] = static_cast<f32>((k * v) + g[0]);
-        g[2] = static_cast<f32>((k * u) + g[2]);
-        g[1] = static_cast<f32>((k * focus) + g[1]);
     }
 }
 
-// ---------------------------------------------------------------------------
-// ComputeLevels @0x82B991D8 -- build each virtual source's 5-speaker gain vector. The stereo
-// fast path (miNumSpeakers == 2) derives a constant-power L/R pair straight from the target's
-// y coordinate; otherwise it sums the interior + perimeter terms and normalises the 5-vector.
-// ARTIST 82B98DB8: interior speaker gains for one pan target.
-int Pan2D1::ComputeInteriorTerm(int index)
+// 0x82B98DB8. Inside the circle every speaker takes a share that falls with its distance.
+void Pan2D1::ComputeInteriorTerm(int emitter)
 {
-    const f32 x = mPanTarget[index].x;
-    const f32 y = mPanTarget[index].y;
-    const f32 dx0 = mSpeakerDir[0].x - x;
-    const f32 dy0 = mSpeakerDir[0].y - y;
-    const f32 dx2 = mSpeakerDir[2].x - x;
-    const f32 dy2 = mSpeakerDir[2].y - y;
-    const f32 dx3 = mSpeakerDir[3].x - x;
-    const f32 dy3 = mSpeakerDir[3].y - y;
-    const f32 dx4 = mSpeakerDir[4].x - x;
-    const f32 dy4 = mSpeakerDir[4].y - y;
-    volatile f32 x0sq = dx0 * dx0;
-    volatile f32 x2sq = dx2 * dx2;
-    volatile f32 x3sq = dx3 * dx3;
-    volatile f32 x4sq = dx4 * dx4;
-    const f32 front0 = 1.0f - 0.5f * std::sqrt(dy0 * dy0 + x0sq);
-    const f32 front2 = 1.0f - 0.5f * std::sqrt(dy2 * dy2 + x2sq);
-    const f32 rear3 = 1.0f - 0.5f * std::sqrt(dy3 * dy3 + x3sq);
-    const f32 rear4 = 1.0f - 0.5f * std::sqrt(dy4 * dy4 + x4sq);
-    f32 frontWeight = (x + 1.0f) * 0.5f;
-    if (std::fabs(frontWeight) < 0.0005f)
-        frontWeight = 0.0f;
-    f32 rearWeight = 1.0f - frontWeight;
-    if (std::fabs(rearWeight) < 0.0005f)
-        rearWeight = 0.0f;
+    f32 x = mEmitters[emitter].x;
+    f32 y = mEmitters[emitter].y;
+    f32 dx = mSpeakers[FRONTLEFT].x - x;
+    f32 dy = mSpeakers[FRONTLEFT].y - y;
+    f32 frontLeft = 1.0f - sqrtf(dx * dx + dy * dy) * 0.5f;
+    dx = mSpeakers[FRONTRIGHT].x - x;
+    dy = mSpeakers[FRONTRIGHT].y - y;
+    f32 frontRight = 1.0f - sqrtf(dx * dx + dy * dy) * 0.5f;
+    dx = mSpeakers[REARLEFT].x - x;
+    dy = mSpeakers[REARLEFT].y - y;
+    f32 rearLeft = 1.0f - sqrtf(dx * dx + dy * dy) * 0.5f;
+    dx = mSpeakers[REARRIGHT].x - x;
+    dy = mSpeakers[REARRIGHT].y - y;
+    f32 rearRight = 1.0f - sqrtf(dx * dx + dy * dy) * 0.5f;
     f32 center = 0.0f;
-    f32 g0, g1;
-    if (miNumSpeakers == 5)
+
+    f32 front = (x + 1.0f) * 0.5f;
+    if (fabsf(front) < 0.0005f)
+        front = 0.0f;
+    f32 rear = 1.0f - front;
+    if (fabsf(rear) < 0.0005f)
+        rear = 0.0f;
+
+    f32 scale;
+    if (mNumSpeakers == 5)
     {
-        const f32 dx1 = mSpeakerDir[1].x - x;
-        const f32 dy1 = mSpeakerDir[1].y - y;
-        volatile f32 x1sq = dx1 * dx1;
-        center = (1.0f - 0.5f * std::sqrt(dy1 * dy1 + x1sq)) * mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
-        volatile f32 p0 = front0 * front0;
-        const f32 sum01 = front2 * front2 + p0;
-        const f32 scale = std::sqrt(frontWeight / (center * center + sum01));
-        g0 = scale * front0;
-        g1 = scale * front2;
+        dx = mSpeakers[CENTER].x - x;
+        dy = mSpeakers[CENTER].y - y;
+        center = (1.0f - sqrtf(dx * dx + dy * dy) * 0.5f) * mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
+        scale = sqrtf(front / (center * center + (frontLeft * frontLeft + frontRight * frontRight)));
+        frontLeft *= scale;
+        frontRight *= scale;
         center *= scale;
     }
     else
     {
-        volatile f32 p0 = front0 * front0;
-        const f32 scale = std::sqrt(frontWeight / (front2 * front2 + p0));
-        g0 = scale * front0;
-        g1 = scale * front2;
+        scale = sqrtf(front / (frontLeft * frontLeft + frontRight * frontRight));
+        frontLeft *= scale;
+        frontRight *= scale;
     }
-    volatile f32 p3 = rear3 * rear3;
-    const f32 spreadScale = std::sqrt(1.0f - mPanTarget[index].mag * mPanTarget[index].mag);
-    const f32 rearScale = std::sqrt(rearWeight / (rear4 * rear4 + p3));
-    volatile f32 *g = &mfGains[index * 5];
-    g[0] = spreadScale * g0;
-    g[2] = spreadScale * g1;
-    g[1] = spreadScale * center;
-    g[3] = (rearScale * rear3) * spreadScale;
-    g[4] = (rearScale * rear4) * spreadScale;
-    return reinterpret_cast<int>(this);
+
+    scale = sqrtf(rear / (rearLeft * rearLeft + rearRight * rearRight));
+    rearLeft *= scale;
+    rearRight *= scale;
+
+    f32 interior = sqrtf(1.0f - mEmitters[emitter].dist * mEmitters[emitter].dist);
+    mLevel[emitter][FRONTLEFT] = frontLeft * interior;
+    mLevel[emitter][FRONTRIGHT] = frontRight * interior;
+    mLevel[emitter][CENTER] = center * interior;
+    mLevel[emitter][REARLEFT] = rearLeft * interior;
+    mLevel[emitter][REARRIGHT] = rearRight * interior;
 }
 
-// ---------------------------------------------------------------------------
-int Pan2D1::ComputeLevels()
+// 0x82B98F78. On the perimeter only the two speakers around the emitter's angle are fed.
+void Pan2D1::ComputePerimeterTerm(int emitter)
 {
-    const f64 level = mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;         // v2
-    const int count = miNumSources;    // v4
-    mfCentreGain = mAttribute[ATTRIBUTE_SETLFELEVEL].f32;      // *(this+312) = *(this+88)
+    Emitter *pEmitter = &mEmitters[emitter];
+    f32 angle = (pEmitter->angle + mConstructorFrontAngle) * 0.15915494f /* 0x82001C90 */;
+    angle -= floorf(angle);
+    angle = angle * 6.2831855f /* 0x82001C94 */ - mConstructorFrontAngle;
 
-    if (miNumSpeakers == 2)
+    f32 sinAngle = sinf(angle);
+    f32 cosAngle = cosf(angle);
+    f32 scale;
+
+    if (angle < mConstructorFrontAngle)
     {
-        for (int k = 0; k < count; ++k)
+        f32 right = mFrontXForm[0][0] * sinAngle + mFrontXForm[0][1] * cosAngle;
+        f32 left = mFrontXForm[1][0] * sinAngle + mFrontXForm[1][1] * cosAngle;
+        f32 center = 0.0f;
+        if (mNumSpeakers == 5)
         {
-            f32 *g = &mfGains[5 * k];
-            const f64 pan = (mPanTarget[k].y + KF_ONE) * KF_HALF; // v8
-            g[0] = static_cast<f32>(pan);
-            g[1] = static_cast<f32>(KF_ONE - pan);
-            const f64 norm = (KF_ONE / std::sqrt(((KF_ONE - pan) * (KF_ONE - pan)) +
-                                                 (pan * pan))) * mfNormGain * level; // v9
-            g[0] = static_cast<f32>(norm * pan);
-            g[1] = static_cast<f32>((KF_ONE - pan) * norm);
+            center = right < left ? right : left;
+            center = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32 * center;
+            right -= center;
+            left -= center;
+            center = mFrontProjection * center;
+        }
+        scale = pEmitter->dist / sqrtf(left * left + center * center + right * right);
+        mLevel[emitter][FRONTRIGHT] += right * scale;
+        mLevel[emitter][FRONTLEFT] += left * scale;
+        mLevel[emitter][CENTER] += center * scale;
+    }
+    else if (angle < mConstructorRearAngle)
+    {
+        f32 front = mLeftXForm[0][0] * sinAngle + mLeftXForm[0][1] * cosAngle;
+        f32 rear = mLeftXForm[1][0] * sinAngle + mLeftXForm[1][1] * cosAngle;
+        scale = pEmitter->dist / sqrtf(front * front + rear * rear);
+        mLevel[emitter][FRONTLEFT] += front * scale;
+        mLevel[emitter][REARLEFT] += rear * scale;
+    }
+    else if (angle < 6.2831855f - mConstructorRearAngle)
+    {
+        f32 left = mRearXForm[0][0] * sinAngle + mRearXForm[0][1] * cosAngle;
+        f32 right = mRearXForm[1][0] * sinAngle + mRearXForm[1][1] * cosAngle;
+        scale = pEmitter->dist / sqrtf(left * left + right * right);
+        mLevel[emitter][REARLEFT] += left * scale;
+        mLevel[emitter][REARRIGHT] += right * scale;
+    }
+    else
+    {
+        f32 rear = mRightXForm[0][0] * sinAngle + mRightXForm[0][1] * cosAngle;
+        f32 front = mRightXForm[1][0] * sinAngle + mRightXForm[1][1] * cosAngle;
+        scale = pEmitter->dist / sqrtf(rear * rear + front * front);
+        mLevel[emitter][REARRIGHT] += rear * scale;
+        mLevel[emitter][FRONTRIGHT] += front * scale;
+    }
+}
+
+// 0x82B991D8
+void Pan2D1::ComputeLevels()
+{
+    f32 mainLevel = mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;
+    mLFELevel = mAttribute[ATTRIBUTE_SETLFELEVEL].f32;
+
+    if (mNumSpeakers == 2)
+    {
+        for (int emitter = 0; emitter < mNumEmitters; emitter++)
+        {
+            const f32 left = (mEmitters[emitter].y + 1.0f) * 0.5f;
+            mLevel[emitter][0] = left;
+            mLevel[emitter][1] = 1.0f - left;
+            f32 scale = 1.0f / sqrtf(left * left + mLevel[emitter][1] * mLevel[emitter][1]);
+            scale = scale * mNormalizationFactor * mainLevel;
+            mLevel[emitter][0] = scale * left;
+            mLevel[emitter][1] *= scale;
         }
     }
     else
     {
-        for (int k = 0; k < count; ++k)
+        for (int emitter = 0; emitter < mNumEmitters; emitter++)
         {
-            ComputeInteriorTerm(k);
-            ComputePerimeterTerm(k);
+            ComputeInteriorTerm(emitter);
+            ComputePerimeterTerm(emitter);
 
-            f32 *g = &mfGains[5 * k];
-            const f64 g0 = g[0], g1 = g[1], g2 = g[2], g3 = g[3], g4 = g[4];
-            const f64 inv   = KF_ONE / std::sqrt((g1 * g1) +
-                                     ((g0 * g0) + ((g2 * g2) + ((g4 * g4) + (g3 * g3))))); // v17
-            const f64 scale = (inv * mfNormGain) * level;                                   // v18
-            g[0] = static_cast<f32>(g0 * scale);
-            g[1] = static_cast<f32>(g1 * scale);
-            g[2] = static_cast<f32>(g2 * scale);
-            g[3] = static_cast<f32>(g3 * scale);
-            g[4] = static_cast<f32>(g4 * scale);
+            f32 scale = 1.0f / sqrtf(mLevel[emitter][REARLEFT] * mLevel[emitter][REARLEFT] +
+                                     mLevel[emitter][REARRIGHT] * mLevel[emitter][REARRIGHT] +
+                                     mLevel[emitter][FRONTRIGHT] * mLevel[emitter][FRONTRIGHT] +
+                                     mLevel[emitter][FRONTLEFT] * mLevel[emitter][FRONTLEFT] +
+                                     mLevel[emitter][CENTER] * mLevel[emitter][CENTER]);
+            scale = scale * mNormalizationFactor * mainLevel;
+            mLevel[emitter][FRONTLEFT] *= scale;
+            mLevel[emitter][CENTER] *= scale;
+            mLevel[emitter][FRONTRIGHT] *= scale;
+            mLevel[emitter][REARLEFT] *= scale;
+            mLevel[emitter][REARRIGHT] *= scale;
         }
     }
-
-    return 0; // asm tail is the last kernel/loop value (discarded by Process)
 }
 
-// ---------------------------------------------------------------------------
-// PanOutput @0x82B995C8 -- apply the (hard) pan matrix to one frame: distribute source
-// channel 0 across the speakers, mix the remaining source channels through the [source x
-// speaker] gain matrix, then fold the 6th (centre/LFE) channel when the output is 5.1.
-//   pDst == a2 (destination channel buffers), pSrc == a3 (source channel buffers).
-// ---------------------------------------------------------------------------
-int Pan2D1::PanOutput(AudioChannelBuffer *pDst, AudioChannelBuffer *pSrc)
+// 0x82B99340. The levels move over the first 64 samples (1/64 at 0x820ADC00).
+void Pan2D1::RampPanOutput(SampleBuffer *pDstSampleBuffer, SampleBuffer *pSrcSampleBuffer,
+                           f32 (*oldLevels)[MAX_PANNED], f32 oldLFELevel)
 {
-    const int nSpeakers = miNumSpeakers; // v7
-    int sel[5];
-    if (nSpeakers == 4)
+    f32 increments[MAX_PANNED][MAX_PANNED];
+    int out_remap[MAX_PANNED];
+
+    for (int emitter = 0; emitter < mNumEmitters; emitter++)
     {
-        sel[0] = 0; sel[1] = 2; sel[2] = 3; sel[3] = 4;
+        for (int speaker = 0; speaker < MAX_PANNED; speaker++)
+            increments[emitter][speaker] =
+                (mLevel[emitter][speaker] - oldLevels[emitter][speaker]) * (1.0f / 64.0f);
+    }
+    f32 lfeIncrement = (mLFELevel - oldLFELevel) * (1.0f / 64.0f);
+
+    if (mNumSpeakers == 4)
+    {
+        out_remap[0] = FRONTLEFT;
+        out_remap[1] = FRONTRIGHT;
+        out_remap[2] = REARLEFT;
+        out_remap[3] = REARRIGHT;
     }
     else
     {
-        for (int i = 0; i < 5; ++i)
-            sel[i] = i;
+        for (int i = 0; i < MAX_PANNED; i++)
+            out_remap[i] = i;
     }
 
-    f32 *pSrcBase = pSrc->mpSamples; // v9
-
-    // Source channel 0 -> every speaker (overwriting copy).
-    if (nSpeakers != 0)
+    f32 *pSrc = pSrcSampleBuffer->LockChannel(0);
+    for (u32 speaker = 0; speaker < static_cast<u32>(mNumSpeakers); speaker++)
     {
-        for (unsigned c = 0; c < static_cast<unsigned>(miNumSpeakers); ++c)
-            CopyWithGain(pDst->mpSamples + pDst->muStride * c, pSrcBase,
-                         mfGains[sel[c]], KI_FRAME);
+        CopyWithGainRamp(pDstSampleBuffer->LockChannel(speaker), pSrc,
+                         oldLevels[0][out_remap[speaker]], increments[0][out_remap[speaker]],
+                         Mixer::KU_FRAME_SIZE);
     }
-
-    // Source channels 1..N -> every speaker (accumulating), via the gain matrix.
-    if (miNumSources > 1)
+    for (u32 emitter = 1; emitter < static_cast<u32>(mNumEmitters); emitter++)
     {
-        for (unsigned row = 1; row < static_cast<unsigned>(miNumSources); ++row)
+        pSrc = pSrcSampleBuffer->LockChannel(emitter);
+        for (u32 speaker = 0; speaker < static_cast<u32>(mNumSpeakers); speaker++)
         {
-            f32 *pSrcRow = pSrc->mpSamples + pSrc->muStride * row; // v16
-            for (unsigned c = 0; c < static_cast<unsigned>(miNumSpeakers); ++c)
-                MixWithGain(pDst->mpSamples + pDst->muStride * c, pSrcRow,
-                            mfGains[5 * row + sel[c]], KI_FRAME);
+            MixWithGainRamp(pDstSampleBuffer->LockChannel(speaker), pSrc,
+                            oldLevels[emitter][out_remap[speaker]],
+                            increments[emitter][out_remap[speaker]], Mixer::KU_FRAME_SIZE);
         }
     }
 
-    // Centre/LFE fold when the output layout has 6 channels.
     if (mOutputChannels == 6)
     {
-        const f32 centre = mfCentreGain;          // v18
-        f32 *pLfe = pDst->mpSamples + pDst->muStride * 5;
         if (mInputChannels == 6)
         {
-            CopyWithGain(pLfe, pSrc->mpSamples + pSrc->muStride * 5, centre, KI_FRAME);
+            CopyWithGainRamp(pDstSampleBuffer->LockChannel(5), pSrcSampleBuffer->LockChannel(5),
+                             oldLFELevel, lfeIncrement, Mixer::KU_FRAME_SIZE);
         }
         else
         {
-            CopyWithGain(pLfe, pSrc->mpSamples, centre, KI_FRAME);
-            for (unsigned i = 1; i < static_cast<unsigned>(miNumSources); ++i)
-                MixWithGain(pLfe, pSrc->mpSamples + pSrc->muStride * i, centre, KI_FRAME);
+            f32 *pDst = pDstSampleBuffer->LockChannel(5);
+            CopyWithGainRamp(pDst, pSrcSampleBuffer->LockChannel(0), oldLFELevel, lfeIncrement,
+                             Mixer::KU_FRAME_SIZE);
+            for (u32 emitter = 1; emitter < static_cast<u32>(mNumEmitters); emitter++)
+            {
+                MixWithGainRamp(pDst, pSrcSampleBuffer->LockChannel(emitter), oldLFELevel,
+                                lfeIncrement, Mixer::KU_FRAME_SIZE);
+            }
         }
     }
-
-    return 0;
 }
 
-// ---------------------------------------------------------------------------
-// RampPanOutput @0x82B99340 -- the de-clicked variant of PanOutput. First derive the
-// per-gain ramp step (new - old) / 64 for every gain in the matrix, then run the same
-// distribute/mix/centre-fold structure through the ramping kernels (start = old gain,
-// step = per-64-sample increment).
-//   pDst == a2, pSrc == a3, pOldGains == a4 (the pre-recompute gain snapshot), fOldCentreGain == a5.
-// ---------------------------------------------------------------------------
-int Pan2D1::RampPanOutput(AudioChannelBuffer *pDst, AudioChannelBuffer *pSrc,
-                          const f32 *pOldGains, f32 fOldCentreGain)
+// 0x82B995C8
+void Pan2D1::PanOutput(SampleBuffer *pDstSampleBuffer, SampleBuffer *pSrcSampleBuffer)
 {
-    f32 step[28];
-    const int nSources = miNumSources; // v10
-    if (nSources > 0)
-    {
-        const int total = 5 * nSources;
-        for (int i = 0; i < total; ++i)
-            step[i] = static_cast<f32>((mfGains[i] - pOldGains[i]) * KF_RAMP_STEP);
-    }
+    int out_remap[MAX_PANNED];
 
-    const int nSpeakers = miNumSpeakers;                                       // v14
-    const f32 centreStep = static_cast<f32>((mfCentreGain - fOldCentreGain) * KF_RAMP_STEP); // v16
-
-    int sel[5];
-    if (nSpeakers == 4)
+    if (mNumSpeakers == 4)
     {
-        sel[0] = 0; sel[1] = 2; sel[2] = 3; sel[3] = 4;
+        out_remap[0] = FRONTLEFT;
+        out_remap[1] = FRONTRIGHT;
+        out_remap[2] = REARLEFT;
+        out_remap[3] = REARRIGHT;
     }
     else
     {
-        for (int i = 0; i < 5; ++i)
-            sel[i] = i;
+        for (int i = 0; i < MAX_PANNED; i++)
+            out_remap[i] = i;
     }
 
-    f32 *pSrcBase = pSrc->mpSamples; // v18
-
-    // Source channel 0 -> every speaker (ramping copy).
-    if (nSpeakers != 0)
+    f32 *pSrc = pSrcSampleBuffer->LockChannel(0);
+    for (u32 speaker = 0; speaker < static_cast<u32>(mNumSpeakers); speaker++)
     {
-        for (unsigned c = 0; c < static_cast<unsigned>(miNumSpeakers); ++c)
-            CopyWithGainRamp(pDst->mpSamples + pDst->muStride * c, pSrcBase,
-                             pOldGains[sel[c]], step[sel[c]], KI_FRAME);
+        CopyWithGain(pDstSampleBuffer->LockChannel(speaker), pSrc, mLevel[0][out_remap[speaker]],
+                     Mixer::KU_FRAME_SIZE);
     }
-
-    // Source channels 1..N -> every speaker (ramping mix).
-    if (miNumSources > 1)
+    for (u32 emitter = 1; emitter < static_cast<u32>(mNumEmitters); emitter++)
     {
-        for (unsigned row = 1; row < static_cast<unsigned>(miNumSources); ++row)
+        pSrc = pSrcSampleBuffer->LockChannel(emitter);
+        for (u32 speaker = 0; speaker < static_cast<u32>(mNumSpeakers); speaker++)
         {
-            f32 *pSrcRow = pSrc->mpSamples + pSrc->muStride * row; // v27
-            for (unsigned c = 0; c < static_cast<unsigned>(miNumSpeakers); ++c)
-                MixWithGainRamp(pDst->mpSamples + pDst->muStride * c, pSrcRow,
-                                pOldGains[5 * row + sel[c]], step[5 * row + sel[c]], KI_FRAME);
+            MixWithGain(pDstSampleBuffer->LockChannel(speaker), pSrc,
+                        mLevel[emitter][out_remap[speaker]], Mixer::KU_FRAME_SIZE);
         }
     }
 
-    // Centre/LFE fold (ramping) when the output layout has 6 channels.
     if (mOutputChannels == 6)
     {
-        f32 *pLfe = pDst->mpSamples + pDst->muStride * 5;
         if (mInputChannels == 6)
         {
-            CopyWithGainRamp(pLfe, pSrc->mpSamples + pSrc->muStride * 5,
-                             fOldCentreGain, centreStep, KI_FRAME);
+            CopyWithGain(pDstSampleBuffer->LockChannel(5), pSrcSampleBuffer->LockChannel(5), mLFELevel,
+                         Mixer::KU_FRAME_SIZE);
         }
         else
         {
-            CopyWithGainRamp(pLfe, pSrc->mpSamples, fOldCentreGain, centreStep, KI_FRAME);
-            for (unsigned i = 1; i < static_cast<unsigned>(miNumSources); ++i)
-                MixWithGainRamp(pLfe, pSrc->mpSamples + pSrc->muStride * i,
-                                fOldCentreGain, centreStep, KI_FRAME);
+            f32 *pDst = pDstSampleBuffer->LockChannel(5);
+            CopyWithGain(pDst, pSrcSampleBuffer->LockChannel(0), mLFELevel, Mixer::KU_FRAME_SIZE);
+            for (u32 emitter = 1; emitter < static_cast<u32>(mNumEmitters); emitter++)
+                MixWithGain(pDst, pSrcSampleBuffer->LockChannel(emitter), mLFELevel, Mixer::KU_FRAME_SIZE);
         }
     }
-
-    return 0;
 }
 
-// ---------------------------------------------------------------------------
-// Process @0x82B997C8 -- per-frame entry. Compare the seven live emitter attributes against
-// the cached snapshot: if unchanged, optionally recompute (when bImmediate) and hard-pan;
-// if changed, snapshot the old gains, recompute, refresh the cache, and either ramp (smooth)
-// or hard-pan (bImmediate). Finally ping-pong the context's src/dst buffer slots.
-//   r3 == this, r4 == ctx, r5 == bImmediate flag.
-// ---------------------------------------------------------------------------
-int Pan2D1::Process(AudioProcessContext *ctx, bool bImmediate)
+// 0x82B997C8. A changed attribute ramps from the old levels, unless the voice just started.
+BufferStatus Pan2D1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity)
 {
-    AudioChannelBuffer **ppSrcSlot = &ctx->mpSrcBuffer; // v3 (ctx + 0x3000C)
-    AudioChannelBuffer **ppDstSlot = &ctx->mpDstBuffer; // v4 (ctx + 0x30010)
-    AudioChannelBuffer  *pSrc = *ppSrcSlot;             // v7
-    AudioChannelBuffer  *pDst = *ppDstSlot;             // v9
+    Pan2D1 *pThis = static_cast<Pan2D1 *>(pPlugIn);
+    SampleBuffer *pSrcSampleBuffer = pMixer->mpSrcBuffer;
+    SampleBuffer *pDstSampleBuffer = pMixer->mpDstBuffer;
+    f32 panAngle = pThis->mAttribute[ATTRIBUTE_SETPANANGLE].f32;
+    f32 panDistance = pThis->mAttribute[ATTRIBUTE_SETPANDISTANCE].f32;
+    f32 panSize = pThis->mAttribute[ATTRIBUTE_SETPANSIZE].f32;
+    f32 panTwist = pThis->mAttribute[ATTRIBUTE_SETPANTWIST].f32;
+    f32 centerLevel = pThis->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
+    f32 mainLevel = pThis->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;
+    f32 lfeLevel = pThis->mAttribute[ATTRIBUTE_SETLFELEVEL].f32;
 
-    const bool same = (mAttribute[ATTRIBUTE_SETPANANGLE].f32  == mfCached[0]) &&
-                      (mAttribute[ATTRIBUTE_SETPANDISTANCE].f32      == mfCached[1]) &&
-                      (mAttribute[ATTRIBUTE_SETPANSIZE].f32       == mfCached[2]) &&
-                      (mAttribute[ATTRIBUTE_SETPANTWIST].f32   == mfCached[3]) &&
-                      (mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32       == mfCached[4]) &&
-                      (mAttribute[ATTRIBUTE_SETMAINLEVEL].f32       == mfCached[5]) &&
-                      (mAttribute[ATTRIBUTE_SETLFELEVEL].f32 == mfCached[6]);
-
-    if (same)
+    if (panAngle != pThis->mPreviousPanAngle || panDistance != pThis->mPreviousPanDistance ||
+        panSize != pThis->mPreviousPanSize || panTwist != pThis->mPreviousPanTwist ||
+        centerLevel != pThis->mPreviousCenterLevel || mainLevel != pThis->mPreviousMainLevel ||
+        lfeLevel != pThis->mPreviousLfeLevel)
     {
-        if (bImmediate)
+        f32 oldLevels[MAX_PANNED][MAX_PANNED];
+        f32 oldLFELevel = pThis->mLFELevel;
+        for (int emitter = 0; emitter < pThis->mNumEmitters; emitter++)
         {
-            EmitterConfig();
-            ComputeLevels();
+            for (int speaker = 0; speaker < MAX_PANNED; speaker++)
+                oldLevels[emitter][speaker] = pThis->mLevel[emitter][speaker];
         }
-        PanOutput(pDst, pSrc);
+
+        pThis->EmitterConfig();
+        pThis->ComputeLevels();
+
+        pThis->mPreviousPanAngle = panAngle;
+        pThis->mPreviousPanDistance = panDistance;
+        pThis->mPreviousPanSize = panSize;
+        pThis->mPreviousPanTwist = panTwist;
+        pThis->mPreviousCenterLevel = centerLevel;
+        pThis->mPreviousMainLevel = mainLevel;
+        pThis->mPreviousLfeLevel = lfeLevel;
+
+        if (discontinuity)
+            pThis->PanOutput(pDstSampleBuffer, pSrcSampleBuffer);
+        else
+            pThis->RampPanOutput(pDstSampleBuffer, pSrcSampleBuffer, oldLevels, oldLFELevel);
     }
     else
     {
-        const int nSources      = miNumSources;   // v18
-        const f32 oldCentreGain = mfCentreGain;   // v19 (read before recompute)
-        f32 oldGains[42];                          // v22[168]
-        if (nSources > 0)
-            std::memcpy(oldGains, mfGains, (20u * static_cast<u32>(nSources)) & ~3u);
-
-        EmitterConfig();
-        ComputeLevels();
-
-        mfCached[0] = mAttribute[ATTRIBUTE_SETPANANGLE].f32;
-        mfCached[1] = mAttribute[ATTRIBUTE_SETPANDISTANCE].f32;
-        mfCached[2] = mAttribute[ATTRIBUTE_SETPANSIZE].f32;
-        mfCached[3] = mAttribute[ATTRIBUTE_SETPANTWIST].f32;
-        mfCached[4] = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
-        mfCached[5] = mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;
-        mfCached[6] = mAttribute[ATTRIBUTE_SETLFELEVEL].f32;
-
-        if (!bImmediate)
-            RampPanOutput(pDst, pSrc, oldGains, oldCentreGain);
-        else
-            PanOutput(pDst, pSrc);
+        if (discontinuity)
+        {
+            pThis->EmitterConfig();
+            pThis->ComputeLevels();
+        }
+        pThis->PanOutput(pDstSampleBuffer, pSrcSampleBuffer);
     }
 
-    // Ping-pong the src/dst buffer slots for the next stage.
-    AudioChannelBuffer *tmp = *ppSrcSlot;
-    *ppSrcSlot = *ppDstSlot;
-    *ppDstSlot = tmp;
-    return 1;
+    pMixer->SwapBuffers();
+    return BUFFERSTATUS_AVAILABLE;
 }
 
 } // namespace core
 } // namespace audio
 } // namespace rw
-
-namespace rw { namespace audio { namespace core {
-} } }

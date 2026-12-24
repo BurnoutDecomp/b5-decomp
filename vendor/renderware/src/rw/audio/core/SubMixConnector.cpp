@@ -58,6 +58,20 @@ int Route::ConnectByPointerHandler(Command *command)
     return sizeof(RouteConnectCommand);
 }
 
+// ARTIST 0x82BA0C18. The X360 audio PDB puts this function (submix.cpp:224) and Disconnect (submix.cpp:316) in one
+// source file; ARTIST's caller relies on Disconnect's register use (`this` stays in r6, 0x82BA0C24 and 0x82BA0C34).
+void SubMix::ReleaseEvent()
+{
+    while (mSendList.GetHead())
+        GetSendListHead()->Disconnect();
+
+    if (mSubMixAdded)
+        sSubMixList.Remove(&mSubMixListNode);
+
+    if (mpSubMixBuffer)
+        mpSystemUseGetSystemAccessor->Free(mpSubMixBuffer, 0);
+}
+
 } // namespace core
 } // namespace audio
 } // namespace rw

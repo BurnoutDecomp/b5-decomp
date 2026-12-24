@@ -66,37 +66,44 @@ int Pause::PreProcess(PlugIn *plugIn, Mixer *, bool discontinuity, int outputSam
     if (discontinuity || self->mDiscontinuity)
     {
         self->mDiscontinuity = 1;
-        const f32 control = self->mAttribute[ATTRIBUTE_SETPAUSECONTROL].f32;
-        if (control == static_cast<f32>(PAUSECONTROL_PAUSED))
+        if (self->mAttribute[ATTRIBUTE_SETPAUSECONTROL].f32 == static_cast<f32>(PAUSECONTROL_PAUSED))
         {
-            self->mSamplesRemainingUntilStateChange = 0;
             self->mPauseState = STATE_PAUSED;
-        }
-        else if (control == static_cast<f32>(PAUSECONTROL_UNPAUSED))
-        {
             self->mSamplesRemainingUntilStateChange = 0;
+        }
+        else if (self->mAttribute[ATTRIBUTE_SETPAUSECONTROL].f32 == static_cast<f32>(PAUSECONTROL_UNPAUSED))
+        {
             self->mPauseState = STATE_UNPAUSED;
+            self->mSamplesRemainingUntilStateChange = 0;
         }
     }
 
-    const u32 state = self->mPauseState;
     if (self->mAttribute[ATTRIBUTE_SETPAUSECONTROL].f32 == static_cast<f32>(PAUSECONTROL_UNPAUSED))
     {
-        if (state == STATE_PAUSED || state == STATE_PAUSING)
+        if (self->mPauseState == STATE_PAUSED || self->mPauseState == STATE_PAUSING)
             self->mSamplesRemainingUntilStateChange = PAUSE_RAMP_SAMPLES;
         return outputSamplesRequested;
     }
-
-    if (state < STATE_PAUSING || state > STATE_UNPAUSING)
-        return 0;
-    if (state != STATE_PAUSING)
-        self->mSamplesRemainingUntilStateChange = PAUSE_RAMP_SAMPLES;
-
-    int samples = self->mSamplesRemainingUntilStateChange;
-    if (samples > outputSamplesRequested)
-        samples = outputSamplesRequested;
-    self->mOutputSamplesRequested = static_cast<u16>(samples);
-    return samples;
+    else
+    {
+        int samples;
+        switch (self->mPauseState)
+        {
+            case STATE_PAUSED:
+                return 0;
+            case STATE_UNPAUSED:
+            case STATE_UNPAUSING:
+                self->mSamplesRemainingUntilStateChange = PAUSE_RAMP_SAMPLES;
+                // fall through
+            case STATE_PAUSING:
+                samples = self->mSamplesRemainingUntilStateChange;
+                if (samples > outputSamplesRequested)
+                    samples = outputSamplesRequested;
+                self->mOutputSamplesRequested = static_cast<u16>(samples);
+                return samples;
+        }
+    }
+    return 0;
 }
 
 // The runtime descriptor binds this callback at ARTIST 0x82B9A218.

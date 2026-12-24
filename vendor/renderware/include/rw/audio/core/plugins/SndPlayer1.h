@@ -28,6 +28,7 @@
 #include "types.hpp"                        // f32, f64, s32, u32, u16, u8
 #include "rw/audio/core/PlugIn.h"           // PlugIn (polymorphic base) + Attribute_t + System
 #include "rw/audio/core/TimerHandle.h"      // TimerHandle (the per-frame timer client)
+#include "rw/audio/core/Mixer.h"            // Mixer + BufferStatus
 #include "rw/audio/core/Voice.h"            // PlugInConfig (GetSize's argument)
 #include "rw/audio/core/StreamPool.h"       // StreamPool::StreamHandle
 #include "SDKs/EATech/rwcore/filesys/stream.h" // Stream::ParseReturnValue
@@ -44,18 +45,8 @@ namespace core
 class Mixer;
 typedef Mixer AudioProcessContext;
 class Decoder;
+class DecoderRegistry;
 class SampleBuffer;
-
-// The streaming surface uses the homed StreamPool and rw::core::filesys::Stream types.
-// The latter remains forward-declared here to keep this vendor header free of a src/SDKs
-// include dependency.
-// The host layout of one instance's two variable-length tails. See ComputeLayout.
-struct SndPlayer1Layout
-{
-    u16 muDeclickBufferOffset;   // -> mDeclickBufferOffset
-    u16 muRequestInternalOffset; // -> mRequestInternalOffset
-    u32 muTotalSize;             // -> GetSize's return
-};
 
 class SndPlayer1 : public PlugIn
 {
@@ -109,6 +100,16 @@ public:
         ATTRIBUTE_MAX = 3
     };
 
+    enum EventId
+    {
+        EVENT_PLAY               = 0,
+        EVENT_STOP               = 1,
+        EVENT_ISREQUESTDONE      = 2,
+        EVENT_GETREQUESTBUFFERED = 3,
+        EVENT_MODIFYSTARTTIME    = 4,
+        EVENT_PLAY1              = 5
+    };
+
     enum RequestState
     {
         REQUESTSTATE_FREE         = 0,
@@ -160,7 +161,7 @@ public:
         StreamPool *pStreamPool;       // +0x20 *** WIDENS ***
         StreamPool::StreamHandle streamHandle; // +0x24 *** WIDENS ***
         rw::core::filesys::Stream *pRwCoreStream; // +0x28 *** WIDENS ***
-        u32  streamerRequestId;        // +0x2C rw::core::filesys::Stream::RequestId
+        int  streamerRequestId;        // +0x2C rw::core::filesys::Stream::RequestId
         char *pNextChunk;              // +0x30 *** WIDENS ***
         char *pLoopStartChunk;         // +0x34 *** WIDENS ***
         // ---- the SeekTableParser output block, +0x38..+0x44 and +0x4C -------------------
@@ -179,9 +180,9 @@ public:
         // the value SubmitChunk hands to Decoder::Feed in r8 (`lwz r8,0x38(r29)` @0x82BA464C)
         // and that Feed stores into DecoderRequest::mpSeekData -- where EaXmaDec already
         // dereferences it. A 32-bit field cannot hold it on x64.
-        u8 *pSeekData;                 // +0x38 [3.03] parser mpSeekData  *** WIDENS ***
+        void *pSeekData;               // +0x38 [3.03] parser mpSeekData  *** WIDENS ***
         s32 mPlayerSkip;               // +0x3C [3.03] parser mPlayerSkip
-        s32 mChunkOffset;              // +0x40 [3.03] parser mChunkOffset
+        u32 mChunkOffset;              // +0x40 [3.03] parser mChunkOffset
         s32 mSeekDataVersion;          // +0x44 [3.03] parser mSeekDataVersion
         u8  codec;                     // +0x48 indexes the 8-entry decoder GUID table
         u8  playType;                  // +0x49 0 resident, 1 streamed, 2 hybrid
@@ -196,7 +197,7 @@ public:
         // ⚠️ SetSeekData's reset is ASYMMETRIC -- it leaves mSeekDataVersion (+0x44) and
         // numSamplesFed (+0x14) STALE while clearing the rest. That is console behaviour,
         // confirmed at 0x82B9C108..0x82B9C128, and must not be "tidied".
-        u8  mIsNewFeedChunk;           // +0x4C [3.03] parser mIsNewFeedChunk
+        bool mIsNewFeedChunk;          // +0x4C [3.03] parser mIsNewFeedChunk
     };
 
     // ---- SndPlayer1FeedDesc: one chunk in flight. Console stride 0x10, count 20.
@@ -217,49 +218,35 @@ public:
     // and timer queries. The fourth slot is the compiler's deleting destructor.
     // The release event frees the timer registration and request handle.
     virtual void ReleaseEvent();
-    virtual void EventEvent(int aiEventId, void *apParam);   // vt[1] EventEvent   @0x82BA5C48
+    virtual void EventEvent(int event, void *pParameterBuffer);   // vt[1] EventEvent   @0x82BA5C48
     virtual unsigned int GetPpuTicksEvent() const;
 
     static PlugInDescRunTime *GetPlugInDescRunTime();                              // @0x82B9BE60
-    static int    GetSize(const PlugInConfig *apConfig);           // @0x82BA0220
-    static bool CreateInstance(PlugIn* instance, void* context);   // @0x82BA6C80
+    static u32 GetSize(PlugInConfig *pPlugInConfig);                               // @0x82BA0220
+    static bool CreateInstance(PlugIn *pPlugIn, void *pConstructorParams);         // @0x82BA6C80
     static void   GetFileInfo(void* apData, FileInfo* apInfo);         // @0x82B9BE70
     static int    PreProcess(SndPlayer1 *self, AudioProcessContext *ctx,
                              bool discontinuity, int aiRequestedCount);// @0x82B9C2D8
-    static int    Process(SndPlayer1 *self, AudioProcessContext *ctx,
-                          bool discontinuity);                         // @0x82BA0568
+    static BufferStatus Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity); // @0x82BA0568
 
-    int  Declick(AudioProcessContext *ctx);                            // @0x82B9C1C0
+    BufferStatus Declick(Mixer *pMixer);                                // @0x82B9C1C0
+    static void RwacTimerClient(void *pContext, f32 timeToNextCall);    // @0x82BA6980
 
-    // The per-frame timer client the constructor registers.
-    static void RwacTimerClient(void *apContext, f32 afTimeToNextCall); // @0x82BA6980
+    void FeedCleanup();                                                 // @0x82BA0268
+    bool StartRequest(unsigned int requestIndex);                       // @0x82BA6438
+    char *SubmitChunk(char *pChunk, unsigned int requestIndex, bool resetDecoder,
+                      bool isSeeking);                                  // @0x82BA4570
+    bool StreamNextChunk(unsigned int requestIndex, bool resetDecoder,
+                         bool isSeeking);                               // @0x82BA6080
+    bool HandleLoopStart(unsigned int requestIndex);                    // @0x82BA6160
+    bool HandleSampleEnd(unsigned int requestIndex, bool *requestCompleted); // @0x82BA6248
+    void SetSeekData(unsigned int requestIndex, void *pSeekTable, int seekSample); // @0x82B9C068
 
-    static void FeedCleanup(SndPlayer1 *self);
-    static u8   StartRequest(SndPlayer1 *self, u32 index);
-    static char *SubmitChunk(SndPlayer1 *self, char *block, u32 index,
-                             u8 isNewFeedChunk, u8 seekActive);
-    static u8   StreamNextChunk(SndPlayer1 *self, u32 index,
-                                u8 isNewFeedChunk, u8 seekActive);
-    static u8   HandleLoopStart(SndPlayer1 *self, u32 index);
-    static u8   HandleSampleEnd(SndPlayer1 *self, u32 index, u8 *finished);
-    static void SetSeekData(SndPlayer1 *self, u32 index,
-                            const u8 *seekTable, s32 targetSample);
-
-    // ⭐ THE ONE HOST LAYOUT HELPER. GetSize and CreateInstance MUST both go through it, or
-    // the allocation and the placement disagree and the request ring overruns its buffer.
-    //
-    // The console spells it with two literals -- declick at 0x1D8, requests at
-    // align_up(0x1D8 + 4*channels, 8), total + 0x30 per request. BOTH are console extents
-    // stuffed with 32-bit pointers (0x1D8 spans ~49 pointer slots; 0x30 holds a Decoder*),
-    // so neither survives. This is the same hazard class as Resample, GinsuPlayer, SubMix
-    // and the stream-mod; it is solved the same way everywhere.
-    static SndPlayer1Layout ComputeLayout(u8 au8Channels, u32 auMaxRequests);
-
-    // ⚠️ The console's float->int for the request count is `fctidz` + `stfiwx`: a SATURATING
-    // 64-bit truncate whose LOW 32 BITS are stored. NaN yields 0 and a huge positive yields
-    // -1, where an x64 cast would give INT_MIN for both. GetSize and CreateInstance share
-    // this helper precisely so they cannot disagree.
-    static u32 TruncateRequestCount(f32 afValue);
+    struct DecoderIndexToGuidDesc
+    {
+        u32 guid;
+    };
+    static const DecoderIndexToGuidDesc sDecoderGuidLut[];              // 0x82174578
 
     // ---- the two variable-length tails. NOT members: they live past the object at the
     // stored 16-bit offsets, which is the mechanism that keeps the widening invisible to
@@ -276,21 +263,6 @@ public:
             reinterpret_cast<char *>(this) + mDeclickBufferOffset);
     }
 
-    // The two f64 attribute slots. ⚠️ Slots 1 and 2 are written by the timer as DOUBLES
-    // spanning the whole 8-byte Attribute_t, while the generic PlugIn::GetAttribute reads
-    // the slot's leading f32. On the big-endian console the double's high word lands where
-    // that f32 is; on the little-endian host it does not. These accessors keep the console's
-    // f64 storage; any consumer that wants the generic f32 view must go through
-    // PlugIn::GetAttribute and is subject to that divergence, which is recorded rather than
-    // papered over.
-    void SetSamplePositionAttribute(f64 adValue)
-    {
-        *reinterpret_cast<f64 *>(&mAttribute[ATTRIBUTE_GETSAMPLEPOSITION]) = adValue;
-    }
-    void SetSampleLengthAttribute(f64 adValue)
-    {
-        *reinterpret_cast<f64 *>(&mAttribute[ATTRIBUTE_GETSAMPLELENGTH]) = adValue;
-    }
     f64 GetSamplePositionAttribute() const;
     f64 GetSampleLengthAttribute() const;
 
@@ -325,7 +297,7 @@ public:
     u8  mNextFeedSlotToFill;                           // +0x1CD
     u8  mNextFeedSlotToFree;                           // +0x1CE
     u8  mNextFeedSlotToCleanup;                        // +0x1CF [3.03]
-    u8  mbTimerAdded;                                  // +0x1D0
+    bool mbTimerAdded;                                 // +0x1D0
 
 private:
     void AdvanceCurrentRequest();                                      // @0x82B9C2E8
@@ -347,6 +319,7 @@ private:
         bool (*filter)(void *, void *), void *filterContext, u32 *consumed);
     void RemoveRequest(u32 index);
     void RequestCleanup();
+    void *GetDecoderHandle(DecoderRegistry *pDecoderRegistry, int codec);
     void UnpackHeader(u32 auRequestIndex, void *apPacked);
 
 };

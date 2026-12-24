@@ -104,8 +104,14 @@ public:
 
     // Vendor inline accessors (no ARTIST body of their own -- they are inlined at their
     // call sites). Kept because they are the vendor's public surface for the handle.
-    void SetStreamPriority(StreamHandle apStreamHandle, f32 afPriority);
-    rw::core::filesys::Stream *GetRwCoreStream(StreamHandle apStreamHandle);
+    void SetStreamPriority(StreamHandle apStreamHandle, f32 afPriority)
+    {
+        static_cast<StreamDesc *>(apStreamHandle)->priority = afPriority;
+    }
+    rw::core::filesys::Stream *GetRwCoreStream(StreamHandle apStreamHandle)
+    {
+        return static_cast<StreamDesc *>(apStreamHandle)->pRwCoreStream;
+    }
 
 private:
     // ---- StreamDesc: one lendable stream slot. Console sizeof 0x20. -----------------

@@ -95,8 +95,19 @@ public:
     // X360 build, so there is no standalone ARTIST address for either -- their bodies are
     // the decoded inline ranges there. Declared here because they are the vendor's own API
     // and the walk is SubMix-owned state.
-    static void    EnumerateSubMixReset();
-    static SubMix *EnumerateSubMix();
+    // X360 audio PDB: EnumerateSubMixReset and EnumerateSubMix are inlines of submix.h (ARTIST
+    // inlines both in Send::ConnectByNameHandler, 0x82B9FFA4..0x82BA0008).
+    static void EnumerateSubMixReset() { spSubMixNextNode = sSubMixList.phead; }
+    static SubMix *EnumerateSubMix()
+    {
+        if (!spSubMixNextNode)
+            return 0;
+
+        SubMix *pSubMix = reinterpret_cast<SubMix *>(
+            reinterpret_cast<char *>(spSubMixNextNode) - offsetof(SubMix, mSubMixListNode));
+        spSubMixNextNode = spSubMixNextNode->pnext;
+        return pSubMix;
+    }
 
     const char *GetName() const { return mName; }
     f32        *GetBuffer() const { return mpSubMixBuffer; }

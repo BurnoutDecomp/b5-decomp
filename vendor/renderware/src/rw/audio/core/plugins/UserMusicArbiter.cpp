@@ -65,11 +65,10 @@ void UserMusicArbiter::SourceScaling(f32 startVolume, f32 endVolume, Mixer *mixe
     {
         f32 *sample = source->LockChannel(channel);
         f32 gain = startVolume;
-        for (int remaining = Mixer::KU_FRAME_SIZE; remaining; --remaining)
+        for (int i = 0; i < Mixer::KU_FRAME_SIZE; i++)
         {
             gain += step;
-            *sample = *sample * gain;
-            ++sample;
+            sample[i] *= gain;
         }
     }
 }
