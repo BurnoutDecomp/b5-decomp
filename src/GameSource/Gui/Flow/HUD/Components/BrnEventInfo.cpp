@@ -417,13 +417,12 @@ namespace
     // confirmed from the referenced RDATA words and poisoned actual-thunk executions, not
     // from the zeroed raw BSS image bytes. The old placeholders are preserved in the prior
     // a363 delivery receipt; this source now carries the recovered runtime components.
-    const Vector4 KV4_SAFECOLOUR(1.0f, 0.8f, 0.0f, 1.0f);  // CRT thunk 0x82C504C8 -> 0x82FB29E0
-    const Vector4 KV4_DANGERCOLOUR(0.6f, 0.06f, 0.06f, 1.0f);   // CRT thunk 0x82C50508 -> 0x82FB2AC0
-
     const Vector4 KV4_RACE_DISTANCE_START_COLOUR(0.85f, 0.55f, 0.02f, 1.0f);  // CRT thunk 0x82C503D0 -> 0x82FB2A00 (vector arg v1)
     const Vector4 KV4_RACE_DISTANCE_END_COLOUR(0.64f, 0.0f, 0.0f, 1.0f);  // CRT thunk 0x82C50418 -> 0x82FB2A90 (vector arg v2)
     const Vector2 KV2_RACE_DISTANCE_START_SCALE(1.0f, 1.0f);  // CRT thunk 0x82C50458 -> 0x82FB2BE0 (vector arg v3)
     const Vector2 KV2_RACE_DISTANCE_END_SCALE(1.3f, 1.3f);  // CRT thunk 0x82C50490 -> 0x82FB2D70 (vector arg v4)
+    const Vector4 KV4_SAFECOLOUR(1.0f, 0.8f, 0.0f, 1.0f);  // CRT thunk 0x82C504C8 -> 0x82FB29E0
+    const Vector4 KV4_DANGERCOLOUR(0.6f, 0.06f, 0.06f, 1.0f);   // CRT thunk 0x82C50508 -> 0x82FB2AC0
 }
 
 // ---------------------------------------------------------------------------

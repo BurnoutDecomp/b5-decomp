@@ -10,6 +10,7 @@
 
 #include "SDKs/EATech/eathread/BrnEAThreadX360.h"
 #include "SDKs/EATech/eathread/eathread.h"   // kTimeoutNone / kTimeoutImmediate (WaitForEnd)
+#include "SDKs/EATech/eathread/eathread_atomic.h"
 
 #include "SDKs/EATech/eathread/eathread_pc_dynamicthreadarray.h"
 
@@ -37,16 +38,12 @@ namespace
 
     // X360 module data globals touched by EA::Thread::Thread:
     //   dword_8324FF00 -- the latched global RunnableFunction user-wrapper.
-    //   dword_8324FF0C -- a round-robin processor-assignment counter, bumped
-    //                     atomically (lwarx/stwcx.) when Begin needs to pick the
-    //                     next hardware thread.
     //   dword_82F862B0 -- the configured default processor (negative => "auto",
     //                     i.e. use/advance the round-robin counter).
     // FLAG: dword_82F862B0's writer lives outside this dossier; it is modeled
     // here as the EAThread default-processor global and initialized to -1 (auto),
     // which matches the X360 "no explicit processor" behavior.
     EA::Thread::RunnableFunctionUserWrapper gpGlobalRunnableFunctionUserWrapper = 0; // dword_8324FF00
-    volatile LONG                            glProcessorRoundRobin = 0;              // dword_8324FF0C
     int                                      giDefaultProcessor    = -1;             // dword_82F862B0
 }
 
@@ -66,6 +63,21 @@ namespace Thread
     {
         CheckDynamicThreadArray(true);
     }
+
+    // The EAThread SDK's start-up helper for the thread handle slot (vendor eathread_pc.cpp).
+    struct TLSAlloc
+    {
+        // 0x82B42478. The slot may already be set when a thread was registered before this runs.
+        TLSAlloc()
+        {
+            if (gdwThreadHandleTls == TLS_OUT_OF_INDEXES)
+                gdwThreadHandleTls = TlsAlloc();
+        }
+    };
+    static TLSAlloc sTLSAlloc;              // 0x8324FF08, CRT slot 0x82CD0018
+
+    // The last hardware thread Begin picked (vendor eathread_thread_pc.cpp).
+    static AtomicInt32 nLastProcessor = 0;  // 0x8324FF0C, CRT slot 0x82CD001C
 
     // ARTIST8324FF04, also declared by the EAThread SDK.
     RunnableClassUserWrapper sGlobalRunnableClassUserWrapper = 0;
@@ -555,14 +567,14 @@ namespace Thread
             if (pParameters && pParameters->mnProcessor >= 0)
             {
                 nProcessor = pParameters->mnProcessor;
-                if (nProcessor == glProcessorRoundRobin)
-                    InterlockedIncrement(&glProcessorRoundRobin);
+                if (nProcessor == nLastProcessor)
+                    ++nLastProcessor;
             }
             else
             {
                 nProcessor = giDefaultProcessor;
                 if (nProcessor < 0)
-                    nProcessor = InterlockedIncrement(&glProcessorRoundRobin);
+                    nProcessor = nLastProcessor.Increment();
             }
             if (mThreadData.mpData)
             {
@@ -619,14 +631,14 @@ namespace Thread
             if (pParameters && pParameters->mnProcessor >= 0)
             {
                 nProcessor = pParameters->mnProcessor;
-                if (nProcessor == glProcessorRoundRobin)
-                    InterlockedIncrement(&glProcessorRoundRobin);
+                if (nProcessor == nLastProcessor)
+                    ++nLastProcessor;
             }
             else
             {
                 nProcessor = giDefaultProcessor;
                 if (nProcessor < 0)
-                    nProcessor = InterlockedIncrement(&glProcessorRoundRobin);
+                    nProcessor = nLastProcessor.Increment();
             }
             if (mThreadData.mpData)
             {

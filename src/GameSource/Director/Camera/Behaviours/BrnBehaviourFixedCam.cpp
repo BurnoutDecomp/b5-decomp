@@ -35,7 +35,6 @@ namespace
     // Update's constants, each read from the image at its load site.
     const f32 KF_TIME_AHEAD            = 1.0f;          // lTimeAhead    flt_82001C98 (0x3F800000)
     const f32 KF_MIN_DISTANCE          = 5.0f;          // lMinDistance  flt_8200426C (0x40A00000)
-    const f32 KF_MAX_DISTANCE_SQUARED  = 400.0f;        // the fail test flt_8200889C (0x43C80000)
     // KF_DEGREES_TO_RADIANS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
 
     // The validity-account flags Update raises (names from the account's recovered table).
@@ -135,7 +134,7 @@ bool BehaviourFixedCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrIn
         lOffset.SetY(0.0f);
         lOffset = lOffset * KF_TIME_AHEAD;
 
-        if (MagnitudeSquared(lOffset) > KF_MAX_DISTANCE_SQUARED)
+        if (MagnitudeSquared(lOffset) > 400.0f)   // 0x8200889C
         {
             Fail(lrCamera, ValidityAccount::E_FAILED_POSITION_TOO_FAR_FROM_SUBJECT);
         }
