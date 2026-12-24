@@ -66,8 +66,7 @@ namespace BrnWorld
                 mbIsShowtimeGameMode = leMode == E_MODE_OFFLINE_SHOWTIME || leMode == E_MODE_ONLINE_SHOWTIME;
                 mbFastCrashesForAI = lrParams.GetFlag(BrnGameState::GameModeParams::KU_FLAG_RAPID_CRASHES);
                 mbIsInAGameMode = true;
-                if (!(lpAction->IsMovingBetweenOnlineLobbyModes()
-                      && (leMode == E_MODE_ONLINE_FREE_BURN_LOBBY || leMode == E_MODE_ONLINE_SHOWTIME)))
+                if (!lpAction->IsMovingBetweenOnlineLobbyModes())
                     meLocalActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
                 mbClearUpEnabled = !lrParams.GetFlag(BrnGameState::GameModeParams::KU_FLAG_DISABLE_CRASH_CLEAN_UP);
                 if (mbClearUpEnabled)

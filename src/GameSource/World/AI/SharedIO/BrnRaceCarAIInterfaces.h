@@ -205,6 +205,23 @@ namespace BrnAI
             // ---- interface (this batch's 17 methods; remaining DWARF methods live in sibling TUs) ----
             void ActivateRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex, EActiveRaceCarIndex leActiveRaceCarIndex);   // :79
             void DeactivateRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex, bool lbIsInAMode);                          // :85
+            // DWARF :84, header-inline: ARTIST has no copy, RaceCarEntityModule::SpawnRaceCar expands it
+            // (0x822FEB60..0x822FEBE0; its asserts bake this header's lines 0x19C / 0x19D).
+            void AttachAIControl(EGlobalRaceCarIndex leGlobalRaceCarIndex, u64 lCarAssetAttribKey,
+                                 s32 lePersonalityType, bool lbKeepResetSection)
+            {
+                CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0",
+                              CGS_ARTIST_FILE_RACECARAIINTERFACES_H, 412);
+                CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT",
+                              CGS_ARTIST_FILE_RACECARAIINTERFACES_H, 413);
+
+                AttachAIControlEvent lEvent;
+                lEvent.meGlobalRaceCarIndex = leGlobalRaceCarIndex;
+                lEvent.mCarAssetAttribKey   = lCarAssetAttribKey;
+                lEvent.mePersonalityType    = lePersonalityType;
+                lEvent.mbKeepResetSection   = lbKeepResetSection;
+                mManagementQueue.AddEvent<AttachAIControlEvent>(lEvent, E_EVENT_ATTACH_AI_CONTROL);
+            }
             void DetachAIControl(EGlobalRaceCarIndex leGlobalRaceCarIndex);                                              // :90
             void SetPlayerActiveRaceCarData(Vector3 lPosition, Vector3 lDirection, EActiveRaceCarIndex leActiveRaceCarIndex); // :101
 
@@ -238,6 +255,27 @@ namespace BrnAI
                                          bool lbIsFrontRayOccluded,
                                          bool lbIsTouchingAnotherRaceCar,
                                          bool lbIsTouchingPlayer);
+            // DWARF :88, PS3 h:498..:502, header-inline: HandlePrepareForModeAction expands it (0x823095C8..0x823095D8).
+            void SetPlayerControlChange(bool lbPlayerIsInControl)
+            {
+                PlayerControlChangedEvent lEvent;
+                lEvent.mbPlayerIsInControl = lbPlayerIsInControl;
+                mManagementQueue.AddEvent<PlayerControlChangedEvent>(lEvent, E_EVENT_PLAYER_TAKEN_OVER);
+            }
+            // DWARF :91, PS3 h:520..:529, header-inline: SetUpPlayerCarForMode (0x82305D80..0x82305DB8), SetUpAIForMode and
+            // AddRaceCarToStartingGridOrFreeburnLobby expand it.
+            void AddAICarToCurrentMode(EGlobalRaceCarIndex leGlobalRaceCarIndex, s32 liOpponentIndex, u16 luDestinationAISection,
+                                       f32 lfProgressionRankAsRatio, f32 lfOvertakingDifficulty, bool lbDeviateFromRoute)
+            {
+                AddCarToCurrentModeEvent lEvent;
+                lEvent.meGlobalRaceCarIndex     = leGlobalRaceCarIndex;
+                lEvent.miOpponentIndex          = liOpponentIndex;
+                lEvent.muDestinationAISection   = luDestinationAISection;
+                lEvent.mfProgressionRankAsRatio = lfProgressionRankAsRatio;
+                lEvent.mbDeviateFromRoute       = lbDeviateFromRoute;
+                lEvent.mfOvertakingDifficulty   = lfOvertakingDifficulty;
+                mManagementQueue.AddEvent<AddCarToCurrentModeEvent>(lEvent, E_EVENT_ADD_CAR_TO_MODE);
+            }
             void SetUpOutOfRangeRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex, Vector3 lPosition, Vector3 lAt,
                                         u16 luSection, BrnWorld::EDistrict leDistrict, u8 luNumberOfMedalsToUnlock);     // :130
 

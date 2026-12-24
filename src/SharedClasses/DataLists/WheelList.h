@@ -50,6 +50,8 @@ CGS_STATIC_ASSERT(sizeof(WheelListResource) == 16, "ARTIST wheel resource header
 // record; replace with the fully-decoded members when a WheelListEntry-detail TU lands.
 struct WheelListEntry
 {
+    CgsID GetId() const { return mID; }   // DWARF WheelListEntry.h, inlined at 0x822FE990 (PS3 h:107)
+
     CgsID mID;                  // +0x00  wheel id/hash (modeled; sibling-pattern)
     char  macName[72 - 8];      // +0x08  name C-string (stricmp target); fills to sizeof 72
 };

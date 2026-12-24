@@ -43,7 +43,15 @@ public:
     // no out-of-line copy.
     void OnModeStart(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType)
     {
-        GetBoostStrategy()->OnModeStart(leGameModeType, meBoostStrategy == E_BOOSTSTRATEGY_BURNOUT2);
+        // Two calls (PS3 h:339 / :342 / :347), which ARTIST folds behind one `li r5` (0x82309964..0x8230997C).
+        if (meBoostStrategy == E_BOOSTSTRATEGY_BURNOUT2)
+        {
+            GetBoostStrategy()->OnModeStart(leGameModeType, true);
+        }
+        else
+        {
+            GetBoostStrategy()->OnModeStart(leGameModeType, false);
+        }
     }
     void ApplyCarStats(s32 liCurrentCarBoostLevel, s32 liCurrentPlayerBoostLevel)
     {
@@ -65,10 +73,10 @@ public:
     }
 
     void Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
-                f32 lfTimeStep, f32 lfBoostModifier)
-    {
-        GetBoostStrategy()->Update(lpEventQueue, lfTimeStep, lfBoostModifier);
-    }
+                f32 lfTimeStep, f32 lfBoostModifier);
+
+    // DWARF, PS3 h:567, header-inline (HandlePrepareForModeAction 0x823099A4..0x823099B4).
+    void OnStartCrashPlay() { GetBoostStrategy()->OnStartCrashPlay(); }
 
     void SetBoostEarningEnabled(bool lbEnabled);            // 0x822A33B0
     void SetWrecking(bool lbWrecking, bool lbIsInOnlineGameMode);  // 0x822B8E40
@@ -128,6 +136,7 @@ public:
     // direct `bctrl` through mpBoostStrategy's slot 39 (vtable byte 0x9C) -- the manager hop
     // is inlined away exactly as it is for every other forwarder on this class.
     void SetBoostAmount(f32 lfBoostFraction) { GetBoostStrategy()->SetBoostAmount(lfBoostFraction); }
+    void SetBoostSegments(s32 liBoostSegments) { GetBoostStrategy()->SetBoostSegments(liBoostSegments); }   // PS3 h:738
     void TurnOffBoosting() { GetBoostStrategy()->TurnOffBoosting(); }
     void UpdateStuntBoost(
         const BrnGameState::GameStateModuleIO::CompletedStuntAction* lpCompletedStuntAction)
@@ -173,13 +182,9 @@ public:
     // flt_820147F4 reads 0x3F19999A == 0.6f out of the image.
     void OnBounceBoost() { mfJustBounceBoostedTimer = KF_BOUNCE_BOOST_FLASH_BAR_TIME; }
 
-    void UpdateJustBounceBoostedTimer(f32 lfTimeStep)
-    {
-        if (mfJustBounceBoostedTimer > 0.0f)
-            mfJustBounceBoostedTimer -= lfTimeStep;
-    }
-
 private:
+    void DebugRender();                                     // DWARF h:246, 0x822A5BD0
+
     bool            mbBoostEarningEnabled;       // X360 +0x000
     BoostStrategyId meBoostStrategy;             // X360 +0x004
     BoostBurnout2   mBoostBurnout2;              // X360 +0x010

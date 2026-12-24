@@ -146,6 +146,31 @@ namespace Vehicle
             }
         }
 
+        // DWARF h:44, header-inline (ARTIST has no standalone copy; ProcessPlayerVehicleInput 0x82300700..0x82300710).
+        void UpdatePlayerDriver(const BrnPlayerDriverControls* lpControls)
+        {
+            mDriverUpdateQueue.AddEvent(*lpControls, E_DRIVER_TYPE_PLAYER);
+        }
+
+        // X360-only, header-inline (no standalone copy): RaceCarEntityModule::PrePhysicsUpdate expands the pair at
+        // 0x82307440..0x823074D8, with this header's lines 0x115 / 0x116 and 0x128 / 0x129. Named after the getters below.
+        void SetBaseDeformationAmount(EActiveRaceCarIndex leRaceCarIndex, f32 lfAmount)
+        {
+            CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                          CGS_ARTIST_FILE_BRNVEHICLEDRIVERINPUTINTERFACE_H, 277);
+            CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                          CGS_ARTIST_FILE_BRNVEHICLEDRIVERINPUTINTERFACE_H, 278);
+            maBaseDeformationAmounts[leRaceCarIndex] = lfAmount;
+        }
+        void SetBaseDeformationFrame(EActiveRaceCarIndex leRaceCarIndex, s32 liFrame)
+        {
+            CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                          CGS_ARTIST_FILE_BRNVEHICLEDRIVERINPUTINTERFACE_H, 296);
+            CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                          CGS_ARTIST_FILE_BRNVEHICLEDRIVERINPUTINTERFACE_H, 297);
+            maBaseDeformationFrames[leRaceCarIndex] = liFrame;
+        }
+
         // @0x825B3588  Per-active-race-car base-deformation amount accessor.
         f32 GetBaseDeformationAmount(EActiveRaceCarIndex leRaceCarIndex) const;
 

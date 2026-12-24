@@ -1392,8 +1392,7 @@ namespace
             }
 
             lEvent.mbOnlineLobbyTransition =
-                (lpPrepare->IsMovingBetweenOnlineLobbyModes() &&
-                 IsOnlineLobbyOrShowtimeMode(liGameModeType)) ? 1u : 0u;
+                lpPrepare->IsMovingBetweenOnlineLobbyModes() ? 1u : 0u;
 
             PushGuiEvent(lEvent, lpGuiInput);
 

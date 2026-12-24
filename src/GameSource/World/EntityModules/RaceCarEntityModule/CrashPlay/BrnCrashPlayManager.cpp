@@ -925,6 +925,20 @@ bool CrashPlayManager::IsPlayerInShowtimeOnGround() const
 }
 
 // ----------------------------------------------------------------------------
+// GetAftertouchLevel -- PS3 .cpp:991..:997, no out-of-line X360 symbol: ProcessPlayerVehicleInput expands it at
+// 0x823000D8..0x82300114.
+// ----------------------------------------------------------------------------
+f32 CrashPlayManager::GetAftertouchLevel() const
+{
+    if (!IsInShowtime())
+    {
+        return KF_NON_SHOWTIME_AFTERTOUCH_SCALE;
+    }
+
+    return (mfAftertouchPower > 0.001f /* 0x82013F90 */) ? GetMaxAftertouchPower() : 0.0f;
+}
+
+// ----------------------------------------------------------------------------
 // Deactivate -- DWARF BrnCrashPlayManager.h, no out-of-line X360 symbol. The console emits it
 // inline at RaceCarEntityModule::HandleStopModeAction @0x82307B84..0x82307BC4:
 //   stfs 0.0, +0x134 (mfBoostPercentage) ; stb 0, +0x14C (mbIsCrashPlayActive) ;

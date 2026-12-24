@@ -1,6 +1,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostManager.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 
 namespace BrnWorld
@@ -36,6 +37,30 @@ bool BoostManager::Prepare()
     mpBoostStrategy->SetBoostEarningEnabled(mbBoostEarningEnabled);
     mbBoostEarningEnabled = false;
     return true;
+}
+
+// DWARF .cpp:45, PS3 :47..:54. No out-of-line copy in ARTIST: RaceCarEntityModule::UpdateBoost expands it twice
+// (0x823047DC..0x82304810 and 0x82304E70..0x82304F54).
+void BoostManager::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue, f32 lfTimeStep, f32 lfBoostModifier)
+{
+    if (mfJustBounceBoostedTimer > 0.0f)
+    {
+        mfJustBounceBoostedTimer -= lfTimeStep;
+    }
+
+    mpBoostStrategy->Update(lpEventQueue, lfTimeStep, lfBoostModifier);
+
+    DebugRender();
+}
+
+// Breaker @0x822A5BD0, PS3 :95..:111: the text calls are gone from the image, the two reads they printed are not.
+void BoostManager::DebugRender()
+{
+    CgsDev::DebugInterface lDebugInterface;
+    lDebugInterface.GetUI();
+
+    GetBoostAmount();
+    GetMaxBoost();
 }
 
 // Breaker @0x822A3288.  The selector only carries the three strategies that

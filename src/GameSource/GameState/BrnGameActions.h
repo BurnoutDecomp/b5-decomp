@@ -1847,11 +1847,17 @@ struct CGS_ALIGN(16) ResetPlayerCarAction : public GameAction<E_ACTION_RESET_PLA
     void SetCarSelectDontStreamAudio(bool lbDontStreamAudio) { mbCarSelectDontStreamAudio = lbDontStreamAudio; }
     void SetShouldResetPlayerCamera(bool lbResetPlayerCamera) { mbResetPlayerCamera = lbResetPlayerCamera; }
     void SetKeepResetSection(bool lbKeepResetSection) { mbKeepResetSection = lbKeepResetSection; }
+    // The setter's counterpart. No build names it; ARTIST reads the byte ahead of GetCarModelId's value, as an accessor (0x82305318).
+    bool GetKeepResetSection() const { return mbKeepResetSection; }
 
     bool HasToChangeLocation() const;
-    // DWARF BrnGameActions.h:572; ARTIST StateManager::ProcessGameStateActions 0x82574424..0x8257443C
-    // inlines it as a bool over the 64-bit id at +0x20.
-    bool HasToChangeCar() const { return mCarModelId != 0; }
+    bool HasToChangeCar() const { return mCarModelId != 0; }                      // PS3 h:5805, header-inline (0x823050BC..0x82305100)
+    bool HasToChangePlayerScoringIndex() const                                    // PS3 h:5811, header-inline (0x8230563C..0x82305650)
+    {
+        return mePlayerScoringIndex < E_PLAYER_SCORING_INDEX_COUNT;
+    }
+    CgsID GetCarModelId() const { return mCarModelId; }                           // PS3 h:5835
+    CgsID GetWheelModelId() const { return mWheelModelId; }                       // PS3 h:5841
 };
 CGS_STATIC_ASSERT((sizeof(ResetPlayerCarAction) == 80),
               "ResetPlayerCarAction must be the 80-byte image every AddEvent(.., 0, 80) posts");
@@ -2404,7 +2410,13 @@ struct PrepareForModeAction : public GameAction<E_ACTION_PREPARE_FOR_MODE>
                       "..\\..\\..\\GameSource\\GameState/BrnGameActions.h", 1239);
         maePlayerScoringIndex[liIndex] = leScoringIndex;
     }
-    EPlayerScoringIndex   GetPlayerScoringIndex(s32 liIndex) const;      // declared-only
+    // PS3 h:1157, header-inline: AddRaceCarToStartingGridOrFreeburnLobby expands it (0x82301458..0x8230149C).
+    EPlayerScoringIndex   GetPlayerScoringIndex(s32 liIndex) const
+    {
+        CGS_ASSERT_AT((liIndex >= 0) && (liIndex < KI_MAX_PLAYERS),
+                      "(liIndex>=0) && (liIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", "..\\..\\..\\GameSource\\GameState/BrnGameActions.h", 1247);
+        return maePlayerScoringIndex[liIndex];
+    }
     bool                  GetPlayerDisconnected(BrnNetwork::NetworkPlayerID lNetworkPlayerID) const; // X360 0x822A0198 (defined)
     void                  SetPlayerDisconnected(BrnNetwork::NetworkPlayerID lPlayerID);   // X360 0x8230FD60 (defined)
     f32                   GetPlayerBoostEarning() const;                 // declared-only

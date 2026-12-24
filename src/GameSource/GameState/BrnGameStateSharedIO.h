@@ -792,7 +792,9 @@ namespace BrnGameState
             // built by `vector constructor iterator`. An explicit out-of-line definition here kept the
             // XDK from inlining it there.
             void ClearData();                                     // 0x821F2B28
-            CarScoreData& operator=(const CarScoreData& lOther);  // 0x821F4740 (ledger "op")
+            // The assignment is implicit too (DWARF lists none): 0x821F4740 copies the members in order and skips the alignment gaps
+            // +0x46, +0xBD and +0xDA; the Time copies are Time::operator=.
+
             void CopyFromNativeRecord(const u8* lpRecord);
             void GetChainableStuntMultipliers(s32 liMaxMultiplier, s32 liSuppliedValue,
                                               CgsContainers::Array<ChainableMultiplierInfo, 8>* lpaMultiplierInfo) const; // 0x8231C170, inline below the class
@@ -1012,7 +1014,6 @@ namespace BrnGameState
             CgsSystem::Time maaLapTimes[4];        // +0x24..+0x44  per-lap times, KU_MAX_LAPS==4 (8-byte Time stride). RegisterFinishForCar: base addi r28,r31,0x24; stride +=8; element[laps] write stw 0x24(r11)/stfs 0x28(r11) with r11=laps<<3. GetRaceCarTotalTime sums [0..laps); GetRaceCarFastestLapTime mins [1..laps). ClearData inits 4 elements from +0x24 stride 8.
             bool mbRacePositionImproved;           // +0x44      race-position-improved flag (name provisional, offset X360-proven from UpdateRacePositions; ClearData stb 0x44). (carved from old maStorage44)
             bool mbHasFinished;                    // +0x45       has-crossed-the-line flag; RegisterFinishForCar stb 1,0x45(r31) at finish; ClearData stb 0,0x45. (carved from old maStorage18)
-            u8   maStorage46[2];                   // +0x46..+0x48  padding to +0x48
             f32  mfDistanceToFinish;               // +0x48      captured/finish distance-to-finish (Race gather lfs 0x48; written from +0x18 by SetPlayerEliminated)
             s32  miTakedowns;                      // +0x4C      takedown count (BHR gather lwz 0x4C)
             s32  miTakedownsAgainst;               // +0x50      takedowns-against count; ClearData=0. GetNumberOfTakedownsAgainst: lwz r3,0x50(r3). (carved from old maStorage50)
@@ -1030,7 +1031,6 @@ namespace BrnGameState
             // Burning Home Run reads the blue-team entry (team 2) at +0x84.
             CgsSystem::Time maTimeInTeam[E_PLAYER_TEAM_COUNT]; // +0x74..+0xBC
             bool mbCompletedBurningHomeRun;        // +0xBC      completed-burning-home-run flag (BHR gather lbz 0xBC)
-            u8   maStorageBD[3];                   // +0xBD..+0xC0
             u32  muOnlinePostEventValueC0;         // +0xC0 (ARTIST 823EF070 -> GUI online record +0x28; uninterpreted word)
             s32  miCumulativeCheckpoints;          // +0xC4      cumulative checkpoints (BHR gather lwz 0xC4)
             BrnNetwork::StuntMultiplierMessage::MultiplierInfo mStuntMultiplierInfo; // +0xC8
@@ -1038,7 +1038,6 @@ namespace BrnGameState
             s32  miOnlineStuntScore;               // +0xD4      per-car online stunt score. ScoringSystem::GetTeamStuntScore (0x82320650) sums this across cars whose team matches (lwz 0xD4(GetCarData)); also the gather source for OnlineStuntRunModeScoring::GetTeamScore/UpdatePlayerPoints (X360 *(CarData+212)). (carved from old maStorageD4[4])
             u8   mbChainActive;                    // +0xD8      guard flag (*(this+216))
             bool mbEliminated;                     // +0xD9      eliminated flag; ClearData stb 0,0xD9. SetPlayerEliminated/HasStuntAttackModeEnded stb 1,0xD9(r3); IsBlueTeamEliminated reads lbz 0xD9 (team==2 && !eliminated). (carved from old maStorageTail head)
-            u8   maStorageDA[2];                   // +0xDA..+0xDC  bytes
             f32  mfDistanceAccumulator;            // +0xDC      per-frame distance accumulator (f32). UpdateGeneralStats (X360 0x8232B8C0) v27[55] (== byte 0xDC): reads, adds |speed|*dt, writes back. (carved from old maStorageDA[6])
             CgsSystem::Time mTimeInFirstPlace;     // +0xE0 (8)  time spent in 1st place. GetTimeSpentInFirstPlace: lwz 0xE0(r11)/lfs 0xE4(r11). Ctor/ClearData zero via +0xE0. (carved from old maStorageTail)
             CgsSystem::Time mTimeInLastPlace;      // +0xE8 (8)  time spent in last place. GetTimeSpentInLastPlace: *(CarData+232)/+236 == +0xE8/+0xEC. (carved from old maStorageTail)

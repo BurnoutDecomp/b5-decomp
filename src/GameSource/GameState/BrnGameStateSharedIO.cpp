@@ -394,67 +394,6 @@ void CarScoreData::ClearData()
         maaLapTimes[i].SetFloatVal(0.0f);
 }
 
-// ARTIST 0x821F4740 copies fields in layout order. It leaves the padding at
-// +0x46..0x47, +0xBD..0xBF and +0xDA..0xDB in the destination untouched.
-CarScoreData& CarScoreData::operator=(const CarScoreData& lOther)
-{
-    mTotalTime = lOther.mTotalTime;
-    muRacePosition = lOther.muRacePosition;
-    muHighestPosition = lOther.muHighestPosition;
-    muCompletedLaps = lOther.muCompletedLaps;
-    muFinishPosition = lOther.muFinishPosition;
-    mfDistanceToFinishLive = lOther.mfDistanceToFinishLive;
-    mfDistanceToPlayer = lOther.mfDistanceToPlayer;
-    mfDistanceToNextCheckpointLive = lOther.mfDistanceToNextCheckpointLive;
-    for (u32 luLap = 0; luLap < 4; ++luLap)
-        maaLapTimes[luLap] = lOther.maaLapTimes[luLap];
-    mbRacePositionImproved = lOther.mbRacePositionImproved;
-    mbHasFinished = lOther.mbHasFinished;
-
-    mfDistanceToFinish = lOther.mfDistanceToFinish;
-    miTakedowns = lOther.miTakedowns;
-    miTakedownsAgainst = lOther.miTakedownsAgainst;
-    miMarkedManTakedownsFor = lOther.miMarkedManTakedownsFor;
-    miOnlineFinishPositionScore = lOther.miOnlineFinishPositionScore;
-    miOnlineStandingsPosition = lOther.miOnlineStandingsPosition;
-    meEliminatorRaceCarIndex = lOther.meEliminatorRaceCarIndex;
-    miNumEliminations = lOther.miNumEliminations;
-    mbTimedOut = lOther.mbTimedOut;
-    mbDisconnected = lOther.mbDisconnected;
-    maStorage6A[0] = lOther.maStorage6A[0];
-    mbHasNetworkResults = lOther.mbHasNetworkResults;
-    mTimeInCurrentTeam = lOther.mTimeInCurrentTeam;
-    for (s32 liTeam = 0; liTeam < E_PLAYER_TEAM_COUNT; ++liTeam)
-        maTimeInTeam[liTeam] = lOther.maTimeInTeam[liTeam];
-    mbCompletedBurningHomeRun = lOther.mbCompletedBurningHomeRun;
-
-    muOnlinePostEventValueC0 = lOther.muOnlinePostEventValueC0;
-    miCumulativeCheckpoints = lOther.miCumulativeCheckpoints;
-    mStuntMultiplierInfo = lOther.mStuntMultiplierInfo;
-    miCurrentChainableMultiplier = lOther.miCurrentChainableMultiplier;
-    miOnlineStuntScore = lOther.miOnlineStuntScore;
-    mbChainActive = lOther.mbChainActive;
-    mbEliminated = lOther.mbEliminated;
-
-    mfDistanceAccumulator = lOther.mfDistanceAccumulator;
-    mTimeInFirstPlace = lOther.mTimeInFirstPlace;
-    mTimeInLastPlace = lOther.mTimeInLastPlace;
-    mTimeBoosting = lOther.mTimeBoosting;
-    mfLongestDrift = lOther.mfLongestDrift;
-    miBarrelRollCount = lOther.miBarrelRollCount;
-    mauScoreFields100[0] = lOther.mauScoreFields100[0];
-    mauScoreFields100[1] = lOther.mauScoreFields100[1];
-    miMarkedManTakedownEventsFor = lOther.miMarkedManTakedownEventsFor;
-    miMarkedManTakedownEventsAgainst = lOther.miMarkedManTakedownEventsAgainst;
-    miPaybackTakedownsType2For = lOther.miPaybackTakedownsType2For;
-    miPaybackTakedownsType2Against = lOther.miPaybackTakedownsType2Against;
-    miPaybackTakedownsType4For = lOther.miPaybackTakedownsType4For;
-    miPaybackTakedownsType4Against = lOther.miPaybackTakedownsType4Against;
-    miTraitorousTakedownsFor = lOther.miTraitorousTakedownsFor;
-    miTraitorousTakedownsAgainst = lOther.miTraitorousTakedownsAgainst;
-    return *this;
-}
-
 // Byte representation of ARTIST's field assignment, including its seven untouched gaps.
 // This accepts storage that is not a live CarScoreData object.
 void CarScoreData::CopyFromNativeRecord(const u8* lpRecord)

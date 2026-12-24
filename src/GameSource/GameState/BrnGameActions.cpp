@@ -402,17 +402,6 @@ void OnlineGameResults::GetStuntResults(s32 liRoundIndex, s32* lpiScore, s32* lp
 // =============================================================================
 
 // -----------------------------------------------------------------------------
-// GetPlayerScoringIndex (record +0x04 + 4*liIndex). Inlined at its reader,
-// RaceCarEntityModule::AddRaceCarToStartingGridOrFreeburnLobby: the setter's index assert
-// (same string, BrnGameActions.h line 0x4DF) then `lwzx` of the slot. Non-gating, as above.
-// -----------------------------------------------------------------------------
-EPlayerScoringIndex PrepareForModeAction::GetPlayerScoringIndex(s32 liIndex) const
-{
-    CGS_ASSERT(liIndex >= 0 && liIndex < KI_MAX_PLAYERS,
-               "(liIndex>=0) && (liIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)");
-    return maePlayerScoringIndex[liIndex];
-}
-
 }
 }
 

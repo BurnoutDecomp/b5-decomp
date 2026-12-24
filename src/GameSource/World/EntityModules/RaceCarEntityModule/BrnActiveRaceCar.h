@@ -685,7 +685,7 @@ public:
             CGS_ASSERT_AT((0 <= n) && (8 > n), "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 372);
             mavCrackedGlassScaleFactors[n] = lrScale;
         }
-        // PS3 h:460 / h:462, inlined at 0x822F4C28..0x822F4C3C.
+        // PS3 h:460 / h:462, inlined at 0x822F4C28..0x822F4C3C and 0x823054D0..0x823054E8.
         void ResetCrackedGlassFractureAmounts()
         {
             for (s32 liIndex = 0; liIndex < 8; ++liIndex)
@@ -1066,6 +1066,12 @@ public:
     // HandleGameActions case 11 inlines it as `stb r23(1), 0x21F9` on maActiveRaceCars[idx]
     // (0x8230CD3C; 0x21F9 - 0x1A60 == +0x799).
     void SetDisconnectedFromNetwork()                { mbIsDisconnectedFromNetwork = true; }
+    // PS3 h:2663 / :2664, header-inline (0x823010C0..0x823010C4).
+    void SetAsOnlineConnecting()
+    {
+        meOnlineState                   = E_ONLINE_STATE_CONNECTING;
+        mbReceivedNetworkDriverControls = false;
+    }
     // The declared SetNotSendingNetworkUpdates(bool); UpdateDisconnectedPlayers inlines it as a
     // bare byte store (1 / 0 into +0x798).
     void SetNotSendingNetworkUpdates(bool lbNotSending) { mbNotSendingNetworkUpdates = lbNotSending; } // +0x798
@@ -1140,6 +1146,7 @@ public:
 
     bool IsTakenDown() const                         { return mbTakenDown; }                   // +0x789
     void SetTakenDown(bool lbTakenDown)              { mbTakenDown = lbTakenDown; }            // +0x789
+    void SetWonLastEvent(bool lbWonLastEvent)        { mbWonLastEvent = lbWonLastEvent; }      // +0x78C, PS3 h:2878
     f32  GetInvulnerabilityTime() const              { return mfInvulnerablityTime; }          // +0x724
     // DWARF BrnActiveRaceCar.h:871 `void SetInvulnerabilityTime(float32_t)`. The X360 inlines it
     // at its one caller, RaceCarEntityModule::HandleGameActions case 111

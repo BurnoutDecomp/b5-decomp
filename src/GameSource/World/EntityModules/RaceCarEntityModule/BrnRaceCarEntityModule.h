@@ -90,6 +90,7 @@ namespace BrnGameState { namespace GameStateModuleIO {
     struct SetupNetworkCarAction;   // game action 5 -- HandleSetupNetworkCarAction's record
     class GameEventQueue;           // DWARF home BrnGameEvents.h:314
 } }
+namespace BrnProgression { struct Rival; }
 // [stuntrace start-grid wave] SetupOpponents / SetUpPlayerCarForMode take the mode's parameter
 // block by pointer; the .cpp includes BrnGameModeParams.h for the members.
 namespace BrnGameState { class GameModeParams; }
@@ -221,7 +222,8 @@ public:
         //      BrnRaceCarEntityModule_CrashExit.cpp, alongside the PostSceneUpdate slice that
         //      calls it. X360 0x822F3FE0 (359 insns).
         void ProcessRaceCarCrashCompleteEvents(
-            const RaceCarEntityModuleIO::InputBuffer_PostScene* lpInput );
+            const RaceCarEntityModuleIO::InputBuffer_PostScene* lpInput,
+            RaceCarEntityModuleIO::OutputBuffer_PostScene* lpOutput );
 
         // X360 0x822BD5B8 (DWARF BrnRaceCarEntityModule.h:626). The Showtime leap/stomp target
         // list: while Showtime is on and the player is airborne, copy the traffic module's
@@ -281,7 +283,7 @@ public:
         // surface, wedged itself in the world, been force-reset, fallen out of the world,
         // or hung in the air too long. Bodied in BrnRaceCarEntityModule_ResetPump.cpp.
         // ------------------------------------------------------------------------
-        void CheckForResetOnTrackConditions();
+        void CheckForResetOnTrackConditions( RaceCarEntityModuleIO::OutputBuffer_PostScene* lpOutput );
 
         // X360 @0x822F4580 (192 insns). Drain the AI module's two result rings: the
         // reset-on-track RESULTS (success -> the AI's pose; failure -> the car's own
@@ -690,12 +692,12 @@ public:
         // only producer of.
         EGlobalRaceCarIndex SpawnRaceCar(
                 BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface,
-                const Matrix44Affine& lrTransform,
+                const Matrix44Affine& lTransform,
                 ERaceCarType leType,
                 CgsID lModelId,
                 bool lbKeepResetSection,
-                CgsID lWheelModelId,
-                const CgsID* lpRivalId,
+                CgsID lWheelId,
+                const BrnProgression::Rival* lpRival,
                 s32 liOpponentIndex );
 
         // [RETIRED 2026-08-18, wave Q5 finisher] PublishNewVehicleToDirectorWithoutPhysicsBringUp
@@ -1095,7 +1097,8 @@ private:
     void CopyAggressiveDrivingDataFromPhysics( const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput );
 
     // X360 0x822BA068. The global RaceCar behind the local player's active slot.
-    RaceCar* GetPlayerRaceCar();
+    // DWARF h:1092, header-inline: SetupOpponents 0x82307E14..0x82307E4C expands it; 0x822BA068 is the shared copy.
+    RaceCar* GetPlayerRaceCar() { return GetPlayerActiveRaceCar()->GetGlobalRaceCar(); }
 
     void ProcessPlayerVehicleInput(f32 lfTimeStep,
         const RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpInput,
@@ -1105,10 +1108,10 @@ private:
         RaceCarEntityModuleIO::GameEventQueue* lpEventQueue);
     s32 GetDamagedCarCount() const;
     void ProcessTakedownEvents(const RaceCarEntityModuleIO::TakedownEventQueue* lpQueue);
-    void UpdateActiveCars(f32 lfTimeStep, f32 lfTimeStepMultiplier,
-        f32 lfAcceleration, f32 lfBraking,
-        RaceCarEntityModuleIO::GameEventQueue* lpGameEvents,
-        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput);
+    void UpdateActiveCars(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
+        f32 lfTimeStep, f32 lfCurrentTime, f32 lfTimeStepMultiplier,
+        f32 lfPlayerAcceleration, f32 lfPlayerBraking, bool lbInHardStopCamera,
+        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleOutput);
     void SendAddedForCollisionStateToPhysics(BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput);
     void StorePlayerRoutePortalPositions(const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput);
 
@@ -1332,6 +1335,24 @@ RaceCarEntityModule::GetActiveRaceCarFromPlayerScoringIndex(
                   CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1215);
 
     return maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex];
+}
+
+// DWARF h:1201, header-inline: SetUpAIForMode expands it (0x823019B8..0x82301A14); 0x822A3888 is the shared copy.
+inline void
+RaceCarEntityModule::SetActiveRaceCarForPlayerScoringIndex(
+    BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex,
+    EActiveRaceCarIndex leActiveRaceCarIndex)
+{
+    CGS_ASSERT_AT(lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0 &&
+                      lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT,
+                  "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
+                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1203);
+    CGS_ASSERT_AT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
+                      leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                  "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1205);
+
+    maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex] = leActiveRaceCarIndex;
 }
 
 // DWARF h:1245. X360 0x822A3A20, and inlined in ResetActiveRaceCar (0x822F4A80..0x822F4A9C).

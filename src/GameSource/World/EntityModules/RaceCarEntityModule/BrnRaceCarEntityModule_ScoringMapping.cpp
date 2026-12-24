@@ -74,25 +74,6 @@ void RaceCarEntityModule::ClearActiveRaceCarToPlayerScoringMapping(
     }
 }
 
-// X360 0x822A3888. Map one player-scoring slot to an active-race-car slot.
-void RaceCarEntityModule::SetActiveRaceCarForPlayerScoringIndex(
-    BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex,
-    EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    CGS_ASSERT_AT(lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0 &&
-                   lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT,
-        "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
-            CGS_ARTIST_FILE, 1203 /* ARTIST 0x822A38C0 */);
-
-    CGS_ASSERT_AT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                   leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)",
-            CGS_ARTIST_FILE, 1205 /* ARTIST 0x822A38EC */);
-
-
-    maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex] = leActiveRaceCarIndex;
-}
-
 // X360 0x822A3918 (DWARF BrnRaceCarEntityModule.h:1221, local lePlayerScoringIndex at :1223). Copy the
 // whole player-scoring mapping into the active-race-car output interface: one SetActiveRaceCarIndex per
 // slot, its value read through GetActiveRaceCarFromPlayerScoringIndex. ARTIST inlines both accessors

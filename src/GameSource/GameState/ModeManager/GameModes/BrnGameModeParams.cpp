@@ -39,15 +39,6 @@ namespace
 // out-of-line copy ARTIST keeps from the callers that do not inline it.
 // -----------------------------------------------------------------------------
 
-// -----------------------------------------------------------------------------
-// GetCheckpointCount - number of checkpoints registered for this event.
-// -----------------------------------------------------------------------------
-s32 GameModeParams::GetCheckpointCount() const
-{
-    // The array's own checked GetLength (CgsArray.h:336), inlined on the array (ARTIST 0x822B1F00
-    // `addi r31, r3, 0x260`).
-    return maCheckpointDataArray.GetLength();
-}
 
 // -----------------------------------------------------------------------------
 // GetCheckpointData - one registered checkpoint, by index.
@@ -69,41 +60,8 @@ s32 GameModeParams::GetCheckpointCount() const
 // AddCheckpoint / GetCheckpointData are header-inline (BrnGameModeParams.h); AddCheckpoint is
 // inlined in SetUpCheckPointsForGameMode, ARTIST 0x82328FE8..0x82328FF8.
 
-// -----------------------------------------------------------------------------
-// GetStartLocationCount - number of start-grid slots registered.
-// -----------------------------------------------------------------------------
-s32 GameModeParams::GetStartLocationCount() const
-{
-    // The array's own checked GetLength (CgsArray.h:336), inlined on the array.
-    return maStartLocations.GetLength();
-}
-
 // GetFlag (X360 @ 0x821F2C88) is defined inline in BrnGameModeParams.h:193 -- the out-of-line
 // copy that used to live here was a duplicate definition of the same method.
-
-// -----------------------------------------------------------------------------
-// GetStartPosition - spawn position for the start-grid slot liStartLocationIndex.
-// -----------------------------------------------------------------------------
-Vector3 GameModeParams::GetStartPosition(s32 liOpponentIndex) const
-{
-    // The assert text names the signed test (BrnWorld::KI_MAX_ACTIVE_RACE_CARS is an int32_t 8):
-    // ARTIST cmpwi 0 ; blt ; cmpwi 8.
-    CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < static_cast<s32>(8),
-               "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 1177);
-    return maStartLocations.Ge(static_cast<u32>(liOpponentIndex)).mPosition;
-}
-
-// -----------------------------------------------------------------------------
-// GetStartDirection - facing for the start-grid slot liStartLocationIndex.
-// -----------------------------------------------------------------------------
-Vector3 GameModeParams::GetStartDirection(s32 liOpponentIndex) const
-{
-    // The assert text names the signed test (BrnWorld::KI_MAX_ACTIVE_RACE_CARS is an int32_t 8):
-    // ARTIST cmpwi 0 ; blt ; cmpwi 8.
-    CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < static_cast<s32>(8),
-               "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 1185);
-    return maStartLocations.Ge(static_cast<u32>(liOpponentIndex)).mDirection;
-}
 
 // =============================================================================
 // BrnGameState::StartGameModeParams - the seven X360-attested standalone methods.

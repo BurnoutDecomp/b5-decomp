@@ -270,6 +270,7 @@ namespace BrnWorld
         // @0x82307BE4 `stb 0, +0x14D`; the action-143 arm sets it). Same rule as ActiveRaceCar::
         // SetInShowtime: exposed so the module writes the byte BY NAME.
         void SetInShowtime(bool lbInShowtime) { mbIsInShowtime = lbInShowtime; }
+        void OnShowtimeStart() { mbIsInShowtime = true; }   // PS3 BrnCrashPlayManager.h:341
 
         // DWARF BrnCrashPlayManager.h:181 (`float32_t GetBoostLevel()`), no out-of-line X360
         // symbol -- the console inlines it at its one consumer. That consumer is the SHOWTIME
@@ -281,14 +282,7 @@ namespace BrnWorld
 
         f32 GetMaxAftertouchPower() const { return 1.0f; }
 
-        f32 GetAftertouchLevel() const
-        {
-            if( !mbIsInShowtime )
-            {
-                return 1.5f;
-            }
-            return ( mfAftertouchPower > 0.001f ) ? 1.0f : 0.0f;
-        }
+        f32 GetAftertouchLevel() const;     // DWARF .cpp:991
 
         // Compile-time layout oracle (never called): pins the ORDER and ADJACENCY of the scalar
         // tail so a re-order fails the gate here rather than in a physics body. It no longer

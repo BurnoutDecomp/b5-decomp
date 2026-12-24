@@ -205,7 +205,8 @@ public:
     // threads StartGameModeParams::GetGameModeType() straight into it).
     void    Construct(GameStateModuleIO::EGameModeType leGameModeType);
 
-    s32     GetCheckpointCount() const;                        // # checkpoints registered
+    // DWARF h:391, header-inline (AIModule::OnModeStart 0x82791E90 inlines it; 0x822B1F00 is the shared copy).
+    s32     GetCheckpointCount() const { return maCheckpointDataArray.GetLength(); }
 
     // ===========================================================================================
     // [stuntrace waveB fix round, 2026-08-26] THE CHECKPOINT PAIR. This class published only
@@ -246,9 +247,22 @@ public:
     // (measured by the r8 verifier). Inline body per the console semantics; fold back into the
     // full TU when it mounts.
     bool    GetFlag(u64 luFlag) const                   { return (muFlags & luFlag) != 0; }
-    Vector3 GetStartPosition(s32 liStartLocationIndex) const;  // spawn pos for grid slot
-    Vector3 GetStartDirection(s32 liStartLocationIndex) const; // facing for grid slot
-    s32     GetStartLocationCount() const;                     // # start-grid slots registered
+    // DWARF h:1169 / :1177 / :1184, header-inline: RaceCarEntityModule::SetUpAIForMode (0x8230175C..0x82301868) and
+    // SetUpPlayerCarForMode (0x823059CC..0x82305AEC) expand all three; 0x822CB9B0 and 0x822B1F48 are the shared copies.
+    // ARTIST tests the index signed: cmpwi 0 ; blt ; cmpwi 8.
+    Vector3 GetStartPosition(s32 liOpponentIndex) const
+    {
+        CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < static_cast<s32>(8),
+                   "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\ModeManager/GameModes/BrnGameModeParams.h", 1177);
+        return maStartLocations.Ge(static_cast<u32>(liOpponentIndex)).mPosition;
+    }
+    Vector3 GetStartDirection(s32 liOpponentIndex) const
+    {
+        CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < static_cast<s32>(8),
+                   "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\ModeManager/GameModes/BrnGameModeParams.h", 1185);
+        return maStartLocations.Ge(static_cast<u32>(liOpponentIndex)).mDirection;
+    }
+    s32     GetStartLocationCount() const { return maStartLocations.GetLength(); }
 
     // DWARF BrnGameModeParams.h:422, header-inline: ARTIST holds no standalone copy and every caller
     // expands it (ModeManager::SetStartingGrid @0x82328608, SetupOnlineStartingGrid @0x82337600). The
