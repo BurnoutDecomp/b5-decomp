@@ -1,5 +1,4 @@
 #define CGS_ARTIST_UNITY_WHEELSTATEMACHINE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Wheel/WheelStateMachine.cpp"
-#include "GameSource/Effects/Particles/Native/BrnParticleMath.h"
 // =============================================================================
 // GameSource/Effects/Wheel/WheelStateMachine.cpp  (X360 ARTIST)
 //
@@ -50,8 +49,6 @@
 #include "rw/math/vpu/vector3_operation.h"                    // rw::math::vpu::{operator*, operator-}
 #include "rw/math/fpu/scalar_operation.h"                     // rw::math::fpu::{Max, Clamp, Abs}
 
-#include <cmath>                                              // std::floor / std::fma / std::sqrt
-
 namespace BrnEffects
 {
 
@@ -98,13 +95,6 @@ namespace
     {
         return *reinterpret_cast<const u32*>(lpBase + luOffset);
     }
-
-    // FireNativeParticle's size draw: `fmadds f1, f9, f13, f12` (0x82288CC4) with f13 = flt_82011C1C and
-    // f12 = flt_82011C18 -- RandomFloat(0.4, 1.2) with the range the compiler folded (1.2f - 0.4f rounds to
-    // 0x3F4CCCCE, one ulp above 0.8f).
-    const f32 KF_WHEEL_SMOKE_SIZE_MIN   = 0.4f;          // flt_82011C18 (0x3ECCCCCD)
-    const f32 KF_WHEEL_SMOKE_SIZE_RANGE = 0.80000007f;   // flt_82011C1C (0x3F4CCCCE)
-
 }
 
 // DWARF WheelStateMachine.h:65 / :66 -- CRT-initialised .bss (the image holds zeros), their values read by running
@@ -133,51 +123,42 @@ void WheelStateMachine::HandleSmokeLayer(u32 luLayer, CarState& lCarState,
 
     // Below the layer's skid-start threshold nothing accumulates: `fcmpu f31, f27 ; ble` (0x82288EB0 / 0x82288EB4)
     // is TAKEN on an unordered compare, so a NaN skid factor returns here.
-    if (!(lfSkidFactor > lfSkidStartThreshold))
+    if (lfSkidFactor > lfSkidStartThreshold)
     {
-        return;
+        const f32 lfCurrentTime = lCarState.GetTime();         // DWARF :228, CarState +0x14 (0x82288EC0)
+        const f32 lfTimeStep    = lCarState.GetDt();           // DWARF :229, CarState +0x10 (0x82288EC8)
+
+        // particles owed: `fmuls` then one `fmadds f0, f0, f28, f13` (0x82288EB8 / 0x82288ED8).
+        mfSkidSmokeAccumulators[luLayer] += lfSkidFactor * lfMaxWheelTravel * lfParticlesPerMetre;
+        if (mfSkidSmokeAccumulators[luLayer] >= 1.0f)
+        {
+            const f32 lfNumToSpawn = rw::math::fpu::Floor(mfSkidSmokeAccumulators[luLayer]);
+
+            // One randomised backward-emission bias, shared by every particle spawned this call.
+            CgsNumeric::Random& lRandom = lEffectHelper.GetEffectsModule()->RandomNumberGenerator();
+            const f32 lfBackwardsEmissionFactorRandomised = lRandom.RandomFloat() * lfBackwardEmissionFactor;
+            Vector3 lvBackwardEmissionBias = lWheelReverseThrustVel * lfBackwardsEmissionFactorRandomised;
+
+            // Spread the whole-number spawn count evenly across the frame's timestep, walking
+            // the spawn position back along the wheel's velocity and the spawn time back from now.
+            f32           lfSpawnTime     = lfCurrentTime;
+            const f32     lfSpawnTimeStep = lfTimeStep / lfNumToSpawn;
+            Vector3       lSpawnPos       = lWheelPos;
+            const Vector3 lSpawnStep      = lWheelVel * lfSpawnTimeStep;
+
+            do
+            {
+                static const f32 KF_KICKUP_SPEED = 0.2f;   // DWARF :252, 0x8200DD40
+                FireNativeParticle(lWheelPos, lWheelVel, leParticleType, lSpawnPos,
+                                   lEffectHelper, lCarState, lfSpawnTime, KF_KICKUP_SPEED,
+                                   lvBackwardEmissionBias, lfAngularVelocityScale);
+                lSpawnPos   -= lSpawnStep;
+                lfSpawnTime -= lfSpawnTimeStep;
+                mfSkidSmokeAccumulators[luLayer] -= 1.0f;
+            }
+            while (mfSkidSmokeAccumulators[luLayer] >= 1.0f);
+        }
     }
-
-    // particles owed = (skidFactor * distanceTravelled) * particlesPerMetre + owed: `fmuls` then ONE
-    // `fmadds f0, f0, f28, f13` (0x82288EB8 / 0x82288ED8).
-    f32& lrfAccumulator = mfSkidSmokeAccumulators[luLayer];
-    lrfAccumulator = BrnParticleMath::ScalarMultiplyAdd(lfSkidFactor * lfMaxWheelTravel, lfParticlesPerMetre, lrfAccumulator);
-    if (lrfAccumulator < 1.0f)   // `blt` (0x82288EE4): not taken on a NaN -- a NaN goes on into the loop
-    {
-        return;
-    }
-
-
-    const f32 lfTimeStep    = lCarState.GetDt();           // CarState +0x10 (EffectsModuleParams::mDt)
-    const f32 lfCurrentTime = lCarState.GetTime();         // CarState +0x14 (EffectsModuleParams::mTime)
-    const f32 lfNumToSpawn  = std::floor(lrfAccumulator);
-
-    // One randomised backward-emission bias, shared by every particle spawned this call.
-    CgsNumeric::Random& lRandom = lEffectHelper.GetEffectsModule()->RandomNumberGenerator();
-    const f32 lfBackwardsEmissionFactorRandomised = lRandom.RandomFloat() * lfBackwardEmissionFactor;
-    const Vector3 lvBackwardEmissionBias = lWheelReverseThrustVel * lfBackwardsEmissionFactorRandomised;
-
-    // Spread the whole-number spawn count evenly across the frame's timestep, walking
-    // the spawn position back along the wheel's velocity and the spawn time back from now.
-    const f32 lfSpawnTimeStep = lfTimeStep / lfNumToSpawn;
-    const Vector3 lSpawnStep   = lWheelVel * lfSpawnTimeStep;
-
-    Vector3 lSpawnPos  = lWheelPos;
-    f32     lfSpawnTime = lfCurrentTime;
-    do
-    {
-        const f32 KF_KICKUP_SPEED = 0.2f;   // flt_8200DD40
-        FireNativeParticle(lWheelPos, lWheelVel, leParticleType, lSpawnPos,
-                           lEffectHelper, lCarState, lfSpawnTime, KF_KICKUP_SPEED,
-                           lvBackwardEmissionBias, lfAngularVelocityScale);
-        lrfAccumulator -= 1.0f;
-        lSpawnPos    = lSpawnPos - lSpawnStep;
-        lfSpawnTime -= lfSpawnTimeStep;
-    }
-    while (!(lrfAccumulator < 1.0f));   // `fcmpu f0, f31 ; bge` (0x82289030 / 0x82289034): a NaN loops, as on the console
-
-    // [DIAG] BRN_WHEEL_SMOKE_DIAG -- NOT IN THE X360 BINARY, default OFF, 48 detail lines + the tally.
-    // DELETE-WHEN-STABLE.
 }
 
 // =============================================================================
@@ -239,7 +220,7 @@ void WheelStateMachine::Update(CarState& lCarState,
     // Resolve the contact surface's visual-FX attributes: index the module's surfacelist
     // by the road-contact surface id, wrap the resolved element in a surface instance,
     // then follow the visualfxsurface REF embedded in that surface's layout (16 bytes in).
-    const u8 lSurfaceID = lWheel.mRoadContact.mCollisionTag.GetSurfaceId();
+    u8 lSurfaceID = lWheel.mRoadContact.mCollisionTag.GetSurfaceId();
 
     Attrib::Gen::surfacelist& lSurfaceList = lEffectHelper.GetEffectsModule()->SurfaceList();
     void* lpSurfaceRef = lSurfaceList.Surfaces(lSurfaceID);
@@ -309,45 +290,24 @@ void WheelStateMachine::FireNativeParticle(Vector3 /*lWheelPosition*/, Vector3 l
                                            Vector3 lvBackwardEmissionBias,
                                            f32 lfAngularVelocityScale)
 {
+    const f32 lfSizeScaleMin = 0.4f;   // DWARF :168, 0x82011C18
+    const f32 lfSizeScaleMax = 1.2f;   // DWARF :169; the compiler folds 1.2f - 0.4f = 0.80000007f (0x82011C1C)
+    Vector3 lPosition;   // DWARF :172, unused
+    Vector3 lResult;     // DWARF :173, unused
+
     CgsNumeric::Random& lRandom = lEffectHelper.GetEffectsModule()->RandomNumberGenerator();
 
-    const f32 lfSize = BrnParticleMath::ScalarMultiplyAdd(lRandom.RandomFloat(), KF_WHEEL_SMOKE_SIZE_RANGE, KF_WHEEL_SMOKE_SIZE_MIN);
-    const bool lbReverseRotation = (mWheelIndex == 2u) || (mWheelIndex == 0u);
+    f32  lfSizeScale       = rw::math::fpu::Lerp(lfSizeScaleMin, lfSizeScaleMax, lRandom.RandomFloat());
+    bool lbReverseRotation = (mWheelIndex == BrnPhysics::Vehicle::eRearLeftWheel) || (mWheelIndex == BrnPhysics::Vehicle::eFrontLeftWheel);
 
-    Vector3 lvZero, lvOne;
-    lvZero.mV.x = 0.0f; lvZero.mV.y = 0.0f; lvZero.mV.z = 0.0f; lvZero.mV.w = 0.0f;
-    lvOne.mV.x  = 1.0f; lvOne.mV.y  = 1.0f; lvOne.mV.z  = 1.0f; lvOne.mV.w  = 1.0f;
-    const Vector3 lvUnit = lRandom.RandomVector(lvZero, lvOne);   // (1 - 0) * t + 0 == t, all four lanes
-
-    Vector3 lvKick;
-    lvKick.mV.x = 0.0f;
-    lvKick.mV.y = lRandom.RandomFloat() * lfKickUpSpeed;
-    lvKick.mV.z = 0.0f;
-    lvKick.mV.w = 0.0f;
-
-    const f32 lafUnit[4]    = { lvUnit.mV.x, lvUnit.mV.y, lvUnit.mV.z, lvUnit.mV.w };
-    const f32 lafWheelVel[4]= { lWheelVelocity.mV.x, lWheelVelocity.mV.y, lWheelVelocity.mV.z, lWheelVelocity.mV.w };
-    const f32 lafKick[4]    = { lvKick.mV.x, lvKick.mV.y, lvKick.mV.z, lvKick.mV.w };
-    const f32 lafInherit[4] = { K_VELOCITY_INHERITANCE.mV.x, K_VELOCITY_INHERITANCE.mV.y,
-                                K_VELOCITY_INHERITANCE.mV.z, K_VELOCITY_INHERITANCE.mV.w };
-    const f32 lafSpread[4]  = { K_VELOCITY_SPREAD.mV.x, K_VELOCITY_SPREAD.mV.y, K_VELOCITY_SPREAD.mV.z, K_VELOCITY_SPREAD.mV.w };
-    const f32 lafBias[4]    = { lvBackwardEmissionBias.mV.x, lvBackwardEmissionBias.mV.y,
-                                lvBackwardEmissionBias.mV.z, lvBackwardEmissionBias.mV.w };
-    f32 lafVelocity[4];
-    for (u32 luLane = 0; luLane < 4u; ++luLane)
-    {
-        const f32 lfInherited = BrnParticleMath::VpuMultiplyAdd(lafWheelVel[luLane], lafInherit[luLane], lafKick[luLane]);
-        const f32 lfCentred   = lafUnit[luLane] - 0.5f;
-        lafVelocity[luLane]   = BrnParticleMath::VpuMultiplyAdd(lfCentred, lafSpread[luLane], lfInherited) + lafBias[luLane];
-    }
-    Vector3 lvVelocity;
-    lvVelocity.mV.x = lafVelocity[0];
-    lvVelocity.mV.y = lafVelocity[1];
-    lvVelocity.mV.z = lafVelocity[2];
-    lvVelocity.mV.w = lafVelocity[3];
+    const Vector3 lRandomVec         = lRandom.RandomVector3();
+    const Vector3 lVelocitySpread    = (lRandomVec - rw::math::vpu::GetVecFloat_Half()) * K_VELOCITY_SPREAD;
+    const Vector3 lKickUpVelocity(0.0f, lRandom.RandomFloat() * lfKickUpSpeed, 0.0f);
+    const Vector3 lInheritedVelocity = lWheelVelocity * K_VELOCITY_INHERITANCE + lKickUpVelocity;
+    const Vector3 lSpawnVelocity     = lVelocitySpread + lInheritedVelocity + lvBackwardEmissionBias;
 
     lEffectHelper.ParticleModule().SpawnWheelSmoke(
-        lSpawnPosition, lvVelocity, static_cast<BrnParticle::Native::ENativeParticleType>(leParticleType),
-        lfSize, lfSpawnTime, lfAngularVelocityScale, lbReverseRotation);
+        lSpawnPosition, lSpawnVelocity, static_cast<BrnParticle::Native::ENativeParticleType>(leParticleType),
+        lfSizeScale, lfSpawnTime, lfAngularVelocityScale, lbReverseRotation);
 }
 } // namespace BrnEffects

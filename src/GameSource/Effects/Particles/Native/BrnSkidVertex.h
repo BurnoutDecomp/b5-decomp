@@ -40,6 +40,17 @@ namespace BrnGraphics
         // BrnSkidVertex.h:50 -- fill the vertex-descriptor parameter block for the skid stream. The
         // X360 ImRenderer<SkidVertex>::Construct inlines this (no out-of-line body attested for this
         // TU), so it is declaration-only here.
-        void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lrParameters);
+        // DWARF FillVertexDescriptorParameters, inlined into ImRenderer<SkidVertex>::Construct (0x8228E228..0x8228E26C).
+        static void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lVertexDescriptorParameters)
+        {
+            lVertexDescriptorParameters.SetElementStream(0, 0);
+            lVertexDescriptorParameters.SetElementOffset(0, 0);
+            lVertexDescriptorParameters.SetElementFormat(0, renderengine::VERTEXFORMAT_FLOAT3);
+            lVertexDescriptorParameters.SetElementType(0, renderengine::VertexDescriptor::ELEMENTTYPE_XYZ);
+            lVertexDescriptorParameters.SetElementStream(1, 0);
+            lVertexDescriptorParameters.SetElementOffset(1, 12);
+            lVertexDescriptorParameters.SetElementFormat(1, renderengine::VERTEXFORMAT_FLOAT4);
+            lVertexDescriptorParameters.SetElementType(1, renderengine::VertexDescriptor::ELEMENTTYPE_TEX0);
+        }
     };
 }

@@ -65,21 +65,21 @@ namespace Native
         {
             return maSegments[lnIndex].mTangent.GetVector3();
         }
-        // DWARF types the scalar lanes as the broadcast VecFloat; the console splats
-        // the f32 (vspltw) before the lane insert, so the scalar is the whole value.
-        void WriteSegmentTime(f32 lfTime, s32 lnIndex)
+        // DWARF :64-77 types the scalar lanes as the broadcast VecFloat (ARTIST 0x8227ABB8..0x8227AC0C:
+        // lvlx, vspltw, then one vrlimi of the w lane).
+        void WriteSegmentTime(rw::math::vpu::VecFloat lfTime, s32 lnIndex)
         {
             maSegments[lnIndex].mTangent.SetPlus(lfTime);
         }
-        f32 ReadSegmentTime(s32 lnIndex) const
+        rw::math::vpu::VecFloat ReadSegmentTime(s32 lnIndex) const
         {
             return maSegments[lnIndex].mTangent.GetPlus();
         }
-        void WriteSegmentStrength(f32 lfStrength, s32 lnIndex)
+        void WriteSegmentStrength(rw::math::vpu::VecFloat lfStrength, s32 lnIndex)
         {
             maSegments[lnIndex].mPosition.SetPlus(lfStrength);
         }
-        f32 ReadSegmentStrength(s32 lnIndex) const
+        rw::math::vpu::VecFloat ReadSegmentStrength(s32 lnIndex) const
         {
             return maSegments[lnIndex].mPosition.GetPlus();
         }

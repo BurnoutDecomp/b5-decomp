@@ -112,7 +112,7 @@ void ActiveRaceCarData::Construct()
 
     for (u32 luWheel = 0; luWheel < KU_NUM_WHEELS; ++luWheel)
     {
-        mWheelStateMachine[luWheel].Construct(luWheel);
+        mWheelStateMachine[luWheel].Construct(static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(luWheel));
         maJumpLandingWheelEffectHandles[luWheel] = BrnParticle::LionEffect::KU_HANDLE_INVALID;
     }
 

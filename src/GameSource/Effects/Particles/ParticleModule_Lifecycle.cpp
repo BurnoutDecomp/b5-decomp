@@ -44,6 +44,7 @@
 #include "GameSource/Resource/BrnResourceAllocator.h"           // Allocators::GetGlobalGraphicsAllocator
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"        // CgsMemory::HeapMalloc::Malloc
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"         // CgsCore::SPrintf
 #include "GameShared/GameClasses/Core/CgsAssert.h"              // CGS_ASSERT
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h" // AcquireResourceResponse
 #include "GameShared/GameClasses/System/Resource/CgsResourceId.h"       // CgsResource::ID::HashString
@@ -70,9 +71,6 @@ namespace
     // ---- Prepare's literal operands (all from the asm, none tuned) --------------------
     const s32 KI_PARTICLE_HEAP_BANK        = 0x29;    // `li r4, 0x29` -> GetHeapAllocator
     const s32 KI_VFX_RESOURCE_BANK         = 0x3C;    // `li r4, 0x3C` -> GetRWLinearResourceAllocator
-    const u32 KU_VB_SIZE_LION              = 196608;  // `lis r5, 3`      (0x30000)
-    const u32 KU_VB_SIZE_SPARKS            = 0x80000; // `lis r5, 8`
-    const u32 KU_VB_SIZE_PARTICLES         = 163840;  // `lis r5,2 / ori 0x8000` (0x28000)
     const u32 KU_FX_BUCKET_POOL_BYTES      = 819200;  // `lis r5,0xC / ori 0x8000` (0xC8000)
     const u32 KU_SPARK_SPAWN_BUFFER_BYTES  = 0xA00;   // `li r4, 0xA00`  -> HeapMalloc::Malloc(.., 2560, 16)
     const u32 KU_SPARK_SPAWN_BUFFER_ALIGN  = 16;      // `li r5, 0x10`
@@ -131,10 +129,6 @@ namespace
 
 // gaCpuMonitors (DWARF ParticleModule.cpp:220: the "Race" set 0x82FAB598 and the "Crash" set 0x82FAB5D8
 // the reduced-frame-rate render-data flag picks) is defined in ParticleCpuMonitors.h as a static.
-
-// The Lion runtime's process-wide current-time cell (`dword_82FAD274`). Construct
-// zeroes it once behind a guard byte and hands the module its address.
-s32 gLionCurrentTimeTicks = 0;
 
 // =========================================================================================
 // Construct  @0x82294220 -- the CgsModule::Module::Construct override.
@@ -207,10 +201,10 @@ void ParticleModule::Construct()
 
     mReceiverQueue.Construct();
 
-    meReleaseStage    = E_RELEASESTAGE_DONE;    // +0x22C = 2
-    mfSimulationRate  = 1.0f;                   // +0x230F0
     mePrepareStage    = E_PREPARESTAGE_START;   // +0x228 = 0
+    meReleaseStage    = E_RELEASESTAGE_DONE;    // +0x22C = 2
     meInitialLoadStage = E_LOADSTAGE_START;     // +0x230 = 0
+    mfSimulationRate  = 1.0f;                   // +0x230F0
 
     mRandom.Construct();
 
@@ -224,25 +218,22 @@ void ParticleModule::Construct()
     mbIsInJunkyard      = false;   // +0x23136
     mrSparkAccumulator  = 0.99989998f;   // +0x23138 (flt: 0.9999)
 
-    // The Lion current-time cell (`dword_82FAD274`), zeroed once behind its guard bit.
-    {
-        static bool sbLionTimeCellInitialised = false;
-        if (!sbLionTimeCellInitialised)
-        {
-            sbLionTimeCellInitialised = true;
-            gLionCurrentTimeTicks = 0;
-        }
-    }
-    mpLionCurrentTime = reinterpret_cast<cTime*>(&gLionCurrentTimeTicks);   // +0x53E0
+    static cTime sCurrentTime(0);          // DWARF :293; 0x82FAD274 behind the guard word 0x82FAD278
+    mpLionCurrentTime = &sCurrentTime;     // +0x53E0
 
     // The 128 playing-effect slots: construct each, stamp its handle `index | 0x80`, and
     // null its dispatch-thread twin.
-    for (u32 luSlot = 0; luSlot < KU_MAX_PLAYING_EFFECTS; ++luSlot)
+    for (u32 luEffect = 0; luEffect < KU_MAX_PLAYING_EFFECTS; ++luEffect)
     {
-        maPlayingEffects[luSlot].Construct();
-        maPlayingEffects[luSlot].muHandle = luSlot | LionEffect::KU_HANDLE_INCREMENT;
-        mapDispatchThreadLionEffects[luSlot] = 0;
+        maPlayingEffects[luEffect].Construct();
+        maPlayingEffects[luEffect].muHandle = luEffect | LionEffect::KU_HANDLE_INCREMENT;
+        mapDispatchThreadLionEffects[luEffect] = 0;
     }
+
+    muUpdateThreadNextLionEffect = 0;   // +0x8BF0
+
+    mRenderData.mpParticleModule  = this;    // +0x8E00
+    mRenderData.muCurrentFrame    = 0;       // +0x8E04
 
     // ⭐ `*(a1 + 4) = 1` -- CgsModule::Module::mbIsNewModule. MEASURED CONSEQUENCE of leaving
     // it out (first run, 2026-09-02): ModuleSingleBuffered::Prepare takes the OLD-module arm,
@@ -253,12 +244,8 @@ void ParticleModule::Construct()
     // stage 3 (LoadGameState2 -> PROGRESSION.DAT) is behind stage 2 and never ran.
     mbIsNewModule = true;               // base +0x04
 
-    muUpdateThreadNextLionEffect = 0;   // +0x8BF0
-
-    mRenderData.mpParticleModule  = this;    // +0x8E00
-    mRenderData.muCurrentFrame    = 0;       // +0x8E04
-    mRenderData.mfCurrentTimeStep = 0.0f;    // +0x8E0C
     mbHasCameraSwitched           = true;    // +0x23137 (seeded SET)
+    mRenderData.mfCurrentTimeStep = 0.0f;    // +0x8E0C
 
     // ARTIST 82294220: bind the two render records to real scheduler entries.
     mParticleRenderJobSparks.Clear();
@@ -274,10 +261,20 @@ void ParticleModule::Construct()
     std::memset(&mParticleRenderJobDataParticles, 0, sizeof(mParticleRenderJobDataParticles));
     mParticleRenderJobParticles.SetData(&mParticleRenderJobDataParticles, sizeof(mParticleRenderJobDataParticles));
 
-    for (s32 liJob = 0; liJob < KI_NUM_DEBRIS_UPDATE_JOBS; ++liJob)
-        std::memset(&maDebrisUpdateJobData[liJob], 0, sizeof(maDebrisUpdateJobData[liJob]));
+    for (u32 luDebrisUpdateJob = 0; luDebrisUpdateJob < KU_DEBRISUPDATE_NUMJOBS; ++luDebrisUpdateJob)
+    {
+        char lacJobName[32];
+        CgsCore::SPrintf(lacJobName, sizeof(lacJobName), "DebrisUpdate_%d", luDebrisUpdateJob);
+        maDebrisUpdateJob[luDebrisUpdateJob].Clear();
+        maDebrisUpdateJob[luDebrisUpdateJob].SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
+            reinterpret_cast<const void*>(&DebrisUpdateEntry), 0);
+        maDebrisUpdateJob[luDebrisUpdateJob].SetName(lacJobName);
+        std::memset(&maDebrisUpdateJobData[luDebrisUpdateJob], 0, sizeof(maDebrisUpdateJobData[luDebrisUpdateJob]));
+        maDebrisUpdateJob[luDebrisUpdateJob].SetData(&maDebrisUpdateJobData[luDebrisUpdateJob],
+                                                     sizeof(maDebrisUpdateJobData[luDebrisUpdateJob]));
+    }
 
-    miNumDebrisUpdateJobsToWaitOn = -1;   // +0x27780
+    muNumDebrisUpdateJobsToWaitOn = 0xFFFFFFFFu;   // +0x27780
 
     // CgsModule::VariableEventQueue<16384,16>::Construct(this + 0x27784) -- the capped
     // inter-thread event queue. REAL as of the spark-producer wave (2026-09-06): the queue is
@@ -335,23 +332,27 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         // allocator lookup below).
         static IInternalAllocator alloc(mpHeapMalloc);
 
-        rw::LinearResourceAllocator* lpVfxAllocator =
+        rw::IResourceAllocator* const lpVfxAllocator =
             lpAllocatorList->GetRWLinearResourceAllocator(KI_VFX_RESOURCE_BANK);
         CGS_ASSERT_AT(lpVfxAllocator != 0, "lpVfxAllocator != NULL", CGS_ARTIST_FILE, 431);   // ParticleModule.cpp:431
 
         // --- the three vertex-buffer managers -------------------------------------------
         // `li r6,1` on the first, `li r6,0` on the other two -- the PS3 main-memory flag.
-        mVertexBufferManagerLion.Construct(lpVfxAllocator, KU_VB_SIZE_LION, true);
-        mVertexBufferManagerSparks.Construct(lpVfxAllocator, KU_VB_SIZE_SPARKS, false);
-        mVertexBufferManagerParticles.Construct(lpVfxAllocator, KU_VB_SIZE_PARTICLES, false);
+        const u32 KU_VERTEX_BUFFER_SIZE_LION      = 196608;    // DWARF :435, `lis r5, 3`
+        const u32 KU_VERTEX_BUFFER_SIZE_SPARKS    = 0x80000;   // DWARF :436, `lis r5, 8`
+        const u32 KU_VERTEX_BUFFER_SIZE_PARTICLES = 163840;    // DWARF :437, `lis r5, 2 / ori 0x8000`
+        mVertexBufferManagerLion.Construct(lpVfxAllocator, KU_VERTEX_BUFFER_SIZE_LION, true);
+        mVertexBufferManagerSparks.Construct(lpVfxAllocator, KU_VERTEX_BUFFER_SIZE_SPARKS, false);
+        mVertexBufferManagerParticles.Construct(lpVfxAllocator, KU_VERTEX_BUFFER_SIZE_PARTICLES, false);
 
+        NativeParticleVertex::Construct(lpVfxAllocator);   // 0x8229C078 (PS3 :442)
 
         // --- the five contained immediate-mode renderers ---------------------------------
         // All five take the same argument: `off_82F2C814`, the process-wide "GlobalGraphics"
         // linear resource allocator. Only the skids renderer has a reconstructed type -- and
         // it is the one the trail system draws through, so it is the one that matters here.
-        rw::IResourceAllocator* lpGraphicsAllocator =
-            BrnResource::Allocators::GetGlobalGraphicsAllocator();
+        rw::IResourceAllocator* const lpGraphicsAllocator = BrnResource::GetGraphicsAllocator();   // DWARF :445
+        mImmediateModeRenderer.Construct(lpGraphicsAllocator);   // 0x8229C094 (PS3 :446)
         // The textured-plus-lit renderer the debris arrays draw through. Its program pair is the
         // re-authored pc/gcm/renderengine/WorldTexturedProgramsPC.cpp; see BrnIm3dTexPlusLighting.cpp.
         mWorldTexRenderer.Construct(lpGraphicsAllocator);
@@ -381,7 +382,8 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         // too: mLionImmediateModeRenderer was promoted from a 12-byte ContainedInterface
         // placeholder to the modelled 0x1E0-byte BrnGraphics::LionBlendRenderer, so this
         // store is the console's `stw r30, 0x53D0(r31)` and no longer a null.
-        mLionRenderer.BindPrepareState(mpHeapMalloc, &mLionImmediateModeRenderer);
+        mLionRenderer.SetRenderer(cParticleMaterial::eSHADER_LION, &mLionImmediateModeRenderer);
+        mLionRenderer.SetAllocator(mpHeapMalloc);
         mLionRenderer.Setup();
         // ⭐ THE OBJECT IS NOW CONSTRUCTED, NOT JUST PLACED (2026-09-05). This site used to
         // announce that Im3dBlend::Construct @0x8229B260 had never run, so mpRenderer was a
@@ -431,17 +433,11 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         //    BrnDebrisRenderer::Construct announced twenty lines below. Type-punning it to
         //    an Im3d* would be an invented type, so the pointer is left null AND SAID SO;
         //    the spark SIMULATION does not read it (only SparkRenderer::Dispatch does).
-        // ⭐ THE RENDERER ARGUMENT IS REAL AS OF THIS WAVE. r27 is &mImmediateModeRenderer
-        // (+0x9010), which is now the actual CgsGraphics::Im3d and is Constructed one line
-        // above through Im3d::Construct @0x827FC748 with the same off_82F2C814 GlobalGraphics
-        // allocator every contained renderer takes. SparkRenderer::Dispatch @0x8228BBC8 draws
-        // through it.
-        mImmediateModeRenderer.Construct(lpGraphicsAllocator);
         mSparkRenderer.Construct(mpHeapMalloc, &mImmediateModeRenderer);
-        for (u32 luArray = 0; luArray < KU_NUM_SPARK_ARRAYS; ++luArray)
+        for (s32 lnCount = 0; lnCount < static_cast<s32>(KU_NUM_SPARK_ARRAYS); ++lnCount)   // DWARF :478
         {
-            maSparks[luArray].Construct(&mBucketManager,
-                                        static_cast<Native::ESparkArrayID>(luArray));
+            maSparks[lnCount].Construct(&mBucketManager,
+                                        static_cast<Native::ESparkArrayID>(lnCount));
         }
 
         ResetSparkFrameData(0.0f);   // `lfs f1, flt_82001CC0` == 0.0
@@ -467,10 +463,10 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         // It is defined in BrnDebrisRenderer.cpp; see that file's banner.
         // The loop is the console's own: one Construct per EDebrisArrayID, all five sharing
         // the module's FXBucketManager.
-        for (u32 luArray = 0; luArray < KU_NUM_DEBRIS_ARRAYS; ++luArray)
+        for (s32 lnCount = 0; lnCount < static_cast<s32>(KU_NUM_DEBRIS_ARRAYS); ++lnCount)   // DWARF :504
         {
-            maDebris[luArray].Construct(&mBucketManager,
-                                        static_cast<Native::EDebrisArrayID>(luArray));
+            maDebris[lnCount].Construct(&mBucketManager,
+                                        static_cast<Native::EDebrisArrayID>(lnCount));
         }
 
         // --- simple particles ---------------------------------------------------------------
@@ -488,12 +484,10 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         // time with -9999.0 (flt_82010CA4, held in f31 across the loop) and puts the cursor at
         // muNumParticles - 1. It used to be announced because BrnSimpleParticleArray was a
         // two-field placeholder; the DWARF shape landed with its bodies (BrnSimpleParticleArray.cpp).
-        for (u32 luArray = 0; luArray < KU_NUM_SIMPLE_ARRAYS; ++luArray)
+        for (s32 lnCount = 0; lnCount < static_cast<s32>(KU_NUM_SIMPLE_ARRAYS); ++lnCount)   // DWARF :515
         {
-            Native::BrnSimpleParticleArray& lrArray = maSimpleParticles[luArray];
-            lrArray.Construct(mpHeapMalloc, static_cast<Native::ENativeParticleType>(luArray));
-            lrArray.mBankRegular.Prepare(&lrArray);
-            lrArray.mBankCrash.Prepare(&lrArray);
+            maSimpleParticles[lnCount].Construct(mpHeapMalloc, static_cast<Native::ENativeParticleType>(lnCount));
+            maSimpleParticles[lnCount].Prepare();
         }
 
         // --- the spark spawn buffer ----------------------------------------------------------
@@ -503,7 +497,10 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         mu16SpawnBufferCount = 0;
         mpSparkSpawnBuffer = mpHeapMalloc->Malloc(KU_SPARK_SPAWN_BUFFER_BYTES,
                                                   KU_SPARK_SPAWN_BUFFER_ALIGN);
-        // The PS3 build re-asserts ValidateHeap here (ParticleModule.cpp:523); ARTIST has only the :425 call.
+        CGS_ASSERT_AT(mpHeapMalloc->GetAllocator()->ValidateHeap(
+                       EA::Allocator::GeneralAllocator::kHeapValidationLevelFull),
+                   "mpHeapMalloc->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)",
+                      CGS_ARTIST_FILE, 523 /* ARTIST 0x8229C3B8..0x8229C3F8 */);
     }
     case E_PREPARESTAGE_DONE:
     {

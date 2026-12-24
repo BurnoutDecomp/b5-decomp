@@ -53,78 +53,63 @@ namespace Native
         // Dispatch's soft-particle fade distance (flt_82004740 = 0.3, loaded into f3 at 0x8228CBA8).
         const f32 KF_ZFADE_DISTANCE = 0.30000001192092896f;
 
-        // The BlendStateParameters block the console default-constructs on the stack before each of
-        // its three GetParameters reads (0x82284524..0x822845A8, repeated twice): four 0x07060706
-        // factor words, AlphaFunc 7 (ALWAYS), four colour-write masks of 15, AlphaToMaskOffsets 0x87,
-        // AlphaRef 0, BlendFactor -1, every bool clear.
-        void DefaultConstructBlendParameters(renderengine::BlendStateParameters& lrParameters)
-        {
-            const u32 KU_TEMPLATE_BLEND_WORD = 0x07060706u;   // `lis r11, 0x706 ; ori r22, r11, 0x706`
-            lrParameters.maBlendFactor[0] = KU_TEMPLATE_BLEND_WORD;
-            lrParameters.maBlendFactor[1] = KU_TEMPLATE_BLEND_WORD;
-            lrParameters.maBlendFactor[2] = KU_TEMPLATE_BLEND_WORD;
-            lrParameters.maBlendFactor[3] = KU_TEMPLATE_BLEND_WORD;
-            lrParameters.muState15 = 7u;             // r28 -- AlphaFunc ALWAYS
-            lrParameters.muState4  = 15u;            // r30 -- ColorWriteEnable x4
-            lrParameters.muState5  = 15u;
-            lrParameters.muState6  = 15u;
-            lrParameters.muState7  = 15u;
-            lrParameters.muState8  = 0x87u;          // r23 -- AlphaToMaskOffsets
-            lrParameters.muState17 = 0u;             // r31 -- AlphaRef
-            lrParameters.muState9  = 0xFFFFFFFFu;    // r27 -- BlendFactor
-            lrParameters.mbHasCustomBlendFactors = 0u;
-            lrParameters.mbState10 = 0u;
-            lrParameters.mbState11 = 0u;
-            lrParameters.mbState12 = 0u;
-            lrParameters.mbState13 = 0u;
-            lrParameters.mbState14 = 0u;
-            lrParameters.mbState16 = 0u;
-        }
-
-        // The per-template edit (0x822845B0..0x822845DC, and twice more): the ALPHA half of word 0
-        // becomes source ONE (1), op ADD (0), destination INVSRCALPHA (7) -- `stb r28(=7)` into the
-        // word's top byte, `rlwinm 0,11,7` + `insrwi r29(=1),5,11` into bits 11..15 -- and the alpha
-        // test turns on at GREATER (4) than 1. The COLOUR half is the template's.
-        renderengine::BlendMaterialState* BuildBlendState(renderengine::BlendStateParameters& lrParameters)
-        {
-            u32& lruWord = lrParameters.maBlendFactor[0];
-            lruWord = (lruWord & 0x00FFFFFFu) | (7u << 24);              // stb 7 -> byte 0 (big-endian)
-            lrParameters.mbState16 = 1u;                                 // AlphaTestEnable (params +0x36)
-            lruWord = (lruWord & 0xFF1FFFFFu);                           // rlwinm r11, r11, 0, 11, 7
-            lrParameters.muState15 = 4u;                                 // AlphaFunc GREATER
-            lrParameters.muState17 = 1u;                                 // AlphaRef 1
-            lruWord = (lruWord & ~0x001F0000u) | (1u << 16);             // insrwi r11, r29(=1), 5, 11
-
-            const rw::ResourceDescriptor descriptor =
-                renderengine::BlendState::GetResourceDescriptor(lrParameters);
-            rw::Resource resource;
-            resource.m_baseResources[0] = std::malloc(descriptor.m_baseResourceDescriptors[0].m_size);
-            return renderengine::BlendState::Initialize(resource, lrParameters);
-        }
     }
 
     // =============================================================================================
     // Construct @0x82284518. The heap argument is unread (r4 is never touched), exactly as in the
     // sibling SparkRenderer / TrailRenderer Constructs; the three states come from the CRT malloc.
     // =============================================================================================
+    // Each blend state is the library's with the alpha half set to ONE / ADD / INVSRCALPHA and an alpha test of GREATER 1.
     void BrnSimpleParticleRenderer::Construct(CgsMemory::HeapMalloc* /*lpHeapMalloc*/,
                                               BrnGraphics::Im3dSmokeRenderer* lpRenderer)
     {
         mpRenderer = lpRenderer;   // `stw r5, 0(r26)`
 
-        renderengine::BlendStateParameters lParameters;
+        const renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;   // DWARF :1124
+        renderengine::BlendState::Parameters lParams;
+        CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard->GetParameters(lParams);
+        lParams.SetDestinationAlpha(lTargetID, D3DBLEND_INVSRCALPHA);
+        lParams.SetOperationAlpha(lTargetID, D3DBLENDOP_ADD);
+        lParams.SetSourceAlpha(lTargetID, D3DBLEND_ONE);
+        lParams.SetAlphaTestEnable(true);
+        lParams.SetAlphaTestFunction(D3DCMP_GREATER);
+        lParams.SetAlphaTestReference(1);
 
-        DefaultConstructBlendParameters(lParameters);
-        CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard->GetParameters(lParameters);   // Standard
-        mpStandardBlend = BuildBlendState(lParameters);                     // `stw r3, 4(r26)`
+        const rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
+        rw::Resource resource(malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size));
+        mpStandardBlend = renderengine::BlendState::Initialize(resource, lParams);
 
-        DefaultConstructBlendParameters(lParameters);
-        CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive->GetParameters(lParameters);                // dword_83010F24, Additive
-        mpAdditiveBlend = BuildBlendState(lParameters);                     // `stw r3, 8(r26)`
+        {
+            const renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;   // DWARF :1146
+            renderengine::BlendState::Parameters lParams;
+            CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive->GetParameters(lParams);
+            lParams.SetDestinationAlpha(lTargetID, D3DBLEND_INVSRCALPHA);
+            lParams.SetOperationAlpha(lTargetID, D3DBLENDOP_ADD);
+            lParams.SetSourceAlpha(lTargetID, D3DBLEND_ONE);
+            lParams.SetAlphaTestEnable(true);
+            lParams.SetAlphaTestFunction(D3DCMP_GREATER);
+            lParams.SetAlphaTestReference(1);
 
-        DefaultConstructBlendParameters(lParameters);
-        CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Subtractive->GetParameters(lParameters);                // dword_83010F28, Subtractive
-        mpSubtractiveBlend = BuildBlendState(lParameters);                  // `stw r3, 0xC(r26)`
+            const rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
+            rw::Resource resource(malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size));
+            mpAdditiveBlend = renderengine::BlendState::Initialize(resource, lParams);
+        }
+
+        {
+            const renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;   // DWARF :1168
+            renderengine::BlendState::Parameters lParams;
+            CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Subtractive->GetParameters(lParams);
+            lParams.SetDestinationAlpha(lTargetID, D3DBLEND_INVSRCALPHA);
+            lParams.SetOperationAlpha(lTargetID, D3DBLENDOP_ADD);
+            lParams.SetSourceAlpha(lTargetID, D3DBLEND_ONE);
+            lParams.SetAlphaTestEnable(true);
+            lParams.SetAlphaTestFunction(D3DCMP_GREATER);
+            lParams.SetAlphaTestReference(1);
+
+            const rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
+            rw::Resource resource(malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size));
+            mpSubtractiveBlend = renderengine::BlendState::Initialize(resource, lParams);
+        }
     }
 
     // =============================================================================================

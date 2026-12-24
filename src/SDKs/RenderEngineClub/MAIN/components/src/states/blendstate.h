@@ -95,10 +95,8 @@ namespace renderengine
             // The alpha half of the same RB_BLENDCONTROL word (DWARF's SetSourceAlpha / SetDestinationAlpha / SetOperationAlpha,
             // called by LionParticleRender::CreateInternalMaterial): source [20:16], operation [23:21], destination byte [31:24]
             // (ARTIST 0x82280D78 `stb` of the destination, 0x82280D84 / 0x82280D8C the operation clear and source insert).
-            // Remaining difference, recorded not forced: ARTIST stores the two destination bytes through memory (`stb` at
-            // +0 / +2 of the parameter block, then reloads the word), while these word-arithmetic setters let the XDK keep
-            // the whole word in a register and merge consecutive setters into one constant (CreateInternalMaterial 60.0).
-            // A reinterpret_cast bitfield overlay compiled to the same words, so it was not kept.
+            // The destination is a byte of its own: ARTIST stores it with `stb` and reloads the word for the other two
+            // (0x82280D78, BrnSimpleParticleRenderer::Construct 0x822845B0..0x822845DC).
             void SetSourceAlpha(RenderTargetState::TargetID id, Input src)
             {
                 maBlendFactor[id] = (maBlendFactor[id] & ~0x1F0000u) | ((static_cast<u32>(src) & 0x1Fu) << 16);
@@ -111,7 +109,7 @@ namespace renderengine
 
             void SetDestinationAlpha(RenderTargetState::TargetID id, Input dest)
             {
-                maBlendFactor[id] = (maBlendFactor[id] & ~0xFF000000u) | ((static_cast<u32>(dest) & 0xFFu) << 24);
+                *reinterpret_cast<u8*>(&maBlendFactor[id]) = static_cast<u8>(dest);
             }
 
             void SetBlendEnable(bool enable) { mbHasCustomBlendFactors = enable; }

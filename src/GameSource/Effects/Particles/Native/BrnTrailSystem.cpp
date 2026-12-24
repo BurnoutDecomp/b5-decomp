@@ -154,6 +154,20 @@ namespace Native
 
 
     // =========================================================================================
+    // TrailEmitter::Update  (DWARF BrnTrailSystem.cpp:553; no out-of-line copy in ARTIST: inlined into
+    // TrailSystem::EndOfFrame, 0x8228C164..0x8228C17C). An emitter idle for more than 10 s (0x82004A20) is done.
+    // =========================================================================================
+    EB4EmitterState TrailEmitter::Update(f32 /*lfCurrentTimeStep*/, f32 lfCurrentTime)
+    {
+        if ((lfCurrentTime - mrTimeLastSegmentAdded) > KF_TRAIL_EMITTER_LIFE)
+        {
+            return eEMITTER_READYTODELETE;
+        }
+        return eEMITTER_NORMAL;
+    }
+
+
+    // =========================================================================================
     // TrailEmitter::AddTrailSegment  @0x8227A9E0
     //   r3 = this, f1 = lfCurrentTime, v1 = lContactPoint, v2 = lContactNormal, f2 = lfSkidStrength
     // =========================================================================================
@@ -165,6 +179,7 @@ namespace Native
         // v126: the segment position -- the contact point lifted off the road.
         const ::Vector3 lPosition = lContactPoint + kTrailHeightAdjustment;
         ::Vector3       lTangent;                                              // v127
+        const f32       lrCurrentTime = lfCurrentTime;                         // DWARF :580
         const s32     lnNumSegments = mn8NumSegments;
 
         if (lnNumSegments != 0)
@@ -200,7 +215,7 @@ namespace Native
                     // spending a fresh one.
                     mpCurrentSegments->WriteSegmentPosition(lPosition, lnPrevIndex);
                     mpCurrentSegments->WriteSegmentTangent(lTangent, lnPrevIndex);
-                    mpCurrentSegments->WriteSegmentTime(lfCurrentTime, lnPrevIndex);
+                    mpCurrentSegments->WriteSegmentTime(lrCurrentTime, lnPrevIndex);
                     mpCurrentSegments->WriteSegmentStrength(lfSkidStrength, lnPrevIndex);
                     mrTimeLastSegmentAdded = lfCurrentTime;
                     return true;
@@ -223,7 +238,7 @@ namespace Native
         CGS_ASSERT_AT(mn8NumSegments < KN_MAX_TRAIL_SIZE, "mn8NumSegments < knMaxTrailSize", CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE, 638);
         mpCurrentSegments->WriteSegmentPosition(lPosition, mn8NumSegments);
         mpCurrentSegments->WriteSegmentTangent(lTangent, mn8NumSegments);
-        mpCurrentSegments->WriteSegmentTime(lfCurrentTime, mn8NumSegments);
+        mpCurrentSegments->WriteSegmentTime(lrCurrentTime, mn8NumSegments);
         mpCurrentSegments->WriteSegmentStrength(lfSkidStrength, mn8NumSegments);
         ++mn8NumSegments;
         mrTimeLastSegmentAdded = lfCurrentTime;
@@ -323,19 +338,18 @@ namespace Native
     {
         CGS_ASSERT_AT(lpTrailEmitterData != 0, "lpTrailEmitterData != NULL", CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE, 376);
 
-        TrailEmitter* const lpExisting          = lpTrailEmitterData->mpTrailEmitter;
-        const bool          lbAlreadyHasEmitter = lpExisting != 0;
-        bool                lbChangedTrailType  = true;
-        bool                lbTooMuchTimePassedSinceLastTrail = true;
-        bool                lbRunOutOfSegments  = true;
-        bool                lbNeedANewEmitter   = !lbAlreadyHasEmitter;
+        bool lbAlreadyHasEmitter               = lpTrailEmitterData->mpTrailEmitter != 0;
+        bool lbNeedANewEmitter                 = !lbAlreadyHasEmitter;
+        bool lbChangedTrailType                = true;
+        bool lbTooMuchTimePassedSinceLastTrail = true;
+        bool lbRunOutOfSegments                = true;
 
         if (lbAlreadyHasEmitter)
         {
-            lbChangedTrailType = lu8TrailTypeID != lpExisting->mu8TrailTypeID;
+            lbChangedTrailType = lpTrailEmitterData->mpTrailEmitter->mu8TrailTypeID != lu8TrailTypeID;
             lbTooMuchTimePassedSinceLastTrail =
                 lrCurrentTime > (mfCurrentTimeStep * KF_TRAIL_TIMEOUT_TIMESTEPS + lpTrailEmitterData->mrLastTrailTime);
-            lbRunOutOfSegments = lpExisting->mn8NumSegments == KN_MAX_TRAIL_SIZE;
+            lbRunOutOfSegments = lpTrailEmitterData->mpTrailEmitter->mn8NumSegments == KN_MAX_TRAIL_SIZE;
             if (lbChangedTrailType || lbTooMuchTimePassedSinceLastTrail || lbRunOutOfSegments)
             {
                 lbNeedANewEmitter = true;
@@ -352,15 +366,15 @@ namespace Native
                 // The strip simply ran out of segments: seed the new emitter with the old one's
                 // last segment so the mark continues unbroken, and flag the continuance so the
                 // direction test can use that seed.
-                const TrailSegmentCollection* const lpSegmentCollection = lpExisting->mpCurrentSegments;
-                const s32                           lnIndex             = lpExisting->mn8NumSegments - 1;
+                const TrailSegmentCollection* const lpSegmentCollection = lpTrailEmitterData->mpTrailEmitter->mpCurrentSegments;
+                const s32                           lnIndex             = lpTrailEmitterData->mpTrailEmitter->mn8NumSegments - 1;
 
                 CGS_ASSERT_AT(lpTrailEmitter->mn8NumSegments == 0, "lpTrailEmitter->mn8NumSegments == 0", CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE, 423);
                 lpTrailEmitter->mpCurrentSegments->CopySegmentFromCollection(
                     lpTrailEmitter->mn8NumSegments, lpSegmentCollection, lnIndex);
                 ++lpTrailEmitter->mn8NumSegments;
-                lpTrailEmitter->mx8Flags |= KX_TRAIL_EMITTER_CONTINUANCE;
                 lpTrailEmitter->mrTimeLastSegmentAdded = lpSegmentCollection->ReadSegmentTime(lnIndex);
+                lpTrailEmitter->mx8Flags |= KX_TRAIL_EMITTER_CONTINUANCE;
             }
 
             if (lbAlreadyHasEmitter)
@@ -375,11 +389,10 @@ namespace Native
             }
         }
 
-        TrailEmitter* const lpEmitter = lpTrailEmitterData->mpTrailEmitter;
-        if (lpEmitter != 0)
+        if (lpTrailEmitterData->mpTrailEmitter != 0)
         {
             lpTrailEmitterData->mrLastTrailTime = lrCurrentTime;
-            lpEmitter->AddTrailSegment(lrCurrentTime, lContactPoint, lContactNormal, lfSkidStrength);
+            lpTrailEmitterData->mpTrailEmitter->AddTrailSegment(lrCurrentTime, lContactPoint, lContactNormal, lfSkidStrength);
         }
     }
 
@@ -395,20 +408,21 @@ namespace Native
             maEmitterPool[lnEmitterIndex].PostRender();
         }
 
-        const s32 lnOldBuffer = mnCurrentBuffer;
-        memcpy(&maSegments[(1 - lnOldBuffer) * KN_TRAIL_EMITTER_POOL_SIZE],
-               &maSegments[lnOldBuffer * KN_TRAIL_EMITTER_POOL_SIZE],
+        s32 lnOldBuffer = 1 - mnCurrentBuffer;
+        memcpy(&maSegments[lnOldBuffer * KN_TRAIL_EMITTER_POOL_SIZE],
+               &maSegments[mnCurrentBuffer * KN_TRAIL_EMITTER_POOL_SIZE],
                KN_TRAIL_EMITTER_POOL_SIZE * sizeof(TrailSegmentCollection));
-        mnCurrentBuffer = 1 - lnOldBuffer;
+        mnCurrentBuffer = lnOldBuffer;
 
-        for (s32 lnTrailType = 0; lnTrailType < KI_MAX_NUM_TRAIL_TYPES; ++lnTrailType)
+        s32 lnIndex;       // DWARF :272
+        s32 lnTrailType;   // DWARF :273
+        for (lnTrailType = 0; lnTrailType < KI_MAX_NUM_TRAIL_TYPES; ++lnTrailType)
         {
-            EmitterArray& lrActive = maActiveEmitters[lnTrailType];
-            for (s32 lnIndex = 0; lnIndex < lrActive.GetSize(); ++lnIndex)
+            for (lnIndex = 0; lnIndex < maActiveEmitters[lnTrailType].GetSize(); ++lnIndex)
             {
-                if ((mfCurrentTime - lrActive[lnIndex]->mrTimeLastSegmentAdded) > KF_TRAIL_EMITTER_LIFE)
+                if (maActiveEmitters[lnTrailType][lnIndex]->Update(mfCurrentTimeStep, mfCurrentTime) == eEMITTER_READYTODELETE)
                 {
-                    TrailEmitter* const lpEmitter = lrActive[lnIndex];
+                    TrailEmitter* lpEmitter = maActiveEmitters[lnTrailType][lnIndex];
                     CGS_ASSERT_AT(lpEmitter != 0, "lpEmitter != NULL", CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE, 282);
 
                     if (lpEmitter->mpOwner != 0)
@@ -416,13 +430,8 @@ namespace Native
                         lpEmitter->mpOwner->mpTrailEmitter = 0;
                         lpEmitter->mpOwner                 = 0;
                     }
-                    lpEmitter->mrTimeLastSegmentAdded = -1.0f;
-                    lpEmitter->mx8Flags               = 0;
-                    lpEmitter->mu8TrailTypeID         = 0;
-                    lpEmitter->mn8NumSegments         = 0;
-                    lpEmitter->mpOwner                = 0;
-
-                    lrActive.RemoveEntry(lnIndex);
+                    lpEmitter->Prepare();
+                    maActiveEmitters[lnTrailType].RemoveEntry(lnIndex);
                     mFreeEmitters.Push(lpEmitter);
                     --lnIndex;   // re-examine the entry swapped into this slot
                 }

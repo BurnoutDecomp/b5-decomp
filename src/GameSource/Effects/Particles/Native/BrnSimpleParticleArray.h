@@ -187,6 +187,9 @@ namespace Native
 
         // @0x8228C5A0 (DWARF :226).
         void Construct(CgsMemory::HeapMalloc* lpHeapMalloc, ENativeParticleType leParticleType);
+        // DWARF BrnSimpleParticleRenderer.h:232 (body BrnSimpleParticleRenderer.cpp:987) -- inlined into
+        // ParticleModule::Prepare @0x8229C2D0..0x8229C394: prepares both banks.
+        bool Prepare();
 
         // @0x8228C6E0 (DWARF :240) -- copy one nativeparticleparams collection into the static
         // standard parameters, then Initialize.

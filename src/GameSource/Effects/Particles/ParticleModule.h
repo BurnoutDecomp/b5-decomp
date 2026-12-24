@@ -40,6 +40,7 @@ namespace renderengine { class Texture; }   // ParticleRenderData::mpEnvironment
 namespace BrnResource { namespace GameDataIO { class AllocatorList; } }   // Prepare's allocator list (pointer-only)
 namespace BrnGame { struct DispatchThreadInputBuffer; }                  // GenerateRenderRequests / PreRenderUpdate target (pointer-only)
 namespace BrnDirector { namespace Camera { struct Camera; } }              // Update's camera (pointer-only)
+struct cMatrix; // Lion SDK matrix (LionEffect::LionMatrixConvert)
 struct cTime;   // Lion SDK time (mpLionCurrentTime, pointer-only).
                 // ⚠ `struct`, NOT `class`: cTime.h defines it as a struct, and MSVC mangles the two
                 // class-keys differently (U vs V) -- the same trap ParticleRender.h documents for
@@ -88,7 +89,6 @@ namespace BrnParticle { namespace ParticleIO { struct DispatchInputBuffer; } }  
 
 namespace BrnParticle
 {
-    cTime LionTimeFromSeconds(f32 afSeconds);
     // [DIAG] NOT IN THE X360 BINARY. DELETE-WHEN-STABLE. Counters the spark probe prints.
     extern u32 gauSparkTestSpawnCalls;
     extern u32 gauSparkPrepareCount;
@@ -144,16 +144,11 @@ namespace BrnParticle
         // velocity), +0x5C = 0 (muWorldIndex), +0x0C = 0.0 (mfStateBlendFactor), +0x64 = 0
         // (muFlags), +0x04/+0x08 = 0 (the name hash / definition slots). muHandle (+0x00)
         // is NOT touched -- the caller stamps it.
-        void Construct()
-        {
-            mTransform.SetIdentity();
-            mVelocity.SetZero();  // +0x50..+0x58 (DWARF ParticleModule.cpp: fpu::Vector3Template<float>::SetZero)
-            muWorldIndex = 0;
-            mfStateBlendFactor = 0.0f;
-            muFlags      = 0;
-            muHashedName   = 0;   // +0x04
-            mpLionEffectDefinition = 0;  // +0x08
-        }
+        // Defined in ParticleModule.cpp, where DWARF has it (ParticleModule.cpp: LionEffect::Construct).
+        void Construct();
+
+        // DWARF ParticleModule.cpp:247; inlined into ParticleModule::DispatchThreadUpdate (0x8229C840..0x8229C8B4).
+        static void LionMatrixConvert(const rw::math::vpu::Matrix44Affine& lMatIn, cMatrix& lmatOut);
 
         // DWARF ParticleModule.h:107 SetEnabled(bool): ARTIST's OnJunkyardEffectEditChange 0x82287BF0 stores
         // `ori 6` (ENABLED | CHANGED) for true, and OnJunkyardEffectIndexChange 0x8227F4C0 `andi. 0xFFF9 ; ori 4`
@@ -224,7 +219,6 @@ namespace BrnParticle
         // effect, else `lionCurrentTime * flt_82CDB018 + GetDurationMax()`).
         f32 mfEffectDeathTime;                          // +0x60
         u16 muFlags;                               // +0x64 - ePPEFlag* bitmask
-        u8  mPad66[0x0A];                          // +0x66 - pad to the 0x70 array stride
     };
 
     // BrnParticle::IInternalAllocator -- ParticleModule's private EA::Allocator::
@@ -240,7 +234,11 @@ namespace BrnParticle
     class IInternalAllocator : public EA::Allocator::ITaggedAllocator
     {
     public:
-        IInternalAllocator(CgsMemory::HeapMalloc* lpHeapMalloc);
+        // Inlined into ParticleModule::Prepare (0x8229BFC4..0x8229BFE8): the two vtable pointers, then the heap.
+        IInternalAllocator(CgsMemory::HeapMalloc* lpHeapMalloc)
+            : mpHeapMalloc(lpHeapMalloc)
+        {
+        }
 
         // The destructor is compiler-generated (DWARF ParticleModule.cpp:108 gives it the class's own line and no
         // body): ARTIST's deleting destructor 0x822898A0 and the IAllocator adjustor 0x82289890 are its emitted
@@ -828,17 +826,16 @@ namespace BrnParticle
         ParticleRenderJobData mParticleRenderJobDataSparks;               //24D80
         EA::Jobs::Job mParticleRenderJobParticles;                        //25700
         ParticleRenderJobData mParticleRenderJobDataParticles;            //25A80
-        static const s32 KI_NUM_FRAME_JOBS = 5;
-        EA::Jobs::Job maDebrisUpdateJob[KI_NUM_FRAME_JOBS];                //26400
-        static const s32 KI_NUM_DEBRIS_UPDATE_JOBS = 5;
+        static const u32 KU_DEBRISUPDATE_NUMJOBS = 5;
+        EA::Jobs::Job maDebrisUpdateJob[KU_DEBRISUPDATE_NUMJOBS];          //26400
         CGS_ALIGN(128) DebrisUpdateJobData
-            maDebrisUpdateJobData[KI_NUM_DEBRIS_UPDATE_JOBS];              //27500
+            maDebrisUpdateJobData[KU_DEBRISUPDATE_NUMJOBS];                //27500
 
         // +0x27780 (161664): DWARF :160 muNumDebrisUpdateJobsToWaitOn (Construct: -1).
         // NOTE: the earlier model called the byte at +0x27784 "a bool the ctor zeroes last";
         // the ctor's `stbx r30` is the low byte of this word's store neighbour -- the DWARF
         // places the debris-job wait count here and the inter-thread queue right after.
-        s32 miNumDebrisUpdateJobsToWaitOn;             // +0x27780 == -1
+        u32 muNumDebrisUpdateJobsToWaitOn;             // +0x27780 == -1
         // ⭐⭐ +0x27784 (161668): DWARF :163 CappedInterThreadEventQueue mInterThreadEventQueue.
         // PROMOTED 2026-09-06 (spark-producer wave) from `bool mbFlag27784` + an asm-sized
         // u8[0x4018] placeholder to the REAL CgsModule::VariableEventQueue<16384,16>.

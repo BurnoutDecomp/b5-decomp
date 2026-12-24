@@ -67,7 +67,7 @@ struct NativeParticleVertex
     // The native descriptor object is renderengine::VertexDescriptorData (states/vertexdescriptor.h).
     static renderengine::VertexDescriptorData* mpVertexDescriptor;
 
-    void Construct(rw::IResourceAllocator* lpAllocator);      // :62
+    static void Construct(rw::IResourceAllocator* lpAllocator);   // :62; the allocator arrives in r3 (0x8229C074)
     // :65 -- header-inline (no .cpp line in DWARF; ARTIST has no out-of-line copy): the static's value.
     static renderengine::VertexDescriptorData* GetVertexDescriptor() { return mpVertexDescriptor; }
 

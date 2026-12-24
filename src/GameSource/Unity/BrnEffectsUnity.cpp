@@ -32,6 +32,7 @@
 #include "../Effects/Particles/LionParticleRender.cpp"
 #include "../Effects/Particles/Native/BrnNativeParticleVertex.cpp"
 #include "../Effects/Particles/LionPerfMon.cpp"
+#include "../Effects/Particles/ParticleModule_InternalAllocator.cpp"  // ParticleModule.cpp (x360 tree split; DWARF ParticleModule.cpp:108)
 #include "../Effects/Particles/ParticleModule.cpp"
 #include "../Effects/Particles/ParticleModule_Lifecycle.cpp"  // ParticleModule.cpp (x360 tree split)
 #include "../Effects/Particles/ParticleModule_SparkEvents.cpp"  // ParticleModule.cpp (x360 tree split)

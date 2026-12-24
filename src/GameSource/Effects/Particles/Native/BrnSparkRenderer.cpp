@@ -27,6 +27,8 @@
 #define CGS_ARTIST_FILE_BRNSPARKRENDERER_H "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnSparkRenderer.h"
 #include "GameSource/Effects/Particles/Native/BrnSparkRenderer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "rw/math/vpu/matrix44affine_operation.h"           // Inverse, operator*
+#include "rw/math/fpu/scalar_operation.h"                   // rw::math::fpu::Max
 #include <cmath>                                            // std::sqrt (the console's fsqrts)
 
 namespace BrnParticle
@@ -42,6 +44,9 @@ namespace Native
 // base (`lis r11, unk_82FAC230@ha`) and indexes it by the batch's meArrayId.
 // ---------------------------------------------------------------------------------------------
 CgsResource::SafeResourceHandle<renderengine::Texture> SparkArray::maTextures[4];
+
+// DWARF BrnSparkRenderer.cpp:34; ARTIST 0x8200DD54. The history moves on when its second sample is this old.
+const f32 krSparkFrameQueueTimestepThreshold = 0.015625f;
 
 // =============================================================================================
 // SparkFrameData::Set -- inlined at every use.
@@ -83,53 +88,70 @@ void SparkFrameDataSet::Reset(rw::math::vpu::Matrix44Affine::InParam lViewMatrix
 // =============================================================================================
 // SparkFrameDataSet::Update @0x82283C10.
 //
-// The motion-blur ring only takes a new SAMPLE when enough time has passed; frame 0 always
-// tracks the live camera. The console's shipping path is the tail of this function
-// (0x822842D8..0x82284460):
-//
-//   f0  = maFrames[0].mfTimeStamp          lfs  f0, 0x80(r3)
-//   f0  = f0 + lfDeltaTime                 fadds f0, f0, f1        <- the argument is a DELTA
-//   f13 = maFrames[1].mfTimeStamp          lfs  f13, 0x150(r3)     (0xD0 + 0x80)
-//   if ( (f0 - f13) >= 0.015625f )         flt_8200DD54 == 1/64 s
-//       for ( i = 7 ; i >= 1 ; --i )       `addi r11, r11, -0xD0` / `bne`
-//           maFrames[i] = maFrames[i-1];   the 13 lvx/stvx + 2 lfs/stfs pairs per iteration
-//   maFrames[0].Set( view, projection, f0 );
-//
-// The per-iteration copy is spelled out as thirteen 16-byte moves plus the two debug floats
-// (`lfs f13, 0x20(r11)` -> `stfs f13, 0xF0(r11)` is mfTimeStamp/+0x84 at +0xD0), i.e. exactly a
-// whole 0xD0 SparkFrameData; re-rolled here to the struct assignment it came from.
-//
-// [!] THE lfDeltaTime == 0.0f ARM IS NOT RECONSTRUCTED. The console's entry test is
-//     `fcmpu cr6, f1, flt_82001CC0(0.0) ; bne -> the path above`, so a delta of exactly zero
-//     takes a separate ~430-instruction block (0x82283C5C..0x822842D4) that re-derives the ring
-//     from three static matrices at unk_82FAD0B0 / unk_82FAD120 / unk_82FAD140 behind a
-//     one-shot latch word (dword_82FAD1B0) -- a debug-build validation pass, not a shipping
-//     path. It is announced, not faked: this build's caller (BeginParticleRenderJob) passes the
-//     frame delta, which is zero only on a stalled frame.
+// The motion-blur ring only takes a new SAMPLE when enough time has passed; frame 0 always tracks the live camera
+// (0x822842D8..0x82284460). A delta of zero, a paused frame, takes the other arm.
 // =============================================================================================
-void SparkFrameDataSet::Update(rw::math::vpu::Matrix44Affine::InParam lViewMatrix,
-                               rw::math::vpu::Matrix44::InParam       lProjectionMatrix,
+void SparkFrameDataSet::Update(rw::math::vpu::Matrix44Affine::InParam lCurrentViewMatrix,
+                               rw::math::vpu::Matrix44::InParam       lCurrentProjectionMatrix,
                                f32                                    lfDeltaTime)
 {
-    // flt_8200DD54 == 0.015625 == 1/64 s -- the minimum spacing between two ring samples.
-    const f32 KF_MIN_BLUR_SAMPLE_SPACING = 0.015625f;
-
     if (lfDeltaTime == 0.0f)
     {
-        return;
-    }
+        // Time stands still but the camera moves (0x82283C2C..0x822842D4): rebuild the history from the unmodified
+        // view copies, so that it keeps the motion it had behind the frame at luBaseFrame.
+        const u32 luBaseFrame = 1;   // DWARF :1078
 
-    const f32 lfNewTimeStamp = maFrames[0].mfTimeStamp + lfDeltaTime;
-
-    if ((lfNewTimeStamp - maFrames[1].mfTimeStamp) >= KF_MIN_BLUR_SAMPLE_SPACING)
-    {
-        for (u32 luFrame = knSparksMaxBlurFrames - 1; luFrame >= 1; --luFrame)
+        static f32                    lafTimeStep[knSparksMaxBlurFrames - 1];   // DWARF :1080, 0x82FAD120
+        static rw::math::vpu::Vector3 lPosStep[knSparksMaxBlurFrames - 1];      // DWARF :1081, 0x82FAD0B0
+        static rw::math::vpu::Vector3 lVel[knSparksMaxBlurFrames - 1];          // DWARF :1082, 0x82FAD140
+        for (u32 luCount = 0; luCount < knSparksMaxBlurFrames - 1; ++luCount)
         {
-            maFrames[luFrame] = maFrames[luFrame - 1];
+            const rw::math::vpu::Matrix44Affine lInvThis = rw::math::vpu::Inverse(maFrames[luCount].mViewMatrixCopyForDebugBuildsOnly);
+            const rw::math::vpu::Matrix44Affine lInvPrev = rw::math::vpu::Inverse(maFrames[luCount + 1].mViewMatrixCopyForDebugBuildsOnly);
+            lafTimeStep[luCount] = maFrames[luCount + 1].mfTimeStampCopyForDebugBuildsOnly - maFrames[luCount].mfTimeStampCopyForDebugBuildsOnly;
+            lPosStep[luCount]    = lInvThis.wAxis - lInvPrev.wAxis;
+            lVel[luCount]        = lPosStep[luCount] / lafTimeStep[luCount];
+        }
+
+        const rw::math::vpu::Matrix44Affine lInverseCurrView = rw::math::vpu::Inverse(lCurrentViewMatrix);
+        const rw::math::vpu::Matrix44Affine lBaseView        = maFrames[luBaseFrame].mViewMatrixCopyForDebugBuildsOnly;
+        const rw::math::vpu::Matrix44Affine lInverseBaseView = rw::math::vpu::Inverse(lBaseView);
+
+        maFrames[0].mViewMatrix       = lCurrentViewMatrix;
+        maFrames[0].mProjectionMatrix = lCurrentProjectionMatrix;
+        maFrames[0].mfTimeStamp       = maFrames[luBaseFrame].mfTimeStampCopyForDebugBuildsOnly;
+
+        for (u32 luCount = 1; luCount < knSparksMaxBlurFrames; ++luCount)
+        {
+            const rw::math::vpu::Matrix44Affine lInverseView = rw::math::vpu::Inverse(maFrames[luCount].mViewMatrixCopyForDebugBuildsOnly);
+            rw::math::vpu::Matrix44Affine lReconstructedInvViewMatrix = lInverseView * lBaseView * lInverseCurrView;
+            const rw::math::vpu::Vector3 lLinearVelocity = lInverseBaseView.wAxis - lInverseView.wAxis;
+            lReconstructedInvViewMatrix.wAxis = lInverseCurrView.wAxis - lLinearVelocity;
+
+            maFrames[luCount].mViewMatrix       = rw::math::vpu::Inverse(lReconstructedInvViewMatrix);
+            maFrames[luCount].mfTimeStamp       = maFrames[luCount].mfTimeStampCopyForDebugBuildsOnly;
+            maFrames[luCount].mProjectionMatrix = lCurrentProjectionMatrix;
+        }
+
+        for (u32 luCountB = knSparksMaxBlurFrames - 1; luCountB < knSparksMaxBlurFrames; ++luCountB)   // DWARF :1117
+        {
+            maFrames[luCountB].mfTimeStamp = maFrames[luCountB - 1].mfTimeStamp;
         }
     }
+    else
+    {
+        const f32 lfCurrentTime = maFrames[0].mfTimeStamp + lfDeltaTime;
 
-    maFrames[0].Set(lViewMatrix, lProjectionMatrix, lfNewTimeStamp);
+        if ((lfCurrentTime - maFrames[1].mfTimeStamp) >= krSparkFrameQueueTimestepThreshold)
+        {
+            for (u32 lnCount = knSparksMaxBlurFrames - 1; lnCount > 0; --lnCount)   // DWARF :1134
+            {
+                maFrames[lnCount] = maFrames[lnCount - 1];
+            }
+        }
+
+        maFrames[0].Set(lCurrentViewMatrix, lCurrentProjectionMatrix, lfCurrentTime);
+    }
 }
 
 // =============================================================================================
@@ -147,8 +169,8 @@ void SparkArray::SparkBank::Construct(FXBucketManager* lpBucketManager, bool lbI
     const u32 KU_MAX_SPARKS_REGULAR = 2000;  // li r7, 0x7D0
     const u32 KU_MAX_SPARKS_CRASH   = 1000;  // li r8, 0x3E8
 
-    mpBuckets       = 0;
-    mpBucketManager = lpBucketManager;
+    mpBucketManager = lpBucketManager;   // PS3 :89
+    mpBuckets       = 0;                 // PS3 :90
     muNumBuckets    = 0;
     muMaxNumSparks  = lbIsCrashBank ? KU_MAX_SPARKS_CRASH : KU_MAX_SPARKS_REGULAR;
 }
@@ -302,12 +324,12 @@ void SparkArray::Construct(FXBucketManager* lpBucketManager, ESparkArrayID leArr
 // =============================================================================================
 void SparkArray::FreeUnusedBuckets(f32 lfCurrentTime)
 {
-    const f32 lfMaxLifetime01 = (mafLifetimes[0] >= mafLifetimes[1]) ? mafLifetimes[0] : mafLifetimes[1];
-    const f32 lfMaxLifetime23 = (mafLifetimes[2] >= mafLifetimes[3]) ? mafLifetimes[2] : mafLifetimes[3];
-    const f32 lfMaxLifetime   = (lfMaxLifetime01 >= lfMaxLifetime23) ? lfMaxLifetime01 : lfMaxLifetime23;
+    const f32 lfMaxSparkLifeTime01 = rw::math::fpu::Max(mafLifetimes[0], mafLifetimes[1]);
+    const f32 lfMaxSparkLifeTime23 = rw::math::fpu::Max(mafLifetimes[2], mafLifetimes[3]);
+    const f32 lfMaxSparkLifeTime   = rw::math::fpu::Max(lfMaxSparkLifeTime01, lfMaxSparkLifeTime23);
 
-    mRegularBank.FreeUnusedBuckets(lfCurrentTime, lfMaxLifetime);
-    mCrashBank.FreeUnusedBuckets(lfCurrentTime, lfMaxLifetime);
+    mRegularBank.FreeUnusedBuckets(lfCurrentTime, lfMaxSparkLifeTime);
+    mCrashBank.FreeUnusedBuckets(lfCurrentTime, lfMaxSparkLifeTime);
 }
 
 // =============================================================================================

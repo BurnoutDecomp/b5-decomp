@@ -37,7 +37,6 @@
 // The layout size is the ctor's DefaultDataArea(0x90) argument.
 #include "types.hpp"                                                          // u32 / u64
 #include "rw/math/vpu/types.h"                                                // Vector4
-#include <cstring>                                                            // std::memcpy (TextAt)
 #include "types.hpp"                                                            // uintptr_t  (TextAt)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h"             // Attrib::FindCollection
@@ -53,11 +52,12 @@ namespace Gen
         static const u64 KU_NATIVEPARTICLEPARAMS_CLASS_KEY = 0x43DA904BE836238AULL;
         static const u32 KU_LAYOUT_SIZE = 0x90;
 
-        rw::math::vpu::Vector4 StartColour()     const { return VectorAt(0x00u); }
-        rw::math::vpu::Vector4 MidColour()       const { return VectorAt(0x10u); }
-        rw::math::vpu::Vector4 EndColour()       const { return VectorAt(0x20u); }
+        // UpdateParams converts the colours straight out of the layout, lane by lane (ARTIST 0x8228C704..0x8228C83C).
+        const rw::math::vpu::Vector4& StartColour() const { return VectorAt(0x00u); }
+        const rw::math::vpu::Vector4& MidColour()   const { return VectorAt(0x10u); }
+        const rw::math::vpu::Vector4& EndColour()   const { return VectorAt(0x20u); }
         const char* TextureName()                const { return TextAt(0x30u); }
-        u8   UseDrag()                           const { return ByteAt(0x34u); }
+        bool UseDrag()                           const { return *static_cast<const bool*>(SlotAt(0x34u)); }   // lbz / stb, 0x8228C858
         f32  StartSize()                         const { return FloatAt(0x38u); }
         f32  RotationSpeedMin()                  const { return FloatAt(0x3Cu); }
         f32  RotationSpeedMax()                  const { return FloatAt(0x40u); }
@@ -100,22 +100,11 @@ namespace Gen
         }
         f32 FloatAt(u32 luOffset) const { return *static_cast<const f32*>(SlotAt(luOffset)); }
         u32 WordAt(u32 luOffset)  const { return *static_cast<const u32*>(SlotAt(luOffset)); }
-        u8  ByteAt(u32 luOffset)  const { return *static_cast<const u8*>(SlotAt(luOffset)); }
-        rw::math::vpu::Vector4 VectorAt(u32 luOffset) const
+        const rw::math::vpu::Vector4& VectorAt(u32 luOffset) const
         {
             return *static_cast<const rw::math::vpu::Vector4*>(SlotAt(luOffset));
         }
-        // The name slot is a 32-bit PtrN fixup target that stays 32-bit on disk; the PC resource
-        // arena is allocated below 4 GiB, so widen only after reading it (sparkeffect.h:TextAt).
-        const char* TextAt(u32 luOffset) const
-        {
-            if (!GetLayoutPointer())
-                return 0;
-            u32 luAddress = 0;
-            std::memcpy(&luAddress, static_cast<const u8*>(GetLayoutPointer()) + luOffset,
-                        sizeof(luAddress));
-            return reinterpret_cast<const char*>(static_cast<uintptr_t>(luAddress));
-        }
+        const char* TextAt(u32 luOffset) const { return *static_cast<const char* const*>(SlotAt(luOffset)); }   // 0x8228C848
     };
 }
 }

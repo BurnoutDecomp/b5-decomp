@@ -19,6 +19,7 @@
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/ext-include/GameStructs/cTime.h"     // cTime / msfTicksPerSecond
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionEffect.h"        // cLionEffectInstance (the dispatch-thread twins)
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionBindings.h"      // cLionBindings accessors
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionEffectManager.h" // cLionEffectManager::EffectDestroy
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleLocator.h"   // the locator velocity override
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleEmitterManager.h" // [diag] observe retired binding's live emitters
 #include "SDKs/Packages/Lion/Final/eauk_common/Maths/Matrix.h"                            // cMatrix (LocatorUpdate)
@@ -85,6 +86,18 @@
 
 namespace BrnParticle
 {
+    // ARTIST 0x82289908; ParticleModule::Construct (0x82294528) keeps its slot pointer in r3 across the call.
+    void LionEffect::Construct()
+    {
+        mTransform.SetIdentity();
+        mVelocity.SetZero();  // +0x50..+0x58 (fpu::Vector3Template<float>::SetZero)
+        muWorldIndex = 0;
+        mfStateBlendFactor = 0.0f;
+        muFlags      = 0;
+        muHashedName   = 0;   // +0x04
+        mpLionEffectDefinition = 0;  // +0x08
+    }
+
     // ParticleModule() is implicit: DWARF ParticleModule.h:1051 declares it with the struct's own line (h:216, the line of
     // the implicit ~ParticleModule too) and no body, and ARTIST 0x827E2218 only constructs the members (the base module
     // mutexes, mPropCollisions with its 500 mappings, LionParticleRender, the immediate-mode renderers' vtables, the
@@ -460,7 +473,7 @@ namespace BrnParticle
     //   ParticleRenderData.
     // =========================================================================
     void ParticleModule::GenerateRenderRequests(const ParticleIO::DispatchInputBuffer* lpDispatchInput,
-                                                BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInput)
+                                                BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer)
     {
         mRenderData.mvSunDirection    = lpDispatchInput->GetKeyLightDirection();
         mRenderData.mvSunColour       = lpDispatchInput->GetKeyLightColour();
@@ -473,13 +486,13 @@ namespace BrnParticle
             mbHasCameraSwitched = false;
             mRenderData.muFlags |= ParticleRenderData::eRenderDataFlagCameraSwitched;   // 1
         }
-        if (!lpDispatchThreadInput->GetIsRenderingAtFullFrameRate())
+        if (!lpDispatchThreadInputBuffer->GetIsRenderingAtFullFrameRate())
             mRenderData.muFlags |= ParticleRenderData::eRenderDataFlagReducedFrameRate; // 0x40
 
         ++mRenderData.muCurrentFrame;
 
    // [DIAG] BRN_TSTEP_DIAG, default off
-        ParticleRenderData* const lpDestRenderData = lpDispatchThreadInput->GetParticleRenderData();
+        ParticleRenderData* const lpDestRenderData = lpDispatchThreadInputBuffer->GetParticleRenderData();
         memcpy(lpDestRenderData, &mRenderData, sizeof(ParticleRenderData));
     }
 
@@ -502,18 +515,6 @@ namespace BrnParticle
     // eParticleArray_ImpactSmoke and eParticleArray_CrashImpactDust).
     const u32 KAU_SIMPLE_PRE_LION_TYPES[10]  = { 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u };
     const u32 KAU_SIMPLE_POST_LION_TYPES[2]  = { 1u, 2u };
-
-    // The Lion clock is 3000 ticks per second (cTime.h -- the DWARF's own
-    // msuTicksPerMilliSecond == 3, corroborated by flt_82F369A8 == 1/3000 in the image).
-    // BuildLionVertexBuffers converts renderData->mfCurrentTime the same way at both of
-    // its call sites: `(S32)(seconds * 3000.0f)` -- `fmuls` then `fctiwz`/`stfiwx`.
-    cTime LionTimeFromSeconds(f32 afSeconds)
-    {
-        return cTime(static_cast<u32>(static_cast<s32>(afSeconds * msfTicksPerSecond)));
-    }
-
-
-
 
     namespace
     {
@@ -554,92 +555,68 @@ namespace BrnParticle
     // an asm-sized placeholder in this class), and the perf-monitor bracket (this file's
     // standing reason -- nothing calls LionPerfMon::Construct, so every id is 0).
     // =========================================================================
-    void ParticleModule::PreRenderUpdate(BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInput)
+    void ParticleModule::PreRenderUpdate(BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer)
     {
-        if (lpDispatchThreadInput == 0)
-            return;
+        lpDispatchThreadInputBuffer->LockForWrite();
 
-        lpDispatchThreadInput->LockForWrite();
+        DispatchThreadUpdateData& lData = *lpDispatchThreadInputBuffer->GetParticleData();   // DWARF :798
 
-        DispatchThreadUpdateData* const lpOut = lpDispatchThreadInput->GetParticleData();
-
-        lpOut->mfCurrentTime     = mRenderData.mfCurrentTime;       // *(this + 36360)
-        lpOut->mfCurrentTimeStep = mRenderData.mfCurrentTimeStep;   // *(this + 36364)
-        lpOut->mViewMatrix       = mRenderData.mCgsCamera.mView;                          // this+36448
-        lpOut->mProjectionMatrix = mRenderData.mCgsCamera.mProjection;                   // this+36512
-        lpOut->muChangedEffects  = 0;
+        lData.mfCurrentTime     = mRenderData.mfCurrentTime;
+        lData.mfCurrentTimeStep = mRenderData.mfCurrentTimeStep;
+        lData.mViewMatrix       = mRenderData.mCgsCamera.mView;
+        lData.mProjectionMatrix = mRenderData.mCgsCamera.mProjection;
+        lData.muChangedEffects  = 0;
 
         if (!mbPlayingEffectsSuspended)
         {
-            for (u32 luSlot = 0; luSlot < KU_MAX_PLAYING_EFFECTS; ++luSlot)
+            for (u32 luIndex = 0; luIndex < KU_MAX_PLAYING_EFFECTS; ++luIndex)
             {
-                LionEffect& lrSlot = maPlayingEffects[luSlot];
+                LionEffect* const lpEffect = &maPlayingEffects[luIndex];   // DWARF :814
 
-                if ((lrSlot.muFlags & LionEffect::EPPE_FLAG_IN_USE) == 0)
-                    continue;
-
-                // The expiry sweep (asm 0x82294848..0x8229486C).
-                if (lrSlot.mfEffectDeathTime < mRenderData.mfCurrentTime
-                    && (lrSlot.muFlags & LionEffect::EPPE_FLAG_KILL) == 0)
+                if ((lpEffect->muFlags & LionEffect::EPPE_FLAG_IN_USE) != 0)
                 {
-                    StopLionEffect(&lrSlot);
-                }
+                    if (lpEffect->mfEffectDeathTime < mRenderData.mfCurrentTime
+                        && (lpEffect->muFlags & LionEffect::EPPE_FLAG_KILL) == 0)
+                    {
+                        StopLionEffect(lpEffect);
+                    }
 
-                if ((lrSlot.muFlags & LionEffect::EPPE_FLAG_CHANGED) == 0)
-                    continue;
+                    if ((lpEffect->muFlags & LionEffect::EPPE_FLAG_CHANGED) != 0)
+                    {
+                        lData.maChangedLionEffects[lData.muChangedEffects] = *lpEffect;
+                        ++lData.muChangedEffects;
 
-                lpOut->maChangedLionEffects[lpOut->muChangedEffects] = lrSlot;
-                ++lpOut->muChangedEffects;
+                        lpEffect->muFlags &= static_cast<u16>(~(LionEffect::EPPE_FLAG_CHANGED | LionEffect::EPPE_FLAG_CREATE));
 
-                // `*(r31+52) &= 0xFFF3` -- clear CHANGED|CREATE, KEEP KILL.
-                lrSlot.muFlags = static_cast<u16>(
-                    lrSlot.muFlags & ~static_cast<u16>(LionEffect::EPPE_FLAG_CHANGED
-                                                     | LionEffect::EPPE_FLAG_CREATE));
-
-                if ((lrSlot.muFlags & LionEffect::EPPE_FLAG_KILL) != 0)
-                {
-                    lrSlot.Construct();   // the slot goes back to the free pool
+                        if ((lpEffect->muFlags & LionEffect::EPPE_FLAG_KILL) != 0)
+                        {
+                            lpEffect->Construct();   // the slot goes back to the free pool
+                        }
+                    }
                 }
             }
         }
 
-        // ⭐⭐ THE TAIL, 0x82294940..0x82294A10 -- and it is the whole reason a spark record ever
-        // crosses from the update thread to the dispatch thread. It was announced-not-written
-        // while mInterThreadEventQueue was a placeholder; the queue is real now.
-        //
-        // (a) the batch spawn publish. `lhz r11, 0(r30)` with r30 == this + 0x2B7A0 reads the
-        //     header's leading u16 count; the size is `(count + count*4) << 4` + 0x10 ==
-        //     count*80 + 16, the type id is 4, and the two memcpys copy the 16-byte header then
-        //     count*80 payload bytes out of *(this + 0x2B7B0). The count is then zeroed.
-        //     This arm carries the PART-FULL remainder: ParticleModule::SpawnDebris publishes a
-        //     buffer the moment it fills (32 records), so what is left here at end of frame is
-        //     whatever the frame's last burst did not round out.
+        // The spawn batch: a 16-byte header, then 80 bytes for each spark.
+        if (mu16SpawnBufferCount != 0)
         {
-            const u16 lu16Count = mu16SpawnBufferCount;
-            if (lu16Count != 0)
+            u8* lpData = static_cast<u8*>(mInterThreadEventQueue.AllocateEventSafe(
+                             eParticleEvent_DebrisBatchSpawn, mu16SpawnBufferCount * 80 + 16));
+            if (lpData != 0)
             {
-                const s32 liSize = static_cast<s32>(lu16Count) * 80 + 16;
-                void* const lpData = mInterThreadEventQueue.AllocateEventSafe(
-                                         eParticleEvent_DebrisBatchSpawn, liSize);
-                if (lpData != 0)
-                {
-                    CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpData) & 0xF) == 0,
-                               "(((uint32_t)lpData) & 0xf) == 0", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 843);                 // .cpp:843
-                    memcpy(lpData, &mu16SpawnBufferCount, 16);
-                    memcpy(static_cast<u8*>(lpData) + 16, mpSparkSpawnBuffer,
-                           static_cast<size_t>(lu16Count) * 80);
-                }
-                mu16SpawnBufferCount = 0;
+                CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpData) & 0xF) == 0,
+                           "(((uint32_t)lpData) & 0xf) == 0", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 843);
+                memcpy(lpData, &mu16SpawnBufferCount, 16);
+                memcpy(lpData + 16, mpSparkSpawnBuffer, mu16SpawnBufferCount * 80);
             }
+            mu16SpawnBufferCount = 0;
         }
 
-        // (b) hand the whole queue over: clear the dispatch buffer's copy, bulk-append ours into
-        //     it, then clear ours. Both Clear()s are the console's own calls, in this order.
-        lpDispatchThreadInput->GetParticleInterThreadEventQueue()->Clear();
-        lpDispatchThreadInput->AppendParticleInterThreadEventQueue(&mInterThreadEventQueue);
+        lpDispatchThreadInputBuffer->GetParticleInterThreadEventQueue()->Clear();
+        lpDispatchThreadInputBuffer->AppendParticleInterThreadEventQueue(&mInterThreadEventQueue);
         mInterThreadEventQueue.Clear();
 
-        lpDispatchThreadInput->UnlockForWrite();
+        lpDispatchThreadInputBuffer->UnlockForWrite();
     }
 
     // =========================================================================
@@ -737,120 +714,97 @@ namespace BrnParticle
     // is bodied in ParticleModule_SparkEvents.cpp -- and DispatchThreadUpdate below CALLS it.
     // The log line this function writes already said so; only the banner was stale.
     // =========================================================================
-    void ParticleModule::DispatchThreadUpdate(const BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInput)
+    void LionEffect::LionMatrixConvert(const rw::math::vpu::Matrix44Affine& lMatIn, cMatrix& lmatOut)
     {
-        if (lpDispatchThreadInput == 0)
-            return;
+        lmatOut.SetAxisX(lMatIn.xAxis.GetX(), lMatIn.xAxis.GetY(), lMatIn.xAxis.GetZ(), 0.0f);
+        lmatOut.SetAxisY(lMatIn.yAxis.GetX(), lMatIn.yAxis.GetY(), lMatIn.yAxis.GetZ(), 0.0f);
+        lmatOut.SetAxisZ(lMatIn.zAxis.GetX(), lMatIn.zAxis.GetY(), lMatIn.zAxis.GetZ(), 0.0f);
+        lmatOut.SetAxisW(lMatIn.wAxis.GetX(), lMatIn.wAxis.GetY(), lMatIn.wAxis.GetZ(), 1.0f);
+    }
 
-        // ⭐ ProcessEventQueue @0x8229C418, at the console's own position -- 0x8229C644..0x8229C658
-        // is `GetParticleRenderData(); GetParticleInterThreadEventQueue(); ProcessEventQueue(...)`
-        // ahead of BeginSimulateDebris and the effect loop. THIS is what turns the contact records
-        // EffectsModule posted into SparkArray::SpawnSpark calls.
-        //   ⚠ the render data is the READ-locked overload (sub_8227F640 == GetParticleRenderData()
-        //     const), which the console fetches ONCE at 0x8229C610 and reuses for the perf-monitor
-        //     selection at 0x8229C618 as well.
+    void ParticleModule::DispatchThreadUpdate(const BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer)
+    {
+        const ParticleRenderData& lRenderData = *lpDispatchThreadInputBuffer->GetParticleRenderData();   // DWARF :1639
+        const ParticleCpuMonitors& lCpuMonitors = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate)
+            ? gaCpuMonitors[1] : gaCpuMonitors[0];
+        CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miDispatchThreadUpdate);
+
+        const BrnGame::DispatchThreadInputBuffer::CappedInterThreadEventQueue* const lpInterThreadEventQueue =
+            lpDispatchThreadInputBuffer->GetParticleInterThreadEventQueue();   // DWARF :1648
+        ProcessEventQueue(lpInterThreadEventQueue, lRenderData);
+
+        BeginSimulateDebris(lpDispatchThreadInputBuffer);
+
+        const DispatchThreadUpdateData& lData = *lpDispatchThreadInputBuffer->GetParticleData();   // DWARF :1656
+
+        cTime lCurrentTime;
+        lCurrentTime.SetTimeSeconds(lData.mfCurrentTime);
+
+        if (!mbPlayingEffectsSuspended)
         {
-            const ParticleRenderData* const lpRenderData =
-                lpDispatchThreadInput->GetParticleRenderData();
-            const CgsModule::VariableEventQueue<
-                      KI_PARTICLE_MODULE_INTERTHREAD_COMMAND_QUEUE_MEMSIZE, 16>* const lpQueue =
-                lpDispatchThreadInput->GetParticleInterThreadEventQueue();
-            ProcessEventQueue(lpQueue, *lpRenderData);
+            for (u32 luIndex = 0; luIndex < lData.muChangedEffects; ++luIndex)
+            {
+                const LionEffect& lChangedEffect = lData.maChangedLionEffects[luIndex];
+                const u32 luArrayIndex = lChangedEffect.muHandle & LionEffect::KU_HANDLE_INDEX_MASK;
+
+                CGS_ASSERT_AT(luArrayIndex < KU_MAX_PLAYING_EFFECTS, "luArrayIndex < KU_MAX_PLAYING_EFFECTS",
+                              CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1630);
+                CGS_ASSERT_AT((lChangedEffect.muFlags & (LionEffect::EPPE_FLAG_CHANGED | LionEffect::EPPE_FLAG_IN_USE)) != 0,
+                              "lChangedEffect.muFlags & ( LionEffect::ePPEFlagChanged | LionEffect::ePPEFlagInUse )",
+                              CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1632);
+
+                if (lChangedEffect.muFlags & LionEffect::EPPE_FLAG_KILL)
+                {
+                    cLionEffectManager::GetMe()->EffectDestroy(mapDispatchThreadLionEffects[luArrayIndex]);   // 0x8229C770
+                    mapDispatchThreadLionEffects[luArrayIndex] = 0;
+                }
+                else
+                {
+                    if (lChangedEffect.muFlags & LionEffect::EPPE_FLAG_CREATE)
+                    {
+                        CGS_ASSERT_AT(mapDispatchThreadLionEffects[luArrayIndex] == 0,
+                                      "mapDispatchThreadLionEffects[luArrayIndex] == NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1645);
+                        CGS_ASSERT_AT(lChangedEffect.mpLionEffectDefinition != 0,
+                                      "lChangedEffect.mpLionEffectDefinition != NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1647);
+
+                        mapDispatchThreadLionEffects[luArrayIndex] = cLionFX::EffectCreate(
+                            const_cast<cLionEffectDefinition*>(
+                                static_cast<const cLionEffectDefinition*>(lChangedEffect.mpLionEffectDefinition)),
+                            cLionFX::LocatorRegister(0), cLionFX::ScalerRegister(0), cLionFX::TriggerRegister(0), 0);
+                    }
+
+                    if (mapDispatchThreadLionEffects[luArrayIndex] != 0)
+                    {
+                        const cLionBindings& binding = mapDispatchThreadLionEffects[luArrayIndex]->GetBindings();
+
+                        const bool lbIsEnabled = (lChangedEffect.muFlags & LionEffect::EPPE_FLAG_ENABLED) != 0;
+                        cLionFX::TriggerUpdate(binding.GetpTrigger(), lbIsEnabled, lCurrentTime);
+
+                        cMatrix lLionMat;
+                        LionEffect::LionMatrixConvert(lChangedEffect.mTransform, lLionMat);
+
+                        cParticleLocator* lpLocator = binding.GetpLocator();
+                        cLionFX::LocatorUpdate(lpLocator, lLionMat, lCurrentTime);
+
+                        if (lChangedEffect.muFlags & LionEffect::EPPE_FLAG_OVERRIDE_VELOCITY)
+                        {
+                            cVector lLionVector;
+                            lLionVector.SetX(lChangedEffect.mVelocity.X());
+                            lLionVector.SetY(lChangedEffect.mVelocity.Y());
+                            lLionVector.SetZ(lChangedEffect.mVelocity.Z());
+                            lLionVector.SetW(0.0f);
+                            lpLocator->mVel    = lLionVector;
+                            lpLocator->mFlags |= cParticleLocator::E_FLAG_EXTERNAL_VELOCITY;   // `|= 2`
+                        }
+
+                        cLionFX::ScalerUpdate(binding.GetpScaler(), lChangedEffect.mfStateBlendFactor, lCurrentTime);
+                        cLionFX::EffectSetWorldIndex(mapDispatchThreadLionEffects[luArrayIndex], lChangedEffect.muWorldIndex);
+                    }
+                }
+            }
         }
 
-        // ⭐ BeginSimulateDebris @0x82289A98 -- `bl` at 0x8229C664, straight after the drain: the
-        // debris the queue just spawned is integrated in the same frame.
-        BeginSimulateDebris(lpDispatchThreadInput);
-   // [DIAG] BRN_DEBRIS_DIAG, default off
-
-        const DispatchThreadUpdateData* const lpIn = lpDispatchThreadInput->GetParticleData();
-
-        // `v34[0] = (S32)(*v7 * 3000.0)` -- one conversion for the whole loop.
-        const cTime lTime = LionTimeFromSeconds(lpIn->mfCurrentTime);
-
-        for (u32 luChanged = 0; luChanged < lpIn->muChangedEffects; ++luChanged)
-        {
-            const LionEffect& lrRecord = lpIn->maChangedLionEffects[luChanged];
-            const u32 luArrayIndex = lrRecord.muHandle & LionEffect::KU_HANDLE_INDEX_MASK;
-
-            CGS_ASSERT_AT((lrRecord.muFlags & (LionEffect::EPPE_FLAG_CHANGED
-                                          | LionEffect::EPPE_FLAG_IN_USE)) != 0,
-                       "lChangedEffect.muFlags & ( LionEffect::ePPEFlagChanged | LionEffect::ePPEFlagInUse )", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1632);
-
-            if ((lrRecord.muFlags & LionEffect::EPPE_FLAG_KILL) != 0)
-            {
-                cLionFX::EffectDestroy(mapDispatchThreadLionEffects[luArrayIndex]);
-                mapDispatchThreadLionEffects[luArrayIndex] = 0;
-                continue;
-            }
-
-            if ((lrRecord.muFlags & LionEffect::EPPE_FLAG_CREATE) != 0)
-            {
-                CGS_ASSERT_AT(mapDispatchThreadLionEffects[luArrayIndex] == 0,
-                           "mapDispatchThreadLionEffects[luArrayIndex] == NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1645);
-                CGS_ASSERT_AT(lrRecord.mpLionEffectDefinition != 0,
-                           "lChangedEffect.mpLionEffectDefinition != NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1647);
-
-                cParticleTrigger* const lpTrigger = cLionFX::TriggerRegister(0);
-                cParticleScaler*  const lpScaler  = cLionFX::ScalerRegister(0);
-                cParticleLocator* const lpLocator = cLionFX::LocatorRegister(0);
-
-                mapDispatchThreadLionEffects[luArrayIndex] = cLionFX::EffectCreate(
-                    const_cast<cLionEffectDefinition*>(
-                        static_cast<const cLionEffectDefinition*>(lrRecord.mpLionEffectDefinition)),
-                    lpLocator, lpScaler, lpTrigger, 0);
-
-            }
-
-            cLionEffectInstance* const lpInstance = mapDispatchThreadLionEffects[luArrayIndex];
-            if (lpInstance == 0)
-                continue;
-
-            cLionBindings& lrBindings = lpInstance->GetBindings();
-
-            // `(*(v11 + 80) >> 1) & 1` -- the ENABLED bit as the trigger's run/stop edge.
-            cLionFX::TriggerUpdate(lrBindings.GetpTrigger(),
-                                   (lrRecord.muFlags >> 1) & 1u, lTime);
-
-            // The record's transform widened row by row, with the w lanes FORCED 0,0,0,1 --
-            // the console writes v36[3]/[7]/[11] = 0.0 and v36[15] = 1.0 explicitly rather
-            // than copying the source's fourth lanes.
-            cMatrix lLocatorMat;
-            lLocatorMat.xa.x = lrRecord.mTransform.xAxis.mV.x;
-            lLocatorMat.xa.y = lrRecord.mTransform.xAxis.mV.y;
-            lLocatorMat.xa.z = lrRecord.mTransform.xAxis.mV.z;
-            lLocatorMat.xa.w = 0.0f;
-            lLocatorMat.ya.x = lrRecord.mTransform.yAxis.mV.x;
-            lLocatorMat.ya.y = lrRecord.mTransform.yAxis.mV.y;
-            lLocatorMat.ya.z = lrRecord.mTransform.yAxis.mV.z;
-            lLocatorMat.ya.w = 0.0f;
-            lLocatorMat.za.x = lrRecord.mTransform.zAxis.mV.x;
-            lLocatorMat.za.y = lrRecord.mTransform.zAxis.mV.y;
-            lLocatorMat.za.z = lrRecord.mTransform.zAxis.mV.z;
-            lLocatorMat.za.w = 0.0f;
-            lLocatorMat.wa.x = lrRecord.mTransform.wAxis.mV.x;
-            lLocatorMat.wa.y = lrRecord.mTransform.wAxis.mV.y;
-            lLocatorMat.wa.z = lrRecord.mTransform.wAxis.mV.z;
-            lLocatorMat.wa.w = 1.0f;
-
-            cParticleLocator* const lpLocator = lrBindings.GetpLocator();
-            cLionFX::LocatorUpdate(lpLocator, lLocatorMat, lTime);
-
-            if ((lrRecord.muFlags & LionEffect::EPPE_FLAG_OVERRIDE_VELOCITY) != 0
-                && lpLocator != 0)
-            {
-                // The record's +0x50 velocity into the locator's mVel (+0x40), then flag bit 1.
-                lpLocator->mVel.x = lrRecord.mVelocity.X();
-                lpLocator->mVel.y = lrRecord.mVelocity.Y();
-                lpLocator->mVel.z = lrRecord.mVelocity.Z();
-                lpLocator->mVel.w = 0.0f;
-                lpLocator->mFlags |= cParticleLocator::E_FLAG_EXTERNAL_VELOCITY;   // `|= 2`
-            }
-
-            cLionFX::ScalerUpdate(lrBindings.GetpScaler(), lrRecord.mfStateBlendFactor, lTime);
-            cLionFX::EffectSetWorldIndex(lpInstance, lrRecord.muWorldIndex);
-        }
-
+        CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miDispatchThreadUpdate);
     }
 
     // =========================================================================
@@ -873,60 +827,77 @@ namespace BrnParticle
     //      buffers, fill the two job parameter blocks and AddJobs both.
     //
     // ARTIST 8228A7C0: prepare both jobs while their vertex buffers remain locked.
-    void ParticleModule::BeginParticleRenderJob(const ParticleRenderData& data)
+    void ParticleModule::BeginParticleRenderJob(const ParticleRenderData& lRenderData)
     {
-        ParticleCpuMonitors& monitors = (data.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate)
+        const ParticleCpuMonitors& lCpuMonitors = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate)
             ? gaCpuMonitors[1] : gaCpuMonitors[0];
-        CgsDev::PerfMonCpu::StartMonitor(monitors.miBeginParticleRenderJob);
-        static u32 lastFrame = 0xFFFFFFFFu; // ARTIST 82CDB404 initial image
-        const bool changed = data.muCurrentFrame != lastFrame;
-        lastFrame = data.muCurrentFrame;
-        if (changed)
+        CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miBeginParticleRenderJob);
+
+        static u32 luLastRenderedFrame = 0xFFFFFFFFu;   // DWARF :2144; ARTIST 0x82CDB404
+        const bool lbDuplicateFrame = luLastRenderedFrame == lRenderData.muCurrentFrame;
+        luLastRenderedFrame = lRenderData.muCurrentFrame;
+
+        if (!lbDuplicateFrame)
         {
-            const Matrix44& projection = data.mCgsCamera.mProjection;
-            mParticleRenderJobDataSparks.mSparkFrameDataSet.Update(data.mCgsCamera.mView, projection, data.mfCurrentTimeStep);
-            f32 time = mParticleRenderJobDataSparks.mSparkFrameDataSet.maFrames[0].mfTimeStamp;
-            bool anyBuckets = false;
-            for (u32 i = 0; i < KU_NUM_SPARK_ARRAYS; ++i)
+            const Matrix44Affine lViewMatrix = lRenderData.mCgsCamera.mView;
+            const Matrix44       lProjMatrix = lRenderData.mCgsCamera.mProjection;
+
+            mParticleRenderJobDataSparks.mSparkFrameDataSet.Update(lViewMatrix, lProjMatrix, lRenderData.mfCurrentTimeStep);
+
+            // X360 only (0x8228A8B8..0x8228A994; the PS3 build frees by the current time and has no Reset for idle arrays).
+            const f32 lfFrameTimeStamp = mParticleRenderJobDataSparks.mSparkFrameDataSet.GetFrame(0).mfTimeStamp;
+            bool lbSparksActive = false;
+            for (u32 luSparkArray = 0; luSparkArray < KU_NUM_SPARK_ARRAYS; ++luSparkArray)
             {
-                maSparks[i].FreeUnusedBuckets(time);
-                if (maSparks[i].mRegularBank.mpBuckets || maSparks[i].mCrashBank.mpBuckets)
-                    anyBuckets = true;
+                maSparks[luSparkArray].FreeUnusedBuckets(lfFrameTimeStamp);
+                const bool lbArrayActive = maSparks[luSparkArray].mRegularBank.mpBuckets != 0
+                                        || maSparks[luSparkArray].mCrashBank.mpBuckets != 0;
+                lbSparksActive = lbSparksActive || lbArrayActive;
             }
-            if (!anyBuckets)
-                mParticleRenderJobDataSparks.mSparkFrameDataSet.Reset(data.mCgsCamera.mView, projection, 0.0f);
-            else if (data.muFlags & ParticleRenderData::eRenderDataFlagCameraSwitched)
-                mParticleRenderJobDataSparks.mSparkFrameDataSet.Reset(data.mCgsCamera.mView, projection, time);
+
+            if (!lbSparksActive)
+            {
+                mParticleRenderJobDataSparks.mSparkFrameDataSet.Reset(lViewMatrix, lProjMatrix, 0.0f);
+            }
+            else if (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagCameraSwitched)
+            {
+                mParticleRenderJobDataSparks.mSparkFrameDataSet.Reset(lViewMatrix, lProjMatrix, lfFrameTimeStamp);
+            }
         }
+
         mParticleRenderJobDataParticles.mSimpleParticleBatchArray.Clear();
         mParticleRenderJobDataSparks.mSparkBatchArray.Clear();
-        mVertexBufferManagerSparks.FlipBuffer();
-        mVertexBufferManagerParticles.FlipBuffer();
-        mParticleRenderJobDataSparks.mDestinationVertexBuffer = mVertexBufferManagerSparks.Lock();
+
+        mVertexBufferManagerSparks.FlipBuffers();
+        mVertexBufferManagerParticles.FlipBuffers();
+
+        mParticleRenderJobDataSparks.mDestinationVertexBuffer    = mVertexBufferManagerSparks.Lock();
         mParticleRenderJobDataParticles.mDestinationVertexBuffer = mVertexBufferManagerParticles.Lock();
-        ParticleRenderJobData& sparks = mParticleRenderJobDataSparks;
-        sparks.mCamera = data.mCgsCamera;
-        sparks.mpaSimpleParticleArrays = 0;
-        sparks.mpaSparkArrays = maSparks;
-        sparks.mfCurrentTime = data.mfCurrentTime;
-        sparks.mfTimeMultiplier = data.mfTimeStepMultiplier;
-        sparks.mfWhiteLevel = data.mfWhiteLevel;
-        sparks.mbIsCrash = (data.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0;
-        sparks.mbRenderParticles = false;
-        sparks.mbRenderSparks = (data.muFlags & ParticleRenderData::eRenderDataFlagRenderSparks) != 0;
-        ParticleRenderJobData& particles = mParticleRenderJobDataParticles;
-        particles.mCamera = data.mCgsCamera;
-        particles.mpaSimpleParticleArrays = maSimpleParticles;
-        particles.mpaSparkArrays = 0;
-        particles.mfCurrentTime = data.mfCurrentTime;
-        particles.mfTimeMultiplier = data.mfTimeStepMultiplier;
-        particles.mfWhiteLevel = data.mfWhiteLevel;
-        particles.mbIsCrash = sparks.mbIsCrash;
-        particles.mbRenderParticles = (data.muFlags & ParticleRenderData::eRenderDataFlagRenderSimple) != 0;
-        particles.mbRenderSparks = false;
+
+        mParticleRenderJobDataSparks.mCamera                 = lRenderData.mCgsCamera;
+        mParticleRenderJobDataSparks.mpaSimpleParticleArrays = 0;
+        mParticleRenderJobDataSparks.mpaSparkArrays          = maSparks;
+        mParticleRenderJobDataSparks.mfCurrentTime           = lRenderData.mfCurrentTime;
+        mParticleRenderJobDataSparks.mfTimeMultiplier        = lRenderData.mfTimeStepMultiplier;
+        mParticleRenderJobDataSparks.mfWhiteLevel            = lRenderData.mfWhiteLevel;
+        mParticleRenderJobDataSparks.mbIsCrash               = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0;
+        mParticleRenderJobDataSparks.mbRenderParticles       = false;
+        mParticleRenderJobDataSparks.mbRenderSparks          = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagRenderSparks) != 0;
+
+        mParticleRenderJobDataParticles.mCamera                 = lRenderData.mCgsCamera;
+        mParticleRenderJobDataParticles.mpaSimpleParticleArrays = maSimpleParticles;
+        mParticleRenderJobDataParticles.mpaSparkArrays          = 0;
+        mParticleRenderJobDataParticles.mfCurrentTime           = lRenderData.mfCurrentTime;
+        mParticleRenderJobDataParticles.mfTimeMultiplier        = lRenderData.mfTimeStepMultiplier;
+        mParticleRenderJobDataParticles.mfWhiteLevel            = lRenderData.mfWhiteLevel;
+        mParticleRenderJobDataParticles.mbIsCrash               = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0;
+        mParticleRenderJobDataParticles.mbRenderParticles       = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagRenderSimple) != 0;
+        mParticleRenderJobDataParticles.mbRenderSparks          = false;
+
         CgsSystem::JobManager()->AddJobs(&mParticleRenderJobSparks, 1);
         CgsSystem::JobManager()->AddJobs(&mParticleRenderJobParticles, 1);
-        CgsDev::PerfMonCpu::StopMonitor(monitors.miBeginParticleRenderJob);
+
+        CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miBeginParticleRenderJob);
     }
 
     // ARTIST 8227A320: finish both jobs before unlocking either destination.
@@ -942,99 +913,71 @@ namespace BrnParticle
         CgsDev::PerfMonCpu::StopMonitor(monitors.miWaitOnParticleRenderJob);
     }
 
-    void ParticleModule::BuildLionVertexBuffers(const ParticleRenderData& lrRenderData)
+    void ParticleModule::BuildLionVertexBuffers(const ParticleRenderData& lRenderData)
     {
-        const ParticleRenderData* const lpRenderData = &lrRenderData;
-        if (lpRenderData == 0)
-            return;
+        const ParticleCpuMonitors& lCpuMonitors = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate)
+            ? gaCpuMonitors[1] : gaCpuMonitors[0];
+        CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miBuildLionVertexBuffers);
 
-        // asm words 8-38: the view (+0x60) and view-projection (+0xE0) blocks are copied out
-        // of the render data BEFORE the frame guard, because both halves below need them.
-        const rw::math::vpu::Matrix44& lrViewProjection =
-            lpRenderData->mCgsCamera.GetViewProjectionMatrix();
+        const Matrix44Affine lViewMatrix     = lRenderData.mCgsCamera.mView;
+        const Matrix44       lViewProjMatrix = lRenderData.mCgsCamera.GetViewProjectionMatrix();
 
-        // ---- the ONCE-PER-FRAME guard (X360 dword_82CDB408) -------------------------------
-        // The console latches renderData->muCurrentFrame in a file-scope word and only runs
-        // the simulation half when it CHANGED. This pass is called on the render thread and
-        // can be re-entered for the same frame; without the guard the Lion sim would advance
-        // twice and the trail system's time step would be applied twice with it.
-        static u32 suLastLionFrame = 0;
-        const u32 luPreviousFrame = suLastLionFrame;
-        suLastLionFrame = lpRenderData->muCurrentFrame;
+        static u32 luLastRenderedFrame = 0xFFFFFFFFu;   // DWARF :2226; ARTIST 0x82CDB408
+        const bool lbDuplicateFrame = luLastRenderedFrame == lRenderData.muCurrentFrame;
+        luLastRenderedFrame = lRenderData.muCurrentFrame;
 
-        if (suLastLionFrame != luPreviousFrame)
+        if (!lbDuplicateFrame)
         {
+            mTrailSystem.Update(lRenderData.mfCurrentTimeStep, lRenderData.mfCurrentTime, lViewProjMatrix);
 
-            // ⭐⭐ THE LION SIMULATION. Every live emitter advances one frame here:
-            // cLionFX::Update -> cParticleEmitterManager::Update -> cParticleEmitter::Update
-            // -> Generate / Emit / ParticleBuild. Gated on the same mbPlayingEffectsSuspended
-            // the draw half below uses, so a suspended world neither ages nor draws.
+            if (!mbPlayingEffectsSuspended)
             {
-                cLionFX::Update(LionTimeFromSeconds(lpRenderData->mfCurrentTime));
+                CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miLionUpdate);
+                cTime lCurrentTime;
+                lCurrentTime.SetTimeSeconds(lRenderData.mfCurrentTime);
+                cLionFX::Update(lCurrentTime);
+                CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miLionUpdate);
             }
         }
 
-        // The frame's batch list starts empty (X360 `stw r11(0), 0x249C4`).
         mLionBatchArray.Clear();
+        mVertexBufferManagerLion.FlipBuffers();
+        EffectsVertexBufferLocked& lLionVertexBuffer = mVertexBufferManagerLion.Lock();
 
-        // The double-buffer flip + the write window (the assert and the flip are inline on the
-        // console, at EffectsVertexBufferManager.h:104 and module +143712).
-        mVertexBufferManagerLion.FlipBuffer();
-        EffectsVertexBufferLocked& lrLockedBuffer = mVertexBufferManagerLion.Lock();
-
+        if (!mbPlayingEffectsSuspended)
         {
-            // ---- the packed LRTB frustum the Lion culler tests against ---------------------
-            // CgsGraphics::Camera::GetFrustum writes SIX world-space planes, each [Nx,Ny,Nz,D]
-            // with dot3(N,p) == D and N pointing INTO the volume, in the order
-            //   [0] near  [1] far  [2] left  [3] right  [4] top  [5] bottom   (CgsCamera.h:44).
-            // The console keeps ONLY the four side planes and TRANSPOSES them into structure-
-            // of-arrays rows with six vperm and three vsldoi (0x8228AD60..0x8228B190, permute
-            // tables unk_82CDADB0 / unk_82CDA3F0 / unk_82CDADC0 / unk_82CDADD0 / unk_82CDADE0 /
-            // unk_82CDADF0, all six read out of the image as byte selectors). The result is
-            //   row 0 = (Lx, Rx, Tx, Bx)   row 1 = (Ly, Ry, Ty, By)
-            //   row 2 = (Lz, Rz, Tz, Bz)   row 3 = (Ld, Rd, Td, Bd)
-            // so cParticleRender::Render can test all four planes in one four-lane pass. The
-            // transpose is written out longhand here; a vperm weave is not clearer in C++ and
-            // the lane order is the whole content of it.
-            CgsGraphics::CameraRwFrustum lFrustum;
-            lpRenderData->mCgsCamera.GetFrustum(lFrustum);
+            CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miLionRender);
 
-            const rw::math::vpu::Vector4& lrLeft   = lFrustum.maPlanes[2];
-            const rw::math::vpu::Vector4& lrRight  = lFrustum.maPlanes[3];
-            const rw::math::vpu::Vector4& lrTop    = lFrustum.maPlanes[4];
-            const rw::math::vpu::Vector4& lrBottom = lFrustum.maPlanes[5];
+            CgsGraphics::CameraRwFrustum lCameraFrustum;
+            lRenderData.mCgsCamera.GetFrustum(lCameraFrustum);
 
-            rw::math::vpu::Matrix44 lPackedFrustumLrtb;
-            lPackedFrustumLrtb.xAxis.mV.x = lrLeft.mV.x;  lPackedFrustumLrtb.xAxis.mV.y = lrRight.mV.x;
-            lPackedFrustumLrtb.xAxis.mV.z = lrTop.mV.x;   lPackedFrustumLrtb.xAxis.mV.w = lrBottom.mV.x;
-            lPackedFrustumLrtb.yAxis.mV.x = lrLeft.mV.y;  lPackedFrustumLrtb.yAxis.mV.y = lrRight.mV.y;
-            lPackedFrustumLrtb.yAxis.mV.z = lrTop.mV.y;   lPackedFrustumLrtb.yAxis.mV.w = lrBottom.mV.y;
-            lPackedFrustumLrtb.zAxis.mV.x = lrLeft.mV.z;  lPackedFrustumLrtb.zAxis.mV.y = lrRight.mV.z;
-            lPackedFrustumLrtb.zAxis.mV.z = lrTop.mV.z;   lPackedFrustumLrtb.zAxis.mV.w = lrBottom.mV.z;
-            lPackedFrustumLrtb.wAxis.mV.x = lrLeft.mV.w;  lPackedFrustumLrtb.wAxis.mV.y = lrRight.mV.w;
-            lPackedFrustumLrtb.wAxis.mV.z = lrTop.mV.w;   lPackedFrustumLrtb.wAxis.mV.w = lrBottom.mV.w;
+            const rw::math::vpu::Vector4 lRwPlane0 = lCameraFrustum.maPlanes[2];
+            const rw::math::vpu::Vector4 lRwPlane1 = lCameraFrustum.maPlanes[3];
+            const rw::math::vpu::Vector4 lRwPlane2 = lCameraFrustum.maPlanes[4];
+            const rw::math::vpu::Vector4 lRwPlane3 = lCameraFrustum.maPlanes[5];
+            const rw::math::vpu::Vector4 lPackedFrustumLRTBxxxx(lRwPlane0.GetX(), lRwPlane1.GetX(), lRwPlane2.GetX(), lRwPlane3.GetX());
+            const rw::math::vpu::Vector4 lPackedFrustumLRTByyyy(lRwPlane0.GetY(), lRwPlane1.GetY(), lRwPlane2.GetY(), lRwPlane3.GetY());
+            const rw::math::vpu::Vector4 lPackedFrustumLRTBzzzz(lRwPlane0.GetZ(), lRwPlane1.GetZ(), lRwPlane2.GetZ(), lRwPlane3.GetZ());
+            const rw::math::vpu::Vector4 lPackedFrustumLRTBdddd(static_cast<f32>(lRwPlane0.GetW()), static_cast<f32>(lRwPlane1.GetW()),
+                                                              static_cast<f32>(lRwPlane2.GetW()), static_cast<f32>(lRwPlane3.GetW()));
+            const Matrix44 lPackedFrustumLRTB(lPackedFrustumLRTBxxxx, lPackedFrustumLRTByyyy,
+                                              lPackedFrustumLRTBzzzz, lPackedFrustumLRTBdddd);
 
-            // The camera publish (X360 `bl LionParticleRender::SetCameraData` @0x8228B1B8 with
-            // r3 == module + 21104 == &mLionRenderer, r4 == renderData + 0x20 == the BACK
-            // matrix, r5 == the view, r6 == the view-projection, r7 == the packed frustum).
-            mLionRenderer.SetCameraData(lpRenderData->mCameraTransform,
-                                        lpRenderData->mCgsCamera.mView,
-                                        lrViewProjection,
-                                        lPackedFrustumLrtb);
+            mLionRenderer.SetCameraData(lRenderData.mCameraTransform, lViewMatrix, lViewProjMatrix, lPackedFrustumLRTB);
 
-            // ⭐⭐ THE BATCH BUILD. cLionFX::Render -> cParticleRender::Render: cull every live
-            // emitter, simulate its buckets, write the vertices into this frame's locked buffer
-            // and append one LionBatch per material run. Gated on the render data's own Lion
-            // bit (`lwz r11, 0x200(r24) ; andi 0x10`), which is the debug component's
-            // Enable/Disable LION rendering switch arriving on the render thread.
-            if ((lpRenderData->muFlags & ParticleRenderData::eRenderDataFlagRenderLion) != 0)
+            cTime lCurrentTime;
+            lCurrentTime.SetTimeSeconds(lRenderData.mfCurrentTime);
+            if (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagRenderLion)
             {
-                cLionFX::Render(lrLockedBuffer, mLionBatchArray,
-                                LionTimeFromSeconds(lpRenderData->mfCurrentTime));
+                cLionFX::Render(lLionVertexBuffer, mLionBatchArray, lCurrentTime, 0, 0x3F);
             }
+
+            CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miLionRender);
         }
 
         mVertexBufferManagerLion.UnLock();
+
+        CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miBuildLionVertexBuffers);
     }
 
     // =========================================================================
@@ -1068,137 +1011,70 @@ namespace BrnParticle
     //   both monitor blocks is 0 and a bracket here would time one shared id. (Same call
     //   BrnRendererModule.cpp makes for the corona pass, same paragraph.)
     // =========================================================================
-    void ParticleModule::RenderFullResParticles(const ParticleRenderData& lrRenderData)
+    void ParticleModule::RenderFullResParticles(const ParticleRenderData& lRenderData)
     {
-        const ParticleRenderData* const lpRenderData = &lrRenderData;
-        if (lpRenderData == 0)
-            return;
+        const ParticleCpuMonitors& lCpuMonitors = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate)
+            ? gaCpuMonitors[1] : gaCpuMonitors[0];
+        CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miRenderFullResParticles);
 
-        const f32 lfWhiteLevel = lpRenderData->mfWhiteLevel;   // renderData +0x208
+        const f32 lfWhiteLevel = lRenderData.mfWhiteLevel;   // DWARF :2473
 
-        // ---- (flags & 0x20) -- eRenderDataFlagRenderTrails ----------------------------
-        if ((lpRenderData->muFlags & ParticleRenderData::eRenderDataFlagRenderTrails) != 0)
+        if (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagRenderTrails)
         {
+            CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miTrailsRender);
+            mTrailSystem.Render(lfWhiteLevel);
+            CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miTrailsRender);
         }
 
-        // ---- EndSimulateDebris @0x8227A1F0 -- unconditional, ahead of the debris pass -----
-        EndSimulateDebris(*lpRenderData);
+        EndSimulateDebris(lRenderData);
 
-        // ---- (flags & 4) -- eRenderDataFlagRenderDebris ---------------------------------
-        // THE DEBRIS PASS. BeginRender opens it with the frame's four lighting/camera
-        // constants, the five arrays are drawn in declaration order, and the pass is closed by
-        // clearing the active-renderer latch -- which is the whole of the console's EndRender
-        // fold here (its `mgpActiveRenderer == this` assert is a dev check on the same word).
-        //
-        // THE FOURTH ARGUMENT IS THE REDUCED-FRAME-RATE BIT, not a quality switch: the console
-        // forms it as `(muFlags >> 6) & 1` at this call site and RenderDebrisArray uses it to
-        // pick between the full per-lane lifetimes and a fifth of them.
-        //
-        // THE EYE IS THE CAMERA TRANSFORM'S TRANSLATION ROW, and the view-projection is the
-        // camera's combined matrix -- the two the console loads from renderData + 0x50 and
-        // renderData + 0xE0, which are exactly mCameraTransform.wAxis and
-        // mCgsCamera.mViewProjection on this layout.
-        if ((lpRenderData->muFlags & ParticleRenderData::eRenderDataFlagRenderDebris) != 0)
+        if (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagRenderDebris)
         {
-            const bool lbFullLifetime =
-                (lpRenderData->muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0;
+            CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miDebrisRender);
 
-            mDebrisRenderer.BeginRender(lpRenderData->mCgsCamera.GetViewProjectionMatrix(),
-                                        lpRenderData->mvSunDirection,
-                                        lpRenderData->mvSunColour,
-                                        lpRenderData->mvAmbientColour,
-                                        lpRenderData->mCameraTransform.wAxis);
+            bool lbIsCrashing = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0;
 
-            for (u32 luArray = 0; luArray < KU_NUM_DEBRIS_ARRAYS; ++luArray)
+            mDebrisRenderer.BeginRender(lRenderData.mCgsCamera.GetViewProjectionMatrix(),
+                                        lRenderData.mvSunDirection,
+                                        lRenderData.mvSunColour,
+                                        lRenderData.mvAmbientColour,
+                                        lRenderData.mCameraTransform.wAxis);
+
+            for (s32 lnCount = 0; lnCount < static_cast<s32>(KU_NUM_DEBRIS_ARRAYS); ++lnCount)   // DWARF :2513
             {
-                mDebrisRenderer.RenderDebrisArray(
-                    lpRenderData->mfCurrentTime,
-                    &maDebris[luArray],
-                    static_cast<Native::EDebrisArrayID>(luArray),
-                    lbFullLifetime);
+                mDebrisRenderer.RenderDebrisArray(lRenderData.mfCurrentTime, &maDebris[lnCount],
+                                                  static_cast<Native::EDebrisArrayID>(lnCount), lbIsCrashing);
             }
 
-            CgsGraphics::ImRendererBase::mgpActiveRenderer = 0;
+            mDebrisRenderer.EndRender();
+
+            CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miDebrisRender);
         }
 
-        // ---- the LION DISPATCH (X360 @0x8229B1B4..0x8229B23C) ---------------------------
-        // Replay the frame's batch list to the device: cLionFX::Dispatch ->
-        // cParticleRender::Dispatch, one DrawVertices per LionBatch, each with its material's
-        // render group and vertex stride bound.
-        //
-        // ⭐⭐ THE CONSOLE SPLITS THIS CALL ACROSS TWO PASSES AND THE GATE IS mbIsInJunkyard,
-        // which is NOT a typo for mbLionEnabled -- it is a render-TARGET selector:
-        //     mbIsInJunkyard  -> here, RenderFullResParticles @0x8229AFD0, `lbzx r11, r25,
-        //                        0x23136 ; beq` -- into the full-res scene target;
-        //    !mbIsInJunkyard  -> RenderQuarterResParticles @0x82294A20, `lbzx` on the SAME
-        //                        byte with the branch INVERTED (`bne`), into the quarter-res
-        //                        particle buffer BrnRendererModule::BeginQuarterResBuffer
-        //                        @0x82408C38 opens and the post-fx composite adds back.
-        // The two calls are ARGUMENT-IDENTICAL, verified instruction for instruction: same
-        // vertex buffer (the Lion manager's current slot -- inlined here, outlined through
-        // GetVertexBuffer there), same batch array, f1 = mfWhiteLevel, r6 = 0 (z-fade OFF),
-        // f2 = renderData+0x1BC, f3 = renderData+0x1C0, f4 = 0.6 (flt_82004D00), f5 = f6 = 0,
-        // and a null depth texture state on the stack. Only the bound target differs.
-        //
-        // ⭐ THE CONSOLE'S GATE IS RESTORED (2026-09-05). Pool slot 9, BeginQuarterResBuffer,
-        // RenderQuarterResParticles, EndRenderAntiAliased and BlitComposite are all bodied now,
-        // so the console's two arms are two different targets again and this one is the
-        // junkyard's. The `|| !QuarterResRoutingLive()` disjunct is the ONE PC term, and it is
-        // the bring-up gate described on ParticleModule::PCBringUpSetQuarterResRouting: with no
-        // particle buffer the other arm has nowhere to draw, so this one has to keep drawing or
-        // the plume vanishes. When the pool is built by BrnRendererMemory::Construct the
-        // disjunct is deleted and the gate is the console's `if (mbIsInJunkyard)` alone.
-
-        // ---- (flags & 2) -- eRenderDataFlagRenderSparks ---------------------------------
-        // The GEOMETRY behind this branch is landed: BeginParticleRenderJob has already run
-        // SparkVertexBufferBuilder::BuildDispatchData over the four arrays and mParticleRenderJobDataSparks.mSparkBatchArray
-        // holds this frame's batches. What is NOT landed is the DEVICE half --
-        // SparkRenderer::Dispatch @0x8228BBC8 -- and it is blocked on exactly one thing:
-        // mSparkRenderer.mpRenderer is null because ParticleModule's mImmediateModeRenderer
-        // (+0x9010) is still a ContainedInterface placeholder, and Dispatch opens with
-        // `ImRenderer<BasicColouredTexturedVertex>::BeginRendering` + `::SetTransform` on it
-        // before it can bind the stream and issue its DrawVertices. Calling it now would
-        // dereference a null renderer -- a crash, not a missing effect.
-        //
-        // The rest of Dispatch is fully read and recorded here so the next wave has it:
-        //   assert(batches.GetCount() != -1); if (count == 0) return;
-        //   shadow::Device::ResetShadowing();
-        //   ImDeviceSet{DepthStencil,Rasterizer,Blend}State(dword_83010F24/F3C/F4C)
-        //   bind the vertex declaration dword_83010F60 (sub_827E8950, cached in dword_830109A8)
-        //   mpRenderer->BeginRendering(); mpRenderer->SetTransform(viewProjection);
-        //   the format record off_82FAB6A4 -> stride = fmt[((*(u16*)(fmt+8) + 1) << 4)]
-        //   D3DDevice_SetStreamSource(dev, 0, vb, 0, 0) then again with that stride
-        //   for each batch:  assert(GetVertexCount() > 0)          BrnSparkRenderer.cpp:1193
-        //                    assert(0 <= meArrayId < 4)            BrnSparkRenderer.h:240
-        //                    tex = SparkArray::GetTexture(meArrayId)
-        //                    if (tex != the cached one) D3DDevice_SetTexture(dev, 0, tex, 0x80000000)
-        //                    shadow::Device::FlushVertexProgramState()
-        //                    D3DDevice_DrawVertices(dev, 6 /*Xenos TRIANGLESTRIP*/,
-        //                                           GetStartVertex(), GetVertexCount())
-        //   assert(mgpActiveRenderer == mpRenderer); mgpActiveRenderer = 0;
-        // Primitive type 6 is the Xenos TRIANGLESTRIP the PC shim's MapPrimitive already
-        // translates, which is why the ribbons are emitted with duplicated end vertices.
-        // ⭐ BODIED THIS WAVE. mSparkRenderer.mpRenderer is a real CgsGraphics::Im3d now
-        // (ParticleModule::Prepare Constructs it; pc/gcm/renderengine/Im3dProgramsPC.cpp
-        // carries its re-authored program pair), so the frame's batch list is replayed to the
-        // device exactly as the console replays it. The view-projection the console hands
-        // Dispatch is the render data's own camera product.
+        CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miSparksDispatch);
+        if (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagRenderSparks)
         {
-            // THE MATRIX IS THE PROJECTION, NOT THE VIEW-PROJECTION, and that is measured, not
-            // chosen: the call site at 0x8229B19C forms r4 as `addi r4, r31, 0xA0` -- renderData
-            // + 0xA0 -- and renderData+0x60/+0xA0 are mCgsCamera mView / mProjection (the same two
-            // BeginParticleRenderJob copies at 0x8228A828 / 0x8228A844). It has to be: RenderBank
-            // already transforms every ribbon sample by the ring frame OWN view matrix
-            // (mViewPosition = view * world), so the vertices reach the buffer in VIEW SPACE and
-            // the vertex program applies exactly one more matrix. Handing it the view-projection
-            // applies the view TWICE -- which is what this call did on its first reading, and the
-            // pass then drew 4.6 million vertices at hr=S_OK with nothing on screen.
-            renderengine::VertexBuffer* const lpSparkVertexBuffer =
-                mVertexBufferManagerSparks.GetVertexBuffer();
-            mSparkRenderer.Dispatch(lpRenderData->mCgsCamera.mProjection,
-                                    lpSparkVertexBuffer, mParticleRenderJobDataSparks.mSparkBatchArray);
+            renderengine::VertexBuffer* const lpSparksVertexBuffer = mVertexBufferManagerSparks.GetVertexBuffer();
+            mSparkRenderer.Dispatch(lRenderData.mCgsCamera.mProjection, lpSparksVertexBuffer,
+                                    mParticleRenderJobDataSparks.mSparkBatchArray);
+        }
+        CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miSparksDispatch);
+
+        // The junkyard draws its Lion effects here, at full resolution; elsewhere the quarter-res pass does.
+        if (mbIsInJunkyard)
+        {
+            CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miLionDispatch);
+            renderengine::VertexBuffer* const lpLionVertexBuffer = mVertexBufferManagerLion.GetVertexBuffer();
+            const f32  lfNearPlane                 = lRenderData.mCgsCamera.GetNearClipPlane();
+            const f32  lfFarPlane                  = lRenderData.mCgsCamera.GetFarClipPlane();
+            const f32  KF_LION_DEPTH_FADE_DISTANCE = 0.6f;   // 0x82004D00
+            const bool lbEnableZFade               = false;
+            cLionFX::Dispatch(lpLionVertexBuffer, mLionBatchArray, lfWhiteLevel, lbEnableZFade, lfNearPlane, lfFarPlane,
+                              KF_LION_DEPTH_FADE_DISTANCE, 0.0f, 0.0f, 0);
+            CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miLionDispatch);
         }
 
+        CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miRenderFullResParticles);
     }
 
     // =========================================================================
@@ -1231,43 +1107,45 @@ namespace BrnParticle
     // difference of it here (sfLastDebrisTimeStepSum), as the spark ring and the trails did. With the clear
     // restored the difference would be wrong, and it is gone.
     // =========================================================================
-    void ParticleModule::BeginSimulateDebris(const BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInput)
+    void ParticleModule::BeginSimulateDebris(const BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer)
     {
-        const DispatchThreadUpdateData* const lpData = lpDispatchThreadInput->GetParticleData();
-        const BrnEffects::BrnCrashTriangleCache* const lpTriCache =
-            lpDispatchThreadInput->GetBufferCrashTriangleCache();
-        const ParticleRenderData* const lpRenderData = lpDispatchThreadInput->GetParticleRenderData();
+        const DispatchThreadUpdateData& lData = *lpDispatchThreadInputBuffer->GetParticleData();   // DWARF :1014
+        const BrnEffects::BrnCrashTriangleCache* const lpTriCache = lpDispatchThreadInputBuffer->GetBufferCrashTriangleCache();
+        const ParticleRenderData& lRenderData = *lpDispatchThreadInputBuffer->GetParticleRenderData();
+        const bool lbIs30fps = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0;
+        const bool lbCollisionEnabled = lbIs30fps;
 
-        // `lhz 0x200 ; srwi 6 ; clrlwi 31` -- eRenderDataFlagReducedFrameRate (0x40): crash mode.
-        const bool lbReducedFrameRate =
-            ((lpRenderData->muFlags >> 6) & 1u) != 0u;
-
-        for (u32 luArray = 0; luArray < KU_NUM_DEBRIS_ARRAYS; ++luArray)
-            maDebris[luArray].FreeExpiredBuckets(lpData->mfCurrentTime, lbReducedFrameRate);
-
-        miNumDebrisUpdateJobsToWaitOn = 0;
-        if (!(lpData->mfCurrentTimeStep > 0.0f))   // `lfs f13, 4(r29)` 0x82289B18, `fcmpu ; ble` 0x82289B20
-            return;
-
-        for (u32 luArray = 0; luArray < KU_NUM_DEBRIS_ARRAYS; ++luArray)
+        for (u32 luCount = 0; luCount < KU_NUM_DEBRIS_ARRAYS; ++luCount)
         {
-            DebrisUpdateJobData& lrJob = maDebrisUpdateJobData[miNumDebrisUpdateJobsToWaitOn];
-            if (!lrJob.maDebrisArrays[0].Initialize(&maDebris[luArray], lbReducedFrameRate))
-                continue;
-            lrJob.muNumDebrisArrays = 1;
-            lrJob.mpTriCache        = lpTriCache;
-            lrJob.mfCurrentTime     = lpData->mfCurrentTime;
-            lrJob.mfTimeStep        = lpData->mfCurrentTimeStep;
-            ++miNumDebrisUpdateJobsToWaitOn;
+            maDebris[luCount].FreeExpiredBuckets(lData.mfCurrentTime, lbIs30fps);
         }
 
-        if (miNumDebrisUpdateJobsToWaitOn == 0)
-            return;
-        CGS_ASSERT_AT(static_cast<u32>(miNumDebrisUpdateJobsToWaitOn) <= static_cast<u32>(KI_NUM_DEBRIS_UPDATE_JOBS),
-                   "muNumDebrisUpdateJobsToWaitOn <= KU_DEBRISUPDATE_NUMJOBS", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1045);
-        // EA::Jobs::JobScheduler::AddJobs(gJobScheduler, maDebrisUpdateJob, count) -- run in place.
-        for (s32 liJob = 0; liJob < miNumDebrisUpdateJobsToWaitOn; ++liJob)
-            DebrisUpdateJob::Execute(&maDebrisUpdateJobData[liJob]);
+        muNumDebrisUpdateJobsToWaitOn = 0;
+
+        if (lData.mfCurrentTimeStep > 0.0f)
+        {
+            for (u32 luCount = 0; luCount < KU_NUM_DEBRIS_ARRAYS; ++luCount)
+            {
+                const bool lbUpdate = maDebrisUpdateJobData[muNumDebrisUpdateJobsToWaitOn].maDebrisArrays[0].Initialize(
+                                          &maDebris[luCount], lbCollisionEnabled);
+                if (lbUpdate)
+                {
+                    maDebrisUpdateJobData[muNumDebrisUpdateJobsToWaitOn].muNumDebrisArrays = 1;
+                    maDebrisUpdateJobData[muNumDebrisUpdateJobsToWaitOn].mpTriCache        = lpTriCache;
+                    maDebrisUpdateJobData[muNumDebrisUpdateJobsToWaitOn].mfCurrentTime     = lData.mfCurrentTime;
+                    maDebrisUpdateJobData[muNumDebrisUpdateJobsToWaitOn].mfTimeStep        = lData.mfCurrentTimeStep;
+                    maDebrisUpdateJobData[muNumDebrisUpdateJobsToWaitOn].mRandom.SetSeed(mRandom.RandomUInt());
+                    ++muNumDebrisUpdateJobsToWaitOn;
+                }
+            }
+
+            if (muNumDebrisUpdateJobsToWaitOn != 0)
+            {
+                CGS_ASSERT_AT(muNumDebrisUpdateJobsToWaitOn <= KU_DEBRISUPDATE_NUMJOBS,
+                              "muNumDebrisUpdateJobsToWaitOn <= KU_DEBRISUPDATE_NUMJOBS", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1045);
+                CgsSystem::JobManager()->AddJobs(maDebrisUpdateJob, muNumDebrisUpdateJobsToWaitOn);
+            }
+        }
     }
 
     // =========================================================================
@@ -1282,14 +1160,14 @@ namespace BrnParticle
         const ParticleCpuMonitors& lCpuMonitors = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate)
             ? gaCpuMonitors[1] : gaCpuMonitors[0];
         CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miWaitOnDebrisUpdateJob);
-        CGS_ASSERT_AT(static_cast<u32>(miNumDebrisUpdateJobsToWaitOn) <= static_cast<u32>(KI_NUM_DEBRIS_UPDATE_JOBS),
+        CGS_ASSERT_AT(muNumDebrisUpdateJobsToWaitOn <= KU_DEBRISUPDATE_NUMJOBS,
                    "muNumDebrisUpdateJobsToWaitOn <= KU_DEBRISUPDATE_NUMJOBS", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1068);
-        for (u32 luDebrisUpdateJob = 0; luDebrisUpdateJob < static_cast<u32>(miNumDebrisUpdateJobsToWaitOn); ++luDebrisUpdateJob)
+        for (u32 luDebrisUpdateJob = 0; luDebrisUpdateJob < muNumDebrisUpdateJobsToWaitOn; ++luDebrisUpdateJob)
         {
             maDebrisUpdateJob[luDebrisUpdateJob].WaitOn(0, 0, -1);
         }
         CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miWaitOnDebrisUpdateJob);
-        miNumDebrisUpdateJobsToWaitOn = -1;
+        muNumDebrisUpdateJobsToWaitOn = 0xFFFFFFFFu;
     }
 
     // ARTIST 82294A20. Locals follow DWARF's variable hints (_compile/BrnEffectsUnity.cpp, the ParticleModule.cpp:2597..:2610
@@ -1356,7 +1234,7 @@ namespace BrnParticle
         CGS_STATIC_ASSERT((offsetof(ParticleModule, mParticleRenderJobDataParticles) == 0x25A80), "ARTIST native mParticleRenderJobDataParticles");
         CGS_STATIC_ASSERT((offsetof(ParticleModule, maDebrisUpdateJob) == 0x26400), "ARTIST native maDebrisUpdateJob");
         CGS_STATIC_ASSERT((offsetof(ParticleModule, maDebrisUpdateJobData) == 0x27500), "ARTIST native maDebrisUpdateJobData");
-        CGS_STATIC_ASSERT((offsetof(ParticleModule, miNumDebrisUpdateJobsToWaitOn) == 0x27780), "ARTIST native miNumDebrisUpdateJobsToWaitOn");
+        CGS_STATIC_ASSERT((offsetof(ParticleModule, muNumDebrisUpdateJobsToWaitOn) == 0x27780), "ARTIST native muNumDebrisUpdateJobsToWaitOn");
         CGS_STATIC_ASSERT((offsetof(ParticleModule, mInterThreadEventQueue) == 0x27784), "ARTIST native mInterThreadEventQueue");
         CGS_STATIC_ASSERT((offsetof(ParticleModule, mu16SpawnBufferCount) == 0x2B7A0), "ARTIST native mu16SpawnBufferCount");
         CGS_STATIC_ASSERT((offsetof(ParticleModule, mpSparkSpawnBuffer) == 0x2B7B0), "ARTIST native mpSparkSpawnBuffer");

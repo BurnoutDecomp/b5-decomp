@@ -37,41 +37,6 @@ namespace CgsGraphics
 {
 namespace
 {
-    // The rw resource allocator's Create slot the X360 immediate-mode builder dispatches through
-    // (vtable +0x10): given the sized descriptor it carves the program/descriptor resource handles the
-    // matching renderengine *::Initialize then turns into the live object. Modelled by name here,
-    // mirroring CgsIm3dSkyDome.cpp -- the immediate-mode layer only ever reaches the allocator through
-    // this one virtual. The X360 call is (*(*a2 + 16))(handlesOut, a2, descriptor, 0).
-    class ResourceAllocator
-    {
-    public:
-        // NOT a vtable slot. Declaring this `virtual` put it at slot 0, which on the
-        // rw::IResourceAllocator actually behind the reinterpret_cast is the VIRTUAL
-        // DESTRUCTOR -- so the call allocated nothing and left the allocator's vptr
-        // downgraded to the inert base for the rest of the run. Call the interface by
-        // NAME instead; see CgsResourceAllocatorCreate.h.
-        void* Create(
-            void* lpResourceHandlesOut,
-            ResourceAllocator* /*lpAllocator*/,
-            const void* lpDescriptor,
-            int /*liFlags*/)
-        {
-            return CgsGraphics::ResourceAllocatorCreate(this, lpResourceHandlesOut, lpDescriptor);
-        }
-    };
-
-    // The two vertex-descriptor element type-words the X360 Construct stores (the inlined
-    // SkidVertex::FillVertexDescriptorParameters). element[0] is the 12-byte position attribute,
-    // element[1] the packed UV/time/alpha attribute at byte-offset 12. The values are the raw asm
-    // immediates (lis/ori r11,0x2A,0x23B9 == 0x2A23B9 and lis/ori r11,0x1A,0x23A6 == 0x1A23A6); none
-    // are fabricated.
-    const u32 KU_POSITION_ELEMENT_WORD    = 0x2A23B9u;
-    const u32 KU_UVTIMEALPHA_ELEMENT_WORD = 0x1A23A6u;
-
-    // The element[1] in-stream byte offset (the asm immediate 0xC stored at the element's +2 word):
-    // the second attribute starts 12 bytes into the vertex (after the 12-byte position).
-    const u16 KU_UVTIMEALPHA_ELEMENT_OFFSET = 12u;
-
     // ImRenderer<V>::Render submits this vertex with a 28-byte GPU stream stride (li r6, 0x1C) and
     // inserts a GPU fence whenever the batch byte-size (28 * count) exceeds this threshold
     // (lis r10,8 -> 0x80000). The in-memory SkidVertex is 32 bytes (Vector3 + Vector4, both 16-byte
@@ -140,77 +105,7 @@ namespace CgsGraphics
 // a packed UV/time/alpha attribute at byte-offset 12), clear the program tables, then upload each of
 // li8NumberPrograms vertex/pixel program pairs via AddProgram.
 // ---------------------------------------------------------------------------------------------------
-template <typename V>
-void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
-                              const void* const* lapVertexProgramBinary,
-                              const u32* lauVertexProgramSize,
-                              const void* const* lapPixelProgramBinary,
-                              const u32* lauPixelProgramSize,
-                              s8 li8NumberPrograms)
-{
-    // Build the shared render-state library once using the shared ARTIST guard byte_83010F95.
-    if (!mgbStateLibraryConstructed)
-    {
-        ConstructOnceOnly(lpAllocator);
-        mgbStateLibraryConstructed = true;
-    }
-
-    // Build the skid-vertex descriptor (the X360 inlines SkidVertex::FillVertexDescriptorParameters).
-    // element[0]: 12-byte position (type-word KU_POSITION_ELEMENT_WORD, usageIndex 1).
-    // element[1]: packed UV/time/alpha at in-stream byte-offset 12 (type-word KU_UVTIMEALPHA_ELEMENT_WORD,
-    // usageIndex 6). The asm stores stream / pad0 / miOffset / usageIndex (element +0/+2/+4/+0x0B); the
-    // remaining Element fields are zeroed by Parameters(). usageIndex is the offset-11 byte (NOT the
-    // offset-12 mu8Enabled).
-    renderengine::VertexDescriptor::Parameters lParameters;
-    lParameters.maElements[0].mu16Stream    = 0;
-    lParameters.maElements[0].mu16Pad0      = 0;
-    lParameters.maElements[0].miOffset      = static_cast<s32>(KU_POSITION_ELEMENT_WORD);
-    lParameters.maElements[0].mu8UsageIndex = 1;
-
-    lParameters.maElements[1].mu16Stream    = 0;
-    lParameters.maElements[1].mu16Pad0      = KU_UVTIMEALPHA_ELEMENT_OFFSET;
-    lParameters.maElements[1].miOffset      = static_cast<s32>(KU_UVTIMEALPHA_ELEMENT_WORD);
-    lParameters.maElements[1].mu8UsageIndex = 6;
-
-    const rw::BaseResourceDescriptors<5> lVertexDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
-
-    ResourceAllocator* lpAllocatorIf = reinterpret_cast<ResourceAllocator*>(lpAllocator);
-    rw::Resource lDescriptorResource;
-    lpAllocatorIf->Create(&lDescriptorResource, lpAllocatorIf, &lVertexDescriptor, 0);
-    mpVertexDescriptor =
-        reinterpret_cast<renderengine::VertexDescriptor*>(
-            renderengine::VertexDescriptor::Initialize(&lDescriptorResource, &lParameters));
-
-    CGS_ASSERT(li8NumberPrograms <= KI8_MAX_PROGRAMS, "li8NumberPrograms<=KI8_MAX_PROGRAMS");
-
-    // Clear both program tables (the X360 walks the two parallel 8-entry tables in one strided loop).
-    mi8CurrentProgram = 0;
-    for (s32 liSlot = 0; liSlot < KI8_MAX_PROGRAMS; ++liSlot)
-    {
-        mapVertexProgramBuffer[liSlot] = 0;
-        mapPixelProgramBuffer[liSlot]  = 0;
-    }
-
-    // Upload each supplied program pair.
-    for (s32 liProgram = 0; liProgram < li8NumberPrograms; ++liProgram)
-    {
-        CGS_ASSERT(lapVertexProgramBinary[liProgram] != 0,
-                   "lapVertexProgramBinary[ li8ProgramIndex ] != NULL");
-        CGS_ASSERT(lapPixelProgramBinary[liProgram] != 0,
-                   "lapPixelProgramBinary[ li8ProgramIndex ] != NULL");
-        if (lauVertexProgramSize[liProgram] == 0)
-        {
-            CGS_ASSERT(lauVertexProgramSize[liProgram] > 0,
-                       "lauVertexProgramSize[ li8ProgramIndex ] > 0");
-            CGS_ASSERT(lauVertexProgramSize[liProgram] > 0,
-                       "lauVertexProgramSize[ li8ProgramIndex ] > 0");
-        }
-
-        AddProgram(lpAllocator,
-                   lapVertexProgramBinary[liProgram], lauVertexProgramSize[liProgram],
-                   lapPixelProgramBinary[liProgram], lauPixelProgramSize[liProgram]);
-    }
-}
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererConstruct.inl"
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererBindPrograms.inl"
 

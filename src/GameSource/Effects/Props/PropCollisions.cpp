@@ -18,8 +18,8 @@
 // 0x822936F0 word for word.
 // ============================================================================
 #define CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Props/PropCollisions.cpp"
-#define CGS_ARTIST_FILE_VFXPROPSRESOURCETYPE_H "..\\..\\..\\SharedClasses\\Graphics/VFXPropsResourceType.h"
 #include "GameSource/Effects/Props/PropCollisions.h"
+#include "rw/math/vpu/matrix44affine_operation.h"                               // TransformPoint
 #include "GameSource/Effects/Particles/ParticleModule.h"                        // BrnParticle::ParticleModule, LionEffect
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"        // BrnPhysics::Vehicle::RaceCarState
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityModuleIO.h" // BrnWorld::PropEntityIO::PropVFXLocatorEvent
@@ -40,44 +40,12 @@ namespace BrnEffects
     u32 VFXRuntimeMaterialLef::maEffectHandles[kuSizeOfEffectsArray] = { 0 };
 }
 
-namespace BrnParticle
-{
-    // VFXPropsResourceType.h:400, as BuildPropToMaterialTable inlines it: the two asserts, then the state.
-    const VFXPropState* VFXProp::GetState(u32 luState) const
-    {
-        CGS_ASSERT_AT(luState < muNumPropStates,
-            "luState < muNumPropStates", CGS_ARTIST_FILE_VFXPROPSRESOURCETYPE_H, 402 /* ARTIST 0x822770A8 */);   // VFXPropsResourceType.h:402
-
-        CGS_ASSERT_AT(mpPropStates != 0,
-            "mpPropStates != NULL", CGS_ARTIST_FILE_VFXPROPSRESOURCETYPE_H, 403 /* ARTIST 0x822770D0 */);               // :403
-        return mpPropStates + luState;
-    }
-}
-
 namespace BrnEffects
 {
 namespace
 {
     typedef rw::math::vpu::Vector3        Vector3;
     typedef rw::math::vpu::Matrix44Affine Matrix44Affine;
-
-    // ---- the literals ----
-    const f32 KF_PROP_VFX_VISIBLE_DISTANCE_SQR = 2500.0f;   // flt_8200D510 (`fcmpu f0, f29 ; blt` at 0x82299438): 50 m
-    const f32 KF_PROP_VFX_SMASH_SPEED_MPH      = 50.0f;     // flt_820138DC (`fcmpu f0, f28 ; ble` at 0x82299484)
-
-    Vector3 NormalizeNative(const Vector3& v)
-    {
-        const __vector4 squared = __vmsum3fp(v.mV, v.mV);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        __vector4 estimate = __vrsqrtefp(squared);
-        __vector4 error = __vnmsubfp(squared, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), error, estimate);
-        error = __vnmsubfp(squared, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), error, estimate);
-        return Vector3(__vmulfp(v.mV, estimate));
-    }
-
 }
 
     // -----------------------------------------------------------------------
@@ -150,38 +118,29 @@ namespace
         const BrnPhysics::Vehicle::RaceCarState*    lpRaceCarState,
         CgsNumeric::Random&                         lRandom)
     {
-        // `clrlwi r11, r26, 28 ; cmplwi ; beq` (0x82299180): the array's low four address bits (line 59).
         CGS_ASSERT_AT((static_cast<u32>(reinterpret_cast<uintptr_t>(lpLocatorArray)) & 15u) == 0u,
                    "( ( (uint32_t)lpLocatorArray ) & 15 ) == 0", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 59);
 
-        for (u32 luLocator = 0; luLocator < lNumLocators; ++luLocator)
+        for (u32 i = 0; i < lNumLocators; ++i)
         {
-            const BrnParticle::VFXLocator& lLocator = lpLocatorArray[luLocator];
-            BrnParticle::LionEffect* const lpEffect = CreateEffect(lParticleModule, lLocator.GetHash());   // `lwz r4, 0x10(r26)`
-            if (lpEffect == NULL)
+            const BrnParticle::VFXLocator& lLocator = lpLocatorArray[i];                   // :63
+            BrnParticle::LionEffect* lpEffect = CreateEffect(lParticleModule, lLocator.GetHash());   // :65
+            if (lpEffect != NULL)
             {
-                continue;
+                // The effect faces along the car's velocity, upright (0x822991FC..0x82299304).
+                const Vector3 lRaceCarVelocity = lpRaceCarState->mLinearVelocity;          // :69
+                const Vector3 lZAxis = rw::math::vpu::Normalize(lRaceCarVelocity);         // :77
+                const Vector3 lUp    = rw::math::vpu::GetVector3_YAxis();                  // :78
+                const Vector3 lCross = rw::math::vpu::Cross(lUp, lZAxis);                  // :79
+                const Vector3 lXAxis = rw::math::vpu::Normalize(lCross);                   // :80
+                const Vector3 lYAxis = rw::math::vpu::Cross(lZAxis, lXAxis);               // :81
+                const Vector3 lWAxis = rw::math::vpu::TransformPoint(lLocator.mPosition, lPropTransform);   // :82
+                Matrix44Affine lTransform(lXAxis, lYAxis, lZAxis, lWAxis);                 // :83
+                lpEffect->SetTransform(lTransform);
+                lpEffect->SetVelocity(lRaceCarVelocity);
+                const f32 lfStateBlend = lRandom.RandomFloat();                            // :89
+                lpEffect->SetStateBlendFactor(lfStateBlend);
             }
-
-            const Vector3& lVelocity = lpRaceCarState->mLinearVelocity;
-            const Vector3 lForward   = NormalizeNative(lVelocity);
-            const Vector3 lRightRaw  = Cross(Vector3(0.0f, 1.0f, 0.0f), lForward);
-            const Vector3 lRight     = NormalizeNative(lRightRaw);
-            const Vector3 lUp        = Cross(lForward, lRight);
-
-            __vector4 position = __vmaddfp(lPropTransform.xAxis.mV, __vspltw(lLocator.mPosition.mV, 0), lPropTransform.wAxis.mV);
-            position = __vmaddfp(lPropTransform.yAxis.mV, __vspltw(lLocator.mPosition.mV, 1), position);
-            position = __vmaddfp(lPropTransform.zAxis.mV, __vspltw(lLocator.mPosition.mV, 2), position);
-            const Vector3 lPosition(position);
-
-            Matrix44Affine lTransform;
-            lTransform.xAxis = lRight;      // +0x10
-            lTransform.yAxis = lUp;         // +0x20
-            lTransform.zAxis = lForward;    // +0x30
-            lTransform.wAxis = lPosition;   // +0x40
-            lpEffect->SetTransform(lTransform);
-            lpEffect->SetVelocity(lVelocity);
-            lpEffect->SetStateBlendFactor(lRandom.RandomFloat());
         }
     }
 
@@ -230,47 +189,46 @@ namespace
         const u32 lNumProps = lpPropCollection->GetTableSize();                            // :296
 
         CGS_ASSERT_AT(lpPhysics->GetNumberOfPropTypes() <= BrnPhysics::Props::KU_MAX_PROP_TYPES,
-                   "lpPhysics->GetNumberOfPropTypes() <= BrnPhysics::Props::KU_MAX_PROP_TYPES", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 298);   // :298
+                   "lpPhysics->GetNumberOfPropTypes() <= BrnPhysics::Props::KU_MAX_PROP_TYPES", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 298);
 
         for (u32 j = 0; j < KU_MAX_PROP_TYPE_MAPPINGS; ++j)                                // :300
-            maPropToMaterialMappings[j] = PropToVFXMaterialMapping();
+        {
+            maPropToMaterialMappings[j].mpUnBrokenVFXMaterial = NULL;                      // :302
+            maPropToMaterialMappings[j].mpSmashingVFXMaterial = NULL;                      // :303
+        }
 
         for (u32 i = 0; i < lNumProps; ++i)                                                // :306
         {
             const BrnParticle::VFXProp& lProp = lpaPropArray[i];                           // :308
             const u32 luNumPropStates = lProp.GetNumStates();                              // :309
-            CGS_ASSERT_AT(luNumPropStates <= 2, "luNumPropStates <= 2", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 310);                      // :310
-            const u64 lID = lProp.GetPropID();                                             // :312
+            CGS_ASSERT_AT(luNumPropStates <= 2, "luNumPropStates <= 2", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 310);
+            CgsResource::ID lID;                                                           // :312
+            lID.SetHash(lProp.GetPropID());
 
-            for (u32 j = 0; ; ++j)                                                           // :315
+            for (u32 j = 0; j < lpPhysics->GetNumberOfPropTypes(); ++j)                    // :315
             {
-                // One instance check per pass (0x822887D0), then the count and GetType's two asserts
-                // (BrnPropPhysicsDataHeader.h:173 / :174) through the same header.
-                const PropPhysicsDataHeader* const lpHeader = lpPhysics.operator->();
-                if (j >= lpHeader->GetNumberOfPropTypes())
+                if (lpPhysics->GetType(j)->GetResourceId() == lID)                         // :317
+                {
+                    if (luNumPropStates >= 1)
+                    {
+                        const BrnParticle::VFXPropState* const lpUnbrokenState = lProp.GetState(0);   // :321
+                        CGS_ASSERT_AT(((lpUnbrokenState->muNumVFXMaterials == 0) && (lpUnbrokenState->mpVFXMaterial == 0))
+                                   || ((lpUnbrokenState->muNumVFXMaterials == 1) && (lpUnbrokenState->mpVFXMaterial != 0)),
+                                   "( ( lpUnbrokenState->muNumVFXMaterials == 0 ) && ( lpUnbrokenState->mpVFXMaterial == NULL ) ) || "
+                                   "( ( lpUnbrokenState->muNumVFXMaterials == 1 ) && ( lpUnbrokenState->mpVFXMaterial != NULL ) )", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 324);
+                        maPropToMaterialMappings[j].mpUnBrokenVFXMaterial = lpUnbrokenState->GetMaterial();
+                    }
+                    if (luNumPropStates >= 2)
+                    {
+                        const BrnParticle::VFXPropState* const lpSmashedState = lProp.GetState(1);    // :329
+                        CGS_ASSERT_AT(((lpSmashedState->muNumVFXMaterials == 0) && (lpSmashedState->mpVFXMaterial == 0))
+                                   || ((lpSmashedState->muNumVFXMaterials == 1) && (lpSmashedState->mpVFXMaterial != 0)),
+                                   "( ( lpSmashedState->muNumVFXMaterials == 0 ) && ( lpSmashedState->mpVFXMaterial == NULL ) ) || "
+                                   "( ( lpSmashedState->muNumVFXMaterials == 1 ) && ( lpSmashedState->mpVFXMaterial != NULL ) )", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 332);
+                        maPropToMaterialMappings[j].mpSmashingVFXMaterial = lpSmashedState->GetMaterial();
+                    }
                     break;
-                if (lpHeader->GetType(j)->GetResourceId().GetHash() != lID)                  // `ld r11, 0x30(r11) ; cmpld`
-                    continue;
-
-                if (luNumPropStates >= 1)
-                {
-                    const BrnParticle::VFXPropState* const lpUnbrokenState = lProp.GetState(0);   // :321
-                    CGS_ASSERT_AT(((lpUnbrokenState->muNumVFXMaterials == 0) && (lpUnbrokenState->mpVFXMaterial == 0))
-                               || ((lpUnbrokenState->muNumVFXMaterials == 1) && (lpUnbrokenState->mpVFXMaterial != 0)),
-                               "( ( lpUnbrokenState->muNumVFXMaterials == 0 ) && ( lpUnbrokenState->mpVFXMaterial == NULL ) ) || "
-                               "( ( lpUnbrokenState->muNumVFXMaterials == 1 ) && ( lpUnbrokenState->mpVFXMaterial != NULL ) )", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 324);   // :324
-                    maPropToMaterialMappings[j].mpUnBrokenVFXMaterial = lpUnbrokenState->GetMaterial();
                 }
-                if (luNumPropStates >= 2)
-                {
-                    const BrnParticle::VFXPropState* const lpSmashedState = lProp.GetState(1);    // :329
-                    CGS_ASSERT_AT(((lpSmashedState->muNumVFXMaterials == 0) && (lpSmashedState->mpVFXMaterial == 0))
-                               || ((lpSmashedState->muNumVFXMaterials == 1) && (lpSmashedState->mpVFXMaterial != 0)),
-                               "( ( lpSmashedState->muNumVFXMaterials == 0 ) && ( lpSmashedState->mpVFXMaterial == NULL ) ) || "
-                               "( ( lpSmashedState->muNumVFXMaterials == 1 ) && ( lpSmashedState->mpVFXMaterial != NULL ) )", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 332);   // :332
-                    maPropToMaterialMappings[j].mpSmashingVFXMaterial = lpSmashedState->GetMaterial();
-                }
-                break;
             }
         }
     }
@@ -281,9 +239,9 @@ namespace
     // -----------------------------------------------------------------------
     bool PropCollisions::ContactVisible(Vector3 lPoint, const BrnDirector::Camera::Camera* lpCamera)
     {
-        const Vector3 lViewVec(__vsubfp(lPoint.mV, lpCamera->GetTransform().wAxis.mV));   // :349 `vsubfp v0, v13, v0`
-        const f32 lViewDistSqr = __vmsum3fp(lViewVec.mV, lViewVec.mV).x;                      // :351 `vmsum3fp128`
-        return lViewDistSqr < KF_PROP_VFX_VISIBLE_DISTANCE_SQR;
+        Vector3 lViewVec     = lPoint - lpCamera->GetTransform().wAxis;             // :349
+        f32     lViewDistSqr = rw::math::vpu::MagnitudeSquared(lViewVec);           // :351
+        return lViewDistSqr < 2500.0f /* 0x8200D510: 50 m */;
     }
 
     // -----------------------------------------------------------------------
@@ -303,48 +261,43 @@ namespace
     {
         typedef BrnWorld::PropEntityIO::PropVFXLocatorEvent PropVFXLocatorEvent;
 
-        const u32 lCount = static_cast<u32>(lPropStateQueue.GetLength());                 // :215 `lwz r19, 8(r26)`
+        u32 lCount = static_cast<u32>(lPropStateQueue.GetLength());                       // :215
         for (u32 lu32I = 0; lu32I < lCount; ++lu32I)                                      // :216
         {
-            const PropVFXLocatorEvent& lEvent = lPropStateQueue.GetEvent(static_cast<s32>(lu32I));   // :218 0x8227BDA8
+            const PropVFXLocatorEvent& lEvent = lPropStateQueue.GetEvent(static_cast<s32>(lu32I));   // :218
             const Matrix44Affine& lPropTransform = lEvent.GetTransform();                // :219
-            const Vector3 lPropPosition = lPropTransform.wAxis;                          // :220 event +0x30
-            if (!ContactVisible(lPropPosition, lpCamera))
+            const Vector3 lPropPosition = lPropTransform.wAxis;                          // :220
+            if (ContactVisible(lPropPosition, lpCamera))                                 // :222
             {
-                continue;
-            }
+                const u32 luPropType = lEvent.GetPropType();                             // :224
+                PropVFXLocatorEvent::EEventType leEventType = lEvent.GetEventType();      // :226
+                CGS_ASSERT_AT((leEventType == PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH)
+                           || (leEventType == PropVFXLocatorEvent::E_EVENTTYPE_PROPHIT),
+                           "( leEventType == BrnWorld::PropEntityIO::PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH ) || "
+                           "( leEventType == BrnWorld::PropEntityIO::PropVFXLocatorEvent::E_EVENTTYPE_PROPHIT )", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 228);
+                if (lpRaceCarState->mfSpeedMPH > 50.0f /* 0x820138DC */)                  // :233
+                {
+                    leEventType = PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH;
+                }
 
-            const u32 luPropType = lEvent.GetPropType();                                 // :224 +0x40
-            PropVFXLocatorEvent::EEventType leEventType = lEvent.GetEventType();          // :226 +0x44
-            CGS_ASSERT_AT((leEventType == PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH)
-                       || (leEventType == PropVFXLocatorEvent::E_EVENTTYPE_PROPHIT),
-                       "( leEventType == BrnWorld::PropEntityIO::PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH ) || "
-                       "( leEventType == BrnWorld::PropEntityIO::PropVFXLocatorEvent::E_EVENTTYPE_PROPHIT )", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 228);   // :228
-            // `lfs f0, 0x3CC(r25) ; fcmpu f0, f28 ; ble` -- a NaN speed keeps the event's own type.
-            if (lpRaceCarState->mfSpeedMPH > KF_PROP_VFX_SMASH_SPEED_MPH)
-                leEventType = PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH;
-
-            const PropToVFXMaterialMapping* const lpMaterialMapping = MapPropTypeToMaterial(luPropType);   // :239
-            if (lpMaterialMapping == 0)
-            {
-                continue;
+                const PropToVFXMaterialMapping* const lpMaterialMapping = MapPropTypeToMaterial(luPropType);   // :239
+                if (lpMaterialMapping != NULL)                                           // :240
+                {
+                    const BrnParticle::VFXMaterial* const lpMaterial =                   // :242
+                        (leEventType == PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH) ? lpMaterialMapping->mpSmashingVFXMaterial
+                                                                                    : lpMaterialMapping->mpUnBrokenVFXMaterial;
+                    if (lpMaterial != NULL)                                              // :246
+                    {
+                        u32 lNumLocators = lpMaterial->mNumLocators;                     // :248
+                        if (lNumLocators != 0)                                           // :250
+                        {
+                            VFXRuntimeMaterialLef::TriggerLocators(lParticleModule, lfCurrentTimeStep, lfCurrentTime, lPropTransform,
+                                                                   lpMaterial->GetLocators(), lNumLocators, lpRaceCarState, mRandom);
+                        }
+                    }
+                }
             }
-            const BrnParticle::VFXMaterial* const lpMaterial =                           // :242
-                (leEventType == PropVFXLocatorEvent::E_EVENTTYPE_PROPSMASH) ? lpMaterialMapping->mpSmashingVFXMaterial
-                                                                            : lpMaterialMapping->mpUnBrokenVFXMaterial;
-            if (lpMaterial == 0)
-            {
-                continue;
-            }
-            const u32 lNumLocators = lpMaterial->mNumLocators;                            // :248 +0x04
-            if (lNumLocators == 0)
-            {
-                continue;
-            }
-            VFXRuntimeMaterialLef::TriggerLocators(lParticleModule, lfCurrentTimeStep, lfCurrentTime, lPropTransform,
-                                                   lpMaterial->GetLocators(), lNumLocators, lpRaceCarState, mRandom);
         }
     }
 }
 
-#undef CGS_ARTIST_FILE_VFXPROPSRESOURCETYPE_H

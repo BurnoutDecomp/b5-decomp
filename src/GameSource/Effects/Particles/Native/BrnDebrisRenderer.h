@@ -18,10 +18,10 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                          // Matrix44 / Vector3
 #include "GameSource/Effects/Particles/Native/BrnDebrisArray.h"      // BrnDebrisArray / EDebrisArrayID
+#include "GameSource/Effects/Particles/Native/BrnIm3dTexPlusLighting.h" // EndRender
 
 namespace rw { class IResourceAllocator; }
 namespace renderengine { class BlendState; }
-namespace BrnGraphics { struct Im3dTexPlusLighting; }
 
 namespace BrnParticle
 {
@@ -46,6 +46,9 @@ namespace Native
                          Vector3           lvSunColour,
                          Vector3           lvAmbientColour,
                          Vector3           lvCameraPosition);
+
+        // DWARF BrnDebrisRenderer.h:294, inlined into RenderFullResParticles (0x8229B0E0..0x8229B12C).
+        void EndRender() { mpRenderer->EndRendering(); }
 
         // BrnParticle::Native::BrnDebrisRenderer::RenderDebrisArray. Draw one debris array: push
         // the array's per-ARRAY shiny constants, bind its texture and mesh, then walk its live

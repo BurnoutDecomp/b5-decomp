@@ -2,6 +2,7 @@
 #define GAMESOURCE_EFFECTS_WHEEL_WHEELSTATEMACHINE_H
 
 #include "types.hpp"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"   // EVehicleDrivenWheel
 #include "BrnCommonTypes.h"   // Vector3 (mvPreviousPosition + the per-particle position/velocity args)
 
 // ============================================================================
@@ -26,10 +27,7 @@
 //   +0x10  mvPreviousPosition          (Vector3)
 //   sizeof == 0x20.
 //
-// NOTE: mWheelIndex / the Construct() argument are typed u32 here (byte-identical to
-// the DWARF's BrnPhysics::Vehicle::EVehicleDrivenWheel, which is an int-sized enum)
-// to keep this owning header standalone; the code only ever uses the value as a
-// maWheels[] index. Other WheelStateMachine TUs (ctor / Construct / Reset /
+// Other WheelStateMachine TUs (ctor / Construct / Reset /
 // Get/SetPreviousPosition / FireNativeParticle) EXTEND this header -- do not fork it.
 // ============================================================================
 
@@ -57,9 +55,9 @@ namespace BrnEffects
         // Reset @0x8229B618 / Initialise @0x8229D7C8 -- the same three floats + vector
         // zeroed with the index kept). Bodied here from those stores.
         WheelStateMachine() {}
-        void Construct(u32 luWheelIndex)   // DWARF: Construct(BrnPhysics::Vehicle::EVehicleDrivenWheel)
+        void Construct(BrnPhysics::Vehicle::EVehicleDrivenWheel lWheelIndex)
         {
-            mWheelIndex                  = luWheelIndex;
+            mWheelIndex                  = lWheelIndex;
             mfSurfaceParticleAccumulator = 0.0f;
             mfSkidSmokeAccumulators[0]   = 0.0f;
             mfSkidSmokeAccumulators[1]   = 0.0f;
@@ -111,7 +109,7 @@ namespace BrnEffects
                               u32 leParticleType);
 
         // ---- data members (offsets relative to the WheelStateMachine object) --
-        u32     mWheelIndex;                   // +0x00  (EVehicleDrivenWheel; maWheels index)
+        BrnPhysics::Vehicle::EVehicleDrivenWheel mWheelIndex;   // +0x00  (maWheels index; ARTIST compares it signed, 0x82288CC8)
         f32     mfSurfaceParticleAccumulator;  // +0x04
         f32     mfSkidSmokeAccumulators[2];    // +0x08  (per skid-smoke layer)
         Vector3 mvPreviousPosition;            // +0x10

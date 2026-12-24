@@ -112,14 +112,3 @@ s32 IInternalAllocator::Release()
     return 1;
 }
 }
-
-// X360 0x82289810 vtable-slot construction, inlined into ParticleModule::Prepare @0x8229BEA0:
-// the two vtable pointers (off_82011E14 / off_82011E00) plus `dword_82FAD284 = *(module+568)`,
-// i.e. mpHeapMalloc. The vtable stores are the compiler's; the member store is the ctor body.
-namespace BrnParticle
-{
-    IInternalAllocator::IInternalAllocator(CgsMemory::HeapMalloc* lpHeapMalloc)
-        : mpHeapMalloc(lpHeapMalloc)
-    {
-    }
-}

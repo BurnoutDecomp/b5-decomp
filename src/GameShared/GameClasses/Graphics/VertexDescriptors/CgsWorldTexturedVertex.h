@@ -14,6 +14,7 @@
 // 0x2C23A5) come from the X360 Construct @ 0x8228DE30.
 
 #include "types.hpp"
+#include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
 
 namespace BrnGraphics
 {
@@ -33,5 +34,22 @@ namespace BrnGraphics
         // element[2]: texture UVs (descriptor type-word 0x2C23A5, in-stream off 28)
         f32 mfU;                 // +0x1C
         f32 mfV;                 // +0x20
+
+        // DWARF FillVertexDescriptorParameters, inlined into ImRenderer<WorldTexturedVertex>::Construct (0x8228DE80..0x8228DEE4).
+        static void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lVertexDescriptorParameters)
+        {
+            lVertexDescriptorParameters.SetElementStream(0, 0);
+            lVertexDescriptorParameters.SetElementOffset(0, 0);
+            lVertexDescriptorParameters.SetElementFormat(0, renderengine::VERTEXFORMAT_FLOAT4);
+            lVertexDescriptorParameters.SetElementType(0, renderengine::VertexDescriptor::ELEMENTTYPE_XYZ);
+            lVertexDescriptorParameters.SetElementStream(1, 0);
+            lVertexDescriptorParameters.SetElementOffset(1, 16);
+            lVertexDescriptorParameters.SetElementFormat(1, renderengine::VERTEXFORMAT_FLOAT3);
+            lVertexDescriptorParameters.SetElementType(1, renderengine::VertexDescriptor::ELEMENTTYPE_NORMAL);
+            lVertexDescriptorParameters.SetElementStream(2, 0);
+            lVertexDescriptorParameters.SetElementOffset(2, 28);
+            lVertexDescriptorParameters.SetElementFormat(2, renderengine::VERTEXFORMAT_FLOAT2);
+            lVertexDescriptorParameters.SetElementType(2, renderengine::VertexDescriptor::ELEMENTTYPE_TEX0);
+        }
     };                           // sizeof == 36
 }

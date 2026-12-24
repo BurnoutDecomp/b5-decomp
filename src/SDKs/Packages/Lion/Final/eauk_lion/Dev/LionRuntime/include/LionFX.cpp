@@ -185,11 +185,13 @@ void cLionFX::Update(const cTime& arTime)
 //
 // i.e. the render singleton, this frame's locked vertex buffer and batch array, the emitter
 // MANAGER singleton (DWARF LionFX.cpp:132 names the local `lEmitterManager`), and the time.
-// See LionFX.h for why this takes three parameters where the DWARF declares five.
+// The two render-group words are unread (see LionFX.h).
 // ================================================================================================
 void cLionFX::Render(EffectsVertexBufferLocked& arVertexBuffer,
                      LionBatchArray& arBatchArray,
-                     const cTime& arTime)
+                     const cTime& arTime,
+                     u32 /*aRenderGroupStart*/,
+                     u32 /*aRenderGroupEnd*/)
 {
     cParticleRender::Instance().Render(arVertexBuffer, arBatchArray,
                                        cParticleEmitterManager::Instance(), arTime);

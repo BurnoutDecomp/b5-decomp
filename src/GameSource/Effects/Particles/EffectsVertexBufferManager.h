@@ -30,6 +30,7 @@
 // =============================================================================
 
 #include "GameSource/Effects/Particles/EffectsVertexBuffer.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 
 namespace renderengine { class VertexBuffer; }
 namespace rw { struct IResourceAllocator; }
@@ -52,7 +53,12 @@ public:
 
     // GetVertexBuffer @ 0x82278320 -- assert the manager is not locked for write,
     // then return the vertex buffer for the current double-buffer slot.
-    renderengine::VertexBuffer* GetVertexBuffer() const;
+    renderengine::VertexBuffer* GetVertexBuffer() const
+    {
+        CGS_ASSERT_AT(!mbLocked, "!mbLocked",
+            "..\\..\\..\\GameSource\\Effects/Particles/EffectsVertexBufferManager.h", 97 /* ARTIST 0x82278348 */);
+        return mapVertexBuffer[muCurrentBuffer];
+    }
 
     // Advance the double-buffer slot. ParticleModule::BuildLionVertexBuffers @0x8228AC20 emits
     // it INLINE, immediately before Lock and after its own `!mbLocked` assert -- `*(module +
@@ -60,7 +66,12 @@ public:
     // 1 and masking is the same toggle as adding 1 for a two-slot ring, and it is what the
     // console emits). De-inlined onto the owning class rather than left as an offset poke at the
     // call site.
-    void FlipBuffer() { muCurrentBuffer = static_cast<u8>((muCurrentBuffer - 1u) & 1u); }
+    void FlipBuffers()
+    {
+        CGS_ASSERT_AT(!mbLocked, "!mbLocked",
+            "..\\..\\..\\GameSource\\Effects/Particles/EffectsVertexBufferManager.h", 104 /* ARTIST 0x8228A9DC */);
+        muCurrentBuffer = static_cast<u8>((muCurrentBuffer - 1u) & 1u);
+    }
 
     static const u32 KU_NUM_BUFFERS = 2;  // EffectsVertexBufferManager.h:78
 

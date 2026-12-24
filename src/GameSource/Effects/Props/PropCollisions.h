@@ -146,7 +146,14 @@ namespace BrnParticle
         // :400 -- inlined by BuildPropToMaterialTable with its two asserts (VFXPropsResourceType.h:402 / :403,
         // `cmplwi ; bgt` and `cmplwi ; bne` at 0x822888BC..0x822888E8); ARTIST also keeps an out-of-line copy
         // (0x822DC104's callee), which RenderPropAndCoronas calls.
-        const VFXPropState* GetState(u32 luState) const;
+        const VFXPropState* GetState(u32 luState) const        // :400; out-of-line copy 0x82277090
+        {
+            CGS_ASSERT_AT(luState < muNumPropStates, "luState < muNumPropStates",
+                          "..\\..\\..\\SharedClasses\\Graphics/VFXPropsResourceType.h", 402);
+            CGS_ASSERT_AT(mpPropStates != 0, "mpPropStates != NULL",
+                          "..\\..\\..\\SharedClasses\\Graphics/VFXPropsResourceType.h", 403);
+            return &mpPropStates[luState];
+        }
     };
 
     // DWARF VFXPropsResourceType.h:446 -- the thirteen header words FixUp rebases.

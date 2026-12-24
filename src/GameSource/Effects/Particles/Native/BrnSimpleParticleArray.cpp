@@ -43,9 +43,6 @@ namespace Native
         const f32 KF_COLOUR_UNIT_TO_BYTE = 255.0f;
         // flt_8200D970 == 0x40C90FDB -- SpawnParticle's revolutions/s -> radians/s factor.
         const f32 KF_TWO_PI = 6.2831855f;
-        // flt_82010CA4 == 0xC61C3C00 -- the "never spawned" time ParticleModule::Prepare stamps
-        // into every record and into each bank's mrLastSpawnTime (CB4ParticleBank::Prepare).
-        const f32 KF_NEVER_SPAWNED_TIME = -9999.0f;
         // flt_82001CC0 == 0.0f -- the zero lanes of the acceleration and the scale/alpha quads.
         const f32 KF_ZERO = 0.0f;
         // The bank ring is sized in whole blocks of 16 (`addi r9, r11, 0xF ; clrrwi r9, r9, 4`).
@@ -71,10 +68,10 @@ namespace Native
         // modulo 256 rather than saturating; that is the console's store and it is kept.
         void ConvertColour(const rw::math::vpu::Vector4& lrColour, u8 laColour[4])
         {
-            laColour[0] = static_cast<u8>(static_cast<s64>(lrColour.mV.v[0] * KF_COLOUR_UNIT_TO_BYTE));
-            laColour[1] = static_cast<u8>(static_cast<s64>(lrColour.mV.v[1] * KF_COLOUR_UNIT_TO_BYTE));
-            laColour[2] = static_cast<u8>(static_cast<s64>(lrColour.mV.v[2] * KF_COLOUR_UNIT_TO_BYTE));
-            laColour[3] = static_cast<u8>(static_cast<s64>(lrColour.mV.v[3] * KF_COLOUR_UNIT_TO_BYTE));
+            laColour[0] = static_cast<u8>(lrColour.mV.v[0] * KF_COLOUR_UNIT_TO_BYTE);
+            laColour[1] = static_cast<u8>(lrColour.mV.v[1] * KF_COLOUR_UNIT_TO_BYTE);
+            laColour[2] = static_cast<u8>(lrColour.mV.v[2] * KF_COLOUR_UNIT_TO_BYTE);
+            laColour[3] = static_cast<u8>(lrColour.mV.v[3] * KF_COLOUR_UNIT_TO_BYTE);
         }
 
         // dword_82FACBA0 / dword_82FACBA4 -- the handle AcquireTexture publishes for an array
@@ -153,9 +150,9 @@ namespace Native
     {
         for (u32 luCount = 0; luCount < muNumParticles; ++luCount)
         {
-            mpaParticles[luCount].mPositionTime.SetPlus(KF_NEVER_SPAWNED_TIME);
+            mpaParticles[luCount].mPositionTime.SetPlus(-9999.0f /* 0x82010CA4 */);
         }
-        mrLastSpawnTime = KF_NEVER_SPAWNED_TIME;
+        mrLastSpawnTime = -9999.0f;
         muNextParticle  = muNumParticles - 1u;
     }
 
@@ -190,6 +187,13 @@ namespace Native
                    "Cannot find Particle Bank Size for enum type.  Have they changed ?", K_SIMPLE_PARTICLE_ASSERT_FILE, 954);   // :954
 
         Initialize();
+    }
+
+    bool BrnSimpleParticleArray::Prepare()
+    {
+        mBankRegular.Prepare(this);
+        mBankCrash.Prepare(this);
+        return true;
     }
 
     // =========================================================================================
@@ -228,45 +232,37 @@ namespace Native
     // =========================================================================================
     void BrnSimpleParticleArray::UpdateParams(const Attrib::Gen::nativeparticleparams& lParams)
     {
-        CB4ParticleArrayStandardParams* const lpParams = mpStandardParams;
+        ConvertColour(lParams.StartColour(), mpStandardParams->mStartColour);   // PS3 :1016
+        ConvertColour(lParams.MidColour(),   mpStandardParams->mMidColour);
+        ConvertColour(lParams.EndColour(),   mpStandardParams->mEndColour);
 
-        ConvertColour(lParams.StartColour(), lpParams->mStartColour);   // attrib +0x00 -> +0x10
-        ConvertColour(lParams.MidColour(),   lpParams->mMidColour);     // attrib +0x10 -> +0x14
-        ConvertColour(lParams.EndColour(),   lpParams->mEndColour);     // attrib +0x20 -> +0x18
+        mpStandardParams->mpacTextureName = lParams.TextureName();
+        mpStandardParams->mbUseDrag       = lParams.UseDrag();
+        mpStandardParams->meBlendMode     = static_cast<EParticleBlend>(lParams.BlendMode());
+        mpStandardParams->mLightingMinMax = rw::math::vpu::Vector2(lParams.LightingMin(), lParams.LightingMax());
+        mpStandardParams->mrDragDuration              = lParams.DragDuration();
+        mpStandardParams->mrDragInitialVelocityScale  = lParams.DragInitialVelocityScale();
+        mpStandardParams->mrDragTerminalVelocityScale = lParams.DragTerminalVelocityScale();
+        mpStandardParams->mrGravity                   = lParams.Gravity();
+        mpStandardParams->mrLifeTime                  = lParams.LifeTime();
+        mpStandardParams->mrRotationSpeedMin          = lParams.RotationSpeedMin();
+        mpStandardParams->mrRotationSpeedMax          = lParams.RotationSpeedMax();
+        mpStandardParams->mrStartSize                 = lParams.StartSize();
+        mpStandardParams->mrMidSize                   = lParams.MidSize();
+        mpStandardParams->mrEndSize                   = lParams.EndSize();
+        mpStandardParams->mrMidTime                   = lParams.MidTime();
+        mpStandardParams->mrNearFade                  = lParams.NearFade();
+        mpStandardParams->mrFarFade                   = lParams.FarFade();
+        mpStandardParams->mrNearClip                  = lParams.NearClip();
+        mpStandardParams->mrFarClip                   = lParams.FarClip();
+        mpStandardParams->mrMaxScreenSize             = lParams.MaxScreenSize();
+        mpStandardParams->muTilesWide                 = lParams.TilesWide();
+        mpStandardParams->muTilesHigh                 = lParams.TilesHigh();
 
-        lpParams->mpacTextureName = lParams.TextureName();              // +0x30 -> +0x00
-        lpParams->mbUseDrag       = (lParams.UseDrag() != 0);           // +0x34 -> +0x68 (byte)
-        lpParams->meBlendMode     = static_cast<EParticleBlend>(lParams.BlendMode());   // +0x44 -> +0x04
-
-        // (+0x64, +0x68, 0, 0): two lfs/stfs then `std r8(0)` over the upper half, one stvx.
-        lpParams->mLightingMinMax.mV.v[0] = lParams.LightingMin();
-        lpParams->mLightingMinMax.mV.v[1] = lParams.LightingMax();
-        lpParams->mLightingMinMax.mV.v[2] = KF_ZERO;
-        lpParams->mLightingMinMax.mV.v[3] = KF_ZERO;
-
-        lpParams->mrDragDuration              = lParams.DragDuration();              // +0x88 -> +0x64
-        lpParams->mrDragInitialVelocityScale  = lParams.DragInitialVelocityScale();  // +0x84 -> +0x5C
-        lpParams->mrDragTerminalVelocityScale = lParams.DragTerminalVelocityScale(); // +0x80 -> +0x60
-        lpParams->mrGravity                   = lParams.Gravity();                   // +0x70 -> +0x38
-        lpParams->mrLifeTime                  = lParams.LifeTime();                  // +0x6C -> +0x08
-        lpParams->mrRotationSpeedMin          = lParams.RotationSpeedMin();          // +0x3C -> +0x54
-        lpParams->mrRotationSpeedMax          = lParams.RotationSpeedMax();          // +0x40 -> +0x58
-        lpParams->mrStartSize                 = lParams.StartSize();                 // +0x38 -> +0x1C
-        lpParams->mrMidSize                   = lParams.MidSize();                   // +0x5C -> +0x20
-        lpParams->mrEndSize                   = lParams.EndSize();                   // +0x7C -> +0x24
-        lpParams->mrMidTime                   = lParams.MidTime();                   // +0x58 -> +0x0C
-        lpParams->mrNearFade                  = lParams.NearFade();                  // +0x50 -> +0x30
-        lpParams->mrFarFade                   = lParams.FarFade();                   // +0x74 -> +0x34
-        lpParams->mrNearClip                  = lParams.NearClip();                  // +0x54 -> +0x28
-        lpParams->mrFarClip                   = lParams.FarClip();                   // +0x78 -> +0x2C
-        lpParams->mrMaxScreenSize             = lParams.MaxScreenSize();             // +0x60 -> +0x50
-        lpParams->muTilesWide                 = lParams.TilesWide();                 // +0x48 -> +0x6C
-        lpParams->muTilesHigh                 = lParams.TilesHigh();                 // +0x4C -> +0x70
-
-        CGS_ASSERT_AT((lpParams->meBlendMode == eParticleBlendNormal)
-                || (lpParams->meBlendMode == eParticleBlendAdditive),
+        CGS_ASSERT_AT((mpStandardParams->meBlendMode == eParticleBlendNormal)
+                || (mpStandardParams->meBlendMode == eParticleBlendAdditive),
                    "( mpStandardParams->meBlendMode == AttribSys::Enums::ParticleBlend::eParticleBlendNormal ) || "
-                   "( mpStandardParams->meBlendMode == AttribSys::Enums::ParticleBlend::eParticleBlendAdditive )", CGS_ARTIST_UNITY_BRNSIMPLEPARTICLERENDERER_CPP_FILE, 1045); // :1045
+                   "( mpStandardParams->meBlendMode == AttribSys::Enums::ParticleBlend::eParticleBlendAdditive )", CGS_ARTIST_UNITY_BRNSIMPLEPARTICLERENDERER_CPP_FILE, 1045);
 
         Initialize();
     }

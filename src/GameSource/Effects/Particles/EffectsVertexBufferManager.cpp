@@ -8,20 +8,6 @@
 
 #define K_EFFECTS_VERTEX_MANAGER_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/EffectsVertexBufferManager.cpp"
 
-// EffectsVertexBufferManager::GetVertexBuffer  X360 0x82278320
-// Asserts the manager is not locked for write, then returns the vertex buffer
-// for the current double-buffer slot: mapVertexBuffer[muCurrentBuffer].
-// Asm: lbz r11,0x15 (mbLocked) -> assert; lbz r11,0x14 (muCurrentBuffer);
-//      rotlwi r11,r11,2 (index*4); lwzx r3,r11,r31 -> mapVertexBuffer[index].
-renderengine::VertexBuffer* EffectsVertexBufferManager::GetVertexBuffer() const
-{
-    CGS_ASSERT_AT(!mbLocked,
-        "!mbLocked",
-            "..\\..\\..\\GameSource\\Effects/Particles/EffectsVertexBufferManager.h", 97 /* ARTIST 0x82278348 */);
-
-    return mapVertexBuffer[muCurrentBuffer];
-}
-
 // EffectsVertexBufferManager::Construct  X360 0x822807D0
 // Allocate KU_NUM_BUFFERS vertex buffers of luVertexBufferSize bytes through the
 // resource allocator, capture each buffer's GPU write address (lock/unlock once),

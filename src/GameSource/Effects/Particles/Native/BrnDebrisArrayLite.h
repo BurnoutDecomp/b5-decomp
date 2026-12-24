@@ -35,6 +35,7 @@
 // so DebrisUpdateJobData is 0x90 bytes here instead of 0x80 -- every access is BY NAME.
 // ============================================================================
 
+#include "SDKs/EATech/eajobs/job_types.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                           // Vector3
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                 // CgsNumeric::Random (the job's, BY VALUE)
@@ -109,8 +110,11 @@ struct DebrisUpdateJobData
 // (0x832BACE8 + index); Execute never reads it. The job data arrives in r4.
 struct DebrisUpdateJob
 {
-    static void Execute(DebrisUpdateJobData* lpJobData);
+    void Execute(DebrisUpdateJobData* lpJobData);   // DebrisUpdateEntry passes the worker context in r3 (0x82C08288)
 };
+
+// The EA::Jobs entry point ParticleModule::Construct binds (ARTIST 0x82C08168, Jobs/DebrisUpdate/DebrisUpdate.cpp).
+void DebrisUpdateEntry(EA::Jobs::Param, EA::Jobs::Param, EA::Jobs::Param, EA::Jobs::Param);
 
 
 #endif

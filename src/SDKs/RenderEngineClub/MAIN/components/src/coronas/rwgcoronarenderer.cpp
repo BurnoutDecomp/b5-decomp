@@ -92,47 +92,46 @@ namespace renderengine
     const DepthStencilState*  CoronaRenderer::s_disabledZTestState         = 0;
 
 
-void CoronaRenderer::Initialize(rw::IResourceAllocator& lrAllocator)
+void CoronaRenderer::Initialize(rw::IResourceAllocator& allocator)
 {
-    ProgramBufferParameters lProgram;
-    lProgram.mpFunction = gaCoronaPixelProgram;
-    lProgram.miShaderType = 1;
-    lProgram.muProgramSize = sizeof(gaCoronaPixelProgram);
-    lProgram.mMicrocodeParts.cbCachedPartSize = 0;
-    lProgram.mMicrocodeParts.cbPhysicalPartSize = 0;
-    lProgram.muConstantTableSize = 0;
-    lProgram.muNumVariables = 0;
-    const rw::ResourceDescriptor lPixelDescriptor =
-        ProgramBuffer::GetResourceDescriptor(lProgram);
-    gsPixelProgramResource = lrAllocator.DoAllocate(lPixelDescriptor, 0);
-    s_pixelProgram = ProgramBuffer::Initialize(&gsPixelProgramResource, &lProgram);
+    ProgramBufferParameters programBufferParameters;
+    programBufferParameters.mMicrocodeParts.cbCachedPartSize = 0;
+    programBufferParameters.mMicrocodeParts.cbPhysicalPartSize = 0;
+    programBufferParameters.muConstantTableSize = 0;
+    programBufferParameters.muNumVariables = 0;
+    programBufferParameters.mpFunction = gaCoronaPixelProgram;
+    programBufferParameters.miShaderType = 1;
+    programBufferParameters.muProgramSize = sizeof(gaCoronaPixelProgram);
+    rw::ResourceDescriptor descriptor = ProgramBuffer::GetResourceDescriptor(programBufferParameters);
+    gsPixelProgramResource = allocator.Allocate(descriptor, 0);
+    s_pixelProgram = ProgramBuffer::Initialize(&gsPixelProgramResource, &programBufferParameters);
 
-    lProgram.mpFunction = gaCoronaVertexProgram;
-    lProgram.miShaderType = 0;
-    lProgram.muProgramSize = sizeof(gaCoronaVertexProgram);
-    const rw::ResourceDescriptor lVertexDescriptor = ProgramBuffer::GetResourceDescriptor(lProgram);
-    gsVertexProgramResource = lrAllocator.DoAllocate(lVertexDescriptor, 0);
-    s_vertexProgram = ProgramBuffer::Initialize(&gsVertexProgramResource, &lProgram);
+    programBufferParameters.miShaderType = 0;                          // ARTIST stores the type first here (0x822851A4)
+    programBufferParameters.mpFunction = gaCoronaVertexProgram;
+    programBufferParameters.muProgramSize = sizeof(gaCoronaVertexProgram);
+    descriptor = ProgramBuffer::GetResourceDescriptor(programBufferParameters);
+    gsVertexProgramResource = allocator.Allocate(descriptor, 0);
+    s_vertexProgram = ProgramBuffer::Initialize(&gsVertexProgramResource, &programBufferParameters);
     ProgramBuffer::GetVariableHandleByName(s_vertexProgram, reinterpret_cast<const u8*>("viewProjectionMatrix"), &s_viewProjectionMatrixHandle);
     ProgramBuffer::GetVariableHandleByName(s_vertexProgram, reinterpret_cast<const u8*>("cameraPositionPlusBrightness"), &s_cameraPositionHandle);
     ProgramBuffer::GetVariableHandleByName(s_vertexProgram, reinterpret_cast<const u8*>("viewXyScale"), &s_viewXyScaleHandle);
 
-    VertexDescriptor::Parameters lVertexDecl;
-    lVertexDecl.maElements[0].mu16Stream = 0;
-    lVertexDecl.maElements[0].miOffset = 0x1A23A6;
-    lVertexDecl.maElements[0].mu8UsageIndex = 1;
-    lVertexDecl.maElements[1].mu16Stream = 0;
-    lVertexDecl.maElements[1].miOffset = 0x2A23B9;
-    lVertexDecl.maElements[1].mu8UsageIndex = 3;
-    lVertexDecl.maElements[2].mu16Stream = 0;
-    lVertexDecl.maElements[2].miOffset = 0x1A23A6;
-    lVertexDecl.maElements[2].mu8UsageIndex = 6;
-    lVertexDecl.maElements[3].mu16Stream = 0;
-    lVertexDecl.maElements[3].miOffset = 0x14C86;
-    lVertexDecl.maElements[3].mu8UsageIndex = 4;
-    rw::ResourceDescriptor lVertexDeclDescriptor = VertexDescriptor::GetResourceDescriptor(lVertexDecl);
-    gsVertexDescriptorResource = lrAllocator.DoAllocate(lVertexDeclDescriptor, 0);
-    s_vertexDescriptor = VertexDescriptor::Initialize(&gsVertexDescriptorResource, &lVertexDecl);
+    VertexDescriptor::Parameters vertexDescriptorParameters;
+    vertexDescriptorParameters.SetElementStream(0, 0);
+    vertexDescriptorParameters.SetElementFormat(0, renderengine::VERTEXFORMAT_FLOAT4);
+    vertexDescriptorParameters.SetElementType(0, renderengine::VertexDescriptor::ELEMENTTYPE_XYZ);
+    vertexDescriptorParameters.SetElementStream(1, 0);
+    vertexDescriptorParameters.SetElementFormat(1, renderengine::VERTEXFORMAT_FLOAT3);
+    vertexDescriptorParameters.SetElementType(1, renderengine::VertexDescriptor::ELEMENTTYPE_NORMAL);
+    vertexDescriptorParameters.SetElementStream(2, 0);
+    vertexDescriptorParameters.SetElementFormat(2, renderengine::VERTEXFORMAT_FLOAT4);
+    vertexDescriptorParameters.SetElementType(2, renderengine::VertexDescriptor::ELEMENTTYPE_TEX0);
+    vertexDescriptorParameters.SetElementStream(3, 0);
+    vertexDescriptorParameters.SetElementFormat(3, static_cast<renderengine::VertexFormat>(0x14C86));   // the SDK's RGBA swizzle, as in CgsBasic2dColouredTexturedVertex.h
+    vertexDescriptorParameters.SetElementType(3, renderengine::VertexDescriptor::ELEMENTTYPE_VERTEXCOLOR);
+    descriptor = VertexDescriptor::GetResourceDescriptor(vertexDescriptorParameters);
+    gsVertexDescriptorResource = allocator.Allocate(descriptor, 0);
+    s_vertexDescriptor = VertexDescriptor::Initialize(&gsVertexDescriptorResource, &vertexDescriptorParameters);
 }
 
 // ARTIST 0x8227B490

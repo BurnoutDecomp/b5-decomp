@@ -97,15 +97,13 @@ struct cLionFX
     // cLionFX::Render @0x82914C50 (DWARF LionFX.h:65). Build this frame's particle
     // vertex buffers + batch list from the live emitters.
     //
-    // ⚠ THE DWARF GIVES THIS FIVE PARAMETERS AND THE X360 BUILD TAKES THREE. DecFIGS
-    // declares `Render(EffectsVertexBufferLocked&, LionBatchArray&, const cTime&, U32
-    // aRenderGroupStart, U32 aRenderGroupEnd)`; ARTIST's body reads only r3/r4/r5 and
-    // calls cParticleRender::Render(instance, r3, r4, &emitterManager, r5). The X360
-    // ledger arbitrates what exists (AGENTS.md source-of-truth ladder), so the two
-    // render-group parameters are a merge-window delta and are left out.
+    // ARTIST's body reads only r3/r4/r5, but its caller passes the two render-group words
+    // (`li r7, 0x3F ; li r6, 0`, BuildLionVertexBuffers 0x8228AF84 / 0x8228AF88).
     static void Render(EffectsVertexBufferLocked& arVertexBuffer,
                        LionBatchArray& arBatchArray,
-                       const cTime& arTime);
+                       const cTime& arTime,
+                       u32 aRenderGroupStart,
+                       u32 aRenderGroupEnd);
 
     // cLionFX::Dispatch @0x82912BA8 (DWARF LionFX.h:79). Replay the frame's batch list
     // to the device.

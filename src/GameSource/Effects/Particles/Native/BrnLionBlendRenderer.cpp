@@ -96,26 +96,11 @@ void LionBlendRenderer::SetCameraData(const rw::math::vpu::Matrix44Affine& arBac
                                       const rw::math::vpu::Matrix44Affine& arViewMat,
                                       const rw::math::vpu::Matrix44& arViewProjection)
 {
-    // --- half 1: the scalar convert into the Lion cMatrix (asm words 4-40) ------------------
-    mCameraTransform.xa.x = arBackMat.xAxis.mV.x;
-    mCameraTransform.xa.y = arBackMat.xAxis.mV.y;
-    mCameraTransform.xa.z = arBackMat.xAxis.mV.z;
-    mCameraTransform.xa.w = 0.0f;                 // flt_82001CC0
-
-    mCameraTransform.ya.x = arBackMat.yAxis.mV.x;
-    mCameraTransform.ya.y = arBackMat.yAxis.mV.y;
-    mCameraTransform.ya.z = arBackMat.yAxis.mV.z;
-    mCameraTransform.ya.w = 0.0f;
-
-    mCameraTransform.za.x = arBackMat.zAxis.mV.x;
-    mCameraTransform.za.y = arBackMat.zAxis.mV.y;
-    mCameraTransform.za.z = arBackMat.zAxis.mV.z;
-    mCameraTransform.za.w = 0.0f;
-
-    mCameraTransform.wa.x = arBackMat.wAxis.mV.x;
-    mCameraTransform.wa.y = arBackMat.wAxis.mV.y;
-    mCameraTransform.wa.z = arBackMat.wAxis.mV.z;
-    mCameraTransform.wa.w = 1.0f;                 // flt_82001C98
+    // --- half 1: the scalar convert into the Lion cMatrix (0x82282504..0x822825A0) ------------------
+    mCameraTransform.SetAxisX(arBackMat.xAxis.GetX(), arBackMat.xAxis.GetY(), arBackMat.xAxis.GetZ(), 0.0f);
+    mCameraTransform.SetAxisY(arBackMat.yAxis.GetX(), arBackMat.yAxis.GetY(), arBackMat.yAxis.GetZ(), 0.0f);
+    mCameraTransform.SetAxisZ(arBackMat.zAxis.GetX(), arBackMat.zAxis.GetY(), arBackMat.zAxis.GetZ(), 0.0f);
+    mCameraTransform.SetAxisW(arBackMat.wAxis.GetX(), arBackMat.wAxis.GetY(), arBackMat.wAxis.GetZ(), 1.0f);
 
     // --- half 2: the three verbatim 64-byte copies (asm words 43-58) -------------------------
     mBackMat         = arBackMat;
