@@ -52,6 +52,9 @@
 #include "MoviePlayer/CgsMoviePlayerChunkBuffer.cpp"
 #include "MoviePlayer/CgsMovieVideoRenderer.cpp"
 #include "Resources/CgsVideoDataResource.cpp"
+// ARTIST places CgsBlendStateFactory::Construct (stores to saBlendStates 0x83010F70 from 0x827EB2F4) between the movie and the
+// depth-stencil factory functions, and its table between this unit's mgStateLibrary (0x83010F20) and sbIsDuringInstanceCollection (0x83010F94).
+#include "CgsBlendStateFactory.cpp"
 #include "CgsDepthStencilStateFactory.cpp"
 #include "CgsRasterizerStateFactory.cpp"
 #include "Instances/CgsInstance.cpp"

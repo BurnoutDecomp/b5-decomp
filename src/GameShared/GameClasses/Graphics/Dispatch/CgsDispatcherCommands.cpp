@@ -520,48 +520,34 @@ void DrawRenderableMesh::InterpretOcclusionQuery(DispatchCommand* lpCommand, f32
 
     const RenderableMesh* lpMesh =
         reinterpret_cast<const RenderableMesh*>(lpWords[2]);
-    Vector4** lppConstScratch = reinterpret_cast<Vector4**>(lpWords[3]);
+    Vector4** lpapShaderConstantExternalPointers = reinterpret_cast<Vector4**>(lpWords[3]);
 
-    if (lpMesh->mu8InstanceCount != 0
-        || lpMesh->mDrawIndexedParameters.GetIndexCount() < suOcclusionCullIndexCountThreshold)
+    if (lpMesh->mu8InstanceCount == 0
+        && lpMesh->mDrawIndexedParameters.GetIndexCount() >= suOcclusionCullIndexCountThreshold)
+    {
+        // The command's technique, clamped to the last technique the mesh and its assembly share (DecFIGS
+        // CgsDispatcherCommands.cpp:2099..:2109).
+        const MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
+        const s32 liMaxTechniqueIndex = rw::core::stdc::Min(static_cast<s32>(lpMesh->mu8NumVertexDescriptors), static_cast<s32>(lpAssembly->GetLength())) - 1;
+        const s32 liTechniqueIndex = rw::core::stdc::Min(liMaxTechniqueIndex, static_cast<s32>(lpWords[1]));
+        const MaterialTechnique* lpMaterial = lpAssembly->GetMaterial(static_cast<u32>(liTechniqueIndex));
+        CGS_ASSERT_AT(lpMaterial, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2102);
+        CGS_ASSERT_AT(lpMaterial->mpShaderTechnique->mExternalObjectVertexShaderConstants.mppaConstantsInstanceData[0]
+                          == KU_SHADER_CONSTANT_WORLD_MATRIX,
+                   "lpMaterial->GetShaderTechnique()->GetExternalObjectVertexShaderConstants()"
+                   ".mppaConstantsInstanceData[0] == ShaderConstantTable::E_WORLD_MATRIX", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2103);
+
+        const rw::math::vpu::Matrix44* lpWorldMatrix =
+            reinterpret_cast<const rw::math::vpu::Matrix44*>(lpapShaderConstantExternalPointers[0]);
+        rw::math::vpu::Matrix44 lWorldViewProjectionMatrix = *lpWorldMatrix * spOcclusionCullManager->GetViewProjectionMatrix();
+        rw::math::vpu::Matrix44 lBoxMatrix;
+        lpMesh->mPackedBoundingBox.ToMatrix(lBoxMatrix);
+        spOcclusionCullManager->RenderOccludeeBoundingBox(&lWorldViewProjectionMatrix, lBoxMatrix);
+    }
+    else
     {
         spOcclusionCullManager->TrivialAcceptOccludeeBoundingBox();
-        return;
     }
-
-    // The command's technique, clamped to the last technique the mesh and its assembly share.
-    // ARTIST 0x827EE5DC reads the command's technique before the last-technique decrement.
-    s32 liTechnique = static_cast<s32>(lpWords[1]);
-    const MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
-    s32 liLastTechnique = lpAssembly->GetLength();
-    if (lpMesh->mu8NumVertexDescriptors < liLastTechnique)
-        liLastTechnique = lpMesh->mu8NumVertexDescriptors;
-    --liLastTechnique;
-    if (liLastTechnique < liTechnique)
-        liTechnique = liLastTechnique;
-
-    const MaterialTechnique* lpMaterial = lpAssembly->GetMaterial(static_cast<u32>(liTechnique));
-    CGS_ASSERT_AT(lpMaterial, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2102);
-
-    // *lpMaterial (+0x00 u32 slot) is the ShaderTechnique image; its external object vertex
-    // constants are the serialised {count, instance-index array} block at +0x1C.
-    const ShaderConstantsExternal& objectConstants =
-        lpMaterial->mpShaderTechnique->mExternalObjectVertexShaderConstants;
-    const u32* lpaConstantsInstanceData =
-        reinterpret_cast<const u32*>(objectConstants.mppaConstantsInstanceData);
-    CGS_ASSERT_AT(lpaConstantsInstanceData[0] == KU_SHADER_CONSTANT_WORLD_MATRIX,
-               "lpMaterial->GetShaderTechnique()->GetExternalObjectVertexShaderConstants()"
-               ".mppaConstantsInstanceData[0] == ShaderConstantTable::E_WORLD_MATRIX", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2103);
-
-    const rw::math::vpu::Matrix44& lrWorld =
-        *reinterpret_cast<const rw::math::vpu::Matrix44*>(lppConstScratch[0]);
-    const rw::math::vpu::Matrix44& lrViewProjection = spOcclusionCullManager->mViewProjectionMatrix;
-
-    rw::math::vpu::Matrix44 lWorldViewProjection = rw::math::vpu::Mult(lrWorld, lrViewProjection);
-
-    rw::math::vpu::Matrix44 lOccludeeBox;
-    lpMesh->mPackedBoundingBox.ToMatrix(lOccludeeBox);
-    spOcclusionCullManager->RenderOccludeeBoundingBox(&lWorldViewProjection, lOccludeeBox);
 }
 
 namespace

@@ -358,21 +358,19 @@ namespace CgsGraphics
         CgsDev::PerfMonCpu::StartMonitor(miVideoRender);
         if (mbReadyToRender)
         {
+            s32 liIndex;
             s32 liRow = 0;
-            for (s32 liIndex = miNumVideos - 1; liIndex >= 0; --liIndex)
+            for (liIndex = miNumVideos - 1; liIndex >= 0; --liIndex)
             {
                 rw::movie::VideoRenderable lRenderable;
-                const YUV_BUFFER_CONFIG lYUVConfig = maYUVConfigs[liIndex];
-                const VP6ChunkHeader& lrHeader = maVP6Headers[liIndex];
-                const u32 luWidth = lrHeader.mWidth;
-                const u32 luHeight = lrHeader.mHeight;
+                YUV_BUFFER_CONFIG lYUVConfig = maYUVConfigs[liIndex];
 
-                lRenderable.SetWidth(luWidth);
-                lRenderable.SetHeight(luHeight);
+                lRenderable.SetWidth(maVP6Headers[liIndex].mWidth);
+                lRenderable.SetHeight(maVP6Headers[liIndex].mHeight);
                 lRenderable.SetFrameNumber(miCurrentFrame);
                 lRenderable.SetNumBuffersUsed(3);
-                lRenderable.SetFormat(rw::movie::VideoRenderable::VIDEOFORMAT_YV12);
                 lRenderable.SetDropFrameFlag(false);
+                lRenderable.SetFormat(rw::movie::VideoRenderable::VIDEOFORMAT_YV12);
                 lRenderable.SetReadyToRender(true);
                 lRenderable.SetStride(lYUVConfig.YStride, 0);
                 lRenderable.SetStride(lYUVConfig.UVStride, 1);
@@ -380,13 +378,12 @@ namespace CgsGraphics
                 lRenderable.SetData(reinterpret_cast<u8*>(lYUVConfig.YBuffer), 0);
                 lRenderable.SetData(reinterpret_cast<u8*>(lYUVConfig.UBuffer), 1);
                 lRenderable.SetData(reinterpret_cast<u8*>(lYUVConfig.VBuffer), 2);
-                lRenderable.SetSize(luHeight * lYUVConfig.YStride, 0);
-                const u32 luChromaSize = (luHeight * lYUVConfig.UVStride) >> 2;
-                lRenderable.SetSize(luChromaSize, 1);
-                lRenderable.SetSize(luChromaSize, 2);
+                lRenderable.SetSize(lRenderable.GetHeight() * lYUVConfig.YStride, 0);
+                lRenderable.SetSize(lRenderable.GetHeight() * lYUVConfig.UVStride / 4, 1);
+                lRenderable.SetSize(lRenderable.GetHeight() * lYUVConfig.UVStride / 4, 2);
 
                 mpRwVideoRenderer->Render(liRow, &lRenderable, liIndex == 0);
-                liRow += lrHeader.mHeight;
+                liRow += maVP6Headers[liIndex].mHeight;
             }
 
             if (!mbDroppingFrames)
@@ -529,30 +526,22 @@ namespace CgsGraphics
     void MoviePlayer::StartDecodes()
     {
         ChunkBuffer& lBuffer = mChunkBuffer;
+        s32 liIndex;
 
-        for (s32 liIndex = 0; liIndex < miNumVideos; ++liIndex)
+        for (liIndex = 0; liIndex < miNumVideos; ++liIndex)
         {
             CGS_ASSERT_AT(lBuffer.GetChunkId(liIndex)[0] == 'M', "lBuffer.GetChunkId(liIndex)[0] == 'M'", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 855);
-
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                const u32 luSize = lBuffer.GetChunkSize(liIndex);
-                *CgsDev::Log::gpDebugPrint << "Video chunk " << liIndex << " size: " << luSize << "\n";
-            }
-
-            const u32 luDataSize = lBuffer.GetChunkSize(liIndex) - sizeof(EacChunkDef);
+                *CgsDev::Log::gpDebugPrint << "Video chunk " << liIndex << " size: " << lBuffer.GetChunkSize(liIndex) << "\n";
             VP6_DecodeFrameToYUV_JOB(maVP6Decoders[liIndex], static_cast<char*>(lBuffer.GetChunkData(liIndex)),
-                                     luDataSize, maVP6Headers[liIndex].mWidth, maVP6Headers[liIndex].mHeight,
-                                     miCurrentFrame, DecodeCallback, 0, 0, 0);
+                                     lBuffer.GetChunkSize(liIndex) - sizeof(EacChunkDef), maVP6Headers[liIndex].mWidth,
+                                     maVP6Headers[liIndex].mHeight, miCurrentFrame, DecodeCallback, 0, 0, 0);
         }
 
-        for (s32 liIndex = 0; liIndex < miNumAudios; ++liIndex)
+        for (liIndex = 0; liIndex < miNumAudios; ++liIndex)
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                const u32 luSize = lBuffer.GetChunkSize(miNumVideos + liIndex);
-                *CgsDev::Log::gpDebugPrint << "Audio chunk " << liIndex << " size: " << luSize << "\n";
-            }
+                *CgsDev::Log::gpDebugPrint << "Audio chunk " << liIndex << " size: " << lBuffer.GetChunkSize(miNumVideos + liIndex) << "\n";
         }
 
         mbDecodingFrame = true;

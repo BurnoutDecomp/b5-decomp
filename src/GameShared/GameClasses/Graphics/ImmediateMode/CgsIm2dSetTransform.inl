@@ -17,4 +17,14 @@ void Im2dBase<V>::SetTransform(const Im2dTransform& lTransform)
     *lIterator.m_dest = lTransform.mColourScale;
 }
 
+// ARTIST 0x827EF668: the transform built from the origin, the right / up pair and the depth, with no colour change.
+template <typename V>
+void Im2dBase<V>::SetTransform(rw::math::vpu::Vector2 lOrigin, rw::math::vpu::Vector2 lRight, rw::math::vpu::Vector2 lUp, float lrZ)
+{
+    Im2dTransform lTransform;
+    lTransform.Construct(lOrigin, lRight, lUp, lrZ, rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f),
+                         rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+    SetTransform(lTransform);
+}
+
 #endif

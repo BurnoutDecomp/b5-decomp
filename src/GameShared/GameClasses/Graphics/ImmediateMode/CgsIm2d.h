@@ -19,6 +19,8 @@ namespace CgsGraphics
                        const void* const* lapPixelProgramBinary, const u32* lauPixelProgramSize,
                        s8 li8NumberPrograms);
         void SetTransform(const Im2dTransform& lTransform);
+        // DWARF CgsIm2d.h (Vector2, Vector2, Vector2, float), ARTIST 0x827EF668.
+        void SetTransform(rw::math::vpu::Vector2 lOrigin, rw::math::vpu::Vector2 lRight, rw::math::vpu::Vector2 lUp, float lrZ);
 
     protected:
         renderengine::ProgramVariableHandle maHandleOffsetXYZ[KI8_MAX_PROGRAMS];

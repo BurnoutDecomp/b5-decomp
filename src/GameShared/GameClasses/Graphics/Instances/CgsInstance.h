@@ -56,6 +56,8 @@
 
 namespace CgsGraphics
 {
+    const u32 KU_INSTANCE_DATA_VERSION_NUMBER = 1;   // DWARF CgsInstance.h:34
+
     struct Model;
 
     struct Instance
@@ -66,6 +68,8 @@ namespace CgsGraphics
         f32            mfMaxDrawDistanceSq;   // +0x0C
         Matrix44Affine mTransform;            // +0x10 (position = .Pos())
 
+        void FixUp(void* lpBaseAddress);
+        void FixDown(void* lpBaseAddress);
         Model* GetModel() const { return mpModel.Get(); }   // DWARF CgsInstance.h:72, header-inline
     };
 
@@ -78,8 +82,8 @@ namespace CgsGraphics
 
         // X360 0x827F9318 / 0x827F9478 -- the load-base relocation pair for the instance
         // buffer slot (FixUp also tripwires muVersionNumber == 1).
-        InstanceList* FixUp(int delta);
-        InstanceList* FixDown(int delta);
+        void FixUp(void* lpBaseAddress);
+        void FixDown(void* lpBaseAddress);
         Instance*     GetInstance(u32 luIndex) const;
 
         // DWARF CgsInstance.h:139, header-inline (no .cpp definition in any dump).

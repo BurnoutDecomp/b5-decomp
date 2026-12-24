@@ -442,7 +442,7 @@ void ImRendererBase::SetState(const renderengine::TextureState* lpTextureState)
 
 // ---- module statics (X360 .data home of this TU) --------------------------------------------------
 ImRendererBase*       ImRendererBase::mgpActiveRenderer        = 0;  // dword_83010F9C
-ImRendererBase::StateLibrary ImRendererBase::mgStateLibrary = {};
+ImRendererBase::StateLibrary ImRendererBase::mgStateLibrary;
 bool ImRendererBase::mgbStateLibraryConstructed = false;
 // mgpLastState / mgpLastTexture / mgbTextureStateDirty / mgbStateShadowingDisabled were second host
 // homes for dword_83010964 / dword_830109E8 / dword_83010968 / byte_83010907, all of which

@@ -170,8 +170,7 @@ struct ProgressionData
     // DriveThruManager::UnlockCarChallengeForCar walks the event-junction table.
     //   GetEventJunctionCount() -> muEventJunctionCount (count word +0x1C).
     //   GetEventJunction(i)     -> &mpaEventJunctions[i]  (base +0x18, 16-byte stride).
-    // Header-inline: ARTIST has no copy of either and expands both in GameStateModule::CheckForAllEventsOfATypeFound
-    // (0x82382348 `lwz 0x1c` ; 0x82382388 this header's line 410 ; 0x823823A0).
+    // Header-inline: ARTIST has no copy of either (the count: 0x82382348 `lwz 0x1c`; the junction: this header's line 386 below).
     u32 GetEventJunctionCount() const { return muEventJunctionCount; }
     const EventJunction* GetEventJunction(u32 luEventJunctionIndex) const
     {
@@ -179,11 +178,12 @@ struct ProgressionData
                       BRN_PROGRESSION_ARTIST_HEADER, 386);   // 0x823868F8, DriveThruManager::UnlockCarChallengeForCar
         return &GetEventJunctions()[luEventJunctionIndex];
     }
-    EventJunction* GetEventJunction(u32 luEventJunctionIndex)
+    // DWARF BrnProgressionData.h:99, header-inline: GameStateModule::CheckForAllEventsOfATypeFound carries its line 410 (0x82382388).
+    const RaceEventData* GetOfflineEvent(u32 luEventJunctionIndex) const
     {
         CGS_ASSERT_AT(luEventJunctionIndex < GetEventJunctionCount(), "luEventJunctionIndex < GetEventJunctionCount()",
                       BRN_PROGRESSION_ARTIST_HEADER, 410);
-        return &GetEventJunctions()[luEventJunctionIndex];
+        return GetEventJunctions()[luEventJunctionIndex].GetOfflineEvent();
     }
 
     // ---- Other X360-attested methods this header owns (bodies are separate TUs) ------------

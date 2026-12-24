@@ -1,3 +1,4 @@
+#include <algorithm>   // std::swap
 #include <cstring>
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialAnimation.h"
@@ -103,148 +104,94 @@ u32 ShaderConstantsExternal::FixUp(u8* lpBaseData)
 // =============================================================================================
 u32 ShaderConstantsExternal::FixUp(const renderengine::ProgramBuffer* lpVertexProgramBuffer)
 {
-    const renderengine::ProgramBufferData* const lpProgramData =
-        reinterpret_cast<const renderengine::ProgramBufferData*>(lpVertexProgramBuffer);
+    // DecFIGS CgsShaderConstants.cpp:977 (locals :979..:1065, PS3 lines :981..:1080).
+    u32 luDataSizeToDispatch = 0;
 
-    ShaderConstantTable& lrTable = CgsGraphics::mShaderConstantTable;
-
-    // ---- pass 1: bind each named constant to a table slot + a program register --------------
-    u32 luNumRegisters = 0;
-    for (u32 luConstant = 0; luConstant < muNumConstantsInstances; ++luConstant)
+    for (u32 lInstanceIndex = 0; lInstanceIndex < muNumConstantsInstances; ++lInstanceIndex)
     {
-        bool lbBound = false;
-        u32 luIndex = 0;
+        bool lbConstantHasBeenFound = false;
 
-        if (lrTable.mu8NumUsedConstants != 0)
+        for (u32 lConstantIndex = 0; lConstantIndex < CgsGraphics::mShaderConstantTable.mu8NumUsedConstants; ++lConstantIndex)
         {
-            // ARTIST 0x827ED970..0x827ED9EC: the name is reloaded from the block each pass; the table's
-            // name accessor (CgsShaderConstants.h:578/:580, inlined) asserts luIndex < mu8NumUsedConstants
-            // before every name read (0x827ED988, 0x827ED9FC).
-            for (; luIndex < lrTable.mu8NumUsedConstants; ++luIndex)
+            if (mppacNames[lInstanceIndex] != 0
+                && std::strcmp(CgsGraphics::mShaderConstantTable.GetShaderConstantName(lConstantIndex), mppacNames[lInstanceIndex]) == 0)
             {
-                if (mppacNames[luConstant] == 0)
-                    continue;
-
-                if (luIndex >= lrTable.mu8NumUsedConstants)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "luIndex < mu8NumUsedConstants",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                        0x244));
-                    CgsDev::Assert::EndAssert();
-                }
-                if (std::strcmp(lrTable.mapConstantNames[luIndex], mppacNames[luConstant]) != 0)
-                    continue;
-
-                if (luIndex >= lrTable.mu8NumUsedConstants)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "luIndex < mu8NumUsedConstants",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                        0x244));
-                    CgsDev::Assert::EndAssert();
-                }
                 if (renderengine::ProgramBuffer::GetVariableHandleByName(
-                        lpProgramData,
-                        reinterpret_cast<const u8*>(lrTable.mapConstantNames[luIndex]),
-                        &mpaProgramStateHandles[luConstant]) != 0)
+                        reinterpret_cast<const renderengine::ProgramBufferData*>(lpVertexProgramBuffer),
+                        reinterpret_cast<const u8*>(CgsGraphics::mShaderConstantTable.GetShaderConstantName(lConstantIndex)),
+                        &mpaProgramStateHandles[lInstanceIndex]))
                 {
-                    u32 luRegisterCount = mpaProgramStateHandles[luConstant].mu8RegisterCount;
+                    const ShaderConstantTable& lShaderTable = CgsGraphics::mShaderConstantTable;
+                    const ShaderConstantTableElement& lTableElement = lShaderTable.maConstants[lConstantIndex];
+                    u32 liNumConstants = mpaProgramStateHandles[lInstanceIndex].GetNumConstants();
 
-                    const ShaderConstantTableElement& lrElement = lrTable.maConstants[luIndex];
-                    if (lrElement.mu8NumEntries > 1u)
+                    if (lTableElement.GetNumEntries() > 1)
                     {
-                        luRegisterCount = static_cast<u32>(lrElement.mu8SizeInBytes
-                                                           * lrElement.mu8NumEntries) >> 4;
-                        mpaProgramStateHandles[luConstant].mu8RegisterCount =
-                            static_cast<u8>(luRegisterCount);
+                        const u32 liByteCount = lTableElement.GetSizeInBytes() * lTableElement.GetNumEntries();
+                        liNumConstants = ShaderConstantShadowing::DivideExact(liByteCount, 16u);
+                        mpaProgramStateHandles[lInstanceIndex].SetNumConstants(liNumConstants);
                     }
 
-                    lbBound = true;
-                    mppaConstantsInstanceData[luConstant] = luIndex;
-                    luNumRegisters += luRegisterCount;
+                    lbConstantHasBeenFound = true;
+                    mppaConstantsInstanceData[lInstanceIndex] = lConstantIndex;
+                    luDataSizeToDispatch += liNumConstants;
                 }
                 break;
             }
         }
 
-        if (!lbBound)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
-                                      CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Missing shader constant from table "
-                    << mppacNames[luConstant] << "\n";
-            CgsDev::Assert::FireAssert(
-                lStream.GetBuffer(),
-                CGS_ASSERT_LOCATION(CGS_ARTIST_CGSSHADERCONSTANTS_FILE,
-                0x3FE));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lbConstantHasBeenFound,
+            "Missing shader constant from table " << mppacNames[lInstanceIndex] << "\n",
+            CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 1022);
     }
 
-    // ---- pass 2: compact out the null-named instances ---------------------------------------
-    // ARTIST 0x827EDB68..0x827EDC7C tests the name twice (0x827EDB70, then again at 0x827EDC14 after the
-    // assert path's calls): the NULL-name assert is its own statement, the compaction a separate `if`.
-    u32 luWrite = 0;
-    for (u32 luConstant = 0; luConstant < muNumConstantsInstances; ++luConstant)
+    u32 lNewInstanceCount = 0;
+    for (u32 lInstanceIndex = 0; lInstanceIndex < muNumConstantsInstances; ++lInstanceIndex)
     {
-        if (mppacNames[luConstant] == 0)
+        CGS_ASSERT_STREAM_AT(mppacNames[lInstanceIndex] != 0,
+            "NULL shader constant name " << mppacNames[lInstanceIndex] << "\n",
+            CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 1036);
+        if (mppacNames[lInstanceIndex] != 0)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
-                                      CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "NULL shader constant name " << mppacNames[luConstant] << "\n";
-            CgsDev::Assert::FireAssert(
-                lStream.GetBuffer(),
-                CGS_ASSERT_LOCATION(CGS_ARTIST_CGSSHADERCONSTANTS_FILE,
-                0x40C));
-            CgsDev::Assert::EndAssert();
-        }
-
-        if (mppacNames[luConstant] != 0)
-        {
-            mppacNames[luWrite]                  = mppacNames[luConstant];
-            mppaConstantsInstanceData[luWrite]   = mppaConstantsInstanceData[luConstant];
-            mpaProgramStateHandles[luWrite]      = mpaProgramStateHandles[luConstant];
-            ++luWrite;
+            mppacNames[lNewInstanceCount] = mppacNames[lInstanceIndex];
+            mppaConstantsInstanceData[lNewInstanceCount] = mppaConstantsInstanceData[lInstanceIndex];
+            mpaProgramStateHandles[lNewInstanceCount] = mpaProgramStateHandles[lInstanceIndex];
+            ++lNewInstanceCount;
         }
     }
-    muNumConstantsInstances = luWrite;
+    muNumConstantsInstances = lNewInstanceCount;
 
-    // ---- pass 3: hoist InstancingMatrixArray (slot 6), then world (slot 0), to position 0 ----
-    // (Two independent searches, each a no-op when its slot is absent or already first.)
-    for (u32 luPass = 0; luPass < 2u; ++luPass)
+    // The instancing matrix array (table slot 6) comes first ...
+    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
     {
-        const u32 luWantedSlot = (luPass == 0) ? 6u : 0u;
-
-        u32 luFound = 0;
-        while (luFound < muNumConstantsInstances &&
-               mppaConstantsInstanceData[luFound] != luWantedSlot)
+        if (mppaConstantsInstanceData[luIndex] == 6)
         {
-            ++luFound;
+            if (luIndex != 0)
+            {
+                std::swap(mppacNames[0], mppacNames[luIndex]);
+                std::swap(mppaConstantsInstanceData[0], mppaConstantsInstanceData[luIndex]);
+                std::swap(mpaProgramStateHandles[0], mpaProgramStateHandles[luIndex]);
+            }
+            break;
         }
-        if (luFound == 0 || luFound >= muNumConstantsInstances)
-        {
-            continue;
-        }
-
-        const char* const lpcName = mppacNames[0];
-        mppacNames[0] = mppacNames[luFound];
-        mppacNames[luFound] = lpcName;
-
-        const u32 luIndex = mppaConstantsInstanceData[0];
-        mppaConstantsInstanceData[0] = mppaConstantsInstanceData[luFound];
-        mppaConstantsInstanceData[luFound] = luIndex;
-
-        const renderengine::ProgramVariableHandle lHandle = mpaProgramStateHandles[0];
-        mpaProgramStateHandles[0] = mpaProgramStateHandles[luFound];
-        mpaProgramStateHandles[luFound] = lHandle;
     }
 
-    return luNumRegisters;
+    // ... or else the world matrix (table slot 0).
+    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
+    {
+        if (mppaConstantsInstanceData[luIndex] == 0)
+        {
+            if (luIndex != 0)
+            {
+                std::swap(mppacNames[0], mppacNames[luIndex]);
+                std::swap(mppaConstantsInstanceData[0], mppaConstantsInstanceData[luIndex]);
+                std::swap(mpaProgramStateHandles[0], mpaProgramStateHandles[luIndex]);
+            }
+            break;
+        }
+    }
+
+    return luDataSizeToDispatch;
 }
 
 // CgsShaderConstants.cpp:1274
@@ -430,32 +377,21 @@ u32 ShaderConstantsCPU::FixUp(u8* lpBaseData)
 //   * each constant's NUL-terminated name, 4-byte aligned.
 u32 ShaderConstantsCPU::GetSizeOf(u32 luCurrentSize) const
 {
-    const u32 luNum = muNumConstantsInstances;
-
-    u32 luAlignedHeader = (((luNum + 4) * 4 + luCurrentSize + 15) & 0xFFFFFFF0u) - luCurrentSize;
-    if (luNum != 0)
+    // PS3 lines :214..:233 (one statement each; the first loop adds a Vector4 per constant).
+    u32 lTotalSize = (muNumConstantsInstances + 4) * 4;
+    lTotalSize = ((lTotalSize + luCurrentSize + 15) & ~15u) - luCurrentSize;
+    for (u32 lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)
     {
-        luAlignedHeader += 16 * luNum;
+        lTotalSize += 16;
     }
 
-    u32 luTotalSize = 4 * luNum + luAlignedHeader;
-
-    if (luNum != 0)
+    lTotalSize += muNumConstantsInstances * 4;
+    for (u32 lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)
     {
-        const char* const* lppName = mppacNames;
-        u32 luRemaining = luNum;
-        do
-        {
-            const u32 luNameLen = static_cast<u32>(std::strlen(*lppName));
-            luTotalSize += (luNameLen + 4) & 0xFFFFFFFCu;
-
-            --luRemaining;
-            ++lppName;
-        }
-        while (luRemaining != 0);
+        lTotalSize += (static_cast<u32>(std::strlen(mppacNames[lIndex])) + 4) & ~3u;
     }
 
-    return luTotalSize;
+    return lTotalSize;
 }
 
 // CgsShaderConstants.cpp / X360 @ 0x827E99F8 (DWARF: CgsShaderConstants.h:1043)

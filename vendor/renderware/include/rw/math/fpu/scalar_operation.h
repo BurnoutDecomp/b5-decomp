@@ -154,6 +154,7 @@ namespace fpu
     // CollisionEffect::ProcessUpdate 0x826BD0F8..0x826BD13C (the lane to a float, `fsqrts`, splatted again).
     template <class T> inline T Sqrt(T lValue) { return T(__fsqrts(static_cast<float>(lValue))); }
     template <> inline float Sqrt<float>(float lfValue) { return __fsqrts(lfValue); }
+    template <> inline double Sqrt<double>(double lfValue) { return __fsqrt(lfValue); }   // ARTIST Camera::LookAt 0x827F958C
 
     // Platform trig (radians).
     inline float Cos(float lfRadians) { return std::cos(lfRadians); }

@@ -146,47 +146,86 @@ namespace CgsGraphics
     // ARTIST 0x827EAE48. The movie shader unpacks the three planes from the
     // texture channels, so the CPU writes the planes without converting to RGB.
     void MovieVideoRenderer::EncodeYuvOntoRgbaTexture(rw::movie::VideoRenderable* lpVideoRenderable,
-                                                     u32* lpPixels)
+                                                     u32* lpuRgbaPixelData)
     {
         typedef rw::movie::VideoRenderable VideoRenderable;
         CGS_ASSERT_AT(lpVideoRenderable, "lpVideoRenderable", CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 241);
-        const VideoRenderable::VideoFormat leFormat = lpVideoRenderable->GetFormat();
-        CGS_ASSERT_AT(leFormat == VideoRenderable::VIDEOFORMAT_YV12 ||
-                   leFormat == VideoRenderable::VIDEOFORMAT_YV12_BORDER48,
-                   "lpVideoRenderable->GetFormat()", CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 245);
+        CGS_ASSERT_AT(lpVideoRenderable->GetFormat() == VideoRenderable::VIDEOFORMAT_YV12 ||
+                   lpVideoRenderable->GetFormat() == VideoRenderable::VIDEOFORMAT_YV12_BORDER48,
+                   "lpVideoRenderable->GetFormat()==rw::movie::VideoRenderable::VIDEOFORMAT_YV12 || lpVideoRenderable->GetFormat()==rw::movie::VideoRenderable::VIDEOFORMAT_YV12_BORDER48", CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 245);
         CGS_ASSERT_AT(lpVideoRenderable->GetNumBuffersUsed() == 3,
                    "lpVideoRenderable->GetNumBuffersUsed() == 3", CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 247);
 
         u32 laBufSizes[3];
         VideoRenderable::GetDataBufSizes(lpVideoRenderable->GetWidth(), lpVideoRenderable->GetHeight(),
-                                        leFormat, lpVideoRenderable->GetNumBuffersUsed(), laBufSizes);
+                                        lpVideoRenderable->GetFormat(), lpVideoRenderable->GetNumBuffersUsed(), laBufSizes);
         CGS_ASSERT_AT(laBufSizes[0] == 4 * laBufSizes[1] && laBufSizes[0] == 4 * laBufSizes[2],
                    "laBufSizes[0] == 4 * laBufSizes[1] && laBufSizes[0] == 4 * laBufSizes[2]", CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 265);
+
+        const u8* lpu8Y = lpVideoRenderable->GetData(0);
+        const u8* lpu8Cb = lpVideoRenderable->GetData(1);
+        const u8* lpu8Cr = lpVideoRenderable->GetData(2);
 
         const u32 KU_PIXELS_PER_LOOP = 8;
         CGS_ASSERT_AT(lpVideoRenderable->GetWidth() % KU_PIXELS_PER_LOOP == 0,
                    "lpVideoRenderable->GetWidth() % KU_PIXELS_PER_LOOP == 0", CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 274);
 
-        const u8* lpLuma = lpVideoRenderable->GetData(0);
-        const u8* lpChroma0 = lpVideoRenderable->GetData(1);
-        const u8* lpChroma1 = lpVideoRenderable->GetData(2);
-        for (u32 luRow = 0; luRow < lpVideoRenderable->GetHeight(); ++luRow)
+        // DecFIGS CgsMovieVideoRenderer.cpp:276..:360.
+        for (u32 luLineIndex = 0; luLineIndex < lpVideoRenderable->GetHeight(); ++luLineIndex)
         {
-            for (u32 luPixel = 0; luPixel < lpVideoRenderable->GetWidth(); luPixel += KU_PIXELS_PER_LOOP)
+            const u8* lpu8YTemp = lpu8Y;
+            const u8* lpu8CbTemp = lpu8Cb;
+            const u8* lpu8CrTemp = lpu8Cr;
+            for (u32 luPixelIndex = 0; luPixelIndex < lpVideoRenderable->GetWidth(); luPixelIndex += KU_PIXELS_PER_LOOP)
             {
-                for (u32 i = 0; i < KU_PIXELS_PER_LOOP; ++i)
-                {
-                    const u32 luX = luPixel + i;
-                    *lpPixels++ = (static_cast<u32>(lpLuma[luX]) << 16)
-                                | (static_cast<u32>(lpChroma0[luX / 2]) << 8)
-                                | lpChroma1[luX / 2];
-                }
+                const u8 luY0 = lpu8YTemp[0];
+                const u8 luY1 = lpu8YTemp[1];
+                const u8 luY2 = lpu8YTemp[2];
+                const u8 luY3 = lpu8YTemp[3];
+                const u8 luY4 = lpu8YTemp[4];
+                const u8 luY5 = lpu8YTemp[5];
+                const u8 luY6 = lpu8YTemp[6];
+                const u8 luY7 = lpu8YTemp[7];
+
+                const u8 luCb0 = lpu8CbTemp[0];
+                const u8 luCb1 = lpu8CbTemp[1];
+                const u8 luCb2 = lpu8CbTemp[2];
+                const u8 luCb3 = lpu8CbTemp[3];
+
+                const u8 luCr0 = lpu8CrTemp[0];
+                const u8 luCr1 = lpu8CrTemp[1];
+                const u8 luCr2 = lpu8CrTemp[2];
+                const u8 luCr3 = lpu8CrTemp[3];
+
+                const u32 luEncodedYuvPixelPair0 = (luY0 << 16) | (luCb0 << 8) | luCr0;
+                const u32 luEncodedYuvPixelPair1 = (luY1 << 16) | (luCb0 << 8) | luCr0;
+                const u32 luEncodedYuvPixelPair2 = (luY2 << 16) | (luCb1 << 8) | luCr1;
+                const u32 luEncodedYuvPixelPair3 = (luY3 << 16) | (luCb1 << 8) | luCr1;
+                const u32 luEncodedYuvPixelPair4 = (luY4 << 16) | (luCb2 << 8) | luCr2;
+                const u32 luEncodedYuvPixelPair5 = (luY5 << 16) | (luCb2 << 8) | luCr2;
+                const u32 luEncodedYuvPixelPair6 = (luY6 << 16) | (luCb3 << 8) | luCr3;
+                const u32 luEncodedYuvPixelPair7 = (luY7 << 16) | (luCb3 << 8) | luCr3;
+
+                lpuRgbaPixelData[0] = luEncodedYuvPixelPair0;
+                lpuRgbaPixelData[1] = luEncodedYuvPixelPair1;
+                lpuRgbaPixelData[2] = luEncodedYuvPixelPair2;
+                lpuRgbaPixelData[3] = luEncodedYuvPixelPair3;
+                lpuRgbaPixelData[4] = luEncodedYuvPixelPair4;
+                lpuRgbaPixelData[5] = luEncodedYuvPixelPair5;
+                lpuRgbaPixelData[6] = luEncodedYuvPixelPair6;
+                lpuRgbaPixelData[7] = luEncodedYuvPixelPair7;
+
+                lpu8YTemp += 8;
+                lpu8CbTemp += 4;
+                lpu8CrTemp += 4;
+                lpuRgbaPixelData += 8;
             }
-            lpLuma += static_cast<s32>(lpVideoRenderable->GetStride(0));
-            if (luRow & 1)
+
+            lpu8Y += lpVideoRenderable->GetStride(0);
+            if (luLineIndex & 1)
             {
-                lpChroma0 += static_cast<s32>(lpVideoRenderable->GetStride(1));
-                lpChroma1 += static_cast<s32>(lpVideoRenderable->GetStride(2));
+                lpu8Cb += lpVideoRenderable->GetStride(1);
+                lpu8Cr += lpVideoRenderable->GetStride(2);
             }
         }
     }

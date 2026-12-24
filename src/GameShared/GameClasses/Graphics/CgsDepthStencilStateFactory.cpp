@@ -17,7 +17,7 @@
 // file could name a slot -- and why BrnPostFx.cpp carried an invented
 // `gpPostFxDepthStencilState` extern for saDepthStencilStates[1]. The enum that indexes
 // it moved to the header for the same reason. Nothing about the values changes.
-renderengine::DepthStencilState* CgsDepthStencilStateFactory::saDepthStencilStates[E_FACTORY_DEPTH_STENCIL_STATE_COUNT] = {};
+renderengine::DepthStencilState* CgsDepthStencilStateFactory::saDepthStencilStates[E_FACTORY_DEPTH_STENCIL_STATE_COUNT];
 
 // Build the 5 depth/stencil states into saDepthStencilStates, asserting
 // each slot came back non-null. Every state shares the same fixed parameter block; only

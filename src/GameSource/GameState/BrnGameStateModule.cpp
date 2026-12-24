@@ -3911,7 +3911,7 @@ void GameStateModule::CheckForAllEventsOfATypeFound(const BrnProgression::Profil
 
     for (u32 luEventIndex = 0; luEventIndex < lpProgressionData->GetEventJunctionCount(); ++luEventIndex)
     {
-        if (lpProgressionData->GetEventJunction(luEventIndex)->GetOfflineEvent()->GetMode() == leModeType)
+        if (lpProgressionData->GetOfflineEvent(luEventIndex)->GetMode() == leModeType)
         {
             ++luEventCountForSearchingType;
             if (lpProfile->GetEvent(luEventIndex)->IsFlagSet(BrnProgression::ProfileEvent::E_FLAG_DISCOVERED) == true)   // 0x823823E8 cmplwi 1

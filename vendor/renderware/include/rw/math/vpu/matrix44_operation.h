@@ -47,26 +47,48 @@ namespace vpu
     // vspltw128 broadcast of each source lane plus a vmaddfp cascade over the projection's four
     // rows, with the translation row seeded from projection.wAxis (`vmaddfp v5, v4, v2, v0` at
     // 0x823F8A84 == view.wAxis.x * projection.xAxis + projection.wAxis).
-    inline Matrix44 Mult(const Matrix44Affine& lrAffine, const Matrix44& lrMatrix)
+    // The body is rwmath's (DecFIGS matrix44_operation_platform_inline.h:94..:122, the lines the PS3 expands in
+    // CgsGraphics::Camera::UpdateViewProjectionMatrix): one lane splatted from all four rows, then the four multiplies, per lane, as in
+    // Mult(Matrix44Affine, Matrix44Affine). Xenon multiplies where the PPU adds zero (ARTIST 0x827E7070, 0x827E707C, 0x827E7088).
+    inline Matrix44 Mult(const Matrix44Affine m, const Matrix44 b)
     {
-        Matrix44 lResult;
-        const __vector4 lvRow0 = lrMatrix.xAxis.mV;
-        const __vector4 lvRow1 = lrMatrix.yAxis.mV;
-        const __vector4 lvRow2 = lrMatrix.zAxis.mV;
-        const __vector4 lvRow3 = lrMatrix.wAxis.mV;
-        __vector4 lvResult = __vmulfp(__vspltw(lrAffine.xAxis.mV, 0), lvRow0);
-        lvResult = __vmaddfp(__vspltw(lrAffine.xAxis.mV, 1), lvRow1, lvResult);
-        lResult.xAxis.mV = __vmaddfp(__vspltw(lrAffine.xAxis.mV, 2), lvRow2, lvResult);
-        lvResult = __vmulfp(__vspltw(lrAffine.yAxis.mV, 0), lvRow0);
-        lvResult = __vmaddfp(__vspltw(lrAffine.yAxis.mV, 1), lvRow1, lvResult);
-        lResult.yAxis.mV = __vmaddfp(__vspltw(lrAffine.yAxis.mV, 2), lvRow2, lvResult);
-        lvResult = __vmulfp(__vspltw(lrAffine.zAxis.mV, 0), lvRow0);
-        lvResult = __vmaddfp(__vspltw(lrAffine.zAxis.mV, 1), lvRow1, lvResult);
-        lResult.zAxis.mV = __vmaddfp(__vspltw(lrAffine.zAxis.mV, 2), lvRow2, lvResult);
-        lvResult = __vmaddfp(__vspltw(lrAffine.wAxis.mV, 0), lvRow0, lvRow3);
-        lvResult = __vmaddfp(__vspltw(lrAffine.wAxis.mV, 1), lvRow1, lvResult);
-        lResult.wAxis.mV = __vmaddfp(__vspltw(lrAffine.wAxis.mV, 2), lvRow2, lvResult);
-        return lResult;
+        VectorIntrinsic sp0, sp1, sp2, sp3;
+        VectorIntrinsic ma0, ma1, ma2, ma3;
+        VectorIntrinsic bx = b.xAxis.mV;
+        VectorIntrinsic by = b.yAxis.mV;
+        VectorIntrinsic bz = b.zAxis.mV;
+
+        sp0 = __vspltw(m.xAxis.mV, 0);
+        sp1 = __vspltw(m.yAxis.mV, 0);
+        sp2 = __vspltw(m.zAxis.mV, 0);
+        sp3 = __vspltw(m.wAxis.mV, 0);
+
+        ma0 = __vmulfp(sp0, bx);
+        ma1 = __vmulfp(sp1, bx);
+        ma2 = __vmulfp(sp2, bx);
+        ma3 = __vmaddfp(sp3, bx, b.wAxis.mV);
+
+        sp0 = __vspltw(m.xAxis.mV, 1);
+        sp1 = __vspltw(m.yAxis.mV, 1);
+        sp2 = __vspltw(m.zAxis.mV, 1);
+        sp3 = __vspltw(m.wAxis.mV, 1);
+
+        ma0 = __vmaddfp(sp0, by, ma0);
+        ma1 = __vmaddfp(sp1, by, ma1);
+        ma2 = __vmaddfp(sp2, by, ma2);
+        ma3 = __vmaddfp(sp3, by, ma3);
+
+        sp0 = __vspltw(m.xAxis.mV, 2);
+        sp1 = __vspltw(m.yAxis.mV, 2);
+        sp2 = __vspltw(m.zAxis.mV, 2);
+        sp3 = __vspltw(m.wAxis.mV, 2);
+
+        sp0 = __vmaddfp(sp0, bz, ma0);
+        sp1 = __vmaddfp(sp1, bz, ma1);
+        sp2 = __vmaddfp(sp2, bz, ma2);
+        sp3 = __vmaddfp(sp3, bz, ma3);
+
+        return Matrix44(Vector4(sp0), Vector4(sp1), Vector4(sp2), Vector4(sp3));
     }
     inline Matrix44 operator*(const Matrix44Affine& lrAffine, const Matrix44& lrMatrix)
     {

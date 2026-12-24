@@ -847,8 +847,8 @@ void SetMaskAspectCorrectionMatrix(GuiCache*)
 {
     const Matrix33 lSpace = MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f));
     const rw::math::fpu::Matrix33Template<float>& a = CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix();
-    gs33MaskAspectCorrectionMatrix = Matrix33(a.mRow0X, a.mRow0Y, a.mRow0Z,
-        a.mRow1X, a.mRow1Y, a.mRow1Z, a.mRow2X, a.mRow2Y, a.mRow2Z);
+    gs33MaskAspectCorrectionMatrix = Matrix33(a.GetX().X(), a.GetX().Y(), a.GetX().Z(),
+        a.GetY().X(), a.GetY().Y(), a.GetY().Z(), a.GetZ().X(), a.GetZ().Y(), a.GetZ().Z());
     gs33MaskSpace = lSpace * gs33MaskAspectCorrectionMatrix;
 }
 

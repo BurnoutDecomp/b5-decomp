@@ -61,9 +61,18 @@ void ICPUShader::SetShaderConstant(const CgsGraphics::MaterialAssembly* lMateria
             lpMaterialTechnique->GetVertexShaderConstantsHandles() + luIndex2;
         if (lpMaterialConsts->mpauNamesHash[lpShaderConstantHandle->muValueIndex] == lConstantNameHash)
         {
-            // ARTIST 0x827E9788-0x827E97F8 writes these vertex registers and marks their dirty range.
-            D3DDevice_SetVertexShaderConstantF(gpD3DDevice, lpShaderConstantHandle->muProgramIndex,
-                                              lValue.mV.v, lpShaderConstantHandle->muNumConstants);
+            // ARTIST 0x827E9788-0x827E97F8 marks the register range dirty, then copies the vectors into the device's
+            // constant block (+0x780 + 16 * register) one lvx128 / stvx128 at a time.
+            D3DVECTOR4* lpConstants;
+            D3DDevice_BeginVertexShaderConstantF1(gpD3DDevice, lpShaderConstantHandle->muProgramIndex,
+                                                  &lpConstants, lpShaderConstantHandle->muNumConstants);
+            u32 luConstant = 0;
+            do
+            {
+                *reinterpret_cast<Vector4*>(lpConstants) = (&lValue)[luConstant];
+                ++luConstant;
+                ++lpConstants;
+            } while (luConstant < lpShaderConstantHandle->muNumConstants);
             return;
         }
     }

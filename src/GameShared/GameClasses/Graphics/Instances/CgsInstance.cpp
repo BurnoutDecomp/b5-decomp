@@ -1,5 +1,7 @@
 #include "GameShared/GameClasses/Graphics/Instances/CgsInstance.h"
 
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed version assert
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT (GetInstance bounds check)
 #define CGS_ARTIST_CGSINSTANCE_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/Instances/CgsInstance.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -7,7 +9,7 @@
 //   CgsGraphics::InstanceList::FixDown     @ 0x827F9478 (inverse load-time fix-up)
 //   CgsGraphics::InstanceList::GetInstance @ 0x822A3D90 (indexed element accessor)
 // Behaviour-faithful to the X360 pseudocode / asm. FixUp rebases the instance buffer
-// slot up by `delta` (only when non-zero) and tripwires the data version; FixDown is
+// slot up by the base address (only when non-zero) and tripwires the data version; FixDown is
 // its inverse and additionally clears each instance's leading model handle (the model
 // pointers are re-supplied by the bundle's import table on the way back in).
 //
@@ -20,31 +22,40 @@ namespace CgsGraphics
     // X360 on-disk stride 80 == sizeof(Instance) (pinned by the header's static_assert).
     static const u32 kInstanceStride = sizeof(Instance);
 
-    // X360 0x827F9318. `if (*this) *this += delta;` then the version tripwire
-    // ("Instance data version mismatch. Code version = " ... the X360 streams both
-    // versions through StrStream; CGS_ASSERT carries the static lead text).
-    InstanceList* InstanceList::FixUp(int delta)
+    // DecFIGS CgsInstance.cpp:85. The PS3 body is a bare return; the list's loop over it leaves no code in ARTIST.
+    void Instance::FixUp(void* /*lpBaseAddress*/)
     {
-        if (mpaInstances)
-        {
-            // The buffer slot is a 4-byte relocation word (header note): the rebase is u32 arithmetic (ARTIST 0x827F9318).
-            mpaInstances = reinterpret_cast<Instance*>(reinterpret_cast<uintptr_t>(mpaInstances) + static_cast<u32>(delta));
-        }
-        CGS_ASSERT_AT(muVersionNumber == 1, "Instance data version mismatch. Code version = ", CGS_ARTIST_CGSINSTANCE_FILE, 166);
-        return this;
     }
 
-    InstanceList* InstanceList::FixDown(int delta)
+    // DecFIGS CgsInstance.cpp:101; ARTIST 0x827F94A4 clears the model word of each element.
+    void Instance::FixDown(void* /*lpBaseAddress*/)
+    {
+        mpModel.muSlot = 0;
+    }
+
+    // DecFIGS CgsInstance.cpp:152 (PS3 lines :155..:167), ARTIST 0x827F9318.
+    void InstanceList::FixUp(void* lpBaseAddress)
     {
         if (mpaInstances)
         {
-            for (u32 i = 0; i < muArraySize; ++i)
-                // Each element's leading model word is cleared (ARTIST 0x827F9478): the element address is u32 arithmetic on the slot.
-                *reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(mpaInstances) + i * kInstanceStride) = 0;
-            // u32 rebase of the 4-byte slot, as FixUp (ARTIST 0x827F9478).
-            mpaInstances = reinterpret_cast<Instance*>(reinterpret_cast<uintptr_t>(mpaInstances) - static_cast<u32>(delta));
+            mpaInstances = rw::RwPtrAddBasePtr<Instance>(mpaInstances, lpBaseAddress);
+            for (u32 luCount = 0; luCount < muArraySize; ++luCount)
+                mpaInstances[luCount].FixUp(lpBaseAddress);
         }
-        return this;
+        CGS_ASSERT_STREAM_AT(muVersionNumber == KU_INSTANCE_DATA_VERSION_NUMBER,
+            "Instance data version mismatch. Code version = " << KU_INSTANCE_DATA_VERSION_NUMBER
+                << " Data version = " << muVersionNumber, CGS_ARTIST_CGSINSTANCE_FILE, 166);
+    }
+
+    // DecFIGS CgsInstance.cpp:179 (PS3 lines :181..:190), ARTIST 0x827F9478.
+    void InstanceList::FixDown(void* lpBaseAddress)
+    {
+        if (mpaInstances)
+        {
+            for (u32 luCount = 0; luCount < muArraySize; ++luCount)
+                mpaInstances[luCount].FixDown(lpBaseAddress);
+            mpaInstances = rw::RwPtrSubtractBasePtr<Instance>(mpaInstances, lpBaseAddress);
+        }
     }
 
     // GetInstance @ 0x822A3D90. Bounds-checks the index against muArraySize (a1[1],

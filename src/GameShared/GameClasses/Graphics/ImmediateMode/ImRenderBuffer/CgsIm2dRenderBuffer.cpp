@@ -25,104 +25,157 @@
 namespace CgsGraphics
 {
 
-    // ARTIST827F9BA0: walk the frozen stream and issue each native command.
-    void Im2dRenderBuffer::Dispatch(Im2d* lpRenderer) const
+    // DecFIGS CgsIm2dRenderBuffer.cpp:38 (one lpCommand per case, :59..:187), ARTIST 0x827F9BA0.
+    void Im2dRenderBuffer::Dispatch(Im2d* lpImRenderer) const
     {
-        if (!mpDispatchBuffer->muCommandBufferWritePos) return;
-        const u8* const lpBase = mpDispatchBuffer->mpu8CommandBuffer;
-        if (!lpBase) return;
-        u32 luPos = 0;
-        while (luPos < mpDispatchBuffer->muCommandBufferWritePos)
+        const ImCommand* lpCurrentCommand = GetFirstCommand();
+        while (lpCurrentCommand != 0)
         {
-            const ImCommand* lpCommand = reinterpret_cast<const ImCommand*>(lpBase + luPos);
-            switch (lpCommand->muType)
+            switch (lpCurrentCommand->muType)
             {
-            case 0: lpRenderer->BeginRendering(); break;
-            case 1: lpRenderer->EndRendering(); break;
+            case 0:
+                lpImRenderer->BeginRendering();
+                break;
+            case 1:
+                lpImRenderer->EndRendering();
+                break;
             case 2:
             {
-                const ImCommandRenderPrimitives<Basic2dColouredTexturedVertex>* p = static_cast<const ImCommandRenderPrimitives<Basic2dColouredTexturedVertex>*>(lpCommand);
-                lpRenderer->Render(p->mePrimitiveType, p->mpVertices, p->muNumVertices); break;
+                const ImCommandRenderPrimitives<Basic2dColouredTexturedVertex>* lpCommand = static_cast<const ImCommandRenderPrimitives<Basic2dColouredTexturedVertex>*>(lpCurrentCommand);
+                lpImRenderer->Render(lpCommand->mePrimitiveType, lpCommand->mpVertices, lpCommand->muNumVertices);
+                break;
             }
-            case 3: lpRenderer->SetState(static_cast<const ImCommandSetStateBlend*>(lpCommand)->mpBlendState); break;
-            case 4: lpRenderer->SetState(static_cast<const ImCommandSetStateDepthStencil*>(lpCommand)->mpDepthStencilState); break;
+            case 3:
+            {
+                const ImCommandSetStateBlend* lpCommand = static_cast<const ImCommandSetStateBlend*>(lpCurrentCommand);
+                lpImRenderer->SetState(lpCommand->mpBlendState);
+                break;
+            }
+            case 4:
+            {
+                const ImCommandSetStateDepthStencil* lpCommand = static_cast<const ImCommandSetStateDepthStencil*>(lpCurrentCommand);
+                lpImRenderer->SetState(lpCommand->mpDepthStencilState);
+                break;
+            }
             case 5:
             {
-                const ImCommandSetStateDepthStencilStencilRef* p = static_cast<const ImCommandSetStateDepthStencilStencilRef*>(lpCommand);
-                lpRenderer->SetState(p->mpDepthStencilState, p->muStencilRef); break;
+                const ImCommandSetStateDepthStencilStencilRef* lpCommand = static_cast<const ImCommandSetStateDepthStencilStencilRef*>(lpCurrentCommand);
+                lpImRenderer->SetState(lpCommand->mpDepthStencilState, lpCommand->muStencilRef);
+                break;
             }
-            case 6: lpRenderer->SetState(static_cast<const ImCommandSetStateRasterizer*>(lpCommand)->mpRasterizerState); break;
-            case 7: lpRenderer->SetState(static_cast<const ImCommandSetStateRenderTarget*>(lpCommand)->mpRenderTargetState); break;
-            case 8: lpRenderer->SetState(static_cast<const ImCommandSetStateSampler*>(lpCommand)->mpSamplerState); break;
-            case 9: lpRenderer->SetState(static_cast<const ImCommandSetStateTexture*>(lpCommand)->mpTextureState); break;
-            case 10: lpRenderer->SetTexture(static_cast<const ImCommandSetTexture*>(lpCommand)->mpTexture); break;
-            // DecFIGS CgsIm2dRenderBuffer.cpp:115-187 and ARTIST 0x827F9D40-0x827F9F18
-            // place transforms and masks before the viewport and clear cases.
-            case 16: lpRenderer->SetTransform(static_cast<const ImCommandSetTransform*>(lpCommand)->mTransform); break;
+            case 6:
+            {
+                const ImCommandSetStateRasterizer* lpCommand = static_cast<const ImCommandSetStateRasterizer*>(lpCurrentCommand);
+                lpImRenderer->SetState(lpCommand->mpRasterizerState);
+                break;
+            }
+            case 7:
+            {
+                const ImCommandSetStateRenderTarget* lpCommand = static_cast<const ImCommandSetStateRenderTarget*>(lpCurrentCommand);
+                lpImRenderer->SetState(lpCommand->mpRenderTargetState);
+                break;
+            }
+            case 8:
+            {
+                const ImCommandSetStateSampler* lpCommand = static_cast<const ImCommandSetStateSampler*>(lpCurrentCommand);
+                lpImRenderer->SetState(lpCommand->mpSamplerState);
+                break;
+            }
+            case 9:
+            {
+                const ImCommandSetStateTexture* lpCommand = static_cast<const ImCommandSetStateTexture*>(lpCurrentCommand);
+                lpImRenderer->SetState(lpCommand->mpTextureState);
+                break;
+            }
+            case 10:
+            {
+                const ImCommandSetTexture* lpCommand = static_cast<const ImCommandSetTexture*>(lpCurrentCommand);
+                lpImRenderer->SetTexture(lpCommand->mpTexture);
+                break;
+            }
+            case 16:
+            {
+                const ImCommandSetTransform* lpCommand = static_cast<const ImCommandSetTransform*>(lpCurrentCommand);
+                lpImRenderer->SetTransform(lpCommand->mTransform);
+                break;
+            }
             case 17:
             {
-                const ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex>* p = static_cast<const ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex>*>(lpCommand);
-                lpRenderer->PushMask(const_cast<renderengine::TextureState*>(p->mpTextureState), 0, p->mpVertices); break;
+                const ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex>* lpCommand = static_cast<const ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex>*>(lpCurrentCommand);
+                lpImRenderer->PushMask(const_cast<renderengine::TextureState*>(lpCommand->mpTextureState), 0, lpCommand->mpVertices);
+                break;
             }
             case 18:
             {
-                const ImCommandPushMaskTexture<Basic2dColouredTexturedVertex>* p = static_cast<const ImCommandPushMaskTexture<Basic2dColouredTexturedVertex>*>(lpCommand);
-                lpRenderer->PushMask(0, p->mpTexture, p->mpVertices); break;
+                const ImCommandPushMaskTexture<Basic2dColouredTexturedVertex>* lpCommand = static_cast<const ImCommandPushMaskTexture<Basic2dColouredTexturedVertex>*>(lpCurrentCommand);
+                lpImRenderer->PushMask(0, lpCommand->mpTexture, lpCommand->mpVertices);
+                break;
             }
-            case 19: lpRenderer->PopMask(); break;
+            case 19:
+                lpImRenderer->PopMask();
+                break;
             case 20:
             {
-                const ImCommandSetTransformBasic* p = static_cast<const ImCommandSetTransformBasic*>(lpCommand);
-                Im2dTransform t;
-                t.mOriginXYZ.Set(p->mOrigin.mV.x, p->mOrigin.mV.y, p->mfZ, 0.0f);
-                t.mRightUp.Set(p->mRight.mV.x, p->mRight.mV.y, p->mUp.mV.x, p->mUp.mV.y);
-                t.mColourShift.SetZero(); t.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
-                lpRenderer->SetTransform(t); break;
+                const ImCommandSetTransformBasic* lpCommand = static_cast<const ImCommandSetTransformBasic*>(lpCurrentCommand);
+                lpImRenderer->SetTransform(lpCommand->mOrigin, lpCommand->mRight, lpCommand->mUp, lpCommand->mfZ);
+                break;
             }
             case 21:
             {
-                const ImCommandPushBoostBarColours* p = static_cast<const ImCommandPushBoostBarColours*>(lpCommand);
-                lpRenderer->PushBoostBarColours(p->mv3OuterColour, p->mv3InnerColour); break;
+                const ImCommandPushBoostBarColours* lpCommand = static_cast<const ImCommandPushBoostBarColours*>(lpCurrentCommand);
+                lpImRenderer->PushBoostBarColours(lpCommand->mv3OuterColour, lpCommand->mv3InnerColour);
+                break;
             }
             case 11:
             {
-                const ImCommandSetViewport* p = static_cast<const ImCommandSetViewport*>(lpCommand);
-                D3DVIEWPORTF9 v;
-                v.X = static_cast<float>(p->mu32StartPosX); v.Y = static_cast<float>(p->mu32StartPosY);
-                v.Width = static_cast<float>(p->mu32Width); v.Height = static_cast<float>(p->mu32Height);
-                v.MinZ = 0.0f; v.MaxZ = 1.0f; v.Flags = 0;
-                D3DDevice_SetViewportF(gpD3DDevice, &v); break;
+                const ImCommandSetViewport* lpCommand = static_cast<const ImCommandSetViewport*>(lpCurrentCommand);
+                renderengine::ViewportParameters lViewportParams;
+                lViewportParams.SetRectangle(lpCommand->mu32StartPosX, lpCommand->mu32StartPosY, lpCommand->mu32Width, lpCommand->mu32Height);
+                D3DDevice_SetViewportF(gpD3DDevice, &lViewportParams);
+                break;
             }
             case 12:
             {
-                const ImCommandSetScissor* p = static_cast<const ImCommandSetScissor*>(lpCommand);
-                RECT r; r.left = p->mu32StartPosX; r.top = p->mu32StartPosY;
-                r.right = p->mu32StartPosX + p->mu32Width; r.bottom = p->mu32StartPosY + p->mu32Height;
-                D3DDevice_SetScissorRect(gpD3DDevice, &r); break;
+                const ImCommandSetScissor* lpCommand = static_cast<const ImCommandSetScissor*>(lpCurrentCommand);
+                renderengine::ScissorRectParameters lScissorParams;
+                lScissorParams.SetRectangle(lpCommand->mu32StartPosX, lpCommand->mu32StartPosY, lpCommand->mu32Width, lpCommand->mu32Height);
+                D3DDevice_SetScissorRect(gpD3DDevice, &lScissorParams);
+                break;
             }
             case 13:
-                renderengine::Device::Clear(static_cast<const ImCommandSetClear*>(lpCommand)->mClearParams,
-                    renderengine::RenderTargetState::TARGETID_COLOR_ALL); break;
-            case 15: lpRenderer->SetProgram(static_cast<const ImCommandSetShaderProgram*>(lpCommand)->mi8ShaderProgram); break;
+            {
+                const ImCommandSetClear* lpCommand = static_cast<const ImCommandSetClear*>(lpCurrentCommand);
+                renderengine::Device::Clear(lpCommand->mClearParams, renderengine::RenderTargetState::TARGETID_COLOR_ALL);
+                break;
+            }
+            case 15:
+            {
+                const ImCommandSetShaderProgram* lpCommand = static_cast<const ImCommandSetShaderProgram*>(lpCurrentCommand);
+                lpImRenderer->SetProgram(lpCommand->mi8ShaderProgram);
+                break;
+            }
             case 22:
             {
-                const ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>* p = static_cast<const ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>*>(lpCommand);
-                lpRenderer->SetTransform(p->mTransform);
-                if (p->mu8Flags & 1) lpRenderer->SetTexture(p->mpTexture);
-                if (p->mu8Flags & 2) lpRenderer->SetState(p->mpBlendState);
-                lpRenderer->Render(p->mePrimitiveType, p->mpVertices, p->muNumVertices); break;
+                const ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>* lpCommand = static_cast<const ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>*>(lpCurrentCommand);
+                lpImRenderer->SetTransform(lpCommand->mTransform);
+                if (lpCommand->mu8Flags & 1)
+                    lpImRenderer->SetTexture(lpCommand->mpTexture);
+                if (lpCommand->mu8Flags & 2)
+                    lpImRenderer->SetState(lpCommand->mpBlendState);
+                lpImRenderer->Render(lpCommand->mePrimitiveType, lpCommand->mpVertices, lpCommand->muNumVertices);
+                break;
             }
             case 14:
             {
-                const ImCommandResolve* p = static_cast<const ImCommandResolve*>(lpCommand);
-                if (p->mbResolve) p->mpPixelBuffer->Xbox2ResolveTo(p->mpTexture, 0, 0, 0, 0, 0, 0, 1.0f, 0);
+                const ImCommandResolve* lpCommand = static_cast<const ImCommandResolve*>(lpCurrentCommand);
+                if (lpCommand->mbResolve)
+                    lpCommand->mpPixelBuffer->Xbox2ResolveTo(lpCommand->mpTexture, 0, 0, 0, 0, 0, 0, 1.0f, 0);
                 break;
             }
-            default: break;
+            default:
+                break;
             }
-            CGS_ASSERT_AT(luPos < mpDispatchBuffer->muCommandBufferWritePos,
-                "luCurrentCommandPos >= 0 && luCurrentCommandPos < mpDispatchBuffer->muCommandBufferWritePos", CGS_ARTIST_FILE, 1301);
-            luPos += lpCommand->muSize;
+            lpCurrentCommand = GetNextCommand(lpCurrentCommand);
         }
     }
 

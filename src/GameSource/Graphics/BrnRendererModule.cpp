@@ -275,8 +275,8 @@ void BrnRendererModule::Construct(const BrnGame::BrnCpuMonitors& globalMonitors,
     XVIDEO_MODE videoMode;
     XGetVideoMode(&videoMode);
     highDefinition = videoMode.fIsHiDef != FALSE;
-    rw::math::fpu::Matrix33Template<float> correction =
-        { 1.0f, 0.0f, 0.0f, 0.0f, mfAspectCorrection, 0.0f, 0.0f, 0.0f, 1.0f };
+    rw::math::fpu::Matrix33Template<float> correction(
+        1.0f, 0.0f, 0.0f, 0.0f, mfAspectCorrection, 0.0f, 0.0f, 0.0f, 1.0f);
     CgsGraphics::Im2dTransform::SetAspectCorrectionMatrix(correction);
     mAllocatedRenderTargets.Construct(parameters, mpGraphicsAllocator, mbMultisampledBackbuffer);
 

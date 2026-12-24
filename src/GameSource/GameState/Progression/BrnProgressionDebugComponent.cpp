@@ -891,7 +891,7 @@ namespace BrnProgression
 
         for (u32 luIndex = 0; luIndex < lpProgressionData->GetEventJunctionCount(); ++luIndex)
         {
-            const RaceEventData* lpEventData = lpProgressionData->GetEventJunction(luIndex)->GetOfflineEvent();
+            const RaceEventData* lpEventData = lpProgressionData->GetOfflineEvent(luIndex);
             if (lpEventData != 0)
             {
                 lString << "ID:  " << lpProgressionData->GetEventJunction(luIndex)->GetID() << "   "

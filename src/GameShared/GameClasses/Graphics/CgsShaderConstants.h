@@ -98,7 +98,8 @@ const u32 KU_MAX_SHADER_CONSTANTS_DIRTY_LIST = 255;
 // only for completeness of the namespace.
 namespace ShaderConstantShadowing
 {
-    u32 DivideExact(u32 luNumerator, u32 luDenominator);
+    // h:118; the PS3 expands it at :121 as the shift of an exact quotient.
+    inline u32 DivideExact(u32 numerator, u32 denominator) { return numerator / denominator; }
     u32 DivideRoundUp(u32 luNumerator, u32 luDenominator);
 }
 
@@ -261,7 +262,13 @@ struct ShaderConstantTable
     u32 GetShaderConstantSizeInBytes_SupportArrays(u32 luIndex);
 
     // CgsShaderConstants.h:578
-    const char* GetShaderConstantName(u32 luIndex);
+    // ARTIST expands it at 0x827ED980 and 0x827ED9F0 (assert line 580, path 0x820D4D18).
+    const char* GetShaderConstantName(u32 luIndex)
+    {
+        CGS_ASSERT_AT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants",
+                      CGS_ARTIST_SHADER_ARRAY_VECTOR4_FILE, 580);
+        return mapConstantNames[luIndex];
+    }
 
     // CgsShaderConstants.h:601
     ShaderConstantTable();

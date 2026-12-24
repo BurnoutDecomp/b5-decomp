@@ -15,7 +15,7 @@
 // The definition of the private static table declared in the header. The console's
 // saBlendStates[0..8] are nine consecutive words; all nine read zero in the shipped
 // image, i.e. the table is zero-initialised storage and Construct is what fills it.
-renderengine::BlendMaterialState* CgsBlendStateFactory::saBlendStates[E_FACTORY_BLEND_STATE_COUNT] = {};
+renderengine::BlendMaterialState* CgsBlendStateFactory::saBlendStates[E_FACTORY_BLEND_STATE_COUNT];
 
 namespace
 {

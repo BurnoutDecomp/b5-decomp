@@ -349,10 +349,13 @@ namespace shadow
         CGS_STATIC_ASSERT((offsetof(StateBlockShadow, m_pRenderTargetState) == 0xE0), "ARTIST render-target shadow");
         CGS_STATIC_ASSERT((offsetof(StateBlockShadow, mbVertexProgramStateDirty) == 0xE4), "ARTIST dirty flag");
 
+    // DWARF records no accessibility for :771..:783, unlike the private s_vertexProgramState (:651) above them: public. ARTIST keeps
+    // the zero-filled statics of this unit in the order of their decorated names (0x83010904 depth, rasteriser, force, blend, value).
+    public:
         static StateBlockShadow m_Shadow;
 
         static bool mbForceStencilWrite;          // byte_83010906
-        static u32 muStencilValueToWrite;         // dword_83010908
+        static u32 muForceStencilWriteValue;         // dword_83010908
         static bool mbRasteriserStateLocked;      // mbRasteriserStateLocked
         // byte_83010907. The blend third's lock gate (`lbz r11, byte_83010907@l(r11)` @0x82276A84 in
         // SetState @0x82276A68, and the same byte @0x82276D54 in ImRendererBase::SetState

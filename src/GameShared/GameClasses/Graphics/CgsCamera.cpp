@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (GetViewProjectionMatrixModified devs)
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"
+#include "rw/math/fpu/vector3_operation.h"             // Normalize / Cross / Dot (LookAt)
 #include "rw/math/vpu/matrix44_operation.h"            // native affine view-projection multiply
 #include "rw/math/vpu/matrix44affine_operation.h"  // Inverse(Matrix44Affine) (GetFrustumPerspectiveVertices, DWARF CgsCamera.cpp:461)
 
@@ -689,80 +690,32 @@ namespace CgsGraphics
         UpdateViewProjectionMatrix();
     }
 
-    // ------------------------------------------------------------------------
-    // CgsGraphics::Camera::LookAt @0x827F9510
-    //
-    // Build the view matrix from eye/up/target. The X360 computes the basis in
-    // DOUBLE precision into m_viewMatrix_64bit (the maClipState f64 span,
-    // row-major [row*4+col]), then narrows the four rows into mView (each float
-    // row's w lane zeroed) and rebuilds mViewProjection. The arithmetic below is
-    // transcribed operand-for-operand (including the cross-product lane order
-    // and the negated translation dot products).
-    // ------------------------------------------------------------------------
+    // DecFIGS CgsCamera.cpp:208 (PS3 lines :210..:237), ARTIST 0x827F9510: the basis is built in double precision into the
+    // columns of m_viewMatrix_64bit, with -Dot(axis, eye) as each fourth lane, then the rows are narrowed into mView.
     void Camera::LookAt(rw::math::vpu::Vector3 lEyePosition,
                         rw::math::vpu::Vector3 lUpVector,
                         rw::math::vpu::Vector3 lTargetPosition)
     {
-        const f32 lfEyeX = static_cast<f32>(lEyePosition.GetX());
-        const f32 lfEyeY = static_cast<f32>(lEyePosition.GetY());
-        const f32 lfEyeZ = static_cast<f32>(lEyePosition.GetZ());
-        const f32 lfUpX = static_cast<f32>(lUpVector.GetX());
-        const f32 lfUpY = static_cast<f32>(lUpVector.GetY());
-        const f32 lfUpZ = static_cast<f32>(lUpVector.GetZ());
-        const f32 lfTargetX = static_cast<f32>(lTargetPosition.GetX());
-        const f32 lfTargetY = static_cast<f32>(lTargetPosition.GetY());
-        const f32 lfTargetZ = static_cast<f32>(lTargetPosition.GetZ());
+        typedef rw::math::fpu::Vector3Template<double> Vector3_64;
+        typedef rw::math::fpu::Vector4Template<double> Vector4_64;
 
-        // dir = normalize(target - eye)   (v39/v38/v40 -> v42/v44/v43)
-        const f64 lfDx = static_cast<f64>(lfTargetX) - lfEyeX;
-        const f64 lfDy = static_cast<f64>(lfTargetY) - lfEyeY;
-        const f64 lfDz = static_cast<f64>(lfTargetZ) - lfEyeZ;
-        const f64 lfInvLen = 1.0 / std::sqrt(lfDx * lfDx + lfDz * lfDz + lfDy * lfDy);   // v41
-        const f64 lfDirX = lfDx * lfInvLen;   // v42
-        const f64 lfDirZ = lfDz * lfInvLen;   // v43
-        const f64 lfDirY = lfDy * lfInvLen;   // v44
+        const Vector3_64 lEye(lEyePosition);
+        const Vector3_64 lZAxis = Normalize(Vector3_64(lTargetPosition) - lEye);
+        const Vector3_64 lXAxis = Normalize(Cross(lZAxis, Vector3_64(lUpVector)));
+        const Vector3_64 lYAxis = Normalize(Cross(lXAxis, lZAxis));
+        m_viewMatrix_64bit.SetXColumn(Vector4_64(lXAxis, -Dot(lXAxis, lEye)));
+        m_viewMatrix_64bit.SetYColumn(Vector4_64(lYAxis, -Dot(lYAxis, lEye)));
+        m_viewMatrix_64bit.SetZColumn(Vector4_64(lZAxis, -Dot(lZAxis, lEye)));
+        m_viewMatrix_64bit.SetWColumn(rw::math::fpu::GetVector4_64_WAxis());
 
-        // right-ish basis = normalize(cross(up, dir)) -- lane order as computed:
-        //   v45 = dir.z*up.x - up.z*dir.x
-        //   v46 = up.z*dir.y - up.y*dir.z
-        //   v47 = up.y*dir.x - dir.y*up.x
-        const f64 lfCx = lfDirZ * lfUpX - static_cast<f64>(lfUpZ) * lfDirX;  // v45
-        const f64 lfCy = static_cast<f64>(lfUpZ) * lfDirY - static_cast<f64>(lfUpY) * lfDirZ; // v46
-        const f64 lfCz = static_cast<f64>(lfUpY) * lfDirX - lfDirY * lfUpX;  // v47
-        const f64 lfInvLenC = 1.0 / std::sqrt(lfCy * lfCy + lfCz * lfCz + lfCx * lfCx);  // v48
-        const f64 lfB0y = lfCx * lfInvLenC;   // v49 -> [1][0]
-        const f64 lfB0x = lfInvLenC * lfCy;   // v50 -> [0][0]
-        const f64 lfB0z = lfCz * lfInvLenC;   // v51 -> [2][0]
-
-        // second basis column = normalize(cross(dir, b0)) -- lane order as computed:
-        //   v52 = b0z*dir.x - dir.z*b0x
-        //   v53 = dir.y*b0x - b0y*dir.x
-        //   v54 = b0y*dir.z - b0z*dir.y
-        const f64 lfC2x = lfB0z * lfDirX - lfDirZ * lfB0x;   // v52
-        const f64 lfC2y = lfDirY * lfB0x - lfB0y * lfDirX;   // v53
-        const f64 lfC2z = lfB0y * lfDirZ - lfB0z * lfDirY;   // v54
-        const f64 lfInvLen2 = 1.0 / std::sqrt(lfC2z * lfC2z + lfC2y * lfC2y + lfC2x * lfC2x);  // v55
-        const f64 lfB1y = lfC2x * lfInvLen2;  // v56 -> [1][1]
-        const f64 lfB1x = lfInvLen2 * lfC2z;  // v57 -> [0][1]
-        const f64 lfB1z = lfC2y * lfInvLen2;  // v58 -> [2][1]
-
-        // m_viewMatrix_64bit, one Vector4Template<double> row per Set (the double store stream, +0xC0..+0x138):
-        m_viewMatrix_64bit.xAxis.Set(lfB0x, lfB1x, lfDirX, 0.0);
-        m_viewMatrix_64bit.yAxis.Set(lfB0y, lfB1y, lfDirY, 0.0);
-        m_viewMatrix_64bit.zAxis.Set(lfB0z, lfB1z, lfDirZ, 0.0);
-        m_viewMatrix_64bit.wAxis.Set(-(lfB0x * lfEyeX + lfB0z * lfEyeZ + lfB0y * lfEyeY),
-                                     -(lfB1x * lfEyeX + lfB1z * lfEyeZ + lfB1y * lfEyeY),
-                                     -(lfDirX * lfEyeX + lfDirZ * lfEyeZ + lfDirY * lfEyeY), 1.0);   // 0x3FF0...
-
-        // Narrow into the float view rows (the rows are Vector3; the w lanes are not written), then rebuild the VP.
-        mView.xAxis.Set(static_cast<f32>(m_viewMatrix_64bit.xAxis.X()), static_cast<f32>(m_viewMatrix_64bit.xAxis.Y()),
-               static_cast<f32>(m_viewMatrix_64bit.xAxis.Z()));
-        mView.yAxis.Set(static_cast<f32>(m_viewMatrix_64bit.yAxis.X()), static_cast<f32>(m_viewMatrix_64bit.yAxis.Y()),
-               static_cast<f32>(m_viewMatrix_64bit.yAxis.Z()));
-        mView.zAxis.Set(static_cast<f32>(m_viewMatrix_64bit.zAxis.X()), static_cast<f32>(m_viewMatrix_64bit.zAxis.Y()),
-               static_cast<f32>(m_viewMatrix_64bit.zAxis.Z()));
-        mView.wAxis.Set(static_cast<f32>(m_viewMatrix_64bit.wAxis.X()), static_cast<f32>(m_viewMatrix_64bit.wAxis.Y()),
-               static_cast<f32>(m_viewMatrix_64bit.wAxis.Z()));
+        mView.SetX(Vector3(static_cast<f32>(m_viewMatrix_64bit.GetX().X()), static_cast<f32>(m_viewMatrix_64bit.GetX().Y()),
+                           static_cast<f32>(m_viewMatrix_64bit.GetX().Z())));
+        mView.SetY(Vector3(static_cast<f32>(m_viewMatrix_64bit.GetY().X()), static_cast<f32>(m_viewMatrix_64bit.GetY().Y()),
+                           static_cast<f32>(m_viewMatrix_64bit.GetY().Z())));
+        mView.SetZ(Vector3(static_cast<f32>(m_viewMatrix_64bit.GetZ().X()), static_cast<f32>(m_viewMatrix_64bit.GetZ().Y()),
+                           static_cast<f32>(m_viewMatrix_64bit.GetZ().Z())));
+        mView.SetW(Vector3(static_cast<f32>(m_viewMatrix_64bit.GetW().X()), static_cast<f32>(m_viewMatrix_64bit.GetW().Y()),
+                           static_cast<f32>(m_viewMatrix_64bit.GetW().Z())));
 
         UpdateViewProjectionMatrix();
     }

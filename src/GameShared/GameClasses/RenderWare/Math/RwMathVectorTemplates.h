@@ -158,9 +158,15 @@ public:
     // DWARF vector4.h:47 -- the same-type copy constructor, lane by lane (ARTIST's RoadSign copy constructor
     // 0x8244BAD8 copies the two Vector4 rows with lfs / stfs per lane, the implicit copy would move words).
     Vector4Template(const Vector4Template& lrOther) : mX(lrOther.mX), mY(lrOther.mY), mZ(lrOther.mZ), mW(lrOther.mW) {}
+    // DWARF vector4.h:57 -- a three-lane vector and its w lane.
+    Vector4Template(const Vector3Template<Type>& lrOther, Type lW) : mX(lrOther.X()), mY(lrOther.Y()), mZ(lrOther.Z()), mW(lW) {}
     // DWARF vector4.h:94 -- the explicit lane-wise copy assignment.
     Vector4Template& operator=(const Vector4Template& lrOther) { mX = lrOther.mX; mY = lrOther.mY; mZ = lrOther.mZ; mW = lrOther.mW; return *this; }
     void Set(Type lX, Type lY, Type lZ, Type lW) { mX = lX; mY = lY; mZ = lZ; mW = lW; }
+    void SetX(Type lX) { mX = lX; }
+    void SetY(Type lY) { mY = lY; }
+    void SetZ(Type lZ) { mZ = lZ; }
+    void SetW(Type lW) { mW = lW; }
     Type X() const { return mX; }
     Type Y() const { return mY; }
     Type Z() const { return mZ; }
@@ -181,17 +187,47 @@ private:
 typedef Vector4Template<double> Vector4_64;
 typedef Vector4Template<double> Vector4U_64;
 
-// Additive grow (Im2dTransform keystone group): the scalar (fpu) 3x3 matrix of the
-// rwmath template family - nine Type lanes stored row-major as three Vector3-sized
-// rows (mRow0/1/2 each {x,y,z}), matching the contiguous nine-float aggregate the X360
-// `rw::math::fpu::Mult<float>` reads (a2[0..8]/a3[0..8] @0x823C24F0) and the per-row
-// `IsValid<float>` validation walks at +0/+0xC/+0x18 (CgsIm2dTransform.cpp:61).
+// rw::math::fpu::Matrix33Template as DWARF declares it (SDKs/EATech/include/rw/math/fpu/matrix33.h:16): three Vector3Template rows
+// (:272..:274) behind the row accessors. ARTIST's Mult<float> 0x823C24F0 reads the nine lanes at +0x00..+0x20 of each operand.
 template <typename Type>
-struct Matrix33Template
+class Matrix33Template
 {
-    Type mRow0X, mRow0Y, mRow0Z;
-    Type mRow1X, mRow1Y, mRow1Z;
-    Type mRow2X, mRow2Y, mRow2Z;
+public:
+    // matrix33.h:88 -- the lanes stay uninitialised.
+    Matrix33Template() {}
+    // matrix33.h:55
+    Matrix33Template(const Matrix33Template& lrOther) : xAxis(lrOther.xAxis), yAxis(lrOther.yAxis), zAxis(lrOther.zAxis) {}
+    // matrix33.h:93
+    Matrix33Template(Type lXX, Type lXY, Type lXZ, Type lYX, Type lYY, Type lYZ, Type lZX, Type lZY, Type lZZ)
+        : xAxis(lXX, lXY, lXZ), yAxis(lYX, lYY, lYZ), zAxis(lZX, lZY, lZZ) {}
+    // matrix33.h:109
+    Matrix33Template(const Vector3Template<Type>& lrX, const Vector3Template<Type>& lrY, const Vector3Template<Type>& lrZ)
+        : xAxis(lrX), yAxis(lrY), zAxis(lrZ) {}
+
+    Matrix33Template& operator=(const Matrix33Template& lrOther)
+    {
+        xAxis = lrOther.xAxis;
+        yAxis = lrOther.yAxis;
+        zAxis = lrOther.zAxis;
+        return *this;
+    }
+
+    // matrix33.h:185..:191 -- the rows.
+    Vector3Template<Type>& GetX() { return xAxis; }
+    Vector3Template<Type>& GetY() { return yAxis; }
+    Vector3Template<Type>& GetZ() { return zAxis; }
+    const Vector3Template<Type>& GetX() const { return xAxis; }
+    const Vector3Template<Type>& GetY() const { return yAxis; }
+    const Vector3Template<Type>& GetZ() const { return zAxis; }
+    // matrix33.h:265..:267
+    void SetX(const Vector3Template<Type>& lrX) { xAxis = lrX; }
+    void SetY(const Vector3Template<Type>& lrY) { yAxis = lrY; }
+    void SetZ(const Vector3Template<Type>& lrZ) { zAxis = lrZ; }
+
+private:
+    Vector3Template<Type> xAxis;
+    Vector3Template<Type> yAxis;
+    Vector3Template<Type> zAxis;
 };
 
 // X360 0x8231A5C8: rw::math::fpu::IsValid<float>(Vector3Template<float> const&). rwmath 1.02.00
@@ -204,25 +240,35 @@ inline bool IsValid(const Vector3Template<Type>& lrVector)
     return (IsValid(lrVector.mX) && IsValid(lrVector.mY) && IsValid(lrVector.mZ));
 }
 
-// X360 0x823C24F0: rw::math::fpu::Mult<float>(Matrix33Template<float> const& lLhs,
-// Matrix33Template<float> const& lRhs) -> Matrix33Template<float>. Faithful row-major
-// 3x3 multiply (result[i][j] = sum_k lLhs[i][k] * lRhs[k][j]); the operand-order of each
-// row's three fused products matches the asm's vmaddfp accumulation sequence exactly.
+// DWARF fpu/matrix33_operation.h:701 IsValid<float>(const Matrix33Template<float>&): the three rows, short-circuited.
+template <typename Type>
+inline bool IsValid(const Matrix33Template<Type>& lrMatrix)
+{
+    return (IsValid(lrMatrix.GetX()) && IsValid(lrMatrix.GetY()) && IsValid(lrMatrix.GetZ()));
+}
+
+// DWARF fpu/matrix33_operation.h:72, ARTIST 0x823C24F0: the row-major product.
 template <typename Type>
 inline Matrix33Template<Type> Mult(const Matrix33Template<Type>& lLhs,
                                    const Matrix33Template<Type>& lRhs)
 {
-    Matrix33Template<Type> lResult;
-    lResult.mRow0X = (lLhs.mRow0X * lRhs.mRow0X) + ((lLhs.mRow0Y * lRhs.mRow1X) + (lLhs.mRow0Z * lRhs.mRow2X));
-    lResult.mRow0Y = (lRhs.mRow1Y * lLhs.mRow0Y) + ((lLhs.mRow0Z * lRhs.mRow2Y) + (lRhs.mRow0Y * lLhs.mRow0X));
-    lResult.mRow0Z = (lRhs.mRow1Z * lLhs.mRow0Y) + ((lLhs.mRow0Z * lRhs.mRow2Z) + (lRhs.mRow0Z * lLhs.mRow0X));
-    lResult.mRow1X = (lRhs.mRow0X * lLhs.mRow1X) + ((lRhs.mRow2X * lLhs.mRow1Z) + (lLhs.mRow1Y * lRhs.mRow1X));
-    lResult.mRow1Y = (lRhs.mRow2Y * lLhs.mRow1Z) + ((lLhs.mRow1Y * lRhs.mRow1Y) + (lRhs.mRow0Y * lLhs.mRow1X));
-    lResult.mRow1Z = (lRhs.mRow2Z * lLhs.mRow1Z) + ((lLhs.mRow1Y * lRhs.mRow1Z) + (lRhs.mRow0Z * lLhs.mRow1X));
-    lResult.mRow2X = (lLhs.mRow2X * lRhs.mRow0X) + ((lRhs.mRow1X * lLhs.mRow2Y) + (lRhs.mRow2X * lLhs.mRow2Z));
-    lResult.mRow2Y = (lRhs.mRow2Y * lLhs.mRow2Z) + ((lRhs.mRow1Y * lLhs.mRow2Y) + (lLhs.mRow2X * lRhs.mRow0Y));
-    lResult.mRow2Z = (lRhs.mRow2Z * lLhs.mRow2Z) + ((lRhs.mRow1Z * lLhs.mRow2Y) + (lLhs.mRow2X * lRhs.mRow0Z));
-    return lResult;
+    return Matrix33Template<Type>(
+        lLhs.GetX().GetX() * lRhs.GetX().GetX() + lLhs.GetX().GetY() * lRhs.GetY().GetX() + lLhs.GetX().GetZ() * lRhs.GetZ().GetX(),
+        lLhs.GetX().GetX() * lRhs.GetX().GetY() + lLhs.GetX().GetY() * lRhs.GetY().GetY() + lLhs.GetX().GetZ() * lRhs.GetZ().GetY(),
+        lLhs.GetX().GetX() * lRhs.GetX().GetZ() + lLhs.GetX().GetY() * lRhs.GetY().GetZ() + lLhs.GetX().GetZ() * lRhs.GetZ().GetZ(),
+        lLhs.GetY().GetX() * lRhs.GetX().GetX() + lLhs.GetY().GetY() * lRhs.GetY().GetX() + lLhs.GetY().GetZ() * lRhs.GetZ().GetX(),
+        lLhs.GetY().GetX() * lRhs.GetX().GetY() + lLhs.GetY().GetY() * lRhs.GetY().GetY() + lLhs.GetY().GetZ() * lRhs.GetZ().GetY(),
+        lLhs.GetY().GetX() * lRhs.GetX().GetZ() + lLhs.GetY().GetY() * lRhs.GetY().GetZ() + lLhs.GetY().GetZ() * lRhs.GetZ().GetZ(),
+        lLhs.GetZ().GetX() * lRhs.GetX().GetX() + lLhs.GetZ().GetY() * lRhs.GetY().GetX() + lLhs.GetZ().GetZ() * lRhs.GetZ().GetX(),
+        lLhs.GetZ().GetX() * lRhs.GetX().GetY() + lLhs.GetZ().GetY() * lRhs.GetY().GetY() + lLhs.GetZ().GetZ() * lRhs.GetZ().GetY(),
+        lLhs.GetZ().GetX() * lRhs.GetX().GetZ() + lLhs.GetZ().GetY() * lRhs.GetY().GetZ() + lLhs.GetZ().GetZ() * lRhs.GetZ().GetZ());
+}
+
+// DWARF fpu/matrix33_operation.h:1228
+template <typename Type>
+inline Matrix33Template<Type> operator*(const Matrix33Template<Type>& lLhs, const Matrix33Template<Type>& lRhs)
+{
+    return Mult(lLhs, lRhs);
 }
 
 // ==================================================================================================
@@ -325,6 +371,22 @@ struct Matrix44Template
     Vector4Template<Type> GetWColumn() const
     { Vector4Template<Type> lR; lR.Set(xAxis.W(), yAxis.W(), zAxis.W(), wAxis.W()); return lR; }
 
+    // DWARF matrix44.h:227..:230 -- the rows.
+    const Vector4Template<Type>& GetX() const { return xAxis; }
+    const Vector4Template<Type>& GetY() const { return yAxis; }
+    const Vector4Template<Type>& GetZ() const { return zAxis; }
+    const Vector4Template<Type>& GetW() const { return wAxis; }
+
+    // DWARF matrix44.h:272 / :280 / :288 / :296 -- the four column writers.
+    void SetXColumn(const Vector4Template<Type>& lrColumn)
+    { xAxis.SetX(lrColumn.X()); yAxis.SetX(lrColumn.Y()); zAxis.SetX(lrColumn.Z()); wAxis.SetX(lrColumn.W()); }
+    void SetYColumn(const Vector4Template<Type>& lrColumn)
+    { xAxis.SetY(lrColumn.X()); yAxis.SetY(lrColumn.Y()); zAxis.SetY(lrColumn.Z()); wAxis.SetY(lrColumn.W()); }
+    void SetZColumn(const Vector4Template<Type>& lrColumn)
+    { xAxis.SetZ(lrColumn.X()); yAxis.SetZ(lrColumn.Y()); zAxis.SetZ(lrColumn.Z()); wAxis.SetZ(lrColumn.W()); }
+    void SetWColumn(const Vector4Template<Type>& lrColumn)
+    { xAxis.SetW(lrColumn.X()); yAxis.SetW(lrColumn.Y()); zAxis.SetW(lrColumn.Z()); wAxis.SetW(lrColumn.W()); }
+
     Vector4Template<Type> xAxis;   // DWARF matrix44.h:331
     Vector4Template<Type> yAxis;   // DWARF matrix44.h:332
     Vector4Template<Type> zAxis;   // DWARF matrix44.h:333
@@ -349,6 +411,14 @@ inline Matrix44Template<Type> GetMatrix44_IdentityTemplate()
     return lResult;
 }
 inline Matrix44_64 GetMatrix44_64_Identity() { return GetMatrix44_IdentityTemplate<double>(); }
+
+// DWARF constants_operation.h:297 / :1071 -- the unit w axis.
+template <typename Type>
+inline Vector4Template<Type> GetVector4_WAxisTemplate()
+{
+    return Vector4Template<Type>(static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(1));
+}
+inline Vector4Template<double> GetVector4_64_WAxis() { return GetVector4_WAxisTemplate<double>(); }
 
 // Mult(a, b) == a * b, row-vector convention: out.row_i = sum_k a[i][k] * b.row_k.
 template <typename Type>

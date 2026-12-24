@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"  // ShaderConstantTable
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h" // DrawRenderable::AddToBin
 #include "rw/core/stdc/util.h"
+#include "rw/math/vpu/vector4_operation.h"      // GetVector4_Zero
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"                          // rw::collision::VEC_EPSILON (0x82CD2B08)
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // CgsGraphics::DefaultValues (0x82CD2B0C..2B18)
@@ -194,6 +195,54 @@ namespace CgsGraphics
         mShaderConstantTable.SetShaderConstantArrayData(6u, lInstancingMatrixArray);
     }
 
+    // DecFIGS CgsModel.h:397 (locals :401..:460, PS3 lines :399..:464). ARTIST holds no out-of-line copy and expands it in
+    // ModelInstanceCollector::FlushInstanceCollection (0x82801D88..0x82801F9C): __forceinline.
+    __forceinline void Model::RenderModelOnly(State leState, DispatchFrame* lpDispatchFrame, const rw::math::vpu::Matrix44Affine& lTransform,
+        s32 liModelOnlyList, s32 liOpaqueList, s32 liTransparentList, bool lbFrustumTest, s32 liRequestedTechniqueIndex,
+        bool lbRenderZOnly, bool lbInstancing, u8 lu8PreZList, u8 lu8PreZTechniqueIndex, s32 liModelInstanceCount,
+        const rw::math::vpu::Matrix44Affine** lpapModelInstancingArray,
+        const rw::math::vpu::Vector4* lpaModelInstancingStreamData, u8 lu8MeshExcludeBits) const
+    {
+        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_FILE_CGSMODEL_H, 399);
+        CGS_ASSERT_AT(!(mpu8StateRenderableIndices[leState] == K_INDEX_UNUSED || mpu8StateRenderableIndices[leState] >= mu8NumRenderables),
+            "State does not exist", CGS_ARTIST_FILE_CGSMODEL_H, 400);
+        const Renderable* lpRenderable = mppRenderables[mpu8StateRenderableIndices[leState]];
+
+        CGS_ASSERT_STREAM_AT(lpRenderable != 0, "Missing renderable in a model", CGS_ARTIST_FILE_CGSMODEL_H, 403);
+        CGS_ASSERT_AT(lpDispatchFrame, "lpDispatchFrame", CGS_ARTIST_FILE_CGSMODEL_H, 404);
+
+        DispatchBin* lpDispatchBin = &lpDispatchFrame->GetBin();
+        DispatchList* lpDispatchList = lpDispatchFrame->GetList(liModelOnlyList);
+        CGS_ASSERT_AT(lpDispatchBin, "lpDispatchBin", CGS_ARTIST_FILE_CGSMODEL_H, 409);
+        CGS_ASSERT_AT(lpDispatchList, "lpDispatchList", CGS_ARTIST_FILE_CGSMODEL_H, 410);
+        CGS_ASSERT_AT(lbInstancing == GetFlag(E_FLAG_MODEL_USES_INSTANCE_SHADER),
+            "lbInstancing == GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)", CGS_ARTIST_FILE_CGSMODEL_H, 412);
+
+        if (lbInstancing)
+        {
+            const rw::math::vpu::Matrix44Affine* lapReplacementModelInstancingArray[1];
+            if (liModelInstanceCount == 0)
+            {
+                lapReplacementModelInstancingArray[0] = &lTransform;
+                lpapModelInstancingArray = lapReplacementModelInstancingArray;
+                liModelInstanceCount = 1;
+            }
+            SetupShaderConstantsForInstancing(liModelInstanceCount, lpapModelInstancingArray, lpaModelInstancingStreamData);
+        }
+        else
+        {
+            mShaderConstantTable.SetShaderConstantData(0u, lTransform);
+        }
+
+        const bool lbFlushAllConstants = (lpDispatchList->GetCount() % KU_OBJECTS_PER_JOB_BLOCK) == 0;
+        lpDispatchBin->BeginPacket();
+        DrawRenderable::AddToBin(lpRenderable, lpDispatchFrame, lbFlushAllConstants, static_cast<s8>(liOpaqueList),
+                                 static_cast<s8>(liTransparentList), lbFrustumTest, static_cast<u8>(liRequestedTechniqueIndex),
+                                 lbRenderZOnly, lu8PreZList, lu8PreZTechniqueIndex, liModelInstanceCount, lu8MeshExcludeBits);
+        DispatchPacket* lpPacketEnd = lpDispatchBin->EndPacket();
+        lpDispatchList->Submit(0, lpPacketEnd);
+    }
+
 // =============================================================================
 // CgsGraphics::ModelInstanceCollector -- the instanced-batch collector.
 //
@@ -225,15 +274,15 @@ namespace ModelInstanceCollector
     static rw::math::vpu::Vector4 saInstanceGroupStreamDataArray[Model::KU_MAX_INSTANCES_PER_GROUP];
 
     // ---- Pass parameters, latched by BeginInstanceCollection ----------------
-    static CgsGraphics::DispatchFrame* spDispatchFrame = 0;            // 0x83010A64
+    static CgsGraphics::DispatchFrame* spDispatchFrame;            // 0x83010A64
     // 0x83010A58. Latched by Begin and read by NO recovered function -- faithful
     // dead state, kept because the store is in the asm.
-    static const rw::math::vpu::Matrix44* spCameraViewProjection = 0;
-    static s32  siModelOnlyDisplayList = 0;                            // 0x83010A5C
-    static s32  siOpaqueList = 0;                                      // 0x83010A6C
-    static s32  siTransparentList = 0;                                 // 0x83010A68
-    static u8   su8PreZList = 0;                                       // 0x83010A60
-    static bool sbEnableZOnlyRenderPath = false;                       // 0x83010A61
+    static const rw::math::vpu::Matrix44* spCameraViewProjection;
+    static s32  siModelOnlyDisplayList;                            // 0x83010A5C
+    static s32  siOpaqueList;                                      // 0x83010A6C
+    static s32  siTransparentList;                                 // 0x83010A68
+    static u8   su8PreZList;                                       // 0x83010A60
+    static bool sbEnableZOnlyRenderPath;                       // 0x83010A61
 
     // ---- Tunables (X360 .data @ 0x82F30F58..0x82F30F64, CgsModel.cpp:645-648)
     // These four live in INITIALISED data (their neighbours at 0x82F30F4C..54 are
@@ -384,141 +433,57 @@ namespace ModelInstanceCollector
     // =========================================================================
     void FlushInstanceCollection()
     {
-        s32 liInstanceCount;
-        if (sbInstanceRenderingEnabled)
+        if (!sbInstanceRenderingEnabled)
         {
-            liInstanceCount = siInstanceRenderingBufferLength;
-        }
-        else
-        {
-            liInstanceCount = 0;
             siInstanceRenderingBufferLength = 0;
         }
 
-        std::sort(saInstanceRenderingBufferArray,
-                  saInstanceRenderingBufferArray + liInstanceCount);
+        // DecFIGS CgsModel.cpp:714 (locals :724..:764, PS3 lines :717..:808).
+        std::sort(saInstanceRenderingBufferArray, saInstanceRenderingBufferArray + siInstanceRenderingBufferLength);
 
-        s32 liGroupFirst = 0;
-        while (liGroupFirst < liInstanceCount)
+        const int liInstanceBufferLength = siInstanceRenderingBufferLength;
+        int liGroupIndexStart = 0;
+        while (liGroupIndexStart < liInstanceBufferLength)
         {
-            // Extend the run while the entries stay compatible, but never past
-            // siMaxInstancesPerGroup entries (nor past the buffer's end).
-            s32 liGroupLimit = liGroupFirst + siMaxInstancesPerGroup;
-            if (liGroupLimit > liInstanceCount)
+            const ModelInstanceInfo& lFirstInstanceInGroup = saInstanceRenderingBufferArray[liGroupIndexStart];
+            int liGroupIndexEnd = liGroupIndexStart + 1;
+            int liGroupIndexMax = liGroupIndexStart + siMaxInstancesPerGroup;
+            if (liGroupIndexMax >= liInstanceBufferLength)
             {
-                liGroupLimit = liInstanceCount;
+                liGroupIndexMax = liInstanceBufferLength;
+            }
+            while (liGroupIndexEnd < liGroupIndexMax
+                   && AreCompatibleInstances(lFirstInstanceInGroup, saInstanceRenderingBufferArray[liGroupIndexEnd]))
+            {
+                ++liGroupIndexEnd;
             }
 
-            s32 liGroupLast = liGroupFirst + 1;
-            while (liGroupLast < liGroupLimit
-                   && AreCompatibleInstances(saInstanceRenderingBufferArray[liGroupFirst],
-                                             saInstanceRenderingBufferArray[liGroupLast]))
+            const int liNumInstancesInGroup = liGroupIndexEnd - liGroupIndexStart;
+            Model* lpModel = lFirstInstanceInGroup.mpModel;
+            const rw::math::vpu::Matrix44Affine& lInstanceMatrix = *lFirstInstanceInGroup.mpMatrix;
+            const Model::State leLodState = lFirstInstanceInGroup.meLodState;
+            s32 liTechniqueIndex = 0;
+            if (sbEnableZOnlyRenderPath)
             {
-                ++liGroupLast;
+                liTechniqueIndex = 1;
             }
 
-            const ModelInstanceInfo& lrHead = saInstanceRenderingBufferArray[liGroupFirst];
-            Model* const lpModel = lrHead.mpModel;
-            const Model::State leLodState = lrHead.meLodState;
-            const rw::math::vpu::Matrix44Affine* const lpHeadMatrix = lrHead.mpMatrix;
-            s32 liGroupCount = liGroupLast - liGroupFirst;
-
-            if (liGroupCount > 0)
+            const rw::math::vpu::Vector4 lVectorZero = rw::math::vpu::GetVector4_Zero();
+            for (int liInstanceWithinGroup = 0; liInstanceWithinGroup < liNumInstancesInGroup; ++liInstanceWithinGroup)
             {
-                for (s32 liEntry = 0; liEntry < liGroupCount; ++liEntry)
-                {
-                    saInstanceGroupStreamDataArray[liEntry].SetZero();
-                }
-                for (s32 liEntry = 0; liEntry < liGroupCount; ++liEntry)
-                {
-                    saInstanceGroupMatrixArray[liEntry] =
-                        saInstanceRenderingBufferArray[liGroupFirst + liEntry].mpMatrix;
-                }
+                saInstanceGroupMatrixArray[liInstanceWithinGroup] =
+                    saInstanceRenderingBufferArray[liGroupIndexStart + liInstanceWithinGroup].mpMatrix;
+                saInstanceGroupStreamDataArray[liInstanceWithinGroup] = lVectorZero;
             }
 
-            if (liGroupCount >= siMinInstancesPerGroup)
+            if (liNumInstancesInGroup >= siMinInstancesPerGroup)
             {
-                // ---------------------------------------------------------
-                // Model::RenderModelOnly INLINED (the X360 asserts here name
-                // "...\graphics\CgsModel.h" lines 399/400/403/404/409/410/412,
-                // i.e. the header's inline definition -- the DWARF declares it
-                // at CgsModel.h:158 with 16 parameters).
-                //
-                // PARKED, deliberately: there is NO out-of-line RenderModelOnly
-                // symbol anywhere in the X360 export, so the only evidence for
-                // its body is this expansion plus four others (RenderModel
-                // @0x822C4918, RenderRaceCar @0x822CF6A0, RenderTrafficCar
-                // @0x82728B08, WorldEntityModule::GenerateDispatchLists
-                // @0x822D5AB0). This expansion has the transform, LOD-select and
-                // non-instanced branches folded away, so de-inlining it into a
-                // general 16-argument member from THIS site alone would be
-                // invention. It is reproduced verbatim here and left for the TU
-                // that reconciles all five expansions.
-                // ---------------------------------------------------------
-                CGS_ASSERT_AT(leLodState < Model::E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_FILE_CGSMODEL_H, 399);
-
-                // GetRenderable is mppRenderables[mpu8StateRenderableIndices[state]]
-                // and carries the inline's own "State does not exist" bound check
-                // (index != 255 && index < mu8NumRenderables) -- 0x82801DC0..0x82801E04
-                // is that accessor, byte for byte.
-                const Renderable* lpRenderable = lpModel->GetRenderable(leLodState);
-                CGS_ASSERT_STREAM_AT(lpRenderable != 0, "Missing renderable in a model",
-                                     CGS_ARTIST_FILE_CGSMODEL_H, 403);
-                CGS_ASSERT_AT(spDispatchFrame != 0, "lpDispatchFrame", CGS_ARTIST_FILE_CGSMODEL_H, 404);
-
-                DispatchList* lpDispatchList =
-                    spDispatchFrame->GetList(static_cast<u32>(siModelOnlyDisplayList));
-                // X360: `addi r31, r26, 0x80` -- the frame's embedded bin.
-                DispatchBin* lpDispatchBin = &spDispatchFrame->GetBin();
-                CGS_ASSERT_AT(lpDispatchBin != 0, "lpDispatchBin", CGS_ARTIST_FILE_CGSMODEL_H, 409);
-                CGS_ASSERT_AT(lpDispatchList != 0, "lpDispatchList", CGS_ARTIST_FILE_CGSMODEL_H, 410);
-                CGS_ASSERT_AT(lpModel->GetFlag(Model::E_FLAG_MODEL_USES_INSTANCE_SHADER),
-                           "lbInstancing == GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)", CGS_ARTIST_FILE_CGSMODEL_H, 412);
-
-                // 0x82801F18: the empty-run fallback -- draw the head entry on
-                // its own out of a one-element stack array. Unreachable while a
-                // run is always >= 1 long, but it is in the binary.
-                const rw::math::vpu::Matrix44Affine* laSingleInstanceMatrix[1];
-                const rw::math::vpu::Matrix44Affine* const* lpaGroupMatrices =
-                    saInstanceGroupMatrixArray;
-                if (liGroupCount == 0)
-                {
-                    laSingleInstanceMatrix[0] = lpHeadMatrix;
-                    lpaGroupMatrices = laSingleInstanceMatrix;
-                    liGroupCount = 1;
-                }
-
-                Model::SetupShaderConstantsForInstancing(liGroupCount, lpaGroupMatrices,
-                                                         saInstanceGroupStreamDataArray);
-
-                const bool lbSendAllShaderConstants =
-                    (lpDispatchList->GetCount() % Model::KU_OBJECTS_PER_JOB_BLOCK) == 0u;
-
-                lpDispatchBin->BeginPacket();
-                // Argument roles are positional against the X360 register/stack
-                // assignment at 0x82801F48..0x82801F84 (see the decode note
-                // above). Note r9 -- the byte the command word packs as the
-                // technique index -- receives `sbEnableZOnlyRenderPath ? 1 : 0`,
-                // the same flag that r10 receives as the Z-only bool; that is
-                // what the binary does, oddity and all.
-                DrawRenderable::AddToBin(lpRenderable,
-                                         spDispatchFrame,
-                                         lbSendAllShaderConstants,
-                                         static_cast<s8>(siOpaqueList),
-                                         static_cast<s8>(siTransparentList),
-                                         0u,                                             // frustum-enable byte
-                                         sbEnableZOnlyRenderPath ? 1u : 0u,               // technique byte
-                                         sbEnableZOnlyRenderPath,                         // lbZOnly
-                                         su8PreZList,                                     // caller-sp +0x57
-                                         1u,                                              // caller-sp +0x5F
-                                         liGroupCount,                                    // caller-sp +0x64
-                                         0u);                                             // caller-sp +0x6F
-
-                DispatchCommand* lpPacket = lpDispatchBin->EndPacket();
-                lpDispatchList->Submit(0, lpPacket);
+                lpModel->RenderModelOnly(leLodState, spDispatchFrame, lInstanceMatrix, siModelOnlyDisplayList, siOpaqueList,
+                                         siTransparentList, false, liTechniqueIndex, sbEnableZOnlyRenderPath, true, su8PreZList, 1,
+                                         liNumInstancesInGroup, saInstanceGroupMatrixArray, saInstanceGroupStreamDataArray, 0);
             }
 
-            liGroupFirst = liGroupLast;
+            liGroupIndexStart = liGroupIndexEnd;
         }
 
         siInstanceRenderingBufferLength = 0;

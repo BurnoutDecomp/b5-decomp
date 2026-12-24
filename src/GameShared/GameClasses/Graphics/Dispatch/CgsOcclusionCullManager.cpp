@@ -1,4 +1,5 @@
 #include "SDKs/EATech/include/rw/math/vpu/matrix44.h"
+#include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"   // Select / CompLessThan / operator!=
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsOcclusionCullManager.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm3d.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
@@ -45,29 +46,6 @@ namespace CgsGraphics
     CGS_STATIC_ASSERT((sizeof(Matrix44) == 0x40),
                   "ARTIST Construct allocates one 64-byte Matrix44 per query slot");
 
-    namespace
-    {
-        // rw::IResourceAllocator::AllocateMemoryResource is inlined in ARTIST. Its descriptor is
-        // the five-lane identity record with only lane 0 carrying {size, alignment}; DoAllocate
-        // returns the same passed allocator's memory resource.
-        void* AllocateMemoryResource(rw::IResourceAllocator* lpAllocator,
-                                     u32 luSize,
-                                     u32 luAlignment)
-        {
-            rw::ResourceDescriptor lDescriptor;
-            for (u32 luLane = 0u; luLane < 5u; ++luLane)
-            {
-                lDescriptor.m_baseResourceDescriptors[luLane].m_size = 0u;
-                lDescriptor.m_baseResourceDescriptors[luLane].m_alignment = 1u;
-            }
-            lDescriptor.m_baseResourceDescriptors[0].m_size = luSize;
-            lDescriptor.m_baseResourceDescriptors[0].m_alignment = luAlignment;
-
-            const rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, 0);
-            return lResource.m_baseResources[0];
-        }
-    }
-
     // CgsGraphics::OcclusionCullManager::Construct @ 0x827F1E00.
     // The vertex/index resources and query-list allocations all use lpAllocator. ARTIST's
     // 0x2000-entry caller requests 0x80000 bytes (512 KiB) for the matrix array; the PC renderer's
@@ -77,76 +55,89 @@ namespace CgsGraphics
                                          rw::IResourceAllocator* lpAllocator,
                                          u32 luQueryListSize)
     {
+        // DecFIGS CgsOcclusionCullManager.cpp:62 (PS3 lines :64..:267).
         mpOccludeeIm3d = lpOccludeeIm3d;
-        ImRenderer<PositionOnlyVertex>* const lpPositionOnlyRenderer =
-            static_cast<ImRenderer<PositionOnlyVertex>*>(lpOccludeeIm3dZOnly);
-        mpOccludeeIm3dZOnly = lpPositionOnlyRenderer;
-        mpVertexDescriptor = lpPositionOnlyRenderer->mpVertexDescriptor;
-
+        mpOccludeeIm3dZOnly = static_cast<ImRenderer<PositionOnlyVertex>*>(lpOccludeeIm3dZOnly);
+        mNearClipOffset.SetZero();
         miOccludeeIndex = 0;
         meOcclusionMode = OCCLUSIONMODE_NONE;
-        mNearClipOffset.SetZero();
 
-        mbRenderingMesh = false;
-        mbOcclusionEnabled = false;
         mbShowOccludeeBBs = false;
         mbDisplayStats = false;
+        mbRenderingMesh = false;
+        mbOcclusionEnabled = false;
         mbOcclusionCheapShader = true;
         mbDetectNearClipIntersections = true;
         mbOccludeesDoubleSided = false;
         mbImmediateMode = false;
         mbConditionalRendering = true;
 
-        const f32 lfNegativeExtent = -1.001f;
-        const f32 lfPositiveExtent = 1.001f;
-        const Vector3 laCubeCorners[8] =
+        s32 liCount;
+        for (liCount = 0; liCount < 8; ++liCount)
         {
-            Vector3(lfNegativeExtent, lfPositiveExtent, lfNegativeExtent),
-            Vector3(lfPositiveExtent, lfPositiveExtent, lfNegativeExtent),
-            Vector3(lfPositiveExtent, lfNegativeExtent, lfNegativeExtent),
-            Vector3(lfNegativeExtent, lfNegativeExtent, lfNegativeExtent),
-            Vector3(lfNegativeExtent, lfNegativeExtent, lfPositiveExtent),
-            Vector3(lfPositiveExtent, lfNegativeExtent, lfPositiveExtent),
-            Vector3(lfPositiveExtent, lfPositiveExtent, lfPositiveExtent),
-            Vector3(lfNegativeExtent, lfPositiveExtent, lfPositiveExtent)
-        };
-        for (u32 luVertex = 0u; luVertex < 8u; ++luVertex)
-        {
-            maCubeVertices[luVertex].mv3Pos = laCubeCorners[luVertex];
-            maCubeVertices[luVertex].mv4Colour = renderengine::RGBA8(0xFFu, static_cast<u8>(luVertex * 8u), 0u, 0xFFu);
-            maCubeVerticesZOnly[luVertex].mv3Pos = maCubeVertices[luVertex].mv3Pos;
+            maCubeVertices[liCount].mv4Colour = renderengine::RGBA8(rw::RGBA(255, static_cast<u8>(liCount * 8), 0, 255));
         }
 
-        mAlwaysFailMatrix.xAxis.Set(-10.0f, 0.0f, 0.0f, 0.0f);
-        mAlwaysFailMatrix.yAxis.Set(0.0f, 0.05f, 0.0f, 0.0f);
-        mAlwaysFailMatrix.zAxis.Set(0.0f, 0.0f, 0.05f, 0.0f);
-        mAlwaysFailMatrix.wAxis.Set(0.0f, 0.0f, 0.0f, 1.0f);
-        mAlwaysPassMatrix.xAxis.Set(0.02f, 0.0f, 0.0f, 0.0f);
-        mAlwaysPassMatrix.yAxis.Set(0.0f, 0.02f, 0.0f, 0.0f);
-        mAlwaysPassMatrix.zAxis.Set(0.0f, 0.0f, 0.02f, 0.0f);
-        mAlwaysPassMatrix.wAxis.Set(0.0f, 0.0f, 0.0f, 1.0f);
+        // The corners reach a little past the unit box: 1.001 is 0x820D183C, -1.001 is 0x820D6E80.
+        maCubeVertices[0].mv3Pos = Vector3(-1.001f, 1.001f, -1.001f);
+        maCubeVertices[1].mv3Pos = Vector3(1.001f, 1.001f, -1.001f);
+        maCubeVertices[2].mv3Pos = Vector3(1.001f, -1.001f, -1.001f);
+        maCubeVertices[3].mv3Pos = Vector3(-1.001f, -1.001f, -1.001f);
+        maCubeVertices[4].mv3Pos = Vector3(-1.001f, -1.001f, 1.001f);
+        maCubeVertices[5].mv3Pos = Vector3(1.001f, -1.001f, 1.001f);
+        maCubeVertices[6].mv3Pos = Vector3(1.001f, 1.001f, 1.001f);
+        maCubeVertices[7].mv3Pos = Vector3(-1.001f, 1.001f, 1.001f);
 
-        const u16 lauCubeIndices[24] =
+        mau16CubeIndices[0] = 0;
+        mau16CubeIndices[1] = 1;
+        mau16CubeIndices[2] = 2;
+        mau16CubeIndices[3] = 3;
+
+        mau16CubeIndices[4] = 4;
+        mau16CubeIndices[5] = 5;
+        mau16CubeIndices[6] = 6;
+        mau16CubeIndices[7] = 7;
+
+        mau16CubeIndices[8] = 3;
+        mau16CubeIndices[9] = 4;
+        mau16CubeIndices[10] = 7;
+        mau16CubeIndices[11] = 0;
+
+        mau16CubeIndices[12] = 1;
+        mau16CubeIndices[13] = 6;
+        mau16CubeIndices[14] = 5;
+        mau16CubeIndices[15] = 2;
+
+        mau16CubeIndices[16] = 2;
+        mau16CubeIndices[17] = 5;
+        mau16CubeIndices[18] = 4;
+        mau16CubeIndices[19] = 3;
+
+        mau16CubeIndices[20] = 0;
+        mau16CubeIndices[21] = 7;
+        mau16CubeIndices[22] = 6;
+        mau16CubeIndices[23] = 1;
+
+        for (liCount = 0; liCount < 8; ++liCount)
         {
-            0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u,
-            3u, 4u, 7u, 0u, 1u, 6u, 5u, 2u,
-            2u, 5u, 4u, 3u, 0u, 7u, 6u, 1u
-        };
-        std::memcpy(mau16CubeIndices, lauCubeIndices, sizeof(mau16CubeIndices));
+            maCubeVerticesZOnly[liCount].mv3Pos = maCubeVertices[liCount].mv3Pos;
+        }
 
-        // The original position-only descriptor has one vertex element. Its byte offset and
-        // per-element stride come from the same typed descriptor data consumed by the PC
-        // producer and shadow::Device; do not substitute a guessed vertex stride.
-        const renderengine::VertexDescriptorData* const lpDescriptorData =
-            reinterpret_cast<const renderengine::VertexDescriptorData*>(mpVertexDescriptor);
-        const u16 luPositionOffset = lpDescriptorData->maElements[0].muOffset;
-        const u8 luPositionStride = lpDescriptorData->GetElementStrides()[0];
+        mAlwaysPassMatrix.xAxis = Vector4(0.02f, 0.0f, 0.0f, 0.0f);
+        mAlwaysPassMatrix.yAxis = Vector4(0.0f, 0.02f, 0.0f, 0.0f);
+        mAlwaysPassMatrix.zAxis = Vector4(0.0f, 0.0f, 0.02f, 0.0f);
+        mAlwaysPassMatrix.wAxis = Vector4(0.0f, 0.0f, 0.0f, 1.0f);
+        mAlwaysFailMatrix.xAxis = Vector4(-10.0f, 0.0f, 0.0f, 0.0f);
+        mAlwaysFailMatrix.yAxis = Vector4(0.0f, 0.05f, 0.0f, 0.0f);
+        mAlwaysFailMatrix.zAxis = Vector4(0.0f, 0.0f, 0.05f, 0.0f);
+        mAlwaysFailMatrix.wAxis = Vector4(0.0f, 0.0f, 0.0f, 1.0f);
+
+        mpVertexDescriptor = lpOccludeeIm3dZOnly->mpVertexDescriptor;
 
         renderengine::VertexBuffer::Parameters lVertexBufferParameters;
         lVertexBufferParameters.type = 0u;
         lVertexBufferParameters.bufferSize = 8u * static_cast<u32>(sizeof(PositionOnlyVertex));
-        rw::ResourceDescriptor lVertexBufferDescriptor;
-        lVertexBufferDescriptor = renderengine::VertexBuffer::GetResourceDescriptor(lVertexBufferParameters);
+        rw::ResourceDescriptor lVertexBufferDescriptor = renderengine::VertexBuffer::GetResourceDescriptor(lVertexBufferParameters);
         rw::Resource lVertexBufferResource = lpAllocator->DoAllocate(lVertexBufferDescriptor, 0);
         CGS_ASSERT_AT(lVertexBufferResource.m_baseResources[0],
                    "couldn't allocate memory for vertex descriptor", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 173);
@@ -154,11 +145,16 @@ namespace CgsGraphics
         mpVertexBuffer = renderengine::VertexBuffer::Initialize(lVertexBufferResource, lVertexBufferParameters);
         CGS_ASSERT_AT(mpVertexBuffer, "couldn't create a mpVertexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 180);
         mpVertexBuffer->Xbox2UnSet();
-        u8* const lpVertexBufferBytes = static_cast<u8*>(D3DVertexBuffer_Lock(mpVertexBuffer, 0, 0, 0));
-        for (u32 luVertex = 0u; luVertex < 8u; ++luVertex)
+        u8* lpVertexBufferBytes = static_cast<u8*>(D3DVertexBuffer_Lock(mpVertexBuffer, 0, 0, 0));
+        // The position element's offset and stream stride come from the descriptor (0x827F2274..0x827F22B0).
+        const renderengine::VertexDescriptorData* lpDescriptorData =
+            reinterpret_cast<const renderengine::VertexDescriptorData*>(mpVertexDescriptor);
+        lpVertexBufferBytes += lpDescriptorData->maElements[0].muOffset;
+        for (liCount = 0; liCount < 8; ++liCount)
         {
-            std::memcpy(lpVertexBufferBytes + luPositionOffset + luVertex * luPositionStride,
-                        &maCubeVerticesZOnly[luVertex], sizeof(PositionOnlyVertex));
+            void* lpWritePos = lpVertexBufferBytes;
+            std::memcpy(lpWritePos, &maCubeVerticesZOnly[liCount], sizeof(PositionOnlyVertex));
+            lpVertexBufferBytes += lpDescriptorData->GetElementStrides()[0];
         }
         D3DVertexBuffer_Unlock(mpVertexBuffer);
 
@@ -178,7 +174,11 @@ namespace CgsGraphics
         renderengine::IndexBuffer::Locked lIndexBufferLockInfo;
         const bool lbIndexBufferLocked = mpIndexBuffer->Lock(2, lIndexBufferLockInfo);
         CGS_ASSERT_AT(lbIndexBufferLocked, "couldn't lock mpIndexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 229);
-        std::memcpy(lIndexBufferLockInfo.indices, mau16CubeIndices, sizeof(mau16CubeIndices));
+        u16* lpu16DestIndices = static_cast<u16*>(lIndexBufferLockInfo.indices);
+        for (liCount = 0; liCount < 24; ++liCount)
+        {
+            *lpu16DestIndices++ = mau16CubeIndices[liCount];
+        }
         mpIndexBuffer->Unlock(lIndexBufferLockInfo);
 
         mDrawParameters.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(13));
@@ -186,23 +186,18 @@ namespace CgsGraphics
         mDrawParameters.SetStartIndex(0u);
         mDrawParameters.SetIndexCount(24u);
 
-        // ARTIST requests a 0x10-byte console record; the two pointer fields are 64-bit in this
-        // PC record, so size this passed-allocator request from the actual host type.
         mpQueryList = static_cast<OcclusionQueryList*>(
-            AllocateMemoryResource(lpAllocator, static_cast<u32>(sizeof(OcclusionQueryList)), 0x80u));
+            lpAllocator->AllocateMemoryResource(sizeof(OcclusionQueryList), 128, 0));
+        mpQueryList->muSize = luQueryListSize;
         mpQueryList->mpBoxToClipMatrices = 0;
         mpQueryList->mpuTrivialAcceptBits = 0;
-        mpQueryList->muSize = luQueryListSize;
-        mpQueryList->muNumQueries = 0u;
-
-        if (luQueryListSize != 0u)
+        mpQueryList->muNumQueries = 0;
+        if (luQueryListSize != 0)
         {
-            const u32 luMatrixBytes = luQueryListSize << 6u;
             mpQueryList->mpBoxToClipMatrices = static_cast<Matrix44*>(
-                AllocateMemoryResource(lpAllocator, luMatrixBytes, 0x80u));
-            const u32 luTrivialBitBytes = 4u * ((luQueryListSize >> 5u) + 1u);
+                lpAllocator->AllocateMemoryResource(luQueryListSize * sizeof(Matrix44), 128, 0));
             mpQueryList->mpuTrivialAcceptBits = static_cast<u32*>(
-                AllocateMemoryResource(lpAllocator, luTrivialBitBytes, 0x80u));
+                lpAllocator->AllocateMemoryResource((luQueryListSize / 32 + 1) * sizeof(u32), 128, 0));
         }
 
         CGS_ASSERT_AT((reinterpret_cast<usize>(mpQueryList) & 0x7Fu) == 0u,
@@ -353,7 +348,7 @@ namespace CgsGraphics
     // inside a GPU survey and the survey id is recorded for the occludee; otherwise the box
     // crosses the near plane and the occludee is recorded as always-visible (0xFFFF).
     void OcclusionCullManager::RenderOccludeeBoundingBox(const rw::math::vpu::Matrix44* lpWorldViewProjection,
-                                                         Matrix44 lOccludeeBoxMatrix)
+                                                         const Matrix44& lBoxMatrix)
     {
         CGS_ASSERT_AT(lpWorldViewProjection, "lpWorldViewProjection", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 488);
         CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_QUERY, "meOcclusionMode == OCCLUSIONMODE_QUERY", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 489);
@@ -362,35 +357,42 @@ namespace CgsGraphics
         CGS_ASSERT_AT(miNextQueryIndex <= KI_MAX_QUERY_INDEX && miNextQueryIndex >= KI_BASE_QUERY_INDEX,
                    "miNextQueryIndex <= KI_MAX_QUERY_INDEX && miNextQueryIndex >= KI_BASE_QUERY_INDEX", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 492);
 
-        rw::math::vpu::Matrix44 lBoxToClip = lOccludeeBoxMatrix * *lpWorldViewProjection;
-
-        const rw::math::vpu::Vector4 lvCentre = lBoxToClip.wAxis - mNearClipOffset;
-        const f32 lfCentreDepth = static_cast<f32>(lvCentre.GetZ()) + static_cast<f32>(lvCentre.GetW());
-        const f32 lfHalfExtent  = std::fabs(static_cast<f32>(lBoxToClip.xAxis.GetZ()) + static_cast<f32>(lBoxToClip.xAxis.GetW()))
-                                + std::fabs(static_cast<f32>(lBoxToClip.yAxis.GetZ()) + static_cast<f32>(lBoxToClip.yAxis.GetW()))
-                                + std::fabs(static_cast<f32>(lBoxToClip.zAxis.GetZ()) + static_cast<f32>(lBoxToClip.zAxis.GetW()));
-
-        if (lfCentreDepth >= lfHalfExtent)
+        // DecFIGS CgsOcclusionCullManager.cpp:500..:538.
+        rw::math::vpu::Matrix44 lBoxToClip = lBoxMatrix * *lpWorldViewProjection;
         {
-            static_cast<Im3dZOnly*>(mpOccludeeIm3dZOnly)->SetTransform(lBoxToClip);
+            const rw::math::vpu::Vector4 I = lBoxToClip.GetRow(0);
+            const rw::math::vpu::Vector4 J = lBoxToClip.GetRow(1);
+            const rw::math::vpu::Vector4 K = lBoxToClip.GetRow(2);
+            const rw::math::vpu::Vector4 T = lBoxToClip.GetRow(3) - mNearClipOffset;
 
-            maQueryIds[miOccludeeIndex] = static_cast<u16>(miNextQueryIndex);
-            ::D3DDevice_BeginConditionalSurvey(gpD3DDevice, static_cast<u32>(miNextQueryIndex), 1u);
-            D3DDevice_DrawIndexedVertices(gpD3DDevice,
-                                          static_cast<D3DPRIMITIVETYPE>(mDrawParameters.GetPrimitiveType()),
-                                          mDrawParameters.GetBaseVertexIndex(),
-                                          mDrawParameters.GetStartIndex(),
-                                          mDrawParameters.GetIndexCount());
-            ::D3DDevice_EndConditionalSurvey(gpD3DDevice, 0u);
+            const rw::math::vpu::VecFloat lOffsetForMaximum =
+                rw::math::vpu::Abs(I.GetZ() + I.GetW()) + rw::math::vpu::Abs(J.GetZ() + J.GetW()) + rw::math::vpu::Abs(K.GetZ() + K.GetW());
+            const rw::math::vpu::MaskScalar lvIsOutsideNegative =
+                rw::math::vpu::CompLessThan(T.GetZ() + T.GetW(), lOffsetForMaximum);
+            const rw::math::vpu::Vector4 lvNewResult =
+                rw::math::vpu::Select(lvIsOutsideNegative, rw::math::vpu::GetVector4_One(), rw::math::vpu::GetVector4_Zero());
+            if (lvNewResult != rw::math::vpu::GetVector4_Zero())
+            {
+                maQueryIds[miOccludeeIndex] = static_cast<u16>(0xFFFF);
+                ++miOccludeeIndex;
+                return;
+            }
+        }
 
-            ++miNextQueryIndex;
-            ++miOccludeeIndex;
-        }
-        else
-        {
-            maQueryIds[miOccludeeIndex] = static_cast<u16>(0xFFFF);
-            ++miOccludeeIndex;
-        }
+        static_cast<Im3dZOnly*>(mpOccludeeIm3dZOnly)->SetTransform(lBoxToClip);
+
+        const s32 liQueryIndex = miNextQueryIndex;
+        maQueryIds[miOccludeeIndex] = static_cast<u16>(liQueryIndex);
+        ::D3DDevice_BeginConditionalSurvey(gpD3DDevice, static_cast<u32>(liQueryIndex), 1u);
+        D3DDevice_DrawIndexedVertices(gpD3DDevice,
+                                      static_cast<D3DPRIMITIVETYPE>(mDrawParameters.GetPrimitiveType()),
+                                      mDrawParameters.GetBaseVertexIndex(),
+                                      mDrawParameters.GetStartIndex(),
+                                      mDrawParameters.GetIndexCount());
+        ::D3DDevice_EndConditionalSurvey(gpD3DDevice, 0u);
+
+        ++miNextQueryIndex;
+        ++miOccludeeIndex;
     }
 }
 

@@ -12,7 +12,7 @@
 // Declared in the original header and defined in the .cpp -- the three consecutive
 // file-scope words, now the class's private static table rather than a TU-local array,
 // so that its readers (BrnPostFx::Render wants slot 2) can name a slot.
-renderengine::RasterizerState* CgsRasterizerStateFactory::saRasterizerStates[E_FACTORY_RASTERIZER_STATE_COUNT] = {};
+renderengine::RasterizerState* CgsRasterizerStateFactory::saRasterizerStates[E_FACTORY_RASTERIZER_STATE_COUNT];
 
 void CgsRasterizerStateFactory::Construct(rw::IResourceAllocator* lpAllocator)
 {

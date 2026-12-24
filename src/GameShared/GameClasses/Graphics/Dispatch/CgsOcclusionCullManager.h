@@ -111,7 +111,9 @@ namespace CgsGraphics
         // issue a GPU survey that draws the box with the position-only renderer and record
         // the survey id for the occludee. A box crossing the near plane is accepted as visible.
         void RenderOccludeeBoundingBox(const rw::math::vpu::Matrix44* lpWorldViewProjection,
-                                       Matrix44 lOccludeeBoxMatrix);
+                                       const Matrix44& lBoxMatrix);
+
+        const Matrix44& GetViewProjectionMatrix() const { return mViewProjectionMatrix; }   // DWARF CgsOcclusionCullManager.h
 
         // Console offsets in the comments; members after the first pointer move on x64.
         Matrix44              mViewProjectionMatrix;     // +0x000

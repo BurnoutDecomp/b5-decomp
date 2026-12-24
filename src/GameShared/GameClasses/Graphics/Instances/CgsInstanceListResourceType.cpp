@@ -64,7 +64,7 @@ namespace CgsGraphics
     // discarded.
     void InstanceListResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<InstanceList*>(lpResource)->FixDown(static_cast<int>(CgsResource::GetLoadBase(lrResource)));
+        static_cast<InstanceList*>(lpResource)->FixDown(lrResource.m_baseResources[0]);
     }
 
     // PostFixUp @ 0x827E6EF0. lrResource is unused. For each of the muArraySize
@@ -106,7 +106,7 @@ namespace CgsGraphics
     // walks from address 0x10.
     void InstanceListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<InstanceList*>(lpResource)->FixUp(static_cast<int>(CgsResource::GetLoadBase(lrResource)));
+        static_cast<InstanceList*>(lpResource)->FixUp(lrResource.m_baseResources[0]);
     }
 }
 

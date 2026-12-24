@@ -125,18 +125,18 @@ namespace shadow
 
     static VertexProgramStateData sVertexProgramStateData;
     static rw::Resource sVertexProgramStateResource;
-    Device::StateBlockShadow Device::m_Shadow = {};
+    Device::StateBlockShadow Device::m_Shadow;
 
-    bool Device::mbForceStencilWrite = false;
-    u32 Device::muStencilValueToWrite = 0;
-    bool Device::mbRasteriserStateLocked = false;
+    bool Device::mbForceStencilWrite;
+    u32 Device::muForceStencilWriteValue;
+    bool Device::mbRasteriserStateLocked;
     // byte_83010907 -- the blend third's lock gate. See the header for the elimination that names it.
-    bool Device::mbBlendStateLocked = false;
+    bool Device::mbBlendStateLocked;
 
     // The X360 depth/stencil lock window (mbDepthStencilStateLocked, the sibling of
     // mbRasteriserStateLocked that DispatchAllMeshes tests before binding the depth state).
     // Nothing in the reconstructed set opens that window yet, so it reads false throughout.
-    bool Device::mbDepthStencilStateLocked = false;
+    bool Device::mbDepthStencilStateLocked;
     // mpLastBlendState / mpLastDepthStencilState / mpLastRasterizerState are GONE: they were a second
     // host home for dword_83010964 / dword_83010A28 / dword_83010A2C, which m_Shadow.m_pBlendState /
     // m_Shadow.m_pDepthStencilState / m_Shadow.m_pRasterizerState above already own. Their comment went with them; it
@@ -164,7 +164,7 @@ namespace shadow
         mbBlendStateLocked = false;
         mbDepthStencilStateLocked = false;
         mbForceStencilWrite = false;
-        muStencilValueToWrite = 0;
+        muForceStencilWriteValue = 0;
         return true;
     }
 
@@ -177,7 +177,7 @@ namespace shadow
         mbBlendStateLocked = false;
         mbDepthStencilStateLocked = false;
         mbForceStencilWrite = false;
-        muStencilValueToWrite = 0;
+        muForceStencilWriteValue = 0;
         ++renderengine::gDeviceFrameCounter83271624;
     }
 
@@ -445,7 +445,7 @@ namespace shadow
             "!mbForceStencilWrite", KAC_ARTIST_SHADOW_HEADER, 1246);
         CGS_ASSERT_AT(luStencilValueToWrite <= 255,
             "luStencilValueToWrite <= 255", KAC_ARTIST_SHADOW_HEADER, 1247);
-        muStencilValueToWrite = luStencilValueToWrite;
+        muForceStencilWriteValue = luStencilValueToWrite;
         mbForceStencilWrite = true;
         m_Shadow.m_pDepthStencilState = 0;   // dword_83010A28 = 0 @0x823F32D4
     }
@@ -673,7 +673,7 @@ namespace shadow
             luTwoSidedStencilMode = 0;
             luStencilFunc = renderengine::DepthStencilState::E_FUNCTION_ALWAYS;
             luStencilWriteMask = 0xFFFFFFFFu;
-            luStencilRef = muStencilValueToWrite;
+            luStencilRef = muForceStencilWriteValue;
             luStencilPass = D3DSTENCILOP_REPLACE;
             luStencilZFail = D3DSTENCILOP_KEEP;
         }
