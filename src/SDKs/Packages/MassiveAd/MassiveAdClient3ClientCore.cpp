@@ -101,7 +101,7 @@ CMassiveClientCore::CMassiveClientCore(const SMassiveClientInit* pInit)
     mpcSkuVersion = pInit->mpcSkuVersion;
     mnImpressionFlushInterval = pInit->mnImpressionFlushInterval;
     if (pInit->mnImpressionFlushInterval == 0)
-        CLog::Log(4, GetName(), "Automatic Impression Flush Disabled");
+        CLog::Log(4, GetBaseObjectName(), "Automatic Impression Flush Disabled");
 
     CRequestObject::SetThirdPartyID(pInit->mpcThirdPartyID);
     CRequestObject::SetThirdPartyService(pInit->mpcThirdPartyService);
@@ -117,11 +117,11 @@ CMassiveClientCore::~CMassiveClientCore()
     mpCurrentZone = 0;
 
     mZoneManagerList.GoToStart();
-    while (mZoneManagerList.mpCurrent)
+    while (mZoneManagerList.GetCurr())
         ZoneManagerRemove(static_cast<CMassiveZoneManager*>(mZoneManagerList.GetCurrData()));
 
     mZoneNameList.GoToStart();
-    while (mZoneNameList.mpCurrent)
+    while (mZoneNameList.GetCurr())
         ZoneNameRemove(static_cast<char*>(mZoneNameList.GetCurrData()));
 }
 
@@ -151,18 +151,17 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
     }
     else if (spInstance->GetValid() == 0)
     {
-        CLog::Log(2, spInstance->GetName(), "CMassiveClientCore Failed Initialization");
+        CLog::Log(2, spInstance->GetBaseObjectName(), "CMassiveClientCore Failed Initialization");
     }
     else
     {
-        const char* lpcFailure = 0;
-
         void* lpPairMemory = CMassiveListNode::operator new(sizeof(CAddressIndexPair));
         CAddressIndexPair* lpLocatePair =
             lpPairMemory ? ::new (lpPairMemory) CAddressIndexPair(szLocateServer, 1) : 0;
         if (!lpLocatePair)
         {
-            lpcFailure = "ALLOCATION Failed for CAddressIndexPair";
+            CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed for CAddressIndexPair");
+            spInstance->SetValid(0);
         }
         else
         {
@@ -170,7 +169,8 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
             CMassiveList* lpAddressList = lpListMemory ? ::new (lpListMemory) CMassiveList() : 0;
             if (!lpAddressList)
             {
-                lpcFailure = "ALLOCATION Failed for CAddressIndexPair List";
+                CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed for CAddressIndexPair List");
+                spInstance->SetValid(0);
             }
             else
             {
@@ -178,22 +178,235 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
                 lpAddressList->Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpLocatePair) : 0);
 
                 if (!CRequestManager::Initialize())
-                    lpcFailure = "ALLOCATION Failed CRequestManager";
+                {
+                    CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed CRequestManager");
+                    spInstance->SetValid(0);
+                }
                 else if (!CNetworkManager::Initialize(&spInstance->mFlags, lpAddressList))
-                    lpcFailure = "ALLOCATION Failed for CNetworkManager";
+                {
+                    CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed for CNetworkManager");
+                    spInstance->SetValid(0);
+                }
             }
-        }
-
-        if (lpcFailure)
-        {
-            CMassiveClientCore* lpCore = spInstance;
-            CLog::Log(2, lpCore->GetName(), lpcFailure);
-            lpCore->SetValid(0);
         }
     }
 
     spInstance->mCriticalSection.Exit("CMassiveClientCore::Initialize");
     return spInstance;
+}
+
+} // namespace MassiveAdClient3
+
+// Ticks the shutting-down client until its session closes, it leaves the shutdown state, the
+// server orders an abort (internal option 0x800) or the timeout passes (nTimeoutMs when set,
+// 10 s at most), then completes the shutdown.
+unsigned long ShutdownTick(void* pTimeoutMs)
+{
+    using namespace MassiveAdClient3;
+
+    const unsigned int lnTimeoutMs = static_cast<unsigned int>(reinterpret_cast<uintptr_t>(pTimeoutMs));
+    CMassiveClientCore* lpCore = CMassiveClientCore::spInstance;
+    if (!lpCore)
+        return 0;
+
+    lpCore->mCriticalSection.Enter("CMassiveClientCore::Initialize");
+    const unsigned int lnStartTime = static_cast<unsigned int>(lpCore->mTime.GetTime());
+    while (CRequestObject::GetMassiveSessionID())
+    {
+        if (!CMassiveClientCore::Tick(0))
+        {
+            CLog::Log(2, lpCore->GetBaseObjectName(), "Shutdown Tick failed. Aborting.");
+            break;
+        }
+        if (lpCore->GetValid() != 4 || lpCore->IsFlagSetInternal(0x800))
+        {
+            CLog::Log(4, lpCore->GetBaseObjectName(), "Shutdown Tick Aborted");
+            break;
+        }
+
+        Sleep(10);
+
+        const unsigned int lnElapsed = static_cast<unsigned int>(lpCore->mTime.GetTime()) - lnStartTime;
+        if ((lnTimeoutMs && lnElapsed > lnTimeoutMs) || lnElapsed > 10000)
+        {
+            lpCore->SetLastError(-186, "Shutdown Time out at: %d ms", lnElapsed);
+            break;
+        }
+    }
+    lpCore->mCriticalSection.Exit("CMassiveClientCore::Initialize");
+    return lpCore->ShutdownComplete();
+}
+
+namespace MassiveAdClient3
+{
+
+// Starts the shutdown: unless the server ordered an immediate stop (internal option bit 0) it
+// flushes and closes the session first, then either runs the shutdown tick loop here (bWait)
+// or hands it to a CMassiveThread.
+int CMassiveClientCore::Shutdown(int bWait, unsigned int nTimeoutMs)
+{
+    if (!spInstance)
+        return 0;
+
+    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::Shutdown"))
+    {
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::Shutdown");
+        return 0;
+    }
+
+    if (spInstance->GetValid() == 4)
+    {
+        spInstance->SetLastError(-200, "Shutdown allready in progress");
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::Shutdown");
+        return 0;
+    }
+
+    CNetworkManager::KillAndWaitForDNS(30);
+    const int lbServerShutdown = spInstance->mInternalFlags.mnFlags & 1;
+    CLog::Log(4, spInstance->GetBaseObjectName(), "Shutdown AdClient Library Begin.  Wait: %d Timeout: %d",
+               bWait, nTimeoutMs);
+    spInstance->SetValid(4);
+
+    if (!lbServerShutdown)
+    {
+        FlushImpressions();
+        spInstance->mnLastError = spInstance->RequestSessionClose();
+        if (spInstance->mnLastError)
+            spInstance->SetLastError(spInstance->mnLastError, "");
+    }
+
+    if (CRequestManager::Instance())
+        CRequestManager::Instance()->PrepareForShutdown();
+    if (spNetworkManager)
+        spNetworkManager->PrepareForShutdown();
+
+    if (lbServerShutdown)
+    {
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::Shutdown");
+        return spInstance->ShutdownComplete();
+    }
+
+    void* lpTimeoutParam = reinterpret_cast<void*>(static_cast<uintptr_t>(nTimeoutMs));
+    if (bWait)
+    {
+        ShutdownTick(lpTimeoutParam);
+    }
+    else
+    {
+        void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveThread));
+        spShutdownThread = lpMemory ? ::new (lpMemory) CMassiveThread() : 0;
+        if (!spShutdownThread)
+        {
+            CMassiveClientCore* lpCore = spInstance;
+            CLog::Log(2, lpCore->GetBaseObjectName(), "ALLOCATION Failed for CMassiveThread Shutdown");
+            lpCore->SetLastError(-99, "");
+            spInstance->mCriticalSection.Exit("CMassiveClientCore::Shutdown");
+            return 0;
+        }
+        spShutdownThread->Create(&ShutdownTick, lpTimeoutParam);
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::Shutdown");
+    }
+    return 1;
+}
+
+int CMassiveClientCore::ShutdownComplete()
+{
+    if (!spInstance)
+        return 0;
+
+    CNetworkManager::Shutdown();
+    CRequestManager::Shutdown();
+    const int lnResult = CMassiveSystem::Shutdown();
+
+    if (spShutdownThread)
+    {
+        delete spShutdownThread;
+        spShutdownThread = 0;
+    }
+    if (spInstance)
+    {
+        delete spInstance;
+        spInstance = 0;
+    }
+    return lnResult;
+}
+
+void CMassiveClientCore::Log(int /*nLevel*/, const char* /*pcName*/, const char* pcFormat, ...)
+{
+    if (spInstance && spInstance->mCriticalSection.TryEnter("CMassiveClientCore::Log"))
+    {
+        char lacLine[512];
+        va_list lArgs;
+        va_start(lArgs, pcFormat);
+        vsnprintf(lacLine, sizeof(lacLine), pcFormat, lArgs);
+        va_end(lArgs);
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::Log");
+    }
+}
+
+int CMassiveClientCore::SuspendAll()
+{
+    if (!spInstance)
+        return 0;
+
+    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::SuspendAll"))
+        return 0;
+
+    if (spInstance->GetValid() != 2)
+    {
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::SuspendAll");
+        return 0;
+    }
+
+    if (spInstance->mpCurrentZone)
+    {
+        if (!spInstance->mpCurrentZone->Suspend())
+        {
+            spInstance->mCriticalSection.Exit("CMassiveClientCore::SuspendAll");
+            return 0;
+        }
+    }
+
+    if (CRequestManager::Instance()->SuspendAll())
+    {
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::SuspendAll");
+        return 0;
+    }
+
+    spInstance->SetValid(3);
+    spInstance->mCriticalSection.Exit("CMassiveClientCore::SuspendAll");
+    return 1;
+}
+
+int CMassiveClientCore::ResumeAll()
+{
+    if (!spInstance)
+        return 0;
+
+    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::ResumeAll"))
+        return 0;
+
+    if (spInstance->GetValid() != 3)
+    {
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::ResumeAll");
+        return 0;
+    }
+
+    if (spInstance->mpCurrentZone && !spInstance->mpCurrentZone->Resume())
+    {
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::ResumeAll");
+        return 0;
+    }
+
+    if (CRequestManager::Instance()->ResumeAll())
+    {
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::ResumeAll");
+        return 0;
+    }
+
+    spInstance->SetValid(2);
+    spInstance->mCriticalSection.Exit("CMassiveClientCore::ResumeAll");
+    return 1;
 }
 
 int CMassiveClientCore::IsInitStructValid(const SMassiveClientInit* pInit)
@@ -220,101 +433,45 @@ int CMassiveClientCore::IsInitStructValid(const SMassiveClientInit* pInit)
     return lnError == 0;
 }
 
-void CMassiveClientCore::SetCustomMemoryFunctions(TMassiveMallocFn pfnMalloc, TMassiveFreeFn pfnFree)
+unsigned long CMassiveClientCore::HandleState()
 {
-    MassiveMalloc = pfnMalloc;
-    MassiveFree = pfnFree;
-}
+    unsigned long lnResult = 0;
+    char lacMessage[64];
+    std::memset(lacMessage, 0, sizeof(lacMessage));
 
-int CMassiveClientCore::ShutdownComplete()
-{
-    if (!spInstance)
-        return 0;
-
-    CNetworkManager::Shutdown();
-    CRequestManager::Shutdown();
-    const int lnResult = CMassiveSystem::Shutdown();
-
-    if (spShutdownThread)
+    switch (GetValid())
     {
-        delete spShutdownThread;
-        spShutdownThread = 0;
+        case 6:
+            Shutdown(0, 0);
+            return -200;
+
+        case 5:
+        case 8:
+            lnResult = RequestLocateService();
+            SetValid(7);
+            if (lnResult)
+                _snprintf(lacMessage, sizeof(lacMessage), "Failed to Locate Service: %d", lnResult);
+            break;
+
+        case 10:
+            lnResult = RequestSessionOpen();
+            SetValid(9);
+            if (lnResult)
+                _snprintf(lacMessage, sizeof(lacMessage), "Open Session Failed: %d", lnResult);
+            break;
+
+        case 14:
+            SetValid(2);
+            break;
     }
-    if (spInstance)
+
+    if (lnResult)
     {
-        delete spInstance;
-        spInstance = 0;
+        SetLastError(lnResult, "");
+        CLog::Log(2, GetBaseObjectName(), lacMessage);
+        SetValid(0);
     }
     return lnResult;
-}
-
-// Starts the shutdown: unless the server ordered an immediate stop (internal option bit 0) it
-// flushes and closes the session first, then either runs the shutdown tick loop here (bWait)
-// or hands it to a CMassiveThread.
-int CMassiveClientCore::Shutdown(int bWait, unsigned int nTimeoutMs)
-{
-    if (!spInstance)
-        return 0;
-
-    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::Shutdown"))
-    {
-        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::Shutdown");
-        return 0;
-    }
-
-    if (spInstance->GetValid() == 4)
-    {
-        spInstance->SetLastError(-200, "Shutdown allready in progress");
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::Shutdown");
-        return 0;
-    }
-
-    CNetworkManager::KillAndWaitForDNS(30);
-    const int lbServerShutdown = spInstance->mInternalFlags.mnFlags & 1;
-    CLog::Log(4, spInstance->GetName(), "Shutdown AdClient Library Begin.  Wait: %d Timeout: %d",
-               bWait, nTimeoutMs);
-    spInstance->SetValid(4);
-
-    if (!lbServerShutdown)
-    {
-        FlushImpressions();
-        spInstance->mnLastError = spInstance->RequestSessionClose();
-        if (spInstance->mnLastError)
-            spInstance->SetLastError(spInstance->mnLastError, "");
-    }
-
-    if (CRequestManager::Instance())
-        CRequestManager::Instance()->PrepareForShutdown();
-    if (spNetworkManager)
-        spNetworkManager->PrepareForShutdown();
-
-    if (lbServerShutdown)
-    {
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::Shutdown");
-        return ShutdownComplete();
-    }
-
-    void* lpTimeoutParam = reinterpret_cast<void*>(static_cast<uintptr_t>(nTimeoutMs));
-    if (bWait)
-    {
-        ShutdownTick(lpTimeoutParam);
-    }
-    else
-    {
-        void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveThread));
-        spShutdownThread = lpMemory ? ::new (lpMemory) CMassiveThread() : 0;
-        if (!spShutdownThread)
-        {
-            CMassiveClientCore* lpCore = spInstance;
-            CLog::Log(2, lpCore->GetName(), "ALLOCATION Failed for CMassiveThread Shutdown");
-            lpCore->SetLastError(-99, "");
-            spInstance->mCriticalSection.Exit("CMassiveClientCore::Shutdown");
-            return 0;
-        }
-        spShutdownThread->Create(&ShutdownTick, lpTimeoutParam);
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::Shutdown");
-    }
-    return 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -332,14 +489,14 @@ int CMassiveClientCore::Tick(int bForce)
         return 0;
     }
 
-    spInstance->mnLastError = 0;
+    spInstance->ClearLastError();
     if (spInstance->GetValid() == 0)
     {
         spInstance->mCriticalSection.Exit("CMassiveClientCore::Tick");
         return 0;
     }
 
-    if (spInstance->HandleState() != 0)
+    if (spInstance->HandleState())
     {
         // HandleState may have shut the client down underneath us.
         if (spInstance)
@@ -348,194 +505,63 @@ int CMassiveClientCore::Tick(int bForce)
     }
 
     spInstance->mnTimeTickStart = spInstance->mTime.GetTime();
-    const unsigned long long luElapsed =
-        static_cast<unsigned long long>(spInstance->mnTimeTickStart - spInstance->mnTimeTickLast);
+    unsigned long long luElapsed = spInstance->mnTimeTickStart - spInstance->mnTimeTickLast;
 
     spInstance->mInternalFlags.ClearFlag(0x400);
     if (luElapsed > 1000)
     {
         spInstance->mInternalFlags.SetFlag(0x400);
-        CLog::Log(3, spInstance->GetName(), "MAX Time between Ticks");
+        CLog::Log(3, spInstance->GetBaseObjectName(), "MAX Time between Ticks");
     }
 
     if (!bForce && luElapsed <= 1)
     {
-        CLog::Log(3, spInstance->GetName(), "Minimum Time between Ticks not reached: %d", luElapsed);
+        CLog::Log(3, spInstance->GetBaseObjectName(), "Minimum Time between Ticks not reached: %d", luElapsed);
         spInstance->mCriticalSection.Exit("CMassiveClientCore::Tick");
         return 0;
     }
 
-    spNetworkManager->Tick();
     int lbNetworkTicked = 1;
+    spNetworkManager->Tick();
     if (spNetworkManager->mnLastError)
     {
-        lbNetworkTicked = 0;
         spInstance->SetLastError(spNetworkManager->mnLastError, "");
+        lbNetworkTicked = 0;
     }
 
     int lbZoneTicked = 1;
-    CMassiveZoneManager* lpZone = spInstance->mpCurrentZone;
-    if (lpZone)
+    if (spInstance->mpCurrentZone)
     {
-        if (lpZone->mbIsValid == 0)
+        if (spInstance->mpCurrentZone->mbIsValid == 0)
         {
-            spInstance->SetLastError(lpZone->mnLastError, "");
-            lbZoneTicked = 0;
+            spInstance->SetLastError(spInstance->mpCurrentZone->mnLastError, "");
             spInstance->mpCurrentZone = 0;
-            spInstance->SetValid(CRequestObject::GetMassiveSessionID() ? 13 : 0);
+            lbZoneTicked = 0;
+            if (!CRequestObject::GetMassiveSessionID())
+                spInstance->SetValid(0);
+            else
+                spInstance->SetValid(13);
         }
         else
         {
-            lbZoneTicked = lpZone->Tick();
+            lbZoneTicked = spInstance->mpCurrentZone->Tick();
         }
     }
 
-    if (spInstance->mnImpressionFlushInterval != 0)
+    if (spInstance->mnImpressionFlushInterval > 0 &&
+        spInstance->mTime.GetTime() - spInstance->mnTimeLastFlush > spInstance->mnImpressionFlushInterval &&
+        spInstance->GetValid() != 4)
     {
-        const unsigned long long luSinceFlush =
-            static_cast<unsigned long long>(spInstance->mTime.GetTime() - spInstance->mnTimeLastFlush);
-        if (luSinceFlush > static_cast<unsigned long long>(spInstance->mnImpressionFlushInterval) &&
-            spInstance->GetValid() != 4)
-        {
-            const int lbFlushed = FlushImpressions();
-            CMassiveClientCore* lpCore = spInstance;
-            if (!lbFlushed)
-                CLog::Log(7, lpCore->GetName(), "Flush Impressions Failed");
-            spInstance->mnTimeLastFlush = lpCore->mTime.GetTime();
-        }
+        if (!FlushImpressions())
+            CLog::Log(7, spInstance->GetBaseObjectName(), "Flush Impressions Failed");
+        spInstance->mnTimeLastFlush = spInstance->mTime.GetTime();
     }
 
     spInstance->mnTimeTickLast = spInstance->mnTimeTickStart;
     spInstance->mnTimeTickStart = 0;
     spInstance->mCriticalSection.Exit("CMassiveClientCore::Tick");
 
-    return (lbNetworkTicked && lbZoneTicked) ? 1 : 0;
-}
-
-unsigned long CMassiveClientCore::HandleState()
-{
-    unsigned long lnResult = 0;
-    char lacMessage[64];
-    std::memset(lacMessage, 0, sizeof(lacMessage));
-
-    switch (GetValid())
-    {
-        case 5:
-        case 8:
-            lnResult = RequestLocateService();
-            SetValid(7);
-            if (lnResult)
-            {
-                _snprintf(lacMessage, sizeof(lacMessage), "Failed to Locate Service: %d", lnResult);
-                SetLastError(lnResult, "");
-                CLog::Log(2, GetName(), lacMessage);
-                SetValid(0);
-            }
-            break;
-
-        case 6:
-            Shutdown(0, 0);
-            return -200;
-
-        case 10:
-            lnResult = RequestSessionOpen();
-            SetValid(9);
-            if (lnResult)
-            {
-                _snprintf(lacMessage, sizeof(lacMessage), "Open Session Failed: %d", lnResult);
-                SetLastError(lnResult, "");
-                CLog::Log(2, GetName(), lacMessage);
-                SetValid(0);
-            }
-            break;
-
-        case 14:
-            SetValid(2);
-            break;
-    }
-
-    return lnResult;
-}
-
-int CMassiveClientCore::SuspendAll()
-{
-    if (!spInstance)
-        return 0;
-
-    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::SuspendAll"))
-        return 0;
-
-    if (spInstance->GetValid() != 2)
-    {
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::SuspendAll");
-        return 0;
-    }
-
-    if (spInstance->mpCurrentZone && !spInstance->mpCurrentZone->Suspend())
-    {
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::SuspendAll");
-        return 0;
-    }
-
-    int lbSuspended;
-    if (CRequestManager::Instance()->SuspendAll() != 0)
-    {
-        lbSuspended = 0;
-    }
-    else
-    {
-        lbSuspended = 1;
-        spInstance->SetValid(3);
-    }
-    spInstance->mCriticalSection.Exit("CMassiveClientCore::SuspendAll");
-    return lbSuspended;
-}
-
-int CMassiveClientCore::ResumeAll()
-{
-    if (!spInstance)
-        return 0;
-
-    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::ResumeAll"))
-        return 0;
-
-    if (spInstance->GetValid() != 3)
-    {
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::ResumeAll");
-        return 0;
-    }
-
-    if (spInstance->mpCurrentZone && !spInstance->mpCurrentZone->Resume())
-    {
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::ResumeAll");
-        return 0;
-    }
-
-    int lbResumed;
-    if (CRequestManager::Instance()->ResumeAll() != 0)
-    {
-        lbResumed = 0;
-    }
-    else
-    {
-        lbResumed = 1;
-        spInstance->SetValid(2);
-    }
-    spInstance->mCriticalSection.Exit("CMassiveClientCore::ResumeAll");
-    return lbResumed;
-}
-
-void CMassiveClientCore::Log(int /*nLevel*/, const char* /*pcName*/, const char* pcFormat, ...)
-{
-    if (spInstance && spInstance->mCriticalSection.TryEnter("CMassiveClientCore::Log"))
-    {
-        char lacLine[512];
-        va_list lArgs;
-        va_start(lArgs, pcFormat);
-        vsnprintf(lacLine, sizeof(lacLine), pcFormat, lArgs);
-        va_end(lArgs);
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::Log");
-    }
+    return lbNetworkTicked && lbZoneTicked;
 }
 
 // ---------------------------------------------------------------------------
@@ -561,33 +587,33 @@ int CMassiveClientCore::EnterZone(const char* pcZoneName)
         return 0;
     }
 
-    int lbEntered;
-    if (spInstance->mZoneNameList.GetSize() != 0 && !spInstance->ZoneNameFind(pcZoneName))
+    if (spInstance->mZoneNameList.GetSize() > 0 && !spInstance->ZoneNameFind(pcZoneName))
     {
         spInstance->SetLastError(-300, "Cannot Find Zone in List: %s", pcZoneName);
-        lbEntered = 0;
-    }
-    else
-    {
-        CMassiveZoneManager* lpZone = spInstance->ZoneManagerFind(pcZoneName);
-        if (lpZone && lpZone->mbIsValid != 16)
-        {
-            spInstance->mpCurrentZone = lpZone;
-            lpZone->Resume();
-        }
-        else
-        {
-            spInstance->ZoneManagerAdd(pcZoneName);
-            if (spInstance->GetValid() == 5)
-                spInstance->SetValid(8);
-            if (!CRequestObject::GetMassiveSessionID() && spInstance->GetValid() == 13)
-                spInstance->SetValid(10);
-        }
-        lbEntered = 1;
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::EnterZone");
+        return 0;
     }
 
+    CMassiveZoneManager* lpZone = spInstance->ZoneManagerFind(pcZoneName);
+    if (lpZone && lpZone->mbIsValid != 16)
+    {
+        spInstance->mpCurrentZone = lpZone;
+        lpZone->Resume();
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::EnterZone");
+        return 1;
+    }
+
+    spInstance->ZoneManagerAdd(pcZoneName);
+    if (spInstance->GetValid() == 5)
+        spInstance->SetValid(8);
+
+    if (!CRequestObject::GetMassiveSessionID())
+    {
+        if (spInstance->GetValid() == 13)
+            spInstance->SetValid(10);
+    }
     spInstance->mCriticalSection.Exit("CMassiveClientCore::EnterZone");
-    return lbEntered;
+    return 1;
 }
 
 int CMassiveClientCore::ExitZone(const char* pcZoneName)
@@ -610,76 +636,27 @@ int CMassiveClientCore::ExitZone(const char* pcZoneName)
 
     FlushImpressions();
 
-    int lbExited = 0;
     CMassiveZoneManager* lpZone = spInstance->ZoneManagerFind(pcZoneName);
-    if (lpZone && lpZone->mbIsValid != 0)
+    if (lpZone)
     {
+        if (lpZone->mbIsValid == 0)
+        {
+            CLog::Log(2, spInstance->GetBaseObjectName(), "Exit Zone Failed, Zone is in an Error State");
+            spInstance->SetLastError(-297, "");
+            spInstance->mCriticalSection.Exit("CMassiveClientCore::ExitZone");
+            return 0;
+        }
+
         lpZone->mbIsValid = 17;
-        lbExited = lpZone->Tick();
+        int lbExited = lpZone->Tick();
         spInstance->mBenchmark.Reset();
-    }
-    else
-    {
-        CMassiveClientCore* lpCore = spInstance;
-        if (lpZone)
-            CLog::Log(2, lpCore->GetName(), "Exit Zone Failed, Zone is in an Error State");
-        lpCore->SetLastError(-297, "");
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::ExitZone");
+        return lbExited;
     }
 
+    spInstance->SetLastError(-297, "");
     spInstance->mCriticalSection.Exit("CMassiveClientCore::ExitZone");
-    return lbExited;
-}
-
-int CMassiveClientCore::FlushImpressions()
-{
-    if (!spInstance)
-        return 0;
-
-    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::FlushImpressions"))
-    {
-        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::FlushImpressions");
-        return 0;
-    }
-
-    CMassiveClientCore* lpCore = spInstance;
-    if (lpCore->mInternalFlags.mnFlags & 4)
-    {
-        CLog::Log(4, lpCore->GetName(), "Server Configuration: Impressions Disabled");
-        lpCore->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
-        return 0;
-    }
-
-    const int lnState = lpCore->GetValid();
-    if (lnState != 2 && lnState != 4)
-    {
-        CLog::Log(3, lpCore->GetName(), "Failed Impression Flush: Invalid Client State: %d", lnState);
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
-        return 0;
-    }
-
-    if (!lpCore->GetCurrentZone())
-    {
-        CLog::Log(2, lpCore->GetName(), "Failed Impression Flush: Invalid Zone");
-        lpCore->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
-        return 0;
-    }
-
-    CMassiveZoneManager* lpZone = lpCore->GetCurrentZone();
-    int lbFlushed;
-    if (lpZone->mbIsValid == 2)
-    {
-        CLog::Log(4, lpCore->GetName(), "Flushing Impressions");
-        lpZone->ReportImpressions();
-        lbFlushed = 1;
-    }
-    else
-    {
-        CLog::Log(2, lpCore->GetName(), "Failed Impression Flush: Invalid Zone State: %d", lpZone->mbIsValid);
-        lbFlushed = 0;
-    }
-
-    spInstance->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
-    return lbFlushed;
+    return 0;
 }
 
 CMassiveZoneManager* CMassiveClientCore::ZoneManagerFind(const char* pcZoneName)
@@ -692,7 +669,7 @@ CMassiveZoneManager* CMassiveClientCore::ZoneManagerFind(const char* pcZoneName)
 
     std::strlen(pcZoneName);  // result unused
     mZoneManagerList.GoToStart();
-    while (mZoneManagerList.mpCurrent)
+    while (mZoneManagerList.GetCurr())
     {
         CMassiveZoneManager* lpZone = static_cast<CMassiveZoneManager*>(mZoneManagerList.GetCurrData());
         if (CompareStrings(pcZoneName, lpZone->mpcZoneName) == 0)
@@ -714,7 +691,7 @@ int CMassiveClientCore::ZoneManagerAdd(const char* pcZoneName)
     CMassiveZoneManager* lpZone = lpMemory ? ::new (lpMemory) CMassiveZoneManager(pcZoneName) : 0;
     if (!lpZone)
     {
-        CLog::Log(2, spInstance->GetName(), "ALLOCATION Failed for CMassiveZoneManager.  Zone: %s", pcZoneName);
+        CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed for CMassiveZoneManager.  Zone: %s", pcZoneName);
         spInstance->SetValid(0);
         return -99;
     }
@@ -733,7 +710,7 @@ int CMassiveClientCore::ZoneManagerRemove(CMassiveZoneManager* pZoneManager)
             mpCurrentZone = 0;
 
         mZoneManagerList.GoToStart();
-        while (mZoneManagerList.mpCurrent)
+        while (mZoneManagerList.GetCurr())
         {
             if (mZoneManagerList.GetCurrData() == pZoneManager)
             {
@@ -745,60 +722,6 @@ int CMassiveClientCore::ZoneManagerRemove(CMassiveZoneManager* pZoneManager)
         }
     }
     return SetLastError(-300, "");
-}
-
-char* CMassiveClientCore::ZoneNameFind(const char* pcZoneName)
-{
-    if (!pcZoneName)
-        return 0;
-
-    std::strlen(pcZoneName);  // result unused
-    mZoneNameList.GoToStart();
-    while (mZoneNameList.mpCurrent)
-    {
-        if (CompareStrings(pcZoneName, static_cast<char*>(mZoneNameList.GetCurrData())) == 0)
-            return static_cast<char*>(mZoneNameList.GetCurrData());
-        mZoneNameList.GoToNext();
-    }
-    return 0;
-}
-
-int CMassiveClientCore::ZoneNameAdd(const char* pcZoneName)
-{
-    if (ZoneNameFind(pcZoneName))
-        return 0;
-
-    const unsigned int luSize = static_cast<unsigned int>(std::strlen(pcZoneName)) + 1;
-    char* lpcName = static_cast<char*>(MassiveMalloc(luSize));
-    if (!lpcName)
-    {
-        CLog::Log(2, 0, "ALLOCATION Failed for pName");
-        SetLastError(-99, "");
-        SetValid(0);
-        return 0;
-    }
-    std::strncpy(lpcName, pcZoneName, luSize);
-
-    void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-    mZoneNameList.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpcName) : 0);
-    return 1;
-}
-
-int CMassiveClientCore::ZoneNameRemove(const char* pcZoneName)
-{
-    std::strlen(pcZoneName);  // result unused
-    mZoneNameList.GoToStart();
-    while (mZoneNameList.mpCurrent)
-    {
-        if (CompareStrings(pcZoneName, static_cast<char*>(mZoneNameList.GetCurrData())) == 0)
-        {
-            MassiveFree(mZoneNameList.GetCurrData());
-            mZoneNameList.Remove(mZoneNameList.mpCurrent, 1);
-            return 1;
-        }
-        mZoneNameList.GoToNext();
-    }
-    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -840,32 +763,206 @@ void CMassiveClientCore::AddBenchmarkData(unsigned int uDataLength, unsigned int
     mBenchmark.AddData(uDataLength, uBenchmarkTime);
 }
 
-// ---------------------------------------------------------------------------
-// Session requests and their completions
-// ---------------------------------------------------------------------------
-
-int CMassiveClientCore::RequestLocateService()
+char* CMassiveClientCore::ZoneNameFind(const char* pcZoneName)
 {
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CRequestLocateService));
-    CRequestLocateService* lpRequest = lpMemory ? ::new (lpMemory) CRequestLocateService() : 0;
-    if (!lpRequest)
+    if (!pcZoneName)
+        return 0;
+
+    std::strlen(pcZoneName);  // result unused
+    mZoneNameList.GoToStart();
+    while (mZoneNameList.GetCurr())
     {
-        CMassiveClientCore* lpCore = spInstance;
-        CLog::Log(2, lpCore->GetName(), "ALLOCATION Failed for CRequestLocateService");
-        lpCore->SetValid(0);
-        return spInstance->SetLastError(-99, "");
+        if (CompareStrings(pcZoneName, static_cast<char*>(mZoneNameList.GetCurrData())) == 0)
+            return static_cast<char*>(mZoneNameList.GetCurrData());
+        mZoneNameList.GoToNext();
+    }
+    return 0;
+}
+
+int CMassiveClientCore::ZoneNameAdd(const char* pcZoneName)
+{
+    if (ZoneNameFind(pcZoneName))
+        return 0;
+
+    const unsigned int luSize = static_cast<unsigned int>(std::strlen(pcZoneName)) + 1;
+    char* lpcName = static_cast<char*>(MassiveMalloc(luSize));
+    if (!lpcName)
+    {
+        CLog::Log(2, 0, "ALLOCATION Failed for pName");
+        SetLastError(-99, "");
+        SetValid(0);
+        return 0;
+    }
+    std::strncpy(lpcName, pcZoneName, luSize);
+
+    void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
+    mZoneNameList.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpcName) : 0);
+    return 1;
+}
+
+int CMassiveClientCore::ZoneNameRemove(const char* pcZoneName)
+{
+    std::strlen(pcZoneName);  // result unused
+    mZoneNameList.GoToStart();
+    while (mZoneNameList.GetCurr())
+    {
+        if (CompareStrings(pcZoneName, static_cast<char*>(mZoneNameList.GetCurrData())) == 0)
+        {
+            MassiveFree(mZoneNameList.GetCurrData());
+            mZoneNameList.Remove(mZoneNameList.mpCurrent, 1);
+            return 1;
+        }
+        mZoneNameList.GoToNext();
+    }
+    return 0;
+}
+
+int CMassiveClientCore::FlushImpressions()
+{
+    if (!spInstance)
+        return 0;
+
+    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::FlushImpressions"))
+    {
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::FlushImpressions");
+        return 0;
     }
 
-    int lnResult = lpRequest->CreateRequest(this, mpcSkuName, mpcSkuVersion);
-    if (lnResult)
-        return SetLastError(lnResult, "Failed To Create LocateService Request: %d", lnResult);
+    if (spInstance->mInternalFlags.IsFlag(4))
+    {
+        CLog::Log(4, spInstance->GetBaseObjectName(), "Server Configuration: Impressions Disabled");
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
+        return 0;
+    }
 
-    lnResult = lpRequest->Submit();
-    if (lnResult)
-        return SetLastError(lnResult, "Failed To Submit LocateService Request: %d", lnResult);
+    if (spInstance->GetValid() != 2 && spInstance->GetValid() != 4)
+    {
+        CLog::Log(3, spInstance->GetBaseObjectName(), "Failed Impression Flush: Invalid Client State: %d",
+                  spInstance->GetValid());
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
+        return 0;
+    }
 
-    SetValid(8);
+    if (!spInstance->mpCurrentZone)
+    {
+        CLog::Log(2, spInstance->GetBaseObjectName(), "Failed Impression Flush: Invalid Zone");
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
+        return 0;
+    }
+
+    if (spInstance->mpCurrentZone->mbIsValid != 2)
+    {
+        CLog::Log(2, spInstance->GetBaseObjectName(), "Failed Impression Flush: Invalid Zone State: %d",
+                  spInstance->mpCurrentZone->mbIsValid);
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
+        return 0;
+    }
+
+    CLog::Log(4, spInstance->GetBaseObjectName(), "Flushing Impressions");
+    spInstance->mpCurrentZone->ReportImpressions();
+    spInstance->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
+    return 1;
+}
+
+// ---------------------------------------------------------------------------
+// Multiplayer sessions
+// ---------------------------------------------------------------------------
+
+char* CMassiveClientCore::MPSessionCreate()
+{
+    if (!spInstance)
+        return 0;
+
+    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::MPSessionCreate"))
+    {
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::MPSessionCreate");
+        return 0;
+    }
+
+    if (!CMassiveSystem::Instance()->mpcGuid)
+        CMassiveSystem::Instance()->CreateMassiveGuid();
+
+    if (CRequestObject::GetMassiveSessionID())
+    {
+        int lnCloseResult = spInstance->RequestSessionClose();
+        if (lnCloseResult)
+        {
+            spInstance->SetLastError(lnCloseResult, "");
+            spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionCreate");
+            return 0;
+        }
+        spInstance->SetValid(11);
+    }
+    else
+    {
+        switch (GetState())
+        {
+        case 5:
+            spInstance->SetValid(8);
+            break;
+        case 7:
+        case 8:
+            break;
+        default:
+            spInstance->SetValid(10);
+            break;
+        }
+    }
+
+    spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionCreate");
+    if (CMassiveSystem::Instance())
+        return CMassiveSystem::Instance()->mpcGuid;
     return 0;
+}
+
+int CMassiveClientCore::MPSessionJoin(const char* pcGuid)
+{
+    if (!spInstance)
+        return 0;
+
+    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::MPSessionJoin"))
+    {
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::MPSessionJoin");
+        return 0;
+    }
+
+    if (!spInstance->IsValidString(pcGuid))
+    {
+        spInstance->SetLastError(-194, "");
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionJoin");
+        return 0;
+    }
+
+    CMassiveSystem::Instance()->SetGuid(pcGuid);
+
+    if (CRequestObject::GetMassiveSessionID())
+    {
+        int lnCloseResult = spInstance->RequestSessionClose();
+        if (lnCloseResult)
+        {
+            spInstance->SetLastError(lnCloseResult, "");
+            spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionJoin");
+            return 0;
+        }
+        spInstance->SetValid(12);
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionJoin");
+        return 1;
+    }
+
+    switch (GetState())
+    {
+    case 5:
+        spInstance->SetValid(8);
+        break;
+    case 7:
+    case 8:
+        break;
+    default:
+        spInstance->SetValid(10);
+        break;
+    }
+    spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionJoin");
+    return 1;
 }
 
 int CMassiveClientCore::RequestSessionOpen()
@@ -880,7 +977,7 @@ int CMassiveClientCore::RequestSessionOpen()
     int lnSessionType = 1;
     if (CMassiveSystem::Instance()->mpcGuid)
     {
-        CLog::Log(4, spInstance->GetName(), "MP Create Session: %s", CMassiveSystem::Instance()->mpcGuid);
+        CLog::Log(4, spInstance->mpcName, "MP Create Session: %s", CMassiveSystem::Instance()->mpcGuid);
         lnSessionType = 2;
     }
 
@@ -889,7 +986,7 @@ int CMassiveClientCore::RequestSessionOpen()
     if (!lpRequest)
     {
         CMassiveClientCore* lpCore = spInstance;
-        CLog::Log(2, lpCore->GetName(), "ALLOCATION Failed for CRequestOpenSession");
+        CLog::Log(2, lpCore->GetBaseObjectName(), "ALLOCATION Failed for CRequestOpenSession");
         lpCore->SetValid(0);
         return spInstance->SetLastError(-99, "");
     }
@@ -916,7 +1013,7 @@ int CMassiveClientCore::RequestSessionClose()
     if (!lpRequest)
     {
         CMassiveClientCore* lpCore = spInstance;
-        CLog::Log(2, lpCore->GetName(), "ALLOCATION Failed for CRequestCloseSession");
+        CLog::Log(2, lpCore->GetBaseObjectName(), "ALLOCATION Failed for CRequestCloseSession");
         lpCore->SetValid(0);
         return spInstance->SetLastError(-99, "");
     }
@@ -930,6 +1027,59 @@ int CMassiveClientCore::RequestSessionClose()
         return SetLastError(lnResult, "Failed To Submit CloseSession Request: %d", lnResult);
 
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Session requests and their completions
+// ---------------------------------------------------------------------------
+
+int CMassiveClientCore::RequestLocateService()
+{
+    void* lpMemory = CMassiveListNode::operator new(sizeof(CRequestLocateService));
+    CRequestLocateService* lpRequest = lpMemory ? ::new (lpMemory) CRequestLocateService() : 0;
+    if (!lpRequest)
+    {
+        CMassiveClientCore* lpCore = spInstance;
+        CLog::Log(2, lpCore->GetBaseObjectName(), "ALLOCATION Failed for CRequestLocateService");
+        lpCore->SetValid(0);
+        return spInstance->SetLastError(-99, "");
+    }
+
+    int lnResult = lpRequest->CreateRequest(this, mpcSkuName, mpcSkuVersion);
+    if (lnResult)
+        return SetLastError(lnResult, "Failed To Create LocateService Request: %d", lnResult);
+
+    lnResult = lpRequest->Submit();
+    if (lnResult)
+        return SetLastError(lnResult, "Failed To Submit LocateService Request: %d", lnResult);
+
+    SetValid(8);
+    return 0;
+}
+
+int CMassiveClientCore::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
+{
+    int lnError;
+    switch (pRequest->GetServerType())
+    {
+        case 17:
+            CLog::Log(2, GetBaseObjectName(), "Failed To Locate Service with Server!");
+            lnError = -190;
+            break;
+        case 35:
+            CLog::Log(2, GetBaseObjectName(), "Failed To Open Session with Server!");
+            lnError = -189;
+            break;
+        case 115:
+            CLog::Log(2, GetBaseObjectName(), "Failed To Close Session with Server!");
+            lnError = -188;
+            break;
+        default:
+            return RemoveFromRequestCollect(pRequest);
+    }
+    SetLastError(lnError, "");
+    SetValid(0);
+    return RemoveFromRequestCollect(pRequest);
 }
 
 // Request types: 17 LocateService, 35 OpenSession, 115 CloseSession.
@@ -967,7 +1117,7 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
 
                 // The address pairs are released unused.
                 lpAddressPairs->GoToStart();
-                while (lpAddressPairs->mpCurrent)
+                while (lpAddressPairs->GetCurr())
                 {
                     CAddressIndexPair* lpPair = static_cast<CAddressIndexPair*>(lpAddressPairs->GetCurrData());
                     if (lpPair)
@@ -999,14 +1149,14 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
         if (lpLocate->mbHasAutoReportingTime)
         {
             mnImpressionFlushInterval = lpLocate->mbAutoReportingTime * 60000;
-            CLog::Log(4, spInstance->GetName(), "Server Configuration: Impression Flush: %I64d",
+            CLog::Log(4, spInstance->GetBaseObjectName(), "Server Configuration: Impression Flush: %I64d",
                        mnImpressionFlushInterval);
         }
 
         mInternalFlags.mnFlags |= lpLocate->mnServerConfigOptions;
         if (mInternalFlags.mnFlags & 1)
         {
-            CLog::Log(4, GetName(), "Server Configuration: Shutdown Client");
+            CLog::Log(4, GetBaseObjectName(), "Server Configuration: Shutdown Client");
             SetValid(6);
             return 0;
         }
@@ -1020,7 +1170,7 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
         CRequestObject::SetMassivePlayerID(lpOpen->mnMassivePlayerID);
         CRequestObject::SetMassiveSessionID(lpOpen->mnMassiveSessionID);
         SetValid(13);
-        CLog::Log(4, GetName(), "Connected to Server %s",
+        CLog::Log(4, GetBaseObjectName(), "Connected to Server %s",
                    CMassiveSystem::Instance()->mpcGuid ? "Multiplayer" : "Singleplayer");
     }
     else if (lnType == 115)
@@ -1035,162 +1185,10 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
     return RemoveFromRequestCollect(pRequest);
 }
 
-int CMassiveClientCore::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
+void CMassiveClientCore::SetCustomMemoryFunctions(TMassiveMallocFn pfnMalloc, TMassiveFreeFn pfnFree)
 {
-    int lnError;
-    switch (pRequest->GetServerType())
-    {
-        case 17:
-            CLog::Log(2, GetName(), "Failed To Locate Service with Server!");
-            lnError = -190;
-            break;
-        case 35:
-            CLog::Log(2, GetName(), "Failed To Open Session with Server!");
-            lnError = -189;
-            break;
-        case 115:
-            CLog::Log(2, GetName(), "Failed To Close Session with Server!");
-            lnError = -188;
-            break;
-        default:
-            return RemoveFromRequestCollect(pRequest);
-    }
-    SetLastError(lnError, "");
-    SetValid(0);
-    return RemoveFromRequestCollect(pRequest);
-}
-
-// ---------------------------------------------------------------------------
-// Multiplayer sessions
-// ---------------------------------------------------------------------------
-
-char* CMassiveClientCore::MPSessionCreate()
-{
-    if (!spInstance)
-        return 0;
-
-    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::MPSessionCreate"))
-    {
-        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::MPSessionCreate");
-        return 0;
-    }
-
-    if (!CMassiveSystem::Instance()->mpcGuid)
-        CMassiveSystem::Instance()->CreateMassiveGuid();
-
-    if (CRequestObject::GetMassiveSessionID())
-    {
-        const int lnCloseResult = spInstance->RequestSessionClose();
-        if (lnCloseResult)
-        {
-            spInstance->SetLastError(lnCloseResult, "");
-            spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionCreate");
-            return 0;
-        }
-        spInstance->SetValid(11);
-    }
-    else
-    {
-        const int lnState = GetState();
-        if (lnState == 5)
-            spInstance->SetValid(8);
-        else if (lnState <= 6 || lnState > 8)
-            spInstance->SetValid(10);
-    }
-
-    spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionCreate");
-    if (!CMassiveSystem::Instance())
-        return 0;
-    return CMassiveSystem::Instance()->mpcGuid;
-}
-
-int CMassiveClientCore::MPSessionJoin(const char* pcGuid)
-{
-    if (!spInstance)
-        return 0;
-
-    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::MPSessionJoin"))
-    {
-        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::MPSessionJoin");
-        return 0;
-    }
-
-    if (!spInstance->IsValidString(pcGuid))
-    {
-        spInstance->SetLastError(-194, "");
-        spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionJoin");
-        return 0;
-    }
-
-    CMassiveSystem::Instance()->SetGuid(pcGuid);
-
-    int lbJoined;
-    if (CRequestObject::GetMassiveSessionID())
-    {
-        const int lnCloseResult = spInstance->RequestSessionClose();
-        if (lnCloseResult)
-        {
-            spInstance->SetLastError(lnCloseResult, "");
-            lbJoined = 0;
-        }
-        else
-        {
-            lbJoined = 1;
-            spInstance->SetValid(12);
-        }
-    }
-    else
-    {
-        const int lnState = GetState();
-        if (lnState == 5)
-            spInstance->SetValid(8);
-        else if (lnState <= 6 || lnState > 8)
-            spInstance->SetValid(10);
-        lbJoined = 1;
-    }
-
-    spInstance->mCriticalSection.Exit("CMassiveClientCore::MPSessionJoin");
-    return lbJoined;
+    MassiveMalloc = pfnMalloc;
+    MassiveFree = pfnFree;
 }
 
 } // namespace MassiveAdClient3
-
-// Ticks the shutting-down client until its session closes, it leaves the shutdown state, the
-// server orders an abort (internal option 0x800) or the timeout passes (nTimeoutMs when set,
-// 10 s at most), then completes the shutdown.
-unsigned long ShutdownTick(void* pTimeoutMs)
-{
-    using namespace MassiveAdClient3;
-
-    const unsigned int lnTimeoutMs = static_cast<unsigned int>(reinterpret_cast<uintptr_t>(pTimeoutMs));
-    CMassiveClientCore* lpCore = CMassiveClientCore::spInstance;
-    if (!lpCore)
-        return 0;
-
-    lpCore->mCriticalSection.Enter("CMassiveClientCore::Initialize");
-    const unsigned int lnStartTime = static_cast<unsigned int>(lpCore->mTime.GetTime());
-    while (CRequestObject::GetMassiveSessionID())
-    {
-        if (!CMassiveClientCore::Tick(0))
-        {
-            CLog::Log(2, lpCore->GetName(), "Shutdown Tick failed. Aborting.");
-            break;
-        }
-        if (lpCore->GetValid() != 4 || lpCore->IsFlagSetInternal(0x800))
-        {
-            CLog::Log(4, lpCore->GetName(), "Shutdown Tick Aborted");
-            break;
-        }
-
-        Sleep(10);
-
-        const unsigned int lnElapsed = static_cast<unsigned int>(lpCore->mTime.GetTime()) - lnStartTime;
-        if ((lnTimeoutMs && lnElapsed > lnTimeoutMs) || lnElapsed > 10000)
-        {
-            lpCore->SetLastError(-186, "Shutdown Time out at: %d ms", lnElapsed);
-            break;
-        }
-    }
-    lpCore->mCriticalSection.Exit("CMassiveClientCore::Initialize");
-    return CMassiveClientCore::ShutdownComplete();
-}

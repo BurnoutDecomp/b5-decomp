@@ -111,7 +111,8 @@ public:
     static int Shutdown(int bWait, unsigned int nTimeoutMs);
 
     // Final teardown: network / request / system singletons, the shutdown thread, the core.
-    static int ShutdownComplete();
+    // Not static: ARTIST passes the core in r3 (0x82BCD9B0), as xmassiveadclient.lib declares it.
+    int ShutdownComplete();
 
     // One client tick: session state machine, network, current zone, automatic impression
     // flush. bForce skips the minimum-interval check. Returns 1 when everything ticked.
@@ -188,10 +189,10 @@ private:
     CMassiveTime            mTime;                      // +0x80
     CFlag                   mInternalFlags;             // +0xA8
     CFlag                   mFlags;                     // +0xC0
-    long long               mnImpressionFlushInterval;  // +0xD8
-    long long               mnTimeLastFlush;            // +0xE0
-    long long               mnTimeTickLast;             // +0xE8
-    long long               mnTimeTickStart;            // +0xF0
+    unsigned long long      mnImpressionFlushInterval;  // +0xD8
+    unsigned long long      mnTimeLastFlush;            // +0xE0
+    unsigned long long      mnTimeTickLast;             // +0xE8
+    unsigned long long      mnTimeTickStart;            // +0xF0
     const char*             mpcSkuName;                 // +0xF8
     const char*             mpcSkuVersion;              // +0xFC
     int                     mnField100;                 // +0x100

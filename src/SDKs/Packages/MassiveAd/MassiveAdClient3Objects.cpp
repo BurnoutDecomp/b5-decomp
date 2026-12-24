@@ -74,19 +74,8 @@ bool CLog::Initialize(const SMassiveClientInit* /*pInit*/, const char* /*pcLogNa
 }
 
 // ---------------------------------------------------------------------------
-// The log sink is compiled out of this build: every call lands on one empty body (the shared
-// `blr` at 0x82AD5078, which the linker folds the MassiveAd copies into). It is defined here,
-// in the unit of the log class and of no function that calls it, so that every MassiveAd
-// caller sees an external callee: ARTIST's callers (CMassiveClientCore::Initialize 0x82BCD740 ..
-// 0x82BCD884) keep their values in saved registers across the call and reload the singleton
-// after it, which the XDK does only when it cannot see the callee's body. Defined in
-// MassiveAdClient3ClientCore.cpp (the unit that holds those callers) the XDK used the empty
-// body's register footprint instead, and the ClientCore request functions came out unlike ARTIST's.
+// The library's log dump is compiled out like CLog::Log, whose empty body is inline in the class.
 // ---------------------------------------------------------------------------
-void CLog::Log(int /*nLevel*/, const char* /*pcName*/, const char* /*pcFormat*/, ...)
-{
-}
-
 void MassiveLogDump(CMassiveBaseObject* /*pObject*/, const void* /*pData*/, unsigned short /*nCount*/)
 {
 }

@@ -185,6 +185,10 @@ protected:
     // same field to subclasses by NAME without widening the layout).
     const char* GetName() const { return mpcName; }
 
+    // The library's own accessor of the same field, header-inline: name, signature and body from
+    // xmassiveadclient.lib's CodeView and COMDATs (massiveadobject.obj).
+    const char* GetBaseObjectName() { return mpcName; }
+
     // Additive setter (FLAG: not its own X360 function). Some derived MassiveAd
     // ctors/handlers write the base valid/state dword at +0x10 directly on the
     // X360 -- e.g. CMassiveZoneManager's ctor clears it on a bad zone name and
@@ -210,7 +214,8 @@ protected:
     // to subclasses instead of an offset poke.
     void ClearLastError() { mnLastError = 0; }
 
-private:
+    // Protected, as xmassiveadclient.lib's CodeView declares the four members: the derived classes
+    // read and write them directly (CMassiveAdObject::Tick 0x82BD7A30 / 0x82BD7A44).
     int         mnLastError;     // +0x04
     int         mnReportedError; // +0x08
     char*       mpcName;         // +0x0C
@@ -303,12 +308,7 @@ public:
     // payload (+0x08) of the subscriber node they are handed.
     void* GetOwner() const { return mpOwner; }
 
-private:
-    // CMassiveList owns the intrusive links and walks them by name on the X360
-    // (it reads/writes node +0x00 / +0x04 / +0x08 directly), so it is the one
-    // class permitted to touch these private link members.
-    friend class CMassiveList;
-
+    // Public, as xmassiveadclient.lib's CodeView declares the three members.
     CMassiveListNode* mpNext;  // +0x00
     CMassiveListNode* mpPrev;  // +0x04
     void*             mpOwner; // +0x08
@@ -367,6 +367,11 @@ public:
     // to skip the iteration entirely when the collection is empty. Exposes that
     // count BY NAME so the owning builder does not reach into the private member.
     unsigned int GetSize() { return muCount; }
+
+    // Header-inline accessors: names, signatures and bodies from xmassiveadclient.lib's CodeView and
+    // COMDATs (massiveadobject.obj). The library's own iteration loops test GetCurr().
+    int               IsEmpty() { return muCount == 0; }
+    CMassiveListNode* GetCurr() { return mpCurrent; }
 
 private:
     CMassiveListNode* mpHead;    // +0x00

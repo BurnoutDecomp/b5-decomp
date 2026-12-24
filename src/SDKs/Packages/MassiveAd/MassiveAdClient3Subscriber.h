@@ -115,6 +115,17 @@ public:
     // "game:\<advertId>_<name><ext>", and writes the nSize-byte buffer to it
     // through the MassiveAd file hooks. Always returns 1.
 
+    // Header-inline accessors: names, signatures and bodies from xmassiveadclient.lib's CodeView and
+    // COMDATs (massiveadobject.obj); ARTIST keeps no standalone copy.
+    const char*   GetName() { return mpcName; }
+    void          SetMassiveAdObject(CMassiveAdObject* pMao) { mpAdObject = pMao; }
+    void          SetViewState(int eState) { mnField54 = eState; }
+    void          SetMediaDownloaded(int bMedia) { mnField10 = bMedia; }
+    int           HasMediaDownloaded() { return mnField10; }
+    void          MAODestroyed() { mpAdObject = 0; }
+    int           SetLastError(int err) { mnLastError = err; return err; }
+    int           GetLastError() { return mnLastError; }
+
 private:
     char*             mpcName;                     // +0x04
     CMassiveAdObject* mpAdObject;                  // +0x08

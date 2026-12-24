@@ -86,7 +86,11 @@ protected:
     int StateInit();
     int StateDownload();
     int StateClearBuffer();
+    // StateReady returns 0 and StateError is empty in xmassiveadclient.lib (massiveadobject.obj); Tick's
+    // compare tree (0x82BD793C, 0x82BD7948, 0x82BD798C) keeps the states that call them.
+    int StateReady();
     int StateRotate();
+    void StateError();
     int StateRequestMedia();
     int StateDownloadComplet();
     int SetCurrentRecord(int bDefaultAsset);

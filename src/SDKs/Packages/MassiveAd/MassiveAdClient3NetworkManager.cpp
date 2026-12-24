@@ -139,6 +139,50 @@ CNetworkManager::~CNetworkManager()
 }
 
 // ---------------------------------------------------------------------------
+// CNetworkManager::SetServerAddress @ 0x82BD0F10
+//
+// Install a resolved address (+ optional owned host-name copy) for server nIndex
+// (<= 16), under the array lock.
+// ---------------------------------------------------------------------------
+void CNetworkManager::SetServerAddress(unsigned int nIndex, int nAddress, const char* pcHostName)
+{
+    if (!spNetworkManager)                               // lwz off_...; bne
+    {
+        CLog::Log(1, "CNetworkManager", "Invalid m_pInstance in SetServerAddress");
+        return;
+    }
+    if (nIndex > 0x10)                                   // cmplwi 0x10; ble
+    {
+        CLog::Log(2, "CNetworkManager",
+                   "CNetworkManager(Static): New server index out of bounds (%d).", nIndex);
+        return;
+    }
+
+    gpServerArrayLock->Enter("CNetworkManager::SetServerAddress");
+    gaServers[nIndex].mnAddress = static_cast<unsigned int>(nAddress);  // stwx dword_82F91AE8
+
+    if (pcHostName && std::strlen(pcHostName) > 1)       // strlen > 1
+    {
+        int lnLength = static_cast<int>(std::strlen(pcHostName)) + 1;
+        gaServers[nIndex].mpcHostName = static_cast<char*>(MassiveMalloc(lnLength));
+        // The X360 zero-fills the (possibly null) allocation before the null-check;
+        // reproduced verbatim.
+        std::memset(gaServers[nIndex].mpcHostName, 0, lnLength);
+        if (!gaServers[nIndex].mpcHostName)              // lwzx; cmplwi; bne
+        {
+            CLog::Log(5, "CNetworkManager", "ALLOCATION Failed for pHostName");
+            gpServerArrayLock->Exit("CNetworkManager::SetServerAddress");
+            return;
+        }
+        std::strncpy(gaServers[nIndex].mpcHostName, pcHostName, std::strlen(pcHostName));
+    }
+
+    gpServerArrayLock->Exit("CNetworkManager::SetServerAddress");
+    CLog::Log(5, "CNetworkManager",
+               "Set new address (%d) at index (%d) with host (%s).", nAddress, nIndex, pcHostName);
+}
+
+// ---------------------------------------------------------------------------
 // CNetworkManager::`scalar deleting destructor' @ 0x82BD15E8
 //
 // The compiler-emitted vftable slot-0 thunk (run ~CNetworkManager, then free the
@@ -849,50 +893,6 @@ const char* CNetworkManager::GetServerHostName(unsigned int nIndex)
         return gaServers[nIndex].mpcHostName;
     }
     return gcEmptyRodata820046A7;                        // &unk_820046A7
-}
-
-// ---------------------------------------------------------------------------
-// CNetworkManager::SetServerAddress @ 0x82BD0F10
-//
-// Install a resolved address (+ optional owned host-name copy) for server nIndex
-// (<= 16), under the array lock.
-// ---------------------------------------------------------------------------
-void CNetworkManager::SetServerAddress(unsigned int nIndex, int nAddress, const char* pcHostName)
-{
-    if (!spNetworkManager)                               // lwz off_...; bne
-    {
-        CLog::Log(1, "CNetworkManager", "Invalid m_pInstance in SetServerAddress");
-        return;
-    }
-    if (nIndex > 0x10)                                   // cmplwi 0x10; ble
-    {
-        CLog::Log(2, "CNetworkManager",
-                   "CNetworkManager(Static): New server index out of bounds (%d).", nIndex);
-        return;
-    }
-
-    gpServerArrayLock->Enter("CNetworkManager::SetServerAddress");
-    gaServers[nIndex].mnAddress = static_cast<unsigned int>(nAddress);  // stwx dword_82F91AE8
-
-    if (pcHostName && std::strlen(pcHostName) > 1)       // strlen > 1
-    {
-        int lnLength = static_cast<int>(std::strlen(pcHostName)) + 1;
-        gaServers[nIndex].mpcHostName = static_cast<char*>(MassiveMalloc(lnLength));
-        // The X360 zero-fills the (possibly null) allocation before the null-check;
-        // reproduced verbatim.
-        std::memset(gaServers[nIndex].mpcHostName, 0, lnLength);
-        if (!gaServers[nIndex].mpcHostName)              // lwzx; cmplwi; bne
-        {
-            CLog::Log(5, "CNetworkManager", "ALLOCATION Failed for pHostName");
-            gpServerArrayLock->Exit("CNetworkManager::SetServerAddress");
-            return;
-        }
-        std::strncpy(gaServers[nIndex].mpcHostName, pcHostName, std::strlen(pcHostName));
-    }
-
-    gpServerArrayLock->Exit("CNetworkManager::SetServerAddress");
-    CLog::Log(5, "CNetworkManager",
-               "Set new address (%d) at index (%d) with host (%s).", nAddress, nIndex, pcHostName);
 }
 
 // ---------------------------------------------------------------------------

@@ -108,8 +108,9 @@ public:
     static bool Initialize(const SMassiveClientInit* pInit, const char* pcLogName);
 
     // The MassiveAd trace sink, the library's CLog::Log(enum __MASSIVE_ENUM_LOG_LEVEL, ...).
-    // Compiled out: every call lands on the one empty body in MassiveAdClient3Objects.cpp.
-    static void Log(int nLevel, const char* pcName, const char* pcFormat, ...);
+    // Compiled out, and header-inline: xmassiveadclient.lib emits its empty body as a COMDAT in every unit
+    // that logs (4 bytes, `blr`); ARTIST folds the copies into 0x82AD5078.
+    static void Log(int /*nLevel*/, const char* /*pcName*/, const char* /*pcFormat*/, ...) {}
 
     // @ 0x82BD4A10 (scalar deleting destructor). Rewrites the vftable
     // (compiler-emitted for a virtual dtor) and chains the base dtor; the
@@ -200,11 +201,20 @@ public:
     // the base dtor; the deleting thunk frees via the base operator delete.
     virtual ~CMassiveOrder();
 
+    // Header-inline accessors: names, signatures and bodies from xmassiveadclient.lib's CodeView and
+    // COMDATs (massiveadobject.obj); ARTIST expands them in CMassiveAdObject (0x82BD6258, 0x82BD759C).
+    unsigned int GetID() { return mnNumber; }
+    unsigned int GetFrequencyCap() { return mnType; }
+    unsigned int GetSumCurrent() { return mnField1C; }
+    unsigned int GetSumSession() { return mnField20; }
+    void         AddSum(unsigned int uValue) { mnField1C += uValue; mnField20 += uValue; }
+    void         ResetCurrentSum() { mnField1C = 0; }
+
 private:
-    int mnNumber;   // +0x14 (a2)
-    int mnType;     // +0x18 (a3)
-    int mnField1C;  // +0x1C (zeroed)
-    int mnField20;  // +0x20 (zeroed)
+    unsigned int mnNumber;   // +0x14 (a2)
+    unsigned int mnType;     // +0x18 (a3)
+    unsigned int mnField1C;  // +0x1C (zeroed)
+    unsigned int mnField20;  // +0x20 (zeroed)
 };
 
 // ---------------------------------------------------------------------------

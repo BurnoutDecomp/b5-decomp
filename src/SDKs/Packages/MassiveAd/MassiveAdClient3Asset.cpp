@@ -130,7 +130,7 @@ CMassiveAsset::CMassiveAsset(unsigned int nAssetId, unsigned int nCrex, unsigned
 // ---------------------------------------------------------------------------
 CMassiveAsset::~CMassiveAsset()
 {
-    CLog::Log(5, GetName(), "*REMOVED ASSET: %d", mnAssetId);
+    CLog::Log(5, GetBaseObjectName(), "*REMOVED ASSET: %d", mnAssetId);
 
     if (mpcUrl)  // v4 = *(this + 0x6C)
     {
@@ -144,7 +144,7 @@ CMassiveAsset::~CMassiveAsset()
     }
 
     mRecordList.GoToStart();
-    while (mRecordList.mpCurrent)  // while (*(this + 0x30))
+    while (mRecordList.GetCurr())  // while (*(this + 0x30))
     {
         CMassiveRecord* lpRecord =
             static_cast<CMassiveRecord*>(mRecordList.GetCurrData());
@@ -172,39 +172,112 @@ void* CMassiveAsset::ScalarDeletingDestructor(char bDelete)
 }
 
 // ---------------------------------------------------------------------------
-// CMassiveAsset::HandleResponse @ 0x82BDA418  (CRequestBuilder vtable slot 1)
+// CMassiveAsset::ClearMediaBuffer @ 0x82BDA100
 //
-// A request owned by this asset completed. For a download request (server type
-// 84) with a non-empty payload: take ownership of the wire buffer as the media
-// buffer, log success, mark the asset downloaded (state 20), and record a
-// benchmark sample (payload length + the request's +0x38 field) on the client
-// core. An empty payload marks the asset failed (state 23, error -593). In every
-// case remove the request from the builder's collection.
+// Decrements the media-buffer reference count (floored at 0). When bForce is set
+// or the count has reached 0, frees the downloaded media buffer through the
+// MassiveAd heap hook and nulls it.
 // ---------------------------------------------------------------------------
-int CMassiveAsset::HandleResponse(CRequestObject* pRequest)
+void CMassiveAsset::ClearMediaBuffer(int bForce)
 {
-    if (pRequest->GetServerType() == 84)  // *(a2 + 0x14) == 84
-    {
-        // No DWARF or reference body covers this subsystem (X360-only). ARTIST reads the payload length
-        // (*(a2 + 0x24)) once into r28 (0x82BDA438) and passes that register to AddBenchmarkData
-        // (0x82BDA4B4) after the log and virtual calls, so the length is held in a local.
-        unsigned int luDataLength = pRequest->GetDataLength();
-        if (!luDataLength)
-        {
-            SetValid(23);  // *(this + 0x10) = 23
-            SetLastError(-593, "Invalid Size: %d", 0);
-        }
-        else
-        {
-            mpMediaBuffer = pRequest->TakeDataOwnership(); // *(this + 0x74)
-            CLog::Log(5, GetName(), "ASSET SUCCESS: %s", pRequest->GetRequestURL());
-            SetValid(20);  // *(this + 0x10) = 20
+    if (muRefCount)
+        --muRefCount;
+    else
+        muRefCount = 0;
 
-            CMassiveClientCore::Instance()->AddBenchmarkData(luDataLength, pRequest->GetField38());
-        }
+    if (!bForce && muRefCount > 0)
+        return;
+
+    if (mpMediaBuffer)
+    {
+        MassiveFree(mpMediaBuffer);
+        mpMediaBuffer = 0;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// CMassiveAsset::RequestDownloadBinary @ 0x82BDA188
+//
+// Kicks off the asset's media download. Logs the attempt, then short-circuits
+// when the asset is already downloading -- state 19, an existing media buffer,
+// or a live reference count: it logs the reason, re-arms the state (20 when a
+// buffer already exists, else 19) and bumps the reference count. Otherwise, when
+// the asset carries a media-type band (mnField48), it validates the URL (-597)
+// and hash (-596), allocates + builds a CRequestDownloadBinary through the list-
+// node heap hook and submits it -- marking the asset downloading (state 19) and
+// bumping the reference count on a clean submit, or recording -99 / clearing the
+// state on an allocation or submit failure. A missing media-type band records
+// -595. All -59x paths return the SetLastError result; the request path returns
+// the Submit result (0 on success).
+// ---------------------------------------------------------------------------
+int CMassiveAsset::RequestDownloadBinary()
+{
+    CLog::Log(5, GetBaseObjectName(), "Request Download Binary ID: %d Crex: %d", mnAssetId, mnCrex);
+
+    // Already downloading / buffered / referenced -> re-arm and count, don't
+    // issue a second request.
+    if (GetValid() == 19 || mpMediaBuffer || muRefCount > 0)
+    {
+        CLog::Log(5, GetBaseObjectName(), "Asset is already downloading: %s",
+                  mpMediaBuffer ? "Buffer Exists" : (muRefCount ? "Reference Count" : "In Download State"));
+
+        SetValid(mpMediaBuffer ? 20 : 19);
+        ReferenceAdd();
+        return 0;
     }
 
-    return RemoveFromRequestCollect(pRequest);
+    if (!mnField48)
+        return SetLastError(-595, ""); // r5 = the empty string 0x820046A7
+
+    if (!CMassiveBaseObject::IsValidString(mpcUrl))
+        return SetLastError(-597, ""); // r5 = the empty string 0x820046A7
+
+    if (!mpHash)
+        return SetLastError(-596, ""); // r5 = the empty string 0x820046A7
+
+    void* lpReqMem = CMassiveListNode::operator new(sizeof(CRequestDownloadBinary)); // li r3, 0x58
+    CRequestDownloadBinary* lpRequest =
+        lpReqMem ? ::new (lpReqMem) CRequestDownloadBinary() : 0;
+    if (!lpRequest)
+    {
+        CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for CRequestDownloadBinary.  Asset: %d", mnCrex);
+        SetValid(0);  // *(this + 0x10) = 0
+        return -99;
+    }
+
+    lpRequest->CreateRequest(this, mpcUrl, mpHash, mnField48);
+    int lnSubmit = lpRequest->Submit();
+    if (lnSubmit)
+    {
+        SetValid(0);       // *(this + 0x10) = 0
+    }
+    else
+    {
+        SetValid(19);  // *(this + 0x10) = 19 (downloading)
+        ReferenceAdd();
+    }
+    return lnSubmit;  // the non-zero Submit failure code, or 0
+}
+
+// ---------------------------------------------------------------------------
+// CMassiveAsset::Suspend
+// ---------------------------------------------------------------------------
+int CMassiveAsset::Suspend()
+{
+    CRequestBuilder::Suspend();
+    return 1;
+}
+
+// ---------------------------------------------------------------------------
+// CMassiveAsset::Resume @ 0x82BDA358
+//
+// Resumes the base builder's outstanding requests (name-hides CRequestBuilder::
+// Resume) and returns 1.
+// ---------------------------------------------------------------------------
+int CMassiveAsset::Resume()
+{
+    CRequestBuilder::Resume();
+    return 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -229,27 +302,38 @@ int CMassiveAsset::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
 }
 
 // ---------------------------------------------------------------------------
-// CMassiveAsset::ClearMediaBuffer @ 0x82BDA100
+// CMassiveAsset::HandleResponse @ 0x82BDA418  (CRequestBuilder vtable slot 1)
 //
-// Decrements the media-buffer reference count (floored at 0). When bForce is set
-// or the count has reached 0, frees the downloaded media buffer through the
-// MassiveAd heap hook and nulls it.
+// A request owned by this asset completed. For a download request (server type
+// 84) with a non-empty payload: take ownership of the wire buffer as the media
+// buffer, log success, mark the asset downloaded (state 20), and record a
+// benchmark sample (payload length + the request's +0x38 field) on the client
+// core. An empty payload marks the asset failed (state 23, error -593). In every
+// case remove the request from the builder's collection.
 // ---------------------------------------------------------------------------
-void CMassiveAsset::ClearMediaBuffer(int bForce)
+int CMassiveAsset::HandleResponse(CRequestObject* pRequest)
 {
-    if (muRefCount)
-        --muRefCount;
-    else
-        muRefCount = 0;
-
-    if (!bForce && muRefCount > 0)
-        return;
-
-    if (mpMediaBuffer)
+    if (pRequest->GetServerType() == 84)  // *(a2 + 0x14) == 84
     {
-        MassiveFree(mpMediaBuffer);
-        mpMediaBuffer = 0;
+        // ARTIST reads the payload length (*(a2 + 0x24)) once into r28 (0x82BDA438) and passes that
+        // register to AddBenchmarkData (0x82BDA4B4) after the log and virtual calls.
+        unsigned int luDataLength = pRequest->GetDataLength();
+        if (!luDataLength)
+        {
+            SetValid(23);  // *(this + 0x10) = 23
+            SetLastError(-593, "Invalid Size: %d", 0);
+        }
+        else
+        {
+            mpMediaBuffer = pRequest->TakeDataOwnership(); // *(this + 0x74)
+            CLog::Log(5, mpcName, "ASSET SUCCESS: %s", pRequest->GetRequestURL());
+            SetValid(20);  // *(this + 0x10) = 20
+
+            CMassiveClientCore::Instance()->AddBenchmarkData(luDataLength, pRequest->GetField38());
+        }
     }
+
+    return RemoveFromRequestCollect(pRequest);
 }
 
 // ---------------------------------------------------------------------------
@@ -298,9 +382,9 @@ CMassiveRecord* CMassiveAsset::RecordFind(unsigned int nRecordId)
 {
     CMassiveRecord* lpRecord = 0;
     mRecordList.GoToStart();   // this + 0x28
-    while (mRecordList.mpCurrent)  // while (*(this + 0x30))
+    while (mRecordList.GetCurr())  // while (*(this + 0x30))
     {
-        if (static_cast<CMassiveRecord*>(mRecordList.GetCurrData())->GetField18() == nRecordId)  // *(cur + 0x18) == a2
+        if (static_cast<CMassiveRecord*>(mRecordList.GetCurrData())->mnField18 == nRecordId)  // *(cur + 0x18) == a2
         {
             // ARTIST calls GetCurrData again here (0x82BDA608) and keeps that pointer in r30. Its stores
             // 0x82BDA614 / 0x82BDA618 (`stw r28,0x50(r30) ; stw r28,0xb0(r30)`) clear the +0x30 word of
@@ -339,99 +423,6 @@ CMassiveRecord* CMassiveAsset::RecordFind(unsigned int nRecordId)
 }
 
 // ---------------------------------------------------------------------------
-// CMassiveAsset::Resume @ 0x82BDA358
-//
-// Resumes the base builder's outstanding requests (name-hides CRequestBuilder::
-// Resume) and returns 1.
-// ---------------------------------------------------------------------------
-int CMassiveAsset::Resume()
-{
-    CRequestBuilder::Resume();
-    return 1;
-}
-
-// ---------------------------------------------------------------------------
-// CMassiveAsset::Suspend
-// ---------------------------------------------------------------------------
-int CMassiveAsset::Suspend()
-{
-    CRequestBuilder::Suspend();
-    return 1;
-}
-
-// ---------------------------------------------------------------------------
-// CMassiveAsset::RequestDownloadBinary @ 0x82BDA188
-//
-// Kicks off the asset's media download. Logs the attempt, then short-circuits
-// when the asset is already downloading -- state 19, an existing media buffer,
-// or a live reference count: it logs the reason, re-arms the state (20 when a
-// buffer already exists, else 19) and bumps the reference count. Otherwise, when
-// the asset carries a media-type band (mnField48), it validates the URL (-597)
-// and hash (-596), allocates + builds a CRequestDownloadBinary through the list-
-// node heap hook and submits it -- marking the asset downloading (state 19) and
-// bumping the reference count on a clean submit, or recording -99 / clearing the
-// state on an allocation or submit failure. A missing media-type band records
-// -595. All -59x paths return the SetLastError result; the request path returns
-// the Submit result (0 on success).
-// ---------------------------------------------------------------------------
-int CMassiveAsset::RequestDownloadBinary()
-{
-    CLog::Log(5, GetName(), "Request Download Binary ID: %d Crex: %d",
-               mnAssetId, mnCrex);
-
-    // Already downloading / buffered / referenced -> re-arm and count, don't
-    // issue a second request.
-    if (GetValid() == 19 || mpMediaBuffer || muRefCount)
-    {
-        const char* pcReason;
-        if (mpMediaBuffer)
-            pcReason = "Buffer Exists";
-        else if (muRefCount)
-            pcReason = "Reference Count";
-        else
-            pcReason = "In Download State";
-        CLog::Log(5, GetName(), "Asset is already downloading: %s", pcReason);
-
-        // `((cntlzw(mpMediaBuffer) & 0x20) == 0) + 19` == (mpMediaBuffer ? 20 : 19).
-        SetValid(mpMediaBuffer ? 20 : 19);
-        ++muRefCount;
-        return 0;
-    }
-
-    if (!mnField48)
-        return SetLastError(-595, ""); // r5 = the empty string 0x820046A7
-
-    if (!CMassiveBaseObject::IsValidString(mpcUrl))
-        return SetLastError(-597, ""); // r5 = the empty string 0x820046A7
-
-    if (!mpHash)
-        return SetLastError(-596, ""); // r5 = the empty string 0x820046A7
-
-    void* lpReqMem = CMassiveListNode::operator new(sizeof(CRequestDownloadBinary)); // li r3, 0x58
-    CRequestDownloadBinary* lpRequest =
-        lpReqMem ? ::new (lpReqMem) CRequestDownloadBinary() : 0;
-    if (!lpRequest)
-    {
-        CLog::Log(2, GetName(),
-                   "ALLOCATION Failed for CRequestDownloadBinary.  Asset: %d", mnCrex);
-        SetValid(0);  // *(this + 0x10) = 0
-        return -99;
-    }
-
-    lpRequest->CreateRequest(this, mpcUrl, mpHash, mnField48);
-    int lnSubmit = lpRequest->Submit();
-    if (lnSubmit)
-    {
-        SetValid(0);       // *(this + 0x10) = 0
-        return lnSubmit;   // the non-zero Submit failure code
-    }
-
-    SetValid(19);  // *(this + 0x10) = 19 (downloading)
-    ++muRefCount;
-    return lnSubmit;  // 0 on a clean submit
-}
-
-// ---------------------------------------------------------------------------
 // CMassiveAsset::ReportImpressions @ 0x82BDA980
 //
 // Flushes every record's accumulated impressions + interactions into the current
@@ -460,7 +451,7 @@ int CMassiveAsset::ReportImpressions()
         return SetLastError(-592, ""); // r5 = the empty string 0x820046A7
 
     mRecordList.GoToStart();
-    while (mRecordList.mpCurrent)  // *(this + 0x30) -- the record-list cursor
+    while (mRecordList.GetCurr())  // *(this + 0x30) -- the record-list cursor
     {
         CMassiveRecord* lpRecord =
             static_cast<CMassiveRecord*>(mRecordList.GetCurrData());
@@ -482,7 +473,7 @@ int CMassiveAsset::ReportImpressions()
         if (lpRecord->mInteractionRecords.GetSize() > 0)  // *(record + 0xF0)
         {
             lpRecord->mInteractionRecords.GoToStart();
-            while (lpRecord->mInteractionRecords.mpCurrent)  // *(record + 0xEC)
+            while (lpRecord->mInteractionRecords.GetCurr())  // *(record + 0xEC)
             {
                 InteractionRecord* lpI1 = static_cast<InteractionRecord*>(
                     lpRecord->mInteractionRecords.GetCurrData());
@@ -492,7 +483,7 @@ int CMassiveAsset::ReportImpressions()
                     lpRecord->mInteractionRecords.GetCurrData());
 
                 lpZone->GetImpressionUpdate()->AddInteractionR(  // *(CurrentZone + 0x6C)
-                    static_cast<unsigned char>(lpI3->GetField14()),      // r4 uTag31 = *(v9 + 0x14)
+                    lpI3->GetField14(),      // r4 uTag31 = *(v9 + 0x14)
                     static_cast<unsigned int>(lpRecord->mnField18),      // r5 nTag38 = record + 0x18
                     static_cast<unsigned int>(lpRecord->mnField14),      // r6 nTag21 = record + 0x14
                     static_cast<unsigned long long>(lpI2->GetField18()), // r7 nTag51 = *(v8 + 0x18)
@@ -526,104 +517,59 @@ int CMassiveAsset::ReportImpressions()
 // X360's divide-by-zero trap semantics implicitly (msField1C / msField2C are the
 // non-zero-guarded denominators).
 // ---------------------------------------------------------------------------
-int CMassiveAsset::SendReport(int nRecordField18, int bImpressionSlot,
-                              CMassiveRecordImpression* pImpression)
+void CMassiveAsset::SendReport(unsigned int uInvID, int bView, CMassiveRecordImpression* pRecord)
 {
-    CMassiveClientCore* lpCore = CMassiveClientCore::Instance();
-    CMassiveZoneManager* lpZone = lpCore->GetCurrentZone();
-    CRequestImpressionUpdate* lpUpdate = lpZone ? lpZone->GetImpressionUpdate() : 0;
+    CMassiveZoneManager* lpZone = CMassiveClientCore::Instance()->GetCurrentZone();
+    CRequestImpressionUpdate* lpUpdate;
 
-    if (!pImpression || !lpZone || !lpUpdate)
-        return SetLastError(-591, ""); // r5 = the empty string 0x820046A7
+    if (!pRecord || !lpZone || (lpUpdate = lpZone->GetImpressionUpdate()) == 0)
+    {
+        SetLastError(-591, ""); // r5 = the empty string 0x820046A7
+        return;
+    }
 
-    // uTag54: `((cntlzw(a3) & 0x20) == 0) + 1` == (bImpressionSlot ? 2 : 1).
-    const unsigned char uTag54 =
-        static_cast<unsigned char>(bImpressionSlot ? 2 : 1);
-    const unsigned int nTag21 = static_cast<unsigned int>(mnCrex); // this + 0x40
-    const unsigned int nMediaBand = static_cast<unsigned int>(mnMediaType); // +0x44
-
-    // The X360 leaves the pending-update pointer in r3 as the fall-through result
-    // (the null-check idiom `(result = zone->update) != 0` reuses the return
-    // register); a fired Add*Report overwrites it with the block's own result (0).
-    int lnResult = static_cast<int>(reinterpret_cast<uintptr_t>(lpUpdate));
-
-    if (nMediaBand < 0x400)
+    if (mnMediaType < 0x400)
     {
         // Texture report (block type 46, float under tag 48).
-        if (pImpression->GetField18())
+        if (pRecord->mnField18)
         {
-            lnResult = lpUpdate->AddTextureRepor(
-                uTag54,
-                static_cast<unsigned int>(nRecordField18),
-                nTag21,
-                static_cast<unsigned int>(pImpression->GetField34()),
-                static_cast<unsigned long long>(pImpression->GetField40()),
-                static_cast<unsigned long long>(pImpression->GetField48()),
-                static_cast<unsigned short>(
-                    static_cast<unsigned int>(pImpression->GetField18())
-                        / pImpression->GetField1C()),
-                pImpression->GetField20()
-                    / static_cast<float>(static_cast<int>(pImpression->GetField24())),
-                pImpression->GetField58());
+            lpUpdate->AddTextureRepor(
+                bView ? 2 : 1, uInvID, mnCrex, pRecord->mnField34, pRecord->mnField40, pRecord->mnField48,
+                pRecord->mnField18 / pRecord->msField1C, pRecord->mfField20 / pRecord->msField24,
+                pRecord->msField58);
         }
     }
-    else if (nMediaBand < 0x800)
+    else if (mnMediaType < 0x800)
     {
         // Video report (byte-identical wire shape to the texture block).
-        if (pImpression->GetField18())
+        if (pRecord->mnField18)
         {
-            lnResult = lpUpdate->AddVideoReport(
-                uTag54,
-                static_cast<unsigned int>(nRecordField18),
-                nTag21,
-                static_cast<unsigned int>(pImpression->GetField34()),
-                static_cast<unsigned long long>(pImpression->GetField40()),
-                static_cast<unsigned long long>(pImpression->GetField48()),
-                static_cast<unsigned short>(
-                    static_cast<unsigned int>(pImpression->GetField18())
-                        / pImpression->GetField1C()),
-                pImpression->GetField20()
-                    / static_cast<float>(static_cast<int>(pImpression->GetField24())),
-                pImpression->GetField58());
+            lpUpdate->AddVideoReport(
+                bView ? 2 : 1, uInvID, mnCrex, pRecord->mnField34, pRecord->mnField40, pRecord->mnField48,
+                pRecord->mnField18 / pRecord->msField1C, pRecord->mfField20 / pRecord->msField24,
+                pRecord->msField58);
         }
     }
-    else if (nMediaBand < 0x1000)
+    else if (mnMediaType < 0x1000)
     {
         // Audio report (block type 43, float under tag 49, no tag-53 ratio).
-        if (pImpression->GetField2C())
+        if (pRecord->msField2C)
         {
-            lnResult = lpUpdate->AddAudioReport(
-                uTag54,
-                static_cast<unsigned int>(nRecordField18),
-                nTag21,
-                static_cast<unsigned int>(pImpression->GetField34()),
-                static_cast<unsigned long long>(pImpression->GetField40()),
-                static_cast<unsigned long long>(pImpression->GetField48()),
-                pImpression->GetField28()
-                    / static_cast<float>(static_cast<int>(pImpression->GetField2C())),
-                pImpression->GetField58());
+            lpUpdate->AddAudioReport(
+                bView ? 2 : 1, uInvID, mnCrex, pRecord->mnField34, pRecord->mnField40, pRecord->mnField48,
+                pRecord->mfField28 / pRecord->msField2C, pRecord->msField58);
         }
     }
-    else if (nMediaBand < 0x2000)
+    else if (mnMediaType < 0x2000)
     {
         // Model report (block type 41, integer ratio under tag 53, no float).
-        if (pImpression->GetField18())
+        if (pRecord->mnField18)
         {
-            lnResult = lpUpdate->AddModelReport(
-                uTag54,
-                static_cast<unsigned int>(nRecordField18),
-                nTag21,
-                static_cast<unsigned int>(pImpression->GetField34()),
-                static_cast<unsigned long long>(pImpression->GetField40()),
-                static_cast<unsigned long long>(pImpression->GetField48()),
-                static_cast<unsigned short>(
-                    static_cast<unsigned int>(pImpression->GetField18())
-                        / pImpression->GetField1C()),
-                pImpression->GetField58());
+            lpUpdate->AddModelReport(
+                bView ? 2 : 1, uInvID, mnCrex, pRecord->mnField34, pRecord->mnField40, pRecord->mnField48,
+                pRecord->mnField18 / pRecord->msField1C, pRecord->msField58);
         }
     }
-
-    return lnResult;
 }
 
 } // namespace MassiveAdClient3

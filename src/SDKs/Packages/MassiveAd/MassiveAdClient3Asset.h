@@ -205,8 +205,26 @@ public:
     // audio / model, chosen by mnMediaType) for the given accumulator to the
     // current zone's pending CRequestImpressionUpdate; records -591 when no zone /
     // pending update / accumulator is present.
-    int SendReport(int nRecordField18, int bImpressionSlot,
-                   CMassiveRecordImpression* pImpression);
+    void SendReport(unsigned int uInvID, int bView, CMassiveRecordImpression* pRecord);
+
+    // The accessors below are header-inline: names, signatures and bodies from xmassiveadclient.lib's
+    // CodeView and COMDATs (massiveadobject.obj); ARTIST keeps no standalone copy of any of them.
+    CMassiveOrder* GetOrder() { return mpOrder; }
+    unsigned int   GetID() { return mnAssetId; }
+    unsigned int   GetCrexID() { return mnCrex; }
+    unsigned int   GetAssetType() { return mnMediaType; }
+    unsigned int   GetTimeRotateDuration() { return mnField4C; }
+    unsigned int   GetSize() { return mnField48; }
+    float          GetThresholdAngle() { return mfField60; }
+    float          GetThresholdFalloff() { return mfField64; }
+    unsigned short GetThresholdSize() { return msField5E; }
+    char*          GetURL() { return mpcUrl; }
+    char*          GetDataBuffer() { return static_cast<char*>(mpMediaBuffer); }
+
+    // Stores twice when it decrements (ARTIST 0x82BD5C4C / 0x82BD5C50, as in the library's COMDAT).
+    unsigned int   ReferenceRemove() { return muRefCount = muRefCount < 1 ? 0 : --muRefCount; }
+
+    unsigned int   ReferenceAdd() { return ++muRefCount; }
 
 private:
     CMassiveList   mRecordList;   // +0x28 (CMassiveRecord list)
