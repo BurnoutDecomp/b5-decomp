@@ -97,7 +97,7 @@ namespace BrnGui
         // KU8_MAX_ALPHA / KU8_INACTIVE_ALPHA are the two literals UpdateAlphaForFadeState
         // and RenderComponent use (`li r11,0xFF` / `li r28,0x80`).
         static const u8  KU8_MAX_ALPHA      = 255;
-        static const u8  KU8_INACTIVE_ALPHA = 128;
+        static const u8  KU8_INACTIVE_ALPHA;   // defined out of line: MapIconManager loads the byte 0x82054E80 (ARTIST 0x82522808)
         // DWARF h:125. The pulse bank count; it is why there are four ParticleSystem2d
         // members and a four-entry mfLastProp. The pulse LAYER itself is out of scope.
         static const s32 KI_MAX_PULSES      = 4;

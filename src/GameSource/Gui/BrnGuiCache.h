@@ -952,6 +952,11 @@ namespace BrnGui
         // the console STORES it with `stb` behind a `<= 512` assert, so the truncation is the
         // shipped width (see the member). No standalone X360 symbol (inlined at every read).
         u8 GetNumActiveLandmarks() const                         { return muNumActiveLandmarks; }
+        // DWARF h:861 / h:1231: the active and the event's landmark tables, `const LandmarkIndex*` (ARTIST 0x82511EC4, 0x82511D88).
+        const BrnGameState::LandmarkIndex* GetActiveLandmarks() const
+        { return reinterpret_cast<const BrnGameState::LandmarkIndex*>(mau16ActiveLandmarks); }
+        const BrnGameState::LandmarkIndex* GetEventLandmarks() const
+        { return reinterpret_cast<const BrnGameState::LandmarkIndex*>(maCheckpointLandmarks); }
 
         // @0x82443C50 -- maRaceCarDisconnected[index] @0xA0F4 (DWARF h:1187); defined after the class.
         bool IsActiveRaceCarDisconnected(EActiveRaceCarIndex leActiveRaceCarIndex) const;

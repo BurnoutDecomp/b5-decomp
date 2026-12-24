@@ -172,6 +172,12 @@ namespace BrnGui
         // calls ResetOwnerParameter.
         void ReleaseResources(CgsGui::StateInterface* lpStateInterface, OwnerId leOwnerId);
 
+        // DWARF h:125 (body h:494) -- ARTIST SetOwnerParameters 0x82520E0C..0x82520E34.
+        bool IsCurrentOwner(OwnerId lOwnerId) const
+        {
+            return lOwnerId == mOwnerId && mOwnerId != E_OWNERID_INVALID;
+        }
+
         // DWARF h:134, @0x825023D0 -- refresh the per-icon sat-nav info set from the
         // incoming sat-nav GUI event.
         void UpdateSatNavInfo(const GuiEventUpdateSatNav* lpSatNavEvent);
@@ -292,6 +298,13 @@ namespace BrnGui
         void SetSelectedLightTriggerID(BrnTraffic::LightTriggerId lSelectedLightTriggerID) { mSelectedLightTriggerID = lSelectedLightTriggerID; }
 
     private:
+        // DWARF h:313..:319 (the first two rows of the run, h:310 / :311, are read nowhere in this build).
+        static const f32 KF_ONLINE_CHECKPOINT_Y_OFFSET;
+        static const f32 KF_PLAYER_EVENT_ALPHA_DISTANCE;
+        static const f32 KF_PLAYER_EVENT_ALPHA_AMOUNT;
+        static const MapIconBrnBase::IconState KAE_LOBBY_COLOUR_TO_RIVAL_ICON[];
+        static const MapIconBrnBase::IconState KAE_LOBBY_COLOUR_TO_PLAYER_ICON[];
+
         // The online game-room screen's Update stores meIconSizeMode directly (the X360
         // inlines the raw stwx at 0x824B1418; no DWARF accessor row) -- friendship, not
         // a fabricated setter, is the honest exposure (wave-H keystone; same rule as
@@ -338,6 +351,8 @@ namespace BrnGui
         bool IsTrackedIcon(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon);
         // DWARF h:373 / cpp:3229 -- network rival, marked man or rival. No ARTIST out-of-line copy: always inlined.
         bool IsRival(const GuiEventUpdateSatNav::SatNavIconInfo* lpSatNavIconInfo) const;
+        // DWARF h:378 / cpp:3250. No ARTIST out-of-line copy: always inlined.
+        bool IsLandmark(const GuiEventUpdateSatNav::SatNavIconInfo* lpSatNavIconInfo);
         bool IsStartIcon(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon);
         bool IsPendingRaceLandmark(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon) const;
         bool IsFinishIcon(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon);
@@ -381,7 +396,7 @@ namespace BrnGui
         // @ 0x824FA320 -- the icon state for a rival/network-rival record: mode filters,
         // then (with the rival-FOV flag up) the >100m 90-degree forward-cone cull against
         // the latched player record.
-        s32 GetSatNavIconStateForRival(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon);
+        MapIconBrnBase::IconState GetSatNavIconStateForRival(GuiEventUpdateSatNav::SatNavIconInfo* lpSatNavIconInfo);
 
         // ARTIST824F4680 / DecFIGS h416: LARGE-map rival state, local-world
         // membership, teams and freeburn-lobby colours.

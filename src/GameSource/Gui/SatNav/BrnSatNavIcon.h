@@ -195,6 +195,13 @@ namespace BrnGui
         // every icon with it. The component is this class's GuiComponent base (ARTIST `this - 0x90`).
         virtual void Update();
 
+        // DWARF h:554 -- both flags raised, so the next Update publishes everything (ARTIST 0x82520ED8 / 0x82520EDC).
+        void SetDirty()
+        {
+            mbIsDirty        = true;
+            mbDirtyIconState = true;
+        }
+
         f32 GetAlpha() const { return mfAlpha; }        // @ 0x827DD... (BrnSatNavIcon.h:511)
         f32 GetRotation() const { return mfRotationInRadians; }
 

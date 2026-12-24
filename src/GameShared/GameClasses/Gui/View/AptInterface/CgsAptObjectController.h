@@ -130,6 +130,8 @@ namespace CgsGui
         // on the bound apt reference. Asserts the variable info, that the controller is
         // set up, and that the reference is valid.
         void SetObjectVariableBoolean(const char* lpacVariable, bool lbValue);
+        // DWARF CgsAptObjectController.h:470, header-inline (ARTIST RoadSignIconManager::SetupComponent 0x8250AF90..0x8250AF9C).
+        void SetVisible(bool lbVisible) { SetObjectVariableBoolean("_visible", lbVisible); }
         void SetObjectVariableFloat(const char* lpacVariable, f32 lfValue);
 
     private:

@@ -181,17 +181,15 @@ namespace
 
     // ============================= RoadSignIconManager =============================
 
-    // KF_ZOOM_RANGE is not stored in the image: Update multiplies by its folded reciprocal
-    // (1.6666666f, bits 0x3FD55555 == 1.0f / 0.6f), and KF_ZOOM_ADJUST's stored bits
-    // (0x3ECCCCCC) are exactly 1.0f - 0.6f. FLAG: which of the two 30/55 pairs is the
-    // VIEW_LERP pair and which the SCALE_FACTOR pair is inferred from Update's locals (the lerp
-    // result is lfScaleLerp, the clamped value lfScaleFactor); the values are the image's.
+    // KF_ZOOM_RANGE is not stored in the image: Update multiplies by its folded reciprocal (0x820772E8, 1.6666666 == 1 / 0.6).
+    // ARTIST keeps the scale pair as literals and the other three as words of .data (0x82F27FA4..0x82F27FAC), which is what the
+    // compiler does with a constant initialised from another constant; 0x3ECCCCCC there is exactly 1.0f - 0.6f.
     const f32 RoadSignIconManager::KF_ZOOM_RANGE       = 0.6f;
-    const f32 RoadSignIconManager::KF_ZOOM_ADJUST      = 0.39999998f;
-    const f32 RoadSignIconManager::KF_MIN_SCALE_FACTOR = 30.0f;
-    const f32 RoadSignIconManager::KF_MAX_SCALE_FACTOR = 55.0f;
-    const f32 RoadSignIconManager::KF_MIN_VIEW_LERP    = 30.0f;
-    const f32 RoadSignIconManager::KF_MAX_VIEW_LERP    = 55.0f;
+    const f32 RoadSignIconManager::KF_ZOOM_ADJUST      = 1.0f - KF_ZOOM_RANGE;   // 0x82F27FA4
+    const f32 RoadSignIconManager::KF_MIN_SCALE_FACTOR = 30.0f;                  // literal 0x82004F5C
+    const f32 RoadSignIconManager::KF_MAX_SCALE_FACTOR = 55.0f;                  // 0x8206F8E8
+    const f32 RoadSignIconManager::KF_MIN_VIEW_LERP    = KF_MIN_SCALE_FACTOR;    // 0x82F27FA8
+    const f32 RoadSignIconManager::KF_MAX_VIEW_LERP    = KF_MAX_SCALE_FACTOR;    // 0x82F27FAC
     f32       RoadSignIconManager::KF_SD_MIN_SCALE_FACTOR = 30.0f;
     f32       RoadSignIconManager::KF_SD_MAX_SCALE_FACTOR = 85.0f;
     // The console's static initialiser copies these two from the SD scale pair at startup.
@@ -255,73 +253,46 @@ namespace
     // colour for the current scoring mode; finally the bank goes to the renderer.
     void RoadSignIconManager::Update()
     {
-        // Every clamp below is the console's fsel pair: the lower bound wins when the value is
-        // at or below it, the upper bound when the value is above it or unordered.
-        f32 lZoomProp = (mfZoomFactor - KF_ZOOM_ADJUST) * (1.0f / KF_ZOOM_RANGE);
-        if (lZoomProp <= 0.0f)
-            lZoomProp = 0.0f;
-        if (!(lZoomProp <= 1.0f))
-            lZoomProp = 1.0f;
+        s32     liIndex;
+        f32     lZoomProp;
+        f32     lfScaleLerp;
+        f32     lfScaleFactor;
 
-        f32 lfMinViewLerp;
-        f32 lfMaxViewLerp;
-        f32 lfMinScaleFactor;
-        f32 lfMaxScaleFactor;
         if (mpGuiCache->IsHighDefinition())
         {
-            lfMinViewLerp    = KF_MIN_VIEW_LERP;
-            lfMaxViewLerp    = KF_MAX_VIEW_LERP;
-            lfMinScaleFactor = KF_MIN_SCALE_FACTOR;
-            lfMaxScaleFactor = KF_MAX_SCALE_FACTOR;
+            lZoomProp     = rw::math::vpu::Clamp((mfZoomFactor - KF_ZOOM_ADJUST) / KF_ZOOM_RANGE, 0.0f, 1.0f);
+            lfScaleLerp   = rw::math::vpu::Lerp(KF_MIN_VIEW_LERP, KF_MAX_VIEW_LERP, lZoomProp);
+            lfScaleFactor = rw::math::vpu::Clamp(lfScaleLerp, KF_MIN_SCALE_FACTOR, KF_MAX_SCALE_FACTOR);
         }
         else
         {
-            lfMinViewLerp    = KF_SD_MIN_VIEW_LERP;
-            lfMaxViewLerp    = KF_SD_MAX_VIEW_LERP;
-            lfMinScaleFactor = KF_SD_MIN_SCALE_FACTOR;
-            lfMaxScaleFactor = KF_SD_MAX_SCALE_FACTOR;
+            lZoomProp     = rw::math::vpu::Clamp((mfZoomFactor - KF_ZOOM_ADJUST) / KF_ZOOM_RANGE, 0.0f, 1.0f);
+            lfScaleLerp   = rw::math::vpu::Lerp(KF_SD_MIN_VIEW_LERP, KF_SD_MAX_VIEW_LERP, lZoomProp);
+            lfScaleFactor = rw::math::vpu::Clamp(lfScaleLerp, KF_SD_MIN_SCALE_FACTOR, KF_SD_MAX_SCALE_FACTOR);
         }
 
-        const f32 lfScaleLerp = lfMinViewLerp + (lfMaxViewLerp - lfMinViewLerp) * lZoomProp;
+        Vector2 lv2ScaleFactor(lfScaleFactor, lfScaleFactor);
 
-        f32 lfScaleFactor = lfScaleLerp;
-        if (lfScaleFactor <= lfMinScaleFactor)
-            lfScaleFactor = lfMinScaleFactor;
-        if (!(lfScaleFactor <= lfMaxScaleFactor))
-            lfScaleFactor = lfMaxScaleFactor;
-
-        Vector2 lv2ScaleFactor;
-        lv2ScaleFactor.mV.x = lfScaleFactor;
-        lv2ScaleFactor.mV.y = lfScaleFactor;
-        lv2ScaleFactor.mV.z = 0.0f;
-        lv2ScaleFactor.mV.w = 0.0f;
-
-        for (u32 luIndex = 0; luIndex < KU_NUM_SIGN_ICONS; ++luIndex)
+        for (liIndex = 0; liIndex < E_ROADICON_COUNT; ++liIndex)
         {
-            RoadSignIcon* lpIcon = &mIcons[luIndex];
+            RoadSignIcon* lpIcon = &mIcons[liIndex];
 
-            // The 2D world lane unflattened to {x, 0, z}.
-            Vector3 lv3World;
-            lv3World.mV.x = lpIcon->mv2WorldPos.mV.x;
-            lv3World.mV.y = 0.0f;
-            lv3World.mV.z = lpIcon->mv2WorldPos.mV.y;
-            lv3World.mV.w = 0.0f;
-            const Vector2 lv2ScreenPos = MapTransform::WorldToDevice(lv3World, false);
+            Vector2 lv2ScreenPos = MapTransform::WorldToDevice(MapTransform::Unflatten(lpIcon->mv2WorldPos), false);
             lpIcon->SetScreenPosition(lv2ScreenPos);
             lpIcon->SetScale(lv2ScaleFactor);
 
             bool lbTimeRuled;
             bool lbCrashRuled;
-            if (mpGuiCache->GetActiveRoadRuleScoringMode() == 0)   // E_ROAD_PANEL_MODE_OFFLINE
+            if (mpGuiCache->GetActiveRoadRuleScoringMode() == GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_OFFLINE)
             {
                 lbTimeRuled  = lpIcon->mbOfflineTimeRuled;
                 lbCrashRuled = lpIcon->mbOfflineCrashRuled;
             }
             else
             {
-                CGS_ASSERT_AT(mpGuiCache->GetActiveRoadRuleScoringMode() == 1,
+                CGS_ASSERT_AT(mpGuiCache->GetActiveRoadRuleScoringMode() == GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE,
                            "mpGuiCache->GetActiveRoadRuleScoringMode() == "
-                           "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE", CGS_ARTIST_FILE, 477);   // assert line 477
+                           "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE", CGS_ARTIST_FILE, 477);
                 lbTimeRuled  = lpIcon->mbOnlineTimeRuled;
                 lbCrashRuled = lpIcon->mbOnlineCrashRuled;
             }
@@ -443,7 +414,7 @@ namespace
             const ERoadIcon leIcon = static_cast<ERoadIcon>(liIcon);
             mIcons[liIcon].SetIcon(leIcon, &lv2Position, leIconType, liRoadId);
             mIcons[liIcon].DisplayRoad(leIcon, lbShowPost);
-            lpController->SetObjectVariableBoolean("_visible", true);
+            lpController->SetVisible(true);
         }
 
         mbComponentVisible = true;

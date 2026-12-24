@@ -404,7 +404,7 @@ public:
         void SetRotation(f32 lfRotation)      { mfRotation = lfRotation; }   // @0x18
         void SetSpeedMph(f32 lfSpeedMph)      { mfSpeedMph = lfSpeedMph; }   // @0x1C
         void SetHiddenDriveThru(bool lbHidden){ mbIsHiddenDriveThru = lbHidden; } // @0x23
-        f32  GetRotation() const              { return mfRotation; }
+        const f32& GetRotation() const        { return mfRotation; }   // DWARF's public member, read in place (ARTIST 0x824FA6C4)
 
         // FLAGGED ADDITIVE GROW (Scene-Gui-Realmc group): the X360 DoWorstCase
         // @0x823B1980 reads/writes the position vector at icon-relative +0x00
@@ -423,7 +423,15 @@ public:
         // (previously fully-reserved) head at its DWARF-documented @0x23 position.
         s8   GetIconTypeByte() const   { return mi8IconType; }              // @0x28
         s8   GetPlayerTeamByte() const { return mi8PlayerTeam; }            // @0x27
-        void SetPlayerTeamByte(s8 li8Team) { mi8PlayerTeam = li8Team; }     // @0x27
+        void SetPlayerTeam(BrnGameState::GameStateModuleIO::EPlayerTeam lePlayerTeam)   // @0x27; ARTIST 0x824F5110..0x824F5150
+        {
+            // The enum spells E_PLAYER_TEAM_START (0) E_PLAYER_TEAM_NONE, as in GetPlayerTeam.
+            CGS_ASSERT_AT( lePlayerTeam >= BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE,
+                "lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1929 /* ARTIST 0x824F511C */ );
+            CGS_ASSERT_AT( lePlayerTeam < BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_COUNT,
+                "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1930 /* ARTIST 0x824F513C */ );
+            mi8PlayerTeam = static_cast<s8>( lePlayerTeam );
+        }
         bool IsHiddenDriveThru() const { return mbIsHiddenDriveThru; }      // @0x23
 
         // ADDITIVE GROW (BrnSatNavRenderer TU): the sat-nav renderer's online-landmark icon path

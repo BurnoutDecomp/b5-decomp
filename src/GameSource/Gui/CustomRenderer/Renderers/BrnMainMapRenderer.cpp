@@ -66,6 +66,8 @@ void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexture
                  const rw::math::vpu::Vector4& lrv4Rect,
                  const rw::math::vpu::Vector4& lrv4MaskUVs);
 
+const u8 MainMapRenderer::KU8_INACTIVE_ALPHA = 128;   // 0x82054E80
+
 // DWARF BrnMainMapRenderer.h:128 (class static; KF_PULSE_EVERY at :127 is a float32_t constant). ARTIST's initialiser
 // 0x82C512F8 stores {1.0 (0x82001C98), 0.5 (0x82001DA0), 0.5, 0} into 0x82FB35B0; nothing in the image reads it.
 const Vector3 MainMapRenderer::KV_PULSE_COLOUR(1.0f, 0.5f, 0.5f);
