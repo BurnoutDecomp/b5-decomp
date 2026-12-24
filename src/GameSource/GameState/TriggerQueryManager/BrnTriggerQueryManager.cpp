@@ -249,8 +249,8 @@ void TriggerQueryManager::UpdateTriggers(
             const u32 luActiveCount = maActiveTriggers.GetLength();
             for (u32 luActive = 0; luActive < luActiveCount; ++luActive)
             {
-                BrnWorld::TriggerEntityModuleIO::TriggerId lTriggerId =
-                    static_cast<u32>(maActiveTriggers[luActive]) | KU_REGION_TRIGGER_ID_TYPE_BITS;
+                BrnWorld::TriggerId lTriggerId;
+                lTriggerId.SetID(static_cast<u32>(maActiveTriggers[luActive]) | KU_REGION_TRIGGER_ID_TYPE_BITS);
                 lpTriggerInterface->RemoveTrigger(lTriggerId);
             }
 
@@ -519,9 +519,9 @@ void TriggerQueryManager::ClearLandmarkIndexesForGameMode(BrnWorld::TriggerEntit
 {
     for (u8 luiCurrentLandmark = 0; luiCurrentLandmark < mLandmarkIndexArray.GetLength(); ++luiCurrentLandmark)
     {
-        BrnWorld::TriggerEntityModuleIO::TriggerId lTriggerId =
-            static_cast<u32>(static_cast<s32>(mLandmarkIndexArray.GetItem(luiCurrentLandmark)))
-            | KU_REGION_TRIGGER_ID_TYPE_BITS;
+        BrnWorld::TriggerId lTriggerId;
+        lTriggerId.SetID(static_cast<u32>(static_cast<s32>(mLandmarkIndexArray.GetItem(luiCurrentLandmark)))
+                         | KU_REGION_TRIGGER_ID_TYPE_BITS);
         lpTriggerInterface->RemoveTrigger(lTriggerId);
     }
 
@@ -817,7 +817,7 @@ void TriggerQueryManager::PostWorldUpdate(
                         lAction.meResultType = lbLookAhead ? SoundTriggerAction::E_TYPE_AHEAD_OF_ENTITY : SoundTriggerAction::E_TYPE_AT_ENTITY;
                     }
                     lAction.muActiveTriggers = 0;
-                    const BrnWorld::TriggerEntityModuleIO::TriggerId* lpTriggers = lpResult->GetTriggerIds();
+                    const BrnWorld::TriggerId* lpTriggers = lpResult->GetTriggerIds();
                     for (s32 liTrigger = 0; liTrigger < lpResult->miNumTriggers; ++liTrigger)
                     {
                         const u32 luTrigger = lpTriggers[liTrigger];

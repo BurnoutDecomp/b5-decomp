@@ -34,33 +34,44 @@ namespace BrnWorld
 {
 namespace PVSIO
 {
-class GetZoneRequest
+// DWARF BrnPVSModuleEvents.h:44, members :75..:79. The vector lanes land at +0x10 and +0x30 (GetVelocity 0x822A3A48,
+// WorldEntityModule::PreSceneUpdate 0x82302B70..0x82302B88). ARTIST's AddEvent assert string spells both records `class`.
+class GetZoneRequest : public CgsModule::Event
 {
-public:
-    // GetVelocity @ 0x822A3A48. Reads back the request's velocity hint: copies the
-    // velocity vector into *lpOutVelocity and the use-velocity flag into
-    // *lpbOutUseVelocity. const getter.
-    //
-    // X360-faithful: asserts lpbOutUseVelocity != NULL (baked
-    // BrnPVSModuleEvents.h:208, msg "lpbOutUseVelocity is NULL"; the baked
-    // file/line is not reproduced -- CGS_ASSERT injects __FILE__/__LINE__), then
-    // copies mVelocity (one lvx128/stvx128 16-byte vector move, a plain copy --
-    // NOT a VMX compute pipeline) and the mbUseVelocity byte.
-    void GetVelocity(Vector4* lpOutVelocity, bool* lpbOutUseVelocity) const;
+private:
+    s32     miUserId;         // +0x00
+    Vector3 mLocation;        // +0x10
+    s32     miLookupIndex;    // +0x20
+    bool    mbUseVelocity;    // +0x24
+    Vector3 mVelocity;        // +0x30
 
-    // --- layout (asm-observed offsets; header fields attested by
-    //     WorldEntityModule::PreSceneUpdate @ 0x82302A08, which builds the
-    //     request on the stack: player index 0, the PVS position @+0x10, the
-    //     response's lookup index @+0x20, the use-velocity flag @+0x24 and the
-    //     race car's velocity @+0x30) --------------------------------------
-    s32     miPlayerIndex;    // +0x00  (PreSceneUpdate passes 0)
-    s32     miPad04;          // +0x04  (zeroed by the builder)
-    u8      maPad08[0x08];    // +0x08  opaque (deferred)
-    Vector4 mPosition;        // +0x10  the position to resolve a zone for
-    s32     miLookupIndex;    // +0x20  previous response's lookup hint
-    u8      mbUseVelocity;    // +0x24  use-velocity flag (lbz 0x24)
-    u8      maPad25[0x0B];    // +0x25  opaque padding up to the vector
-    Vector4 mVelocity;        // +0x30  velocity hint (lvx128 0x30)
+public:
+    // DWARF h:48. PreSceneUpdate's unbiased request clears the velocity and its flag (0x82302BA8..0x82302BC0).
+    void Construct( s32 liUserId, Vector3 lLocation, s32 liLookupIndex )
+    {
+        SetUserId( liUserId );
+        SetLocation( lLocation );
+        SetLookupIndex( liLookupIndex );
+        mbUseVelocity = false;
+        mVelocity.SetZero();
+    }
+    void SetUserId( s32 liUserId )           { miUserId = liUserId; }             // h:51
+    void SetLocation( Vector3 lLocation )    { mLocation = lLocation; }           // h:54
+    void SetLookupIndex( s32 liLookupIndex ) { miLookupIndex = liLookupIndex; }   // h:57
+    void SetVelocity( Vector3 lVelocity )                                         // h:60
+    {
+        mVelocity = lVelocity;
+        mbUseVelocity = true;
+    }
+
+    s32     GetUserId() const      { return miUserId; }        // h:63, body :190
+    Vector3 GetLocation() const    { return mLocation; }       // h:66, body :196
+    s32     GetLookupIndex() const { return miLookupIndex; }   // h:69, body :202
+
+    // DWARF h:72, body :206 (the streamed "lpbOutUseVelocity is NULL" assert is :208). ARTIST keeps the copy 0x822A3A48.
+    void GetVelocity( Vector3& lOutVelocity, bool* lpbOutUseVelocity ) const;
+
+    static void _AssertLayout();
 };
 
 // ============================================================================
@@ -108,21 +119,54 @@ public:
 //    == mPlayerZoneResponse + 0x2D8) back into the next request's miLookupIndex. So
 //    +0x2D8 is the lookup index and +0x000 is the player index -- the two names were
 //    swapped in the previous slice.
-class GetZoneResponse
+// DWARF BrnPVSModuleEvents.h: members miUserId, miZoneCount, muZone, the three flag arrays, mfZoneBias, miLookupIndex, in
+// the order and at the offsets of the map above.
+class GetZoneResponse : public CgsModule::Event
 {
 public:
     static const s32 KI_MAX_ZONES = 48;
 
-    void Construct( s32 liPlayerIndex, s32 liNumZones, s32 liLookupIndex )
-    {
-        miPlayerIndex = liPlayerIndex;
-        miNumZones    = liNumZones;
-        miLookupIndex = liLookupIndex;
-    }
+private:
+    s32  miUserId;                                        // X360 +0x000
+    s32  miZoneCount;                                     // X360 +0x004
+    u64  muZone[KI_MAX_ZONES];                            // X360 +0x008
+    bool mbZoneSafeFlags[KI_MAX_ZONES];                   // X360 +0x188
+    bool mbZoneRenderFlags[KI_MAX_ZONES];                 // X360 +0x1B8
+    bool mbZoneImmediateNeighbourFlags[KI_MAX_ZONES];     // X360 +0x1E8
+    f32  mfZoneBias[KI_MAX_ZONES];                        // X360 +0x218
+    s32  miLookupIndex;                                   // X360 +0x2D8
 
-    s32  GetPlayerIndex() const               { return miPlayerIndex; }
-    s32  GetLookupIndex() const               { return miLookupIndex; }
-    s32  GetZoneCount() const                 { return miNumZones; }                  // DWARF :124
+public:
+    void Construct( s32 liUserId, s32 liZoneCount, s32 liLookupIndex )
+    {
+        SetUserId( liUserId );
+        SetZoneCount( liZoneCount );
+        SetLookupIndex( liLookupIndex );
+    }
+    void SetUserId( s32 liUserId )           { miUserId = liUserId; }             // body :224
+    // Body :230 (the range assert) .. :235: PVSModule::Update inlines it, 0x822EE208..0x822EE258.
+    void SetZone( s32 liIndex, u64 luZoneId, bool lbIsSafe, bool lbIsRenderable, bool lbIsImmediate )
+    {
+        CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
+                       "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 230 );
+        muZone[ liIndex ] = luZoneId;
+        mbZoneSafeFlags[ liIndex ] = lbIsSafe;
+        mbZoneRenderFlags[ liIndex ] = lbIsRenderable;
+        mbZoneImmediateNeighbourFlags[ liIndex ] = lbIsImmediate;
+        mfZoneBias[ liIndex ] = 0.0f;
+    }
+    void SetZoneBias( s32 liIndex, f32 lfBias )                                   // body :241 / :242
+    {
+        CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
+                       "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 241 );
+        mfZoneBias[ liIndex ] = lfBias;
+    }
+    void SetZoneCount( s32 liZoneCount )     { miZoneCount = liZoneCount; }       // body :248
+    void SetLookupIndex( s32 liLookupIndex ) { miLookupIndex = liLookupIndex; }   // body :254
+
+    s32  GetUserId() const                   { return miUserId; }
+    s32  GetLookupIndex() const              { return miLookupIndex; }            // body :286
+    s32  GetZoneCount() const                { return miZoneCount; }              // DWARF :124
 
     // The accessors below are DWARF's (BrnPVSModuleEvents.h :118 / :121 / :130 / :133 / :136), header-inline with
     // one range assert on the header's own path: ARTIST bakes lines 266 / 273 / 292 / 299 / 306 and the identical
@@ -132,41 +176,32 @@ public:
     {
         CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
                        "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 266 );
-        return maZoneIds[ liIndex ];
+        return muZone[ liIndex ];
     }
     f32  GetZoneBias( s32 liIndex ) const
     {
         CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
                        "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 273 );
-        return mafZoneWeights[ liIndex ];
+        return mfZoneBias[ liIndex ];
     }
     bool IsZoneSafe( s32 liIndex ) const
     {
         CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
                        "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 292 );
-        return mabZoneSafe[ liIndex ] != 0;
+        return mbZoneSafeFlags[ liIndex ];
     }
     bool IsZoneRenderable( s32 liIndex ) const
     {
         CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
                        "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 299 );
-        return mabZoneRender[ liIndex ] != 0;
+        return mbZoneRenderFlags[ liIndex ];
     }
     bool IsZoneImmediateNeighbour( s32 liIndex ) const
     {
         CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
                        "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 306 );
-        return mabZoneRequired[ liIndex ] != 0;
+        return mbZoneImmediateNeighbourFlags[ liIndex ];
     }
-
-    s32       miPlayerIndex;                  // X360 +0x000
-    s32       miNumZones;                     // X360 +0x004
-    u64       maZoneIds[KI_MAX_ZONES];        // X360 +0x008
-    u8        mabZoneSafe[KI_MAX_ZONES];      // X360 +0x188
-    u8        mabZoneRender[KI_MAX_ZONES];    // X360 +0x1B8
-    u8        mabZoneRequired[KI_MAX_ZONES];  // X360 +0x1E8
-    f32       mafZoneWeights[KI_MAX_ZONES];   // X360 +0x218
-    s32       miLookupIndex;                  // X360 +0x2D8
 };
 
 // ============================================================================
@@ -186,6 +221,36 @@ public:
 // SharedIO slice has X360 evidence for. Grow ADDITIVELY if a later PVS-module TU
 // attests further input-buffer members. Construct/Prepare/Release/Destruct are
 // the DataStructure lifecycle hooks the ModuleSingleBufferedTemplate calls.
+
+// DWARF BrnPVSModuleInputInterface.h: the zone-request queue (:74) and the two producers PreSceneUpdate inlines.
+struct InputInterface
+{
+    typedef CgsModule::EventQueue<GetZoneRequest, 8> ZoneRequestQueue;   // h:34
+
+    void Construct() { mGetZoneRequestQueue.Construct(); }               // h:50
+    void Clear()     { mGetZoneRequestQueue.Clear(); }                   // h:54
+    const ZoneRequestQueue* GetZoneRequestQueue() const { return &mGetZoneRequestQueue; }   // h:62
+
+    // h:66, local lRequest :114 (ARTIST 0x82302BA4..0x82302BC8).
+    void GetZoneForPoint( s32 liUserId, Vector3 lPosition, s32 liLookupIndex )
+    {
+        GetZoneRequest lRequest;
+        lRequest.Construct( liUserId, lPosition, liLookupIndex );
+        mGetZoneRequestQueue.AddEvent( lRequest );
+    }
+    // h:70, local lRequest :123 (ARTIST 0x82302B70..0x82302BC8).
+    void GetZoneForPointBiased( s32 liUserId, Vector3 lPosition, Vector3 lVelocity, s32 liLookupIndex )
+    {
+        GetZoneRequest lRequest;
+        lRequest.Construct( liUserId, lPosition, liLookupIndex );
+        lRequest.SetVelocity( lVelocity );
+        mGetZoneRequestQueue.AddEvent( lRequest );
+    }
+
+private:
+    ZoneRequestQueue mGetZoneRequestQueue;                               // h:74
+};
+
 struct InputBuffer : public CgsModule::DataStructure
 {
     // DWARF BrnPVSModuleIO.cpp:36: out of line (ARTIST 0x822EE620); body in BrnPVSModuleIO.cpp.
@@ -197,9 +262,13 @@ struct InputBuffer : public CgsModule::DataStructure
     // X360 0x822D8C38 -- real body (clears the zone-request queue length). De-inlined;
     // body in BrnPVSModuleIO.cpp.
     void Destruct();
-    void Clear()     {}
+    void Clear()     { mInputInterface.Clear(); }
 
-    CgsModule::EventQueue<GetZoneRequest, 8> mZoneRequestQueue;   // +0x00
+    InputInterface* GetInputInterface() { return &mInputInterface; }               // DWARF BrnPVSModuleIO.h:76
+    const InputInterface* GetInputInterface() const { return &mInputInterface; }   // h:80
+
+private:
+    InputInterface mInputInterface;   // +0x00, DWARF BrnPVSModuleIO.h:85
 };
 
 // DecFIGS BrnPVSModuleOutputInterface.h:74-75. The u64 zone IDs give

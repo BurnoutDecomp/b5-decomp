@@ -36,9 +36,9 @@ namespace TriggerEntityModuleIO
 
         // event +0x40: (queryFlags << 24) | sign-extended region index (asm: slwi r8,r4,24 /
         // lhz+extsh r9 / or r9,r8,r9). GetRegionIndex() is the sign-extended 16-bit index.
-        lEvent.mTriggerID =
+        lEvent.mTriggerID.SetID(
             (static_cast<u32>(liQueryFlags) << 24) |
-            static_cast<u32>(static_cast<s32>(lpRegion->GetRegionIndex()));
+            static_cast<u32>(static_cast<s32>(lpRegion->GetRegionIndex())));
 
         // event +0x00: the box's world transform (BoxRegion::ComputeTransform -- own TU).
         lEvent.mTransform = lpBox->ComputeTransform();

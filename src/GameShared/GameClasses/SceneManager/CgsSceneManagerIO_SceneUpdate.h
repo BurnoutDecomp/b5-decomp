@@ -176,6 +176,21 @@ namespace SceneManagerIO
         // matching payload member is InEventRemoveAllEntities::mu8Owner.
         void RemoveAllEntities(u8 lu8Owner);
 
+        // DWARF CgsSceneManagerIO_SceneUpdate.h:1320 (local lAddPolySoupListEvent :1322, the handle, zone and flag
+        // stores :1324 / :1325 / :1326): header-inline, ARTIST has no copy; WorldEntityModule::
+        // AddCollisionZoneToSceneManager inlines it at 0x822D8268..0x822D82A0.
+        void AddPolygonSoupList(CgsResource::ResourceHandle lPolySoupListHandle, s32 liZoneNumber,
+                                bool lbRebuildSpacialPartitioning)
+        {
+            TriangleCollisionManagerIO::InEventAddPolySoupList lAddPolySoupListEvent;
+
+            lAddPolySoupListEvent.mPolySoupListHandle = lPolySoupListHandle;
+            lAddPolySoupListEvent.miZoneNumber = liZoneNumber;
+            lAddPolySoupListEvent.mbRebuildSpacialPartitioning = lbRebuildSpacialPartitioning;
+
+            mAddPolySoupListQueue.AddEvent(lAddPolySoupListEvent);
+        }
+
         // ADDITIVE GROW: the two remaining volume-instance producers (bodied by this TU). Args
         // are asm-attested (r4 8-byte VolumeInstanceId + a 32-bit second word each).
         void SetVolumeInstanceCullingGroup(VolumeInstanceId lVolumeInstanceId,

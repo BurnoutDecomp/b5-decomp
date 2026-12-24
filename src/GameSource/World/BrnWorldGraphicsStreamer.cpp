@@ -53,30 +53,6 @@ WorldGraphicsStreamer::GetIndexFromId( s32 lId ) const
 }
 
 // ---------------------------------------------------------------------------
-// GetInstanceList  @ 0x822CD548
-//
-//   v2 = &maInstanceLists[index];
-//   if (BaseResourcePtr::IsEqual(&NULLResourcePtr /* this TU's copy, dword_82FAD94C */, v2)) return 0;
-//   return maInstanceLists[index].GetMemoryResource();
-//
-// The X360 calls IsEqual with the static-default pointer as `this` and the slot
-// as the argument; IsEqual is symmetric over the compared identity dwords, so
-// the by-name form below (slot.IsEqual(&default)) reproduces the same test.
-// ---------------------------------------------------------------------------
-CgsGraphics::InstanceList*
-WorldGraphicsStreamer::GetInstanceList( s32 liIndex )
-{
-    // DWARF lists ResourcePtr<InstanceList>::operator!= beside this function and no local: ARTIST
-    // branches over the GetMemoryResource arm to the `return 0` tail (0x822CD580 bne).
-    if ( maInstanceLists[ liIndex ] != CgsResource::NULLResourcePtr )
-    {
-        return maInstanceLists[ liIndex ].GetMemoryResource();
-    }
-
-    return 0;
-}
-
-// ---------------------------------------------------------------------------
 // QueryLoad  @ 0x827B0C98
 // ---------------------------------------------------------------------------
 s32
@@ -112,6 +88,15 @@ void
 WorldGraphicsStreamer::OnUnloadBegin( s32 liListIndex )
 {
     mpWorldEntityModule->OnWorldGraphicsUnloadBegin( liListIndex );
+}
+
+// ---------------------------------------------------------------------------
+// IsListLoaded  @ 0x827B0D00, out of line: every caller branches to this one-instruction body.
+// ---------------------------------------------------------------------------
+bool
+WorldGraphicsStreamer::IsListLoaded( s32 liIndex ) const
+{
+    return IsEntryReady( liIndex );
 }
 
 // ---------------------------------------------------------------------------

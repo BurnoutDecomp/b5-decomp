@@ -112,6 +112,15 @@ namespace CgsResource
                                       sizeof(lRequest));
             }
 
+            // DWARF declares it beside AcquireResource. Inlined by
+            // WorldEntityModule::PrepareZoneCollision @0x82302D18..0x82302D40: queue the record under
+            // EVENT_ACQUIRERESOURCELIST with its size.
+            bool AcquireResourceList(const Events::AcquireResourceListRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_ACQUIRERESOURCELIST,
+                                      sizeof(lRequest));
+            }
+
             // DWARF CgsResourceRequestQueue.h:295 (ARTIST has no copy: ReplayModule::CloseReplayFiles inlines it into
             // RequestInterface::CloseFile): queue the record under EVENT_CLOSEFILE with its size.
             bool CloseFile(const Events::CloseFileRequest& lRequest)

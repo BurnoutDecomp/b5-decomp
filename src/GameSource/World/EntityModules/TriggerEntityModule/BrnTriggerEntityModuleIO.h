@@ -26,6 +26,7 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                    // CgsModule::IOBuffer
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // CgsModule::VariableEventQueue
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h"  // InSceneUpdateInterface
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_FineQuery.h"    // InFineQueryQueue
 #include "GameSource/World/EntityModules/TriggerEntityModule/SharedIO/BrnTriggerEntityModuleInputInterface.h" // TriggerManagementInputInterface
 
 namespace BrnWorld
@@ -122,8 +123,8 @@ namespace TriggerEntityModuleIO
 
     // The trigger-query input queue (post-scene). == WorldModuleIO's TriggerQueryInputInterface.
     typedef CgsModule::VariableEventQueue<4096, 16>   TriggerQueryQueue;
-    // The scene-manager fine-line-test request queue (post-scene OUTPUT). == InFineQueryQueue<2048>.
-    typedef CgsModule::VariableEventQueue<2048, 16>   SceneFineQueryQueue;
+    // The scene-manager fine-line-test request queue (post-scene OUTPUT).
+    typedef CgsSceneManager::SceneManagerIO::InFineQueryQueue<2048>   SceneFineQueryQueue;
     // The shared scene-result queue (pre-physics INPUT). == OutSmSceneQueryResultsQueue.
     typedef CgsModule::VariableEventQueue<32768, 16>  SceneResultQueue;
     // The trigger-overlap output queue (pre-physics OUTPUT). == TriggerEntityModuleOutputInterface.
@@ -149,7 +150,7 @@ namespace TriggerEntityModuleIO
     {
     public:
         const SceneFineQueryQueue* GetSceneFineQueryQueue() const;   // :144 R, out of line: ARTIST 0x827A3318 (streamed read-lock assert)
-        SceneFineQueryQueue*       GetSceneFineQueryQueue()       { return &mSceneFineQueryQueue; }
+        SceneFineQueryQueue*       GetSceneFineQueryQueue();         // :145 W, out of line: ARTIST 0x822BD088 (streamed write-lock assert)
         // X360 0x822DA180: *this = 1 then VariableEventQueue<2048,16>::Construct(this+4).
         void Construct();
         void Destruct();   // DecFIGS BrnTriggerEntityModuleIO.cpp:138, out of line (ARTIST DestroyIOBuffer 0x827B8230 calls it)

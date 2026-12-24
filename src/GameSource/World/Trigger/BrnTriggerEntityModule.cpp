@@ -291,6 +291,9 @@ void TriggerEntityModule::ProcessAddTriggerEvents(
                                    KF_PLANE_SEGMENT_TRIGGER_DEPTH);
                 lTrigger.mDimensions = lDimensions;
 
+                CGS_ASSERT_STREAM_AT(rw::collision::BoxVolume::GetResourceDescriptor().GetSize() <= sizeof(lauScratch),
+                                     "Supplied buffer too small to create RW box volume", KAC_FILE, 305);   // DWARF :305 lStrStream, PS3 string
+
                 // The console stages a zeroed rw::Resource whose first word is the volume block
                 // and hands THAT to the (static) Initialize -- 0x822D98DC..0x822D9900.
                 lpVolume = rw::collision::BoxVolume::Initialize(rw::Resource(lauScratch), lDimensions);
@@ -316,6 +319,9 @@ void TriggerEntityModule::ProcessAddTriggerEvents(
                 // ARTIST 0x822D96A8 `lfs f0,0x50(r29) ; stfs f0,0x70(r31)`: the record keeps the radius.
                 lTrigger.mfRadius = lpAddSphereTriggerEvent->mfRadius;
 
+                CGS_ASSERT_STREAM_AT(rw::collision::SphereVolume::GetResourceDescriptor().GetSize() <= sizeof(lauScratch),
+                                     "Supplied buffer too small to create RW sphere volume", KAC_FILE, 343);   // DWARF :343 lStrStream, PS3 string
+
                 // Same staged rw::Resource as the two box branches (0x822D96C4..0x822D96EC).
                 lpVolume = rw::collision::SphereVolume::Initialize(rw::Resource(lauScratch), lpAddSphereTriggerEvent->mfRadius);
                 lfEntityBoundingSphereRadius = lpAddSphereTriggerEvent->mfRadius;
@@ -337,13 +343,16 @@ void TriggerEntityModule::ProcessAddTriggerEvents(
                 // ARTIST 0x822D9500..0x822D9504 `lvx128 v0,r0,r28 ; stvx128 v0,r31,r15`: the record keeps the full dims.
                 lTrigger.mDimensions = lpAddBoxTriggerEvent->mDimensions;
 
+                CGS_ASSERT_STREAM_AT(rw::collision::BoxVolume::GetResourceDescriptor().GetSize() <= sizeof(lauScratch),
+                                     "Supplied buffer too small to create RW box volume", KAC_FILE, 378);   // DWARF :378 lStrStream, PS3 string
+
                 // Staged rw::Resource, 0x822D9520..0x822D9554 (this is the branch whose
                 // `vmulfp128 v1, v0, 0.5` builds the halved-extent Vector3 in v1).
                 lpVolume = rw::collision::BoxVolume::Initialize(rw::Resource(lauScratch),
-                                                                lpAddBoxTriggerEvent->mDimensions * rw::math::vpu::VecFloat(0.5f));
+                                                                lpAddBoxTriggerEvent->mDimensions * rw::math::vpu::GetVecFloat_Half());
                 // Bounding sphere radius = 0.5 * |fullDims| (the asm vmsum3 is over the full dims, the
                 // reciprocal-sqrt Newton pass, then `vmulfp128 v0,v0,v127` x0.5 at 0x822D95A8).
-                lfEntityBoundingSphereRadius = rw::math::vpu::Magnitude(lpAddBoxTriggerEvent->mDimensions) * rw::math::vpu::VecFloat(0.5f);
+                lfEntityBoundingSphereRadius = rw::math::vpu::Magnitude(lpAddBoxTriggerEvent->mDimensions) * rw::math::vpu::GetVecFloat_Half();
                 lu8TriggerTypeFlag = 4;   // (1 << E_TRIGGERTYPE_BOX) == 4 (NOT 3)
                 break;
             }
@@ -435,37 +444,26 @@ void TriggerEntityModule::ProcessTriggerQueryEvents(const InputBuffer_PostScene*
     liType = lTriggerQueryEventQueue->GetFirstEvent(&lpEvent, &liSize);
     while (lpEvent)
     {
-        // E_TRIGGERQUERY_LINETEST == 3 (the only valid trigger-query type).
-        if (liType != 3)
+        // PS3 line :524 compares the type with 3 (E_TRIGGERQUERY_LINETEST, the only valid trigger-query type).
+        switch (liType)
         {
-            // DWARF :544 lStrStream, the streamed form (ARTIST 0x822D... li r5,0x220).
-            CGS_FAIL_STREAM_AT("Unknown trigger query type " << liType, KAC_FILE, 544);
-        }
-        else
-        {
-            // DWARF :530 lpInLineTestEvent. The InFineQueryQueue<2048>::LineTestFine wrapper
-            // (CgsSceneManagerIO_FineQuery.h:225, its local lEvent) is expanded here: it is a header
-            // lead, the wrapper is not declared in the tree.
-            const TriggerEntityModuleIO::InLineTestEvent* lpInLineTestEvent =
-                static_cast<const TriggerEntityModuleIO::InLineTestEvent*>(lpEvent);
+            case 3:
+            {
+                const TriggerEntityModuleIO::InLineTestEvent* lpInLineTestEvent =
+                    static_cast<const TriggerEntityModuleIO::InLineTestEvent*>(lpEvent);   // DWARF :530
 
-            CgsSceneManager::SceneManagerIO::InEventLineTestFine lEvent;
-            lEvent.mLineStart          = lpInLineTestEvent->mLineStart;      // event @ +16
-            lEvent.mLineEnd            = lpInLineTestEvent->mLineEnd;        // event @ +32
-            lEvent.mQueryId            = CgsSceneManager::SceneQueryId(lpInLineTestEvent->mQueryID);   // event @ +0
-            // The entity-type-flags lane is the literal constant 32 (1<<5), NOT the 0x82CDB5A0
-            // global.
-            lEvent.mx32EntityTypeFlags = KU_ENTITYTYPEFLAG_TRIGGER;
-            // The 0x82CDB5A0 global is the EXCLUDE-entity id (so the querying car can't self-hit): it is
-            // DWARF's `const EntityId K_INVALID_ENTITY_ID` (CgsEntityId.h:106), read from memory by ARTIST
-            // at 0x82306D3C (`lwz r28,-0x4a60(r24)`), image value 0xFFFFFFFF (x360rd).
-            lEvent.mExcludeEntityId    = CgsSceneManager::K_INVALID_ENTITY_ID;
-            lEvent.meExclusionMode     = CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY;
-            // The query event's +4 byte carries the volume-type-flags filter.
-            lEvent.mxVolumeTypeFlags   = lpInLineTestEvent->mTriggerTypeFlags;
+                // The entity-type flags are the literal 32; the excluded entity is DWARF's K_INVALID_ENTITY_ID
+                // (CgsEntityId.h:106), read from memory by ARTIST at 0x82306D3C (0x82CDB5A0, image value 0xFFFFFFFF).
+                lpOutput->GetSceneFineQueryQueue()->LineTestFine(
+                    static_cast<u32>(lpInLineTestEvent->mQueryID), KU_ENTITYTYPEFLAG_TRIGGER,
+                    lpInLineTestEvent->mTriggerTypeFlags, lpInLineTestEvent->mLineStart, lpInLineTestEvent->mLineEnd,
+                    CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
+                break;
+            }
 
-            // event type 5 == InEventLineTestFine's queue id.
-            lpOutput->GetSceneFineQueryQueue()->AddEvent<CgsSceneManager::SceneManagerIO::InEventLineTestFine>(lEvent, 5);
+            default:
+                CGS_FAIL_STREAM_AT("Unknown trigger query type " << liType, KAC_FILE, 544);   // DWARF :544 lStrStream
+                break;
         }
 
         liType = lTriggerQueryEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);

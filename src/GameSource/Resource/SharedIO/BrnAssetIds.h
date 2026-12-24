@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"    // CgsCore::SPrintf
 #include "GameShared/GameClasses/Core/CgsAssert.h"         // CGS_ASSERT_AT, CGS_ASSERT_STREAM_AT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (the streamed assert message)
+#include "GameShared/GameClasses/System/Resource/CgsResourceID.h"   // CgsResource::ID (MakeCollisionIdListResourceId)
 
 // ============================================================================
 // GameSource/Resource/SharedIO/BrnAssetIds.h
@@ -135,6 +136,16 @@ inline CgsID MakeTrackUnitId(s32 liUnitIndex)
 
     lTrackUnitID = lNewID;
     return lTrackUnitID;
+}
+
+// Build the resource id of the poly-soup id list of the numbered track unit, "TRK_CLIL<n>".
+// DWARF BrnAssetIds.h, local lacTemp :450; ARTIST inlines it through RequestInterface::AcquireZoneCollision
+// into WorldEntityModule::PrepareZoneCollision (0x82302CFC..0x82302D14).
+inline void MakeCollisionIdListResourceId(s32 liUnitNum, CgsResource::ID* lpOutId)
+{
+    char lacTemp[256];
+    CgsCore::SPrintf(lacTemp, 256, "TRK_CLIL%d", liUnitNum);
+    lpOutId->Construct(lacTemp);
 }
 
 } // namespace BrnResource

@@ -52,6 +52,13 @@ namespace TriggerEntityModuleIO
         return &mSceneFineQueryQueue;
     }
 
+    // X360 0x822BD088 (W, :145) -- the mutable twin TriggerEntityModule::ProcessTriggerQueryEvents fills.
+    SceneFineQueryQueue* OutputBuffer_PostScene::GetSceneFineQueryQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 145);
+        return &mSceneFineQueryQueue;
+    }
+
     // X360 0x827A33C0 (W, :173) -- mutable scene-result queue accessor; write-lock guarded (streamed
     // 'Not locked for writing' at the header's line 173, ARTIST's assert_kind.py read), returns
     // &mSceneResultQueue (this + 4). BridgeSceneQueryResultsToTriggerModule_PrePhysics calls it out of line.

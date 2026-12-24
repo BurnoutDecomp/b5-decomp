@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"     // CgsModule::BaseEventReceiverQueue
 #include "GameShared/GameClasses/Core/CgsID.h"                       // CgsIDCompress, KI_CGSID_STRING_LEN
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"              // CgsCore::SPrintf
+#include "GameSource/Resource/SharedIO/BrnAssetIds.h"                // BrnResource::MakeCollisionIdListResourceId
 
 // ============================================================================
 // BrnResource::GameDataIO::RequestInterface<N> -- SHARED generic request-builder
@@ -332,20 +333,25 @@ namespace GameDataIO
             s32 liZoneNumber,
             CgsResource::ResourceHandle* lpaHandles, s32 liMaxHandles)
     {
-        char lacResourceName[256];
-        CgsCore::SPrintf(lacResourceName, 256, "TRK_CLIL%d", liZoneNumber);
+        // DWARF local BrnGameDataRequestQueue.h:1877; the BrnEntityModuleUnity call list goes on to
+        // MakeCollisionIdListResourceId and AcquireResourceList.
+        CgsResource::ID lResourceId;
+        MakeCollisionIdListResourceId(liZoneNumber, &lResourceId);
 
-        CgsResource::Events::AcquireResourceListRequest lEvent;
-        lEvent.mpUser       = lpReceiverQueue;
-        lEvent.miEventId    = liZoneNumber;
-        lEvent.miPoolId     = 2;
-        lEvent.mListResourceId.SetHash(
-            static_cast<u64>(static_cast<u32>(CgsResource::ID::HashString(
-                reinterpret_cast<const u8*>(lacResourceName)))));
-        lEvent.mpHandles    = lpaHandles;
-        lEvent.miMaxHandles = liMaxHandles;
+        return AcquireResourceList(lpReceiverQueue, liZoneNumber, 2, lResourceId, lpaHandles, liMaxHandles);
+    }
 
-        return mRequestQueue.AddEvent(lEvent, 5);
+    // -------- AcquireResourceList, hashed-id form (DWARF :1008, local lRequest :1010) --------
+    template <s32 N>
+    bool RequestInterface<N>::AcquireResourceList(
+            CgsModule::BaseEventReceiverQueue* lpEventReceiverQueue,
+            s32 liEventId, s32 liPoolId, CgsResource::ID lListResourceId,
+            CgsResource::ResourceHandle* lpHandles, s32 liMaxHandles)
+    {
+        CgsResource::Events::AcquireResourceListRequest lRequest;
+        lRequest.Construct(lpEventReceiverQueue, liEventId, liPoolId, lListResourceId, lpHandles, liMaxHandles);
+
+        return mRequestQueue.AcquireResourceList(lRequest);
     }
 
     // -------- CloseFile (DWARF :114, defined at :1326; inlined into ReplayModule::CloseReplayFiles @0x8265F228) --------

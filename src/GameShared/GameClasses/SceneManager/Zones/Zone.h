@@ -43,7 +43,7 @@ namespace CgsSceneManager
 
         // @0x828AC438. Returns whether ALL bits of the flag mask are set in muFlags -- the X360
         // tests `flag == (muFlags & flag)`, not a !=0 / any-bit test. Out-of-line in Zone.cpp.
-        u8 IsFlagSet(eNeighbourFlags lxNeighbourFlag) const;
+        bool IsFlagSet(eNeighbourFlags lxNeighbourFlag) const;
 
         u32 GetFlags() const { return muFlags; }
 

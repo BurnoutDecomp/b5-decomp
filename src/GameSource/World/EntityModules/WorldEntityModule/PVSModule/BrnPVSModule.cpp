@@ -5,8 +5,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameSource/Resource/SharedIO/BrnGameDataEvents.h"   // GameDataIO::GameDataAssetEvent
 #define CGS_ARTIST_BRNPVSMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\worldentitymodule\\PVSModule/BrnPVSModule.h"
-#include <cmath>     // sqrtf -- the scalar stand-in for the X360 vrsqrtefp/vrefp pipelines
-#include <cstring>   // memset
+#include "rw/math/vpu/vector2_operation.h"                    // Magnitude, Normalize, Dot, Select (Vector2)
 #define CGS_ARTIST_BRNPVSMODULE_FILE_ABSOLUTE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/WorldEntityModule/PVSModule/BrnPVSModule.cpp"
 // ============================================================================
 // Reconstructed from BURNOUT_X360_ARTIST.XEX -- BrnWorld::PVSModule.
@@ -33,30 +32,6 @@ f32 mfCentreZoneBaseScore         = 100.0f;
 f32 mfImmediateZoneBaseScore      = 10.0f;
 f32 mfSecondaryZoneBaseScore      = 9.8f;
 f32 mfDirectionalScoreMultiplier = 1.0f;
-
-namespace
-{
-    // Update's rodata constants (read out of the X360 image at the addresses the asm cites).
-    const f32 KF_ZERO_WEIGHT          = 0.0f;   // flt_82001CC0 -- every weight's seed
-
-    // The X360 loads the request's Vector4 position/velocity and runs it through the
-    // vperm control word at unk_82CDA450 == 00 01 02 03 | 18 19 1A 1B | 00 01 02 03 |
-    // 00 01 02 03 with BOTH source registers equal, i.e. a pure within-vector shuffle
-    // that produces (x, z, x, x): the PVS query runs on the world's GROUND PLANE, so
-    // CgsSceneManager's 2D zone polygons take world X in .x and world Z in .y.
-    inline rw::math::vpu::Vector2 GroundPlane( const Vector4& lrVector )
-    {
-        rw::math::vpu::Vector2 lResult;
-        const rw::math::vpu::VectorIntrinsic lGroundPlane = {
-            static_cast<f32>(lrVector.GetX()),
-            static_cast<f32>(lrVector.GetZ()),
-            static_cast<f32>(lrVector.GetX()),
-            static_cast<f32>(lrVector.GetX())
-        };
-        lResult.mV = lGroundPlane;
-        return lResult;
-    }
-}
 
     // X360 0x827E4CC8. The asm: set the base vtable, construct the two base RWMutexes
     // (this+0x10, this+0x118; RWMutex(NULL, true)), set the PVSModule vtable, clear the
@@ -251,212 +226,141 @@ namespace
     }
 
     // =========================================================================
-    // X360 0x822EE050 -- the PVS query.
+    // X360 0x822EE050, DWARF BrnPVSModule.cpp:288 -- the PVS query.
     //
     // For every GetZoneRequest queued this frame: resolve the request position to a Zone
     // through the loaded ZoneList (using the previous reply's zone index as the search
     // hint), then publish one GetZoneResponse describing the centre zone plus, unless
-    // mbCurrentZoneOnly is set, all of its safe and unsafe neighbours. Each entry carries
-    // the neighbour's 64-bit Zone id, whether it was reached over a SAFE edge, and the
-    // edge's RENDER / IMMEDIATE flags. When the request carries a velocity hint every
-    // non-centre zone additionally gets a heading weight: max(0, dot(unit(centre - pos),
-    // unit(velocity))) added to a 10.0 / 9.8 base picked by the IMMEDIATE flag.
-    //
-    // PC deviations (all flagged in place): the X360 hand-vectorises the ground-plane
-    // shuffle, the two Newton-Raphson normalisations and the dot product across VMX
-    // registers; this is the scalar semantic-parity form over the committed
-    // rw::math::vpu::Vector2 lanes BY NAME.
+    // mbDebugRestrictZoneLists is set, all of its safe and unsafe neighbours. When the
+    // request carries a velocity every zone also gets a score: the centre's base score, or
+    // max(0, dot(unit(centre - position), unit(velocity))) times the multiplier on top of
+    // the immediate / secondary base score.
     // =========================================================================
     void PVSModule::Update()
     {
-        PVSIO::OutputBuffer* lpOutputBuffer =
-            static_cast<PVSIO::OutputBuffer*>( LockOutputForWrite() );
-        PVSIO::InputBuffer* lpInputBuffer =
-            static_cast<PVSIO::InputBuffer*>( LockInputForRead() );
+        PVSIO::OutputBuffer* lpOutput = static_cast<PVSIO::OutputBuffer*>( LockOutputForWrite() );   // DWARF :297
+        PVSIO::InputBuffer*  lpInput  = static_cast<PVSIO::InputBuffer*>( LockInputForRead() );      // :298
 
-        lpOutputBuffer->mOutputInterface.mGetZoneResponseQueue.Clear();                      // stw 0, 8(output)
-        lpOutputBuffer->mGameDataRequestInterface.mRequestQueue.Clear(); // Clear @ output+0x1718
+        lpOutput->Clear();
 
-        // The X360 stack frame holds the response and per-zone Zone* scratch array
-        // (_DWORD v70[68]) across the whole request loop. A zone miss writes only its
-        // player index, zero zone count, and -1 lookup index; the other response bytes
-        // retain their stack/prior-request contents, exactly as the 736-byte event copy
-        // does on X360.
-        PVSIO::GetZoneResponse lResponse;
+        PVSIO::InputInterface*  lpInputInterface  = lpInput->GetInputInterface();                    // :293
+        PVSIO::OutputInterface* lpOutputInterface = lpOutput->GetOutputInterface();                  // :294
 
-        const CgsSceneManager::Zone* lapZones[ PVSIO::GetZoneResponse::KI_MAX_ZONES ];
-
-        for ( s32 liRequest = 0; liRequest < lpInputBuffer->mZoneRequestQueue.GetLength(); ++liRequest )
+        for ( s32 liIndex = 0; liIndex < lpInputInterface->GetZoneRequestQueue()->GetLength(); liIndex++ )   // :308
         {
-            const PVSIO::GetZoneRequest& lrRequest =
-                lpInputBuffer->mZoneRequestQueue.GetEvent( liRequest );
+            const PVSIO::GetZoneRequest& lRequest = lpInputInterface->GetZoneRequestQueue()->GetEvent( liIndex );   // :312
 
-            const rw::math::vpu::Vector2 lQueryPoint = GroundPlane( lrRequest.mPosition );
+            // The query runs on the ground plane: world X and Z (the vperm control 0x82CDA450).
+            rw::math::vpu::Vector2 lZonePos;                                                         // :315
+            lZonePos.Set( lRequest.GetLocation().X(), lRequest.GetLocation().Z() );
 
-            const CgsSceneManager::Zone* lpCentreZone =
-                mZoneList->GetFirstZoneForPoint( lQueryPoint, lrRequest.miLookupIndex );
+            const CgsSceneManager::Zone* lpZone =
+                mZoneList->GetFirstZoneForPoint( lZonePos, lRequest.GetLookupIndex() );              // :317
 
-            if ( lpCentreZone == 0 )
+            PVSIO::GetZoneResponse lResponse;                                                        // :320
+
+            if ( lpZone )
             {
-                // Zone miss: echo the player index, report no zones and clear the search hint.
-                lResponse.miPlayerIndex = lrRequest.miPlayerIndex;
-                lResponse.miNumZones    = 0;
-                lResponse.miLookupIndex = -1;
+                s32 liNextEntry, liCurrentNeighbour;                                                 // :323
+                const CgsSceneManager::Zone* lapZones[ PVSIO::GetZoneResponse::KI_MAX_ZONES ];       // :326
 
-                lpOutputBuffer->mOutputInterface.mGetZoneResponseQueue.AddEvent( lResponse );
-                continue;
-            }
+                lapZones[ 0 ] = lpZone;
 
-            lapZones[0] = lpCentreZone;
+                if ( !mbDebugRestrictZoneLists )
+                {
+                    lResponse.Construct( lRequest.GetUserId(),
+                                         lpZone->GetNumSafeNeighbours() + lpZone->GetNumUnsafeNeighbours() + 1,
+                                         static_cast<s32>( lpZone - mZoneList->GetZones() ) );
+                    lResponse.SetZone( 0, lpZone->GetId(), true, true, true );
 
-            lResponse.miPlayerIndex          = lrRequest.miPlayerIndex;   // lwz 0(request) -> stw 0(response)
-            lResponse.maZoneIds[0]           = lpCentreZone->GetId();     // ld 0x10(zone)  -> std 8(response)
-            lResponse.mabZoneSafe[0]         = 1;
-            lResponse.mabZoneRender[0]       = 1;
-            lResponse.mabZoneRequired[0]     = 1;
-            lResponse.mafZoneWeights[0]      = KF_ZERO_WEIGHT;
-            // (zone - zoneList->GetZones()) -- the X360 divides the byte difference by 48.
-            lResponse.miLookupIndex =
-                static_cast<s32>( lpCentreZone - mZoneList->GetZones() );
+                    liNextEntry = 1;
 
-            if ( mbDebugRestrictZoneLists )
-            {
-                lResponse.miNumZones = 1;
+                    for ( liCurrentNeighbour = 0; liCurrentNeighbour < lpZone->GetNumSafeNeighbours(); liCurrentNeighbour++ )
+                    {
+                        const CgsSceneManager::Neighbour* lpNeighbour =
+                            lpZone->GetSafeNeighbour( static_cast<s16>( liCurrentNeighbour ) );      // :348
+
+                        lapZones[ liNextEntry ] = lpNeighbour->GetZone();
+
+                        lResponse.SetZone( liNextEntry, lpNeighbour->GetZone()->GetId(), true,
+                                           lpNeighbour->IsFlagSet( CgsSceneManager::Neighbour::E_NEIGHBOURFLAG_RENDER ),
+                                           lpNeighbour->IsFlagSet( CgsSceneManager::Neighbour::E_NEIGHBOURFLAG_IMMEDIATE ) );
+                        liNextEntry++;
+                    }
+
+                    for ( liCurrentNeighbour = 0; liCurrentNeighbour < lpZone->GetNumUnsafeNeighbours(); liCurrentNeighbour++ )
+                    {
+                        const CgsSceneManager::Neighbour* lpNeighbour =
+                            lpZone->GetUnsafeNeighbour( static_cast<s16>( liCurrentNeighbour ) );    // :366
+
+                        lapZones[ liNextEntry ] = lpNeighbour->GetZone();
+
+                        lResponse.SetZone( liNextEntry, lpNeighbour->GetZone()->GetId(), false,
+                                           lpNeighbour->IsFlagSet( CgsSceneManager::Neighbour::E_NEIGHBOURFLAG_RENDER ),
+                                           lpNeighbour->IsFlagSet( CgsSceneManager::Neighbour::E_NEIGHBOURFLAG_IMMEDIATE ) );
+                        liNextEntry++;
+                    }
+                }
+                else
+                {
+                    lResponse.Construct( lRequest.GetUserId(), 1, static_cast<s32>( lpZone - mZoneList->GetZones() ) );
+                    lResponse.SetZone( 0, lpZone->GetId(), true, true, true );
+                }
+
+                bool    lbCheckVel;                                                                  // :393
+                Vector3 lVelocity;                                                                   // :394
+                lRequest.GetVelocity( lVelocity, &lbCheckVel );
+                rw::math::vpu::Vector2 lVelocity2D( lVelocity.X(), lVelocity.Z() );                  // :396
+
+                if ( lbCheckVel )
+                {
+                    rw::math::vpu::VecFloat   lSpeed = rw::math::vpu::Magnitude( lVelocity2D );      // :400
+                    rw::math::vpu::MaskScalar lValid = rw::math::vpu::CompGreaterThan( lSpeed, rw::math::vpu::GetVecFloat_Zero() );   // :401
+                    rw::math::vpu::Vector2    lDir   = rw::math::vpu::Select( lValid,                // :402
+                                                                              lVelocity2D * rw::math::vpu::Reciprocal( lSpeed ),
+                                                                              rw::math::vpu::GetVector2_Zero() );
+
+                    lResponse.SetZoneBias( 0, mfCentreZoneBaseScore );
+
+                    for ( s32 liIndex = 1; liIndex < lResponse.GetZoneCount(); liIndex++ )           // :408
+                    {
+                        f32 lfTotalScore;                                                            // :411
+
+                        if ( lResponse.IsZoneImmediateNeighbour( liIndex ) )
+                        {
+                            lfTotalScore = mfImmediateZoneBaseScore;
+                        }
+                        else
+                        {
+                            lfTotalScore = mfSecondaryZoneBaseScore;
+                        }
+
+                        rw::math::vpu::Vector2  lCentre    = lapZones[ liIndex ]->CalculateCentre();                      // :426
+                        rw::math::vpu::Vector2  lCentreDir = rw::math::vpu::Normalize( lCentre - lZonePos );              // :427
+                        rw::math::vpu::VecFloat lfScore    = rw::math::vpu::Max( rw::math::vpu::GetVecFloat_Zero(),       // :428
+                                                                                 rw::math::vpu::Dot( lCentreDir, lDir ) );
+
+                        lResponse.SetZoneBias( liIndex, lfTotalScore + static_cast<f32>( lfScore ) * mfDirectionalScoreMultiplier );   // PS3 line :431
+                    }
+                }
             }
             else
             {
-                lResponse.miNumZones = lpCentreZone->GetNumSafeNeighbours()
-                                     + lpCentreZone->GetNumUnsafeNeighbours()
-                                     + 1;
-
-                s32 liZone = 1;
-
-                for ( s16 liSafeIndex = 0;
-                      liSafeIndex < lpCentreZone->GetNumSafeNeighbours();
-                      ++liSafeIndex )
-                {
-                    const CgsSceneManager::Neighbour* lpNeighbour =
-                        lpCentreZone->GetSafeNeighbour( liSafeIndex );
-
-                    const CgsSceneManager::Zone* lpNeighbourZone = lpNeighbour->GetZone();
-                    const u64 luZoneId   = lpNeighbourZone->GetId();
-                    const u8  lbRequired = lpNeighbour->IsFlagSet(
-                                               CgsSceneManager::Neighbour::E_NEIGHBOURFLAG_IMMEDIATE );
-                    const u8  lbRender   = lpNeighbour->IsFlagSet(
-                                               CgsSceneManager::Neighbour::E_NEIGHBOURFLAG_RENDER );
-
-                    CGS_ASSERT( ( liZone >= 0 ) && ( liZone < PVSIO::GetZoneResponse::KI_MAX_ZONES ),
-                                "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)" );  // BrnPVSModuleEvents.h:230
-
-                    lapZones[liZone]                 = lpNeighbourZone;
-                    lResponse.maZoneIds[liZone]      = luZoneId;
-                    lResponse.mabZoneSafe[liZone]    = 1;
-                    lResponse.mabZoneRender[liZone]  = lbRender;
-                    lResponse.mabZoneRequired[liZone] = lbRequired;
-                    lResponse.mafZoneWeights[liZone] = KF_ZERO_WEIGHT;
-                    ++liZone;
-                }
-
-                for ( s16 liUnsafeIndex = 0;
-                      liUnsafeIndex < lpCentreZone->GetNumUnsafeNeighbours();
-                      ++liUnsafeIndex )
-                {
-                    const CgsSceneManager::Neighbour* lpNeighbour =
-                        lpCentreZone->GetUnsafeNeighbour( liUnsafeIndex );
-
-                    const CgsSceneManager::Zone* lpNeighbourZone = lpNeighbour->GetZone();
-                    const u64 luZoneId   = lpNeighbourZone->GetId();
-                    const u8  lbRequired = lpNeighbour->IsFlagSet(
-                                               CgsSceneManager::Neighbour::E_NEIGHBOURFLAG_IMMEDIATE );
-                    const u8  lbRender   = lpNeighbour->IsFlagSet(
-                                               CgsSceneManager::Neighbour::E_NEIGHBOURFLAG_RENDER );
-
-                    CGS_ASSERT( ( liZone >= 0 ) && ( liZone < PVSIO::GetZoneResponse::KI_MAX_ZONES ),
-                                "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)" );  // BrnPVSModuleEvents.h:230
-
-                    lapZones[liZone]                  = lpNeighbourZone;
-                    lResponse.maZoneIds[liZone]       = luZoneId;
-                    lResponse.mabZoneSafe[liZone]     = 0;
-                    lResponse.mabZoneRender[liZone]   = lbRender;
-                    lResponse.mabZoneRequired[liZone] = lbRequired;
-                    lResponse.mafZoneWeights[liZone]  = KF_ZERO_WEIGHT;
-                    ++liZone;
-                }
+                lResponse.Construct( lRequest.GetUserId(), 0, -1 );
             }
 
-            // ---- the velocity-weighted zone ordering -------------------------------
-            Vector4 lVelocity;
-            bool    lbUseVelocity = false;
-            lrRequest.GetVelocity( &lVelocity, &lbUseVelocity );
-
-            const rw::math::vpu::Vector2 lVelocity2 = GroundPlane( lVelocity );
-
-            if ( lbUseVelocity )
-            {
-                lResponse.mafZoneWeights[0] = mfCentreZoneBaseScore;
-
-                // unit(velocity) -- vrsqrtefp + two Newton refinements, then a vsel that
-                // yields the zero vector when the length is not > 0.
-                const f32 lfSpeedSq = ( lVelocity2.mV.x * lVelocity2.mV.x ) + ( lVelocity2.mV.y * lVelocity2.mV.y );
-                const f32 lfSpeed   = ( lfSpeedSq == 0.0f ) ? 0.0f : sqrtf( lfSpeedSq );
-
-                f32 lfHeadingX = 0.0f;
-                f32 lfHeadingY = 0.0f;
-                if ( lfSpeed > 0.0f )
-                {
-                    lfHeadingX = lVelocity2.mV.x / lfSpeed;
-                    lfHeadingY = lVelocity2.mV.y / lfSpeed;
-                }
-
-                for ( s32 liZone = 1; liZone < lResponse.miNumZones; ++liZone )
-                {
-                    CGS_ASSERT( ( liZone >= 0 ) && ( liZone < PVSIO::GetZoneResponse::KI_MAX_ZONES ),
-                                "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)" );  // BrnPVSModuleEvents.h:306
-
-                    const f32 lfBaseWeight = lResponse.mabZoneRequired[liZone]
-                                                 ? mfImmediateZoneBaseScore
-                                                 : mfSecondaryZoneBaseScore;
-
-                    const rw::math::vpu::Vector2 lCentre = lapZones[liZone]->CalculateCentre();
-
-                    const f32 lfToZoneX = lCentre.mV.x - lQueryPoint.mV.x;
-                    const f32 lfToZoneY = lCentre.mV.y - lQueryPoint.mV.y;
-
-                    const f32 lfDistanceSq = ( lfToZoneX * lfToZoneX ) + ( lfToZoneY * lfToZoneY );
-                    const f32 lfDistance   = ( lfDistanceSq == 0.0f ) ? 0.0f : sqrtf( lfDistanceSq );
-
-                    f32 lfDot = 0.0f;
-                    if ( lfDistance > 0.0f )
-                    {
-                        lfDot = ( ( lfToZoneX / lfDistance ) * lfHeadingX )
-                              + ( ( lfToZoneY / lfDistance ) * lfHeadingY );
-                    }
-                    if ( lfDot < 0.0f )
-                    {
-                        lfDot = 0.0f;   // vmaxfp against the zero vector
-                    }
-
-                    CGS_ASSERT( ( liZone >= 0 ) && ( liZone < PVSIO::GetZoneResponse::KI_MAX_ZONES ),
-                                "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)" );  // BrnPVSModuleEvents.h:241
-
-                    lResponse.mafZoneWeights[liZone] =
-                        ( lfDot * mfDirectionalScoreMultiplier ) + lfBaseWeight;
-                }
-            }
-
-            lpOutputBuffer->mOutputInterface.mGetZoneResponseQueue.AddEvent( lResponse );
+            lpOutputInterface->GetZoneResponseQueue()->AddEvent( lResponse );
         }
 
-        // Republish the world's total zone count and drain the request queue.
-        lpOutputBuffer->mOutputInterface.muTotalZones = mZoneList->GetTotalZones();   // stw zoneList->+0x10, 0x1710(output)
-        lpInputBuffer->mZoneRequestQueue.Clear();                    // stw 0, 8(input)
+        lpOutputInterface->SetTotalZones( mZoneList->GetTotalZones() );
+        lpInput->Clear();
 
         UnlockInputForRead();
         UnlockOutputForWrite();
     }
 
     // ARTIST 0x822BAF78: both tripwires run on the same null path.
-    PVSIO::InputBuffer* PVSModule::GetInputInterface()
+    PVSIO::InputInterface* PVSModule::GetInputInterface()
     {
         PVSIO::InputBuffer* lpInputBuffer = static_cast<PVSIO::InputBuffer*>(GetInputStructure());
         if (!lpInputBuffer)
@@ -470,7 +374,7 @@ namespace
                 CGS_ASSERT_LOCATION(CGS_ARTIST_BRNPVSMODULE_FILE, 122));
             CgsDev::Assert::EndAssert();
         }
-        return lpInputBuffer;
+        return lpInputBuffer->GetInputInterface();
     }
 
     // ARTIST 0x822BAFF0: OutputInterface begins at the buffer base.

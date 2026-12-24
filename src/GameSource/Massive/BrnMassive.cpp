@@ -279,14 +279,6 @@ MassiveLookupTableItem* BrnMassive::GetSubscriberDataAtIndex(u8 luRenderableInde
 }
 
 // ---------------------------------------------------------------------------
-// IsSafeToDownload: no advert is in view without its subscriber, or Massive is paused.
-// ---------------------------------------------------------------------------
-bool BrnMassive::IsSafeToDownload()
-{
-    return mbSafeToDownload || mbIsPaused;
-}
-
-// ---------------------------------------------------------------------------
 // SetIsPaused: on a change, suspend/resume the live MassiveAd client; store the flag.
 // ---------------------------------------------------------------------------
 void BrnMassive::SetIsPaused(bool lbPaused)

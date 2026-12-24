@@ -145,14 +145,6 @@ namespace WorldEntityIO
         return &mPropGraphicsUnloadedQueue;
     }
 
-    // miPlayerZoneNumber :152 (the X360 UpdateStream 32-bit store @ this + 820740 == 0xC8604;
-    // the "+821764" this comment used to carry was a transcription slip -- see the header).
-    void OutputBuffer_PreScene::SetPlayerZoneNumber( s32 liPlayerZoneNumber )
-    {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-        miPlayerZoneNumber = liPlayerZoneNumber;
-    }
-
     // DecFIGS BrnWorldEntityModuleIO.cpp:68: the base teardown, then the sound world-load queue's
     // Destruct (BaseEventQueue<SoundWorldLoadEvent>::Destruct, inline: ARTIST 0x822D8B60 stores 0 to
     // this+0xC8538, the queue's miLength).

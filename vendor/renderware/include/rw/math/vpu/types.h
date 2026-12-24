@@ -85,6 +85,14 @@ namespace vpu
             mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY>(x.mV, y.mV);
         }
 
+        // DecFIGS vector2_type_inline.h:172 `Set<XSRC, YSRC>(VecFloatRef<XSRC>&, VecFloatRef<YSRC>&)`: the lane-reference
+        // twin of the form above (PVSModule::Update 0x822EE110, the <X, Z> control 0x82CDA450).
+        template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX>
+        void Set(VecFloatRef<XSRC_INDEX> x, VecFloatRef<YSRC_INDEX> y)
+        {
+            mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX>(x.mV, y.mV);
+        }
+
         // DecFIGS vector2_type_inline.h:175, 241 and 268. A scalar assignment
         // keeps the other lanes of the existing vector.
         void SetComponent(int liComponent, float lfValue)

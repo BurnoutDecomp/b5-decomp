@@ -2,6 +2,7 @@
 #include "GameSource/World/EntityModules/WorldEntityModule/PVSModule/SharedIO/BrnPVSModuleEvents.h"
 
 #include <cstddef>   // offsetof
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -17,16 +18,20 @@ namespace BrnWorld
 namespace PVSIO
 {
     // Lock the two field offsets the X360 getter reads (lbz 0x24, lvx128 0x30).
-    CGS_STATIC_ASSERT((offsetof(GetZoneRequest, mbUseVelocity) == 0x24), "mbUseVelocity offset drift");
-    CGS_STATIC_ASSERT((offsetof(GetZoneRequest, mVelocity)     == 0x30), "mVelocity offset drift");
+    void GetZoneRequest::_AssertLayout()
+    {
+        CGS_STATIC_ASSERT((offsetof(GetZoneRequest, mbUseVelocity) == 0x24), "mbUseVelocity offset drift");
+        CGS_STATIC_ASSERT((offsetof(GetZoneRequest, mVelocity)     == 0x30), "mVelocity offset drift");
+    }
 
-    void GetZoneRequest::GetVelocity(Vector4* lpOutVelocity, bool* lpbOutUseVelocity) const
+    void GetZoneRequest::GetVelocity(Vector3& lOutVelocity, bool* lpbOutUseVelocity) const
     {
         // X360: if (!lpbOutUseVelocity) Begin/Fire/EndAssert("lpbOutUseVelocity is NULL", "...h", 208);
-        CGS_ASSERT_AT(lpbOutUseVelocity != 0, "lpbOutUseVelocity is NULL\n", CGS_ARTIST_ABS_BRNPVSMODULEEVENTS_H_FILE, 208);
+        CGS_ASSERT_STREAM_AT(lpbOutUseVelocity != 0, "lpbOutUseVelocity is NULL\n",
+                             CGS_ARTIST_ABS_BRNPVSMODULEEVENTS_H_FILE, 208);
 
-        *lpOutVelocity     = mVelocity;       // lvx128 0x30(this) -> stvx128 *lpOutVelocity
-        *lpbOutUseVelocity = mbUseVelocity != 0;  // lbz 0x24(this) -> stb *lpbOutUseVelocity
+        lOutVelocity       = mVelocity;       // lvx128 0x30(this) -> stvx128 lOutVelocity
+        *lpbOutUseVelocity = mbUseVelocity;  // lbz 0x24(this) -> stb *lpbOutUseVelocity
     }
 
     void OutputBuffer::_AssertLayout()

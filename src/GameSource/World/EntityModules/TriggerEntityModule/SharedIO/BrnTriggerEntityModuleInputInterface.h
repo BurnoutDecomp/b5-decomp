@@ -10,6 +10,7 @@
 // DWARF header are NOT reconstructed here (declared-only / left for their own TUs).
 #pragma once
 
+#include "GameSource/World/EntityModules/TriggerEntityModule/BrnTriggerId.h"          // BrnWorld::TriggerId
 #include "GameSource/World/EntityModules/TriggerEntityModule/BrnTriggerQueryId.h"
 #include "BrnCommonTypes.h"                                       // u32, Vector3, Matrix44Affine
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // CgsModule::Event / VariableEventQueue
@@ -25,12 +26,6 @@ namespace BrnWorld
 {
 namespace TriggerEntityModuleIO
 {
-    // 32-bit trigger handle (DWARF spells it `TriggerId`, home BrnTriggerTypes.h). No committed
-    // `TriggerId` typedef exists yet; the X360 element stride is exactly 4 bytes and the
-    // LightTriggerId==u32 precedent (BrnGameModeParams.h) fixes the width. Provisional minimal
-    // slice -- promote to its BrnTriggerTypes.h home when that TU lands.
-    typedef u32 TriggerId;
-
     // The exclude-entity id pushed into each fine line test (the X360 dword_82CDB5A0 global).
     // X360 ProcessTriggerQueryEvents writes this into InEventLineTestFine.mExcludeEntityId (the
     // entity the line test must NOT report a hit against, i.e. the querying car itself); it is the

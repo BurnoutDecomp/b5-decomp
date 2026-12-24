@@ -93,7 +93,7 @@ namespace BrnMassive
         BrnMassiveSubscriber*   GetSubscriberAtIndex(s32 liIndex);
         MassiveLookupTableItem* GetSubscriberDataAtIndex(u8 luRenderableIndex);
         BrnMassiveSubscriber*   GetSubscriberWithIE(s32 liIE);
-        bool                    IsSafeToDownload();
+        bool                    IsSafeToDownload() { return mbSafeToDownload || mbIsPaused; }   // 0x822A3FA8
         void                    SetIsPaused(bool lbPaused);
 
         s32                     GetNumActiveSubscribers() const { return mnNumActiveSubscribers; }

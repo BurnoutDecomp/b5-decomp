@@ -57,18 +57,4 @@ namespace CgsGraphics
             mpaInstances = rw::RwPtrSubtractBasePtr<Instance>(mpaInstances, lpBaseAddress);
         }
     }
-
-    // GetInstance @ 0x822A3D90. Bounds-checks the index against muArraySize (a1[1],
-    // the asm reads offset 4 -- the total entry count) and returns the address of the
-    // luIndex-th Instance: mpaInstances + luIndex * 80. The asm computes the stride as
-    // (luIndex + luIndex*4) << 4 == luIndex * 80 (CgsInstance.h:268 assert text).
-    Instance* InstanceList::GetInstance(u32 luIndex) const
-    {
-        CGS_ASSERT_AT(luIndex < muArraySize,
-            "Instance index out of range",
-                CGS_ARTIST_CGSINSTANCE_H_PATH, 268 /* ARTIST 0x822A3DC0 */);
-
-        // ARTIST 0x822A3DD8..0x822A3DE8: the 80-byte element address as u32 arithmetic on the 4-byte slot.
-        return reinterpret_cast<Instance*>(reinterpret_cast<uintptr_t>(mpaInstances) + luIndex * kInstanceStride);
-    }
 }

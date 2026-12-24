@@ -107,7 +107,7 @@ namespace BrnWorld
         // X360 0x822BAF78. Returns the module's input data structure (the GetZoneRequest queue
         // buffer). The base GetInputStructure() is the lpInputBuffer the asm reads; the
         // SafeGetInputStructure() tripwires ("lpBuffer != NULL" / "lpInputBuffer") fire on null.
-        PVSIO::InputBuffer* GetInputInterface();
+        PVSIO::InputInterface* GetInputInterface();
 
         // X360 0x822BAFF0. Returns the module's output data structure (the GetZoneResponse queue
         // buffer). Tripwires "lpBuffer != NULL" / "lpOutputBuffer" on null.

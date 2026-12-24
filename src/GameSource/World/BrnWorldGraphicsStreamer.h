@@ -63,14 +63,21 @@ public:
     s32 GetIndexFromId( s32 lId ) const;
 
     // @ 0x827B0D00 -- forwards InternalBaseStreamer::IsEntryReady.
-    bool IsListLoaded( s32 liIndex ) const
-    {
-        return IsEntryReady( liIndex );
-    }
+    bool IsListLoaded( s32 liIndex ) const;
 
     // @ 0x822CD548 -- the index'th instance list's main-memory resource, or
     // null when that slot is the empty/default resource pointer.
-    CgsGraphics::InstanceList* GetInstanceList( s32 liIndex );
+    // Header-inline (PS3 line BrnWorldGraphicsStreamer.h:104; DWARF lists ResourcePtr<InstanceList>::operator!= and no local):
+    // ARTIST keeps the copy UpdateBackdropSceneEntities calls and expands it in the other world entity functions.
+    CgsGraphics::InstanceList* GetInstanceList( s32 liIndex )
+    {
+        if ( maInstanceLists[ liIndex ] != CgsResource::NULLResourcePtr )
+        {
+            return maInstanceLists[ liIndex ].GetMemoryResource();
+        }
+
+        return 0;
+    }
 
 protected:
     // BaseStreamer notification hooks -- forward into the owning module.

@@ -29,8 +29,8 @@ namespace PVSIO
     // BrnPVSModuleInputInterface.h:74): bl EventQueue::Construct, then stw 0,8(this).
     void InputBuffer::Construct()
     {
-        mZoneRequestQueue.Construct();
-        mZoneRequestQueue.Clear();
+        mInputInterface.Construct();
+        mInputInterface.Clear();
     }
 
     // X360 0x822D8C20. Readies the input buffer for a new frame and reports success.
@@ -38,7 +38,7 @@ namespace PVSIO
     // return true (li r3,1).
     bool InputBuffer::Prepare()
     {
-        mZoneRequestQueue.Clear();   // miLength = 0  -> stw 0,8(this)
+        mInputInterface.Clear();   // miLength = 0  -> stw 0,8(this)
         return true;
     }
 
@@ -47,7 +47,7 @@ namespace PVSIO
     // (li r11,0; stw r11,8(r3); blr).
     void InputBuffer::Destruct()
     {
-        mZoneRequestQueue.Clear();   // miLength = 0  -> stw 0,8(this)
+        mInputInterface.Clear();   // miLength = 0  -> stw 0,8(this)
     }
 
     // X360 0x822EE6A0. Readies the output buffer for a new frame and reports success.

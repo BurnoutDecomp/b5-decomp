@@ -269,6 +269,15 @@ namespace vpu
     // (0x823E8828 / 0x823E8814) and scales each by one float.
     inline Vector2 GetVector2_XAxis() { return Vector2(detail::gIVector); }
     inline Vector2 GetVector2_YAxis() { return Vector2(detail::gJVector); }
+
+    // DecFIGS `Vector2 GetVector2_Zero()` and `Vector2 Select(MaskScalar, Vector2, Vector2)` (the call list of
+    // PVSModule::Update, BrnPVSModule.cpp:402): the zero register and vsel(falseValue, trueValue, mask), as the Vector4
+    // forms. ARTIST PVSModule::Update 0x822EE478 / 0x822EE47C (vmulfp128, then vsel128 against the zero register).
+    __forceinline Vector2 GetVector2_Zero() { return Vector2(__vspltisw(0)); }
+    __forceinline Vector2 Select(MaskScalar::InParam mask, Vector2::InParam trueValue, Vector2::InParam falseValue)
+    {
+        return Vector2(__vsel(falseValue.mV, trueValue.mV, mask.mV));
+    }
 }
 }
 }

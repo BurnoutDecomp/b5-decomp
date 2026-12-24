@@ -4,7 +4,13 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/Renderable.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcher.h"  // CgsGraphics::DispatchFrame (ModelInstanceCollector)
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (the header-inline accessors)
+#include "rw/core/stdc/util.h"                        // rw::core::stdc::Min
+
 #include <cstddef>
+
+// ARTIST's out-of-line GetRenderable (0x822A0AF4 / 0x822A0B2C) and DoesStateExist (0x822A0B60) load this relative spelling.
+#define CGS_ARTIST_CGSMODEL_H_RELATIVE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
 
 // CgsModel.h - the CgsGraphics::Model wrapper/accessor.
 //
@@ -117,10 +123,29 @@ namespace CgsGraphics
                              const rw::math::vpu::Matrix44Affine** lpapModelInstancingArray,
                              const rw::math::vpu::Vector4* lpaModelInstancingStreamData, u8 lu8MeshExcludeBits) const;
 
-        const Renderable* GetRenderable(State leState) const;
+        // Header-inline (the asserts are this header's :309 / :310). ARTIST keeps the copy 0x822A0AC8, which loads the
+        // relative spelling of the path.
+        const Renderable* GetRenderable(State leState) const
+        {
+            CGS_ASSERT_AT(leState < mu8NumStates, "leState < mu8NumStates", CGS_ARTIST_CGSMODEL_H_RELATIVE, 309);
+
+            const u32 luIndex = mpu8StateRenderableIndices[static_cast<u32>(leState)];
+            CGS_ASSERT_AT(!(luIndex == 255u || luIndex >= mu8NumRenderables), "State does not exist", CGS_ARTIST_CGSMODEL_H_RELATIVE, 310);
+
+            return mppRenderables[static_cast<u32>(mpu8StateRenderableIndices[static_cast<u32>(leState)])];
+        }
 
         // CgsModel.h:186
-        bool DoesStateExist(State leState) const;
+        // Header-inline (assert :344, the table test :345). ARTIST (copy 0x822A0B60, expanded in AddBackdropEntity 0x822D851C)
+        // clamps the index with a signed Min(leState, mu8NumStates - 1), loads the table unconditionally and ANDs the two flags.
+        bool DoesStateExist(State leState) const
+        {
+            CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_CGSMODEL_H_RELATIVE, 344);
+
+            const s32 liStateClamped = rw::core::stdc::Min(leState, mu8NumStates - 1);
+            const s32 liClampedStateExists = mpu8StateRenderableIndices[liStateClamped] != 255;
+            return (leState < mu8NumStates) & liClampedStateExists;
+        }
 
         // CgsModel.h:210
         f32 GetLodDistance(u32 luLodIndex) const;

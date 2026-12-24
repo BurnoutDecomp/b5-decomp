@@ -309,8 +309,9 @@ namespace WorldEntityIO
         SoundWorldLoadInterface* GetSoundWorldLoadInterface();
         // X360 0x827A2C80: read-lock (BridgeWorldEntityInfoToOutput @0x827ADD78).
         const SoundWorldLoadInterface* GetSoundWorldLoadInterface() const;
-        // miPlayerZoneNumber :152 (the X360 UpdateStream store @ this+820740).
-        void SetPlayerZoneNumber( s32 liPlayerZoneNumber );
+        // miPlayerZoneNumber :152, header-inline without a lock assert (PS3 line BrnWorldEntityModuleIO.h:297; ARTIST
+        // UpdateStream stores it at 0x822F98B8 with no test).
+        void SetPlayerZoneNumber( s32 liPlayerZoneNumber ) { miPlayerZoneNumber = liPlayerZoneNumber; }
 
         static void _AssertLayout();
 

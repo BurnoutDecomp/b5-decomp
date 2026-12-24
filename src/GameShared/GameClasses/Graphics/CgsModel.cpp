@@ -26,9 +26,6 @@
 #define CGS_ARTIST_CGSMODEL_RELATIVE_HEADER "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
 #endif
 #define CGS_ARTIST_CGSMODEL_CPP "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"
-// ARTIST's out-of-line GetRenderable (0x822A0AF4 / 0x822A0B2C) and DoesStateExist (0x822A0B60 body) load this relative spelling, while the
-// unity's CGS_ARTIST_CGSMODEL_RELATIVE_HEADER (absolute) serves the GetLodDistance copy inlined into InstanceListResourceType::PostFixUp (0x827E6F24).
-#define CGS_ARTIST_CGSMODEL_H_RELATIVE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
 
 namespace CgsGraphics
 {
@@ -42,39 +39,6 @@ namespace CgsGraphics
                 return true;
         }
         return false;
-    }
-
-    // GetRenderable @ 0x822A0AC8
-    //   lbz   r11, 0x12(this)            ; mu8NumStates
-    //   cmpw  leState, r11 ; assert leState < mu8NumStates
-    //   lwz   r11, 4(this) ; lbzx r11, r11, leState  -> mpu8StateRenderableIndices[leState]
-    //   assert !(index == 255 || index >= mu8NumRenderables)  -> "State does not exist"
-    //   lwz   r11, 4(this) ; lwz r10, 0(this)
-    //   lbzx  r11, r11, leState ; rotlwi r11, r11, 2 ; lwzx r3, r11, r10
-    //     -> mppRenderables[index]  (rotlwi by 2 == *4 byte stride of a 32-bit pointer table)
-    const Renderable* Model::GetRenderable(State leState) const
-    {
-        CGS_ASSERT_AT(leState < mu8NumStates,
-            "leState < mu8NumStates", CGS_ARTIST_CGSMODEL_H_RELATIVE, 309 /* ARTIST 0x822A0AF8 */);
-
-
-        const u32 luIndex = mpu8StateRenderableIndices[static_cast<u32>(leState)];
-        CGS_ASSERT_AT(!(luIndex == 255u || luIndex >= mu8NumRenderables),
-            "State does not exist", CGS_ARTIST_CGSMODEL_H_RELATIVE, 310 /* ARTIST 0x822A0B30 */);
-
-        return mppRenderables[static_cast<u32>(mpu8StateRenderableIndices[static_cast<u32>(leState)])];
-    }
-
-    // DoesStateExist @ 0x822A0B60 (header-inline in the original, CgsModel.h:344; the assert names the
-    // header). ARTIST clamps the index with a signed Min(leState, mu8NumStates - 1) so the table load is
-    // always safe, loads it unconditionally, and ANDs the two flags without branching (`and`, not `&&`).
-    bool Model::DoesStateExist(State leState) const
-    {
-        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_CGSMODEL_H_RELATIVE, 344);
-
-        const s32 liStateClamped = rw::core::stdc::Min(leState, mu8NumStates - 1);
-        const s32 liClampedStateExists = mpu8StateRenderableIndices[liStateClamped] != 255;
-        return (leState < mu8NumStates) & liClampedStateExists;
     }
 
     // GetLodDistance @ 0x822A0C00

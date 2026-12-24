@@ -91,6 +91,14 @@ namespace collision
         static BoxVolume* Initialize(const ::rw::Resource& arResource,
                                      Vector3               arHalfDimensions);
 
+        // DWARF box.h:15 `ResourceDescriptor GetResourceDescriptor(float32_t, float32_t, float32_t)`, header-inline and static
+        // like SphereVolume's: ProcessAddTriggerEvents builds its five default entries at 0x822D9508..0x822D951C and folds the
+        // size test against the 256-byte scratch buffer away.
+        static ::rw::ResourceDescriptor GetResourceDescriptor(f32 = 0.0f, f32 = 0.0f, f32 = 0.0f)
+        {
+            return ::rw::ResourceDescriptor(sizeof(BoxVolume), 16);
+        }
+
         // DWARF box.h:112 -- the three-float overload. It has NO symbol of its own in the
         // X360 image (the callers build the Vector3 in v1 themselves and call 0x82BAA188
         // directly), i.e. it is a header inline that forwards; reproduced as one here.
@@ -162,7 +170,7 @@ namespace collision
         // DWARF sphere.h:60 `ResourceDescriptor GetResourceDescriptor(float32_t)`, header-inline: ARTIST has no function of the
         // name. ProcessSphereTestFast 0x828D4090 builds the descriptor's five default entries (0x828D414C..0x828D4170) and folds
         // the size test against its 0x60-byte buffer away; the descriptor of a sphere is its own size and the vector alignment.
-        static ::rw::ResourceDescriptor GetResourceDescriptor(f32)
+        static ::rw::ResourceDescriptor GetResourceDescriptor(f32 = 0.0f)
         {
             return ::rw::ResourceDescriptor(sizeof(SphereVolume), 16);
         }

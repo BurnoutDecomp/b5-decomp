@@ -37,7 +37,7 @@ namespace CgsSceneManager
     }
 
     // X360 0x828AC438. True iff every bit of the flag mask is set in muFlags.
-    u8 Neighbour::IsFlagSet(eNeighbourFlags lxNeighbourFlag) const
+    bool Neighbour::IsFlagSet(eNeighbourFlags lxNeighbourFlag) const
     {
         const u32 luFlag = static_cast<u32>(lxNeighbourFlag);
         return (muFlags & luFlag) == luFlag;

@@ -8,11 +8,24 @@
 #endif
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"
+#include "GameShared/GameClasses/Module/CgsModule.h"
 
 // ARTIST 823B6F30 through 823B7EBC uses shared overloads for one destination and
 // zero to seven read-only sources. Check the buffers before taking or releasing locks.
 namespace CgsModule
 {
+    // DWARF CgsModuleUtils.h, bodies on the PS3 lines :41 / :49, header-inline: WorldEntityModule::PreSceneUpdate makes the
+    // two virtual calls in place (0x82302A74..0x82302A88 and 0x82302BD4..0x82302BE8).
+    inline void LockModulesForIO(Module* lpModuleToLockForInput)
+    {
+        lpModuleToLockForInput->LockForInput();
+    }
+
+    inline void UnlockModulesForIO(Module* lpModuleLockedForInput)
+    {
+        lpModuleLockedForInput->UnlockForInput();
+    }
+
     // ARTIST 823B6FE0 / 823B7060
     inline void LockBuffersForIO(IOBuffer* lpInputBuffer, const IOBuffer* lpOutputBuffer0)
     {

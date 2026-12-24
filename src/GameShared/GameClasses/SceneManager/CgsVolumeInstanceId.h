@@ -91,11 +91,19 @@ namespace CgsSceneManager
             muId = (static_cast<u64>(static_cast<u32>(lEntityId)) << KU_ENTITY_ID_START_INDEX) | lu8VolumeIndex;
         }
 
+        // DWARF `void Set(uint8_t, uint16_t, uint16_t, uint8_t)`, body on the PS3 line :185: EntityId::Set (called out of line,
+        // 0x82277330) on a local id, then the form above (WorldEntityModule::AddBackdropEntity 0x822D85D8..0x822D8624).
+        void Set(u8 luOwner, u16 luEntityIndex, u16 luPartIndex, u8 lu8VolumeIndex)
+        {
+            EntityId lEntityId;
+            lEntityId.Set(luOwner, luEntityIndex, luPartIndex);
+            Set(lEntityId, lu8VolumeIndex);
+        }
+
         // DWARF CgsVolumeInstanceId.h:80 / :83 / :86: header-inline members (the locals lu64Id :201 and lEntityId :221 / :229
         // sit in the header). ARTIST keeps one out-of-line copy of SetEntityIDOwner (0x822B0E00) and of SetEntityIDEntityIndex
         // (0x822B0E70) for the callers the compiler leaves a call at, each with EntityId::SetOwner / SetEntityIndex inlined
-        // (their asserts name CgsEntityId.h :153 / :160). SetEntityId and SetEntityIDOwner have their bodies after the struct;
-        // SetEntityIDEntityIndex is defined in CgsVolumeInstanceId.cpp for now (see there).
+        // (their asserts name CgsEntityId.h :153 / :160). Their bodies follow the struct.
         void SetEntityId(EntityId lId);
         void SetEntityIDOwner(u8 luOwner);
         void SetEntityIDEntityIndex(u32 luEntityIndex);
@@ -216,6 +224,16 @@ namespace CgsSceneManager
     {
         EntityId lEntityId = GetEntityId();
         lEntityId.SetOwner(luOwner);
+        SetEntityId(lEntityId);
+    }
+
+    // DWARF CgsVolumeInstanceId.h:227 (local lEntityId :229). CrashModule::ForceClearupAllCrashes 0x827CDE30..0x827CDE5C
+    // expands it with EntityId::SetEntityIndex's CgsEntityId.h:160 assert; PhysicallyCrashTrafficCar 0x825CACAC calls the
+    // COMDAT copy 0x822B0E70.
+    inline void VolumeInstanceId::SetEntityIDEntityIndex(u32 luEntityIndex)
+    {
+        EntityId lEntityId = GetEntityId();
+        lEntityId.SetEntityIndex(luEntityIndex);
         SetEntityId(lEntityId);
     }
 }

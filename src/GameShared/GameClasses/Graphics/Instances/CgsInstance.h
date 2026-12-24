@@ -14,7 +14,7 @@
 // LoadBackdropForZone @0x822EDBC8, UpdateBackdropSceneEntities @0x822D8730,
 // GenerateDispatchLists @0x822D5AB0):
 //   +0x00 model handle -> fixed up to the Model* at load (FixDown clears it)
-//   +0x04 muBackdropZoneNumber (0xFFFF = none) -- the zone this backdrop
+//   +0x04 mi16BackdropZoneID (-1 = none) -- the zone this backdrop
 //         stand-in represents
 //   +0x08 muZoneNumber
 //   +0x0C mfMaxDrawDistanceSq (compared against the scaled camera distance^2)
@@ -63,7 +63,8 @@ namespace CgsGraphics
     struct Instance
     {
         Ptr32<Model>   mpModel;               // +0x00 (fixed-up model pointer, 4-byte slot)
-        u32            muBackdropZoneNumber;  // +0x04 (0xFFFF = not a backdrop link)
+        s16            mi16BackdropZoneID;    // +0x04 (DWARF CgsInstance.h:90; -1 = not a backdrop link, ARTIST lhz at 0x822D8838)
+        u16            mu16Pad;               // +0x06 (h:91)
         u32            muZoneNumber;          // +0x08
         f32            mfMaxDrawDistanceSq;   // +0x0C
         Matrix44Affine mTransform;            // +0x10 (position = .Pos())
@@ -71,6 +72,8 @@ namespace CgsGraphics
         void FixUp(void* lpBaseAddress);
         void FixDown(void* lpBaseAddress);
         Model* GetModel() const { return mpModel.Get(); }   // DWARF CgsInstance.h:72, header-inline
+        const Matrix44Affine& GetTransform() { return mTransform; }   // h:79
+        s16 GetBackdropZoneID() { return mi16BackdropZoneID; }        // h:82
     };
 
     struct InstanceList
@@ -88,12 +91,20 @@ namespace CgsGraphics
 
         // DWARF CgsInstance.h:139, header-inline (no .cpp definition in any dump).
         u32 GetNumInstances() const { return muNumInstances; }
+        u32 GetNumBackdrops() const { return muArraySize - muNumInstances; }   // DWARF header list
 
         // DWARF CgsInstance.h:159; defined in the header (its bounds check names CgsInstance.h:288 in
         // ARTIST: CountInstancesThatUseTexture 0x828E5C68 loads "Instance index out of range" with
         // `li r5,0x120` and keeps no out-of-line copy). Declared after Instance, which it indexes.
         const Model* const GetInstanceModel(u32 luIndex) const;
     };
+
+    // Assert line :268, element line :271. ARTIST keeps the copy 0x822A3D90 and expands it in Load / UnloadBackdropForZone.
+    inline Instance* InstanceList::GetInstance(u32 luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < muArraySize, "Instance index out of range", CGS_ARTIST_CGSINSTANCE_H_PATH, 268);
+        return &mpaInstances[luIndex];
+    }
 
     inline const Model* const InstanceList::GetInstanceModel(u32 luIndex) const
     {
