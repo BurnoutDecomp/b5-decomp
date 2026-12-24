@@ -77,12 +77,12 @@ void RaceCarAudioStreamer::Construct( RaceCarStreamer* lpStreamer )
     for( s32 liCount = 0; liCount < KI_MAX_ACTIVE_RACE_CARS; ++liCount )
     {
         RaceCarStreamingSound* lpEntry = &maEntries[liCount];
-        lpEntry->mDesiredId        = 0;
-        lpEntry->mLoadedBundleId   = 0;
-        lpEntry->meState           = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_IDLE;
-        lpEntry->miUserID          = static_cast<s8>( liCount );
-        lpEntry->mbLoadedIsPlayer  = false;
         lpEntry->mbDesiredIsPlayer = false;
+        lpEntry->mbLoadedIsPlayer  = false;
+        lpEntry->mLoadedBundleId   = 0;
+        lpEntry->mDesiredId        = 0;
+        lpEntry->miUserID          = static_cast<s8>( liCount );
+        lpEntry->meState           = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_IDLE;
     }
 }
 
@@ -316,144 +316,140 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
 {
     InternalBaseStreamer::Update();
 
-    // ---- 2. drain the incoming "data is (un)loaded" replies --------------------------
-    const AudioCarLoadedDataQueue* lpInQueue = lpInput->GetAudioCarLoadedDataQueue();
-    for( s32 liEvent = 0; liEvent < lpInQueue->GetLength(); ++liEvent )
+    for( u8 lu8Count = 0; lu8Count < lpInput->GetAudioCarLoadedDataQueue()->GetLength(); ++lu8Count )
     {
-        const RaceCarEntityModuleIO::AudioCarDataLoadedEvent& lEvent = lpInQueue->GetEvent( liEvent );
+        const RaceCarEntityModuleIO::AudioCarDataLoadedEvent& lAudioCarDataLoadedEvent = lpInput->GetAudioCarLoadedDataQueue()->GetEvent( lu8Count );
 
-        const s32 liActiveRaceCar = lEvent.miActiveRaceCarIndex;
+        s32 liActiveRaceCar = lAudioCarDataLoadedEvent.miActiveRaceCarIndex;
+        CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 456);
         CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 457);
 
-        RaceCarStreamingSound& lEntry = maEntries[liActiveRaceCar];
+        RaceCarStreamingSound* lpEntry = &maEntries[liActiveRaceCar];
 
-        if( lEvent.meMessageType == RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_DATA_IS_LOADED )
+        switch( lAudioCarDataLoadedEvent.meMessageType )
+        {
+        case RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_DATA_IS_LOADED:
         {
             char lacAssetID[KI_CGSID_STRING_LEN];
-            CgsIDConvertToString( lEvent.mAssetID, lacAssetID );
+            CgsIDConvertToString( lAudioCarDataLoadedEvent.mAssetID, lacAssetID );
 
-            if( !lEntry.mbLoadedIsPlayer )
+            if( !lpEntry->mbLoadedIsPlayer )
             {
-                lEntry.mLoadedBundleId = BrnResource::MakeVehicleId( lacAssetID );
+                lpEntry->mLoadedBundleId = BrnResource::MakeVehicleId( lacAssetID );
             }
 
-            CGS_ASSERT_AT( lEntry.mLoadedBundleId == BrnResource::MakeVehicleId( lacAssetID ),
+            CGS_ASSERT_AT( lpEntry->mLoadedBundleId == BrnResource::MakeVehicleId( lacAssetID ),
                         "lpEntry->mLoadedBundleId == BrnResource::MakeVehicleId(lacAssetID)" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 475);
-            CGS_ASSERT_AT( lEntry.meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING,
+            CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING,
                         "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 478);
-
-            lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHED;
+            lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHED;
+            break;
         }
-        else if( lEvent.meMessageType == RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_DATA_IS_UNLOADED )
-        {
-            if( !lEntry.mbLoadedIsPlayer )
+
+        case RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_DATA_IS_UNLOADED:
+            if( !lpEntry->mbLoadedIsPlayer )
             {
-                lEntry.mLoadedBundleId = 0;
+                lpEntry->mLoadedBundleId = 0;
             }
 
-            CGS_ASSERT_AT( lEntry.meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING,
+            CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING,
                         "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 490);
+            lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHED;
+            break;
 
-            lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHED;
-        }
-        else
-        {
+        default:
             CGS_FAIL_AT( "We shouldn't be in this state at this time" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 497);
+            break;
         }
     }
 
-    // ---- 3. step every slot through the attach/detach state machine -------------------
-    for( s32 liActiveRaceCar = 0; liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS; ++liActiveRaceCar )
+    for( u8 lu8Count = 0; lu8Count < KI_MAX_ACTIVE_RACE_CARS; ++lu8Count )
     {
-        RaceCarStreamingSound& lEntry = maEntries[liActiveRaceCar];
+        RaceCarStreamingSound* lpEntry = &maEntries[lu8Count];
 
-        switch( lEntry.meState )
+        switch( lpEntry->meState )
         {
         case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_IDLE:
-            if( lEntry.mDesiredId != 0 )
+            if( lpEntry->mDesiredId != 0 )
             {
-                if( lEntry.mbDesiredIsPlayer )
+                if( lpEntry->mbDesiredIsPlayer )
                 {
-                    InternalBaseStreamer::AddEntry( lEntry.mDesiredId, false,
-                                                    static_cast<u64>( lEntry.miUserID ) );
-                    lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADINGBUNDLES;
+                    InternalBaseStreamer::AddEntry( lpEntry->mDesiredId, false, lpEntry->miUserID );
+                    lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADINGBUNDLES;
                 }
                 else
                 {
-                    lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH;
+                    lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH;
                 }
             }
             break;
 
         case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADINGBUNDLES:
-        case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING:
-        case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING:
-        case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES:
-            // In-flight states: waiting on an async (un)load reply -- nothing to drive.
             break;
 
         case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADEDBUNDLES:
-            CGS_ASSERT_AT( lEntry.mbLoadedIsPlayer, "lpEntry->mbLoadedIsPlayer" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 538);
-            CGS_ASSERT( lEntry.mLoadedBundleId != 0, "lpEntry->mLoadedBundleId != kCGSID_NULL" );
+            CGS_ASSERT_AT( lpEntry->mbLoadedIsPlayer, "lpEntry->mbLoadedIsPlayer" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 538);
+            CGS_ASSERT_AT( lpEntry->mLoadedBundleId != 0, "lpEntry->mLoadedBundleId != kCGSID_NULL" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 539);
 
-            if( lEntry.mDesiredId == lEntry.mLoadedBundleId )
+            if( lpEntry->mDesiredId != lpEntry->mLoadedBundleId )
             {
-                lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH;
-                SendLoadRequest( &lEntry );
+                lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHED;
+                break;
             }
-            else
-            {
-                lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHED;
-            }
-            break;
+            lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH;
+            // Fall through to the attach.
 
         case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH:
-            SendLoadRequest( &lEntry );
+            SendLoadRequest( lpEntry );
+            break;
+
+        case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING:
             break;
 
         case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHED:
-            // Notify the owning streamer the audio component has loaded, then re-evaluate.
-            OnAssetLoaded( lEntry.miUserID, 0 );
-            // fall through
-        case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADEDANDATTACHED:
-            CGS_ASSERT( lEntry.mLoadedBundleId != 0, "lpEntry->mLoadedBundleId != kCGSID_NULL" );
+            OnAssetLoaded( lpEntry->miUserID, 0 );
+            // Fall through: the bundles are in and the sound is attached.
 
-            if( lEntry.mDesiredId == lEntry.mLoadedBundleId
-                && lEntry.mbLoadedIsPlayer == lEntry.mbDesiredIsPlayer )
+        case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADEDANDATTACHED:
+            CGS_ASSERT_AT( lpEntry->mLoadedBundleId != 0, "lpEntry->mLoadedBundleId != kCGSID_NULL" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 573);
+
+            if( lpEntry->mDesiredId != lpEntry->mLoadedBundleId
+                || lpEntry->mbLoadedIsPlayer != lpEntry->mbDesiredIsPlayer )
             {
-                if( lEntry.mbLoadedIsPlayer && lEntry.mbDesiredIsPlayer )
-                {
-                    if( mpStreamer->HACK_IsWaitingForAudioAfterCarSelect() )
-                    {
-                        mpStreamer->HACK_SetWaitingForAudioAfterCarSelect( false );
-                        mpStreamer->SetAudioLoadDataStatus( lEntry.miUserID, true );
-                    }
-                }
+                lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACH;
             }
-            else
+            else if( lpEntry->mbLoadedIsPlayer && lpEntry->mbDesiredIsPlayer
+                     && mpStreamer->HACK_IsWaitingForAudioAfterCarSelect() )
             {
-                lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACH;
+                mpStreamer->HACK_SetWaitingForAudioAfterCarSelect( false );
+                mpStreamer->SetAudioLoadDataStatus( lpEntry->miUserID, true );
             }
             break;
 
         case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACH:
-            SendUnLoadRequest( &lEntry );
+            SendUnLoadRequest( lpEntry );
+            break;
+
+        case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING:
             break;
 
         case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHED:
-            lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADBUNDLES;
-            // fall through
+            lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADBUNDLES;
+            // Fall through to the unload.
+
         case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADBUNDLES:
-            if( lEntry.mbLoadedIsPlayer )
+            if( lpEntry->mbLoadedIsPlayer )
             {
-                InternalBaseStreamer::RemoveEntry( lEntry.mLoadedBundleId,
-                                                   static_cast<u64>( lEntry.miUserID ) );
-                lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES;
+                InternalBaseStreamer::RemoveEntry( lpEntry->mLoadedBundleId, lpEntry->miUserID );
+                lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES;
             }
             else
             {
-                lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_IDLE;
+                lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_IDLE;
             }
+            break;
+
+        case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES:
             break;
 
         default:
@@ -462,7 +458,6 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
         }
     }
 
-    // ---- 4. flush this frame's outgoing (un)load requests onto the output buffer -------
     lpOutput->GetAudioCarLoadedDataQueue()->Clear();
     lpOutput->GetAudioCarLoadedDataQueue()->Append( mAudioCarLoadedDataQueue );
     mAudioCarLoadedDataQueue.Clear();

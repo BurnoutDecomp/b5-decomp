@@ -5429,11 +5429,9 @@ void RaceCarEntityModule::UpdateActiveCars( f32 lfTimeStep, f32 lfTimeStepMultip
         {
             // mbIsInOnlineGameMode / mbInCarSelectScreen are the console's own
             // `lbzx r10, r31, 0x18345` / `lbzx r8, r31, 0x186C9` -- both read from `this`.
-            lrCar.Update( lfTimeStep, lfTimeStepMultiplier, lfAcceleration, lfBraking,
-                          mbIsInOnlineGameMode, mbInCarSelectScreen, static_cast<s32>(meGameModeType),
-                          mPlayersCurrentRouteNodePosition, mPlayersNextRouteNodePosition, lpGameEvents,
-                          &mNonDeterministicRandom,     // the RNG's stack slot (+0x60), then lpVehicleOutput's (+0x68)
-                          lpVehicleInput );
+            lrCar.Update( lpGameEvents, lfTimeStep, mfSimTime, lfTimeStepMultiplier, lfAcceleration, lfBraking,
+                          mbIsInOnlineGameMode, mbInCarSelectScreen, false, &mNonDeterministicRandom, lpVehicleInput,
+                          meGameModeType, mPlayersCurrentRouteNodePosition, mPlayersNextRouteNodePosition );
         }
     }
 
@@ -7037,7 +7035,7 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
         {
             lpActiveRaceCar->UpdatePhysicsState( lpVehicleInterface->GetRaceCarState( liRaceCarIndex ), &mWorldMap2D );
             UpdateRaceCarCollisionTagging( liRaceCarIndex, lpVehicleInterface->GetRaceCarState( liRaceCarIndex ) );
-            lpActiveRaceCar->UpdateDeformationState( &lDeformationState );
+            lpActiveRaceCar->UpdateDeformationState( lDeformationState );
         }
 
         lpActiveRaceCar->GetRenderParams()->GetDetachedPartQueue().Clear();    // 0x822E8874, every slot
@@ -7109,7 +7107,8 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
             const u32 luEntityIndex = CgsSceneManager::VolumeInstanceId( lpDeformationOutputInterfaceForEntityModules->GetBaseId( luCount ) ).GetEntityIDEntityIndex();    // :5588
             CGS_ASSERT_STREAM_AT( luEntityIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Entity index out of range", CGS_ARTIST_FILE, 5697 );
 
-            maActiveRaceCars[luEntityIndex].UpdateWheelPhysicsState( lpDeformationOutputInterfaceForEntityModules->GetWheelStateSlot( luCount ) );
+            maActiveRaceCars[luEntityIndex].UpdateWheelPhysicsState(
+                *static_cast<const BrnPhysics::Deformation::WheelPhysicalStates*>( lpDeformationOutputInterfaceForEntityModules->GetWheelStateSlot( luCount ) ) );
         }
     }
 

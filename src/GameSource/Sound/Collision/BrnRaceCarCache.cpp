@@ -97,8 +97,8 @@ void RaceCarCache::Update( const BrnWorld::RaceCarEntityModuleIO::RCEntityActive
             if ( lpCarState )
             {
                 lrCar.mComOffset = lpState->mComOffset;
-                lrCar.mMin = lpCarState->mDeformedBBoxMin;
-                lrCar.mMax = lpCarState->mDeformedBBoxMax;
+                lrCar.mMin = lpCarState->mDeformedBBox.mMin;
+                lrCar.mMax = lpCarState->mDeformedBBox.mMax;
             }
         }
     }

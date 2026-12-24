@@ -54,7 +54,7 @@ namespace Vehicle
 
         // ---- wave-7 bodied ledger functions ---------------------------------------------------
         // @0x822CC1E8: enqueue a spawn-race-car request; returns the just-added slot index.
-        s32  CreateRaceCar(VolumeInstanceId lVolumeInstanceId, Matrix44Affine lInitialTransform,
+        s32  CreateRaceCar(VolumeInstanceId lVolumeInstanceId, Matrix44Affine::InParam lInitialTransform,
                            Vector3 lInitialVelocity, Vector3 lAngularVelocity,
                            u64 lCarAssetAttribKey, ResourceHandle lModelHandle,   // 64-bit: see BrnVehicleEvents.h
                            ResourceHandle lGraphicsHandle, BrnWorld::ERaceCarType leRaceCarType,

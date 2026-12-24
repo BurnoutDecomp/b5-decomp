@@ -75,12 +75,22 @@ namespace Vehicle
         // DWARF :97/:100 -- the read accessors UpdateVehicleEffects' inlined queue walk proves.
         const CreateAirRamEventQueue* GetAirRamEventQueue() const { return &mAirRamQueue; }
 
-        // ADDITIVE 2026-08-29 (BrnCrashPlayManager.cpp landing) -- the WRITE half of the same pair,
-        // matching the const/non-const accessor pairs OutputBuffer_PrePhysics carries for every one
-        // of its interfaces. The console never emits it out-of-line because CreateAirRam (DWARF :94)
-        // is inlined at its call sites; CrashPlayManager::UpdateTrafficStomp @0x822F91B0 is one of
-        // them and reaches BaseEventQueue<CreateAirRamEvent>::AddEventSafe on this queue directly.
-        // DELETE-WHEN CreateAirRam itself is declared here and the producers call that instead.
+        // DWARF :111, header-inline (PS3 :232..:240): UpdateTrafficStomp fills the event on its stack (0x822F9154..0x822F91B0).
+        void CreateAirRam(VolumeInstanceId lVolumeId, u32 lxEffectFlags, f32 lfMagnitude, f32 lfDecay,
+                          const Vector3 lDirection, const Vector3 lPosition, f32 lfStartTime)
+        {
+            CreateAirRamEvent lEvent;
+            lEvent.mVolumeId     = lVolumeId;
+            lEvent.muEffectFlags = lxEffectFlags;
+            lEvent.mfDecay       = lfDecay;
+            lEvent.mDirectionAndMagnitude.SetZero();
+            lEvent.mDirectionAndMagnitude.SetVector3(lDirection);
+            lEvent.mDirectionAndMagnitude.SetPlus(lfMagnitude);
+            lEvent.mPosition     = lPosition;
+            lEvent.mfStartTime   = lfStartTime;
+            mAirRamQueue.AddEventSafe(lEvent);
+        }
+
         CreateAirRamEventQueue* GetAirRamEventQueue() { return &mAirRamQueue; }
         const CreateSpinEventQueue*   GetSpinEventQueue()   const { return &mSpinQueue; }
 

@@ -5197,8 +5197,8 @@ namespace Deformation
         const Vehicle::SimpleVehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
         const CgsGeometric::AxisAlignedBox&  lrDeformedAABB = lpVehicle->GetDeformableAABB();
         // ARTIST 0x825C1FB4..0x825C1FD0 copies both full 16-byte rows.
-        lpCarState->mDeformedBBoxMin = lrDeformedAABB.mMin;
-        lpCarState->mDeformedBBoxMax = lrDeformedAABB.mMax;
+        lpCarState->mDeformedBBox.mMin = lrDeformedAABB.mMin;
+        lpCarState->mDeformedBBox.mMax = lrDeformedAABB.mMax;
 
         // (4) per-wheel CarState tag-point write. UNLIKE GetWheelTagPoints, the asm does NOT transform
         // the tag point here: it writes maTagPoints[tagIndex] (console this+0x3B10+32*idx, LOCAL)

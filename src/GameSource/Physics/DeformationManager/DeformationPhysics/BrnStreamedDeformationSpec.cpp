@@ -110,15 +110,6 @@ namespace Deformation
         return &maGlassPaneData[liIndex];
     }
 
-    // X360 @ 0x822A0328 (GetWheelSpec, BrnStreamedDeformationSpec.h:256). eNumWheels == 4.
-    //   asm: cmpwi liWheel, 4; blt skip assert "liWheel < eNumWheels" (:101=257)
-    //        result = 48 * liWheel + this + 80   (&maWheelSpecs[liWheel])
-    const WheelSpec* StreamedDeformationSpec::GetWheelSpec(s32 liWheel) const
-    {
-        CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 257);   // BrnStreamedDeformationSpec.h:257
-        return &maWheelSpecs[liWheel];
-    }
-
     // X360 @ 0x825B3258 -- StreamedDeformationSpec::GetDrivenPartSpec (DWARF
     // BrnStreamedDeformationSpec.h:222, returns const IKBodyPartSpec*). Identified by the caller
     // DeformableObject::PrepareIKPart (DWARF BrnDeformableObject.cpp:822 -> :833 calls

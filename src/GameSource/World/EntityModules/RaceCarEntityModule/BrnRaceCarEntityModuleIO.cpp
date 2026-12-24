@@ -110,7 +110,7 @@ InputBuffer_PreScene::GetGameActionQueue() const
 const InputBuffer_PreScene::AudioCarLoadedDataQueue*
 InputBuffer_PreScene::GetAudioCarLoadedDataQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 177);
     return &mAudioCarLoadedDataQueue;
 }
 
@@ -127,12 +127,12 @@ InputBuffer_PreScene::GetAudioCarLoadedDataQueue()
 
 // ---- OutputBuffer_PreScene --------------------------------------------------
 
-// DWARF :306 -- mutable per-car audio (un)load REQUEST queue accessor. The audio
+// X360 0x822B5368 (W, DWARF :306) -- mutable per-car audio (un)load REQUEST queue accessor. The audio
 // streamer appends its own per-frame queue onto this one at the end of Update.
 RaceCarEntityModuleIO::AudioCarLoadedDataQueue*
 OutputBuffer_PreScene::GetAudioCarLoadedDataQueue()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 306);
     return &mAudioCarLoadedDataQueue;
 }
 

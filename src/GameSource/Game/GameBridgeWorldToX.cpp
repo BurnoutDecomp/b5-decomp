@@ -285,8 +285,8 @@ namespace BrnGame
             {
                 const BrnPhysics::Deformation::CarState* lpCarState =
                     lpDeformationOutputInterface->mpDeformationState->GetCarStateF(static_cast<u32>(lpState->mEntityId));
-                lVehicleInfo.mAABB.mMin = lpCarState->mDeformedBBoxMin;
-                lVehicleInfo.mAABB.mMax = lpCarState->mDeformedBBoxMax;
+                lVehicleInfo.mAABB.mMin = lpCarState->mDeformedBBox.mMin;
+                lVehicleInfo.mAABB.mMax = lpCarState->mDeformedBBox.mMax;
             }
             else
             {

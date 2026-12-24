@@ -302,16 +302,6 @@ void RaceCarStreamer::SetAudioLoadDataStatus( s32 liActiveRaceCar, bool lbStatus
 // three at their call sites inside RaceCarAudioStreamer::SendLoadRequest @0x822D5080
 // and ::Update @0x822ECC00 -- a single load/store of the member, no other work).
 // Bodied here because they are members of THIS class and the audio TU references them.
-bool RaceCarStreamer::HACK_IsWaitingForAudioAfterCarSelect() const
-{
-    return mbHACK_WaitingForAudioAfterCarSelect;
-}
-
-void RaceCarStreamer::HACK_SetWaitingForAudioAfterCarSelect( bool lbWaiting )
-{
-    mbHACK_WaitingForAudioAfterCarSelect = lbWaiting;
-}
-
 // DWARF BrnRaceCarStreamer.h:165. Inlined at its one ARTIST call site, RaceCarEntityModule::
 // HandleGameActions case 74 (`addis r30, r31, 1 ; addi r30, r30, 0x5ED0` @0x8230C574 == module
 // +0x15ED0 == streamer +0x11100 + 0x4DD0, the same mAudioStreamer UpdateStreaming pumps at
@@ -428,6 +418,8 @@ void RaceCarStreamer::Destruct()
 // streamer as the is-player flag.
 void RaceCarStreamer::AddVehicleData( s32 liActiveRaceCar, CgsID lModelId, CgsID lWheelId, bool lbActive )
 {
+    CgsID lOriginalId = lModelId;   // the audio streamer is asked for the car before HACKGetValidModelIds replaces it (0x822EC50C)
+
     CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , KAC_ARTIST_ASSERT_SOURCE, 140);
     CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , KAC_ARTIST_ASSERT_SOURCE, 141);
     CGS_ASSERT_AT( lModelId != 0, "lModelId" , KAC_ARTIST_ASSERT_SOURCE, 142);
@@ -526,7 +518,7 @@ void RaceCarStreamer::AddVehicleData( s32 liActiveRaceCar, CgsID lModelId, CgsID
         gRaceCarLogOutput << "STRM: " << "  Need to load WheelGfx\n";
     }
 
-    if( mAudioStreamer.IsVehicleAssetLoaded( lModelId, liActiveRaceCar, lbActive )
+    if( mAudioStreamer.IsVehicleAssetLoaded( lOriginalId, liActiveRaceCar, lbActive )
         && mabAudioLoaded[liActiveRaceCar] )
     {
         gRaceCarLogOutput << "STRM: " << "  Audio already loaded\n";
@@ -548,6 +540,14 @@ void RaceCarStreamer::AddVehicleData( s32 liActiveRaceCar, CgsID lModelId, CgsID
     mAttributeStreamer.AddEntry( lModelId, liActiveRaceCar );
     mWheelGraphicsStreamer.AddEntry( lWheelId, liActiveRaceCar );
     mAudioStreamer.AddEntry( lModelId, static_cast<u64>( liActiveRaceCar ), lbActive );
+}
+
+// No out-of-line copy: UpdateDesiredCars inlines it (0x822EC8DC..0x822EC954, 0x822EC9E8..0x822ECA64). The slot is loaded and
+// at once marked unused, so any car that needs it may still replace it.
+void RaceCarStreamer::PrefetchVehicleData( s32 liActiveRaceCar, CgsID lModelId, CgsID lWheelId )
+{
+    AddVehicleData( liActiveRaceCar, lModelId, lWheelId, false );
+    RemoveVehicleData( liActiveRaceCar );
 }
 
 // @ 0x822A53E8. Flag a slot for removal (sets E_LOADFLAG_UNUSED). The actual teardown
@@ -635,68 +635,64 @@ void RaceCarStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreScene*
 // (mfTimeSinceLastLoad > KF threshold), sweep slots 7..0 looking for a desired id to action.
 void RaceCarStreamer::UpdateDesiredCars()
 {
-
-    // Pick the highest-priority (lowest non-negative value) pending desired slot.
-    s32 liHighestPrioritySlot = -1;
-    s32 liHighestPriority     = 0x7FFFFFFF;
-    for( s32 liActiveRaceCar = 0; liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS; liActiveRaceCar++ )
+    // Nothing is prefetched while a car in play is still loading.
+    for( s32 liActiveRaceCarIndex = 0; liActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS; ++liActiveRaceCarIndex )
     {
-        const s32 liPriority = maDesiredPriorities[liActiveRaceCar];
-        if( liPriority > -1 && liPriority < liHighestPriority )
+        if( IsRaceCarActive( liActiveRaceCarIndex ) && !IsRaceCarLoaded( liActiveRaceCarIndex ) )
         {
-            liHighestPrioritySlot = liActiveRaceCar;
-            liHighestPriority     = liPriority;
+            return;
         }
     }
 
-    if( liHighestPrioritySlot == -1 )
+    s32 liHighestPriority     = 0x7FFFFFFF;
+    s32 liHighestPrioritySlot = -1;
+    for( s32 liActiveRaceCarIndex = 0; liActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS; ++liActiveRaceCarIndex )
     {
-        // No prioritised request: only sweep for any pending desired id once enough time has
-        // elapsed since the last load.
-        if( mfTimeSinceLastLoad <= KF_TIME_BETWEEN_DESIRED_LOADS )
-            return;
-
-        for( s32 liActiveRaceCar = KI_MAX_ACTIVE_RACE_CARS - 1; liActiveRaceCar >= 0; liActiveRaceCar-- )
+        if( maDesiredPriorities[liActiveRaceCarIndex] > -1 && maDesiredPriorities[liActiveRaceCarIndex] < liHighestPriority )
         {
-            const CgsID lDesiredCarModelId = maDesiredCarIds[liActiveRaceCar];
+            liHighestPrioritySlot = liActiveRaceCarIndex;
+            liHighestPriority     = maDesiredPriorities[liActiveRaceCarIndex];
+        }
+    }
 
-            if( ( ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_UNUSED ) != 0
-                  || ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE ) == 0 )
-                && lDesiredCarModelId != 0 )
+    if( liHighestPrioritySlot != -1 )
+    {
+        CgsID lDesiredCarModelId = maDesiredCarIds[liHighestPrioritySlot];
+
+        if( ( ( maxLoadFlags[liHighestPrioritySlot] & E_LOADFLAG_UNUSED ) != 0
+              || ( maxLoadFlags[liHighestPrioritySlot] & E_LOADFLAG_ACTIVE ) == 0 )
+            && lDesiredCarModelId != 0 )
+        {
+            if( lDesiredCarModelId != GetCarModelId( liHighestPrioritySlot ) )
             {
-                if( lDesiredCarModelId == GetCarModelId( liActiveRaceCar ) )
-                {
-                    maDesiredCarIds[liActiveRaceCar] = 0;
-                }
-                else
-                {
-                    AddVehicleData( liActiveRaceCar, maDesiredCarIds[liActiveRaceCar],
-                                    maDesiredWheelIds[liActiveRaceCar], false );
-                    maxLoadFlags[liActiveRaceCar] |= E_LOADFLAG_UNUSED;
-                    return;
-                }
+                PrefetchVehicleData( liHighestPrioritySlot, lDesiredCarModelId, maDesiredWheelIds[liHighestPrioritySlot] );
+            }
+            else
+            {
+                maDesiredCarIds[liHighestPrioritySlot]     = 0;
+                maDesiredPriorities[liHighestPrioritySlot] = -1;
             }
         }
-        return;
     }
-
-    // Action the prioritised slot.
-    const CgsID lDesiredCarModelId = maDesiredCarIds[liHighestPrioritySlot];
-
-    if( ( ( maxLoadFlags[liHighestPrioritySlot] & E_LOADFLAG_UNUSED ) != 0
-          || ( maxLoadFlags[liHighestPrioritySlot] & E_LOADFLAG_ACTIVE ) == 0 )
-        && lDesiredCarModelId != 0 )
+    else if( mfTimeSinceLastLoad > KF_TIME_BETWEEN_DESIRED_LOADS )
     {
-        if( lDesiredCarModelId == GetCarModelId( liHighestPrioritySlot ) )
+        // No slot asked for a priority load: refill one unused slot at a time, the last first.
+        for( s32 liActiveRaceCarIndex = KI_MAX_ACTIVE_RACE_CARS - 1; liActiveRaceCarIndex >= 0; --liActiveRaceCarIndex )
         {
-            maDesiredCarIds[liHighestPrioritySlot]     = 0;
-            maDesiredPriorities[liHighestPrioritySlot] = -1;
-        }
-        else
-        {
-            AddVehicleData( liHighestPrioritySlot, maDesiredCarIds[liHighestPrioritySlot],
-                            maDesiredWheelIds[liHighestPrioritySlot], false );
-            maxLoadFlags[liHighestPrioritySlot] |= E_LOADFLAG_UNUSED;
+            CgsID lDesiredCarModelId = maDesiredCarIds[liActiveRaceCarIndex];
+
+            if( ( ( maxLoadFlags[liActiveRaceCarIndex] & E_LOADFLAG_UNUSED ) != 0
+                  || ( maxLoadFlags[liActiveRaceCarIndex] & E_LOADFLAG_ACTIVE ) == 0 )
+                && lDesiredCarModelId != 0 )
+            {
+                if( lDesiredCarModelId != GetCarModelId( liActiveRaceCarIndex ) )
+                {
+                    PrefetchVehicleData( liActiveRaceCarIndex, lDesiredCarModelId, maDesiredWheelIds[liActiveRaceCarIndex] );
+                    break;
+                }
+
+                maDesiredCarIds[liActiveRaceCarIndex] = 0;
+            }
         }
     }
 }

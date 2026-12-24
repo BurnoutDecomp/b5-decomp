@@ -215,6 +215,14 @@ namespace vpu
         return IsZero(VecFloat(v.X()), tolerance) && IsZero(VecFloat(v.Y()), tolerance);
     }
 
+    // DecFIGS `bool IsValid(Vector2)` (DWARF call list of BrnAI::AIDriver::CalculateSteeringAngle): the Vector2 sibling of the
+    // SDK's IsValid(Vector3) (detail/vector3_operation_inline.h, DecFIGS :284), each lane self-compared, Y only when X passes.
+    // ARTIST CalculateSteeringAngle 0x8277CED4..0x8277CF18.
+    __forceinline bool IsValid(Vector2::InParam v)
+    {
+        return IsValid(v.X()) && IsValid(v.Y());
+    }
+
     // DecFIGS vector2_operation_inline.h:417 `Vector2& operator*=(Vector2&, float)` (PS3 line table; the call list of
     // GuiCursor::UpdateToSnapLocations pairs it with operator-=): the scalar goes through the SDK's CreateVectorFromScalar
     // ({ f, 0, 0, 0 } by stfs + three zero words, lvx128, vspltw 0), exactly as operator*(Vector2, float) and operator/=(Vector2&,

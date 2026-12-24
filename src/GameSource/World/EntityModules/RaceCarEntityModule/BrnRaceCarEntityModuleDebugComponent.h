@@ -51,8 +51,8 @@ namespace BrnWorld
 
         void RenderWorld(CgsDev::Debug3DImmediateRender* lpRender) ;
         void RenderTailgateCones(CgsDev::Debug3DImmediateRender* lpRender);
-        void RenderSingleDebugCone(CgsDev::Debug3DImmediateRender* lpRender, Matrix44Affine lTransform,
-                                   VecFloat lvfHalfAngle, rw::RGBA lColour, s32 liNumSegments) const;
+        void RenderSingleDebugCone(CgsDev::Debug3DImmediateRender* lpDisplay, Matrix44Affine::InParam lCone,
+                                   const VecFloat lfHalfAngle, rw::RGBA lColour, s32 liNumSegments) const;
         void Update() ;
         void RenderHUD(CgsDev::Debug2DImmediateRender* lpRender) ;
         void RenderEngineState(CgsDev::Debug2DImmediateRender* lpRender);

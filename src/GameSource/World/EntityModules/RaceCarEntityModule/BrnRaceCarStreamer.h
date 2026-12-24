@@ -169,8 +169,8 @@ public:
     // DWARF BrnRaceCarStreamer.h:237 (no .cpp line): header-inline; ARTIST expands it inside the audio streamer's
     // SendLoadRequest (0x822D5138: lwz r11,0x15b8(r27) ; lwz r3,0(r11)) and has no out-of-line copy.
     const BrnResource::VehicleList* GetVehicleList() const { return mpVehicleList; }
-    bool HACK_IsWaitingForAudioAfterCarSelect() const;
-    void HACK_SetWaitingForAudioAfterCarSelect( bool lbWaiting );
+    bool HACK_IsWaitingForAudioAfterCarSelect() const { return mbHACK_WaitingForAudioAfterCarSelect; }
+    void HACK_SetWaitingForAudioAfterCarSelect( bool lbWaiting ) { mbHACK_WaitingForAudioAfterCarSelect = lbWaiting; }   // PS3 h:845
 
     // @ 0x822A1950. Re-prefix the two ids: "VEH_" + decode(lrModelId) -> compress,
     // "WHE_" + decode(lrWheelId) -> compress, writing the results back through the refs.

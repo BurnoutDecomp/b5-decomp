@@ -70,7 +70,7 @@ namespace Vehicle
     //   order (DWARF BrnVehicleInputInterface.h:73).
     s32 VehicleInputInterface::CreateRaceCar(
             VolumeInstanceId lVolumeInstanceId,
-            Matrix44Affine   lInitialTransform,
+            Matrix44Affine::InParam   lInitialTransform,
             Vector3          lInitialVelocity,
             Vector3          lAngularVelocity,
             u64              lCarAssetAttribKey,

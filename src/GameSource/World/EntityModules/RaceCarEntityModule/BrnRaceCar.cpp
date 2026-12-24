@@ -59,28 +59,23 @@ static const CgsID KU_CGSID_NULL_RACECAR = 0;
 // ----------------------------------------------------------------------------
 void RaceCar::Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex)
 {
-    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();   // 0x822A4B48..: the three axis rows from 0x82181500/10/20 + a vspltisw 0 row
-    mPreviousPosition.SetZero();
-
+    miGlobalRaceCarIndex         = static_cast<s8>(leGlobalRaceCarIndex);
+    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();
     mRivalId = KU_CGSID_NULL_RACECAR;
     mModelId = KU_CGSID_NULL_RACECAR;
     mWheelId = KU_CGSID_NULL_RACECAR;
-
-    muType                = E_RACE_CAR_TYPE_INACTIVE;
-    miGlobalRaceCarIndex  = static_cast<s8>(leGlobalRaceCarIndex);
-    mfPersistentDamage    = 0.0f;
-
+    muType                       = E_RACE_CAR_TYPE_INACTIVE;
     mbIsInGameMode               = false;
     mbCarSelectAllowedInGameMode = false;
     miRivalIndex                 = -1;
     miRivalDistrict              = -1;
-
+    mPreviousPosition.SetZero();
+    mbIsDispersing               = false;
+    mfPersistentDamage           = 0.0f;
     ClearActiveRaceCarIndex();
-    mWorldRegion.Construct(E_DISTRICT_INVALID);
     ClearActiveRaceCar();
     SetCanPassThroughTraffic(false);
-
-    mbIsDispersing = false;
+    mWorldRegion.Construct(E_DISTRICT_INVALID);
 }
 
 // ----------------------------------------------------------------------------
@@ -90,32 +85,24 @@ void RaceCar::Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex)
 // ----------------------------------------------------------------------------
 bool RaceCar::Prepare()
 {
-    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();   // 0x822A4C00..: the three axis rows from 0x82181500/10/20 + a vspltisw 0 row
-    mPreviousPosition.SetZero();
-
+    mTransform = rw::math::vpu::GetMatrix44Affine_Identity();
     mRivalId = KU_CGSID_NULL_RACECAR;
     mModelId = KU_CGSID_NULL_RACECAR;
     mWheelId = KU_CGSID_NULL_RACECAR;
-
-    muType = E_RACE_CAR_TYPE_INACTIVE;
-
+    muType                       = E_RACE_CAR_TYPE_INACTIVE;
     mbIsInGameMode               = false;
     mbCarSelectAllowedInGameMode = false;
     miRivalIndex                 = -1;
     miRivalDistrict              = -1;
-
+    mPreviousPosition.SetZero();
     mbToBeResetOnTrack  = false;
     meResetOnTrackType  = BrnAI::E_RESET_TYPE_INVALID;
     mfResetOnTrackSpeed = 0.0f;
-
-    mbIsDispersing = false;
-
-    miOpponentIndex    = -1;
-    mfPersistentDamage = 0.0f;
-
-    miColourIndex      = -1;
-    miColourPalette    = -1;
-
+    mbIsDispersing      = false;
+    miOpponentIndex     = -1;
+    mfPersistentDamage  = 0.0f;
+    miColourIndex       = -1;
+    miColourPalette     = -1;
     ClearActiveRaceCar();
     ClearActiveRaceCarIndex();
     SetAllowedInRoadRage(false);
@@ -139,13 +126,8 @@ void RaceCar::AddToWorld(ERaceCarType leType,
     CGS_ASSERT_AT(miGlobalRaceCarIndex != E_GLOBAL_RACE_CAR_INDEX_INVALID, "Using unprepared RaceCar", CGS_ARTIST_FILE, 175);
     CGS_ASSERT_AT(mpActiveRaceCar == 0, "RaceCar in a weird state in AddToWorld", CGS_ARTIST_FILE, 176);
 
-    if (leType != E_RACE_CAR_TYPE_PLAYER
-        && leType != E_RACE_CAR_TYPE_NETWORK
-        && leType != E_RACE_CAR_TYPE_AI)
-    {
-        CGS_FAIL_STREAM_AT("Invalid RaceCar type in AddToWorld: " << static_cast<s32>(leType),
-                           CGS_ARTIST_FILE, 177);
-    }
+    CGS_ASSERT_STREAM_AT(leType == E_RACE_CAR_TYPE_PLAYER || leType == E_RACE_CAR_TYPE_NETWORK || leType == E_RACE_CAR_TYPE_AI,
+                         "Invalid RaceCar type in AddToWorld: " << static_cast<s32>(leType), CGS_ARTIST_FILE, 177);
 
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_FILE, 178);
     CGS_ASSERT_AT(lModelId      != KU_CGSID_NULL_RACECAR, "lModelId != kCGSID_NULL", CGS_ARTIST_FILE, 179);
@@ -162,29 +144,17 @@ void RaceCar::AddToWorld(ERaceCarType leType,
 
     if (leType == E_RACE_CAR_TYPE_AI)
     {
-        // X360 @0x822BE4F0 raw asm (0x822BE82C): extsb r29 then
-        //   if (r29 <  0)   goto check_sentinel;
-        //   if (r29 <  34)  goto valid;        // [0,34) ok
-        //   check_sentinel: if (r29 == -1) goto valid;   else fire
-        // i.e. FIRE iff (idx < 0 || idx >= KI_MAX_RIVALS_IN_WORLD) && idx != -1. Valid only for
-        // [0, KI_MAX_RIVALS_IN_WORLD) or the -1 sentinel. (Hex-Rays renders this as `SBYTE3 >= 0x22 &&
-        // SBYTE3 != -1`, which DROPS the negative-range branch -- do not trust that simplification;
-        // the real check rejects negatives other than -1 too.)
-        if ((liRivalIndex < 0 || liRivalIndex >= KI_MAX_RIVALS_IN_WORLD) && liRivalIndex != KI_INVALID_RIVAL)
-        {
-            CGS_FAIL_STREAM_AT("Dodgy rival index  " << liRivalIndex << "\n", CGS_ARTIST_FILE, 192);
-        }
-
-        miRivalIndex    = liRivalIndex;
-        miOpponentIndex = liOpponentIndex;
-        mbIsDispersing  = false;
+        CGS_ASSERT_STREAM_AT((liRivalIndex >= 0 && liRivalIndex < KI_MAX_RIVALS_IN_WORLD) || liRivalIndex == KI_INVALID_RIVAL,
+                             "Dodgy rival index  " << liRivalIndex << "\n", CGS_ARTIST_FILE, 192);
+        miRivalIndex = liRivalIndex;
     }
     else
     {
-        miOpponentIndex = liOpponentIndex;
-        mbIsDispersing  = false;
-        miRivalIndex    = KI_INVALID_RIVAL;
+        miRivalIndex = KI_INVALID_RIVAL;
     }
+
+    miOpponentIndex = liOpponentIndex;
+    mbIsDispersing  = false;
 }
 
 // ----------------------------------------------------------------------------
@@ -305,26 +275,16 @@ void RaceCar::RequestResetOnTrack(f32 lfSpeed, BrnAI::EResetType leType, f32 lfD
 void RaceCar::UpdatePositioningData(const Matrix44Affine& lTransform, CgsWorld::WorldMap2D* lpWorldMap)
 {
     CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", CGS_ARTIST_FILE, 329);
-
-    if (!rw::math::vpu::IsValid(lTransform))
-    {
-        // ARTIST 0x822D3A34 also inserts lTransform through the affine overload.
-        CGS_FAIL_STREAM_AT("Invalid transform for out-of-range racecar " << miGlobalRaceCarIndex << ": " << lTransform,
-                           CGS_ARTIST_FILE, 330);
-    }
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lTransform),
+                         "Invalid transform for out-of-range racecar " << miGlobalRaceCarIndex << ": " << lTransform,
+                         CGS_ARTIST_FILE, 330);
 
     mPreviousPosition = mTransform.Pos();
     mTransform        = lTransform;
 
-    EDistrict leDistrict = static_cast<EDistrict>(lpWorldMap->GetValue(mTransform.Pos()));
-    if (leDistrict == static_cast<EDistrict>(CgsWorld::KU_INVALID_WORLD_MAP_VALUE))
-    {
-        leDistrict = E_DISTRICT_INVALID;
-    }
-
-    // The `leDistrict < E_DISTRICT_COUNT` assert the X360 shows here is inlined from
-    // WorldRegion::Construct (BrnWorldRegion.h:155) -- it lives once in WorldRegion::Construct
-    // (which we call below), so it is NOT duplicated at this call site.
+    u8        luDistrictValue = lpWorldMap->GetValue(mTransform.GetRow(3));
+    EDistrict leDistrict      = (luDistrictValue != CgsWorld::KU_INVALID_WORLD_MAP_VALUE)
+                                    ? static_cast<EDistrict>(luDistrictValue) : E_DISTRICT_INVALID;
     mWorldRegion.Construct(leDistrict);
 }
 

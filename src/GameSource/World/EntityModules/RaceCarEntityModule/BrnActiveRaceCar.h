@@ -65,6 +65,7 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnVehicleLocatorData.h" // VehicleLocatorData (RenderParams::SetLightLocators)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h" // CgsGeometric::AxisAlignedBox (mDeformedBBox, named 2026-08-24)
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
+#include "GameShared/GameClasses/Physics/Deformation/BrnWheelPhysicalStates.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // the inline accessors' ARTIST assert lines
 
 // The original header's __FILE__ as ARTIST bakes it into its inline accessors' asserts
@@ -429,18 +430,20 @@ public:
     // lpRandom (crash parity G61-D4): the console's `Random*` stack argument (DWARF order puts it
     // after the three bools), the module's mNonDeterministicRandom -- appended here because this
     // slice's parameter list is already reordered.
-    void Update(f32 lfTimeStep,
+    void Update(RaceCarEntityModuleIO::GameEventQueue* lpGameEvents,
+                f32 lfTimeStep,
+                f32 lfCurrentTime,
                 f32 lfTimeStepMultiplier,
                 f32 lfAcceleration,
                 f32 lfBraking,
                 bool lbIsInOnlineGameMode,
                 bool lbInCarSelectScreen,
-                s32 liGameModeType,
-                const Vector2& lrCurrentRouteNode,
-                const Vector2& lrNextRouteNode,
-                RaceCarEntityModuleIO::GameEventQueue* lpGameEvents,
+                bool lbInHardStopCamera,
                 CgsNumeric::Random* lpRandom,
-                BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleOutput);
+                BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleOutput,
+                BrnGameState::GameStateModuleIO::EGameModeType leGameModeType,
+                Vector2 lCurrentRouteNode,
+                Vector2 lNextRouteNode);   // DWARF h:631's order, 0x822FF2FC..0x822FF344
 
     // X360 0x822B8610: for an AI car ramp a braking hysteresis counter
     // (miBrakeChangeCounter, +1 toward +KI_MAX_BRAKE_COUNTER when braking / -2 toward
@@ -453,7 +456,7 @@ public:
     // (mPhysicsState.maWheelTransforms/.mabWheelExists) and the render snapshot
     // (mRenderParams.mWheelTransforms/.mabWheelExists). The console does this with
     // unrolled lvx128/stvx128; the faithful C++ is a matrix copy-assign per wheel.
-    void UpdateWheelPhysicsState(const void* lpPhysicsWheelData);
+    void UpdateWheelPhysicsState(const BrnPhysics::Deformation::WheelPhysicalStates& lWheelPhysicalStates);
 
     // ⭐⭐ X360 0x822D4418 -- THE PHYSICS->RENDER SEAM. Take one frame's published
     // BrnPhysics::Vehicle::RaceCarState and make it this car's pose. Its only caller is
@@ -481,7 +484,7 @@ public:
     //   mRenderParams.maAxlePositions[0..3] (+0x1320) <- carState wheel tag points (+0x660)
     // Asserts as baked: IsAttached() (BrnActiveRaceCar.h:1096), the wheel-index tripwires
     // (:2081 / BrnDeformationState.h:75).
-    void UpdateDeformationState(const BrnPhysics::Deformation::DeformationState* lpDeformationState);
+    void UpdateDeformationState(const BrnPhysics::Deformation::DeformationState& lDeformationState);
 
     // Console-INLINE (no accessor symbol; added 2026-08-24, deform-land wave): the base-deform
     // pair writer. RaceCarEntityModule::HandleResetPlayerCarAction @0x82304FE8 (arm 4) and
@@ -513,7 +516,7 @@ public:
 
         // --- body pose ------------------------------------------------------
         const Matrix44Affine& GetBodyTransform() const { return mBodyTransform; }
-        void SetBodyTransform(const Matrix44Affine& lrTransform) { mBodyTransform = lrTransform; }
+        void SetBodyTransform(Matrix44Affine::InParam lTransform) { mBodyTransform = lTransform; }
         Matrix44Affine& GetBodyTransformForWrite() { return mBodyTransform; }
 
         // --- deformation scratch (128 verlet points) ------------------------
@@ -530,7 +533,12 @@ public:
         // --- wheel render transforms (6 wheels) -----------------------------
         // X360 0x822A3220: ((luWheel+33)<<6)+this == &mWheelTransforms[luWheel].
         const Matrix44Affine& GetWheelTransform(u32 luWheel) const;
-        void                  SetWheelTransform(u32 luWheel, Matrix44Affine lTransform);
+        void                  SetWheelTransform(u32 luWheel, Matrix44Affine::InParam lTransform)
+        {
+            CGS_ASSERT_AT(luWheel < 6, "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS",
+                          BRN_ACTIVERACECAR_H_ASSERT_FILE, 2037 /* ARTIST 0x822B87C0 */);
+            mWheelTransforms[luWheel] = lTransform;
+        }
         // [DIAG] const read-only view of the same slot, for probes that must not imply a write.
         // X360 0x822A31B8: ((luWheel+39)<<6)+this == &mWheelScaleTransforms[luWheel].
         const Matrix44Affine& GetWheelScaleMatrix(u32 luWheel) const;
@@ -538,7 +546,7 @@ public:
         // ZERO wAxis (the template's sp+0x8C slot is `li r10,0 / stw` @0x822CD258, not 1.0f).
         // The console argument is a scale VECTOR in v1, not a matrix -- see the .cpp banner
         // for the asm that settles both.
-        void                  SetWheelScale(u32 luWheel, const Vector3& lrScale);
+        void                  SetWheelScale(u32 luWheel, Vector3 lScale);
 
         bool GetWheelExists(u32 luWheel) const { return mabWheelExists[luWheel]; }
         void SetWheelExists(u32 luWheel, bool lbExists) { mabWheelExists[luWheel] = lbExists; }
@@ -547,7 +555,12 @@ public:
         // has no accessor symbol -- ActiveRaceCar::UpdateDeformationState @0x822D4A58 stores the
         // CarState wheel tag points with bare `stvx128` at this+0xB40+16*wheel (0x822D4BE4).
         // Exists so that leg writes the member BY NAME.
-        void SetAxlePosition(u32 luWheel, const Vector3& lrPos) { maAxlePositions[luWheel] = lrPos; }
+        void SetAxlePosition(u32 luWheel, Vector3 lPosition)
+        {
+            CGS_ASSERT_AT(luWheel < 4, "luWheelIndex < (int32_t)BrnPhysics::Vehicle::eNumDrivenWheels",
+                          BRN_ACTIVERACECAR_H_ASSERT_FILE, 2081 /* ARTIST 0x822D4BC8 */);
+            maAxlePositions[luWheel] = lPosition;
+        }
         const Vector3* GetAxlePosition(u32 luWheel) const { return &maAxlePositions[luWheel]; }   // inlined at 0x822E7ED8 / 0x822E7EE0
 
         // ADDITIVE (wheel-render wave): the console has no accessor symbol for the
@@ -967,6 +980,7 @@ public:
     // Parameter name from the declaration reference (BrnActiveRaceCar.h), which spells it
     // lfTimeStep even though Update hands it the multiplier.
     void UpdateInAirRotations(f32 lfTimeStep);
+    void ResetInAirRotations();                       // DWARF .cpp:2192
 
     // X360 0x822A5340 (DWARF BrnActiveRaceCar.cpp:67, local lbIndicatorActive). The indicator
     // blink: while either latch (+0x1C8C / +0x1C8D) is up, mfIndicatorTime accumulates lfTimeStep
@@ -979,7 +993,7 @@ public:
     // `Mult(mCentreOfMassTransform, mPhysicsState.mTransform)`. The console's only caller
     // is UpdatePhysicsState @0x822D4418, which stores the result into
     // mRenderParams.mBodyTransform.
-    void CalcBodyTransform(Matrix44Affine& lrBodyTransform) const;
+    void CalcBodyTransform(Matrix44Affine* lpOutTransform) const;
 
     // DWARF h:850, header-inline, by value: UpdateOutputInterfaces builds the copy on its stack (0x822F6218..0x822F6254).
     CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec> GetDeformationModelResourcePtr() const
@@ -1074,6 +1088,9 @@ public:
     f32  GetTimeInWater()                            { return mfTimeInWater; }                 // +0x784
     void SetTimeInWater(f32 lfTimeInWater)           { mfTimeInWater = lfTimeInWater; }        // +0x784
     bool CanDriveAwayFromCrash() const               { return mbCanDriveAwayFromCrash; }       // +0x779
+    void SetCanDriveAwayFromCrash(bool lbCanDriveAway) { mbCanDriveAwayFromCrash = lbCanDriveAway; }   // DWARF h:919
+    bool IsInvulnerable() const                      { return mfInvulnerablityTime > 0.0f; }   // DWARF h:778
+    void UpdateTimeSinceCreation(f32 lfTimeStep);                                              // DWARF .cpp:229
 
     // ADDITIVE 2026-08-11 (player-input wave), same rule as the block above: three members
     // RaceCarEntityModule::ProcessPlayerVehicleInput @0x822FFE30 reads/writes DIRECTLY off the
@@ -1173,7 +1190,7 @@ public:
     // mPrevTransforms (mpData[miReadPos], i.e. operator[](0)) and hands out its
     // {wAxis -> position, zAxis -> direction}; with an empty ring it hands out the same two
     // rows of mPhysicsState.mTransform instead. Asserts IsAttached() (BrnActiveRaceCar.cpp:1022).
-    void GetResetCoords(Vector3* lpOutPosition, Vector3* lpOutDirection) const;
+    void GetResetCoords(Vector3* lpPosition, Vector3* lpDirection) const;
 
     // X360 0x822BF8D0. THE ONLY WRITER of mPrevTransforms in the whole image (it is the sole
     // caller of FixedRingBuffer<Matrix44Affine,4>::Push @0x822AD1A0). Per-frame, from

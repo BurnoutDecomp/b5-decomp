@@ -244,22 +244,26 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
     RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[3], "Graphics/Vehicles.../LODs...", "Aggressive LOD 3");
     RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[4], "Graphics/Vehicles.../LODs...", "Aggressive LOD 4");
     SetRange(&siFixedVehicleLod, 0, 4);
-    for (s32 liLod = 0; liLod < 5; ++liLod)
-    {
-        SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[liLod], 0.0f, 300.0f);
-    }
-    for (s32 liLod = 0; liLod < 5; ++liLod)
-    {
-        SetStep(&KA_VEHICLE_QUALITY_LOD_DISTANCE[liLod], 1.0f);
-    }
-    for (s32 liLod = 0; liLod < 5; ++liLod)
-    {
-        SetRange(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[liLod], 0.0f, 300.0f);
-    }
-    for (s32 liLod = 0; liLod < 5; ++liLod)
-    {
-        SetStep(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[liLod], 1.0f);
-    }
+    SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[0], 0.0f, 300.0f);
+    SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[1], 0.0f, 300.0f);
+    SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[2], 0.0f, 300.0f);
+    SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[3], 0.0f, 300.0f);
+    SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[4], 0.0f, 300.0f);
+    SetStep(&KA_VEHICLE_QUALITY_LOD_DISTANCE[0], 1.0f);
+    SetStep(&KA_VEHICLE_QUALITY_LOD_DISTANCE[1], 1.0f);
+    SetStep(&KA_VEHICLE_QUALITY_LOD_DISTANCE[2], 1.0f);
+    SetStep(&KA_VEHICLE_QUALITY_LOD_DISTANCE[3], 1.0f);
+    SetStep(&KA_VEHICLE_QUALITY_LOD_DISTANCE[4], 1.0f);
+    SetRange(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[0], 0.0f, 300.0f);
+    SetRange(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[1], 0.0f, 300.0f);
+    SetRange(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[2], 0.0f, 300.0f);
+    SetRange(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[3], 0.0f, 300.0f);
+    SetRange(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[4], 0.0f, 300.0f);
+    SetStep(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[0], 1.0f);
+    SetStep(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[1], 1.0f);
+    SetStep(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[2], 1.0f);
+    SetStep(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[3], 1.0f);
+    SetStep(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[4], 1.0f);
 
     // ---- reset on water ----
     RegisterVariable(&mbDrawResetOnWaterHeight, "Draw reset on water height");
@@ -337,80 +341,58 @@ void RaceCarEntityModuleDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRend
 
 // One translucent cone per other active car, apex KF_Z_OFFSET_FROM_CAR_CENTRE_TO_CONE_APEX ahead
 // of its centre along its direction and opening KF_TAILGATING_CONE_DEPTH back along its z axis.
-void RaceCarEntityModuleDebugComponent::RenderTailgateCones(CgsDev::Debug3DImmediateRender* lpRender)
+void RaceCarEntityModuleDebugComponent::RenderTailgateCones(CgsDev::Debug3DImmediateRender* lpDisplay)
 {
-    const EActiveRaceCarIndex lePlayerIndex = mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex();
-    ActiveRaceCar* lpPlayerCar = &mpRaceCarEntityModule->maActiveRaceCars[lePlayerIndex];
+    EActiveRaceCarIndex  lePlayerActiveRaceCarIndex = mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex();
+    const ActiveRaceCar* lpActiveRaceCars           = mpRaceCarEntityModule->maActiveRaceCars;
+    EActiveRaceCarIndex  leActiveRaceCarIndex;
 
-    // The console fetches the player's position and physics state here and reads neither; the
-    // physics-state accessor carries the IsAttached() guard.
-    const Vector3 lPlayerPosition = lpPlayerCar->GetPosition();
-    CGS_ASSERT(lpPlayerCar->IsAttached(), "IsAttached()");
-    const BrnPhysics::Vehicle::RaceCarState* lpPlayerState = lpPlayerCar->GetPhysicsState();
-    (void)lPlayerPosition;
-    (void)lpPlayerState;
+    // The console reads both and uses neither (0x822D5488 .. 0x822D54B8).
+    Vector3 lPlayerPos_WorldSpace = lpActiveRaceCars[lePlayerActiveRaceCarIndex].GetPosition();
+    Vector3 lPlayerVel_WorldSpace = lpActiveRaceCars[lePlayerActiveRaceCarIndex].GetPhysicsState()->mLinearVelocity;
 
-    const rw::RGBA lConeColour(0x00, 0xB4, 0x32, 0x50); // ARTIST packed word 0x5032B400
-
-    for (EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_0; leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leIndex++)
+    for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        ActiveRaceCar* lpCar = &mpRaceCarEntityModule->maActiveRaceCars[leIndex];
+        const ActiveRaceCar* lpActiveRaceCar = &lpActiveRaceCars[leActiveRaceCarIndex];
 
-        if (leIndex == lePlayerIndex || !lpCar->IsActive())
+        if (leActiveRaceCarIndex != lePlayerActiveRaceCarIndex && lpActiveRaceCar->IsActive())
         {
-            continue;
+            // The cone opens backwards from a point ahead of the car.
+            Matrix44Affine lCone = lpActiveRaceCar->GetTransform();
+            lCone.Pos() += KF_Z_OFFSET_FROM_CAR_CENTRE_TO_CONE_APEX * lpActiveRaceCar->GetDirection();
+            lCone.At()   = lCone.At() * -KF_TAILGATING_CONE_DEPTH;
+
+            RenderSingleDebugCone(lpDisplay, lCone, KF_TAILGATING_CONE_HALF_ANGLE_RADS, rw::RGBA(0x00, 0xB4, 0x32, 0x50), 32);
         }
-
-        Matrix44Affine lConeTransform = lpCar->GetTransform();
-        const Vector3  lDirection     = lpCar->GetDirection();
-
-        const VecFloat lvfHalfAngle(KF_TAILGATING_CONE_HALF_ANGLE_RADS);
-
-        RenderSingleDebugCone(lpRender, lConeTransform, lvfHalfAngle, lConeColour, 32);
     }
 }
 
 // A solid cone with its apex at the transform's position row and its base circle at the end of
 // the z axis, radius |z| * tan(half angle), built from liNumSegments double-sided triangles (each
 // drawn as a degenerate quad in both windings).
-void RaceCarEntityModuleDebugComponent::RenderSingleDebugCone(CgsDev::Debug3DImmediateRender* lpRender,
-                                                              Matrix44Affine lTransform, VecFloat lvfHalfAngle,
+void RaceCarEntityModuleDebugComponent::RenderSingleDebugCone(CgsDev::Debug3DImmediateRender* lpDisplay,
+                                                              Matrix44Affine::InParam lCone, const VecFloat lfHalfAngle,
                                                               rw::RGBA lColour, s32 liNumSegments) const
 {
-    const f32 lfLength = rw::math::vpu::Magnitude(lTransform.zAxis).GetFloat();
-    const f32 lfRadius = lfLength * XboxMath::XMVectorTan(lvfHalfAngle.GetFloat());
-    const VecFloat lvfRadius(lfRadius);
-    const Vector3 lRadius(lvfRadius.GetVector());
-    const f32 lfStep   = rw::math::fpu::TWO_PI / static_cast<f32>(liNumSegments);
+    const VecFloat lfBaseRadius   = rw::math::vpu::Magnitude(lCone.At()) * rw::math::vpu::Tan(lfHalfAngle);
+    const VecFloat lfSegmentAngle = rw::math::fpu::TWO_PI / liNumSegments;
 
-    for (s32 liSegment = 0; liSegment < liNumSegments; ++liSegment)
+    for (s32 i = 0; i < liNumSegments; i++)
     {
-        const f32 lfAngle     = lfStep * static_cast<f32>(liSegment);
-        const f32 lfNextAngle = lfAngle + lfStep;
+        VecFloat lCurrentAngle = lfSegmentAngle * VecFloat(static_cast<f32>(i));
+        VecFloat lNextAngle    = lCurrentAngle + lfSegmentAngle;
 
-        const f32 lfSin = XboxMath::XMVectorSin(lfAngle);
-        const f32 lfCos = XboxMath::XMVectorCos(lfAngle);
-        const rw::math::vpu::VectorIntrinsic lvfSin = __vspltw(__lvlx(&lfSin, 0), 0);
-        const rw::math::vpu::VectorIntrinsic lvfCos = __vspltw(__lvlx(&lfCos, 0), 0);
-        Vector3 lEdge(__vmulfp(lTransform.yAxis.mV, lvfSin));
-        lEdge = Vector3(__vmaddfp(lTransform.xAxis.mV, lvfCos, lEdge.mV));
-        lEdge = Vector3(__vmaddfp(lRadius.mV, lEdge.mV, lTransform.zAxis.mV));
+        VecFloat lSinAngle  = rw::math::vpu::Sin(lCurrentAngle);
+        VecFloat lCosAngle  = rw::math::vpu::Cos(lCurrentAngle);
+        VecFloat lSinAngle2 = rw::math::vpu::Sin(lNextAngle);
+        VecFloat lCosAngle2 = rw::math::vpu::Cos(lNextAngle);
 
-        const f32 lfNextSin = XboxMath::XMVectorSin(lfNextAngle);
-        const f32 lfNextCos = XboxMath::XMVectorCos(lfNextAngle);
-        const rw::math::vpu::VectorIntrinsic lvfNextSin =
-            __vspltw(__lvlx(&lfNextSin, 0), 0);
-        const rw::math::vpu::VectorIntrinsic lvfNextCos =
-            __vspltw(__lvlx(&lfNextCos, 0), 0);
-        Vector3 lNextEdge(__vmulfp(lTransform.yAxis.mV, lvfNextSin));
-        lNextEdge = Vector3(__vmaddfp(lTransform.xAxis.mV, lvfNextCos, lNextEdge.mV));
-        lNextEdge = Vector3(__vmaddfp(lRadius.mV, lNextEdge.mV, lTransform.zAxis.mV));
+        Vector3 lSpherePointOffsetA = lCone.At() + (lCone.Right() * lCosAngle + lCone.Up() * lSinAngle) * lfBaseRadius;
+        Vector3 lSpherePointOffsetB = lCone.At() + (lCone.Right() * lCosAngle2 + lCone.Up() * lSinAngle2) * lfBaseRadius;
 
-        const Vector3 lApex = lTransform.wAxis;
-        const Vector3 lApexEdge = Vector3(__vaddfp(lApex.mV, lEdge.mV));
-        const Vector3 lApexNextEdge = Vector3(__vaddfp(lApex.mV, lNextEdge.mV));
-        lpRender->DrawSolidQuad(lApex, lApex, lApexEdge, lApexNextEdge, lColour);
-        lpRender->DrawSolidQuad(lApex, lApex, lApexNextEdge, lApexEdge, lColour);
+        // Both windings, so the cone shows from inside and outside.
+        lpDisplay->DrawSolidQuad(lCone.Pos(), lCone.Pos(), lCone.Pos() + lSpherePointOffsetA, lCone.Pos() + lSpherePointOffsetB, lColour);
+        lpDisplay->DrawSolidQuad(lCone.Pos(), lCone.Pos(), lCone.Pos() + lSpherePointOffsetB, lCone.Pos() + lSpherePointOffsetA, lColour);
     }
 }
 
@@ -621,37 +603,39 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
 // Draw a stream's text one line at a time: a line ends at a newline, or at the first space once it
 // is longer than 128 characters, and each line drops KF_DEBUG_TEXT_SIZE.
 // The breaking character stays at the end of the line it ends.
-void RaceCarEntityModuleDebugComponent::DrawTextWithOffsets(CgsDev::Debug2DImmediateRender* lpRender,
+void RaceCarEntityModuleDebugComponent::DrawTextWithOffsets(CgsDev::Debug2DImmediateRender* lpDisplay,
                                                             CgsDev::StrStream* lpStream, f32 lfX, f32 lfY)
 {
-    char lacLine[4096];
-    CgsDev::StrStream lLine(lacLine, 4096);
+    char              lacBuffer[4096];
+    CgsDev::StrStream lStream(lacBuffer, 4096);
+    s32               liCharIndex = 0;
+    f32               lfYOffset   = lfY;
+    s32               liCharCount = 0;
 
-    const char* lpcText = lpStream->GetBuffer();
-    s32 liIndex      = 0;
-    s32 liLineLength = 0;
-
-    char lcChar = lpcText[liIndex];
-    lLine.AppendFormat("%c", lcChar);
-
-    while (lcChar != '\0')
+    for (;;)
     {
-        if (lcChar == '\n' || (liLineLength > 128 && lcChar == ' '))
+        char lcChar = lpStream->GetBuffer()[liCharIndex];
+        lStream << lcChar;
+
+        if (lcChar == '\0')
         {
-            lpRender->DrawText(lLine.GetBuffer(), lfX, lfY, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
-            lLine.Reset();
-            lfY += KF_DEBUG_TEXT_SIZE;
-            liLineLength = 0;
+            break;
         }
 
-        ++liIndex;
-        ++liLineLength;
-        lcChar = lpcText[liIndex];
-        lLine.AppendFormat("%c", lcChar);
+        if (lcChar == '\n' || (liCharCount > 128 && lcChar == ' '))
+        {
+            lpDisplay->DrawText(lStream.GetBuffer(), lfX, lfYOffset, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+            lStream.Reset();
+            lfYOffset  += KF_DEBUG_TEXT_SIZE;
+            liCharCount = 0;
+        }
+
+        liCharIndex++;
+        liCharCount++;
     }
 
-    lpRender->DrawText(lLine.GetBuffer(), lfX, lfY, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
-    lLine.Reset();
+    lpDisplay->DrawText(lStream.GetBuffer(), lfX, lfYOffset, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+    lStream.Reset();
 }
 
 // DWARF :818. No out-of-line copy: ResetActiveRaceCar inlines it (0x822F48A8..0x822F48E0).

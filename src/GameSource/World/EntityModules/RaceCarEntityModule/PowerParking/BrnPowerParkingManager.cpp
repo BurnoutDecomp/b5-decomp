@@ -216,6 +216,13 @@ namespace BrnWorld
                                      PlayerVehicleControls* lpPlayerControls,
                                      RaceCarEntityModuleIO::GameEventQueue* lpEventQueue)
     {
+        Vector3 lvPos;
+        Vector3 lvFacing;
+        f32     lfCurrentLinearVelocity;
+        f32     lfCurrentAngularVelocity;
+        f32     lfPositionChange;
+        f32     lfAngleChange;
+
         mPowerParkingDebugComponent.Update();                                   // 0x822F8434 vtable slot 0
 
         // 0x822F8448: the debug menu's "FORCE PARKING" toggle (+0x94) starts a park every update.
@@ -254,21 +261,19 @@ namespace BrnWorld
             else if (!(mfTimeUntilDisplayOutcome > 0.0f))                         // bgt skips; NaN posts
             {
                 BrnGameState::GameStateModuleIO::PowerParkResultEvent lPowerParkResult;
-                lPowerParkResult.meOutcome              = static_cast<s32>(mePowerParkOutcome);  // lwz 4
-                lPowerParkResult.miOverallRating        = miOverallRating;                       // lwz 0xC
-                lPowerParkResult.miOtherPlayersInvolved = static_cast<s32>(muNearbyParkedPlayerCount); // lwz 0x70
-                lpEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPowerParkResult),
-                                       BrnGameState::GameStateModuleIO::E_EVENT_POWER_PARK_RESULT,
-                                       static_cast<s32>(sizeof(lPowerParkResult)));             // li r5, 0x36 ; li r6, 0xC
+                lPowerParkResult.meOutcome              = mePowerParkOutcome;
+                lPowerParkResult.miOverallRating        = miOverallRating;
+                lPowerParkResult.miOtherPlayersInvolved = muNearbyParkedPlayerCount;
+                lpEventQueue->AddGameEvent(lPowerParkResult);
                 mfTimeUntilDisplayOutcome = 0.0f;
             }
         }
 
         // 0x822F85CC..0x822F85F0
-        if (!lpPlayerActiveRaceCar->IsActive())
+        if (!lpPlayerActiveRaceCar->IsActive() || lpPlayerActiveRaceCar->IsCrashing())
+        {
             return;
-        if (lpPlayerActiveRaceCar->IsCrashing())
-            return;
+        }
 
         // 0x822F85F4..0x822F8614: a park starts on the handbrake (+0x28 > 0.2, flt_82CDB4C8; ble returns,
         // so a NaN handbrake does not start one).
@@ -280,10 +285,10 @@ namespace BrnWorld
 
         // 0x822F8618..0x822F8720. The facing is the transform's Z row (lvx128 v123, r11, 0x20); both
         // speeds are Magnitude (vmsum3fp + rsqrte + two Newton steps; std::sqrt here).
-        const Vector3 lvPos    = lpPlayerActiveRaceCar->GetPosition();
-        const Vector3 lvFacing = lpPlayerActiveRaceCar->GetTransform().zAxis;
-        const f32 lfCurrentLinearVelocity  = rw::math::vpu::Magnitude(lpPlayerActiveRaceCar->GetVelocity());
-        const f32 lfCurrentAngularVelocity =
+        lvPos    = lpPlayerActiveRaceCar->GetPosition();
+        lvFacing = lpPlayerActiveRaceCar->GetTransform().zAxis;
+        lfCurrentLinearVelocity  = rw::math::vpu::Magnitude(lpPlayerActiveRaceCar->GetVelocity());
+        lfCurrentAngularVelocity =
             rw::math::vpu::Magnitude(lpPlayerActiveRaceCar->GetPhysicsState()->mAngularVelocity);   // +0x340
 
         // 0x822F8724..0x822F8730: ...and above 15 (flt_82CDB4C4).
@@ -293,8 +298,6 @@ namespace BrnWorld
             return;
         }
 
-        f32 lfPositionChange;
-        f32 lfAngleChange;
         if (!mbPowerParkInProgress)
         {
             // 0x822F8748..0x822F8798: start the park; nothing has moved yet.
@@ -314,7 +317,7 @@ namespace BrnWorld
         mvFacingLastFrame   = lvFacing;                                         // stvx128 +0x50
 
         // 0x822F87DC..0x822F87E8: fsel(v - lowest, lowest, v).
-        mfLowestSpeedThisPark = rw::math::fpu::Min(lfCurrentLinearVelocity, mfLowestSpeedThisPark);
+        mfLowestSpeedThisPark = rw::math::vpu::Min(lfCurrentLinearVelocity, mfLowestSpeedThisPark);
 
         UpdateScoring(lfAngleChange, lfPositionChange, lfCurrentLinearVelocity);   // 0x822F87EC
 
@@ -322,20 +325,16 @@ namespace BrnWorld
         if (miContactTrafficCount > 0)
         {
             // Touched a vehicle since the tally was last cleared: a failed park.
+            mbPowerParkInProgress = false;
             mePowerParkOutcome    = E_PPO_FAILURE;
-            mbPowerParkInProgress = false;
         }
-        else if (!(lfCurrentLinearVelocity > KF_MAX_LINEAR_VELOCITY_TO_END_POWER_PARK)          // bgt
-                 && !(lfCurrentAngularVelocity > KF_MAX_ANGULAR_VELOCITY_TO_END_POWER_PARK))    // ble ends (NaN too)
+        else if ((lfCurrentLinearVelocity <= KF_MAX_LINEAR_VELOCITY_TO_END_POWER_PARK
+                  && lfCurrentAngularVelocity <= KF_MAX_ANGULAR_VELOCITY_TO_END_POWER_PARK)
+                 || (lpPlayerControls->mfAcceleration > 0.0f
+                     && !lpPlayerActiveRaceCar->IsDrifting()
+                     && lfCurrentLinearVelocity > mfLowestSpeedThisPark * 1.3f /* 0x8201ECC8 */))
         {
-            // Came to rest (1.0 flt_82CDB4CC, 0.2 flt_82CDB4D0).
-            mbPowerParkInProgress = false;
-        }
-        else if (lpPlayerControls->mfAcceleration > 0.0f                          // ble skips
-                 && !lpPlayerActiveRaceCar->IsDrifting()                          // lfs 0x4E0 > 0.0
-                 && lfCurrentLinearVelocity > mfLowestSpeedThisPark * 1.3f)       // flt_8201ECC8 ; ble skips
-        {
-            // Drove off again.
+            // Came to rest, or drove off again.
             mbPowerParkInProgress = false;
         }
 
@@ -359,76 +358,69 @@ namespace BrnWorld
     // caller is Update (0x822F87EC).
     void PowerParkingManager::UpdateScoring(f32 lfAngleChange, f32 lfPositionChange, f32 lfCurrentLinearVelocity)
     {
-        // 0x822A7154..0x822A7268: how snugly the car sits between the nearest two parked cars.
-        // The first term SUBTRACTS the ideal distance (fsubs @0x822A71E8), the second DIVIDES by it
-        // (fdivs @0x822A7254); each term is 0.5 (flt_820147FC) over Max(x, 1.0) (fsel @0x822A71F0 /
-        // 0x822A725C). The roots are rsqrte + two Newton steps (0 at 0); std::sqrt here.
-        mfProximityScore = 0.0f;
-        if (muNearbyParkedCarCount != 0u)
-        {
-            f32 lfClosestDistance = std::sqrt(mfClosestDistanceSq);
-            mfProximityScore = 0.5f / rw::math::fpu::Max(lfClosestDistance - KF_PROMIXITY_IDEAL_1ST_CAR_DISTANCE, 1.0f);
+        f32 lfScaledDistanceScore;
+        f32 lfScaledProximityScore;
+        f32 lfScaledSpeedScore;
+        f32 lfScaledRotationScore;
+        f32 lfScaledAngleAlignmentScore;
+        f32 lfScaledPositionAlignmentScore;
 
-            if (muNearbyParkedCarCount > 1u)
+        // How snugly the car sits between the nearest two parked cars.
+        mfProximityScore = 0.0f;
+        if (muNearbyParkedCarCount > 0)
+        {
+            f32 lfClosestDistance = rw::math::vpu::Sqrt(mfClosestDistanceSq);
+            mfProximityScore = 0.5f / rw::math::vpu::Max(lfClosestDistance - KF_PROMIXITY_IDEAL_1ST_CAR_DISTANCE, 1.0f);
+
+            if (muNearbyParkedCarCount > 1)
             {
-                lfClosestDistance = std::sqrt(mfSecondClosestDistanceSq);
-                mfProximityScore += 0.5f / rw::math::fpu::Max(lfClosestDistance / KF_PROMIXITY_IDEAL_2ND_CAR_DISTANCE, 1.0f);
+                lfClosestDistance = rw::math::vpu::Sqrt(mfSecondClosestDistanceSq);
+                mfProximityScore += 0.5f / rw::math::vpu::Max(lfClosestDistance / KF_PROMIXITY_IDEAL_2ND_CAR_DISTANCE, 1.0f);
             }
         }
 
-        // 0x822A726C..0x822A7294
         mfRotationScore += lfAngleChange;
         mfDistanceScore += lfPositionChange;
-        mfSpeedScore     = rw::math::fpu::Max(lfCurrentLinearVelocity, mfSpeedScore);   // fsel(v - s, v, s)
+        mfSpeedScore     = rw::math::vpu::Max(lfCurrentLinearVelocity, mfSpeedScore);
 
-        // 0x822A7298..0x822A733C: alignment with the closest parked car, only when there is one and the
-        // car sits inside the 3.0 alignment band (bge: a NaN distance scores nothing).
-        if (muNearbyParkedCarCount != 0u
-            && mfClosestPerpendicularDist < KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT)
+        // Alignment counts only beside a parked car and inside the alignment band.
+        if (muNearbyParkedCarCount > 0 && mfClosestPerpendicularDist < KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT)
         {
-            // :300 (li r5, 0x12C). blt 0.0 fires, ble HALF_PI skips: a NaN does not fire.
-            CGS_ASSERT_AT(!(mfClosestAngleDiff < 0.0f) && !(mfClosestAngleDiff > rw::math::fpu::HALF_PI),
+            CGS_ASSERT_AT(mfClosestAngleDiff >= 0 && mfClosestAngleDiff <= rw::math::fpu::HALF_PI,
                        "mfClosestAngleDiff >= 0 && mfClosestAngleDiff <= RwMathFPU::HALF_PI", CGS_ARTIST_UNITY_BRNPOWERPARKINGMANAGER_CPP_FILE, 300);
 
-            const f32 lfClosestAngleDiff = mfClosestAngleDiff;
+            f32 lfClosestAngleDiff  = mfClosestAngleDiff;
+            f32 lfPerpendicularDist = rw::math::fpu::Max(
+                mfClosestPerpendicularDist * mfClosestPerpendicularDist * mfClosestPerpendicularDist
+                    - KF_MAX_PERPENDICULAR_DISTANCE_FOR_PERFECT, 0.0f);
 
-            // fmuls d*d ; fmsubs (d*d)*d - 0.4 (flt_82CDB4D8, one rounding) ; fsel against 0.0. The CUBE
-            // of the distance, as the console computes it.
-            const f32 lfPerpendicularDist = rw::math::fpu::Max(
-                (mfClosestPerpendicularDist * mfClosestPerpendicularDist) * mfClosestPerpendicularDist
-                    - KF_MAX_PERPENDICULAR_DISTANCE_FOR_PERFECT,
-                0.0f);
-
-            // fnmsubs a*a against 1.0 (one rounding) then the two-fsel Clamp to [0, 1].
-            mfAngleAlignmentScore = rw::math::fpu::Clamp(1.0f - lfClosestAngleDiff * lfClosestAngleDiff,
-                                                         0.0f, 1.0f);
-            mfPositionAlignmentScore = rw::math::fpu::Clamp(
-                1.0f - lfPerpendicularDist / KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT, 0.0f, 1.0f);
+            mfAngleAlignmentScore    = rw::math::vpu::Clamp(1.0f - lfClosestAngleDiff * lfClosestAngleDiff, 0.0f, 1.0f);
+            mfPositionAlignmentScore = rw::math::vpu::Clamp(1.0f - lfPerpendicularDist / KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT, 0.0f, 1.0f);
         }
         else
         {
-            mfAngleAlignmentScore    = 0.0f;                                    // 0x822A7338
-            mfPositionAlignmentScore = 0.0f;                                    // 0x822A733C
+            mfAngleAlignmentScore    = 0.0f;
+            mfPositionAlignmentScore = 0.0f;
         }
 
-        // 0x822A7340..0x822A748C: each score times its scale, clamped to [0, 100] (flt_82014808), times
-        // the hoisted reciprocal of KF_TOTAL_SCORE_WEIGHTS (fdivs 1.0 / flt_82FAD3FC @0x822A7370),
-        // times its weight, truncated (fctiwz).
-        const f32 lfOneOverTotalWeights = 1.0f / KF_TOTAL_SCORE_WEIGHTS;
+        // Each score is scaled to a percentage and takes its share of the total weight.
+        lfScaledDistanceScore            = rw::math::vpu::Clamp(mfDistanceScore * KF_DISTANCE_SCORE_SCALE, 0.0f, 100.0f);
+        miWeightedDistanceScore          = static_cast<s32>(lfScaledDistanceScore / KF_TOTAL_SCORE_WEIGHTS * KF_DISTANCE_SCORE_WEIGHT);
 
-        const f32 lfScaledDistanceScore          = rw::math::fpu::Clamp(mfDistanceScore * KF_DISTANCE_SCORE_SCALE, 0.0f, 100.0f);
-        const f32 lfScaledProximityScore         = rw::math::fpu::Clamp(KF_PROXIMITY_SCORE_SCALE * mfProximityScore, 0.0f, 100.0f);
-        const f32 lfScaledSpeedScore             = rw::math::fpu::Clamp(mfSpeedScore * KF_SPEED_SCORE_SCALE, 0.0f, 100.0f);
-        const f32 lfScaledRotationScore          = rw::math::fpu::Clamp(mfRotationScore * KF_ROTATION_SCORE_SCALE, 0.0f, 100.0f);
-        const f32 lfScaledAngleAlignmentScore    = rw::math::fpu::Clamp(mfAngleAlignmentScore * KF_ANGLE_ALIGNMENT_SCORE_SCALE, 0.0f, 100.0f);
-        const f32 lfScaledPositionAlignmentScore = rw::math::fpu::Clamp(mfPositionAlignmentScore * KF_POSITION_ALIGNMENT_SCORE_SCALE, 0.0f, 100.0f);
+        lfScaledProximityScore           = rw::math::vpu::Clamp(mfProximityScore * KF_PROXIMITY_SCORE_SCALE, 0.0f, 100.0f);
+        miWeightedProximityScore         = static_cast<s32>(lfScaledProximityScore / KF_TOTAL_SCORE_WEIGHTS * KF_PROXIMITY_SCORE_WEIGHT);
 
-        miWeightedDistanceScore          = static_cast<s32>(lfScaledDistanceScore * lfOneOverTotalWeights * KF_DISTANCE_SCORE_WEIGHT);
-        miWeightedProximityScore         = static_cast<s32>(lfScaledProximityScore * lfOneOverTotalWeights * KF_PROXIMITY_SCORE_WEIGHT);
-        miWeightedSpeedScore             = static_cast<s32>(lfScaledSpeedScore * lfOneOverTotalWeights * KF_SPEED_SCORE_WEIGHT);
-        miWeightedRotationScore          = static_cast<s32>(lfScaledRotationScore * lfOneOverTotalWeights * KF_ROTATION_SCORE_WEIGHT);
-        miWeightedAngleAlignmentScore    = static_cast<s32>(lfScaledAngleAlignmentScore * lfOneOverTotalWeights * KF_ANGLE_ALIGNMENT_SCORE_WEIGHT);
-        miWeightedPositionAlignmentScore = static_cast<s32>(lfScaledPositionAlignmentScore * lfOneOverTotalWeights * KF_POSITION_ALIGNMENT_SCORE_WEIGHT);
+        lfScaledSpeedScore               = rw::math::vpu::Clamp(mfSpeedScore * KF_SPEED_SCORE_SCALE, 0.0f, 100.0f);
+        miWeightedSpeedScore             = static_cast<s32>(lfScaledSpeedScore / KF_TOTAL_SCORE_WEIGHTS * KF_SPEED_SCORE_WEIGHT);
+
+        lfScaledRotationScore            = rw::math::vpu::Clamp(mfRotationScore * KF_ROTATION_SCORE_SCALE, 0.0f, 100.0f);
+        miWeightedRotationScore          = static_cast<s32>(lfScaledRotationScore / KF_TOTAL_SCORE_WEIGHTS * KF_ROTATION_SCORE_WEIGHT);
+
+        lfScaledAngleAlignmentScore      = rw::math::vpu::Clamp(mfAngleAlignmentScore * KF_ANGLE_ALIGNMENT_SCORE_SCALE, 0.0f, 100.0f);
+        miWeightedAngleAlignmentScore    = static_cast<s32>(lfScaledAngleAlignmentScore / KF_TOTAL_SCORE_WEIGHTS * KF_ANGLE_ALIGNMENT_SCORE_WEIGHT);
+
+        lfScaledPositionAlignmentScore   = rw::math::vpu::Clamp(mfPositionAlignmentScore * KF_POSITION_ALIGNMENT_SCORE_SCALE, 0.0f, 100.0f);
+        miWeightedPositionAlignmentScore = static_cast<s32>(lfScaledPositionAlignmentScore / KF_TOTAL_SCORE_WEIGHTS * KF_POSITION_ALIGNMENT_SCORE_WEIGHT);
     }
 }
 

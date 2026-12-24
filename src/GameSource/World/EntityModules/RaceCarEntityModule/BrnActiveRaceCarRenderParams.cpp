@@ -141,15 +141,14 @@ const Matrix44Affine& ActiveRaceCar::RenderParams::GetWheelScaleMatrix(u32 luWhe
 // identity Matrix44Affine::SetIdentity writes -- not diag(..., 1) as this banner used to say.
 // lrScale.mV.w is never read. (No reader of the wAxis lane exists on either build: RenderRaceCar's
 // vpu::Mult reads x/y/z only. The fix is layout parity, not a visible change.)
-void ActiveRaceCar::RenderParams::SetWheelScale(u32 luWheel, const Vector3& lrScale)
+void ActiveRaceCar::RenderParams::SetWheelScale(u32 luWheel, Vector3 lScale)
 {
     CGS_ASSERT_AT(luWheel < 6, "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", CGS_ARTIST_FILE, 1900);
 
-    Matrix44Affine& lrDest = mWheelScaleTransforms[luWheel];
-    lrDest.xAxis.mV.x = lrScale.mV.x; lrDest.xAxis.mV.y = 0.0f;      lrDest.xAxis.mV.z = 0.0f;      lrDest.xAxis.mV.w = 0.0f;
-    lrDest.yAxis.mV.x = 0.0f;      lrDest.yAxis.mV.y = lrScale.mV.y; lrDest.yAxis.mV.z = 0.0f;      lrDest.yAxis.mV.w = 0.0f;
-    lrDest.zAxis.mV.x = 0.0f;      lrDest.zAxis.mV.y = 0.0f;      lrDest.zAxis.mV.z = lrScale.mV.z; lrDest.zAxis.mV.w = 0.0f;
-    lrDest.wAxis.mV.x = 0.0f;      lrDest.wAxis.mV.y = 0.0f;      lrDest.wAxis.mV.z = 0.0f;      lrDest.wAxis.mV.w = 0.0f; // sp+0x8C: li r10,0 / stw @0x822CD258
+    mWheelScaleTransforms[luWheel].SetIdentity();
+    mWheelScaleTransforms[luWheel].GetElem(0, 0) = rw::math::vpu::VecFloat(lScale.X());
+    mWheelScaleTransforms[luWheel].GetElem(1, 1) = rw::math::vpu::VecFloat(lScale.Y());
+    mWheelScaleTransforms[luWheel].GetElem(2, 2) = rw::math::vpu::VecFloat(lScale.Z());
 }
 
 // ----------------------------------------------------------------------------

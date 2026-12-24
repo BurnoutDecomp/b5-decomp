@@ -121,6 +121,12 @@ namespace Gen
             return *reinterpret_cast<const char* const*>(
                 static_cast<const u8*>(GetLayoutPointer()) + KU_ASSET_NAME_OFFSET);
         }
+        // The same generated accessor for the graphics asset: the field address without a null test (ARTIST 0x822EB4B8).
+        const RefSpec& GraphicsAsset() const
+        {
+            return *reinterpret_cast<const RefSpec*>(
+                static_cast<const u8*>(GetLayoutPointer()) + KU_GRAPHICS_ASSET_REFSPEC_OFFSET);
+        }
         RefSpec* GetGraphicsAssetRefSpec() const
         { return RefSpecAt(KU_GRAPHICS_ASSET_REFSPEC_OFFSET); }
         const char* GetAssetName() const

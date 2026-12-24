@@ -77,9 +77,12 @@ namespace BrnWorld
 // against RwMath::Magnitude(lpContact->mNormalStress).
 static const f32 KF_MIN_CRASH_MAGNITUDE_REACTION = 0.08f;
 
-// DecFIGS BrnCrashPlayManager.cpp:32 names the interval and declares it const on PS3.
-// ARTIST Activate loads it at 0x822C3224 from writable data at 0x82CDB648 (0x3F99999A).
-static f32 KF_MIN_TIME_BETWEEN_AIR_RAMS = 1.2f;
+// :30 .. :32. The first two are the words after KF_MIN_CRASH_MAGNITUDE_REACTION in the image (0x82014A60, 0x82014A64). The third
+// is a const that ARTIST keeps as an initialised data word (0x82CDB648 = 0x3F99999A, loaded at 0x822C3224), which the XDK does
+// for a const computed from another one; 0.8f * 1.5f is that word. The factor itself is inferred.
+static const f32 KF_AIR_RAM_OPPORTUNITY_TIME  = 0.8f;
+static const f32 KF_AIR_RAM_DELAY_TIME        = 0.1f;
+static const f32 KF_MIN_TIME_BETWEEN_AIR_RAMS = KF_AIR_RAM_OPPORTUNITY_TIME * 1.5f;
 
 // :33 / :34 -- both 1.0f (flt_82001C98). HandlePlayerToVehicleImpact gates the stomp on
 // `mfTimeSinceLastTrafficStomp >= 1.0` and OnHitOverheadSign gates on
@@ -104,6 +107,7 @@ static const Vector3 K_WORLD_Y_AXIS = rw::math::vpu::GetVector3_YAxis();
 
 // :70..:75 -- the traffic-stomp block. KI_TRAFFIC_STOMP_AIR_RAM_FRAME_DELAY is the one value the
 // DWARF dump prints an initialiser for (40), and ARTIST stores exactly 40 into miFramesUntilAirRam.
+static const f32 KF_TRAFFIC_STOMP_DURATION              = 1.0f;   // :70, 0x82014A70
 static const f32 KF_TRAFFIC_STOMP_GROUND_AIR_RAM_POWER = 0.07f;   // flt_82014A74
 static const f32 KF_TRAFFIC_STOMP_FLYING_AIR_RAM_POWER = 0.04f;   // flt_82014A78
 static const s32 KI_TRAFFIC_STOMP_AIR_RAM_FRAME_DELAY  = 40;      // DWARF :74, printed
@@ -222,38 +226,34 @@ void CrashPlayManager::Construct()
 // KF_INITIAL_MIN_BOOST (flt_82CDB534 == 51.0f), which is also the floor Update re-applies for the
 // whole KF_INITIAL_GRACE_PERIOD. The parameters are kept so the call site keeps the console's shape.
 // =================================================================================================
-void CrashPlayManager::Activate( ActiveRaceCar* /*lpPlayerActiveRaceCar*/,
-                                 f32            /*lfInitialBoostPercentage*/ )
+void CrashPlayManager::Activate( ActiveRaceCar* lpPlayerActiveRaceCar,
+                                 f32            lfInitialBoostPercentage )
 {
-    mbIsCrashPlayActive           = true;
-    mfCrashPlayTime               = 0.0f;
-    mbEarningAirTimeBoost         = true;
-    mfDifficultyLevel             = 0.0f;
-    mfBounceBoostTimer            = 0.0f;
-    miFramesUntilAirRam           = 0;
-    miLastStreetEntered           = 0;
-    mbSendNewRoadMessage          = false;
-    mbSendNewJunctionMessage      = false;
-    mbTrafficStomp                = false;
-    mbBouncePromptNeeded          = false;
-    mbBoostChargePending          = false;
-    miConsecutiveBouncesOnGround  = 0;
-    mfBoostPercentage             = KF_INITIAL_MIN_BOOST;
-    mfTimeSinceLastOnGround       = 0.0f;
-    mfTimeSinceLastInAir          = 0.0f;
-    mLastPlayerPos.SetZero();
-    mfAftertouchPower             = GetMaxAftertouchPower();
-
-    // Each debounce timer starts AT its own threshold, so the first event of each kind is allowed
-    // through immediately.
+    mbIsCrashPlayActive            = true;
+    mfCrashPlayTime                = 0.0f;
+    mfDifficultyLevel              = 0.0f;
+    mfBounceBoostTimer             = 0.0f;
+    miFramesUntilAirRam            = 0;
+    miLastStreetEntered            = 0;
+    mbSendNewRoadMessage           = false;
+    mbSendNewJunctionMessage       = false;
+    mbTrafficStomp                 = false;
+    mbEarningAirTimeBoost          = true;
+    mbBouncePromptNeeded           = false;
+    mbBoostChargePending           = false;
+    mfBoostPercentage              = KF_INITIAL_MIN_BOOST;
+    mfAftertouchPower              = GetMaxAftertouchPower();
+    miConsecutiveBouncesOnGround   = 0;
+    mfTimeSinceLastVehicleImpact   = KF_MIN_TIME_BETWEEN_AIR_RAMS;
     mfTimeSinceLastHitOverheadSign = KF_MIN_TIME_BETWEEN_HITTING_OVERHEAD_SIGNS;
     mfTimeSinceLastTrafficStomp    = KF_MIN_TIME_BETWEEN_TRAFFIC_STOMPS;
-    mfTimeSinceLastVehicleImpact   = KF_MIN_TIME_BETWEEN_AIR_RAMS;
+    mfTimeSinceLastOnGround        = 0.0f;
+    mfTimeSinceLastInAir           = 0.0f;
+    mLastPlayerPos.SetZero();
 
     mRecentCrashSet.Clear();
     mRecentLeaptSet.Clear();
 
-    // The console's tail: gate on `gxMessageFilterFlags & 1`, then the gpDebugPrint virtual.
     if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
     {
         *CgsDev::Log::gpDebugPrint << "SHOWTIME! CrashPlayManager::Activate called.\n";
@@ -382,7 +382,7 @@ void CrashPlayManager::UpdateMomentum( f32 lfSimTimerTimeStep,
     }
     mLastPlayerPos = lPlayerPosition;
 
-    if( lpPlayerActiveRaceCar->GetPhysicsState()->mfTimeInAir > 0.0f )
+    if( lpPlayerActiveRaceCar->IsInAir() )
     {
         mfTimeSinceLastOnGround += lfSimTimerTimeStep;
 
@@ -415,7 +415,7 @@ void CrashPlayManager::UpdateMomentum( f32 lfSimTimerTimeStep,
     // latches off the moment it touches down.
     if( mbEarningAirTimeBoost )
     {
-        if( lpPlayerActiveRaceCar->GetPhysicsState()->mfTimeInAir > 0.0f )
+        if( lpPlayerActiveRaceCar->IsInAir() )
         {
             // `fmadds f0, f0(KF_BOOST_FOR_INITIAL_AIRTIME), f30(dt), f13(boost)` @0x82302260 -- ONE
             // rounding, then the inlined Clamp(0, 100) fsel pair. [FX-AIBUZZ 2026-09-24: was two roundings]
@@ -433,38 +433,35 @@ void CrashPlayManager::UpdateMomentum( f32 lfSimTimerTimeStep,
     if( mbAboutToLoseBoost )
     {
         mfLoseBoostGracePeriod -= lfSimTimerTimeStep;
-
-        // 0x823022A0 `fcmpu cr6, grace, f31(0.0)` ; 0x823022A4 `bgt 0x823022D0` skips ONLY an ordered
-        // grace > 0 -- an unordered (NaN) grace falls through to the lose-boost arm at 0x823022A8, so the
-        // test is !(grace > 0). (`grace <= 0.0f` skipped a NaN grace and left the penalty armed.)
-        if( !( mfLoseBoostGracePeriod > 0.0f ) )
+        if( mfLoseBoostGracePeriod <= 0.0f )
         {
             mbAboutToLoseBoost = false;
-            mfBoostPercentage -= ( miConsecutiveBouncesOnGround == 1 )
-                                 ? KF_COST_FOR_1_BOUNCE_ON_GROUND
-                                 : KF_COST_FOR_2_BOUNCES_ON_GROUND;
+            if( miConsecutiveBouncesOnGround == 1 )
+            {
+                mfBoostPercentage -= KF_COST_FOR_1_BOUNCE_ON_GROUND;
+            }
+            else
+            {
+                mfBoostPercentage -= KF_COST_FOR_2_BOUNCES_ON_GROUND;
+            }
         }
     }
 
     ClampBoostLevel();
 
-    // Aftertouch bleed. See the KF_AFTERTOUCH_*_DECAY_TIME note above for which arm is which.
-    // `fnmsubs f0, f30(dt), f0(rate), f12(aftertouch)` @0x82302338 == -(dt * rate - aftertouch), ONE
-    // rounding, then `fsel f0, f0, f0, 0.0` (the fpu::Max(x, 0) fsel form).
-    // [FX-AIBUZZ 2026-09-24: was `aftertouch - dt * rate`, two roundings]
-    const f32 lfDecayRate = rw::math::fpu::IsZero( mfTimeSinceLastInAir )
-                            ? 1.0f / KF_AFTERTOUCH_AIR_DECAY_TIME
-                            : 1.0f / KF_AFTERTOUCH_GROUND_DECAY_TIME;
-    mfAftertouchPower = rw::math::vpu::Max( ((mfAftertouchPower) - (lfSimTimerTimeStep) * (lfDecayRate)),
-                                            0.0f );
+    // On the ground the aftertouch drains in 1.5 seconds, in the air in 14.
+    if( rw::math::fpu::IsZero( mfTimeSinceLastInAir ) )
+    {
+        mfAftertouchPower = rw::math::vpu::Max( mfAftertouchPower - lfSimTimerTimeStep / KF_AFTERTOUCH_AIR_DECAY_TIME, 0.0f );
+    }
+    else
+    {
+        mfAftertouchPower = rw::math::vpu::Max( mfAftertouchPower - lfSimTimerTimeStep / KF_AFTERTOUCH_GROUND_DECAY_TIME, 0.0f );
+    }
 
-    // ...and a second, faster bleed once the meter is empty, so a spent player loses steering too.
-    // `fnmsubs f0, f30(dt), f0(flt_820147FC 0.5), f13(aftertouch)` @0x82302374, then the same fsel.
     if( rw::math::fpu::IsZero( mfBoostPercentage ) )
     {
-        mfAftertouchPower = rw::math::vpu::Max(
-                ((mfAftertouchPower) - (lfSimTimerTimeStep) * (1.0f / KF_AFTERTOUCH_NO_BOOST_DECAY_TIME)),
-                0.0f );
+        mfAftertouchPower = rw::math::vpu::Max( mfAftertouchPower - lfSimTimerTimeStep / KF_AFTERTOUCH_NO_BOOST_DECAY_TIME, 0.0f );
     }
 }
 
@@ -514,11 +511,11 @@ void CrashPlayManager::UpdateBounceBoost( f32 lfSimTimerTimeStep,
 // way the previous wave's DeformationManager::ReadPotentialContact finding says to check it, by
 // looking at what the prologue actually captures rather than at the declaration.
 // =================================================================================================
-void CrashPlayManager::UpdateTrafficStomp( f32 /*lfSimTimerTimeStep*/,
-                                           PlayerVehicleControls* /*lpPlayerControls*/,
+void CrashPlayManager::UpdateTrafficStomp( f32 lfSimTimerTimeStep,
+                                           PlayerVehicleControls* lpPlayerControls,
                                            ActiveRaceCar* lpPlayerActiveRaceCar,
                                            RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput,
-                                           Vector3 /*lCameraX*/,
+                                           Vector3 lCameraX,
                                            Vector3 lCameraZ )
 {
     if( mbTrafficStomp )
@@ -533,39 +530,28 @@ void CrashPlayManager::UpdateTrafficStomp( f32 /*lfSimTimerTimeStep*/,
         lCrashBreakerGameEvent.mfDurationTime   = 1.0f;
         lpOutput->GetGameEventQueue()->AddGameEvent( lCrashBreakerGameEvent );
 
-        // A stomp refills the meter completely and restores full aftertouch.
+        miFramesUntilAirRam = KI_TRAFFIC_STOMP_AIR_RAM_FRAME_DELAY;
         mfBoostPercentage   = KF_MAX_BOOST;
         mfAftertouchPower   = GetMaxAftertouchPower();
-        miFramesUntilAirRam = KI_TRAFFIC_STOMP_AIR_RAM_FRAME_DELAY;
     }
 
-    if( miFramesUntilAirRam > 0 )
+    if( miFramesUntilAirRam > 0 && --miFramesUntilAirRam == 0 )
     {
-        --miFramesUntilAirRam;
-
-        if( miFramesUntilAirRam == 0 )
+        Vector3 lImpulse;
+        f32     lfAirRamPower;
+        if( lpPlayerActiveRaceCar->IsTouchingWorld() )
         {
-            const f32 lfAirRamPower = lpPlayerActiveRaceCar->IsTouchingWorld()
-                                      ? KF_TRAFFIC_STOMP_GROUND_AIR_RAM_POWER
-                                      : KF_TRAFFIC_STOMP_FLYING_AIR_RAM_POWER;
-
-            const Vector3 lImpulse = rw::math::vpu::Normalize(
-                    rw::math::vpu::Add( lCameraZ, K_WORLD_Y_AXIS ) );
-
-            // The console inlines VehicleEffectsInputInterface::CreateAirRam (DWARF :94) down to the
-            // event it builds, then AddEventSafe. Reproduced field for field; the magnitude rides in
-            // the direction vector's fourth lane, which is what Vector3Plus is for.
-            BrnPhysics::Vehicle::CreateAirRamEvent lAirRamEvent;
-            lAirRamEvent.mVolumeId       = mPlayerCarVolumeInstanceID;
-            lAirRamEvent.muEffectFlags   = 6;
-            lAirRamEvent.mfDecay         = KF_TRAFFIC_STOMP_DECAY_RATE;
-            lAirRamEvent.mDirectionAndMagnitude.SetVector3( lImpulse );
-            lAirRamEvent.mDirectionAndMagnitude.SetPlus( lfAirRamPower );
-            lAirRamEvent.mPosition.SetZero();
-            lAirRamEvent.mfStartTime     = 0.0f;
-
-            lpOutput->GetVehicleEffectsInterface()->GetAirRamEventQueue()->AddEventSafe( lAirRamEvent );
+            lfAirRamPower = KF_TRAFFIC_STOMP_GROUND_AIR_RAM_POWER;
         }
+        else
+        {
+            lfAirRamPower = KF_TRAFFIC_STOMP_FLYING_AIR_RAM_POWER;
+        }
+        lImpulse = rw::math::vpu::Normalize( lCameraZ + K_WORLD_Y_AXIS );
+
+        lpOutput->GetVehicleEffectsInterface()->CreateAirRam( mPlayerCarVolumeInstanceID, 6, lfAirRamPower,
+                                                              KF_TRAFFIC_STOMP_DECAY_RATE, lImpulse,
+                                                              rw::math::vpu::GetVector3_Zero(), 0.0f );
     }
 }
 
@@ -896,8 +882,8 @@ void CrashPlayManager::OnVehicleHitConfirmed( s32 liVehicleBaseScore,
             // @0x822C344C -- i.e. (boost + (HI - LO) * d) + LO, not boost + (LO + (HI - LO) * d).
             // [FX-TAILS-A 2026-09-24 / FX-SHOWTIME2 follow-up: e.g. 30 cars, boost 8.15 ->
             //  49.1499977 on the console, 49.1500015 in the old spelling]
-            mfBoostPercentage = ((KF_BOOST_FOR_EVERY_10_CARS_HIT_HI - KF_BOOST_FOR_EVERY_10_CARS_HIT_LO) * (mfDifficultyLevel) + (mfBoostPercentage))
-                              + KF_BOOST_FOR_EVERY_10_CARS_HIT_LO;
+                mfBoostPercentage += KF_BOOST_FOR_EVERY_10_CARS_HIT_LO
+                               + mfDifficultyLevel * ( KF_BOOST_FOR_EVERY_10_CARS_HIT_HI - KF_BOOST_FOR_EVERY_10_CARS_HIT_LO );
             ClampBoostLevel();
         }
     }

@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"          // CgsGeometric::AxisAlignedBox (GetBoundingBox out-param)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"   // EBodyParts (committed home)
 #include "SharedClasses/Physics/Deformation/BrnSensorSpec.h"                       // SensorSpec (canonical home; embedded by value below)
@@ -222,7 +223,12 @@ namespace Deformation
         // BrnStreamedDeformationSpec.h:256 -- checked wheel-spec accessor.
         // X360 @ 0x822A0328: asserts liWheel < eNumWheels (4) (non-gating tripwire), then returns
         // &maWheelSpecs[liWheel] (asm: 48 * liWheel + this + 80).
-        const WheelSpec* GetWheelSpec(s32 liWheel) const;
+        const WheelSpec* GetWheelSpec(s32 liWheel) const
+        {
+            CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels",
+                          "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h", 257);
+            return &maWheelSpecs[liWheel];
+        }
 
         // BrnStreamedDeformationSpec.h:222 -- checked IK/driven-part accessor.
         // X360 @ 0x825B3258: asserts liIndex < miNumberOfIKParts and liIndex >= 0 (non-gating

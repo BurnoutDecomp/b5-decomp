@@ -25,6 +25,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                  // Vector3 (the CarState named tail)
+#include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"   // CarState::mDeformedBBox
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
 // The path ARTIST's inlined GetWheelTagPoint assert loads (string 0x82015598, ActiveRaceCar::UpdateDeformationState 0x822D4BB4).
 #ifndef CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE
@@ -81,8 +82,7 @@ namespace Deformation
         //   +0x6A0 (1696)  summed squared sensor displacement (OutputState's vaddfp
         //                  accumulator; UpdateDeformationState -> mfDeformationSquared)
         //   +0x6A4 (1700)  live sensor count (GetSensor @0x825B3678 lbz's this byte)
-        Vector3 mDeformedBBoxMin;         // +0x640 (1600)
-        Vector3 mDeformedBBoxMax;         // +0x650 (1616)
+        CgsGeometric::AxisAlignedBox mDeformedBBox;   // +0x640 (1600), DWARF h:80
         Vector3 maWheelTagPoints[4];      // +0x660 (1632) .. +0x6A0 (1696)
         f32     mfSummedDisplacementSquared; // +0x6A0 (1696)
         u8      mu8NumSensors;            // +0x6A4 (1700) -- live sensor count
@@ -104,6 +104,7 @@ namespace Deformation
         // wheel-tag read carries the baked assert "luWheel < BrnPhysics::Vehicle::
         // eNumDrivenWheels", BrnDeformationState.h:75 -- THIS header's own line on console).
         f32 GetSummedDisplacementSquared() const { return mfSummedDisplacementSquared; }
+        const CgsGeometric::AxisAlignedBox* GetDeformedBBox() const { return &mDeformedBBox; }   // DWARF h:70
         const Vector3& GetWheelTagPoint(u32 luWheel) const
         {
             CGS_ASSERT_AT(luWheel < 4u, "luWheel < BrnPhysics::Vehicle::eNumDrivenWheels", CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE, 75);
