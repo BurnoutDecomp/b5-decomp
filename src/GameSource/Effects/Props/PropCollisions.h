@@ -98,6 +98,11 @@ namespace BrnParticle
         f32 GetMasterTime() const { return mrMasterTime; }                          // :197
         f32 GetTotalTime() const { return mrTimeOn + mrTimeOff; }                   // :202
         bool IsSynchronised() const { return mbSynchronised; }                      // :207
+        // :247 -- inlined by PropEntityModule::PreSceneUpdate (0x8230BD74..0x8230BDC8): the clock wraps at the on + off time.
+        void UpdateMasterTime(f32 lrTimeStep)
+        {
+            mrMasterTime = rw::math::fpu::Modulo<f32>(mrMasterTime + lrTimeStep, GetTotalTime());
+        }
 
     private:
         u32 mnID;                   // +0x00 :256
@@ -162,6 +167,13 @@ namespace BrnParticle
     public:
         const VFXProp* GetTable() const { return mpPropTable; }                     // :460
         u32 GetTableSize() const { return muPropTableSize; }                        // :466
+        u32 GetNumberCoronaTypes() { return muCoronaDataTableSize; }                // :614 (0x8230BCD8)
+        VFXCoronaTypeData* GetCoronaTypeDataByOffset(u32 luOffset)                  // :634 (0x8230BD4C..0x8230BD80)
+        {
+            CGS_ASSERT_AT(luOffset < muCoronaDataTableSize, "luOffset < muCoronaDataTableSize",
+                          "..\\..\\..\\SharedClasses\\Graphics/VFXPropsResourceType.h", 636);
+            return &mpCoronaTypeDataTable[luOffset];
+        }
 
         // DecFIGS VFXPropsResourceType.h:603. ARTIST 0x8267C490–0x8267C548 aligns each table and the header to 16 bytes.
         u32 SizeOf() const

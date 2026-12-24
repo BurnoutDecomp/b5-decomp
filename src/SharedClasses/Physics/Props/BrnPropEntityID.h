@@ -79,6 +79,8 @@ namespace BrnWorld
         // (word >> 24); PropZoneManager::GetRespawnType calls lId.GetOwner() explicitly.
         u32 GetOwner() const { return static_cast<u32>(mEntityId) >> KU_OWNER_BASE; }
 
+        // DWARF `void Set(uint32_t, uint32_t)`, header-inline (0x822DDFD4..0x822DDFF8, 0x822DE28C..0x822DE2D4).
+        void Set(u32 luEntityIndex, u32 luPartIndex) { mEntityId.Set(E_ENTITYTYPE_PROP, luEntityIndex, luPartIndex); }
         void SetEntityIndex(u16 luEntityIndex); // 0x822B79D0
         void SetPartIndex(u32 luPartIndex);     // 0x822B7A70
 
@@ -92,17 +94,9 @@ namespace BrnWorld
         // (`lbz r11,0(r30); cmplwi r11,3`, then `lwz r11,0(r30); stw r11,0(r31)`).
         operator CgsSceneManager::EntityId() const;              // 0x822B78E8
 
-        // ADDITIVE GROW (Array<PropEntityID,N> group): the explicit class instantiations
-        // Array<BrnWorld::PropEntityID, 15> / <,30> (CgsArrayPropEntityID15.cpp /
-        // CgsArrayPropEntityID30.cpp) force the generic Array<T,N> equality-based members
-        // (FindFirstInstanceOf / Contains / CountInstancesOf / EraseInstancesOf) to
-        // instantiate, which need an element operator==. The packed handle compares by its
-        // single 32-bit word (the only state of the type), so equality is muValue equality.
-        // Pure addition: no layout/sizeof/offset change (sizeof remains the one EntityId word).
-        bool operator==(const PropEntityID& lrOther) const
-        {
-            return static_cast<u32>(mEntityId) == static_cast<u32>(lrOther.mEntityId);
-        }
+        // DWARF h:91. The operand is an EntityId, so a PropEntityID on the right goes through operator EntityId and its
+        // owner tripwire first, then this id's own (Set<PropEntityID,32>::Find 0x822CAD44..0x822CAD98).
+        bool operator==(const CgsSceneManager::EntityId& lRhs) const;
 
         CgsSceneManager::EntityId mEntityId;
     };
@@ -167,6 +161,13 @@ namespace BrnWorld
     {
         AssertIsProp();
         return mEntityId;
+    }
+
+    // DWARF h:91.
+    inline bool PropEntityID::operator==(const CgsSceneManager::EntityId& lRhs) const
+    {
+        AssertIsProp();
+        return static_cast<u32>(mEntityId) == static_cast<u32>(lRhs);
     }
 
     // 0x822B79D0: AssertIsProp; then assert the (16-bit-truncated) index < 1<<14

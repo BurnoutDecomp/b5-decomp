@@ -36,38 +36,30 @@ struct ShaderLodInfo
     void Construct();   // :43 (owning TU)
     void Update();      // :46 (owning TU)
 
-    // :52 -- X360 inline expansion (GenerateDispatchLists @0x822D5AB0):
-    // forced override first; otherwise LOD1 when the camera is beyond the
-    // shader-LOD-1 near distance from the clamped bounding sphere.
+    // :52, body :72. ARTIST expands it at 0x822C4DE4..0x822C4EB0.
     WorldShaderTechnique GetLodTechnique(
-        Vector3Plus lCentreAndRadius,
-        const Matrix44Affine& lrTransform,
-        Vector3 lCameraPosition ) const
+        Vector3Plus::InParam lBoundingSphere,
+        const Matrix44Affine& lTransform,
+        Vector3::InParam lCameraPosition ) const
     {
         if ( miOverrideTechnique != E_TECHNIQUE_INVALID )
         {
             return static_cast<WorldShaderTechnique>( miOverrideTechnique );
         }
 
-        if ( !mbUseShaderLod )
+        if ( mbUseShaderLod )
         {
-            return E_TECHNIQUE_LOD0;
+            Vector3 lSpherePosition = rw::math::vpu::TransformPoint( lBoundingSphere.GetVector3(), lTransform );   // :80
+            VecFloat lDistanceToSphereCentre = rw::math::vpu::Magnitude( lSpherePosition - lCameraPosition );      // :81
+            VecFloat lRadius = rw::math::vpu::Min<VecFloat>( lBoundingSphere.GetPlus(), mMaxBelievableRadius );    // :82
+
+            if ( lDistanceToSphereCentre - lRadius >= mShaderLod1NearDistance )
+            {
+                return E_TECHNIQUE_LOD1;
+            }
         }
 
-        Vector3 lCentre =
-            rw::math::vpu::TransformPoint( lrTransform, lCentreAndRadius.GetVector3() );
-
-        f32 lfRadius = lCentreAndRadius.GetPlus();
-        if ( lfRadius > mMaxBelievableRadius.mV.x )
-        {
-            lfRadius = mMaxBelievableRadius.mV.x;
-        }
-
-        const f32 lfDistance = rw::math::vpu::Magnitude( lCentre - lCameraPosition );
-
-        return ( lfDistance - lfRadius >= mShaderLod1NearDistance.mV.x )
-                   ? E_TECHNIQUE_LOD1
-                   : E_TECHNIQUE_LOD0;
+        return E_TECHNIQUE_LOD0;
     }
 
     // :55.

@@ -702,6 +702,17 @@ namespace BrnWorld
         mauTrafficLightsToRestore.Clear();
     }
 
+    // DWARF :226 (:232 / :234). Expanded in LoadProp (0x822F3CF8..0x822F3D6C).
+    void PropZoneManager::AddPropToScene(PropEntityInstance* lpProp, const PropTypeData* lpType, PropVolumeInstanceID lPropVolumeInstanceID,
+                                         InSceneUpdateInterface* lpSceneInput, BrnReplays::PropEntitySerialiser* lpSerialiser)
+    {
+        const u16 lu16ZoneId = lpProp->GetZone();
+        const s32 liPropIndexInZone = lPropVolumeInstanceID.GetEntityIndex() - GetStartIndexOfZone(lu16ZoneId);
+        CGS_ASSERT_AT(liPropIndexInZone >= 0, "liPropIndexInZone >= 0", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 234);
+
+        mCellManager.AddPropToScene(lpProp, lpType, lPropVolumeInstanceID, lpSceneInput, lpSerialiser, lu16ZoneId, liPropIndexInZone);
+    }
+
     // ========================================================================
     // PropZoneManager::AddPropPartsToScene @ 0x822F06A0
     // ------------------------------------------------------------------------
@@ -1061,232 +1072,178 @@ namespace BrnWorld
     //     `vcmpgtfp.`; the CR6 "all lanes true" bit is what the branch reads. Traffic
     //     lights (type +0x60 == 1) and the three overhead-sign graphics ids are exempt.
 
-    void PropZoneManager::LoadProp(s32* lpiPropPoolIndex, s32* lpiPartPoolIndex, s32 liZoneDataPropIndex,
+    void PropZoneManager::LoadProp(s32* lpiInOutPoolIndex, s32* lpiInOutPartPoolIndex, s32 liZoneDataIndex,
                                    const PropZoneData* lpZoneData, const PropPhysicsDataHeader* lpTypes,
-                                   Vector3 lPlayerPosition, InSceneUpdateInterface* lpScene,
+                                   Vector3 lPlayerPosition, InSceneUpdateInterface* lpSceneInput,
                                    bool lbReplayActive, BrnReplays::PropEntitySerialiser* lpSerialiser)
     {
-        const s32 liPropPoolIndex  = *lpiPropPoolIndex;
-        const s32 liFirstPartIndex = *lpiPartPoolIndex;
-        const u16 lu16ZoneId       = lpZoneData->GetZoneId();
+        PropEntityInstance* lpProp;                                                                      // DWARF :748
+        PropVolumeInstanceID lPropVolumeInstanceID;                                                      // :749
+        const PropTypeData* lpTypeData;                                                                  // :750
+        const PropInstanceData* lpInstanceData;                                                          // :751
+        s32 liZoneId        = lpZoneData->GetZoneId();                                                   // :752
+        s32 liPoolIndex     = *lpiInOutPoolIndex;                                                        // :755
+        s32 liPartPoolIndex = *lpiInOutPartPoolIndex;                                                    // :756
 
-        const PropInstanceData& lrInstanceData = lpZoneData->GetInstances()[liZoneDataPropIndex];
-        const PropTypeData* lpTypeData = lpTypes->GetType(lrInstanceData.GetTypeID());
+        lpInstanceData = &lpZoneData->GetInstances()[liZoneDataIndex];                                   // :759
+        lpTypeData     = lpTypes->GetType(lpInstanceData->GetTypeID());                                  // :760
 
-        PropVolumeInstanceID lVolumeInstanceID;
-        lVolumeInstanceID.SetEntityIndex(static_cast<u16>(liPropPoolIndex));
-
-        CGS_ASSERT_AT(liZoneDataPropIndex < static_cast<s32>(KU_MAX_PROP_INSTANCES_PER_ZONE),
+        lPropVolumeInstanceID.SetEntityIndex(static_cast<u16>(liPoolIndex));
+        CGS_ASSERT_AT(liZoneDataIndex < static_cast<s32>(KU_MAX_PROP_INSTANCES_PER_ZONE),
                    "liZoneDataIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PROP_INSTANCES_PER_ZONE )", CGS_ARTIST_FILE, 823);
 
-        // ---- debug-only cell validation ------------------------------------------------
-        // Map the prop's world XZ to its grid cell and prove the zone's cell table agrees
-        // that this instance index belongs to that cell. Pure tripwires: no state changes.
-        {
-            const Vector3& lPropPosition = lrInstanceData.GetWorldTransform().Pos();
-            const PropCellId lCellId =
-                lpZoneData->GetCellId(lPropPosition.GetX().GetFloat(), lPropPosition.GetZ().GetFloat());
-            CGS_ASSERT_AT(lCellId.IsValid(), "lCellId.IsValid()", CGS_ARTIST_FILE, 828);
+        // The zone's cell table must agree that this instance belongs to the cell it stands in.
+        PropCellId lCellId = lpZoneData->GetCellId(lpInstanceData->GetWorldTransform().Pos().GetX(),     // :771
+                                                   lpInstanceData->GetWorldTransform().Pos().GetZ());
+        CGS_ASSERT_AT(lCellId.IsValid(), "lCellId.IsValid()", CGS_ARTIST_FILE, 828);
 
-            bool lbFoundCell = false;
-            const s32 liNumCells = lpZoneData->GetNumCells();
-            for (s32 liCellIndex = 0; liCellIndex < liNumCells; ++liCellIndex)
+        bool lbFoundCell = false;                                                                        // :773
+        for (s32 liCellIndex = 0; liCellIndex < lpZoneData->GetNumCells(); ++liCellIndex)                // :774
+        {
+            if (lpZoneData->GetCellData(liCellIndex)->GetId() == lCellId)
             {
-                const PropCellData& lrCell = *lpZoneData->GetCellData(liCellIndex);
-                if (lrCell.GetId() == lCellId)
+                lbFoundCell = true;
+                s32 liStartIndex = lpZoneData->GetCellData(liCellIndex)->GetStartIndex();                // :779
+                s32 liEndIndex   = liStartIndex + lpZoneData->GetCellData(liCellIndex)->GetCount();      // :780
+                CGS_ASSERT_STREAM_AT(liZoneDataIndex < liEndIndex && liZoneDataIndex >= liStartIndex,    // :781
+                                     " Cellid: " << lCellId << " Prop pos: " << lpInstanceData->GetWorldTransform().Pos() << "\n",
+                                     CGS_ARTIST_FILE, 841);
+            }
+        }
+        CGS_ASSERT_AT(lbFoundCell, "lbFoundCell", CGS_ARTIST_FILE, 844);
+
+        lpProp = &maProps[liPoolIndex];                                                                  // :791
+        lpProp->Construct();
+
+        s32 liRotationIndex = -1;                                                                        // :796
+        if (lpInstanceData->IsAnimated())
+        {
+            liRotationIndex = mUsedRotationParams.GetFirstZeroBit();                                     // :801
+            if (liRotationIndex != -1)                                                                   // :805
+            {
+                mUsedRotationParams.SetBit(liRotationIndex);
+                maRotationParams[liRotationIndex].miPropIndex = static_cast<s16>(liPoolIndex);
+                maRotationParams[liRotationIndex].mnRotSpeed  = lpInstanceData->GetRotVelocity();
+                maRotationParams[liRotationIndex].muMaxAngle  = lpInstanceData->GetMaxAngle();
+                maRotationParams[liRotationIndex].muMinAngle  = lpInstanceData->GetMinAngle();
+            }
+        }
+
+        PropEntityID lEntityId;                                                                          // :815
+        lEntityId.Set(liPoolIndex, 0);
+        lpProp->InitialiseFromData(lpInstanceData, lpTypeData, lEntityId, liZoneId, liRotationIndex);    // :818
+
+        bool lbAddToScene = true;                                                                        // :821
+        BrnPhysics::Props::eRespawnType leRespawnType = lpZoneData->GetRespawnTypeForProp(liZoneDataIndex);   // :822
+        switch (leRespawnType)
+        {
+        case BrnPhysics::Props::E_RESPAWN:
+            maDontRespawnProps.UnSetBit(liPoolIndex);                                                    // :827
+            maRespawnDifferentProps.UnSetBit(liPoolIndex);
+            break;
+
+        case BrnPhysics::Props::E_RESPAWN_CHANGED:
+            {
+                maRespawnDifferentProps.SetBit(liPoolIndex);                                             // :834
+                maDontRespawnProps.UnSetBit(liPoolIndex);
+
+                const PropTypeData* lpAlternativeTypeData = lpTypes->GetType(lpInstanceData->GetAlternativeType());   // :837
+                CGS_ASSERT_AT(lpAlternativeTypeData != 0, "lpAlternativeTypeData != NULL", CGS_ARTIST_FILE, 894);
+                CGS_ASSERT_AT(lpTypeData != lpAlternativeTypeData, "lpTypeData != lpAlternativeTypeData", CGS_ARTIST_FILE, 895);
+
+                // The hit record of the replay frame while a replay runs, the live one otherwise (0x822F3654..0x822F3688).
+                if (!lbReplayActive ? HasPropBeenHit(liZoneId, liZoneDataIndex)                          // :841
+                                    : lpSerialiser->GetStaticLayout()->mLiveFrame.WasPropPreviouslyHit(liZoneId, liZoneDataIndex))
                 {
-                    lbFoundCell = true;
-                    const s32 liCellStart = lrCell.GetStartIndex();
-                    const s32 liCellEnd   = liCellStart + lrCell.GetCount();
-                    if (liZoneDataPropIndex < liCellStart || liZoneDataPropIndex >= liCellEnd)
+                    lpTypeData = lpAlternativeTypeData;
+                    lpProp->SetTypeId(static_cast<u16>(lpInstanceData->GetAlternativeType()));
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)                                // :845
                     {
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                                   CgsDev::Assert::giMessageBufferSize);
-                        lMessage << " Cellid: " << lCellId << " Prop pos: ";
-                        lMessage.AppendFormat("(%f, %f, %f)",
-                            lPropPosition.GetX().GetFloat(), lPropPosition.GetY().GetFloat(),
-                            lPropPosition.GetZ().GetFloat());
-                        lMessage << "\n";
-                        CgsDev::Assert::FireAssert(lMessage.GetBuffer(),
-                            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 0x349));
-                        CgsDev::Assert::EndAssert();
+                        *CgsDev::Log::gpDebugPrint << "Prop: " << liZoneDataIndex << "(instance index) in zone: "
+                                                   << static_cast<s32>(lpZoneData->GetZoneId())
+                                                   << " has been previously hit. Respawning changed. Instance id: "
+                                                   << lpInstanceData->GetInstanceID() << "\n";
                     }
                 }
             }
-            CGS_ASSERT_AT(lbFoundCell, "lbFoundCell", CGS_ARTIST_FILE, 844);
-        }
+            break;
 
-        // ---- claim the prop pool slot --------------------------------------------------
-        PropEntityInstance* lpProp = &maProps[liPropPoolIndex];
-        lpProp->Construct();
-
-        // ---- claim an animated-rotation parameter slot, if this prop rotates -----------
-        s32 liRotationParamsIndex = -1;
-        if (lrInstanceData.IsAnimated())
-        {
-            liRotationParamsIndex = mUsedRotationParams.GetFirstZeroBit();
-            if (liRotationParamsIndex != -1 &&
-                static_cast<u32>(liRotationParamsIndex) < KU_MAX_ROTATION_PARAMS)
-            {
-                mUsedRotationParams.SetBit(static_cast<u32>(liRotationParamsIndex));
-
-                PropEntityRotationParams& lrRotationParams = maRotationParams[liRotationParamsIndex];
-                lrRotationParams.miPropIndex = static_cast<s16>(liPropPoolIndex);
-                lrRotationParams.mnRotSpeed  = lrInstanceData.GetRotVelocity();
-                lrRotationParams.muMaxAngle  = lrInstanceData.GetMaxAngle();
-                lrRotationParams.muMinAngle  = lrInstanceData.GetMinAngle();
-            }
-            else
-            {
-                // The pool is full (GetFirstZeroBit == -1, or the bit index ran past the
-                // 100-slot capacity): the prop loads without animation.
-                liRotationParamsIndex = -1;
-            }
-        }
-
-        // ---- initialise the instance ---------------------------------------------------
-        CGS_ASSERT_AT(static_cast<u32>(liPropPoolIndex) < (1u << PropEntityID::KU_NUM_BITS_FOR_ENTITY_NUM),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 116);
-
-        PropEntityID lPropEntityId;
-        lPropEntityId.mEntityId =
-            (static_cast<u32>(E_ENTITYTYPE_PROP) << PropEntityID::KU_OWNER_BASE)
-            | (static_cast<u32>(liPropPoolIndex) << PropEntityID::KU_ENTITY_INDEX_BASE);
-
-        lpProp->InitialiseFromData(&lrInstanceData, lpTypeData, lPropEntityId,
-                                   lu16ZoneId, liRotationParamsIndex);
-
-        // ---- respawn classification ----------------------------------------------------
-        bool lbLoadProp = true;
-        const BrnPhysics::Props::eRespawnType leRespawnType =
-            lpZoneData->GetRespawnTypeForProp(liZoneDataPropIndex);
-
-        if (leRespawnType == BrnPhysics::Props::E_RESPAWN)
-        {
-            // Ordinary prop: it respawns intact, so neither respawn bit is set.
-            maDontRespawnProps.UnSetBit(static_cast<u32>(liPropPoolIndex));
-            maRespawnDifferentProps.UnSetBit(static_cast<u32>(liPropPoolIndex));
-        }
-        else if (leRespawnType == BrnPhysics::Props::E_DONT_RESPAWN)
-        {
-            CGS_ASSERT_AT(liZoneDataPropIndex < static_cast<s32>(KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE)
-                       || !HasPropBeenHit(lu16ZoneId, static_cast<u32>(liZoneDataPropIndex)),
+        case BrnPhysics::Props::E_DONT_RESPAWN:
+            CGS_ASSERT_AT(liZoneDataIndex < static_cast<s32>(KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE)       // :853
+                       || !HasPropBeenHit(liZoneId, liZoneDataIndex),
                        "liZoneDataIndex < static_cast< int32_t > ( BrnPhysics::Props::"
                        "KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE ) || !HasPropBeenHit( liZoneId, liZoneDataIndex )", CGS_ARTIST_FILE, 919);
+            maRespawnDifferentProps.UnSetBit(liPoolIndex);                                               // :854
+            maDontRespawnProps.SetBit(liPoolIndex);
 
-            maRespawnDifferentProps.UnSetBit(static_cast<u32>(liPropPoolIndex));
-            maDontRespawnProps.SetBit(static_cast<u32>(liPropPoolIndex));
-
-            // A prop that has already been hit and must not respawn is simply not loaded.
-            const bool lbPreviouslyHit = lbReplayActive
-                ? lpSerialiser->GetStaticLayout()->mLiveFrame.WasPropPreviouslyHit(
-                      lu16ZoneId, static_cast<u32>(liZoneDataPropIndex))
-                : HasPropBeenHit(lu16ZoneId, static_cast<u32>(liZoneDataPropIndex));
-            if (lbPreviouslyHit)
+            if (!lbReplayActive ? HasPropBeenHit(liZoneId, liZoneDataIndex)                              // :857
+                                : lpSerialiser->GetStaticLayout()->mLiveFrame.WasPropPreviouslyHit(liZoneId, liZoneDataIndex))
             {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)                                    // :859
                 {
-                    *CgsDev::Log::gpDebugPrint << "Prop: " << liZoneDataPropIndex << " in zone: "
-                        << static_cast<s32>(lu16ZoneId) << " has been previously hit. Not respawning. Instance id: "
-                        << lrInstanceData.GetInstanceID() << "\n";
+                    *CgsDev::Log::gpDebugPrint << "Prop: " << liZoneDataIndex << " in zone: "
+                                               << static_cast<s32>(lpZoneData->GetZoneId())
+                                               << " has been previously hit. Not respawning. Instance id: "
+                                               << lpInstanceData->GetInstanceID() << "\n";
                 }
-                lbLoadProp = false;
+                lbAddToScene = false;
             }
-        }
-        else if (leRespawnType == BrnPhysics::Props::E_RESPAWN_CHANGED)
-        {
-            maRespawnDifferentProps.SetBit(static_cast<u32>(liPropPoolIndex));
-            maDontRespawnProps.UnSetBit(static_cast<u32>(liPropPoolIndex));
+            break;
 
-            const PropTypeData* lpAlternativeTypeData = lpTypes->GetType(lrInstanceData.GetAlternativeType());
-            CGS_ASSERT_AT(lpAlternativeTypeData != 0, "lpAlternativeTypeData != NULL", CGS_ARTIST_FILE, 894);
-            CGS_ASSERT_AT(lpTypeData != lpAlternativeTypeData, "lpTypeData != lpAlternativeTypeData", CGS_ARTIST_FILE, 895);
-
-            const bool lbPreviouslyHit = lbReplayActive
-                ? lpSerialiser->GetStaticLayout()->mLiveFrame.WasPropPreviouslyHit(
-                      lu16ZoneId, static_cast<u32>(liZoneDataPropIndex))
-                : HasPropBeenHit(lu16ZoneId, static_cast<u32>(liZoneDataPropIndex));
-            if (lbPreviouslyHit)
-            {
-                // Respawn as the wreck/alternative variant instead. The X360 stores the
-                // record's alternative type as a HALFWORD into the instance's type id
-                // (`lhz r11,0x48(rec); sth r11,0x44(prop)`) -- a 32-bit store would clobber
-                // mu16ZoneIndex, which InitialiseFromData has already written.
-                lpTypeData = lpAlternativeTypeData;
-                lpProp->muTypeId = static_cast<u16>(lrInstanceData.GetAlternativeType());
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint << "Prop: " << liZoneDataPropIndex
-                        << "(instance index) in zone: " << static_cast<s32>(lu16ZoneId)
-                        << " has been previously hit. Respawning changed. Instance id: "
-                        << lrInstanceData.GetInstanceID() << "\n";
-                }
-            }
-        }
-        else
-        {
-            CGS_FAIL_AT("Shouldn't get here", CGS_ARTIST_FILE, 945);
+        default:
+            CGS_FAIL_AT("Shouldn't get here", CGS_ARTIST_FILE, 945);                                     // :868
+            break;
         }
 
-        // ---- build this prop's part instances ------------------------------------------
-        const s32 liLastPartIndex = liFirstPartIndex + static_cast<s32>(lpTypeData->GetNumberOfParts());
-        lpProp->mu16PartsIndex = static_cast<u16>(liFirstPartIndex);
+        lpProp->SetIndexOfParts(liPartPoolIndex);
+
+        PropPartEntityInstance* lpPart;                                                                  // :874
+        s32 liNumParts       = lpTypeData->GetNumberOfParts();                                           // :875
+        s32 liFirstPartIndex = liPartPoolIndex;                                                          // :876
+        s32 liEndOfParts     = liNumParts + liFirstPartIndex;                                            // :877
         CGS_ASSERT_AT(liFirstPartIndex != -1, "liFirstPartIndex != -1", CGS_ARTIST_FILE, 956);
 
-        s32 liPartPoolIndex = liFirstPartIndex;
-        while (liPartPoolIndex < liLastPartIndex)
+        for (; liPartPoolIndex < liEndOfParts; ++liPartPoolIndex)                                        // :880
         {
-            PropPartEntityInstance& lrPart = maParts[liPartPoolIndex];
-
-            lrPart.mWorldTransform.SetIdentity();
-            lrPart.muPartId        = static_cast<u16>(liPartPoolIndex - liFirstPartIndex);
-            lrPart.mu16ZoneIndex   = lu16ZoneId;
-            lrPart.muTypeId        = lpProp->muTypeId;
-            lrPart.mbPhysical      = false;
-
-            ++liPartPoolIndex;
-        }
-
-        const __vector4 lvDelta = __vsubfp(lPlayerPosition.mV, lpProp->mWorldTransform.Pos().mV);
-        const VecFloat lvBoundingRadius(lpTypeData->GetBoundingRadius());
-        const __vector4 lvExclusionRadius = __vaddfp(KVF_MIN_DIST_FROM_PLAYER.mV, lvBoundingRadius.mV);
-        unsigned int luCompare;
-        __vcmpgtfpR(__vmulfp(lvExclusionRadius, lvExclusionRadius), __vmsum3fp(lvDelta, lvDelta), &luCompare);
-        if ((luCompare & 0x80u) != 0 &&
-            !lpTypeData->IsTrafficLight() && !lpTypeData->IsOverheadSign())
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                const PropEntityID lEntityId = lVolumeInstanceID.GetPropEntityID();
-                *CgsDev::Log::gpDebugPrint << "Not loading prop because its too close to player "
-                    << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lEntityId.mEntityId) << "\n";
+                uintptr_t luAddress = reinterpret_cast<uintptr_t>(&maParts[liPartPoolIndex]);            // :882
+                __dcbz128(128, reinterpret_cast<void*>(luAddress));
             }
-            lbLoadProp = false;
+
+            lpPart = &maParts[liPartPoolIndex];
+            lpPart->Construct();
+            lpPart->muPartId      = static_cast<u16>(liPartPoolIndex - liFirstPartIndex);
+            lpPart->muTypeId      = lpProp->muTypeId;
+            lpPart->mbPhysical    = false;
+            lpPart->mu16ZoneIndex = static_cast<u16>(liZoneId);
         }
 
-        // ---- publish to the scene ------------------------------------------------------
-        if (lbLoadProp)
+        // Nothing is dropped on top of the player, except traffic lights and overhead signs.
+        VecFloat lvfDistanceToPlayerSquared = rw::math::vpu::MagnitudeSquared(lPlayerPosition - lpProp->GetWorldTransform().Pos());   // :896
+        VecFloat lvfMinDistance = KVF_MIN_DIST_FROM_PLAYER + lpTypeData->GetBoundingRadius();            // :897
+        bool lbCloseToPlayer = lvfDistanceToPlayerSquared < lvfMinDistance * lvfMinDistance;             // :898
+        if (lbCloseToPlayer && !lpTypeData->IsTrafficLight() && !lpTypeData->IsOverheadSign())           // :903
         {
-            const u16 lu16PropZoneId = lpProp->mu16ZoneIndex;
-            const s32 liPropIndexInZone =
-                static_cast<s32>(lVolumeInstanceID.GetEntityIndex()) - mauStartIndexOfZone[lu16PropZoneId];
-            CGS_ASSERT_AT(liPropIndexInZone >= 0, "liPropIndexInZone >= 0", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 234);
-
-            mCellManager.AddPropToScene(lpProp, lpTypeData, lVolumeInstanceID, lpScene,
-                                        lpSerialiser, lu16PropZoneId, liPropIndexInZone);
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)                                        // :905
+            {
+                *CgsDev::Log::gpDebugPrint << "Not loading prop because its too close to player "
+                                           << CgsDev::E_PRINTMODE_HEXONCE << lEntityId.GetValue() << "\n";
+            }
+            lbAddToScene = false;
         }
 
-        // A traffic light that loads while its knocked-down state is pending needs a
-        // restore request; SendTrafficLightRestoreEvents drains this list next frame.
-        if (lpTypeData->IsTrafficLight())
+        if (lbAddToScene)                                                                                // :910
         {
-            mauTrafficLightsToRestore.Append(lpProp->muInstanceID);
+            AddPropToScene(lpProp, lpTypeData, lPropVolumeInstanceID, lpSceneInput, lpSerialiser);
         }
 
-        // ---- advance the caller's pool cursors -----------------------------------------
-        *lpiPropPoolIndex = liPropPoolIndex + 1;
-        *lpiPartPoolIndex = liPartPoolIndex;
+        if (lpTypeData->IsTrafficLight())                                                                // :916
+        {
+            mauTrafficLightsToRestore.Append(lpProp->GetInstanceID());
+        }
+
+        *lpiInOutPoolIndex     = liPoolIndex + 1;                                                        // :924
+        *lpiInOutPartPoolIndex = liPartPoolIndex;
     }
 
     // ========================================================================

@@ -88,6 +88,12 @@ namespace Props
         return muNumberOfPropModels;
     }
 
+    // ARTIST folds the body at 0x8295F4A0 (called by PropEntityModule::PreSceneUpdate 0x8230B25C / 0x8230B368).
+    u32 PropGraphicsList::GetZoneNumber() const
+    {
+        return muZoneNumber;
+    }
+
     // The const overload at DecFIGS 0x805D30 asserts on line 314, as does ARTIST
     // 0x826756C0. Both GetImportPointer callers use this accessor.
     const PropPartGraphics* PropGraphicsList::GetPartGraphics(u32 luIndex) const

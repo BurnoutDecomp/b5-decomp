@@ -359,6 +359,7 @@ namespace GameDataIO
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_PHYSICS, lbFailFlag);
             mPropInstancesHandle = lrHandle;
         }
+        s32 GetZoneId() const { return GetZoneIdFromPropInstancesId(GetGameDataId()); }
         const CgsResource::ResourceHandle& GetPropInstancesObjectHandle() const { return mPropInstancesHandle; }
         void SetPropInstancesObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mPropInstancesHandle = lrHandle; }
     private:
@@ -375,6 +376,7 @@ namespace GameDataIO
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
             mPropGraphicsListHandle = lrHandle;
         }
+        s32 GetZoneId() const { return GetZoneIdFromPropGraphicsId(GetGameDataId()); }
         const CgsResource::ResourceHandle& GetPropGraphicsListObjectHandle() const { return mPropGraphicsListHandle; }
         void SetPropGraphicsListObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mPropGraphicsListHandle = lrHandle; }
     private:

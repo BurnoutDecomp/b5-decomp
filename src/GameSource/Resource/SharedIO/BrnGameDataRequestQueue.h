@@ -190,6 +190,9 @@ namespace GameDataIO
         bool GetPropInstances(CgsModule::BaseEventReceiverQueue* lpReceiverQueue,
                               s32 liEventId, s32 liInstanceIndex, s32 liPoolId);
 
+        // DWARF BrnGameDataRequestQueue.h:1862 region, header-inline: PropEntityModule::PreSceneUpdate 0x8230A154..0x8230A19C.
+        bool GetPropGraphicsList(CgsModule::BaseEventReceiverQueue* lpReceiverQueue, s32 liEventId, s32 liZoneId);
+
         // Push a LoadGameDataEvent (type 26) requesting the prop physics data.
         // X360 0x82303DA0 (<1024>). meType == E_ASSETSET_PHYSICS, mId == baked id.
         bool LoadPropPhysics(CgsModule::BaseEventReceiverQueue* lpReceiverQueue,

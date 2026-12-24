@@ -106,7 +106,9 @@ namespace BrnWorld
         u16 GetZone() const;
         u32 GetTypeId() const;
         u32 GetInstanceID() const;
+        void SetTypeId(u16 luTypeId)           { muTypeId = luTypeId; }                             // DWARF :110; inline at 0x822F36A4
         u16 GetFirstPartIndex() const;
+        void SetIndexOfParts(s32 liIndex)      { mu16PartsIndex = static_cast<u16>(liIndex); }      // DWARF :117; inline at 0x822F3A34
 
         const Matrix44Affine& GetWorldTransform() const;
         Matrix44Affine&       GetWorldTransform();
@@ -193,7 +195,14 @@ namespace BrnWorld
     struct CGS_ALIGN(16) PropPartEntityInstance
     {
     public:
-        void Construct();
+        // Inline in LoadProp (0x822F3AA8..0x822F3B6C), its only user; no build keeps a copy.
+        void Construct()
+        {
+            mWorldTransform.SetIdentity();
+            muTypeId      = 0;
+            mu16ZoneIndex = 0;
+            mbPhysical    = false;
+        }
         bool Prepare();
         bool Release();
         void Destruct();

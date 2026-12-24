@@ -73,6 +73,7 @@ namespace Props
 
         // DWARF BrnPropGraphicsList.h:133. Out of line (ARTIST calls it at 0x822DBFB4, folded with the other +8 word getters).
         u32 GetNumberOfPropModels() const;
+        u32 GetZoneNumber() const;                   // DWARF :118 of the dump; ARTIST calls the folded `lwz r3,4(r3)` 0x8295F4A0
 
         // Bounds-checked element accessors (non-gating tripwire asserts).
         PropGraphics*     GetPropGraphics(u32 luIndex);

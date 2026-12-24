@@ -242,6 +242,15 @@ namespace GameDataIO
         return mRequestQueue.AddEvent(lEvent, 49);
     }
 
+    // -------- GetPropGraphicsList (inlined at 0x8230A154..0x8230A19C, <1024>): pool 3, type 49 --------
+    template <s32 N>
+    inline bool RequestInterface<N>::GetPropGraphicsList(CgsModule::BaseEventReceiverQueue* lpReceiverQueue, s32 liEventId, s32 liZoneId)
+    {
+        GetGameDataEvent lRequest;                                                  // DWARF :1862
+        lRequest.Construct(lpReceiverQueue, liEventId, 3, MakePropGraphicsListId(liZoneId), E_ASSETSET_GRAPHICS, false);
+        return mRequestQueue.AddEvent(lRequest, 49);
+    }
+
     // -------- LoadPropPhysics @ 0x82303DA0 (<1024>) --------
     // ASM: v5[0] = liEventId (a3), v5[1] = lpReceiverQueue (a2), v5[2] = liPoolId (a4);
     // id, meType(1, PHYSICS), 0; type 0x1A == 26; event LoadGameDataEvent.

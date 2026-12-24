@@ -22,9 +22,6 @@
 // All member reads are BY NAME; offsets quoted in CgsModel.h match the asm
 // (lbz 0x10/0x12, lwz 0/4/8 of `this`).
 
-#ifndef CGS_ARTIST_CGSMODEL_RELATIVE_HEADER
-#define CGS_ARTIST_CGSMODEL_RELATIVE_HEADER "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
-#endif
 #define CGS_ARTIST_CGSMODEL_CPP "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"
 
 namespace CgsGraphics
@@ -39,18 +36,6 @@ namespace CgsGraphics
                 return true;
         }
         return false;
-    }
-
-    // GetLodDistance @ 0x822A0C00
-    //   lbz   r11, 0x12(this) ; cmplw luLodIndex, r11 ; assert luLodIndex < mu8NumStates
-    //   lwz   r11, 8(this) ; slwi r10, luLodIndex, 2 ; lfsx f1, r10, r11
-    //     -> mpfLodDistances[luLodIndex]  (single-precision load; returned in f1)
-    f32 Model::GetLodDistance(u32 luLodIndex) const
-    {
-        CGS_ASSERT_AT(luLodIndex < mu8NumStates,
-            "Invalid LOD index", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 367 /* ARTIST 0x822A0C30 */);
-
-        return mpfLodDistances[luLodIndex];
     }
 
     // GetNumLods / GetNumRenderables / GetVersionNumber (CgsModel.h:182 / :189 / :213) are header-inline
@@ -459,5 +444,4 @@ namespace ModelInstanceCollector
 
 #undef CGS_ARTIST_CGSMODEL_FILE
 #undef CGS_ARTIST_CGSMODEL_H_RELATIVE
-#undef CGS_ARTIST_CGSMODEL_RELATIVE_HEADER
 #undef CGS_ARTIST_CGSMODEL_CPP

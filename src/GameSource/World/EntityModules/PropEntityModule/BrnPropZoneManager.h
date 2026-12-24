@@ -261,6 +261,9 @@ namespace BrnWorld
         // straight into the PropCellManager call, whose r8 is the PropEntitySerialiser the
         // cell manager hands to SetPropAddedToScene). RemovePropFromSim does NOT -- it takes
         // only r4..r7 and derives the prop-input interface from lpOutput.
+        // DWARF :186, body BrnPropZoneManager.cpp:226. ARTIST keeps no copy: expanded in LoadProp (0x822F3CF8..0x822F3D6C).
+        void AddPropToScene(PropEntityInstance* lpProp, const PropTypeData* lpType, PropVolumeInstanceID lPropVolumeInstanceID,
+                            InSceneUpdateInterface* lpSceneInput, BrnReplays::PropEntitySerialiser* lpSerialiser);
         void AddPropPartsToScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
                                  PropVolumeInstanceID lVolumeInstanceID, InSceneUpdateInterface* lpScene,
                                  BrnReplays::PropEntitySerialiser* lpSerialiser); // 0x822F06A0
@@ -508,9 +511,9 @@ namespace BrnWorld
         //                                    HasPropBeenHit)
         //     slot10 stk lpSerialiser       (`lwz r3, arg_64` -> GetStaticLayout, and the
         //                                    r8 of PropCellManager::AddPropToScene)
-        void LoadProp(s32* lpiPropPoolIndex, s32* lpiPartPoolIndex, s32 liZoneDataPropIndex,
+        void LoadProp(s32* lpiInOutPoolIndex, s32* lpiInOutPartPoolIndex, s32 liZoneDataIndex,
                       const PropZoneData* lpZoneData, const PropPhysicsDataHeader* lpTypes,
-                      Vector3 lPlayerPosition, InSceneUpdateInterface* lpScene,
+                      Vector3 lPlayerPosition, InSceneUpdateInterface* lpSceneInput,
                       bool lbReplayActive, BrnReplays::PropEntitySerialiser* lpSerialiser);
 
     private:

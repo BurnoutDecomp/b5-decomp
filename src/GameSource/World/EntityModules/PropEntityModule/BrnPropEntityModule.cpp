@@ -46,6 +46,8 @@
 #include "GameSource/Resource/SharedIO/BrnGameDataEvents.h"              // LoadGameDataEvent (the reply)
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"        // PropPhysicsDataHeader
 #include "SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h"          // PropTypeData / PropPartTypeData
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"                 // rw::collision::Volume
+#include "vendor/renderware/collision/AABBox.hpp"                       // rw::collision::AABBox
 #include "SharedClasses/Physics/Props/BrnPropGraphicsList.h"             // PropGraphicsList
 
 #include <cstddef>   // offsetof (the _AssertLayout pins)
@@ -216,145 +218,90 @@ namespace BrnWorld
     // ========================================================================
     // PropEntityModule::Construct   @ 0x822FA068   (308 insns)
     // ------------------------------------------------------------------------
-    // Store-for-store from the asm. Reading order follows the asm's, which is also the
-    // only order that explains the register reuse (r26 = &mabLoadedWorldGraphics is set up
-    // early and re-used for the second clear near the end -- both clears are reproduced,
-    // see the note at the second one).
+    // Statement order from the PS3 line table (:78..:178); ARTIST adds the replay state.
     // ========================================================================
     void PropEntityModule::Construct()
     {
         CgsModule::ModuleSingleBuffered::Construct();
 
-        mePrepareStage  = E_PREPARESTAGE_START;    // stw  0 @0x228
-        meReleaseStage  = E_RELEASESTAGE_DONE;     // stw  2 @0x22C
-        meStreamingMode = E_STREAM;                // stwx 0 @0xD3200
-        mbStreamingSettled = false;                // stbx 0 @0xD3204
+        mePrepareStage  = E_PREPARESTAGE_START;                                                          // :78
+        meReleaseStage  = E_RELEASESTAGE_DONE;
+        meStreamingMode = E_STREAM;
+        mbStreamingSettled = false;
 
-        mDebugComponent.Construct(this);
+        mDebugComponent.Construct(this);                                                                 // :84
+        mbUseOverrides           = false;
+        mfOverrideLeanThreshold  = 0.0f;
+        mfOverrideMoveThreshold  = 0.0f;
+        mfOverrideSmashThreshold = 0.0f;
 
-        mbUseOverrides           = false;          // stbx  0   @0xCD960
-        mfOverrideMoveThreshold  = 0.0f;           // stfsx 0.0 @0xCD968
-        mfOverrideSmashThreshold = 0.0f;           // stfsx 0.0 @0xCD96C
-        mfOverrideLeanThreshold  = 0.0f;           // stfsx 0.0 @0xCD964  (asm stores it last)
-
-        mZoneManager.Construct();
-
-        // Each of these is one count-word store in the asm -- the container's Clear()
-        // folded inline (Set/Array both store {elements[N], u32 count}, so the count word
-        // is at +128 / +60 / +120 from the container base, which is exactly 0xCDE64 /
-        // 0xCDEA4 / 0xCDF20).
+        mZoneManager.Construct();                                                                        // :91
         maRecentlyBrokenProps.Clear();
         maRecentlyRecycledProps.Clear();
         maRecentlyRecycledParts.Clear();
-
-        // EventReceiverQueue<1024,16>::Construct: bind the embedded buffer (this+0x18),
-        // capacity 1024 (@+0x10), alignment 16 (@+0x14), then Clear().
         mReceiverQueue.Construct();
-
-        // ⭐ UNPARKED 2026-08-18 (wave Q keystone). The X360 clears mVisibleOverheadSigns'
-        // live count here (`stwx r29, r31, 0xD21B0`). The park said its DWARF type
-        // GuiOverheadSignInfoEvent::VisibleOverheadSignArray "has no committed home" -- it
-        // does (DWARF BrnGuiEventTypeDefs.h:1001 == Array<BrnGui::OverheadSignScore,32>, and
-        // the element is committed at GameSource/Gui/BrnGuiEventTypeDefs.h:155), so the member
-        // is now that array and 0xD21B0 IS its count word. This line is that store, by name.
-        mVisibleOverheadSigns.Clear();
-
-        mLoadedZones.Clear();                      // stwx 0 @0xD339C (the Set's count word)
-        miFramesUntilUpdateVisibleSigns = 1;       // stwx 1 @0xD21C0
-        mabLoadedWorldGraphics.UnSetAll();         // 8 x std 0 @0xD33A0
-
+        mVisibleOverheadSigns.Construct();
+        mLoadedZones.Construct();
+        miFramesUntilUpdateVisibleSigns = 1;                                                             // :100
+        mabLoadedWorldGraphics.Construct();                                                              // :103
         mPropEntitySerialiser.Construct();
+        mu8PlayerIndex = 0;                                                                              // :105
 
-        mu8PlayerIndex = 0;                        // stbx 0 @0xD3210
-
-        // ARTIST passes the persistent NULLResourcePtr handle at +0x14 for each slot.
-        for (u32 luZone = 0; luZone < KU_MAX_ZONES; ++luZone)
+        for (u32 luIndex = 0; luIndex < KU_MAX_ZONES; ++luIndex)                                         // :107
         {
-            mapGraphicsLists[luZone] = CgsResource::NULLResourcePtr;
+            mapGraphicsLists[luIndex] = CgsResource::NULLResourcePtr;
         }
 
-        // 8 x `stvx128 v0(zero)` over 0xD3230..0xD32A0 -- one 16-byte lane per car slot.
-        for (u32 luCar = 0; luCar < 8; ++luCar)
+        for (s32 liRaceCarIndex = 0; liRaceCarIndex < 8; ++liRaceCarIndex)                               // :113
         {
-            maRaceCarVelocity[luCar].SetZero();
+            maRaceCarVelocity[liRaceCarIndex].SetZero();
         }
 
-        muNumberOfLoadedZones = 0;                 // stwx 0 @0xD320C
-
-        mabWaitingForGraphics.UnSetAll();          // 8 x std 0 @0xD32B0
-        mabWaitingForInstances.UnSetAll();         // 8 x std 0 @0xD32F0
-        // NOT a transcription slip: the asm clears 0xD33A0 TWICE -- once through r26 at
-        // 0x822FA17C and again through the same register at 0x822FA290. Two separate
-        // source statements the compiler did not merge; both are reproduced.
+        muNumberOfLoadedZones = 0;                                                                       // :118
+        mabWaitingForGraphics.UnSetAll();
+        mabWaitingForInstances.UnSetAll();
         mabLoadedWorldGraphics.UnSetAll();
 
-        miReplayState          = 0;                // stwx 0 @0xD3330
-        mbInReplay             = false;            // stbx 0 @0xD3334
-        muReplayPropsInScene   = 0;                // stwx 0 @0xD3338
-        muReplayPartsInScene   = 0;                // stwx 0 @0xD333C
+        miReplayState          = 0;
+        mbInReplay             = false;
+        muReplayPropsInScene   = 0;
+        muReplayPartsInScene   = 0;
 
-        mbEasySmashProps       = false;            // stbx 0 @0xD3341
-        mbResetPropPosition    = false;            // stbx 0 @0xD3346
-        mbAllowPropProgression = true;             // stbx 1 @0xD3342  (the only `true`)
-        mbPlayerCrashing       = false;            // stbx 0 @0xD3343
-        mbResourceSystemStalled= false;            // stbx 0 @0xD3345
-        mbDrawBoundingSpheres  = false;            // stb  0 @0xD334C
-        mbPlayerWasJustReset   = false;            // stbx 0 @0xCDDE0
-        mbOverrideLod          = false;            // stb  0 @0xD3347
-        miLodOverrideValue     = 0;                // stw  0 @0xD3348
-        mbOverrideLodDistances = false;            // stb  0 @0xD334D
-        mbPlayerWrecked        = false;            // stbx 0 @0xD3344
-        mbCurrentlyOnline      = false;            // stbx 0 @0xD3340
+        mbEasySmashProps       = false;                                                                  // :126
+        mbResetPropPosition    = false;
+        mbDrawBoundingSpheres  = false;                                                                  // :129
+        mbOverrideLod          = false;
+        miLodOverrideValue     = 0;
+        mbOverrideLodDistances = false;
+        mbAllowPropProgression = true;                                                                   // :134
+        mbPlayerCrashing       = false;
+        mbResourceSystemStalled= false;
+        mbPlayerWasJustReset   = false;
+        mbPlayerWrecked        = false;
+        mbCurrentlyOnline      = false;
 
-        // `mauOverrideLodDistances[i] = 100 * (i + 1)` -- the loop's address math is
-        // `(i + 0x34CD4) * 4`, i.e. 0xD3350 + i*4, and the trip count is the sign-extended
-        // byte counter compared against KI_NUM_LODS.
-        for (s8 li8Lod = 0; li8Lod < KI_NUM_LODS; ++li8Lod)
+        s8 luLodNo;                                                                                      // :142
+        for (luLodNo = 0; luLodNo < KI_NUM_LODS; ++luLodNo)
         {
-            mauOverrideLodDistances[li8Lod] = 100 * (li8Lod + 1);
+            mauOverrideLodDistances[luLodNo] = 100 * (luLodNo + 1);
         }
 
-        // ARTIST @0x822FA38C..0x822FA52C: the original module-level controls.
-        // sub_8282E400/8282E3B8/8282F910 are the DebugInterface bool/int/range wrappers.
+        CgsDev::DebugInterface lDebugInterface;                                                          // :151
+        lDebugInterface.RegisterVariable(&mbDrawBoundingSpheres, "World", "Draw prop bounding spheres");
+        lDebugInterface.RegisterVariable(&mbOverrideLod, "World/LODs", "Override Prop LOD");
+        lDebugInterface.RegisterVariable(&miLodOverrideValue, "World/LODs", "Prop LOD number");
+        lDebugInterface.SetRange(&miLodOverrideValue, 0, 15);
+        lDebugInterface.RegisterVariable(&mbOverrideLodDistances, "World/LODs", "OverridePropDistances");
+        lDebugInterface.RegisterVariable(&mauOverrideLodDistances[0], "World/LODs", "PropLOD0Distance");
+        lDebugInterface.RegisterVariable(&mauOverrideLodDistances[1], "World/LODs", "PropLOD1Distance");
+        lDebugInterface.RegisterVariable(&mauOverrideLodDistances[2], "World/LODs", "PropLOD2Distance");
+        for (luLodNo = 0; luLodNo < KI_NUM_LODS; ++luLodNo)
         {
-            CgsDev::DebugInterface lDebugInterface;
-            lDebugInterface.RegisterVariable(&mbDrawBoundingSpheres, "World", "Draw prop bounding spheres");
-            lDebugInterface.RegisterVariable(&mbOverrideLod, "World/LODs", "Override Prop LOD");
-            lDebugInterface.RegisterVariable(&miLodOverrideValue, "World/LODs", "Prop LOD number");
-            lDebugInterface.SetRange(&miLodOverrideValue, 0, 15);
-            lDebugInterface.RegisterVariable(&mbOverrideLodDistances, "World/LODs", "OverridePropDistances");
-            static const char* const kapcDistances[KI_NUM_LODS] =
-                { "PropLOD0Distance", "PropLOD1Distance", "PropLOD2Distance" };
-            for (s32 liLod = 0; liLod < KI_NUM_LODS; ++liLod)
-            {
-                lDebugInterface.RegisterVariable(&mauOverrideLodDistances[liLod], "World/LODs", kapcDistances[liLod]);
-                lDebugInterface.SetRange(&mauOverrideLodDistances[liLod], 1, 10000);
-            }
+            lDebugInterface.SetRange(&mauOverrideLodDistances[luLodNo], 1, 10000);
         }
 
-        // ⭐ UNPARKED 2026-08-12 (conductor). `stb r21(1), 4(r31)` -- the one-byte flag at
-        // +4, set true right before the perf/debug tail -- is `mbIsNewModule`, and refusing
-        // to poke +4 blindly was the right call: the identity is already attested in the
-        // tree. CgsGuiViewModule.cpp:137 names it outright ("the guest tail store
-        // *(this+4) = 1 is CgsModule::mbIsNewModule = true -- NOT the prepare stage, whose
-        // stores go to +8: ModuleSingleBuffered::Prepare @0x8286E824 `li r11,2; stw r11,8(r31)`
-        // -- so +4 is the bool right after the vptr"), ModuleSingleBuffered's ctor clears it
-        // (CgsModuleSingleBuffered.cpp:10), and WorldEntityModule -- our sibling entity
-        // module -- sets it the same way (BrnWorldEntityModule.cpp:202).
-        //
-        // MEASURED CONSEQUENCE of leaving it unset: the first boot after this wave landed
-        // took 629 asserts and never left the BOOT phase. The very first was
-        //     "This is a new module type - can't lock/unlock etc etc"
-        //     (CgsModuleSingleBuffered.cpp:213)
-        //     PropEntityModule::Prepare -> ModuleSingleBuffered::Prepare
-        //                               -> CreateInputDataStructure
-        // -- exactly the dead-end the ViewModule comment predicts. PropEntityModule is a
-        // NEW-module type: its IO buffers arrive as arguments from WorldModule, so the base
-        // Prepare must skip every owned-buffer stage (each is gated on !mbIsNewModule) and
-        // fall through to DONE. Set BY NAME, not by offset.
-        mbIsNewModule = true;
-
-        miUpdatesSinceLastSimPause = 0;            // stwx 0 @0xD335C
+        miUpdatesSinceLastSimPause = 0;                                                                  // :174
+        mbIsNewModule = true;                                                                            // :178
     }
 
     // ========================================================================
@@ -519,91 +466,64 @@ namespace BrnWorld
     //      volume number runs continuously across both loops (the asm keeps one u8 counter,
     //      r24, live across them; the per-part loop has its OWN index r95 for the part's
     //      volume array but still bumps r24).
-    //
-    // The bulk of the 510 instructions is inline VMX assert scaffolding:
-    // `RwMath::IsValid(*lpVolume->GetRelativeTransform())` (four vcmpeqfp self-compares --
-    // a NaN test -- over the four transform rows) and a GetBBox degenerate-extent check.
-    // Both are DEV TRIPWIRES with no side effects. They are NOT reproduced here because
-    // rw::collision::Volume exposes neither GetRelativeTransform() nor the vtable GetBBox
-    // slot (`(*(*(volume + 64) + 4))(volume, volume, 1, &aabb)`) in the committed
-    // vendor headers; adding them is rwcollision's lane. Reported, not faked.
     // ========================================================================
-    void PropEntityModule::InitializePropPhysicsData(PropEntityIO::OutputBuffer_Prepare* lpOutputBuffer)
+    void PropEntityModule::InitializePropPhysicsData(PropEntityIO::OutputBuffer_Prepare* lpOutput)
     {
-        typedef BrnPhysics::Props::PropTypeData     PropTypeData;
-        typedef BrnPhysics::Props::PropPartTypeData PropPartTypeData;
+        typedef CgsSceneManager::SceneManagerIO::InSceneUpdateInterface SceneUpdateInterface;            // DWARF h:57
+        SceneUpdateInterface* lpSceneInput = lpOutput->GetSceneInputInterface();                         // :1011
+        const BrnPhysics::Props::PropTypeData* lpType;                                                   // :1012
+        PropVolumeID lVolumeId;                                                                          // :1014
+        const ::rw::collision::Volume* lpVolume;                                                         // :1015
+        u32 luIndex;                                                                                     // :1017
+        u32 luCollisionVolumeIndex;                                                                      // :1018
+        u32 luPartIndex;                                                                                 // :1020
+        u32 luPartVolumeIndex;                                                                           // :1021
+        const BrnPhysics::Props::PropPartTypeData* lpPartType;                                           // :1022
 
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene =
-            GetSceneInterface(lpOutputBuffer);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_CARS,  KU8_CULLING_GROUP_PROPS, 1);          // :1032
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_CARS,  KU8_CULLING_GROUP_PARTS, 1);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_PROPS, 0);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_PARTS, 0);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PARTS, KU8_CULLING_GROUP_PARTS, 0);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_WORLD, 1);
+        lpSceneInput->SetCullingGroupPair(KU8_CULLING_GROUP_PARTS, KU8_CULLING_GROUP_WORLD, 1);
 
-        lpScene->SetCullingGroupPair(KU8_CULLING_GROUP_CARS,  KU8_CULLING_GROUP_PROPS, 1);
-        lpScene->SetCullingGroupPair(KU8_CULLING_GROUP_CARS,  KU8_CULLING_GROUP_PARTS, 1);
-        lpScene->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_PROPS, 0);
-        lpScene->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_PARTS, 0);
-        lpScene->SetCullingGroupPair(KU8_CULLING_GROUP_PARTS, KU8_CULLING_GROUP_PARTS, 0);
-        lpScene->SetCullingGroupPair(KU8_CULLING_GROUP_PROPS, KU8_CULLING_GROUP_WORLD, 1);
-        lpScene->SetCullingGroupPair(KU8_CULLING_GROUP_PARTS, KU8_CULLING_GROUP_WORLD, 1);
-
-        // The local volume id. Its owner byte is seeded to E_ENTITYTYPE_PROP by
-        // PropVolumeID's default constructor (2026-08-12, prop-BOOT wave) -- exactly what the
-        // console emits here, `lis r11,3 ; std r11, 0x1A0+var_138(r1)` at 0x822DA8F4/0x822DA908,
-        // right after the seven SetCullingGroupPair calls. Set() below reads that
-        // PRE-EXISTING owner in its tripwire, so without the seed the first Set asserted.
-        PropVolumeID lVolumeId;
-
-        const PropPhysicsDataHeader* lpHeader = mpPropPhysicsDataHeader.GetMemoryResource();
-
-        for (u32 luTypeId = 0; luTypeId < lpHeader->GetNumberOfPropTypes(); ++luTypeId)
+        for (luIndex = 0; luIndex < mpPropPhysicsDataHeader->GetNumberOfPropTypes(); ++luIndex)          // :1049
         {
-            const PropTypeData* lpType = lpHeader->GetType(luTypeId);
+            lpType = mpPropPhysicsDataHeader->GetType(luIndex);
 
-            // One running volume number per prop TYPE, shared by the whole-prop volumes
-            // and every part volume that follows them.
-            u8 lu8VolumeNumber = 0;
-
-            for (u32 luVolume = 0; luVolume < lpType->GetNumberOfVolumes(); ++luVolume)
+            // One volume number per type, running on through the volumes of its parts.
+            for (luCollisionVolumeIndex = 0; luCollisionVolumeIndex < lpType->GetNumberOfVolumes(); ++luCollisionVolumeIndex)   // :1055
             {
-                lVolumeId.Set(static_cast<u16>(luTypeId), lu8VolumeNumber);
+                lVolumeId.Set(luIndex, luCollisionVolumeIndex);
+                lpVolume = lpType->GetCollisionVolume(luCollisionVolumeIndex);
+                CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpVolume->GetRelativeTransform()),
+                              "RwMath::IsValid( *lpVolume->GetRelativeTransform() )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1082);
 
-                const ::rw::collision::Volume* lpVolume = lpType->GetCollisionVolume(luVolume);
+                ::rw::collision::AABBox lAabb;                                                           // :1061
+                lpVolume->GetBBox(lpVolume->GetRelativeTransform(), 1, lAabb);
+                CGS_ASSERT_AT(!rw::math::vpu::IsZero(lAabb.mMax.GetX() - lAabb.mMin.GetX()),
+                              "!rw::math::IsZero( lAabb.m_max.GetX() - lAabb.m_min.GetX() )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1085);
 
-                lVolumeId.AssertIsProp();
-                lpScene->AddDynamicVolume(lVolumeId.mVolumeId,
-                                          lpVolume,
-                                          KU8_PROP_VOLUME_TYPE_FLAG);
-                ++lu8VolumeNumber;
+                lpSceneInput->AddDynamicVolume(lVolumeId, lpVolume, KU8_PROP_VOLUME_TYPE_FLAG);
             }
 
-            for (u32 luPart = 0; luPart < lpType->GetNumberOfParts(); ++luPart)
+            for (luPartIndex = 0; luPartIndex < lpType->GetNumberOfParts(); ++luPartIndex)               // :1070
             {
-                const PropPartTypeData& lrPart = lpType->GetParts()[luPart];
-
-                for (u32 luPartVolume = 0; luPartVolume < lrPart.GetNumberOfVolumes(); ++luPartVolume)
+                lpPartType = &lpType->GetParts()[luPartIndex];                                           // :1073
+                for (luPartVolumeIndex = 0; luPartVolumeIndex < lpPartType->GetNumberOfVolumes(); ++luPartVolumeIndex, ++luCollisionVolumeIndex)   // :1076
                 {
-                    lVolumeId.Set(static_cast<u16>(luTypeId), lu8VolumeNumber);
+                    lVolumeId.Set(luIndex, luCollisionVolumeIndex);
+                    lpVolume = lpPartType->GetCollisionVolume(luPartVolumeIndex);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpVolume->GetRelativeTransform()),
+                                  "RwMath::IsValid( *lpVolume->GetRelativeTransform() )", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1104);
 
-                    const ::rw::collision::Volume* lpVolume = lrPart.GetCollisionVolume(luPartVolume);
-
-                    lVolumeId.AssertIsProp();
-                    lpScene->AddDynamicVolume(lVolumeId.mVolumeId,
-                                              lpVolume,
-                                              KU8_PROP_VOLUME_TYPE_FLAG);
-                    ++lu8VolumeNumber;
+                    lpSceneInput->AddDynamicVolume(lVolumeId, lpVolume, KU8_PROP_VOLUME_TYPE_FLAG);
                 }
             }
         }
 
-        // Tail (0x822DB00C..0x822DB024): hand the physics side the prop-physics data
-        // handle -- `ldx r31, this, 0xCDD9C` (mpPropPhysicsDataHeader + 0x14, i.e. the
-        // ResourcePtr's {mpThis, muThreadId} pair, which IS a ResourceHandle) then
-        // `std r31, 0x2BF8(propInputInterface)` (PropInputInterface::mpPhysicsData).
-        //
-        // UNPARKED 2026-08-12 (conductor): PropInputInterface::SetPhysicsData is now an
-        // additive inline on that class (see BrnPropInputInterface.h), so the handle is
-        // written BY NAME rather than by poking the console's +0x2BF8 -- which would have
-        // been wrong on x64 anyway, since ResourceHandle widens on the host.
-        GetPropInputInterface(lpOutputBuffer)
-            ->SetPhysicsData(mpPropPhysicsDataHeader.GetResourceHandle());
+        lpOutput->GetPropInputInterface()->SetPhysicsData(mpPropPhysicsDataHeader.GetResourceHandle());  // :1090
     }
 
     // ========================================================================
@@ -2240,175 +2160,118 @@ PropEntityModule::RenderModel(
     bool                    lbUseZOnlyRendering,
     const ShaderLodInfo*    lpShaderLodInfo )
 {
-    // @0x822C4938: the incoming r7 (lCameraViewProjection) is homed nowhere and read
-    // nowhere -- the shipped body never uses it. Kept in the signature because both the
-    // DWARF and every call site pass it.
-    (void)lCameraViewProjection;
+    f32 lfDistanceSquared;                                                                                  // DWARF :2427
+    s32 liLODCount;                                                                                         // :2428
+    CgsGraphics::Model::State leLodState = CgsGraphics::Model::E_STATE_LOD_0;                               // :2429
 
     CGS_ASSERT_AT( lpModel != 0, "lpModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3008);
     CGS_ASSERT_AT( lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3009);
 
-    // @0x822C49A4..0x822C49D8. The cull metric is the SCALED squared distance from the
-    // camera to the transform's translation row.
-    const f32 lfScaledDistanceSq =
-        rw::math::vpu::MagnitudeSquared( lCameraPosition - lpTransform->Pos() )
-        * lfLodDistanceZoomScale;
+    f32 lfLodDistance;                                                                                      // :2434
 
-    const u32 luNumLods    = lpModel->GetNumLods();
-    const u32 luLastLod    = luNumLods - 1;
-    CGS_ASSERT_AT( luLastLod < luNumLods, "Invalid LOD index" , CGS_ARTIST_FILE_CGSMODEL_H, 367);
+    lfDistanceSquared = rw::math::vpu::MagnitudeSquared( lCameraPosition - lpTransform->Pos() ) * lfLodDistanceZoomScale;
 
-    // @0x822C4A00..0x822C4A4C: cull against the LAST lod's switch distance (overridden by
-    // the debug slider when mbOverrideLodDistances is armed). `addis r11,r31,3 ; addi
-    // r11,r11,0x4CD3 ; slwi 2` is (numLods + 0x34CD3) * 4 == module + 0xD3350 +
-    // (numLods-1)*4 == &mauOverrideLodDistances[numLods-1] -- indexed by NAME here.
-    f32 lfCullDistance = lpModel->GetLodDistance( luLastLod );
+    u32 luNumLods = lpModel->GetNumLods();                                                                  // :2446
+    lfLodDistance = lpModel->GetLodDistance( luNumLods - 1 );
     if ( mbOverrideLodDistances )
     {
-        lfCullDistance = static_cast< f32 >( mauOverrideLodDistances[ luLastLod ] );
+        lfLodDistance = static_cast< f32 >( mauOverrideLodDistances[ luNumLods - 1 ] );
     }
-    if ( !(lfScaledDistanceSq < lfCullDistance * lfCullDistance) )
-        return false;
 
-    // ARTIST 0x822C4A68: debug override first, then fixed LOD 2 for env maps.
-    CgsGraphics::Model::State leLodState = CgsGraphics::Model::E_STATE_LOD_0;
+    // Culled past the last LOD's distance (0x822C4A44).
+    if ( !( lfDistanceSquared < lfLodDistance * lfLodDistance ) )
+    {
+        return false;
+    }
+
     if ( mbOverrideLod )
     {
-        const CgsGraphics::Model::State leOverride =
-            static_cast< CgsGraphics::Model::State >( miLodOverrideValue );
-        if ( !lpModel->DoesStateExist( leOverride ) )
+        if ( !lpModel->DoesStateExist( static_cast< CgsGraphics::Model::State >( miLodOverrideValue ) ) )
         {
             return false;
         }
-        leLodState = leOverride;
+        leLodState = static_cast< CgsGraphics::Model::State >( miLodOverrideValue );
     }
     else if ( lbRenderingEnvironmentMap )
     {
-        const CgsGraphics::Model::State leReflectionLod = CgsGraphics::Model::E_STATE_LOD_2;
-        if ( !lpModel->DoesStateExist( leReflectionLod ) )
+        if ( !lpModel->DoesStateExist( CgsGraphics::Model::E_STATE_LOD_2 ) )
         {
             return false;
         }
-        leLodState = leReflectionLod;
+        leLodState = CgsGraphics::Model::E_STATE_LOD_2;
     }
     else
     {
-        // First existing LOD whose (possibly overridden) switch distance covers us.
-        // The X360 leaves leLodState at 0 when the walk falls off the end.
-        for ( u32 luLod = 0; luLod < luNumLods; ++luLod )
+        // The first existing LOD whose distance covers the model; LOD 0 when none does (0x822C4AD4..0x822C4B58).
+        for ( liLODCount = 0; liLODCount < static_cast< s32 >( lpModel->GetNumLods() ); ++liLODCount )
         {
-            const CgsGraphics::Model::State leCandidate =
-                static_cast< CgsGraphics::Model::State >( luLod );
-            if ( !lpModel->DoesStateExist( leCandidate ) )
+            if ( lpModel->DoesStateExist( static_cast< CgsGraphics::Model::State >( liLODCount ) ) )
             {
-                continue;
-            }
+                lfLodDistance = lpModel->GetLodDistance( liLODCount );
+                if ( mbOverrideLodDistances )
+                {
+                    lfLodDistance = static_cast< f32 >( mauOverrideLodDistances[ liLODCount ] );
+                }
 
-            f32 lfLodDistance = lpModel->GetLodDistance( luLod );
-            if ( mbOverrideLodDistances )
-            {
-                lfLodDistance = static_cast< f32 >( mauOverrideLodDistances[ luLod ] );
-            }
-
-            if ( lfScaledDistanceSq <= lfLodDistance * lfLodDistance )
-            {
-                leLodState = leCandidate;
-                break;
+                if ( lfDistanceSquared <= lfLodDistance * lfLodDistance )
+                {
+                    leLodState = static_cast< CgsGraphics::Model::State >( liLODCount );
+                    break;
+                }
             }
         }
     }
 
     CGS_ASSERT_AT( lpModel->DoesStateExist( leLodState ), "lpModel->DoesStateExist( leLodState )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3092);
-    // ---- instanced models go to the collector, not to a draw ----------------
-    // @0x822C4B90: bit 0 of mu8Flags. The collector batches up to
-    // Model::KU_MAX_INSTANCES_PER_GROUP compatible submissions into ONE DrawRenderable.
+
     if ( lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ) )
     {
         CgsGraphics::ModelInstanceCollector::AddInstance( lpModel, lpTransform, leLodState );
-        return true;
     }
-
-    // ---- technique byte (@0x822C4DC0..0x822C4EB0) ---------------------------
-    // The Z-only arm hard-codes E_TECHNIQUE_ZONLY; otherwise this is exactly
-    // ShaderLodInfo's two queries, whose bodies the X360 folded in here (the override /
-    // mbUseShaderLod / clamped-bounding-sphere chain at 0x822C4E0C..0x822C4EAC reads
-    // lpShaderLodInfo +0x24 / +0x28 / +0x2C / +0x10 / +0x00, i.e. miEnvMapTechnique /
-    // miOverrideTechnique / mbUseShaderLod / mMaxBelievableRadius / mShaderLod1NearDistance).
-    u8 lu8Technique;
-    if ( lbUseZOnlyRendering )
+    else if ( lbUseZOnlyRendering )
     {
-        lu8Technique = static_cast< u8 >( E_TECHNIQUE_ZONLY );
-    }
-    else if ( lbRenderingEnvironmentMap )
-    {
-        lu8Technique = static_cast< u8 >( lpShaderLodInfo->GetEnvMapTechnique() );
+        // Both mesh lists take the opaque list (0x822C4D7C..0x822C4DB8).
+        lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liOpaqueList,
+                                  true, E_TECHNIQUE_ZONLY, true, false, 0xFF, 0, 0, 0, 0, 0 );
     }
     else
     {
-        const Renderable* lpLod0Renderable =
-            lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 );
-        lu8Technique = static_cast< u8 >( lpShaderLodInfo->GetLodTechnique(
-            lpLod0Renderable->mBoundingSphere, *lpTransform, lCameraPosition ) );
+        WorldShaderTechnique leTechnique;                                                                   // :2550
+        if ( lbRenderingEnvironmentMap )
+        {
+            leTechnique = lpShaderLodInfo->GetEnvMapTechnique();
+        }
+        else
+        {
+            leTechnique = lpShaderLodInfo->GetLodTechnique( lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 )->mBoundingSphere,
+                                                            *lpTransform, lCameraPosition );
+        }
+
+        lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                  true, leTechnique, false, false, 0xFF, 0, 0, 0, 0, 0 );
     }
 
-    // =========================================================================
-    // Model::RenderModelOnly INLINED (CgsModel.h:399/400/403/404/409/410/412).
-    // Reproduced at the site; see the banner.
-    // =========================================================================
-    CGS_ASSERT( leLodState < CgsGraphics::Model::E_STATE_COUNT, "leState < E_STATE_COUNT" );
-
-    const Renderable* lpRenderable = lpModel->GetRenderable( leLodState );
-    CGS_ASSERT( lpRenderable != 0, "Missing renderable in a model" );
-    CGS_ASSERT( lpDispatchFrame != 0, "lpDispatchFrame" );
-
-    CgsGraphics::DispatchList* lpDispatchList =
-        lpDispatchFrame->GetList( static_cast< u32 >( liModelOnlyDisplayList ) );
-    CgsGraphics::DispatchBin*  lpDispatchBin  = &lpDispatchFrame->GetBin();
-    CGS_ASSERT( lpDispatchBin != 0, "lpDispatchBin" );
-    CGS_ASSERT( lpDispatchList != 0, "lpDispatchList" );
-    CGS_ASSERT( !lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ),
-                "lbInstancing == GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)" );
-
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 0, *lpTransform );
-
-    // @0x822C4D80 / @0x822C506C: `clrlwi r11,r30,25 ; cntlzw ; extrwi r5,r11,1,26` is the
-    // strength-reduced (count % Model::KU_OBJECTS_PER_JOB_BLOCK) == 0 resend cadence, read
-    // BEFORE BeginPacket.
-    const bool lbSendAllShaderConstants =
-        ( lpDispatchList->GetCount() % CgsGraphics::Model::KU_OBJECTS_PER_JOB_BLOCK ) == 0u;
-
-    lpDispatchBin->BeginPacket();
-    if ( lbUseZOnlyRendering )
+    // X360 only (0x822C50C4..0x822C52AC): the "draw bounding spheres" debug circles, one colour per LOD.
+    rw::RGBA laLodColours[5] =
     {
-        // @0x822C4D7C..0x822C4DB8. BOTH mesh-list slots take the OPAQUE list (`extsb r7,r16 ;
-        // mr r6,r7`), the frustum-enable byte and the technique byte are both 1, the draw is
-        // Z-only, and the trailer is preZList 0xFF / preZTechnique 0 / instanceCount 0 /
-        // excludeMeshBits 0. Same shape as WorldEntityModule::RenderInstance's shadow arm.
-        CgsGraphics::DrawRenderable::AddToBin(
-            lpRenderable, lpDispatchFrame, lbSendAllShaderConstants,
-            static_cast< s8 >( liOpaqueList ), static_cast< s8 >( liOpaqueList ),
-            1u, lu8Technique, true,
-            0xFFu, 0u, 0, 0u );
-    }
-    else
+        rw::RGBA( 0, 255, 0, 255 ), rw::RGBA( 255, 0, 0, 255 ), rw::RGBA( 0, 0, 255, 255 ), rw::RGBA( 0, 255, 255, 255 ), rw::RGBA( 255, 255, 0, 255 )
+    };
+
+    if ( mbDrawBoundingSpheres && rw::math::vpu::Magnitude( lCameraPosition - lpTransform->Pos() ) < sfPropCircleDrawDistance )
     {
-        // @0x822C5068..0x822C50A8. r6 = extsb(liOpaqueList), r7 = extsb(arg_6C) =
-        // liTransparentList, r8 = 1 (frustum enable), r9 = the technique byte, r10 = 0
-        // (not Z-only); trailer preZList 0xFF / preZTechnique 0 / instanceCount 0 /
-        // excludeMeshBits 0. Note the prop path sends 0xFF -- "no pre-Z re-emit" -- always,
-        // unlike the world path, which forwards the caller's pre-Z list id.
-        CgsGraphics::DrawRenderable::AddToBin(
-            lpRenderable, lpDispatchFrame, lbSendAllShaderConstants,
-            static_cast< s8 >( liOpaqueList ), static_cast< s8 >( liTransparentList ),
-            1u, lu8Technique, false,
-            0xFFu, 0u, 0, 0u );
+        CgsDev::DebugInterface lDebugInterface;
+        CgsDev::DebugRender& lrDebugRender = lDebugInterface.GetRender();
+
+        Vector3Plus lBoundingSphere = lpModel->GetRenderable( leLodState )->mBoundingSphere;
+        Vector3 lCentre = rw::math::vpu::TransformPoint( lBoundingSphere.GetVector3(), *lpTransform );
+        f32 lfRadius = lBoundingSphere.GetPlus() *
+            rw::math::vpu::Magnitude( rw::math::vpu::Max( rw::math::vpu::Max( lpTransform->xAxis, lpTransform->yAxis ), lpTransform->zAxis ) );
+
+        if ( sbDrawPropCircles )
+        {
+            lrDebugRender.DrawCircle( lCentre, rw::math::vpu::Normalize( lCameraPosition - lCentre ), lfRadius, laLodColours[ leLodState ] );
+        }
     }
-
-    // @0x822C50AC..0x822C50C0: DispatchBin::EndPacket() inlined, submitted with sort key 0.
-    lpDispatchList->Submit( 0, lpDispatchBin->EndPacket() );
-
-    // ARTIST 0x822C50C4..0x822C52AC. The live menu gate owns the original
-    // distance-limited, LOD-coloured prop bounding-circle tail.
 
     return true;
 }
@@ -2649,6 +2512,7 @@ PropEntityModule::GenerateDispatchLists(
             if ( lEntityId.GetOwner() != KU8_ENTITYTYPE_REPLAY_PROP )
             {
                 // ---- a whole, unsmashed prop (@0x822FB82C..0x822FBA04) -----------
+                liInstanceCount = lEntityId.GetEntityIndex();
                 PropEntityID lEntityID( lEntityId );
 
                 PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityID );
@@ -2673,7 +2537,7 @@ PropEntityModule::GenerateDispatchLists(
                 }
 
                 // @0x822FB8F0..0x822FB908: the prop's index within its zone.
-                liInstanceCount = lEntityId.GetEntityIndex() - mZoneManager.GetStartIndexOfZone( static_cast< u16 >( liZoneIndex ) );
+                liInstanceCount -= mZoneManager.GetStartIndexOfZone( static_cast< u16 >( liZoneIndex ) );
 
                 const BrnPhysics::Props::PropGraphics* lpPropGraphics =
                     mPropGraphicsManager.GetPropGraphics( luTypeId );
@@ -2722,8 +2586,8 @@ PropEntityModule::GenerateDispatchLists(
         else
         {
             // ---- a part of a smashed prop (@0x822FBA74..0x822FBDF0) ----------
-            u32 luTypeId;
-            u32 luPartId;
+            s32 liPropTypeId;       // both named by the assert at :2721
+            s32 liPartTypeId;
 
             if ( lEntityId.GetOwner() != KU8_ENTITYTYPE_REPLAY_PROP )
             {
@@ -2738,8 +2602,8 @@ PropEntityModule::GenerateDispatchLists(
                 CGS_ASSERT_AT( lpPart != 0, "lpPart != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2693);
 
                 lMatrix = lpPart->mWorldTransform;
-                luTypeId = lpPart->muTypeId;
-                luPartId = lpPart->muPartId;
+                liPropTypeId = lpPart->muTypeId;
+                liPartTypeId = lpPart->muPartId;
             }
             else
             {
@@ -2750,25 +2614,24 @@ PropEntityModule::GenerateDispatchLists(
                                       << " Num recorded parts: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength
                                       << " Num Parts in scene: " << muReplayPartsInScene << "\n",
                                       CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2707 );
-                luTypeId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartTypes[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
-                luPartId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartIds[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
+                liPropTypeId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartTypes[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
+                liPartTypeId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartIds[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
                 lMatrix = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartTransform( static_cast< u8 >( lEntityId.GetEntityIndex() ) );
             }
 
             // ---- shared part tail (@0x822FBCD4..0x822FBDF0) ------------------
             const BrnPhysics::Props::PropGraphics* lpPropGraphics =
-                mPropGraphicsManager.GetPropGraphics( luTypeId );
+                mPropGraphicsManager.GetPropGraphics( liPropTypeId );
             if ( lpPropGraphics == 0 )
             {
                 continue;
             }
 
-            CGS_ASSERT_AT( luPartId <
-                            GetPropPhysicsDataHeader()->GetType( luTypeId )->GetNumberOfParts(),
+            CGS_ASSERT_AT( liPartTypeId < static_cast< s32 >( mpPropPhysicsDataHeader->GetType( liPropTypeId )->GetNumberOfParts() ),
                         "liPartTypeId < mpPropPhysicsDataHeader->GetType( liPropTypeId )->muNumberOfParts" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2721);
 
             const BrnPhysics::Props::PropPartGraphics* lpPartGraphics =
-                &lpPropGraphics->mpParts[ luPartId ];
+                &lpPropGraphics->mpParts[ liPartTypeId ];
             CGS_ASSERT_AT( lpPartGraphics != 0, "lpPartGraphics != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2724);
             CGS_ASSERT_AT( lpPartGraphics->mpPropModel != 0, "lpPartGraphics->mpPropModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2725);
 
@@ -2804,7 +2667,7 @@ PropEntityModule::GenerateDispatchLists(
                 }
 
                 const PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityID );
-                const BrnPhysics::Props::PropTypeData* lpType = GetPropPhysicsDataHeader()->GetType( lpProp->GetTypeId() );
+                const BrnPhysics::Props::PropTypeData* lpType = mpPropPhysicsDataHeader->GetType( lpProp->GetTypeId() );
 
                 // @0x822FBF94..0x822FBFA8: `lbz 0x4A(prop) ; rlwinm 26,26 ; bne` skips a prop with KU_MOVED_BIT set.
                 if ( ( lpProp->mu8Flags & KU_MOVED_BIT ) == 0 && ( lpType->IsOverheadSign() || lpType->IsBillboard() ) )
@@ -2821,7 +2684,7 @@ PropEntityModule::GenerateDispatchLists(
                         BrnGui::OverheadSignScore* lpSignScore = mVisibleOverheadSigns.Grow();
                         lpSignScore->mWorldSpacePosition = lpProp->GetWorldTransform().Pos();
                         lpSignScore->muEntityIndex = lEntityID.GetEntityIndex();
-                        lpSignScore->mWorldSpacePosition = lpSignScore->mWorldSpacePosition + ( lpType->IsBillboard() ? KVF_DISPLACEMENT_FOR_BILLBOARD_SCORES : KVF_DISPLACEMENT_FOR_OVERHEAD_SIGN_SCORES );
+                        lpSignScore->mWorldSpacePosition += lpType->IsBillboard() ? KVF_DISPLACEMENT_FOR_BILLBOARD_SCORES : KVF_DISPLACEMENT_FOR_OVERHEAD_SIGN_SCORES;
                     }
                 }
             }
@@ -4795,85 +4658,49 @@ namespace BrnWorld
     // ========================================================================
     void PropEntityModule::ReplayUpdatePropsInScene( PropEntityIO::OutputBuffer_PreScene* lpOutput )
     {
-        // ---- 1. how many props does the playback frame want in the scene? -----------
-        s32 liNumPropsToAddToScene =
-            static_cast<s32>( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.muLength ) -
-            static_cast<s32>( muReplayPropsInScene );
-        s32 liNumPropsToRemoveFromScene = 0;
+        s32 liNumPropsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.muLength - muReplayPropsInScene;
+        s32 liNumPropsToRemoveFromScene = -rw::core::stdc::Min( liNumPropsToAddToScene, 0 );
+        liNumPropsToAddToScene = rw::core::stdc::Max( liNumPropsToAddToScene, 0 );
 
-        if ( liNumPropsToAddToScene < 0 )
-        {
-            liNumPropsToRemoveFromScene = -liNumPropsToAddToScene;
-            liNumPropsToAddToScene      = 0;
-        }
+        CGS_ASSERT_AT( liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0,
+                       "liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2324 );
+        CGS_ASSERT_STREAM_AT( muReplayPropsInScene - liNumPropsToRemoveFromScene + liNumPropsToAddToScene
+                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.muLength,
+                              "Num already in scene: " << muReplayPropsInScene << " Num to add: " << liNumPropsToAddToScene
+                                  << " NumToRemove: " << liNumPropsToRemoveFromScene
+                                  << " Num wanted: " << static_cast<s32>( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.muLength ),
+                              CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2329 );
 
-        CGS_ASSERT( liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0,
-                    "liNumPropsToAddToScene == 0 || liNumPropsToRemoveFromScene == 0" );
-
-        // ---- 2. the two must reconcile exactly ---------------------------------------
-        CGS_ASSERT( static_cast<s32>( muReplayPropsInScene )
-                        - liNumPropsToRemoveFromScene
-                        + liNumPropsToAddToScene
-                    == static_cast<s32>( mPropEntitySerialiser.GetStaticLayout()
-                                             ->mLiveFrame.maPropPositions.muLength ),
-                    "Num already in scene: " );
-
-        // ---- 3. grow the scene population -------------------------------------------
-        for ( s32 liEntity = 0; liEntity < liNumPropsToAddToScene; ++liEntity )
+        Vector3 lPosition;
+        for ( s32 liProp = 0; liProp < liNumPropsToAddToScene; ++liProp )
         {
             CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER,
-                           muReplayPropsInScene + static_cast<u32>( liEntity ),
-                           KU_REPLAY_SCENE_PART_FIELD_PROP );
-
-            // 0x822DB560 `vspltisw128 v126, 0` -- ALL FOUR lanes zero. SetZero() is the
-            // tree's Vector3 spelling for that; the type has no 3-float constructor.
-            Vector3 lCentre;
-            lCentre.SetZero();
-
-            lpOutput->GetSceneInputInterface()->AddEntity(
-                lEntityId,
-                PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG,   // li r28, 0x490
-                lCentre,
-                0.0f );                                            // flt_82001CC0 == 0.0f
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPropsInScene + liProp, KU_REPLAY_SCENE_PART_FIELD_PROP );
+            lPosition.SetZero();
+            lpOutput->GetSceneInputInterface()->AddEntity( lEntityId, PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG, lPosition, 0.0f );
         }
 
-        // ---- 4. shrink it, peeling from the top of the range -------------------------
-        for ( s32 liEntity = 0; liEntity < liNumPropsToRemoveFromScene; ++liEntity )
+        // The highest indices go first.
+        for ( s32 liProp = 0; liProp < liNumPropsToRemoveFromScene; ++liProp )
         {
             CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER,
-                           muReplayPropsInScene - static_cast<u32>( liEntity ) - 1u,
-                           KU_REPLAY_SCENE_PART_FIELD_PROP );
-
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPropsInScene - liProp - 1, KU_REPLAY_SCENE_PART_FIELD_PROP );
             lpOutput->GetSceneInputInterface()->RemoveEntity( lEntityId, 0 );
         }
 
-        // ---- 5. push every recorded prop's position and radius ------------------------
         muReplayPropsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions.muLength;
 
-        for ( u32 luProp = 0; luProp < muReplayPropsInScene; ++luProp )
+        for ( s32 liProp = 0; liProp < muReplayPropsInScene; ++liProp )
         {
             CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, luProp, KU_REPLAY_SCENE_PART_FIELD_PROP );
-
-            // The frame indexes its arrays with a u8 (BrnReplayArray<T,N>::operator[](u8)
-            // -- `clrlwi r28, r26, 24` at 0x822DB748).
-            const u16 lu16TypeId =
-                mPropEntitySerialiser.GetStaticLayout()
-                    ->mLiveFrame.maTypes[ static_cast<u8>( luProp ) ];
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, liProp, KU_REPLAY_SCENE_PART_FIELD_PROP );
 
             const BrnPhysics::Props::PropTypeData* lpPropTypeData =
-                mpPropPhysicsDataHeader.GetMemoryResource()->GetType( lu16TypeId );
+                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maTypes[ static_cast<u8>( liProp ) ] );
 
-            const Vector3& lrPosition =
-                mPropEntitySerialiser.GetStaticLayout()
-                    ->mLiveFrame.maPropPositions[ static_cast<u8>( luProp ) ];
-
-            lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lrPosition );
-            // PropTypeData console +0x44 == mfSphereRadius (host +0x50) -- by accessor.
-            lpOutput->GetSceneInputInterface()->SetEntityRadius( lEntityId,
-                                                                 lpPropTypeData->GetBoundingRadius() );
+            lPosition = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPropPositions[ static_cast<u8>( liProp ) ];
+            lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lPosition );
+            lpOutput->GetSceneInputInterface()->SetEntityRadius( lEntityId, lpPropTypeData->GetBoundingRadius() );
         }
     }
 
@@ -4993,97 +4820,51 @@ namespace BrnWorld
     // ========================================================================
     void PropEntityModule::ReplayUpdatePartsInScene( PropEntityIO::OutputBuffer_PreScene* lpOutput )
     {
-        // ---- 1. how many parts does the playback frame want in the scene? -----------
-        s32 liNumPartsToAddToScene =
-            static_cast<s32>( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength ) -
-            static_cast<s32>( muReplayPartsInScene );
-        s32 liNumPartsToRemoveFromScene = 0;
+        s32 liNumPartsToAddToScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength - muReplayPartsInScene;
+        s32 liNumPartsToRemoveFromScene = -rw::core::stdc::Min( liNumPartsToAddToScene, 0 );
+        liNumPartsToAddToScene = rw::core::stdc::Max( liNumPartsToAddToScene, 0 );
 
-        if ( liNumPartsToAddToScene < 0 )
-        {
-            liNumPartsToRemoveFromScene = -liNumPartsToAddToScene;
-            liNumPartsToAddToScene      = 0;
-        }
+        CGS_ASSERT_AT( liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0,
+                       "liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2396 );
+        CGS_ASSERT_STREAM_AT( muReplayPartsInScene - liNumPartsToRemoveFromScene + liNumPartsToAddToScene
+                                  == mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength,
+                              " Num already in scene: " << muReplayPartsInScene << " Num to add: " << liNumPartsToAddToScene
+                                  << " Num to remove: " << liNumPartsToRemoveFromScene
+                                  << " Num wanted: " << static_cast<s32>( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength ),
+                              CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2401 );
 
-        CGS_ASSERT( liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0,
-                    "liNumPartsToAddToScene == 0 || liNumPartsToRemoveFromScene == 0" );
-
-        // ---- 2. the two must reconcile exactly ---------------------------------------
-        // ⚠️ LEADING SPACE IS DELIBERATE -- aNumAlreadyInSc_0 @0x822DBA18 is a DIFFERENT
-        // literal from the props sibling's aNumAlreadyInSc. See banner note 3.
-        CGS_ASSERT( static_cast<s32>( muReplayPartsInScene )
-                        - liNumPartsToRemoveFromScene
-                        + liNumPartsToAddToScene
-                    == static_cast<s32>( mPropEntitySerialiser.GetStaticLayout()
-                                             ->mLiveFrame.maPartPositions.muLength ),
-                    " Num already in scene: " );
-
-        // ---- 3. grow the scene population -------------------------------------------
-        for ( s32 liEntity = 0; liEntity < liNumPartsToAddToScene; ++liEntity )
+        Vector3 lPosition;
+        for ( s32 liPart = 0; liPart < liNumPartsToAddToScene; ++liPart )
         {
             CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER,
-                           muReplayPartsInScene + static_cast<u32>( liEntity ),
-                           KU_REPLAY_SCENE_PART_FIELD_PART );
-
-            // 0x822DBAFC `vspltisw128 v126, 0` -- ALL FOUR lanes zero.
-            Vector3 lCentre;
-            lCentre.SetZero();
-
-            lpOutput->GetSceneInputInterface()->AddEntity(
-                lEntityId,
-                PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG,   // li r27, 0x490
-                lCentre,
-                // 0x822DBB04 `lfs f31, flt_82001CC0`. That constant's raw image bytes were
-                // dumped == 0x00000000 == 0.0f by the ROUND-1 G3 VERIFIER in headless IDA
-                // (scratchpad/waveQ/probe_PropEntityModule_3/), not re-dumped this round.
-                0.0f );
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPartsInScene + liPart, KU_REPLAY_SCENE_PART_FIELD_PART );
+            lPosition.SetZero();
+            lpOutput->GetSceneInputInterface()->AddEntity( lEntityId, PropCellManager::KU_PROP_SCENE_ENTITY_TYPE_FLAG, lPosition, 0.0f );
         }
 
-        // ---- 4. shrink it, peeling from the top of the range -------------------------
-        for ( s32 liEntity = 0; liEntity < liNumPartsToRemoveFromScene; ++liEntity )
+        // The highest indices go first.
+        for ( s32 liPart = 0; liPart < liNumPartsToRemoveFromScene; ++liPart )
         {
             CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER,
-                           muReplayPartsInScene - static_cast<u32>( liEntity ) - 1u,
-                           KU_REPLAY_SCENE_PART_FIELD_PART );
-
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, muReplayPartsInScene - liPart - 1, KU_REPLAY_SCENE_PART_FIELD_PART );
             lpOutput->GetSceneInputInterface()->RemoveEntity( lEntityId, 0 );
         }
 
-        // ---- 5. push every recorded part's position and radius ------------------------
         muReplayPartsInScene = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength;
 
-        for ( u32 luPart = 0; luPart < muReplayPartsInScene; ++luPart )
+        for ( s32 liPart = 0; liPart < muReplayPartsInScene; ++liPart )
         {
             CgsSceneManager::EntityId lEntityId;
-            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, luPart, KU_REPLAY_SCENE_PART_FIELD_PART );
-
-            // BrnReplayArray<T,N>::operator[] takes a u8 (`clrlwi r27, r22, 24` @0x822DBCE4).
-            const u16 lu16TypeId =
-                mPropEntitySerialiser.GetStaticLayout()
-                    ->mLiveFrame.maPartTypes[ static_cast<u8>( luPart ) ];
+            lEntityId.Set( KU_REPLAY_PROP_SCENE_OWNER, liPart, KU_REPLAY_SCENE_PART_FIELD_PART );
 
             const BrnPhysics::Props::PropTypeData* lpPropTypeData =
-                mpPropPhysicsDataHeader.GetMemoryResource()->GetType( lu16TypeId );
+                mpPropPhysicsDataHeader->GetType( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartTypes[ static_cast<u8>( liPart ) ] );
+            const BrnPhysics::Props::PropPartTypeData* lpPartTypeData =
+                &lpPropTypeData->GetParts()[ mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartIds[ static_cast<u8>( liPart ) ] ];
 
-            const u16 lu16PartIndex =
-                mPropEntitySerialiser.GetStaticLayout()
-                    ->mLiveFrame.maPartIds[ static_cast<u8>( luPart ) ];
-
-            // ⚠️ CONSOLE STRIDE TRAP: the asm walks `maParts + 48*index`; 48 is the CONSOLE
-            // PropPartTypeData size (host 64). Subscript, never base + 48*i.
-            const BrnPhysics::Props::PropPartTypeData& lrPartTypeData =
-                lpPropTypeData->GetParts()[ lu16PartIndex ];
-
-            const Vector3& lrPosition =
-                mPropEntitySerialiser.GetStaticLayout()
-                    ->mLiveFrame.maPartPositions[ static_cast<u8>( luPart ) ];
-
-            lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lrPosition );
-            // PropPartTypeData console +0x28 == mfSphereRadius (host +0x30) -- by accessor.
-            lpOutput->GetSceneInputInterface()->SetEntityRadius( lEntityId,
-                                                                 lrPartTypeData.GetBoundingRadius() );
+            lPosition = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions[ static_cast<u8>( liPart ) ];
+            lpOutput->GetSceneInputInterface()->SetEntityPosition( lEntityId, lPosition );
+            lpOutput->GetSceneInputInterface()->SetEntityRadius( lEntityId, lpPartTypeData->GetBoundingRadius() );
         }
     }
 

@@ -3,6 +3,12 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Graphics/Dispatch/Renderable.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcher.h"  // CgsGraphics::DispatchFrame (ModelInstanceCollector)
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h"   // DrawRenderable::AddToBin (RenderModelOnly)
+#include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"              // mShaderConstantTable (RenderModelOnly)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (the header-inline accessors)
+#include "rw/core/stdc/util.h"                        // rw::core::stdc::Min
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (the header-inline accessors)
 #include "rw/core/stdc/util.h"                        // rw::core::stdc::Min
@@ -11,6 +17,11 @@
 
 // ARTIST's out-of-line GetRenderable (0x822A0AF4 / 0x822A0B2C) and DoesStateExist (0x822A0B60) load this relative spelling.
 #define CGS_ARTIST_CGSMODEL_H_RELATIVE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
+// The path of the copies expanded in a unit: the relative spelling by default (0x820153DC in the entity module unit), the
+// lowercase absolute one where CgsGraphicsUnity.cpp defines it first.
+#ifndef CGS_ARTIST_CGSMODEL_RELATIVE_HEADER
+#define CGS_ARTIST_CGSMODEL_RELATIVE_HEADER CGS_ARTIST_CGSMODEL_H_RELATIVE
+#endif
 
 // CgsModel.h - the CgsGraphics::Model wrapper/accessor.
 //
@@ -148,7 +159,13 @@ namespace CgsGraphics
         }
 
         // CgsModel.h:210
-        f32 GetLodDistance(u32 luLodIndex) const;
+        // Header-inline (the assert is this header's :367). ARTIST keeps the copy 0x822A0C00 and expands it in RenderModel (0x822C49C0).
+        f32 GetLodDistance(u32 luLodIndex) const
+        {
+            CGS_ASSERT_AT(luLodIndex < mu8NumStates, "Invalid LOD index", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 367);
+
+            return mpfLodDistances[luLodIndex];
+        }
 
         // CgsModel.cpp:555 (the assert file/line the X360 body carries) --
         // SetupShaderConstantsForInstancing @0x827FBB98. STATIC: the console call
@@ -196,6 +213,54 @@ namespace CgsGraphics
         // CgsModel.h:275
         u8 mu8VersionNumber;       // +0x13
     };
+
+    // DecFIGS CgsModel.h:397 (locals :401..:460, PS3 lines :399..:464). ARTIST holds no out-of-line copy and expands it in
+    // PropEntityModule::RenderModel (0x822C4BC8..0x822C50C0) and FlushInstanceCollection (0x82801D88..0x82801F9C): __forceinline.
+    __forceinline void Model::RenderModelOnly(State leState, DispatchFrame* lpDispatchFrame, const rw::math::vpu::Matrix44Affine& lTransform,
+        s32 liModelOnlyList, s32 liOpaqueList, s32 liTransparentList, bool lbFrustumTest, s32 liRequestedTechniqueIndex,
+        bool lbRenderZOnly, bool lbInstancing, u8 lu8PreZList, u8 lu8PreZTechniqueIndex, s32 liModelInstanceCount,
+        const rw::math::vpu::Matrix44Affine** lpapModelInstancingArray,
+        const rw::math::vpu::Vector4* lpaModelInstancingStreamData, u8 lu8MeshExcludeBits) const
+    {
+        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 399);
+        CGS_ASSERT_AT(!(mpu8StateRenderableIndices[leState] == K_INDEX_UNUSED || mpu8StateRenderableIndices[leState] >= mu8NumRenderables),
+            "State does not exist", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 400);
+        const Renderable* lpRenderable = mppRenderables[mpu8StateRenderableIndices[leState]];
+
+        CGS_ASSERT_STREAM_AT(lpRenderable != 0, "Missing renderable in a model", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 403);
+        CGS_ASSERT_AT(lpDispatchFrame, "lpDispatchFrame", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 404);
+
+        DispatchBin* lpDispatchBin = &lpDispatchFrame->GetBin();
+        DispatchList* lpDispatchList = lpDispatchFrame->GetList(liModelOnlyList);
+        CGS_ASSERT_AT(lpDispatchBin, "lpDispatchBin", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 409);
+        CGS_ASSERT_AT(lpDispatchList, "lpDispatchList", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 410);
+        CGS_ASSERT_AT(lbInstancing == GetFlag(E_FLAG_MODEL_USES_INSTANCE_SHADER),
+            "lbInstancing == GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 412);
+
+        if (lbInstancing)
+        {
+            const rw::math::vpu::Matrix44Affine* lapReplacementModelInstancingArray[1];
+            if (liModelInstanceCount == 0)
+            {
+                lapReplacementModelInstancingArray[0] = &lTransform;
+                lpapModelInstancingArray = lapReplacementModelInstancingArray;
+                liModelInstanceCount = 1;
+            }
+            SetupShaderConstantsForInstancing(liModelInstanceCount, lpapModelInstancingArray, lpaModelInstancingStreamData);
+        }
+        else
+        {
+            mShaderConstantTable.SetShaderConstantData(0u, lTransform);
+        }
+
+        const bool lbFlushAllConstants = (lpDispatchList->GetCount() % KU_OBJECTS_PER_JOB_BLOCK) == 0;
+        lpDispatchBin->BeginPacket();
+        DrawRenderable::AddToBin(lpRenderable, lpDispatchFrame, lbFlushAllConstants, static_cast<s8>(liOpaqueList),
+                                 static_cast<s8>(liTransparentList), lbFrustumTest, static_cast<u8>(liRequestedTechniqueIndex),
+                                 lbRenderZOnly, lu8PreZList, lu8PreZTechniqueIndex, liModelInstanceCount, lu8MeshExcludeBits);
+        DispatchPacket* lpPacketEnd = lpDispatchBin->EndPacket();
+        lpDispatchList->Submit(0, lpPacketEnd);
+    }
 
     // The console header size ModelResourceType::GetSerialisedResourceDescriptor adds (20).
     CGS_STATIC_ASSERT((sizeof(Model) == 20), "CgsGraphics::Model must be the console's 20-byte on-disc header");

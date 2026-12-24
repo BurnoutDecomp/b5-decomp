@@ -1,6 +1,7 @@
 #ifndef GAMESOURCE_RESOURCE_SHAREDIO_BRNASSETIDS_H
 #define GAMESOURCE_RESOURCE_SHAREDIO_BRNASSETIDS_H
 
+#include <stdlib.h>   // atoi
 #include <string.h>
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID (typedef u64)
@@ -56,6 +57,31 @@ enum EAssetSet
     E_ASSETSET_ALL         = 5,
     E_ASSETSET_FORCE_DWORD = 0xFFFFFFFF
 };
+
+// DWARF BrnAssetIds.h:214 / :229 / :200, each inlined by its only user, PropEntityModule::PreSceneUpdate.
+// 0x8230A154..0x8230A178.
+inline CgsID MakePropGraphicsListId(s32 liZoneId)
+{
+    char lacFullName[KI_CGSID_STRING_LEN];                                          // :216
+    CgsCore::SPrintf(lacFullName, KI_CGSID_STRING_LEN, "PRP_GL__%d", liZoneId);
+    return CgsIDCompress(lacFullName);
+}
+
+// 0x8230AF8C..0x8230AF9C.
+inline s32 GetZoneIdFromPropGraphicsId(CgsID lId)
+{
+    char lacFullName[KI_CGSID_STRING_LEN];                                          // :231
+    CgsIDUnCompress(lId, lacFullName);
+    return atoi(&lacFullName[8]);
+}
+
+// 0x8230B478..0x8230B488.
+inline s32 GetZoneIdFromPropInstancesId(CgsID lId)
+{
+    char lacFullName[KI_CGSID_STRING_LEN];                                          // :202
+    CgsIDUnCompress(lId, lacFullName);
+    return atoi(&lacFullName[9]);
+}
 
 // Build the CgsID for a player/race vehicle from its <=8-char asset name. X360
 // asserts the name is at most 8 characters ("Vehicle name too long"), formats
